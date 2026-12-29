@@ -3,9 +3,7 @@ package usage
 import (
 	"encoding/json"
 	"fmt"
-	"math"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -111,11 +109,10 @@ func opencodeCredentialCandidates() []opencodeCredential {
 		strings.TrimSpace(os.Getenv("OPENCODE_GO_API_KEY")),
 	}
 	tokens = append(tokens, storeKeys...)
-	tokens = append(tokens,
-		opencodeReadAuthKey(filepath.Join(DataHome(), "opencode", "auth.json")),
-		opencodeReadAuthKey(filepath.Join(piAgentDir(), "auth.json")),
-		opencodeReadAuthKey(filepath.Join(homeDir(), ".omp", "agent", "auth.json")),
-	)
+	tokens = append(tokens, opencodeReadAuthKey(opencodeAuthPath()))
+	for _, p := range piAuthPaths() {
+		tokens = append(tokens, opencodeReadAuthKey(p))
+	}
 	var cands []opencodeCredential
 	seen := map[string]bool{}
 	for _, t := range tokens {
@@ -164,22 +161,13 @@ func opencodeParseUsage(payload map[string]any) []map[string]any {
 		if Str(win["status"]) == "rate-limited" {
 			pct = 1.0
 		}
-		resetsAt := ""
-		if s, ok := win["resetsAt"].(string); ok && strings.TrimSpace(s) != "" {
-			if _, tOK := parseISO(s); tOK {
-				resetsAt = strings.TrimSpace(s)
-			}
-		}
+		resetsAt := validISO(win["resetsAt"])
 		if resetsAt == "" {
 			if secs := Number(win["resetInSec"]); secs > 0 && secs <= 9_000_000_000 {
 				resetsAt = FormatISOUTC(time.Now().UTC().Add(time.Duration(secs) * time.Second))
 			}
 		}
-		limits = append(limits, map[string]any{
-			"label":    sp.label,
-			"percent":  math.Max(0.0, math.Min(1.0, pct)),
-			"resetsAt": resetsAt,
-		})
+		limits = append(limits, limitWindow(sp.label, pct, resetsAt))
 	}
 	return limits
 }
@@ -229,11 +217,7 @@ func collectOpenCode(opts CollectOptions) map[string]any {
 		accept := func(provider, model string, entry map[string]any) bool { return opencodeProviderSet[provider] }
 		piRows, piOK := ScanPiSessions(opts.Snapshot, accept, nil)
 		dbRows, dbOK := ScanOpenCode(opts.Snapshot, accept)
-		for _, list := range [][]UsageRow{piRows, dbRows} {
-			for _, r := range list {
-				st.AddRow(r, opencodeModelName(r.Model))
-			}
-		}
+		addRows(st, opencodeModelName, piRows, dbRows)
 		return st.Snapshot(), piOK && dbOK
 	}, nil)
 
@@ -351,9 +335,7 @@ func collectOpenCode(opts CollectOptions) map[string]any {
 		"limitsStale":     stale,
 		"limitsFetchedAt": fetchedAt,
 	})
-	for k, v := range stats {
-		rec[k] = v
-	}
+	mergeInto(rec, stats)
 	if retryAdvised {
 		rec["retryAdvised"] = true
 	}

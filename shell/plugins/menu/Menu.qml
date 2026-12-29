@@ -142,6 +142,11 @@ Item {
   property int contentMargin: Style.spacing.panelPadding
   property int headerHeight: Math.max(Style.space(34), Style.font.title + Style.spacing.controlPaddingY * 2)
   property int contentSpacing: Style.spacing.md
+  // A theme's picture over the menu, from [menu] art.
+  readonly property string art: root.dmenuActive ? "" : String(Border.value("menu", "art"))
+  readonly property int artHeight: root.art === "" ? 0 : Style.space(Number(Border.value("menu", "art-height")))
+  // What the card holds besides its rows.
+  readonly property int cardChrome: contentMargin * 2 + Border.top(borderSpec) + Border.bottom(borderSpec) + headerHeight + (artHeight > 0 ? artHeight + contentSpacing : 0)
   property int baseRowHeight: Math.max(Style.space(50), Style.font.body + Style.spacing.rowPaddingX * 2)
   property int detailRowHeight: Math.max(Style.space(58), Style.font.body + Style.font.caption + Style.spacing.rowPaddingX * 2)
   // How much of the first hidden row stays visible at the fold — enough to
@@ -155,8 +160,8 @@ Item {
   property int cardWidth: Math.min(Style.space(root.dmenuActive ? root.dmenuWidth : (root.menuWidths[root.activeMenu] || 300)), panel.roomAcross)
   property int visibleRowsHeight: root.dmenuActive ? dmenuRowListHeight(layoutSerial, filterText) : rowListHeight(layoutSerial, filterText, searchDivider)
   property int cardHeight: root.dmenuActive
-    ? Math.min(contentMargin * 2 + headerHeight + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight), panel.room)
-    : Math.min(contentMargin * 2 + headerHeight + contentSpacing + visibleRowsHeight, panel.room)
+    ? Math.min(cardChrome + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight), panel.room)
+    : Math.min(cardChrome + contentSpacing + visibleRowsHeight, panel.room)
 
   function finishRequest(selection) {
     if (!root.requestActive || !root.doneFile) {
@@ -213,7 +218,7 @@ Item {
   // derived from the card height, which this value feeds.
   function availableRowsHeight() {
     var room = panel.cardTop >= 0 && !panel.button ? panel.height - panel.cardTop - Style.gapsOut : panel.room
-    var available = room - root.contentMargin * 2 - root.headerHeight - root.contentSpacing
+    var available = room - root.cardChrome - root.contentSpacing
     // The starting menu sets the ceiling along with the offset: drilling into
     // a longer submenu scrolls behind the fold instead of growing the card.
     if (panel.maxRowsHeight >= 0) available = Math.min(available, panel.maxRowsHeight)
@@ -1662,6 +1667,15 @@ Item {
         anchors.bottomMargin: card.contentBottomInset
         anchors.leftMargin: card.contentLeftInset
         spacing: root.contentSpacing
+
+        Image {
+          visible: root.art !== ""
+          source: visible ? "file://" + Commons.Color.currentThemePath + "/" + root.art : ""
+          width: parent.width
+          height: root.artHeight
+          fillMode: Image.PreserveAspectFit
+          mipmap: true
+        }
 
         CornerRectangle {
           width: parent.width
