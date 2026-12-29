@@ -203,21 +203,16 @@ def verify_askpass_peer(peer_pid: int, peer_uid: int, run_id: str) -> bool:
     if not isinstance(updater_pid, int) or isinstance(updater_pid, bool) or updater_pid <= 1:
         return False
     cur = proc_ppid(parent_dir)
-    matched = False
     for _ in range(32):
         if not cur or cur <= 1:
             break
         if cur == updater_pid:
-            matched = True
-            break
+            return True
         nxt = proc_ppid(proc_root / str(cur))
-        if not nxt or nxt == cur:
+        if nxt == cur:
             break
         cur = nxt
-    if not matched:
-        return False
-
-    return True
+    return False
 
 
 def connect_verified(run_id: str, req_id: str, require_sudo_peer: bool) -> socket.socket | None:
@@ -422,7 +417,10 @@ def main() -> int:
     if len(args) == 3 and args[0] == "--verify":
         return deliver_over_socket(args[1], args[2], b"PING\n", require_sudo_peer=True)
     if len(args) == 3 and args[0] == "--deliver":
-        secret = sys.stdin.read().rstrip("\r\n")
+        line = sys.stdin.read()
+        if not line:
+            return 1
+        secret = line.rstrip("\r\n")
         return deliver_over_socket(args[1], args[2], f"OK:{secret}\n".encode("utf-8"), require_sudo_peer=True)
     if len(args) == 3 and args[0] == "--cancel":
         return deliver_over_socket(args[1], args[2], b"CANCEL\n", require_sudo_peer=False)

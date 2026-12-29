@@ -76,7 +76,7 @@ authorize_update() {
       if (( use_askpass )); then
         local result_file="${OMARCHY_UPDATE_ASKPASS_DIR:-}/askpass-result"
         rm -f "${OMARCHY_UPDATE_ASKPASS_DIR:-}/askpass-attempt" "$result_file" 2>/dev/null || true
-        if LC_MESSAGES=C sudo -A true; then
+        if LC_ALL=C sudo -A true; then
           omarchy-shell -q omarchy.polkit askpassDone "${OMARCHY_UPDATE_RUN_ID:-}" || true
           emit_update_event "attention=auth_ok"
         else

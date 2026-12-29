@@ -273,23 +273,17 @@ Item {
   }
 
   function cancelBlockedAskpass() {
-    var hadActive = askpassReqId !== ""
-    if (hadActive) {
+    askpassDeliver.secret = ""
+    askpassDeliver.runId = ""
+    askpassDeliver.reqId = ""
+    if (askpassDeliver.running) askpassDeliver.running = false
+    if (askpassReqId !== "") {
       var rid = askpassRunId
       var qid = askpassReqId
-      askpassDeliver.secret = ""
-      askpassDeliver.runId = ""
-      askpassDeliver.reqId = ""
-      if (askpassDeliver.running) askpassDeliver.running = false
       askpassRunId = ""
       askpassReqId = ""
       resetSnapshot()
       sendAskpassFail(rid, qid, "blocked")
-    } else if (askpassDeliver.secret !== "" || askpassDeliver.running) {
-      askpassDeliver.secret = ""
-      askpassDeliver.runId = ""
-      askpassDeliver.reqId = ""
-      if (askpassDeliver.running) askpassDeliver.running = false
     }
     if (parkedAskpass !== null) {
       var parked = parkedAskpass
