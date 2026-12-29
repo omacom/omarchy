@@ -115,6 +115,7 @@ def discover_voice_model(language: str = "en", *, allow_remote: bool = True) -> 
 
   local_active: list[VoiceEndpoint] = []
   local_stopped: list[VoiceEndpoint] = []
+  local_unfit: list[VoiceEndpoint] = []
 
   status = _load_json(state_dir / "status.json")
   models = status.get("models") if status else None
@@ -133,8 +134,12 @@ def discover_voice_model(language: str = "en", *, allow_remote: bool = True) -> 
       ve = VoiceEndpoint(recipe=recipe, endpoint=endpoint, api_key=local_key, unit=unit, remote=False)
       if unit == "active":
         local_active.append(ve)
+      elif entry.get("fits") is False:
+        local_unfit.append(ve)
       else:
         local_stopped.append(ve)
+  # The last choice, but still found, so that Omi can say what it's missing.
+  local_stopped += local_unfit
 
   if local_active:
     return local_active[0]
@@ -196,7 +201,7 @@ class ModelHold:
     self._proc: subprocess.Popen | None = None
 
   def __enter__(self) -> "ModelHold":
-    if not self._endpoint.remote:
+    if self._endpoint.endpoint and not self._endpoint.remote:
       models_bin = shutil.which("omarchy-models") or shutil.which("omarchy-local-ai")
       if models_bin:
         try:

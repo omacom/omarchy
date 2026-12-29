@@ -85,10 +85,10 @@ ShellRoot {
   function findDescendant(item, match) {
     if (!item) return null
     if (match(item)) return item
-    const kids = item.children || []
-    for (let i = 0; i < kids.length; i++) {
-      const found = findDescendant(kids[i], match)
-      if (found) return found
+    var kids = item.children || []
+    for (var i = 0; i < kids.length; i++) {
+      var hit = findDescendant(kids[i], match)
+      if (hit) return hit
     }
     return null
   }
@@ -168,6 +168,42 @@ ShellRoot {
     },
     function() {
       check(panel.passwordSsid === "", "a prompt closes once its network connects, with no error left behind it")
+      // Start a panel connect on a known WPA3/SAE network before instantiating
+      // the row delegates so onConnectionFailed(WifiNetworkLost) runs on the
+      // real delegate handler (keeping Cafe at index 0 via higher signal).
+      home.connected = false
+      cafe.connected = false
+      cafe.known = true
+      cafe.signalStrength = 0.99
+      cafe.security = WifiSecurityType.Sae
+    },
+    function() {
+      panel.connectDirectly("Cafe")
+      panel.testEnsureContent()
+    },
+    function() {
+      cafe.connectionFailed(ConnectionFailReason.WifiNetworkLost)
+      check(panel.passwordSsid === "Cafe", "panel-started WifiNetworkLost on SAE network opens passphrase prompt")
+      check(panel.failureReason === Commons.I18n.t("network.networkLost"), "WifiNetworkLost keeps Network lost failure reason")
+      var cafeDelegate = panel.testNetworkList.itemAtIndex(panel.wifiIndexForSsid("Cafe"))
+      var cafeRow = findDescendant(cafeDelegate, function(item) { return item.isPasswordOpen !== undefined })
+      var statusText = findDescendant(cafeRow, function(item) {
+        return item.text === Commons.I18n.t("network.networkLost") && item.horizontalAlignment === Text.AlignHCenter
+      })
+      check(statusText !== null, "reopened passphrase prompt shows the actual Network lost reason")
+
+      // Background auto-connect failure must not reopen the prompt once dismissed.
+      panel.cancelPasswordPrompt()
+      cafe.connectionFailed(ConnectionFailReason.WifiNetworkLost)
+      check(panel.passwordSsid === "", "background WifiNetworkLost does not open passphrase prompt")
+
+      // Restore Home to top for the existing band-pill and open-password-row checks.
+      cafe.signalStrength = 0.3
+      home.connected = true
+    },
+    function() {
+      // The failure above would show in place of the password field.
+      panel.failureSsid = ""
       panel.open()
       panel.testPopup.gap = Math.max(0, panel.testPopup.screenH - 220)
       for (let i = 0; i < 10; i++)
