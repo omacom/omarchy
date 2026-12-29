@@ -259,6 +259,17 @@ func TestFilterBootOrderAndRegisterTrial(t *testing.T) {
 		t.Fatal("Limine on another USB disk counted as a fallback")
 	}
 
+	// Active BootCurrent Limine on a separate attached ESP is accepted as fallback when the trial uses another ESP.
+	separateLimine := "BootCurrent: 0002\n" + staleLimine
+	if got, err := filterBootOrder(separateLimine, "0001,0002,0003", "0003", true, func(part string) bool {
+		return strings.HasPrefix(part, "12345678-")
+	}); err != nil || got != "0001,0002,0003" {
+		t.Fatalf("expected attached BootCurrent Limine on separate ESP to be accepted: got %q err=%v", got, err)
+	}
+	if _, err := filterBootOrder(separateLimine, "0001,0002,0003", "0003", true, func(string) bool { return false }); err == nil {
+		t.Fatal("disconnected BootCurrent Limine on another USB disk counted as a fallback")
+	}
+
 	// External USB disk booting Limine through removable path (\EFI\BOOT\BOOTX64.EFI) is accepted when it is BootCurrent.
 	usbBootCurrentTable := "BootCurrent: 0008\nBootOrder: 0001,0008,0003\nBoot0001* Windows Boot Manager\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/File(\\EFI\\Microsoft\\Boot\\bootmgfw.efi)\nBoot0008* UEFI: SanDisk\tPciRoot(0x0)/Pci(0x14,0x0)/USB(2,0)/HD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/File(\\EFI\\BOOT\\BOOTX64.EFI)\nBoot0003* Omarchy Boot\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/File(\\EFI\\systemd\\systemd-bootx64.efi)\n"
 	if got, err := FilterBootOrder(usbBootCurrentTable, "0001,0008,0003", "0003", true); err != nil || got != "0001,0008,0003" {

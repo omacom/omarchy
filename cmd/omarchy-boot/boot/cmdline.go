@@ -14,32 +14,76 @@ import (
 // AssembleCmdline builds the single-line kernel command line for root from
 // /etc/kernel/cmdline, Omarchy's defaults (unless overridden by
 // /etc/cmdline.d/omarchy-defaults.conf), and /etc/cmdline.d/*.conf in name order.
-func AssembleCmdline(root, defaultsPath string) string {
+// Non-ENOENT read errors are returned so callers never publish a UKI missing
+// required boot settings.
+func AssembleCmdline(root, defaultsPath string) (string, error) {
 	if root == "" {
 		root = "/"
 	}
-	if IsRegularFile(filepath.Join(root, "etc/cmdline.d/omarchy-defaults.conf")) {
-		defaultsPath = ""
+	defaultsOverride := filepath.Join(root, "etc/cmdline.d/omarchy-defaults.conf")
+	if info, err := os.Stat(defaultsOverride); err == nil {
+		if info.Mode().IsRegular() {
+			defaultsPath = ""
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", err
 	}
+
+	readRegularIfPresent := func(path string) (string, bool, error) {
+		info, err := os.Stat(path)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return "", false, nil
+			}
+			return "", false, err
+		}
+		if !info.Mode().IsRegular() {
+			return "", false, nil
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return "", false, err
+		}
+		return string(raw), true, nil
+	}
+
 	var parts []string
-	if raw, err := os.ReadFile(filepath.Join(root, "etc/kernel/cmdline")); err == nil && IsRegularFile(filepath.Join(root, "etc/kernel/cmdline")) {
-		parts = append(parts, string(raw))
+	if text, ok, err := readRegularIfPresent(filepath.Join(root, "etc/kernel/cmdline")); err != nil {
+		return "", err
+	} else if ok {
+		parts = append(parts, text)
 	}
-	if defaultsPath != "" && IsRegularFile(defaultsPath) {
-		if raw, err := os.ReadFile(defaultsPath); err == nil {
-			parts = append(parts, stripCommentLines(string(raw)))
+	if defaultsPath != "" {
+		if text, ok, err := readRegularIfPresent(defaultsPath); err != nil {
+			return "", err
+		} else if ok {
+			parts = append(parts, stripCommentLines(text))
 		}
 	}
-	matches, _ := globVisible(filepath.Join(root, "etc/cmdline.d/*.conf"))
-	for _, f := range matches {
-		if !IsRegularFile(f) {
+	cmdlineDir := filepath.Join(root, "etc/cmdline.d")
+	entries, err := os.ReadDir(cmdlineDir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	var confs []string
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".conf") {
 			continue
 		}
-		if raw, err := os.ReadFile(f); err == nil {
-			parts = append(parts, stripCommentLines(string(raw)))
+		confs = append(confs, filepath.Join(cmdlineDir, name))
+	}
+	slices.Sort(confs)
+	for _, f := range confs {
+		text, ok, err := readRegularIfPresent(f)
+		if err != nil {
+			return "", err
+		}
+		if ok {
+			parts = append(parts, stripCommentLines(text))
 		}
 	}
-	return normalizeSpaces(strings.Join(parts, "\n"))
+	return normalizeSpaces(strings.Join(parts, "\n")), nil
 }
 
 func stripCommentLines(s string) string {

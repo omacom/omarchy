@@ -1557,7 +1557,12 @@ func (a *tpm2App) rotate() int {
 		return 1
 	}
 	if len(pendingRecovery) == 1 && len(meta.PassphraseSlots()) > 1 {
-		stale = appendUnique(stale, pendingRecovery...)
+		// Never wipe a pending recovery slot if the new passphrase unlocks it
+		// (LUKS can reuse a freed slot number after a password change), or if we
+		// cannot verify the new passphrase unlocks another slot.
+		if secret != "" && a.testPassphrase(dev, secret, pendingRecovery[0]) != 0 && a.testPassphrase(dev, secret, "") == 0 {
+			stale = appendUnique(stale, pendingRecovery...)
+		}
 	}
 
 	if len(stale) > 0 {

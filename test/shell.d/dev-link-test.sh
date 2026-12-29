@@ -135,9 +135,9 @@ if grep -Eq '^(sudo|gum|reboot)' "$log_file"; then
 fi
 pass "dev link aborts without breaking an existing Go core or touching system config"
 
-# A fallback outside sudo's secure_path (or off PATH) is rejected and preserves the existing core.
+# A fallback outside sudo's secure_path (even when on caller PATH) is rejected and preserves the existing core.
 : >"$log_file"
-if OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/offpath.err"; then
+if PATH="$test_tmp/sys-bin-with-core:$PATH" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/offpath.err"; then
   fail "dev link rejects a packaged core outside sudo secure_path"
 fi
 [[ -x $checkout/bin/omarchy-boot-core ]] || fail "dev link preserves existing Go core when rejecting off-secure_path fallback"

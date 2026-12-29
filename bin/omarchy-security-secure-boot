@@ -3,4 +3,10 @@
 # omarchy:summary=Guide through enabling, checking, or disabling UEFI Secure Boot
 # omarchy:requires-sudo=true
 
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+if [[ -x $script_dir/omarchy-boot-core ]]; then
+  exec "$script_dir/omarchy-boot-core" secure-boot "$@"
+elif (( EUID == 0 )) && [[ -x /usr/bin/omarchy-boot-core ]]; then
+  exec /usr/bin/omarchy-boot-core secure-boot "$@"
+fi
 exec omarchy-boot-core secure-boot "$@"

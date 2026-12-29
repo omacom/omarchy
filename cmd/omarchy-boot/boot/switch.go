@@ -235,7 +235,7 @@ func (entry bootEntryInfo) partition() string {
 	return ""
 }
 
-func isValidFallbackEntry(info bootEntryInfo, current bool, esp string) bool {
+func isValidFallbackEntry(info bootEntryInfo, current bool, esp string, partAttached func(string) bool) bool {
 	if !info.active {
 		return false
 	}
@@ -299,8 +299,12 @@ func isValidFallbackEntry(info bootEntryInfo, current bool, esp string) bool {
 	}
 	liminePath := strings.Contains(devPath, `\efi\limine\`) || strings.Contains(devPath, "/efi/limine/")
 	if strings.Contains(label, "usb") || strings.Contains(devPath, "usb(") {
-		// Neither a Limine label nor BootCurrent rules out a disconnected USB disk.
-		if esp == "" || info.partition() != esp {
+		part := info.partition()
+		sameESP := esp != "" && part == esp
+		liveSeparateLimineESP := current && liminePath && part != "" && partAttached != nil && partAttached(part)
+		// Neither a Limine label nor BootCurrent alone rules out a disconnected USB disk;
+		// require the trial ESP or an active BootCurrent Limine entry on an attached partition.
+		if !sameESP && !liveSeparateLimineESP {
 			return false
 		}
 		if !current && !strings.Contains(label, "limine") && !liminePath {
@@ -339,6 +343,10 @@ func ParseBootOrder(efibootmgrOut string) string {
 // deduplicates case-insensitively. Enforces required entry and requireFallback
 // (an active non-Windows, non-systemd-boot bootloader entry).
 func FilterBootOrder(table, want, required string, requireFallback bool) (string, error) {
+	return filterBootOrder(table, want, required, requireFallback, nil)
+}
+
+func filterBootOrder(table, want, required string, requireFallback bool, partAttached func(string) bool) (string, error) {
 	entries := map[string]bootEntryInfo{}
 	for line := range strings.Lines(table) {
 		trimmed := strings.TrimRight(line, "\r\n")
@@ -375,7 +383,7 @@ func FilterBootOrder(table, want, required string, requireFallback bool) (string
 		hasFallback := false
 		for _, item := range out {
 			k := strings.ToUpper(item)
-			if k != reqUpper && isValidFallbackEntry(entries[k], k == bootCurrent, esp) {
+			if k != reqUpper && isValidFallbackEntry(entries[k], k == bootCurrent, esp, partAttached) {
 				hasFallback = true
 				break
 			}
@@ -465,7 +473,10 @@ func (w *Switcher) setBootOrder(want, required string, requireFallback bool) err
 	if res.Err != nil {
 		return res.Err
 	}
-	order, err := FilterBootOrder(res.Stdout, want, required, requireFallback)
+	order, err := filterBootOrder(res.Stdout, want, required, requireFallback, func(part string) bool {
+		_, statErr := os.Stat(w.rootPath(filepath.Join("dev/disk/by-partuuid", part)))
+		return statErr == nil
+	})
 	if err != nil {
 		return err
 	}

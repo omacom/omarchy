@@ -555,10 +555,23 @@ func FilesEqual(a, b string) bool {
 	return bytes.Equal(ra, rb)
 }
 
+// statFileNonEmpty distinguishes missing/empty files (false, nil) from I/O or
+// permission errors (false, err).
+func statFileNonEmpty(path string) (bool, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		if isMissingOrInvalidPathErr(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	return info.Size() > 0, nil
+}
+
 // FileNonEmpty reports whether path exists and has size > 0.
 func FileNonEmpty(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.Size() > 0
+	ok, err := statFileNonEmpty(path)
+	return err == nil && ok
 }
 
 // FileExists reports whether path exists (following symlinks).
@@ -653,18 +666,26 @@ func IsAarch64(r Runner) bool {
 }
 
 // SwapHoldsHibernationImage checks whether <top>/@/swap/swapfile holds a hibernation
-// image rather than a clean SWAPSPACE2 header at pageSize-10.
-func SwapHoldsHibernationImage(swapfile string, pageSize int) bool {
+// image rather than a clean SWAPSPACE2 header at pageSize-10. Missing swapfiles
+// return (false, nil); open/read errors return an error so callers never skip
+// the hibernation guard on an unreadable swapfile.
+func SwapHoldsHibernationImage(swapfile string, pageSize int) (bool, error) {
 	f, err := os.Open(swapfile)
 	if err != nil {
-		return false
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		return false, err
 	}
 	defer f.Close()
 	if pageSize < 10 {
-		return false
+		return false, fmt.Errorf("invalid page size %d", pageSize)
 	}
 	buf := make([]byte, 10)
-	n, _ := f.ReadAt(buf, int64(pageSize-10))
+	n, err := f.ReadAt(buf, int64(pageSize-10))
+	if err != nil && !errors.Is(err, io.EOF) {
+		return false, err
+	}
 	magic := string(bytes.ReplaceAll(buf[:n], []byte{0}, nil))
-	return magic != "SWAPSPACE2"
+	return magic != "SWAPSPACE2", nil
 }

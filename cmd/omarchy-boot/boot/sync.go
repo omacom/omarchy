@@ -186,7 +186,11 @@ func (s *Syncer) Dispatch(args []string) error {
 			return s.CmdPin(args[1:])
 		})
 	case "cmdline":
-		fmt.Fprintln(s.Stdout, AssembleCmdline(s.CmdlineRoot, s.CmdlineDefaults))
+		cmdline, err := AssembleCmdline(s.CmdlineRoot, s.CmdlineDefaults)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(s.Stdout, cmdline)
 		return nil
 	case "prefer":
 		return withLock(func() error {
@@ -300,21 +304,39 @@ func (s *Syncer) imageSignedVmlinuz(image string) string {
 	return filepath.Join(dir, "vmlinuz")
 }
 
-func (s *Syncer) hasValidManifest(image string) bool {
+func (s *Syncer) checkValidManifest(image string) (bool, error) {
 	if image == "" || image == "." || image == ".." {
-		return false
+		return false, nil
 	}
 	dir := s.imageDir(image)
-	if !IsDir(dir) {
-		return false
+	info, err := os.Stat(dir)
+	if err != nil {
+		if isMissingOrInvalidPathErr(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	if !info.IsDir() {
+		return false, nil
 	}
 	f, err := os.Open(filepath.Join(dir, "manifest"))
 	if err != nil {
-		return false
+		if isMissingOrInvalidPathErr(err) {
+			return false, nil
+		}
+		return false, err
 	}
 	st, err := f.Stat()
 	_ = f.Close()
-	return err == nil && st.Mode().IsRegular()
+	if err != nil {
+		return false, err
+	}
+	return st.Mode().IsRegular(), nil
+}
+
+func (s *Syncer) hasValidManifest(image string) bool {
+	ok, err := s.checkValidManifest(image)
+	return err == nil && ok
 }
 
 func isMissingOrInvalidPathErr(err error) bool {
@@ -610,8 +632,15 @@ func (s *Syncer) restoredPin(root string) (string, string, bool) {
 	if err != nil || imgKver != kver {
 		return "", "", false
 	}
-	raw, err := os.ReadFile(filepath.Join(root, "usr/lib/modules", kver, "pkgbase"))
-	if err != nil || strings.TrimSpace(string(raw)) != pkgbase {
+	modDir := filepath.Join(root, "usr/lib/modules", kver)
+	if !IsDir(modDir) {
+		return "", "", false
+	}
+	if raw, err := os.ReadFile(filepath.Join(modDir, "pkgbase")); err == nil {
+		if strings.TrimSpace(string(raw)) != pkgbase {
+			return "", "", false
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return "", "", false
 	}
 	return pkgbase, kver, true
@@ -785,7 +814,10 @@ func (s *Syncer) CmdImport(args []string) error {
 	if signedVmlinuz != "" && !FileNonEmpty(signedVmlinuz) {
 		return fmt.Errorf("import: missing signed kernel for %s (%s)", pkgbase, signedVmlinuz)
 	}
-	cmdline := AssembleCmdline(s.CmdlineRoot, s.CmdlineDefaults)
+	cmdline, err := AssembleCmdline(s.CmdlineRoot, s.CmdlineDefaults)
+	if err != nil {
+		return fmt.Errorf("import: reading kernel cmdline: %w", err)
+	}
 	if !strings.Contains(cmdline, "root=") {
 		return errors.New("import: /etc/kernel/cmdline names no root=")
 	}
@@ -938,21 +970,47 @@ func (s *Syncer) snapshotCmdline(num int) (img, snapCmd string, ok bool, err err
 	dir := filepath.Join(s.snapshotsDir(), strconv.Itoa(num))
 	pinPath := filepath.Join(dir, "omarchy-boot-image")
 	snapPath := filepath.Join(dir, "snapshot")
-	if !IsRegularFile(pinPath) || !IsDir(snapPath) {
+	if info, statErr := os.Stat(snapPath); statErr != nil {
+		if isMissingOrInvalidPathErr(statErr) {
+			return "", "", false, nil
+		}
+		return "", "", false, statErr
+	} else if !info.IsDir() {
 		return "", "", false, nil
 	}
 	raw, readErr := os.ReadFile(pinPath)
 	if readErr != nil {
-		return "", "", false, nil
+		if isMissingOrInvalidPathErr(readErr) {
+			return "", "", false, nil
+		}
+		return "", "", false, readErr
 	}
 	img = strings.TrimSpace(string(raw))
-	if img == "" || !IsDir(s.imageDir(img)) {
+	if img == "" {
 		return "", "", false, nil
 	}
 	imgDir := s.imageDir(img)
-	if !FileNonEmpty(filepath.Join(imgDir, "vmlinuz")) ||
-		!FileNonEmpty(filepath.Join(imgDir, "initramfs.img")) ||
-		!s.hasValidManifest(img) {
+	if info, statErr := os.Stat(imgDir); statErr != nil {
+		if isMissingOrInvalidPathErr(statErr) {
+			return "", "", false, nil
+		}
+		return "", "", false, statErr
+	} else if !info.IsDir() {
+		return "", "", false, nil
+	}
+	hasVmlinuz, err := statFileNonEmpty(filepath.Join(imgDir, "vmlinuz"))
+	if err != nil {
+		return "", "", false, err
+	}
+	hasInitramfs, err := statFileNonEmpty(filepath.Join(imgDir, "initramfs.img"))
+	if err != nil {
+		return "", "", false, err
+	}
+	hasManifest, err := s.checkValidManifest(img)
+	if err != nil {
+		return "", "", false, err
+	}
+	if !hasVmlinuz || !hasInitramfs || !hasManifest {
 		s.warn("skipping snapshot %d: image %s is missing vmlinuz, initramfs.img, or manifest", num, img)
 		return "", "", false, nil
 	}
@@ -2037,7 +2095,11 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 		return fmt.Errorf("%s does not carry the kernel modules of its boot image (%s)", source, kver)
 	}
 
-	if SwapHoldsHibernationImage(filepath.Join(s.Top, "@/swap/swapfile"), s.Runner.Getpagesize()) {
+	hibernated, err := SwapHoldsHibernationImage(filepath.Join(s.Top, "@/swap/swapfile"), s.Runner.Getpagesize())
+	if err != nil {
+		return fmt.Errorf("could not inspect swapfile for hibernation image: %w", err)
+	}
+	if hibernated {
 		return errors.New("the swapfile holds a hibernation image; boot Omarchy normally to resume it before restoring")
 	}
 
@@ -2207,15 +2269,19 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 			kernelCmdline := filepath.Join(stagedPath, "etc/kernel/cmdline")
 			files = append(files, kernelCmdline)
 			for _, f := range files {
-				raw, err := os.ReadFile(f)
-				if err != nil {
-					if f == kernelCmdline && errors.Is(err, os.ErrNotExist) {
+				info, statErr := os.Stat(f)
+				if statErr != nil {
+					if f == kernelCmdline && errors.Is(statErr, os.ErrNotExist) {
 						continue
 					}
+					return fmt.Errorf("could not stat staged cmdline %s: %w", f, statErr)
+				}
+				raw, err := os.ReadFile(f)
+				if err != nil {
 					return fmt.Errorf("could not read staged cmdline %s: %w", f, err)
 				}
 				replaced := resumeOffsetRe.ReplaceAllString(string(raw), "resume_offset="+offset)
-				if _, err := WriteFileAtomicIfChanged(f, []byte(replaced), 0o644); err != nil {
+				if _, err := WriteFileAtomicIfChanged(f, []byte(replaced), info.Mode().Perm()); err != nil {
 					return fmt.Errorf("could not update staged cmdline %s: %w", f, err)
 				}
 			}

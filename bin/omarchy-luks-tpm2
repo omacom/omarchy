@@ -5,4 +5,10 @@
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
 
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+if [[ -x $script_dir/omarchy-boot-core ]]; then
+  exec "$script_dir/omarchy-boot-core" luks-tpm2 "$@"
+elif (( EUID == 0 )) && [[ -x /usr/bin/omarchy-boot-core ]]; then
+  exec /usr/bin/omarchy-boot-core luks-tpm2 "$@"
+fi
 exec omarchy-boot-core luks-tpm2 "$@"

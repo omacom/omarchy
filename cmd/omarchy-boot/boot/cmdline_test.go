@@ -18,28 +18,40 @@ func TestAssembleCmdline(t *testing.T) {
 	os.WriteFile(defaults, []byte("# comment\nquiet splash\n"), 0o644)
 
 	// No drop-ins directory at all.
-	if got := AssembleCmdline(root, defaults); got != "root=/dev/mapper/root rw quiet splash" {
-		t.Fatalf("without drop-ins: got %q", got)
+	if got, err := AssembleCmdline(root, defaults); err != nil || got != "root=/dev/mapper/root rw quiet splash" {
+		t.Fatalf("without drop-ins: got %q err=%v", got, err)
 	}
 
 	// Comment-only drop-in and ordered drop-ins.
 	os.MkdirAll(filepath.Join(root, "etc/cmdline.d"), 0o755)
 	os.WriteFile(filepath.Join(root, "etc/cmdline.d/zz-empty.conf"), []byte("# only a comment\n"), 0o644)
 	os.WriteFile(filepath.Join(root, "etc/cmdline.d/resume.conf"), []byte("resume=/dev/mapper/root\n"), 0o644)
-	if got := AssembleCmdline(root, defaults); got != "root=/dev/mapper/root rw quiet splash resume=/dev/mapper/root" {
-		t.Fatalf("with drop-ins: got %q", got)
+	if got, err := AssembleCmdline(root, defaults); err != nil || got != "root=/dev/mapper/root rw quiet splash resume=/dev/mapper/root" {
+		t.Fatalf("with drop-ins: got %q err=%v", got, err)
 	}
 
 	// omarchy-defaults.conf replaces packaged defaults.
 	os.WriteFile(filepath.Join(root, "etc/cmdline.d/omarchy-defaults.conf"), []byte("loglevel=3\n"), 0o644)
-	if got := AssembleCmdline(root, defaults); got != "root=/dev/mapper/root rw loglevel=3 resume=/dev/mapper/root" {
-		t.Fatalf("with defaults override: got %q", got)
+	if got, err := AssembleCmdline(root, defaults); err != nil || got != "root=/dev/mapper/root rw loglevel=3 resume=/dev/mapper/root" {
+		t.Fatalf("with defaults override: got %q err=%v", got, err)
 	}
 
 	// Hidden dotfiles in etc/cmdline.d/ must be excluded (matching Bash glob).
 	os.WriteFile(filepath.Join(root, "etc/cmdline.d/.backup.conf"), []byte("debug_hidden=1\n"), 0o644)
-	if got := AssembleCmdline(root, defaults); strings.Contains(got, "debug_hidden=1") {
-		t.Fatalf("hidden dotfile leaked into cmdline: %q", got)
+	if got, err := AssembleCmdline(root, defaults); err != nil || strings.Contains(got, "debug_hidden=1") {
+		t.Fatalf("hidden dotfile leaked into cmdline: %q err=%v", got, err)
+	}
+
+	// Unreadable /etc/kernel/cmdline must fail instead of silently dropping boot settings.
+	if os.Geteuid() != 0 {
+		cmdlineFile := filepath.Join(root, "etc/kernel/cmdline")
+		if err := os.Chmod(cmdlineFile, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Chmod(cmdlineFile, 0o644)
+		if _, err := AssembleCmdline(root, defaults); err == nil {
+			t.Fatal("unreadable /etc/kernel/cmdline should return an error")
+		}
 	}
 }
 
@@ -294,15 +306,15 @@ func TestUKIInputs(t *testing.T) {
 func TestSwapHoldsHibernationImage(t *testing.T) {
 	tmp := t.TempDir()
 	swap := filepath.Join(tmp, "swapfile")
-	if SwapHoldsHibernationImage(swap, 4096) {
-		t.Fatal("missing swapfile should not hold hibernation image")
+	if holds, err := SwapHoldsHibernationImage(swap, 4096); err != nil || holds {
+		t.Fatalf("missing swapfile should not hold hibernation image: holds=%v err=%v", holds, err)
 	}
 	for _, pageSize := range []int{4096, 16384, 65536} {
 		buf := make([]byte, pageSize)
 		copy(buf[pageSize-10:], "SWAPSPACE2")
 		os.WriteFile(swap, buf, 0o600)
-		if SwapHoldsHibernationImage(swap, pageSize) {
-			t.Fatalf("clean %d-byte swapfile reported hibernation image", pageSize)
+		if holds, err := SwapHoldsHibernationImage(swap, pageSize); err != nil || holds {
+			t.Fatalf("clean %d-byte swapfile reported hibernation image: holds=%v err=%v", pageSize, holds, err)
 		}
 
 		// Hibernated image (even with stale SWAPSPACE2 at 4086 on >4K pages).
@@ -312,8 +324,17 @@ func TestSwapHoldsHibernationImage(t *testing.T) {
 		}
 		copy(buf[pageSize-10:], "S1SUSPEND\x00")
 		os.WriteFile(swap, buf, 0o600)
-		if !SwapHoldsHibernationImage(swap, pageSize) {
-			t.Fatalf("hibernated %d-byte swapfile did not report hibernation image", pageSize)
+		if holds, err := SwapHoldsHibernationImage(swap, pageSize); err != nil || !holds {
+			t.Fatalf("hibernated %d-byte swapfile did not report hibernation image: holds=%v err=%v", pageSize, holds, err)
+		}
+	}
+	if os.Geteuid() != 0 {
+		if err := os.Chmod(swap, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Chmod(swap, 0o600)
+		if _, err := SwapHoldsHibernationImage(swap, 4096); err == nil {
+			t.Fatal("unreadable swapfile must return an error")
 		}
 	}
 }
