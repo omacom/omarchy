@@ -810,6 +810,18 @@ func TestTPM2EnrollVerifyRekeyDisableLifecycle(t *testing.T) {
 		t.Fatalf("__add_keyfile regular file rc = %d", rc)
 	}
 
+	// A stale enrollment journal can name the slot now occupied by the keyfile.
+	if err := app.writePending(PendingEnrollment{DeviceUUID: fl.uuid, RecoveryInProgress: true, RecoverySlot: "2"}); err != nil {
+		t.Fatal(err)
+	}
+	app.stdin = strings.NewReader("new-pin\x00")
+	if rc := app.run([]string{"disable"}); rc != 1 || fl.slots["2"] != "binary-key" || !pathExists(app.pendingFile) {
+		t.Fatalf("disable should stop before retiring an unmarked slot: rc=%d, slots=%v", rc, fl.slots)
+	}
+	if err := os.Remove(app.pendingFile); err != nil {
+		t.Fatal(err)
+	}
+
 	// disable restores bare passphrase and removes Omarchy recovery + TPM2 slots + staged file.
 	app.stdin = strings.NewReader("new-pin\x00")
 	if rc := app.run([]string{"disable", "--clear-staged-for", "alice"}); rc != 0 {

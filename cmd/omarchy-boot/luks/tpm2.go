@@ -1225,7 +1225,10 @@ func (a *tpm2App) disableCore(clearUser string) int {
 	if err != nil {
 		return 1
 	}
-	omarchyRecoverySlots = appendUnique(omarchyRecoverySlots, pendingRecovery...)
+	if len(pendingRecovery) != 0 {
+		fmt.Fprintf(a.stderr, "Cannot confirm ownership of unmarked recovery keyslot %s. Inspect the keyslots before disabling TPM2.\n", pendingRecovery[0])
+		return 1
+	}
 
 	passSlot := st.DisableSlot
 	if passSlot != "" && metaBefore.HasKeyslot(passSlot) {
