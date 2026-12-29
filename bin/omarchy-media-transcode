@@ -72,7 +72,8 @@ transcode_picture() {
 
   case "$format" in
   jpg)
-    magick "$input" -resize "$resize" -quality 85 -strip "$output"
+    # JPG has no transparency, and dropping it turns clear areas black.
+    magick "$input" -resize "$resize" -background white -alpha remove -quality 85 -strip "$output"
     ;;
   png)
     magick "$input" -resize "$resize" -strip -define png:compression-filter=5 \
