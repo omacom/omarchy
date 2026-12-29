@@ -37,8 +37,19 @@ mount_filesystem() {
   done
 }
 
+declare -A seen_blocks=()
+
+forget_drive() {
+  local drive_path=$1 path
+
+  for path in "${!seen_blocks[@]}"; do
+    [[ ${seen_blocks[$path]} == "$drive_path|"* ]] && unset 'seen_blocks[$path]'
+  done
+}
+
 handle_block_device() {
   local path=$1 name dev hint_path backing mount_points cleartext
+  local drive_prop drive_path media_prop media_key="" is_cleartext=0
   local -a props
 
   name=$(decode_udisks_name "${path##*/}")
@@ -54,6 +65,7 @@ handle_block_device() {
   )
   if [[ $backing =~ ^o\ \"(/.+)\"$ ]]; then
     hint_path=${BASH_REMATCH[1]}
+    is_cleartext=1
   fi
 
   mapfile -t props < <(
@@ -62,10 +74,32 @@ handle_block_device() {
   )
   [[ ${props[0]:-} == "b true" && ${props[1]:-} == "b false" ]] || return 0
 
+  # Unmounting can make the kernel reread the partition table, and UDisks2 then
+  # announces the same partitions again. Skip those until the media changes. An
+  # unlocked cleartext device has no drive of its own and always mounts.
+  if (( ! is_cleartext )); then
+    drive_prop=$(
+      busctl get-property org.freedesktop.UDisks2 "$path" \
+        org.freedesktop.UDisks2.Block Drive 2>/dev/null
+    )
+    if [[ $drive_prop =~ ^o\ \"(/org/freedesktop/UDisks2/drives/.+)\"$ ]]; then
+      drive_path=${BASH_REMATCH[1]}
+      media_prop=$(
+        busctl get-property org.freedesktop.UDisks2 "$drive_path" \
+          org.freedesktop.UDisks2.Drive TimeMediaDetected 2>/dev/null
+      )
+      if [[ $media_prop =~ ^t\ ([1-9][0-9]*)$ ]]; then
+        media_key="$drive_path|${BASH_REMATCH[1]}"
+        [[ ${seen_blocks[$path]:-} != "$media_key" ]] || return 0
+      fi
+    fi
+  fi
+
   if mount_points=$(
     busctl get-property org.freedesktop.UDisks2 "$path" \
       org.freedesktop.UDisks2.Filesystem MountPoints 2>/dev/null
   ); then
+    [[ -z $media_key ]] || seen_blocks[$path]=$media_key
     if [[ $mount_points == "aay 0" ]]; then
       mount_filesystem "$dev" &
     fi
@@ -76,6 +110,7 @@ handle_block_device() {
     busctl get-property org.freedesktop.UDisks2 "$path" \
       org.freedesktop.UDisks2.Encrypted CleartextDevice 2>/dev/null
   ); then
+    [[ -z $media_key ]] || seen_blocks[$path]=$media_key
     if [[ $cleartext == 'o "/"' ]]; then
       omarchy-drive-unlock "$dev" >/dev/null 2>&1 &
     fi
@@ -106,5 +141,7 @@ scan_existing
 while IFS= read -r line <&"${MONITOR[0]}"; do
   if [[ $line =~ InterfacesAdded\ \(objectpath\ \'(/org/freedesktop/UDisks2/block_devices/[^\']+)\' ]]; then
     handle_block_device "${BASH_REMATCH[1]}"
+  elif [[ $line =~ InterfacesRemoved\ \(objectpath\ \'(/org/freedesktop/UDisks2/drives/[^\']+)\' ]]; then
+    forget_drive "${BASH_REMATCH[1]}"
   fi
 done

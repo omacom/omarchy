@@ -128,6 +128,47 @@ STUB
     (( $(grep -cFx "mount --no-user-interaction -b $test_device" "$test_tmp/calls.log") == 3 )) ||
     fail "a freshly unlocked drive is mounted once UDisks2 allows it" "$(cat "$test_tmp/calls.log")"
   pass "a freshly unlocked drive is mounted once UDisks2 allows it"
+
+  # Plug in, a partition rescan after an eject, then a replug: the same three
+  # signals, told apart only by when UDisks2 last detected the media.
+  cat >"$fake_bin/gdbus" <<'STUB'
+#!/bin/bash
+printf 'Monitoring signals\n'
+for _ in plug rescan replug; do
+  printf "InterfacesAdded (objectpath '%s', {})\n" "$TEST_OBJECT"
+done
+for _ in {1..60}; do
+  (( $(wc -l <"$TEST_LOG") >= 2 )) && break
+  sleep 0.05
+done
+sleep 0.3
+STUB
+
+  cat >"$fake_bin/busctl" <<'STUB'
+#!/bin/bash
+[[ $1 == get-property ]] || exit 0
+case $5 in
+  CryptoBackingDevice) printf 'o "/"\n' ;;
+  HintAuto) printf 'b true\nb false\n' ;;
+  Drive) printf 'o "/org/freedesktop/UDisks2/drives/stick"\n' ;;
+  TimeMediaDetected)
+    echo read >>"$TEST_LOG.media"
+    printf 't %s\n' "$((TEST_PLUGGED + ($(wc -l <"$TEST_LOG.media") > 2)))" ;;
+  MountPoints) printf 'aay 0\n' ;;
+esac
+STUB
+
+  cat >"$fake_bin/udisksctl" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$*" >>"$TEST_LOG"
+STUB
+
+  : >"$test_tmp/calls.log"
+  TEST_LOG="$test_tmp/calls.log" TEST_OBJECT="/org/freedesktop/UDisks2/block_devices/${test_device##*/}" \
+    TEST_PLUGGED=${EPOCHREALTIME/[.,]/} PATH="$fake_bin:$PATH" timeout 8 bash "$ROOT/bin/omarchy-drive-automount" &&
+    (( $(grep -cFx "mount --no-user-interaction -b $test_device" "$test_tmp/calls.log") == 2 )) ||
+    fail "an ejected drive stays unmounted until it is plugged in again" "$(cat "$test_tmp/calls.log")"
+  pass "an ejected drive stays unmounted until it is plugged in again"
 fi
 
 # --- omarchy-drive-mount and omarchy-drive-unmount ---
