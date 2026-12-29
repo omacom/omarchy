@@ -72,6 +72,7 @@ def main(argv: list[str] | None = None) -> int:
   p_doc = sub.add_parser("doctor", help="Check audio, omarchy-models voice server, and brain readiness")
   p_doc.add_argument("--json", action="store_true", dest="as_json")
   p_doc.add_argument("--for-start", action="store_true", help=argparse.SUPPRESS)
+  p_doc.add_argument("--voice", default="", help=argparse.SUPPRESS)
 
   args = parser.parse_args(argv)
 
@@ -105,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
   if args.cmd == "doctor":
-    report = collect_doctor_report()
+    report = collect_doctor_report(args.voice)
     if args.for_start:
       if report["speech_ready"]:  # without a brain, Omi still starts, and says what is missing
         return 0
@@ -116,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
       vm = report["voice_model"]
       a = report["audio"]
       b = report["brain"]
-      print(f"Omavoice Doctor ({'READY' if report['ready'] else 'NOT SET UP'})")
+      print(f"Omi Doctor ({'READY' if report['ready'] else 'NOT SET UP'})")
       if vm:
         where = f"remote:{vm['host']}" if vm["remote"] else "local"
         print(f"  Voice model: {vm['recipe']} ({vm['unit']}, {where}, {vm['endpoint']})")
