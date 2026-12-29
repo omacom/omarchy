@@ -55,6 +55,15 @@ for (const [width, height, radius, power, inset] of [[100, 50, 10, 1, 2], [100, 
   const hole = geometry.borderPaths(width, height, radius, { top: inset, right: inset, bottom: inset, left: inset }, power)[0].split('Z M ')[1]
   assert(hole.includes(corner), `power ${power} fill meets the hole in a ${inset}px border on ${width}x${height}`)
 }
+for (const [value, rings, why] of [
+  ['bevel(#fff #000)', [{ light: '#fff', dark: '#000' }], 'two colors make one ring'],
+  ['bevel(#fff #ddd #888 #000)', [{ light: '#fff', dark: '#000' }, { light: '#ddd', dark: '#888' }], 'four colors make an outer and an inner ring'],
+  ['bevel(#fff #888 #000)', [], 'three colors are not a bevel'],
+  ['#fff #000 45deg', [], 'a gradient is not a bevel']
+]) assertEqual(JSON.stringify(geometry.bevelRings(geometry.bevelColors(value))), JSON.stringify(rings), why)
+for (const [value, size] of [['stripes(#ffffff #eeeeee)', 1], ['stripes(#ffffff #eeeeee 2)', 2], ['stripes(#ffffff red 2)', undefined], ['stripes(#ffffff #eeeeee 0)', undefined]]) {
+  assertEqual(geometry.stripes(value)?.size, size, `${value} is ${size ? size + 'px lines' : 'refused'}`)
+}
 assertEqual(geometry.surfacePath(20, 20, 4, 1, 10), '', 'a border that covers the surface leaves no fill')
 assertEqual(geometry.surfacePath(100, 50, 10), geometry.surfacePath(100, 50, 10, 2),
   'default power retains circular arc geometry')

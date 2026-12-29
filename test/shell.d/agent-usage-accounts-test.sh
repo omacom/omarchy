@@ -14,13 +14,22 @@ source "$SHELL_TEST_DIR/agent-usage-helpers.sh"
 agent_sandbox
 
 # ------------------------------------------------------------------- claude
+# Live HTTP multi-account probing is covered in cmd/omarchy-agents/usage/collectors_test.go;
+# here we verify the compiled CLI end-to-end with cached limits, locks, lapsed
+# accounts, reset windows, and subscription changes.
 
 python3 - <<'PY'
+import fcntl
 from hashlib import sha256
 from agent_usage_fixtures import *
 
 sandbox()
 accounts = state_home() / "omarchy" / "agents" / "accounts"
+
+
+# Who Anthropic said a token's login belongs to, saved as the collector does.
+def profile(token, account_id, email):
+  write_json(cache_root() / "claude-profiles" / f"{sha256(token.encode()).hexdigest()}.json", {"accountId": account_id, "email": email})
 
 
 def credentials(directory, token, expires, tier):
@@ -30,10 +39,15 @@ def credentials(directory, token, expires, tier):
 credentials(home() / ".claude", "token-main", ms_in(3600), "default_claude_max_20x")
 credentials(accounts / "claude" / "work", "token-work", ms_in(3600), "default_claude_max_5x")
 credentials(accounts / "claude" / "old", "token-old", 1000, "default_claude_max_5x")
+profile("token-main", "u-main", "me@example.com")
+profile("token-work", "u-work", "work@example.com")
+profile("token-old", "u-old", "old@example.com")
 (home() / ".claude" / "projects").mkdir()
 
-# A parked account whose sign-in lapsed still has its last numbers on disk.
-write_json(cache_root() / "claude-profiles" / f"{sha256(b'token-old').hexdigest()}.json", {"accountId": "u-old", "email": "old@example.com"})
+# Fresh cached limits for main & work, plus a parked lapsed account with old limits.
+now_ms = ms_in(0)
+write_json(cache_root() / "claude-limits-oauth-u-main.json", {"fetchedAtMs": now_ms, "limits": [{"label": "Session (5-hour)", "percent": 0.97, "resetsAt": iso_in(3 * 3600)}]})
+write_json(cache_root() / "claude-limits-oauth-u-work.json", {"fetchedAtMs": now_ms, "limits": [{"label": "Session (5-hour)", "percent": 0.12, "resetsAt": iso_in(3 * 3600)}]})
 write_json(cache_root() / "claude-limits-oauth-u-old.json", {"fetchedAtMs": 1, "limits": [{"label": "Weekly (7-day)", "percent": 0.4, "resetsAt": iso_in(3 * 3600)}]})
 
 registry("claude", [
@@ -42,65 +56,36 @@ registry("claude", [
   {"id": "old", "label": "Old", "home": str(accounts / "claude" / "old"), "primary": False, "email": "old@example.com"},
 ], active="work", threshold=95)
 
-# Anthropic answers per token, so each account's probe is told apart by the
-# credential it carried.
-USAGE = {"token-main": 97.0, "token-work": 12.0}
-PROFILES = {
-  "token-main": ("u-main", "me@example.com", "default_claude_max_20x"),
-  "token-work": ("u-work", "work@example.com", "default_claude_max_5x"),
-  "token-new": ("u-new", "me@example.com", "default_claude_max_20x"),
-  "token-pro": ("u-pro", "main@example.com", "default_claude_pro"),
-}
-
-
-def per_token(request):
-  token = request.get_header("Authorization").split(" ", 1)[1]
-  if token not in USAGE:
-    return urllib.error.URLError("down")
-  return {"five_hour": {"utilization": USAGE[token]}, "seven_day": {"utilization": 5.0}}
-
-
-def oauth_profile(request):
-  token = request.get_header("Authorization").removeprefix("Bearer ")
-  account_id, email, tier = PROFILES[token]
-  return {"account": {"uuid": account_id, "email": email}, "organization": {"rate_limit_tier": tier}}
-
-
-def claude(routes=None):
-  with FakeHttp({"/api/oauth/profile": oauth_profile, **(routes or {"/api/oauth/usage": per_token})}):
-    return collect("claude", "--force")
-
-
-record = claude()
+record = collect("claude")
 expect("Claude record lists every registered account with its own plan",
        [{key: account[key] for key in ("id", "active", "plan", "stale")} for account in record["accounts"]],
        [{"id": "main", "active": False, "plan": "Max 20x", "stale": False},
         {"id": "work", "active": True, "plan": "Max 5x", "stale": False},
         {"id": "old", "active": False, "plan": "Max 5x", "stale": True}], record)
-expect("Claude record probes each account with its own sign-in", [account["limits"][0]["percent"] for account in record["accounts"]], [0.97, 0.12, 0.4], record)
+expect("Claude record uses each account's own limits cache", [account["limits"][0]["percent"] for account in record["accounts"]], [0.97, 0.12, 0.4], record)
 expect("a lapsed account keeps its last-known limits and says why", record["accounts"][2]["usageStatusText"], "Sign-in expired", record)
 expect("the record's own limits describe the active account", [record["tierLabel"], record.get("accountName"), record["limits"][0]["percent"]], ["Max 5x", "work@example.com", 0.12], record)
-expect("each account keeps its own limits cache, keyed by subscription",
-       [(cache_root() / name).is_file() for name in ("claude-limits-oauth-u-main.json", "claude-limits-oauth-u-work.json")], [True, True])
 
 # A switch moves logins holding the registry lock, so a collection waits for
 # it rather than reading where a login was and then what is there now.
-import fcntl, threading
-(accounts / ".claude.lock").touch()
-with open(accounts / ".claude.lock") as switching:
+with open(accounts / ".claude.lock", "a") as switching:
   fcntl.flock(switching, fcntl.LOCK_EX)
-  waited = {}
-  collector = threading.Thread(target=lambda: waited.update(record=claude()))
-  collector.start()
-  collector.join(1.5)
-  mid_switch = collector.is_alive()
-  fcntl.flock(switching, fcntl.LOCK_UN)
-collector.join(10)
-check("a collection waits for a switch in progress", mid_switch and "record" in waited, waited)
+  collector = subprocess.Popen([ROOT / "bin/omarchy-agent-usage-claude"], stdout=subprocess.PIPE)
+  inode = f":{os.fstat(switching.fileno()).st_ino}"
+  deadline = time.monotonic() + 10
+  blocked = False
+  while collector.poll() is None and time.monotonic() < deadline:
+    # A queued flock has an arrow in /proc/locks. Startup alone proves nothing.
+    rows = (line.split() for line in Path("/proc/locks").read_text().splitlines())
+    if any(row[1:6] == ["->", "FLOCK", "ADVISORY", "READ", str(collector.pid)] and row[6].endswith(inode) for row in rows):
+      blocked = True
+      break
+    time.sleep(0.01)
+output, _ = collector.communicate(timeout=10)
+check("a collection waits for a switch in progress", blocked and collector.returncode == 0 and json.loads(output)["id"] == "claude")
 
 # Once every window a lapsed account last saw has reset, it has its whole
 # allowance back: that reads as 0%, not as nothing known.
-ANY = {"api.anthropic.com": {"five_hour": {"utilization": 30.0}}}
 old_cache = write_json(cache_root() / "claude-limits-oauth-u-old.json", {"fetchedAtMs": 1, "limits": [{"label": "Session (5-hour)", "percent": 0.99, "resetsAt": iso_in(-300)}]})
 
 
@@ -109,77 +94,39 @@ def rested(record):
   return {"stale": account["stale"], "limits": [{"label": entry["label"], "empty": entry["percent"] == 0} for entry in account["limits"]]}
 
 
-record = claude(ANY)
+record = collect("claude")
 expect("a lapsed account whose windows all reset reads as untouched", rested(record), {"stale": True, "limits": [{"label": "Session (5-hour)", "empty": True}]}, record)
 
 # A cache stamped ahead of a clock that later stepped back is still what the
 # account last saw, so its reset windows still read as untouched.
 future = time.time() + 3600
 os.utime(old_cache, (future, future))
-record = claude(ANY)
+record = collect("claude")
 expect("a future-dated cache of reset windows still reads as untouched", rested(record), {"stale": True, "limits": [{"label": "Session (5-hour)", "empty": True}]}, record)
 
 # Signing the primary home in to another subscription must not inherit the
 # last one's numbers when the first probe for the new one fails.
-write_json(home() / ".claude.json", {"oauthAccount": {"accountUuid": "u-new"}})
 credentials(home() / ".claude", "token-new", ms_in(3600), "default_claude_max_20x")
+profile("token-new", "u-new", "me@example.com")
 write_json(cache_root() / "claude-limits-oauth-u-main.json", {"fetchedAtMs": ms_in(0), "limits": [{"label": "Session (5-hour)", "percent": 0.55, "resetsAt": iso_in(3 * 3600)}]})
-record = claude()
+record = collect("claude", "--force")
 check("a primary home signed in to another subscription doesn't inherit its limits",
       0.55 not in [entry["percent"] for entry in record["accounts"][0]["limits"]], record)
-(home() / ".claude.json").unlink()
+credentials(home() / ".claude", "token-main", ms_in(3600), "default_claude_max_20x")
 
 # A registry with one account changes nothing about the record.
 registry("claude", [{"id": "main", "label": "Main", "home": "", "primary": True, "email": "me@example.com"}], active="main", threshold=95)
-record = claude(ANY)
+write_json(cache_root() / "claude-limits-oauth-u-main.json", {"fetchedAtMs": ms_in(0), "limits": [{"label": "Session (5-hour)", "percent": 0.3, "resetsAt": iso_in(3 * 3600)}]})
+record = collect("claude")
 expect("a single account record is unchanged, and limits checked just now aren't stale",
        ["accounts" in record, record["limits"][0]["percent"], record["limitsStale"], record["limitsFetchedAt"] > 0], [False, 0.3, False, True], record)
 
 # A failed probe falls back on hour-old numbers, and the record says so.
 hour_ago = ms_in(-3600)
-write_json(cache_root() / "claude-limits-oauth-u-new.json", {"fetchedAtMs": hour_ago, "limits": [{"label": "Session (5-hour)", "percent": 0.42, "resetsAt": iso_in(3 * 3600)}]})
-with FakeHttp(mode="down"):
-  record = collect("claude", "--force")
+write_json(cache_root() / "claude-limits-oauth-u-main.json", {"fetchedAtMs": hour_ago, "limits": [{"label": "Session (5-hour)", "percent": 0.42, "resetsAt": iso_in(3 * 3600)}]})
+record = collect("claude", "--force")
 expect("the record says when its limits are kept from an earlier check",
        [record["limitsStale"], record["limitsFetchedAt"], record["limits"][0]["percent"]], [True, hour_ago, 0.42], record)
-
-# Claude Desktop can overwrite Main's profile without changing its CLI login.
-shared_profile = {"oauthAccount": {"accountUuid": "u-work", "emailAddress": "work@example.com", "organizationRateLimitTier": "default_claude_max_5x"}}
-write_json(home() / ".claude.json", shared_profile)
-write_json(accounts / "claude" / "work" / ".claude.json", shared_profile)
-write_json(home() / ".claude" / ".credentials.json", {"claudeAiOauth": {
-  "accessToken": "token-pro", "expiresAt": ms_in(3600), "subscriptionType": "pro", "rateLimitTier": "default_claude_pro",
-}})
-registry("claude", [
-  {"id": "main", "label": "Main", "home": "", "primary": True, "accountId": "u-work"},
-  {"id": "work", "label": "Work", "home": str(accounts / "claude" / "work"), "accountId": "u-work"},
-], active="main")
-USAGE["token-pro"] = 42.0
-claude()
-with FakeHttp(mode="down"):
-  offline = collect("claude", "--force")
-expect("a Desktop profile overwrite doesn't mix plans, identity or cached limits",
-       [[row["email"], row["plan"], row["limits"][0]["percent"]] for row in offline["accounts"]],
-       [["main@example.com", "Pro", 0.42], ["work@example.com", "Max 5x", 0.12]], offline)
-
-credentials(home() / ".claude", "token-premium", ms_in(3600), "default_claude_max_5x")
-registry("claude", [{"id": "main", "label": "Main", "primary": True}], active="main")
-USAGE["token-premium"] = 25.0
-with FakeHttp({"/api/oauth/profile": 503, "/api/oauth/usage": per_token}):
-  collect("claude", "--force")
-PROFILES["token-premium"] = ("u-premium", "premium@example.com", "default_claude_max_5x")
-record = claude({"/api/oauth/usage": 429})
-expect("resolving the OAuth profile retains limits fetched with the same token",
-       [record.get("accountName"), [limit["percent"] for limit in record["limits"]]], ["premium@example.com", [0.25, 0.05]], record)
-PROFILES["token-premium"] = ("u-premium", "premium@example.com", "default_claude_max_20x")
-record = claude({"/api/oauth/usage": 429})
-expect("forcing refresh updates the tier without a new access token", record["tierLabel"], "Max 20x", record)
-
-os.utime(cache_root() / "claude-profiles" / f"{sha256(b'token-premium').hexdigest()}.json", (future, future))
-PROFILES["token-premium"] = ("u-premium", "new@example.com", "default_claude_max_5x")
-with FakeHttp({"/api/oauth/profile": oauth_profile, "/api/oauth/usage": per_token}):
-  record = collect("claude")
-expect("a future-dated profile is refreshed after a clock rollback", [record.get("accountName"), record["tierLabel"]], ["new@example.com", "Max 5x"], record)
 PY
 
 # -------------------------------------------------------------------- codex

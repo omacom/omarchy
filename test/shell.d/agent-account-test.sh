@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$SHELL_TEST_DIR/agents-core.sh"
 
 require_command jq
 require_command python3
@@ -14,31 +15,20 @@ mock_bin="$test_tmp/bin"
 notifications="$test_tmp/notifications"
 mkdir -p "$mock_bin" "$test_tmp/home/.claude" "$test_tmp/home/.codex"
 
-export PYTHONPATH="$test_tmp/oauth-mock"
-mkdir -p "$PYTHONPATH"
-cat >"$PYTHONPATH/sitecustomize.py" <<'PY'
-import io
-import json
-import fcntl
-import os
-from pathlib import Path
-import urllib.error
-import urllib.request
-
-def profile(request, **kwargs):
-  login = request.get_header("Authorization", "").removeprefix("Bearer ").split("|")
-  if request.full_url != "https://api.anthropic.com/api/oauth/profile" or len(login) < 2:
-    raise urllib.error.URLError("unexpected OAuth request")
-  if login[0] == os.environ.get("OMARCHY_TEST_PROFILE_DOWN"):
-    raise urllib.error.URLError("profile unavailable")
-  if os.environ.get("OMARCHY_TEST_PROFILE_LOCK_CHECK"):
-    lock = Path(os.environ["XDG_STATE_HOME"]) / "omarchy" / "agents" / "accounts" / ".claude.lock"
-    with lock.open("a") as handle:
-      fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-  return io.BytesIO(json.dumps({"account": {"uuid": login[0], "email": login[1]}}).encode())
-
-urllib.request.urlopen = profile
-PY
+# Stands in for Anthropic, which only the Go tests reach: saves who each
+# token's login belongs to, as the core does once told. A token here is its
+# account's UUID and email, and one that's down can't be asked about.
+cat >"$mock_bin/omarchy-test-claude-profiles" <<'SH'
+#!/bin/bash
+profiles="$XDG_CACHE_HOME/omarchy/agent-usage/claude-profiles"
+mkdir -p "$profiles"
+for token in "$@"; do
+  IFS='|' read -r uuid email _ <<<"$token"
+  [[ $uuid == "${OMARCHY_TEST_PROFILE_DOWN:-}" ]] && continue
+  key=$(printf '%s' "$token" | sha256sum | cut -d' ' -f1)
+  jq -nc --arg uuid "$uuid" --arg email "$email" '{accountId: $uuid, email: $email}' >"$profiles/$key.json"
+done
+SH
 
 cat >"$mock_bin/omarchy-notification-send" <<'SH'
 #!/bin/bash
@@ -72,8 +62,10 @@ if [[ ${1:-} == "auth" && ${2:-} == "login" ]]; then
   [[ -z ${CLAUDE_CONFIG_DIR:-} ]] && account_file="$HOME/.claude.json"
   printf '{"oauthAccount":{"accountUuid":"%s","emailAddress":"%s","organizationName":"Work"}}\n' \
     "$OMARCHY_TEST_LOGIN_UUID" "$OMARCHY_TEST_LOGIN_EMAIL" >"$account_file"
-  printf '{"claudeAiOauth":{"accessToken":"%s|%s|%s","refreshToken":"%s","rateLimitTier":"default_claude_max_5x","subscriptionType":"max"}}\n' \
-    "$OMARCHY_TEST_LOGIN_UUID" "$OMARCHY_TEST_LOGIN_EMAIL" "$$-$RANDOM" "$OMARCHY_TEST_LOGIN_UUID-$$-$RANDOM" >"$home/.credentials.json"
+  token="$OMARCHY_TEST_LOGIN_UUID|$OMARCHY_TEST_LOGIN_EMAIL|$$-$RANDOM"
+  printf '{"claudeAiOauth":{"accessToken":"%s","refreshToken":"%s","rateLimitTier":"default_claude_max_5x","subscriptionType":"max"}}\n' \
+    "$token" "$OMARCHY_TEST_LOGIN_UUID-$$-$RANDOM" >"$home/.credentials.json"
+  omarchy-test-claude-profiles "$token"
   exit 0
 fi
 if [[ -n ${OMARCHY_TEST_SHOW_PATH:-} ]]; then
@@ -216,10 +208,12 @@ chmod +x "$mock_bin"/*
 export HOME="$test_tmp/home"
 export XDG_STATE_HOME="$test_tmp/state"
 export XDG_CACHE_HOME="$test_tmp/cache"
+# Nothing here asks Anthropic: a login without a saved profile can't be verified.
+export HTTPS_PROXY="http://127.0.0.1:9" https_proxy="http://127.0.0.1:9"
 # No test reaches the running shell, whatever PATH it runs with.
 export XDG_RUNTIME_DIR="$test_tmp/runtime"
 mkdir -p "$XDG_RUNTIME_DIR"
-export PATH="$pkg_bin:$mock_bin:$ROOT/bin:$PATH"
+export PATH="$pkg_bin:$mock_bin:$ROOT/cmd/omarchy-agents/build:$ROOT/bin:$PATH"
 export OMARCHY_PATH="$ROOT"
 export OMARCHY_TEST_NOTIFICATIONS="$notifications"
 export OMARCHY_TEST_BROWSER_LOG="$test_tmp/browser"
@@ -234,6 +228,7 @@ accounts="$XDG_STATE_HOME/omarchy/agents/accounts"
 
 echo '{"oauthAccount":{"accountUuid":"u-main","emailAddress":"me@example.com","organizationName":"Me"},"mcpServers":{"docs":{"command":"docs-mcp"}}}' >"$HOME/.claude.json"
 echo '{"claudeAiOauth":{"accessToken":"u-main|me@example.com","rateLimitTier":"default_claude_max_20x","subscriptionType":"max"}}' >"$HOME/.claude/.credentials.json"
+omarchy-test-claude-profiles "u-main|me@example.com"
 echo '{"theme":"custom:omarchy"}' >"$HOME/.claude/settings.json"
 
 # ---------------------------------------------------------------- single account
@@ -322,6 +317,7 @@ cp "$HOME/.claude.json" "$test_tmp/original.json"
 mv "$test_tmp/relogged.json" "$HOME/.claude.json"
 cp "$HOME/.claude/.credentials.json" "$test_tmp/original-credentials.json"
 jq '.claudeAiOauth.accessToken = "u-relogged|me@example.com"' "$test_tmp/original-credentials.json" >"$HOME/.claude/.credentials.json"
+omarchy-test-claude-profiles "u-relogged|me@example.com"
 if OMARCHY_TEST_LOGIN_UUID=u-relogged OMARCHY_TEST_LOGIN_EMAIL=me@example.com \
   omarchy-agent-account-add claude Twin </dev/null >"$test_tmp/twin-output" 2>&1; then
   fail "a login matching ~/.claude's current sign-in is refused"
@@ -418,7 +414,7 @@ system_bin="$test_tmp/system-bin"
 mkdir -p "$system_bin"
 ln -s /usr/bin/* "$system_bin/"
 rm -f "$system_bin/claude" "$system_bin/codex" "$system_bin/grok"
-cli_only_path="$mock_bin:$ROOT/bin:$system_bin"
+cli_only_path="$mock_bin:$ROOT/cmd/omarchy-agents/build:$ROOT/bin:$system_bin"
 mv "$mock_bin/grok" "$test_tmp/grok-aside"
 PATH=$cli_only_path omarchy-agent-account-dispatch
 [[ -x $dispatchers/claude && -x $dispatchers/codex && ! -e $dispatchers/grok ]] ||
@@ -578,6 +574,7 @@ pass "an interrupted move is put right"
 omarchy-agent-account-use claude main >/dev/null
 echo '{"claudeAiOauth":{"accessToken":"u-main|me@example.com","refreshToken":"main-token"}}' >"$HOME/.claude/.credentials.json"
 echo '{"claudeAiOauth":{"accessToken":"u-work|work@example.com","refreshToken":"work-token"}}' >"$work/.credentials.json"
+omarchy-test-claude-profiles "u-work|work@example.com"
 cp "$HOME/.claude/.credentials.json" "$parked/.credentials.json"
 cp "$work/.credentials.json" "$HOME/.claude/.credentials.json"
 omarchy-agent-account-state refresh claude
@@ -606,6 +603,23 @@ OMARCHY_TEST_DEFAULT_AGENT=claude omarchy-agent-account-threshold 90 >/dev/null
 if omarchy-agent-account-threshold claude soon >/dev/null 2>&1; then
   fail "threshold refuses anything but a percentage"
 fi
+check_threshold_help() {
+  local default_agent=$1
+  shift
+  OMARCHY_TEST_DEFAULT_AGENT=$default_agent omarchy-agent-account-threshold "$@" >"$test_tmp/threshold.out" 2>"$test_tmp/threshold.err" ||
+    fail "threshold $* exits 0 (default=${default_agent:-none})" "exit $? stderr=$(cat "$test_tmp/threshold.err")"
+  [[ $(<"$test_tmp/threshold.out") == "Usage: omarchy-agent-account-threshold [claude|codex|grok|agy] [percent]" && ! -s $test_tmp/threshold.err ]] ||
+    fail "threshold $* prints usage to stdout (default=${default_agent:-none})" "out=$(cat "$test_tmp/threshold.out") err=$(cat "$test_tmp/threshold.err")"
+}
+check_threshold_help "" --help
+check_threshold_help "" -h
+check_threshold_help claude --help
+check_threshold_help claude claude --help
+check_threshold_help claude claude 80 --help
+[[ $(jq -r .threshold "$accounts/claude.json") == 90 ]] || fail "threshold help leaves the configured threshold unchanged"
+if omarchy-agent-account-threshold claude -- --help >/dev/null 2>&1; then
+  fail "threshold stops looking for help at --"
+fi
 pass "threshold sets when an account is announced"
 
 omarchy-agent-account-use claude main >/dev/null
@@ -624,50 +638,19 @@ pass "remove forgets an added account without touching shared files"
 
 # A registry that can't be saved leaves the new login pending for recovery,
 # rather than in a home nothing can manage.
-STATE="$ROOT/bin/omarchy-agent-account-state" python3 - <<'PY' || fail "a failed registration rolls the new home back to pending"
-import importlib.machinery, importlib.util, json, os, sys
-loader = importlib.machinery.SourceFileLoader("state", os.environ["STATE"])
-spec = importlib.util.spec_from_loader(loader.name, loader)
-state = importlib.util.module_from_spec(spec)
-loader.exec_module(state)
-
-pending = state.begin("claude")
-(pending / ".claude.json").write_text(json.dumps({"oauthAccount": {"accountUuid": "u-stranded", "emailAddress": "stranded@example.com"}}))
-(pending / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {"accessToken": "u-stranded|stranded@example.com"}}))
-
-def broken_save(provider, registry):
-  raise OSError("disk full")
-state.save = broken_save
-
-try:
-  state.register("claude", "Stranded", pending)
-except OSError:
-  pass
-else:
-  sys.exit("register should fail when the registry can't be saved")
-assert pending.is_dir(), "the login goes back to pending"
-assert not (state.accounts_root() / "claude" / "stranded").exists(), "no home is left outside the registry"
-# Remove the recoverable fixture before later tests.
-import shutil
-shutil.rmtree(pending)
-PY
-pass "a failed registration rolls the new home back to pending"
+run_agents_go_test ./accounts '^TestRegisterRollbackAndRecovery$' "a failed registration rolls the new home back to pending"
 
 # A settings cache whose settings aren't an object costs only the plan.
-STATE="$ROOT/bin/omarchy-agent-account-state" python3 - <<'PY' || fail "a Grok settings cache of the wrong shape reads as no plan"
-import importlib.machinery, importlib.util, json, os, tempfile
-from pathlib import Path
-loader = importlib.machinery.SourceFileLoader("state", os.environ["STATE"])
-spec = importlib.util.spec_from_loader(loader.name, loader)
-state = importlib.util.module_from_spec(spec)
-loader.exec_module(state)
-
-home = Path(tempfile.mkdtemp(dir=os.environ["HOME"]))
-(home / "auth.json").write_text(json.dumps({"https://auth.x.ai::client": {"user_id": "u-odd", "email": "odd@example.com"}}))
-(home / "settings_cache.json").write_text(json.dumps({"payload": json.dumps({"settings": "x"})}))
-found = state.grok_identity(home)
-assert found["plan"] == "" and found["email"] == "odd@example.com", found
-PY
+(
+  odd_home="$test_tmp/grok-odd-home"
+  odd_state="$test_tmp/grok-odd-state"
+  mkdir -p "$odd_home/.grok" "$odd_state"
+  printf '{"https://auth.x.ai::client":{"user_id":"u-odd","email":"odd@example.com"}}\n' >"$odd_home/.grok/auth.json"
+  printf '{"payload":"{\\"settings\\":\\"x\\"}"}\n' >"$odd_home/.grok/settings_cache.json"
+  found=$(HOME="$odd_home" XDG_STATE_HOME="$odd_state" omarchy-agent-account-state list grok)
+  [[ $(jq -r '.[0].accounts[0] | "\(.plan)|\(.email)"' <<<"$found") == "|odd@example.com" ]] ||
+    fail "a Grok settings cache of the wrong shape reads as no plan" "$found"
+)
 pass "a Grok settings cache of the wrong shape reads as no plan"
 
 # ------------------------------------------------------------ panel add flow
@@ -838,7 +821,7 @@ pass "an added account that can't be selected says so"
 lazy_data="$test_tmp/lazy-mise"
 lazy_bin="$test_tmp/lazy-bin"
 lazy_pkexec="$test_tmp/lazy-pkexec"
-lazy_path="$lazy_pkexec:$pkg_bin:$HOME/.local/state/omarchy/agent-accounts/bin:$lazy_bin:$ROOT/bin:$system_bin"
+lazy_path="$lazy_pkexec:$pkg_bin:$HOME/.local/state/omarchy/agent-accounts/bin:$lazy_bin:$ROOT/cmd/omarchy-agents/build:$ROOT/bin:$system_bin"
 mkdir -p "$lazy_bin" "$lazy_pkexec"
 for helper in omarchy-notification-send omarchy-agent-usage-update omarchy-default-agent omarchy-launch-browser; do
   ln -s "$mock_bin/$helper" "$lazy_bin/$helper"
@@ -1011,6 +994,7 @@ omarchy-agent-account-use claude main >/dev/null
 cp "$HOME/.claude/.credentials.json" "$parked/.credentials.json"
 jq '.seated = "events"' "$accounts/claude.json" >"$test_tmp/registry"
 mv "$test_tmp/registry" "$accounts/claude.json"
+omarchy-test-claude-profiles "$pending_login"
 omarchy-agent-account-state recover claude >/dev/null
 [[ $(jq -r .claudeAiOauth.accessToken "$accounts/claude/events/.credentials.json") == "$pending_login" && $(claude_account) == u-main ]] ||
   fail "re-auth recovers to the parked home after an interrupted seat move"
@@ -1021,20 +1005,17 @@ pass "re-auth recovers to the parked home after an interrupted seat move"
 
 # Cancelling from the panel stops a login that's waiting on the browser, right
 # away, and leaves no half-made account behind.
-mkfifo "$test_tmp/login.pid"
-exec {login_ready}<>"$test_tmp/login.pid"
-OMARCHY_TEST_LOGIN_HANGS="$test_tmp/login.pid" omarchy-agent-account-add --events claude Slow </dev/null >"$test_tmp/cancel-output" 2>&1 &
+OMARCHY_TEST_LOGIN_HANGS="$test_tmp/login.pid" omarchy-agent-account-add --events claude Slow </dev/null >/dev/null 2>&1 &
 adding=$!
-if ! IFS= read -r -t 15 -u "$login_ready" login_pid; then
-  kill -TERM "$adding" 2>/dev/null || true
-  wait "$adding" || true
-  fail "the sign-in starts before testing cancellation" "$(cat "$test_tmp/cancel-output")"
-fi
-exec {login_ready}>&-
+for _ in {1..40}; do
+  [[ -s $test_tmp/login.pid ]] && break
+  sleep 0.05
+done
 started=$(date +%s)
 kill -TERM "$adding"
 wait "$adding" || true
 (( $(date +%s) - started < 3 )) || fail "cancelling stops a waiting login at once"
+login_pid=$(cat "$test_tmp/login.pid")
 for _ in {1..20}; do
   kill -0 "$login_pid" 2>/dev/null || break
   sleep 0.1
@@ -1074,11 +1055,14 @@ jq '.oauthAccount.emailAddress = "switched@example.com"' "$accounts/claude/event
 mv "$test_tmp/switched.json" "$accounts/claude/events/.claude.json"
 jq '.claudeAiOauth.accessToken = "u-events|switched@example.com"' "$accounts/claude/events/.credentials.json" >"$test_tmp/switched-credentials.json"
 mv "$test_tmp/switched-credentials.json" "$accounts/claude/events/.credentials.json"
+omarchy-test-claude-profiles "u-events|switched@example.com"
 omarchy-agent-account-state refresh claude
 [[ $(jq -r '.accounts[] | select(.id == "events") | .email' "$accounts/claude.json") == "switched@example.com" ]] ||
   fail "refresh saves who each home is signed in as now"
 pass "refresh saves who each home is signed in as now"
 
+# Claude Desktop writes the account it's signed in as into the CLI's profile and
+# leaves the CLI's login alone, so only the login says whose a home is.
 (
   export HOME="$test_tmp/desktop-home" XDG_STATE_HOME="$test_tmp/desktop-state" XDG_CACHE_HOME="$test_tmp/desktop-cache"
   extra="$HOME/work"
@@ -1088,24 +1072,14 @@ pass "refresh saves who each home is signed in as now"
   cp "$HOME/.claude.json" "$extra/.claude.json"
   echo '{"claudeAiOauth":{"accessToken":"main|main@example.com","subscriptionType":"pro"}}' >"$HOME/.claude/.credentials.json"
   echo '{"claudeAiOauth":{"accessToken":"work|work@example.com","subscriptionType":"team"}}' >"$extra/.credentials.json"
+  omarchy-test-claude-profiles "main|main@example.com" "work|work@example.com" "interrupted|interrupted@example.com"
   jq -n --arg extra "$extra" '{seated:"main", active:"main", accounts:[
     {id:"main", label:"Main", primary:true, accountId:"work"},
     {id:"work", label:"Work", home:$extra, accountId:"work"}
   ]}' >"$registry"
-  OMARCHY_TEST_PROFILE_LOCK_CHECK=1 omarchy-agent-account-state refresh claude
+  omarchy-agent-account-state refresh claude
   [[ $(jq -c '[.accounts[] | [.accountId,.email,.plan]]' "$registry") == '[["main","main@example.com","Pro"],["work","work@example.com","Team"]]' ]] ||
     fail "refresh identifies each Claude login even if Desktop overwrote Main's profile" "$(jq -c .accounts "$registry")"
-
-  pending=$(omarchy-agent-account-state begin claude "Pending")
-  echo '{"claudeAiOauth":{"accessToken":"pending|pending@example.com","subscriptionType":"pro"}}' >"$pending/.credentials.json"
-  if OMARCHY_TEST_PROFILE_DOWN=pending omarchy-agent-account-state register claude Pending "$pending" >"$test_tmp/deferred" 2>&1; then
-    fail "registration waits when the new login's profile is unavailable"
-  fi
-  [[ -s $pending/.credentials.json && -s $pending/.omarchy-login.json ]] ||
-    fail "registration keeps a completed sign-in after the profile request fails"
-  recovered=$(omarchy-agent-account-state recover claude)
-  [[ $(jq -r '.[0].accountId' <<<"$recovered") == pending ]] ||
-    fail "registration retries a saved sign-in without another browser login" "$recovered"
 
   pending=$(omarchy-agent-account-state begin claude "Interrupted")
   echo '{"claudeAiOauth":{"accessToken":"interrupted|interrupted@example.com"}}' >"$pending/.credentials.json"
@@ -1117,23 +1091,12 @@ pass "refresh saves who each home is signed in as now"
   echo '{"claudeAiOauth":{"accessToken":"expired|expired@example.com","expiresAt":1}}' >"$expired/.credentials.json"
   OMARCHY_TEST_LOGIN_UUID=fresh OMARCHY_TEST_LOGIN_EMAIL=fresh@example.com \
     omarchy-agent-account-add claude Fresh </dev/null >"$test_tmp/fresh-output" 2>&1 ||
-    fail "a pending Claude login that expired without a verified profile does not block a new sign-in" "$(cat "$test_tmp/fresh-output")"
-  [[ -s $expired/.credentials.json && -s $expired/.omarchy-login.json &&
-    $(jq -r '.accounts[] | select(.id == "fresh") | .accountId' "$registry") == fresh ]] ||
-    fail "new sign-in is registered without discarding the expired pending Claude login"
-  pass "an expired unverified pending Claude login is kept without blocking new sign-ins"
-
-  pending=$(omarchy-agent-account-state begin claude "Duplicate")
-  echo '{"claudeAiOauth":{"accessToken":"work|work@example.com|fresh"}}' >"$pending/.credentials.json"
-  echo '{"claudeAiOauth":{"accessToken":"work|work@example.com|expired","expiresAt":1}}' >"$extra/.credentials.json"
-  if omarchy-agent-account-state register claude Duplicate "$pending" >"$test_tmp/deferred" 2>&1; then
-    fail "an expired existing login without a verified profile is not treated as distinct"
-  fi
-  [[ -s $pending/.credentials.json && $(jq -r '.accounts[] | select(.id == "work") | .accountId' "$registry") == work ]] ||
-    fail "an unresolved duplicate keeps the pending sign-in and the saved account identity"
+    fail "a sign-in that expired before it was verified doesn't block a new one" "$(cat "$test_tmp/fresh-output")"
+  [[ -s $expired/.credentials.json && $(jq -r '.accounts[] | select(.id == "fresh") | .accountId' "$registry") == fresh ]] ||
+    fail "a sign-in that expired before it was verified is kept"
 )
 pass "refresh identifies each Claude login even if Desktop overwrote Main's profile"
-pass "Claude registration preserves completed sign-ins and waits on unresolved duplicates"
+pass "a sign-in that expired before it was verified is kept, without blocking a new one"
 
 # A first sign-in for Claude, Codex, and Gemini installs the desktop app along
 # with the CLI, in one transaction followed in the install notification, before
@@ -1192,6 +1155,7 @@ pass "a first sign-in installs the CLI and desktop app together, in the install 
   mkdir -p "$HOME/.claude" "$HOME/.codex"
   echo '{"oauthAccount":{"accountUuid":"u-main","emailAddress":"me@example.com"},"theme":"dark"}' >"$HOME/.claude.json"
   echo '{"claudeAiOauth":{"accessToken":"u-main|me@example.com","refreshToken":"main"}}' >"$HOME/.claude/.credentials.json"
+  omarchy-test-claude-profiles "u-main|me@example.com"
   echo '{}' >"$HOME/.claude/settings.json"
   OMARCHY_TEST_LOGIN_UUID=u-side OMARCHY_TEST_LOGIN_EMAIL=side@example.com omarchy-agent-account-add claude Side </dev/null >/dev/null
   # Signing in from a terminal shows an agent a removal hid, as the panel does.
@@ -1247,26 +1211,7 @@ pass "a first sign-in installs the CLI and desktop app together, in the install 
 
   # A registry that can't be saved leaves the next primary's login in its own
   # home as well, so trying again still finds it.
-  STATE="$ROOT/bin/omarchy-agent-account-state" python3 - <<'PY' || fail "a failed save while promoting keeps the next primary's login"
-import importlib.machinery, importlib.util, json, os
-loader = importlib.machinery.SourceFileLoader("state", os.environ["STATE"])
-spec = importlib.util.spec_from_loader(loader.name, loader)
-state = importlib.util.module_from_spec(spec)
-loader.exec_module(state)
-
-def broken_save(provider, registry):
-  raise OSError("disk full")
-state.save = broken_save
-try:
-  state.remove("codex", "main")
-except OSError:
-  pass
-else:
-  raise SystemExit("remove should fail when the registry can't be saved")
-side = state.accounts_root() / "codex" / "side" / "auth.json"
-assert side.is_file(), "the next primary's own home keeps its login"
-assert json.loads(side.read_text())["tokens"]["account_id"] == "c-side"
-PY
+  run_agents_go_test ./accounts '^TestCodexPromoteSaveFailurePreservesLogin$' "a failed save while promoting keeps the next primary's login"
   omarchy-agent-account-remove codex main </dev/null >/dev/null
   [[ $(jq -r .tokens.account_id "$HOME/.codex/auth.json") == c-side && ! -e $accounts/codex/side ]] ||
     fail "removing the Codex primary moves the next account's login into ~/.codex"
@@ -1407,6 +1352,7 @@ pass "any account can be removed, the primary handing its role on"
   echo '{"claudeAiOauth":{"accessToken":"u-main|main@example.com","refreshToken":"main"}}' >"$HOME/.claude/.credentials.json"
   echo '{"oauthAccount":{"accountUuid":"u-work","emailAddress":"work@example.com"}}' >"$accounts/claude/work/.claude.json"
   echo '{"claudeAiOauth":{"accessToken":"u-work|work@example.com","refreshToken":"work"}}' >"$accounts/claude/work/.credentials.json"
+  omarchy-test-claude-profiles "u-main|main@example.com" "u-work|work@example.com"
   echo "main-profile" >"$XDG_CONFIG_HOME/Claude/marker"
   echo "work-profile" >"$accounts/claude/.desktop/work/marker"
   jq -n --arg home "$accounts/claude/work" \

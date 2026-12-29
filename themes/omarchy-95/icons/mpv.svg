@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Media Player</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M3 4h26v5h-26zM2 5h1v22h-1zM29 5h1v22h-1zM1 6h1v20h-1zM30 6h1v20h-1zM3 9h10v13h-10zM15 9h14v1h-14zM16 10h13v1h-13zM18 11h11v1h-11zM20 12h9v1h-9zM21 13h8v9h-8zM19 15h2v7h-2zM18 16h1v6h-1zM16 17h2v5h-2zM14 18h2v3h-2zM13 19h1v2h-1zM15 21h1v1h-1zM3 22h2v6h-2zM27 22h2v6h-2zM5 23h8v5h-8zM15 23h12v5h-12zM13 24h1v4h-1zM14 25h1v3h-1z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M31 7h1v20h-1zM30 26h1v2h-1zM29 27h1v2h-1zM4 28h25v1h-25z"/>
+  <path fill="#0000ff" stroke="#0000ff" stroke-width=".06" d="M13 9h2v9h-2zM15 10h1v8h-1zM16 11h2v6h-2zM18 12h2v3h-2zM20 13h1v2h-1zM18 15h1v1h-1zM13 18h1v1h-1z"/>
+  <path fill="#ffff00" stroke="#ffff00" stroke-width=".06" d="M13 21h2v3h-2zM14 24h1v1h-1z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M5 22h8v1h-8z"/>
+  <path fill="#c0c0c0" stroke="#c0c0c0" stroke-width=".06" d="M15 22h12v1h-12z"/>
+</svg>
