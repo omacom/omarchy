@@ -28,6 +28,10 @@ ShellRoot {
     result.setText(JSON.stringify({ ok: !reason, reason: reason }))
   }
 
+  function watchingRouterDir(usage) {
+    return usage.data.some(item => item instanceof FileView && item.watchChanges && item.path === root.routerDir)
+  }
+
   // Change the publication only while closed. Reopening must read it afresh.
   Process {
     id: publish
@@ -60,8 +64,9 @@ ShellRoot {
         if (!root.watcher || !root.picker) return root.finish("Lost the retained panel on close")
         if (root.watcher.path || usage.routerDir || usage.routerStats)
           return root.finish("Closing left the router watch or sample attached")
-        if (usage.data.some(item => item instanceof FileView && item.watchChanges && item.path === root.routerDir))
+        if (root.watchingRouterDir(usage))
           return root.finish("Closing left the router directory watched")
+        if (root.cycle === 2) return root.finish("")
         if (!agents.indexShown || root.picker.active || root.loads)
           return root.finish("Closing the router index loaded setup")
         if (root.cycle === 0) publish.exec(["mv", root.snapshot + ".next", root.snapshot])
@@ -72,7 +77,11 @@ ShellRoot {
       if (!agents.column) return
       if (root.cycle === 2) {
         if (!agents.picking || !root.picker.item) return
-        return root.finish(!usage.routerStats && root.loads === 1 ? "" : "Removing the snapshot must load setup once")
+        if (usage.routerStats || root.loads !== 1) return root.finish("Removing the snapshot must load setup once")
+        // Close while the fallback watch is active, before a snapshot can replace it.
+        if (!root.watchingRouterDir(usage)) return root.finish("Missing router directory watch")
+        agents.close()
+        return
       }
       if (!usage.routerStats || !agents.indexShown) return
       if (root.cycle === 0) {
