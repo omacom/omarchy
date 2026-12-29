@@ -26,21 +26,21 @@ MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/@+-]{0,159}\Z")
 
 @dataclass(frozen=True)
 class BrainPreference:
-  route: str = "local"
+  route: str = "default"  # whatever the default agent is
   provider: str = ""
   model: str = ""
 
   @classmethod
   def parse(cls, args: list[str]) -> BrainPreference:
-    if args == ["local"]:
-      return cls()
+    if args in (["default"], ["local"]):
+      return cls(args[0])
     if len(args) in (2, 3) and args[0] == "agent" and args[1] in AGENTS:
       model = args[2] if len(args) == 3 else ""
       if not model or MODEL_ID.fullmatch(model):
         return cls("agent", args[1], model)
     if len(args) == 3 and args[0] == "api" and args[1] in API_PROVIDERS and MODEL_ID.fullmatch(args[2]):
       return cls(*args)
-    raise ValueError("Choose local, agent <claude|codex|agy> [model], or api <provider> <model>.")
+    raise ValueError("Choose default, local, agent <claude|codex|agy> [model], or api <provider> <model>.")
 
   @classmethod
   def load(cls, value) -> BrainPreference:
@@ -119,7 +119,7 @@ def agent_signed_in(provider: str) -> bool:
 
 
 def brain_choices() -> dict[str, BrainPreference]:
-  choices = {"Best local": BrainPreference()}
+  choices = {"Default agent": BrainPreference(), "Best local": BrainPreference("local")}
   choices.update({
     f"{label} · Subscription": BrainPreference("agent", provider)
     for provider, label in AGENTS.items() if agent_signed_in(provider)

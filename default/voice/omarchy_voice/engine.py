@@ -42,15 +42,16 @@ from .brain import (
   PreferredVoiceBrain,
   RoutedVoiceBrain,
   SpokenProseChunker,
-  _resolve_default_agent_id,
   _voice_recipes,
   active_local_models,
+  discover_router_model,
   has_dictate_intent,
   resolve_brain,
+  resolve_preference,
   try_local_reflex,
   voice_model_status,
 )
-from .brain_settings import BrainPreference, api_key
+from .brain_settings import AGENTS, BrainPreference, api_key
 from .client import (
   ModelHold,
   VoiceAPIClient,
@@ -459,7 +460,9 @@ def explain_not_ready(report: dict) -> None:
       set_up_first_voice()
   elif not report["brain_ready"]:
     language = voice_language()
-    notify(voice_phrase(language, "voice.modelMissing"), voice_phrase(language, "voice.brainUnavailable"))
+    agent = report["brain"]["default_agent"]
+    reason = "voice.agentUnsupported" if agent and agent not in AGENTS else "voice.brainUnavailable"
+    notify(voice_phrase(language, "voice.modelMissing"), voice_phrase(language, reason, agent))
 
 
 def respond_to_voice_offer(language: str, token: str, *, install: bool) -> int:
@@ -2199,17 +2202,18 @@ def collect_doctor_report() -> dict:
   status = voice_model_status()
   local_text = next(active_local_models(status), None)
   local_picks = _voice_recipes(status)
+  installed_picks = [recipe for recipe in local_picks if recipe in (status.get("models") or {})]
   preference = load_brain_preference()
-  default_agent = _resolve_default_agent_id() if preference.route == "local" else ""
+  brain = resolve_preference(preference)
   cloud_ready = (
-    (preference.route == "agent" and shutil.which(preference.provider))
-    or (preference.route == "api" and api_key(preference.provider))
+    (brain.route == "agent" and brain.provider in AGENTS and shutil.which(brain.provider))
+    or (brain.route == "api" and api_key(brain.provider))
   )
 
   capture_ok = shutil.which("pw-record") is not None
   play_ok = shutil.which("pw-play") is not None
   speech_ready = bool(capture_ok and play_ok and voice_model is not None)
-  brain_ready = bool(local_text or local_picks or cloud_ready or default_agent)
+  brain_ready = bool(local_text or installed_picks or cloud_ready or (brain.route != "api" and discover_router_model()))
 
   # An installed model can still have to wait for memory or a reboot before it starts.
   fit_reason = ""
@@ -2243,7 +2247,7 @@ def collect_doctor_report() -> dict:
       "preferred": str(preference),
       "local_picks": local_picks,
       "local_model_active": local_text[1] if local_text else None,
-      "default_agent": default_agent or None,
+      "default_agent": brain.provider if preference.route == "default" and brain.provider else None,
     },
     "speech_ready": speech_ready,
     "brain_ready": brain_ready,

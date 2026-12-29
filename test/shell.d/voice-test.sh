@@ -83,6 +83,7 @@ from pathlib import Path
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from types import SimpleNamespace
@@ -111,6 +112,7 @@ from omarchy_voice.brain import (
   iter_sse_chunks,
   lowest_reasoning_effort,
   resolve_brain,
+  resolve_preference,
   sanitize_spoken_text,
   try_local_reflex,
 )
@@ -2503,7 +2505,7 @@ def reply(model, *args, on_answer, **kwargs):
   on_answer()
   yield model.model
 
-preferred = PreferredVoiceBrain(BrainPreference("api", "openai", "test-model"), voice_status, "", True)
+preferred = PreferredVoiceBrain(BrainPreference("api", "openai", "test-model"), voice_status, True)
 with patch.object(preferred, "_status", return_value=voice_status), patch.object(preferred, "warm"), \
      patch("omarchy_voice.brain.api_key", return_value="test-key"), patch.object(LocalModelBrain, "stream_reply", reply):
   assert list(preferred.stream_reply("First", [], on_answer=answers.append)) == ["text-pick"]
@@ -2524,7 +2526,7 @@ for once in (False, True):
   timer_overlay = ShellOverlayBridge(tmp / f"runtime-timer-{once}", enable_ipc=False)
   with patch("omarchy_voice.brain.voice_model_status", return_value=router_status), \
        patch("omarchy_voice.brain.discover_router_model", return_value=("http://127.0.0.1:11438/v1", "router", "")), \
-       patch("omarchy_voice.brain._resolve_default_agent_id", return_value=""), \
+       patch("omarchy_voice.brain.resolve_preference", return_value=BrainPreference("local")), \
        patch.object(PreferredVoiceBrain, "_status", return_value=router_status), \
        patch.object(PreferredVoiceBrain, "warm"), \
        patch("omarchy_voice.brain._launch_detached") as spawn, \
@@ -2566,20 +2568,20 @@ def routed_local_reply(model, user_text, history, on_answer=None, image_jpeg=Non
   if image_jpeg:
     yield "The screen shows an error."
     return
-  if user_text == "What should I try next?":
-    raise urllib.error.HTTPError("", 503, "Unavailable", {}, None)
   on_answer()
   yield "Try restarting the app."
 
 def routed_agent_reply(model, user_text, history, on_answer=None, **kwargs):
   routed_histories[("agent", user_text)] = history
+  if user_text == "How do I fix that error?":
+    raise BrainUnavailable("signed out")
   if on_answer:
     on_answer()
   yield "Check the application log."
 
 with patch("omarchy_voice.brain.voice_model_status", return_value=router_status), \
      patch("omarchy_voice.brain.discover_router_model", return_value=("http://127.0.0.1:11438/v1", "router", "")), \
-     patch("omarchy_voice.brain._resolve_default_agent_id", return_value="claude"), \
+     patch("omarchy_voice.brain.resolve_preference", return_value=BrainPreference("agent", "claude")), \
      patch("omarchy_voice.brain._capture_screen_jpeg", return_value=b"fixture JPEG"), \
      patch.object(PreferredVoiceBrain, "_status", return_value=router_status), \
      patch.object(PreferredVoiceBrain, "warm"), \
@@ -2603,6 +2605,7 @@ with patch("omarchy_voice.brain.voice_model_status", return_value=router_status)
   screen_answer = {"role": "assistant", "content": "The screen shows an error."}
   assert screen_answer in routed_histories["How do I fix that error?"]
   assert screen_answer in route.call_args_list[1].kwargs["history"]
+  assert routed_histories[("agent", "How do I fix that error?")] == []
   assert routed_histories[("agent", "What should I try next?")] == []
   assert routed_histories[("agent", "Ask my agent.")] == []
 
@@ -2611,7 +2614,7 @@ with patch.object(PreferredVoiceBrain, "_status", return_value={}), \
      patch.object(RoutedVoiceBrain, "plan_turn") as route, \
      patch.object(DefaultAgentBrain, "stream_reply", autospec=True, side_effect=routed_agent_reply) as reply:
   for local_speech in (True, False):
-    preferred_agent = PreferredVoiceBrain(BrainPreference(), {}, "claude", allow_desktop_actions=local_speech)
+    preferred_agent = PreferredVoiceBrain(BrainPreference("agent", "claude"), {}, allow_desktop_actions=local_speech)
     routed_agent = RoutedVoiceBrain(
       "http://127.0.0.1:11438/v1", "router", "", agent_brain=preferred_agent.agent_brain,
       allow_desktop_actions=local_speech,
@@ -2634,7 +2637,7 @@ with patch.object(preferred, "_status", return_value=voice_status), patch.object
   assert "couldn't finish" in "".join(preferred.stream_reply("Third", [], on_answer=answers.append))
 assert answers[-1] == "api:openai:test-model", answers
 
-screen_brain = PreferredVoiceBrain(BrainPreference("api", "openai", "test-model"), voice_status, "", True)
+screen_brain = PreferredVoiceBrain(BrainPreference("api", "openai", "test-model"), voice_status, True)
 screen_history = [{"role": "assistant", "content": "The terminal shows an error."}]
 seen_histories = {}
 
@@ -2723,45 +2726,51 @@ with patch.object(preferred, "_status", return_value=voice_status), \
   voice_status["models"]["voice-pick"]["unit"] = "inactive"
   preferred._warm_models()
   assert warm_run.call_args.args[0] == ["/bin/omarchy-models", "use", "--for-voice", "voice-pick"]
-  with patch("omarchy_voice.brain.notify") as told, patch.dict(voice_status["models"]):
-    preferred._attempts.clear()
-    preferred._warm_models()
-    assert not told.called, "starting a model that is set up isn't announced"
-    voice_status["models"].clear()
-    preferred._attempts.clear()
-    with patch.object(preferred, "agent_brain", None):
-      preferred._warm_models()
-    told.assert_called_once_with("Getting Omavoice ready…", "Downloading voice-pick to answer you on this machine.")
   warm_run.reset_mock()
+  for row in (None, {"unit": "installing", "install": {"phase": "failed"}}):
+    with patch.dict(voice_status["models"]):
+      del voice_status["models"]["voice-pick"]
+      if row:
+        voice_status["models"]["voice-pick"] = row
+      preferred._attempts.clear()
+      preferred._warm_models()
+      assert not warm_run.called, "a model that isn't set up is never downloaded"
   preferred.close()
   preferred._attempts.clear()
   preferred._warm_models()
   assert not warm_run.called
 
-# A pick that isn't set up is only downloaded when nothing else can answer.
-class SignedOut:
-  name = "agent:claude"
-  def stream_reply(self, *_args, **_kwargs):
-    raise BrainUnavailable("signed out")
-    yield
+# Omi answers with the default agent, and says so when it can't. The router works whatever is behind it.
+with tempfile.TemporaryDirectory() as bin_dir:
+  def command(name, script):
+    path = Path(bin_dir) / name
+    path.write_text(f"#!/bin/bash\n{script}\n")
+    path.chmod(0o755)
 
-for agent, running, downloads in (("", False, True), ("", True, False), ("claude", False, False), ("claude", True, False)):
-  ready_status = {"voice_brains": ["too-big", "not-here"], "models": {"too-big": {"unit": "inactive"}}}
-  if running:
-    ready_status["models"]["another"] = {"unit": "active", "endpoint": "http://127.0.0.1:11436/v1"}
-  ready = PreferredVoiceBrain(BrainPreference(), ready_status, agent, True)
-  with patch.object(ready, "_status", return_value=ready_status), patch("omarchy_voice.brain.notify") as told, \
-       patch("omarchy_voice.brain.shutil.which", return_value="/bin/omarchy-models"), \
-       patch("omarchy_voice.brain.subprocess.Popen") as warm_run:
-    ready._warm_models()
-    tried = [call.args[0][-1] for call in warm_run.call_args_list]
-    assert tried == ["too-big"] + ["not-here"] * downloads and told.called == downloads, (agent, running, tried)
-    if agent and not running:  # an agent that turns out not to work no longer holds the download back
-      ready.agent_brain = SignedOut()
-      with patch.object(ready, "warm"):
-        list(ready.stream_reply("Hello.", []))
-      ready._warm_models()
-      assert warm_run.call_args.args[0][-1] == "not-here"
+  command("claude", """read -r _
+echo '{"type":"control_response","response":{"request_id":"voice-init","subtype":"success","response":{"hooks_applied":true,"hook_on_failure_supported":true}}}'
+read -r _
+echo '{"type":"result","subtype":"success","is_error":true,"result":"Please run /login"}'""")
+  nothing = "No voice brain is available right now."
+  with patch.dict(os.environ, {"PATH": f"{bin_dir}:{os.environ['PATH']}"}), \
+       patch("omarchy_voice.brain.voice_model_status", return_value={}), \
+       patch.object(PreferredVoiceBrain, "_status", return_value={}), \
+       patch("omarchy_voice.brain.discover_router_model", return_value=("http://127.0.0.1:11438/v1", "router", "")):
+    for default, route, reply in (
+      ("", "local", nothing), ("local", "local", nothing),
+      ("claude", "agent claude", "Sorry, claude couldn't answer that right now."),
+      ("grok", "agent grok", "Your default agent grok doesn't support voice replies yet."),
+    ):
+      command("omarchy-default-agent", f"echo {default}")
+      answering = resolve_brain()
+      assert str(answering.preference) == route
+      assert "".join(answering.stream_reply("Hello.", [])) == reply
+      routed = answering.for_turn("Tell me a story.")
+      for decision, spoken in ((("escalate", {"target": "agent"}, (0.99, 0.0)), reply),
+                               (("quick_reply", {"text": "Hello there."}, (0.99, 0.0)), "Hello there.")):
+        with patch.object(routed, "_route_with_confidence", return_value=decision):
+          assert "".join(routed.stream_reply("Hello.", [])) == spoken, (default, decision)
+    assert str(resolve_preference(BrainPreference("local"))) == "local"
 
 # An active first pick can still answer 503, or its activation can stall until the start timeout.
 warming_status = {
@@ -2773,7 +2782,7 @@ warming_status = {
 }
 for initial_unit, outcome in (("active", "ready"), ("active", "stale"),
                               ("activating", "ready"), ("activating", "failed"), ("activating", "stale")):
-  warming = PreferredVoiceBrain(BrainPreference(), warming_status, "", True)
+  warming = PreferredVoiceBrain(BrainPreference("local"), warming_status, True)
   first = warming_status["models"]["first-pick"]
   first["unit"] = initial_unit
   warming_status["models"]["next-pick"]["unit"] = "inactive"
@@ -2938,7 +2947,7 @@ with patch("omarchy_voice.preview.VoiceAPIClient", return_value=preview_voice):
 preview_requests.clear()
 preview_voice = PreviewVoice()
 preview_status = {"voice_brains": ["test-model"], "models": {"test-model": {"unit": "active", "endpoint": preview_url}}}
-preferred_preview = PreferredVoiceBrain(BrainPreference(), preview_status, "", True)
+preferred_preview = PreferredVoiceBrain(BrainPreference("local"), preview_status, True)
 with patch("omarchy_voice.preview.VoiceAPIClient", return_value=preview_voice), \
      patch.object(preferred_preview, "_status", return_value=preview_status), patch.object(preferred_preview, "warm"):
   preview = VoiceTurnPreview(preferred_preview.preview_brain(), preview_endpoint, lambda: quiet,
@@ -3241,9 +3250,9 @@ fi
 "$ROOT/bin/omarchy-voice" language auto
 pass "Omavoice follows the desktop language with an English fallback and saves an explicit override"
 
-[[ $("$ROOT/bin/omarchy-voice" brain) == local ]] || fail "Voice does not default to best local"
+[[ $("$ROOT/bin/omarchy-voice" brain) == default ]] || fail "Voice does not follow the default agent"
 "$ROOT/bin/omarchy-voice" brain agent claude haiku
 [[ $("$ROOT/bin/omarchy-voice" brain) == "agent claude haiku" ]] || fail "Voice did not save the subscription choice"
 "$ROOT/bin/omarchy-voice" brain api google gemini-test
 jq -e '.brain == "api google gemini-test"' "$HOME/.config/omarchy/voice.json"
-pass "omarchy-voice brain saves local, subscription and streaming API preferences"
+pass "omarchy-voice brain follows the default agent, and saves subscription and streaming API preferences"

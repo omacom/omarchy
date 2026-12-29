@@ -35,7 +35,6 @@ from .client import (
 )
 from . import computer, destructive
 from .language import reply_language_instruction, voice_phrase
-from .voice_setup import notify
 
 ROUTER_SYSTEM_PROMPT = (
   "Omarchy Voice Router. Call exactly one tool. "
@@ -1590,7 +1589,7 @@ def _guarded_claude_reply(
     proc.stdin.write(json.dumps(message) + "\n")
 
   initialized = False
-  streamed = False
+  streamed = used_tool = False
   try:
     send({"type": "control_request", "request_id": "voice-init", "request": {
       "subtype": "initialize", "hooks": {"PreToolUse": [
@@ -1616,6 +1615,7 @@ def _guarded_claude_reply(
         initialized = True
         send({"type": "user", "message": {"role": "user", "content": prompt}})
       elif event.get("type") == "control_request":
+        used_tool = True
         on_tool()
         request = event["request"]
         tool_use_id = request.get("tool_use_id")
@@ -1662,6 +1662,7 @@ def _guarded_claude_reply(
       else:
         speech, tool = _agent_event("claude", event, streamed)
         if tool:
+          used_tool = True
           on_tool()
         if speech:
           streamed = True
@@ -1672,7 +1673,8 @@ def _guarded_claude_reply(
     return
   if not initialized:
     raise _ClaudeGuardUnavailable
-  yield f" {_CLAUDE_INTERRUPTED}" if streamed else _CLAUDE_INTERRUPTED
+  if streamed or used_tool:  # otherwise it never got going, as when signed out
+    yield f" {_CLAUDE_INTERRUPTED}" if streamed else _CLAUDE_INTERRUPTED
 
 
 class DefaultAgentBrain:
@@ -1886,7 +1888,7 @@ class DefaultAgentBrain:
     if not yielded_any:
       if on_answer:
         raise BrainUnavailable("The subscription agent could not answer.")
-      if proc.returncode:
+      if proc.returncode or not used_tool:
         yield voice_phrase(language, "voice.agentUnavailable", self.agent_id)
 
 
@@ -2779,20 +2781,20 @@ class RoutedVoiceBrain:
     yield from bg_runner(cancel_check or (lambda: False))
 
 
-def _resolve_default_agent_id() -> str:
-  agent_id = ""
-  if shutil.which("omarchy-default-agent"):
-    proc = _run_quiet(["omarchy-default-agent"])
-    if proc.returncode == 0:
-      raw = proc.stdout.strip()
-      if raw in VOICE_AGENTS and shutil.which(raw):
-        agent_id = raw
-  if not agent_id:
-    for candidate in VOICE_AGENTS:
-      if shutil.which(candidate):
-        agent_id = candidate
-        break
-  return agent_id
+def resolve_preference(preference: BrainPreference) -> BrainPreference:
+  if preference.route != "default":
+    return preference
+  agent = _run_quiet(["omarchy-default-agent"]).stdout.strip()
+  return BrainPreference("agent", agent) if agent not in ("", "local") else BrainPreference("local")
+
+
+class NoBrain:
+  """Lets the router carry out what it can when there is nothing behind it."""
+
+  name = ""
+
+  def stream_reply(self, *_args, language: str = "", **_kwargs) -> Iterator[str]:
+    yield voice_phrase(language, "voice.brainUnavailable")
 
 
 def _voice_recipes(status: dict) -> list[str]:
@@ -2831,7 +2833,7 @@ class PreferredVoiceBrain:
 
   START_TIMEOUT = 12 * 60  # Match the local engine's single-node start timeout.
 
-  def __init__(self, preference: BrainPreference, status: dict, agent_id: str, allow_desktop_actions: bool,
+  def __init__(self, preference: BrainPreference, status: dict, allow_desktop_actions: bool,
                router: tuple[str, str, str] | None = None, *, confirm_destructive_actions: bool = True,
                language: str = "en"):
     self.preference = preference
@@ -2839,12 +2841,10 @@ class PreferredVoiceBrain:
     self.initial_status = status
     self.allow_desktop_actions = allow_desktop_actions
     self.router = router
-    if preference.route == "agent":
-      agent_id = preference.provider
     self.agent_brain = DefaultAgentBrain(
-      agent_id, allow_desktop_actions=allow_desktop_actions, model=preference.model if preference.route == "agent" else "",
+      preference.provider, allow_desktop_actions=allow_desktop_actions, model=preference.model,
       confirm_destructive_actions=confirm_destructive_actions,
-    ) if agent_id else None
+    ) if preference.route == "agent" else None
     self.name = ""
     self._local_brains = {}
     self._cloud_brain = None
@@ -2854,7 +2854,6 @@ class PreferredVoiceBrain:
     self._warm_lock = threading.Lock()
     self._warming = False
     self._attempts = {}
-    self._agent_failed = False  # one can be installed and not signed in
     self._closed = threading.Event()
 
   def _status(self) -> dict:
@@ -2918,17 +2917,12 @@ class PreferredVoiceBrain:
           if self._wait_for_model(recipe):
             return
           continue
-        if row.get("unit") in ("deactivating", "removing"):
-          continue
         if row.get("unit") == "installing" and (row.get("install") or {}).get("phase") != "failed":
           return
+        if row.get("unit") not in ("inactive", "failed"):  # only what is set up already, never a download
+          continue
         if time.monotonic() - self._attempts.get((recipe, active), float("-inf")) < 120:
           continue
-        # A model not set up yet downloads first, which can take a while, so not while something else can answer.
-        if not row and (active or (self.agent_brain and not self._agent_failed)):
-          continue
-        if not row and not any(tried == recipe for tried, _ in self._attempts):
-          notify(voice_phrase(self.language, "voice.settingUp"), voice_phrase(self.language, "voice.brainDownloading", recipe))
         try:
           with self._warm_lock:
             if self._closed.is_set():
@@ -2983,13 +2977,15 @@ class PreferredVoiceBrain:
     if self.router is None or computer.request(user_text):
       return self
     status = self._status()
-    self.warm()
+    prefer_local = self.preference.route == "local"
+    if prefer_local:
+      self.warm()
     picks = _voice_recipes(status)
     fallback = None
     route_timer = self.allow_desktop_actions and _TIMER_REQUEST_RE.match(user_text.strip())
     for local in active_local_models(status):
       endpoint, recipe, key = local
-      if recipe in picks:
+      if prefer_local and recipe in picks:
         if route_timer:
           fallback = local
           break
@@ -3003,9 +2999,7 @@ class PreferredVoiceBrain:
       elif fallback is None:
         fallback = local
     vision = self._local_brain(fallback) if fallback else None
-    agent = self.agent_brain or vision
-    if agent is None:
-      return self
+    agent = self.agent_brain or vision or NoBrain()
     private_history = self._screen_in_history or any(brain._saw_screen for brain in tuple(self._local_brains.values()))
     if vision is not None and private_history:
       vision._screen_in_history = True
@@ -3024,8 +3018,6 @@ class PreferredVoiceBrain:
     self.warm()
     for endpoint in self._local_endpoints(status):
       yield self._local_brain(endpoint)
-    if self.preference.route == "local" and self.agent_brain:
-      yield self.agent_brain
 
   def _local_endpoints(self, status: dict) -> Iterator[tuple[str, str, str]]:
     local = {row[1]: row for row in active_local_models(status)}
@@ -3084,8 +3076,6 @@ class PreferredVoiceBrain:
           if not (cancel_check and cancel_check()):
             yield " " + voice_phrase(language, "voice.replyInterrupted")
           return
-        if candidate is self.agent_brain:
-          self._agent_failed = True
         if prepared is not None:
           prepared.cancel()
           prepared = None
@@ -3106,6 +3096,9 @@ class PreferredVoiceBrain:
       on_answer("")
     if self._warming:
       yield voice_phrase(language, "voice.brainWarming")
+    elif self.agent_brain and not computer_request:
+      supported = self.agent_brain.agent_id in VOICE_AGENTS
+      yield voice_phrase(language, "voice.agentUnavailable" if supported else "voice.agentUnsupported", self.agent_brain.agent_id)
     else:
       yield voice_phrase(language, "voice.brainUnavailable")
 
@@ -3114,31 +3107,10 @@ def resolve_brain(
   allow_desktop_actions: bool = True, preference: BrainPreference | None = None, *,
   confirm_destructive_actions: bool = True, language: str = "en",
 ):
-  preference = preference or BrainPreference()
-  status = voice_model_status()
-  agent_id = _resolve_default_agent_id() if preference.route == "local" else ""
-  local = next(active_local_models(status), None)
-  router = discover_router_model() if preference.route == "local" else None
-
-  if router is not None and language.split("-")[0] == "en" and not _voice_recipes(status):
-    vision_brain = LocalModelBrain(*local, allow_desktop_actions=allow_desktop_actions) if local is not None else None
-    if agent_id:
-      agent_brain = DefaultAgentBrain(
-        agent_id, allow_desktop_actions=allow_desktop_actions, confirm_destructive_actions=confirm_destructive_actions,
-      )
-    elif vision_brain is not None:
-      agent_brain = vision_brain
-    else:
-      raise RuntimeError("No escalation brain available: sign in to an agent or start a local text model.")
-    return RoutedVoiceBrain(
-      *router,
-      agent_brain=agent_brain,
-      vision_brain=vision_brain,
-      allow_desktop_actions=allow_desktop_actions,
-    )
-
+  preference = resolve_preference(preference or BrainPreference())
   brain = PreferredVoiceBrain(
-    preference, status, agent_id, allow_desktop_actions, router=router,
+    preference, voice_model_status(), allow_desktop_actions,
+    router=discover_router_model() if preference.route != "api" else None,
     confirm_destructive_actions=confirm_destructive_actions, language=language,
   )
   if preference.route == "local":

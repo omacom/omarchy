@@ -64,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
   p_confirm.add_argument("mode", nargs="?", choices=["on", "off"])
 
   p_brain = sub.add_parser("brain", help="Show or set the preferred brain for replies")
-  p_brain.add_argument("choice", nargs="*", help="local, agent <cli> [model], api <provider> <model>, or key <provider>")
+  p_brain.add_argument("choice", nargs="*", help="default, local, agent <cli> [model], api <provider> <model>, or key <provider>")
   brain_mode = p_brain.add_mutually_exclusive_group()
   brain_mode.add_argument("--list", action="store_true", help="List the subscription and API routes set up on this machine")
   brain_mode.add_argument("--menu", action="store_true", help=argparse.SUPPRESS)
