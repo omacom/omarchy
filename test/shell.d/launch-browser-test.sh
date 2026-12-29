@@ -269,7 +269,7 @@ launch_webapp() {
   rm -f "$launch_log"
   HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
     OMARCHY_TEST_BROWSER_LAUNCH="$launch_log" OMARCHY_TEST_BROWSER_NOTIFY="$notify_log" \
-    bash "$ROOT/bin/omarchy-launch-webapp" "https://example.test/app" 2>/dev/null || true
+    bash "$ROOT/bin/omarchy-launch-webapp" "${1:-https://example.test/app}" 2>/dev/null || true
 }
 cat >"$XDG_DATA_DIRS/applications/chromium.desktop" <<'EOF'
 [Desktop Entry]
@@ -288,6 +288,11 @@ launch_webapp
 grep -F -- '-- google-chrome-stable --app=https://example.test/app' "$launch_log" >/dev/null ||
   fail "a web app falls back to Chrome over Chromium" "$(cat "$launch_log" 2>/dev/null)"
 pass "web app launcher falls back to Chrome, then Chromium, when the default is not Chromium-based"
+
+launch_webapp "https://bücher.test/Straße%20?q=本"
+grep -F -- '--app=https://b%C3%BCcher.test/Stra%C3%9Fe%20?q=%E6%9C%AC' "$launch_log" >/dev/null ||
+  fail "a web app's address reaches the browser in ASCII" "$(cat "$launch_log" 2>/dev/null)"
+pass "web app launcher encodes letters outside ASCII, which --app doesn't take"
 
 # An update restarts the hidden browser only while none of its windows, web
 # apps included, are open, and leaves it alone when they can't be listed.
