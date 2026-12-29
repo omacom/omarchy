@@ -201,8 +201,8 @@ SCRIPT
   handler_icon="$XDG_DATA_HOME/icons/com.t3tools.T3Code.desktop.png"
   mkdir -p "$(dirname "$opener")"
   echo "app='$HOME/.local/share/t3code/T3-Code.AppImage'" >"$opener"
-  exec_path=$opener
-  [[ $exec_path == *" "* ]] && exec_path="\"$opener\""
+  exec_path=${opener//%/%%}
+  [[ $exec_path == *" "* ]] && exec_path="\"$exec_path\""
   printf 'Exec=%s %%U\nIcon=%s\n' "$exec_path" "$handler_icon" >"$handler"
   touch "$handler_icon"
   "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
@@ -213,6 +213,7 @@ SCRIPT
 )
 test_t3_install "$HOME/retry data"
 test_t3_install "$HOME/.data"
+test_t3_install "$HOME/.data%local"
 pass "T3 Code can retry a failed install and leaves linked icons alone"
 
 fresh_home
