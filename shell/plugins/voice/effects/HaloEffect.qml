@@ -273,10 +273,10 @@ Item {
     // ── Phase and background tasks ─────────────────────────────────────────
     Row {
       id: kicker
-      readonly property real pairHeight: height + Style.space(5) + captionText.contentHeight
+      readonly property real pairHeight: height + (effect.hasCaption ? Style.space(5) + captionText.contentHeight : 0)
       anchors.right: glow.left
       anchors.rightMargin: -Style.space(12)
-      y: Math.round(glow.y + (glow.height - (effect.hasCaption ? pairHeight : height)) / 2)
+      y: Math.round(Math.min(glow.y + (glow.height - pairHeight) / 2, stage.height - pairHeight))
       spacing: Style.space(8)
 
       Behavior on y {
@@ -312,6 +312,8 @@ Item {
         Component.onCompleted: shown = wanted
         anchors.verticalCenter: parent.verticalCenter
         text: shown
+        width: Math.min(implicitWidth, effect.wordsWidth)
+        elide: Text.ElideRight
         font.family: Style.font.family
         font.pixelSize: Style.font.caption
         color: effect.hud ? effect.hud.blend(effect.phaseColor, effect.ink, 0.4) : effect.phaseColor
@@ -377,7 +379,7 @@ Item {
       width: Math.min(effect.wordsWidth, stage.width - glow.width)
       horizontalAlignment: Text.AlignRight
       wrapMode: Text.Wrap
-      maximumLineCount: 3
+      maximumLineCount: 6
       elide: Text.ElideRight
       text: effect.caption
       font.family: Style.font.family

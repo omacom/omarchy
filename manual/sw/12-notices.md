@@ -1,37 +1,37 @@
 # Arifa na Taarifa
 
-Arifa kutoka kwa programu na kutoka kwa Omarchy yenyewe hutua kwenye kona ya juu kulia ya skrini iliyolengwa. Taarifa ni arifa unazoomba kwa kifunguo cha mkato: tarehe na saa, hali ya betri, na hali ya hewa ya sasa.
+Arifa kutoka kwenye programu na kutoka Omarchy yenyewe hutua kwenye kona ya juu kulia ya skrini iliyolengwa, isipokuwa mandhari yako huziweka mahali pengine. Taarifa ni arifa unazoomba kwa hotkey: tarehe na saa, hali ya betri, na hali ya hewa ya sasa.
 
 ## Arifa
 
-Arifa kutoka kwa programu au tovuti moja hurundikana kuwa rundo, ili chaneli ya Slack yenye maneno mengi isisukume hitilafu ya ujenzi wako kutoka kwenye skrini. Elea juu ya rundo ili kulitawanya; hakuna kipya kinachoteleza chini ya kielekezi chako unaposoma. Bofya kadi ili kuruka hadi ilipotoka. Bofya kulia, bofya katikati, au bonyeza ✕ ili kuiondoa.
+Arifa kutoka programu au tovuti moja hurundikana kuwa mkusanyiko wa kadi, hivyo chaneli ya Slack yenye soga nyingi haimsukumi hitilafu yako ya ujenzi kutoka kwenye skrini. Elea juu ya mkusanyiko ili kuutandaza; hakuna kipya kinachoteleza chini ya kielekezi chako unaposoma. Bofya kadi ili kuruka hadi ilipotoka. Bofya kulia, bofya kati, au bonyeza ✕ ili kuiondoa.
 
-Kadi hutoa kile zinachobeba: _Nakili msimbo_ kwa misimbo ya uthibitishaji (inayowekwa nje ya [historia ya ubao wa kunakili](11-unified-clipboard-history.md) na kufutwa baada ya dakika moja), pamoja na vitufe vyovyote ambavyo programu hutoa. Viungo katika maandishi ya arifa hufunguka vinapobofywa.
+Kadi hutoa kile zinachobeba: _Nakili msimbo_ kwa misimbo ya uthibitishaji (haiwekwi kwenye [historia ya ubao wa kunakili](11-unified-clipboard-history.md) na hufutwa baada ya dakika moja), pamoja na vitufe vyovyote programu hutoa. Viungo kwenye maandishi ya arifa hufunguka vinapobofywa.
 
-### Vifunguo vya mkato vya arifa
+### Hotkey za arifa
 
-| Kifunguo cha mkato | Kazi |
+| Hotkey | Kazi |
 | --- | --- |
-| `Super + ,` | Ondoa arifa mpya zaidi, au fungua inachoelekeza inapotoa chaguo hilo |
+| `Super + ,` | Ondoa arifa mpya zaidi, au fungua inachoelekeza kwacho inapotoa chaguo hilo |
 | `Super + Alt + ,` | Ondoa ya mwisho tu |
-| `Super + Shift + ,` | Ziondoe zote |
+| `Super + Shift + ,` | Zondoe zote |
 | `Super + Shift + Alt + ,` | Fungua historia |
 | `Super + Ctrl + ,` | Dhibiti arifa kwa kibodi |
 | `Super + Ctrl + Alt + ,` | Nyamazisha arifa, au acha kuzinyamazisha |
 
-`Super + Ctrl + ,` hukuwezesha kutumia arifa bila kipanya. Arifa mpya zaidi huchaguliwa na vitufe vyake kupewa nambari: bonyeza nambari ili kutumia kimoja, `Return` ili kubofya arifa, `↑` na `↓` ili kusogea kati ya arifa, `Delete` ili kuondoa moja, na `Esc` ili kuirudisha kibodi. Pia huachia yenyewe baada ya sekunde chache za kutotumika.
+`Super + Ctrl + ,` hukuruhusu kutumia arifa bila kipanya. Arifa mpya zaidi huchaguliwa na vitufe vyake hupewa nambari: bonyeza nambari ili kutumia kimoja, `Return` ili kubofya arifa, `↑` na `↓` ili kuhama kati ya arifa, `Delete` ili kuondoa moja, na `Esc` ili kuirudisha kibodi. Pia huachia yenyewe baada ya sekunde chache bila shughuli.
 
 ### Kunyamazisha arifa
 
-`Super + Ctrl + Alt + ,` hunyamazisha arifa (usinisumbue). Hakuna kinachojitokeza ikiwa imewashwa, na kiashiria cha kengele kilichokatwa hukaa kwenye upau wa juu ili kukukumbusha kwa nini eneo-kazi limekuwa kimya. Pia kiko chini ya _Trigger > Toggle_ katika menyu ya Omarchy, pamoja na [vigeuza](16-toggles-idle-screensaver.md) vingine.
+`Super + Ctrl + Alt + ,` hunyamazisha arifa (usinisumbue). Hakuna kinachojitokeza ikiwa imewashwa, na kiashiria cha kengele iliyokatwa hukaa kwenye upau wa juu ili kukukumbusha kwa nini eneo-kazi limekuwa kimya. Pia iko chini ya _Trigger > Toggle_ kwenye menyu ya Omarchy, pamoja na [vivigeuzi](16-toggles-idle-screensaver.md) vingine.
 
-Aina tatu za ujumbe bado hupita: uthibitishaji wa Omarchy yenyewe kwa jambo ulilofanya hivi punde ("Mandhari imebadilika", "Picha ya skrini imehifadhiwa"), arifa muhimu zinazotumwa kutoka kwenye mstari wa amri, na misimbo ya uthibitishaji. Programu za mazungumzo zinazoweka kila kitu kama muhimu ili kulazimisha njia ya kuja mbele yako hazistahili.
+Aina tatu za ujumbe bado hupita: uthibitishaji wa Omarchy wenyewe kwa jambo ulilofanya hivi punde ("Mandhari imebadilika", "Picha ya skrini imehifadhiwa"), arifa muhimu sana zinazotumwa kutoka kwenye mstari wa amri, na misimbo ya uthibitishaji. Programu za soga zinazoweka kila kitu kuwa muhimu sana ili kulazimisha kuja mbele yako hazistahili.
 
-Arifa huzuiwa kwa njia hiyo hiyo wakati dirisha liko katika skrini nzima kwenye skrini hiyo, ili mchezo au video isikatishwe.
+Arifa huzuiwa vivyo hivyo wakati dirisha liko katika skrini nzima kwenye skrini hiyo, hivyo mchezo au video haiingiliwi.
 
-Hakuna kinachopotea, hata hivyo. Rudisha chache za mwisho kwenye skrini, zimezuiwa au la, kwa `Super + Shift + Alt + ,`. Historia huhifadhiwa kwa siku moja.
+Hakuna kinachopotea, hata hivyo. Rudisha chache za mwisho kwenye skrini, ziwe zimezuiwa au la, kwa `Super + Shift + Alt + ,`. Historia huhifadhiwa kwa siku moja.
 
-## Taarifa za vifunguo vya mkato
+## Taarifa za hotkey
 
 ### Tarehe na Saa
 
@@ -39,18 +39,18 @@ Hakuna kinachopotea, hata hivyo. Rudisha chache za mwisho kwenye skrini, zimezui
 
 ![Taarifa inayoonyesha siku, saa, tarehe, na nambari ya wiki](images/notice-datetime.webp)
 
-### Hali ya hewa
+### Hali ya Hewa
 
 `Super + Ctrl + Alt + W`
 
-![Taarifa ya hali ya hewa yenye halijoto ya sasa, upepo, unyevu, na utabiri wa siku tatu](images/notice-weather.webp)
+![Taarifa ya hali ya hewa yenye joto la sasa, upepo, unyevunyevu, na utabiri wa siku tatu](images/notice-weather.webp)
 
-Mahali hugunduliwa kutoka kwa anwani yako ya IP, ambayo kwa kawaida huwa karibu vya kutosha, lakini si mara zote. Unaweza kuipachika kwa `omarchy weather location --set Malibu`, au kuwa sahihi kuhusu hilo kwa kuongeza viwianishi: `omarchy weather location --set Malibu 34.0259,-118.7798`. Endesha `omarchy weather location` peke yake ili kuona inakodhani uko, na `--clear` ili kurudi kwenye ugunduzi wa kiotomatiki.
+Mahali hugunduliwa kutoka kwenye anwani yako ya IP, ambayo kwa kawaida inakaribia vya kutosha, lakini si kila wakati. Unaweza kuweka bayana kwa `omarchy weather location --set Malibu`, au kuwa sahihi kuhusu hilo kwa kuongeza viwianishi: `omarchy weather location --set Malibu 34.0259,-118.7798`. Endesha `omarchy weather location` peke yake ili kuona inapofikiri uko, na `--clear` ili kurudi kwenye ugunduzi wa kiotomatiki.
 
-Vipimo (°C au °F) hufuata nchi ya mahali palipopachikwa wakati moja imehifadhiwa, na kuchagua pendekezo la utafutaji huhifadhi nchi yake kwa ajili yako. Kutoka kwenye terminali, pitisha msimbo wa nchi wa herufi mbili: `omarchy weather location --set Melbourne -37.8136,144.9631 --country AU` huweka Melbourne katika °C hata wakati lugha ya mfumo wako ni Kiingereza cha Marekani. Bila nchi iliyohifadhiwa, vipimo hufuata nchi ambayo huduma ya hali ya hewa huripoti, kisha lugha na miundo ya mfumo wako.
+Vipimo (°C au °F) hufuata nchi ya mahali palipobandikwa wakati moja imehifadhiwa, na kuchagua pendekezo la utafutaji huhifadhi nchi yake kwa ajili yako. Kutoka kwenye terminali, pitisha msimbo wa nchi wa herufi mbili: `omarchy weather location --set Melbourne -37.8136,144.9631 --country AU` huweka Melbourne katika °C hata wakati lugha ya mfumo wako ni Kiingereza cha Marekani. Bila nchi iliyohifadhiwa, vipimo hufuata nchi huduma ya hali ya hewa inayoripoti, kisha lugha na miundo ya mfumo wako.
 
 ### Betri
 
 `Super + Ctrl + Alt + B`
 
-![Taarifa inayoonyesha asilimia ya betri, muda hadi kujaa, na matumizi ya nguvu](images/notice-battery.webp)
+![Taarifa inayoonyesha asilimia ya betri, muda hadi kujaa, na matumizi ya nishati](images/notice-battery.webp)

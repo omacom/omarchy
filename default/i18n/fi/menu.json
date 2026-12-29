@@ -1434,7 +1434,7 @@
     "label": "Sammuta gcr-agentti"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice-tehoste"
+    "label": "Omi-tehoste"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniset nauhat"
@@ -1443,7 +1443,7 @@
     "label": "Pimennyksen sädekehä"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Oletusääni"
   },
   "setup.default.voice.woman": {
@@ -1460,7 +1460,7 @@
     "description": "Avaa levy vain tässä tietokoneessa TPM-turvasirun avulla"
   },
   "setup.default.voice-brain": {
-    "label": "Omavoice-ääniaivo"
+    "label": "Omi-aivo"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-viritys",
@@ -1721,5 +1721,39 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Pois"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Lisää"
+  },
+  "install.ai.service": {
+    "label": "Palvelu"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Palvelu",
+    "title": "Poista"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }

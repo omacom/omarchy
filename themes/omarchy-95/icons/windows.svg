@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Windows</title>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M5 2h20v1h-20zM4 3h1v16h-1zM23 4h1v14h-1zM26 4h1v17h-1zM6 17h14v1h-14zM21 17h2v1h-2zM11 19h8v2h-8zM25 19h1v2h-1zM2 20h9v1h-9zM20 20h5v1h-5zM27 20h1v1h-1zM1 21h1v7h-1zM26 22h1v5h-1zM29 22h1v7h-1zM3 26h23v1h-23zM28 28h1v2h-1zM3 29h25v1h-25z"/>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M5 3h21v1h-21zM5 4h1v16h-1zM24 4h2v15h-2zM8 6h14v1h-14zM8 7h1v9h-1zM6 18h18v1h-18zM6 19h5v1h-5zM19 19h6v1h-6zM19 20h1v2h-1zM2 21h17v1h-17zM20 21h9v1h-9zM2 22h1v7h-1zM27 22h2v6h-2zM17 24h8v1h-8zM3 27h24v2h-24zM27 28h1v1h-1z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M6 4h17v1h-17zM6 5h1v12h-1zM10 9h7v4h-7zM3 22h23v1h-23zM3 23h1v3h-1zM17 25h8v1h-8z"/>
+  <path fill="#c0c0c0" stroke="#c0c0c0" stroke-width=".06" d="M7 5h16v1h-16zM7 6h1v11h-1zM22 6h1v11h-1zM8 16h14v1h-14zM4 23h22v1h-22zM6 24h11v2h-11zM25 24h1v2h-1zM4 25h2v1h-2z"/>
+  <path fill="#008080" stroke="#008080" stroke-width=".06" d="M9 7h13v1h-13zM9 8h1v8h-1zM17 8h5v8h-5zM10 13h7v3h-7z"/>
+  <path fill="#000080" stroke="#000080" stroke-width=".06" d="M10 8h7v1h-7z"/>
+  <path fill="#00ff00" stroke="#00ff00" stroke-width=".06" d="M20 17h1v1h-1z"/>
+  <path fill="#008000" stroke="#008000" stroke-width=".06" d="M4 24h2v1h-2z"/>
+</svg>
