@@ -91,6 +91,8 @@ if [[ ${1:-} == "--user" && ${2:-} == "enable" && -n ${3:-} ]]; then
 elif [[ ${1:-} == "--user" && ${2:-} == "disable" ]]; then
   unit="${@: -1}"
   rm -f "$unit_dir/default.target.wants/$unit"
+elif [[ ${1:-} == "--user" && ${2:-} == "show" ]]; then
+  echo "{ path=${OMARCHY_TEST_AGY_BIN:-${0%/*}/agy} ; argv[]=agy ; }"
 elif [[ ${1:-} == "--user" && ${2:-} == "is-active" ]]; then
   echo "${OMARCHY_TEST_UNIT_STATE:-inactive}"
 fi
@@ -331,6 +333,11 @@ pass "Antigravity reinstall keeps the upstream unit"
 run_cmd omarchy-install-ai-service agy >/dev/null
 [[ -L $agy_wants ]] || fail "reinstall must enable Antigravity at boot"
 pass "reinstall enables an existing disabled Antigravity service"
+
+: >"$log_file"
+OMARCHY_TEST_AGY_BIN="$test_tmp/removed/agy" run_cmd omarchy-install-ai-service agy >/dev/null
+grep -q '^agy remote-control start ' "$log_file" || fail "missing executable must trigger Antigravity registration"
+pass "Antigravity reinstall refreshes a stale executable path"
 
 # Removal aborts and retains the unit if systemd cannot stop the service.
 ! OMARCHY_TEST_SYSTEMCTL_FAIL=1 run_cmd omarchy-remove-ai-service claude >/dev/null 2>&1 ||

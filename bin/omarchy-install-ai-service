@@ -280,10 +280,17 @@ UNIT
 
 install_agy_service() {
   local bin=$1
-  local registered=false
+  local registered=false command executable
 
-  # Antigravity owns the registration. Reuse an existing one without rewriting its unit.
-  if [[ ! -f $unit_dir/$unit ]]; then
+  # A CLI moved from a user install to the package can leave a stale ExecStart.
+  if [[ -f $unit_dir/$unit ]]; then
+    command=$(systemctl --user show -p ExecStart --value "$unit")
+    executable=${command#*path=}
+    executable=${executable%% ;*}
+    if [[ $executable == /* && ! -x $executable ]]; then
+      "$bin" remote-control start --name "$(uname -n)"
+    fi
+  else
     "$bin" remote-control start --name "$(uname -n)"
     registered=true
   fi
