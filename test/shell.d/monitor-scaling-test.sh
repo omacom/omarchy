@@ -402,15 +402,15 @@ hl.env("GDK_SCALE", tostring(omarchy_gdk_scale))
 hl.config({ misc = { vrr = 0 } })
 LUA
 cp "$monitor_lua" "$test_tmp/old-monitors.lua"
-# A successful template copy can still leave the user's own lines unwritten.
-for failure in cp cat 'cat -s' sed chmod mv; do
+# Fail each cat separately so a later failure can't mask a missed template error.
+for failure in cp "cat $template" "cat -s" sed chmod mv; do
   tool=${failure%% *}
-  if [[ $failure == "cat -s" ]]; then
-    printf '#!/bin/bash\n[[ $1 != -s ]] && exec /usr/bin/cat "$@"\n' >"$stub_bin/$tool"
+  if [[ $tool == "cat" ]]; then
+    printf '#!/bin/bash\n[[ $1 != %q ]] && exec /usr/bin/cat "$@"\n' "${failure#cat }" >"$stub_bin/cat"
+    chmod +x "$stub_bin/cat"
   else
-    printf '#!/bin/bash\nexit 1\n' >"$stub_bin/$tool"
+    ln -s /usr/bin/false "$stub_bin/$tool"
   fi
-  chmod +x "$stub_bin/$tool"
   if run_upgrade 2>/dev/null; then
     fail "monitors upgrade reports a monitors.lua it couldn't write ($failure)"
   fi

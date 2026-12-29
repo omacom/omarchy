@@ -120,12 +120,13 @@ done
 
 (( changed )) || exit 0
 
+# A signal can arrive just after the rename. Only discard the backup while
+# the staged file is still here and the original is still in place.
+backup=
 tmp=$(mktemp "$target.XXXXXX") || exit 1
+trap '[[ ! -e $tmp ]] || rm -f "$tmp" "$backup"' EXIT
 
-# A full disk can cut either copy short, so the user's file stays as it is until
-# both are whole.
 give_up() {
-  rm -f "$tmp" "$backup"
   echo "Couldn't write the new monitors.lua, so yours is left as it was" >&2
   exit 1
 }
@@ -145,3 +146,4 @@ cp -p "$target" "$backup" || give_up
 ) >"$tmp" || give_up
 chmod --reference="$target" "$tmp" || give_up
 mv "$tmp" "$target" || give_up
+trap - EXIT
