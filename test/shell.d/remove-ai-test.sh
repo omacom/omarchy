@@ -167,7 +167,7 @@ XDG_DATA_HOME="$HOME/empty" "$ROOT/bin/omarchy-install-t3code-app" --check-launc
   fail "T3 Code accepts a free launcher path"
 [[ ! -s $TEST_LOG ]] || fail "Checking the launcher leaves packages alone"
 status=0
-XDG_DATA_HOME="$HOME/empty" "$ROOT/bin/omarchy-install-t3code-app" stable >/dev/null || status=$?
+PATH="$tmp_dir/bin:$ROOT/bin:$PATH" XDG_DATA_HOME="$HOME/empty" "$ROOT/bin/omarchy-install-ai-t3-code" stable --no-launch >/dev/null || status=$?
 ((status == 1)) && [[ $(cat "$TEST_LOG") == install ]] || fail "T3 Code propagates a package failure without dropping the old package"
 pass "T3 Code distinguishes a launcher conflict from an installation failure"
 
