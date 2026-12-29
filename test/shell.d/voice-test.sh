@@ -1148,6 +1148,26 @@ with patch("omarchy_voice.engine.is_session_locked", return_value=False), \
     assert str(exc) == "brain test"
   assert resolve.call_args.kwargs["allow_desktop_actions"] is False
 
+# --- English is heard without the voice server, unless one of the server's own voices speaks ---
+from omarchy_voice import hearing
+from omarchy_voice.engine import _session_voice
+for language, voice, shipped in (("en", "woman", True), ("en-GB", "man", True), ("en", "af_heart", False), ("da", "woman", False)):
+  with patch("omarchy_voice.engine.desktop_language", return_value=language), \
+       patch("omarchy_voice.engine._load_voice_config", return_value={}), \
+       patch("omarchy_voice.engine.speech.speaks", side_effect=lambda name, code: name in ("woman", "man") and code.startswith("en")), \
+       patch("omarchy_voice.engine.hearing.available", return_value=True), \
+       patch("omarchy_voice.engine.discover_voice_model", return_value=None) as discover:
+    assert (_session_voice(voice)[1] is hearing.ENDPOINT) is shipped, (language, voice)
+    assert discover.called is not shipped
+
+# Omi waits for the rest of a sentence that can't end there, and hears each silence out only once.
+ear = hearing.Hearing()
+with patch.object(ear, "transcribe", side_effect=("Open the.", "Open the browser.", "Red, green, and", "Lock it,")) as heard:
+  for complete in (False, True, False, False):
+    assert ear.turn_complete(b"") is complete and ear.turn_complete(b"") is complete
+    ear._complete = None  # as when speech goes on
+  assert heard.call_count == 4
+
 # --- Concurrent background LLM task while user keeps issuing local commands ---
 class ConcurrentBrain:
   name = "router:test->local:qwen4+agent:codex"
