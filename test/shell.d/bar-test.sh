@@ -602,43 +602,47 @@ assertEqual(
 )
 
 // Evaluate the widget's bindings with two bar screens and one globally focused window.
-const activeWindowSource = fs.readFileSync(root + '/shell/plugins/bar/widgets/ActiveWindow.qml', 'utf8')
-const wantedProps = new Set(['activeWayland', 'barScreen', 'activeMonitor', 'toplevel', 'minLabelWidth', 'emptyLabel', 'title'])
-const activeWindowGetters = [...activeWindowSource.matchAll(/^  readonly property \S+ (\w+): ([^\n]+)/gm)]
-  .filter(([, name]) => wantedProps.has(name))
-  .map(([, name, expr]) => `get ${name}() { with (this) { return (${expr}) } }`)
-const titleForMatch = activeWindowSource.match(/^  function titleFor\(window\) \{\r?\n([\s\S]*?)\r?\n  \}/m)
-assert(titleForMatch, 'ActiveWindow.qml defines titleFor(window)')
-const makeActiveWindow = new Function('ToplevelManager', 'QsWindow', 'Commons', 'settings', `
-  const setting = (k, d) => (k in settings ? settings[k] : d)
-  const root = {
-    ToplevelManager,
-    QsWindow,
-    ${activeWindowGetters.join(',\n')},
-    titleFor(window) { with (this) {\n${titleForMatch[1]}\n} }
-  }
-  return root
-`)
-
-const fakeCommons = { I18n: { t: (k) => k } }
+const activeWindowFile = 'shell/plugins/bar/widgets/ActiveWindow.qml'
+const activeWindowSource = fs.readFileSync(root + '/' + activeWindowFile, 'utf8')
 const focusedWindow = { title: 'nvim', HyprlandToplevel: { handle: { monitor: { name: 'DP-1' } } } }
 const toplevelManager = { activeToplevel: focusedWindow }
-const missingScreen = makeActiveWindow(toplevelManager, { window: null }, fakeCommons, {})
-const dp1Bar = makeActiveWindow(toplevelManager, { window: { screen: { name: 'DP-1' } } }, fakeCommons, {})
-const hdmiBar = makeActiveWindow(toplevelManager, { window: { screen: { name: 'HDMI-A-1' } } }, fakeCommons, {})
-const hdmiDesktopBar = makeActiveWindow(toplevelManager, { window: { screen: { name: 'HDMI-A-1' } } }, fakeCommons, { minWidth: 120 })
+function makeActiveWindow(screen, settings = {}) {
+  const widget = vm.createContext({
+    ToplevelManager: toplevelManager,
+    QsWindow: { window: screen ? { screen: { name: screen } } : null },
+    Commons: { I18n: { t: key => key } },
+    setting: (key, fallback) => settings[key] ?? fallback
+  })
+  widget.root = widget
+  vm.runInContext(qmlFunction(activeWindowFile, 'titleFor'), widget)
+  for (const [, name, expr] of activeWindowSource.matchAll(/^  readonly property \S+ (activeWayland|barScreen|activeMonitor|toplevel|minLabelWidth|emptyLabel|title): (.+)$/gm)) {
+    Object.defineProperty(widget, name, { get: vm.runInContext(`() => (${expr})`, widget) })
+  }
+  return widget
+}
+
+const dp1Bar = makeActiveWindow('DP-1')
+const hdmiBar = makeActiveWindow('HDMI-A-1')
+const hdmiDesktopBar = makeActiveWindow('HDMI-A-1', { minWidth: 120 })
 assertEqual(dp1Bar.title, 'nvim', 'active-window shows the title on its monitor')
 assertEqual(hdmiBar.title, '', 'active-window hides the title on other monitors')
 assertEqual(hdmiDesktopBar.title, 'menuBar.desktop', 'reserved active-window shows emptyLabel on unfocused monitors')
-assertEqual(missingScreen.toplevel, null, 'active-window hides when the bar has no screen')
+assertEqual(makeActiveWindow(null).toplevel, null, 'active-window hides when the bar has no screen')
 
 focusedWindow.HyprlandToplevel.handle.monitor = { name: 'HDMI-A-1' }
 assertEqual(dp1Bar.toplevel, null, 'moving the focused window clears its old bar')
 assertEqual(hdmiBar.toplevel, focusedWindow, 'moving the focused window updates its new bar')
+assertEqual(hdmiBar.title, 'nvim', 'the new bar shows the moved window title')
 focusedWindow.HyprlandToplevel.handle.monitor = null
 assertEqual(dp1Bar.toplevel, null, 'active-window hides when the focused window has no monitor')
+assertEqual(hdmiBar.toplevel, null, 'losing the monitor clears the bar that showed the window')
+assertEqual(hdmiBar.title, '', 'losing the monitor clears the previous title')
+
+focusedWindow.HyprlandToplevel.handle.monitor = { name: 'DP-1' }
+assertEqual(dp1Bar.title, 'nvim', 'restoring the monitor brings the title back')
 toplevelManager.activeToplevel = null
 assertEqual(dp1Bar.toplevel, null, 'active-window hides when no window is focused')
+assertEqual(dp1Bar.title, '', 'losing focus clears the previous title')
 JS
 
 put_tmp=$(mktemp -d)
