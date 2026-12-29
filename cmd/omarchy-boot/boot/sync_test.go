@@ -2677,4 +2677,16 @@ func TestResolveInRootFollowsLinksBeforeParent(t *testing.T) {
 	if got, _, err := resolveInRoot(root, "etc/cmdline"); err != nil || got != want {
 		t.Fatalf("resolved cmdline to %q, want %q: %v", got, want, err)
 	}
+
+	s := &Syncer{MountRoot: root, MountDev: func(path string) (uint64, error) {
+		if path == root {
+			return 1, nil
+		}
+		return 2, nil
+	}}
+	for _, path := range []string{"/etc/cmdline", "/etc/alias/../resume.conf"} {
+		if got, _, persists, err := s.resolvePersistentLiveTarget(path); err != nil || !persists || got != want {
+			t.Errorf("resolved persistent %q to %q, want %q: %v", path, got, want, err)
+		}
+	}
 }

@@ -2434,67 +2434,70 @@ func (s *Syncer) resolvePersistentLiveTarget(absTarget string) (string, os.FileI
 		return "", nil, false, nil
 	}
 
-	cur := filepath.Clean("/" + absTarget)
+	built := "/"
+	crossedPersistent := false
 	hops := 0
-	for {
-		parts := strings.Split(strings.TrimPrefix(cur, "/"), "/")
-		built := "/"
-		crossedPersistent := false
-		restarted := false
-		for i, part := range parts {
-			if part == "" || part == "." {
-				continue
-			}
-			next := filepath.Join(built, part)
-			if mountRoot == "/" && isEphemeralPath(next) {
-				return "", nil, false, nil
-			}
-			full := filepath.Join(mountRoot, next)
-			info, err := os.Lstat(full)
-			if err != nil {
-				if !crossedPersistent || errors.Is(err, os.ErrNotExist) {
-					return "", nil, false, nil
-				}
-				return "", nil, false, err
-			}
-			if info.Mode()&os.ModeSymlink != 0 {
-				if !crossedPersistent {
-					return "", nil, false, nil
-				}
-				hops++
-				if hops > maxHops {
-					return "", nil, false, syscall.ELOOP
-				}
-				target, err := os.Readlink(full)
-				if err != nil {
-					return "", nil, false, err
-				}
-				rem := strings.Join(parts[i+1:], "/")
-				if filepath.IsAbs(target) {
-					cur = filepath.Clean(filepath.Join(target, rem))
-				} else {
-					cur = filepath.Clean(filepath.Join(built, target, rem))
-				}
-				restarted = true
-				break
-			}
-			dev, derr := devOf(full)
-			if derr != nil {
-				if !crossedPersistent {
-					return "", nil, false, nil
-				}
-				return "", nil, false, derr
-			}
-			crossedPersistent = dev != rootDev
-			built = next
-			if i == len(parts)-1 {
-				return full, info, crossedPersistent, nil
-			}
+	for absTarget != "" {
+		part, rest, more := strings.Cut(absTarget, "/")
+		absTarget = rest
+		if part == "" || part == "." {
+			continue
 		}
-		if !restarted {
+		next := filepath.Join(built, part)
+		if mountRoot == "/" && isEphemeralPath(next) {
 			return "", nil, false, nil
 		}
+		full := filepath.Join(mountRoot, next)
+		info, err := os.Lstat(full)
+		if err != nil {
+			if !crossedPersistent || errors.Is(err, os.ErrNotExist) {
+				return "", nil, false, nil
+			}
+			return "", nil, false, err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			if !crossedPersistent {
+				return "", nil, false, nil
+			}
+			hops++
+			if hops > maxHops {
+				return "", nil, false, syscall.ELOOP
+			}
+			target, err := os.Readlink(full)
+			if err != nil {
+				return "", nil, false, err
+			}
+			if filepath.IsAbs(target) {
+				built = "/"
+				crossedPersistent = false
+			}
+			// Resolve links before applying any following .. to the directory.
+			absTarget = target
+			if more {
+				absTarget += "/" + rest
+			}
+			continue
+		}
+		dev, err := devOf(full)
+		if err != nil {
+			if !crossedPersistent {
+				return "", nil, false, nil
+			}
+			return "", nil, false, err
+		}
+		crossedPersistent = dev != rootDev
+		if !more {
+			return full, info, crossedPersistent, nil
+		}
+		if !info.IsDir() {
+			if crossedPersistent {
+				return "", nil, false, syscall.ENOTDIR
+			}
+			return "", nil, false, nil
+		}
+		built = next
 	}
+	return "", nil, false, nil
 }
 
 // validateAndUpdateStagedCmdline validates all cmdline fragments in stagedPath
