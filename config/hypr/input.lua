@@ -2,7 +2,7 @@
 -- replace Omarchy's defaults.
 
 -- Keyboard layout and options.
--- See https://wiki.hypr.land/Configuring/Basics/Variables/#input
+-- See https://wiki.hypr.land/configuring/core/config-options/#input
 -- hl.config({
 --   input = {
 --     -- Use multiple keyboard layouts and switch between them with Left Alt + Right Alt.
@@ -64,7 +64,7 @@
 -- Change one of Omarchy's touchpad gestures by unsetting it first, since
 -- Hyprland rejects a second gesture on the same fingers and direction. This
 -- makes a three-finger swipe move focus instead (helpful on scrolling layout).
--- See https://wiki.hypr.land/Configuring/Advanced-and-Cool/Gestures/
+-- See https://wiki.hypr.land/configuring/core/binds/gestures/
 -- hl.gesture({ fingers = 3, direction = "left", action = "unset" })
 -- hl.gesture({ fingers = 3, direction = "right", action = "unset" })
 -- hl.gesture({ fingers = 3, direction = "left", action = function() hl.dispatch(hl.dsp.focus({ direction = "l" })) end })

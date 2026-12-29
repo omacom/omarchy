@@ -1,4 +1,4 @@
--- https://wiki.hypr.land/Configuring/Basics/Variables/#input
+-- https://wiki.hypr.land/configuring/core/config-options/#input
 
 local keyboard = require("default.hypr.keyboard")
 

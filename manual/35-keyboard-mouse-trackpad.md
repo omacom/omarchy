@@ -41,7 +41,7 @@ hl.config({
 o.window("(Alacritty|kitty|foot)", { scroll_touchpad = 1.5 })
 ```
 
-You can [see all the input options](https://wiki.hypr.land/Configuring/Basics/Variables/#input) on the Hyprland wiki.
+You can [see all the input options](https://wiki.hypr.land/configuring/core/config-options/#input) on the Hyprland wiki.
 
 ### The compose key
 
@@ -85,7 +85,7 @@ Swipe on the trackpad to move around the desktop:
 | Four fingers left / right | Move the active window to the previous / next workspace |
 | Four fingers down | Toggle fullscreen |
 
-To change one, unset it under _Setup > Hardware > Input_ before adding your own [touchpad gesture](https://wiki.hypr.land/Configuring/Advanced-and-Cool/Gestures/), since Hyprland won't take two gestures on the same fingers and direction:
+To change one, unset it under _Setup > Hardware > Input_ before adding your own [touchpad gesture](https://wiki.hypr.land/configuring/core/binds/gestures/), since Hyprland won't take two gestures on the same fingers and direction:
 
 ```lua
 hl.gesture({ fingers = 3, direction = "up", action = "unset" })
