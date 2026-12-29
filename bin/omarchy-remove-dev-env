@@ -1,11 +1,11 @@
 #!/bin/bash
 
 # omarchy:summary=Remove a development environment that was previously installed via omarchy-install-dev-env.
-# omarchy:args=<ruby|node|bun|deno|go|php|laravel|symfony|python|elixir|phoenix|zig|rust|java|dotnet|ocaml|clojure|scala>
+# omarchy:args=<ruby|node|bun|deno|go|php|laravel|symfony|python|elixir|phoenix|zig|rust|java|dotnet|ocaml|clojure|scala|blood>
 # omarchy:requires-sudo=true
 
 if [[ -z $1 ]]; then
-  echo "Usage: omarchy-remove-dev-env <ruby|node|bun|deno|go|php|laravel|symfony|python|elixir|phoenix|zig|rust|java|dotnet|ocaml|clojure|scala>" >&2
+  echo "Usage: omarchy-remove-dev-env <ruby|node|bun|deno|go|php|laravel|symfony|python|elixir|phoenix|zig|rust|java|dotnet|ocaml|clojure|scala|blood>" >&2
   exit 1
 fi
 
@@ -16,6 +16,21 @@ remove_php() {
 
   # PHP from before it moved to mise
   omarchy-pkg-drop php composer php-sqlite xdebug
+}
+
+remove_blood() {
+  local link
+
+  mise uninstall blood --all
+  mise rm -g blood
+  mise tool-alias unset blood
+
+  # Only the skill links Omarchy made; a skill of the user's own stays.
+  for link in ~/{.agents,.claude,.codex,.pi/agent,.gemini/config,.hermes,.hermes/profiles/*}/skills/blood; do
+    if [[ -L $link && $(readlink "$link") == "$HOME/.local/share/mise/installs/blood/"* ]]; then
+      rm "$link"
+    fi
+  done
 }
 
 case "$1" in
@@ -120,6 +135,10 @@ scala)
   mise uninstall scala-cli --all
   mise rm -g scala
   mise rm -g scala-cli
+  ;;
+blood)
+  echo -e "Removing Blood...\n"
+  remove_blood
   ;;
 *)
   echo "Unknown environment: $1"
