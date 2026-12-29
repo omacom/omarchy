@@ -1241,9 +1241,15 @@ $header #2
 Name: other
 device.icon_name = audio-headphones" ;;
   "list sink-inputs")
-    [[ $LC_ALL == "C" ]] && echo '{sample_si}' ;;
+    [[ $LC_ALL == "C" ]] || exit 1
+    echo '{sample_si}'
+    if grep -qx 'C|subscribe' "{locale_pactl_log}"; then
+      echo 'Sink Input #1002
+  Volume: mono: 65536 / 100% / 0.00 dB
+  application.name = "Music"'
+    fi ;;
   subscribe)
-    [[ $LC_ALL == "C" ]] && echo "Event 'new' on sink-input #999" ;;
+    [[ $LC_ALL == "C" ]] && echo "Event 'new' on sink-input #1002" ;;
 esac
 """)
 locale_pactl.chmod(0o755)
@@ -1261,6 +1267,7 @@ locale_lines = locale_pactl_log.read_text().splitlines()
 assert "C|list sinks" in locale_lines, locale_lines
 assert "C|list sink-inputs" in locale_lines, locale_lines
 assert "C|subscribe" in locale_lines, locale_lines
+assert "C|set-sink-input-volume 1002 12%" in locale_lines, locale_lines
 
 # --- Voice preset persistence (woman / man) ---
 old_xdg_cfg = os.environ.get("XDG_CONFIG_HOME")
