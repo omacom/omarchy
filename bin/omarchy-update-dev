@@ -42,7 +42,7 @@ for mod in "$OMARCHY_PATH"/cmd/*/go.mod; do
   if status_out=$(git -C "$OMARCHY_PATH" status --porcelain --untracked-files=normal -- "cmd/$name" 2>/dev/null) && [[ -z $status_out ]]; then
     tree_clean=1
   fi
-  if command -v go >/dev/null && (cd "$dir" && MISE_SHIMS_FALLBACK_TO_INSTALLED="${MISE_SHIMS_FALLBACK_TO_INSTALLED:-1}" CGO_ENABLED=0 go build -trimpath -o "$tmp_core" .); then
+  if command -v go >/dev/null && (cd "$dir" && CGO_ENABLED=0 go build -trimpath -o "$tmp_core" .); then
     mv -f -- "$tmp_core" "$core"
     continue
   fi
