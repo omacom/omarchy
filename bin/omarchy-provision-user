@@ -121,6 +121,12 @@ if (( first_install )); then
   done
 fi
 omarchy-refresh-applications
+
+# Opening it swaps it for the Google web apps. Only here, so a refresh or an
+# upgrade never adds it to a home that already exists.
+if (( first_install )) && omarchy-region-global; then
+  cp "$OMARCHY_PATH/default/applications/Google Services.desktop" ~/.local/share/applications/
+fi
 XDG_CURRENT_DESKTOP= xdg-mime default google-chrome.desktop \
   text/html x-scheme-handler/http x-scheme-handler/https x-scheme-handler/about x-scheme-handler/unknown
 
