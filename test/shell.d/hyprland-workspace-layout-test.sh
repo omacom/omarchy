@@ -552,7 +552,8 @@ chmod +x "$tmpdir/theme-bin"/*
 theme_layout() {
   rm -f "$theme_state/current/theme/unpacked/layout"
   [[ -z $1 ]] || echo "$1" >"$theme_state/current/theme/unpacked/layout"
-  HOME="$theme_home" XDG_STATE_HOME="$theme_home/.local/state" PATH="$tmpdir/theme-bin:$PATH" bash "$ROOT/bin/omarchy-theme-set-layout"
+  env "${@:2}" HOME="$theme_home" XDG_STATE_HOME="$theme_home/.local/state" \
+    PATH="$tmpdir/theme-bin:$PATH" bash "$ROOT/bin/omarchy-theme-set-layout"
 }
 default_is() { [[ $(sed -n 's/.*default = "\([a-z]*\)".*/\1/p' "$default_file" 2>/dev/null) == "$1" ]]; }
 pick() { printf 'o.workspace_mode({ default = "%s" })\n' "$1" >"$default_file"; }
@@ -578,3 +579,22 @@ pick scrolling && theme_layout tiling && default_is dwindle && theme_layout floa
 theme_layout floating && pick dwindle && theme_layout floating && default_is dwindle && theme_layout "" && default_is dwindle || fail "a default picked under a theme stays"
 
 pass "a theme's default layout stands in for the user's"
+
+# A theme taken off under Turkish must give the user's layouts back: the applied
+# default read back as nothing when [a-z] missed the "i" in floating, so the
+# theme's layouts passed for the user's own and the saved ones were lost.
+# The locale is the one generated above, when this machine can build one.
+if [[ -d $tmpdir/locales/tr_TR.UTF-8 ]]; then
+  rm -rf "$theme_state/theme-layout" "$layouts"
+  mkdir -p "$layouts"
+  pick scrolling
+  echo own >"$layouts/6.lua"
+  theme_layout floating
+  theme_layout "" LOCPATH="$tmpdir/locales" LC_ALL=tr_TR.UTF-8
+  [[ $(cat "$layouts/6.lua" 2>/dev/null) == own ]] || fail "a theme taken off under Turkish gives workspace 6 its layout back" "$(ls "$layouts")"
+  default_is scrolling || fail "a theme taken off under Turkish gives the user's default back" "$(cat "$default_file")"
+  [[ ! -e $theme_state/theme-layout ]] || fail "a theme taken off under Turkish leaves no layouts kept aside"
+  pass "a theme taken off under Turkish gives the user's layouts back"
+else
+  skip "cannot generate the Turkish locale"
+fi
