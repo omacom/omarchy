@@ -120,8 +120,7 @@ select_and_reboot() {
   shift
   local status=0
 
-  omarchy-shell -q omarchy.polkit expect "$*" "$(omarchy-i18n system.rebootToReason "$label")" 2>/dev/null || true
-  omarchy-sudo-prompt "$@" || status=$?
+  OMARCHY_SUDO_REASON=$(omarchy-i18n system.rebootToReason "$label") omarchy-sudo-prompt "$@" || status=$?
   if (( status == 0 )); then
     omarchy-system reboot
   else
