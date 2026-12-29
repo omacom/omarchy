@@ -295,7 +295,9 @@ def main() -> int:
         # An entry names its icon, or gives the file outright.
         file = icon if icon.startswith("/") else packages.icon_file(icon) if icon else ""
         picture = [*(["--image", file] if file else []), *(["-i", icon] if icon and icon != file else [])]
-        opener = ["--exec", "omarchy-launch-app", "--", "gtk-launch", os.path.basename(desktop)] if desktop else []
+        if desktop_id.endswith(".desktop"):
+            desktop_id = os.path.basename(desktop)
+        opener = ["--exec", "omarchy-launch-app", "--", "gtk-launch", desktop_id] if desktop_id else []
         ready = tr("install.readyApps", name) if search else tr("install.ready", name)
         if search:
             opener = ["--exec", "omarchy-shell", "omarchy.dock", "searchApps", search]
