@@ -1,0 +1,97 @@
+#!/bin/bash
+
+# omarchy:summary=Remove a background image or video
+# omarchy:args=<path-to-background>
+
+if (( $# != 1 )); then
+  echo "Usage: omarchy-theme-bg-remove <path-to-background>" >&2
+  exit 1
+fi
+
+user_backgrounds=$(realpath -m -- "$HOME/.config/omarchy/backgrounds")
+user_themes=$(realpath -m -- "$HOME/.config/omarchy/themes")
+stock_themes=$(realpath -m -- "$OMARCHY_PATH/themes")
+current_bg_dir=$(realpath -m -- "$HOME/.local/state/omarchy/current/theme/backgrounds")
+
+resolve_theme_background() {
+  local raw=$1 name rel candidate
+  [[ $(realpath -m -- "$(dirname -- "$raw")") == "$current_bg_dir" ]] || return 1
+  name=$(cat "$HOME/.local/state/omarchy/current/theme.name" 2>/dev/null) || return 1
+  rel=$(basename -- "$raw")
+  [[ -n $name && -n $rel ]] || return 1
+
+  for candidate in \
+    "$HOME/.config/omarchy/backgrounds/$name/$rel" \
+    "$user_themes/$name/backgrounds/$rel" \
+    "$stock_themes/$name/backgrounds/$rel"; do
+    if [[ -f $candidate || -L $candidate ]]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+notify_removed() {
+  omarchy-notification-send "$(omarchy-i18n theme.backgroundRemoved)" "$(basename -- "$1")" || true
+}
+
+source_path=$1
+if mapped=$(resolve_theme_background "$1"); then
+  source_path=$mapped
+fi
+
+# A linked user picture is listed by the picker, but removing it must remove
+# the link itself and leave the picture it points to alone.
+if [[ -L $source_path ]]; then
+  link_path="$(realpath -m -- "$(dirname -- "$source_path")")/$(basename -- "$source_path")"
+  case "$link_path" in
+    "$user_backgrounds"/*|"$user_themes"/*/backgrounds/*)
+      rm -- "$link_path" || exit $?
+      notify_removed "$link_path"
+      exit 0
+      ;;
+  esac
+fi
+
+background=$(realpath -- "$source_path") || exit 1
+[[ -f $background ]] || { echo "Background does not exist: $background" >&2; exit 1; }
+
+case "$background" in
+  "$user_backgrounds"/*)
+    remove_mode=user
+    ;;
+  "$user_themes"/*/backgrounds/*)
+    remove_mode=user-theme
+    ;;
+  "$stock_themes"/*/backgrounds/*)
+    remove_mode=stock
+    ;;
+  *)
+    echo "Background is outside Omarchy background directories: $background" >&2
+    exit 1
+    ;;
+esac
+
+if [[ $remove_mode == "stock" ]]; then
+  command=(/usr/bin/rm -- "$background")
+  omarchy-shell -q omarchy.polkit expect "Omarchy needs permission to remove this bundled background"
+  pkexec "${command[@]}" || exit $?
+else
+  rm -- "$background" || exit $?
+fi
+
+# The image picker lists the current theme's cached backgrounds. Removing a
+# theme background must remove its same-named cached copy as well, but removing
+# a user picture must leave a theme picture with the same name intact.
+if [[ $remove_mode != "user" ]]; then
+  cached_background="$HOME/.local/state/omarchy/current/theme/backgrounds/$(basename -- "$background")"
+  if [[ -f $cached_background && $(realpath -- "$cached_background") != "$background" ]]; then
+    rm -- "$cached_background" || exit $?
+  fi
+fi
+
+if [[ $(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null) == "$background" ]]; then
+  omarchy-theme-bg-next
+fi
+notify_removed "$background"

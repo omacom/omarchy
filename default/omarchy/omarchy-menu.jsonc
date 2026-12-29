@@ -76,6 +76,7 @@
   "appearance.background.intros": {"icon":"󰿎","label":"Intros","title":"Background Intros"},
   "appearance.background.intros.on": {"icon":"󰐊","label":"On","localSearch":true,"checked":"omarchy-theme-bg-intro status","action":"omarchy-theme-bg-intro enable"},
   "appearance.background.intros.off": {"icon":"󰏤","label":"Off","localSearch":true,"checked":"! omarchy-theme-bg-intro status","action":"omarchy-theme-bg-intro disable"},
+  "appearance.remove-background": {"icon":"󰆴","label":"Remove Background","action":"omarchy-shell shell summon omarchy.image-picker '{\"source\":\"backgrounds\",\"action\":\"remove\"}'"},
   "appearance.font": {"icon":"","label":"Font","searchTerms":["change"],"provider":"fonts"},
   "appearance.cursors": {"icon":"󰍽","label":"Cursors","searchTerms":["mouse","pointer"]},
   "appearance.cursors.choose": {"icon":"󰍽","label":"Choose","searchTerms":["change"],"action":"cursor=$(omarchy-cursors switcher); [[ -n $cursor ]] && omarchy-cursors set \"$cursor\""},
