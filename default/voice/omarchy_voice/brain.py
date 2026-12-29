@@ -149,7 +149,7 @@ _MARKDOWN_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 _INLINE_CODE_RE = re.compile(r"`([^`]*)`")
 _URL_RE = re.compile(r"https?://\S+")
 # The first group is no decoration but the sign in "2 * 3" or "RAM >= 8 GB".
-_MARKDOWN_DECOR_RE = re.compile(r"((?<=\d)\*(?=\d)|(?<=\S )(?:\*{1,2}(?=\s)|>{1,2}(?=[\s\d=])))|(?<!\S)[#>*_~]+|[*_~]+")
+_MARKDOWN_DECOR_RE = re.compile(r"((?<=\d)\*(?=\d)|(?<=[^\s>] )(?:\*{1,2}(?=\s)|>{1,2}(?=[\s\d=])))|(?<!\S)[#>*_~]+|[*_~]+")
 _BULLET_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+", re.MULTILINE)
 _HOME_RE = re.compile(r"(?<![^\s\"'(])~/(?=\w)")
 _SPACE_RE = re.compile(r"\s+")
