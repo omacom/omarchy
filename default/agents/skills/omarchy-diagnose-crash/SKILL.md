@@ -1,11 +1,14 @@
 ---
 name: omarchy-diagnose-crash
 description: >
-  Diagnose why a program crashed on this machine, from a systemd-coredump core dump.
+  Diagnose why a program crashed on this machine, from a systemd-coredump core dump,
+  or why the whole computer froze, panicked, went black, or restarted by itself.
   Use when a process has segfaulted, aborted, or otherwise dumped core, when asked
-  why an application crashed or disappeared, or when a "Process crashed:" desktop
-  notification is acted on. Triggers: crash, segfault, SIGSEGV, SIGABRT, core dump,
-  coredumpctl, "why did X crash", "X keeps crashing", backtrace symbolization.
+  why an application crashed or disappeared, when a "Process crashed:" desktop
+  notification is acted on, or when the machine stopped with a kernel panic screen
+  or QR code. Triggers: crash, segfault, SIGSEGV, SIGABRT, core dump, coredumpctl,
+  "why did X crash", "X keeps crashing", backtrace symbolization, kernel panic,
+  panic QR code, frozen, black screen, "my computer keeps shutting down", pstore.
   Reporting a confirmed Omarchy bug upstream follows the omarchy-contribute skill.
 ---
 
@@ -13,6 +16,9 @@ description: >
 
 Work from evidence. The goal is an honest account of what happened, not a
 plausible-sounding story.
+
+When the whole computer stopped rather than one program, there is no core dump;
+go to [When the whole computer stopped](#when-the-whole-computer-stopped).
 
 ## Establish the facts
 
@@ -73,6 +79,75 @@ never invent function names to fill the gap. An unsymbolized stack still has
 shape: which library each frame belongs to, and whether the crash came from a
 signal handler, a main loop, or a worker thread.
 
+## When the whole computer stopped
+
+A frozen screen, a black screen, a panic screen with a QR code, or a machine
+that restarted or switched off by itself is a kernel, firmware or hardware
+failure. The evidence is different, and much of it may not exist.
+
+**Find the boot that ended badly.** `journalctl --list-boots` shows when each
+boot's journal starts and stops, and `last -x reboot shutdown` marks a boot that
+never shut down cleanly as `crash`. Read the end of that boot with
+`journalctl -b -1 -n 80` (or its index). A clean shutdown ends with systemd
+stopping units and unmounting filesystems. A journal that stops mid-routine means
+the machine died between one line and the next, and journald reporting the
+previous journal as "corrupted or uncleanly shut down" early in the next boot
+confirms it.
+
+**Look for the kernel's own report.** A panic reaches disk only if the kernel
+stored it somewhere that survives the reset. `systemd-pstore` copies what the
+kernel left in firmware storage to `/var/lib/systemd/pstore/` on the next boot
+and logs it: `journalctl -u systemd-pstore`. On a default install that is
+usually empty, because the kernel ships EFI pstore switched off and the service
+is not enabled. Check before relying on it:
+`cat /sys/module/efi_pstore/parameters/pstore_disable` (`Y` means off) and
+`systemctl is-enabled systemd-pstore`.
+
+**The panic screen's QR code is the report.** Omarchy's kernel draws a QR code
+that links to `https://panic.omarchy.org/#...`, and that page decodes the kernel
+log carried in the link. If the user has a photo or screenshot of it,
+`zbarimg --raw <image>` recovers the link; have them open it, or open it with a
+browser tool, and read the panic reason, the faulting function (`RIP:`) and the
+loaded modules. Do not decode the payload by hand. Panics already reported from
+that page appear on omacom/omarchy as "Kernel panic: ..." issues; search them
+for the same faulting function before treating a panic as new.
+
+**Rule out the boring causes.** Read the minutes before the stop for OOM kills,
+`nvme`, `I/O error` or `BTRFS` errors, `mce` or `Hardware Error`, GPU ring
+timeouts or resets, and thermal messages. A failing disk can stop the journal
+itself, so check the drive while you are there: `sudo smartctl -a /dev/nvme0`
+for its critical warning and media error count.
+
+**Say what the silence means.** A journal that stops on ordinary lines, with no
+pstore record and no panic screen, leaves a short list: a hard lockup (Omarchy
+turns off the NMI hard-lockup detector in `/etc/sysctl.d/99-omarchy-nmi-watchdog.conf`,
+so a CPU stuck with interrupts off leaves no trace), a panic that reached no
+storage, or the firmware cutting power over heat or power delivery. Say so
+plainly; do not promote one of them to the cause without evidence.
+
+**Offer to catch the next one.** When the evidence runs out, offer the settings
+that would record the next crash, and apply them only when the user agrees:
+
+```bash
+sudo omarchy-boot-cmdline set pstore efi_pstore.pstore_disable=0
+sudo omarchy-boot-rebuild
+sudo systemctl enable systemd-pstore
+printf 'kernel.panic = 60\nkernel.panic_on_oops = 1\nkernel.softlockup_panic = 1\n' |
+  sudo tee /etc/sysctl.d/90-crash-capture.conf
+sudo sysctl --system
+```
+
+Give the trade-offs in the same breath. The panic record is a few KB written to
+the firmware's variable store, which `systemd-pstore` moves to disk and clears on
+the next boot. `kernel.panic = 60` restarts a panicked machine after a minute,
+which still leaves time to photograph the QR code. `softlockup_panic` turns a
+CPU stuck for about 20 seconds into a panic, so a machine that would have
+recovered from a long stall restarts instead. Catching hard lockups too means
+`kernel.nmi_watchdog = 1` and `kernel.hardlockup_panic = 1` in a file that sorts
+after `99-omarchy-nmi-watchdog.conf`, at a small battery cost. To undo, run
+`sudo omarchy-boot-cmdline unset pstore`, `sudo omarchy-boot-rebuild`,
+`sudo systemctl disable systemd-pstore`, and delete the sysctl files.
+
 ## Report
 
 1. What crashed, and what it was doing at the time.
@@ -87,8 +162,9 @@ ambiguous, say so rather than assembling confidence out of guesswork.
 
 **Leave the system as you found it.** Diagnosis reads; it does not fix, tidy, or
 reconfigure. The one thing to clean up is your own: delete the core you extracted
-above, which is a copy of the crashed process's memory. The single change a
-diagnosis may make is the mute below, and only when the user asks for it.
+above, which is a copy of the crashed process's memory. The only changes a
+diagnosis may make are the crash capture above and the mute below, and only when
+the user asks for them.
 
 ## Offer to stop the notifications for this program
 
