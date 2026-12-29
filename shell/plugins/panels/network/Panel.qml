@@ -1071,7 +1071,7 @@ Panel {
       }
       if (exitCode !== 0 && root.actionKind !== "" && root.actionSsid === ssid) {
         // Give NetworkManager's own connectionFailed signal a short head start
-        // so specific reasons (Wrong password, reprompt) win over a generic fallback.
+        // so a specific reason and any reprompt win over a generic fallback.
         wifiActionFailDelay.failedSsid = ssid
         wifiActionFailDelay.failedReason = errText.indexOf("Secrets were required") >= 0
           ? root.connectionFailReasons.NoSecrets
@@ -2334,7 +2334,10 @@ Panel {
           anchors.fill: parent
           horizontalAlignment: Text.AlignHCenter
           verticalAlignment: Text.AlignVCenter
-          text: row.isFailed ? Commons.I18n.t("network.wrongPassword") : Commons.I18n.t("network.connecting")
+          text: row.isFailed ? root.failureReason : Commons.I18n.t("network.connecting")
+          wrapMode: Text.WordWrap
+          leftPadding: Style.space(4)
+          rightPadding: Style.space(4)
           color: row.isFailed ? root.bar.urgent : root.bar.foreground
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
