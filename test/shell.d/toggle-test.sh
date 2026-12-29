@@ -223,3 +223,8 @@ for cmd in \
   assert_toggle_rejected "$cmd" "Usage: $cmd" --help bogus
 done
 pass "argument-less commands handle help and reject bogus arguments without changing state"
+
+for action in on off toggle; do
+  assert_toggle_rejected omarchy-toggle-animations "Usage: omarchy-toggle-animations [toggle|on|off]" "$action" extra
+done
+pass "omarchy-toggle-animations rejects extra arguments without changing state"
