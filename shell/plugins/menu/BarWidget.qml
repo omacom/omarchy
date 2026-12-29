@@ -5,11 +5,15 @@ import qs.Ui
 // The Omarchy mark, which opens the menu.
 //   label    - a word beside the mark, such as "Start"
 //   attached - opens the menu against this button, not in the middle of the screen
+//   mark     - "theme" draws the mark from the theme's own bar icons, its longer side
+//              `markSize` pixels
 BarWidget {
   id: root
   moduleName: "omarchy.menu"
 
   readonly property string label: vertical ? "" : String(setting("label", ""))
+
+  readonly property bool themeMark: setting("mark", "") === "theme" && Style.bar.iconFamily !== ""
 
   implicitWidth: label !== "" ? button.width + word.width + Style.space(4) : button.implicitWidth
   implicitHeight: button.implicitHeight
@@ -35,7 +39,9 @@ BarWidget {
     height: parent.height
     bar: root.bar
     text: "\ue900"
-    fontFamily: "omarchy"
+    fontFamily: root.themeMark ? Style.bar.iconFamily : "omarchy"
+    visualIconSize: root.themeMark ? Number(root.setting("markSize", Style.bar.iconSize)) : Style.bar.iconSize
+    slotSize: Style.bar.iconSlot + visualIconSize - Style.bar.iconSize
     onPressed: function(button) { root.press(button) }
   }
 

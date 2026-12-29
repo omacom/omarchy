@@ -66,14 +66,14 @@ ShellRoot {
           root.splash = mark.item
         } else if (root.step === 4) {
           if (root.splash.loading) return
-          check(root.splash.step === 0, "the first theme shows the fallback logo")
+          check(!root.splash.hasPicture, "the first theme shows the fallback logo")
           installPicture.running = true
         } else if (root.step === 5) {
           if (installPicture.running) return
           Commons.Color.loadShell("")
         } else {
           if (root.splash.loading) return
-          check(root.splash.step > 0, "the new theme's picture replaces the logo while splash stays open")
+          check(root.splash.hasPicture, "the new theme's picture replaces the logo while splash stays open")
 
           console.log("LOCK_POSTER_TEST_PASS")
           Qt.quit()
