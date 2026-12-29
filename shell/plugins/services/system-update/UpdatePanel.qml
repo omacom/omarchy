@@ -1353,6 +1353,7 @@ Item {
                 // Inline native interactive prompt card (pacman conflicts, provider choices, migrations).
                 PromptCard {
                   id: promptCard
+                  enabled: root.primaryArmed
                   visible: root.hasInlinePrompt
                   Layout.fillWidth: true
                   Layout.fillHeight: !!(root.activePrompt && root.activePrompt.kind === "choice")
@@ -1360,7 +1361,7 @@ Item {
                   sending: root.sendingReply
                   fontFamily: root.fontFamily
                   onReplySubmitted: function(val) {
-                    if (root.primaryArmed) root.submitPromptReply(val)
+                    root.submitPromptReply(val)
                   }
                 }
 

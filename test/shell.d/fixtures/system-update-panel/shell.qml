@@ -126,15 +126,9 @@ ShellRoot {
   }
 
   function showsText(text) {
-    function visit(item) {
-      if (!item.visible) return false
-      if (typeof item.text === "string" && item.text.indexOf(text) !== -1) return true
-      for (var i = 0; i < item.children.length; i++) {
-        if (visit(item.children[i])) return true
-      }
-      return false
-    }
-    return visit(panelContent())
+    return !!findItem(function(item) {
+      return typeof item.text === "string" && item.text.indexOf(text) !== -1
+    })
   }
 
   function findItem(predicate) {
@@ -175,6 +169,19 @@ ShellRoot {
       return !!item.modelData && item.modelData.cmd === cmd
         && typeof item.selected === "boolean" && item.width > 0 && item.height > 0
     })
+  }
+
+  function conflict(id) {
+    return {
+      status: "needs_input", attention: "conflict",
+      prompt: {
+        id: id, kind: "confirm", source: "conflict", question: "Remove it?", context: [], defaultValue: "n",
+        options: [
+          { key: "y", label: "Yes", value: "y", isDefault: false, destructive: true },
+          { key: "n", label: "No", value: "n", isDefault: true, destructive: false }
+        ]
+      }
+    }
   }
 
   function run(fields) {
@@ -696,16 +703,7 @@ ShellRoot {
       until: function() { return count("status") === mark + 2 },
       then: function() {
         check(true, "status is retried after ten seconds")
-        publish({
-          status: "needs_input", attention: "conflict",
-          prompt: {
-            id: "p1", kind: "confirm", source: "conflict", question: "Remove it?", context: [], defaultValue: "n",
-            options: [
-              { key: "y", label: "Yes", value: "y", isDefault: false, destructive: true },
-              { key: "n", label: "No", value: "n", isDefault: true, destructive: false }
-            ]
-          }
-        })
+        publish(conflict("p1"))
         panel.open("{}")
       }
     },
@@ -735,16 +733,7 @@ ShellRoot {
         pressEnter()
         check(panel.opened, "a later Enter opens no terminal either")
         check(count("reply run-test p1 --value n") === 1, "two Enters send the default answer once")
-        publishNow({
-          status: "needs_input", attention: "conflict",
-          prompt: {
-            id: "p-click", kind: "confirm", source: "conflict", question: "Remove it?", context: [], defaultValue: "n",
-            options: [
-              { key: "y", label: "Yes", value: "y", isDefault: false, destructive: true },
-              { key: "n", label: "No", value: "n", isDefault: true, destructive: false }
-            ]
-          }
-        })
+        publishNow(conflict("p-click"))
         holdDisarm("showing an inline prompt disarms the panel")
       }
     },
@@ -756,6 +745,7 @@ ShellRoot {
       then: function() {
         check(!panel.primaryArmed, "prompt option stays disarmed until the click runs")
         clickItem(findPromptOption("y"))
+        check(findPromptOption("n").isSelected, "a disarmed click leaves No selected for Enter")
         check(!panel.sendingReply && count("reply run-test p-click --value y") === 0,
           "a prompt click landing during the disarm window sends no reply")
         armTimer.restart()
