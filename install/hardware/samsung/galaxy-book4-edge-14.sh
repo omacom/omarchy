@@ -19,34 +19,26 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree samsung,galaxy-bo
   OMARCHY_BOOT_LIMINE_DROPINS=$limine_config_dir omarchy-boot-cmdline set samsung-galaxy-book4-edge-14 \
     qcom_aoss.prevent_aoss_sleep=1 usbcore.autosuspend=-1
 
-  # The disk unlock prompt stays black when msm is in the initramfs. It binds
-  # the display, which ends the firmware framebuffer's scanout, but can't
-  # finish: the USB-C DisplayPort controllers wait on the USB-C side, which
-  # isn't up until the root file system is. Keeping msm out of the initramfs
-  # leaves simpledrm to show the prompt; msm loads after switch root. From
-  # Jonny Heggheim's board package (github.com/hegjon/omarchy-galaxy-book4-edge).
-  mkdir -p "$initcpio_install_dir"
-  cat >"$initcpio_install_dir/samsung-galaxy-book4-edge-14" <<'HOOK'
-#!/bin/bash
+  # Keyboard tags, Bluetooth address, the sound topology's name and the camera
+  # relay's plumbing.
+  omarchy-pkg-add samsung-galaxy-book4-edge-14-support
 
-build() {
-  add_dir /etc/modprobe.d
-  printf 'blacklist msm\n' >"$BUILDROOT/etc/modprobe.d/samsung-galaxy-book4-edge-14-initrd.conf"
-}
-
-help() {
-  cat <<HELP
-Keeps msm out of the Samsung Galaxy Book4 Edge 14's initramfs, so simpledrm
-shows the disk unlock prompt. msm loads normally after switch root.
-HELP
-}
-HOOK
-
+  # The USB-C DisplayPort chain uses Samsung's controller. Bring it up
+  # alongside the common Hamoa modules so MSM can bind natively before disk
+  # unlock instead of falling back to simpledrm, and drop any legacy hook that
+  # blacklisted msm in the initramfs.
+  rm -f "$initcpio_install_dir/samsung-galaxy-book4-edge-14"
   mkdir -p "$mkinitcpio_dir"
   cat >"$mkinitcpio_dir/samsung-galaxy-book4-edge-14.conf" <<'CONF'
-HOOKS+=(samsung-galaxy-book4-edge-14)
+MODULES+=(samsung_emuec? aux_hpd_bridge?)
+FILES+=(/usr/lib/udev/rules.d/61-samsung-galaxy-book4-edge-14-keyboard.rules)
 CONF
 
-  # Keyboard tags, Bluetooth address and the sound topology's name.
-  omarchy-pkg-add samsung-galaxy-book4-edge-14-support
+  # An image's first boot runs this after boot loaded modules and finishes
+  # without rebooting, so load v4l2loopback now for omarchy-camera-tuning.
+  if [[ ${OMARCHY_IMAGE_DEFERRED_HARDWARE:-} == "1" ]] && omarchy-pkg-present samsung-galaxy-book4-edge-14-support; then
+    sudo modprobe v4l2loopback || true
+    sudo udevadm control --reload-rules || true
+    sudo udevadm trigger --subsystem-match=dma_heap || true
+  fi
 fi
