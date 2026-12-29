@@ -227,15 +227,23 @@ SCRIPT
   [[ $exec_path == *" "* ]] && exec_path="\"$exec_path\""
   printf 'Exec=%s %%U\nIcon=%s\n' "$exec_path" "$handler_icon" >"$handler"
   touch "$handler_icon"
+  if [[ ${2:-} == "replace" ]]; then
+    echo "TryExec=/opt/other/t3code" >"$XDG_DATA_HOME/applications/t3code.desktop"
+  fi
   "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
   [[ ! -e $handler && ! -e $opener && ! -e $handler_icon ]] || fail "T3 Code removal clears the AppImage link handler"
   [[ -L $icon ]] || fail "T3 Code removal keeps a custom icon link"
+  if [[ ${2:-} == "replace" ]]; then
+    grep -Fxq "TryExec=/opt/other/t3code" "$XDG_DATA_HOME/applications/t3code.desktop" || fail "T3 Code removal keeps the replacement launcher"
+    return
+  fi
   "$ROOT/bin/omarchy-install-t3code-app" stable >/dev/null || fail "A preserved icon link must not block installation"
   [[ -L $icon ]] || fail "T3 Code keeps a linked icon on a fresh install"
 )
 test_t3_install "$HOME/retry data"
 test_t3_install "$HOME/.data"
 test_t3_install "$HOME/.data%local"
+test_t3_install "$HOME/replaced" replace
 pass "T3 Code can retry a failed install and leaves linked icons alone"
 
 fresh_home

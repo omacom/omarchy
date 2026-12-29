@@ -23,12 +23,9 @@ rm -f \
   "$HOME"/.local/share/icons/hicolor/*/apps/t3code.png
 update-desktop-database "$HOME/.local/share/applications" &>/dev/null || true
 
-# Older installs used the default directory. Only remove a second launcher
-# if it belongs to this installation of the AppImage.
-if [[ ${XDG_DATA_HOME:-} == /* && $XDG_DATA_HOME != "$HOME/.local/share" ]] &&
-  [[ -f $XDG_DATA_HOME/applications/t3code.desktop && ! -L $XDG_DATA_HOME/applications/t3code.desktop ]] &&
-  grep -Fxq "TryExec=$HOME/.local/share/t3code/T3-Code.AppImage" "$XDG_DATA_HOME/applications/t3code.desktop" 2>/dev/null; then
-  # T3 Code registers its own link handler on first launch.
+# The app registers its link handler separately, so the main launcher may
+# already have been replaced while the handler still points at our AppImage.
+if [[ ${XDG_DATA_HOME:-} == /* && $XDG_DATA_HOME != "$HOME/.local/share" ]]; then
   handler="$XDG_DATA_HOME/applications/com.t3tools.T3Code.desktop"
   opener="$XDG_DATA_HOME/com.t3tools.T3Code/open-url"
   # Exec doubles literal % signs. The file itself keeps its original name.
@@ -43,10 +40,13 @@ if [[ ${XDG_DATA_HOME:-} == /* && $XDG_DATA_HOME != "$HOME/.local/share" ]] &&
     rm -f "$handler" "$opener"
   fi
 
-  for icon in "$XDG_DATA_HOME"/icons/hicolor/*/apps/t3code.png; do
-    [[ -L $icon ]] || rm -f "$icon"
-  done
-  rm -f "$XDG_DATA_HOME/applications/t3code.desktop"
+  launcher="$XDG_DATA_HOME/applications/t3code.desktop"
+  if [[ -f $launcher && ! -L $launcher ]] && grep -Fxq "TryExec=$HOME/.local/share/t3code/T3-Code.AppImage" "$launcher"; then
+    for icon in "$XDG_DATA_HOME"/icons/hicolor/*/apps/t3code.png; do
+      [[ -L $icon ]] || rm -f "$icon"
+    done
+    rm -f "$launcher"
+  fi
   update-desktop-database "$XDG_DATA_HOME/applications" &>/dev/null || true
 fi
 
