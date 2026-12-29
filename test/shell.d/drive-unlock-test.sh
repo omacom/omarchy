@@ -133,14 +133,22 @@ STUB
   # signals, told apart only by when UDisks2 last detected the media.
   cat >"$fake_bin/gdbus" <<'STUB'
 #!/bin/bash
+# Each signal waits for the one before it to be handled.
+wait_for() {
+  local _
+  for _ in {1..60}; do
+    (( $(wc -l 2>/dev/null <"$1") >= $2 )) && return
+    sleep 0.05
+  done
+}
+signal() { printf "InterfacesAdded (objectpath '%s', {})\n" "$TEST_OBJECT"; }
 printf 'Monitoring signals\n'
-for _ in plug rescan replug; do
-  printf "InterfacesAdded (objectpath '%s', {})\n" "$TEST_OBJECT"
-done
-for _ in {1..60}; do
-  (( $(wc -l <"$TEST_LOG") >= 2 )) && break
-  sleep 0.05
-done
+signal # plug
+wait_for "$TEST_LOG" 1
+signal # rescan
+wait_for "$TEST_LOG.media" 2
+signal # replug
+wait_for "$TEST_LOG" 2
 sleep 0.3
 STUB
 
@@ -160,13 +168,13 @@ STUB
 
   cat >"$fake_bin/udisksctl" <<'STUB'
 #!/bin/bash
-printf '%s\n' "$*" >>"$TEST_LOG"
+printf '%s after signal %s\n' "$*" "$(wc -l <"$TEST_LOG.media")" >>"$TEST_LOG"
 STUB
 
   : >"$test_tmp/calls.log"
   TEST_LOG="$test_tmp/calls.log" TEST_OBJECT="/org/freedesktop/UDisks2/block_devices/${test_device##*/}" \
     TEST_PLUGGED=${EPOCHREALTIME/[.,]/} PATH="$fake_bin:$PATH" timeout 8 bash "$ROOT/bin/omarchy-drive-automount" &&
-    (( $(grep -cFx "mount --no-user-interaction -b $test_device" "$test_tmp/calls.log") == 2 )) ||
+    [[ $(<"$test_tmp/calls.log") == "mount --no-user-interaction -b $test_device after signal 1"$'\n'"mount --no-user-interaction -b $test_device after signal 3" ]] ||
     fail "an ejected drive stays unmounted until it is plugged in again" "$(cat "$test_tmp/calls.log")"
   pass "an ejected drive stays unmounted until it is plugged in again"
 fi
