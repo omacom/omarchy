@@ -724,7 +724,18 @@ grep -Fx $'pack0_limit_end\t80' <<<"$packs_output" >/dev/null || fail "a pack wi
 grep -F 'pack1_limit_end' <<<"$packs_output" >/dev/null && fail "a pack without a charge limit reports no stop" "$packs_output"
 grep -Fx $'pack0_state\tpending-charge' <<<"$packs_output" >/dev/null || fail "each pack reports its own state" "$packs_output"
 grep -Fx $'pack1_state\tdischarging' <<<"$packs_output" >/dev/null || fail "the pack doing the work reports its state" "$packs_output"
+grep -Fx $'packs_combined\t1' <<<"$packs_output" >/dev/null || fail "two packs under DisplayDevice report combined totals" "$packs_output"
 pass "battery status lists every pack behind the combined view"
+
+# Without DisplayDevice the totals are only the first pack's, which the output
+# must say rather than pass them off as both packs together.
+sed '/DisplayDevice"$/d' "$packs_dir/bin/upower" >"$packs_dir/bin/upower.new"
+mv "$packs_dir/bin/upower.new" "$packs_dir/bin/upower"
+chmod +x "$packs_dir/bin/upower"
+nodisplay_output=$(OMARCHY_POWER_SUPPLY_PATH="$packs_dir/power" PATH="$packs_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'packs\t2' <<<"$nodisplay_output" >/dev/null || fail "two packs are counted without DisplayDevice" "$nodisplay_output"
+grep -Fx $'packs_combined\t0' <<<"$nodisplay_output" >/dev/null || fail "two packs without DisplayDevice report no combined totals" "$nodisplay_output"
+pass "battery status says when the totals are not combined"
 
 # One pack lists nothing extra: the totals already describe it.
 sed -i '/battery_BAT1/d' "$packs_dir/bin/upower"

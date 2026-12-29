@@ -19,7 +19,7 @@ Panel {
   property int profileIndex: 0
   property string activeChargeLimit: ""
   property string focusRow: "profile"
-  // Which button in the batteries row has the cursor: 0 is Both/All, then one per pack.
+  // Which button in the batteries row has the cursor, an index into packChoices.
   property int packCursor: 0
   property string chargeLimitError: ""
   property bool cursorActive: false
@@ -41,8 +41,11 @@ Panel {
   // and its label replaces "Battery". The choice is kept by the pack's sysfs
   // name in the bar entry's settings, so it survives restarts.
   readonly property int packCount: parseInt(root.batteryInfo.packs || "0") || 0
-  onPackCountChanged: {
-    var next = Model.keepPackFocus(focusRow, packCursor, packCount, selectedPack)
+  // Without UPower's DisplayDevice the totals are the first pack's alone.
+  readonly property bool packsCombined: root.batteryInfo.packs_combined !== "0"
+  readonly property var packChoices: Model.packChoices(root.packCount, root.packsCombined)
+  onPackChoicesChanged: {
+    var next = Model.keepPackFocus(focusRow, packCursor, packChoices, selectedPack)
     focusRow = next.focusRow
     packCursor = next.packIndex
   }
@@ -53,10 +56,9 @@ Panel {
   function packLabel(index) { return Commons.I18n.t("power.packNumber").arg(index + 1) }
   readonly property string packChoice: String(root.setting("pack", "all"))
   readonly property int selectedPack: {
-    if (root.packCount < 2) return -1
-    for (var i = 0; i < root.packCount; i++)
-      if (root.packValue(i, "name") === root.packChoice) return i
-    return -1
+    var names = []
+    for (var i = 0; i < root.packCount; i++) names.push(root.packValue(i, "name"))
+    return Model.selectPack(names, root.packChoice, root.packsCombined)
   }
   function choosePack(choice) {
     root.settings = Object.assign({}, root.settings, { pack: choice })
@@ -107,7 +109,7 @@ Panel {
       chargeLimitSupported,
       showTopUpButton,
       profiles.length,
-      packCount > 1 ? packCount + 1 : 0,
+      packChoices.length,
       packCursor
     )
     focusRow = next.focusRow
@@ -124,8 +126,9 @@ Panel {
       toggleTopUpOnce()
       return
     }
-    if (focusRow === "pack" && packCount > 1) {
-      choosePack(packCursor === 0 ? "all" : packValue(packCursor - 1, "name"))
+    if (focusRow === "pack" && packCursor < packChoices.length) {
+      var choice = packChoices[packCursor]
+      choosePack(choice === "all" ? "all" : packValue(choice, "name"))
       return
     }
     if (profileIndex < 0 || profileIndex >= profiles.length) return
@@ -393,7 +396,7 @@ Panel {
       refresh()
       var idx = profiles.indexOf(activeProfile)
       profileIndex = idx >= 0 ? idx : 0
-      packCursor = selectedPack + 1
+      packCursor = Math.max(0, packChoices.indexOf(selectedPack < 0 ? "all" : selectedPack))
       focusRow = "profile"
       cursorActive = false
     }
@@ -1044,12 +1047,8 @@ Panel {
             width: parent.width
             spacing: Style.space(6)
 
-            // "all" first, then one entry per pack.
-            readonly property var choices: {
-              var list = ["all"]
-              for (var i = 0; i < root.packCount; i++) list.push(i)
-              return list
-            }
+            // "all" first when the totals combine every pack, then one per pack.
+            readonly property var choices: root.packChoices
             readonly property real cellWidth: (width - spacing * (choices.length - 1)) / choices.length
 
             Repeater {

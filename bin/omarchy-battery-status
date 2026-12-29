@@ -304,6 +304,9 @@ if [[ $shell_output == "true" ]]; then
   # pack's readings in place of the combined ones.
   if (( pack_count > 1 )); then
     printf 'packs\t%s\n' "$pack_count"
+    # Without DisplayDevice the totals above are the first pack's alone, so the
+    # panel must not offer them as the combined view.
+    [[ $combined == true ]] && printf 'packs_combined\t1\n' || printf 'packs_combined\t0\n'
     index=0
     for info in "${pack_infos[@]}"; do
       name=$(awk '/native-path/ { print $2; exit }' <<<"$info")

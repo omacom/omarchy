@@ -193,12 +193,32 @@ function moveFocus(focusRow, profileIndex, dx, dy, hasLimit, hasTopUp, profileCo
   return result(rows[rowIdx], pIdx, kIdx)
 }
 
-// A pack can go away while the panel is open. Keep the batteries-row cursor on
-// a button that still exists (back on the current choice), and leave the row
-// once it is hidden. packCursor 0 is Both/All, then one per pack.
-function keepPackFocus(focusRow, packCursor, packCount, selectedPack) {
-  var cursor = packCursor > packCount ? selectedPack + 1 : packCursor
-  var row = focusRow === "pack" && packCount < 2 ? "profile" : focusRow
+// The batteries row: Both/All first when the totals combine every pack, then
+// one entry per pack. Without combined totals (no UPower DisplayDevice) the
+// totals are only the first pack's, so there is no Both to offer.
+function packChoices(packCount, combined) {
+  if (packCount < 2) return []
+  var list = combined ? ["all"] : []
+  for (var i = 0; i < packCount; i++) list.push(i)
+  return list
+}
+
+// Which pack the panel shows, by its sysfs names: the saved choice while that
+// pack is there, otherwise the combined totals, or the first pack without them.
+function selectPack(names, choice, combined) {
+  if (names.length < 2) return -1
+  var index = names.indexOf(choice)
+  if (index >= 0) return index
+  return combined ? -1 : 0
+}
+
+// The row can change while the panel is open. Keep the batteries-row cursor
+// on a button that still exists (back on the current choice), and leave the
+// row once it is hidden.
+function keepPackFocus(focusRow, packCursor, choices, selectedPack) {
+  var current = Math.max(0, choices.indexOf(selectedPack < 0 ? "all" : selectedPack))
+  var cursor = packCursor >= choices.length ? current : packCursor
+  var row = focusRow === "pack" && choices.length === 0 ? "profile" : focusRow
   return { focusRow: row, packIndex: cursor }
 }
 
@@ -287,6 +307,8 @@ if (typeof module !== "undefined") {
     formatSleepTooltip: formatSleepTooltip,
     isLowS0ix: isLowS0ix,
     moveFocus: moveFocus,
+    packChoices: packChoices,
+    selectPack: selectPack,
     keepPackFocus: keepPackFocus,
     packDevice: packDevice,
     usageChart: usageChart

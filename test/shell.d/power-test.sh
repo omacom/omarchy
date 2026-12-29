@@ -148,15 +148,34 @@ assertDeepEqual(
   'power moves keyboard focus down from the batteries row to the profiles'
 )
 assertDeepEqual(
-  power.keepPackFocus('pack', 3, 2, 0),
+  power.keepPackFocus('pack', 3, ['all', 0, 1], 0),
   { focusRow: 'pack', packIndex: 1 },
   'power moves the batteries cursor back to the current choice when its pack goes away'
 )
 assertDeepEqual(
-  power.keepPackFocus('pack', 2, 1, -1),
+  power.keepPackFocus('pack', 2, [], -1),
   { focusRow: 'profile', packIndex: 0 },
   'power leaves the batteries row once only one pack is left'
 )
+assertDeepEqual(
+  power.packChoices(2, true),
+  ['all', 0, 1],
+  'power offers Both ahead of each pack when the totals are combined'
+)
+assertDeepEqual(
+  power.packChoices(2, false),
+  [0, 1],
+  'power offers no Both when the totals are only the first pack'
+)
+assertDeepEqual(power.packChoices(1, true), [], 'power hides the batteries row for one pack')
+assertEqual(power.selectPack(['BAT0', 'BAT1'], 'BAT1', true), 1, 'power keeps the chosen pack')
+assertEqual(power.selectPack(['BAT0', 'BAT1'], 'all', true), -1, 'power shows the combined totals by default')
+assertEqual(
+  power.selectPack(['BAT0', 'BAT1'], 'all', false),
+  0,
+  'power shows the first pack by name when there are no combined totals'
+)
+assertEqual(power.selectPack(['BAT0'], 'BAT0', true), -1, 'power shows the totals for a single pack')
 assertDeepEqual(
   power.packDevice({ pack1_percentage: '81%', pack1_state: 'pending-charge', pack1_rate: '0W' }, 1, states),
   { isPresent: true, percentage: 0.81, state: states.PendingCharge, changeRate: 0, timeToFull: 0 },
