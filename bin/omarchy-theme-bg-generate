@@ -10,12 +10,34 @@
 
 theme=${1:?Usage: omarchy-theme-bg-generate <theme-dir>}
 
-background=$(omarchy-theme-color --file "$theme/colors.toml" background 2>/dev/null)
-accent=$(omarchy-theme-color --file "$theme/colors.toml" accent 2>/dev/null)
-# Only as #rrggbb: what magick cannot read as a color it opens as an image file.
-color='^#[0-9A-Fa-f]{6}$'
-if [[ ! $background =~ $color || ! $accent =~ $color ]]; then
-  echo "omarchy-theme-bg-generate: $theme/colors.toml names no #rrggbb background and accent" >&2
+background=$(omarchy-theme-color --file "$theme/colors.toml" background 2>/dev/null) || background=""
+accent=$(omarchy-theme-color --file "$theme/colors.toml" accent 2>/dev/null) || accent=""
+# Reduce the color forms the palette accepts to #rrggbb. Anything else could be
+# read by magick as an image file.
+color_hex() {
+  local color=$1 r g b
+  if [[ $color =~ ^#[0-9A-Fa-f]{6}$ ]]; then
+    printf '%s' "$color"
+  elif [[ $color =~ ^#[0-9A-Fa-f]{6}[0-9A-Fa-f]{2}$ ]]; then
+    printf '%s' "${color:0:7}"
+  elif [[ $color =~ ^0x[0-9A-Fa-f]{2}([0-9A-Fa-f]{6})$ ]]; then
+    printf '#%s' "${BASH_REMATCH[1]}"
+  elif [[ $color =~ ^[Rr][Gg][Bb][Aa]?\(([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?\)$ ]]; then
+    printf '#%s' "${BASH_REMATCH[1]}"
+  elif [[ $color =~ ^[Rr][Gg][Bb][Aa]?\([[:space:]]*([0-9]{1,3})[[:space:]]*,[[:space:]]*([0-9]{1,3})[[:space:]]*,[[:space:]]*([0-9]{1,3})[[:space:]]*(,[[:space:]]*[0-9.]+[[:space:]]*)?\)$ ]]; then
+    r=$((10#${BASH_REMATCH[1]})) g=$((10#${BASH_REMATCH[2]})) b=$((10#${BASH_REMATCH[3]}))
+    (( r > 255 )) && r=255
+    (( g > 255 )) && g=255
+    (( b > 255 )) && b=255
+    printf '#%02x%02x%02x' "$r" "$g" "$b"
+  else
+    return 1
+  fi
+}
+background=$(color_hex "$background") || background=""
+accent=$(color_hex "$accent") || accent=""
+if [[ -z $background || -z $accent ]]; then
+  echo "omarchy-theme-bg-generate: $theme/colors.toml names no background and accent as colors" >&2
   exit 1
 fi
 

@@ -763,6 +763,15 @@ magick -size 8x8 xc:red "$NOBG_TMPDIR/pattern.png"
   fail "a theme color that names a file is not opened as one"
 pass "a theme color that names a file is not opened as one"
 
+# A palette color with alpha or in rgb() still gets its fallback background;
+# the palette loses its alpha.
+mkdir -p "$NOBG_TMPDIR/alpha-theme"
+printf 'background = "#16242dff"\naccent = "rgb(139, 201, 235)"\n' >"$NOBG_TMPDIR/alpha-theme/colors.toml"
+(cd "$NOBG_TMPDIR" && PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-bg-generate" "$NOBG_TMPDIR/alpha-theme")
+[[ $(magick "$NOBG_TMPDIR/alpha-theme/backgrounds/omarchy.png" -depth 8 -format '%[hex:p{0,0}]' info:) == 16242D* ]] ||
+  fail "a theme color with alpha or rgb() draws a background"
+pass "a theme color with alpha or rgb() draws a background"
+
 cp "$NEXT_THEME/colors.toml" "$CURRENT_THEME/colors.toml"
 cp "$NEXT_THEME/vscode-theme.json" "$CURRENT_THEME/vscode-theme.json"
 
