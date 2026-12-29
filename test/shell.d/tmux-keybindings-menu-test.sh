@@ -50,3 +50,17 @@ for config in missing.conf bad.conf; do
   fi
 done
 pass "tmux guide rejects missing and invalid explicit configs"
+
+touch "$home/empty.conf"
+for guide in "$menu" "$ROOT/bin/omarchy-menu-herdr-keybindings"; do
+  for arg in --bogus --config; do
+    if "$guide" -p "$arg" --config "$home/empty.conf" >"$home/out" 2>"$home/err"; then
+      fail "${guide##*/} rejects $arg before a valid config"
+    fi
+    [[ ! -s $home/out && -s $home/err ]] || fail "invalid arguments only print an error"
+  done
+done
+if "$ROOT/bin/omarchy-menu-herdr-keybindings" -p --config "$home/missing.toml" >/dev/null 2>&1; then
+  fail "an explicit missing Herdr config must not show defaults"
+fi
+pass "keybinding menus reject invalid arguments before listing bindings"
