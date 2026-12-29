@@ -10,6 +10,7 @@ import (
 	_ "image/png"
 	"io"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,6 +20,8 @@ import (
 	"time"
 
 	"omarchy-computer/rx"
+
+	"golang.org/x/text/width"
 )
 
 var (
@@ -94,8 +97,11 @@ var webAddress = func(said string) (string, error) {
 	if i := strings.IndexAny(said, `/\?#`); i >= 0 {
 		authority = said[:i]
 	}
-	host := parsed("//" + authority).Hostname()
-	if loopbackHost(strings.TrimSuffix(host, ".")) {
+	// Split before decoding so an escaped delimiter can't change which host we check.
+	hostPort := authority[strings.LastIndexByte(authority, '@')+1:]
+	host, err := url.PathUnescape((&url.URL{Host: hostPort}).Hostname())
+	host = strings.ReplaceAll(width.Fold.String(host), "。", ".")
+	if err == nil && loopbackHost(strings.TrimSuffix(host, ".")) {
 		return "http://" + said, nil
 	}
 	return "https://" + said, nil
