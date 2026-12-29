@@ -2584,6 +2584,8 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 							os.WriteFile(filepath.Join(dst, "etc/kernel/resume.conf"), absRaw, 0o644)
 							os.Symlink("/etc/kernel/resume.conf", filepath.Join(dst, "etc/fragments/15-abs.conf"))
 							os.Symlink("/home/alice/resume.conf", filepath.Join(dst, "etc/fragments/18-home.conf"))
+							os.Symlink("/home/alice", filepath.Join(dst, "etc/profile"))
+							os.Symlink("/etc/profile/resume.conf", filepath.Join(dst, "etc/fragments/18-profile.conf"))
 							os.Symlink("/etc/kernel/live-only.conf", filepath.Join(dst, "etc/fragments/19-live-only.conf"))
 							os.Symlink("/etc/kernel/local/resume.conf", filepath.Join(dst, "etc/fragments/19b-live-enotdir.conf"))
 							os.Symlink("/nonexistent/target.conf", filepath.Join(dst, "etc/fragments/20-dangling.conf"))
@@ -2648,6 +2650,10 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 	gotHomeStaged, err := os.ReadFile(filepath.Join(top, "@restore-20261228120000/etc/fragments/18-home.conf"))
 	if err != nil || !strings.Contains(string(gotHomeStaged), "resume_offset=222") {
 		t.Fatalf("staged link to mounted external file was not replaced with updated offset: got=%q err=%v", gotHomeStaged, err)
+	}
+	profile, err := os.ReadFile(filepath.Join(top, "@restore-20261228120000/etc/fragments/18-profile.conf"))
+	if err != nil || !bytes.Equal(profile, gotHomeStaged) {
+		t.Fatalf("snapshot link to mounted profile got %q: %v", profile, err)
 	}
 	gotHomeOrig, err := os.ReadFile(externalResume)
 	if err != nil || !strings.Contains(string(gotHomeOrig), "resume_offset=111") {

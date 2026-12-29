@@ -341,6 +341,7 @@ func isMissingOrInvalidPathErr(err error) bool {
 }
 
 // Resolve each link before processing the next .., with absolute targets rooted in the snapshot.
+// On a missing component, return the snapshot's absolute target for the mounted fallback.
 func resolveInRoot(root, name string) (string, os.FileInfo, error) {
 	dir := "/"
 	links := 0
@@ -353,6 +354,13 @@ func resolveInRoot(root, name string) (string, os.FileInfo, error) {
 		}
 		path := filepath.Join(root, dir, part)
 		info, err := os.Lstat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			target := filepath.Join(dir, part)
+			if name != "" {
+				target += "/" + name
+			}
+			return target, nil, err
+		}
 		if err != nil {
 			return "", nil, err
 		}
@@ -2547,7 +2555,7 @@ func (s *Syncer) validateAndUpdateStagedCmdline(stagedPath, newOffset string) er
 			if rerr != nil || !filepath.IsAbs(linkTarget) {
 				continue
 			}
-			livePath, liveInfo, persists, pCheckErr := s.resolvePersistentLiveTarget(linkTarget)
+			livePath, liveInfo, persists, pCheckErr := s.resolvePersistentLiveTarget(targetPath)
 			if pCheckErr != nil {
 				return fmt.Errorf("could not stat staged cmdline %s: %w", stagedLink, pCheckErr)
 			}
