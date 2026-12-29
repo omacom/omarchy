@@ -1434,7 +1434,7 @@
     "label": "Vypnúť agenta gcr"
   },
   "appearance.voice-effect": {
-    "label": "Efekt Omavoice"
+    "label": "Efekt Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonické stuhy"
@@ -1443,7 +1443,7 @@
     "label": "Halo zatmenia"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Predvolený hlas"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "Umožní otvoriť disk len v tomto počítači pomocou bezpečnostného čipu TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Mozog Omavoice"
+    "label": "Mozog Omi"
   },
   "setup.default.voice.install": {
     "label": "Inštalovať"
@@ -1727,5 +1727,8 @@
   },
   "remove.dictation.dictate": {
     "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Viac"
   }
 }

@@ -1434,7 +1434,7 @@
     "label": "Izslēgt gcr aģentu"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice efekts"
+    "label": "Omi efekts"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniskās lentes"
@@ -1443,7 +1443,7 @@
     "label": "Aptumsuma oreols"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Noklusējuma balss"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "Ļauj disku atvērt tikai šajā datorā, izmantojot tā TPM drošības mikroshēmu"
   },
   "setup.default.voice-brain": {
-    "label": "Omavoice smadzenes"
+    "label": "Omi smadzenes"
   },
   "setup.default.voice.install": {
     "label": "Instalēt"
@@ -1727,5 +1727,8 @@
   },
   "remove.dictation.dictate": {
     "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Vairāk"
   }
 }

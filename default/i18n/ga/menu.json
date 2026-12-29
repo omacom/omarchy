@@ -1434,7 +1434,7 @@
     "label": "Múch Gníomhaire gcr"
   },
   "appearance.voice-effect": {
-    "label": "Éifeacht Omavoice"
+    "label": "Éifeacht Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Ribíní Armónacha"
@@ -1443,7 +1443,7 @@
     "label": "Hala Éiclipse"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Guth Réamhshocraithe"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "Déan an diosca a oscailt sa ríomhaire seo amháin, ag úsáid a sceallóg slándála TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Inchinn Omavoice"
+    "label": "Inchinn Omi"
   },
   "setup.default.voice.install": {
     "label": "Suiteáil"
@@ -1727,5 +1727,8 @@
   },
   "remove.dictation.dictate": {
     "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Tuilleadh"
   }
 }
