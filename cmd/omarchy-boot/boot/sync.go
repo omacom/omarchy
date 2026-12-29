@@ -1022,6 +1022,21 @@ type bootableSnapshot struct {
 	Cmdline string
 }
 
+func readSnapshotPin(path string) (string, error) {
+	info, err := os.Stat(path)
+	if err == nil && info.Mode().IsRegular() {
+		var raw []byte
+		raw, err = os.ReadFile(path)
+		if err == nil {
+			return strings.TrimSpace(string(raw)), nil
+		}
+	}
+	if isMissingOrInvalidPathErr(err) {
+		return "", nil
+	}
+	return "", err
+}
+
 func (s *Syncer) snapshotCmdline(num int) (img, snapCmd string, ok bool, err error) {
 	dir := filepath.Join(s.snapshotsDir(), strconv.Itoa(num))
 	pinPath := filepath.Join(dir, "omarchy-boot-image")
@@ -1034,22 +1049,10 @@ func (s *Syncer) snapshotCmdline(num int) (img, snapCmd string, ok bool, err err
 	} else if !info.IsDir() {
 		return "", "", false, nil
 	}
-	if info, statErr := os.Stat(pinPath); statErr != nil {
-		if isMissingOrInvalidPathErr(statErr) {
-			return "", "", false, nil
-		}
-		return "", "", false, statErr
-	} else if !info.Mode().IsRegular() {
-		return "", "", false, nil
+	img, err = readSnapshotPin(pinPath)
+	if err != nil {
+		return "", "", false, err
 	}
-	raw, readErr := os.ReadFile(pinPath)
-	if readErr != nil {
-		if isMissingOrInvalidPathErr(readErr) {
-			return "", "", false, nil
-		}
-		return "", "", false, readErr
-	}
-	img = strings.TrimSpace(string(raw))
 	if img == "" {
 		return "", "", false, nil
 	}
@@ -1634,22 +1637,11 @@ func (s *Syncer) retentionSet() (map[string]bool, error) {
 			continue
 		}
 		pinPath := filepath.Join(snapsDir, e.Name(), "omarchy-boot-image")
-		if info, statErr := os.Stat(pinPath); statErr != nil {
-			if isMissingOrInvalidPathErr(statErr) {
-				continue
-			}
-			return nil, statErr
-		} else if !info.Mode().IsRegular() {
-			continue
-		}
-		raw, err := os.ReadFile(pinPath)
+		img, err := readSnapshotPin(pinPath)
 		if err != nil {
-			if isMissingOrInvalidPathErr(err) {
-				continue
-			}
 			return nil, err
 		}
-		if img := strings.TrimSpace(string(raw)); img != "" {
+		if img != "" {
 			keep[img] = true
 		}
 	}
