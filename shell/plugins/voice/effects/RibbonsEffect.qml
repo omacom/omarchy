@@ -255,6 +255,8 @@ Item {
         Component.onCompleted: shown = wanted
         anchors.verticalCenter: parent.verticalCenter
         text: shown
+        width: Math.min(implicitWidth, effect.wordsWidth)
+        elide: Text.ElideRight
         font.family: Style.font.family
         font.pixelSize: Style.font.caption
         color: effect.hud ? effect.hud.blend(effect.phaseColor, effect.ink, 0.4) : effect.phaseColor
@@ -317,7 +319,7 @@ Item {
       width: Math.min(effect.wordsWidth, stage.width - Style.space(12))
       horizontalAlignment: Text.AlignRight
       wrapMode: Text.Wrap
-      maximumLineCount: 3
+      maximumLineCount: 6
       elide: Text.ElideRight
       text: effect.caption
       font.family: Style.font.family

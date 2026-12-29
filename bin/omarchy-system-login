@@ -38,6 +38,11 @@ splash=/usr/share/omarchy/default/splash
 # file can carry it unquoted.
 username_pattern='^[[:alnum:]_][[:alnum:]_.@+-]*[$]?$'
 
+valid_username() {
+  local LC_ALL=C
+  [[ $1 =~ $username_pattern ]]
+}
+
 usage() {
   echo "Usage: omarchy-system-login [--root <dir>] (<user> [--autologin] | --ask-user | --no-autologin | --from-sddm | --reset)" >&2
   exit 1
@@ -153,7 +158,7 @@ case ${1:-} in
     ;;
 esac
 
-if [[ -n $user ]] && { [[ ! $user =~ $username_pattern ]] || ! user_exists "$user"; }; then
+if [[ -n $user ]] && { ! valid_username "$user" || ! user_exists "$user"; }; then
   if $carried; then
     # A name carried over from an older configuration whose account is gone:
     # show the login screen for nobody in particular instead.

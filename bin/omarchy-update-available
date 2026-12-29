@@ -33,7 +33,7 @@ fi
 # Until the first omarchy update, any package counts: a machine installed from
 # older media needs one even when Omarchy's own package is current.
 first_update_done=1
-if ! omarchy-done check first-update; then
+if [[ ! -f /var/lib/omarchy/first-update ]] && ! omarchy-done check first-update; then
   first_update_done=0
 fi
 
