@@ -52,6 +52,7 @@ type item struct {
 	below   []*item
 	away    bool     // not showing, so what is in it was not read, unless
 	telling bool     // it is in a row without a name, which goes by what is in it, scrolled out of view or not
+	outside bool     // off the page, though a fixed child can still be in view
 	length  int      // of its text, 0 where it has none
 	text    string   // the first of it, never of a secret
 	unread  bool     // its app did not say what it holds
@@ -247,7 +248,9 @@ func (t *pane) look(everything bool) {
 		}
 	}
 	line = func(it *item) {
-		t.items = append(t.items, it)
+		if !it.outside {
+			t.items = append(t.items, it)
+		}
 		for _, child := range it.below {
 			if !child.away {
 				line(child)
@@ -273,7 +276,9 @@ func (t *pane) leaveOut(all []*item) {
 		}
 	}
 	for i, boxes := 0, t.bus.Extents(refs); i < len(placed); i++ {
-		placed[i].away = apart(boxes[2*i], boxes[2*i+1]) || apart(boxes[2*i], &t.origin)
+		it := placed[i]
+		it.outside = apart(boxes[2*i], boxes[2*i+1]) || apart(boxes[2*i], &t.origin)
+		it.away = it.outside && it.secret() // read skips a secret's children by seeing the secret itself
 	}
 }
 

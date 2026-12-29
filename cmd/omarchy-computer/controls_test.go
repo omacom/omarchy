@@ -131,10 +131,12 @@ func TestPageCalledOnlyVisible(t *testing.T) {
 	unseen.States = 1 << atspi.Enabled
 	heading, link, below, floated := visible(part("heading", "News")), visible(part("link", "Read")), visible(part("link", "Read")), visible(part("link", "Floated"))
 	all, empty := visible(part("section", "", heading, link, below, unseen)), visible(part("section", "", floated))
-	page := part("document web", "Open", all, empty)
+	fixed := visible(part("section", "Below", part("link", "Fixed")))
+	page := part("document web", "Open", all, empty, fixed)
 	tab := part("scroll pane", "", page)
 	p := published(t, map[*item]atspi.Rect{page: {Y: 100, Width: 800, Height: 500}, all: {Y: 100, Width: 800, Height: 3000}, heading: {Y: 120, Width: 800, Height: 20},
-		link: {Y: 150, Width: 80, Height: 20}, below: {Y: 2000, Width: 80, Height: 20}, floated: {Y: 200, Width: 80, Height: 20}}, tab,
+		link: {Y: 150, Width: 80, Height: 20}, below: {Y: 2000, Width: 80, Height: 20}, floated: {Y: 200, Width: 80, Height: 20},
+		fixed: {Y: 2000, Width: 800, Height: 100}, fixed.below[0]: {Y: 250, Width: 80, Height: 20}}, tab,
 		visible(part("scroll pane", "", part("document web", "Behind", part("link", "Read")))), visible(part("push button", "Toolbar")))
 	names := func() string {
 		var said []string
@@ -146,7 +148,7 @@ func TestPageCalledOnlyVisible(t *testing.T) {
 		return strings.Join(said, ", ")
 	}
 	p.look(false)
-	if got := names(); got != "Fake, Open, News, Read, Floated" {
+	if got := names(); got != "Fake, Open, News, Read, Floated, Fixed" {
 		t.Error("in view:", got)
 	}
 	read := p.find(link.Ref)
