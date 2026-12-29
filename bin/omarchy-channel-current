@@ -4,6 +4,12 @@
 
 set -euo pipefail
 
+case "$#:${1:-}" in
+  0:) ;;
+  1:-h | 1:--help) echo "Usage: omarchy-channel-current"; exit 0 ;;
+  *) echo "Usage: omarchy-channel-current" >&2; exit 2 ;;
+esac
+
 # Dev is a linked source checkout: OMARCHY_PATH points somewhere other than
 # the package-backed install at /usr/share/omarchy. This takes precedence over
 # the package channels, since the checkout overrides whatever is installed.

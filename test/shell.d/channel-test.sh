@@ -346,3 +346,18 @@ pass "current channel detects package-backed edge"
 
 [[ $(current_channel edge dev "$test_tmp/dev-checkout") == "dev" ]] || fail "current channel detects dev from OMARCHY_PATH"
 pass "current channel honors a dev link outside ~/omarchy"
+
+for flag in -h --help; do
+  status=0
+  "$ROOT/bin/omarchy-channel-current" "$flag" >"$test_tmp/current.out" 2>"$test_tmp/current.err" || status=$?
+  (( status == 0 )) && [[ $(<"$test_tmp/current.out") == "Usage: omarchy-channel-current" && ! -s $test_tmp/current.err ]] ||
+    fail "omarchy-channel-current $flag prints usage on stdout and exits 0"
+done
+for bad in "--bogus" "extra" "--help extra" "-- --help"; do
+  read -r -a args <<<"$bad"
+  status=0
+  "$ROOT/bin/omarchy-channel-current" "${args[@]}" >"$test_tmp/current.out" 2>"$test_tmp/current.err" || status=$?
+  (( status == 2 )) && [[ ! -s $test_tmp/current.out && $(<"$test_tmp/current.err") == "Usage: omarchy-channel-current" ]] ||
+    fail "omarchy-channel-current $bad prints usage on stderr and exits 2"
+done
+pass "current channel prints help on stdout and rejects unexpected arguments on stderr"
