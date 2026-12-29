@@ -11,7 +11,7 @@
 # omarchy:subcommand=type <text|-> [--no-changes] — Type text where the page's focus is
 # omarchy:subcommand=key <combo>... [--confirm] [--no-changes] — Press key combos in the page
 # omarchy:subcommand=scroll <notches> — Scroll the page by wheel notches, positive down, and list the controls then in view
-# omarchy:subcommand=read [--limit chars] — Read the page's text
+# omarchy:subcommand=read [url...] [--limit chars] — Read the page's text, or that of up to six others at once without leaving it
 # omarchy:subcommand=back — Go back a page
 # omarchy:subcommand=forward — Go forward a page
 # omarchy:subcommand=reload — Reload the page
