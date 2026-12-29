@@ -39,6 +39,7 @@ const (
 	Selected   State = 23
 	Sensitive  State = 24
 	Showing    State = 25
+	Visible    State = 30
 )
 
 type States uint64

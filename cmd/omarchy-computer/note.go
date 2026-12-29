@@ -233,7 +233,7 @@ func (f *followed) seen() (part *shownPart, away bool, err error) {
 		clear(f.pages)
 		f.measure()
 	}
-	if !f.freshen() || !f.it.States.Has(atspi.Showing) || f.it.label() != f.ref.Name || !slices.Equal(f.rows(), f.ref.Rows) {
+	if !f.freshen() || !f.it.shows() || f.it.label() != f.ref.Name || !slices.Equal(f.rows(), f.ref.Rows) {
 		return nil, false, nil
 	}
 	control, around := &element{it: f.it}, []*element{}
