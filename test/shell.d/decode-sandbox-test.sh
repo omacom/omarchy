@@ -279,7 +279,7 @@ expect_status 124 "a hung decoder times out with 124" \
   "$sandbox" --in "$tmp/in.png" --timeout 1 -- bash -c "trap '' TERM; (trap '' TERM; exec -a decode-orphan-$$ sleep 60) & sleep 60"
 # One that stops every process it can signal must not reach what keeps its time.
 expect_status 124 "a decoder that stops its process group times out with 124" \
-  timeout 5 "$sandbox" --in "$tmp/in.png" --timeout 1 -- bash -c 'kill -STOP 0'
+  timeout --preserve-status 5 "$sandbox" --in "$tmp/in.png" --timeout 1 -- bash -c 'kill -STOP 0'
 (( SECONDS - started < 10 )) || fail "a decoder ignoring TERM is still stopped"
 gone "decode-orphan-$$" || fail "a timed out decoder leaves no process behind"
 gone "decode-killed-$$" || fail "the sandbox of a killed wrapper ends at its timeout"
