@@ -1653,12 +1653,10 @@ def agent_ready(agent_id: str) -> bool:
     models = status.get("models") or {}
     if _local_overlay():
       return True
-    # Another that is set up doesn't stand in for one Voice can't start: a paired machine's, or one from a
-    # server Omarchy doesn't run.
+    # Only a model Omarchy can start counts without a working overlay.
     recipe = _local_model(status)
-    if "/" in recipe or (models.get(recipe) or {}).get("external"):
-      return False
-    return any(row.get("kind", "text") == "text" and not row.get("external") for row in models.values())
+    rows = [models.get(recipe)] if recipe else models.values()
+    return any(row and row.get("kind", "text") == "text" and not row.get("external") for row in rows)
   return agent_id in VOICE_AGENTS and shutil.which(agent_id) is not None
 
 

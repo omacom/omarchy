@@ -2888,6 +2888,8 @@ echo '{"type":"agent_settled"}'""")
     pin.write_text("ext-vllm-chat")
     assert english("brainWarming") not in list(resolve_brain().stream_reply("Hello.", []))
     assert not any("omarchy-models" in call.args[0] for call in start.call_args_list), start.call_args_list
+    pin.write_text("glimmer")
+    assert agent_ready("local"), "Omarchy can start an installed model"
   pin.unlink()
 
   # A local model that is set up is started, and one that isn't is never downloaded.
