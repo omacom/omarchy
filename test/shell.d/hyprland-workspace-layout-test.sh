@@ -107,11 +107,13 @@ applied dwindle || fail "dwindle is applied immediately" "$(cat "$log_file")"
 pass "scrolling cycles back to dwindle"
 
 # A saved floating workspace must cycle to the real default under Turkish collation.
-if mkdir "$tmpdir/locales" && localedef --no-archive -i tr_TR -f UTF-8 "$tmpdir/locales/tr_TR.UTF-8"; then
+turkish=()
+if localedef --no-archive -i tr_TR -f UTF-8 "$tmpdir/tr_TR.UTF-8"; then
+  turkish=(LOCPATH="$tmpdir" LC_ALL=tr_TR.UTF-8)
   printf 'o.workspace_mode({ default = "scrolling" })\n' >"${layout_file%/*}/default.lua"
   printf 'o.workspace_mode({ workspace = "3", mode = "floating" })\n' >"$layout_file"
   : >"$log_file"
-  toggle LOCPATH="$tmpdir/locales" LC_ALL=tr_TR.UTF-8 HYPRCTL_TILED_LAYOUT=dwindle
+  toggle "${turkish[@]}" HYPRCTL_TILED_LAYOUT=dwindle
   [[ ! -e $layout_file ]] || fail "floating cycles to the saved scrolling default under Turkish"
   applied scrolling || fail "the saved default is applied under Turkish" "$(cat "$log_file")"
   rm "${layout_file%/*}/default.lua"
@@ -583,14 +585,13 @@ pass "a theme's default layout stands in for the user's"
 # A theme taken off under Turkish must give the user's layouts back: the applied
 # default read back as nothing when [a-z] missed the "i" in floating, so the
 # theme's layouts passed for the user's own and the saved ones were lost.
-# The locale is the one generated above, when this machine can build one.
-if [[ -d $tmpdir/locales/tr_TR.UTF-8 ]]; then
+if (( ${#turkish[@]} )); then
   rm -rf "$theme_state/theme-layout" "$layouts"
   mkdir -p "$layouts"
   pick scrolling
   echo own >"$layouts/6.lua"
   theme_layout floating
-  theme_layout "" LOCPATH="$tmpdir/locales" LC_ALL=tr_TR.UTF-8
+  theme_layout "" "${turkish[@]}"
   [[ $(cat "$layouts/6.lua" 2>/dev/null) == own ]] || fail "a theme taken off under Turkish gives workspace 6 its layout back" "$(ls "$layouts")"
   default_is scrolling || fail "a theme taken off under Turkish gives the user's default back" "$(cat "$default_file")"
   [[ ! -e $theme_state/theme-layout ]] || fail "a theme taken off under Turkish leaves no layouts kept aside"
