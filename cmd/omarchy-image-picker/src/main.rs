@@ -63,13 +63,10 @@ fn classify_media(name: &[u8]) -> Option<bool> {
 }
 
 fn join_dir_entry(dir: &[u8], name: &[u8]) -> Vec<u8> {
-    let mut base = dir;
-    while base.len() > 1 && base.ends_with(b"/") {
-        base = &base[..base.len() - 1];
-    }
-    let mut out = Vec::with_capacity(base.len() + 1 + name.len());
-    out.extend_from_slice(base);
-    if !base.ends_with(b"/") {
+    let needs_sep = !dir.is_empty() && !dir.ends_with(b"/");
+    let mut out = Vec::with_capacity(dir.len() + usize::from(needs_sep) + name.len());
+    out.extend_from_slice(dir);
+    if needs_sep {
         out.push(b'/');
     }
     out.extend_from_slice(name);
@@ -603,25 +600,60 @@ mod tests {
     }
 
     #[test]
+    fn join_dir_entry_matches_find_trailing_slash_behavior() {
+        assert_eq!(join_dir_entry(b"/home/u/bg", b"a.jpg"), b"/home/u/bg/a.jpg");
+        assert_eq!(join_dir_entry(b"/home/u/bg/", b"a.jpg"), b"/home/u/bg/a.jpg");
+        assert_eq!(
+            join_dir_entry(b"/home/u/bg//", b"a.jpg"),
+            b"/home/u/bg//a.jpg"
+        );
+        assert_eq!(
+            join_dir_entry(b"/home/u/bg///", b"a.jpg"),
+            b"/home/u/bg///a.jpg"
+        );
+        assert_eq!(join_dir_entry(b"/", b"a.jpg"), b"/a.jpg");
+        assert_eq!(join_dir_entry(b"//", b"a.jpg"), b"//a.jpg");
+        assert_eq!(join_dir_entry(b"", b"a.jpg"), b"a.jpg");
+    }
+
+    #[test]
     fn handles_empty_and_multiple_dirs_with_trailing_slashes() {
         let root = temp_dir("multi");
         let d1 = root.join("d1");
         let d2 = root.join("d2");
+        let d3 = root.join("d3");
         let cache = root.join("cache");
         fs::create_dir_all(&d1).unwrap();
         fs::create_dir_all(&d2).unwrap();
+        fs::create_dir_all(&d3).unwrap();
         fs::write(d1.join("b.jpg"), b"1").unwrap();
         fs::write(d2.join("a.jpg"), b"2").unwrap();
+        fs::write(d3.join("c.jpg"), b"3").unwrap();
 
-        let input = format!("{}/\n\n{}/missing\n{}///\n", d1.display(), root.display(), d2.display());
+        let input = format!(
+            "{}/\n\n{}/missing\n{}//\n{}///\n",
+            d1.display(),
+            root.display(),
+            d2.display(),
+            d3.display()
+        );
         let mut out = Vec::new();
         run(input.as_bytes(), &cache, &mut out).unwrap();
         let text = String::from_utf8(out).unwrap();
         let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines.len(), 2);
-        assert!(lines[0].contains("d1/b.jpg\t"));
-        assert!(lines[1].contains("d2/a.jpg\t"));
-        assert!(!text.contains("//"));
+        assert_eq!(lines.len(), 3, "unexpected lines: {lines:?}");
+        assert_eq!(
+            lines[0],
+            format!("{0}/b.jpg\t{0}/b.jpg", d1.display())
+        );
+        assert_eq!(
+            lines[1],
+            format!("{0}//a.jpg\t{0}//a.jpg", d2.display())
+        );
+        assert_eq!(
+            lines[2],
+            format!("{0}///c.jpg\t{0}///c.jpg", d3.display())
+        );
 
         let _ = fs::remove_dir_all(&root);
     }

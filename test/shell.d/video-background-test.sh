@@ -163,12 +163,13 @@ fi
 if [[ -x $ROOT/bin/omarchy-image-picker-core || -x $_picker_core || -x $ROOT/cmd/omarchy-image-picker/target/release/omarchy-image-picker-core ]]; then
   parity_d1="$test_tmp/parity/dir one"
   parity_d2="$test_tmp/parity/dir two"
+  parity_d3="$test_tmp/parity/dir three"
   parity_empty="$test_tmp/parity/empty"
   parity_sub="$parity_d1/nested"
   parity_target="$test_tmp/parity/targets"
   parity_cache="$test_tmp/parity-cache"
   parity_cache_dir="$parity_cache/omarchy/image-selector"
-  mkdir -p "$parity_d1" "$parity_d2" "$parity_empty" "$parity_sub" "$parity_target" "$parity_cache_dir"
+  mkdir -p "$parity_d1" "$parity_d2" "$parity_d3" "$parity_empty" "$parity_sub" "$parity_target" "$parity_cache_dir"
 
   printf 'img1\n' >"$parity_d1/a_1.jpg"
   printf 'img2\n' >"$parity_d1/a-2.jpg"
@@ -188,14 +189,20 @@ if [[ -x $ROOT/bin/omarchy-image-picker-core || -x $_picker_core || -x $ROOT/cmd
   printf 'img8\n' >"$parity_d2/zebra.bmp"
   printf 'vid1\n' >"$parity_d2/clip.MP4"
   printf 'vid2\n' >"$parity_d2/rejected.webm"
+  printf 'img9\n' >"$parity_d3/double.png"
 
   # Seed index.tsv, legacy content-hash thumbnail, cached video thumbnail, and failed video marker.
   p_legacy_hash=$(md5sum "$parity_d1/my wall paper.png" | cut -d ' ' -f 1)
   printf 'legacy\n' >"$parity_cache_dir/$p_legacy_hash.jpg"
 
   p_bs_sig=$(stat -Lc '%s:%Y' "$parity_d1/back\\slash.png")
-  printf '%s\t%s\t%s\n' "$parity_d1/back\\slash.png" "$p_bs_sig" "parityidx" >"$parity_cache_dir/index.tsv"
+  p_d3_sig=$(stat -Lc '%s:%Y' "$parity_d3/double.png")
+  printf '%s\t%s\t%s\n%s\t%s\t%s\n' \
+    "$parity_d1/back\\slash.png" "$p_bs_sig" "parityidx" \
+    "$parity_d3//double.png" "$p_d3_sig" "paritydouble" \
+    >"$parity_cache_dir/index.tsv"
   printf 'indexed\n' >"$parity_cache_dir/parityidx.jpg"
+  printf 'indexed-double\n' >"$parity_cache_dir/paritydouble.jpg"
 
   p_vid_sig=$(stat -Lc '%s:%Y' "$parity_d2/clip.MP4")
   p_vid_hash=$(printf '%s\t%s' "$parity_d2/clip.MP4" "$p_vid_sig" | md5sum | cut -d ' ' -f 1)
@@ -205,7 +212,7 @@ if [[ -x $ROOT/bin/omarchy-image-picker-core || -x $_picker_core || -x $ROOT/cmd
   p_bad_hash=$(printf '%s\t%s' "$parity_d2/rejected.webm" "$p_bad_sig" | md5sum | cut -d ' ' -f 1)
   : >"$parity_cache_dir/$p_bad_hash.jpg.failed"
 
-  parity_dirs=$(printf '%s/\n\n%s\n%s\n%s/missing' "$parity_d1" "$parity_empty" "$parity_d2" "$test_tmp/parity")
+  parity_dirs=$(printf '%s/\n\n%s\n%s\n%s//\n%s/missing' "$parity_d1" "$parity_empty" "$parity_d2" "$parity_d3" "$test_tmp/parity")
 
   # Verify fast path executes without python3 and matches bash fallback byte-for-byte.
   no_py_bin="$test_tmp/no-py-bin"
