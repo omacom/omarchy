@@ -177,7 +177,7 @@ fi
 cat <<'HTML'
 <link rel="apple-touch-icon" sizes="57x57" href="/57.png">
 <link rel="apple-touch-icon" href="/plain.png"><link href="/256.png" sizes="256X256" rel="apple-touch-icon">
-<link rel="apple-touch-icon" sizes="120x120" href="/120.png">
+<link rel="apple-touch-icon" sizes="120x120" href="/120.png"><link rel="apple-touch-icon" sizes="512x512" href="">
 HTML
 CURL
 : >"$tmpdir/curl-log"
