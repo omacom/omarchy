@@ -49,10 +49,13 @@ if pactl list sinks short 2>/dev/null | awk '{print $2}' | grep -qx easyeffects_
 fi
 
 if ! omarchy-audio-tuning on; then
-  if [[ -f $HOME/.local/state/omarchy/reboot-required ]] &&
-    ! pactl list sinks short 2>/dev/null | awk '{print $2}' | grep -Eq '^alsa_output.*platform-sound.*HiFi__Speaker__sink$'; then
-    echo "Waiting for a reboot to bring up the Galaxy Book4 Edge 14 speaker sink"
-    exit 75
+  if ! pactl list sinks short 2>/dev/null | awk '{print $2}' | grep -Eq '^alsa_output.*platform-sound.*HiFi__Speaker__sink$'; then
+    if [[ -f $HOME/.local/state/omarchy/reboot-required ]]; then
+      echo "Waiting for a reboot to bring up the Galaxy Book4 Edge 14 speaker sink"
+      exit 75
+    fi
+    echo "Skipping automatic speaker tuning because the internal speaker sink is not active. After enabling it, run: omarchy audio tuning on"
+    exit 0
   fi
   echo "Speaker tuning not applied yet. After logging in or rebooting, run: omarchy audio tuning on" >&2
   exit 1
