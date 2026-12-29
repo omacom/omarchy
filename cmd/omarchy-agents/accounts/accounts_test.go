@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -722,6 +723,26 @@ func TestTransferValidationRejectsMalformedStreams(t *testing.T) {
 	}
 }
 
+// startSession runs cmd until the test ends. A process that has just started
+// shows an empty environment for a moment, so it waits for that to fill in.
+func startSession(t *testing.T, cmd *exec.Cmd) {
+	t.Helper()
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+	for range 1000 {
+		if env, _ := os.ReadFile(fmt.Sprintf("/proc/%d/environ", cmd.Process.Pid)); len(env) > 0 {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("the session's environment never showed up")
+}
+
 func TestTransferHomeInUseDetection(t *testing.T) {
 	home, _ := setupTestEnv(t)
 	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o700); err != nil {
@@ -734,13 +755,7 @@ func TestTransferHomeInUseDetection(t *testing.T) {
 	// Pinned primary session via OMARCHY_AGENT_CLAUDE_HOME=""
 	cmd := exec.Command("sleep", "30")
 	cmd.Env = append(os.Environ(), "OMARCHY_AGENT_CLAUDE_HOME=")
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-	}()
+	startSession(t, cmd)
 	if !transferHomeInUse("claude", primaryHome("claude")) {
 		t.Fatal("expected pinned primary session to be detected")
 	}
@@ -755,13 +770,7 @@ func TestTransferHomeInUseDetection(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd2 := exec.Command(relBin, "30")
-	if err := cmd2.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		_ = cmd2.Process.Kill()
-		_ = cmd2.Wait()
-	}()
+	startSession(t, cmd2)
 	if !transferHomeInUse("codex", primaryHome("codex")) {
 		t.Fatal("expected release binary codex-x86_64-release to be detected")
 	}
