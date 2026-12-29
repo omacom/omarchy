@@ -204,9 +204,14 @@ reinstall_on() {
   OMARCHY_PROC_ROOT="$work/$platform/proc" PATH="$work/stubs:$work/$platform/bin:$ROOT/bin:$PATH" \
     omarchy-reinstall-pkgs >"$work/channel.out" 2>&1
 }
-for platform in x86 aarch64 aarch64-apple; do
+# A Googlebook's own detection is hw-platform-test.sh's to check.
+mkdir -p "$work/aarch64-googlebook/bin"
+printf '#!/bin/bash\necho aarch64-googlebook\n' >"$work/aarch64-googlebook/bin/omarchy-hw-platform"
+chmod +x "$work/aarch64-googlebook/bin/omarchy-hw-platform"
+omarchy-pkg-defaults aarch64-googlebook >"$work/aarch64-googlebook.packages"
+for platform in x86 aarch64 aarch64-apple aarch64-googlebook; do
   reinstall_on "$platform" || fail "$platform: reinstall completes" "$(cat "$work/channel.out")"
-  if [[ $platform == "aarch64-apple" ]]; then expected_channel=edge; else expected_channel=stable; fi
+  if [[ $platform == "aarch64-apple" || $platform == "aarch64-googlebook" ]]; then expected_channel=edge; else expected_channel=stable; fi
   [[ $(head -n 1 "$STUB_LOG") == "refresh $expected_channel" ]] || fail "$platform: reinstall refreshes on $expected_channel" "$(cat "$STUB_LOG")"
   expected="-Syu --noconfirm --ask 4 --needed $(tr '\n' ' ' <"$work/$platform.packages")"
   [[ $(tail -n 1 "$STUB_LOG") == "${expected% }" ]] || fail "$platform: reinstall installs the platform's set"

@@ -15,6 +15,10 @@ Depthcharge loads Android boot images from fixed partitions, so there is no EFI 
 - Secure Boot doesn't apply, so `omarchy-boot-secure` is left out.
 - The initramfs has to fit a 32 MiB partition, so Googlebooks keep Plymouth. Measure the image before moving them to `omarchy-splash`.
 
+## Channel
+
+Googlebooks default to edge, the only channel that has `omarchy-googlebook-boot`. When the package reaches stable, change `omarchy_pacman_default_channel` in `install/helpers/pacman.sh`.
+
 ## Firmware
 
 `install/hardware/googlebook/firmware.sh` runs `qcom-firmware-extract --install --no-rebuild`, which copies the board-signed DSP firmware from the laptop's own `modem_a` partition. An installer must never erase that partition. The firmware packages of the Windows Snapdragon laptops are signed for other boards, so the generic OEM firmware step stays off here.
