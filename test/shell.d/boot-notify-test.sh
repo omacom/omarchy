@@ -65,3 +65,17 @@ printf 'notice_id=9\nnotice_key=finishInstallFailed\nnotice_arg=\n' >"$test_tmp/
 notify || fail "the notifier runs with a switch notice waiting"
 [[ ! -s $test_tmp/calls ]] || fail "a boot loader switch notice is not a notification" "$(cat "$test_tmp/calls")"
 pass "the boot loader switch's notices are left to the setup terminal"
+
+for arg in 'rootflags=subvol=@/.snapshots/12/snapshot-backup' 'otherrootflags=subvol=@/.snapshots/12/snapshot' 'rootflags=othersubvol=@/.snapshots/12/snapshot'; do
+  echo "$arg rw" >"$test_tmp/cmdline"
+  notify || fail "the notifier handles a similar boot argument"
+  [[ ! -s $test_tmp/calls ]] || fail "a partial match must not offer to restore snapshot 12" "$arg"
+done
+
+for flags in 'subvol=@/.snapshots/12/snapshot' 'compress=zstd,subvol=/@/.snapshots/12/snapshot,noatime' 'subvol=@/.snapshots/12/snapshot rw'; do
+  : >"$test_tmp/calls"
+  echo "root=UUID=1 rootflags=$flags" >"$test_tmp/cmdline"
+  notify || fail "the notifier handles a snapshot boot"
+  grep -q 'omarchy-snapshot restore 12$' "$test_tmp/calls" || fail "a snapshot boot offers to restore the right snapshot" "$flags"
+done
+pass "the restore offer requires a complete snapshot subvolume name"
