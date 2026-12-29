@@ -62,6 +62,7 @@ Panel {
   // Parsed wttr.in j1 response. Kept on failure so stale data stays visible.
   property var report: null
   property string reportQuery: ""
+  property bool reportFresh: false
   property string forecastRequestQuery: ""
   property var dailyForecastReport: null
   // Whether open-meteo has resolved the current label for this location. Until
@@ -174,6 +175,7 @@ Panel {
     // starve retries for the rest of the session.
     forecastRetries = 0
     dailyForecastRetries = 0
+    reportFresh = false
     // Until geo.omarchy.org answers there is nothing to ask for: wait for it
     // rather than have wttr.in look this machine up. Its answer, or its
     // failure, refreshes again.
@@ -401,6 +403,7 @@ Panel {
           var parsed = JSON.parse(raw)
           root.report = parsed
           root.reportQuery = root.forecastRequestQuery
+          root.reportFresh = true
           // Until open-meteo resolves the label, each wttr reading keeps it
           // current: a persistent open-meteo failure (a strict proxy 403ing the
           // request, the network still down after wake) would otherwise freeze
@@ -445,7 +448,7 @@ Panel {
   function scheduleDailyForecastRetry() {
     if (dailyForecastRetries >= 3) {
       labelResolved = false
-      if (root.report && root.reportQuery === root.locationQuery)
+      if (root.report && root.reportFresh && root.reportQuery === root.locationQuery)
         root.label = Model.currentIcon(root.report.current_condition && root.report.current_condition[0], root.label)
       return
     }
@@ -472,13 +475,13 @@ Panel {
         try {
           var parsed = JSON.parse(raw)
           var parsedCurrent = Model.openMeteoCurrentCondition(parsed)
-          root.dailyForecastReport = parsed
           if (!parsedCurrent) {
             // A 200 with a degraded body is not a resolved label; count it as a
             // failed read so the retry budget and the handback to wttr still work.
             root.scheduleDailyForecastRetry()
             return
           }
+          root.dailyForecastReport = parsed
           root.label = Model.currentIcon(parsedCurrent, root.label)
           root.labelResolved = true
           root.dailyForecastRetries = 0
