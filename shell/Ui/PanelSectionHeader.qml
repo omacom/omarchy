@@ -16,6 +16,9 @@ Text {
   // here. AutoText would let a section title that happens to carry a device or
   // network name promote itself to rich text.
   textFormat: Text.PlainText
+  // A Column is the one positioner that isn't mirrored: without an anchor its
+  // children stay on the left in right-to-left languages.
+  anchors.left: parent instanceof Column ? parent.left : undefined
   color: Qt.darker(foreground, 1.4)
   font.family: fontFamily
   font.pixelSize: fontSize
