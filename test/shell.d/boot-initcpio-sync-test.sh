@@ -108,9 +108,12 @@ pass "--record prevents double rebuild when an earlier full rebuild already ran"
 
 # 9. Failed rebuild propagates non-zero status and keeps the old hash so next run retries.
 printf 'COMPRESSION="cat"\n' >"$linked_target"
-if FAKE_REBUILD_STATUS=1 run_sync --pacman-hook >/dev/null 2>&1; then
+if FAKE_REBUILD_STATUS=1 run_sync --pacman-hook >"$test_tmp/failure.log" 2>&1; then
   fail "failed rebuild must exit non-zero"
 fi
+grep -qx 'omarchy-boot-rebuild: pacman install hook failed' "$test_tmp/failure.log" || fail "the update log must report the failed rebuild"
+XDG_STATE_HOME="$test_tmp/state" OMARCHY_UPDATE_LOG_PATH="$test_tmp/failure.log" "$ROOT/bin/omarchy-update-analyze-logs" >/dev/null
+[[ -f $test_tmp/state/omarchy/initramfs-warning ]] || fail "failed sync must block reboot"
 [[ $(<"$state") == "$after_record_hash" ]] || fail "failed rebuild must not advance stored hash"
 run_sync --pacman-hook >/dev/null
 (( $(rebuild_count) == 6 )) || fail "next run after failed rebuild must retry and succeed"

@@ -316,6 +316,11 @@ check(
 mod.finalize_state(state, 0)
 check("a run that exits 0 is complete", state["status"] == "complete", state)
 
+for ending, expected in [("done", 0), ("", 1), ("fail=verify", 1)]:
+    state = reduce("stage=verify", "reboot=kernel", ending)
+    check(f"a lost pane respects the final event {ending!r}",
+          mod.finish_run(run_dir.parent, run_dir, state, None) == expected, state)
+
 state = reduce("stage=migrate", "warn=migrations", "stage=apps")
 check("the migrate stage ends as a warning when migrations stay pending", state["stages"]["migrate"]["status"] == "warning", state)
 
@@ -830,6 +835,21 @@ mv "$boot_mods/6.17.2-arch1-1" "$test_tmp/removed"
 OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarchy-update-analyze-logs 0 >/dev/null
 [[ ! -s $events && ! -e $marker ]] || fail "a removed kernel still blocks reboot after rebuilding every installed kernel"
 mv "$test_tmp/removed" "$boot_mods/6.17.2-arch1-1"
+mkdir "$test_tmp/owners"
+stub "$test_tmp/owners/pacman" <<'STUB'
+[[ $3 == */6.12.10-lts/modules.builtin ]]
+STUB
+touch "$boot_mods"/{6.17.2-arch1-1,6.12.10-lts}/modules.builtin
+printf '*\n' >"$marker"
+PATH="$test_tmp/owners:$PATH" OMARCHY_UPDATE_LOG_PATH="$custom_log" omarchy-update-analyze-logs 0 >/dev/null
+[[ ! -e $marker ]] || fail "a retained unowned module tree blocked reboot"
+
+printf 'Checking Omarchy initramfs inputs...\n' >"$custom_log"
+OMARCHY_UPDATE_LOG_PATH="$custom_log" omarchy-update-analyze-logs 0 >/dev/null
+[[ ! -e $marker ]] || fail "unchanged inputs raised a warning"
+printf 'Omarchy initramfs inputs changed; rebuilding boot images...\n==> ERROR: failed\n' >>"$custom_log"
+OMARCHY_UPDATE_LOG_PATH="$custom_log" omarchy-update-analyze-logs 0 >/dev/null
+[[ -e $marker ]] || fail "an initcpio input rebuild failure left reboot available"
 rm -f "$marker"
 pass "omarchy-update-analyze-logs tracks every preset and persists initramfs warnings across logouts"
 
