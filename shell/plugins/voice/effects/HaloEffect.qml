@@ -297,7 +297,7 @@ Item {
         font.pixelSize: Style.font.caption
         font.bold: true
         font.capitalization: Font.AllUppercase
-        font.letterSpacing: effect.tracking
+        font.letterSpacing: Commons.I18n.letterSpacing(effect.tracking)
         color: effect.ink
         style: Text.Outline
         styleColor: Util.alpha(effect.mist, 0.5)
