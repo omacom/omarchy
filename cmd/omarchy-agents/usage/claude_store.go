@@ -373,49 +373,49 @@ func claudeCodeCostState(parsed map[string]any) (string, map[string][4]int64, bo
 }
 
 type claudeRecord struct {
-	Key        string
-	Model      string
-	Day        string // "" means undated (today)
-	Input      int64
-	Output     int64
-	CacheRead  int64
-	CacheWrite int64
-	Session    string
-	MessageID  string
-	Sidechain  bool
-	HasMoment  bool
-	Moment     float64
+	Key        string  `json:"k"`
+	Model      string  `json:"m"`
+	Day        string  `json:"d,omitempty"` // "" means undated (today)
+	Input      int64   `json:"i,omitempty"`
+	Output     int64   `json:"o,omitempty"`
+	CacheRead  int64   `json:"r,omitempty"`
+	CacheWrite int64   `json:"w,omitempty"`
+	Session    string  `json:"s,omitempty"`
+	MessageID  string  `json:"id,omitempty"`
+	Sidechain  bool    `json:"sc,omitempty"`
+	HasMoment  bool    `json:"hm,omitempty"`
+	Moment     float64 `json:"t,omitempty"`
 }
 
 type claudePrompt struct {
-	Key      string
-	Day      string // "" means undated
-	Session  string
-	HasModel bool
-	Model    string
+	Key      string `json:"k"`
+	Day      string `json:"d,omitempty"` // "" means undated
+	Session  string `json:"s,omitempty"`
+	HasModel bool   `json:"hm,omitempty"`
+	Model    string `json:"m,omitempty"`
 }
 
 type claudeCostEvent struct {
-	Lineage   string
-	Session   string
-	Day       string
-	HasMoment bool
-	Moment    float64
-	Models    map[string][4]int64
+	Lineage   string              `json:"l"`
+	Session   string              `json:"s,omitempty"`
+	Day       string              `json:"d,omitempty"`
+	HasMoment bool                `json:"hm,omitempty"`
+	Moment    float64             `json:"t,omitempty"`
+	Models    map[string][4]int64 `json:"m,omitempty"`
 }
 
 type claudeFileEntry struct {
-	Size    int64
-	Dev     uint64
-	Ino     uint64
-	MtimeNs int64
-	Head    string
-	Offset  int64
-	Lines   int64
-	Records []claudeRecord
-	Prompts []claudePrompt
-	Costs   []claudeCostEvent
-	Stamp   string
+	Size    int64             `json:"size"`
+	Dev     uint64            `json:"dev"`
+	Ino     uint64            `json:"ino"`
+	MtimeNs int64             `json:"mtime"`
+	Head    string            `json:"head"`
+	Offset  int64             `json:"offset"`
+	Lines   int64             `json:"lines"`
+	Records []claudeRecord    `json:"records,omitempty"`
+	Prompts []claudePrompt    `json:"prompts,omitempty"`
+	Costs   []claudeCostEvent `json:"costs,omitempty"`
+	Stamp   string            `json:"stamp,omitempty"`
 }
 
 func readClaudeTranscript(path string, prev *claudeFileEntry) (*claudeFileEntry, error) {
@@ -719,237 +719,43 @@ func readClaudeTranscript(path string, prev *claudeFileEntry) (*claudeFileEntry,
 	}, nil
 }
 
-func readJSONUseNumber(path string) map[string]any {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return map[string]any{}
-	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	var out map[string]any
-	if err := dec.Decode(&out); err != nil || out == nil {
-		return map[string]any{}
-	}
-	return out
-}
-
-func parseExactInt64(v any) int64 {
-	switch x := v.(type) {
-	case json.Number:
-		if n, err := x.Int64(); err == nil && n >= 0 {
-			return n
-		}
-	case int64:
-		if x >= 0 {
-			return x
-		}
-	case int:
-		if x >= 0 {
-			return int64(x)
-		}
-	case float64:
-		if !math.IsNaN(x) && !math.IsInf(x, 0) && x >= 0 && x <= math.MaxInt64 {
-			return int64(x)
-		}
-	}
-	return 0
-}
-
-func parseExactUint64(v any) uint64 {
-	switch x := v.(type) {
-	case json.Number:
-		if n, err := strconv.ParseUint(x.String(), 10, 64); err == nil {
-			return n
-		}
-	case uint64:
-		return x
-	case int64:
-		if x >= 0 {
-			return uint64(x)
-		}
-	case int:
-		if x >= 0 {
-			return uint64(x)
-		}
-	case float64:
-		if !math.IsNaN(x) && !math.IsInf(x, 0) && x >= 0 && x <= math.MaxUint64 {
-			return uint64(x)
-		}
-	}
-	return 0
-}
-
 const claudeDeltaCompactBytes = 2 * 1024 * 1024
 
 func claudeDeltaPath(indexFile string) string {
 	return strings.TrimSuffix(indexFile, ".json") + ".delta.jsonl"
 }
 
-func decodeClaudeFileEntry(m map[string]any) *claudeFileEntry {
-	fe := &claudeFileEntry{
-		Size:    parseExactInt64(m["size"]),
-		MtimeNs: parseExactInt64(m["mtime"]),
-		Head:    Str(m["head"]),
-		Offset:  parseExactInt64(m["offset"]),
-		Lines:   Number(m["lines"]),
-		Stamp:   Str(m["stamp"]),
-	}
-	if fArr, ok := m["file"].([]any); ok && len(fArr) == 2 {
-		fe.Dev = parseExactUint64(fArr[0])
-		fe.Ino = parseExactUint64(fArr[1])
-	}
-	if recs, ok := m["records"].([]any); ok {
-		for _, rr := range recs {
-			arr, ok := rr.([]any)
-			if !ok || len(arr) < 11 {
-				continue
-			}
-			rec := claudeRecord{
-				Key:        Str(arr[0]),
-				Model:      Str(arr[1]),
-				Day:        Str(arr[2]),
-				Input:      Number(arr[3]),
-				Output:     Number(arr[4]),
-				CacheRead:  Number(arr[5]),
-				CacheWrite: Number(arr[6]),
-				Session:    Str(arr[7]),
-				MessageID:  Str(arr[8]),
-				Sidechain:  arr[9] == true,
-			}
-			if arr[10] != nil {
-				rec.HasMoment = true
-				rec.Moment = Finite(arr[10])
-			}
-			fe.Records = append(fe.Records, rec)
-		}
-	}
-	if prs, ok := m["prompts"].([]any); ok {
-		for _, rp := range prs {
-			arr, ok := rp.([]any)
-			if !ok || len(arr) < 4 {
-				continue
-			}
-			pr := claudePrompt{
-				Key:     Str(arr[0]),
-				Day:     Str(arr[1]),
-				Session: Str(arr[2]),
-			}
-			if arr[3] != nil {
-				pr.HasModel = true
-				pr.Model = Str(arr[3])
-			}
-			fe.Prompts = append(fe.Prompts, pr)
-		}
-	}
-	if cs, ok := m["costs"].([]any); ok {
-		for _, rc := range cs {
-			arr, ok := rc.([]any)
-			if !ok || len(arr) < 5 {
-				continue
-			}
-			ce := claudeCostEvent{
-				Lineage: Str(arr[0]),
-				Session: Str(arr[1]),
-				Day:     Str(arr[2]),
-				Models:  map[string][4]int64{},
-			}
-			if arr[3] != nil {
-				ce.HasMoment = true
-				ce.Moment = Finite(arr[3])
-			}
-			if mm, ok := arr[4].(map[string]any); ok {
-				for mn, rawC := range mm {
-					if ca, ok := rawC.([]any); ok && len(ca) >= 4 {
-						ce.Models[mn] = [4]int64{Number(ca[0]), Number(ca[1]), Number(ca[2]), Number(ca[3])}
-					}
-				}
-			}
-			fe.Costs = append(fe.Costs, ce)
-		}
-	}
-	return fe
+type claudeIndexDisk struct {
+	Version int                         `json:"version"`
+	Zone    any                         `json:"zone"`
+	Gen     string                      `json:"gen"`
+	Files   map[string]*claudeFileEntry `json:"files"`
 }
 
-func encodeClaudeFileEntry(fe *claudeFileEntry) map[string]any {
-	recs := make([]any, len(fe.Records))
-	for i, r := range fe.Records {
-		var dayVal any = nil
-		if r.Day != "" {
-			dayVal = r.Day
-		}
-		var momVal any = nil
-		if r.HasMoment {
-			momVal = r.Moment
-		}
-		recs[i] = []any{r.Key, r.Model, dayVal, r.Input, r.Output, r.CacheRead, r.CacheWrite, r.Session, r.MessageID, r.Sidechain, momVal}
-	}
-	prs := make([]any, len(fe.Prompts))
-	for i, p := range fe.Prompts {
-		var dayVal any = nil
-		if p.Day != "" {
-			dayVal = p.Day
-		}
-		var modVal any = nil
-		if p.HasModel {
-			modVal = p.Model
-		}
-		prs[i] = []any{p.Key, dayVal, p.Session, modVal}
-	}
-	cs := make([]any, len(fe.Costs))
-	for i, c := range fe.Costs {
-		var dayVal any = nil
-		if c.Day != "" {
-			dayVal = c.Day
-		}
-		var momVal any = nil
-		if c.HasMoment {
-			momVal = c.Moment
-		}
-		models := make(map[string]any, len(c.Models))
-		for mn, cnt := range c.Models {
-			models[mn] = []int64{cnt[0], cnt[1], cnt[2], cnt[3]}
-		}
-		cs[i] = []any{c.Lineage, c.Session, dayVal, momVal, models}
-	}
-	var stampVal any = nil
-	if fe.Stamp != "" {
-		stampVal = fe.Stamp
-	}
-	return map[string]any{
-		"size":    fe.Size,
-		"file":    []uint64{fe.Dev, fe.Ino},
-		"mtime":   fe.MtimeNs,
-		"head":    fe.Head,
-		"offset":  fe.Offset,
-		"lines":   fe.Lines,
-		"records": recs,
-		"prompts": prs,
-		"costs":   cs,
-		"stamp":   stampVal,
-	}
+type claudeDeltaLine struct {
+	Gen   string           `json:"g"`
+	Path  string           `json:"p"`
+	Entry *claudeFileEntry `json:"e"`
 }
 
-// Serialization for claude-index-<hash>.json (version 12 compatible) plus
-// append-only .delta.jsonl journal so active chats avoid rewriting the full index.
+// Serialization for claude-index-<hash>.json plus append-only .delta.jsonl
+// journal so active chats avoid rewriting the full index.
 func loadClaudeIndexWithBase(indexFile string) (map[string]*claudeFileEntry, bool, string) {
-	data := readJSONUseNumber(indexFile)
-	if Number(data["version"]) != ClaudeCodeIndexVersion || !matchEqual(data["zone"], currentZoneKey()) {
+	raw, err := os.ReadFile(indexFile)
+	if err != nil {
 		return map[string]*claudeFileEntry{}, false, ""
 	}
-	rawFiles, ok := data["files"].(map[string]any)
-	if !ok {
+	var disk claudeIndexDisk
+	if json.Unmarshal(raw, &disk) != nil || disk.Version != ClaudeCodeIndexVersion || !matchEqual(disk.Zone, currentZoneKey()) || disk.Files == nil {
 		return map[string]*claudeFileEntry{}, false, ""
 	}
-	baseGen := Str(data["gen"])
-	out := make(map[string]*claudeFileEntry, len(rawFiles))
-	for path, rawEntry := range rawFiles {
-		m, ok := rawEntry.(map[string]any)
-		if !ok {
-			continue
+	out := make(map[string]*claudeFileEntry, len(disk.Files))
+	for path, fe := range disk.Files {
+		if fe != nil {
+			out[path] = fe
 		}
-		out[path] = decodeClaudeFileEntry(m)
 	}
-	if baseGen != "" {
+	if disk.Gen != "" {
 		if f, err := os.Open(claudeDeltaPath(indexFile)); err == nil {
 			defer f.Close()
 			reader := bufio.NewReaderSize(f, 64*1024)
@@ -958,16 +764,12 @@ func loadClaudeIndexWithBase(indexFile string) (map[string]*claudeFileEntry, boo
 				if len(line) > 0 && line[len(line)-1] == '\n' {
 					trimmed := bytes.TrimSpace(line)
 					if len(trimmed) > 0 {
-						dec := json.NewDecoder(bytes.NewReader(trimmed))
-						dec.UseNumber()
-						var rec map[string]any
-						if dec.Decode(&rec) == nil && rec != nil && Str(rec["g"]) == baseGen {
-							if p := Str(rec["p"]); p != "" {
-								if m, ok := rec["e"].(map[string]any); ok {
-									out[p] = decodeClaudeFileEntry(m)
-								} else if rec["e"] == nil {
-									delete(out, p)
-								}
+						var rec claudeDeltaLine
+						if json.Unmarshal(trimmed, &rec) == nil && rec.Gen == disk.Gen && rec.Path != "" {
+							if rec.Entry != nil {
+								out[rec.Path] = rec.Entry
+							} else {
+								delete(out, rec.Path)
 							}
 						}
 					}
@@ -978,7 +780,7 @@ func loadClaudeIndexWithBase(indexFile string) (map[string]*claudeFileEntry, boo
 			}
 		}
 	}
-	return out, true, baseGen
+	return out, true, disk.Gen
 }
 
 func loadClaudeIndex(indexFile string) map[string]*claudeFileEntry {
@@ -987,15 +789,11 @@ func loadClaudeIndex(indexFile string) map[string]*claudeFileEntry {
 }
 
 func saveClaudeIndex(indexFile string, files map[string]*claudeFileEntry) error {
-	rawFiles := make(map[string]any, len(files))
-	for path, fe := range files {
-		rawFiles[path] = encodeClaudeFileEntry(fe)
-	}
-	if err := WriteJSON(indexFile, map[string]any{
-		"version": ClaudeCodeIndexVersion,
-		"zone":    currentZoneKey(),
-		"gen":     strconv.FormatInt(time.Now().UnixNano(), 10),
-		"files":   rawFiles,
+	if err := WriteJSON(indexFile, claudeIndexDisk{
+		Version: ClaudeCodeIndexVersion,
+		Zone:    currentZoneKey(),
+		Gen:     strconv.FormatInt(time.Now().UnixNano(), 10),
+		Files:   files,
 	}); err != nil {
 		return err
 	}
@@ -1013,7 +811,7 @@ func persistClaudeIndex(indexFile string, hasBase bool, baseGen string, prev, cu
 		if prev[p] == fe {
 			continue
 		}
-		line, err := json.Marshal(map[string]any{"g": baseGen, "p": p, "e": encodeClaudeFileEntry(fe)})
+		line, err := json.Marshal(claudeDeltaLine{Gen: baseGen, Path: p, Entry: fe})
 		if err != nil {
 			return saveClaudeIndex(indexFile, current)
 		}
@@ -1023,7 +821,7 @@ func persistClaudeIndex(indexFile string, hasBase bool, baseGen string, prev, cu
 	}
 	for p := range prev {
 		if _, ok := current[p]; !ok {
-			line, err := json.Marshal(map[string]any{"g": baseGen, "p": p, "e": nil})
+			line, err := json.Marshal(claudeDeltaLine{Gen: baseGen, Path: p, Entry: nil})
 			if err != nil {
 				return saveClaudeIndex(indexFile, current)
 			}
