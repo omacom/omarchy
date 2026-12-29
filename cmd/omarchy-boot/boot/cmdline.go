@@ -65,17 +65,12 @@ func AssembleCmdline(root, defaultsPath string) (string, error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}
-	var confs []string
 	for _, e := range entries {
 		name := e.Name()
 		if strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".conf") {
 			continue
 		}
-		confs = append(confs, filepath.Join(cmdlineDir, name))
-	}
-	slices.Sort(confs)
-	for _, f := range confs {
-		text, ok, err := readRegularIfPresent(f)
+		text, ok, err := readRegularIfPresent(filepath.Join(cmdlineDir, name))
 		if err != nil {
 			return "", err
 		}
