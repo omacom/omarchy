@@ -168,8 +168,10 @@ printf '%s\r\n' "omarchy-boot-rebuild: pacman install hook failed" >>"$test_tmp/
 mkdir -p "$test_tmp/catalog/default/i18n/da"
 printf 'da\n' >"$test_tmp/language"
 printf '%s\n' '{' '  "update.bootImageRebuildFailed": "Localized boot warning"' '}' >"$test_tmp/catalog/default/i18n/da/cli.json"
-warning=$(OMARCHY_PATH="$test_tmp/catalog" OMARCHY_LANGUAGE_FILE="$test_tmp/language" analyze)
+warning=$(OMARCHY_PATH="$test_tmp/catalog" OMARCHY_LANGUAGE_FILE="$test_tmp/language" OMARCHY_UPDATE_EVENTS_FILE="$test_tmp/boot-rebuild.events" analyze)
 [[ $warning == *"Localized boot warning"* ]] || fail "the failed systemd-boot rebuild does not warn in the selected language"
+grep -qx 'warn=initramfs' "$test_tmp/boot-rebuild.events" || fail "the failed systemd-boot rebuild does not emit warn=initramfs"
+[[ -f $test_tmp/state/omarchy/initramfs-warning ]] || fail "the failed systemd-boot rebuild does not persist initramfs-warning"
 log_end=$(stat -c %s "$test_tmp/analyze.log")
 [[ -z $(analyze "$log_end") ]] || fail "a failed systemd-boot rebuild before the update triggers a warning"
 pass "the log check warns for a failed systemd-boot rebuild in the current update"
