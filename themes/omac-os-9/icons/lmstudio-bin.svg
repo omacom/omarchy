@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>LM Studio</title>
+  <path fill="#361b3d" stroke="#361b3d" stroke-width=".06" d="M7 3h18v1h-18zM6 4h1v1h-1zM25 4h1v1h-1zM5 5h1v1h-1zM26 5h1v1h-1zM4 6h1v1h-1zM27 6h1v1h-1zM3 7h1v18h-1zM28 7h1v18h-1zM4 25h1v1h-1zM27 25h1v1h-1zM5 26h1v1h-1zM26 26h1v1h-1zM6 27h1v1h-1zM25 27h1v1h-1zM7 28h18v1h-18z"/>
+  <path fill="#bd98c6" stroke="#bd98c6" stroke-width=".06" d="M7 4h17v1h-17zM6 5h1v1h-1zM5 6h1v1h-1zM4 7h1v17h-1z"/>
+  <path fill="#663372" stroke="#663372" stroke-width=".06" d="M24 4h1v1h-1zM25 5h1v1h-1zM26 6h1v1h-1zM27 7h1v18h-1zM4 24h1v1h-1zM5 25h1v1h-1zM26 25h1v1h-1zM6 26h1v1h-1zM25 26h1v1h-1zM7 27h18v1h-18z"/>
+  <path fill="#884499" stroke="#884499" stroke-width=".06" d="M7 5h18v1h-18zM6 6h2v1h-2zM24 6h2v1h-2zM5 7h2v1h-2zM25 7h2v1h-2zM5 8h1v17h-1zM26 8h1v17h-1zM8 9h13v2h-13zM11 13h13v2h-13zM8 17h13v2h-13zM11 21h13v2h-13zM6 24h1v2h-1zM25 24h1v2h-1zM7 25h1v2h-1zM24 25h1v2h-1zM8 26h16v1h-16z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M8 6h16v3h-16zM7 7h1v18h-1zM24 7h1v18h-1zM6 8h1v16h-1zM25 8h1v16h-1zM21 9h3v4h-3zM8 11h13v2h-13zM8 13h3v4h-3zM11 15h13v2h-13zM21 17h3v4h-3zM8 19h13v2h-13zM8 21h3v5h-3zM11 23h13v3h-13z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M29 8h1v18h-1zM28 25h1v2h-1zM27 26h1v2h-1zM26 27h1v2h-1zM25 28h1v2h-1zM8 29h17v1h-17z"/>
+</svg>

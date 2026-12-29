@@ -37,18 +37,21 @@ function isVertical(position) {
   return normalized === "left" || normalized === "right"
 }
 
-function normalizeId(value) {
+// An id can itself end in .desktop, as OpenCode's ai.opencode.desktop does, so
+// the suffix only comes off when that names an installed app. The pin of an app
+// that is not installed stays as it was saved.
+function normalizeId(value, isInstalled) {
   var id = String(value || "").trim()
-  if (id.slice(-8) === ".desktop") id = id.slice(0, -8)
-  return id
+  var bare = id.replace(/\.desktop$/, "")
+  return bare !== id && isInstalled(bare) ? bare : id
 }
 
-function pinnedIds(dockConfig, defaultsConfig) {
+function pinnedIds(dockConfig, defaultsConfig, isInstalled) {
   var source = dockConfig && Array.isArray(dockConfig.pinned) ? dockConfig.pinned
     : (defaultsConfig && Array.isArray(defaultsConfig.pinned) ? defaultsConfig.pinned : [])
   var ids = []
   for (var i = 0; i < source.length; i++) {
-    var id = normalizeId(source[i])
+    var id = normalizeId(source[i], isInstalled)
     if (id && ids.indexOf(id) === -1) ids.push(id)
   }
   return ids
@@ -220,6 +223,11 @@ function orderWithKeyAt(order, key, index) {
   return keys
 }
 
+// A full slot, or a smaller one when that many don't fit the room.
+function slotSize(full, room, slots) {
+  return room > 0 ? Math.max(1, Math.min(full, Math.floor(room / slots))) : full
+}
+
 // Where a dragged icon lands: its own slot moved by however many slots the
 // pointer has travelled, kept within the dock.
 function dropIndex(fromIndex, offset, slotSize, count) {
@@ -299,6 +307,7 @@ if (typeof module !== "undefined") {
     orderItems: orderItems,
     orderKeepsPins: orderKeepsPins,
     orderWithKeyAt: orderWithKeyAt,
+    slotSize: slotSize,
     dropIndex: dropIndex,
     pinsInOrder: pinsInOrder,
     pickWindow: pickWindow,
