@@ -381,6 +381,12 @@
   "dropbox.statusParseFailed": "Failed to parse Dropbox status",
   "dropbox.statusReadFailed": "Could not read Dropbox status",
   "dropbox.syncing": "Syncing…",
+  "dropbox.syncingFiles": "Syncing %1 files",
+  "dropbox.syncingOne": "Syncing %1 file",
+  "dropbox.downloadingFiles": "Downloading %1 files",
+  "dropbox.downloadingOne": "Downloading %1 file",
+  "dropbox.uploadingFiles": "Uploading %1 files",
+  "dropbox.uploadingOne": "Uploading %1 file",
   "dropbox.syncingCount": {
     "one": "Syncing %1 file",
     "other": "Syncing %1 files"

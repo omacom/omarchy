@@ -28,11 +28,7 @@ Panel {
 
   function transferLabel(key, count, fallback) {
     // Keep existing translations until the locale has synced its plural entries.
-    var strings = Commons.I18n.languageStrings
-    if (!strings[key]) {
-      var label = strings[key.replace(/Count$/, count === 1 ? "One" : "Files")]
-      if (label) return label
-    }
+    if (!Commons.I18n.languageStrings[key]) return fallback
     return Commons.I18n.tn(key, count, fallback)
   }
 
