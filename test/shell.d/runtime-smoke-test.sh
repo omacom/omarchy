@@ -8,6 +8,48 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 require_quickshell "shell runtime smoke test"
 
+# The nightlight service applies the configured temperature and refreshes it
+# from shell.json; this lives here so the CLI and model checks in nightlight-test
+# stay in the non-compositor group.
+qml_fixture_scratch
+stub_login_shell "$QML_FIXTURE_TMP/bin"
+
+calls_file="$QML_FIXTURE_TMP/calls.log"
+state_file="$QML_FIXTURE_TMP/hyprsunset-temp"
+printf '6500\n' >"$state_file"
+: >"$calls_file"
+
+cat >"$QML_FIXTURE_TMP/bin/hyprctl" <<'STUB'
+#!/bin/bash
+
+if [[ ${1:-} == "hyprsunset" && ${2:-} == "temperature" ]]; then
+  if [[ -n ${3:-} ]]; then
+    printf '%s\n' "$3" >>"$OMARCHY_QML_TEST_CALLS"
+    printf '%s\n' "$3" >"$HYPRSUNSET_STATE"
+  else
+    cat "$HYPRSUNSET_STATE" 2>/dev/null || exit 1
+  fi
+  exit 0
+fi
+
+if [[ ${1:-} == "hyprsunset" && ${2:-} == "identity" ]]; then
+  printf 'identity\n' >>"$OMARCHY_QML_TEST_CALLS"
+  exit 0
+fi
+
+exit 1
+STUB
+chmod +x "$QML_FIXTURE_TMP/bin/hyprctl"
+
+printf '#!/bin/bash\nexit 0\n' >"$QML_FIXTURE_TMP/bin/omarchy-runs-hyprsunset"
+chmod +x "$QML_FIXTURE_TMP/bin/omarchy-runs-hyprsunset"
+
+OMARCHY_QML_TEST_CALLS="$calls_file" \
+HYPRSUNSET_STATE="$state_file" \
+  run_qml_fixture nightlight-service "nightlight service applies the configured temperature" Commons
+qml_fixture_cleanup
+trap - EXIT
+
 fail_with_log() {
   local description="$1"
   sed -n '1,240p' "$SCRATCH_LOG" >&2
