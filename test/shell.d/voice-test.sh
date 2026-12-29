@@ -3157,7 +3157,7 @@ OMARCHY_LANGUAGE_FILE="$TMP_ROOT/changed-language" first_yes
 grep -Fq -- "--first-setup da" "$FIRST_LOG" || fail "A stale setup offer did not ask again for Danish"
 ! grep -q '^models\|^root' "$FIRST_LOG" || fail "A stale offer installed the previous language"
 : >"$FIRST_LOG"
-first_yes &
+XDG_RUNTIME_DIR="$TMP_ROOT" first_yes &
 first_yes_pid=$!
 # A password that isn't given leaves out the cards, not the voice
 first_log_has "models use best voice --language en" || fail "a yes did not set up a voice" "$(cat "$FIRST_LOG")"
@@ -3176,6 +3176,8 @@ first_brain_line=$(grep -n '^brain use --for-voice big-brain' "$FIRST_LOG" | cut
   fail "Voice was called ready before the model that answers was downloaded" "$(cat "$FIRST_LOG")"
 
 grep -Fxq "toggle 1" "$FIRST_LOG" || fail "a press during the brain download did not reject the start" "$(cat "$FIRST_LOG")"
+sed -n '/^brain use /,/^toggle /p' "$FIRST_LOG" | grep -q -- '--body-text .*big-brain' ||
+  fail "a press during the brain download lost the model name" "$(cat "$FIRST_LOG")"
 
 # Without a brain, Voice can't start yet, so it isn't called ready. A press that arrives as setup ends must not cover that.
 : >"$FIRST_LOG"
