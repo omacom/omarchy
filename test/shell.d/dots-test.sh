@@ -149,6 +149,7 @@ SH
 cat >"$stub_bin/systemctl" <<'SH'
 #!/bin/bash
 printf 'systemctl %s\n' "$*" >>"$TEST_MISE_CALLS"
+[[ $* != *show-environment* ]] || printf '%s\n' "HOME=$HOME" "${TEST_SESSION_ENV:-LANG=C}"
 [[ -n ${TEST_SYSTEMD:-} ]]
 SH
 # gh is signed in as tester when TEST_GH is set; TEST_GH_REPO says the
@@ -156,6 +157,7 @@ SH
 cat >"$stub_bin/gh" <<'SH'
 #!/bin/bash
 printf 'gh %s\n' "$*" >>"$TEST_MISE_CALLS"
+[[ $GH_HOST == "github.com" ]] || { echo "gh asked ${GH_HOST:-its default host}" >>"$TEST_MISE_CALLS"; exit 1; }
 case "$1 $2" in
   "auth status")
     [[ -n ${TEST_GH:-} ]]
@@ -433,6 +435,22 @@ run omarchy-dots-watcher >/dev/null
 ! grep -q '^bootstrap services apply' "$calls" || fail "the watcher is not started without a user service manager"
 pass "the watcher start changes only the dots watcher, and never fails first run"
 
+# watcher_starts <session environment> [VAR=value...]
+watcher_starts() {
+  local session=$1
+  shift
+  : >"$calls"
+  run env TEST_SYSTEMD=1 TEST_SESSION_ENV="$session" "$@" omarchy-dots-enable >"$test_tmp/watcher.out" 2>&1
+  grep -qx 'bootstrap services apply mise-history --yes' "$calls"
+}
+moved="$test_tmp/moved mise"
+watcher_starts "LANG=C" MISE_STATE_DIR="$moved" && fail "the watcher does not start where only the shell moves mise's state"
+grep -q 'environment.d' "$test_tmp/watcher.out" || fail "the watcher says where to set mise's directories" "$(cat "$test_tmp/watcher.out")"
+watcher_starts "LANG=C" MISE_CONFIG_DIR="$moved" && fail "the watcher does not start where only the shell moves mise's config"
+watcher_starts "MISE_STATE_DIR=\$'$moved'" MISE_STATE_DIR="$moved" || fail "the watcher starts when the session moves mise's state too" "$(cat "$test_tmp/watcher.out")"
+watcher_starts "LANG=C" XDG_CONFIG_HOME="$home/.config" XDG_STATE_HOME="$home/.local/state" || fail "the watcher starts when the shell only names the default directories"
+pass "the watcher starts only when it would use the directories this shell uses"
+
 new_home customdir
 custom="$test_tmp/custom-mise"
 MISE_CONFIG_DIR="$custom" run omarchy-dots-enable >/dev/null
@@ -583,6 +601,21 @@ TEST_MISE_ORIGIN=https://example.com/dots.git TEST_MISE_PENDING="$bindings" run 
 [[ $(grep '^dot pull' "$calls") == $'dot pull --dry-run\ndot pull' ]] || fail "pull previews incoming changes, then applies them" "$(cat "$calls")"
 pass "pull previews incoming changes before applying them"
 
+new_home_on pull-nouveau
+mkdir -p "$home/.config/hypr" "$test_tmp/nouveau/0000:01:00.0/drm/card1/card1-HDMI-A-1"
+touch "$test_tmp/nouveau/0000:01:00.0/drm/card1/card1-HDMI-A-1/status"
+echo "-- from an Intel machine" >"$home/.config/hypr/looknfeel.lua"
+TEST_MISE_ORIGIN=https://example.com/dots.git TEST_MISE_PENDING="$bindings" OMARCHY_NVIDIA_MODPROBE_CONFIG=/nonexistent \
+  OMARCHY_NOUVEAU_DRIVER_PATH="$test_tmp/nouveau" run omarchy-dots-pull >/dev/null
+grep -q 'no_hardware_cursors = true' "$home/.config/hypr/looknfeel.lua" || fail "a pull on a nouveau display keeps the software cursor"
+echo "-- from an Intel machine" >"$home/.config/hypr/looknfeel.lua"
+OMARCHY_NVIDIA_MODPROBE_CONFIG=/nonexistent OMARCHY_NOUVEAU_DRIVER_PATH="$test_tmp/nouveau" run omarchy-dots-pull https://example.com/dots.git >/dev/null
+grep -q 'no_hardware_cursors = true' "$home/.config/hypr/looknfeel.lua" || fail "a first pull on a nouveau display keeps the software cursor"
+echo "-- mine" >"$home/.config/hypr/looknfeel.lua"
+TEST_MISE_ORIGIN=https://example.com/dots.git TEST_MISE_PENDING="$bindings" OMARCHY_NOUVEAU_DRIVER_PATH=/nonexistent run omarchy-dots-pull >/dev/null
+[[ $(cat "$home/.config/hypr/looknfeel.lua") == "-- mine" ]] || fail "a pull adds no cursor setting without a nouveau display"
+pass "a pull puts back the software cursor a nouveau display needs, and only there"
+
 new_home_on pull-choose
 printf '%s\n' "Choose for each file" "repository's" "Keep" >"$answers"
 TEST_MISE_ORIGIN=https://example.com/dots.git TEST_MISE_CONFLICTS="$bindings $input" TEST_MISE_PENDING="$bindings" \
@@ -663,10 +696,16 @@ pass "push asks for dots to be on"
 new_home_on push-new
 TEST_GH=1 run omarchy-dots-push >/dev/null 2>&1
 grep -qx 'gh repo create tester/omarchy-dots --private --description Omarchy dots' "$calls" || fail "the first push creates a private repository" "$(cat "$calls")"
-grep -qx 'gh auth setup-git' "$calls" || fail "the first push lets git use gh's sign-in"
+grep -qx 'gh auth setup-git --hostname github.com' "$calls" || fail "the first push lets git use gh's sign-in"
 grep -qx 'dot origin set https://github.com/tester/omarchy-dots.git --sync manual' "$calls" || fail "the first push connects the repository, shared by hand"
 [[ $(grep '^dot save\|^dot sync$' "$calls" | tail -n 2) == $'dot save --best-effort\ndot sync' ]] || fail "push saves, then publishes" "$(cat "$calls")"
 pass "the first push creates and connects a private GitHub repository"
+
+new_home_on push-enterprise
+GH_HOST=github.example.com TEST_GH=1 TEST_GUM_INPUT=omarchy-dots run omarchy-dots-push >/dev/null 2>&1 || fail "push works with GH_HOST naming another host" "$(cat "$calls")"
+! grep -q '^gh asked' "$calls" || fail "every gh call asks github.com, where the repository URL is" "$(cat "$calls")"
+grep -qx 'dot origin set https://github.com/tester/omarchy-dots.git --sync manual' "$calls" || fail "push connects the repository it checked"
+pass "push checks and creates the repository on the host it publishes to, whatever GH_HOST says"
 
 new_home_on push-connected
 TEST_MISE_ORIGIN=https://example.com/dots.git run omarchy-dots-push >/dev/null

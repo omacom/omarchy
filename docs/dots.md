@@ -8,7 +8,7 @@ Dots saves the history of the user's key configs and, optionally, shares them be
 - `omarchy dots enable` links that file to `~/.config/mise/conf.d/omarchy-dots.toml`, so package updates change the list for everyone. A user turns one entry off in `~/.config/mise/config.toml` with `enabled = false`. `omarchy-dots-enabled` tests the link, and a file of the user's own at that path is neither the link nor ever replaced or removed.
 - `omarchy-dots-capture <label> -- <command>` runs a command between two labeled snapshots (`mise dot capture`). It wraps `omarchy-migrate` (label `omarchy update`, only when migrations are pending), `omarchy-refresh-config` (only for a valid path that dots saves, deleted or not, so refreshing tmux records nothing), `omarchy-refresh-dock`, the batch `omarchy-refresh-*` commands that reset tracked files, and `omarchy-reinstall-configs` (after it has refused root, which must never write into the user's history). The command runs exactly once: `OMARCHY_DOTS_CAPTURED` marks the nested commands of a batch, and when mise cannot start the command, the wrapper runs it directly. Every dots command, and `omarchy-refresh-config`'s tracked-file check, calls `mise --cd "$HOME"`, so an untrusted `mise.toml` in the caller's directory does not stop them. Capture then cds back to that directory before the wrapped command runs, and `log` and `restore` resolve a relative path against it.
 - Install runs `install/user/dots.sh` after mise is set up, which saves the first snapshot in the chroot; first run starts the watcher once the user manager is up. A migration turns dots on for existing installs.
-- `omarchy-dots-watcher` starts the watcher with `mise bootstrap services apply mise-history`, which leaves every other service the user's mise configuration declares as it is. It never fails, so first run and `omarchy dots enable` go on without the watcher.
+- `omarchy-dots-watcher` starts the watcher with `mise bootstrap services apply mise-history`, which leaves every other service the user's mise configuration declares as it is. It never fails, so first run and `omarchy dots enable` go on without the watcher. The watcher runs with the session's environment, so when only a shell's startup file moves mise's config or state directory (`MISE_CONFIG_DIR`, `MISE_STATE_DIR`), it is not started, and the command says to set them in `~/.config/environment.d/` instead.
 - `omarchy dots diff` shows the newest operation with `mise dot history diff --operation`, or says that none has run yet. A reset is also an operation in the local-only history that holds `monitors.lua`, under the same label. When the newest one there was saved after the shared operation began, it shows `mise dot --local history diff <version> --operation` under "Kept on this machine only:".
 
 ## Files kept on one machine
@@ -21,6 +21,10 @@ Dots saves the history of the user's key configs and, optionally, shares them be
 ```
 
 From then on that machine saves the file in its local-only history, `omarchy dots push` publishes no further version of it, and `omarchy dots pull` leaves it alone. The setting is per machine: another machine without the line keeps sharing its copy. Versions pushed before the line was added stay in the repository's history.
+
+## Hardware fixes in shared files
+
+`install/user/hardware/fix-nouveau-cursor.sh` appends a software cursor to `~/.config/hypr/looknfeel.lua`, which dots shares. `omarchy dots pull` runs it again after applying, so a version from another machine does not leave this one without a pointer. A setup script that writes to a tracked file for one machine's hardware has to run there too.
 
 ## Standing down
 

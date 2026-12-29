@@ -24,6 +24,12 @@ nothing_applied() {
   exit 130
 }
 
+# A pull can bring looknfeel.lua from a machine whose pointer needs no help. Put
+# back the software cursor that setup added on this one, if its GPU needs it.
+restore_hardware_fixes() {
+  bash "$OMARCHY_PATH/install/user/hardware/fix-nouveau-cursor.sh" || true
+}
+
 # Reads the files that changed on both sides, one per line, and prints the
 # ones to keep this machine's version of. Fails when the choice is cancelled.
 choose_kept() {
@@ -83,6 +89,7 @@ if [[ -n $origin ]]; then
   mise --cd "$HOME" dot pull --dry-run "${args[@]}"
   gum confirm "Apply these changes?" || nothing_applied
   mise --cd "$HOME" dot pull "${args[@]}"
+  restore_hardware_fixes
 else
   if [[ -z $url ]]; then
     url=$(gum input --header "Git URL of your dots repository") || nothing_applied
@@ -133,6 +140,7 @@ else
     [[ -z $file ]] || keep+=(--keep-local "${file/#\~/$HOME}")
   done <<<"$kept"
   "${adopt[@]}" --take-remote-all "${keep[@]}" --yes
+  restore_hardware_fixes
   if (( ${#keep[@]} )); then
     echo "Kept this machine's version of $(( ${#keep[@]} / 2 )) file(s). omarchy dots push shares them with your other machines."
   fi
