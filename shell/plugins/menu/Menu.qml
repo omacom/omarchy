@@ -1893,7 +1893,7 @@ Item {
                   // A parent path's separator points along the reading direction.
                   text: Commons.I18n.rightToLeft && row.kind !== "dmenu" ? row.detail.replace(/ › /g, " ‹ ") : row.detail
                   visible: root.showsDetail(row.itemId, row.detail)
-                  color: root.foreground
+                  color: row.hasCursor ? root.selectedText : root.foreground
                   opacity: root.isSnapshotRow(row.itemId) ? 0.85 : 0.52
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.bodySmall

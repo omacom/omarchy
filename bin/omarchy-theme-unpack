@@ -544,19 +544,23 @@ def layout_json(document, directory):
         "position": SIDE, "background": text("auto|glassy|none", '"auto", "glassy" or "none"'),
         "visibility": text("always|first-app|hidden|off", '"always", "first-app", "hidden" or "off"'),
     }, "dock")
+    place = {
+        "position": text("(top|bottom)-(left|right)|top|bottom|left|right|center", "a corner, a side or center"),
+        "offset": integers(2, -4000, 4000),
+    }
+    widget = {
+        **place,
+        "format": WORDS,
+        "font": text(r"[\w-][\w .-]*\.(?:ttf|otf|ttc)", "a file in the theme's fonts folder"),
+        "color": lambda value: "#" + (lambda c: c[6:] + c[:6] if len(c) == 8 else c)(re.search(r"\((\w+)\)", color(value))[1]),
+        "size": integer(8, 800),
+        "image": drawn(directory, 1024),
+    }
     desktop = checked(document.get("desktop", {}), {
         "side": text("left|right|off", '"left", "right" or "off"'),
         "icons": listed("desktop", ICONS, {"label": WORDS}),
         "list": lambda value: checked(value, {"title": WORDS, "footer": WORDS}, "desktop.list"),
-        "widgets": listed("desktop.widgets", WIDGETS, {
-            "position": text("(top|bottom)-(left|right)|top|bottom|left|right|center", "a corner, a side or center"),
-            "offset": integers(2, -4000, 4000),
-            "format": WORDS,
-            "font": text(r"[\w-][\w .-]*\.(?:ttf|otf|ttc)", "a file in the theme's fonts folder"),
-            "color": lambda value: "#" + (lambda c: c[6:] + c[:6] if len(c) == 8 else c)(re.search(r"\((\w+)\)", color(value))[1]),
-            "size": integer(8, 800),
-            "image": drawn(directory, 1024),
-        }),
+        "widgets": listed("desktop.widgets", ("clock", "date", "playing", "picture"), widget),
     }, "desktop")
     corner = text("(top|bottom)-(left|right)", "top-left, top-right, bottom-left or bottom-right")
     notifications = checked(document.get("notifications", {}), {"position": corner}, "notifications")
@@ -565,7 +569,11 @@ def layout_json(document, directory):
     }, "osd")
     lock = checked(document.get("lock", {}), {
         "layout": text("field|clock|corner|splash", '"field", "clock", "corner" or "splash"'), "blur": boolean,
+        # A stranger can read the lock screen, so it doesn't say what is playing.
+        **place, "widgets": listed("lock.widgets", ("clock", "date", "picture"), widget),
     }, "lock")
+    if lock.keys() & {"position", "offset", "widgets"}:
+        lock.setdefault("layout", "theme")
     if any(section in bar for section in BAR_SECTIONS):
         bar["layout"] = {name: bar.pop(section, []) for section, name in BAR_SECTIONS.items()}
     # null takes away what the user's shell.json has for the same thing.
@@ -592,7 +600,6 @@ WORDS = text(r"[^<>&\x00-\x09\x0b-\x1f]{1,100}", "up to 100 letters, without <, 
 BAR_SECTIONS = {"left": "left", "center_begin": "centerBegin", "center": "center", "center_end": "centerEnd",
                 "right": "right", "tray": "tray"}
 ICONS = ("computer", "disk", "home", "documents", "network", "terminal", "browser", "settings", "trash")
-WIDGETS = ("clock", "date", "playing", "picture")
 LAYOUT = text("tiling|scrolling|floating", '"tiling", "scrolling" or "floating"')
 MODE = text("light|dark", '"light" or "dark"')
 LINE = text(r"[^\x00-\x1f]*", "a line of text")
