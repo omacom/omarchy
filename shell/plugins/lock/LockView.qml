@@ -42,6 +42,7 @@ Item {
   // "theme" is a theme's own: the field where position and offset put it, with
   // what widgets lists around it. Anything else is the field alone.
   property var config: ({})
+  property var shades: null
   readonly property string layout: String(config.layout || "")
   readonly property bool splash: layout === "splash"
   readonly property bool cornerClock: layout === "corner"
@@ -237,6 +238,7 @@ Item {
       model: root.themed ? Util.widgetList(root.config.widgets) : []
       now: root.now
       timeFormat: root.timeFormat
+      shades: root.shades
     }
 
     MouseArea {

@@ -65,6 +65,7 @@ from .language import (
   desktop_language, is_local_stop_phrase, known_language, language_code, language_matches,
   locale_settings, voice_phrase,
 )
+from . import speech
 from .preview import PreviewSpeechClient, VoiceTurnPreview
 from .voice_setup import (
   VoiceUnavailable, best_voice, notify, notify_installing, recommended_voice, send_offer, setup_with_notifications,
@@ -671,8 +672,8 @@ def synthesize_speech(
   speed: float = DEFAULT_SPEED,
   cancel_check: Callable[[], bool] | None = None,
   language: str = "",
-) -> tuple[bytes, int]:
-  """Synthesize via a user voice plugin if installed for `voice`, else via the local voice server."""
+) -> tuple[bytes | Iterator[bytes], int]:
+  """Synthesize via a user voice plugin if installed for `voice`, else with Omi's own voice, else via the local voice server."""
   cleaned = text.strip()
   if not cleaned:
     return b"", 24000
@@ -680,6 +681,8 @@ def synthesize_speech(
   if plugin is not None and not voice_plugin_speaks(plugin, language):
     voice, plugin = DEFAULT_VOICE, None
   if plugin is None:
+    if speech.speaks(voice, language):
+      return speech.stream(cleaned, voice, cancel_check), speech.SAMPLE_RATE
     if client is None:
       return b"", 24000
     kwargs = {"language": language} if language else {}
@@ -1606,7 +1609,7 @@ class VoiceEngine:
 
   def _can_speak(self, language: str) -> bool:
     plugin = find_voice_plugin(self.voice)
-    return (plugin is not None and voice_plugin_speaks(plugin, language)) or language_matches(
+    return (plugin is not None and voice_plugin_speaks(plugin, language)) or speech.speaks(self.voice, language) or language_matches(
       getattr(self.client, "tts_languages", ("en",)), language,
     )
 
@@ -2068,6 +2071,8 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
     endpoint = ensure_voice_model_running(language, selected)
     english_fallback = language == "en" and not language_matches(("en",), requested_language)
     allow_desktop_actions = not endpoint.remote and not english_fallback
+    if speech.speaks(chosen_voice, language):
+      speech.warm(chosen_voice)
     with ModelHold(endpoint):
       client = VoiceAPIClient(endpoint)
       brain = None
@@ -2159,7 +2164,7 @@ def run_say(text: str, voice: str = "", language: str = "") -> int:
   plugin = find_voice_plugin(chosen_voice)
   explicit_language = bool(language)
   language = language or voice_language()
-  if plugin is not None and voice_plugin_speaks(plugin, language):
+  if voice_plugin_speaks(plugin, language) if plugin is not None else speech.speaks(chosen_voice, language):
     for clause in clauses:
       pcm, sr = synthesize_speech(None, clause, voice=chosen_voice, speed=DEFAULT_SPEED, language=language)
       if pcm and not player.play_pcm_s16(pcm, sr):

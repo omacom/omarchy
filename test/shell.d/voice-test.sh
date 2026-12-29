@@ -90,7 +90,7 @@ import urllib.error
 from unittest.mock import patch
 
 from omarchy_voice import destructive
-from omarchy_voice.audio import AudioDucker, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
+from omarchy_voice.audio import AudioDucker, AudioPlayer, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
 from omarchy_voice.brain import (
   BrainUnavailable,
   DefaultAgentBrain,
@@ -145,6 +145,8 @@ from omarchy_voice.engine import (
 from omarchy_voice.preview import PreviewSpeechClient, VoiceTurnPreview
 from omarchy_voice.language import voice_phrase
 from omarchy_voice import computer
+from omarchy_voice import speech
+speech.SPEECH_DIR = Path("/nonexistent")  # what is installed here must not decide what is tested
 
 tmp = Path(sys.argv[1])
 
@@ -1739,6 +1741,46 @@ assert combined == "I'm doing great. Um what are all the companies that Elon Mus
 assert stitch_eng._bg_task_count() == 0
 stitch_hold.set()
 assert _is_stitchable_continuation("Never mind.") is False
+
+# --- Omi's own voice: English in its two voices, played as it comes, and everything else still by the server ---
+class OwnVoice:
+  def __init__(self): self.said, self.rest, self.stopped = [], threading.Event(), threading.Event()
+  def say(self, text, voice, heard):
+    self.said.append((text, voice))
+    if text == "Fail.":
+      raise RuntimeError("no voice")
+    heard(b"\x01\x00")
+    assert self.rest.wait(5)
+    if not heard(b"\x02\x00"):
+      self.stopped.set()
+
+with patch.object(speech, "SPEECH_DIR", tmp / "omi-voice"):
+  (tmp / "omi-voice/voices").mkdir(parents=True)
+  (tmp / "omi-voice/voices/woman.safetensors").touch()
+  own = OwnVoice()
+  with patch.object(speech, "_speaker", lambda: own):
+    own_cli = RecordingClient()
+    sound, rate = synthesize_speech(own_cli, "Hello.", voice="woman")
+    assert rate == 24000 and next(sound) == b"\x01\x00", "the start has to come before the rest is ready"
+    own.rest.set()
+    assert list(sound) == [b"\x02\x00"] and own.said == [("Hello.", "woman")] and not own_cli.synthesized
+    assert list(synthesize_speech(own_cli, "Hello.", voice="woman", cancel_check=lambda: True)[0]) and own.stopped.wait(5)
+    try:
+      list(synthesize_speech(None, "Fail.", voice="woman")[0])
+      raise AssertionError("a voice that fails has to say so")
+    except RuntimeError as error:
+      assert str(error) == "no voice"
+    synthesize_speech(own_cli, "By the server.", voice="af_heart")
+    assert own_cli.synthesized == ["By the server."]
+  assert speech.speaks("woman", "en-GB") and not speech.speaks("woman", "da") and not speech.speaks("../voices/woman", "da")
+assert speech.spelled_out("Omarchy 4.7.0 is 1.2 GB.") == "Omachee 4 point 7 point 0 is 1.2 GB."
+assert sanitize_spoken_text("It's in ~/Downloads, or `~/Work`.") == "It's in Downloads, or Work."
+with patch.dict(os.environ, {"PATH": f"{tmp / 'play'}:{os.environ['PATH']}"}):
+  (tmp / "play").mkdir()
+  (tmp / "play/pw-play").write_text(f"#!/bin/bash\ncat >'{tmp / 'played'}'\n")
+  (tmp / "play/pw-play").chmod(0o755)
+  assert AudioPlayer().play_pcm_s16(iter([b"\x01\x00", b"\x02\x00"]), 24000)
+  assert (tmp / "played").read_bytes() == b"\x01\x00\x02\x00"
 
 # --- Regression: 2-stage pipelined TTS with 6+ clauses & backpressured playback never drops EOS ---
 class BackpressureClient(FakeClient):
