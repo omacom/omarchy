@@ -41,8 +41,8 @@ QtObject {
 
   // Of several colors, the one that stands out most from the wallpaper behind an
   // item. `shades` is a small picture of it, { columns, rows, light }, each
-  // light 0..1, and it covers the area as the wallpaper does. The first color
-  // holds until there is one.
+  // light a luminance, and it covers the area as the wallpaper does. The first
+  // color holds until there is one.
   function standout(colors, shades, item, area) {
     if (colors.length < 2 || !shades || !(area.width > 0 && area.height > 0)) return colors[0]
     var cell = Math.max(area.width / shades.columns, area.height / shades.rows)
@@ -58,7 +58,8 @@ QtObject {
       for (var column = across[0]; column <= across[1]; column++) sum += shades.light[row * shades.columns + column]
     var behind = sum / ((down[1] - down[0] + 1) * (across[1] - across[0] + 1)) + 0.05
     function contrast(color) {
-      var light = luminance(Qt.color(color)) + 0.05
+      var ink = Qt.color(color)
+      var light = (luminance(ink) + 0.05) * ink.a + behind * (1 - ink.a)
       return Math.max(light, behind) / Math.min(light, behind)
     }
     return colors.reduce(function(best, color) { return contrast(color) > contrast(best) ? color : best })

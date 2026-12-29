@@ -352,7 +352,7 @@ Item {
     if (!shadesKey || shadesProc.running) return
     shadesProc.key = shadesKey
     shadesProc.command = ["timeout", "5s", "magick", "-define", "jpeg:size=64x64", currentBackground + "[0]",
-      "-auto-orient", "-resize", "32x32", "-colorspace", "Gray", "-depth", "8", "-compress", "none", "pgm:-"]
+      "-auto-orient", "-strip", "-colorspace", "LinearGray", "-resize", "32x32", "-depth", "16", "-compress", "none", "pgm:-"]
     shadesProc.running = true
   }
 
@@ -364,7 +364,7 @@ Item {
       var values = String(shadesOut.text || "").trim().split(/\s+/)
       root.shades = exitCode !== 0 || values[0] !== "P2" ? null : {
         columns: Number(values[1]), rows: Number(values[2]),
-        light: values.slice(4).map(function(value) { return Util.luminance(Qt.rgba(value / 255, value / 255, value / 255, 1)) })
+        light: values.slice(4).map(function(value) { return value / 65535 })
       }
       if (root.shadesKey !== key) root.readShades()
     }

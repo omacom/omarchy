@@ -105,8 +105,8 @@ const vm = require('node:vm')
 
 const utilQml = fs.readFileSync(`${process.argv[2]}/shell/Commons/Util.qml`, 'utf8')
 const ctx = { Qt: { color: (hex) => {
-  const [r, g, b] = hex.match(/\w\w/g).map((channel) => parseInt(channel, 16) / 255)
-  return { r, g, b }
+  const [a, r, g, b] = hex.slice(1).padStart(8, 'f').match(/../g).map((channel) => parseInt(channel, 16) / 255)
+  return { a, r, g, b }
 } } }
 for (const name of ['clamp', 'luminance', 'standout'])
   vm.runInNewContext(utilQml.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n  \\}`))[0], ctx)
@@ -118,6 +118,7 @@ const pick = (x, colors = ['#000000', '#ffffff']) => ctx.standout(colors, shades
 assert.equal(pick(5), '#ffffff')
 assert.equal(pick(60), '#000000')
 assert.equal(pick(5, ['#000000']), '#000000')
+assert.equal(pick(5, ['#00ffffff', '#ffff00']), '#ffff00')
 assert.equal(ctx.standout(['#000000', '#ffffff'], null, { x: 5, y: 10, width: 30, height: 20 }, square), '#000000')
 JS
 pass "a widget takes the color that stands out from the wallpaper behind it"
