@@ -22,8 +22,6 @@ restore_cursor() {
     timeout --kill-after=1s 2s hyprctl keyword cursor:invisible false >/dev/null 2>&1 || true
 }
 
-child_pid=""
-pending_signal=""
 forward_signal() {
   if [[ -n $child_pid ]]; then
     kill -s "$1" "$child_pid" 2>/dev/null || true
@@ -34,15 +32,13 @@ forward_signal() {
 
 # It reads the user's branding by itself, so the theme's has to be passed along.
 native() {
-  local branding sig completed status
+  local branding sig completed status child_pid="" pending_signal=""
   branding=$(omarchy-branding-file screensaver)
 
   if [[ $branding == */theme/unpacked/* && " ${options[*]} " != *" -i "* && " ${options[*]} " != *" --input"* ]]; then
     set -- "$@" --input "$branding"
   fi
 
-  child_pid=""
-  pending_signal=""
   for sig in HUP INT QUIT TERM; do
     trap "forward_signal $sig" "$sig"
   done
