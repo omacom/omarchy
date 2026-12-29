@@ -4,7 +4,7 @@ set -euo pipefail
 
 source "$(dirname "$0")/base-test.sh"
 
-unset "${!MISE_@}" XDG_DATA_HOME ROCM_PATH
+unset "${!MISE_@}" "${!__MISE_@}" XDG_DATA_HOME ROCM_PATH
 
 run_bootstrap() {
   local shell_bin="$1"
@@ -162,19 +162,46 @@ SH
 cat >"$init_bin/mise" <<'SH'
 #!/bin/bash
 echo "mise $*" >>"$OMARCHY_TEST_INIT_CALLS"
+esc_sq() {
+  local s="$1" sq="'" esc="'\\''"
+  printf "'%s'" "${s//"$sq"/$esc}"
+}
+shims_dir="${MISE_SHIMS_DIR:-${XDG_DATA_HOME:+$XDG_DATA_HOME/mise/shims}}"
+shims_dir="${shims_dir:-$OMARCHY_TEST_MISE_TOOL_BIN}"
 if [[ $1 == "activate" ]]; then
-  printf "export __MISE_ORIG_PATH='%s'\n" "$PATH"
-  printf "export PATH='%s:%s'\n" "$OMARCHY_TEST_MISE_TOOL_BIN" "$PATH"
+  printf 'export __MISE_ORIG_PATH=%s\n' "$(esc_sq "$PATH")"
+  if [[ :$PATH: == *":$shims_dir:"* ]]; then
+    if [[ $PATH == "$shims_dir":* || $PATH == "$shims_dir" ]]; then
+      printf 'export PATH=%s\n' "$(esc_sq "$PATH")"
+    else
+      p=":$PATH:"
+      p="${p//":$shims_dir:"/:}"
+      p="${p#:}"
+      p="${p%:}"
+      printf 'export PATH=%s\n' "$(esc_sq "$shims_dir${p:+:$p}")"
+    fi
+  else
+    printf 'export PATH=%s\n' "$(esc_sq "$shims_dir${PATH:+:$PATH}")"
+  fi
   cat <<'EOF'
 _mise_hook() {
   eval "$(mise hook-env -s bash "$@")"
 }
+if [[ "$(declare -p PROMPT_COMMAND 2>/dev/null)" == "declare -a"* ]]; then
+  PROMPT_COMMAND=(_mise_hook "${PROMPT_COMMAND[@]}")
+else
+  PROMPT_COMMAND="_mise_hook${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
+fi
 _mise_hook --force
 EOF
 elif [[ $1 == "hook-env" ]]; then
-  printf "export PATH='%s:%s'\n" "$OMARCHY_TEST_MISE_TOOL_BIN" "$PATH"
+  if [[ -n ${OMARCHY_TEST_MISE_HOOK_PREPEND-1} ]]; then
+    if [[ :$PATH: != *":$OMARCHY_TEST_MISE_TOOL_BIN:"* ]]; then
+      printf 'export PATH=%s\n' "$(esc_sq "$OMARCHY_TEST_MISE_TOOL_BIN${PATH:+:$PATH}")"
+    fi
+  fi
   if [[ -n ${OMARCHY_TEST_MISE_STARSHIP_CONFIG:-} ]]; then
-    printf "export STARSHIP_CONFIG='%s'\n" "$OMARCHY_TEST_MISE_STARSHIP_CONFIG"
+    printf 'export STARSHIP_CONFIG=%s\n' "$(esc_sq "$OMARCHY_TEST_MISE_STARSHIP_CONFIG")"
   fi
 fi
 SH
@@ -200,6 +227,131 @@ cd "$home"
   fail "subsequent interactive shell loads cached init scripts with baked PS2 and agent-accounts first on PATH"
 ! grep -q '^starship ' "$init_calls" || fail "cached starship init avoids re-executing starship (including time and continuation)" "$(<"$init_calls")"
 ! grep -q '^zoxide ' "$init_calls" || fail "cached zoxide init avoids re-executing zoxide" "$(<"$init_calls")"
+! grep -q '^mise activate' "$init_calls" || fail "cached mise init avoids re-executing mise activate" "$(<"$init_calls")"
+
+# Cached mise init preserves each shell's own PATH and __MISE_ORIG_PATH, and bypasses cache when __MISE_DIFF is set
+: >"$init_calls"
+extra_path_out=$(HOME="$home" TERM=xterm-256color XDG_CACHE_HOME="$init_cache" OMARCHY_PATH="$ROOT" \
+  STARSHIP_CONFIG="$starship_cfg" OMARCHY_TEST_MISE_TOOL_BIN="$tmpdir/mise-tool/bin" \
+  OMARCHY_TEST_INIT_CALLS="$init_calls" \
+  PATH="$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/extra/bin:$init_bin:/usr/bin" \
+  bash --norc -ic 'source "$OMARCHY_PATH/default/bash/init"; printf "%s|%s\n" "$__MISE_ORIG_PATH" "$PATH"' 2>/dev/null)
+[[ $extra_path_out == *":$tmpdir/extra/bin:"*"|"*":$tmpdir/extra/bin:"* ]] ||
+  fail "cached mise init preserves caller PATH and __MISE_ORIG_PATH" "$extra_path_out"
+! grep -q '^mise activate' "$init_calls" ||
+  fail "cached mise init serves different PATH without re-running mise activate" "$(<"$init_calls")"
+
+: >"$init_calls"
+__MISE_DIFF=active run_init >/dev/null
+grep -q '^mise activate bash$' "$init_calls" ||
+  fail "nested shell with __MISE_DIFF bypasses mise init cache" "$(<"$init_calls")"
+
+# Inherited __MISE_ORIG_PATH without __MISE_DIFF also bypasses mise init cache
+: >"$init_calls"
+__MISE_ORIG_PATH="/usr/bin" run_init >/dev/null
+grep -q '^mise activate bash$' "$init_calls" ||
+  fail "inherited __MISE_ORIG_PATH without __MISE_DIFF bypasses mise init cache" "$(<"$init_calls")"
+
+# Newline in PATH bypasses mise init cache cleanly without corrupting cache
+: >"$init_calls"
+nl_path=$'/tmp/bad\nline:'"$home/.local/state/omarchy/agent-accounts/bin:$init_bin:/usr/bin"
+nl_out=$(HOME="$home" TERM=xterm-256color XDG_CACHE_HOME="$init_cache" OMARCHY_PATH="$ROOT" \
+  STARSHIP_CONFIG="$starship_cfg" OMARCHY_TEST_MISE_TOOL_BIN="$tmpdir/mise-tool/bin" \
+  OMARCHY_TEST_INIT_CALLS="$init_calls" PATH="$nl_path" \
+  bash --norc -ic 'source "$OMARCHY_PATH/default/bash/init"; printf "%s" "${__MISE_ORIG_PATH:-}"' 2>/dev/null)
+[[ $nl_out == "$nl_path" ]] ||
+  fail "newline in PATH preserves __MISE_ORIG_PATH on bypass" "$nl_out"
+grep -q '^mise activate bash$' "$init_calls" ||
+  fail "newline in PATH bypasses mise init cache" "$(<"$init_calls")"
+
+# Project-local mise.toml in PWD or ancestor directory bypasses global mise cache
+local_proj="$tmpdir/local-proj/sub"
+mkdir -p "$local_proj"
+printf '[tools]\n' >"$tmpdir/local-proj/mise.toml"
+: >"$init_calls"
+(cd "$local_proj" && run_init >/dev/null)
+grep -q '^mise activate bash$' "$init_calls" ||
+  fail "project-local mise.toml in ancestor directory bypasses mise init cache" "$(<"$init_calls")"
+
+# Shell 1 populating cache with shims already first on PATH -> Shell 2 without shims (and vice-versa)
+shims_cache="$tmpdir/shims-cache"
+shims_dir="$tmpdir/shims-test/bin"
+mkdir -p "$shims_dir"
+: >"$init_calls"
+s1_path=$(HOME="$home" XDG_CACHE_HOME="$shims_cache" OMARCHY_PATH="$ROOT" \
+  MISE_SHIMS_DIR="$shims_dir" OMARCHY_TEST_MISE_TOOL_BIN="$tmpdir/mise-tool/bin" \
+  OMARCHY_TEST_MISE_HOOK_PREPEND="" OMARCHY_TEST_INIT_CALLS="$init_calls" \
+  PATH="$shims_dir:$init_bin:/usr/bin" \
+  bash --norc -c 'source "$OMARCHY_PATH/default/bash/init"; printf "%s\n" "$PATH"' 2>/dev/null)
+grep -q '^mise activate bash$' "$init_calls" ||
+  fail "shell 1 populates mise cache when shims are already first on PATH" "$(<"$init_calls")"
+[[ $s1_path == "$home/.local/state/omarchy/agent-accounts/bin:$shims_dir:$init_bin:/usr/bin" ]] ||
+  fail "shell 1 does not duplicate shims already first on PATH" "$s1_path"
+
+: >"$init_calls"
+s2_path=$(HOME="$home" XDG_CACHE_HOME="$shims_cache" OMARCHY_PATH="$ROOT" \
+  MISE_SHIMS_DIR="$shims_dir" OMARCHY_TEST_MISE_TOOL_BIN="$tmpdir/mise-tool/bin" \
+  OMARCHY_TEST_MISE_HOOK_PREPEND="" OMARCHY_TEST_INIT_CALLS="$init_calls" \
+  PATH="$init_bin:/usr/bin" \
+  bash --norc -c 'source "$OMARCHY_PATH/default/bash/init"; printf "%s\n" "$PATH"' 2>/dev/null)
+! grep -q '^mise activate' "$init_calls" ||
+  fail "shell 2 reuses mise cache populated by shell 1" "$(<"$init_calls")"
+[[ $s2_path == "$home/.local/state/omarchy/agent-accounts/bin:$shims_dir:$init_bin:/usr/bin" ]] ||
+  fail "shell 2 without shims still receives shims from cache populated by shell 1" "$s2_path"
+
+rm -rf "$shims_cache"
+: >"$init_calls"
+s3_path=$(HOME="$home" XDG_CACHE_HOME="$shims_cache" OMARCHY_PATH="$ROOT" \
+  MISE_SHIMS_DIR="$shims_dir" OMARCHY_TEST_MISE_TOOL_BIN="$tmpdir/mise-tool/bin" \
+  OMARCHY_TEST_MISE_HOOK_PREPEND="" OMARCHY_TEST_INIT_CALLS="$init_calls" \
+  PATH="$init_bin:/usr/bin" \
+  bash --norc -c 'source "$OMARCHY_PATH/default/bash/init"; printf "%s\n" "$PATH"' 2>/dev/null)
+[[ $s3_path == "$home/.local/state/omarchy/agent-accounts/bin:$shims_dir:$init_bin:/usr/bin" ]] ||
+  fail "shell 3 without shims populates cache cleanly" "$s3_path"
+: >"$init_calls"
+s4_path=$(HOME="$home" XDG_CACHE_HOME="$shims_cache" OMARCHY_PATH="$ROOT" \
+  MISE_SHIMS_DIR="$shims_dir" OMARCHY_TEST_MISE_TOOL_BIN="$tmpdir/mise-tool/bin" \
+  OMARCHY_TEST_MISE_HOOK_PREPEND="" OMARCHY_TEST_INIT_CALLS="$init_calls" \
+  PATH="$init_bin:$shims_dir:/usr/bin" \
+  bash --norc -c 'source "$OMARCHY_PATH/default/bash/init"; printf "%s\n" "$PATH"' 2>/dev/null)
+! grep -q '^mise activate' "$init_calls" ||
+  fail "shell 4 with shims already on PATH reuses mise cache" "$(<"$init_calls")"
+[[ $s4_path == "$home/.local/state/omarchy/agent-accounts/bin:$shims_dir:$init_bin:/usr/bin" ]] ||
+  fail "shell 4 deduplicates existing shims entry without duplicating it" "$s4_path"
+
+# Single quote and space in caller PATH, XDG_DATA_HOME, and MISE_SHIMS_DIR
+sq_cache="$tmpdir/sq-cache"
+sq_caller_bin="$tmpdir/caller's dir/bin"
+sq_data_home="$tmpdir/data's home"
+sq_shims_dir="$tmpdir/shims's dir/bin"
+mkdir -p "$sq_caller_bin" "$sq_data_home/mise/shims" "$sq_shims_dir"
+: >"$init_calls"
+sq_xdg_out=$(HOME="$home" XDG_CACHE_HOME="$sq_cache" XDG_DATA_HOME="$sq_data_home" OMARCHY_PATH="$ROOT" \
+  OMARCHY_TEST_MISE_TOOL_BIN="$tmpdir/mise-tool/bin" OMARCHY_TEST_MISE_HOOK_PREPEND="" \
+  OMARCHY_TEST_INIT_CALLS="$init_calls" PATH="$sq_caller_bin:$init_bin:/usr/bin" \
+  bash --norc -c 'source "$OMARCHY_PATH/default/bash/init"; printf "%s|%s\n" "$__MISE_ORIG_PATH" "$PATH"' 2>/dev/null)
+[[ $sq_xdg_out == "$sq_caller_bin:$init_bin:/usr/bin|$home/.local/state/omarchy/agent-accounts/bin:$sq_data_home/mise/shims:$sq_caller_bin:$init_bin:/usr/bin" ]] ||
+  fail "single quote and space in caller PATH and XDG_DATA_HOME are preserved cleanly" "$sq_xdg_out"
+: >"$init_calls"
+sq_shims_out=$(HOME="$home" XDG_CACHE_HOME="$sq_cache" XDG_DATA_HOME="$sq_data_home" \
+  MISE_SHIMS_DIR="$sq_shims_dir" OMARCHY_PATH="$ROOT" \
+  OMARCHY_TEST_MISE_TOOL_BIN="$tmpdir/mise-tool/bin" OMARCHY_TEST_MISE_HOOK_PREPEND="" \
+  OMARCHY_TEST_INIT_CALLS="$init_calls" PATH="$sq_caller_bin:$init_bin:/usr/bin" \
+  bash --norc -c 'source "$OMARCHY_PATH/default/bash/init"; printf "%s|%s\n" "$__MISE_ORIG_PATH" "$PATH"' 2>/dev/null)
+grep -q '^mise activate bash$' "$init_calls" ||
+  fail "changing MISE_SHIMS_DIR invalidates mise init cache" "$(<"$init_calls")"
+[[ $sq_shims_out == "$sq_caller_bin:$init_bin:/usr/bin|$home/.local/state/omarchy/agent-accounts/bin:$sq_shims_dir:$sq_caller_bin:$init_bin:/usr/bin" ]] ||
+  fail "single quote and space in MISE_SHIMS_DIR are preserved cleanly" "$sq_shims_out"
+: >"$init_calls"
+sq_shims_hit=$(HOME="$home" XDG_CACHE_HOME="$sq_cache" XDG_DATA_HOME="$sq_data_home" \
+  MISE_SHIMS_DIR="$sq_shims_dir" OMARCHY_PATH="$ROOT" \
+  OMARCHY_TEST_MISE_TOOL_BIN="$tmpdir/mise-tool/bin" OMARCHY_TEST_MISE_HOOK_PREPEND="" \
+  OMARCHY_TEST_INIT_CALLS="$init_calls" PATH="$sq_shims_dir:$sq_caller_bin:$init_bin:/usr/bin" \
+  bash --norc -c 'source "$OMARCHY_PATH/default/bash/init"; printf "%s\n" "$PATH"' 2>/dev/null)
+! grep -q '^mise activate' "$init_calls" ||
+  fail "cached mise init with single quote and space in MISE_SHIMS_DIR hits cache" "$(<"$init_calls")"
+[[ $sq_shims_hit == "$home/.local/state/omarchy/agent-accounts/bin:$sq_shims_dir:$sq_caller_bin:$init_bin:/usr/bin" ]] ||
+  fail "cached mise init deduplicates single-quoted MISE_SHIMS_DIR on PATH" "$sq_shims_hit"
 
 # Verify PS0/preexec/precmd timing uses EPOCHREALTIME (dot or comma decimal) without calling starship time
 : >"$init_calls"
@@ -259,12 +411,36 @@ for dyn_line in 'continuation_prompt = "$directory> "' '"continuation_prompt" = 
     fail "dynamic continuation_prompt ($dyn_line) is evaluated live per shell" "$out_dyn_a | $out_dyn_b"
 done
 
-# Non-interactive shell with set -e completes init cleanly
+# Non-interactive shell with set -eu completes init cleanly with unset or uninitialized-array PROMPT_COMMAND
 errexit_out=$(HOME="$home" XDG_CACHE_HOME="$init_cache" OMARCHY_PATH="$ROOT" \
   OMARCHY_TEST_MISE_TOOL_BIN="$tmpdir/mise-tool/bin" OMARCHY_TEST_INIT_CALLS="$init_calls" \
   PATH="$home/.local/state/omarchy/agent-accounts/bin:$init_bin:/usr/bin" \
-  bash -ec 'source "$OMARCHY_PATH/default/bash/init"; echo reached' 2>/dev/null)
-[[ $errexit_out == "reached" ]] || fail "init succeeds under set -e in non-interactive shells" "$errexit_out"
+  bash -euc 'unset PROMPT_COMMAND; source "$OMARCHY_PATH/default/bash/init"; printf "unset:%s\n" "$PROMPT_COMMAND"' 2>/dev/null)
+[[ $errexit_out == "unset:_mise_hook" ]] ||
+  fail "init succeeds under set -eu with unset PROMPT_COMMAND" "$errexit_out"
+
+nounset_arr_out=$(HOME="$home" XDG_CACHE_HOME="$init_cache" OMARCHY_PATH="$ROOT" \
+  OMARCHY_TEST_MISE_TOOL_BIN="$tmpdir/mise-tool/bin" OMARCHY_TEST_INIT_CALLS="$init_calls" \
+  PATH="$home/.local/state/omarchy/agent-accounts/bin:$init_bin:/usr/bin" \
+  bash -euc 'unset PROMPT_COMMAND; declare -a PROMPT_COMMAND; source "$OMARCHY_PATH/default/bash/init"; printf "array:%s\n" "${PROMPT_COMMAND[0]}"' 2>/dev/null)
+[[ $nounset_arr_out == "array:_mise_hook" ]] ||
+  fail "init succeeds under set -eu with uninitialized declare -a PROMPT_COMMAND" "$nounset_arr_out"
+
+# Interactive shell with set -e + inherit_errexit survives when PROMPT_COMMAND is unset and optional tools are absent
+inherit_errexit_out=$(HOME="$home" XDG_CACHE_HOME="$init_cache" OMARCHY_PATH="$ROOT" \
+  "$BASH" --norc -ic 'set -e; shopt -s inherit_errexit; unset PROMPT_COMMAND; PATH=/usr/bin:/bin; source "$OMARCHY_PATH/default/bash/init"; echo OK' 2>/dev/null)
+[[ $inherit_errexit_out == "OK" ]] ||
+  fail "init succeeds under set -e and inherit_errexit with unset PROMPT_COMMAND and absent tools" "$inherit_errexit_out"
+pass "init succeeds under set -e and inherit_errexit with unset PROMPT_COMMAND and absent tools"
+
+# Interactive shell with set -e + inherit_errexit also survives cached mise PROMPT_COMMAND check when PROMPT_COMMAND is unset
+inherit_errexit_mise_out=$(HOME="$home" XDG_CACHE_HOME="$init_cache" OMARCHY_PATH="$ROOT" \
+  OMARCHY_TEST_MISE_TOOL_BIN="$tmpdir/mise-tool/bin" OMARCHY_TEST_INIT_CALLS="$init_calls" \
+  PATH="$home/.local/state/omarchy/agent-accounts/bin:$init_bin:/usr/bin" \
+  "$BASH" --norc -ic 'set -e; shopt -s inherit_errexit; unset PROMPT_COMMAND; source "$OMARCHY_PATH/default/bash/init"; echo OK' 2>/dev/null)
+[[ $inherit_errexit_mise_out == "OK" ]] ||
+  fail "init succeeds under set -e and inherit_errexit with mise active and unset PROMPT_COMMAND" "$inherit_errexit_mise_out"
+pass "init succeeds under set -e and inherit_errexit with mise active and unset PROMPT_COMMAND"
 
 cat >"$init_bin/starship" <<'SH'
 #!/bin/bash
@@ -274,7 +450,23 @@ SH
 chmod +x "$init_bin/starship"
 touch -d "2020-01-01 00:00:00" "$init_bin/starship"
 [[ $(run_init) == "v2:v1:"* ]] || fail "replacement starship binary with older timestamp invalidates its cached init script" "$(run_init)"
-pass "starship (zero-fork time + PS2) and zoxide init scripts cache across shells, invalidate on changes, and mise keeps agent-accounts first on PATH"
+
+cat >"$init_bin/mise" <<'SH'
+#!/bin/bash
+echo "mise $*" >>"$OMARCHY_TEST_INIT_CALLS"
+if [[ $1 == "activate" ]]; then
+  echo 'OMARCHY_TEST_MISE=v2'
+fi
+SH
+chmod +x "$init_bin/mise"
+touch -d "2020-01-01 00:00:00" "$init_bin/mise"
+mise_v2_out=$(HOME="$home" TERM=xterm-256color XDG_CACHE_HOME="$init_cache" OMARCHY_PATH="$ROOT" \
+  STARSHIP_CONFIG="$starship_cfg" OMARCHY_TEST_MISE_TOOL_BIN="$tmpdir/mise-tool/bin" \
+  OMARCHY_TEST_INIT_CALLS="$init_calls" PATH="$home/.local/state/omarchy/agent-accounts/bin:$init_bin:/usr/bin" \
+  bash --norc -ic 'source "$OMARCHY_PATH/default/bash/init"; printf "%s" "${OMARCHY_TEST_MISE:-}"' 2>/dev/null)
+[[ $mise_v2_out == "v2" ]] ||
+  fail "replacement mise binary with older timestamp invalidates its cached init script" "$mise_v2_out"
+pass "mise, starship (zero-fork time + PS2), and zoxide init scripts cache across shells, invalidate on changes, and keep agent-accounts first on PATH"
 
 if [[ -f /usr/share/bash-completion/bash_completion ]]; then
   TERM=xterm-256color OMARCHY_PATH="$ROOT" bash --norc -ic '
