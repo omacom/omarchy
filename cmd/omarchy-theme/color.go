@@ -285,6 +285,45 @@ var semanticToAnsi = [][2]string{
 	{"color15", "bright_foreground"},
 }
 
+// contrastRatio is the WCAG contrast of two #rrggbb colors, from 1 to 21.
+func contrastRatio(a, b string) float64 {
+	luminance := func(hex string) float64 {
+		linear := func(channel int) float64 {
+			v := float64(channel) / 255
+			if v <= 0.04045 {
+				return v / 12.92
+			}
+			return math.Pow((v+0.055)/1.055, 2.4)
+		}
+		r, g, b := parseHexRGB(hex)
+		return 0.2126*linear(r) + 0.7152*linear(g) + 0.0722*linear(b)
+	}
+	la, lb := luminance(a), luminance(b)
+	return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+}
+
+// readableOn returns text while it can be told from fill, else the choice that
+// stands out most. A theme that sets only one of the two leaves the other to a
+// default that can land right next to it, as older Aether exports do.
+func readableOn(fill, text string, choices ...string) string {
+	if !reHashHex6.MatchString(fill) || !reHashHex6.MatchString(text) {
+		return text
+	}
+	best := contrastRatio(fill, text)
+	if best >= 2 {
+		return text
+	}
+	for _, choice := range choices {
+		if !reHashHex6.MatchString(choice) {
+			continue
+		}
+		if ratio := contrastRatio(fill, choice); ratio > best {
+			best, text = ratio, choice
+		}
+	}
+	return text
+}
+
 // resolveColors applies the full alias/fallback/shade/mode cascade in place.
 func resolveColors(c map[string]string, colorsDir string) {
 	alias := func(key, fallback string) {
@@ -296,6 +335,8 @@ func resolveColors(c map[string]string, colorsDir string) {
 	for _, pair := range legacyPaletteAliases {
 		alias(pair[0], pair[1])
 	}
+
+	ownSelectionPair := c["selection_background"] != "" && c["selection_foreground"] != ""
 
 	alias("background", "color0")
 	alias("foreground", "color7")
@@ -336,6 +377,9 @@ func resolveColors(c map[string]string, colorsDir string) {
 	}
 	if c["selection_foreground"] == "" {
 		c["selection_foreground"] = c["bright_foreground"]
+	}
+	if !ownSelectionPair {
+		c["selection_foreground"] = readableOn(c["selection_background"], c["selection_foreground"], c["bright_foreground"], c["foreground"], c["background"])
 	}
 	if c["orange"] == "" {
 		c["orange"] = c["yellow"]
