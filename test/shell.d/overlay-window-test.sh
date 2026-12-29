@@ -16,8 +16,10 @@ assert(!isVisible(true, true, true), 'remapping temporarily unmaps the overlay')
 assert(!isVisible(true, false, false), 'zero connected outputs keeps the overlay unmapped')
 assert(!isVisible(false, false, true), 'hidden overlay stays unmapped')
 
-const isRealScreenBody = /function isRealScreen\(candidate\) \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const utilQml = read('shell/Commons/Util.qml')
+const isRealScreenBody = /function isRealScreen\(candidate\) \{([\s\S]*?)\n  \}/.exec(utilQml)[1]
 const isRealScreen = new Function('candidate', isRealScreenBody)
+const Commons = { Util: { isRealScreen } }
 const screen = { name: 'eDP-1', width: 1200, height: 750 }
 const placeholder = { name: '', width: 0, height: 0 }
 const fallbackOutput = { name: 'FALLBACK', width: 1920, height: 1080 }
@@ -26,30 +28,30 @@ assert(!isRealScreen(placeholder) && !isRealScreen(null), 'placeholder and null 
 assert(!isRealScreen(fallbackOutput), 'synthetic FALLBACK output is ignored')
 
 const targetScreenBody = /readonly property var targetScreen: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
-const computeTargetScreen = new Function('shown', 'remapping', 'screen', 'Quickshell', 'isRealScreen', targetScreenBody)
+const computeTargetScreen = new Function('shown', 'remapping', 'screen', 'Quickshell', 'Commons', targetScreenBody)
 let danglingReads = 0
 const danglingScreen = {
   get name() { danglingReads++; return 'DP-1' },
   get width() { danglingReads++; return 1920 },
   get height() { danglingReads++; return 1080 },
 }
-assertEqual(computeTargetScreen(true, false, danglingScreen, { screens: [screen] }, isRealScreen), null,
+assertEqual(computeTargetScreen(true, false, danglingScreen, { screens: [screen] }, Commons), null,
   'removed screen is rejected before touching its properties')
 assertEqual(danglingReads, 0, 'dangling screen properties are never dereferenced')
-assertEqual(computeTargetScreen(true, false, screen, { screens: [screen] }, isRealScreen), screen,
+assertEqual(computeTargetScreen(true, false, screen, { screens: [screen] }, Commons), screen,
   'live compositor screen is exposed as targetScreen')
-assertEqual(computeTargetScreen(false, false, screen, { screens: [screen] }, isRealScreen), null,
+assertEqual(computeTargetScreen(false, false, screen, { screens: [screen] }, Commons), null,
   'closing clears targetScreen')
-assertEqual(computeTargetScreen(true, true, screen, { screens: [screen] }, isRealScreen), null,
+assertEqual(computeTargetScreen(true, true, screen, { screens: [screen] }, Commons), null,
   'remapping clears targetScreen so callers reset screen-dependent layout')
 
 const hasLiveScreenBody = /readonly property bool hasLiveScreen: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
-const computeHasLiveScreen = new Function('Quickshell', 'isRealScreen', hasLiveScreenBody)
-assert(computeHasLiveScreen({ screens: [placeholder, fallbackOutput, screen] }, isRealScreen),
+const computeHasLiveScreen = new Function('Quickshell', 'Commons', hasLiveScreenBody)
+assert(computeHasLiveScreen({ screens: [placeholder, fallbackOutput, screen] }, Commons),
   'hasLiveScreen ignores placeholder and FALLBACK screens when a real screen exists')
-assert(!computeHasLiveScreen({ screens: [placeholder, fallbackOutput] }, isRealScreen),
+assert(!computeHasLiveScreen({ screens: [placeholder, fallbackOutput] }, Commons),
   'hasLiveScreen is false when only placeholder or FALLBACK screens exist')
-assert(!computeHasLiveScreen({ screens: [] }, isRealScreen),
+assert(!computeHasLiveScreen({ screens: [] }, Commons),
   'hasLiveScreen is false when no screens exist')
 
 const surfaceExpression = /readonly property bool surfaceReady: ([^\n]*(?:\n    &&[^\n]*)*)/.exec(overlay)[1]
@@ -371,17 +373,13 @@ for (const file of overlayFiles) {
   assert(namespace && unanimated.includes(namespace[1]), `${file} is exempt from Hyprland's layer animation`)
 }
 
-// Util.realScreens filters Qt's placeholder screen and Hyprland's FALLBACK
-// output so per-output Variants never bind layer-shell surfaces to them.
-const utilQml = read('shell/Commons/Util.qml')
-const utilIsRealBody = /function isRealScreen\(candidate\) \{([\s\S]*?)\n  \}/.exec(utilQml)[1]
 const utilRealScreensBody = /function realScreens\(screens\) \{([\s\S]*?)\n  \}/.exec(utilQml)[1]
-const utilIsRealScreen = new Function('candidate', utilIsRealBody)
 const utilRealScreens = new Function('screens', 'isRealScreen', utilRealScreensBody)
-const realList = utilRealScreens([placeholder, fallbackOutput, screen, null], utilIsRealScreen)
+const Util = { realScreens: list => utilRealScreens(list, isRealScreen) }
+const realList = Util.realScreens([placeholder, fallbackOutput, screen, null])
 assertEqual(realList.length, 1, 'Util.realScreens keeps only real outputs')
 assertEqual(realList[0], screen, 'Util.realScreens preserves the real screen object')
-assertEqual(utilRealScreens([placeholder, fallbackOutput], utilIsRealScreen).length, 0,
+assertEqual(Util.realScreens([placeholder, fallbackOutput]).length, 0,
   'Util.realScreens returns empty when only placeholder or FALLBACK outputs exist')
 
 // Lock realScreenCount excludes placeholder and FALLBACK outputs.
@@ -391,7 +389,7 @@ const lockRealScreenCount = new Function('Quickshell', 'Util', realScreenCountBo
 assertEqual(
   lockRealScreenCount(
     { screens: [placeholder, fallbackOutput, screen] },
-    { realScreens: (list) => utilRealScreens(list, utilIsRealScreen) }
+    Util
   ),
   1,
   'lock realScreenCount ignores placeholder and FALLBACK outputs'
@@ -407,7 +405,7 @@ const shutdownResult = startFade(
   true,
   false,
   { screens: [placeholder, fallbackOutput, screen] },
-  { realScreens: (list) => utilRealScreens(list, utilIsRealScreen) },
+  Util,
   { instances: [{ imageReady: true }] },
   { duration: 400, restart() { shutdownFaded = true } },
   0

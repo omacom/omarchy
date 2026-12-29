@@ -183,12 +183,7 @@ QtObject {
   }
 
   function realScreens(screens) {
-    var list = screens || []
-    var out = []
-    for (var i = 0; i < list.length; i++) {
-      if (isRealScreen(list[i])) out.push(list[i])
-    }
-    return out
+    return (screens || []).filter(isRealScreen)
   }
 
   function canonicalWidgetId(id) {

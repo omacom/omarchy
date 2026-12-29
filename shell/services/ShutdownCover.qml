@@ -91,8 +91,7 @@ Item {
 
   function startFadeIfReady() {
     if (!active || fadeStarted) return
-    var realScreens = Util.realScreens(Quickshell.screens)
-    if (realScreens.length > 0 && covers.instances.length < realScreens.length) return
+    if (covers.instances.length < Util.realScreens(Quickshell.screens).length) return
     for (var i = 0; i < covers.instances.length; i++) {
       if (!covers.instances[i].imageReady) return
     }

@@ -872,6 +872,56 @@ for _ in {1..80}; do
   sleep 0.1
 done
 
+# Only the nested compositor and the disposable CI VM can lose their sole output.
+check_output_cycle() {
+  local output
+  output=$(hyprctl -j monitors | jq -r 'if length == 1 then .[0].name else "" end')
+  if [[ $output == "HEADLESS-1" && ${OMARCHY_TEST_HEADLESS_ACTIVE:-0} == "1" ]]; then
+    restore_output() { hyprctl output create headless HEADLESS-1 >/dev/null; }
+    remove_output() { hyprctl output remove HEADLESS-1 >/dev/null; }
+  elif [[ $output == "Virtual-1" && ${OMARCHY_TEST_USE_LIVE_COMPOSITOR:-0} == "1" ]]; then
+    restore_output() { hyprctl reload >/dev/null; }
+    remove_output() { hyprctl eval 'hl.monitor({ output = "Virtual-1", disabled = true })' >/dev/null; }
+  else
+    skip "zero-output transition requires a single nested or VM output"
+    return
+  fi
+
+  (
+    trap restore_output EXIT
+    remove_output
+    for _ in {1..60}; do
+      # The shell can notice output loss before the compositor retires its surfaces.
+      if scratch_ipc lock status | jq -e '.realScreens == 0' >/dev/null &&
+         hyprctl -j layers | jq -e --argjson pid "$SCRATCH_PID" '
+           .FALLBACK.levels | type == "object" and all(.[][]; .pid != $pid or (.namespace | startswith("omarchy-") | not))
+         ' >/dev/null; then
+        exit 0
+      fi
+      sleep 0.1
+    done
+    fail_with_log "shell sees zero real outputs and leaves no surfaces on FALLBACK"
+  )
+
+  local restored=0
+  for _ in {1..60}; do
+    if hyprctl -j layers | jq -e --arg output "$output" --argjson pid "$SCRATCH_PID" '
+      [.[$output].levels[][]? | select(.pid == $pid and .alpha == 1) | .namespace] as $layers
+      | (["omarchy-background", "omarchy-bar", "omarchy-notifications"] - $layers) == []
+    ' >/dev/null; then
+      restored=1
+      break
+    fi
+    sleep 0.1
+  done
+  (( restored )) || fail_with_log "layer surfaces return at alpha 1 on $output"
+  if grep -q 'Layershell screen does not correspond to a real screen' "$SCRATCH_LOG"; then
+    fail_with_log "shell logs no placeholder layer-shell warnings during the smoke test"
+  fi
+  pass "zero-output transition skips FALLBACK and restores layers cleanly"
+}
+check_output_cycle
+
 # Run the replacement-bar probes last: switching bar loaders can transiently
 # leave bar-aware panels without a visual host, which should not add noise to
 # the default-bar assertions above.
@@ -997,47 +1047,3 @@ jq -e '.currentAllowed == false and .retainedAllowed == false' \
   fail_with_log "cached plugin facades revoke capabilities removed from the manifest"
 }
 pass "manifest reload revokes cached facade capabilities"
-
-# Removing the sole output leaves Qt with a placeholder screen and Hyprland with
-# a synthetic FALLBACK output. Per-output layer-shell surfaces must stay absent
-# on FALLBACK, log no invalid-screen warning, and return at alpha 1 when the
-# output comes back.
-if hyprctl -j monitors 2>/dev/null | jq -e 'length == 1 and .[0].name == "HEADLESS-1"' >/dev/null 2>&1; then
-  hyprctl output remove HEADLESS-1 >/dev/null
-  fallback_layers=""
-  for _ in {1..40}; do
-    layers_out=$(hyprctl layers 2>/dev/null || true)
-    if [[ $layers_out == *"Monitor FALLBACK:"* ]]; then
-      sleep 0.3
-      fallback_layers=$(hyprctl layers 2>/dev/null || true)
-      break
-    fi
-    sleep 0.05
-  done
-  hyprctl output create headless HEADLESS-1 >/dev/null
-
-  fallback_omarchy=$(awk '/^Monitor FALLBACK:/{in_fb=1; next} /^Monitor /{in_fb=0} in_fb && /namespace: omarchy-/' <<<"$fallback_layers")
-  [[ -n $fallback_layers ]] || fail_with_log "compositor created FALLBACK output when HEADLESS-1 was removed"
-  [[ -z $fallback_omarchy ]] || fail_with_log "zero-output transition created no omarchy layer surfaces on FALLBACK ($fallback_omarchy)"
-
-  restored_ok=0
-  for _ in {1..60}; do
-    layers_out=$(hyprctl layers 2>/dev/null || true)
-    head_layers=$(awk '/^Monitor HEADLESS-1:/{in_h=1; next} /^Monitor /{in_h=0} in_h' <<<"$layers_out")
-    if [[ $head_layers == *"a: 1, namespace: omarchy-background"* ]] &&
-       [[ $head_layers == *"a: 1, namespace: omarchy-bar,"* ]] &&
-       [[ $head_layers == *"a: 1, namespace: omarchy-notifications,"* ]]; then
-      restored_ok=1
-      break
-    fi
-    kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited during zero-output cycle"
-    sleep 0.1
-  done
-  (( restored_ok )) || fail_with_log "layer surfaces return at alpha 1 when HEADLESS-1 comes back"
-
-  if grep -q 'Layershell screen does not correspond to a real screen' "$SCRATCH_LOG"; then
-    grep 'Layershell screen does not correspond to a real screen' "$SCRATCH_LOG" >&2
-    fail_with_log "zero-output transition logs no placeholder layer-shell warnings"
-  fi
-  pass "zero-output transition skips FALLBACK and restores layers cleanly"
-fi
