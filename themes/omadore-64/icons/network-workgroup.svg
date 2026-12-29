@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Network</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M1 0h9v1h-9zM0 1h1v6h-1zM10 1h1v7h-1zM2 2h7v1h-7zM2 3h1v3h-1zM8 3h1v3h-1zM3 5h5v1h-5zM1 7h4v1h-4zM6 7h4v1h-4zM11 7h6v1h-6zM4 8h1v5h-1zM6 8h2v4h-2zM17 8h1v6h-1zM9 9h7v1h-7zM9 10h1v2h-1zM15 10h1v3h-1zM10 12h5v1h-5zM5 13h3v1h-3zM8 14h2v1h-2zM15 14h2v1h-2zM7 15h1v1h-1zM17 15h1v1h-1zM8 16h9v1h-9z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M1 1h9v1h-9zM1 2h1v5h-1zM9 2h1v5h-1zM5 4h1v1h-1zM2 6h7v1h-7zM8 8h9v1h-9zM8 9h1v3h-1zM16 9h1v5h-1zM12 11h1v1h-1zM9 12h1v2h-1zM8 13h1v1h-1zM10 13h6v1h-6zM10 14h5v2h-5zM8 15h2v1h-2zM15 15h2v1h-2z"/>
+  <path fill="#959595" stroke="#959595" stroke-width=".06" d="M3 3h5v1h-5zM3 4h1v1h-1zM6 4h2v1h-2zM10 10h5v1h-5zM10 11h1v1h-1zM13 11h2v1h-2z"/>
+  <path fill="#d5df7c" stroke="#d5df7c" stroke-width=".06" d="M4 4h1v1h-1zM5 7h1v6h-1zM11 11h1v1h-1zM6 12h3v1h-3z"/>
+</svg>

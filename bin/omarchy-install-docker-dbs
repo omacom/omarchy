@@ -3,11 +3,21 @@
 # omarchy:summary=Install one of the supported databases in a Docker container with the suitable development options.
 
 options=("MySQL" "PostgreSQL" "Redis" "MongoDB" "MariaDB" "MSSQL")
+usage="Usage: omarchy-install-docker-dbs [MySQL|PostgreSQL|Redis|MongoDB|MariaDB|MSSQL]..."
 
 if (( $# == 0 )); then
   choices=$(printf "%s\n" "${options[@]}" | gum choose --header "$(omarchy-i18n docker.selectDatabase)") || exit 130
+elif (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "$usage"
+  exit 0
 else
-  choices="$@"
+  for db in "$@"; do
+    case ${db,,} in
+    mysql | postgresql | redis | mongodb | mariadb | mssql) ;;
+    *) echo "$usage" >&2; exit 1 ;;
+    esac
+  done
+  choices="$*"
 fi
 
 if [[ -n $choices ]]; then
