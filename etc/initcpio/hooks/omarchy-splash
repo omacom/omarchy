@@ -51,7 +51,7 @@ run_hook() {
   fi
   # The theme's picture for the wordmark's place, which the splash checks.
   if [ -r /.extra/global_credentials/omarchy-splash-picture.cred ]; then
-    head -c 65536 /.extra/global_credentials/omarchy-splash-picture.cred >"$run/picture"
+    head -c 524288 /.extra/global_credentials/omarchy-splash-picture.cred >"$run/picture"
   fi
 
   /usr/lib/omarchy-splash/session </dev/null >"$run/session.log" 2>&1 &
