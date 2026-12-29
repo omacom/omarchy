@@ -177,6 +177,7 @@ esp_partuuid() {
 
 # The NVRAM entry whose loader is on this ESP at the given path.
 boot_entry_for() {
+  local -x LC_ALL=C
   local path=$1 partuuid
   partuuid=$(esp_partuuid) || return 0
   # Through ENVIRON: awk -v would read the backslashes in the path as escapes.
@@ -198,6 +199,7 @@ started_by_systemd_boot() {
 # trial and post-reboot promoted confirmation when firmware leaves BootCurrent
 # stale (observed as 0000 on Dell XPS 16 BIOS 1.12.0).
 started_our_loader() {
+  local LC_ALL=C
   local partuuid loader_partuuid image expected
   partuuid=$(esp_partuuid) || return 1
   [[ $partuuid =~ ^[0-9a-fA-F-]+$ ]] || return 1
