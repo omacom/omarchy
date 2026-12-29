@@ -456,13 +456,23 @@ if HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.bluetooth br
 fi
 pass "bar set rejects multiple JSON values"
 
-for label in -h --help; do
+for args in "--section center format" "omarchy.clock --section center" \
+  "omarchy.clock format --json" "omarchy.clock format --json --section center" \
+  "omarchy.clock format --section"; do
+  read -r -a argv <<<"$args"
+  if HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set "${argv[@]}" 2>/dev/null; then
+    fail "bar set accepted a flag as a positional argument" "$args"
+  fi
+done
+pass "bar set rejects options in place of missing arguments"
+
+for label in -h --help "-- Work --"; do
   HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.menu label "$label"
   grep -Fqx "shell setBarWidget omarchy.menu label \"$label\" {}" \
     "$TMPDIR/home/.local/state/omarchy/shell-ipc-calls" ||
     fail "bar set preserves $label as a value"
 done
-pass "bar set preserves -h and --help as values"
+pass "bar set preserves help flags and labels starting with -- as values"
 
 mock_bin="$TMPDIR/mock-bin"
 mkdir -p "$mock_bin"

@@ -426,9 +426,14 @@ cmd_set() {
   local id="${1:-}"
   local key="${2:-}"
   local value="${3:-}"
-  [[ -n $id ]] || fail "set requires a widget id"
-  [[ -n $key ]] || fail "set requires a setting key"
+  [[ -n $id && $id != --* ]] || fail "set requires a widget id"
+  [[ -n $key && $key != --* ]] || fail "set requires a setting key"
   (( $# >= 3 )) || fail "set requires a value"
+  case "$value" in
+    --json | --section | --index | --before | --after | --from-section | --from-index)
+      fail "set requires a value"
+      ;;
+  esac
   shift 3
 
   local value_is_json="false"
