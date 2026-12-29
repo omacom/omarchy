@@ -158,26 +158,18 @@ grep -Fq "$data/applications/t3code.desktop" "$tmp_dir/error" && ! grep -qx inst
   fail "T3 Code install reports the conflicting launcher before installing anything"
 pass "T3 Code install keeps another installation's launcher and icons"
 
-test_t3_migration() (
-  export PATH="$tmp_dir/bin:$ROOT/bin:$PATH" XDG_DATA_HOME="$data"
-  mkdir -p "$HOME/.t3"
-  printf '#!/bin/bash\n[[ $1 == t3code-bin ]]\n' >"$tmp_dir/bin/omarchy-pkg-present"
-  chmod +x "$tmp_dir/bin/omarchy-pkg-present"
-  : >"$TEST_LOG"
-  bash -euo pipefail "$ROOT/migrations/1792345511.sh" >"$tmp_dir/migration" 2>&1 ||
-    fail "A conflicting T3 Code launcher must not block subsequent migrations"
-  grep -Fq 'Keeping the T3 Code package' "$tmp_dir/migration" && [[ ! -s $TEST_LOG ]] ||
-    fail "A conflicting launcher leaves the T3 Code package installed"
-
-  export XDG_DATA_HOME="$HOME/empty"
-  if bash -euo pipefail "$ROOT/migrations/1792345511.sh" >/dev/null 2>&1; then
-    fail "An actual T3 Code installation error must leave the migration pending"
-  fi
-  [[ $(cat "$TEST_LOG") == install ]] || fail "A failed install keeps the T3 Code package for a retry"
-  rm -f "$tmp_dir/bin/omarchy-pkg-present"
-)
-test_t3_migration
-pass "T3 Code migration skips a conflicting launcher and retries an installation error"
+# Only a conflict found before installation lets the package migration move on.
+: >"$TEST_LOG"
+status=0
+XDG_DATA_HOME="$data" "$ROOT/bin/omarchy-install-t3code-app" --check-launcher 2>/dev/null || status=$?
+((status == 73)) || fail "T3 Code reports a conflicting launcher to the package migration"
+XDG_DATA_HOME="$HOME/empty" "$ROOT/bin/omarchy-install-t3code-app" --check-launcher ||
+  fail "T3 Code accepts a free launcher path"
+[[ ! -s $TEST_LOG ]] || fail "Checking the launcher leaves packages alone"
+status=0
+XDG_DATA_HOME="$HOME/empty" "$ROOT/bin/omarchy-install-t3code-app" stable >/dev/null || status=$?
+((status == 1)) && [[ $(cat "$TEST_LOG") == install ]] || fail "T3 Code propagates a package failure without dropping the old package"
+pass "T3 Code distinguishes a launcher conflict from an installation failure"
 
 XDG_DATA_HOME="$data" "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
 [[ -f $data/applications/t3code.desktop && -f $data/icons/hicolor/512x512/apps/t3code.png ]] ||
