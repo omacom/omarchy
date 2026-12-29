@@ -25,6 +25,11 @@
 --     -- Turn off mouse acceleration (default: adaptive).
 --     accel_profile = "flat",
 --
+--     -- Opt-in macOS-style pointer acceleration curve for mice (calibrated to
+--     -- 1000 DPI). See "macOS-style mouse acceleration" in the manual for the
+--     -- full curve, how it behaves, and how to revert.
+--     -- accel_profile = "custom 0.5 ...",
+--
 --     touchpad = {
 --       -- Use natural (inverse) scrolling.
 --       natural_scroll = true,
