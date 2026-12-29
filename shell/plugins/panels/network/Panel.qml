@@ -450,7 +450,7 @@ Panel {
       passwordText = ""
       Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
     }
-    // Drops a row that was only kept for its prompt.
+    // Reconciles rows whose removal or reordering was deferred while typing.
     if (passwordSsid === "") Qt.callLater(rebuildWifiRows)
   }
 
@@ -885,11 +885,8 @@ Panel {
       var row = Model.wifiRow(network)
       if (row) nets.push(row)
     }
-    // A weak network can miss a scan. Keep its row while its passphrase is
-    // being typed, or the prompt would vanish mid-word.
-    var promptIndex = passwordSsid !== "" && wifiRadioOn ? wifiIndexForSsid(passwordSsid) : -1
-    if (promptIndex >= 0 && !networkForSsid(passwordSsid)) nets.push(wifiNetworks[promptIndex])
-    nets = Model.sortWifiRows(nets, wifiOrderHeld ? wifiNetworks : null)
+    // Pin rows up to the open prompt so scans never shift the editor vertically.
+    nets = Model.sortWifiRows(nets, wifiOrderHeld ? wifiNetworks : null, wifiRadioOn ? passwordSsid : "")
     if (JSON.stringify(nets) === JSON.stringify(wifiNetworks)) return
     var selected = wifiNetworks[selectedIndex]
     cursorSsid = selected ? selected.ssid : null

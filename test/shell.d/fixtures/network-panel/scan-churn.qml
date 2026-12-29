@@ -33,6 +33,8 @@ ShellRoot {
   property Net cafe: Net { name: "Cafe"; signalStrength: 0.6 }
   property Net guest: Net { name: "Guest"; signalStrength: 0.4 }
   property Net passing: Net { name: "Passing"; signalStrength: 0.95 }
+  property Net office: Net { name: "Office"; known: true; signalStrength: 0.99 }
+  property Net beacon: Net { name: "Beacon"; signalStrength: 0.98 }
   property var filler: []
   Component { id: netComponent; Net {} }
 
@@ -81,9 +83,13 @@ ShellRoot {
   function fieldFor(ssid) {
     return find(delegateFor(ssid), function(item) { return item.password === true && item.cursorPosition !== undefined })
   }
+  function fieldY(field) {
+    return field ? field.mapToItem(panel.testContent, 0, 0).y : -1
+  }
 
   property var cafeDelegate: null
   property var cafeField: null
+  property real promptY: -1
   property int rebuilds: 0
   property real scrolled: 0
   Connections { target: panel; function onWifiNetworksChanged() { test.rebuilds++ } }
@@ -145,6 +151,8 @@ ShellRoot {
     function() {
       cafeField = fieldFor("Cafe")
       check(cafeField !== null, "the prompt has a passphrase field")
+      promptY = fieldY(cafeField)
+      check(promptY > 0, "the prompt has a screen Y inside the panel: " + promptY)
       // Shown, since TextField logs a binding loop as its masked dots space out.
       cafeField.revealed = true
       cafeField.insert(0, "secret")
@@ -154,15 +162,30 @@ ShellRoot {
       check(panel.selectedIndex === panel.wifiIndexForSsid("Cafe"), "hovering another network keeps the cursor on the prompt")
       panel.hoverWifiRow(panel.wifiIndexForSsid("Home"), true)
       check(panel.selectedIndex === panel.wifiIndexForSsid("Cafe") && !panel.wifiActionFocused, "hovering Forget keeps the cursor on the prompt")
+      home.signalStrength = 0.25
+      cafe.signalStrength = 0.85
+      scan([home, guest, cafe, passing, office, beacon])
+    },
+    function() {
+      check(fieldY(cafeField) === promptY, "new higher-signal networks leave the open prompt at the same Y: " + promptY + " -> " + fieldY(cafeField))
+      check(panel.wifiIndexForSsid("Office") > panel.wifiIndexForSsid("Cafe") && panel.wifiIndexForSsid("Beacon") > panel.wifiIndexForSsid("Cafe"), "newly discovered networks land below the active prompt row: " + order())
+      check(delegateFor("Home").modelData.signal === 25 && cafeDelegate.modelData.signal === 85, "signal bars keep updating live while the prompt is open")
+      check(delegateFor("Beacon").sectionTitle === "", "a deferred known row below the prompt does not duplicate the Other Networks header")
+      check(delegateFor("Cafe") === cafeDelegate && fieldFor("Cafe") === cafeField, "new networks do not rebuild the prompt")
+      check(cafeField.text === "secret" && cafeField.cursorPosition === 3 && cafeField.activeFocus, "the passphrase, its cursor and focus survive new networks arriving")
       scan([cafe, home])
     },
     function() {
-      check(order() === "Home Cafe", "networks out of range leave the list: " + order())
+      check(order() === "Home Guest Cafe", "rows above the prompt stay until it closes while rows below leave: " + order())
+      check(fieldY(cafeField) === promptY, "dropping a row above the open prompt leaves the editor at the same Y: " + promptY + " -> " + fieldY(cafeField))
       check(delegateFor("Cafe") === cafeDelegate && fieldFor("Cafe") === cafeField, "networks leaving do not rebuild the prompt")
       check(cafeField.text === "secret" && cafeField.cursorPosition === 3 && cafeField.activeFocus, "the passphrase, its cursor and focus survive networks leaving")
+      guest.signalStrength = 0.95
       scan([home, guest, passing])
     },
     function() {
+      check(delegateFor("Guest").modelData.signal === 95, "rows above the prompt keep live signal updates when returning")
+      check(fieldY(cafeField) === promptY, "missing its own scan leaves the open prompt at the same Y: " + promptY + " -> " + fieldY(cafeField))
       check(delegateFor("Cafe") === cafeDelegate, "a network missing from a scan keeps its row while its prompt is open")
       check(cafeField.text === "secret" && cafeField.cursorPosition === 3, "the passphrase survives its own network missing a scan")
       panel.connectWithPassphrase("Cafe", panel.passwordText)
@@ -176,17 +199,23 @@ ShellRoot {
     },
     function() {
       panel.openPasswordPrompt("Cafe")
+      ready = function() { return fieldFor("Cafe") && fieldFor("Cafe").activeFocus }
     },
     function() {
       check(fieldFor("Cafe").text === "", "a prompt reopened on a kept row starts empty")
-      scan([home, guest, passing])
+      promptY = fieldY(fieldFor("Cafe"))
+      scan([guest, passing, office])
     },
     function() {
-      check(panel.wifiIndexForSsid("Cafe") >= 0, "the prompt keeps the row again")
+      check(panel.wifiIndexForSsid("Home") === 0 && panel.wifiIndexForSsid("Cafe") === 1, "deferred rows above and at the prompt stay pinned while typing: " + order())
+      check(fieldY(fieldFor("Cafe")) === promptY, "dropping the known section above the prompt leaves the editor at the same Y: " + promptY + " -> " + fieldY(fieldFor("Cafe")))
+      check(panel.wifiIndexForSsid("Office") > 1, "a new known network stays below the open prompt: " + order())
       panel.cancelPasswordPrompt()
     },
     function() {
-      check(panel.wifiIndexForSsid("Cafe") < 0, "cancelling the prompt drops a row kept only for it")
+      check(panel.wifiIndexForSsid("Home") < 0 && panel.wifiIndexForSsid("Cafe") < 0, "cancelling the prompt drops rows kept only for it: " + order())
+      check(panel.wifiIndexForSsid("Office") === 0, "cancelling the prompt reconciles deferred known networks into Known Networks: " + order())
+      home.signalStrength = 0.9
       for (var i = 0; i < 40; i++) filler.push(netComponent.createObject(test, { name: "Net" + i, signalStrength: 0.3 - i / 1000 }))
       scan([home, guest, passing].concat(filler))
     },

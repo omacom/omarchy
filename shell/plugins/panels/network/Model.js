@@ -384,11 +384,47 @@ function wifiSignalKey(networks, barsOnly) {
 // the signal: its rows keep their place, so a scan doesn't reshuffle the list
 // under the pointer or a passphrase prompt. New networks slot in by signal
 // after them; connected and known still lead, so the section headers stay right.
-function sortWifiRows(rows, held) {
+// When `pinnedSsid` is set, the rows up to and including it keep their exact
+// slots and section membership while refreshing signal live, and every other
+// network stays below it until the prompt closes.
+function sortWifiRows(rows, held, pinnedSsid) {
   var nets = Array.isArray(rows) ? rows.slice() : []
+  var heldList = Array.isArray(held) ? held : []
+  var pinIndex = -1
+  if (pinnedSsid) {
+    for (var p = 0; p < heldList.length; p++) {
+      if (heldList[p] && heldList[p].ssid === pinnedSsid) { pinIndex = p; break }
+    }
+  }
+  if (pinIndex >= 0) {
+    // No prototype, so an SSID like "hasOwnProperty" is just a key.
+    var incoming = Object.create(null)
+    for (var j = 0; j < nets.length; j++) {
+      if (nets[j]) incoming[nets[j].ssid] = nets[j]
+    }
+    var pinned = Object.create(null)
+    var prefix = []
+    for (var k = 0; k <= pinIndex; k++) {
+      var prev = heldList[k]
+      if (!prev) continue
+      pinned[prev.ssid] = true
+      var fresh = incoming[prev.ssid]
+      prefix.push(fresh ? {
+        connected: prev.connected,
+        known: prev.known,
+        ssid: prev.ssid,
+        signal: fresh.signal,
+        security: fresh.security
+      } : prev)
+    }
+    var tail = []
+    for (var m = 0; m < nets.length; m++) {
+      if (nets[m] && !(nets[m].ssid in pinned)) tail.push(nets[m])
+    }
+    return prefix.concat(sortWifiRows(tail, heldList.slice(pinIndex + 1)))
+  }
   // No prototype, so an SSID like "hasOwnProperty" is just a key.
   var place = Object.create(null)
-  var heldList = Array.isArray(held) ? held : []
   for (var i = 0; i < heldList.length; i++) {
     if (heldList[i]) place[heldList[i].ssid] = i
   }
@@ -413,7 +449,12 @@ function wifiSectionTitle(wifiNetworks, index, tr) {
   if (!net) return ""
 
   if (net.known && index === 0) return t("network.knownNetworks", "KNOWN NETWORKS")
-  if (!net.known && (index === 0 || (networks[index - 1] && networks[index - 1].known))) return t("network.otherNetworks", "OTHER NETWORKS")
+  if (!net.known) {
+    for (var i = 0; i < index; i++) {
+      if (networks[i] && !networks[i].known) return ""
+    }
+    return t("network.otherNetworks", "OTHER NETWORKS")
+  }
   return ""
 }
 

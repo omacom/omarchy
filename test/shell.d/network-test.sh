@@ -262,6 +262,28 @@ assertDeepEqual(
 assertEqual(network.wifiSectionTitle(rows, 0), 'KNOWN NETWORKS', 'network labels known wifi section')
 assertEqual(network.wifiSectionTitle(rows, 2), 'OTHER NETWORKS', 'network labels other wifi section')
 
+const pinnedRows = network.sortWifiRows([
+  { ssid: 'Office', connected: false, known: true, signal: 99 },
+  { ssid: 'Beacon', connected: false, known: false, signal: 98 },
+  { ssid: 'Home', connected: false, known: true, signal: 25 },
+  { ssid: 'Cafe', connected: false, known: false, signal: 85 }
+], [
+  { ssid: 'Home', connected: false, known: true, signal: 90 },
+  { ssid: 'Guest', connected: false, known: false, signal: 80 },
+  { ssid: 'Cafe', connected: false, known: false, signal: 20 },
+  { ssid: 'Passing', connected: false, known: false, signal: 95 }
+], 'Cafe')
+assertDeepEqual(
+  pinnedRows.map(row => row.ssid + ':' + row.signal),
+  ['Home:25', 'Guest:80', 'Cafe:85', 'Office:99', 'Beacon:98'],
+  'network defers removing or inserting rows above an open prompt while updating live signals'
+)
+assertEqual(
+  network.wifiSectionTitle(pinnedRows, 4),
+  '',
+  'network does not repeat Other Networks after a deferred known row below an open prompt'
+)
+
 const wifiRow = network.wifiRow({ connected: true, known: true, name: 'Home', signalStrength: 0.8, security: 1 })
 assertDeepEqual(
   wifiRow,
