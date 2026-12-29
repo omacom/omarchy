@@ -196,7 +196,15 @@ SCRIPT
   ln -sf "$HOME/custom.png" "$icon"
   "$ROOT/bin/omarchy-install-t3code-app" stable >/dev/null
   [[ -L $icon ]] || fail "T3 Code reinstall keeps a custom icon link"
+  handler="$XDG_DATA_HOME/applications/com.t3tools.T3Code.desktop"
+  opener="$XDG_DATA_HOME/com.t3tools.T3Code/open-url"
+  handler_icon="$XDG_DATA_HOME/icons/com.t3tools.T3Code.desktop.png"
+  mkdir -p "$(dirname "$opener")"
+  echo "app='$HOME/.local/share/t3code/T3-Code.AppImage'" >"$opener"
+  printf 'Exec="%s" %%U\nIcon=%s\n' "$opener" "$handler_icon" >"$handler"
+  touch "$handler_icon"
   "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
+  [[ ! -e $handler && ! -e $opener && ! -e $handler_icon ]] || fail "T3 Code removal clears the AppImage link handler"
   [[ -L $icon ]] || fail "T3 Code removal keeps a custom icon link"
 )
 pass "T3 Code can retry a failed install and leaves linked icons alone"
