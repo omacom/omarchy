@@ -3,6 +3,7 @@ every change, so a task is judged by what the app did and not by what the model 
 
 import json
 import os
+import subprocess
 import sys
 
 import gi
@@ -109,17 +110,25 @@ def approvals():
     button("Approve", lambda: put(approved=state["approved"] + [name])), button("Reject", lambda: put(rejected=name))])
 
 
-def rename():
+def rename(title="Rename file"):
   put(file="draft.txt")
   label = Gtk.Label(label="File: draft.txt")
 
   def opened():
     field = entry("New name", "typed", state["file"])
-    made = dialog("Rename file", field, button("Apply", lambda: (put(file=field.get_text()), label.set_text(
+    made = dialog(title, field, button("Apply", lambda: (put(file=field.get_text()), label.set_text(
       f"File: {field.get_text()}"), made.destroy())), button("Cancel", lambda: made.destroy()))
     made.show_all()
     return False
   return box(label, button("Rename…", lambda: GLib.timeout_add(300, opened)), button("Close file"))
+
+
+def unfocused():
+  """The dialog opens without the focus, as it does while something else holds the keyboard."""
+  rule = 'hl.window_rule({ match = { title = "Rename quietly" }, no_initial_focus = true })'
+  if (said := subprocess.check_output(["hyprctl", "eval", rule], text=True).strip()) != "ok":
+    sys.exit(f"Hyprland did not take the rule: {said}")
+  return rename("Rename quietly")
 
 
 def tabs():
@@ -344,7 +353,7 @@ SCENES = {
   "combo": lambda: box(combo("From", "from", ["Oslo", "Bergen", "Copenhagen"]), combo("To", "to", ["Oslo", "Bergen", "Copenhagen"])),
   "check": lambda: box(check("Wi-Fi", "wifi", True), check("Bluetooth", "bluetooth", True), check("Airplane mode", "airplane", False)),
   "rows": approvals,
-  "rename": rename,
+  "rename": rename, "unfocused": unfocused,
   "read": lambda: box(Gtk.Label(label="Order 1182"), Gtk.Label(label="Subtotal 310.00"), Gtk.Label(label="Shipping 12.50"),
                       Gtk.Label(label="Total 322.50"), button("Print", counted("printed"))),
   "count": lambda: box(tally("chairs", "chair"), tally("tables", "table")),
