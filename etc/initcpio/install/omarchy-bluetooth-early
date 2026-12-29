@@ -1,0 +1,112 @@
+#!/bin/bash
+# mkinitcpio install hook: omarchy-bluetooth-early
+#
+# Bundles the minimal Bluetooth runtime needed to connect paired Bluetooth HID
+# devices (keyboards and mice) during initramfs using the TPM2-sealed
+# credential stored outside the boot image at /boot/omarchy/bt-hid.cred.
+#
+# Zero overhead on machines without Bluetooth hardware or TPM 2.0: build()
+# adds nothing unless both /dev/tpmrm0 and at least one hci* adapter exist.
+# Bundling on Bluetooth+TPM2 hardware avoids needing a boot-image rebuild when
+# the user pairs their first Bluetooth keyboard or mouse.
+
+build() {
+  local root="" esp_partuuid hci module file
+  local -a files hcis
+
+  [[ -e $root/dev/tpmrm0 ]] || return 0
+
+  shopt -s nullglob
+  hcis=("$root"/sys/class/bluetooth/hci*)
+  shopt -u nullglob
+  (( ${#hcis[@]} > 0 )) || return 0
+
+  mapfile -t files < <(omarchy_bluetooth_early_files)
+  for file in "${files[@]}"; do
+    if [[ ! -e $root$file ]]; then
+      warning "omarchy-bluetooth-early: $file is missing; skipping"
+      return 0
+    fi
+  done
+
+  esp_partuuid=$(findmnt -no PARTUUID /boot 2>/dev/null || true)
+  if [[ -z $esp_partuuid ]]; then
+    warning "omarchy-bluetooth-early: could not determine /boot PARTUUID; skipping"
+    return 0
+  fi
+
+  add_file - /usr/lib/omarchy-bluetooth-early/esp-partuuid 644 <<<"$esp_partuuid"
+  map add_binary "${files[@]}"
+
+  # Mount ESP read-only briefly to copy the sealed credential.
+  map add_module vfat fat nls_iso8859-1 nls_utf8
+
+  # Adapter driver + HID transports + AF_ALG/CMAC crypto for BLE + firmware.
+  for hci in "${hcis[@]}"; do
+    [[ -e $hci/device/driver/module ]] || continue
+    module=$(readlink -f "$hci/device/driver/module")
+    add_module "${module##*/}"
+  done
+  map add_module bluetooth hidp uhid 'hid_generic?' 'cmac?' 'algif_hash?' 'algif_skcipher?' 'ecb?'
+  omarchy_bluetooth_early_firmware
+
+  [[ -e ${BUILDROOT:-}/etc/passwd ]] || add_file - /etc/passwd 644 <<<'root:x:0:0:root:/root:/bin/sh'
+  [[ -e ${BUILDROOT:-}/etc/group ]] || add_file - /etc/group 644 <<<'root:x:0:root'
+
+  add_file - /usr/lib/omarchy-bluetooth-early/dbus.conf 644 <<'CONF'
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>system</type>
+  <listen>unix:path=/var/lib/omarchy-bluetooth-early/bus</listen>
+  <auth>EXTERNAL</auth>
+  <policy context="default">
+    <allow user="*"/>
+    <allow own="*"/>
+    <allow send_destination="*"/>
+    <allow receive_sender="*"/>
+  </policy>
+</busconfig>
+CONF
+
+  # Stock BlueZ defaults, with pairing strictly disabled in initramfs.
+  add_file - /usr/lib/omarchy-bluetooth-early/main.conf 644 <<'CONF'
+[General]
+AlwaysPairable=false
+JustWorksRepairing=never
+
+[Policy]
+AutoEnable=true
+CONF
+
+  add_runscript
+}
+
+omarchy_bluetooth_early_files() {
+  printf '%s\n' /usr/bin/dbus-daemon /usr/lib/bluetooth/bluetoothd /usr/bin/systemd-creds \
+    /usr/lib/{libcrypto.so.3,libtss2-esys.so.0,libtss2-rc.so.0,libtss2-mu.so.0,libtss2-tcti-device.so.0}
+}
+
+omarchy_bluetooth_early_firmware() {
+  local fw
+  while read -r fw; do
+    fw=${fw%.}
+    if compgen -G "/usr/lib/firmware/$fw?(.*)" >/dev/null; then
+      add_firmware "$fw"
+    else
+      warning "omarchy-bluetooth-early: firmware '$fw' is missing"
+    fi
+  done < <(journalctl -q -k -b -o cat 2>/dev/null |
+    grep -E '^Bluetooth: hci[0-9]+:' |
+    grep -oE '(intel|rtl_bt|mediatek|qca|brcm|nxp|ti-connectivity)/[A-Za-z0-9_.-]+' |
+    sort -u)
+}
+
+help() {
+  cat <<HELPEOF
+Reads TPM2-sealed Bluetooth HID bonds from /boot/omarchy/bt-hid.cred during
+initramfs so paired Bluetooth keyboards and mice work at the disk unlock prompt
+and stay warm for instant reconnection when Hyprland loads. Adds nothing to the
+image on systems without Bluetooth hardware or TPM 2.0.
+HELPEOF
+}
