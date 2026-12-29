@@ -139,6 +139,25 @@ done
 mv "$boundary_tmp/saved-template" "$SUDO_TEST_ROOT/default/pacman/aarch64-apple/pacman-stable.conf"
 pass "a platform without a stable template refuses stable before any change"
 
+# Too little disk space stops the switch while the old channel is still whole.
+rm "$SUDO_TEST_ROOT/bin/omarchy-update-requires-free-space"
+cat >"$SUDO_TEST_ROOT/bin/omarchy-update-requires-free-space" <<'STUB'
+#!/bin/bash
+echo "too little space"
+exit 1
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-update-requires-free-space"
+for channel in edge dev; do
+  reset_boundary
+  if run_channel "$channel"; then fail "$channel went ahead without the disk space"; fi
+  grep -qx "too little space" "$boundary_tmp/output" || fail "$channel says there is too little disk space" "$(<"$boundary_tmp/output")"
+  if grep -Eq '^step:(pacman|cp|omarchy-dev-link|omarchy-hook) |^sudo ' "$SUDO_TEST_LOG"; then
+    fail "$channel changed the system before checking the disk space" "$(<"$SUDO_TEST_LOG")"
+  fi
+done
+ln -sfn test-step "$SUDO_TEST_ROOT/bin/omarchy-update-requires-free-space"
+pass "a switch without the disk space for its update stops before any change"
+
 # A channel the platform has no template for stops before anything, the dev
 # confirmation included.
 mv "$SUDO_TEST_ROOT/default/pacman/aarch64-apple/pacman-edge.conf" "$boundary_tmp/saved-template"

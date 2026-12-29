@@ -369,6 +369,10 @@ cleanup_on_exit() {
 
 validate_session_unit_fallbacks 0
 
+# The update this hands off to checks too, but only once the new channel's
+# packages are in.
+omarchy-update-requires-free-space
+
 # A failure past this point leaves the channel switch half-applied, so say how
 # to pick it back up rather than dying silently under set -e.
 err_reported=0
