@@ -2576,6 +2576,18 @@ for agent, told in (("local", ["Find the total", "It is 42"]), ("claude", [])):
     list(brain.stream_reply("What was it?", said.history))
   assert [message["content"] for message in histories["What was it?"]] == told, histories["What was it?"]
 
+# What an agent said of a picture of the screen is let go of as soon as the rest, and a model on another machine is not here
+looking = PreferredVoiceBrain(BrainPreference("agent", "local"), True)
+with patch.object(DefaultAgentBrain, "stream_reply", lambda *_, on_answer, **__: iter([on_answer() or "A form."])), \
+     patch("omarchy_voice.brain.start_local_model"), patch("omarchy_voice.brain.voice_model_status", return_value=computer_status):
+  assert looking.answers_here and not looking.saw_screen
+  list(looking.stream_reply("What is on my screen?", [], image_jpeg=b"JPEG"))
+  assert looking.saw_screen
+  looking.start_over()
+  assert not looking.saw_screen
+  with patch("omarchy_voice.brain._read_text", return_value="spark/deepseek"):
+    assert not looking.answers_here
+
 # Starting over also forgets where "there" was and what a short phrase would have finished.
 fresh = PreferredVoiceBrain(BrainPreference("agent", "claude"), True)
 fresh.take_up([], "window", "0x7")

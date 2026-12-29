@@ -579,6 +579,9 @@ func (p *pilot) turn() (t turn, err error) {
 			t.reply, t.results = cmp.Or(t.reply, " "), append(t.results, p.person.mark+" "+words)
 			return t, nil
 		}
+		if p.person.gone() {
+			return t, fail("Stopped, since nobody is there anymore")
+		}
 		given := line
 		t.reply += line
 		if line = strings.TrimSpace(line); line == "" || strings.HasPrefix(line, "```") {

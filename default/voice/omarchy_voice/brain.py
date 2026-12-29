@@ -2801,6 +2801,7 @@ class PreferredVoiceBrain:
     self._chosen = preference
     self._last_of_other = None
     self._screen_here = False  # whether a local model has read something off the screen
+    self._screen_shown = False  # whether the agent was given a picture of it
     self.switched = False  # whether another agent was picked meanwhile
     self.preference = None
     self.allow_desktop_actions = allow_desktop_actions
@@ -2816,11 +2817,11 @@ class PreferredVoiceBrain:
   @property
   def answers_here(self) -> bool:
     """Whether the agent runs on a model on this machine, which may hear what came from the screen."""
-    return self.preference.provider == "local"
+    return self.preference.provider == "local" and "/" not in _local_model(self.preference.model, voice_model_status())  # host/recipe is elsewhere
 
   @property
   def saw_screen(self) -> bool:
-    return self._screen_here or (self._cloud_brain is not None and self._cloud_brain._saw_screen)
+    return self._screen_here or self._screen_shown or (self._cloud_brain is not None and self._cloud_brain._saw_screen)
 
   def take_up(self, tasks: list, where: str, window: str) -> None:
     """Go on from a conversation that has something from the screen in it."""
@@ -2832,7 +2833,7 @@ class PreferredVoiceBrain:
     self.worker.stop()
     self.worker.past.clear()
     self.worker.where = self.worker.window = ""
-    self._screen_here = False
+    self._screen_here = self._screen_shown = False
     for brain in filter(None, (self._cloud_brain, self._local_brain)):
       brain._screen_in_history = brain._saw_screen = False
 
@@ -2923,6 +2924,7 @@ class PreferredVoiceBrain:
       # What a local model read off the screen stays on this machine.
       private = self._screen_here and candidate is not local and not self.answers_here
       kwargs = {"image_jpeg": image_jpeg} if image_jpeg else {}
+      self._screen_shown = self._screen_shown or bool(image_jpeg)
       if prepared is not None:
         if candidate is local:
           kwargs["prepared"] = prepared

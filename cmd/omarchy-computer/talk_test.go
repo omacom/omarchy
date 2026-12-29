@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // heardPilot does each press at once, and has the person speak where a step says so.
@@ -127,5 +128,33 @@ func TestGivenUp(t *testing.T) {
 		} else if got := told.String(); err != nil && !strings.Contains(err.Error(), c.end) || err == nil && (o.Answer != c.end || !strings.Contains(got, c.end)) {
 			t.Errorf("%q: ended with %v and %v", c.reply, o, err)
 		}
+	}
+}
+
+// Once whoever began a task is gone, it does nothing more.
+func TestGone(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, "data: "+plain(object{"choices": []object{{"delta": object{"content": "press 1 \"One\"\npress 2 \"Two\"\n"}, "finish_reason": "stop"}}})+"\n\ndata: [DONE]\n\n")
+	}))
+	defer server.Close()
+	m, err := newModel(server.URL+"/v1", "test", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &heardPilot{pilot: newPilot(m, "press both", 10)}
+	h.hands, h.person = h, talking(strings.NewReader(""), io.Discard)
+	h.messages = []said{{Role: "system", Content: "work"}, {Role: "user", Content: "goal"}}
+	for !h.person.spoke() {
+		time.Sleep(time.Millisecond)
+	}
+	if _, err := h.converse(); err == nil || h.did != nil {
+		t.Errorf("did %v, and ended with %v", h.did, err)
+	}
+	in, says := io.Pipe()
+	defer says.Close()
+	if p := talking(in, io.Discard); p.spoke() || p.gone() {
+		t.Error("it is taken for gone while it is only quiet")
+	} else if p.heard <- "no, the other"; !p.spoke() || p.gone() {
+		t.Error("what was said is not noticed")
 	}
 }

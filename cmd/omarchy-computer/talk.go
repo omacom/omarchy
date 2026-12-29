@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -14,6 +15,7 @@ import (
 // that goes out is JSON of what happened, as {"step": ...}, {"note": ...} or {"end": {"done": ..., "answer": ...}}.
 type talk struct {
 	heard chan string
+	ended atomic.Bool // whether there is nobody to hear anymore
 	out   io.Writer
 	mark  string // stands before their words, so that no page or app can pass its own text off as theirs
 }
@@ -34,6 +36,7 @@ func talking(in io.Reader, out io.Writer) *talk {
 				t.heard <- line
 			}
 			if err != nil {
+				t.ended.Store(true)
 				close(t.heard)
 				return
 			}
@@ -75,6 +78,12 @@ func (t *talk) meanwhile() string {
 		return ""
 	}
 }
+
+// gone is whether they left, with all they said taken in.
+func (t *talk) gone() bool { return t != nil && t.ended.Load() && len(t.heard) == 0 }
+
+// spoke is whether they said something that is still to be taken in, or left.
+func (t *talk) spoke() bool { return t != nil && (len(t.heard) > 0 || t.ended.Load()) }
 
 // next waits for what they say next, or is empty where nothing comes.
 func (t *talk) next() string {
