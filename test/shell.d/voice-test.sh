@@ -2979,14 +2979,16 @@ pass "omarchy-voice status --json works with unset XDG_RUNTIME_DIR"
 ! "$ROOT/bin/omarchy-voice" status --json --json >/dev/null 2>&1 || fail "omarchy-voice status accepted duplicate --json"
 pass "omarchy-voice status rejects unexpected arguments"
 
-doctor_json=$("$ROOT/bin/omarchy-voice" doctor --json || true)
+# A server voice still needs a model even when Omi can hear and speak English locally.
+doctor_json=$("$ROOT/bin/omarchy-voice" doctor --json --voice af_heart || true)
 jq -e '.ready == false and .voice_model == null and (.audio | has("pw_record") and has("pw_play") and has("webrtc_aec"))' >/dev/null <<<"$doctor_json" ||
   fail "unexpected doctor json: $doctor_json"
-pass "omarchy-voice doctor --json reports missing voice model with zero config"
+pass "omarchy-voice doctor --json reports a missing server model with zero config"
 
 # The first start sets up the recommended voice in the background, once, or says why it can't
 first_bin="$TMP_ROOT/first-bin"
-mkdir -p "$first_bin" "$HOME/.local/state/omarchy/agent-local"
+mkdir -p "$first_bin" "$HOME/.local/state/omarchy/agent-local" "$HOME/.config/omarchy"
+printf '%s\n' '{"voice":"af_heart"}' >"$HOME/.config/omarchy/voice.json"
 export FIRST_LOG="$TMP_ROOT/first-log" FIRST_RELEASE="$TMP_ROOT/first-release"
 printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$FIRST_LOG"\n' >"$first_bin/omarchy-notification-send"
 cat >"$first_bin/omarchy-models" <<'SH'
