@@ -33,7 +33,7 @@ if [[ ${1:-} == "--monitor" ]]; then
 fi
 
 if [[ -n ${monitor_name:-} ]]; then
-  monitor_info=$(hyprctl monitors -j | jq -e -c --arg name "$monitor_name" '.[] | select(.name == $name)')
+  monitor_info=$(hyprctl monitors all -j | jq -e -c --arg name "$monitor_name" '.[] | select(.name == $name and .disabled != true)')
 else
   monitor_info=$(hyprctl monitors -j | jq -e -c '.[] | select(.focused == true)')
 fi
@@ -87,6 +87,12 @@ fi
 old_scale=$(jq -r '.scale' <<<"$monitor_info")
 old_size=$(jq -r '"\(.width)x\(.height)"' <<<"$monitor_info")
 scale=$(clean_scale "$old_scale" "${size%x*}" "${size#*x}")
+
+# A mirror has no layout position. Leave its saved settings for Extend.
+if jq -e '(.mirrorOf // "none") != "none"' <<<"$monitor_info" >/dev/null; then
+  hyprctl eval "hl.monitor({ output = \"$active_monitor\", mode = \"$mode\", scale = $scale })" >/dev/null
+  exit
+fi
 
 omarchy-hyprland-monitor-persist "$active_monitor" "$scale" "$mode"
 

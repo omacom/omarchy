@@ -15,7 +15,7 @@ usage() {
 # The monitor named with --monitor, else the focused one.
 target_monitor_info() {
   if [[ -n $MONITOR_NAME ]]; then
-    hyprctl monitors -j | jq -e -c --arg name "$MONITOR_NAME" '.[] | select(.name == $name)'
+    hyprctl monitors all -j | jq -e -c --arg name "$MONITOR_NAME" '.[] | select(.name == $name and .disabled != true)'
   else
     hyprctl monitors -j | jq -e -c '.[] | select(.focused == true)'
   fi
@@ -94,6 +94,13 @@ set_scale() {
   fi
 
   local new_scale="$(clean_scale "$requested_scale" "$width" "$height")"
+
+  # A mirror has no layout position. Leave its saved settings for Extend.
+  if jq -e '(.mirrorOf // "none") != "none"' <<<"$monitor_info" >/dev/null; then
+    hyprctl eval "hl.monitor({ output = \"$active_monitor\", scale = $new_scale })" >/dev/null || return 1
+    audit_scale_change "$requested" "$active_monitor" "$current_scale" "$new_scale"
+    return
+  fi
 
   local mode="${width}x${height}@${refresh_rate}"
 

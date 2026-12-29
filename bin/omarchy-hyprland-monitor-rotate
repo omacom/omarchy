@@ -18,7 +18,7 @@ if [[ ${1:-} == "--monitor" ]]; then
 fi
 
 if [[ -n ${monitor_name:-} ]]; then
-  monitor_info=$(hyprctl monitors -j | jq -e -c --arg name "$monitor_name" '.[] | select(.name == $name)')
+  monitor_info=$(hyprctl monitors all -j | jq -e -c --arg name "$monitor_name" '.[] | select(.name == $name and .disabled != true)')
 else
   monitor_info=$(hyprctl monitors -j | jq -e -c '.[] | select(.focused == true)')
 fi
@@ -64,6 +64,12 @@ active_monitor=$(jq -r '.name' <<<"$monitor_info")
 if [[ ! $active_monitor =~ ^[A-Za-z0-9._-]+$ ]]; then
   echo "Refusing unsafe monitor name" >&2
   exit 1
+fi
+
+# A mirror has no layout position. Leave its saved settings for Extend.
+if jq -e '(.mirrorOf // "none") != "none"' <<<"$monitor_info" >/dev/null; then
+  hyprctl eval "hl.monitor({ output = \"$active_monitor\", transform = $transform })" >/dev/null
+  exit
 fi
 
 scale=$(jq -r '.scale' <<<"$monitor_info")
