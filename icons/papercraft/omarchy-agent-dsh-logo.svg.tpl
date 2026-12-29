@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 24 24">
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-1.05 -1.08 26.16 26.16">
   <title>DeepSeek Harness</title>
   <desc>DeepSeek Harness's mark on its own, for the titlebar of the terminal it runs in.</desc>
   <defs>

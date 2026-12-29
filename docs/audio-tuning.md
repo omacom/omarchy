@@ -26,6 +26,8 @@ Tunings apply automatically: `install/hardware/speaker-tuning.sh` installs the
 LV2 dependency and `install/user/first-run/audio-tuning.sh` applies the tuning,
 both gated on the match. Machines without a matching tuning are untouched.
 
+Automatic tuning skips Snapdragon systems where Omarchy has disabled the audio DSP. Once the DSP is enabled and the speaker sink is available, install the limiter with `omarchy pkg add lsp-plugins-lv2` and run `omarchy audio tuning on` to apply the matching tuning.
+
 Switching it on happens at first-run, not at finalize-user time, because finalize-user
 also runs in the ISO chroot where there is no audio server: the sink a tuning has
 to target does not exist there, so nothing could be written — and nothing would
@@ -78,6 +80,8 @@ node is named `omarchy_speaker_tuning` (the install checks for that exact name,
 so renaming it silently fails verification), and its output stream sets
 `node.dont-fallback` alongside `node.dont-move`, so WirePlumber cannot link it
 somewhere else when the target sink is absent at host start.
+
+Both filter nodes also set `node.pause-on-idle = false`. The lookahead limiter holds its last few milliseconds of audio. A node that pauses as soon as its stream stops keeps them and plays them as a short burst of static at the next start. With the property set, the filter keeps running until the speaker sink suspends, so the limiter drains with silence. The sink still suspends after its idle time.
 
 Gate narrowly and widen as models are validated; a tuning aimed at the wrong
 drivers can sound worse than none and can stress them. When a tuning covers a model

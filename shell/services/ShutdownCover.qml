@@ -5,20 +5,25 @@ import Quickshell.Wayland
 import qs.Commons
 
 // Fullscreen shutdown/reboot cover: fades straight from the desktop into the
-// exact Omarchy logo screen Plymouth renders (default/plymouth/shutdown.png),
-// matching Plymouth's device-scale and integer-scale geometry so the handoff
-// from Hyprland to Plymouth has no black gap or icon jump.
+// exact screen Plymouth renders (the theme's shutdown-picture.png or shutdown.png in
+// /var/lib/omarchy/login, falling back to default/plymouth/shutdown.png), matching Plymouth's
+// device-scale and integer-scale geometry so the handoff from Hyprland to
+// Plymouth has no black gap or icon jump.
 Item {
   id: root
 
-  readonly property size imageSize: Qt.size(3840, 2160)
-  readonly property string imageUrl: {
+  readonly property size referenceCanvasSize: Qt.size(3840, 2160)
+  // Tried in the order default/plymouth/omarchy.script does.
+  readonly property var imageUrls: {
+    var paths = ["/var/lib/omarchy/login/shutdown-picture.png", "/var/lib/omarchy/login/shutdown.png"]
     var path = Quickshell.env("OMARCHY_PATH")
-    return path ? Util.fileUrl(path + "/default/plymouth/shutdown.png") : ""
+    if (path) paths.push(path + "/default/plymouth/shutdown.png")
+    return paths.map(Util.fileUrl)
   }
 
   property bool active: false
   property bool fadeStarted: false
+  property int imageIndex: 0
   property real coverOpacity: 0
 
   // Mirror plymouth 26.134's ply_guess_device_scale / get_device_scale (libply
@@ -45,7 +50,8 @@ Item {
   }
 
   // Mirror default/plymouth/omarchy.script: native size unless the window is
-  // larger than shutdown.png, in which case scale up by the smallest whole factor.
+  // larger than the 4K reference canvas, in which case scale up by the smallest
+  // whole factor.
   function imageUnitFor(monitor, screen) {
     var info = monitor ? monitor.lastIpcObject : null
     var dpr = screen && screen.devicePixelRatio > 0 ? screen.devicePixelRatio : 1
@@ -53,7 +59,7 @@ Item {
     var physH = info && info.height > 0 ? info.height : Math.round((screen ? screen.height : 0) * dpr)
     var hyprScale = monitor && monitor.scale > 0 ? monitor.scale : dpr
     var plyScale = plymouthDeviceScale(physW, physH, info ? (info.physicalWidth || 0) : 0, info ? (info.physicalHeight || 0) : 0)
-    var scale = Math.max((physW / plyScale) / imageSize.width, (physH / plyScale) / imageSize.height)
+    var scale = Math.max((physW / plyScale) / referenceCanvasSize.width, (physH / plyScale) / referenceCanvasSize.height)
     var imgScale = scale <= 1 ? 1 : Math.ceil(scale)
     return (imgScale * plyScale) / hyprScale
   }
@@ -64,6 +70,7 @@ Item {
       fadeIn.stop()
       coverOpacity = 0
       fadeStarted = false
+      imageIndex = 0
       active = true
       safetyTimer.restart()
       Qt.callLater(startFadeIfReady)
@@ -78,6 +85,7 @@ Item {
     fadeIn.stop()
     active = false
     fadeStarted = false
+    imageIndex = 0
     coverOpacity = 0
   }
 
@@ -119,9 +127,8 @@ Item {
       id: panel
       required property var modelData
       readonly property real imageUnit: root.imageUnitFor(Hyprland.monitorFor(modelData), modelData)
-      readonly property bool imageReady: !root.imageUrl ||
-        shutdownImage.status === Image.Ready ||
-        shutdownImage.status === Image.Error
+      readonly property bool imageReady: shutdownImage.status === Image.Ready ||
+        (shutdownImage.status === Image.Error && root.imageIndex === root.imageUrls.length - 1)
 
       screen: modelData
       // Keep the window surface transparent and animate opacity on the inner
@@ -155,11 +162,17 @@ Item {
         Image {
           id: shutdownImage
           anchors.centerIn: parent
-          width: root.imageSize.width * panel.imageUnit
-          height: root.imageSize.height * panel.imageUnit
-          source: root.imageUrl
-          smooth: false
+          width: implicitWidth * panel.imageUnit
+          height: implicitHeight * panel.imageUnit
+          source: root.imageUrls[root.imageIndex]
+          cache: false
+          smooth: panel.imageUnit !== Math.round(panel.imageUnit)
           asynchronous: true
+          onStatusChanged: {
+            // By the picture that failed, as each display reports it.
+            var next = root.imageUrls.indexOf(String(source)) + 1
+            if (status === Image.Error && next < root.imageUrls.length && next > root.imageIndex) root.imageIndex = next
+          }
         }
       }
     }

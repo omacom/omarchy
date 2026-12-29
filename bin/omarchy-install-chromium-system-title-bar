@@ -6,9 +6,9 @@
 set -euo pipefail
 
 # A Chromium browser on the system title bar drops its own frame and gets
-# Omarchy's titlebar when it floats. A new profile starts that way; this gives
-# the same to a profile that already exists and never chose. One that chose,
-# either way, is left alone.
+# Omarchy's titlebar when it floats. A browser with no profile yet is given one
+# that starts that way, and a profile that already exists and never chose is
+# switched. One that chose, either way, is left alone.
 #
 # A running browser holds its Preferences in memory and writes them back when
 # it exits, which would undo the change. So a browser that is running is
@@ -48,6 +48,24 @@ browser_running() {
 }
 
 for dir in "${browser_dirs[@]}"; do
+  # Registering the native messaging hosts makes each browser's directory, so
+  # one without a profile is a browser that has yet to run, or to be installed.
+  # It keeps a Preferences file that is there before its first launch, and one
+  # on that launch right now is about to write its own.
+  if [[ -d $dir && ! -e $dir/Default/Preferences ]]; then
+    if browser_running "$dir"; then
+      running+=("$dir")
+      continue
+    fi
+
+    # Without --no-first-run in its flags, as on an install from before they
+    # had it, the browser's first-run setup would copy its system defaults over
+    # this file. The marker tells it that setup is done.
+    mkdir -p "$dir/Default"
+    printf '{"browser":{"custom_chrome_frame":false}}\n' >"$dir/Default/Preferences"
+    : >"$dir/First Run"
+  fi
+
   for preferences in "$dir"/*/Preferences; do
     # A profile that chose, a file that is not valid JSON, and the unmatched
     # glob of a browser that is not installed all fail this and are passed over.

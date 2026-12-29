@@ -1,0 +1,264 @@
+[theme]
+group = "Vintage Machines"
+name = "Omac OS X"
+description = "Pinstripes, and buttons you may want to lick"
+mode = "light"
+
+[colors]
+accent = "#2563c4"
+selection = "#b5d5ff"
+muted = "#8a8a8a"
+splash_accent = "#3b78d8"
+splash_foreground = "#333333"
+splash_background = "#f0f0f0"
+background = "#ffffff"
+dark_background = "#f0f0f0"
+darker_background = "#d8d8d8"
+lighter_background = "#e8e8e8"
+foreground = "#000000"
+dark_foreground = "#5c5c5c"
+light_foreground = "#000000"
+bright_foreground = "#000000"
+red = "#c0261c"
+yellow = "#80600a"
+orange = "#ad4e00"
+green = "#1e7a1e"
+cyan = "#0a6e80"
+blue = "#2563c4"
+magenta = "#8a2fa0"
+brown = "#6b4423"
+bright_red = "#d93a2e"
+bright_yellow = "#8a6800"
+bright_green = "#258a25"
+bright_cyan = "#0a7a90"
+bright_blue = "#3b78d8"
+bright_magenta = "#a040b8"
+
+[hyprland]
+layout = "floating"
+gaps_in = 6
+gaps_out = 12
+border_size = 1
+rounding = 8
+active_border = "#b0b0b0"
+inactive_border = "#c8c8c8"
+
+[hyprland.shadow]
+enabled = true
+range = 24
+render_power = 3
+offset = [0, 8]
+color = "#00000059"
+
+[windows.titlebar]
+height = 22
+color = "#ebebeb"
+image = "titlebar/bar.svg"
+image_inactive = "titlebar/bar-inactive.svg"
+icon = false
+title = true
+font = "Adwaita Sans"
+font_size = 13
+align = "center"
+text_color = "#000000"
+text_color_inactive = "#8a8a8a"
+padding = 8
+button_padding = 7
+buttons = [
+  { action = "close", side = "left", size = 14, image = "titlebar/close.svg", image_inactive = "titlebar/inactive.svg", image_hover = "titlebar/close-hover.svg" },
+  { action = "minimize", side = "left", size = 14, image = "titlebar/minimize.svg", image_inactive = "titlebar/inactive.svg", image_hover = "titlebar/minimize-hover.svg" },
+  { action = "maximize", side = "left", size = 14, image = "titlebar/zoom.svg", image_inactive = "titlebar/inactive.svg", image_hover = "titlebar/zoom-hover.svg" },
+]
+
+[bar]
+position = "top"
+background = "opaque"
+left = [{ id = "omarchy.menu-bar", mark = "accent" }]
+right = [
+  "omarchy.indicators",
+  "omarchy.tray",
+  "omarchy.camera",
+  "omarchy.keyboard-layout",
+  "omarchy.system-update",
+  "omarchy.agents",
+  "omarchy.bluetooth",
+  "omarchy.audio",
+  "omarchy.network",
+  "omarchy.power",
+  { id = "omarchy.clock", format = "ddd h:mm AP", format_alt = "d MMMM yyyy" },
+]
+
+[dock]
+position = "bottom"
+visibility = "always"
+background = "glassy"
+
+[desktop]
+side = "right"
+icons = [{ id = "disk", label = "Omac HD" }]
+
+[lock]
+layout = "splash"
+
+[shell.bar]
+background = "#f4f4f4"
+background_alpha = 1.0
+background_texture = "stripes(#fafafa #eeeeee 2)"
+border = "#8a8a8a"
+border_width = "0 0 1 0"
+text = "#000000"
+active = "#c0261c"
+scale_with_font = true
+size_horizontal = 24
+size_vertical = 28
+
+[shell.dock]
+icon_size = 56
+apps_icon = "apps"
+flush = true
+background_alpha = 0.75
+background_texture = "stripes(#f7f7f7 #e6e6e6 2)"
+border = "#8a8a8a"
+border_width = 1
+
+[shell.hyprland]
+active_border = "#b4b4b4"
+active_border_foreground = "#b4b4b4"
+
+[shell.controls]
+normal_color = "#000000"
+normal_fill_alpha = 0
+normal_border = "#8a8a8a"
+normal_border_width = 1
+normal_border_alpha = 1.0
+normal_background = "#ffffff #e4e4e4 #d2d2d2 #f8f8f8 90deg"
+hover_cursor_color = "#000000"
+hover_cursor_fill_alpha = 0.12
+hover_cursor_border = "#8a8a8a"
+hover_cursor_border_width = 1
+hover_cursor_border_alpha = 1.0
+hover_cursor_background = "#ffffff #dbe8fa #b9d3f5 #e8f3ff 90deg"
+focus_color = "#000000"
+focus_fill_alpha = 0.12
+focus_border = "#8a8a8a"
+focus_border_width = 1
+focus_border_alpha = 1.0
+focus_background = "#ffffff #dbe8fa #b9d3f5 #e8f3ff 90deg"
+selected_color = "#000000"
+selected_fill_alpha = 0.0
+selected_border = "#2a5aa8"
+selected_border_width = 1
+selected_border_alpha = 1.0
+selected_background = "#d6e8ff #7fb2f0 #4d8fe4 #a9dcff 90deg"
+pressed_border = "#2a5aa8"
+pressed_fill_alpha = 0
+pressed_background = "#d6e8ff #7fb2f0 #4d8fe4 #a9dcff 90deg"
+field_border = "#8a8a8a"
+field_focus_border = "#3b78d8"
+field_background = "#ffffff"
+selection_color = "#3b78d8"
+selection_fill_alpha = 0.35
+
+[shell.font]
+family = "Adwaita Sans"
+base_size = 12
+
+[shell.popups]
+background = "#f2f2f2"
+background_alpha = 0.96
+background_texture = "stripes(#f7f7f7 #ececec 2)"
+text = "#000000"
+border = "#b4b4b4"
+border_width = 1
+border_alpha = 1.0
+
+[shell.tooltip]
+background = "#ffffcc"
+background_alpha = 1.0
+text = "#000000"
+border = "#8a8a8a"
+border_width = 1
+border_alpha = 1.0
+
+[shell.notifications]
+background = "#f2f2f2"
+background_alpha = 0.96
+background_texture = "stripes(#f7f7f7 #ececec 2)"
+text = "#000000"
+border = "#b4b4b4"
+border_width = 1
+border_alpha = 1.0
+countdown = "#3b78d8"
+
+[shell.launcher]
+background = "#f2f2f2"
+background_alpha = 0.96
+background_texture = "stripes(#f7f7f7 #ececec 2)"
+text = "#000000"
+border = "#b4b4b4"
+border_width = 1
+border_alpha = 1.0
+scrim = "#000000"
+scrim_alpha = 0
+selected_background = "#3b78d8"
+selected_background_alpha = 1.0
+selected_text = "#ffffff"
+selected_border = "#3b78d8"
+selected_border_width = 0
+selected_border_alpha = 1.0
+
+[shell.menu]
+background = "#f2f2f2"
+background_alpha = 0.96
+background_texture = "stripes(#f7f7f7 #ececec 2)"
+text = "#000000"
+border = "#b4b4b4"
+border_width = 1
+border_alpha = 1.0
+scrim = "#000000"
+scrim_alpha = 0
+selected_background = "#3b78d8"
+selected_background_alpha = 1.0
+selected_text = "#ffffff"
+selected_border = "#3b78d8"
+selected_border_width = 0
+selected_border_alpha = 1.0
+
+[shell.dictation]
+shape = "glow"
+colors = "#3b78d8 #6fb1ff #2563c4"
+
+[shell.polkit]
+background = "#f2f2f2"
+background_alpha = 0.96
+background_texture = "stripes(#f7f7f7 #ececec 2)"
+text = "#000000"
+border = "#b4b4b4"
+border_error = "#c0261c"
+border_width = 1
+border_alpha = 1.0
+text_error = "#c0261c"
+scrim = "#000000"
+scrim_alpha = 0.2
+accent = "#3b78d8"
+
+[shell.lock]
+background = "#ffffff"
+background_alpha = 1.0
+text = "#000000"
+placeholder = "#606060"
+text_error = "#c0261c"
+border = "#8a8a8a"
+border_active = "#8a8a8a"
+border_error = "#8a8a8a"
+border_width = 1
+border_alpha = 1.0
+selection = "#3b78d8"
+selection_alpha = 0.45
+
+[shell.image_picker]
+text = "#000000"
+selected_border = "#3b78d8"
+selected_border_alpha = 1.0
+unselected_border = "#000000"
+unselected_border_alpha = 0.28
