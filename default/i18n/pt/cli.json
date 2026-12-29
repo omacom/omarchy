@@ -587,6 +587,7 @@
   "update.authExpired": "A autorização sudo expirou durante a atualização; é necessária uma nova autenticação para continuar.",
   "update.authExpiredBody": "A autorização sudo expirou durante a atualização. Volta ao terminal da atualização para continuar.",
   "update.authExpiredTitle": "A atualização precisa da tua palavra-passe",
+  "update.bootImageRebuildFailed": "Erro: a reconstrução da imagem de arranque falhou. Revê os registos antes de reiniciar.",
   "update.bootNotVerified": "Os ficheiros de arranque não foram verificados. Esta máquina é anterior ao pacote de arranque da sua plataforma; as atualizações verificam-nos assim que for instalado.",
   "update.bootUnverified": "A atualização não está concluída: os ficheiros de arranque não passaram na verificação (vê acima). Não reinicies até %1 terminar.",
   "update.cancelled": "Atualização cancelada",

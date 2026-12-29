@@ -580,6 +580,7 @@
   "update.authExpired": "Sudo-autorisasjonen utløp under oppdateringen; ny autentisering kreves for å fortsette.",
   "update.authExpiredBody": "Sudo-autorisasjonen utløp under oppdateringen. Gå tilbake til oppdateringsterminalen for å fortsette.",
   "update.authExpiredTitle": "Oppdateringen trenger passordet ditt",
+  "update.bootImageRebuildFailed": "Feil: Kunne ikke bygge oppstartsbilde på nytt. Se gjennom loggene før omstart.",
   "update.bootNotVerified": "Oppstartsfilene ble ikke verifisert. Denne maskinen er fra før plattformens oppstartspakke; oppdateringer verifiserer dem når den er installert.",
   "update.bootUnverified": "Oppdateringen er ikke fullført: oppstartsfilene bestod ikke verifiseringen (se ovenfor). Ikke start på nytt før %1 er fullført.",
   "update.cancelled": "Oppdatering avbrutt",

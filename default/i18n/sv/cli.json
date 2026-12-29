@@ -580,6 +580,7 @@
   "update.authExpired": "Sudo-auktoriseringen har gått ut under uppdateringen; ny autentisering krävs för att fortsätta.",
   "update.authExpiredBody": "Sudo-auktoriseringen har gått ut under uppdateringen. Gå tillbaka till uppdateringsterminalen för att fortsätta.",
   "update.authExpiredTitle": "Uppdateringen behöver ditt lösenord",
+  "update.bootImageRebuildFailed": "Fel: Återbyggnaden av startavbilden misslyckades. Granska loggarna innan du startar om.",
   "update.bootNotVerified": "Startfilerna verifierades inte. Den här datorn är äldre än plattformens startpaket; uppdateringar verifierar dem när det är installerat.",
   "update.bootUnverified": "Uppdateringen är inte klar: dess startfiler klarade inte verifieringen (se ovan). Starta inte om förrän %1 är klar.",
   "update.cancelled": "Uppdatering avbruten",

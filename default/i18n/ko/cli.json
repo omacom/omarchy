@@ -573,6 +573,7 @@
   "update.authExpired": "업데이트 중 sudo 인증이 만료되었습니다. 계속하려면 다시 인증해야 합니다.",
   "update.authExpiredBody": "업데이트 중 sudo 인증이 만료되었습니다. 계속하려면 업데이트 터미널로 돌아가세요.",
   "update.authExpiredTitle": "업데이트에 비밀번호가 필요합니다",
+  "update.bootImageRebuildFailed": "오류: 부팅 이미지 재구성에 실패했습니다. 재시작하기 전에 로그를 확인하세요.",
   "update.bootNotVerified": "부팅 파일이 검증되지 않았습니다. 이 컴퓨터는 플랫폼의 부팅 패키지보다 이전 모델입니다. 해당 패키지를 설치하면 업데이트 시 부팅 파일이 검증됩니다.",
   "update.bootUnverified": "업데이트가 완료되지 않았습니다: 부트 파일이 검증을 통과하지 못했습니다 (위 참조). %1이 완료될 때까지 재부팅하지 마세요.",
   "update.cancelled": "업데이트 취소됨",

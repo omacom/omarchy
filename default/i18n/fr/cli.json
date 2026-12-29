@@ -587,6 +587,7 @@
   "update.authExpired": "L’autorisation sudo a expiré pendant la mise à jour ; une nouvelle authentification est requise pour continuer.",
   "update.authExpiredBody": "L’autorisation sudo a expiré pendant la mise à jour. Retournez au terminal de mise à jour pour continuer.",
   "update.authExpiredTitle": "La mise à jour requiert votre mot de passe",
+  "update.bootImageRebuildFailed": "Erreur : la reconstruction de l’image de démarrage a échoué. Examinez les journaux avant de redémarrer.",
   "update.bootNotVerified": "Les fichiers de démarrage n’ont pas été vérifiés. Cette machine est antérieure au paquet de démarrage de sa plateforme ; les mises à jour les vérifieront une fois celui-ci installé.",
   "update.bootUnverified": "La mise à jour n’est pas terminée : ses fichiers de démarrage n’ont pas passé la vérification (voir ci-dessus). Ne redémarrez pas tant que %1 n’est pas terminé.",
   "update.cancelled": "Mise à jour annulée",

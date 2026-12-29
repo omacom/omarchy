@@ -587,6 +587,7 @@
   "update.authExpired": "Atnaujinimo metu pasibaigė sudo autorizacijos galiojimas; norint tęsti, reikia pakartotinės autentifikacijos.",
   "update.authExpiredBody": "Atnaujinimo metu pasibaigė sudo autorizacijos galiojimas. Norėdami tęsti, grįžkite į atnaujinimo terminalą.",
   "update.authExpiredTitle": "Atnaujinimui reikia slaptažodžio",
+  "update.bootImageRebuildFailed": "Klaida: Nepavyko perkurti įkrovos atvaizdo. Prieš paleisdami iš naujo, peržiūrėkite žurnalus.",
   "update.bootNotVerified": "Įkrovos failai nepatikrinti. Šis kompiuteris senesnis už platformos įkrovos paketą; jį įdiegus, atnaujinimai juos patikrins.",
   "update.bootUnverified": "Atnaujinimas nebaigtas: paleidimo failai nepraėjo patikros (žr. aukščiau). Nepaleiskite iš naujo, kol nesibaigs %1.",
   "update.cancelled": "Atnaujinimas atšauktas",

@@ -580,6 +580,7 @@
   "update.authExpired": "Sudo-heimildin rann út meðan á uppfærslu stóð; þú þarft að auðkenna þig aftur til að halda áfram.",
   "update.authExpiredBody": "Sudo-heimildin rann út meðan á uppfærslu stóð. Farðu aftur í uppfærsluútstöðina til að halda áfram.",
   "update.authExpiredTitle": "Uppfærslan þarf lykilorðið þitt",
+  "update.bootImageRebuildFailed": "Villa: Endurgerð ræsimyndar mistókst. Farðu yfir annála áður en þú endurræsir.",
   "update.bootNotVerified": "Ræsingarskrárnar voru ekki sannreyndar. Þessi vél er eldri en ræsispakki kerfisins; uppfærslur sannreyna þær eftir að hann hefur verið settur upp.",
   "update.bootUnverified": "Uppfærslunni er ekki lokið: ræsiskrár hennar stóðust ekki sannprófun (sjá hér að ofan). Ekki endurræsa fyrr en %1 er lokið.",
   "update.cancelled": "Uppfærslu hætt við",

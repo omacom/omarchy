@@ -587,6 +587,7 @@
   "update.authExpired": "Sudo autorizācija atjaunināšanas laikā beidzās; lai turpinātu, nepieciešama atkārtota autentifikācija.",
   "update.authExpiredBody": "Sudo autorizācija atjaunināšanas laikā beidzās. Atgriezies atjaunināšanas terminālī, lai turpinātu.",
   "update.authExpiredTitle": "Atjaunināšanai nepieciešama parole",
+  "update.bootImageRebuildFailed": "Kļūda: Neizdevās pārbūvēt sāknēšanas attēlu. Pirms pārstartēšanas pārskati žurnālus.",
   "update.bootNotVerified": "Sāknēšanas faili netika pārbaudīti. Šī ierīce ir vecāka par tās platformas sāknēšanas pakotni; atjauninājumi tos pārbaudīs, kad tā būs instalēta.",
   "update.bootUnverified": "Atjaunināšana nav pabeigta: sāknēšanas faili neizturēja pārbaudi (skatīt augstāk). Nepārstartē, līdz %1 beidz darbu.",
   "update.cancelled": "Atjaunināšana atcelta",

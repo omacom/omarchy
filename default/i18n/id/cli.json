@@ -573,6 +573,7 @@
   "update.authExpired": "Otorisasi sudo kedaluwarsa selama pembaruan; autentikasi ulang diperlukan untuk melanjutkan.",
   "update.authExpiredBody": "Otorisasi sudo kedaluwarsa selama pembaruan. Kembali ke terminal pembaruan untuk melanjutkan.",
   "update.authExpiredTitle": "Pembaruan memerlukan kata sandi Anda",
+  "update.bootImageRebuildFailed": "Kesalahan: Pembangunan ulang image boot gagal. Periksa log sebelum mulai ulang.",
   "update.bootNotVerified": "Berkas boot tidak terverifikasi. Mesin ini lebih lama dari paket boot platformnya; pembaruan akan memverifikasinya setelah paket terpasang.",
   "update.bootUnverified": "Pembaruan belum selesai: berkas boot-nya tidak lolos verifikasi (lihat di atas). Jangan mulai ulang sampai %1 selesai.",
   "update.cancelled": "Pembaruan dibatalkan",

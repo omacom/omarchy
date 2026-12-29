@@ -573,6 +573,7 @@
   "update.authExpired": "Quyền sudo đã hết hạn trong quá trình cập nhật; cần xác thực lại để tiếp tục.",
   "update.authExpiredBody": "Quyền sudo đã hết hạn trong quá trình cập nhật. Hãy quay lại terminal cập nhật để tiếp tục.",
   "update.authExpiredTitle": "Cập nhật cần mật khẩu của bạn",
+  "update.bootImageRebuildFailed": "Lỗi: Tái tạo ảnh khởi động thất bại. Hãy kiểm tra nhật ký trước khi khởi động lại.",
   "update.bootNotVerified": "Các tệp khởi động chưa được xác minh. Máy này ra đời trước gói khởi động của nền tảng; các bản cập nhật sẽ xác minh chúng sau khi gói đó được cài đặt.",
   "update.bootUnverified": "Cập nhật chưa hoàn tất: các tệp khởi động chưa qua kiểm tra xác minh (xem bên trên). Đừng khởi động lại cho đến khi %1 hoàn tất.",
   "update.cancelled": "Đã hủy cập nhật",
