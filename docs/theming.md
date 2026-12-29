@@ -145,7 +145,7 @@ opacity = 0.98
 | `[dock]` | `position`, `background` (`auto`, `glassy` or `none`) and `visibility` (`always`, `first-app`, `hidden` or `off`) |
 | `[desktop]` | [Icons on the desktop](#bar-dock-and-desktop): `side` (`left`, `right` or `off`), `icons`, `list` for a text listing, and [`widgets`](#desktop-widgets) |
 | `[notifications]`, `[osd]` | `position`: a corner such as `top-left` for notifications, and `top`, `bottom`, `center` or a corner for the volume and brightness display |
-| `[lock]` | The [lock screen](#lock-screen)'s `layout` (`field`, `clock`, `corner` or `splash`), and `blur` for its wallpaper |
+| `[lock]` | The [lock screen](#lock-screen)'s `layout` (`field`, `clock`, `corner` or `splash`), `blur` for its wallpaper, and the field's `position` and [`widgets`](#desktop-widgets) |
 | `[keyboard]`, `[browser]` | `color`, for the keyboard's lights and the browser's toolbar |
 | `[branding]` | `about` and `screensaver`, each a text file, PNG or SVG in the theme |
 | `[cursors]` | `name`, a cursor set to use |
@@ -224,6 +224,18 @@ The `frame_` keys work in every [surface section](#surface-sections) with a bord
 [lock]
 layout = "clock"
 blur = false
+```
+
+For a lock screen of the theme's own, leave `layout` out. `position` and `offset` place the password field, and `widgets` stand around it, written as [the desktop's](#desktop-widgets) are. Only `playing` stays on the desktop. A user who picks one of the other layouts gets that one instead.
+
+```toml
+[lock]
+position = "right"
+offset = [84, 330]
+widgets = [
+  { id = "clock", position = "right", offset = [84, 70], size = 220, font = "Black.ttf" },
+  { id = "date", position = "right", offset = [92, 212], size = 26 },
+]
 ```
 
 The colors are in [`[shell.lock]`](#surface-tokens). The time is 12-hour or 24-hour as the bar's clock is, or as Setup > Region > Formats says when the bar shows no time. `omarchy-shell lock preview` shows the result without locking, and a click closes it. Leave anything about the owner, such as a name or a notification, out of the lock screen, since a stranger can read it.
