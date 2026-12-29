@@ -321,7 +321,8 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
 { // The glyph hint: a short mark for the icon slot, persisted with the row.
   const row = snap({ appName: 'omarchy-action', summary: '14:02', hints: { 'omarchy-glyph': '\u{f0954}' } })
   assert.equal(Store.restored(Store.sanitiseForPersistence(row)).glyph, '\u{f0954}')
-  for (const bad of ['x'.repeat(17), 'a\u0007', 12]) assert.equal(S.safeGlyph(bad), '')
+  for (const bad of ['MyGroup', 'ABCDEFGHIJKLMNOP', '\u{f0954}\u{f0954}', '\ud800', ' ', '\u00a0', 'x'.repeat(17), 'a\u0007', 12])
+    assert.equal(S.safeGlyph(bad), '')
   assert.equal(snap({ appName: 'Slack', summary: 'typing', hints: { transient: true } }).transient, true)
 }
 

@@ -90,11 +90,11 @@ function parseExecActions(value) {
   return out
 }
 
-// The omarchy-glyph hint: a few code points for the icon slot.
+// The omarchy-glyph hint: a single code point for the icon slot.
 function safeGlyph(value) {
   var text = typeof value === "string" ? value : ""
-  if (!text || text.length > 16 || /[\x00-\x1f\x7f-\x9f]/.test(text)) return ""
-  return text
+  if (!text || /[\x00-\x1f\x7f-\x9f\s]/.test(text)) return ""
+  return /^(?:[^\ud800-\udfff]|[\ud800-\udbff][\udc00-\udfff])$/.test(text) ? text : ""
 }
 
 // A sender's picture as a local file: the image-path hint, which Quickshell

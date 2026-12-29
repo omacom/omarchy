@@ -130,6 +130,21 @@ load
 [[ ${args[12]} == "Body" ]] || fail "notification wrapper keeps the body with an =value flag" "${args[12]}"
 pass "notification wrapper accepts the --flag=value form"
 
+# Multi-character glyphs are rejected; empty clears the hint and a single
+# multi-byte glyph passes even under LC_ALL=C.
+: >"$args_file"
+if send -g MyGroup "Head" "Body" 2>/dev/null || send --glyph=ABCDEFGHIJKLMNOP "Head" "Body" 2>/dev/null || send -g " " "Head" 2>/dev/null; then
+  fail "notification wrapper rejects multi-character or blank glyphs"
+fi
+[[ ! -s $args_file ]] || fail "notification wrapper sends nothing for an invalid glyph"
+send -g "" "Head" >/dev/null
+load
+has_hint omarchy-glyph && fail "notification wrapper omits an empty glyph"
+LC_ALL=C send -g $'\U000f088c' "Head" >/dev/null
+load
+[[ $(hint_value omarchy-glyph) == $'\U000f088c' ]] || fail "notification wrapper accepts a single multi-byte glyph" "$(hint_value omarchy-glyph)"
+pass "notification wrapper validates -g/--glyph as empty or a single glyph"
+
 # ---------------------------------------------------------------- no click cmd
 : >"$args_file"
 send "Plain" >/dev/null

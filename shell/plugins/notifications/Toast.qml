@@ -340,6 +340,7 @@ Item {
         width: pictured || lettered ? slot : glyphed ? (compact ? glyphText.implicitWidth : slot) : 0
         height: width > 0 ? (compact ? glyphText.implicitHeight : slot) : 0
         visible: width > 0
+        clip: !compact
         y: Math.max(0, (card.restingBlock - height) / 2)
         opacity: card.contentOpacity
 

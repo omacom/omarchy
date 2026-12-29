@@ -77,7 +77,13 @@ parse_omarchy_option() {
   fi
 
   case $opt in
-  -g | --glyph) glyph=$val ;;
+  -g | --glyph)
+    if [[ -n $val ]] && ! (LC_ALL=C.UTF-8; ((${#val} == 1)) && [[ $val != [[:cntrl:][:space:]] ]]); then
+      echo "Invalid $opt value (single glyph expected): $val" >&2
+      exit 1
+    fi
+    glyph=$val
+    ;;
   -u | --urgency) urgency=$val ;;
   --app-name) app_name=$val ;;
   -i | --icon) app_icon=$val ;;
