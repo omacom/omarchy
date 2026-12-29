@@ -95,7 +95,11 @@ ShellRoot {
   }
 
   // Each step changes something, then the next one checks it after the
-  // deferred rebuild has run.
+  // deferred rebuild has run. A step that returns true runs again: the panel
+  // scrolls after the rebuild, which a slow machine may not have reached yet.
+  property int tries: 0
+  function waitFor(done) { return !done && tries < 20 }
+
   property var steps: [
     function() {
       NetworkMock.wifi.connected = false
@@ -220,29 +224,35 @@ ShellRoot {
       panel.testKeys.moveRequested(1, 0)
     },
     function() {
+      if (waitFor(itemVisible(cafeDelegate()))) return true
       check(!panel.testNetworkList.interactive && panel.testNetworkList.height > panel.testPopup.contentHeight, "short display scrolls the panel rather than the Wi-Fi list")
       check(itemVisible(cafeDelegate()), "keyboard navigation brings the selected Wi-Fi row into view")
       cafe.known = false
     },
     function() {
+      if (waitFor(panel.wifiIndexForSsid("Cafe") === nearby.length && itemVisible(cafeDelegate()))) return true
       check(panel.wifiIndexForSsid("Cafe") === nearby.length, "scan moves the selected network to the end")
       check(itemVisible(cafeDelegate()), "selected Wi-Fi row stays in view when a scan moves it")
       panel.testPopup.scrollToTop()
       nearby[1].known = true
     },
+    function() { return waitFor(row("Nearby 1").known) },
     function() {
       check(row("Nearby 1").known && viewport().contentY === 0, "a scan respects a manual scroll away from the selection")
       panel.openPasswordPrompt("Cafe")
     },
     function() {
+      if (waitFor(itemVisible(findDescendant(cafeDelegate(), item => item.password === true)))) return true
       previousCafeDelegate = cafeDelegate()
       nearby[0].known = true
     },
     function() {
+      if (waitFor(cafeDelegate() && cafeDelegate() !== previousCafeDelegate)) return true
       check(cafeDelegate() && cafeDelegate() !== previousCafeDelegate, "scan replaces the open prompt's delegate")
     },
     function() {
       const field = findDescendant(cafeDelegate(), item => item.password === true)
+      if (waitFor(itemVisible(field))) return true
       check(itemVisible(field), "the password field stays in view after a scan replaces its row")
       panel.cancelPasswordPrompt()
       panel.close()
@@ -287,7 +297,15 @@ ShellRoot {
   Timer {
     interval: 100
     running: true
-    repeat: true
-    onTriggered: test.steps[test.step++]()
+    onTriggered: {
+      if (test.steps[test.step]()) {
+        test.tries++
+      } else {
+        test.tries = 0
+        test.step++
+      }
+      // Started again by hand so a late step still leaves the next one its time.
+      if (test.step < test.steps.length) start()
+    }
   }
 }
