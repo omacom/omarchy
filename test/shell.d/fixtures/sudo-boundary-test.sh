@@ -13,6 +13,10 @@ export SUDO_TEST_HOME="$boundary_tmp/home"
 # writes etc/omarchy/region here to model a regional install, never the host's.
 export SUDO_TEST_TARGET="$boundary_tmp/target"
 export OMARCHY_REGION_FILE="$SUDO_TEST_TARGET/etc/omarchy/region"
+export OMARCHY_SESSION_ETC_USER_UNITS_DIR="$SUDO_TEST_TARGET/etc/systemd/user"
+export OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR="$boundary_tmp/runtime-user-units"
+export OMARCHY_SESSION_USER_RUNTIME_UNITS_DIR="$boundary_tmp/user-runtime-units"
+export OMARCHY_SESSION_USER_CONFIG_UNITS_DIR="$boundary_tmp/user-config-units"
 mkdir -p "$SUDO_TEST_HOME" "$SUDO_TEST_TARGET/etc"
 mkdir -p "$SUDO_TEST_ROOT/bin" "$SUDO_TEST_ROOT/mock" "$SUDO_TEST_ROOT/default"
 : >"$SUDO_TEST_LOG"
@@ -39,6 +43,7 @@ PY
 
 copy_boundary_file bin/omarchy-security-functions
 copy_boundary_file bin/omarchy-update-pacman
+copy_boundary_file bin/omarchy-update-keyring-wkd-sync
 copy_boundary_file install/helpers/pacman.sh
 # Channel changes copy the platform's templates; the copy itself is a stand-in.
 cp -r "$ROOT/default/pacman" "$SUDO_TEST_ROOT/default/"
@@ -60,9 +65,12 @@ chmod +x "$SUDO_TEST_ROOT/bin/omarchy-hw-platform"
 cat >"$SUDO_TEST_ROOT/mock/sudo" <<'STUB'
 #!/bin/bash
 set -euo pipefail
-printf 'sudo' >>"$SUDO_TEST_LOG"
-printf ' %q' "$@" >>"$SUDO_TEST_LOG"
-printf '\n' >>"$SUDO_TEST_LOG"
+line="sudo"
+for arg in "$@"; do
+  printf -v escaped ' %q' "$arg"
+  line+="$escaped"
+done
+printf '%s\n' "$line" >>"$SUDO_TEST_LOG"
 if [[ ${1:-} == "-k" || ${1:-} == "-K" ]]; then
   /usr/bin/rm -f "$SUDO_TEST_CACHE"
   exit 0
@@ -73,7 +81,7 @@ if [[ ${1:-} == "-n" && ! -e $SUDO_TEST_CACHE ]]; then
 fi
 [[ ${SUDO_TEST_SUDO_FAIL:-0} != "1" ]] || exit 1
 # A password given once stays good for the rest of the timeout.
-touch "$SUDO_TEST_CACHE"
+[[ ${1:-} == "-n" ]] || touch "$SUDO_TEST_CACHE"
 background=0
 while (( $# )); do
   case "$1" in
@@ -102,6 +110,10 @@ cat >"$SUDO_TEST_ROOT/bin/test-step" <<'STUB'
 #!/bin/bash
 set -euo pipefail
 step=${0##*/}
+if [[ $step == "pacman" && ${1:-} == "-Q" ]]; then
+  [[ -n ${2:-} && " ${SUDO_TEST_PACKAGES:-} " == *" $2 "* ]]
+  exit $?
+fi
 printf 'step:%s %s\n' "$step" "$*" >>"$SUDO_TEST_LOG"
 if [[ $step == "systemd-run" ]]; then
   # omarchy-update-pacman registers the transaction as a PID 1 scope on booted
@@ -129,13 +141,25 @@ case "$step" in
 esac
 STUB
 chmod +x "$SUDO_TEST_ROOT/bin/test-step"
-for step in omarchy-update-lock omarchy-update-requires-free-space omarchy-update-confirm omarchy-update-pkg-prune omarchy-snapshot omarchy-update-stay-awake omarchy-update-dev omarchy-update-boot omarchy-update-keyring omarchy-update-system-pkgs omarchy-migrate omarchy-hook omarchy-update-aur-pkgs omarchy-update-mise omarchy-update-orphan-pkgs omarchy-update-analyze-logs omarchy-shell omarchy-update-restart omarchy-pkg-aur-accessible omarchy-notification-dismiss omarchy-restart-shell pacman systemd-run cp yay; do
+for step in omarchy-update-lock omarchy-update-requires-free-space omarchy-update-confirm omarchy-update-pkg-prune omarchy-snapshot omarchy-update-stay-awake omarchy-update-dev omarchy-update-legacy-mac-check omarchy-update-boot omarchy-update-keyring omarchy-update-system-pkgs omarchy-update-apple-graphics omarchy-migrate omarchy-hook omarchy-update-aur-pkgs omarchy-restart-browser omarchy-update-mise omarchy-update-orphan-pkgs omarchy-update-analyze-logs omarchy-shell omarchy-update-restart omarchy-pkg-aur-accessible omarchy-notification-dismiss omarchy-restart-shell pacman systemd-run cp yay; do
   ln -s test-step "$SUDO_TEST_ROOT/bin/$step"
 done
 ln -s ../bin/test-step "$SUDO_TEST_ROOT/mock/pacman"
 
+# Default systemctl stub so tests that run bin/omarchy-update never touch the
+# host's real archlinux-keyring-wkd-sync units. Tests that exercise the timer
+# pause/resume behavior replace this stub.
+cat >"$SUDO_TEST_ROOT/bin/systemctl" <<'STUB'
+#!/bin/bash
+if [[ ${1:-} == "is-active" ]]; then
+  exit 3
+fi
+exit 0
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/systemctl"
+
 reset_boundary() {
   : >"$SUDO_TEST_LOG"
   /usr/bin/rm -f "$SUDO_TEST_CACHE"
-  unset SUDO_TEST_FAIL_STEP SUDO_TEST_SIGNAL_STEP SUDO_TEST_SUDO_FAIL SUDO_TEST_PLATFORM
+  unset SUDO_TEST_FAIL_STEP SUDO_TEST_SIGNAL_STEP SUDO_TEST_SUDO_FAIL SUDO_TEST_PLATFORM SUDO_TEST_PACKAGES
 }

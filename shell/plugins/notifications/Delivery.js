@@ -84,9 +84,9 @@ function barThickness(bar, screenName, defaultBarSize) {
   return Math.max(0, size)
 }
 
-// The deck hangs from the top-right corner, so it clears the bar only on the
-// two edges it touches. On a narrow screen a card can reach the left edge,
-// so that edge keeps the same gap, and the bar's room when it sits there.
+// The gap the deck keeps from each edge, plus the bar's room on the edge it
+// sits on. On a narrow screen a card can reach the edge across from its corner,
+// so both sides count.
 function deckMargins(barPosition, thickness, gap) {
   var position = String(barPosition || "top")
   var edge = Number(gap)
@@ -96,6 +96,7 @@ function deckMargins(barPosition, thickness, gap) {
   return {
     top: (position === "top" ? bar : 0) + edge,
     right: (position === "right" ? bar : 0) + edge,
+    bottom: (position === "bottom" ? bar : 0) + edge,
     left: (position === "left" ? bar : 0) + edge
   }
 }
