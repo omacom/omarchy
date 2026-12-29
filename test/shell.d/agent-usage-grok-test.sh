@@ -16,37 +16,6 @@ python3 - <<'PY'
 from agent_usage_fixtures import *
 
 PERIOD_END = iso_in(9 * 86400)
-USED = {"token-main": 42.0, "token-side": 7.0, "token-fresh": 0}
-answer = {"percent": None, "end": None}
-
-
-# Shaped like xAI's answer: protobuf JSON under config, which drops a
-# percentage of zero. A unified-billing account has no percentage there at
-# all; its monthly quota comes on the billing answer without the credits
-# format, its amounts money fields of {"val": n}.
-def credits(request):
-  token = request.get_header("Authorization").split(" ", 1)[1]
-  config = {"currentPeriod": {"type": "USAGE_PERIOD_TYPE_WEEKLY", "end": answer["end"] or PERIOD_END}, "billingPeriodEnd": PERIOD_END}
-  if USED.get(token):
-    config["creditUsagePercent"] = USED[token]
-  if answer["percent"] is not None:
-    config["creditUsagePercent"] = answer["percent"]
-  if token in ("token-unified", "token-unified-new"):
-    config["isUnifiedBillingUser"] = True
-  return {"config": config}
-
-
-monthly_drops = set()
-
-
-def monthly(request):
-  quota, used = (0, 0) if request.get_header("Authorization").endswith("token-unified-new") else (1000, 900)
-  config = {"isUnifiedBillingUser": True, "billingPeriodStart": iso_in(-20 * 86400), "billingPeriodEnd": PERIOD_END,
-            "monthlyLimit": {"val": quota}, "used": {"val": used}}
-  return {"config": {key: value for key, value in config.items() if key not in monthly_drops}}
-
-
-ROUTES = {"cli-chat-proxy.grok.com/v1/billing?format=credits": credits, "cli-chat-proxy.grok.com/v1/billing": monthly}
 
 
 # A home signed in the way the Grok CLI leaves it.
@@ -56,13 +25,21 @@ def signed_in(grok_home, token="token-main", user="u-main", expires=None, tier="
   write_json(Path(grok_home) / "settings_cache.json", {"payload": json.dumps({"settings": {"subscription_tier_display": tier}})})
 
 
+def seed_limits(account_key="u-main", percent=0.42, label="Weekly", resets_at=None, fetched_ago=0):
+  import hashlib
+  digest = hashlib.sha256(account_key.encode()).hexdigest()[:16]
+  write_json(cache_root() / f"grok-limits-{digest}.json", {
+    "fetchedAtMs": ms_in(-fetched_ago),
+    "limits": [{"label": label, "percent": percent, "resetsAt": resets_at or PERIOD_END}],
+  })
+
+
 def summary(grok_home, name, active_at, prompts):
   write_json(Path(grok_home) / "sessions" / "%2Fhome%2Fme" / name / "summary.json", {"last_active_at": active_at, "num_messages": prompts})
 
 
 def grok(*args):
-  with FakeHttp(ROUTES):
-    return collect("grok", *(args or ("--force",)))
+  return collect("grok", *(args or ("--force",)))
 
 
 def grok_home():
@@ -94,13 +71,14 @@ expect("Grok sessions with no sign-in are in use, waiting for auth",
 
 # A home chosen with GROK_HOME is the one read, as the CLI itself does.
 signed_in(home() / "custom-grok", tier="SuperGrok")
+seed_limits("u-main", 0.42)
 os.environ["GROK_HOME"] = str(home() / "custom-grok")
-record = grok()
+record = grok("--limits-only")
 expect("a single Grok account in GROK_HOME is read from there",
        [record["ready"], record["tierLabel"], record["limits"][0]["percent"]], [True, "SuperGrok", 0.42], record)
 del os.environ["GROK_HOME"]
 
-# ---------------------------------------------------------------- contract
+# -------------------------------------------------------------- scan cache
 
 sandbox()
 
@@ -110,18 +88,14 @@ def add_session():
   summary(grok_home(), f"grown-{add_session.count}", iso_in(0), 1)
 
 
-adapter = Adapter("grok", plant=lambda: signed_in(grok_home()), answer=ROUTES, grow=add_session)
-fresh = check_limits_contract(adapter)
-expect("Grok's plan and weekly credits come from its own home and xAI's answer",
-       [fresh["tierLabel"], fresh["limits"][0]["label"], fresh["limits"][0]["percent"], bool(fresh["limits"][0]["resetsAt"])],
-       ["X Premium+", "Weekly", 0.42, True], fresh)
+adapter = Adapter("grok", plant=lambda: (signed_in(grok_home()), seed_limits()), serve=lambda mode: contextlib.nullcontext(), grow=add_session)
 check_scan_cache(adapter)
 
 # ------------------------------------------------------------ the sign-in
 
 sandbox()
 signed_in(grok_home())
-grok()
+seed_limits("u-main", 0.42)
 signed_in(grok_home(), expires=iso_in(-3600))
 record = grok()
 expect("a lapsed sign-in keeps the last credits and says so",
@@ -154,79 +128,22 @@ signed_in(grok_home(), expires=iso_in(-31 * 86400), refresh_token="r")
 record = grok()
 expect("a sign-in lapsed past Grok's 30 days asks for a sign-in", record["usageStatusText"], "Sign-in expired", record)
 
-# ------------------------------------------------------------- the answer
-
-# A percentage that isn't a number is no answer, not a full allowance.
-sandbox()
-signed_in(grok_home())
-answer["percent"] = float("nan")
-record = grok()
-answer["percent"] = None
-expect("a Grok percentage that isn't a number reads as unavailable",
-       [record["usageStatusText"], record["limits"]], ["Grok limits unavailable", []], record)
-
-# A period with nothing used yet comes without a percentage.
-for path in limits_cache_files("grok"):
-  path.unlink()
-signed_in(grok_home(), token="token-fresh")
-record = grok()
-expect("an untouched period reads as 0% rather than nothing known",
-       [record["limits"][0]["label"], record["limits"][0]["percent"]], ["Weekly", 0.0], record)
-
-# A period already over without a percentage says nothing about this one: no
-# answer, the last numbers kept as stale.
-answer["end"] = iso_in(-3600)
-record = grok()
-answer["end"] = None
-expect("an ended period without a percentage is no answer, keeping the last numbers",
-       [record["limits"][0]["percent"], record["limitsStale"]], [0.0, True], record)
-
-# A unified-billing account leaves the percentage out of the credits answer,
-# its usage counted against the monthly quota the plain billing answer gives.
-sandbox()
-signed_in(grok_home(), token="token-unified")
-record = grok()
-expect("a unified-billing account reads its monthly quota, not a confident 0%",
-       [record["limits"][0]["label"], record["limits"][0]["percent"], record["limitsStale"], bool(record["limits"][0]["resetsAt"])],
-       ["Monthly", 0.9, False, True], record)
-
-# A quota whose usage can't be read is no answer: the last numbers stay, as
-# stale, rather than a confident 0% that could switch onto a spent account.
-monthly_drops.add("used")
-record = grok()
-monthly_drops.clear()
-expect("a monthly answer without its usage keeps the last numbers, not 0%",
-       [record["limits"][0]["percent"], record["limitsStale"]], [0.9, True], record)
-
-# A new unified-billing account has no monthly quota yet, only its weekly
-# window with nothing used.
-sandbox()
-signed_in(grok_home(), token="token-unified-new")
-record = grok()
-expect("a new unified-billing account with no monthly quota shows its weekly window at 0%",
-       [[limit["label"], limit["percent"]] for limit in record["limits"]], [["Weekly", 0.0]], record)
-
-# A unified-billing account can also carry a weekly percentage on the credits
-# answer; Grok's /usage then shows the monthly included quota beside it.
-sandbox()
-signed_in(grok_home(), token="token-unified")
-answer["percent"] = 30
-record = grok()
-answer["percent"] = None
-expect("a unified-billing account with weekly credits shows the monthly quota beside them",
-       [[limit["label"], limit["percent"]] for limit in record["limits"]], [["Weekly", 0.3], ["Monthly", 0.9]], record)
-
 # ------------------------------------------------------------- accounts
+# Live HTTP credits / unified-billing / multi-account probing is covered in
+# cmd/omarchy-agents/usage/collectors_test.go; here we verify multi-account
+# CLI aggregation from each account's own home and limits cache.
 
 sandbox()
 signed_in(grok_home())
 side = state_home() / "omarchy" / "agents" / "accounts" / "grok" / "side"
 signed_in(side, token="token-side", user="u-side", tier="SuperGrok")
+seed_limits("u-main", 0.42)
+seed_limits("u-side", 0.07)
 registry("grok", [
   {"id": "main", "label": "Main", "home": "", "primary": True},
   {"id": "side", "label": "Side", "home": str(side), "primary": False},
 ], active="side", threshold=90)
-record = grok()
+record = grok("--limits-only")
 expect("every Grok account reports its own plan and credits", {
   "tierLabel": record["tierLabel"],
   "first": record["limits"][0]["percent"],

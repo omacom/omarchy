@@ -664,6 +664,7 @@ Item {
         loadBackground: root.locked
         now: root.now
         config: root.lockConfig
+        shades: root.backgroundService?.shades ?? null
         timeFormat: root.timeFormat
         passwordText: root.enteredPassword
         onPasswordTextEdited: function(password) { root.enteredPassword = password }
@@ -706,6 +707,7 @@ Item {
       loadBackground: root.previewVisible
       now: root.now
       config: root.lockConfig
+      shades: root.backgroundService?.shades ?? null
       timeFormat: root.timeFormat
       passwordText: ""
     }
@@ -722,7 +724,7 @@ Item {
   // One clock for every output, and only while a lock screen shows it.
   LazyLoader {
     id: clockLoader
-    active: (root.locked || root.previewVisible) && ["clock", "corner"].includes(root.lockConfig.layout)
+    active: (root.locked || root.previewVisible) && ["clock", "corner", "theme"].includes(root.lockConfig.layout)
     component: WallClock {}
   }
 
