@@ -88,7 +88,6 @@ lua51
 luarocks
 man-db
 maplemono-nf-cn-basic
-mariadb-libs
 mise-bin
 monologue
 gnome-disk-utility
@@ -137,7 +136,6 @@ plocate
 # Silicon's); omarchy-splash draws it in the busybox one.
 plymouth
 podman
-postgresql-libs
 python-cairo
 python-gobject
 python-poetry-core
