@@ -136,6 +136,46 @@ ShellRoot {
     return visit(panelContent())
   }
 
+  function findItem(predicate) {
+    function visit(item) {
+      if (!item || !item.visible) return null
+      if (predicate(item)) return item
+      var children = item.children || []
+      for (var i = 0; i < children.length; i++) {
+        var found = visit(children[i])
+        if (found) return found
+      }
+      return null
+    }
+    return visit(panelContent())
+  }
+
+  function clickItem(item) {
+    keys.mouseClick(item, item.width / 2, item.height / 2, Qt.LeftButton, Qt.NoModifier, 0)
+  }
+
+  function findActionButton(label) {
+    return findItem(function(item) {
+      return typeof item.bordered === "boolean" && typeof item.clicked === "function"
+        && item.text === label && item.width > 0 && item.height > 0
+    })
+  }
+
+  function findPromptOption(value) {
+    return findItem(function(item) {
+      return !!item.modelData && item.modelData.value === value
+        && typeof item.isSelected === "boolean" && typeof item.isHovered === "boolean"
+        && item.width > 0 && item.height > 0
+    })
+  }
+
+  function findWarningCard(cmd) {
+    return findItem(function(item) {
+      return !!item.modelData && item.modelData.cmd === cmd
+        && typeof item.selected === "boolean" && item.width > 0 && item.height > 0
+    })
+  }
+
   function run(fields) {
     var state = {
       runId: "run-test", status: "running", phase: "packages", stages: {},
@@ -460,6 +500,25 @@ ShellRoot {
       }
     },
     {
+      name: "warnings appear",
+      until: function() { return ready("warnings") },
+      then: function() {
+        publishNow({ status: "complete", warnings: ["aur"], rebootReasons: ["kernel"] })
+      }
+    },
+    {
+      name: "a warning click during disarm",
+      until: function() {
+        return panel.screenMode === "reboot" && !panel.primaryArmed && !!findWarningCard("omarchy update aur pkgs")
+      },
+      then: function() {
+        clickItem(findWarningCard("omarchy update aur pkgs"))
+        check(panel.opened && !calls().some(function(line) { return /^unexpected/.test(line) }),
+          "a warning click landing during the disarm window runs nothing")
+        publishNow({ status: "complete", warnings: ["aur"] })
+      }
+    },
+    {
       name: "warnings, left with Esc",
       until: function() { return ready("warnings") },
       then: function() {
@@ -564,6 +623,18 @@ ShellRoot {
         check(panel.opened, "an Enter landing as the run ends does not reboot")
       }
     },
+    {
+      name: "a click as reboot appears",
+      until: function() {
+        return panel.screenMode === "reboot" && !panel.primaryArmed
+          && !!findActionButton(I18n.t("update.actionRebootNow"))
+      },
+      then: function() {
+        clickItem(findActionButton(I18n.t("update.actionRebootNow")))
+        check(panel.opened && panel.chosenActionIndex === -1 && count("reboot run-test") === 0,
+          "a click landing during the disarm window does not reboot")
+      }
+    },
 
     // --- L3 ---
     {
@@ -645,6 +716,27 @@ ShellRoot {
         pressEnter()
         check(panel.opened, "a later Enter opens no terminal either")
         check(count("reply run-test p1 --value n") === 1, "two Enters send the default answer once")
+        publishNow({
+          status: "needs_input", attention: "conflict",
+          prompt: {
+            id: "p-click", kind: "confirm", source: "conflict", question: "Remove it?", context: [], defaultValue: "n",
+            options: [
+              { key: "y", label: "Yes", value: "y", isDefault: false, destructive: true },
+              { key: "n", label: "No", value: "n", isDefault: true, destructive: false }
+            ]
+          }
+        })
+      }
+    },
+    {
+      name: "a prompt click during disarm",
+      until: function() {
+        return panel.hasInlinePrompt && !panel.primaryArmed && !!findPromptOption("y")
+      },
+      then: function() {
+        clickItem(findPromptOption("y"))
+        check(!panel.sendingReply && count("reply run-test p-click --value y") === 0,
+          "a prompt click landing during the disarm window sends no reply")
         var options = []
         for (var i = 1; i <= 10; i++)
           options.push({ key: String(i), value: String(i), label: "provider-" + i })
@@ -655,7 +747,10 @@ ShellRoot {
     {
       name: "a numbered choice",
       until: function() { return ready("attention") && panel.hasInlinePrompt },
-      then: function() { type("1") }
+      then: function() {
+        check(count("reply run-test p-click --value y") === 0, "the disarmed prompt click sent no reply later")
+        type("1")
+      }
     },
     {
       name: "a pause midway through typing 10",
