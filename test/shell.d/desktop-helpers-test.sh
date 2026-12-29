@@ -199,6 +199,16 @@ HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
   fail "omarchy-transcode percent-encodes special characters in clipboard file URIs" "$(<"$tmp/wl-copy-out")"
 pass "omarchy-transcode percent-encodes clipboard file URIs"
 
+printf '#!/bin/bash\ntouch "%s"\necho low\n' "$tmp/prompted" >"$tmp/bin/omarchy-menu-select"
+chmod +x "$tmp/bin/omarchy-menu-select"
+status=0
+HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-transcode" "$tmp/pics/My Photo 100% #1.png" mp4 2>"$tmp/format-error" || status=$?
+[[ ! -e $tmp/prompted ]] || fail "omarchy-transcode asked for a resolution for an invalid format"
+(( status == 1 )) && [[ $(<"$tmp/format-error") == "Invalid picture format: mp4" ]] ||
+  fail "omarchy-transcode rejects a video format for a picture" "$(<"$tmp/format-error")"
+pass "omarchy-transcode rejects a mismatched format before asking for a resolution"
+
 # omarchy-hyprland-window-pop exits cleanly without dispatching on an empty workspace,
 # batches focused window operations, falls back when Lua dispatchers are rejected,
 # and avoids replaying toggles after a partial batch failure.
