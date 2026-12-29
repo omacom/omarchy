@@ -106,11 +106,11 @@ mkdir -p "$first_bin" "$first_root/install/user/first-run" "$tmp/home"
 cat >"$first_bin/omarchy-done" <<'SH'
 #!/bin/bash
 case "$1:$2" in
-  check:first-run-user) exit 1 ;;
+  check:first-run-user) [[ -n ${FIRST_RUN_COMPLETE:-} ]] ;;
   mark:first-run-user) touch "$FIRST_RUN_MARKER" ;;
 esac
 SH
-for helper in omarchy-provision-user omarchy-hook-install omarchy-theme-set-splash omarchy-notification-wait; do
+for helper in omarchy-provision-user omarchy-hook-install omarchy-theme-set-splash omarchy-notification-wait omarchy-onboarding; do
   printf '#!/bin/bash\nexit 0\n' >"$first_bin/$helper"
 done
 chmod +x "$first_bin"/*
@@ -138,3 +138,24 @@ first_run x86 || fail "x86: first run finishes"
 [[ ! -e $tmp/ran && -e $tmp/first-run-marker ]] || fail "x86: first run runs no platform setup and completes"
 rm -f "$tmp/fail"
 pass "first run runs the platform's user setup, and a failure keeps first run pending"
+
+# Onboarding is the welcome; the notifications stand in only when it can't open.
+printf 'echo "welcome" >>"$HOME/sent"\n' >"$first_root/install/user/first-run/welcome.sh"
+printf 'echo "wifi:${OMARCHY_FIRST_RUN_ONBOARDING:-}" >>"$HOME/sent"\n' >"$first_root/install/user/first-run/wifi.sh"
+first_run x86 || fail "first run with onboarding finishes"
+[[ $(cat "$tmp/home/sent") == "wifi:1" ]] || fail "onboarding replaces the welcome notifications" "$(cat "$tmp/home/sent")"
+rm "$tmp/home/sent"
+printf '#!/bin/bash\nexit 1\n' >"$first_bin/omarchy-onboarding"
+first_run x86 || fail "first run without onboarding finishes"
+[[ $(cat "$tmp/home/sent") == $'welcome\nwifi:' && -e $tmp/first-run-marker ]] ||
+  fail "first run welcomes with notifications when onboarding can't open" "$(cat "$tmp/home/sent")"
+pass "first run welcomes once, with onboarding or with notifications"
+
+# Later logins run it too: they resume a run of onboarding, and never start one.
+printf '#!/bin/bash\necho "$1" >>"$HOME/onboarding-calls"\n' >"$first_bin/omarchy-onboarding"
+FIRST_RUN_COMPLETE=1 first_run x86 || fail "a later login finishes"
+[[ ! -e $tmp/home/onboarding-calls ]] || fail "a later login never starts onboarding for a user who never had it"
+touch "$tmp/home/.local/state/omarchy/onboarding.json"
+FIRST_RUN_COMPLETE=1 first_run x86 || fail "a later login with onboarding finishes"
+[[ $(cat "$tmp/home/onboarding-calls" 2>/dev/null) == "login" ]] || fail "a later login resumes onboarding"
+pass "a later login resumes onboarding, and starts it for no one"

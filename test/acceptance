@@ -69,6 +69,16 @@ if [[ -z ${WAYLAND_DISPLAY:-} ]]; then
   export WAYLAND_DISPLAY="${display:-wayland-1}"
 fi
 
+# A fresh install greets its first login with onboarding, which holds the
+# keyboard until it is closed, and nobody is here to close it. A run saved as
+# dismissed keeps a first run that hasn't got to it yet from opening it, and
+# one already open is closed.
+onboarding_state="$HOME/.local/state/omarchy/onboarding.json"
+if ! omarchy-onboarding dismiss >/dev/null 2>&1 && [[ ! -f $onboarding_state ]]; then
+  mkdir -p "${onboarding_state%/*}"
+  echo '{"version":1,"status":"dismissed","current":null,"mode":"full","replay":null,"steps":{},"created_at":0,"updated_at":0}' >"$onboarding_state"
+fi
+
 shopt -s nullglob
 tests=()
 for test in "$TEST_DIR"/*-test.sh; do

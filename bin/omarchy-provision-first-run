@@ -44,6 +44,11 @@ if omarchy-done check "$FIRST_RUN_DONE" && (( force == 0 )); then
     omarchy-notification-wait || true
     bash "$OMARCHY_PATH/install/user/first-run/disk-recovery-key.sh" || true
   fi
+  # An onboarding left unfinished comes back at the next login. Without a state
+  # file it was never started here, as for a user from before it shipped.
+  if [[ -f $state_dir/onboarding.json ]]; then
+    omarchy-onboarding login || true
+  fi
   echo "First-run already complete."
   exit 0
 fi
@@ -102,8 +107,16 @@ run_first_run_step "configure dictation" \
   bash "$OMARCHY_PATH/install/user/first-run/dictation.sh"
 # Each send returns only once the server has taken the toast, so sending in
 # order is enough to stack them newest-on-top.
-run_first_run_step "show welcome notification" \
-  bash "$OMARCHY_PATH/install/user/first-run/welcome.sh"
+# Onboarding's welcome page covers the theme, keybindings, Wi-Fi and agent
+# invitations, so they are sent only when it could not open.
+if omarchy-onboarding login; then
+  log_first_run "Completed: start onboarding"
+  export OMARCHY_FIRST_RUN_ONBOARDING=1
+else
+  log_first_run "Failed: start onboarding; sending the welcome notifications instead"
+  run_first_run_step "show welcome notification" \
+    bash "$OMARCHY_PATH/install/user/first-run/welcome.sh"
+fi
 run_first_run_step "show disk recovery key notification" \
   bash "$OMARCHY_PATH/install/user/first-run/disk-recovery-key.sh"
 run_first_run_step "schedule Wi-Fi, agent and fingerprint notifications" \

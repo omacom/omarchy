@@ -1,0 +1,247 @@
+{
+  "phases": [
+    {
+      "number": 0
+    },
+    {
+      "number": 1
+    },
+    {
+      "number": 2
+    },
+    {
+      "number": 3
+    }
+  ],
+  "steps": [
+    {
+      "id": "welcome",
+      "number": 0,
+      "phase": 0,
+      "screen": "Let's make sure you're online and up to date. Then, if you like, a hands-on tour of the keys.",
+      "done_when": "The user starts the tutorial or closes the welcome screen."
+    },
+    {
+      "id": "super-key",
+      "number": 1,
+      "phase": 1,
+      "goal": "One concept before any drills.",
+      "screen": "The bottom-left keys of a keyboard, with Super picked out.",
+      "done_when": "The app sees the key press while focused."
+    },
+    {
+      "id": "menu",
+      "number": 2,
+      "phase": 1,
+      "screen": "A corner card with the two keys to press.",
+      "done_when": "The menu opens and closes.",
+      "subtasks": [
+        {
+          "id": "open",
+          "keys": "Super + Space"
+        },
+        {
+          "id": "close",
+          "keys": "Esc"
+        }
+      ]
+    },
+    {
+      "id": "tiling",
+      "number": 3,
+      "phase": 1,
+      "screen": "The corner card moves out of the windows' way as they open.",
+      "done_when": "A terminal and a browser are open on the same workspace and focus has moved once.",
+      "subtasks": [
+        {
+          "id": "terminal",
+          "keys": "Super + Return"
+        },
+        {
+          "id": "browser",
+          "keys": "Super + Shift + Return"
+        },
+        {
+          "id": "split",
+          "keys": "Super + J"
+        },
+        {
+          "id": "focus",
+          "keys": "Super + Arrows"
+        }
+      ]
+    },
+    {
+      "id": "layouts",
+      "number": 4,
+      "phase": 1,
+      "screen": "A corner card, clear of the floating windows and the dock.",
+      "done_when": "The workspace went through floating and scrolling, a window was minimized and brought back, and the layout is back where it began.",
+      "requires": [
+        "omarchy-hyprland-workspace-layout-toggle",
+        "omarchy-hyprland-window-minimize"
+      ],
+      "subtasks": [
+        {
+          "id": "floating",
+          "keys": "Super + L"
+        },
+        {
+          "id": "minimize",
+          "keys": "Super + M"
+        },
+        {
+          "id": "scrolling",
+          "keys": "Super + L"
+        },
+        {
+          "id": "back",
+          "keys": "Super + L"
+        }
+      ]
+    },
+    {
+      "id": "window-controls",
+      "number": 5,
+      "phase": 1,
+      "screen": "A corner card with the three things to try.",
+      "done_when": "Each event is seen once.",
+      "subtasks": [
+        {
+          "id": "float",
+          "keys": "Super + T"
+        },
+        {
+          "id": "fullscreen",
+          "keys": "Super + F"
+        },
+        {
+          "id": "close",
+          "keys": "Super + W"
+        }
+      ]
+    },
+    {
+      "id": "workspaces",
+      "number": 6,
+      "phase": 1,
+      "screen": "The card sits by the bar's workspace numbers and mirrors them.",
+      "done_when": "A workspace switch and a move-to-workspace are seen.",
+      "subtasks": [
+        {
+          "id": "switch",
+          "keys": "Super + 2"
+        },
+        {
+          "id": "back",
+          "keys": "Super + 1"
+        },
+        {
+          "id": "move",
+          "keys": "Super + Shift + 2"
+        }
+      ]
+    },
+    {
+      "id": "clipboard",
+      "number": 7,
+      "phase": 1,
+      "screen": "The card has a line to copy, and a terminal is open to paste it into.",
+      "done_when": "The line is copied from the card and pasted into the terminal.",
+      "subtasks": [
+        {
+          "id": "copy",
+          "keys": "Super + C"
+        },
+        {
+          "id": "paste",
+          "keys": "Super + V"
+        }
+      ]
+    },
+    {
+      "id": "shortcuts",
+      "number": 8,
+      "phase": 1,
+      "screen": "A corner card with the two keys to press.",
+      "done_when": "The bindings list was opened and closed.",
+      "subtasks": [
+        {
+          "id": "open",
+          "keys": "Super + K"
+        },
+        {
+          "id": "close",
+          "keys": "Esc"
+        }
+      ]
+    },
+    {
+      "id": "theme",
+      "number": 9,
+      "phase": 2,
+      "screen": "The card sits under Omarchy's own theme picker.",
+      "done_when": "A theme is applied, or the user keeps theirs.",
+      "requires": [
+        "omarchy theme set"
+      ],
+      "subtasks": [
+        {
+          "id": "open",
+          "keys": "Super + Ctrl + Shift + Space"
+        },
+        {
+          "id": "apply",
+          "keys": "← + → then Enter"
+        }
+      ]
+    },
+    {
+      "id": "display",
+      "number": 10,
+      "phase": 2,
+      "screen": "A corner card with the screen's scale as it changes.",
+      "done_when": "The user confirms it looks right.",
+      "subtasks": [
+        {
+          "id": "up",
+          "keys": "Super + /"
+        },
+        {
+          "id": "down",
+          "keys": "Super + Alt + /"
+        },
+        {
+          "id": "nightlight",
+          "keys": "Super + Ctrl + O"
+        }
+      ]
+    },
+    {
+      "id": "finish",
+      "number": 11,
+      "phase": 3,
+      "screen": "The keys worth remembering, the manual, and any lessons still to do.",
+      "done_when": "The user presses Next.",
+      "remember": [
+        {
+          "keys": "Super + K"
+        },
+        {
+          "keys": "Super + Space"
+        }
+      ],
+      "link": {
+        "url": "https://omarchy.org/manual/",
+        "command": "omarchy-launch-manual"
+      }
+    },
+    {
+      "id": "card",
+      "number": 12,
+      "phase": 3,
+      "screen": "The card, made of what is true on this machine: a pattern in the theme's colours, the user's name, the first boot, the computer, the theme and the agent. Below it, a new pattern, saving, and Done.",
+      "done_when": "The user presses Done or closes it, which completes onboarding."
+    }
+  ]
+}

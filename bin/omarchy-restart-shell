@@ -252,6 +252,13 @@ if (( relock )); then
   restore_lockdead_delay
 fi
 
+# Onboarding goes down with the shell it runs in, most often at the end of the
+# update its own checklist started. Bring an unfinished run back; one that is
+# over, or was never started, stays away.
+if [[ -f $HOME/.local/state/omarchy/onboarding.json ]]; then
+  OMARCHY_PATH="$session_omarchy_path" omarchy-onboarding login >/dev/null 2>&1 || true
+fi
+
 # Core IPC answers before the notification plugin has registered its bus
 # name, so wait for it separately before one-time toasts are sent.
 if (( notifications_were_running )); then

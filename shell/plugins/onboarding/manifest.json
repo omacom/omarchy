@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.onboarding",
+  "name": "Onboarding",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "First-login welcome and a hands-on tour of the keys",
+  "kinds": [
+    "overlay"
+  ],
+  "entryPoints": {
+    "overlay": "Onboarding.qml"
+  }
+}
