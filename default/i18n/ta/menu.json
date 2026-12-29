@@ -1434,7 +1434,7 @@
     "label": "gcr agent-ஐ அணை"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice விளைவு"
+    "label": "Omi Effect"
   },
   "appearance.voice-effect.ribbons": {
     "label": "ஒத்திசை நாடாக்கள்"
@@ -1443,7 +1443,7 @@
     "label": "கிரகண ஒளிவட்டம்"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "இயல்புநிலை குரல்"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "TPM பாதுகாப்பு சிப்பைப் பயன்படுத்தி, இந்த வட்டு இந்த கணினியில் மட்டுமே திறக்கும்படி செய்யவும்"
   },
   "setup.default.voice-brain": {
-    "label": "Omavoice மூளை"
+    "label": "Omi Brain"
   },
   "setup.default.voice.install": {
     "label": "நிறுவு"
@@ -1687,5 +1687,73 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "வலது"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "மறை"
+  },
+  "appearance.desktop-icons": {
+    "label": "டெஸ்க்டாப் சின்னங்கள்"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "இடது"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "முகவர்"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "முனையம்"
+  },
+  "appearance.sounds": {
+    "label": "ஒலிகள்"
+  },
+  "appearance.sounds.startup": {
+    "label": "தொடக்கம்",
+    "title": "தொடக்க ஒலி"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "இயக்கு"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "அணை"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "மேலும்"
+  },
+  "install.ai.service": {
+    "label": "சேவை"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "சேவை",
+    "title": "நீக்கு"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }

@@ -1434,7 +1434,7 @@
     "label": "Izslēgt gcr aģentu"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice efekts"
+    "label": "Omi efekts"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniskās lentes"
@@ -1443,7 +1443,7 @@
     "label": "Aptumsuma oreols"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Noklusējuma balss"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "Ļauj disku atvērt tikai šajā datorā, izmantojot tā TPM drošības mikroshēmu"
   },
   "setup.default.voice-brain": {
-    "label": "Omavoice smadzenes"
+    "label": "Omi smadzenes"
   },
   "setup.default.voice.install": {
     "label": "Instalēt"
@@ -1687,5 +1687,73 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Darbvirsmas ikonas"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Pa kreisi"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Pa labi"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Paslēpt"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Aģents"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminālis"
+  },
+  "appearance.sounds": {
+    "label": "Skaņas"
+  },
+  "appearance.sounds.startup": {
+    "label": "Palaišana",
+    "title": "Palaišanas skaņa"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Ieslēgts"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Izslēgts"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Vairāk"
+  },
+  "install.ai.service": {
+    "label": "Pakalpojums"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Pakalpojums",
+    "title": "Noņemt"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }

@@ -1434,7 +1434,7 @@
     "label": "Вимкнути агент gcr"
   },
   "appearance.voice-effect": {
-    "label": "Ефект Omavoice"
+    "label": "Ефект Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Гармонійні стрічки"
@@ -1443,7 +1443,7 @@
     "label": "Ореол затемнення"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Типовий голос"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "Диск відкриватиметься лише на цьому комп'ютері завдяки чипу безпеки TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Мозок Omavoice"
+    "label": "Мозок Omi"
   },
   "setup.default.voice.install": {
     "label": "Встановити"
@@ -1687,5 +1687,73 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Значки стільниці"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Ліворуч"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Праворуч"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Приховати"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Агент"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Термінал"
+  },
+  "appearance.sounds": {
+    "label": "Звуки"
+  },
+  "appearance.sounds.startup": {
+    "label": "Запуск",
+    "title": "Звук запуску"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Увімкнено"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Вимкнено"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Ще"
+  },
+  "install.ai.service": {
+    "label": "Сервіс"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Сервіс",
+    "title": "Видалити"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }

@@ -1434,7 +1434,7 @@
     "label": "Matikan Ejen gcr"
   },
   "appearance.voice-effect": {
-    "label": "Kesan Omavoice"
+    "label": "Kesan Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Reben Harmonik"
@@ -1443,7 +1443,7 @@
     "label": "Halo Gerhana"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Suara Lalai"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "Jadikan cakera hanya boleh dibuka pada komputer ini melalui cip keselamatan TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Otak Omavoice"
+    "label": "Otak Omi"
   },
   "setup.default.voice.install": {
     "label": "Pasang"
@@ -1687,5 +1687,73 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Ikon Desktop"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Kiri"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Kanan"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Sembunyikan"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Ejen"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Bunyi"
+  },
+  "appearance.sounds.startup": {
+    "label": "Permulaan",
+    "title": "Bunyi Permulaan"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Hidup"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Mati"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Lagi"
+  },
+  "install.ai.service": {
+    "label": "Perkhidmatan"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Perkhidmatan",
+    "title": "Buang"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }
