@@ -115,6 +115,12 @@ run_success_case \
   --meta wlan0
 
 run_success_case \
+  "network QR helper ignores old keys on OWE networks" \
+  $'Cafe Enhanced\nowe\nold-password\nno\nabcde' \
+  'WIFI:T:nopass;S:Cafe Enhanced;P:;;' \
+  --meta wlan0
+
+run_success_case \
   "network QR helper marks hidden networks" \
   $'Hidden Network\nwpa-psk\nsecret\nyes\n' \
   'WIFI:T:WPA;S:Hidden Network;P:secret;H:true;;' \
