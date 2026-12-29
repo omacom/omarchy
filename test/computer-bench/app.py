@@ -125,7 +125,9 @@ def rename(title="Rename file"):
 
 def unfocused():
   """The dialog opens without the focus, as it does while something else holds the keyboard."""
-  subprocess.run(["hyprctl", "eval", 'hl.window_rule({ match = { title = "Rename quietly" }, no_initial_focus = true })'], stdout=subprocess.DEVNULL)
+  rule = 'hl.window_rule({ match = { title = "Rename quietly" }, no_initial_focus = true })'
+  if (said := subprocess.check_output(["hyprctl", "eval", rule], text=True).strip()) != "ok":
+    sys.exit(f"Hyprland did not take the rule: {said}")
   return rename("Rename quietly")
 
 
