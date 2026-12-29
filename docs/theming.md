@@ -207,7 +207,7 @@ frame_slice = 28
 frame_repeat = 8
 ```
 
-The `frame_` keys work in every [surface section](#surface-sections) with a border, such as `[shell.popups]`, `[shell.notifications]` and `[shell.lock]`, and mean what they do in [`[windows.frame]`](#titlebars-and-frames). `omarchy-theme-unpack` checks each picture as it does those for windows, and draws a PNG in `unpacked/pictures/` for the shell, which never opens the theme's own file.
+The `frame_` keys work in every [surface section](#surface-sections) with a border, such as `[shell.popups]`, `[shell.notifications]` and `[shell.lock]`, and mean what they do in [`[windows.frame]`](#titlebars-and-frames), except that `frame_size` stops at 16 in `[shell.lock]`, where the password has to fit inside. `omarchy-theme-unpack` checks each picture as it does those for windows, and draws a PNG in `unpacked/pictures/` for the shell, which never opens the theme's own file.
 
 ### Lock screen
 

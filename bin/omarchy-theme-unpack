@@ -470,7 +470,8 @@ def shell_pictures(name, values, directory):
     values = dict(values)
     keys = {key: values.pop(key) for key in ("frame_image", "frame_size", "frame_slice", "frame_repeat", "art", "art_height") if key in values}
     sizes = checked({key: value for key, value in keys.items() if key not in ("frame_image", "art")}, {
-        "frame_size": integer(1, 64), "frame_slice": integer(1, 512), "frame_repeat": integer(1, 1024), "art_height": integer(16, 240),
+        # The lock field has one height, which has to fit the password too.
+        "frame_size": integer(1, 16 if name == "lock" else 64), "frame_slice": integer(1, 512), "frame_repeat": integer(1, 1024), "art_height": integer(16, 240),
     }, f"shell.{name}")
     size, corner = sizes.get("frame_size", 12), sizes.get("frame_slice", 12)
     side = (2 * corner + sizes.get("frame_repeat", 12)) * size * 2 // corner
