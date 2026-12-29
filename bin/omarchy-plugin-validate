@@ -111,8 +111,10 @@ done
 # Refuse any symlink anywhere inside the plugin folder. Symlinks could point a
 # copied plugin back at arbitrary files on disk after it lands in the trusted
 # plugins directory. The .git dir is skipped: installed plugins are git
-# checkouts, and git's internals are never loaded by the shell.
-link=$(find "$PLUGIN_DIR" -name .git -prune -o -type l -print -quit 2>/dev/null)
+# checkouts, and git's internals are never loaded by the shell. The trailing
+# slash makes find enter a plugin folder that is itself a symlink to a working
+# copy, so only what is inside it is judged.
+link=$(find "$PLUGIN_DIR/" -name .git -prune -o -type l -print -quit 2>/dev/null)
 [[ -z $link ]] || fail "symlinks are not allowed inside a plugin folder: $link"
 
 exit 0
