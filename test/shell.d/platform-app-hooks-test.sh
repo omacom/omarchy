@@ -258,6 +258,19 @@ ARCH_X86=1 GPU="Advanced Micro Devices, Inc. [AMD/ATI] Navi 31" PATH="$gpu_bin:$
 [[ ! -e $tmp/calls ]] || fail "aarch64 installs no 32-bit driver" "$(cat "$tmp/calls")"
 pass "32-bit drivers: aarch64 adds none, even with a supported GPU"
 
+rm -f "$tmp/calls"
+for flag in -h --help; do
+  help_out=$(PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" "$flag" 2>"$tmp/gpu-help.err") ||
+    fail "omarchy-install-gaming-gpu-lib32 $flag exits 0"
+  [[ $help_out == "Usage: omarchy-install-gaming-gpu-lib32 [packages...]" && ! -s $tmp/gpu-help.err && ! -e $tmp/calls ]] ||
+    fail "omarchy-install-gaming-gpu-lib32 $flag prints its own usage on stdout without installing" "$help_out"
+done
+status=0
+bad_out=$(PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" --bogus 2>"$tmp/gpu-bad.err") || status=$?
+(( status == 1 )) && [[ -z $bad_out && $(<"$tmp/gpu-bad.err") == "Usage: omarchy-install-gaming-gpu-lib32 [packages...]" && ! -e $tmp/calls ]] ||
+  fail "omarchy-install-gaming-gpu-lib32 --bogus exits 1 with usage on stderr without installing" "status=$status stdout=$bad_out stderr=$(<"$tmp/gpu-bad.err")"
+pass "32-bit drivers: handles help and rejects unknown options before delegating"
+
 # ── Hybrid GPU Integrated-mode hints ─────────────────────────────────────────
 
 printf '{\n  "mode": "Integrated"\n}\n' >"$tmp/supergfxd-integrated.conf"

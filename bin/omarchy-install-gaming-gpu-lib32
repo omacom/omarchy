@@ -7,6 +7,14 @@
 
 set -e
 
+for arg in "$@"; do
+  case $arg in
+    --) break ;;
+    -h | --help) echo "Usage: omarchy-install-gaming-gpu-lib32 [packages...]"; exit 0 ;;
+    -*) echo "Usage: omarchy-install-gaming-gpu-lib32 [packages...]" >&2; exit 1 ;;
+  esac
+done
+
 # A game launcher names its packages here, to go in with the drivers in one
 # transaction, so pacman never picks a provider for another vendor's GPU.
 #

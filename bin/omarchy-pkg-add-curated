@@ -36,8 +36,11 @@ if (( $# == 0 )); then
 fi
 
 for arg in "$@"; do
-  [[ $arg == "--" ]] && break
-  [[ $arg == "-h" || $arg == "--help" ]] && { echo "Usage: omarchy-pkg-add-curated <packages...>"; exit 0; }
+  case $arg in
+    --) break ;;
+    -h | --help) echo "Usage: omarchy-pkg-add-curated <packages...>"; exit 0 ;;
+    -*) echo "Usage: omarchy-pkg-add-curated <packages...>" >&2; exit 1 ;;
+  esac
 done
 
 if (( EUID == 0 )); then
