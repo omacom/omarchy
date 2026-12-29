@@ -30,15 +30,20 @@ curated() {
   done
 }
 
-if (( $# == 0 )); then
-  echo "Usage: omarchy-pkg-add-curated <packages...>" >&2
+usage="Usage: omarchy-pkg-add-curated <packages...>"
+invalid_option=0
+for arg in "$@"; do
+  case $arg in
+    --) break ;;
+    -h | --help) echo "$usage"; exit 0 ;;
+    -*) invalid_option=1 ;;
+  esac
+done
+
+if (( $# == 0 || invalid_option )); then
+  echo "$usage" >&2
   exit 1
 fi
-
-for arg in "$@"; do
-  [[ $arg == "--" ]] && break
-  [[ $arg == "-h" || $arg == "--help" ]] && { echo "Usage: omarchy-pkg-add-curated <packages...>"; exit 0; }
-done
 
 if (( EUID == 0 )); then
   curated "$@" || exit 1

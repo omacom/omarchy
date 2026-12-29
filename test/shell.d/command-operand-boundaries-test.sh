@@ -137,6 +137,14 @@ for cmd in omarchy-pkg-add omarchy-pkg-aur-add omarchy-pkg-add-curated; do
   fi
 done
 
+: >"$package_calls"
+status=0
+bad_out=$(PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PACKAGE_CALLS="$package_calls" \
+  "$ROOT/bin/omarchy-pkg-add-curated" --bogus </dev/null 2>"$test_tmp/curated.err") || status=$?
+(( status == 1 )) && [[ -z $bad_out && $(<"$test_tmp/curated.err") == "Usage: omarchy-pkg-add-curated <packages...>" && ! -s $package_calls ]] ||
+  fail "omarchy-pkg-add-curated rejects --bogus before escalating" "status=$status stdout=$bad_out stderr=$(<"$test_tmp/curated.err") calls=$(<"$package_calls")"
+pass "omarchy-pkg-add-curated rejects unknown options before escalating"
+
 cat >"$mock_bin/grep" <<'STUB'
 #!/bin/bash
 

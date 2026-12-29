@@ -260,7 +260,7 @@ pass "32-bit drivers: aarch64 adds none, even with a supported GPU"
 
 PATH="$ROOT/bin:$PATH" OMARCHY_SYSTEM_BIN_DIR="" "$ROOT/bin/omarchy" install gaming gpu-lib32 --help >"$tmp/gpu-expected-help" ||
   fail "omarchy install gaming gpu-lib32 --help exits 0"
-for args in "--help" "-h" "steam --help"; do
+for args in "--help" "-h" "steam --help" "--bogus --help"; do
   rm -f "$tmp/calls"
   read -r -a words <<<"$args"
   PATH="$gpu_bin:$ROOT/bin:$PATH" OMARCHY_SYSTEM_BIN_DIR="" \
@@ -271,6 +271,14 @@ for args in "--help" "-h" "steam --help"; do
   [[ ! -s $tmp/gpu-help.err && ! -e $tmp/calls ]] ||
     fail "omarchy-install-gaming-gpu-lib32 $args has no stderr or package calls" "$(cat "$tmp/gpu-help.err" "$tmp/calls" 2>/dev/null || true)"
 done
+
+status=0
+PATH="$gpu_bin:$ROOT/bin:$PATH" OMARCHY_SYSTEM_BIN_DIR="" \
+  bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" steam --bogus >"$tmp/gpu-help.out" 2>"$tmp/gpu-help.err" || status=$?
+(( status == 1 )) && [[ ! -s $tmp/gpu-help.out && ! -e $tmp/calls ]] && cmp -s "$tmp/gpu-expected-help" "$tmp/gpu-help.err" ||
+  fail "unknown GPU options print usage on stderr before installing" "$(cat "$tmp/gpu-help.err")"
+pass "32-bit drivers: reject unknown options before installing"
+
 rm -f "$tmp/calls"
 PATH="$gpu_bin:$ROOT/bin:$PATH" OMARCHY_SYSTEM_BIN_DIR="" \
   bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" -- --help >/dev/null 2>&1 ||

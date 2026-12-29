@@ -7,13 +7,19 @@
 
 set -e
 
+invalid_option=0
 for arg in "$@"; do
-  if [[ $arg == "--" ]]; then
-    break
-  elif [[ $arg == "-h" || $arg == "--help" ]]; then
-    exec omarchy install gaming gpu-lib32 --help
-  fi
+  case $arg in
+    --) break ;;
+    -h | --help) exec omarchy install gaming gpu-lib32 --help ;;
+    -*) invalid_option=1 ;;
+  esac
 done
+
+if (( invalid_option )); then
+  omarchy install gaming gpu-lib32 --help >&2
+  exit 1
+fi
 
 # A game launcher names its packages here, to go in with the drivers in one
 # transaction, so pacman never picks a provider for another vendor's GPU.
