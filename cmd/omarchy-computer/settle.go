@@ -227,16 +227,18 @@ type changed struct {
 }
 
 // ledTo is the window that shows what an action came to, and whether that is another than was acted on.
-func ledTo(on, focusedBefore *window, before, all []*window) (w *window, moved bool) {
+func ledTo(on, focusedBefore *window, before, all []*window) (*window, bool) {
 	var now, still *window
 	if len(all) > 0 && all[0].Focused {
 		now = all[0]
 	}
 	if on != nil {
-		still = at(all, on.Address)
+		if i := slices.IndexFunc(all, on.same); i >= 0 {
+			still = all[i]
+		}
 	}
 	// Moved is where focus is on a window that is neither the one acted on nor the one focused before.
-	moved = now != nil && (still == nil || now != still) && !now.same(focusedBefore) && (onlyPid == 0 || now.Pid == onlyPid)
+	moved := now != nil && now != still && !now.same(focusedBefore) && (onlyPid == 0 || now.Pid == onlyPid)
 	own := on != nil && on.Workspace == agentWorkspace
 	if on != nil && (own || !on.XWayland && !(moved && now.Pid == on.Pid)) {
 		// A dialog opens without the focus while something else has or takes it, and on the agent's workspace the focus is the
@@ -246,12 +248,10 @@ func ledTo(on, focusedBefore *window, before, all []*window) (w *window, moved b
 			return w.Workspace == on.Workspace && before != nil && !w.same(at(before, w.Address)) && w.Pid == on.Pid && w.Floating
 		})
 		if opened >= 0 {
-			now, moved = all[opened], true
-		} else if own {
-			moved = false
+			return all[opened], true
 		}
 	}
-	if moved {
+	if moved && !own {
 		return now, true
 	}
 	return still, false
