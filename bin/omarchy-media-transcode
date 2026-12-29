@@ -148,7 +148,7 @@ main() {
       positional+=("$@")
       break
       ;;
-    --*)
+    -*)
       echo "Unknown option: $1" >&2
       usage >&2
       return 2
@@ -159,6 +159,12 @@ main() {
     esac
     shift
   done
+
+  if (( ${#positional[@]} > 3 )); then
+    echo "Unexpected argument: ${positional[3]}" >&2
+    usage >&2
+    return 2
+  fi
 
   input="${positional[0]:-}"
   format="${positional[1]:-}"

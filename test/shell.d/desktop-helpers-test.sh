@@ -199,6 +199,25 @@ HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
   fail "omarchy-transcode percent-encodes special characters in clipboard file URIs" "$(<"$tmp/wl-copy-out")"
 pass "omarchy-transcode percent-encodes clipboard file URIs"
 
+for cmd in "$ROOT/bin/omarchy-transcode" "$ROOT/bin/omarchy-media-transcode"; do
+  status=0
+  HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+    "$cmd" "$tmp/pics/My Photo 100% #1.png" jpg high extra >"$tmp/tc.out" 2>"$tmp/tc.err" || status=$?
+  (( status == 2 )) && [[ ! -s $tmp/tc.out && $(<"$tmp/tc.err") == *"Unexpected argument: extra"* && ! -e "$tmp/pics/My Photo 100% #1-high.jpg" ]] ||
+    fail "$(basename -- "$cmd") rejects extra positional arguments" "status=$status err=$(<"$tmp/tc.err")"
+done
+status=0
+HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-media-transcode" -- "$tmp/pics/My Photo 100% #1.png" jpg high extra >"$tmp/tc.out" 2>"$tmp/tc.err" || status=$?
+(( status == 2 )) && [[ ! -s $tmp/tc.out && $(<"$tmp/tc.err") == *"Unexpected argument: extra"* && ! -e "$tmp/pics/My Photo 100% #1-high.jpg" ]] ||
+  fail "omarchy-media-transcode rejects extra positional arguments after --" "status=$status err=$(<"$tmp/tc.err")"
+status=0
+HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-transcode" "$tmp/pics/My Photo 100% #1.png" jpg high -x >"$tmp/tc.out" 2>"$tmp/tc.err" || status=$?
+(( status == 2 )) && [[ ! -s $tmp/tc.out && $(<"$tmp/tc.err") == *"Unknown option: -x"* && ! -e "$tmp/pics/My Photo 100% #1-high.jpg" ]] ||
+  fail "omarchy-transcode rejects trailing unknown short options" "status=$status err=$(<"$tmp/tc.err")"
+pass "omarchy-transcode rejects extra positional arguments and unknown short options"
+
 # omarchy-hyprland-window-pop exits cleanly without dispatching on an empty workspace,
 # batches focused window operations, falls back when Lua dispatchers are rejected,
 # and avoids replaying toggles after a partial batch failure.
