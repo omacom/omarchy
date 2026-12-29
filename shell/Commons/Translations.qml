@@ -1,5 +1,6 @@
 import QtQuick
 import "Plural.js" as Plural
+import "Direction.js" as Direction
 
 // Strings for a plugin that ships its own catalogs, following the language
 // picked under Setup > Region > Language the same way the shell's I18n does. Point it
@@ -31,7 +32,10 @@ QtObject {
   // and keep the maps bound to the watched files.
   readonly property var englishStrings: parseCatalog(englishFile.text)
   readonly property var baseStrings: parseCatalog(baseFile.text)
-  readonly property var languageStrings: parseCatalog(languageFile.text)
+  readonly property var languageStrings: {
+    var catalog = parseCatalog(languageFile.text)
+    return I18n.rightToLeft ? Direction.markedCatalog(catalog) : catalog
+  }
   readonly property var strings: {
     var merged = ({})
     var layers = [root.englishStrings, root.baseStrings, root.languageStrings]

@@ -48,7 +48,7 @@ danish = dict(english, language='da', locale='da-DK', number='13,5', shellText='
 portuguese = dict(english, language='pt-BR', locale='pt-BR', number='13,5', shellText='Olá Ada',
                   shellPlural='2 itens', pluginText='Olá Ada', pluginPlural='2 itens', pluginBase='Portuguese base')
 persian = dict(english, language='fa', locale='fa-IR', number='۱۳٫۵', rtl=True,
-               shellText='سلام Ada', shellPlural='۲ مورد', pluginText='سلام Ada', pluginPlural='۲ مورد')
+               shellText='سلام Ada', shellPlural='\u200f۲ مورد', pluginText='سلام Ada', pluginPlural='\u200f۲ مورد')
 french_fallback = dict(english, language='fr', locale='fr-FR', number='13,5')
 
 
