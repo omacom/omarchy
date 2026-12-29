@@ -203,12 +203,13 @@ TEST_OWNER_ENV_ENTRIES="HOME=$test_dir/home\0XDG_CONFIG_HOME=$test_dir/home/daem
 
 # Daemon drop-in sets a relative FCITX_CONFIG_HOME resolved against /proc/<pid>/cwd.
 TEST_DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent" \
+TEST_STOCK_CONFIG=$'[Hotkey/TriggerKeys]\n0=Control+space' \
 TEST_DAEMON_CONFIG_DIR="cwd/rel/fcitx" \
-TEST_DAEMON_CONFIG=$'[Hotkey/TriggerKeys]\n0=Control+space' \
+TEST_DAEMON_CONFIG=$'[Hotkey/TriggerKeys]\n0=Zenkaku_Hankaku' \
 TEST_DAEMON_CWD="$test_dir/home/cwd" \
 TEST_OWNER_ENV_ENTRIES="HOME=$test_dir/home\0FCITX_CONFIG_HOME=rel/fcitx\0" \
   assert_ctrl_space "daemon relative FCITX_CONFIG_HOME resolves against /proc/<pid>/cwd" \
-  "non_consuming"
+  "$direct"
 
 # When DBUS_SESSION_BUS_ADDRESS is empty, skip busctl entirely so a fallback
 # user session bus cannot override the local XDG_CONFIG_HOME fixture.
