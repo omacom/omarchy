@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -149,6 +150,8 @@ type deps struct {
 	ioctlCall   func(fd int, req uintptr, buf []byte) error
 	closeDevice func(fd int) error
 	persistRaw  func(pairs []string) error
+	stdinFd     int
+	stopCh      <-chan struct{}
 }
 
 func defaultDeps() deps {
@@ -159,6 +162,7 @@ func defaultDeps() deps {
 		ioctlCall:   syscallIoctl,
 		closeDevice: syscall.Close,
 		persistRaw:  persistRawUpdates,
+		stdinFd:     -1,
 	}
 }
 
@@ -730,6 +734,8 @@ func emitWatch(w io.Writer, text string) {
 }
 
 func cmdWatch(d deps) int {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	_, _, _ = syscall.RawSyscall(syscall.SYS_PRCTL, prSetPdeathsig, uintptr(syscall.SIGTERM), 0)
 
 	sigPipe := make([]int, 2)
@@ -744,13 +750,20 @@ func cmdWatch(d deps) int {
 	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
 	defer signal.Stop(sigCh)
 	doneCh := make(chan struct{})
-	defer close(doneCh)
+	sigDone := make(chan struct{})
 	go func() {
+		defer close(sigDone)
 		select {
 		case <-sigCh:
 			_, _ = syscall.Write(sigPipe[1], []byte{1})
+		case <-d.stopCh:
+			_, _ = syscall.Write(sigPipe[1], []byte{1})
 		case <-doneCh:
 		}
+	}()
+	defer func() {
+		close(doneCh)
+		<-sigDone
 	}()
 
 	state := readState()
@@ -790,7 +803,10 @@ func cmdWatch(d deps) int {
 		return 0
 	}
 
-	stdinFd := int(os.Stdin.Fd())
+	stdinFd := d.stdinFd
+	if stdinFd < 0 {
+		stdinFd = int(os.Stdin.Fd())
+	}
 	watchStdin := false
 	var st syscall.Stat_t
 	if err := syscall.Fstat(stdinFd, &st); err == nil {
@@ -884,11 +900,13 @@ func cmdWatch(d deps) int {
 								sendLiveDatagram(updates, ctrlSock)
 							}
 						}
-					} else if rerr == nil && mask&syscall.EPOLLHUP != 0 {
+					} else if (nr == 0 && rerr == nil) || (rerr != nil && !errors.Is(rerr, syscall.EAGAIN) && !errors.Is(rerr, syscall.EINTR)) {
 						_ = syscall.EpollCtl(epfd, syscall.EPOLL_CTL_DEL, stdinFd, nil)
 						watchStdin = false
+						continue
 					}
-				} else if mask&(syscall.EPOLLHUP|syscall.EPOLLERR) != 0 {
+				}
+				if watchStdin && mask&(syscall.EPOLLHUP|syscall.EPOLLERR) != 0 {
 					_ = syscall.EpollCtl(epfd, syscall.EPOLL_CTL_DEL, stdinFd, nil)
 					watchStdin = false
 				}

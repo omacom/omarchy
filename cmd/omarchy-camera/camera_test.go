@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 func TestParseShellEnv(t *testing.T) {
@@ -313,5 +314,111 @@ func TestResolutionActiveStreamGuard(t *testing.T) {
 	wantPersist := [][]string{{"width=1920", "height=1080"}}
 	if !reflect.DeepEqual(persisted, wantPersist) {
 		t.Fatalf("persisted = %#v, want %#v", persisted, wantPersist)
+	}
+}
+
+func TestWatchStdinCommandsAndEOF(t *testing.T) {
+	dir := t.TempDir()
+	v4lDir := filepath.Join(dir, "v4l")
+	devDir := filepath.Join(dir, "dev")
+	if err := os.MkdirAll(filepath.Join(v4lDir, "video50"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(devDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(v4lDir, "video50", "name"), []byte("Front Camera\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(devDir, "video50"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	envPath := filepath.Join(dir, "camera-relay.env")
+	envContent := "CAMERA_NAME=cam0\nTUNING_NAME=anduril-bluechip\nCARD_LABEL=\"Front Camera\"\nWIDTH=1920\nHEIGHT=1080\n"
+	if err := os.WriteFile(envPath, []byte(envContent), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sockPath := filepath.Join(dir, "relay.sock")
+	t.Setenv("OMARCHY_PATH", dir)
+	t.Setenv("OMARCHY_CAMERA_RELAY_ENV", envPath)
+	t.Setenv("OMARCHY_V4L_VIRTUAL_PATH", v4lDir)
+	t.Setenv("OMARCHY_DEV_PATH", devDir)
+	t.Setenv("OMARCHY_CAMERA_RELAY_SOCKET", sockPath)
+
+	rxFd, err := syscall.Socket(syscall.AF_UNIX, syscall.SOCK_DGRAM|syscall.SOCK_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(rxFd)
+	if err := syscall.Bind(rxFd, &syscall.SockaddrUnix{Name: sockPath}); err != nil {
+		t.Fatal(err)
+	}
+	tv := syscall.Timeval{Sec: 2}
+	if err := syscall.SetsockoptTimeval(rxFd, syscall.SOL_SOCKET, syscall.SO_RCVTIMEO, &tv); err != nil {
+		t.Fatal(err)
+	}
+
+	v4lPipe := make([]int, 2)
+	if err := syscall.Pipe2(v4lPipe, syscall.O_NONBLOCK|syscall.O_CLOEXEC); err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(v4lPipe[1])
+
+	inPair, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(inPair[0])
+	defer syscall.Close(inPair[1])
+
+	stopCh := make(chan struct{})
+	exitCh := make(chan int, 1)
+	d := deps{
+		stdout: &bytes.Buffer{},
+		stderr: &bytes.Buffer{},
+		openDevice: func(path string, flags int, mode uint32) (int, error) {
+			return v4lPipe[0], nil
+		},
+		ioctlCall: func(fd int, req uintptr, buf []byte) error {
+			if req == vidiocDqEvent {
+				return syscall.EAGAIN
+			}
+			return nil
+		},
+		closeDevice: syscall.Close,
+		persistRaw:  func(pairs []string) error { return nil },
+		stdinFd:     inPair[0],
+		stopCh:      stopCh,
+	}
+
+	go func() {
+		exitCh <- cmdWatch(d)
+	}()
+
+	if _, err := syscall.Write(inPair[1], []byte("warmth=0.35\n")); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 128)
+	n, _, err := syscall.Recvfrom(rxFd, buf, 0)
+	if err != nil {
+		t.Fatalf("recvfrom failed: %v", err)
+	}
+	if got := string(buf[:n]); got != "warmth=0.35" {
+		t.Fatalf("got payload %q, want %q", got, "warmth=0.35")
+	}
+
+	if err := syscall.Shutdown(inPair[1], syscall.SHUT_WR); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	close(stopCh)
+
+	select {
+	case code := <-exitCh:
+		if code != 0 {
+			t.Fatalf("cmdWatch exited with %d, want 0", code)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("cmdWatch did not exit after stopCh closed")
 	}
 }
