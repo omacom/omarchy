@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>RAWmakase</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M6 0h6v2h-6zM4 1h2v2h-2zM12 1h2v2h-2zM3 2h1v2h-1zM14 2h1v2h-1zM2 3h1v3h-1zM15 3h1v3h-1zM1 4h1v10h-1zM16 4h1v10h-1zM0 6h1v6h-1zM17 6h1v6h-1zM2 12h1v3h-1zM15 12h1v3h-1zM3 14h1v2h-1zM14 14h1v2h-1zM4 15h2v2h-2zM12 15h2v2h-2zM6 16h6v2h-6z"/>
+  <path fill="#8cc8d8" stroke="#8cc8d8" stroke-width=".06" d="M6 2h6v1h-6zM4 3h3v1h-3zM11 3h3v1h-3zM3 4h2v1h-2zM13 4h2v1h-2zM3 5h1v2h-1zM14 5h1v2h-1zM2 6h1v6h-1zM7 6h4v6h-4zM15 6h1v6h-1zM6 7h1v4h-1zM11 7h1v4h-1zM3 11h1v3h-1zM14 11h1v3h-1zM4 13h1v2h-1zM13 13h1v2h-1zM5 14h2v1h-2zM11 14h2v1h-2zM6 15h6v1h-6z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M7 3h4v3h-4zM5 4h2v3h-2zM11 4h2v3h-2zM4 5h1v8h-1zM13 5h1v8h-1zM3 7h1v4h-1zM5 7h1v7h-1zM12 7h1v7h-1zM14 7h1v4h-1zM6 11h1v3h-1zM11 11h1v3h-1zM7 12h4v3h-4z"/>
+</svg>

@@ -263,3 +263,55 @@ assert(disabled[1].enabled == false)
 LUA
 [[ ! -e $reload_marker ]] || fail "a leftover legacy generated toggle Lua must not execute on reload"
 pass "reload excludes leftover legacy toggle Lua while applying the data disable"
+
+# Touchpad hardware detection matches uppercase device names across locales.
+tp_mock_dir="$tmpdir/tp-locale"
+mkdir -p "$tp_mock_dir/bin" "$tp_mock_dir/input/event0/device" "$tp_mock_dir/udev"
+cat >"$tp_mock_dir/bin/hyprctl" <<'EOF'
+#!/bin/bash
+echo '{"mice":[{"name":"microsoft-surface-clickpad"}]}'
+EOF
+chmod +x "$tp_mock_dir/bin/hyprctl"
+printf 'MICROSOFT SURFACE CLICKPAD\n' >"$tp_mock_dir/input/event0/device/name"
+printf '13:64\n' >"$tp_mock_dir/input/event0/dev"
+printf 'E:ID_INPUT_TOUCHPAD=1\n' >"$tp_mock_dir/udev/c13:64"
+
+run_tp_check() {
+  PATH="$tp_mock_dir/bin:$PATH" \
+    OMARCHY_INPUT_CLASS_PATH="$tp_mock_dir/input" \
+    OMARCHY_UDEV_DATA_PATH="$tp_mock_dir/udev" \
+    "$ROOT/bin/omarchy-hw-touchpad"
+}
+
+tr_locale=""
+if found_tr=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -1) && [[ -n $found_tr ]]; then
+  tr_locale=$found_tr
+fi
+
+[[ $(LC_ALL=C run_tp_check) == "microsoft-surface-clickpad" ]] ||
+  fail "touchpad detected with uppercase name in C locale"
+
+if [[ -n $tr_locale ]]; then
+  [[ $(LC_ALL=$tr_locale run_tp_check) == "microsoft-surface-clickpad" ]] ||
+    fail "touchpad detected with uppercase name in Turkish locale"
+  pass "touchpad detected with uppercase name across locales"
+else
+  skip "Turkish locale not available for touchpad detection test"
+fi
+
+cat >"$tp_mock_dir/bin/hyprctl" <<'EOF'
+#!/bin/bash
+echo '{"mice":[{"name":"raw-touchpad"},{"name":"IPTSD-Virtual-Touchpad"}]}'
+EOF
+chmod +x "$tp_mock_dir/bin/hyprctl"
+
+[[ $(LC_ALL=C run_tp_check) == "IPTSD-Virtual-Touchpad" ]] ||
+  fail "iptsd virtual touchpad preferred in C locale"
+
+if [[ -n $tr_locale ]]; then
+  [[ $(LC_ALL=$tr_locale run_tp_check) == "IPTSD-Virtual-Touchpad" ]] ||
+    fail "iptsd virtual touchpad preferred in Turkish locale"
+  pass "iptsd virtual touchpad preferred across locales"
+else
+  skip "Turkish locale not available for iptsd touchpad detection test"
+fi
