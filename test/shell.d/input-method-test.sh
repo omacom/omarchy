@@ -72,7 +72,7 @@ SH
 
   cat >"$stubs/readlink" <<'SH'
 #!/bin/bash
-if [[ ${1:-} == "-f" && ${2:-} == "/proc/4242/cwd" && -n ${TEST_DAEMON_CWD:-} ]]; then
+if [[ ${1:-} == "/proc/4242/cwd" && -n ${TEST_DAEMON_CWD:-} ]]; then
   printf '%s\n' "$TEST_DAEMON_CWD"
   exit 0
 fi
@@ -203,9 +203,9 @@ TEST_OWNER_ENV_ENTRIES="HOME=$test_dir/home\0XDG_CONFIG_HOME=$test_dir/home/daem
 
 # Daemon drop-in sets a relative FCITX_CONFIG_HOME resolved against /proc/<pid>/cwd.
 TEST_DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent" \
-TEST_DAEMON_CONFIG_DIR="rel/fcitx" \
+TEST_DAEMON_CONFIG_DIR="cwd/rel/fcitx" \
 TEST_DAEMON_CONFIG=$'[Hotkey/TriggerKeys]\n0=Control+space' \
-TEST_DAEMON_CWD="$test_dir/home" \
+TEST_DAEMON_CWD="$test_dir/home/cwd" \
 TEST_OWNER_ENV_ENTRIES="HOME=$test_dir/home\0FCITX_CONFIG_HOME=rel/fcitx\0" \
   assert_ctrl_space "daemon relative FCITX_CONFIG_HOME resolves against /proc/<pid>/cwd" \
   "non_consuming"

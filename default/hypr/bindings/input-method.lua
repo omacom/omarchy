@@ -31,7 +31,7 @@ local function is_ctrl_space(value)
 end
 
 local function read_command(command)
-  local pipe = io.popen(command, "r")
+  local pipe = io.popen("timeout -s KILL 0.3 " .. command, "r")
   if not pipe then
     return nil
   end
@@ -54,7 +54,7 @@ local function fcitx_owner_environment()
   -- Ask the session bus who currently owns org.fcitx.Fcitx5 without activating
   -- it; a service drop-in can move FCITX_CONFIG_HOME outside Hyprland's env.
   local reply = read_command(
-    "timeout -s KILL 0.3 busctl --user --timeout=300ms call"
+    "busctl --user --timeout=300ms call"
       .. " org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus"
       .. " GetConnectionUnixProcessID s org.fcitx.Fcitx5 2>/dev/null"
   )
@@ -94,7 +94,7 @@ local function fcitx_config_path()
     local fcitx_home = owner_env.FCITX_CONFIG_HOME
     if fcitx_home and fcitx_home ~= "" then
       if fcitx_home:sub(1, 1) ~= "/" then
-        local cwd = read_command("readlink -f /proc/" .. pid .. "/cwd 2>/dev/null")
+        local cwd = read_command("readlink /proc/" .. pid .. "/cwd 2>/dev/null")
         local base = (cwd and cwd ~= "") and cwd or home
         fcitx_home = base:gsub("/+$", "") .. "/" .. fcitx_home
       end
