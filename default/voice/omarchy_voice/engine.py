@@ -109,7 +109,7 @@ AGENT_FILLER_DELAY_SECS = 0.25
 LOCAL_FILLER_DELAY_SECS = 1.15
 
 _VOICE_SWITCH_RE = re.compile(
-  r"^(?:(?:hey|hi|ok|okay|omarchy|please|can you|could you)\s+)*"
+  r"^(?:(?:hey|hi|ok|okay|omi|omarchy|please|can you|could you)\s+)*"
   r"(?:switch|change|set|use|pick|choose)(?:\s+(?:your|the|my))?\s+"
   r"(?:voice\s+(?:to\s+)?(?:the\s+|a\s+)?|"
   r"(?:the\s+|a\s+)?)"
@@ -191,7 +191,7 @@ _SESSION_STOP_PHRASES = frozenset({
   "thats all",
 })
 
-_STOP_PREFIX_WORDS = frozenset({"ok", "okay", "hey", "omarchy", "please"})
+_STOP_PREFIX_WORDS = frozenset({"ok", "okay", "hey", "omi", "omarchy", "please"})
 
 
 def _wants_new_conversation(language: str, text: str) -> bool:

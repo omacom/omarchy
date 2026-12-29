@@ -364,7 +364,7 @@ assert try_local_reflex("open Blender", runner=fake_run, spawn=spawned.append, a
 assert try_local_reflex("open Signal", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) is None
 assert try_local_reflex("Hey Omarchy, open the browser!", runner=fake_run, spawn=spawned.append) == "Opening browser."
 assert spawned[-1] == ["omarchy-launch-browser"]
-assert try_local_reflex("Hey Omarchy, please open the browser!", runner=fake_run, spawn=spawned.append) == "Opening browser."
+assert try_local_reflex("Omi, please open the browser!", runner=fake_run, spawn=spawned.append) == "Opening browser."
 assert spawned[-1] == ["omarchy-launch-browser"]
 assert try_local_reflex("open github.com", runner=fake_run, spawn=spawned.append) == "Opening github.com."
 assert spawned[-1] == ["omarchy-launch-browser", "https://github.com"]
@@ -1448,6 +1448,7 @@ assert _is_ack_loop("Open browser", "Standing by.", 1.0) is False
 assert _is_session_stop_phrase("Stop.") is True
 assert _is_session_stop_phrase("Okay, stop listening!") is True
 assert _is_session_stop_phrase("Please goodbye") is True
+assert _is_session_stop_phrase("Omi, stop.") is True
 assert _is_session_stop_phrase("Stop the music") is False
 assert _is_session_stop_phrase("Stop Spotify") is False
 assert _is_session_stop_phrase("Never stop learning") is False
