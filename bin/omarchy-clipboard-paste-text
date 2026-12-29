@@ -42,6 +42,11 @@ while (( $# > 0 )); do
   esac
 done
 
+if [[ -n $history_index ]] && (( $# > 0 )) || (( $# > 1 )); then
+  echo "Usage: omarchy-clipboard-paste-text [--shift-insert|--universal] [--copy-only] [--history-index <index>|<text>]" >&2
+  exit 1
+fi
+
 copy_history_entry() {
   local history_path="$HOME/.local/state/omarchy/clipboard-history.json"
   local entry_json

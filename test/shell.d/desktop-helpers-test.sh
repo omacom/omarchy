@@ -180,6 +180,23 @@ paste_dictation
 cmp -s "$tmp/clip" <(printf 'Dictated. \n') || fail "pasted dictation leaves a newer copy alone" "$(<"$tmp/clip")"
 pass "pasted dictation gives back what was copied before, unless something newer was"
 
+printf '[{"type":"text","text":"hist0"}]\n' >"$tmp/home/.local/state/omarchy/clipboard-history.json"
+printf 'seed' >"$tmp/clip"
+echo text/plain >"$tmp/clip-types"
+expected_usage="Usage: omarchy-clipboard-paste-text [--shift-insert|--universal] [--copy-only] [--history-index <index>|<text>]"
+for args in "extra1 extra2" "--copy-only extra1 extra2" "--shift-insert extra1 extra2" "--universal extra1 extra2" "--history-index 0 extra1"; do
+  rm -f "$tmp/clip-copies" "$tmp/wtype-out" "$tmp/pasted" "$tmp/out" "$tmp/err"
+  read -r -a argv <<<"$args"
+  status=0
+  XDG_RUNTIME_DIR="$tmp" HOME="$tmp/home" PATH="$tmp/clip-bin:$tmp/bin:$PATH" \
+    "$ROOT/bin/omarchy-clipboard-paste-text" "${argv[@]}" >"$tmp/out" 2>"$tmp/err" || status=$?
+  (( status == 1 )) && [[ ! -s $tmp/out && $(<"$tmp/err") == "$expected_usage" ]] ||
+    fail "omarchy-clipboard-paste-text rejects extra arguments ($args)" "status=$status err=$(<"$tmp/err")"
+  [[ ! -e $tmp/clip-copies && ! -e $tmp/wtype-out && ! -e $tmp/pasted && $(<"$tmp/clip") == "seed" ]] ||
+    fail "omarchy-clipboard-paste-text leaves clipboard and terminal untouched on extra arguments ($args)"
+done
+pass "omarchy-clipboard-paste-text rejects extra positional arguments"
+
 # omarchy-transcode percent-encodes file:// clipboard URIs for paths with spaces and special chars.
 cat >"$tmp/bin/file" <<'SH'
 #!/bin/bash
