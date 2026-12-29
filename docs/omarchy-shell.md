@@ -112,6 +112,12 @@ The clock's `WallClock` moves only on its next whole-minute tick (whole-second w
 
 `resync` makes the label's `WallClock` and the calendar's re-read the time and arm their next tick from now. Unlike `refresh`, it leaves a month the user is browsing in the calendar where it is. A plugin with a clock of its own can register an IPC method that does the same and have a user unit call it.
 
+## On-screen keyboard bottom inset
+
+Touchscreen devices using an on-screen keyboard (`wvkbd`, `squeekboard`, a third-party Quickshell OSK plugin, or a wrapper script) can publish the keyboard's active height in logical pixels to `$XDG_RUNTIME_DIR/omarchy-osk-height` (and write `0` when hidden). `Commons.OskState` watches that file through `WatchedFile` with no polling and no spawned processes, and `OverlayWindow` exposes `bottomInset` (clamped to 75% of the output height) and `usableHeight`.
+
+The built-in Menu, Clipboard, and Emojis overlays keep their dimmed scrim fullscreen while sizing and centering their card within `panel.usableHeight`, so opening an on-screen keyboard while a menu is already visible resizes and shifts the menu above the keyboard instead of leaving it covered behind it.
+
 ## Elsewhen
 
 Elsewhen (`omarchy.elsewhen`), the world clock, is a first-party plugin in `shell/plugins/panels/elsewhen/`; [`elsewhen.md`](elsewhen.md) covers how it works. It shipped as the separate `elsewhen` package under the id `omacom.elsewhen` until it moved in. New installs place it immediately after the clock, before Weather; the placement migration uses `omarchy bar put omarchy.elsewhen --after omarchy.clock`, which preserves an existing placement and uses Elsewhen's normal right-side placement if the clock is absent. With no shell to ask, as in an update from a TTY, it skips the placement rather than failing the update. A later migration renames existing `omacom.elsewhen` entries in `shell.json`, keeping their settings, and removes the retired package and any dev-checkout link to its `/usr/share/omarchy` path, leaving links and checkouts the user made alone.

@@ -16,6 +16,12 @@ PanelWindow {
   property int shownLayer: WlrLayer.Overlay
   property int shownKeyboardFocus: WlrKeyboardFocus.Exclusive
 
+  // Bottom inset reserved by an active on-screen keyboard (logical pixels).
+  // The fullscreen scrim still covers the entire output; overlay cards size
+  // and position themselves within usableHeight to stay above the keyboard.
+  readonly property int bottomInset: Math.min(Commons.OskState.bottomInset, Math.max(0, Math.round(height * 0.75)))
+  readonly property int usableHeight: Math.max(0, height - bottomInset)
+
   property bool remapping: false
   property bool closeRecoveryAttempted: false
   property bool focusConfirmed: false
@@ -133,7 +139,10 @@ PanelWindow {
       focusConfirmed = false
       hasRevealed = false
     }
-    if (shown) Hyprland.refreshMonitors()
+    if (shown) {
+      Hyprland.refreshMonitors()
+      Commons.OskState.refresh()
+    }
   }
   onDevicePixelRatioChanged: if (shown) Hyprland.refreshMonitors()
 
