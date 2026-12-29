@@ -16,6 +16,7 @@ local modules = {
   "localsend",
   "moonlight",
   "omarchy-shell",
+  "parallels",
   "pip",
   "retroarch",
   "screenshot-selection",
