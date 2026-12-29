@@ -651,6 +651,9 @@ frame_size = 40
 widgets = [{ id = "clock", color = "#11223344" }, { id = "picture", image = "torn.svg" }]
 [notifications]
 position = "middle"
+[lock]
+offset = [84, 330]
+widgets = [{ id = "date" }, { id = "playing" }]
 TOML
 marks=$(jq -r '.bar.layout.left[0] | .image, .imageActive' "$(staged unpacked/shell.json)")
 [[ $marks == unpacked/pictures/*.png$'\n'null ]] || fail "a workspace's picture is drawn for the shell, and a slow one left out" "$marks"
@@ -658,6 +661,7 @@ marks=$(jq -r '.bar.layout.left[0] | .image, .imageActive' "$(staged unpacked/sh
 frame=$(sed -n 's/^frame-image = "\(.*\)"/\1/p' "$(staged shell.toml)")
 [[ $frame == unpacked/pictures/*.png && $(magick identify -format %wx%h "$(staged "$frame")") == 60x60 ]] || fail "a card's frame is drawn at twice its size, and a bad one left out" "$frame"
 grep -q 'art = "unpacked/pictures/' "$(staged shell.toml)" && ! grep -q '\.svg' "$(staged shell.toml)" || fail "the menu's art is drawn too"
+[[ $(jq -c .lock "$(staged unpacked/shell.json)") == '{"offset":[84,330],"layout":"theme"}' ]] || fail "a lock screen of the theme's own replaces the user's layout, and can't say what is playing" "$(cat "$(staged unpacked/shell.json)")"
 grep -q "notifications.position must be" "$test_tmp/stderr" || fail "an unknown place for notifications is reported" "$(cat "$test_tmp/stderr")"
 grep -q "shell.lock.frame_size must be" "$test_tmp/stderr" || fail "a frame that would cover the password is reported" "$(cat "$test_tmp/stderr")"
 rm "$whole/theme.toml"
