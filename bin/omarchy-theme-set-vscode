@@ -193,15 +193,17 @@ set_theme() {
   fi
 }
 
+failed=0
 if ! omarchy-toggle-enabled skip-vscode-theme-changes; then
-  set_theme "code" "$HOME/.config/Code/User/settings.json" "$HOME/.vscode/extensions"
+  set_theme "code" "$HOME/.config/Code/User/settings.json" "$HOME/.vscode/extensions" || failed=1
 fi
 if ! omarchy-toggle-enabled skip-vscode-insiders-theme-changes; then
-  set_theme "code-insiders" "$HOME/.config/Code - Insiders/User/settings.json" "$HOME/.vscode-insiders/extensions"
+  set_theme "code-insiders" "$HOME/.config/Code - Insiders/User/settings.json" "$HOME/.vscode-insiders/extensions" || failed=1
 fi
 if ! omarchy-toggle-enabled skip-codium-theme-changes; then
-  set_theme "codium" "$HOME/.config/VSCodium/User/settings.json" "$HOME/.vscode-oss/extensions"
+  set_theme "codium" "$HOME/.config/VSCodium/User/settings.json" "$HOME/.vscode-oss/extensions" || failed=1
 fi
 if ! omarchy-toggle-enabled skip-cursor-theme-changes; then
-  set_theme "/usr/bin/cursor" "$HOME/.config/Cursor/User/settings.json" "$HOME/.cursor/extensions"
+  set_theme "/usr/bin/cursor" "$HOME/.config/Cursor/User/settings.json" "$HOME/.cursor/extensions" || failed=1
 fi
+exit "$failed"
