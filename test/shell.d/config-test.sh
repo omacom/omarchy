@@ -436,6 +436,16 @@ if HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.clock --sect
 fi
 pass "bar set rejects placement flag as key"
 
+if HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.clock format --section center 2>/dev/null; then
+  fail "bar set accepted placement flag as value"
+fi
+pass "bar set rejects placement flag as value"
+
+HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.menu label "-- Work --"
+grep -Fqx 'shell setBarWidget omarchy.menu label "-- Work --" {}' \
+  "$TMPDIR/home/.local/state/omarchy/shell-ipc-calls"
+pass "bar set accepts non-flag values starting with --"
+
 help_out=$(HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.clock format --help)
 [[ $help_out == Usage:* ]] || fail "bar set --help did not print usage" "$help_out"
 pass "bar set prints usage for --help in value position"

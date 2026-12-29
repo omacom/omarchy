@@ -436,7 +436,8 @@ cmd_set() {
   local value="${3:-}"
   [[ -n $id && $id != --* ]] || fail "set requires a widget id"
   [[ -n $key && $key != --* ]] || fail "set requires a setting key"
-  (( $# >= 3 )) && [[ $value != --* ]] || fail "set requires a value"
+  (( $# >= 3 )) && [[ ! $value =~ ^--(json|section|index|before|after|from-section|from-index)$ ]] ||
+    fail "set requires a value"
   shift 3
 
   local value_is_json="false"
