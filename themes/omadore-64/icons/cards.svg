@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Cards</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M6 2h6v1h-6zM5 3h1v1h-1zM12 3h1v1h-1zM4 4h1v10h-1zM13 4h1v10h-1zM5 14h1v2h-1zM12 14h1v2h-1zM6 16h6v1h-6z"/>
+  <path fill="#e0a060" stroke="#e0a060" stroke-width=".06" d="M6 3h6v2h-6zM5 4h1v10h-1zM12 4h1v10h-1zM6 5h2v2h-2zM10 5h2v2h-2zM6 7h1v1h-1zM11 7h1v1h-1zM6 11h2v1h-2zM10 11h2v1h-2zM6 12h1v3h-1zM11 12h1v3h-1zM7 13h4v2h-4z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M8 5h2v8h-2zM7 7h1v4h-1zM10 7h1v4h-1zM6 8h1v3h-1zM11 8h1v3h-1zM7 12h1v1h-1zM10 12h1v1h-1zM6 15h6v1h-6z"/>
+</svg>

@@ -2378,11 +2378,16 @@ Item {
         height: root.vertical ? parent.height : barWindow.thickness
 
         // Carries the bar's background, which is what lets radiusFor() round
-        // the corners.
-        CornerRectangle {
+        // the corners. A theme's edge and texture belong to a solid bar: over a
+        // clear one they would be lines across the wallpaper.
+        BorderSurface {
+          readonly property bool solid: !root.transparent && !root.glassy
+
           anchors.fill: parent
           color: root.transparent ? "transparent" : (root.glassy ? root.glassBackground : root.background)
           radius: root.radiusFor(barWindow.thickness)
+          borderSpec: solid ? Border.surfaceSpec("bar", "border", root.background, 0) : Border.none()
+          texture: solid ? Border.texture("bar") : null
         }
 
         // Fills a clear or glassy bar with the theme background while the Quake

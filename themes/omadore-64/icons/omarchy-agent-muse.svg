@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Muse Code</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M1 1h16v1h-16zM0 2h1v14h-1zM17 2h1v14h-1zM2 3h14v3h-14zM2 6h3v1h-3zM9 6h1v1h-1zM13 6h3v1h-3zM2 7h2v8h-2zM6 7h2v2h-2zM10 7h2v2h-2zM14 7h2v8h-2zM5 8h1v3h-1zM12 8h1v3h-1zM6 9h1v2h-1zM11 9h1v2h-1zM8 10h2v5h-2zM7 11h1v4h-1zM10 11h1v4h-1zM4 12h3v3h-3zM11 12h3v3h-3zM1 16h16v1h-16z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M1 2h16v1h-16zM1 3h1v13h-1zM16 3h1v13h-1zM2 15h14v1h-14z"/>
+  <path fill="#9ad284" stroke="#9ad284" stroke-width=".06" d="M5 6h4v1h-4zM10 6h3v1h-3zM4 7h2v1h-2zM8 7h2v3h-2zM12 7h2v1h-2zM4 8h1v4h-1zM13 8h1v4h-1zM7 9h1v2h-1zM10 9h1v2h-1zM5 11h2v1h-2zM11 11h2v1h-2z"/>
+</svg>
