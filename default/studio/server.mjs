@@ -277,7 +277,7 @@ function studioChildEnv() {
   };
 }
 
-function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel) {
+function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel, effort) {
   if (activeTurns.has(targetKey)) return { error: 'Agent is already running here' };
 
   const agent = (typeof requestedAgent === 'string' && VALID_AGENT_IDS.has(requestedAgent))
@@ -311,7 +311,7 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
   if (sess.sessionId && sess.cwd) cwd = sess.cwd;
   const fullPrompt = studio.buildPrompt(targetKey, promptText, !sess.sessionId, isNew);
   const warmupRecipe = agent === 'local' ? getLocalModelWarmupRecipe(requestedModel) : null;
-  const initialSpec = warmupRecipe ? null : buildAgentCommand(agent, fullPrompt, sess.sessionId, requestedModel, studioChildEnv());
+  const initialSpec = warmupRecipe ? null : buildAgentCommand(agent, fullPrompt, sess.sessionId, requestedModel, studioChildEnv(), effort);
   if (!warmupRecipe && !initialSpec) {
     if (agent === 'local') {
       const isNetwork = typeof requestedModel === 'string' && requestedModel.includes('/');
@@ -848,9 +848,10 @@ const shellServer = http.createServer(async (req, res) => {
     if (!VALID_AGENT_IDS.has(agent)) return sendJson(res, 200, { agent, models: [], defaultModel: '' });
     const models = await fetchModelsForAgent(agent, changed => broadcast({ type: 'models:changed', agent: changed }));
     const defaultModel = readDefaultModelForAgent(agent, models);
-    const choices = models.map(({ id, label, variants }) => ({
+    const choices = models.map(({ id, label, variants, efforts }) => ({
       id: variants?.has(defaultModel) ? defaultModel : id,
       label,
+      efforts,
     }));
     return sendJson(res, 200, { agent, models: choices, defaultModel });
   }
@@ -862,10 +863,19 @@ const shellServer = http.createServer(async (req, res) => {
     const isNew = Boolean(body[newField]);
     const key = keyIn(body);
     const requestedAgent = typeof body.agent === 'string' ? body.agent : '';
-    const requestedModel = typeof body.model === 'string' ? body.model : '';
+    let requestedModel = typeof body.model === 'string' ? body.model : '';
     if (!prompt) return sendJson(res, 400, { error: 'Prompt is required' });
     if (!key) return sendJson(res, 400, { error: 'Invalid name' });
-    const result = startTurn(key, prompt, isNew, requestedAgent, requestedModel);
+    if (body.effort != null && body.effort !== '') {
+      const models = await modelCache.get(requestedAgent);
+      const model = models?.find(m => m.id === requestedModel || m.variants?.has(requestedModel));
+      if (!model?.efforts?.includes(body.effort)) return sendJson(res, 400, { error: 'Unsupported thinking level for this model' });
+      if (model.variants) {
+        const [id] = [...model.variants].find(([, effort]) => effort === body.effort);
+        requestedModel = id;
+      }
+    }
+    const result = startTurn(key, prompt, isNew, requestedAgent, requestedModel, body.effort);
     return sendJson(res, result.error ? 400 : 200, result);
   }
 

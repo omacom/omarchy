@@ -19,7 +19,8 @@ const NETWORK_MODELS_FILE = path.join(LOCAL_MODELS_DIR, 'network.json');
 let networkRefreshInFlight = null;
 let lastNetworkModels = null;     // { data, at }
 export const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$/;
-export const modelCache = new Map();     // agentId -> Promise<Array<{id, label}>>
+export const modelCache = new Map();     // agentId -> promise of models and their supported efforts
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 export const OMARCHY_BIN = path.join(OMARCHY_PATH, 'bin');
 
@@ -236,9 +237,9 @@ export function fetchModelsForAgent(agent, onChange) {
   const task = (async () => {
     if (agent === 'claude') {
       return [
-        { id: 'fable', label: 'Fable' },
-        { id: 'opus', label: 'Opus' },
-        { id: 'sonnet', label: 'Sonnet' },
+        { id: 'fable', label: 'Fable', efforts: EFFORTS },
+        { id: 'opus', label: 'Opus', efforts: EFFORTS },
+        { id: 'sonnet', label: 'Sonnet', efforts: EFFORTS },
         { id: 'haiku', label: 'Haiku' },
       ];
     }
@@ -264,7 +265,10 @@ export function fetchModelsForAgent(agent, onChange) {
             model.variants.set(id, effort);
             byBase.set(label, model);
           }
-          resolve([...byBase.values()]);
+          resolve([...byBase.values()].map(model => {
+            const levels = new Set(model.variants.values());
+            return { ...model, efforts: EFFORTS.filter(level => levels.has(level)) };
+          }));
         });
       });
     }
@@ -279,7 +283,12 @@ export function fetchModelsForAgent(agent, onChange) {
             const id = m.slug || m.id || '';
             return MODEL_RE.test(id) && !id.includes('auto-review');
           })
-          .map(m => ({ id: m.slug || m.id, label: m.display_name || m.slug || m.id }));
+          .map(m => {
+            const levels = Array.isArray(m.supported_reasoning_levels) ? m.supported_reasoning_levels : [];
+            const efforts = ['none', 'minimal', ...EFFORTS, 'ultra', 'persistent']
+              .filter(level => levels.some(l => l?.effort === level));
+            return { id: m.slug || m.id, label: m.display_name || m.slug || m.id, efforts };
+          });
       } catch {
         return [];
       }
@@ -396,7 +405,7 @@ export function readDefaultModelForAgent(agent, models) {
 }
 
 // Build agent command and parse normalized streaming events across Omarchy's agents.
-export function buildAgentCommand(agent, prompt, sessionId, model, env) {
+export function buildAgentCommand(agent, prompt, sessionId, model, env, effort) {
   const safeModel = (typeof model === 'string' && MODEL_RE.test(model)) ? model : '';
 
   const applyAccountHome = (name, envVar) => {
@@ -414,6 +423,7 @@ export function buildAgentCommand(agent, prompt, sessionId, model, env) {
     applyAccountHome('claude', 'CLAUDE_CONFIG_DIR');
     const args = ['--permission-mode', 'auto', '--print', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
     if (safeModel) args.push('--model', safeModel);
+    if (effort) args.push('--effort', effort);
     if (sessionId) args.push('--resume', sessionId);
     args.push('--', prompt);
     return { cmd: 'claude', args, env, format: 'claude' };
@@ -422,6 +432,7 @@ export function buildAgentCommand(agent, prompt, sessionId, model, env) {
     applyAccountHome('codex', 'CODEX_HOME');
     const args = ['exec', '--dangerously-bypass-approvals-and-sandbox', '--json'];
     if (safeModel) args.push('--model', safeModel);
+    if (effort) args.push('--effort', effort);
     if (sessionId) args.push('resume', sessionId);
     args.push('--', prompt);
     return { cmd: 'codex', args, env, format: 'codex' };

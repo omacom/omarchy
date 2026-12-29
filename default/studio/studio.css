@@ -281,6 +281,8 @@ button { cursor: pointer; background: none; border: none; }
 }
 #agent-select { flex: 0 1 auto; }
 #model-select { flex: 1 1 0; max-width: 280px; font-weight: 500; text-overflow: ellipsis; }
+.agent-picker:has(#model-select optgroup) { flex-basis: auto; }
+#model-select:has(optgroup) { flex-basis: auto; field-sizing: content; }
 #agent-select:hover:not(:disabled), #model-select:hover:not(:disabled) { filter: brightness(1.08); }
 #agent-select:focus-visible, #model-select:focus-visible { box-shadow: inset 0 1px 0 var(--border-hi), 0 2px 0 var(--accent); }
 #agent-select:disabled, #model-select:disabled { opacity: 0.5; cursor: default; }
@@ -298,6 +300,14 @@ option { padding: 6px 12px 6px 8px; gap: 8px; min-height: 0; }
 option::checkmark { content: '▸'; color: var(--accent); }
 option:hover, option:focus-visible { background: var(--surface-hi); outline: none; }
 option:checked { color: var(--accent); }
+#model-select optgroup {
+  margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border-hi);
+  color: var(--ink); font-size: 12px; font-weight: 700;
+}
+#model-select optgroup option { font-size: 13px; font-weight: 500; }
+#model-select option small { margin-left: auto; color: var(--foreground); }
+#model-select option[aria-current] { color: var(--accent); }
+#model-select option[aria-current]::checkmark { visibility: visible; }
 .side-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin-left: auto; }
 .chip-btn { padding: 3px 8px; font-size: 11px; white-space: nowrap; }
 .chip-btn.undo:not(:disabled) { color: var(--warn); }
@@ -513,6 +523,8 @@ option:checked { color: var(--accent); }
   #studio-main { flex-direction: column; }
   #stage { min-width: 0; min-height: 140px; }
   #sidebar { width: auto; min-width: 0; max-width: none; height: var(--sidebar-h); min-height: 190px; max-height: 72%; }
+  #model-select optgroup { margin-top: 2px; padding-top: 1px; line-height: 14px; }
+  #model-select:has(optgroup) option { padding-block: 1px; font-size: 12px; line-height: 14px; }
   #splitter { width: auto; height: 9px; cursor: row-resize; box-shadow: inset 0 1px 0 var(--shadow), inset 0 -1px 0 var(--shadow); }
   #splitter::before, #splitter:hover::before, #splitter.dragging::before,
   #studio-view.busy #splitter::before {

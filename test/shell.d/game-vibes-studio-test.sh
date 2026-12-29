@@ -661,6 +661,13 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
   // Streaming thinking, live tool-call drafting, and step completion across all 5 agents.
   const streamBin = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-stream-bin-'));
   const claudeArgsFile = path.join(streamBin, 'claude-args.txt');
+  fs.mkdirSync(path.join(tmpHome, '.codex'), { recursive: true });
+  fs.writeFileSync(path.join(tmpHome, '.codex/models_cache.json'), JSON.stringify({
+    models: [
+      { slug: 'test-model', supported_reasoning_levels: [{ effort: 'low' }, { effort: 'high' }] },
+      { slug: 'long-task', supported_reasoning_levels: [{ effort: 'ultra' }, { effort: 'persistent' }] },
+    ],
+  }));
   const writeMockJsonl = (name, records, prelude = '') => {
     const body = records.map(r => `cat <<'JSON'\n${JSON.stringify(r)}\nJSON`).join('\n');
     fs.writeFileSync(path.join(streamBin, name), `#!/bin/bash\n${prelude}${body}\n`, { mode: 0o755 });
@@ -699,6 +706,8 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
   ], `if [[ $1 == "models" ]]; then
   printf '%s\\n' 'calm  Calm' 'quick  Storm (Low)' 'slow  Storm (High)'
   exit 0
+else
+  printf '%s\\n' "$*" > "${streamBin}/agy-args"
 fi
 `);
   writeMockJsonl('codex', [
@@ -709,7 +718,7 @@ fi
     { type: 'item.completed', item: { id: 'fc1', type: 'file_change', changes: [{ path: 'index.html', kind: 'update' }] } },
     { type: 'item.updated', item: { id: 'm1', type: 'agent_message', text: 'Gravity' } },
     { type: 'item.completed', item: { id: 'm1', type: 'agent_message', text: 'Gravity updated.' } },
-  ]);
+  ], `printf '%s\\n' "$*" > "${streamBin}/codex-args"\n`);
   writeMockJsonl('opencode', [
     { type: 'reasoning', sessionID: 'oc-1', part: { type: 'reasoning', text: 'Checking audio synth' } },
     { type: 'tool_use', sessionID: 'oc-1', part: { type: 'tool', callID: 'oc-t1', tool: 'edit', state: { status: 'completed', input: { file_path: 'index.html' } } } },
@@ -738,7 +747,7 @@ fi
     const h5 = { Host: u5.host, Cookie: c5, 'X-Vibes-Token': t5, 'Sec-Fetch-Site': 'same-origin' };
     const postH5 = { ...h5, Origin: r5.shellOrigin, 'Content-Type': 'application/json' };
 
-    const collectTurn = agent => new Promise((resolve, reject) => {
+    const collectTurn = (agent, options = {}) => new Promise((resolve, reject) => {
       const evs = [];
       const sse = http.request({ hostname: '127.0.0.1', port: u5.port, method: 'GET', path: '/api/events', headers: h5 }, res => {
         let b = '';
@@ -755,7 +764,7 @@ fi
           }
         });
         setTimeout(() => {
-          req(u5.port, 'POST', '/api/vibe', postH5, JSON.stringify({ game: 'demo-test', prompt: 'polish', agent }));
+          req(u5.port, 'POST', '/api/vibe', postH5, JSON.stringify({ game: 'demo-test', prompt: 'polish', agent, ...options }));
         }, 80);
       });
       sse.on('error', () => {});
@@ -772,6 +781,7 @@ fi
     assert.ok(piEvs.some(e => e.type === 'agent:activity' && e.id === 'tc1' && e.state === 'done'), 'pi tool_execution_end must finish activity');
 
     const claudeEvs = await collectTurn('claude');
+    assert.doesNotMatch(fs.readFileSync(claudeArgsFile, 'utf8'), /--effort/, 'leave the agent default alone');
     assert.match(fs.readFileSync(claudeArgsFile, 'utf8'), /--include-partial-messages/, 'claude must enable --include-partial-messages');
     assert.equal(joinText(claudeEvs, 'agent:thinking'), 'Checking physics loop', 'claude thinking must stream once without assistant-message duplication');
     assert.equal(joinText(claudeEvs, 'agent:delta'), 'Boosted speed.', 'claude text must stream once without assistant-message duplication');
@@ -784,16 +794,25 @@ fi
     fs.writeFileSync(path.join(agyDir, 'settings.json'), JSON.stringify({ model: 'quick' }));
     const agy = await agyModels();
     assert.equal(agy.defaultModel, 'quick', 'grouping thinking levels must preserve the configured model ID');
-    assert.deepEqual(agy.models.filter(m => m.label === 'Storm').map(m => m.id), ['quick']);
-    const agyEvs = await collectTurn('agy');
+    assert.deepEqual(agy.models.filter(m => m.label === 'Storm'), [{ id: 'quick', label: 'Storm', efforts: ['low', 'high'] }]);
+    const agyEvs = await collectTurn('agy', { model: agy.defaultModel, effort: 'high' });
+    assert.match(fs.readFileSync(path.join(streamBin, 'agy-args'), 'utf8'), /--model slow/);
     assert.equal(joinText(agyEvs, 'agent:thinking'), 'Inspecting layout');
     assert.equal(joinText(agyEvs, 'agent:delta'), 'Tuned camera.');
     assert.ok(agyEvs.some(e => e.type === 'agent:activity' && e.label === 'Reading index.html' && e.state === 'done'), 'agy tool_info.parameters.Path must format file label');
 
-    const codexEvs = await collectTurn('codex');
+    const codex = JSON.parse((await req(u5.port, 'GET', '/api/models?agent=codex', h5)).body);
+    assert.deepEqual(codex.models[0].efforts, ['low', 'high']);
+    assert.deepEqual(codex.models[1].efforts, ['ultra', 'persistent']);
+    const unsupported = { game: 'demo-test', prompt: 'polish', agent: 'codex', model: 'test-model', effort: 'persistent' };
+    assert.equal((await req(u5.port, 'POST', '/api/vibe', postH5, JSON.stringify(unsupported))).status, 400);
+    const codexEvs = await collectTurn('codex', { model: 'test-model', effort: 'high' });
+    assert.match(fs.readFileSync(path.join(streamBin, 'codex-args'), 'utf8'), /--model test-model --effort high/);
     assert.equal(joinText(codexEvs, 'agent:thinking'), '**Tuning gravity**\nLowering fall speed.', 'codex reasoning snapshots must emit incremental deltas without duplication');
     assert.equal(joinText(codexEvs, 'agent:delta'), 'Gravity updated.', 'codex agent_message snapshots must emit incremental deltas without duplication');
     assert.ok(codexEvs.some(e => e.type === 'agent:activity' && e.label === 'Editing index.html' && e.state === 'done'));
+    await collectTurn('codex', { model: 'long-task', effort: 'persistent' });
+    assert.match(fs.readFileSync(path.join(streamBin, 'codex-args'), 'utf8'), /--model long-task --effort persistent resume cx-1/);
 
     const ocEvs = await collectTurn('opencode');
     assert.equal(joinText(ocEvs, 'agent:thinking'), 'Checking audio synth');
