@@ -217,6 +217,22 @@ if clone_plugin omarchy.osd >/dev/null 2>&1 || [[ ! -f $plugins/tester.osd/repla
 fi
 pass "a failed enable leaves a replacement clone intact"
 
+# A replacement can arrive even after rollback has checked the directory.
+cat >"$TMPDIR/bin/rm" <<'SH'
+#!/bin/bash
+plugin="$HOME/.config/omarchy/plugins/tester.menu"
+[[ ! -d $plugin ]] || mv "$plugin" "$plugin.old"
+mkdir "$plugin"
+touch "$plugin/replacement"
+exec /usr/bin/rm "$@"
+SH
+chmod +x "$TMPDIR/bin/rm"
+if FAKE_NO_DISCOVERY=1 clone_plugin omarchy.menu >/dev/null 2>&1 || [[ ! -f $plugins/tester.menu/replacement ]]; then
+  fail "rollback deleted a clone installed just before removal"
+fi
+pass "rollback preserves a clone installed just before removal"
+rm "$TMPDIR/bin/rm"
+
 # Let another clone finish between the initial existence check and the move.
 cat >"$TMPDIR/bin/cp" <<'SH'
 #!/bin/bash
