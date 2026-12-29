@@ -2,6 +2,18 @@
 // shows, and which window a click brings forward.
 
 var POSITIONS = ["top", "bottom", "left", "right"]
+var LAYOUTS = ["dwindle", "floating", "scrolling"]
+
+function enabledLayouts(configured) {
+  if (!configured) return LAYOUTS.slice()
+
+  var enabled = []
+  configured.split(",").forEach(function(layout) {
+    layout = layout.trim().toLowerCase()
+    if (LAYOUTS.indexOf(layout) >= 0 && enabled.indexOf(layout) < 0) enabled.push(layout)
+  })
+  return enabled.length ? enabled : LAYOUTS.slice()
+}
 
 function normalizePosition(value) {
   var position = String(value || "").trim().toLowerCase()
@@ -291,6 +303,7 @@ function pickClickWindow(mode, windows, workspaceId) {
 
 if (typeof module !== "undefined") {
   module.exports = {
+    enabledLayouts: enabledLayouts,
     normalizePosition: normalizePosition,
     normalizeVisibility: normalizeVisibility,
     isVertical: isVertical,
