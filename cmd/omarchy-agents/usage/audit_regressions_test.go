@@ -341,7 +341,7 @@ func TestVibeIndexDeepEqualAndEACCES(t *testing.T) {
 	if !snap1.complete || len(snap1.byOwner["vibe"]) != 1 || snap1.byOwner["vibe"][0].InputTokens != 120 {
 		t.Fatalf("vibe scan failed: complete=%v rows=%+v", snap1.complete, snap1.byOwner["vibe"])
 	}
-	if !fileExists(vibeIndexPath(saveDir, "session")) {
+	if !fileExists(diskIndexPath("vibe-index", resolvePath(saveDir)+"\x00session")) {
 		t.Fatal("expected vibe persistent index file to be created")
 	}
 
@@ -575,7 +575,7 @@ func TestPiPersistentDiskIndex(t *testing.T) {
 	if !ok1 || len(rows1) != 1 || rows1[0].InputTokens != 42 {
 		t.Fatalf("first pi scan failed: ok=%v rows=%+v", ok1, rows1)
 	}
-	if !fileExists(piIndexPath(sessDir)) {
+	if !fileExists(diskIndexPath("pi-index", resolvePath(sessDir))) {
 		t.Fatal("expected pi persistent disk index to be written")
 	}
 	// Second scan with fresh SharedSnapshot must hit disk index cleanly.
@@ -813,8 +813,8 @@ func TestDSHUndatedMidnightRolloverAndInodeSwap(t *testing.T) {
 	if !ok1 || len(rows1) != 1 || rows1[0].Day != Today() || rows1[0].InputTokens != 123 {
 		t.Fatalf("first DSH scan failed: ok=%v rows=%+v", ok1, rows1)
 	}
-	idxPath := dshIndexPath(filepath.Join(home, ".dsh", "sessions"))
-	loaded := loadDSHDiskIndex(idxPath, currentZoneKey())
+	idxPath := diskIndexPath("dsh-index", resolvePath(filepath.Join(home, ".dsh", "sessions")))
+	loaded := loadDiskIndex[dshIndexEntry](idxPath, dshIndexVersion, currentZoneKey())
 	if len(loaded[logPath].Slots) != 1 || !loaded[logPath].Slots[0].Undated {
 		t.Fatalf("expected Undated=true in DSH disk index, got %+v", loaded[logPath])
 	}

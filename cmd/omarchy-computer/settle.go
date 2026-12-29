@@ -226,42 +226,39 @@ type changed struct {
 	Note      string     `json:"note,omitempty"`
 }
 
-// ledTo is the window that shows what an action came to, out of all there are after it, and whether that is another than was
-// acted on: one that took the focus, or a dialog of the app's that opened without it, as when another app's window took the
-// focus at the same time. It is nil if the window acted on is gone.
+// ledTo is the window that shows what an action came to, and whether that is another than was acted on.
 func ledTo(on, focusedBefore *window, before, all []*window) (w *window, moved bool) {
-	var now *window
+	var now, still *window
 	if len(all) > 0 && all[0].Focused {
 		now = all[0]
 	}
 	if on != nil {
-		if w = at(all, on.Address); !on.same(w) {
-			w = nil
-		}
+		still = at(all, on.Address)
 	}
 	// Moved is where focus is on a window that is neither the one acted on nor the one focused before.
-	moved = now != nil && (w == nil || now != w) && !now.same(focusedBefore) && (onlyPid == 0 || now.Pid == onlyPid)
-	// The person keeps working while the agent does on its own workspace, so where their focus went says nothing there.
+	moved = now != nil && (still == nil || now != still) && !now.same(focusedBefore) && (onlyPid == 0 || now.Pid == onlyPid)
 	own := on != nil && on.Workspace == agentWorkspace
-	if moved = moved && !own; moved && (on == nil || now.Pid == on.Pid) {
-		return now, true
-	}
-	if on != nil && before != nil {
+	if on != nil && (own || !on.XWayland && !(moved && now.Pid == on.Pid)) {
+		// A dialog opens without the focus while something else has or takes it, and on the agent's workspace the focus is the
+		// person's: follow a dialog of the app's that opened on the same workspace. An X11 app's menus and tooltips would look
+		// like one.
 		opened := slices.IndexFunc(all, func(w *window) bool {
-			return w.Pid == on.Pid && w.Floating && !w.same(at(before, w.Address)) && (!own || w.Workspace == agentWorkspace)
+			return w.Workspace == on.Workspace && before != nil && !w.same(at(before, w.Address)) && w.Pid == on.Pid && w.Floating
 		})
 		if opened >= 0 {
-			return all[opened], true
+			now, moved = all[opened], true
+		} else if own {
+			moved = false
 		}
 	}
 	if moved {
 		return now, true
 	}
-	return w, false
+	return still, false
 }
 
-// whatChanged is what an action came to. When it led to another window, such as a dialog, that is listed whole instead, and only
-// then: a window that closed while focus stayed put is reported closed, never swapped for whatever else has focus.
+// whatChanged is what an action came to. When it moved focus to another window, such as a dialog, that is listed whole instead,
+// and only then: a window that closed while focus stayed put is reported closed, never swapped for whatever else has focus.
 func whatChanged(on, focusedBefore *window, before []*window) (*changed, error) {
 	app := ""
 	if on != nil {

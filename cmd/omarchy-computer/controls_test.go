@@ -68,28 +68,23 @@ func TestPickFrame(t *testing.T) {
 		return n
 	}
 	for _, c := range []struct {
-		title   string
-		all     []*atspi.Node
-		others  []string
-		focused bool
-		want    int
+		all      []*atspi.Node
+		siblings int
+		focused  bool
+		want     int
 	}{
-		{"Two", []*atspi.Node{frame("Main")}, nil, false, 0},
-		{"Two", []*atspi.Node{frame("One"), frame("Two")}, []string{"One"}, false, 1},
-		{"Two", []*atspi.Node{frame("One", atspi.Active), frame("Renamed")}, []string{"One"}, true, 0},
-		{"Two", []*atspi.Node{frame("Main")}, []string{"One"}, false, -1}, // it could be the other window's
-		{"Two", []*atspi.Node{frame("One"), frame("Other")}, []string{"One"}, false, -1},
-		{"", []*atspi.Node{frame("One"), frame("Question")}, []string{"One"}, false, 1}, // a dialog without a title
-		{"", []*atspi.Node{frame("One"), frame("Question"), frame("Hidden")}, []string{"One"}, false, -1},
-		{"", []*atspi.Node{frame("One"), frame("One")}, []string{"One"}, false, -1},
-		{"", []*atspi.Node{frame("Other"), frame("Question")}, []string{"One"}, false, -1},
+		{[]*atspi.Node{frame("Main")}, 1, false, 0},
+		{[]*atspi.Node{frame("One"), frame("Two")}, 2, false, 1},
+		{[]*atspi.Node{frame("One", atspi.Active), frame("Renamed")}, 2, true, 0},
+		{[]*atspi.Node{frame("Main")}, 2, false, -1}, // it could be the other window's
+		{[]*atspi.Node{frame("One"), frame("Other")}, 2, false, -1},
 	} {
-		at, found, _ := pickFrame(&window{Title: c.title, Focused: c.focused}, c.all, c.others)
+		at, found, _ := pickFrame(&window{Title: "Two", Focused: c.focused}, c.all, c.siblings)
 		if found == nil {
 			at = -1
 		}
 		if at != c.want {
-			t.Errorf("%q, %d frames beside %q: got %d, not %d", c.title, len(c.all), c.others, at, c.want)
+			t.Errorf("%d of %d windows: got %d, not %d", len(c.all), c.siblings, at, c.want)
 		}
 	}
 }

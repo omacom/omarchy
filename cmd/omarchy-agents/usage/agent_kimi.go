@@ -154,18 +154,17 @@ func kimiRequestRefresh(refreshToken string) (map[string]any, error) {
 		"Content-Type": "application/x-www-form-urlencoded",
 	}, []byte(form), 15*time.Second, HTTPBodyLimit)
 	if err != nil {
-		if he, ok := err.(*HTTPError); ok {
-			if he.Status == 400 || he.Status == 401 || he.Status == 403 {
-				return nil, &kimiErr{msg: "Kimi rejected the sign-in; sign in again with `kimi login`", refused: true}
-			}
-			if he.Status != 0 {
-				return nil, &kimiErr{msg: fmt.Sprintf("Kimi token refresh failed (HTTP %d)", he.Status)}
-			}
-			if he.Transport {
-				return nil, &kimiErr{msg: "Could not reach the Kimi login service", retry: true}
-			}
+		if he, ok := err.(*HTTPError); ok && he.Status == 400 {
+			return nil, &kimiErr{msg: "Kimi rejected the sign-in; sign in again with `kimi login`", refused: true}
 		}
-		return nil, &kimiErr{msg: "Kimi returned an invalid token response"}
+		refused, retry, msg := classifyHTTPError(
+			err,
+			"Kimi rejected the sign-in; sign in again with `kimi login`",
+			"Kimi token refresh failed (HTTP %d)",
+			"Could not reach the Kimi login service",
+			"Kimi returned an invalid token response",
+		)
+		return nil, &kimiErr{msg: msg, refused: refused, retry: retry}
 	}
 	decoded, ok := raw.(map[string]any)
 	if !ok {
@@ -388,25 +387,21 @@ func kimiQuota(key string) (map[string]any, error) {
 	}
 	raw, err := OpenJSON("GET", u, headers, nil, 15*time.Second, HTTPBodyLimit)
 	if err != nil {
-		if he, ok := err.(*HTTPError); ok {
-			if he.Status == 401 || he.Status == 403 {
-				remedy := "Sign in again with `kimi login`."
-				if strings.TrimSpace(os.Getenv("KIMI_API_KEY")) != "" {
-					remedy = "Update or unset KIMI_API_KEY."
-				}
-				return nil, &kimiErr{msg: "Kimi rejected the credentials. " + remedy, refused: true}
-			}
-			if he.Status == 404 {
-				return nil, &kimiErr{msg: "Kimi usage endpoint not available. Try Kimi for Coding."}
-			}
-			if he.Status != 0 {
-				return nil, &kimiErr{msg: fmt.Sprintf("Kimi API returned HTTP %d", he.Status)}
-			}
-			if he.Transport {
-				return nil, &kimiErr{msg: "Could not reach the Kimi API", retry: true}
-			}
+		if he, ok := err.(*HTTPError); ok && he.Status == 404 {
+			return nil, &kimiErr{msg: "Kimi usage endpoint not available. Try Kimi for Coding."}
 		}
-		return nil, &kimiErr{msg: "Kimi returned an invalid usage response"}
+		remedy := "Sign in again with `kimi login`."
+		if firstEnv("KIMI_API_KEY") != "" {
+			remedy = "Update or unset KIMI_API_KEY."
+		}
+		refused, retry, msg := classifyHTTPError(
+			err,
+			"Kimi rejected the credentials. "+remedy,
+			"Kimi API returned HTTP %d",
+			"Could not reach the Kimi API",
+			"Kimi returned an invalid usage response",
+		)
+		return nil, &kimiErr{msg: msg, refused: refused, retry: retry}
 	}
 	decoded, ok := raw.(map[string]any)
 	if !ok {

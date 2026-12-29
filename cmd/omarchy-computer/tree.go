@@ -136,21 +136,20 @@ func aimAt(w *window, everything bool) (*pane, error) {
 }
 
 // findFrame finds the app's frame for this window: the only one, the one titled like it, the active one when it is focused,
-// the only showing one when the app has one window, or for a window without a title, the one left when each of the others has
-// its own. Anything else is a guess.
+// or the only showing one when the app has one window. Anything else is a guess.
 func (t *pane) findFrame() error {
 	all, err := clients()
 	if err != nil {
 		return err
 	}
-	var others []string
+	siblings := 0
 	for _, c := range all {
-		if c.Pid == t.window.Pid && c.Address != t.window.Address {
-			others = append(others, c.Title)
+		if c.Pid == t.window.Pid {
+			siblings++
 		}
 	}
 	refs := t.bus.Below([]*atspi.Node{{Ref: t.app, Children: 1}}, mostChildren)[0]
-	i, frame, count := pickFrame(t.window, t.bus.Load(refs), others)
+	i, frame, count := pickFrame(t.window, t.bus.Load(refs), siblings)
 	if count == 0 {
 		return notFound("%s has no window on the accessibility bus. %s", t.window.Class, silentHint(t.window))
 	}
@@ -162,8 +161,7 @@ func (t *pane) findFrame() error {
 	return nil
 }
 
-// pickFrame is given the titles of the app's other windows.
-func pickFrame(w *window, all []*atspi.Node, others []string) (at int, frame *atspi.Node, count int) {
+func pickFrame(w *window, all []*atspi.Node, siblings int) (at int, frame *atspi.Node, count int) {
 	var there, titled, showing, active []int
 	for i, n := range all {
 		if n == nil {
@@ -179,44 +177,19 @@ func pickFrame(w *window, all []*atspi.Node, others []string) (at int, frame *at
 			}
 		}
 	}
-	left := -1
-	if strings.TrimSpace(w.Title) == "" {
-		left = leftOver(all, there, others)
-	}
 	switch {
-	case len(there) == 1 && len(others) == 0:
+	case len(there) == 1 && siblings == 1:
 		at = there[0]
 	case len(titled) == 1:
 		at = titled[0]
 	case w.Focused && len(active) == 1:
 		at = active[0]
-	case len(others) == 0 && len(showing) == 1:
+	case siblings == 1 && len(showing) == 1:
 		at = showing[0]
-	case left >= 0:
-		at = left
 	default:
 		return 0, nil, len(there)
 	}
 	return at, all[at], len(there)
-}
-
-// leftOver is the one frame that belongs to none of the other windows, or -1 if that is not certain.
-func leftOver(all []*atspi.Node, there []int, others []string) int {
-	if len(there) != len(others)+1 {
-		return -1
-	}
-	left := slices.Clone(there)
-	for _, title := range others {
-		named := func(i int) bool { return strings.TrimSpace(all[i].Name) == strings.TrimSpace(title) }
-		at := slices.IndexFunc(left, named)
-		if at < 0 {
-			return -1
-		}
-		if left = slices.Delete(left, at, at+1); slices.ContainsFunc(left, named) {
-			return -1
-		}
-	}
-	return left[0]
 }
 
 // look reads the window anew.
