@@ -51,9 +51,9 @@ class Hearing:
       likely = self._lib.hear_voice(pcm_s16, len(pcm_s16) // 2)
     if likely < 0:
       raise RuntimeError("Omi can't tell when someone speaks")
-    if likely >= threshold:
+    if heard := likely >= threshold:
       self._complete = None
-    return likely >= threshold
+    return heard
 
   def reset_vad(self) -> None:
     with self._detecting:
