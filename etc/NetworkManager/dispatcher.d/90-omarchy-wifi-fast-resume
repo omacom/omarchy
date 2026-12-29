@@ -5,8 +5,10 @@
 # waiting on wpa_supplicant's full-spectrum sweep.
 iface=${1:-}
 action=${2:-}
+sys_class_net=${OMARCHY_SYS_CLASS_NET:-/sys/class/net}
+helper=${OMARCHY_WIFI_FAST_RESUME_HELPER:-/usr/bin/omarchy-network-wifi-fast-resume}
 
-[[ $action == "up" && -n $iface && -d /sys/class/net/$iface/wireless ]] || exit 0
-[[ -x /usr/bin/omarchy-network-wifi-fast-resume ]] || exit 0
+[[ $action == "up" && -n $iface && -d $sys_class_net/$iface/wireless ]] || exit 0
+[[ -x $helper ]] || exit 0
 
-exec /usr/bin/omarchy-network-wifi-fast-resume record "$iface"
+exec "$helper" record "$iface"
