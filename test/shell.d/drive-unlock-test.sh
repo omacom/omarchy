@@ -129,21 +129,20 @@ STUB
     fail "a freshly unlocked drive is mounted once UDisks2 allows it" "$(cat "$test_tmp/calls.log")"
   pass "a freshly unlocked drive is mounted once UDisks2 allows it"
 
-  # Plug in, a partition rescan after an eject, then a replug: the same three
-  # signals, told apart only by when UDisks2 last detected the media.
+  # Only a reformat and new media should mount again after the initial plug.
   cat >"$fake_bin/gdbus" <<'STUB'
 #!/bin/bash
-# Each signal waits for the one before it to be handled.
-wait_for() { until (( $(wc -l 2>/dev/null <"$1") >= $2 )); do sleep 0.05; done; }
 signal() { printf "InterfacesAdded (objectpath '%s', {})\n" "$TEST_OBJECT"; }
 printf 'Monitoring signals\n'
 signal # plug
-wait_for "$TEST_LOG" 1
 signal # rescan
-wait_for "$TEST_LOG.media" 2
+signal # failed media lookup
+printf "InterfacesRemoved (objectpath '%s', ['org.freedesktop.UDisks2.Drive.Ata'])\n" "$TEST_DRIVE"
+signal # rescan after losing an optional interface
+signal # reformat
 signal # replug
-wait_for "$TEST_LOG" 2
-sleep 0.3
+until [[ -f $TEST_LOG.at ]] && grep -qx 6 "$TEST_LOG.at"; do sleep 0.05; done
+until (( $(wc -l <"$TEST_LOG") >= 3 )); do sleep 0.05; done
 STUB
 
   cat >"$fake_bin/busctl" <<'STUB'
@@ -151,25 +150,34 @@ STUB
 [[ $1 == get-property ]] || exit 0
 case $5 in
   CryptoBackingDevice) printf 'o "/"\n' ;;
-  HintAuto) [[ $7 == "Drive" ]] && printf 'b true\nb false\no "/org/freedesktop/UDisks2/drives/stick"\n' ;;
+  HintAuto)
+    echo read >>"$TEST_LOG.signals"
+    uuid=AAAA
+    if (( $(wc -l <"$TEST_LOG.signals") >= 5 )); then uuid=BBBB; fi
+    printf 'b true\nb false\no "%s"\ns "%s"\n' "$TEST_DRIVE" "$uuid" ;;
   TimeMediaDetected)
-    echo read >>"$TEST_LOG.media"
-    printf 't %s\n' "$((TEST_PLUGGED + ($(wc -l <"$TEST_LOG.media") > 2)))" ;;
-  MountPoints) printf 'aay 0\n' ;;
+    signal=$(wc -l <"$TEST_LOG.signals")
+    (( signal != 3 )) || exit 1
+    printf 't %s\n' "$((100 + (signal == 6)))" ;;
+  MountPoints)
+    # Record the event synchronously, before the mount runs in the background.
+    wc -l <"$TEST_LOG.signals" >>"$TEST_LOG.at"
+    printf 'aay 0\n' ;;
 esac
 STUB
 
   cat >"$fake_bin/udisksctl" <<'STUB'
 #!/bin/bash
-printf '%s after signal %s\n' "$*" "$(wc -l <"$TEST_LOG.media")" >>"$TEST_LOG"
+printf '%s\n' "$*" >>"$TEST_LOG"
 STUB
 
   : >"$test_tmp/calls.log"
   TEST_LOG="$test_tmp/calls.log" TEST_OBJECT="/org/freedesktop/UDisks2/block_devices/${test_device##*/}" \
-    TEST_PLUGGED=${EPOCHREALTIME/[.,]/} PATH="$fake_bin:$PATH" timeout 8 bash "$ROOT/bin/omarchy-drive-automount" &&
-    [[ $(<"$test_tmp/calls.log") == "mount --no-user-interaction -b $test_device after signal 1"$'\n'"mount --no-user-interaction -b $test_device after signal 3" ]] ||
-    fail "an ejected drive stays unmounted until it is plugged in again" "$(cat "$test_tmp/calls.log")"
-  pass "an ejected drive stays unmounted until it is plugged in again"
+    TEST_DRIVE=/org/freedesktop/UDisks2/drives/stick PATH="$fake_bin:$PATH" timeout 8 bash "$ROOT/bin/omarchy-drive-automount" &&
+    [[ $(<"$test_tmp/calls.log.at") == $'1\n5\n6' ]] &&
+    (( $(grep -cFx "mount --no-user-interaction -b $test_device" "$test_tmp/calls.log") == 3 )) ||
+    fail "only plug, reformat and replug mount the drive" "$(cat "$test_tmp/calls.log" "$test_tmp/calls.log.at")"
+  pass "only plug, reformat and replug mount the drive"
 fi
 
 # --- omarchy-drive-mount and omarchy-drive-unmount ---
