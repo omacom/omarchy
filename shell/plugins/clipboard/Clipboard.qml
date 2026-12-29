@@ -337,12 +337,22 @@ Item {
 
   function disarmPointer() {
     pointerGate.reset()
+    hoverRest.stop()
   }
 
   function selectFromPointer(index, item, mouse) {
     if (!pointerGate.moved(item, mouse)) return
+    if (root.stacked) {
+      hoverRest.index = index
+      hoverRest.restart()
+      return
+    }
     root.cursorActive = true
     root.selectedIndex = index
+  }
+
+  function pointerLeftRow(index) {
+    if (hoverRest.index === index) hoverRest.stop()
   }
 
   function activateIndex(index) {
@@ -423,6 +433,19 @@ Item {
   PointerMoveGate {
     id: pointerGate
     referenceItem: card
+  }
+
+  // With the preview under the list, the way to its buttons crosses other
+  // rows, so a row is only selected once the pointer rests on it.
+  Timer {
+    id: hoverRest
+    property int index: -1
+    interval: 120
+    onTriggered: {
+      if (index < 0 || index >= displayModel.count) return
+      root.cursorActive = true
+      root.selectedIndex = index
+    }
   }
 
   // Sole writer: atomicWrites preserves the 0600 mode prepared by initProc,
@@ -699,6 +722,7 @@ Item {
 
               ListView {
                 id: resultList
+                objectName: "clipboardList"
                 anchors.fill: parent
                 anchors.rightMargin: root.stacked ? 0 : root.contentMargin
                 anchors.bottomMargin: root.stacked ? root.contentMargin : 0
@@ -770,7 +794,9 @@ Item {
                     onPositionChanged: function(mouse) {
                       root.selectFromPointer(row.index, row, mouse)
                     }
+                    onExited: root.pointerLeftRow(row.index)
                     onClicked: {
+                      hoverRest.stop()
                       root.cursorActive = true
                       root.selectedIndex = row.index
                       root.activateIndex(row.index)
