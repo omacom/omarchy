@@ -42,6 +42,7 @@ Item {
   property bool finishingTransition: false
   property int backgroundVersion: 0
   property int reloadVersion: 0
+  property bool reloadVersionPending: false
   property int revealStartedVersion: -1
   property int pendingThemeVersion: -1
   property string pendingColorsRaw: ""
@@ -83,7 +84,7 @@ Item {
   // cannot satisfy the request yet.
   function stillCacheEntry(screen, path, signature) {
     if (!screen || !path || !signature || suspended || isVideo(path)) return null
-    if (displayedBackground !== path) return null
+    if (displayedBackground !== path || incomingBackground) return null
     var meta = nativeSizes[path]
     if (!meta || !meta.signature || meta.signature !== signature) return null
     var panel = panelForScreen(screen)
@@ -155,7 +156,6 @@ Item {
   }
 
   function setBackground(path, instant) {
-    if (instant) reloadVersion += 1
     transitionBackground("", path, path, instant, instant)
   }
 
@@ -194,6 +194,10 @@ Item {
       incomingBackground = ""
       preparedBackground = ""
       displayedBackground = finalPath
+      if (instant || reloadVersionPending) {
+        reloadVersion += 1
+        reloadVersionPending = false
+      }
       revealProgress = 1
       return
     }
@@ -345,7 +349,17 @@ Item {
       var probedSig = exitCode === 0 ? signature : ""
       if (probedSig && path.indexOf("/background-transitions/") === -1) {
         var prevSig = root.seenPathSignatures[path]
-        if (prevSig !== undefined && prevSig !== probedSig) root.reloadVersion += 1
+        if (prevSig !== undefined && prevSig !== probedSig) {
+          // Probing an incoming or prepared wallpaper must not bump reloadVersion
+          // while base still shows the outgoing still, or base clears to
+          // transparent mid-transition. Apply the bump when base switches.
+          if ((root.incomingBackground && !root.finishingTransition) || path !== root.displayedBackground) {
+            root.reloadVersionPending = true
+          } else {
+            root.reloadVersion += 1
+            root.reloadVersionPending = false
+          }
+        }
         root.seenPathSignatures[path] = probedSig
       }
       known[path] = {
@@ -451,6 +465,10 @@ Item {
         // stays until OWE takes the background.
         root.displayedBackground = root.currentBackground && !root.isVideo(root.currentBackground)
           ? root.currentBackground : root.incomingBackground
+        if (root.reloadVersionPending) {
+          root.reloadVersion += 1
+          root.reloadVersionPending = false
+        }
         root.finishingTransition = true
       }
       root.revealProgress = 1
@@ -660,6 +678,7 @@ Item {
     }
   }
 
+  // What lies on every wallpaper, still or video.
   // Inline components do not see this file's ids, so each one is handed the service.
   component DesktopClicks: MouseArea {
     required property var service
@@ -669,6 +688,14 @@ Item {
       if (mouse.button === Qt.RightButton) service.openThemeSwitcher()
       else service.openSelector()
       mouse.accepted = true
+    }
+
+    // The bar's color, carried around the desktop by a theme's [bar] frame.
+    Rectangle {
+      anchors.fill: parent
+      visible: border.width > 0
+      color: "transparent"
+      border { width: Style.bar.frame; color: Commons.Color.bar.background }
     }
   }
 }

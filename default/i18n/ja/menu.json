@@ -1721,5 +1721,14 @@
   },
   "appearance.sounds.startup.off": {
     "label": "オフ"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "もっと見る"
   }
 }
