@@ -151,8 +151,7 @@ STUB
 [[ $1 == get-property ]] || exit 0
 case $5 in
   CryptoBackingDevice) printf 'o "/"\n' ;;
-  HintAuto) printf 'b true\nb false\n' ;;
-  Drive) printf 'o "/org/freedesktop/UDisks2/drives/stick"\n' ;;
+  HintAuto) [[ $7 == "Drive" ]] && printf 'b true\nb false\no "/org/freedesktop/UDisks2/drives/stick"\n' ;;
   TimeMediaDetected)
     echo read >>"$TEST_LOG.media"
     printf 't %s\n' "$((TEST_PLUGGED + ($(wc -l <"$TEST_LOG.media") > 2)))" ;;

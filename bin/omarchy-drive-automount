@@ -49,7 +49,7 @@ forget_drive() {
 
 handle_block_device() {
   local path=$1 name dev hint_path backing mount_points cleartext
-  local drive_prop drive_path media_prop media_key="" is_cleartext=0
+  local drive_path media_prop media_key=""
   local -a props
 
   name=$(decode_udisks_name "${path##*/}")
@@ -65,33 +65,25 @@ handle_block_device() {
   )
   if [[ $backing =~ ^o\ \"(/.+)\"$ ]]; then
     hint_path=${BASH_REMATCH[1]}
-    is_cleartext=1
   fi
 
   mapfile -t props < <(
     busctl get-property org.freedesktop.UDisks2 "$hint_path" \
-      org.freedesktop.UDisks2.Block HintAuto HintIgnore 2>/dev/null
+      org.freedesktop.UDisks2.Block HintAuto HintIgnore Drive 2>/dev/null
   )
   [[ ${props[0]:-} == "b true" && ${props[1]:-} == "b false" ]] || return 0
 
-  # Unmounting can make the kernel reread the partition table, and UDisks2 then
-  # announces the same partitions again. Skip those until the media changes. An
-  # unlocked cleartext device has no drive of its own and always mounts.
-  if (( ! is_cleartext )); then
-    drive_prop=$(
-      busctl get-property org.freedesktop.UDisks2 "$path" \
-        org.freedesktop.UDisks2.Block Drive 2>/dev/null
+  # A rescan after eject announces the same partitions again. Track each until
+  # the media changes, but let newly unlocked devices mount on every unlock.
+  if [[ $hint_path == "$path" && ${props[2]:-} =~ ^o\ \"(/org/freedesktop/UDisks2/drives/.+)\"$ ]]; then
+    drive_path=${BASH_REMATCH[1]}
+    media_prop=$(
+      busctl get-property org.freedesktop.UDisks2 "$drive_path" \
+        org.freedesktop.UDisks2.Drive TimeMediaDetected 2>/dev/null
     )
-    if [[ $drive_prop =~ ^o\ \"(/org/freedesktop/UDisks2/drives/.+)\"$ ]]; then
-      drive_path=${BASH_REMATCH[1]}
-      media_prop=$(
-        busctl get-property org.freedesktop.UDisks2 "$drive_path" \
-          org.freedesktop.UDisks2.Drive TimeMediaDetected 2>/dev/null
-      )
-      if [[ $media_prop =~ ^t\ ([1-9][0-9]*)$ ]]; then
-        media_key="$drive_path|${BASH_REMATCH[1]}"
-        [[ ${seen_blocks[$path]:-} != "$media_key" ]] || return 0
-      fi
+    if [[ $media_prop =~ ^t\ ([1-9][0-9]*)$ ]]; then
+      media_key="$drive_path|${BASH_REMATCH[1]}"
+      [[ ${seen_blocks[$path]:-} != "$media_key" ]] || return 0
     fi
   fi
 
