@@ -220,6 +220,11 @@ reject_background "$fake_webp" "plain-text file named .webp"
 audio_only="$test_tmp/audio-only.wav"
 ffmpeg -v error -y -f lavfi -i anullsrc=r=8000:cl=mono -t 0.1 "$audio_only" </dev/null
 reject_background "$audio_only" "audio-only media file"
+reject_background "$test_tmp" "directory"
+dir_link="$test_tmp/dir-link"
+ln -sfn "$test_tmp" "$dir_link"
+reject_background "$dir_link" "symlink to directory"
+reject_background /dev/null "device node (/dev/null)"
 pass "non-media files and audio-only files are rejected as backgrounds"
 
 # A theme switch repoints the background too, so a background change waits
