@@ -24,7 +24,7 @@ Panel {
   property int fileIndex: 0
   property bool cursorActive: false
   property int phraseIndex: 0
-  readonly property var syncDisplay: Model.syncDetails(dropbox.statusText, Commons.I18n.formatNumber, Commons.I18n.t)
+  readonly property var syncDisplay: Model.syncDetails(dropbox.statusText, Commons.I18n.formatNumber, Commons.I18n.t, Commons.I18n.tn)
 
   readonly property var activePhrases: [
     Commons.I18n.t("dropbox.phrase1"),
