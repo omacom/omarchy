@@ -19,7 +19,8 @@ BarWidget {
 
   property bool popupOpen: false
   readonly property bool acceptsUnderFullscreen: true
-  readonly property bool scrollEnabled: setting("scroll", true) !== false
+  // omarchy bar set stores unquoted values as strings, so accept both false and "false".
+  readonly property bool scrollEnabled: String(setting("scroll", true)) !== "false"
   readonly property bool scrolling: scrollAnim.running
 
   function close() { popupOpen = false }

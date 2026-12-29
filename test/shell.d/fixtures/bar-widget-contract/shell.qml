@@ -172,6 +172,8 @@ ShellRoot {
 
     item.settings = { scroll: false }
     root.assertEqual(item.scrolling, false, "omarchy.media stops scrolling when scroll setting is false")
+    item.settings = { scroll: "false" }
+    root.assertEqual(item.scrolling, false, "omarchy.media stops scrolling when scroll setting is string false")
     item.settings = {}
     root.assertEqual(item.scrolling, true, "omarchy.media scrolls when scroll setting uses default")
 
