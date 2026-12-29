@@ -334,6 +334,19 @@ func TestVibeCatalogRoutesCachedSessions(t *testing.T) {
 	if len(usage) != 2 || usage["mistral-5-0-flash"]["inputTokens"] != 42000 || usage["flash"]["inputTokens"] != 42000 {
 		t.Fatalf("expected only the catalog ID and its unique alias, got %v", usage)
 	}
+	write("config.toml", `[models.custom]
+alias = "flash"
+name = "my-local-model"
+provider = "llamacpp"
+[models.other]
+name = "shared"
+provider = "llamacpp"
+`)
+	usage = mapToModelUsage(collectVibe(CollectOptions{})["modelUsage"])
+	local := mapToModelUsage(collectLocal(CollectOptions{})["modelUsage"])
+	if usage["flash"] != nil || local["flash"]["inputTokens"] != 42000 || local["shared"]["inputTokens"] != 42000 {
+		t.Fatalf("expected the configured alias and name fallback under Local, got Vibe %v, Local %v", usage, local)
+	}
 	write("config.toml", "[models.mistral-5-0-flash]\nprovider = \"llamacpp\"\n")
 	if rec := collectVibe(CollectOptions{}); rec["hasLocalStats"] != false {
 		t.Fatalf("Vibe counted a local override: %v", rec["modelUsage"])

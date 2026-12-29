@@ -128,10 +128,9 @@ func vibeModelLabel(raw any) (string, bool) {
 	return s, true
 }
 
-func vibeResolveModel(config map[string]any) map[string]any {
-	var entries []map[string]any
-	switch m := config["models"].(type) {
-	case map[string]any:
+func vibeModelAliases(models any) (byAlias map[string]map[string]any, first map[string]any) {
+	entries := sliceOfMaps(models)
+	if m, ok := models.(map[string]any); ok {
 		keys := make([]string, 0, len(m))
 		for k := range m {
 			keys = append(keys, k)
@@ -142,29 +141,23 @@ func vibeResolveModel(config map[string]any) map[string]any {
 				entries = append(entries, em)
 			}
 		}
-	case []any:
-		entries = sliceOfMaps(m)
-	case []map[string]any:
-		entries = m
-	default:
-		return nil
 	}
-	byAlias := map[string]map[string]any{}
-	var first map[string]any
+	byAlias = map[string]map[string]any{}
 	for _, entry := range entries {
-		alias := Str(entry["alias"])
-		if alias == "" {
-			alias = Str(entry["name"])
+		alias := cmp.Or(Str(entry["alias"]), Str(entry["name"]))
+		if alias == "" || byAlias[alias] != nil {
+			continue
 		}
-		if alias != "" {
-			if _, ok := byAlias[alias]; !ok {
-				byAlias[alias] = entry
-				if first == nil {
-					first = entry
-				}
-			}
+		byAlias[alias] = entry
+		if first == nil {
+			first = entry
 		}
 	}
+	return byAlias, first
+}
+
+func vibeResolveModel(config map[string]any) map[string]any {
+	byAlias, first := vibeModelAliases(config["models"])
 	for _, key := range []any{config["active_model"], config["routed_default_model"], vibeDefaultModelAlias} {
 		if a, ok := key.(string); ok {
 			if m, exists := byAlias[a]; exists {
@@ -429,8 +422,9 @@ func vibeUnifiedRoutes() (active string, owners map[string]string, signature str
 	for key, model := range Obj(cfg["models"]) {
 		configure(key, Obj(model))
 	}
-	for _, model := range sliceOfMaps(cfg["models"]) {
-		configure(cmp.Or(Str(model["alias"]), Str(model["name"])), model)
+	configured, _ := vibeModelAliases(cfg["models"])
+	for alias, model := range configured {
+		configure(alias, model)
 	}
 	for alias, id := range aliases {
 		if _, taken := owners[alias]; !taken && id != "" && strings.TrimSpace(alias) != "" {
