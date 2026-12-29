@@ -186,9 +186,9 @@ Panel {
   property bool cursorActive: false
 
   // Keyboard focus zone for the panel. j/k crosses row boundaries:
-  // header actions ⇄ portal ⇄ band ⇄ DNS row ⇄ Wi-Fi networks. h/l move
-  // within header actions, band pills, or DNS providers.
-  property string focusSection: "dns"  // "header" | "portal" | "band" | "dns" | "wifi"
+  // header actions ⇄ portal ⇄ band ⇄ DNS row ⇄ Wi-Fi networks / empty-state action.
+  // h/l move within header actions, band pills, or DNS providers.
+  property string focusSection: "dns"  // "header" | "portal" | "band" | "dns" | "wifi" | "wifiState"
   property int headerIndex: 0
   readonly property bool canDisconnect: !!connectedWifiNetwork
   readonly property bool headerHasDisconnect: false
@@ -199,6 +199,13 @@ Panel {
   readonly property bool canToggleWifi: networkManagerAvailable && wifiStationAvailable
   // Off and nothing wired up: the hero reads "Wi-Fi · OFF", not "Disconnected".
   readonly property bool wifiRadioOff: canToggleWifi && !Networking.wifiEnabled && kind !== "ethernet"
+  readonly property string wifiStateMode: {
+    if (!canToggleWifi) return ""
+    if (!Networking.wifiEnabled) return "off"
+    if (wifiNetworks.length > 0) return ""
+    return (scanRequested || radioOnScan.running) ? "searching" : "empty"
+  }
+  readonly property bool hasWifiStateAction: wifiStateMode === "off" || wifiStateMode === "empty"
   readonly property int qrHeaderIndex: canShareWifi ? 0 : -1
   readonly property int speedHeaderIndex: canRunSpeedTest ? (canShareWifi ? 1 : 0) : -1
   readonly property int toggleHeaderIndex: canToggleWifi ? (canShareWifi ? 1 : 0) + (canRunSpeedTest ? 1 : 0) : -1
@@ -257,6 +264,17 @@ Panel {
       focusSection = "dns"
       bandAutoFocused = true
     }
+  }
+
+  onHasWifiStateActionChanged: {
+    if (!hasWifiStateAction && focusSection === "wifiState") {
+      focusSection = wifiNetworks.length > 0 && Networking.wifiEnabled ? "wifi" : "dns"
+    }
+  }
+
+  function activateWifiStateAction() {
+    if (wifiStateMode === "off") toggleNetwork()
+    else if (wifiStateMode === "empty") refresh(true)
   }
 
   // Collapsing the pills out from under the cursor would leave it pointing at
@@ -411,7 +429,7 @@ Panel {
       refresh(!(wifiDevice && wifiDevice.scannerEnabled))
       selectedIndex = wifiNetworks.length > 0 ? 0 : -1
       wifiActionFocused = false
-      focusSection = hasCaptivePortal ? "portal" : (wifiNetworks.length > 0 ? "wifi" : "dns")
+      focusSection = hasCaptivePortal ? "portal" : (wifiNetworks.length > 0 && Networking.wifiEnabled ? "wifi" : (hasWifiStateAction ? "wifiState" : "dns"))
       var idx = dnsProviders.indexOf(dnsProvider)
       dnsIndex = idx >= 0 ? idx : 0
       syncBandIndex()
@@ -421,6 +439,7 @@ Panel {
       // the 100ms window reuses the running timer and re-enables the scanner
       // almost immediately, undoing the deferral #6605 restored.
       scanRestart.stop()
+      scanDone.stop()
       radioOnScan.stop()
       scanRequested = false
       // Reset throughput tracking so the next open doesn't compute a fake
@@ -457,10 +476,14 @@ Panel {
   // If the list empties (station gone, e.g. wifi off), bounce the cursor
   // back to the DNS row so the panel doesn't end up with no cursor at all.
   onWifiNetworksChanged: {
+    if (wifiNetworks.length > 0 && scanRequested) {
+      scanDone.stop()
+      scanRequested = false
+    }
     if (wifiNetworks.length === 0) {
       selectedIndex = -1
       wifiActionFocused = false
-      if (focusSection === "wifi") focusSection = "dns"
+      if (focusSection === "wifi") focusSection = hasWifiStateAction ? "wifiState" : "dns"
     } else if (passwordSsid !== "") {
       var passwordIndex = wifiIndexForSsid(passwordSsid)
       if (passwordIndex >= 0) {
@@ -731,8 +754,9 @@ Panel {
       if (scanWifi) {
         scanning = true
         scanRequested = true
+        scanDone.stop()
         setScannerEnabled(false)
-        scanRestart.start()
+        scanRestart.restart()
       } else {
         setScannerEnabled(true)
       }
@@ -1264,14 +1288,17 @@ Panel {
     onTriggered: {
       if (root.opened && root.wifiDevice) {
         root.setScannerEnabled(true)
-        scanDone.start()
+        scanDone.restart()
       }
     }
   }
 
+  // Fallback window for a scan that turns up nothing: a real NetworkManager
+  // Wi-Fi rescan takes ~7s, and `onWifiNetworksChanged` clears this early as
+  // soon as any network arrives.
   Timer {
     id: scanDone
-    interval: 1500
+    interval: 9000
     repeat: false
     onTriggered: {
       root.scanRequested = false
@@ -1284,8 +1311,14 @@ Panel {
   Connections {
     target: Networking
     function onWifiEnabledChanged() {
-      if (Networking.wifiEnabled && root.opened) radioOnScan.restart()
-      else radioOnScan.stop()
+      if (Networking.wifiEnabled && root.opened) {
+        radioOnScan.restart()
+      } else {
+        radioOnScan.stop()
+        scanRestart.stop()
+        scanDone.stop()
+        root.scanRequested = false
+      }
     }
   }
 
@@ -1539,10 +1572,14 @@ Panel {
                 root.focusSection = "header"
                 root.headerIndex = 0
               }
+            } else if (root.hasWifiStateAction) {
+              root.focusSection = "wifiState"
             } else if (root.wifiNetworks.length > 0) {
               root.focusSection = "wifi"
               if (root.selectedIndex < 0) root.selectedIndex = 0
             }
+          } else if (root.focusSection === "wifiState") {
+            if (dy < 0) root.focusSection = "dns"
           } else {  // wifi
             // k from the top row escapes back up to the DNS row rather than
             // wrapping around to the bottom of the list.
@@ -1566,13 +1603,14 @@ Panel {
           else if (root.focusSection === "portal") root.openCaptivePortal()
           else if (root.focusSection === "band") root.activateBand()
           else if (root.focusSection === "dns") root.activateDns()
+          else if (root.focusSection === "wifiState") root.activateWifiStateAction()
           else root.activateSelected()
         }
       }
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onTextKey: function(t) {
-        if (t === "r" || t === "R") root.refresh()
+        if (t === "r" || t === "R") root.refresh(true)
         else if (t === "w" || t === "W") root.toggleNetwork()
       }
 
@@ -2070,25 +2108,18 @@ Panel {
       // action that gets it going again.
       Column {
         id: wifiState
-        visible: wifiState.mode !== ""
+        visible: root.wifiStateMode !== ""
         width: parent.width
         spacing: Style.space(8)
         topPadding: Style.space(4)
         bottomPadding: Style.space(4)
 
-        readonly property string mode: {
-          if (!root.canToggleWifi) return ""
-          if (!Networking.wifiEnabled) return "off"
-          if (root.wifiNetworks.length > 0) return ""
-          return root.scanRequested ? "searching" : "empty"
-        }
-
         Text {
           textFormat: Text.PlainText
           width: parent.width
           horizontalAlignment: Text.AlignHCenter
-          text: wifiState.mode === "off" ? Commons.I18n.t("network.wifiIsOff")
-            : wifiState.mode === "searching" ? Commons.I18n.t("network.lookingForNetworks")
+          text: root.wifiStateMode === "off" ? Commons.I18n.t("network.wifiIsOff")
+            : root.wifiStateMode === "searching" ? Commons.I18n.t("network.lookingForNetworks")
             : Commons.I18n.t("network.noNetworksFound")
           color: Qt.darker(root.bar.foreground, 1.3)
           font.family: root.bar.fontFamily
@@ -2098,17 +2129,20 @@ Panel {
         Button {
           id: wifiStateAction
           anchors.horizontalCenter: parent.horizontalCenter
-          visible: wifiState.mode !== "searching"
-          text: wifiState.mode === "off" ? Commons.I18n.t("network.turnOn").arg("W") : Commons.I18n.t("network.scanAgain")
-          iconText: wifiState.mode === "off" ? "󰖩" : "󰑐"
+          visible: root.hasWifiStateAction
+          text: root.wifiStateMode === "off" ? Commons.I18n.t("network.turnOn").arg("W") : Commons.I18n.t("network.scanAgain")
+          iconText: root.wifiStateMode === "off" ? "󰖩" : "󰑐"
           fontSize: Style.font.bodySmall
           foreground: root.bar.foreground
           fontFamily: root.bar.fontFamily
           bordered: true
-          onClicked: {
-            if (wifiState.mode === "off") root.toggleNetwork()
-            else root.refresh(true)
+          hasCursor: root.cursorActive && root.focusSection === "wifiState"
+          onHovered: function(on) {
+            if (!on) return
+            root.cursorActive = true
+            root.focusSection = "wifiState"
           }
+          onClicked: root.activateWifiStateAction()
         }
       }
     }

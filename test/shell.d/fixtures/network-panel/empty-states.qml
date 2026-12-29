@@ -7,8 +7,8 @@ import "mocks"
 import "network" as Network
 
 // The Wi-Fi list area when it has no rows: radio off, a rescan under way, and
-// nothing found, each with its one action; and the rescan once the radio is
-// back on, which NetworkManager would otherwise lose.
+// nothing found, each with its one action (reachable by keyboard too); and the
+// rescan once the radio is back on, which NetworkManager would otherwise lose.
 ShellRoot {
   id: test
   property bool failed: false
@@ -18,6 +18,11 @@ ShellRoot {
       console.log("RESULT fail " + message)
     }
   }
+
+  readonly property string lookingText: Commons.I18n.t("network.lookingForNetworks")
+  readonly property string emptyText: Commons.I18n.t("network.noNetworksFound") + "|" + Commons.I18n.t("network.scanAgain")
+  readonly property string offText: Commons.I18n.t("network.wifiIsOff") + "|" + Commons.I18n.t("network.turnOn").arg("W")
+  readonly property string offMetaText: Commons.I18n.t("network.off")
 
   property QtObject net: QtObject {
     property string name: "Home"
@@ -52,109 +57,209 @@ ShellRoot {
     }
   }
 
-  function findDescendant(item, match) {
-    if (!item) return null
-    if (match(item)) return item
-    var kids = item.children || []
-    for (var i = 0; i < kids.length; i++) {
-      var hit = findDescendant(kids[i], match)
-      if (hit) return hit
-    }
-    return null
-  }
-
   // The message, then the action's label when it shows one.
   function texts() {
     var action = panel.testWifiStateAction
     return panel.testWifiState.children[0].text + (action.visible ? "|" + action.text : "")
   }
 
-  // Each step runs after its own delay, so the 1.2 s radio-on rescan fits.
-  property var steps: [
-    { wait: 100, run: function() {
-      NetworkMock.wifi.connected = false
-      NetworkMock.wifi.networks = { values: [] }
-      panel.open()
-      panel.testEnsureContent()
-    } },
-    { wait: 200, run: function() {
-      check(panel.opened, "the panel opens")
-      check(panel.wifiStationAvailable && panel.wifiNetworks.length === 0, "the fixture has a Wi-Fi device and no networks")
-      check(panel.scanRequested, "opening asks for a scan")
-      check(texts() === "Looking for networks…", "a scan under way says it is looking, with no action: " + texts())
-      check(!panel.testWifiStateAction.visible, "looking offers no action")
-    } },
-    { wait: 1900, run: function() {
-      check(!panel.scanRequested, "the scan request settles")
-      check(texts() === "No networks found|Scan again", "an idle empty list says so and offers a scan: " + texts())
-      NetworkMock.wifi.scannerEnabled = false
-      panel.testWifiStateAction.clicked()
-      check(panel.scanRequested, "Scan again asks for a scan")
-    } },
-    { wait: 200, run: function() {
-      check(texts() === "Looking for networks…", "the list says it is looking again")
-      check(NetworkMock.wifi.scannerEnabled, "Scan again turns the scanner back on")
-    } },
-    { wait: 1900, run: function() {
-      NetworkMock.wifiEnabled = false
-    } },
-    { wait: 100, run: function() {
-      check(panel.wifiRadioOff, "the radio is off with nothing wired")
-      check(texts() === "Wi-Fi is off|Turn on (W)", "radio off says so and offers to turn it on: " + texts())
-      check(panel.testTitle.text === "Wi-Fi", "the hero names Wi-Fi when the radio is off: " + panel.testTitle.text)
-      check(panel.testMeta.text === "OFF", "the hero says OFF when the radio is off: " + panel.testMeta.text)
-      check(!panel.testRadioOnScan.running, "turning the radio off arms no rescan")
-      panel.testWifiStateAction.clicked()
-      NetworkMock.wifi.networks = { values: [net] }
-    } },
-    { wait: 100, run: function() {
-      check(texts() === "Wi-Fi is off|Turn on (W)", "listed networks do not hide that the radio is off: " + texts())
-      NetworkMock.wifi.networks = { values: [] }
-      NetworkMock.wifi.scannerEnabled = false
-      NetworkMock.wifiEnabled = true
-    } },
-    { wait: 100, run: function() {
-      check(panel.testRadioOnScan.running, "turning the radio on arms a rescan")
-      check(!panel.scanRequested, "the rescan waits for the device")
-      check(texts() === "No networks found|Scan again", "the list is idle until the rescan fires: " + texts())
-    } },
-    { wait: 1300, run: function() {
-      check(panel.scanRequested, "the rescan runs once the radio is back")
-      check(texts() === "Looking for networks…", "the list says it is looking during that rescan: " + texts())
-      check(panel.testTitle.text !== "Wi-Fi" || panel.testMeta.text !== "OFF", "the hero leaves the OFF state")
-      panel.close()
-      check(!panel.scanRequested, "closing drops a pending scan request")
-      NetworkMock.wifiEnabled = false
-      NetworkMock.wifiEnabled = true
-    } },
-    { wait: 1500, run: function() {
-      check(!panel.scanRequested, "a radio that comes on while the panel is closed scans nothing")
-      NetworkMock.wifiEnabled = false
-      panel.testEnsureContent()
-      check(panel.wifiRadioOff, "an Ethernet-free radio-off state still reads off")
-      NetworkMock.wifi.networks = { values: [net] }
-      NetworkMock.wifiEnabled = true
-    } },
-    { wait: 100, run: function() {
-      check(!panel.testWifiState.visible, "the state line is gone once rows are listed")
-      if (!test.failed) console.log("RESULT pass")
-      Qt.quit()
-    } }
-  ]
-  property int step: 0
+  // Condition-based waiting with a generous timeout instead of tight fixed sleeps.
+  property var waitPredicate: null
+  property var waitNext: null
+  property string waitDesc: ""
+  property real waitDeadline: 0
 
-  Component.onCompleted: advance()
-  function advance() {
-    if (step >= steps.length) return
-    stepTimer.interval = steps[step].wait
-    stepTimer.restart()
+  function waitUntil(predicate, desc, next, timeoutMs) {
+    if (predicate()) {
+      Qt.callLater(next)
+      return
+    }
+    waitPredicate = predicate
+    waitDesc = desc
+    waitNext = next
+    waitDeadline = Date.now() + (timeoutMs || 5000)
+    pollTimer.restart()
   }
 
   Timer {
-    id: stepTimer
+    id: pollTimer
+    interval: 25
+    repeat: true
     onTriggered: {
-      test.steps[test.step++].run()
-      test.advance()
+      if (!test.waitPredicate) {
+        stop()
+        return
+      }
+      if (test.waitPredicate()) {
+        var next = test.waitNext
+        test.waitPredicate = null
+        test.waitNext = null
+        stop()
+        Qt.callLater(next)
+      } else if (Date.now() >= test.waitDeadline) {
+        test.check(false, "timed out waiting for: " + test.waitDesc)
+        test.waitPredicate = null
+        test.waitNext = null
+        stop()
+        Qt.quit()
+      }
     }
+  }
+
+  Component.onCompleted: Qt.callLater(stepOpen)
+
+  function stepOpen() {
+    NetworkMock.wifi.connected = false
+    NetworkMock.wifi.networks = { values: [] }
+    panel.open()
+    panel.testEnsureContent()
+    waitUntil(
+      function() { return panel.opened && panel.testScanDone.running },
+      "panel opens and starts the scan fallback timer",
+      stepVerifySearching
+    )
+  }
+
+  function stepVerifySearching() {
+    check(panel.wifiStationAvailable && panel.wifiNetworks.length === 0, "the fixture has a Wi-Fi device and no networks")
+    check(panel.scanRequested, "opening asks for a scan")
+    check(panel.testScanDone.interval >= 8000, "scan window outlasts a real NetworkManager rescan: " + panel.testScanDone.interval)
+    check(texts() === lookingText, "a scan under way says it is looking, with no action: " + texts())
+    check(!panel.testWifiStateAction.visible, "looking offers no action")
+
+    // Networks arriving mid-scan clear the searching state immediately without
+    // waiting for the full fallback timeout.
+    NetworkMock.wifi.networks = { values: [net] }
+    waitUntil(
+      function() { return panel.wifiNetworks.length === 1 && !panel.scanRequested && !panel.testScanDone.running },
+      "arriving networks clear scanRequested and stop scanDone",
+      stepSettleEmpty
+    )
+  }
+
+  function stepSettleEmpty() {
+    check(!panel.testWifiState.visible, "the state line hides while rows are listed")
+    NetworkMock.wifi.networks = { values: [] }
+    panel.refresh(true)
+    waitUntil(
+      function() { return panel.scanRequested && panel.testScanDone.running },
+      "rescan with empty list starts scanDone",
+      stepVerifyEmptyAndKeyboard
+    )
+  }
+
+  function stepVerifyEmptyAndKeyboard() {
+    // Advance the fallback timer deterministically to verify the settled empty state.
+    panel.testScanDone.stop()
+    panel.testScanDone.triggered()
+    check(!panel.scanRequested, "the scan request settles")
+    check(texts() === emptyText, "an idle empty list says so and offers a scan: " + texts())
+
+    // Keyboard navigation reaches Scan again from DNS, returns with up, and activates it.
+    panel.cursorActive = true
+    panel.focusSection = "dns"
+    panel.testKeys.moveRequested(0, 1)
+    check(panel.focusSection === "wifiState", "down from DNS focuses the empty-state action")
+    check(panel.testWifiStateAction.hasCursor, "Scan again shows the keyboard cursor")
+    panel.testKeys.moveRequested(0, -1)
+    check(panel.focusSection === "dns", "up from the empty-state action returns to DNS")
+    panel.testKeys.moveRequested(0, 1)
+    check(panel.focusSection === "wifiState", "down returns to Scan again")
+
+    NetworkMock.wifi.scannerEnabled = false
+    panel.testKeys.activateRequested(Qt.NoModifier)
+    check(panel.scanRequested, "activating Scan again by keyboard asks for a scan")
+    check(texts() === lookingText, "the list says it is looking again: " + texts())
+    check(panel.focusSection === "dns", "cursor leaves the hidden action when searching starts")
+
+    waitUntil(
+      function() { return NetworkMock.wifi.scannerEnabled && panel.testScanDone.running },
+      "Scan again turns the scanner back on",
+      stepVerifyRadioOff
+    )
+  }
+
+  function stepVerifyRadioOff() {
+    NetworkMock.wifiEnabled = false
+    waitUntil(
+      function() { return panel.wifiRadioOff && !panel.scanRequested && !panel.testScanDone.running },
+      "radio off updates state and cancels any pending scan",
+      stepCheckRadioOffAndActivate
+    )
+  }
+
+  function stepCheckRadioOffAndActivate() {
+    check(texts() === offText, "radio off says so and offers to turn it on: " + texts())
+    check(panel.testTitle.text === "Wi-Fi", "the hero names Wi-Fi when the radio is off: " + panel.testTitle.text)
+    check(panel.testMeta.text === offMetaText, "the hero says OFF when the radio is off: " + panel.testMeta.text)
+    check(!panel.testRadioOnScan.running, "turning the radio off arms no rescan")
+
+    // Keyboard navigation also reaches and activates Turn on (W).
+    panel.cursorActive = true
+    panel.focusSection = "dns"
+    panel.testKeys.moveRequested(0, 1)
+    check(panel.focusSection === "wifiState" && panel.testWifiStateAction.hasCursor, "down from DNS focuses Turn on")
+    panel.testKeys.activateRequested(Qt.NoModifier)
+
+    // Listed stale networks must not hide that the radio is off.
+    NetworkMock.wifi.networks = { values: [net] }
+    waitUntil(
+      function() { return panel.wifiNetworks.length === 1 },
+      "stale network appears while radio is off",
+      stepTurnRadioBackOn
+    )
+  }
+
+  function stepTurnRadioBackOn() {
+    check(texts() === offText, "listed networks do not hide that the radio is off: " + texts())
+    NetworkMock.wifi.networks = { values: [] }
+    NetworkMock.wifi.scannerEnabled = false
+    NetworkMock.wifiEnabled = true
+    waitUntil(
+      function() { return panel.wifiNetworks.length === 0 && panel.testRadioOnScan.running },
+      "turning the radio on arms a rescan",
+      stepVerifySearchingDuringRadioOnDelay
+    )
+  }
+
+  function stepVerifySearchingDuringRadioOnDelay() {
+    check(!panel.scanRequested, "the rescan waits for the device")
+    check(texts() === lookingText, "the list already says it is looking while waiting to rescan: " + texts())
+    check(!panel.testWifiStateAction.visible, "no premature Scan again during the radio-on delay")
+
+    waitUntil(
+      function() { return panel.scanRequested && !panel.testRadioOnScan.running },
+      "radio-on rescan fires once the device is ready",
+      stepVerifyRescanAndClose
+    )
+  }
+
+  function stepVerifyRescanAndClose() {
+    check(texts() === lookingText, "the list says it is looking during that rescan: " + texts())
+    check(panel.testTitle.text !== "Wi-Fi" || panel.testMeta.text !== offMetaText, "the hero leaves the OFF state")
+
+    panel.close()
+    check(!panel.scanRequested && !panel.testScanDone.running && !panel.testRadioOnScan.running, "closing drops a pending scan request")
+
+    NetworkMock.wifiEnabled = false
+    NetworkMock.wifiEnabled = true
+    check(!panel.testRadioOnScan.running && !panel.scanRequested, "a radio that comes on while the panel is closed scans nothing")
+
+    NetworkMock.wifiEnabled = false
+    panel.testEnsureContent()
+    check(panel.wifiRadioOff, "an Ethernet-free radio-off state still reads off")
+
+    NetworkMock.wifi.networks = { values: [net] }
+    NetworkMock.wifiEnabled = true
+    waitUntil(
+      function() { return panel.wifiNetworks.length === 1 && !panel.testWifiState.visible },
+      "the state line is gone once rows are listed",
+      stepFinish
+    )
+  }
+
+  function stepFinish() {
+    if (!test.failed) console.log("RESULT pass")
+    Qt.quit()
   }
 }
