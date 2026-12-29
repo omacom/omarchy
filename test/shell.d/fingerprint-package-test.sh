@@ -461,21 +461,22 @@ grep -qx 'auth      sufficient pam_fprintd.so timeout=5' "$pam_dir/sudo" ||
 : > "$CALL_LOG"
 PATH="$pam_bin:/usr/bin:/bin" "$apply_pam" --sudo-timeout > "$scratch/output" 2>&1 ||
   fail "idempotent sudo timeout rerun succeeds" "$(cat "$scratch/output")"
-[[ ! -s $CALL_LOG || $EUID == 0 ]] ||
+{ (( EUID == 0 )) || [[ ! -s $CALL_LOG ]]; } ||
   fail "already-configured sudo PAM skips privilege escalation on rerun" "$(cat "$CALL_LOG")"
 
 printf 'auth      sufficient pam_fprintd.so timeout=12\nauth\tinclude\tsystem-auth\n' > "$pam_dir/sudo"
 : > "$CALL_LOG"
 PATH="$pam_bin:/usr/bin:/bin" "$apply_pam" --sudo-timeout > "$scratch/output" 2>&1 ||
   fail "custom sudo PAM timeout succeeds" "$(cat "$scratch/output")"
-grep -qx 'auth      sufficient pam_fprintd.so timeout=12' "$pam_dir/sudo" && [[ ! -s $CALL_LOG || $EUID == 0 ]] ||
+grep -qx 'auth      sufficient pam_fprintd.so timeout=12' "$pam_dir/sudo" &&
+  { (( EUID == 0 )) || [[ ! -s $CALL_LOG ]]; } ||
   fail "custom sudo timeout is preserved without elevating" "$(cat "$pam_dir/sudo")"
 
 printf '%s\n' '#%PAM-1.0' $'auth\tinclude\tsystem-auth' > "$pam_dir/sudo"
 : > "$CALL_LOG"
 PATH="$pam_bin:/usr/bin:/bin" "$apply_pam" --sudo-timeout > "$scratch/output" 2>&1 ||
   fail "sudo without pam_fprintd succeeds" "$(cat "$scratch/output")"
-[[ ! -s $CALL_LOG || $EUID == 0 ]] ||
+{ (( EUID == 0 )) || [[ ! -s $CALL_LOG ]]; } ||
   fail "sudo without pam_fprintd skips privilege escalation" "$(cat "$CALL_LOG")"
 
 if PATH="$pam_bin:/usr/bin:/bin" "$apply_pam" --unknown > "$scratch/output" 2>&1; then
