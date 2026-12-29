@@ -501,6 +501,7 @@
     "other": "%1 pasirinkta"
   },
   "menuBar.about": "Apie Omarchy",
+  "menuBar.applications": "Programos…",
   "menuBar.closeWindow": "Uždaryti langą",
   "menuBar.copy": "Kopijuoti",
   "menuBar.cut": "Iškirpti",
@@ -639,6 +640,8 @@
   "network.limitedAccessHeader": "RIBOTA INTERNETO PRIEIGA",
   "network.networkLost": "Tinklas prarastas",
   "network.noConnection": "Nėra ryšio",
+  "network.noWifiAdapter": "WI-FI ADAPTERIS NEAPTIKTAS",
+  "network.noWifiAdapterHint": "Paleiskite omarchy rollcall wifi, kad diagnozuotumėte kortelę",
   "network.notConnected": "NEPRISIJUNGTA",
   "network.openCaptivePortal": "Prisijungti prie tinklo",
   "network.otherNetworks": "KITI TINKLAI",

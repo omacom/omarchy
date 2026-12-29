@@ -448,6 +448,7 @@ PanelWindow {
   BorderSurface {
     readonly property int inset: Math.max(0, window.iconInset - Style.spacing.sm)
     readonly property int past: Style.spacing.xxs
+    readonly property bool flush: Border.value("dock", "flush") === "true"
 
     id: shelf
 
@@ -478,11 +479,19 @@ PanelWindow {
     // Fades the lines, the border and what's under them as one.
     layer.enabled: !!texture || usesOverlayBorder
     borderSpec: Border.surfaceSpec("dock", "border", "transparent", 0)
-    radius: texture ? 0 : Math.round(window.slotSize * 0.2)
-    x: window.vertical ? body.x + window.leftInset : body.x - past
-    y: window.vertical ? body.y - past : body.y + window.topInset + inset
-    width: window.vertical ? window.slotSize : body.width + past * 2
-    height: window.vertical ? body.height + past * 2 : window.slotSize - inset * 2
+    radius: texture || flush ? 0 : Math.round(window.slotSize * 0.2)
+    x: window.vertical
+      ? (flush ? (window.position === "left" ? body.x - 1 : body.x + inset) : body.x + window.leftInset)
+      : body.x - past
+    y: window.vertical
+      ? body.y - past
+      : (flush ? (window.position === "top" ? body.y - 1 : body.y + inset) : body.y + window.topInset + inset)
+    width: window.vertical
+      ? (flush ? body.width - inset + 1 : window.slotSize)
+      : body.width + past * 2
+    height: window.vertical
+      ? body.height + past * 2
+      : (flush ? body.height - inset + 1 : window.slotSize - inset * 2)
   }
 
   Item {

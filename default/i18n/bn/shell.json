@@ -488,6 +488,7 @@
     "other": "%1টি নির্বাচিত"
   },
   "menuBar.about": "Omarchy সম্পর্কে",
+  "menuBar.applications": "অ্যাপ্লিকেশন…",
   "menuBar.closeWindow": "উইন্ডো বন্ধ করুন",
   "menuBar.copy": "কপি",
   "menuBar.cut": "কাট",
@@ -625,6 +626,8 @@
   "network.limitedAccessHeader": "সীমিত ইন্টারনেট অ্যাক্সেস",
   "network.networkLost": "নেটওয়ার্ক হারিয়ে গেছে",
   "network.noConnection": "কোনো সংযোগ নেই",
+  "network.noWifiAdapter": "কোনো Wi-Fi অ্যাডাপ্টার শনাক্ত হয়নি",
+  "network.noWifiAdapterHint": "কার্ডটি নির্ণয় করতে omarchy rollcall wifi চালান",
   "network.notConnected": "সংযুক্ত নয়",
   "network.openCaptivePortal": "নেটওয়ার্কে সাইন-ইন করুন",
   "network.otherNetworks": "অন্যান্য নেটওয়ার্ক",

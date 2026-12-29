@@ -501,6 +501,7 @@
     "other": "%1 selectate"
   },
   "menuBar.about": "Despre Omarchy",
+  "menuBar.applications": "Aplicații…",
   "menuBar.closeWindow": "Închide fereastra",
   "menuBar.copy": "Copiază",
   "menuBar.cut": "Taie",
@@ -639,6 +640,8 @@
   "network.limitedAccessHeader": "ACCES LIMITAT LA INTERNET",
   "network.networkLost": "Rețea pierdută",
   "network.noConnection": "Fără conexiune",
+  "network.noWifiAdapter": "NICIUN ADAPTOR WI-FI DETECTAT",
+  "network.noWifiAdapterHint": "Rulează omarchy rollcall wifi pentru a diagnostica placa",
   "network.notConnected": "NECONECTAT",
   "network.openCaptivePortal": "Conectare la rețea",
   "network.otherNetworks": "ALTE REȚELE",

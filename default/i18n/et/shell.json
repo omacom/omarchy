@@ -488,6 +488,7 @@
     "other": "%1 valitud"
   },
   "menuBar.about": "Omarchy teave",
+  "menuBar.applications": "Rakendused…",
   "menuBar.closeWindow": "Sule aken",
   "menuBar.copy": "Kopeeri",
   "menuBar.cut": "Lõika",
@@ -625,6 +626,8 @@
   "network.limitedAccessHeader": "PIIRATUD INTERNETIÜHENDUS",
   "network.networkLost": "Võrk kadus",
   "network.noConnection": "Ühendus puudub",
+  "network.noWifiAdapter": "WI-FI ADAPTERIT EI TUVASTATUD",
+  "network.noWifiAdapterHint": "Kaardi diagnoosimiseks käivita omarchy rollcall wifi",
   "network.notConnected": "POLE ÜHENDATUD",
   "network.openCaptivePortal": "Logi võrku sisse",
   "network.otherNetworks": "MUUD VÕRGUD",

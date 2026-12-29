@@ -488,6 +488,7 @@
     "other": "%1 valin"
   },
   "menuBar.about": "Um Omarchy",
+  "menuBar.applications": "Forrit…",
   "menuBar.closeWindow": "Loka glugga",
   "menuBar.copy": "Afrita",
   "menuBar.cut": "Klippa",
@@ -625,6 +626,8 @@
   "network.limitedAccessHeader": "TAKMARKAÐUR INTERNETAÐGANGUR",
   "network.networkLost": "Net týndist",
   "network.noConnection": "Engin tenging",
+  "network.noWifiAdapter": "EKKERT WI-FI-NETKORT GREINT",
+  "network.noWifiAdapterHint": "Keyrðu omarchy rollcall wifi til að greina kortið",
   "network.notConnected": "EKKI TENGT",
   "network.openCaptivePortal": "Skrá inn á netið",
   "network.otherNetworks": "ÖNNUR NET",

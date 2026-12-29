@@ -488,6 +488,7 @@
     "other": "%1 vimechaguliwa"
   },
   "menuBar.about": "Kuhusu Omarchy",
+  "menuBar.applications": "Programu…",
   "menuBar.closeWindow": "Funga Dirisha",
   "menuBar.copy": "Nakili",
   "menuBar.cut": "Kata",
@@ -625,6 +626,8 @@
   "network.limitedAccessHeader": "UFIKIAJI MDOGO WA INTANETI",
   "network.networkLost": "Mtandao umepotea",
   "network.noConnection": "Hakuna muunganiko",
+  "network.noWifiAdapter": "HAKUNA ADAPTA YA WI-FI ILIYOGUNDULIWA",
+  "network.noWifiAdapterHint": "Endesha omarchy rollcall wifi ili kuchunguza kadi",
   "network.notConnected": "HAIJAUNGANISHWA",
   "network.openCaptivePortal": "Ingia kwenye mtandao",
   "network.otherNetworks": "MITANDAO MINGINE",

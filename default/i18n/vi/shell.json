@@ -475,6 +475,7 @@
     "other": "%1 đã chọn"
   },
   "menuBar.about": "Giới thiệu Omarchy",
+  "menuBar.applications": "Ứng dụng…",
   "menuBar.closeWindow": "Đóng cửa sổ",
   "menuBar.copy": "Sao chép",
   "menuBar.cut": "Cắt",
@@ -611,6 +612,8 @@
   "network.limitedAccessHeader": "TRUY CẬP INTERNET HẠN CHẾ",
   "network.networkLost": "Mất mạng",
   "network.noConnection": "Không có kết nối",
+  "network.noWifiAdapter": "KHÔNG PHÁT HIỆN CARD WI-FI",
+  "network.noWifiAdapterHint": "Chạy omarchy rollcall wifi để chẩn đoán card",
   "network.notConnected": "CHƯA KẾT NỐI",
   "network.openCaptivePortal": "Đăng nhập mạng",
   "network.otherNetworks": "MẠNG KHÁC",

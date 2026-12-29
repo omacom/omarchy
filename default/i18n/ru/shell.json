@@ -514,6 +514,7 @@
     "other": "Выбрано: %1"
   },
   "menuBar.about": "Об Omarchy",
+  "menuBar.applications": "Приложения…",
   "menuBar.closeWindow": "Закрыть окно",
   "menuBar.copy": "Копировать",
   "menuBar.cut": "Вырезать",
@@ -653,6 +654,8 @@
   "network.limitedAccessHeader": "ОГРАНИЧЕННЫЙ ДОСТУП В ИНТЕРНЕТ",
   "network.networkLost": "Сеть потеряна",
   "network.noConnection": "Нет подключения",
+  "network.noWifiAdapter": "WI-FI АДАПТЕР НЕ ОБНАРУЖЕН",
+  "network.noWifiAdapterHint": "Выполните omarchy rollcall wifi для диагностики карты",
   "network.notConnected": "НЕ ПОДКЛЮЧЕНО",
   "network.openCaptivePortal": "Войти в сеть",
   "network.otherNetworks": "ДРУГИЕ СЕТИ",

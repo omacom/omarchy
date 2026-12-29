@@ -488,6 +488,7 @@
     "other": "%1 valda"
   },
   "menuBar.about": "Om Omarchy",
+  "menuBar.applications": "Program…",
   "menuBar.closeWindow": "Stäng fönster",
   "menuBar.copy": "Kopiera",
   "menuBar.cut": "Klipp ut",
@@ -625,6 +626,8 @@
   "network.limitedAccessHeader": "BEGRÄNSAD INTERNETÅTKOMST",
   "network.networkLost": "Nätverk förlorat",
   "network.noConnection": "Ingen anslutning",
+  "network.noWifiAdapter": "INGEN WI-FI-ADAPTER UPPTÄCKT",
+  "network.noWifiAdapterHint": "Kör omarchy rollcall wifi för att felsöka kortet",
   "network.notConnected": "INTE ANSLUTEN",
   "network.openCaptivePortal": "Logga in på nätverk",
   "network.otherNetworks": "ANDRA NÄTVERK",

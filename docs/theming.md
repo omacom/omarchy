@@ -171,7 +171,7 @@ The bar, dock, desktop icons, lock screen, layout, cursors and branding are thin
 
 These arrange Omarchy's own plugins. `omarchy-theme-unpack` writes them to `unpacked/shell.json`, which the shell lays over the user's `shell.json` without changing it.
 
-- **Widgets:** each is an id, or a table with an `id` and any of `label` and `attached` (the menu button's word, and whether the menu opens against it), `text` (the screen title's), `format`, `format_alt`, `vertical_format` and `vertical_format_alt` (the clock's), `min_width` and `max_width` (the window title's, and the window list's `max_width`), `app = "end"` (the menu bar leaves the app's name to a window title elsewhere), `always_show` (the indicators) and `show_percentage` (the battery). Naming any widget sets the whole bar, so a section left out is empty. Settings the theme leaves alone, such as the user's cities, stay theirs.
+- **Widgets:** each is an id, or a table with an `id` and any of `label` and `attached` (the menu button's word and whether the menu opens against it; `label` also names the window title when no window is focused), `text` (the screen title's), `format`, `format_alt`, `vertical_format` and `vertical_format_alt` (the clock's), `min_width` and `max_width` (the window title's, and the window list's `max_width`), `app = "end"` (the menu bar leaves the app's name to a window title elsewhere), `mark = "accent"` (the menu bar's system mark in the theme's accent color), `always_show` (the indicators) and `show_percentage` (the battery). Naming any widget sets the whole bar, so a section left out is empty. Settings the theme leaves alone, such as the user's cities, stay theirs.
 - **Desktop icons:** `computer`, `disk`, `home`, `documents`, `network`, `terminal`, `browser`, `settings` and `trash`, each with a `label` if it should have another name. `[desktop.list]` shows them as lines of text, between its `title` and `footer`.
 - **Only Omarchy's own:** a theme can't name another plugin, a command or a QML file, since those run code. The user's own plugins on a bar the theme replaces come back with it.
 - **Changes while it is on:** a change to a key the theme sets, such as a widget added to its bar or dragged elsewhere, belongs to that theme. It is there again when the user comes back to it, and `omarchy bar defaults` or `omarchy dock defaults` drops it. A change to any other key, such as an app pinned to the dock, is to the user's own.
@@ -406,7 +406,7 @@ Stops are spread evenly. `0deg` runs left to right and `90deg` runs top to botto
 
 `background-texture = "stripes(#f7f7f7 #ececec 2)"` in `[bar]`, `[popups]`, `[menu]`, `[notifications]` and `[polkit]` lays lines over that fill: two hex colors in turn, each as many pixels high as the number says, or one. A bar has them only while it is solid.
 
-`[dock]` styles the shelf behind a glassy dock: `background-texture`, which also squares its corners, `border`, `border-width`, and `background-alpha` for all of it. `icon-size` is 16 to 64 (36 unless set, and less while the dock holds more apps than fit), and `apps-icon` names an icon to show on the apps button. `frame` in `[bar]` carries the bar's color around the desktop, that many pixels wide up to 128. Windows go over it, so the theme leaves room with `gaps_out`.
+`[dock]` styles the shelf behind a glassy dock: `background-texture`, which also squares its corners, `flush` (true to extend the shelf flush against the screen edge), `border`, `border-width`, and `background-alpha` for all of it. `icon-size` is 16 to 64 (36 unless set, and less while the dock holds more apps than fit), and `apps-icon` names an icon to show on the apps button. `frame` in `[bar]` carries the bar's color around the desktop, that many pixels wide up to 128. Windows go over it, so the theme leaves room with `gaps_out`.
 
 ### Surface shadows
 
@@ -583,11 +583,33 @@ Common shell sections include:
 - `[polkit]`
 - `[lock]`
 - `[image-picker]`
+- `[dictation]`, the [dictation effect](#dictation-effect)
 - `[spacing]`
 - `[font]`
 
 Clipboard and emojis inherit menu tokens. Popups are used by bar flyouts,
 dropdowns, OSD, and popup cards.
+
+### Dictation effect
+
+While the user dictates with Omarchy Dictation, an effect along the bottom of the window follows their voice. `[dictation]` gives a theme its own, with no code:
+
+```toml
+[dictation]
+shape  = "blocks"
+colors = "#00c000 #ffe000 #ff3030"
+height = 72
+```
+
+| Key | What it sets |
+| --- | --- |
+| `shape` | `glass`, the default, `bars`, `blocks` (bars in squares, as on an old equalizer), `wave` (three lines) or `glow` |
+| `colors` | One to three colors. `bars` run from the first in the middle to the last at the sides, and `blocks` from the first at the bottom to the last at the top. Without it, the palette's accent, magenta and cyan |
+| `height` | How high it can rise, 16 to 240 pixels. 88 by default |
+| `size` | The width of one flute (15), bar (12) or block (10), or the length of a `wave` (220) or of one run of the `glow`'s colors (600), in pixels |
+| `speed` | How fast it moves on its own, from 0 to 3. 1 by default. How it follows the voice stays the same |
+
+In a `theme.toml` the section is `[shell.dictation]`, where `colors` can also name palette colors: `"green yellow red"`.
 
 ## QML border API
 

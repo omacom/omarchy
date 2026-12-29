@@ -488,6 +488,7 @@
     "other": "%1 valgt"
   },
   "menuBar.about": "Om Omarchy",
+  "menuBar.applications": "Programmer…",
   "menuBar.closeWindow": "Lukk vindu",
   "menuBar.copy": "Kopier",
   "menuBar.cut": "Klipp ut",
@@ -625,6 +626,8 @@
   "network.limitedAccessHeader": "BEGRENSET INTERNETTILGANG",
   "network.networkLost": "Mistet nettverket",
   "network.noConnection": "Ingen tilkobling",
+  "network.noWifiAdapter": "INGEN WI-FI-ADAPTER FUNNET",
+  "network.noWifiAdapterHint": "Kjør omarchy rollcall wifi for å diagnostisere kortet",
   "network.notConnected": "IKKE TILKOBLET",
   "network.openCaptivePortal": "Logg inn på nettverket",
   "network.otherNetworks": "ANDRE NETTVERK",

@@ -501,6 +501,7 @@
     "other": "%1 selecionados"
   },
   "menuBar.about": "Sobre o Omarchy",
+  "menuBar.applications": "Aplicações…",
   "menuBar.closeWindow": "Fechar Janela",
   "menuBar.copy": "Copiar",
   "menuBar.cut": "Cortar",
@@ -639,6 +640,8 @@
   "network.limitedAccessHeader": "ACESSO LIMITADO À INTERNET",
   "network.networkLost": "Rede perdida",
   "network.noConnection": "Sem ligação",
+  "network.noWifiAdapter": "NENHUM ADAPTADOR WI-FI DETETADO",
+  "network.noWifiAdapterHint": "Execute omarchy rollcall wifi para diagnosticar a placa",
   "network.notConnected": "NÃO LIGADO",
   "network.openCaptivePortal": "Iniciar sessão na rede",
   "network.otherNetworks": "OUTRAS REDES",

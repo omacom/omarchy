@@ -475,6 +475,7 @@
     "other": "已選取 %1 項"
   },
   "menuBar.about": "關於 Omarchy",
+  "menuBar.applications": "應用程式…",
   "menuBar.closeWindow": "關閉視窗",
   "menuBar.copy": "複製",
   "menuBar.cut": "剪下",
@@ -611,6 +612,8 @@
   "network.limitedAccessHeader": "網際網路存取受限",
   "network.networkLost": "網路連線中斷",
   "network.noConnection": "無連線",
+  "network.noWifiAdapter": "未偵測到 Wi-Fi 介面卡",
+  "network.noWifiAdapterHint": "執行 omarchy rollcall wifi 以診斷介面卡",
   "network.notConnected": "未連線",
   "network.openCaptivePortal": "登入網路",
   "network.otherNetworks": "其他網路",

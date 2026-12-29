@@ -1,45 +1,45 @@
 # Metin Çıkarma ve Dikte
 
-Yazmadan metin almanın iki yolu var: ekrandaki herhangi bir şeyin içinden çekip almak ya da konuşmak.
+Yazmadan metin elde etmenin iki yolu: ekrandaki herhangi bir şeyden çekip çıkarmak ya da konuşmak.
 
 ### Metin Çıkarma
 
-Metin çıkarma için ekranda bir bölge seçmek üzere `Super + Ctrl + Print Screen` tuşuna basın. Açık kaynaklı bir OCR (metin tanıma) motoru olan Tesseract, bu seçimi hızla metne dönüştürür ve panoya yerleştirir. Sonra yapmanız gereken tek şey `Super + V` ile yapıştırmak. Bu özellik, diğer [yakalama araçları](14-screenshots-recording.md) ile birlikte Omarchy menüsünde _Tetikleyici > Yakala_ altında da bulunur.
+Metin çıkarma için ekranda bir bölge seçmek üzere `Super + Ctrl + Print Screen` tuşlarına basın. Açık kaynaklı bir OCR (metin tanıma) motoru olan Tesseract, bu seçimi hızla metne dönüştürür ve panoya yerleştirir. Sonra yapmanız gereken tek şey yapıştırmak için `Super + V` tuşlarına basmak. Bu özellik, [yakalama araçlarının](14-screenshots-recording.md) geri kalanıyla birlikte Omarchy menüsünde _Trigger > Capture_ altında da bulunur.
 
-Bu, resim altbilgilerindeki adresleri ya da web sitesi manşetlerine gömülmüş telefon numaralarını kapmak için çok işe yarar.
+Bu, görsel altbilgilerindeki adresleri veya web sitesi başlıklarına gömülü telefon numaralarını kapmak için çok işe yarar.
 
-![Seçimdeki metnin panoya kopyalandığını onaylayan bir bildirim](images/text-extraction.webp)
+![Seçimdeki metnin panoya kopyalandığını doğrulayan bir bildirim](images/text-extraction.webp)
 
 ### Dikte
 
-`Right Alt` tuşunu basılı tutun ve konuşun; bıraktığınızda dikte ettiğiniz metin, odaklanılan giriş alanında belirir. Ya da dikteyi başlatmak için `Alt + Space` tuşuna basın, durdurmak için tekrar basın.
+`Right Alt` tuşunu basılı tutup konuşun; bıraktığınızda dikte edilen metin odaklanılan giriş alanında belirir. Ya da dikteyi başlatmak için `Alt + Space` tuşlarına basın, durdurmak için tekrar basın.
 
-Dört dikte arka ucu (metne dönüştürme işini yapan programlar) desteklenir ve aynı kısayol tuşları hepsiyle çalışır. Omarchy menüsünde _Kurulum > Varsayılanlar > Dikte_ yolunu izleyerek birini seçin. Bir arka uç seçmek, gerekirse onu kurar ve dikte için varsayılan yapar.
+Dört dikte arka ucu (konuşmayı yazıya döken programlar) desteklenir ve aynı kısayol tuşları hepsinde çalışır. Omarchy menüsünde _Setup > Defaults > Dictation_ üzerinden birini seçin. Bir arka uç seçmek, gerekirse onu kurar ve dikte için varsayılan yapar.
 
-| Arka uç | Nasıl çalışır | Ayarlar |
+| Arka Uç | Nasıl çalışır | Ayarlar |
 | --- | --- | --- |
-| [Superwhisper](https://superwhisper.com/) | Taze kurulumlarda varsayılan; çevrimdışı model indirmeleri olmadan bulut işlemeyi kullanır | Kendi ayarlar penceresi; burada bulut ya da yerel işleme arasında seçim yaparsınız. `omarchy update` tarafından güncel tutulur |
-| [Omarchy](https://github.com/omacom/omarchy-dictation) | Tamamen makinenizde çalışır; hesap ya da arka plan hizmeti yoktur. 430MB'lık bir indirme ve Intel Panther Lake üzerinde, NPU'da çalıştığı için yaklaşık 440MB ek alan kullanır. "um"ları ve yanlış başlangıçları da çıkarır | Kurulacak bir şey yok. Dinlerken müzik ve videolar duraklatılır, üst barda bir mikrofon simgesi görünür ve pencerenin alt kenarı boyunca sesinizi bir parlama takip eder |
-| [Voxtype](https://voxtype.io/) | Makinenizde çalışır. 150MB yer kaplayan temel bir İngilizce model yükler | Modeli `voxtype setup model` ile değiştirin; diğer ayarlar `~/.config/voxtype/config.toml` içindedir |
-| [Hex](https://anoma.ly/hex/) | Makinenizde çalışır. Konuşma modelini kurulum sırasında indirir ve `hex.service` kullanıcı hizmeti olarak çalışır | Modeli ve diğer ayarları değiştirmek için penceresini üst bardaki tepsi simgesinden açın ya da `hex` komutunu çalıştırın |
+| [Superwhisper](https://superwhisper.com/) | Diğer tüm dillerde yeni kurulumlarda varsayılandır; çevrimdışı model indirmeleri olmadan bulut işleme kullanır | Bulut veya yerel işlemeyi seçtiğiniz kendi ayarlar penceresi. `omarchy update` tarafından güncel tutulur |
+| [Omarchy](https://github.com/omacom/omarchy-dictation) | Arapça, Çince, Felemenkçe, İngilizce, Fransızca, Almanca, Yunanca, İtalyanca, Japonca, Korece, Lehçe, Portekizce, İspanyolca ve Vietnamcada yeni kurulumlarda varsayılandır ve hangisini konuştuğunuzu kendisi anlar. Tamamen makinenizde çalışır; hesap veya arka plan hizmeti gerekmez. 430MB'lık bir indirme, ayrıca NPU üzerinde çalıştığı Intel Panther Lake'te yaklaşık 440MB daha. "um"ları ve yanlış başlangıçları da çıkarır | Kurulacak bir şey yok. Dinlerken müzik ve videolar duraklatılır, üst çubukta bir mikrofon simgesi görünür ve pencerenin alt kısmı boyunca sesinizi bir parlama takip eder |
+| [Voxtype](https://voxtype.io/) | Makinenizde çalışır. 150MB yer kaplayan temel bir İngilizce model yükler | Modeli `voxtype setup model` ile değiştirin; diğer ayarlar `~/.config/voxtype/config.toml` içinde bulunur |
+| [Hex](https://anoma.ly/hex/) | Makinenizde çalışır. Kurulum sırasında konuşma modelini indirir ve `hex.service` kullanıcı hizmeti olarak çalışır | Modeli ve diğer ayarları değiştirmek için penceresini üst çubuktaki tepsi simgesinden açın ya da `hex` çalıştırın |
 
-Hangi arka ucun seçili olduğunu görmek için `omarchy default dictation` komutunu çalıştırın.
+Hangisinin seçili olduğunu görmek için `omarchy default dictation` komutunu çalıştırın.
 
 Tuşlar hakkında bilinmesi gereken birkaç şey:
 
-- `Right Alt`, başka bir değiştiriciyle birlikte kullanıldığında da dikteyi başlatır; bu yüzden Alt gerektiren kısayol tuşları için `Left Alt` kullanın.
-- `Right Alt` tuşunun AltGr olduğu klavye düzenlerinde, geçiş yaptığınız düzenlerden biri böyle bir düzeyse de buna dahildir, dikte etmek için tuşu tek başına bir an basılı tutun. AltGr başka bir tuşla birlikte basıldığında yine kendi karakterini yazar.
-- Superwhisper'ı seçmek, kendi basılı tutma kısayol tuşunu devre dışı bırakır ve kendi açma/kapama tuşunu `Ctrl + Alt + Space` olarak ayarlar; böylece Omarchy'nin kayıt tuşlarından ayrı kalır. Superwhisper, kendi kayıt kısayol tuşlarından en az birini gerektirir ve iptal kısayol tuşu kullanılabilir durumda kalır. `~/.config/hypr/` içinde hiçbir Superwhisper yapılandırması gerekmez.
-- Dikteyi `Alt + Space` varsayılan hâline gelmeden önce kurduysanız, bas-konuş için hâlâ `F9` tuşuna ya da dikteyi açıp kapatmak için `Super + Ctrl + X` tuşuna sahip olabilirsiniz. Ajanlar paneli de `Super + Ctrl + X` tuşunu kullanır. Bu tuşları uygulamalar ve panel için serbest bırakmak üzere, eski dikte atamalarını _Kurulum > Klavye > Tuş Atamaları_ altında kaldırın.
+- `Right Alt`, başka bir değiştiriciyle birlikte kullanıldığında da dikteyi başlatır, bu yüzden Alt gerektiren kısayollar için `Left Alt` kullanın.
+- `Right Alt` tuşunun AltGr olduğu klavye düzenlerinde, geçiş yaptığınız düzenlerden biri böyle bir düzen olduğunda da dahil, dikte etmek için tuşu tek başına bir an basılı tutun. Başka bir tuşla birlikte basılan AltGr yine karakterini yazar.
+- Superwhisper'ı seçmek, kendi basılı tutma kısayolunu devre dışı bırakır ve kendi geçiş tuşunu `Ctrl + Alt + Space` olarak ayarlar; böylece Omarchy'nin kayıt tuşlarından ayrı kalır. Superwhisper, kendi kayıt kısayollarından en az birini gerektirir ve iptal kısayolu kullanılabilir durumda kalır. `~/.config/hypr/` içinde hiçbir Superwhisper yapılandırması gerekmez.
+- Dikteyi `Alt + Space` varsayılan olmadan önce kurduysanız, bas-konuş için hâlâ `F9` veya dikteyi açıp kapatmak için `Super + Ctrl + X` tuşlarına sahip olabilirsiniz. Ajanlar paneli de `Super + Ctrl + X` kullanır. Bu tuşları uygulamalar ve panel için serbest bırakmak için _Setup > Keyboard > Keybindings_ altındaki eski dikte bağlamalarını kaldırın.
 
-Kendi kısayol tuşlarınız ve betikleriniz için `omarchy dictation start`, `omarchy dictation stop` ve `omarchy dictation toggle` komutlarını kullanın. Kayıt ve metne dönüştürme işini seçili arka uç halleder.
+Kendi kısayollarınız ve betikleriniz için `omarchy dictation start`, `omarchy dictation stop` ve `omarchy dictation toggle` kullanın. Seçili arka uç, kaydı ve yazıya dökmeyi halleder.
 
 ### Başka bir arka uç ekleme
 
 Ek arka uçlar, Omarchy'yi değiştirmeden entegre olabilir:
 
-- `PATH` üzerinde, `start`, `stop` ve `toggle` komutlarını kabul eden, hemen geri dönen ve hata durumunda sıfırdan farklı bir durum koduyla çıkan `omarchy-dictation-<backend>` adlı bir yürütülebilir dosya sağlayın. Sağlayıcı boşta ya da kullanılamaz durumdayken `stop` başarılı olmalıdır.
-- Kurulum için `omarchy-install-dictation-<backend>` sağlayın; `omarchy default dictation <backend>` onu başlatır. Sağlayıcıyı yapılandırır ve başarılı kurulumun ardından `omarchy-dictation-use <backend>` çağrısını yapar; bu da önceki arka ucu durdurur ve seçimi kaydeder.
-- Arka uç adlarında küçük harfler, rakamlar ve tireler kullanılır.
-- O seçiciyi çağırmak için bir Omarchy menü uzantısı aracılığıyla bir Varsayılanlar menü girişi ekleyin.
-- İsteğe bağlı masaüstü entegrasyonu `${XDG_CONFIG_HOME:-$HOME/.config}/<backend>/shortcuts.lua` içinde yer alabilir.
+- `PATH` üzerinde, `start`, `stop` ve `toggle` kabul eden, hemen dönen ve başarısızlıkta sıfırdan farklı bir durumla çıkan `omarchy-dictation-<backend>` adlı bir çalıştırılabilir dosya sağlayın. Sağlayıcı boşta veya kullanılamaz durumdayken `stop` başarılı olmalıdır.
+- Kurulum için `omarchy-install-dictation-<backend>` sağlayın; `omarchy default dictation <backend>` onu başlatır. Sağlayıcıyı yapılandırır ve başarılı kurulumdan sonra `omarchy-dictation-use <backend>` çağırır; bu da önceki arka ucu durdurur ve seçimi kaydeder.
+- Arka uç adları küçük harfler, rakamlar ve tireler kullanır.
+- O seçiciyi çağırmak için bir Omarchy menü uzantısı aracılığıyla bir Defaults menü girdisi ekleyin.
+- İsteğe bağlı masaüstü entegrasyonu `${XDG_CONFIG_HOME:-$HOME/.config}/<backend>/shortcuts.lua` konumunda bulunabilir.
