@@ -640,6 +640,8 @@
   "network.limitedAccessHeader": "IEROBEŽOTA PIEKĻUVE INTERNETAM",
   "network.networkLost": "Tīkls zaudēts",
   "network.noConnection": "Nav savienojuma",
+  "network.noWifiAdapter": "WI-FI ADAPTERIS NAV ATRASTS",
+  "network.noWifiAdapterHint": "Palaid omarchy rollcall wifi, lai diagnosticētu karti",
   "network.notConnected": "NAV SAVIENOJUMA",
   "network.openCaptivePortal": "Pieteikties tīklā",
   "network.otherNetworks": "CITI TĪKLI",

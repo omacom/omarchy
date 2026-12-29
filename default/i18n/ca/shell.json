@@ -640,6 +640,8 @@
   "network.limitedAccessHeader": "ACCÉS LIMITAT A INTERNET",
   "network.networkLost": "S'ha perdut la xarxa",
   "network.noConnection": "Sense connexió",
+  "network.noWifiAdapter": "NO S'HA DETECTAT CAP ADAPTADOR WI-FI",
+  "network.noWifiAdapterHint": "Executa omarchy rollcall wifi per diagnosticar la targeta",
   "network.notConnected": "NO CONNECTAT",
   "network.openCaptivePortal": "Inicia sessió a la xarxa",
   "network.otherNetworks": "ALTRES XARXES",

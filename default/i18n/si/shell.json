@@ -626,6 +626,8 @@
   "network.limitedAccessHeader": "සීමිත අන්තර්ජාල ප්‍රවේශය",
   "network.networkLost": "ජාලය නැති විය",
   "network.noConnection": "සම්බන්ධතාව නැත",
+  "network.noWifiAdapter": "Wi-Fi ඇඩැප්ටරයක් හඳුනාගත නොහැකි විය",
+  "network.noWifiAdapterHint": "කාඩ්පත පරීක්ෂා කිරීමට omarchy rollcall wifi ධාවනය කරන්න",
   "network.notConnected": "සම්බන්ධ වී නැත",
   "network.openCaptivePortal": "ජාලයට පුරනය වන්න",
   "network.otherNetworks": "වෙනත් ජාල",

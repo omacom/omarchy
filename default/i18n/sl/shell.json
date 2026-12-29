@@ -654,6 +654,8 @@
   "network.limitedAccessHeader": "OMEJEN DOSTOP DO INTERNETA",
   "network.networkLost": "Omrežje izgubljeno",
   "network.noConnection": "Ni povezave",
+  "network.noWifiAdapter": "ADAPTER WI-FI NI ZAZNAN",
+  "network.noWifiAdapterHint": "Za diagnozo kartice zaženite omarchy rollcall wifi",
   "network.notConnected": "NI POVEZANO",
   "network.openCaptivePortal": "Prijavite se v omrežje",
   "network.otherNetworks": "DRUGA OMREŽJA",
