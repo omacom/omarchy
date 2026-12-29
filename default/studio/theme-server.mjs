@@ -37,6 +37,7 @@ const COLOR_RE = /^#[0-9a-f]{6}$/i;
 process.env.PATH = `${OMARCHY_BIN}${path.delimiter}${process.env.PATH}`;
 for (const dir of [CANDIDATES_DIR, THUMBS_DIR]) fs.mkdirSync(dir, { recursive: true });
 const undoStacks = new Map();     // slug -> [snapshot dir]
+let applying = '';                // One desktop, even when editing several themes.
 
 // A theme.toml holds everything, and takes the place of a colors.toml.
 const MAIN_FILES = ['theme.toml', 'colors.toml'];
@@ -235,6 +236,7 @@ function snapshot(slug, change) {
 }
 
 function undo(slug) {
+  if (slug === applying) return false;
   const theme = isContainedDir(THEMES_DIR, slug);
   const dir = theme && undoStacks.get(slug)?.at(-1);
   if (!dir) return false;
@@ -536,9 +538,15 @@ async function themeRoute(req, res, url) {
     if (action === 'check') return sendJson(res, 200, { problems: await checkTheme(slug, mode) });
     if (action === 'bar') return sendJson(res, 200, { text: await barText(slug, mode, body.name, Boolean(body.picked)) });
     if (activeTurns.has(slug)) throw new Error('The agent is still working on this theme');
+    if (applying && (slug === applying || action === 'apply')) throw new Error('Wait for the theme to finish applying');
     let name;
     if (action === 'apply') {
-      await applyTheme(slug, mode);
+      applying = slug;
+      try {
+        await applyTheme(slug, mode);
+      } finally {
+        applying = '';
+      }
     } else if (action === 'set') {
       const [section, ...keys] = String(body.key).split('.');
       if (!keys.length || ![section, ...keys].every(key => KEY_RE.test(key))) throw new Error('Invalid setting');
@@ -592,6 +600,7 @@ await startStudio({
   slugRe: THEME_RE,
   list: listThemes,
   prepareTurn(slug) {
+    if (slug === applying) return { error: 'Wait for the theme to finish applying' };
     const dir = isContainedDir(THEMES_DIR, slug);
     if (!dir) return { error: `No theme called ${slug}` };
     snapshot(slug);

@@ -47,7 +47,14 @@ mkdir -p "$test_tmp/omarchy/bin"
 ln -s "$ROOT/default" "$ROOT/themes" "$test_tmp/omarchy/"
 ln -s "$ROOT"/bin/* "$test_tmp/omarchy/bin/"
 rm "$test_tmp/omarchy/bin/omarchy-theme-set" "$test_tmp/omarchy/bin/omarchy-shell" "$test_tmp/omarchy/bin/omarchy-theme-bg-set"
-printf '#!/bin/bash\n[[ -e $HOME/shell-runs ]]\n' >"$test_tmp/omarchy/bin/omarchy-shell"
+cat >"$test_tmp/omarchy/bin/omarchy-shell" <<'SHELL'
+#!/bin/bash
+if [[ -e $HOME/hold-ping ]]; then
+  mv "$HOME/hold-ping" "$HOME/pinging"
+  while [[ -e $HOME/pinging ]]; do sleep 0.05; done
+fi
+[[ -e $HOME/shell-runs ]]
+SHELL
 cat >"$test_tmp/omarchy/bin/omarchy-theme-set" <<'SET'
 #!/bin/bash
 current="$HOME/.local/state/omarchy/current"
@@ -343,7 +350,23 @@ blur = true
   fs.writeFileSync(path.join(full, 'theme.toml'), `${saved()}[`);
   assert.equal((await fullTheme()).modes.light.palette.background, '#fafafa', 'a file being written still shows');
   fs.writeFileSync(path.join(full, 'theme.toml'), toml);
-  assert.equal((await request('POST', '/api/theme/apply', { theme: 'full', mode: 'light' })).status, 200);
+
+  // Hold the shell's reply before theme set reads the files.
+  const pinging = path.join(process.env.HOME, 'pinging');
+  fs.writeFileSync(path.join(process.env.HOME, 'hold-ping'), '');
+  const applying = request('POST', '/api/theme/apply', { theme: 'full', mode: 'light' });
+  await until(() => fs.existsSync(pinging));
+  try {
+    assert.equal((await set('light', 'terminal.opacity', 0.7)).status, 400, 'edits cannot slip into Apply');
+    assert.equal((await wallpaper('drop', 'light/1-shore.jpg')).status, 400);
+    assert.equal((await request('POST', '/api/vibe/undo', { theme: 'full' })).status, 404);
+    assert.equal((await request('POST', '/api/vibe', { theme: 'full', prompt: 'warmer', agent: 'claude' })).status, 400);
+    assert.equal((await change('apply')).status, 400, 'only one theme can be applied at a time');
+    assert.equal((await change('set', { key: 'colors.accent', value: '#112233' })).status, 200, 'another theme stays editable');
+  } finally {
+    fs.unlinkSync(pinging);
+  }
+  assert.equal((await applying).status, 200);
   assert.equal(fs.readFileSync(path.join(process.env.HOME, '.local/state/omarchy/theme-mode'), 'utf8').trim(), 'light', 'a theme is applied in the mode shown');
   const applied = path.join(process.env.HOME, '.local/state/omarchy/current/theme/backgrounds');
   assert.equal(fs.readFileSync(path.join(applied, '1-shore.jpg'), 'utf8'), 'light/2-shore.jpg');
