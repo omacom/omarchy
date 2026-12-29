@@ -162,6 +162,9 @@ pass "network popover distinguishes a missing Wi-Fi adapter from an unplugged wi
 stage_panel scan-churn
 cat >>"$stage/bin/omarchy-network-wifi" <<'SH'
 if [[ ${!#} == "Net30" ]]; then
+  [[ $* == "connect --password-stdin --interface test-wifi -- Net30" ]] || exit 1
+  IFS= read -r -t 5 passphrase || exit 1
+  [[ $passphrase == "test-only" ]] || exit 1
   echo "Secrets were required" >&2
   exit 1
 fi
