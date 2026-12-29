@@ -28,23 +28,17 @@ function qmlFunction(source, name) {
 const heldTriggeredBody = greeterQml.match(/id: held\b[\s\S]*?onTriggered: \{([\s\S]*?)\n    \}/)[1]
 const functions = ['dismiss', 'submit', 'restart', 'cancel', 'refuse', 'onAuthMessage', 'onReadyToLaunch',
   'onAuthFailure', 'onError'].map(name => qmlFunction(greeterQml, name)).join('\n')
+// The login screen's own starting values: every one-line string, real and
+// bool property greeter.qml declares.
+const properties = [...greeterQml.matchAll(/^  (?:readonly )?property (?:string|real|bool) (\w+): (.+)$/gm)]
 const GreetdState = { Inactive: 0, Authenticating: 1, ReadyToLaunch: 2, Launching: 3, Launched: 4 }
 
-// The login screen as it starts: for a named user (OMARCHY_GREETER_USER), or
-// asking for one ('', omarchy-system-login --ask-user).
+// The login screen as it starts with OMARCHY_GREETER_USER set to namedUser,
+// or '' to ask for the user (omarchy-system-login --ask-user).
 function greeter(namedUser = 'alice') {
   const s = {
-    namedUser,
-    user: namedUser,
     session: ['/usr/share/omarchy/default/splash/login-session'],
-    phase: 'password',
-    progress: 0,
-    pending: '',
-    step: namedUser === '' ? 'user' : 'password',
-    prompt: namedUser === '' ? 'Username' : '',
-    echo: namedUser === '',
-    message: '',
-    messageIsError: false,
+    Quickshell: { env: name => name === 'OMARCHY_GREETER_USER' ? namedUser : undefined },
     GreetdState,
     console: { warn() {} },
     password: {
@@ -55,6 +49,7 @@ function greeter(namedUser = 'alice') {
     },
     fakeProgress: { running: false, restart() { this.running = true }, stop() { this.running = false } }
   }
+  for (const [, name, value] of properties) s[name] = vm.runInNewContext(value, s)
   s.root = s
   s.held = {
     running: false,
@@ -113,6 +108,7 @@ assertEqual(s.step === 'prompt' && s.phase === 'password' && s.prompt, 'New PIN:
 assertEqual(s.message, 'Set up a PIN', 'what PAM says before asking it shows')
 s.type('dummy-new-pin')
 assertEqual(s.phase, 'progress', 'the field closes while PAM works on the answer')
+assertEqual(s.fakeProgress.running, true, 'the bar moves while PAM works on the answer')
 s.type('must-not-send')
 s.Greetd.ask('Confirm PIN: ')
 assertEqual(s.prompt, 'Confirm PIN:', 'the next prompt is asked in turn')
