@@ -116,7 +116,7 @@ pass "app icon colors honor the theme and skip palettes they cannot draw"
 
 # App icons are an icon set, drawn in the current theme's colors after the
 # switch into a dir the links point at. The set is picked apart from the theme,
-# which supplies colors and no icons. A user's set of the same name lies over
+# which supplies the colors. A user's set of the same name lies over
 # the built-in one; a user's own icon stays; and a theme that can't draw them
 # takes the icons and their links away again.
 state="$home/.local/state/omarchy/current"
@@ -124,9 +124,6 @@ apps="$home/.local/share/icons/hicolor/scalable/apps"
 sets="$home/.config/omarchy/icons"
 mkdir -p "$state" "$apps"
 mv "$next" "$state/theme"
-mkdir -p "$state/theme/icons"
-printf 'shipped\n' >"$state/theme/icons/hype.svg"
-printf 'spoof\n' >"$state/theme/icons/custom-app.svg"
 printf 'mine\n' >"$apps/omacut.svg"
 mkdir -p "$sets/papercraft"
 printf '<svg>{{ icon_main }}</svg>\n' >"$sets/papercraft/plain.svg.tpl"
@@ -144,7 +141,6 @@ for tpl in "$ROOT"/icons/papercraft/*.tpl; do
   [[ -f $state/icons/$name ]] || fail "every app icon template renders ($name)"
   [[ $(<"$state/icons/$name") != *"{{"* ]] || fail "every app icon template resolves all its colors ($name)"
 done
-[[ $(<"$state/icons/hype.svg") != "shipped" && ! -e $apps/custom-app.svg ]] || fail "a theme supplies the icons' colors and no icons of its own"
 [[ $(<"$state/icons/plain.svg") == "<svg>#"* && -L $apps/plain.svg ]] || fail "a user's icon template lies over the built-in set's"
 [[ $(<"$state/icons/gliff.svg") == "drawn" ]] || fail "a user's finished icon replaces the built-in set's template"
 [[ $(readlink "$apps/omawrite.svg") == "$state/icons/omawrite.svg" ]] || fail "app icons link over the packaged ones"
@@ -181,12 +177,31 @@ set_icons
 rmdir "$sets/mine/.git"
 pass "a cloned icon set contributes only its own icon files"
 
+# A theme's own icons stand in for the whole set, which stays picked.
+mkdir "$state/theme/icons"
+printf '<svg>{{ icon_main }}</svg>\n' >"$state/theme/icons/folio.svg.tpl"
+mkdir "$state/icons/folio.svg"
+if icons icons-set Mine 2>/dev/null; then
+  fail "picking a set reports a failed icon draw"
+fi
+rmdir "$state/icons/folio.svg"
+set_icons
+[[ $(ls "$state/icons") == "folio.svg" && $(<"$apps/folio.svg") == "<svg>#"* && $(icons icons-current --id) == "mine" ]] || fail "a theme shows its own icons and no others"
+rm -r "$state/theme/icons"
+set_icons
+[[ ! -e $state/icons/folio.svg && $(<"$apps/mpv.svg") == "fixed" ]] || fail "the picked icons are back with the next theme"
+pass "a theme can bring its own icons"
+
 # Original is the set with nothing in it, so every app shows its own icon.
 icons icons-set Original
 [[ -z $(ls "$state/icons") && ! -e $apps/custom-app.svg && ! -e $apps/mpv.svg ]] || fail "the Original icon set brings every app's own icon back"
 [[ $(<"$apps/omacut.svg") == "mine" ]] || fail "the Original icon set leaves an icon the user put there"
 ! icons icons-set "No Such Set" >/dev/null 2>&1 || fail "an icon set that isn't there is refused"
 ! icons icons-set "../themes" >/dev/null 2>&1 || fail "an icon set name can't climb out of the sets dir"
+for extra in extra --help; do
+  ! icons icons-set Papercraft "$extra" >"$test_tmp/out" 2>"$test_tmp/err" || fail "omarchy-icons-set refuses a surplus argument ($extra)"
+  [[ ! -s $test_tmp/out && $(<"$test_tmp/err") == "Usage: omarchy-icons-set <icon-set-name>" ]] || fail "omarchy-icons-set prints usage to stderr on a surplus argument ($extra)" "$(cat "$test_tmp/err")"
+done
 [[ $(icons icons-current --id) == "original" ]] || fail "a refused icon set leaves the current one in use"
 pass "the Original icon set shows every app's own icon"
 

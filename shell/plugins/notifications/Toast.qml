@@ -273,6 +273,7 @@ Item {
     height: body.height
     radius: Style.cornerRadius
     color: Commons.Color.notifications.background
+    texture: Border.texture("notifications")
     borderSpec: Border.surfaceSpec("notifications", "border", Commons.Color.notifications.border,
                                    Math.max(1, Style.space(2)))
   }
@@ -486,7 +487,7 @@ Item {
                    - (titleMarks.visible ? titleMarks.width + Style.space(7) : 0))
             text: card.redacted ? I18n.t("notifications.redactedSummary") : String(card.row.summary || "")
             color: Commons.Color.notifications.text
-            font.family: "Liberation Sans"
+            font.family: Style.font.proseFamily
             font.pixelSize: Style.font.title
             font.bold: true
             wrapMode: Text.Wrap
@@ -591,7 +592,7 @@ Item {
 
         FontMetrics {
           id: metrics
-          font.family: "Liberation Sans"
+          font.family: Style.font.proseFamily
           font.pixelSize: Style.font.title
         }
 
@@ -609,7 +610,7 @@ Item {
           text: card.redacted ? I18n.t("notifications.redactedBody") : String(card.row.bodyRich || "")
           color: card.bodyColor
           linkColor: Commons.Color.notifications.countdown
-          font.family: "Liberation Sans"
+          font.family: Style.font.proseFamily
           font.pixelSize: Style.font.title
           wrapMode: Text.Wrap
           maximumLineCount: card.bodyLines

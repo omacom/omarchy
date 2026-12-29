@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -69,9 +70,8 @@ var otherThemeCommands = []string{
 }
 
 func cmdSet(args []string, cio cmdIO) error {
-	if len(args) == 0 || args[0] == "" {
-		fmt.Fprintln(cio.stdout, "Usage: omarchy-theme-set <theme-name>")
-		return exitError(1)
+	if len(args) != 1 || args[0] == "" {
+		return usageError("Usage: omarchy-theme-set <theme-name>")
 	}
 
 	rawArg := args[0]
@@ -227,6 +227,10 @@ func cmdSet(args []string, cio cmdIO) error {
 		return err
 	}
 
+	if err := keepThemeFonts(nextTheme); err != nil {
+		return err
+	}
+
 	if bg.themeBGCover {
 		waitForThemeIntro("loading", "themeIntroCoverStatus", devInode(nextTheme))
 	}
@@ -269,6 +273,9 @@ func cmdSet(args []string, cio cmdIO) error {
 	} else {
 		themeIntroToken = setThemeBackground(bg, cio)
 	}
+	if !headless {
+		shellIPC("shell", "reloadConfig")
+	}
 
 	// Critical section done; release lock before running app retints.
 	releaseFlock(lock)
@@ -298,6 +305,47 @@ func cmdSet(args []string, cio cmdIO) error {
 	// Mirror to herdr machines in a detached session, never holding up the switch.
 	spawnHerdrMachines(cio)
 	return nil
+}
+
+// keepThemeFonts copies a staged theme's fonts to a folder named after what is
+// in them, and says so in shell.toml. Qt keeps a font by its path for as long as
+// the shell runs: it would draw this theme's letters with an earlier one's font
+// at the same path, and mixes fonts up once a file has gone. So the copies stay
+// when the theme goes. A theme's own shell.toml may be a link, which is replaced
+// rather than written through.
+func keepThemeFonts(dir string) error {
+	files, _ := filepath.Glob(filepath.Join(dir, "fonts", "*"))
+	if len(files) == 0 {
+		return nil
+	}
+	root := filepath.Join(homeDir(), ".local/state/omarchy/theme-fonts")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return err
+	}
+	copied, err := os.MkdirTemp(root, "new-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(copied)
+	hash := sha256.New()
+	for _, file := range files {
+		if data, err := os.ReadFile(file); err == nil {
+			fmt.Fprintf(hash, "%s\x00%d\x00", filepath.Base(file), len(data))
+			hash.Write(data)
+			if err := os.WriteFile(filepath.Join(copied, filepath.Base(file)), data, 0o644); err != nil {
+				return err
+			}
+		}
+	}
+	name := fmt.Sprintf("fonts-%x", hash.Sum(nil)[:6])
+	if kept := filepath.Join(root, name); !isDir(kept) {
+		if err := os.Rename(copied, kept); err != nil {
+			return err
+		}
+	}
+	shell := filepath.Join(dir, "shell.toml")
+	data, _ := os.ReadFile(shell)
+	return atomicWriteFile(shell, fmt.Appendf(data, "\n\n[fonts]\nfolder = %q\n", name), 0o644, true)
 }
 
 // unpackThemeToml turns a staged theme.toml, which is the whole theme, into the

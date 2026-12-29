@@ -1721,5 +1721,14 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Désactivé"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Plus"
   }
 }

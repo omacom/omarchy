@@ -1396,6 +1396,17 @@ func TestSetIconsAtomicPublishAndLinks(t *testing.T) {
 	if target, err := os.Readlink(filepath.Join(linksDir, "app.svg")); err != nil || target != fallbackIcon {
 		t.Fatalf("restored fallback link = (%q, %v), want %q", target, err, fallbackIcon)
 	}
+
+	// A theme's own icons are drawn in the set's place, and nothing of the set is.
+	os.WriteFile(currentSetFile, []byte("demo\n"), 0o644)
+	os.MkdirAll(filepath.Join(themeDir, "icons"), 0o755)
+	os.WriteFile(filepath.Join(themeDir, "icons/own.svg.tpl"), []byte(`<svg fill="{{ accent }}"/>`), 0o644)
+	if err := cmdSetIcons(nil, cmdIO{stdout: io.Discard, stderr: io.Discard}); err != nil {
+		t.Fatalf("cmdSetIcons(theme's own): %v", err)
+	}
+	if own, _ := os.ReadFile(filepath.Join(filepath.Dir(published), "own.svg")); string(own) != `<svg fill="#7aa2f7"/>` || fileExists(published) {
+		t.Fatalf("theme's own icon = %q, set's icon drawn = %v", own, fileExists(published))
+	}
 }
 
 func TestIncompleteAlacrittyPaletteStillApplies(t *testing.T) {
@@ -1912,7 +1923,7 @@ func TestResolveESPAndWriteCredentials(t *testing.T) {
 	var stderr bytes.Buffer
 	colorsText := "background=#112233\nforeground=#aabbcc\naccent=#445566\nerror=#ff0011\n"
 	const cred = "loader/credentials/omarchy-splash.cred"
-	if !writeESPCredentials([]string{"limine", "systemd-boot"}, limineMulti, cred, colorsText, mkCmd, &stderr) {
+	if !writeESPCredentials([]string{"limine", "systemd-boot"}, limineMulti, cred, colorsText, []byte("grid"), mkCmd, &stderr) {
 		t.Fatalf("distinct ESPs failed: %s", stderr.String())
 	}
 	for _, esp := range []string{espLimine, espSboot} {
@@ -1920,27 +1931,99 @@ func TestResolveESPAndWriteCredentials(t *testing.T) {
 		if err != nil || !strings.Contains(string(data), "background=#112233") {
 			t.Errorf("credential missing in %s: err=%v data=%q", esp, err, data)
 		}
+		if data, _ := os.ReadFile(filepath.Join(esp, "loader/credentials/omarchy-splash-picture.cred")); string(data) != "grid" {
+			t.Errorf("picture missing in %s: %q", esp, data)
+		}
 	}
 
 	// Duplicate ESP across two backends invokes stat/write only once.
 	os.Remove(statCount)
 	limineDup := writeConf("same", fmt.Sprintf("ESP_PATH=%q\n", espSboot))
-	if !writeESPCredentials([]string{"limine", "systemd-boot"}, limineDup, cred, colorsText, mkCmd, &stderr) {
+	if !writeESPCredentials([]string{"limine", "systemd-boot"}, limineDup, cred, colorsText, nil, mkCmd, &stderr) {
 		t.Fatalf("duplicate ESP failed: %s", stderr.String())
 	}
 	lines := strings.Split(strings.TrimSpace(readTrimmed(statCount)), "\n")
 	if len(lines) != 1 {
 		t.Errorf("duplicate ESP checked %d times, want 1", len(lines))
 	}
+	if fileExists(filepath.Join(espSboot, "loader/credentials/omarchy-splash-picture.cred")) {
+		t.Error("the last theme's picture stayed on the ESP")
+	}
 
 	// Non-FAT ESP is rejected without writing credential.
 	stderr.Reset()
 	writeStub(t, stubDir, "omarchy-boot-partitions", fmt.Sprintf("printf '%%s\\t%%s\\n' %q %q", espNonFat, espNonFat))
-	if writeESPCredentials([]string{"systemd-boot"}, filepath.Join(tmp, "missing"), cred, colorsText, mkCmd, &stderr) {
+	if writeESPCredentials([]string{"systemd-boot"}, filepath.Join(tmp, "missing"), cred, colorsText, nil, mkCmd, &stderr) {
 		t.Fatal("expected non-FAT ESP to fail")
 	}
 	if !strings.Contains(stderr.String(), "is not mounted") || fileExists(filepath.Join(espNonFat, cred)) {
 		t.Errorf("unexpected non-FAT outcome: stderr=%q exists=%v", stderr.String(), fileExists(filepath.Join(espNonFat, cred)))
+	}
+}
+
+func TestSplashPictureQOIRoundTripAndValidation(t *testing.T) {
+	// Exercise every QOI opcode: RUN, INDEX, DIFF, LUMA, and literal RGB.
+	w, h := 40, 20
+	rgb := make([]byte, w*h*3)
+	for y := range h {
+		for x := range w {
+			off := (y*w + x) * 3
+			switch {
+			case y < 4:
+				// Long flat run across >62 pixels
+				rgb[off], rgb[off+1], rgb[off+2] = 0xf0, 0xf0, 0xf0
+			case y < 8:
+				// Small +/-1..2 channel steps (QOI_OP_DIFF)
+				rgb[off], rgb[off+1], rgb[off+2] = byte(100+x), byte(120+x%3), byte(200-x%2)
+			case y < 12:
+				// Wider green-correlated steps (QOI_OP_LUMA)
+				rgb[off], rgb[off+1], rgb[off+2] = byte(40+x*5), byte(40+x*5+2), byte(40+x*5-2)
+			default:
+				// Arbitrary literal RGB + repeated palette hits (QOI_OP_RGB / QOI_OP_INDEX)
+				rgb[off], rgb[off+1], rgb[off+2] = byte((x*73+y*19)&0xff), byte((x*29+y*53)&0xff), byte((x*11+y*97)&0xff)
+			}
+		}
+	}
+
+	qoi := encodeQOI(w, h, rgb)
+	dw, dh, decoded, err := decodeQOI(qoi, splashUnlockWidth, splashUnlockHeight)
+	if err != nil {
+		t.Fatalf("decodeQOI failed: %v", err)
+	}
+	if dw != w || dh != h || !bytes.Equal(decoded, rgb) {
+		t.Fatalf("QOI round-trip mismatch: got %dx%d equal=%v", dw, dh, bytes.Equal(decoded, rgb))
+	}
+
+	// PNG output from QOI succeeds for both unlock and shutdown.
+	if pngData, err := splashPicturePNG(qoi, false); err != nil || !bytes.HasPrefix(pngData, []byte("\x89PNG\r\n\x1a\n")) {
+		t.Fatalf("splashPicturePNG unlock QOI failed: err=%v len=%d", err, len(pngData))
+	}
+	if pngData, err := splashPicturePNG(qoi, true); err != nil || !bytes.HasPrefix(pngData, []byte("\x89PNG\r\n\x1a\n")) {
+		t.Fatalf("splashPicturePNG shutdown QOI failed: err=%v len=%d", err, len(pngData))
+	}
+
+	// Reject malformed QOI streams.
+	bad := [][]byte{
+		qoi[:len(qoi)-1],                // truncated trailer
+		append(slices.Clone(qoi), 0x00), // trailing garbage
+		append([]byte("qoif\x00\x00\x00\x01\x00\x00\x00\x01\x04\x00\xfe\x01\x02\x03"), qoiEndMarker[:]...),     // 4 channels
+		append([]byte("qoif\x00\x00\x00\x01\x00\x00\x00\x01\x03\x00\xff\x01\x02\x03\xff"), qoiEndMarker[:]...), // RGBA op
+		append([]byte("qoif\x00\x00\x00\x02\x00\x00\x00\x01\x03\x00\xc5"), qoiEndMarker[:]...),                 // run overflow
+		append([]byte("qoif\x00\x00\x07\x81\x00\x00\x00\x01\x03\x00"), qoiEndMarker[:]...),                     // width 1921 > 1920
+	}
+	for i, b := range bad {
+		if _, err := splashPicturePNG(b, false); err == nil {
+			t.Errorf("bad QOI case %d unexpectedly succeeded", i)
+		}
+	}
+
+	// Shutdown refuses dimensions larger than 960x540 while unlock accepts up to 1920x1200.
+	wide := encodeQOI(1000, 10, make([]byte, 1000*10*3))
+	if _, err := splashPicturePNG(wide, false); err != nil {
+		t.Fatalf("unlock should accept 1000x10 QOI: %v", err)
+	}
+	if _, err := splashPicturePNG(wide, true); err == nil {
+		t.Fatal("shutdown should reject 1000x10 QOI (>960)")
 	}
 }
 
