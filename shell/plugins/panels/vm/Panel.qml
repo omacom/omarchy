@@ -12,8 +12,7 @@ Panel {
   ipcTarget: "omarchy.vm"
   manageIpc: false
 
-  readonly property var omamox: bar?.shell?.firstPartyServiceFor("omarchy.vm") ?? null
-  readonly property bool showing: opened && !!omamox
+  readonly property var omamox: Service
   readonly property Item panelFlick: panel.loadedContent ? panel.loadedContent.panelFlick : null
   readonly property var vmRepeater: panel.loadedContent ? panel.loadedContent.vmRepeater : null
 
@@ -29,14 +28,14 @@ Panel {
   readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
   readonly property color dim: Qt.darker(foreground, 1.5)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
-  readonly property bool active: !!omamox && omamox.daemonRunning && omamox.runningCount > 0
+  readonly property bool active: omamox.daemonRunning && omamox.runningCount > 0
   readonly property var vmActions: ({
     screen: { glyph: "󰍹", label: Commons.I18n.t("vm.screen") },
     terminal: { glyph: "󰞷", label: Commons.I18n.t("vm.terminal") },
     stop: { glyph: "󰓛", label: Commons.I18n.t("vm.stop") },
     start: { glyph: "󰐊", label: Commons.I18n.t("vm.start") }
   })
-  readonly property string poolText: !omamox ? "" : omamox.pool.ready > 0
+  readonly property string poolText: omamox.pool.ready > 0
     ? Commons.I18n.tn("vm.warm", omamox.pool.ready).arg(Commons.I18n.formatNumber(omamox.pool.ready))
     : (omamox.pool.warming > 0 ? Commons.I18n.t("vm.warming") : "")
 
@@ -196,7 +195,7 @@ Panel {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
-  onShowingChanged: if (showing) {
+  onOpenedChanged: if (opened) {
     omamox.panel = root
     cursorActive = false
     focusSection = "scratch"
@@ -212,7 +211,7 @@ Panel {
   }
 
   ShellIpc {
-    target: omamox ? root.ipcTarget : ""
+    target: root.ipcTarget
     function open(): void { root.open() }
     function close(): void { root.close() }
     function show(): void { root.open() }
@@ -244,7 +243,6 @@ Panel {
       }
     }
     onPressed: function(buttonCode) {
-      if (!omamox) return
       if (buttonCode === Qt.RightButton) omamox.refresh(true)
       else if (buttonCode === Qt.MiddleButton) root.triggerOpenApp()
       else root.toggle()
@@ -256,7 +254,7 @@ Panel {
     anchorItem: button
     owner: root
     bar: root.bar
-    open: root.showing
+    open: root.opened
     focusTarget: panel.loadedContent
     contentWidth: panel.fittedContentWidth(Style.space(380))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(580))

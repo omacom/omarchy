@@ -7,12 +7,9 @@
   "license": "MIT",
   "description": "Virtual Omarchy VM status, 1-click Scratch Tiny launches, and quick Screen / Terminal access in the Omarchy bar.",
   "kinds": [
-    "service",
     "bar-widget"
   ],
-  "keepLoaded": true,
   "entryPoints": {
-    "service": "Service.qml",
     "barWidget": "Panel.qml"
   },
   "barWidget": {

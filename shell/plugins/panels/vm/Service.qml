@@ -1,13 +1,14 @@
+pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
 import "Model.js" as Model
 
-Item {
+Singleton {
   id: root
 
-  // The command belongs to the shell. Only polling follows the panel's lifetime.
+  // Share pending commands across screens. Only polling follows the open panel.
   property QtObject panel: null
   readonly property bool panelOpen: panel?.opened ?? false
 

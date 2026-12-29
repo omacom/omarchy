@@ -132,10 +132,13 @@ if [[ ${OMARCHY_TEST_HEADLESS_ACTIVE:-} != "1" && ${OMARCHY_TEST_USE_LIVE_COMPOS
 fi
 setup_scratch_shell
 trap 'scratch_shell_cleanup; rm -rf "$tmp"' EXIT
-# A fresh shell defers services until its startup background is ready.
-mkdir -p "$SCRATCH_HOME/.config/omarchy" "$SCRATCH_HOME/.local/state/omarchy/current"
+# A cloned bar can load the widget but has no access to the shell's private services.
+clone="$SCRATCH_HOME/.config/omarchy/plugins/test.bar"
+mkdir -p "$clone" "$SCRATCH_HOME/.local/state/omarchy/current"
+cp -a "$ROOT/shell/plugins/bar/." "$clone/"
+jq '.id = "test.bar" | .omarchy.clonedFrom = "omarchy.bar"' "$ROOT/shell/plugins/bar/manifest.json" >"$clone/manifest.json"
+echo '{"version":1,"bar":{"id":"test.bar","layout":{"right":[{"id":"omarchy.vm"}]}}}' >"$SCRATCH_HOME/.config/omarchy/shell.json"
 ln -s "$ROOT/icon.png" "$SCRATCH_HOME/.local/state/omarchy/current/background"
-echo '{"version":1,"bar":{"layout":{"right":[{"id":"omarchy.vm"}]}}}' >"$SCRATCH_HOME/.config/omarchy/shell.json"
 mkfifo "$SCRATCH_HOME/events" "$SCRATCH_HOME/release"
 exec {events}<>"$SCRATCH_HOME/events"
 exec {release}<>"$SCRATCH_HOME/release"
@@ -158,7 +161,7 @@ for _ in {1..60}; do
   scratch_ipc omarchy.vm status >/dev/null 2>&1 && break
   sleep 0.05
 done
-scratch_ipc omarchy.vm open || fail "VM service becomes available" "$(<"$SCRATCH_LOG")"
+scratch_ipc omarchy.vm open || fail "VM panel is available on a cloned bar" "$(<"$SCRATCH_LOG")"
 wait_scratch_layer omarchy-keyboard-panel mapped || fail "VM panel opens"
 for _ in {1..60}; do
   status=$(scratch_ipc omarchy.vm status)
