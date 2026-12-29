@@ -1,0 +1,28 @@
+#!/bin/bash
+
+# omarchy:summary=Print which branding file About or the screensaver shows
+# omarchy:args=<about|screensaver>
+# omarchy:hidden=true
+
+# Branding the user set comes first. A theme's shows in place of Omarchy's own.
+case "${1:-}" in
+  about) default="$OMARCHY_PATH/icon.txt" ;;
+  screensaver) default="$OMARCHY_PATH/logo.txt" ;;
+  *)
+    echo "Usage: omarchy-branding-file <about|screensaver>" >&2
+    exit 1
+    ;;
+esac
+
+own="$HOME/.config/omarchy/branding/$1.txt"
+themed="$HOME/.local/state/omarchy/current/theme/unpacked/$1.txt"
+
+if [[ -f $own ]] && ! cmp -s "$own" "$default"; then
+  echo "$own"
+elif [[ -f $themed ]]; then
+  echo "$themed"
+elif [[ -f $own ]]; then
+  echo "$own"
+else
+  echo "$default"
+fi

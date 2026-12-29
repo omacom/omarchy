@@ -31,6 +31,7 @@ QtObject {
   id: root
 
   property int cornerRadius: 0
+  property real cornerRoundingPower: 2
   property int gapsOut: 5
 
   // ---------------------------------------------------------- state tokens
@@ -68,6 +69,10 @@ QtObject {
     v = v.replace(/^\s+|\s+$/g, "")
     return v.length > 0 ? v : fallback
   }
+
+  // Touchpad deltas reach shell layers already scaled by Hyprland's touchpad
+  // scroll_factor, without the per-window boost terminals get; 3.0 feels like foot at 1.5.
+  readonly property real touchpadScrollFactor: 3.0
 
   readonly property string normalColorToken: styleString("normal-color", "foreground")
   readonly property string hoverColorToken: styleString("hover-cursor-color", "foreground")
@@ -262,13 +267,32 @@ QtObject {
     readonly property int popupPadding: root.spacingToken("popup-padding", 14)
   }
 
+  // Room a panel hero's icon takes before its title. Glyphs differ in width
+  // (Bluetooth's is half of Audio's), so the title is set past this slot and
+  // not past the glyph, and lands at the same spot in every panel.
+  readonly property int heroIconSlot: Math.round(font.display * 7 / 6)
+  function heroTitleInset(iconWidth) {
+    return space(14) + Math.max(0, heroIconSlot - iconWidth)
+  }
+
   // ---------------------------------------------------------- typography
   //
   // `fontFamily` defaults to "monospace" so the bar and every qs.Ui
   // component follows the fontconfig alias `omarchy-font-set` writes.
-  // Themes can override per-token via [font] in shell.toml, but the
-  // family stays system-wide.
+  // Themes can override per-token via [font] in shell.toml. `family` there
+  // sets the shell's own lettering, and leaves the terminal's font alone.
   property string fontFamily: "monospace"
+
+  // Fonts a theme brings in its fonts folder: `file` in [font], which `family`
+  // names, and `icon-file` in [bar], with drawings of its own for the bar's icons.
+  property FontLoader themeFont: FontLoader {}
+  property FontLoader themeIcons: FontLoader {}
+
+  // omarchy-theme-set names the folder. Only a file in it is loaded.
+  function themeFontUrl(folder, file) {
+    if (!/^fonts-[0-9a-f]+$/.test(String(folder)) || !/^[^\/]+\.(ttf|otf|ttc)$/i.test(String(file))) return ""
+    return "file://" + Quickshell.env("HOME") + "/.local/state/omarchy/theme-fonts/" + folder + "/" + encodeURIComponent(file)
+  }
 
   // The concrete family `monospace` resolves to right now, e.g.
   // "JetBrainsMono Nerd Font". Bind `font.family` to `fontFamily` (so the
@@ -324,6 +348,8 @@ QtObject {
     readonly property string family: root.fontFamily
     readonly property string resolvedFamily: root.resolvedFontFamily
     readonly property string menuFamily: root.menuFontFamily
+    // Notifications read as prose, in a theme with no lettering of its own.
+    readonly property string proseFamily: root.fontFamily === "monospace" ? "Liberation Sans" : root.fontFamily
     readonly property int baseSize: root.fontBaseSize
 
     readonly property int caption:      root.fontToken("caption",       root.fontPx(0.833))   // 10
@@ -343,6 +369,8 @@ QtObject {
   readonly property QtObject bar: QtObject {
     readonly property int sizeHorizontal: root.barToken("size-horizontal", 26)
     readonly property int sizeVertical:   root.barToken("size-vertical",   28)
+    // How far the bar's color is carried on around the desktop.
+    readonly property int frame: Math.max(0, Math.min(128, root.barOverrides["frame"] || 0))
     // Calibrated notch cutout height in logical px, for panels whose real
     // cutout differs from the derived default (see BarModel.notchHeight).
     // 0 means derive it. Physical alignment, so it never scales with font.
@@ -350,9 +378,17 @@ QtObject {
       var v = Number(root.barOverrides["notch-height"])
       return (isFinite(v) && v > 0) ? Math.round(v) : 0
     }
+    // Calibrated notch cutout width in logical px, for panels the platform
+    // describes without one or with a wrong one (see BarModel.notchSpan).
+    // 0 means take the description's. Physical alignment, like notchHeight.
+    readonly property int notchWidth: {
+      var v = Number(root.barOverrides["notch-width"])
+      return (isFinite(v) && v > 0) ? Math.round(v) : 0
+    }
     readonly property int iconSlot:       root.barToken("icon-slot",       27)
     readonly property int iconCanvas:     root.barToken("icon-canvas",     16)
     readonly property int iconFont:       root.barToken("icon-font",       13)
+    readonly property string iconFamily:  root.themeIcons.status === FontLoader.Ready ? root.themeIcons.name : ""
     readonly property int iconSize:       Math.min(iconCanvas, root.barToken("icon-size", 12))
     readonly property int statusSlot:     root.barToken("status-slot",     21)
   }
@@ -360,41 +396,82 @@ QtObject {
   // Off with Hyprland's own animations, as `omarchy toggle animations` turns
   // them off for machines that render on the CPU. Every shell animation runs
   // for Style.duration(ms), which is then 0, so nothing is drawn in between.
-  property bool reduceMotion: false
+  // Tests can pin reduceMotionOverride (true/false) so the async startup
+  // hyprctl probe cannot overwrite their setting; null follows Hyprland.
+  property bool hyprlandReduceMotion: false
+  property var reduceMotionOverride: null
+  readonly property bool reduceMotion: typeof reduceMotionOverride === "boolean" ? reduceMotionOverride : hyprlandReduceMotion
 
   function duration(ms) {
     return reduceMotion ? 0 : ms
   }
 
+  // A strong ease-out, for anything appearing or moving in answer to the
+  // pointer: it starts at once and settles without a bounce.
+  readonly property var easeOut: [0.23, 1.0, 0.32, 1.0, 1.0, 1.0]
+
+  property bool refreshPending: false
+  property bool fontResolvePending: false
+
   function refresh() {
+    if (hyprctlProc.running) {
+      refreshPending = true
+      return
+    }
     hyprctlProc.running = true
-    gapsOutProc.running = true
-    animationsProc.running = true
   }
 
   function scheduleRefresh() {
     refreshTimer.restart()
   }
 
+  function applyRoundingOption(json) {
+    var n = Number(json.int)
+    if (isFinite(n) && n >= 0) cornerRadius = n
+  }
+
+  function applyGapsOutOption(json) {
+    var css = String(json.css || "")
+    var parts = css.match(/-?\d+(?:\.\d+)?/g) || []
+    var n = parts.length > 0 ? Number(parts[0]) : Number(json.int)
+    if (isFinite(n) && n >= 0) gapsOut = Math.max(0, Math.round(n / 2))
+  }
+
   function applyRoundingJson(raw) {
     try {
-      var json = JSON.parse(raw || "{}")
-      var n = Number(json.int)
-      if (isFinite(n) && n >= 0) cornerRadius = n
+      applyRoundingOption(JSON.parse(raw || "{}"))
     } catch (e) {
       // hyprctl missing / Hyprland not running — leave the previous value.
     }
   }
 
+  function applyRoundingPowerOption(json) {
+    if (json && typeof json.float === "number" && isFinite(json.float))
+      cornerRoundingPower = Math.max(1, Math.min(json.float, 10))
+  }
+
   function applyGapsOutJson(raw) {
     try {
-      var json = JSON.parse(raw || "{}")
-      var css = String(json.css || "")
-      var parts = css.match(/-?\d+(?:\.\d+)?/g) || []
-      var n = parts.length > 0 ? Number(parts[0]) : Number(json.int)
-      if (isFinite(n) && n >= 0) gapsOut = Math.max(0, Math.round(n / 2))
+      applyGapsOutOption(JSON.parse(raw || "{}"))
     } catch (e) {
       // hyprctl missing / Hyprland not running — leave the previous value.
+    }
+  }
+
+  function applyBatchOptionsJson(raw) {
+    var chunks = String(raw || "").trim().split(/\n\s*\n/)
+    for (var i = 0; i < chunks.length; i++) {
+      var chunk = chunks[i].trim()
+      if (!chunk) continue
+      try {
+        var json = JSON.parse(chunk)
+        if (json.option === "decoration:rounding") applyRoundingOption(json)
+        else if (json.option === "decoration:rounding_power") applyRoundingPowerOption(json)
+        else if (json.option === "general:gaps_out") applyGapsOutOption(json)
+        else if (json.option === "animations:enabled") root.hyprlandReduceMotion = json.bool === false
+      } catch (e) {
+        // hyprctl missing / Hyprland not running — leave the previous value.
+      }
     }
   }
 
@@ -407,6 +484,9 @@ QtObject {
     var styleOut = {}
     var spacingOut = {}
     var nextBase = 12
+    var nextFamily = "monospace"
+    var nextFontFile = ""
+    var nextIconFile = ""
     var nextSpacingScale = 1.0
     var nextSpacingScaleWithFont = true
     var nextBarScaleWithFont = true
@@ -417,17 +497,23 @@ QtObject {
       var section = fullKey.substr(0, dot)
       var key = fullKey.substr(dot + 1)
       var raw = v[fullKey]
-      if (section === "font") {
+      if (section === "font" && key === "family") {
+        nextFamily = String(raw)
+      } else if (section === "font" && key === "file") {
+        nextFontFile = themeFontUrl(v["fonts.folder"], raw)
+      } else if (section === "font") {
         var ival = parseInt(raw, 10)
         if (!isFinite(ival)) continue
         if (key === "base-size") nextBase = ival
         else fontOut[key] = ival
       } else if (section === "bar") {
-        if (key === "scale-with-font") {
+        if (key === "icon-file") {
+          nextIconFile = themeFontUrl(v["fonts.folder"], raw)
+        } else if (key === "scale-with-font") {
           nextBarScaleWithFont = boolToken(raw, nextBarScaleWithFont)
-        } else if (key === "size-horizontal" || key === "size-vertical" || key === "notch-height"
+        } else if (key === "size-horizontal" || key === "size-vertical" || key === "notch-height" || key === "notch-width"
           || key === "icon-slot" || key === "icon-canvas" || key === "icon-font"
-          || key === "icon-size" || key === "status-slot") {
+          || key === "icon-size" || key === "status-slot" || key === "frame") {
           var b = parseInt(raw, 10)
           if (isFinite(b)) barOut[key] = b
         }
@@ -454,6 +540,9 @@ QtObject {
     spacingScale = nextSpacingScale
     spacingScaleWithFont = nextSpacingScaleWithFont
     fontBaseSize = nextBase
+    themeFont.source = nextFontFile
+    themeIcons.source = nextIconFile
+    fontFamily = nextFamily
     fontOverrides = fontOut
     barOverrides = barOut
     barScaleWithFont = nextBarScaleWithFont
@@ -463,24 +552,16 @@ QtObject {
 
   property Process hyprctlProc: Process {
     id: hyprctlProc
-    command: ["hyprctl", "-j", "getoption", "decoration:rounding"]
+    command: ["hyprctl", "-j", "--batch", "getoption decoration:rounding ; getoption decoration:rounding_power ; getoption general:gaps_out ; getoption animations:enabled"]
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: root.applyRoundingJson(text)
+      onStreamFinished: root.applyBatchOptionsJson(text)
     }
-  }
-
-  property Process animationsProc: Process {
-    id: animationsProc
-    command: ["hyprctl", "-j", "getoption", "animations:enabled"]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: {
-        try {
-          root.reduceMotion = JSON.parse(text || "{}").bool === false
-        } catch (e) {
-          // hyprctl missing / Hyprland not running — leave the previous value.
-        }
+    onExited: {
+      // Deferred: the process still reports running while it signals exit.
+      if (root.refreshPending) {
+        root.refreshPending = false
+        Qt.callLater(root.refresh)
       }
     }
   }
@@ -494,19 +575,14 @@ QtObject {
     }
   }
 
-  property Process gapsOutProc: Process {
-    id: gapsOutProc
-    command: ["hyprctl", "-j", "getoption", "general:gaps_out"]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: root.applyGapsOutJson(text)
-    }
-  }
-
   // Resolve the fontconfig alias to a concrete family name. `omarchy font
   // set <name>` rewrites ~/.config/fontconfig/fonts.conf and restarts the
   // shell, but rerun on file change anyway so manual edits propagate too.
   function resolveFontFamily() {
+    if (fcMatchProc.running) {
+      fontResolvePending = true
+      return
+    }
     fcMatchProc.running = true
   }
 
@@ -520,15 +596,23 @@ QtObject {
         if (name.length > 0) root.resolvedFontFamily = name
       }
     }
+    onExited: {
+      if (root.fontResolvePending) {
+        root.fontResolvePending = false
+        Qt.callLater(root.resolveFontFamily)
+      }
+    }
   }
 
   property FileView fontconfigFile: FileView {
     path: Quickshell.env("HOME") + "/.config/fontconfig/fonts.conf"
     watchChanges: true
+    preload: false
     printErrors: false
-    onFileChanged: root.resolveFontFamily()
-    onLoaded: root.resolveFontFamily()
-    onLoadFailed: root.resolveFontFamily()
+    onFileChanged: {
+      reload()
+      root.resolveFontFamily()
+    }
   }
 
   // Re-poll Hyprland a beat after either input file changes. Hyprland's
@@ -548,10 +632,12 @@ QtObject {
   property FileView windowNoGapsToggle: FileView {
     path: Quickshell.env("HOME") + "/.local/state/omarchy/toggles/hypr/window-no-gaps.lua"
     watchChanges: true
+    preload: false
     printErrors: false
-    onFileChanged: refreshTimer.restart()
-    onLoaded: refreshTimer.restart()
-    onLoadFailed: refreshTimer.restart()
+    onFileChanged: {
+      reload()
+      refreshTimer.restart()
+    }
   }
 
   Component.onCompleted: {

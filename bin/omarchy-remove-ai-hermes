@@ -42,7 +42,7 @@ from pathlib import Path
 mode, home = sys.argv[1], Path(sys.argv[2])
 roots = [str((home / relative).resolve()) for relative in ('.hermes', '.config/Hermes')]
 roots.append('/opt/hermes-desktop')
-runtime = [str((home / relative).resolve()) for relative in ('.hermes/hermes-agent', '.hermes/node', '.hermes/bin')]
+runtime = [str((home / relative).resolve()) for relative in ('.hermes/hermes-agent', '.hermes/installs', '.hermes/tools', '.hermes/node', '.hermes/bin')]
 runtime.append('/opt/hermes-desktop')
 
 def under(target, directories):
@@ -164,6 +164,7 @@ done
 # runs Hermes itself to do so, so it is stopped before the sweep reaches it.
 systemctl --user stop omarchy-hermes-theme.service 2>/dev/null || true
 
+echo "Removing Hermes Desktop..."
 hermes_holders stop
 omarchy-pkg-drop hermes-desktop
 
@@ -174,11 +175,16 @@ omarchy-pkg-drop hermes-desktop
 # got that far: a machine where the package landed but nothing set Hermes up
 # still has whatever was there before, and none of it is ours to delete unasked.
 if [[ -f $HOME/.hermes/hermes-agent/.hermes-bootstrap-complete ]]; then
-  # The checkout and venv, its own uv, its own node. None of it is any use once
-  # the app is gone, so it goes without asking; what the user made with the app
-  # is a different question, answered below.
+  # The checkout, its Python environments, its own uv and node, and what they
+  # downloaded. None of it is any use once the app is gone, so it goes without
+  # asking; what the user made with the app is a different question, answered
+  # below.
   rm -rf \
     "$HOME/.hermes/hermes-agent" \
+    "$HOME/.hermes/installs" \
+    "$HOME/.hermes/tools" \
+    "$HOME/.hermes/cache/uv" \
+    "$HOME/.hermes/cache/pnpm" \
     "$HOME/.hermes/bootstrap-cache" \
     "$HOME/.hermes/bin" \
     "$HOME/.hermes/node"
@@ -224,7 +230,12 @@ if [[ -d $HOME/.hermes || -d $HOME/.config/Hermes ]] && [[ -t 0 ]]; then
   # du answers non-zero when either directory is missing, and pipefail would
   # turn that into an aborted removal; the size is worth no such thing.
   size=$(du -shc "$HOME/.hermes" "$HOME/.config/Hermes" 2>/dev/null | tail -1 | cut -f1 || true)
-  if gum confirm --default=false "Also delete ~/.hermes and ~/.config/Hermes ($size: chats, memories, skills, connections and tokens)?"; then
+  # du glues the unit to the number ("1.2G"); write the number with the
+  # language's decimal separator and digits.
+  if [[ $size =~ ^([0-9]+([.,][0-9]+)?)([A-Za-z]*)$ ]] && number=$(omarchy-i18n --number "${BASH_REMATCH[1]/,/.}"); then
+    size="$number${BASH_REMATCH[3]}"
+  fi
+  if gum confirm --default=false --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n hermes.deleteData "$size")"; then
     hermes_holders stop
     rm -rf "$HOME/.hermes" "$HOME/.config/Hermes"
     data_removed=true
