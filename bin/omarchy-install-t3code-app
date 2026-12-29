@@ -20,8 +20,13 @@ APP_DIR="$HOME/.local/share/t3code"
 # It is moved in last: once it exists, the launcher and `t3` link do too, which
 # the Install menu relies on.
 APPIMAGE="$APP_DIR/T3-Code.AppImage"
-DESKTOP_FILE="$HOME/.local/share/applications/t3code.desktop"
-ICON_DIR="$HOME/.local/share/icons/hicolor"
+# gtk-launch reads the desktop entry and its icons from the user's data directory.
+DATA_HOME="$HOME/.local/share"
+if [[ ${XDG_DATA_HOME:-} == /* ]]; then
+  DATA_HOME=$XDG_DATA_HOME
+fi
+DESKTOP_FILE="$DATA_HOME/applications/t3code.desktop"
+ICON_DIR="$DATA_HOME/icons/hicolor"
 
 # The path goes into the launcher's Exec line and a sed replacement unescaped.
 exec_unsafe='["`$\\|&]'
@@ -99,7 +104,7 @@ mkdir -p "$(dirname "$DESKTOP_FILE")"
 sed -e "s|^Exec=.*|Exec=\"$exec_path\" %U\nTryExec=$APPIMAGE|" -e "s|^Name=.*|Name=$name|" \
   -e '/^X-AppImage-Version=/d' "$work/squashfs-root/t3code.desktop" >"$work/t3code.desktop"
 install -Dm755 "$work/t3code.desktop" "$DESKTOP_FILE"
-update-desktop-database "$HOME/.local/share/applications"
+update-desktop-database "$DATA_HOME/applications"
 
 # The app writes its `t3` launcher on launch. Link it where the packages put
 # `t3` on PATH, unless the user has a `t3` of their own there.

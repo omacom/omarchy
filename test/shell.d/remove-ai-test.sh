@@ -140,6 +140,19 @@ done
 grep -qx 'drop:t3code-bin t3code-nightly-bin' "$TEST_LOG" || fail "T3 Code removal drops either package" "$(cat "$TEST_LOG")"
 pass "T3 Code removal deletes the app, its launchers, icons, update cache and t3 link"
 
+data="$HOME/user data"
+mkdir -p "$data/applications" "$data/icons/hicolor/512x512/apps"
+echo "TryExec=/opt/other/t3code" >"$data/applications/t3code.desktop"
+touch "$data/icons/hicolor/512x512/apps/t3code.png"
+XDG_DATA_HOME="$data" "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
+[[ -f $data/applications/t3code.desktop && -f $data/icons/hicolor/512x512/apps/t3code.png ]] ||
+  fail "T3 Code removal keeps another installation's launcher and icon"
+echo "TryExec=$HOME/.local/share/t3code/T3-Code.AppImage" >"$data/applications/t3code.desktop"
+XDG_DATA_HOME="$data" "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
+[[ ! -e $data/applications/t3code.desktop && ! -e $data/icons/hicolor/512x512/apps/t3code.png ]] ||
+  fail "T3 Code removal deletes its launcher and icon from a custom data directory"
+pass "T3 Code removal deletes only its own launcher and icon from a custom data directory"
+
 fresh_home
 mkdir -p "$HOME/.local/bin"
 echo "#!/bin/sh" >"$HOME/.local/bin/t3"
