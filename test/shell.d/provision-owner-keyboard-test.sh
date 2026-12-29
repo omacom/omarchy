@@ -692,28 +692,25 @@ EOF
 [[ ${TIMEDATECTL_FAIL:-0} == 0 ]] || exit 1
 printf '%s\n' UTC America/Chicago
 EOF
-  cat >"$loop_dir/bin/gum" <<'EOF'
-#!/bin/bash
-case $1 in
-  choose | filter) IFS= read -r -d '' _ || true ;;
-esac
-IFS= read -r idx <"$LOOP_GUM_COUNT"
-idx=$((idx + 1))
-printf '%s\n' "$idx" >"$LOOP_GUM_COUNT"
-printf '%s\n' "$1" >>"$LOOP_GUM_CALLS"
-mapfile -t specs <"$LOOP_GUM_SCRIPT"
-spec=${specs[idx - 1]:-}
-IFS=: read -r code delay out <<<"$spec"
-[[ -z $delay || $delay == 0 ]] || sleep "$delay"
-printf '%s\n' "$out"
-exit "$code"
-EOF
   chmod +x "$loop_dir/bin/"*
   export PATH="$loop_dir/bin:$PATH"
-  export LOOP_GUM_COUNT="$loop_dir/gum-count" LOOP_GUM_SCRIPT="$loop_dir/gum-script" LOOP_GUM_CALLS="$loop_dir/gum-calls"
+  LOOP_GUM_SCRIPT=$loop_dir/gum-script
+  LOOP_GUM_CALLS=$loop_dir/gum-calls
+
+  # Advance the clock by the scripted prompt duration, regardless of worker load.
+  echo 0 >"$loop_dir/clock"
+  omarchy_form_stamp_ms() { printf -v "$1" '%d' "$(<"$loop_dir/clock")"; }
+  gum() {
+    local code elapsed_ms out
+    printf '%s\n' "$1" >>"$LOOP_GUM_CALLS"
+    IFS=: read -r code elapsed_ms out <<<"$(next-mode "$LOOP_GUM_SCRIPT")"
+    [[ $code != "normal" ]] || return 2
+    echo "$(( $(<"$loop_dir/clock") + elapsed_ms ))" >"$loop_dir/clock"
+    printf '%s\n' "$out"
+    return "$code"
+  }
 
   # 1) Immediate gum filter exit 1 repeats -> stops at 2nd user_form failure instead of infinite loop.
-  printf '0\n' >"$LOOP_GUM_COUNT"
   : >"$LOOP_GUM_CALLS"
   : >"$LOG_FILE"
   printf '%s\n' \
@@ -734,15 +731,14 @@ EOF
     fail "repeated immediate exit logs failure details" "$(cat "$LOG_FILE")"
 
   # 2) Intentional slow Esc presses unwind back to Keyboard multiple times and then complete.
-  printf '0\n' >"$LOOP_GUM_COUNT"
   : >"$LOOP_GUM_CALLS"
   : >"$LOG_FILE"
   printf '%s\n' \
     '0:0:en' \
     '0:0:English (US)' \
-    '1:0.7:' \
+    '1:700:' \
     '0:0:English (US)' \
-    '1:0.7:' \
+    '1:700:' \
     '0:0:English (US)' \
     '0:0:UTC' >"$LOOP_GUM_SCRIPT"
   status=0
@@ -753,7 +749,6 @@ EOF
     fail "all intentional Esc cycles reached timezone and completed" "$(cat "$LOOP_GUM_CALLS")"
 
   # 3) timedatectl failing inside user_form aborts on the first failure without bouncing to keyboard.
-  printf '0\n' >"$LOOP_GUM_COUNT"
   : >"$LOOP_GUM_CALLS"
   : >"$LOG_FILE"
   printf '%s\n' \
@@ -768,7 +763,6 @@ EOF
     fail "pre-gum failure is logged" "$(cat "$LOG_FILE")"
 
   # 4) Narrow 4-column console fails before launching interactive prompts.
-  printf '0\n' >"$LOOP_GUM_COUNT"
   : >"$LOOP_GUM_CALLS"
   : >"$LOG_FILE"
   cat >"$loop_dir/bin/stty" <<'EOF'
@@ -785,7 +779,6 @@ EOF
   rm -f "$loop_dir/bin/stty"
 
   # 5) Repeated immediate non-zero exits in language_form break out instead of spinning forever.
-  printf '0\n' >"$LOOP_GUM_COUNT"
   : >"$LOOP_GUM_CALLS"
   : >"$LOG_FILE"
   printf '%s\n' '1:0:' '1:0:' '1:0:' '1:0:' >"$LOOP_GUM_SCRIPT"
