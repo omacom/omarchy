@@ -317,6 +317,8 @@ func TestEndpointOwnersAndClaimedProviders(t *testing.T) {
 		"https://api.z.ai/api/anthropic":             "zai",
 		"https://api.minimax.io/anthropic":           "minimax",
 		"https://api.deepseek.com/v1":                "deepseek",
+		"https://api.moonshot.ai/anthropic":          "moonshot",
+		"https://api.moonshot.cn/anthropic":          "moonshot",
 		"https://api.kimi.com/coding/v1":             "kimi",
 		"https://openrouter.ai/api/v1":               "openrouter",
 		"https://api.synthetic.new/openai/v1":        "synthetic",

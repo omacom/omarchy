@@ -29,7 +29,7 @@ var claudeCodeModelOwners = []struct {
 	{"minimax-", "minimax"},
 	{"deepseek-", "deepseek"},
 	{"kimi-", "kimi"},
-	{"moonshot", "kimi"},
+	{"moonshot", "moonshot"},
 	{"hf:", "synthetic"},
 	{"syn:", "synthetic"},
 }

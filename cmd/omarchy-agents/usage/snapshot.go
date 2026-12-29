@@ -36,7 +36,7 @@ type claudeScanKey struct {
 // SharedSnapshot caches parsed local stores in memory during a multi-agent
 // update run so every shared store (pi/omp, opencode, claude transcripts,
 // codex rollouts, minimax code, dsh, and routed harnesses) is scanned at most
-// ONCE across all 23 collectors, with bounded concurrency and idle priority.
+// ONCE across all 24 collectors, with bounded concurrency and idle priority.
 type SharedSnapshot struct {
 	ReuseCodex        bool
 	RereadClaude      bool

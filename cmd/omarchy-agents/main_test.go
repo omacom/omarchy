@@ -65,7 +65,7 @@ func TestMultiCallDispatch(t *testing.T) {
 	rc, out = captureStdout(t, func() int {
 		return run([]string{"omarchy-agents", "usage", "list"})
 	})
-	if rc != 0 || len(strings.Fields(out)) != 23 {
+	if rc != 0 || len(strings.Fields(out)) != 24 {
 		t.Fatalf("usage list rc=%d count=%d", rc, len(strings.Fields(out)))
 	}
 
