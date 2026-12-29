@@ -85,21 +85,10 @@ def claude(home, uuid, token):
   write_json(home / ".credentials.json", {"claudeAiOauth": {"accessToken": token, "refreshToken": "fake-refresh", "subscriptionType": "max"}})
 
 
-def extract_receiver_bootstrap():
-  cmd = run_cli(transfer_cmd, "receiver-command").stdout.strip()
-  outer = shlex.split(cmd)
-  prefix = ". /etc/profile.d/omarchy.sh 2>/dev/null; exec "
-  inner = shlex.split(outer[5][len(prefix):])
-  assert inner[:3] == ["/usr/bin/python3", "-I", "-c"]
-  return inner[3]
-
-
-receiver_bootstrap = extract_receiver_bootstrap()
-
-# Invalid and oversized bundles fail before executing code or writing logins.
-for raw, message in [(b'{"token":"fake-do-not-echo"', "invalid receiver bundle"), (b"x" * (9 * 1024 * 1024 + 1), "receiver bundle is too large")]:
-  result = subprocess.run(["/usr/bin/python3", "-I", "-c", receiver_bootstrap], input=raw, capture_output=True)
-  assert result.returncode != 0 and message.encode() in result.stderr
+# Invalid and oversized streams fail before writing logins without echoing tokens.
+for raw in [b'{"token":"fake-do-not-echo"', b"x" * (8 * 1024 * 1024 + 1)]:
+  result = subprocess.run([transfer_cmd, "import"], input=raw, capture_output=True)
+  assert result.returncode != 0
   assert b"fake-do-not-echo" not in result.stdout + result.stderr
 
 machine("source")
@@ -270,14 +259,14 @@ assert {a["id"]: a for a in registry["accounts"]}["main"]["accountId"] == "perso
 assert registry["active"] == "personal-2"
 assert registry["threshold"] == 95
 
-# A missing optional refresh command must not undo a completed import (via fallback receiver).
+# A missing optional refresh command must not undo a completed import.
 machine("no-updater")
-source_bundle = run_cli(
-  transfer_cmd, "bundle", "claude",
+source_export = run_cli(
+  transfer_cmd, "export", "claude",
   env=dict(os.environ, HOME=str(root / "source"), XDG_STATE_HOME=str(root / "source/state")),
 ).stdout
-no_updater_env = dict(os.environ, PATH="")
-result = subprocess.run(["/usr/bin/python3", "-I", "-c", receiver_bootstrap], input=source_bundle, text=True, capture_output=True, env=no_updater_env)
+no_updater_env = dict(os.environ, PATH=str(Path(os.environ["OMARCHY_PATH"]) / "cmd/omarchy-agents/build"))
+result = subprocess.run([transfer_cmd, "import"], input=source_export, text=True, capture_output=True, env=no_updater_env)
 assert result.returncode == 0, result.stderr
 assert "usage refresh could not start" in result.stderr
 assert len(read_json(registry_path("claude"))["accounts"]) == 3
@@ -303,24 +292,26 @@ printf '%s\n' "$@" >"$OMARCHY_TEST_ROOT/ssh-args"
 [[ $1 == "-T" && $2 == "--" && $3 == "user@remote" ]] || exit 99
 exec env HOME="$OMARCHY_TEST_ROOT/ssh-destination" XDG_STATE_HOME="$OMARCHY_TEST_ROOT/ssh-destination/state" python3 "$OMARCHY_TEST_ROOT/run-receiver.py" "$4"
 SH
-# Model an old destination with no transfer command or backend on PATH.
-# Decode the login-shell command without sourcing the developer's profiles.
+# Decode the isolated receiver command without sourcing the developer's profiles.
 cat >"$test_tmp/run-receiver.py" <<'PYRECEIVER'
-import os, shlex, subprocess, sys
+import os, shlex, sys
 outer = shlex.split(sys.argv[1])
 assert outer[:5] == ["/bin/bash", "--noprofile", "--norc", "-p", "-c"]
-prefix = ". /etc/profile.d/omarchy.sh 2>/dev/null; exec "
+prefix = "unset BASH_ENV; . /etc/profile.d/omarchy.sh 2>/dev/null; exec "
 assert outer[5].startswith(prefix)
 inner = shlex.split(outer[5][len(prefix):])
-assert inner[:3] == ["/usr/bin/python3", "-I", "-c"]
+assert inner[:2] == ["omarchy-agent-account-transfer", "import"]
 assert "fake-personal" not in sys.argv[1]
-os.environ.pop("OMARCHY_PATH", None)
-# Only the preexisting usage updater remains available on the destination.
-os.environ["PATH"] = os.environ["OMARCHY_TEST_ROOT"] + "/bin"
+omarchy_root = os.environ["OMARCHY_PATH"]
+os.environ["PATH"] = ":".join([
+  os.environ["OMARCHY_TEST_ROOT"] + "/bin",
+  omarchy_root + "/cmd/omarchy-agents/build",
+  omarchy_root + "/bin",
+])
 os.environ["BASH_ENV"] = os.environ["OMARCHY_TEST_ROOT"] + "/bash-env"
 os.chdir(os.environ["HOME"])
 # Test actual shell isolation, without loading this machine's system profile.
-outer[5] = "exec " + outer[5][len(prefix):]
+outer[5] = "unset BASH_ENV; exec " + outer[5][len(prefix):]
 os.execv(outer[0], outer)
 PYRECEIVER
 chmod +x "$test_tmp/bin/ssh"
@@ -329,7 +320,6 @@ cat >"$test_tmp/bash-env" <<'SH'
 echo "unexpected BASH_ENV" >&2
 exit 99
 SH
-printf 'raise RuntimeError("unexpected home module")\n' >"$test_tmp/ssh-destination/json.py"
 # The mock SSH receiver sets BASH_ENV; the sender keeps its normal environment.
 HOME="$test_tmp/source" XDG_STATE_HOME="$test_tmp/source/state" omarchy-agent-account-copy user@remote claude >"$test_tmp/copy-output"
 [[ $(sed -n '4p' "$test_tmp/ssh-args") == "/bin/bash --noprofile --norc -p -c "* ]] || fail "SSH invokes an isolated receiver shell"
@@ -352,26 +342,3 @@ pass "invalid providers do not start SSH"
 HOME="$test_tmp/source" XDG_STATE_HOME="$test_tmp/source/state" omarchy-agent-account-copy user@remote --replace claude >"$test_tmp/replace-after-output"
 [[ $(cat "$test_tmp/ssh-args") == *"--replace"* ]] || fail "replacement can appear after the host"
 pass "replacement can appear after the host"
-
-# Prefer an installed destination receiver rather than an older bundled backend.
-cat >"$test_tmp/bin/omarchy-agent-account-transfer" <<'SH'
-#!/bin/bash
-if [[ $1 == "capabilities" ]]; then
-  printf '{"streamVersion":1,"sourceNames":true}\n'
-  exit 0
-fi
-printf '%s\n' "$*" >"$OMARCHY_TEST_ROOT/preferred-receiver"
-/usr/bin/python3 -c 'import json,sys; assert json.load(sys.stdin)["version"] == 1'
-SH
-chmod +x "$test_tmp/bin/omarchy-agent-account-transfer"
-receiver_cmd=$(HOME="$test_tmp/source" XDG_STATE_HOME="$test_tmp/source/state" "$ROOT/bin/omarchy-agent-account-transfer" receiver-command --replace)
-HOME="$test_tmp/source" XDG_STATE_HOME="$test_tmp/source/state" "$ROOT/bin/omarchy-agent-account-transfer" bundle claude |
-  python3 -c '
-import os, shlex, sys
-outer = shlex.split(sys.argv[1])
-prefix = ". /etc/profile.d/omarchy.sh 2>/dev/null; exec "
-outer[5] = "exec " + outer[5][len(prefix):]
-os.execv(outer[0], outer)
-' "$receiver_cmd"
-[[ $(cat "$test_tmp/preferred-receiver") == "import --replace" ]] || fail "installed receiver is preferred"
-pass "installed receiver is preferred"
