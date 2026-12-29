@@ -34,13 +34,19 @@ SELECTED_BACKGROUNDS="$HOME/.local/state/omarchy/selected-backgrounds"
 THEME_NAME=$(cat "$HOME/.local/state/omarchy/current/theme.name" 2>/dev/null)
 
 use_clean_copy() {
-  local digest copy reason status=0 sibling
+  local digest slot copy reason status=0 sibling
 
   if ! digest=$(sha256sum <"$BACKGROUND"); then
     exit 1
   fi
   digest=${digest%% *}
-  copy="$SELECTED_BACKGROUNDS/$digest/${BACKGROUND##*/}"
+  # Key the staged folder by source directory as well as content hash so
+  # byte-identical images from different folders keep their own intros/loops.
+  if ! slot=$(printf '%s\0%s' "${BACKGROUND%/*}" "$digest" | sha256sum); then
+    exit 1
+  fi
+  slot=${slot%% *}
+  copy="$SELECTED_BACKGROUNDS/$slot/${BACKGROUND##*/}"
   mkdir -p "${copy%/*}"
   reason=$(omarchy-theme-bg-clean "$BACKGROUND" "$copy" "$digest" 2>&1) || status=$?
 
