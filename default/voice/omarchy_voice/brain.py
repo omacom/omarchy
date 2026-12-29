@@ -274,7 +274,7 @@ def _hypr_dispatch(
 
 
 _POLITE_PREFIX_RE = re.compile(
-  r"^(?:(?:no|actually|wait|hey|hi|ok|okay)(?:[\s,]+|$)|(?:omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
+  r"^(?:(?:no|actually|wait|hey|hi|ok|okay)(?:[\s,]+|$)|(?:omi|omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
   re.IGNORECASE,
 )
 _DOMAIN_RE = re.compile(r"^(?:https?://)?([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/\S*)?)$", re.IGNORECASE)
@@ -571,7 +571,7 @@ _GENERIC_WINDOW_NOUNS = frozenset({"it", "this", "that", "window", "app", "appli
 
 
 _FULLSCREEN_PREFIX_RE = re.compile(
-  r"^(?:(?:actually|wait|hey|hi|ok|okay)(?:[\s,]+|$)|(?:omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
+  r"^(?:(?:actually|wait|hey|hi|ok|okay)(?:[\s,]+|$)|(?:omi|omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
   re.IGNORECASE,
 )
 _FULLSCREEN_LOOSE_TARGET_RES = (
@@ -1862,7 +1862,7 @@ class DefaultAgentBrain:
 
 
 _TRIVIAL_QUICK_REPLY_RE = re.compile(
-  r"^(?:(?:hi|hello|hey|yo|good morning|good afternoon|good evening|good night|morning|bye|goodbye|see you|thanks|thank you|cheers|appreciate it|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|are you there|can you hear me|you there|who are you|what can you do|test|testing)(?:[\s,]+(?:omarchy|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|there))*|"
+  r"^(?:(?:hi|hello|hey|yo|good morning|good afternoon|good evening|good night|morning|bye|goodbye|see you|thanks|thank you|cheers|appreciate it|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|are you there|can you hear me|you there|who are you|what can you do|test|testing)(?:[\s,]+(?:omi|omarchy|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|there))*|"
   r"(?:what(?:'s| is)\s+)?\d+\s*(?:\+|-|\*|x|×|/|plus|minus|times|multiplied by|divided by)\s*\d+)[.!?]*$",
   re.IGNORECASE,
 )
@@ -1938,7 +1938,7 @@ def has_dictate_intent(user_text: str, language: str = "") -> bool:
   return bool(pattern and re.search(pattern, user_text.strip(), re.IGNORECASE))
 _DANISH_SCREEN_RE = re.compile(r"(?:vil du |kan du )?(?:se|kig|kigge|se lige|kig lige) på (?:min |den )?skærm[.?!]*", re.IGNORECASE)
 _TIMER_REQUEST_RE = re.compile(
-  r"^(?:(?:hey|ok|okay|omarchy|please|can you|could you|would you)[\s,]+)*"
+  r"^(?:(?:hey|ok|okay|omi|omarchy|please|can you|could you|would you)[\s,]+)*"
   r"(?:(?:timer|countdown) for\b|"
   r"(?:set(?: up)?|start|create|schedule|give me) (?:me )?(?:an? |the )?"
   r"(?:(?:[\w-]+[ -]){1,4}(?:seconds?|minutes?|hours?) )?"
@@ -1946,12 +1946,12 @@ _TIMER_REQUEST_RE = re.compile(
   re.IGNORECASE,
 )
 _DICTATE_INTENT_RE = re.compile(
-  r"^(?:(?:hey|ok|okay|omarchy|please|can you|could you|just|go ahead and)[\s,]+)*"
+  r"^(?:(?:hey|ok|okay|omi|omarchy|please|can you|could you|just|go ahead and)[\s,]+)*"
   r"(?:dictate|type(?:\s+(?:out|this|in))?|enter\s+text|insert\s+text)\b",
   re.IGNORECASE,
 )
 _DICTATE_LITERAL_RE = re.compile(
-  r"^(?P<prefix>(?:(?:hey|ok|okay|omarchy|please|can you|could you|just|go ahead and)[\s,]+)*)"
+  r"^(?P<prefix>(?:(?:hey|ok|okay|omi|omarchy|please|can you|could you|just|go ahead and)[\s,]+)*)"
   r"(?P<verb>dictate|type(?:\s+(?:out|this|in))?|enter\s+text|insert\s+text)"
   r"(?P<sep>[\s,:-]+)(?P<body>.+)$",
   re.IGNORECASE,
