@@ -10,6 +10,10 @@ history_path="$HOME/.local/state/omarchy/clipboard-history.json"
 
 while (( $# > 0 )); do
   case "$1" in
+    -h | --help)
+      echo "Usage: omarchy-clipboard-open --history-index <index>"
+      exit 0
+      ;;
     --history-index)
       if (( $# < 2 )); then
         echo "Usage: omarchy-clipboard-open --history-index <index>" >&2

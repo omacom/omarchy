@@ -118,6 +118,16 @@ for helper in omarchy-clipboard-open omarchy-clipboard-paste-text; do
 done
 pass "clipboard helpers fail cleanly when --history-index lacks a value"
 
+for help_args in "-h" "--help" "--history-index 0 --help"; do
+  read -r -a argv <<<"$help_args"
+  status=0
+  "$ROOT/bin/omarchy-clipboard-open" "${argv[@]}" >"$tmp/open-help.out" 2>"$tmp/open-help.err" || status=$?
+  (( status == 0 )) &&
+    [[ $(<"$tmp/open-help.out") == "Usage: omarchy-clipboard-open --history-index <index>" && ! -s $tmp/open-help.err ]] ||
+    fail "omarchy-clipboard-open $help_args prints usage to stdout and exits 0" "exit $status out=$(<"$tmp/open-help.out") err=$(<"$tmp/open-help.err")"
+done
+pass "omarchy-clipboard-open prints usage and exits 0 for -h and --help"
+
 cat >"$tmp/bin/wl-copy" <<SH
 #!/bin/bash
 cat >"$tmp/wl-copy-out"
