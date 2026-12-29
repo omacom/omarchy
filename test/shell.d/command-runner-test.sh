@@ -45,7 +45,12 @@ while (( got_term == 0 && waited < 160 )); do
   waited=$((waited + 1))
 done
 # Remain alive briefly after SIGTERM so cancel()+run()/trigger() queues behind
-# the exiting process before it terminates non-zero.
+# the exiting process before it terminates non-zero. If SIGTERM never arrived,
+# record a marker so the harness fails instead of mistaking a timeout for cancel.
+if (( got_term == 0 )); then
+  printf 'timed-out-without-sigterm-%s\n' "$exit_code" >>"${OMARCHY_QML_TEST_RESTART_CALLS:-/dev/null}"
+  exit 99
+fi
 sleep 0.1 </dev/null >/dev/null 2>&1
 exit "$exit_code"
 STUB
