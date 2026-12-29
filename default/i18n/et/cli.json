@@ -580,6 +580,7 @@
   "update.authExpired": "Sudo autoriseerimine aegus uuendamise ajal; jätkamiseks on vaja uuesti autentida.",
   "update.authExpiredBody": "Sudo autoriseerimine aegus uuendamise ajal. Jätkamiseks naase uuendusterminali.",
   "update.authExpiredTitle": "Uuendus vajab parooli",
+  "update.bootImageRebuildFailed": "Viga: Alglaadimispildi uuesti loomine ebaõnnestus. Vaata enne taaskäivitamist logid üle.",
   "update.bootNotVerified": "Alglaadimisfaile ei kontrollitud. See masin pärineb ajast enne selle platvormi alglaadimispaketti; pärast selle paigaldamist kontrollivad uuendused neid.",
   "update.bootUnverified": "Uuendus pole lõppenud: selle alglaadimisfailid ei läbinud kontrolli (vt ülal). Ära taaskäivita enne, kui %1 on lõppenud.",
   "update.cancelled": "Uuendus tühistatud",

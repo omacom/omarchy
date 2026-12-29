@@ -587,6 +587,7 @@
   "update.authExpired": "Autorizácia sudo počas aktualizácie vypršala; na pokračovanie je potrebné opätovné overenie.",
   "update.authExpiredBody": "Autorizácia sudo počas aktualizácie vypršala. Na pokračovanie sa vráťte do terminálu aktualizácie.",
   "update.authExpiredTitle": "Aktualizácia potrebuje vaše heslo",
+  "update.bootImageRebuildFailed": "Chyba: Prebudovanie zavádzacieho obrazu zlyhalo. Pred reštartovaním skontrolujte záznamy.",
   "update.bootNotVerified": "Zavádzacie súbory neboli overené. Tento počítač predchádza zavádzaciemu balíčku svojej platformy; aktualizácie ich overia po jeho nainštalovaní.",
   "update.bootUnverified": "Aktualizácia nie je dokončená: jej zavádzacie súbory neprešli overením (pozri vyššie). Nereštartujte, kým sa nedokončí %1.",
   "update.cancelled": "Aktualizácia zrušená",

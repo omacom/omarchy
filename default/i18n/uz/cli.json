@@ -580,6 +580,7 @@
   "update.authExpired": "Yangilanish vaqtida sudo avtorizatsiyasi muddati tugadi; davom etish uchun qayta autentifikatsiya talab qilinadi.",
   "update.authExpiredBody": "Yangilanish vaqtida sudo avtorizatsiyasi muddati tugadi. Davom etish uchun yangilanish terminaliga qayting.",
   "update.authExpiredTitle": "Yangilanish uchun parolingiz kerak",
+  "update.bootImageRebuildFailed": "Xato: Yuklash tasvirini qayta yaratib boʻlmadi. Qayta yuklashdan oldin jurnallarni tekshiring.",
   "update.bootNotVerified": "Yuklash fayllari tekshirilmadi. Bu qurilma platformasining yuklash paketi paydo boʻlishidan oldin chiqarilgan; paket oʻrnatilgach, yangilanishlar ularni tekshiradi.",
   "update.bootUnverified": "Yangilanish tugallanmadi: yuklash fayllari tekshiruvdan oʻtmadi (yuqoriga qarang). %1 yakunlanmaguncha qayta yuklamang.",
   "update.cancelled": "Yangilanish bekor qilindi",

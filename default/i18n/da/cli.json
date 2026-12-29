@@ -580,6 +580,7 @@
   "update.authExpired": "Sudo-godkendelsen udløb under opdateringen; ny godkendelse kræves for at fortsætte.",
   "update.authExpiredBody": "Sudo-godkendelsen udløb under opdateringen. Vend tilbage til opdateringsterminalen for at fortsætte.",
   "update.authExpiredTitle": "Opdateringen kræver din adgangskode",
+  "update.bootImageRebuildFailed": "Fejl: Genopbygning af boot-image mislykkedes. Gennemgå logfilerne før genstart.",
   "update.bootNotVerified": "Bootfilerne blev ikke verificeret. Denne maskine er ældre end platformens bootpakke; opdateringer verificerer dem, når den er installeret.",
   "update.bootUnverified": "Opdateringen er ikke færdig: dens bootfiler bestod ikke verifikationen (se ovenfor). Genstart ikke, før %1 er fuldført.",
   "update.cancelled": "Opdatering annulleret",

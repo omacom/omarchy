@@ -580,6 +580,7 @@
   "update.authExpired": "Sudo-Autorisierung ist während des Updates abgelaufen; zum Fortfahren ist eine erneute Authentifizierung erforderlich.",
   "update.authExpiredBody": "Sudo-Autorisierung ist während des Updates abgelaufen. Kehre zum Update-Terminal zurück, um fortzufahren.",
   "update.authExpiredTitle": "Update benötigt dein Passwort",
+  "update.bootImageRebuildFailed": "Fehler: Neuerstellung des Boot-Images fehlgeschlagen. Prüfe die Protokolle vor dem Neustart.",
   "update.bootNotVerified": "Die Bootdateien wurden nicht verifiziert. Dieser Rechner stammt noch aus der Zeit vor dem Boot-Paket seiner Plattform; Updates verifizieren sie, sobald es installiert ist.",
   "update.bootUnverified": "Das Update ist nicht abgeschlossen: Die Boot-Dateien haben die Prüfung nicht bestanden (siehe oben). Starte nicht neu, bis %1 abgeschlossen ist.",
   "update.cancelled": "Update abgebrochen",

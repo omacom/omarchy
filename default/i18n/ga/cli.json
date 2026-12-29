@@ -601,6 +601,7 @@
   "update.authExpired": "Chuaigh údarú sudo in éag le linn an nuashonraithe; tá athfhíordheimhniú ag teastáil chun leanúint ar aghaidh.",
   "update.authExpiredBody": "Chuaigh údarú sudo in éag le linn an nuashonraithe. Fill ar theirminéal an nuashonraithe chun leanúint ar aghaidh.",
   "update.authExpiredTitle": "Teastaíonn do phasfhocal don nuashonrú",
+  "update.bootImageRebuildFailed": "Earráid: Theip ar atógáil na híomhá tosaithe. Athbhreithnigh na logaí sula n-aththosaíonn tú.",
   "update.bootNotVerified": "Níor fíoraíodh na comhaid tosaithe. Tá an meaisín seo níos sine ná pacáiste tosaithe a ardáin; fíoróidh nuashonruithe iad nuair a bheidh sé suiteáilte.",
   "update.bootUnverified": "Níl an nuashonrú críochnaithe: níor éirigh lena chomhaid tosaithe an fíorú a rith (féach thuas). Ná haththosaigh go dtí go mbeidh %1 críochnaithe.",
   "update.cancelled": "Nuashonrú cealaithe",

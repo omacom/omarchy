@@ -580,6 +580,7 @@
   "update.authExpired": "Nag-expire ang sudo authorization habang nag-a-update; kailangan ng muling pagpapatunay para magpatuloy.",
   "update.authExpiredBody": "Nag-expire ang sudo authorization habang nag-a-update. Bumalik sa terminal ng update para magpatuloy.",
   "update.authExpiredTitle": "Kailangan ng update ang password mo",
+  "update.bootImageRebuildFailed": "Error: Nabigo ang muling pagbuo ng boot image. Repasuhin ang mga log bago mag-reboot.",
   "update.bootNotVerified": "Hindi na-verify ang mga boot file. Mas luma ang makinang ito kaysa sa boot package ng platform nito; ive-verify ng mga update ang mga ito oras na ma-install ito.",
   "update.bootUnverified": "Hindi pa tapos ang update: hindi pumasa sa beripikasyon ang mga boot file nito (tingnan sa itaas). Huwag mag-reboot hangga't hindi natatapos ang %1.",
   "update.cancelled": "Kinansela ang update",

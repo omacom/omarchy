@@ -587,6 +587,7 @@
   "update.authExpired": "Autorizace sudo během aktualizace vypršela; k pokračování je nutné opětovné ověření.",
   "update.authExpiredBody": "Autorizace sudo během aktualizace vypršela. K pokračování se vraťte do terminálu aktualizace.",
   "update.authExpiredTitle": "Aktualizace vyžaduje heslo",
+  "update.bootImageRebuildFailed": "Chyba: Přestavba zaváděcího obrazu selhala. Před restartem zkontrolujte protokoly.",
   "update.bootNotVerified": "Zaváděcí soubory nebyly ověřeny. Tento počítač je starší než zaváděcí balíček své platformy; aktualizace je ověří, jakmile bude nainstalován.",
   "update.bootUnverified": "Aktualizace není dokončena: její spouštěcí soubory neprošly ověřením (viz výše). Nerestartujte, dokud se %1 nedokončí.",
   "update.cancelled": "Aktualizace zrušena",

@@ -573,6 +573,7 @@
   "update.authExpired": "更新中に sudo 認証の有効期限が切れました。続行するには再認証が必要です。",
   "update.authExpiredBody": "更新中に sudo 認証の有効期限が切れました。更新ターミナルに戻って続行してください。",
   "update.authExpiredTitle": "更新にはパスワードが必要です",
+  "update.bootImageRebuildFailed": "エラー: ブートイメージの再構築に失敗しました。再起動する前にログを確認してください。",
   "update.bootNotVerified": "ブートファイルは検証されませんでした。このマシンはプラットフォームのブートパッケージより古いため、インストール後は更新時に検証されます。",
   "update.bootUnverified": "更新は完了していません: ブートファイルが検証に合格しませんでした（上記参照）。%1 が完了するまで再起動しないでください。",
   "update.cancelled": "更新をキャンセルしました",

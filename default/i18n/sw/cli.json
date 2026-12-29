@@ -580,6 +580,7 @@
   "update.authExpired": "Uidhinishaji wa Sudo umeisha muda wakati wa sasisho; unahitaji kuthibitisha tena ili kuendelea.",
   "update.authExpiredBody": "Uidhinishaji wa Sudo umeisha muda wakati wa sasisho. Rudi kwenye terminal ya sasisho ili kuendelea.",
   "update.authExpiredTitle": "Sasisho linahitaji nenosiri lako",
+  "update.bootImageRebuildFailed": "Hitilafu: Ujenzi upya wa taswira ya kuwasha umeshindwa. Angalia kumbukumbu kabla ya kuanzisha upya.",
   "update.bootNotVerified": "Faili za kuwasha hazikuhakikiwa. Mashine hii ni ya zamani kuliko kifurushi cha kuwasha cha jukwaa lake; masasisho yatahakiki faili hizo kitakaposakinishwa.",
   "update.bootUnverified": "Sasisho halijakamilika: faili zake za kuwasha hazikufaulu uhakiki (tazama hapo juu). Usianzisha upya hadi %1 ikamilike.",
   "update.cancelled": "Sasisho limeghairiwa",

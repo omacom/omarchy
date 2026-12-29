@@ -587,6 +587,7 @@
   "update.authExpired": "A autorização do sudo expirou durante a atualização; é necessária uma nova autenticação para continuar.",
   "update.authExpiredBody": "A autorização do sudo expirou durante a atualização. Volte ao terminal de atualização para continuar.",
   "update.authExpiredTitle": "A atualização precisa da sua senha",
+  "update.bootImageRebuildFailed": "Erro: Falha na reconstrução da imagem de inicialização. Revise os logs antes de reiniciar.",
   "update.bootNotVerified": "Os arquivos de inicialização não foram verificados. Esta máquina é anterior ao pacote de inicialização da sua plataforma; as atualizações os verificarão quando ele for instalado.",
   "update.bootUnverified": "A atualização não foi concluída: os arquivos de inicialização não passaram na verificação (veja acima). Não reinicie até a conclusão de %1.",
   "update.cancelled": "Atualização cancelada",
