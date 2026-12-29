@@ -542,7 +542,6 @@
       // If we're in New Game mode and a brand-new game just appeared on disk, open it live!
       if (mode === 'studio' && activeItem === '__new__' && Array.isArray(ev.added) && ev.added.length) {
         const created = ev.added[0];
-        adoptNewChat(created);
         openGame(created, { openVibe: true });
         showToast(`Created ${findGame(created)?.title || created}`);
         return;
