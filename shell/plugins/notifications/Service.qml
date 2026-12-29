@@ -1049,18 +1049,14 @@ Item {
     return true
   }
 
-  function dismissBySummary(summary, app) {
+  function dismissBySummary(summary) {
     var needle = String(summary || "")
     if (!needle) return false
-    function matches(row) {
-      if (app !== undefined) return row.app === app && row.summary === needle
-      return String(row.summary || "").indexOf(needle) !== -1
-    }
     var seen = Object.create(null)
     var keys = []
     for (var i = 0; i < toasts.count; i++) {
       var row = toasts.get(i)
-      if (matches(row)) {
+      if (String(row.summary || "").indexOf(needle) !== -1) {
         var key = String(row.key)
         seen[key] = true
         keys.push(key)
@@ -1069,7 +1065,7 @@ Item {
     for (var liveKey in liveKeys) {
       if (seen[liveKey]) continue
       var pending = liveKeys[liveKey]
-      if (pending && pending.row && matches(pending.row)) {
+      if (pending && pending.row && String(pending.row.summary || "").indexOf(needle) !== -1) {
         seen[liveKey] = true
         keys.push(liveKey)
       }
@@ -1771,10 +1767,6 @@ Item {
       if (!key) return "none"
       service.closeToast(key, "dismissed")
       return "ok"
-    }
-
-    function dismissExact(app: string, summary: string): string {
-      return service.dismissBySummary(summary, app) ? "ok" : "none"
     }
 
     // Take cards off the screen by summary substring, used by the first-run

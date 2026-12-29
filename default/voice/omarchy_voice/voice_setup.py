@@ -105,48 +105,21 @@ def replace_setup_notification(summary, body="", *, repeat=False, finished=False
     fcntl.flock(record, fcntl.LOCK_EX)
     record.seek(0)
     last, _, state = record.read().partition(" ")
-    if repeat and state.startswith("finished"):
+    if repeat and state == "finished":
       return
-    if repeat and state.startswith("running "):
-      body = state.removeprefix("running ")
     replace = ("-r", last) if last.isascii() and last.isdecimal() else ()
     sent = notify(summary, body, options=("-p", *options, *replace), actions=actions).stdout.strip()
     if sent.isascii() and sent.isdecimal():
       last = sent
     with suppress(OSError):
       record.truncate(0)
-      if finished:
-        state = f"finished {summary}"
-      else:
-        state = "offered" if actions else f"running {body}"
-      record.write(f"{last} {state}")
+      record.write(f"{last} {'finished' if finished else 'running'}")
       record.flush()
-
-
-def dismiss_ready():
-  """The setup's last word is no news once Omi is started."""
-  record = Path(os.environ.get("XDG_RUNTIME_DIR") or "/nonexistent", "omarchy-voice-setup-notification")
-  with suppress(OSError, subprocess.TimeoutExpired):
-    summary = record.read_text().partition(" finished ")[2]  # as it was shown, whatever the language is now
-    if summary:
-      record.unlink()
-      subprocess.run(["omarchy-shell", "-q", "notifications", "dismissExact", "omarchy-action", summary], capture_output=True, timeout=3)
-
-
-def offer_first_setup(language):
-  replace_setup_notification(
-    voice_phrase(language, "voice.setupOffer"), voice_phrase(language, "voice.setupOfferBody"),
-    options=("--sticky", "--transient"),  # not put back after a restart, as the next press asks again
-    actions=(
-      "--action", voice_phrase(language, "voice.yesAction"), "omarchy-voice", "language", "--first-setup", language,
-      "--action", voice_phrase(language, "voice.noAction"), "true",
-    ),
-  )
 
 
 def notify_installing(language, *, repeat=False):
   try:
-    recommendation = None if repeat else recommended_voice(language)
+    recommendation = recommended_voice(language)
   except Exception:
     # The size is a nicety; setup reports any real problem itself.
     recommendation = None

@@ -69,8 +69,7 @@ from .language import (
 from . import speech
 from .preview import PreviewSpeechClient, VoiceTurnPreview
 from .voice_setup import (
-  VoiceUnavailable, best_voice, dismiss_ready, notify, notify_installing, offer_first_setup, recommended_voice,
-  send_offer, setup_with_notifications,
+  VoiceUnavailable, best_voice, notify, notify_installing, recommended_voice, send_offer, setup_with_notifications,
 )
 
 SAMPLE_RATE = 16000
@@ -413,8 +412,8 @@ def offer_voice_install(language: str = "", *, check_best: bool = False) -> None
     _vlog("install_offer_failed", error=type(exc).__name__)
 
 
-def _first_voice_language() -> str:
-  """Pick a language Omi can use, or say why this machine can't run it."""
+def set_up_first_voice() -> None:
+  """Install the recommended voice in the background, or say why this machine can't run one."""
   language = voice_language()
   candidates = [language]
   # An explicit language never falls back, so an English model wouldn't start Voice there.
@@ -430,49 +429,26 @@ def _first_voice_language() -> str:
     except Exception as exc:
       # Let setup itself run into, and report, whatever is wrong with the catalog.
       _vlog("voice_lookup_failed", error=type(exc).__name__)
-    return candidate
-  notify(voice_phrase(language, "voice.machineUnsupported"), reason, options=("-u", "critical"))
-  return ""
+    break
+  else:
+    notify(voice_phrase(language, "voice.machineUnsupported"), reason, options=("-u", "critical"))
+    return
 
-
-@contextmanager
-def _first_setup():
-  """Whether no other first setup is running; none can start meanwhile."""
   rdir = runtime_dir()
   rdir.mkdir(parents=True, exist_ok=True)
   with (rdir / "setup.lock").open("a") as lock:
     try:
       fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-      yield False
-    else:
-      yield True
-
-
-def first_setup_running() -> bool:
-  """Whether the first setup is still at it, which a start then says."""
-  with _first_setup() as idle:
-    if not idle:
-      notify_installing(voice_language(), repeat=True)
-  return not idle
-
-
-def set_up_first_voice(accepted: str = "") -> int:
-  """Ask first. A sticky offer can outlive a language change or a setup done elsewhere."""
-  with _first_setup() as mine:
-    if not mine:
-      if not accepted:
-        notify_installing(voice_language(), repeat=True)
-      return 0
-    if accepted and _session_voice()[1] is not None:
-      return 0
-    language = _first_voice_language()
-    if not language:
-      return 1
-    if language != accepted:
-      offer_first_setup(language)
-      return 0
-    return setup_with_notifications(language)
+      notify_installing(candidate, repeat=True)
+      return
+    # The installer inherits the lock, so it's held until the download is done. One started
+    # elsewhere is waited for, and an interrupted one taken over, by omarchy-models itself.
+    subprocess.Popen(
+      ["omarchy-voice", "language", "--install", candidate],
+      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+      start_new_session=True, pass_fds=(lock.fileno(),),
+    )
 
 
 def explain_not_ready(report: dict) -> None:
@@ -2088,7 +2064,6 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
     requested_language = voice_language()
     language, selected = _session_voice()
     endpoint = ensure_voice_model_running(language, selected)
-    dismiss_ready()
     english_fallback = language == "en" and not language_matches(("en",), requested_language)
     allow_desktop_actions = not endpoint.remote and not english_fallback
     if speech.speaks(chosen_voice, language):
