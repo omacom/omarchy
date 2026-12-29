@@ -141,7 +141,7 @@ if [[ $1 == "--user" && $2 == "show-environment" ]]; then
   if [[ -n ${TEST_DROP_SOCKET:-} && -S $TEST_DROP_SOCKET ]]; then
     rm "$TEST_DROP_SOCKET"
   elif [[ -f ${TEST_SHOW_ENV_FILE:-} ]]; then
-    cat "$TEST_SHOW_ENV_FILE"
+    exec cat "$TEST_SHOW_ENV_FILE"
   fi
   exit 0
 fi
@@ -245,6 +245,8 @@ wait_ready() {
 
 # A published pair needs no second import.
 printf 'WAYLAND_DISPLAY=wayland-1\nHYPRLAND_INSTANCE_SIGNATURE=test-sig-1\n' >"$show_env_file"
+# Keep writing past the pipe buffer so an early reader exit breaks the producer.
+awk 'BEGIN { for (i = 0; i < 4096; i++) printf "XDG_TEST_%d=%0256d\n", i, i }' >>"$show_env_file"
 TEST_FAIL_DBUS=1 TEST_FAIL_IMPORT=1 wait_ready || fail "wait-ready accepts the current compositor"
 
 # A stale signature can survive even when the new compositor reuses the display number.
