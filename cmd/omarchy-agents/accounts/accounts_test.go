@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -722,6 +723,30 @@ func TestTransferValidationRejectsMalformedStreams(t *testing.T) {
 	}
 }
 
+// startSession runs cmd until the test ends. Start returns before the kernel
+// shows the new program's environment and arguments in /proc, so wait for both.
+func startSession(t *testing.T, cmd *exec.Cmd) {
+	t.Helper()
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+	proc := filepath.Join("/proc", strconv.Itoa(cmd.Process.Pid))
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		environ, _ := os.ReadFile(filepath.Join(proc, "environ"))
+		cmdline, _ := os.ReadFile(filepath.Join(proc, "cmdline"))
+		if len(environ) > 0 && len(cmdline) > 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s did not show its environment and arguments", cmd.Path)
+		}
+	}
+}
+
 func TestTransferHomeInUseDetection(t *testing.T) {
 	home, _ := setupTestEnv(t)
 	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o700); err != nil {
@@ -734,13 +759,7 @@ func TestTransferHomeInUseDetection(t *testing.T) {
 	// Pinned primary session via OMARCHY_AGENT_CLAUDE_HOME=""
 	cmd := exec.Command("sleep", "30")
 	cmd.Env = append(os.Environ(), "OMARCHY_AGENT_CLAUDE_HOME=")
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-	}()
+	startSession(t, cmd)
 	if !transferHomeInUse("claude", primaryHome("claude")) {
 		t.Fatal("expected pinned primary session to be detected")
 	}
@@ -755,13 +774,7 @@ func TestTransferHomeInUseDetection(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd2 := exec.Command(relBin, "30")
-	if err := cmd2.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		_ = cmd2.Process.Kill()
-		_ = cmd2.Wait()
-	}()
+	startSession(t, cmd2)
 	if !transferHomeInUse("codex", primaryHome("codex")) {
 		t.Fatal("expected release binary codex-x86_64-release to be detected")
 	}
