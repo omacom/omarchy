@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Omawrite</title>
+  <path fill="#000022" stroke="#000022" stroke-width=".06" d="M3 1h12v2h-12zM2 2h1v14h-1zM15 2h1v14h-1zM3 3h1v14h-1zM14 3h1v14h-1zM5 6h8v1h-8zM5 8h7v1h-7zM5 10h6v1h-6zM5 12h4v1h-4zM4 15h10v2h-10z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M4 3h10v1h-10zM4 4h1v11h-1zM10 4h4v2h-4zM5 5h5v1h-5zM13 6h1v9h-1zM5 7h8v1h-8zM12 8h1v7h-1zM5 9h7v1h-7zM11 10h1v5h-1zM5 11h6v1h-6zM10 12h1v3h-1zM5 13h4v2h-4zM9 14h1v1h-1z"/>
+  <path fill="#ff8800" stroke="#ff8800" stroke-width=".06" d="M5 4h5v1h-5z"/>
+  <path fill="#0055aa" stroke="#0055aa" stroke-width=".06" d="M9 12h1v2h-1z"/>
+</svg>

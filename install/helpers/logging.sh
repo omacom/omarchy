@@ -121,6 +121,9 @@ omarchy_leaf_platform() {
       hardware/lenovo/fix-lenovo-yoga-slim-7-14q8y11-sleep.sh | \
       hardware/lenovo/fix-lenovo-yoga-slim-7-14q8y11-speakers.sh | \
       hardware/lenovo/fix-lenovo-yoga-slim-7-14q8y11-camera.sh | \
+      hardware/lenovo/fix-lenovo-thinkpad-t14s-gen7-boot.sh | \
+      hardware/lenovo/fix-lenovo-thinkpad-t14s-gen7-audio.sh | \
+      hardware/lenovo/fix-lenovo-thinkpad-t14s-gen7-sleep.sh | \
       hardware/lenovo/thinkpad-t14s-camera.sh | \
       hardware/lenovo/ideapad-slim-5x.sh | \
       hardware/microsoft/surface-pro-11.sh | \
