@@ -64,6 +64,16 @@ function labelForPhase(phase, tr) {
   return t("voice.idle", "Idle")
 }
 
+function labelForState(phase, micState, tr) {
+  var p = normalizePhase(phase)
+  if (p === "listening") {
+    var t = translator(tr)
+    if (micState === "missing") return t("voice.micMissing", "No microphone")
+    if (micState === "muted") return t("voice.micMuted", "Mic muted")
+  }
+  return labelForPhase(p, tr)
+}
+
 function truncateCaption(raw, maxLen) {
   var limit = maxLen > 0 ? maxLen : 160
   var text = String(raw || "").replace(/\s+/g, " ").trim()
@@ -126,6 +136,7 @@ if (typeof module !== "undefined") {
     effectFromConfig: effectFromConfig,
     effectSource: effectSource,
     labelForPhase: labelForPhase,
+    labelForState: labelForState,
     truncateCaption: truncateCaption,
     captionForState: captionForState,
     stateFromPayload: stateFromPayload
