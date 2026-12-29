@@ -28,7 +28,7 @@ fail() {
 }
 
 if (( $# > 1 )); then
-  fail "unexpected argument: $2"
+  fail "expected a single git URL"
 fi
 
 url="${1-}"

@@ -52,8 +52,13 @@ pass "an empty URL is refused"
 
 output=$(check "https://a.com/x.git" "extra") &&
   fail "omarchy-git-url-check refuses an extra argument after an allowlisted URL" "$output"
-grep -qF "unexpected argument:" <<<"$output" ||
-  fail "omarchy-git-url-check names the unexpected argument" "$output"
+grep -qF "expected a single git URL" <<<"$output" ||
+  fail "omarchy-git-url-check explains the extra argument rejection" "$output"
+output=$(check "https://a.com/x.git" "https://user:token@github.com/acme/repo.git") &&
+  fail "omarchy-git-url-check refuses an extra URL argument" "$output"
+if grep -qF "token" <<<"$output"; then
+  fail "omarchy-git-url-check does not echo extra arguments" "$output"
+fi
 output=$(check "https://a.com/x.git" "ext::sh") &&
   fail "omarchy-git-url-check refuses a trailing transport helper argument" "$output"
 output=$(check "git@github.com:acme/repo.git" "extra") &&
