@@ -10,8 +10,6 @@ if [[ ${1:-} == "--install" ]]; then
   shift
 fi
 
-config_dir="${XDG_CONFIG_HOME:-$HOME/.config}"
-
 terminal_binary_for_desktop_id() {
   case "$1" in
   Alacritty.desktop) TERMINAL_BINARY="alacritty" ;;
@@ -28,6 +26,7 @@ terminal_binary_for_desktop_id() {
 fast_default_terminal() {
   [[ -z ${XTE_EXECARG_COMPAT:-}${XTE_DEBUG:-}${XTE_CACHE_ENABLED:-} ]] || return 1
 
+  local config_dir="${XDG_CONFIG_HOME:-$HOME/.config}"
   local list="$config_dir/xdg-terminals.list"
   local desktop line binary=""
   local -a desktops
@@ -87,11 +86,7 @@ if omarchy-cmd-missing "$terminal"; then
   fi
 fi
 
-mkdir -p "$config_dir" || exit 1
-cat >"$config_dir/xdg-terminals.list" <<EOF || exit 1
-# Terminal emulator preference order for xdg-terminal-exec
-# The first found and valid terminal will be used
-$desktop_id
-EOF
+source "$OMARCHY_PATH/install/helpers/terminal.sh"
+set_terminal_preference "$desktop_id" || exit 1
 
 omarchy-notification-send -g $glyph "$(omarchy-i18n default.terminalSet "$name")"

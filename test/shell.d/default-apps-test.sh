@@ -323,7 +323,7 @@ for entry in "${terminal_cases[@]}"; do
   : >"$install_log"
   omarchy-default-terminal --install "$selection"
   [[ $(<"$install_log") == "terminal:$selection" ]] || fail "$selection uses the terminal installer"
-  [[ $(tail -n 1 "$test_home/.config/xdg-terminals.list") == "$desktop_id" ]] ||
+  [[ $(head -n 1 "$test_home/.config/xdg-terminals.list") == "$desktop_id" ]] ||
     fail "$selection becomes the default terminal after installation"
 done
 pass "terminal defaults install every missing terminal before selection"
@@ -333,7 +333,7 @@ if OMARCHY_TEST_REAL_TERMINAL_INSTALL=true OMARCHY_TEST_INSTALL_FAIL=true \
   omarchy-default-terminal --install ghostty >"$test_tmp/terminal-install-failure" 2>&1; then
   fail "failed terminal installation returns an error"
 fi
-[[ $(tail -n 1 "$test_home/.config/xdg-terminals.list") == "kitty.desktop" ]] ||
+[[ $(head -n 1 "$test_home/.config/xdg-terminals.list") == "kitty.desktop" ]] ||
   fail "failed terminal installation preserves the default terminal"
 pass "failed terminal installation preserves the current default"
 
@@ -545,6 +545,11 @@ pass "default terminal fast path answers standard configs and falls back cleanly
   printf 'foot.desktop\n' >"$XDG_CONFIG_HOME/xdg-terminals.list"
   OMARCHY_TEST_REAL_TERMINAL_INSTALL=true omarchy-install-terminal kitty >/dev/null
   [[ $(omarchy-default-terminal) == "kitty" ]] || fail "terminal installation uses XDG_CONFIG_HOME"
+  list="$XDG_CONFIG_HOME/xdg-terminals.list"
+  printf 'Alacritty.desktop\nkitty.desktop\n-foot.desktop\n' >"$list"
+  OMARCHY_TEST_REAL_TERMINAL_INSTALL=true omarchy-install-terminal kitty >/dev/null
+  omarchy-default-terminal kitty
+  [[ $(<"$list") == $'kitty.desktop\nAlacritty.desktop\n-foot.desktop' ]] || fail "terminal choices preserve fallbacks and exclusions"
   [[ ! -e $HOME/.config/xdg-terminals.list ]] || fail "terminal choices leave the fallback list alone"
 )
 pass "terminal selection and installation write the list the launcher reads"
