@@ -11,6 +11,8 @@ TextInput {
 
   focus: true
   clip: true
+  // Starts where the panel does, whichever way the typed letters run.
+  horizontalAlignment: TextInput.AlignLeft
   Keys.priority: Keys.BeforeItem
   Keys.forwardTo: keyHandler ? [keyHandler] : []
   // Alt and Super chords are shortcuts, never text.

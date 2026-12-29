@@ -1715,6 +1715,7 @@ Item {
 
           Text {
             textFormat: Text.PlainText
+            horizontalAlignment: Text.AlignLeft
             anchors.fill: filterInput
             verticalAlignment: Text.AlignVCenter
             visible: !root.filterText && !filterInput.preeditText
@@ -1878,6 +1879,7 @@ Item {
                 Text {
                   id: labelText
                   textFormat: Text.PlainText
+                  horizontalAlignment: Text.AlignLeft
                   width: parent.width
                   text: row.altVariant ? root.labelFor(row.altVariant) : row.label
                   color: row.hasCursor ? root.selectedText : root.foreground
@@ -1889,6 +1891,7 @@ Item {
 
                 Text {
                   textFormat: Text.PlainText
+                  horizontalAlignment: Text.AlignLeft
                   width: parent.width
                   // A parent path's separator points along the reading direction.
                   text: Commons.I18n.rightToLeft && row.kind !== "dmenu" ? row.detail.replace(/ › /g, " ‹ ") : row.detail

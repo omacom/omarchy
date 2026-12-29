@@ -1642,6 +1642,7 @@ Panel {
           Text {
             id: heroSsid
             textFormat: Text.PlainText
+            horizontalAlignment: Text.AlignLeft
             width: parent.width
 
             readonly property string title: {
@@ -1666,6 +1667,7 @@ Panel {
           Text {
             id: heroMeta
             textFormat: Text.PlainText
+            horizontalAlignment: Text.AlignLeft
             width: parent.width
             text: {
               // The sign-in button right below already says what a portal needs.
@@ -2300,6 +2302,7 @@ Panel {
 
         Text {
           textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignLeft
           text: row.net ? (row.net.ssid || Commons.I18n.t("network.hidden")) : ""
           color: root.bar.foreground
           font.family: root.bar.fontFamily
@@ -2309,6 +2312,7 @@ Panel {
         }
         Text {
           textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignLeft
           // Signal strength is conveyed by the wifi-bars icon and the
           // right-edge glyph/buttons carry protection or forget affordances,
           // so the second line only carries action status (Connecting…,

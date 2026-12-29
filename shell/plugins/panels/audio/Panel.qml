@@ -911,6 +911,7 @@ Panel {
               Text {
                 id: heroLabel
                 textFormat: Text.PlainText
+                horizontalAlignment: Text.AlignLeft
                 text: root.outputVolumeName(
                   outputSlider.dragging ? outputSlider.liveValue : root.outputVolume,
                   root.outputMuted
@@ -1192,6 +1193,7 @@ Panel {
 
       Text {
         textFormat: Text.PlainText
+        horizontalAlignment: Text.AlignLeft
         text: root.sinkLabel(sinkRow.node)
         color: root.bar.foreground
         font.family: root.bar.fontFamily
@@ -1327,6 +1329,7 @@ Panel {
 
       Text {
         textFormat: Text.PlainText
+        horizontalAlignment: Text.AlignLeft
         text: root.nodeLabel(sourceRow.node)
         color: root.bar.foreground
         font.family: root.bar.fontFamily
@@ -1406,6 +1409,7 @@ Panel {
 
         Text {
           textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignLeft
           text: root.streamLabel(streamRow.node)
           color: root.bar.foreground
           font.family: root.bar.fontFamily

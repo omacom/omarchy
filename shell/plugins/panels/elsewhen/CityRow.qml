@@ -178,6 +178,7 @@ CornerRectangle {
         Layout.minimumWidth: 0
         Layout.alignment: Qt.AlignBaseline
         textFormat: Text.PlainText
+        horizontalAlignment: Text.AlignLeft
         text: row.rowData.label
         color: row.foreground
         font.family: row.fontFamily

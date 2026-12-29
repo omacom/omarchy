@@ -1478,6 +1478,7 @@ Panel {
         Text {
           id: nameLabel
           textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignLeft
           text: accountRow.accountText
           color: root.foreground
           font.family: root.fontFamily
@@ -1490,6 +1491,7 @@ Panel {
         Text {
           visible: accountRow.bridgeText !== ""
           textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignLeft
           text: accountRow.bridgeText
           color: root.dim
           font.family: root.fontFamily
@@ -1604,6 +1606,7 @@ Panel {
           anchors.verticalCenter: parent.verticalCenter
           width: Math.min(implicitWidth, parent.width)
           textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignLeft
           text: peerRow.peerName
           color: root.foreground
           font.family: root.fontFamily
@@ -1618,6 +1621,7 @@ Panel {
           width: Math.max(0, Math.min(implicitWidth, parent.width - x))
           visible: text !== "" && width > 0
           textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignLeft
           text: peerRow.peer && peerRow.peer.Bridge ? String(peerRow.peer.Bridge) : ""
           color: root.dim
           font.family: root.fontFamily
@@ -1770,6 +1774,7 @@ Panel {
 
       Text {
         textFormat: Text.PlainText
+        horizontalAlignment: Text.AlignLeft
         text: exitNodeRow.peerName
         color: root.foreground
         font.family: root.fontFamily
@@ -1841,6 +1846,7 @@ Panel {
 
         Text {
           textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignLeft
           width: parent.width
           text: regionRow.regionName
           color: root.foreground
@@ -1852,6 +1858,7 @@ Panel {
 
         Text {
           textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignLeft
           width: parent.width
           text: regionRow.regionDetail
           visible: text !== ""
