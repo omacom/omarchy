@@ -201,7 +201,7 @@ echo none
 SH
 cat >"$mock_bin/omarchy-hw-aarch64-apple" <<'SH'
 #!/bin/bash
-[[ ${MOCK_APPLE:-0} == 1 ]]
+[[ ${MOCK_APPLE:-0} == "1" ]]
 SH
 cat >"$mock_bin/omarchy-state" <<SH
 #!/bin/bash
