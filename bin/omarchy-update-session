@@ -1313,15 +1313,12 @@ def observe_run(root: Path, run_dir: Path, state: dict) -> int:
             activity_at = now
 
         idle = now - output_at
-        # Back off tmux client spawns once all activity has settled (past prompt,
-        # question, reply-settle, and auth-linger timers) across downloads,
-        # builds, auth waits, and prompts. Any file change, poke (attach/detach),
-        # or updater PID exit wakes immediately.
+        # A cached password prompt refreshes auth_seen_at every tick.
+        # Only file changes and process exit signal new activity.
         waiting_idle = (
             pane is not None
             and not pane["dead"]
             and now - activity_at >= IDLE_BACKOFF_AFTER_SECONDS
-            and now - auth_seen_at >= AUTH_LINGER_SECONDS
             and pid_alive(pane["pid"])
         )
         need_pane = (
