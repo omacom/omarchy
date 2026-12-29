@@ -350,7 +350,7 @@ PanelWindow {
   function toggleSettingsMenu() {
     if (window.settingsMenu) {
       window.closeMenu()
-    } else {
+    } else if (window.shown) {
       window.revealed = true
       window.openSettingsMenu(appsButton)
     }
