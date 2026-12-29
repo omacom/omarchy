@@ -1,6 +1,7 @@
 package accounts
 
 import (
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -980,6 +981,7 @@ func installLogin(provider, target, pendingPath string, recovering bool) (*Accou
 		receipt = &loginReceiptData{}
 	}
 	var current *Account
+	var login map[string]any
 	original := ""
 	if provider == "claude" {
 		err := withLock(provider, false, func(reg *Registry) error {
@@ -991,7 +993,8 @@ func installLogin(provider, target, pendingPath string, recovering bool) (*Accou
 				return accountErr("No %s account named %s", providers[provider].Name, target)
 			}
 			current = a.clone()
-			original = ClaudeTokenKey(claudeOAuth(loginHome(provider, reg, a)))
+			login = claudeOAuth(loginHome(provider, reg, a))
+			original = ClaudeTokenKey(login)
 			return nil
 		})
 		if err != nil {
@@ -1024,6 +1027,11 @@ func installLogin(provider, target, pendingPath string, recovering bool) (*Accou
 		return nil, accountErr("%s", tr("omarchy-i18n agents.signInFailed", "The %1 sign-in didn't finish.", providers[provider].Name))
 	}
 
+	// Before the first refresh the registry may still name Desktop's account.
+	var verifiedID string
+	if provider == "claude" {
+		verifiedID = ClaudeOAuthProfile(login, false).AccountID
+	}
 	var updated *Account
 	err = withLock(provider, true, func(reg *Registry) error {
 		if err := settle(provider, reg); err != nil {
@@ -1033,7 +1041,7 @@ func installLogin(provider, target, pendingPath string, recovering bool) (*Accou
 		if a == nil {
 			return accountErr("No %s account named %s", providers[provider].Name, target)
 		}
-		if a.AccountID != "" && a.AccountID != found.AccountID {
+		if expected := cmp.Or(verifiedID, a.AccountID); expected != "" && expected != found.AccountID {
 			who := found.Email
 			if who == "" {
 				who = found.AccountID

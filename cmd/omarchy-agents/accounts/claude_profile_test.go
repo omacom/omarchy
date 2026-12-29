@@ -81,6 +81,33 @@ func TestClaudeIdentityComesFromTheLogin(t *testing.T) {
 	refresh()
 }
 
+func TestClaudeReauthBeforeFirstRefresh(t *testing.T) {
+	setupTestEnv(t)
+	primary := primaryHome("claude")
+	loginAs(t, primary, "old", 0)
+	writeJSONTest(t, registryPath("claude"), map[string]any{"accounts": []any{
+		map[string]any{"id": "main", "primary": true, "accountId": "work"},
+	}})
+	answerProfiles(t, func(token string) *ClaudeProfile {
+		return &ClaudeProfile{AccountID: map[string]string{"old": "main", "renewed": "main", "other": "work"}[token]}
+	})
+	renew := func(token string) error {
+		pending, err := beginLogin("claude", "", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		loginAs(t, pending, token, 0)
+		_, err = reloginAccount("claude", "main", pending)
+		return err
+	}
+	if err := renew("other"); err == nil || tokenIn(primary) != "old" {
+		t.Fatal("reauth accepted Desktop's account in place of the CLI login")
+	}
+	if err := renew("renewed"); err != nil || tokenIn(primary) != "renewed" {
+		t.Fatalf("reauth refused the CLI login: %v", err)
+	}
+}
+
 func TestClaudeProfileReuse(t *testing.T) {
 	setupTestEnv(t)
 	asked := 0
