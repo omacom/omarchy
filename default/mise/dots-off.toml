@@ -1,0 +1,7 @@
+# Omarchy dots, turned off with a dots repository still connected.
+#
+# `omarchy dots disable` links this in place of dots.toml. It saves nothing. It
+# only keeps sharing by hand, which mise would otherwise make automatic once
+# the dots list is gone.
+[settings.history]
+sync = "manual"

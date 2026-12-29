@@ -148,8 +148,14 @@ if ! grep -qF -- '[NAME]' <<<"$(NO_COLOR=1 mise --cd "$HOME" bootstrap services 
   fi
 fi
 
+# What `omarchy dots disable` leaves with a repository connected.
+off_link=""
+if [[ -L $link && $(readlink "$link") == */default/mise/dots-off.toml ]]; then
+  off_link=$(readlink "$link")
+fi
+
 # A file of the user's own with the link's name is never replaced.
-if [[ -e $link || -L $link ]] && ! omarchy-dots-enabled; then
+if [[ -z $off_link ]] && [[ -e $link || -L $link ]] && ! omarchy-dots-enabled; then
   stand_down "Omarchy dots stayed off: ${link/#$HOME/\~} is not Omarchy's link. Move it away, then run: omarchy dots enable"
 fi
 
@@ -168,7 +174,9 @@ ln -sfn "$OMARCHY_PATH/default/mise/dots.toml" "$link"
 # nothing can be taken back, so dots stay off. No --best-effort here: it would
 # report success when the snapshot could not be written.
 if ! mise --cd "$HOME" dot save --label "omarchy dots enabled"; then
-  if (( created )); then
+  if [[ -n $off_link ]]; then
+    ln -sfn "$off_link" "$link"
+  elif (( created )); then
     rm -f "$link"
   fi
   stand_down "Omarchy dots stayed off: mise could not save the first snapshot. Fix the error above, then run: omarchy dots enable"

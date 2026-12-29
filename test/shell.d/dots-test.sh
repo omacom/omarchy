@@ -103,9 +103,6 @@ case "$1 $2" in
         pending_applications: [$pending | splits(" ") | select(. != "")]
       }}}'
     ;;
-  "settings set")
-    [[ -z ${TEST_MISE_SETTINGS_FAILS:-} ]] || exit 1
-    ;;
   "bootstrap --adopt")
     # The plan as JSON on stdout, with full paths, and the rest on stderr: a
     # file that differs is held for a conflict, the others wait for those, and
@@ -313,11 +310,19 @@ exits 1 "disable fails when mise cannot read status" env TEST_MISE_STATUS_FAILS=
 [[ ! -e $home/.local/state/omarchy/dots-disabled ]] || fail "a failed status read does not mark dots off"
 pass "disable keeps the link when mise cannot read status"
 
-new_home_on disable-settings
-exits 1 "disable fails when sharing cannot stay manual" env TEST_MISE_ORIGIN=https://example.com/dots.git TEST_MISE_SETTINGS_FAILS=1 \
-  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" TEST_MISE_RAW="$raw" omarchy-dots-disable
-[[ -L $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "a failed settings write leaves dots on"
-pass "disable keeps the link when sharing cannot stay manual"
+new_home_on disable-connected
+TEST_MISE_ORIGIN=https://example.com/dots.git run omarchy-dots-disable >/dev/null
+[[ $(link_of) == "$ROOT/default/mise/dots-off.toml" ]] || fail "disable links the file that keeps sharing manual"
+run omarchy-dots-enabled && fail "dots are off with only the manual-sharing file linked"
+! grep -q '^settings set' "$calls" || fail "disable leaves the user's own mise config alone" "$(cat "$calls")"
+TEST_MISE_ORIGIN=https://example.com/dots.git run omarchy-dots-disable >"$test_tmp/disable-again.out"
+[[ $(link_of) == "$ROOT/default/mise/dots-off.toml" ]] || fail "disabling again keeps sharing manual"
+! grep -q "not Omarchy's link" "$test_tmp/disable-again.out" || fail "disable knows its own manual-sharing file"
+exits 1 "enable fails when the first snapshot does" env TEST_MISE_SAVE_FAILS=1 HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" omarchy-dots-enable
+[[ $(link_of) == "$ROOT/default/mise/dots-off.toml" ]] || fail "a failed enable keeps sharing manual"
+run omarchy-dots-enable >/dev/null
+[[ $(link_of) == "$ROOT/default/mise/dots.toml" ]] || fail "enable replaces the manual-sharing file with the dots list"
+pass "disable keeps a connected repository manual without writing the user's mise config"
 
 new_home color
 NO_COLOR= CLICOLOR_FORCE=1 run omarchy-dots-enable >/dev/null
@@ -717,6 +722,20 @@ exits 1 "a config Omarchy does not ship is refused" run omarchy-refresh-config h
 ! grep -q '^dot capture' "$calls" || fail "a refused refresh records no snapshot"
 pass "refreshing a config snapshots it only when dots saves it and the path is valid"
 
+rm "$home/.config/hypr/bindings.lua" "$home/.config/tmux/tmux.conf"
+entries='{"path":"~/.config/hypr","include":["*.lua","*.conf"]},{"path":"~/.config/foot/foot.ini"}'
+: >"$calls"
+TEST_MISE_ENTRIES=$entries run omarchy-refresh-config hypr/bindings.lua >/dev/null
+grep -q '^dot capture --label omarchy refresh config hypr/bindings.lua -- ' "$calls" || fail "bringing back a deleted config is captured" "$(cat "$calls")"
+TEST_MISE_ENTRIES=$entries run omarchy-refresh-config foot/foot.ini >/dev/null
+grep -q '^dot capture --label omarchy refresh config foot/foot.ini -- ' "$calls" || fail "bringing back a config listed by name is captured" "$(cat "$calls")"
+: >"$calls"
+TEST_MISE_ENTRIES=$entries run omarchy-refresh-config tmux/tmux.conf >/dev/null
+TEST_MISE_ENTRIES=$entries run omarchy-refresh-config hypr/.luarc.json >/dev/null
+[[ -f $home/.config/tmux/tmux.conf && -f $home/.config/hypr/.luarc.json ]] || fail "missing configs dots does not save are still written"
+! grep -q '^dot capture' "$calls" || fail "a missing config dots does not save records no snapshot" "$(cat "$calls")"
+pass "bringing back a deleted config snapshots it when dots saves it"
+
 : >"$calls"
 run omarchy-refresh-dock >/dev/null
 [[ $(grep '^dot capture\|^omarchy-dock' "$calls") == "dot capture --label omarchy refresh dock -- "*$'\nomarchy-dock defaults' ]] ||
@@ -872,6 +891,7 @@ else
   real "$b" omarchy-dots-pull >/dev/null 2>&1 || status=$?
   (( status == 1 )) || fail "pull refuses a connected machine with dots off (got $status)"
   real "$b" omarchy-dots-enable >/dev/null 2>&1 || fail "dots come back on with their repository connected"
+  ! grep -qs 'manual' "$b/.config/mise/config.toml" || fail "disable leaves the user's own mise config alone"
   pass "turning dots off keeps the repository connected and shared only by hand"
 
   # A marks input.lua as its own: its edits stay off the repository, and B's
@@ -928,6 +948,22 @@ SH
   grep -q 'No space left on device' "$test_tmp/real-full.out" || fail "the first checkpoint write is what failed" "$(cat "$test_tmp/real-full.out")"
   [[ ! -e $full/.config/mise/conf.d/omarchy-dots.toml ]] || fail "a first checkpoint that cannot be written leaves no link behind"
   pass "dots stay off when a real mise cannot save the first snapshot"
+
+  # A deleted config that a refresh brings back is that refresh's change.
+  recreated=$(real_home recreated)
+  real "$recreated" omarchy-dots-enable >/dev/null 2>&1
+  rm "$recreated/.config/hypr/bindings.lua" "$recreated/.config/hypr/monitors.lua"
+  real "$recreated" omarchy-refresh-config hypr/bindings.lua >/dev/null 2>&1 || fail "refreshing brings back a deleted config"
+  real "$recreated" omarchy-dots-diff >"$test_tmp/real-recreated.out" 2>&1
+  grep -q '^+++ .*bindings.lua' "$test_tmp/real-recreated.out" || fail "diff shows a deleted config a refresh brought back" "$(cat "$test_tmp/real-recreated.out")"
+  real "$recreated" omarchy-refresh-config hypr/monitors.lua >/dev/null 2>&1
+  real "$recreated" mise dot --local history --json --limit 0 | jq -e 'any(.[]; .labels // [] | index("omarchy refresh config hypr/monitors.lua"))' >/dev/null ||
+    fail "bringing back a deleted monitors.lua is recorded in local-only history"
+  operations=$(real "$recreated" mise dot history --json --limit 0 | jq '[.[] | select(.operation)] | length')
+  real "$recreated" omarchy-refresh-config tmux/tmux.conf >/dev/null 2>&1
+  [[ $(real "$recreated" mise dot history --json --limit 0 | jq '[.[] | select(.operation)] | length') == "$operations" ]] ||
+    fail "writing a missing config dots does not save records no operation"
+  pass "a refresh that brings back a deleted config is recorded by a real mise"
 
   # An untrusted project config in the caller's directory must not stop dots.
   untrusted="$test_tmp/untrusted-project"

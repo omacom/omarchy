@@ -2,7 +2,8 @@
 
 # omarchy:summary=Stop saving the history of your Omarchy configs
 
-# Removes the link to Omarchy's list of dotfiles and stops the watcher. Saved
+# Removes the link to Omarchy's list of dotfiles, or with a repository connected
+# links dots-off.toml in its place, and stops the watcher. Saved
 # history stays in mise's store, and a connected dots repository stays
 # connected, so `omarchy dots enable` picks up where this left off.
 
@@ -15,17 +16,20 @@ disabled="$HOME/.local/state/omarchy/dots-disabled"
 if omarchy-dots-enabled; then
   # The dots list is what makes sharing manual for a repository this machine
   # adopted or connected by hand. Without it mise would go back to syncing
-  # automatically, so keep it manual in the user's own configuration.
+  # automatically, so link the file that sets only that. The user's own mise
+  # configuration stays as it is.
   if ! status_json=$(mise --cd "$HOME" dot status --json); then
     echo "Could not read dots status; leaving dots on." >&2
     exit 1
   fi
   sync=$(jq -r '.history.sync | select(.origin != null) | .mode // empty' <<<"$status_json")
-  if [[ $sync == "manual" ]] && ! mise --cd "$HOME" settings set history.sync manual; then
-    echo "Could not keep sharing manual. Set history.sync = \"manual\" in your mise settings before the next save." >&2
-    exit 1
+  if [[ $sync == "manual" ]]; then
+    ln -sfn "$OMARCHY_PATH/default/mise/dots-off.toml" "$link"
+  else
+    rm "$link"
   fi
-  rm "$link"
+elif [[ -L $link && $(readlink "$link") == */default/mise/dots-off.toml ]]; then
+  : # already off, with sharing kept manual
 elif [[ -e $link || -L $link ]]; then
   echo "Left ${link/#$HOME/\~} alone: it is not Omarchy's link."
 fi
