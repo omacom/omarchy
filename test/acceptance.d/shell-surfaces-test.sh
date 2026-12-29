@@ -114,7 +114,7 @@ cleanup_app_grid() {
 }
 trap cleanup_app_grid EXIT
 
-omarchy-menu summon apps >/dev/null
+omarchy-shell omarchy.dock apps >/dev/null
 wait_until "app grid opens" 15 layer_on_overlay "omarchy-dock-apps"
 sleep 1
 screenshot "success-app-grid-open"
