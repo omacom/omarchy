@@ -111,7 +111,7 @@ AGENT_FILLER_DELAY_SECS = 0.25
 LOCAL_FILLER_DELAY_SECS = 1.15
 
 _VOICE_SWITCH_RE = re.compile(
-  r"^(?:(?:hey|hi|ok|okay|omi|omarchy|please|can you|could you)\s+)*"
+  r"^(?:(?:hey|hi|ok|okay|omi|omarchy|please|can you|could you)[\s,]+)*"
   r"(?:switch|change|set|use|pick|choose)(?:\s+(?:your|the|my))?\s+"
   r"(?:voice\s+(?:to\s+)?(?:the\s+|a\s+)?|"
   r"(?:the\s+|a\s+)?)"

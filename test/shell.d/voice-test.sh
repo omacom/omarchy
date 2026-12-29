@@ -1439,6 +1439,8 @@ assert _is_session_stop_phrase("Stop.") is True
 assert _is_session_stop_phrase("Okay, stop listening!") is True
 assert _is_session_stop_phrase("Please goodbye") is True
 assert _is_session_stop_phrase("Omi, stop.") is True
+from omarchy_voice.engine import _VOICE_SWITCH_RE
+assert _VOICE_SWITCH_RE.match("Omi, use a man voice.")
 assert _is_session_stop_phrase("Stop the music") is False
 assert _is_session_stop_phrase("Stop Spotify") is False
 assert _is_session_stop_phrase("Never stop learning") is False
