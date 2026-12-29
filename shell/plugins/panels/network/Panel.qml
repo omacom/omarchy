@@ -1392,7 +1392,7 @@ Panel {
           root.dnsProvider = root.pendingDnsProvider
           root.dnsChangeFailed = false
           root.dnsFailureDetail = ""
-        } else if (root.actionProcKind === "dns") {
+        } else {
           if (root.dnsFailureDetail === "") root.dnsFailureDetail = String(actionStderr.text || "")
           root.dnsChangeFailed = true
         }
@@ -2050,7 +2050,6 @@ Panel {
         Text {
           width: parent.width
           visible: text !== ""
-          height: visible ? implicitHeight : 0
           wrapMode: Text.WordWrap
           textFormat: Text.PlainText
           text: root.dnsFailureText
