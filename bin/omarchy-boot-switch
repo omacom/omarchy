@@ -57,6 +57,11 @@ FALLBACK=EFI/BOOT/BOOT${EFI_ARCH^^}.EFI
 # Beside an XBOOTLDR partition the ESP is Windows', whose fallback stays its own.
 [[ $BOOT == "$ESP" ]] || FALLBACK=""
 LOADER_LABEL="Omarchy Boot"
+LIMINE_GUARD=/etc/limine-entry-tool.d/zz-omarchy-boot-switch.conf
+LIMINE_SYSTEM_DIR=/usr/share/limine-entry-tool.d
+LIMINE_CONFIG_FILE=/etc/limine-entry-tool.conf
+LIMINE_CONFIG_DIR=/etc/limine-entry-tool.d
+LIMINE_DEFAULTS=/etc/default/limine
 # Runs as root from a system unit, a pacman hook and the installer's chroot,
 # none of which has the session's OMARCHY_PATH, like omarchy-apply-system.
 BOOT_DEFAULTS=${OMARCHY_PATH:-/usr/share/omarchy}/default/boot
@@ -175,17 +180,41 @@ esp_partuuid() {
   printf '%s\n' "$partuuid"
 }
 
-# The NVRAM entry whose loader is on this ESP at the given path.
+# The NVRAM entry whose loader is on this ESP at the given path. Unless $2 is
+# any, only an active entry (the firmware's *) is a boot route; any also
+# returns an inactive entry so the finish can delete Limine's old record.
 boot_entry_for() {
-  local path=$1 partuuid
+  local path=$1 mode=${2:-} partuuid
   partuuid=$(esp_partuuid) || return 0
   # Through ENVIRON: awk -v would read the backslashes in the path as escapes.
   [[ -n $partuuid ]] || return 0
+  # Only an active entry at exactly this path is a route the firmware boots: an
+  # inactive entry, or a stale file beside it such as limine_x64.efi.bak, is
+  # not. A prefix path ending in a backslash names the files under it. Pass
+  # active where the entry must also be listed in BootOrder on this ESP at its
+  # own boot device, as promotion needs.
   # awk reads to the end: leaving early could kill efibootmgr with SIGPIPE,
   # which pipefail turns into a silent exit of the whole switch.
-  efibootmgr -v | OMARCHY_UUID=${partuuid,,} OMARCHY_LOADER=${path,,} awk '
+  efibootmgr -v | OMARCHY_UUID=${partuuid,,} OMARCHY_LOADER=${path,,} awk -v mode="$mode" '
+    function at_path(line, loader, at, after) {
+      at = index(line, loader)
+      if (!at) return 0
+      if (substr(loader, length(loader)) == "\\") return 1
+      after = substr(line, at + length(loader), 1)
+      return after == "" || after == ")" || after == " " || after == "\t"
+    }
+    /^BootOrder:/ { order = "," tolower($2) "," }
     !found && $1 ~ /^Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]\*?$/ &&
-      index(tolower($0), ENVIRON["OMARCHY_UUID"]) && index(tolower($0), ENVIRON["OMARCHY_LOADER"]) {
+      index(tolower($0), ENVIRON["OMARCHY_UUID"]) && at_path(tolower($0), ENVIRON["OMARCHY_LOADER"]) {
+      if (mode != "any" && $1 !~ /\*$/) next
+      if (mode == "active") {
+        if (!index(order, "," tolower(substr($1, 5, 4)) ",")) next
+        device = tolower($0)
+        if (!match(device, /hd\([0-9]+,gpt,[^,]+,[^)]*\)\//)) next
+        if (!index(substr(device, RSTART, RLENGTH), ",gpt," ENVIRON["OMARCHY_UUID"] ",")) next
+        file = substr(device, RSTART + RLENGTH)
+        if (file != ENVIRON["OMARCHY_LOADER"] && file != "file(" ENVIRON["OMARCHY_LOADER"] ")") next
+      }
       sub(/^Boot/, "", $1); sub(/\*$/, "", $1); print $1; found = 1
     }'
 }
@@ -194,9 +223,7 @@ started_by_systemd_boot() {
   [[ $(efivar_string LoaderInfo) == systemd-boot* ]]
 }
 
-# True when systemd-boot reported running from this ESP at LOADER_PATH. Used in
-# trial and post-reboot promoted confirmation when firmware leaves BootCurrent
-# stale (observed as 0000 on Dell XPS 16 BIOS 1.12.0).
+# BootCurrent can be stale. Check the ESP and the loader systemd-boot actually ran.
 started_our_loader() {
   local partuuid loader_partuuid image expected
   partuuid=$(esp_partuuid) || return 1
@@ -208,8 +235,11 @@ started_our_loader() {
   expected=${LOADER_PATH#\\}
   image=${image//\\//}
   expected=${expected//\\//}
-  # shellcheck disable=SC2053 # AGENTS.md keeps variables unquoted in [[ ]]; RHS values are glob-free
-  [[ ${loader_partuuid,,} == ${partuuid,,} && ${image,,} == ${expected,,} ]]
+  # shellcheck disable=SC2053 # The UUID and loader paths are glob-free.
+  [[ ${loader_partuuid,,} == ${partuuid,,} ]] || return 1
+  # shellcheck disable=SC2053
+  [[ ${image,,} == ${expected,,} ]] ||
+    { [[ -n $FALLBACK && ${image,,} == ${FALLBACK,,} ]] && fallback_is_ours; }
 }
 
 # --- preflight -----------------------------------------------------------------
@@ -557,11 +587,107 @@ backup_esp() {
 # there, and what is there is another installation's.
 restore_esp() {
   [[ -n $(state_get esp_backed_up) ]] || return 0
+  [[ -z $FALLBACK ]] || rm -f "$ESP/$FALLBACK.new"
+  if [[ -n $FALLBACK && -n $(state_get fallback_taken) ]]; then
+    if [[ ! -e $ESP/$FALLBACK ]] || fallback_is_ours; then
+      publish_loader "$STORE/backup/limine-fallback" "$ESP/$FALLBACK"
+    fi
+  fi
+  release_limine_guard
   rm -rf "$ESP/EFI/systemd"
   rm -f "$ESP/loader/loader.conf" "$ESP"/EFI/Linux/omarchy-"$(head -c 8 "$MACHINE_ID_FILE")"-*.efi
   if [[ -d $STORE/backup/esp/systemd ]]; then cp -a "$STORE/backup/esp/systemd" "$ESP/EFI/systemd"; fi
   if [[ -f $STORE/backup/esp/loader.conf ]]; then cp -a "$STORE/backup/esp/loader.conf" "$ESP/loader/loader.conf"; fi
   return 0
+}
+
+# Keep the live loader and its rollback copy usable until the replacement is durable.
+publish_loader() {
+  local src=$1 dst=$2 dir free size
+  dir=$(dirname "$dst")
+  mkdir -p "$dir"
+  size=$(stat -c %s "$src")
+  rm -f "$dst.new"
+  free=$(df --output=avail -B1 "$dir" | tail -1)
+  ((size > 0 && free > size)) || die "Cannot stage $src in $dir. Keeping the current loader."
+  install -m644 "$src" "$dst.new"
+  sync "$dst.new"
+  cmp "$src" "$dst.new"
+  mv -fT "$dst.new" "$dst"
+  sync "$dir"
+}
+
+# Match limine-install's config order and quoting without sourcing the files.
+limine_reclaims_fallback() {
+  local file line value
+  local -A settings=()
+  for file in "$LIMINE_SYSTEM_DIR"/*.conf "$LIMINE_CONFIG_FILE" "$LIMINE_CONFIG_DIR"/*.conf "$LIMINE_DEFAULTS"; do
+    [[ -f $file ]] || continue
+    while IFS= read -r line || [[ -n $line ]]; do
+      if [[ $line =~ ^[[:space:]]*(ENABLE_LIMINE_FALLBACK|SET_LIMINE_AS_FALLBACK|SKIP_UEFI)[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+        value=${BASH_REMATCH[2]%\"}
+        settings[${BASH_REMATCH[1]}]=${value#\"}
+      fi
+    done <"$file"
+  done
+  # Skipping UEFI registration forces Limine to deploy the fallback.
+  [[ ${settings[ENABLE_LIMINE_FALLBACK]:-} == "yes" ||
+    ${settings[SET_LIMINE_AS_FALLBACK]:-} == "yes" ||
+    ${settings[SKIP_UEFI]:-} == "yes" ]]
+}
+
+fallback_is_limine() {
+  [[ -n $FALLBACK && -f $ESP/$FALLBACK ]] &&
+    grep -qa '[Ll]imine' "$ESP/$FALLBACK"
+}
+
+# Beside Windows' boot manager, the fallback path stays Windows'.
+limine_fallback() {
+  [[ ! -e $ESP/EFI/Microsoft ]] && fallback_is_limine
+}
+
+# Firmware may keep booting the fallback path even after the trial succeeds.
+# Only replace a copy of Limine that still has its own boot entry.
+take_over_fallback() {
+  limine_fallback || return 0
+  [[ -s $ESP/EFI/limine/limine_$EFI_ARCH.efi ]] || return 0
+  [[ -n $(boot_entry_for "\\EFI\\limine\\limine_$EFI_ARCH.efi" active) ]] || return 0
+  # Keep limine-install from reclaiming the fallback on an upgrade between boots.
+  mkdir -p "$STORE/backup" "$(dirname "$LIMINE_GUARD")"
+  kv_set "$STORE/backup/limine-switch.conf" ENABLE_LIMINE_FALLBACK no
+  if [[ $(readlink "$LIMINE_GUARD") != "$STORE/backup/limine-switch.conf" ]]; then
+    ln -sT "$STORE/backup/limine-switch.conf" "$LIMINE_GUARD"
+    sync "$(dirname "$LIMINE_GUARD")"
+  fi
+  if limine_reclaims_fallback; then
+    release_limine_guard
+    rm -f "$STORE/backup/limine-switch.conf"
+    return 0
+  fi
+  publish_loader "$ESP/$FALLBACK" "$STORE/backup/limine-fallback"
+  local loader=$ESP/EFI/systemd/systemd-boot$EFI_ARCH.efi digest
+  digest=$(sha256sum <"$loader")
+  state_set fallback_taken "${digest%% *}"
+  publish_loader "$loader" "$ESP/$FALLBACK"
+}
+
+release_limine_guard() {
+  if [[ $(readlink "$LIMINE_GUARD") == "$STORE/backup/limine-switch.conf" ]]; then
+    rm -f "$LIMINE_GUARD"
+  fi
+}
+
+# A different OS may have replaced the fallback since promotion.
+fallback_is_ours() {
+  local digest saved
+  saved=$(state_get fallback_taken)
+  [[ -n $saved && -s $ESP/$FALLBACK ]] || return 1
+  digest=$(sha256sum <"$ESP/$FALLBACK") || die "Cannot read $ESP/$FALLBACK."
+  [[ ${digest%% *} == "$saved" ]] && return 0
+
+  # bootctl update refreshes both paths before confirmation can run.
+  cmp -s "$ESP/$FALLBACK" "$ESP/EFI/systemd/systemd-boot$EFI_ARCH.efi" &&
+    { cmp -s "$ESP/$FALLBACK" "$LOADER_SOURCE" || cmp -s "$ESP/$FALLBACK" "$LOADER_SOURCE.signed"; }
 }
 
 # systemd-boot's NVRAM entry, created if the firmware has none yet. efibootmgr
@@ -676,6 +802,7 @@ confirm() {
       { [[ $current == "$loader_entry" ]] || started_our_loader; } &&
       live_root && omarchy-boot-sync verify >/dev/null; then
       loader_first "$loader_entry"
+      take_over_fallback
       current_boot_id=$(boot_id)
       [[ -z $current_boot_id ]] || state_set trial_boot_id "$current_boot_id"
       state_set phase promoted
@@ -802,18 +929,20 @@ finalize() {
   fi
 
   if [[ $step == "snapshot" ]]; then
+    # Limine's config and boot images go below, so a fallback copy of Limine
+    # would no longer boot anything, also on an ESP shared with Windows.
+    if fallback_is_limine; then
+      publish_loader "$LOADER_SOURCE" "$ESP/$FALLBACK"
+    fi
+    release_limine_guard
     drop_unbootable_snapshots
     rm -rf "$ESP/EFI/limine" "$ESP/limine.conf" "$ESP/limine.conf.old" "$ESP/limine.conf.bak" "$ESP/limine_history"
     # limine-snapper-sync's copies of boot files, per machine.
     rm -rf "$ESP/$(cat "$MACHINE_ID_FILE")/limine_history"
     rmdir "$ESP/$(cat "$MACHINE_ID_FILE")" 2>/dev/null || true
     rm -f "$ESP"/EFI/Linux/omarchy_*.efi "$ESP/EFI/Linux/$(cat "$MACHINE_ID_FILE")"_*.efi
-    # Limine's binary, whichever version: another system's loader stays.
-    if [[ -f $ESP/$FALLBACK ]] && grep -qa '[Ll]imine' "$ESP/$FALLBACK"; then
-      install -m644 "$LOADER_SOURCE" "$ESP/$FALLBACK"
-    fi
     local limine_entry
-    limine_entry=$(boot_entry_for '\EFI\limine\')
+    limine_entry=$(boot_entry_for '\EFI\limine\' any)
     [[ -n $limine_entry ]] && efibootmgr --quiet --delete-bootnum --bootnum "$limine_entry"
     state_set final_step esp
     step=esp
@@ -941,6 +1070,11 @@ revert() {
   # there is no Limine to go back to, only the finish to complete.
   [[ -z $(state_get final_step) ]] || die "The switch is finishing and Limine is already being removed. Reboot to let it finish, or run omarchy-boot-switch confirm."
 
+  # A reboot mid-revert must never promote or finish the switch.
+  case $(phase) in
+  trial | promoted) state_set phase staged ;;
+  esac
+
   local entry order created=""
   entry=$(state_get loader_entry)
   order=$(state_get boot_order)
@@ -1014,6 +1148,16 @@ queue_report() {
 case ${1:-} in
 confirm | revert | install | --apply) [[ -z $PARTITIONS_ERROR ]] || die "$PARTITIONS_ERROR" ;;
 esac
+
+# Keep revert from tearing down the ESP under a live promotion.
+if ((EUID == 0)); then
+  case ${1:-} in
+  confirm | revert | --apply)
+    exec 7>/run/omarchy-boot-switch.lock
+    flock -n 7 || die "Another boot switch operation is running."
+    ;;
+  esac
+fi
 
 case ${1:-} in
 --available)

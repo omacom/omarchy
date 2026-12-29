@@ -80,18 +80,18 @@ Setup > Security > Secure Boot (`omarchy-security-secure-boot`) checks hardware 
   - The result is checked against `limine-entry-tool --get-cmdline`: the same parameters, with repeated ones in the same order.
   - systemd-boot is copied to `EFI/systemd/` next to Limine, and the images are built.
 - **`trial`.** An NVRAM entry, "Omarchy Boot", is created and set as `BootNext`. Limine stays first in `BootOrder`, so a trial that fails falls back to Limine. `95-omarchy-boot-trial.hook` keeps the systemd-boot images current next to Limine's own hook.
-- **`promoted`.** `omarchy-boot-confirm.service` saw systemd-boot start the live root, so the entry moves to the front of `BootOrder`.
-- **`active`.** The next boot came through `BootOrder` itself. Then:
+- **`promoted`.** `omarchy-boot-confirm.service` saw systemd-boot start the live root, so the entry moves to the front of `BootOrder`. On an ESP without `EFI/Microsoft`, promotion saves Limine's fallback file in the store and puts the tested systemd-boot loader in its place. Firmware that keeps starting `EFI/BOOT/BOOTX64.EFI` can then complete the switch. This requires Limine's own loader and an active entry for it in `BootOrder`. A temporary `zz-omarchy-boot-switch.conf` disables fallback updates. If `ENABLE_LIMINE_FALLBACK`, `SET_LIMINE_AS_FALLBACK` or `SKIP_UEFI` still resolves to `yes`, Limine would reinstall the fallback on upgrade. Promotion leaves it alone and a boot through Limine reports a failed trial. Revert restores the saved file unless another loader has taken its place. If `bootctl update` refreshed both copies, they must match each other and a packaged systemd-boot binary.
+- **`active`.** A subsequent boot started systemd-boot from its own entry or the fallback the switch installed. Then:
   - `omarchy-boot-systemd` replaces `omarchy-boot` and the Limine packages;
   - a recovery snapshot is taken and its entry verified;
   - the snapshots taken on Limine are deleted: they have no boot image, so systemd-boot can't start them and they can't be restored;
   - Limine's files, its per-snapshot copies and its NVRAM entry go;
-  - `EFI/BOOT/BOOTX64.EFI` becomes systemd-boot if it was Limine's.
+  - if the fallback is still Limine’s, it becomes systemd-boot, on a single ESP even when it contains Windows Boot Manager: Limine's own files go, so a fallback left pointing at Limine would no longer boot anything. On the split shared layout with a separate XBOOTLDR partition, the fallback is left alone: it is Windows' ESP fallback and Omarchy never writes it.
 
   Each step records itself in `final_step`, so an interrupted finish resumes.
 - **`trial-failed`.** The trial or promotion didn't hold. Limine keeps booting. Running the switch again retries if preflight passes. If an earlier trial started on an MBR disk, use `omarchy-boot-switch revert` to clean it up.
 
-`omarchy-boot-switch revert` undoes everything before `active`. Snapshots taken before the switch have no systemd-boot entry and can't be restored, since their roots expect Limine, so the finish deletes them. Factory reset is unaffected: it clones `@factory`, a top-level subvolume that is not a snapper snapshot.
+`omarchy-boot-switch revert` undoes the switch until the finish starts removing Limine. Revert and confirmation take the same lock. Before changing the boot order, revert moves a trial or promoted switch back to `staged` so a reboot cannot finish the switch midway through rollback. Snapshots taken before the switch have no systemd-boot entry and can't be restored, since their roots expect Limine, so the finish deletes them. Factory reset is unaffected: it clones `@factory`, a top-level subvolume that is not a snapper snapshot.
 
 ## Installed with systemd-boot
 
