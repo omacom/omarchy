@@ -1,10 +1,10 @@
 # Omarchy CLI
 
-O Omarchy geralmente é controlado pelas teclas de atalho e pelo menu do Omarchy (`Super + Space`). Mas você também pode controlá-lo pela CLI `omarchy`. Isso é especialmente útil quando você tem um agente de IA trabalhando com você em personalização ou configuração.
+O Omarchy normalmente é controlado por meio das teclas de atalho e do menu do Omarchy (`Super + Space`). Mas você também pode controlá-lo por meio da CLI `omarchy`. Isso é particularmente útil quando você tem um agente de IA trabalhando com você em personalização ou configuração.
 
-A CLI tem acesso a todas as ferramentas internas usadas tanto pelo menu quanto de outras formas. Você pode ver tudo o que está disponível executando `omarchy` no terminal.
+A CLI tem acesso a todas as ferramentas internas que são usadas tanto por meio do menu quanto de outras formas. Você pode ver tudo o que está disponível executando `omarchy` no terminal.
 
-É mais ou menos assim:
+Parece algo assim:
 
 ```
 ~ ❯ omarchy
@@ -31,24 +31,25 @@ Groups:
   bar            Omarchy shell bar layout and settings
   battery        Battery status helpers
   bluetooth      Bluetooth device controls
-  branch         Omarchy git branch management
+  boot           Boot loader, boot images and snapshot boot entries
   branding       About and screensaver branding
   brightness     Display and keyboard brightness
+  camera         Webcam relay and image tuning
   capture        Screenshots and screen recording
   channel        Omarchy release channel management
-  clipboard      Clipboard helpers
   cmd            Command and shortcut helpers
-  config         System configuration helpers
+  crash          Crash notification controls
   ...
 ```
 
-Para diagnóstico, execute `omarchy-debug --no-sudo --print` diretamente. Ele imprime o diagnóstico e grava `/tmp/omarchy-debug.log` sem pedir sudo, inclusive em instalações de pacotes em que `omarchy debug` pode falhar com "Unknown Omarchy command".
+Para diagnósticos, execute `omarchy-debug --no-sudo --print` diretamente. Isso imprime os diagnósticos e escreve em `/tmp/omarchy-debug.log` sem solicitar sudo, inclusive em instalações de pacotes em que `omarchy debug` pode falhar com "Unknown Omarchy command".
 
 E você pode se aprofundar em cada grupo:
 
 ```
 ~ ❯ omarchy capture
 Capture commands — Screenshots and screen recording:
+  omarchy capture color                                                                                                                                                                                                    Pick a color from the screen and copy it to the clipboard
   omarchy capture qr                                                                                                                                                                                                       Decode a QR code from a screenshot region
   omarchy capture screenrecording [--fullscreen] [--with-desktop-audio] [--with-microphone-audio] [--with-webcam] [--webcam-device=<device>] [--webcam-size=<small|medium|large>] [--resolution=<size>] [--stop-recording] [--status]  Start or stop screen recording
   omarchy capture screenrecording with webcam                                                                                                                                                                              Pick a webcam and start a screen recording with it
@@ -61,4 +62,4 @@ Todo comando também aceita `--help`, seja consultando um grupo inteiro (`omarch
 
 ### Abrindo o menu pelo terminal
 
-O menu do Omarchy também pode ser usado em scripts, o que é útil para seus próprios atalhos de teclado. `omarchy menu` abre o menu na raiz, e você pode ir direto a qualquer ponto da árvore nomeando-o: `omarchy menu summon appearance.theme` vai direto ao seletor de temas, `omarchy menu toggle system` abre o menu do sistema e o fecha novamente se ele já estiver aberto, e `omarchy menu close` o fecha.
+O menu do Omarchy também é scriptável, o que é útil para seus próprios atalhos de teclado. `omarchy menu` abre o menu na raiz, e você pode pular direto para qualquer ponto da árvore nomeando-o: `omarchy menu summon appearance.theme` vai direto para o seletor de temas, `omarchy menu toggle system` abre o menu do sistema e o fecha novamente se ele já estiver aberto, e `omarchy menu close` o fecha.

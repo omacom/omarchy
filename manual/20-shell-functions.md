@@ -16,8 +16,8 @@ Omarchy comes with a set of shell functions to simplify common tasks and encapsu
 
 Instant multi-pane development layouts for tmux:
 
-- `tdl [ai]`: Create a Tmux Dev Layout with your editor, an AI agent, and a terminal. Use the agent aliases, like `tdl c` for opencode or `tdl cx` for Claude Code, or pass a second agent to run both, like `tdl c cx`.
-- `tds`: Create a Tmux Dev Square with editor, diff watching (via `hunk diff --watch`), terminal, and opencode.
+- `tdl [ai]`: Create a Tmux Dev Layout with your editor, an AI agent, and a terminal. Use the agent aliases, like `tdl c` for opencode or `tdl cx` for Claude Code, or pass a second agent to run both, like `tdl c cx`. Set a terminal editor like Neovim under _Setup > Defaults > Editor_ to get it in the left pane; Plain opens in its own window.
+- `tds`: Create a Tmux Dev Square with Neovim, diff watching (via `hunk diff --watch`), terminal, and opencode. Install Hunk from _Install > CLI_ and OpenCode from _Install > AI > CLI_ first.
 - `tdlm [ai]`: Create a `tdl` window for every subdirectory in the current directory.
 - `tsl [count] [command]`: Create a swarm of panes tiled in a grid, all running the same command (great for AI agents).
 

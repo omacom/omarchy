@@ -1,21 +1,23 @@
 # Järjestelmän lepotila
 
-Omarchy ottaa keskeytystilan käyttöön oletusarvoisesti ja horrostilan, kun se on määritetty, mutta jos sinulla on koneellasi ongelmia jommankumman kanssa, voit poistaa ne käytöstä.
+Omarchy ottaa keskeytystilan käyttöön oletuksena ja horrostilan, kun se on määritetty, mutta jos sinulla on ongelmia jommankumman kanssa koneellasi, voit kytkeä ne pois päältä.
 
-NVIDIA GB10 -koneilla, kuten DGX Sparkilla ja ASUS Ascent GX10:llä, keskeytystila ja horrostila ovat pois käytöstä, kuten ne ovat NVIDIAn DGX OS:ssä, koska lepotilan ei ole vielä osoitettu toimivan kyseisellä laitteistolla. Sama koskee ASUS Zenbook A16:ta (UX3607OA), jossa keskeytystila ei vielä aseta sirua täysin lepotilaan ja voi jumiutua yön aikana. Keskeytystilan kytkin ja horrostilan määritys eivät koske niitä. Saadaksesi lepotilan takaisin käyttöön poista `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` komennolla `sudo rm`; Keskeytystila palaa sitten valikkoon, ja horrostila voidaan määrittää kuten muilla koneilla. Komennon `sudo omarchy apply hardware --install-user "$USER"` suorittaminen palauttaa tiedoston.
+NVIDIA GB10 -koneilla, kuten DGX Spark ja ASUS Ascent GX10, keskeytystila ja horrostila on kytketty pois päältä, kuten NVIDIA:n DGX OS:ssäkin, koska lepotilan ei ole vielä osoitettu toimivan kyseisellä laitteistolla. Keskeytystilan kytkin ja horrostilan määritys eivät koske niitä. Saat lepotilan takaisin käyttöön poistamalla `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` komennolla `sudo rm`; Keskeytystila palaa silloin valikkoon ja horrostilan voi määrittää kuten muillakin koneilla. Komennon `sudo omarchy apply hardware --install-user "$USER"` suorittaminen palauttaa tiedoston.
 
-### Virtap profiilit
+### Virtaprofiiilit
 
-Kannettavalla tietokoneella Omarchy muistaa virtaprofiilisi erikseen verkkovirtaan kytkettynä ja akulla käytettäessä ja vaihtaa näiden kahden välillä, kun kytket laitteen verkkovirtaan ja irrotat sen. Valmiiksi se tarkoittaa suorituskykyä verkkovirralla ja tasapainotettua tilaa akulla.
+Kannettavalla Omarchy muistaa virtaprofiilisi erikseen verkkovirtaa käytettäessä ja akulla käytettäessä ja vaihtaa näiden kahden välillä, kun kytket tai irrotat virtajohdon. Oletuksena se tarkoittaa suorituskykyä verkkovirralla ja tasapainotettua tilaa akulla.
 
-Näet, mitä koneesi tarjoaa, komennolla `omarchy powerprofiles list`, ja voit asettaa haluamasi profiilin tilalle, jossa parhaillaan olet, komennolla `omarchy powerprofiles set autodetect power-saver`. Asettaaksesi toisen tilan irrottamatta mitään, nimeä se suoraan: `omarchy powerprofiles set battery power-saver`. Minkä tahansa valitsetkin, saat saman takaisin seuraavan kerran, kun olet kyseisessä tilassa.
+Nopein tapa muuttaa sitä on yläpalkin virtapaneeli (`Super + Ctrl + P`), jossa luetellaan koneesi tarjoamat profiilit. Tuettuilla kannettavilla se asettaa myös latausrajan sekä mahdollisuuden ladata akku täyteen 100 %:iin matkoja varten.
 
-### Keskeytystilan kytkeminen päälle ja pois
+Näet, mitä koneesi tarjoaa, komennolla `omarchy powerprofiles list`, ja asetat haluamasi profiilin parhaillaan käyttämällesi tilalle komennolla `omarchy powerprofiles set autodetect power-saver`. Aseta toinen tila irrottamatta mitään nimeämällä se suoraan: `omarchy powerprofiles set battery power-saver`. Minkä tahansa valitsetkin, saat saman takaisin seuraavan kerran, kun olet kyseisessä tilassa.
 
-Kytket keskeytystilan päälle ja pois suorittamalla terminaalista `omarchy toggle suspend`. Se vain näyttää/piilottaa vaihtoehdon kohdan _Järjestelmä_ alla (tai `Super + Esc`), minkä jälkeen näet, toimiiko se järjestelmässäsi johdonmukaisesti. Jos ei toimi, voit piilottaa sen uudelleen samalla komennolla.
+### Keskeytystilan kytkeminen päälle/pois
 
-### Horrostilan kytkeminen päälle ja pois
+Kytket keskeytystilan päälle tai pois suorittamalla `omarchy toggle suspend` päätteessä. Se vain näyttää tai piilottaa vaihtoehdon kohdassa _System_ (tai `Super + Esc`), ja sen jälkeen voit kokeilla, toimiiko se järjestelmässäsi luotettavasti. Jos ei toimi, voit piilottaa sen uudelleen samalla komennolla.
 
-Määrität horrostilan suorittamalla terminaalista `omarchy hibernation setup` (se ei ole saatavilla Apple Silicon -Maceilla). Horrostila luo käynnistysasemallesi fyysisen RAM-muistisi määrän kokoisen /swap-alitaltion, joten varmista, että sinulla on runsaasti vapaata tilaa. 32GB:n koneella tarvitset tälle taltiolle aina yli 32GB vapaata tilaa. Horrostila vaatii myös oletusarvoisen Limine-käynnistyslataimen.
+### Horrostilan kytkeminen päälle/pois
 
-Kun määritys on tehty, näet horrostilavaihtoehdon kohdan _Järjestelmä_ alla (tai `Super + Esc`), minkä jälkeen näet, toimiiko se järjestelmässäsi johdonmukaisesti. Jos ei toimi, voit poistaa sen uudelleen suorittamalla `omarchy hibernation remove`.
+Määrität horrostilan suorittamalla `omarchy hibernation setup` päätteessä (se ei ole käytettävissä Apple Silicon -Maceilla). Horrostila luo käynnistysasemallesi /swap-alitaltion, jonka koko vastaa fyysisen RAM-muistisi määrää, joten varmista, että sinulla on reilusti tilaa vapaana. 32GB koneella tarvitset tälle taltiolle aina 32GB+ vapaata tilaa. Horrostila toimii sekä systemd-bootin että Liminen kanssa, mutta ei silloin, kun [Secure Boot](48-security.md#secure-boot) on käytössä.
+
+Kun se on määritetty, näet horrostila-vaihtoehdon kohdassa _System_ (tai `Super + Esc`), ja sen jälkeen voit kokeilla, toimiiko se järjestelmässäsi luotettavasti. Jos ei toimi, voit poistaa sen uudelleen suorittamalla `omarchy hibernation remove`.

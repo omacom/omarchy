@@ -19,7 +19,9 @@ dir="${1:-${XDG_DOWNLOAD_DIR:-$HOME/Downloads}}"
 # else that shows up meanwhile is somebody else's file. Same filesystem, so
 # handing the finished file over is a rename.
 staging="$dir/.omarchy-taildrop"
-mkdir -p "$staging"
+# Both ordinary downloads and clipboard transfers pass through here.
+mkdir -p -m 700 -- "$staging"
+chmod 700 -- "$staging"
 
 # Take the name by linking to it rather than by looking and then renaming.
 # link(2) refuses an existing name, so nothing can land on the chosen one in
@@ -27,17 +29,18 @@ mkdir -p "$staging"
 # directory, so the link always resolves and unlinking the staged name
 # finishes the move. Prints the name it took.
 claim_path() {
-  local staged="$1" name="${staged##*/}" base ext candidate index=0
+  local staged="$1" destination="${2:-$dir}" name base ext candidate index=0
 
+  name="${staged##*/}"
   base="${name%.*}"
   ext="${name#"$base"}"
   [[ -z $base ]] && { base="$name"; ext=""; }
 
   while (( index < 1000 )); do
     if (( index == 0 )); then
-      candidate="$dir/$name"
+      candidate="$destination/$name"
     else
-      candidate="$dir/$base-$index$ext"
+      candidate="$destination/$base-$index$ext"
     fi
 
     if ln -- "$staged" "$candidate" 2>/dev/null; then
@@ -76,10 +79,49 @@ announce() {
   omarchy-notification-send "${args[@]}" --exec xdg-open "$path" || true
 }
 
+# The sender reserves a UUID-based filename for clipboard transfers. The
+# suffix selects a fixed MIME type, and Taildrop may add a collision suffix.
+deliver_clipboard() {
+  local staged="$1" ext="$2" mime inbox payload description
+  local -a image_args=()
+
+  # Keep unclaimed items recoverable when quiet mode suppresses the toast
+  # or the shell restarts. The action removes the file after copying it.
+  inbox="$dir/Taildrop Clipboard"
+  mkdir -p -m 700 -- "$inbox" || return 1
+  chmod 600 -- "$staged" || return 1
+  payload=$(claim_path "$staged" "$inbox") || return 1
+
+  if [[ $ext == "txt" ]]; then
+    mime="text/plain;charset=utf-8"
+    description=$(python3 -c '
+import sys
+
+with open(sys.argv[1], encoding="utf-8", errors="replace") as payload:
+  text = payload.read(501)
+preview = text[:500].replace("\0", "�")
+print(preview + ("…" if len(text) > 500 else ""), end="")
+' "$payload")
+  else
+    mime="image/$ext"
+    description=$(omarchy-i18n clipboard.receivedImage)
+    image_args=(--image "$payload")
+  fi
+
+  omarchy-notification-send --app-name Taildrop -g 󰒊 -u critical --sticky --transient \
+    "${image_args[@]}" --body-text "$description" "$(omarchy-i18n clipboard.received)" \
+    --action "$(omarchy-i18n clipboard.putOnClipboard)" bash -c \
+    'wl-copy --type "$1" <"$2" && rm -f -- "$2"' clipboard --with "$mime" "$payload" || true
+}
+
 deliver() {
   local staged target
 
   while IFS= read -r -d '' staged; do
+    if [[ -f $staged && ! -L $staged && ${staged##*/} =~ ^omarchy-clipboard-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(\ \([0-9]+\))?\.(txt|png|jpeg|webp|gif|bmp|tiff)$ ]]; then
+      deliver_clipboard "$staged" "${BASH_REMATCH[3]}" || true
+      continue
+    fi
     target=$(claim_path "$staged") || continue
     announce "$target"
   done < <(find "$staging" -mindepth 1 -maxdepth 1 -print0)

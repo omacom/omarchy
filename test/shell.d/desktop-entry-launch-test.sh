@@ -74,6 +74,7 @@ assert_detached_installer_launch() {
 assert_detached_installer_launch omarchy-install-editor-emacs emacsclient
 assert_detached_installer_launch omarchy-install-editor-vscode code
 assert_detached_installer_launch omarchy-install-editor-zed dev.zed.Zed
+assert_detached_installer_launch omarchy-install-gaming-epic epic-games-launcher
 assert_detached_installer_launch omarchy-install-gaming-heroic heroic
 assert_detached_installer_launch omarchy-install-gaming-steam steam
 
@@ -239,3 +240,29 @@ grep -Fxq 'pkg:alpha; echo PWNED' "$OMARCHY_TEST_LOG" ||
 wait_for_launch 'launch:uwsm-app -- gtk-launch Disk Usage' ||
   fail "install-and-launch launches after installing a hostile package list" "$(<"$OMARCHY_TEST_LOG")"
 pass "install-and-launch does not run extra commands from a package list"
+
+# omarchy-install-gaming-epic seeds minimizeToTray=false without overwriting
+# an existing user choice, and merges through a symlinked settings file.
+epic_settings="$test_home/.local/share/com.epicgames.eglv2/settings/app-settings.json"
+[[ $(jq -c '.minimizeToTray' "$epic_settings") == "false" ]] ||
+  fail "omarchy-install-gaming-epic disables minimizeToTray by default" "$(cat "$epic_settings" 2>/dev/null || true)"
+
+mkdir -p "$test_tmp/epic-theirs/.local/share/com.epicgames.eglv2/settings" \
+  "$test_tmp/epic-linked/.local/share/com.epicgames.eglv2/settings" \
+  "$test_tmp/epic-linked/dotfiles"
+printf '{"defaultInstallDir": "/games", "minimizeToTray": true}\n' >"$test_tmp/epic-theirs/.local/share/com.epicgames.eglv2/settings/app-settings.json"
+printf '{"defaultInstallDir": "/games"}\n' >"$test_tmp/epic-linked/dotfiles/epic-settings.json"
+ln -s "$test_tmp/epic-linked/dotfiles/epic-settings.json" "$test_tmp/epic-linked/.local/share/com.epicgames.eglv2/settings/app-settings.json"
+
+for home in "$test_tmp/epic-theirs" "$test_tmp/epic-linked"; do
+  : >"$OMARCHY_TEST_LOG"
+  HOME="$home" bash "$ROOT/bin/omarchy-install-gaming-epic"
+  wait_for_launch "launch:uwsm-app -- gtk-launch epic-games-launcher" ||
+    fail "omarchy-install-gaming-epic launches after updating settings in $home"
+done
+
+[[ $(jq -c '[.defaultInstallDir, .minimizeToTray]' "$test_tmp/epic-theirs/.local/share/com.epicgames.eglv2/settings/app-settings.json") == '["/games",true]' ]] ||
+  fail "omarchy-install-gaming-epic keeps a user's own minimizeToTray choice"
+[[ -L $test_tmp/epic-linked/.local/share/com.epicgames.eglv2/settings/app-settings.json && $(jq -c '[.defaultInstallDir, .minimizeToTray]' "$test_tmp/epic-linked/dotfiles/epic-settings.json") == '["/games",false]' ]] ||
+  fail "omarchy-install-gaming-epic merges defaults through a symlinked settings file"
+pass "omarchy-install-gaming-epic disables minimizeToTray by default without overwriting user choices"

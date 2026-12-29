@@ -44,6 +44,7 @@ alias ...='cd ../..'
 alias ....='cd ../../..'
 
 # Tools
+alias o='omarchy'
 alias a='omarchy-agent --inline'
 alias c='opencode --auto'
 alias cx='printf "\033[2J\033[3J\033[H" && claude --permission-mode auto'

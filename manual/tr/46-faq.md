@@ -2,23 +2,11 @@
 
 ### Klavye düzenleri arasında nasıl geçiş yaparım?
 
-`~/.config/hypr/input.lua` dosyanızı düzenleyin ve `Left Alt + Right Alt` ile düzenler arasında geçiş yapmak için bunu ekleyin:
+Omarchy menüsünde _Kurulum > Klavye > Klavye Girişleri_ altında istediğiniz düzenleri seçin, ardından aralarında geçiş yapmak için `Super + I` tuşlarına, geriye gitmek için `Super + Shift + I` tuşlarına basın. Birden fazla düzeniniz olduğunda çubuk geçerli düzeninizi gösterir ve tıklayarak da geçiş yapabilirsiniz. Daha fazlası için [Klavye, Fare, İzleme Paneli](34-keyboard-mouse-trackpad.md) bölümüne bakın.
 
-```
-hl.config({
-  input = {
-    -- Use multiple keyboard layouts and switch between them with Left Alt + Right Alt
-    kb_layout = "us,fr",
-    kb_options = "omarchy:shift_caps_compose,grp:alts_toggle",
-  },
-})
-```
+### Saat biçimini 12 saat olarak nasıl değiştiririm?
 
-Birden fazla düzen yapılandırdığınızda çubuk geçerli klavye düzeninizi otomatik olarak gösterir (ve geçiş yapmak için üzerine de tıklayabilirsiniz).
-
-### Saat biçimini 12 saatlik biçime nasıl değiştiririm?
-
-12 saatlik biçimler de dahil olmak üzere yaygın biçimler arasında geçiş yapmak için çubuktaki saate sağ tıklayın. Biçimi doğrudan da ayarlayabilirsiniz:
+12 saat biçimleri de dahil olmak üzere yaygın biçimler arasında geçiş yapmak için çubuktaki saate sağ tıklayın. Biçimi doğrudan da ayarlayabilirsiniz:
 
 ```
 omarchy bar set omarchy.clock format "dddd h:mm AP"
@@ -28,29 +16,29 @@ Bu, Pazar 10:55 AM olarak görüntülenir.
 
 ### Saat dilimimi nasıl değiştiririm?
 
-Omarchy menüsünde _Setup > Region > Timezone_ seçeneğini çalıştırın ve listeden seçiminizi yapın. Saat dilimi doğruysa ancak saatin kendisi kaymışsa, _Update > Time_ zaman senkronizasyonunu sizin için yeniden başlatır.
+Omarchy menüsünde _Kurulum > Bölge > Saat Dilimi_ öğesini çalıştırın ve listeden seçin. Saat dilimi doğru ama saatin kendisi kaymışsa, _Güncelle > Saat_ saat senkronizasyonunu sizin için yeniden başlatır.
 
 ### DNS'imi nasıl değiştiririm, Wi-Fi'ımı nasıl paylaşırım veya bağlantı hızımı nasıl kontrol ederim?
 
-Bunların hepsi [ağ](35-networking.md) bölümünde yer alır.
+Bunların hepsi [ağ bağlantısı](35-networking.md) bölümünde yer alır.
 
 ### Diskimin ne kadar hızlı olduğunu nasıl kontrol ederim?
 
-_Trigger > Speed Test > Disk Speed Test_, sürücünüzdeki canlı okuma ve yazma hızını ölçer veya terminalden `omarchy disk speedtest` kullanabilirsiniz.
+_Tetikleyici > Hız Testi > Disk Hız Testi_ sürücünüzde canlı okuma ve yazma hızını ölçer, ya da terminalden `omarchy disk speedtest`.
 
 ### Yazıcı nasıl eklerim?
 
-Yazdırma, kutudan çıktığı gibi kurulu ve çalışır durumdadır ve her yazıcıyı uygulama başlatıcıdaki (`Super + Alt + Space`) _Print Settings_ üzerinden kendiniz eklersiniz.
+Yazdırma kutudan çıkar çıkmaz kuruludur ve çalışır; her yazıcıyı uygulama başlatıcıdaki (`Super + Alt + Space`) _Yazdırma Ayarları_ bölümünden kendiniz eklersiniz.
 
-_Add_ seçeneğini seçin ve araması için bir süre bekleyin: USB üzerinden bağlanan bir yazıcı ve çoğu ağ yazıcısı sizin için bulunur. Sizinki listede yoksa, _Network Printer > Internet Printing Protocol (ipp)_ seçeneğini seçin ve adresini girin — yazıcının kendi ekranı veya web sayfası bunun ne olduğunu size söyler, genellikle `ipp/print` kuyruğuyla birlikte `192.168.1.50` gibi bir şeydir. _Forward_ ardından bir sürücü sunar; burada modern bir yazıcı sürücüsüz _IPP Everywhere_ profiliyle en iyi şekilde çalışırken, daha eski bir yazıcı modelin kendi sürücüsünü ister.
+_Ekle_ öğesini seçin ve araması için biraz zaman tanıyın: USB üzerinden bağlanmış bir yazıcı ve çoğu ağ yazıcısı sizin için bulunur. Sizinki listede yoksa, _Ağ Yazıcısı > Internet Printing Protocol (ipp)_ öğesini seçin ve adresini girin — yazıcının kendi ekranı veya web sayfası bunun ne olduğunu size söyler; genellikle kuyruğu `ipp/print` olan `192.168.1.50` gibi bir şeydir. Ardından _İleri_ bir sürücü sunar; burada modern bir yazıcı sürücüsüz _IPP Everywhere_ profiliyle en iyi şekilde çalışır, daha eski bir yazıcı ise modelin kendi sürücüsünü ister.
 
-Hangi yazıcıya uygulamalarınızın ilk olarak ulaşacağını seçmek için bir yazıcıya sağ tıklayıp _Set as Default_ seçeneğini, kağıt boyutunu, çift taraflı yazdırmayı ve kaliteyi ayarlamak için ise _Properties_ seçeneğini seçin.
+Bir yazıcıya sağ tıklayın ve uygulamalarınızın önce hangisine ulaşacağını seçmek için _Varsayılan Olarak Ayarla_ öğesini, kağıt boyutu, çift taraflı ve kaliteyi ayarlamak için _Özellikler_ öğesini seçin.
 
-Ağdaki yazıcıların eklenmeden göründüğü otomatik keşif, yeniden düzenlenirken geçici olarak kapatılmıştır; bu yüzden yukarıdaki ilk adım otomatik değil, sizin yapmanız gereken bir adımdır. Bir PDF dosyasına yazdırmak, hiç yazıcı olmadan da çalışır.
+Ağdaki yazıcıların eklenmeden göründüğü otomatik keşif, yeniden çalışılırken geçici olarak kapatıldı; bu yüzden yukarıdaki ilk adım otomatik değil sizin adımınızdır. Herhangi bir yazıcı olmadan bir PDF dosyasına yazdırmak çalışır.
 
 ### Ekran görüntülerinin veya ekran kayıtlarının kaydedildiği yeri nasıl değiştiririm?
 
-Kaydedilen ekran görüntüleri varsayılan olarak `~/Pictures/Screenshots` konumuna gider. Başka bir dizin kullanmak için bunu `~/.config/uwsm/env.d/` altındaki bir dosyaya (örneğin `~/.config/uwsm/env.d/capture`) ekleyin:
+Kaydedilen ekran görüntüleri varsayılan olarak `~/Pictures/Screenshots` konumuna gider. Başka bir dizin kullanmak için, `~/.config/uwsm/env.d/` altında bir dosyaya (örneğin `~/.config/uwsm/env.d/capture`) şunu ekleyin:
 
 ```
 export OMASNAP_SCREENSHOT_DIR="$HOME/Pictures/Captures"
@@ -58,24 +46,24 @@ export OMASNAP_SCREENSHOT_DIR="$HOME/Pictures/Captures"
 
 Aynısını ekran kayıtları için `OMARCHY_SCREENRECORD_DIR` kullanarak da yapabilirsiniz.
 
-Omasnap, ekran görüntüsü dizinini otomatik olarak oluşturur. Ekran kaydı dizinini kendiniz oluşturun, ardından ortam değişikliklerinden herhangi birinin geçerli olması için Omarchy'yi yeniden başlatın.
+Omasnap ekran görüntüsü dizinini otomatik olarak oluşturur. Ekran kaydı dizinini kendiniz oluşturun, ardından her iki ortam değişikliğinin de etkili olması için Omarchy'yi yeniden başlatın.
 
-### Apple Studio Display'de hoparlörleri ve web kamerasını nasıl çalıştırırım?
+### Apple Studio Display'de hoparlörleri + web kamerasını nasıl çalıştırırım?
 
-USB C'yi takmanızın her şeyin çalışması için yeterli olacağını düşünürsünüz, ancak ne yazık ki durum böyle değil. Güvenilir şekilde çalışmasını sağlamak için bulduğum çözüm, [WJESOG DisplayPort + USB-A => USB-C kablosunu](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/) kullanmak. Ardından hoparlörler ve web kamerası sorunsuz çalışıyor.
+Hepsinin sadece USB C takınca çalışacağını düşünürsünüz ama maalesef durum öyle değil. Güvenilir şekilde çalışmasını sağlamak için bulduğum çözüm [WJESOG DisplayPort + USB-A => USB-C kablosunu](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/) kullanmaktır. Sonra hoparlörler ve web kamerası sorunsuz çalışır.
 
-Omarchy'de Apple Display'ler (hem Studio hem de XDR) için normal klavye parlaklık düğmelerini kullanarak yerleşik parlaklık kontrolüne sahip olduğunuzu unutmayın.
+Omarchy'de Apple Ekranlar (hem Studio hem de XDR) için normal klavye parlaklık düğmelerini kullanarak yerleşik parlaklık kontrolünüz olduğunu unutmayın.
 
-### Tüm fazladan yazılımlardan nasıl kurtulurum?
+### Tüm ekstra yazılımlardan nasıl kurtulurum?
 
-Obsidian veya LibreOffice gibi programları ya da önceden yüklenmiş diğer şeylerden herhangi birini istemiyorsanız, bunları çok kolay bir şekilde kaldırabilirsiniz.
+Obsidian veya LibreOffice gibi programları ya da önceden kurulmuş diğer şeyleri istemiyorsanız, bunları çok kolay kaldırabilirsiniz.
 
-Yüklü olan her paketi görmek için _Remove > Package_ seçeneğini çalıştırın. Ardından tab ile kaldırmak istediğiniz herhangi bir paketi seçebilir ve return ile seçtiğiniz her şeyi kaldırmaya başlayabilirsiniz.
+Kurulu her paketi görmek için _Kaldır > Paket_ öğesini çalıştırın. Ardından tab ile kaldırmak istediğiniz herhangi bir paketi seçebilir ve return ile seçtiğiniz her şeyi kaldırmaya başlayabilirsiniz.
 
-Ayrıca istemediğiniz önceden yüklenmiş web uygulamalarından herhangi birini kaldırmak için Omarchy menüsünden _Remove > Web App_ seçeneğini kullanabilirsiniz.
+Ve istemediğiniz önceden kurulmuş web uygulamalarını kaldırmak için Omarchy menüsünden _Kaldır > Web Uygulaması_ öğesini kullanabilirsiniz.
 
-Veya önceden yüklenmiş tüm ekstraları — web uygulamaları, TUI'ler ve isteğe bağlı uygulamalar — tek seferde süpürmek için _Remove > Preinstalls_ seçeneğini çalıştırın. Bunları başlatan kısayol tuşları da onlarla birlikte gider, böylece `~/.config/hypr/bindings.lua` içinde kendi kısayollarınızla dolduracağınız temiz bir bağlama sayfasıyla baş başa kalırsınız.
+Veya önceden kurulmuş tüm ekstraları — web uygulamaları, TUI'ler ve isteğe bağlı uygulamalar — tek seferde süpürmek için _Kaldır > Önceden Kurulanlar_ öğesini çalıştırın. Onları başlatan kısayol tuşları da onlarla birlikte gider, böylece `~/.config/hypr/bindings.lua` içinde kendi kısayollarınızla dolduracağınız temiz bir sayfa kalır.
 
 ---
 
-Hatalar ve bozuk şeyler için [Sorun Giderme bölümüne](45-troubleshooting.md) bakın.
+Hatalar ve bozuk parçalar için [Sorun Giderme bölümüne](45-troubleshooting.md) bakın.

@@ -104,7 +104,7 @@ done
 pass "the old platform names compose the same sets"
 
 # Base packages that only x86_64 builds stay out of every aarch64 set.
-for platform in aarch64-apple aarch64 x86; do
+for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-gb10; do
   defaults=$(OMARCHY_PATH="$ROOT" omarchy-pkg-defaults "$platform")
   while read -r name; do
     [[ -n $name && $name != \#* ]] || continue
@@ -199,3 +199,14 @@ if PATH="$failing_bin:$work/stubs:$ROOT/bin:$PATH" omarchy-reinstall-pkgs >/dev/
 fi
 ! grep -q -- '--needed' "$STUB_LOG" || fail "reinstall installs nothing when the platform cannot be told" "$(cat "$STUB_LOG")"
 pass "omarchy-reinstall-pkgs stops when the platform cannot be told"
+
+# Optional mirror lists stay free of duplicates and do not overlap base or each other.
+other=$(names "$ROOT/install/omarchy-other.packages")
+other_aarch64=$(names "$ROOT/install/omarchy-other-aarch64.packages")
+[[ -z $(sort <<<"$other" | uniq -d) ]] || fail "omarchy-other.packages has no duplicate entries" "$(sort <<<"$other" | uniq -d)"
+[[ -z $(sort <<<"$other_aarch64" | uniq -d) ]] || fail "omarchy-other-aarch64.packages has no duplicate entries" "$(sort <<<"$other_aarch64" | uniq -d)"
+overlap_base=$(comm -12 <(sort <<<"$base") <(sort <<<"$other"))
+[[ -z $overlap_base ]] || fail "omarchy-other.packages does not duplicate omarchy-base.packages" "$overlap_base"
+overlap_other=$(comm -12 <(sort <<<"$other") <(sort <<<"$other_aarch64"))
+[[ -z $overlap_other ]] || fail "omarchy-other.packages and omarchy-other-aarch64.packages do not overlap" "$overlap_other"
+pass "optional mirror lists have no duplicates or overlap with base or each other"

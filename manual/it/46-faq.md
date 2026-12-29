@@ -2,21 +2,9 @@
 
 ### Come passo da un layout di tastiera all'altro?
 
-Modifica il tuo file `~/.config/hypr/input.lua` e aggiungi questo per passare da un layout all'altro con `Left Alt + Right Alt`:
+Scegli i layout che vuoi in _Setup > Keyboard > Keyboard Inputs_ nel menu di Omarchy, poi premi `Super + I` per scorrerli in avanti e `Super + Shift + I` per tornare indietro. La barra mostra il layout attuale quando ne hai più di uno, e puoi anche farci clic sopra per cambiarlo. Vedi [Tastiera, mouse, trackpad](34-keyboard-mouse-trackpad.md) per saperne di più.
 
-```
-hl.config({
-  input = {
-    -- Use multiple keyboard layouts and switch between them with Left Alt + Right Alt
-    kb_layout = "us,fr",
-    kb_options = "omarchy:shift_caps_compose,grp:alts_toggle",
-  },
-})
-```
-
-La barra mostrerà automaticamente il tuo layout di tastiera corrente una volta configurati più layout (e puoi anche farci clic sopra per cambiarlo).
-
-### Come cambio il formato dell'orologio in 12 ore?
+### Come imposto il formato dell'orologio a 12 ore?
 
 Fai clic con il pulsante destro sull'orologio nella barra per scorrere i formati più comuni, inclusi quelli a 12 ore. Puoi anche impostare il formato direttamente:
 
@@ -24,33 +12,33 @@ Fai clic con il pulsante destro sull'orologio nella barra per scorrere i formati
 omarchy bar set omarchy.clock format "dddd h:mm AP"
 ```
 
-Questo mostrerà Domenica 10:55 AM.
+Verrà visualizzato domenica 10:55 AM.
 
 ### Come cambio il mio fuso orario?
 
-Avvia _Configurazione > Regione > Fuso orario_ nel menu Omarchy e scegli dall'elenco. Se il fuso orario è giusto ma l'orologio stesso è andato fuori sincrono, _Aggiorna > Ora_ riavvia per te la sincronizzazione dell'ora.
+Avvia _Setup > Region > Timezone_ nel menu di Omarchy e scegli dall'elenco. Se il fuso orario è giusto ma l'orologio stesso è sfasato, _Update > Time_ riavvia per te la sincronizzazione dell'ora.
 
 ### Come cambio il mio DNS, condivido il mio Wi-Fi o controllo la velocità della mia connessione?
 
-Si trovano tutte in [rete](35-networking.md).
+Si trova tutto in [rete](35-networking.md).
 
 ### Come controllo quanto è veloce il mio disco?
 
-_Attiva > Test di velocità > Test di velocità del disco_ misura in tempo reale la velocità di lettura e scrittura sul tuo disco, oppure `omarchy disk speedtest` dal terminale.
+_Trigger > Speed Test > Disk Speed Test_ misura in tempo reale la velocità di lettura e scrittura del tuo disco, oppure usa `omarchy disk speedtest` dal terminale.
 
 ### Come aggiungo una stampante?
 
-La stampa è configurata e attiva già da subito, e aggiungi tu stesso ogni stampante dalle _Impostazioni di stampa_ nell'avviatore di app (`Super + Alt + Space`).
+La stampa è già configurata e attiva fin da subito, e ogni stampante la aggiungi tu da _Print Settings_ nel launcher delle applicazioni (`Super + Alt + Space`).
 
-Scegli _Aggiungi_ e dagli un momento per cercare: una stampante collegata via USB e la maggior parte delle stampanti di rete vengono trovate per te. Se la tua non è nell'elenco, scegli _Stampante di rete > Internet Printing Protocol (ipp)_ e inserisci il suo indirizzo — il display della stampante stessa o la sua pagina web ti diranno qual è, di solito qualcosa come `192.168.1.50` con una coda `ipp/print`. _Avanti_ ti offre poi un driver, in cui una stampante moderna funziona al meglio con il profilo senza driver _IPP Everywhere_ e una più vecchia vuole il driver del suo modello.
+Scegli _Add_ e dagli un attimo per cercare: una stampante collegata via USB e la maggior parte delle stampanti di rete vengono trovate per te. Se la tua non è nell'elenco, scegli _Network Printer > Internet Printing Protocol (ipp)_ e inserisci il suo indirizzo: il display della stampante stessa o la sua pagina web ti diranno qual è, di solito qualcosa come `192.168.1.50` con una coda `ipp/print`. _Forward_ ti propone poi un driver: una stampante moderna funziona meglio con il profilo senza driver _IPP Everywhere_, mentre una più vecchia vuole il driver specifico del modello.
 
-Fai clic con il pulsante destro su una stampante e scegli _Imposta come predefinita_ per scegliere quale le tue app devono raggiungere per prima, e _Proprietà_ per impostare formato carta, fronte-retro e qualità.
+Fai clic con il pulsante destro su una stampante e scegli _Set as Default_ per stabilire quale devono usare per prima le tue applicazioni, e _Properties_ per impostare formato della carta, duplex e qualità.
 
-La scoperta automatica, in cui le stampanti sulla rete compaiono senza essere aggiunte, è temporaneamente disattivata mentre viene ripensata, ed è per questo che il primo passo sopra spetta a te invece di essere automatico. Stampare su un file PDF funziona anche senza alcuna stampante.
+La rilevazione automatica, con cui le stampanti in rete compaiono senza essere aggiunte, è temporaneamente disattivata mentre viene rielaborata: ecco perché il primo passaggio qui sopra tocca a te invece di essere automatico. Stampare su un file PDF funziona anche senza alcuna stampante.
 
-### Come cambio dove vengono salvati gli screenshot o le registrazioni dello schermo?
+### Come cambio dove vengono salvati screenshot e registrazioni dello schermo?
 
-Gli screenshot salvati vanno in `~/Pictures/Screenshots` per impostazione predefinita. Per usare un'altra directory, aggiungi questo a un file sotto `~/.config/uwsm/env.d/` (come `~/.config/uwsm/env.d/capture`):
+Gli screenshot salvati vanno per impostazione predefinita in `~/Pictures/Screenshots`. Per usare un'altra directory, aggiungi questo a un file sotto `~/.config/uwsm/env.d/` (come `~/.config/uwsm/env.d/capture`):
 
 ```
 export OMASNAP_SCREENSHOT_DIR="$HOME/Pictures/Captures"
@@ -58,24 +46,24 @@ export OMASNAP_SCREENSHOT_DIR="$HOME/Pictures/Captures"
 
 Puoi fare lo stesso per le registrazioni dello schermo usando `OMARCHY_SCREENRECORD_DIR`.
 
-Omasnap crea automaticamente la sua directory per gli screenshot. Crea tu stesso la directory per le registrazioni dello schermo, poi riavvia Omarchy perché qualsiasi modifica all'ambiente abbia effetto.
+Omasnap crea automaticamente la sua directory per gli screenshot. La directory per le registrazioni dello schermo creala tu, poi riavvia Omarchy perché l'una o l'altra modifica all'ambiente abbia effetto.
 
-### Come faccio a far funzionare altoparlanti + webcam sul mio Apple Studio Display?
+### Come faccio funzionare altoparlanti e webcam sul mio Apple Studio Display?
 
-Verrebbe da pensare che dovrebbe funzionare tutto semplicemente collegando l'USB C, ma purtroppo non è così. La soluzione che ho trovato per farlo funzionare in modo affidabile è usare [il cavo WJESOG DisplayPort + USB-A => USB-C](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/). Poi altoparlanti e webcam funzionano alla perfezione.
+Verrebbe da pensare che tutto debba funzionare semplicemente collegando l'USB C, ma purtroppo non è così. La soluzione che ho trovato per farlo funzionare in modo affidabile è usare [il cavo WJESOG DisplayPort + USB-A => USB-C](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/). A quel punto altoparlanti e webcam funzionano a meraviglia.
 
-Ricorda che in Omarchy hai il controllo integrato della luminosità per gli Apple Display (sia Studio che XDR) usando i normali tasti di luminosità della tastiera.
+Ricorda che in Omarchy hai il controllo della luminosità integrato per i display Apple (sia Studio sia XDR) usando i normali tasti di luminosità sulla tastiera.
 
-### Come mi libero di tutto il software extra?
+### Come mi libero di tutto il software in più?
 
 Se non vuoi programmi come Obsidian o LibreOffice o qualsiasi altra roba preinstallata, puoi rimuoverla molto facilmente.
 
-Avvia _Rimuovi > Pacchetto_ per vedere ogni pacchetto installato. Poi puoi selezionare con tab qualsiasi pacchetto che vuoi rimuovere e iniziare a rimuovere tutto ciò che hai selezionato con return.
+Avvia _Remove > Package_ per vedere tutti i pacchetti installati. Poi puoi selezionare con tab qualsiasi pacchetto tu voglia rimuovere e avviare la rimozione di tutto ciò che hai selezionato con return.
 
-E puoi usare _Rimuovi > Web App_ dal menu Omarchy per rimuovere qualsiasi web app preinstallata che non vuoi.
+E puoi usare _Remove > Web App_ dal menu di Omarchy per rimuovere qualsiasi web app preinstallata che non vuoi.
 
-Oppure avvia _Rimuovi > Preinstallati_ per spazzare via in un colpo solo tutti gli extra preinstallati — web app, TUI e applicazioni opzionali. Le scorciatoie che le lanciavano spariscono con loro, così ti resta una lavagna pulita di associazioni da riempire con le tue in `~/.config/hypr/bindings.lua`.
+Oppure avvia _Remove > Preinstalls_ per eliminare in un colpo solo tutti gli extra preinstallati: web app, TUI e applicazioni facoltative. Le scorciatoie che le avviavano spariscono insieme a loro, così ti resta una lavagna pulita di associazioni da riempire con le tue in `~/.config/hypr/bindings.lua`.
 
 ---
 
-Per errori e parti rotte, vedi [la sezione Risoluzione dei problemi](45-troubleshooting.md).
+Per errori e cose che non funzionano, vedi [la sezione Risoluzione dei problemi](45-troubleshooting.md).

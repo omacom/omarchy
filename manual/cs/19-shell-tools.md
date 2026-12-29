@@ -1,61 +1,61 @@
 # Nástroje shellu
 
-Kromě standardních nástrojů Linuxu je Omarchy dodávána také s řadou vylepšených nástrojů shellu. Tady jsou ty klíčové.
+Kromě standardních linuxových nástrojů Omarchy obsahuje také řadu vylepšených nástrojů shellu. Tady jsou ty hlavní.
 
 ## fzf
 
-[fzf](https://junegunn.github.io/fzf/) vám poskytuje fuzzy vyhledávání souborů prostřednictvím aliasu `ff`. Přejděte do libovolného adresáře, zadejte `ff` a budete moci fuzzy vyhledáváním dojít k libovolnému souboru v tomto stromu a zároveň na pravé straně uvidíte náhled souborů, mezi nimiž zužujete výběr.
+[fzf](https://junegunn.github.io/fzf/) vám umožní fuzzy vyhledávání souborů pomocí aliasu `ff`. Přejděte do libovolného adresáře, napište `ff` a budete moci fuzzy vyhledáváním najít jakýkoli soubor v daném stromu, přičemž na pravé straně uvidíte náhled souborů, na které zužujete výběr.
 
-Pomocí `Ctrl + R` můžete využít fzf k fuzzy vyhledávání v historii příkazů.
+Pomocí `Ctrl + R` můžete fzf použít k fuzzy vyhledávání v historii příkazů.
 
-Tento nástroj používá také Neovim, když zadáte `Space Space`.
+Neovim má stejný typ fuzzy vyhledávače souborů vestavěný na `Space Space`.
 
-Úplnou příručku najdete prostřednictvím příkazu `man fzf`.
+Úplný manuál najdete pomocí `man fzf`.
 
 ## Zoxide
 
-[Zoxide](https://github.com/ajeetdsouza/zoxide) je náhradou za cd. Pamatuje si adresáře, ve kterých jste byli, takže příště do nich můžete snáze přejít. Řekněme, že jednou provedete příkaz `cd ~/.config/omarchy`. Příště můžete jednoduše provést `cd omarchy` (nebo dokonce jen `cd oma`) a Zoxide vás tam přímo přesune.
+[Zoxide](https://github.com/ajeetdsouza/zoxide) je náhrada za cd. Pamatuje si adresáře, ve kterých jste byli, takže se do nich příště můžete snadněji vrátit. Řekněme, že jednou zadáte `cd ~/.config/omarchy`. Příště už můžete zadat jen `cd omarchy` (nebo dokonce jen `cd oma`) a Zoxide vás vezme rovnou tam.
 
-Úplnou příručku najdete prostřednictvím příkazu `man zoxide`.
+Úplný manuál najdete pomocí `man zoxide`.
 
 ## ripgrep
 
-[ripgrep](https://github.com/BurntSushi/ripgrep) prohledává obsah souborů pomocí příkazu `rg <pattern> <path>`, například `rg Controller app/` vyhledá všechny výskyty slova `Controller` v adresáři app.
+[ripgrep](https://github.com/BurntSushi/ripgrep) prohledává obsah souborů pomocí `rg <pattern> <path>`, například `rg Controller app/` najde všechny zmínky o `Controller` v adresáři app.
 
-Tento nástroj používá také Neovim, když zadáte `Space S G`.
+Tento nástroj používá také Neovim, když napíšete `Space S G`.
 
-Úplnou příručku najdete prostřednictvím příkazu `man rg`.
+Úplný manuál najdete pomocí `man rg`.
 
 ## eza
 
-[eza](https://eza.rocks/) je náhradou za ls. Poskytuje výpisy adresářů s více informacemi, barvami a ikonami. Ve výchozím nastavení je eza aliasováno jako ls. Můžete také použít příkaz `lt` k získání výpisu dvou úrovní vnoření. Příkaz `lsa` vám poskytne výpis včetně skrytých souborů. A `lta` vnořený výpis se skrytými soubory.
+[eza](https://eza.rocks/) je náhrada za ls. Poskytuje vám výpisy adresářů s větším množstvím informací, barvami a ikonami. Ve výchozím nastavení je eza nastavena jako alias pro ls. Pomocí `lt` také získáte výpis dvou úrovní vnoření. `lsa` vám poskytne výpis včetně skrytých souborů. A `lta` vnořený výpis se skrytými soubory.
 
-Úplnou příručku najdete prostřednictvím příkazu `man eza`.
+Úplný manuál najdete pomocí `man eza`.
 
 ## fd
 
-[fd](https://github.com/sharkdp/fd) je snadněji použitelná náhrada za příkaz `find`. Příkaz `fd person.rb` použijte k vyhledání souboru s názvem `person.rb` v aktuálním stromu. Příkaz `fd person.rb /` prohledá celý souborový systém. Příkaz `fd person.rb / -H` prohledá celý souborový systém včetně skrytých adresářů.
+[fd](https://github.com/sharkdp/fd) je snáze použitelná náhrada za `find`. Pomocí `fd person.rb` najdete soubor s názvem `person.rb` v aktuálním stromu. `fd person.rb /` prohledá celý souborový systém. `fd person.rb / -H` prohledá celý souborový systém včetně skrytých adresářů.
 
-Úplnou příručku najdete prostřednictvím příkazu `man fd`.
+Úplný manuál najdete pomocí `man fd`.
 
 ## bat
 
-[bat](https://github.com/sharkdp/bat) je `cat` se zvýrazněním syntaxe, čísly řádků a stránkováním. Spusťte příkaz `bat somefile.rb` a uvidíte, proč je těžké se vrátit zpět. Nenápadně pro vás pracuje i jinde: barví vaše manuálové stránky a vykresluje náhledy v příkazu `ff`.
+[bat](https://github.com/sharkdp/bat) je `cat` se zvýrazňováním syntaxe, čísly řádků a stránkováním. Spusťte `bat somefile.rb` a uvidíte, proč je těžké se vracet zpět. Tiše za vás také odvádí práci jinde: je to to, co barví vaše manuálové stránky, a to, co vykresluje náhledy v `ff`.
 
-Úplnou příručku najdete prostřednictvím příkazu `man bat`.
+Úplný manuál najdete pomocí `man bat`.
 
 ## tldr
 
-[tldr](https://tldr.sh/) je protilék na manuálové stránky, které začínají třemi obrazovkami historie, než vám ukážou jediný příklad. Příkaz `tldr tar` vám poskytne tu hrstku způsobů spuštění, které jste skutečně chtěli.
+[tldr](https://tldr.sh/) je lék na manuálové stránky, které začínají třemi obrazovkami historie, než vám ukážou jediný příklad. `tldr tar` vám poskytne tu hrstku použití, která jste ve skutečnosti chtěli.
 
 ## yt-dlp
 
-[yt-dlp](https://github.com/yt-dlp/yt-dlp) stahuje videa z YouTube a stovek dalších webů. Příkaz `yt-dlp <url>` stáhne nejlepší dostupnou kvalitu do aktuálního adresáře.
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) stahuje video z YouTube a stovek dalších webů. `yt-dlp <url>` stáhne nejlepší dostupnou kvalitu do aktuálního adresáře.
 
-Úplnou příručku najdete prostřednictvím příkazu `man yt-dlp`.
+Úplný manuál najdete pomocí `man yt-dlp`.
 
 ## try
 
-[try](https://github.com/tobi/try) usnadňuje správu programovacích experimentů pomocí adresářů s datovým razítkem. Všechny experimenty žijí v adresáři `~/Work/tries` a můžete k nim přistupovat prostřednictvím příkazu `try`.
+[try](https://github.com/tobi/try) usnadňuje správu programovacích experimentů v adresářích označených datem. Všechny experimenty žijí v `~/Work/tries` a můžete k nim přistupovat pomocí `try`.
 
-Omarchy nepřidává adresář `bin/` projektu do proměnné `PATH` automaticky. Důvěryhodné nástroje místní pro projekt spouštějte explicitní relativní cestou, například `bin/rails` nebo `./bin/dev`.
+Omarchy nepřidává adresář `bin/` projektu do `PATH` automaticky. Důvěryhodné nástroje lokální pro projekt spouštějte s explicitní relativní cestou, například `bin/rails` nebo `./bin/dev`.

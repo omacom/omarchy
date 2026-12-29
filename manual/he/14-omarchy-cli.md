@@ -1,8 +1,8 @@
 # Omarchy CLI
 
-בדרך כלל שולטים ב-Omarchy באמצעות מקשי הקיצור והתפריט של Omarchy (`Super + Space`). אבל אפשר גם לשלוט בה באמצעות ה-CLI של `omarchy`. זה מועיל במיוחד כשיש לך סוכן AI שעובד איתך על התאמה אישית או על הגדרות.
+בדרך כלל שולטים ב-Omarchy באמצעות מקשי הקיצור ובאמצעות תפריט Omarchy (`Super + Space`). אבל אפשר לשלוט בה גם באמצעות ה-CLI של `omarchy`. זה מועיל במיוחד כשסוכן AI עובד איתך על התאמה אישית או על תצורה.
 
-ל-CLI יש גישה לכל כלי העבודה הפנימיים שמשמשים גם דרך התפריט וגם בדרכים אחרות. אפשר לראות את כל מה שזמין על ידי הרצת `omarchy` במסוף.
+ל-CLI יש גישה לכל הכלים הפנימיים שמשתמשים בהם גם דרך התפריט וגם בדרכים אחרות. אפשר לראות את כל מה שזמין על ידי הרצת `omarchy` בטרמינל.
 
 זה נראה בערך כך:
 
@@ -31,24 +31,25 @@ Groups:
   bar            Omarchy shell bar layout and settings
   battery        Battery status helpers
   bluetooth      Bluetooth device controls
-  branch         Omarchy git branch management
+  boot           Boot loader, boot images and snapshot boot entries
   branding       About and screensaver branding
   brightness     Display and keyboard brightness
+  camera         Webcam relay and image tuning
   capture        Screenshots and screen recording
   channel        Omarchy release channel management
-  clipboard      Clipboard helpers
   cmd            Command and shortcut helpers
-  config         System configuration helpers
+  crash          Crash notification controls
   ...
 ```
 
-לצורך אבחון, הריצו את `omarchy-debug --no-sudo --print` ישירות. זה מדפיס מידע אבחוני וכותב את `/tmp/omarchy-debug.log` מבלי לבקש sudo, כולל בהתקנות של חבילות שבהן `omarchy debug` עלול להיכשל עם "Unknown Omarchy command".
+לאבחון, הריצו את `omarchy-debug --no-sudo --print` ישירות. הוא מדפיס מידע אבחוני וכותב לקובץ `/tmp/omarchy-debug.log` בלי לבקש sudo, כולל בהתקנות של חבילות שבהן `omarchy debug` עלול להיכשל עם "Unknown Omarchy command".
 
-ואפשר גם לצלול עמוק יותר לתוך כל קבוצה:
+ואפשר לצלול עמוק יותר לכל קבוצה:
 
 ```
 ~ ❯ omarchy capture
 Capture commands — Screenshots and screen recording:
+  omarchy capture color                                                                                                                                                                                                    Pick a color from the screen and copy it to the clipboard
   omarchy capture qr                                                                                                                                                                                                       Decode a QR code from a screenshot region
   omarchy capture screenrecording [--fullscreen] [--with-desktop-audio] [--with-microphone-audio] [--with-webcam] [--webcam-device=<device>] [--webcam-size=<small|medium|large>] [--resolution=<size>] [--stop-recording] [--status]  Start or stop screen recording
   omarchy capture screenrecording with webcam                                                                                                                                                                              Pick a webcam and start a screen recording with it
@@ -57,8 +58,8 @@ Capture commands — Screenshots and screen recording:
   omarchy capture webcam resize <smaller|larger|reset|small|medium|large>                                                                                                                                                  Resize the active webcam recording overlay
 ```
 
-כל פקודה מקבלת גם `--help`, בין אם שואלים על קבוצה שלמה (`omarchy capture --help`) ובין אם על פקודה בודדת (`omarchy capture screenshot --help`).
+כל פקודה מקבלת גם `--help`, בין אם מדובר בקבוצה שלמה (`omarchy capture --help`) ובין אם בפקודה בודדת (`omarchy capture screenshot --help`).
 
-### פתיחת התפריט מהמסוף
+### פתיחת התפריט מהטרמינל
 
-גם את התפריט של Omarchy אפשר להפעיל בסקריפט, וזה נוח לקיצורי מקשים משלך. `omarchy menu` פותח אותו מהשורש, ואפשר לקפוץ ישר לכל נקודה בעץ אם נותנים לה שם: `omarchy menu summon appearance.theme` מגיע היישר לבורר ערכות הנושא, `omarchy menu toggle system` פותח את תפריט המערכת וסוגר אותו שוב אם הוא כבר פתוח, ו-`omarchy menu close` מסגיר אותו.
+אפשר גם לבצע פעולות סקריפט בתפריט Omarchy, וזה שימושי לקיצורי המקלדת שלך. `omarchy menu` פותח אותו ברמה הראשית, ואפשר לקפוץ ישירות לכל נקודה בעץ על ידי ציון שמה: `omarchy menu summon appearance.theme` עובר היישר לבוחר ערכות הנושא, `omarchy menu toggle system` פותח את תפריט המערכת וסוגר אותו שוב אם הוא כבר מוצג, ו-`omarchy menu close` מסתיר אותו.

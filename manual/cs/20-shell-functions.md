@@ -1,49 +1,49 @@
 # Funkce shellu
 
-Omarchy je dodávána se sadou funkcí shellu, které zjednodušují běžné úkoly a zapouzdřují složitá volání parametrů.
+Omarchy obsahuje sadu funkcí shellu, které zjednodušují běžné úkoly a zapouzdřují složitá volání s parametry.
 
 ## Komprese
 
 - `compress [file/dir]`: Vytvoří archiv tar.gz ze souboru/adresáře.
 - `decompress [file.tar.gz]`: Rozbalí soubor tar.gz.
 
-## Jednotky
+## Disky
 
-- `iso2sd [image.iso]`: Vytvoří spouštěcí jednotku na SD kartě s použitím odkazovaného souboru iso a interaktivním výběrem jednotky.
-- `format-drive [device] [name]`: Naformátuje celý disk jako jeden oddíl exFAT (který funguje i ve Windows a macOS). Spuštěním bez argumentů zobrazíte dostupné jednotky. Buďte opatrní!
+- `iso2sd [image.iso]`: Vytvoří z odkazovaného souboru iso bootovatelný disk na SD kartě, přičemž disk vyberete interaktivně.
+- `format-drive [device] [name]`: Naformátuje celý disk jediným oddílem exFAT (který funguje i na Windows a macOS). Spusťte ho bez argumentů a zobrazí se dostupné disky. Opatrně!
 
 ## Rozvržení pro vývoj
 
-Okamžitá rozvržení pro vývoj ve více panelech pro tmux:
+Okamžitá vícepanelová vývojářská rozvržení pro tmux:
 
-- `tdl [ai]`: Vytvoří vývojové rozvržení Tmux s vaším editorem, agentem umělé inteligence a terminálem. Použijte aliasy agentů, například `tdl c` pro opencode nebo `tdl cx` pro Claude Code, nebo předejte druhého agenta, který spustí oba, například `tdl c cx`.
-- `tds`: Vytvoří vývojový čtverec Tmux s editorem, sledováním rozdílů (prostřednictvím příkazu `hunk diff --watch`), terminálem a opencode.
+- `tdl [ai]`: Vytvoří Tmux Dev Layout s vaším editorem, AI agentem a terminálem. Použijte aliasy agentů, třeba `tdl c` pro opencode nebo `tdl cx` pro Claude Code, nebo předejte druhého agenta a spusťte oba, třeba `tdl c cx`. Nastavte si terminálový editor jako Neovim v _Setup > Defaults > Editor_, abyste ho měli v levém panelu; Plain se otevře ve vlastním okně.
+- `tds`: Vytvoří Tmux Dev Square s Neovim, sledováním diffů (přes `hunk diff --watch`), terminálem a opencode. Nainstalujte si nejprve Hunk z _Install > CLI_ a OpenCode z _Install > AI > CLI_.
 - `tdlm [ai]`: Vytvoří okno `tdl` pro každý podadresář v aktuálním adresáři.
-- `tsl [count] [command]`: Vytvoří roj panelů uspořádaných do mřížky, všechny spouštějí stejný příkaz (skvělé pro agenty umělé inteligence).
+- `tsl [count] [command]`: Vytvoří roj panelů uspořádaných do mřížky, ve všech běží stejný příkaz (skvělé pro AI agenty).
 
-Stejná rozvržení jsou k dispozici i pro Herdr jako `hdl`, `hds`, `hdlm` a `hsl`.
+Stejná rozvržení jsou k dispozici pro Herdr jako `hdl`, `hds`, `hdlm` a `hsl`.
 
-## Pracovní stromy Gitu
+## Worktree v Gitu
 
-- `ga [branch]`: Vytvoří nový pracovní strom a větev vedle aktuálního repozitáře a přesune se do něj.
-- `gd`: Odebere aktuální pracovní strom a jeho větev (nejprve si vyžádá potvrzení).
+- `ga [branch]`: Vytvoří nový worktree a větev vedle aktuálního repozitáře a rovnou do něj přejde.
+- `gd`: Odstraní aktuální worktree a jeho větev (nejprve požádá o potvrzení).
 
-## Sledovače Rsync
+## Hlídače rsyncu
 
-- `rsw [source] [destination]`: Spustí sledovač na pozadí, který synchronizuje zdroj s cílem pomocí rsync, kdykoli se cokoli změní. Cílem může být vzdálený hostitel, například `rsw ~/Work/app nyc-dev:Work/app`.
-- `lsw`: Vypíše všechny aktivní sledovače.
-- `dsw`: Zastaví všechny aktivní sledovače.
+- `rsw [source] [destination]`: Spustí na pozadí hlídač, který synchronizuje zdroj do cíle přes rsync, kdykoli se něco změní. Cílem může být vzdálený hostitel, třeba `rsw ~/Work/app nyc-dev:Work/app`.
+- `lsw`: Vypíše všechny aktivní hlídače.
+- `dsw`: Zastaví všechny aktivní hlídače.
 
-## Přesměrování portů SSH
+## Přesměrování portů přes SSH
 
-Ideální pro vývoj webu s oprávněními zabezpečeného kontextu localhostu proti vzdálenému počítači.
+Ideální pro vývoj webu, kdy vůči vzdálenému stroji získáte výsady zabezpečeného kontextu localhost.
 
-- `fip`: Přesměruje jeden nebo více portů ze vzdáleného hostitele na localhost prostřednictvím SSH.
+- `fip`: Přesměruje jeden nebo více portů ze vzdáleného hostitele na localhost přes SSH.
 - `dip`: Odpojí jeden nebo více přesměrovaných portů.
-- `lip`: Vypíše všechna aktivní přesměrování portů SSH.
+- `lip`: Vypíše všechna aktivní přesměrování portů přes SSH.
 
-Řekněme, že spustíte vývojový server na portu `3000` na počítači přístupném jako `nyc-dev`, poté můžete spustit příkaz `fip nyc-dev 3000`, který tento port přesměruje, takže `localhost:3000` ve skutečnosti dosáhne na `nyc-dev:3000`, ale bez potřeby certifikátů SSL k vytvoření zabezpečeného kontextu potřebného například pro testování webových soketů a podobně.
+Řekněme, že spustíte vývojový server na portu `3000` na stroji dostupném jako `nyc-dev`. Pak můžete spustit `fip nyc-dev 3000` a ten port přesměrovat, takže `localhost:3000` ve skutečnosti míří na `nyc-dev:3000`, ale bez potřeby certifikátů SSL pro vytvoření zabezpečeného kontextu potřebného třeba pro testování websocketů a podobně.
 
-## Opětovné připojení SSH
+## Opětovné připojování SSH
 
-Samotný příkaz `ssh` je zabalen do funkce, která vyčistí terminál, pokud připojení zanikne, zatímco si ho nárokuje vzdálený tmux, Herdr nebo editor, a poté se automaticky znovu připojí, když interaktivní relace spadne (Ctrl-C zastaví smyčku opakovaných pokusů).
+Samotné `ssh` je obalené funkcí, která dá terminál do pořádku, pokud spojení spadne ve chvíli, kdy si ho zabral vzdálený tmux, Herdr nebo editor, a poté se automaticky znovu připojí, když interaktivní relace spadne (smyčku opakování zastaví Ctrl-C).

@@ -2,13 +2,13 @@
 
 ## Apple Silicon සඳහා Omarchy
 
-Apple Silicon සඳහා Omarchy යනු නිල Omacom විසඳුමක් වන අතර, Omarchy 4.5 සමඟ පළමුව නිකුත් විය. එය macOS අසල ස්ථාපනය වන අතර, ඔබේ Mac එක ආරම්භ වන විට ඔබ දෙක අතරින් තෝරා ගනී.
+Apple Silicon සඳහා Omarchy යනු නිල Omacom විසඳුමක් වන අතර, එය මුලින්ම නිකුත් වූයේ Omarchy 4.5 සමඟයි. එය macOS අසලින්ම ස්ථාපනය වන අතර, ඔබේ Mac එක ආරම්භ වන විට ඒ දෙකෙන් එකක් ඔබ තෝරා ගනී.
 
-Omarchy Mac පිළිබඳ දැනුම්දීමක් ලැබුණාද? [Omarchy Mac වලින් පැමිණීම](#coming-from-omarchy-mac) වෙත යන්න.
+Omarchy Mac ගැන දැනුම්දීමක් ලැබුණාද? [Omarchy Mac වෙතින් එන විට](#coming-from-omarchy-mac) වෙත යන්න.
 
-එය මෙම Mac වල ධාවනය වේ:
+එය මෙම Mac යන්ත්‍රවල ක්‍රියාත්මක වේ:
 
-| Mac | චිප්ස් |
+| Mac | චිපයන් |
 | --- | --- |
 | MacBook Air | M1, M2, M3 |
 | MacBook Pro | M1, M1 Pro, M1 Max, M2, M2 Pro, M2 Max, M3, M3 Pro, M3 Max |
@@ -18,136 +18,137 @@ Omarchy Mac පිළිබඳ දැනුම්දීමක් ලැබුණ
 | iMac | M1, M3 |
 | Mac Pro | M2 Ultra |
 
-M4 සහ ඊට නව Mac තවම සහාය නොදක්වයි. M4 සහාය edge channel එකේ පරීක්ෂා කරමින් පවතින අතර ඊළඟට පැමිණේ. ස්ථාපකය කිසිවක් වෙනස් කිරීමට පෙර ඔබේ Mac එක පරීක්ෂා කරයි.
+M4 සහ ඊට අලුත් Mac යන්ත්‍රවලට තවම සහාය නොදක්වයි. M4 සහාය edge channel එකේ පරීක්ෂා කරමින් පවතින අතර ඊළඟට පැමිණේ. ස්ථාපකය කිසිවක් වෙනස් කිරීමට පෙර ඔබේ Mac එක පරීක්ෂා කරයි.
 
-M4 සහ ඊට නව ඒවා ඇතුළුව ඕනෑම Apple Silicon Mac එකක, [Try Omarchy](https://github.com/omacom/try-omarchy) සමඟ අතථ්‍ය යන්ත්‍රයක Omarchy ධාවනය කළ හැකිය.
+M4 සහ ඊට අලුත් ඒවා ඇතුළුව ඕනෑම Apple Silicon Mac එකක, [Try Omarchy](https://github.com/omacom/try-omarchy) සමඟ virtual machine එකක Omarchy ක්‍රියාත්මක කළ හැකිය.
 
 ### ඔබට අවශ්‍ය දේ
 
-- macOS 15 Sequoia හෝ ඊට පසු, සහ පරිපාලක ගිණුමක්
-- Omarchy සඳහා නිදහස් තැටි ඉඩ. ස්ථාපකය ප්‍රමාණයක් යෝජනා කරන අතර එය වෙනස් කිරීමට ඔබට ඉඩ දෙයි.
-- ඔබේ Mac එකේ උපස්ථයක්, බලය, සහ අන්තර්ජාල සම්බන්ධතාවක්. ස්ථාපනය ගිගාබයිට් කිහිපයක් බාගත කරයි.
+- macOS 15 Sequoia හෝ ඊට පසු සංස්කරණයක්, සහ administrator ගිණුමක්
+- Omarchy සඳහා නිදහස් disk ඉඩ. ස්ථාපකය ප්‍රමාණයක් යෝජනා කරන අතර එය වෙනස් කිරීමට ඔබට ඉඩ දෙයි.
+- ඔබේ Mac එකේ backup එකක්, විදුලි බලය, සහ අන්තර්ජාල සම්බන්ධතාවයක්. ස්ථාපනයේදී gigabytes කිහිපයක් බාගැනේ.
 
 ### ස්ථාපනය කිරීම
 
-ඔබ macOS වලින් ස්ථාපනය කරයි. [Homebrew](https://brew.sh) සමඟ Omarchy Installer ස්ථාපනය කරන්න:
+ඔබ ස්ථාපනය කරන්නේ macOS වෙතින්ය. [Homebrew](https://brew.sh) සමඟ Omarchy Installer එක ස්ථාපනය කරන්න:
 
 ```sh
 brew install omacom/mac/omarchy
 ```
 
-නැතහොත් එහි [නිකුතු පිටුව](https://github.com/omacom/omarchy-mac-installer/releases) වෙතින් නවතම Omarchy Installer බාගත කර එය විවෘත කරන්න.
+හෝ [omarchy.org](https://omarchy.org/#install) වෙතින් Omarchy Installer එක බාගෙන එය විවෘත කරන්න.
 
-ස්ථාපකය ඔබේ Mac එක පරීක්ෂා කරයි, සැලැස්ම ඔබට පෙන්වයි, සහ macOS කොටස හැකිලීමෙන් Omarchy සඳහා ඉඩ සාදයි. macOS තැටියේ රැඳෙන අතර USB ධාවකයක් අවශ්‍ය නැත. පළමු අදියර අවසන් වූ විට, එය macOS Recovery තුළ සැකසීම අවසන් කිරීම හරහා ඔබව යොමු කරයි: වසා දමන්න, "Loading startup options" දිස්වන තුරු බල බොත්තම ඔබාගෙන සිටින්න, Omarchy තෝරන්න, සහ පියවර අනුගමනය කරන්න.
+ස්ථාපකය ඔබේ Mac එක පරීක්ෂා කරයි, සැලැස්ම ඔබට පෙන්වයි, සහ macOS partition එක හැකිළීමෙන් Omarchy සඳහා ඉඩ සාදයි. macOS disk එකේම රැඳෙන අතර USB drive එකක් අවශ්‍ය නැත. පළමු අදියර අවසන් වූ විට, macOS Recovery තුළ සැකසීම අවසන් කරන ආකාරය එය ඔබට පියවරෙන් පියවර කියා දෙයි: shut down කරන්න, "Loading startup options" දිස්වන තුරු power button එක ඔබාගෙන සිටින්න, Omarchy තෝරන්න, සහ පියවර අනුගමනය කරන්න.
 
-පළමු ආරම්භයේදී, Omarchy එහි තැටිය සංකේතනය කරන මුරපදයක් ඉල්ලා සිටියි. ප්‍රතිසාධන යතුරක් නැත: මුරපදය අමතක වුවහොත්, ඔබේ Omarchy ගොනු ප්‍රතිසාධනය කළ නොහැක.
+පළමු වරට ආරම්භ වන විට, Omarchy එහි disk එක encrypt කරන password එකක් ඉල්ලයි. recovery key එකක් නැත: password එක අමතක වුවහොත්, ඔබේ Omarchy ගොනු නැවත ලබා ගත නොහැක.
 
-පසුව Omarchy සහ macOS අතර මාරු වීමට, වසා දමන්න, ඉන්පසු ආරම්භක විකල්ප දිස්වන තුරු බල බොත්තම ඔබාගෙන සිට එක් එකක් තෝරන්න.
+පසුව Omarchy සහ macOS අතර මාරු වීමට, shut down කරන්න, ඉන්පසු startup options දිස්වන තුරු power button එක ඔබාගෙන සිට එකක් තෝරන්න.
 
-### Omarchy Mac වලින් පැමිණීම
+### Omarchy Mac වෙතින් එන විට
 
-Omarchy Mac දැන් Apple Silicon සඳහා Omarchy හි කොටසක් වන අතර, එය ධාවනය කළ සෑම Mac එකකටම සහාය දක්වයි. ඔබේ වත්මන් ස්ථාපනය දිගටම ධාවනය වන අතර, එහි පද්ධති පැකේජ තවමත් යාවත්කාලීන වන නමුත්, එයට තවදුරටත් Omarchy යාවත්කාලීන නොලැබේ. කාලසීමාවක් නැති අතර තිබෙන තැනම උත්ශ්‍රේණි කිරීමක් ද නැත: ඔබ උපස්ථ කරයි, පැරණි ස්ථාපනය ඉවත් කරයි, නැවුම්ව ස්ථාපනය කරයි, සහ ප්‍රතිසාධනය කරයි. 2 සිට 5 දක්වා පියවර macOS තුළ සිදුවන බැවින්, නැවත ආරම්භ කිරීමට පෙර මෙම පිටුව ඔබේ දුරකථනයේ විවෘත කරන්න.
+Omarchy Mac දැන් Apple Silicon සඳහා Omarchy හි කොටසක් වන අතර, එය ක්‍රියාත්මක වූ සෑම Mac එකකටම සහාය දක්වයි. ඔබේ වත්මන් ස්ථාපනය දිගටම ක්‍රියාත්මක වන අතර, එහි system packages තවම update වේ, නමුත් එයට තවත් Omarchy updates නොලැබේ. අවසන් දිනයක් නැත, එම ස්ථානයේම සිදු කරන upgrade එකක්ද නැත: ඔබ backup කර, පැරණි ස්ථාපනය ඉවත් කර, අලුතින් ස්ථාපනය කර, restore කරයි. 2 සිට 5 දක්වා පියවර සිදුවන්නේ macOS තුළ බැවින්, ඔබ restart කිරීමට පෙර මෙම පිටුව ඔබේ දුරකථනයේ විවෘත කරන්න.
 
-1. **Omarchy වලින්, Mac එකෙන් පිටතට උපස්ථ කරන්න.** පැරණි ස්ථාපනය ඉවත් කිරීම එය මකා දමන අතර, macOS ට Omarchy තැටිය කියවිය නොහැක. SSH සහ GPG යතුරු, බ්‍රවුසර පැතිකඩවල් සහ තල්ලු නොකළ වැඩ ඇතුළුව ඔබේ මුල් ෆෝල්ඩරය බාහිර ධාවකයකට හෝ වෙනත් පරිගණකයකට පිටපත් කරන්න. `pacman -Qqe > ~/packages.txt` සමඟ ඔබේ පැකේජ ලැයිස්තුව සුරකින්න. ඉවත් කිරීම සහ ස්ථාපනය කිරීම යන දෙකම එහි තැටිය ප්‍රමාණය වෙනස් කරන බැවින් macOS ද උපස්ථ කරන්න.
-2. **ඔබේ Mac එක macOS තුළ ආරම්භ කරන්න.** වසා දමන්න, ආරම්භක විකල්ප දිස්වන තුරු බල බොත්තම ඔබාගෙන සිටින්න, සහ macOS තෝරන්න.
-3. **Omarchy Installer ස්ථාපනය කරන්න** [ස්ථාපනය කිරීම](#installing) හි පෙන්වා ඇති පරිදි.
-4. **පැරණි ස්ථාපනය ඉවත් කරන්න.** Omarchy Installer විවෘත කර Installation > Remove Omarchy තෝරන්න. එය මකා දමන දේ පෙන්වන අතර ඉඩ macOS වෙත ආපසු ලබා දෙයි. එය ඔබේ ස්ථාපනය හඳුනා නොගන්නේ නම්, තැටිය වෙනස් නොකර නතර වේ. කොටස් අතින් මකා දැමීම වෙනුවට [Discord](https://discord.gg/tXFUdasqhY) හි උදව් ඉල්ලන්න, එය macOS මකා දැමිය හැක.
-5. **Apple Silicon සඳහා Omarchy ස්ථාපනය කරන්න** ස්ථාපකය සමඟ.
-6. **ඔබේ ගොනු ප්‍රතිසාධනය කරන්න.** පැරණි සිටුවම් නව පෙරනිමි අභිබවා යා හැකි බැවින්, `~/.config` සියල්ල නව පෙරනිමි මත පිටපත් කිරීම වෙනුවට ඔබේ සිටුවම් වරකට කොටස බැගින් ආපසු ගෙන එන්න.
+1. **Omarchy වෙතින්, Mac එකෙන් පිටතට backup කරන්න.** පැරණි ස්ථාපනය ඉවත් කිරීමෙන් එය මැකී යන අතර, macOS හට Omarchy disk එක කියවිය නොහැක. SSH සහ GPG keys, browser profiles සහ push නොකළ වැඩ ඇතුළුව, ඔබේ home folder එක external drive එකකට හෝ වෙනත් පරිගණකයකට පිටපත් කරන්න. `pacman -Qqe > ~/packages.txt` සමඟ ඔබේ package list එක සුරකින්න. ඉවත් කිරීම සහ ස්ථාපනය කිරීම යන දෙකෙන්ම එහි disk එක resize වන බැවින්, macOS ද backup කරන්න.
+2. **ඔබේ Mac එක macOS තුළ ආරම්භ කරන්න.** Shut down කරන්න, startup options දිස්වන තුරු power button එක ඔබාගෙන සිටින්න, සහ macOS තෝරන්න.
+3. **[ස්ථාපනය කිරීම](#installing) තුළ පෙන්වා ඇති පරිදි Omarchy Installer එක ස්ථාපනය කරන්න**.
+4. **පැරණි ස්ථාපනය ඉවත් කරන්න.** Omarchy Installer එක විවෘත කර Installation > Remove Omarchy තෝරන්න. එය මකන දේ පෙන්වන අතර ඉඩ macOS වෙත ආපසු ලබා දෙයි. එය ඔබේ ස්ථාපනය හඳුනා නොගන්නේ නම්, disk එක වෙනස් නොකර එය නතර වේ. අතින් partitions මැකීමෙන් macOS මැකී යා හැකි බැවින්, ඒ වෙනුවට [Discord](https://discord.gg/tXFUdasqhY) තුළ උදව් ඉල්ලන්න.
+5. **ස්ථාපකය සමඟ Apple Silicon සඳහා Omarchy ස්ථාපනය කරන්න**.
+6. **ඔබේ ගොනු restore කරන්න.** පැරණි සැකසීම්වලට නව defaults අභිබවා යා හැකි බැවින්, `~/.config` සියල්ලම අලුත් defaults මතට පිටපත් කිරීම වෙනුවට, ඔබේ සැකසීම් ටිකෙන් ටික ආපසු ගෙන එන්න.
 
-### දැනගැනීම හොඳයි
+### දැන ගැනීම හොඳයි
 
-- M1 සහ M2 MacBooks වල, පියන විවෘත කිරීමෙන් හෝ බල බොත්තම එබීමෙන් නින්දෙන් අවදි වන්න.
-- ප්‍රශ්න හෝ ගැටලු: අපගේ [Discord](https://discord.gg/tXFUdasqhY) හි අසන්න.
+- M1 සහ M2 MacBook යන්ත්‍රවල, පියන විවෘත කිරීමෙන් හෝ power button එක එබීමෙන් sleep වෙතින් අවදි වන්න.
+- Apple Silicon සඳහා Omarchy සතුව අනෙකුත් සෑම Omarchy යන්ත්‍රයකම මෙන් stable channel එකක් ඇත. Omarchy menu එකේ _Update > Channel_ යටතේ මාරු වන්න.
+- ප්‍රශ්න හෝ ගැටලු: අපගේ [Discord](https://discord.gg/tXFUdasqhY) තුළ අසන්න.
 
-[ස්ථාපකයේ README](https://github.com/omacom/omarchy-mac-installer#readme) නිකුතු නාලිකා, ස්ථාපකය යාවත්කාලීන කිරීම සහ Omarchy ඉවත් කිරීම ආවරණය කරයි.
+[ස්ථාපකයේ README](https://github.com/omacom/omarchy-mac-installer#readme) එක release channels, ස්ථාපකය update කිරීම සහ Omarchy ඉවත් කිරීම ආවරණය කරයි.
 
-## Intel Macs
+## Intel Mac යන්ත්‍ර
 
-සරල පරීක්ෂණයකදී, Omarchy ස්ථාපනය කිරීමෙන් පමණක් 2019 MacBook Pro එකක 36% කාර්ය සාධන වාසියක් ලබා ගැනීමට අපට හැකි විය.
+සරල පරීක්ෂණයකදී, Omarchy ස්ථාපනය කිරීමෙන් පමණක් 2019 MacBook Pro එකක 36% ක කාර්ය සාධන වාසියක් ලබා ගැනීමට අපට හැකි විය.
 
  ![macbook-omarchy](images/macbook-omarchy.webp)
 
 ### Mac මත Omarchy ස්ථාපනය කිරීම
 
-Omarchy දැනට සහාය දක්වන්නේ ස්ථාපනය කළ **එකම** OS එක වීමට පමණි. ස්ථාපනය අතරතුර, ධාවකය පිසදාමනු ලබන අතර MacOS තවදුරටත් ආරම්භ කළ නොහැකි වනු ඇත.
+මේ මොහොතේ Omarchy සහාය දක්වන්නේ ස්ථාපනය කර ඇති **එකම** OS එක වීමට පමණි. ස්ථාපනය අතරතුර, drive එක wiped වන අතර MacOS තවදුරටත් boot කළ නොහැකි වනු ඇත.
 
-ඔබ කැමති නම් පසුව Internet Recovery හරහා එය තවමත් ප්‍රතිසාධනය කළ හැකිය.
+ඔබ කැමති නම් පසුව Internet Recovery හරහා එය තවමත් restore කළ හැකිය.
 
-මෙම කොටස සඳහා, ඔබ දැනටමත් [ආරම්භ කිරීම](02-getting-started.md) සමාලෝචනය කර ඔබේ USB ධාවකය සූදානම් කර ඇති බව අපි උපකල්පනය කරන්නෙමු. නැත්නම් ඉදිරියට ගොස් දැන් එය කරන්න.
+මෙම කොටස සඳහා, ඔබ දැනටමත් [ආරම්භ කිරීම](02-getting-started.md) සමාලෝචනය කර ඔබේ USB drive එක සූදානම් කර ඇති බව අපි උපකල්පනය කරමු. ඔබ එසේ කර නැත්නම් දැන්ම ඉදිරියට ගොස් එය කරන්න.
 
-#### Secure Boot අක්‍රිය කරන්න
+#### Secure Boot අක්‍රිය කිරීම
 
-ආරම්භ කළ හැකි USB එක මෙන්ම OS එක ආරම්භ කිරීම සඳහා Apple හි Secure Boot අක්‍රිය කිරීම අවශ්‍ය වේ. එය අක්‍රිය කිරීමට, පහත දෑ කරන්න:
+bootable USB එක මෙන්ම OS එකද boot කිරීමට හැකි වීම සඳහා Apple හි Secure Boot අක්‍රිය කිරීම අවශ්‍යයි. එය අක්‍රිය කිරීමට, පහත දේ කරන්න:
 
-1. ඔබේ Mac එක ක්‍රියා විරහිත කරන්න
-2. එය ක්‍රියාත්මක කර පැටවීමේ තිරය දිස්වන තුරු _වහාම_ Command-R ඔබාගෙන සිටින්න
-3. ඔබේ පරිශීලකයා තෝරන්න සහ අසන්නේ නම් ඔබේ මුරපදය ඇතුළත් කරන්න
-4. ප්‍රතිසාධන තිරයට පැමිණි පසු, මෙනු තීරුවෙන් **Utilities > Startup Security Utility** තෝරන්න
-5. සත්‍යාපනය සඳහා අසන විට ඔබේ මුරපදය ඇතුළත් කරන්න
-6. Secure Boot විකල්ප වලින් "No Security" තෝරන්න
-7. External Boot විකල්ප වලින් "Allow booting from external or removable media" තෝරන්න
+1. ඔබේ Mac එක turn off කරන්න
+2. එය turn on කර loading screen එක දිස්වන තුරු _වහාම_ Command-R ඔබාගෙන සිටින්න
+3. ඔබේ user තෝරන්න සහ ඉල්ලුවහොත් ඔබේ password එක ඇතුළත් කරන්න
+4. recovery screen එකට පැමිණි පසු, menubar එකෙන් **Utilities > Startup Security Utility** තෝරන්න
+5. authenticate කිරීමට ඉල්ලූ විට ඔබේ password එක ඇතුළත් කරන්න
+6. Secure Boot options වෙතින් "No Security" තෝරන්න
+7. External Boot options වෙතින් "Allow booting from external or removable media" තෝරන්න
 
-#### ස්ථාපනය ආරම්භ කරන්න
+#### ස්ථාපනය ආරම්භ කිරීම
 
-1. USB ධාවකය ඇතුළත් කරන්න
-2. ඔබේ Mac එක නැවත ආරම්භ කර ආරම්භක උපාංග තිරයක් දිස්වන තුරු _වහාම_ Option ඔබාගෙන සිටින්න
-3. තැඹිලි EFI Boot උපාංගය තෝරන්න
+1. USB drive එක ඇතුළු කරන්න
+2. ඔබේ Mac එක restart කර boot devices තිරයක් දකින තුරු _වහාම_ Option ඔබාගෙන සිටින්න
+3. තැඹිලි පැහැති EFI Boot device එක තෝරන්න
 4. [සාමාන්‍ය පරිදි ස්ථාපනය](02-getting-started.md) සමඟ ඉදිරියට යන්න
 
-ස්ථාපකය Mac දෘඩාංග හඳුනාගෙන අවශ්‍ය නිවැරදි කිරීම් ස්වයංක්‍රීයව යොදයි: Broadcom Wi-Fi ධාවක සහ ස්ථිරාංග, Broadcom 1570 ඇති යන්ත්‍රවල FaceTime HD කැමරා ධාවකය (ස්ථාපකය නොබැඳිව ක්‍රියා කරන බැවින්, එහි ස්ථිරාංග Mac එක මාර්ගගත වූ පසු Apple වෙතින් බාගත කරයි), එය අවශ්‍ය MacBook මාදිලිවල SPI යතුරුපුවරු ධාවකය, සහ එම මාදිලි සඳහාම NVMe අත්හිටුවීමේ නිවැරදි කිරීම.
+ස්ථාපකය Mac hardware හඳුනාගෙන අවශ්‍ය නිවැරදි කිරීම් ස්වයංක්‍රීයව යොදයි: Broadcom Wi-Fi drivers සහ firmware, Broadcom 1570 එකක් ඇති යන්ත්‍රවල FaceTime HD camera driver එක (ස්ථාපකය offline ක්‍රියාත්මක වන බැවින්, එහි firmware එක Mac එක online වූ පසු Apple වෙතින් බාගැනේ), එය අවශ්‍ය MacBook මාදිලිවල SPI keyboard driver එක, සහ එම මාදිලි සඳහාම NVMe suspend නිවැරදි කිරීම.
 
 ### දන්නා සීමාවන්
 
-ප්‍රජාවේ සාමාජිකයින් මෙම අභියෝග සඳහා විසඳුම් වෙනුවෙන් නිරන්තරයෙන් වැඩ කරමින් සිටින බැවින් මේවා ඔබට ගැටලුකාරී නම්, අපගේ [Discord](https://discord.gg/tXFUdasqhY) හි #omarchy-on-other හා සම්බන්ධ වී මේවා විසඳීම සඳහා යාවත්කාලීන ක්‍රම තිබේදැයි බලන්න.
+ප්‍රජාවේ සාමාජිකයින් මෙම අභියෝග සඳහා විසඳුම් වෙනුවෙන් නිරන්තරයෙන් වැඩ කරමින් සිටින බැවින්, මේවා ඔබට ගැටලුකාරී නම්, අපගේ [Discord](https://discord.gg/tXFUdasqhY) තුළ #omarchy-on-other හා සම්බන්ධ වී මේවා විසඳීම සඳහා යාවත්කාලීන ක්‍රම කිසිවක් තිබේදැයි බලන්න.
 
 #### FaceTime HD Camera
 
-Mac එක ශිශිරතාරණය වන විට කැමරා ධාවකය පැටවී තිබේ නම් එය යන්ත්‍රය හිර කරයි, එබැවින් එය පළමුව ඉවත් කරයි. යෙදුමක් කැමරාව විවෘත කර තිබියදී එය ඉවත් කළ නොහැක, එබැවින් යෙදුම නම් කරන දැනුම්දීමක් සමඟ ශිශිරතාරණය අවලංගු කරයි: එය වසා නැවත ශිශිරතාරණය කරන්න. එයට බැටරිය අතිශය අඩු විට ස්වයංක්‍රීයව ශිශිරතාරණය වීම, සහ අත්හිටුවීමට පෙර ප්‍රතික්ෂේප කරන අත්හිටුවා-ඉන්පසු-ශිශිරතාරණය ඇතුළත් වේ. කැමරාව විවෘතව තිබියදී සාමාන්‍ය අත්හිටුවීම දැනුම්දීමක් නොමැතිව ධාවකය විසින්ම ප්‍රතික්ෂේප කරයි.
+camera driver එක load වී තිබියදී Mac එක hibernate වුවහොත් එම driver එක යන්ත්‍රය hang කරන බැවින්, එය පළමුව unload කරයි. app එකක් camera එක open කරගෙන තිබියදී එය unload කළ නොහැක, එබැවින් app එක නම් කරන notification එකක් සමඟ hibernation එක cancel වේ: එය වසා නැවත hibernate කරන්න. එයට critical battery එකකදී ස්වයංක්‍රීයව hibernate වීම, සහ suspend වීමට පෙර ප්‍රතික්ෂේප කරන suspend-then-hibernate ද ඇතුළත් වේ. camera එක open වී තිබියදී සාමාන්‍ය suspend එක driver එක විසින්ම, notification එකක් නොමැතිව ප්‍රතික්ෂේප කරයි.
 
-කැමරාවේ ස්ථිරාංග Apple වෙතින් බාගත කරන බැවින්, Mac එක මාර්ගගත වූ පසු පමණක් කැමරාව ක්‍රියා කරයි. බාගත කිරීම ආරම්භයේදී පටන් ගන්නා අතර ජාලය ගැටලුව පවතින අතරතුර සෑම මිනිත්තු 15 කට වරක් නැවත උත්සාහ කරයි; Apple හි ගොනුව වෙනස් වී ඇත්නම්, එය නතර වී Omarchy යාවත්කාලීනයක් එනතෙක් බලා සිටියි. කැමරාව දිස් නොවන්නේ නම්, `journalctl -u facetimehd-firmware-fetcher` හේතුව පවසයි, `sudo systemctl restart facetimehd-firmware-fetcher` නැවත උත්සාහ කරයි, සහ බාගත කිරීම අවසන් වී නමුත් කැමරාව තවමත් නොමැති නම් නැවත ආරම්භ කිරීම ධාවකය පටවයි.
+camera එකේ firmware එක Apple වෙතින් බාගැනෙන බැවින්, Mac එක online වී ඇති පසු පමණක් camera එක ක්‍රියා කරයි. බාගැනීම boot එකේදී ආරම්භ වන අතර network එක ගැටලුව වන අතරතුර සෑම විනාඩි 15 කට වරක් නැවත උත්සාහ කරයි; Apple හි ගොනුව වෙනස් වී ඇත්නම්, එය නතර වී Omarchy update එකක් එනතුරු බලා සිටියි. camera එක දිස් නොවන්නේ නම්, `journalctl -u facetimehd-firmware-fetcher` හේතුව කියයි, `sudo systemctl restart facetimehd-firmware-fetcher` නැවත උත්සාහ කරයි, සහ බාගැනීම අවසන් වී ඇති නමුත් camera එක තවම එහි නැත්නම් reboot එකකින් driver එක load වේ.
 
-#### T1 Chip ඇති උපාංග
+#### T1 Chip එක ඇති උපාංග
 
-Apple T1 chip එක 2016 අගභාගයේදී හඳුන්වා දුන් අතර Touch Bar සහිත පළමු පරම්පරාවේ MacBook Pro මාදිලිවල පමණක් භාවිතා විය.
-- MacBook Pro අඟල් 13 (2016, Thunderbolt 3 ports දෙකක්) – මාදිලිය: A1706
-- MacBook Pro අඟල් 13 (2016, Thunderbolt 3 ports හතරක්) – මාදිලිය: A1708
-- MacBook Pro අඟල් 15 (2016) – මාදිලිය: A1707
+Apple T1 chip එක 2016 අගභාගයේදී හඳුන්වා දුන් අතර, එය භාවිත වූයේ Touch Bar ඇති පළමු පරම්පරාවේ MacBook Pro මාදිලිවල පමණි.
+- MacBook Pro 13-inch (2016, two Thunderbolt 3 ports) – Model: A1706
+- MacBook Pro 13-inch (2016, four Thunderbolt 3 ports) – Model: A1708
+- MacBook Pro 15-inch (2016) – Model: A1707
 
 #### දන්නා ගැටලු
 
 - Touch Bar ක්‍රියා නොකරයි
 - ශබ්දය ක්‍රියා නොකරයි
 
-#### T2 Chip ඇති උපාංග
+#### T2 Chip එක ඇති උපාංග
 
-Apple T2 Security Chip එක 2017 දී හඳුන්වා දෙන ලදී. 2020 සිට ආරම්භ වූ Apple silicon (M-series chips) වෙත මාරුවීම සමඟ T2 chip එක නතර කරන ලදී.
+Apple T2 Security Chip එක 2017 දී හඳුන්වා දෙන ලදී. 2020 සිට ආරම්භ වූ Apple silicon (M-series chips) වෙත සංක්‍රමණය වීමත් සමඟ T2 chip එක නතර කරන ලදී.
 
-- iMac Pro (2017) – මාදිලිය: A1862
-- MacBook Pro අඟල් 13 (2018, Thunderbolt 3 ports හතරක්) – මාදිලිය: A1989
-- MacBook Pro අඟල් 15 (2018) – මාදිලිය: A1990
-- MacBook Air (Retina, අඟල් 13, 2018) – මාදිලිය: A1932
-- Mac mini (2018) – මාදිලිය: A1998
-- MacBook Pro අඟල් 13 (2019, Thunderbolt 3 ports දෙකක්) – මාදිලිය: A2159
-- MacBook Pro අඟල් 13 (2019, Thunderbolt 3 ports හතරක්) – මාදිලිය: A2178
-- MacBook Pro අඟල් 15 (2019) – මාදිලිය: A1990
-- iMac (Retina 5K, අඟල් 27, 2020) – මාදිලිය: A2115 (iMac20,1 සහ iMac20,2)
-- MacBook Pro අඟල් 13 (2020, Thunderbolt 3 ports දෙකක්) – මාදිලිය: A2265
-- MacBook Pro අඟල් 15 (2020) – මාදිලිය: A1990
+- iMac Pro (2017) – Model: A1862
+- MacBook Pro 13-inch (2018, four Thunderbolt 3 ports) – Model: A1989
+- MacBook Pro 15-inch (2018) – Model: A1990
+- MacBook Air (Retina, 13-inch, 2018) – Model: A1932
+- Mac mini (2018) – Model: A1998
+- MacBook Pro 13-inch (2019, two Thunderbolt 3 ports) – Model: A2159
+- MacBook Pro 13-inch (2019, four Thunderbolt 3 ports) – Model: A2178
+- MacBook Pro 15-inch (2019) – Model: A1990
+- iMac (Retina 5K, 27-inch, 2020) – Model: A2115 (iMac20,1 and iMac20,2)
+- MacBook Pro 13-inch (2020, two Thunderbolt 3 ports) – Model: A2265
+- MacBook Pro 15-inch (2020) – Model: A1990
 
-මෙම මාදිලිවල, ස්ථාපකය ස්වයංක්‍රීයව පැච් කළ `linux-t2` කර්නලය, T2 ශ්‍රව්‍ය වින්‍යාසය, Apple හි Broadcom Wi-Fi/Bluetooth ස්ථිරාංග, සහ `t2fanrd` හරහා විදුලි පංකා පාලනය සකසයි. Touch Bar කර්නලයේ අන්තර්ගත Boot Camp-ආකාර සහාය මත ධාවනය වේ.
+මෙම මාදිලිවල, ස්ථාපකය ස්වයංක්‍රීයව patched `linux-t2` kernel එක, T2 audio configuration එක, Apple හි Broadcom Wi-Fi/Bluetooth firmware එක, සහ `t2fanrd` හරහා fan control සකසයි. Touch Bar එක kernel එකේම ඇතුළත් Boot Camp-style සහාය මත ක්‍රියාත්මක වේ.
 
 #### iMac Retina 5K (2017)
 
-2017 අඟල් 27 iMac එකේ T2 chip එකක් නැත, එබැවින් ස්ථාපකය එය අනෙකුත් Intel Macs මෙන් සකසයි.
+2017 27-inch iMac එකේ T2 chip එකක් නැත, එබැවින් ස්ථාපකය එය අනෙකුත් Intel Mac යන්ත්‍ර මෙන් සකසයි.
 
-- iMac (Retina 5K, අඟල් 27, 2017) – මාදිලිය: A1419
+- iMac (Retina 5K, 27-inch, 2017) – Model: A1419
 
 #### දන්නා ගැටලු
 
-- සංදර්ශකය එහි ස්වදේශීය 5120×2880 හි ධාවනය නොවේ: පැනලය ටයිල් දෙකක් වන අතර, සම්මත ධාවකය එකක් පමණක් දල්වයි
+- display එක එහි native 5120×2880 හි ක්‍රියාත්මක නොවේ: panel එක tiles දෙකක් වන අතර, stock driver එක එකක් පමණක් ආලෝකමත් කරයි
 - ශබ්දය ක්‍රියා නොකරයි
-- දීප්තිය පාලනයට කිසිදු බලපෑමක් නැත
-- නින්ද යන්ත්‍රය හිර කරයි; බල චක්‍රයක් පමණක් එය ප්‍රතිසාධනය කරයි
+- brightness control එකට කිසිදු බලපෑමක් නැත
+- Sleep යන්ත්‍රය hang කරයි; power cycle එකකින් පමණක් එය යථා තත්ත්වයට පත් වේ
 
-මෙම මාදිලිය සඳහා ප්‍රජා පැචරයක් සංදර්ශකය, ශබ්දය සහ දීප්තිය නිවැරදි කරයි: [omarchy-imac18-3](https://github.com/ahmadtv/omarchy-imac18-3).
+මෙම මාදිලිය සඳහා වූ community patcher එකක් display, ශබ්දය සහ brightness නිවැරදි කරයි: [omarchy-imac18-3](https://github.com/ahmadtv/omarchy-imac18-3).

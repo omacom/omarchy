@@ -1,61 +1,61 @@
 # Eines de l'intèrpret d'ordres
 
-A més de les eines estàndard de Linux, Omarchy també ve amb una pila d'eines millorades per a l'intèrpret d'ordres. Aquí tens les principals.
+A més de les eines estàndard de Linux, Omarchy també inclou un munt d'eines de l'intèrpret d'ordres millorades. Aquestes són les principals.
 
 ## fzf
 
-[fzf](https://junegunn.github.io/fzf/) et dona cerca difusa de fitxers mitjançant l'àlies `ff`. Ves a qualsevol directori, escriu `ff` i podràs arribar amb cerca difusa a qualsevol fitxer d'aquell arbre, tot veient una previsualització dels fitxers que vas acotant a la dreta.
+[fzf](https://junegunn.github.io/fzf/) et ofereix cerca difusa de fitxers mitjançant l'àlies `ff`. Vés a qualsevol directori, escriu `ff`, i podràs trobar de manera difusa qualsevol fitxer d'aquell arbre, mentre veus una vista prèvia dels fitxers que vas acotant a la part dreta.
 
-Pots fer servir `Ctrl + R` per usar fzf per cercar de manera difusa a l'historial d'ordres.
+Pots fer servir `Ctrl + R` per utilitzar fzf per cercar de manera difusa dins del teu historial d'ordres.
 
-Neovim també fa servir aquesta eina quan escrius `Space Space`.
+Neovim té integrat el mateix tipus de cercador difús de fitxers amb `Space Space`.
 
-Trobareu el manual complet amb `man fzf`.
+Pots trobar el manual complet mitjançant `man fzf`.
 
 ## Zoxide
 
-[Zoxide](https://github.com/ajeetdsouza/zoxide) és un substitut de cd. Recorda els directoris on has estat, perquè la propera vegada hi puguis saltar més fàcilment. Suposa que fas `cd ~/.config/omarchy` una vegada. La propera vegada pots fer simplement `cd omarchy` (o fins i tot només `cd oma`), i Zoxide t'hi portarà directament.
+[Zoxide](https://github.com/ajeetdsouza/zoxide) és un substitut de cd. Recorda els directoris on has estat, de manera que hi pots saltar més fàcilment la propera vegada. Posem que fas `cd ~/.config/omarchy` una vegada. La propera vegada, pots fer simplement `cd omarchy` (o fins i tot només `cd oma`), i Zoxide t'hi portarà directament.
 
-Trobareu el manual complet amb `man zoxide`.
+Pots trobar el manual complet mitjançant `man zoxide`.
 
 ## ripgrep
 
-[ripgrep](https://github.com/BurntSushi/ripgrep) cerca el contingut dels fitxers amb `rg <pattern> <path>`, com ara `rg Controller app/` per trobar totes les mencions de `Controller` al directori app.
+[ripgrep](https://github.com/BurntSushi/ripgrep) cerca el contingut dels fitxers fent servir `rg <pattern> <path>`, com ara `rg Controller app/` per trobar totes les mencions de `Controller` al directori app.
 
 Neovim també fa servir aquesta eina quan escrius `Space S G`.
 
-Trobareu el manual complet amb `man rg`.
+Pots trobar el manual complet mitjançant `man rg`.
 
 ## eza
 
-[eza](https://eza.rocks/) és un substitut de ls. Et dona llistats de directoris amb més informació, color i icones. Per defecte, eza té l'àlies ls. També pots fer servir `lt` per obtenir un llistat amb dos nivells de profunditat d'imbricació. `lsa` et dona un llistat que inclou els fitxers ocults. I `lta`, un llistat imbricat amb els fitxers ocults.
+[eza](https://eza.rocks/) és un substitut de ls. Et dóna llistats de directoris amb més informació, color i icones. Per defecte, eza té l'àlies ls. També pots fer servir `lt` per obtenir un llistat amb dos nivells de profunditat d'anidament. `lsa` et dóna un llistat que inclou els fitxers ocults. I `lta` un llistat anidat amb fitxers ocults.
 
-Trobareu el manual complet amb `man eza`.
+Pots trobar el manual complet mitjançant `man eza`.
 
 ## fd
 
-[fd](https://github.com/sharkdp/fd) és un substitut de `find` més fàcil de fer servir. Feu servir `fd person.rb` per trobar un fitxer anomenat `person.rb` dins de l'arbre actual. `fd person.rb /` cercarà a tot el sistema de fitxers. `fd person.rb / -H` cerca a tot el sistema de fitxers, incloent-hi els directoris ocults.
+[fd](https://github.com/sharkdp/fd) és un substitut de `find` més fàcil de fer servir. Fes servir `fd person.rb` per trobar un fitxer anomenat `person.rb` dins de l'arbre actual. `fd person.rb /` cercarà a tot el sistema de fitxers. `fd person.rb / -H` cerca a tot el sistema de fitxers, incloent-hi els directoris ocults.
 
-Trobareu el manual complet amb `man fd`.
+Pots trobar el manual complet mitjançant `man fd`.
 
 ## bat
 
-[bat](https://github.com/sharkdp/bat) és `cat` amb ressaltat de sintaxi, números de línia i paginació. Executa `bat somefile.rb` i veuràs per què costa tornar enrere. També fa feina per tu discretament en altres llocs: és el que dona color a les teves pàgines de manual i el que renderitza les previsualitzacions a `ff`.
+[bat](https://github.com/sharkdp/bat) és `cat` amb ressaltat de sintaxi, números de línia i paginació. Executa `bat somefile.rb` i veuràs per què costa tornar enrere. També treballa per a tu discretament en altres llocs: és el que dóna color a les teves pàgines man, i el que renderitza les vistes prèvies a `ff`.
 
-Trobareu el manual complet amb `man bat`.
+Pots trobar el manual complet mitjançant `man bat`.
 
 ## tldr
 
-[tldr](https://tldr.sh/) és l'antídot contra les pàgines de manual que s'obren amb tres pantalles d'història abans de mostrar-te un sol exemple. `tldr tar` et dona el grapat d'invocacions que en realitat volies.
+[tldr](https://tldr.sh/) és l'antídot contra les pàgines man que comencen amb tres pantalles d'història abans de mostrar-te un sol exemple. `tldr tar` et dóna el grapat d'invocacions que realment volies.
 
 ## yt-dlp
 
-[yt-dlp](https://github.com/yt-dlp/yt-dlp) descarrega vídeo de YouTube i de centenars d'altres llocs. `yt-dlp <url>` agafa la millor qualitat disponible al directori actual.
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) descarrega vídeo de YouTube i de centenars d'altres llocs. `yt-dlp <url>` descarrega la millor qualitat disponible al directori actual.
 
-Trobareu el manual complet amb `man yt-dlp`.
+Pots trobar el manual complet mitjançant `man yt-dlp`.
 
 ## try
 
-[try](https://github.com/tobi/try) facilita la gestió d'experiments de programació amb directoris amb data. Tots els experiments viuen a `~/Work/tries` i hi pots accedir amb `try`.
+[try](https://github.com/tobi/try) facilita la gestió d'experiments de programació amb directoris amb marca de data. Tots els experiments viuen a `~/Work/tries` i hi pots accedir mitjançant `try`.
 
-Omarchy no afegeix automàticament el directori `bin/` d'un projecte a `PATH`. Executa les eines locals de projecte en què confies amb una ruta relativa explícita, com ara `bin/rails` o `./bin/dev`.
+Omarchy no afegeix automàticament el directori `bin/` d'un projecte a `PATH`. Executa les eines locals de confiança del projecte amb una ruta relativa explícita, com ara `bin/rails` o `./bin/dev`.

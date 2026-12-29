@@ -1,6 +1,6 @@
 # Omarchy CLI
 
-Omarchy зазвичай керують за допомогою гарячих клавіш і меню Omarchy (`Super + Space`). Але ви також можете керувати нею через CLI `omarchy`. Це особливо корисно, коли агент ШІ працює з вами над налаштуванням або конфігурацією.
+Omarchy зазвичай керують через гарячі клавіші та меню Omarchy (`Super + Space`). Але нею також можна керувати через CLI `omarchy`. Це особливо корисно, коли AI-агент допомагає вам із налаштуванням або конфігурацією.
 
 CLI має доступ до всіх внутрішніх інструментів, які використовуються як через меню, так і в інший спосіб. Ви можете побачити все доступне, запустивши `omarchy` в терміналі.
 
@@ -31,24 +31,25 @@ Groups:
   bar            Omarchy shell bar layout and settings
   battery        Battery status helpers
   bluetooth      Bluetooth device controls
-  branch         Omarchy git branch management
+  boot           Boot loader, boot images and snapshot boot entries
   branding       About and screensaver branding
   brightness     Display and keyboard brightness
+  camera         Webcam relay and image tuning
   capture        Screenshots and screen recording
   channel        Omarchy release channel management
-  clipboard      Clipboard helpers
   cmd            Command and shortcut helpers
-  config         System configuration helpers
+  crash          Crash notification controls
   ...
 ```
 
-Для діагностики запускайте `omarchy-debug --no-sudo --print` напряму. Він виводить діагностику й записує `/tmp/omarchy-debug.log`, не запитуючи sudo, зокрема під час встановлення пакунків, коли `omarchy debug` може завершитися з помилкою "Unknown Omarchy command".
+Для діагностики запускайте `omarchy-debug --no-sudo --print` напряму. Він виводить діагностику та записує `/tmp/omarchy-debug.log` без запиту sudo, зокрема й у разі встановлення пакетів, коли `omarchy debug` може завершитися помилкою "Unknown Omarchy command".
 
 І ви можете глибше зануритися в кожну групу:
 
 ```
 ~ ❯ omarchy capture
 Capture commands — Screenshots and screen recording:
+  omarchy capture color                                                                                                                                                                                                    Pick a color from the screen and copy it to the clipboard
   omarchy capture qr                                                                                                                                                                                                       Decode a QR code from a screenshot region
   omarchy capture screenrecording [--fullscreen] [--with-desktop-audio] [--with-microphone-audio] [--with-webcam] [--webcam-device=<device>] [--webcam-size=<small|medium|large>] [--resolution=<size>] [--stop-recording] [--status]  Start or stop screen recording
   omarchy capture screenrecording with webcam                                                                                                                                                                              Pick a webcam and start a screen recording with it
@@ -61,4 +62,4 @@ Capture commands — Screenshots and screen recording:
 
 ### Відкриття меню з термінала
 
-Меню Omarchy також можна викликати зі скриптів, що зручно для ваших власних прив’язок клавіш. `omarchy menu` відкриває його в корені, і ви можете одразу перейти до будь-якої точки дерева, назвавши її: `omarchy menu summon appearance.theme` одразу переходить до вибору теми, `omarchy menu toggle system` відкриває системне меню й знову закриває його, якщо воно вже відкрите, а `omarchy menu close` прибирає його.
+Меню Omarchy також можна керувати через скрипти, що зручно для ваших власних прив'язок клавіш. `omarchy menu` відкриває його в корені, а ви можете перейти одразу до будь-якої точки дерева, назвавши її: `omarchy menu summon appearance.theme` веде прямо до вибору теми, `omarchy menu toggle system` відкриває системне меню та знову закриває його, якщо воно вже відкрите, а `omarchy menu close` прибирає його.

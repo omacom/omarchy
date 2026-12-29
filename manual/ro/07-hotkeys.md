@@ -4,16 +4,16 @@ Poți vedea toate combinațiile principale de taste cu `Super + K` (combinațiil
 
 ## Cum sunt organizate tastele rapide
 
-Fiecare tastă rapidă se află pe un plan, stabilit de modificatorii ei, iar fiecare plan are un singur rol. De asta tastele rapide nu se amestecă între ele și, de obicei, poți ghici unde se află fiecare.
+Fiecare tastă rapidă se află pe un plan, stabilit de modificatorii ei, iar fiecare plan are un singur rol. Asta împiedică tastele rapide să se amestece între ele și înseamnă că, de obicei, poți ghici unde se află ceva.
 
 | Plan | Ce se află acolo | Exemple |
 | --- | --- | --- |
-| `Super + key` | Sistemul: ferestre, spații de lucru, aranjamente și meniuri principale | `Super + Space` meniul Omarchy, `Super + W` închide fereastra, `Super + F` ecran complet |
+| `Super + key` | Sistemul: ferestre, spații de lucru, aranjamente și meniuri de bază | `Super + Space` meniul Omarchy, `Super + W` închide fereastra, `Super + F` ecran complet |
 | `Super + Shift + key` | Aplicații | `Super + Shift + B` browser, `Super + Shift + E` e-mail, `Super + Shift + N` editor |
-| `Super + Ctrl + key` | Panouri și meniuri de sistem | `Super + Ctrl + A` audio, `Super + Ctrl + N` rețea, `Super + Ctrl + C` meniul de captură |
-| `Super + Ctrl + Alt + key` | Acțiuni rapide și anunțuri | `Super + Ctrl + Alt + T` afișează ora, `Super + Ctrl + Alt + B` bateria, `Super + Ctrl + Alt + C` captură de ecran |
+| `Super + Ctrl + key` | Panouri și meniuri de sistem | `Super + Ctrl + A` audio, `Super + Ctrl + N` rețea, `Super + Ctrl + C` meniu de captură |
+| `Super + Ctrl + Alt + key` | Acțiuni rapide și informații | `Super + Ctrl + Alt + T` afișează ora, `Super + Ctrl + Alt + B` bateria, `Super + Ctrl + Alt + C` captură de ecran |
 
-Adăugarea lui `Alt` la o tastă rapidă îți dă o variantă a aceluiași lucru, niciodată ceva fără legătură:
+Adăugarea tastei `Alt` la o tastă rapidă îți oferă o variantă a aceluiași lucru, niciodată ceva fără legătură:
 
 - `Super + Shift + B` deschide browserul; `Super + Shift + Alt + B` deschide o fereastră privată
 - `Super + Shift + E` deschide e-mailul; `Super + Shift + Alt + E` începe unul nou
@@ -22,84 +22,83 @@ Adăugarea lui `Alt` la o tastă rapidă îți dă o variantă a aceluiași lucr
 
 Când adaugi o tastă rapidă:
 
-1. Alege planul după ce face, apoi alege tasta.
+1. Alege planul în funcție de ce face, apoi alege tasta.
 2. Nu muta o tastă rapidă existentă ca să faci loc. Găsește o tastă liberă pe planul potrivit.
-3. Folosește `Alt` doar pentru o variantă a tastei rapide fără el.
+3. Folosește `Alt` numai pentru o variantă a tastei rapide fără ea.
 
-Câteva taste rapide încalcă aceste reguli pentru că sunt practice. `Shift` cu o săgeată sau cu `Tab` mută sau inversează în loc să deschidă o aplicație, iar `Print`, tastele media, `Alt + Tab` și `Ctrl + Alt + Del` funcționează ca peste tot în rest. Sunt excepții, nu modele de copiat.
+Câteva taste rapide încalcă aceste reguli pentru că sunt convenabile. `Shift` împreună cu o săgeată sau cu `Tab` mută sau inversează, în loc să deschidă o aplicație, iar `Print`, tastele media, `Alt + Tab` și `Ctrl + Alt + Del` funcționează așa cum funcționează peste tot. Sunt excepții, nu modele de copiat.
 
-Dacă o setare implicită nu ți se potrivește (să zicem că vrei `Super + Shift + S` pentru capturi de ecran, ca pe Windows), reasociaz-o în `~/.config/hypr/bindings.lua`.
+Dacă o combinație implicită nu ți se potrivește (să zicem că vrei `Super + Shift + S` pentru capturi de ecran, ca pe Windows), reatribuie-o în `~/.config/hypr/bindings.lua`.
 
 ## Navigare
 
 | Tastă rapidă | Funcție |
 | ----------------------- | --------------------- |
-| `Super + Space` | Meniul Omarchy (aplicații și tot restul) |
+| `Super + Space` | Meniul Omarchy (aplicații și orice altceva) |
 | `Super + Alt + Space` | Grila de aplicații |
 | `Super + Escape` | Meniul de sistem (suspendare, repornire etc.) |
-| `Super + Ctrl + L` | Blochează calculatorul |
+| `Super + Ctrl + L` | Blochează computerul |
 | `Super + W` sau `Super + Q` | Închide fereastra |
 | `Ctrl + Alt + Del` | Închide toate ferestrele |
 | `Super + K` | Afișează toate tastele rapide |
 | `Super + Alt + K` | Afișează tastele rapide tmux |
 | `Super + Ctrl + K` | Afișează tastele rapide herdr |
 | `Super + M` | Minimizează fereastra în dock |
-| `Super + T` | Comută fereastra între modul mozaic și plutitor |
+| `Super + T` | Comută fereastra între modul alăturat și cel plutitor |
 | `Super + J` | Comută poziția ferestrei (orizontal/vertical) |
-| `Super + O` | Comută fereastra detașată în modul sticky'n'floating |
-| `Super + L` | Parcurge ciclic aranjamentele dwindle, scrolling și floating |
-| `Super + Alt + L` | Parcurge ciclic aranjamentele în sens invers |
-| `Super + P` | Comută stilul pseudo al ferestrei (natural vs întins) |
-| `Super + F` | Treci pe ecran complet |
-| `Super + Alt + F` | Treci pe lățime completă |
-| `Super + Ctrl + F` | Treci pe ecran complet în interiorul ferestrei |
-| `Super + 1…9/0` | Sari la un spațiu de lucru anume (0 este 10) pe monitorul activ |
-| `Super + Tab` | Sari la spațiul de lucru următor pe monitorul activ |
-| `Super + Shift + Tab` | Sari la spațiul de lucru anterior pe monitorul activ |
-| `Super + Ctrl + Tab` | Sari la spațiul de lucru folosit înainte pe monitorul activ |
-| `Super + Shift + 1…9/0` | Mută fereastra în spațiul de lucru de pe monitorul activ |
-| `Super + Shift + Alt + 1…9/0` | Mută fereastra în spațiul de lucru de pe monitorul activ fără să o urmezi |
+| `Super + O` | Comută desprinderea ferestrei în modul lipicios și plutitor |
+| `Super + L` | Parcurge ciclic aranjamentele dwindle, plutitor și cu derulare |
+| `Super + Alt + L` | Parcurge ciclic aranjamentele în ordine inversă |
+| `Super + F` | Trecere pe ecran complet |
+| `Super + Alt + F` | Trecere pe lățime completă |
+| `Super + Ctrl + F` | Trecere pe ecran complet în interiorul ferestrei |
+| `Super + 1…9/0` | Sari la spațiul de lucru specificat (0 înseamnă 10) pe monitorul focalizat |
+| `Super + Tab` | Sari la spațiul de lucru următor pe monitorul focalizat |
+| `Super + Shift + Tab` | Sari la spațiul de lucru anterior pe monitorul focalizat |
+| `Super + Ctrl + Tab` | Sari la spațiul de lucru anterior folosit pe monitorul focalizat |
+| `Super + Shift + 1…9/0` | Mută fereastra pe un spațiu de lucru pe monitorul focalizat |
+| `Super + Shift + Alt + 1…9/0` | Mută fereastra pe un spațiu de lucru pe monitorul focalizat fără să o urmezi |
 | `Super + S` | Comută scratchpad-ul complet |
-| `Super + Alt + S` | Mută fereastra în scratchpad-ul complet |
-| `Super + the key above Tab` (accent grav în aranjamentele US) | Comută consola Quake |
-| `Super + Shift + the key above Tab` (accent grav în aranjamentele US) | Mută fereastra în consola Quake |
+| `Super + Alt + S` | Mută fereastra pe scratchpad-ul complet |
+| `Super + the key above Tab` (accent grav pe aranjamentele US) | Comută consola Quake |
+| `Super + Shift + the key above Tab` (accent grav pe aranjamentele US) | Mută fereastra în consola Quake |
 | `Super + Shift + Ctrl + Arrows` | Mută fereastra pe monitorul din direcția respectivă |
 | `Super + Shift + Alt + Arrows` | Mută spațiul de lucru pe monitorul din direcția respectivă |
-| `Super + Arrow` | Mută focalizarea pe fereastra în direcția săgeții, trecând pe monitorul din acea parte la marginea ecranului |
-| `Super + Shift + Arrow` | Schimbă fereastra cu alta în direcția săgeții, inclusiv una de pe monitorul din acea parte |
+| `Super + Arrow` | Mută focalizarea la fereastra din direcția săgeții, trecând la monitorul de pe acea parte la marginea ecranului |
+| `Super + Shift + Arrow` | Schimbă fereastra cu alta din direcția săgeții, inclusiv cu una de pe monitorul de pe acea parte |
 | `Super + Minus` | Extinde fereastra spre stânga |
 | `Super + Equal` | Micșorează fereastra spre stânga |
 | `Super + Shift + Minus` | Micșorează fereastra în sus |
 | `Super + Shift + Equal` | Extinde fereastra în jos |
-| `Super + Alt + Minus/Equal` | Aceeași redimensionare, în pași mai mici |
-| `Super + Ctrl + Minus/Equal` | Aceeași redimensionare, în pași mai mari |
+| `Super + Alt + Minus/Equal` | Aceeași redimensionare în pași mai mici |
+| `Super + Ctrl + Minus/Equal` | Aceeași redimensionare în pași mai mari |
 | `Super + Alt + Home` | Salvează lățimea ferestrei |
 | `Super + Home` | Restabilește lățimea salvată a ferestrei |
 | `Super + Left Mouse` | Trage fereastra dintr-un loc în altul |
 | `Super + Right Mouse` | Redimensionează fereastra |
-| `Super + Scroll Wheel` | Derulează prin spațiile de lucru de pe monitorul activ |
+| `Super + Scroll Wheel` | Derulează prin spațiile de lucru pe monitorul focalizat |
 | `Super + G` | Comută gruparea ferestrelor |
-| `Super + Alt + G` | Scoate fereastra din grup |
-| `Super + Alt + Tab` | Parcurge ciclic ferestrele din grup |
-| `Super + Alt + Shift + Tab` | Parcurge ciclic în sens invers ferestrele din grup |
-| `Super + Alt + Scroll Wheel` | Parcurge ciclic ferestrele din grup |
-| `Super + Alt + 1/2/3/4/5` | Sari la o fereastră anume din grup |
-| `Super + Alt + Arrow` | Mută fereastra în grup în direcția săgeții, inclusiv una de pe monitorul din acea parte |
-| `Super + Ctrl + Left/Right` | Treci de la o fereastră la alta într-un grup mozaic |
+| `Super + Alt + G` | Scoate fereastra din grupare |
+| `Super + Alt + Tab` | Parcurge ciclic ferestrele din grupare |
+| `Super + Alt + Shift + Tab` | Parcurge ciclic înapoi ferestrele din grupare |
+| `Super + Alt + Scroll Wheel` | Parcurge ciclic ferestrele din grupare |
+| `Super + Alt + 1/2/3/4/5` | Sari la o anumită fereastră din grupare |
+| `Super + Alt + Arrow` | Mută fereastra într-o grupare în direcția săgeții, inclusiv una de pe monitorul de pe acea parte |
+| `Super + Ctrl + Left/Right` | Te deplasezi între ferestrele dintr-un grup alăturat |
 | `Super + Ctrl + Z` | Mărește imaginea pe ecran (repetă pentru mai mult zoom) |
-| `Super + Ctrl + Alt + Z` | Ieși complet din zoom pe ecran |
+| `Super + Ctrl + Alt + Z` | Micșorează complet imaginea de pe ecran |
 | `Super + /` | Avansează prin opțiunile de scalare a monitorului |
 | `Super + Alt + /` | Mergi înapoi prin opțiunile de scalare a monitorului |
 | `Alt + Tab` | Parcurge ciclic înainte ferestrele din spațiul de lucru activ |
 | `Alt + Shift + Tab` | Parcurge ciclic înapoi ferestrele din spațiul de lucru activ |
-| `Ctrl + Alt + Tab` | Parcurge ciclic înainte focalizarea între monitoare |
-| `Ctrl + Alt + Shift + Tab` | Parcurge ciclic înapoi focalizarea între monitoare |
+| `Ctrl + Alt + Tab`| Parcurge ciclic înainte focalizarea prin monitoare |
+| `Ctrl + Alt + Shift + Tab`| Parcurge ciclic înapoi focalizarea prin monitoare |
 | `Super + I` | Schimbă limba de introducere (cu mai multe aranjamente sau metode de introducere) |
 | `Super + Shift + I` | Schimbă limba de introducere înapoi |
 
-Pe touchpad, glisările cu trei și patru degete schimbă spațiile de lucru, mută ferestre și deschid meniul și consola Quake; vezi [tastatură, mouse și trackpad](34-keyboard-mouse-trackpad.md) pentru gesturi.
+Pe un touchpad, glisările cu trei și patru degete comută spațiile de lucru, mută ferestre și deschid meniul și consola Quake; vezi [tastatură, mouse și trackpad](34-keyboard-mouse-trackpad.md) pentru gesturi.
 
-Redimensionarea folosește cele două taste din dreapta lui 0, orice ar fi tipărit pe ele pe tastatura ta: `-` și `=` pe tastaturile US, `+` și `´` pe cele daneze și suedeze, `+` și `\` pe cele norvegiene, `ß` și `´` pe cele germane, `'` și `¡` pe cele spaniole și `-` și `^` pe cele japoneze (JIS). `Super + K` le listează așa cum le tipărește tastatura ta. Pe JIS, `Super + ^` este `Super + Equal`, în timp ce `Super + Shift + -` (care tastează `=`) este `Super + Shift + Minus`. Scalarea monitorului și managerul de parole folosesc `/`; pe aranjamentele care tastează `/` doar cu Shift, cum fac majoritatea celor europene, ele folosesc în schimb tasta din stânga lui Shift din dreapta (`-` pe daneză și germană).
+Redimensionarea folosește cele două taste din dreapta lui 0, indiferent ce este imprimat pe ele pe tastatura ta: `-` și `=` pe tastaturile US, `+` și `´` pe cele daneze și suedeze, `+` și `\` pe cele norvegiene, `ß` și `´` pe cele germane, `'` și `¡` pe cele spaniole și `-` și `^` pe cele japoneze (JIS). `Super + K` le afișează așa cum sunt imprimate pe tastatura ta. Pe JIS, `Super + ^` este `Super + Equal`, în timp ce `Super + Shift + -` (care tastează `=`) este `Super + Shift + Minus`. Scalarea monitorului și managerul de parole folosesc `/`; pe aranjamentele care tastează `/` numai cu Shift, cum fac majoritatea celor europene, ele folosesc în schimb tasta din stânga lui Shift din dreapta (`-` pe cele daneze și germane).
 
 ## Comenzi de sistem
 
@@ -107,19 +106,19 @@ Redimensionarea folosește cele două taste din dreapta lui 0, orice ar fi tipă
 | ----------------------- | --------------------- |
 | `Super + Ctrl + A` | Panoul audio |
 | `Super + Ctrl + B` | Panoul Bluetooth |
-| `Super + Ctrl + N` | Panoul Wi-Fi/rețea |
+| `Super + Ctrl + N` | Panoul Wifi/rețea |
 | `Super + Ctrl + D` | Panoul de afișare |
 | `Super + Ctrl + P` | Panoul de alimentare |
-| `Super + Ctrl + X` | Panoul agenți |
-| `Super + Ctrl + Alt + D` | Panoul calendar |
-| `Super + Ctrl + Alt + E` | Panoul ceas mondial |
+| `Super + Ctrl + X` | Panoul agenților |
+| `Super + Ctrl + Alt + D` | Panoul calendarului |
+| `Super + Ctrl + Alt + E` | Panoul ceasului mondial |
 | `Super + Ctrl + 1-9` | Comută panoul barei după poziție |
 | `Super + Ctrl + S` | Meniul de partajare (prin LocalSend) |
 | `Super + Ctrl + C` | Comenzi de captură (captură de ecran/înregistrare/selector) |
-| `Super + Ctrl + O` | Comută meniul |
+| `Super + Ctrl + O` | Meniul de comutare |
 | `Super + Ctrl + H` | Meniul hardware |
 | `Super + Ctrl + E` | Selectorul de emoji |
-| `Super + Ctrl + .` | Transcodează fișierele media |
+| `Super + Ctrl + .` | Transcodare media |
 | `Super + Shift + Ctrl + A` | Pornește agentul implicit |
 | `Power` key | Meniul de sistem |
 | `Super + Shift + Copilot` key | Meniul Omarchy |
@@ -130,14 +129,14 @@ Redimensionarea folosește cele două taste din dreapta lui 0, orice ar fi tipă
 | ----------------------- | --------------------- |
 | `Shift + Brightness Up` | Luminozitate maximă a ecranului |
 | `Shift + Brightness Down` | Luminozitate minimă a ecranului |
-| `Alt + Brightness Up/Down` | Modificări precise ale luminozității, de 1% |
-| `Alt + Volume Up/Down` | Modificări precise ale volumului, de 1% |
+| `Alt + Brightness Up/Down` | Modificări precise ale luminozității cu 1% |
+| `Alt + Volume Up/Down` | Modificări precise ale volumului cu 1% |
 | `Keyboard Brightness Up/Down` | Iluminarea tastaturii mai puternică/mai slabă |
 | `Keyboard Backlight` | Parcurge ciclic nivelurile de iluminare a tastaturii |
-| `Ctrl + Brightness Up/Down` | Iluminarea tastaturii mai puternică/mai slabă, pe tastaturile fără taste proprii |
-| `Mic Mute` | Pune microfonul pe mut |
-| `Shift + Mute` | Schimbă ieșirea audio |
-| `Touchpad Toggle` | Pornește sau oprește touchpadul |
+| `Ctrl + Brightness Up/Down` | Iluminarea tastaturii mai puternică/mai slabă, pe tastaturile fără taste proprii pentru asta |
+| `Mic Mute` | Dezactivează sunetul microfonului |
+| `Shift + Mute` | Comută ieșirea audio |
+| `Touchpad Toggle` | Pornește sau oprește touchpad-ul |
 | `Display` key | Parcurge ciclic aranjamentul spațiului de lucru |
 | `Alt + Play` | Piesa următoare |
 | `Alt + Shift + Play` | Piesa anterioară |
@@ -152,14 +151,14 @@ Redimensionarea folosește cele două taste din dreapta lui 0, orice ar fi tipă
 | `Super + Shift + Return` sau `Super + Shift + B` | Browser |
 | `Super + Shift + Alt + B` | Browser (privat/incognito) |
 | `Super + Shift + F` | Manager de fișiere |
-| `Super + Shift + Alt + F` | Manager de fișiere în cwd-ul terminalului |
+| `Super + Shift + Alt + F` | Manager de fișiere în directorul curent al terminalului |
 | `Super + Shift + M` | Muzică (Spotify) |
 | `Super + Shift + Alt + M` | Muzică (cliamp) |
 | `Super + Shift + /` | Manager de parole (1password) |
 | `Super + Shift + Q` sau `Calculator` key | Calculator (Omacalc) |
-| `Super + Shift + D` | Docker (lazydocker, după instalare) |
+| `Super + Shift + D` | Docker (lazydocker, odată instalat) |
 | `Super + Shift + T` | Activitate (btop) |
-| `Super + Shift + N` | Editor (Plain sau editorul implicit ales de tine) |
+| `Super + Shift + N` | Editor (Plain sau cel implicit ales de tine) |
 | `Super + Shift + C` | Calendar ([HEY](https://hey.com/)) |
 | `Super + Shift + E` | E-mail ([HEY](https://hey.com/)) |
 | `Super + Shift + Alt + E` | E-mail nou ([HEY](https://hey.com/)) |
@@ -171,12 +170,14 @@ Redimensionarea folosește cele două taste din dreapta lui 0, orice ar fi tipă
 | `Super + Shift + Alt + G` | Messenger (WhatsApp) |
 | `Super + Shift + Ctrl + G` | Messenger (Google) |
 | `Super + Shift + O` | Obsidian |
-| `Super + Shift + W` | Scris (Omawrite) |
+| `Super + Shift + W` | Scriere (Omawrite) |
 | `Super + Shift + X` | X |
 | `Super + Shift + Alt + X` | X (postare nouă) |
 | `Super + Shift + Y` | YouTube |
 
-Schimbă/adaugă asocieri în `~/.config/hypr/bindings.lua`.
+Schimbă/adaugă combinații în `~/.config/hypr/bindings.lua`.
+
+Pe ediția pentru China, tastele rapide pentru serviciile care nu funcționează în China continentală duc la înlocuitorii lor locali: `Super + Shift + A` deschide DeepSeek, `Super + Shift + Alt + A` Qwen, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amap și `Super + Shift + X` Weibo. Tastele rapide pentru Spotify, Signal, HEY, WhatsApp, Google Messages și Google Photos sunt lăsate neasignate acolo.
 
 ## Clipboard universal
 
@@ -188,7 +189,7 @@ Schimbă/adaugă asocieri în `~/.config/hypr/bindings.lua`.
 | `Super + V` | Lipește |
 | `Super + Ctrl + V` | Manager de clipboard |
 
-De obicei, pe Linux, ai nevoie de `Ctrl + Shift + C/V` ca să copiezi și să lipești în terminal și de `Ctrl + C/V` ca să faci asta peste tot în rest. Aceste taste rapide unificate pentru clipboard din Omarchy funcționează peste tot.
+De obicei pe Linux ai nevoie de `Ctrl + Shift + C/V` ca să copiezi și să lipești în terminal și de `Ctrl + C/V` ca să faci asta peste tot în rest. Aceste taste rapide Omarchy pentru clipboardul unificat funcționează peste tot.
 
 ## Captură
 
@@ -198,30 +199,30 @@ De obicei, pe Linux, ai nevoie de `Ctrl + Shift + C/V` ca să copiezi și să li
 | `Super + Ctrl + Alt + C` | Captură de ecran (aceeași captură, pentru tastaturile fără tasta Print Screen) |
 | `Super + Ctrl + C` | Meniul de captură |
 | `Alt + Print Screen` | Înregistrare a ecranului |
-| `Super + Shift + Ctrl + Alt + C` | Înregistrare a ecranului fără sunet, fără meniu (apasă din nou ca să oprești) |
+| `Super + Shift + Ctrl + Alt + C` | Înregistrare a ecranului fără sunet, sărind peste meniu (apasă din nou pentru a opri) |
 | `Super + Print Screen` | Selector de culoare |
-| `Super + Ctrl + Print Screen` | Extragerea textului în clipboard |
-| `Super + Alt + [` | Micșorează suprapunerea webcam în timpul înregistrării |
-| `Super + Alt + ]` | Mărește suprapunerea webcam în timpul înregistrării |
-| `Alt + Shift + L` | Copiază URL-ul curent din aplicația web sau din browser |
+| `Super + Ctrl + Print Screen` | Extragere de text în clipboard |
+| `Super + Alt + [` | Micșorează suprapunerea camerei web în timpul înregistrării |
+| `Super + Alt + ]` | Mărește suprapunerea camerei web în timpul înregistrării |
+| `Alt + Shift + L` | Copiază URL-ul curent dintr-o aplicație web sau din browser |
 | `Alt + Shift + D` | Descarcă videoclipul de pe pagina curentă în `~/Videos` |
-| `Alt + Space` | Pornește/oprește dictarea (necesită _Setup > Defaults > Dictation_) |
-| `Right Alt` | Ține apăsat ca să dictezi (necesită _Setup > Defaults > Dictation_) |
+| `Alt + Space` | Pornește/oprește dictarea (necesită _Configurare > Valori implicite > Dictare_) |
+| `Right Alt` | Ține apăsat pentru a dicta (necesită _Configurare > Valori implicite > Dictare_) |
 
-La înregistrările de ecran, tasta rapidă te întreabă mai întâi ce sunet vrei, apoi pornește înregistrarea. Apas-o din nou ca să oprești. Vezi [capturi de ecran și înregistrare](12-screenshots-recording.md) pentru detalii.
+La înregistrările ecranului, tasta rapidă întreabă mai întâi ce sunet vrei, apoi începe înregistrarea. Apas-o din nou pentru a opri. Vezi [capturi de ecran și înregistrare](12-screenshots-recording.md) pentru detalii.
 
-Toate opțiunile de captură sunt accesibile și sub _Trigger > Capture_ în meniul Omarchy (`Super + Space`).
+Toate opțiunile de captură sunt accesibile și sub _Declanșator > Captură_ în meniul Omarchy (`Super + Space`).
 
 ## Notificări
 
 | Tastă rapidă | Funcție |
 | ----------------------- | --------------------- |
-| `Super + ,` | Acționează asupra celei mai recente notificări: deschide-o sau apasă singurul ei buton, alege dintre opțiunile ei sau închide-o când nu are niciuna |
+| `Super + ,` | Acționează asupra celei mai recente notificări: o deschide sau apasă singurul ei buton, alege dintre opțiunile ei sau o închide atunci când nu are niciuna |
 | `Super + Shift + ,` | Închide toate notificările |
 | `Super + Ctrl + ,` | Controlează notificările cu tastatura |
 | `Super + Alt + ,` | Închide cea mai recentă notificare |
 | `Super + Shift + Alt + ,` | Deschide istoricul notificărilor |
-| `Super + Ctrl + Alt + ,` | Comută silențierea notificărilor |
+| `Super + Ctrl + Alt + ,` | Comută dezactivarea sunetului notificărilor |
 
 ## Stil
 
@@ -229,25 +230,25 @@ Toate opțiunile de captură sunt accesibile și sub _Trigger > Capture_ în men
 | ----------------------- | --------------------- |
 | `Super + Ctrl + T` | Alege o temă nouă (și `Super + Ctrl + Shift + Space`) |
 | `Super + Ctrl + W` | Alege fundalul temei (și `Super + Ctrl + Space`) |
-| `Super + Backspace` | Comută transparența unei ferestre |
-| `Super + Ctrl + Backspace` | Comută formatul pătrat pentru o singură fereastră |
+| `Super + Backspace` | Comută transparența pe o fereastră |
+| `Super + Ctrl + Backspace` | Comută raportul de aspect pătrat pentru o singură fereastră |
 
-Imaginile de fundal suplimentare se află în `~/.config/omarchy/backgrounds/<theme name>`. Disponibil și prin _Install > Style > Background_ în meniul Omarchy.
+Imaginile suplimentare de fundal se află în `~/.config/omarchy/backgrounds/<theme name>`. Disponibile și prin _Instalare > Stil > Fundal_ în meniul Omarchy.
 
-Toate opțiunile de stil sunt accesibile și sub _Appearance_ în meniul Omarchy (`Super + Space`).
+Toate opțiunile de stil sunt accesibile și sub _Aspect_ în meniul Omarchy (`Super + Space`).
 
 ## Comutări
 
 | Tastă rapidă | Funcție |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + I` | Comută blocarea la inactivitate |
-| `Super + Ctrl + Delete` | Comută ecranul laptopului pornit/oprit |
-| `Super + Ctrl + Alt + Delete` | Comută oglindirea ecranului laptopului |
-| `Super + Shift + Space` | Comută bara de sus |
-| `Shift + Mute` | Trece la următoarea ieșire audio |
-| `Shift + Play` | Trece la următoarea sursă media |
+| `Super + Ctrl + Delete` | Comută pornirea/oprirea afișajului laptopului |
+| `Super + Ctrl + Alt + Delete` | Comută oglindirea afișajului laptopului |
+| `Super + Shift + Space` | Comută bara superioară |
+| `Shift + Mute` | Comută la ieșirea audio următoare |
+| `Shift + Play` | Comută la sursa media următoare |
 | `Super + Shift + Backspace` | Comută spațiile dintre ferestre |
-| `Super + Ctrl + Alt + F` | Comută desktopul pe ecran complet (bara de sus + spațiile dintre ferestre) |
+| `Super + Ctrl + Alt + F` | Comută desktopul pe ecran complet (bara superioară + spațiile dintre ferestre) |
 
 ## Mementouri
 
@@ -257,30 +258,30 @@ Toate opțiunile de stil sunt accesibile și sub _Appearance_ în meniul Omarchy
 | `Super + Ctrl + Alt + R` | Vezi toate mementourile |
 | `Super + Ctrl + Shift + R` | Șterge toate mementourile |
 
-## Anunțuri
+## Informații rapide
 
 | Tastă rapidă | Funcție |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + Alt + T` | Afișează ora ca notificare |
 | `Super + Ctrl + Alt + B` | Afișează bateria ca notificare |
-| `Super + Ctrl + Alt + W` | Comută vremea ca notificare |
+| `Super + Ctrl + Alt + W` | Comută afișarea vremii ca notificare |
 
 ## Tmux
 
-Tasta prefix este `Ctrl + Space` (`Ctrl + B` funcționează și ea). Poți schimba aceste asocieri în `~/.config/tmux/tmux.conf`.
+Tasta prefix este `Ctrl + Space` (funcționează și `Ctrl + B`). Poți schimba aceste combinații în `~/.config/tmux/tmux.conf`.
 
 ### Panouri
 
 | Tastă rapidă | Funcție |
 | ----------------------- | --------------------- |
-| `Prefix + v` | Împarte panoul alături (vertical) |
+| `Prefix + v` | Împarte panoul alăturat (vertical) |
 | `Prefix + h` | Împarte panoul dedesubt (orizontal) |
 | `Prefix + x` | Închide panoul |
-| `Prefix + z` | Comută zoomul panoului (ecran complet) |
+| `Prefix + z` | Comută zoom-ul panoului (ecran complet) |
 | `Alt + Enter` | Împarte panoul dedesubt (fără prefix) |
-| `Alt + Shift + Enter` | Împarte panoul alături (fără prefix) |
+| `Alt + Shift + Enter` | Împarte panoul alăturat (fără prefix) |
 | `Alt + Escape` | Închide panoul (fără prefix) |
-| `Ctrl + Alt + Arrows` | Treci de la un panou la altul |
+| `Ctrl + Alt + Arrows` | Te deplasezi între panouri |
 | `Ctrl + Alt + Shift + Arrows` | Redimensionează panourile |
 
 ### Ferestre
@@ -290,8 +291,8 @@ Tasta prefix este `Ctrl + Space` (`Ctrl + B` funcționează și ea). Poți schim
 | `Prefix + c` | Fereastră nouă |
 | `Prefix + k` | Închide fereastra |
 | `Prefix + r` | Redenumește fereastra |
-| `Alt + 1-9` | Mergi la o fereastră anume |
-| `Alt + Arrow Left/Right` | Treci de la o fereastră la alta |
+| `Alt + 1-9` | Mergi la o anumită fereastră |
+| `Alt + Arrow Left/Right` | Te deplasezi între ferestre |
 | `Alt + Shift + Arrow Left/Right` | Mută fereastra la stânga/dreapta |
 
 ### Sesiuni
@@ -303,25 +304,25 @@ Tasta prefix este `Ctrl + Space` (`Ctrl + B` funcționează și ea). Poți schim
 | `Prefix + R` | Redenumește sesiunea |
 | `Prefix + N` | Sesiunea următoare |
 | `Prefix + P` | Sesiunea anterioară |
-| `Alt + Arrow Up/Down` | Treci de la o sesiune la alta |
+| `Alt + Arrow Up/Down` | Te deplasezi între sesiuni |
 | `Prefix + s` | Listează sesiunile |
-| `Prefix + d` | Detașează-te de sesiune |
+| `Prefix + d` | Te detașezi de sesiune |
 
-### Modul de copiere (stil vi)
+### Modul copiere (stil vi)
 
 | Tastă rapidă | Funcție |
 | ----------------------- | --------------------- |
-| `Prefix + [` | Intră în modul de copiere |
-| `v` | Începe selecția (în modul de copiere) |
-| `y` | Copiază selecția (în modul de copiere) |
+| `Prefix + [` | Intră în modul copiere |
+| `v` | Începe selecția (în modul copiere) |
+| `y` | Copiază selecția (în modul copiere) |
 
-### Generale
+### General
 
 | Tastă rapidă | Funcție |
 | ----------------------- | --------------------- |
 | `Prefix + q` | Reîncarcă configurația |
 | `Prefix + ?` | Afișează combinațiile de taste Tmux |
-| `Prefix + :` | Prompt de comandă |
+| `Prefix + :` | Linia de comandă |
 
 ### Funcții de aranjament Tmux
 
@@ -331,22 +332,23 @@ Aceste funcții trebuie rulate în interiorul unei sesiuni Tmux.
 | ------- | -------- |
 | `tdl <ai> [<second_ai>]` | Creează un aranjament de dezvoltare cu editor, AI și terminal |
 | `tdlm <ai> [<second_ai>]` | Creează un aranjament de dezvoltare pentru fiecare subdirector |
-| `tsl <count> <command>` | Creează un aranjament swarm cu mai multe panouri |
+| `tds` | Creează un pătrat de dezvoltare cu editor, urmăritor de diferențe, terminal și opencode |
+| `tsl <count> <command>` | Creează un aranjament roi cu mai multe panouri |
 
-## Terminalul Ghostty
+## Terminal Ghostty
 
-Terminalul Ghostty se instalează folosind _Install > Terminal_ prin meniul Omarchy.
+Terminalul Ghostty se instalează folosind _Instalare > Terminal_ prin meniul Omarchy.
 
 | Tastă rapidă | Funcție |
 | ----------------------- | --------------------- |
 | `Ctrl + Shift + E` | Împărțire nouă dedesubt |
 | `Ctrl + Shift + O` | Împărțire nouă alături |
-| `Ctrl + Alt + Arrows` | Treci de la o împărțire la alta |
+| `Ctrl + Alt + Arrows` | Te deplasezi între împărțiri |
 | `Super + Ctrl + Shift + Arrows` | Redimensionează împărțirea cu 10 linii |
 | `Super + Ctrl + Shift + Alt + Arrows` | Redimensionează împărțirea cu 100 de linii |
 | `Ctrl + Shift + T` | Filă nouă |
-| `Ctrl + Shift + Arrows` | Treci de la o filă la alta |
-| `Alt + Numbers` | Mergi la o filă anume |
+| `Ctrl + Shift + Arrows` | Te deplasezi între file |
+| `Alt + Numbers` | Mergi la o anumită filă |
 | `Shift + Pg Up/Down` | Derulează istoricul |
 | `Ctrl + Left mouse` | Deschide linkul în browser |
 
@@ -356,16 +358,16 @@ Terminalul Ghostty se instalează folosind _Install > Terminal_ prin meniul Omar
 | ------------------- | ------------------------------ |
 | `Ctrl + L` | Mergi la cale |
 | `Space` | Previzualizează fișierul (săgețile navighează) |
-| `Alt + Up` | Mergi sus, în folderul părinte |
+| `Alt + Up` | Mergi sus la dosarul părinte |
 
-## Neovim (cu lazyvim)
+## Neovim (w/ lazyvim)
 
 ### Navigare
 
 | Tastă rapidă | Funcție |
 | ------------------------ | ------------------------------- |
 | `Space` | Afișează opțiunile de comandă |
-| `Space Space` | Deschide fișierul prin căutare fuzzy |
+| `Space Space` | Deschide fișierul prin căutare aproximativă |
 | `Space E` | Comută bara laterală |
 | `Space G G` | Afișează comenzile git |
 | `Space S G` | Caută în conținutul fișierului |
@@ -390,13 +392,13 @@ Terminalul Ghostty se instalează folosind _Install > Terminal_ prin meniul Omar
 
 ## Emoji rapide
 
-Poți folosi `Super + Ctrl + E` ca să afișezi un selector complet de emoji care va pune selecția în clipboard sau poți folosi aceste opțiuni de acces rapid.
+Poți folosi `Super + Ctrl + E` pentru a afișa un selector complet de emoji care tastează alegerea ta direct în aplicația în care te afli sau poți folosi aceste opțiuni de acces rapid.
 
 | Tastă rapidă | EM | Indiciu |
 | ------------ | -- | ---------- |
 | `Shift + CapsLock M S` | 😄 | zâmbet |
 | `Shift + CapsLock M C` | 😂 | plâns |
-| `Shift + CapsLock M L` | 😍 | iubire |
+| `Shift + CapsLock M L` | 😍 | dragoste |
 | `Shift + CapsLock M V` | ✌️ | victorie |
 | `Shift + CapsLock M H` | ❤️ | inimă |
 | `Shift + CapsLock M Y` | 👍 | da |
@@ -405,25 +407,25 @@ Poți folosi `Super + Ctrl + E` ca să afișezi un selector complet de emoji car
 | `Shift + CapsLock M W` | 🤞 | dorință |
 | `Shift + CapsLock M R` | 🤘 | rock |
 | `Shift + CapsLock M K` | 😘 | sărut |
-| `Shift + CapsLock M E` | 🙄 | ochi dați peste cap |
-| `Shift + CapsLock M I` | 😉 | clipit cu ochiul |
+| `Shift + CapsLock M E` | 🙄 | privire dată peste cap |
+| `Shift + CapsLock M I` | 😉 | clipire din ochi |
 | `Shift + CapsLock M P` | 🙏 | rugăciune |
 | `Shift + CapsLock M D` | 🤤 | salivare |
 | `Shift + CapsLock M M` | 💰 | bani |
-| `Shift + CapsLock M X` | 🎉 | xellebrate |
+| `Shift + CapsLock M X` | 🎉 | sărbătoare |
 | `Shift + CapsLock M 1` | 💯 | 100% |
 | `Shift + CapsLock M T` | 🥂 | toast |
 | `Shift + CapsLock M O` |👌 | ok |
 | `Shift + CapsLock M G` |👋 | salut |
 | `Shift + CapsLock M A` |💪 | braț |
-| `Shift + CapsLock M B` |🤯 | explozie |
+| `Shift + CapsLock M B` |🤯 | uluit |
 
 ## Completări rapide
 
 | Tastă rapidă | Completare |
-| ------------ | ---------- |
+| ------------ |  ---------- |
 | `Shift + CapsLock Space Space` | — (linie lungă) |
 | `Shift + CapsLock Space N` | Numele tău (așa cum a fost introdus la configurare) |
 | `Shift + CapsLock Space E` | E-mailul tău (așa cum a fost introdus la configurare) |
 
-Poți adăuga mai multe de-ale tale editând `~/.XCompose`, apoi rulând `omarchy restart xcompose` în terminal ca modificările să fie preluate.
+Poți adăuga mai multe pe cont propriu editând `~/.XCompose`, apoi rulând `omarchy restart xcompose` în terminal pentru ca modificările să fie preluate.

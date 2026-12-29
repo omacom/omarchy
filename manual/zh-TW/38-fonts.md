@@ -1,13 +1,15 @@
 # 字型
 
-Omarchy 預設使用 JetBrainsMono Nerd Font 作為終端機字型與系統字型。
+Omarchy 預設同時以 JetBrainsMono Nerd Font 作為終端機字型與系統字型，只有以簡體中文安裝時例外，那種安裝一開始會使用 Maple Mono CN（見下文）。
 
  ![fonts-jetbrainsmono](images/fonts-jetbrainsmono.webp)
 
-你可以透過 Omarchy 選單 (`Super + Space`) 中的 _Appearance > Font_ 選單來變更。這會在所有地方設定等寬字型：終端機、狀態列，以及任何其他需要等寬字型的程式。
+你可以透過 Omarchy 選單（`Super + Space`）中的 _外觀 > 字型_ 選單變更這項設定。這會設定所有地方使用的等寬字型：終端機、狀態列，以及其他任何要求使用等寬字型的地方。
 
-你可以透過 Omarchy 選單中的 _Install > Style > Font_ 安裝其他熱門的程式設計字型：Cascadia Mono、Meslo LG Mono、Fira Code、Victor Code、Bitstream Vera Mono 以及 Iosevka 都只需點一下即可安裝，而且都是 Nerd Font 版本，狀態列與終端機中的字圖才能繼續正常運作。安裝其中一款也會將整個系統切換成該字型，你隨時可以在 _Appearance > Font_ 下切換回來。
+你可以透過 Omarchy 選單中的 _安裝 > 樣式 > 字型_ 安裝其他熱門的程式設計字型：Cascadia Mono、Meslo LG Mono、Fira Code、Victor Code、Bitstream Vera Mono、Iosevka 和 Maple Mono CN 都只要點一下就能裝好，而且都是 Nerd Font 版本，確保狀態列與終端機中的圖形符號繼續正常顯示。安裝其中一款也會將整個系統切換為那款字型，之後隨時都能在 _外觀 > 字型_ 切換回來。
 
 ## 中文、日文與韓文
 
-中文、日文與韓文共用許多字，但其中部分字的寫法各有不同，因此同一個字對一位讀者看起來正確，對另一位讀者卻可能很陌生。在 _Setup > Region > Language_ 下選擇其中一種語言，或選擇其輸入法，便會設定相符的字形形式。若要自行選擇，在終端機中執行 `omarchy font cjk jp`、`kr`、`sc`、`tc` (台灣) 或 `hk` (香港)；`omarchy font cjk default` 則會回復為系統所選的形式，也就是日文字形形式。網頁或文件若以其自身的語言標記文字，以及整個桌面在處於其中一種語言時，都會保留該語言的字形形式。
+中文、日文與韓文共用許多字，但有些字的寫法不同，因此同一個字對某位讀者看起來正確，對另一位讀者卻看起來陌生。在 _設定 > 區域 > 語言_ 之下選取其中一種語言，或選取它的輸入法，就會設定對應的字形。若想自行選擇，請在終端機中執行 `omarchy font cjk jp`、`kr`、`sc`、`tc`（台灣）或 `hk`（香港）；`omarchy font cjk default` 則會回到系統的選擇，也就是日文字形。網頁或文件以自身語言標記的文字，以及整個桌面在其處於其中一種語言期間，都會保留該語言的字形。
+
+在顯示中文的終端機中，Maple Mono CN 會自行繪製漢字，每個字恰好佔兩個字元格的寬度，風格與其拉丁字母和圖示相同。以簡體中文安裝的 Omarchy 一開始就會使用它；之後切換語言不會變更字型。由於它以中國大陸的字形自行繪製漢字，上述的字形設定，以及網頁或文件為其文字標記的語言，只會影響後備字型：凡是 Maple Mono 作為等寬字型之處，等寬文字中的漢字就會按它自己的方式繪製。
