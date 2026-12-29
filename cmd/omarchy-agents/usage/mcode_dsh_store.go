@@ -412,48 +412,6 @@ type dshIndexEntry struct {
 	Slots   []dshIndexSlot `json:"sl,omitempty"`
 }
 
-type dshDiskIndex struct {
-	Version int                      `json:"version"`
-	Zone    []any                    `json:"zone"`
-	Files   map[string]dshIndexEntry `json:"files"`
-}
-
-func dshIndexPath(root string) string {
-	cacheRoot, err := CacheRoot()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(cacheRoot, "dsh-index-"+sha256Hex16(resolvePath(root))+".json")
-}
-
-func loadDSHDiskIndex(path string, zone []any) map[string]dshIndexEntry {
-	if path == "" {
-		return map[string]dshIndexEntry{}
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return map[string]dshIndexEntry{}
-	}
-	var idx dshDiskIndex
-	if err := json.Unmarshal(raw, &idx); err != nil || idx.Version != dshIndexVersion || !matchEqual(idx.Zone, zone) || idx.Files == nil {
-		return map[string]dshIndexEntry{}
-	}
-	return idx.Files
-}
-
-func saveDSHDiskIndex(path string, zone []any, files map[string]dshIndexEntry) {
-	if path == "" {
-		return
-	}
-	raw, err := json.Marshal(dshDiskIndex{Version: dshIndexVersion, Zone: zone, Files: files})
-	if err != nil {
-		return
-	}
-	WithExclusiveLock(path+".lock", func() {
-		_ = writeAtomicFile(path, raw, 0o700, 0o600, false)
-	})
-}
-
 type dshSnapshot struct {
 	slots    []dshSlot
 	complete bool
@@ -469,9 +427,9 @@ func loadDSHSnapshot() *dshSnapshot {
 	if !ok {
 		snap.complete = false
 	}
-	idxPath := dshIndexPath(root)
+	idxPath := diskIndexPath("dsh-index", resolvePath(root))
 	zone := currentZoneKey()
-	prevIdx := loadDSHDiskIndex(idxPath, zone)
+	prevIdx := loadDiskIndex[dshIndexEntry](idxPath, dshIndexVersion, zone)
 	currIdx := make(map[string]dshIndexEntry, len(logs))
 	idxDirty := false
 	for _, path := range logs {
@@ -615,7 +573,7 @@ func loadDSHSnapshot() *dshSnapshot {
 		}
 	}
 	if snap.complete && (idxDirty || len(currIdx) != len(prevIdx)) {
-		saveDSHDiskIndex(idxPath, zone, currIdx)
+		saveDiskIndex(idxPath, dshIndexVersion, zone, currIdx)
 	}
 	return snap
 }

@@ -87,13 +87,13 @@ func planLabel(tier, subscription string) string {
 	return ""
 }
 
-func jwtClaims(token string) map[string]any {
+// JWTClaims decodes the payload of a 3-part JWT without verifying the signature.
+func JWTClaims(token string) map[string]any {
 	parts := strings.Split(token, ".")
-	if len(parts) < 2 {
+	if len(parts) != 3 {
 		return map[string]any{}
 	}
-	payload := parts[1]
-	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(payload, "="))
+	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(parts[1], "="))
 	if err != nil {
 		return map[string]any{}
 	}
@@ -103,6 +103,8 @@ func jwtClaims(token string) map[string]any {
 	}
 	return claims
 }
+
+func jwtClaims(token string) map[string]any { return JWTClaims(token) }
 
 func strField(m map[string]any, key string) string {
 	if m == nil {

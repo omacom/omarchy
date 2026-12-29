@@ -3,6 +3,7 @@ package usage
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
@@ -874,26 +875,16 @@ func collectCodex(opts CollectOptions) map[string]any {
 	}, CodexScanMatch())
 
 	registered := RegisteredAccounts("codex")
-	var accounts []map[string]any
-	var current map[string]any
-	for _, acc := range registered {
-		h := Str(acc["home"])
-		if h == "" {
-			h = filepath.Join(homeDir(), ".codex")
-		}
+	accounts, current := collectAccounts(registered, func(_ int, acc map[string]any) map[string]any {
+		h := cmp.Or(Str(acc["home"]), filepath.Join(homeDir(), ".codex"))
 		primary, _ := acc["primary"].(bool)
 		rpc := codexCollectLimits(h, opts.Force, primary)
-		email := codexSignedInEmail(h, primary)
 		extra := map[string]any{"resetCredits": rpc["resetCredits"]}
-		if email != "" {
+		if email := codexSignedInEmail(h, primary); email != "" {
 			extra["email"] = email
 		}
-		entry := AccountEntry(acc, rpc, Str(rpc["tierLabel"]), extra)
-		accounts = append(accounts, entry)
-		if entry["active"] == true && current == nil {
-			current = entry
-		}
-	}
+		return AccountEntry(acc, rpc, Str(rpc["tierLabel"]), extra)
+	})
 
 	var rpc map[string]any
 	var accountName string
@@ -936,12 +927,8 @@ func collectCodex(opts CollectOptions) map[string]any {
 		"ready":         Number(stats["totalSessions"]) > 0 || len(limList) > 0 || len(accounts) > 0,
 		"hasLocalStats": true,
 	})
-	for k, v := range stats {
-		rec[k] = v
-	}
-	for k, v := range rpc {
-		rec[k] = v
-	}
+	mergeInto(rec, stats)
+	mergeInto(rec, rpc)
 	if accountName != "" {
 		rec["accountName"] = accountName
 	}

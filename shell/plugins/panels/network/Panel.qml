@@ -130,6 +130,7 @@ Panel {
   property int failureCode: -1
   property bool failureNeedsCredentials: false
   property bool failureTimedOut: false
+  property string failureValidationStderr: ""
   readonly property string failureReason: {
     if (failureSsid === "") return ""
     if (failureTimedOut) {
@@ -137,6 +138,7 @@ Panel {
       if (failureKind === "disconnect") return Commons.I18n.t("network.timedOutDisconnecting")
       return Commons.I18n.t("network.timedOutForgetting")
     }
+    if (failureValidationStderr !== "") return Model.wifiCredentialValidationError(failureValidationStderr, Commons.I18n.t)
     return networkFailureReason(failureCode, failureNeedsCredentials)
   }
   property string passwordSsid: ""
@@ -980,6 +982,7 @@ Panel {
     actionKind = kind
     failureSsid = ""
     failureTimedOut = false
+    failureValidationStderr = ""
     // Already in the asked-for state: no-op without spawning the CLI.
     checkActionCompletion(network)
     if (actionKind === "") return
@@ -997,12 +1000,13 @@ Panel {
     if (actionKind === "connect" && passwordSsid === actionSsid) passwordSsid = ""
     failureSsid = ""
     failureTimedOut = false
+    failureValidationStderr = ""
     actionSsid = ""
     actionKind = ""
     refresh()
   }
 
-  function failNetworkAction(network, reason) {
+  function failNetworkAction(network, reason, validationStderr) {
     if (!network || actionKind === "" || actionSsid !== (network.name || "")) return
     actionTimeout.stop()
     actionCancelFallback.stop()
@@ -1013,6 +1017,7 @@ Panel {
     failureCode = reason
     failureNeedsCredentials = requiresCredentials(network.security)
     failureTimedOut = false
+    failureValidationStderr = validationStderr || ""
     actionSsid = ""
     actionKind = ""
     refresh()
@@ -1037,6 +1042,7 @@ Panel {
     if (settled && failureKind === "connect" && failureReason !== "" && failureSsid === (network.name || "")) {
       failureSsid = ""
       failureTimedOut = false
+      failureValidationStderr = ""
     }
     if (actionKind === "" || actionSsid !== (network.name || "")) return
     if (actionKind === "connect" && network.connected) clearNetworkAction()
@@ -1118,6 +1124,15 @@ Panel {
         return
       }
       if (exitCode !== 0 && root.actionKind !== "" && root.actionSsid === ssid) {
+        // Usage errors from an open credential prompt are local validation
+        // failures, so there is no NetworkManager signal to wait for.
+        if (exitCode === 2 && root.actionKind === "connect" && root.passwordSsid === ssid) {
+          const net = root.networkForSsid(ssid)
+          if (net && Model.wifiCredentialValidationError(errText, Commons.I18n.t) !== "") {
+            root.failNetworkAction(net, -1, errText)
+            return
+          }
+        }
         // Give NetworkManager's own connectionFailed signal a short head start
         // so specific reasons (Wrong password, reprompt) win over a generic fallback.
         wifiActionFailDelay.failedSsid = ssid
@@ -1153,6 +1168,7 @@ Panel {
         root.failureCode = reason
         root.failureNeedsCredentials = false
         root.failureTimedOut = false
+        root.failureValidationStderr = ""
         root.actionSsid = ""
         root.actionKind = ""
         root.refresh()
@@ -1351,6 +1367,7 @@ Panel {
     root.failureSsid = root.actionSsid
     root.failureKind = root.actionKind
     root.failureTimedOut = true
+    root.failureValidationStderr = ""
     root.actionSsid = ""
     root.actionKind = ""
     root.refresh()
@@ -2316,6 +2333,7 @@ Panel {
       onTriggered: {
         root.failureSsid = ""
         root.failureTimedOut = false
+        root.failureValidationStderr = ""
         pwField.forceActiveFocus()
       }
     }
@@ -2414,6 +2432,9 @@ Panel {
           horizontalAlignment: Text.AlignHCenter
           verticalAlignment: Text.AlignVCenter
           text: row.isFailed ? root.failureReason : Commons.I18n.t("network.connecting")
+          wrapMode: Text.WordWrap
+          leftPadding: Style.space(4)
+          rightPadding: Style.space(4)
           color: row.isFailed ? root.bar.urgent : root.bar.foreground
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
