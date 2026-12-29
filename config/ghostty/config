@@ -29,6 +29,11 @@ keybind = control+insert=copy_to_clipboard
 keybind = shift+enter=csi:13;2u
 # Legacy encoding sends Alt+Shift+Enter the same as Alt+Enter; send CSI-u so tmux can match M-S-Enter.
 keybind = alt+shift+enter=csi:13;4u
+# Hyprland takes Ghostty's own Super+Ctrl+Shift+Arrows, so resize with the tmux keys. Without a split, tmux still gets them.
+keybind = performable:control+alt+shift+arrow_down=resize_split:down,10
+keybind = performable:control+alt+shift+arrow_up=resize_split:up,10
+keybind = performable:control+alt+shift+arrow_left=resize_split:left,10
+keybind = performable:control+alt+shift+arrow_right=resize_split:right,10
 keybind = super+control+shift+alt+arrow_down=resize_split:down,100
 keybind = super+control+shift+alt+arrow_up=resize_split:up,100
 keybind = super+control+shift+alt+arrow_left=resize_split:left,100
