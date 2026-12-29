@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell.Hyprland
 import Quickshell.Io
+import qs.Commons
 import "BrightnessModel.js" as BrightnessModel
 
 // The display brightness keys, arriving as global shortcuts. On the internal
