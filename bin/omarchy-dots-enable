@@ -7,8 +7,9 @@
 # mise configuration, saves the first snapshot, and starts the mise watcher
 # that saves later edits. Install, first run, and the enabling migration call
 # this with --auto, which respects `omarchy dots disable` and stands down
-# quietly instead of failing. With --auto, a mise that is too old exits 75, so
-# the migration can stay pending until the newer mise lands.
+# quietly instead of failing. With --auto, a mise that is too old exits 75 when
+# an update can replace it, so the migration stays pending until the newer mise
+# lands.
 
 set -euo pipefail
 
@@ -47,6 +48,15 @@ stand_down() {
   else
     exit 1
   fi
+}
+
+# An update replaces only a mise whose package a configured repository carries.
+# One installed outside pacman, or from a package file no repository has, stays
+# as old as it is, and waiting for it would hold back later migrations for good.
+update_can_replace_mise() {
+  local package
+
+  package=$(pacman -Qqo "$(command -v mise)" 2>/dev/null) && pacman -Si "$package" &>/dev/null
 }
 
 # Another dotfile manager already keeps these files. Saving them a second time
@@ -131,7 +141,11 @@ fi
 if ! grep -qF -- '[NAME]' <<<"$(NO_COLOR=1 mise --cd "$HOME" bootstrap services apply --help 2>/dev/null)" ||
   ! grep -q -- '--keep-local' <<<"$(NO_COLOR=1 mise --cd "$HOME" bootstrap --help 2>/dev/null)" ||
   ! grep -q -- '--allow-plaintext-history' <<<"$(NO_COLOR=1 mise --cd "$HOME" dot sync --help 2>/dev/null)"; then
-  stand_down "Omarchy dots needs a newer mise. Run omarchy update, then omarchy dots enable." 75
+  if update_can_replace_mise; then
+    stand_down "Omarchy dots needs a newer mise. Run omarchy update, then omarchy dots enable." 75
+  else
+    stand_down "Omarchy dots needs a newer mise, and omarchy update cannot replace the one installed. Install the mise-bin package, then run: omarchy dots enable"
+  fi
 fi
 
 # A file of the user's own with the link's name is never replaced.
@@ -151,8 +165,9 @@ mkdir -p "$config_dir/conf.d"
 ln -sfn "$OMARCHY_PATH/default/mise/dots.toml" "$link"
 
 # The first snapshot: every later version is compared with it. Without it
-# nothing is saved, so dots stay off.
-if ! mise --cd "$HOME" dot save --label "omarchy dots enabled" --best-effort; then
+# nothing can be taken back, so dots stay off. No --best-effort here: it would
+# report success when the snapshot could not be written.
+if ! mise --cd "$HOME" dot save --label "omarchy dots enabled"; then
   if (( created )); then
     rm -f "$link"
   fi

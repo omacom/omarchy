@@ -46,7 +46,11 @@ case "$1 $2" in
   "dot track")
     ;;
   "dot save")
-    [[ -z ${TEST_MISE_SAVE_FAILS:-} ]] || exit 1
+    # As in mise, --best-effort only warns when the checkpoint cannot be written.
+    if [[ -n ${TEST_MISE_SAVE_FAILS:-} ]]; then
+      echo "mise WARN  history save: writing the checkpoint" >&2
+      [[ " $* " == *" --best-effort "* ]] || exit 1
+    fi
     ;;
   "dot paths")
     printf '{"entries":[%s]}\n' "${TEST_MISE_ENTRIES:-}"
@@ -170,10 +174,21 @@ case "$1 $2" in
 esac
 exit 0
 SH
-# pacman owns the mise on PATH only when TEST_PACMAN_OWNS_MISE says so.
+# TEST_PACMAN_MISE names the package that owns the mise on PATH, if one does. The
+# repositories carry mise-bin and nothing else.
 cat >"$stub_bin/pacman" <<'SH'
 #!/bin/bash
-[[ $1 == -Qo && -n ${TEST_PACMAN_OWNS_MISE:-} ]]
+case "$1" in
+  -Qqo)
+    [[ -n ${TEST_PACMAN_MISE:-} ]] && echo "$TEST_PACMAN_MISE"
+    ;;
+  -Si)
+    [[ $2 == "mise-bin" ]]
+    ;;
+  *)
+    exit 1
+    ;;
+esac
 SH
 cat >"$stub_bin/omarchy-dock" <<'SH'
 #!/bin/bash
@@ -228,7 +243,7 @@ pass "capture runs the command directly when dots are off"
 
 new_home on
 run omarchy-dots-enable >/dev/null
-grep -q '^dot save --label omarchy dots enabled --best-effort$' "$calls" ||
+grep -q '^dot save --label omarchy dots enabled$' "$calls" ||
   fail "enable saves the first snapshot"
 : >"$calls"
 run omarchy-dots-capture "omarchy refresh hyprland" -- bash -c 'echo ran >>"$0"' "$test_tmp/ran-on"
@@ -439,12 +454,12 @@ MISE_CONFIG_DIR="$custom" dots_menu_shows "$dots_on_rows" "the menu shows the do
 dots_menu_shows "setup.dots.enable" "the menu offers to turn dots on when they are off in the default directory"
 
 new_home old
-exits 75 "an older mise defers automatic enabling" env TEST_OLD_MISE=1 HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" omarchy-dots-enable --auto
+exits 75 "an older mise defers automatic enabling" env TEST_OLD_MISE=1 TEST_PACMAN_MISE=mise-bin HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" omarchy-dots-enable --auto
 [[ ! -e $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "enable stands down for an older mise"
 pass "enable stands down for a mise without local-only tracking"
 
 new_home nosecretscan
-exits 75 "a mise without the secret check defers automatic enabling" env TEST_NO_SECRET_SCAN=1 HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" omarchy-dots-enable --auto
+exits 75 "a mise without the secret check defers automatic enabling" env TEST_NO_SECRET_SCAN=1 TEST_PACMAN_MISE=mise-bin HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" omarchy-dots-enable --auto
 [[ ! -e $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "enable stands down for a mise that publishes secrets"
 pass "enable stands down for a mise without the secret check"
 
@@ -458,20 +473,27 @@ migrate_dots() {
     "$ROOT/bin/omarchy-migrate" >/dev/null 2>&1
 }
 dots_marker="$home/.local/state/omarchy/migrations/${dots_migration##*/}"
-TEST_OLD_MISE=1 TEST_PACMAN_OWNS_MISE=1 migrate_dots || fail "an update goes on past a deferred dots migration"
+TEST_OLD_MISE=1 TEST_PACMAN_MISE=mise-bin migrate_dots || fail "an update goes on past a deferred dots migration"
 [[ ! -e $dots_marker ]] || fail "the dots migration stays pending while the packaged mise is too old"
-TEST_PACMAN_OWNS_MISE=1 migrate_dots
+TEST_PACMAN_MISE=mise-bin migrate_dots
 [[ -e $dots_marker ]] || fail "the dots migration completes with a newer mise"
 [[ -L $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "the dots migration turns dots on"
 pass "the dots migration waits for a newer packaged mise instead of being skipped for good"
 
-# An update never brings a newer mise to one no package owns, or back to a
-# machine that removed it, so the migration completes there with dots off.
+# An update never brings a newer mise to one no package owns, to one from a
+# package no repository carries, or back to a machine that removed it, so the
+# migration completes there with dots off.
 new_home migration-own-mise
 dots_marker="$home/.local/state/omarchy/migrations/${dots_migration##*/}"
 TEST_OLD_MISE=1 migrate_dots || fail "the dots migration succeeds with an old mise no package owns"
 [[ -e $dots_marker ]] || fail "the dots migration completes with an old mise that no package owns"
 [[ ! -e $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "dots stay off with an old mise"
+new_home migration-local-package
+dots_marker="$home/.local/state/omarchy/migrations/${dots_migration##*/}"
+TEST_OLD_MISE=1 TEST_PACMAN_MISE=mise-custom migrate_dots || fail "the dots migration succeeds with an old mise from a package file"
+[[ -e $dots_marker ]] || fail "the dots migration completes with an old mise whose package no repository carries"
+[[ ! -e $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "dots stay off with an old mise from a package file"
+exits 1 "enabling by hand with an old mise fails" env HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" TEST_OLD_MISE=1 TEST_PACMAN_MISE=mise-custom omarchy-dots-enable
 pass "the dots migration does not wait for a mise that no update will replace"
 
 # Every command on PATH but mise.
@@ -482,7 +504,7 @@ for tool in /usr/bin/* "$(command -v jq)" "$stub_bin/pacman" "$stub_bin/systemct
 done
 new_home migration-no-mise
 dots_marker="$home/.local/state/omarchy/migrations/${dots_migration##*/}"
-HOME="$home" OMARCHY_PATH="$test_tmp/omarchy-dots" PATH="$ROOT/bin:$no_mise" TEST_PACMAN_OWNS_MISE=1 \
+HOME="$home" OMARCHY_PATH="$test_tmp/omarchy-dots" PATH="$ROOT/bin:$no_mise" TEST_PACMAN_MISE=mise-bin \
   "$ROOT/bin/omarchy-migrate" >"$test_tmp/no-mise.out" 2>&1 || fail "the dots migration succeeds without mise" "$(cat "$test_tmp/no-mise.out")"
 [[ -e $dots_marker ]] || fail "the dots migration completes on a machine that removed mise" "$(cat "$test_tmp/no-mise.out")"
 grep -q 'needs mise, which is not installed' "$test_tmp/no-mise.out" || fail "the dots migration says mise is missing" "$(cat "$test_tmp/no-mise.out")"
@@ -886,6 +908,25 @@ else
   real "$nohistory" omarchy-dots-enable >/dev/null 2>&1 || status=$?
   (( status == 1 )) || fail "enable fails when mise cannot save (got $status)"
   [[ ! -e $nohistory/.config/mise/conf.d/omarchy-dots.toml ]] || fail "a failed first snapshot leaves no link behind"
+
+  # A full disk, as Git reports it when mise writes the checkpoint.
+  full_bin="$test_tmp/full-bin"
+  mkdir -p "$full_bin"
+  cat >"$full_bin/git" <<SH
+#!/bin/bash
+if [[ " \$* " == *" commit-tree "* ]]; then
+  echo "fatal: No space left on device" >&2
+  exit 128
+fi
+exec "$(command -v git)" "\$@"
+SH
+  chmod +x "$full_bin/git"
+  full=$(real_home full)
+  status=0
+  real "$full" PATH="$full_bin:$real_bin:$ROOT/bin:$PATH" omarchy-dots-enable >"$test_tmp/real-full.out" 2>&1 || status=$?
+  (( status == 1 )) || fail "enable fails when the first checkpoint cannot be written (got $status)" "$(cat "$test_tmp/real-full.out")"
+  grep -q 'No space left on device' "$test_tmp/real-full.out" || fail "the first checkpoint write is what failed" "$(cat "$test_tmp/real-full.out")"
+  [[ ! -e $full/.config/mise/conf.d/omarchy-dots.toml ]] || fail "a first checkpoint that cannot be written leaves no link behind"
   pass "dots stay off when a real mise cannot save the first snapshot"
 
   # An untrusted project config in the caller's directory must not stop dots.
@@ -909,15 +950,23 @@ else
   real_from "$colored" "$untrusted" omarchy-dots-enabled || fail "enable from an untrusted project turns dots on"
   real_from "$a" "$untrusted" omarchy-dots-status >/dev/null 2>&1 || fail "status works from an untrusted project"
   real_from "$a" "$untrusted" omarchy-dots-diff >/dev/null 2>&1 || fail "diff works from an untrusted project"
-  real_from "$a" "$untrusted" omarchy-dots-capture "omarchy refresh hyprland" -- bash -c 'pwd > "$0"' "$test_tmp/real-capture-pwd" >/dev/null 2>&1 ||
+  real_from "$a" "$untrusted" omarchy-dots-capture "omarchy refresh hyprland" -- bash -c 'pwd > "$0"' "$test_tmp/real-capture-pwd" >"$test_tmp/real-capture.out" 2>&1 ||
     fail "capture works from an untrusted project"
+  ! grep -q 'could not snapshot' "$test_tmp/real-capture.out" ||
+    fail "capture from an untrusted project snapshots, not only runs, the command" "$(cat "$test_tmp/real-capture.out")"
   [[ $(cat "$test_tmp/real-capture-pwd") == "$untrusted" ]] || fail "capture from an untrusted project keeps that directory"
   echo "-- from untrusted" >>"$a/.config/hypr/bindings.lua"
   real_from "$a" "$untrusted" omarchy-refresh-config hypr/bindings.lua >/dev/null 2>&1 ||
     fail "refreshing a tracked config works from an untrusted project"
-  saved=$(real "$a" mise dot history --json --limit 0 --path "$a/.config/hypr/bindings.lua" | jq -r '.[0].id')
+  ! grep -q 'from untrusted' "$a/.config/hypr/bindings.lua" || fail "refreshing from an untrusted project resets the config"
+  # The version from right before the refresh, as its own operation recorded it.
+  saved=$(real "$a" mise dot history --json --limit 0 |
+    jq -r 'first(.[] | select(.labels // [] | index("omarchy refresh config hypr/bindings.lua"))).operation.before as $before | .[] | select(.commit == $before) | .id')
+  [[ -n $saved ]] || fail "refreshing from an untrusted project records an operation"
   real_from "$a" "$untrusted" omarchy-dots-restore "$a/.config/hypr/bindings.lua" --at "$saved" >/dev/null 2>&1 ||
     fail "restore works from an untrusted project"
+  [[ $(tail -n 1 "$a/.config/hypr/bindings.lua") == "-- from untrusted" ]] ||
+    fail "restore brings back the edit made before a refresh from an untrusted project"
   real_from "$a" "$untrusted" omarchy-dots-disable >/dev/null 2>&1 || fail "disable works from an untrusted project"
   real "$a" omarchy-dots-enabled && fail "disable from an untrusted project turns dots off"
   [[ $(real_sync "$a") == '[true,"manual"]' ]] || fail "disable from an untrusted project keeps sharing manual: $(real_sync "$a")"
