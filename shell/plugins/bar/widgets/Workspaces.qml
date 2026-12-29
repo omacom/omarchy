@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 BarWidget {
@@ -277,7 +278,7 @@ BarWidget {
         Image {
           anchors.centerIn: parent
           visible: parent.picture !== ""
-          source: visible ? "file://" + Color.currentThemePath + "/" + parent.picture : ""
+          source: visible ? "file://" + Commons.Color.currentThemePath + "/" + parent.picture : ""
           height: Style.space(root.setting("imageSize", 14))
           width: Style.space(20)
           fillMode: Image.PreserveAspectFit

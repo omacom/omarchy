@@ -208,7 +208,7 @@ The bar's sections run along it in the order `left`, `centerBegin`, `center`, `c
 user `shell.json` exists, defaults are used verbatim. Once the user
 customizes, `shell.json` is canonical — there is no deep-merge.
 
-A theme can set keys of `bar`, `dock`, `desktop` and `lock`, which the shell lays over
+A theme can set keys of `bar`, `dock`, `desktop`, `notifications`, `osd` and `lock`, which the shell lays over
 the user's without writing them to `shell.json`. Changes to those keys are kept
 per theme in `~/.local/state/omarchy/theme-layout-edits.json`. See
 [theming](theming.md#bar-dock-and-desktop).
