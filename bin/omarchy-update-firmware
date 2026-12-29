@@ -1,18 +1,34 @@
 #!/bin/bash
 
-# omarchy:summary=Update system firmware using fwupd. Ensures the fwupd EFI binary is installed
+# omarchy:summary=Update system firmware using fwupd
 # omarchy:requires-sudo=true
 
 set -e
 echo -e "\e[32mUpdate Firmware\e[0m"
 
+TEST_ROOT=""
+if (( EUID != 0 )) && [[ -n ${OMARCHY_UPDATE_FIRMWARE_TEST_ROOT:-} ]]; then
+  TEST_ROOT=${OMARCHY_UPDATE_FIRMWARE_TEST_ROOT%/}
+fi
+
+BOOT_STATE="${TEST_ROOT}/var/lib/omarchy/boot/state"
+
+run_as_root() {
+  if (( EUID == 0 )); then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
 if omarchy-cmd-missing fwupdmgr; then
   omarchy-pkg-add fwupd
 fi
 
-if [[ -d /sys/firmware/efi ]] && [[ -f /usr/lib/fwupd/efi/fwupdx64.efi ]]; then
-  sudo install -D /usr/lib/fwupd/efi/fwupdx64.efi /boot/EFI/arch/fwupdx64.efi
+if [[ -f $BOOT_STATE ]] && [[ $(awk -F= '$1 == "secure_boot" { v = $2 } END { print v }' "$BOOT_STATE") == "enabled" ]]; then
+  omarchy-pkg-add fwupd-efi-omarchy-signed
+  run_as_root fwupdmgr modify-config -y uefi_capsule DisableShimForSecureBoot true
 fi
 
 fwupdmgr refresh --force
-sudo fwupdmgr update
+run_as_root fwupdmgr update
