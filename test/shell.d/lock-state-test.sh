@@ -221,6 +221,19 @@ assertEqual(lockCtx.desktopStillEntry(dp1), null, 'animated transition does not 
 assertEqual(lockCtx.desktopStillPending(dp1), false, 'animated transition does not suppress lock preload')
 bgCtx.displayedBackground = '/wall/a.webp'
 
+// The copy is small under the lock's blur, and as large as the screen without it.
+const lockStillSizeFn = backgroundQml.match(/function lockStillSize\(path, screen\) \{[\s\S]*?\n  \}/)[0]
+const lockBlursBody = backgroundQml.match(/readonly property bool lockBlurs: \{([\s\S]*?)\n  \}/)[1]
+const lockStillSize = (shell, full) => {
+  const ctx = { shell, nativeSizes: { '/wall/a.webp': full }, Qt: { size: (width, height) => `${width}x${height}` } }
+  return require('vm').runInNewContext(`${lockStillSizeFn}\nvar lockBlurs = (() => {${lockBlursBody}})()\nlockStillSize('/wall/a.webp', { width: 1920, height: 1080, devicePixelRatio: 2 })`, ctx)
+}
+const photo = { width: 5120, height: 2880 }
+assertEqual(lockStillSize({ shellConfig: {} }, photo), '480x270', 'a blurred lock screen gets a small copy')
+assertEqual(lockStillSize({ shellConfig: { lock: { blur: false } } }, photo), '3840x2160', 'a sharp lock screen gets every pixel of the screen')
+assertEqual(lockStillSize({ lockConfig: {} }, photo), '3840x2160', 'a cloned background, which cannot read the setting, keeps the full size')
+assertEqual(lockStillSize({ shellConfig: { lock: { blur: false } } }, { width: 1280, height: 720 }), '1280x720', 'a smaller picture is not scaled up')
+
 // Same-path animated switch (e.g. light/dark mode replacing the displayed file): never share the stale copy mid-reveal.
 bgCtx.incomingBackground = '/tmp/next.jpg'
 assertEqual(lockCtx.desktopStillEntry(dp1), null, 'same-path animated transition does not claim a stale copy while incoming reveal is active')

@@ -224,7 +224,8 @@ Item {
   }
 
   // The lock screen blurs the wallpaper until no detail is left, so it needs only
-  // a small copy. This one stays decoded, and the lock finds it in Qt's cache.
+  // a small copy, or one for the whole screen when its blur is off. This one
+  // stays decoded, and the lock finds it in Qt's cache.
   Variants {
     id: lockStills
     model: Quickshell.screens
@@ -244,11 +245,19 @@ Item {
     }
   }
 
+  // A clone of this plugin cannot read the lock's settings, so it does not count
+  // on the blur.
+  readonly property bool lockBlurs: {
+    var config = shell && shell.shellConfig
+    return !!config && !(config.lock && config.lock.blur === false)
+  }
+
   function lockStillSize(path, screen) {
     var full = nativeSizes[path]
     if (!path || !screen || full === undefined) return Qt.size(0, 0)
-    var width = Math.ceil(screen.width / 4)
-    var height = Math.ceil(screen.height / 4)
+    var scale = lockBlurs ? 1 / 4 : screen.devicePixelRatio
+    var width = Math.ceil(screen.width * scale)
+    var height = Math.ceil(screen.height * scale)
     if (full.width > 0 && (full.width < width || full.height < height)) return Qt.size(full.width, full.height)
     return Qt.size(width, height)
   }

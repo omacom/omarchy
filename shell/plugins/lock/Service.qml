@@ -772,10 +772,10 @@ Item {
     }
   }
 
-  // The desktop background service keeps a small copy of a still wallpaper per
-  // output, decoded and cached: under the lock's blur nobody sees more.
+  // The desktop background service keeps a copy of a still wallpaper per output,
+  // decoded and cached, and a small one while the lock blurs it: nobody sees more.
   // Sharing that cache entry avoids decoding the wallpaper again at startup and
-  // on theme changes, and holding a full copy in RAM. Video posters, in-place
+  // on theme changes, and holding a second copy in RAM. Video posters, in-place
   // overwrites, outputs without a copy, and sessions without the background
   // service keep the hidden preload so suspend-after-lock still draws frame 1.
   readonly property var backgroundService: {
