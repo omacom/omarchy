@@ -864,6 +864,9 @@ func RunTransfer(args []string) int {
 }
 
 func dispatchTransfer(args []string) error {
+	if len(args) == 1 && args[0] == "capabilities" {
+		return printJSON(map[string]any{"streamVersion": 1, "sourceNames": true})
+	}
 	if len(args) >= 1 && args[0] == "receiver-command" && (len(args) == 1 || (len(args) == 2 && args[1] == "--replace")) {
 		command := "omarchy-agent-account-transfer import"
 		if len(args) == 2 && args[1] == "--replace" {
@@ -936,5 +939,5 @@ func dispatchTransfer(args []string) error {
 		}
 		return nil
 	}
-	return accountErr("Usage: omarchy-agent-account-transfer <export|receiver-command|import> [--replace] [claude|codex|grok...]")
+	return accountErr("Usage: omarchy-agent-account-transfer <capabilities|export|receiver-command|import> [--replace] [claude|codex|grok...]")
 }

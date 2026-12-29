@@ -810,6 +810,11 @@ func TestRunStateAndRunTransferCLI(t *testing.T) {
 		t.Fatalf("RunState registry failed: code=%d out=%s err=%s", code, out, errOut)
 	}
 
+	code, capsOut, errOut := capture(func() int { return RunTransfer([]string{"capabilities"}) }, "")
+	if code != 0 || !strings.Contains(capsOut, `"sourceNames":true`) || !strings.Contains(capsOut, `"streamVersion":1`) {
+		t.Fatalf("RunTransfer capabilities failed: code=%d out=%s err=%s", code, capsOut, errOut)
+	}
+
 	code, exported, errOut := capture(func() int { return RunTransfer([]string{"export", "claude"}) }, "")
 	if code != 0 {
 		t.Fatalf("RunTransfer export failed: code=%d err=%s", code, errOut)
