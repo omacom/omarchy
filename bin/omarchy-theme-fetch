@@ -37,9 +37,14 @@ fail() {
 
 # Only a theme that came from here, and is unchanged since, is replaced.
 refuse_own_copy() {
+  local changes refs
   [[ -e $theme || -L $theme ]] || return 0
-  if [[ -L $theme || ! -s $theme/$marker || $(<"$theme/$marker") != "$(git -C "$theme" rev-parse HEAD)" || -n $(git -C "$theme" status --porcelain --ignored) ]]; then
-    fail "You have your own copy of '$name'. Remove it first with: omarchy theme remove $name"
+  # The exchange replaces .git too. A fresh install has a detached HEAD and
+  # no local branches or stashes, even when the theme repo has tags.
+  if [[ -L $theme || ! -s $theme/$marker || $(<"$theme/$marker") != "$(git -C "$theme" rev-parse HEAD)" ]] ||
+    ! changes=$(git -C "$theme" status --porcelain --ignored --untracked-files=normal) || [[ -n $changes ]] ||
+    ! refs=$(git -C "$theme" for-each-ref --count=1 refs/heads refs/stash) || [[ -n $refs ]]; then
+    fail "You have your own copy of '$name'. Move it aside before installing the listed theme."
   fi
 }
 
