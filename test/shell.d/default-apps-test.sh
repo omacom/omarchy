@@ -284,9 +284,14 @@ if OMARCHY_TEST_SETUP_PATH="$test_tmp/missing" OMARCHY_TEST_REAL_BROWSER_INSTALL
 fi
 [[ ! -s $install_log ]] || fail "Firefox stops before installing if setup is unavailable"
 pass "Firefox stops before installing if setup is unavailable"
-OMARCHY_TEST_REAL_BROWSER_INSTALL=true omarchy-default-browser --install firefox >/dev/null
+OMARCHY_TEST_REAL_BROWSER_INSTALL=true omarchy-default-browser --install firefox >"$test_tmp/firefox-install.out"
 [[ $(<"$install_log") == "pkg:firefox" ]] || fail "Firefox browser installer installs the package"
 [[ $(omarchy-default-browser) == "firefox" ]] || fail "Firefox becomes the default after its full installer succeeds"
+grep -Fxq 'Firefox browser installed.' "$test_tmp/firefox-install.out" ||
+  fail "Firefox install via default-browser announces installation" "$(cat "$test_tmp/firefox-install.out")"
+if grep -Fq 'Setup > Defaults > Browser' "$test_tmp/firefox-install.out"; then
+  fail "Firefox install via default-browser does not tell the user to set it as default" "$(cat "$test_tmp/firefox-install.out")"
+fi
 grep -Fxq 'sudo:install -d -m 0755 -o root -g root /usr/lib/firefox/distribution' "$setup_log" ||
   fail "Firefox browser installer creates its distribution directory"
 grep -Fxq 'sudo:find /usr/lib/firefox/distribution -mindepth 1 -maxdepth 1 ! -user root -exec rm -rf -- {} +' "$setup_log" ||

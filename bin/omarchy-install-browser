@@ -23,7 +23,11 @@ install_browser_package() {
 
 announce_browser_installed() {
   echo ""
-  echo "$1 browser installed. Make it the default via Setup > Defaults > Browser."
+  if [[ ${OMARCHY_INSTALL_BROWSER_NO_DEFAULT_HINT:-} == "1" ]]; then
+    echo "$1 browser installed."
+  else
+    echo "$1 browser installed. Make it the default via Setup > Defaults > Browser."
+  fi
 }
 
 copy_chromium_flags() {
