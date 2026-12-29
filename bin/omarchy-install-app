@@ -7,7 +7,10 @@
 name="${1-}"
 packages="${2-}"
 
-if [[ -z $name || -z $packages ]]; then
+if [[ $name == "-h" || $name == "--help" || $packages == "-h" || $packages == "--help" ]]; then
+  echo "Usage: omarchy-install-app <display-name> <packages>"
+  exit 0
+elif [[ -z $name || -z $packages ]]; then
   echo "Usage: omarchy-install-app <display-name> <packages>" >&2
   exit 1
 fi

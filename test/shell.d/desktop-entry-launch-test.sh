@@ -122,6 +122,22 @@ fi
 pass "install-font leaves the font alone when its package fails"
 unset -f sleep
 
+for args in "-h" "--help" "Example App|--help" "Example App|-h"; do
+  IFS='|' read -r -a words <<<"$args"
+  : >"$OMARCHY_TEST_LOG"
+  bash "$ROOT/bin/omarchy-install-app" "${words[@]}" >"$test_tmp/help.out" 2>"$test_tmp/help.err" ||
+    fail "install-app ${words[*]} exits 0" "$(<"$test_tmp/help.err")"
+  [[ $(<"$test_tmp/help.out") == "Usage: omarchy-install-app <display-name> <packages>" && ! -s $test_tmp/help.err && ! -s $OMARCHY_TEST_LOG ]] ||
+    fail "install-app ${words[*]} prints usage to stdout without invoking progress" "out=$(<"$test_tmp/help.out") err=$(<"$test_tmp/help.err")"
+done
+: >"$OMARCHY_TEST_LOG"
+if bash "$ROOT/bin/omarchy-install-app" "Example App" >"$test_tmp/help.out" 2>"$test_tmp/help.err"; then
+  fail "install-app rejects missing packages" "$(<"$test_tmp/help.out")"
+fi
+[[ ! -s $test_tmp/help.out && $(<"$test_tmp/help.err") == "Usage: omarchy-install-app <display-name> <packages>" && ! -s $OMARCHY_TEST_LOG ]] ||
+  fail "install-app prints usage to stderr when packages are missing" "out=$(<"$test_tmp/help.out") err=$(<"$test_tmp/help.err")"
+pass "install-app handles -h and --help on stdout and missing arguments on stderr"
+
 # omarchy-install-gaming-epic seeds minimizeToTray=false without overwriting
 # an existing user choice, and merges through a symlinked settings file.
 epic_settings="$test_home/.local/share/com.epicgames.eglv2/settings/app-settings.json"
