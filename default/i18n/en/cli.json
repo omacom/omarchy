@@ -638,6 +638,7 @@
   "voice.installOffer": "Install the %1 voice?",
   "voice.installOfferSpeech": "Omi can hear and speak %1 after a %2 GB download.",
   "voice.installOfferText": "Omi can hear %1 after a %2 GB download. Replies appear as text.",
+  "voice.installOfferVoice": "Omi can speak %1 after a %2 GB download. Until then, replies appear as text.",
   "voice.installAction": "Install",
   "voice.notNowAction": "Not now",
   "voice.settingUp": "Getting Omi ready…",
