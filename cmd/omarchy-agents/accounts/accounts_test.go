@@ -790,6 +790,7 @@ func TestPrimaryUsersIgnoresAnotherHome(t *testing.T) {
 	elsewhere.Env = append(os.Environ(), "HOME="+t.TempDir())
 	startSession(t, elsewhere)
 	own := exec.Command(codexBin, "30")
+	own.Env = append(os.Environ(), "HOME="+userHome()+"/")
 	startSession(t, own)
 	if users := primaryUsers("codex"); len(users) != 1 || users[0] != own.Process.Pid {
 		t.Fatalf("expected only the session in this home (%d), got %v", own.Process.Pid, users)

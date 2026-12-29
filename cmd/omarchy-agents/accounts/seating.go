@@ -60,7 +60,7 @@ func homeUsers(provider, home string) []int {
 // primaryUsers returns PIDs of the provider CLI running against the primary home.
 func primaryUsers(provider string) []int {
 	wanted := []byte(providers[provider].HomeEnv + "=")
-	ownHome := []byte("HOME=" + userHome())
+	ownHome := resolvePath(userHome())
 	var users []int
 	for _, pid := range procPIDs() {
 		cmdRaw, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
@@ -89,8 +89,8 @@ func primaryUsers(provider string) []int {
 		skip := false
 		for _, entry := range entries {
 			// With another HOME its primary home is another one too.
-			if bytes.HasPrefix(entry, []byte("HOME=")) {
-				if !bytes.Equal(entry, ownHome) {
+			if home, ok := bytes.CutPrefix(entry, []byte("HOME=")); ok {
+				if resolvePath(string(home)) != ownHome {
 					skip = true
 					break
 				}
