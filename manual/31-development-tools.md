@@ -26,7 +26,7 @@ Mise only manages the runtimes you set up from _Install > Development_ or with `
 
 ## Preinstalled CLI tools
 
-`uv`, Node.js, and `playwright-cli` (for agents to drive a browser, using the installed Chrome) come installed as packages, and `omarchy update` keeps them current with the rest of the system. [Hunk](https://github.com/modem-dev/hunk) and the GitHub, Basecamp, Cloudflare and HEY CLIs are a pick away under _Install > CLI_, and [coding agents](32-ai.md) under _Install > AI > CLI_.
+`uv` and Node.js come installed as packages, and `omarchy update` keeps them current with the rest of the system. [Hunk](https://github.com/modem-dev/hunk), Playwright CLI (for agents to drive a browser, using the installed Chrome), and the GitHub, Basecamp, Cloudflare and HEY CLIs are a pick away under _Install > CLI_, and [coding agents](32-ai.md) under _Install > AI > CLI_.
 
 ## Docker
 
