@@ -12,7 +12,7 @@ Omarchy command center
 
 Usage:
   omarchy <command> [args...]
-  omarchy commands [--all] [--json] [--check]
+  omarchy commands [--all] [--json] [--markdown] [--check]
   omarchy <group> --help
   omarchy <group> <command> --help
 
