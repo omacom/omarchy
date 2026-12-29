@@ -378,7 +378,7 @@ Item {
     for (var s = 0; s < Quickshell.screens.length; s++)
       if (String(Quickshell.screens[s].name) === targetDisplayName) screen = Quickshell.screens[s]
     if (!screen) return true
-    var room = screen.height - (atBottom ? marginsFor(targetDisplayName).bottom : marginsFor(targetDisplayName).top) - gap
+    var room = screen.height - marginsFor(targetDisplayName).top - gap
     return place.y + (place.height || Style.space(58)) <= room
   }
 
@@ -1861,7 +1861,10 @@ Item {
         id: clipper
         visible: surface.showingNotifications
         x: service.onLeft ? 0 : parent.width - width
-        y: service.atBottom ? parent.height - height - surface.margins.bottom + shadowSpec.bottom : surface.margins.top - shadowSpec.top
+        // A deck too tall for the screen hangs from the top in every corner, so
+        // the newest cards stay on it.
+        y: Math.max(surface.margins.top - shadowSpec.top,
+            service.atBottom ? parent.height - height - surface.margins.bottom + shadowSpec.bottom : 0)
         // Reserve blur space without moving the visible cards or their input
         // mask. Shadows still clip at physical screen edges.
         readonly property var shadowSpec: Shadow.surfaceSpec("notifications")
