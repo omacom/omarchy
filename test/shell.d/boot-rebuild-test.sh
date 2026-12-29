@@ -12,6 +12,12 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 # file is missing. omarchy-boot-switch install passes --initramfs through, and
 # confirm schedules --prebuilt on active live boots.
 
+# Query with a PATH that cannot discover or build anything. A legacy helper
+# rejects the invalid import operand, rather than interpreting a new flag as a
+# kernel selection and post-hoc recording untouched inputs.
+[[ $(PATH=/nonexistent /bin/bash "$ROOT/bin/omarchy-boot-rebuild" --initramfs --capabilities) == mica-input-tracking-v1 ]] || fail "rebuild ABI query must work without discovery/build tools"
+pass "rebuild ABI query is read-only before backend discovery"
+
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 

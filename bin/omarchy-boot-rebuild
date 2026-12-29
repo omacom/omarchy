@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Rebuild the boot images after an initramfs, kernel or command line change
-# omarchy:args=[--initramfs PKGBASE=FILE]... [PKGBASE...] | --prebuilt | --pacman-install | --pacman-remove
+# omarchy:args=[--initramfs PKGBASE=FILE]... [PKGBASE...] | --prebuilt | --pacman-install | --pacman-remove | --initramfs --capabilities
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
 
@@ -24,6 +24,15 @@
 # KMS after the first boot.
 
 set -euo pipefail
+
+# A read-only ABI probe must be safe against released helpers too: their
+# --initramfs parser rejects this missing PKGBASE=FILE before doing any work.
+# A bare new option would be parsed as a kernel name by those helpers and
+# could accidentally record inputs without building anything.
+if [[ $# == 2 && $1 == --initramfs && $2 == --capabilities ]]; then
+  printf '%s\n' mica-input-tracking-v1
+  exit 0
+fi
 
 MODULES=${OMARCHY_BOOT_MODULES:-/usr/lib/modules}
 MKINITCPIO=${OMARCHY_BOOT_MKINITCPIO:-/usr/bin/mkinitcpio}

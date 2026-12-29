@@ -56,6 +56,11 @@ rebuild_count() {
 
 state="$root/var/lib/omarchy/initcpio.sha256"
 
+# ABI discovery must not create a record or invalidate a previous build.
+[[ $(run_sync --capabilities) == mica-input-tracking-v1 ]] || fail "input tracking ABI is unavailable"
+[[ ! -e $state && ! -e $state.pending && ! -e $log ]] || fail "ABI query must be read-only"
+pass "input tracking ABI query is read-only without a managed backend or record"
+
 # 1. Unmanaged backend (e.g. ISO chroot / Apple Silicon) skips without writing state.
 FAKE_BACKEND=none run_sync --pacman-hook
 [[ ! -f $state && ! -f $log ]] || fail "unmanaged backend must skip without rebuilding or writing state"
