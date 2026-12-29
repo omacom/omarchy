@@ -390,43 +390,23 @@ function wifiSignalKey(networks, barsOnly) {
 function sortWifiRows(rows, held, pinnedSsid) {
   var nets = Array.isArray(rows) ? rows.slice() : []
   var heldList = Array.isArray(held) ? held : []
-  var pinIndex = -1
-  if (pinnedSsid) {
-    for (var p = 0; p < heldList.length; p++) {
-      if (heldList[p] && heldList[p].ssid === pinnedSsid) { pinIndex = p; break }
-    }
-  }
-  if (pinIndex >= 0) {
-    // No prototype, so an SSID like "hasOwnProperty" is just a key.
-    var incoming = Object.create(null)
-    for (var j = 0; j < nets.length; j++) {
-      if (nets[j]) incoming[nets[j].ssid] = nets[j]
-    }
-    var pinned = Object.create(null)
-    var prefix = []
-    for (var k = 0; k <= pinIndex; k++) {
-      var prev = heldList[k]
-      if (!prev) continue
-      pinned[prev.ssid] = true
-      var fresh = incoming[prev.ssid]
-      prefix.push(fresh ? {
-        connected: prev.connected,
-        known: prev.known,
-        ssid: prev.ssid,
-        signal: fresh.signal,
-        security: fresh.security
-      } : prev)
-    }
-    var tail = []
-    for (var m = 0; m < nets.length; m++) {
-      if (nets[m] && !(nets[m].ssid in pinned)) tail.push(nets[m])
-    }
-    return prefix.concat(sortWifiRows(tail, heldList.slice(pinIndex + 1)))
-  }
   // No prototype, so an SSID like "hasOwnProperty" is just a key.
   var place = Object.create(null)
   for (var i = 0; i < heldList.length; i++) {
     if (heldList[i]) place[heldList[i].ssid] = i
+  }
+  var prefix = []
+  if (pinnedSsid && pinnedSsid in place) {
+    prefix = heldList.slice(0, place[pinnedSsid] + 1)
+    nets = nets.filter(function(row) {
+      var index = place[row.ssid]
+      if (index === undefined || index >= prefix.length) return true
+
+      // Keep the slot and heading, but let clicks and status labels use the live row.
+      var prev = prefix[index]
+      prefix[index] = Object.assign({}, row, { sectionKnown: prev.sectionKnown ?? prev.known })
+      return false
+    })
   }
   nets.sort(function(a, b) {
     if (a.connected !== b.connected) return a.connected ? -1 : 1
@@ -437,7 +417,7 @@ function sortWifiRows(rows, held, pinnedSsid) {
     if (aHeld) return place[a.ssid] - place[b.ssid]
     return b.signal - a.signal
   })
-  return nets
+  return prefix.concat(nets)
 }
 
 function wifiSectionTitle(wifiNetworks, index, tr) {
@@ -448,10 +428,11 @@ function wifiSectionTitle(wifiNetworks, index, tr) {
   var net = networks[index]
   if (!net) return ""
 
-  if (net.known && index === 0) return t("network.knownNetworks", "KNOWN NETWORKS")
-  if (!net.known) {
+  function inKnownSection(row) { return row.sectionKnown ?? row.known }
+  if (inKnownSection(net) && index === 0) return t("network.knownNetworks", "KNOWN NETWORKS")
+  if (!inKnownSection(net)) {
     for (var i = 0; i < index; i++) {
-      if (networks[i] && !networks[i].known) return ""
+      if (networks[i] && !inKnownSection(networks[i])) return ""
     }
     return t("network.otherNetworks", "OTHER NETWORKS")
   }

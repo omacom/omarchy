@@ -262,22 +262,31 @@ assertDeepEqual(
 assertEqual(network.wifiSectionTitle(rows, 0), 'KNOWN NETWORKS', 'network labels known wifi section')
 assertEqual(network.wifiSectionTitle(rows, 2), 'OTHER NETWORKS', 'network labels other wifi section')
 
+const heldRows = [
+  { ssid: 'Home', connected: true, known: true, signal: 90 },
+  { ssid: 'Guest', connected: false, known: false, signal: 80 },
+  { ssid: 'Cafe', connected: false, known: false, signal: 20 },
+  { ssid: 'Passing', connected: false, known: false, signal: 95 }
+]
+const missed = network.sortWifiRows([], heldRows, 'Cafe')
+assertEqual(missed[0].connected, true, 'a missed scan alone does not disconnect a pinned network')
 const pinnedRows = network.sortWifiRows([
   { ssid: 'Office', connected: false, known: true, signal: 99 },
   { ssid: 'Beacon', connected: false, known: false, signal: 98 },
   { ssid: 'Home', connected: false, known: true, signal: 25 },
   { ssid: 'Cafe', connected: false, known: false, signal: 85 }
-], [
-  { ssid: 'Home', connected: false, known: true, signal: 90 },
-  { ssid: 'Guest', connected: false, known: false, signal: 80 },
-  { ssid: 'Cafe', connected: false, known: false, signal: 20 },
-  { ssid: 'Passing', connected: false, known: false, signal: 95 }
-], 'Cafe')
+], heldRows, 'Cafe')
 assertDeepEqual(
   pinnedRows.map(row => row.ssid + ':' + row.signal),
   ['Home:25', 'Guest:80', 'Cafe:85', 'Office:99', 'Beacon:98'],
   'network defers removing or inserting rows above an open prompt while updating live signals'
 )
+assertEqual(network.canForgetNetwork(pinnedRows[0]), true, 'a disconnected pinned network offers Forget again')
+const forgotten = network.sortWifiRows([
+  { ssid: 'Home', connected: false, known: false, signal: 25 }
+], pinnedRows, 'Cafe')
+assertEqual(network.canForgetNetwork(forgotten[0]), false, 'forgetting a pinned network removes its Forget action')
+assertEqual(network.wifiSectionTitle(forgotten, 0), 'KNOWN NETWORKS', 'the section stays in place until the prompt closes')
 assertEqual(
   network.wifiSectionTitle(pinnedRows, 4),
   '',
