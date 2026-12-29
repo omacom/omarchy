@@ -1967,6 +1967,72 @@ func TestResolveESPAndWriteCredentials(t *testing.T) {
 	}
 }
 
+func TestSplashPictureQOIRoundTripAndValidation(t *testing.T) {
+	// Exercise every QOI opcode: RUN, INDEX, DIFF, LUMA, and literal RGB.
+	w, h := 40, 20
+	rgb := make([]byte, w*h*3)
+	for y := range h {
+		for x := range w {
+			off := (y*w + x) * 3
+			switch {
+			case y < 4:
+				// Long flat run across >62 pixels
+				rgb[off], rgb[off+1], rgb[off+2] = 0xf0, 0xf0, 0xf0
+			case y < 8:
+				// Small +/-1..2 channel steps (QOI_OP_DIFF)
+				rgb[off], rgb[off+1], rgb[off+2] = byte(100+x), byte(120+x%3), byte(200-x%2)
+			case y < 12:
+				// Wider green-correlated steps (QOI_OP_LUMA)
+				rgb[off], rgb[off+1], rgb[off+2] = byte(40+x*5), byte(40+x*5+2), byte(40+x*5-2)
+			default:
+				// Arbitrary literal RGB + repeated palette hits (QOI_OP_RGB / QOI_OP_INDEX)
+				rgb[off], rgb[off+1], rgb[off+2] = byte((x*73+y*19)&0xff), byte((x*29+y*53)&0xff), byte((x*11+y*97)&0xff)
+			}
+		}
+	}
+
+	qoi := encodeQOI(w, h, rgb)
+	dw, dh, decoded, err := decodeQOI(qoi, splashUnlockWidth, splashUnlockHeight)
+	if err != nil {
+		t.Fatalf("decodeQOI failed: %v", err)
+	}
+	if dw != w || dh != h || !bytes.Equal(decoded, rgb) {
+		t.Fatalf("QOI round-trip mismatch: got %dx%d equal=%v", dw, dh, bytes.Equal(decoded, rgb))
+	}
+
+	// PNG output from QOI succeeds for both unlock and shutdown.
+	if pngData, err := splashPicturePNG(qoi, false); err != nil || !bytes.HasPrefix(pngData, []byte("\x89PNG\r\n\x1a\n")) {
+		t.Fatalf("splashPicturePNG unlock QOI failed: err=%v len=%d", err, len(pngData))
+	}
+	if pngData, err := splashPicturePNG(qoi, true); err != nil || !bytes.HasPrefix(pngData, []byte("\x89PNG\r\n\x1a\n")) {
+		t.Fatalf("splashPicturePNG shutdown QOI failed: err=%v len=%d", err, len(pngData))
+	}
+
+	// Reject malformed QOI streams.
+	bad := [][]byte{
+		qoi[:len(qoi)-1],                // truncated trailer
+		append(slices.Clone(qoi), 0x00), // trailing garbage
+		append([]byte("qoif\x00\x00\x00\x01\x00\x00\x00\x01\x04\x00\xfe\x01\x02\x03"), qoiEndMarker[:]...),     // 4 channels
+		append([]byte("qoif\x00\x00\x00\x01\x00\x00\x00\x01\x03\x00\xff\x01\x02\x03\xff"), qoiEndMarker[:]...), // RGBA op
+		append([]byte("qoif\x00\x00\x00\x02\x00\x00\x00\x01\x03\x00\xc5"), qoiEndMarker[:]...),                 // run overflow
+		append([]byte("qoif\x00\x00\x07\x81\x00\x00\x00\x01\x03\x00"), qoiEndMarker[:]...),                     // width 1921 > 1920
+	}
+	for i, b := range bad {
+		if _, err := splashPicturePNG(b, false); err == nil {
+			t.Errorf("bad QOI case %d unexpectedly succeeded", i)
+		}
+	}
+
+	// Shutdown refuses dimensions larger than 960x540 while unlock accepts up to 1920x1200.
+	wide := encodeQOI(1000, 10, make([]byte, 1000*10*3))
+	if _, err := splashPicturePNG(wide, false); err != nil {
+		t.Fatalf("unlock should accept 1000x10 QOI: %v", err)
+	}
+	if _, err := splashPicturePNG(wide, true); err == nil {
+		t.Fatal("shutdown should reject 1000x10 QOI (>960)")
+	}
+}
+
 func TestStagedBackgroundSelectionAndVideoSnapshots(t *testing.T) {
 	t.Setenv("OMARCHY_THEME_KEEP_BACKGROUND", "")
 	tmp := t.TempDir()

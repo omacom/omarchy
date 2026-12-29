@@ -88,6 +88,9 @@
   "appearance.theme.choose": {
     "label": "Choose"
   },
+  "appearance.theme.more": {
+    "label": "More"
+  },
   "appearance.theme.install": {
     "label": "Install"
   },
@@ -323,7 +326,7 @@
     "label": "1-Window Ratio Off"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice Effect"
+    "label": "Omi Effect"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonic Ribbons"
@@ -735,11 +738,11 @@
     "label": "Voxtype"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Default Voice"
   },
   "setup.default.voice-brain": {
-    "label": "Omavoice Brain"
+    "label": "Omi Brain"
   },
   "setup.default.voice.woman": {
     "label": "Woman"

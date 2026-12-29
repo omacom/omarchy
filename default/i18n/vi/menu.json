@@ -1434,7 +1434,7 @@
     "label": "Tắt agent gcr"
   },
   "appearance.voice-effect": {
-    "label": "Hiệu ứng Omavoice"
+    "label": "Hiệu ứng Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Dải sóng hài"
@@ -1443,7 +1443,7 @@
     "label": "Hào quang nhật thực"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Giọng mặc định"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "Chỉ cho phép mở ổ đĩa trên máy này bằng chip bảo mật TPM của máy"
   },
   "setup.default.voice-brain": {
-    "label": "Bộ não Omavoice"
+    "label": "Bộ não Omi"
   },
   "setup.default.voice.install": {
     "label": "Cài đặt"
@@ -1727,5 +1727,8 @@
   },
   "remove.dictation.dictate": {
     "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Xem thêm"
   }
 }

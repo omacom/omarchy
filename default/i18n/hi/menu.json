@@ -1434,7 +1434,7 @@
     "label": "gcr एजेंट बंद करें"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice प्रभाव"
+    "label": "Omi प्रभाव"
   },
   "appearance.voice-effect.ribbons": {
     "label": "हार्मोनिक रिबन"
@@ -1443,7 +1443,7 @@
     "label": "ग्रहण प्रभामंडल"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "डिफ़ॉल्ट आवाज़"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "TPM सुरक्षा चिप का उपयोग करके डिस्क को केवल इसी कंप्यूटर पर खुलने योग्य बनाएं"
   },
   "setup.default.voice-brain": {
-    "label": "Omavoice ब्रेन"
+    "label": "Omi ब्रेन"
   },
   "setup.default.voice.install": {
     "label": "इंस्टॉल करें"
@@ -1727,5 +1727,8 @@
   },
   "remove.dictation.dictate": {
     "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "और अधिक"
   }
 }
