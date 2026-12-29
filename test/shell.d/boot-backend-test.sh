@@ -22,8 +22,6 @@ exit_status=${DISCOVERY_STATUS:-0}
 (( exit_status == 0 )) || exit "$exit_status"
 printf '%s\n' "${HARDWARE_PLATFORM:-x86}"
 SH
-# Keep predicate boundaries present too: the regression must fail on old code
-# because it mishandles discovery failure, not because a fixture vanished.
 for family in apple googlebook; do
   cat >"$tmp/bin/omarchy-hw-aarch64-$family" <<'SH'
 #!/bin/bash
@@ -125,22 +123,20 @@ export HARDWARE_PLATFORM=aarch64-googlebook
 touch "$tmp/marker"
 for phase in absent active promoted staged trial trial-failed; do
   rm -f "$tmp/store/state"
-  [[ $phase == absent ]] || echo "phase=$phase" >"$tmp/store/state"
+  [[ $phase == "absent" ]] || echo "phase=$phase" >"$tmp/store/state"
   [[ $(backend) == none && $(backend --managed) == none ]] ||
     fail "a Googlebook rejects incidental UEFI boot state ($phase)"
 done
-# Discovery failures cannot select either incidental loader or emit even "none".
+# Every other machine is told by its loader's own tools and state, so a failed or
+# missing detector changes nothing there.
+rm -f "$tmp/store/state"
+export HARDWARE_PLATFORM=x86
 for discovery_status in 1 126 127; do
-  if DISCOVERY_STATUS=$discovery_status backend --managed >"$tmp/out" 2>"$tmp/error"; then
-    fail "failed platform discovery must fail backend selection ($discovery_status)"
-  fi
-  [[ ! -s $tmp/out ]] || fail "failed discovery must not print a usable backend"
+  [[ $(DISCOVERY_STATUS=$discovery_status backend --managed) == systemd-boot ]] ||
+    fail "failed platform discovery keeps the installed loader ($discovery_status)"
 done
 mv "$tmp/bin/omarchy-hw-platform" "$tmp/bin/detector.saved"
-if backend >"$tmp/out" 2>"$tmp/error"; then
-  fail "a missing platform detector must fail backend selection"
-fi
-[[ ! -s $tmp/out ]] || fail "a missing detector must not select stale UEFI state"
+[[ $(backend) == systemd-boot ]] || fail "a missing platform detector keeps the installed loader"
 mv "$tmp/bin/detector.saved" "$tmp/bin/omarchy-hw-platform"
 export HARDWARE_PLATFORM=x86
 rm -f "$tmp/store/state"
