@@ -56,7 +56,7 @@ var desktopVerbs = map[string]*verb{
 	"click":    {args: "x y", flags: []flag{withButton, twice, onScreen}},
 	"click-at": {args: "x y", flags: []flag{{name: "shot", value: "file", help: "the recent window screenshot to measure this point from"}, withButton, twice, onScreen}},
 	"move":     {args: "x y", flags: []flag{onScreen}},
-	"scroll":   {args: "notches [x] [y]", flags: []flag{{name: "horizontal", help: "scroll sideways"}, onScreen}},
+	"scroll":   {args: "notches [x] [y]", flags: []flag{{name: "horizontal", help: "scroll sideways"}, {name: "shot", value: "file", help: "the recent window screenshot to measure this point from"}, onScreen}},
 	"drag":     {args: "x1 y1 x2 y2", flags: []flag{withButton, {name: "steps", value: "n", help: "in this many moves (default 12)", low: 1, high: 200}, onScreen}},
 	"type":     {args: "text", flags: []flag{inWindow, unreported, onScreen}},
 	"key":      {args: "combo...", flags: []flag{inWindow, approval, unreported, onScreen}},
@@ -683,7 +683,10 @@ func (c *command) pointer() (*done, error) {
 		button = "left"
 	}
 	var guard func() error
-	if c.name == "click-at" {
+	if c.has("shot") {
+		if len(at) == 0 {
+			return nil, usage("Give the x and y in the screenshot")
+		}
 		x, y, of, err := imagePoint(c.text("shot"), at[0].X, at[0].Y)
 		if err != nil {
 			return nil, err

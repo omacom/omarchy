@@ -40,6 +40,7 @@ type deskPilot struct {
 	window, home string // the address of the one it works in, and of the one it started in
 	pid          int
 	also         []string // the other windows it may work in
+	barred       []string // those of other apps that were open and not given to it
 	web          bool     // whether it may go to the web
 	title        string
 	whole        string // the window whose text the step before read to its end
@@ -185,6 +186,7 @@ func (w *deskPilot) begin(name string) error {
 		return notFound("No window is open to work in: start the app with omarchy agent computer launch, or give --window")
 	}
 	w.window, w.home, w.pid = chosen.Address, chosen.Address, chosen.Pid
+	w.bar(d.windows)
 	onlyPid = w.pid // the person may turn to another app meanwhile, which is not the task's to look at
 	listing := w.look("window")
 	// A dialog the app has open already is where the work is.
@@ -322,13 +324,28 @@ func (w *deskPilot) onWeb(goal string) (string, certainty, error) {
 	return "from the web: " + o.Answer + meanwhile + "\n" + w.look("and still in window"), look, nil
 }
 
+// bar keeps the task out of the other apps' windows that are open and were not given to it, also once it works in one of those apps.
+func (w *deskPilot) bar(all []*window) {
+	for _, o := range all {
+		if o.Pid != w.pid && !slices.Contains(w.also, o.Address) {
+			w.barred = append(w.barred, o.Address)
+		}
+	}
+}
+
+func (w *deskPilot) inReach(all []*window) []*window {
+	return slices.DeleteFunc(all, func(o *window) bool {
+		return slices.Contains(w.barred, o.Address) || o.Pid != w.pid && !slices.Contains(w.also, o.Address)
+	})
+}
+
 // turnTo goes to another window, only among the app's own and those the task was given: what else the person has open is not the task's to look at.
 func (w *deskPilot) turnTo(title string) (string, error) {
 	d, err := w.command("windows")
 	if err != nil {
 		return "", err
 	}
-	all := slices.DeleteFunc(d.windows, func(o *window) bool { return o.Pid != w.pid && !slices.Contains(w.also, o.Address) })
+	all := w.inReach(d.windows)
 	var found, choices []*window
 	for _, fits := range []func(o *window) bool{
 		func(o *window) bool { return o.Address == title },

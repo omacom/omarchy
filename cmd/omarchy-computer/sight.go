@@ -196,15 +196,7 @@ func (v *sightPilot) do(s *step) (string, certainty, error) {
 	case s.verb == "type":
 		_, err = v.act("type", "--window", v.window, "--", s.said())
 	case s.verb == "scroll":
-		var all []*window
-		var on *window
-		if all, err = windows(); err != nil {
-			break
-		}
-		if on, err = windowNamed(all, v.window); err != nil {
-			break
-		}
-		_, err = v.act("scroll", s.said(), strconv.Itoa(on.X+on.Width/2), strconv.Itoa(on.Y+on.Height/2))
+		_, err = v.act("scroll", s.said(), strconv.Itoa(v.image.Width/2), strconv.Itoa(v.image.Height/2), "--shot", v.shot)
 	case s.verb == "key":
 		for _, combo := range combos(s.said()) {
 			if _, err = v.key(combo); err != nil {
