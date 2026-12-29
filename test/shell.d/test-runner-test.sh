@@ -4,9 +4,8 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-# Keep the fake Wayland socket path short even with a long TMPDIR. Nested
-# runners leave logs behind, so put those under the same cleanup trap.
-test_dir=$(mktemp -d /tmp/omarchy-runner.XXXXXX)
+# Keep nested runner logs under the same cleanup trap.
+test_dir=$(mktemp -d)
 trap 'rm -rf "$test_dir"' EXIT
 export TMPDIR="$test_dir"
 mkdir -p "$test_dir/test/shell.d"
@@ -137,7 +136,8 @@ pass "shell tests run Lua heredocs as scripts"
 fake_rt="$test_dir/rt"
 fake_bin="$test_dir/bin"
 mkdir -p "$fake_rt" "$fake_bin"
-python3 -c 'import socket, sys; s = socket.socket(socket.AF_UNIX); s.bind(sys.argv[1])' "$fake_rt/wayland-1"
+# Bind relative to the runtime directory so a long TMPDIR fits the socket limit.
+(cd "$fake_rt" && python3 -c 'import socket; s = socket.socket(socket.AF_UNIX); s.bind("wayland-1")')
 cat >"$fake_bin/hyprctl" <<SH
 #!/bin/bash
 echo x >>"$test_dir/hyprctl-calls"
