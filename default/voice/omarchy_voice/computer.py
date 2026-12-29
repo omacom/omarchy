@@ -99,6 +99,10 @@ class Worker:
   def busy(self) -> bool:
     return self.state in ("working", "waiting")
 
+  def tasks(self) -> list[tuple[str, str]]:
+    """What they asked for, and what it came to."""
+    return [*self.past, *([(self.goal, self.answer)] if self.state == "done" else [])]
+
   def about(self) -> str:
     """What the model is told of the task along with what the person says."""
     past = "".join(f"[Before that they asked: \"{goal}\" It came to: \"{answer}\"]\n" for goal, answer in self.past)
@@ -113,8 +117,7 @@ class Worker:
             "If they only ask how it goes, tell them from this.]")
 
   def start(self, goal: str, where: str) -> None:
-    if self.state == "done":
-      self.past.append((self.goal, self.answer))
+    self.past = deque(self.tasks(), maxlen=3)
     self.stop()
     with self._lock:
       self._run += 1

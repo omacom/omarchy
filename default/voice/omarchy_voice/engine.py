@@ -63,8 +63,9 @@ from .client import (
 from .destructive import Confirmation, accepts_answer, display_command, question
 from .language import (
   desktop_language, is_local_stop_phrase, known_language, language_code, language_matches,
-  locale_settings, voice_phrase,
+  locale_settings, normalize_spoken_command, voice_phrase,
 )
+from . import conversation
 from .preview import PreviewSpeechClient, VoiceTurnPreview
 from .voice_setup import (
   VoiceUnavailable, best_voice, install_wallets, notify, notify_installing, offer_first_setup, recommended_voice,
@@ -192,6 +193,11 @@ _SESSION_STOP_PHRASES = frozenset({
 })
 
 _STOP_PREFIX_WORDS = frozenset({"ok", "okay", "hey", "omarchy", "please"})
+
+
+def _wants_new_conversation(language: str, text: str) -> bool:
+  words = re.sub(r"^(?:(?:ok|okay|hey|omi|please)\b\W*)+", "", normalize_spoken_command(text))
+  return words in voice_phrase(language, "voice.newConversationPhrases").split("|")
 
 
 def _is_session_stop_phrase(text: str) -> bool:
@@ -1052,6 +1058,8 @@ class VoiceEngine:
     self._filler_idx = 0
 
     self.history: list[dict[str, str]] = []
+    self._before_screen: list[dict[str, str]] = []
+    self._screen_at = 0.0  # when something from the screen came into the conversation
     self._stop_event = threading.Event()
     self._turn_lock = threading.Lock()
     self._active_turn_id = 0
@@ -1083,6 +1091,27 @@ class VoiceEngine:
       text = voice_phrase(self.language, "voice.taskApprove")
     if kind in ("approve", "end"):
       self._bg_completed.put(("", text, self.language))  # the worker itself remembers what came of it
+
+  def take_up(self, said: dict) -> None:
+    """Go on with the conversation there was when Omi was last here."""
+    if not said:
+      return
+    self.history, self._before_screen, self._screen_at = said["history"], said["before_screen"], said["screen_at"]
+    if self._screen_at:
+      self.brain.take_up(said["tasks"], said["where"])
+
+  def _remember(self, user_text: str, reply: str) -> None:
+    self.history = [*self.history, {"role": "user", "content": user_text}, {"role": "assistant", "content": reply}][-MAX_HISTORY_TURNS * 2:]
+    if not getattr(self.brain, "saw_screen", False):
+      self._before_screen = self.history
+    elif not self._screen_at:
+      self._screen_at = time.time()
+
+  def said(self) -> dict:
+    return {
+      "history": self.history, "before_screen": self._before_screen, "screen_at": self._screen_at,
+      "tasks": self.worker.tasks() if self.worker is not None else [], "where": self.worker.where if self.worker is not None else "",
+    }
 
   def request_stop(self) -> None:
     """Signal-safe stop trigger: sets only the stop event without acquiring locks."""
@@ -1320,7 +1349,7 @@ class VoiceEngine:
       return normalize_utterance_pcm(pcm) if self.mic_preamp_gain > 1.0 else pcm
 
     def accept_text(text: str) -> bool:
-      if _is_session_stop_phrase(text) or _VOICE_SWITCH_RE.match(text):
+      if _is_session_stop_phrase(text) or _wants_new_conversation("en", text) or _VOICE_SWITCH_RE.match(text):
         return False
       if self.reflex_fn is try_local_reflex and try_local_reflex(text, history=history, match_only=True) is not None:
         return False
@@ -1423,6 +1452,16 @@ class VoiceEngine:
       if stop:
         _vlog("session_stop", text=user_text)
         self._stop_event.set()
+        return
+
+      if _wants_new_conversation(language, user_text):
+        self.history, self._before_screen, self._screen_at = [], [], 0.0
+        if hasattr(self.brain, "start_over"):
+          self.brain.start_over()
+        self._speak_stream(
+          user_text, iter([voice_phrase(language, "voice.newConversation")]), turn_id, turn_cancel,
+          filler_delay=None, record_history=False, language=language,
+        )
         return
 
       vm = _VOICE_SWITCH_RE.match(user_text.strip()) if english else None
@@ -1857,15 +1896,16 @@ class VoiceEngine:
     if tts_error and self._is_current_turn(turn_id, turn_cancel):
       raise tts_error[0]
 
-    if not self._is_current_turn(turn_id, turn_cancel) or playback_aborted.is_set():
-      return
     full_reply = "".join(reply_parts)
+    if not self._is_current_turn(turn_id, turn_cancel) or playback_aborted.is_set():
+      if self._stop_event.is_set() and record_history and full_reply.strip():  # Omi was closed while it spoke, but can be asked about it later
+        self._remember(user_text, full_reply)
+      return
     if not speaks:
       self.overlay.update(active=True, phase="thinking", assistant_text=full_reply)
     if full_reply.strip():
       if record_history:
-        self.history.extend(({"role": "user", "content": user_text}, {"role": "assistant", "content": full_reply}))
-        self.history = self.history[-MAX_HISTORY_TURNS * 2:]
+        self._remember(user_text, full_reply)
       if self.once and not speaks:
         turn_cancel.wait(min(45.0, max(4.0, len(full_reply) / 9)))
 
@@ -2135,9 +2175,10 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
         client.connect()
         if is_session_locked():
           return 0
+        preference = load_brain_preference()
         brain = resolve_brain(
           allow_desktop_actions=allow_desktop_actions,
-          preference=load_brain_preference(),
+          preference=preference,
           confirm_destructive_actions=load_confirm_destructive_actions(),
           language=language,
         )
@@ -2195,10 +2236,13 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
             engine.request_stop()
             return 0
 
+          heard_by = [preference.route, preference.provider, preference.model]
+          engine.take_up(conversation.kept(rdir, heard_by, screen=getattr(brain, "answers_here", False)))
           try:
             engine.run_frames(capture.frames())
           finally:
             capture.stop()
+            conversation.keep(rdir, heard_by, engine.said())
       finally:
         if isinstance(brain, PreferredVoiceBrain):
           brain.close()

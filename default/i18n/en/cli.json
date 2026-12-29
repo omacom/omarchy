@@ -672,6 +672,8 @@
   "voice.agentNotReady": "Your default agent %1 isn't available for voice replies yet.",
   "voice.speechUnavailable": "There is no speech model for %1.",
   "voice.stopPhrases": "stop",
+  "voice.newConversationPhrases": "new conversation|start a new conversation|start new conversation|new chat|start a new chat|forget this conversation|forget our conversation",
+  "voice.newConversation": "Okay, we're starting fresh.",
   "voice.confirmHome": "your home folder",
   "voice.confirmQuestion": "Are you sure you want to %1? Say yes to proceed.",
   "voice.confirmAnswers": "yes|yes please|yes confirm|confirm|confirm it",

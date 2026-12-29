@@ -2603,6 +2603,15 @@ class RoutedVoiceBrain:
     tiers = f"{vision_brain.name}+" if vision_brain is not None and vision_brain is not agent_brain else ""
     self.name = f"router:{router_model}->{tiers}{agent_brain.name}"
 
+  @property
+  def saw_screen(self) -> bool:
+    return self.private_history or (self.vision_brain is not None and self.vision_brain._screen_in_history)
+
+  def start_over(self) -> None:
+    self.private_history = False
+    if self.vision_brain is not None:
+      self.vision_brain._screen_in_history = self.vision_brain._saw_screen = False
+
   def _route_with_confidence(
     self, user_text: str, history: list[dict[str, str]] | None = None
   ) -> tuple[str, dict, tuple[float | None, float]] | None:
@@ -2690,8 +2699,7 @@ class RoutedVoiceBrain:
     if is_current is not None and not is_current():
       return ("local", "", None)
 
-    private_history = self.private_history or (self.vision_brain is not None and self.vision_brain._screen_in_history)
-    agent_history = [] if private_history and self.agent_brain is not self.vision_brain else history
+    agent_history = [] if self.saw_screen and self.agent_brain is not self.vision_brain else history
 
     def _local_escalation(allow_agent: bool = True) -> tuple[str, str, Callable[[Callable[[], bool]], Iterator[str]]]:
       if self.vision_brain is not None:
@@ -2880,6 +2888,30 @@ class PreferredVoiceBrain:
     self._attempts = {}
     self._closed = threading.Event()
 
+  @property
+  def saw_screen(self) -> bool:
+    return self._screen_in_history or any(brain._saw_screen for brain in tuple(self._local_brains.values()))
+
+  @property
+  def answers_here(self) -> bool:
+    """Whether a model on this machine answers first, which may hear what came from the screen."""
+    return self.preference.route == "local" and next(self._local_endpoints(self._status()), None) is not None
+
+  def take_up(self, tasks: list, where: str) -> None:
+    """Go on from a conversation that has something from the screen in it."""
+    self._screen_in_history = True
+    self.worker.past.extend((goal, answer) for goal, answer in tasks)
+    self.worker.where = where
+
+  def start_over(self) -> None:
+    if self.worker.busy:
+      return  # what comes of the task is from the screen too
+    self.worker.stop()
+    self.worker.past.clear()
+    self._screen_in_history, self._screen_source = False, None
+    for brain in filter(None, (self._cloud_brain, *self._local_brains.values())):
+      brain._screen_in_history = brain._saw_screen = False
+
   def _status(self) -> dict:
     status = _load_json(local_ai_state_dir() / "status.json")
     if status is None:
@@ -2992,6 +3024,7 @@ class PreferredVoiceBrain:
       self._local_brains.setdefault(endpoint, LocalModelBrain(
         *endpoint, allow_desktop_actions=self.allow_desktop_actions, allow_preview=True, worker=self.worker,
       ))
+      self._local_brains[endpoint]._screen_in_history = self._screen_in_history
     return self._local_brains[endpoint]
 
   def _capture_router_screen(self) -> bytes | None:
@@ -3027,7 +3060,7 @@ class PreferredVoiceBrain:
     agent = self.agent_brain or vision
     if agent is None:
       return self
-    private_history = self._screen_in_history or any(brain._saw_screen for brain in tuple(self._local_brains.values()))
+    private_history = self.saw_screen
     if vision is not None and private_history:
       vision._screen_in_history = True
     return RoutedVoiceBrain(
@@ -3065,8 +3098,7 @@ class PreferredVoiceBrain:
 
   def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, on_answer=None, prepared=None,
                    language="", text_reply=False):
-    if any(brain._saw_screen for brain in tuple(self._local_brains.values())):
-      self._screen_in_history = True
+    self._screen_in_history = self.saw_screen
     candidate = None
     for candidate in self._candidates():
       if cancel_check and cancel_check():

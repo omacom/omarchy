@@ -87,7 +87,7 @@ import threading
 import time
 from types import SimpleNamespace
 import urllib.error
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from omarchy_voice import destructive
 from omarchy_voice.audio import AudioDucker, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
@@ -2607,6 +2607,68 @@ with patch.object(screen_brain, "_status", return_value=voice_status), patch.obj
     assert list(screen_brain.stream_reply(question, screen_history)) == ["Accepted"]
 assert seen_histories["cloud follow-up"] == screen_history
 assert seen_histories["cloud after local screen"] == []
+
+# Omi goes on with the conversation when it is called again. What came from the screen is only for a model on this machine, and not for long.
+from omarchy_voice import conversation
+talk_dir = tmp / "talk"
+talk_dir.mkdir()
+here_status = {"voice_brains": ["here"], "models": {"here": {"unit": "active", "endpoint": "http://127.0.0.1:9/v1"}}}
+heard = {}
+def talk(*asked, route=("local", "", ""), later=0, status=here_status):
+  """One session, and what its brain was told of the ones before it."""
+  brain = PreferredVoiceBrain(BrainPreference(*route), status, "", True)
+  def reply(model, user_text, history, on_answer, **kwargs):
+    heard[user_text] = (" ".join(said["content"] for said in history), model._screen_in_history, brain.worker.about())
+    if user_text == "Look.":
+      model._screen_in_history = model._saw_screen = True
+    on_answer()
+    yield f"{user_text} answered"
+  with patch.object(brain, "_status", return_value=status), patch.object(brain, "warm"), patch.object(LocalModelBrain, "stream_reply", reply), \
+       patch("omarchy_voice.brain.api_key", return_value="test-key"), patch.object(conversation, "time", MagicMock(time=lambda: time.time() + later)):
+    client = FakeClient()
+    said = VoiceEngine(client, brain, FastPlayer(), ShellOverlayBridge(talk_dir, enable_ipc=False), allow_local_reflex=False)
+    said.take_up(conversation.kept(talk_dir, list(route), brain.answers_here))
+    for number, text in enumerate(asked, 1):
+      client.transcribe = lambda *_, **__: text
+      if text == "Look.":
+        brain.worker.goal, brain.worker.answer, brain.worker.state = "Find the total", "It is 42", "done"
+      said._active_turn_id, said._last_spoken_at = number, 0.0
+      said._run_turn(loud, number, threading.Event())
+    conversation.keep(talk_dir, list(route), said.said())
+
+talk("Coffee or tea?")
+assert (talk_dir / "conversation.json").stat().st_mode & 0o777 == 0o600
+talk("Why?", "Look.")
+assert "Coffee or tea? answered" in heard["Why?"][0] and not heard["Why?"][1]
+talk("Go on.", later=60)
+assert "Look. answered" in heard["Go on."][0] and heard["Go on."][1] and "It is 42" in heard["Go on."][2], heard["Go on."]
+talk("Much later.", later=conversation.SCREEN_KEPT_SECS + 60)
+assert heard["Much later."][0].endswith("Why? answered") and heard["Much later."][1:] == (False, ""), heard["Much later."]
+talk("Next day.", later=conversation.KEPT_SECS + 3600)
+assert not heard["Next day."][0]
+cloud = ("api", "openai", "test-model")
+talk("Another brain.", route=cloud)
+assert not heard["Another brain."][0]
+talk("Look.", route=cloud)
+talk("Cloud again.", route=cloud)
+assert heard["Cloud again."][0].endswith("Another brain. answered"), heard["Cloud again."]
+new_chat = voice_phrase("en", "voice.newConversationPhrases").split("|")[0]
+talk("First.", "Look.", f"Okay, {new_chat}.", "Fresh.")
+assert heard["Fresh."] == ("", False, ""), heard["Fresh."]
+talk("After.")
+assert heard["After."][0] == "Fresh. Fresh. answered", heard["After."]
+talk(new_chat)
+assert not (talk_dir / "conversation.json").exists()
+
+# It can be closed while it speaks
+class ClosedPlayer(FastPlayer):
+  def play_pcm_s16(self, *_):
+    closed.request_stop()
+    return False
+closed = VoiceEngine(FakeClient(), FakeBrain(), ClosedPlayer(), ShellOverlayBridge(talk_dir, enable_ipc=False), allow_local_reflex=False)
+closed._active_turn_id = 1
+closed._run_turn(loud, 1, threading.Event())
+assert closed.said()["history"][0]["content"] == "first question" and closed.said()["history"][1]["content"].startswith("Reply to first question."), closed.said()
 
 captures = []
 vision = LocalModelBrain("https://example.invalid/v1", "vision", "", cloud_provider="openai",
