@@ -81,7 +81,7 @@ def describe_download(language, recommendation):
 def send_offer(language, recommendation, token):
   name = voice_locale(language).get("name", language)
   return notify(
-    voice_phrase(language, "voice.installOffer", name), describe_download(language, recommendation), options=("--transient", "-t", "20000"),
+    voice_phrase(language, "voice.installOffer", name), describe_download(language, recommendation), options=("--transient",),
     actions=(
       "--action", voice_phrase(language, "voice.installAction"), "omarchy-voice", "language", "--install",
       "--action", voice_phrase(language, "voice.notNowAction"), "omarchy-voice", "language", "--decline",
@@ -126,12 +126,12 @@ def notify_installing(language, *, repeat=False):
   replace_setup_notification(
     voice_phrase(language, "voice.settingUp"),
     describe_download(language, recommendation) if recommendation else "",
-    repeat=repeat, options=("--transient", "-t", "30000"),
+    repeat=repeat, options=("--transient",),
   )
 
 
 def blocked_start(language, output):
-  """What still keeps a set up Voice from starting: a model that waits for memory or a reboot, or no brain."""
+  """What still keeps a set up Voice from starting: a model that waits for memory or a reboot."""
   try:
     doctor = subprocess.run(
       ["omarchy-voice", "doctor", "--json"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30,
@@ -141,10 +141,8 @@ def blocked_start(language, output):
     return "Error: omarchy voice doctor failed"
   if report["voice_model"] and report["voice_model"]["fit_reason"]:
     return report["voice_model"]["fit_reason"]
-  if report["ready"]:
+  if report["speech_ready"]:
     return ""
-  if report["speech_ready"] and not report["brain_ready"]:
-    return voice_phrase(language, "voice.brainUnavailable")
   return output[-1] if output else voice_phrase(language, "voice.speechUnavailable", voice_locale(language).get("name", language))
 
 

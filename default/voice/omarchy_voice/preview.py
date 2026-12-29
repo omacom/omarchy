@@ -8,6 +8,7 @@ import socket
 import threading
 import urllib.parse
 
+from . import hearing, speech
 from .brain import SpokenProseChunker, iter_sse_chunks
 from .client import VoiceAPIClient
 
@@ -17,7 +18,7 @@ class VoiceTurnPreview:
 
   def __init__(self, brain, endpoint, prepare_pcm, rate, history, voice, speed, accept_text, language=""):
     self._brain = brain
-    self._client = VoiceAPIClient(endpoint)
+    self._client = hearing.hearing() if endpoint is hearing.ENDPOINT else VoiceAPIClient(endpoint)
     self._voice = voice
     self._speed = speed
     self._language = language
@@ -147,6 +148,8 @@ class VoiceTurnPreview:
     if self._clause is not None or self._cancelled.is_set():
       return
     self._clause = clause
+    if speech.speaks(self._voice, self._language):  # which is quick enough to wait until it is to be said
+      return
 
     def synthesize():
       try:
