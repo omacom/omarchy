@@ -73,8 +73,7 @@ func readCompactJSONObject(path string) (json.RawMessage, int) {
 func transferLoginFiles(provider, home string) map[string]json.RawMessage {
 	if provider == "claude" {
 		ident := mapField(readJSONMap(claudeAccountFile(home)), "oauthAccount")
-		cred := mapField(readJSONMap(filepath.Join(home, ".credentials.json")), "claudeAiOauth")
-		if len(ident) > 0 && len(cred) > 0 {
+		if cred := claudeOAuth(home); len(cred) > 0 {
 			identBytes, err1 := marshalCompact(map[string]any{"oauthAccount": ident})
 			credBytes, err2 := marshalCompact(map[string]any{"claudeAiOauth": cred})
 			if err1 == nil && err2 == nil {

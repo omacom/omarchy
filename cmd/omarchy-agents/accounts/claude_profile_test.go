@@ -247,6 +247,15 @@ func TestTransferCarriesVerifiedClaudeIdentity(t *testing.T) {
 		t.Fatalf("imported %+v", reg.Accounts)
 	}
 
+	// A missing .claude.json doesn't mean the CLI is signed out.
+	setupTestEnv(t)
+	primary := primaryHome("claude")
+	loginAs(t, primary, "tok-local", 1)
+	saveClaudeProfile(claudeOAuth(primary), ClaudeProfile{AccountID: "work"})
+	if _, err := importProvider("claude", incoming, false); err != nil || tokenIn(primary) != "tok-local" {
+		t.Fatalf("copy without --replace changed a login with no local profile: %v", err)
+	}
+
 	// The same login already there, though nobody has said whose it is.
 	setupTestEnv(t)
 	files(primaryHome("claude"))
