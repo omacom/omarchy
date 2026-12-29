@@ -192,6 +192,7 @@ widgets = [
 - `id` is `clock`, `date`, `playing` (the title and artist while music plays) or `picture`.
 - `position` is a corner, a side or `center`, and `offset` moves it inward from there, across and then down or up.
 - `size` is the text's or the picture's height in pixels, `font` a file in the theme's `fonts/` folder, and `format` the clock's or the date's.
+- `color` can be a list, such as `["background", "accent"]`, for a theme whose wallpapers are both light and dark. The one that stands out most from the wallpaper behind it is used. Over a video it is the first.
 
 ### Pictures in the shell
 

@@ -37,6 +37,7 @@ Item {
       PlacedWidgets {
         model: root.widgets
         now: clock.date
+        shades: root.shell?.serviceFor("omarchy.background")?.shades ?? null
         playing: root.media?.activePlayer?.isPlaying ? [root.media.title, root.media.artist].filter(Boolean).join("\n") : ""
       }
     }

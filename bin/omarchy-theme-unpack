@@ -548,11 +548,20 @@ def layout_json(document, directory):
         "position": text("(top|bottom)-(left|right)|top|bottom|left|right|center", "a corner, a side or center"),
         "offset": integers(2, -4000, 4000),
     }
+    # The shell reads #aarrggbb.
+    def ink(value):
+        channels = re.search(r"\((\w+)\)", color(value))[1]
+        return "#" + (channels[6:] + channels[:6] if len(channels) == 8 else channels)
+
+    def inks(value):
+        check(not isinstance(value, list) or 1 <= len(value) <= 8, "must be a color or up to 8 of them")
+        return [ink(entry) for entry in value] if isinstance(value, list) else ink(value)
+
     widget = {
         **place,
         "format": WORDS,
         "font": text(r"[\w-][\w .-]*\.(?:ttf|otf|ttc)", "a file in the theme's fonts folder"),
-        "color": lambda value: "#" + (lambda c: c[6:] + c[:6] if len(c) == 8 else c)(re.search(r"\((\w+)\)", color(value))[1]),
+        "color": inks,
         "size": integer(8, 800),
         "image": drawn(directory, 1024),
     }
