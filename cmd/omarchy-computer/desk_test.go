@@ -163,6 +163,37 @@ func TestOpenedAtAnOldAddress(t *testing.T) {
 	}
 }
 
+// A dialog is followed though another app's window opens over it, or though it has a closed window's address.
+func TestLedTo(t *testing.T) {
+	app := &window{Address: "0xa", Pid: 1, Workspace: "1"}
+	dialog := &window{Address: "0xd", Pid: 1, Workspace: "1", Floating: true}
+	other := &window{Address: "0xe", Pid: 2, Workspace: "1", Focused: true}
+	closed := &window{Address: "0xd", Pid: 2, Workspace: "1"}
+	previous := &window{Address: "0xd", Pid: 1, Workspace: "1", StableID: "old"}
+	replacement := &window{Address: "0xa", Pid: 1, Workspace: "1", StableID: "new"}
+	sibling := &window{Address: "0xb", Pid: 1, Workspace: "1", Focused: true}
+	own := &window{Address: "0xc", Pid: 1, Workspace: agentWorkspace}
+	for _, c := range []struct {
+		name        string
+		on          *window
+		before, all []*window
+		want        *window
+		moved       bool
+	}{
+		{"another app opened over it", app, []*window{app}, []*window{other, app, dialog}, dialog, true},
+		{"it has a closed window's address", app, []*window{other, app, closed}, []*window{other, app, dialog}, dialog, true},
+		{"same process reused an address", app, []*window{app, previous}, []*window{app, dialog}, dialog, true},
+		{"it was there before", app, []*window{app, dialog}, []*window{other, app, dialog}, other, true},
+		{"focus moved within the app", app, []*window{app, sibling}, []*window{sibling, app, dialog}, sibling, true},
+		{"the acted-on window was replaced", app, []*window{other, app}, []*window{other, replacement}, nil, false},
+		{"focus moved outside the agent workspace", own, []*window{own}, []*window{other, own}, own, false},
+	} {
+		if w, moved := ledTo(c.on, c.before[0], c.before, c.all); w != c.want || moved != c.moved {
+			t.Errorf("%s: led to %v, moved %v", c.name, w, moved)
+		}
+	}
+}
+
 func TestAskWaitsForALookThatStartsAfterIt(t *testing.T) {
 	var shown []bool // at each look, and then as at the last
 	programs(t, map[string]string{})
