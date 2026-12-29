@@ -8,7 +8,14 @@ local function regular_file_exists(path)
   return ok
 end
 
-hl.on("hyprland.start", function()
+local function start_session()
+  if not os.getenv("WAYLAND_DISPLAY") then
+    return
+  end
+  if not o.shell_succeeds("omarchy-hyprland-autostart-claim") then
+    return
+  end
+
   -- Start the shell first so it brings up the desktop without competing with
   -- session helpers.
   hl.exec_cmd("omarchy-launch-shell")
@@ -56,4 +63,8 @@ hl.on("hyprland.start", function()
 
   -- Run post-boot hooks after startup config has loaded.
   hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-hook post-boot"))
-end)
+end
+
+hl.on("hyprland.start", start_session)
+-- Safe-mode recovery reloads the user config without another hyprland.start.
+hl.on("config.reloaded", start_session)
