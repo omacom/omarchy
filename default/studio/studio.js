@@ -60,7 +60,7 @@
     }));
     if (!inherited) {
       const placeholder = new Option('Thinking', '');
-      placeholder.hidden = true;
+      placeholder.title = 'Use the agent’s own setting';
       sel.prepend(placeholder);
     }
     sel.value = selectedEffort || inherited;
