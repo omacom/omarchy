@@ -27,7 +27,7 @@ Item {
 
   property string historyPath: Quickshell.env("HOME") + "/.local/state/omarchy/clipboard-history.json"
   readonly property string imageDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/omarchy/clipboard-images"
-  property string captureScript: root.omarchyPath + "/shell/plugins/clipboard/capture.sh"
+  property string captureCommand: "omarchy-clipcap"
   property string persistScript: root.omarchyPath + "/shell/plugins/clipboard/persist.sh"
   property string sweepScript: root.omarchyPath + "/shell/plugins/clipboard/sweep.sh"
   // Shares the [menu] surface tokens — themes that style the menu also
@@ -86,7 +86,7 @@ Item {
     for (var i = 0; i < removed.length; i++)
       args.push(removed[i].path, removed[i].inode)
 
-    // Serialize with capture.sh on the same lock and check the recorded inode
+    // Serialize with omarchy-clipcap on the same lock and check the recorded inode
     // so a delayed prune can never unlink a freshly re-captured copy of the
     // same image hash.
     Quickshell.execDetached([
@@ -445,7 +445,7 @@ Item {
       "if [[ -L $file ]]; then rm -f -- \"$file\"; fi\n" +
       "had_history=0\n" +
       "if [[ -f $file ]]; then chmod 600 -- \"$file\"; had_history=1; elif [[ ! -e $file ]]; then printf '[]\\n' >\"$file\"; fi\n" +
-      "pkill -f 'wl-paste .*--watch .*/shell/plugins/clipboard/capture\\.sh' || true\n" +
+      "pkill -f 'wl-paste .*--watch .*omarchy-clipcap ' || true\n" +
       "if (( had_history )) && [[ -d $dir ]]; then \"$sweep\" \"$file\" \"$dir\" || true; fi\n",
       "omarchy-clipboard-init", root.historyPath, root.imageDir, root.sweepScript]
     onExited: {
@@ -458,7 +458,7 @@ Item {
 
   Process {
     id: currentProc
-    command: [root.captureScript]
+    command: [root.captureCommand]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.addClipboardJson(text)
@@ -467,7 +467,7 @@ Item {
 
   Process {
     id: textWatchProc
-    command: ["setpriv", "--pdeathsig", "TERM", "wl-paste", "--type", "text", "--watch", root.captureScript, "text"]
+    command: ["setpriv", "--pdeathsig", "TERM", "wl-paste", "--type", "text", "--watch", root.captureCommand, "text"]
     onExited: {
       root.textWatcherEmpty = false
       watchRestartTimer.restart()
@@ -479,7 +479,7 @@ Item {
 
   Process {
     id: imageWatchProc
-    command: ["setpriv", "--pdeathsig", "TERM", "wl-paste", "--type", "image/png", "--watch", root.captureScript, "image/png"]
+    command: ["setpriv", "--pdeathsig", "TERM", "wl-paste", "--type", "image/png", "--watch", root.captureCommand, "image/png"]
     onExited: {
       root.imageWatcherEmpty = false
       watchRestartTimer.restart()
