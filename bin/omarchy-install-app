@@ -4,14 +4,21 @@
 # omarchy:args=<display-name> <packages>
 # omarchy:examples=omarchy install app 'LM Studio' lmstudio-bin
 
+usage="Usage: omarchy-install-app <display-name> <packages>"
+for arg in "$@"; do
+  if [[ $arg == "--" ]]; then
+    break
+  elif [[ $arg == "-h" || $arg == "--help" ]]; then
+    echo "$usage"
+    exit 0
+  fi
+done
+
 name="${1-}"
 packages="${2-}"
 
-if [[ $name == "-h" || $name == "--help" || $packages == "-h" || $packages == "--help" ]]; then
-  echo "Usage: omarchy-install-app <display-name> <packages>"
-  exit 0
-elif [[ -z $name || -z $packages ]]; then
-  echo "Usage: omarchy-install-app <display-name> <packages>" >&2
+if [[ -z $name || -z $packages ]]; then
+  echo "$usage" >&2
   exit 1
 fi
 

@@ -122,19 +122,26 @@ fi
 pass "install-font leaves the font alone when its package fails"
 unset -f sleep
 
-for args in "-h" "--help" "Example App|--help" "Example App|-h"; do
-  IFS='|' read -r -a words <<<"$args"
+assert_install_app_help() {
   : >"$OMARCHY_TEST_LOG"
-  bash "$ROOT/bin/omarchy-install-app" "${words[@]}" >"$test_tmp/help.out" 2>"$test_tmp/help.err" ||
-    fail "install-app ${words[*]} exits 0" "$(<"$test_tmp/help.err")"
-  [[ $(<"$test_tmp/help.out") == "Usage: omarchy-install-app <display-name> <packages>" && ! -s $test_tmp/help.err && ! -s $OMARCHY_TEST_LOG ]] ||
-    fail "install-app ${words[*]} prints usage to stdout without invoking progress" "out=$(<"$test_tmp/help.out") err=$(<"$test_tmp/help.err")"
+  bash "$ROOT/bin/omarchy-install-app" "$@" >"$test_tmp/help.out" 2>"$test_tmp/help.err" ||
+    fail "install-app $* exits 0" "$(<"$test_tmp/help.err")"
+  [[ $(<"$test_tmp/help.out") == "$usage" && ! -s $test_tmp/help.err && ! -s $OMARCHY_TEST_LOG ]] ||
+    fail "install-app $* prints usage to stdout without invoking progress" "out=$(<"$test_tmp/help.out") err=$(<"$test_tmp/help.err")"
+}
+
+usage="Usage: omarchy-install-app <display-name> <packages>"
+for flag in -h --help; do
+  assert_install_app_help "$flag"
+  assert_install_app_help "Example App" "$flag"
+  assert_install_app_help "Example App" example "$flag"
 done
+
 : >"$OMARCHY_TEST_LOG"
-if bash "$ROOT/bin/omarchy-install-app" "Example App" >"$test_tmp/help.out" 2>"$test_tmp/help.err"; then
-  fail "install-app rejects missing packages" "$(<"$test_tmp/help.out")"
-fi
-[[ ! -s $test_tmp/help.out && $(<"$test_tmp/help.err") == "Usage: omarchy-install-app <display-name> <packages>" && ! -s $OMARCHY_TEST_LOG ]] ||
+status=0
+bash "$ROOT/bin/omarchy-install-app" "Example App" >"$test_tmp/help.out" 2>"$test_tmp/help.err" || status=$?
+(( status == 1 )) || fail "install-app exits 1 for missing packages" "$status"
+[[ ! -s $test_tmp/help.out && $(<"$test_tmp/help.err") == "$usage" && ! -s $OMARCHY_TEST_LOG ]] ||
   fail "install-app prints usage to stderr when packages are missing" "out=$(<"$test_tmp/help.out") err=$(<"$test_tmp/help.err")"
 pass "install-app handles -h and --help on stdout and missing arguments on stderr"
 
