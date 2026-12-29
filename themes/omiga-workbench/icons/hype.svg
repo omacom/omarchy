@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Hype</title>
+  <path fill="#000022" stroke="#000022" stroke-width=".06" d="M5 2h8v1h-8zM4 3h1v3h-1zM13 3h1v3h-1zM3 4h1v2h-1zM5 4h8v1h-8zM14 4h1v2h-1zM2 6h1v10h-1zM15 6h1v10h-1zM4 7h10v1h-10zM4 8h1v1h-1zM6 8h1v1h-1zM8 8h6v1h-6zM9 9h1v6h-1zM4 10h1v1h-1zM6 10h1v1h-1zM8 10h1v1h-1zM10 10h4v5h-4zM4 12h1v3h-1zM6 12h1v3h-1zM8 12h1v3h-1zM5 13h1v2h-1zM7 13h1v2h-1zM3 16h12v1h-12z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M5 3h8v1h-8zM3 6h12v1h-12zM3 7h1v9h-1zM14 7h1v9h-1zM10 9h4v1h-4zM4 15h10v1h-10z"/>
+  <path fill="#ff8800" stroke="#ff8800" stroke-width=".06" d="M5 5h8v1h-8zM5 8h1v5h-1zM7 8h1v5h-1zM4 9h1v1h-1zM6 9h1v1h-1zM8 9h1v1h-1zM4 11h1v1h-1zM6 11h1v1h-1zM8 11h1v1h-1z"/>
+</svg>

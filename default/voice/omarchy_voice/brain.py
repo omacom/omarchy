@@ -150,6 +150,7 @@ _INLINE_CODE_RE = re.compile(r"`([^`]*)`")
 _URL_RE = re.compile(r"https?://\S+")
 _MARKDOWN_DECOR_RE = re.compile(r"(^|\s)[#>*_~]+|[*_~]+")
 _BULLET_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+", re.MULTILINE)
+_HOME_RE = re.compile(r"(?<![^\s\"'(])~/(?=\w)")
 _SPACE_RE = re.compile(r"\s+")
 _SENTENCE_BREAK_RE = re.compile(r"(?<=[.!?;:])\s+|(?<=[。！？])\s*")
 
@@ -160,6 +161,7 @@ def sanitize_spoken_text(text: str) -> str:
   s = _INLINE_CODE_RE.sub(r"\1", s)
   s = _URL_RE.sub("", s)
   s = _BULLET_RE.sub("", s)
+  s = _HOME_RE.sub("", s)
   s = _MARKDOWN_DECOR_RE.sub(" ", s)
   return _SPACE_RE.sub(" ", s).strip()
 

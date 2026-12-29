@@ -38,6 +38,7 @@ source = source.replace('      id: keyCatcher\n', `      id: keyCatcher
       property alias testTitle: heroSsid
       property alias testBandRow: bandRow
       property alias testNetworkList: networkList
+      property alias testNoAdapterHint: heroNoAdapterHint
 `)
 source = source.replace('  id: root', `  id: root
   function testEnsureContent() { return panel.ensureContent() }
@@ -47,6 +48,8 @@ source = source.replace('  id: root', `  id: root
   readonly property Item testNetworkList: panel.loadedContent ? panel.loadedContent.testNetworkList : null
   readonly property Item testKeys: panel.loadedContent
   readonly property Item testMeta: panel.loadedContent ? panel.loadedContent.heroMeta : null
+  property alias testWifiHardware: wifiHardwareProc
+  readonly property Item testNoAdapterHint: panel.loadedContent ? panel.loadedContent.testNoAdapterHint : null
   readonly property Item testTitle: panel.loadedContent ? panel.loadedContent.testTitle : null
   property alias testPoll: connectivityPoll
   property alias testLimitedSettle: limitedSettle
@@ -60,6 +63,14 @@ JS
   for command in omarchy-dns omarchy-network-band; do
     ln -s noop "$stage/bin/$command"
   done
+  cat >"$stage/bin/omarchy-rollcall" <<'SH'
+#!/bin/bash
+result=${NETWORK_TEST_WIFI_ROLLCALL:-skip}
+reason=${NETWORK_TEST_WIFI_REASON:-}
+printf '{"version":1,"checks":[{"id":"wifi","result":"%s","reason":"%s"}]}\n' "$result" "$reason"
+[[ $result != "fail" ]]
+SH
+  chmod +x "$stage/bin/omarchy-rollcall"
   # Preview uses only synthetic details, never the host's SSID or addresses.
   # Normal assertions keep the details empty to exercise missing-route handling.
   printf '#!/bin/bash\nif [[ -n ${NETWORK_TEST_PORTAL_IFACE:-} ]]; then\n  printf "portal_iface\\t%%s\\n" "$NETWORK_TEST_PORTAL_IFACE"\nfi\nif [[ -n ${NETWORK_TEST_PREVIEW:-} ]]; then\n  printf "type\\twifi\\niface\\ttest-wifi\\nssid\\tGuest Wi-Fi\\nip\\t192.0.2.10\\ngateway\\t192.0.2.1\\n"\nfi\n' >"$stage/bin/omarchy-network-status"
@@ -126,3 +137,22 @@ grep -qx "connect --interface test-wifi -- Cafe" "$stage/wifi.log" ||
 grep -q "Home" "$stage/wifi.log" &&
   fail "network panel does not spawn omarchy-network-wifi for an already-connected SSID" "$(cat "$stage/wifi.log")"
 pass "network rows follow connects, drops, saves and forgets made outside the panel, with the cursor on its network"
+
+stage_panel no-adapter
+# The mock hands the panel no Wi-Fi device (NETWORK_TEST_NO_ADAPTER=1) while
+# rollcall reports a driverless card: missing-adapter hero and hint appear.
+printf '#!/bin/bash\nexit 0\n' >"$stage/bin/nmcli"
+chmod +x "$stage/bin/nmcli"
+NETWORK_TEST_NO_ADAPTER=1 NETWORK_TEST_WIFI_ROLLCALL=fail \
+  NETWORK_TEST_WIFI_REASON=no-interface \
+  run_panel "network no adapter"
+# Wired desktop with no Wi-Fi hardware and unplugged cable: rollcall skips,
+# so the panel keeps NOT CONNECTED without the Wi-Fi diagnostic hint.
+NETWORK_TEST_NO_ADAPTER=1 NETWORK_TEST_WIRED_DISCONNECTED=1 NETWORK_TEST_WIFI_ROLLCALL=skip \
+  NETWORK_TEST_EXPECT_NOT_CONNECTED=1 run_panel "network wired desktop unplugged"
+# Laptop with an unplugged Ethernet port and a failed Wi-Fi card: rollcall
+# fails, so the panel still reports NO WI-FI ADAPTER DETECTED.
+NETWORK_TEST_NO_ADAPTER=1 NETWORK_TEST_WIRED_DISCONNECTED=1 NETWORK_TEST_WIFI_ROLLCALL=fail \
+  NETWORK_TEST_WIFI_REASON=no-interface \
+  run_panel "network laptop wired unplugged and missing wifi"
+pass "network popover distinguishes a missing Wi-Fi adapter from an unplugged wired desktop and points at omarchy rollcall wifi"

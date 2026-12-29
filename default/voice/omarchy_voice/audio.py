@@ -12,7 +12,7 @@ import struct
 import subprocess
 import threading
 import time
-from typing import Callable, Iterator
+from typing import Callable, Iterable, Iterator
 
 AEC_SOURCE_NAME = "omarchy_voice_aec_source"
 
@@ -581,9 +581,9 @@ class AudioPlayer:
       except OSError:
         pass
 
-  def play_pcm_s16(self, pcm_bytes: bytes, sample_rate: int) -> bool:
-    """Play mono s16le PCM. Returns False if interrupted by barge-in."""
-    if not pcm_bytes or self._interrupted.is_set():
+  def play_pcm_s16(self, pcm: bytes | Iterable[bytes], sample_rate: int) -> bool:
+    """Play mono s16le PCM, all of it or as it comes. Returns False if interrupted by barge-in."""
+    if not pcm or self._interrupted.is_set():
       return False
 
     if not shutil.which("pw-play"):
@@ -618,17 +618,18 @@ class AudioPlayer:
 
     try:
       assert proc.stdin is not None
-      view = memoryview(pcm_bytes)
       chunk_size = 4096
-      for offset in range(0, len(view), chunk_size):
-        if self._interrupted.is_set():
-          proc.kill()
-          return False
-        try:
-          proc.stdin.write(view[offset : offset + chunk_size])
-          proc.stdin.flush()
-        except BrokenPipeError:
-          return False
+      for part in (pcm,) if isinstance(pcm, bytes) else pcm:
+        view = memoryview(part)
+        for offset in range(0, len(view), chunk_size):
+          if self._interrupted.is_set():
+            proc.kill()
+            return False
+          try:
+            proc.stdin.write(view[offset : offset + chunk_size])
+            proc.stdin.flush()
+          except BrokenPipeError:
+            return False
       try:
         proc.stdin.close()
       except (BrokenPipeError, OSError):
