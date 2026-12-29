@@ -1,16 +1,35 @@
 #!/bin/bash
 
 # omarchy:summary=Returns true when a TPM 2.0 device is present
+# omarchy:args=[--auto]
 # omarchy:hidden=true
 
 # Linux exposes /dev/tpmrm* and /sys/class/tpmrm/tpmrm* exclusively for TPM 2.0
 # devices (TPM 1.2 exposes only /dev/tpm0). Checking sysfs/dev avoids opening
 # the chip or forking systemd-cryptenroll during menu guard batches.
-tpmrm_class="${OMARCHY_TPMRM_CLASS_PATH:-/sys/class/tpmrm}"
-dev_path="${OMARCHY_DEV_PATH:-/dev}"
+tpmrm_class="/sys/class/tpmrm"
+dev_path="/dev"
+if (( EUID != 0 )); then
+  test_root=${OMARCHY_TPM2_GATE_TEST_ROOT:-}
+  test_root=${test_root%/}
+  tpmrm_class="${OMARCHY_TPMRM_CLASS_PATH:-${test_root}/sys/class/tpmrm}"
+  dev_path="${OMARCHY_DEV_PATH:-${test_root}/dev}"
+fi
 
 shopt -s nullglob
 nodes=("$tpmrm_class"/tpmrm* "$dev_path"/tpmrm*)
 shopt -u nullglob
 
-(( ${#nodes[@]} > 0 ))
+if (( $# == 0 )); then
+  (( ${#nodes[@]} > 0 ))
+elif (( $# == 1 )) && [[ $1 == "--auto" ]]; then
+  if (( ${#nodes[@]} == 0 )); then
+    echo "tpm2: no TPM 2.0 device" >&2
+    exit 1
+  else
+    exec /usr/bin/python3 "$OMARCHY_PATH/default/boot/tpm2-gate.py"
+  fi
+else
+  echo "Usage: omarchy-hw-tpm2 [--auto]" >&2
+  exit 2
+fi
