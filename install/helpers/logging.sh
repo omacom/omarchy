@@ -89,8 +89,8 @@ omarchy_leaf_platform() {
       _platform_out=aarch64
       return 0
       ;;
-    # Share only audited non-audio leaves with Mica. Firmware extraction, OEM
-    # package resolution, DSP hibernation and UEFI setup remain Qualcomm-only.
+    # Googlebooks share these with Snapdragon laptops. Firmware extraction, OEM
+    # packages, DSP hibernation and UEFI setup stay Snapdragon-only.
     hardware/qualcomm/camera.sh | \
       hardware/qualcomm/initramfs.sh | \
       hardware/qualcomm/reboot-watchdog.sh | \
