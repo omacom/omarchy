@@ -8,12 +8,17 @@ height=${2:-900}
 x=${3:-}
 y=${4:-}
 
-active=$(hyprctl activewindow -j)
-addr=$(jq -r '.address // empty' <<<"$active")
-[[ -n $addr ]] || exit 0
+active=$(hyprctl activewindow -j) || exit 1
 pinned=$(jq -r '.pinned // false' <<<"$active")
+addr=$(jq -r '.address // empty' <<<"$active")
+[[ $addr =~ ^0x[[:xdigit:]]+$ ]] || exit 0
 floating=$(jq -r '.floating // false' <<<"$active")
 monitor_id=$(jq -r '.monitor // empty' <<<"$active")
+workspace=$(jq -r '.workspace.id // 0' <<<"$active")
+mode=
+if (( workspace > 0 )); then
+  mode=$(omarchy-hyprland-workspace-layout-current "$workspace")
+fi
 window="address:$addr"
 
 # Where a floating window sat before it was popped out, kept for the session so popping it back in
@@ -113,8 +118,10 @@ if [[ $pinned == "true" ]]; then
 
   if [[ $restored == "true" ]]; then
     lua=("$pin_lua" "$untag_lua" "$resize_lua" "$move_lua")
-  else
+  elif [[ $mode != "floating" ]]; then
     lua=("$pin_lua" "$untag_lua" "$tile_lua")
+  else
+    lua=("$pin_lua" "$untag_lua")
   fi
 
   status=0
@@ -126,13 +133,17 @@ if [[ $pinned == "true" ]]; then
     if [[ $restored == "true" ]]; then
       hypr_dispatch "$resize_lua" resizewindowpixel "exact $target_width $target_height,$window"
       hypr_dispatch "$move_lua" movewindowpixel "exact $target_x $target_y,$window"
-    else
+    elif [[ $mode != "floating" ]]; then
       hypr_dispatch "$tile_lua" togglefloating "$window"
     fi
   elif (( status != 0 )); then
     exit 1
   fi
 else
+  if (( workspace > 0 )) && [[ $mode != "floating" ]]; then
+    exit 0
+  fi
+
   if [[ $floating == "true" ]]; then
     saved_width=$(jq -r '.size[0] // empty' <<<"$active")
     saved_height=$(jq -r '.size[1] // empty' <<<"$active")
