@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -425,11 +426,12 @@ func writeTransferJSON(path string, data any) error {
 }
 
 func cleanupTransfers(parent string) {
-	matches, err := filepath.Glob(filepath.Join(parent, ".account-copy-*"))
+	matches, err := fs.Glob(os.DirFS(parent), ".account-copy-*")
 	if err != nil {
 		return
 	}
-	for _, path := range matches {
+	for _, name := range matches {
+		path := filepath.Join(parent, name)
 		info, err := os.Lstat(path)
 		if err != nil || info.Mode()&os.ModeSymlink != 0 {
 			continue

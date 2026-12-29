@@ -725,7 +725,7 @@ func collectAgy(opts CollectOptions) (map[string]any, error) {
 				}
 			}
 
-			matches, _ := filepath.Glob(filepath.Join(root, "brain", "*", ".system_generated", "logs", "transcript.jsonl"))
+			matches := globUnder(root, "brain/*/.system_generated/logs/transcript.jsonl")
 			agyIdxPath := agyTranscriptIndexPath(root)
 			zone := currentZoneKey()
 			prevAgyIdx := map[string]agyTranscriptEntry{}

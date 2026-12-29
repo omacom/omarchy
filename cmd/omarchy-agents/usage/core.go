@@ -53,6 +53,16 @@ func Warn(message string) {
 	fmt.Fprintf(os.Stderr, "%s: %s\n", ProgramName(), message)
 }
 
+// Keep glob metacharacters in configured directories literal.
+func globUnder(root, pattern string) []string {
+	matches, _ := fs.Glob(os.DirFS(root), pattern)
+	for i, path := range matches {
+		matches[i] = filepath.Join(root, path)
+	}
+	sort.Strings(matches)
+	return matches
+}
+
 func homeDir() string {
 	if h := os.Getenv("HOME"); h != "" {
 		return h
