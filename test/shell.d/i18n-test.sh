@@ -56,6 +56,10 @@ const canonical = (value) => typeof value === 'string' ? value
   : '{' + Object.keys(value).sort().map((k) => `${JSON.stringify(k)}: ${JSON.stringify(value[k])}`).join(', ') + '}'
 const sourceHash = (value) => crypto.createHash('sha256').update(canonical(value), 'utf8').digest('hex').slice(0, 12)
 const Plural = requireFromRoot('shell/Commons/Plural.js')
+// Whether a plural form stands for more than one count, as "one" does for 21
+// in Russian and for 2 in Filipino, and so can't do without the number.
+const formCounts = [...Array(1001).keys(), 1000000, 2000000]
+const manyCounts = (code, form) => formCounts.filter((n) => Plural.category(code, n) === form).length > 1
 const isStale = (code, unit, englishValue) => !manifest[code] || manifest[code][unit] !== sourceHash(englishValue)
 // Only %1-style tokens count, as in scripts/i18n-sync.py: nothing escapes a
 // percent sign, and Turkish writes it before the number ("%%2" shows "%80").
@@ -76,15 +80,15 @@ function assertCatalogMirrors(kind, english, catalog, code) {
       else if (Object.keys(catalog[key]).some((f) => Object.hasOwn(english[key], f) && placeholders(catalog[key][f]) !== placeholders(english[key][f]) && !staleField(f))) problems.push(`${key}: placeholders differ`)
       else if (!structural && Object.keys(english[key]).some((f) => typeof catalog[key][f] !== 'string' || catalog[key][f].length === 0)) problems.push(`${key}: untranslated field`)
     } else if (english[key] && typeof english[key] === 'object') {
-      // A plural entry: the language's categories, "other" with every
-      // placeholder, and no form inventing one.
+      // A plural entry: the language's categories, every placeholder in a
+      // form for more than one count, and no form inventing one.
       const stale = structural && isStale(code, `${kind}:${key}`, english[key])
       const forms = catalog[key]
       const expected = placeholders(english[key].other)
       if (!forms || typeof forms !== 'object') { if (!stale) problems.push(`${key}: not plural forms`) }
       else if (!structural && JSON.stringify(Object.keys(forms).sort()) !== JSON.stringify(Plural.categories(code).slice().sort())) problems.push(`${key}: plural categories differ`)
       else if (Object.values(forms).some((form) => typeof form !== 'string' || form.length === 0)) problems.push(`${key}: empty plural form`)
-      else if (!stale && (placeholders(forms.other || '') !== expected || Object.values(forms).some((form) => placeholders(form).split(' ').some((p) => p && !expected.split(' ').includes(p))))) problems.push(`${key}: placeholders differ`)
+      else if (!stale && (placeholders(forms.other || '') !== expected || Object.entries(forms).some(([name, form]) => (manyCounts(code, name) && placeholders(form) !== expected) || placeholders(form).split(' ').some((p) => p && !expected.split(' ').includes(p))))) problems.push(`${key}: placeholders differ`)
     } else if (typeof catalog[key] !== 'string' || catalog[key].length === 0) problems.push(`${key}: untranslated`)
     else if (placeholders(catalog[key]) !== placeholders(english[key]) && !(structural && isStale(code, `${kind}:${key}`, english[key]))) problems.push(`${key}: placeholders differ`)
     if (problems.length > 5) break
