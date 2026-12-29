@@ -182,6 +182,14 @@ main() {
     fi
   fi
 
+  case "$type:$format" in
+  picture:jpg | picture:png | video:mp4 | video:gif) ;;
+  *)
+    echo "Invalid $type format: $format" >&2
+    return 1
+    ;;
+  esac
+
   # Picture qualities are words, so the menu shows them in the Omarchy language
   # and maps the pick back to the value the transcoder takes.
   local high medium low choice
