@@ -172,6 +172,8 @@ Item {
   function readListeners(tables) {
     var found = {}
     tables.join("\n").split("\n").forEach(function(row) {
+      // Every connection has a row: a busy proxy's thousands are passed over before the costly split.
+      if (row.indexOf(" 0A ") < 0) return
       var fields = row.trim().split(/\s+/)
       if (fields[3] !== "0A") return
       var port = fields[1].split(":").pop()
