@@ -238,7 +238,9 @@ class SpokenProseChunker:
           while cut > 0:
             left = text[:cut].rstrip()
             right = text[cut + 1:].lstrip()
-            if right and not right.startswith(("*", ">")) and not re.search(r"\s(?:\*{1,2}|>{1,2})$", left):
+            ends_with_sign = re.search(r"\S[^\S\n]+(?:\*{1,2}|>{1,2})$", left)
+            starts_with_sign = re.match(r"\*{1,2}(?:\s|$)|>{1,2}(?:[\s\d=]|$)", right)
+            if right and not ends_with_sign and not starts_with_sign:
               break
             cut = text.rfind(" ", self.min_clause_chars, len(left))
         if cut > 0:

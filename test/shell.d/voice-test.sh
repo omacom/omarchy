@@ -275,6 +275,7 @@ for limit in (19, 20, 21, 22):
   reply = "The minimum is RAM >= 8 GB and 2 * 3 cores."
   clauses = [clause for char in reply for clause in chunker.feed(char)]
   assert clauses and " ".join(clauses + chunker.flush()) == reply, limit
+assert SpokenProseChunker().feed("* **Firefox**\n* **Chromium**\n" * 6)
 
 # --- Local reflex router: safe allowlisted OS actions only ---
 calls = []
