@@ -1182,7 +1182,7 @@ if (( EUID != 0 )); then
     printf '#!/bin/bash\n\n# omarchy:summary=Readable later command\necho readable\n' >"$TMPDIR/omarchy-zz-readable"
     chmod 111 "$TMPDIR/omarchy-aa-unreadable"
     chmod 755 "$TMPDIR/omarchy-zz-readable"
-    output=$("$@" "$TMPDIR/omarchy" commands 2>"$TMPDIR/unreadable.err")
+    output=$(LC_ALL=C "$@" "$TMPDIR/omarchy" commands 2>"$TMPDIR/unreadable.err")
     [[ $(<"$TMPDIR/unreadable.err") == *"Permission denied"* ]] ||
       fail "an unreadable command still reports permission denied ($label)" "$(<"$TMPDIR/unreadable.err")"
     assert_output_contains "an unreadable command does not hide later commands ($label)" "$output" "omarchy zz readable"
