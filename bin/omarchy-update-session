@@ -27,7 +27,6 @@ ANSI_OSC_RE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 ANSI_CSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 ANSI_CHARSET_RE = re.compile(r"\x1b[()#][A-Za-z0-9]")
 ANSI_SINGLE_RE = re.compile(r"\x1b[@-Z\\-_]")
-ANSI_SGR_RE = re.compile(r"\x1b\[([0-9;]*)m")
 CTRL_STRIP_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 PACMAN_PROGRESS_RE = re.compile(
     r"^\(\s*(\d+)\s*/\s*(\d+)\s*\)\s+(upgrading|installing|reinstalling|removing|checking|loading)\s+([^\s]+)",
@@ -471,77 +470,15 @@ def yes_no_options(default: str = "", destructive: bool = False) -> list[dict]:
     ]
 
 
-def _sgr_is_highlighted_bg(bg: str, reverse: bool) -> bool:
-    if reverse:
-        return True
-    if not bg or bg in ("40", "49", "100"):
-        return False
-    if bg.isdigit():
-        code = int(bg)
-        return (41 <= code <= 47) or (101 <= code <= 107)
-    if bg.startswith("48;5;"):
-        parts = bg.split(";")
-        if len(parts) == 3 and parts[2].isdigit():
-            idx = int(parts[2])
-            return idx not in (0, 8) and not (232 <= idx <= 244)
-    if bg.startswith("48;2;"):
-        parts = bg.split(";")
-        if len(parts) == 5 and all(p.isdigit() for p in parts[2:]):
-            r, g, b = int(parts[2]), int(parts[3]), int(parts[4])
-            return max(r, g, b) >= 64 and not (abs(r - g) < 12 and abs(g - b) < 12 and max(r, g, b) < 96)
-    return False
-
-
 def detect_gum_confirm_default(raw_line: str) -> str:
-    """Detect whether gum confirm highlighted Yes or No from its ANSI SGR escapes."""
-    if not raw_line or "\x1b[" not in raw_line:
-        return ""
-    bg = ""
-    reverse = False
-    yes_hi: bool | None = None
-    no_hi: bool | None = None
-    pos = 0
-    plain_buf = ""
-    for match in ANSI_SGR_RE.finditer(raw_line):
-        chunk = raw_line[pos : match.start()]
-        if chunk:
-            if yes_hi is None and "Yes" in chunk:
-                yes_hi = _sgr_is_highlighted_bg(bg, reverse)
-            if no_hi is None and "No" in chunk:
-                no_hi = _sgr_is_highlighted_bg(bg, reverse)
-            plain_buf += chunk
-        params = [p for p in match.group(1).split(";") if p] or ["0"]
-        i = 0
-        while i < len(params):
-            p = params[i]
-            if p == "0":
-                bg = ""
-                reverse = False
-            elif p == "7":
-                reverse = True
-            elif p == "27":
-                reverse = False
-            elif p == "49":
-                bg = ""
-            elif p == "48" and i + 2 < len(params) and params[i + 1] == "5":
-                bg = f"48;5;{params[i + 2]}"
-                i += 2
-            elif p == "48" and i + 4 < len(params) and params[i + 1] == "2":
-                bg = f"48;2;{params[i + 2]};{params[i + 3]};{params[i + 4]}"
-                i += 4
-            elif p.isdigit() and ((40 <= int(p) <= 47) or (100 <= int(p) <= 107)):
-                bg = p
-            i += 1
-        pos = match.end()
-    tail = raw_line[pos:]
-    if tail:
-        if yes_hi is None and "Yes" in tail:
-            yes_hi = _sgr_is_highlighted_bg(bg, reverse)
-        if no_hi is None and "No" in tail:
-            no_hi = _sgr_is_highlighted_bg(bg, reverse)
-    if yes_hi and not no_hi:
+    # Only trust the button pair from default/hypr/gum.lua. Brightness alone
+    # can select the opposite answer when a migration changes gum's colors.
+    selected = r"\x1b\[44m *\x1b\[30m"
+    unselected = r"\x1b\[40m *\x1b\[37m"
+    gap = r"\x1b\[39m *\x1b\[49m *"
+    if re.search(selected + "Yes" + gap + unselected + "No", raw_line):
         return "y"
-    if no_hi and not yes_hi:
+    if re.search(unselected + "Yes" + gap + selected + "No", raw_line):
         return "n"
     return ""
 

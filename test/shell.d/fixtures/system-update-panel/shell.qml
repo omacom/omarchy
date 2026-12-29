@@ -645,6 +645,20 @@ ShellRoot {
         pressEnter()
         check(panel.opened, "a later Enter opens no terminal either")
         check(count("reply run-test p1 --value n") === 1, "two Enters send the default answer once")
+        publishNow({
+          status: "needs_input", attention: "prompt",
+          prompt: { id: "gum", kind: "gum_confirm", question: "Continue?", options: [
+            { key: "y", value: "y" }, { key: "n", value: "n" }
+          ] }
+        })
+      }
+    },
+    {
+      name: "a confirmation with no visible default",
+      until: function() { return ready("attention") && panel.hasInlinePrompt },
+      then: function() {
+        pressEnter()
+        check(!panel.sendingReply, "Enter cannot approve a gum confirmation without selecting an answer")
         var options = []
         for (var i = 1; i <= 10; i++)
           options.push({ key: String(i), value: String(i), label: "provider-" + i })

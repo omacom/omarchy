@@ -436,6 +436,9 @@ check(
     gum_yes,
 )
 
+custom_buttons = "\x1b[0m \x1b[44m   \x1b[37mYes\x1b[39m   \x1b[49m  \x1b[40m   \x1b[30mNo\x1b[39m"
+check("custom gum backgrounds cannot reverse the default", mod.detect_gum_confirm_default(custom_buttons) == "", custom_buttons)
+
 for description, prompt, hint in (
     ("sudo's prompt", ["[sudo] password for omarchy:"], "none"),
     ("sudo's prompt in another language", ["[sudo] Mot de passe de omarchy :"], "none"),

@@ -40,7 +40,8 @@ BorderSurface {
     for (var i = 0; i < opts.length; i++) {
       if (opts[i] && opts[i].isDefault) return i
     }
-    return isConfirm ? -1 : 0
+    // Bound properties can still describe the previous prompt during reset.
+    return promptData && promptData.kind === "choice" ? 0 : -1
   }
 
   function localizedOptionLabel(opt) {
