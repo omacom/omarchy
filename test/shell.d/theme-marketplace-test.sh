@@ -66,7 +66,9 @@ omarchy-theme-update >/dev/null
 [[ $(wc -l <"$tmp/set") == 1 ]] || fail "an update leaves the desktop alone when another theme is in use"
 mkdir -p "$HOME/.local/state/omarchy/current"
 echo dune >"$HOME/.local/state/omarchy/current/theme.name"
+git -C "$theme" branch local
 omarchy-theme-update >/dev/null
+git -C "$theme" branch -d local >/dev/null
 [[ $(<"$theme/colors.toml") == "second" ]] || fail "an update moves to the version the site lists now"
 [[ $(<"$tmp/set") == $'dune\ndune' ]] || fail "an update applies the theme in use again"
 pass "an update moves to the version the site lists now"

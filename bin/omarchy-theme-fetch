@@ -39,12 +39,18 @@ fail() {
 refuse_own_copy() {
   local changes refs
   [[ -e $theme || -L $theme ]] || return 0
+  local message="You have your own copy of '$name'. Move it aside before installing the listed theme."
+  if [[ -L $theme || ! -s $theme/$marker || $(<"$theme/$marker") != "$(git -C "$theme" rev-parse HEAD)" ]] ||
+    ! changes=$(git -C "$theme" status --porcelain --ignored --untracked-files=normal) || [[ -n $changes ]]; then
+    fail "$message"
+  fi
+
+  if [[ $(<"$theme/$marker") == "$commit" ]]; then exit 0; fi
+
   # The exchange replaces .git too. A fresh install has a detached HEAD and
   # no local branches or stashes, even when the theme repo has tags.
-  if [[ -L $theme || ! -s $theme/$marker || $(<"$theme/$marker") != "$(git -C "$theme" rev-parse HEAD)" ]] ||
-    ! changes=$(git -C "$theme" status --porcelain --ignored --untracked-files=normal) || [[ -n $changes ]] ||
-    ! refs=$(git -C "$theme" for-each-ref --count=1 refs/heads refs/stash) || [[ -n $refs ]]; then
-    fail "You have your own copy of '$name'. Move it aside before installing the listed theme."
+  if ! refs=$(git -C "$theme" for-each-ref --count=1 refs/heads refs/stash) || [[ -n $refs ]]; then
+    fail "$message"
   fi
 }
 
@@ -57,7 +63,6 @@ commit=$(jq -r .commit <<<"$entry")
 omarchy-git-url-check "$repo"
 
 refuse_own_copy
-if [[ -e $theme && $(<"$theme/$marker") == "$commit" ]]; then exit 0; fi
 
 mkdir -p "${theme%/*}"
 new=$(mktemp -d "${theme%/*}/.$name.XXXXXX")
