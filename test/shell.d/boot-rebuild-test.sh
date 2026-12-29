@@ -288,25 +288,42 @@ cat >"$test_tmp/dkms" <<'SH'
 #!/bin/bash
 echo "dkms $*" >>"$CALLS"
 cat >>"$CALLS"
+echo "==> ERROR: Missing 6.12.9 kernel headers for module wifi/1." >&2
 [[ ${TEST_DKMS_FAIL:-0} == 0 ]] || echo "==> WARNING: dkms install exited 10" >&2
 SH
 chmod +x "$test_tmp/dkms"
+sed -i 's/Kernel version: 7\.2\.1/Kernel version: 7.2.0/' "$test_tmp/limine.conf"
 if (export TEST_DKMS_FAIL=1; rebuild --recover-limine); then
-  fail "a failed driver build must stop Limine recovery even if the hook exits successfully"
+  fail "a failed driver build must still be reported when the hook exits successfully"
 fi
 targets=$'dkms -D install\nusr/lib/modules/6.12.9/modules.order\nusr/lib/modules/7.2.1/modules.order'
-[[ $(<"$test_tmp/calls") == "$targets" && -e $test_tmp/store/limine-recovery-pending ]] ||
-  fail "a failed DKMS install keeps the marker and stops before indexing or building images" "$(cat "$test_tmp/calls")"
+repairs="$targets"$'\ndepmod 6.12.9\ndepmod 7.2.1\nlimine-mkinitcpio linux-lts linux-omarchy'
+[[ $(<"$test_tmp/calls") == "$repairs" && -s $test_tmp/modules/7.2.1/modules.dep.bin && -e $test_tmp/store/limine-recovery-pending ]] ||
+  fail "a failed DKMS install must leave a retry marker but still repair indexes and boot images" "$(cat "$test_tmp/calls")"
 
+cmp -s "$test_tmp/limine.conf" "$test_tmp/limine.conf.rebuilt" || fail "the stale live boot entry was not repaired"
+
+sed -i 's/Kernel version: 7\.2\.1/Kernel version: 7.2.0/' "$test_tmp/limine.conf.rebuilt"
+if (export TEST_DKMS_FAIL=1; rebuild --recover-limine); then
+  fail "a stale boot entry must fail recovery"
+fi
+grep -q 'Limine did not publish a boot entry for linux-omarchy 7.2.1' "$test_tmp/out" ||
+  fail "a DKMS failure must not skip boot entry verification" "$(cat "$test_tmp/out")"
+sed -i 's/Kernel version: 7\.2\.0/Kernel version: 7.2.1/' "$test_tmp/limine.conf.rebuilt"
+
+rebuild --recover-limine || fail "missing headers alone must not block recovery after a successful image build" "$(cat "$test_tmp/out")"
+[[ $(<"$test_tmp/calls") == "$repairs" && ! -e $test_tmp/store/limine-recovery-pending ]] ||
+  fail "recovery must retry both kernels and clear the marker after verification" "$(cat "$test_tmp/calls")"
+grep -Fxq '==> WARNING: Missing 6.12.9 kernel headers for module wifi/1.' "$test_tmp/out" || fail "missing headers must stay visible"
+pass "Limine recovery repairs boot images despite a DKMS failure and retries the failed build"
+
+rm "$test_tmp/modules/7.2.1/modules.dep.bin"
 if (export TEST_LIMINE_FAIL=1; rebuild --recover-limine); then
   fail "Limine recovery reports a failed image build"
 fi
 [[ -s $test_tmp/modules/7.2.1/modules.dep.bin && -e $test_tmp/store/limine-recovery-pending ]] ||
   fail "Limine recovery leaves a record after indexing succeeds and the image fails"
 
-[[ $(<"$test_tmp/calls") == "$targets"$'\ndepmod 6.12.9\ndepmod 7.2.1\nlimine-mkinitcpio linux-lts linux-omarchy' ]] ||
-  fail "recovery retries DKMS for each installed kernel before depmod and Limine" "$(cat "$test_tmp/calls")"
-pass "Limine recovery retries a failed DKMS install before rebuilding images"
 rm "$test_tmp/dkms"
 
 rebuild --recover-limine || fail "Limine recovery retries the image build with the indexes already present" "$(cat "$test_tmp/out")"

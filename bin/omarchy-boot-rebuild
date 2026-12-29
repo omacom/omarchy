@@ -113,17 +113,22 @@ limine_package_state_matches() {
 # Replay the kernel targets of 70-dkms-install.hook. The hook can report
 # build failures as warnings or errors and still return success.
 recover_dkms() {
-  local hook=$1 kernel log status=0
+  local hook=$1 kernel
   shift
-  log=$(mktemp)
+  # A second kernel may have no headers. Show that diagnostic, but let
+  # mkinitcpio decide whether a module required by the image is missing.
   for kernel in "$@"; do
     printf 'usr/lib/modules/%s/modules.order\n' "${kernel##* }"
-  done | "$hook" -D install 2>&1 | tee "$log" || status=$?
-  if grep -Eq '^==> (WARNING|ERROR):' "$log"; then
-    status=1
-  fi
-  rm -f "$log"
-  return "$status"
+  done | "$hook" -D install 2>&1 | awk '
+    /^==> ERROR: Missing [^ ]+ kernel headers for module [^ ]+\.$/ {
+      sub("ERROR:", "WARNING:")
+      print
+      next
+    }
+    /^==> (WARNING|ERROR):/ { failed = 1 }
+    { print }
+    END { exit failed }
+  '
 }
 
 # pacman may have recorded the kernel before running its post-transaction
@@ -172,10 +177,11 @@ recover_limine() {
   mkdir -p "$STORE"
   touch "$LIMINE_RECOVERY_MARKER"
   echo "Recovering Limine boot images after an incomplete kernel update."
-  local dkms_hook=${OMARCHY_BOOT_DKMS_HOOK:-/usr/share/libalpm/scripts/dkms}
+  local dkms_status=0 dkms_hook=${OMARCHY_BOOT_DKMS_HOOK:-/usr/share/libalpm/scripts/dkms}
   if [[ -x $dkms_hook ]]; then
-    # Defer depmod until all builds succeed. DKMS can change even indexed kernels.
-    recover_dkms "$dkms_hook" "${expected[@]}"
+    # A partial build can change even indexed kernels. Finish repairing
+    # their images before reporting the failure and keeping the retry marker.
+    recover_dkms "$dkms_hook" "${expected[@]}" || dkms_status=1
     limine_package_state_matches "$db_before"
     unindexed=("${expected[@]##* }")
   fi
@@ -196,6 +202,7 @@ recover_limine() {
     fi
   done
   limine_package_state_matches "$db_before"
+  ((dkms_status == 0)) || return 1
   rm -f "$LIMINE_RECOVERY_MARKER"
 }
 
