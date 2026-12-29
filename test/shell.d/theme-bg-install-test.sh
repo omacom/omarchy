@@ -15,10 +15,10 @@ SH
 chmod +x "$work/bin/folio"
 mkdir -p "$HOME/.local/state/omarchy/current"
 name="$HOME/.local/state/omarchy/current/theme.name"
-for state in missing empty; do
-  if [[ $state == "empty" ]]; then : >"$name"; fi
-  if omarchy-theme-bg-install 2>"$work/error"; then fail "accepted a $state theme name"; fi
-  [[ ! -e $HOME/opened ]] || fail "opened the backgrounds root"
+for theme in missing "" . tokyo/night; do
+  if [[ $theme != "missing" ]]; then printf '%s' "$theme" >"$name"; fi
+  if omarchy-theme-bg-install 2>"$work/error"; then fail "accepted theme name '$theme'"; fi
+  [[ ! -e $HOME/opened && ! -e $HOME/.config/omarchy/backgrounds ]] || fail "created or opened a folder for '$theme'"
 done
 echo tokyo-night >"$name"
 omarchy-theme-bg-install

@@ -5,8 +5,8 @@
 set -e
 
 CURRENT_THEME_NAME=$(cat "$HOME/.local/state/omarchy/current/theme.name")
-if [[ -z $CURRENT_THEME_NAME ]]; then
-  echo "No current theme." >&2
+if [[ -z $CURRENT_THEME_NAME || $CURRENT_THEME_NAME == .* || $CURRENT_THEME_NAME == */* ]]; then
+  echo "No valid current theme." >&2
   exit 1
 fi
 
