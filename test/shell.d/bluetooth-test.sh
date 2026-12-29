@@ -843,7 +843,9 @@ case $1 in
     # Unblocking reports a change on the switch while the controller is still
     # booting, before BlueZ has an adapter again.
     echo "idx 0 type 2 op 2 soft 0 hard 0" >>"$BT_TEST_DIR/rfkill-events"
+    echo on >"$BT_TEST_DIR/power-requested"
     ;;
+  wait-on) read -r _ <"$BT_TEST_DIR/power-requested" ;;
   unplug)
     echo none >"$BT_TEST_DIR/rfkill"
     echo "idx 9 type 2 op 1 soft 1 hard 0" >>"$BT_TEST_DIR/rfkill-events"
@@ -867,18 +869,18 @@ SH
 # rfkill event: the switch changes the panel follows while the radio is off.
 cat >"$stage/bin/rfkill" <<'SH'
 #!/bin/bash
-[[ $1 == event ]] && exec tail -n0 -F "$BT_TEST_DIR/rfkill-events" 2>/dev/null
+[[ $1 == event ]] && exec tail -n+1 -F "$BT_TEST_DIR/rfkill-events" 2>/dev/null
 SH
 cat >"$stage/bin/gdbus" <<'SH'
 #!/bin/bash
 echo 'The name org.bluez is owned by :1.1'
-exec tail -n0 -F "$BT_TEST_DIR/bluez-events" 2>/dev/null
+exec tail -n+1 -F "$BT_TEST_DIR/bluez-events" 2>/dev/null
 SH
 chmod +x "$stage/bin/omarchy-bluetooth-power" "$stage/bin/rfkill" "$stage/bin/gdbus"
 ln -s omarchy-bluetooth-power "$stage/bin/omarchy-bluetooth"
 : >"$stage/rfkill-events"
 : >"$stage/bluez-events"
-mkfifo "$stage/query-started" "$stage/query-release"
+mkfifo "$stage/query-started" "$stage/query-release" "$stage/power-requested"
 echo unblocked >"$stage/rfkill"
 
 printf 'en\n' >"$stage/language"

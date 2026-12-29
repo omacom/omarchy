@@ -9,7 +9,9 @@ ShellRoot {
   id: test
   property bool failed: false
   property int hides: 0
-  property bool checkingStaleQuery: false
+  property var blockedCheck: null
+  property var visibilityCheck: null
+  property bool expectedVisible: false
   readonly property string turnedOffText: Quickshell.env("BT_TEST_TURNED_OFF")
   function check(ok, message) {
     if (!ok) {
@@ -46,10 +48,24 @@ ShellRoot {
   Connections {
     target: test.panel
     function onRadioSoftBlockedChanged() {
-      if (!test.checkingStaleQuery || !test.panel.radioSoftBlocked) return
-      test.checkingStaleQuery = false
-      Qt.callLater(test.staleQueryChecks)
+      if (!test.blockedCheck || !test.panel.radioSoftBlocked) return
+      Qt.callLater(test.blockedCheck)
+      test.blockedCheck = null
     }
+    function onVisibleChanged() { test.checkVisibility() }
+  }
+
+  // The panel can process the event either side of the mock command exiting.
+  function whenVisible(expected, then) {
+    expectedVisible = expected
+    visibilityCheck = then
+    checkVisibility()
+  }
+
+  function checkVisibility() {
+    if (!visibilityCheck || panel.visible !== expectedVisible) return
+    Qt.callLater(visibilityCheck)
+    visibilityCheck = null
   }
 
   // omarchy-bluetooth-power run the way a terminal or a keybinding would,
@@ -65,8 +81,7 @@ ShellRoot {
     cli.running = true
   }
 
-  Timer { id: wait; property var then: null; interval: 500; onTriggered: then() }
-  function after(then) { wait.then = then; wait.start() }
+  Timer { id: bootDelay; interval: 500; onTriggered: test.adapterReturns() }
 
   Timer {
     interval: 250
@@ -79,9 +94,9 @@ ShellRoot {
 
   // The block landed and the controller lost power, so BlueZ drops the adapter.
   function adapterLeaves() {
+    blockedCheck = blockedChecks
     BluetoothMock.defaultAdapter = null
     check(panel.visible, "widget stays on the bar before rfkill has answered")
-    after(blockedChecks)
   }
 
   function blockedChecks() {
@@ -89,14 +104,14 @@ ShellRoot {
     check(panel.visible && panel.icon === "󰂲", "blocked radio shows the off icon")
     check(panel.heroStatusText === turnedOffText, "blocked radio reads as turned off, not as no adapter")
     panel.toggleBluetooth()
-    after(adapterReturns)
+    runCli("wait-on", function() { bootDelay.start() })
   }
 
   function adapterReturns() {
     check(panel.visible, "turning on keeps the widget while the controller boots (hid " + hides + " times)")
     BluetoothMock.defaultAdapter = BluetoothMock.adapter
     check(panel.visible && panel.radioEnabled && panel.icon === "󰂯", "returning adapter shows the on widget")
-    after(removeAdapter)
+    Qt.callLater(removeAdapter)
   }
 
   function startStaleQuery() {
@@ -108,7 +123,7 @@ ShellRoot {
     BluetoothMock.defaultAdapter = BluetoothMock.adapter
     test.runCli("off", function() {
       BluetoothMock.defaultAdapter = null
-      test.checkingStaleQuery = true
+      test.blockedCheck = test.staleQueryChecks
       test.runCli("release-query", function() {})
     })
   }
@@ -121,7 +136,7 @@ ShellRoot {
   function removeAdapter() {
     // No block this time: bluetoothd stopped or the module unloaded.
     BluetoothMock.defaultAdapter = null
-    after(noHardwareChecks)
+    whenVisible(false, noHardwareChecks)
   }
 
   function noHardwareChecks() {
@@ -135,25 +150,25 @@ ShellRoot {
   function startBlocked() {
     loader.active = false
     loader.active = true
-    after(startupChecks)
+    whenVisible(true, startupChecks)
   }
 
   function startupChecks() {
     check(panel.visible && panel.heroStatusText === turnedOffText, "radio already blocked at startup shows the off widget")
-    test.runCli("stop-bluez", function() { test.after(test.stoppedServiceChecks) })
+    test.runCli("stop-bluez", function() { test.whenVisible(false, test.stoppedServiceChecks) })
   }
 
   function stoppedServiceChecks() {
     check(!panel.visible, "a stopped BlueZ service hides the widget even when rfkill is blocked")
     panel.toggleBluetooth()
-    test.runCli("start-bluez", function() { test.after(test.restartedServiceChecks) })
+    test.runCli("start-bluez", function() { test.whenVisible(true, test.restartedServiceChecks) })
   }
 
   function restartedServiceChecks() {
     check(panel.visible && panel.heroStatusText === turnedOffText, "restarting BlueZ reveals the still-blocked radio")
     // A dongle unplugged while off: its rfkill switch goes with it, and the
     // adapter was already gone, so only the switch event says so.
-    test.runCli("unplug", function() { test.after(test.unplugChecks) })
+    test.runCli("unplug", function() { test.whenVisible(false, test.unplugChecks) })
   }
 
   function unplugChecks() {
