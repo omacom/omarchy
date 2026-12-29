@@ -42,11 +42,12 @@ from .brain import (
   PreferredVoiceBrain,
   RoutedVoiceBrain,
   SpokenProseChunker,
-  _resolve_default_agent_id,
-  _voice_recipes,
   active_local_models,
+  agent_ready,
+  discover_router_model,
   has_dictate_intent,
   resolve_brain,
+  resolve_preference,
   try_local_reflex,
   voice_model_status,
 )
@@ -60,11 +61,12 @@ from .client import (
   ensure_voice_model_running,
   installed_voice_languages,
 )
-from .destructive import Confirmation, accepts_answer, display_command, question
+from .confirmation import Confirmation, accepts_answer, display_command
 from .language import (
   desktop_language, is_local_stop_phrase, known_language, language_code, language_matches,
   locale_settings, voice_phrase,
 )
+from . import speech
 from .preview import PreviewSpeechClient, VoiceTurnPreview
 from .voice_setup import (
   VoiceUnavailable, best_voice, notify, notify_installing, recommended_voice, send_offer, setup_with_notifications,
@@ -456,9 +458,6 @@ def explain_not_ready(report: dict) -> None:
       offer_voice_install()
     else:
       set_up_first_voice()
-  elif not report["brain_ready"]:
-    language = voice_language()
-    notify(voice_phrase(language, "voice.modelMissing"), voice_phrase(language, "voice.brainUnavailable"))
 
 
 def respond_to_voice_offer(language: str, token: str, *, install: bool) -> int:
@@ -570,14 +569,6 @@ def save_voice_preference(voice: str) -> str:
   return chosen
 
 
-def load_confirm_destructive_actions() -> bool:
-  return _load_voice_config().get("confirm_destructive_actions") is not False
-
-
-def save_confirm_destructive_actions(enabled: bool) -> None:
-  _save_voice_pref("confirm_destructive_actions", enabled)
-
-
 def voice_effects_dir() -> Path:
   return voice_config_path().parent / "voice" / "effects"
 
@@ -671,8 +662,8 @@ def synthesize_speech(
   speed: float = DEFAULT_SPEED,
   cancel_check: Callable[[], bool] | None = None,
   language: str = "",
-) -> tuple[bytes, int]:
-  """Synthesize via a user voice plugin if installed for `voice`, else via the local voice server."""
+) -> tuple[bytes | Iterator[bytes], int]:
+  """Synthesize via a user voice plugin if installed for `voice`, else with Omi's own voice, else via the local voice server."""
   cleaned = text.strip()
   if not cleaned:
     return b"", 24000
@@ -680,6 +671,8 @@ def synthesize_speech(
   if plugin is not None and not voice_plugin_speaks(plugin, language):
     voice, plugin = DEFAULT_VOICE, None
   if plugin is None:
+    if speech.speaks(voice, language):
+      return speech.stream(cleaned, voice, cancel_check), speech.SAMPLE_RATE
     if client is None:
       return b"", 24000
     kwargs = {"language": language} if language else {}
@@ -1263,7 +1256,7 @@ class VoiceEngine:
     def accept_text(text: str) -> bool:
       if _is_session_stop_phrase(text) or _VOICE_SWITCH_RE.match(text):
         return False
-      if computer_only and not computer.request(text):
+      if (computer_only or isinstance(self.brain, PreferredVoiceBrain)) and not computer.request(text):
         return False
       if self.reflex_fn is try_local_reflex and try_local_reflex(text, history=history, match_only=True) is not None:
         return False
@@ -1606,7 +1599,7 @@ class VoiceEngine:
 
   def _can_speak(self, language: str) -> bool:
     plugin = find_voice_plugin(self.voice)
-    return (plugin is not None and voice_plugin_speaks(plugin, language)) or language_matches(
+    return (plugin is not None and voice_plugin_speaks(plugin, language)) or speech.speaks(self.voice, language) or language_matches(
       getattr(self.client, "tts_languages", ("en",)), language,
     )
 
@@ -1767,7 +1760,7 @@ class VoiceEngine:
             real_clause_started = True
           first_clause_arrived.set()
           confirmation_done.clear()
-          self._put_clause(clause_queue, (question(token.command, token.directory, language), token), cancelled)
+          self._put_clause(clause_queue, (token.question, token), cancelled)
           while not cancelled() and not confirmation_done.wait(0.05):
             pass
     finally:
@@ -2068,6 +2061,8 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
     endpoint = ensure_voice_model_running(language, selected)
     english_fallback = language == "en" and not language_matches(("en",), requested_language)
     allow_desktop_actions = not endpoint.remote and not english_fallback
+    if speech.speaks(chosen_voice, language):
+      speech.warm(chosen_voice)
     with ModelHold(endpoint):
       client = VoiceAPIClient(endpoint)
       brain = None
@@ -2078,8 +2073,6 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
         brain = resolve_brain(
           allow_desktop_actions=allow_desktop_actions,
           preference=load_brain_preference(),
-          confirm_destructive_actions=load_confirm_destructive_actions(),
-          language=language,
         )
         overlay = ShellOverlayBridge(rdir, language=requested_language if english_fallback else language)
         headphones = is_headphone_output()
@@ -2140,8 +2133,6 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
           finally:
             capture.stop()
       finally:
-        if isinstance(brain, PreferredVoiceBrain):
-          brain.close()
         client.close()
   finally:
     release_session_lock(rdir, lock_fp)
@@ -2159,7 +2150,7 @@ def run_say(text: str, voice: str = "", language: str = "") -> int:
   plugin = find_voice_plugin(chosen_voice)
   explicit_language = bool(language)
   language = language or voice_language()
-  if plugin is not None and voice_plugin_speaks(plugin, language):
+  if voice_plugin_speaks(plugin, language) if plugin is not None else speech.speaks(chosen_voice, language):
     for clause in clauses:
       pcm, sr = synthesize_speech(None, clause, voice=chosen_voice, speed=DEFAULT_SPEED, language=language)
       if pcm and not player.play_pcm_s16(pcm, sr):
@@ -2193,18 +2184,14 @@ def collect_doctor_report() -> dict:
   language, voice_model = _session_voice()
   status = voice_model_status()
   local_text = next(active_local_models(status), None)
-  local_picks = _voice_recipes(status)
   preference = load_brain_preference()
-  default_agent = _resolve_default_agent_id() if preference.route == "local" else ""
-  cloud_ready = (
-    (preference.route == "agent" and shutil.which(preference.provider))
-    or (preference.route == "api" and api_key(preference.provider))
-  )
-
+  brain = resolve_preference(preference)
   capture_ok = shutil.which("pw-record") is not None
   play_ok = shutil.which("pw-play") is not None
   speech_ready = bool(capture_ok and play_ok and voice_model is not None)
-  brain_ready = bool(local_text or local_picks or cloud_ready or default_agent)
+  brain_ready = bool(
+    discover_router_model() or (api_key(brain.provider) if brain.route == "api" else agent_ready(brain.provider))
+  )
 
   # An installed model can still have to wait for memory or a reboot before it starts.
   fit_reason = ""
@@ -2236,9 +2223,8 @@ def collect_doctor_report() -> dict:
     },
     "brain": {
       "preferred": str(preference),
-      "local_picks": local_picks,
       "local_model_active": local_text[1] if local_text else None,
-      "default_agent": default_agent or None,
+      "default_agent": brain.provider if preference.route == "default" and brain.provider else None,
     },
     "speech_ready": speech_ready,
     "brain_ready": brain_ready,

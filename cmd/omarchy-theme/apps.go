@@ -960,18 +960,32 @@ func cmdSetSplash(args []string, cio cmdIO) error {
 	return nil
 }
 
-// A splash picture is a grid: big-endian width and height, 16 RGB colors, and
-// a byte a pixel. omarchy-splashd reads the same.
+// A splash picture is either:
+//   - a pixel-art grid (up to 320x200, 16 RGB colors): big-endian uint16 width
+//     and height, 16 RGB colors, and a byte a pixel (backward-compatible with
+//     omarchy-splashd 0.1.3), enlarged in whole pixel steps; or
+//   - an opaque RGB QOI image (magic "qoif", up to 1920x1200 for unlock and
+//     960x540 for shutdown, at most 512 KiB), drawn smoothly at high resolution.
+//
+// omarchy-splashd reads both.
 const (
-	splashPictureWidth  = 320
-	splashPictureHeight = 200
-	splashPictureColors = 16
-	splashPictureHeader = 4 + splashPictureColors*3
+	splashPixelWidth     = 320
+	splashPixelHeight    = 200
+	splashPixelColors    = 16
+	splashPixelHeader    = 4 + splashPixelColors*3
+	splashUnlockWidth    = 1920
+	splashUnlockHeight   = 1200
+	splashShutdownWidth  = 960
+	splashShutdownHeight = 540
+	splashMaxBytes       = 512 * 1024
 )
 
+var qoiEndMarker = [8]byte{0, 0, 0, 0, 0, 0, 0, 1}
+
 // cmdSetSplashPicture decodes a theme's image as the user, and hands root only
-// a small grid on stdin, to check and write as a PNG of its own making. No image
-// is decoded as root, and no path crosses over. An empty grid takes the picture away.
+// a validated pixel-art grid or RGB QOI payload on stdin, to check and write as
+// a PNG of its own making. No PNG is decoded as root, and no path crosses over.
+// An empty payload takes the picture away.
 func cmdSetSplashPicture(args []string, cio cmdIO) error {
 	const packagedPath = "/usr/bin/omarchy-theme-set-splash-picture"
 	const systemDir = "/var/lib/omarchy/login"
@@ -981,27 +995,32 @@ func cmdSetSplashPicture(args []string, cio cmdIO) error {
 		return usageError("Usage: omarchy-theme-set-splash-picture <unlock|shutdown> [<image> <background>]")
 	}
 
+	shutdown := args[0] == "shutdown"
+
 	if !root {
-		var grid []byte
+		var payload []byte
 		if len(args) == 3 {
 			var err error
-			if grid, err = splashPictureGrid(args[1], args[2]); err != nil {
+			if payload, err = splashPictureEncode(args[1], args[2], shutdown); err != nil {
 				return err
 			}
 		}
 		cmd := exec.Command("sudo", packagedPath, args[0])
-		cmd.Stdin = bytes.NewReader(grid)
+		cmd.Stdin = bytes.NewReader(payload)
 		cmd.Stderr = cio.stderr
 		return cmd.Run()
 	}
 
-	grid, err := io.ReadAll(io.LimitReader(cio.stdin, splashPictureHeader+splashPictureWidth*splashPictureHeight+1))
+	payload, err := io.ReadAll(io.LimitReader(cio.stdin, splashMaxBytes+1))
 	if err != nil {
 		return err
 	}
+	if len(payload) > splashMaxBytes {
+		return errors.New("not a picture")
+	}
 	var picture []byte
-	if len(grid) > 0 {
-		if picture, err = splashPicturePNG(grid, args[0] == "shutdown"); err != nil {
+	if len(payload) > 0 {
+		if picture, err = splashPicturePNG(payload, shutdown); err != nil {
 			return err
 		}
 	}
@@ -1009,7 +1028,7 @@ func cmdSetSplashPicture(args []string, cio cmdIO) error {
 		return err
 	}
 	dest := filepath.Join(systemDir, args[0]+"-picture")
-	if args[0] == "unlock" {
+	if !shutdown {
 		// A finishing boot write must not clear this picture's pending marker.
 		local, err := acquireFlock(filepath.Join(systemDir, ".publish.lock"))
 		if err != nil {
@@ -1017,7 +1036,7 @@ func cmdSetSplashPicture(args []string, cio cmdIO) error {
 		}
 		defer releaseFlock(local)
 
-		// omarchy-theme-set-splash-colors copies the grid to the ESP. Until it has,
+		// omarchy-theme-set-splash-colors copies the payload to the ESP. Until it has,
 		// the colors say so, and the next theme change tries again.
 		const pending = "# The boot splash may not have the unlock picture yet.\n"
 		colors := filepath.Join(systemDir, "colors")
@@ -1030,7 +1049,7 @@ func cmdSetSplashPicture(args []string, cio cmdIO) error {
 				return err
 			}
 		}
-		if err := writeOrRemove(dest, grid); err != nil {
+		if err := writeOrRemove(dest, payload); err != nil {
 			return err
 		}
 	}
@@ -1048,42 +1067,55 @@ func writeOrRemove(path string, data []byte) error {
 	return nil
 }
 
-func splashPictureGrid(path, background string) ([]byte, error) {
-	source, err := os.Open(path)
-	if err != nil {
-		return nil, err
+func decodePNGToPPM(source *os.File, background string, maxW, maxH, maxColors int) (int, int, []byte, error) {
+	if _, err := source.Seek(0, io.SeekStart); err != nil {
+		return 0, 0, nil, err
 	}
-	defer source.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "magick", "-limit", "width", "8KP", "-limit", "height", "8KP", "png:-[0]", "-strip",
-		"-background", background, "-alpha", "remove", "-resize", fmt.Sprintf("%dx%d>", splashPictureWidth, splashPictureHeight),
-		"-colors", strconv.Itoa(splashPictureColors), "-depth", "8", "ppm:-")
+	args := []string{
+		"-limit", "width", "8KP", "-limit", "height", "8KP",
+		"png:-[0]", "-strip",
+		"-background", background, "-alpha", "remove",
+		"-resize", fmt.Sprintf("%dx%d>", maxW, maxH),
+	}
+	if maxColors > 0 {
+		args = append(args, "-colors", strconv.Itoa(maxColors))
+	}
+	args = append(args, "-depth", "8", "ppm:-")
+	cmd := exec.CommandContext(ctx, "magick", args...)
 	cmd.Stdin = source
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("not a picture: %w", err)
+		return 0, 0, nil, fmt.Errorf("not a picture: %w", err)
 	}
 
 	// P6, the size, the highest value, and then three bytes a pixel.
 	parts := bytes.SplitN(out, []byte("\n"), 4)
 	var width, height int
-	if len(parts) == 4 {
+	if len(parts) == 4 && string(parts[0]) == "P6" {
 		fmt.Sscan(string(parts[1]), &width, &height)
 	}
-	if width < 1 || height < 1 || len(parts[3]) != width*height*3 {
-		return nil, errors.New("not a picture")
+	if width < 1 || height < 1 || len(parts) < 4 || len(parts[3]) != width*height*3 {
+		return 0, 0, nil, errors.New("not a picture")
 	}
-	grid := make([]byte, splashPictureHeader, splashPictureHeader+width*height)
+	return width, height, parts[3], nil
+}
+
+func encodePixelGrid(width, height int, rgb []byte) ([]byte, bool) {
+	if width < 1 || width > splashPixelWidth || height < 1 || height > splashPixelHeight || len(rgb) != width*height*3 {
+		return nil, false
+	}
+	grid := make([]byte, splashPixelHeader, splashPixelHeader+width*height)
 	binary.BigEndian.PutUint16(grid, uint16(width))
 	binary.BigEndian.PutUint16(grid[2:], uint16(height))
-	palette := map[[3]byte]byte{}
-	for pixel := range slices.Chunk(parts[3], 3) {
+	palette := make(map[[3]byte]byte, splashPixelColors)
+	for pixel := range slices.Chunk(rgb, 3) {
 		color := [3]byte(pixel)
 		index, seen := palette[color]
 		if !seen {
-			if len(palette) == splashPictureColors {
-				return nil, errors.New("not a picture")
+			if len(palette) == splashPixelColors {
+				return nil, false
 			}
 			index = byte(len(palette))
 			palette[color] = index
@@ -1091,26 +1123,241 @@ func splashPictureGrid(path, background string) ([]byte, error) {
 		}
 		grid = append(grid, index)
 	}
-	return grid, nil
+	return grid, true
 }
 
-// splashPicturePNG checks a grid and draws it. The shutdown picture is enlarged
-// in whole steps, as Plymouth shows it at its own size, or twice that on a dense
-// display, where 540 lines still fit 1080. The other screens enlarge theirs
-// themselves.
-func splashPicturePNG(grid []byte, enlarge bool) ([]byte, error) {
+func encodeQOI(width, height int, rgb []byte) []byte {
+	out := make([]byte, 14, 14+len(rgb)/4+8)
+	copy(out, "qoif")
+	binary.BigEndian.PutUint32(out[4:], uint32(width))
+	binary.BigEndian.PutUint32(out[8:], uint32(height))
+	out[12] = 3 // opaque RGB
+	out[13] = 0 // sRGB
+
+	var index [64][4]byte
+	var pr, pg, pb byte
+	run := 0
+	total := len(rgb)
+	for i := 0; i < total; i += 3 {
+		r, g, b := rgb[i], rgb[i+1], rgb[i+2]
+		if r == pr && g == pg && b == pb {
+			run++
+			if run == 62 || i+3 == total {
+				out = append(out, byte(0xc0|(run-1)))
+				run = 0
+			}
+			continue
+		}
+		if run > 0 {
+			out = append(out, byte(0xc0|(run-1)))
+			run = 0
+		}
+		hash := (int(r)*3 + int(g)*5 + int(b)*7 + 255*11) & 63
+		px := [4]byte{r, g, b, 255}
+		if index[hash] == px {
+			out = append(out, byte(hash))
+		} else {
+			index[hash] = px
+			vr := int8(r - pr)
+			vg := int8(g - pg)
+			vb := int8(b - pb)
+			vgr := int8(vr - vg)
+			vgb := int8(vb - vg)
+			if vr >= -2 && vr <= 1 && vg >= -2 && vg <= 1 && vb >= -2 && vb <= 1 {
+				out = append(out, byte(0x40|((int(vr)+2)<<4)|((int(vg)+2)<<2)|(int(vb)+2)))
+			} else if vg >= -32 && vg <= 31 && vgr >= -8 && vgr <= 7 && vgb >= -8 && vgb <= 7 {
+				out = append(out, byte(0x80|(int(vg)+32)), byte(((int(vgr)+8)<<4)|(int(vgb)+8)))
+			} else {
+				out = append(out, 0xfe, r, g, b)
+			}
+		}
+		pr, pg, pb = r, g, b
+	}
+	return append(out, qoiEndMarker[:]...)
+}
+
+func decodeQOI(data []byte, maxW, maxH int) (int, int, []byte, error) {
 	bad := errors.New("not a picture")
-	if len(grid) <= splashPictureHeader {
+	if len(data) < 14+len(qoiEndMarker) || !bytes.Equal(data[:4], []byte("qoif")) {
+		return 0, 0, nil, bad
+	}
+	w32 := binary.BigEndian.Uint32(data[4:8])
+	h32 := binary.BigEndian.Uint32(data[8:12])
+	channels, colorspace := data[12], data[13]
+	if w32 < 1 || w32 > uint32(maxW) || h32 < 1 || h32 > uint32(maxH) || channels != 3 || colorspace > 1 {
+		return 0, 0, nil, bad
+	}
+	width, height := int(w32), int(h32)
+	end := len(data) - len(qoiEndMarker)
+	if !bytes.Equal(data[end:], qoiEndMarker[:]) {
+		return 0, 0, nil, bad
+	}
+
+	count := width * height
+	rgb := make([]byte, count*3)
+	var index [64][4]byte
+	var r, g, b byte
+	a := byte(255)
+	pos, px := 14, 0
+
+	for px < count {
+		if pos >= end {
+			return 0, 0, nil, bad
+		}
+		b1 := data[pos]
+		pos++
+		switch {
+		case b1 == 0xfe:
+			if end-pos < 3 {
+				return 0, 0, nil, bad
+			}
+			r, g, b = data[pos], data[pos+1], data[pos+2]
+			pos += 3
+		case b1 == 0xff:
+			return 0, 0, nil, bad
+		case b1&0xc0 == 0x00:
+			c := index[b1]
+			r, g, b, a = c[0], c[1], c[2], c[3]
+		case b1&0xc0 == 0x40:
+			r += byte(((b1 >> 4) & 3) - 2)
+			g += byte(((b1 >> 2) & 3) - 2)
+			b += byte((b1 & 3) - 2)
+		case b1&0xc0 == 0x80:
+			if pos >= end {
+				return 0, 0, nil, bad
+			}
+			b2 := data[pos]
+			pos++
+			vg := int(b1&0x3f) - 32
+			r += byte(vg - 8 + int((b2>>4)&0x0f))
+			g += byte(vg)
+			b += byte(vg - 8 + int(b2&0x0f))
+		default:
+			run := int(b1&0x3f) + 1
+			if run > count-px {
+				return 0, 0, nil, bad
+			}
+			for range run {
+				off := px * 3
+				rgb[off], rgb[off+1], rgb[off+2] = r, g, b
+				px++
+			}
+			continue
+		}
+		hash := (int(r)*3 + int(g)*5 + int(b)*7 + int(a)*11) & 63
+		index[hash] = [4]byte{r, g, b, a}
+		off := px * 3
+		rgb[off], rgb[off+1], rgb[off+2] = r, g, b
+		px++
+	}
+	if pos != end {
+		return 0, 0, nil, bad
+	}
+	return width, height, rgb, nil
+}
+
+func splashPictureEncode(path, background string, shutdown bool) ([]byte, error) {
+	source, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer source.Close()
+
+	maxW, maxH := splashUnlockWidth, splashUnlockHeight
+	if shutdown {
+		maxW, maxH = splashShutdownWidth, splashShutdownHeight
+	}
+
+	// Keep small <=320x200 <=16-color pixel art in the legacy grid format so
+	// retro themes stay backward-compatible and scale in crisp integer steps.
+	w, h, rgb, err := decodePNGToPPM(source, background, maxW, maxH, 0)
+	if err != nil {
+		return nil, err
+	}
+	if grid, ok := encodePixelGrid(w, h, rgb); ok {
+		return grid, nil
+	}
+
+	if qoi := encodeQOI(w, h, rgb); len(qoi) <= splashMaxBytes {
+		return qoi, nil
+	}
+
+	// A noisy high-resolution image that exceeds the 512 KiB QOI budget is
+	// stepped down until it fits, falling back to a 320x200 16-color grid.
+	for _, pct := range []int{75, 50, 35} {
+		sw, sh := max(1, w*pct/100), max(1, h*pct/100)
+		rw, rh, rrgb, err := decodePNGToPPM(source, background, sw, sh, 0)
+		if err != nil {
+			return nil, err
+		}
+		if qoi := encodeQOI(rw, rh, rrgb); len(qoi) <= splashMaxBytes {
+			return qoi, nil
+		}
+	}
+
+	gw, gh, grgb, err := decodePNGToPPM(source, background, splashPixelWidth, splashPixelHeight, splashPixelColors)
+	if err != nil {
+		return nil, err
+	}
+	if grid, ok := encodePixelGrid(gw, gh, grgb); ok {
+		return grid, nil
+	}
+	return nil, errors.New("not a picture")
+}
+
+// splashPicturePNG checks a pixel-art grid or RGB QOI payload and draws it as
+// a PNG. Pixel art (up to 320x200) for the shutdown screen is enlarged in whole
+// steps, as Plymouth shows it at its own size (or twice that on a dense display,
+// where 540 lines still fit 1080). High-res pictures and unlock pictures keep
+// their own pixel dimensions.
+func splashPicturePNG(payload []byte, shutdown bool) ([]byte, error) {
+	bad := errors.New("not a picture")
+	if bytes.HasPrefix(payload, []byte("qoif")) {
+		maxW, maxH := splashUnlockWidth, splashUnlockHeight
+		if shutdown {
+			maxW, maxH = splashShutdownWidth, splashShutdownHeight
+		}
+		width, height, rgb, err := decodeQOI(payload, maxW, maxH)
+		if err != nil {
+			return nil, err
+		}
+		step := 1
+		if shutdown && width <= splashPixelWidth && height <= splashPixelHeight {
+			step = min(splashShutdownWidth/width, splashShutdownHeight/height)
+		}
+		raw := make([]byte, 0, height*step*(1+width*step*3))
+		for rowIdx := range height {
+			line := rgb[rowIdx*width*3 : (rowIdx+1)*width*3]
+			if step == 1 {
+				raw = append(raw, 0)
+				raw = append(raw, line...)
+				continue
+			}
+			row := make([]byte, 1, 1+width*step*3)
+			for px := range width {
+				pixel := line[px*3 : px*3+3]
+				for range step {
+					row = append(row, pixel...)
+				}
+			}
+			for range step {
+				raw = append(raw, row...)
+			}
+		}
+		return encodeRawPNG(width*step, height*step, 2, raw, zlib.BestCompression), nil
+	}
+
+	if len(payload) <= splashPixelHeader {
 		return nil, bad
 	}
-	width, height := int(binary.BigEndian.Uint16(grid)), int(binary.BigEndian.Uint16(grid[2:]))
-	palette, pixels := grid[4:splashPictureHeader], grid[splashPictureHeader:]
-	if width > splashPictureWidth || height > splashPictureHeight || len(pixels) != width*height || slices.Max(pixels) >= splashPictureColors {
+	width, height := int(binary.BigEndian.Uint16(payload)), int(binary.BigEndian.Uint16(payload[2:]))
+	palette, pixels := payload[4:splashPixelHeader], payload[splashPixelHeader:]
+	if width < 1 || width > splashPixelWidth || height < 1 || height > splashPixelHeight || len(pixels) != width*height || slices.Max(pixels) >= splashPixelColors {
 		return nil, bad
 	}
 	step := 1
-	if enlarge {
-		step = min(960/width, 540/height)
+	if shutdown {
+		step = min(splashShutdownWidth/width, splashShutdownHeight/height)
 	}
 	var raw []byte
 	for line := range slices.Chunk(pixels, width) {

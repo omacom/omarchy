@@ -11,15 +11,26 @@ mkdir -p "$test_tmp/bin" "$test_tmp/login"
 set_picture="$ROOT/bin/omarchy-theme-set-splash-picture"
 picture="$test_tmp/login/shutdown-picture.png"
 
-# The user's half: any image becomes a small grid for the other side of sudo.
-printf '#!/bin/bash\ncat >"%s/grid"\n' "$test_tmp" >"$test_tmp/bin/sudo"
+# The user's half: pixel art (<=320x200, <=16 colors) becomes a legacy grid;
+# larger or full-color images become opaque RGB QOI (<=512 KiB).
+printf '#!/bin/bash\ncat >"%s/payload"\n' "$test_tmp" >"$test_tmp/bin/sudo"
 chmod +x "$test_tmp/bin/sudo"
+magick -size 320x160 xc:red -fill blue -draw "rectangle 0,80 319,159" "png:$test_tmp/pixel.png"
+PATH="$test_tmp/bin:$PATH" "$set_picture" shutdown "$test_tmp/pixel.png" black
+cp "$test_tmp/payload" "$test_tmp/grid"
+[[ $(stat -c %s "$test_tmp/grid") == $((4 + 48 + 320 * 160)) ]] || fail "pixel art stays a compact 16-color grid"
+
 magick -size 1000x500 gradient:red-blue -set comment "a comment" "png:$test_tmp/big.png"
 PATH="$test_tmp/bin:$PATH" "$set_picture" shutdown "$test_tmp/big.png" black
-[[ $(stat -c %s "$test_tmp/grid") == $((4 + 48 + 320 * 160)) ]] || fail "an image is shrunk to a grid"
+cp "$test_tmp/payload" "$test_tmp/shutdown-qoi"
+[[ $(head -c 4 "$test_tmp/shutdown-qoi") == "qoif" ]] || fail "a high-res shutdown image becomes QOI"
+PATH="$test_tmp/bin:$PATH" "$set_picture" unlock "$test_tmp/big.png" "#112233"
+cp "$test_tmp/payload" "$test_tmp/unlock-qoi"
+[[ $(head -c 4 "$test_tmp/unlock-qoi") == "qoif" ]] || fail "a high-res unlock image becomes QOI"
+
 printf 'not an image' >"$test_tmp/bad.png"
 ! PATH="$test_tmp/bin:$PATH" "$set_picture" shutdown "$test_tmp/bad.png" black 2>/dev/null || fail "what isn't a PNG is refused"
-pass "an image becomes a small grid of colors"
+pass "pixel art becomes a grid and high-res images become QOI"
 
 # What a theme without a picture has to take away.
 theme="$test_tmp/home/.local/state/omarchy/current/theme"
@@ -60,9 +71,14 @@ as_root() {
 }
 
 as_root <"$test_tmp/grid"
-[[ $(magick identify -format '%wx%h' "$picture") == 960x480 && $(stat -c %a "$picture") == 644 ]] || fail "root writes the grid enlarged in whole steps"
-[[ $(magick "$test_tmp/big.png" -format '%[fx:p{500,10}.r>0.8]' info:)$(magick "$picture" -format '%[fx:p{480,10}.r>0.8]' info:) == 11 ]] || fail "the picture keeps its colors"
-pass "root writes the grid as a PNG of its own"
+[[ $(magick identify -format '%wx%h' "$picture") == 960x480 && $(stat -c %a "$picture") == 644 ]] || fail "root writes pixel art enlarged in whole steps"
+[[ $(magick "$test_tmp/pixel.png" -format '%[fx:p{160,10}.r>0.8]' info:)$(magick "$picture" -format '%[fx:p{480,30}.r>0.8]' info:) == 11 ]] || fail "the pixel-art picture keeps its colors"
+pass "root writes the pixel-art grid as a PNG of its own"
+
+as_root <"$test_tmp/shutdown-qoi"
+[[ $(magick identify -format '%wx%h' "$picture") == 960x480 && $(stat -c %a "$picture") == 644 ]] || fail "root writes high-res shutdown QOI at its fitted resolution"
+[[ $(magick "$test_tmp/big.png" -format '%[fx:p{500,10}.r>0.8]' info:)$(magick "$picture" -format '%[fx:p{480,10}.r>0.8]' info:) == 11 ]] || fail "the high-res shutdown picture keeps its colors"
+pass "root writes the high-res QOI shutdown picture as a PNG of its own"
 
 ! as_root shutdown "$test_tmp/big.png" black </dev/null 2>/dev/null || fail "root takes no image"
 pass "root takes no image"
@@ -72,12 +88,15 @@ for bad in "$(printf 'short')" "$(tail -c +5 "$test_tmp/grid" | head -c 100 | ba
   ! as_root <<<"$bad" 2>/dev/null || fail "a grid that is off is refused"
 done
 ! { cat "$test_tmp/grid"; printf 'x'; } | as_root 2>/dev/null || fail "a grid with more after it is refused"
-[[ $(sha256sum <"$picture") == "$before" ]] || fail "a refused grid leaves the picture there is"
-pass "a grid that is off is refused"
+! { cat "$test_tmp/shutdown-qoi"; printf 'x'; } | as_root 2>/dev/null || fail "a QOI stream with trailing bytes is refused"
+! head -c 32 "$test_tmp/shutdown-qoi" | as_root 2>/dev/null || fail "a truncated QOI stream is refused"
+! as_root shutdown <"$test_tmp/unlock-qoi" 2>/dev/null || fail "an unlock-sized QOI stream is refused for shutdown"
+[[ $(sha256sum <"$picture") == "$before" ]] || fail "a refused payload leaves the picture there is"
+pass "malformed grids and QOI payloads are refused"
 
 as_root </dev/null
-[[ ! -e $picture ]] || fail "an empty grid takes the picture away"
-pass "an empty grid takes the picture away"
+[[ ! -e $picture ]] || fail "an empty payload takes the picture away"
+pass "an empty payload takes the picture away"
 
 # Finish an older boot write while a new picture with the same colors arrives.
 printf 'background=#112233\n' >"$test_tmp/clean"
@@ -100,9 +119,15 @@ wait "$writer"
 grep -q '^#' "$test_tmp/login/colors" || fail "finishing a boot write cannot clear a newer picture's retry marker"
 as_root unlock <"$test_tmp/grid"
 [[ $(grep -c '^#' "$test_tmp/login/colors") == 1 && $(head -n1 "$test_tmp/login/colors") == "background=#112233" ]] || fail "the colors say once that the ESP is behind"
-[[ $(magick identify -format '%wx%h' "$test_tmp/login/unlock-picture.png") == 320x160 ]] || fail "the unlock picture keeps its size"
+[[ $(magick identify -format '%wx%h' "$test_tmp/login/unlock-picture.png") == 320x160 ]] || fail "the pixel-art unlock picture keeps its size"
 cmp -s "$test_tmp/grid" "$test_tmp/login/unlock-picture" || fail "the boot splash gets the checked grid"
-pass "the unlock picture is kept as a PNG and as the grid the boot splash reads"
+pass "the pixel-art unlock picture is kept as a PNG and as the grid the boot splash reads"
+
+as_root unlock <"$test_tmp/unlock-qoi"
+[[ $(magick identify -format '%wx%h' "$test_tmp/login/unlock-picture.png") == 1000x500 ]] || fail "the high-res unlock picture keeps its native size"
+cmp -s "$test_tmp/unlock-qoi" "$test_tmp/login/unlock-picture" || fail "the boot splash gets the checked QOI payload"
+pass "the high-res unlock picture is kept as a PNG and as the QOI payload the boot splash reads"
+
 as_root unlock </dev/null
-[[ ! -e $test_tmp/login/unlock-picture.png && ! -e $test_tmp/login/unlock-picture ]] || fail "an empty grid takes both copies away"
-pass "an empty grid takes both copies of the unlock picture away"
+[[ ! -e $test_tmp/login/unlock-picture.png && ! -e $test_tmp/login/unlock-picture ]] || fail "an empty payload takes both copies away"
+pass "an empty payload takes both copies of the unlock picture away"
