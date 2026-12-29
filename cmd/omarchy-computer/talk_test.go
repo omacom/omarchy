@@ -95,23 +95,37 @@ func TestTalk(t *testing.T) {
 	}
 }
 
-// A task they said no to ends, and does not wait for what they say next.
-func TestDeclined(t *testing.T) {
+// A task they said no to, or that gave up, ends and does not wait for what they say next. One that asks does.
+func TestGivenUp(t *testing.T) {
+	reply := ""
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, "data: "+plain(object{"choices": []object{{"delta": object{"content": "press 1 \"Delete\"\n"}, "finish_reason": "stop"}}})+"\n\ndata: [DONE]\n\n")
+		io.WriteString(w, "data: "+plain(object{"choices": []object{{"delta": object{"content": reply}, "finish_reason": "stop"}}})+"\n\ndata: [DONE]\n\n")
 	}))
 	defer server.Close()
 	m, err := newModel(server.URL+"/v1", "test", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	in, says := io.Pipe()
-	defer says.Close()
-	var told bytes.Buffer
-	h := &heardPilot{pilot: newPilot(m, "delete it", 10)}
-	h.hands, h.person = h, talking(in, &told)
-	h.messages = []said{{Role: "system", Content: "work"}, {Role: "user", Content: "goal"}}
-	if _, err := h.converse(); err == nil || !failed(err).declined || strings.Contains(told.String(), `"end"`) {
-		t.Errorf("ended with %v, and told %s", err, told.String())
+	for _, c := range []struct {
+		reply, end string
+		waits      bool
+	}{
+		{"press 1 \"Delete\"\n", "They said no", false},
+		{"press 1 \"One\"\npress 2 \"Two\"\npress 3 \"Three\"\n", "Stopped at 2 steps", false},
+		{"ask: Which one?\n", "Which one?", true},
+	} {
+		reply = c.reply
+		in, says := io.Pipe()
+		told := &answersEnds{says: says}
+		h := &heardPilot{pilot: newPilot(m, "delete it", 2)}
+		h.hands, h.person = h, talking(in, told)
+		h.messages = []said{{Role: "system", Content: "work"}, {Role: "user", Content: "goal"}}
+		o, err := h.converse()
+		says.Close()
+		if waited := strings.Contains(told.String(), `"end"`); waited != c.waits || waited != (err == nil) {
+			t.Errorf("%q: ended with %v, and told %s", c.reply, err, told.String())
+		} else if got := told.String(); err != nil && !strings.Contains(err.Error(), c.end) || err == nil && (o.Answer != c.end || !strings.Contains(got, c.end)) {
+			t.Errorf("%q: ended with %v and %v", c.reply, o, err)
+		}
 	}
 }

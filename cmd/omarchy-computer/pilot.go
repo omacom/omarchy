@@ -97,6 +97,7 @@ type outcome struct {
 	Steps  []record `json:"steps"`
 
 	declined bool // whether the person said no
+	asks     bool // whether it waits for what the person says
 }
 
 func (p *pilot) say(line string) {
@@ -525,7 +526,9 @@ func (p *pilot) stops(s *step, now turn) (told string, end *outcome) {
 	if way := p.anotherWay(); way != "" {
 		return way, nil
 	}
-	return "", p.result(false, "%s", cmp.Or(s.said(), "The model needs you"))
+	o := p.result(false, "%s", cmp.Or(s.said(), "The model needs you"))
+	o.asks = true
+	return "", o
 }
 
 const checkPrompt = `Another agent was given a task and says it is done. You check its work. Below is the goal, then what it was shown in order: numbered controls, what each step did, and what was there after. Then its closing words, which may be mistaken.

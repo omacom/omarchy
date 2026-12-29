@@ -1035,7 +1035,8 @@ class VoiceEngine:
     if kind == "approve":
       text = voice_phrase(self.language, "voice.taskApprove")
     if kind in ("approve", "end"):
-      self._bg_completed.put(("", text, self.language))  # the worker itself remembers what came of it
+      # What came of it is part of the conversation, for an agent that answers here too.
+      self._bg_completed.put((self.worker.goal if kind == "end" else "", text, self.language))
 
   def take_up(self, said: dict) -> None:
     """Go on with the conversation there was when Omi was last here."""

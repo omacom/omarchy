@@ -2540,6 +2540,19 @@ assert not heard["What was old?"], "what the conversation had moved on from came
 talk(new_chat)
 assert not (talk_dir / "conversation.json").exists()
 
+# What a task came to is in the conversation, for an agent on this machine and no other
+for agent, told in (("local", ["Find the total", "It is 42"]), ("claude", [])):
+  brain = PreferredVoiceBrain(BrainPreference("agent", agent), True)
+  said = VoiceEngine(FakeClient(), brain, FastPlayer(), ShellOverlayBridge(talk_dir, enable_ipc=False), allow_local_reflex=False)
+  brain.worker.goal, brain._screen_here = "Find the total", True
+  brain.worker.on_news("end", "It is 42")
+  said._active_turn_id = 1
+  said._run_announce_turn(*said._bg_completed.get_nowait(), 1, threading.Event())
+  assert not said._before_screen and said.history[-1]["content"] == "It is 42", said.history
+  with patch.object(DefaultAgentBrain, "stream_reply", agent_reply), patch("omarchy_voice.brain.start_local_model"):
+    list(brain.stream_reply("What was it?", said.history))
+  assert [message["content"] for message in histories["What was it?"]] == told, histories["What was it?"]
+
 # It can be closed while it speaks
 class ClosedPlayer(FastPlayer):
   def play_pcm_s16(self, *_):
