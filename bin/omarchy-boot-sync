@@ -202,7 +202,10 @@ assemble_cmdline() {
   {
     # No drop-ins, or one of only comments, is no failure under errexit and
     # pipefail: each step succeeds whether or not it prints anything.
-    if [[ -f $root/etc/kernel/cmdline ]]; then cat "$root/etc/kernel/cmdline"; fi
+    if [[ -f $root/etc/kernel/cmdline ]]; then
+      cat "$root/etc/kernel/cmdline"
+      printf '\n'
+    fi
     if [[ -n $defaults && -f $defaults ]]; then grep -v '^[[:space:]]*#' "$defaults" || true; fi
     for file in "$root"/etc/cmdline.d/*.conf; do
       if [[ -f $file ]]; then grep -v '^[[:space:]]*#' "$file" || true; fi
