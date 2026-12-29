@@ -474,7 +474,7 @@ JS
 # target, as two bars build, where only the first answers, the second takes
 # over once the first is gone, and Quickshell never warns about the second.
 if compositor_reachable && command -v quickshell >/dev/null; then
-  ulimit -c 0 2>/dev/null || true
+  prlimit --pid $$ --core=1:1 2>/dev/null || true
   takeover=$(mktemp -d)
   ln -s "$ROOT/shell/Commons" "$takeover/Commons"
   cp "$SHELL_TEST_DIR/fixtures/shell-ipc-takeover/shell.qml" "$takeover/shell.qml"
