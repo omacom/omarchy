@@ -345,6 +345,11 @@ OMARCHY_KITTY_COLORS_ONLY=0 OMARCHY_TERMINAL_THEME_GENERATION=older reload_termi
 grep -qx -- '-SIGUSR1 -x kitty' "$sig_log" || fail "a queued full reload still clears old Kitty settings" "$(cat "$sig_log")"
 reload_terminals
 grep -qx -- '-SIGUSR1 -x kitty' "$sig_log" || fail "an explicit restart reloads the full Kitty config"
+for theme_path in "$kitty_theme" "../../.local/state/omarchy/current/theme/kitty.conf"; do
+  printf 'include %s\n' "$theme_path" >"$kitty_conf"
+  OMARCHY_KITTY_COLORS_ONLY=1 reload_terminals
+  grep -q 'set-colors' "$sig_log" || fail "a migrated theme include keeps Kitty zoom" "$theme_path"
+done
 echo 'include personal.conf' >>"$kitty_conf"
 OMARCHY_KITTY_COLORS_ONLY=1 reload_terminals
 grep -qx -- '-SIGUSR1 -x kitty' "$sig_log" || fail "Kitty resolves additional includes itself"

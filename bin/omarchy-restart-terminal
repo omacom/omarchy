@@ -27,7 +27,13 @@ kitty_includes_theme_first() {
   while read -r key value || [[ -n $key ]]; do
     [[ -z $key || $key == \#* ]] && continue
     if [[ $first == "true" ]]; then
-      [[ $key == "include" && $value == "~/.local/state/omarchy/current/theme/kitty.conf" ]] || return 1
+      [[ $key == "include" ]] || return 1
+      if [[ $value == "~/"* ]]; then
+        value="$HOME/${value:2}"
+      elif [[ $value != /* ]]; then
+        value="${kitty_conf%/*}/$value"
+      fi
+      [[ $value -ef $kitty_theme ]] || return 1
       first=false
     elif [[ $key == *include ]]; then
       return 1
