@@ -21,7 +21,7 @@ origin_is_focused() {
 no_keyboard_overlay() {
   # A keyboard overlay can receive the shortcut while activewindow still names the app.
   hyprctl -j layers 2>/dev/null | jq -e 'all(.. | objects; .namespace? | IN(
-    "omarchy-menu", "omarchy-emojis", "omarchy-clipboard", "omarchy-dock-apps",
+    "omarchy-menu", "omarchy-theme-browser", "omarchy-emojis", "omarchy-clipboard", "omarchy-dock-apps",
     "omarchy-image-selector", "omarchy-keyboard-panel", "omarchy-reminders",
     "omarchy-polkit", "omarchy-fingerprint", "omarchy-recovery-key", "omarchy-network-qr",
     "omarchy-network-speedtest", "omarchy-disk-speedtest", "omarchy-lock-preview", "omarchy-shutdown"

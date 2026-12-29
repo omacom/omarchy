@@ -103,14 +103,16 @@ EOF
   fi
   pass "omarchy-menu-emoji-insert checks focus again after clipboard setup"
 
-  : >"$log"
-  : >"$clipboard_log"
-  env "${test_env[@]}" TEST_ACTIVE_WINDOW="0xabc123" TEST_ALREADY_OPEN=1 TEST_PANEL=omarchy-menu \
-    "$ROOT/bin/omarchy-menu-emoji-insert" "😀" "0xabc123"
-  if [[ -s $clipboard_log || -s $log ]]; then
-    fail "emoji insert leaves the clipboard and an open menu alone" "$(cat "$log")"
-  fi
-  pass "emoji insert stops before copying when the menu has the keyboard"
+  for scenario in omarchy-menu omarchy-theme-browser; do
+    : >"$log"
+    : >"$clipboard_log"
+    env "${test_env[@]}" TEST_ACTIVE_WINDOW="0xabc123" TEST_ALREADY_OPEN=1 TEST_PANEL="$scenario" \
+      "$ROOT/bin/omarchy-menu-emoji-insert" "😀" "0xabc123"
+    if [[ -s $clipboard_log || -s $log ]]; then
+      fail "emoji insert leaves the clipboard and $scenario alone" "$(cat "$log")"
+    fi
+  done
+  pass "emoji insert stops before copying when the menu or theme browser has the keyboard"
 
   for scenario in TEST_PANEL=omarchy-dock-apps TEST_STALE=1; do
     : >"$log"
