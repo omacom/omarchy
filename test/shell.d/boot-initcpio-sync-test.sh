@@ -145,10 +145,13 @@ exec /usr/bin/sha256sum "$@"
 SH
 chmod +x "$bin_dir/sha256sum"
 for input in "$root/etc/initcpio/hooks/omarchy-restore" "$linked_target"; do
-  if FAIL_INPUT="$input" PATH="$bin_dir:$PATH" run_sync --record; then
-    fail "recording must fail when hashing $input fails"
-  fi
-  [[ $(<"$state") == "$saved" ]] || fail "input failure must preserve the previous record"
+  for action in --record --pacman-hook; do
+    if FAIL_INPUT="$input" PATH="$bin_dir:$PATH" run_sync "$action"; then
+      fail "$action must fail when hashing $input fails"
+    fi
+    [[ $(<"$state") == "$saved" ]] || fail "$action must preserve the previous record on input failure"
+    (( $(rebuild_count) == 8 )) || fail "$action must not rebuild on input failure"
+  done
 done
 rm "$bin_dir/sha256sum"
 mkdir "$root/var/lib/omarchy/dir"
