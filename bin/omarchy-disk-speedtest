@@ -5,6 +5,11 @@
 
 set -e
 
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "Usage: omarchy-disk-speedtest [target-dir]"
+  exit 0
+fi
+
 if (( $# > 1 )) || [[ -n ${1:-} && ! -d $1 ]]; then
   echo "Usage: omarchy-disk-speedtest [target-dir]" >&2
   exit 2

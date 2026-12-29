@@ -128,7 +128,8 @@ remove_output=$(HOME="$TMPDIR/empty-home" OMARCHY_PATH="$ROOT" PATH="$TMPDIR/bin
 pass "remove with no plugins left says so instead of opening an empty picker"
 
 clone_plugin omarchy.active-window >/dev/null
-[[ -f $TMPDIR/home/.config/omarchy/plugins/tester.active-window/ActiveWindow.qml ]] ||
+active_window="$TMPDIR/home/.config/omarchy/plugins/tester.active-window"
+[[ -f $active_window/ActiveWindow.qml && -f $active_window/OpenWindows.qml ]] ||
   fail "flat bar plugin clone is incomplete"
 pass "flat bar plugins clone from adjacent manifests"
 
