@@ -11,6 +11,8 @@ import tempfile
 import threading
 from typing import Callable
 
+REQUEST = re.compile(r"^(?:please\s+)?(?:use|drive)\s+(?:the|my|your)\s*(?:computer|desktop|screen)\b", re.I)
+
 TASK_TOOLS = [
   {
     "type": "function",
@@ -70,6 +72,10 @@ TASK_TOOLS = [
   },
 ]
 SAY_IT = "Say it now."  # what comes of calling answer
+
+
+def request(text: str) -> re.Match | None:
+  return REQUEST.match(text.strip())
 
 
 def answered() -> list[dict]:

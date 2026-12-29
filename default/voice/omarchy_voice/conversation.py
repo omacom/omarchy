@@ -15,7 +15,7 @@ def _file(runtime_dir: Path) -> Path:
   return runtime_dir / "conversation.json"
 
 
-def keep(runtime_dir: Path, brain: list, said: dict) -> None:
+def keep(runtime_dir: Path, brain: str, said: dict) -> None:
   """Keep what was said, for the brain that heard it and no other. The first `before_screen` messages have nothing from the screen in them."""
   path = _file(runtime_dir)
   if not said["history"]:
@@ -27,7 +27,7 @@ def keep(runtime_dir: Path, brain: list, said: dict) -> None:
   new.replace(path)
 
 
-def kept(runtime_dir: Path, brain: list, screen: bool) -> dict:
+def kept(runtime_dir: Path, brain: str, screen: bool) -> dict:
   """What was said before, with what came from the screen only where that may be used."""
   try:
     said = json.loads(_file(runtime_dir).read_text(encoding="utf-8"))

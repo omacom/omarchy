@@ -15,6 +15,7 @@ import warnings
 
 
 AGENTS = {"claude": "Claude", "codex": "Codex", "agy": "Gemini"}
+VOICE_AGENTS = (*AGENTS, "pi", "local")  # local is Pi on the local model
 API_PROVIDERS = {
   "openrouter": ("OpenRouter", "https://openrouter.ai/api/v1"),
   "openai": ("OpenAI", "https://api.openai.com/v1"),
@@ -26,21 +27,23 @@ MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/@+-]{0,159}\Z")
 
 @dataclass(frozen=True)
 class BrainPreference:
-  route: str = "local"
+  route: str = "default"  # whatever the default agent is
   provider: str = ""
   model: str = ""
 
   @classmethod
   def parse(cls, args: list[str]) -> BrainPreference:
-    if args == ["local"]:
+    if args == ["default"]:
       return cls()
-    if len(args) in (2, 3) and args[0] == "agent" and args[1] in AGENTS:
+    if args == ["local"]:
+      return cls("agent", "local")
+    if len(args) in (2, 3) and args[0] == "agent" and args[1] in VOICE_AGENTS:
       model = args[2] if len(args) == 3 else ""
       if not model or MODEL_ID.fullmatch(model):
         return cls("agent", args[1], model)
     if len(args) == 3 and args[0] == "api" and args[1] in API_PROVIDERS and MODEL_ID.fullmatch(args[2]):
       return cls(*args)
-    raise ValueError("Choose local, agent <claude|codex|agy> [model], or api <provider> <model>.")
+    raise ValueError("Choose default, local, agent <claude|codex|agy|pi> [model], or api <provider> <model>.")
 
   @classmethod
   def load(cls, value) -> BrainPreference:
@@ -89,7 +92,7 @@ def store_api_key(provider: str) -> None:
     raise ValueError("The desktop keyring could not save the API key.") from None
 
 
-def agent_signed_in(provider: str, subscription: bool = True) -> bool:
+def agent_signed_in(provider: str) -> bool:
   if not shutil.which(provider):
     return False
   commands = {
@@ -112,14 +115,14 @@ def agent_signed_in(provider: str, subscription: bool = True) -> bool:
       return False
     if provider == "claude":
       account = json.loads(status.stdout)
-      return isinstance(account, dict) and account.get("loggedIn") is True and (not subscription or account.get("authMethod") == "claude.ai")
-    return not subscription or "logged in using chatgpt" in (status.stdout + status.stderr).lower()
+      return isinstance(account, dict) and account.get("loggedIn") is True and account.get("authMethod") == "claude.ai"
+    return "logged in using chatgpt" in (status.stdout + status.stderr).lower()
   except (OSError, subprocess.SubprocessError, ValueError):
     return False
 
 
 def brain_choices() -> dict[str, BrainPreference]:
-  choices = {"Best local": BrainPreference()}
+  choices = {"Default agent": BrainPreference()}
   choices.update({
     f"{label} · Subscription": BrainPreference("agent", provider)
     for provider, label in AGENTS.items() if agent_signed_in(provider)

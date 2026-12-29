@@ -96,13 +96,11 @@ def main() -> int:
   from omarchy_voice.brain_settings import BrainPreference
   from omarchy_voice.client import VoiceAPIClient, discover_voice_model
   from omarchy_voice.engine import FRAME_SAMPLES, SAMPLE_RATE, ShellOverlayBridge, VoiceEngine
-  brains._resolve_default_agent_id = lambda: ""  # local models only
-  brains.PreferredVoiceBrain.warm = lambda _: None  # and only what already runs
+  brains.PreferredVoiceBrain.is_task = lambda *_: True  # the local model hears every wish, also without "Use my computer to"
   real = f"/run/user/{os.getuid()}"  # a private session says that no model runs
   running = json.loads(subprocess.run(["omarchy-local-ai", "status", "--json"], stdout=subprocess.PIPE, check=True,
                                       env={**os.environ, "XDG_RUNTIME_DIR": real, "DBUS_SESSION_BUS_ADDRESS": f"unix:path={real}/bus"}).stdout)
   brains.voice_model_status = lambda: running
-  brains.PreferredVoiceBrain._status = lambda _: running
   heard_by = discover_voice_model()
 
   def spoken(client, words):
@@ -116,7 +114,7 @@ def main() -> int:
   def ask(words, start="", then=""):
     """What came of saying this to a new session, in seconds after the last word."""
     seen, news = {}, []
-    brain = brains.resolve_brain(preference=BrainPreference())
+    brain = brains.resolve_brain(preference=BrainPreference("agent", "local"))
     player, client = Silent(), VoiceAPIClient(heard_by)  # which the engine closes
     client.connect()
     with tempfile.TemporaryDirectory(dir=os.environ.get("XDG_RUNTIME_DIR")) as state:
