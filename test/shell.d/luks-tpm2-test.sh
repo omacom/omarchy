@@ -4,6 +4,7 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 source "$SHELL_TEST_DIR/boot-core.sh"
+require_unprivileged_boot_fixture "${BASH_SOURCE[0]}" "$@"
 
 # Regression tests for automatic hardware-bound TPM2+PIN LUKS2 unlock:
 # - omarchy-hw-tpm2 hardware detection

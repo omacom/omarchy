@@ -1813,3 +1813,48 @@ func TestInstallLoaderSplashCredentials(t *testing.T) {
 		}
 	})
 }
+
+func TestConfirmLimineRecoveryWhenEfibootmgrFails(t *testing.T) {
+	var setOrders []string
+	r := &fakeRunner{
+		handler: func(_ []string, name string, args ...string) CmdResult {
+			if name == "efibootmgr" {
+				if len(args) == 1 && args[0] == "-v" {
+					return CmdResult{Stdout: "Boot0001* Limine\nBoot0002* Other\n"}
+				}
+				if len(args) >= 3 && args[1] == "--bootorder" {
+					setOrders = append(setOrders, args[2])
+					return CmdResult{}
+				}
+				return CmdResult{ExitCode: 1, Err: io.EOF, Stderr: "efibootmgr query failed\n"}
+			}
+			return CmdResult{}
+		},
+	}
+
+	// Trial phase on Limine records trial-failed even when querying BootCurrent fails.
+	wTrial, _ := newTestSwitcher(t, r)
+	wTrial.stateSet("phase", "trial")
+	wTrial.stateSet("loader_entry", "0003")
+	writeEFIVar(t, wTrial.EFIVarsDir, "LoaderInfo", "Limine")
+	if err := wTrial.Confirm(); err != nil {
+		t.Fatalf("trial Limine recovery failed on efibootmgr query error: %v", err)
+	}
+	if p, _ := wTrial.phase(); p != "trial-failed" {
+		t.Fatalf("expected trial-failed, got %s", p)
+	}
+
+	// Promoted phase on Limine restores saved boot_order even when querying BootCurrent fails.
+	wProm, _ := newTestSwitcher(t, r)
+	wProm.stateSet("phase", "promoted")
+	wProm.stateSet("loader_entry", "0003")
+	wProm.stateSet("boot_order", "0002,0001")
+	wProm.stateSet("trial_boot_id", "old-boot-id")
+	writeEFIVar(t, wProm.EFIVarsDir, "LoaderInfo", "Limine")
+	if err := wProm.Confirm(); err != nil {
+		t.Fatalf("promoted Limine recovery failed on efibootmgr query error: %v", err)
+	}
+	if p, _ := wProm.phase(); p != "trial-failed" || !slices.Equal(setOrders, []string{"0002,0001"}) {
+		t.Fatalf("promoted Limine recovery mismatch: phase=%s orders=%v", p, setOrders)
+	}
+}

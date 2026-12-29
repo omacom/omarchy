@@ -2420,3 +2420,173 @@ func TestBootableSnapshotsReadError(t *testing.T) {
 		t.Fatal("treated failed snapshot listing as an empty set")
 	}
 }
+
+func TestRestoredPinKeepsEmptyPkgbase(t *testing.T) {
+	tmp := t.TempDir()
+	store := filepath.Join(tmp, "store")
+	root := filepath.Join(tmp, "root")
+	os.MkdirAll(filepath.Join(store, "images/live"), 0o755)
+	os.MkdirAll(filepath.Join(store, "current"), 0o755)
+	os.MkdirAll(filepath.Join(root, "usr/lib/modules/7.2"), 0o755)
+	os.MkdirAll(filepath.Join(root, "usr/lib/modules/6.6"), 0o755)
+
+	os.WriteFile(filepath.Join(store, "images/live/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.2\nCMDLINE=root=UUID=1\n"), 0o644)
+	os.Symlink("../images/live", filepath.Join(store, "current/linux-omarchy"))
+	os.WriteFile(filepath.Join(store, "state"), []byte("restored_kernel=linux-omarchy 7.2\n"), 0o644)
+	// Empty pkgbase on restored kernel; only linux-lts has a package-owned tree.
+	os.WriteFile(filepath.Join(root, "usr/lib/modules/7.2/pkgbase"), []byte("  \n"), 0o644)
+	os.WriteFile(filepath.Join(root, "usr/lib/modules/6.6/pkgbase"), []byte("linux-lts\n"), 0o644)
+
+	s := &Syncer{
+		Store:    store,
+		TestMode: true,
+		Stdout:   io.Discard,
+		Stderr:   io.Discard,
+		Runner: &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				if name == "pacman" && strings.Contains(strings.Join(args, " "), "6.6") {
+					return CmdResult{}
+				}
+				return CmdResult{ExitCode: 1}
+			},
+		},
+	}
+
+	kernels, _, err := s.effectiveKernels(root)
+	if err != nil {
+		t.Fatalf("effectiveKernels: %v", err)
+	}
+	if !slices.ContainsFunc(kernels, func(k KernelInfo) bool { return k.Pkgbase == "linux-omarchy" && k.Kver == "7.2" }) {
+		t.Fatalf("restored kernel with empty pkgbase was dropped: %+v", kernels)
+	}
+}
+
+func TestBootableSnapshotsSkipsDirectoryPin(t *testing.T) {
+	tmp := t.TempDir()
+	store := filepath.Join(tmp, "store")
+	top := filepath.Join(tmp, "top")
+	os.MkdirAll(filepath.Join(store, "images/live"), 0o755)
+	os.WriteFile(filepath.Join(store, "images/live/vmlinuz"), []byte("k"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/live/initramfs.img"), []byte("i"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/live/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.2\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+
+	// Snapshot 1 is valid; snapshot 2 has a directory named omarchy-boot-image.
+	os.MkdirAll(filepath.Join(top, "@/.snapshots/1/snapshot"), 0o755)
+	os.WriteFile(filepath.Join(top, "@/.snapshots/1/omarchy-boot-image"), []byte("live\n"), 0o644)
+	os.MkdirAll(filepath.Join(top, "@/.snapshots/2/snapshot"), 0o755)
+	os.MkdirAll(filepath.Join(top, "@/.snapshots/2/omarchy-boot-image"), 0o755)
+
+	s := &Syncer{Store: store, Top: top, MaxSnapshots: 6, TestMode: true, Stdout: io.Discard, Stderr: io.Discard}
+	snaps, err := s.bootableSnapshots()
+	if err != nil {
+		t.Fatalf("bootableSnapshots failed on directory pin: %v", err)
+	}
+	if len(snaps) != 1 || snaps[0].Num != 1 {
+		t.Fatalf("expected only snapshot 1, got %+v", snaps)
+	}
+}
+
+func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *testing.T) {
+	setupStage := func(t *testing.T, lsExit int) (*Syncer, string) {
+		t.Helper()
+		tmp := t.TempDir()
+		store := filepath.Join(tmp, "store")
+		top := filepath.Join(tmp, "top")
+		esp := filepath.Join(tmp, "esp")
+		os.MkdirAll(filepath.Join(store, "images/live"), 0o755)
+		os.MkdirAll(filepath.Join(store, "current"), 0o755)
+		os.MkdirAll(filepath.Join(top, "@/usr/lib/modules/7.2"), 0o755)
+		os.MkdirAll(filepath.Join(top, "@/swap"), 0o755)
+		os.MkdirAll(filepath.Join(top, "@/.snapshots/5/snapshot/usr/lib/modules/7.2"), 0o755)
+		os.MkdirAll(filepath.Join(top, "@/.snapshots/5/snapshot/etc/cmdline.d"), 0o755)
+		os.MkdirAll(esp, 0o755)
+
+		os.WriteFile(filepath.Join(tmp, "machine-id"), []byte("0123456789abcdef\n"), 0o644)
+		os.WriteFile(filepath.Join(top, "@/usr/lib/modules/7.2/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+		swapPage := make([]byte, 4096)
+		copy(swapPage[4096-10:], "SWAPSPACE2")
+		os.WriteFile(filepath.Join(top, "@/swap/swapfile"), swapPage, 0o600)
+		os.WriteFile(filepath.Join(top, "@/.snapshots/5/omarchy-boot-image"), []byte("live\n"), 0o644)
+		os.WriteFile(filepath.Join(top, "@/.snapshots/5/snapshot/etc/cmdline.d/10-real.conf"), []byte("resume=UUID=2 resume_offset=111\n"), 0o644)
+		os.Symlink("/nonexistent/target.conf", filepath.Join(top, "@/.snapshots/5/snapshot/etc/cmdline.d/20-dangling.conf"))
+		os.MkdirAll(filepath.Join(top, "@/.snapshots/5/snapshot/etc/cmdline.d/30-dir.conf"), 0o755)
+
+		os.WriteFile(filepath.Join(store, "images/live/vmlinuz"), []byte("k"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/live/initramfs.img"), []byte("i"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/live/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.2\nCMDLINE=root=UUID=1 rootflags=subvol=@ resume=UUID=2 resume_offset=111 rw\n"), 0o644)
+		os.Symlink("../images/live", filepath.Join(store, "current/linux-omarchy"))
+		os.WriteFile(filepath.Join(store, "state"), []byte("phase=active\npreferred=linux-omarchy\nsigning=off\n"), 0o644)
+
+		s := &Syncer{
+			Store: store, ESP: esp, Boot: esp, Top: top,
+			MachineIDFile: filepath.Join(tmp, "machine-id"),
+			UKIConfig:     filepath.Join(tmp, "uki.conf"),
+			HWIDs:         filepath.Join(tmp, "hwids"),
+			EFIVarsDir:    filepath.Join(tmp, "efivars"),
+			SleepConfDir:  filepath.Join(tmp, "sleep.conf.d"),
+			MaxSnapshots:  6,
+			EFIArch:       "x64",
+			TestMode:      true,
+			Stdout:        io.Discard,
+			Stderr:        io.Discard,
+			Runner: &fakeRunner{
+				now: time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC),
+				handler: func(_ []string, name string, args ...string) CmdResult {
+					switch name {
+					case "cp":
+						if len(args) >= 2 {
+							raw, _ := os.ReadFile(args[len(args)-2])
+							_ = os.WriteFile(args[len(args)-1], raw, 0o644)
+						}
+						return CmdResult{}
+					case "lsinitcpio":
+						return CmdResult{Stdout: "hooks/omarchy-restore\n", ExitCode: lsExit}
+					case "btrfs":
+						if len(args) >= 4 && args[1] == "subvolume" && args[2] == "snapshot" {
+							// Copy snapshot dir into staged path for test.
+							src, dst := args[3], args[4]
+							os.MkdirAll(filepath.Join(dst, "etc/cmdline.d"), 0o755)
+							raw, _ := os.ReadFile(filepath.Join(src, "etc/cmdline.d/10-real.conf"))
+							os.WriteFile(filepath.Join(dst, "etc/cmdline.d/10-real.conf"), raw, 0o644)
+							os.Symlink("/nonexistent/target.conf", filepath.Join(dst, "etc/cmdline.d/20-dangling.conf"))
+							os.MkdirAll(filepath.Join(dst, "etc/cmdline.d/30-dir.conf"), 0o755)
+							return CmdResult{}
+						}
+						if len(args) >= 3 && args[0] == "inspect-internal" && args[1] == "map-swapfile" {
+							return CmdResult{Stdout: "222\n"}
+						}
+						if len(args) >= 2 && args[0] == "subvolume" && args[1] == "show" {
+							return CmdResult{Stdout: "\tUUID:\t\t11111111-2222-3333-4444-555555555555\n\tSubvolume ID:\t\t256\n"}
+						}
+						return CmdResult{}
+					case "ukify":
+						for _, a := range args {
+							if out, ok := strings.CutPrefix(a, "--output="); ok {
+								os.WriteFile(out, []byte("uki"), 0o644)
+							}
+						}
+						return CmdResult{}
+					case "df":
+						return CmdResult{Stdout: "Avail\n1073741824\n"}
+					}
+					return CmdResult{}
+				},
+			},
+		}
+		return s, top
+	}
+
+	sFail, _ := setupStage(t, 1)
+	if err := sFail.CmdRestoreStage([]string{"5"}); err == nil {
+		t.Fatal("CmdRestoreStage accepted partial lsinitcpio output on non-zero exit")
+	}
+
+	sOK, top := setupStage(t, 0)
+	if err := sOK.CmdRestoreStage([]string{"5"}); err != nil {
+		t.Fatalf("CmdRestoreStage failed with dangling cmdline symlink/dir: %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(top, "@restore-20261228120000/etc/cmdline.d/10-real.conf"))
+	if err != nil || !strings.Contains(string(got), "resume_offset=222") {
+		t.Fatalf("real cmdline file was not updated: got=%q err=%v", got, err)
+	}
+}

@@ -68,11 +68,10 @@ for mod in "$OMARCHY_PATH"/cmd/*/go.mod; do
   fi
 
   if command -v go >/dev/null && (cd "$dir" && CGO_ENABLED=0 go build -trimpath -o "$tmp_core" .); then
+    rm -f -- "$stamp"
     mv -f -- "$tmp_core" "$core"
     if [[ $tree_clean == 1 ]]; then
       printf '%s\n' "$tree_rev" >"$stamp"
-    else
-      rm -f -- "$stamp"
     fi
     continue
   fi

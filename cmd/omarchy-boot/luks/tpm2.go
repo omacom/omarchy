@@ -535,6 +535,37 @@ func (a *tpm2App) readTwoSecrets() (string, string) {
 	return ReadTwoSecrets(a.stdin)
 }
 
+func (a *tpm2App) lookupUserHome(username string) (string, error) {
+	if username == "" || strings.HasPrefix(username, "-") || strings.ContainsAny(username, ":\n\r\x00/") {
+		return "", fmt.Errorf("invalid target user")
+	}
+	res := a.runner.run(cmdSpec{
+		name:          "getent",
+		args:          []string{"passwd", "--", username},
+		captureStdout: true,
+		useRootPath:   a.useRootPath(),
+	})
+	var home string
+	if res.code == 0 {
+		line := strings.TrimSpace(res.stdout)
+		if nl := strings.IndexByte(line, '\n'); nl >= 0 {
+			line = line[:nl]
+		}
+		fields := strings.Split(line, ":")
+		if len(fields) >= 6 && fields[0] == username {
+			home = fields[5]
+		}
+	} else if res.code == 127 {
+		if u, err := user.Lookup(username); err == nil {
+			home = u.HomeDir
+		}
+	}
+	if home == "" || !filepath.IsAbs(home) || !isDirNonSymlink(home) {
+		return "", fmt.Errorf("invalid target user home")
+	}
+	return home, nil
+}
+
 func (a *tpm2App) stageRecoveryKeyForUser(username, rk string) error {
 	if a.testRoot != "" {
 		dir := filepath.Join(a.testRoot, "home", username, ".local", "state", "omarchy")
@@ -542,11 +573,11 @@ func (a *tpm2App) stageRecoveryKeyForUser(username, rk string) error {
 		return writeAtomicFile(dst, 0o600, []byte(rk+"\n"))
 	}
 
-	u, err := user.Lookup(username)
-	if err != nil || u.HomeDir == "" || !isDirNonSymlink(u.HomeDir) {
-		return fmt.Errorf("invalid target user home")
+	homeDir, err := a.lookupUserHome(username)
+	if err != nil {
+		return err
 	}
-	dir := filepath.Join(u.HomeDir, ".local", "state", "omarchy")
+	dir := filepath.Join(homeDir, ".local", "state", "omarchy")
 	// Drop privileges to the target user so symlinks inside $HOME cannot redirect root writes.
 	script := `
 set -eu
@@ -586,9 +617,9 @@ func (a *tpm2App) clearStagedRecoveryKeyForUser(username string) error {
 		return nil
 	}
 
-	u, err := user.Lookup(username)
-	if err != nil || u.HomeDir == "" || !isDirNonSymlink(u.HomeDir) {
-		return fmt.Errorf("invalid target user home")
+	homeDir, err := a.lookupUserHome(username)
+	if err != nil {
+		return err
 	}
 	script := `
 cd "$1" || exit 1
@@ -599,7 +630,7 @@ fi
 `
 	if a.runner.run(cmdSpec{
 		name:        "runuser",
-		args:        []string{"-u", username, "--", "sh", "-c", script, "_", u.HomeDir},
+		args:        []string{"-u", username, "--", "sh", "-c", script, "_", homeDir},
 		useRootPath: a.useRootPath(),
 	}).code != 0 {
 		return fmt.Errorf("runuser clear staged key failed")
@@ -858,13 +889,23 @@ func (a *tpm2App) enrollCore(unlockMode, stageUser string) (rc int) {
 	if len(pendingRecovery) == 1 {
 		// Clean up a single leftover unmarked recovery keyslot from an interrupted
 		// enrollment only when at least one other passphrase slot remains intact
-		// and the caller's passphrase does not unlock that slot.
-		if unlockMode == "passphrase" && a.testPassphrase(dev, unlockSecret, pendingRecovery[0]) == 0 {
-			fmt.Fprintf(a.stderr, "Refusing to wipe keyslot %s because it unlocks with the provided passphrase.\n", pendingRecovery[0])
+		// and cryptsetup definitely confirms the caller's passphrase does not unlock it.
+		if unlockMode == "passphrase" {
+			rcTest := a.testPassphrase(dev, unlockSecret, pendingRecovery[0])
 			if sigRC := watcher.exitCode(); sigRC != 0 {
 				return sigRC
 			}
-			return 1
+			if rcTest == 0 {
+				fmt.Fprintf(a.stderr, "Refusing to wipe keyslot %s because it unlocks with the provided passphrase.\n", pendingRecovery[0])
+				return 1
+			}
+			if rcTest != 2 {
+				fmt.Fprintf(a.stderr, "Refusing to wipe keyslot %s because passphrase check did not confirm a mismatch (exit %d).\n", pendingRecovery[0], rcTest)
+				return 1
+			}
+		}
+		if sigRC := watcher.exitCode(); sigRC != 0 {
+			return sigRC
 		}
 		if len(metaBefore.PassphraseSlots()) <= 1 || !a.wipeSlot(dev, pendingRecovery[0]) {
 			if sigRC := watcher.exitCode(); sigRC != 0 {

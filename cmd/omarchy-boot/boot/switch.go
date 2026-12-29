@@ -1369,12 +1369,19 @@ func (w *Switcher) Confirm() error {
 
 	switch phase {
 	case "trial":
+		if !w.startedBySystemdBoot() {
+			if err := w.stateSet("phase", "trial-failed"); err != nil {
+				return err
+			}
+			w.notice("trialFailed", "")
+			return nil
+		}
 		current, err := w.bootCurrent()
 		if err != nil {
 			return err
 		}
 		verifyOK := false
-		if w.startedBySystemdBoot() && loaderEntry != "" && current != "" &&
+		if loaderEntry != "" && current != "" &&
 			(current == loaderEntry || w.startedOurLoader()) &&
 			w.liveRoot() {
 			verifyRes := w.Runner.Run("omarchy-boot-sync", "verify")
@@ -1398,11 +1405,6 @@ func (w *Switcher) Confirm() error {
 				return err
 			}
 			w.notice("trialUp", "")
-		} else if !w.startedBySystemdBoot() {
-			if err := w.stateSet("phase", "trial-failed"); err != nil {
-				return err
-			}
-			w.notice("trialFailed", "")
 		}
 	case "promoted":
 		trialBootID, err := w.stateGet("trial_boot_id")
@@ -1419,41 +1421,43 @@ func (w *Switcher) Confirm() error {
 				return nil
 			}
 		}
-		current, err := w.bootCurrent()
-		if err != nil {
-			return err
-		}
 		finalStep, err := w.stateGet("final_step")
 		if err != nil {
 			return err
 		}
-		if systemdBoot {
-			if trialBootID != "" {
-				if loaderEntry != "" && current != "" &&
-					(current == loaderEntry || w.startedOurLoader()) &&
-					w.liveRoot() {
-					return w.Finalize()
+		if !systemdBoot {
+			if finalStep != "" {
+				if err := w.loaderFirst(loaderEntry); err != nil {
+					return err
 				}
-			} else if loaderEntry != "" && current == loaderEntry && w.liveRoot() {
+				w.notice("finishInterrupted", "")
+			} else {
+				savedOrder, err := w.stateGet("boot_order")
+				if err != nil {
+					return err
+				}
+				if err := w.setBootOrder(savedOrder, "", false); err != nil {
+					return err
+				}
+				if err := w.stateSet("phase", "trial-failed"); err != nil {
+					return err
+				}
+				w.notice("firmwareKeptLimine", "")
+			}
+			return nil
+		}
+		current, err := w.bootCurrent()
+		if err != nil {
+			return err
+		}
+		if trialBootID != "" {
+			if loaderEntry != "" && current != "" &&
+				(current == loaderEntry || w.startedOurLoader()) &&
+				w.liveRoot() {
 				return w.Finalize()
 			}
-		} else if finalStep != "" {
-			if err := w.loaderFirst(loaderEntry); err != nil {
-				return err
-			}
-			w.notice("finishInterrupted", "")
-		} else {
-			savedOrder, err := w.stateGet("boot_order")
-			if err != nil {
-				return err
-			}
-			if err := w.setBootOrder(savedOrder, "", false); err != nil {
-				return err
-			}
-			if err := w.stateSet("phase", "trial-failed"); err != nil {
-				return err
-			}
-			w.notice("firmwareKeptLimine", "")
+		} else if loaderEntry != "" && current == loaderEntry && w.liveRoot() {
+			return w.Finalize()
 		}
 	case "active":
 		commitRes := w.Runner.Run("omarchy-boot-sync", "restore-commit")

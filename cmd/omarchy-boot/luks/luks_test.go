@@ -1966,3 +1966,54 @@ func TestOSRunnerSignalExitCode(t *testing.T) {
 		t.Fatalf("signaled child code = %d, want 143 (128+SIGTERM)", res.code)
 	}
 }
+
+func TestLookupUserHomeViaGetent(t *testing.T) {
+	nonlocalHome := filepath.Join(t.TempDir(), "homed-user")
+	if err := os.MkdirAll(nonlocalHome, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var runuserCalls []string
+	r := &fakeRunner{
+		handler: func(spec cmdSpec, _ string) cmdResult {
+			switch spec.name {
+			case "getent":
+				if len(spec.args) == 3 && spec.args[0] == "passwd" && spec.args[1] == "--" && spec.args[2] == "homeduser" {
+					return cmdResult{stdout: "homeduser:x:60123:60123::" + nonlocalHome + ":/bin/bash\n"}
+				}
+				return cmdResult{code: 2}
+			case "runuser":
+				runuserCalls = append(runuserCalls, strings.Join(spec.args, " "))
+				return cmdResult{}
+			}
+			return cmdResult{code: 1}
+		},
+	}
+	app := &tpm2App{runner: r, stdout: io.Discard, stderr: io.Discard}
+	if err := app.stageRecoveryKeyForUser("homeduser", "TEST-KEY"); err != nil {
+		t.Fatalf("stageRecoveryKeyForUser failed for nonlocal getent user: %v", err)
+	}
+	if err := app.clearStagedRecoveryKeyForUser("homeduser"); err != nil {
+		t.Fatalf("clearStagedRecoveryKeyForUser failed for nonlocal getent user: %v", err)
+	}
+	if len(runuserCalls) != 2 || !strings.Contains(runuserCalls[0], nonlocalHome) || !strings.Contains(runuserCalls[1], nonlocalHome) {
+		t.Fatalf("expected runuser calls against %s, got %v", nonlocalHome, runuserCalls)
+	}
+}
+
+func TestEnrollRetryRefusesWipeOnCryptsetupError(t *testing.T) {
+	fl := newFakeLUKS()
+	fl.slots["1"] = "other-passphrase"
+	fl.slotCheckFail = true
+	app, _, root := setupTPM2TestApp(t, fl)
+	pending := "DEVICE_UUID=" + fl.uuid + "\nPRE_PIN_SLOTS=\nPRE_BARE_SLOTS=0\nRECOVERY_IN_PROGRESS=1\nRECOVERY_SLOT=1\n"
+	if err := os.WriteFile(filepath.Join(root, "var/lib/omarchy/tpm2.pending"), []byte(pending), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app.stdin = strings.NewReader("my-disk-passphrase\x00123456\x00")
+	if rc := app.run([]string{"enroll"}); rc == 0 {
+		t.Fatal("expected enroll retry to abort when cryptsetup slot verification errors")
+	}
+	if fl.slots["1"] != "other-passphrase" {
+		t.Fatalf("enroll retry wiped slot 1 despite non-mismatch cryptsetup error: slots=%v", fl.slots)
+	}
+}

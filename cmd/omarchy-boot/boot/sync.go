@@ -633,7 +633,7 @@ func (s *Syncer) restoredPin(root, pin string) (KernelInfo, error) {
 		return KernelInfo{}, nil
 	}
 	if raw, err := os.ReadFile(filepath.Join(modDir, "pkgbase")); err == nil {
-		if strings.TrimSpace(string(raw)) != pkgbase {
+		if seen := strings.TrimSpace(string(raw)); seen != "" && seen != pkgbase {
 			return KernelInfo{}, nil
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -985,6 +985,14 @@ func (s *Syncer) snapshotCmdline(num int) (img, snapCmd string, ok bool, err err
 		}
 		return "", "", false, statErr
 	} else if !info.IsDir() {
+		return "", "", false, nil
+	}
+	if info, statErr := os.Stat(pinPath); statErr != nil {
+		if isMissingOrInvalidPathErr(statErr) {
+			return "", "", false, nil
+		}
+		return "", "", false, statErr
+	} else if !info.Mode().IsRegular() {
 		return "", "", false, nil
 	}
 	raw, readErr := os.ReadFile(pinPath)
@@ -2121,10 +2129,12 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 	hasRestoreHook := false
 	if live != "" {
 		res := s.Runner.Run("lsinitcpio", filepath.Join(s.imageDir(live), "initramfs.img"))
-		for line := range strings.Lines(res.Stdout) {
-			if strings.HasSuffix(strings.TrimRight(line, "\r\n"), "hooks/omarchy-restore") {
-				hasRestoreHook = true
-				break
+		if res.Err == nil && res.ExitCode == 0 {
+			for line := range strings.Lines(res.Stdout) {
+				if strings.HasSuffix(strings.TrimRight(line, "\r\n"), "hooks/omarchy-restore") {
+					hasRestoreHook = true
+					break
+				}
 			}
 		}
 	}
@@ -2281,10 +2291,13 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 			for _, f := range files {
 				info, statErr := os.Stat(f)
 				if statErr != nil {
-					if f == kernelCmdline && errors.Is(statErr, os.ErrNotExist) {
+					if isMissingOrInvalidPathErr(statErr) {
 						continue
 					}
 					return fmt.Errorf("could not stat staged cmdline %s: %w", f, statErr)
+				}
+				if !info.Mode().IsRegular() {
+					continue
 				}
 				raw, err := os.ReadFile(f)
 				if err != nil {

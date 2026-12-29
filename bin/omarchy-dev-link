@@ -166,14 +166,13 @@ done
 for i in "${!built_cores[@]}"; do
   name="${built_cores[$i]}"
   pre_rev="${built_core_revs[$i]}"
+  rm -f -- "$target/bin/.${name}-core.rev"
   mv -f -- "$staged_cores/${name}-core" "$target/bin/${name}-core"
   post_rev=$(git -C "$target" rev-parse "HEAD:cmd/$name" 2>/dev/null || true)
   if [[ -n $pre_rev && $post_rev == "$pre_rev" ]] &&
     status_out=$(git -C "$target" status --porcelain --untracked-files=normal -- "cmd/$name" 2>/dev/null) &&
     [[ -z $status_out ]]; then
     printf '%s\n' "$post_rev" >"$target/bin/.${name}-core.rev"
-  else
-    rm -f -- "$target/bin/.${name}-core.rev"
   fi
 done
 for name in "${fallback_cores[@]}"; do
