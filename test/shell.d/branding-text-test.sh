@@ -16,7 +16,7 @@ mkdir -p "$mock_bin" "$fake_home/.config/omarchy/branding"
 
 cat >"$mock_bin/omarchy-launch-app" <<'STUB'
 #!/bin/bash
-printf '%s\n' "$*" >"$TEST_APP_STARTED"
+printf '<%s>' "$@" >"$TEST_APP_STARTED"
 while [[ -e $TEST_HOLD ]]; do
   sleep 0.05
 done
@@ -97,7 +97,7 @@ check_branding_text() {
 
   wait_for_file "$started" ||
     fail "omarchy-branding-$name text launches the editor in the background"
-  [[ $(<"$started") == "-- plain -- $fake_home/.config/omarchy/branding/$expected_file" ]] ||
+  [[ $(<"$started") == "<--><plain><--><$fake_home/.config/omarchy/branding/$expected_file>" ]] ||
     fail "omarchy-branding-$name text opens $expected_file in the default editor" "$(<"$started")"
 
   if (( editor_exit )); then
