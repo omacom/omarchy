@@ -227,7 +227,13 @@ func (s *stream) windowOf(it *item, app atspi.Ref, pid int) *window {
 		if at(s.watched, w.Address) == nil {
 			continue
 		}
-		if _, matched, _ := pickFrame(w, frames, len(s.byPid[pid])); matched != nil && matched.Ref == frame.Ref {
+		var others []string
+		for _, o := range s.byPid[pid] {
+			if o != w {
+				others = append(others, o.Title)
+			}
+		}
+		if _, matched, _ := pickFrame(w, frames, others); matched != nil && matched.Ref == frame.Ref {
 			return w
 		}
 	}

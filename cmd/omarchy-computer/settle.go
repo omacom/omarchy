@@ -226,8 +226,42 @@ type changed struct {
 	Note      string     `json:"note,omitempty"`
 }
 
-// whatChanged is what an action came to. When it moved focus to another window, such as a dialog, that is listed whole instead,
-// and only then: a window that closed while focus stayed put is reported closed, never swapped for whatever else has focus.
+// ledTo is the window that shows what an action came to, out of all there are after it, and whether that is another than was
+// acted on: one that took the focus, or a dialog of the app's that opened without it, as when another app's window took the
+// focus at the same time. It is nil if the window acted on is gone.
+func ledTo(on, focusedBefore *window, before, all []*window) (w *window, moved bool) {
+	var now *window
+	if len(all) > 0 && all[0].Focused {
+		now = all[0]
+	}
+	if on != nil {
+		if w = at(all, on.Address); !on.same(w) {
+			w = nil
+		}
+	}
+	// Moved is where focus is on a window that is neither the one acted on nor the one focused before.
+	moved = now != nil && (w == nil || now != w) && !now.same(focusedBefore) && (onlyPid == 0 || now.Pid == onlyPid)
+	// The person keeps working while the agent does on its own workspace, so where their focus went says nothing there.
+	own := on != nil && on.Workspace == agentWorkspace
+	if moved = moved && !own; moved && (on == nil || now.Pid == on.Pid) {
+		return now, true
+	}
+	if on != nil && before != nil {
+		opened := slices.IndexFunc(all, func(w *window) bool {
+			return w.Pid == on.Pid && w.Floating && !w.same(at(before, w.Address)) && (!own || w.Workspace == agentWorkspace)
+		})
+		if opened >= 0 {
+			return all[opened], true
+		}
+	}
+	if moved {
+		return now, true
+	}
+	return w, false
+}
+
+// whatChanged is what an action came to. When it led to another window, such as a dialog, that is listed whole instead, and only
+// then: a window that closed while focus stayed put is reported closed, never swapped for whatever else has focus.
 func whatChanged(on, focusedBefore *window, before []*window) (*changed, error) {
 	app := ""
 	if on != nil {
@@ -240,29 +274,7 @@ func whatChanged(on, focusedBefore *window, before []*window) (*changed, error) 
 	if err != nil {
 		return nil, err
 	}
-	var now, still *window
-	if len(all) > 0 && all[0].Focused {
-		now = all[0]
-	}
-	if on != nil {
-		still = at(all, on.Address)
-	}
-	// Moved is where focus is on a window that is neither the one acted on nor the one focused before.
-	moved := now != nil && (still == nil || now != still) && (focusedBefore == nil || now.Address != focusedBefore.Address) && (onlyPid == 0 || now.Pid == onlyPid)
-	if on != nil && on.Workspace == agentWorkspace {
-		// The person keeps working meanwhile, so where their focus went says nothing about the action: follow only a dialog of
-		// the app's that opened on the agent's workspace.
-		opened := slices.IndexFunc(all, func(w *window) bool {
-			return w.Workspace == agentWorkspace && before != nil && at(before, w.Address) == nil && w.Pid == on.Pid && w.Floating
-		})
-		if moved = opened >= 0; moved {
-			now = all[opened]
-		}
-	}
-	w := still
-	if moved {
-		w = now
-	}
+	w, moved := ledTo(on, focusedBefore, before, all)
 	if w == nil && on != nil {
 		return &changed{Window: on.seen(), Closed: true}, nil
 	}

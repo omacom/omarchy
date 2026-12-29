@@ -163,6 +163,39 @@ func TestOpenedAtAnOldAddress(t *testing.T) {
 	}
 }
 
+// What an action opened is followed even where another app's window has the focus.
+func TestLedTo(t *testing.T) {
+	app := &window{Address: "0xa", Pid: 1, Workspace: "1", Focused: true}
+	behind := &window{Address: "0xa", Pid: 1, Workspace: "1"}
+	hidden := &window{Address: "0xa", Pid: 1, Workspace: agentWorkspace}
+	dialog := &window{Address: "0xd", Pid: 1, Workspace: "1", Floating: true}
+	onTop := &window{Address: "0xd", Pid: 1, Workspace: "1", Floating: true, Focused: true}
+	other := &window{Address: "0xe", Pid: 2, Workspace: "1", Focused: true}
+	for _, c := range []struct {
+		name        string
+		on          *window
+		before, all []*window
+		want        *window
+		moved       bool
+	}{
+		{"nothing opened", app, []*window{app}, []*window{app}, app, false},
+		{"a dialog that took the focus", app, []*window{app}, []*window{onTop, behind}, onTop, true},
+		{"a dialog, and another app took the focus", app, []*window{app}, []*window{other, behind, dialog}, dialog, true},
+		{"a dialog, and another app kept the focus", behind, []*window{other, behind}, []*window{other, behind, dialog}, dialog, true},
+		{"a dialog at the address of a window that closed", app, []*window{app, {Address: "0xd", Pid: 2}}, []*window{other, behind, dialog}, dialog, true},
+		{"a dialog that was there before", app, []*window{app, dialog}, []*window{other, behind, dialog}, other, true},
+		{"another app opened", app, []*window{app}, []*window{other, behind}, other, true},
+		{"the person's focus, from the agent's workspace", hidden, []*window{hidden}, []*window{other, hidden}, hidden, false},
+		{"a dialog on the person's workspace, from the agent's", hidden, []*window{hidden}, []*window{onTop, hidden}, hidden, false},
+		{"it closed, and its address went to another app's", app, []*window{app}, []*window{{Address: "0xa", Pid: 2}}, nil, false},
+		{"it closed", app, []*window{app}, nil, nil, false},
+	} {
+		if w, moved := ledTo(c.on, c.before[0], c.before, c.all); w != c.want || moved != c.moved {
+			t.Errorf("%s: led to %v, moved %v", c.name, w, moved)
+		}
+	}
+}
+
 func TestAskWaitsForALookThatStartsAfterIt(t *testing.T) {
 	var shown []bool // at each look, and then as at the last
 	programs(t, map[string]string{})
