@@ -2001,6 +2001,7 @@ func TestRestoreCommitUnownedRestoredKernelAndStaleOtherPrune(t *testing.T) {
 		os.WriteFile(filepath.Join(store, "state"), []byte("preferred=linux-omarchy\n"), 0o644)
 		os.WriteFile(filepath.Join(store, "restore/journal"), []byte("TX=1\nSTATE=swapped\nSOURCE=8\nSTAGED_UUID=restored-uuid\nIMAGE=restored\nBACKUP=@backup-1\nPREVIOUS_IMAGE=old\n"), 0o644)
 
+		ownedRestored := false
 		var outBuf bytes.Buffer
 		s := &Syncer{
 			Store: store, ESP: esp, Boot: esp, Top: top,
@@ -2023,9 +2024,9 @@ func TestRestoreCommitUnownedRestoredKernelAndStaleOtherPrune(t *testing.T) {
 							return CmdResult{Stdout: "\tUUID: restored-uuid\n"}
 						}
 					case "pacman":
-						// Only 6.12.20 is reported owned in commitRoot; restored 7.1 fails pacman -Qo.
+						// Only 6.12.20 starts out owned in commitRoot.
 						target := args[len(args)-1]
-						if strings.Contains(target, "6.12.20") {
+						if strings.Contains(target, "6.12.20") || (ownedRestored && strings.Contains(target, "/7.1/")) {
 							return CmdResult{ExitCode: 0}
 						}
 						return CmdResult{ExitCode: 1}
@@ -2069,6 +2070,22 @@ func TestRestoreCommitUnownedRestoredKernelAndStaleOtherPrune(t *testing.T) {
 		}
 		if err := s.CmdVerify(); err != nil {
 			t.Fatalf("CmdVerify failed on restored preferred kernel: %v", err)
+		}
+
+		// Pacman can still own modules.builtin after pkgbase disappears.
+		ownedRestored = true
+		if err := os.Remove(filepath.Join(commitRoot, "usr/lib/modules/7.1/pkgbase")); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.CmdSync(); err != nil {
+			t.Fatal(err)
+		}
+		if s.currentImage("linux-omarchy") != "restored" {
+			t.Fatal("lost the restored kernel without pkgbase")
+		}
+		ownedRestored = false
+		if err := os.WriteFile(filepath.Join(commitRoot, "usr/lib/modules/7.1/pkgbase"), []byte("linux-omarchy\n"), 0o644); err != nil {
+			t.Fatal(err)
 		}
 
 		// Removing the last owned kernel (linux-lts) must NOT clear restored_kernel
@@ -2378,5 +2395,15 @@ func TestBootableSnapshotsSkipsImageMissingInitramfs(t *testing.T) {
 	}
 	if strings.Contains(text, "snapshot-2\t") || strings.Contains(text, "snapshot-3\t") {
 		t.Fatalf("unbootable snapshot-2 or snapshot-3 should not be published:\n%s", text)
+	}
+}
+
+func TestBootableSnapshotsReadError(t *testing.T) {
+	s := &Syncer{TestMode: true, LiveRootOverride: t.TempDir(), Store: t.TempDir(), MaxSnapshots: 1}
+	if err := os.WriteFile(s.snapshotsDir(), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.bootableSnapshots(); err == nil {
+		t.Fatal("treated failed snapshot listing as an empty set")
 	}
 }

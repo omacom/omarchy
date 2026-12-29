@@ -334,11 +334,6 @@ func (s *Syncer) checkValidManifest(image string) (bool, error) {
 	return st.Mode().IsRegular(), nil
 }
 
-func (s *Syncer) hasValidManifest(image string) bool {
-	ok, err := s.checkValidManifest(image)
-	return err == nil && ok
-}
-
 func isMissingOrInvalidPathErr(err error) bool {
 	return errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, syscall.ELOOP)
 }
@@ -694,13 +689,13 @@ func (s *Syncer) pruneCurrent(root string) error {
 		s.warn("skipping current/ prune because %s has an empty pkgbase file", root)
 		return nil
 	}
-	// Clear a stale restored_kernel pin only once that exact pinned KVER is
-	// owned by pacman (verified via pacman -Qo) or current/<pkgbase>/modules
-	// no longer match the pinned KVER.
+	// Ownership of modules.builtin alone does not put a kernel with a
+	// missing pkgbase in the inventory. Keep the pin until both agree.
 	kernels := rootKernels
 	if pin, err := s.stateGet("restored_kernel"); err == nil && pin != "" {
 		pinPkg, pinKver, ok := s.restoredPin(root)
-		if !ok || s.isModulesDirOwned(root, filepath.Join(root, "usr/lib/modules", pinKver)) {
+		listed := slices.Contains(rootKernels, KernelInfo{Pkgbase: pinPkg, Kver: pinKver})
+		if !ok || (listed && s.isModulesDirOwned(root, filepath.Join(root, "usr/lib/modules", pinKver))) {
 			_ = s.stateSet("restored_kernel", "")
 		} else if !slices.ContainsFunc(rootKernels, func(k KernelInfo) bool { return k.Pkgbase == pinPkg }) {
 			kernels = append(slices.Clone(rootKernels), KernelInfo{Pkgbase: pinPkg, Kver: pinKver})
@@ -1032,15 +1027,16 @@ func (s *Syncer) snapshotCmdline(num int) (img, snapCmd string, ok bool, err err
 func (s *Syncer) bootableSnapshots() ([]bootableSnapshot, error) {
 	snapsDir := s.snapshotsDir()
 	dirEntries, err := os.ReadDir(snapsDir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
 	var candidates []int
-	if err == nil {
-		for _, e := range dirEntries {
-			if !e.IsDir() || !digitsRe.MatchString(e.Name()) {
-				continue
-			}
-			if n, err := strconv.Atoi(e.Name()); err == nil {
-				candidates = append(candidates, n)
-			}
+	for _, e := range dirEntries {
+		if !e.IsDir() || !digitsRe.MatchString(e.Name()) {
+			continue
+		}
+		if n, err := strconv.Atoi(e.Name()); err == nil {
+			candidates = append(candidates, n)
 		}
 	}
 	slices.SortFunc(candidates, func(a, b int) int { return cmp.Compare(b, a) })
@@ -2505,7 +2501,7 @@ func (s *Syncer) CmdRestoreCommit() error {
 	if err := AtomicSymlink("../images/"+image, filepath.Join(s.Store, "current", pkgbase)); err != nil {
 		return err
 	}
-	if !s.isModulesDirOwned(s.CommitRoot, filepath.Join(s.CommitRoot, "usr/lib/modules", restoredKver)) {
+	if !installedSet[pkgbase+" "+restoredKver] || !s.isModulesDirOwned(s.CommitRoot, filepath.Join(s.CommitRoot, "usr/lib/modules", restoredKver)) {
 		if err := s.stateSet("restored_kernel", pkgbase+" "+restoredKver); err != nil {
 			return err
 		}
