@@ -17,7 +17,7 @@ Depthcharge loads Android boot images from fixed partitions, so there is no EFI 
 
 ## Channel
 
-Googlebooks default to edge, the only channel that has `omarchy-googlebook-boot`. When the package reaches stable, change `omarchy_pacman_default_channel` in `install/helpers/pacman.sh`.
+Googlebooks default to edge, the only channel that has `omarchy-googlebook-boot`. `omarchy-reinstall-pkgs` refuses to run on a Googlebook that has the stable or rc Omarchy packages, before it changes anything, and otherwise verifies the boot images before the reboot prompt. When the package reaches stable, change `omarchy_pacman_default_channel` in `install/helpers/pacman.sh`.
 
 ## Firmware
 

@@ -166,6 +166,11 @@ cat >"$work/stubs/omarchy-refresh-pacman" <<'SH'
 printf 'refresh %s\n' "$*" >>"$STUB_LOG"
 [[ -z ${REFRESH_FAILS:-} ]]
 SH
+cat >"$work/stubs/omarchy-update-boot" <<'SH'
+#!/bin/bash
+tail -n 1 "$STUB_LOG" >"$STUB_LOG.verified"
+[[ -z ${VERIFY_FAILS:-} ]]
+SH
 # INSTALLED names the packages pacman reports as installed.
 cat >"$work/stubs/pacman" <<'SH'
 #!/bin/bash
@@ -220,6 +225,24 @@ for platform in x86 aarch64 aarch64-apple aarch64-googlebook; do
   [[ $(tail -n 1 "$STUB_LOG") == "${expected% }" ]] || fail "$platform: reinstall installs the platform's set"
 done
 pass "omarchy-reinstall-pkgs explicitly refreshes the platform's default channel"
+
+# A Googlebook's boot images are checked after the last package change, and one
+# on the release packages is turned away before anything changes.
+for platform in x86 aarch64 aarch64-apple aarch64-googlebook; do
+  rm -f "$work/channel.log.verified"
+  reinstall_on "$platform" || fail "$platform: reinstall completes" "$(cat "$work/channel.out")"
+  if [[ $platform == "aarch64-googlebook" ]]; then
+    cmp -s <(tail -n 1 "$STUB_LOG") "$work/channel.log.verified" || fail "a Googlebook verifies its boot images last"
+  else
+    [[ ! -e $work/channel.log.verified ]] || fail "$platform: reinstall leaves the boot check to the update"
+  fi
+done
+! VERIFY_FAILS=1 reinstall_on aarch64-googlebook || fail "a Googlebook's reinstall fails with its boot check"
+! INSTALLED=omarchy reinstall_on aarch64-googlebook || fail "a Googlebook on the release packages is refused"
+[[ ! -s $STUB_LOG ]] || fail "the refusal comes before any package change" "$(cat "$STUB_LOG")"
+grep -Fq "omarchy channel set edge" "$work/channel.out" || fail "the refusal names the command to run"
+INSTALLED=omarchy reinstall_on aarch64-apple || fail "Apple Silicon is not turned away" "$(cat "$work/channel.out")"
+pass "omarchy-reinstall-pkgs protects a Googlebook's boot images"
 
 if REFRESH_FAILS=1 reinstall_on aarch64; then
   fail "reinstall stops when the refresh fails"
