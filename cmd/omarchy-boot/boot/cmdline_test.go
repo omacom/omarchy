@@ -103,8 +103,8 @@ func TestCmdlineWithSecureBoot(t *testing.T) {
 
 func TestCmdlineValuesAndEquivalent(t *testing.T) {
 	tmp := t.TempDir()
-	if vals := CmdlineValues(filepath.Join(tmp, "missing")); len(vals) != 0 {
-		t.Fatalf("missing file should return nil: %v", vals)
+	if vals, err := CmdlineValues(filepath.Join(tmp, "missing")); err != nil || len(vals) != 0 {
+		t.Fatalf("missing file should return nil, nil: %v, %v", vals, err)
 	}
 	f := filepath.Join(tmp, "limine.conf")
 	os.WriteFile(f, []byte(`
@@ -113,9 +113,18 @@ KERNEL_CMDLINE[default]+=" root=UUID=1 rw"
 KERNEL_CMDLINE[default]+=" quiet"
 KERNEL_CMDLINE[fallback]+=" nomodeset"
 `), 0o644)
-	vals := CmdlineValues(f)
-	if len(vals) != 3 || vals[0] != " root=UUID=1 rw" || vals[1] != " quiet" || !strings.HasPrefix(vals[2], "UNSUPPORTED: ") {
-		t.Fatalf("unexpected values: %#v", vals)
+	vals, err := CmdlineValues(f)
+	if err != nil || len(vals) != 3 || vals[0] != " root=UUID=1 rw" || vals[1] != " quiet" || !strings.HasPrefix(vals[2], "UNSUPPORTED: ") {
+		t.Fatalf("unexpected values: %#v err=%v", vals, err)
+	}
+	if os.Geteuid() != 0 {
+		if err := os.Chmod(f, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Chmod(f, 0o644)
+		if _, err := CmdlineValues(f); err == nil {
+			t.Fatal("unreadable limine config must return an error")
+		}
 	}
 
 	if !CmdlineEquivalent("root=1 rw quiet", "quiet root=1 rw") {
@@ -251,6 +260,18 @@ func TestUKIInputs(t *testing.T) {
 	first, _ := UKIInputs(ukiConf, hwids, "x64")
 	if string(first) == string(none) {
 		t.Fatal("uki.conf should change UKI inputs")
+	}
+	if os.Geteuid() != 0 {
+		if err := os.Chmod(ukiConf, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := UKIInputs(ukiConf, hwids, "x64"); err == nil {
+			os.Chmod(ukiConf, 0o644)
+			t.Fatal("unreadable uki.conf must return an error")
+		}
+		if err := os.Chmod(ukiConf, 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	os.WriteFile(dtb1, []byte("tree-2\n"), 0o644)

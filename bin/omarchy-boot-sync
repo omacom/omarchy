@@ -8,7 +8,9 @@
 # effective_secure_boot: provided by omarchy-boot-core
 
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-if [[ -x $script_dir/omarchy-boot-core ]]; then
+if (( EUID != 0 )) && [[ -n ${OMARCHY_BOOT_CORE:-} && -x $OMARCHY_BOOT_CORE ]]; then
+  exec "$OMARCHY_BOOT_CORE" sync "$@"
+elif [[ -x $script_dir/omarchy-boot-core ]]; then
   exec "$script_dir/omarchy-boot-core" sync "$@"
 elif (( EUID == 0 )) && [[ -x /usr/bin/omarchy-boot-core ]]; then
   exec /usr/bin/omarchy-boot-core sync "$@"

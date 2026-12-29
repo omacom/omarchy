@@ -4,7 +4,9 @@
 # omarchy:requires-sudo=true
 
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-if [[ -x $script_dir/omarchy-boot-core ]]; then
+if (( EUID != 0 )) && [[ -n ${OMARCHY_BOOT_CORE:-} && -x $OMARCHY_BOOT_CORE ]]; then
+  exec "$OMARCHY_BOOT_CORE" secure-boot "$@"
+elif [[ -x $script_dir/omarchy-boot-core ]]; then
   exec "$script_dir/omarchy-boot-core" secure-boot "$@"
 elif (( EUID == 0 )) && [[ -x /usr/bin/omarchy-boot-core ]]; then
   exec /usr/bin/omarchy-boot-core secure-boot "$@"

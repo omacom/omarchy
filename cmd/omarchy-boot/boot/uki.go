@@ -78,7 +78,10 @@ func UKIInputs(ukiConfig, hwidsRoot, efiArch string) ([]byte, error) {
 
 	raw, err := os.ReadFile(ukiConfig)
 	if err != nil {
-		return buf.Bytes(), nil
+		if errors.Is(err, os.ErrNotExist) {
+			return buf.Bytes(), nil
+		}
+		return nil, err
 	}
 	buf.Write(raw)
 
@@ -293,8 +296,10 @@ func (s *Syncer) buildUKI(image string, sortedProfiles []Profile, out string, ns
 	if f, err := os.Open(s.UKIConfig); err == nil {
 		f.Close()
 		args = append(args, "--config="+s.UKIConfig)
-	} else {
+	} else if errors.Is(err, os.ErrNotExist) {
 		args = append(args, "--config="+emptyConf)
+	} else {
+		return fmt.Errorf("could not read %s: %w", s.UKIConfig, err)
 	}
 
 	n := 0

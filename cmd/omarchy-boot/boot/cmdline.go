@@ -206,11 +206,15 @@ var limineCmdlineLineRe = regexp.MustCompile(`^[ \t]*KERNEL_CMDLINE\[default\]\+
 
 // CmdlineValues reads KERNEL_CMDLINE lines from a Limine config file.
 // Supported lines return their unquoted value; unsupported non-comment KERNEL_CMDLINE
-// lines return "UNSUPPORTED: <raw line>".
-func CmdlineValues(file string) []string {
+// lines return "UNSUPPORTED: <raw line>". Missing files return (nil, nil); read
+// errors are returned so callers never treat an unreadable config as empty.
+func CmdlineValues(file string) ([]string, error) {
 	raw, err := os.ReadFile(file)
 	if err != nil {
-		return nil
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
 	}
 	var out []string
 	for line := range strings.Lines(string(raw)) {
@@ -227,7 +231,7 @@ func CmdlineValues(file string) []string {
 			out = append(out, "UNSUPPORTED: "+line)
 		}
 	}
-	return out
+	return out, nil
 }
 
 func splitCmdlineAtDashDash(tokens []string) (kernel, initArgs []string, hasSep bool) {

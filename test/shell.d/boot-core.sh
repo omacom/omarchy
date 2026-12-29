@@ -2,6 +2,7 @@
 
 source "$(dirname -- "${BASH_SOURCE[0]}")/core.sh"
 use_core omarchy-boot
+export OMARCHY_BOOT_CORE="$ROOT/cmd/omarchy-boot/build/omarchy-boot-core"
 
 run_boot_go_test() {
   local pattern="$1" label="$2"

@@ -747,7 +747,12 @@ func (w *Switcher) checkCmdline() []string {
 	var allVals []string
 	var unsupported []string
 	collect := func(file string) {
-		for _, v := range CmdlineValues(file) {
+		vals, err := CmdlineValues(file)
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("Could not read %s: %v", file, err))
+			return
+		}
+		for _, v := range vals {
 			if rest, ok := strings.CutPrefix(v, "UNSUPPORTED: "); ok {
 				unsupported = append(unsupported, "  "+rest)
 			} else {
@@ -868,7 +873,11 @@ func (w *Switcher) convertCmdline() error {
 		}
 	}
 
-	baseVals := normalizeSpaces(strings.Join(CmdlineValues(w.rootPath("etc/default/limine")), " "))
+	baseList, err := CmdlineValues(w.rootPath("etc/default/limine"))
+	if err != nil {
+		return err
+	}
+	baseVals := normalizeSpaces(strings.Join(baseList, " "))
 	if err := WriteFileAtomic(etcCmd, []byte(baseVals+"\n"), 0o644); err != nil {
 		return err
 	}
@@ -888,7 +897,11 @@ func (w *Switcher) convertCmdline() error {
 			if !IsRegularFile(f) {
 				continue
 			}
-			vals := normalizeSpaces(strings.Join(CmdlineValues(f), " "))
+			rawVals, err := CmdlineValues(f)
+			if err != nil {
+				return err
+			}
+			vals := normalizeSpaces(strings.Join(rawVals, " "))
 			if vals == "" {
 				continue
 			}
@@ -1663,7 +1676,10 @@ func (w *Switcher) Finalize() error {
 func (w *Switcher) adoptCmdline() error {
 	etcCmd := w.rootPath("etc/kernel/cmdline")
 	if !FileNonEmpty(etcCmd) && IsRegularFile(w.rootPath("etc/default/limine")) {
-		vals := CmdlineValues(w.rootPath("etc/default/limine"))
+		vals, err := CmdlineValues(w.rootPath("etc/default/limine"))
+		if err != nil {
+			return err
+		}
 		for _, v := range vals {
 			if strings.HasPrefix(v, "UNSUPPORTED: ") {
 				return w.die("Can't read the kernel command line in /etc/default/limine.")
@@ -1690,7 +1706,10 @@ func (w *Switcher) adoptCmdline() error {
 			continue
 		}
 		stem := strings.TrimSuffix(filepath.Base(f), ".conf")
-		vals := CmdlineValues(f)
+		vals, err := CmdlineValues(f)
+		if err != nil {
+			return err
+		}
 		for _, v := range vals {
 			if strings.HasPrefix(v, "UNSUPPORTED: ") {
 				return w.die("Can't read the kernel parameters in %s.", f)
