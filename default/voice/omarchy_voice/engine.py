@@ -2195,8 +2195,8 @@ def run_say(text: str, voice: str = "", language: str = "") -> int:
   return 0
 
 
-def collect_doctor_report() -> dict:
-  language, voice_model = _session_voice()
+def collect_doctor_report(voice: str = "") -> dict:
+  language, voice_model = _session_voice(normalize_voice_name(voice) if voice else "")
   status = voice_model_status()
   local_text = next(active_local_models(status), None)
   preference = load_brain_preference()

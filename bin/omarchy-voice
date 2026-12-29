@@ -82,7 +82,7 @@ stop_session() {
 
 start_session() {
   local foreground=0
-  local run_args=()
+  local run_args=() voice_args=()
 
   while (( $# > 0 )); do
     case "$1" in
@@ -99,7 +99,7 @@ start_session() {
         echo "omarchy-voice: --voice requires a value" >&2
         exit 2
       }
-      run_args+=("$1" "$2")
+      voice_args=("$1" "$2")
       shift 2
       ;;
     *)
@@ -117,7 +117,9 @@ start_session() {
   mkdir -p -- "$VOICE_RUNTIME_DIR"
   chmod 0700 "$VOICE_RUNTIME_DIR"
 
-  if ! run_py doctor --for-start >&2; then
+  run_args+=("${voice_args[@]}")
+
+  if ! run_py doctor --for-start "${voice_args[@]}" >&2; then
     return 1
   fi
 
