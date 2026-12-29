@@ -78,7 +78,7 @@ notify_failure() {
 packages_changing() {
   local lock=${OMARCHY_PACMAN_LOCK:-/var/lib/pacman/db.lck} log=${OMARCHY_PACMAN_LOG:-/var/log/pacman.log}
   [[ -e $lock ]] && pgrep -x pacman >/dev/null &&
-    [[ $(grep -E "Running 'pacman |transaction started" "$log" 2>/dev/null | grep -v "'pacman -F" | tail -n 1) == *"transaction started" ]]
+    [[ $(grep -E "Running '([^ ]*/)?pacman |transaction started" "$log" 2>/dev/null | grep -v "pacman -F" | tail -n 1) == *"transaction started" ]]
 }
 
 exit_session() {
@@ -156,7 +156,8 @@ elif [[ ${2:-} == "--execute" ]]; then
     exit "$status"
   fi
 elif [[ -z ${2:-} ]]; then
-  if packages_changing; then
+  # Signing out is how Tiny locks, also before sleep, so there it goes ahead.
+  if [[ $action != "logout" || ${OMARCHY_TINY:-} != "1" ]] && packages_changing; then
     title=$(omarchy-i18n system.packagesChanging)
     body=$(omarchy-i18n system.packagesChangingRetry)
     echo "$title. $body" >&2

@@ -199,7 +199,7 @@ cat >"$OMARCHY_PACMAN_LOG" <<'LOG'
 [2026-12-29T02:00:00+0000] [PACMAN] Running 'pacman -S foot'
 [2026-12-29T02:00:01+0000] [ALPM] transaction started
 [2026-12-29T02:00:02+0000] [ALPM] transaction completed
-[2026-12-29T02:53:51+0000] [PACMAN] Running 'pacman -Syu'
+[2026-12-29T02:53:51+0000] [PACMAN] Running '/usr/bin/pacman -Syu'
 LOG
 PACMAN_RUNNING=true run_power_command reboot 2>/dev/null || fail "reboot goes ahead while pacman waits for an answer"
 printf '%s\n' "[2026-12-29T02:53:52+0000] [ALPM] transaction started" \
@@ -211,6 +211,7 @@ for action in reboot firmware shutdown logout; do
   [[ $(<"$call_log") == "omarchy-notification-send -u critical "* ]] || fail "$action says why it didn't happen and leaves windows alone" "$(<"$call_log")"
   run_power_command "$action" || fail "a lock left behind doesn't stop $action"
 done
+PACMAN_RUNNING=true OMARCHY_TINY=1 run_power_command logout || fail "Tiny can still lock, which signs out"
 pass "no action stops pacman halfway"
 unset OMARCHY_PACMAN_LOCK OMARCHY_PACMAN_LOG
 
