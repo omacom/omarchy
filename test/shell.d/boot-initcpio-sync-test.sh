@@ -27,10 +27,16 @@ cat >"$bin_dir/fake-rebuild" <<'SH'
 printf 'rebuild\n' >>"$FAKE_LOG"
 exit "${FAKE_REBUILD_STATUS:-0}"
 SH
-chmod +x "$bin_dir/fake-backend" "$bin_dir/fake-rebuild"
+# Never the real one, so the tests give the same answer on a Googlebook.
+cat >"$bin_dir/omarchy-hw-aarch64-googlebook" <<'SH'
+#!/bin/bash
+exit "${FAKE_GOOGLEBOOK_STATUS:-1}"
+SH
+chmod +x "$bin_dir/fake-backend" "$bin_dir/fake-rebuild" "$bin_dir/omarchy-hw-aarch64-googlebook"
 
 run_sync() {
-  OMARCHY_INITCPIO_ROOT="$root" \
+  PATH="$bin_dir:$PATH" \
+    OMARCHY_INITCPIO_ROOT="$root" \
     OMARCHY_INITCPIO_BACKEND_CMD="$bin_dir/fake-backend" \
     OMARCHY_INITCPIO_REBUILD_CMD="$bin_dir/fake-rebuild" \
     FAKE_LOG="$log" \
@@ -46,7 +52,6 @@ rebuild_count() {
 }
 
 state="$root/var/lib/omarchy/initcpio.sha256"
-tmp_googlebook="$bin_dir/googlebook"
 
 # 1. Unmanaged backend (e.g. ISO chroot / Apple Silicon) skips without writing state.
 FAKE_BACKEND=none run_sync --pacman-hook
@@ -54,10 +59,7 @@ FAKE_BACKEND=none run_sync --pacman-hook
 pass "unmanaged backend skips without rebuilding or writing state"
 
 # A Googlebook has no loader either, but its board tool builds an initramfs.
-mkdir -p "$tmp_googlebook"
-printf '#!/bin/bash\nexit 0\n' >"$tmp_googlebook/omarchy-hw-aarch64-googlebook"
-chmod +x "$tmp_googlebook/omarchy-hw-aarch64-googlebook"
-FAKE_BACKEND=none PATH="$tmp_googlebook:$PATH" run_sync --pacman-hook >/dev/null
+FAKE_BACKEND=none FAKE_GOOGLEBOOK_STATUS=0 run_sync --pacman-hook >/dev/null
 [[ -s $state ]] && (( $(rebuild_count) == 1 )) || fail "a Googlebook rebuilds when the initramfs inputs change"
 rm -f "$state" "$log"
 pass "a Googlebook rebuilds its boot images when the initramfs inputs change"
