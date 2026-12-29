@@ -1394,11 +1394,89 @@ root_children() {
     sed 's#^@/##' | sort
 }
 
+# Prefer the current layout for offsets, but inspect both for saved sessions.
+# An interrupted migration must not make an old hibernation image invisible.
+hibernation_swapfile() {
+  local file
+  for file in "$TOP/@swap/swapfile" "$TOP/@/swap/swapfile"; do
+    if [[ -f $file ]]; then
+      printf '%s\n' "$file"
+      return 0
+    fi
+  done
+  return 1
+}
+
 swap_holds_hibernation_image() {
-  local swapfile=$TOP/@/swap/swapfile page_size
-  [[ -f $swapfile ]] || return 1
-  page_size=$(getconf PAGESIZE)
-  [[ $(dd if="$swapfile" bs=1 skip=$((page_size - 10)) count=10 2>/dev/null | tr -d '\0') != "SWAPSPACE2" ]]
+  local swapfile page_size magic
+  page_size=$(getconf PAGESIZE) || return 0
+  for swapfile in "$TOP/@swap/swapfile" "$TOP/@/swap/swapfile"; do
+    [[ -f $swapfile ]] || continue
+    # Fail closed on unreadable/truncated headers as well as suspend magic.
+    magic=$(dd if="$swapfile" bs=1 skip=$((page_size - 10)) count=10 2>/dev/null | tr -d '\0') || return 0
+    [[ $magic == "SWAPSPACE2" ]] || return 0
+  done
+  return 1
+}
+
+# noauto is only usable with the hibernate-only service and logind bypass.
+# Older snapshots have neither. Install the live policy's dependencies into
+# the staged root before changing fstab; never enable units on the host.
+restore_hibernation_policy() {
+  local staged=$1 live=$TOP/@ unit=omarchy-hibernate-swap.service
+  local dropin=systemd-logind.service.d/10-omarchy-hibernate-swap.conf source relative
+  for relative in "$unit" "$dropin"; do
+    source=$live/etc/systemd/system/$relative
+    if [[ ! -f $source ]]; then
+      source=$live/usr/lib/systemd/system/$relative
+    fi
+    [[ -f $source && ! -L $source ]] || return 1
+    install -D -m 0644 "$source" "$staged/etc/systemd/system/$relative" || return 1
+  done
+  systemctl --root="$staged" enable "$unit" || return 1
+}
+
+# Restoring a pre-migration snapshot must not resurrect an @/swap mount or
+# turn hibernation-only swap back on at boot. Carry over the live swap entries,
+# not the rest of the live fstab (which belongs to the chosen snapshot).
+restore_swap_mount() {
+  local staged=$1 live=$TOP/@/etc/fstab entries fstab
+  [[ -f $TOP/@swap/swapfile ]] || return 0
+  entries=$(awk '$1 !~ /^#/ && ($2 == "/swap" || ($1 == "/swap/swapfile" && $3 == "swap"))' "$live") || return 1
+  awk '$2 == "/swap" && $3 == "btrfs" && $4 ~ /(^|,)subvol=\/?@swap(,|$)/ { found=1 }
+    END { exit !found }' <<<"$entries" || return 1
+  if awk '$1 == "/swap/swapfile" && $3 == "swap" && $4 ~ /(^|,)noauto(,|$)/ { found=1 }
+    END { exit !found }' <<<"$entries"; then
+    restore_hibernation_policy "$staged" || return 1
+  fi
+  fstab=$(mktemp "${staged}/etc/.fstab.omarchy.XXXXXX") || return 1
+  if awk '$1 ~ /^#/ || !($2 == "/swap" || ($1 == "/swap/swapfile" && $3 == "swap"))' "$staged/etc/fstab" >"$fstab" &&
+    printf '%s\n' "$entries" >>"$fstab" && chmod --reference="$staged/etc/fstab" "$fstab" &&
+    mv -Tf -- "$fstab" "$staged/etc/fstab"; then
+    return 0
+  fi
+  rm -f -- "$fstab"
+  return 1
+}
+
+# The live swapfile survives restores unchanged. Refresh both the selected
+# boot image and the restored root's future rebuild inputs, even when only
+# the latter are stale.
+restore_resume_image() {
+  local image=$1 staged=$2 cmdline offset swapfile file
+  cmdline=$(image_get "$image" CMDLINE) || return 1
+  if [[ $cmdline == *resume_offset=* ]] && swapfile=$(hibernation_swapfile); then
+    offset=$(btrfs inspect-internal map-swapfile -r "$swapfile") || return 1
+    [[ $offset =~ ^[0-9]+$ ]] || return 1
+    if [[ " $cmdline " != *" resume_offset=$offset "* ]]; then
+      image=$(derive_image "$image" "$(sed -E "s/(^|[[:space:]])resume_offset=[0-9]+([[:space:]]|$)/\\1resume_offset=$offset\\2/g" <<<"$cmdline")") || return 1
+    fi
+    for file in "$staged"/etc/cmdline.d/*.conf "$staged/etc/kernel/cmdline"; do
+      [[ -f $file ]] || continue
+      sed -i -E "s/(^|[[:space:]])resume_offset=[0-9]+([[:space:]]|$)/\\1resume_offset=$offset\\2/g" "$file" || return 1
+    done
+  fi
+  printf '%s\n' "$image"
 }
 
 # Stages a restore: a writable copy of the snapshot next to @, a journal the
@@ -1474,18 +1552,8 @@ cmd_restore_stage() {
     fi
   done
 
-  # The swapfile subvolume moves over unchanged, so its extents (and the
-  # resume offset) are today's, not the snapshot's.
-  local cmdline offset
-  cmdline=$(image_get "$image" CMDLINE)
-  if [[ $cmdline == *resume_offset=* && -f $TOP/@/swap/swapfile ]]; then
-    offset=$(btrfs inspect-internal map-swapfile -r "$TOP/@/swap/swapfile")
-    # Whole parameters: an offset of 1234 is not resume_offset=12345.
-    if [[ " $cmdline " != *" resume_offset=$offset "* ]]; then
-      image=$(derive_image "$image" "$(sed -E "s/resume_offset=[0-9]+/resume_offset=$offset/" <<<"$cmdline")")
-      sed -i -E "s/resume_offset=[0-9]+/resume_offset=$offset/" "$TOP/$staged"/etc/cmdline.d/*.conf "$TOP/$staged/etc/kernel/cmdline" 2>/dev/null || true
-    fi
-  fi
+  restore_swap_mount "$TOP/$staged" || die "could not carry the live swap mount into the restored root"
+  image=$(restore_resume_image "$image" "$TOP/$staged") || die "could not refresh the restored resume configuration"
 
   mkdir -p "$STORE/restore"
   {

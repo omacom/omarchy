@@ -93,7 +93,7 @@ pass "cancelling a restore lifts the hibernation block in @"
 # 65526 on 64 KiB), so restore-stage must check the host's page size rather
 # than hardcoding 4086.
 write_swap_magic() {
-  local page_size=$1 magic=$2 swapfile=$test_tmp/top/@/swap/swapfile
+  local page_size=$1 magic=$2 swapfile=$test_tmp/top/${swap_layout:-@/swap}/swapfile
   mkdir -p "$(dirname "$swapfile")"
   dd if=/dev/zero of="$swapfile" bs="$page_size" count=1 status=none
   printf '%b' "$magic" | dd of="$swapfile" bs=1 seek=$((page_size - 10)) conv=notrunc status=none
@@ -116,27 +116,96 @@ swap_has_image() {
   ' _ "$test_tmp" 2>"$test_tmp/swap.err"
 }
 
-rm -rf "$test_tmp/top/@/swap"
+rm -rf "$test_tmp/top/@/swap" "$test_tmp/top/@swap"
 ! swap_has_image 4096 || fail "a missing swapfile holds no hibernation image"
 pass "a missing swapfile holds no hibernation image"
 
-for page_size in 4096 16384 65536; do
-  write_swap_magic "$page_size" "SWAPSPACE2"
-  ! swap_has_image "$page_size" ||
-    fail "a clean ${page_size}-byte swapfile holds no hibernation image" "$(cat "$test_tmp/swap.err")"
-  [[ ! -s $test_tmp/swap.err ]] ||
-    fail "reading a clean ${page_size}-byte swapfile emits no stderr" "$(cat "$test_tmp/swap.err")"
-done
-pass "clean swapfiles hold no hibernation image for 4 KiB, 16 KiB, and 64 KiB pages"
+for swap_layout in @/swap @swap; do
+  rm -rf "$test_tmp/top/@/swap" "$test_tmp/top/@swap"
+  for page_size in 4096 16384 65536; do
+    write_swap_magic "$page_size" "SWAPSPACE2"
+    ! swap_has_image "$page_size" ||
+      fail "a clean ${page_size}-byte swapfile holds no hibernation image" "$(cat "$test_tmp/swap.err")"
+    [[ ! -s $test_tmp/swap.err ]] ||
+      fail "reading a clean ${page_size}-byte swapfile emits no stderr" "$(cat "$test_tmp/swap.err")"
+  done
+  pass "clean $swap_layout swapfiles hold no image for 4 KiB, 16 KiB, and 64 KiB pages"
 
-for page_size in 4096 16384 65536; do
-  write_swap_magic "$page_size" 'S1SUSPEND\0'
-  if (( page_size > 4096 )); then
-    printf 'SWAPSPACE2' | dd of="$test_tmp/top/@/swap/swapfile" bs=1 seek=4086 conv=notrunc status=none
-  fi
-  swap_has_image "$page_size" ||
-    fail "a hibernated ${page_size}-byte swapfile reports a hibernation image" "$(cat "$test_tmp/swap.err")"
-  [[ ! -s $test_tmp/swap.err ]] ||
-    fail "reading a hibernated ${page_size}-byte swapfile emits no stderr" "$(cat "$test_tmp/swap.err")"
+  for page_size in 4096 16384 65536; do
+    write_swap_magic "$page_size" 'S1SUSPEND\0'
+    if (( page_size > 4096 )); then
+      printf 'SWAPSPACE2' | dd of="$test_tmp/top/$swap_layout/swapfile" bs=1 seek=4086 conv=notrunc status=none
+    fi
+    swap_has_image "$page_size" ||
+      fail "a hibernated ${page_size}-byte swapfile reports a hibernation image" "$(cat "$test_tmp/swap.err")"
+    [[ ! -s $test_tmp/swap.err ]] ||
+      fail "reading a hibernated ${page_size}-byte swapfile emits no stderr" "$(cat "$test_tmp/swap.err")"
+  done
+  pass "hibernated $swap_layout swapfiles report an image for 4 KiB, 16 KiB, and 64 KiB pages"
+
 done
-pass "hibernated swapfiles report an image without stderr warnings for 4 KiB, 16 KiB, and 64 KiB pages"
+
+# A clean current file must not hide an image in an older layout.
+swap_layout=@swap write_swap_magic 4096 SWAPSPACE2
+swap_layout=@/swap write_swap_magic 4096 'S1SUSPEND\0'
+swap_has_image 4096 || fail "both layouts are checked for a saved image"
+pass "a clean current swapfile cannot hide a legacy hibernation image"
+
+mkdir -p "$test_tmp/top/@/etc" "$test_tmp/staged/etc/cmdline.d"
+printf 'UUID=root / btrfs subvol=@ 0 0\nUUID=root /swap btrfs subvol=@swap 0 0\n/swap/swapfile none swap noauto,pri=0 0 0\n' >"$test_tmp/top/@/etc/fstab"
+printf 'UUID=snapshot / btrfs subvol=@ 0 0\nUUID=root /swap btrfs subvol=/@/swap,subvolid=257 0 0\n/swap/swapfile none swap defaults 0 0\nother /data ext4 defaults 0 2\n' >"$test_tmp/staged/etc/fstab"
+# Use real offline systemctl enablement, not a stub: without the service and
+# its Requires links an older snapshot never switches its noauto swap on.
+live_units=$test_tmp/top/@/etc/systemd/system
+mkdir -p "$live_units/systemd-logind.service.d" "$test_tmp/staged/etc/systemd/system"
+cp "$ROOT/default/systemd/system/omarchy-hibernate-swap.service" "$live_units/"
+cp "$ROOT/default/systemd/system/systemd-logind.service.d/10-omarchy-hibernate-swap.conf" "$live_units/systemd-logind.service.d/"
+printf '[Service]\nEnvironment=KEEP_ME=1\n' >"$test_tmp/staged/etc/systemd/system/local.service"
+restore_mount() {
+  bash -c '
+    set -euo pipefail
+    source "$1/functions"
+    TOP=$1/top
+    restore_swap_mount "$1/staged"
+  ' _ "$test_tmp"
+}
+cp "$test_tmp/staged/etc/fstab" "$test_tmp/fstab.before"
+mv "$live_units/omarchy-hibernate-swap.service" "$test_tmp/hibernate.service"
+if restore_mount 2>"$test_tmp/policy.err"; then
+  fail "a missing live hibernation service must not install an unusable noauto policy"
+fi
+cmp -s "$test_tmp/fstab.before" "$test_tmp/staged/etc/fstab" || fail "failed policy installation leaves fstab unchanged"
+mv "$test_tmp/hibernate.service" "$live_units/omarchy-hibernate-swap.service"
+restore_mount 2>"$test_tmp/policy.err" || fail "restore updates the snapshot swap mount" "$(cat "$test_tmp/policy.err")"
+for unit in systemd-hibernate systemd-hybrid-sleep systemd-suspend-then-hibernate; do
+  link=$test_tmp/staged/etc/systemd/system/$unit.service.requires/omarchy-hibernate-swap.service
+  [[ $(readlink "$link") == /etc/systemd/system/omarchy-hibernate-swap.service ]] || fail "restored $unit requires the hibernation swap service"
+done
+cmp -s "$live_units/omarchy-hibernate-swap.service" "$test_tmp/staged/etc/systemd/system/omarchy-hibernate-swap.service" &&
+  cmp -s "$live_units/systemd-logind.service.d/10-omarchy-hibernate-swap.conf" "$test_tmp/staged/etc/systemd/system/systemd-logind.service.d/10-omarchy-hibernate-swap.conf" &&
+  [[ -f $test_tmp/staged/etc/systemd/system/local.service ]] || fail "restore carries the complete noauto policy without losing other units"
+pass "older snapshots receive the noauto service, all three enablement links and logind settings"
+
+grep -Fxq 'UUID=snapshot / btrfs subvol=@ 0 0' "$test_tmp/staged/etc/fstab" &&
+  grep -Fxq 'other /data ext4 defaults 0 2' "$test_tmp/staged/etc/fstab" &&
+  grep -Fxq '/swap/swapfile none swap noauto,pri=0 0 0' "$test_tmp/staged/etc/fstab" &&
+  ! grep -q 'subvolid=\|subvol=/@/swap' "$test_tmp/staged/etc/fstab" || fail "restored fstab keeps snapshot settings but current swap entries"
+pass "restoring an old snapshot carries over only the live swap mount and activation policy"
+
+for swap_layout in @swap @/swap; do
+  rm -rf "$test_tmp/top/@swap" "$test_tmp/top/@/swap"
+  write_swap_magic 4096 SWAPSPACE2
+  printf 'resume=UUID=root resume_offset=12\n' >"$test_tmp/staged/etc/cmdline.d/resume.conf"
+  out=$(SWAP_LAYOUT=$swap_layout bash -c '
+    set -euo pipefail
+    source "$1/functions"
+    TOP=$1/top
+    image_get() { echo "quiet resume=UUID=root resume_offset=12345"; }
+    btrfs() { [[ ${@: -1} == "$TOP/$SWAP_LAYOUT/swapfile" ]] || return 1; echo 1234; }
+    derive_image() { [[ $2 == "quiet resume=UUID=root resume_offset=1234" ]] || return 1; echo refreshed; }
+    restore_resume_image old "$1/staged"
+  ' _ "$test_tmp") || fail "restore reads the $swap_layout offset"
+  [[ $out == refreshed && $(<"$test_tmp/staged/etc/cmdline.d/resume.conf") == 'resume=UUID=root resume_offset=1234' ]] ||
+    fail "restore refreshes boot image and future rebuild inputs ($swap_layout)"
+done
+pass "restores refresh exact resume offsets from current and legacy layouts"
