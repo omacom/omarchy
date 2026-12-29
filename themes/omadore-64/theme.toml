@@ -1,0 +1,269 @@
+[theme]
+group = "Vintage Machines"
+name = "Omadore 64"
+description = "38911 bytes free, and a border to match"
+mode = "dark"
+
+[colors]
+accent = "#d5df7c"
+selection = "#4a3da0"
+muted = "#9a90ec"
+splash_accent = "#d5df7c"
+splash_foreground = "#ffffff"
+splash_background = "#2d2173"
+background = "#2d2173"
+dark_background = "#241a5e"
+darker_background = "#000000"
+lighter_background = "#4a3da0"
+foreground = "#ffffff"
+dark_foreground = "#c9c3f5"
+light_foreground = "#ffffff"
+bright_foreground = "#ffffff"
+red = "#dd9083"
+yellow = "#d5df7c"
+orange = "#e0a060"
+green = "#9ad284"
+cyan = "#8cc8d8"
+blue = "#a79ff0"
+magenta = "#d08fe0"
+brown = "#c09a5a"
+bright_red = "#f0aca0"
+bright_yellow = "#eaf29a"
+bright_green = "#b8eaa4"
+bright_cyan = "#aee2ee"
+bright_blue = "#c9c3f5"
+bright_magenta = "#e4b0f0"
+
+[hyprland]
+layout = "floating"
+gaps_in = 4
+gaps_out = [56, 56, 8, 56]
+border_size = 2
+rounding = 0
+active_border = "#9a90ec"
+inactive_border = "#8c8c8c"
+
+[hyprland.shadow]
+enabled = true
+range = 0
+render_power = 4
+offset = [9, 9]
+color = "#00000073"
+
+[windows.titlebar]
+height = 26
+color = "#9a90ec"
+image = "titlebar/bar.svg"
+image_inactive = "titlebar/bar-inactive.svg"
+icon = false
+title = true
+font = "Omadore 64"
+font_size = 16
+align = "left"
+text_color = "#2d2173"
+padding = 5
+button_padding = 6
+buttons = [
+  { action = "close", size = 18, image = "titlebar/close.svg", image_hover = "titlebar/close-hover.svg" },
+  { action = "maximize", size = 18, image = "titlebar/maximize.svg", image_hover = "titlebar/maximize-hover.svg" },
+  { action = "minimize", size = 18, image = "titlebar/minimize.svg", image_hover = "titlebar/minimize-hover.svg" },
+]
+
+[bar]
+position = "bottom"
+background = "opaque"
+left = [{ id = "omarchy.menu", label = "RUN/STOP" }, "omarchy.workspaces", "omarchy.window-list"]
+right = [
+  "omarchy.indicators",
+  "omarchy.tray",
+  "omarchy.camera",
+  "omarchy.keyboard-layout",
+  "omarchy.system-update",
+  "omarchy.agents",
+  "omarchy.bluetooth",
+  "omarchy.audio",
+  "omarchy.network",
+  "omarchy.power",
+  { id = "omarchy.clock", format = "HH:mm", format_alt = "d MMMM yyyy" },
+]
+
+[dock]
+visibility = "off"
+
+[desktop]
+side = "right"
+icons = [
+  { id = "home", label = "39   \"HOME\"     DIR" },
+  { id = "documents", label = "8    \"NOTES\"    SEQ" },
+  { id = "terminal", label = "64   \"SHELL\"    PRG" },
+  { id = "browser", label = "56   \"MODEM\"    PRG" },
+  { id = "computer", label = "1541 \"ABOUT\"    PRG" },
+  { id = "trash", label = "0    \"REGRETS\"  DEL" },
+]
+
+[desktop.list]
+title = "0 \"OMARCHY 64 \" 64 2A"
+footer = "664 BLOCKS FREE."
+
+[lock]
+layout = "splash"
+
+[terminal]
+font = "Omadore 80"
+
+[shell.bar]
+icon_file = "omadore-64-icons.ttf"
+icon_size = 14
+icon_font = 16
+background = "#9a90ec"
+background_alpha = 1.0
+text = "#2d2173"
+active = "#ffffff"
+scale_with_font = false
+size_horizontal = 48
+size_vertical = 48
+frame = 48
+
+[shell.hyprland]
+active_border = "#9a90ec"
+active_border_foreground = "#ffffff"
+
+[shell.controls]
+normal_color = "#ffffff"
+normal_fill_alpha = 0
+normal_border = "#9a90ec"
+normal_border_width = 2
+normal_border_alpha = 1.0
+hover_cursor_color = "#ffffff"
+hover_cursor_fill_alpha = 0.12
+hover_cursor_border = "#ffffff"
+hover_cursor_border_width = 2
+hover_cursor_border_alpha = 1.0
+focus_color = "#ffffff"
+focus_fill_alpha = 0.12
+focus_border = "#ffffff"
+focus_border_width = 2
+focus_border_alpha = 1.0
+selected_color = "#d5df7c"
+selected_fill_alpha = 0.0
+selected_border = "#d5df7c"
+selected_border_width = 2
+selected_border_alpha = 1.0
+pressed_border = "#d5df7c"
+pressed_fill_alpha = 0.2
+field_border = "#ffffff"
+field_focus_border = "#d5df7c"
+field_background = "#000000"
+selection_color = "#d5df7c"
+selection_fill_alpha = 0.35
+
+[shell.spacing]
+scale = 1.0
+scale_with_font = false
+
+[shell.font]
+family = "Omadore 80"
+file = "omadore.ttc"
+base_size = 16
+caption = 16
+body_small = 16
+subtitle = 16
+title = 16
+heading = 16
+
+[shell.popups]
+background = "#2d2173"
+background_alpha = 1.0
+text = "#ffffff"
+border = "#9a90ec"
+border_width = 2
+border_alpha = 1.0
+
+[shell.tooltip]
+background = "#9a90ec"
+background_alpha = 1.0
+text = "#2d2173"
+border = "#2d2173"
+border_width = 1
+border_alpha = 1.0
+
+[shell.notifications]
+background = "#000000"
+background_alpha = 1.0
+text = "#ffffff"
+border = "#d5df7c"
+border_width = 2
+border_alpha = 1.0
+countdown = "#d5df7c"
+
+[shell.launcher]
+background = "#2d2173"
+background_alpha = 1.0
+text = "#ffffff"
+border = "#9a90ec"
+border_width = 2
+border_alpha = 1.0
+scrim = "#000000"
+scrim_alpha = 0
+selected_background = "#d5df7c"
+selected_background_alpha = 1.0
+selected_text = "#000000"
+selected_border = "#d5df7c"
+selected_border_width = 0
+selected_border_alpha = 1.0
+
+[shell.menu]
+background = "#2d2173"
+background_alpha = 1.0
+text = "#ffffff"
+border = "#9a90ec"
+border_width = 2
+border_alpha = 1.0
+scrim = "#000000"
+scrim_alpha = 0
+selected_background = "#d5df7c"
+selected_background_alpha = 1.0
+selected_text = "#000000"
+selected_border = "#d5df7c"
+selected_border_width = 0
+selected_border_alpha = 1.0
+
+[shell.dictation]
+shape = "blocks"
+colors = "blue cyan yellow"
+height = 96
+size = 16
+
+[shell.polkit]
+background = "#2d2173"
+background_alpha = 1.0
+text = "#ffffff"
+border = "#9a90ec"
+border_error = "#d5df7c"
+border_width = 2
+border_alpha = 1.0
+text_error = "#d5df7c"
+scrim = "#000000"
+scrim_alpha = 0.2
+accent = "#d5df7c"
+
+[shell.lock]
+background = "#000000"
+background_alpha = 1.0
+text = "#ffffff"
+placeholder = "#c9c3f5"
+text_error = "#d5df7c"
+border = "#9a90ec"
+border_active = "#9a90ec"
+border_error = "#ffffff"
+border_width = 2
+border_alpha = 1.0
+selection = "#d5df7c"
+selection_alpha = 0.45
+
+[shell.image_picker]
+text = "#ffffff"
+selected_border = "#d5df7c"
+selected_border_alpha = 1.0
+unselected_border = "#9a90ec"
+unselected_border_alpha = 0.28

@@ -879,7 +879,7 @@ preflight_locked() (
     return 1
   fi
   if passwordless_login_active; then
-    echo "Passwordless login is enabled. Disable it first before enabling TPM2." >&2
+    echo "Passwordless login is on. Turn it off before locking the disk." >&2
     return 1
   fi
   if platform_manages_luks_slots; then

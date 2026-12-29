@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Chess</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M15 3h2v1h-2zM13 4h2v1h-2zM17 4h2v1h-2zM12 5h1v2h-1zM19 5h1v2h-1zM13 7h2v2h-2zM17 7h2v2h-2zM11 8h2v1h-2zM19 8h2v1h-2zM10 9h1v1h-1zM21 9h1v1h-1zM9 10h1v1h-1zM22 10h1v1h-1zM10 11h1v3h-1zM21 11h1v3h-1zM9 14h1v2h-1zM22 14h1v2h-1zM10 16h2v1h-2zM20 16h2v1h-2zM11 17h1v4h-1zM20 17h1v4h-1zM10 21h1v2h-1zM21 21h1v2h-1zM9 23h1v1h-1zM22 23h1v1h-1zM8 24h1v2h-1zM23 24h1v2h-1zM7 25h1v1h-1zM24 25h1v1h-1zM6 26h1v2h-1zM25 26h1v2h-1zM7 28h1v1h-1zM24 28h1v1h-1zM8 29h16v1h-16z"/>
+  <path fill="#ffff00" stroke="#ffff00" stroke-width=".06" d="M15 4h2v5h-2zM13 5h2v2h-2zM17 5h2v2h-2zM10 14h12v2h-12zM12 16h1v1h-1zM19 16h1v1h-1z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M20 6h1v2h-1zM19 7h1v1h-1zM22 11h2v1h-2zM22 12h1v2h-1zM23 15h1v2h-1zM22 16h1v2h-1zM21 17h1v4h-1zM22 22h1v1h-1zM26 27h1v2h-1zM25 28h1v2h-1zM24 29h1v2h-1zM9 30h15v1h-15z"/>
+  <path fill="#0000ff" stroke="#0000ff" stroke-width=".06" d="M11 9h9v5h-9zM20 10h1v1h-1zM13 16h6v12h-6zM12 17h1v11h-1zM11 21h1v7h-1zM19 21h1v7h-1zM10 23h1v5h-1zM20 23h1v5h-1zM9 24h1v4h-1zM21 24h1v4h-1zM7 26h2v1h-2zM22 26h2v2h-2zM8 27h1v1h-1z"/>
+  <path fill="#000080" stroke="#000080" stroke-width=".06" d="M20 9h1v1h-1zM10 10h1v1h-1zM21 10h1v1h-1zM20 11h1v3h-1zM19 17h1v4h-1zM20 21h1v2h-1zM21 23h1v1h-1zM22 24h1v2h-1zM24 26h1v2h-1zM7 27h1v1h-1zM8 28h16v1h-16z"/>
+</svg>

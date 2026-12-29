@@ -1,7 +1,6 @@
 {
   "Activity": "Aktiviti",
   "Agent": "Ejen",
-  "Agent dialogue": "Dialog ejen",
   "Agents": "Ejen",
   "Amap": "Amap",
   "Apps": "Aplikasi",
@@ -112,6 +111,7 @@
   "Next workspace": "Ruang kerja seterusnya",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Menu Omarchy",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "Buka sejarah pemberitahuan",
   "Passwords": "Kata laluan",
