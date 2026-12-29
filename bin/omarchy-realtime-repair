@@ -35,6 +35,8 @@
 proc_root=${OMARCHY_PROC_ROOT:-/proc}
 pending=${OMARCHY_REALTIME_REPAIR_PENDING:-/var/lib/omarchy/realtime-repair-pending}
 lock=${OMARCHY_REALTIME_REPAIR_LOCK:-/run/omarchy-realtime-repair.lock}
+after_login=false
+[[ ${1:-} == "--after-login" ]] && after_login=true
 
 fail() {
   echo "$1" >&2
@@ -244,20 +246,14 @@ raise_own_zero_budgets() {
 # caller with no session bus is not logged in and has none of the last two;
 # omarchy-upgrade-to-quattro runs its migrations without the user's session
 # environment, so the bus is looked for where the session puts it.
-repair_own_session() {
-  local pipewire portal_failed=0
-
-  raise_own_zero_budgets
-
+export_session_bus() {
   export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
   export DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}
-  if [[ ! -S $XDG_RUNTIME_DIR/bus ]]; then
-    return 0
-  fi
+  [[ -S $XDG_RUNTIME_DIR/bus ]]
+}
 
-  (repair_portal "$(id -un)") || portal_failed=1
-  raise_own_zero_budgets
-  (( ! portal_failed )) || exit 1
+restart_audio_if_needed() {
+  local pipewire
 
   # The server is pipewire.service's main process: a filter-chain host, such
   # as the speaker tuning, is also named pipewire and may already be realtime.
@@ -268,6 +264,34 @@ repair_own_session() {
       fail "Could not restart the audio units"
   fi
 }
+
+repair_own_session() {
+  local portal_failed=0
+
+  raise_own_zero_budgets
+
+  export_session_bus || return 0
+
+  (repair_portal "$(id -un)") || portal_failed=1
+  raise_own_zero_budgets
+  (( ! portal_failed )) || exit 1
+
+  restart_audio_if_needed
+}
+
+# At login, only linger starts PipeWire before the user session exists, so
+# only then can the server have missed its one chance to ask rtkit for realtime.
+# This path never prompts, installs packages, or repairs other users.
+if [[ $after_login == "true" ]]; then
+  linger=$(loginctl show-user "$(id -u)" --property=Linger --value 2>/dev/null) || exit 1
+  [[ $linger == "yes" ]] || exit 0
+  if omarchy-pkg-missing rtkit || [[ -e $pending ]]; then
+    exit 0
+  fi
+  export_session_bus || exit 0
+  restart_audio_if_needed
+  exit 0
+fi
 
 # Root needs no prompt, so it always does the machine-wide part, and the
 # users' own runs then find nothing that needs sudo.

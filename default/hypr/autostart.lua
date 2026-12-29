@@ -26,6 +26,7 @@ hl.on("hyprland.start", function()
   end
 
   hl.exec_cmd("omarchy-hyprland-software-rendering")
+  hl.exec_cmd("omarchy-realtime-repair --after-login")
   hl.exec_cmd(o.launch("omarchy-hyprland-monitor-watch"))
 
   if
