@@ -1,7 +1,62 @@
 #!/bin/bash
 
 # omarchy:summary=Restart system time synchronization
+# omarchy:args=[--if-behind]
 # omarchy:requires-sudo=true
 
-echo "Updating time..."
-sudo systemctl restart systemd-timesyncd
+set -euo pipefail
+
+# With --if-behind, omarchy update makes sure the clock is not plainly wrong
+# before anything checks a signature or a certificate. Apple Silicon reads its
+# RTC as 1970, and a board without a clock battery or one whose battery died
+# starts in the past too, so until the first NTP sync gpg rejects every
+# signing key as "created in the future" and TLS rejects every certificate as
+# not yet valid. A clock older than the keyrings this system installed is
+# behind for certain. Any other clock is left alone, so a network that blocks
+# NTP costs nothing.
+keyring_dir=/usr/share/pacman/keyrings
+
+clock_behind() {
+  [[ -d $keyring_dir ]] && (($(date +%s) < $(stat -c %Y "$keyring_dir")))
+}
+
+clock_synced() {
+  [[ $(timedatectl show --property=NTPSynchronized --value 2>/dev/null) == "yes" ]]
+}
+
+clock_time() {
+  LC_TIME="$(omarchy-language locale)" date
+}
+
+wait_for_clock() {
+  local attempt
+
+  echo "$(omarchy-i18n update.clockWaiting "$(clock_time)")"
+  # Restart only timesyncd: if another NTP client is running, chrony for one,
+  # starting timesyncd would stop it.
+  if systemctl is-active --quiet systemd-timesyncd; then
+    sudo systemctl restart systemd-timesyncd || true
+  fi
+  # Wait for the sync itself, not just for a clock past the keyrings: a starting
+  # timesyncd first jumps to the time it last saved or was built, which can pass
+  # them while still being days behind.
+  for ((attempt = 0; attempt < 30; attempt++)); do
+    sleep 1
+    if clock_synced; then
+      echo "$(omarchy-i18n update.clockSynced "$(clock_time)")"
+      return 0
+    fi
+  done
+  ! clock_behind || return 1
+  echo -e "\e[33m$(omarchy-i18n update.clockUnsynced "$(clock_time)")\e[0m" >&2
+}
+
+if [[ ${1:-} == "--if-behind" ]]; then
+  if ! clock_synced && clock_behind && ! wait_for_clock; then
+    echo -e "\e[31m$(omarchy-i18n update.clockBehind "$(clock_time)")\n$(omarchy-i18n update.clockBehindHelp "timedatectl set-time")\e[0m" >&2
+    exit 1
+  fi
+else
+  echo "Updating time..."
+  sudo systemctl restart systemd-timesyncd
+fi
