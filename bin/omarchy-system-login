@@ -102,9 +102,11 @@ configured_user() {
 
 user_exists() {
   if [[ -n $root ]]; then
-    awk -F: -v user="$1" '$1 == user { found = 1 } END { exit !found }' "$root/etc/passwd" 2>/dev/null
+    awk -F: -v user="$1" '$1 "" == user { found = 1 } END { exit !found }' "$root/etc/passwd" 2>/dev/null
   else
-    getent passwd "$1" >/dev/null
+    # getent takes an all-digit name for a UID.
+    local entry
+    entry=$(getent passwd "$1") && [[ $1 == *[!0-9]* || ${entry%%:*} == "$1" ]]
   fi
 }
 

@@ -157,6 +157,35 @@ for name in 'a b' 'a"b' '$(id)' 'a;b' '-x' '.hidden'; do
 done
 assert_login "names greetd's command line can't carry are refused" first.last@example.com ""
 
+# An all-digit name is a name, never a number or a UID.
+printf '123:x:1001:1001::/home/123:/bin/bash\n' >>"$tree/etc/passwd"
+if login 00123 2>/dev/null; then
+  fail "a numeric name matches only itself" "$(cat "$config")"
+fi
+login 123
+assert_login "a numeric name matches only itself" 123 ""
+
+# Without --root the names come from NSS: getent takes digits for a UID, and
+# answers a directory's UPN with its short name.
+known_to_nss() (
+  getent() {
+    case $2 in
+      1000) echo "alice:x:1000:1000::/home/alice:/bin/bash" ;;
+      2000) echo "2000:x:2000:2000::/home/2000:/bin/bash" ;;
+      first.last@example.com) echo "first.last:x:600000001:600000001::/home/first.last:/bin/bash" ;;
+      *) return 2 ;;
+    esac
+  }
+  root=""
+  eval "$(sed -n '/^user_exists() {/,/^}/p' "$ROOT/bin/omarchy-system-login")"
+  user_exists "$1"
+)
+! known_to_nss 1000 || fail "a UID is not taken for a name"
+! known_to_nss nobody.here || fail "a name NSS doesn't know is refused"
+known_to_nss 2000 || fail "an account named by digits is found"
+known_to_nss first.last@example.com || fail "a UPN NSS answers with a short name is found"
+pass "NSS names are matched as names, not UIDs"
+
 # Asking for the user at the login screen, for machines several people (or
 # directory accounts) sign in to.
 ask_mode() {
