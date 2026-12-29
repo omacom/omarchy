@@ -119,6 +119,14 @@ grep -qxF "$public_key" "$test_dir/success/home/.ssh/authorized_keys" || fail "S
 grep -q "Password logins are off" <<<"$output" || fail "SSH setup reports hardening after it succeeds"
 pass "SSH setup authorizes a key and disables password logins"
 
+keys="$test_dir/no-newline/home/.ssh/authorized_keys"
+mkdir -p "${keys%/*}"
+printf '# existing keys' >"$keys"
+run_setup no-newline >/dev/null
+cmp -s "$keys" <(printf '# existing keys\n%s\n' "$public_key") ||
+  fail "SSH setup must put the new key on its own line after an unterminated comment"
+pass "SSH setup separates a new key from an unterminated last line"
+
 output=$(SSHD_DUMP_LOWERCASE=1 run_setup success-legacy)
 config="$test_dir/success-legacy/root/etc/ssh/sshd_config.d/10-omarchy-hardening.conf"
 [[ -e $config ]] || fail "SSH setup accepts the lowercase sshd -T dump of OpenSSH 9.x"
