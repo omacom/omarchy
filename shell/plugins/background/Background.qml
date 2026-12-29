@@ -32,6 +32,7 @@ Item {
   property var sizeQueue: []
   property int backgroundVersion: 0
   property int reloadVersion: 0
+  property bool reloadVersionPending: false
   property int pendingThemeVersion: -1
   property string pendingColorsRaw: ""
   property string pendingShellRaw: ""
@@ -265,7 +266,7 @@ Item {
   // signature means the cache cannot satisfy the request yet.
   function stillCacheEntry(screen, path, signature) {
     if (!screen || !path || !signature || suspended || isVideo(path)) return null
-    if (displayedBackground !== path) return null
+    if (displayedBackground !== path || incomingBackground) return null
     var meta = nativeSizes[path]
     if (!meta || !meta.signature || meta.signature !== signature) return null
     var still = lockStillFor(screen)
@@ -326,7 +327,6 @@ Item {
   }
 
   function setBackground(path, instant) {
-    if (instant) reloadVersion += 1
     transitionBackground("", path, path, instant, instant)
   }
 
@@ -355,6 +355,10 @@ Item {
       incomingBackground = ""
       preparedBackground = ""
       displayedBackground = finalPath
+      if (instant || reloadVersionPending) {
+        reloadVersion += 1
+        reloadVersionPending = false
+      }
       return
     }
 
@@ -397,6 +401,10 @@ Item {
     incomingBackground = ""
     preparedBackground = ""
     displayedBackground = shown
+    if (reloadVersionPending) {
+      reloadVersion += 1
+      reloadVersionPending = false
+    }
     applyPendingTheme()
     // The next theme can have the same wallpaper, which changes nothing here,
     // but the painter still shows the snapshot.
@@ -472,7 +480,17 @@ Item {
       var probedSig = exitCode === 0 ? signature : ""
       if (probedSig && path.indexOf("/background-transitions/") === -1) {
         var prevSig = root.seenPathSignatures[path]
-        if (prevSig !== undefined && prevSig !== probedSig) root.reloadVersion += 1
+        if (prevSig !== undefined && prevSig !== probedSig) {
+          // Probing an incoming or prepared wallpaper must not bump reloadVersion
+          // before displayedBackground switches: it would ask for the outgoing
+          // still again. Apply the bump with the switch.
+          if (root.incomingBackground || path !== root.displayedBackground) {
+            root.reloadVersionPending = true
+          } else {
+            root.reloadVersion += 1
+            root.reloadVersionPending = false
+          }
+        }
         root.seenPathSignatures[path] = probedSig
       }
       known[path] = {

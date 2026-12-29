@@ -543,7 +543,7 @@
   "theme.notAppliedEverywhere": "Tema nu a fost aplicată peste tot",
   "theme.removeExtraTitle": "Elimină tema suplimentară",
   "theme.removed": "Temă eliminată",
-  "theme.repoPlaceholder": "URL repo Git (https sau git@host:org/repo.git)",
+  "theme.repoPlaceholder": "Numele temei sau URL-ul repo-ului git (https sau git@host:org/repo.git)",
   "themeSync.disabled": "Sincronizare temă Herdr dezactivată",
   "themeSync.enabled": "Sincronizare temă Herdr activată",
   "time.now": "%1  ·  %2  ·  Săptămâna %3",

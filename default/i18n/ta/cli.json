@@ -536,7 +536,7 @@
   "theme.notAppliedEverywhere": "தீம் எல்லா இடங்களிலும் பயன்படுத்தப்படவில்லை",
   "theme.removeExtraTitle": "கூடுதல் தீமை நீக்கவும்",
   "theme.removed": "தீம் நீக்கப்பட்டது",
-  "theme.repoPlaceholder": "Git களஞ்சிய URL (https அல்லது git@host:org/repo.git)",
+  "theme.repoPlaceholder": "தீம் பெயர், அல்லது git repo URL (https அல்லது git@host:org/repo.git)",
   "themeSync.disabled": "Herdr தீம் ஒத்திசைவு முடக்கப்பட்டது",
   "themeSync.enabled": "Herdr தீம் ஒத்திசைவு இயக்கப்பட்டது",
   "time.now": "%1  ·  %2  ·  வாரம் %3",

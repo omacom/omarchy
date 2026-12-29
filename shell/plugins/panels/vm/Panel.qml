@@ -139,10 +139,18 @@ Panel {
   }
 
   function triggerScratchScreen() {
+    if (omamox.needsBaseImage) {
+      if (omamox.openTemplates()) root.close()
+      return
+    }
     if (omamox.launchScratchGliff()) root.close()
   }
 
   function triggerScratchTerminal() {
+    if (omamox.needsBaseImage) {
+      if (omamox.openTemplates()) root.close()
+      return
+    }
     if (omamox.launchScratchTerminal()) root.close()
   }
 
@@ -370,7 +378,7 @@ Panel {
                 glyph: "󰍹"
                 title: Commons.I18n.t("vm.screen")
                 subtitle: Model.scratchHint(omamox.installed, omamox.daemonRunning, omamox.hasBaseImage, Commons.I18n.t("vm.goneWhenClosed"), Commons.I18n.t)
-                available: omamox.canLaunchScratch
+                available: omamox.canLaunchScratch || omamox.needsBaseImage
                 hasCursor: root.hasStop("scratch", "screen")
                 onEntered: root.setCursor("scratch", "screen")
                 onTriggered: root.triggerScratchScreen()
@@ -380,7 +388,7 @@ Panel {
                 glyph: "󰞷"
                 title: Commons.I18n.t("vm.terminal")
                 subtitle: Model.scratchHint(omamox.installed, omamox.daemonRunning, omamox.hasBaseImage, Commons.I18n.t("vm.goneOnExit"), Commons.I18n.t)
-                available: omamox.canLaunchScratch
+                available: omamox.canLaunchScratch || omamox.needsBaseImage
                 hasCursor: root.hasStop("scratch", "terminal")
                 onEntered: root.setCursor("scratch", "terminal")
                 onTriggered: root.triggerScratchTerminal()
