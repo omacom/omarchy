@@ -762,7 +762,7 @@ if stripped[:2] == ["connection", "up"]:
         raise SystemExit(4)
     if os.environ.get("TEST_FAIL_FIRST_UP") == "1" and not read_s("first_up_failed", ""):
         write_s("first_up_failed", "yes")
-        sys.stderr.write("Error: Connection activation failed: AP unavailable\n")
+        sys.stderr.write("Error: Connection activation failed: " + os.environ.get("TEST_FIRST_UP_ERROR", "AP unavailable") + "\n")
         raise SystemExit(4)
     if os.environ.get("TEST_SLEEP_UP"):
         import time
@@ -1019,8 +1019,10 @@ grep -q "ssid OpenNet .*802-11-wireless.band bg" "$NET_STATE_DIR/nmcli.log" ||
   fail "2.4 GHz should be selected when no faster band is visible" "$(cat "$NET_STATE_DIR/nmcli.log")"
 grep -q "connection modify uuid .* 802-11-wireless.band $" "$NET_STATE_DIR/nmcli.log" ||
   fail "2.4 GHz preference must be cleared after connecting" "$(cat "$NET_STATE_DIR/nmcli.log")"
-: >"$NET_STATE_DIR/nmcli.log"
-printf 'fallback-secret\n' | TEST_FAIL_FIRST_UP=1 TEST_SLEEP_DOWN=4 wifi_cli connect MixedAuth --password-stdin >/dev/null
+for first_error in 'AP unavailable' 'Secrets were required'; do
+  : >"$NET_STATE_DIR/nmcli.log"
+  rm -f "$NET_STATE_DIR/first_up_failed"
+  printf 'fallback-secret\n' | TEST_FAIL_FIRST_UP=1 TEST_FIRST_UP_ERROR="$first_error" TEST_SLEEP_DOWN=4 wifi_cli connect MixedAuth --password-stdin >/dev/null
 python3 - "$NET_STATE_DIR/nmcli.log" <<'PY'
 import pathlib, sys
 lines = pathlib.Path(sys.argv[1]).read_text().splitlines()
@@ -1028,7 +1030,9 @@ ups = [i for i, line in enumerate(lines) if "connection up uuid" in line]
 clears = [i for i, line in enumerate(lines) if "802-11-wireless.band " in line and line.endswith("802-11-wireless.band ")]
 assert len(ups) == 2 and any(ups[0] < i < ups[1] for i in clears), lines
 assert not any("connection delete" in line for line in lines), lines
+assert any("connection.autoconnect yes" in line for line in lines), lines
 PY
+done
 : >"$NET_STATE_DIR/nmcli.log"
 status=0
 printf 'fallback-secret\n' | TEST_FAIL_ALL_APS=1 TEST_SLEEP_DOWN=4 wifi_cli connect MixedAuth --password-stdin >/dev/null 2>&1 || status=$?

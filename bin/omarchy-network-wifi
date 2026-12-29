@@ -685,9 +685,11 @@ def activate_with_band_preference(con_uuid: str, target_iface: str, band: str) -
         run_cmd(up_cmd, check=True, timeout=30)
     except RuntimeError as exc:
         error = str(exc).lower()
-        if band == "auto" or "secrets were required" in error or "authentication failed" in error:
+        if band == "auto" or "authentication failed" in error:
             raise
         # A cached or weak AP may be unusable; let NetworkManager choose a fallback.
+        # "Secrets were required" can also follow a failed association with a
+        # correct PSK, so give it the same single retry before reporting failure.
         try:
             run_cmd(["nmcli", "connection", "down", "uuid", con_uuid], timeout=3)
         except RuntimeError:
