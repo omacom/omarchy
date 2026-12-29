@@ -59,16 +59,14 @@ func ollamaBalanceLimits(payload any) []map[string]any {
 	return out
 }
 
-func ollamaPurchasedBalance(payload any) map[string]any {
-	purchased, ok := Obj(payload)["purchased"].(map[string]any)
-	if !ok {
-		return nil
+func ollamaBalance(payload any) ([]map[string]any, map[string]any) {
+	limits := ollamaBalanceLimits(payload)
+	rem, ok := strictFloat(Obj(Obj(payload)["purchased"])["balance_usd"])
+	// Hide empty purchased credits alongside plan limits, but keep zero when it's the only reading.
+	if !ok || rem < 0 || (rem == 0 && len(limits) > 0) {
+		return limits, nil
 	}
-	rem, ok := strictFloat(purchased["balance_usd"])
-	if !ok || rem <= 0 {
-		return nil
-	}
-	return map[string]any{"remaining": rem, "funded": 0.0, "spent": 0.0, "currency": "USD", "estimated": false}
+	return limits, map[string]any{"remaining": rem, "funded": 0.0, "spent": 0.0, "currency": "USD", "estimated": false}
 }
 
 func ollamaProbePlan(key string) (string, bool) {
@@ -185,7 +183,7 @@ func collectOllama(opts CollectOptions) map[string]any {
 				"Ollama's balance endpoint returned an invalid answer. Local stats are still shown.",
 			)
 			keepStale(authErr)
-		} else if out, bal := ollamaBalanceLimits(raw), ollamaPurchasedBalance(raw); len(out) == 0 && bal == nil {
+		} else if out, bal := ollamaBalance(raw); len(out) == 0 && bal == nil {
 			authHelp = "Ollama's balance endpoint returned no limits. Local stats are still shown."
 			keepStale(false)
 		} else {
