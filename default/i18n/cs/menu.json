@@ -1434,7 +1434,7 @@
     "label": "Vypnout agenta gcr"
   },
   "appearance.voice-effect": {
-    "label": "Efekt Omavoice"
+    "label": "Efekt Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonické stuhy"
@@ -1443,7 +1443,7 @@
     "label": "Halo zatmění"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Výchozí hlas"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "Disk se odemkne jen v tomto počítači pomocí bezpečnostního čipu TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Mozek Omavoice"
+    "label": "Mozek Omi"
   },
   "setup.default.voice.install": {
     "label": "Instalovat"
@@ -1727,5 +1727,8 @@
   },
   "remove.dictation.dictate": {
     "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Více"
   }
 }

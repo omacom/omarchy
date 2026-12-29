@@ -1,21 +1,21 @@
 # Flýtilyklar
 
-Þetta er yfirlitið yfir alla flýtilykla sem Omarchy setur upp. Þú þarft ekki að læra það utanbókar: `Super + K` sýnir alla helstu flýtilykla á skjánum (`Super + Alt + K` fyrir Tmux-flýtilyklana og `Super + Ctrl + K` fyrir Herdr-flýtilyklana). Ef þú ert rétt að byrja skaltu fyrst lesa [gluggar og vinnusvæði](08-navigation.md).
+Þetta er yfirlit yfir alla flýtilykla sem Omarchy setur upp. Þú þarft ekki að læra þá utanbókar: `Super + K` sýnir alla helstu flýtilyklana á skjánum (`Super + Alt + K` fyrir Tmux-lyklana og `Super + Ctrl + K` fyrir Herdr-lyklana). Ef þú ert rétt að byrja skaltu fyrst lesa [gluggar og vinnusvæði](08-navigation.md).
 
-Super er Windows-takkinn á PC-lyklaborði og Command á Mac-lyklaborði.
+Super er Windows-lykillinn á PC-lyklaborði og Command á Mac-lyklaborði.
 
 ## Hvernig flýtilyklar eru skipulagðir
 
-Sérhver flýtilykill situr á plani, sem breytitakkar hans ákvarða, og hvert plan hefur eitt hlutverk. Það heldur flýtilyklunum aðgreindum og það þýðir að þú getur yfirleitt giskað á hvar eitthvað býr.
+Hver flýtilykill er á plani, ákveðið af breytilyklum hans, og hvert plan hefur eitt hlutverk. Það heldur flýtilyklunum frá því að renna saman, og það þýðir að þú getur yfirleitt giskað á hvar eitthvað er.
 
-| Plan | Það sem býr þar | Dæmi |
+| Plan | Hvað er þar | Dæmi |
 | --- | --- | --- |
 | `Super + key` | Kerfið: gluggar, vinnusvæði, útlit og kjaravalmyndir | `Super + Space` Omarchy-valmynd, `Super + W` loka glugga, `Super + F` fullur skjár |
 | `Super + Shift + key` | Forrit | `Super + Shift + B` vafri, `Super + Shift + E` tölvupóstur, `Super + Shift + N` ritill |
 | `Super + Ctrl + key` | Spjöld og kerfisvalmyndir | `Super + Ctrl + A` hljóð, `Super + Ctrl + N` net, `Super + Ctrl + C` upptökuvalmynd |
-| `Super + Ctrl + Alt + key` | Flýtivirkni og tilkynningar | `Super + Ctrl + Alt + T` sýna tíma, `Super + Ctrl + Alt + B` rafhlaða, `Super + Ctrl + Alt + C` skjámynd |
+| `Super + Ctrl + Alt + key` | Flýtivirkni og tilkynningar | `Super + Ctrl + Alt + T` sýna klukku, `Super + Ctrl + Alt + B` rafhlaða, `Super + Ctrl + Alt + C` skjámynd |
 
-Að bæta `Alt` við flýtilykil gefur þér afbrigði af sama hlutnum, aldrei eitthvað óskylt:
+Að bæta `Alt` við flýtilykil gefur þér afbrigði af sama hlut, aldrei eitthvað óskylt:
 
 - `Super + Shift + B` opnar vafrann; `Super + Shift + Alt + B` opnar einkaglugga
 - `Super + Shift + E` opnar tölvupóst; `Super + Shift + Alt + E` byrjar nýjan
@@ -24,13 +24,13 @@ Að bæta `Alt` við flýtilykil gefur þér afbrigði af sama hlutnum, aldrei e
 
 Þegar þú bætir við flýtilykli:
 
-1. Veldu planið út frá því sem hann gerir, veldu síðan takkann.
-2. Ekki færa núverandi flýtilykil til að búa til pláss. Finndu lausan takka á rétta planinu.
-3. Notaðu `Alt` aðeins fyrir afbrigði af flýtilyklinum án hans.
+1. Veldu planið út frá því hvað það gerir, veldu síðan lykilinn.
+2. Ekki færa núverandi flýtilykil til að búa til pláss. Finndu lausan lykil á rétta planinu.
+3. Notaðu `Alt` aðeins fyrir afbrigði af flýtilyklinum án þess.
 
-Nokkrir flýtilyklar brjóta þessar reglur vegna þess að þeir eru þægilegir. `Shift` með ör eða `Tab` færir eða snýr við í stað þess að opna forrit, og `Print`, miðlunartakkarnir, `Alt + Tab` og `Ctrl + Alt + Del` virka eins og þeir gera alls staðar annars staðar. Þeir eru undantekningar, ekki mynstur til að afrita.
+Nokkrir flýtilyklar brjóta þessar reglur vegna þess að það er þægilegt. `Shift` með ör eða `Tab` færir eða snýr við í stað þess að opna forrit, og `Print`, miðlunarlyklarnir, `Alt + Tab` og `Ctrl + Alt + Del` virka eins og þeir gera alls staðar annars staðar. Þeir eru undantekningar, ekki mynstur til að fylgja.
 
-Ef sjálfgefin stilling hentar þér ekki (segjum að þú viljir `Super + Shift + S` fyrir skjámyndir eins og í Windows) skaltu endurbinda hana undir _Uppsetning > Lyklaborð > Lyklabindingar_ í Omarchy-valmyndinni.
+Ef sjálfgefin stilling hentar þér ekki (segjum að þú viljir `Super + Shift + S` fyrir skjámyndir eins og í Windows), skaltu endurbinda hana undir _Setup > Keyboard > Keybindings_ í Omarchy-valmyndinni.
 
 ## Leiðsögn
 
@@ -41,61 +41,61 @@ Sjá [gluggar og vinnusvæði](08-navigation.md) fyrir yfirferð yfir þessa.
 | Flýtilykill | Virkni |
 | --- | --- |
 | `Super + Space` | Omarchy-valmynd (forrit og allt annað) |
-| `Super + Alt + Space` | Forritarist |
-| `Super + D` | Byrja eða hætta að tala við Omavoice (segðu "stop" til að ljúka) |
-| `Super + Escape` | Kerfisvalmynd (sofna í bið, endurræsa o.s.frv.) |
+| `Super + Alt + Space` | Forritayfirlit |
+| `Super + D` | Byrja eða hætta að tala við Omi (segðu „stop“ til að ljúka) |
+| `Super + Escape` | Kerfisvalmynd (sofna, endurræsa o.s.frv.) |
 | `Super + Ctrl + L` | Læsa tölvu |
 | `Super + K` | Sýna alla flýtilykla |
 | `Super + Alt + K` | Sýna tmux-flýtilykla |
 | `Super + Ctrl + K` | Sýna herdr-flýtilykla |
-| `Super + I` | Skipta um inntakstungumál (með fleiri en einu útliti eða inntaksaðferð) |
-| `Super + Shift + I` | Skipta inntakstungumáli til baka |
+| `Super + I` | Skipta um inntakstungumál (þegar fleiri en eitt útlit eða inntaksaðferð er til staðar) |
+| `Super + Shift + I` | Skipta aftur um inntakstungumál |
 
 ### Gluggar og fókus
 
 | Flýtilykill | Virkni |
 | --- | --- |
-| `Super + W` eða `Super + Q` | Loka glugga |
+| `Super + W` or `Super + Q` | Loka glugga |
 | `Ctrl + Alt + Del` | Loka öllum gluggum |
-| `Super + M` | Lágmarka glugga í bryggjuna |
-| `Super + T` | Víxla glugga á milli flísa/svifandi |
-| `Super + J` | Víxla stöðu glugga (lárétt/lóðrétt) |
-| `Super + O` | Víxla því að gluggi skjótist út í klístraðan og svifandi |
+| `Super + M` | Lágmarka glugga í dokkinn |
+| `Super + T` | Skipta glugga á milli flísa/fljótandi |
+| `Super + J` | Skipta um stöðu glugga (lárétt/lóðrétt) |
+| `Super + O` | Skipta glugga yfir í klístraðan og fljótandi ham |
 | `Super + F` | Fara á fullan skjá |
 | `Super + Alt + F` | Fara í fulla breidd |
-| `Super + Ctrl + F` | Fara á fullan skjá innan í glugga |
-| `Super + Arrow` | Færa fókus á glugga í átt örvarinnar, fara yfir á skjáinn á þeirri hlið við jaðar skjásins |
-| `Super + Shift + Arrow` | Víxla glugga við annan í átt örvarinnar, þar á meðal einn á skjánum á þeirri hlið |
+| `Super + Ctrl + F` | Fara á fullan skjá inni í glugga |
+| `Super + Arrow` | Færa fókus á glugga í átt örvarinnar og fara yfir á skjáinn þeim megin við jaðar skjásins |
+| `Super + Shift + Arrow` | Skipta glugga við annan í átt örvarinnar, þar með talinn glugga á skjánum þeim megin |
 | `Super + Left Mouse` | Draga glugga um |
 | `Super + Right Mouse` | Breyta stærð glugga |
 | `Alt + Tab` | Fara áfram í gegnum glugga á virka vinnusvæðinu |
-| `Alt + Shift + Tab` | Fara afturábak í gegnum glugga á virka vinnusvæðinu |
+| `Alt + Shift + Tab` | Fara aftur á bak í gegnum glugga á virka vinnusvæðinu |
 
 ### Útlit
 
 | Flýtilykill | Virkni |
 | --- | --- |
-| `Super + L` | Fara í gegnum dwindle-, svifandi- og rúllandi útlitin |
+| `Super + L` | Fara í gegnum útlitin dwindle, floating og scrolling |
 | `Super + Alt + L` | Fara í gegnum útlitin í öfugri röð |
 
 ### Vinnusvæði
 
 | Flýtilykill | Virkni |
 | --- | --- |
-| `Super + 1…9/0` | Hoppa á ákveðið vinnusvæði (0 er 10) á skjánum með fókus |
-| `Super + Tab` | Hoppa á næsta vinnusvæði á skjánum með fókus |
-| `Super + Shift + Tab` | Hoppa á fyrra vinnusvæði á skjánum með fókus |
-| `Super + Ctrl + Tab` | Hoppa á fyrra vinnusvæði á skjánum með fókus |
-| `Super + Shift + 1…9/0` | Færa glugga á vinnusvæði á skjánum með fókus |
-| `Super + Shift + Alt + 1…9/0` | Færa glugga á vinnusvæði á skjánum með fókus án þess að fylgja á eftir |
-| `Super + Scroll Wheel` | Skruna í gegnum vinnusvæði á skjánum með fókus |
-| `Super + S` | Víxla fullum skyndivistun |
-| `Super + Alt + S` | Færa glugga á fullan skyndivistun |
-| `Super + U` | Sýna eða fela vinnusvæði umboðsmanna, þar sem umboðsmenn vinna þar sem þeir eru ekki í veginum |
-| `Super + the key above Tab` (grafartakki á bandarískum útlitum) | Víxla Quake-stjórnborði |
-| `Super + Shift + the key above Tab` (grafartakki á bandarískum útlitum) | Færa glugga á Quake-stjórnborð |
+| `Super + 1…9/0` | Hoppa á tiltekið vinnusvæði (0 er 10) á skjánum sem er í fókus |
+| `Super + Tab` | Hoppa á næsta vinnusvæði á skjánum sem er í fókus |
+| `Super + Shift + Tab` | Hoppa á fyrra vinnusvæði á skjánum sem er í fókus |
+| `Super + Ctrl + Tab` | Hoppa á fyrra vinnusvæði á skjánum sem er í fókus |
+| `Super + Shift + 1…9/0` | Færa glugga á vinnusvæði á skjánum sem er í fókus |
+| `Super + Shift + Alt + 1…9/0` | Færa glugga á vinnusvæði á skjánum sem er í fókus án þess að fylgja eftir |
+| `Super + Scroll Wheel` | Skruna í gegnum vinnusvæði á skjánum sem er í fókus |
+| `Super + S` | Kveikja/slökkva á fullu kladdasvæði |
+| `Super + Alt + S` | Færa glugga á fullt kladdasvæði |
+| `Super + U` | Sýna eða fela vinnusvæði umboðsmanna, þar sem umboðsmenn vinna án þess að vera fyrir þér |
+| `Super + the key above Tab` (grave on US layouts) | Kveikja/slökkva á Quake-stjórnborði |
+| `Super + Shift + the key above Tab` (grave on US layouts) | Færa glugga á Quake-stjórnborð |
 
-Á snertiborði skipta þriggja og fjögurra fingra strjúkingar um vinnusvæði, færa glugga og opna valmyndina og Quake-stjórnborðið; sjá [lyklaborð, mús og snertiborð](35-keyboard-mouse-trackpad.md) fyrir bendingarnar.
+Á snertifleti skipta þriggja og fjögurra fingra strjúkingar um vinnusvæði, færa glugga og opna valmyndina og Quake-stjórnborðið; sjá [lyklaborð, mús og snertiflötur](35-keyboard-mouse-trackpad.md) fyrir látbragðið.
 
 ### Skjáir og aðdráttur
 
@@ -103,12 +103,12 @@ Sjá [gluggar og vinnusvæði](08-navigation.md) fyrir yfirferð yfir þessa.
 | --- | --- |
 | `Super + Shift + Ctrl + Arrows` | Færa glugga á skjáinn í þá átt |
 | `Super + Shift + Alt + Arrows` | Færa vinnusvæði á skjáinn í þá átt |
-| `Ctrl + Alt + Tab`| Fara áfram í gegnum skjái með fókus |
-| `Ctrl + Alt + Shift + Tab`| Fara afturábak í gegnum skjái með fókus |
-| `Super + /` | Stíga áfram í gegnum kvörðunarmöguleika skjás |
-| `Super + Alt + /` | Stíga afturábak í gegnum kvörðunarmöguleika skjás |
-| `Super + Ctrl + Z` | Auka aðdrátt á skjá (endurtaktu fyrir meiri aðdrátt) |
-| `Super + Ctrl + Alt + Z` | Minnka aðdrátt af skjá alveg |
+| `Ctrl + Alt + Tab`| Fara áfram með fókus í gegnum skjái |
+| `Ctrl + Alt + Shift + Tab`| Fara aftur á bak með fókus í gegnum skjái |
+| `Super + /` | Fara áfram í gegnum kvörðunarmöguleika skjás |
+| `Super + Alt + /` | Fara aftur á bak í gegnum kvörðunarmöguleika skjás |
+| `Super + Ctrl + Z` | Auka aðdrátt á skjá (endurtaka fyrir meiri aðdrátt) |
+| `Super + Ctrl + Alt + Z` | Draga aðdrátt alveg út af skjá |
 
 ### Að breyta stærð glugga
 
@@ -123,20 +123,20 @@ Sjá [gluggar og vinnusvæði](08-navigation.md) fyrir yfirferð yfir þessa.
 | `Super + Alt + Home` | Vista breidd glugga |
 | `Super + Home` | Endurheimta vistaða breidd glugga |
 
-Stærðarbreyting notar tvo takkana hægra megin við 0, hvað sem lyklaborðið þitt prentar á þá: `-` og `=` á bandarískum lyklaborðum, `+` og `´` á dönskum og sænskum, `+` og `\` á norsku, `ß` og `´` á þýsku, `'` og `¡` á spænsku og `-` og `^` á japönsku (JIS). `Super + K` sýnir þá eins og lyklaborðið þitt prentar þá. Á JIS er `Super + ^` það sama og `Super + Equal`, á meðan `Super + Shift + -` (sem slær inn `=`) er `Super + Shift + Minus`. Kvörðun skjás og lykilorðastjórinn nota `/`; á útlitum sem slá aðeins inn `/` með Shift, eins og flest evrópsk gera, nota þeir í staðinn takkann vinstra megin við hægri Shift (`-` á dönsku og þýsku).
+Stærðarbreyting notar tvo lyklana hægra megin við 0, hvað sem lyklaborðið þitt prentar á þá: `-` og `=` á bandarískum lyklaborðum, `+` og `´` á dönskum og sænskum, `+` og `\` á norskum, `ß` og `´` á þýskum, `'` og `¡` á spænskum og `-` og `^` á japönskum (JIS). `Super + K` listar þá eins og lyklaborðið þitt prentar þá. Á JIS er `Super + ^` sama og `Super + Equal`, en `Super + Shift + -` (sem skrifar `=`) er `Super + Shift + Minus`. Kvörðun skjás og lykilorðastjórinn nota `/`; á útlitum sem skrifa `/` aðeins með Shift, eins og flest evrópsk gera, nota þau lykilinn vinstra megin við hægri Shift í staðinn (`-` á dönsku og þýsku).
 
 ### Gluggahópar
 
 | Flýtilykill | Virkni |
 | --- | --- |
-| `Super + G` | Víxla hópun glugga |
-| `Super + Alt + G` | Færa glugga úr hópun |
+| `Super + G` | Kveikja/slökkva á gluggahópun |
+| `Super + Alt + G` | Færa glugga út úr hópun |
 | `Super + Alt + Tab` | Fara á milli glugga í hópun |
-| `Super + Alt + Shift + Tab` | Fara afturábak á milli glugga í hópun |
+| `Super + Alt + Shift + Tab` | Fara aftur á bak á milli glugga í hópun |
 | `Super + Alt + Scroll Wheel` | Fara á milli glugga í hópun |
-| `Super + Alt + 1/2/3/4/5` | Hoppa á ákveðinn glugga í hópun |
-| `Super + Alt + Arrow` | Færa glugga inn í hópun í átt örvarinnar, þar á meðal einn á skjánum á þeirri hlið |
-| `Super + Ctrl + Left/Right` | Fara á milli glugga innan í flísahópi |
+| `Super + Alt + 1/2/3/4/5` | Hoppa á tiltekinn glugga í hópun |
+| `Super + Alt + Arrow` | Færa glugga inn í hópun í átt örvarinnar, þar með talinn glugga á skjánum þeim megin |
+| `Super + Ctrl + Left/Right` | Fara á milli glugga inni í flísahópi |
 
 ## Kerfisstýringar
 
@@ -144,22 +144,22 @@ Stærðarbreyting notar tvo takkana hægra megin við 0, hvað sem lyklaborðið
 | ----------------------- | --------------------- |
 | `Super + Ctrl + A`           | Hljóðspjald    |
 | `Super + Ctrl + B`           | Bluetooth-spjald    |
-| `Super + Ctrl + N`           | Wifi-/netspjald    |
+| `Super + Ctrl + N`           | Wifi/netspjald    |
 | `Super + Ctrl + D`           | Skjáspjald    |
 | `Super + Ctrl + P`           | Orkuspjald    |
 | `Super + Ctrl + X`           | Umboðsmannaspjald    |
 | `Super + Ctrl + Alt + D`           | Dagatalsspjald    |
-| `Super + Ctrl + Alt + E`           | Heimsurtímasspjald    |
-| `Super + Ctrl + 1-9`           | Víxla spjaldi á stikunni eftir stöðu    |
-| `Super + Ctrl + S` | Deilingarvalmynd (í gegnum LocalSend) |
-| `Super + Ctrl + C` | Upptökuvalmynd (skjámynd, upptaka, litaval) |
-| `Super + Ctrl + O` | Víxlavalmynd |
+| `Super + Ctrl + Alt + E`           | Heimsklukkuspjald    |
+| `Super + Ctrl + 1-9`           | Kveikja/slökkva á stikaspjaldi eftir stöðu    |
+| `Super + Ctrl + S` | Deilivalmynd (í gegnum LocalSend) |
+| `Super + Ctrl + C` | Upptökuvalmynd (skjámynd, upptaka, litaveljari) |
+| `Super + Ctrl + O` | Skiptivalmynd |
 | `Super + Ctrl + H` | Vélbúnaðarvalmynd |
-| `Super + Ctrl + E` | Emoji-val |
-| `Super + Ctrl + .` | Umkóða miðla |
+| `Super + Ctrl + E` | Emoji-veljari |
+| `Super + Ctrl + .` | Umbreyta miðlum |
 | `Super + Shift + Ctrl + A` | Ræsa sjálfgefna umboðsmanninn þinn |
-| `Power` key | Kerfisvalmynd |
-| `Super + Shift + Copilot` key | Omarchy-valmynd |
+| `Power` lykill | Kerfisvalmynd |
+| `Super + Shift + Copilot` lykill | Omarchy-valmynd |
 
 ## Stillingar
 
@@ -171,11 +171,11 @@ Stærðarbreyting notar tvo takkana hægra megin við 0, hvað sem lyklaborðið
 | `Alt + Volume Up/Down` | Nákvæmar 1% hljóðstyrksbreytingar |
 | `Keyboard Brightness Up/Down` | Baklýsing lyklaborðs bjartari/daufari |
 | `Keyboard Backlight` | Fara í gegnum stig baklýsingar lyklaborðs |
-| `Ctrl + Brightness Up/Down` | Baklýsing lyklaborðs bjartari/daufari, á lyklaborðum án eigin takka |
+| `Ctrl + Brightness Up/Down` | Baklýsing lyklaborðs bjartari/daufari, á lyklaborðum án eigin lykla |
 | `Mic Mute` | Þagga hljóðnemann |
 | `Shift + Mute` | Skipta um hljóðúttak |
-| `Touchpad Toggle` | Kveikja eða slökkva á snertiborðinu |
-| `Display` key | Fara í gegnum útlit vinnusvæðis |
+| `Touchpad Toggle` | Kveikja eða slökkva á snertifletinum |
+| `Display` lykill | Fara í gegnum útlit vinnusvæðis |
 | `Alt + Play` | Næsta lag |
 | `Alt + Shift + Play` | Fyrra lag |
 
@@ -186,38 +186,38 @@ Stærðarbreyting notar tvo takkana hægra megin við 0, hvað sem lyklaborðið
 | `Super + Return`           | Útstöð    |
 | `Super + Alt + Return` | Tmux-útstöð |
 | `Super + Ctrl + Return` | Herdr (umboðsmannastjóri) |
-| `Super + Shift + Return` eða `Super + Shift + B`  | Vafri    |
-| `Super + Shift + Alt + B`           | Vafri (einka/huliðs)    |
+| `Super + Shift + Return` or `Super + Shift + B`  | Vafri    |
+| `Super + Shift + Alt + B`           | Vafri (einka/incognito)    |
 | `Super + Shift + F`           | Skráarstjóri    |
 | `Super + Shift + Alt + F`           | Skráarstjóri í cwd útstöðvarinnar    |
 | `Super + Shift + M`           | Tónlist (Spotify)    |
 | `Super + Shift + Alt + M`           | Tónlist (cliamp)    |
 | `Super + Shift + /`           | Lykilorðastjóri (1password)    |
-| `Super + Shift + Q` eða `Calculator` key  | Reiknivél (Omacalc)    |
-| `Super + Shift + D`           | Docker (lazydocker, þegar það hefur verið sett upp)    |
+| `Super + Shift + Q` or `Calculator` lykill  | Reiknivél (Omacalc)    |
+| `Super + Shift + D`           | Docker (lazydocker, þegar það er sett upp)    |
 | `Super + Shift + T`           | Virkni (btop)    |
 | `Super + Shift + N`           | Ritill (Plain, eða sjálfgefni ritillinn sem þú valdir)  |
 | `Super + Shift + C`           | Dagatal ([HEY](https://hey.com/))  |
 | `Super + Shift + E`           | Tölvupóstur ([HEY](https://hey.com/))  |
 | `Super + Shift + Alt + E`           | Nýr tölvupóstur ([HEY](https://hey.com/))  |
-| `Super + Shift + A`           | Gervigreind (ChatGPT)  |
-| `Super + Shift + Alt + A`           | Gervigreind (Grok)  |
-| `Super + Shift + G`           | Skilaboðaforrit (Signal)  |
+| `Super + Shift + A`           | AI (ChatGPT)  |
+| `Super + Shift + Alt + A`           | AI (Grok)  |
+| `Super + Shift + G`           | Skilaboð (Signal)  |
 | `Super + Shift + P`           | Google Photos  |
 | `Super + Shift + S`           | Google Maps  |
-| `Super + Shift + Alt + G`           | Skilaboðaforrit (WhatsApp)  |
-| `Super + Shift + Ctrl + G`           | Skilaboðaforrit (Google)  |
+| `Super + Shift + Alt + G`           | Skilaboð (WhatsApp)  |
+| `Super + Shift + Ctrl + G`           | Skilaboð (Google)  |
 | `Super + Shift + O`           | Obsidian  |
 | `Super + Shift + W`           | Ritun (Omawrite)  |
 | `Super + Shift + X`           | X |
-| `Super + Shift + Alt + X`           | X (nýr póstar) |
+| `Super + Shift + Alt + X`           | X (ný færsla) |
 | `Super + Shift + Y`           | YouTube |
 
-Breyttu flýtilyklum eða bættu þeim við undir _Uppsetning > Lyklaborð > Lyklabindingar_.
+Breyttu eða bættu við flýtilyklum undir _Setup > Keyboard > Keybindings_.
 
-Í Kínaútgáfunni fara flýtilyklar fyrir þjónustur sem virka ekki á meginlandi Kína til staðbundinna staðgengla þeirra: `Super + Shift + A` opnar DeepSeek, `Super + Shift + Alt + A` Qwen, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amap og `Super + Shift + X` Weibo. Flýtilyklarnir fyrir Spotify, Signal, HEY, WhatsApp, Google Messages og Google Photos eru skildir eftir óbundnir þar.
+Í Kína-útgáfunni fara flýtilyklarnir fyrir þjónustur sem virka ekki á meginlandi Kína til staðbundinna staðgengla þeirra: `Super + Shift + A` opnar DeepSeek, `Super + Shift + Alt + A` Qwen, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amap og `Super + Shift + X` Weibo. Flýtilyklarnir fyrir Spotify, Signal, HEY, WhatsApp, Google Messages og Google Photos eru skildir eftir óbundnir þar.
 
-## Alhliða klemmuspjald
+## Alhliða klippiborð
 
 | Flýtilykill                  | Virkni              |
 | ----------------------- | --------------------- |
@@ -225,67 +225,67 @@ Breyttu flýtilyklum eða bættu þeim við undir _Uppsetning > Lyklaborð > Lyk
 | `Super + C`           | Afrita    |
 | `Super + X`           | Klippa (ekki í útstöð)    |
 | `Super + V`           | Líma    |
-| `Super + Ctrl + V`           | Klemmuspjaldsstjóri    |
+| `Super + Ctrl + V`           | Klippiborðsstjóri    |
 
-Þessir virka alls staðar, þar á meðal í útstöðinni. Sjá [klemmuspjald](11-unified-clipboard-history.md).
+Þetta virkar alls staðar, líka í útstöðinni. Sjá [klippiborð](11-unified-clipboard-history.md).
 
 ## Upptaka
 
 | Flýtilykill              | Virkni                       |
 | ------------------- | ------------------------------ |
 | `Print Screen`            | Skjámynd                      |
-| `Super + Ctrl + Alt + C`            | Skjámynd (sama mynd, fyrir lyklaborð án Print Screen-takka) |
+| `Super + Ctrl + Alt + C`            | Skjámynd (sama mynd, fyrir lyklaborð án Print Screen-lykils) |
 | `Super + Ctrl + C` | Upptökuvalmynd |
 | `Alt + Print Screen`            | Skjáupptaka                     |
 | `Super + Shift + Ctrl + Alt + C` | Skjáupptaka án hljóðs, sleppir valmyndinni (ýttu aftur til að stöðva) |
-| `Super + Print Screen` | Litaval |
-| `Super + Ctrl + Print Screen` | Textaútdráttur á klemmuspjald |
-| `Super + Alt + [` | Gera yfirlögn vefmyndavélar minni meðan á upptöku stendur |
-| `Super + Alt + ]` | Gera yfirlögn vefmyndavélar stærri meðan á upptöku stendur |
+| `Super + Print Screen` | Litaveljari |
+| `Super + Ctrl + Print Screen` | Textaútdráttur á klippiborð |
+| `Super + Alt + [` | Minnka yfirlag vefmyndavélar meðan á upptöku stendur |
+| `Super + Alt + ]` | Stækka yfirlag vefmyndavélar meðan á upptöku stendur |
 | `Alt + Shift + L` | Afrita núverandi URL úr vefforriti eða vafra |
 | `Alt + Shift + D` | Sækja myndbandið á núverandi síðu í `~/Videos` |
-| `Alt + Space` | Byrja/stöðva innlestur (krefst _Uppsetning > Sjálfgefið > Innlestur_) |
-| `Right Alt` | Haltu inni til að lesa inn (krefst _Uppsetning > Sjálfgefið > Innlestur_) |
+| `Alt + Space` | Byrja/stöðva innlestur (krefst _Setup > Defaults > Dictation_) |
+| `Right Alt` | Halda inni til að lesa inn (krefst _Setup > Defaults > Dictation_) |
 
-Með skjáupptökum spyr flýtilykillinn fyrst hvaða hljóð þú vilt, byrjar síðan upptöku. Ýttu á hann aftur til að stöðva. Sjá [skjámyndir og upptaka](14-screenshots-recording.md) fyrir nánari upplýsingar.
+Með skjáupptökum spyr flýtilykillinn fyrst hvaða hljóð þú vilt, byrjar síðan upptökuna. Ýttu á hann aftur til að stöðva. Sjá [skjámyndir og upptaka](14-screenshots-recording.md) fyrir nánari upplýsingar.
 
-Allir upptökumöguleikar eru líka aðgengilegir undir _Kveikja > Upptaka_ í Omarchy-valmyndinni (`Super + Space`).
+Allir upptökumöguleikar eru líka aðgengilegir undir _Trigger > Capture_ í Omarchy-valmyndinni (`Super + Space`).
 
 ## Tilkynningar
 
 | Flýtilykill                  | Virkni              |
 | ----------------------- | --------------------- |
-| `Super + ,` | Bregðast við nýjustu tilkynningu: opna hana eða ýta á eina hnappinn hennar, velja úr valkostum hennar eða vísa henni frá þegar hún hefur enga  |
-| `Super + Shift + ,` | Vísa öllum tilkynningum frá |
-| `Super + Ctrl + ,` | Stýra tilkynningum með lyklaborðinu  |
-| `Super + Alt + ,` | Vísa nýjustu tilkynningu frá  |
+| `Super + ,` | Bregðast við nýjustu tilkynningu: opna hana eða ýta á eina hnappinn hennar, velja úr valkostum hennar eða loka henni þegar hún hefur enga  |
+| `Super + Shift + ,` | Loka öllum tilkynningum |
+| `Super + Ctrl + ,` | Stjórna tilkynningum með lyklaborðinu  |
+| `Super + Alt + ,` | Loka nýjustu tilkynningu  |
 | `Super + Shift + Alt + ,` | Opna tilkynningasögu  |
-| `Super + Ctrl + Alt + ,` | Víxla þöggun tilkynninga  |
+| `Super + Ctrl + Alt + ,` | Kveikja/slökkva á þöggun tilkynninga  |
 
 ## Stíll
 
 | Flýtilykill                  | Virkni              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + T` | Velja nýtt þema (einnig `Super + Ctrl + Shift + Space`) |
-| `Super + Ctrl + W` | Velja bakgrunn þema (einnig `Super + Ctrl + Space`) |
-| `Super + Backspace` | Víxla gagnsæi á glugga |
-| `Super + Ctrl + Backspace` | Víxla ferningslaga hlutfalli fyrir einn glugga |
+| `Super + Ctrl + T` | Velja nýtt þema (líka `Super + Ctrl + Shift + Space`) |
+| `Super + Ctrl + W` | Velja bakgrunn þema (líka `Super + Ctrl + Space`) |
+| `Super + Backspace` | Kveikja/slökkva á gegnsæi glugga |
+| `Super + Ctrl + Backspace` | Kveikja/slökkva á ferköntuðu hlutfalli fyrir einn glugga |
 
-Bættu við þínum eigin bakgrunnsmyndum með _Útlit > Bakgrunnur > Setja upp_ í Omarchy-valmyndinni.
+Bættu við þínum eigin bakgrunnsmyndum með _Appearance > Background > Install_ í Omarchy-valmyndinni.
 
-Allir stílmöguleikar eru líka aðgengilegir undir _Útlit_ í Omarchy-valmyndinni (`Super + Space`).
+Allir stílmöguleikar eru líka aðgengilegir undir _Appearance_ í Omarchy-valmyndinni (`Super + Space`).
 
-## Víxlar
+## Skiptar
 
 | Flýtilykill                  | Virkni              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + I` | Víxla læsingu í aðgerðaleysi |
-| `Super + Ctrl + Delete` | Víxla skjá fartölvu kveikt/slökkt |
-| `Super + Ctrl + Alt + Delete` | Víxla speglun á skjá fartölvu |
-| `Super + Shift + Space` | Víxla efstu stikunni  |
-| `Shift + Play` | Skipta yfir í næsta miðlunargjafa |
-| `Super + Shift + Backspace` | Víxla bilum á milli glugga |
-| `Super + Ctrl + Alt + F` | Víxla fullum skjá skjáborðs (efsta stika + bil á milli glugga) |
+| `Super + Ctrl + I` | Kveikja/slökkva á læsingu í aðgerðaleysi |
+| `Super + Ctrl + Delete` | Kveikja/slökkva á skjá fartölvu |
+| `Super + Ctrl + Alt + Delete` | Kveikja/slökkva á speglun skjás fartölvu |
+| `Super + Shift + Space` | Kveikja/slökkva á efstu stikunni  |
+| `Shift + Play` | Skipta yfir í næsta miðlagjafa |
+| `Super + Shift + Backspace` | Kveikja/slökkva á bilum milli glugga |
+| `Super + Ctrl + Alt + F` | Kveikja/slökkva á fullskjásborði (efsta stika + bil milli glugga) |
 
 ## Áminningar
 
@@ -295,31 +295,31 @@ Allir stílmöguleikar eru líka aðgengilegir undir _Útlit_ í Omarchy-valmynd
 | `Super + Ctrl + Alt + R` | Sjá allar áminningar  |
 | `Super + Ctrl + Shift + R` | Hreinsa allar áminningar  |
 
-## Tilkynningar
+## Stuttar tilkynningar
 
 | Flýtilykill                  | Virkni              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + Alt + T` | Sýna tíma sem tilkynningu  |
+| `Super + Ctrl + Alt + T` | Sýna klukkuna sem tilkynningu  |
 | `Super + Ctrl + Alt + B` | Sýna rafhlöðu sem tilkynningu  |
-| `Super + Ctrl + Alt + W` | Víxla veðri sem tilkynningu  |
+| `Super + Ctrl + Alt + W` | Kveikja/slökkva á veðri sem tilkynningu  |
 
 ## Tmux
 
-Flestir Tmux-flýtilyklar byrja á forskeytistakkanum: ýttu á hann, slepptu og ýttu síðan á næsta takka. Forskeytið er `Ctrl + Space` (`Ctrl + B` virkar líka). Þú getur breytt þessum flýtilyklum í `~/.config/tmux/tmux.conf`. Sjá [útstöð](25-terminal.md#tmux) fyrir hvað Tmux er.
+Flestir Tmux-flýtilyklar byrja á forskeytislyklinum: ýttu á hann, slepptu og ýttu síðan á næsta lykil. Forskeytið er `Ctrl + Space` (`Ctrl + B` virkar líka). Þú getur breytt þessum flýtilyklum í `~/.config/tmux/tmux.conf`. Sjá [útstöð](25-terminal.md#tmux) fyrir hvað Tmux er.
 
-### Spjöld
+### Rúður
 
 | Flýtilykill                  | Virkni              |
 | ----------------------- | --------------------- |
-| `Prefix + v` | Skipta spjaldi við hliðina (lóðrétt) |
-| `Prefix + h` | Skipta spjaldi fyrir neðan (lárétt) |
-| `Prefix + x` | Drepa spjald |
-| `Prefix + z` | Víxla aðdrætti spjalds (fullur skjár) |
-| `Alt + Return` | Skipta spjaldi fyrir neðan (ekkert forskeyti) |
-| `Alt + Shift + Return` | Skipta spjaldi við hliðina (ekkert forskeyti) |
-| `Alt + Escape` | Drepa spjald (ekkert forskeyti) |
-| `Ctrl + Alt + Arrows` | Fara á milli spjalda |
-| `Ctrl + Alt + Shift + Arrows` | Breyta stærð spjalda |
+| `Prefix + v` | Skipta rúðu við hliðina (lóðrétt) |
+| `Prefix + h` | Skipta rúðu fyrir neðan (lárétt) |
+| `Prefix + x` | Drepa rúðu |
+| `Prefix + z` | Kveikja/slökkva á aðdrætti rúðu (fullur skjár) |
+| `Alt + Return` | Skipta rúðu fyrir neðan (án forskeytis) |
+| `Alt + Shift + Return` | Skipta rúðu við hliðina (án forskeytis) |
+| `Alt + Escape` | Drepa rúðu (án forskeytis) |
+| `Ctrl + Alt + Arrows` | Fara á milli rúða |
+| `Ctrl + Alt + Shift + Arrows` | Breyta stærð rúða |
 
 ### Gluggar
 
@@ -328,7 +328,7 @@ Flestir Tmux-flýtilyklar byrja á forskeytistakkanum: ýttu á hann, slepptu og
 | `Prefix + c` | Nýr gluggi |
 | `Prefix + k` | Drepa glugga |
 | `Prefix + r` | Endurnefna glugga |
-| `Alt + 1-9` | Fara á ákveðinn glugga |
+| `Alt + 1-9` | Fara á tiltekinn glugga |
 | `Alt + Arrow Left/Right` | Fara á milli glugga |
 | `Alt + Shift + Arrow Left/Right` | Færa glugga til vinstri/hægri |
 
@@ -345,7 +345,7 @@ Flestir Tmux-flýtilyklar byrja á forskeytistakkanum: ýttu á hann, slepptu og
 | `Prefix + s` | Lista lotur |
 | `Prefix + d` | Aftengjast lotu |
 
-### Afritunarhamur (í vi-stíl)
+### Afritunarhamur (vi-stíll)
 
 | Flýtilykill                  | Virkni              |
 | ----------------------- | --------------------- |
@@ -359,7 +359,7 @@ Flestir Tmux-flýtilyklar byrja á forskeytistakkanum: ýttu á hann, slepptu og
 | ----------------------- | --------------------- |
 | `Prefix + q` | Endurhlaða stillingum |
 | `Prefix + ?` | Sýna Tmux-flýtilykla |
-| `Prefix + :` | Skipanahvetning |
+| `Prefix + :` | Skipanalína |
 
 ### Tmux-útlitsföll
 
@@ -367,14 +367,14 @@ Flestir Tmux-flýtilyklar byrja á forskeytistakkanum: ýttu á hann, slepptu og
 
 | Skipun | Virkni |
 | ------- | -------- |
-| `tdl <ai> [<second_ai>]` | Búa til þróunarútlit með ritli, gervigreind og útstöð |
-| `tdlm <ai> [<second_ai>]` | Búa til þróunarútlit á hverja undirmöppu |
-| `tds` | Búa til þróunarferning með ritli, mismunavaktara, útstöð og opencode |
-| `tsl <count> <command>` | Búa til útlit með mörgum spjöldum sem sveimur |
+| `tdl <ai> [<second_ai>]` | Búa til þróunarútlit með ritli, AI og útstöð |
+| `tdlm <ai> [<second_ai>]` | Búa til þróunarútlit fyrir hverja undirmöppu |
+| `tds` | Búa til þróunarferning með ritli, diff-vaktara, útstöð og opencode |
+| `tsl <count> <command>` | Búa til fjölrúðu sveimútlit |
 
 ## Ghostty-útstöð
 
-Ghostty er ein af [útstöðvunum](25-terminal.md) sem þú getur sett upp með _Setja upp > Útstöð_ í Omarchy-valmyndinni.
+Ghostty er ein af [útstöðvunum](25-terminal.md) sem þú getur sett upp með _Install > Terminal_ í Omarchy-valmyndinni.
 
 | Flýtilykill                  | Virkni              |
 | ----------------------- | --------------------- |
@@ -385,8 +385,8 @@ Ghostty er ein af [útstöðvunum](25-terminal.md) sem þú getur sett upp með 
 | `Super + Ctrl + Shift + Alt + Arrows` | Breyta stærð skiptingar um 100 línur |
 | `Ctrl + Shift + T` | Nýr flipi  |
 | `Ctrl + Shift + Arrows` | Fara á milli flipa |
-| `Alt + Numbers` | Fara á ákveðinn flipa |
-| `Shift + Pg Up/Down` | Skruna söguna |
+| `Alt + Numbers` | Fara á tiltekinn flipa |
+| `Shift + Pg Up/Down` | Skruna í gegnum söguna |
 | `Ctrl + Left mouse` | Opna tengil í vafra |
 
 ## Skráarstjóri
@@ -403,18 +403,18 @@ Ghostty er ein af [útstöðvunum](25-terminal.md) sem þú getur sett upp með 
 
 | Flýtilykill                   | Virkni                        |
 | ------------------------ | ------------------------------- |
-| `Space`                    | Sýna skipanavalkosti            |
-| `Space Space`              | Opna skrá með óskýrri leit      |
-| `Space E`                  | Víxla hliðarstiku                  |
+| `Space`                    | Sýna skipunarmöguleika            |
+| `Space Space`              | Opna skrá með loðinni leit      |
+| `Space E`                  | Kveikja/slökkva á hliðarstiku                  |
 | `Space G G`                | Sýna git-stýringar               |
-| `Space S G`                | Leita í innihaldi skráar             |
+| `Space S G`                | Leita í innihaldi skráa             |
 | `Ctrl + W W`               | Hoppa á milli hliðarstiku og ritils |
 | `Ctrl + Left/right arrow`  | Breyta stærð hliðarstiku          |
-| `Shift + H`                      | Fara á vinstri skráarflipa             |
-| `Shift + L`                      | Fara á hægri skráarflipa            |
+| `Shift + H`                      | Fara á skráarflipa til vinstri             |
+| `Shift + L`                      | Fara á skráarflipa til hægri            |
 | `Space B D`                | Loka skráarflipa                  |
 
-### Meðan í hliðarstiku
+### Í hliðarstikunni
 
 | Flýtilykill                   | Virkni                        |
 | ------------------------ | ------------------------------- |
@@ -425,11 +425,11 @@ Ghostty er ein af [útstöðvunum](25-terminal.md) sem þú getur sett upp með 
 | `R`                        | Endurnefna auðkennda skrá/möppu     |
 | `?`                        | Sýna hjálp fyrir allar skipanir      |
 
-[Sjá alla Neovim-flýtilyklana sem LazyVim stillir](https://www.lazyvim.org/keymaps).
+[Sjá alla Neovim-flýtilykla sem LazyVim stillir](https://www.lazyvim.org/keymaps).
 
-## Flýti-emoji
+## Fljótleg Emoji
 
-Þú getur notað `Super + Ctrl + E` til að sýna fullkomið emoji-val sem slær valið þitt beint inn í forritið sem þú ert í, eða þú getur notað þessa flýtiaðgangsmöguleika. Ýttu á `Shift + CapsLock`, slepptu og sláðu síðan inn tvo takkana sem fylgja.
+Þú getur notað `Super + Ctrl + E` til að sýna heildar-emoji-veljara sem skrifar valið þitt beint inn í forritið sem þú ert í, eða þú getur notað þessa flýtivalkosti. Ýttu á `Shift + CapsLock`, slepptu og skrifaðu síðan tvo lyklana sem fylgja.
 
 | Flýtilykill       | EM | Vísbending       |
 | ------------ | -- | ---------- |
@@ -440,11 +440,11 @@ Ghostty er ein af [útstöðvunum](25-terminal.md) sem þú getur sett upp með 
 | `Shift + CapsLock M H` | ❤️ | hjarta      |
 | `Shift + CapsLock M Y` | 👍 | já        |
 | `Shift + CapsLock M N` | 👎 | nei         |
-| `Shift + CapsLock M F` | 🖕 | fuck       |
+| `Shift + CapsLock M F` | 🖕 | fokk       |
 | `Shift + CapsLock M W` | 🤞 | ósk       |
 | `Shift + CapsLock M R` | 🤘 | rokk       |
 | `Shift + CapsLock M K` | 😘 | koss       |
-| `Shift + CapsLock M E` | 🙄 | augnaráll    |
+| `Shift + CapsLock M E` | 🙄 | augnrúlla    |
 | `Shift + CapsLock M I` | 😉 | blikk       |
 | `Shift + CapsLock M P` | 🙏 | biðja |
 | `Shift + CapsLock M D` | 🤤 | slefa      |
@@ -455,9 +455,9 @@ Ghostty er ein af [útstöðvunum](25-terminal.md) sem þú getur sett upp með 
 | `Shift + CapsLock M O` |👌 | ok |
 | `Shift + CapsLock M G` |👋 | kveðja |
 | `Shift + CapsLock M A` |💪 | handleggur |
-| `Shift + CapsLock M B` |🤯 | sprenging |
+| `Shift + CapsLock M B` |🤯 | sprengja |
 
-## Flýtiútfyllingar
+## Fljótlegar útfyllingar
 
 | Flýtilykill       | Útfylling       |
 | ------------ |  ---------- |
@@ -465,4 +465,4 @@ Ghostty er ein af [útstöðvunum](25-terminal.md) sem þú getur sett upp með 
 | `Shift + CapsLock Space N` | Nafnið þitt (eins og það var slegið inn við uppsetningu)  |
 | `Shift + CapsLock Space E` | Netfangið þitt (eins og það var slegið inn við uppsetningu)  |
 
-Þú getur bætt við fleiri af þínum eigin með því að breyta `~/.XCompose` og keyra síðan `omarchy restart xcompose` í útstöðinni til að breytingarnar verði teknar upp.
+Þú getur bætt við fleiri sjálfur með því að breyta `~/.XCompose` og keyra síðan `omarchy restart xcompose` í útstöðinni til að breytingarnar taki gildi.

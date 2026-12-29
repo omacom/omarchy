@@ -1434,7 +1434,7 @@
     "label": "Вимкнути агент gcr"
   },
   "appearance.voice-effect": {
-    "label": "Ефект Omavoice"
+    "label": "Ефект Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Гармонійні стрічки"
@@ -1443,7 +1443,7 @@
     "label": "Ореол затемнення"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Типовий голос"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "Диск відкриватиметься лише на цьому комп'ютері завдяки чипу безпеки TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Мозок Omavoice"
+    "label": "Мозок Omi"
   },
   "setup.default.voice.install": {
     "label": "Встановити"
@@ -1727,5 +1727,8 @@
   },
   "remove.dictation.dictate": {
     "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Ще"
   }
 }

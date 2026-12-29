@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Omareel</title>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M5 2h6v4h-6zM14 2h5v3h-5zM4 3h1v7h-1zM13 3h1v7h-1zM3 4h1v6h-1zM11 4h1v6h-1zM19 4h1v6h-1zM12 5h1v4h-1zM14 5h2v1h-2zM17 5h2v1h-2zM20 5h1v4h-1zM5 6h2v5h-2zM9 6h2v5h-2zM14 6h1v5h-1zM18 6h1v5h-1zM22 6h1v4h-1zM7 8h2v3h-2zM15 8h1v3h-1zM17 8h1v3h-1zM2 9h1v1h-1zM16 9h1v2h-1zM21 9h1v1h-1zM28 9h1v16h-1zM1 10h1v15h-1zM27 10h1v14h-1zM19 11h1v13h-1zM22 11h1v10h-1zM25 11h2v12h-2zM30 11h1v15h-1zM23 12h2v10h-2zM21 15h1v5h-1zM22 22h1v4h-1zM3 23h16v1h-16zM24 23h1v1h-1zM26 24h1v1h-1zM21 25h1v2h-1zM29 25h1v2h-1zM3 26h18v1h-18z"/>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M11 3h1v1h-1zM19 3h1v1h-1zM12 4h1v1h-1zM20 4h1v1h-1zM21 5h1v4h-1zM12 9h1v2h-1zM20 9h1v17h-1zM2 10h3v1h-3zM11 10h1v1h-1zM13 10h1v1h-1zM19 10h1v1h-1zM21 10h1v5h-1zM29 10h1v15h-1zM2 11h1v15h-1zM21 20h1v5h-1zM22 21h1v1h-1zM23 22h2v1h-2zM25 23h2v1h-2zM3 24h17v2h-17zM27 24h1v1h-1zM28 25h1v1h-1z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M16 5h1v4h-1zM7 6h2v2h-2zM15 6h1v2h-1zM17 6h1v2h-1zM3 11h16v1h-16zM3 12h1v11h-1zM9 15h1v1h-1z"/>
+  <path fill="#c0c0c0" stroke="#c0c0c0" stroke-width=".06" d="M4 12h15v2h-15zM4 14h4v2h-4zM14 14h5v2h-5zM4 16h3v7h-3zM15 16h4v7h-4zM7 19h1v4h-1zM14 19h1v4h-1zM8 21h6v2h-6z"/>
+  <path fill="#ff0000" stroke="#ff0000" stroke-width=".06" d="M8 14h6v1h-6zM8 15h1v6h-1zM10 15h4v6h-4zM7 16h1v3h-1zM9 16h1v5h-1zM14 16h1v3h-1z"/>
+</svg>
