@@ -268,6 +268,7 @@ assert "the docs" in joined and len(out) >= 2
 assert sanitize_spoken_text("# Hello **world** `foo`") == "Hello world foo"
 assert sanitize_spoken_text("> It *needs* RAM >= 8 GB, and **2 * 3** is > 5.") == "It needs RAM >= 8 GB, and 2 * 3 is > 5."
 assert sanitize_spoken_text("> * First\n> * Second") == "First Second"
+assert sanitize_spoken_text("* * * *") == ""
 
 # --- Local reflex router: safe allowlisted OS actions only ---
 calls = []
