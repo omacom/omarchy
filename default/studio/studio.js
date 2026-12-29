@@ -31,9 +31,7 @@
 
   const modelsByAgent = new Map();
   let selectedModel = '';
-  let selectedLevel = '';
-  let persistentChat = null;
-  const selectedEffort = () => persistentChat ? 'persistent' : selectedLevel;
+  let selectedEffort = '';
   let preferredModel = BOOT.initialModel
     ? { agent: BOOT.initialAgent || '', model: BOOT.initialModel }
     : null;
@@ -42,63 +40,44 @@
     try { return sessionStorage.getItem(`vibes-model:${agent}`) || ''; } catch { return ''; }
   }
 
-  // Thinking levels are actions in the model picker. Keep the model selected
-  // after choosing a level, and remember the choice only for this model and tab.
-  function selectModel(models, model, effort) {
-    const sel = $('model-select');
-    sel.replaceChildren(...models.map(m => new Option(m.label, m.id)));
-    selectedModel = model;
-    sel.value = model;
-    const efforts = models.find(m => m.id === model)?.efforts || [];
-    const levels = efforts.filter(level => level !== 'persistent');
-    // Persistent overrides the current chat only. Leave the saved level alone.
-    if (effort === 'persistent' && efforts.includes(effort)) {
-      persistentChat = persistentChat ? null : chatOf(activeItem);
-    } else {
-      persistentChat = null;
-      selectedLevel = '';
-      if (!efforts.length) return;
-      const key = `vibes-effort:${selectedAgent}:${model}`;
-      try {
-        if (effort === undefined) effort = sessionStorage.getItem(key);
-        else sessionStorage.setItem(key, effort);
-      } catch {}
-      if (levels.includes(effort)) selectedLevel = effort;
-    }
+  function renderEffortSelect(model) {
+    const sel = $('effort-select');
+    const levels = model?.efforts || [];
+    sel.classList.toggle('hidden', !levels.length);
+    selectedEffort = '';
+    if (!levels.length) return;
 
-    const label = level => {
-      if (!level) return 'Default';
-      if (level === 'persistent') return '∞ Persistent';
-      return level === 'xhigh' ? 'Extra high' : level[0].toUpperCase() + level.slice(1);
-    };
-    const addGroup = title => {
-      const group = document.createElement('optgroup');
-      group.label = title;
-      sel.append(group);
-      return group;
-    };
-    const current = selectedEffort();
-    const choice = level => {
-      const option = new Option(label(level), level);
-      if (level === current) option.setAttribute('aria-current', 'true');
-      return option;
-    };
-    addGroup('Thinking level').append(choice(''), ...levels.map(choice));
-    if (efforts.includes('persistent')) {
-      const toggle = choice('persistent');
-      const hint = document.createElement('small');
-      hint.textContent = persistentChat ? 'Back to ' + label(selectedLevel) : 'Higher usage';
-      toggle.append(hint);
-      addGroup('Long-running work').append(toggle);
+    // Only an explicit override belongs in storage and on the command line.
+    const key = `vibes-effort:${selectedAgent}:${model.id}`;
+    const inherited = model.defaultEffort || '';
+    let saved;
+    try { saved = sessionStorage.getItem(key); } catch {}
+    if (levels.includes(saved) && saved !== inherited) selectedEffort = saved;
+
+    sel.replaceChildren(...levels.map(level => {
+      const label = level === 'xhigh' ? 'Extra high' : level[0].toUpperCase() + level.slice(1);
+      return new Option(label, level);
+    }));
+    if (!inherited) {
+      const placeholder = new Option('Thinking', '');
+      placeholder.hidden = true;
+      sel.prepend(placeholder);
     }
-    if (current) sel.selectedOptions[0].textContent += ' · ' + label(current);
+    sel.value = selectedEffort || inherited;
+    sel.disabled = $('model-select').disabled;
+    sel.onchange = () => {
+      selectedEffort = sel.value === inherited ? '' : sel.value;
+      try {
+        if (selectedEffort) sessionStorage.setItem(key, selectedEffort);
+        else sessionStorage.removeItem(key);
+      } catch {}
+    };
   }
 
   function renderModelSelect(agent, entry, loading = false) {
     const sel = $('model-select');
     selectedModel = '';
-    selectedLevel = '';
-    persistentChat = null;
+    renderEffortSelect();
     if (loading) {
       sel.innerHTML = `<option value="">Loading…</option>`;
       sel.disabled = true;
@@ -118,21 +97,16 @@
       sel.disabled = true;
       return;
     }
+    sel.innerHTML = models.map(m => `<option value="${esc(m.id)}">${esc(m.label)}</option>`).join('');
     const want = override || savedModelFor(agent);
-    selectModel(models, models.some(m => m.id === want) ? want : def);
-    sel.onchange = () => {
-      if (sel.selectedOptions[0].closest('optgroup')) {
-        selectModel(models, selectedModel, sel.value);
-      } else {
-        selectModel(models, sel.value);
-      }
-      try { sessionStorage.setItem(`vibes-model:${agent}`, selectedModel); } catch {}
-    };
+    selectedModel = models.some(m => m.id === want) ? want : def;
+    sel.value = selectedModel;
     if (override) {
       try { sessionStorage.setItem(`vibes-model:${agent}`, selectedModel); } catch {}
     }
     const chat = activeItem ? chatOf(activeItem) : null;
     sel.disabled = !AGENTS.length || Boolean(chat?.running);
+    renderEffortSelect(models.find(m => m.id === selectedModel));
   }
 
   async function loadModelsForAgent(agent) {
@@ -192,8 +166,7 @@
       badge.classList.remove('hidden');
       selectedAgent = '';
       selectedModel = '';
-      selectedLevel = '';
-      persistentChat = null;
+      renderEffortSelect();
       return;
     }
     sel.classList.remove('hidden');
@@ -539,8 +512,7 @@
     el.classList.toggle('hidden', !queue.length);
     el.innerHTML = queue.map((item, i) => {
       const runBtn = !chat.running ? `<button class="run" data-run-queue="${i}" title="Send queued prompt">▶</button>` : '';
-      const tag = item.effort === 'persistent' ? '∞ Queued' : 'Queued';
-      return `<div class="queue-item"><span class="tag">${tag}</span><span class="text">${esc(item.text)}</span>${runBtn}<button class="rm" data-unqueue="${i}" title="Remove queued prompt">×</button></div>`;
+      return `<div class="queue-item"><span class="tag">Queued</span><span class="text">${esc(item.text)}</span>${runBtn}<button class="rm" data-unqueue="${i}" title="Remove queued prompt">×</button></div>`;
     }).join('');
   }
 
@@ -574,7 +546,7 @@
       input.style.height = 'auto';
     }
     const chat = chatOf(activeItem);
-    const entry = { text, agent: selectedAgent, model: selectedModel, effort: selectedEffort() };
+    const entry = { text, agent: selectedAgent, model: selectedModel, effort: selectedEffort };
     if (chat.running) {
       chat.queue.push(entry);
       renderQueue();
@@ -603,8 +575,8 @@
     $('agent-select').disabled = !hasAgent || Boolean(chat?.running);
     if (hasAgent) $('agent-select').value = selectedAgent;
     const cachedEntry = modelsByAgent.get(selectedAgent);
-    if (persistentChat && persistentChat !== chat) renderModelSelect(selectedAgent, cachedEntry);
     $('model-select').disabled = !hasAgent || !(cachedEntry?.models?.length) || Boolean(chat?.running);
+    $('effort-select').disabled = $('model-select').disabled;
     $('btn-stop').classList.toggle('hidden', !chat?.running);
     const undoDepth = item?.undoDepth || 0;
     $('btn-undo').disabled = !undoDepth || Boolean(chat?.running);
@@ -762,6 +734,11 @@
     try { sessionStorage.setItem('vibes-agent', selectedAgent); } catch {}
     loadModelsForAgent(selectedAgent);
   });
+  $('model-select').addEventListener('change', e => {
+    selectedModel = e.target.value;
+    renderEffortSelect(modelsByAgent.get(selectedAgent)?.models.find(m => m.id === selectedModel));
+    try { sessionStorage.setItem(`vibes-model:${selectedAgent}`, selectedModel); } catch {}
+  });
   $('send-btn').addEventListener('click', () => sendPrompt());
   $('btn-undo').addEventListener('click', async () => {
     if (!activeItem || activeItem === '__new__') return;
@@ -778,7 +755,7 @@
     await api('POST', '/api/vibe/reset', target(activeItem)).catch(() => {});
     chats.set(activeItem, { messages: [], queue: [], running: false, currentTurn: null });
     renderChat();
-    updateDeck();
+    renderQueue();
   });
   $('queue-list').addEventListener('click', e => {
     if (!activeItem) return;

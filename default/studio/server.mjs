@@ -12,7 +12,7 @@ import { spawn, execFile } from 'node:child_process';
 import {
   OMARCHY_PATH, OMARCHY_BIN, HOME, STATE_DIR, MODEL_RE, VALID_AGENT_IDS, modelCache,
   readCachedNetworkModels, fetchNetworkModelsStatus, readPalette, listAvailableAgents, getDefaultAgent,
-  fetchModelsForAgent, readDefaultModelForAgent, buildAgentCommand, formatToolStatus,
+  fetchModelsForAgent, readModelDefaults, buildAgentCommand, formatToolStatus,
   extractPartialToolInput, formatToolProgress, parseAgentLine, getLocalModelWarmupRecipe,
 } from './agents.mjs';
 
@@ -847,12 +847,12 @@ const shellServer = http.createServer(async (req, res) => {
     const agent = url.searchParams.get('agent') || getDefaultAgent();
     if (!VALID_AGENT_IDS.has(agent)) return sendJson(res, 200, { agent, models: [], defaultModel: '' });
     const models = await fetchModelsForAgent(agent, changed => broadcast({ type: 'models:changed', agent: changed }));
-    const defaultModel = readDefaultModelForAgent(agent, models);
-    const choices = models.map(({ id, label, variants, efforts }) => ({
-      id: variants?.has(defaultModel) ? defaultModel : id,
-      label,
-      efforts,
-    }));
+    const { defaultModel, effort } = readModelDefaults(agent, models);
+    const choices = models.map(({ id, label, variants, efforts, defaultEffort }) => {
+      const model = variants?.has(defaultModel) ? defaultModel : id;
+      const inherited = variants?.get(model) ?? effort ?? defaultEffort;
+      return { id: model, label, efforts, defaultEffort: efforts?.includes(inherited) ? inherited : undefined };
+    });
     return sendJson(res, 200, { agent, models: choices, defaultModel });
   }
 

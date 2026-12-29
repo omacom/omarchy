@@ -287,7 +287,7 @@ export function fetchModelsForAgent(agent, onChange) {
             const levels = Array.isArray(m.supported_reasoning_levels) ? m.supported_reasoning_levels : [];
             const efforts = ['none', 'minimal', ...EFFORTS, 'ultra', 'persistent']
               .filter(level => levels.some(l => l?.effort === level));
-            return { id: m.slug || m.id, label: m.display_name || m.slug || m.id, efforts };
+            return { id: m.slug || m.id, label: m.display_name || m.slug || m.id, efforts, defaultEffort: m.default_reasoning_level };
           });
       } catch {
         return [];
@@ -343,7 +343,7 @@ export function fetchModelsForAgent(agent, onChange) {
   return task;
 }
 
-export function readDefaultModelForAgent(agent, models) {
+export function readModelDefaults(agent, models) {
   const matchOrFirst = want => {
     if (want) {
       if (models.some(m => m.id === want || m.variants?.has(want))) return want;
@@ -354,31 +354,41 @@ export function readDefaultModelForAgent(agent, models) {
     return models[0]?.id || '';
   };
 
+  const defaults = (model, effort) => ({ defaultModel: matchOrFirst(model), effort });
+
   if (agent === 'claude') {
     const claudeDir = getAccountHome('claude') || path.join(HOME, '.claude');
+    let settings;
     try {
-      const settings = JSON.parse(fs.readFileSync(path.join(claudeDir, 'settings.json'), 'utf8'));
-      if (settings?.model) return matchOrFirst(String(settings.model));
+      settings = JSON.parse(fs.readFileSync(path.join(claudeDir, 'settings.json'), 'utf8'));
     } catch {}
-    return matchOrFirst('opus');
+    const effort = process.env.CLAUDE_CODE_EFFORT_LEVEL || settings?.env?.CLAUDE_CODE_EFFORT_LEVEL || settings?.effortLevel;
+    return defaults(String(settings?.model || 'opus'), effort);
   }
 
   if (agent === 'codex') {
     const codexHome = getAccountHome('codex') || path.join(HOME, '.codex');
     try {
+      // Don't treat settings inside an unrelated profile as global defaults.
       const toml = fs.readFileSync(path.join(codexHome, 'config.toml'), 'utf8');
-      const m = toml.match(/^\s*model\s*=\s*"([^"]+)"/m);
-      if (m?.[1]) return matchOrFirst(m[1]);
-    } catch {}
-    return matchOrFirst('');
+      const [top, ...tables] = ('\n' + toml).split(/\n(?=[ \t]*\[)/);
+      const profile = top.match(/^\s*profile\s*=\s*["']([^"']+)["']/m)?.[1];
+      const active = profile && tables.find(t => t.trimStart().startsWith(`[profiles.${profile}]`));
+      const config = active ? active + '\n' + top : top;
+      const model = config.match(/^\s*model\s*=\s*["']([^"']+)["']/m)?.[1];
+      const effort = config.match(/^\s*model_reasoning_effort\s*=\s*["']([^"']+)["']/m)?.[1];
+      return defaults(model, effort);
+    } catch {
+      return defaults();
+    }
   }
 
   if (agent === 'agy') {
     try {
       const settings = JSON.parse(fs.readFileSync(path.join(HOME, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8'));
-      if (settings?.model) return matchOrFirst(String(settings.model));
+      if (settings?.model) return defaults(String(settings.model));
     } catch {}
-    return matchOrFirst('');
+    return defaults();
   }
 
   if (agent === 'pi') {
@@ -386,22 +396,22 @@ export function readDefaultModelForAgent(agent, models) {
       const settings = JSON.parse(fs.readFileSync(path.join(getPiAgentDir(), 'settings.json'), 'utf8'));
       const provider = settings?.defaultProvider ? String(settings.defaultProvider) : '';
       const model = settings?.defaultModel ? String(settings.defaultModel) : '';
-      if (provider && model) return matchOrFirst(`${provider}/${model}`);
-      if (model) return matchOrFirst(model);
+      if (provider && model) return defaults(`${provider}/${model}`);
+      if (model) return defaults(model);
     } catch {}
-    return matchOrFirst('');
+    return defaults();
   }
 
   if (agent === 'local') {
     const pinned = readPinnedLocalModel();
-    if (pinned && models.some(m => m.id === pinned)) return pinned;
+    if (pinned && models.some(m => m.id === pinned)) return defaults(pinned);
     const running = models.find(m => m.running);
-    if (running) return running.id;
+    if (running) return defaults(running.id);
     const last = readLocalModelsStatus()?.last || '';
-    return matchOrFirst(last);
+    return defaults(last);
   }
 
-  return matchOrFirst('');
+  return defaults();
 }
 
 // Build agent command and parse normalized streaming events across Omarchy's agents.

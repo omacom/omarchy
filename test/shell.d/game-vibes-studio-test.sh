@@ -664,7 +664,7 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
   fs.mkdirSync(path.join(tmpHome, '.codex'), { recursive: true });
   fs.writeFileSync(path.join(tmpHome, '.codex/models_cache.json'), JSON.stringify({
     models: [
-      { slug: 'test-model', supported_reasoning_levels: [{ effort: 'low' }, { effort: 'high' }] },
+      { slug: 'test-model', default_reasoning_level: 'low', supported_reasoning_levels: [{ effort: 'low' }, { effort: 'high' }] },
       { slug: 'long-task', supported_reasoning_levels: [{ effort: 'ultra' }, { effort: 'persistent' }] },
     ],
   }));
@@ -794,16 +794,24 @@ fi
     fs.writeFileSync(path.join(agyDir, 'settings.json'), JSON.stringify({ model: 'quick' }));
     const agy = await agyModels();
     assert.equal(agy.defaultModel, 'quick', 'grouping thinking levels must preserve the configured model ID');
-    assert.deepEqual(agy.models.filter(m => m.label === 'Storm'), [{ id: 'quick', label: 'Storm', efforts: ['low', 'high'] }]);
+    assert.deepEqual(agy.models.filter(m => m.label === 'Storm'), [{ id: 'quick', label: 'Storm', efforts: ['low', 'high'], defaultEffort: 'low' }]);
     const agyEvs = await collectTurn('agy', { model: agy.defaultModel, effort: 'high' });
     assert.match(fs.readFileSync(path.join(streamBin, 'agy-args'), 'utf8'), /--model slow/);
     assert.equal(joinText(agyEvs, 'agent:thinking'), 'Inspecting layout');
     assert.equal(joinText(agyEvs, 'agent:delta'), 'Tuned camera.');
     assert.ok(agyEvs.some(e => e.type === 'agent:activity' && e.label === 'Reading index.html' && e.state === 'done'), 'agy tool_info.parameters.Path must format file label');
 
-    const codex = JSON.parse((await req(u5.port, 'GET', '/api/models?agent=codex', h5)).body);
-    assert.deepEqual(codex.models[0].efforts, ['low', 'high']);
-    assert.deepEqual(codex.models[1].efforts, ['ultra', 'persistent']);
+    const codexModels = async () => JSON.parse((await req(u5.port, 'GET', '/api/models?agent=codex', h5)).body).models;
+    const config = path.join(tmpHome, '.codex/config.toml');
+    fs.writeFileSync(config, '[profiles.unused]\nmodel_reasoning_effort = "high"\n');
+    const codex = await codexModels();
+    assert.equal(codex[0].defaultEffort, 'low', 'an inactive profile must not override the model default');
+    fs.writeFileSync(config, 'model_reasoning_effort = "persistent"\n');
+    const configured = await codexModels();
+    assert.equal(configured[1].defaultEffort, 'persistent', 'refresh preferences even with a cached catalog');
+    assert.equal(configured[0].defaultEffort, undefined, 'do not guess an unsupported level');
+    assert.deepEqual(codex[0].efforts, ['low', 'high']);
+    assert.deepEqual(codex[1].efforts, ['ultra', 'persistent']);
     const unsupported = { game: 'demo-test', prompt: 'polish', agent: 'codex', model: 'test-model', effort: 'persistent' };
     assert.equal((await req(u5.port, 'POST', '/api/vibe', postH5, JSON.stringify(unsupported))).status, 400);
     const codexEvs = await collectTurn('codex', { model: 'test-model', effort: 'high' });
