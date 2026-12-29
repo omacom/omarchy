@@ -236,6 +236,84 @@ if grep -F "mise ERROR" "$test_tmp/update-inactive-shim.err" >/dev/null; then
 fi
 pass "omarchy-update-dev treats an inactive mise Go shim as missing Go"
 
+# mise selects Go from the working directory. Probe in the module directory,
+# not the caller's cwd, or a project Go can make the check pass and the build
+# still print a shim error.
+project_dir="$test_tmp/go-project"
+mkdir -p "$project_dir"
+cat >"$stub_bin/go" <<'SH'
+#!/bin/bash
+if [[ $PWD == "$OMARCHY_TEST_GO_PROJECT" ]]; then
+  [[ $1 == version ]] && exit 0
+  exit 1
+fi
+echo "mise ERROR No version is set for shim: go" >&2
+exit 1
+SH
+chmod +x "$stub_bin/go"
+
+printf '#!/bin/bash\necho built-core-ok\n' >"$checkout/bin/omarchy-theme-core"
+chmod +x "$checkout/bin/omarchy-theme-core"
+: >"$log_file"
+(
+  cd "$project_dir"
+  PATH="$test_tmp/sys-bin-with-core:$PATH" OMARCHY_TEST_GO_PROJECT="$project_dir" \
+    OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" \
+    run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/cwd-mismatch.err"
+)
+[[ ! -e $checkout/bin/omarchy-theme-core ]] || fail "dev link drops a stale Go core when Go is unavailable in the module directory"
+grep -F "Falling back to $test_tmp/sys-bin-with-core/omarchy-theme-core" "$test_tmp/cwd-mismatch.err" >/dev/null ||
+  fail "dev link falls back when Go is unavailable in the module directory" "$(cat "$test_tmp/cwd-mismatch.err")"
+if grep -F "mise ERROR" "$test_tmp/cwd-mismatch.err" >/dev/null; then
+  fail "dev link does not print mise shim errors when the caller's cwd has Go" "$(cat "$test_tmp/cwd-mismatch.err")"
+fi
+pass "dev link probes Go in the module directory"
+
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m cwd
+git -C "$test_tmp/other-checkout" push -q
+touch "$git_work/bin/omarchy-theme-core"
+(
+  cd "$project_dir"
+  OMARCHY_PATH="$git_work" OMARCHY_TEST_GO_PROJECT="$project_dir" \
+    OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" PATH="$stub_bin:$PATH" \
+    "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-cwd-mismatch.err"
+)
+[[ ! -e $git_work/bin/omarchy-theme-core ]] || fail "omarchy-update-dev drops a stale Go core when Go is unavailable in the module directory"
+grep -F "Falling back to $test_tmp/sys-bin-with-core/omarchy-theme-core" "$test_tmp/update-cwd-mismatch.err" >/dev/null ||
+  fail "omarchy-update-dev falls back when Go is unavailable in the module directory" "$(cat "$test_tmp/update-cwd-mismatch.err")"
+if grep -F "mise ERROR" "$test_tmp/update-cwd-mismatch.err" >/dev/null; then
+  fail "omarchy-update-dev does not print mise shim errors when the caller's cwd has Go" "$(cat "$test_tmp/update-cwd-mismatch.err")"
+fi
+pass "omarchy-update-dev probes Go in the module directory"
+
+# The reverse mismatch: Go works in the module directory even when the caller's
+# cwd has no selected version. The rebuild should still run.
+cat >"$stub_bin/go" <<'SH'
+#!/bin/bash
+if [[ $PWD == */cmd/omarchy-theme ]]; then
+  if [[ $1 == version ]]; then exit 0; fi
+  if [[ $1 == build ]]; then
+    printf '#!/bin/bash\necho built-core-ok\n' >"${@: -2:1}"
+    chmod +x "${@: -2:1}"
+    exit 0
+  fi
+fi
+echo "mise ERROR No version is set for shim: go" >&2
+exit 1
+SH
+chmod +x "$stub_bin/go"
+rm -f -- "$checkout/bin/omarchy-theme-core"
+: >"$log_file"
+PATH="$test_tmp/sys-bin-with-core:$PATH" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" \
+  run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/module-go.err"
+[[ -x $checkout/bin/omarchy-theme-core ]] || fail "dev link builds when Go works in the module directory"
+[[ $(PATH="$checkout/bin:$test_tmp/sys-bin-with-core:$PATH" "$checkout/bin/omarchy-theme-wrapper") == "built-core-ok" ]] ||
+  fail "checkout wrapper runs the core built from the module directory"
+if grep -F "mise ERROR" "$test_tmp/module-go.err" >/dev/null; then
+  fail "dev link does not print mise shim errors when the module directory has Go" "$(cat "$test_tmp/module-go.err")"
+fi
+pass "dev link rebuilds when Go works in the module directory"
+
 # A path sudoers would have to escape, not one the shell alone handles.
 quoted_checkout=$(make_checkout 'check "out"')
 
