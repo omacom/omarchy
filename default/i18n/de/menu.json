@@ -1434,7 +1434,7 @@
     "label": "gcr-Agent ausschalten"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice-Effekt"
+    "label": "Omi-Effekt"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonische Bänder"
@@ -1443,7 +1443,7 @@
     "label": "Finsternis-Halo"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Standardstimme"
   },
   "setup.default.voice.woman": {
@@ -1460,7 +1460,7 @@
     "description": "Festplatte nur auf diesem Computer über dessen TPM-Sicherheitschip entsperren"
   },
   "setup.default.voice-brain": {
-    "label": "Omavoice-Sprachgehirn"
+    "label": "Omi-Gehirn"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-Tuning",
