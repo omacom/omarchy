@@ -430,9 +430,13 @@ func TestGrokUnifiedLimitsAndMultiAccount(t *testing.T) {
 
 func TestGrokExternalAuthHasNoLimits(t *testing.T) {
 	home := setupIsolatedHome(t)
+	withMockHTTP(t, func(*http.Request) (*http.Response, error) {
+		t.Error("external Grok sign-in triggered a billing request")
+		return jsonResponse(http.StatusUnauthorized, "{}"), nil
+	})
 	_ = WriteJSON(filepath.Join(home, ".grok", "auth.json"), map[string]any{
 		"https://auth.x.ai::client": map[string]any{
-			"key": "token-external", "auth_mode": "external", "expires_at": time.Now().Add(6 * time.Hour).UTC().Format(time.RFC3339),
+			"key": "token-external", "auth_mode": "external", "user_id": "",
 		},
 	})
 	rec := collectGrok(CollectOptions{Force: true})
