@@ -34,7 +34,7 @@ if omarchy-hw-vm; then
 allowed = set(sys.argv[1].split())
 data = json.load(sys.stdin)
 for profile in data.get("profiles", []):
-    if profile["name"] in allowed:
+    if profile["name"] in allowed and profile.get("packages"):
         print(profile["name"])
 ' "$allowed_profiles" <<<"$plan_json"
   )

@@ -36,7 +36,13 @@ blacklist brcmfmac
 blacklist brcmsmac
 blacklist bcma
 EOF
-    if [ -n "${OMARCHY_IMAGE_BOOT_REBUILD:-}" ]; then
+    if [ -n "${OMARCHY_PROFILE_PACMAN_ROOT:-}" ] && [ "$OMARCHY_PROFILE_PACMAN_ROOT" != "/" ]; then
+        if command -v arch-chroot >/dev/null 2>&1 && [ -x "$OMARCHY_PROFILE_PACMAN_ROOT/usr/bin/omarchy-boot-rebuild" ]; then
+            arch-chroot "$OMARCHY_PROFILE_PACMAN_ROOT" omarchy-boot-rebuild
+        elif command -v arch-chroot >/dev/null 2>&1 && [ -x "$OMARCHY_PROFILE_PACMAN_ROOT/usr/bin/mkinitcpio" ]; then
+            arch-chroot "$OMARCHY_PROFILE_PACMAN_ROOT" mkinitcpio -P
+        fi
+    elif [ -n "${OMARCHY_IMAGE_BOOT_REBUILD:-}" ]; then
         : >"$OMARCHY_IMAGE_BOOT_REBUILD"
     elif [ -z "${OMARCHY_PKG_QUEUE_FILE:-}" ]; then
         if command -v omarchy-boot-rebuild >/dev/null 2>&1; then
@@ -48,7 +54,13 @@ EOF
 """
 post_remove = """
     rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/modprobe.d/01-chwd-net-blacklist.conf"
-    if [ -n "${OMARCHY_IMAGE_BOOT_REBUILD:-}" ]; then
+    if [ -n "${OMARCHY_PROFILE_PACMAN_ROOT:-}" ] && [ "$OMARCHY_PROFILE_PACMAN_ROOT" != "/" ]; then
+        if command -v arch-chroot >/dev/null 2>&1 && [ -x "$OMARCHY_PROFILE_PACMAN_ROOT/usr/bin/omarchy-boot-rebuild" ]; then
+            arch-chroot "$OMARCHY_PROFILE_PACMAN_ROOT" omarchy-boot-rebuild
+        elif command -v arch-chroot >/dev/null 2>&1 && [ -x "$OMARCHY_PROFILE_PACMAN_ROOT/usr/bin/mkinitcpio" ]; then
+            arch-chroot "$OMARCHY_PROFILE_PACMAN_ROOT" mkinitcpio -P
+        fi
+    elif [ -n "${OMARCHY_IMAGE_BOOT_REBUILD:-}" ]; then
         : >"$OMARCHY_IMAGE_BOOT_REBUILD"
     elif [ -z "${OMARCHY_PKG_QUEUE_FILE:-}" ]; then
         if command -v omarchy-boot-rebuild >/dev/null 2>&1; then

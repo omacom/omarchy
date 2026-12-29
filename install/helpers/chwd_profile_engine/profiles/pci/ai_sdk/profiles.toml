@@ -30,14 +30,20 @@ packages = 'cuda cudnn nccl python-pytorch-opt-cuda ollama-cuda tensorflow-opt-c
 device_name_pattern = '(GB|AD|GV|TU|GA|GH|GM|GP)\w+'
 #device_ids = '*'
 post_install = """
-  if [ -n "${OMARCHY_SERVICE_QUEUE_FILE:-}" ]; then
+  if [ -n "${OMARCHY_PROFILE_PACMAN_ROOT:-}" ] && [ "$OMARCHY_PROFILE_PACMAN_ROOT" != "/" ]; then
+      systemctl --root="$OMARCHY_PROFILE_PACMAN_ROOT" enable ollama.service
+  elif [ -n "${OMARCHY_SERVICE_QUEUE_FILE:-}" ]; then
       printf '%s\n' ollama.service >>"$OMARCHY_SERVICE_QUEUE_FILE"
   else
       systemctl enable ollama.service
   fi
 """
 post_remove = """
-  systemctl disable ollama.service
+  if [ -n "${OMARCHY_PROFILE_PACMAN_ROOT:-}" ] && [ "$OMARCHY_PROFILE_PACMAN_ROOT" != "/" ]; then
+      systemctl --root="$OMARCHY_PROFILE_PACMAN_ROOT" disable ollama.service
+  else
+      systemctl disable ollama.service
+  fi
 """
 
 [rocm-ai-sdk]
@@ -51,12 +57,18 @@ packages = 'rocm-hip-sdk python-pytorch-opt-rocm ollama-rocm tensorflow-opt pyth
 # https://docs.kernel.org/gpu/amdgpu/driver-misc.html
 gc_versions = '12.0.1 12.0.0 11.0.3 11.0.1 11.0.0 10.3.0 9.5.0 9.4.3 9.4.2 9.4.1'
 post_install = """
-  if [ -n "${OMARCHY_SERVICE_QUEUE_FILE:-}" ]; then
+  if [ -n "${OMARCHY_PROFILE_PACMAN_ROOT:-}" ] && [ "$OMARCHY_PROFILE_PACMAN_ROOT" != "/" ]; then
+      systemctl --root="$OMARCHY_PROFILE_PACMAN_ROOT" enable ollama.service
+  elif [ -n "${OMARCHY_SERVICE_QUEUE_FILE:-}" ]; then
       printf '%s\n' ollama.service >>"$OMARCHY_SERVICE_QUEUE_FILE"
   else
       systemctl enable ollama.service
   fi
 """
 post_remove = """
-  systemctl disable ollama.service
+  if [ -n "${OMARCHY_PROFILE_PACMAN_ROOT:-}" ] && [ "$OMARCHY_PROFILE_PACMAN_ROOT" != "/" ]; then
+      systemctl --root="$OMARCHY_PROFILE_PACMAN_ROOT" disable ollama.service
+  else
+      systemctl disable ollama.service
+  fi
 """

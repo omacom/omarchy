@@ -54,6 +54,20 @@ if [[ -n $root && $root != "/" ]]; then
     required_by_file=$PACMAN_TARGET_REQUIRED_BY_FILE
   fi
 fi
+if [[ " $* " == *" -Ssq "* || "${!#}" == "-Ssq" ]]; then
+  for pkg in ${PACMAN_OFFLINE_PKGS:-}; do
+    printf '%s\n' "$pkg"
+  done
+  exit 0
+fi
+if [[ " $* " == *" -Qo "* ]]; then
+  path=${!#}
+  if [[ -n ${PACMAN_OWNED_FILES:-} && " ${PACMAN_OWNED_FILES} " == *" $path "* ]]; then
+    printf '%s is owned by kernel 1-1\n' "$path"
+    exit 0
+  fi
+  exit 1
+fi
 if [[ " $* " == *" -Qi "* || " $* " == *" -Q "* ]]; then
   pkg=${!#}
   if [[ -n $installed && " $installed " == *" $pkg "* ]]; then
@@ -101,6 +115,11 @@ EOF
 cat >"$stub/omarchy-hw-x86" <<'EOF'
 #!/bin/bash
 [[ ${FAKE_ARCH:-x86_64} == x86_64 ]]
+EOF
+cat >"$stub/arch-chroot" <<'EOF'
+#!/bin/bash
+printf 'arch-chroot %s\n' "$*" >>"$HOOK_TEST_LOG"
+exit 0
 EOF
 chmod +x "$stub"/*
 
@@ -461,14 +480,46 @@ known_packages = set()
 for name in ("omarchy-base.packages", "omarchy-other.packages", "omarchy-aarch64.packages",
              "omarchy-aarch64-n1x.packages", "omarchy-aarch64-gb10.packages"):
     known_packages |= package_list(ROOT / "install" / name)
+# CLI-only profiles, --omit-lib32 NVIDIA multilib packages, and x86-only
+# packages not yet filtered by omarchy-iso's aarch64-package-filter.sh stay out
+# of install/omarchy-other.packages so aarch64 ISO builds resolve cleanly.
+excluded_from_other = {
+    "fprintd",
+    "iio-sensor-proxy",
+    "inputplumber",
+    "lib32-nvidia-580xx-utils",
+    "lib32-nvidia-utils",
+    "lib32-opencl-nvidia",
+    "lib32-opencl-nvidia-580xx",
+    "opencl-nvidia-580xx",
+    "virtualbox-guest-utils",
+}
 missing_packages = {}
 for profile in all_profiles_list:
     if profile.is_ai_sdk:
         continue
-    missing = sorted(set(profile.packages.split()) - known_packages)
+    missing = sorted(set(profile.packages.split()) - known_packages - excluded_from_other)
     if missing:
         missing_packages[profile.name] = missing
-check("omarchy package lists cover every non-AI profile package", missing_packages == {}, missing_packages)
+check("omarchy package lists cover every ISO-shipped non-AI profile package", missing_packages == {}, missing_packages)
+other_packages = package_list(ROOT / "install" / "omarchy-other.packages")
+unfiltered_x86_only = {
+    "nvidia-open",
+    "nvidia-open-lts",
+    "nvidia-prime",
+    "nvidia-settings",
+    "open-vm-tools",
+    "xf86-input-vmmouse",
+    "xf86-video-vesa",
+    "virtualbox-guest-utils",
+    "opencl-nvidia-580xx",
+    "linux-omarchy-eevdf-nvidia-open",
+    "linux-omarchy-eevdf-nvidia-580xx",
+    "linux-omarchy-muqss-nvidia-open",
+    "linux-omarchy-muqss-nvidia-580xx",
+}
+bad_aarch64_entries = sorted(other_packages & unfiltered_x86_only)
+check("omarchy-other.packages omits x86-only and non-ISO packages that break aarch64 ISO builds", bad_aarch64_entries == [], bad_aarch64_entries)
 
 # ---------------------------------------------------------------------------
 # 2. USB discovery and the fprint profile
@@ -1629,6 +1680,284 @@ check(
 omit_options = TransactionOptions(ids_dir=IDS_DIR, pacman_conf=MULTILIB_CONF, hook_root=str(TMP / "root-c"), omit_lib32=True)
 omit_plan = plan_profile(profiles_by_name["nvidia-open-dkms"], omit_options)
 check("omit_lib32 drops all lib32 packages from a plan without changing profile data", not any(p.startswith("lib32-") for p in omit_plan["packages"]) and any(p.startswith("lib32-") for p in profiles_by_name["nvidia-open-dkms"].packages.split()), omit_plan["packages"])
+
+# ---------------------------------------------------------------------------
+# 8. Regression checks: NVIDIA --force reinstall, stale kernel-modules-hook
+#    trees, non-/ --pmroot backend/hook/service isolation, and offline mirrors.
+# ---------------------------------------------------------------------------
+
+# 8a. -i nvidia-open-dkms --force recreates Omarchy's early-KMS drop-ins in
+# pre_install so reinstall never rebuilds the initramfs without NVIDIA modules,
+# while custom user nvidia.conf stays untouched via omarchy-nvidia.conf.
+reinstall_case = nvidia_case("2684", kernel="linux-omarchy", name="AD102 [GeForce RTX 4090]")
+write_file(reinstall_case / "root" / "etc" / "mkinitcpio.conf.d" / "omarchy_hooks.conf", "# Omarchy hooks\n")
+r_first, _ = run_cli(
+    ["-i", "nvidia-open-dkms", "--root", str(reinstall_case / "root"), "--state-root", str(reinstall_case / "state")],
+    reinstall_case,
+)
+check(
+    "first -i nvidia-open-dkms writes Omarchy early-KMS modprobe and mkinitcpio drop-ins",
+    r_first.returncode == 0
+    and (reinstall_case / "root" / "etc" / "modprobe.d" / "nvidia.conf").read_text().strip() == "options nvidia_drm modeset=1"
+    and (reinstall_case / "root" / "etc" / "mkinitcpio.conf.d" / "nvidia.conf").read_text().strip() == "MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)",
+    (r_first.returncode, r_first.stderr),
+)
+r_force, _ = run_cli(
+    ["-i", "nvidia-open-dkms", "--force", "--root", str(reinstall_case / "root"), "--state-root", str(reinstall_case / "state")],
+    reinstall_case,
+    {"PACMAN_INSTALLED": "nvidia-utils egl-wayland opencl-nvidia libva-nvidia-driver vulkan-icd-loader nvidia-settings linux-omarchy-nvidia-open"},
+)
+check(
+    "-i nvidia-open-dkms --force preserves early-KMS NVIDIA modules across remove+reinstall",
+    r_force.returncode == 0
+    and (reinstall_case / "root" / "etc" / "modprobe.d" / "nvidia.conf").read_text().strip() == "options nvidia_drm modeset=1"
+    and (reinstall_case / "root" / "etc" / "mkinitcpio.conf.d" / "nvidia.conf").read_text().strip() == "MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)",
+    (r_force.returncode, r_force.stderr),
+)
+custom_reinstall_case = nvidia_case("2684", kernel="linux-omarchy", name="AD102 [GeForce RTX 4090]")
+write_file(custom_reinstall_case / "root" / "etc" / "mkinitcpio.conf.d" / "nvidia.conf", "MODULES+=(nvidia custom_mod)\n")
+write_file(custom_reinstall_case / "root" / "etc" / "modprobe.d" / "nvidia.conf", "options nvidia_drm modeset=1 fbdev=1\n")
+r_custom_1, _ = run_cli(
+    ["-i", "nvidia-open-dkms", "--root", str(custom_reinstall_case / "root"), "--state-root", str(custom_reinstall_case / "state")],
+    custom_reinstall_case,
+)
+r_custom_2, _ = run_cli(
+    ["-i", "nvidia-open-dkms", "--force", "--root", str(custom_reinstall_case / "root"), "--state-root", str(custom_reinstall_case / "state")],
+    custom_reinstall_case,
+    {"PACMAN_INSTALLED": "nvidia-utils linux-omarchy-nvidia-open"},
+)
+check(
+    "-i nvidia-open-dkms --force keeps user nvidia.conf untouched and recreates omarchy-nvidia.conf",
+    r_custom_1.returncode == 0
+    and r_custom_2.returncode == 0
+    and (custom_reinstall_case / "root" / "etc" / "mkinitcpio.conf.d" / "nvidia.conf").read_text().strip() == "MODULES+=(nvidia custom_mod)"
+    and (custom_reinstall_case / "root" / "etc" / "mkinitcpio.conf.d" / "omarchy-nvidia.conf").read_text().strip() == "MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)"
+    and (custom_reinstall_case / "root" / "etc" / "modprobe.d" / "nvidia.conf").read_text().strip() == "options nvidia_drm modeset=1 fbdev=1"
+    and (custom_reinstall_case / "root" / "etc" / "modprobe.d" / "omarchy-nvidia.conf").read_text().strip() == "options nvidia_drm modeset=1",
+    (r_custom_1.returncode, r_custom_2.returncode, r_custom_2.stderr),
+)
+
+# 8b. Stale kernel-modules-hook linux-lts tree after switching to linux-omarchy
+# must not force unsigned nvidia-580xx-dkms on Secure Boot or queue nvidia-open-lts.
+stale_580_case = nvidia_case("1b80", kernel=None, name="GP104 [GeForce GTX 1080]")
+write_file(stale_580_case / "modules" / "6.12.0-lts" / "pkgbase", "linux-lts\n")
+write_file(stale_580_case / "modules" / "6.19.0-omarchy" / "pkgbase", "linux-omarchy\n")
+r_stale_580, _ = run_cli(
+    ["plan", "--profile", "nvidia-dkms-580xx", "--json"],
+    stale_580_case,
+    {"INSTALLED_PKGS": " linux-omarchy "},
+)
+stale_580_pkgs = json.loads(r_stale_580.stdout)["profiles"][0]["packages"] if r_stale_580.returncode == 0 else []
+check(
+    "NVIDIA 580 ignores stale kernel-modules-hook linux-lts tree when only linux-omarchy is installed",
+    r_stale_580.returncode == 0
+    and "linux-omarchy-nvidia-580xx" in stale_580_pkgs
+    and "nvidia-580xx-dkms" not in stale_580_pkgs,
+    (r_stale_580.returncode, r_stale_580.stderr, stale_580_pkgs),
+)
+r_both_580, _ = run_cli(
+    ["plan", "--profile", "nvidia-dkms-580xx", "--json"],
+    stale_580_case,
+    {"INSTALLED_PKGS": " linux-omarchy linux-lts "},
+)
+both_580_pkgs = json.loads(r_both_580.stdout)["profiles"][0]["packages"] if r_both_580.returncode == 0 else []
+check(
+    "NVIDIA 580 still selects DKMS when both linux-omarchy and linux-lts are actually installed",
+    r_both_580.returncode == 0
+    and "nvidia-580xx-dkms" in both_580_pkgs
+    and "linux-omarchy-nvidia-580xx" not in both_580_pkgs,
+    (r_both_580.returncode, r_both_580.stderr, both_580_pkgs),
+)
+stale_open_case = nvidia_case("2684", kernel=None, name="AD102 [GeForce RTX 4090]")
+write_file(stale_open_case / "modules" / "6.12.0-lts" / "pkgbase", "linux-lts\n")
+write_file(stale_open_case / "modules" / "6.19.0-omarchy" / "pkgbase", "linux-omarchy\n")
+r_stale_open, _ = run_cli(
+    ["plan", "--profile", "nvidia-open-dkms", "--json"],
+    stale_open_case,
+    {"INSTALLED_PKGS": " linux-omarchy "},
+)
+stale_open_pkgs = json.loads(r_stale_open.stdout)["profiles"][0]["packages"] if r_stale_open.returncode == 0 else []
+check(
+    "NVIDIA open ignores stale kernel-modules-hook linux-lts tree when only linux-omarchy is installed",
+    r_stale_open.returncode == 0
+    and "linux-omarchy-nvidia-open" in stale_open_pkgs
+    and "nvidia-open-lts" not in stale_open_pkgs,
+    (r_stale_open.returncode, r_stale_open.stderr, stale_open_pkgs),
+)
+
+# 8c. Subcommands with non-/ --pmroot automatically switch from omarchy backend
+# to raw pacman -r <target> so host packages are never touched.
+def read_hook_log(case_dir):
+    log_path = case_dir / "hook.log"
+    return log_path.read_text() if log_path.exists() else ""
+
+
+subcmd_pmroot = new_case()
+add_usb(subcmd_pmroot / "usb", "1-1", "27c6", "5840", "00")
+target_subroot = subcmd_pmroot / "target"
+write_file(target_subroot / "etc" / "pam.d" / "sudo", "#%PAM-1.0\nauth include system-auth\n")
+r_sub_i, _ = run_cli(
+    ["install", "--profile", "fprint", "--pmroot", str(target_subroot)],
+    subcmd_pmroot,
+)
+log_sub_i = read_hook_log(subcmd_pmroot)
+pac_sub_i = (subcmd_pmroot / "pacman.log").read_text() if (subcmd_pmroot / "pacman.log").exists() else ""
+check(
+    "subcommand install --pmroot switches to pacman -r <target> and never calls host omarchy-pkg-add",
+    r_sub_i.returncode == 0
+    and "add " not in log_sub_i
+    and f"-r {target_subroot}" in pac_sub_i
+    and "fprintd" in pac_sub_i
+    and "chwd-fprintd" in (target_subroot / "etc" / "pam.d" / "sudo").read_text(),
+    (r_sub_i.returncode, r_sub_i.stderr, log_sub_i, pac_sub_i),
+)
+r_sub_r, _ = run_cli(
+    ["remove", "--profile", "fprint", "--pmroot", str(target_subroot)],
+    subcmd_pmroot,
+    {"PACMAN_TARGET_INSTALLED": "fprintd"},
+)
+log_sub_r = read_hook_log(subcmd_pmroot)
+pac_sub_r = (subcmd_pmroot / "pacman.log").read_text() if (subcmd_pmroot / "pacman.log").exists() else ""
+check(
+    "subcommand remove --pmroot removes packages from target via pacman -r and never calls host omarchy-pkg-drop",
+    r_sub_r.returncode == 0
+    and "drop " not in log_sub_r
+    and f"-r {target_subroot}" in pac_sub_r
+    and "-Rdd fprintd" in pac_sub_r
+    and "chwd-fprintd" not in (target_subroot / "etc" / "pam.d" / "sudo").read_text(),
+    (r_sub_r.returncode, r_sub_r.stderr, log_sub_r, pac_sub_r),
+)
+
+# 8d. Target hooks for virtualbox (VMSVGA 15ad:0405 in oracle), macbook-t2,
+# qemu and intel-lpmd operate on --pmroot without changing the running host.
+vbox_target_case = new_case()
+add_pci(vbox_target_case / "pci", "0000:00:02.0", "0x15ad", "0x0405", "0x030000")
+vbox_target = vbox_target_case / "target"
+vbox_target.mkdir(parents=True, exist_ok=True)
+r_vbox_t, _ = run_cli(
+    ["-i", "virtualbox", "--pmroot", str(vbox_target)],
+    vbox_target_case,
+    {"OMARCHY_ENVIRONMENT_TYPE": "oracle"},
+)
+log_vbox_t = read_hook_log(vbox_target_case)
+check(
+    "-i virtualbox --pmroot enables vboxservice.service on target via systemctl --root without --now",
+    r_vbox_t.returncode == 0
+    and f"systemctl --root={vbox_target} enable vboxservice.service" in log_vbox_t
+    and "systemctl enable --now" not in log_vbox_t,
+    (r_vbox_t.returncode, r_vbox_t.stderr, log_vbox_t),
+)
+
+t2_target_case = new_case()
+add_pci(t2_target_case / "pci", "0000:00:01.0", "0x106b", "0x1801", "0x000000")
+t2_target = t2_target_case / "target"
+write_file(t2_target / "usr" / "bin" / "omarchy-boot-rebuild", "#!/bin/bash\nexit 0\n")
+os.chmod(t2_target / "usr" / "bin" / "omarchy-boot-rebuild", 0o755)
+# Use real bin/omarchy-boot-cmdline (ahead of stub) so we verify actual target
+# drop-in file writes and zero host modifications.
+real_cmdline_dir = t2_target_case / "real-cmdline-bin"
+real_cmdline_dir.mkdir(parents=True, exist_ok=True)
+os.symlink(ROOT / "bin" / "omarchy-boot-cmdline", real_cmdline_dir / "omarchy-boot-cmdline")
+os.symlink(ROOT / "bin" / "omarchy-boot-backend", real_cmdline_dir / "omarchy-boot-backend")
+os.symlink(ROOT / "bin" / "omarchy-cmd-present", real_cmdline_dir / "omarchy-cmd-present")
+os.symlink(ROOT / "bin" / "omarchy-hw-aarch64-apple", real_cmdline_dir / "omarchy-hw-aarch64-apple")
+os.symlink(ROOT / "bin" / "omarchy-hw-platform", real_cmdline_dir / "omarchy-hw-platform")
+t2_path = f"{real_cmdline_dir}:{STUB}:{ROOT / 'bin'}:{os.environ.get('PATH', '')}"
+r_t2_t, _ = run_cli(
+    ["-i", "macbook-t2", "--pmroot", str(t2_target)],
+    t2_target_case,
+    {"PATH": t2_path},
+)
+log_t2_t = read_hook_log(t2_target_case)
+check(
+    "-i macbook-t2 --pmroot writes target boot cmdline and uses arch-chroot for boot rebuild without touching host",
+    r_t2_t.returncode == 0
+    and (t2_target / "etc" / "limine-entry-tool.d" / "chwd-t2.conf").is_file()
+    and "intel_iommu=on iommu=pt pcie_ports=compat" in (t2_target / "etc" / "limine-entry-tool.d" / "chwd-t2.conf").read_text()
+    and f"arch-chroot {t2_target} omarchy-boot-rebuild" in log_t2_t
+    and "boot-rebuild " not in log_t2_t
+    and "boot-cmdline " not in log_t2_t,
+    (r_t2_t.returncode, r_t2_t.stderr, log_t2_t),
+)
+
+qemu_target_case = new_case()
+add_pci(qemu_target_case / "pci", "0000:00:02.0", "0x1af4", "0x1050", "0x038000")
+qemu_target = qemu_target_case / "target"
+qemu_target.mkdir(parents=True, exist_ok=True)
+r_qemu_t, _ = run_cli(
+    ["-i", "qemu", "--pmroot", str(qemu_target)],
+    qemu_target_case,
+    {"OMARCHY_ENVIRONMENT_TYPE": "kvm"},
+)
+log_qemu_t = read_hook_log(qemu_target_case)
+check(
+    "-i qemu --pmroot writes target mkinitcpio drop-in and never runs host omarchy-boot-rebuild",
+    r_qemu_t.returncode == 0
+    and (qemu_target / "etc" / "mkinitcpio.conf.d" / "10-chwd-qemu.conf").is_file()
+    and "boot-rebuild " not in log_qemu_t
+    and "mkinitcpio " not in log_qemu_t,
+    (r_qemu_t.returncode, r_qemu_t.stderr, log_qemu_t),
+)
+
+lpmd_target_case = new_case()
+add_pci(lpmd_target_case / "pci", "0000:00:00.0", "0x8086", "0x7d00", "0x060000")
+write_file(lpmd_target_case / "dmi" / "chassis_type", "10\n")
+write_file(lpmd_target_case / "cpuinfo", "vendor_id\t: GenuineIntel\ncpu family\t: 6\nmodel\t\t: 170\n")
+write_file(lpmd_target_case / "atom", "8-15\n")
+lpmd_target = lpmd_target_case / "target"
+lpmd_target.mkdir(parents=True, exist_ok=True)
+r_lpmd_t, _ = run_cli(
+    ["-i", "intel-lpmd", "--pmroot", str(lpmd_target)],
+    lpmd_target_case,
+)
+log_lpmd_t = read_hook_log(lpmd_target_case)
+check(
+    "-i intel-lpmd --pmroot enables intel_lpmd.service on target via systemctl --root without --now",
+    r_lpmd_t.returncode == 0
+    and f"systemctl --root={lpmd_target} enable intel_lpmd.service" in log_lpmd_t
+    and "systemctl enable --now" not in log_lpmd_t,
+    (r_lpmd_t.returncode, r_lpmd_t.stderr, log_lpmd_t),
+)
+
+# 8e. [offline]-only ISO pacman.conf filters out packages absent from the
+# offline mirror (e.g. nvidia-settings, virtualbox-guest-utils) cleanly.
+offline_conf = TMP / "pacman-offline.conf"
+write_file(offline_conf, "[options]\nArchitecture = auto\n[offline]\nSigLevel = Never\nServer = file:///var/cache/omarchy/mirror/offline\n")
+offline_nv_case = nvidia_case("2684", kernel="linux-omarchy", name="AD102 [GeForce RTX 4090]")
+r_offline_nv, _ = run_cli(
+    ["plan", "--profile", "nvidia-open-dkms", "--pacman-conf", str(offline_conf), "--omit-lib32", "--json"],
+    offline_nv_case,
+    {
+        "PACMAN_OFFLINE_PKGS": "nvidia-utils egl-wayland opencl-nvidia libva-nvidia-driver vulkan-icd-loader linux-omarchy-nvidia-open",
+    },
+)
+offline_nv_pkgs = json.loads(r_offline_nv.stdout)["profiles"][0]["packages"] if r_offline_nv.returncode == 0 else []
+check(
+    "offline-only pacman.conf skips nvidia-settings absent from the ISO offline mirror",
+    r_offline_nv.returncode == 0
+    and "linux-omarchy-nvidia-open" in offline_nv_pkgs
+    and "nvidia-utils" in offline_nv_pkgs
+    and "nvidia-settings" not in offline_nv_pkgs,
+    (r_offline_nv.returncode, r_offline_nv.stderr, offline_nv_pkgs),
+)
+offline_vbox_case = new_case()
+add_pci(offline_vbox_case / "pci", "0000:00:02.0", "0x15ad", "0x0405", "0x030000")
+r_offline_vbox, _ = run_cli(
+    ["apply", "--profile", "virtualbox", "--pacman-conf", str(offline_conf)],
+    offline_vbox_case,
+    {
+        "OMARCHY_ENVIRONMENT_TYPE": "oracle",
+        "PACMAN_OFFLINE_PKGS": "mesa vulkan-swrast",
+    },
+)
+log_offline_vbox = read_hook_log(offline_vbox_case)
+check(
+    "offline-only pacman.conf skips missing virtualbox-guest-utils and does not enable vboxservice",
+    r_offline_vbox.returncode == 0
+    and "add " not in log_offline_vbox
+    and "vboxservice.service" not in log_offline_vbox,
+    (r_offline_vbox.returncode, r_offline_vbox.stderr, log_offline_vbox),
+)
 
 print("ok - chwd profile engine parity assertions complete")
 PY

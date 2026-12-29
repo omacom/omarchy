@@ -87,6 +87,71 @@ def multilib_enabled(pacman_conf: str | Path) -> bool:
     return False
 
 
+def offline_repo_only(pacman_conf: str | Path) -> bool:
+    """Return True when pacman.conf configures only the ISO [offline] repo."""
+
+    repos: set[str] = set()
+    try:
+        with Path(pacman_conf).open(encoding="utf-8", errors="replace") as handle:
+            for raw_line in handle:
+                line = raw_line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if line.startswith("[") and line.endswith("]"):
+                    section = line[1:-1].strip()
+                    if section and section != "options":
+                        repos.add(section)
+    except OSError:
+        return False
+    return repos == {"offline"}
+
+
+def offline_available_packages(options: TransactionOptions) -> set[str] | None:
+    """Return package names resolvable in an [offline]-only pacman repo."""
+
+    if not offline_repo_only(options.pacman_conf):
+        return None
+    command = [
+        options.pacman_command,
+        "--config",
+        str(options.pacman_conf),
+        "-r",
+        normalize_pmroot(options.pmroot),
+        "-Ssq",
+    ]
+    try:
+        result = subprocess.run(
+            command,
+            check=False,
+            capture_output=True,
+            text=True,
+            env=_pacman_env(),
+        )
+    except OSError:
+        return None
+    if result.returncode != 0:
+        return None
+    return {line.strip() for line in result.stdout.splitlines() if line.strip()}
+
+
+def filter_offline_unavailable(
+    packages: list[str],
+    available: set[str] | None,
+    backend: PackageBackend | PacmanBackend | None = None,
+) -> list[str]:
+    """Skip packages absent from an [offline]-only ISO mirror unless installed."""
+
+    if available is None:
+        return list(packages)
+    filtered: list[str] = []
+    for package in packages:
+        if package in available:
+            filtered.append(package)
+        elif backend is not None and backend.is_installed(package):
+            filtered.append(package)
+    return filtered
+
+
 def filter_base_lib32(packages: list[str], multilib: bool) -> list[str]:
     """Port of chwd's `packages:gsub("%s?(lib32-[A-Za-z0-9-]+)", "")`.
 
@@ -327,6 +392,22 @@ def build_hook_env(options: TransactionOptions) -> dict[str, str]:
     env["OMARCHY_PROFILE_PACMAN_CONF"] = str(options.pacman_conf)
     env["OMARCHY_PROFILE_PMCACHEDIR"] = options.pmcachedir
     if target_root != "/":
+        # Host deferred queues and image markers must never intercept target
+        # root operations.
+        env.pop("OMARCHY_PKG_QUEUE_FILE", None)
+        env.pop("OMARCHY_SERVICE_QUEUE_FILE", None)
+        env.pop("OMARCHY_IMAGE_BOOT_REBUILD", None)
+        env["OMARCHY_BOOT_LIMINE_DROPINS"] = (
+            f"{target_root}/etc/limine-entry-tool.d"
+        )
+        env["OMARCHY_BOOT_CMDLINE_DIR"] = f"{target_root}/etc/cmdline.d"
+        env["OMARCHY_BOOT_STORE"] = f"{target_root}/var/lib/omarchy/boot"
+        env["OMARCHY_LIMINE_GATE"] = (
+            f"{target_root}/var/lib/omarchy/limine.enabled"
+        )
+        env["OMARCHY_BOOT_SYSTEMD_MARKER"] = (
+            f"{target_root}/usr/lib/snapper/plugins/20-omarchy-boot"
+        )
         target_modules = f"{target_root}/usr/lib/modules"
         if os.path.isdir(target_modules) or "OMARCHY_KERNEL_MODULES_DIR" not in env:
             env["OMARCHY_KERNEL_MODULES_DIR"] = target_modules
@@ -401,6 +482,15 @@ def compute_packages(
     if options.omit_lib32:
         base = filter_lib32(base)
         conditional = filter_lib32(conditional)
+    available = offline_available_packages(options)
+    if available is not None:
+        backend = (
+            PacmanBackend(options)
+            if options.backend == "pacman" or normalize_pmroot(options.pmroot) != "/"
+            else PackageBackend(options)
+        )
+        base = filter_offline_unavailable(base, available, backend)
+        conditional = filter_offline_unavailable(conditional, available, backend)
     combined = base + conditional
     return base, conditional, combined
 
@@ -431,10 +521,12 @@ def run_transaction(
     if action not in ("install", "remove"):
         raise ValueError(f"unsupported transaction action: {action}")
     if backend is None:
+        use_pacman = (
+            options.backend == "pacman"
+            or normalize_pmroot(options.pmroot) != "/"
+        )
         backend = (
-            PacmanBackend(options)
-            if options.backend == "pacman"
-            else PackageBackend(options)
+            PacmanBackend(options) if use_pacman else PackageBackend(options)
         )
     env = build_hook_env(options)
     multilib = multilib_enabled(options.pacman_conf)
@@ -450,6 +542,12 @@ def run_transaction(
         )
         if options.omit_lib32:
             conditional = filter_lib32(conditional)
+        available = offline_available_packages(options)
+        if available is not None:
+            base = filter_offline_unavailable(base, available, backend)
+            conditional = filter_offline_unavailable(
+                conditional, available, backend
+            )
         packages = base + conditional
         if not backend.install(packages, sync=sync):
             # Ported from scripts/chwd: a failed pacman install triggers
@@ -457,7 +555,9 @@ def run_transaction(
             run_hook(profile, "pre_remove", env)
             print("ERROR: Pacman command was failed!")
             return False
-        run_hook(profile, "post_install", env)
+        post_env = dict(env)
+        post_env["OMARCHY_PROFILE_SELECTED_PACKAGES"] = " ".join(packages)
+        run_hook(profile, "post_install", post_env)
         return True
 
     run_hook(profile, "pre_remove", env)

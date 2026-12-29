@@ -36,6 +36,7 @@ from .script import (
     PackageBackend,
     PacmanBackend,
     TransactionOptions,
+    normalize_pmroot,
     run_transaction,
 )
 
@@ -162,7 +163,9 @@ def print_status_error(status: Status, profile_name: str) -> None:
 def _make_backend(
     options: TransactionOptions,
 ) -> PackageBackend | PacmanBackend:
-    return PacmanBackend(options) if options.backend == "pacman" else PackageBackend(options)
+    if options.backend == "pacman" or normalize_pmroot(options.pmroot) != "/":
+        return PacmanBackend(options)
+    return PackageBackend(options)
 
 
 def perform_transaction(
@@ -233,7 +236,11 @@ def _install_profile(
         sync=data.sync_package_manager_database,
     ):
         return Status.ERROR_SCRIPT_FAILED
-    journal_path = os.environ.get(RECORD_JOURNAL_ENV)
+    journal_path = (
+        None
+        if normalize_pmroot(options.pmroot) != "/"
+        else os.environ.get(RECORD_JOURNAL_ENV)
+    )
     state_file = data.state_file_for_profile(profile)
     previous: str | None = None
     if journal_path and state_file.exists():

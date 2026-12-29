@@ -1073,18 +1073,23 @@ other = package_list(ROOT / "install" / "omarchy-other.packages")
 base = package_list(ROOT / "install" / "omarchy-base.packages")
 check("omarchy-other.packages has no duplicates and does not overlap base packages", len(other) == len(set(other)) and not (set(other) & set(base)), [p for p in other if other.count(p) > 1])
 all_package_lists = set(other) | set(base) | set(package_list(ROOT / "install" / "omarchy-aarch64.packages")) | set(package_list(ROOT / "install" / "omarchy-aarch64-n1x.packages")) | set(package_list(ROOT / "install" / "omarchy-aarch64-gb10.packages"))
-conditional_packages = [
+iso_conditional_packages = [
     "opencl-mesa", "lib32-opencl-mesa", "libva-intel-driver", "intel-media-driver",
-    "libvpl", "vpl-gpu-rt", "vulkan-nouveau", "fwupd", "nvidia-open",
-    "nvidia-open-lts", "nvidia-open-dkms", "linux-omarchy-nvidia-open",
-    "linux-omarchy-nvidia-580xx", "linux-omarchy-eevdf-nvidia-open",
-    "linux-omarchy-eevdf-nvidia-580xx", "linux-omarchy-muqss-nvidia-open",
-    "linux-omarchy-muqss-nvidia-580xx", "nvidia-580xx-dkms", "linux-firmware-nvidia",
-    "nvidia-settings", "nvidia-prime", "xf86-video-vesa", "open-vm-tools",
-    "xf86-input-vmmouse",
+    "libvpl", "vpl-gpu-rt", "vulkan-nouveau", "nvidia-open-dkms",
+    "linux-omarchy-nvidia-open", "linux-omarchy-nvidia-580xx",
+    "nvidia-580xx-dkms", "linux-firmware-nvidia",
 ]
-missing_conditional = sorted(set(conditional_packages) - all_package_lists)
-check("omarchy package lists cover all ported profile conditional packages", missing_conditional == [], missing_conditional)
+missing_conditional = sorted(set(iso_conditional_packages) - all_package_lists)
+check("omarchy package lists cover ISO-shipped ported profile conditional packages", missing_conditional == [], missing_conditional)
+unfiltered_x86_only = {
+    "nvidia-open", "nvidia-open-lts", "nvidia-prime", "nvidia-settings",
+    "open-vm-tools", "xf86-input-vmmouse", "xf86-video-vesa",
+    "virtualbox-guest-utils", "opencl-nvidia-580xx",
+    "linux-omarchy-eevdf-nvidia-open", "linux-omarchy-eevdf-nvidia-580xx",
+    "linux-omarchy-muqss-nvidia-open", "linux-omarchy-muqss-nvidia-580xx",
+}
+bad_aarch64_entries = sorted(set(other) & unfiltered_x86_only)
+check("omarchy-other.packages has no x86-only or non-ISO entries that break aarch64 ISO builds", bad_aarch64_entries == [], bad_aarch64_entries)
 
 all_sh = (ROOT / "install" / "hardware" / "all.sh").read_text()
 for leaf in ("install/hardware/amd/gpu.sh", "install/hardware/vm-gpu.sh", "install/hardware/gpu-fallback.sh", "install/hardware/nvidia.sh", "install/hardware/intel/video-acceleration.sh"):

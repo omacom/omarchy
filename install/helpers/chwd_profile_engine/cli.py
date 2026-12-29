@@ -346,6 +346,10 @@ def _resolve_options(
     if backend not in ("omarchy", "pacman"):
         raise EngineError(f"unknown package backend '{backend}'")
     pmroot = _normalize_pmroot(getattr(args, "pmroot", "/"))
+    if pmroot != "/" and backend == "omarchy":
+        # omarchy-pkg-add/drop only operate on the live host, so any non-/
+        # target root must transact packages through the raw pacman backend.
+        backend = "pacman"
     explicit_root = getattr(args, "root", None)
     if pmroot != "/":
         # A target root owns hooks and config writes as well as package

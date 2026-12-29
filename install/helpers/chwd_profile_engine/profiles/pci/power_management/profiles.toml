@@ -25,8 +25,18 @@ chassis_types = "8 9 10 11 14 30 31 32"
 priority = 5
 packages = 'intel-lpmd'
 post_install = """
-    systemctl enable --now intel_lpmd.service
+    if [ -n "${OMARCHY_PROFILE_PACMAN_ROOT:-}" ] && [ "$OMARCHY_PROFILE_PACMAN_ROOT" != "/" ]; then
+        systemctl --root="$OMARCHY_PROFILE_PACMAN_ROOT" enable intel_lpmd.service
+    elif [ -n "${OMARCHY_SERVICE_QUEUE_FILE:-}" ]; then
+        printf '%s\n' intel_lpmd.service >>"$OMARCHY_SERVICE_QUEUE_FILE"
+    else
+        systemctl enable --now intel_lpmd.service
+    fi
 """
 post_remove = """
-    systemctl disable intel_lpmd.service
+    if [ -n "${OMARCHY_PROFILE_PACMAN_ROOT:-}" ] && [ "$OMARCHY_PROFILE_PACMAN_ROOT" != "/" ]; then
+        systemctl --root="$OMARCHY_PROFILE_PACMAN_ROOT" disable intel_lpmd.service
+    else
+        systemctl disable intel_lpmd.service
+    fi
 """
