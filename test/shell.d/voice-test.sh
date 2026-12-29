@@ -878,6 +878,13 @@ try:
       assert bad_path_desc is not None and bad_path_desc["has_key"] is False and bad_path_desc["warning"]
     ok_ep = discover_external_stt({"stt_endpoint": f"http://127.0.0.1:{port}", "stt_api_key_file": str(real_key)})
     assert ok_ep is not None and ok_ep.api_key == "ext-secret"
+    inproc_desc = describe_external_stt({"stt_endpoint": f"http://127.0.0.1:{port}"}, in_process_hearing=True)
+    assert inproc_desc is not None and inproc_desc["active"] is False and "in-process" in inproc_desc["warning"]
+    from omarchy_voice import engine as voice_engine, hearing as voice_hearing
+    with patch.object(voice_engine, "_session_voice", return_value=("en", voice_hearing.ENDPOINT)), \
+         patch.object(voice_engine, "_load_voice_config", return_value={"stt_endpoint": f"http://127.0.0.1:{port}"}):
+      doc_inproc = voice_engine.collect_doctor_report()
+      assert doc_inproc["stt_override"]["active"] is False and "in-process" in doc_inproc["stt_override"]["warning"], doc_inproc["stt_override"]
   ext_state = {"code": 200, "bodies": [], "auth": [], "resp_lang": "spanish", "reject_verbose": False, "hang": False}
   class StubExtSTTHandler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"

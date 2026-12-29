@@ -139,7 +139,12 @@ def _sanitize_endpoint_for_display(raw_url: str) -> str:
   return f"{parsed.scheme}://{host}{port_part}{parsed.path or ''}"
 
 
-def describe_external_stt(config: dict | None = None, *, remote_voice: bool = False) -> dict | None:
+def describe_external_stt(
+  config: dict | None = None,
+  *,
+  remote_voice: bool = False,
+  in_process_hearing: bool = False,
+) -> dict | None:
   """Report configured external STT metadata for doctor (never includes credentials)."""
   cfg = config if isinstance(config, dict) else {}
   raw_url = (os.environ.get("OMARCHY_VOICE_STT_URL") or str(cfg.get("stt_endpoint") or "")).strip()
@@ -162,6 +167,14 @@ def describe_external_stt(config: dict | None = None, *, remote_voice: bool = Fa
       "active": False,
       "has_key": False,
       "warning": "skipped for remote voice server",
+    }
+  if in_process_hearing:
+    return {
+      "endpoint": normalized,
+      "model": model,
+      "active": False,
+      "has_key": False,
+      "warning": "skipped: in-process English hearing (omarchy-dictation) is active",
     }
   key_file = (os.environ.get("OMARCHY_VOICE_STT_API_KEY_FILE") or str(cfg.get("stt_api_key_file") or "")).strip()
   key, warning = _read_private_key_file(key_file)

@@ -2088,7 +2088,11 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
     if speech.speaks(chosen_voice, language):
       speech.warm(chosen_voice)
     with ModelHold(endpoint):
-      external_stt = None if endpoint.remote else discover_external_stt(_load_voice_config())
+      external_stt = (
+        None
+        if endpoint.remote or endpoint is hearing.ENDPOINT
+        else discover_external_stt(_load_voice_config())
+      )
       client = (
         hearing.hearing()
         if endpoint is hearing.ENDPOINT
@@ -2247,6 +2251,7 @@ def collect_doctor_report(voice: str = "") -> dict:
     "stt_override": describe_external_stt(
       _load_voice_config(),
       remote_voice=bool(voice_model is not None and voice_model.remote),
+      in_process_hearing=voice_model is hearing.ENDPOINT,
     ),
     "audio": {
       "pw_record": shutil.which("pw-record") is not None,
