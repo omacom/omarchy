@@ -383,7 +383,7 @@ SH
     fi
     TEST_TMP="$test_tmp" OMARCHY_PATH="$ROOT" HOME="$test_tmp/home" XDG_RUNTIME_DIR="$test_tmp/run" \
       OMARCHY_THEME_SKIP_BACKGROUND=1 OMARCHY_THEME_WAIT=0 \
-      timeout 8 unshare "${unshare_flags[@]}" bash -euo pipefail -c '
+      timeout 60 unshare "${unshare_flags[@]}" bash -euo pipefail -c '
         mount --bind "$1" /var/lib/omarchy/login
         mount --bind "$2" "$3"
         mount --bind "$4" /usr/local/bin

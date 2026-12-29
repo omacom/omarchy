@@ -103,16 +103,20 @@ printf 'background=#112233\n' >"$test_tmp/clean"
 cp "$test_tmp/clean" "$test_tmp/login/colors"
 exec 8>"$test_tmp/login/.publish.lock"
 flock 8
-inode=$(stat -c %i "$test_tmp/login/.publish.lock")
-as_root unlock <"$test_tmp/grid" 8>&- &
-writer=$!
-for attempt in {1..200}; do
-  if ! kill -0 "$writer" 2>/dev/null || grep -q -- "-> .*:$inode " /proc/locks; then
-    break
-  fi
-  (( attempt < 200 )) || fail "the picture writer reaches the publication lock"
-  sleep 0.01
+# Wait for the writer to open the lock before reading colors. Watching both
+# files also catches a writer that skips the lock, without polling /proc/locks.
+exec 7< <(LC_ALL=C inotifywait -t 60 -e open --format "%w" \
+  "$test_tmp/login/.publish.lock" "$test_tmp/login/colors" 8>&- 2>&1)
+while read -r event <&7; do
+  [[ $event != "Watches established." ]] || break
 done
+[[ $event == "Watches established." ]] || fail "watch the picture writer's lock and colors"
+as_root unlock <"$test_tmp/grid" 7<&- 8>&- &
+writer=$!
+read -r event <&7 || fail "waiting for the picture writer to open the lock"
+exec 7<&-
+[[ $event == "$test_tmp/login/.publish.lock" ]] ||
+  fail "the picture writer opens the publication lock before reading colors" "$event"
 mv "$test_tmp/clean" "$test_tmp/login/colors"
 flock -u 8
 wait "$writer"
