@@ -2,7 +2,7 @@ echo "Resize Ghostty splits with Ctrl+Alt+Shift+Arrows"
 
 ghostty_config="$HOME/.config/ghostty/config"
 
-if [[ -f $ghostty_config ]] && ! grep -Eq '^[[:space:]]*keybind[[:space:]]*=.*(resize_split:[a-z]+,10$|(ctrl|control)\+alt\+shift\+(arrow_)?(up|down|left|right)=)' "$ghostty_config"; then
+if [[ -f $ghostty_config && -w $ghostty_config ]] && ! grep -Eq '^[[:space:]]*keybind[[:space:]]*=.*(resize_split:[a-z]+,10$|(ctrl|control)\+alt\+shift\+(arrow_)?(up|down|left|right)=)' "$ghostty_config"; then
   cat >>"$ghostty_config" <<'EOF'
 
 # Hyprland takes Ghostty's own Super+Ctrl+Shift+Arrows, so resize with the tmux keys. Without a split, tmux still gets them.
