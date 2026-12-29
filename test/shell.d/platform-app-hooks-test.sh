@@ -332,11 +332,12 @@ pass "Battle.net launch announces a runtime download until the client starts"
 printf '#!/bin/bash\nprintf "send %%s\\n" "$(tr "\\n" " " <<<"$*")" >>"%s"\necho 7\n' "$tmp/bnet-events" >"$hint_bin/omarchy-notification-send"
 printf '#!/bin/bash\nprintf "HTTP/2 302\\r\\ncontent-length: 0\\r\\n\\r\\nHTTP/2 200\\r\\ncontent-length: 200000000\\r\\n"\n' >"$hint_bin/curl"
 printf '#!/bin/bash\nexec /usr/bin/pgrep "$@"\n' >"$hint_bin/pgrep"
-# The launcher stops its monitor when it gives up on updates.
+# The launcher stops its monitor when it gives up on updates. The marker can land
+# after the next case has started, so it says which case it belongs to.
 cat >"$hint_bin/gdbus" <<SH
 #!/bin/bash
 sleep 60 >/dev/null &
-trap 'echo stopped >>"$tmp/bnet-events"; kill \$!; exit' TERM
+trap 'echo "stopped \$CARD_CLOSED" >>"$tmp/bnet-events"; kill \$!; exit' TERM
 (( \${CARD_CLOSED:-0} )) && echo "/org/freedesktop/Notifications: org.freedesktop.Notifications.NotificationClosed (uint32 7, uint32 2)"
 wait
 SH
@@ -348,7 +349,7 @@ echo "INFO: Downloading GE-Proton11-19-x86_64.tar.gz..." >&2
 # Hold the download open until the launcher updates the card or gives up. The
 # limit only ends a hang.
 for (( i = 0; i < 300; i++ )); do
-  ! grep -Eq '^(send .*-r 7 |stopped)' "$tmp/bnet-events" || break
+  ! grep -Eq "^(send .*-r 7 |stopped \$CARD_CLOSED)" "$tmp/bnet-events" || break
   sleep 0.1
 done
 SH
