@@ -197,7 +197,7 @@ generate_thumbnail() {
     # stalled file must not hold it shut. A failed run drops the row.
     thumbnail_command=(timeout -k 5 10 ffmpegthumbnailer -i "$image" -o "$tmp" -s 1536 -q 8)
   else
-    thumbnail_command=(env VIPS_CONCURRENCY=1 vipsthumbnail "$image" --size 1536x864 --smartcrop=centre --path "$tmp[Q=82,strip]")
+    thumbnail_command=(omarchy-thumbnail "$image" "$tmp" --size 1536x864 --quality 82)
   fi
 
   # Close the lock fd for the converter: an orphaned or hung child must not
@@ -277,8 +277,8 @@ thumbnail_for() {
   RESOLVED_THUMBNAIL="$thumbnail"
 }
 
-# Each vips run is single-threaded. Eager preparation can fill every core;
-# lazy preparation leaves CPU and I/O capacity for the interactive shell.
+# Each omarchy-thumbnail run is single-threaded. Eager preparation can fill every
+# core; lazy preparation leaves CPU and I/O capacity for the interactive shell.
 # ffmpegthumbnailer leaves FFmpeg's automatic threading on, so a full-width fan
 # out of those would put a codec thread pool on every core at once.
 drain_pending_thumbnails() {
