@@ -208,19 +208,18 @@ function openMeteoCurrentCondition(dailyForecastReport) {
   }
 }
 
-function currentIcon(current, fallback) {
-  if (!current) return fallback || ""
+function currentIcon(current) {
+  if (!current) return ""
   if (current.openMeteoWeatherCode !== undefined && current.openMeteoWeatherCode !== null)
     return iconForOpenMeteoCode(current.openMeteoWeatherCode, Number(current.isDay) === 0)
   if (current.weatherCode !== undefined && current.weatherCode !== null)
     return iconForCode(current.weatherCode, false)
-  return fallback || ""
+  return ""
 }
 
-// wttr.in has no day/night flag. Use its icon only to fill an empty initial
-// state, never to replace a day/night-aware icon resolved by Open-Meteo.
-function provisionalCurrentIcon(current, resolvedIcon) {
-  return resolvedIcon || currentIcon(current, "")
+function preferredCurrent(openMeteo, wttr, previous) {
+  if (openMeteo) return openMeteo
+  return currentIcon(wttr) ? wttr : previous || wttr || null
 }
 
 function weatherResponseCompletesSave(hasConfiguredCoordinates, source) {
@@ -321,7 +320,7 @@ if (typeof module !== "undefined") {
     openMeteoForecastDays: openMeteoForecastDays,
     openMeteoCurrentCondition: openMeteoCurrentCondition,
     currentIcon: currentIcon,
-    provisionalCurrentIcon: provisionalCurrentIcon,
+    preferredCurrent: preferredCurrent,
     weatherResponseCompletesSave: weatherResponseCompletesSave,
     wttrNextForecastDays: wttrNextForecastDays,
     buildForecastDays: buildForecastDays,
