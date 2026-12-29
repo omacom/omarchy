@@ -76,10 +76,12 @@ fi
 
 # Capture beside the destination so a failed preview leaves the last one intact.
 dir=${TMPDIR:-/tmp}
+suffix=.png
 if [[ -n $out ]]; then
   dir=$(dirname -- "$out")
+  [[ ${out##*/} =~ \.([[:alnum:]]+)$ ]] && suffix=.${BASH_REMATCH[1]}
 fi
-shot=$(mktemp --suffix=.png -p "$dir" look-XXXXXX) || exit 1
+shot=$(mktemp --suffix="$suffix" -p "$dir" look-XXXXXX) || exit 1
 log=$(mktemp) || {
   rm -f -- "$shot"
   exit 1
@@ -88,6 +90,7 @@ trap 'rm -f -- "$log" "$shot"' EXIT
 
 finish() {
   magick "$shot" -resize '1280x>' "$shot" || exit 1
+  [[ -s $shot ]] || exit 1
   # Give the finished screenshot the caller's umask instead of mktemp's 0600.
   chmod =rw -- "$shot" || exit 1
   if [[ -n $out ]]; then
