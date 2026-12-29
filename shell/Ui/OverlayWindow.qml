@@ -19,7 +19,18 @@ PanelWindow {
   // Bottom inset reserved by an active on-screen keyboard (logical pixels).
   // The fullscreen scrim still covers the entire output; overlay cards size
   // and position themselves within usableHeight to stay above the keyboard.
-  readonly property int bottomInset: Math.min(Commons.OskState.bottomInset, Math.max(0, Math.round(height * 0.75)))
+  readonly property int liveScreenCount: {
+    var count = 0
+    for (var i = 0; i < Quickshell.screens.length; i++) {
+      if (isRealScreen(Quickshell.screens[i])) count++
+    }
+    return count
+  }
+  readonly property int bottomInset: {
+    if (!targetScreen) return 0
+    var raw = Commons.OskState.insetForScreen(targetScreen.name, liveScreenCount > 1)
+    return Math.min(raw, Math.max(0, Math.round(height * 0.75)))
+  }
   readonly property int usableHeight: Math.max(0, height - bottomInset)
 
   property bool remapping: false
@@ -172,8 +183,20 @@ PanelWindow {
   anchors { top: true; left: true; bottom: true; right: true }
   color: "transparent"
   exclusionMode: ExclusionMode.Ignore
+  // Let taps in the reserved OSK strip pass through to keyboards running on
+  // WlrLayer.Top (e.g. unpatched squeekboard or wvkbd) instead of being caught
+  // by a fullscreen Overlay surface.
+  mask: window.bottomInset > 0 ? usableInputRegion : null
   WlrLayershell.layer: shownLayer
   WlrLayershell.keyboardFocus: shownKeyboardFocus
+
+  Region {
+    id: usableInputRegion
+    x: 0
+    y: 0
+    width: window.width
+    height: window.usableHeight
+  }
 
   // Opacity preserves keyboard handling while the scale arrives, including
   // search keystrokes and Escape pressed immediately after opening.

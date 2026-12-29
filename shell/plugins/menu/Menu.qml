@@ -1554,7 +1554,8 @@ Item {
     }
 
     MouseArea {
-      anchors.fill: parent
+      anchors { top: parent.top; left: parent.left; right: parent.right }
+      height: panel.usableHeight
       onClicked: root.cancel()
     }
 

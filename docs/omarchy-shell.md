@@ -114,9 +114,9 @@ The clock's `WallClock` moves only on its next whole-minute tick (whole-second w
 
 ## On-screen keyboard bottom inset
 
-Touchscreen devices using an on-screen keyboard (`wvkbd`, `squeekboard`, a third-party Quickshell OSK plugin, or a wrapper script) can publish the keyboard's active height in logical pixels to `$XDG_RUNTIME_DIR/omarchy-osk-height` (and write `0` when hidden). `Commons.OskState` watches that file through `WatchedFile` with no polling and no spawned processes, and `OverlayWindow` exposes `bottomInset` (clamped to 75% of the output height) and `usableHeight`.
+Touchscreen devices using an on-screen keyboard (`wvkbd`, `squeekboard`, a third-party Quickshell OSK plugin, or a wrapper script) can publish the keyboard's active height in logical pixels to `$XDG_RUNTIME_DIR/omarchy-osk-height` as `<height>` or `<height> <output>` (for example `336 DSI-1`, and `0` when hidden). `Commons.OskState` watches that file through `WatchedFile` with no polling and no spawned processes. When multiple displays are connected, omitting `<output>` applies no inset so an OSK on one display never shrinks overlays on another display; specifying `<output>` applies the inset only when `targetScreen.name` matches.
 
-The built-in Menu, Clipboard, and Emojis overlays keep their dimmed scrim fullscreen while sizing and centering their card within `panel.usableHeight`, so opening an on-screen keyboard while a menu is already visible resizes and shifts the menu above the keyboard instead of leaving it covered behind it.
+`OverlayWindow` exposes `bottomInset` (clamped to 75% of the output height) and `usableHeight`, and masks its input region to `(0, 0, width, usableHeight)` whenever `bottomInset > 0`. The built-in Menu, Clipboard, and Emojis overlays keep their dimmed scrim fullscreen while sizing and centering their card within `panel.usableHeight` and constraining their dismiss `MouseArea` to `panel.usableHeight`, so opening an on-screen keyboard resizes and shifts the menu above the keyboard and lets taps pass through to keyboards on `WlrLayer.Top` (such as unpatched `squeekboard` or `wvkbd`) without dismissing the picker. OSKs that draw on `WlrLayer.Overlay` above the scrim additionally remain undimmed.
 
 ## Elsewhen
 

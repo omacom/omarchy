@@ -223,10 +223,12 @@ const closedBody = /onClosed: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
 const screensChangedBody = /function onScreensChanged\(\) \{([\s\S]*?)\n    \}/.exec(overlay)[1]
 
 let refreshed = 0
+let oskRefreshed = 0
 const Hyprland = { refreshMonitors() { refreshed++ } }
+const Commons = { OskState: { refresh() { oskRefreshed++ } } }
 const pending = []
 const Qt = { callLater(callback) { pending.push(callback) } }
-const runShown = new Function('window', 'Hyprland', `with (window) { ${shownHandler} }`)
+const runShown = new Function('window', 'Hyprland', 'Commons', `with (window) { ${shownHandler} }`)
 const runScale = new Function('shown', 'Hyprland', scaleHandler)
 const runRemap = new Function('window', 'Qt', `with (window) { ${remapBody} }`)
 const runClosed = new Function('window', `with (window) { ${closedBody} }`)
@@ -245,13 +247,15 @@ const win = {
   remap() { runRemap(win, Qt) },
 }
 
-runShown(win, Hyprland)
+runShown(win, Hyprland, Commons)
 assertEqual(refreshed, 0, 'closing does not refresh monitor data')
+assertEqual(oskRefreshed, 0, 'closing does not refresh OSK inset state')
 assert(!win.focusConfirmed && !win.hasRevealed, 'closing clears focusConfirmed and hasRevealed for the next open')
 win.shown = true
 win.focusConfirmed = true
-runShown(win, Hyprland)
+runShown(win, Hyprland, Commons)
 assertEqual(refreshed, 1, 'opening refreshes monitor scales after a live change while closed')
+assertEqual(oskRefreshed, 1, 'opening refreshes OSK inset state')
 assert(win.focusConfirmed, 'opening preserves focusConfirmed if bindings already confirmed it')
 runScale(false, Hyprland)
 assertEqual(refreshed, 1, 'scale changes on hidden windows do not refresh monitor data')
@@ -307,7 +311,7 @@ assert(!win.closeRecoveryAttempted, 'screensChanged resets close recovery guard'
 assert(win.remapping && pending.length === 1,
   'screensChanged recovers a showing overlay whose surface was closed while a screen is live')
 win.shown = false
-runShown(win, Hyprland)
+runShown(win, Hyprland, Commons)
 assert(!win.remapping, 'closing immediately clears remapping')
 pending.shift()()
 assert(!win.shown && !win.remapping, 'closing before deferred remap does not reopen a hidden overlay')
@@ -369,5 +373,60 @@ assert(overlayFiles.length > 0, 'shell plugins use the shared overlay window')
 for (const file of overlayFiles) {
   const namespace = /WlrLayershell\.namespace: "([^"]+)"/.exec(read(file))
   assert(namespace && unanimated.includes(namespace[1]), `${file} is exempt from Hyprland's layer animation`)
+}
+
+// OSK bottom inset: parses `<height>` and `<height> <output>`, isolates
+// multi-monitor overlays to the OSK's output, clamps to 75% of output height,
+// and masks the reserved bottom strip out of OverlayWindow's input region.
+const oskQml = read('shell/Commons/OskState.qml')
+const parseStateBody = /function parseState\(raw\) \{([\s\S]*?)\n  \}/.exec(oskQml)[1]
+const parseState = new Function('raw', parseStateBody)
+assertEqual(JSON.stringify(parseState('336')), JSON.stringify({ height: 336, output: '' }),
+  'OskState accepts plain integer height')
+assertEqual(JSON.stringify(parseState('336 DSI-1\n')), JSON.stringify({ height: 336, output: 'DSI-1' }),
+  'OskState accepts height with Wayland output name')
+assertEqual(JSON.stringify(parseState('336\nDP-2\n')), JSON.stringify({ height: 336, output: 'DP-2' }),
+  'OskState accepts newline-separated output name')
+assertEqual(JSON.stringify(parseState('0 DSI-1')), JSON.stringify({ height: 0, output: '' }),
+  'OskState treats zero height as inactive')
+assertEqual(JSON.stringify(parseState('-10')), JSON.stringify({ height: 0, output: '' }),
+  'OskState rejects negative heights')
+assertEqual(JSON.stringify(parseState('336px')), JSON.stringify({ height: 0, output: '' }),
+  'OskState rejects malformed heights')
+
+const insetForScreenBody = /function insetForScreen\(screenName, multiMonitor\) \{([\s\S]*?)\n  \}/.exec(oskQml)[1]
+const insetForScreen = new Function('screenName', 'multiMonitor', 'insetState', insetForScreenBody)
+assertEqual(insetForScreen('DSI-1', true, parseState('336 DSI-1')), 336,
+  'OSK inset applies to its matching output in multi-monitor setups')
+assertEqual(insetForScreen('DP-1', true, parseState('336 DSI-1')), 0,
+  'OSK inset does not shrink an unrelated external monitor')
+assertEqual(insetForScreen('DSI-1', false, parseState('336')), 336,
+  'height-only OSK inset applies on single-screen setups')
+assertEqual(insetForScreen('DP-1', true, parseState('336')), 0,
+  'height-only OSK inset does not shrink monitors when multiple displays are connected')
+
+const bottomInsetBody = /readonly property int bottomInset: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const computeBottomInset = new Function('targetScreen', 'liveScreenCount', 'height', 'Commons', bottomInsetBody)
+const oskMock = (raw) => {
+  const parsed = parseState(raw)
+  return { OskState: { insetForScreen: (name, multi) => insetForScreen(name, multi, parsed) } }
+}
+assertEqual(computeBottomInset({ name: 'DSI-1' }, 2, 900, oskMock('336 DSI-1')), 336,
+  'OverlayWindow applies OSK inset on matching screen')
+assertEqual(computeBottomInset({ name: 'DP-1' }, 2, 900, oskMock('336 DSI-1')), 0,
+  'OverlayWindow skips OSK inset on non-matching screen')
+assertEqual(computeBottomInset(null, 1, 900, oskMock('336')), 0,
+  'OverlayWindow applies no OSK inset when targetScreen is null')
+assertEqual(computeBottomInset({ name: 'DSI-1' }, 1, 400, oskMock('360')), 300,
+  'OverlayWindow clamps OSK inset to 75% of output height')
+
+assert(/mask: window\.bottomInset > 0 \? usableInputRegion : null/.test(overlay),
+  'OverlayWindow masks out the reserved bottom strip when an OSK inset is active')
+assert(/id: usableInputRegion[\s\S]*?width: window\.width[\s\S]*?height: window\.usableHeight/.test(overlay),
+  'OverlayWindow input mask covers only usableHeight above the keyboard')
+for (const picker of ['shell/plugins/menu/Menu.qml', 'shell/plugins/clipboard/Clipboard.qml', 'shell/plugins/emojis/Emojis.qml']) {
+  const src = read(picker)
+  assert(/MouseArea \{\s*anchors \{ top: parent\.top; left: parent\.left; right: parent\.right \}\s*height: panel\.usableHeight/.test(src),
+    `${picker} constrains its dismiss MouseArea to panel.usableHeight`)
 }
 JS
