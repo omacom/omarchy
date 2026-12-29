@@ -270,6 +270,11 @@ assert sanitize_spoken_text("> It *needs* RAM >= 8 GB, and **2 * 3** is > 5.") =
 assert sanitize_spoken_text("> * First\n> * Second") == "First Second"
 assert sanitize_spoken_text("* * * *") == ""
 assert sanitize_spoken_text("RAM\t>= 8 GB and 2  * 3") == "RAM >= 8 GB and 2 * 3"
+for limit in (19, 20, 21, 22):
+  chunker = SpokenProseChunker(max_clause_chars=limit)
+  reply = "The minimum is RAM >= 8 GB and 2 * 3 cores."
+  clauses = [clause for char in reply for clause in chunker.feed(char)]
+  assert clauses and " ".join(clauses + chunker.flush()) == reply, limit
 
 # --- Local reflex router: safe allowlisted OS actions only ---
 calls = []

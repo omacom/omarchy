@@ -233,6 +233,14 @@ class SpokenProseChunker:
         cut = text.rfind(", ", self.min_clause_chars, self.max_clause_chars)
         if cut < 0:
           cut = text.rfind(" ", self.min_clause_chars, self.max_clause_chars)
+          # Each clause loses Markdown separately. Keep a sign with its operands,
+          # even when the next token hasn't arrived yet.
+          while cut > 0:
+            left = text[:cut].rstrip()
+            right = text[cut + 1:].lstrip()
+            if right and not right.startswith(("*", ">")) and not re.search(r"\s(?:\*{1,2}|>{1,2})$", left):
+              break
+            cut = text.rfind(" ", self.min_clause_chars, len(left))
         if cut > 0:
           cleaned = sanitize_spoken_text(text[:cut])
           if cleaned:
