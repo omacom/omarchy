@@ -66,7 +66,6 @@ from .language import (
   locale_settings, voice_phrase,
 )
 from .preview import PreviewSpeechClient, VoiceTurnPreview
-from .wake import Listener, called
 from .voice_setup import (
   VoiceUnavailable, best_voice, install_wallets, notify, notify_installing, offer_first_setup, recommended_voice,
   replace_setup_notification, send_offer, setup_with_notifications,
@@ -623,14 +622,6 @@ def load_confirm_destructive_actions() -> bool:
 
 def save_confirm_destructive_actions(enabled: bool) -> None:
   _save_voice_pref("confirm_destructive_actions", enabled)
-
-
-def load_wake_word() -> bool:
-  return _load_voice_config().get("wake_word") is True
-
-
-def save_wake_word(enabled: bool) -> None:
-  _save_voice_pref("wake_word", enabled)
 
 
 def voice_effects_dir() -> Path:
@@ -2120,33 +2111,7 @@ class VoiceEngine:
       self.overlay.update(active=False, phase="idle")
 
 
-def run_on_wake_word() -> int:
-  """Wait for "Hey Omi" and have the session it asks for. The shell starts this again when it ends."""
-  listener = Listener()
-  try:
-    while (heard := listener.wait()) is not None:
-      if is_session_locked():
-        return 0
-      try:
-        language, selected = _session_voice()
-        client = VoiceAPIClient(ensure_voice_model_running(language, selected))
-        try:
-          client.connect()
-          text, _ = client.transcribe_with_language(heard, SAMPLE_RATE, language, whole=True)
-        finally:
-          client.close()
-        if called(text):
-          return run_live_session(listener=listener)
-        _vlog("wake_refused")
-      except Exception as exc:  # the next call may find the models well again
-        _vlog("wake_failed", error=str(exc))
-        break
-    return 0
-  finally:
-    listener.stop()
-
-
-def run_live_session(once: bool = False, voice: str = "", listener: Listener | None = None) -> int:
+def run_live_session(once: bool = False, voice: str = "") -> int:
   if is_session_locked():
     return 0
   chosen_voice = normalize_voice_name(voice) if voice else load_voice_preference()
@@ -2157,8 +2122,6 @@ def run_live_session(once: bool = False, voice: str = "", listener: Listener | N
     return 0
 
   try:
-    if listener is not None:  # called by name, it shows at once that it heard, and is ready a moment later
-      ShellOverlayBridge(rdir, language=voice_language()).update(active=True, phase="listening")
     offer_voice_install()
     requested_language = voice_language()
     language, selected = _session_voice()
@@ -2233,7 +2196,7 @@ def run_live_session(once: bool = False, voice: str = "", listener: Listener | N
             return 0
 
           try:
-            engine.run_frames(listener.then(capture) if listener else capture.frames())
+            engine.run_frames(capture.frames())
           finally:
             capture.stop()
       finally:
@@ -2241,8 +2204,6 @@ def run_live_session(once: bool = False, voice: str = "", listener: Listener | N
           brain.close()
         client.close()
   finally:
-    if listener is not None:
-      ShellOverlayBridge(rdir, language=voice_language()).update(active=False, phase="idle")
     release_session_lock(rdir, lock_fp)
   return 0
 

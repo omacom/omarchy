@@ -3020,41 +3020,6 @@ for signed_in in (False, True):
     else:
       assert list(brain.stream_reply("Who wrote Hamlet?", [], language="en")) == [en_cli["voice.brainMissing"]]
 
-# "Hey Omi" counts where a sentence starts, however the speech model writes it, and Omi gets only what follows it
-from omarchy_voice import wake
-for text, rest in (
-  ("Hey Omi, what's the weather?", "What's the weather?"), ("Hei Aumi open my calendar", "Open my calendar"), ("Hey, Omi!", ""),
-  ("We went home early. Hey Omi, stop the music.", "Stop the music."),
-):
-  assert wake.called(text) and wake.without_call(text) == rest, text
-for text in ("Hey Naomi, come here.", "Hey Tommy.", "Hey, oh my God.", "Hey mommy.", "Hey homie.", "They only met once.", "I told them to say hey Omi to it."):
-  assert not wake.called(text) and wake.without_call(text) == text, text
-
-# What is said while the session gets ready reaches it once, up to where its own microphone takes over
-own_begins, first_taken = threading.Event(), threading.Event()
-class Early:
-  def __init__(self, name): pass
-  def frames(self):
-    yield from (b"e%d" % n for n in range(4))
-    own_begins.set()
-    first_taken.wait(5)
-    yield b"both hear this"
-  def request_stop(self): pass
-class Own:
-  def frames(self):
-    own_begins.wait(5)
-    yield from (b"o1", b"o2")
-with patch.object(wake, "AudioCapture", Early), patch.object(wake, "WakeWord"):
-  listener = wake.Listener()
-  listener._kept.append(b"call")
-  taken = listener.then(Own())
-  assert next(taken) == b"call"
-  own_begins.wait(5)
-  time.sleep(0.1)
-  first_taken.set()  # the first goes on for a moment after its own has begun
-  time.sleep(0.1)
-  assert list(taken) == [b"e0", b"e1", b"e2", b"e3", b"o1", b"o2"]
-
 PY
 pass "Zero-config voice client, security checks, barge-in frame preservation, and TTS error handling work"
 

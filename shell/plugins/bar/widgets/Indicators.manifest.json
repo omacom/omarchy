@@ -47,11 +47,6 @@
             "description": "Shows while dictation is listening"
           },
           {
-            "value": "WakeWord",
-            "label": "Hey Omi",
-            "description": "Shows while Omi listens for its name"
-          },
-          {
             "value": "RemoteSession",
             "label": "Remote session",
             "description": "Warning while someone is connected through gliff"

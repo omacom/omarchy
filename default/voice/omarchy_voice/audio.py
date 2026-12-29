@@ -483,11 +483,10 @@ class AudioDucker:
 class AudioCapture:
   """Streams fixed-size 16-bit signed mono PCM frames from PipeWire."""
 
-  def __init__(self, sample_rate: int = 16000, frame_samples: int = 512, target: str | None = None, name: str = "") -> None:
+  def __init__(self, sample_rate: int = 16000, frame_samples: int = 512, target: str | None = None) -> None:
     self.sample_rate = sample_rate
     self.frame_samples = frame_samples
     self.target = target
-    self.name = name
     self._proc: subprocess.Popen[bytes] | None = None
     self._stop = threading.Event()
 
@@ -508,8 +507,6 @@ class AudioCapture:
     ]
     if self.target:
       cmd.extend(["--target", self.target])
-    if self.name:
-      cmd.extend(["--properties", json.dumps({"node.name": self.name, "node.description": self.name})])
     cmd.append("-")
 
     frame_bytes = self.frame_samples * 2

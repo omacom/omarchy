@@ -53,7 +53,6 @@
   "agents.omiConnect": "Connect %1",
   "agents.omiSetUp": "Set up Omi",
   "agents.omiTalk": "Talk to Omi",
-  "agents.omiWake": "Listen for “Hey Omi”",
   "agents.merged": {
     "one": "Merged from %1 device",
     "other": "Merged from %1 devices"
@@ -264,7 +263,6 @@
   "bar.silenceNotifications": "Silence Notifications",
   "bar.stayAwake": "Stay Awake",
   "bar.stopDictation": "Stop dictation",
-  "bar.stopWakeWord": "Stop listening for “Hey Omi”",
   "bar.stopRecording": "Stop recording",
   "bluetooth.available": "AVAILABLE",
   "bluetooth.connect": "Connect",

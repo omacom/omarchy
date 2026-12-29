@@ -11,7 +11,6 @@
 # omarchy:subcommand=effect [halo|ribbons|<name>|--list] — Show or set the Omi HUD visual effect
 # omarchy:subcommand=language [auto|<code>] — Show or set the spoken language
 # omarchy:subcommand=confirm-destructive-actions [on|off] — Show or change voice command confirmation
-# omarchy:subcommand=wake [on|off] — Show or change whether saying "Hey Omi" starts Omi
 # omarchy:subcommand=say [--voice <name>] [--language <code>] <text...> — Speak text aloud using the active local voice model
 # omarchy:subcommand=status [--json] — Show current voice session state
 # omarchy:subcommand=setup [recipe] — Set up the best voice model via omarchy models
@@ -263,20 +262,6 @@ setup)
 doctor)
   run_py doctor "$@"
   ;;
-wake)
-  if [[ ${1:-} == "on" ]] && omarchy-pkg-missing omarchy-wake-word; then
-    if [[ -t 1 ]]; then
-      omarchy-pkg-add omarchy-wake-word
-    else
-      exec omarchy-launch-floating-terminal-with-presentation "omarchy voice wake on"
-    fi
-  elif [[ ${1:-} == "listen" ]]; then
-    # The shell stops the listener by the process it started
-    mkdir -p -m 0700 -- "$VOICE_RUNTIME_DIR"
-    exec env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice wake listen >"$VOICE_LOG_FILE" 2>&1
-  fi
-  run_py wake "$@"
-  ;;
 confirm-destructive-actions)
   run_py confirm-destructive-actions "$@"
   ;;
@@ -284,7 +269,7 @@ confirm-destructive-actions)
   exec omarchy voice --help
   ;;
 *)
-  echo "Usage: omarchy voice <toggle|start|stop|once|voice|brain|effect|language|say|status|setup|doctor|wake|confirm-destructive-actions>" >&2
+  echo "Usage: omarchy voice <toggle|start|stop|once|voice|brain|effect|language|say|status|setup|doctor|confirm-destructive-actions>" >&2
   exit 2
   ;;
 esac

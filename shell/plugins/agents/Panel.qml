@@ -8,7 +8,6 @@ import qs.Commons as Commons
 import qs.Ui
 import "../panels/elsewhen/Model.js" as Reorder
 import "../panels/tailscale" as Tailscale
-import "../voice/VoiceModel.js" as VoiceModel
 
 Panel {
   id: root
@@ -201,7 +200,7 @@ Panel {
         if (localLogsShown(providers[p])) rows.push([{ kind: "localLogs", index: p }])
       }
     }
-    var tiles = (omiShown ? [["omi", omiActions], ["omiWake", omiReady ? [0] : []]] : []).concat(starterShown ? [["starter", starterPrompts]] : [])
+    var tiles = (omiShown ? [["omi", omiActions]] : []).concat(starterShown ? [["starter", starterPrompts]] : [])
     tiles.forEach(function(group) {
       for (var i = 0; i < group[1].length; i += starterColumns)
         rows.push(group[1].slice(i, i + starterColumns).map(function(tile, at) { return { kind: group[0], index: i + at } }))
@@ -1216,27 +1215,12 @@ Panel {
     return Object.keys(models).some(function(id) { return models[id] && models[id].kind === "voice" && usable(models[id]) })
   }
 
-  property bool omiWakeable: false
-
-  FileView {
-    path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/omarchy/voice.json"
-    watchChanges: true
-    printErrors: false
-    onFileChanged: reload()
-    onLoaded: root.omiWakeable = VoiceModel.wakeWordFromConfig(text())
-    onLoadFailed: root.omiWakeable = false
-  }
-
   readonly property var omiActions: omiReady ? [
     { kind: "talk", glyph: "󰍬", label: Commons.I18n.t("agents.omiTalk") },
     { kind: "brain", glyph: "󰧑", label: Commons.I18n.t("agents.omiBrain") },
     { kind: "link", glyph: "󰿯", label: Commons.I18n.t("agents.omiConnect").arg("Link") },
     { kind: "shop", glyph: "󰄐", label: Commons.I18n.t("agents.omiConnect").arg("Shop") }
   ] : [{ kind: "talk", glyph: "󰍬", label: Commons.I18n.t("agents.omiSetUp") }]
-
-  function toggleOmiWake() {
-    Util.execArgv(["omarchy-voice", "wake", omiWakeable ? "off" : "on"])
-  }
 
   function runOmi(kind) {
     root.close()
@@ -1368,7 +1352,6 @@ Panel {
     else if (target.kind === "providerDesktop") launchDesktop(providers[target.index])
     else if (target.kind.indexOf("make:") === 0) runLine(providers[target.index], target.kind.slice(5))
     else if (target.kind === "omi") runOmi(omiActions[target.index].kind)
-    else if (target.kind === "omiWake") toggleOmiWake()
     else if (target.kind === "starter") startPrompt(starterPrompts[target.index].kind)
     else if (target.kind === "providerSignin") signInAgain(providers[target.index], providers[target.index].account || null)
     else if (target.kind === "localUpdate") runLocalAction(providers[target.index].localModel, "update")
@@ -2405,20 +2388,6 @@ Panel {
                   onClicked: root.runOmi(modelData.kind)
                 }
               }
-            }
-
-            Toggle {
-              width: parent.width
-              visible: root.omiReady
-              label: Commons.I18n.t("agents.omiWake")
-              titleSize: Style.font.body
-              checked: root.omiWakeable
-              foreground: root.foreground
-              fontFamily: root.fontFamily
-              hasCursor: root.hasKey("omiWake")
-              onHasCursorChanged: if (hasCursor) root.revealItem(this)
-              onHovered: function(isHovered) { if (isHovered) root.hoverAt("omiWake", 0) }
-              onClicked: root.toggleOmiWake()
             }
           }
 
