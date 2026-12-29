@@ -182,7 +182,7 @@ Item {
   }
 
   function updateCommand(kind, agentIds) {
-    // Bound the whole process group so a stuck account helper is stopped too.
+    // Signal the updater's process group so account helpers get SIGTERM too.
     var command = ["timeout", "--verbose", "--kill-after=10", "8m", "omarchy-agent-usage-update"]
     if (kind === "force") command.push("--force")
     if (kind === "limits") command.push("--limits-only")
