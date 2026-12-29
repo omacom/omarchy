@@ -377,16 +377,19 @@ omarchy-default-editor nvim
 [[ ! -s $install_log && ! -s $terminal_log ]] || fail "installed defaults skip installation"
 pass "installed defaults are selected immediately"
 
-touch "$installed_dir/alacritty"
-alacritty_launcher="$test_home/.local/share/applications/Alacritty.desktop"
-rm -f "$alacritty_launcher"
-omarchy-default-terminal alacritty
+if XDG_DATA_HOME="$install_log" omarchy-default-terminal alacritty 2>/dev/null; then
+  fail "selecting Alacritty fails when its launcher cannot be installed"
+fi
+[[ $(tail -n 1 "$test_home/.config/xdg-terminals.list") == "kitty.desktop" ]] ||
+  fail "a failed launcher install preserves the current terminal"
+
+alacritty_launcher="$test_tmp/data/applications/Alacritty.desktop"
+XDG_DATA_HOME="$test_tmp/data" omarchy-default-terminal alacritty
 cmp -s "$ROOT/default/alacritty/Alacritty.desktop" "$alacritty_launcher" ||
   fail "an Alacritty installed outside the menu gets the launcher that sets window classes"
 echo "# mine" >>"$alacritty_launcher"
-omarchy-default-terminal alacritty
+XDG_DATA_HOME="$test_tmp/data" omarchy-default-terminal alacritty
 grep -qx "# mine" "$alacritty_launcher" || fail "an Alacritty launcher already in place is kept"
-omarchy-default-terminal kitty
 pass "picking an Alacritty installed outside the menu adds its launcher"
 
 # The bundled extensions reach each browser through copies taken at setup that

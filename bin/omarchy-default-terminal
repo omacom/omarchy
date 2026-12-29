@@ -88,10 +88,9 @@ fi
 
 # Alacritty's own launcher doesn't say how to set a window's class, which is what
 # makes Omarchy's windows float. One installed outside the menu only has that.
-launcher="$HOME/.local/share/applications/$desktop_id"
-if [[ $terminal == "alacritty" && ! -e $launcher ]]; then
-  mkdir -p "${launcher%/*}"
-  cp "$OMARCHY_PATH/default/alacritty/$desktop_id" "$launcher"
+launcher="${XDG_DATA_HOME:-$HOME/.local/share}/applications/$desktop_id"
+if [[ $terminal == "alacritty" && ! -e $launcher && ! -L $launcher ]]; then
+  install -Dm644 "$OMARCHY_PATH/default/alacritty/$desktop_id" "$launcher" || exit 1
 fi
 
 cat >~/.config/xdg-terminals.list <<EOF
