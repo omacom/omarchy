@@ -219,6 +219,19 @@ with patch.dict(os.environ, {"PATH": f"{fake_omarchy}:{os.environ['PATH']}", "FA
     until(lambda: worker.state == "waiting")
     assert calls.read_text().splitlines()[-1] == f"agent {command}"
   worker.stop()
+  # What is said while the app still starts is passed on once it can be, and "this window" stays the one they spoke of.
+  starting, launch = threading.Event(), worker._windows
+  worker._windows = lambda *args: starting.wait(5) and launch(*args)
+  worker.start("Write", "notes")
+  assert worker.tell("In blue")
+  starting.set()
+  until(lambda: worker.state == "done")
+  assert worker.answer == "Ordered: In blue", worker.answer
+  worker.window = "0x7"
+  worker.start("Write", "window")
+  until(lambda: worker.state == "waiting")
+  assert calls.read_text().splitlines()[-1] == "agent computer do Write --talk --foreground --window 0x7"
+  worker.stop()
   # A web page that calls itself Notes is not the app.
   windows = [{"address": "0x8", "class": "chromium", "title": "Notes - Chromium"}, {"address": "0x9", "class": "org.notes", "title": "Groceries"}]
   windows.append({"address": "0xa", "class": "firefox", "title": "Fox"})
@@ -3123,7 +3136,7 @@ for signed_in in (False, True):
        patch.object(PreferredVoiceBrain, "_status", return_value={}):
     brain = resolve_brain()
     if signed_in:
-      assert isinstance(brain, RoutedVoiceBrain)
+      assert isinstance(brain.for_turn("Who wrote Hamlet?"), RoutedVoiceBrain) and brain.answerers == ["", "agent:claude"]
     else:
       assert list(brain.stream_reply("Who wrote Hamlet?", [], language="en")) == [en_cli["voice.brainMissing"]]
 

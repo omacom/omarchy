@@ -87,6 +87,8 @@ class Worker:
     # on_news(kind, text): "start", "step" with what it is about as it goes, "approve" where the person has to look, "end" with the answer, or "stop".
     self.on_news: Callable[[str, str], None] = lambda kind, text: None
     self.goal = self.where = self.answer = ""
+    self.window = ""  # the address of the one in front when they asked
+    self._early: list[str] = []  # what they said before the task could hear it
     self.past: deque[tuple[str, str]] = deque(maxlen=3)
     self.state = ""  # "", "working", "waiting" for the person, or "done"
     self.steps: deque[str] = deque(maxlen=4)
@@ -124,18 +126,23 @@ class Worker:
       run = self._run
       self.goal, self.where, self.state = goal, where, "working"
       self.steps.clear()
+      self._early.clear()
     self.on_news("start", "")
     threading.Thread(target=self._work, args=(run, goal, where), daemon=True).start()
 
   def tell(self, words: str) -> bool:
+    words = " ".join(words.split())
     with self._lock:
-      if self._proc is None or self._proc.poll() is not None:
+      if self._proc is None and self.state == "working":  # its app is still starting
+        self._early.append(words)
+      elif self._proc is None or self._proc.poll() is not None:
         return False
-      try:
-        self._proc.stdin.write(" ".join(words.split()) + "\n")
-        self._proc.stdin.flush()
-      except OSError:
-        return False
+      else:
+        try:
+          self._proc.stdin.write(words + "\n")
+          self._proc.stdin.flush()
+        except OSError:
+          return False
       self.goal, self.state = f"{self.goal} {words}", "working"
       return True
 
@@ -176,7 +183,7 @@ class Worker:
 
   def _open(self, app: str, windows: list[dict]) -> str:
     if app == "window":
-      return next((window["address"] for window in windows if window.get("focused")), "")
+      return next((window["address"] for window in windows if window["address"] == self.window), "")
     found = self.find_app(app)
     names = {name.casefold().removesuffix(".desktop") for name in (app, *(found or ()))}
     # An app is known by its class: anyone can put its name in a title, such as that of a web page.
@@ -194,7 +201,7 @@ class Worker:
         goal += f" (on {', '.join(named)})"
       if windows or apps == ["window"]:
         command = ["computer", "do", goal, "--talk"]
-        command += ["--window", windows[0], *filter(None, [flag])] if windows else ["--foreground"]  # with none open, it says so itself
+        command += ["--window", windows[0], *filter(None, [flag])] if windows else ["--foreground", *(["--window", self.window] if self.window else [])]  # with none open, it says so itself
         command += ["--also", ",".join(windows[1:])] if windows[1:] else []
         command += ["--web"] if sites else []
       else:
@@ -205,6 +212,9 @@ class Worker:
         if run != self._run:
           return
         self._proc = proc = self._popen(*command)
+        for words in self._early:
+          proc.stdin.write(words + "\n")
+        proc.stdin.flush()
       for line in proc.stdout:
         self._news(run, json.loads(line))
       failed = "" if proc.wait() == 0 else proc.stderr.read().strip()

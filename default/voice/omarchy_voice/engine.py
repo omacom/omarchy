@@ -1464,7 +1464,7 @@ class VoiceEngine:
 
       if _wants_new_conversation(language, user_text):
         self.cancel_bg_tasks()  # what still came of them would be of the old one
-        self.history, self._before_screen, self._screen_at = [], 0, 0.0
+        self.history, self._before_screen, self._screen_at, self._saying = [], 0, 0.0, None
         if hasattr(self.brain, "start_over"):
           self.brain.start_over()
         self._speak_stream(
@@ -1703,13 +1703,13 @@ class VoiceEngine:
         yield from reply
         # A session of one turn ends with it, so the turn lasts as long as the task it began.
         # A question it comes back with ends it too, as there is no more turn to answer in.
-        going = self.once and self._bg_task_count() > 0
-        while going and not cancel_fn():
+        while self.once and not cancel_fn():
+          going = self._bg_task_count() > 0 and not (self.worker and self.worker.state == "waiting")
           try:
             yield " " + self._bg_completed.get(timeout=0.1)[1]
-            going = self._bg_task_count() > 0 and not (self.worker and self.worker.state == "waiting")
           except queue.Empty:
-            pass
+            if not going:
+              return
 
       if isinstance(brain, PreferredVoiceBrain):
         def on_answer(name: str) -> None:
@@ -2250,9 +2250,9 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
             engine.request_stop()
             return 0
 
-          answers_here = getattr(brain, "answers_here", False)
-          heard_by = [preference.route, preference.provider, preference.model, answers_here]
-          engine.take_up(conversation.kept(rdir, heard_by, screen=answers_here))
+          heard_by = [preference.route, preference.provider, preference.model, *brain.answerers]
+          # Speech from another machine would hear what was on the screen too.
+          engine.take_up(conversation.kept(rdir, heard_by, screen=brain.answers_here and allow_desktop_actions))
           try:
             engine.run_frames(capture.frames())
           finally:

@@ -1191,7 +1191,7 @@ class LocalModelBrain:
     self.worker = worker if self.allow_preview and allow_desktop_actions else None
     self._screen_in_history = False
     self._saw_screen = False
-    self._front = ""  # the title of the window in front
+    self._front = self._front_address = ""  # the title of the window in front, and which it is
     self.reasoning_effort = "" if cloud_provider else lowest_reasoning_effort(model)
     self.name = f"api:{cloud_provider}:{model}" if cloud_provider else f"local:{model}"
 
@@ -1293,9 +1293,19 @@ class LocalModelBrain:
 
   def _in_front(self) -> str:
     """What "this window" is. Without it a small model often asks which one, or says that all is done, and calls nothing."""
-    _, _, app, title = self.active_window_fn()
+    _, self._front_address, app, title = self.active_window_fn()
     self._front = " ".join(title.split())[:60]
     return f'(In front of them: the window "{self._front}" of {app}. do_task sees it and works in it.)' if app else ""
+
+  def _from_title(self, text: str, user_text: str, history: list[dict[str, str]]) -> set[str]:
+    """The words of the title in front that a text has and the conversation had not."""
+    words = lambda text: set(re.findall(r"\w{2,}", text.casefold()))
+    return words(text) & words(self._front) - words(" ".join([user_text, *(str(said["content"]) for said in history)]))
+
+  def tells_title(self, reply: str, user_text: str, history: list[dict[str, str]]) -> bool:
+    """Whether a reply tells what the window in front is called, and does not only share a word with it."""
+    told = self._from_title(reply, user_text, history)
+    return len(told) > 1 and 2 * len(told) >= len(set(re.findall(r"\w{2,}", self._front.casefold())))
 
   def _task(self, tool: str, args: dict, language: str, messages: list[dict]) -> tuple[str, str]:
     """What to say of a task that is under way, or else what to tell the model."""
@@ -1323,6 +1333,7 @@ class LocalModelBrain:
     self.worker.model = {"OMARCHY_COMPUTER_URL": self.base_url, "OMARCHY_COMPUTER_MODEL": self.model, "OMARCHY_COMPUTER_API_KEY": self.api_key}
     # What is still open there goes on, but the window in front may be another one by now.
     if where != self.worker.where or where == "window" and not again or not self.worker.tell(goal):
+      self.worker.window = self._front_address
       self.worker.start(goal, where)
     return voice_phrase(language, "voice.fillerWorking"), ""
 
@@ -1515,8 +1526,7 @@ class LocalModelBrain:
           else:
             q = str(parsed_args.get("query") or "")
             k = str(parsed_args.get("kind") or "general").lower()
-            words = lambda text: set(re.findall(r"\w{2,}", text.casefold()))
-            if words(q) & words(self._front) - words(" ".join([user_text, *(str(said["content"]) for said in history)])):
+            if self._from_title(q, user_text, history):
               result = "blocked: look up only what they spoke of, not what their window is called."
             else:
               result = self.web_lookup(q, k)
@@ -2899,6 +2909,14 @@ class PreferredVoiceBrain:
     """Whether a model on this machine answers first, which may hear what came from the screen."""
     return self.preference.route == "local" and next(self._local_endpoints(self._status()), None) is not None
 
+  @property
+  def answerers(self) -> list[str]:
+    """Who may hear the conversation where no model was picked: the first model on this machine, and the agent."""
+    if self.preference.route != "local":
+      return []
+    here = next(self._local_endpoints(self._status()), None)
+    return [here[1] if here else "", self.agent_brain.name if self.agent_brain else ""]
+
   def take_up(self, tasks: list, where: str) -> None:
     """Go on from a conversation that has something from the screen in it."""
     self._screen_in_history = True
@@ -3125,11 +3143,13 @@ class PreferredVoiceBrain:
         kwargs["language"] = language
       if text_reply:
         kwargs["text_reply"] = True
+      heard, reply = history if keep_history else [], ""
       try:
-        yield from candidate.stream_reply(
-          user_text, history if keep_history else [], cancel_check=cancel_check,
-          on_filler=on_filler, on_answer=commit, **kwargs,
-        )
+        for part in candidate.stream_reply(
+          user_text, heard, cancel_check=cancel_check, on_filler=on_filler, on_answer=commit, **kwargs,
+        ):
+          reply += str(part)
+          yield part
       except (BrainUnavailable, OSError, http.client.HTTPException):
         if committed:
           if not (cancel_check and cancel_check()):
@@ -3140,7 +3160,7 @@ class PreferredVoiceBrain:
           prepared = None
         continue
       finally:
-        if isinstance(candidate, LocalModelBrain) and candidate._saw_screen:
+        if isinstance(candidate, LocalModelBrain) and (candidate._saw_screen or candidate.tells_title(reply, user_text, heard)):
           if not self._screen_in_history:
             self._screen_source = candidate
           elif self._screen_source is not candidate:
@@ -3168,24 +3188,7 @@ def resolve_brain(
   preference = preference or BrainPreference()
   status = voice_model_status()
   agent_id = answering_agent(status) if preference.route == "local" else ""
-  local = next(active_local_models(status), None)
   router = discover_router_model() if preference.route == "local" else None
-
-  if router is not None and (agent_id or local) and language.split("-")[0] == "en" and not _voice_recipes(status):
-    vision_brain = LocalModelBrain(*local, allow_desktop_actions=allow_desktop_actions) if local is not None else None
-    if agent_id:
-      agent_brain = DefaultAgentBrain(
-        agent_id, allow_desktop_actions=allow_desktop_actions, confirm_destructive_actions=confirm_destructive_actions,
-      )
-    else:
-      agent_brain = vision_brain
-    return RoutedVoiceBrain(
-      *router,
-      agent_brain=agent_brain,
-      vision_brain=vision_brain,
-      allow_desktop_actions=allow_desktop_actions,
-    )
-
   brain = PreferredVoiceBrain(
     preference, status, agent_id, allow_desktop_actions, router=router,
     confirm_destructive_actions=confirm_destructive_actions, language=language,

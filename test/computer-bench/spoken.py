@@ -92,7 +92,7 @@ def main() -> int:
   if os.environ.get("OMARCHY_TEST_HEADLESS_ACTIVE") != "1":
     parser.error("run it through test/headless, so nothing opens on the desktop in use")
   sys.path.insert(0, f"{a.tree}/default/voice")
-  from omarchy_voice import brain as brains, computer as hand
+  from omarchy_voice import brain as brains
   from omarchy_voice.brain_settings import BrainPreference
   from omarchy_voice.client import VoiceAPIClient, discover_voice_model
   from omarchy_voice.engine import FRAME_SAMPLES, SAMPLE_RATE, ShellOverlayBridge, VoiceEngine
@@ -122,36 +122,24 @@ def main() -> int:
     with tempfile.TemporaryDirectory(dir=os.environ.get("XDG_RUNTIME_DIR")) as state:
       engine = VoiceEngine(client=client, brain=brain, player=player, overlay=ShellOverlayBridge(Path(state), enable_ipc=False), allow_barge_in=True, idle_timeout_secs=0)
       told, over, heard = engine._speak_stream, threading.Event(), threading.Event()
-      if worker := getattr(brain, "worker", None):
-        report, begin = worker.on_news, worker.start
+      worker = brain.worker
+      report, begin = worker.on_news, worker.start
 
-        def on_news(kind, text):
-          seen.setdefault(kind, time.monotonic())
-          news.append((kind, text))
-          report(kind, text)
-          if kind == "end":
-            seen["answer"] = text
-            if heard.is_set():
-              over.set()
-        worker.on_news = on_news
+      def on_news(kind, text):
+        seen.setdefault(kind, time.monotonic())
+        news.append((kind, text))
+        report(kind, text)
+        if kind == "end":
+          seen["answer"] = text
+          if heard.is_set():
+            over.set()
+      worker.on_news = on_news
 
-        def set_off(goal, where):
-          news.append(("asked", f"{goal} | {where}"))
-          worker.model |= apart
-          return begin(goal, start if start and where != "window" else where)
-        worker.start = set_off
-      else:
-        execute = hand.Session.execute
-
-        def acted(self, args):
-          result = execute(self, args)
-          news.append((args.get("action"), result[0][:200]))
-          if result[1]:
-            seen.setdefault("step", time.monotonic())
-            seen["last act"] = time.monotonic()
-          return result
-        hand.Session.execute = acted
-
+      def set_off(goal, where):
+        news.append(("asked", f"{goal} | {where}"))
+        worker.model |= apart
+        return begin(goal, start if start and where != "window" else where)
+      worker.start = set_off
 
       def tell(said, *args, **more):
         # What it tells of a task by itself is no answer to what was said last.
@@ -159,12 +147,10 @@ def main() -> int:
         if mine:
           heard.set()
         told(said, *args, **more)
-        if mine and not (worker and (worker.busy or "end" in seen)):  # answered without a task
-          seen["end"] = max(player.first or time.monotonic(), seen.get("last act", 0))
+        if mine and not (worker.busy or "end" in seen):  # answered without a task
+          seen["end"] = player.first or time.monotonic()
           seen["answer"] = engine.history[-1]["content"] if engine.history else ""
-          spoke = len(news), player.first
-          # It may only have said that it is at it.
-          threading.Timer(0 if worker else 3, lambda: over.set() if spoke == (len(news), player.first) else None).start()
+          over.set()
       engine._speak_stream = tell
       voice, quiet = spoken(client, words), bytes(FRAME_SAMPLES * 2)
       right_it = spoken(client, then) if then else b""
@@ -194,8 +180,6 @@ def main() -> int:
           time.sleep(max(0, due - time.monotonic()))
         engine.request_stop()
       engine.run_frames(microphone())
-      if not worker:
-        hand.Session.execute = execute
     zero, seen["said"] = seen.pop("last word"), engine.history[1:]
     if player.first:
       seen["voice"] = player.first
