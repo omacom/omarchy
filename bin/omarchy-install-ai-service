@@ -112,7 +112,7 @@ ensure_signed_in() {
     login_cmd=(env -u CODEX_HOME "$bin" login)
     hint="env -u CODEX_HOME $quoted_bin login"
     local codex_status
-    if codex_status=$(env -u CODEX_HOME "$bin" login status 2>/dev/null) && [[ $codex_status == *"Logged in using ChatGPT"* ]]; then
+    if codex_status=$(env -u CODEX_HOME "$bin" login status 2>&1) && [[ $codex_status == *"Logged in using ChatGPT"* ]]; then
       return 0
     fi
     ;;

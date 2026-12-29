@@ -123,13 +123,13 @@ cat >"$mock_bin/codex" <<'SH'
 printf 'codex CODEX_HOME=%s %s\n' "${CODEX_HOME:-<unset>}" "$*" >>"$OMARCHY_TEST_LOG"
 if [[ ${1:-} == "login" && ${2:-} == "status" ]]; then
   if [[ ${OMARCHY_TEST_CODEX_AUTH:-chatgpt} == "none" ]]; then
-    echo "Not logged in"
+    echo "Not logged in" >&2
     exit 1
   elif [[ ${OMARCHY_TEST_CODEX_AUTH:-chatgpt} == "api_key" ]]; then
-    echo "API key configured - ***"
+    echo "API key configured - ***" >&2
     exit 0
   fi
-  echo "Logged in using ChatGPT"
+  echo "Logged in using ChatGPT" >&2
   exit 0
 elif [[ ${1:-} == "app-server" && ${2:-} == "daemon" && ${3:-} == "disable-remote-control" ]]; then
   [[ ${OMARCHY_TEST_CODEX_DISABLE_FAIL:-0} != "1" ]]
