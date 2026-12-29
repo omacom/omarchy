@@ -52,7 +52,7 @@ Item {
   readonly property var backgroundService: host && host.services ? host.firstPartyServiceFor("omarchy.background") : null
   readonly property bool backgroundActive: !!backgroundService && !backgroundService.suspended
   readonly property bool backgroundReady: backgroundActive && backgroundService.ready !== false
-  readonly property bool startupBackgroundReady: backgroundReady || (backgroundActive && backgroundService.startupReady === true)
+  readonly property bool startupBackgroundReady: backgroundActive && (backgroundService.startupReady ?? backgroundReady)
 
   function finishStartup() {
     if (!cover || !startupSettled) return
