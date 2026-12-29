@@ -7,3 +7,7 @@
 [settings]
 upgrade.auto_prune = false
 hook_env.cache_ttl = "5s"
+
+# A packaged .NET runtime can export a root-owned DOTNET_ROOT. Keep mise SDKs
+# in their version directories, including when that system root is inherited.
+dotnet.isolated = true
