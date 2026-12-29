@@ -169,8 +169,8 @@ for backend in voxtype superwhisper hex dictate; do
   elif [[ $backend == "superwhisper" ]]; then
     expected=$'superwhisper start\nsuperwhisper stop\nsuperwhisper record'
   elif [[ $backend == "dictate" ]]; then
-    paste="bash -c omarchy-clipboard-paste-text --universal \"\${1# } \" paste"
-    expected="dictate start $paste"$'\ndictate stop\n'"dictate toggle $paste"
+    sed -i 's/ bash -c .* paste$//' "$DICTATION_LOG"
+    expected=$'dictate start\ndictate stop\ndictate toggle'
   else
     expected=$'hex dictation start\nhex dictation stop --print\nomarchy-clipboard-paste-text --universal hello\nhex dictation start'
   fi
@@ -180,10 +180,17 @@ pass "built-in adapters implement start stop and toggle"
 
 omarchy-clipboard-paste-text() { printf '<%s>' "$@" > "$DICTATION_LOG"; }
 export -f omarchy-clipboard-paste-text
-for text in "It's \$5." " It's \$5."; do
-  DICTATED="$text" omarchy-dictation-dictate start
-  [[ $(cat "$DICTATION_LOG") == "<--universal><It's \$5. >" ]] || fail "Omarchy Dictation ends with one space" "$(cat "$DICTATION_LOG")"
-done
+types() {
+  DICTATED="$1" omarchy-dictation-dictate start
+  [[ $(cat "$DICTATION_LOG") == "<--universal><$2>" ]] || fail "$3" "$(cat "$DICTATION_LOG")"
+}
+types "It costs \$5" "It costs \$5" "typing as you speak leaves a sentence open at a pause"
+types " or 5%" " or 5%" "typing as you speak goes on from the last piece"
+types "." ". " "typing as you speak ends with a space"
+types "是的。" "是的。 " "typing as you speak ends with a space in Chinese"
+omarchy-toggle dictation-live-off
+types "It's \$5" "It's \$5 " "Omarchy Dictation ends with a space"
+omarchy-toggle dictation-live-off
 unset -f omarchy-clipboard-paste-text
 pass "Omarchy Dictation ends with a space, so the next one doesn't run into it"
 

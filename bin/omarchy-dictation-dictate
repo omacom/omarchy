@@ -3,10 +3,14 @@
 # omarchy:summary=Record dictation using Omarchy Dictation
 # omarchy:args=<start|stop|toggle>
 
-# End with a space, so the next dictation doesn't run into this one. Live typing
-# starts its later pieces with one, which would double it.
+if ! omarchy-toggle-enabled dictation-live-off; then
+  export DICTATE_LIVE=1
+fi
+
+# End with a space, so the next dictation doesn't run into this one. While typing
+# as you speak, only the last piece ends with punctuation.
 case "${1:-}" in
-  start | toggle) dictate "$1" bash -c 'omarchy-clipboard-paste-text --universal "${1# } "' paste ;;
+  start | toggle) dictate "$1" bash -c '[[ -n ${DICTATE_LIVE:-} && $1 != *[.,:\;?!。，、？！؟،] ]] || set -- "$1 "; omarchy-clipboard-paste-text --universal "$1"' paste ;;
   stop) omarchy-cmd-missing dictate || dictate stop ;;
   *) echo "Usage: omarchy dictation dictate <start|stop|toggle>" >&2; exit 1 ;;
 esac

@@ -731,6 +731,9 @@
   "setup.default.dictation.hex": {
     "label": "Hex"
   },
+  "setup.default.dictation.live": {
+    "label": "Type as You Speak"
+  },
   "setup.default.dictation.superwhisper": {
     "label": "Superwhisper"
   },
