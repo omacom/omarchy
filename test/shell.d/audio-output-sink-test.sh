@@ -153,10 +153,28 @@ printf 'Sink Input #41\n  Sink: 301\n  node.name = "effect_input.Dolby_Balanced.
 pass "exact output wins over a valid legacy fallback"
 
 printf 'Sink Input #41\n  Sink: 301\n  node.name = "effect_output.Dolby_Balanced2"\n' >"$test_home/data/sink-inputs"
-[[ -z $(resolve) ]] || fail "a filter with no exact output is not treated as a volume sink"
+resolved=$(resolve)
+[[ -z $resolved ]] || fail "a filter with no exact output is not treated as a volume sink"
 pass "filter with no exact output is not treated as a volume sink"
 
 # A stale sink ID must not turn into a different output.
 printf 'Sink Input #42\n  Sink: 999\n  node.name = "effect_output.Dolby_Balanced"\n' >"$test_home/data/sink-inputs"
-[[ -z $(resolve) ]] || fail "a missing downstream sink is not treated as a volume sink"
+resolved=$(resolve)
+[[ -z $resolved ]] || fail "a missing downstream sink is not treated as a volume sink"
 pass "missing downstream sink is not treated as a volume sink"
+
+: >"$test_home/data/sink-inputs"
+resolved=$(resolve omarchy_speaker_tuning)
+[[ -z $resolved ]] || fail "a parked speaker tuning has no volume target"
+pass "a parked speaker tuning has no volume target"
+[[ $(resolve virtual_sink) == "virtual_sink" ]] || fail "a direct output without a stream resolves to itself"
+pass "a direct output without a stream resolves to itself"
+
+printf 'Sink Input #42\n  Sink: 4294967295\n  node.name = "sgv2.voicing.j713.out"\n' >"$test_home/data/sink-inputs"
+[[ $(resolve sgv2.voicing.j713) == "sgv2.voicing.j713" ]] || fail "a speaker output with an internal target stays adjustable"
+pass "a speaker output with an internal target stays adjustable"
+
+printf 'Sink Input #42\n  Sink: 999\n  node.name = "custom_filter.out"\n' >"$test_home/data/sink-inputs"
+resolved=$(resolve custom_filter)
+[[ -z $resolved ]] || fail "a stale target does not expose a custom filter's input"
+pass "a stale target does not expose a custom filter's input"
