@@ -470,8 +470,6 @@ Panel {
     if (selectedIndex < 0 || selectedIndex >= wifiNetworks.length || !canForgetNetwork(wifiNetworks[selectedIndex])) {
       wifiActionFocused = false
     }
-    if (opened && focusSection === "wifi" && (cursorActive || passwordSsid !== "") && panel.loadedContent)
-      Qt.callLater(panel.loadedContent.revealWifiCursor)
   }
 
   onWifiDeviceChanged: {
@@ -860,7 +858,10 @@ Panel {
     if (JSON.stringify(nets) === JSON.stringify(wifiNetworks)) return
     var selected = wifiNetworks[selectedIndex]
     cursorSsid = selected ? selected.ssid : null
+    // Check before replacing the delegates. Hover leaves the cursor active even after scrolling away.
+    const followCursor = opened && focusSection === "wifi" && (passwordSsid !== "" || (cursorActive && panel.cursorInView()))
     wifiNetworks = nets
+    if (followCursor && panel.loadedContent) Qt.callLater(panel.loadedContent.revealWifiCursor)
   }
 
   function wifiSectionTitle(index) {

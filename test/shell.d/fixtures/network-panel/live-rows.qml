@@ -71,11 +71,12 @@ ShellRoot {
     return null
   }
 
+  function viewport() { return panel.testContent.parent.parent.parent }
+
   function itemVisible(item) {
     if (!item || !item.visible) return false
-    const viewport = panel.testContent.parent.parent.parent
-    const top = item.mapToItem(viewport, 0, 0).y
-    return top >= 0 && top + item.height <= viewport.height
+    const top = item.mapToItem(viewport(), 0, 0).y
+    return top >= 0 && top + item.height <= viewport().height
   }
 
   function cafeDelegate() {
@@ -226,6 +227,11 @@ ShellRoot {
     function() {
       check(panel.wifiIndexForSsid("Cafe") === nearby.length, "scan moves the selected network to the end")
       check(itemVisible(cafeDelegate()), "selected Wi-Fi row stays in view when a scan moves it")
+      panel.testPopup.scrollToTop()
+      nearby[1].known = true
+    },
+    function() {
+      check(row("Nearby 1").known && viewport().contentY === 0, "a scan respects a manual scroll away from the selection")
       panel.openPasswordPrompt("Cafe")
     },
     function() {

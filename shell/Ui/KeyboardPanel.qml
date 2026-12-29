@@ -122,6 +122,12 @@ PanelWindow {
   // The control the keyboard cursor is on, for revealCursor() to bring into view.
   property Item cursorItem: null
 
+  function cursorInView() {
+    if (!cursorItem || !cursorItem.visible) return false
+    const top = cursorItem.mapToItem(scroller, 0, 0).y
+    return top < scroller.height && top + cursorItem.height > 0
+  }
+
   function revealCursor() {
     if (!scrollable || !cursorItem) return
     var top = cursorItem.mapToItem(contentLoader, 0, 0).y - Style.spacing.md
