@@ -257,14 +257,18 @@ FocusScope {
       }
     }
 
-    // Omi offers the tour, and the two answers.
+    // Omi offers the tour, its words to its right, and the two answers.
     Item {
       width: parent.width
-      height: words.height + Style.space(10) + omi.height
+      height: Math.max(omi.height, words.height, answers.height)
 
       OmiSays {
         id: words
-        tip: omi.width * 7.5 / 22
+        beside: true
+        // From Omi's drawn edge to the answers.
+        x: Math.round(omi.x + omi.width * 18.5 / 22 + Style.space(16))
+        anchors.verticalCenter: parent.verticalCenter
+        widest: answers.x - x - Style.space(16)
         tones: shades
         text: Ui.omiLine(view.step, "ask")
       }
@@ -273,7 +277,7 @@ FocusScope {
         id: omi
         // Its frame on the margin (CardOmi.bodyLeft).
         x: -width * 3.5 / 22
-        anchors.bottom: parent.bottom
+        anchors.verticalCenter: parent.verticalCenter
         width: Ui.evenOmiSize(Style.space(48), dpr)
         height: width
         color: shades.accent
@@ -284,6 +288,7 @@ FocusScope {
       }
 
       Row {
+        id: answers
         anchors { right: parent.right; verticalCenter: omi.verticalCenter }
         spacing: Style.space(8)
         TextButton { keyed: true; tones: shades; text: I18n.t("onboarding.exit"); key: "Esc"; onClicked: view.host.closeWelcome() }
