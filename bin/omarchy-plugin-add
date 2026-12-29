@@ -43,7 +43,7 @@ select_bar_widget_placement() {
   interactive || return 0
   (( ASSUME_YES )) && return 0
 
-  jq -e '(.kinds // []) | (index("bar") | not) and (index("bar-widget") != null)' \
+  jq -e '(.barLayout == null) and ((.kinds // []) | (index("bar") | not) and (index("bar-widget") != null))' \
     "$PLUGINS_DIR/$id/manifest.json" >/dev/null 2>&1 || return 0
 
   # A manifest's center means beside the clock, which is centerEnd.
@@ -147,6 +147,11 @@ fi
 if ! omarchy-plugin-validate "$stage"; then
   rm -rf "$stage"
   fail "refusing to add: validation failed"
+fi
+
+if (( ${#ENABLE_PLACEMENT[@]} )) && jq -e 'has("barLayout")' "$stage/manifest.json" >/dev/null; then
+  rm -rf "$stage"
+  fail "a widget with a bar layout specifies its own placement"
 fi
 
 id=$(jq -r '.id' "$stage/manifest.json")

@@ -603,6 +603,22 @@ ShellRoot {
     registry.setEnabled("third.widget", true)
     root.assertDeepEqual(root.config.bar.layout.left, [{ id: "third.widget" }], "a widget named as bar.id and already on the bar is not placed twice")
 
+    var frame = manifest("third.frame", ["bar-widget"], { barWidget: "Frame.qml" })
+    frame.barLayout = { theme: "paper", layout: { center: ["@self", "*"] } }
+    var other = Object.assign({}, frame, { id: "third.other" })
+    var bad = Object.assign({}, frame, { id: "third.bad", barLayout: { theme: "paper", layout: { left: ["@self"] } } })
+    registry.parseScanOutput(block("thirdparty", "/third/frame", frame)
+      + block("thirdparty", "/third/other", other) + block("thirdparty", "/third/bad", bad))
+    root.assertTrue(!has("third.bad"), "a malformed preset cannot drop the user's widgets")
+    root.config = { version: 1, plugins: [] }
+    root.assertTrue(!registry.setEnabled(frame.id, true, { section: "left" }), "enabling a preset refuses a second placement")
+    root.assertTrue(registry.setEnabled(frame.id, true), "a preset can be enabled off its theme")
+    root.assertDeepEqual(root.config.plugins, [{ id: frame.id, barLayout: "paper" }], "enable pins the preset to its theme")
+    root.assertTrue(!root.config.bar, "a preset leaves the fallback bar alone")
+    root.assertTrue(!registry.setEnabled(other.id, true), "a second preset cannot take over")
+    root.assertTrue(registry.setEnabled(frame.id, false), "disable works off the preset's theme")
+    root.assertDeepEqual(root.config.plugins, [], "disable removes only the selection")
+
     root.assertTrue(changeCount > 0, "registry emits change notifications")
     writeResult()
   }
