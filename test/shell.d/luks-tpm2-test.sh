@@ -29,6 +29,8 @@ OMARCHY_TPMRM_CLASS_PATH="$hw_root/sys/class/tpmrm" OMARCHY_DEV_PATH="$hw_root/d
   fail "omarchy-hw-tpm2 detects /dev/tpmrm0"
 pass "omarchy-hw-tpm2 detects TPM 2.0 resource manager nodes accurately"
 
+TEST_RECOVERY_KEY="K7MP-4XNR-9QWT-6VBC-2HJD-8FZY"
+
 # 2. Stubbed fixture for omarchy-luks-tpm2
 if (( EUID == 0 )); then
   skip "running as root, where boot wrappers ignore test fixtures; skipping omarchy-luks-tpm2 stub tests"
@@ -39,7 +41,6 @@ STUBS="$test_tmp/stubs"
 FAKE_ROOT="$test_tmp/fake-root"
 LUKS_DIR="$test_tmp/luks"
 LOG_DIR="$test_tmp/logs"
-TEST_RECOVERY_KEY="K7MP-4XNR-9QWT-6VBC-2HJD-8FZY"
 mkdir -p "$STUBS"
 
 reset_fixture() {
