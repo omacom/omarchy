@@ -18,15 +18,10 @@ class VoiceTurnPreview:
 
   def __init__(
     self, brain, endpoint, prepare_pcm, rate, history, voice, speed, accept_text,
-    language="", stt_language="", stt_language_aliases=None,
+    language="", stt_language="",
   ):
     self._brain = brain
-    if endpoint is hearing.ENDPOINT:
-      self._client = hearing.hearing()
-    else:
-      self._client = VoiceAPIClient(endpoint)
-      if stt_language_aliases:
-        self._client._stt_language_aliases = dict(stt_language_aliases)
+    self._client = hearing.hearing() if endpoint is hearing.ENDPOINT else VoiceAPIClient(endpoint)
     self._voice = voice
     self._speed = speed
     self._language = language

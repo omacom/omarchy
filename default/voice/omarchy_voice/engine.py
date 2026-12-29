@@ -1280,8 +1280,7 @@ class VoiceEngine:
       brain, endpoint, prepare_pcm, SAMPLE_RATE, history,
       voice, DEFAULT_SPEED, accept_text,
       language=self.language if self.language != "en" else "",
-      stt_language=self.language,
-      stt_language_aliases=getattr(self.client, "_stt_language_aliases", None),
+      stt_language=self.client.stt_language(self.language) if isinstance(self.client, VoiceAPIClient) else self.language,
     )
     return self._preview_worker
 
