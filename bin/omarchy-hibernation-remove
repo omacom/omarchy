@@ -7,10 +7,17 @@ MKINITCPIO_CONF="/etc/mkinitcpio.conf.d/omarchy_resume.conf"
 RESUME_REBUILD_PENDING="/var/lib/omarchy/hibernation-resume-rebuild"
 SWAP_SUBVOLUME="/swap"
 SWAP_FILE="$SWAP_SUBVOLUME/swapfile"
+KERNEL_HOOK="/etc/pacman.d/hooks/90-omarchy-hibernation-kernel.hook"
+RESUME_HOOK="/etc/pacman.d/hooks/95-omarchy-hibernation-resume.hook"
+RECONCILE_UNITS="/etc/systemd/system/omarchy-hibernation-reconcile.path /etc/systemd/system/omarchy-hibernation-reconcile.service"
+RECONCILE_DROPIN="/etc/systemd/system/omarchy-hibernation-reconcile.path.d"
+RESUME_SLEEP_HOOK="/usr/lib/systemd/system-sleep/omarchy-hibernation-resume-kernel"
+KERNEL_PAUSE="/run/systemd/sleep.conf.d/90-omarchy-kernel-upgrade.conf"
 
 # Check if hibernation is configured (including partial setup or stale resume parameters)
 if ! grep -qs "^HOOKS+=(resume)$" "$MKINITCPIO_CONF" &&
-  [[ -z $(omarchy-boot-cmdline get resume) && ! -f $RESUME_REBUILD_PENDING && ! -f $SWAP_FILE ]] &&
+  [[ -z $(omarchy-boot-cmdline get resume) && ! -f $RESUME_REBUILD_PENDING && ! -f $SWAP_FILE &&
+     ! -e $KERNEL_HOOK && ! -e $KERNEL_PAUSE && ! -e $RESUME_HOOK && ! -e $RESUME_SLEEP_HOOK && ! -e ${RECONCILE_UNITS%% *} ]] &&
   ! grep -Fq "$SWAP_FILE" /etc/fstab 2>/dev/null; then
   echo "Hibernation is not set up"
   exit 0
@@ -73,6 +80,17 @@ if [[ -n $(omarchy-boot-cmdline get rtc-alarm) ]]; then
   sudo omarchy-boot-cmdline unset rtc-alarm || exit 1
   rebuild_initramfs=true
 fi
+
+# The path unit keeps reconciling the pause; stop it before its hooks go.
+if [[ -e ${RECONCILE_UNITS%% *} ]]; then
+  sudo systemctl disable --now omarchy-hibernation-reconcile.path || exit 1
+fi
+sudo rm -rf -- $RECONCILE_UNITS "$RECONCILE_DROPIN" || exit 1
+
+# Keep the kernel pause in place if removing the resume configuration fails.
+sudo rm -f -- "$KERNEL_HOOK" "$RESUME_HOOK" "$RESUME_SLEEP_HOOK" "$KERNEL_PAUSE" || exit 1
+
+sudo systemctl daemon-reload
 
 if $rebuild_initramfs; then
   echo "Regenerating initramfs..."

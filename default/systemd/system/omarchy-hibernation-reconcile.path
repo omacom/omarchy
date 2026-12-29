@@ -1,0 +1,12 @@
+# Installed by omarchy-hibernation-setup. limine-snapper-sync rewrites the boot
+# entries on its own schedule, and the entry that kept hibernation available
+# after a kernel update can rotate away. omarchy-hibernation-setup points this
+# at the ESP the machine uses when that isn't /boot.
+[Unit]
+Description=Watch the boot entries that let hibernation resume the running kernel
+
+[Path]
+PathChanged=/boot/limine.conf
+
+[Install]
+WantedBy=multi-user.target

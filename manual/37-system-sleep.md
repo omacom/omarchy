@@ -38,6 +38,8 @@ Hibernation isn't set up until you ask for it:
 
 If it doesn't, remove it again with `omarchy hibernation remove`.
 
+When an update replaces the running kernel, hibernation pauses until you reboot, because the saved image can only be restored by the kernel that wrote it. On Limine, hibernation stays available after the update when a snapshot entry still boots the running kernel: the next boot goes through that entry to resume, and any other boot is unaffected. Without such an entry, or while the firmware can't store the one-time boot choice (its settings memory is full) or another boot entry is queued, such as during a boot-loader switch trial, hibernation stays paused until you reboot. If the machine hangs or loses power before the image is complete, the next boot goes once into that snapshot entry, which boots read-only; a normal reboot returns to the default. You can still use ordinary suspend.
+
 Hibernation works with either bootloader (systemd-boot or Limine), but not while [Secure Boot](49-security.md#secure-boot) is on, and it isn't available on Apple Silicon Macs.
 
 ### NVIDIA DGX Spark and other GB10 machines

@@ -76,6 +76,44 @@ safe_stage_path() {
   [[ $suffix =~ ^[[:alnum:]]{6}$ ]]
 }
 
+# The guard pauses hibernation when pacman replaces the running kernel. The
+# resume hook, sleep hook and path unit let it keep working where the boot loader
+# still has an entry for that kernel, so they follow the guard on every machine.
+install_kernel_guard() {
+  local hook unit esp tmp dropin=/etc/systemd/system/omarchy-hibernation-reconcile.path.d/esp.conf
+
+  sudo mkdir -p /etc/pacman.d/hooks /etc/systemd/system || return 1
+  for hook in 90-omarchy-hibernation-kernel.hook 95-omarchy-hibernation-resume.hook; do
+    install_root_file "$OMARCHY_PATH/default/libalpm/hooks/$hook" "/etc/pacman.d/hooks/$hook" 0644 || return 1
+  done
+  install_root_file "$OMARCHY_PATH/default/systemd/system-sleep/omarchy-hibernation-resume-kernel" \
+    /usr/lib/systemd/system-sleep/omarchy-hibernation-resume-kernel 0755 || return 1
+  for unit in omarchy-hibernation-reconcile.service omarchy-hibernation-reconcile.path; do
+    install_root_file "$OMARCHY_PATH/default/systemd/system/$unit" "/etc/systemd/system/$unit" 0644 || return 1
+  done
+
+  # The path unit watches /boot/limine.conf; follow the ESP when it is mounted elsewhere.
+  # /etc/default/limine is absent on systemd-boot installs.
+  esp=""
+  if [[ -f /etc/default/limine ]]; then
+    esp=$(sed -n 's/^ESP_PATH=["'\'']\?\([^"'\'']*\).*/\1/p' /etc/default/limine | tail -1)
+  fi
+  if [[ -n $esp && $esp != /boot ]]; then
+    tmp=$(mktemp) || return 1
+    printf '[Path]\nPathChanged=\nPathChanged=%s/limine.conf\n' "$esp" >"$tmp"
+    sudo mkdir -p "${dropin%/*}" && install_root_file "$tmp" "$dropin" 0644
+    local status=$?
+    rm -f "$tmp"
+    (( status == 0 )) || return 1
+  else
+    sudo rm -f -- "$dropin"
+  fi
+
+  sudo systemctl enable --now omarchy-hibernation-reconcile.path || return 1
+  sudo /usr/bin/omarchy-hibernation-kernel-guard --check-installed &&
+    sudo /usr/bin/omarchy-hibernation-kernel-reconcile
+}
+
 # The swapfile holds the hibernation image and nothing else. Swapping to it is
 # what freezes the desktop when memory runs out: pressure never holds long
 # enough for systemd-oomd while every app waits on the disk. So it is noauto in
@@ -158,6 +196,8 @@ rebuild_renamed_resume_device() {
 
 # Check if hibernation is already configured
 if [[ -f $MKINITCPIO_CONF ]] && grep -q "^HOOKS+=(resume)$" "$MKINITCPIO_CONF"; then
+  install_kernel_guard || exit 1
+
   # Fix empty resume_offset if btrfs map-swapfile failed during initial setup
   RESUME_PARAMS=$(omarchy-boot-cmdline get resume)
   if [[ $RESUME_PARAMS == *resume_offset= && -f $SWAP_FILE ]]; then
@@ -226,6 +266,8 @@ if ! swapon --show | grep -q "$SWAP_FILE"; then
   echo "Enabling swap on $SWAP_FILE"
   sudo swapon -p 0 "$SWAP_FILE"
 fi
+
+install_kernel_guard || exit 1
 
 if ! use_swapfile_only_for_hibernation; then
   echo "Could not set the swapfile aside for hibernation" >&2

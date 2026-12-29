@@ -1,0 +1,62 @@
+#!/bin/bash
+
+# Resume a hibernation image on the kernel that wrote it. The image can't be
+# restored by the kernel the next boot would load, so when the two differ, boot
+# an entry that still has the running one, once. The boot loader consumes the
+# one-shot itself; a wake without a reboot (or a failed hibernate) never does,
+# so post clears it, but only the entry recorded here: another tool's one-shot
+# (omarchy-boot-sync's restore boot) is never ours to clear.
+#
+# A hook's exit status is ignored, so it cannot stop a hibernation whose one-shot
+# fails to write (a full firmware store is a supported state) or that finds no
+# entry: that one image will not resume on the next kernel. When pacman has
+# replaced the running kernel, the hook pauses hibernation instead, so later
+# sleeps fall back to what a replaced kernel allows. A kernel still installed
+# (a non-default entry picked at boot) keeps hibernation: its entry can be
+# picked again by hand.
+#
+# If the machine hangs or loses power before the image is complete, the next
+# boot goes once into that entry, a snapshot boots read-only; a normal reboot
+# returns to the default.
+
+marker=/run/omarchy-hibernation-resume-oneshot
+lock=/run/omarchy-hibernation-resume.lock
+entry_command=/usr/bin/omarchy-hibernation-resume-entry
+guard_command=/usr/bin/omarchy-hibernation-kernel-guard
+
+log() { logger -t omarchy-hibernation-resume -- "$*" 2>/dev/null || true; }
+
+case ${1:-} in
+  pre)
+    # hybrid-sleep also writes an image; power loss while it sleeps resumes from it.
+    [[ ${SYSTEMD_SLEEP_ACTION:-} == "hibernate" || ${SYSTEMD_SLEEP_ACTION:-} == "hybrid-sleep" ]] || exit 0
+    running=$(uname -r)
+    next=$($entry_command next-kernel) || exit 0
+    [[ -n $next && $next != "$running" ]] || exit 0
+
+    # Reconcile's write probe sets and clears the same variable; it waits.
+    exec 9>"$lock"
+    flock -w 10 9 || log "could not take $lock; setting the one-shot anyway"
+    if entry=$($entry_command find "$running"); then
+      if $entry_command set "$entry"; then
+        printf '%s' "$entry" >"$marker"
+        log "next boot loads $next, the image is from $running: booting '$entry' once to resume"
+      else
+        log "could not set the one-shot entry '$entry'; this hibernation will not resume on $next"
+        $guard_command --check-installed >/dev/null || true
+      fi
+    else
+      log "no boot entry has $running; this hibernation will not resume on $next"
+      $guard_command --check-installed >/dev/null || true
+    fi
+    exec 9>&-
+    ;;
+  post)
+    [[ -e $marker ]] || exit 0
+    if [[ $($entry_command pending 2>/dev/null) == "$(<"$marker")" ]]; then
+      $entry_command clear && log "cleared the one-shot entry after waking without a reboot"
+    fi
+    rm -f "$marker"
+    ;;
+esac
+exit 0

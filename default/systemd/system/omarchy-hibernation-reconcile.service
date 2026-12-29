@@ -1,0 +1,9 @@
+# Installed by omarchy-hibernation-setup, started by omarchy-hibernation-reconcile.path.
+[Unit]
+Description=Pause hibernation if no boot entry can resume the running kernel
+# limine.conf can change several times in a row; a start limit would fail the path unit.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/omarchy-hibernation-kernel-reconcile
