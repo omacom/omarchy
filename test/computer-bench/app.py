@@ -396,6 +396,8 @@ SCENES = {
 
 window = Gtk.Window(title=f"Bench {scene}")
 window.set_default_size(700, 500)
+if scene == "drawn":  # The scripted clicks are fractions of this canvas.
+  window.set_resizable(False)
 window.connect("destroy", Gtk.main_quit)
 put(scene=scene)
 window.add(SCENES[scene]())
