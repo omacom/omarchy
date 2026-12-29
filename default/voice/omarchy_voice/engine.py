@@ -46,13 +46,12 @@ from .brain import (
   agent_ready,
   discover_router_model,
   has_dictate_intent,
-  open_agents_panel,
   resolve_brain,
   resolve_preference,
   try_local_reflex,
   voice_model_status,
 )
-from .brain_settings import VOICE_AGENTS, BrainPreference, api_key
+from .brain_settings import BrainPreference, api_key
 from .client import (
   ModelHold,
   VoiceAPIClient,
@@ -459,12 +458,6 @@ def explain_not_ready(report: dict) -> None:
       offer_voice_install()
     else:
       set_up_first_voice()
-  elif not report["brain_ready"]:
-    language = voice_language()
-    agent = report["brain"]["default_agent"]
-    reason = "voice.agentUnsupported" if agent and agent not in VOICE_AGENTS else "voice.brainUnavailable"
-    notify(voice_phrase(language, "voice.modelMissing"), voice_phrase(language, reason, agent))
-    open_agents_panel()
 
 
 def respond_to_voice_offer(language: str, token: str, *, install: bool) -> int:

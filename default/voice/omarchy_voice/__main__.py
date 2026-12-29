@@ -107,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
   if args.cmd == "doctor":
     report = collect_doctor_report()
     if args.for_start:
-      if report["ready"]:
+      if report["speech_ready"]:  # without a brain, Omi still starts, and says what is missing
         return 0
       explain_not_ready(report)
     if args.as_json:

@@ -2190,7 +2190,7 @@ def claude_asks(tool, **tool_input):
 def pi_asks(method, **extra):
   return {"type": "extension_ui_request", "id": method, "method": method, "title": "Run it?", **extra}
 
-with patch.dict(os.environ, {"PATH": f"{ask_bin}:{old_path}"}):
+with patch.dict(os.environ, {"PATH": f"{ask_bin}:{old_path}", "HOME": str(tmp / "ask-home")}):
   agent_command("claude", asks(claude_asks("Bash", command="make install"), claude_asks("Write", file_path="a"), claude_asks("AskUserQuestion")) +
                 """echo '{"type":"result","result":"Finished."}'""")
   agent_command("pi", asks(pi_asks("confirm", message="make install"), pi_asks("select", options=["Yes", "No"]),
@@ -2273,6 +2273,29 @@ echo '{"type":"agent_settled"}'""")
           panel.reset_mock()
           assert "".join(routed.stream_reply("Hello.", [])) == spoken, (default, decision)
           assert panel.called == (opens_panel and mode != "local"), (default, decision)
+
+  # An agent picked while Omi is open answers the next turn.
+  agent_command("omarchy-models", running)
+  agent_command("omarchy-default-agent", "echo grok")
+  with patch("omarchy_voice.brain.voice_model_status", return_value={}), patch("omarchy_voice.brain._launch_detached"):
+    answering = resolve_brain()
+    assert list(answering.stream_reply("Hello.", [])) == [english("agentUnsupported", "grok")]
+    agent_command("omarchy-default-agent", "echo local")
+    assert "".join(answering.stream_reply("Hello.", [])) == "glimmer"
+
+  # The local model asked for answers, not whichever is running, and a pin that has since been removed is ignored.
+  agent_command("omarchy-models", """[[ $3 == other ]] && printf '%s\\n' overlay.ts omarchy-local other""")
+  pin = Path.home() / ".config/omarchy/defaults/local-model"
+  pin.parent.mkdir(parents=True, exist_ok=True)
+  local_status = {"last": "other", "models": {"other": {"unit": "active"}, "glimmer": {"unit": "inactive"}}}
+  with patch("omarchy_voice.brain.voice_model_status", return_value=local_status), \
+       patch("omarchy_voice.brain._launch_detached") as start:
+    for pinned, starts, answers_now in (("glimmer", True, False), ("removed", False, True)):
+      pin.write_text(pinned)
+      start.reset_mock()
+      start_local_model()
+      assert start.called == starts and (DefaultAgentBrain("local")._build_command() is not None) == answers_now, pinned
+  pin.unlink()
 
   # A local model that is set up is started, and one that isn't is never downloaded.
   agent_command("omarchy-models", "exit 1")

@@ -1579,22 +1579,26 @@ def _default_agent_cwd() -> Path:
 _PI_QUESTIONS = ("confirm", "select", "input", "editor")
 
 
+def _local_model(model: str, status: dict) -> str:
+  """The local model omarchy-agent would open: the one asked for, the pinned one if it's still here, or the last."""
+  pinned = _read_text(Path.home() / ".config/omarchy/defaults/local-model")
+  if not model and ("/" in pinned or pinned in (status.get("models") or {})):
+    model = pinned
+  return model or status.get("last") or ""
+
+
 def _local_overlay(model: str = "") -> list[str]:
-  """Pi's arguments for the local model it should use, as omarchy-agent has them, when it is running."""
-  pinned = model or _read_text(Path.home() / ".config/omarchy/defaults/local-model")
-  for recipe in dict.fromkeys((pinned, "")):
-    overlay = _run_quiet(["omarchy-models", "overlay", "pi", *([recipe] if recipe else [])]).stdout.split("\n")
-    if len(overlay) == 4:
-      return ["--extension", overlay[0], "--provider", overlay[1], "--model", overlay[2]]
-  return []
+  """Pi's arguments for that model, when it is running."""
+  recipe = _local_model(model, voice_model_status())
+  overlay = _run_quiet(["omarchy-models", "overlay", "pi", *([recipe] if recipe else [])]).stdout.split("\n")
+  return ["--extension", overlay[0], "--provider", overlay[1], "--model", overlay[2]] if len(overlay) == 4 else []
 
 
 def start_local_model(model: str = "") -> None:
-  """Start the local model the agent will need, if it is set up. Nothing is ever downloaded."""
+  """Start that model if it is set up. Nothing is ever downloaded."""
   status = voice_model_status()
-  recipe = model or _read_text(Path.home() / ".config/omarchy/defaults/local-model") or status.get("last") or ""
-  row = (status.get("models") or {}).get(recipe) or {}
-  if row.get("unit") in ("inactive", "failed") and not _local_overlay(model):
+  recipe = _local_model(model, status)
+  if ((status.get("models") or {}).get(recipe) or {}).get("unit") in ("inactive", "failed"):
     _launch_detached(["omarchy-models", "use", "--for-voice", recipe])
 
 
@@ -2760,17 +2764,28 @@ class PreferredVoiceBrain:
 
   def __init__(self, preference: BrainPreference, allow_desktop_actions: bool,
                router: tuple[str, str, str] | None = None):
-    self.preference = preference
+    self._chosen = preference
+    self.preference = None
     self.allow_desktop_actions = allow_desktop_actions
     self.router = router
-    self.agent_brain = DefaultAgentBrain(
-      preference.provider, allow_desktop_actions=allow_desktop_actions, model=preference.model,
-    ) if preference.route == "agent" else None
-    self.name = str(preference)
+    self._follow_default()
+    self.name = str(self.preference)
     self._cloud_brain = None
     self._cloud_key = ""
     self._local_brain = None
     self._local_endpoint = None
+
+  def _follow_default(self) -> None:
+    """A default agent picked while Omi is open answers the next turn."""
+    preference = resolve_preference(self._chosen)
+    if preference == self.preference:
+      return
+    self.preference = preference
+    self.agent_brain = DefaultAgentBrain(
+      preference.provider, allow_desktop_actions=self.allow_desktop_actions, model=preference.model,
+    ) if preference.route == "agent" else None
+    if preference.provider == "local":
+      start_local_model(preference.model)
 
   def _primary(self) -> DefaultAgentBrain | LocalModelBrain | None:
     choice = self.preference
@@ -2807,6 +2822,7 @@ class PreferredVoiceBrain:
   def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, on_answer=None, prepared=None,
                    language="", text_reply=False, image_jpeg=None):
     cancelled = cancel_check or (lambda: False)
+    self._follow_default()
     candidates = [self._primary()]
     if computer.request(user_text):
       if self.preference.route == "api":  # it has no tools for this
@@ -2875,7 +2891,4 @@ class PreferredVoiceBrain:
 
 
 def resolve_brain(allow_desktop_actions: bool = True, preference: BrainPreference | None = None) -> PreferredVoiceBrain:
-  preference = resolve_preference(preference or BrainPreference())
-  if preference.provider == "local":
-    start_local_model(preference.model)
-  return PreferredVoiceBrain(preference, allow_desktop_actions, router=discover_router_model())
+  return PreferredVoiceBrain(preference or BrainPreference(), allow_desktop_actions, router=discover_router_model())
