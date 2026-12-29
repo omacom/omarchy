@@ -2555,15 +2555,16 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 						if len(args) >= 4 && args[1] == "subvolume" && args[2] == "snapshot" {
 							// Copy snapshot dir into staged path for test.
 							src, dst := args[3], args[4]
-							os.MkdirAll(filepath.Join(dst, "etc/cmdline.d"), 0o755)
+							os.MkdirAll(filepath.Join(dst, "etc/fragments"), 0o755)
+							os.Symlink("/etc/fragments", filepath.Join(dst, "etc/cmdline.d"))
 							os.MkdirAll(filepath.Join(dst, "etc/kernel"), 0o755)
 							raw, _ := os.ReadFile(filepath.Join(src, "etc/cmdline.d/10-real.conf"))
-							os.WriteFile(filepath.Join(dst, "etc/cmdline.d/10-real.conf"), raw, 0o644)
+							os.WriteFile(filepath.Join(dst, "etc/fragments/10-real.conf"), raw, 0o644)
 							absRaw, _ := os.ReadFile(filepath.Join(src, "etc/kernel/resume.conf"))
 							os.WriteFile(filepath.Join(dst, "etc/kernel/resume.conf"), absRaw, 0o644)
-							os.Symlink("/etc/kernel/resume.conf", filepath.Join(dst, "etc/cmdline.d/15-abs.conf"))
-							os.Symlink("/nonexistent/target.conf", filepath.Join(dst, "etc/cmdline.d/20-dangling.conf"))
-							os.MkdirAll(filepath.Join(dst, "etc/cmdline.d/30-dir.conf"), 0o755)
+							os.Symlink("/etc/kernel/resume.conf", filepath.Join(dst, "etc/fragments/15-abs.conf"))
+							os.Symlink("/nonexistent/target.conf", filepath.Join(dst, "etc/fragments/20-dangling.conf"))
+							os.MkdirAll(filepath.Join(dst, "etc/fragments/30-dir.conf"), 0o755)
 							return CmdResult{}
 						}
 						if len(args) >= 3 && args[0] == "inspect-internal" && args[1] == "map-swapfile" {
@@ -2599,12 +2600,24 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 	if err := sOK.CmdRestoreStage([]string{"5"}); err != nil {
 		t.Fatalf("CmdRestoreStage failed with dangling cmdline symlink/dir: %v", err)
 	}
-	got, err := os.ReadFile(filepath.Join(top, "@restore-20261228120000/etc/cmdline.d/10-real.conf"))
+	got, err := os.ReadFile(filepath.Join(top, "@restore-20261228120000/etc/fragments/10-real.conf"))
 	if err != nil || !strings.Contains(string(got), "resume_offset=222") {
 		t.Fatalf("real cmdline file was not updated: got=%q err=%v", got, err)
 	}
 	gotAbs, err := os.ReadFile(filepath.Join(top, "@restore-20261228120000/etc/kernel/resume.conf"))
 	if err != nil || !strings.Contains(string(gotAbs), "resume_offset=222") {
 		t.Fatalf("in-snapshot absolute symlink target was not updated: got=%q err=%v", gotAbs, err)
+	}
+}
+
+func TestResolveInRootFollowsLinksBeforeParent(t *testing.T) {
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, "etc/kernel/subdir"), 0o755)
+	os.Symlink("/etc/kernel/subdir", filepath.Join(root, "etc/alias"))
+	os.Symlink("alias/../resume.conf", filepath.Join(root, "etc/cmdline"))
+	want := filepath.Join(root, "etc/kernel/resume.conf")
+	os.WriteFile(want, nil, 0o644)
+	if got, _, err := resolveInRoot(root, "etc/cmdline"); err != nil || got != want {
+		t.Fatalf("resolved cmdline to %q, want %q: %v", got, want, err)
 	}
 }

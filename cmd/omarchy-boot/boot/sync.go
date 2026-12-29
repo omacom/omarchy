@@ -338,55 +338,51 @@ func isMissingOrInvalidPathErr(err error) bool {
 	return errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, syscall.ELOOP)
 }
 
-// resolveInRoot resolves relPath strictly inside root (chroot-style symlink
-// resolution) so absolute or escaping symlinks stay inside root.
-func resolveInRoot(root, relPath string) (string, os.FileInfo, error) {
-	const maxHops = 40
-	cur := filepath.Clean("/" + relPath)
-	hops := 0
-	for {
-		parts := strings.Split(strings.TrimPrefix(cur, "/"), "/")
-		built := "/"
-		resolved := true
-		for i, part := range parts {
-			if part == "" || part == "." {
-				continue
-			}
-			next := filepath.Join(built, part)
-			full := filepath.Join(root, next)
-			info, err := os.Lstat(full)
-			if err != nil {
-				return "", nil, err
-			}
-			if info.Mode()&os.ModeSymlink != 0 {
-				hops++
-				if hops > maxHops {
-					return "", nil, syscall.ELOOP
-				}
-				target, err := os.Readlink(full)
-				if err != nil {
-					return "", nil, err
-				}
-				rem := strings.Join(parts[i+1:], "/")
-				if filepath.IsAbs(target) {
-					cur = filepath.Clean(filepath.Join(target, rem))
-				} else {
-					cur = filepath.Clean(filepath.Join(built, target, rem))
-				}
-				resolved = false
-				break
-			}
-			built = next
-			if i == len(parts)-1 {
-				return full, info, nil
-			}
+// Resolve each link before processing the next .., with absolute targets rooted in the snapshot.
+func resolveInRoot(root, name string) (string, os.FileInfo, error) {
+	dir := "/"
+	links := 0
+	for name != "" {
+		var part string
+		part, name, _ = strings.Cut(name, "/")
+		if part == "" || part == "." || part == ".." {
+			dir = filepath.Join(dir, part)
+			continue
 		}
-		if resolved {
-			full := filepath.Join(root, built)
-			info, err := os.Lstat(full)
-			return full, info, err
+		path := filepath.Join(root, dir, part)
+		info, err := os.Lstat(path)
+		if err != nil {
+			return "", nil, err
 		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			if name == "" {
+				return path, info, nil
+			}
+			if !info.IsDir() {
+				return "", nil, syscall.ENOTDIR
+			}
+			dir = filepath.Join(dir, part)
+			continue
+		}
+		links++
+		if links > 40 {
+			return "", nil, syscall.ELOOP
+		}
+		target, err := os.Readlink(path)
+		if err != nil {
+			return "", nil, err
+		}
+		if filepath.IsAbs(target) {
+			dir = "/"
+		}
+		if name != "" {
+			target += "/" + name
+		}
+		name = target
 	}
+	path := filepath.Join(root, dir)
+	info, err := os.Lstat(path)
+	return path, info, err
 }
 
 // inspectCurrentLink validates Store/current/<pkgbase>, distinguishing definitely
@@ -2330,22 +2326,20 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 				return err
 			}
 			image = derived
-			// Update staged root's cmdline files in place, resolving any symlinks
-			// strictly inside stagedPath so absolute links like /etc/kernel/resume.conf
-			// update the snapshot's copy rather than probing or modifying the live root.
 			var relFiles []string
-			cmdlineDir := filepath.Join(stagedPath, "etc/cmdline.d")
-			if dirEntries, err := os.ReadDir(cmdlineDir); err != nil {
-				if !errors.Is(err, os.ErrNotExist) {
+			cmdlineDir, _, err := resolveInRoot(stagedPath, "etc/cmdline.d")
+			if err == nil {
+				entries, err := os.ReadDir(cmdlineDir)
+				if err != nil {
 					return fmt.Errorf("could not read %s: %w", cmdlineDir, err)
 				}
-			} else {
-				for _, e := range dirEntries {
-					if strings.HasPrefix(e.Name(), ".") || !strings.HasSuffix(e.Name(), ".conf") {
-						continue
+				for _, e := range entries {
+					if !strings.HasPrefix(e.Name(), ".") && strings.HasSuffix(e.Name(), ".conf") {
+						relFiles = append(relFiles, filepath.Join("etc/cmdline.d", e.Name()))
 					}
-					relFiles = append(relFiles, filepath.Join("etc/cmdline.d", e.Name()))
 				}
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return err
 			}
 			relFiles = append(relFiles, "etc/kernel/cmdline")
 			seenTargets := map[string]bool{}
