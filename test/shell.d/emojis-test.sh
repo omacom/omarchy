@@ -137,6 +137,19 @@ EOF
   [[ $(cat "$log") == "wtype -M shift -k Insert -m shift" ]] ||
     fail "omarchy-menu-emoji-insert still pastes with a single emoji argument" "$(cat "$log")"
   pass "omarchy-menu-emoji-insert keeps 1-argument compatibility"
+
+  : >"$log"
+  printf '#!/bin/bash\nexit 1\n' >"$bin/wl-copy"
+  (
+    # Wait for the failed copy even on a busy runner.
+    sleep() { wait; }
+    export -f sleep
+    if env "${test_env[@]}" "$ROOT/bin/omarchy-menu-emoji-insert" "😀"; then
+      fail "emoji insertion reports a failed copy as success"
+    fi
+    [[ ! -s $log ]] || fail "emoji insertion pastes after the clipboard owner exits" "$(cat "$log")"
+  )
+  pass "emoji insertion reports failure without pasting when the clipboard owner exits"
 }
 
 test_emoji_insert_focus

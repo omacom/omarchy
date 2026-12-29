@@ -52,7 +52,7 @@ copy_pid=$!
 # A slow or failed copy must never paste the previous clipboard contents.
 for attempt in {1..10}; do
   sleep 0.03
-  kill -0 "$copy_pid" 2>/dev/null || break
+  kill -0 "$copy_pid" 2>/dev/null || exit 1
   timeout 0.2 wl-paste --type text/plain --no-newline 2>/dev/null | cmp -s - <(printf '%s' "$emoji") || continue
   if [[ -z $window ]] || origin_is_focused; then
     wtype -M shift -k Insert -m shift 2>/dev/null || true
