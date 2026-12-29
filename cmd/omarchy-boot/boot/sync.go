@@ -2636,7 +2636,7 @@ func (s *Syncer) validateAndUpdateStagedCmdline(stagedPath, children, newOffset 
 			// If rel is a symlink whose resolved target points into a separately
 			// mounted persistent subvolume/fstab mount (e.g. /home), validate it
 			// and — when rewriting resume_offset — replace only the staged link
-			// with a root-only (0600) copy without editing the mounted target.
+			// with a copy without editing the mounted target.
 			// Ignore live-only @ root files and session-only removable mounts.
 			parentDir, _, pErr := resolveInRoot(stagedPath, filepath.Dir(rel))
 			if pErr != nil {
@@ -2666,7 +2666,13 @@ func (s *Syncer) validateAndUpdateStagedCmdline(stagedPath, children, newOffset 
 			}
 			replaced := resumeOffsetRe.ReplaceAllString(string(raw), "resume_offset="+newOffset)
 			if replaced != string(raw) {
-				if err := WriteFileAtomic(stagedLink, []byte(replaced), 0o600); err != nil {
+				mode := os.FileMode(0o600)
+				if rel != "etc/kernel/cmdline" {
+					// omarchy-boot-cmdline get reads drop-ins unprivileged. Their comments
+					// are the only part /proc/cmdline does not already show.
+					replaced, mode = stripCommentLines(replaced), 0o644
+				}
+				if err := WriteFileAtomic(stagedLink, []byte(replaced), mode); err != nil {
 					return fmt.Errorf("could not update staged cmdline %s: %w", stagedLink, err)
 				}
 			}

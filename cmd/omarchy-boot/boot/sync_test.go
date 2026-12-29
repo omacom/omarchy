@@ -2502,7 +2502,7 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 		homeMount := filepath.Join(liveHost, "home")
 		os.MkdirAll(filepath.Join(homeMount, "alice"), 0o700)
 		externalResume := filepath.Join(homeMount, "alice/resume.conf")
-		os.WriteFile(externalResume, []byte("# private comment\nresume=UUID=2 resume_offset=111\n"), 0o644)
+		os.WriteFile(externalResume, []byte("# private comment\nresume=UUID=2 resume_offset=111\n"), 0o600)
 		// Session-only removable mount (/mnt/usb, st_dev=3, absent from staged fstab):
 		// must NEVER be copied into /etc/cmdline.d even though st_dev != rootDev.
 		usbMount := filepath.Join(liveHost, "mnt/usb")
@@ -2662,12 +2662,12 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 	for _, name := range []string{"18-home.conf", "18-profile.conf", "18-rel-profile.conf"} {
 		p := filepath.Join(top, "@restore-20261228120000/etc/fragments", name)
 		st, err := os.Lstat(p)
-		if err != nil || !st.Mode().IsRegular() || st.Mode().Perm() != 0o600 {
-			t.Fatalf("staged persistent fragment %s expected 0600 regular file, got mode=%v err=%v", name, st.Mode(), err)
+		if err != nil || !st.Mode().IsRegular() || st.Mode().Perm() != 0o644 {
+			t.Fatalf("staged persistent fragment %s expected 0644 regular file, got info=%v err=%v", name, st, err)
 		}
 		gotStaged, err := os.ReadFile(p)
-		if err != nil || !strings.Contains(string(gotStaged), "resume_offset=222") {
-			t.Fatalf("staged link %s to mounted persistent file was not updated: got=%q err=%v", name, gotStaged, err)
+		if err != nil || string(gotStaged) != "resume=UUID=2 resume_offset=222\n" {
+			t.Fatalf("staged link %s to mounted persistent file was not updated without its comment: got=%q err=%v", name, gotStaged, err)
 		}
 	}
 	gotHomeOrig, err := os.ReadFile(externalResume)
