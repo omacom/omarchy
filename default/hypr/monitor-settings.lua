@@ -60,13 +60,15 @@ local function matches_rate(monitor, rate)
     return false
   end
 
-  -- hyprctl advertises rates to two decimals. Tolerate a nearby rate on a
-  -- different connection unless it offers the saved one too (59.94 vs 60).
+  -- Recover the integer millihertz from Hyprland's float before rounding
+  -- like hyprctl, or a running 60.015 Hz can round to 60.01 instead of 60.02.
+  current = math.floor(current * 1000 + 0.5) / 1000
   local saved = string.format("%.2f", rate)
   if string.format("%.2f", current) == saved then
     return true
   end
 
+  -- Tolerate a nearby rate on a different connection unless it offers the saved one too.
   for _, mode in ipairs(monitor.available_modes or {}) do
     if mode.width == monitor.width and mode.height == monitor.height and string.format("%.2f", mode.refresh_rate) == saved then
       return false
