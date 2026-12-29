@@ -69,7 +69,7 @@ from .language import (
 from . import speech
 from .preview import PreviewSpeechClient, VoiceTurnPreview
 from .voice_setup import (
-  VoiceUnavailable, best_voice, dismiss_ready, install_wallets, notify, notify_installing, offer_first_setup, recommended_voice,
+  VoiceUnavailable, best_voice, dismiss_ready, notify, notify_installing, offer_first_setup, recommended_voice,
   send_offer, setup_with_notifications,
 )
 
@@ -472,7 +472,6 @@ def set_up_first_voice(accepted: str = "") -> int:
     if language != accepted:
       offer_first_setup(language)
       return 0
-    install_wallets(language)
     return setup_with_notifications(language)
 
 

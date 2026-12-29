@@ -361,7 +361,7 @@ func (t *tab) payment() (*payment, error) {
 		return pay, nil
 	}
 	if pay.card, err = savedCard(); err == nil && pay.card == nil {
-		err = fail("The page asks for a card and the person has saved none. Ask them to run omarchy agent browser wallet in a terminal, once, or to fill it in here themselves")
+		err = fail("The page asks for a card and the person has saved none. Offer to set up Link or Shop, or have them save a card: omarchy agent browser wallet, with --use link or --use shop, in a terminal. Or they fill it in here themselves")
 	}
 	return pay, err
 }

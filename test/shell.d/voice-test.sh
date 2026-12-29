@@ -2825,7 +2825,6 @@ done
 exit 1
 SH
 printf '#!/bin/bash\necho "brain $*" >>"$FIRST_LOG"\n' >"$first_bin/omarchy-local-ai"
-printf '#!/bin/bash\n' >"$first_bin/omarchy-pkg-missing"
 printf '#!/bin/bash\necho "root $*" >>"$FIRST_LOG"\nexit 126\n' >"$first_bin/omarchy-sudo-prompt"
 cat >"$first_bin/omarchy-voice" <<SH
 #!/bin/bash
@@ -2885,9 +2884,8 @@ grep -Fq -- "--first-setup da" "$FIRST_LOG" || fail "A stale setup offer did not
 : >"$FIRST_LOG"
 XDG_RUNTIME_DIR="$TMP_ROOT" first_yes &
 first_yes_pid=$!
-# A password that isn't given leaves out the cards, not the voice
 first_log_has "models use best voice --language en" || fail "a yes did not set up a voice" "$(cat "$FIRST_LOG")"
-grep -q '^root pacman .*link-cli-bin shop-cli' "$FIRST_LOG" || fail "a yes did not ask to install the cards" "$(cat "$FIRST_LOG")"
+! grep -q '^root' "$FIRST_LOG" || fail "setting up Omi asked for a password" "$(cat "$FIRST_LOG")"
 XDG_RUNTIME_DIR="$TMP_ROOT" first_start && fail "Voice started while its model was still installing"
 (( $(grep -Fc '1.1 GB' "$FIRST_LOG") == 2 )) || fail "a press during setup lost the download size" "$(cat "$FIRST_LOG")"
 ! grep -Fq -- "--first-setup" "$FIRST_LOG" || fail "a press during the setup asked again" "$(cat "$FIRST_LOG")"
