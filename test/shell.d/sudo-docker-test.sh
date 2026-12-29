@@ -32,9 +32,11 @@ touch "$reachable_socket" "$blocked_socket"
 chmod 600 "$reachable_socket"
 chmod 400 "$blocked_socket"
 
-run() { # SOCKET GROUPS [--configured]
-  env PATH="$TMPDIR/bin:$PATH" OMARCHY_DOCKER_SOCKET="$1" STUB_GROUPS="$2" USER=tester \
-    bash "$command" ${3:+"$3"}
+run() { # SOCKET GROUPS [ARGS...]
+  local socket=$1 groups=$2
+  shift 2
+  env PATH="$TMPDIR/bin:$PATH" OMARCHY_DOCKER_SOCKET="$socket" STUB_GROUPS="$groups" USER=tester \
+    bash "$command" "$@"
 }
 
 # Default mode follows the socket, not the group list.
@@ -59,9 +61,30 @@ run "$blocked_socket" "wheel input docker" || fail "the session still needs sudo
 run "$blocked_socket" "wheel input docker" --configured && fail "the account is already configured for sudoless Docker"
 pass "the two modes disagree between enabling sudoless Docker and the reboot"
 
-# An unknown argument is a usage error, not a silent answer either way.
-run "$reachable_socket" "wheel input" --bogus 2>/dev/null && fail "an unknown flag exits non-zero"
-status=0
-run "$reachable_socket" "wheel input" --bogus >/dev/null 2>&1 || status=$?
-(( status == 2 )) || fail "an unknown flag exits 2, not the boolean 1"
-pass "an unknown flag is a usage error"
+usage="Usage: omarchy-sudo-docker [--configured]"
+
+assert_usage() { # EXPECTED_STATUS [ARGS...]
+  local expected=$1 status=0
+  shift
+  run "$reachable_socket" "wheel input" "$@" >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?
+  (( status == expected )) || fail "args ($*) exit $expected" "exit $status"
+  if (( expected == 0 )); then
+    [[ $(<"$TMPDIR/out") == "$usage" && ! -s $TMPDIR/err ]] ||
+      fail "args ($*) print usage only to stdout" "stdout=$(<"$TMPDIR/out") stderr=$(<"$TMPDIR/err")"
+  else
+    [[ ! -s $TMPDIR/out && $(<"$TMPDIR/err") == "$usage" ]] ||
+      fail "args ($*) print usage only to stderr" "stdout=$(<"$TMPDIR/out") stderr=$(<"$TMPDIR/err")"
+  fi
+}
+
+# Help flags print usage on stdout and exit 0.
+assert_usage 0 -h
+assert_usage 0 --help
+pass "-h and --help print usage to stdout and exit 0"
+
+# Unknown, empty, or extra arguments are usage errors, not silent answers.
+assert_usage 2 --bogus
+assert_usage 2 ""
+assert_usage 2 --configured --help
+assert_usage 2 --help extra
+pass "unknown, empty, and extra arguments are a usage error"

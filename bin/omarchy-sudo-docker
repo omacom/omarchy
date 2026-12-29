@@ -25,16 +25,20 @@
 
 DOCKER_SOCKET="${OMARCHY_DOCKER_SOCKET:-/var/run/docker.sock}"
 
-case "${1:-}" in
---configured)
+case "$#:${1:-}" in
+1:--configured)
   # An account in the docker group will not need sudo after the next login.
   id -nG "$USER" 2>/dev/null | grep -qw docker && exit 1
   exit 0
   ;;
-"")
+0:)
   # A socket we can write is a daemon we can drive without elevating. A missing
   # socket counts as needing sudo: reaching it means starting it as root anyway.
   [[ -w $DOCKER_SOCKET ]] && exit 1
+  exit 0
+  ;;
+1:-h|1:--help)
+  echo "Usage: omarchy-sudo-docker [--configured]"
   exit 0
   ;;
 *)
