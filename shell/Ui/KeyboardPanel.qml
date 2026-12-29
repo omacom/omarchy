@@ -493,9 +493,9 @@ PanelWindow {
         required property var modelData
 
         screen: modelData
-        // Compare by output name: the anchor screen must be known before any
-        // twin maps, or a twin would cover the panel's own output.
-        visible: root.open && !!root.screen && modelData.name !== root.screen.name
+        // Variants defers deletion. Hide the twin as soon as its screen leaves the list.
+        visible: root.open && !!root.screen && Quickshell.screens.indexOf(modelData) >= 0
+          && modelData.name !== root.screen.name
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore
 
