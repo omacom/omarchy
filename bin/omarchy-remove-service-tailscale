@@ -25,9 +25,11 @@ trap 'exit 130' INT
 ' _ PATH="$PATH" OMARCHY_PATH="$OMARCHY_PATH" XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$UID}" \
   XDG_STATE_HOME="${XDG_STATE_HOME:-}" XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-}" WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-}" \
   bash -eo pipefail -c '
-    omarchy-tailscale-bridge list | cut -f1 | while read -r tailnet; do
+    bridges=$(omarchy-tailscale-bridge list | cut -f1)
+    while IFS= read -r tailnet; do
+      [[ -n $tailnet ]] || continue
       omarchy-tailscale-bridge remove "$tailnet"
-    done
+    done <<<"$bridges"
   '
 trap - INT
 

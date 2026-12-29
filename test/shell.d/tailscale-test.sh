@@ -1290,3 +1290,31 @@ UNIT_QUERY_FAIL=1 run_remove || status=$?
 (( status == 2 )) || fail "unit lookup failure keeps its error status" "status=$status"
 [[ $(<"$test_tmp/calls") == $'sudo\nsystemctl show --property=LoadState --value tailscaled.service' ]] || fail "lookup failure must stop before teardown"
 pass "unit lookup errors stop before teardown"
+
+cat >"$mock_path/omarchy-tailscale-bridge" <<'EOF'
+#!/bin/bash
+if [[ $1 == "list" ]]; then
+  printf 'first\tactive\nsecond\tactive\n'
+  exit "${LIST_STATUS:-0}"
+fi
+echo "remove $2" >>"$TEST_TMP/calls"
+[[ $2 != "first" ]]
+EOF
+chmod +x "$mock_path/omarchy-tailscale-bridge"
+
+status=0
+LIST_STATUS=6 run_remove || status=$?
+(( status == 6 )) || fail "bridge listing failure keeps its error status" "status=$status"
+if grep -Eq '^(remove|pkg-drop) ' "$test_tmp/calls"; then
+  fail "a failed listing must leave all bridges and the package in place"
+fi
+pass "removal waits for a complete bridge list"
+
+status=0
+run_remove || status=$?
+(( status == 1 )) || fail "a failed bridge removal stops Tailscale removal" "status=$status"
+grep -qx 'remove first' "$test_tmp/calls" || fail "removal reaches the first bridge"
+if grep -Eq '^(remove second|pkg-drop )' "$test_tmp/calls"; then
+  fail "a failed bridge removal must stop before the next bridge and package removal"
+fi
+pass "a later bridge cannot mask a failed removal"
