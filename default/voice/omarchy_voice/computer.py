@@ -200,7 +200,7 @@ class Worker:
     failed = ""
     try:
       places = [place.strip() for place in where.split(",") if place.strip()]
-      sites = [place for place in places if place == "web" or re.fullmatch(r"\S+\.\w{2,}\S*", place)]
+      sites = [place for place in places if place == "web" or re.fullmatch(r"https?://\S+|\S+\.\w{2,}\S*", place)]
       apps = [place for place in places if place not in sites]
       windows, flag = self._windows(run, apps) if apps and apps != ["window"] else ([], "")
       if named := [site for site in sites if site != "web" and site not in goal and (apps or len(sites) > 1)]:

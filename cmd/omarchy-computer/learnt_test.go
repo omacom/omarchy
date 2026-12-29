@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os"
 	"strings"
 	"testing"
 )
@@ -9,9 +8,6 @@ import (
 // The way a goal was reached is told for one like it in the same place, by names and without what is decided anew.
 func TestLearnt(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	if err := os.MkdirAll(state(""), 0o700); err != nil {
-		t.Fatal(err)
-	}
 	at := func(address, goal, place string) (*heardPilot, string) {
 		m, err := newModel(address, "test", "")
 		if err != nil {

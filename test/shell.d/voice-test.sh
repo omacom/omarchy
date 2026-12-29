@@ -220,7 +220,8 @@ with patch.dict(os.environ, {"PATH": f"{fake_omarchy}:{os.environ['PATH']}", "FA
     assert "".join(task_brain.stream_reply("Change the colour here", [])) == voice_phrase("en", "voice.fillerWorking")
   assert (worker.where, worker.window) == ("window", "0x2"), (worker.where, worker.window)
   # What is no app is looked for on the web.
-  for where, command in (("shop.example", "browser do Write --talk --start=shop.example"), ("Nowhere", "browser do Write (on the website Nowhere) --talk --start=about:blank"),
+  for where, command in (("shop.example", "browser do Write --talk --start=shop.example"),
+                         ("http://127.0.0.1:8000/shop", "browser do Write --talk --start=http://127.0.0.1:8000/shop"), ("Nowhere", "browser do Write (on the website Nowhere) --talk --start=about:blank"),
                          ("notes, shop.example", "computer do Write (on shop.example) --talk --window 0x2 --web")):
     worker.start("Write", where)
     until(lambda: worker.state == "waiting")

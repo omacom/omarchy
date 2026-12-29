@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"iter"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -133,6 +134,7 @@ func (p *pilot) learn() {
 		return
 	}
 	path := state("agent-computer-ways.json")
+	os.MkdirAll(filepath.Dir(path), 0o755)
 	locked(path+".lock", func() error { // one that is not kept is found anew
 		all := waysKept()
 		if all == nil {
