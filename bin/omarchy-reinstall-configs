@@ -30,3 +30,6 @@ fi
 # decoding settings back.
 omarchy-install-camera
 omarchy-install-video-decode
+
+# They also select Superwhisper, so pick and set up dictation as first run does.
+bash "$OMARCHY_PATH/install/user/first-run/dictation.sh"

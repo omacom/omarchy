@@ -345,6 +345,82 @@ assertEqual(peerCtx.opened, 1, 'clicking a peer row opens the copy menu')
 const copyPopupBlock = panelQml.match(/id: sharedCopyPopup[\s\S]*?closePolicy:/)[0]
 assert(/\bmodal:\s*true\b/.test(copyPopupBlock), 'sharedCopyPopup is modal so outside clicks do not pass through to peer rows')
 
+// Verify peer rows expose the SSH terminal stop and launch an SSH terminal
+// (including for bridged peers) while closing the panel.
+const lineStopsFn = panelQml.match(/function lineStops\(section, index\) \{[\s\S]*?\n  \}/)[0]
+const activateCursorFn = panelQml.match(/function activateCursor\(\) \{[\s\S]*?\n  \}/)[0]
+const sshPeerFn = panelQml.match(/function sshPeer\(peer\) \{[\s\S]*?\n  \}/)[0]
+const textKeyBody = panelQml.match(/onTextKey: function\(t\) \{([\s\S]*?)\n      \}/)[1]
+const panelSshCtx = {
+  filteredPeers: [
+    { HostName: 'alpha', DNSName: 'alpha.tail32f559.ts.net', TaildropTarget: 1 },
+    { HostName: 'zed', DNSName: 'zed.tail32f559.ts.net', TaildropTarget: 5 }
+  ],
+  focusSection: 'peers',
+  peerIndex: 0,
+  keyStop: 'ssh',
+  closed: 0,
+  sshed: [],
+  tailscale: {
+    connections: [],
+    machines: [],
+    canSendFiles: p => p && p.TaildropTarget === 1,
+    canSsh: p => !!(p && p.DNSName),
+    sshTo: p => panelSshCtx.sshed.push(p.DNSName)
+  },
+  ensureCursor: () => {},
+  selectedPeer: () => panelSshCtx.filteredPeers[panelSshCtx.peerIndex],
+  bridgeButtonShown: () => false,
+  close: () => { panelSshCtx.closed += 1 }
+}
+panelSshCtx.root = panelSshCtx
+vm.runInNewContext(`${lineStopsFn}\n${activateCursorFn}\n${sshPeerFn}\nfunction onTextKey(t) {${textKeyBody}}`, panelSshCtx)
+assertDeepEqual(panelSshCtx.lineStops('peers', 0), ['send', 'ssh', 'copy'], 'peer row stops include send, ssh, and copy when Taildrop is available')
+assertDeepEqual(panelSshCtx.lineStops('peers', 1), ['ssh', 'copy'], 'peer row stops include ssh and copy when Taildrop is unavailable')
+panelSshCtx.activateCursor()
+assertDeepEqual(panelSshCtx.sshed, ['alpha.tail32f559.ts.net'], 'activating the ssh stop delegates to tailscale.sshTo')
+assertEqual(panelSshCtx.closed, 1, 'activating the ssh stop closes the panel')
+panelSshCtx.onTextKey('o')
+assertEqual(panelSshCtx.sshed.length, 2, 'pressing o launches SSH for the selected peer')
+assertEqual(panelSshCtx.closed, 2, 'pressing o closes the panel')
+const sshButtonBlock = panelQml.match(/id: sshButton[\s\S]*?\n        \}/)[0]
+const sshVisibleExpr = sshButtonBlock.match(/visible:\s*(.+)/)[1]
+const sshHasCursorExpr = sshButtonBlock.match(/hasCursor:\s*(.+)/)[1]
+const sshHoveredExpr = sshButtonBlock.match(/onHovered:\s*(.+)/)[1]
+const sshClickedExpr = sshButtonBlock.match(/onClicked:\s*(.+)/)[1]
+const sshBtnCtx = Object.assign({}, panelSshCtx, {
+  cursorStop: null,
+  peerRow: { rowIndex: 1, peer: panelSshCtx.filteredPeers[1] },
+  hasStop: (section, index, stop) => section === 'peers' && index === 1 && stop === sshBtnCtx.cursorStop,
+  setPeerCursor: (index, stop) => {
+    sshBtnCtx.cursorStop = index === 1 ? stop : null
+    panelSshCtx.peerIndex = index
+    panelSshCtx.keyStop = stop
+  }
+})
+sshBtnCtx.root = sshBtnCtx
+vm.runInNewContext(`
+  function isVisible() { return (${sshVisibleExpr}) }
+  function hasCursor() { return (${sshHasCursorExpr}) }
+  function hover(on) { return (${sshHoveredExpr})(on) }
+  function click() { ${sshClickedExpr} }
+`, sshBtnCtx)
+assert(sshBtnCtx.isVisible(), 'sshButton is visible for a reachable peer')
+sshBtnCtx.peerRow.peer = {}
+assert(!sshBtnCtx.isVisible(), 'sshButton hides when the peer has no SSH address')
+sshBtnCtx.peerRow.peer = panelSshCtx.filteredPeers[1]
+assert(!sshBtnCtx.hasCursor(), 'sshButton does not hold cursor before hover')
+panelSshCtx.keyStop = 'copy'
+sshBtnCtx.hover(true)
+assertEqual(sshBtnCtx.cursorStop, 'ssh', 'hovering sshButton selects the ssh stop')
+assert(sshBtnCtx.hasCursor(), 'hovering sshButton highlights the ssh button')
+panelSshCtx.activateCursor()
+assertEqual(panelSshCtx.sshed[panelSshCtx.sshed.length - 1], 'zed.tail32f559.ts.net', 'activating after hovering sshButton launches SSH for the hovered peer')
+panelSshCtx.peerIndex = 0
+sshBtnCtx.click()
+assertEqual(panelSshCtx.sshed[panelSshCtx.sshed.length - 1], 'zed.tail32f559.ts.net', 'clicking sshButton launches SSH for that row peer even when another row is selected')
+assertEqual(panelSshCtx.closed, 4, 'clicking sshButton closes the panel')
+
 // Verify closed background polls skip Mullvad exit-node and account list subprocesses,
 // and authorizeTailscaleOperator rejects malformed usernames.
 const serviceQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/tailscale/Service.qml'), 'utf8')
@@ -395,6 +471,40 @@ const goodUserCtx = makeServiceCtx({ userName: 'alice_1' })
 goodUserCtx.authorizeTailscaleOperator()
 assertDeepEqual(goodUserCtx.operatorProcess.command, ['pkexec', 'tailscale', 'set', '--operator=alice_1'], 'tailscale operator auth accepts valid username')
 
+const peerAddressFn = serviceQml.match(/function peerAddress\(peer\) \{[\s\S]*?\n  \}/)[0]
+const canSshFn = serviceQml.match(/function canSsh\(peer\) \{[\s\S]*?\n  \}/)[0]
+const sshToFn = serviceQml.match(/function sshTo\(peer\) \{[\s\S]*?\n  \}/)[0]
+function makeSshCtx(overrides) {
+  const launched = []
+  const ctx = Object.assign({
+    running: true,
+    launched,
+    cleanDnsName: tailscale.cleanDnsName,
+    filterIPv4: tailscale.filterIPv4,
+    Util: { execArgv: argv => launched.push(argv) }
+  }, overrides)
+  vm.runInNewContext(`${peerAddressFn}\n${canSshFn}\n${sshToFn}`, ctx)
+  return ctx
+}
+
+const sshCtx = makeSshCtx({ running: true })
+assert(sshCtx.canSsh({ DNSName: 'alpha.tail32f559.ts.net' }), 'canSsh accepts an online tailnet peer with a DNS name')
+assert(!sshCtx.canSsh({}), 'canSsh rejects a peer without any address')
+sshCtx.sshTo({ DNSName: 'alpha.tail32f559.ts.net.' })
+sshCtx.sshTo({ DNSName: 'ops.example.com.local', Bridge: 'example.com' })
+assertDeepEqual(
+  sshCtx.launched,
+  [
+    ['omarchy-launch-terminal', '--', 'ssh', '--', 'alpha.tail32f559.ts.net'],
+    ['omarchy-launch-terminal', '--', 'ssh', '--', 'ops.example.com.local']
+  ],
+  'sshTo launches the default terminal with ssh -- <target> for tailnet and bridged peers'
+)
+
+const stoppedSshCtx = makeSshCtx({ running: false })
+assert(!stoppedSshCtx.canSsh({ DNSName: 'alpha.tail32f559.ts.net' }), 'canSsh refuses primary tailnet peers while Tailscale is stopped')
+assert(stoppedSshCtx.canSsh({ DNSName: 'ops.example.com.local', Bridge: 'example.com' }), 'canSsh still allows bridged peers while primary Tailscale is stopped')
+
 // Verify addAccount launches pkexec login, handles dismissed polkit prompts
 // silently, avoids reopening URLs on exit 0, and never falls back to stale URLs.
 const addFn = serviceQml.match(/function addAccount\(\) \{[\s\S]*?\n  \}/)[0]
@@ -421,12 +531,12 @@ function makeLoginCtx(overrides) {
     _loginOutput: '',
     _loginError: '',
     _addingAccount: false,
-    _addAccountPrivate: false,
     _loginInProgress: false,
     _loginUrlOpened: false,
     _preLoginAuthUrl: '',
     _addBridgeOutput: '',
     _addBridgeError: '',
+    _restartAddBridge: false,
     _lastAccountsRefreshMs: 999999,
     actionStatus: '',
     lastError: '',
@@ -454,7 +564,6 @@ function makeLoginCtx(overrides) {
 const addCtx = makeLoginCtx({ accounts: [{ id: 'eb10', selected: true }] })
 addCtx.addAccount()
 assert(addCtx.loginProcess.running && addCtx._addingAccount && addCtx._loginInProgress, 'addAccount starts privileged login process')
-assert(addCtx._addAccountPrivate, 'adding another account uses a private browser window so existing Tailscale cookies are not reused')
 assertDeepEqual(
   addCtx.loginProcess.command,
   ['pkexec', 'tailscale', 'login', '--operator=dhh', '--accept-routes', '--timeout=5m'],
@@ -463,23 +572,26 @@ assertDeepEqual(
 addCtx.openAuthUrlFrom('https://login.tailscale.com/a/new-acct', false)
 assertDeepEqual(
   addCtx.openedUrls,
-  [['omarchy-launch-browser', '--private', 'https://login.tailscale.com/a/new-acct']],
-  'adding another account opens the login URL in a private browser window'
+  [['omarchy-launch-browser', 'https://login.tailscale.com/a/new-acct']],
+  'adding another account opens the login URL in the normal browser window'
 )
 
 const bridgeAddCtx = makeLoginCtx()
 bridgeAddCtx.addBridge()
 assert(bridgeAddCtx.addBridgeProcess.running, 'addBridge starts the tracked addBridgeProcess')
-bridgeAddCtx.actionStatus = ''
+bridgeAddCtx.lastError = ''
 bridgeAddCtx.addBridge()
-assertEqual(bridgeAddCtx.actionStatus, '', 'addBridge ignores duplicate clicks while a bridge sign-in is already running')
+assert(!bridgeAddCtx.addBridgeProcess.running, 'clicking again while a bridge sign-in waits stops the stale attempt')
+bridgeAddCtx.addBridgeStderr.text = 'killed'
+bridgeAddCtx.onAddBridgeExited(1)
+assert(bridgeAddCtx.addBridgeProcess.running, 'a superseded bridge sign-in starts over once the stale attempt exits')
+assertEqual(bridgeAddCtx.lastError, '', 'a superseded bridge sign-in reports no error')
 bridgeAddCtx.addBridgeStderr.text = 'Signing in to bridge a tailnet did not finish.'
 bridgeAddCtx.onAddBridgeExited(1)
 assertEqual(bridgeAddCtx.lastError, 'Signing in to bridge a tailnet did not finish.', 'failed addBridge surfaces command error output')
 
 const firstAddCtx = makeLoginCtx()
 firstAddCtx.addAccount()
-assert(!firstAddCtx._addAccountPrivate, 'adding the first account uses the normal browser window')
 firstAddCtx.openAuthUrlFrom('https://login.tailscale.com/a/first-acct', false)
 assertDeepEqual(
   firstAddCtx.openedUrls,
@@ -759,7 +871,8 @@ fi
 exit 1
 SH
 printf '#!/bin/bash\n' >"$bridge_bin/omarchy-shell"
-chmod +x "$bridge_bin/systemctl" "$bridge_bin/omarchy-shell"
+printf '#!/bin/bash\nexit 1\n' >"$bridge_bin/tailscaled"
+chmod +x "$bridge_bin/systemctl" "$bridge_bin/omarchy-shell" "$bridge_bin/tailscaled"
 
 HOME="$fresh_home" XDG_STATE_HOME="$fresh_home/state" XDG_CONFIG_HOME="$fresh_home/config" \
   XDG_RUNTIME_DIR="$fresh_home/run" PATH="$bridge_bin:$PATH" \
@@ -810,6 +923,10 @@ cat >"$direct_bin/tailscale" <<'SH'
 if [[ $1 == --socket=* ]]; then
   shift
   if [[ $1 == up ]]; then
+    if [[ ${STUB_BRIDGE_WAIT_UP:-} == 1 ]]; then
+      touch "$HOME/bridge-waiting"
+      exec sleep 60
+    fi
     sleep 0.3
     exit "${STUB_BRIDGE_UP_EXIT:-0}"
   elif [[ $1 == status ]]; then
@@ -828,6 +945,10 @@ SH
 cat >"$direct_bin/systemctl" <<'SH'
 #!/bin/bash
 echo "$*" >>"$HOME/systemctl.log"
+if [[ $1 == --user && $2 == stop && ${STUB_BRIDGE_PAUSE_STOP:-} == 1 ]]; then
+  touch "$HOME/bridge-stopped"
+  while [[ ! -e $HOME/bridge-retry-sent ]]; do sleep 0.05; done
+fi
 if [[ $1 == --user && $2 == enable ]]; then
   unit="${4#omarchy-tailscale-bridge@}"
   unit="${unit%.service}"
@@ -865,17 +986,55 @@ grep -qxF 'TAILNET=37signals.com' "$direct_home/state/omarchy/tailscale-bridges/
   fail "direct bridge add records the discovered tailnet name in env"
 grep -qxF 'MAGICDNS=tail9999.ts.net' "$direct_home/state/omarchy/tailscale-bridges/37signals.com/env" ||
   fail "direct bridge add records the discovered MagicDNS suffix in env"
-grep -qF -- '--private https://login.tailscale.com/a/bridge-new' "$direct_home/browser.log" ||
-  fail "direct bridge add opens a private browser window when already signed into a primary tailnet"
+grep -qxF 'https://login.tailscale.com/a/bridge-new' "$direct_home/browser.log" ||
+  fail "direct bridge add opens the sign-in URL in the normal browser"
 grep -qF 'omarchy-tailscale-bridge@37signals.com.service' "$direct_home/systemctl.log" ||
   fail "direct bridge add enables the real bridge service"
 pass "direct bridge add discovers tailnet, promotes state, and starts bridge without touching primary tailnet"
 rm "$direct_home/.gitconfig.lock"
 
-prev_added_by=$(sed -n 's/^ADDED_BY=//p' "$direct_home/state/omarchy/tailscale-bridges/37signals.com/env")
 HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
-  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" \
+  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" STUB_BRIDGE_WAIT_UP=1 \
+  "$ROOT/bin/omarchy-tailscale-bridge" add >/dev/null &
+waiting_add_pid=$!
+for _ in {1..200}; do
+  [[ -e $direct_home/bridge-waiting ]] && break
+  sleep 0.05
+done
+[[ -e $direct_home/bridge-waiting ]] || fail "first bridge sign-in reached its auth wait"
+HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
+  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" STUB_BRIDGE_JOINED="retry.example" \
   "$ROOT/bin/omarchy-tailscale-bridge" add >/dev/null
+if kill -0 "$waiting_add_pid" 2>/dev/null; then
+  kill -TERM "$waiting_add_pid"
+  fail "a new bridge add stops the abandoned sign-in"
+fi
+if wait "$waiting_add_pid"; then
+  fail "the abandoned sign-in exits unsuccessfully"
+fi
+[[ -f $direct_home/state/omarchy/tailscale-bridges/retry.example/tailscaled.state ]] ||
+  fail "the replacement sign-in promotes its own state"
+if compgen -G "$direct_home/state/omarchy/tailscale-bridges/.staging-*" >/dev/null; then
+  fail "retrying a bridge sign-in cleans up its staging directories"
+fi
+pass "direct bridge add supersedes an abandoned sign-in"
+
+prev_added_by=$(sed -n 's/^ADDED_BY=//p' "$direct_home/state/omarchy/tailscale-bridges/37signals.com/env")
+: >"$direct_home/systemctl.log"
+HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
+  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" STUB_BRIDGE_PAUSE_STOP=1 \
+  "$ROOT/bin/omarchy-tailscale-bridge" add >/dev/null &
+bridge_add_pid=$!
+for _ in {1..200}; do
+  [[ -e $direct_home/bridge-stopped ]] && break
+  sleep 0.05
+done
+kill -TERM "$bridge_add_pid" 2>/dev/null || true
+touch "$direct_home/bridge-retry-sent"
+[[ -e $direct_home/bridge-stopped ]] || fail "bridge replacement reached service stop before the retry"
+wait "$bridge_add_pid" || fail "a retry during promotion lets bridge replacement finish"
+grep -qF -- '--user enable --now omarchy-tailscale-bridge@37signals.com.service' "$direct_home/systemctl.log" ||
+  fail "a retry during promotion brings the existing bridge back up"
 next_added_by=$(sed -n 's/^ADDED_BY=//p' "$direct_home/state/omarchy/tailscale-bridges/37signals.com/env")
 [[ -n $next_added_by && $next_added_by != "$prev_added_by" ]] ||
   fail "direct bridge add updates ADDED_BY when replacing an existing bridge" "$prev_added_by -> $next_added_by"
@@ -889,6 +1048,83 @@ HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct
 [[ -f $direct_home/bridge-logged-out ]] || fail "direct bridge add logs out the staging bridge when signing into the active tailnet"
 [[ ! -d $direct_home/state/omarchy/tailscale-bridges/dhh.github ]] || fail "direct bridge add leaves no bridge directory for the active tailnet"
 pass "direct bridge add rejects bridging the currently active tailnet"
+
+# Each add form needs both the CLI and daemon before writing bridge state.
+missing_home="$send_dir/missing-home"
+missing_bin="$send_dir/missing-bin"
+mkdir -p "$missing_home" "$missing_bin"
+cat >"$missing_bin/omarchy-cmd-present" <<'SH'
+#!/bin/bash
+for cmd in "$@"; do
+  [[ $cmd == "$MISSING_TAILSCALE_COMMAND" ]] && exit 1
+done
+command -v -- "$@" &>/dev/null
+SH
+cat >"$missing_bin/omarchy-notification-send" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >"$HOME/bridge-notification"
+SH
+chmod +x "$missing_bin/omarchy-cmd-present" "$missing_bin/omarchy-notification-send"
+
+missing_status=0
+missing_out=$(HOME="$missing_home" XDG_STATE_HOME="$missing_home/state" XDG_CONFIG_HOME="$missing_home/config" \
+  OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$missing_home/no-language" \
+  XDG_RUNTIME_DIR="$missing_home/run" PATH="$missing_bin:$direct_bin:$ROOT/bin:$PATH" MISSING_TAILSCALE_COMMAND=tailscale \
+  "$ROOT/bin/omarchy-tailscale-bridge" add 2>&1) || missing_status=$?
+(( missing_status == 1 )) || fail "bridge add without the Tailscale CLI exits 1" "exit=$missing_status out=$missing_out"
+[[ $missing_out == *"Tailscale is not installed. Install it with Install > Service > Tailscale."* ]] ||
+  fail "bridge add without the Tailscale CLI points at Install > Service > Tailscale" "$missing_out"
+[[ ! -e $missing_home/state ]] || fail "bridge add without the Tailscale CLI writes no bridge state"
+pass "bridge add without the Tailscale CLI refuses before staging"
+
+rm -f "$missing_home/bridge-notification"
+named_missing_status=0
+named_missing_out=$(HOME="$missing_home" XDG_STATE_HOME="$missing_home/state" XDG_CONFIG_HOME="$missing_home/config" \
+  OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$missing_home/no-language" \
+  XDG_RUNTIME_DIR="$missing_home/run" PATH="$missing_bin:$bridge_bin:$ROOT/bin:$PATH" MISSING_TAILSCALE_COMMAND=tailscaled \
+  "$ROOT/bin/omarchy-tailscale-bridge" add example.com 2>&1) || named_missing_status=$?
+(( named_missing_status == 1 )) || fail "named bridge add without tailscaled exits 1" "exit=$named_missing_status out=$named_missing_out"
+[[ $named_missing_out == *"Tailscale is not installed. Install it with Install > Service > Tailscale."* ]] ||
+  fail "named bridge add without tailscaled points at Install > Service > Tailscale" "$named_missing_out"
+[[ ! -e $missing_home/state ]] || fail "named bridge add without tailscaled writes no bridge state"
+[[ $named_missing_out == *"omarchy install-service-tailscale"* ]] ||
+  fail "named bridge add prints a copyable Tailscale install command" "$named_missing_out"
+expected_hint=$(OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$missing_home/no-language" \
+  "$ROOT/bin/omarchy-i18n" tailscale.bridgeInstallHint 'omarchy install-service-tailscale')
+grep -Fxq "$expected_hint" "$missing_home/bridge-notification" ||
+  fail "named bridge add notifies the user how to install Tailscale"
+pass "named bridge add without tailscaled refuses before starting its service"
+
+# A staging tailscaled that fails at startup shows its real error, not just
+# the generic daemon failure, and leaves no staging directory behind.
+failing_home="$send_dir/failing-home"
+failing_bin="$send_dir/failing-bin"
+mkdir -p "$failing_home" "$failing_bin"
+cat >"$failing_bin/tailscaled" <<'SH'
+#!/bin/bash
+echo "fake-tailscaled-startup-error" >&2
+exit 1
+SH
+cat >"$failing_bin/tailscale" <<'SH'
+#!/bin/bash
+echo '{"BackendState":"Stopped"}'
+exit 0
+SH
+chmod +x "$failing_bin/tailscaled" "$failing_bin/tailscale"
+
+failing_status=0
+failing_out=$(HOME="$failing_home" XDG_STATE_HOME="$failing_home/state" XDG_CONFIG_HOME="$failing_home/config" \
+  XDG_RUNTIME_DIR="$failing_home/run" PATH="$failing_bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-tailscale-bridge" add 2>&1) || failing_status=$?
+(( failing_status == 1 )) || fail "bridge add with a failing staging daemon exits 1" "exit=$failing_status out=$failing_out"
+[[ $failing_out == *"Could not start staging Tailscale bridge daemon."* ]] ||
+  fail "bridge add with a failing staging daemon reports the daemon failure" "$failing_out"
+[[ $failing_out == *"fake-tailscaled-startup-error"* ]] ||
+  fail "bridge add with a failing staging daemon shows the daemon's error" "$failing_out"
+if compgen -G "$failing_home/state/omarchy/tailscale-bridges/.staging-*" >/dev/null; then
+  fail "bridge add with a failing staging daemon cleans up its staging directory"
+fi
+pass "bridge add shows the staging daemon error and cleans up its staging directory"
 
 # Git doesn't read the ssh or browser config, so https remotes need the proxy
 # from its own, gone again with the bridge.
