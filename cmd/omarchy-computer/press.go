@@ -165,6 +165,7 @@ func (t *tab) ready(n int) (aim, error) {
 	}
 	pause := func() { t.js("new Promise(r => setTimeout(r, 50))", nil, way{wait: 3 * time.Second}) }
 	if a.Offscreen || a.Covered != nil || a.Unpressable {
+		t.scrolled = true
 		t.js(on("still", n), nil, way{wait: 3 * time.Second})
 		if _, err := t.aim(n, true); err != nil {
 			return a, err

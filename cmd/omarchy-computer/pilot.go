@@ -32,6 +32,8 @@ type hands interface {
 	instead(s *step) *step
 	// anotherWay is what it may not have thought of, told once before it gives up.
 	anotherWay() string
+	// now is what there is to work with at this moment, listed afresh.
+	now() string
 }
 
 // pilot gets one thing done with a language model, a small local one included.
@@ -57,8 +59,15 @@ type pilot struct {
 	refused   map[string]int // how often each step was not done
 	undone    []undone       // steps not done, and not made good since
 	reminded  map[string]bool
-	acted     int // how many steps other than reading were done
+	acted     int      // how many steps other than reading were done
+	checked   int      // how many had been when the result was last held against the goal
+	place     string   // the site or app it is done in, or "" for none
+	known     []string // the steps that got something like it done there before
+	same      bool     // whether that was this very goal, so that they are done at once
 	messages  []said
+	picture   string // goes with what is told next
+	corrected bool   // whether the person said more since the goal
+	person    *talk  // who goes on speaking, or nil
 }
 
 func newPilot(m *model, goal string, most int) pilot {
@@ -86,7 +95,16 @@ type outcome struct {
 	Steps  []record `json:"steps"`
 }
 
-func (p *pilot) say(line string) { fmt.Fprintln(os.Stderr, line) }
+func (p *pilot) say(line string) {
+	switch note := strings.TrimSpace(line); {
+	case p.person == nil:
+		fmt.Fprintln(os.Stderr, line)
+	case note != line:
+		p.person.tell("note", note)
+	default:
+		p.person.tell("step", line)
+	}
+}
 
 // entries are controls by number, in the order they were listed.
 type entries struct {
@@ -353,6 +371,7 @@ func (p *pilot) run() (*outcome, error) {
 	for {
 		done := len(p.steps)
 		p.model.think = failures > 0 || broke || p.unsure(done-took)
+		again := p.same
 		t, err := p.turn()
 		if err != nil {
 			// A server now and then trips over its own model's words. Once more, unless a step of that reply was taken.
@@ -364,6 +383,10 @@ func (p *pilot) run() (*outcome, error) {
 		}
 		broke, took = false, len(p.steps)-done
 		if t.end != nil {
+			p.messages = append(p.messages, said{Role: "assistant", Content: t.reply})
+			if t.end.Done && len(p.undone) == 0 && !p.corrected {
+				p.learn()
+			}
 			return t.end, nil
 		}
 		if failures++; !t.failed {
@@ -372,10 +395,19 @@ func (p *pilot) run() (*outcome, error) {
 		if failures >= mostFailures {
 			return p.result(false, "Stopped after %d steps in a row failed. Last: %s", failures, t.results[len(t.results)-1]), nil
 		}
+		if again && !t.failed {
+			t.results = append(t.results, "These steps are done now: take none of them again. If the goal is met, write done:")
+		}
 		if len(p.steps) >= p.most {
 			return p.result(false, "Stopped at %d steps before it was done", p.most), nil
 		}
-		p.messages = append(p.messages, said{"assistant", t.reply}, said{"user", strings.Join(t.results, "\n")})
+		if p.picture != "" { // only the newest is looked at
+			for i := range p.messages {
+				p.messages[i].image = ""
+			}
+		}
+		p.messages = append(p.messages, said{Role: "assistant", Content: t.reply}, said{"user", strings.Join(t.results, "\n"), p.picture})
+		p.picture = ""
 		size := 0
 		for _, m := range p.messages {
 			size += utf8.RuneCountInString(m.Content)
@@ -428,7 +460,7 @@ func (p *pilot) lines() []string {
 }
 
 // stops is what comes of the model saying that it is done or asking for something: the end, or what to tell it instead.
-func (p *pilot) stops(s *step) (told string, end *outcome) {
+func (p *pilot) stops(s *step, now turn) (told string, end *outcome) {
 	read := !slices.ContainsFunc(p.steps, func(t record) bool { return !strings.HasPrefix(t.Step, "read") })
 	if s.verb == "done" {
 		missing := slices.DeleteFunc(p.lines(), func(line string) bool { return p.reminded[line] })
@@ -439,7 +471,7 @@ func (p *pilot) stops(s *step) (told string, end *outcome) {
 			}
 		}
 		switch {
-		case len(p.steps) == 0 && !p.doubted && !strings.ContainsAny(p.goal, "?\uff1f\u061f"):
+		case p.acted == 0 && !p.doubted && !strings.ContainsAny(p.goal, "?\uff1f\u061f"):
 			p.doubted = true
 			return "You have done nothing yet. If the goal asks for something to be done or opened, do it now. If it is so already, write done: again", nil
 		case len(missing) > 0:
@@ -449,6 +481,13 @@ func (p *pilot) stops(s *step) (told string, end *outcome) {
 			return "Not done yet: " + strings.Join(among(missing, 4), "; ") + " did not go through. Do it now in a way that works. If something you did since took its place, write done: again. If it cannot be done, write ask: with what is missing", nil
 		case still != nil: // told so, it did nothing more: that is a claim, not a result
 			return "", p.result(false, "Not finished: %s did not go through. The model said: %s", strings.Join(among(still, 4), "; "), s.said())
+		}
+		if p.acted-p.checked >= 2 { // what took a step or two is seldom wrong, and sooner told
+			p.checked = p.acted
+			if wrong := p.secondLook(s.said(), now); wrong != "" {
+				p.say("  a second look: " + wrong)
+				return "A second look at this says it is not what was asked: " + wrong + "\nIt may be mistaken. Look again: if it is so, put that right. If not, write done: again", nil
+			}
 		}
 		answer := cmp.Or(s.said(), "Done")
 		if len(p.undone) > 0 {
@@ -470,17 +509,55 @@ func (p *pilot) stops(s *step) (told string, end *outcome) {
 	return "", p.result(false, "%s", cmp.Or(s.said(), "The model needs you"))
 }
 
+const checkPrompt = `Another agent was given a task and says it is done. You check its work. Below is the goal, then what it was shown in order: numbered controls, what each step did, and what was there after. Then its closing words, which may be mistaken.
+`
+
+const checkFor = `Compare what the goal asks with what was done: which one, how many, which date, place or order, and what not to do. Little is often said after a form is sent: that alone is no fault. Do not ask for more than the goal says. Answer with one line, VERDICT: right or VERDICT: wrong: <what is not met>`
+
+// secondLook is what a fresh reader of the task finds wrong with it, or "". The one that did it only sees what it meant to do.
+func (p *pilot) secondLook(claim string, now turn) (wrong string) {
+	var seen []string
+	size := 0
+	for _, m := range slices.Backward(append(slices.Clone(p.messages[1:]), said{Role: "assistant", Content: now.reply}, said{Role: "user", Content: strings.Join(now.results, "\n")})) {
+		if size += min(len(m.Content), 9000); size > 60000 {
+			break
+		}
+		seen = append(seen, cut(m.Content, 9000))
+	}
+	slices.Reverse(seen)
+	ask := checkPrompt + "\ngoal: " + p.goal + "\n\n" + strings.Join(seen, "\n---\n") + "\n\nThe agent's closing words: " + claim + "\n\n" + checkFor
+	for line, err := range p.model.lines([]said{{"user", ask, p.messages[len(p.messages)-1].image}}) {
+		if err != nil {
+			return "" // a check that cannot be made holds nothing up
+		}
+		if _, verdict, found := strings.Cut(line, "VERDICT:"); found {
+			_, wrong, _ = strings.Cut(verdict, "wrong:")
+		}
+	}
+	return strings.TrimSpace(wrong)
+}
+
 // turn runs each line of a reply as it arrives.
 func (p *pilot) turn() (t turn, err error) {
-	ran, doubt, remarked, asked := 0, false, false, time.Now()
+	ran, doubt, remarked, unseenPage, asked := 0, false, false, false, time.Now()
 	p.unread = false
-	for line, err := range p.model.lines(p.messages) {
+	lines := p.model.lines(p.messages)
+	if p.same {
+		lines, p.same = p.again(), false
+	}
+	for line, err := range lines {
 		if err != nil {
 			return t, err
 		}
 		if p.model.cut && !strings.HasSuffix(line, "\n") {
 			break
 		}
+		if words := p.person.meanwhile(); words != "" { // before anything else is done
+			p.goal, p.corrected = p.goal+"\n"+words, true
+			t.reply, t.results = cmp.Or(t.reply, " "), append(t.results, p.person.mark+" "+words)
+			return t, nil
+		}
+		given := line
 		t.reply += line
 		if line = strings.TrimSpace(line); line == "" || strings.HasPrefix(line, "```") {
 			continue
@@ -504,11 +581,20 @@ func (p *pilot) turn() (t turn, err error) {
 			break // it has not seen what its steps did, and that was not simply what a step does
 		}
 		if s.is("done", "ask") {
-			told, end := p.stops(s)
+			told, end := p.stops(s, t)
 			if t.end = end; end == nil {
 				t.results = append(t.results, told)
 			}
 			return t, nil
+		}
+		// Past a new page or dialog only the way known goes on unseen, and only while it is that.
+		known := p.follows(s)
+		if unseenPage && !known {
+			t.reply = strings.TrimSuffix(t.reply, given)
+			break
+		}
+		if known {
+			p.known = p.known[1:]
 		}
 		p.say(line)
 		began := time.Now()
@@ -534,7 +620,12 @@ func (p *pilot) turn() (t turn, err error) {
 			}
 		} else if !s.is("read", "window") && !(s.n != nil && strings.HasPrefix(told, fmt.Sprintf("%d is already ", *s.n))) &&
 			!(s.verb == "key" && !slices.ContainsFunc(combos(s.said()), func(combo string) bool { return !moves(combo) })) {
-			p.acted++
+			if !s.is("open", "back", "find") { // going somewhere gets nothing done yet
+				p.acted++
+			}
+			if s.is("fill", "choose", "check", "drag") {
+				clear(p.tried) // a button pressed before has something new to save
+			}
 			p.undone = slices.DeleteFunc(p.undone, func(u undone) bool { return s.makesGood(u.step) })
 		}
 		ran++
@@ -556,9 +647,10 @@ func (p *pilot) turn() (t turn, err error) {
 			t.end = p.result(false, "Stopped: %s was tried %d times. %s", line, mostRefused, told)
 			return t, nil
 		}
-		if t.failed || went == look || len(p.steps) >= p.most {
+		if t.failed || went == look && (!known || len(p.known) == 0) || len(p.steps) >= p.most {
 			return t, nil
 		}
+		unseenPage = unseenPage || went == look
 		asked = time.Now()
 	}
 	if t.results == nil {

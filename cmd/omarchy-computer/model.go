@@ -20,6 +20,39 @@ import (
 type said struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
+	image   string // a data: address of a picture that goes with it
+}
+
+func (s said) MarshalJSON() ([]byte, error) {
+	told := object{"role": s.Role, "content": s.Content}
+	if s.image != "" {
+		told["content"] = []object{{"type": "text", "text": s.Content}, {"type": "image_url", "image_url": object{"url": s.image}}}
+	}
+	return json.Marshal(told)
+}
+
+// sees is whether the model takes pictures too, as far as its server says.
+func (m *model) sees() bool {
+	if !m.local {
+		return false
+	}
+	at := *m.at
+	at.Path = "/props"
+	soon, over := context.WithTimeout(context.Background(), 2*time.Second)
+	defer over()
+	request, err := http.NewRequestWithContext(soon, "GET", at.String(), nil)
+	if err != nil {
+		return false
+	}
+	request.Header.Set("Authorization", "Bearer "+m.key)
+	answer, err := modelClient.Do(request)
+	if err != nil {
+		return false
+	}
+	defer answer.Body.Close()
+	var told struct{ Modalities struct{ Vision bool } }
+	json.NewDecoder(answer.Body).Decode(&told)
+	return told.Modalities.Vision
 }
 
 // How a model that sends messages to itself opens its turn, how it opens the one that is its answer, and what ends it.
@@ -35,6 +68,7 @@ type model struct {
 	firstMS    int64 // how long the last reply took to begin
 	cut        bool  // whether the last reply ran into its length limit, so its last line may be half a step
 	think      bool  // whether the next reply is worth thinking over first
+	weighs     bool  // whether it has several things to compare first, which any model gets to think about
 	thinks     bool  // whether the model is one that does unless its answer is begun for it
 	knowsWhich bool
 }
@@ -84,7 +118,7 @@ func (m *model) post(path string, body object) (answer *http.Response, silence *
 // begun is the conversation as the model reads it, up to where its answer starts, for one that would first think in a
 // message to itself and cannot be asked not to. "" where the server or the model does not work that way.
 func (m *model) begun(messages []said) string {
-	if !m.local || m.think || m.knowsWhich && !m.thinks {
+	if !m.local || m.think || m.weighs || slices.ContainsFunc(messages, func(s said) bool { return s.image != "" }) || m.knowsWhich && !m.thinks {
 		return ""
 	}
 	var told struct{ Prompt string }
@@ -126,9 +160,13 @@ func (m *model) lines(messages []said) iter.Seq2[string, error] {
 			if m.local {
 				// Some models cannot leave out thinking, only do less of it, and that counts towards the limit too.
 				body["temperature"], body["max_tokens"], body["cache_prompt"] = 0, 1200, true
-				body["chat_template_kwargs"] = object{"enable_thinking": false, "reasoning_effort": "low"}
+				body["chat_template_kwargs"] = object{"enable_thinking": m.weighs, "reasoning_effort": "low"}
+				if m.weighs {
+					body["max_tokens"] = 4000
+				}
 			}
 		}
+		m.weighs = false
 		answer, silence, stop, err := m.post(path, body)
 		if err != nil {
 			yield("", err)
