@@ -150,6 +150,7 @@ type deps struct {
 	ioctlCall   func(fd int, req uintptr, buf []byte) error
 	closeDevice func(fd int) error
 	persistRaw  func(pairs []string) error
+	readStdin   func(fd int, p []byte) (int, error)
 	stdinFd     int
 	stopCh      <-chan struct{}
 }
@@ -162,6 +163,7 @@ func defaultDeps() deps {
 		ioctlCall:   syscallIoctl,
 		closeDevice: syscall.Close,
 		persistRaw:  persistRawUpdates,
+		readStdin:   syscall.Read,
 		stdinFd:     -1,
 	}
 }
@@ -807,6 +809,10 @@ func cmdWatch(d deps) int {
 	if stdinFd < 0 {
 		stdinFd = int(os.Stdin.Fd())
 	}
+	readStdin := d.readStdin
+	if readStdin == nil {
+		readStdin = syscall.Read
+	}
 	watchStdin := false
 	var st syscall.Stat_t
 	if err := syscall.Fstat(stdinFd, &st); err == nil {
@@ -885,28 +891,40 @@ func cmdWatch(d deps) int {
 					continue
 				}
 				if mask&syscall.EPOLLIN != 0 {
-					nr, rerr := syscall.Read(stdinFd, readBuf)
-					if nr > 0 {
-						stdinBuf = append(stdinBuf, readBuf[:nr]...)
-						for {
-							idx := bytes.IndexByte(stdinBuf, '\n')
-							if idx < 0 {
-								break
+					for {
+						nr, rerr := readStdin(stdinFd, readBuf)
+						if nr > 0 {
+							stdinBuf = append(stdinBuf, readBuf[:nr]...)
+							for {
+								idx := bytes.IndexByte(stdinBuf, '\n')
+								if idx < 0 {
+									break
+								}
+								rawLine := string(stdinBuf[:idx])
+								stdinBuf = stdinBuf[idx+1:]
+								updates := parseWatchCommand(rawLine, defaults)
+								if updates.len() > 0 {
+									sendLiveDatagram(updates, ctrlSock)
+								}
 							}
-							rawLine := string(stdinBuf[:idx])
-							stdinBuf = stdinBuf[idx+1:]
-							updates := parseWatchCommand(rawLine, defaults)
-							if updates.len() > 0 {
-								sendLiveDatagram(updates, ctrlSock)
-							}
+							continue
 						}
-					} else if (nr == 0 && rerr == nil) || (rerr != nil && !errors.Is(rerr, syscall.EAGAIN) && !errors.Is(rerr, syscall.EINTR)) {
+						if nr == 0 && rerr == nil {
+							_ = syscall.EpollCtl(epfd, syscall.EPOLL_CTL_DEL, stdinFd, nil)
+							watchStdin = false
+							break
+						}
+						if errors.Is(rerr, syscall.EINTR) {
+							continue
+						}
+						if errors.Is(rerr, syscall.EAGAIN) {
+							break
+						}
 						_ = syscall.EpollCtl(epfd, syscall.EPOLL_CTL_DEL, stdinFd, nil)
 						watchStdin = false
-						continue
+						break
 					}
-				}
-				if watchStdin && mask&(syscall.EPOLLHUP|syscall.EPOLLERR) != 0 {
+				} else if mask&(syscall.EPOLLHUP|syscall.EPOLLERR) != 0 {
 					_ = syscall.EpollCtl(epfd, syscall.EPOLL_CTL_DEL, stdinFd, nil)
 					watchStdin = false
 				}
