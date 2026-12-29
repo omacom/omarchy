@@ -1307,7 +1307,7 @@ class LocalModelBrain:
     told = self._from_title(reply, user_text, history)
     return len(told) > 1 and 2 * len(told) >= len(set(re.findall(r"\w{2,}", self._front.casefold())))
 
-  def _task(self, tool: str, args: dict, language: str, messages: list[dict]) -> tuple[str, str]:
+  def _task(self, tool: str, args: dict, language: str, talk: list[dict]) -> tuple[str, str]:
     """What to say of a task that is under way, or else what to tell the model."""
     if tool == "stop_task":
       self.worker.stop()
@@ -1320,7 +1320,7 @@ class LocalModelBrain:
     goal, where, name = (str(args.get(given) or "").strip() for given in ("goal", "where", "name"))
     if where == "app":
       # An app that nobody spoke of is a guess at which one "this app" is.
-      spoken = " ".join(str(m.get("content")) for m in messages if m["role"] in ("user", "assistant")).casefold()
+      spoken = " ".join(str(m.get("content")) for m in talk).casefold()
       where = name if any(word in spoken for word in re.findall(r"\w{2,}", name.casefold())) else "window"
     elif where in ("site", "web"):
       where = name or where.removeprefix("site")
@@ -1333,7 +1333,8 @@ class LocalModelBrain:
     self.worker.model = {"OMARCHY_COMPUTER_URL": self.base_url, "OMARCHY_COMPUTER_MODEL": self.model, "OMARCHY_COMPUTER_API_KEY": self.api_key}
     # What is still open there goes on, but the window in front may be another one by now.
     if where != self.worker.where or where == "window" and not again or not self.worker.tell(goal):
-      self.worker.window = self._front_address
+      if not again:
+        self.worker.window = self._front_address
       self.worker.start(goal, where)
     return voice_phrase(language, "voice.fillerWorking"), ""
 
@@ -1391,6 +1392,7 @@ class LocalModelBrain:
         else:
           raise
 
+      tasks_here = allow_tasks and round_tools and messages[-1].get("content") != computer.SAY_IT
       round_content: list[str] = []
       reasoning_details: list[dict] = []
       tool_calls: dict[int, dict] = {}
@@ -1402,10 +1404,11 @@ class LocalModelBrain:
           if isinstance(content, str) and content:
             if not yielded_any and on_answer:
               on_answer()
-            if yielded_any and not round_content and not content[0].isspace():
-              yield " "
-            yielded_any = True
-            yield content
+            if not tasks_here:  # what it says of a task that has not begun is no answer
+              if yielded_any and not round_content and not content[0].isspace():
+                yield " "
+              yielded_any = True
+              yield content
             round_content.append(content)
           details = delta.get("reasoning_details")
           if isinstance(details, list):
@@ -1432,6 +1435,8 @@ class LocalModelBrain:
                   slot["function"]["arguments"] += fn["arguments"]
 
       if not tool_calls:
+        if tasks_here:
+          yield from round_content
         return
 
       ordered_calls = [tool_calls[i] for i in sorted(tool_calls)]
@@ -1453,7 +1458,7 @@ class LocalModelBrain:
         except json.JSONDecodeError:
           parsed_args = {}
         if allow_tasks and fn_name in ("do_task", "steer_task", "stop_task") and isinstance(parsed_args, dict):
-          said, result = self._task(fn_name, parsed_args, language, messages)
+          said, result = self._task(fn_name, parsed_args, language, [*history, {"role": "user", "content": user_text}])
           if said:  # it is under way: what comes of it is told when it is there
             if not yielded_any:
               yield said
@@ -2917,11 +2922,11 @@ class PreferredVoiceBrain:
     here = next(self._local_endpoints(self._status()), None)
     return [here[1] if here else "", self.agent_brain.name if self.agent_brain else ""]
 
-  def take_up(self, tasks: list, where: str) -> None:
+  def take_up(self, tasks: list, where: str, window: str) -> None:
     """Go on from a conversation that has something from the screen in it."""
     self._screen_in_history = True
     self.worker.past.extend((goal, answer) for goal, answer in tasks)
-    self.worker.where = where
+    self.worker.where, self.worker.window = where, window
 
   def start_over(self) -> None:
     self.worker.stop()

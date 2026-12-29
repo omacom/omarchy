@@ -1101,7 +1101,7 @@ class VoiceEngine:
       return
     self.history, self._before_screen, self._screen_at = said["history"], said["before_screen"], said["screen_at"]
     if self._screen_at:
-      self.brain.take_up(said["tasks"], said["where"])
+      self.brain.take_up(said["tasks"], said["where"], said["window"])
 
   def _remember(self, user_text: str, reply: str) -> None:
     self._saying = None
@@ -1119,6 +1119,7 @@ class VoiceEngine:
     return {
       "history": self.history, "before_screen": self._before_screen, "screen_at": self._screen_at,
       "tasks": self.worker.tasks() if self.worker is not None else [], "where": self.worker.where if self.worker is not None else "",
+      "window": self.worker.window if self.worker is not None else "",
     }
 
   def request_stop(self) -> None:

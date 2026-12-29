@@ -308,7 +308,9 @@ func (w *deskPilot) onWeb(goal string) (string, certainty, error) {
 		w.goal, w.corrected = w.goal+meanwhile, true
 		meanwhile = "\n" + w.person.mark + " " + strings.TrimSpace(meanwhile)
 	}
-	if err == nil && !o.Done {
+	if err == nil && o.declined {
+		err = declined("%s", o.Answer)
+	} else if err == nil && !o.Done {
 		err = fail("The web gave no answer: %s", o.Answer)
 	}
 	if err != nil {

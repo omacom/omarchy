@@ -55,6 +55,15 @@ func TestLearnt(t *testing.T) {
 			t.Errorf("kept %q", told)
 		}
 	}
+	for line, told := range map[string]string{`fill 4 "API token" = "abc"`: `fill "API token"`, `type "hunter2"`: "type", `fill 4 "Country" = "Norway"`: `fill 4 "Country" = "Norway"`} {
+		s := parseStep(line)
+		if s == nil { // only one that works by pictures types
+			s = (&sightPilot{}).parse(line)
+		}
+		if got := h.tellable(s, line); got != told {
+			t.Errorf("%s is told as %s", line, got)
+		}
+	}
 	h.known = []string{`key "ctrl+s"`}
 	if !h.follows(parseStep(`key "ctrl+s"`)) || h.follows(parseStep(`key "ctrl+q"`)) {
 		t.Error("it does not know a key it pressed before")

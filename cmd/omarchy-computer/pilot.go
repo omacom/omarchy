@@ -95,6 +95,8 @@ type outcome struct {
 	Done   bool     `json:"done"`
 	Answer string   `json:"answer"`
 	Steps  []record `json:"steps"`
+
+	declined bool // whether the person said no
 }
 
 func (p *pilot) say(line string) {
@@ -106,6 +108,21 @@ func (p *pilot) say(line string) {
 	default:
 		p.person.tell("step", line)
 	}
+}
+
+// tellable is a step as it is shown while it goes on, without what it writes where that may let one in somewhere.
+func (p *pilot) tellable(s *step, line string) string {
+	if s.text == nil || !s.is("fill", "enter", "choose", "type") {
+		return line
+	}
+	c, _ := p.find(s)
+	if s.verb != "type" && !secretLabel.Found(line) && !credential.Found(line) && !(c != nil && strings.Contains(c.Role, "password")) {
+		return line
+	}
+	if deref(s.name) == "" {
+		return s.verb
+	}
+	return s.verb + " " + quoted(*s.name)
 }
 
 // entries are controls by number, in the order they were listed.
@@ -365,7 +382,7 @@ func (p *pilot) result(done bool, format string, args ...any) *outcome {
 	if p.steps == nil {
 		p.steps = []record{}
 	}
-	return &outcome{done, fmt.Sprintf(format, args...), p.steps}
+	return &outcome{Done: done, Answer: fmt.Sprintf(format, args...), Steps: p.steps}
 }
 
 func (p *pilot) run() (*outcome, error) {
@@ -603,7 +620,7 @@ func (p *pilot) turn() (t turn, err error) {
 				p.edited = true
 			}
 		}
-		p.say(line)
+		p.say(p.tellable(s, line))
 		began := time.Now()
 		told, went, err := p.do(s)
 		if err != nil {
@@ -613,6 +630,7 @@ func (p *pilot) turn() (t turn, err error) {
 			}
 			if f.declined {
 				t.end = p.result(false, "%s", f.message)
+				t.end.declined = true
 				return t, nil
 			}
 			t.failed, told, went = true, "not done: "+f.message, look

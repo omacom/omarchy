@@ -212,6 +212,11 @@ with patch.dict(os.environ, {"PATH": f"{fake_omarchy}:{os.environ['PATH']}", "FA
       list(task_brain.stream_reply("Any tax news?", []))
       assert any('the window "layoffs in march" of org.notes' in str(said["content"]) for said in opened.call_args_list[0].args[1])
   assert looked_up == ["Tax news"], looked_up
+  # A title is not what they said, and nor is what a model says before its task has begun.
+  with patch.object(task_brain, "_open_stream", side_effect=[stream({"content": "I changed it.", "tool_calls": [{"index": 0, "function": {
+      "name": "do_task", "arguments": json.dumps({"goal": "Change it", "where": "app", "name": "layoffs"})}}]})]):
+    assert "".join(task_brain.stream_reply("Change the colour here", [])) == voice_phrase("en", "voice.fillerWorking")
+  assert (worker.where, worker.window) == ("window", "0x2"), (worker.where, worker.window)
   # What is no app is looked for on the web.
   for where, command in (("shop.example", "browser do Write --talk --start=shop.example"), ("Nowhere", "browser do Write (on the website Nowhere) --talk --start=about:blank"),
                          ("notes, shop.example", "computer do Write (on shop.example) --talk --window 0x2 --web")):
@@ -635,7 +640,7 @@ try:
   # What a task finds on the screen is told in the conversation, which an agent then no longer gets.
   tasks = []
   local.worker = SimpleNamespace(where="", busy=False, start=lambda *task: tasks.append(task))
-  talk = [{"role": "system", "content": "Apps: Spotify"}, {"role": "user", "content": "Play it in this app, or in my notes"}]
+  talk = [{"role": "user", "content": "Play it in this app, or in my notes"}]
   local._task("do_task", {"goal": "Read this message", "where": "window"}, "en", talk)
   # An app that nobody named is a guess at which one is in front.
   local._task("do_task", {"goal": "Play it", "where": "app", "name": "Spotify"}, "en", talk)
