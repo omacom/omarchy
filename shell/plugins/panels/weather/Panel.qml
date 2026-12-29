@@ -445,6 +445,8 @@ Panel {
   function scheduleDailyForecastRetry() {
     if (dailyForecastRetries >= 3) {
       labelResolved = false
+      if (root.report && root.reportQuery === root.locationQuery)
+        root.label = Model.currentIcon(root.report.current_condition && root.report.current_condition[0], root.label)
       return
     }
     dailyForecastRetries++
@@ -471,8 +473,14 @@ Panel {
           var parsed = JSON.parse(raw)
           var parsedCurrent = Model.openMeteoCurrentCondition(parsed)
           root.dailyForecastReport = parsed
+          if (!parsedCurrent) {
+            // A 200 with a degraded body is not a resolved label; count it as a
+            // failed read so the retry budget and the handback to wttr still work.
+            root.scheduleDailyForecastRetry()
+            return
+          }
           root.label = Model.currentIcon(parsedCurrent, root.label)
-          if (parsedCurrent) root.labelResolved = true
+          root.labelResolved = true
           root.dailyForecastRetries = 0
           if (Model.weatherResponseCompletesSave(root.hasConfiguredCoordinates, "open-meteo"))
             root.finishSavingLocation()
