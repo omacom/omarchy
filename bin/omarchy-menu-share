@@ -55,7 +55,7 @@ else
 fi
 
 # Run LocalSend in its own systemd service (detached from terminal)
-systemd-run --user --quiet --collect localsend --headless send "${FILE_ARRAY[@]}"
+systemd-run --user --quiet --collect localsend --replace "${FILE_ARRAY[@]}"
 
 # Note: Temporary file will remain until system cleanup for clipboard mode
 # This ensures the file content is available for the LocalSend GUI
