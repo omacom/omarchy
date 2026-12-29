@@ -1709,7 +1709,7 @@ class VoiceEngine:
               # Said so far, and still at work, or waiting for the person.
               self._speaking_event.clear()
               self._thinking_event.set()
-              self.overlay.update(active=True, phase="thinking", assistant_text=self._last_spoken_text)
+              self.overlay.update(active=True, phase="thinking")
             continue
           pcm, sr, clause, is_filler = item
           if isinstance(is_filler, Confirmation):
