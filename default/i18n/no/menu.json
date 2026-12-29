@@ -1434,7 +1434,7 @@
     "label": "Slå av gcr-agent"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice-effekt"
+    "label": "Omi-effekt"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniske bånd"
@@ -1443,7 +1443,7 @@
     "label": "Formørkelseshalo"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Standardstemme"
   },
   "setup.default.voice.woman": {
@@ -1460,7 +1460,7 @@
     "description": "Gjør at disken bare kan åpnes på denne datamaskinen, ved hjelp av TPM-sikkerhetsbrikken"
   },
   "setup.default.voice-brain": {
-    "label": "Omavoice-hjerne"
+    "label": "Omi-hjerne"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-justering",

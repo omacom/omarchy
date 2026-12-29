@@ -66,7 +66,7 @@ from .language import (
   desktop_language, is_local_stop_phrase, known_language, language_code, language_matches,
   locale_settings, voice_phrase,
 )
-from . import speech
+from . import hearing, speech
 from .preview import PreviewSpeechClient, VoiceTurnPreview
 from .voice_setup import (
   VoiceUnavailable, best_voice, notify, notify_installing, recommended_voice, send_offer, setup_with_notifications,
@@ -111,7 +111,7 @@ AGENT_FILLER_DELAY_SECS = 0.25
 LOCAL_FILLER_DELAY_SECS = 1.15
 
 _VOICE_SWITCH_RE = re.compile(
-  r"^(?:(?:hey|hi|ok|okay|omarchy|please|can you|could you)\s+)*"
+  r"^(?:(?:hey|hi|ok|okay|omi|omarchy|please|can you|could you)[\s,]+)*"
   r"(?:switch|change|set|use|pick|choose)(?:\s+(?:your|the|my))?\s+"
   r"(?:voice\s+(?:to\s+)?(?:the\s+|a\s+)?|"
   r"(?:the\s+|a\s+)?)"
@@ -193,7 +193,7 @@ _SESSION_STOP_PHRASES = frozenset({
   "thats all",
 })
 
-_STOP_PREFIX_WORDS = frozenset({"ok", "okay", "hey", "omarchy", "please"})
+_STOP_PREFIX_WORDS = frozenset({"ok", "okay", "hey", "omi", "omarchy", "please"})
 
 
 def _is_session_stop_phrase(text: str) -> bool:
@@ -363,12 +363,20 @@ def voice_language() -> str:
   return language_code(_load_voice_config().get("language")) or desktop_language(voice_config_path().parent)
 
 
-def _session_voice() -> tuple[str, VoiceEndpoint | None]:
+def _needs_no_server(language: str, voice: str = "") -> bool:
+  """English is heard and spoken by what comes with Omarchy, unless one of the voice server's own voices is wanted."""
+  voice = voice or load_voice_preference()
+  plugin = find_voice_plugin(voice)
+  speaks = voice_plugin_speaks(plugin, language) if plugin is not None else speech.speaks(voice, language)
+  return language.split("-")[0] == "en" and speaks and hearing.available()
+
+
+def _session_voice(voice: str = "") -> tuple[str, VoiceEndpoint | None]:
   configured = language_code(_load_voice_config().get("language"))
-  if configured:
-    return configured, discover_voice_model(configured)
-  language = desktop_language(voice_config_path().parent)
-  if language.split("-")[0] == "en":
+  language = configured or desktop_language(voice_config_path().parent)
+  if _needs_no_server(language, voice):
+    return language, hearing.ENDPOINT
+  if configured or language.split("-")[0] == "en":
     return language, discover_voice_model(language)
   preferred_local = discover_voice_model(language, allow_remote=False)
   if preferred_local is not None:
@@ -391,6 +399,8 @@ def offer_voice_install(language: str = "", *, check_best: bool = False) -> None
   try:
     current = voice_language()
     language = language or current
+    if _needs_no_server(language):
+      return
     installed = list(installed_voice_languages())
     if not installed or (not check_best and any(language_matches(codes, language) for codes in installed)):
       return
@@ -616,7 +626,7 @@ def list_available_voices() -> list[str]:
     if plugin.lower() not in seen:
       voices.append(plugin)
       seen.add(plugin.lower())
-  _, endpoint = _session_voice()
+  endpoint = discover_voice_model(session_language())
   if endpoint is not None and endpoint.unit == "active":
     client = VoiceAPIClient(endpoint)
     try:
@@ -1695,6 +1705,11 @@ class VoiceEngine:
           except queue.Empty:
             if synth_done.is_set() and pcm_queue.empty():
               return
+            if self._speaking_event.is_set() and time.monotonic() - self._last_spoken_at > 0.5 and not cancelled():
+              # Said so far, and still at work, or waiting for the person.
+              self._speaking_event.clear()
+              self._thinking_event.set()
+              self.overlay.update(active=True, phase="thinking")
             continue
           pcm, sr, clause, is_filler = item
           if isinstance(is_filler, Confirmation):
@@ -1706,7 +1721,7 @@ class VoiceEngine:
           display_text = clause if is_filler and not spoken_parts else " ".join(spoken_parts)
           self._last_spoken_text = display_text
           self._last_spoken_at = time.monotonic()
-          self.overlay.update(active=True, phase="speaking", assistant_text=display_text)
+          self.overlay.update(active=True, phase="speaking", assistant_text=clause)  # what is heard now, as there is no room for all
           played = self.player.play_pcm_s16(pcm, sr)
           self._last_spoken_at = time.monotonic()
           if not played:
@@ -2057,14 +2072,14 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
   try:
     offer_voice_install()
     requested_language = voice_language()
-    language, selected = _session_voice()
+    language, selected = _session_voice(chosen_voice)
     endpoint = ensure_voice_model_running(language, selected)
     english_fallback = language == "en" and not language_matches(("en",), requested_language)
     allow_desktop_actions = not endpoint.remote and not english_fallback
     if speech.speaks(chosen_voice, language):
       speech.warm(chosen_voice)
     with ModelHold(endpoint):
-      client = VoiceAPIClient(endpoint)
+      client = hearing.hearing() if endpoint is hearing.ENDPOINT else VoiceAPIClient(endpoint)
       brain = None
       try:
         client.connect()
@@ -2157,7 +2172,7 @@ def run_say(text: str, voice: str = "", language: str = "") -> int:
         break
     return 0
 
-  session_locale, selected = _session_voice()
+  session_locale, selected = _session_voice(chosen_voice)
   if session_locale != language:
     # An automatic language mismatch must not redirect local speech to a paired machine.
     selected = discover_voice_model(language, allow_remote=explicit_language)
@@ -2180,8 +2195,8 @@ def run_say(text: str, voice: str = "", language: str = "") -> int:
   return 0
 
 
-def collect_doctor_report() -> dict:
-  language, voice_model = _session_voice()
+def collect_doctor_report(voice: str = "") -> dict:
+  language, voice_model = _session_voice(normalize_voice_name(voice) if voice else "")
   status = voice_model_status()
   local_text = next(active_local_models(status), None)
   preference = load_brain_preference()

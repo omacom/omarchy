@@ -1434,7 +1434,7 @@
     "label": "gcrエージェントを停止"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice エフェクト"
+    "label": "Omi エフェクト"
   },
   "appearance.voice-effect.ribbons": {
     "label": "ハーモニックリボン"
@@ -1443,7 +1443,7 @@
     "label": "エクリプスヘイロー"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "デフォルトの音声"
   },
   "setup.default.voice.woman": {
@@ -1460,7 +1460,7 @@
     "description": "TPMセキュリティチップを使い、このコンピューターでのみディスクを開けるようにします"
   },
   "setup.default.voice-brain": {
-    "label": "Omavoice ブレイン"
+    "label": "Omi ブレイン"
   },
   "update.hardware.ram-tuning": {
     "label": "RAMチューニング",
