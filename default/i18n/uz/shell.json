@@ -488,6 +488,7 @@
     "other": "%1 ta tanlangan"
   },
   "menuBar.about": "Omarchy haqida",
+  "menuBar.applications": "Ilovalar…",
   "menuBar.closeWindow": "Oynani yopish",
   "menuBar.copy": "Nusxalash",
   "menuBar.cut": "Kesish",
@@ -625,6 +626,8 @@
   "network.limitedAccessHeader": "INTERNETGA KIRISH CHEKLANGAN",
   "network.networkLost": "Tarmoq yoʻqoldi",
   "network.noConnection": "Aloqa yoʻq",
+  "network.noWifiAdapter": "WI-FI ADAPTERI ANIQLANMADI",
+  "network.noWifiAdapterHint": "Kartani tekshirish uchun omarchy rollcall wifi buyrugʻini ishga tushiring",
   "network.notConnected": "ULANMAGAN",
   "network.openCaptivePortal": "Tarmoqqa kirish",
   "network.otherNetworks": "BOSHQA TARMOQLAR",

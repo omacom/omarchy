@@ -166,7 +166,7 @@ Item {
           height: implicitHeight * panel.imageUnit
           source: root.imageUrls[root.imageIndex]
           cache: false
-          smooth: false
+          smooth: panel.imageUnit !== Math.round(panel.imageUnit)
           asynchronous: true
           onStatusChanged: {
             // By the picture that failed, as each display reports it.

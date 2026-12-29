@@ -1070,25 +1070,56 @@ Item {
                     id: strip
                     required property int index
                     required property string modelData
-                    readonly property real slant: root.skewOffset / root.expandedHeight
+                    readonly property real bandWidth: (item.width - item.skAbs) / item.strips.length
+                    readonly property real leftTop: root.skewOffset >= 0 ? item.skAbs : 0
+                    readonly property real leftBottom: root.skewOffset >= 0 ? 0 : item.skAbs
+                    readonly property real overlap: index < item.strips.length - 1 ? 2 : 0
 
                     visible: item.selected
-                    x: (item.width - root.skewOffset) * index / item.strips.length + root.skewOffset
-                    width: Math.ceil((item.width - root.skewOffset) / item.strips.length) + 1
+                    x: bandWidth * index
+                    width: Math.ceil(bandWidth + item.skAbs + overlap)
                     height: item.height
-                    clip: true
-                    transform: Matrix4x4 { matrix: Qt.matrix4x4(1, -strip.slant, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
+
+                    // Anti-aliased parallelogram mask matching the outer card, instead
+                    // of a sheared `clip: true` stencil which staircases the diagonal.
+                    Item {
+                      id: stripMask
+                      anchors.fill: parent
+                      visible: false
+                      layer.enabled: item.selected && maskShape.layer.enabled
+
+                      Shape {
+                        anchors.fill: parent
+                        antialiasing: true
+                        preferredRendererType: Shape.CurveRenderer
+                        ShapePath {
+                          fillColor: "white"
+                          strokeColor: "transparent"
+                          startX: strip.leftTop; startY: 0
+                          PathLine { x: strip.leftTop + strip.bandWidth + strip.overlap; y: 0 }
+                          PathLine { x: strip.leftBottom + strip.bandWidth + strip.overlap; y: strip.height }
+                          PathLine { x: strip.leftBottom; y: strip.height }
+                          PathLine { x: strip.leftTop; y: 0 }
+                        }
+                      }
+                    }
 
                     Image {
-                      width: parent.width + root.skewOffset
-                      height: parent.height
-                      // Upright again inside its slanted strip.
-                      transform: Matrix4x4 { matrix: Qt.matrix4x4(1, strip.slant, 0, -root.skewOffset, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
+                      anchors.fill: parent
+                      layer.enabled: stripMask.layer.enabled
+                      layer.smooth: true
+                      layer.effect: MultiEffect {
+                        maskEnabled: true
+                        maskSource: stripMask
+                        maskThresholdMin: 0.3
+                        maskSpreadAtMin: 0.3
+                      }
                       source: image.source != "" ? Util.fileUrl(strip.modelData) : ""
                       sourceSize.height: image.sourceSize.height
                       fillMode: Image.PreserveAspectCrop
                       asynchronous: true
                       cache: false
+                      smooth: true
                       onStatusChanged: if (status === Image.Ready || status === Image.Error) item.stripsReady += 1
                     }
                   }

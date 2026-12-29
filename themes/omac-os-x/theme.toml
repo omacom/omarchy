@@ -73,7 +73,7 @@ buttons = [
 [bar]
 position = "top"
 background = "opaque"
-left = ["omarchy.menu-bar"]
+left = [{ id = "omarchy.menu-bar", mark = "accent" }]
 right = [
   "omarchy.indicators",
   "omarchy.tray",
@@ -95,7 +95,7 @@ background = "glassy"
 
 [desktop]
 side = "right"
-icons = [{ id = "disk", label = "Omac HD" }, "home", "trash"]
+icons = [{ id = "disk", label = "Omac HD" }]
 
 [lock]
 layout = "splash"
@@ -115,6 +115,7 @@ size_vertical = 28
 [shell.dock]
 icon_size = 56
 apps_icon = "apps"
+flush = true
 background_alpha = 0.75
 background_texture = "stripes(#f7f7f7 #e6e6e6 2)"
 border = "#8a8a8a"
@@ -222,6 +223,10 @@ selected_text = "#ffffff"
 selected_border = "#3b78d8"
 selected_border_width = 0
 selected_border_alpha = 1.0
+
+[shell.dictation]
+shape = "glow"
+colors = "#3b78d8 #6fb1ff #2563c4"
 
 [shell.polkit]
 background = "#f2f2f2"

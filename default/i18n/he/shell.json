@@ -501,6 +501,7 @@
     "two": "נבחרו שניים"
   },
   "menuBar.about": "אודות Omarchy",
+  "menuBar.applications": "יישומים…",
   "menuBar.closeWindow": "סגור חלון",
   "menuBar.copy": "העתק",
   "menuBar.cut": "גזור",
@@ -639,6 +640,8 @@
   "network.limitedAccessHeader": "גישה מוגבלת לאינטרנט",
   "network.networkLost": "אבד החיבור לרשת",
   "network.noConnection": "אין חיבור",
+  "network.noWifiAdapter": "לא זוהה מתאם Wi-Fi",
+  "network.noWifiAdapterHint": "הריצו omarchy rollcall wifi כדי לאבחן את הכרטיס",
   "network.notConnected": "לא מחובר",
   "network.openCaptivePortal": "התחברות לרשת",
   "network.otherNetworks": "רשתות אחרות",

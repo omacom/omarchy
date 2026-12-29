@@ -488,6 +488,7 @@
     "other": "%1 انتخاب‌شده"
   },
   "menuBar.about": "درباره Omarchy",
+  "menuBar.applications": "برنامه‌ها…",
   "menuBar.closeWindow": "بستن پنجره",
   "menuBar.copy": "کپی",
   "menuBar.cut": "برش",
@@ -625,6 +626,8 @@
   "network.limitedAccessHeader": "دسترسی محدود به اینترنت",
   "network.networkLost": "شبکه از دست رفت",
   "network.noConnection": "بدون اتصال",
+  "network.noWifiAdapter": "آداپتور Wi-Fi شناسایی نشد",
+  "network.noWifiAdapterHint": "برای عیب‌یابی کارت، omarchy rollcall wifi را اجرا کنید",
   "network.notConnected": "متصل نیست",
   "network.openCaptivePortal": "ورود به شبکه",
   "network.otherNetworks": "شبکه‌های دیگر",

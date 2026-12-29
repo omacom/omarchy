@@ -488,6 +488,7 @@
     "other": "%1 kiválasztva"
   },
   "menuBar.about": "Omarchy névjegye",
+  "menuBar.applications": "Alkalmazások…",
   "menuBar.closeWindow": "Ablak bezárása",
   "menuBar.copy": "Másolás",
   "menuBar.cut": "Kivágás",
@@ -625,6 +626,8 @@
   "network.limitedAccessHeader": "KORLÁTOZOTT INTERNETELÉRÉS",
   "network.networkLost": "Kapcsolat megszakadt",
   "network.noConnection": "Nincs kapcsolat",
+  "network.noWifiAdapter": "NINCS ÉSZLELHETŐ WI-FI ADAPTER",
+  "network.noWifiAdapterHint": "A kártya diagnosztizálásához futtassa az omarchy rollcall wifi parancsot",
   "network.notConnected": "NINCS KAPCSOLAT",
   "network.openCaptivePortal": "Bejelentkezés a hálózatba",
   "network.otherNetworks": "EGYÉB HÁLÓZATOK",
