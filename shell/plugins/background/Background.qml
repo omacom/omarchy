@@ -334,6 +334,42 @@ Item {
       Util.execArgv(["omarchy-shell", "shell", "summon", "omarchy.image-picker", payload])
   }
 
+  // A small picture of how light the wallpaper is, for a theme's widgets that
+  // come in several colors. Kept here so the lock screen has it at once.
+  property var shades: null
+  readonly property string shadesKey: {
+    var sections = [shell?.shellConfig?.desktop, shell?.shellConfig?.lock]
+    var wanted = sections.some(function(section) {
+      return Util.widgetList(section?.widgets).some(function(widget) { return Array.isArray(widget.color) })
+    })
+    var signature = nativeSizes[currentBackground]?.signature
+    return wanted && signature ? currentBackground + "\n" + signature : ""
+  }
+  onShadesKeyChanged: readShades()
+
+  function readShades() {
+    if (isVideo(currentBackground)) shades = null
+    if (!shadesKey || shadesProc.running) return
+    shadesProc.key = shadesKey
+    shadesProc.command = ["timeout", "5s", "magick", "-define", "jpeg:size=64x64", currentBackground + "[0]",
+      "-auto-orient", "-resize", "32x32", "-colorspace", "Gray", "-depth", "8", "-compress", "none", "pgm:-"]
+    shadesProc.running = true
+  }
+
+  Process {
+    id: shadesProc
+    property string key: ""
+    stdout: StdioCollector { id: shadesOut }
+    onExited: function(exitCode) {
+      var values = String(shadesOut.text || "").trim().split(/\s+/)
+      root.shades = exitCode !== 0 || values[0] !== "P2" ? null : {
+        columns: Number(values[1]), rows: Number(values[2]),
+        light: values.slice(4).map(function(value) { return Util.luminance(Qt.rgba(value / 255, value / 255, value / 255, 1)) })
+      }
+      if (root.shadesKey !== key) root.readShades()
+    }
+  }
+
   Process {
     id: sizeProbe
     property string path: ""

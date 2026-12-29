@@ -4,6 +4,7 @@ import qs.Commons as Commons
 
 // A clock, the date, what is playing and pictures, each at the place, size and
 // font it asks for: { id, position, offset, size, color, font, format, image }.
+// Of several colors, it takes the one that stands out from the wallpaper.
 Repeater {
   id: root
 
@@ -12,6 +13,8 @@ Repeater {
   // which Setup > Region > Formats sets.
   property string timeFormat: ""
   property string playing: ""
+  // The background plugin's small picture of the wallpaper.
+  property var shades: null
 
   readonly property var region: Qt.locale(Commons.I18n.formatLocale)
 
@@ -47,7 +50,7 @@ Repeater {
       textFormat: Text.PlainText
       text: root.words(piece.modelData)
       horizontalAlignment: piece.at.endsWith("left") ? Text.AlignLeft : piece.at.endsWith("right") ? Text.AlignRight : Text.AlignHCenter
-      color: piece.modelData.color || Commons.Color.foreground
+      color: Util.standout([].concat(piece.modelData.color || Commons.Color.foreground), root.shades, piece, piece.parent)
       font.family: face.status === FontLoader.Ready ? face.font.family : Style.font.family
       font.styleName: face.status === FontLoader.Ready ? face.font.styleName : ""
       font.pixelSize: piece.size

@@ -648,7 +648,7 @@ frame_slice = 1
 [shell.lock]
 frame_size = 40
 [desktop]
-widgets = [{ id = "clock", color = "#11223344" }, { id = "picture", image = "torn.svg" }]
+widgets = [{ id = "clock", color = "#11223344" }, { id = "date", color = ["#112233", "#11223344"] }, { id = "playing", color = [] }, { id = "picture", image = "torn.svg" }]
 [notifications]
 position = "middle"
 [lock]
@@ -657,7 +657,7 @@ widgets = [{ id = "date" }, { id = "playing" }]
 TOML
 marks=$(jq -r '.bar.layout.left[0] | .image, .imageActive' "$(staged unpacked/shell.json)")
 [[ $marks == unpacked/pictures/*.png$'\n'null ]] || fail "a workspace's picture is drawn for the shell, and a slow one left out" "$marks"
-[[ $(jq -c '.desktop.widgets' "$(staged unpacked/shell.json)") == '[{"id":"clock","color":"#44112233"},{"id":"picture"}]' ]] || fail "desktop widgets keep only what was checked" "$(cat "$(staged unpacked/shell.json)")"
+[[ $(jq -c '.desktop.widgets' "$(staged unpacked/shell.json)") == '[{"id":"clock","color":"#44112233"},{"id":"date","color":["#112233","#44112233"]},{"id":"playing"},{"id":"picture"}]' ]] || fail "desktop widgets keep only what was checked" "$(cat "$(staged unpacked/shell.json)")"
 frame=$(sed -n 's/^frame-image = "\(.*\)"/\1/p' "$(staged shell.toml)")
 [[ $frame == unpacked/pictures/*.png && $(magick identify -format %wx%h "$(staged "$frame")") == 60x60 ]] || fail "a card's frame is drawn at twice its size, and a bad one left out" "$frame"
 grep -q 'art = "unpacked/pictures/' "$(staged shell.toml)" && ! grep -q '\.svg' "$(staged shell.toml)" || fail "the menu's art is drawn too"
