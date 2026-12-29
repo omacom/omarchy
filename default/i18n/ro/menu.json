@@ -1434,7 +1434,7 @@
     "label": "Oprește agentul gcr"
   },
   "appearance.voice-effect": {
-    "label": "Efect Omavoice"
+    "label": "Efect Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Panglici armonice"
@@ -1443,7 +1443,7 @@
     "label": "Halo de eclipsă"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Voce implicită"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "Asigură deschiderea discului doar pe acest computer, folosind cipul său de securitate TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Creier Omavoice"
+    "label": "Creier Omi"
   },
   "setup.default.voice.install": {
     "label": "Instalează"
@@ -1721,5 +1721,14 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Oprit"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Mai multe"
   }
 }

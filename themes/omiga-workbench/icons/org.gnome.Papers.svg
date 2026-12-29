@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Document Viewer</title>
+  <path fill="#000022" stroke="#000022" stroke-width=".06" d="M5 1h10v2h-10zM4 2h1v3h-1zM15 2h1v10h-1zM3 3h1v14h-1zM5 3h1v2h-1zM14 3h1v10h-1zM2 4h1v12h-1zM6 4h6v1h-6zM11 5h1v5h-1zM5 6h5v1h-5zM5 8h5v1h-5zM5 10h3v1h-3zM13 11h1v4h-1zM5 12h2v1h-2zM4 15h8v2h-8zM14 15h1v1h-1zM12 16h1v1h-1zM15 16h1v1h-1zM13 17h2v1h-2z"/>
+  <path fill="#ff8800" stroke="#ff8800" stroke-width=".06" d="M6 3h8v1h-8zM12 4h2v7h-2z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M4 5h7v1h-7zM4 6h1v9h-1zM10 6h1v4h-1zM5 7h5v1h-5zM5 9h5v1h-5zM5 11h2v1h-2zM8 11h4v3h-4zM5 13h2v2h-2zM7 14h1v1h-1z"/>
+  <path fill="#0055aa" stroke="#0055aa" stroke-width=".06" d="M8 10h4v1h-4zM7 11h1v3h-1zM12 11h1v5h-1zM8 14h4v1h-4zM13 15h1v2h-1zM14 16h1v1h-1z"/>
+</svg>

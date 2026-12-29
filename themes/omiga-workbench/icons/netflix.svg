@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Netflix</title>
+  <path fill="#000022" stroke="#000022" stroke-width=".06" d="M4 0h3v2h-3zM11 0h3v2h-3zM3 1h1v15h-1zM7 1h1v2h-1zM10 1h1v8h-1zM14 1h1v15h-1zM2 2h1v13h-1zM8 2h2v3h-2zM15 2h1v13h-1zM9 5h1v2h-1zM7 9h1v7h-1zM8 10h1v5h-1zM9 12h1v3h-1zM10 14h1v2h-1zM4 15h3v2h-3zM11 15h3v2h-3z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M4 2h3v1h-3zM5 3h3v2h-3zM6 5h3v2h-3zM7 7h3v2h-3zM8 9h3v1h-3zM9 10h3v2h-3zM10 12h3v2h-3zM11 14h3v1h-3z"/>
+  <path fill="#ff8800" stroke="#ff8800" stroke-width=".06" d="M11 2h3v8h-3zM4 3h1v12h-1zM5 5h1v10h-1zM6 7h1v8h-1zM12 10h2v2h-2zM13 12h1v2h-1z"/>
+</svg>
