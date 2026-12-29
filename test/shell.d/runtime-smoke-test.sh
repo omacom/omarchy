@@ -80,6 +80,7 @@ cat >"$keep_service_dir/manifest.json" <<JSON
 JSON
 cat >"$keep_service_dir/Service.qml" <<'QML'
 import QtQuick
+import Quickshell
 import Quickshell.Io
 
 Item {
@@ -87,6 +88,10 @@ Item {
 
   IpcHandler {
     target: "acme-keep"
+
+    function outputNames(): string {
+      return Quickshell.screens.map(screen => screen.name).join(",")
+    }
 
     function set(value: string): string {
       marker = value
@@ -890,13 +895,18 @@ check_output_cycle() {
   (
     trap restore_output EXIT
     remove_output
+    local clear=0
     for _ in {1..60}; do
-      # The shell can notice output loss before the compositor retires its surfaces.
-      if scratch_ipc lock status | jq -e '.realScreens == 0' >/dev/null &&
+      # Both the Qt placeholder and FALLBACK count as zero real screens.
+      # Wait for Qt to see FALLBACK, then watch for late surfaces for a second.
+      if [[ $(scratch_ipc acme-plain outputNames) == "FALLBACK" ]] &&
+         scratch_ipc lock status | jq -e '.realScreens == 0' >/dev/null &&
          hyprctl -j layers | jq -e --argjson pid "$SCRATCH_PID" '
            .FALLBACK.levels | type == "object" and all(.[][]; .pid != $pid or (.namespace | startswith("omarchy-") | not))
          ' >/dev/null; then
-        exit 0
+        (( ++clear >= 11 )) && exit 0
+      elif (( clear )); then
+        fail_with_log "FALLBACK stays free of shell surfaces"
       fi
       sleep 0.1
     done
