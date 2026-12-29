@@ -9,7 +9,7 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 export PYTHONDONTWRITEBYTECODE=1
-export PYTHONPATH="$ROOT/shell/plugins/services/cursor-crossing:$ROOT/default/computer"
+export PYTHONPATH="$ROOT/shell/plugins/services/cursor-crossing"
 
 python3 - <<'PY' || fail "a held cursor crosses, slides or stays by where the displays are"
 from crossing import heading, landing, lines, nearest
@@ -65,9 +65,7 @@ require_compositor "the cursor crossing between two outputs"
 
 python3 - <<'PY' || fail "the cursor crosses from a bigger output's corner to a smaller one"
 import os, struct, subprocess, sys, time
-from omarchy_computer import hypr
-from omarchy_computer.pointer import VirtualPointer
-from omarchy_computer.wayland import fixed
+from hyprland import Connection, query
 
 # Far from any other output, so only these two decide where the cursor can go.
 ORIGIN = 10000
@@ -84,8 +82,8 @@ def arrange(x, y):
   for name, (left, top, scale) in wanted.items():
     hyprctl("eval", f'hl.monitor({{ output = "{name}", mode = "1920x1080@60", position = "{left}x{top}", scale = {scale} }})')
   deadline = time.monotonic() + 5
-  while {m["name"]: (m["x"], m["y"], m["scale"]) for m in hypr.monitors() if m["name"] in wanted} != wanted:
-    assert time.monotonic() < deadline, f"outputs not placed: {hypr.monitors()}"
+  while {m["name"]: (m["x"], m["y"], m["scale"]) for m in query("monitors") if m["name"] in wanted} != wanted:
+    assert time.monotonic() < deadline, f"outputs not placed: {query('monitors')}"
     time.sleep(0.02)
   return x, y
 
@@ -94,10 +92,11 @@ def push(start, step):
   """Put the cursor on a point of the big output, push it on 40 times, and say where that gets it."""
   hyprctl("eval", f"hl.dispatch(hl.dsp.cursor.move({{ x = {ORIGIN + start[0]}, y = {ORIGIN + start[1]} }}))")
   for _ in range(40):
-    pointer.wl.send(pointer.pointer, 0, struct.pack("<I", 0) + fixed(step[0]) + fixed(step[1]))
-    pointer.frame()
+    wl.send(pointer, 0, struct.pack("<Iii", 0, step[0] * 256, step[1] * 256))
+    wl.send(pointer, 4)
+    wl.sync()
     time.sleep(0.002)
-  at = hypr.cursor()
+  at = query("cursorpos")
   return at["x"] - ORIGIN, at["y"] - ORIGIN
 
 
@@ -112,10 +111,13 @@ def crosses(start, step, corner):
 
 def checking():
   """Whether Hyprland checks the lines that apps ask for."""
-  return hypr.query("repl return hl.get_config('input_capture.enforce_barriers')")
+  return query("repl return hl.get_config('input_capture.enforce_barriers')")
 
 
-pointer = VirtualPointer()
+wl = Connection()
+manager = wl.bind("zwlr_virtual_pointer_manager_v1", 1)
+pointer = wl.new_id()
+wl.send(manager, 0, struct.pack("<II", 0, pointer))
 helper = None
 try:
   hyprctl("output", "create", "headless", "crossing-big")

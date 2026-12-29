@@ -14,17 +14,13 @@
 # rest of the time it sleeps.
 
 import math
-import os
 import struct
 import sys
 import time
 from typing import NamedTuple
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "default", "computer"))
-from omarchy_computer import hypr  # noqa: E402
-from omarchy_computer.errors import ComputerError  # noqa: E402
-from omarchy_computer.wayland import DISPLAY, Connection, string  # noqa: E402
+from hyprland import Connection, HyprlandError, query, string  # noqa: E402
 
 UNSUPPORTED_EXIT = 78
 
@@ -52,8 +48,14 @@ class Line(NamedTuple):
 
 def areas(monitors):
   """The area of every display, leaving out the ones that mirror another."""
-  boxes = [hypr.monitor_box(m) for m in monitors if m["mirrorOf"] == "none"]
-  return [(b["x"], b["y"], b["x"] + b["width"], b["y"] + b["height"]) for b in boxes]
+  found = []
+  for monitor in monitors:
+    if monitor["mirrorOf"] == "none":
+      width, height = (round(monitor[side] / monitor["scale"]) for side in ("width", "height"))
+      if monitor["transform"] % 2:
+        width, height = height, width
+      found.append((monitor["x"], monitor["y"], monitor["x"] + width, monitor["y"] + height))
+  return found
 
 
 def covers(display, axis, across, along):
@@ -134,7 +136,7 @@ def landing(displays, line, at, to):
 
 def lua(code):
   """Run some Lua in Hyprland and give back the JSON it returns."""
-  return hypr.query("repl " + code)
+  return query("repl " + code)
 
 
 def cursor():
@@ -160,7 +162,7 @@ class Crossing:
     self.wl = wl
     # Hyprland says nothing for as long as the cursor keeps clear of the lines.
     self.wl.sock.settimeout(None)
-    manager = self.wl.bind(MANAGER, 1, "input capture")
+    manager = self.wl.bind(MANAGER, 1)
     self.session = self.wl.new_id()
     self.wl.send(manager, 0, struct.pack("<I", self.session) + string("omarchy-cursor-crossing"))
     self.displays = self.lines = []
@@ -171,16 +173,10 @@ class Crossing:
     clears the lines, so once it confirms, the layout it gives is either current or about to be reported."""
     self.wl.send(self.session, CLEAR_BARRIERS)
     self.wl.send(self.session, ENABLE)
-    self.enabled = self.confirm()
-
-  def confirm(self):
-    """Have Hyprland say when it has done everything asked so far, and give back what will say so."""
-    callback = self.wl.new_id()
-    self.wl.send(DISPLAY, 0, struct.pack("<I", callback))
-    return callback
+    self.enabled = self.wl.confirm()
 
   def lay_lines(self):
-    self.displays = areas(hypr.monitors())
+    self.displays = areas(query("monitors"))
     self.lines = lines(self.displays)
     # Hyprland refuses a line along part of an edge unless told not to check. It
     # only checks as a line is added, so the check is off just until these are,
@@ -194,7 +190,7 @@ class Crossing:
       ends = (line.edge, line.start, line.edge, line.end) if line.axis == 0 else (line.start, line.edge, line.end, line.edge)
       self.wl.send(self.session, ADD_BARRIER, struct.pack("<IIiiii", 0, number, *ends))
     if checking:
-      self.laid = self.confirm()
+      self.laid = self.wl.confirm()
 
   def answer(self, x, y, number):
     at = cursor()
@@ -227,7 +223,7 @@ def main():
       print("This Hyprland cannot say when the cursor reaches an edge", file=sys.stderr)
       return UNSUPPORTED_EXIT
     Crossing(wl).run()
-  except ComputerError as error:
+  except HyprlandError as error:
     print(error, file=sys.stderr)
     return 1
 
