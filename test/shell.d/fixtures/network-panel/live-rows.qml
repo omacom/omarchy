@@ -242,7 +242,9 @@ ShellRoot {
       panel.openPasswordPrompt("Cafe")
     },
     function() {
-      if (waitFor(itemVisible(findDescendant(cafeDelegate(), item => item.password === true)))) return true
+      const field = findDescendant(cafeDelegate(), item => item.password === true)
+      if (waitFor(itemVisible(field))) return true
+      check(itemVisible(field), "opening the password prompt brings the field into view before a scan")
       previousCafeDelegate = cafeDelegate()
       nearby[0].known = true
     },
