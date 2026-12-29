@@ -711,6 +711,33 @@ grep -q "windows.titlebar.image names a picture that can't be drawn" "$test_tmp/
   fail "a theme's picture is decoded in the sandbox, without the home" "$(cat "$test_tmp/stderr")"
 pass "a theme's picture is decoded in the sandbox, without the home"
 
+# For shell pictures, validation passes through the hostile decoder; the draw
+# step needs the home, which only the sandbox removes.
+cat >"$test_tmp/hostile-bin/rsvg-convert" <<SH
+#!/bin/bash
+out=""
+previous=""
+for arg in "\$@"; do
+  [[ \$previous == -o ]] && out=\$arg
+  previous=\$arg
+done
+[[ -n \$out ]] || exit 0
+[[ -r $(printf '%q' "$test_tmp/canary") ]] || exit 1
+printf 'drawn' >"\$out"
+SH
+chmod +x "$test_tmp/hostile-bin/rsvg-convert"
+(
+  export PATH="$test_tmp/hostile-bin:$PATH"
+  decorations <<'TOML'
+[shell.menu]
+art = "good.svg"
+TOML
+)
+grep -q "shell.menu.art names a picture that can't be drawn" "$test_tmp/stderr" &&
+  ! grep -q '^art = ' "$(staged shell.toml)" ||
+  fail "a shell picture is drawn in the sandbox, without the home" "$(cat "$test_tmp/stderr")"
+pass "a shell picture is drawn in the sandbox, without the home"
+
 before=$(cat "$state/theme.name")
 for broken in '[colors' '[hyprland]\ngaps_in = 3' 'x = "\xff"'; do
   mkdir -p "$themes/broken"

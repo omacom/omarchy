@@ -314,11 +314,24 @@ def drawn(directory, height, width=None):
         path = f"{directory}/{value}"
         shape = ["--width", str(width), "--height", str(height)] if width else ["--height", str(height), "--keep-aspect-ratio"]
         size = f"{width}x{height}!" if width else f"x{height}"
-        draw = ["rsvg-convert", *shape, path] if value.endswith(".svg") else ["magick", f"png:{path}", "-resize", size, "png:-"]
+        draw = (["rsvg-convert", *shape, "-o", "{out}", "{in}"] if value.endswith(".svg")
+                else ["magick", "png:{in}", "-resize", size, "png:{out}"])
+        temp = None
         try:
-            image = subprocess.run(draw, check=True, timeout=2, capture_output=True).stdout
+            with tempfile.NamedTemporaryFile(dir=directory, prefix=".drawn-", suffix=".png", delete=False) as target:
+                temp = target.name
+            subprocess.run(["omarchy-decode-sandbox", "--in", path, "--out", temp, "--timeout", "2", "--", *draw],
+                           check=True, timeout=3, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            with open(temp, "rb") as output:
+                image = output.read()
         except (OSError, subprocess.SubprocessError):
             raise Invalid("names a picture that can't be drawn, or takes too long to")
+        finally:
+            if temp:
+                try:
+                    os.unlink(temp)
+                except OSError:
+                    pass
         file = f"unpacked/pictures/{hashlib.sha256(image).hexdigest()[:16]}.png"
         os.makedirs(f"{directory}/unpacked/pictures", exist_ok=True)
         with open(f"{directory}/{file}", "wb") as target:
