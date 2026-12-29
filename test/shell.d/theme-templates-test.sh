@@ -406,8 +406,26 @@ fi
 pass "omarchy-theme-color fails cleanly when --file lacks a value"
 
 # Every bundled theme renders valid T3 Code JSON and CSS with no unresolved
-# placeholders, maps primary message actions to the theme's accent, and leaves
-# T3 Code's blue/orange diff accessibility scheme untouched.
+# placeholders, maps primary message actions to the theme's accent, and keeps
+# every diff color override scoped out of T3 Code's blue/orange accessibility mode.
+t3_check_diff_guard() {
+  python3 - "$1" <<'PY'
+import re, sys
+css = re.sub(r"/\*.*?\*/", "", open(sys.argv[1]).read(), flags=re.S)
+diff_decls = 0
+for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+    if re.search(r"--(?:diff-|diffs-[a-z-]+-override|trees-)", body):
+        if ':not([data-diff-color-scheme="blue-orange"])' not in sel:
+            raise SystemExit(f"unguarded diff override in selector: {sel.strip()}")
+        if "--diff-addition:" in body:
+            diff_decls += 1
+        if "--diff-deletion:" in body:
+            diff_decls += 1
+if diff_decls < 2:
+    raise SystemExit("missing guarded --diff-addition/--diff-deletion declarations")
+PY
+}
+
 t3_home="$test_tmp/t3-home"
 t3_next="$t3_home/.local/state/omarchy/current/next-theme"
 t3_cur="$t3_home/.local/state/omarchy/current/theme"
@@ -428,12 +446,34 @@ for colors in "$ROOT"/themes/*/colors.toml; do
     (.colors.messageActionForeground == null) and
     (.colors | to_entries | all(.value | test("^#[0-9a-fA-F]{6}$")))
   ' "$t3_next/t3code.json" >/dev/null || fail "t3code.json maps valid hex colors and messageAction=$accent ($theme_name)"
-  grep -Fq ':not([data-diff-color-scheme="blue-orange"])' "$t3_next/t3code.css" ||
-    fail "t3code.css preserves blue-orange diff accessibility ($theme_name)"
+  t3_check_diff_guard "$t3_next/t3code.css" ||
+    fail "t3code.css scopes every diff override out of blue-orange mode ($theme_name)"
 done
 mv "$t3_next" "$t3_cur"
 HOME="$t3_home" T3CODE_HOME="$t3_home/.t3" XDG_RUNTIME_DIR="$test_tmp" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
   "$ROOT/bin/omarchy-theme-set-t3code"
 jq -e '.name == "Omarchy" and (.css | length > 0)' "$t3_home/.t3/userdata/themes/omarchy.json" >/dev/null ||
   fail "omarchy-theme-set-t3code publishes the merged theme"
-pass "every bundled theme renders and publishes a complete T3 Code theme"
+
+# Partial custom palettes missing optional hues (green, cyan, magenta, blue)
+# still resolve every T3 Code placeholder and publish instead of being skipped.
+rm -rf "$t3_next" "$t3_cur" "$t3_home/.t3/userdata/themes"
+mkdir -p "$t3_next"
+cat >"$t3_next/colors.toml" <<'EOF'
+background = "#1e1e2e"
+foreground = "#cdd6f4"
+accent = "#89b4fa"
+red = "#f38ba8"
+yellow = "#f9e2af"
+EOF
+HOME="$t3_home" XDG_STATE_HOME="$t3_home/.local/state" OMARCHY_PATH="$ROOT" \
+  "$ROOT/bin/omarchy-theme-set-templates"
+[[ $(<"$t3_next/t3code.json") != *"{{"* ]] || fail "partial palette resolves every t3code.json color"
+[[ $(<"$t3_next/t3code.css") != *"{{"* ]] || fail "partial palette resolves every t3code.css color"
+mv "$t3_next" "$t3_cur"
+HOME="$t3_home" T3CODE_HOME="$t3_home/.t3" XDG_RUNTIME_DIR="$test_tmp" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-theme-set-t3code"
+jq -e '.name == "Omarchy" and .colors.messageAction == "#89b4fa" and (.css | length > 0)' \
+  "$t3_home/.t3/userdata/themes/omarchy.json" >/dev/null ||
+  fail "partial palette publishes cleanly to T3 Code"
+pass "every bundled theme and partial palette renders and publishes a complete T3 Code theme"

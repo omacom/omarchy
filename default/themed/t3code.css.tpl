@@ -19,19 +19,31 @@ html, body { font-family: var(--font-sans) !important; }
 
 /* Semantic tokens and Tailwind palette remapping. Matched at higher specificity
    than T3 Code's `:root:is(.dark, .dark *)` defaults so both light and dark
-   Omarchy themes win cleanly. */
+   Omarchy themes win cleanly. Optional hues fall back to `accent` via
+   gradient_start so partial custom palettes still render without unresolved
+   placeholders. */
 :root,
 :root:is(.dark, .dark *),
 html[data-theme-id]:not([data-theme-id=""]) {
+  --omarchy-fg: {{ foreground }};
+  --omarchy-accent: {{ accent }};
+  --omarchy-red: {{ gradient_start red accent }};
+  --omarchy-orange: {{ gradient_start orange accent }};
+  --omarchy-yellow: {{ gradient_start yellow accent }};
+  --omarchy-green: {{ gradient_start green accent }};
+  --omarchy-cyan: {{ gradient_start cyan accent }};
+  --omarchy-blue: {{ gradient_start blue accent }};
+  --omarchy-magenta: {{ gradient_start magenta accent }};
+
   --primary-foreground: var(--app-theme-accent-foreground);
   --message-action-foreground: var(--app-theme-accent-foreground);
 
-  --success: {{ green }};
-  --success-foreground: {{ mix green foreground 45% }};
-  --info: {{ blue }};
-  --info-foreground: {{ mix blue foreground 45% }};
-  --guest: {{ magenta }};
-  --guest-foreground: {{ mix magenta foreground 45% }};
+  --success: var(--omarchy-green);
+  --success-foreground: color-mix(in srgb, var(--omarchy-green) 55%, var(--omarchy-fg));
+  --info: var(--omarchy-blue);
+  --info-foreground: color-mix(in srgb, var(--omarchy-blue) 55%, var(--omarchy-fg));
+  --guest: var(--omarchy-magenta);
+  --guest-foreground: color-mix(in srgb, var(--omarchy-magenta) 55%, var(--omarchy-fg));
 
   --stage-art-top: {{ accent }};
   --stage-art-mid: {{ mix background accent 55% }};
@@ -41,117 +53,117 @@ html[data-theme-id]:not([data-theme-id=""]) {
      T3 Code writes hardcoded OKLCH hues inline on <html>, so !important is
      required here. Lightness clamping preserves each theme's hue/chroma while
      maintaining >= 4.5:1 contrast on both canvas and elevated message bubbles. */
-  --context-chip-file: light-dark(oklch(from {{ mix accent foreground 35% }} min(l, .45) c h), oklch(from {{ mix accent foreground 35% }} max(l, .805) c h)) !important;
-  --context-chip-image: light-dark(oklch(from {{ mix cyan foreground 35% }} min(l, .45) c h), oklch(from {{ mix cyan foreground 35% }} max(l, .805) c h)) !important;
-  --context-chip-video: light-dark(oklch(from {{ mix orange foreground 35% }} min(l, .45) c h), oklch(from {{ mix orange foreground 35% }} max(l, .805) c h)) !important;
-  --context-chip-mention: light-dark(oklch(from {{ mix cyan foreground 35% }} min(l, .45) c h), oklch(from {{ mix cyan foreground 35% }} max(l, .805) c h)) !important;
-  --context-chip-terminal: light-dark(oklch(from {{ mix green foreground 35% }} min(l, .45) c h), oklch(from {{ mix green foreground 35% }} max(l, .805) c h)) !important;
-  --context-chip-element: light-dark(oklch(from {{ mix yellow foreground 35% }} min(l, .45) c h), oklch(from {{ mix yellow foreground 35% }} max(l, .805) c h)) !important;
-  --context-chip-preview-annotation: light-dark(oklch(from {{ mix yellow foreground 35% }} min(l, .45) c h), oklch(from {{ mix yellow foreground 35% }} max(l, .805) c h)) !important;
-  --context-chip-review-comment: light-dark(oklch(from {{ mix magenta foreground 35% }} min(l, .45) c h), oklch(from {{ mix magenta foreground 35% }} max(l, .805) c h)) !important;
-  --context-chip-pull-request: light-dark(oklch(from {{ mix blue foreground 35% }} min(l, .45) c h), oklch(from {{ mix blue foreground 35% }} max(l, .805) c h)) !important;
-  --context-chip-pr-open: light-dark(oklch(from {{ mix green foreground 35% }} min(l, .45) c h), oklch(from {{ mix green foreground 35% }} max(l, .805) c h)) !important;
+  --context-chip-file: light-dark(oklch(from color-mix(in srgb, var(--omarchy-accent) 65%, var(--omarchy-fg)) min(l, .45) c h), oklch(from color-mix(in srgb, var(--omarchy-accent) 65%, var(--omarchy-fg)) max(l, .805) c h)) !important;
+  --context-chip-image: light-dark(oklch(from color-mix(in srgb, var(--omarchy-cyan) 65%, var(--omarchy-fg)) min(l, .45) c h), oklch(from color-mix(in srgb, var(--omarchy-cyan) 65%, var(--omarchy-fg)) max(l, .805) c h)) !important;
+  --context-chip-video: light-dark(oklch(from color-mix(in srgb, var(--omarchy-orange) 65%, var(--omarchy-fg)) min(l, .45) c h), oklch(from color-mix(in srgb, var(--omarchy-orange) 65%, var(--omarchy-fg)) max(l, .805) c h)) !important;
+  --context-chip-mention: light-dark(oklch(from color-mix(in srgb, var(--omarchy-cyan) 65%, var(--omarchy-fg)) min(l, .45) c h), oklch(from color-mix(in srgb, var(--omarchy-cyan) 65%, var(--omarchy-fg)) max(l, .805) c h)) !important;
+  --context-chip-terminal: light-dark(oklch(from color-mix(in srgb, var(--omarchy-green) 65%, var(--omarchy-fg)) min(l, .45) c h), oklch(from color-mix(in srgb, var(--omarchy-green) 65%, var(--omarchy-fg)) max(l, .805) c h)) !important;
+  --context-chip-element: light-dark(oklch(from color-mix(in srgb, var(--omarchy-yellow) 65%, var(--omarchy-fg)) min(l, .45) c h), oklch(from color-mix(in srgb, var(--omarchy-yellow) 65%, var(--omarchy-fg)) max(l, .805) c h)) !important;
+  --context-chip-preview-annotation: light-dark(oklch(from color-mix(in srgb, var(--omarchy-yellow) 65%, var(--omarchy-fg)) min(l, .45) c h), oklch(from color-mix(in srgb, var(--omarchy-yellow) 65%, var(--omarchy-fg)) max(l, .805) c h)) !important;
+  --context-chip-review-comment: light-dark(oklch(from color-mix(in srgb, var(--omarchy-magenta) 65%, var(--omarchy-fg)) min(l, .45) c h), oklch(from color-mix(in srgb, var(--omarchy-magenta) 65%, var(--omarchy-fg)) max(l, .805) c h)) !important;
+  --context-chip-pull-request: light-dark(oklch(from color-mix(in srgb, var(--omarchy-blue) 65%, var(--omarchy-fg)) min(l, .45) c h), oklch(from color-mix(in srgb, var(--omarchy-blue) 65%, var(--omarchy-fg)) max(l, .805) c h)) !important;
+  --context-chip-pr-open: light-dark(oklch(from color-mix(in srgb, var(--omarchy-green) 65%, var(--omarchy-fg)) min(l, .45) c h), oklch(from color-mix(in srgb, var(--omarchy-green) 65%, var(--omarchy-fg)) max(l, .805) c h)) !important;
   --context-chip-pr-draft: light-dark(oklch(from {{ mix background foreground 60% }} min(l, .45) c h), oklch(from {{ mix background foreground 60% }} max(l, .805) c h)) !important;
-  --context-chip-pr-merged: light-dark(oklch(from {{ mix magenta foreground 35% }} min(l, .45) c h), oklch(from {{ mix magenta foreground 35% }} max(l, .805) c h)) !important;
-  --context-chip-pr-closed: light-dark(oklch(from {{ mix red foreground 35% }} min(l, .45) c h), oklch(from {{ mix red foreground 35% }} max(l, .805) c h)) !important;
-  --context-chip-skill: light-dark(oklch(from {{ mix magenta foreground 35% }} min(l, .45) c h), oklch(from {{ mix magenta foreground 35% }} max(l, .805) c h)) !important;
-  --context-chip-model: light-dark(oklch(from {{ mix yellow foreground 35% }} min(l, .45) c h), oklch(from {{ mix yellow foreground 35% }} max(l, .805) c h)) !important;
-  --context-chip-thread: light-dark(oklch(from {{ mix cyan foreground 35% }} min(l, .45) c h), oklch(from {{ mix cyan foreground 35% }} max(l, .805) c h)) !important;
-  --context-chip-environment: light-dark(oklch(from {{ mix green foreground 35% }} min(l, .45) c h), oklch(from {{ mix green foreground 35% }} max(l, .805) c h)) !important;
-  --context-chip-citation: light-dark(oklch(from {{ mix blue foreground 35% }} min(l, .45) c h), oklch(from {{ mix blue foreground 35% }} max(l, .805) c h)) !important;
-  --context-chip-doc-pdf: light-dark(oklch(from {{ mix red foreground 35% }} min(l, .45) c h), oklch(from {{ mix red foreground 35% }} max(l, .805) c h)) !important;
-  --context-chip-doc-word: light-dark(oklch(from {{ mix blue foreground 35% }} min(l, .45) c h), oklch(from {{ mix blue foreground 35% }} max(l, .805) c h)) !important;
-  --context-chip-doc-spreadsheet: light-dark(oklch(from {{ mix green foreground 35% }} min(l, .45) c h), oklch(from {{ mix green foreground 35% }} max(l, .805) c h)) !important;
-  --context-chip-doc-slides: light-dark(oklch(from {{ mix orange foreground 35% }} min(l, .45) c h), oklch(from {{ mix orange foreground 35% }} max(l, .805) c h)) !important;
-  --context-chip-doc-epub: light-dark(oklch(from {{ mix magenta foreground 35% }} min(l, .45) c h), oklch(from {{ mix magenta foreground 35% }} max(l, .805) c h)) !important;
-  --context-chip-invalid: light-dark(oklch(from {{ mix red foreground 45% }} min(l, .45) c h), oklch(from {{ mix red foreground 45% }} max(l, .805) c h)) !important;
+  --context-chip-pr-merged: light-dark(oklch(from color-mix(in srgb, var(--omarchy-magenta) 65%, var(--omarchy-fg)) min(l, .45) c h), oklch(from color-mix(in srgb, var(--omarchy-magenta) 65%, var(--omarchy-fg)) max(l, .805) c h)) !important;
+  --context-chip-pr-closed: light-dark(oklch(from color-mix(in srgb, var(--omarchy-red) 65%, var(--omarchy-fg)) min(l, .45) c h), oklch(from color-mix(in srgb, var(--omarchy-red) 65%, var(--omarchy-fg)) max(l, .805) c h)) !important;
+  --context-chip-skill: light-dark(oklch(from color-mix(in srgb, var(--omarchy-magenta) 65%, var(--omarchy-fg)) min(l, .45) c h), oklch(from color-mix(in srgb, var(--omarchy-magenta) 65%, var(--omarchy-fg)) max(l, .805) c h)) !important;
+  --context-chip-model: light-dark(oklch(from color-mix(in srgb, var(--omarchy-yellow) 65%, var(--omarchy-fg)) min(l, .45) c h), oklch(from color-mix(in srgb, var(--omarchy-yellow) 65%, var(--omarchy-fg)) max(l, .805) c h)) !important;
+  --context-chip-thread: light-dark(oklch(from color-mix(in srgb, var(--omarchy-cyan) 65%, var(--omarchy-fg)) min(l, .45) c h), oklch(from color-mix(in srgb, var(--omarchy-cyan) 65%, var(--omarchy-fg)) max(l, .805) c h)) !important;
+  --context-chip-environment: light-dark(oklch(from color-mix(in srgb, var(--omarchy-green) 65%, var(--omarchy-fg)) min(l, .45) c h), oklch(from color-mix(in srgb, var(--omarchy-green) 65%, var(--omarchy-fg)) max(l, .805) c h)) !important;
+  --context-chip-citation: light-dark(oklch(from color-mix(in srgb, var(--omarchy-blue) 65%, var(--omarchy-fg)) min(l, .45) c h), oklch(from color-mix(in srgb, var(--omarchy-blue) 65%, var(--omarchy-fg)) max(l, .805) c h)) !important;
+  --context-chip-doc-pdf: light-dark(oklch(from color-mix(in srgb, var(--omarchy-red) 65%, var(--omarchy-fg)) min(l, .45) c h), oklch(from color-mix(in srgb, var(--omarchy-red) 65%, var(--omarchy-fg)) max(l, .805) c h)) !important;
+  --context-chip-doc-word: light-dark(oklch(from color-mix(in srgb, var(--omarchy-blue) 65%, var(--omarchy-fg)) min(l, .45) c h), oklch(from color-mix(in srgb, var(--omarchy-blue) 65%, var(--omarchy-fg)) max(l, .805) c h)) !important;
+  --context-chip-doc-spreadsheet: light-dark(oklch(from color-mix(in srgb, var(--omarchy-green) 65%, var(--omarchy-fg)) min(l, .45) c h), oklch(from color-mix(in srgb, var(--omarchy-green) 65%, var(--omarchy-fg)) max(l, .805) c h)) !important;
+  --context-chip-doc-slides: light-dark(oklch(from color-mix(in srgb, var(--omarchy-orange) 65%, var(--omarchy-fg)) min(l, .45) c h), oklch(from color-mix(in srgb, var(--omarchy-orange) 65%, var(--omarchy-fg)) max(l, .805) c h)) !important;
+  --context-chip-doc-epub: light-dark(oklch(from color-mix(in srgb, var(--omarchy-magenta) 65%, var(--omarchy-fg)) min(l, .45) c h), oklch(from color-mix(in srgb, var(--omarchy-magenta) 65%, var(--omarchy-fg)) max(l, .805) c h)) !important;
+  --context-chip-invalid: light-dark(oklch(from color-mix(in srgb, var(--omarchy-red) 55%, var(--omarchy-fg)) min(l, .45) c h), oklch(from color-mix(in srgb, var(--omarchy-red) 55%, var(--omarchy-fg)) max(l, .805) c h)) !important;
 
   /* Tailwind palette remapped to the active Omarchy theme.
      300/400 (used for dark-mode text) and 600/700 (used for light-mode text)
      mix toward `foreground` so contrast scales automatically in both modes. */
-  --color-red-300: {{ mix red foreground 45% }};
-  --color-red-400: {{ mix red foreground 30% }};
-  --color-red-500: {{ red }};
-  --color-red-600: {{ mix red foreground 25% }};
-  --color-red-700: {{ mix red foreground 40% }};
+  --color-red-300: color-mix(in srgb, var(--omarchy-red) 55%, var(--omarchy-fg));
+  --color-red-400: color-mix(in srgb, var(--omarchy-red) 70%, var(--omarchy-fg));
+  --color-red-500: var(--omarchy-red);
+  --color-red-600: color-mix(in srgb, var(--omarchy-red) 75%, var(--omarchy-fg));
+  --color-red-700: color-mix(in srgb, var(--omarchy-red) 60%, var(--omarchy-fg));
 
-  --color-rose-300: {{ mix bright_red foreground 45% }};
-  --color-rose-400: {{ mix bright_red foreground 30% }};
-  --color-rose-500: {{ bright_red }};
-  --color-rose-600: {{ mix red foreground 25% }};
-  --color-rose-700: {{ mix red foreground 40% }};
+  --color-rose-300: color-mix(in srgb, var(--omarchy-red) 55%, var(--omarchy-fg));
+  --color-rose-400: color-mix(in srgb, var(--omarchy-red) 70%, var(--omarchy-fg));
+  --color-rose-500: var(--omarchy-red);
+  --color-rose-600: color-mix(in srgb, var(--omarchy-red) 75%, var(--omarchy-fg));
+  --color-rose-700: color-mix(in srgb, var(--omarchy-red) 60%, var(--omarchy-fg));
 
-  --color-orange-400: {{ mix orange foreground 30% }};
-  --color-orange-500: {{ orange }};
-  --color-orange-600: {{ mix orange foreground 30% }};
+  --color-orange-400: color-mix(in srgb, var(--omarchy-orange) 70%, var(--omarchy-fg));
+  --color-orange-500: var(--omarchy-orange);
+  --color-orange-600: color-mix(in srgb, var(--omarchy-orange) 70%, var(--omarchy-fg));
 
-  --color-amber-300: {{ mix yellow foreground 45% }};
-  --color-amber-400: {{ mix yellow foreground 30% }};
-  --color-amber-500: {{ yellow }};
-  --color-amber-600: {{ mix yellow foreground 25% }};
-  --color-amber-700: {{ mix yellow foreground 40% }};
+  --color-amber-300: color-mix(in srgb, var(--omarchy-yellow) 55%, var(--omarchy-fg));
+  --color-amber-400: color-mix(in srgb, var(--omarchy-yellow) 70%, var(--omarchy-fg));
+  --color-amber-500: var(--omarchy-yellow);
+  --color-amber-600: color-mix(in srgb, var(--omarchy-yellow) 75%, var(--omarchy-fg));
+  --color-amber-700: color-mix(in srgb, var(--omarchy-yellow) 60%, var(--omarchy-fg));
 
-  --color-yellow-400: {{ mix bright_yellow foreground 30% }};
-  --color-yellow-500: {{ bright_yellow }};
-  --color-yellow-600: {{ mix yellow foreground 30% }};
+  --color-yellow-400: color-mix(in srgb, var(--omarchy-yellow) 70%, var(--omarchy-fg));
+  --color-yellow-500: var(--omarchy-yellow);
+  --color-yellow-600: color-mix(in srgb, var(--omarchy-yellow) 70%, var(--omarchy-fg));
 
-  --color-emerald-300: {{ mix green foreground 45% }};
-  --color-emerald-400: {{ mix green foreground 30% }};
-  --color-emerald-500: {{ green }};
-  --color-emerald-600: {{ mix green foreground 25% }};
-  --color-emerald-700: {{ mix green foreground 40% }};
+  --color-emerald-300: color-mix(in srgb, var(--omarchy-green) 55%, var(--omarchy-fg));
+  --color-emerald-400: color-mix(in srgb, var(--omarchy-green) 70%, var(--omarchy-fg));
+  --color-emerald-500: var(--omarchy-green);
+  --color-emerald-600: color-mix(in srgb, var(--omarchy-green) 75%, var(--omarchy-fg));
+  --color-emerald-700: color-mix(in srgb, var(--omarchy-green) 60%, var(--omarchy-fg));
 
-  --color-green-400: {{ mix bright_green foreground 30% }};
-  --color-green-500: {{ bright_green }};
-  --color-green-600: {{ mix green foreground 30% }};
+  --color-green-400: color-mix(in srgb, var(--omarchy-green) 70%, var(--omarchy-fg));
+  --color-green-500: var(--omarchy-green);
+  --color-green-600: color-mix(in srgb, var(--omarchy-green) 70%, var(--omarchy-fg));
 
-  --color-lime-400: {{ mix bright_green foreground 35% }};
-  --color-lime-500: {{ bright_green }};
-  --color-lime-600: {{ mix green foreground 30% }};
+  --color-lime-400: color-mix(in srgb, var(--omarchy-green) 65%, var(--omarchy-fg));
+  --color-lime-500: var(--omarchy-green);
+  --color-lime-600: color-mix(in srgb, var(--omarchy-green) 70%, var(--omarchy-fg));
 
-  --color-teal-300: {{ mix cyan foreground 45% }};
-  --color-teal-400: {{ mix cyan foreground 30% }};
-  --color-teal-500: {{ cyan }};
-  --color-teal-600: {{ mix cyan foreground 30% }};
+  --color-teal-300: color-mix(in srgb, var(--omarchy-cyan) 55%, var(--omarchy-fg));
+  --color-teal-400: color-mix(in srgb, var(--omarchy-cyan) 70%, var(--omarchy-fg));
+  --color-teal-500: var(--omarchy-cyan);
+  --color-teal-600: color-mix(in srgb, var(--omarchy-cyan) 70%, var(--omarchy-fg));
 
-  --color-cyan-400: {{ mix bright_cyan foreground 30% }};
-  --color-cyan-500: {{ bright_cyan }};
-  --color-cyan-600: {{ mix cyan foreground 30% }};
+  --color-cyan-400: color-mix(in srgb, var(--omarchy-cyan) 70%, var(--omarchy-fg));
+  --color-cyan-500: var(--omarchy-cyan);
+  --color-cyan-600: color-mix(in srgb, var(--omarchy-cyan) 70%, var(--omarchy-fg));
 
-  --color-sky-300: {{ mix bright_cyan foreground 45% }};
-  --color-sky-400: {{ mix bright_blue foreground 30% }};
-  --color-sky-500: {{ bright_blue }};
-  --color-sky-600: {{ mix blue foreground 25% }};
-  --color-sky-700: {{ mix blue foreground 40% }};
+  --color-sky-300: color-mix(in srgb, var(--omarchy-cyan) 55%, var(--omarchy-fg));
+  --color-sky-400: color-mix(in srgb, var(--omarchy-blue) 70%, var(--omarchy-fg));
+  --color-sky-500: var(--omarchy-blue);
+  --color-sky-600: color-mix(in srgb, var(--omarchy-blue) 75%, var(--omarchy-fg));
+  --color-sky-700: color-mix(in srgb, var(--omarchy-blue) 60%, var(--omarchy-fg));
 
-  --color-blue-400: {{ mix blue foreground 30% }};
-  --color-blue-500: {{ blue }};
-  --color-blue-600: {{ mix blue foreground 25% }};
-  --color-blue-700: {{ mix blue foreground 40% }};
+  --color-blue-400: color-mix(in srgb, var(--omarchy-blue) 70%, var(--omarchy-fg));
+  --color-blue-500: var(--omarchy-blue);
+  --color-blue-600: color-mix(in srgb, var(--omarchy-blue) 75%, var(--omarchy-fg));
+  --color-blue-700: color-mix(in srgb, var(--omarchy-blue) 60%, var(--omarchy-fg));
 
-  --color-indigo-300: {{ mix blue foreground 45% }};
-  --color-indigo-400: {{ mix blue foreground 30% }};
-  --color-indigo-500: {{ blue }};
-  --color-indigo-600: {{ mix blue foreground 30% }};
+  --color-indigo-300: color-mix(in srgb, var(--omarchy-blue) 55%, var(--omarchy-fg));
+  --color-indigo-400: color-mix(in srgb, var(--omarchy-blue) 70%, var(--omarchy-fg));
+  --color-indigo-500: var(--omarchy-blue);
+  --color-indigo-600: color-mix(in srgb, var(--omarchy-blue) 70%, var(--omarchy-fg));
 
-  --color-violet-300: {{ mix magenta foreground 45% }};
-  --color-violet-400: {{ mix magenta foreground 30% }};
-  --color-violet-500: {{ magenta }};
-  --color-violet-600: {{ mix magenta foreground 25% }};
-  --color-violet-700: {{ mix magenta foreground 40% }};
+  --color-violet-300: color-mix(in srgb, var(--omarchy-magenta) 55%, var(--omarchy-fg));
+  --color-violet-400: color-mix(in srgb, var(--omarchy-magenta) 70%, var(--omarchy-fg));
+  --color-violet-500: var(--omarchy-magenta);
+  --color-violet-600: color-mix(in srgb, var(--omarchy-magenta) 75%, var(--omarchy-fg));
+  --color-violet-700: color-mix(in srgb, var(--omarchy-magenta) 60%, var(--omarchy-fg));
 
-  --color-purple-400: {{ mix bright_magenta foreground 30% }};
-  --color-purple-500: {{ magenta }};
-  --color-purple-600: {{ mix magenta foreground 30% }};
+  --color-purple-400: color-mix(in srgb, var(--omarchy-magenta) 70%, var(--omarchy-fg));
+  --color-purple-500: var(--omarchy-magenta);
+  --color-purple-600: color-mix(in srgb, var(--omarchy-magenta) 70%, var(--omarchy-fg));
 
-  --color-fuchsia-300: {{ mix bright_magenta foreground 45% }};
-  --color-fuchsia-400: {{ mix bright_magenta foreground 30% }};
-  --color-fuchsia-500: {{ bright_magenta }};
-  --color-fuchsia-600: {{ mix magenta foreground 30% }};
+  --color-fuchsia-300: color-mix(in srgb, var(--omarchy-magenta) 55%, var(--omarchy-fg));
+  --color-fuchsia-400: color-mix(in srgb, var(--omarchy-magenta) 70%, var(--omarchy-fg));
+  --color-fuchsia-500: var(--omarchy-magenta);
+  --color-fuchsia-600: color-mix(in srgb, var(--omarchy-magenta) 70%, var(--omarchy-fg));
 
-  --color-pink-400: {{ mix bright_magenta foreground 30% }};
-  --color-pink-500: {{ bright_magenta }};
-  --color-pink-600: {{ mix magenta foreground 30% }};
+  --color-pink-400: color-mix(in srgb, var(--omarchy-magenta) 70%, var(--omarchy-fg));
+  --color-pink-500: var(--omarchy-magenta);
+  --color-pink-600: color-mix(in srgb, var(--omarchy-magenta) 70%, var(--omarchy-fg));
 }
 
 /* One radius for every framed surface, as the shell draws them. */
@@ -259,12 +271,12 @@ html[data-theme-id]:not([data-theme-id=""]) {
    setting free to take over when active. --diffs-*-override and --trees-*
    already inherit from var(--diff-addition) / var(--diff-deletion). */
 html[data-theme-id]:not([data-theme-id=""]):not([data-diff-color-scheme="blue-orange"]) {
-  --diff-addition: {{ green }};
-  --diff-addition-foreground: {{ mix green foreground 45% }};
-  --diff-deletion: {{ red }};
-  --diff-deletion-foreground: {{ mix red foreground 45% }};
-  --diff-added-icon: {{ mix green foreground 35% }};
-  --diff-modified-icon: {{ mix blue foreground 35% }};
+  --diff-addition: var(--omarchy-green);
+  --diff-addition-foreground: color-mix(in srgb, var(--omarchy-green) 55%, var(--omarchy-fg));
+  --diff-deletion: var(--omarchy-red);
+  --diff-deletion-foreground: color-mix(in srgb, var(--omarchy-red) 55%, var(--omarchy-fg));
+  --diff-added-icon: color-mix(in srgb, var(--omarchy-green) 65%, var(--omarchy-fg));
+  --diff-modified-icon: color-mix(in srgb, var(--omarchy-blue) 65%, var(--omarchy-fg));
 }
 
 /* Code block syntax remapping: T3 Code's environment-published theme loader
@@ -312,7 +324,7 @@ html[data-theme-id]:not([data-theme-id=""]):not([data-diff-color-scheme="blue-or
 .chat-markdown-codeblock span[style*="rgb(157, 106, 251)"],
 .chat-markdown-codeblock span[style*="#693acf" i],
 .chat-markdown-codeblock span[style*="rgb(105, 58, 207)"] {
-  color: light-dark(oklch(from {{ mix blue foreground 20% }} min(l, .48) c h), oklch(from {{ mix blue foreground 20% }} max(l, .70) c h)) !important;
+  color: light-dark(oklch(from color-mix(in srgb, var(--omarchy-blue) 80%, var(--omarchy-fg)) min(l, .48) c h), oklch(from color-mix(in srgb, var(--omarchy-blue) 80%, var(--omarchy-fg)) max(l, .70) c h)) !important;
 }
 /* Decorators & CSS properties */
 .chat-markdown-codeblock span[style*="#69b1ff" i],
@@ -325,7 +337,7 @@ html[data-theme-id]:not([data-theme-id=""]):not([data-diff-color-scheme="blue-or
 .chat-markdown-codeblock span[style*="rgb(26, 133, 212)"],
 .chat-markdown-codeblock span[style*="#0d4c7d" i],
 .chat-markdown-codeblock span[style*="rgb(13, 76, 125)"] {
-  color: light-dark(oklch(from {{ mix accent foreground 25% }} min(l, .48) c h), oklch(from {{ mix accent foreground 25% }} max(l, .70) c h)) !important;
+  color: light-dark(oklch(from color-mix(in srgb, var(--omarchy-accent) 75%, var(--omarchy-fg)) min(l, .48) c h), oklch(from color-mix(in srgb, var(--omarchy-accent) 75%, var(--omarchy-fg)) max(l, .70) c h)) !important;
 }
 /* Types & classes */
 .chat-markdown-codeblock span[style*="#d568ea" i],
@@ -334,7 +346,7 @@ html[data-theme-id]:not([data-theme-id=""]):not([data-diff-color-scheme="blue-or
 .chat-markdown-codeblock span[style*="rgb(166, 49, 190)"],
 .chat-markdown-codeblock span[style*="#912ba7" i],
 .chat-markdown-codeblock span[style*="rgb(145, 43, 167)"] {
-  color: light-dark(oklch(from {{ mix yellow foreground 20% }} min(l, .48) c h), oklch(from {{ mix yellow foreground 20% }} max(l, .70) c h)) !important;
+  color: light-dark(oklch(from color-mix(in srgb, var(--omarchy-yellow) 80%, var(--omarchy-fg)) min(l, .48) c h), oklch(from color-mix(in srgb, var(--omarchy-yellow) 80%, var(--omarchy-fg)) max(l, .70) c h)) !important;
 }
 /* Keywords & tags */
 .chat-markdown-codeblock span[style*="#ff678d" i],
@@ -349,7 +361,7 @@ html[data-theme-id]:not([data-theme-id=""]):not([data-diff-color-scheme="blue-or
 .chat-markdown-codeblock span[style*="rgb(213, 81, 47)"],
 .chat-markdown-codeblock span[style*="#a43d23" i],
 .chat-markdown-codeblock span[style*="rgb(164, 61, 35)"] {
-  color: light-dark(oklch(from {{ mix red foreground 20% }} min(l, .48) c h), oklch(from {{ mix red foreground 20% }} max(l, .70) c h)) !important;
+  color: light-dark(oklch(from color-mix(in srgb, var(--omarchy-red) 80%, var(--omarchy-fg)) min(l, .48) c h), oklch(from color-mix(in srgb, var(--omarchy-red) 80%, var(--omarchy-fg)) max(l, .70) c h)) !important;
 }
 /* Constants & namespaces */
 .chat-markdown-codeblock span[style*="#ffab16" i],
@@ -364,7 +376,7 @@ html[data-theme-id]:not([data-theme-id=""]):not([data-diff-color-scheme="blue-or
 .chat-markdown-codeblock span[style*="rgb(213, 169, 16)"],
 .chat-markdown-codeblock span[style*="#735b02" i],
 .chat-markdown-codeblock span[style*="rgb(115, 91, 2)"] {
-  color: light-dark(oklch(from {{ mix yellow foreground 25% }} min(l, .48) c h), oklch(from {{ mix yellow foreground 25% }} max(l, .70) c h)) !important;
+  color: light-dark(oklch(from color-mix(in srgb, var(--omarchy-yellow) 75%, var(--omarchy-fg)) min(l, .48) c h), oklch(from color-mix(in srgb, var(--omarchy-yellow) 75%, var(--omarchy-fg)) max(l, .70) c h)) !important;
 }
 /* Strings & attributes */
 .chat-markdown-codeblock span[style*="#5ecc71" i],
@@ -379,7 +391,7 @@ html[data-theme-id]:not([data-theme-id=""]):not([data-diff-color-scheme="blue-or
 .chat-markdown-codeblock span[style*="rgb(24, 164, 108)"],
 .chat-markdown-codeblock span[style*="#0e6944" i],
 .chat-markdown-codeblock span[style*="rgb(14, 105, 68)"] {
-  color: light-dark(oklch(from {{ mix green foreground 20% }} min(l, .48) c h), oklch(from {{ mix green foreground 20% }} max(l, .70) c h)) !important;
+  color: light-dark(oklch(from color-mix(in srgb, var(--omarchy-green) 80%, var(--omarchy-fg)) min(l, .48) c h), oklch(from color-mix(in srgb, var(--omarchy-green) 80%, var(--omarchy-fg)) max(l, .70) c h)) !important;
 }
 /* Numbers, booleans, regex, escapes & operators */
 .chat-markdown-codeblock span[style*="#61d5c0" i],
@@ -404,5 +416,5 @@ html[data-theme-id]:not([data-theme-id=""]):not([data-diff-color-scheme="blue-or
 .chat-markdown-codeblock span[style*="rgb(28, 161, 199)"],
 .chat-markdown-codeblock span[style*="#0b5267" i],
 .chat-markdown-codeblock span[style*="rgb(11, 82, 103)"] {
-  color: light-dark(oklch(from {{ mix cyan foreground 20% }} min(l, .48) c h), oklch(from {{ mix cyan foreground 20% }} max(l, .70) c h)) !important;
+  color: light-dark(oklch(from color-mix(in srgb, var(--omarchy-cyan) 80%, var(--omarchy-fg)) min(l, .48) c h), oklch(from color-mix(in srgb, var(--omarchy-cyan) 80%, var(--omarchy-fg)) max(l, .70) c h)) !important;
 }

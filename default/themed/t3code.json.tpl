@@ -47,9 +47,9 @@
     "warning": "{{ yellow }}",
     "warningForeground": "{{ mix yellow foreground 75% }}",
     "warningSurface": "{{ mix background yellow 12% }}",
-    "update": "{{ blue }}",
-    "updateForeground": "{{ mix blue foreground 66% }}",
-    "updateSurface": "{{ mix background blue 12% }}",
+    "update": "{{ accent }}",
+    "updateForeground": "{{ mix accent foreground 66% }}",
+    "updateSurface": "{{ mix background accent 12% }}",
 
     "searchMatchBackground": "{{ mix background yellow 22% }}",
     "searchMatchForeground": "{{ foreground }}",
