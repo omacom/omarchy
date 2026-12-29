@@ -1,6 +1,6 @@
 # Notifications
 
-The shell is the notification daemon: `shell/plugins/notifications/Service.qml` hosts a Quickshell `NotificationServer` that claims `org.freedesktop.Notifications` on the session bus, so anything that speaks the freedesktop protocol (notify-send, libnotify apps, Chromium web apps) is drawn as a card in a deck at the top-right corner. The end-user view is in `manual/12-notices.md`.
+The shell is the notification daemon: `shell/plugins/notifications/Service.qml` hosts a Quickshell `NotificationServer` that claims `org.freedesktop.Notifications` on the session bus, so anything that speaks the freedesktop protocol (notify-send, libnotify apps, Chromium web apps) is drawn as a card in a deck at the top-right corner, or the corner `notifications.position` in `shell.json` names, which a [theme](theming.md) can set. The end-user view is in `manual/12-notices.md`.
 
 ## Files
 
@@ -85,7 +85,7 @@ Three kinds of notification get through Do Not Disturb and fullscreen silencing:
 - urgency critical *and* `app_name` = `notify-send`: bare-CLI emergency alerts. Critical alone is not enough, because chat apps use it to force visibility under their own app name.
 - a detected verification code: it was asked for a moment ago and expires in minutes.
 
-Silenced notifications are recorded in history, so `showHistory` can put them back on screen. Ephemeral ones (the `transient` hint, or `app_name` `notify-send`/`omarchy-action`) are dropped.
+Silenced notifications are recorded in history, so `showHistory` can put them back on screen. One with a default action that expired or was held back stays open at its sender while it is among the six a replay shows, so clicking the replayed card still runs that action. Resident and progress notifications are not kept open. After a shell restart that link is gone, and the click only finds a window. Ephemeral ones (the `transient` hint, or `app_name` `notify-send`/`omarchy-action`) are dropped.
 
 ## Appearance
 

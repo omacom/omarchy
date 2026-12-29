@@ -1434,7 +1434,7 @@
     "label": "Múch Gníomhaire gcr"
   },
   "appearance.voice-effect": {
-    "label": "Éifeacht Omavoice"
+    "label": "Éifeacht Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Ribíní Armónacha"
@@ -1443,7 +1443,7 @@
     "label": "Hala Éiclipse"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Guth Réamhshocraithe"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "Déan an diosca a oscailt sa ríomhaire seo amháin, ag úsáid a sceallóg slándála TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Inchinn Omavoice"
+    "label": "Inchinn Omi"
   },
   "setup.default.voice.install": {
     "label": "Suiteáil"
@@ -1687,5 +1687,48 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Deilbhíní Deisce"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Clé"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Deas"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Folaigh"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Críochfort"
+  },
+  "appearance.sounds": {
+    "label": "Fuaimeanna"
+  },
+  "appearance.sounds.startup": {
+    "label": "Tosú",
+    "title": "Fuaim Tosaithe"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Ar"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "As"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Tuilleadh"
   }
 }
