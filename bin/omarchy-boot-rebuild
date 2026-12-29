@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Rebuild the boot images after an initramfs, kernel or command line change
-# omarchy:args=[--initramfs PKGBASE=FILE]... [PKGBASE...] | --prebuilt | --pacman-install | --pacman-remove
+# omarchy:args=[--initramfs PKGBASE=FILE]... [PKGBASE...] | --prebuilt | --pacman-install | --pacman-remove | --initramfs --capabilities
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
 
@@ -9,7 +9,8 @@
 # still exits 0, so its output is checked. systemd-boot: mkinitcpio builds a
 # plain initramfs per kernel, omarchy-boot-sync stores it as a boot image with
 # the command line in effect and publishes the images. Either way a failure
-# exits non-zero.
+# exits non-zero. A Googlebook has neither loader: omarchy-googlebook-boot rebuild owns
+# its initramfs and partition writes, followed by platform verification.
 #
 # --pacman-install / --pacman-remove are the pacman hooks' entry points on
 # systemd-boot machines; --pacman-install reads the hook targets on stdin.
@@ -23,6 +24,15 @@
 # KMS after the first boot.
 
 set -euo pipefail
+
+# A read-only ABI probe must be safe against released helpers too: their
+# --initramfs parser rejects this missing PKGBASE=FILE before doing any work.
+# A bare new option would be parsed as a kernel name by those helpers and
+# could accidentally record inputs without building anything.
+if [[ $# == 2 && $1 == --initramfs && $2 == --capabilities ]]; then
+  printf '%s\n' mica-input-tracking-v1
+  exit 0
+fi
 
 MODULES=${OMARCHY_BOOT_MODULES:-/usr/lib/modules}
 MKINITCPIO=${OMARCHY_BOOT_MKINITCPIO:-/usr/bin/mkinitcpio}
@@ -157,6 +167,26 @@ rebuild_systemd_boot() {
   return "$failed"
 }
 
+# The Googlebook's firmware boots only linux-omarchy, from the initramfs its
+# board tool builds, so other kernels and pre-built initramfs imports have no
+# image to go to. The board tool owns its build, size checks and partition writes.
+rebuild_googlebook() {
+  local -a only=("$@")
+  if ((${#only[@]})) && [[ " ${only[*]} " != *" linux-omarchy "* ]]; then
+    return 0
+  fi
+  omarchy-lifecycle-dispatch --resolve update-verify >/dev/null || return 1
+  with_rebuild_lock || return 1
+  local input_hash
+  input_hash=$(omarchy-boot-sync-initcpio --print-hash) || return 1
+  omarchy-boot-sync-initcpio --invalidate || return 1
+  omarchy-googlebook-boot rebuild || return 1
+  # Not update-verify, which also refuses the staged install key: the first boot
+  # rebuilds before the owner's setup removes that key.
+  omarchy-googlebook-boot verify || return 1
+  omarchy-boot-sync-initcpio --record "$input_hash"
+}
+
 # Kernels whose vmlinuz (or signed aarch64 vmlinuz.efi.signed) changed; nothing
 # (meaning all kernels) when anything else the initramfs is built from changed.
 pacman_kernels() {
@@ -213,14 +243,42 @@ case ${1:-} in
     esac
     shift
   done
+  # Do not hide discovery failure in a for-loop command substitution: an empty
+  # result would otherwise finish successfully without rebuilding anything.
+  backends=$(omarchy-boot-backend --managed) || {
+    echo "Error: could not discover managed boot backends; no images rebuilt" >&2
+    exit 1
+  }
+  [[ -n $backends ]] || { echo "Error: no boot backend discovery result" >&2; exit 1; }
+  for backend in $backends; do
+    case $backend in
+      limine | systemd-boot | none) ;;
+      *) echo "Error: unknown boot backend: $backend" >&2; exit 1 ;;
+    esac
+  done
   status=0
-  for backend in $(omarchy-boot-backend --managed); do
+  googlebook=0
+  for backend in $backends; do
     case $backend in
     limine) rebuild_limine "${kernels[@]}" || status=1 ;;
     systemd-boot) rebuild_systemd_boot "${kernels[@]}" || status=1 ;;
+    none)
+      platform=$(omarchy-hw-platform) || {
+        echo "Error: could not discover the hardware platform; no images rebuilt" >&2
+        exit 1
+      }
+      case $platform in
+        aarch64-googlebook)
+          googlebook=1
+          rebuild_googlebook "${kernels[@]}" || status=1
+          ;;
+        x86 | aarch64 | aarch64-apple | aarch64-qualcomm | aarch64-n1x | aarch64-gb10) ;;
+        *) echo "Error: unknown hardware platform: $platform" >&2; exit 1 ;;
+      esac
+      ;;
     esac
   done
-  if ((status == 0 && ${#kernels[@]} == 0)); then
+  if ((status == 0 && ${#kernels[@]} == 0 && !googlebook)); then
     record_initcpio_state
   fi
   exit "$status"

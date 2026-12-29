@@ -14,14 +14,14 @@ require_platform_fixtures "omarchy update's boot check on platform fixtures"
 
 copy_boundary_file bin/omarchy-update
 rm "$SUDO_TEST_ROOT/bin/omarchy-update-boot"
-for command in omarchy-update-boot omarchy-lifecycle-dispatch omarchy-hw-platform; do
+for command in omarchy-update-boot omarchy-lifecycle-dispatch omarchy-hw-platform omarchy-hw-aarch64-googlebook; do
   ln -sfn "$ROOT/bin/$command" "$SUDO_TEST_ROOT/bin/$command"
 done
 export OMARCHY_UPDATE_LOGGED=1
 
 tmp=$boundary_tmp/boot
 mkdir -p "$tmp"
-for platform in aarch64-apple aarch64 x86; do
+for platform in aarch64-apple aarch64-googlebook aarch64 x86; do
   fake_platform "$tmp/$platform" "$platform"
 done
 
@@ -120,3 +120,123 @@ run_update aarch64-apple "$tmp/older"
 grep -q 'which omarchy-mac-boot 20260921-10 does not provide; update omarchy-mac-boot' "$tmp/err" ||
   fail "apple: a boot package without update-verify is named with its version" "$(cat "$tmp/err")"
 pass "apple: a boot package without update-verify fails the update and asks for its update"
+
+# The privileged dispatcher uses the actual input checker against a temporary
+# settings tree. The board-package verifier below may pass on the old /boot
+# image, but that must not conceal changed or unrebuilt settings.
+input_root=$tmp/inputs
+mkdir -p "$input_root/etc/mkinitcpio.conf.d" "$input_root/var/lib/omarchy"
+echo 'HOOKS=(base)' >"$input_root/etc/mkinitcpio.conf.d/test.conf"
+OMARCHY_INITCPIO_ROOT="$input_root" "$ROOT/bin/omarchy-boot-sync-initcpio" --print-hash >"$input_root/var/lib/omarchy/initcpio.sha256"
+
+# A Googlebook's Android boot chain has the same verification boundary. Use
+# fixture entrypoints only: this test never builds images or writes partitions.
+for outcome in passing failing unverified; do
+  mkdir -p "$tmp/$outcome/usr/lib/omarchy/googlebook-boot"
+  /usr/bin/cp "$tmp/$outcome/usr/lib/omarchy/mac-boot/update-verify" \
+    "$tmp/$outcome/usr/lib/omarchy/googlebook-boot/update-verify"
+  mkdir -p "$tmp/$outcome/usr/bin"
+  cat >"$tmp/$outcome/usr/bin/omarchy-boot-sync-initcpio" <<SH
+#!/bin/bash
+exec /usr/bin/env OMARCHY_INITCPIO_ROOT="$input_root" "$ROOT/bin/omarchy-boot-sync-initcpio" "\$@"
+SH
+  chmod 755 "$tmp/$outcome/usr/bin/omarchy-boot-sync-initcpio"
+  chmod -R go-w "$tmp/$outcome"
+done
+mkdir -p "$tmp/older/usr/lib/omarchy/googlebook-boot" \
+  "$tmp/older/var/lib/pacman/local/omarchy-googlebook-boot-1-3"
+
+run_update aarch64-googlebook "$tmp/passing"
+(( status == 0 )) && reboot_offered ||
+  fail "googlebook: a verified update succeeds and offers the reboot" "status $status: $(cat "$tmp/err")"
+[[ -f $tmp/boot-ran && $(cat "$tmp/boot-ran") == "update-verify" ]] || fail "googlebook: verification runs once" "stderr: $(cat "$tmp/err"); events: $(cat "$SUDO_TEST_LOG")"
+aur=$(at 'step:omarchy-update-aur-pkgs') verify=$(at 'sudo omarchy-lifecycle-dispatch update-verify')
+[[ -n $aur && -n $verify ]] && (( aur < verify )) || fail "googlebook: verification follows the last package step"
+pass "googlebook: boot verification follows packages and precedes the reboot offer"
+
+run_update aarch64-googlebook "$tmp/unverified"
+(( status == 1 )) && ! reboot_offered ||
+  fail "googlebook: failed verification fails the update without a reboot offer" "status $status: $(cat "$tmp/err")"
+grep -q 'the boot files do not match' "$tmp/err" || fail "googlebook: failed verification is explained"
+pass "googlebook: failed boot verification fails the update without offering a reboot"
+
+run_update aarch64-googlebook "$tmp/older"
+(( status == 1 )) && ! reboot_offered ||
+  fail "googlebook: an installed boot package missing verification stops the update" "status $status: $(cat "$tmp/err")"
+grep -q 'which omarchy-googlebook-boot 1-3 does not provide' "$tmp/err" ||
+  fail "googlebook: the incompatible boot package is identified" "$(cat "$tmp/err")"
+pass "googlebook: an installed boot package missing verification stops the update"
+
+run_update aarch64-googlebook "$tmp/none"
+(( status == 1 )) && ! reboot_offered ||
+  fail "googlebook: a missing boot package fails the update without offering a reboot" "status $status: $(cat "$tmp/err")"
+grep -q 'update-verify on aarch64-googlebook needs omarchy-googlebook-boot' "$tmp/err" ||
+  fail "googlebook: absent boot package is identified"
+pass "googlebook: absent boot package fails closed rather than inheriting the legacy Mac warning"
+
+# Keep the real dispatcher's Mica discovery for the update's authorization
+# probe and update-boot's resolution, then lose or corrupt the canonical
+# detector before update-boot handles its missing-package result.
+# None of these failures may turn into the legacy Mac warning/reboot path.
+for discovery in missing 1 126 127 empty unknown x86; do
+  rm "$SUDO_TEST_ROOT/bin/omarchy-hw-platform"
+  cat >"$SUDO_TEST_ROOT/bin/omarchy-hw-platform" <<STUB
+#!/bin/bash
+count=0
+[[ ! -e $tmp/discovered ]] || read -r count <"$tmp/discovered"
+if (( count < 2 )); then
+  echo \$((count + 1)) >"$tmp/discovered"
+  if (( count == 1 )) && [[ $discovery == missing ]]; then rm -- "\$0"; fi
+  exec "$ROOT/bin/omarchy-hw-platform"
+fi
+case $discovery in
+  empty) exit 0 ;;
+  unknown) echo unknown ;;
+  x86) echo x86 ;;
+  *) exit $discovery ;;
+esac
+STUB
+  chmod +x "$SUDO_TEST_ROOT/bin/omarchy-hw-platform"
+  rm -f "$tmp/discovered"
+  run_update aarch64-googlebook "$tmp/none"
+  (( status == 1 )) && ! reboot_offered ||
+    fail "googlebook: $discovery canonical discovery fails the update without a reboot" "status $status: $(cat "$tmp/err")"
+  grep -q 'update-verify on aarch64-googlebook needs omarchy-googlebook-boot' "$tmp/err" ||
+    fail "googlebook: $discovery discovery preserves the missing-package error" "$(cat "$tmp/err")"
+  ! grep -q 'The boot files were not verified' "$tmp/err" ||
+    fail "googlebook: $discovery discovery must not use the legacy Mac warning"
+  # The missing case removed the wrapper during dispatcher's resolution.
+  ln -sfn "$ROOT/bin/omarchy-hw-platform" "$SUDO_TEST_ROOT/bin/omarchy-hw-platform"
+done
+pass "missing, failed, empty or unexpected canonical discovery cannot downgrade a missing Mica boot package to a warning"
+
+# The optional boolean helper no longer decides this exception. A missing or
+# broken helper cannot hide a canonical Mica identity.
+rm "$SUDO_TEST_ROOT/bin/omarchy-hw-aarch64-googlebook"
+for helper in missing failing; do
+  if [[ $helper == failing ]]; then
+    printf '#!/bin/bash\nexit 126\n' >"$SUDO_TEST_ROOT/bin/omarchy-hw-aarch64-googlebook"
+    chmod +x "$SUDO_TEST_ROOT/bin/omarchy-hw-aarch64-googlebook"
+  fi
+  run_update aarch64-googlebook "$tmp/none"
+  (( status == 1 )) && ! reboot_offered ||
+    fail "googlebook: a $helper boolean helper must not allow an unverified update" "status $status: $(cat "$tmp/err")"
+done
+pass "Mica missing-package verification does not depend on the boolean helper"
+
+# The board verifier continues to pass against its old files after a failed
+# settings-only rebuild. Input verification must fail the overall update first.
+echo 'HOOKS=(base changed)' >"$input_root/etc/mkinitcpio.conf.d/test.conf"
+run_update aarch64-googlebook "$tmp/passing"
+(( status == 1 )) && ! reboot_offered || fail "Mica: stale initramfs inputs fail the update without a reboot"
+[[ ! -e $tmp/boot-ran ]] || fail "Mica: stale inputs stop before the passing partition verifier"
+grep -q 'no successful current rebuild' "$tmp/err" || fail "Mica: the unfinished input rebuild is explained"
+echo 'HOOKS=(base)' >"$input_root/etc/mkinitcpio.conf.d/test.conf"
+touch "$input_root/var/lib/omarchy/initcpio.sha256.pending"
+run_update aarch64-googlebook "$tmp/passing"
+(( status == 1 )) && ! reboot_offered || fail "Mica: an unfinished rebuild fails even after inputs are reverted"
+[[ ! -e $tmp/boot-ran ]] || fail "Mica: an unfinished rebuild cannot reach the partition verifier"
+rm "$input_root/var/lib/omarchy/initcpio.sha256.pending"
+run_update aarch64-googlebook "$tmp/passing"
+(( status == 0 )) && reboot_offered || fail "Mica: current successfully rebuilt inputs allow the existing verification path"
+pass "Mica: stale inputs and unfinished rebuilds prevent the reboot offer even when the old image still verifies"

@@ -241,6 +241,18 @@
       ]
     },
     {
+      "path": "docs/googlebook.md",
+      "description": "Googlebooks (aarch64-googlebook): Depthcharge boot images, DSP firmware, default channel and shared Snapdragon setup",
+      "scope": [
+        "bin/omarchy-boot*",
+        "bin/omarchy-hw-platform",
+        "bin/omarchy-hw-aarch64-googlebook",
+        "install/hardware/googlebook/**",
+        "install/omarchy-aarch64-googlebook.packages",
+        "install/helpers/pacman.sh"
+      ]
+    },
+    {
       "path": "docs/boot-splash.md",
       "description": "Quickshell boot splash unlock prompt in busybox initramfs and greetd login screen",
       "scope": [

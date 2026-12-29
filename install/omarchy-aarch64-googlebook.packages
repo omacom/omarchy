@@ -1,0 +1,26 @@
+# Snapdragon Googlebook additions, composed after omarchy-base.packages and
+# omarchy-aarch64.packages (omarchy-pkg-defaults aarch64-googlebook). What a
+# Snapdragon laptop runs, less the UKI tools: Google's firmware boots Android
+# boot images, which omarchy-googlebook-boot builds from the kernel, the device
+# trees and a mkinitcpio initramfs.
+
+# Builds and writes the boot images (docs/googlebook.md).
+omarchy-googlebook-boot
+
+# Omarchy's kernel and the device trees it boots with.
+linux-omarchy
+linux-omarchy-dtbs
+
+linux-firmware-qcom
+# Copies the board-signed DSP firmware from the laptop's own modem_a partition.
+qcom-firmware-extract
+# Adreno GPUs.
+vulkan-freedreno
+# ARM Google Chrome uses VA-API rather than Chromium's V4L2 path.
+qcom-va-driver
+# The cameras run through libcamera, and apps reach them through this PipeWire
+# backend.
+pipewire-libcamera
+# Adreno isn't among gpu-screen-recorder's supported GPUs. If it exits at
+# startup, omarchy-capture-screenrecording falls back to wf-recorder.
+wf-recorder

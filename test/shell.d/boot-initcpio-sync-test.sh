@@ -25,15 +25,24 @@ SH
 cat >"$bin_dir/fake-rebuild" <<'SH'
 #!/bin/bash
 printf 'rebuild\n' >>"$FAKE_LOG"
-exit "${FAKE_REBUILD_STATUS:-0}"
+(( ${FAKE_REBUILD_STATUS:-0} == 0 )) || exit "$FAKE_REBUILD_STATUS"
+if [[ ${FAKE_GOOGLEBOOK_STATUS:-1} == 0 ]]; then
+  "$REAL_INITCPIO" --record "$("$REAL_INITCPIO" --print-hash)"
+fi
 SH
-chmod +x "$bin_dir/fake-backend" "$bin_dir/fake-rebuild"
+# Never the real one, so the tests give the same answer on a Googlebook.
+cat >"$bin_dir/omarchy-hw-aarch64-googlebook" <<'SH'
+#!/bin/bash
+exit "${FAKE_GOOGLEBOOK_STATUS:-1}"
+SH
+chmod +x "$bin_dir/fake-backend" "$bin_dir/fake-rebuild" "$bin_dir/omarchy-hw-aarch64-googlebook"
 
 run_sync() {
-  OMARCHY_INITCPIO_ROOT="$root" \
+  PATH="$bin_dir:$PATH" \
+    OMARCHY_INITCPIO_ROOT="$root" \
     OMARCHY_INITCPIO_BACKEND_CMD="$bin_dir/fake-backend" \
     OMARCHY_INITCPIO_REBUILD_CMD="$bin_dir/fake-rebuild" \
-    FAKE_LOG="$log" \
+    FAKE_LOG="$log" REAL_INITCPIO="$ROOT/bin/omarchy-boot-sync-initcpio" \
     "$ROOT/bin/omarchy-boot-sync-initcpio" "$@"
 }
 
@@ -47,10 +56,21 @@ rebuild_count() {
 
 state="$root/var/lib/omarchy/initcpio.sha256"
 
+# ABI discovery must not create a record or invalidate a previous build.
+[[ $(run_sync --capabilities) == mica-input-tracking-v1 ]] || fail "input tracking ABI is unavailable"
+[[ ! -e $state && ! -e $state.pending && ! -e $log ]] || fail "ABI query must be read-only"
+pass "input tracking ABI query is read-only without a managed backend or record"
+
 # 1. Unmanaged backend (e.g. ISO chroot / Apple Silicon) skips without writing state.
 FAKE_BACKEND=none run_sync --pacman-hook
 [[ ! -f $state && ! -f $log ]] || fail "unmanaged backend must skip without rebuilding or writing state"
 pass "unmanaged backend skips without rebuilding or writing state"
+
+# A Googlebook has no loader either, but its board tool builds an initramfs.
+FAKE_BACKEND=none FAKE_GOOGLEBOOK_STATUS=0 run_sync --pacman-hook >/dev/null
+[[ -s $state ]] && (( $(rebuild_count) == 1 )) || fail "a Googlebook rebuilds when the initramfs inputs change"
+rm -f "$state" "$log"
+pass "a Googlebook rebuilds its boot images when the initramfs inputs change"
 
 # 2. Missing state rebuilds once and writes the state file rather than skipping unknown inputs.
 run_sync --pacman-hook >/dev/null

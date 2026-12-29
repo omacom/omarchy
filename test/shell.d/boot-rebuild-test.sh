@@ -12,6 +12,12 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 # file is missing. omarchy-boot-switch install passes --initramfs through, and
 # confirm schedules --prebuilt on active live boots.
 
+# Query with a PATH that cannot discover or build anything. A legacy helper
+# rejects the invalid import operand, rather than interpreting a new flag as a
+# kernel selection and post-hoc recording untouched inputs.
+[[ $(PATH=/nonexistent /bin/bash "$ROOT/bin/omarchy-boot-rebuild" --initramfs --capabilities) == mica-input-tracking-v1 ]] || fail "rebuild ABI query must work without discovery/build tools"
+pass "rebuild ABI query is read-only before backend discovery"
+
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
@@ -107,6 +113,105 @@ rebuild --pacman-install <<<"usr/lib/modules/7.2.1/vmlinuz" ||
 [[ $(<"$test_tmp/calls") == $(printf '%s\n' "mkinitcpio 7.2.1" "import linux-omarchy 7.2.1 built for 7.2.1" sync) ]] ||
   fail "the pacman rebuild imports only the installed version, not the restored running kernel" "$(cat "$test_tmp/calls")"
 pass "the pacman rebuild imports only the installed kernel after a downgrade"
+
+# A Googlebook boots neither loader: the board tool rebuilds and writes its
+# images directly, then compares the partitions with what it built.
+googlebook_bin="$test_tmp/googlebook-bin"
+mkdir -p "$googlebook_bin"
+cat >"$googlebook_bin/omarchy-googlebook-boot" <<'SH'
+#!/bin/bash
+echo "googlebook-boot $*" >>"$CALLS"
+if [[ $1 == "rebuild" && ${MUTATE_INPUTS:-0} == 1 ]]; then
+  echo 'HOOKS=(base changed)' >"$OMARCHY_INITCPIO_ROOT/etc/mkinitcpio.conf.d/test.conf"
+fi
+[[ $1 != "verify" ]] || exit "${GOOGLEBOOK_VERIFY_STATUS:-0}"
+SH
+cat >"$googlebook_bin/omarchy-lifecycle-dispatch" <<'SH'
+#!/bin/bash
+[[ $1 != --resolve ]] || exit "${MISSING_GOOGLEBOOK_BOOT:-0}"
+echo "dispatch $*" >>"$CALLS"
+SH
+cat >"$googlebook_bin/omarchy-boot-backend" <<'SH'
+#!/bin/bash
+exit_status=${BACKEND_STATUS:-0}
+(( exit_status == 0 )) || exit "$exit_status"
+echo none
+SH
+cat >"$googlebook_bin/omarchy-hw-platform" <<'SH'
+#!/bin/bash
+exit_status=${DISCOVERY_STATUS:-0}
+(( exit_status == 0 )) || exit "$exit_status"
+echo aarch64-googlebook
+SH
+cat >"$googlebook_bin/omarchy-hw-aarch64-googlebook" <<'SH'
+#!/bin/bash
+platform=$(omarchy-hw-platform) || exit $?
+[[ $platform == "aarch64-googlebook" ]]
+SH
+chmod +x "$googlebook_bin/"*
+ln -s "$ROOT/bin/omarchy-boot-sync-initcpio" "$googlebook_bin/omarchy-boot-sync-initcpio"
+mkdir -p "$test_tmp/initcpio/etc/mkinitcpio.conf.d"
+echo 'HOOKS=(base)' >"$test_tmp/initcpio/etc/mkinitcpio.conf.d/test.conf"
+input_state="$test_tmp/initcpio/var/lib/omarchy/initcpio.sha256"
+check_inputs() {
+  OMARCHY_INITCPIO_ROOT="$test_tmp/initcpio" "$ROOT/bin/omarchy-boot-sync-initcpio" --check
+}
+rebuild_googlebook() {
+  : >"$test_tmp/calls"
+  env PATH="$googlebook_bin:$test_tmp/bin:$PATH" CALLS="$test_tmp/calls" OMARCHY_BOOT_MODULES="$test_tmp/modules" \
+    OMARCHY_BOOT_MKINITCPIO="$googlebook_bin/mkinitcpio" OMARCHY_BOOT_HOOKS_DIR="$test_tmp/hooks" \
+    OMARCHY_INITCPIO_ROOT="$test_tmp/initcpio" OMARCHY_BOOT_REBUILD_LOCK="$test_tmp/googlebook-rebuild.lock" \
+    bash "$ROOT/bin/omarchy-boot-rebuild" "$@" >"$test_tmp/out" 2>&1
+}
+rebuild_googlebook || fail "a Googlebook rebuild runs" "$(cat "$test_tmp/out")"
+[[ $(<"$test_tmp/calls") == $'googlebook-boot rebuild\ngooglebook-boot verify' ]] || fail "a Googlebook invokes the board rebuild tool only" "$(cat "$test_tmp/calls")"
+check_inputs || fail "a successful Mica build records its consumed input digest"
+old_hash=$(<"$input_state")
+if MUTATE_INPUTS=1 rebuild_googlebook; then
+  fail "Mica must reject inputs edited after the board tool reads them" "$(cat "$test_tmp/out")"
+fi
+[[ $(<"$input_state") == "$old_hash" && -e $input_state.pending ]] || fail "a changed-input build cannot acknowledge the new hash"
+if check_inputs 2>/dev/null; then fail "a changed-input build cannot verify"; fi
+# Even returning the source files to the previously recorded bytes cannot hide
+# a failed attempt; only a new successful rebuild clears its pending marker.
+echo 'HOOKS=(base)' >"$test_tmp/initcpio/etc/mkinitcpio.conf.d/test.conf"
+if check_inputs 2>/dev/null; then fail "reverted inputs cannot hide an unfinished build"; fi
+rebuild_googlebook || fail "a stable retry succeeds" "$(cat "$test_tmp/out")"
+check_inputs && [[ ! -e $input_state.pending ]] || fail "a successful retry clears the pending marker"
+pass "Mica records only pre-build inputs and leaves failed or changed-input builds unverified"
+if MISSING_GOOGLEBOOK_BOOT=3 rebuild_googlebook; then
+  fail "a Googlebook without its required verification entrypoint cannot rebuild"
+fi
+[[ ! -s $test_tmp/calls ]] || fail "a missing boot package stops before the board tool"
+if GOOGLEBOOK_VERIFY_STATUS=1 rebuild_googlebook; then
+  fail "an unverified Googlebook partition rebuild fails"
+fi
+if check_inputs 2>/dev/null; then fail "a failed partition verification leaves the build unverified"; fi
+rebuild_googlebook || fail "a verified retry succeeds" "$(cat "$test_tmp/out")"
+check_inputs || fail "the retry restores input verification"
+for discovery_status in 1 126 127; do
+  if BACKEND_STATUS=$discovery_status rebuild_googlebook; then
+    fail "failed backend discovery cannot report a successful rebuild ($discovery_status)"
+  fi
+  [[ ! -s $test_tmp/calls ]] || fail "failed backend discovery must run no image writer"
+  if DISCOVERY_STATUS=$discovery_status rebuild_googlebook; then
+    fail "failed platform discovery on backend none cannot report success ($discovery_status)"
+  fi
+  [[ ! -s $test_tmp/calls ]] || fail "failed platform discovery must run no image writer"
+done
+if env PATH="$test_tmp/no-commands" /bin/bash "$ROOT/bin/omarchy-boot-rebuild" >"$test_tmp/out" 2>&1; then
+  fail "a missing backend discovery command cannot report a successful rebuild"
+fi
+rebuild_googlebook linux-lts || fail "a Googlebook rebuild of another kernel runs" "$(cat "$test_tmp/out")"
+[[ ! -s $test_tmp/calls ]] || fail "a Googlebook builds nothing for a kernel its firmware doesn't boot" "$(cat "$test_tmp/calls")"
+printf '#!/bin/bash\necho "googlebook-boot $*" >>"$CALLS"\nexit 1\n' >"$googlebook_bin/omarchy-googlebook-boot"
+if rebuild_googlebook; then
+  fail "a failed Googlebook rebuild fails" "$(cat "$test_tmp/out")"
+fi
+printf '#!/bin/bash\necho x86\n' >"$googlebook_bin/omarchy-hw-platform"
+rebuild_googlebook || fail "a machine with no loader that isn't a Googlebook runs" "$(cat "$test_tmp/out")"
+[[ ! -s $test_tmp/calls ]] || fail "a machine with no loader that isn't a Googlebook builds nothing" "$(cat "$test_tmp/calls")"
+pass "a Googlebook rebuilds through its board tool and verifies the partitions afterward"
 
 # omarchy-boot-switch install hands its --initramfs options to the rebuild.
 awk '

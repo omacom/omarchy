@@ -109,6 +109,13 @@ RESET_BOOT=""
 reset_boot_owner() {
   [[ -z $RESET_BOOT ]] || return 0
 
+  # Its boot package ships the reset operations only to refuse them, and
+  # reset-prepare runs after the factory baseline was scrubbed.
+  if "$OMARCHY_PATH/bin/omarchy-hw-aarch64-googlebook" 2>/dev/null; then
+    echo "Error: factory reset isn't supported on Googlebooks yet" >&2
+    return 1
+  fi
+
   local operation path found=0 missing=0
   for operation in reset-prepare reset-verify reset-commit reset-rollback; do
     path=$("$DISPATCH" --resolve "$operation") || return 1

@@ -1,17 +1,24 @@
 #!/bin/bash
 
-# omarchy:summary=Reinstall all default Omarchy packages from the stable channel, or on Apple Silicon the edge channel
+# omarchy:summary=Reinstall all default Omarchy packages from the stable channel, or on Apple Silicon and Googlebooks the edge channel
 # omarchy:requires-sudo=true
 
 set -e
 
 # Reinstall all default Omarchy packages from the platform's default channel
-# (stable, or edge on Apple Silicon) and downgrade any packages that are too new.
+# (stable, or edge on Apple Silicon and Googlebooks) and downgrade any packages that are too new.
 
 # Set the package repository to the platform's default channel
 source "$OMARCHY_PATH/install/helpers/pacman.sh"
 platform=$(omarchy-hw-platform)
 channel=$(omarchy_pacman_default_channel "$platform")
+# A Googlebook needs edge, whose Omarchy packages are the -dev ones. Only
+# omarchy-channel-set swaps those safely under a running session. pacman -Q also
+# answers for omarchy-dev, which provides omarchy, so compare the name.
+if [[ $platform == "aarch64-googlebook" && $(pacman -Qq -- omarchy 2>/dev/null) == "omarchy" ]]; then
+  echo "This Googlebook isn't on the edge channel, the only one with its boot package. Run 'omarchy channel set edge', then try again. Nothing was changed." >&2
+  exit 1
+fi
 omarchy-refresh-pacman "$channel"
 
 # Downgrade any packages to that channel's setup
@@ -28,3 +35,8 @@ mapfile -t packages <<<"$default_packages"
 # --ask 4 accepts removing a stock package a default replaces, such as
 # power-profiles-daemon for omarchy-power-profiles-daemon.
 omarchy-update-pacman -Syu --noconfirm --ask 4 --needed "${packages[@]}"
+
+# omarchy-reinstall offers a reboot next, so the boot images must match first.
+if [[ $platform == "aarch64-googlebook" ]]; then
+  omarchy-update-boot
+fi
