@@ -1,4 +1,5 @@
 #!/bin/bash
+# omarchy:exclusive
 
 set -euo pipefail
 
@@ -122,3 +123,53 @@ if (!cliCtx.openApp(['--templates']) || JSON.stringify(ranTerm) !== JSON.stringi
 }
 NODE
 pass "omarchy.vm Model.js parsing, auto-start, and no-image actions work cleanly"
+
+# Removing the widget destroys the same per-screen panel as unplugging its display.
+require_quickshell "VM command lifetime"
+if [[ ${OMARCHY_TEST_HEADLESS_ACTIVE:-} != "1" && ${OMARCHY_TEST_USE_LIVE_COMPOSITOR:-} != "1" ]]; then
+  skip "VM panel keys require a private compositor or the disposable test VM"
+  exit 0
+fi
+setup_scratch_shell
+trap 'scratch_shell_cleanup; rm -rf "$tmp"' EXIT
+# A fresh shell defers services until its startup background is ready.
+mkdir -p "$SCRATCH_HOME/.config/omarchy" "$SCRATCH_HOME/.local/state/omarchy/current"
+ln -s "$ROOT/icon.png" "$SCRATCH_HOME/.local/state/omarchy/current/background"
+echo '{"version":1,"bar":{"layout":{"right":[{"id":"omarchy.vm"}]}}}' >"$SCRATCH_HOME/.config/omarchy/shell.json"
+mkfifo "$SCRATCH_HOME/events" "$SCRATCH_HOME/release"
+exec {events}<>"$SCRATCH_HOME/events"
+exec {release}<>"$SCRATCH_HOME/release"
+cat >"$SCRATCH_BIN/omamox" <<'SH'
+#!/bin/bash
+case "$*" in
+  panel-status) echo '{"daemon_running":true,"has_base_image":true,"vms":[{"name":"demo","state":"stopped"}]}' ;;
+  'start demo')
+    echo pending >"$HOME/events"
+    read -r -t 10 <"$HOME/release" && echo finished >"$HOME/events"
+    ;;
+esac
+SH
+chmod +x "$SCRATCH_BIN/omamox"
+ln -s omamox "$SCRATCH_BIN/omamox-app"
+
+OMARCHY_STARTUP_NO_INTRO=1 start_scratch_shell
+wait_scratch_shell
+for _ in {1..60}; do
+  scratch_ipc omarchy.vm status >/dev/null 2>&1 && break
+  sleep 0.05
+done
+scratch_ipc omarchy.vm open || fail "VM service becomes available" "$(<"$SCRATCH_LOG")"
+wait_scratch_layer omarchy-keyboard-panel mapped || fail "VM panel opens"
+for _ in {1..60}; do
+  status=$(scratch_ipc omarchy.vm status)
+  [[ $status == "Idle" ]] && break
+  sleep 0.05
+done
+[[ $status == "Idle" ]] || fail "VM panel loads the stopped VM"
+wtype -k Down -k Down -k Return
+read -r -t 3 -u "$events" && [[ $REPLY == "pending" ]] || fail "Start reaches omamox"
+[[ $(scratch_ipc shell setPluginEnabled omarchy.vm false) == "ok" ]] || fail "remove VM widget"
+wait_scratch_layer omarchy-keyboard-panel absent || fail "removing the widget dismisses its panel"
+echo release >&"$release"
+read -r -t 3 -u "$events" && [[ $REPLY == "finished" ]] || fail "Start survives destruction of its VM panel"
+pass "Start survives destruction of its VM panel"

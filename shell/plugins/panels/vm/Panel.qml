@@ -12,6 +12,8 @@ Panel {
   ipcTarget: "omarchy.vm"
   manageIpc: false
 
+  readonly property var omamox: bar?.shell?.firstPartyServiceFor("omarchy.vm") ?? null
+  readonly property bool showing: opened && !!omamox
   readonly property Item panelFlick: panel.loadedContent ? panel.loadedContent.panelFlick : null
   readonly property var vmRepeater: panel.loadedContent ? panel.loadedContent.vmRepeater : null
 
@@ -27,14 +29,14 @@ Panel {
   readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
   readonly property color dim: Qt.darker(foreground, 1.5)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
-  readonly property bool active: omamox.daemonRunning && omamox.runningCount > 0
+  readonly property bool active: !!omamox && omamox.daemonRunning && omamox.runningCount > 0
   readonly property var vmActions: ({
     screen: { glyph: "󰍹", label: Commons.I18n.t("vm.screen") },
     terminal: { glyph: "󰞷", label: Commons.I18n.t("vm.terminal") },
     stop: { glyph: "󰓛", label: Commons.I18n.t("vm.stop") },
     start: { glyph: "󰐊", label: Commons.I18n.t("vm.start") }
   })
-  readonly property string poolText: omamox.pool.ready > 0
+  readonly property string poolText: !omamox ? "" : omamox.pool.ready > 0
     ? Commons.I18n.tn("vm.warm", omamox.pool.ready).arg(Commons.I18n.formatNumber(omamox.pool.ready))
     : (omamox.pool.warming > 0 ? Commons.I18n.t("vm.warming") : "")
 
@@ -194,7 +196,8 @@ Panel {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
-  onOpenedChanged: if (opened) {
+  onShowingChanged: if (showing) {
+    omamox.panel = root
     cursorActive = false
     focusSection = "scratch"
     keyStopName = "screen"
@@ -203,19 +206,13 @@ Panel {
     Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
   }
 
-  Service {
-    id: omamox
-    panelOpen: root.opened
-    settings: root.settings
-  }
-
   Connections {
     target: omamox
     function onVmsChanged() { root.ensureCursor() }
   }
 
   ShellIpc {
-    target: root.ipcTarget
+    target: omamox ? root.ipcTarget : ""
     function open(): void { root.open() }
     function close(): void { root.close() }
     function show(): void { root.open() }
@@ -247,6 +244,7 @@ Panel {
       }
     }
     onPressed: function(buttonCode) {
+      if (!omamox) return
       if (buttonCode === Qt.RightButton) omamox.refresh(true)
       else if (buttonCode === Qt.MiddleButton) root.triggerOpenApp()
       else root.toggle()
@@ -258,7 +256,7 @@ Panel {
     anchorItem: button
     owner: root
     bar: root.bar
-    open: root.opened
+    open: root.showing
     focusTarget: panel.loadedContent
     contentWidth: panel.fittedContentWidth(Style.space(380))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(580))
@@ -466,7 +464,7 @@ Panel {
           Label {
             visible: text !== ""
             width: parent.width
-            text: omamox.actionStatus || omamox.lastError
+            text: omamox.actionStatus || omamox.actionError || omamox.lastError
             color: omamox.actionStatus === "" ? root.urgent : root.dim
             font.pixelSize: Style.font.bodySmall
             wrapMode: Text.WordWrap
