@@ -237,7 +237,7 @@ omarchy_form_use_language() {
 # Every Omarchy language, English first and the rest alphabetical by what is
 # shown, with the current one selected.
 omarchy_prompt_language() {
-  local choice status drawn languages
+  local choice status drawn languages selected header
   drawn=$(jq -Rn --arg s "$OMARCHY_FORM_CONSOLE_LANGUAGES" '$s | split(" ")')
   languages=$(jq -r --argjson drawn "$drawn" '
       to_entries
@@ -245,8 +245,11 @@ omarchy_prompt_language() {
       | sort_by(.code != "en", (.label | sub("^Í"; "I") | sub("^Č"; "C") | ascii_downcase))
       | .[] | "\(.label)\t\(.code)"
     ' "$omarchy_form_i18n/locales.json")
-  choice=$(gum choose --height 10 --label-delimiter $'\t' --selected "$(omarchy_form_language_label "${language:-en}")" \
-    --header "$(omarchy_form_text setupForm.languageHeader)" <<<"$languages") && status=0 || status=$?
+  selected=$(omarchy_form_language_label "${language:-en}")
+  header=$(omarchy_form_text setupForm.languageHeader)
+  while IFS= read -rsN1 -t 0.01 _ 2>/dev/null </dev/tty; do :; done
+  choice=$(gum choose --height 10 --label-delimiter $'\t' --selected "$selected" \
+    --header "$header" <<<"$languages") && status=0 || status=$?
   ((status == 0)) || return $status
   [[ -n $choice ]] || return 1
 
@@ -254,11 +257,13 @@ omarchy_prompt_language() {
 }
 
 omarchy_prompt_keyboard() {
-  local choice status layouts default=${OMARCHY_FORM_KEYBOARD_DEFAULT:-English (US)}
+  local choice status layouts header default=${OMARCHY_FORM_KEYBOARD_DEFAULT:-English (US)}
   layouts=$(cut -d'|' -f1 <<<"$OMARCHY_KEYBOARD_LAYOUTS")
+  header=$(omarchy_form_text setupForm.keyboardHeader)
+  while IFS= read -rsN1 -t 0.01 _ 2>/dev/null </dev/tty; do :; done
   # gum splits --selected on commas, so "Chinese (Simplified, Pinyin)" needs them escaped.
   choice=$(gum choose --height 10 --selected "${default//,/\\,}" \
-    --header "$(omarchy_form_text setupForm.keyboardHeader)" <<<"$layouts") && status=0 || status=$?
+    --header "$header" <<<"$layouts") && status=0 || status=$?
   ((status == 0)) || return $status
 
   local line selection=""
