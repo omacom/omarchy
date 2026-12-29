@@ -123,6 +123,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  Voice model: {vm['recipe']} ({vm['unit']}, {where}, {vm['endpoint']})")
       else:
         print("  Voice model: none")
+      stt_override = report.get("stt_override")
+      if stt_override:
+        if stt_override.get("active"):
+          auth = "key" if stt_override.get("has_key") else "none"
+          note = f", warning={stt_override['warning']}" if stt_override.get("warning") else ""
+          print(f"  STT override: {stt_override['endpoint']} (model={stt_override['model']}, auth={auth}{note})")
+        else:
+          print(f"  STT override: {stt_override['endpoint']} ({stt_override.get('warning', 'ignored')})")
       print(
         f"  Audio:       pw-record={'ok' if a['pw_record'] else 'missing'} "
         f"pw-play={'ok' if a['pw_play'] else 'missing'} "
