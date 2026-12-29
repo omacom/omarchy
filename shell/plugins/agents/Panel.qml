@@ -3903,10 +3903,12 @@ Panel {
     Text {
       id: compactTitle
       textFormat: Text.PlainText
+      anchors.left: parent.left
       width: parent.width * root.labelColumnRatio
       leftPadding: compact.window && compact.window.modelLabel && !LayoutMirroring.enabled ? Style.space(12) : 0
       rightPadding: compact.window && compact.window.modelLabel && LayoutMirroring.enabled ? Style.space(12) : 0
       anchors.verticalCenter: parent.verticalCenter
+      horizontalAlignment: Text.AlignLeft
       text: compact.window ? (compact.window.modelLabel || root.windowDisplayTitle(compact.window.title)) : ""
       color: root.foreground
       font.family: root.fontFamily
