@@ -4,8 +4,11 @@ set -euo pipefail
 
 # shellcheck source=test/shell.d/base-test.sh
 source "$(dirname "$0")/base-test.sh"
+if (( EUID == 0 )); then
+  skip "running as root, where boot wrappers ignore test fixtures; skipping"
+  exit 0
+fi
 source "$SHELL_TEST_DIR/boot-core.sh"
-require_unprivileged_boot_fixture "${BASH_SOURCE[0]}" "$@"
 
 unset OMARCHY_PRESENTATION
 

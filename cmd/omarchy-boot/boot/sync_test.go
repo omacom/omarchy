@@ -2494,9 +2494,11 @@ func TestBootableSnapshotsSkipsDirectoryPin(t *testing.T) {
 }
 
 func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *testing.T) {
-	setupStage := func(t *testing.T, lsExit int) (*Syncer, string) {
+	setupStage := func(t *testing.T, lsExit int, addLoop bool) (*Syncer, string, string) {
 		t.Helper()
 		tmp := t.TempDir()
+		externalResume := filepath.Join(tmp, "mounted-home-resume.conf")
+		os.WriteFile(externalResume, []byte("resume=UUID=2 resume_offset=111\n"), 0o644)
 		store := filepath.Join(tmp, "store")
 		top := filepath.Join(tmp, "top")
 		esp := filepath.Join(tmp, "esp")
@@ -2563,7 +2565,11 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 							absRaw, _ := os.ReadFile(filepath.Join(src, "etc/kernel/resume.conf"))
 							os.WriteFile(filepath.Join(dst, "etc/kernel/resume.conf"), absRaw, 0o644)
 							os.Symlink("/etc/kernel/resume.conf", filepath.Join(dst, "etc/fragments/15-abs.conf"))
+							os.Symlink(externalResume, filepath.Join(dst, "etc/fragments/18-home.conf"))
 							os.Symlink("/nonexistent/target.conf", filepath.Join(dst, "etc/fragments/20-dangling.conf"))
+							if addLoop {
+								os.Symlink("25-loop.conf", filepath.Join(dst, "etc/fragments/25-loop.conf"))
+							}
 							os.MkdirAll(filepath.Join(dst, "etc/fragments/30-dir.conf"), 0o755)
 							return CmdResult{}
 						}
@@ -2588,15 +2594,20 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 				},
 			},
 		}
-		return s, top
+		return s, top, externalResume
 	}
 
-	sFail, _ := setupStage(t, 1)
+	sFail, _, _ := setupStage(t, 1, false)
 	if err := sFail.CmdRestoreStage([]string{"5"}); err == nil {
 		t.Fatal("CmdRestoreStage accepted partial lsinitcpio output on non-zero exit")
 	}
 
-	sOK, top := setupStage(t, 0)
+	sLoop, _, _ := setupStage(t, 0, true)
+	if err := sLoop.CmdRestoreStage([]string{"5"}); err == nil {
+		t.Fatal("CmdRestoreStage ignored looping cmdline symlink (ELOOP)")
+	}
+
+	sOK, top, externalResume := setupStage(t, 0, false)
 	if err := sOK.CmdRestoreStage([]string{"5"}); err != nil {
 		t.Fatalf("CmdRestoreStage failed with dangling cmdline symlink/dir: %v", err)
 	}
@@ -2607,6 +2618,14 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 	gotAbs, err := os.ReadFile(filepath.Join(top, "@restore-20261228120000/etc/kernel/resume.conf"))
 	if err != nil || !strings.Contains(string(gotAbs), "resume_offset=222") {
 		t.Fatalf("in-snapshot absolute symlink target was not updated: got=%q err=%v", gotAbs, err)
+	}
+	gotHomeStaged, err := os.ReadFile(filepath.Join(top, "@restore-20261228120000/etc/fragments/18-home.conf"))
+	if err != nil || !strings.Contains(string(gotHomeStaged), "resume_offset=222") {
+		t.Fatalf("staged link to mounted external file was not replaced with updated offset: got=%q err=%v", gotHomeStaged, err)
+	}
+	gotHomeOrig, err := os.ReadFile(externalResume)
+	if err != nil || !strings.Contains(string(gotHomeOrig), "resume_offset=111") {
+		t.Fatalf("external mounted file must not be modified: got=%q err=%v", gotHomeOrig, err)
 	}
 }
 

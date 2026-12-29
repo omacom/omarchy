@@ -83,7 +83,7 @@ for mod in "$OMARCHY_PATH"/cmd/*/go.mod; do
   rm -f -- "$tmp_core"
   if [[ $tree_clean == 1 && -x $core && -n $tree_rev && -f $stamp ]]; then
     core_hash=""
-    read -r core_hash _ < <(sha256sum "$core")
+    read -r core_hash _ < <(sha256sum "$core" 2>/dev/null) || true
     if [[ -n $core_hash && $(<"$stamp") == "$tree_rev $core_hash" ]]; then
       echo "Warning: couldn't rebuild ${name}-core (requires Go); keeping existing $core matching HEAD:cmd/$name." >&2
       continue

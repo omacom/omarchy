@@ -2337,11 +2337,51 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 			seenTargets := map[string]bool{}
 			for _, rel := range relFiles {
 				targetPath, info, statErr := resolveInRoot(stagedPath, rel)
+				writePath := targetPath
 				if statErr != nil {
-					if isMissingOrInvalidPathErr(statErr) {
+					if !errors.Is(statErr, os.ErrNotExist) {
+						return fmt.Errorf("could not stat staged cmdline %s: %w", filepath.Join(stagedPath, rel), statErr)
+					}
+					// If rel is an absolute symlink pointing into a separately mounted
+					// subvolume (e.g. /home), read the live mounted target and replace
+					// only the staged link if its resume_offset needs updating.
+					parentDir, _, pErr := resolveInRoot(stagedPath, filepath.Dir(rel))
+					if pErr != nil {
+						if errors.Is(pErr, os.ErrNotExist) {
+							continue
+						}
+						return fmt.Errorf("could not stat staged cmdline %s: %w", filepath.Join(stagedPath, rel), pErr)
+					}
+					stagedLink := filepath.Join(parentDir, filepath.Base(rel))
+					linfo, lerr := os.Lstat(stagedLink)
+					if lerr != nil || linfo.Mode()&os.ModeSymlink == 0 {
 						continue
 					}
-					return fmt.Errorf("could not stat staged cmdline %s: %w", filepath.Join(stagedPath, rel), statErr)
+					linkTarget, rerr := os.Readlink(stagedLink)
+					if rerr != nil || !filepath.IsAbs(linkTarget) {
+						continue
+					}
+					liveInfo, liveErr := os.Stat(stagedLink)
+					if liveErr != nil {
+						if errors.Is(liveErr, os.ErrNotExist) {
+							continue
+						}
+						return fmt.Errorf("could not stat staged cmdline %s: %w", stagedLink, liveErr)
+					}
+					if !liveInfo.Mode().IsRegular() {
+						continue
+					}
+					raw, err := os.ReadFile(stagedLink)
+					if err != nil {
+						return fmt.Errorf("could not read staged cmdline %s: %w", stagedLink, err)
+					}
+					replaced := resumeOffsetRe.ReplaceAllString(string(raw), "resume_offset="+offset)
+					if replaced != string(raw) {
+						if err := WriteFileAtomic(stagedLink, []byte(replaced), liveInfo.Mode().Perm()); err != nil {
+							return fmt.Errorf("could not update staged cmdline %s: %w", stagedLink, err)
+						}
+					}
+					continue
 				}
 				if !info.Mode().IsRegular() || seenTargets[targetPath] {
 					continue
@@ -2352,8 +2392,8 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 					return fmt.Errorf("could not read staged cmdline %s: %w", targetPath, err)
 				}
 				replaced := resumeOffsetRe.ReplaceAllString(string(raw), "resume_offset="+offset)
-				if _, err := WriteFileAtomicIfChanged(targetPath, []byte(replaced), info.Mode().Perm()); err != nil {
-					return fmt.Errorf("could not update staged cmdline %s: %w", targetPath, err)
+				if _, err := WriteFileAtomicIfChanged(writePath, []byte(replaced), info.Mode().Perm()); err != nil {
+					return fmt.Errorf("could not update staged cmdline %s: %w", writePath, err)
 				}
 			}
 		}
