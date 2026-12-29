@@ -33,6 +33,7 @@ ICON_DIR="$DATA_HOME/icons/hicolor"
 if [[ $DATA_HOME != "$HOME/.local/share" ]] &&
   ! { [[ -f $DESKTOP_FILE && ! -L $DESKTOP_FILE ]] && grep -Fxq "TryExec=$APPIMAGE" "$DESKTOP_FILE"; }; then
   for path in "$DESKTOP_FILE" "$ICON_DIR"/*/apps/t3code.png; do
+    [[ $path != "$DESKTOP_FILE" && -L $path ]] && continue
     if [[ -e $path || -L $path ]]; then
       echo "Cannot install T3 Code without replacing $path." >&2
       exit 1

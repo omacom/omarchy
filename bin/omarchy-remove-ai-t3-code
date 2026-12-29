@@ -33,7 +33,7 @@ if [[ ${XDG_DATA_HOME:-} == /* && $XDG_DATA_HOME != "$HOME/.local/share" ]] &&
   opener="$XDG_DATA_HOME/com.t3tools.T3Code/open-url"
   handler_icon="$XDG_DATA_HOME/icons/com.t3tools.T3Code.desktop.png"
   if [[ -f $handler && ! -L $handler && -f $opener && ! -L $opener ]] &&
-    grep -Fxq "Exec=\"$opener\" %U" "$handler" &&
+    grep -Fxq -e "Exec=\"$opener\" %U" -e "Exec=$opener %U" "$handler" &&
     grep -Fxq "app='$HOME/.local/share/t3code/T3-Code.AppImage'" "$opener"; then
     if [[ -f $handler_icon && ! -L $handler_icon ]] && grep -Fxq "Icon=$handler_icon" "$handler"; then
       rm -f "$handler_icon"

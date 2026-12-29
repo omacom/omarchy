@@ -167,8 +167,8 @@ XDG_DATA_HOME="$data" "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
 pass "T3 Code removal deletes only its own launcher and icon from a custom data directory"
 
 # A failed launcher write must leave the next install free to retry.
-(
-  export XDG_DATA_HOME="$HOME/retry data"
+test_t3_install() (
+  export XDG_DATA_HOME="$1"
   mkdir -p "$XDG_DATA_HOME"
   touch "$XDG_DATA_HOME/applications"
   cat >"$HOME/fixture.AppImage" <<'SCRIPT'
@@ -201,12 +201,18 @@ SCRIPT
   handler_icon="$XDG_DATA_HOME/icons/com.t3tools.T3Code.desktop.png"
   mkdir -p "$(dirname "$opener")"
   echo "app='$HOME/.local/share/t3code/T3-Code.AppImage'" >"$opener"
-  printf 'Exec="%s" %%U\nIcon=%s\n' "$opener" "$handler_icon" >"$handler"
+  exec_path=$opener
+  [[ $exec_path == *" "* ]] && exec_path="\"$opener\""
+  printf 'Exec=%s %%U\nIcon=%s\n' "$exec_path" "$handler_icon" >"$handler"
   touch "$handler_icon"
   "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
   [[ ! -e $handler && ! -e $opener && ! -e $handler_icon ]] || fail "T3 Code removal clears the AppImage link handler"
   [[ -L $icon ]] || fail "T3 Code removal keeps a custom icon link"
+  "$ROOT/bin/omarchy-install-t3code-app" stable >/dev/null || fail "A preserved icon link must not block installation"
+  [[ -L $icon ]] || fail "T3 Code keeps a linked icon on a fresh install"
 )
+test_t3_install "$HOME/retry data"
+test_t3_install "$HOME/.data"
 pass "T3 Code can retry a failed install and leaves linked icons alone"
 
 fresh_home
