@@ -452,8 +452,20 @@ def first_setup_running() -> bool:
   """Whether the first setup is still at it, which a start then says: the voice may be there before what answers."""
   with _first_setup() as idle:
     if not idle:
-      notify_installing(voice_language(), repeat=True)
+      language = voice_language()
+      recipe = next(iter(_voice_recipes(voice_model_status())), None)
+      if recipe and _session_voice()[1] is not None:
+        _notify_brain_download(language, recipe, repeat=True)
+      else:
+        notify_installing(language, repeat=True)
   return not idle
+
+
+def _notify_brain_download(language: str, recipe: str, *, repeat: bool = False) -> None:
+  replace_setup_notification(
+    voice_phrase(language, "voice.settingUp"), voice_phrase(language, "voice.brainDownloading", recipe),
+    repeat=repeat, options=("--transient",),
+  )
 
 
 def set_up_first_voice(accepted: str = "") -> int:
@@ -482,9 +494,7 @@ def _set_up_brain(language: str) -> str:
   recipe = next(iter(_voice_recipes(status)), None)
   model = (status.get("models") or {}).get(recipe)
   if recipe and (not model or model.get("unit") == "installing") and load_brain_preference().route == "local":
-    replace_setup_notification(
-      voice_phrase(language, "voice.settingUp"), voice_phrase(language, "voice.brainDownloading", recipe), options=("--transient",),
-    )
+    _notify_brain_download(language, recipe)
     done = subprocess.run(["omarchy-local-ai", "use", "--for-voice", recipe], stdin=subprocess.DEVNULL, capture_output=True, text=True)
     if done.returncode and not _resolve_default_agent_id():
       status = voice_model_status()
