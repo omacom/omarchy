@@ -986,3 +986,17 @@ func TestAgyTranscriptTopLevelTokensWithoutModelOrUsage(t *testing.T) {
 		t.Fatalf("top-level input_tokens/output_tokens step dropped: %+v", buckets)
 	}
 }
+
+func TestDeepseekAPIKeyPrefersOpenCodeOverPi(t *testing.T) {
+	home := setupIsolatedHome(t)
+	t.Setenv("DEEPSEEK_API_KEY", "")
+	piDir := filepath.Join(home, ".pi", "agent")
+	ocDir := filepath.Join(home, ".local", "share", "opencode")
+	_ = os.MkdirAll(piDir, 0o755)
+	_ = os.MkdirAll(ocDir, 0o755)
+	_ = os.WriteFile(filepath.Join(piDir, "auth.json"), []byte(`{"deepseek":{"key":"ds-old-pi"}}`), 0o600)
+	_ = os.WriteFile(filepath.Join(ocDir, "auth.json"), []byte(`{"deepseek":{"key":"ds-opencode"}}`), 0o600)
+	if k := deepseekAPIKey(nil); k != "ds-opencode" {
+		t.Fatalf("deepseek key = %q, want the OpenCode key before pi's", k)
+	}
+}
