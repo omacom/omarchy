@@ -42,11 +42,12 @@ from .brain import (
   PreferredVoiceBrain,
   RoutedVoiceBrain,
   SpokenProseChunker,
-  _resolve_default_agent_id,
-  _voice_recipes,
   active_local_models,
+  agent_ready,
+  discover_router_model,
   has_dictate_intent,
   resolve_brain,
+  resolve_preference,
   try_local_reflex,
   voice_model_status,
 )
@@ -60,7 +61,7 @@ from .client import (
   ensure_voice_model_running,
   installed_voice_languages,
 )
-from .destructive import Confirmation, accepts_answer, display_command, question
+from .confirmation import Confirmation, accepts_answer, display_command
 from .language import (
   desktop_language, is_local_stop_phrase, known_language, language_code, language_matches,
   locale_settings, voice_phrase,
@@ -69,7 +70,7 @@ from . import speech
 from .preview import PreviewSpeechClient, VoiceTurnPreview
 from .voice_setup import (
   VoiceUnavailable, best_voice, install_wallets, notify, notify_installing, offer_first_setup, recommended_voice,
-  replace_setup_notification, send_offer, setup_with_notifications,
+  send_offer, setup_with_notifications,
 )
 
 SAMPLE_RATE = 16000
@@ -449,7 +450,7 @@ def _first_setup():
 
 
 def first_setup_running() -> bool:
-  """Whether the first setup is still at it, which a start then says: the voice may be there before what answers."""
+  """Whether the first setup is still at it, which a start then says."""
   with _first_setup() as idle:
     if not idle:
       notify_installing(voice_language(), repeat=True)
@@ -472,29 +473,7 @@ def set_up_first_voice(accepted: str = "") -> int:
       offer_first_setup(language)
       return 0
     install_wallets(language)
-    return setup_with_notifications(language, finish=lambda: _set_up_brain(language))
-
-
-def _set_up_brain(language: str) -> str:
-  """Download the model that answers, if it's to be one on this machine. Without it an agent answers, and where there is none
-  this says what is missing."""
-  status = voice_model_status()
-  recipe = next(iter(_voice_recipes(status)), None)
-  model = (status.get("models") or {}).get(recipe)
-  if recipe and (not model or model.get("unit") == "installing") and load_brain_preference().route == "local":
-    replace_setup_notification(
-      voice_phrase(language, "voice.settingUp"), voice_phrase(language, "voice.brainDownloading", recipe), options=("--transient",),
-    )
-    done = subprocess.run(["omarchy-local-ai", "use", "--for-voice", recipe], stdin=subprocess.DEVNULL, capture_output=True, text=True)
-    if done.returncode and not _resolve_default_agent_id():
-      status = voice_model_status()
-      models = status.get("models") or {}
-      if any(active_local_models(status)) or any(
-        (models.get(rid) or {}).get("unit") in ("inactive", "activating") for rid in _voice_recipes(status) if rid != recipe
-      ):
-        return ""
-      return (done.stderr.strip().splitlines() or [voice_phrase(language, "voice.brainUnavailable")])[-1]
-  return ""
+    return setup_with_notifications(language)
 
 
 def explain_not_ready(report: dict) -> None:
@@ -504,9 +483,6 @@ def explain_not_ready(report: dict) -> None:
       offer_voice_install()
     else:
       set_up_first_voice()
-  elif not report["brain_ready"]:
-    language = voice_language()
-    notify(voice_phrase(language, "voice.modelMissing"), voice_phrase(language, "voice.brainUnavailable"))
 
 
 def respond_to_voice_offer(language: str, token: str, *, install: bool) -> int:
@@ -616,14 +592,6 @@ def save_voice_preference(voice: str) -> str:
   chosen = normalize_voice_name(voice)
   _save_voice_pref("voice", chosen)
   return chosen
-
-
-def load_confirm_destructive_actions() -> bool:
-  return _load_voice_config().get("confirm_destructive_actions") is not False
-
-
-def save_confirm_destructive_actions(enabled: bool) -> None:
-  _save_voice_pref("confirm_destructive_actions", enabled)
 
 
 def voice_effects_dir() -> Path:
@@ -1313,7 +1281,7 @@ class VoiceEngine:
     def accept_text(text: str) -> bool:
       if _is_session_stop_phrase(text) or _VOICE_SWITCH_RE.match(text):
         return False
-      if computer_only and not computer.request(text):
+      if (computer_only or isinstance(self.brain, PreferredVoiceBrain)) and not computer.request(text):
         return False
       if self.reflex_fn is try_local_reflex and try_local_reflex(text, history=history, match_only=True) is not None:
         return False
@@ -1822,7 +1790,7 @@ class VoiceEngine:
             real_clause_started = True
           first_clause_arrived.set()
           confirmation_done.clear()
-          self._put_clause(clause_queue, (question(token.command, token.directory, language), token), cancelled)
+          self._put_clause(clause_queue, (token.question, token), cancelled)
           while not cancelled() and not confirmation_done.wait(0.05):
             pass
     finally:
@@ -2135,8 +2103,6 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
         brain = resolve_brain(
           allow_desktop_actions=allow_desktop_actions,
           preference=load_brain_preference(),
-          confirm_destructive_actions=load_confirm_destructive_actions(),
-          language=language,
         )
         overlay = ShellOverlayBridge(rdir, language=requested_language if english_fallback else language)
         headphones = is_headphone_output()
@@ -2197,8 +2163,6 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
           finally:
             capture.stop()
       finally:
-        if isinstance(brain, PreferredVoiceBrain):
-          brain.close()
         client.close()
   finally:
     release_session_lock(rdir, lock_fp)
@@ -2250,19 +2214,14 @@ def collect_doctor_report() -> dict:
   language, voice_model = _session_voice()
   status = voice_model_status()
   local_text = next(active_local_models(status), None)
-  models = status.get("models") or {}
-  local_picks = [rid for rid in _voice_recipes(status) if (models.get(rid) or {}).get("unit") != "removing"]
   preference = load_brain_preference()
-  default_agent = _resolve_default_agent_id() if preference.route == "local" else ""
-  cloud_ready = (
-    (preference.route == "agent" and shutil.which(preference.provider))
-    or (preference.route == "api" and api_key(preference.provider))
-  )
-
+  brain = resolve_preference(preference)
   capture_ok = shutil.which("pw-record") is not None
   play_ok = shutil.which("pw-play") is not None
   speech_ready = bool(capture_ok and play_ok and voice_model is not None)
-  brain_ready = bool(local_text or local_picks or cloud_ready or default_agent)
+  brain_ready = bool(
+    discover_router_model() or (api_key(brain.provider) if brain.route == "api" else agent_ready(brain.provider))
+  )
 
   # An installed model can still have to wait for memory or a reboot before it starts.
   fit_reason = ""
@@ -2294,9 +2253,8 @@ def collect_doctor_report() -> dict:
     },
     "brain": {
       "preferred": str(preference),
-      "local_picks": local_picks,
       "local_model_active": local_text[1] if local_text else None,
-      "default_agent": default_agent or None,
+      "default_agent": brain.provider if preference.route == "default" and brain.provider else None,
     },
     "speech_ready": speech_ready,
     "brain_ready": brain_ready,

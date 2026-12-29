@@ -171,7 +171,7 @@ def notify_installing(language, *, repeat=False):
 
 
 def blocked_start(language, output):
-  """What still keeps a set up Voice from starting: a model that waits for memory or a reboot, or no brain."""
+  """What still keeps a set up Voice from starting: a model that waits for memory or a reboot."""
   try:
     doctor = subprocess.run(
       ["omarchy-voice", "doctor", "--json"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30,
@@ -181,15 +181,12 @@ def blocked_start(language, output):
     return "Error: omarchy voice doctor failed"
   if report["voice_model"] and report["voice_model"]["fit_reason"]:
     return report["voice_model"]["fit_reason"]
-  if report["ready"]:
+  if report["speech_ready"]:
     return ""
-  if report["speech_ready"] and not report["brain_ready"]:
-    return voice_phrase(language, "voice.brainUnavailable")
   return output[-1] if output else voice_phrase(language, "voice.speechUnavailable", voice_locale(language).get("name", language))
 
 
-def setup_with_notifications(language, finish=lambda: ""):
-  """`finish` sets up what else has to be there before it is called ready, and says what is missing if it could not."""
+def setup_with_notifications(language):
   name = voice_locale(language).get("name", language)
   notify_installing(language)
   try:
@@ -204,7 +201,7 @@ def setup_with_notifications(language, finish=lambda: ""):
   if result.returncode != 0:
     reason = next((line for line in reversed(output) if line.startswith("Error:")), output[-1] if output else "")
     replace_setup_notification(voice_phrase(language, "voice.setupFailed"), reason, finished=True, options=("-u", "critical"))
-  elif blocked := finish() or blocked_start(language, output):
+  elif blocked := blocked_start(language, output):
     replace_setup_notification(voice_phrase(language, "voice.modelMissing"), blocked, finished=True, options=("--sticky",))
   else:
     # Setup can succeed while the departing model is still in use.
