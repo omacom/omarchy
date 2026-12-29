@@ -339,7 +339,6 @@ func isMissingOrInvalidPathErr(err error) bool {
 }
 
 // Resolve each link before processing the next .., with absolute targets rooted in the snapshot.
-// On a missing component, return the snapshot's absolute target for the mounted fallback.
 func resolveInRoot(root, name string) (string, os.FileInfo, error) {
 	dir := "/"
 	links := 0
@@ -352,13 +351,6 @@ func resolveInRoot(root, name string) (string, os.FileInfo, error) {
 		}
 		path := filepath.Join(root, dir, part)
 		info, err := os.Lstat(path)
-		if errors.Is(err, os.ErrNotExist) {
-			target := filepath.Join(dir, part)
-			if name != "" {
-				target += "/" + name
-			}
-			return target, nil, err
-		}
 		if err != nil {
 			return "", nil, err
 		}
@@ -2330,7 +2322,7 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 			newOffset = offset
 		}
 	}
-	if err := s.validateAndUpdateStagedCmdline(stagedPath, newOffset); err != nil {
+	if err := validateAndUpdateStagedCmdline(stagedPath, newOffset); err != nil {
 		return err
 	}
 
@@ -2400,7 +2392,7 @@ func (s *Syncer) dropHibernationBlock() {
 // validateAndUpdateStagedCmdline validates all cmdline fragments in stagedPath
 // (rejecting ELOOP/ENOTDIR before arming restore, matching AssembleCmdline) and,
 // when newOffset != "", updates resume_offset in place inside stagedPath.
-func (s *Syncer) validateAndUpdateStagedCmdline(stagedPath, newOffset string) error {
+func validateAndUpdateStagedCmdline(stagedPath, newOffset string) error {
 	var relFiles []string
 	cmdlineDir, _, err := resolveInRoot(stagedPath, "etc/cmdline.d")
 	if err == nil {
