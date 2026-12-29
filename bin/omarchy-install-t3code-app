@@ -99,11 +99,6 @@ chmod 755 "$download"
   "$download" --appimage-extract t3code.desktop >/dev/null
   "$download" --appimage-extract 'usr/share/icons/hicolor/*/apps/t3code.png' >/dev/null
 )
-for icon in "$work"/squashfs-root/usr/share/icons/hicolor/*/apps/t3code.png; do
-  size=${icon#"$work/squashfs-root/usr/share/icons/hicolor/"}
-  install -Dm644 "$icon" "$ICON_DIR/${size%%/*}/apps/t3code.png"
-done
-gtk-update-icon-cache "$ICON_DIR" &>/dev/null || true
 
 if [[ $channel == "nightly" ]]; then
   name="T3 Code (Nightly)"
@@ -117,6 +112,15 @@ sed -e "s|^Exec=.*|Exec=\"$exec_path\" %U\nTryExec=$APPIMAGE|" -e "s|^Name=.*|Na
   -e '/^X-AppImage-Version=/d' "$work/squashfs-root/t3code.desktop" >"$work/t3code.desktop"
 install -Dm755 "$work/t3code.desktop" "$DESKTOP_FILE"
 update-desktop-database "$DATA_HOME/applications"
+
+# Write the launcher first so a retry can recognize our icons after a partial install.
+for icon in "$work"/squashfs-root/usr/share/icons/hicolor/*/apps/t3code.png; do
+  size=${icon#"$work/squashfs-root/usr/share/icons/hicolor/"}
+  target="$ICON_DIR/${size%%/*}/apps/t3code.png"
+  [[ $DATA_HOME != "$HOME/.local/share" && -L $target ]] && continue
+  install -Dm644 "$icon" "$target"
+done
+gtk-update-icon-cache "$ICON_DIR" &>/dev/null || true
 
 # The app writes its `t3` launcher on launch. Link it where the packages put
 # `t3` on PATH, unless the user has a `t3` of their own there.

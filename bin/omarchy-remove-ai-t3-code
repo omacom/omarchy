@@ -28,7 +28,10 @@ update-desktop-database "$HOME/.local/share/applications" &>/dev/null || true
 if [[ ${XDG_DATA_HOME:-} == /* && $XDG_DATA_HOME != "$HOME/.local/share" ]] &&
   [[ -f $XDG_DATA_HOME/applications/t3code.desktop && ! -L $XDG_DATA_HOME/applications/t3code.desktop ]] &&
   grep -Fxq "TryExec=$HOME/.local/share/t3code/T3-Code.AppImage" "$XDG_DATA_HOME/applications/t3code.desktop" 2>/dev/null; then
-  rm -f "$XDG_DATA_HOME/applications/t3code.desktop" "$XDG_DATA_HOME"/icons/hicolor/*/apps/t3code.png
+  for icon in "$XDG_DATA_HOME"/icons/hicolor/*/apps/t3code.png; do
+    [[ -L $icon ]] || rm -f "$icon"
+  done
+  rm -f "$XDG_DATA_HOME/applications/t3code.desktop"
   update-desktop-database "$XDG_DATA_HOME/applications" &>/dev/null || true
 fi
 

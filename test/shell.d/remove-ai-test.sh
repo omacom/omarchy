@@ -166,6 +166,41 @@ XDG_DATA_HOME="$data" "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
   fail "T3 Code removal deletes its launcher and icon from a custom data directory"
 pass "T3 Code removal deletes only its own launcher and icon from a custom data directory"
 
+# A failed launcher write must leave the next install free to retry.
+(
+  export XDG_DATA_HOME="$HOME/retry data"
+  mkdir -p "$XDG_DATA_HOME"
+  touch "$XDG_DATA_HOME/applications"
+  cat >"$HOME/fixture.AppImage" <<'SCRIPT'
+#!/bin/bash
+mkdir -p squashfs-root/usr/share/icons/hicolor/512x512/apps
+touch squashfs-root/usr/share/icons/hicolor/512x512/apps/t3code.png
+printf '[Desktop Entry]\nType=Application\nName=T3 Code\nExec=AppRun\n' >squashfs-root/t3code.desktop
+SCRIPT
+  omarchy-pkg-add-curated() { :; }
+  curl() {
+    if [[ ${!#} == */feed.yml ]]; then
+      printf 'version: 1\npath: T3-Code-1.AppImage\nsha512: %s\n' "$(openssl dgst -sha512 -binary "$HOME/fixture.AppImage" | base64 -w0)" >"${!#}"
+    else
+      cp "$HOME/fixture.AppImage" "${!#}"
+    fi
+  }
+  export -f curl omarchy-pkg-add-curated
+  if "$ROOT/bin/omarchy-install-t3code-app" stable &>/dev/null; then
+    fail "T3 Code install stops when it cannot write the launcher"
+  fi
+  unlink "$XDG_DATA_HOME/applications"
+  "$ROOT/bin/omarchy-install-t3code-app" stable >/dev/null || fail "T3 Code install retries after a failed launcher write"
+  icon="$XDG_DATA_HOME/icons/hicolor/512x512/apps/t3code.png"
+  [[ -f $XDG_DATA_HOME/applications/t3code.desktop && -f $icon ]] || fail "T3 Code installs both files on retry"
+  ln -sf "$HOME/custom.png" "$icon"
+  "$ROOT/bin/omarchy-install-t3code-app" stable >/dev/null
+  [[ -L $icon ]] || fail "T3 Code reinstall keeps a custom icon link"
+  "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
+  [[ -L $icon ]] || fail "T3 Code removal keeps a custom icon link"
+)
+pass "T3 Code can retry a failed install and leaves linked icons alone"
+
 fresh_home
 mkdir -p "$HOME/.local/bin"
 echo "#!/bin/sh" >"$HOME/.local/bin/t3"
