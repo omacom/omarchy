@@ -32,9 +32,11 @@ Item {
   readonly property real hiResFit: !readyPicture || pixelArt || availW <= 0 || availH <= 0 ? 0
     : Math.min(1, availW / picture.implicitWidth, availH / picture.implicitHeight)
   readonly property int picW: !readyPicture ? 0
-    : pixelArt ? picture.implicitWidth * step : Math.floor(1e-6 + picture.implicitWidth * hiResFit * density)
+    : pixelArt ? picture.implicitWidth * step
+    : hiResFit > 0 ? Math.max(1, Math.floor(1e-6 + picture.implicitWidth * hiResFit * density)) : 0
   readonly property int picH: !readyPicture ? 0
-    : pixelArt ? picture.implicitHeight * step : Math.floor(1e-6 + picture.implicitHeight * hiResFit * density)
+    : pixelArt ? picture.implicitHeight * step
+    : hiResFit > 0 ? Math.max(1, Math.floor(1e-6 + picture.implicitHeight * hiResFit * density)) : 0
   readonly property bool hasPicture: picW > 0 && picH > 0
 
   Item {
