@@ -378,7 +378,8 @@ Item {
     for (var s = 0; s < Quickshell.screens.length; s++)
       if (String(Quickshell.screens[s].name) === targetDisplayName) screen = Quickshell.screens[s]
     if (!screen) return true
-    var room = screen.height - marginsFor(targetDisplayName).top - gap
+    var margins = marginsFor(targetDisplayName)
+    var room = screen.height - margins.top - (atBottom ? margins.bottom : gap)
     return place.y + (place.height || Style.space(58)) <= room
   }
 
@@ -1861,17 +1862,18 @@ Item {
         id: clipper
         visible: surface.showingNotifications
         x: service.onLeft ? 0 : parent.width - width
-        // A deck too tall for the screen hangs from the top in every corner, so
-        // the newest cards stay on it.
-        readonly property real topY: surface.margins.top - shadowSpec.top
-        y: service.atBottom ? Math.max(topY, parent.height - height - surface.margins.bottom + shadowSpec.bottom) : topY
+        // Pin an overflowing bottom deck at the top and stop both the cards and
+        // their input mask before the bottom bar.
+        readonly property real room: Math.max(0, parent.height - surface.margins.top - surface.margins.bottom)
+        readonly property bool overflow: service.atBottom && service.deckHeight > room
+        y: service.atBottom && !overflow ? parent.height - height - surface.margins.bottom + shadowSpec.bottom : surface.margins.top - shadowSpec.top
         // Reserve blur space without moving the visible cards or their input
         // mask. Shadows still clip at physical screen edges.
         readonly property var shadowSpec: Shadow.surfaceSpec("notifications")
         // Room for the arrival's scale animation, and the gap from the edge.
         readonly property int motionInset: Style.spacing.sm
         width: surface.maxCardWidth + motionInset + (service.onLeft ? surface.margins.left + shadowSpec.right : surface.margins.right + shadowSpec.left)
-        height: deck.y + deck.height + (service.atBottom ? 0 : motionInset) + shadowSpec.bottom
+        height: deck.y + deck.height + (service.atBottom ? 0 : motionInset) + (overflow ? 0 : shadowSpec.bottom)
         clip: true
 
         Item {
@@ -1879,7 +1881,7 @@ Item {
           x: service.onLeft ? surface.margins.left : parent.width - width - surface.margins.right
           y: clipper.shadowSpec.top
           width: service.layout.width
-          height: service.deckHeight
+          height: clipper.overflow ? clipper.room : service.deckHeight
 
           // One hover region over the whole deck, so crossing between cards does
           // not flicker it shut. It accepts no buttons; clicks reach the cards.
