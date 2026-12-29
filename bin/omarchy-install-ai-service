@@ -86,13 +86,7 @@ if [[ $mode == "check" ]]; then
 fi
 
 real_cli_bin() {
-  local path
-  while IFS= read -r path; do
-    [[ $path == */omarchy/agent-accounts/bin/* ]] && continue
-    printf '%s\n' "$path"
-    return 0
-  done < <(type -aP "$1")
-  return 1
+  type -aP "$1" | grep -vFm1 /omarchy/agent-accounts/bin/
 }
 
 ensure_signed_in() {

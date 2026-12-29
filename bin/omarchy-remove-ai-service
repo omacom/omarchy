@@ -35,13 +35,7 @@ unit_dir="$config_home/systemd/user"
 env_file="$config_home/omarchy/agent-service.env"
 
 real_cli_bin() {
-  local path
-  while IFS= read -r path; do
-    [[ $path == */omarchy/agent-accounts/bin/* ]] && continue
-    printf '%s\n' "$path"
-    return 0
-  done < <(type -aP "$1")
-  return 1
+  type -aP "$1" | grep -vFm1 /omarchy/agent-accounts/bin/
 }
 
 # Only systemd's own word counts as stopped: a non-zero exit from is-active
