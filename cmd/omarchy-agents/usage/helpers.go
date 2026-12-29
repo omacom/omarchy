@@ -93,13 +93,15 @@ func sharedStoreSources(extra ...string) []string {
 	return append(sources, extra...)
 }
 
-func addRows(st *Stats, rows []UsageRow, normalize func(string) string) {
-	for _, r := range rows {
-		m := r.Model
-		if normalize != nil {
-			m = normalize(m)
+func addRows(st *Stats, normalize func(string) string, rowSets ...[]UsageRow) {
+	for _, rows := range rowSets {
+		for _, r := range rows {
+			m := r.Model
+			if normalize != nil {
+				m = normalize(m)
+			}
+			st.AddRow(r, m)
 		}
-		st.AddRow(r, m)
 	}
 }
 
@@ -108,9 +110,7 @@ func scanSharedStores(snap *SharedSnapshot, owner string, accept AcceptFunc, max
 	piRows, piOK := ScanPiSessions(snap, accept, nil)
 	dbRows, dbOK := ScanOpenCode(snap, accept)
 	routedRows, routedOK := ScanRouted(snap, owner, maxAge > 0)
-	addRows(st, piRows, normalize)
-	addRows(st, dbRows, normalize)
-	addRows(st, routedRows, normalize)
+	addRows(st, normalize, piRows, dbRows, routedRows)
 	return st, piOK && dbOK && routedOK
 }
 

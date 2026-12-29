@@ -188,9 +188,7 @@ func collectLocal(opts CollectOptions) map[string]any {
 		kRows, kOK := KimiHarnessRows(opts.Snapshot, "local")
 		qRows, qOK := QwenHarnessRows(opts.Snapshot, "local")
 		vRows, vOK := VibeHarnessRows(opts.Snapshot, "local")
-		for _, list := range [][]UsageRow{piRows, dbRows, routedRows, hRows, kRows, qRows, vRows} {
-			addRows(st, list, localModelName)
-		}
+		addRows(st, localModelName, piRows, dbRows, routedRows, hRows, kRows, qRows, vRows)
 
 		return st.Snapshot(), codexOK && piOK && dbOK && routedOK && len(hUnreadable) == 0 && kOK && qOK && vOK
 	}, match)

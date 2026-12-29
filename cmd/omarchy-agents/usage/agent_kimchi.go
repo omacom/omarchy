@@ -244,11 +244,7 @@ func kimchiBudgetPart(data map[string]any) (map[string]any, error) {
 		if label == "" {
 			label = "Budget"
 		}
-		lim := map[string]any{
-			"label":    label,
-			"percent":  math.Max(0.0, math.Min(1.0, b.share)),
-			"resetsAt": resets,
-		}
+		lim := limitWindow(label, b.share, resets)
 		if title != "" {
 			if shared {
 				lim["title"] = label + " " + title
@@ -274,12 +270,9 @@ func kimchiBudgetPart(data map[string]any) (map[string]any, error) {
 			} else if title != "" {
 				pTitle = name + " " + title
 			}
-			limits = append(limits, map[string]any{
-				"label":    name + " budget",
-				"title":    pTitle,
-				"percent":  math.Max(0.0, math.Min(1.0, used/pCap)),
-				"resetsAt": resets,
-			})
+			pLim := limitWindow(name+" budget", used/pCap, resets)
+			pLim["title"] = pTitle
+			limits = append(limits, pLim)
 		}
 	}
 	return map[string]any{"limits": limits}, nil
@@ -300,15 +293,12 @@ func collectKimchi(opts CollectOptions) map[string]any {
 		harnessRows, harnessOK := ScanPiSessions(opts.Snapshot, unnamed, []string{sessRoot})
 		dbRows, dbOK := ScanOpenCode(opts.Snapshot, kimchiRoute)
 		routedRows, routedOK := ScanRouted(opts.Snapshot, "kimchi", maxAge > 0)
-		for _, list := range [][]UsageRow{piRows, harnessRows, dbRows, routedRows} {
-			for _, r := range list {
-				m := r.Model
-				if m == "" {
-					m = "kimchi"
-				}
-				st.AddRow(r, m)
+		addRows(st, func(m string) string {
+			if m == "" {
+				return "kimchi"
 			}
-		}
+			return m
+		}, piRows, harnessRows, dbRows, routedRows)
 		snap := st.SnapshotWithSpend()
 		snap["hasLocalStats"] = len(st.Sessions) > 0
 		return snap, piOK && harnessOK && dbOK && routedOK
@@ -461,11 +451,7 @@ func collectKimchi(opts CollectOptions) map[string]any {
 		billing["authHelpText"] = kimchiAuthHelp
 	}
 	rec := BaseRecord("kimchi", "Kimchi", map[string]any{"ready": signedIn || hasLocal})
-	for k, v := range billing {
-		rec[k] = v
-	}
-	for k, v := range stats {
-		rec[k] = v
-	}
+	mergeInto(rec, billing)
+	mergeInto(rec, stats)
 	return rec
 }

@@ -273,9 +273,8 @@ func collectMiniMax(opts CollectOptions) map[string]any {
 		accept := func(provider, model string, entry map[string]any) bool { return minimaxProviderSet[provider] }
 		piRows, piOK := ScanPiSessions(opts.Snapshot, accept, nil)
 		dbRows, dbOK := ScanOpenCode(opts.Snapshot, accept)
-		addRows(st, routedRows, def)
-		addRows(st, piRows, def)
-		addRows(st, dbRows, func(m string) string { return lastPathSegment(m, "minimax") })
+		addRows(st, def, routedRows, piRows)
+		addRows(st, func(m string) string { return lastPathSegment(m, "minimax") }, dbRows)
 		return st.Snapshot(), routedOK && piOK && dbOK
 	}, RoutedMatch())
 

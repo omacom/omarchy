@@ -33,21 +33,10 @@ var transferFiles = map[string][]string{
 var (
 	transferIDRe    = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 	backupFileRe    = regexp.MustCompile(`^\.account-copy-(\d+)-(\d+)-`)
-	shlexSafeRe     = regexp.MustCompile(`^[a-zA-Z0-9_@%+=:,./-]+$`)
 	interpreterBins = map[string]bool{
 		"node": true, "nodejs": true, "bun": true, "bash": true, "sh": true, "python": true, "python3": true,
 	}
 )
-
-func shlexQuote(s string) string {
-	if s == "" {
-		return "''"
-	}
-	if shlexSafeRe.MatchString(s) {
-		return s
-	}
-	return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'"
-}
 
 func isTransferFileAllowed(provider, name string) bool {
 	for _, f := range transferFiles[provider] {
@@ -880,8 +869,7 @@ func dispatchTransfer(args []string) error {
 		if len(args) == 2 && args[1] == "--replace" {
 			command += " --replace"
 		}
-		command = "unset BASH_ENV; . /etc/profile.d/omarchy.sh 2>/dev/null; exec " + command
-		fmt.Println("/bin/bash --noprofile --norc -p -c " + shlexQuote(command))
+		fmt.Printf("/bin/bash --noprofile --norc -p -c 'unset BASH_ENV; . /etc/profile.d/omarchy.sh 2>/dev/null; exec %s'\n", command)
 		return nil
 	}
 	if len(args) >= 1 && args[0] == "export" {
