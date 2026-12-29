@@ -64,6 +64,7 @@ NORMALIZE='
 # forwarded to jq (e.g. --arg/--argjson).
 _SHELL_CONFIG_TMP=""
 _THEME_EDITS_TMP=""
+_THEME_EDITS_TARGET=""
 cleanup_shell_config_tmp() {
   if [[ -n $_SHELL_CONFIG_TMP ]]; then rm -f "$_SHELL_CONFIG_TMP"; fi
   if [[ -n $_THEME_EDITS_TMP ]]; then rm -f "$_THEME_EDITS_TMP"; fi
@@ -98,26 +99,44 @@ write_shell_config() {
   _SHELL_CONFIG_TMP=""
 }
 
-# Resets the bar or dock: the user's own, and the changes they made to the theme's.
-commit_defaults() {
-  local section="$1" state="$HOME/.local/state/omarchy"
+stage_theme_edits() {
+  local state="$HOME/.local/state/omarchy"
   local name="$state/current/theme.name" edits="$state/theme-layout-edits.json"
-  shift
+  _THEME_EDITS_TARGET=""
 
-  # Stage the theme's reset first. Keep the old edits until shell.json is saved.
   if [[ -s $name && -s $edits ]]; then
     edits=$(realpath "$edits")
     [[ -w $edits ]] || fail "could not update theme layout edits"
     _THEME_EDITS_TMP=$(mktemp "$edits.XXXXXX")
-    jq -ce --arg section "$section" --rawfile theme "$name" \
-      'del(.[$theme | rtrimstr("\n")][$section])' "$edits" >"$_THEME_EDITS_TMP" || fail "could not update theme layout edits"
+    jq -ce --rawfile theme "$name" \
+      'delpaths([[$theme | rtrimstr("\n")] + $ARGS.positional])' "$edits" --args "$@" >"$_THEME_EDITS_TMP" || fail "could not update theme layout edits"
     chmod --reference="$edits" "$_THEME_EDITS_TMP"
+    _THEME_EDITS_TARGET="$edits"
   fi
+}
 
-  write_shell_config "$@"
+commit_theme_edits() {
   if [[ -n $_THEME_EDITS_TMP ]]; then
-    mv "$_THEME_EDITS_TMP" "$edits"
+    mv "$_THEME_EDITS_TMP" "$_THEME_EDITS_TARGET"
     _THEME_EDITS_TMP=""
+    _THEME_EDITS_TARGET=""
   fi
+}
+
+# Drops the changes made over the theme's: a whole section, or one key of it.
+drop_theme_edits() {
+  stage_theme_edits "$@"
+  commit_theme_edits
+}
+
+# Resets the bar, dock, or lock screen: the user's own, and the changes they made to the theme's.
+commit_defaults() {
+  local section="$1"
+  shift
+
+  # Stage the theme's reset first. Keep the old edits until shell.json is saved.
+  stage_theme_edits "$section"
+  write_shell_config "$@"
+  commit_theme_edits
   refresh_shell_config
 }

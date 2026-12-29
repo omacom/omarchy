@@ -1434,7 +1434,7 @@
     "label": "gcr agent අක්‍රිය කරන්න"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice ආචරණය"
+    "label": "Omi ප්‍රයෝගය"
   },
   "appearance.voice-effect.ribbons": {
     "label": "හාර්මොනික් රිබන්"
@@ -1443,7 +1443,7 @@
     "label": "ග්‍රහණ ප්‍රභාමණ්ඩලය"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "පෙරනිමි හඬ"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "TPM ආරක්ෂක චිපය භාවිතා කර, මෙම පරිගණකයේදී පමණක් තැටිය විවෘත කළ හැකි ලෙස සකසන්න"
   },
   "setup.default.voice-brain": {
-    "label": "Omavoice මොළය"
+    "label": "Omi මොළය"
   },
   "setup.default.voice.install": {
     "label": "ස්ථාපනය"
@@ -1727,5 +1727,8 @@
   },
   "remove.dictation.dictate": {
     "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "තවත්"
   }
 }

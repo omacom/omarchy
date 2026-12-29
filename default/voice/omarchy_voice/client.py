@@ -201,7 +201,7 @@ class ModelHold:
     self._proc: subprocess.Popen | None = None
 
   def __enter__(self) -> "ModelHold":
-    if not self._endpoint.remote:
+    if self._endpoint.endpoint and not self._endpoint.remote:
       models_bin = shutil.which("omarchy-models") or shutil.which("omarchy-local-ai")
       if models_bin:
         try:

@@ -92,5 +92,6 @@ printf '%s\0' anduril,bluechip qcom,glymur >"$bluechip/proc/device-tree/compatib
 [[ $(theme_command "$bluechip" default) == anduril-bluechip ]] || fail "omarchy-theme-default starts a machine on the theme made for it"
 [[ $(theme_command "$surface" list) != *"Anduril Bluechip"* ]] || fail "omarchy-theme-list hides a theme made for other hardware"
 [[ $(theme_command "$surface" list) == *"Tokyo Night"* ]] || fail "omarchy-theme-list still offers the themes for every machine"
+[[ $(theme_command "$surface" list) == *"Omac OS 9"* ]] || fail "omarchy-theme-list writes OS in capitals"
 [[ $(theme_command "$surface" default) != anduril-bluechip ]] || fail "omarchy-theme-default falls back to the region's theme on other hardware"
 pass "a theme made for one machine is offered and seeded only there"
