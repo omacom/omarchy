@@ -312,12 +312,19 @@ grep -qxF "EnvironmentFile=-%E/omarchy/agent-service.env" "$unit_dir/antigravity
   fail "agy install writes env drop-in"
 pass "agy install delegates unit creation and attaches env drop-in"
 
+agy_wants="$unit_dir/default.target.wants/antigravity-cli-daemon.service"
+rm -f "$agy_wants"
 echo '# upstream unit' >>"$unit_dir/antigravity-cli-daemon.service"
 ! OMARCHY_TEST_SYSTEMCTL_FAIL=restart run_cmd omarchy-install-ai-service agy >/dev/null 2>&1 ||
   fail "failed Antigravity reinstall must report failure"
 grep -qxF '# upstream unit' "$unit_dir/antigravity-cli-daemon.service" ||
   fail "reinstall must not replace an existing Antigravity registration"
+[[ ! -L $agy_wants ]] || fail "failed reinstall must keep a disabled service disabled"
 pass "Antigravity reinstall keeps the upstream unit"
+
+run_cmd omarchy-install-ai-service agy >/dev/null
+[[ -L $agy_wants ]] || fail "reinstall must enable Antigravity at boot"
+pass "reinstall enables an existing disabled Antigravity service"
 
 # Removal aborts and retains the unit if systemd cannot stop the service.
 ! OMARCHY_TEST_SYSTEMCTL_FAIL=1 run_cmd omarchy-remove-ai-service claude >/dev/null 2>&1 ||

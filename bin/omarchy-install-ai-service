@@ -200,7 +200,7 @@ activate_unit() {
     return 1
   fi
 
-  if systemctl --user daemon-reload && { [[ $agent == "agy" ]] || systemctl --user enable "$unit"; }; then
+  if systemctl --user daemon-reload && systemctl --user enable "$unit"; then
     # Only an unmanaged daemon needs stopping before systemd takes the socket.
     if [[ $agent == "codex" && $active == "false" ]] &&
       env -u CODEX_HOME "$cli_bin" app-server daemon stop 2>/dev/null | jq -e '.status == "stopped"' >/dev/null; then
@@ -218,7 +218,7 @@ activate_unit() {
     rm -f "$file"
   fi
   rmdir "$stage"
-  if [[ $agent != "agy" && $enabled == "false" ]]; then
+  if [[ $enabled == "false" ]]; then
     rm -f "$unit_dir/default.target.wants/$unit"
   fi
   systemctl --user daemon-reload 2>/dev/null || true
