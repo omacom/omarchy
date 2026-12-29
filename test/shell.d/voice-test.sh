@@ -2970,19 +2970,26 @@ kill "$unrelated_pid" 2>/dev/null || true
 wait "$unrelated_pid" 2>/dev/null || true
 pass "omarchy-voice stop never kills an unrelated recycled PID"
 
+active_voice_status() {
+  bash -c '
+    echo "$$" >"$OMARCHY_VOICE_RUNTIME_DIR/voice.pid"
+    "$ROOT/bin/omarchy-voice" status
+    exit $?
+  ' omarchy_voice
+}
+
+# On restart the new PID can appear before the worker replaces the state left by stop.
+status=$(active_voice_status)
+[[ $status == *"brain=auto, aec=false,"* ]] || fail "voice status lost the default echo cancellation flag on restart" "$status"
+
 state_file="$OMARCHY_VOICE_RUNTIME_DIR/state.json"
 : >"$state_file"
 status_json=$("$ROOT/bin/omarchy-voice" status --json)
 jq -se 'length == 1 and .[0].active == false and .[0].phase == "idle"' >/dev/null <<<"$status_json" ||
   fail "empty state did not yield one idle status object"
 
-# Supply a live PID with the same process marker as the voice worker.
 echo '{"phase":"starting","mode":"live","brain":"","aec":true}' >"$state_file"
-status=$(bash -c '
-  echo "$$" >"$OMARCHY_VOICE_RUNTIME_DIR/voice.pid"
-  "$ROOT/bin/omarchy-voice" status
-  exit $?
-' omarchy_voice)
+status=$(active_voice_status)
 [[ $status == *"brain=auto, aec=true,"* ]] || fail "empty brain shifted the voice status fields" "$status"
 pass "voice status handles empty state and automatic brain selection"
 
