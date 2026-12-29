@@ -197,6 +197,12 @@ term_current_pt() {
   fi
 }
 
+if (( $# > 1 )); then
+  echo "Expected at most one argument." >&2
+  usage >&2
+  exit 1
+fi
+
 case "${1:-}" in
   -h | --help)
     usage

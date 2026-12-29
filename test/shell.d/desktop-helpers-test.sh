@@ -100,6 +100,26 @@ grep -Fxq 'font-size = 12' "$tmp/dots/ghostty.conf" ||
   fail "omarchy-display-text-size writes through symlinked ghostty config" "$(<"$tmp/dots/ghostty.conf")"
 grep -Fxq 'font=B&H <Mono> "Pro" / 1'\''s:size=12' "$tmp/dots/foot.ini" ||
   fail "omarchy-display-text-size writes through symlinked foot.ini" "$(<"$tmp/dots/foot.ini")"
+
+reject_extra_text_size_args() {
+  local status=0
+  HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-display-text-size" "$@" >"$tmp/out" 2>"$tmp/err" || status=$?
+  (( status == 1 )) && [[ ! -s $tmp/out ]] && grep -Fq 'Expected at most one argument.' "$tmp/err" && grep -Fq 'Usage: omarchy-display-text-size [size|reset]' "$tmp/err" ||
+    fail "omarchy-display-text-size rejects extra args ($*)" "status=$status out=$(<"$tmp/out") err=$(<"$tmp/err")"
+}
+reject_extra_text_size_args 12 extra
+reject_extra_text_size_args reset extra
+reject_extra_text_size_args default extra
+reject_extra_text_size_args "" extra
+reject_extra_text_size_args -h extra
+reject_extra_text_size_args --help extra
+grep -Fxq 'base-size = 16' "$tmp/dots/shell.toml" ||
+  fail "omarchy-display-text-size leaves shell.toml unchanged on extra args" "$(<"$tmp/dots/shell.toml")"
+grep -Fxq 'size = 12' "$tmp/dots/alacritty.toml" ||
+  fail "omarchy-display-text-size leaves alacritty.toml unchanged on extra args" "$(<"$tmp/dots/alacritty.toml")"
+pass "omarchy-display-text-size rejects extra arguments without modifying configs"
+
 HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size" reset >/dev/null
 [[ -L "$tmp/home/.config/omarchy/shell.toml" ]] ||
   fail "omarchy-display-text-size reset preserves symlinked shell.toml"
