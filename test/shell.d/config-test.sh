@@ -421,6 +421,25 @@ if HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.bluetooth br
 fi
 pass "bar set rejects multiple JSON values"
 
+if HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.clock format --json 2>/dev/null; then
+  fail "bar set accepted --json without a value"
+fi
+pass "bar set rejects --json without a value"
+
+if HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.clock format --json --section center 2>/dev/null; then
+  fail "bar set accepted --json with placement without a value"
+fi
+pass "bar set rejects --json with placement without a value"
+
+if HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.clock --section center 2>/dev/null; then
+  fail "bar set accepted placement flag as key"
+fi
+pass "bar set rejects placement flag as key"
+
+help_out=$(HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.clock format --help)
+[[ $help_out == Usage:* ]] || fail "bar set --help did not print usage" "$help_out"
+pass "bar set prints usage for --help in value position"
+
 mock_bin="$TMPDIR/mock-bin"
 mkdir -p "$mock_bin"
 
