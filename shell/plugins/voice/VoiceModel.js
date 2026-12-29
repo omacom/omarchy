@@ -23,6 +23,14 @@ function normalizeEffectName(raw) {
   return "halo"
 }
 
+function wakeWordFromConfig(configJson) {
+  try {
+    return JSON.parse(configJson).wake_word === true
+  } catch (e) {
+    return false
+  }
+}
+
 function effectFromConfig(configJson) {
   if (typeof configJson !== "string" || configJson.trim() === "") {
     return "halo"
@@ -126,6 +134,7 @@ if (typeof module !== "undefined") {
     normalizeEffectName: normalizeEffectName,
     effectFromConfig: effectFromConfig,
     effectSource: effectSource,
+    wakeWordFromConfig: wakeWordFromConfig,
     labelForPhase: labelForPhase,
     truncateCaption: truncateCaption,
     captionForState: captionForState,

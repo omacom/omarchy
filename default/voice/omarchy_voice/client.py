@@ -16,6 +16,7 @@ import urllib.parse
 import uuid
 
 from .language import language_code, language_matches, voice_phrase
+from .wake import without_call
 
 
 @dataclass(frozen=True)
@@ -482,7 +483,8 @@ class VoiceAPIClient:
     return self.transcribe_with_language(pcm_s16, sample_rate)[0]
 
   def transcribe_with_language(self, pcm_s16: bytes, sample_rate: int = 16000,
-                               language: str = "") -> tuple[str, str]:
+                               language: str = "", whole: bool = False) -> tuple[str, str]:
+    """What was said, without the "Hey Omi" it may begin with unless whole."""
     if not pcm_s16:
       return "", ""
     params = {"sample_rate": int(sample_rate)}
@@ -505,7 +507,8 @@ class VoiceAPIClient:
           raise VoiceServerBusy(f"STT failed ({status}): {detail}")
       raise RuntimeError(f"STT failed ({status}): {detail}")
     result = json.loads(data.decode("utf-8", errors="replace"))
-    return str(result.get("text", "")).strip(), language_code(result.get("language"))
+    text = str(result.get("text", "")).strip()
+    return text if whole else without_call(text), language_code(result.get("language"))
 
   def synthesize(self, text: str, voice: str = "af_heart", speed: float = 1.08,
                  language: str = "") -> tuple[bytes, int]:

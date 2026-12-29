@@ -20,14 +20,17 @@ from .engine import (
   load_confirm_destructive_actions,
   load_effect_preference,
   load_voice_preference,
+  load_wake_word,
   respond_to_voice_offer,
   run_live_session,
+  run_on_wake_word,
   run_say,
   save_brain_preference,
   save_confirm_destructive_actions,
   save_effect_preference,
   save_voice_language,
   save_voice_preference,
+  save_wake_word,
   session_language,
   set_up_first_voice,
   voice_language,
@@ -65,6 +68,9 @@ def main(argv: list[str] | None = None) -> int:
 
   p_confirm = sub.add_parser("confirm-destructive-actions", help="Show or change voice command confirmation")
   p_confirm.add_argument("mode", nargs="?", choices=["on", "off"])
+
+  p_wake = sub.add_parser("wake", help="Show or change whether \"Hey Omi\" starts Omi")
+  p_wake.add_argument("mode", nargs="?", choices=["on", "off", "listen"])
 
   p_brain = sub.add_parser("brain", help="Show or set the preferred brain for replies")
   p_brain.add_argument("choice", nargs="*", help="local, agent <cli> [model], api <provider> <model>, or key <provider>")
@@ -197,6 +203,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.mode:
       save_confirm_destructive_actions(args.mode == "on")
     print("on" if load_confirm_destructive_actions() else "off")
+    return 0
+
+  if args.cmd == "wake":
+    if args.mode == "listen":
+      return run_on_wake_word()
+    if args.mode:
+      save_wake_word(args.mode == "on")
+    print("on" if load_wake_word() else "off")
     return 0
 
   if args.cmd == "run":

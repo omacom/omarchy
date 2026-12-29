@@ -228,6 +228,7 @@ Item {
 
   function applyConfig(configJson) {
     configEffect = VoiceModel.effectFromConfig(configJson)
+    wakeWord = VoiceModel.wakeWordFromConfig(configJson)
   }
 
   function refreshFromFile() {
@@ -260,6 +261,31 @@ Item {
     }
   }
 
+  // ── "Hey Omi" ──────────────────────────────────────────────────────────────
+  // Listens only while it is switched on, the desktop is unlocked and the
+  // microphone is live. The listener becomes the session it is called for, so
+  // muting the microphone during one leaves it be, and it ends with it.
+  property bool wakeWord: false
+  readonly property bool microphoneLive: UntypedInput.active ? UntypedInput.known && !UntypedInput.muted
+    : !!Pipewire.defaultAudioSource?.audio && !Pipewire.defaultAudioSource.audio.muted
+  readonly property bool wakeable: root.wakeWord && !root.shell?.sessionLocked && (root.microphoneLive || root.opened)
+  onWakeableChanged: wakeListener.running = root.wakeable
+
+  PwObjectTracker { objects: root.wakeWord && Pipewire.defaultAudioSource ? [Pipewire.defaultAudioSource] : [] }
+
+  Process {
+    id: wakeListener
+    command: ["omarchy-voice", "wake", "listen"]
+    // One that failed would fail again: it waits for the switch, the lock or the microphone to change.
+    onExited: function(code) { if (code === 0) wakeAgain.restart() }
+  }
+
+  Timer {
+    id: wakeAgain
+    interval: 1000
+    onTriggered: wakeListener.running = root.wakeable
+  }
+
   FileView {
     id: stateFile
     path: root.stateFilePath
@@ -277,7 +303,7 @@ Item {
     printErrors: false
     onFileChanged: reload()
     onLoaded: root.applyConfig(text())
-    onLoadFailed: root.configEffect = "halo"
+    onLoadFailed: root.applyConfig("")
   }
 
   FileView {

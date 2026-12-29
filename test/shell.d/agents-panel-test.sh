@@ -721,6 +721,7 @@ const evalKeyNav = (opts) => {
     providers: [],
     makesOpenIndex: -1,
     omiShown: false,
+    omiReady: false,
     omiActions: [],
     starterShown: false,
     starterPrompts: [{ kind: 'web' }],
