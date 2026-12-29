@@ -69,7 +69,7 @@ from .language import (
 from . import speech
 from .preview import PreviewSpeechClient, VoiceTurnPreview
 from .voice_setup import (
-  VoiceUnavailable, best_voice, install_wallets, notify, notify_installing, offer_first_setup, recommended_voice,
+  VoiceUnavailable, best_voice, dismiss_ready, install_wallets, notify, notify_installing, offer_first_setup, recommended_voice,
   send_offer, setup_with_notifications,
 )
 
@@ -2089,6 +2089,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
     requested_language = voice_language()
     language, selected = _session_voice()
     endpoint = ensure_voice_model_running(language, selected)
+    dismiss_ready()
     english_fallback = language == "en" and not language_matches(("en",), requested_language)
     allow_desktop_actions = not endpoint.remote and not english_fallback
     if speech.speaks(chosen_voice, language):

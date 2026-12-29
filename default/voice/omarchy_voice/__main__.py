@@ -31,7 +31,7 @@ from .engine import (
   voice_language,
 )
 from .language import language_code, known_language, voice_phrase
-from .voice_setup import dismiss_ready, setup_with_notifications
+from .voice_setup import setup_with_notifications
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -117,7 +117,6 @@ def main(argv: list[str] | None = None) -> int:
       if first_setup_running():
         return 1
       if report["speech_ready"]:  # without a brain, Omi still starts, and says what is missing
-        dismiss_ready()
         return 0
       explain_not_ready(report)
     if args.as_json:

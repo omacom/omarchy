@@ -1129,6 +1129,7 @@ with patch("omarchy_voice.engine.is_session_locked", return_value=False), \
      patch("omarchy_voice.engine.voice_language", return_value="de"), \
      patch("omarchy_voice.engine._session_voice", return_value=("en", None)), \
      patch("omarchy_voice.engine.ensure_voice_model_running", return_value=SimpleNamespace(remote=False)), \
+     patch("omarchy_voice.engine.dismiss_ready") as dismiss, \
      patch("omarchy_voice.engine.ModelHold"), patch("omarchy_voice.engine.VoiceAPIClient"), \
      patch("omarchy_voice.engine.resolve_brain", autospec=True, side_effect=RuntimeError("brain test")) as resolve:
   try:
@@ -1136,6 +1137,7 @@ with patch("omarchy_voice.engine.is_session_locked", return_value=False), \
   except RuntimeError as exc:
     assert str(exc) == "brain test"
   assert resolve.call_args.kwargs["allow_desktop_actions"] is False
+  dismiss.assert_called_once_with()
 
 # --- Concurrent background LLM task while user keeps issuing local commands ---
 class ConcurrentBrain:
@@ -2164,8 +2166,7 @@ finally:
 
 i18n_root = Path(os.environ["OMARCHY_PATH"]) / "default/i18n"
 da_unavailable = json.loads((i18n_root / "da/cli.json").read_text(encoding="utf-8"))["voice.agentUnavailable"].replace("%1", "claude")
-en_cli = json.loads((i18n_root / "en/cli.json").read_text(encoding="utf-8"))
-en_unavailable = en_cli["voice.agentUnavailable"].replace("%1", "claude")
+en_unavailable = json.loads((i18n_root / "en/cli.json").read_text(encoding="utf-8"))["voice.agentUnavailable"].replace("%1", "claude")
 assert da_unavailable != en_unavailable
 with patch.object(DefaultAgentBrain, "_build_command", return_value=["/usr/bin/false"]):
   agent = DefaultAgentBrain("claude", allow_desktop_actions=False)
@@ -2811,7 +2812,7 @@ pass "omarchy-voice doctor --json reports missing voice model with zero config"
 # The first start asks, a yes sets up the recommended voice once, and an unsupported machine is told why it can't
 first_bin="$TMP_ROOT/first-bin"
 mkdir -p "$first_bin" "$HOME/.local/state/omarchy/agent-local"
-export FIRST_LOG="$TMP_ROOT/first-log" FIRST_VOICE="$ROOT/bin/omarchy-voice" FIRST_RELEASE="$TMP_ROOT/first-release"
+export FIRST_LOG="$TMP_ROOT/first-log" FIRST_RELEASE="$TMP_ROOT/first-release"
 printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$FIRST_LOG"\n' >"$first_bin/omarchy-notification-send"
 cat >"$first_bin/omarchy-models" <<'SH'
 #!/bin/bash
@@ -2887,16 +2888,18 @@ first_yes_pid=$!
 # A password that isn't given leaves out the cards, not the voice
 first_log_has "models use best voice --language en" || fail "a yes did not set up a voice" "$(cat "$FIRST_LOG")"
 grep -q '^root pacman .*link-cli-bin shop-cli' "$FIRST_LOG" || fail "a yes did not ask to install the cards" "$(cat "$FIRST_LOG")"
-first_start && fail "Voice started while its model was still installing"
+XDG_RUNTIME_DIR="$TMP_ROOT" first_start && fail "Voice started while its model was still installing"
+(( $(grep -Fc '1.1 GB' "$FIRST_LOG") == 2 )) || fail "a press during setup lost the download size" "$(cat "$FIRST_LOG")"
 ! grep -Fq -- "--first-setup" "$FIRST_LOG" || fail "a press during the setup asked again" "$(cat "$FIRST_LOG")"
 first_yes
 (( $(grep -c '^models' "$FIRST_LOG") == 1 )) || fail "a second yes started a second setup" "$(cat "$FIRST_LOG")"
 first_status '"unit":"active","fits":true'
+XDG_RUNTIME_DIR="$TMP_ROOT" first_start && fail "Voice started before setup released its lock"
 touch "$FIRST_RELEASE"
 first_ready=$(jq -r '."voice.ready"' "$ROOT/default/i18n/en/cli.json")
 first_log_has "$first_ready --exec omarchy-voice start" || fail "the finished setup did not offer to start Voice" "$(cat "$FIRST_LOG")"
 wait "$first_yes_pid" || fail "the first setup failed"
-! grep -q '^brain use' "$FIRST_LOG" || fail "setting up Voice downloaded a brain" "$(cat "$FIRST_LOG")"
+! grep -Eq '^brain use|^models use best text' "$FIRST_LOG" || fail "setting up Voice downloaded a brain" "$(cat "$FIRST_LOG")"
 
 # Without a brain, Voice still starts, so the finished setup offers it
 : >"$FIRST_LOG"
@@ -2913,6 +2916,11 @@ XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" PYTHONPATH="$ROOT/default/voice" PATH="$fi
   'from omarchy_voice.voice_setup import notify_installing; notify_installing("en", repeat=True)'
 [[ ! -s $FIRST_LOG ]] || fail "a late press covered the finished setup" "$(cat "$FIRST_LOG")"
 
+first_status '"unit":"inactive","fits":false,"fit_reason":"Needs 2 GiB more memory"'
+XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" doctor --for-start ||
+  fail "Voice did not try to start the installed model"
+[[ -s $TMP_ROOT/first-xdg/omarchy-voice-setup-notification ]] || fail "the start check dismissed the memory warning before the model started"
+
 XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" PYTHONPATH="$ROOT/default/voice" python3 - <<'PY' || fail "a timeout dismissing the ready notice blocked Voice"
 from subprocess import TimeoutExpired
 from unittest.mock import patch
@@ -2927,7 +2935,6 @@ PY
 
 # Voice isn't called ready when the installed model has to wait for memory, or readiness can't be checked, and an unwritable record doesn't stop setup
 : >"$FIRST_LOG"
-first_status '"unit":"inactive","fits":false,"fit_reason":"Needs 2 GiB more memory"'
 mkdir -p "$TMP_ROOT/first-blocked/omarchy-voice-setup-notification"
 XDG_RUNTIME_DIR="$TMP_ROOT/first-blocked" PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
   fail "setup stopped without a notification record"
