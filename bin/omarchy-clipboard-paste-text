@@ -89,8 +89,11 @@ else
     exec 9>"$XDG_RUNTIME_DIR/omarchy-dictation-paste.lock" || exit 1
     flock 9 || exit 1
     keep_copy
+    # Dictated pieces would fill the clipboard history.
+    printf '%s' "$text" | wl-copy --sensitive 9>&-
+  else
+    printf '%s' "$text" | wl-copy
   fi
-  printf '%s' "$text" | wl-copy 9>&-
 fi
 
 if [[ $copy_only == "true" ]]; then
