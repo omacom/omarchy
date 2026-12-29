@@ -160,5 +160,11 @@ NETWORK_TEST_NO_ADAPTER=1 NETWORK_TEST_WIRED_DISCONNECTED=1 NETWORK_TEST_WIFI_RO
 pass "network popover distinguishes a missing Wi-Fi adapter from an unplugged wired desktop and points at omarchy rollcall wifi"
 
 stage_panel scan-churn
+cat >>"$stage/bin/omarchy-network-wifi" <<'SH'
+if [[ ${!#} == "Net30" ]]; then
+  echo "Secrets were required" >&2
+  exit 1
+fi
+SH
 run_panel "network scan churn"
 pass "network rows and an open passphrase prompt survive scans that change, add and drop networks"

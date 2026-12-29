@@ -219,6 +219,11 @@ ShellRoot {
     },
     function() {
       check(panel.wifiIndexForSsid("Net30") >= 0, "an empty scan keeps the prompt while Wi-Fi is on")
+      panel.connectWithPassphrase("Net30", "test-only")
+      ready = function() { return panel.actionKind === "" }
+    },
+    function() {
+      check(panel.failureReason === Commons.I18n.t("network.passphraseRequired"), "a missing network's prompt still reports a passphrase failure")
       NetworkMock.wifiEnabled = false
     },
     function() {

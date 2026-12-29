@@ -1192,7 +1192,7 @@ Panel {
         root.failureSsid = failedSsid
         root.failureKind = root.actionKind
         root.failureCode = reason
-        root.failureNeedsCredentials = false
+        root.failureNeedsCredentials = root.passwordSsid === failedSsid
         root.failureTimedOut = false
         root.actionSsid = ""
         root.actionKind = ""
