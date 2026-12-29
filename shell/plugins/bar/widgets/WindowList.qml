@@ -67,7 +67,7 @@ BarWidget {
           : Math.min(Style.bar.iconSlot, root.share)
         height: root.barSize - Style.space(4)
 
-        Image {
+        ColorManagedImage {
           id: icon
           anchors.verticalCenter: parent.verticalCenter
           x: item.named ? Style.space(7) : (parent.width - width) / 2

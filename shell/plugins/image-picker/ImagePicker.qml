@@ -1104,7 +1104,7 @@ Item {
                       }
                     }
 
-                    Image {
+                    ColorManagedImage {
                       anchors.fill: parent
                       layer.enabled: stripMask.layer.enabled
                       layer.smooth: true

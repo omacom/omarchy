@@ -181,7 +181,7 @@ BarWidget {
               font: rowText.font
             }
 
-            Image {
+            ColorManagedImage {
               id: rowIcon
               anchors.verticalCenter: parent.verticalCenter
               x: row.LayoutMirroring.enabled ? row.width - width - Style.space(20) : Style.space(20)
