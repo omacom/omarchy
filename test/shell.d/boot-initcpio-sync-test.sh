@@ -25,7 +25,10 @@ SH
 cat >"$bin_dir/fake-rebuild" <<'SH'
 #!/bin/bash
 printf 'rebuild\n' >>"$FAKE_LOG"
-exit "${FAKE_REBUILD_STATUS:-0}"
+(( ${FAKE_REBUILD_STATUS:-0} == 0 )) || exit "$FAKE_REBUILD_STATUS"
+if [[ ${FAKE_GOOGLEBOOK_STATUS:-1} == 0 ]]; then
+  "$REAL_INITCPIO" --record "$("$REAL_INITCPIO" --print-hash)"
+fi
 SH
 # Never the real one, so the tests give the same answer on a Googlebook.
 cat >"$bin_dir/omarchy-hw-aarch64-googlebook" <<'SH'
@@ -39,7 +42,7 @@ run_sync() {
     OMARCHY_INITCPIO_ROOT="$root" \
     OMARCHY_INITCPIO_BACKEND_CMD="$bin_dir/fake-backend" \
     OMARCHY_INITCPIO_REBUILD_CMD="$bin_dir/fake-rebuild" \
-    FAKE_LOG="$log" \
+    FAKE_LOG="$log" REAL_INITCPIO="$ROOT/bin/omarchy-boot-sync-initcpio" \
     "$ROOT/bin/omarchy-boot-sync-initcpio" "$@"
 }
 

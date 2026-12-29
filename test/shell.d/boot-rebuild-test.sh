@@ -115,6 +115,9 @@ mkdir -p "$googlebook_bin"
 cat >"$googlebook_bin/omarchy-googlebook-boot" <<'SH'
 #!/bin/bash
 echo "googlebook-boot $*" >>"$CALLS"
+if [[ $1 == "rebuild" && ${MUTATE_INPUTS:-0} == 1 ]]; then
+  echo 'HOOKS=(base changed)' >"$OMARCHY_INITCPIO_ROOT/etc/mkinitcpio.conf.d/test.conf"
+fi
 [[ $1 != "verify" ]] || exit "${GOOGLEBOOK_VERIFY_STATUS:-0}"
 SH
 cat >"$googlebook_bin/omarchy-lifecycle-dispatch" <<'SH'
@@ -140,14 +143,36 @@ platform=$(omarchy-hw-platform) || exit $?
 [[ $platform == "aarch64-googlebook" ]]
 SH
 chmod +x "$googlebook_bin/"*
+ln -s "$ROOT/bin/omarchy-boot-sync-initcpio" "$googlebook_bin/omarchy-boot-sync-initcpio"
+mkdir -p "$test_tmp/initcpio/etc/mkinitcpio.conf.d"
+echo 'HOOKS=(base)' >"$test_tmp/initcpio/etc/mkinitcpio.conf.d/test.conf"
+input_state="$test_tmp/initcpio/var/lib/omarchy/initcpio.sha256"
+check_inputs() {
+  OMARCHY_INITCPIO_ROOT="$test_tmp/initcpio" "$ROOT/bin/omarchy-boot-sync-initcpio" --check
+}
 rebuild_googlebook() {
   : >"$test_tmp/calls"
   env PATH="$googlebook_bin:$test_tmp/bin:$PATH" CALLS="$test_tmp/calls" OMARCHY_BOOT_MODULES="$test_tmp/modules" \
     OMARCHY_BOOT_MKINITCPIO="$googlebook_bin/mkinitcpio" OMARCHY_BOOT_HOOKS_DIR="$test_tmp/hooks" \
+    OMARCHY_INITCPIO_ROOT="$test_tmp/initcpio" OMARCHY_BOOT_REBUILD_LOCK="$test_tmp/googlebook-rebuild.lock" \
     bash "$ROOT/bin/omarchy-boot-rebuild" "$@" >"$test_tmp/out" 2>&1
 }
 rebuild_googlebook || fail "a Googlebook rebuild runs" "$(cat "$test_tmp/out")"
 [[ $(<"$test_tmp/calls") == $'googlebook-boot rebuild\ngooglebook-boot verify' ]] || fail "a Googlebook invokes the board rebuild tool only" "$(cat "$test_tmp/calls")"
+check_inputs || fail "a successful Mica build records its consumed input digest"
+old_hash=$(<"$input_state")
+if MUTATE_INPUTS=1 rebuild_googlebook; then
+  fail "Mica must reject inputs edited after the board tool reads them" "$(cat "$test_tmp/out")"
+fi
+[[ $(<"$input_state") == "$old_hash" && -e $input_state.pending ]] || fail "a changed-input build cannot acknowledge the new hash"
+if check_inputs 2>/dev/null; then fail "a changed-input build cannot verify"; fi
+# Even returning the source files to the previously recorded bytes cannot hide
+# a failed attempt; only a new successful rebuild clears its pending marker.
+echo 'HOOKS=(base)' >"$test_tmp/initcpio/etc/mkinitcpio.conf.d/test.conf"
+if check_inputs 2>/dev/null; then fail "reverted inputs cannot hide an unfinished build"; fi
+rebuild_googlebook || fail "a stable retry succeeds" "$(cat "$test_tmp/out")"
+check_inputs && [[ ! -e $input_state.pending ]] || fail "a successful retry clears the pending marker"
+pass "Mica records only pre-build inputs and leaves failed or changed-input builds unverified"
 if MISSING_GOOGLEBOOK_BOOT=3 rebuild_googlebook; then
   fail "a Googlebook without its required verification entrypoint cannot rebuild"
 fi
@@ -155,6 +180,9 @@ fi
 if GOOGLEBOOK_VERIFY_STATUS=1 rebuild_googlebook; then
   fail "an unverified Googlebook partition rebuild fails"
 fi
+if check_inputs 2>/dev/null; then fail "a failed partition verification leaves the build unverified"; fi
+rebuild_googlebook || fail "a verified retry succeeds" "$(cat "$test_tmp/out")"
+check_inputs || fail "the retry restores input verification"
 for discovery_status in 1 126 127; do
   if BACKEND_STATUS=$discovery_status rebuild_googlebook; then
     fail "failed backend discovery cannot report a successful rebuild ($discovery_status)"

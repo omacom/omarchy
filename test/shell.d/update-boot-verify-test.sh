@@ -121,12 +121,26 @@ grep -q 'which omarchy-mac-boot 20260921-10 does not provide; update omarchy-mac
   fail "apple: a boot package without update-verify is named with its version" "$(cat "$tmp/err")"
 pass "apple: a boot package without update-verify fails the update and asks for its update"
 
+# The privileged dispatcher uses the actual input checker against a temporary
+# settings tree. The board-package verifier below may pass on the old /boot
+# image, but that must not conceal changed or unrebuilt settings.
+input_root=$tmp/inputs
+mkdir -p "$input_root/etc/mkinitcpio.conf.d" "$input_root/var/lib/omarchy"
+echo 'HOOKS=(base)' >"$input_root/etc/mkinitcpio.conf.d/test.conf"
+OMARCHY_INITCPIO_ROOT="$input_root" "$ROOT/bin/omarchy-boot-sync-initcpio" --print-hash >"$input_root/var/lib/omarchy/initcpio.sha256"
+
 # A Googlebook's Android boot chain has the same verification boundary. Use
 # fixture entrypoints only: this test never builds images or writes partitions.
 for outcome in passing failing unverified; do
   mkdir -p "$tmp/$outcome/usr/lib/omarchy/googlebook-boot"
   /usr/bin/cp "$tmp/$outcome/usr/lib/omarchy/mac-boot/update-verify" \
     "$tmp/$outcome/usr/lib/omarchy/googlebook-boot/update-verify"
+  mkdir -p "$tmp/$outcome/usr/bin"
+  cat >"$tmp/$outcome/usr/bin/omarchy-boot-sync-initcpio" <<SH
+#!/bin/bash
+exec /usr/bin/env OMARCHY_INITCPIO_ROOT="$input_root" "$ROOT/bin/omarchy-boot-sync-initcpio" "\$@"
+SH
+  chmod 755 "$tmp/$outcome/usr/bin/omarchy-boot-sync-initcpio"
   chmod -R go-w "$tmp/$outcome"
 done
 mkdir -p "$tmp/older/usr/lib/omarchy/googlebook-boot" \
@@ -209,3 +223,20 @@ for helper in missing failing; do
     fail "googlebook: a $helper boolean helper must not allow an unverified update" "status $status: $(cat "$tmp/err")"
 done
 pass "Mica missing-package verification does not depend on the boolean helper"
+
+# The board verifier continues to pass against its old files after a failed
+# settings-only rebuild. Input verification must fail the overall update first.
+echo 'HOOKS=(base changed)' >"$input_root/etc/mkinitcpio.conf.d/test.conf"
+run_update aarch64-googlebook "$tmp/passing"
+(( status == 1 )) && ! reboot_offered || fail "Mica: stale initramfs inputs fail the update without a reboot"
+[[ ! -e $tmp/boot-ran ]] || fail "Mica: stale inputs stop before the passing partition verifier"
+grep -q 'no successful current rebuild' "$tmp/err" || fail "Mica: the unfinished input rebuild is explained"
+echo 'HOOKS=(base)' >"$input_root/etc/mkinitcpio.conf.d/test.conf"
+touch "$input_root/var/lib/omarchy/initcpio.sha256.pending"
+run_update aarch64-googlebook "$tmp/passing"
+(( status == 1 )) && ! reboot_offered || fail "Mica: an unfinished rebuild fails even after inputs are reverted"
+[[ ! -e $tmp/boot-ran ]] || fail "Mica: an unfinished rebuild cannot reach the partition verifier"
+rm "$input_root/var/lib/omarchy/initcpio.sha256.pending"
+run_update aarch64-googlebook "$tmp/passing"
+(( status == 0 )) && reboot_offered || fail "Mica: current successfully rebuilt inputs allow the existing verification path"
+pass "Mica: stale inputs and unfinished rebuilds prevent the reboot offer even when the old image still verifies"

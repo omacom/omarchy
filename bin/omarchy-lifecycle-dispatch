@@ -215,6 +215,18 @@ if (( resolve )); then
   exit 0
 fi
 
+# The board package compares partitions with /boot, which can still contain
+# the OLD initramfs after a failed settings hook. Check the independently
+# recorded build inputs too, under the same cleared privileged environment.
+if [[ $platform == "aarch64-googlebook" && $operation == "update-verify" ]]; then
+  input_check=$root/usr/bin/omarchy-boot-sync-initcpio
+  if ! trusted "$input_check"; then
+    echo "Error: Mica update verification needs a trusted /usr/bin/omarchy-boot-sync-initcpio" >&2
+    exit 1
+  fi
+  /usr/bin/env -i PATH="$fixed_path" "$input_check" --check || exit 1
+fi
+
 # A user operation also gets the user's home and session, when there is one,
 # and nothing else.
 environment=(PATH="$fixed_path")

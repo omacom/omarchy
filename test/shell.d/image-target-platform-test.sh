@@ -674,7 +674,7 @@ STUB
   provision_deferred() {
     : >"$deferred/calls"
     env PATH="$deferred/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_IMAGE_ROOT="$image" \
-      CALLS="$deferred/calls" "$ROOT/bin/omarchy-provision-hardware" >"$deferred/out" 2>&1
+      CALLS="$deferred/calls" OMARCHY_BOOT_REBUILD_LOCK="$deferred/rebuild.lock" "$ROOT/bin/omarchy-provision-hardware" >"$deferred/out" 2>&1
   }
   touch "$state/deferred-steps" "$state/boot-rebuild"
   for failure in backend discovery board verify; do

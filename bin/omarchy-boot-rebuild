@@ -167,10 +167,15 @@ rebuild_googlebook() {
     return 0
   fi
   omarchy-lifecycle-dispatch --resolve update-verify >/dev/null || return 1
+  with_rebuild_lock || return 1
+  local input_hash
+  input_hash=$(omarchy-boot-sync-initcpio --print-hash) || return 1
+  omarchy-boot-sync-initcpio --invalidate || return 1
   omarchy-googlebook-boot rebuild || return 1
   # Not update-verify, which also refuses the staged install key: the first boot
   # rebuilds before the owner's setup removes that key.
-  omarchy-googlebook-boot verify
+  omarchy-googlebook-boot verify || return 1
+  omarchy-boot-sync-initcpio --record "$input_hash"
 }
 
 # Kernels whose vmlinuz (or signed aarch64 vmlinuz.efi.signed) changed; nothing
@@ -243,6 +248,7 @@ case ${1:-} in
     esac
   done
   status=0
+  googlebook=0
   for backend in $backends; do
     case $backend in
     limine) rebuild_limine "${kernels[@]}" || status=1 ;;
@@ -253,14 +259,17 @@ case ${1:-} in
         exit 1
       }
       case $platform in
-        aarch64-googlebook) rebuild_googlebook "${kernels[@]}" || status=1 ;;
+        aarch64-googlebook)
+          googlebook=1
+          rebuild_googlebook "${kernels[@]}" || status=1
+          ;;
         x86 | aarch64 | aarch64-apple | aarch64-qualcomm | aarch64-n1x | aarch64-gb10) ;;
         *) echo "Error: unknown hardware platform: $platform" >&2; exit 1 ;;
       esac
       ;;
     esac
   done
-  if ((status == 0 && ${#kernels[@]} == 0)); then
+  if ((status == 0 && ${#kernels[@]} == 0 && !googlebook)); then
     record_initcpio_state
   fi
   exit "$status"

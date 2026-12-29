@@ -34,6 +34,9 @@ env >"$tmp/env"
 SH
     chmod 755 "$root/$implementation/$operation"
   done
+  mkdir -p "$root/usr/bin"
+  printf '#!/bin/bash\n[[ $# == 1 && $1 == --check ]]\n' >"$root/usr/bin/omarchy-boot-sync-initcpio"
+  chmod 755 "$root/usr/bin/omarchy-boot-sync-initcpio"
   chmod -R go-w "$root"
 }
 
@@ -380,3 +383,21 @@ for operation in "${setup_operations[@]}"; do
     fail "googlebook: $operation is a no-op, Mac entrypoints or not" "$output"
 done
 pass "googlebook: the boot operations need omarchy-googlebook-boot, setup and app hooks are no-ops, and Snapdragon laptops keep their no-ops"
+
+# A caller-controlled PATH cannot stand in for a missing/untrusted privileged
+# checker. Resolution alone is deliberately read-only and runs neither helper.
+input_check=$googlebook/usr/bin/omarchy-boot-sync-initcpio
+chmod g+w "$input_check"
+rm -f "$tmp/ran"
+if on aarch64-googlebook "$googlebook" update-verify >"$tmp/out" 2>&1; then
+  fail "Mica: an untrusted input checker cannot authorize an update"
+fi
+[[ ! -e $tmp/ran ]] || fail "Mica: no package verification runs after an untrusted checker"
+chmod g-w "$input_check"
+mv "$input_check" "$input_check.saved"
+if on aarch64-googlebook "$googlebook" update-verify >"$tmp/out" 2>&1; then
+  fail "Mica: a missing input checker cannot authorize an update"
+fi
+[[ ! -e $tmp/ran ]] || fail "Mica: no package verification runs after a missing checker"
+mv "$input_check.saved" "$input_check"
+pass "Mica: missing or untrusted input checkers fail closed before package verification"
