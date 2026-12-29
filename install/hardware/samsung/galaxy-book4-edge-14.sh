@@ -3,6 +3,7 @@
 limine_config_dir=${OMARCHY_GALAXY_BOOK4_EDGE_14_LIMINE_CONFIG_DIR:-/etc/limine-entry-tool.d}
 udev_rules_dir=${OMARCHY_GALAXY_BOOK4_EDGE_14_UDEV_RULES_DIR:-/etc/udev/rules.d}
 mkinitcpio_dir=${OMARCHY_GALAXY_BOOK4_EDGE_14_MKINITCPIO_DIR:-/etc/mkinitcpio.conf.d}
+sleep_config_dir=${OMARCHY_GALAXY_BOOK4_EDGE_14_SLEEP_CONFIG_DIR:-/etc/systemd/sleep.conf.d}
 
 if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree samsung,galaxy-book4-edge-14; then
   echo "Detected Samsung Galaxy Book4 Edge 14, applying board-specific support..."
@@ -51,6 +52,18 @@ FILES+=(/etc/udev/rules.d/61-samsung-galaxy-book4-edge-14-keyboard.rules)
 CONF
   chmod 0644 "$tmp_conf"
   mv -f "$tmp_conf" "$mkinitcpio_dir/samsung-galaxy-book4-edge-14.conf"
+
+  # Use s2idle rather than PSCI deep suspend: deep loses UFS on resume on this
+  # board, whereas s2idle with qcom_aoss.prevent_aoss_sleep=1 reaches CXSD/DDR
+  # collapse cleanly.
+  mkdir -p "$sleep_config_dir"
+  tmp_sleep=$(mktemp "$sleep_config_dir/.60-samsung-galaxy-book4-edge-14-sleep.conf.XXXXXX")
+  cat >"$tmp_sleep" <<'CONF'
+[Sleep]
+MemorySleepMode=s2idle
+CONF
+  chmod 0644 "$tmp_sleep"
+  mv -f "$tmp_sleep" "$sleep_config_dir/60-samsung-galaxy-book4-edge-14-sleep.conf"
 
   # Keyboard tags, Bluetooth address, the sound topology's name and the camera
   # relay's plumbing.
