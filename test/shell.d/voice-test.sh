@@ -3009,6 +3009,17 @@ for partial in ("Set volume to 50.", "Partial."):
 preview_srv.shutdown()
 preview_srv.server_close()
 
+# With only an agent nobody signed in to, Omi says what is missing, and doesn't try it first
+for signed_in in (False, True):
+  with patch.multiple("omarchy_voice.brain", voice_model_status=lambda: {}, discover_router_model=lambda: ("http://127.0.0.1:1/v1", "router", ""),
+                      _resolve_default_agent_id=lambda: "claude", agent_signed_in=lambda *_, **__: signed_in), \
+       patch.object(PreferredVoiceBrain, "_status", return_value={}):
+    brain = resolve_brain()
+    if signed_in:
+      assert isinstance(brain, RoutedVoiceBrain)
+    else:
+      assert list(brain.stream_reply("Who wrote Hamlet?", [], language="en")) == [en_cli["voice.brainMissing"]]
+
 # "Hey Omi" counts where a sentence starts, however the speech model writes it, and Omi gets only what follows it
 from omarchy_voice import wake
 for text, rest in (
@@ -3239,7 +3250,7 @@ for models, agent, said in (
     assert engine._set_up_brain("en") == said, (models, agent)
 
 removing = {"models": {"big-brain": {"unit": "removing"}}, "voice_brains": ["big-brain"]}
-with patch.object(engine, "voice_model_status", return_value=removing), patch.object(engine, "_resolve_default_agent_id", return_value=""):
+with patch.object(engine, "voice_model_status", return_value=removing), patch.object(engine, "answering_agent", return_value=""):
   assert not engine.collect_doctor_report()["brain_ready"]
 PY
 rm "$HOME/.local/state/omarchy/agent-local/status.json"

@@ -89,7 +89,7 @@ def store_api_key(provider: str) -> None:
     raise ValueError("The desktop keyring could not save the API key.") from None
 
 
-def agent_signed_in(provider: str) -> bool:
+def agent_signed_in(provider: str, subscription: bool = True) -> bool:
   if not shutil.which(provider):
     return False
   commands = {
@@ -112,8 +112,8 @@ def agent_signed_in(provider: str) -> bool:
       return False
     if provider == "claude":
       account = json.loads(status.stdout)
-      return isinstance(account, dict) and account.get("loggedIn") is True and account.get("authMethod") == "claude.ai"
-    return "logged in using chatgpt" in (status.stdout + status.stderr).lower()
+      return isinstance(account, dict) and account.get("loggedIn") is True and (not subscription or account.get("authMethod") == "claude.ai")
+    return not subscription or "logged in using chatgpt" in (status.stdout + status.stderr).lower()
   except (OSError, subprocess.SubprocessError, ValueError):
     return False
 

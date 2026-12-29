@@ -127,7 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.for_start:
       if first_setup_running():
         return 1
-      if report["ready"]:
+      if report["speech_ready"]:  # without a brain it still does the simple things, and says what the rest takes
         dismiss_ready()
         return 0
       explain_not_ready(report)

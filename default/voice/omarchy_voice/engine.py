@@ -42,6 +42,7 @@ from .brain import (
   RoutedVoiceBrain,
   SpokenProseChunker,
   _resolve_default_agent_id,
+  answering_agent,
   _voice_recipes,
   active_local_models,
   has_dictate_intent,
@@ -2294,7 +2295,7 @@ def collect_doctor_report() -> dict:
   models = status.get("models") or {}
   local_picks = [rid for rid in _voice_recipes(status) if (models.get(rid) or {}).get("unit") != "removing"]
   preference = load_brain_preference()
-  default_agent = _resolve_default_agent_id() if preference.route == "local" else ""
+  default_agent = answering_agent(status) if preference.route == "local" else ""
   cloud_ready = (
     (preference.route == "agent" and shutil.which(preference.provider))
     or (preference.route == "api" and api_key(preference.provider))

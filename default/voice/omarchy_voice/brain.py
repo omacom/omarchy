@@ -24,7 +24,7 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
-from .brain_settings import AGENTS, API_PROVIDERS, BrainPreference, api_key
+from .brain_settings import AGENTS, API_PROVIDERS, BrainPreference, agent_signed_in, api_key
 
 from .client import (
   _is_safe_local_endpoint,
@@ -2833,6 +2833,14 @@ def voice_model_status() -> dict:
   return status
 
 
+def answering_agent(status: dict) -> str:
+  """The default agent, or none where it would be the only one to answer and is not signed in."""
+  agent_id = _resolve_default_agent_id()
+  if any(active_local_models(status)) or _voice_recipes(status) or (agent_id and agent_signed_in(agent_id, subscription=False)):
+    return agent_id
+  return ""
+
+
 def _probe_voice_model(endpoint: str, key: str, timeout: float) -> None:
   opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoBrainRedirect())
   headers = {"Authorization": f"Bearer {key}"} if key else {}
@@ -3059,6 +3067,7 @@ class PreferredVoiceBrain:
                    language="", text_reply=False):
     if any(brain._saw_screen for brain in tuple(self._local_brains.values())):
       self._screen_in_history = True
+    candidate = None
     for candidate in self._candidates():
       if cancel_check and cancel_check():
         return
@@ -3114,6 +3123,8 @@ class PreferredVoiceBrain:
       on_answer("")
     if self._warming:
       yield voice_phrase(language, "voice.brainWarming")
+    elif candidate is None:
+      yield voice_phrase(language, "voice.brainMissing")
     else:
       yield voice_phrase(language, "voice.brainUnavailable")
 
@@ -3124,20 +3135,18 @@ def resolve_brain(
 ):
   preference = preference or BrainPreference()
   status = voice_model_status()
-  agent_id = _resolve_default_agent_id() if preference.route == "local" else ""
+  agent_id = answering_agent(status) if preference.route == "local" else ""
   local = next(active_local_models(status), None)
   router = discover_router_model() if preference.route == "local" else None
 
-  if router is not None and language.split("-")[0] == "en" and not _voice_recipes(status):
+  if router is not None and (agent_id or local) and language.split("-")[0] == "en" and not _voice_recipes(status):
     vision_brain = LocalModelBrain(*local, allow_desktop_actions=allow_desktop_actions) if local is not None else None
     if agent_id:
       agent_brain = DefaultAgentBrain(
         agent_id, allow_desktop_actions=allow_desktop_actions, confirm_destructive_actions=confirm_destructive_actions,
       )
-    elif vision_brain is not None:
-      agent_brain = vision_brain
     else:
-      raise RuntimeError("No escalation brain available: sign in to an agent or start a local text model.")
+      agent_brain = vision_brain
     return RoutedVoiceBrain(
       *router,
       agent_brain=agent_brain,
