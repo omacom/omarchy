@@ -98,6 +98,9 @@ func (p *pilot) converse() (*outcome, error) {
 		if err != nil {
 			return nil, err
 		}
+		if o.declined { // they are done with it, so what they say next is about something else
+			return nil, declined("%s", o.Answer)
+		}
 		p.person.tell("end", object{"done": o.Done, "answer": o.Answer})
 		words := p.person.next()
 		if words == "" {

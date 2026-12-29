@@ -41,6 +41,9 @@ func (h *heardPilot) anotherWay() string      { return "" }
 func (h *heardPilot) now() string             { return "listed afresh" }
 func (h *heardPilot) do(s *step) (string, certainty, error) {
 	h.did = append(h.did, *s.name)
+	if *s.name == "Delete" {
+		return "", sure, declined("They said no")
+	}
 	if words := h.speak[*s.name]; words != "" {
 		h.person.heard <- words
 	}
@@ -89,5 +92,26 @@ func TestTalk(t *testing.T) {
 	}
 	if !strings.Contains(told.String(), `{"end":{"answer":"two now","done":true}}`) {
 		t.Errorf("told %s", told.String())
+	}
+}
+
+// A task they said no to ends, and does not wait for what they say next.
+func TestDeclined(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, "data: "+plain(object{"choices": []object{{"delta": object{"content": "press 1 \"Delete\"\n"}, "finish_reason": "stop"}}})+"\n\ndata: [DONE]\n\n")
+	}))
+	defer server.Close()
+	m, err := newModel(server.URL+"/v1", "test", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, says := io.Pipe()
+	defer says.Close()
+	var told bytes.Buffer
+	h := &heardPilot{pilot: newPilot(m, "delete it", 10)}
+	h.hands, h.person = h, talking(in, &told)
+	h.messages = []said{{Role: "system", Content: "work"}, {Role: "user", Content: "goal"}}
+	if _, err := h.converse(); err == nil || !failed(err).declined || strings.Contains(told.String(), `"end"`) {
+		t.Errorf("ended with %v, and told %s", err, told.String())
 	}
 }

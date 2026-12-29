@@ -2468,8 +2468,9 @@ with patch("omarchy_voice.brain.voice_model_status", return_value=computer_statu
   answering.worker.state = "done"
   assert not answering.switched
   answering._chosen = BrainPreference("agent", "codex")
-  list(answering.stream_reply("Thanks", [], on_answer=answers.append))
+  list(answering.stream_reply("Thanks", earlier, on_answer=answers.append))
 assert answers == ["local:glimmer", "agent:codex"] and answering.switched, answers
+assert histories["Thanks"] == [], "another agent was told what was said to the one before it"
 
 def reply_after_tool(model, *args, on_answer, **kwargs):
   on_answer()

@@ -2799,7 +2799,7 @@ class PreferredVoiceBrain:
   def __init__(self, preference: BrainPreference, allow_desktop_actions: bool,
                router: tuple[str, str, str] | None = None):
     self._chosen = preference
-    self._last_private = None
+    self._last_of_other = None
     self._screen_here = False  # whether a local model has read something off the screen
     self.switched = False  # whether another agent was picked meanwhile
     self.preference = None
@@ -2893,11 +2893,11 @@ class PreferredVoiceBrain:
     self._follow_default()
     if self.preference != previous:
       self.switched = True
-      if previous.provider == "local" and history:
-        self._last_private = history[-1]
-    # What was said to a local model isn't passed on to an agent picked after it.
+      if history:
+        self._last_of_other = history[-1]
+    # What was said to one agent isn't passed on to another picked after it.
     for index, message in enumerate(history):
-      if message is self._last_private:
+      if message is self._last_of_other:
         history = history[index + 1:]
         break
     candidates = [self._primary()]
