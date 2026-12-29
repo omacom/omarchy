@@ -16,14 +16,12 @@ from .engine import (
   list_available_effects,
   list_available_voices,
   load_brain_preference,
-  load_confirm_destructive_actions,
   load_effect_preference,
   load_voice_preference,
   respond_to_voice_offer,
   run_live_session,
   run_say,
   save_brain_preference,
-  save_confirm_destructive_actions,
   save_effect_preference,
   save_voice_language,
   save_voice_preference,
@@ -60,11 +58,8 @@ def main(argv: list[str] | None = None) -> int:
   language_mode.add_argument("--install", action="store_true", help=argparse.SUPPRESS)
   language_mode.add_argument("--decline", action="store_true", help=argparse.SUPPRESS)
 
-  p_confirm = sub.add_parser("confirm-destructive-actions", help="Show or change voice command confirmation")
-  p_confirm.add_argument("mode", nargs="?", choices=["on", "off"])
-
   p_brain = sub.add_parser("brain", help="Show or set the preferred brain for replies")
-  p_brain.add_argument("choice", nargs="*", help="local, agent <cli> [model], api <provider> <model>, or key <provider>")
+  p_brain.add_argument("choice", nargs="*", help="default, local, agent <cli> [model], api <provider> <model>, or key <provider>")
   brain_mode = p_brain.add_mutually_exclusive_group()
   brain_mode.add_argument("--list", action="store_true", help="List the subscription and API routes set up on this machine")
   brain_mode.add_argument("--menu", action="store_true", help=argparse.SUPPRESS)
@@ -77,6 +72,7 @@ def main(argv: list[str] | None = None) -> int:
   p_doc = sub.add_parser("doctor", help="Check audio, omarchy-models voice server, and brain readiness")
   p_doc.add_argument("--json", action="store_true", dest="as_json")
   p_doc.add_argument("--for-start", action="store_true", help=argparse.SUPPRESS)
+  p_doc.add_argument("--voice", default="", help=argparse.SUPPRESS)
 
   args = parser.parse_args(argv)
 
@@ -110,9 +106,9 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
   if args.cmd == "doctor":
-    report = collect_doctor_report()
+    report = collect_doctor_report(args.voice)
     if args.for_start:
-      if report["ready"]:
+      if report["speech_ready"]:  # without a brain, Omi still starts, and says what is missing
         return 0
       explain_not_ready(report)
     if args.as_json:
@@ -121,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
       vm = report["voice_model"]
       a = report["audio"]
       b = report["brain"]
-      print(f"Omavoice Doctor ({'READY' if report['ready'] else 'NOT SET UP'})")
+      print(f"Omi Doctor ({'READY' if report['ready'] else 'NOT SET UP'})")
       if vm:
         where = f"remote:{vm['host']}" if vm["remote"] else "local"
         print(f"  Voice model: {vm['recipe']} ({vm['unit']}, {where}, {vm['endpoint']})")
@@ -133,8 +129,6 @@ def main(argv: list[str] | None = None) -> int:
         f"webrtc-aec={'ok' if a['webrtc_aec'] else 'missing'}"
       )
       print(f"  Brain:       preferred={b['preferred']} local={b['local_model_active'] or 'none'} agent={b['default_agent'] or 'none'}")
-      if b["local_picks"]:
-        print(f"  Local picks: {', '.join(b['local_picks'])}")
     return 0 if report["ready"] else 1
 
   if args.cmd == "voice":
@@ -182,12 +176,6 @@ def main(argv: list[str] | None = None) -> int:
     except RuntimeError as exc:
       print(f"omarchy-voice: {exc}", file=sys.stderr)
       return 1
-
-  if args.cmd == "confirm-destructive-actions":
-    if args.mode:
-      save_confirm_destructive_actions(args.mode == "on")
-    print("on" if load_confirm_destructive_actions() else "off")
-    return 0
 
   if args.cmd == "run":
     return run_live_session(once=args.once, voice=args.voice)

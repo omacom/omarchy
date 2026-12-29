@@ -1434,7 +1434,7 @@
     "label": "Désactiver l'agent gcr"
   },
   "appearance.voice-effect": {
-    "label": "Effet Omavoice"
+    "label": "Effet Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Rubans harmoniques"
@@ -1443,7 +1443,7 @@
     "label": "Halo d'éclipse"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Voix par défaut"
   },
   "setup.default.voice.woman": {
@@ -1460,7 +1460,7 @@
     "description": "Permet d'ouvrir le disque uniquement sur cet ordinateur, grâce à sa puce de sécurité TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Cerveau Omavoice"
+    "label": "Cerveau Omi"
   },
   "update.hardware.ram-tuning": {
     "label": "Réglage RAM",
@@ -1721,5 +1721,14 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Désactivé"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Plus"
   }
 }

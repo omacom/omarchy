@@ -29,6 +29,7 @@ local dsp = proxy()
 rawset(dsp, "exec_cmd", function(c) return { exec = c } end)
 hl = setmetatable({
   dsp = dsp,
+  plugin = { load = function() end },
   monitor = function(t) table.insert(monitors, t) end,
   env = function(k, v) envs[k] = v end,
   on = function(ev, fn) if ev == "hyprland.start" then table.insert(start_fns, fn) end end,
