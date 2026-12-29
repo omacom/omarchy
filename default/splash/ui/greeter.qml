@@ -77,6 +77,7 @@ ShellRoot {
     const typed = password.take()
     if (step === "prompt") {
       phase = "progress"
+      fakeProgress.restart()
       Greetd.respond(typed)
       return
     }
