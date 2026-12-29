@@ -1434,7 +1434,7 @@
     "label": "Stäng av gcr-agenten"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice-effekt"
+    "label": "Omi-effekt"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniska band"
@@ -1443,7 +1443,7 @@
     "label": "Förmörkelsehalo"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Standardröst"
   },
   "setup.default.voice.woman": {
@@ -1460,7 +1460,7 @@
     "description": "Se till att disken bara öppnas i den här datorn via dess TPM-säkerhetschip"
   },
   "setup.default.voice-brain": {
-    "label": "Omavoice-hjärna"
+    "label": "Omi-hjärna"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-justering",
@@ -1687,5 +1687,48 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Skrivbordsikoner"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Vänster"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Höger"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Dölj"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Ljud"
+  },
+  "appearance.sounds.startup": {
+    "label": "Uppstart",
+    "title": "Startljud"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "På"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Av"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Mer"
   }
 }
