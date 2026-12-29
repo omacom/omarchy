@@ -47,7 +47,7 @@ PINNED='(.dock.pinned // $defaults[0].dock.pinned // [])'
 
 cmd_position() {
   if (( $# == 0 )); then
-    jq -r '.dock.position // "bottom"' "$(source_file)"
+    jq -r '.dock.position // "bottom"' <(shown_config)
     return
   fi
 
@@ -57,22 +57,17 @@ cmd_position() {
   commit "$NORMALIZE | .dock.position = \$position" --arg position "$position"
 }
 
-# Minimized windows wait for the dock to bring them back, so with it turned off
-# they return to the workspaces they left.
-restore_minimized() {
-  local address workspace
-  while read -r address workspace; do
-    hyprctl dispatch "hl.dsp.window.move({ workspace = \"$workspace\", follow = false, window = \"address:$address\" })" >/dev/null
-  done < <(hyprctl clients -j 2>/dev/null | jq -r '.[]
-    | select(.workspace.name == "special:minimized")
-    | "\(.address) \(first((.tags // [])[] | select(test("^omarchy-minimized-from-[0-9]+$")) | sub("^omarchy-minimized-from-"; "")))"')
-}
-
 # A shell.json from before this setting said autohide, which hid the dock
 # always; without either, the dock hides once its workspace has a window.
 cmd_visibility() {
   if (( $# == 0 )); then
-    jq -r '.dock.visibility // (if .dock.autohide == true then "hidden" else "first-app" end)' "$(source_file)"
+    jq -r '
+      .dock as $dock
+      | ($dock.visibility | if type == "string" then gsub("^\\s+|\\s+$"; "") | ascii_downcase else "" end) as $visibility
+      | if ($visibility | IN("always", "first-app", "hidden", "off")) then $visibility
+        elif $dock.autohide == true then "hidden"
+        else "first-app" end
+    ' <(shown_config)
     return
   fi
 
@@ -80,13 +75,11 @@ cmd_visibility() {
   (( $# == 1 )) || fail "visibility takes a single value"
   [[ $visibility =~ ^(always|first-app|hidden|off)$ ]] || fail "visibility must be always, first-app, hidden, or off"
   commit "$NORMALIZE | .dock.visibility = \$visibility | del(.dock.autohide)" --arg visibility "$visibility"
-  [[ $visibility != "off" ]] || restore_minimized
-  sync_glass
 }
 
 cmd_pinned() {
   if (( $# == 0 )); then
-    jq -r --slurpfile defaults "$DEFAULTS_FILE" "$PINNED | .[]" "$(source_file)"
+    jq -r --slurpfile defaults "$DEFAULTS_FILE" "$PINNED | .[]" <(shown_config)
     return
   fi
 
@@ -131,28 +124,40 @@ cmd_unpin() {
     --arg id "$id" --slurpfile defaults "$DEFAULTS_FILE"
 }
 
-# Hyprland blurs behind the dock only while the dock-glassy toggle is on, so it
-# follows a dock that is turned on and may show its shelf, reloading Hyprland
-# only when it changes. The toggle sits where Hyprland reads it, under XDG_STATE_HOME, as the
-# bar's does. A shell.json that can't be read changes nothing.
-sync_glass() {
-  local dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr"
+# Keep the blur toggle current before reloading Hyprland.
+sync_hyprland() {
+  local state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
+  local dir="$state/toggles/hypr"
   local flag="$dir/dock-glassy.lua"
-  local background visibility
+  local background lock_fd reload=false
+  local -a lock_options=()
 
-  background=$(cmd_background) && visibility=$(cmd_visibility) || return 1
-  [[ -n $background && -n $visibility ]] || return 1
-  if [[ $background != "none" && $visibility != "off" ]]; then
-    [[ ! -f $flag ]] || return 0
-    mkdir -p "$dir" && cp "$OMARCHY_PATH/default/hypr/toggles/dock-glassy.lua" "$flag" || return 1
-  else
-    [[ -f $flag ]] || return 0
+  if [[ ${1:-} == "--startup" ]]; then
+    lock_options=(--nonblock)
+  fi
+
+  mkdir -p "$state" || return 1
+  exec {lock_fd}>"$state/.dock.lock" || return 1
+  flock "${lock_options[@]}" "$lock_fd" || return 1
+
+  background=$(cmd_background) || return 1
+  [[ -n $background ]] || return 1
+
+  if [[ $background != "none" ]]; then
+    if [[ ! -f $flag ]]; then
+      mkdir -p "$dir" && cp "$OMARCHY_PATH/default/hypr/toggles/dock-glassy.lua" "$flag" || return 1
+      reload=true
+    fi
+  elif [[ -f $flag ]]; then
     rm -f "$flag" || return 1
+    reload=true
   fi
 
   # The shell syncs as it starts, which an update does right after replacing
   # Hyprland's binary; that session picks the toggle up when it next reloads.
-  OMARCHY_RELOAD_SKIP_REPLACED=1 omarchy-restart-hyprctl
+  if [[ $reload == "true" && ${1:-} != "--startup" ]]; then
+    OMARCHY_RELOAD_SKIP_REPLACED=1 omarchy-restart-hyprctl
+  fi
 }
 
 # The dock background is auto, glassy or none, and auto when never
@@ -160,7 +165,7 @@ sync_glass() {
 # instead, which is glassy or none, and setting a background drops it.
 cmd_background() {
   if (( $# == 0 )); then
-    jq -r '.dock.background // (if .dock.backdrop == false then "none" elif .dock.backdrop == true then "glassy" else "auto" end)' "$(source_file)"
+    jq -r '.dock.background // (if .dock.backdrop == false then "none" elif .dock.backdrop == true then "glassy" else "auto" end)' <(shown_config)
     return
   fi
 
@@ -168,13 +173,13 @@ cmd_background() {
   (( $# == 1 )) || fail "background takes a single value"
   [[ $background =~ ^(auto|glassy|none)$ ]] || fail "background must be auto, glassy, or none"
   commit "$NORMALIZE | .dock.background = \$background | del(.dock.backdrop)" --arg background "$background"
-  sync_glass
+  sync_hyprland
 }
 
 cmd_defaults() {
   (( $# == 0 )) || fail "defaults does not take arguments"
-  commit "$NORMALIZE | .dock = \$defaults[0].dock" --slurpfile defaults "$DEFAULTS_FILE"
-  sync_glass
+  commit_defaults dock "$NORMALIZE | .dock = \$defaults[0].dock" --slurpfile defaults "$DEFAULTS_FILE"
+  sync_hyprland
 }
 
 command="${1:-}"
@@ -184,7 +189,7 @@ case "$command" in
   position) cmd_position "$@" ;;
   visibility) cmd_visibility "$@" ;;
   background) cmd_background "$@" ;;
-  sync-glass) sync_glass || fail "could not change the blur behind the dock" ;;
+  sync-glass) sync_hyprland "$@" || fail "could not sync Hyprland's dock state" ;;
   pinned) cmd_pinned "$@" ;;
   pin) cmd_pin "$@" ;;
   unpin) cmd_unpin "$@" ;;

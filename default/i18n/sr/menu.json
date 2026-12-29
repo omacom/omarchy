@@ -1434,7 +1434,7 @@
     "label": "Искључи gcr агент"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice ефекат"
+    "label": "Omi ефекат"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Хармоничне траке"
@@ -1443,7 +1443,7 @@
     "label": "Ореол помрачења"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Подразумевани глас"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "Диск се откључава само на овом рачунару помоћу TPM безбедносног чипа"
   },
   "setup.default.voice-brain": {
-    "label": "Omavoice мозак"
+    "label": "Omi мозак"
   },
   "setup.default.voice.install": {
     "label": "Инсталирај"
@@ -1687,5 +1687,48 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Иконе радне површине"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Лево"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Десно"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Сакриј"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Агент"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Терминал"
+  },
+  "appearance.sounds": {
+    "label": "Звуци"
+  },
+  "appearance.sounds.startup": {
+    "label": "Покретање",
+    "title": "Звук при покретању"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Укључено"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Искључено"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Више"
   }
 }

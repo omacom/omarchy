@@ -1434,7 +1434,7 @@
     "label": "I-off ang gcr Agent"
   },
   "appearance.voice-effect": {
-    "label": "Epekto ng Omavoice"
+    "label": "Epekto ni Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Mga lasong harmoniko"
@@ -1443,7 +1443,7 @@
     "label": "Halo ng eklipse"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Default na boses"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "Gawing sa computer lang na ito nabubuksan ang disk, gamit ang TPM security chip nito"
   },
   "setup.default.voice-brain": {
-    "label": "Omavoice Brain"
+    "label": "Omi Brain"
   },
   "setup.default.voice.install": {
     "label": "I-install"
@@ -1687,5 +1687,48 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Mga Icon sa Desktop"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Kaliwa"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Kanan"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Itago"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Tunog"
+  },
+  "appearance.sounds.startup": {
+    "label": "Pagsisimula",
+    "title": "Tunog sa Pagsisimula"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Naka-on"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Naka-off"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Higit pa"
   }
 }

@@ -1434,7 +1434,7 @@
     "label": "Slökkva á gcr-umboði"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice-áhrif"
+    "label": "Omi-áhrif"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmónískir borðar"
@@ -1443,7 +1443,7 @@
     "label": "Myrkvabaugur"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Sjálfgefin rödd"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "Láttu diskinn aðeins opnast í þessari tölvu með TPM-öryggisflögu hennar"
   },
   "setup.default.voice-brain": {
-    "label": "Omavoice-heili"
+    "label": "Omi-heili"
   },
   "setup.default.voice.install": {
     "label": "Setja upp"
@@ -1687,5 +1687,48 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Hægri"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Fela"
+  },
+  "appearance.desktop-icons": {
+    "label": "Skjáborðstákn"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Vinstri"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Fulltrúi"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Skjáhermir"
+  },
+  "appearance.sounds": {
+    "label": "Hljóð"
+  },
+  "appearance.sounds.startup": {
+    "label": "Ræsing",
+    "title": "Ræsingarhljóð"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Kveikt"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Slökkt"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Meira"
   }
 }

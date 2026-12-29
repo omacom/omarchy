@@ -1434,7 +1434,7 @@
     "label": "Lülita gcr-agent välja"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice'i efekt"
+    "label": "Omi efekt"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoonilised paelad"
@@ -1443,7 +1443,7 @@
     "label": "Varjutuse halo"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Vaikehääl"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "Seo ketta avamine ainult selle arvutiga TPM-turvakiibi abil"
   },
   "setup.default.voice-brain": {
-    "label": "Omavoice'i aju"
+    "label": "Omi aju"
   },
   "setup.default.voice.install": {
     "label": "Paigalda"
@@ -1687,5 +1687,48 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Töölaua ikoonid"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Vasak"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Paremal"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Peida"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Helid"
+  },
+  "appearance.sounds.startup": {
+    "label": "Käivitus",
+    "title": "Käivitusheli"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Sees"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Väljas"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Veel"
   }
 }

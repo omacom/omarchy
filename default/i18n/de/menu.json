@@ -1434,7 +1434,7 @@
     "label": "gcr-Agent ausschalten"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice-Effekt"
+    "label": "Omi-Effekt"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonische Bänder"
@@ -1443,7 +1443,7 @@
     "label": "Finsternis-Halo"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Standardstimme"
   },
   "setup.default.voice.woman": {
@@ -1460,7 +1460,7 @@
     "description": "Festplatte nur auf diesem Computer über dessen TPM-Sicherheitschip entsperren"
   },
   "setup.default.voice-brain": {
-    "label": "Omavoice-Sprachgehirn"
+    "label": "Omi-Gehirn"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-Tuning",
@@ -1687,5 +1687,48 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Desktop-Symbole"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Links"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Rechts"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Ausblenden"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Töne"
+  },
+  "appearance.sounds.startup": {
+    "label": "Start",
+    "title": "Startton"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Ein"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Aus"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Mehr"
   }
 }
