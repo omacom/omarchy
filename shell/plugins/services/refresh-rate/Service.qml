@@ -1,5 +1,5 @@
 import QtQuick
-import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.UPower
 import "RefreshRateModel.js" as RefreshRateModel
@@ -102,8 +102,6 @@ Item {
     onRunningChanged: if (!running) root.settle()
   }
 
-  // Only power changes apply a rate, so a rate picked in the display panel
-  // holds until the next one.
   onActiveChanged: {
     if (active) refresh()
     else settle()
@@ -114,5 +112,14 @@ Item {
   Connections {
     target: UPower
     function onOnBatteryChanged() { root.refresh() }
+  }
+
+  // Reloads drop the temporary rule. On undock the power change can arrive
+  // before clamshell recovery brings the panel back at its saved mode.
+  Connections {
+    target: Hyprland
+    function onRawEvent(event) {
+      if (event && RefreshRateModel.refreshForEvent(event.name, event.data)) root.refresh()
+    }
   }
 }

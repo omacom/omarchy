@@ -4,7 +4,7 @@
   "name": "Refresh Rate",
   "version": "1.0.0",
   "author": "Omarchy",
-  "description": "Runs the built-in panel at its fastest advertised rate on mains and its slowest on battery.",
+  "description": "Runs the built-in panel fast on mains and at its slowest rate of 60 Hz or more on battery.",
   "kinds": [
     "service"
   ],

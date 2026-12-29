@@ -34,7 +34,11 @@ assertEqual(refresh.ratesFor(null).length, 0, 'refresh rate handles a missing mo
 // A 59.94 and a 60 are one choice, as in the display panel, so a panel offering
 // only those is left alone instead of being flipped between near-equal rates.
 const nearEqual = { name: 'eDP-1', width: 1920, height: 1080, availableModes: ['1920x1080@59.94Hz', '1920x1080@60.00Hz', '1920x1080@48.00Hz'] }
-assertEqual(refresh.ratesFor(nearEqual).join(','), '48.00,60.00', 'refresh rate folds rates that round alike, keeping the faster')
+assertEqual(refresh.ratesFor(nearEqual).join(','), '60.00', 'refresh rate folds rates that round alike, keeping the faster')
+const lowRate = { ...nearEqual, availableModes: ['1920x1080@48.00Hz', '1920x1080@59.94Hz', '1920x1080@120.00Hz'] }
+assertEqual(refresh.targetRate(lowRate, true, 90, 50), '59.94', 'refresh rate uses the display picker floor on battery')
+assertEqual(refresh.targetRate(lowRate, false, 90, 50), '120.00', 'refresh rate still uses the fastest mode on mains')
+assertEqual(refresh.targetRate(nearEqual, true, 90, 50), '', 'refresh rate leaves a panel with only one usable rate alone')
 assertEqual(refresh.targetRate({ ...nearEqual, availableModes: nearEqual.availableModes.slice(0, 2) }, true, 90, 50), '', 'refresh rate declines a panel whose rates are all one choice')
 
 assertEqual(refresh.targetRate(panel, false, 60, 50), '165.02', 'refresh rate runs fast on mains above the threshold')
@@ -81,6 +85,11 @@ assertEqual(
   'refresh rate skips a disabled panel'
 )
 assertEqual(refresh.pendingSpecs(null, false, 80, 50).length, 0, 'refresh rate handles a missing monitor list')
+
+assertEqual(refresh.refreshForEvent('configreloaded', ''), true, 'refresh rate checks again after Hyprland drops a temporary rule')
+assertEqual(refresh.refreshForEvent('monitoradded', 'eDP-1'), true, 'refresh rate checks the panel when it comes back after undocking')
+assertEqual(refresh.refreshForEvent('monitoradded', 'HDMI-A-1'), false, 'refresh rate leaves a manual choice alone when an external display appears')
+assertEqual(refresh.refreshForEvent('workspace', '1'), false, 'refresh rate ignores unrelated events')
 
 // A power change that lands mid-command is queued, not dropped: the remaining
 // specs go first, then the monitors are read again for the new power state.

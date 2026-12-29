@@ -6,6 +6,10 @@ function isInternal(name) {
   return !!name && INTERNAL.test(name)
 }
 
+function refreshForEvent(name, output) {
+  return name === "configreloaded" || (name === "monitoradded" && isInternal(output))
+}
+
 // The rates an output advertises at the resolution it is already using, one
 // per whole rate as the display panel offers them: a 59.94 and a 60 are the
 // same choice, so the faster exact rate stands for both. Restricting to the
@@ -19,7 +23,9 @@ function ratesFor(monitor) {
     var mode = monitor.availableModes[i]
     if (mode.indexOf(prefix) !== 0) continue
     var rate = mode.substring(prefix.length).replace(/Hz$/, "")
+    // Match the Display picker's 60 Hz floor, including 59.94 Hz modes.
     var whole = Math.round(parseFloat(rate))
+    if (!(whole >= 60)) continue
     if (!byWhole[whole] || parseFloat(rate) > parseFloat(byWhole[whole])) byWhole[whole] = rate
   }
   return Object.keys(byWhole)
@@ -88,6 +94,7 @@ function nextStep(active, busy, pendingCount, refreshQueued) {
 if (typeof module !== "undefined") {
   module.exports = {
     isInternal: isInternal,
+    refreshForEvent: refreshForEvent,
     ratesFor: ratesFor,
     targetRate: targetRate,
     needsChange: needsChange,
