@@ -3,6 +3,7 @@ package usage
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -813,20 +814,11 @@ func collectAgy(opts CollectOptions) (map[string]any, error) {
 		return nil, fmt.Errorf("failed to lock agy accounts: %w", err)
 	}
 
-	var accounts []map[string]any
-	var current map[string]any
-	for i, acc := range registered {
+	accounts, current := collectAccounts(registered, func(i int, acc map[string]any) map[string]any {
 		lim := agyCollectLimits(entries[i], agyBin, opts.Force, true)
-		email := Str(lim["accountName"])
-		if email == "" {
-			email = Str(acc["email"])
-		}
-		entry := AccountEntry(acc, lim, Str(lim["tierLabel"]), map[string]any{"email": email})
-		accounts = append(accounts, entry)
-		if entry["active"] == true && current == nil {
-			current = entry
-		}
-	}
+		email := cmp.Or(Str(lim["accountName"]), Str(acc["email"]))
+		return AccountEntry(acc, lim, Str(lim["tierLabel"]), map[string]any{"email": email})
+	})
 
 	ready := seated != nil || stats["hasLocalStats"] == true
 	var limits map[string]any
@@ -880,9 +872,7 @@ func collectAgy(opts CollectOptions) (map[string]any, error) {
 		rec["accountSwitch"] = registered[0]["switch"]
 		rec["accounts"] = accounts
 	}
-	for k, v := range stats {
-		rec[k] = v
-	}
+	mergeInto(rec, stats)
 	return rec, nil
 }
 

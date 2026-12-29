@@ -2,6 +2,7 @@ package usage
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -378,20 +379,19 @@ func grokCollectLimits(home, key string, force bool) map[string]any {
 	}
 
 	if err != nil {
-		if he, ok := err.(*HTTPError); ok {
-			if he.Status == 401 || he.Status == 403 {
-				res["usageStatusText"] = "Sign-in expired"
-				res["authHelpText"] = "xAI refused Grok's saved sign-in. Start Grok, or run `grok login`, to sign in again."
-			} else if he.Status != 0 {
-				res["authHelpText"] = fmt.Sprintf("Grok's usage endpoint returned status %d. Local Grok stats are still shown.", he.Status)
-			} else if he.Transport {
-				res["retryAdvised"] = true
-				res["authHelpText"] = "Couldn't reach Grok's usage endpoint. Retrying shortly. Local Grok stats are still shown."
-			} else {
-				res["authHelpText"] = "Grok's usage endpoint answered without a usable limit. Local Grok stats are still shown."
-			}
-		} else {
-			res["authHelpText"] = "Grok's usage endpoint answered without a usable limit. Local Grok stats are still shown."
+		refused, transport, detail := classifyHTTPError(
+			err,
+			"xAI refused Grok's saved sign-in. Start Grok, or run `grok login`, to sign in again.",
+			"Grok's usage endpoint returned status %d. Local Grok stats are still shown.",
+			"Couldn't reach Grok's usage endpoint. Retrying shortly. Local Grok stats are still shown.",
+			"Grok's usage endpoint answered without a usable limit. Local Grok stats are still shown.",
+		)
+		res["authHelpText"] = detail
+		if refused {
+			res["usageStatusText"] = "Sign-in expired"
+		}
+		if transport {
+			res["retryAdvised"] = true
 		}
 	}
 
@@ -424,25 +424,15 @@ func grokCacheKey(home, fallback string) string {
 
 func collectGrok(opts CollectOptions) map[string]any {
 	registered := RegisteredAccounts("grok")
-	var accounts []map[string]any
-	var current map[string]any
-	for _, acc := range registered {
-		h := Str(acc["home"])
-		if h == "" {
-			h = filepath.Join(homeDir(), ".grok")
-		}
+	accounts, current := collectAccounts(registered, func(_ int, acc map[string]any) map[string]any {
+		h := cmp.Or(Str(acc["home"]), filepath.Join(homeDir(), ".grok"))
 		lim := grokCollectLimits(h, grokCacheKey(h, Str(acc["id"])), opts.Force)
-		email := Str(grokLogin(h)["email"])
 		var extra map[string]any
-		if email != "" {
+		if email := Str(grokLogin(h)["email"]); email != "" {
 			extra = map[string]any{"email": email}
 		}
-		entry := AccountEntry(acc, lim, grokPlan(h), extra)
-		accounts = append(accounts, entry)
-		if entry["active"] == true && current == nil {
-			current = entry
-		}
-	}
+		return AccountEntry(acc, lim, grokPlan(h), extra)
+	})
 
 	var tier, accountName string
 	var limits map[string]any
@@ -500,9 +490,7 @@ func collectGrok(opts CollectOptions) map[string]any {
 	if limits["retryAdvised"] == true {
 		rec["retryAdvised"] = true
 	}
-	for k, v := range stats {
-		rec[k] = v
-	}
+	mergeInto(rec, stats)
 	if len(accounts) > 0 {
 		rec["accountSwitch"] = registered[0]["switch"]
 		rec["accounts"] = accounts
