@@ -89,43 +89,40 @@ real_cli_bin() {
   type -aP "$1" | grep -vFm1 /omarchy/agent-accounts/bin/
 }
 
-ensure_signed_in() {
-  local bin=$1
-  local quoted_bin
-  printf -v quoted_bin '%q' "$bin"
+signed_in() {
+  local bin=$1 codex_status
   case "$agent" in
   claude)
-    login_cmd=(env -u CLAUDE_CONFIG_DIR -u ANTHROPIC_API_KEY "$bin" auth login)
-    hint="env -u CLAUDE_CONFIG_DIR -u ANTHROPIC_API_KEY $quoted_bin auth login"
-    if env -u CLAUDE_CONFIG_DIR -u ANTHROPIC_API_KEY "$bin" auth status --json 2>/dev/null |
-      jq -e '.loggedIn == true and .authMethod != "api_key"' >/dev/null 2>&1; then
-      return 0
-    fi
+    env -u CLAUDE_CONFIG_DIR -u ANTHROPIC_API_KEY "$bin" auth status --json 2>/dev/null |
+      jq -e '.loggedIn == true and .authMethod == "claude.ai"' >/dev/null 2>&1
     ;;
   codex)
-    login_cmd=(env -u CODEX_HOME "$bin" login)
-    hint="env -u CODEX_HOME $quoted_bin login"
-    local codex_status
-    if codex_status=$(env -u CODEX_HOME "$bin" login status 2>&1) && [[ $codex_status == *"Logged in using ChatGPT"* ]]; then
-      return 0
-    fi
+    codex_status=$(env -u CODEX_HOME "$bin" login status 2>&1) && [[ $codex_status == *"Logged in using ChatGPT"* ]]
     ;;
-  agy)
-    login_cmd=("$bin" login)
-    hint="$quoted_bin login"
-    if "$bin" login --status >/dev/null 2>&1; then
-      return 0
-    fi
-    ;;
+  agy) "$bin" login --status >/dev/null 2>&1 ;;
+  esac
+}
+
+ensure_signed_in() {
+  local bin=$1 hint
+  local -a login_cmd
+  signed_in "$bin" && return 0
+
+  case "$agent" in
+  claude) login_cmd=(env -u CLAUDE_CONFIG_DIR -u ANTHROPIC_API_KEY "$bin" auth login) ;;
+  codex) login_cmd=(env -u CODEX_HOME "$bin" login) ;;
+  agy) login_cmd=("$bin" login) ;;
   esac
 
   if [[ -t 0 ]]; then
     echo "Sign in to $display_name..."
     "${login_cmd[@]}"
-  else
-    echo "$display_name is not signed in. Run: $hint" >&2
-    return 1
+    signed_in "$bin" && return 0
   fi
+
+  printf -v hint '%q ' "${login_cmd[@]}"
+  echo "$display_name needs a compatible sign-in for remote control. Run: ${hint% }" >&2
+  return 1
 }
 
 ensure_linger() {

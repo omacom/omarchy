@@ -109,8 +109,8 @@ if [[ ${1:-} == "auth" && ${2:-} == "status" ]]; then
   if [[ ${OMARCHY_TEST_CLAUDE_AUTH:-subscription} == "none" ]]; then
     echo '{"loggedIn":false,"authMethod":"none"}'
     exit 1
-  elif [[ ${OMARCHY_TEST_CLAUDE_AUTH:-subscription} == "api_key" ]]; then
-    echo '{"loggedIn":true,"authMethod":"api_key"}'
+  elif [[ ${OMARCHY_TEST_CLAUDE_AUTH:-subscription} != "subscription" ]]; then
+    printf '{"loggedIn":true,"authMethod":"%s"}\n' "$OMARCHY_TEST_CLAUDE_AUTH"
     exit 0
   fi
   echo '{"loggedIn":true,"authMethod":"claude.ai"}'
@@ -185,6 +185,12 @@ codex_auth_err=$(OMARCHY_TEST_CODEX_AUTH=api_key run_cmd omarchy-install-ai-serv
 [[ ! -f $unit_dir/omarchy-agent-codex.service && ! -f $linger_file ]] ||
   fail "failed Codex auth must not create unit or enable linger"
 pass "non-interactive install rejects API-key-only Claude and Codex auth with real-binary sign-in hints"
+
+! script -qefc "HOME='$test_home' XDG_CONFIG_HOME='$test_home/.config' OMARCHY_PATH='$ROOT' OMARCHY_TEST_LOG='$log_file' OMARCHY_TEST_LINGER_FILE='$linger_file' OMARCHY_TEST_CLAUDE_AUTH=console PATH='$mock_bin:$ROOT/bin:$PATH' '$ROOT/bin/omarchy-install-ai-service' claude" /dev/null >/dev/null 2>&1 ||
+  fail "a successful login command with no claude.ai sign-in must fail install"
+grep -q ' auth login$' "$log_file" || fail "Console auth must prompt for a Claude subscription"
+[[ ! -f $linger_file && ! -f $test_home/.claude.json ]] || fail "ineligible login must stop before workspace trust or linger"
+pass "interactive sign-in must end with a Claude subscription"
 
 # --dir is rejected for non-claude agents.
 ! run_cmd omarchy-install-ai-service --dir "$test_home/other" codex >/dev/null 2>&1 ||
