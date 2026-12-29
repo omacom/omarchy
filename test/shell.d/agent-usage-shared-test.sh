@@ -14,6 +14,8 @@ agent_sandbox
 python3 - <<'PY'
 from agent_usage_fixtures import *
 
+freeze_today()
+
 # ------------------------------------------------------ untrusted values & pi
 
 sandbox()
