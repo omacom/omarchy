@@ -158,6 +158,7 @@ FAKE
 chmod +x "$BUILTIN_IDLE/bin/"* "$BUILTIN_IDLE/fakebin/gh"
 
 HOME="$TEST_HOME" OMARCHY_PATH="$BUILTIN_IDLE" XDG_STATE_HOME="" \
+  XDG_CONFIG_HOME="" XDG_CACHE_HOME="" COPILOT_HOME="" \
   GH_TOKEN="" GITHUB_TOKEN="" COPILOT_QUOTA_TOKEN="" \
   BUILTIN_IDLE="$BUILTIN_IDLE" PATH="$BUILTIN_IDLE/fakebin:$PATH" \
   "$ROOT/bin/omarchy-agent-usage-update" --force copilot claude 2>/dev/null ||

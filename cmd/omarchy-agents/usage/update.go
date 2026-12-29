@@ -316,8 +316,16 @@ func invokeAccountState(args []string, inProcess func([]string) int) {
 		}
 	}
 	if pathBin, err := exec.LookPath("omarchy-agent-account-state"); err == nil {
+		omarchyBin := ""
+		if omarchyPath != "" {
+			omarchyBin = filepath.Clean(filepath.Join(omarchyPath, "bin"))
+			if resolved, err := filepath.EvalSymlinks(omarchyBin); err == nil {
+				omarchyBin = filepath.Clean(resolved)
+			}
+		}
 		isSystemDir := func(d string) bool {
-			return d == "/bin" || d == "/usr/bin" || d == "/usr/share/omarchy/bin"
+			d = filepath.Clean(d)
+			return d == "/bin" || d == "/usr/bin" || (omarchyBin != "" && d == omarchyBin)
 		}
 		isSystem := isSystemDir(filepath.Dir(pathBin))
 		if !isSystem {
