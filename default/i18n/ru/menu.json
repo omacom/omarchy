@@ -1434,7 +1434,7 @@
     "label": "Отключить агент gcr"
   },
   "appearance.voice-effect": {
-    "label": "Эффект Omavoice"
+    "label": "Эффект Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Гармонические ленты"
@@ -1443,7 +1443,7 @@
     "label": "Ореол затмения"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Голос по умолчанию"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "Открывать диск только на этом компьютере с помощью чипа безопасности TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Голосовой мозг Omavoice"
+    "label": "Мозг Omi"
   },
   "setup.default.voice.install": {
     "label": "Установить"
@@ -1721,5 +1721,14 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Выкл"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Ещё"
   }
 }

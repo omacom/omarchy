@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Application</title>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M3 4h26v1h-26zM2 5h1v21h-1zM27 6h1v19h-1zM30 6h1v21h-1zM4 24h23v1h-23zM29 26h1v2h-1zM4 27h25v1h-25z"/>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M3 5h27v1h-27zM3 6h1v21h-1zM28 6h2v20h-2zM8 15h9v1h-9zM8 18h13v1h-13zM8 21h6v1h-6zM4 25h24v2h-24zM28 26h1v1h-1z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M4 6h23v1h-23zM4 7h1v17h-1zM5 12h22v3h-22zM5 15h3v9h-3zM17 15h10v3h-10zM8 16h9v2h-9zM21 18h6v6h-6zM8 19h13v2h-13zM14 21h7v3h-7zM8 22h6v2h-6z"/>
+  <path fill="#000080" stroke="#000080" stroke-width=".06" d="M5 7h22v1h-22zM5 8h18v3h-18zM26 8h1v3h-1zM23 10h3v1h-3z"/>
+  <path fill="#c0c0c0" stroke="#c0c0c0" stroke-width=".06" d="M23 8h3v2h-3zM5 11h22v1h-22z"/>
+</svg>

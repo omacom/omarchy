@@ -88,6 +88,9 @@
   "appearance.theme.choose": {
     "label": "Choose"
   },
+  "appearance.theme.more": {
+    "label": "More"
+  },
   "appearance.theme.install": {
     "label": "Install"
   },
@@ -323,7 +326,7 @@
     "label": "1-Window Ratio Off"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice Effect"
+    "label": "Omi Effect"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonic Ribbons"
@@ -722,6 +725,9 @@
     "label": "Dictation",
     "title": "Default Dictation"
   },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
   "setup.default.dictation.hex": {
     "label": "Hex"
   },
@@ -732,11 +738,11 @@
     "label": "Voxtype"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Default Voice"
   },
   "setup.default.voice-brain": {
-    "label": "Omavoice Brain"
+    "label": "Omi Brain"
   },
   "setup.default.voice.woman": {
     "label": "Woman"
@@ -1412,6 +1418,9 @@
   },
   "remove.ai.desktop.claude": {
     "label": "Claude"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
   },
   "remove.dictation.hex": {
     "label": "Hex"
