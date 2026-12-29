@@ -32,7 +32,7 @@ chmod +x "$TMP_BIN/omarchy-theme-set-browser-policy"
 # has, so the writer cases reach the writer.
 cat > "$TMP_BIN/omarchy-cmd-present" <<'FAKE'
 #!/bin/bash
-[[ $1 == chromium ]]
+[[ $1 == "chromium" ]]
 FAKE
 chmod +x "$TMP_BIN/omarchy-cmd-present"
 
