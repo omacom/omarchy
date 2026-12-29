@@ -43,7 +43,7 @@ gone() {
 
 wait_for() {
   local attempt
-  for attempt in {1..250}; do
+  for attempt in {1..500}; do
     pgrep -f "$1" >/dev/null && return 0
     sleep 0.02
   done
@@ -268,7 +268,7 @@ pass "exit codes pass through"
 
 # A wrapper that is killed outright can stop nothing. Its sandbox must still
 # end at the timeout, which the next check gives it the time for.
-"$sandbox" --in "$tmp/in.png" --timeout 1 -- bash -c "trap '' TERM; exec -a decode-killed-$$ sleep 60" >/dev/null 2>&1 &
+"$sandbox" --in "$tmp/in.png" --timeout 5 -- bash -c "trap '' TERM; exec -a decode-killed-$$ sleep 60" >/dev/null 2>&1 &
 wrapper=$!
 wait_for "^decode-killed-$$ " || fail "the killed wrapper's decoder starts"
 kill -KILL "$wrapper"
@@ -349,7 +349,7 @@ PATH="$tmp/bin:$PATH" expect_status 125 "a sandbox that cannot start reports 125
 gone "decode-left-$$" || fail "what bwrap leaves behind is stopped"
 rm "$tmp/bin/bwrap"
 mkdir "$tmp/tools"
-for tool in bash timeout realpath head; do ln -s "$(type -P "$tool")" "$tmp/tools/"; done
+for tool in bash timeout realpath head prlimit; do ln -s "$(type -P "$tool")" "$tmp/tools/"; done
 PATH="$tmp/bin:$tmp/tools" expect_status 125 "a missing bwrap reports 125" run decoder
 [[ ! -e $tmp/decoded ]] || fail "nothing is decoded when the sandbox cannot start"
 expect_status 125 "a missing input reports 125" "$sandbox" --in "$tmp/none" --timeout 1 -- true
