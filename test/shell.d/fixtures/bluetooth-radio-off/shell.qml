@@ -81,8 +81,6 @@ ShellRoot {
     cli.running = true
   }
 
-  Timer { id: bootDelay; interval: 500; onTriggered: test.adapterReturns() }
-
   Timer {
     interval: 250
     running: true
@@ -99,16 +97,36 @@ ShellRoot {
     check(panel.visible, "widget stays on the bar before rfkill has answered")
   }
 
+  function panelProcess(command) {
+    for (const child of panel.data) {
+      if (child instanceof Process && child.command[0] === command) return child
+    }
+    throw new Error("Missing panel process: " + command)
+  }
+
   function blockedChecks() {
     check(hides === 0, "turning off outside the panel never hides the widget (hid " + hides + " times)")
     check(panel.visible && panel.icon === "󰂲", "blocked radio shows the off icon")
     check(panel.heroStatusText === turnedOffText, "blocked radio reads as turned off, not as no adapter")
+    // Keep the adapter absent until the panel has processed the unblock event.
+    const events = panelProcess("rfkill").stdout
+    events.read.connect(function unblocked() {
+      events.read.disconnect(unblocked)
+      Qt.callLater(test.adapterReturns)
+    })
     panel.toggleBluetooth()
-    runCli("wait-on", function() { bootDelay.start() })
   }
 
   function adapterReturns() {
-    check(panel.visible, "turning on keeps the widget while the controller boots (hid " + hides + " times)")
+    const query = panelProcess("omarchy-bluetooth-power")
+    if (query.running) {
+      query.exited.connect(function settled() {
+        query.exited.disconnect(settled)
+        Qt.callLater(test.adapterReturns)
+      })
+      return
+    }
+    check(panel.visible && hides === 0, "turning on keeps the widget while the controller boots (hid " + hides + " times)")
     BluetoothMock.defaultAdapter = BluetoothMock.adapter
     check(panel.visible && panel.radioEnabled && panel.icon === "󰂯", "returning adapter shows the on widget")
     Qt.callLater(removeAdapter)

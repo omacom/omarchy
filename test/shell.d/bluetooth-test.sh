@@ -843,9 +843,7 @@ case $1 in
     # Unblocking reports a change on the switch while the controller is still
     # booting, before BlueZ has an adapter again.
     echo "idx 0 type 2 op 2 soft 0 hard 0" >>"$BT_TEST_DIR/rfkill-events"
-    echo on >"$BT_TEST_DIR/power-requested"
     ;;
-  wait-on) read -r _ <"$BT_TEST_DIR/power-requested" ;;
   unplug)
     echo none >"$BT_TEST_DIR/rfkill"
     echo "idx 9 type 2 op 1 soft 1 hard 0" >>"$BT_TEST_DIR/rfkill-events"
@@ -880,7 +878,7 @@ chmod +x "$stage/bin/omarchy-bluetooth-power" "$stage/bin/rfkill" "$stage/bin/gd
 ln -s omarchy-bluetooth-power "$stage/bin/omarchy-bluetooth"
 : >"$stage/rfkill-events"
 : >"$stage/bluez-events"
-mkfifo "$stage/query-started" "$stage/query-release" "$stage/power-requested"
+mkfifo "$stage/query-started" "$stage/query-release"
 echo unblocked >"$stage/rfkill"
 
 printf 'en\n' >"$stage/language"
