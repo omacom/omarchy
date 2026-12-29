@@ -2484,6 +2484,13 @@ func TestBootableSnapshotsSkipsDirectoryPin(t *testing.T) {
 	if len(snaps) != 1 || snaps[0].Num != 1 {
 		t.Fatalf("expected only snapshot 1, got %+v", snaps)
 	}
+	keep, err := s.retentionSet()
+	if err != nil {
+		t.Fatalf("retentionSet failed on directory pin: %v", err)
+	}
+	if !keep["live"] || len(keep) != 1 {
+		t.Fatalf("expected retentionSet to keep only live, got %+v", keep)
+	}
 }
 
 func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *testing.T) {
@@ -2507,7 +2514,10 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 		copy(swapPage[4096-10:], "SWAPSPACE2")
 		os.WriteFile(filepath.Join(top, "@/swap/swapfile"), swapPage, 0o600)
 		os.WriteFile(filepath.Join(top, "@/.snapshots/5/omarchy-boot-image"), []byte("live\n"), 0o644)
+		os.MkdirAll(filepath.Join(top, "@/.snapshots/5/snapshot/etc/kernel"), 0o755)
+		os.WriteFile(filepath.Join(top, "@/.snapshots/5/snapshot/etc/kernel/resume.conf"), []byte("resume=UUID=2 resume_offset=111\n"), 0o644)
 		os.WriteFile(filepath.Join(top, "@/.snapshots/5/snapshot/etc/cmdline.d/10-real.conf"), []byte("resume=UUID=2 resume_offset=111\n"), 0o644)
+		os.Symlink("/etc/kernel/resume.conf", filepath.Join(top, "@/.snapshots/5/snapshot/etc/cmdline.d/15-abs.conf"))
 		os.Symlink("/nonexistent/target.conf", filepath.Join(top, "@/.snapshots/5/snapshot/etc/cmdline.d/20-dangling.conf"))
 		os.MkdirAll(filepath.Join(top, "@/.snapshots/5/snapshot/etc/cmdline.d/30-dir.conf"), 0o755)
 
@@ -2546,8 +2556,12 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 							// Copy snapshot dir into staged path for test.
 							src, dst := args[3], args[4]
 							os.MkdirAll(filepath.Join(dst, "etc/cmdline.d"), 0o755)
+							os.MkdirAll(filepath.Join(dst, "etc/kernel"), 0o755)
 							raw, _ := os.ReadFile(filepath.Join(src, "etc/cmdline.d/10-real.conf"))
 							os.WriteFile(filepath.Join(dst, "etc/cmdline.d/10-real.conf"), raw, 0o644)
+							absRaw, _ := os.ReadFile(filepath.Join(src, "etc/kernel/resume.conf"))
+							os.WriteFile(filepath.Join(dst, "etc/kernel/resume.conf"), absRaw, 0o644)
+							os.Symlink("/etc/kernel/resume.conf", filepath.Join(dst, "etc/cmdline.d/15-abs.conf"))
 							os.Symlink("/nonexistent/target.conf", filepath.Join(dst, "etc/cmdline.d/20-dangling.conf"))
 							os.MkdirAll(filepath.Join(dst, "etc/cmdline.d/30-dir.conf"), 0o755)
 							return CmdResult{}
@@ -2588,5 +2602,9 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 	got, err := os.ReadFile(filepath.Join(top, "@restore-20261228120000/etc/cmdline.d/10-real.conf"))
 	if err != nil || !strings.Contains(string(got), "resume_offset=222") {
 		t.Fatalf("real cmdline file was not updated: got=%q err=%v", got, err)
+	}
+	gotAbs, err := os.ReadFile(filepath.Join(top, "@restore-20261228120000/etc/kernel/resume.conf"))
+	if err != nil || !strings.Contains(string(gotAbs), "resume_offset=222") {
+		t.Fatalf("in-snapshot absolute symlink target was not updated: got=%q err=%v", gotAbs, err)
 	}
 }

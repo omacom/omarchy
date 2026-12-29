@@ -338,6 +338,57 @@ func isMissingOrInvalidPathErr(err error) bool {
 	return errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, syscall.ELOOP)
 }
 
+// resolveInRoot resolves relPath strictly inside root (chroot-style symlink
+// resolution) so absolute or escaping symlinks stay inside root.
+func resolveInRoot(root, relPath string) (string, os.FileInfo, error) {
+	const maxHops = 40
+	cur := filepath.Clean("/" + relPath)
+	hops := 0
+	for {
+		parts := strings.Split(strings.TrimPrefix(cur, "/"), "/")
+		built := "/"
+		resolved := true
+		for i, part := range parts {
+			if part == "" || part == "." {
+				continue
+			}
+			next := filepath.Join(built, part)
+			full := filepath.Join(root, next)
+			info, err := os.Lstat(full)
+			if err != nil {
+				return "", nil, err
+			}
+			if info.Mode()&os.ModeSymlink != 0 {
+				hops++
+				if hops > maxHops {
+					return "", nil, syscall.ELOOP
+				}
+				target, err := os.Readlink(full)
+				if err != nil {
+					return "", nil, err
+				}
+				rem := strings.Join(parts[i+1:], "/")
+				if filepath.IsAbs(target) {
+					cur = filepath.Clean(filepath.Join(target, rem))
+				} else {
+					cur = filepath.Clean(filepath.Join(built, target, rem))
+				}
+				resolved = false
+				break
+			}
+			built = next
+			if i == len(parts)-1 {
+				return full, info, nil
+			}
+		}
+		if resolved {
+			full := filepath.Join(root, built)
+			info, err := os.Lstat(full)
+			return full, info, err
+		}
+	}
+}
+
 // inspectCurrentLink validates Store/current/<pkgbase>, distinguishing definitely
 // broken/dangling links (broken=true, err=nil) from transient read/permission errors
 // (err!=nil) so sync never deletes a valid boot image on a read error.
@@ -1587,9 +1638,17 @@ func (s *Syncer) retentionSet() (map[string]bool, error) {
 			continue
 		}
 		pinPath := filepath.Join(snapsDir, e.Name(), "omarchy-boot-image")
+		if info, statErr := os.Stat(pinPath); statErr != nil {
+			if isMissingOrInvalidPathErr(statErr) {
+				continue
+			}
+			return nil, statErr
+		} else if !info.Mode().IsRegular() {
+			continue
+		}
 		raw, err := os.ReadFile(pinPath)
 		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
+			if isMissingOrInvalidPathErr(err) {
 				continue
 			}
 			return nil, err
@@ -2271,8 +2330,10 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 				return err
 			}
 			image = derived
-			// Update staged root's cmdline files in place.
-			var files []string
+			// Update staged root's cmdline files in place, resolving any symlinks
+			// strictly inside stagedPath so absolute links like /etc/kernel/resume.conf
+			// update the snapshot's copy rather than probing or modifying the live root.
+			var relFiles []string
 			cmdlineDir := filepath.Join(stagedPath, "etc/cmdline.d")
 			if dirEntries, err := os.ReadDir(cmdlineDir); err != nil {
 				if !errors.Is(err, os.ErrNotExist) {
@@ -2283,29 +2344,30 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 					if strings.HasPrefix(e.Name(), ".") || !strings.HasSuffix(e.Name(), ".conf") {
 						continue
 					}
-					files = append(files, filepath.Join(cmdlineDir, e.Name()))
+					relFiles = append(relFiles, filepath.Join("etc/cmdline.d", e.Name()))
 				}
 			}
-			kernelCmdline := filepath.Join(stagedPath, "etc/kernel/cmdline")
-			files = append(files, kernelCmdline)
-			for _, f := range files {
-				info, statErr := os.Stat(f)
+			relFiles = append(relFiles, "etc/kernel/cmdline")
+			seenTargets := map[string]bool{}
+			for _, rel := range relFiles {
+				targetPath, info, statErr := resolveInRoot(stagedPath, rel)
 				if statErr != nil {
 					if isMissingOrInvalidPathErr(statErr) {
 						continue
 					}
-					return fmt.Errorf("could not stat staged cmdline %s: %w", f, statErr)
+					return fmt.Errorf("could not stat staged cmdline %s: %w", filepath.Join(stagedPath, rel), statErr)
 				}
-				if !info.Mode().IsRegular() {
+				if !info.Mode().IsRegular() || seenTargets[targetPath] {
 					continue
 				}
-				raw, err := os.ReadFile(f)
+				seenTargets[targetPath] = true
+				raw, err := os.ReadFile(targetPath)
 				if err != nil {
-					return fmt.Errorf("could not read staged cmdline %s: %w", f, err)
+					return fmt.Errorf("could not read staged cmdline %s: %w", targetPath, err)
 				}
 				replaced := resumeOffsetRe.ReplaceAllString(string(raw), "resume_offset="+offset)
-				if _, err := WriteFileAtomicIfChanged(f, []byte(replaced), info.Mode().Perm()); err != nil {
-					return fmt.Errorf("could not update staged cmdline %s: %w", f, err)
+				if _, err := WriteFileAtomicIfChanged(targetPath, []byte(replaced), info.Mode().Perm()); err != nil {
+					return fmt.Errorf("could not update staged cmdline %s: %w", targetPath, err)
 				}
 			}
 		}

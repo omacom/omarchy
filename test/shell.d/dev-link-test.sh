@@ -235,6 +235,13 @@ git -C "$git_work" config --unset status.showUntrackedFiles
 if OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-discarded.err"; then
   fail "omarchy-update-dev reused a dev-link build after its untracked source was removed"
 fi
+# Overwriting a clean-stamped binary with an edited binary must be rejected by the hash in .rev.
+relink_with_go
+printf '#!/bin/bash\necho tampered-edited-build\n' >"$git_work/bin/omarchy-boot-core"
+chmod +x "$git_work/bin/omarchy-boot-core"
+if OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-hash-mismatch.err"; then
+  fail "omarchy-update-dev reused a binary whose hash did not match the clean .rev stamp"
+fi
 pass "omarchy-update-dev refuses to keep stale core when cmd/omarchy-boot is dirty"
 
 # If HEAD changed and build fails with a packaged fallback on PATH+secure_path, drop stale core and warn.

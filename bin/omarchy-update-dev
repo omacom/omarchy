@@ -52,7 +52,8 @@ packaged_core_path() {
 }
 
 tmp_core=""
-trap 'rm -f -- "${tmp_core:-}"' EXIT
+tmp_stamp=""
+trap 'rm -f -- "${tmp_core:-}" "${tmp_stamp:-}"' EXIT
 
 for mod in "$OMARCHY_PATH"/cmd/*/go.mod; do
   [[ -e $mod ]] || continue
@@ -68,17 +69,25 @@ for mod in "$OMARCHY_PATH"/cmd/*/go.mod; do
   fi
 
   if command -v go >/dev/null && (cd "$dir" && CGO_ENABLED=0 go build -trimpath -o "$tmp_core" .); then
+    core_hash=""
+    read -r core_hash _ < <(sha256sum "$tmp_core")
     rm -f -- "$stamp"
     mv -f -- "$tmp_core" "$core"
-    if [[ $tree_clean == 1 ]]; then
-      printf '%s\n' "$tree_rev" >"$stamp"
+    if [[ $tree_clean == 1 && -n $core_hash ]]; then
+      tmp_stamp="$OMARCHY_PATH/bin/.${name}-core.rev.$$"
+      printf '%s %s\n' "$tree_rev" "$core_hash" >"$tmp_stamp"
+      mv -f -- "$tmp_stamp" "$stamp"
     fi
     continue
   fi
   rm -f -- "$tmp_core"
-  if [[ $tree_clean == 1 && -x $core && -n $tree_rev && -f $stamp && $(<"$stamp") == "$tree_rev" ]]; then
-    echo "Warning: couldn't rebuild ${name}-core (requires Go); keeping existing $core matching HEAD:cmd/$name." >&2
-    continue
+  if [[ $tree_clean == 1 && -x $core && -n $tree_rev && -f $stamp ]]; then
+    core_hash=""
+    read -r core_hash _ < <(sha256sum "$core")
+    if [[ -n $core_hash && $(<"$stamp") == "$tree_rev $core_hash" ]]; then
+      echo "Warning: couldn't rebuild ${name}-core (requires Go); keeping existing $core matching HEAD:cmd/$name." >&2
+      continue
+    fi
   fi
   fallback=$(packaged_core_path "$name")
   if [[ -n $fallback ]]; then

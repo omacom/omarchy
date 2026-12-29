@@ -1,8 +1,12 @@
 #!/bin/bash
 
 source "$(dirname -- "${BASH_SOURCE[0]}")/core.sh"
-use_core omarchy-boot
-export OMARCHY_BOOT_CORE="$ROOT/cmd/omarchy-boot/build/omarchy-boot-core"
+if [[ -n ${OMARCHY_BOOT_UNPRIV_REEXEC:-} && -x ${OMARCHY_BOOT_CORE:-} ]]; then
+  export PATH="${OMARCHY_BOOT_CORE%/*}:$ROOT/bin:$PATH"
+else
+  use_core omarchy-boot
+  export OMARCHY_BOOT_CORE="$ROOT/cmd/omarchy-boot/build/omarchy-boot-core"
+fi
 
 # Boot wrappers intentionally ignore OMARCHY_BOOT_CORE and reset PATH when
 # EUID == 0. Re-exec fixture tests unprivileged (or skip if nobody cannot read

@@ -1857,4 +1857,26 @@ func TestConfirmLimineRecoveryWhenEfibootmgrFails(t *testing.T) {
 	if p, _ := wProm.phase(); p != "trial-failed" || !slices.Equal(setOrders, []string{"0002,0001"}) {
 		t.Fatalf("promoted Limine recovery mismatch: phase=%s orders=%v", p, setOrders)
 	}
+
+	// Unmounted/empty efivarfs must NOT mark trial or promoted as trial-failed.
+	wNoEFI, _ := newTestSwitcher(t, r)
+	wNoEFI.stateSet("phase", "trial")
+	wNoEFI.stateSet("loader_entry", "0003")
+	if err := wNoEFI.Confirm(); err == nil {
+		t.Fatal("expected error when efivarfs is empty during trial Confirm")
+	}
+	if p, _ := wNoEFI.phase(); p != "trial" {
+		t.Fatalf("empty efivarfs must keep phase=trial, got %s", p)
+	}
+
+	wNoEFIProm, _ := newTestSwitcher(t, r)
+	wNoEFIProm.stateSet("phase", "promoted")
+	wNoEFIProm.stateSet("loader_entry", "0003")
+	wNoEFIProm.stateSet("trial_boot_id", "old-boot-id")
+	if err := wNoEFIProm.Confirm(); err == nil {
+		t.Fatal("expected error when efivarfs is empty during promoted Confirm")
+	}
+	if p, _ := wNoEFIProm.phase(); p != "promoted" {
+		t.Fatalf("empty efivarfs must keep phase=promoted, got %s", p)
+	}
 }

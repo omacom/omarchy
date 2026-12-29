@@ -516,6 +516,11 @@ func (w *Switcher) bootEntryFor(path string) string {
 	return FindBootEntry(res.Stdout, partuuid, path)
 }
 
+func (w *Switcher) efivarfsReadable() bool {
+	entries, err := os.ReadDir(w.EFIVarsDir)
+	return err == nil && len(entries) > 0
+}
+
 func (w *Switcher) startedBySystemdBoot() bool {
 	return strings.HasPrefix(ReadEFIVarString(w.EFIVarsDir, "LoaderInfo"), "systemd-boot")
 }
@@ -1369,6 +1374,9 @@ func (w *Switcher) Confirm() error {
 
 	switch phase {
 	case "trial":
+		if !w.efivarfsReadable() {
+			return fmt.Errorf("EFI variables unavailable in %s", w.EFIVarsDir)
+		}
 		if !w.startedBySystemdBoot() {
 			if err := w.stateSet("phase", "trial-failed"); err != nil {
 				return err
@@ -1420,6 +1428,9 @@ func (w *Switcher) Confirm() error {
 			if trialBootID == currentBootID {
 				return nil
 			}
+		}
+		if !w.efivarfsReadable() {
+			return fmt.Errorf("EFI variables unavailable in %s", w.EFIVarsDir)
 		}
 		finalStep, err := w.stateGet("final_step")
 		if err != nil {
