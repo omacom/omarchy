@@ -196,6 +196,9 @@ Item {
       if (root.shell && root.shell.summon(summon.id, summon.payload)) return
     }
 
+    var ipc = MenuModel.ipcAction(command)
+    if (ipc && IpcRegistry.call(ipc.target, ipc.method, []).ran) return
+
     Util.execDetached(command)
   }
 

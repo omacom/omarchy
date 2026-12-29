@@ -46,6 +46,15 @@ assertEqual(menu.summonAction("omarchy-shell shell summon omarchy.speedtest && e
 assertEqual(menu.summonAction(`omarchy-shell shell summon omarchy.x "$(id)"`), null, 'menu leaves shell-expanded payloads to bash')
 assertEqual(menu.summonAction("omarchy-theme-set nord"), null, 'menu leaves ordinary actions to bash')
 
+assertDeepEqual(
+  menu.ipcAction("omarchy-shell omarchy.dock apps"),
+  { target: 'omarchy.dock', method: 'apps' },
+  'menu runs a bare zero-argument IPC action in-process'
+)
+assertEqual(menu.ipcAction("omarchy-shell -q omarchy.dock"), null, 'menu leaves flagged omarchy-shell calls to bash')
+assertEqual(menu.ipcAction("omarchy-shell omarchy.dock searchApps google"), null, 'menu leaves IPC calls with arguments to bash')
+assertEqual(menu.ipcAction("omarchy-shell omarchy.dock apps && echo done"), null, 'menu leaves compound IPC commands to bash')
+
 const parsed = menu.parseMenuJsonc(`
 {
   // comment

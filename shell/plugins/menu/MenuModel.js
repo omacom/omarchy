@@ -828,6 +828,11 @@ function summonAction(action) {
   return { id: match[1], payload: match[2] || "{}" }
 }
 
+function ipcAction(action) {
+  var match = /^omarchy-shell ([A-Za-z0-9_][A-Za-z0-9._-]*) ([A-Za-z0-9_][A-Za-z0-9._-]*)$/.exec(String(action || ""))
+  if (!match) return null
+  return { target: match[1], method: match[2] }
+}
 
 // Multi-select requests return stable values, without icons, in option order.
 function dmenuValue(option) {
@@ -914,6 +919,7 @@ function applyTranslations(items, catalog) {
 if (typeof module !== "undefined") {
   module.exports = {
     summonAction: summonAction,
+    ipcAction: ipcAction,
     guardReaders: GUARD_READERS,
     guardScript: guardScript,
     stripJsonc: stripJsonc,
