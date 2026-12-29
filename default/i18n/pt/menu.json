@@ -1434,7 +1434,7 @@
     "label": "Desativar Agente gcr"
   },
   "appearance.voice-effect": {
-    "label": "Efeito Omavoice"
+    "label": "Efeito Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Fitas harmónicas"
@@ -1443,7 +1443,7 @@
     "label": "Halo do eclipse"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Voz predefinida"
   },
   "setup.default.voice.woman": {
@@ -1460,7 +1460,7 @@
     "description": "Fazer com que o disco só abra neste computador, usando o seu chip de segurança TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Cérebro Omavoice"
+    "label": "Cérebro Omi"
   },
   "update.hardware.ram-tuning": {
     "label": "Ajuste de RAM",
@@ -1721,5 +1721,14 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Desligado"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Mais"
   }
 }

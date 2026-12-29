@@ -1434,7 +1434,7 @@
     "label": "Slökkva á gcr-umboði"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice-áhrif"
+    "label": "Omi-áhrif"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmónískir borðar"
@@ -1443,7 +1443,7 @@
     "label": "Myrkvabaugur"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Sjálfgefin rödd"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "Láttu diskinn aðeins opnast í þessari tölvu með TPM-öryggisflögu hennar"
   },
   "setup.default.voice-brain": {
-    "label": "Omavoice-heili"
+    "label": "Omi-heili"
   },
   "setup.default.voice.install": {
     "label": "Setja upp"
@@ -1721,5 +1721,14 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Slökkt"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Meira"
   }
 }
