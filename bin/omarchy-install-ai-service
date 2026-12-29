@@ -111,7 +111,8 @@ ensure_signed_in() {
   codex)
     login_cmd=(env -u CODEX_HOME "$bin" login)
     hint="env -u CODEX_HOME $quoted_bin login"
-    if env -u CODEX_HOME "$bin" login status >/dev/null 2>&1; then
+    local codex_status
+    if codex_status=$(env -u CODEX_HOME "$bin" login status 2>/dev/null) && [[ $codex_status == *"Logged in using ChatGPT"* ]]; then
       return 0
     fi
     ;;
@@ -252,7 +253,7 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-UnsetEnvironment=CODEX_HOME
+UnsetEnvironment=CODEX_HOME OPENAI_API_KEY
 EnvironmentFile=-%E/omarchy/agent-service.env
 ExecStart="$unit_bin" app-server daemon bootstrap --remote-control
 ExecStop=-"$unit_bin" app-server daemon stop

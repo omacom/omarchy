@@ -122,8 +122,15 @@ cat >"$mock_bin/codex" <<'SH'
 #!/bin/bash
 printf 'codex CODEX_HOME=%s %s\n' "${CODEX_HOME:-<unset>}" "$*" >>"$OMARCHY_TEST_LOG"
 if [[ ${1:-} == "login" && ${2:-} == "status" ]]; then
-  [[ ${OMARCHY_TEST_CODEX_AUTH:-1} == "1" ]]
-  exit $?
+  if [[ ${OMARCHY_TEST_CODEX_AUTH:-chatgpt} == "none" ]]; then
+    echo "Not logged in"
+    exit 1
+  elif [[ ${OMARCHY_TEST_CODEX_AUTH:-chatgpt} == "api_key" ]]; then
+    echo "API key configured - ***"
+    exit 0
+  fi
+  echo "Logged in using ChatGPT"
+  exit 0
 elif [[ ${1:-} == "app-server" && ${2:-} == "daemon" && ${3:-} == "disable-remote-control" ]]; then
   [[ ${OMARCHY_TEST_CODEX_DISABLE_FAIL:-0} != "1" ]]
   exit $?
@@ -172,7 +179,12 @@ auth_err=$(OMARCHY_TEST_CLAUDE_AUTH=api_key run_cmd omarchy-install-ai-service c
   fail "API-key-only Claude auth must fail with real-binary sign-in hint" "$auth_err"
 [[ ! -f $unit_dir/omarchy-agent-claude.service && ! -f $linger_file ]] ||
   fail "failed auth must not create unit or enable linger"
-pass "non-interactive install rejects API-key-only Claude auth with real-binary sign-in hint"
+codex_auth_err=$(OMARCHY_TEST_CODEX_AUTH=api_key run_cmd omarchy-install-ai-service codex 2>&1 || true)
+[[ $codex_auth_err == *"env -u CODEX_HOME $mock_bin/codex login"* ]] ||
+  fail "API-key-only Codex auth must fail with real-binary sign-in hint" "$codex_auth_err"
+[[ ! -f $unit_dir/omarchy-agent-codex.service && ! -f $linger_file ]] ||
+  fail "failed Codex auth must not create unit or enable linger"
+pass "non-interactive install rejects API-key-only Claude and Codex auth with real-binary sign-in hints"
 
 # --dir is rejected for non-claude agents.
 ! run_cmd omarchy-install-ai-service --dir "$test_home/other" codex >/dev/null 2>&1 ||
