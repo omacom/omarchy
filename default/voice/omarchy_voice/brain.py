@@ -1609,7 +1609,10 @@ def start_local_model() -> bool:
   """Start the local model if it is set up, and say whether it is on its way. Nothing is ever downloaded."""
   status = voice_model_status()
   recipe = _local_model(status)
-  unit = ((status.get("models") or {}).get(recipe) or {}).get("unit")
+  row = (status.get("models") or {}).get(recipe) or {}
+  if row.get("external"):  # its own server starts it, not Omarchy
+    return False
+  unit = row.get("unit")
   if unit in ("inactive", "failed"):
     _launch_detached(["omarchy-models", "use", "--for-voice", recipe])
   return unit in ("inactive", "activating")
@@ -1646,8 +1649,16 @@ def _end_process_group(proc: subprocess.Popen) -> None:
 
 def agent_ready(agent_id: str) -> bool:
   if agent_id == "local":
-    models = voice_model_status().get("models") or {}
-    return bool(_local_overlay() or any(row.get("kind", "text") == "text" for row in models.values()))
+    status = voice_model_status()
+    models = status.get("models") or {}
+    if _local_overlay():
+      return True
+    # Another that is set up doesn't stand in for one Voice can't start: a paired machine's, or one from a
+    # server Omarchy doesn't run.
+    recipe = _local_model(status)
+    if "/" in recipe or (models.get(recipe) or {}).get("external"):
+      return False
+    return any(row.get("kind", "text") == "text" and not row.get("external") for row in models.values())
   return agent_id in VOICE_AGENTS and shutil.which(agent_id) is not None
 
 
@@ -2959,7 +2970,10 @@ class PreferredVoiceBrain:
   @property
   def answers_here(self) -> bool:
     """Whether the agent runs on a model on this machine, which may hear what came from the screen."""
-    return self.agent == "local" and "/" not in _local_model(voice_model_status())  # host/recipe is elsewhere
+    status = voice_model_status()
+    recipe = _local_model(status)
+    # host/recipe is elsewhere, and where one from a server Omarchy doesn't run sends it is that server's to say.
+    return self.agent == "local" and "/" not in recipe and not ((status.get("models") or {}).get(recipe) or {}).get("external")
 
   @property
   def session(self) -> dict | None:

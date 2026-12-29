@@ -132,6 +132,7 @@ from omarchy_voice.brain import (
   iter_sse_chunks,
   lowest_reasoning_effort,
   resolve_brain,
+  agent_ready,
   start_local_model,
   sanitize_spoken_text,
   try_local_reflex,
@@ -2872,6 +2873,21 @@ echo '{"type":"agent_settled"}'""")
     start.reset_mock()
     assert list(answering.stream_reply("Hello.", [])) == [english("brainWarming")]
     assert start.call_args.args[0][-1] == "glimmer" and start.call_count == 1
+  # One from a server Omarchy doesn't run answers as the default agent, and is never started or said to be on its way.
+  served_status = {"models": {"ext-vllm-chat": {"unit": "inactive", "external": True}, "glimmer": {"unit": "inactive"}}}
+  with patch("omarchy_voice.brain.voice_model_status", return_value=served_status), \
+       patch("omarchy_voice.brain._launch_detached") as start:
+    pin.write_text("ext-vllm-chat")
+    agent_command("omarchy-models", """[[ $3 == ext-vllm-chat ]] && printf '%s\\n' overlay.ts omarchy-local ext-vllm-chat""")
+    assert DefaultAgentBrain("local")._build_command() is not None and agent_ready("local")
+    assert not resolve_brain().answers_here, "nor is what's read off the screen passed on to it"
+    agent_command("omarchy-models", "exit 1")
+    assert not agent_ready("local"), "nor does another model that is set up stand in for it"
+    pin.write_text("spark/glimmer")
+    assert not agent_ready("local"), "or for a paired machine's"
+    pin.write_text("ext-vllm-chat")
+    assert english("brainWarming") not in list(resolve_brain().stream_reply("Hello.", []))
+    assert not any("omarchy-models" in call.args[0] for call in start.call_args_list), start.call_args_list
   pin.unlink()
 
   # A local model that is set up is started, and one that isn't is never downloaded.
