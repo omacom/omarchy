@@ -144,6 +144,19 @@ data="$HOME/user data"
 mkdir -p "$data/applications" "$data/icons/hicolor/512x512/apps"
 echo "TryExec=/opt/other/t3code" >"$data/applications/t3code.desktop"
 touch "$data/icons/hicolor/512x512/apps/t3code.png"
+# Stop a regressed installer before it can install a package or download anything.
+cat >"$tmp_dir/bin/omarchy-pkg-add-curated" <<'SCRIPT'
+#!/bin/bash
+echo install >>"$TEST_LOG"
+exit 1
+SCRIPT
+chmod +x "$tmp_dir/bin/omarchy-pkg-add-curated"
+if XDG_DATA_HOME="$data" "$ROOT/bin/omarchy-install-t3code-app" stable 2>"$tmp_dir/error"; then
+  fail "T3 Code install refuses another installation's launcher"
+fi
+grep -Fq "$data/applications/t3code.desktop" "$tmp_dir/error" && ! grep -qx install "$TEST_LOG" ||
+  fail "T3 Code install reports the conflicting launcher before installing anything"
+pass "T3 Code install keeps another installation's launcher and icons"
 XDG_DATA_HOME="$data" "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
 [[ -f $data/applications/t3code.desktop && -f $data/icons/hicolor/512x512/apps/t3code.png ]] ||
   fail "T3 Code removal keeps another installation's launcher and icon"

@@ -28,6 +28,18 @@ fi
 DESKTOP_FILE="$DATA_HOME/applications/t3code.desktop"
 ICON_DIR="$DATA_HOME/icons/hicolor"
 
+# Only update an existing launcher and its icons in a custom directory if
+# the launcher points at our AppImage. Check before installing anything.
+if [[ $DATA_HOME != "$HOME/.local/share" ]] &&
+  ! { [[ -f $DESKTOP_FILE && ! -L $DESKTOP_FILE ]] && grep -Fxq "TryExec=$APPIMAGE" "$DESKTOP_FILE"; }; then
+  for path in "$DESKTOP_FILE" "$ICON_DIR"/*/apps/t3code.png; do
+    if [[ -e $path || -L $path ]]; then
+      echo "Cannot install T3 Code without replacing $path." >&2
+      exit 1
+    fi
+  done
+fi
+
 # The path goes into the launcher's Exec line and a sed replacement unescaped.
 exec_unsafe='["`$\\|&]'
 if [[ $APPIMAGE =~ $exec_unsafe ]]; then
