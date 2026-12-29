@@ -12,10 +12,16 @@ source "$SHELL_TEST_DIR/boot-core.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
+sync_cmd=("$ROOT/bin/omarchy-boot-sync")
+if (( EUID == 0 )); then
+  # The root wrapper ignores the fixture's core override and PATH.
+  sync_cmd=("$OMARCHY_BOOT_CORE" sync)
+fi
+
 assemble() {
   OMARCHY_BOOT_ESP="$tmp" OMARCHY_BOOT_CMDLINE_ROOT="$tmp/root" \
     OMARCHY_BOOT_CMDLINE_DEFAULTS="$tmp/defaults" \
-    "$ROOT/bin/omarchy-boot-sync" cmdline
+    "${sync_cmd[@]}" cmdline
 }
 
 mkdir -p "$tmp/root/etc/kernel"
