@@ -49,12 +49,8 @@
 --   },
 -- })
 
--- Opt-in macOS-style pointer acceleration curve for one mouse (calibrated to
--- 1000 DPI), so touchpads keep their own settings. Find your mouse's name
--- with: hyprctl devices
--- See "macOS-style mouse acceleration" in the manual for the full curve,
--- how it behaves, and how to revert.
--- hl.device({ name = "your-mouse-name", accel_profile = "custom 0.5 ..." })
+-- For a custom curve on one mouse, see "macOS-style mouse acceleration"
+-- in the Keyboard, Mouse, Trackpad chapter of the manual.
 
 -- Ignore the touchpad's three-finger tap. It is a middle click, which pastes
 -- the last selected text in most apps. Limited to the touchpad, so a mouse's

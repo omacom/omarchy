@@ -55,11 +55,11 @@ hl.device({
 })
 ```
 
-Scoping it to the mouse leaves touchpads and other pointing devices on their own settings. If no device matches the name, Hyprland ignores the block and nothing changes, so this is also harmless on a desktop without a touchpad.
+Scoping it to the mouse leaves touchpads and other pointing devices on their own settings. If nothing changes, check that the name matches the mouse in `hyprctl devices`.
 
-The string is a libinput/Hyprland custom profile: 64 points at a 0.5 counts/ms step, sampled from macOS's pointer acceleration curve on a 1000-DPI Logitech mouse. The resulting gain (output speed divided by input speed) is roughly 0.49x at very slow speeds, 0.75x at 2 counts/ms, 1.15x at 4 counts/ms, 1.48x at 6 counts/ms, 1.99x at 12 counts/ms, and 2.37x at 31.5 counts/ms. Once a custom `accel_profile` is set, `sensitivity` is ignored, so no separate sensitivity value is needed.
+This custom profile uses 64 points spaced 0.5 counts/ms apart, sampled on macOS with a 1000-DPI Logitech mouse. The resulting gain (output speed divided by input speed) is roughly 0.49x at very slow speeds, 0.75x at 2 counts/ms, 1.15x at 4 counts/ms, 1.48x at 6 counts/ms, 1.99x at 12 counts/ms, and 2.37x at 31.5 counts/ms. Once a custom `accel_profile` is set, `sensitivity` is ignored, so no separate sensitivity value is needed.
 
-The curve is calibrated to 1000 DPI. A mouse with a different DPI reports a different number of counts for the same physical speed, so it will feel faster or slower than intended; you may need to adjust the curve points for your mouse, or remove the `hl.device` block and tune `sensitivity` instead. To revert, remove the `hl.device` block, or set `accel_profile = "adaptive"` and `sensitivity = 0`, which are the defaults.
+At a different DPI, the same physical movement produces a different number of counts, so the curve may feel faster or slower. To restore your previous settings, remove the `hl.device` block you added.
 
 ### The compose key
 
