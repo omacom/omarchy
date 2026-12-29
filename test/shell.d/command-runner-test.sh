@@ -28,6 +28,29 @@ printf '%s' "$*"
 STUB
 chmod +x "$QML_FIXTURE_TMP/bin/cr-restart"
 
+cat >"$QML_FIXTURE_TMP/bin/cr-slow" <<'STUB'
+#!/bin/bash
+exit_code="${1:-9}"
+got_term=0
+trap 'got_term=1' TERM
+trap ':' INT HUP
+printf 'stale-out-%s' "$exit_code"
+printf 'stale-err-%s' "$exit_code" >&2
+# Wait for SIGTERM from CommandRunner.cancel() so the process cannot exit
+# prematurely before cancellation even if the QML event loop stalls under load.
+waited=0
+while (( got_term == 0 && waited < 160 )); do
+  sleep 0.05 </dev/null >/dev/null 2>&1 &
+  wait $! 2>/dev/null || true
+  waited=$((waited + 1))
+done
+# Remain alive briefly after SIGTERM so cancel()+run()/trigger() queues behind
+# the exiting process before it terminates non-zero.
+sleep 0.1 </dev/null >/dev/null 2>&1
+exit "$exit_code"
+STUB
+chmod +x "$QML_FIXTURE_TMP/bin/cr-slow"
+
 OMARCHY_QML_TEST_CALLS="$calls_file" \
 OMARCHY_QML_TEST_RESTART_CALLS="$restart_calls_file" \
   run_qml_fixture command-runner "CommandRunner handles stdout, JSON, errors, debounce, cancel, cancel+restart, and re-trigger" Ui Commons

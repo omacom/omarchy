@@ -165,10 +165,7 @@ ShellRoot {
         root.assertTrue(!root.cancelEmitted, "cancelled runner never emitted signals")
         // 8. Cancel slow SIGTERM-trapping process and immediately start a new command
         root.stage = 8
-        cancelRestartRunner.run([
-          "bash", "-c",
-          "trap ':' INT TERM HUP; printf 'stale-out'; printf 'stale-err' >&2; sleep 1.0; exit 9"
-        ])
+        cancelRestartRunner.run(["cr-slow", "9"])
         cancelRestartDelay.start()
       }
     }
@@ -214,10 +211,7 @@ ShellRoot {
         root.assertTrue(cancelRestartRunner.lastStderr === "", "cancel+run discarded stale stderr: " + JSON.stringify(cancelRestartRunner.lastStderr))
         root.assertTrue(cancelRestartRunner.lastExitCode === 0, "cancel+run exitCode is 0")
         root.stage = 9
-        cancelRestartRunner.run([
-          "bash", "-c",
-          "trap ':' INT TERM HUP; printf 'stale-out-2'; printf 'stale-err-2' >&2; sleep 1.0; exit 11"
-        ])
+        cancelRestartRunner.run(["cr-slow", "11"])
         cancelRetriggerDelay.start()
       } else {
         root.assertTrue(output === "fresh-trigger", "cancel+trigger delivered fresh output, got: " + JSON.stringify(output))
