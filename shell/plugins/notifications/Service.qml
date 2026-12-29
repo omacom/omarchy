@@ -28,7 +28,7 @@ Item {
   //
   // A new deck lands on the focused output and stays there until it empties.
   property string deckDisplayName: ""
-  readonly property var displayNames: Quickshell.screens.map(function(screen) { return screen.name })
+  readonly property var displayNames: Util.realScreens(Quickshell.screens).map(function(screen) { return screen.name })
   readonly property string focusedDisplayName: {
     var name = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
     return displayNames.indexOf(name) >= 0 ? name : (displayNames[0] || "")
@@ -1818,7 +1818,7 @@ Item {
   // a fullscreen window unmaps to allow direct scanout.
   Variants {
     id: surfaceVariants
-    model: Quickshell.screens
+    model: Util.realScreens(Quickshell.screens)
 
     PanelWindow {
       id: surface

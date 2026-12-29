@@ -116,7 +116,7 @@ Item {
   }
 
   Variants {
-    model: root.icons.length > 0 ? Quickshell.screens : []
+    model: root.icons.length > 0 ? Util.realScreens(Quickshell.screens) : []
 
     PanelWindow {
       id: panel

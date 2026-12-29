@@ -30,7 +30,7 @@ ShellRoot {
 
   Variants {
     id: covers
-    model: Quickshell.screens
+    model: Util.realScreens(Quickshell.screens)
 
     PanelWindow {
       required property var modelData

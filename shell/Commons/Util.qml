@@ -176,6 +176,21 @@ QtObject {
     return value !== null && typeof value === "object" && !Array.isArray(value)
   }
 
+  // Exclude Qt's empty placeholder screen and Hyprland's synthetic FALLBACK output.
+  function isRealScreen(candidate) {
+    return !!candidate && !!candidate.name && candidate.name !== "FALLBACK"
+      && candidate.width > 0 && candidate.height > 0
+  }
+
+  function realScreens(screens) {
+    var list = screens || []
+    var out = []
+    for (var i = 0; i < list.length; i++) {
+      if (isRealScreen(list[i])) out.push(list[i])
+    }
+    return out
+  }
+
   function canonicalWidgetId(id) {
     return String(id || "")
   }

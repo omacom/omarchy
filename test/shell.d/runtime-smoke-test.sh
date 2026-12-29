@@ -997,3 +997,47 @@ jq -e '.currentAllowed == false and .retainedAllowed == false' \
   fail_with_log "cached plugin facades revoke capabilities removed from the manifest"
 }
 pass "manifest reload revokes cached facade capabilities"
+
+# Removing the sole output leaves Qt with a placeholder screen and Hyprland with
+# a synthetic FALLBACK output. Per-output layer-shell surfaces must stay absent
+# on FALLBACK, log no invalid-screen warning, and return at alpha 1 when the
+# output comes back.
+if hyprctl -j monitors 2>/dev/null | jq -e 'length == 1 and .[0].name == "HEADLESS-1"' >/dev/null 2>&1; then
+  hyprctl output remove HEADLESS-1 >/dev/null
+  fallback_layers=""
+  for _ in {1..40}; do
+    layers_out=$(hyprctl layers 2>/dev/null || true)
+    if [[ $layers_out == *"Monitor FALLBACK:"* ]]; then
+      sleep 0.3
+      fallback_layers=$(hyprctl layers 2>/dev/null || true)
+      break
+    fi
+    sleep 0.05
+  done
+  hyprctl output create headless HEADLESS-1 >/dev/null
+
+  fallback_omarchy=$(awk '/^Monitor FALLBACK:/{in_fb=1; next} /^Monitor /{in_fb=0} in_fb && /namespace: omarchy-/' <<<"$fallback_layers")
+  [[ -n $fallback_layers ]] || fail_with_log "compositor created FALLBACK output when HEADLESS-1 was removed"
+  [[ -z $fallback_omarchy ]] || fail_with_log "zero-output transition created no omarchy layer surfaces on FALLBACK ($fallback_omarchy)"
+
+  restored_ok=0
+  for _ in {1..60}; do
+    layers_out=$(hyprctl layers 2>/dev/null || true)
+    head_layers=$(awk '/^Monitor HEADLESS-1:/{in_h=1; next} /^Monitor /{in_h=0} in_h' <<<"$layers_out")
+    if [[ $head_layers == *"a: 1, namespace: omarchy-background"* ]] &&
+       [[ $head_layers == *"a: 1, namespace: omarchy-bar,"* ]] &&
+       [[ $head_layers == *"a: 1, namespace: omarchy-notifications,"* ]]; then
+      restored_ok=1
+      break
+    fi
+    kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited during zero-output cycle"
+    sleep 0.1
+  done
+  (( restored_ok )) || fail_with_log "layer surfaces return at alpha 1 when HEADLESS-1 comes back"
+
+  if grep -q 'Layershell screen does not correspond to a real screen' "$SCRATCH_LOG"; then
+    grep 'Layershell screen does not correspond to a real screen' "$SCRATCH_LOG" >&2
+    fail_with_log "zero-output transition logs no placeholder layer-shell warnings"
+  fi
+  pass "zero-output transition skips FALLBACK and restores layers cleanly"
+fi

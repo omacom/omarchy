@@ -370,4 +370,47 @@ for (const file of overlayFiles) {
   const namespace = /WlrLayershell\.namespace: "([^"]+)"/.exec(read(file))
   assert(namespace && unanimated.includes(namespace[1]), `${file} is exempt from Hyprland's layer animation`)
 }
+
+// Util.realScreens filters Qt's placeholder screen and Hyprland's FALLBACK
+// output so per-output Variants never bind layer-shell surfaces to them.
+const utilQml = read('shell/Commons/Util.qml')
+const utilIsRealBody = /function isRealScreen\(candidate\) \{([\s\S]*?)\n  \}/.exec(utilQml)[1]
+const utilRealScreensBody = /function realScreens\(screens\) \{([\s\S]*?)\n  \}/.exec(utilQml)[1]
+const utilIsRealScreen = new Function('candidate', utilIsRealBody)
+const utilRealScreens = new Function('screens', 'isRealScreen', utilRealScreensBody)
+const realList = utilRealScreens([placeholder, fallbackOutput, screen, null], utilIsRealScreen)
+assertEqual(realList.length, 1, 'Util.realScreens keeps only real outputs')
+assertEqual(realList[0], screen, 'Util.realScreens preserves the real screen object')
+assertEqual(utilRealScreens([placeholder, fallbackOutput], utilIsRealScreen).length, 0,
+  'Util.realScreens returns empty when only placeholder or FALLBACK outputs exist')
+
+// Lock realScreenCount excludes placeholder and FALLBACK outputs.
+const lockQml = read('shell/plugins/lock/Service.qml')
+const realScreenCountBody = /function realScreenCount\(\) \{([\s\S]*?)\n  \}/.exec(lockQml)[1]
+const lockRealScreenCount = new Function('Quickshell', 'Util', realScreenCountBody)
+assertEqual(
+  lockRealScreenCount(
+    { screens: [placeholder, fallbackOutput, screen] },
+    { realScreens: (list) => utilRealScreens(list, utilIsRealScreen) }
+  ),
+  1,
+  'lock realScreenCount ignores placeholder and FALLBACK outputs'
+)
+
+// ShutdownCover does not wait for placeholder or FALLBACK screens to render.
+const shutdownQml = read('shell/services/ShutdownCover.qml')
+const startFadeBody = /function startFadeIfReady\(\) \{([\s\S]*?)\n  \}/.exec(shutdownQml)[1]
+const startFade = new Function('active', 'fadeStarted', 'Quickshell', 'Util', 'covers', 'fadeIn', 'coverOpacity',
+  `${startFadeBody}; return fadeStarted`)
+let shutdownFaded = false
+const shutdownResult = startFade(
+  true,
+  false,
+  { screens: [placeholder, fallbackOutput, screen] },
+  { realScreens: (list) => utilRealScreens(list, utilIsRealScreen) },
+  { instances: [{ imageReady: true }] },
+  { duration: 400, restart() { shutdownFaded = true } },
+  0
+)
+assert(shutdownResult && shutdownFaded, 'ShutdownCover fades once all real outputs are ready even with placeholder or FALLBACK screens present')
 JS

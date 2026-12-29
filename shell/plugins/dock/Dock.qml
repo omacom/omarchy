@@ -483,7 +483,7 @@ Item {
 
   Variants {
     id: docks
-    model: Quickshell.screens
+    model: Util.realScreens(Quickshell.screens)
 
     delegate: Component {
       DockWindow {
@@ -496,7 +496,7 @@ Item {
   }
 
   Variants {
-    model: Quickshell.screens
+    model: Util.realScreens(Quickshell.screens)
 
     delegate: Component {
       DockMovePreview {

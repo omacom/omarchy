@@ -486,7 +486,7 @@ PanelWindow {
   // Keyboard focus is None: these must catch the pointer without taking focus
   // from the panel when the cursor merely crosses onto their output.
   Variants {
-    model: root.open && !root.yielding ? Quickshell.screens : []
+    model: root.open && !root.yielding ? Util.realScreens(Quickshell.screens) : []
 
     delegate: Component {
       PanelWindow {

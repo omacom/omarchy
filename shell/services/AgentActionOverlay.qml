@@ -50,7 +50,7 @@ Scope {
   }
 
   Variants {
-    model: Quickshell.screens
+    model: Util.realScreens(Quickshell.screens)
 
     delegate: PanelWindow {
       id: surface

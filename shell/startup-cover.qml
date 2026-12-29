@@ -115,7 +115,7 @@ ShellRoot {
   }
 
   Variants {
-    model: Quickshell.screens
+    model: Util.realScreens(Quickshell.screens)
 
     PanelWindow {
       id: cover

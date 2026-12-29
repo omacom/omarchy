@@ -1900,7 +1900,7 @@ Item {
   }
 
   Variants {
-    model: Quickshell.screens
+    model: Util.realScreens(Quickshell.screens)
 
     delegate: Component {
       BarMistPanel {
@@ -1922,7 +1922,7 @@ Item {
 
   Variants {
     id: panels
-    model: Quickshell.screens
+    model: Util.realScreens(Quickshell.screens)
 
     delegate: Component {
       BarPanel {
@@ -1934,7 +1934,7 @@ Item {
   }
 
   Variants {
-    model: Quickshell.screens
+    model: Util.realScreens(Quickshell.screens)
 
     delegate: Component {
       DragGhostPanel {
@@ -1947,7 +1947,7 @@ Item {
   }
 
   Variants {
-    model: Quickshell.screens
+    model: Util.realScreens(Quickshell.screens)
 
     delegate: Component {
       BarMoveGhostPanel {
