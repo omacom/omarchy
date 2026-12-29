@@ -174,7 +174,10 @@ SH
 # INSTALLED names the packages pacman reports as installed.
 cat >"$work/stubs/pacman" <<'SH'
 #!/bin/bash
-[[ $1 == "-Q" && $2 == "--" ]] && grep -Fxq "$3" <<<"${INSTALLED:-}"
+# Like pacman, -Q finds omarchy-dev by the omarchy it provides.
+[[ $1 == "-Q" || $1 == "-Qq" ]] && [[ $2 == "--" ]] || exit 1
+name=$(grep -Fx "$3" <<<"${INSTALLED:-}" || grep -Fx "$3-dev" <<<"${INSTALLED:-}") || exit 1
+echo "$name"
 SH
 chmod +x "$work/stubs/"*
 
@@ -241,6 +244,7 @@ done
 ! INSTALLED=omarchy reinstall_on aarch64-googlebook || fail "a Googlebook on the release packages is refused"
 [[ ! -s $STUB_LOG ]] || fail "the refusal comes before any package change" "$(cat "$STUB_LOG")"
 grep -Fq "omarchy channel set edge" "$work/channel.out" || fail "the refusal names the command to run"
+INSTALLED=omarchy-dev reinstall_on aarch64-googlebook || fail "a Googlebook on edge is not refused" "$(cat "$work/channel.out")"
 INSTALLED=omarchy reinstall_on aarch64-apple || fail "Apple Silicon is not turned away" "$(cat "$work/channel.out")"
 pass "omarchy-reinstall-pkgs protects a Googlebook's boot images"
 

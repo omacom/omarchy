@@ -13,8 +13,9 @@ source "$OMARCHY_PATH/install/helpers/pacman.sh"
 platform=$(omarchy-hw-platform)
 channel=$(omarchy_pacman_default_channel "$platform")
 # A Googlebook needs edge, whose Omarchy packages are the -dev ones. Only
-# omarchy-channel-set swaps those safely under a running session.
-if [[ $platform == "aarch64-googlebook" ]] && omarchy-pkg-present omarchy; then
+# omarchy-channel-set swaps those safely under a running session. pacman -Q also
+# answers for omarchy-dev, which provides omarchy, so compare the name.
+if [[ $platform == "aarch64-googlebook" && $(pacman -Qq -- omarchy 2>/dev/null) == "omarchy" ]]; then
   echo "This Googlebook isn't on the edge channel, the only one with its boot package. Run 'omarchy channel set edge', then try again. Nothing was changed." >&2
   exit 1
 fi
