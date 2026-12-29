@@ -466,6 +466,8 @@ if stripped[:2] == ["device", "show"] and len(stripped) >= 3:
             print("11111111-1111-1111-1111-111111111111" if dev == "wlan0" else "22222222-2222-2222-2222-222222222222")
             raise SystemExit(0)
         if field == "GENERAL.CONNECTION":
+            if os.environ.get("TEST_PROFILE_LOOKUP_FAIL") == "1":
+                raise SystemExit(10)
             print(read_s("wlan1_conn", "LabNet") if dev == "wlan1" else read_s("wifi_conn", "Quattro"))
             raise SystemExit(0)
     def fmt_mac(m):
@@ -782,9 +784,12 @@ echo "--" >"$NET_STATE_DIR/wlan1_conn"
 out=$(TEST_DUAL_WIFI=1 wifi_cli band --json)
 jq -e '.current == "2.4" and .available == ["2.4"]' <<<"$out" >/dev/null ||
   fail "wifi band should read the external link without a saved profile" "$out"
-if TEST_DUAL_WIFI=1 wifi_cli band auto >/dev/null 2>&1; then
-  fail "wifi band should refuse changes without an active profile"
-fi
+for lookup_fail in 0 1; do
+  if out=$(TEST_DUAL_WIFI=1 TEST_PROFILE_LOOKUP_FAIL=$lookup_fail wifi_cli band auto 2>&1); then
+    fail "wifi band should refuse changes without an active profile"
+  fi
+  [[ $out == *"active Wi-Fi connection profile"* ]] || fail "wifi band should explain the missing profile" "$out"
+done
 rm "$NET_STATE_DIR/wlan1_conn"
 echo connected >"$NET_STATE_DIR/wifi_state"
 echo connected >"$NET_STATE_DIR/wlan1_state"
