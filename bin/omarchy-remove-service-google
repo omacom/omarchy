@@ -15,9 +15,11 @@ for app in "Gmail" "Google Calendar" "Google Contacts" "Google Docs" "Google Dri
     in_entry && sub(/^Exec=/, "") { print $1; exit }
   ' "$launcher")
   if [[ $exec_command == "omarchy-launch-webapp" ]]; then
+    [[ ${1:-} != --check ]] || exit 0
     omarchy-webapp-remove "$app"
   fi
 done
+[[ ${1:-} != --check ]] || exit 1
 
 rm -f "$HOME/.local/state/omarchy/google-service-apps"
 
