@@ -44,13 +44,12 @@ fi
 # such as an umlaut, but takes them percent-encoded, in the host name too.
 percent_encode_non_ascii() {
   local LC_ALL=C
-  local i char code encoded=""
+  local i char encoded=""
 
   for (( i = 0; i < ${#1}; i++ )); do
     char=${1:i:1}
     if [[ $char == [![:ascii:]] ]]; then
-      printf -v code '%d' "'$char"
-      printf -v char '%%%02X' "$(( code & 255 ))"
+      printf -v char '%%%02X' "'$char"
     fi
     encoded+=$char
   done
