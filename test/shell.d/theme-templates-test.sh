@@ -241,21 +241,18 @@ icons icons-update >/dev/null
 rm -r "$sets/cloned" "$sets/linked" "$test_tmp/stubs/git"
 pass "updating icon sets pulls only the ones cloned from git"
 
-# Removing the set in use falls back to the default one.
+# Only a successful removal of the active set falls back to the default.
 icons icons-set Mine
-(
-  export HOME="$test_tmp/blocked-icons"
-  mkdir -p "$HOME/.config/omarchy/icons/mine"
-  flock() { :; }
-  rm() { return 1; }
-  omarchy-icons-current() { echo original; }
-  omarchy-notification-send() { :; }
-  omarchy-i18n() { :; }
-  export -f flock rm omarchy-icons-current omarchy-notification-send omarchy-i18n
-  if bash "$ROOT/bin/omarchy-icons-remove" Mine >/dev/null; then exit 1; fi
-  [[ -d $HOME/.config/omarchy/icons/mine ]]
-) || fail "icons remove reports a failed deletion"
-pass "icons remove reports a failed deletion"
+cat >"$test_tmp/stubs/rm" <<'SH'
+#!/bin/bash
+[[ ${*: -1} == "$HOME/.config/omarchy/icons/mine" ]] && exit 1
+exec /usr/bin/rm "$@"
+SH
+chmod +x "$test_tmp/stubs/rm"
+! icons icons-remove Mine >/dev/null || fail "removing an icon set reports a failed deletion"
+rm "$test_tmp/stubs/rm"
+[[ -d $sets/mine && $(icons icons-current --id) == "mine" ]] || fail "a failed removal keeps the current set"
+pass "a failed removal keeps the current set"
 
 icons icons-remove Mine >/dev/null
 [[ ! -d $sets/mine && $(icons icons-current --id) == "papercraft" && -L $apps/omawrite.svg && ! -e $apps/custom-app.svg ]] || fail "removing the icon set in use falls back to the default"
