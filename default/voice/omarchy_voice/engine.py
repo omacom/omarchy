@@ -1060,7 +1060,8 @@ class VoiceEngine:
     self._filler_idx = 0
 
     self.history: list[dict[str, str]] = []
-    self._before_screen: list[dict[str, str]] = []
+    self._before_screen = 0  # how many of these have nothing from the screen in them
+    self._saying: tuple[str, list[str]] | None = None  # what was asked, and the answer so far
     self._screen_at = 0.0  # when something from the screen came into the conversation
     self._stop_event = threading.Event()
     self._turn_lock = threading.Lock()
@@ -1103,13 +1104,18 @@ class VoiceEngine:
       self.brain.take_up(said["tasks"], said["where"])
 
   def _remember(self, user_text: str, reply: str) -> None:
-    self.history = [*self.history, {"role": "user", "content": user_text}, {"role": "assistant", "content": reply}][-MAX_HISTORY_TURNS * 2:]
+    self._saying = None
+    history = [*self.history, {"role": "user", "content": user_text}, {"role": "assistant", "content": reply}]
+    self.history = history[-MAX_HISTORY_TURNS * 2:]
     if not getattr(self.brain, "saw_screen", False):
-      self._before_screen = self.history
-    elif not self._screen_at:
-      self._screen_at = time.time()
+      self._before_screen = len(self.history)
+    else:
+      self._before_screen = max(0, self._before_screen - (len(history) - len(self.history)))
+      self._screen_at = self._screen_at or time.time()
 
   def said(self) -> dict:
+    if self._saying is not None and (reply := "".join(self._saying[1])).strip():  # closed while it spoke, but can be asked about it later
+      self._remember(self._saying[0], reply)
     return {
       "history": self.history, "before_screen": self._before_screen, "screen_at": self._screen_at,
       "tasks": self.worker.tasks() if self.worker is not None else [], "where": self.worker.where if self.worker is not None else "",
@@ -1457,7 +1463,8 @@ class VoiceEngine:
         return
 
       if _wants_new_conversation(language, user_text):
-        self.history, self._before_screen, self._screen_at = [], [], 0.0
+        self.cancel_bg_tasks()  # what still came of them would be of the old one
+        self.history, self._before_screen, self._screen_at = [], 0, 0.0
         if hasattr(self.brain, "start_over"):
           self.brain.start_over()
         self._speak_stream(
@@ -1739,6 +1746,9 @@ class VoiceEngine:
     confirmation_done = threading.Event()
     spoken_parts: list[str] = []
     reply_parts: list[str] = []
+    saying = (user_text, reply_parts)
+    if record_history:
+      self._saying = saying
     worker_done = threading.Event()
     playback_aborted = threading.Event()
     first_clause_arrived = threading.Event()
@@ -1900,8 +1910,8 @@ class VoiceEngine:
 
     full_reply = "".join(reply_parts)
     if not self._is_current_turn(turn_id, turn_cancel) or playback_aborted.is_set():
-      if self._stop_event.is_set() and record_history and full_reply.strip():  # Omi was closed while it spoke, but can be asked about it later
-        self._remember(user_text, full_reply)
+      if not self._stop_event.is_set() and self._saying is saying:
+        self._saying = None
       return
     if not speaks:
       self.overlay.update(active=True, phase="thinking", assistant_text=full_reply)
@@ -2240,8 +2250,9 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
             engine.request_stop()
             return 0
 
-          heard_by = [preference.route, preference.provider, preference.model]
-          engine.take_up(conversation.kept(rdir, heard_by, screen=getattr(brain, "answers_here", False)))
+          answers_here = getattr(brain, "answers_here", False)
+          heard_by = [preference.route, preference.provider, preference.model, answers_here]
+          engine.take_up(conversation.kept(rdir, heard_by, screen=answers_here))
           try:
             engine.run_frames(capture.frames())
           finally:

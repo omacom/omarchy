@@ -15,8 +15,8 @@ def _file(runtime_dir: Path) -> Path:
   return runtime_dir / "conversation.json"
 
 
-def keep(runtime_dir: Path, brain: list[str], said: dict) -> None:
-  """Keep what was said, for the brain that heard it and no other."""
+def keep(runtime_dir: Path, brain: list, said: dict) -> None:
+  """Keep what was said, for the brain that heard it and no other. The first `before_screen` messages have nothing from the screen in them."""
   path = _file(runtime_dir)
   if not said["history"]:
     path.unlink(missing_ok=True)
@@ -27,14 +27,14 @@ def keep(runtime_dir: Path, brain: list[str], said: dict) -> None:
   new.replace(path)
 
 
-def kept(runtime_dir: Path, brain: list[str], screen: bool) -> dict:
+def kept(runtime_dir: Path, brain: list, screen: bool) -> dict:
   """What was said before, with what came from the screen only where that may be used."""
   try:
     said = json.loads(_file(runtime_dir).read_text(encoding="utf-8"))
     if said["brain"] != brain or time.time() - said["at"] > KEPT_SECS:
       return {}
     if said["screen_at"] and not (screen and time.time() - said["screen_at"] < SCREEN_KEPT_SECS):
-      return {"history": said["before_screen"], "before_screen": said["before_screen"], "screen_at": 0, "tasks": [], "where": ""}
+      return {**said, "history": said["history"][:said["before_screen"]], "screen_at": 0}
     return said
   except (OSError, ValueError, KeyError, TypeError):
     return {}

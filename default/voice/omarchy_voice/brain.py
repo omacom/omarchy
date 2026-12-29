@@ -2906,8 +2906,6 @@ class PreferredVoiceBrain:
     self.worker.where = where
 
   def start_over(self) -> None:
-    if self.worker.busy:
-      return  # what comes of the task is from the screen too
     self.worker.stop()
     self.worker.past.clear()
     self._screen_in_history, self._screen_source = False, None

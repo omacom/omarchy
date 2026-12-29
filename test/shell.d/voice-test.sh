@@ -2699,6 +2699,9 @@ talk("First.", "Look.", f"Okay, {new_chat}.", "Fresh.")
 assert heard["Fresh."] == ("", False, ""), heard["Fresh."]
 talk("After.")
 assert heard["After."][0] == "Fresh. Fresh. answered", heard["After."]
+talk(*(f"Old {n}." for n in range(4)), "Look.", *(f"New {n}." for n in range(8)))
+talk("What was old?", later=conversation.SCREEN_KEPT_SECS + 60)
+assert not heard["What was old?"][0], "what the conversation had moved on from came back"
 talk(new_chat)
 assert not (talk_dir / "conversation.json").exists()
 
