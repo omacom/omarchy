@@ -3,6 +3,9 @@ from common import *
 # A saved card is typed in only after the approval, into the shop's fields or its payment company's frame, and told to nobody.
 def typed():
   return agent_browser.ask("typed")
+def tells(told):
+  told = told.replace(f":{shop.server_port}", "") # the port can hold the card's code, as 37373 does
+  return "4242 4242" in told or "42424242" in told or "737" in told
 for page, hosts in (("own", [at]), ("shop", [f"localhost:{shop.server_port}"])):
   for yes in (False, True):
     paid.clear()
@@ -20,7 +23,7 @@ for page, hosts in (("own", [at]), ("shop", [f"localhost:{shop.server_port}"])):
       assert until(lambda: paid)
       assert [v.replace(" ", "").replace("/", "") for v in paid[0]] == ["4242424242424242", "0439", "737"], paid
       told += json.dumps([run("read"), run("controls", "--all")])
-      assert "4242 4242" not in told and "42424242" not in told and "737" not in told, told
+      assert not tells(told), told
     else:
       assert not paid and typed() == 3, "a card was filled in without approval"
 for page, kept, words in (("shop", None, "saved none"), ("two", CARD, "more than one place"), ("srcdoc", CARD, "does not say whose")):
@@ -134,7 +137,7 @@ for kind, amount_ in (("link", "--amount 4838 --currency usd"), ("shop", '"appro
     asked = (tools / "asked").read_text()
     assert not yes or until(lambda: paid)
     assert amount_ in asked and asked.count(" create") == 1 and bool(paid) == yes and ("cancel" in asked) == (not yes), (kind, yes, asked, paid)
-    assert "42424242" not in told and "737" not in told, told
+    assert not tells(told), told
 
 # Ctrl+C while the approved wallet hands over the card stops the order and withdraws the request.
 paid.clear()
