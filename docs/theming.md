@@ -142,7 +142,7 @@ opacity = 0.98
 | `[terminal]` | `opacity` (0 to 1), `blur` and [`font`](#terminals), for all four terminals |
 | `[shell.<section>]` | What [`shell.toml`](#surface-tokens) sets, over the generated values, with `_` for `-` |
 | `[bar]` | `position` (`top`, `bottom`, `left` or `right`), `background` (`opaque`, `glassy` or `none`), and the [widgets](#bar-dock-and-desktop) in `left`, `center_begin`, `center`, `center_end`, `right` and `tray` |
-| `[dock]` | `position`, `background` (`auto`, `glassy` or `none`) and `visibility` (`always`, `first-app`, `hidden` or `off`) |
+| `[dock]` | `position`, `background` (`auto`, `glassy` or `none`) and `visibility` (`always`, `first-app`, `empty-workspace`, `hidden` or `off`) |
 | `[desktop]` | [Icons on the desktop](#bar-dock-and-desktop): `side` (`left`, `right` or `off`), `icons`, `list` for a text listing, and [`widgets`](#desktop-widgets) |
 | `[notifications]`, `[osd]` | `position`: a corner such as `top-left` for notifications, and `top`, `bottom`, `center` or a corner for the volume and brightness display |
 | `[lock]` | The [lock screen](#lock-screen)'s `layout` (`field`, `clock`, `corner` or `splash`), `blur` for its wallpaper, and the field's `position` and [`widgets`](#desktop-widgets) |
