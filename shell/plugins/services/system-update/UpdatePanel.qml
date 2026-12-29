@@ -1360,7 +1360,7 @@ Item {
                   sending: root.sendingReply
                   fontFamily: root.fontFamily
                   onReplySubmitted: function(val) {
-                    root.submitPromptReply(val)
+                    if (root.primaryArmed) root.submitPromptReply(val)
                   }
                 }
 
@@ -1539,7 +1539,7 @@ Item {
                         anchors.fill: parent
                         enabled: modelData.cmd !== ""
                         cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                        onClicked: root.runWarningCommand(modelData.cmd)
+                        onClicked: if (root.primaryArmed) root.runWarningCommand(modelData.cmd)
                       }
                     }
                   }
@@ -1678,6 +1678,7 @@ Item {
                   accent: Commons.Color.accent
                   fontFamily: root.fontFamily
                   onClicked: {
+                    if (!root.primaryArmed) return
                     root.chosenActionIndex = index
                     root.activateActionById(modelData.id)
                   }
