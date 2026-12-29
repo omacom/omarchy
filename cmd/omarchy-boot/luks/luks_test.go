@@ -359,6 +359,7 @@ type fakeLUKS struct {
 	tokens        map[string]LUKSToken
 	tpmVerifyFail bool
 	passFail      bool
+	slotCheckFail bool
 	wipeFailSlot  string
 	autoWipeTPM2  bool
 	pinDirectHelp bool
@@ -611,6 +612,9 @@ func (fl *fakeLUKS) runner() *fakeRunner {
 							return cmdResult{code: 2}
 						}
 						if keySlot != "" {
+							if fl.slotCheckFail {
+								return cmdResult{code: 4}
+							}
 							if fl.slots[keySlot] == stdin {
 								return cmdResult{code: 0}
 							}
@@ -1914,6 +1918,23 @@ func TestTPM2RotateCleansStep2PendingAndPreservesUserSlots(t *testing.T) {
 		}
 		if _, exists := fl.slots["1"]; !exists {
 			t.Fatalf("__rotate must not wipe bare slot 1 when TPM2 is inactive")
+		}
+	})
+
+	t.Run("leftover TPM slot and reused recovery slot", func(t *testing.T) {
+		fl := newFakeLUKS()
+		fl.slots["1"] = "changed-passphrase"
+		fl.slotCheckFail = true
+		fl.slots["2"] = "tpm2-sealed-old-pin"
+		fl.tokens["0"] = LUKSToken{Type: omarchyTPM2TokenType, Keyslots: []string{"2"}}
+		app, _, root := setupTPM2TestApp(t, fl)
+		pending := "DEVICE_UUID=" + fl.uuid + "\nPRE_PIN_SLOTS=2\nPRE_BARE_SLOTS=0\nRECOVERY_IN_PROGRESS=1\nRECOVERY_SLOT=1\n"
+		if err := os.WriteFile(filepath.Join(root, "var/lib/omarchy/tpm2.pending"), []byte(pending), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		app.stdin = strings.NewReader("changed-passphrase\x00")
+		if rc := app.run([]string{"__rotate"}); rc != 0 || fl.slots["1"] != "changed-passphrase" || fl.slots["2"] != "" {
+			t.Fatalf("rotation must keep the new passphrase and retire the old TPM slot (rc=%d)", rc)
 		}
 	})
 
