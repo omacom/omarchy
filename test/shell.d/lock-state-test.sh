@@ -100,7 +100,7 @@ const backgroundQml = fs.readFileSync(path.join(root, 'shell/plugins/background/
 const backgroundMediaQml = fs.readFileSync(path.join(root, 'shell/Ui/BackgroundMedia.qml'), 'utf8')
 const readlinkBlock = serviceQml.match(/Process \{\s*id: readlinkProc[\s\S]*?\n  \}/)[0]
 const streamFinishedBody = readlinkBlock.match(/onStreamFinished: \{([\s\S]*?)\n      \}/)[1]
-const panelForScreenFn = backgroundQml.match(/function panelForScreen\(screen\) \{[\s\S]*?\n  \}/)
+const lockStillForFn = backgroundQml.match(/function lockStillFor\(screen\) \{[\s\S]*?\n  \}/)
 const stillCacheEntryFn = backgroundQml.match(/function stillCacheEntry\(screen, path, signature\) \{[\s\S]*?\n  \}/)
 const stillPendingFn = backgroundQml.match(/function stillPending\(screen, path, signature\) \{[\s\S]*?\n  \}/)
 const desktopStillEntryFn = serviceQml.match(/function desktopStillEntry\(screen\) \{[\s\S]*?\n  \}/)
@@ -180,16 +180,10 @@ const bgCtx = {
   sizeProbe: { running: false },
   sizeQueue: [],
   isVideo: (p) => /\.mp4$/.test(p),
-  backgrounds: {
-    instances: [{
-      screen: dp1,
-      backgroundReady: true,
-      backgroundFailed: false,
-      decodeSize: (p) => p === '/wall/a.webp' ? { width: 3840, height: 2160 } : { width: 0, height: 0 }
-    }]
-  }
+  Image: { Ready: 1, Loading: 2, Error: 3 },
+  lockStills: { instances: [{ modelData: dp1, status: 1, size: { width: 480, height: 270 } }] }
 }
-require('vm').runInNewContext(`${panelForScreenFn[0]}\n${stillCacheEntryFn[0]}\n${stillPendingFn[0]}`, bgCtx)
+require('vm').runInNewContext(`${lockStillForFn[0]}\n${stillCacheEntryFn[0]}\n${stillPendingFn[0]}`, bgCtx)
 
 const lockCtx = {
   videoBackground: false,
@@ -202,13 +196,13 @@ const lockCtx = {
 }
 require('vm').runInNewContext(`${desktopStillEntryFn[0]}\n${desktopStillPendingFn[0]}\n${lockRequestFn[0]}`, lockCtx)
 
-// Output with desktop panel shares desktop's physical size, reloadVersion, and ?v= prefix.
+// Output with a copy kept for the lock shares its size, reloadVersion, and ?v= prefix.
 const reqDp1 = lockCtx.lockWallpaperRequest(dp1, 1920, 1080)
-assertEqual(reqDp1.shared, true, 'output owned by desktop background shares cache even when reloadVersion > 0')
+assertEqual(reqDp1.shared, true, 'the lock shares the copy that the desktop keeps for it, even when reloadVersion > 0')
 assertEqual(reqDp1.version, 1, 'shared request matches desktop reloadVersion')
 assertEqual(reqDp1.versionPrefix, 'v', 'shared request uses desktop ?v= query prefix')
-assertEqual(reqDp1.width, 3840, 'shared request matches desktop physical width')
-assertEqual(reqDp1.height, 2160, 'shared request matches desktop physical height')
+assertEqual(reqDp1.width, 480, 'shared request matches the width of the copy')
+assertEqual(reqDp1.height, 270, 'shared request matches the height of the copy')
 
 // In-place overwrite (signature mismatch) uses disjoint ?lockv= prefix so version 1 never collides with desktop ?v=1.
 lockCtx.backgroundSignature = 'sig-a-overwritten'
@@ -227,36 +221,47 @@ assertEqual(lockCtx.desktopStillEntry(dp1), null, 'animated transition does not 
 assertEqual(lockCtx.desktopStillPending(dp1), false, 'animated transition does not suppress lock preload')
 bgCtx.displayedBackground = '/wall/a.webp'
 
-// Same-path animated switch (e.g. light/dark mode replacing the displayed file): never share stale base cache mid-reveal.
+// The copy is small under the lock's blur, and as large as the screen without it.
+const lockStillSizeFn = backgroundQml.match(/function lockStillSize\(path, screen\) \{[\s\S]*?\n  \}/)[0]
+const lockBlursBody = backgroundQml.match(/readonly property bool lockBlurs: \{([\s\S]*?)\n  \}/)[1]
+const lockStillSize = (shell, full) => {
+  const ctx = { shell, nativeSizes: { '/wall/a.webp': full }, Qt: { size: (width, height) => `${width}x${height}` } }
+  return require('vm').runInNewContext(`${lockStillSizeFn}\nvar lockBlurs = (() => {${lockBlursBody}})()\nlockStillSize('/wall/a.webp', { width: 1920, height: 1080, devicePixelRatio: 2 })`, ctx)
+}
+const photo = { width: 5120, height: 2880 }
+assertEqual(lockStillSize({ shellConfig: {} }, photo), '480x270', 'a blurred lock screen gets a small copy')
+assertEqual(lockStillSize({ shellConfig: { lock: { blur: false } } }, photo), '3840x2160', 'a sharp lock screen gets every pixel of the screen')
+assertEqual(lockStillSize({ lockConfig: {} }, photo), '3840x2160', 'a cloned background, which cannot read the setting, keeps the full size')
+assertEqual(lockStillSize({ shellConfig: { lock: { blur: false } } }, { width: 1280, height: 720 }), '1280x720', 'a smaller picture is not scaled up')
+
+// Same-path animated switch (e.g. light/dark mode replacing the displayed file): never share the stale copy mid-reveal.
 bgCtx.incomingBackground = '/tmp/next.jpg'
-assertEqual(lockCtx.desktopStillEntry(dp1), null, 'same-path animated transition does not claim stale desktop cache while incoming reveal is active')
+assertEqual(lockCtx.desktopStillEntry(dp1), null, 'same-path animated transition does not claim a stale copy while incoming reveal is active')
 bgCtx.incomingBackground = ''
 
-// Unsized desktop panel (0x0 decodeSize, no probe running): preload stays active.
-const origDecodeSize = bgCtx.backgrounds.instances[0].decodeSize
-bgCtx.backgrounds.instances[0].decodeSize = () => ({ width: 0, height: 0 })
-assertEqual(lockCtx.desktopStillEntry(dp1), null, '0x0 desktop decodeSize does not suppress lock preload')
-assertEqual(lockCtx.desktopStillPending(dp1), false, '0x0 without active probe does not defer lock preload')
+// The copy is not made yet and no probe runs: preload stays active.
+const copy = bgCtx.lockStills.instances[0]
+copy.status = 0
+assertEqual(lockCtx.desktopStillEntry(dp1), null, 'a copy without a picture does not suppress lock preload')
+assertEqual(lockCtx.desktopStillPending(dp1), false, 'a copy without a picture and active probe does not defer lock preload')
 
 // Initial startup sizeProbe in flight: stillPending defers duplicate startup decode.
-bgCtx.backgrounds.instances[0].backgroundReady = false
 delete bgCtx.nativeSizes['/wall/a.webp']
 bgCtx.sizeProbe.running = true
-assertEqual(lockCtx.desktopStillEntry(dp1), null, 'stillCacheEntry stays null until decodeSize is non-zero')
+assertEqual(lockCtx.desktopStillEntry(dp1), null, 'stillCacheEntry stays null until the picture is probed')
 assertEqual(lockCtx.desktopStillPending(dp1), true, 'stillPending defers duplicate preload while startup sizeProbe runs')
 bgCtx.sizeProbe.running = false
 bgCtx.nativeSizes['/wall/a.webp'] = { width: 5120, height: 2880, signature: 'sig-a-1' }
-bgCtx.backgrounds.instances[0].backgroundReady = true
-bgCtx.backgrounds.instances[0].decodeSize = origDecodeSize
+copy.status = 1
 
 // Suspended desktop background (e.g. OWE active): preload stays active.
 bgCtx.suspended = true
 assertEqual(lockCtx.desktopStillEntry(dp1), null, 'suspended desktop background does not suppress lock preload')
 bgCtx.suspended = false
 
-// Hotplugged output without a desktop panel yet falls back per-output instead of suppressing preload.
+// Hotplugged output without a copy yet falls back per-output instead of suppressing preload.
 const reqHdmi = lockCtx.lockWallpaperRequest(hdmi1, 1920, 1080)
-assertEqual(reqHdmi.shared, false, 'output without a desktop panel does not suppress preload')
+assertEqual(reqHdmi.shared, false, 'output without a copy does not suppress preload')
 assertEqual(reqHdmi.width, 1920, 'unowned output falls back to logical width')
 
 // Video wallpaper never suppresses preload.
@@ -264,15 +269,15 @@ lockCtx.videoBackground = true
 assertEqual(lockCtx.desktopStillEntry(dp1), null, 'video wallpaper keeps lock poster preload active')
 lockCtx.videoBackground = false
 
-// Desktop still decoding (backgroundReady: false): stillCacheEntry stays null so an active lock
-// never drops a decoded fallback image, while unlocked stillPending avoids duplicate startup decode.
-bgCtx.backgrounds.instances[0].backgroundReady = false
-assertEqual(lockCtx.desktopStillEntry(dp1), null, 'in-flight desktop decode does not switch LockView before ready')
-assertEqual(lockCtx.desktopStillPending(dp1), true, 'unlocked preload defers while desktop base decode is in flight')
+// The copy still decodes: stillCacheEntry stays null so an active lock never drops a decoded
+// fallback image, while unlocked stillPending avoids duplicate startup decode.
+copy.status = 2
+assertEqual(lockCtx.desktopStillEntry(dp1), null, 'a copy that still decodes does not switch LockView before ready')
+assertEqual(lockCtx.desktopStillPending(dp1), true, 'unlocked preload defers while the copy decodes')
 lockCtx.lockRequested = true
-assertEqual(lockCtx.desktopStillPending(dp1), false, 'active lock never defers to an unready desktop decode')
+assertEqual(lockCtx.desktopStillPending(dp1), false, 'active lock never defers to an unready copy')
 lockCtx.lockRequested = false
-bgCtx.backgrounds.instances[0].backgroundReady = true
+copy.status = 1
 
 // First lock observation after desktop loaded earlier bytes (signature mismatch): never share stale desktop cache.
 lockCtx.backgroundSignature = 'sig-a-2'
@@ -288,46 +293,41 @@ lockCtx.backgroundSignature = 'sig-a-1'
 // Theme transition to wallpaper B with its own probed signature resumes cache sharing immediately.
 bgCtx.displayedBackground = '/wall/b.webp'
 bgCtx.nativeSizes['/wall/b.webp'] = { width: 5120, height: 2880, signature: 'sig-b-1' }
-bgCtx.backgrounds.instances[0].decodeSize = (p) => p === '/wall/b.webp' ? { width: 3840, height: 2160 } : { width: 0, height: 0 }
 lockCtx.backgroundPath = '/wall/b.webp'
 lockCtx.backgroundSignature = 'sig-b-1'
 assertEqual(lockCtx.lockWallpaperRequest(dp1, 1920, 1080).shared, true, 'theme transition shares cache once new still signature matches')
 
-// Failed desktop decode must not suppress the unlocked lock preload.
-bgCtx.backgrounds.instances[0].backgroundReady = false
-bgCtx.backgrounds.instances[0].backgroundFailed = true
-assertEqual(lockCtx.desktopStillPending(dp1), false, 'failed desktop decode does not suppress lock preload')
-bgCtx.backgrounds.instances[0].backgroundFailed = false
-bgCtx.backgrounds.instances[0].backgroundReady = true
+// A copy that cannot be read must not suppress the unlocked lock preload.
+copy.status = 3
+assertEqual(lockCtx.desktopStillPending(dp1), false, 'a copy that cannot be read does not suppress lock preload')
+copy.status = 1
 
 // Returning to an overwritten path after switching away bumps desktop reloadVersion so
 // neither desktop nor lock reuses a retained Qt pixmap with stale pixels — but defers
-// the bump while base still shows the outgoing wallpaper so base never flashes transparent.
+// the bump while the outgoing wallpaper is on screen, so that one is not loaded again.
 const sizeProbeBlock = backgroundQml.match(/Process \{\s*id: sizeProbe[\s\S]*?\n  \}/)[0]
 const sizeProbeExited = sizeProbeBlock.match(/onExited: function\(exitCode\) \{([\s\S]*?)\n    \}/)[1]
-const revealAnimBlock = backgroundQml.match(/NumberAnimation \{\s*id: revealAnimation[\s\S]*?\n  \}/)[0]
-const revealFinished = revealAnimBlock.match(/onFinished: \{([\s\S]*?)\n    \}/)[1]
+const finishRevealFn = backgroundQml.match(/function finishReveal\(\) \{[\s\S]*?\n  \}/)[0]
 const probeCtx = {
   path: '/wall/a.webp',
   displayedBackground: '/wall/a.webp',
   currentBackground: '/wall/a.webp',
   incomingBackground: '',
-  finishingTransition: false,
   nativeSizes: {},
   seenPathSignatures: {},
   reloadVersion: 0,
   reloadVersionPending: false,
-  revealProgress: 1,
   sizeQueue: ['/wall/a.webp'],
   sizeProbeOut: { text: '' },
   isVideo: (p) => /\.mp4$/.test(p),
   probeNextSize() {},
-  maybeFinishTransition() {},
-  Qt: { callLater(fn) { fn() } }
+  applyPendingTheme() {},
+  paint() {},
+  pruneNativeSizes() {}
 }
 probeCtx.root = probeCtx
 probeCtx.sizeProbe = probeCtx
-require('vm').runInNewContext(`function runExited(exitCode) {${sizeProbeExited}}\nfunction runRevealFinished() {${revealFinished}}`, probeCtx)
+require('vm').runInNewContext(`function runExited(exitCode) {${sizeProbeExited}}\n${finishRevealFn}`, probeCtx)
 probeCtx.sizeProbeOut.text = '1920 1080\nsig-1\n'
 probeCtx.runExited(0)
 assertEqual(probeCtx.reloadVersion, 0, 'first sizeProbe of A keeps reloadVersion 0')
@@ -336,18 +336,17 @@ probeCtx.sizeProbeOut.text = '1920 1080\nsig-2\n'
 probeCtx.runExited(0)
 assertEqual(probeCtx.reloadVersion, 1, 're-probing overwritten displayed A when idle bumps desktop reloadVersion immediately')
 
-// Probing an updated incoming wallpaper B while base displays outgoing A defers reloadVersion until reveal finishes.
+// Probing an updated incoming wallpaper B while outgoing A is displayed defers reloadVersion until reveal finishes.
 probeCtx.path = '/wall/b.webp'
 probeCtx.displayedBackground = '/wall/a.webp'
 probeCtx.currentBackground = '/wall/b.webp'
 probeCtx.incomingBackground = '/wall/b.webp'
-probeCtx.finishingTransition = false
 probeCtx.seenPathSignatures['/wall/b.webp'] = 'sig-b-old'
 probeCtx.sizeProbeOut.text = '1920 1080\nsig-b-new\n'
 probeCtx.runExited(0)
-assertEqual(probeCtx.reloadVersion, 1, 'probing overwritten incoming B does not bump reloadVersion while base still displays A')
+assertEqual(probeCtx.reloadVersion, 1, 'probing overwritten incoming B does not bump reloadVersion while A is still displayed')
 assertEqual(probeCtx.reloadVersionPending, true, 'probing overwritten incoming B marks reloadVersionPending')
-probeCtx.runRevealFinished()
+probeCtx.finishReveal()
 assertEqual(probeCtx.displayedBackground, '/wall/b.webp', 'reveal finish commits displayedBackground to B')
 assertEqual(probeCtx.reloadVersion, 2, 'reveal finish applies deferred reloadVersion bump for overwritten B')
 assertEqual(probeCtx.reloadVersionPending, false, 'reveal finish clears reloadVersionPending')
@@ -357,34 +356,27 @@ probeCtx.path = '/wall/b.webp'
 probeCtx.displayedBackground = '/wall/b.webp'
 probeCtx.currentBackground = '/wall/b.webp'
 probeCtx.incomingBackground = '/tmp/next.jpg'
-probeCtx.finishingTransition = false
 probeCtx.sizeProbeOut.text = '1920 1080\nsig-b-newer\n'
 probeCtx.runExited(0)
-assertEqual(probeCtx.reloadVersion, 2, 'probing overwritten same-path B mid-reveal keeps base reloadVersion unchanged')
+assertEqual(probeCtx.reloadVersion, 2, 'probing overwritten same-path B mid-reveal keeps reloadVersion unchanged')
 assertEqual(probeCtx.reloadVersionPending, true, 'probing overwritten same-path B mid-reveal defers bump')
-probeCtx.runRevealFinished()
+probeCtx.finishReveal()
 assertEqual(probeCtx.reloadVersion, 3, 'reveal finish applies deferred reloadVersion bump for overwritten same-path B')
 assertEqual(probeCtx.reloadVersionPending, false, 'reveal finish clears reloadVersionPending after same-path reveal')
 
-// Slow sizeProbe finishing after revealAnimation commits (finishingTransition=true) bumps reloadVersion immediately.
-probeCtx.path = '/wall/b.webp'
-probeCtx.displayedBackground = '/wall/b.webp'
-probeCtx.incomingBackground = '/tmp/next.jpg'
-probeCtx.finishingTransition = true
+// Slow sizeProbe finishing after the reveal bumps reloadVersion immediately.
 probeCtx.sizeProbeOut.text = '1920 1080\nsig-b-slow\n'
 probeCtx.runExited(0)
-assertEqual(probeCtx.reloadVersion, 4, 'late sizeProbe during finishingTransition bumps reloadVersion before base decodes')
-assertEqual(probeCtx.reloadVersionPending, false, 'late sizeProbe during finishingTransition clears reloadVersionPending')
-probeCtx.incomingBackground = ''
-probeCtx.finishingTransition = false
+assertEqual(probeCtx.reloadVersion, 4, 'late sizeProbe after the reveal bumps reloadVersion at once')
+assertEqual(probeCtx.reloadVersionPending, false, 'late sizeProbe after the reveal leaves nothing pending')
 
 // The other mode of a theme can have another picture at the path on screen, so a
 // switch looks at that file again.
 const switchCtx = {
   nativeSizes: { '/wall/a.webp': {} }, sizeQueue: [], currentBackground: '/wall/a.webp', displayedBackground: '/wall/a.webp',
-  preparedBackground: '', backgroundVersion: 0, suspended: false, isVideo: () => false, probeNextSize() {}
+  preparedBackground: '', backgroundVersion: 0, reloadVersion: 0, reloadVersionPending: false, suspended: false, painterRunning: false,
+  preparedBackgroundTimer: { stop() {} }, isVideo: () => false, probeNextSize() {}
 }
-for (const name of ['preparedBackgroundTimer', 'revealAnimation', 'revealGraceTimer']) switchCtx[name] = { stop() {} }
 switchCtx.root = switchCtx
 for (const name of ['requestNativeSize', 'transitionBackground'])
   require('vm').runInNewContext(backgroundQml.match(new RegExp(`  function ${name}\\([\\s\\S]*?\\n  \\}`))[0], switchCtx)

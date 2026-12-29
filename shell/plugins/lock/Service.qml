@@ -774,11 +774,11 @@ Item {
     }
   }
 
-  // The desktop background service already decodes and caches still wallpapers
-  // per output at physical screen size. Sharing that cache entry per output
-  // avoids decoding the wallpaper twice at startup and on theme changes, and
-  // avoids holding a second copy in RAM. Video posters, in-place overwrites,
-  // outputs without a desktop panel, and sessions without the background
+  // The desktop background service keeps a copy of a still wallpaper per output,
+  // decoded and cached, and a small one while the lock blurs it: nobody sees more.
+  // Sharing that cache entry avoids decoding the wallpaper again at startup and
+  // on theme changes, and holding a second copy in RAM. Video posters, in-place
+  // overwrites, outputs without a copy, and sessions without the background
   // service keep the hidden preload so suspend-after-lock still draws frame 1.
   readonly property var backgroundService: {
     var _ = root.shell ? root.shell.services : null

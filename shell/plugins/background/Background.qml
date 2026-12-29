@@ -1,12 +1,8 @@
 import Quickshell
 import Quickshell.Io
-import Quickshell.Wayland
 import QtQuick
-import QtQuick.Effects
-import QtQuick.Shapes
 import qs.Commons
 import qs.Commons as Commons
-import qs.Ui
 
 Item {
   id: root
@@ -21,45 +17,203 @@ Item {
   property string currentBackground: ""
   property string displayedBackground: ""
   property string incomingBackground: ""
-  property string oldBackground: ""
   // A theme switch names its next background before it has staged the rest of
-  // the theme, so the incoming frame can decode while that work runs. A large
-  // WebP takes ~130ms to decode at any sourceSize, which the reveal would
-  // otherwise wait out after the transition arrives.
+  // the theme, so the incoming picture can decode while that work runs. The
+  // reveal would otherwise wait that out after the transition arrives.
   property string preparedBackground: ""
   // The prepare and transition calls travel as separate IPC clients, so a
   // prepare can land after its transition. The path it names then must not be
   // decoded again.
   property string lastTransitionPath: ""
-  // Native pixel size per wallpaper path, read from the file header before
-  // the image loads. Decoding at screen size only saves memory for wallpapers
-  // at least as large as the screen: with PreserveAspectCrop Qt scales the
-  // decode up to cover sourceSize, so a smaller wallpaper would cost the
-  // screen's worth of pixels instead of its own.
+  // Native pixel size and file signature per wallpaper path, for the lock
+  // screen's copy and to notice another picture at the same path.
   property var nativeSizes: ({})
   property var seenPathSignatures: ({})
   property var sizeQueue: []
-  property bool finishingTransition: false
   property int backgroundVersion: 0
   property int reloadVersion: 0
   property bool reloadVersionPending: false
-  property int revealStartedVersion: -1
   property int pendingThemeVersion: -1
   property string pendingColorsRaw: ""
   property string pendingShellRaw: ""
-  property real revealProgress: 1
-  readonly property bool ready: {
-    if (isVideo(displayedBackground)) return true
-    if (backgrounds.instances.length === 0) return false
-    for (var panel of backgrounds.instances) {
-      if (!panel.backgroundReady) return false
-    }
-    return true
-  }
+
+  // OWE draws a video, and the painter a still.
+  readonly property bool ready: suspended || painterMissing || isVideo(displayedBackground) || drawnKey === wantedKey
   // An unreadable wallpaper must not hold the boot cover after recovery fails.
-  readonly property bool startupReady: ready || (unreadableBackgroundVersion === backgroundVersion
-    && backgrounds.instances.length > 0
-    && backgrounds.instances.every(panel => panel.backgroundReady || panel.backgroundFailed))
+  readonly property bool startupReady: ready || unreadableBackgroundVersion === backgroundVersion
+
+  // --- The painter ---
+  //
+  // It draws what lies on the desktop: the picture, its transitions and a
+  // theme's [bar] frame. It also hears the clicks there. It is a thread of the
+  // shell with surfaces of its own, because a Qt window as large as the screen
+  // holds several buffers of that size, even for a picture that never changes.
+  // The painter hands the picture to the compositor once and keeps nothing.
+
+  // What the desktop should show. The version changes when the file behind the
+  // same path may have.
+  readonly property string wantedKey: displayedBackground + "\n" + reloadVersion
+  // What is on every screen, and what will be once the painter has answered.
+  property string drawnKey: ""
+  property string askedKey: ""
+  property int painterRequest: 0
+  property int painterEnds: 0
+
+  readonly property string frameLine: {
+    var color = String(Commons.Color.bar.background).slice(1)
+    return "frame " + Style.bar.frame + " " + (color.length === 6 ? "ff" + color : color)
+  }
+
+  property var painter: null
+  property bool painterMissing: false
+  readonly property bool painterRunning: painter !== null && painter.running
+  onPainterRunningChanged: painterRunning ? painterStarted() : painterGone()
+
+  Connections {
+    target: root.painter
+    function onSaid(line) { root.painterSaid(line) }
+  }
+
+  onFrameLineChanged: tell(frameLine)
+  // Its two parts, and the transition that this may end, change one after the
+  // other. Only what they come to counts.
+  onWantedKeyChanged: Qt.callLater(paint)
+  onPreparedBackgroundChanged: {
+    tell(preparedBackground ? "prepare " + preparedBackground : "forget")
+    if (suspended && !preparedBackground) paint()
+  }
+  onSuspendedChanged: {
+    if (suspended) {
+      // No answer to what was asked before counts now.
+      painterRequest += 1
+      painterTimeout.stop()
+      painterDrawn.stop()
+      drawnKey = ""
+      // The picture would lie over OWE's video. What stays is clear, for the
+      // frame and the clicks.
+      tell("hide")
+      // Nobody sees the rest of the transition.
+      if (incomingBackground) finishReveal()
+    }
+    paint()
+  }
+
+  // The painter is a QML module from a package of its own, omarchy-light-wallpaper.
+  // A checkout can run ahead of it. It is not imported above, so that the
+  // desktop then only has no picture, and theme switches still work.
+  function loadPainter() {
+    try {
+      painter = Qt.createQmlObject("import LightWallpaper; Painter {}", root)
+      startPainter()
+    } catch (error) {
+      painterMissing = true
+      console.warn("no wallpaper, omarchy-light-wallpaper does not load")
+    }
+  }
+
+  function startPainter() {
+    painter.running = true
+    if (!painter.running) painterGone()
+  }
+
+  function tell(line) {
+    if (painter) painter.write(line + "\n")
+  }
+
+  function painterStarted() {
+    tell(frameLine)
+    paint()
+  }
+
+  // The desktop must never stay without a wallpaper, so the painter comes back,
+  // at once the first time.
+  function painterGone() {
+    painterTimeout.stop()
+    painterDrawn.stop()
+    drawnKey = ""
+    if (incomingBackground) finishReveal()
+    painterRestart.interval = Math.min(60000, painterEnds * 2000)
+    painterRestart.restart()
+    painterEnds += 1
+    console.warn("the wallpaper's painter ended, starting it again")
+  }
+
+  function paint() {
+    if (!painterRunning || !displayedBackground || isVideo(displayedBackground) || drawnKey === wantedKey) return
+    // A transition that still moves ends with this.
+    if (incomingBackground) return
+    // Ready for the moment the video ends.
+    if (suspended) tell("forget\nprepare " + displayedBackground)
+    else if (askedKey !== wantedKey || !painterTimeout.running) ask("show", displayedBackground)
+  }
+
+  function ask(how, path) {
+    painterRequest += 1
+    askedKey = path + "\n" + reloadVersion
+    var time = how === "reveal" ? Style.duration(840) + " " : ""
+    tell(how + " " + painterRequest + " " + time + path)
+    painterDrawn.stop()
+    painterTimeout.restart()
+  }
+
+  function painterSaid(line) {
+    var words = String(line).split(" ")
+    if (words[0] === "click") {
+      if (words[1] === "right") openThemeSwitcher()
+      else openSelector()
+      return
+    }
+    // An answer to an earlier request says nothing about this one.
+    if (Number(words[1]) !== painterRequest) return
+    if (words[0] === "started") {
+      applyPendingTheme()
+    } else if (words[0] === "ready") {
+      painterTimeout.stop()
+      // With animations off there is no start to wait for.
+      applyPendingTheme()
+      painterDrawn.restart()
+    } else if (words[0] === "failed") {
+      // The wallpaper before this one stays up.
+      painterTimeout.stop()
+      console.warn("wallpaper " + (incomingBackground || displayedBackground) + ": " + words.slice(2).join(" "))
+      // The picture that a transition ends on may be fine.
+      if (incomingBackground) finishReveal()
+      else recoverBackground(displayedBackground)
+    }
+  }
+
+  // The compositor has the picture; a few frames later it is on the screen.
+  Timer {
+    id: painterDrawn
+    interval: 50
+    onTriggered: {
+      root.drawnKey = root.askedKey
+      if (root.incomingBackground) root.finishReveal()
+    }
+  }
+
+  // Even a slow computer reads a very large picture in less.
+  Timer {
+    id: painterTimeout
+    interval: 20000
+    onTriggered: {
+      console.warn("the wallpaper's painter does not answer")
+      root.painter.running = false
+    }
+  }
+
+  Timer {
+    id: painterRestart
+    onTriggered: root.startPainter()
+  }
+
+  // Ends that lie far apart are no reason to wait longer.
+  Timer {
+    interval: 600000
+    repeat: true
+    running: root.painterEnds > 0
+    onTriggered: root.painterEnds = 0
+  }
 
   function isVideo(path) {
     return Util.isVideoPath(path)
@@ -69,52 +223,78 @@ Item {
     return Util.fileUrl(path)
   }
 
-  function panelForScreen(screen) {
-    if (!screen) return null
-    for (var panel of backgrounds.instances) {
-      if (panel.screen && (panel.screen === screen || panel.screen.name === screen.name)) return panel
+  // The lock screen blurs the wallpaper until no detail is left, so it needs only
+  // a small copy, or one for the whole screen when its blur is off. This one
+  // stays decoded, and the lock finds it in Qt's cache.
+  Variants {
+    id: lockStills
+    model: Quickshell.screens
+
+    Image {
+      required property var modelData
+      readonly property string path: !root.suspended && !root.isVideo(root.displayedBackground) ? root.displayedBackground : ""
+      readonly property size size: root.lockStillSize(path, modelData)
+
+      visible: false
+      // The lock asks for the same address, which is what the cache goes by.
+      source: size.width > 0 ? root.imageUrl(path) + (root.reloadVersion ? "?v=" + root.reloadVersion : "") : ""
+      sourceSize: size
+      fillMode: Image.PreserveAspectCrop
+      asynchronous: true
+      cache: true
+    }
+  }
+
+  // A clone of this plugin cannot read the lock's settings, so it does not count
+  // on the blur.
+  readonly property bool lockBlurs: {
+    var config = shell && shell.shellConfig
+    return !!config && !(config.lock && config.lock.blur === false)
+  }
+
+  function lockStillSize(path, screen) {
+    var full = nativeSizes[path]
+    if (!path || !screen || full === undefined) return Qt.size(0, 0)
+    var scale = lockBlurs ? 1 / 4 : screen.devicePixelRatio
+    var width = Math.ceil(screen.width * scale)
+    var height = Math.ceil(screen.height * scale)
+    if (full.width > 0 && (full.width < width || full.height < height)) return Qt.size(full.width, full.height)
+    return Qt.size(width, height)
+  }
+
+  function lockStillFor(screen) {
+    for (var still of lockStills.instances) {
+      if (still.modelData === screen || still.modelData.name === screen.name) return still
     }
     return null
   }
 
-  // Returns the desktop background's QQuickPixmapCache descriptor for a still
-  // wallpaper on screen once that panel's decoded image is ready, or null when
-  // another renderer (video), an in-flight transition or decode, an unsized or
-  // missing panel, or a newer on-disk file signature means the desktop cache
-  // cannot satisfy the request yet.
+  // Returns the pixmap cache descriptor of the copy that is kept for the lock
+  // screen once it is decoded, or null when another renderer (video), an
+  // in-flight transition or decode, a missing copy, or a newer on-disk file
+  // signature means the cache cannot satisfy the request yet.
   function stillCacheEntry(screen, path, signature) {
     if (!screen || !path || !signature || suspended || isVideo(path)) return null
     if (displayedBackground !== path || incomingBackground) return null
     var meta = nativeSizes[path]
     if (!meta || !meta.signature || meta.signature !== signature) return null
-    var panel = panelForScreen(screen)
-    if (!panel || !panel.backgroundReady) return null
-    var size = panel.decodeSize(path)
-    if (size.width <= 0 || size.height <= 0) return null
-    return {
-      version: reloadVersion,
-      width: size.width,
-      height: size.height,
-      ready: true
-    }
+    var still = lockStillFor(screen)
+    if (!still || still.status !== Image.Ready) return null
+    return { version: reloadVersion, width: still.size.width, height: still.size.height, ready: true }
   }
 
-  // True while this screen's desktop panel is actively resolving, probing, or
-  // decoding path on its own base image (not during an animated reveal of a
-  // different wallpaper). Lets the unlocked lock-service preload wait for the
-  // desktop's in-flight decode instead of firing a duplicate startup decode.
+  // True while this screen's copy of path is being resolved, probed, or decoded.
+  // Lets the unlocked lock-service preload wait for it instead of firing a
+  // duplicate startup decode.
   function stillPending(screen, path, signature) {
     if (!screen || !path || suspended || isVideo(path)) return false
-    if (displayedBackground !== "" && displayedBackground !== path) return false
-    var panel = panelForScreen(screen)
-    if (!panel) return false
     if (displayedBackground === "") return readlinkProc.running
-    if (panel.backgroundReady || panel.backgroundFailed) return false
+    if (displayedBackground !== path) return false
     var meta = nativeSizes[path]
     if (meta === undefined) return sizeProbe.running || sizeQueue.indexOf(path) !== -1
-    if (signature && (!meta.signature || meta.signature !== signature)) return false
-    var size = panel.decodeSize(path)
-    return size.width > 0 && size.height > 0
+    if (signature && meta.signature !== signature) return false
+    var still = lockStillFor(screen)
+    return !!still && still.status === Image.Loading
   }
 
   function refreshBackground() {
@@ -162,20 +342,15 @@ Item {
   function transitionBackground(fromPath, path, finalPath, instant, force) {
     path = String(path || "").trim()
     finalPath = String(finalPath || path).trim()
-    fromPath = String(fromPath || "").trim()
     if (!path || (!force && finalPath === currentBackground)) return
     if (path !== preparedBackground) preparedBackground = ""
     preparedBackgroundTimer.stop()
     lastTransitionPath = path
-    // The incoming frame gates the reveal, so its size is read first.
-    requestNativeSize(path)
-    requestNativeSize(fromPath || displayedBackground)
     // The next theme, or its other mode, can have another picture at this path.
     requestNativeSize(finalPath, true)
     currentBackground = finalPath
     backgroundVersion += 1
     failedBackground = ""
-    revealStartedVersion = -1
 
     // OWE draws a video background and fades the last still into it. That
     // still stays on screen until OWE has the first frame and suspends this
@@ -183,14 +358,9 @@ Item {
     // running reveal finishes on its incoming still, which OWE fades from.
     if (!instant && !root.suspended && displayedBackground && isVideo(path) && !isVideo(displayedBackground)) return
 
-    revealAnimation.stop()
-    revealGraceTimer.stop()
-    finishingTransition = false
-
-    // Video frames are not fed through the image-only reveal stack. Switching
-    // instantly also avoids decoding two full videos during a transition.
-    if (instant || !displayedBackground || isVideo(path) || isVideo(displayedBackground)) {
-      oldBackground = ""
+    // Only a still is revealed, and only over a still. Nobody sees one behind a
+    // video.
+    if (instant || suspended || !painterRunning || !displayedBackground || isVideo(path) || isVideo(displayedBackground)) {
       incomingBackground = ""
       preparedBackground = ""
       displayedBackground = finalPath
@@ -198,13 +368,11 @@ Item {
         reloadVersion += 1
         reloadVersionPending = false
       }
-      revealProgress = 1
       return
     }
 
-    oldBackground = fromPath || displayedBackground
     incomingBackground = path
-    revealProgress = 0
+    ask("reveal", path)
   }
 
   function setPendingTheme(colorsB64, shellB64) {
@@ -232,58 +400,31 @@ Item {
   function transitionBackgroundWithTheme(fromPath, path, finalPath, colorsB64, shellB64) {
     transitionBackground(fromPath, path, finalPath, false, true)
     setPendingTheme(colorsB64, shellB64)
-    if (!incomingBackground || revealProgress >= 1) applyPendingTheme()
+    if (!incomingBackground) applyPendingTheme()
   }
 
-  // Every screen slides together, so the reveal waits until each one has
-  // decoded its incoming frame. A screen that cannot decode in time, or at
-  // all, does not hold the others past a short grace; it joins the running
-  // reveal once its frame is ready.
-  function startReveal(panel) {
-    if (!incomingBackground) return
-    if (revealStartedVersion === backgroundVersion) {
-      panel.maskReady = true
-      return
-    }
-    for (var other of backgrounds.instances) {
-      if (!other.incomingReady()) {
-        revealGraceTimer.start()
-        return
-      }
-    }
-    beginReveal()
-  }
-
-  function beginReveal() {
-    if (!incomingBackground || revealStartedVersion === backgroundVersion) return
-    revealGraceTimer.stop()
-    revealStartedVersion = backgroundVersion
-    for (var panel of backgrounds.instances) {
-      if (panel.incomingReady()) panel.maskReady = true
+  function finishReveal() {
+    // After a video was chosen during the reveal, the incoming still stays
+    // until OWE takes the background.
+    var shown = currentBackground && !isVideo(currentBackground) ? currentBackground : incomingBackground
+    incomingBackground = ""
+    preparedBackground = ""
+    displayedBackground = shown
+    if (reloadVersionPending) {
+      reloadVersion += 1
+      reloadVersionPending = false
     }
     applyPendingTheme()
-    revealAnimation.restart()
-  }
-
-  // The incoming frame stays over the base until the base has drawn the new
-  // background on every screen. Ending it when the first screen is ready
-  // left a larger screen, still decoding, black for a moment.
-  function maybeFinishTransition() {
-    if (!finishingTransition || !ready) return
-    incomingBackground = ""
-    oldBackground = ""
-    preparedBackground = ""
-    finishingTransition = false
+    // The next theme can have the same wallpaper, which changes nothing here,
+    // but the painter still shows the snapshot.
+    paint()
     pruneNativeSizes()
   }
-
-  onReadyChanged: maybeFinishTransition()
 
   function prepareBackground(path) {
     path = String(path || "").trim()
     // Only a still that is not already on screen is worth decoding ahead.
     if (!path || isVideo(path) || path === lastTransitionPath || path === displayedBackground) return
-    requestNativeSize(path)
     preparedBackground = path
     preparedBackgroundTimer.restart()
   }
@@ -305,11 +446,10 @@ Item {
     sizeProbe.running = true
   }
 
-  // Each theme switch names fresh snapshot paths, so keep only the sizes of
-  // the wallpapers still in play.
+  // Keep only the size of the wallpaper on screen, and of the one that comes.
   function pruneNativeSizes() {
     var kept = {}
-    var paths = [displayedBackground, incomingBackground, oldBackground, preparedBackground]
+    var paths = [displayedBackground, currentBackground]
     for (var i = 0; i < paths.length; i++) {
       if (paths[i] && nativeSizes[paths[i]] !== undefined) kept[paths[i]] = nativeSizes[paths[i]]
     }
@@ -387,9 +527,9 @@ Item {
         var prevSig = root.seenPathSignatures[path]
         if (prevSig !== undefined && prevSig !== probedSig) {
           // Probing an incoming or prepared wallpaper must not bump reloadVersion
-          // while base still shows the outgoing still, or base clears to
-          // transparent mid-transition. Apply the bump when base switches.
-          if ((root.incomingBackground && !root.finishingTransition) || path !== root.displayedBackground) {
+          // before displayedBackground switches: it would ask for the outgoing
+          // still again. Apply the bump with the switch.
+          if (root.incomingBackground || path !== root.displayedBackground) {
             root.reloadVersionPending = true
           } else {
             root.reloadVersion += 1
@@ -474,264 +614,14 @@ Item {
   }
 
   Timer {
-    id: revealGraceTimer
-    interval: 250
-    repeat: false
-    onTriggered: root.beginReveal()
-  }
-
-  Timer {
     id: pendingThemeFallbackTimer
     interval: 300
     repeat: false
     onTriggered: root.applyPendingTheme()
   }
 
-  NumberAnimation {
-    id: revealAnimation
-    target: root
-    property: "revealProgress"
-    from: 0
-    to: 1
-    duration: Style.duration(840)
-    easing.type: Easing.OutCubic
-    onFinished: {
-      if (root.incomingBackground) {
-        // After a video was chosen during the reveal, the incoming still
-        // stays until OWE takes the background.
-        root.displayedBackground = root.currentBackground && !root.isVideo(root.currentBackground)
-          ? root.currentBackground : root.incomingBackground
-        if (root.reloadVersionPending) {
-          root.reloadVersion += 1
-          root.reloadVersionPending = false
-        }
-        root.finishingTransition = true
-      }
-      root.revealProgress = 1
-      // A base already holding the new background stays ready, so no
-      // change of ready would end the transition.
-      Qt.callLater(root.maybeFinishTransition)
-    }
-  }
-
-  Component.onCompleted: refreshBackground()
-
-  Variants {
-    id: backgrounds
-    model: Quickshell.screens
-
-    PanelWindow {
-      id: panel
-      required property var modelData
-
-      screen: modelData
-      visible: !root.suspended
-      anchors { top: true; bottom: true; left: true; right: true }
-
-      color: "transparent"
-      // Keep render updates enabled. The background layer has been observed to
-      // lose its committed buffer while parked with updatesEnabled=false,
-      // leaving a black desktop until omarchy-shell is restarted. A still
-      // wallpaper costs nothing to keep enabled. OWE manages video layers.
-      updatesEnabled: true
-
-      property bool maskReady: false
-      // A function, not a binding: onStatusChanged can run before a binding
-      // on the same status has caught up.
-      function incomingReady() {
-        return root.incomingBackground !== "" && incomingFrame.status === Image.Ready
-      }
-      property int readyFrames: 0
-      readonly property bool backgroundReady: base.ready && readyFrames >= 2
-      readonly property bool backgroundFailed: base.failed
-
-      FrameAnimation {
-        running: base.ready && panel.readyFrames < 2
-        onTriggered: panel.readyFrames += 1
-      }
-
-      // Decode the wallpaper at the size this screen can show, not the size
-      // it was shipped at. With PreserveAspectCrop Qt takes sourceSize as the
-      // area to cover, so this is the smallest decode that still fills the
-      // screen. Stock wallpapers go up to 10456x3455 (144 MB as RGBA); a
-      // 1080p laptop paid all of that for the 8 MB it can display, and paid
-      // it up to three times over during a transition. The images wait for
-      // the window's size and the wallpaper's native size so nothing is ever
-      // decoded at native size first, and a wallpaper smaller than the screen
-      // is decoded at its own size rather than scaled up to cover the screen.
-      readonly property real effectiveWidth: width > 0 ? width : (modelData && modelData.width > 0 ? modelData.width : 0)
-      readonly property real effectiveHeight: height > 0 ? height : (modelData && modelData.height > 0 ? modelData.height : 0)
-      readonly property real effectiveDpr: (screen && screen.devicePixelRatio > 0) ? screen.devicePixelRatio : (modelData && modelData.devicePixelRatio > 0 ? modelData.devicePixelRatio : 1)
-      readonly property bool sized: effectiveWidth > 0 && effectiveHeight > 0
-      readonly property int decodeWidth: sized ? Math.ceil(effectiveWidth * effectiveDpr) : 0
-      readonly property int decodeHeight: sized ? Math.ceil(effectiveHeight * effectiveDpr) : 0
-
-      function decodeSize(path) {
-        if (!sized || !path) return Qt.size(0, 0)
-        var native = root.nativeSizes[path]
-        if (native === undefined) return Qt.size(0, 0)
-        if (native.width > 0 && (native.width < decodeWidth || native.height < decodeHeight)) return Qt.size(native.width, native.height)
-        return Qt.size(decodeWidth, decodeHeight)
-      }
-
-      function maybeStartReveal() {
-        if (!incomingReady() || root.revealProgress >= 1 || maskReady) return
-        Qt.callLater(function() {
-          if (!incomingReady() || root.revealProgress >= 1 || maskReady) return
-          root.startReveal(panel)
-        })
-      }
-
-      WlrLayershell.namespace: "omarchy-background"
-      WlrLayershell.layer: WlrLayer.Background
-      WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-      exclusionMode: ExclusionMode.Ignore
-
-      // OWE owns video backgrounds. This layer draws stills, and stays empty
-      // behind a video so OWE's own layer shows through.
-      BackgroundMedia {
-        id: base
-        anchors.fill: parent
-        path: root.displayedBackground
-        version: root.reloadVersion
-        cached: true
-        constrainDecode: true
-        decodeSize: panel.decodeSize(root.displayedBackground)
-        onFailedChanged: if (failed) root.recoverBackground(path)
-        onReadyChanged: panel.readyFrames = 0
-      }
-
-      Image {
-        id: oldFrame
-        anchors.fill: parent
-        readonly property size decode: panel.decodeSize(root.oldBackground)
-        source: decode.width > 0 ? root.imageUrl(root.oldBackground) : ""
-        sourceSize.width: decode.width
-        sourceSize.height: decode.height
-        fillMode: Image.PreserveAspectCrop
-        asynchronous: true
-        cache: false
-        smooth: true
-        mipmap: true
-        visible: root.oldBackground !== "" && root.revealProgress < 1
-        onStatusChanged: panel.maybeStartReveal()
-      }
-
-      Item {
-        id: incomingLayer
-        anchors.fill: parent
-        visible: root.incomingBackground !== "" && incomingFrame.status === Image.Ready && (root.revealProgress >= 1 || panel.maskReady)
-        // The mask stays on until the base takes over: turning the layer off
-        // as the reveal ends redraws the frame unmasked mid-transition.
-        layer.enabled: root.incomingBackground !== "" && panel.maskReady
-        layer.smooth: true
-        layer.effect: MultiEffect {
-          maskEnabled: true
-          maskSource: revealMask
-          maskThresholdMin: 0.5
-          maskSpreadAtMin: 0.02
-        }
-
-        Image {
-          id: incomingFrame
-          anchors.fill: parent
-          // The same URL and size as a prepared frame keeps its decoded
-          // image, so a transition to it can reveal at once.
-          readonly property string framePath: root.incomingBackground || root.preparedBackground
-          readonly property size decode: panel.decodeSize(framePath)
-          source: decode.width > 0 ? root.imageUrl(framePath) : ""
-          sourceSize.width: decode.width
-          sourceSize.height: decode.height
-          fillMode: Image.PreserveAspectCrop
-          asynchronous: true
-          cache: false
-          smooth: true
-          mipmap: true
-          onStatusChanged: panel.maybeStartReveal()
-        }
-      }
-
-      Item {
-        id: revealMask
-        anchors.fill: parent
-        visible: false
-        // Only allocate the full-screen mask layer while a transition is active.
-        layer.enabled: root.incomingBackground !== ""
-
-        readonly property real slant: -0.18
-        readonly property real centerTop: width / 2 - slant * height / 2
-        readonly property real centerBottom: width / 2 + slant * height / 2
-        readonly property real reach: width / 2 + Math.abs(slant) * height / 2 + 4
-        readonly property real spread: reach * root.revealProgress
-
-        Shape {
-          anchors.fill: parent
-          antialiasing: true
-          preferredRendererType: Shape.CurveRenderer
-          ShapePath {
-            fillColor: "white"
-            strokeColor: "transparent"
-            startX: revealMask.centerTop - revealMask.spread; startY: 0
-            PathLine { x: revealMask.centerTop + revealMask.spread; y: 0 }
-            PathLine { x: revealMask.centerBottom + revealMask.spread; y: revealMask.height }
-            PathLine { x: revealMask.centerBottom - revealMask.spread; y: revealMask.height }
-            PathLine { x: revealMask.centerTop - revealMask.spread; y: 0 }
-          }
-        }
-      }
-
-      Connections {
-        target: root
-        function onIncomingBackgroundChanged() {
-          panel.maskReady = false
-          panel.maybeStartReveal()
-        }
-      }
-
-      DesktopClicks { service: root }
-    }
-  }
-
-  // OWE's video layer takes no clicks, and this service's own layer is hidden
-  // under it while a video plays. A clear layer above the video and below
-  // every window keeps the desktop's double-clicks working meanwhile.
-  Variants {
-    model: Quickshell.screens
-
-    PanelWindow {
-      required property var modelData
-
-      screen: modelData
-      visible: root.suspended
-      color: "transparent"
-      anchors { top: true; bottom: true; left: true; right: true }
-      exclusionMode: ExclusionMode.Ignore
-      WlrLayershell.namespace: "omarchy-background"
-      WlrLayershell.layer: WlrLayer.Bottom
-      WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-
-      DesktopClicks { service: root }
-    }
-  }
-
-  // What lies on every wallpaper, still or video.
-  // Inline components do not see this file's ids, so each one is handed the service.
-  component DesktopClicks: MouseArea {
-    required property var service
-    anchors.fill: parent
-    acceptedButtons: Qt.LeftButton | Qt.RightButton
-    onDoubleClicked: function(mouse) {
-      if (mouse.button === Qt.RightButton) service.openThemeSwitcher()
-      else service.openSelector()
-      mouse.accepted = true
-    }
-
-    // The bar's color, carried around the desktop by a theme's [bar] frame.
-    Rectangle {
-      anchors.fill: parent
-      visible: border.width > 0
-      color: "transparent"
-      border { width: Style.bar.frame; color: Commons.Color.bar.background }
-    }
+  Component.onCompleted: {
+    loadPainter()
+    refreshBackground()
   }
 }
