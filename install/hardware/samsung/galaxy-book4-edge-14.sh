@@ -15,8 +15,11 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree samsung,galaxy-bo
   # usbcore is built into linux-omarchy, so the usb-autosuspend modprobe option
   # never reaches it; hubs then autosuspend after 2 s and the USB-C hub drops
   # off the bus.
+  # The Samsung OLED panel (ATNA40CU07, DPCD 0x0070 = 0x03) supports hardware
+  # eDP PSR2, allowing ae01000.display-controller to runtime-suspend on static
+  # frames (~0.48 W idle savings at 50% brightness).
   OMARCHY_BOOT_LIMINE_DROPINS=$limine_config_dir omarchy-boot-cmdline set samsung-galaxy-book4-edge-14 \
-    qcom_aoss.prevent_aoss_sleep=1 usbcore.autosuspend=-1
+    qcom_aoss.prevent_aoss_sleep=1 usbcore.autosuspend=-1 msm.psr_enabled=1
 
   # Keep an /etc copy of the keyboard udev rule (matching galaxy-book4-edge-16.sh)
   # so mkinitcpio FILES never breaks if samsung-galaxy-book4-edge-14-support is
