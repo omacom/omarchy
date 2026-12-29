@@ -70,3 +70,6 @@ xpadneo
 
 # Microsoft Surface
 linux-firmware-marvell
+
+# Convertible and detachable screen rotation
+iio-sensor-proxy

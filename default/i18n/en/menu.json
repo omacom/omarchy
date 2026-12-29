@@ -571,6 +571,12 @@
   "trigger.hardware.touchscreen-off": {
     "label": "Disable Touchscreen"
   },
+  "trigger.hardware.autorotate-on": {
+    "label": "Enable Auto-rotate"
+  },
+  "trigger.hardware.autorotate-off": {
+    "label": "Lock Rotation"
+  },
   "trigger.reminder.set": {
     "label": "Set one"
   },
