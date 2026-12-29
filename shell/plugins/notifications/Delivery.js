@@ -40,13 +40,14 @@ function isEphemeral(row) {
   return app === "notify-send" || app === "omarchy-action"
 }
 
-// "silenced", or "" when the row shows. A verification code always passes: it
-// was asked for a moment ago and expires in minutes.
-function quietReason(row, doNotDisturb) {
-  if (!doNotDisturb) return ""
+// "silenced" (Do Not Disturb), "fullscreen" (active fullscreen window on the
+// target display), or "" when the row shows. A verification code always passes:
+// it was asked for a moment ago and expires in minutes.
+function quietReason(row, doNotDisturb, fullscreen) {
+  if (!doNotDisturb && !fullscreen) return ""
   if (bypassesQuiet(row)) return ""
   if (String((row && row.code) || "")) return ""
-  return "silenced"
+  return doNotDisturb ? "silenced" : "fullscreen"
 }
 
 // A summary that opens with its own glyph ("󰂚  Silenced": one code point, two
@@ -93,6 +94,8 @@ function deckMargins(barPosition, thickness, gap) {
   if (!isFinite(bar)) bar = 0
   return {
     top: (position === "top" ? bar : 0) + edge,
-    right: (position === "right" ? bar : 0) + edge
+    right: (position === "right" ? bar : 0) + edge,
+    bottom: (position === "bottom" ? bar : 0) + edge,
+    left: (position === "left" ? bar : 0) + edge
   }
 }
