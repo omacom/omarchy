@@ -428,6 +428,9 @@ func agyRunUsage(agyBin, signIn string) ([]map[string]any, string) {
 	}
 
 	cmd := exec.Command(agyBin, args...)
+	if cmd.Path, err = filepath.Abs(cmd.Path); err != nil {
+		return nil, "error"
+	}
 	cmd.Env = env
 	// Never inherit the caller's directory: agy also reads workspace MCP
 	// configuration from it, which would start the user's servers.
