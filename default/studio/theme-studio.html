@@ -145,8 +145,8 @@
 #playback { margin-left: auto; }
 #preview-tools button { padding: 3px 12px; font-size: 11.5px; background: var(--surface); color: var(--dim); border: 1px solid var(--border); }
 #preview-tools button.on { color: var(--ink); border-color: var(--accent); }
-#playback button { color: var(--ink); background: var(--surface-hi); }
-#playback button:hover, #playback button.on { color: var(--background); background: var(--accent); border-color: var(--accent); }
+#playback button { width: 16ch; padding-inline: 6px; line-height: 15px; color: var(--foreground); white-space: nowrap; }
+#playback button:hover:not(.on) { color: var(--ink); border-color: var(--border-hi); }
 #full-theme { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 16px; font-size: 12.5px; cursor: pointer; }
 .locked :is(#looks, #elements button) { pointer-events: none; opacity: 0.55; }
 .locked .swatch input, .locked .wall button { pointer-events: none; }
@@ -203,9 +203,9 @@
         <div id="preview-tools">
           <div id="modes"><button data-view="light">Light</button><button data-view="dark">Dark</button></div>
           <div id="playback" class="hidden" role="group" aria-label="Wallpaper preview">
-            <button data-clip="intro">▶ Play intro</button>
-            <button data-clip="loop">▶ Play loop</button>
-            <button data-clip="video">▶ Play video</button>
+            <button data-clip="intro" title="Play intro">▶ Intro</button>
+            <button data-clip="loop" title="Play loop">↻ Loop</button>
+            <button data-clip="video" title="Play video">▶ Video</button>
           </div>
         </div>
         <div id="desk" data-shows="windows"></div>
@@ -558,7 +558,7 @@
   let playback = null;
   function stopPlayback() {
     if (!playback) return;
-    const { video, button, label } = playback;
+    const { video, button, label, title } = playback;
     playback = null;
     video.pause();
     video.remove();
@@ -566,6 +566,7 @@
     video.load();
     button.classList.remove('on');
     button.textContent = label;
+    button.title = button.ariaLabel = title;
   }
 
   function playClip(button) {
@@ -587,9 +588,10 @@
       showToast('Could not play this wallpaper in the browser');
     };
     video.onerror = failed;
-    playback = { video, button, label: button.textContent };
+    playback = { video, button, label: button.textContent, title: button.title };
     button.classList.add('on');
-    button.textContent = '■ Stop ' + button.dataset.clip;
+    button.textContent = video.loop ? '▧ Show still' : '■ Stop';
+    button.title = button.ariaLabel = video.loop ? 'Show still image' : 'Stop ' + button.dataset.clip;
     $('desk').append(video);
     video.src = button.dataset.url;
     video.play().catch(failed);
@@ -605,6 +607,7 @@
       if (playback?.button === button && button.dataset.url !== url) stopPlayback();
       button.dataset.url = url;
       button.hidden = !clip;
+      button.ariaLabel = button.title;
       if (clip) visible = true;
     }
     controls.classList.toggle('hidden', !visible);
