@@ -138,14 +138,8 @@ func cmdSetBrowser(_ []string, cio cmdIO) error {
 	if !cmdPresent(chrome) {
 		chrome = "google-chrome"
 	}
-	anyInstalled := false
-	for _, command := range []string{"chromium", chrome, "microsoft-edge-stable", "brave", "brave-origin"} {
-		if cmdPresent(command) {
-			anyInstalled = true
-			break
-		}
-	}
-	if !anyInstalled {
+	browsers := []string{"chromium", chrome, "microsoft-edge-stable", "brave", "brave-origin"}
+	if !slices.ContainsFunc(browsers, cmdPresent) {
 		return nil
 	}
 

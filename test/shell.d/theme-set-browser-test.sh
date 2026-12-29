@@ -91,24 +91,6 @@ pass "setter invokes the privileged writer when color.json mismatches"
   fail "setter hands the writer the bare hex its sudoers rule admits" "got: $(<"$CALL_LOG")"
 pass "setter hands the writer the bare hex its sudoers rule admits"
 
-# A managed dir left behind by an uninstalled browser must not cost a password
-# prompt: with no policy-reading browser installed the writer stays unused.
-rm -f "$CALL_LOG"
-none_bin="$TMPDIR/none-bin"
-mkdir -p "$none_bin"
-printf '#!/bin/bash\nexit 1\n' >"$none_bin/omarchy-cmd-present"
-chmod +x "$none_bin/omarchy-cmd-present"
-printf '{"BrowserThemeColor": "#ff0000"}\n' > "$policy_tmp/color.json"
-
-HOME="$TMPDIR" PATH="$none_bin:$TMP_BIN:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
-  OMARCHY_BROWSER_POLICY_DIRS="$policy_tmp" CALL_LOG="$CALL_LOG" \
-  bash "$ROOT/bin/omarchy-theme-set-browser" >/dev/null
-
-if [[ -e $CALL_LOG ]]; then
-  fail "setter skips the privileged writer when no policy-reading browser is installed"
-fi
-pass "setter skips the privileged writer when no policy-reading browser is installed"
-
 # No managed policy dirs at all must not vacuously skip the writer.
 rm -f "$CALL_LOG"
 
@@ -120,6 +102,17 @@ if [[ ! -e $CALL_LOG ]]; then
   fail "setter invoked the privileged writer when no managed dirs exist"
 fi
 pass "setter invokes the privileged writer when no managed dirs exist"
+
+# A stale policy directory alone must not trigger a password prompt.
+rm -f "$CALL_LOG"
+printf '#!/bin/bash\nexit 1\n' >"$TMP_BIN/omarchy-cmd-present"
+
+HOME="$TMPDIR" PATH="$TMP_BIN:$PATH" OMARCHY_PATH="$ROOT" \
+  OMARCHY_BROWSER_POLICY_DIRS="$policy_tmp" CALL_LOG="$CALL_LOG" \
+  bash "$ROOT/bin/omarchy-theme-set-browser" >/dev/null
+
+[[ ! -e $CALL_LOG ]] || fail "setter skips the privileged writer when no policy-reading browser is installed"
+pass "setter skips the privileged writer when no policy-reading browser is installed"
 
 # Refreshes go to exactly the running browsers. ps is stubbed with a process
 # table; each browser command logs its refresh.
