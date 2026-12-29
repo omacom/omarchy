@@ -1065,7 +1065,8 @@ Panel {
           root.restoreBrightness(monitor)
         }
       }
-      root.startNextBrightnessWrite()
+      // Deferred: the process still reports running while it signals exit.
+      Qt.callLater(root.startNextBrightnessWrite)
     }
   }
 

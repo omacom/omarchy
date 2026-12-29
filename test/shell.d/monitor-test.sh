@@ -309,7 +309,13 @@ assertEqual(scope.textSizePreviewIndex, -1, 'failed text size update clears prev
 // A state read must drop an optimistic level that no write proved, while a
 // confirmed level survives a transient read failure. This is the phantom row
 // on a display with no brightness control.
+const brightnessDeferred = []
 const brightness = {
+  Qt: {
+    callLater(fn) {
+      brightnessDeferred.push(fn)
+    },
+  },
   brightnessLevels: {},
   brightnessConfirmed: {},
   queuedBrightness: [],
@@ -558,4 +564,29 @@ assertDeepEqual(
   ['omarchy-brightness-display', '--no-osd', '--monitor', 'eDP-1', '60%'],
   'the newer absolute set is the write that lands'
 )
+
+// Quickshell emits Process.exited while Process.running is still true, so the
+// next queued write must start after the process finishes transitioning to idle.
+brightnessDeferred.length = 0
+brightness.setBrightnessProc.running = true
+brightness.setBrightnessProc.command = ['omarchy-brightness-display', '--no-osd', '--monitor', 'eDP-1', '50%']
+brightness.brightnessWriteMonitor = 'eDP-1'
+brightness.brightnessWritePercent = 50
+brightness.queuedBrightness = []
+brightness.stepDisplayBrightness('eDP-1', 5, false)
+assertDeepEqual(
+  brightness.queuedBrightness,
+  [{ monitor: 'eDP-1', percent: 55 }],
+  'a second step while a write is running is queued'
+)
+brightness.onBrightnessExited(0)
+brightness.setBrightnessProc.running = false
+while (brightnessDeferred.length > 0) brightnessDeferred.shift()()
+assertEqual(brightness.setBrightnessProc.running, true, 'queued brightness write starts after exit completes')
+assertDeepEqual(
+  brightness.setBrightnessProc.command,
+  ['omarchy-brightness-display', '--no-osd', '--monitor', 'eDP-1', '55%'],
+  'the queued brightness target is written next'
+)
+assertEqual(brightness.queuedBrightness.length, 0, 'the brightness queue drains once the next write starts')
 JS
