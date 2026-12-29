@@ -1,22 +1,28 @@
 #!/bin/bash
 
-# omarchy:summary=Remove Lutris, Wine, umu-launcher, and all their configs and caches.
+# omarchy:summary=Remove Lutris and Wine, keeping umu when Battle.net needs it.
 # omarchy:requires-sudo=true
 
 set -e
 
 echo "Removing Lutris..."
-omarchy-pkg-drop lutris wine-staging wine-mono wine-gecko winetricks python-protobuf umu-launcher
+packages=(lutris wine-staging wine-mono wine-gecko winetricks python-protobuf)
+umu_dirs=()
+# Standalone Battle.net also runs through umu-launcher.
+if [[ ! -f "$HOME/Games/battlenet/drive_c/Program Files (x86)/Battle.net/Battle.net Launcher.exe" ]]; then
+  packages+=(umu-launcher)
+  umu_dirs=("$HOME/.local/share/umu" "$HOME/.cache/umu")
+fi
+omarchy-pkg-drop "${packages[@]}"
 
 rm -rf \
   "$HOME/.config/lutris" \
   "$HOME/.local/share/lutris" \
   "$HOME/.cache/lutris" \
-  "$HOME/.local/share/umu" \
-  "$HOME/.cache/umu" \
+  "${umu_dirs[@]}" \
   "$HOME/.wine" \
   "$HOME/.cache/wine" \
   "$HOME/.cache/winetricks"
 
 echo ""
-echo "Lutris, Wine, umu-launcher, and their configs have been removed."
+echo "Lutris, Wine, and their configs have been removed."
