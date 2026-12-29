@@ -107,6 +107,47 @@ func TestPiOwnerBeforeSelection(t *testing.T) {
 	}
 }
 
+func TestPiLinkedTranscript(t *testing.T) {
+	home := setupIsolatedHome(t)
+	sessions := filepath.Join(home, ".pi/agent/sessions")
+	target := filepath.Join(home, "archive/outside.jsonl")
+	writeJSONL(t, target, []any{piReply("ordinary", "openai", 37, ""), piReply("signed", "openai", 19, "openai-codex-responses")})
+	if err := os.MkdirAll(sessions, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, link := range []string{"archive.jsonl", "alias.jsonl"} {
+		if err := os.Symlink(target, filepath.Join(sessions, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A fresh snapshot reuses the disk index, not the previous discovery.
+	for range 2 {
+		snap := NewSharedSnapshot(true)
+		for agent, want := range map[string]int64{"pi-other": 37, "codex": 19} {
+			rec, err := Collect(agent, CollectOptions{Force: true, Snapshot: snap})
+			if got := Number(rec["todayTotalTokens"]); err != nil || got != want {
+				t.Errorf("%s: got %d, want %d, err=%v", agent, got, want, err)
+			}
+		}
+	}
+}
+
+func TestPiRenamedHarnessReply(t *testing.T) {
+	home := setupIsolatedHome(t)
+	writeJSONL(t, filepath.Join(home, ".pi/agent/sessions/original.jsonl"), []any{piReply("copy", "openai", 37, "")})
+	// No parentSession, and the harness path sorts before the original.
+	writeJSONL(t, filepath.Join(KimchiSessionsRoot(), "resumed.jsonl"), []any{
+		piReply("copy", "kimchi", 37, ""), piReply("tail", "kimchi", 11, ""),
+	})
+	snap := NewSharedSnapshot(true)
+	for agent, want := range map[string]int64{"kimchi": 11, "pi-other": 37} {
+		rec, err := Collect(agent, CollectOptions{Force: true, Snapshot: snap})
+		if got := Number(rec["todayTotalTokens"]); err != nil || got != want || Number(rec["todayPrompts"]) != 1 {
+			t.Errorf("%s: got %d tokens/%v prompts, want %d/1, err=%v", agent, got, rec["todayPrompts"], want, err)
+		}
+	}
+}
+
 func TestFallbackRoutesByStore(t *testing.T) {
 	home := setupIsolatedHome(t)
 	providers := []string{"openai-codex", "google-antigravity", "google", "openai", "fireworks", "qwen-portal"}

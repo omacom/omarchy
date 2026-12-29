@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -787,15 +788,6 @@ func scanPiSessions(snap *SharedSnapshot, accept AcceptFunc, roots []string, cod
 	return rows, partition.complete && snap.piErr == nil
 }
 
-func withinPiRoots(path string, roots []string) bool {
-	for _, root := range roots {
-		if isRelativeTo(path, root) {
-			return true
-		}
-	}
-	return false
-}
-
 // Count distinct ancestors once per path, without recursively following a
 // header into arbitrary files. Members of a cycle have the same depth.
 func piDepths(parents map[string]string) map[string]int {
@@ -830,13 +822,17 @@ func piDepths(parents map[string]string) map[string]int {
 
 func (s *SharedSnapshot) partitionPi(roots, piRoots []string) *piPartition {
 	result := &piPartition{complete: true}
-	parents := map[string]string{}
-	var items []piFoldedRow
-	reserved := map[piKey]bool{}
-	// Include Pi even for a harness-only scan to recognize copies of a
-	// sign-in. Other rows outside the requested trees never participate.
-	seq := 0
-	for _, root := range CanonicalRoots(append(append([]string{}, roots...), piRoots...)) {
+	// Membership comes from the directory that discovered a transcript, not
+	// its symlink target. Fold each real file once, even across two roots.
+	var files []*piFileData
+	piFiles := map[string]bool{}
+	selected := map[string]bool{}
+	seen := map[string]bool{}
+	for _, root := range slices.Concat(piRoots, roots) {
+		if seen[root] {
+			continue
+		}
+		seen[root] = true
 		info, err := os.Stat(root)
 		if missingPath(root, err) {
 			continue
@@ -849,29 +845,40 @@ func (s *SharedSnapshot) partitionPi(roots, piRoots []string) *piPartition {
 		if !scan.complete {
 			result.complete = false
 		}
+		inPi, wanted := slices.Contains(piRoots, root), slices.Contains(roots, root)
 		for _, fd := range scan.files {
 			path := fd.realPath
-			eligible := withinPiRoots(path, roots)
-			inPi := withinPiRoots(path, piRoots)
-			if eligible {
-				parents[path] = fd.parentSession
+			if !piFiles[path] && !selected[path] {
+				files = append(files, fd)
 			}
-			for _, item := range foldPiFile(fd, &seq) {
-				item.signedIn = inPi && piCodexReply(item.row.Provider, item.row.Model, item.reference)
-				if item.signedIn {
-					reserved[item.key] = true
-					reserved[item.entryKey] = true
-				}
-				if eligible {
-					items = append(items, item)
-				}
+			piFiles[path] = piFiles[path] || inPi
+			selected[path] = selected[path] || wanted
+		}
+	}
+	parents := map[string]string{}
+	var items []piFoldedRow
+	reserved := map[piKey]bool{}
+	seq := 0
+	for _, fd := range files {
+		parents[fd.realPath] = fd.parentSession
+		for _, item := range foldPiFile(fd, &seq) {
+			item.signedIn = piFiles[fd.realPath] && piCodexReply(item.row.Provider, item.row.Model, item.reference)
+			if item.signedIn {
+				reserved[item.key] = true
+				reserved[item.entryKey] = true
 			}
+			items = append(items, item)
 		}
 	}
 	depths := piDepths(parents)
 	older := func(i, j int) bool {
 		a, b := items[i], items[j]
 		p, q := a.row.Session, b.row.Session
+		// Pi-only readers cannot see a harness copy. Give them the same
+		// winner even when that copy has no parent and sorts first.
+		if piFiles[p] != piFiles[q] {
+			return piFiles[p]
+		}
 		if depths[p] != depths[q] {
 			return depths[p] < depths[q]
 		}
@@ -919,7 +926,7 @@ func (s *SharedSnapshot) partitionPi(roots, piRoots []string) *piPartition {
 		}
 	}
 	for i, item := range items {
-		if j, ok := first[item.key]; ok && i == j {
+		if j, ok := first[item.key]; ok && i == j && selected[item.row.Session] {
 			result.rows = append(result.rows, item)
 		}
 	}

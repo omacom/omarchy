@@ -55,6 +55,9 @@ func (s *SharedSnapshot) storeStamp(store transcriptStore) (string, error) {
 	} else {
 		roots := []string{KimchiSessionsRoot()}
 		if store == piStore {
+			// Invalidate scans made before linked files and harness copies
+			// were assigned by their discovery roots.
+			h.Write([]byte("pi-discovery-v2\x00"))
 			roots = s.piSessionRoots()
 			if s.piErr != nil {
 				return "", fmt.Errorf("cannot discover all Pi and omp sessions: %w", s.piErr)
