@@ -332,29 +332,36 @@ pass "Battle.net launch announces a runtime download until the client starts"
 printf '#!/bin/bash\nprintf "send %%s\\n" "$(tr "\\n" " " <<<"$*")" >>"%s"\necho 7\n' "$tmp/bnet-events" >"$hint_bin/omarchy-notification-send"
 printf '#!/bin/bash\nprintf "HTTP/2 302\\r\\ncontent-length: 0\\r\\n\\r\\nHTTP/2 200\\r\\ncontent-length: 200000000\\r\\n"\n' >"$hint_bin/curl"
 printf '#!/bin/bash\nexec /usr/bin/pgrep "$@"\n' >"$hint_bin/pgrep"
-cat >"$hint_bin/gdbus" <<'SH'
+# The launcher stops its monitor when it gives up on updates.
+cat >"$hint_bin/gdbus" <<SH
 #!/bin/bash
-(( ${CARD_CLOSED:-0} )) && echo "/org/freedesktop/Notifications: org.freedesktop.Notifications.NotificationClosed (uint32 7, uint32 2)"
-exec sleep 30
+sleep 60 >/dev/null &
+trap 'echo stopped >>"$tmp/bnet-events"; kill \$!; exit' TERM
+(( \${CARD_CLOSED:-0} )) && echo "/org/freedesktop/Notifications: org.freedesktop.Notifications.NotificationClosed (uint32 7, uint32 2)"
+wait
 SH
 cat >"$hint_bin/umu-run" <<SH
 #!/bin/bash
 exec 7>"$tmp/GE-Proton11-19-x86_64.tar.gz.parts"
 truncate -s 100000000 "$tmp/GE-Proton11-19-x86_64.tar.gz.parts"
 echo "INFO: Downloading GE-Proton11-19-x86_64.tar.gz..." >&2
-for (( i = 0; i < 50; i++ )); do
-  (( \$(grep -c '^send' "$tmp/bnet-events") < 2 )) || break
+# Hold the download open until the launcher updates the card or gives up. The
+# limit only ends a hang.
+for (( i = 0; i < 300; i++ )); do
+  ! grep -Eq '^(send .*-r 7 |stopped)' "$tmp/bnet-events" || break
   sleep 0.1
 done
 SH
 chmod +x "$hint_bin"/*
+progress_body=$(OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" \
+  "$ROOT/bin/omarchy-i18n" battlenet.downloadingRuntimeProgress "██████████░░░░░░░░░░" 50 100 200 | tr '\n' ' ')
 
 for closed in 0 1; do
   : >"$tmp/bnet-events"
   HOME="$bnet_home" OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" CARD_CLOSED=$closed \
     OMARCHY_SUPERGFXD_CONF="$tmp/supergfxd-hybrid.conf" PATH="$hint_bin:$ROOT/bin:$PATH" \
     bash "$ROOT/bin/omarchy-launch-battlenet" 2>&1 | cat >"$tmp/bnet.out"
-  updates=$(grep -c '^send .*-r 7 .*██████████░░░░░░░░░░ 50% 100 of 200 MB' "$tmp/bnet-events" || true)
+  updates=$(grep -F -- "-r 7 " "$tmp/bnet-events" | grep -Fc "$progress_body" || true)
   if (( closed )); then
     (( updates == 0 )) || fail "Battle.net launch does not reopen a closed download notification" "$(cat "$tmp/bnet-events")"
   else
