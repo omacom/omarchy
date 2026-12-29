@@ -1,19 +1,19 @@
 # Geçişler, Boşta Kalma ve Ekran Koruyucu
 
-Gün içinde değiştirdiğiniz pek çok şey aslında bir ayar değildir. Bir saatliğine açıp sonra tekrar kapattığınız bir moddur: gece geç saatlere kadar çalışırken gece ışığı, sunum yaparken rahatsız etme, bir şey izlerken uyanık kalma. Omarchy bunlara geçişler der ve hepsi aynı şekilde çalışır: bir kısayol tuşu, bir menü girdisi ve bir komut, hepsi aynı anahtara basar.
+Günlük olarak değiştirdiğiniz şeylerin çoğu aslında bir ayar değildir. Bir saatliğine açıp sonra tekrar kapattığınız bir moddur: gece geç saatlere kadar çalışırken gece ışığı, sunum yaparken rahatsız etme, bir şey izlerken uyanık kalma. Omarchy bunlara geçişler diyor ve hepsi aynı şekilde çalışıyor: bir kısayol tuşu, bir menü girişi ve bir komut, hepsi aynı anahtara basıyor.
 
-Bu bölüm ayrıca uzaklaştığınızda ne olduğunu da kapsar: ekran koruyucu, boşta kilidi ve kilit ekranı.
+Bu bölüm, uzaklaştığınızda ne olduğunu da kapsıyor: ekran koruyucu, boşta kilidi ve kilit ekranı.
 
 ### Geçiş menüsü
 
-`Super + Ctrl + O` doğrudan _Tetikleyici > Geçiş_ bölümünü açar ya da Omarchy menüsünden (`Super + Space`) oraya yürüyebilirsiniz. Masaüstünün nasıl göründüğüne dair anahtarlar onun yanında, _Görünüm_ altında yer alır.
+`Super + Ctrl + O`, _Trigger > Toggle_ menüsünü doğrudan açar ya da oraya Omarchy menüsünden (`Super + Space`) yürüyerek gidebilirsiniz. Masaüstünün nasıl göründüğüne dair anahtarlar, onun yanında, _Appearance_ altında yer alır.
 
 Terminalden, aynı anahtarlar `omarchy toggle <thing>` şeklindedir. Grubun tamamını görmek için `omarchy toggle` komutunu tek başına çalıştırın.
 
-| Geçiş | Kısayol Tuşu | Komut |
+| Geçiş | Kısayol tuşu | Komut |
 | ------ | ------ | ------- |
 | Gece ışığı | — | `omarchy toggle nightlight` |
-| Bildirimleri sessize al | `Super + Ctrl + Alt + ,` | `omarchy toggle notification silencing` |
+| Bildirimleri sustur | `Super + Ctrl + Alt + ,` | `omarchy toggle notification silencing` |
 | Uyanık kal (boşta kilidi yok) | `Super + Ctrl + I` | `omarchy toggle idle` |
 | Çökme yakalama | — | `omarchy toggle crash-capture` |
 | Ekran koruyucu | — | `omarchy toggle screensaver` |
@@ -23,14 +23,14 @@ Terminalden, aynı anahtarlar `omarchy toggle <thing>` şeklindedir. Grubun tama
 | Animasyonlar, bulanıklık ve gölgeler | — | `omarchy toggle animations` |
 | Dokunmatik yüzey | `Touchpad Toggle` tuşu | `omarchy device touchpad` |
 | Dokunmatik ekran | — | `omarchy device touchscreen` |
-| Askıya al | — | `omarchy toggle suspend` |
+| Askıya alma | — | `omarchy toggle suspend` |
 | Hibrit GPU | — | `omarchy device gpu hybrid` |
 
-Dokunmatik yüzey, dokunmatik ekran ve hibrit GPU anahtarları Geçiş altında değil, _Tetikleyici > Donanım_ (`Super + Ctrl + H`) altında bulunur, çünkü yalnızca o donanıma gerçekten sahipseniz görünürler. Kapattığınız bir dokunmatik yüzey ya da dokunmatik ekran, yeniden başlatmadan sonra da kapalı kalır.
+Dokunmatik yüzey, dokunmatik ekran ve hibrit GPU anahtarları, Toggle altında değil, _Trigger > Hardware_ (`Super + Ctrl + H`) altında yer alır, çünkü bunlar yalnızca o donanıma gerçekten sahipseniz görünür. Kapattığınız bir dokunmatik yüzey ya da dokunmatik ekran, yeniden başlatmadan sonra da kapalı kalır.
 
-_Görünüm_, üst çubuğu (_Menü Çubuğu_ altında) ve animasyonları barındırır, ayrıca `omarchy toggle` komutu olmayan ama aynı şekilde davranan birkaç şeyi de: üst çubuktaki pil yüzdesi, varsayılan çalışma alanı düzeni ve _Pencereler_ altında, pencere boşlukları (`Super + Shift + Backspace`) ve 1 pencereli kare en boy oranı (`Super + Ctrl + Backspace`).
+_Appearance_, üst çubuğu (_Menu Bar_ altında) ve animasyonları barındırır; ayrıca `omarchy toggle` komutu olmayan ama aynı şekilde davranan birkaç şeyi de içerir: üst çubuktaki pil yüzdesi, varsayılan çalışma alanı düzeni ve _Windows_ altında, pencere boşlukları (`Super + Shift + Backspace`) ve 1 pencerelik kare en boy oranı (`Super + Ctrl + Backspace`).
 
-Masaüstünün çizecek bir GPU'su olmadığında ve bunun yerine CPU üzerinde çizmesi gerektiğinde, GPU'su henüz desteklenmeyen Mac'lerde, çoğu sanal makinede ya da bir grafik sürücüsü yüklenemediğinde olduğu gibi, Omarchy o oturum için animasyonları, bulanıklığı ve gölgeleri kapatır ve bunu size bir kez bildirimle söyler. _Görünüm > Animasyonlar Açık_ bunları geri getirir ve Omarchy bunu sonraki oturumlar için de hatırlar.
+Masaüstünün çizecek bir GPU'su olmadığında ve bunun yerine CPU üzerinde çizmesi gerektiğinde, örneğin GPU'su henüz desteklenmeyen Mac'lerde, çoğu sanal makinede ya da bir grafik sürücüsü yüklenemediğinde, Omarchy o oturum için animasyonları, bulanıklığı ve gölgeleri kapatır ve bunu size bir kez bildirimle söyler. _Appearance > Animations On_ bunları geri getirir ve Omarchy bunu sonraki oturumlar için de hatırlar.
 
 Bir geçişi bir betikten kontrol etmek için, çıkış koduyla yanıt veren `omarchy toggle enabled` komutunu kullanın:
 
@@ -42,13 +42,13 @@ omarchy toggle enabled screensaver-off && echo "screensaver is off"
 
 ### Üst çubuktaki göstergeler
 
-Bir mod açıkken, üst çubuğun ortasında saatin yanında küçük bir simge görürsünüz. Modu tekrar kapatmak için ona tıklayın. Her birinin ne anlama geldiğini ve nasıl her zaman görünür tutulacağını görmek için [göstergeler](09-the-top-bar.md#indicators) bölümüne bakın.
+Bir mod açıkken, saatin yanında üst çubuğun ortasında küçük bir simge alırsınız. Modu tekrar kapatmak için ona tıklayın. Her birinin ne anlama geldiği ve bunların nasıl her zaman görünür tutulacağı için [göstergeler](09-the-top-bar.md#indicators) bölümüne bakın.
 
 ### Gece ışığı
 
-Gece ışığı ekranı 4000K'ye ısıtır ve tekrar geçiş yaptığınızda 6500K'ye geri döndürür. Geçiş menüsünden (`Super + Ctrl + O`) ya da `omarchy toggle nightlight` ile değiştirin. hyprsunset adlı bir program tarafından yürütülür ve geçiş, hâlihazırda çalışmıyorsa sizin için onu başlatır.
+Gece ışığı ekranı 4000K'ye ısıtır ve tekrar geçiş yaptığınızda 6500K'ye geri döndürür. Geçiş menüsünden (`Super + Ctrl + O`) ya da `omarchy toggle nightlight` ile açıp kapatın. hyprsunset adlı bir program tarafından yürütülür ve zaten çalışmıyorsa geçiş onu sizin için başlatır.
 
-Varsayılan olarak, siz sıcaklık isteyene kadar ekran dokunulmadan kalır. Saate göre değişmesini tercih ederseniz, _Kurulum > Yapılandırma > Hyprsunset_ bölümünü açın ve profili bir zaman profiliyle değiştirin:
+Varsayılan olarak, siz sıcaklık isteyene kadar ekran dokunulmadan kalır. Saate göre geçiş yapmasını tercih ederseniz, _Setup > Config > Hyprsunset_ seçeneğini açın ve profili bir zaman profiliyle değiştirin:
 
 ```
 profile {
@@ -57,15 +57,15 @@ profile {
 }
 ```
 
-Ardından `~/.config/hypr/autostart.lua` dosyasına `o.launch_on_start("hyprsunset")` ekleyerek hyprsunset'i oturum açıldığında başlatın. Geçişin kullandığı 4000K/6500K çifti sabittir, bu yüzden farklı bir sıcaklık isterseniz de gideceğiniz yer _Kurulum > Yapılandırma > Hyprsunset_ bölümüdür.
+Ardından `~/.config/hypr/autostart.lua` dosyasına `o.launch_on_start("hyprsunset")` ekleyerek hyprsunset'i oturum açılırken başlatın. Geçiş tarafından kullanılan 4000K/6500K çifti sabittir, bu yüzden farklı bir sıcaklık isterseniz de gideceğiniz yer _Setup > Config > Hyprsunset_ seçeneğidir.
 
 ### Rahatsız etme
 
-`Super + Ctrl + Alt + ,` bildirimleri sessize alır ve açıkken üst çubukta üstü çizili zil göstergesi durur. Hiçbir şey kaybolmaz: sessize alınan bildirimler geri tutulur ve `Super + Shift + Alt + ,` son birkaçını tekrar ekrana getirir. Nelerin hâlâ geçtiğini görmek için [bildirimleri sessize alma](12-notices.md#silencing-notifications) bölümüne bakın.
+`Super + Ctrl + Alt + ,` bildirimleri susturur ve açıkken üst çubukta üstü çizili zil göstergesi yer alır. Hiçbir şey kaybolmaz: susturulan bildirimler geri tutulur ve `Super + Shift + Alt + ,` son birkaçını tekrar ekrana getirir. Nelerin hâlâ geçtiği için [bildirimleri susturma](12-notices.md#silencing-notifications) bölümüne bakın.
 
 ### Boşta kalma
 
-Makineyi kullanmayı bıraktığınızda, ekran koruyucu iki buçuk dakika sonra başlar ve ekran beş dakika sonra kilitlenir. Zamanlamalar, `~/.config/omarchy/shell.json` içindeki üst düzey bir `idle` bloğudur:
+Makineyi kullanmayı bıraktığınızda, ekran koruyucu iki buçuk dakika sonra başlar ve ekran beş dakika sonra kilitlenir. Zamanlamalar, `~/.config/omarchy/shell.json` içinde üst düzey bir `idle` bloğudur:
 
 ```json
 {
@@ -77,30 +77,32 @@ Makineyi kullanmayı bıraktığınızda, ekran koruyucu iki buçuk dakika sonra
 }
 ```
 
-Her iki sayı da boşta kalmaya başladığınız andan itibaren sayılan saniyelerdir, birbirinden itibaren değil. Yani varsayılanlarla, ekran koruyucu çalışsa da çalışmasa da kilit ekranı beş dakikada devreye girer. Dosyayı kaydedin ve kabuk yeni zamanlamaları hemen alır.
+Her iki sayı da birbirinden değil, boşta kaldığınız andan itibaren sayılan saniyelerdir. Yani varsayılanlarla, ekran koruyucu çalışsa da çalışmasa da kilit ekranı beş dakikada devralır. Dosyayı kaydedin ve kabuk yeni zamanlamaları hemen alır.
 
-Kilit son tarihinden önce ekran koruyucuyu kapatırsanız, bu etkinlik sayılır ve bekleyen kilit iptal edilir. Makinenize göz attığınız için kilitlenmezsiniz.
+Ekran koruyucuyu kilit son tarihinden önce kapatırsanız, bu etkinlik olarak sayılır ve bekleyen kilit iptal edilir. Makinenize göz attığınız için kilitli kalmazsınız.
 
-Boşta kilitlemeyi tamamen durdurmak için, `Super + Ctrl + I` (ya da `omarchy toggle idle`) uyanık kalmayı açar ve üst çubukta kahve fincanı göstergesi görünür. Uzun bir sunumdan ya da izlemek istediğiniz bir derlemeden önce basacağınız tuş budur. Normale dönmek için tekrar basın. Bir betikten ihtiyacınız olursa `omarchy toggle idle status`, geçerli durumu JSON olarak yazdırır.
+Boşta kalındığında kilitlemeyi tamamen durdurmak için, `Super + Ctrl + I` (ya da `omarchy toggle idle`) uyanık kalmayı açar ve üst çubukta kahve fincanı göstergesi görünür. Uzun bir sunumdan ya da izlemek istediğiniz bir derlemeden önce basmanız gereken budur. Normale dönmek için tekrar basın. Bir betikten ihtiyacınız olursa, `omarchy toggle idle status` geçerli durumu JSON olarak yazdırır.
 
-Bu, güçle değil, kilitleme ve ekran koruyucuyla ilgilidir. Askıya alma ve hazırda bekletmenin kendi kurulumu [sistem uykusu](37-system-sleep.md) bölümündedir.
+Bu, güçle değil, kilitleme ve ekran koruyucuyla ilgilidir. Askıya alma ve hazırda bekletmenin kendi kurulumu [sistem uykusu](37-system-sleep.md) içindedir.
 
 ### Ekran koruyucu
 
 Omarchy'nin ekran koruyucusu, rastgele metin efektleriyle çalışan ASCII sanatıdır, monitör başına bir örnek. Herhangi bir tuş, tıklama, kaydırma ya da fare hareketi onu kapatır.
 
-Onu _Sistem > Ekran Koruyucu_ bölümünden isteğe bağlı başlatabilirsiniz (`Super + Esc` Sistem menüsünü açar), bu, boşta ekran koruyucuyu kapatmış olsanız bile onu zorla açar. Varsayılan olarak kendine ait bir kısayol tuşu yoktur.
+Onu _System > Screensaver_ üzerinden isteğe bağlı olarak başlatabilirsiniz (`Super + Esc`, System menüsünü açar); bu, boşta ekran koruyucusunu kapatmış olsanız bile onu zorla açar. Varsayılan olarak kendine ait bir kısayol tuşu yoktur.
 
-Boşta olanı kapatmak isterseniz, doğrudan çalışmaktan kilitli duruma geçmeyi tercih ederseniz, `omarchy toggle screensaver` bunu yapar.
+`omarchy toggle screensaver`, doğrudan çalışmaktan kilitli duruma geçmeyi tercih ederseniz, boşta olanı kapatan şeydir.
 
-Çizdiği logo, _Görünüm > Markalama > Ekran Koruyucu_ altında değiştirebileceğiniz şekilde sizindir. Bir png ya da svg yükleyin ve Omarchy onu ASCII'ye dönüştürür. [markalama](42-branding.md) bölümüne bakın.
+Çizdiği logo, _Appearance > Branding > Screensaver_ altında değiştirmeniz için sizindir. Bir png ya da svg yükleyin ve Omarchy onu ASCII'ye dönüştürür. [markalama](42-branding.md) bölümüne bakın.
 
-Onun adı Terminal Effects'tir ve varsayılandır, ama tek seçenek değildir. Temanızın renklerinde, ışığa doğru yüzen yarı saydam denizanaları için _Görünüm > Ekran Koruyucu_ altında _Medusa_'yı seçin. Birini seçmek onu hemen gösterir.
+Onun adı Terminal Effects'tir ve varsayılandır, ama tek seçenek değildir. Temanızın renklerinde, ışığa doğru yüzen yarı saydam denizanaları için _Appearance > Screensaver_ altında _Medusa_'yı seçin. Birini seçmek onu hemen gösterir.
 
-Listenin altındaki _Kur_, bir git deposundan bir tane ekler (`omarchy screensaver install <url>`) ve kendi ekran koruyucularınızdan bazılarına sahip olduğunuzda _Güncelle_ ve _Kaldır_ görünür. Ya da aracınızın sıfırdan bir tane yapmasını sağlayın: uçan ekmek kızartma makineleri, bir yıldız alanı ya da sevgiyle hatırladığınız her neyse isteyin ve omarchy-make-screensaver becerisi oradan devam eder. Başkasının yaptığı bir ekran koruyucu, bir [eklenti](46-shell-plugins.md) gibi makinenizde çalışan koddur, bu yüzden güvendiğiniz kişilerden kurun. Çoğu sanal makine gibi çizecek GPU'su olmayan bir makinede, Omarchy ne seçerseniz seçin Terminal Effects gösterir.
+Listenin altındaki _Install_, bir git deposundan bir tane ekler (`omarchy screensaver install <url>`) ve kendi ekran koruyucularınızdan bazılarına sahip olduğunuzda _Update_ ve _Remove_ görünür. Ya da aracınıza sıfırdan bir tane yaptırın: uçan ekmek kızartma makineleri, bir yıldız alanı ya da sevgiyle hatırladığınız her neyse isteyin ve omarchy-make-screensaver becerisi oradan devam eder. Başka birinin yaptığı bir ekran koruyucu, bir [eklenti](46-shell-plugins.md) gibi makinenizde çalışan koddur, bu yüzden güvendiğiniz kişilerden kurun. Çoğu sanal makine gibi çizecek GPU'su olmayan bir makinede, Omarchy ne seçerseniz seçin Terminal Effects gösterir.
 
 ### Kilit ekranı
 
-`Super + Ctrl + L` makineyi kilitler. Bu, Omarchy kabuğundan kilit ekranını çalıştırır, ekranı karartır, şifrenizi yanlış alfabede yazmamanız için klavye düzeninizi ilkine sıfırlar ve çalıştırıyorsanız, çıkışta 1Password'ü kilitler.
+`Super + Ctrl + L` makineyi kilitler. Bu, Omarchy kabuğundan kilit ekranını çalıştırır, ekranı karartır, parolanızı yanlış alfabede yazmamanız için klavye düzeninizi ilkine sıfırlar ve çalıştırıyorsanız, çıkış yolunda 1Password'ü kilitler.
 
-Kilit ekranı bir şifre kabul eder ve bir parmak izi ayarladıktan sonra onu da kabul eder. Bu ve diğer kimlik doğrulama yolları [donanım kimlik doğrulaması](38-hardware-authentication.md) bölümünde kapsanır.
+Kilit ekranı bir parola kabul eder ve bir parmak izi ayarladıysanız onu da kabul eder. Bu ve kimlik doğrulamanın diğer yolları, [donanım kimlik doğrulaması](38-hardware-authentication.md) içinde kapsanır.
+
+`omarchy lock screen layout`, nasıl görüneceğini seçer: yalnızca parola alanı için `field`, üzerinde büyük bir saat için `clock`, köşede küçük bir saat için `corner` ya da sürücünüzün kilidini açan aynı ekran için `splash`. `omarchy lock screen blur off`, duvar kağıdını keskin bırakır ve `omarchy-shell lock preview`, kilitlemeden sonucu gösterir. Bazı temalar kendi kilit ekranını getirir ve bir sonraki temaya geçtiğinizde sizinki geri gelir.

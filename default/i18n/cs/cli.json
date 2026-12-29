@@ -543,7 +543,7 @@
   "theme.notAppliedEverywhere": "Motiv se nepoužil všude",
   "theme.removeExtraTitle": "Odebrat další motiv",
   "theme.removed": "Motiv odebrán",
-  "theme.repoPlaceholder": "URL Git repozitáře (https nebo git@host:org/repo.git)",
+  "theme.repoPlaceholder": "Název motivu, nebo URL git repozitáře (https nebo git@host:org/repo.git)",
   "themeSync.disabled": "Synchronizace motivu Herdr vypnuta",
   "themeSync.enabled": "Synchronizace motivu Herdr zapnuta",
   "time.now": "%1  ·  %2  ·  Týden %3",

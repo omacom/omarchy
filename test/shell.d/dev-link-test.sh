@@ -206,6 +206,9 @@ for rust_checkout in "$checkout" "$git_work"; do
   mkdir -p "$rust_checkout/cmd/omarchy-idle"
   touch "$rust_checkout/cmd/omarchy-idle/Cargo.toml"
 done
+echo '/cmd/*/build/' >"$git_work/.gitignore"
+git -C "$git_work" add .gitignore cmd/omarchy-idle
+git -C "$git_work" commit -q -m "Add a Rust core"
 rust_core="bin/omarchy-idle-core"
 printf '#!/bin/bash\n[[ $1 == "build" ]] && install -Dm755 /dev/null "build/target/release/${PWD##*/}-core"\n' >"$stub_bin/cargo"
 chmod +x "$stub_bin/cargo"
