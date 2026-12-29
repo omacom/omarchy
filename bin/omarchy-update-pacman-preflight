@@ -1,0 +1,76 @@
+#!/bin/bash
+
+# omarchy:summary=Clear a stale pacman database lock and stop when a local package entry is unreadable
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+# Tests point this at a temporary database. The default is pacman's own.
+db=${OMARCHY_PACMAN_DB:-/var/lib/pacman}
+lock_path=$db/db.lck
+
+# Pacman creates db.lck with open(O_CREAT|O_EXCL), mode 000, and keeps that
+# descriptor open until the transaction ends. It does not take an advisory
+# lock, so lslocks reports a live lock as free and removing it lets a second
+# transaction start. lsfd lists the open descriptor. An unprivileged lsfd
+# still reports that inode, but not its path, so match the canonical path or
+# the inode on the same device. lsfd runs as root so a holder in another
+# user's fd table still resolves. A pacman that creates the lock in the gap
+# before rm can lose that file; the removal is not retried.
+if [[ -e $lock_path || -L $lock_path ]]; then
+  if [[ -L $lock_path || ! -f $lock_path ]]; then
+    echo -e "\e[31m$(omarchy-i18n update.pacmanLockUnchecked)\e[0m" >&2
+    exit 1
+  elif ! stat_line=$(stat -c '%Hd:%Ld %i' -- "$lock_path"); then
+    echo -e "\e[31m$(omarchy-i18n update.pacmanLockUnchecked)\e[0m" >&2
+    exit 1
+  elif ! canon=$(readlink -f -- "$lock_path"); then
+    echo -e "\e[31m$(omarchy-i18n update.pacmanLockUnchecked)\e[0m" >&2
+    exit 1
+  elif ! holders=$(sudo lsfd -J -o PID,INODE,MAJ:MIN,NAME -Q "INODE == ${stat_line##* }"); then
+    echo -e "\e[31m$(omarchy-i18n update.pacmanLockUnchecked)\e[0m" >&2
+    exit 1
+  elif ! pids=$(jq -r --arg lock "$canon" --arg inode "${stat_line##* }" --arg device "${stat_line%% *}" '
+    [ .lsfd[]?
+      | select(
+          .name == $lock
+          or (
+            (.inode | tostring) == $inode
+            and (."maj:min" | tostring) == $device
+          )
+        )
+      | .pid | tostring
+    ] | unique | .[]
+  ' <<<"$holders"); then
+    echo -e "\e[31m$(omarchy-i18n update.pacmanLockUnchecked)\e[0m" >&2
+    exit 1
+  elif [[ -n $pids ]]; then
+    echo -e "\e[31m$(omarchy-i18n update.pacmanLockHeld "${pids//$'\n'/, }")\e[0m" >&2
+    exit 1
+  else
+    echo -e "\e[33m$(omarchy-i18n update.stalePacmanLock)\e[0m" >&2
+    sudo rm -f -- "$lock_path"
+  fi
+fi
+
+# An interrupted install can leave the new package's directory with only
+# mtree, or with an empty desc. A package that installs nothing still has a
+# files entry, and that entry is empty; only a missing one is incomplete.
+shopt -s nullglob
+broken=()
+for entry in "$db/local"/*/; do
+  name=${entry%/}
+  name=${name##*/}
+  if [[ ! -s ${entry}desc || ! -f ${entry}files ]]; then
+    broken+=("$name")
+  fi
+done
+
+if (( ${#broken[@]} > 0 )); then
+  names=$(printf '%s, ' "${broken[@]}")
+  names=${names%, }
+  example="sudo pacman -U --overwrite '*' /var/cache/pacman/pkg/<package>-<version>-<arch>.pkg.tar.zst"
+  echo -e "\e[31m$(omarchy-i18n update.pacmanDbBroken "$names" "$example")\e[0m" >&2
+  exit 1
+fi
