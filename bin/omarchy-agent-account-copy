@@ -34,7 +34,7 @@ fi
 
 # Finish the export before connecting, so invalid input never reaches SSH.
 # The credentials stay in memory and stdin, never in command arguments.
-payload=$(omarchy-agent-account-transfer bundle "${providers[@]}")
+payload=$(omarchy-agent-account-transfer export "${providers[@]}")
 receiver=$(omarchy-agent-account-transfer receiver-command ${replace:+--replace})
 # Disable terminal allocation so SSH cannot echo the credential stream.
 printf '%s\n' "$payload" | ssh -T -- "$host" "$receiver"

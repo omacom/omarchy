@@ -143,7 +143,8 @@ opacity = 0.98
 | `[shell.<section>]` | What [`shell.toml`](#surface-tokens) sets, over the generated values, with `_` for `-` |
 | `[bar]` | `position` (`top`, `bottom`, `left` or `right`), `background` (`opaque`, `glassy` or `none`), and the [widgets](#bar-dock-and-desktop) in `left`, `center_begin`, `center`, `center_end`, `right` and `tray` |
 | `[dock]` | `position`, `background` (`auto`, `glassy` or `none`) and `visibility` (`always`, `first-app`, `hidden` or `off`) |
-| `[desktop]` | [Icons on the desktop](#bar-dock-and-desktop): `side` (`left`, `right` or `off`), `icons`, and `list` for a text listing |
+| `[desktop]` | [Icons on the desktop](#bar-dock-and-desktop): `side` (`left`, `right` or `off`), `icons`, `list` for a text listing, and [`widgets`](#desktop-widgets) |
+| `[notifications]`, `[osd]` | `position`: a corner such as `top-left` for notifications, and `top`, `bottom`, `center` or a corner for the volume and brightness display |
 | `[lock]` | The [lock screen](#lock-screen)'s `layout` (`field`, `clock`, `corner` or `splash`), and `blur` for its wallpaper |
 | `[keyboard]`, `[browser]` | `color`, for the keyboard's lights and the browser's toolbar |
 | `[branding]` | `about` and `screensaver`, each a text file, PNG or SVG in the theme |
@@ -171,10 +172,42 @@ The bar, dock, desktop icons, lock screen, layout, cursors and branding are thin
 
 These arrange Omarchy's own plugins. `omarchy-theme-unpack` writes them to `unpacked/shell.json`, which the shell lays over the user's `shell.json` without changing it.
 
-- **Widgets:** each is an id, or a table with an `id` and any of `label` and `attached` (the menu button's word and whether the menu opens against it; `label` also names the window title when no window is focused), `text` (the screen title's), `format`, `format_alt`, `vertical_format` and `vertical_format_alt` (the clock's), `min_width` and `max_width` (the window title's, and the window list's `max_width`), `app = "end"` (the menu bar leaves the app's name to a window title elsewhere), `mark = "accent"` (the menu bar's system mark in the theme's accent color), `always_show` (the indicators) and `show_percentage` (the battery). Naming any widget sets the whole bar, so a section left out is empty. Settings the theme leaves alone, such as the user's cities, stay theirs.
+- **Widgets:** each is an id, or a table with an `id` and any of `label` and `attached` (the menu button's word and whether the menu opens against it; `label` also names the window title when no window is focused), `text` (the screen title's), `format`, `format_alt`, `vertical_format` and `vertical_format_alt` (the clock's), `min_width` and `max_width` (the window title's, and the window list's `max_width`), `app = "end"` (the menu bar leaves the app's name to a window title elsewhere), `mark = "accent"` (the menu bar's system mark in the theme's accent color), `mark = "theme"` and `mark_size` (the menu button's mark, from U+E900 in the theme's [`icon_file`](#a-themes-own-icons-screensaver-and-fonts), and the pixels its longer side takes), `image`, `image_active`, `image_empty` and `image_size` (a [picture](#pictures-in-the-shell) for each workspace in place of its number, for the one in use, and for those without windows), `always_show` (the indicators) and `show_percentage` (the battery). Naming any widget sets the whole bar, so a section left out is empty. Settings the theme leaves alone, such as the user's cities, stay theirs.
 - **Desktop icons:** `computer`, `disk`, `home`, `documents`, `network`, `terminal`, `browser`, `settings` and `trash`, each with a `label` if it should have another name. `[desktop.list]` shows them as lines of text, between its `title` and `footer`.
 - **Only Omarchy's own:** a theme can't name another plugin, a command or a QML file, since those run code. The user's own plugins on a bar the theme replaces come back with it.
 - **Changes while it is on:** a change to a key the theme sets, such as a widget added to its bar or dragged elsewhere, belongs to that theme. It is there again when the user comes back to it, and `omarchy bar defaults` or `omarchy dock defaults` drops it. A change to any other key, such as an app pinned to the dock, is to the user's own.
+
+### Desktop widgets
+
+`widgets` in `[desktop]` stand on the wallpaper, under every window, on every screen. They can't be clicked.
+
+```toml
+[desktop]
+widgets = [
+  { id = "clock", position = "bottom-left", offset = [56, 78], size = 104, font = "Italic.ttf", color = "accent" },
+  { id = "picture", position = "top-right", offset = [40, 40], size = 200, image = "art/moon.svg" },
+]
+```
+
+- `id` is `clock`, `date`, `playing` (the title and artist while music plays) or `picture`.
+- `position` is a corner, a side or `center`, and `offset` moves it inward from there, across and then down or up.
+- `size` is the text's or the picture's height in pixels, `font` a file in the theme's `fonts/` folder, and `format` the clock's or the date's.
+
+### Pictures in the shell
+
+A frame can go around the shell's cards in place of their border, and a picture over the menu:
+
+```toml
+[shell.menu]
+art = "art/moth.svg"
+art_height = 58
+frame_image = "art/frame.svg"
+frame_size = 14
+frame_slice = 28
+frame_repeat = 8
+```
+
+The `frame_` keys work in every [surface section](#surface-sections) with a border, such as `[shell.popups]`, `[shell.notifications]` and `[shell.lock]`, and mean what they do in [`[windows.frame]`](#titlebars-and-frames), except that `frame_size` stops at 16 in `[shell.lock]`, where the password has to fit inside. `omarchy-theme-unpack` checks each picture as it does those for windows, and draws a PNG in `unpacked/pictures/` for the shell, which never opens the theme's own file.
 
 ### Lock screen
 

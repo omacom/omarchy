@@ -1,4 +1,4 @@
-// The theme in use can set keys of shell.json's bar, dock, desktop and lock, which
+// The theme in use can set keys of some sections of shell.json, which
 // omarchy-theme-unpack writes to unpacked/shell.json. They go over the user's
 // own and never into their file. null takes a key away.
 
