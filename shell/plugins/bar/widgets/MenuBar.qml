@@ -41,6 +41,11 @@ BarWidget {
   property int openMenu: -1
   readonly property bool marksOwnPanel: true
 
+  Connections {
+    target: root.bar
+    function onPositionChanged() { root.close() }
+  }
+
   // Setup can turn suspend off.
   property bool canSleep: true
   onOpenMenuChanged: if (openMenu === 0 && systemMenu) sleepCheck.running = true
@@ -161,7 +166,7 @@ BarWidget {
   }
 
   visible: headings.count > 0
-  implicitWidth: vertical ? barSize : row.implicitWidth
+  implicitWidth: row.implicitWidth
   implicitHeight: barSize
 
   OpenWindows {
