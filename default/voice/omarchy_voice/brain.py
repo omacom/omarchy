@@ -148,7 +148,8 @@ DESKTOP_TOOLS = [
 _MARKDOWN_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 _INLINE_CODE_RE = re.compile(r"`([^`]*)`")
 _URL_RE = re.compile(r"https?://\S+")
-_MARKDOWN_DECOR_RE = re.compile(r"(^|\s)[#>*_~]+|[*_~]+")
+# The first group is no decoration but the sign in "2 * 3" or "RAM >= 8 GB".
+_MARKDOWN_DECOR_RE = re.compile(r"((?<=\d)\*(?=\d)|(?<=\S )(?:\*{1,2}(?=\s)|>{1,2}(?=[\s\d=])))|(?<!\S)[#>*_~]+|[*_~]+")
 _BULLET_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+", re.MULTILINE)
 _HOME_RE = re.compile(r"(?<![^\s\"'(])~/(?=\w)")
 _SPACE_RE = re.compile(r"\s+")
@@ -162,7 +163,7 @@ def sanitize_spoken_text(text: str) -> str:
   s = _URL_RE.sub("", s)
   s = _BULLET_RE.sub("", s)
   s = _HOME_RE.sub("", s)
-  s = _MARKDOWN_DECOR_RE.sub(" ", s)
+  s = _MARKDOWN_DECOR_RE.sub(lambda decor: decor[1] or " ", s)
   return _SPACE_RE.sub(" ", s).strip()
 
 
