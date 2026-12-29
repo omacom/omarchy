@@ -108,13 +108,19 @@ def replace_setup_notification(summary, body="", *, repeat=False, finished=False
     last, _, state = record.read().partition(" ")
     if repeat and state.startswith("finished"):
       return
+    if repeat and state.startswith("running "):
+      body = state.removeprefix("running ")
     replace = ("-r", last) if last.isascii() and last.isdecimal() else ()
     sent = notify(summary, body, options=("-p", *options, *replace), actions=actions).stdout.strip()
     if sent.isascii() and sent.isdecimal():
       last = sent
     with suppress(OSError):
       record.truncate(0)
-      record.write(f"{last} {f'finished {summary}' if finished else 'running'}")
+      if finished:
+        state = f"finished {summary}"
+      else:
+        state = "offered" if actions else f"running {body}"
+      record.write(f"{last} {state}")
       record.flush()
 
 
@@ -153,7 +159,7 @@ def install_wallets(language):
 
 def notify_installing(language, *, repeat=False):
   try:
-    recommendation = recommended_voice(language)
+    recommendation = None if repeat else recommended_voice(language)
   except Exception:
     # The size is a nicety; setup reports any real problem itself.
     recommendation = None
