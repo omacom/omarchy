@@ -20,6 +20,10 @@ local disabled_input_device = require("default.hypr.disabled-input-device")
 disabled_input_device("touchpad")
 disabled_input_device("touchscreen")
 
+-- After hypr/input.lua, so a user's sensitivity, accel_profile, or device block
+-- overrides the built-in trackpad's macOS acceleration curve.
+require("default.hypr.trackpad").apply()
+
 require("default.hypr.workspace-layouts")
 
 -- After hypr/monitors.lua, so each monitor's mode, position and scale as

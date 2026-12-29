@@ -369,3 +369,44 @@ focus(other)
 assert(cursor_timeout == 5, "a user's own cursor timeout should survive leaving a game")
 LUA
 pass "touchpad stays live while typing and an idle cursor hides only while a game has focus"
+
+# trackpad.lua applies the macOS curve for apple-mtp-multi-touch only when the
+# user left input:sensitivity, input:accel_profile, and device acceleration alone.
+OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "built-in trackpad curve respects user sensitivity, accel_profile, and device overrides"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+
+local function run_case(opts)
+  package.loaded["default.hypr.trackpad"] = nil
+  local calls = {}
+  local cfg = {
+    ["input.sensitivity"] = opts.sensitivity or 0,
+    ["input.accel_profile"] = opts.accel_profile or "",
+  }
+  hl = {
+    device = function(d) table.insert(calls, d) end,
+    get_config = function(k) return cfg[k] end,
+  }
+  local trackpad = require("default.hypr.trackpad")
+  trackpad.watch()
+  if opts.user_device then
+    hl.device(opts.user_device)
+  end
+  trackpad.apply()
+  return calls
+end
+
+local default_calls = run_case({})
+assert(#default_calls == 1 and default_calls[1].name == "apple-mtp-multi-touch", "default applies trackpad curve")
+assert(default_calls[1].accel_profile:match("^custom 1%.078 "), "uses custom acceleration profile")
+assert(default_calls[1].scroll_points == "1 0 0.1073", "preserves adaptive scroll speed")
+
+assert(#run_case({ sensitivity = 0.35 }) == 0, "user sensitivity suppresses trackpad curve")
+assert(#run_case({ accel_profile = "flat" }) == 0, "user accel_profile suppresses trackpad curve")
+
+local dev_override = run_case({ user_device = { name = "apple mtp multi touch", accel_profile = "flat" } })
+assert(#dev_override == 1 and dev_override[1].accel_profile == "flat", "user device override is preserved")
+
+local disabled = run_case({ user_device = { name = "apple-mtp-multi-touch", enabled = false } })
+assert(#disabled == 2 and disabled[2].accel_profile:match("^custom 1%.078 "), "disabling touchpad does not suppress curve")
+LUA
+pass "built-in trackpad curve applies only while sensitivity, accel_profile, and device acceleration are untouched"

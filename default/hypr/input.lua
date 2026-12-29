@@ -104,6 +104,8 @@ hl.config({
   },
 })
 
+require("default.hypr.trackpad").watch()
+
 -- Scroll nicely in the terminal. TUIs launched under their own app-id
 -- (org.omarchy.agent in the console, org.omarchy.btop, TUI.float, ...) no longer
 -- carry the terminal's class, but their initial title is still the terminal's
