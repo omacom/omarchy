@@ -3,6 +3,9 @@
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+export DBUS_SESSION_BUS_ADDRESS=""
+unset FCITX_CONFIG_HOME
+
 OMARCHY_PATH="$ROOT" python "$ROOT/test/shell.d/input-method-checks.py"
 
 require_command lua
@@ -91,6 +94,7 @@ SH
   fi
 
   env "${extra_env[@]}" \
+    DBUS_SESSION_BUS_ADDRESS="${TEST_DBUS_SESSION_BUS_ADDRESS-}" \
     PATH="$stubs:$PATH" \
     HOME="$home" \
     XDG_CONFIG_HOME="$home/.config" \
@@ -156,6 +160,7 @@ direct=$'non_consuming\nexec timeout 0.3 fcitx5-remote --check -c'
 
 # Daemon drop-in sets FCITX_CONFIG_HOME with Control+space while stock
 # ~/.config/fcitx5/config still exists and omits Control+space.
+TEST_DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent" \
 TEST_DAEMON_CONFIG_DIR="daemon-fcitx" \
 TEST_DAEMON_CONFIG=$'[Hotkey/TriggerKeys]\n0=Control+space' \
 TEST_OWNER_ENV_ENTRIES="HOME=$test_dir/home\0FCITX_CONFIG_HOME=$test_dir/home/daemon-fcitx\0" \
@@ -164,6 +169,7 @@ TEST_OWNER_ENV_ENTRIES="HOME=$test_dir/home\0FCITX_CONFIG_HOME=$test_dir/home/da
 
 # Daemon drop-in sets FCITX_CONFIG_HOME excluding Control+space while stock
 # ~/.config/fcitx5/config binds Control+space.
+TEST_DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent" \
 TEST_STOCK_CONFIG=$'[Hotkey/TriggerKeys]\n0=Control+space' \
 TEST_DAEMON_CONFIG_DIR="daemon-fcitx" \
 TEST_DAEMON_CONFIG=$'[Hotkey/TriggerKeys]\n0=Zenkaku_Hankaku' \
@@ -174,6 +180,7 @@ TEST_OWNER_ENV_ENTRIES="HOME=$test_dir/home\0FCITX_CONFIG_HOME=$test_dir/home/da
 # Daemon drop-in sets FCITX_CONFIG_HOME to a directory with no config file
 # (so Fcitx5 uses its built-in Control+space default), even while stock
 # ~/.config/fcitx5/config exists and omits Control+space.
+TEST_DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent" \
 TEST_DAEMON_CONFIG_DIR="daemon-empty" \
 TEST_OWNER_ENV_ENTRIES="HOME=$test_dir/home\0FCITX_CONFIG_HOME=$test_dir/home/daemon-empty\0" \
   assert_ctrl_space "daemon FCITX_CONFIG_HOME missing config yields to built-in Control+space even when stock config exists" \
@@ -181,6 +188,7 @@ TEST_OWNER_ENV_ENTRIES="HOME=$test_dir/home\0FCITX_CONFIG_HOME=$test_dir/home/da
 
 # Daemon drop-in sets XDG_CONFIG_HOME (no FCITX_CONFIG_HOME) while Hyprland's
 # own environment has FCITX_CONFIG_HOME pointing elsewhere.
+TEST_DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent" \
 TEST_DAEMON_CONFIG_DIR="daemon-xdg/fcitx5" \
 TEST_DAEMON_CONFIG=$'[Hotkey/TriggerKeys]\n0=Control+space' \
 TEST_HYPR_CONFIG_DIR="hypr-fcitx" \
@@ -191,6 +199,7 @@ TEST_OWNER_ENV_ENTRIES="HOME=$test_dir/home\0XDG_CONFIG_HOME=$test_dir/home/daem
   "non_consuming"
 
 # Daemon drop-in sets a relative FCITX_CONFIG_HOME resolved against /proc/<pid>/cwd.
+TEST_DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent" \
 TEST_DAEMON_CONFIG_DIR="rel/fcitx" \
 TEST_DAEMON_CONFIG=$'[Hotkey/TriggerKeys]\n0=Control+space' \
 TEST_DAEMON_CWD="$test_dir/home" \
@@ -198,12 +207,26 @@ TEST_OWNER_ENV_ENTRIES="HOME=$test_dir/home\0FCITX_CONFIG_HOME=rel/fcitx\0" \
   assert_ctrl_space "daemon relative FCITX_CONFIG_HOME resolves against /proc/<pid>/cwd" \
   "non_consuming"
 
+# When DBUS_SESSION_BUS_ADDRESS is empty, skip busctl entirely so a fallback
+# user session bus cannot override the local XDG_CONFIG_HOME fixture.
+TEST_DBUS_SESSION_BUS_ADDRESS="" \
+TEST_BUSCTL_MODE="owner" \
+TEST_DAEMON_CONFIG_DIR="daemon-fcitx" \
+TEST_DAEMON_CONFIG=$'[Hotkey/TriggerKeys]\n0=Control+space' \
+TEST_OWNER_ENV_ENTRIES="HOME=$test_dir/home\0FCITX_CONFIG_HOME=$test_dir/home/daemon-fcitx\0" \
+  assert_ctrl_space "empty DBUS_SESSION_BUS_ADDRESS bypasses busctl and uses scratch XDG_CONFIG_HOME" \
+  "$direct"
+[[ ! -e "$test_dir/busctl-called" ]] || fail "empty DBUS_SESSION_BUS_ADDRESS does not invoke busctl"
+pass "empty DBUS_SESSION_BUS_ADDRESS does not invoke busctl"
+
 # When Fcitx5 is not running (busctl fails with NameHasNoOwner), fall back to
 # Hyprland's own environment without blocking.
+TEST_DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent" \
 TEST_BUSCTL_MODE="not_running" \
   assert_ctrl_space "falls back to ~/.config/fcitx5/config when Fcitx5 is not running" \
   "$direct"
 
+TEST_DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent" \
 TEST_BUSCTL_MODE="not_running" \
 TEST_HYPR_CONFIG_DIR="hypr-fcitx" \
 TEST_HYPR_CONFIG=$'[Hotkey/TriggerKeys]\n0=Control+space' \
@@ -213,6 +236,7 @@ TEST_HYPR_FCITX_CONFIG_HOME="$test_dir/home/hypr-fcitx" \
 
 # A stalled D-Bus query is bounded by timeout 0.3 so Hyprland is not blocked.
 start_sec=$SECONDS
+TEST_DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent" \
 TEST_BUSCTL_MODE="stall" \
   assert_ctrl_space "stalled D-Bus query times out quickly and falls back" \
   "$direct"
@@ -221,6 +245,7 @@ elapsed=$((SECONDS - start_sec))
 pass "stalled D-Bus query did not block Hyprland (${elapsed}s)"
 
 # Outside terminals, the callback does not query D-Bus at all.
+TEST_DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent" \
 TEST_BUSCTL_MODE="owner" \
   assert_ctrl_space "outside terminals Ctrl+Space leaves input alone" \
   "non_consuming" "browser"

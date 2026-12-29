@@ -46,6 +46,11 @@ local function read_command(command)
 end
 
 local function fcitx_owner_environment()
+  local bus_address = os.getenv("DBUS_SESSION_BUS_ADDRESS")
+  if not bus_address or bus_address == "" then
+    return nil
+  end
+
   -- Ask the session bus who currently owns org.fcitx.Fcitx5 without activating
   -- it; a service drop-in can move FCITX_CONFIG_HOME outside Hyprland's env.
   local reply = read_command(

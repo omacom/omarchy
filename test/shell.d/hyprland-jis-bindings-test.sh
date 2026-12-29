@@ -4,6 +4,9 @@ set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
 
+export DBUS_SESSION_BUS_ADDRESS=""
+unset FCITX_CONFIG_HOME
+
 require_command lua
 
 test_dir=$(mktemp -d)
