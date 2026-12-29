@@ -90,34 +90,33 @@ real_cli_bin() {
 }
 
 signed_in() {
-  local bin=$1 codex_status
+  local codex_status
   case "$agent" in
   claude)
-    env -u CLAUDE_CONFIG_DIR -u ANTHROPIC_API_KEY "$bin" auth status --json 2>/dev/null |
+    "${cli[@]}" auth status --json 2>/dev/null |
       jq -e '.loggedIn == true and .authMethod == "claude.ai"' >/dev/null 2>&1
     ;;
   codex)
-    codex_status=$(env -u CODEX_HOME "$bin" login status 2>&1) && [[ $codex_status == *"Logged in using ChatGPT"* ]]
+    codex_status=$("${cli[@]}" login status 2>&1) && [[ $codex_status == *"Logged in using ChatGPT"* ]]
     ;;
-  agy) "$bin" login --status >/dev/null 2>&1 ;;
+  agy) "${cli[@]}" login --status >/dev/null 2>&1 ;;
   esac
 }
 
 ensure_signed_in() {
-  local bin=$1 hint
+  local hint
   local -a login_cmd
-  signed_in "$bin" && return 0
+  signed_in && return 0
 
   case "$agent" in
-  claude) login_cmd=(env -u CLAUDE_CONFIG_DIR -u ANTHROPIC_API_KEY "$bin" auth login) ;;
-  codex) login_cmd=(env -u CODEX_HOME "$bin" login) ;;
-  agy) login_cmd=("$bin" login) ;;
+  claude) login_cmd=("${cli[@]}" auth login) ;;
+  codex | agy) login_cmd=("${cli[@]}" login) ;;
   esac
 
   if [[ -t 0 ]]; then
     echo "Sign in to $display_name..."
     "${login_cmd[@]}"
-    signed_in "$bin" && return 0
+    signed_in && return 0
   fi
 
   printf -v hint '%q ' "${login_cmd[@]}"
@@ -203,7 +202,7 @@ activate_unit() {
   if systemctl --user daemon-reload && systemctl --user enable "$unit"; then
     # Only an unmanaged daemon needs stopping before systemd takes the socket.
     if [[ $agent == "codex" && $active == "false" ]] &&
-      env -u CODEX_HOME "$cli_bin" app-server daemon stop 2>/dev/null | jq -e '.status == "stopped"' >/dev/null; then
+      "${cli[@]}" app-server daemon stop 2>/dev/null | jq -e '.status == "stopped"' >/dev/null; then
       stopped_daemon=true
     fi
     if systemctl --user restart "$unit"; then
@@ -225,7 +224,7 @@ activate_unit() {
   if [[ $active == "true" ]]; then
     systemctl --user start "$unit" || true
   elif [[ $stopped_daemon == "true" ]]; then
-    env -u CODEX_HOME "$cli_bin" app-server daemon start >/dev/null || true
+    "${cli[@]}" app-server daemon start >/dev/null || true
   fi
   return 1
 }
@@ -245,7 +244,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=$unit_work_dir
-UnsetEnvironment=CLAUDE_CONFIG_DIR ANTHROPIC_API_KEY
+UnsetEnvironment=CLAUDE_CONFIG_DIR ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_AUTH_TOKEN
 EnvironmentFile=-%E/omarchy/agent-service.env
 ExecStart="$unit_bin" remote-control --name %H --spawn=same-dir --no-create-session-in-dir
 Restart=always
@@ -269,7 +268,7 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-UnsetEnvironment=CODEX_HOME OPENAI_API_KEY
+UnsetEnvironment=CODEX_HOME OPENAI_API_KEY CODEX_ACCESS_TOKEN
 EnvironmentFile=-%E/omarchy/agent-service.env
 ExecStart="$unit_bin" app-server daemon bootstrap --remote-control
 ExecStop=-"$unit_bin" app-server daemon stop
@@ -311,7 +310,12 @@ if ! cli_bin=$(real_cli_bin "$agent"); then
   exit 1
 fi
 
-ensure_signed_in "$cli_bin"
+case "$agent" in
+claude) cli=(env -u CLAUDE_CONFIG_DIR -u ANTHROPIC_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN -u ANTHROPIC_AUTH_TOKEN "$cli_bin") ;;
+codex) cli=(env -u CODEX_HOME -u CODEX_ACCESS_TOKEN -u OPENAI_API_KEY "$cli_bin") ;;
+agy) cli=("$cli_bin") ;;
+esac
+ensure_signed_in
 
 claude_work_dir=""
 if [[ $agent == "claude" ]]; then

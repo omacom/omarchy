@@ -60,13 +60,13 @@ stop_service() {
   codex)
     local cli_bin=""
     if cli_bin=$(real_cli_bin codex 2>/dev/null); then
-      env -u CODEX_HOME "$cli_bin" app-server daemon disable-remote-control >/dev/null 2>&1 || return 1
+      env -u CODEX_HOME -u CODEX_ACCESS_TOKEN -u OPENAI_API_KEY "$cli_bin" app-server daemon disable-remote-control >/dev/null 2>&1 || return 1
     elif [[ -f $HOME/.codex/app-server-daemon/settings.json ]]; then
       echo "Codex CLI is required to disable persistent remote control." >&2
       return 1
     fi
     systemctl --user disable --now "$unit" 2>/dev/null ||
-      { [[ -n $cli_bin ]] && env -u CODEX_HOME "$cli_bin" app-server daemon stop >/dev/null 2>&1; } ||
+      { [[ -n $cli_bin ]] && env -u CODEX_HOME -u CODEX_ACCESS_TOKEN -u OPENAI_API_KEY "$cli_bin" app-server daemon stop >/dev/null 2>&1; } ||
       unit_stopped "$unit"
     ;;
   claude)

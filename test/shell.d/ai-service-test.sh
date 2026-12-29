@@ -106,7 +106,10 @@ cat >"$mock_bin/claude" <<'SH'
 #!/bin/bash
 printf 'claude CLAUDE_CONFIG_DIR=%s ANTHROPIC_API_KEY=%s %s\n' "${CLAUDE_CONFIG_DIR:-<unset>}" "${ANTHROPIC_API_KEY:-<unset>}" "$*" >>"$OMARCHY_TEST_LOG"
 if [[ ${1:-} == "auth" && ${2:-} == "status" ]]; then
-  if [[ ${OMARCHY_TEST_CLAUDE_AUTH:-subscription} == "none" ]]; then
+  if [[ -n ${CLAUDE_CODE_OAUTH_TOKEN:-} ]]; then
+    echo '{"loggedIn":true,"authMethod":"oauth_token"}'
+    exit 0
+  elif [[ ${OMARCHY_TEST_CLAUDE_AUTH:-subscription} == "none" ]]; then
     echo '{"loggedIn":false,"authMethod":"none"}'
     exit 1
   elif [[ ${OMARCHY_TEST_CLAUDE_AUTH:-subscription} != "subscription" ]]; then
@@ -122,7 +125,10 @@ cat >"$mock_bin/codex" <<'SH'
 #!/bin/bash
 printf 'codex CODEX_HOME=%s %s\n' "${CODEX_HOME:-<unset>}" "$*" >>"$OMARCHY_TEST_LOG"
 if [[ ${1:-} == "login" && ${2:-} == "status" ]]; then
-  if [[ ${OMARCHY_TEST_CODEX_AUTH:-chatgpt} == "none" ]]; then
+  if [[ -n ${CODEX_ACCESS_TOKEN:-} ]]; then
+    echo "Logged in using access token" >&2
+    exit 0
+  elif [[ ${OMARCHY_TEST_CODEX_AUTH:-chatgpt} == "none" ]]; then
     echo "Not logged in" >&2
     exit 1
   elif [[ ${OMARCHY_TEST_CODEX_AUTH:-chatgpt} == "api_key" ]]; then
@@ -177,12 +183,12 @@ run_cmd() {
 # Signed-out or API-key-only Claude auth fails early with a hint pointing at the
 # real CLI binary (bypassing account dispatchers) and leaves state untouched.
 auth_err=$(OMARCHY_TEST_CLAUDE_AUTH=api_key run_cmd omarchy-install-ai-service claude 2>&1 || true)
-[[ $auth_err == *"env -u CLAUDE_CONFIG_DIR -u ANTHROPIC_API_KEY $mock_bin/claude auth login"* ]] ||
+[[ $auth_err == *"env -u CLAUDE_CONFIG_DIR -u ANTHROPIC_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN -u ANTHROPIC_AUTH_TOKEN $mock_bin/claude auth login"* ]] ||
   fail "API-key-only Claude auth must fail with real-binary sign-in hint" "$auth_err"
 [[ ! -f $unit_dir/omarchy-agent-claude.service && ! -f $linger_file ]] ||
   fail "failed auth must not create unit or enable linger"
 codex_auth_err=$(OMARCHY_TEST_CODEX_AUTH=api_key run_cmd omarchy-install-ai-service codex 2>&1 || true)
-[[ $codex_auth_err == *"env -u CODEX_HOME $mock_bin/codex login"* ]] ||
+[[ $codex_auth_err == *"env -u CODEX_HOME -u CODEX_ACCESS_TOKEN -u OPENAI_API_KEY $mock_bin/codex login"* ]] ||
   fail "API-key-only Codex auth must fail with real-binary sign-in hint" "$codex_auth_err"
 [[ ! -f $unit_dir/omarchy-agent-codex.service && ! -f $linger_file ]] ||
   fail "failed Codex auth must not create unit or enable linger"
@@ -239,7 +245,7 @@ link_pct_dir="$test_home/work-link"
 mkdir -p "$real_pct_dir"
 ln -s "$real_pct_dir" "$link_pct_dir"
 : >"$log_file"
-script -qefc "HOME='$test_home' XDG_CONFIG_HOME='$test_home/.config' OMARCHY_PATH='$ROOT' CLAUDE_CONFIG_DIR='$test_home/.claude-alt' OMARCHY_TEST_LOG='$log_file' OMARCHY_TEST_LINGER_FILE='$linger_file' OMARCHY_TEST_GUM_CONFIRM=1 PATH='$dispatcher_bin:$mock_bin:$ROOT/bin:$PATH' '$ROOT/bin/omarchy-install-ai-service' --dir '$link_pct_dir' claude" /dev/null >/dev/null 2>&1
+script -qefc "HOME='$test_home' XDG_CONFIG_HOME='$test_home/.config' OMARCHY_PATH='$ROOT' CLAUDE_CONFIG_DIR='$test_home/.claude-alt' OMARCHY_TEST_LOG='$log_file' OMARCHY_TEST_LINGER_FILE='$linger_file' OMARCHY_TEST_GUM_CONFIRM=1 CLAUDE_CODE_OAUTH_TOKEN=fixture PATH='$dispatcher_bin:$mock_bin:$ROOT/bin:$PATH' '$ROOT/bin/omarchy-install-ai-service' --dir '$link_pct_dir' claude" /dev/null >/dev/null 2>&1
 
 run_cmd omarchy-install-ai-service --check claude || fail "--check claude should succeed after install"
 [[ -L $test_home/.claude.json ]] || fail "~/.claude.json symlink must be preserved"
@@ -253,7 +259,7 @@ grep -qxF "WorkingDirectory=$test_home/real-work/100%%complete" "$unit_dir/omarc
   fail "claude unit must resolve symlinks and escape % in WorkingDirectory"
 grep -qxF "ExecStart=\"$mock_bin/claude\" remote-control --name %H --spawn=same-dir --no-create-session-in-dir" "$unit_dir/omarchy-agent-claude.service" ||
   fail "claude unit binds real CLI binary with remote-control flags"
-grep -qxF "UnsetEnvironment=CLAUDE_CONFIG_DIR ANTHROPIC_API_KEY" "$unit_dir/omarchy-agent-claude.service" ||
+grep -qxF "UnsetEnvironment=CLAUDE_CONFIG_DIR ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_AUTH_TOKEN" "$unit_dir/omarchy-agent-claude.service" ||
   fail "claude unit unsets CLAUDE_CONFIG_DIR and ANTHROPIC_API_KEY"
 ! grep -q '/omarchy/agent-accounts/bin' "$env_file" ||
   fail "agent-service.env PATH must exclude account dispatchers"
@@ -262,7 +268,7 @@ pass "interactive claude install uses sudo, resolves symlinks, escapes %, and wr
 # Codex install: skips linger (already enabled), stops pre-existing daemon,
 # writes oneshot unit with bootstrap --remote-control.
 : >"$log_file"
-run_cmd omarchy-install-ai-service codex >/dev/null
+CODEX_ACCESS_TOKEN=fixture run_cmd omarchy-install-ai-service codex >/dev/null
 
 run_cmd omarchy-install-ai-service --check codex || fail "--check codex should succeed after install"
 ! grep -q 'enable-linger' "$log_file" ||
