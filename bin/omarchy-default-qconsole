@@ -14,6 +14,10 @@ agent | terminal)
   mkdir -p "${qconsole_file%/*}"
   echo "$1" >"$qconsole_file"
   ;;
+-h | --help)
+  echo "Usage: omarchy-default-qconsole [agent|terminal]"
+  exit 0
+  ;;
 *)
   echo "Usage: omarchy-default-qconsole [agent|terminal]" >&2
   exit 1

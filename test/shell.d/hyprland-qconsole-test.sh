@@ -298,3 +298,13 @@ assert(left == 435 and right == 435, "moving it back off recenters the panel")
 assert(handlers["window.close"] == nil, "window.close counts the window on its way out")
 LUA
 pass "the console is a centered panel until a second app joins it"
+
+for help_arg in -h --help; do
+  status=0
+  HOME="$test_tmp" "$ROOT/bin/omarchy-default-qconsole" "$help_arg" >"$test_tmp/help.out" 2>"$test_tmp/help.err" || status=$?
+  (( status == 0 )) || fail "omarchy-default-qconsole $help_arg exits 0" "exit $status"
+  [[ $(<"$test_tmp/help.out") == "Usage: omarchy-default-qconsole [agent|terminal]" ]] ||
+    fail "omarchy-default-qconsole $help_arg prints usage to stdout" "$(<"$test_tmp/help.out")"
+  [[ ! -s $test_tmp/help.err ]] || fail "omarchy-default-qconsole $help_arg writes nothing to stderr" "$(<"$test_tmp/help.err")"
+done
+pass "omarchy-default-qconsole prints usage to stdout and exits 0 for -h and --help"
