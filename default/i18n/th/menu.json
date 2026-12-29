@@ -1434,7 +1434,7 @@
     "label": "ปิด gcr Agent"
   },
   "appearance.voice-effect": {
-    "label": "เอฟเฟกต์ Omavoice"
+    "label": "เอฟเฟกต์ Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "ริบบิ้นฮาร์มอนิก"
@@ -1443,7 +1443,7 @@
     "label": "รัศมีคราส"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "เสียงเริ่มต้น"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "ให้ดิสก์เปิดได้เฉพาะในคอมพิวเตอร์เครื่องนี้ โดยใช้ชิปรักษาความปลอดภัย TPM"
   },
   "setup.default.voice-brain": {
-    "label": "สมองเสียง Omavoice"
+    "label": "สมอง Omi"
   },
   "setup.default.voice.install": {
     "label": "ติดตั้ง"
@@ -1721,5 +1721,14 @@
   },
   "appearance.sounds.startup.off": {
     "label": "ปิด"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "เพิ่มเติม"
   }
 }

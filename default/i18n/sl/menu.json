@@ -1434,7 +1434,7 @@
     "label": "Izklopi agenta gcr"
   },
   "appearance.voice-effect": {
-    "label": "Učinek Omavoice"
+    "label": "Učinek Omija"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonični trakovi"
@@ -1443,7 +1443,7 @@
     "label": "Halo mrka"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Privzeti glas"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "Omogoči odklepanje diska samo v tem računalniku prek varnostnega čipa TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Možgani Omavoice"
+    "label": "Omijevi možgani"
   },
   "setup.default.voice.install": {
     "label": "Namesti"
@@ -1721,5 +1721,14 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Izklopljeno"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Več"
   }
 }
