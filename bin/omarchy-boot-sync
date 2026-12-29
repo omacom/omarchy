@@ -7,12 +7,13 @@
 
 # effective_secure_boot: provided by omarchy-boot-core
 
-script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-if (( EUID != 0 )) && [[ -n ${OMARCHY_BOOT_CORE:-} && -x $OMARCHY_BOOT_CORE ]]; then
+script=$(/usr/bin/readlink -e -- "${BASH_SOURCE[0]}") || exit 1
+script_dir=${script%/*}
+if (( EUID == 0 )); then
+  export PATH="$script_dir:/usr/local/sbin:/usr/local/bin:/usr/bin"
+elif [[ -n ${OMARCHY_BOOT_CORE:-} && -x $OMARCHY_BOOT_CORE ]]; then
   exec "$OMARCHY_BOOT_CORE" sync "$@"
 elif [[ -x $script_dir/omarchy-boot-core ]]; then
   exec "$script_dir/omarchy-boot-core" sync "$@"
-elif (( EUID == 0 )) && [[ -x /usr/bin/omarchy-boot-core ]]; then
-  exec /usr/bin/omarchy-boot-core sync "$@"
 fi
 exec omarchy-boot-core sync "$@"
