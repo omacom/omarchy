@@ -79,3 +79,21 @@ for flags in 'subvol=@/.snapshots/12/snapshot' 'compress=zstd,subvol=/@/.snapsho
   grep -q 'omarchy-snapshot restore 12$' "$test_tmp/calls" || fail "a snapshot boot offers to restore the right snapshot" "$flags"
 done
 pass "the restore offer requires a complete snapshot subvolume name"
+
+# An unnumbered restore should recognize the same snapshot boots as the notifier.
+sed "s|/proc/cmdline|$test_tmp/cmdline|g" "$ROOT/bin/omarchy-snapshot" >"$test_tmp/snapshot"
+printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/omarchy-cmd-missing"
+printf '#!/bin/bash\necho systemd-boot\n' >"$test_tmp/bin/omarchy-boot-backend"
+printf '#!/bin/bash\n[[ $1 == choose ]] && echo 8\n' >"$test_tmp/bin/gum"
+printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/sudo"
+chmod +x "$test_tmp/bin/"*
+printf 'snapshot-8\tSnapshot 8\tExample\n' >"$test_tmp/store/entries"
+
+restore_prompt() {
+  echo "rootflags=subvol=@/.snapshots/12/$1 rw" >"$test_tmp/cmdline"
+  PATH="$test_tmp/bin:$PATH" OMARCHY_BOOT_STORE="$test_tmp/store" bash "$test_tmp/snapshot" restore || true
+}
+
+[[ $(restore_prompt snapshot-backup) == "snapshot.restoreExplain 8" ]] || fail "a different subvolume leaves the restore choice to the user"
+[[ $(restore_prompt snapshot) == "snapshot.restoreExplain 12" ]] || fail "a snapshot boot defaults to the booted snapshot"
+pass "the restore prompt only defaults to a complete snapshot subvolume"
