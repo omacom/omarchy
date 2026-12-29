@@ -153,6 +153,7 @@ _MARKDOWN_DECOR_RE = re.compile(r"((?<=\d)\*(?=\d)|(?:(?<=[^\s>*] )|(?<=[^\s*]\*
 _BULLET_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+", re.MULTILINE)
 _HOME_RE = re.compile(r"(?<![^\s\"'(])~/(?=\w)")
 _SPACE_RE = re.compile(r"\s+")
+_BLANKS_RE = re.compile(r"[^\S\n]+")
 _SENTENCE_BREAK_RE = re.compile(r"(?<=[.!?;:])\s+|(?<=[。！？])\s*")
 
 
@@ -163,6 +164,7 @@ def sanitize_spoken_text(text: str) -> str:
   s = _URL_RE.sub("", s)
   s = _BULLET_RE.sub("", s)
   s = _HOME_RE.sub("", s)
+  s = _BLANKS_RE.sub(" ", s)
   s = _MARKDOWN_DECOR_RE.sub(lambda decor: decor[1] or " ", s)
   return _SPACE_RE.sub(" ", s).strip()
 
