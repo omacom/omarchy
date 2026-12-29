@@ -27,6 +27,7 @@ const (
 
 var (
 	agyProbeTimeout  = 30 * time.Second
+	agyTierTimeout   = 10 * time.Second
 	agyTokenFiles    = []string{filepath.Join(".gemini", "antigravity-cli", "antigravity-oauth-token"), filepath.Join(".gemini", "antigravity-cli", "antigravity-oauth-token-unified")}
 	agyKeyringUsers  = []string{"antigravity", "antigravity-unified"}
 	agyModelSelRe    = regexp.MustCompile("Model Selection` (?:from .+? )?to (.+?)\\.(?:\\s|$|<)")
@@ -384,17 +385,12 @@ func agyExtractLimits(data map[string]any) ([]map[string]any, bool) {
 	return limits, true
 }
 
-func agyRunUsage(agyBin, signIn string, isolated bool) ([]map[string]any, string) {
-	const authPrompt = "authentication required."
-	scratch, err := os.MkdirTemp("", "omarchy-agy-*")
-	if err != nil {
-		return nil, "error"
-	}
-	defer os.RemoveAll(scratch)
-
+// agyProbeEnv is the environment a background agy runs in: no browser to open,
+// and for an account that isn't seated, a scratch HOME holding only its sign-in.
+func agyProbeEnv(scratch, signIn string, isolated bool) ([]string, error) {
 	noBrowser := filepath.Join(scratch, "bin")
 	if err := os.MkdirAll(noBrowser, 0755); err != nil {
-		return nil, "error"
+		return nil, err
 	}
 	_ = os.Symlink("/usr/bin/true", filepath.Join(noBrowser, "xdg-open"))
 
@@ -410,27 +406,27 @@ func agyRunUsage(agyBin, signIn string, isolated bool) ([]map[string]any, string
 	}
 	envMap["PATH"] = noBrowser + string(os.PathListSeparator) + curPath
 
-	args := []string{"-p", "/usage", "--output-format", "json", "--log-file", "/dev/null"}
 	if isolated {
 		probeHome := filepath.Join(scratch, "home")
 		tokPath := filepath.Join(probeHome, agyTokenFiles[0])
 		if err := os.MkdirAll(filepath.Dir(tokPath), 0700); err != nil {
-			return nil, "error"
+			return nil, err
 		}
 		if err := os.WriteFile(tokPath, []byte(signIn), 0600); err != nil {
-			return nil, "error"
+			return nil, err
 		}
 		envMap["HOME"] = probeHome
 		envMap["DBUS_SESSION_BUS_ADDRESS"] = "disabled:"
-		args = append(args, "--no-server")
 	}
 	env := make([]string, 0, len(envMap))
 	for k, v := range envMap {
 		env = append(env, k+"="+v)
 	}
+	return env, nil
+}
 
-	ctx, cancel := context.WithTimeout(context.Background(), agyProbeTimeout)
-	defer cancel()
+// agyCommand runs agy in a process group of its own, so its children go with it.
+func agyCommand(ctx context.Context, agyBin string, env []string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, agyBin, args...)
 	cmd.Env = env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -445,6 +441,28 @@ func agyRunUsage(agyBin, signIn string, isolated bool) ([]map[string]any, string
 		return err
 	}
 	cmd.WaitDelay = 500 * time.Millisecond
+	return cmd
+}
+
+func agyRunUsage(agyBin, signIn string, isolated bool) ([]map[string]any, string) {
+	const authPrompt = "authentication required."
+	scratch, err := os.MkdirTemp("", "omarchy-agy-*")
+	if err != nil {
+		return nil, "error"
+	}
+	defer os.RemoveAll(scratch)
+	env, err := agyProbeEnv(scratch, signIn, isolated)
+	if err != nil {
+		return nil, "error"
+	}
+	args := []string{"-p", "/usage", "--output-format", "json", "--log-file", "/dev/null"}
+	if isolated {
+		args = append(args, "--no-server")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), agyProbeTimeout)
+	defer cancel()
+	cmd := agyCommand(ctx, agyBin, env, args...)
 	var stdout, stderr strings.Builder
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -498,6 +516,63 @@ func agyRunUsage(agyBin, signIn string, isolated bool) ([]map[string]any, string
 	return limits, ""
 }
 
+// agyRunTier asks agy which plan the account is on. `/usage` leaves it out, but
+// agy's ACP server names it when a client authenticates with the kept sign-in.
+// Only asked once `/usage` has answered, so that sign-in is known to work.
+// Returns "" when agy doesn't say.
+func agyRunTier(agyBin, signIn string, isolated bool) string {
+	scratch, err := os.MkdirTemp("", "omarchy-agy-*")
+	if err != nil {
+		return ""
+	}
+	defer os.RemoveAll(scratch)
+	env, err := agyProbeEnv(scratch, signIn, isolated)
+	if err != nil {
+		return ""
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), agyTierTimeout)
+	defer cancel()
+	cmd := agyCommand(ctx, agyBin, env, "acp")
+	// agy cancels the request when stdin closes, so it stays open until the
+	// answer is in.
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return ""
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return ""
+	}
+	if cmd.Start() != nil {
+		return ""
+	}
+	defer func() {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		_ = cmd.Wait()
+	}()
+
+	const requests = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{}}}
+{"jsonrpc":"2.0","id":2,"method":"authenticate","params":{"methodId":"oauth-personal"}}
+`
+	if _, err := io.WriteString(stdin, requests); err != nil {
+		return ""
+	}
+	decoder := json.NewDecoder(stdout)
+	for {
+		var message map[string]any
+		if decoder.Decode(&message) != nil {
+			return ""
+		}
+		if message["id"] != float64(2) {
+			continue
+		}
+		meta := Obj(Obj(message["result"])["_meta"])
+		tier := Obj(Obj(meta["antigravity"])["tier"])
+		return agyNormalizeTierLabel(strings.TrimSpace(Str(tier["name"])), strings.TrimSpace(Str(tier["id"])))
+	}
+}
+
 func agyCollectLimits(entry *agyLoginInfo, agyBin string, force, isolated bool) map[string]any {
 	res := map[string]any{
 		"limits":          []map[string]any{},
@@ -545,6 +620,12 @@ func agyCollectLimits(entry *agyLoginInfo, agyBin string, force, isolated bool) 
 	}
 	limits, errKind := agyRunUsage(agyBin, entry.signIn, isolated)
 	if limits != nil {
+		if entry.tier == "" {
+			if asked := agyRunTier(agyBin, entry.signIn, isolated); asked != "" {
+				tier = asked
+				res["tierLabel"] = tier
+			}
+		}
 		var fetched int64
 		if cache != nil {
 			fetched = cache.Save(limits, false, map[string]any{"tierLabel": tier})
