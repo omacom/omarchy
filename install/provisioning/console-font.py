@@ -1,6 +1,7 @@
 #!/usr/bin/python
-"""Terminus for the setup console, plus the half blocks the Omarchy logo needs,
-drawn in the slots of ŉ and ₧, which nothing setup prints uses.
+"""Terminus for the setup console, plus the half blocks the Omarchy progress icon
+needs, drawn in the slots of ŉ and ₧, and the Braille glyphs the Omarchy logo
+uses, appended as new glyphs.
 
 Usage: console-font.py <terminus .psf[.gz]> <output .psf>
 """
@@ -109,6 +110,30 @@ def half_block(width: int, height: int, upper: bool) -> bytes:
     return b"".join(row.to_bytes(row_bytes, "big") for row in rows)
 
 
+def braille_glyph(width: int, height: int, pattern: int) -> bytes:
+    dot_w, dot_h = width // 4, height // 8
+    x0, y0 = (width - 3 * dot_w) // 2, (height - 7 * dot_h) // 2
+    step = 2 * dot_h
+    dots = ((0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (0, 3), (1, 3))
+    pixels = [[False] * width for _ in range(height)]
+    for dot, (col, row) in enumerate(dots):
+        if pattern & (1 << dot):
+            x = x0 + col * 2 * dot_w
+            y = y0 + row * step
+            for py in range(y, y + dot_h):
+                for px in range(x, x + dot_w):
+                    pixels[py][px] = True
+    row_bytes = (width + 7) // 8
+    out = bytearray()
+    for row in pixels:
+        value = 0
+        for x, on in enumerate(row):
+            if on:
+                value |= 1 << (row_bytes * 8 - 1 - x)
+        out += value.to_bytes(row_bytes, "big")
+    return bytes(out)
+
+
 def patch(width: int, height: int, glyphs: list[bytes], table: list[list[int]]) -> None:
     owner = {codepoint: index for index, codepoints in enumerate(table) for codepoint in codepoints}
     for codepoint, block in SACRIFICED.items():
@@ -127,6 +152,10 @@ def patch(width: int, height: int, glyphs: list[bytes], table: list[list[int]]) 
     for codepoint, glyph_of in ALIASES.items():
         if codepoint not in owner and glyph_of in owner:
             table[owner[glyph_of]].append(codepoint)
+    for codepoint in range(0x2800, 0x2900):
+        if codepoint not in owner:
+            glyphs.append(braille_glyph(width, height, codepoint - 0x2800))
+            table.append([codepoint])
 
 
 def write_psf2(width: int, height: int, glyphs: list[bytes], table: list[list[int]]) -> bytes:
