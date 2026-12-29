@@ -5,8 +5,8 @@ set -euo pipefail
 source "$(dirname "$0")/base-test.sh"
 
 # Every home here is a fake one under $HOME, so a developer's own mise
-# configuration directory must not leak in.
-unset MISE_CONFIG_DIR XDG_CONFIG_HOME
+# configuration and state directories must not leak in.
+unset MISE_CONFIG_DIR MISE_STATE_DIR XDG_CONFIG_HOME XDG_STATE_HOME
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -103,7 +103,12 @@ case "$1 $2" in
         pending_applications: [$pending | splits(" ") | select(. != "")]
       }}}'
     ;;
+  "dot pull")
+    # TEST_MISE_PULLS is the looknfeel.lua that comes in.
+    [[ -z ${TEST_MISE_PULLS:-} || " $* " == *" --dry-run "* ]] || echo "$TEST_MISE_PULLS" >"$HOME/.config/hypr/looknfeel.lua"
+    ;;
   "bootstrap --adopt")
+    [[ -z ${TEST_MISE_PULLS:-} || " $* " == *" --dry-run "* ]] || echo "$TEST_MISE_PULLS" >"$HOME/.config/hypr/looknfeel.lua"
     # The plan as JSON on stdout, with full paths, and the rest on stderr: a
     # file that differs is held for a conflict, the others wait for those, and
     # a skipped path is never written.
@@ -230,6 +235,11 @@ exits() {
   shift 2
   "$@" >/dev/null 2>&1 || status=$?
   (( status == expected )) || fail "$description" "exit status $status, expected $expected"
+}
+
+# The stubs' environment, for a command given to `exits`.
+stub_env() {
+  env HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" "$@"
 }
 
 # ---- capture
@@ -449,6 +459,8 @@ grep -q 'environment.d' "$test_tmp/watcher.out" || fail "the watcher says where 
 watcher_starts "LANG=C" MISE_CONFIG_DIR="$moved" && fail "the watcher does not start where only the shell moves mise's config"
 watcher_starts "MISE_STATE_DIR=\$'$moved'" MISE_STATE_DIR="$moved" || fail "the watcher starts when the session moves mise's state too" "$(cat "$test_tmp/watcher.out")"
 watcher_starts "LANG=C" XDG_CONFIG_HOME="$home/.config" XDG_STATE_HOME="$home/.local/state" || fail "the watcher starts when the shell only names the default directories"
+# As systemd writes /tmp/Al's m\\é: escaped quote and backslash, octal bytes.
+watcher_starts "MISE_STATE_DIR=\$'/tmp/Al\\'s m\\\\\\303\\251'" MISE_STATE_DIR="/tmp/Al's m\\é" || fail "the watcher reads systemd's escapes" "$(cat "$test_tmp/watcher.out")"
 pass "the watcher starts only when it would use the directories this shell uses"
 
 new_home customdir
@@ -486,38 +498,15 @@ exits 75 "a mise without the secret check defers automatic enabling" env TEST_NO
 [[ ! -e $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "enable stands down for a mise that publishes secrets"
 pass "enable stands down for a mise without the secret check"
 
-# The enabling migration, run by omarchy-migrate from a tree that holds only it.
-new_home migration
-dots_migration=$(grep -l 'omarchy-dots-enable --auto' "$ROOT"/migrations/*.sh)
-mkdir -p "$test_tmp/omarchy-dots/migrations"
-cp "$dots_migration" "$test_tmp/omarchy-dots/migrations/"
-migrate_dots() {
-  HOME="$home" OMARCHY_PATH="$test_tmp/omarchy-dots" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" \
-    "$ROOT/bin/omarchy-migrate" >/dev/null 2>&1
-}
-dots_marker="$home/.local/state/omarchy/migrations/${dots_migration##*/}"
-TEST_OLD_MISE=1 TEST_PACMAN_MISE=mise-bin migrate_dots || fail "an update goes on past a deferred dots migration"
-[[ ! -e $dots_marker ]] || fail "the dots migration stays pending while the packaged mise is too old"
-TEST_PACMAN_MISE=mise-bin migrate_dots
-[[ -e $dots_marker ]] || fail "the dots migration completes with a newer mise"
-[[ -L $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "the dots migration turns dots on"
-pass "the dots migration waits for a newer packaged mise instead of being skipped for good"
-
 # An update never brings a newer mise to one no package owns, to one from a
-# package no repository carries, or back to a machine that removed it, so the
-# migration completes there with dots off.
-new_home migration-own-mise
-dots_marker="$home/.local/state/omarchy/migrations/${dots_migration##*/}"
-TEST_OLD_MISE=1 migrate_dots || fail "the dots migration succeeds with an old mise no package owns"
-[[ -e $dots_marker ]] || fail "the dots migration completes with an old mise that no package owns"
+# package no repository carries, or back to a machine that removed it, so
+# automatic enabling exits 0 there: 75 would keep its migration pending for good.
+new_home old-own
+exits 0 "an old mise no package owns does not defer automatic enabling" stub_env TEST_OLD_MISE=1 omarchy-dots-enable --auto
+exits 0 "an old mise whose package no repository carries does not defer automatic enabling" stub_env TEST_OLD_MISE=1 TEST_PACMAN_MISE=mise-custom omarchy-dots-enable --auto
 [[ ! -e $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "dots stay off with an old mise"
-new_home migration-local-package
-dots_marker="$home/.local/state/omarchy/migrations/${dots_migration##*/}"
-TEST_OLD_MISE=1 TEST_PACMAN_MISE=mise-custom migrate_dots || fail "the dots migration succeeds with an old mise from a package file"
-[[ -e $dots_marker ]] || fail "the dots migration completes with an old mise whose package no repository carries"
-[[ ! -e $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "dots stay off with an old mise from a package file"
-exits 1 "enabling by hand with an old mise fails" env HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" TEST_OLD_MISE=1 TEST_PACMAN_MISE=mise-custom omarchy-dots-enable
-pass "the dots migration does not wait for a mise that no update will replace"
+exits 1 "enabling by hand with an old mise fails" stub_env TEST_OLD_MISE=1 TEST_PACMAN_MISE=mise-custom omarchy-dots-enable
+pass "automatic enabling does not wait for a mise that no update will replace"
 
 # Every command on PATH but mise.
 no_mise="$test_tmp/no-mise-bin"
@@ -525,14 +514,12 @@ mkdir -p "$no_mise"
 for tool in /usr/bin/* "$(command -v jq)" "$stub_bin/pacman" "$stub_bin/systemctl"; do
   [[ ${tool##*/} == mise ]] || ln -sf "$tool" "$no_mise/${tool##*/}"
 done
-new_home migration-no-mise
-dots_marker="$home/.local/state/omarchy/migrations/${dots_migration##*/}"
-HOME="$home" OMARCHY_PATH="$test_tmp/omarchy-dots" PATH="$ROOT/bin:$no_mise" TEST_PACMAN_MISE=mise-bin \
-  "$ROOT/bin/omarchy-migrate" >"$test_tmp/no-mise.out" 2>&1 || fail "the dots migration succeeds without mise" "$(cat "$test_tmp/no-mise.out")"
-[[ -e $dots_marker ]] || fail "the dots migration completes on a machine that removed mise" "$(cat "$test_tmp/no-mise.out")"
-grep -q 'needs mise, which is not installed' "$test_tmp/no-mise.out" || fail "the dots migration says mise is missing" "$(cat "$test_tmp/no-mise.out")"
+new_home no-mise
+HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$no_mise" TEST_PACMAN_MISE=mise-bin omarchy-dots-enable --auto >"$test_tmp/no-mise.out" 2>&1 ||
+  fail "automatic enabling does not wait for a mise the user removed" "$(cat "$test_tmp/no-mise.out")"
+grep -q 'needs mise, which is not installed' "$test_tmp/no-mise.out" || fail "enable says mise is missing" "$(cat "$test_tmp/no-mise.out")"
 exits 1 "enabling by hand without mise fails" env HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$no_mise" omarchy-dots-enable
-pass "the dots migration completes, with dots off, on a machine that removed mise"
+pass "enable stands down on a machine that removed mise"
 
 # ---- restore
 
@@ -604,17 +591,27 @@ pass "pull previews incoming changes before applying them"
 new_home_on pull-nouveau
 mkdir -p "$home/.config/hypr" "$test_tmp/nouveau/0000:01:00.0/drm/card1/card1-HDMI-A-1"
 touch "$test_tmp/nouveau/0000:01:00.0/drm/card1/card1-HDMI-A-1/status"
-echo "-- from an Intel machine" >"$home/.config/hypr/looknfeel.lua"
-TEST_MISE_ORIGIN=https://example.com/dots.git TEST_MISE_PENDING="$bindings" OMARCHY_NVIDIA_MODPROBE_CONFIG=/nonexistent \
-  OMARCHY_NOUVEAU_DRIVER_PATH="$test_tmp/nouveau" run omarchy-dots-pull >/dev/null
-grep -q 'no_hardware_cursors = true' "$home/.config/hypr/looknfeel.lua" || fail "a pull on a nouveau display keeps the software cursor"
-echo "-- from an Intel machine" >"$home/.config/hypr/looknfeel.lua"
-OMARCHY_NVIDIA_MODPROBE_CONFIG=/nonexistent OMARCHY_NOUVEAU_DRIVER_PATH="$test_tmp/nouveau" run omarchy-dots-pull https://example.com/dots.git >/dev/null
-grep -q 'no_hardware_cursors = true' "$home/.config/hypr/looknfeel.lua" || fail "a first pull on a nouveau display keeps the software cursor"
-echo "-- mine" >"$home/.config/hypr/looknfeel.lua"
-TEST_MISE_ORIGIN=https://example.com/dots.git TEST_MISE_PENDING="$bindings" OMARCHY_NOUVEAU_DRIVER_PATH=/nonexistent run omarchy-dots-pull >/dev/null
-[[ $(cat "$home/.config/hypr/looknfeel.lua") == "-- mine" ]] || fail "a pull adds no cursor setting without a nouveau display"
-pass "a pull puts back the software cursor a nouveau display needs, and only there"
+looknfeel="$home/.config/hypr/looknfeel.lua"
+# pull_nouveau <origin> [url]: pulls on a machine whose display nouveau drives.
+pull_nouveau() {
+  TEST_MISE_ORIGIN=$1 TEST_MISE_PENDING="$bindings" OMARCHY_NVIDIA_MODPROBE_CONFIG=/nonexistent \
+    OMARCHY_NOUVEAU_DRIVER_PATH="$test_tmp/nouveau" run omarchy-dots-pull "${@:2}" >/dev/null
+}
+echo "no_hardware_cursors = true" >"$looknfeel"
+TEST_MISE_PULLS="-- from an Intel machine" pull_nouveau https://example.com/dots.git
+grep -q 'from an Intel machine' "$looknfeel" || fail "the stub pull replaces looknfeel.lua"
+grep -q 'no_hardware_cursors = true' "$looknfeel" || fail "a pull on a nouveau display keeps the software cursor"
+echo "no_hardware_cursors = true" >"$looknfeel"
+TEST_MISE_PULLS="-- from an Intel machine" pull_nouveau "" https://example.com/dots.git
+grep -q 'from an Intel machine' "$looknfeel" || fail "the stub adoption replaces looknfeel.lua"
+grep -q 'no_hardware_cursors = true' "$looknfeel" || fail "a first pull on a nouveau display keeps the software cursor"
+echo "-- mine, without it" >"$looknfeel"
+pull_nouveau https://example.com/dots.git
+[[ $(cat "$looknfeel") == "-- mine, without it" ]] || fail "a pull that leaves looknfeel.lua alone changes nothing in it"
+echo "no_hardware_cursors = true" >"$looknfeel"
+TEST_MISE_ORIGIN=https://example.com/dots.git TEST_MISE_PENDING="$bindings" TEST_MISE_PULLS="-- theirs" OMARCHY_NOUVEAU_DRIVER_PATH=/nonexistent run omarchy-dots-pull >/dev/null
+[[ $(cat "$looknfeel") == "-- theirs" ]] || fail "a pull adds no cursor setting without a nouveau display"
+pass "a pull puts back the software cursor it replaced on a nouveau display, and only then"
 
 new_home_on pull-choose
 printf '%s\n' "Choose for each file" "repository's" "Keep" >"$answers"
@@ -684,10 +681,6 @@ exits 130 "an empty repository URL exits as a cancellation" env TEST_GUM_INPUT="
 pass "declining the preview leaves a new machine as it was, dots off included"
 
 # ---- push
-
-stub_env() {
-  env HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" "$@"
-}
 
 new_home push-off
 exits 1 "push needs dots on" stub_env omarchy-dots-push

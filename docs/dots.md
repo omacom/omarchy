@@ -24,7 +24,7 @@ From then on that machine saves the file in its local-only history, `omarchy dot
 
 ## Hardware fixes in shared files
 
-`install/user/hardware/fix-nouveau-cursor.sh` appends a software cursor to `~/.config/hypr/looknfeel.lua`, which dots shares. `omarchy dots pull` runs it again after applying, so a version from another machine does not leave this one without a pointer. A setup script that writes to a tracked file for one machine's hardware has to run there too.
+`install/user/hardware/fix-nouveau-cursor.sh` appends a software cursor to `~/.config/hypr/looknfeel.lua`, which dots shares. When `omarchy dots pull` replaces a version that had the setting with one that lacks it, it runs the script again, so a version from another machine does not leave this one without a pointer. A file the pull left alone is not touched. A setup script that writes to a tracked file for one machine's hardware has to run there too.
 
 ## Standing down
 

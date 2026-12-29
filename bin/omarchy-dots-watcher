@@ -17,10 +17,12 @@ mise_dirs() {
   local line config="" state="" xdg_config="$HOME/.config" xdg_state="$HOME/.local/state"
 
   while IFS= read -r line; do
-    # systemd quotes a value with a space in it, as $'...'
+    # systemd writes a value with a space or a special character as $'...', with
+    # backslash escapes. printf %b reads them all but \'.
     if [[ $line == *"=$'"*"'" ]]; then
       line=${line/"=$'"/=}
       line=${line%"'"}
+      line=$(printf '%b' "${line//"\\'"/"'"}")
     fi
     case "$line" in
       MISE_CONFIG_DIR=?*) config=${line#*=} ;;
