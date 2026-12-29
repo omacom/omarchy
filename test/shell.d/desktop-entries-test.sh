@@ -4,9 +4,12 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-# Ensure this checkout's Rust core is present (CI builds it beforehand since the
-# test VM has no Cargo; local runs with Cargo build it on demand).
+# Ensure this checkout's Rust core is present when Cargo is available (CI builds
+# it beforehand since the test VM has no Cargo; local runs with Cargo build it
+# on demand, while local runs without Cargo or a prebuilt core test the Bash
+# fallback and skip the Rust checks).
 rust_core="$ROOT/cmd/omarchy-desktop-entries/build/omarchy-desktop-entries-core"
+has_rust_core=0
 if command -v cargo >/dev/null; then
   mkdir -p "$ROOT/cmd/omarchy-desktop-entries/build"
   (cd "$ROOT/cmd/omarchy-desktop-entries" && cargo build --release --locked >/dev/null) ||
@@ -15,8 +18,9 @@ if command -v cargo >/dev/null; then
   cp -f "$ROOT/cmd/omarchy-desktop-entries/target/release/omarchy-desktop-entries-core" "$tmp_core"
   chmod 755 "$tmp_core"
   mv -f "$tmp_core" "$rust_core"
-elif [[ ! -x $rust_core ]]; then
-  fail "desktop-entries Rust core needs Cargo to build: install it, or build cmd/omarchy-desktop-entries/build/omarchy-desktop-entries-core elsewhere"
+  has_rust_core=1
+elif [[ -x $rust_core ]]; then
+  has_rust_core=1
 fi
 
 orig_home=$HOME
@@ -69,20 +73,26 @@ bash_out="$scratch/bash.out"
 live_rust_out="$scratch/live-rust.out"
 live_bash_out="$scratch/live-bash.out"
 
-OMARCHY_DESKTOP_ENTRIES_DISABLE_RUST=0 PATH="$no_fallback_bin:$PATH" bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland:Omarchy' > "$actual_out"
-[[ ! -e $scratch/fallback-invoked ]] || fail "desktop-entries.sh dispatches to the built Rust core without running Bash fallback"
+OMARCHY_DESKTOP_ENTRIES_DISABLE_RUST=1 bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland:Omarchy' > "$bash_out"
 
-hidden=$(awk -F'\t' '$1 == "hidden" { print $2 }' "$actual_out")
+hidden=$(awk -F'\t' '$1 == "hidden" { print $2 }' "$bash_out")
 expected=$'user-hidden\nfiles\nnested-deeper-app\nnested-space name\nnot-hyprland\nquote" app\nvendor\nnix'
 [[ $hidden == "$expected" ]] || fail "hidden entries changed IDs, directory precedence, or desktop visibility: $hidden"
 pass "hidden entries preserve nested IDs, unusual filenames, overrides, and desktop filters"
 
-clicks=$(awk -F'\t' '$1 == "dock-click" { print $2 " " $3 }' "$actual_out")
+clicks=$(awk -F'\t' '$1 == "dock-click" { print $2 " " $3 }' "$bash_out")
 [[ $clicks == $'new agent\nworkspace files' ]] || fail "dock click modes ignore X-Omarchy-Dock-Click or its overrides: $clicks"
 pass "dock click modes come from X-Omarchy-Dock-Click, with the user's entry winning"
 
+if (( ! has_rust_core )); then
+  skip "no cargo or prebuilt omarchy-desktop-entries-core; skipping Rust core dispatch and parity checks"
+  exit 0
+fi
+
+OMARCHY_DESKTOP_ENTRIES_DISABLE_RUST=0 PATH="$no_fallback_bin:$PATH" bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland:Omarchy' > "$actual_out"
+[[ ! -e $scratch/fallback-invoked ]] || fail "desktop-entries.sh dispatches to the built Rust core without running Bash fallback"
+
 "$rust_core" 'Hyprland:Omarchy' > "$rust_out"
-OMARCHY_DESKTOP_ENTRIES_DISABLE_RUST=1 bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland:Omarchy' > "$bash_out"
 cmp -s "$actual_out" "$rust_out" || fail "desktop-entries.sh dispatches to the built Rust core" "$(diff -u "$rust_out" "$actual_out" || true)"
 pass "desktop-entries.sh dispatches to the built Rust core"
 cmp -s "$rust_out" "$bash_out" || fail "Rust core and Bash fallback output match byte-for-byte on fixtures" "$(diff -u "$bash_out" "$rust_out" || true)"
