@@ -117,15 +117,41 @@ class RefusedError(RuntimeError):
     pass
 
 
+REFUSAL_GRACE_SECONDS = 3.0
+
+
+class RadioRefusalState:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._refused_at: float | None = None
+
+    def mark_refused(self) -> None:
+        with self._lock:
+            if self._refused_at is None:
+                self._refused_at = time.monotonic()
+
+    def clear(self) -> None:
+        with self._lock:
+            self._refused_at = None
+
+    def expired(self, grace_seconds: float = REFUSAL_GRACE_SECONDS) -> bool:
+        with self._lock:
+            return self._refused_at is not None and (time.monotonic() - self._refused_at) >= grace_seconds
+
+
 def watch_radio_refusal(
-    iface: str, kinds: tuple[str, ...], refused: threading.Event
+    iface: str, kinds: tuple[str, ...], state: RadioRefusalState
 ) -> tuple[subprocess.Popen[str] | None, threading.Thread | None]:
-    """Run `iw event` and set `refused` when the access point rejects `iface`.
+    """Run `iw event` and track access-point rejections on `iface`.
 
     An access point that refuses a station (full, blocklisted, unusable
     channel) answers its auth or assoc frame with a non-zero status within
-    ~150ms, long before NetworkManager gives up. Returns (None, None) when iw
-    is missing or fails to start, so callers just wait on nmcli.
+    ~150ms, long before NetworkManager gives up. Multi-AP networks and
+    band-steering routers can reject one BSSID before wpa_supplicant succeeds
+    on another, so a refusal starts a short grace window that clears if a
+    successful assoc (status 0) or connected event arrives on `iface`.
+    Returns (None, None) when iw is missing or fails to start, so callers just
+    wait on nmcli.
     """
     try:
         proc = subprocess.Popen(
@@ -138,14 +164,17 @@ def watch_radio_refusal(
         )
     except OSError:
         return None, None
-    pattern = re.compile(rf"^\S+\s+{re.escape(iface)} \(phy #\d+\): ({'|'.join(kinds)}) .*status: [1-9]")
+    prefix = rf"^\S+\s+{re.escape(iface)} \(phy #\d+\): "
+    refused_pattern = re.compile(rf"{prefix}({'|'.join(kinds)}) .*status: [1-9]")
+    recovered_pattern = re.compile(rf"{prefix}(?:assoc .*status: 0\b|connected\b)")
 
     def read() -> None:
         assert proc.stdout is not None
         for line in proc.stdout:
-            if pattern.match(line):
-                refused.set()
-                return
+            if recovered_pattern.match(line):
+                state.clear()
+            elif refused_pattern.match(line):
+                state.mark_refused()
 
     thread = threading.Thread(target=read, daemon=True)
     thread.start()
@@ -165,11 +194,12 @@ def stop_process(proc: subprocess.Popen, timeout: float = 1) -> None:
 def activate_connection(con_uuid: str, iface: str, ssid: str, *, sae: bool = False) -> None:
     """`nmcli connection up`, failing fast if the access point refuses us.
 
-    Raises RefusedError on a refusal, RuntimeError on any other failure. SAE
-    ignores auth rejections, since a wrong SAE password is one.
+    Raises RefusedError if a refusal is not followed by an association or
+    connection within REFUSAL_GRACE_SECONDS, or RuntimeError on any other
+    failure. SAE ignores auth rejections, since a wrong SAE password is one.
     """
-    refused = threading.Event()
-    iw, reader = watch_radio_refusal(iface, ("assoc",) if sae else ("auth", "assoc"), refused)
+    refusal = RadioRefusalState()
+    iw, reader = watch_radio_refusal(iface, ("assoc",) if sae else ("auth", "assoc"), refusal)
     nm: subprocess.Popen[str] | None = None
     try:
         with tempfile.TemporaryFile("w+") as err:
@@ -187,7 +217,7 @@ def activate_connection(con_uuid: str, iface: str, ssid: str, *, sae: bool = Fal
                     break
                 except subprocess.TimeoutExpired:
                     pass
-                if refused.is_set():
+                if refusal.expired():
                     raise RefusedError(f"{ssid} refused the connection (it may be full or blocking this device)")
                 if time.monotonic() > deadline:
                     raise RuntimeError("command timed out: nmcli connection up")
