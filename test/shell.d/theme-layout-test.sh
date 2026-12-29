@@ -149,10 +149,14 @@ const again = preset.show(choose(later), saved.edits)
 strict.deepEqual(ids(again.bar.layout.center), ['omarchy.clock', 'acme.spaces', frame.id, 'omarchy.weather', 'acme.new'])
 strict.equal(again.bar.layout.center[3].location, 'Oslo')
 strict.equal(again.bar.layout.center[0].format, 'HH:mm')
+// Dragging the frame away also retires its old position on the saved bar.
+const upgraded = copy(original)
+upgraded.bar.layout.right.push({ id: frame.id })
 arranged.bar.layout.center = arranged.bar.layout.center.filter(entry => entry.id !== frame.id)
-const removed = preset.split(arranged, selected, saved.edits)
+const removed = preset.split(arranged, choose(upgraded), saved.edits)
 strict.equal(choose(removed.own), null)
 strict.deepEqual(removed.own.bar, baseline.bar)
+strict.equal(upgraded.bar.layout.right.at(-1).id, frame.id)
 pass("a widget's bar preset follows its theme and preserves changes to the user's bar")
 JS
 

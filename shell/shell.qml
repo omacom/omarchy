@@ -220,6 +220,10 @@ ShellRoot {
         themeEditsFile.setText(JSON.stringify(themeEdits) + "\n")
       }
     }
+    saveOwnShellConfig(payload)
+  }
+
+  function saveOwnShellConfig(payload) {
     var onlyPresetEdit = barPreset && JSON.stringify(payload) === JSON.stringify(ownShellConfig)
     ownShellConfig = payload
     showShellConfig()
@@ -305,7 +309,12 @@ ShellRoot {
     shell.loadDefaults(defaultsFile.text())
     pluginRegistry.firstPartyDir = shell.firstPartyPluginsDir
     pluginRegistry.shellConfigProvider = function() { return shell.shellConfig }
-    pluginRegistry.shellConfigMutator = function(mutate) { shell.mutateShellConfig(mutate) }
+    pluginRegistry.shellConfigMutator = function(mutate, layer) {
+      if (layer !== "own") return shell.mutateShellConfig(mutate)
+      var copy = Util.cloneJson(shell.ownShellConfig)
+      mutate(copy)
+      shell.saveOwnShellConfig(copy)
+    }
     if (!pluginRegistry.scanning && Object.keys(pluginRegistry.installedPlugins).length === 0) {
       pluginRegistry.rescan()
     }
@@ -2377,8 +2386,7 @@ ShellRoot {
           kinds: kinds,
           // A preset remains enabled even when a different theme is showing.
           enabled: isBarOption ? active
-            : plugins[id].barLayout ? shell.pluginRegistry.presetEnabled(id)
-            : (isBarWidget ? shell.pluginRegistry.inBar(id) : shell.pluginRegistry.isEnabled(id)),
+            : (isBarWidget && !plugins[id].barLayout ? shell.pluginRegistry.inBar(id) : shell.pluginRegistry.isEnabled(id)),
           active: active,
           // A bar has no off, only a successor: you leave one by enabling
           // another, so there is nothing for disable to do to it. Said here so

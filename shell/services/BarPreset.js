@@ -236,24 +236,40 @@ function show(preset, edits) {
   return Object.assign({}, preset.base, { bar: bar })
 }
 
+// Remove the pin and any slots left by an older version of this widget.
+// A custom command or QML file with the same name belongs to the user.
+function disable(config, id) {
+  config.plugins = (config.plugins || []).filter(function(entry) { return entry?.id !== id })
+  if (!object(config.bar?.layout)) return
+  var layout = Object.assign({}, config.bar.layout)
+  for (var section of allSections) {
+    if (!Array.isArray(layout[section])) continue
+    layout[section] = layout[section].filter(function(entry) {
+      return widgetId(entry) !== id || entry.type || entry.exec || entry.source
+    })
+  }
+  config.bar.layout = layout
+}
+
 function split(next, preset, edits) {
   var shown = show(preset, edits)
   var own = Object.assign({}, next, { bar: Object.assign({}, next.bar) })
   var presets = Object.assign({}, edits?.bar?.presets)
   var saved = Object.assign({}, presets[preset.id])
+  var removed = false
   for (var key of Object.keys(preset.bar)) {
     var value = own.bar[key]
     if (JSON.stringify(value) !== JSON.stringify(shown.bar[key])) {
       if (key !== "layout") saved[key] = value === undefined ? null : value
       else if (value && indexed(value).some(function(row) { return row.id === preset.id && row.section !== "tray" }))
         saved.layout = remember(preset.bar.layout, value)
-      else
-        // Dragging the frame off the bar disables its preset.
-        own.plugins = (own.plugins || []).filter(function(entry) { return entry?.id !== preset.id })
+      else removed = true
     }
     if (preset.base.bar[key] === undefined) delete own.bar[key]
     else own.bar[key] = preset.base.bar[key]
   }
+  // Dragging the frame off the bar disables it on the restored layout.
+  if (removed) disable(own, preset.id)
   if (Object.keys(saved).length) {
     presets[preset.id] = saved
     edits = Object.assign({}, edits, { bar: Object.assign({}, edits?.bar, { presets: presets }) })

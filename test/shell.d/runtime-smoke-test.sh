@@ -118,6 +118,18 @@ cat >"$plain_service_dir/manifest.json" <<JSON
 JSON
 sed 's/"acme-keep"/"acme-plain"/' "$keep_service_dir/Service.qml" >"$plain_service_dir/Service.qml"
 
+# This frame compiles, but the bar's Loader cannot create an instance.
+frame_dir="$SCRATCH_HOME/.config/omarchy/plugins/acme.frame"
+mkdir -p "$frame_dir"
+cat >"$frame_dir/manifest.json" <<'JSON'
+{
+  "schemaVersion": 1, "id": "acme.frame", "name": "Frame", "version": "1.0.0",
+  "kinds": ["bar-widget"], "entryPoints": {"barWidget": "Frame.qml"},
+  "barLayout": {"theme": "paper", "background": "opaque", "layout": {"center": ["@self", "*"]}}
+}
+JSON
+printf 'import QtQuick\nItem { required property string missingFrameInput }\n' >"$frame_dir/Frame.qml"
+
 # A replacement bar must not receive a generic factory for another plugin's
 # live service, and its barConfig must be a detached snapshot on both initial
 # injection and later host-config updates.
@@ -355,6 +367,7 @@ chmod +x "$SCRATCH_BIN/omarchy-bar-text-color"
 
 state_dir="$SCRATCH_HOME/.local/state/omarchy"
 mkdir -p "$state_dir/current/theme"
+echo paper >"$state_dir/current/theme.name"
 : >"$state_dir/current/theme/a.png"
 : >"$state_dir/current/theme/b.png"
 ln -s "$state_dir/current/theme/a.png" "$state_dir/current/background"
@@ -729,6 +742,18 @@ if grep -q 'Binding loop detected for property "hints"\|Binding loop detected fo
   fail_with_log "shell start has no platform FileView binding loops"
 fi
 pass "shell start has no platform FileView binding loops"
+
+bar_before=$(scratch_ipc shell listShellConfig | jq -cS '.bar')
+[[ $(scratch_ipc shell setPluginEnabled acme.frame true) == "ok" ]] || fail_with_log "could not enable the frame"
+for _ in {1..80}; do
+  grep -q missingFrameInput "$SCRATCH_LOG" && [[ $(scratch_ipc shell listShellConfig | jq -cS '.bar') == "$bar_before" ]] && break
+  sleep 0.1
+done
+grep -q missingFrameInput "$SCRATCH_LOG" || fail_with_log "the bar tried to create the broken frame"
+[[ $(scratch_ipc shell listShellConfig | jq -cS '.bar') == "$bar_before" ]] ||
+  fail_with_log "a frame that fails at creation restores the user's bar"
+scratch_ipc_quiet shell setPluginEnabled acme.frame false >/dev/null
+pass "a frame that fails at creation restores the user's bar"
 
 HOME="$SCRATCH_HOME" OMARCHY_PATH="$SCRATCH_ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-plugin-disable" omarchy.audio
 

@@ -23,6 +23,7 @@ QtObject {
   // without owning file IO itself. shellConfigProvider returns the current
   // effective shell config; shellConfigMutator takes a function that receives
   // a deep-cloned config it can mutate in place and persists the result.
+  // Pass "own" to change the saved config underneath a theme or preset.
   property var shellConfigProvider: null
   property var shellConfigMutator: null
 
@@ -172,6 +173,8 @@ QtObject {
         return selectedBar === key
       }
       if (isDisabled(config, key)) return false
+      // A slot from before a widget offered a preset must not start its service.
+      if (manifest.barLayout) return presetEnabled(key)
       if (manifest.__isFirstParty) return true
     }
     return findEntryLocation(config, key).found
@@ -227,6 +230,8 @@ QtObject {
         return false
       }
     }
+    // The bar being shown can hide the widget's old slots, including when
+    // another preset is active. Enable and disable on the user's own bar.
     shellConfigMutator(function(config) {
       if (!Array.isArray(config.plugins)) config.plugins = []
       var existing = config.plugins.find(function(entry) { return entry?.id === id })
@@ -235,9 +240,9 @@ QtObject {
         if (existing) existing.barLayout = theme
         else config.plugins.push({ id: id, barLayout: theme })
       } else {
-        config.plugins = config.plugins.filter(function(entry) { return entry?.id !== id })
+        BarPreset.disable(config, id)
       }
-    })
+    }, "own")
     registryRevision++
     pluginsChanged()
     return true
