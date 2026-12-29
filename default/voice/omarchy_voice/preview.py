@@ -8,6 +8,7 @@ import socket
 import threading
 import urllib.parse
 
+from . import speech
 from .brain import SpokenProseChunker, iter_sse_chunks
 from .client import VoiceAPIClient
 
@@ -147,6 +148,8 @@ class VoiceTurnPreview:
     if self._clause is not None or self._cancelled.is_set():
       return
     self._clause = clause
+    if speech.speaks(self._voice, self._language):  # which is quick enough to wait until it is to be said
+      return
 
     def synthesize():
       try:
