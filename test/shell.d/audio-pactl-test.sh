@@ -586,6 +586,7 @@ pass 'audio-tuning recovers when WirePlumber reloads the raw speaker sink from d
   fi
 )
 
+unset OMARCHY_PATH
 usage="Usage: omarchy-audio-tuning <on [--force]|off|status|match|fronted-sink>"
 for bad in "bogus" "--force" "on bogus" "on --force bogus" "off --force" "off bogus" "status bogus" "status --force" "match bogus" "fronted-sink bogus" "--help bogus"; do
   read -r -a args <<<"$bad"

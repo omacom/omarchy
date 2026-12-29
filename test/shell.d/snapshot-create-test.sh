@@ -137,6 +137,7 @@ grep -qF 'Continuing the upgrade without a snapshot' "$ROOT/bin/omarchy-upgrade-
   fail "upgrade continues past a failed snapshot instead of aborting"
 pass "upgrade to quattro survives a failed snapshot without passing it off"
 
+export PATH="$fake_bin:$PATH"
 usage="Usage: omarchy-snapshot <create|list|boot NUMBER|restore [NUMBER|backup|--cancel]>"
 for bad in "bogus" "create bogus" "list bogus" "boot" "boot 12 bogus" "restore 12 bogus" "--help bogus"; do
   read -r -a args <<<"$bad"
