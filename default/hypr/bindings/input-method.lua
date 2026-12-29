@@ -30,13 +30,95 @@ local function is_ctrl_space(value)
   return count == 2 and control and space
 end
 
+local function read_command(command)
+  local pipe = io.popen(command, "r")
+  if not pipe then
+    return nil
+  end
+
+  local output = pipe:read("*a")
+  pipe:close()
+  if not output then
+    return nil
+  end
+
+  return output:match("^%s*(.-)%s*$")
+end
+
+local function fcitx_owner_environment()
+  -- Ask the session bus who currently owns org.fcitx.Fcitx5 without activating
+  -- it; a service drop-in can move FCITX_CONFIG_HOME outside Hyprland's env.
+  local reply = read_command(
+    "timeout 0.3 busctl --user --timeout=300ms call"
+      .. " org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus"
+      .. " GetConnectionUnixProcessID s org.fcitx.Fcitx5 2>/dev/null"
+  )
+  local pid = reply and reply:match("^u%s+(%d+)$")
+  if not pid then
+    return nil
+  end
+
+  local file = io.open("/proc/" .. pid .. "/environ", "rb")
+  if not file then
+    return nil
+  end
+
+  local data = file:read("*a") or ""
+  file:close()
+  if data == "" then
+    return nil
+  end
+
+  local env = {}
+  local pos = 1
+  while pos <= #data do
+    local nul = data:find("\0", pos, true)
+    local entry = data:sub(pos, nul and (nul - 1) or #data)
+    local key, value = entry:match("^([^=]+)=(.*)$")
+    if key then
+      env[key] = value
+    end
+    if not nul then
+      break
+    end
+    pos = nul + 1
+  end
+
+  return env, pid
+end
+
 local function fcitx_config_path()
+  local paths = require("default.hypr.paths")
+  local owner_env, pid = fcitx_owner_environment()
+
+  if owner_env then
+    local home = (owner_env.HOME and owner_env.HOME ~= "") and owner_env.HOME or paths.home
+    local fcitx_home = owner_env.FCITX_CONFIG_HOME
+    if fcitx_home and fcitx_home ~= "" then
+      if fcitx_home:sub(1, 1) ~= "/" then
+        local cwd = read_command("readlink -f /proc/" .. pid .. "/cwd 2>/dev/null")
+        local base = (cwd and cwd ~= "") and cwd or home
+        fcitx_home = base:gsub("/+$", "") .. "/" .. fcitx_home
+      end
+      return fcitx_home:gsub("/+$", "") .. "/config"
+    end
+
+    local xdg_home = owner_env.XDG_CONFIG_HOME
+    if xdg_home and xdg_home ~= "" then
+      if xdg_home:sub(1, 1) ~= "/" then
+        xdg_home = home:gsub("/+$", "") .. "/" .. xdg_home
+      end
+      return xdg_home:gsub("/+$", "") .. "/fcitx5/config"
+    end
+
+    return home:gsub("/+$", "") .. "/.config/fcitx5/config"
+  end
+
   local fcitx_home = os.getenv("FCITX_CONFIG_HOME")
   if fcitx_home and fcitx_home ~= "" then
     return fcitx_home:gsub("/+$", "") .. "/config"
   end
 
-  local paths = require("default.hypr.paths")
   return paths.config_home .. "/fcitx5/config"
 end
 
