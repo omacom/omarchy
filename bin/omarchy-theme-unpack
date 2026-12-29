@@ -20,6 +20,7 @@
 #   --check      report what is wrong with a theme that isn't staged
 
 import glob
+import hashlib
 import json
 import os
 import re
@@ -302,6 +303,27 @@ def picture(directory):
     return parse
 
 
+# The shell gets a PNG drawn here, never the theme's own SVG, `height` pixels tall
+# or `width` by `height`. It is named by its content, since the shell caches by name.
+def drawn(directory, height, width=None):
+    def parse(value):
+        picture(directory)(value)
+        path = f"{directory}/{value}"
+        shape = ["--width", str(width), "--height", str(height)] if width else ["--height", str(height), "--keep-aspect-ratio"]
+        size = f"{width}x{height}!" if width else f"x{height}"
+        draw = ["rsvg-convert", *shape, path] if value.endswith(".svg") else ["magick", f"png:{path}", "-resize", size, "png:-"]
+        try:
+            image = subprocess.run(draw, check=True, timeout=2, capture_output=True).stdout
+        except (OSError, subprocess.SubprocessError):
+            raise Invalid("names a picture that can't be drawn, or takes too long to")
+        file = f"unpacked/pictures/{hashlib.sha256(image).hexdigest()[:16]}.png"
+        os.makedirs(f"{directory}/unpacked/pictures", exist_ok=True)
+        with open(f"{directory}/{file}", "wb") as target:
+            target.write(image)
+        return file
+    return parse
+
+
 # Each with the name omarchy-hyprland-titlebars has for it.
 def titlebar(section, directory):
     names = {
@@ -441,14 +463,39 @@ def terminals(section):
     return lines if values else {}, font
 
 
-def shell(section):
+# A frame is drawn at twice its size on screen, so it is sharp on a dense display,
+# with `size` as the width of its sides and corners. Its picture is laid out as
+# one in [windows.frame] is.
+def shell_pictures(name, values, directory):
+    values = dict(values)
+    keys = {key: values.pop(key) for key in ("frame_image", "frame_size", "frame_slice", "frame_repeat", "art", "art_height") if key in values}
+    sizes = checked({key: value for key, value in keys.items() if key not in ("frame_image", "art")}, {
+        "frame_size": integer(1, 64), "frame_slice": integer(1, 512), "frame_repeat": integer(1, 1024), "art_height": integer(16, 240),
+    }, f"shell.{name}")
+    size, corner = sizes.get("frame_size", 12), sizes.get("frame_slice", 12)
+    side = (2 * corner + sizes.get("frame_repeat", 12)) * size * 2 // corner
+    if "frame_image" in keys and side > 1024:
+        warn(f"shell.{name}.frame_image would be over 1024 pixels a side at that size")
+        del keys["frame_image"]
+    art = sizes.get("art_height", 64)
+    pictures = checked({key: keys[key] for key in ("frame_image", "art") if key in keys}, {
+        "frame_image": drawn(directory, side, side), "art": drawn(directory, art * 2),
+    }, f"shell.{name}")
+    if "frame_image" in pictures:
+        values |= {"frame_image": pictures["frame_image"], "frame_size": size}
+    if "art" in pictures:
+        values |= {"art": pictures["art"], "art_height": art}
+    return values
+
+
+def shell(section, directory):
     lines = []
     for name, values in section.items():
         if not re.fullmatch(KEY, name) or not isinstance(values, dict):
             warn(f"shell.{name} must be a table, such as [shell.menu]")
             continue
         lines.append(f"[{name.replace('_', '-')}]")
-        for key, value in values.items():
+        for key, value in shell_pictures(name, values, directory).items():
             try:
                 check(re.fullmatch(KEY, key), "is not a setting's name")
                 lines.append(f"{key.replace('_', '-')} = {shell_value(value)}")
@@ -472,12 +519,15 @@ def listed(section, ids, settings):
     return parse
 
 
-def layout_json(document):
+def layout_json(document, directory):
     manifests = [json.load(open(path, encoding="utf-8"))
                  for path in glob.glob(f"{OMARCHY_PATH}/shell/plugins/**/*manifest.json", recursive=True)]
     widgets = listed("bar", [manifest["id"] for manifest in manifests if "bar-widget" in manifest["kinds"]], {
         "app": text("start|end", '"start" or "end"'),
-        "mark": text("text|accent", '"text" or "accent"'),
+        "mark": text("text|accent|theme", '"text", "accent" or "theme"'),
+        "mark_size": integer(8, 64),
+        **dict.fromkeys(("image", "image_active", "image_empty"), drawn(directory, 128)),
+        "image_size": integer(6, 48),
         "min_width": integer(16, 2000),
         "max_width": integer(16, 2000),
         "always_show": boolean,
@@ -497,7 +547,21 @@ def layout_json(document):
         "side": text("left|right|off", '"left", "right" or "off"'),
         "icons": listed("desktop", ICONS, {"label": WORDS}),
         "list": lambda value: checked(value, {"title": WORDS, "footer": WORDS}, "desktop.list"),
+        "widgets": listed("desktop.widgets", WIDGETS, {
+            "position": text("(top|bottom)-(left|right)|top|bottom|left|right|center", "a corner, a side or center"),
+            "offset": integers(2, -4000, 4000),
+            "format": WORDS,
+            "font": text(r"[\w-][\w .-]*\.(?:ttf|otf|ttc)", "a file in the theme's fonts folder"),
+            "color": lambda value: "#" + (lambda c: c[6:] + c[:6] if len(c) == 8 else c)(re.search(r"\((\w+)\)", color(value))[1]),
+            "size": integer(8, 800),
+            "image": drawn(directory, 1024),
+        }),
     }, "desktop")
+    corner = text("(top|bottom)-(left|right)", "top-left, top-right, bottom-left or bottom-right")
+    notifications = checked(document.get("notifications", {}), {"position": corner}, "notifications")
+    osd = checked(document.get("osd", {}), {
+        "position": text("(top|bottom)(-(left|right))?|center", "top, bottom, a corner or center"),
+    }, "osd")
     lock = checked(document.get("lock", {}), {
         "layout": text("field|clock|corner|splash", '"field", "clock", "corner" or "splash"'), "blur": boolean,
     }, "lock")
@@ -508,7 +572,8 @@ def layout_json(document):
                                 (dock, "visibility", "autohide"), (desktop, "icons", "list")):
         if key in section:
             section.setdefault(other, None)
-    return {name: section for name, section in (("bar", bar), ("dock", dock), ("desktop", desktop), ("lock", lock)) if section}
+    return {name: section for name, section in (("bar", bar), ("dock", dock), ("desktop", desktop), ("lock", lock),
+                                          ("notifications", notifications), ("osd", osd)) if section}
 
 
 # --- The file as a whole ---
@@ -526,6 +591,7 @@ WORDS = text(r"[^<>&\x00-\x09\x0b-\x1f]{1,100}", "up to 100 letters, without <, 
 BAR_SECTIONS = {"left": "left", "center_begin": "centerBegin", "center": "center", "center_end": "centerEnd",
                 "right": "right", "tray": "tray"}
 ICONS = ("computer", "disk", "home", "documents", "network", "terminal", "browser", "settings", "trash")
+WIDGETS = ("clock", "date", "playing", "picture")
 LAYOUT = text("tiling|scrolling|floating", '"tiling", "scrolling" or "floating"')
 MODE = text("light|dark", '"light" or "dark"')
 LINE = text(r"[^\x00-\x1f]*", "a line of text")
@@ -685,7 +751,7 @@ def unpack(directory, untrusted, chosen=None):
     if borders:
         with open(colors, "a", encoding="utf-8") as file:
             file.writelines(f'{key} = "{value}"\n' for key, value in borders.items())
-    settings["shell.toml"] = shell(table(document.get("shell", {}), "shell"))
+    settings["shell.toml"] = shell(table(document.get("shell", {}), "shell"), directory)
     for file, lines in settings.items():
         if lines:
             write(f"{directory}/unpacked/settings/{file}", "\n".join(lines) + "\n")
@@ -717,7 +783,7 @@ def unpack(directory, untrusted, chosen=None):
                         ("fontconfig.conf", theme_fonts(font, titlebar_font))):
         if value:
             write(f"{directory}/unpacked/{file}", value + "\n")
-    if arranged := layout_json(document):
+    if arranged := layout_json(document, directory):
         write(f"{directory}/unpacked/shell.json", json.dumps(arranged) + "\n")
     checked(document.get("branding", {}), {
         "about": branding(directory, "about", ("--width", "54", "--height", "26")),
@@ -725,7 +791,7 @@ def unpack(directory, untrusted, chosen=None):
     }, "branding")
 
     known = {"branding", "cursors", "colors", "hyprland", "terminal", "shell", "neovim", "vscode", "keyboard", "browser", "windows",
-             "bar", "dock", "desktop", "lock"}
+             "bar", "dock", "desktop", "lock", "notifications", "osd"}
     for name in sorted(set(document) - known):
         warn(f"unknown section [{name}]" if isinstance(document[name], dict) else f"{name} is outside a section")
 
