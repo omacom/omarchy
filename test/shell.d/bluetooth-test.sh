@@ -137,6 +137,11 @@ cat >"$mock_bin/bluetoothctl" <<'SH'
 #!/bin/bash
 
 printf '%s\n' "$*" >>"$BLUETOOTHCTL_LOG"
+if [[ $1 == "power" && $2 == "on" && -n ${MOCK_LATE_REBLOCK:-} ]]; then
+  # The controller returns blocked just as the direct power request fails.
+  touch "$MOCK_REBLOCK_FILE"
+  exit 1
+fi
 [[ $1 == "power" && $2 == "on" ]] && echo yes >"$POWERED_FILE"
 [[ $1 == "list" ]] &&
   for c in ${MOCK_CONTROLLERS:-AA:BB:CC:DD:EE:FF}; do printf 'Controller %s mock\n' "$c"; done
@@ -167,8 +172,8 @@ if [[ -n ${MOCK_REBLOCK_FILE:-} ]]; then
     exit 0
   fi
   if [[ $1 == "unblock" ]]; then
-    if [[ ! -e $MOCK_REBLOCK_FILE.lifted ]]; then
-      touch "$MOCK_REBLOCK_FILE" "$MOCK_REBLOCK_FILE.lifted"
+    if [[ ! -e $MOCK_REBLOCK_FILE ]]; then
+      [[ -n ${MOCK_LATE_REBLOCK:-} ]] || touch "$MOCK_REBLOCK_FILE"
     else
       rm -f "$MOCK_REBLOCK_FILE"
       echo yes >"$POWERED_FILE"
@@ -352,6 +357,14 @@ PATH="$mock_bin:$ROOT/bin:$PATH" BLUETOOTHCTL_LOG="$device_tmp/log" \
 grep -q "power on" "$device_tmp/log" &&
   fail "bluetooth does not ask a blocked controller to power on" "$(cat "$device_tmp/log")"
 pass "bluetooth lifts the block a returning controller brings with it"
+
+echo no >"$POWERED_FILE"
+: >"$device_tmp/log"
+PATH="$mock_bin:$ROOT/bin:$PATH" BLUETOOTHCTL_LOG="$device_tmp/log" \
+  MOCK_REBLOCK_FILE="$device_tmp/late" MOCK_LATE_REBLOCK=1 OMARCHY_BLUETOOTH_POWER_WAIT_SECONDS=2 \
+  "$ROOT/bin/omarchy-bluetooth-power" on ||
+  fail "bluetooth lifts a block restored during the fallback wait" "$(cat "$device_tmp/log")"
+pass "bluetooth lifts a block restored during the fallback wait"
 
 # CLI tests for `omarchy-bluetooth` (`omarchy bluetooth ...`).
 cli_tmp=$(mktemp -d)
