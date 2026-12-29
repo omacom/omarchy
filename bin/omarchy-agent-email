@@ -6,4 +6,4 @@
 # omarchy:subcommand=wait <site> [--timeout seconds] — Wait for the code or link by which a site just signed up for confirms the address
 # omarchy:examples=omarchy agent email use hey --address you@hey.com | omarchy agent email use gmail --address you@gmail.com | omarchy agent email wait notion.so
 
-PYTHONPATH="$OMARCHY_PATH/default/computer${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_computer.mail "$@"
+exec omarchy-computer-core email "$@"

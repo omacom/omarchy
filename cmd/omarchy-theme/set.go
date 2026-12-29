@@ -227,7 +227,7 @@ func cmdSet(args []string, cio cmdIO) error {
 		return err
 	}
 
-	if err := nameThemeFonts(nextTheme); err != nil {
+	if err := keepThemeFonts(nextTheme); err != nil {
 		return err
 	}
 
@@ -273,6 +273,9 @@ func cmdSet(args []string, cio cmdIO) error {
 	} else {
 		themeIntroToken = setThemeBackground(bg, cio)
 	}
+	if !headless {
+		shellIPC("shell", "reloadConfig")
+	}
 
 	// Critical section done; release lock before running app retints.
 	releaseFlock(lock)
@@ -304,26 +307,41 @@ func cmdSet(args []string, cio cmdIO) error {
 	return nil
 }
 
-// nameThemeFonts names a staged theme's fonts folder after what is in it, and
-// says so in shell.toml. Qt keeps a font by its path for as long as the shell
-// runs, and would draw this theme's letters with an earlier one's font of the
-// same name. A theme's own shell.toml may be a link, which is replaced rather
-// than written through.
-func nameThemeFonts(dir string) error {
-	fonts := filepath.Join(dir, "fonts")
-	files, _ := filepath.Glob(filepath.Join(fonts, "*"))
+// keepThemeFonts copies a staged theme's fonts to a folder named after what is
+// in them, and says so in shell.toml. Qt keeps a font by its path for as long as
+// the shell runs: it would draw this theme's letters with an earlier one's font
+// at the same path, and mixes fonts up once a file has gone. So the copies stay
+// when the theme goes. A theme's own shell.toml may be a link, which is replaced
+// rather than written through.
+func keepThemeFonts(dir string) error {
+	files, _ := filepath.Glob(filepath.Join(dir, "fonts", "*"))
 	if len(files) == 0 {
 		return nil
 	}
+	root := filepath.Join(homeDir(), ".local/state/omarchy/theme-fonts")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return err
+	}
+	copied, err := os.MkdirTemp(root, "new-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(copied)
 	hash := sha256.New()
 	for _, file := range files {
 		if data, err := os.ReadFile(file); err == nil {
+			fmt.Fprintf(hash, "%s\x00%d\x00", filepath.Base(file), len(data))
 			hash.Write(data)
+			if err := os.WriteFile(filepath.Join(copied, filepath.Base(file)), data, 0o644); err != nil {
+				return err
+			}
 		}
 	}
 	name := fmt.Sprintf("fonts-%x", hash.Sum(nil)[:6])
-	if err := os.Rename(fonts, filepath.Join(dir, name)); err != nil {
-		return err
+	if kept := filepath.Join(root, name); !isDir(kept) {
+		if err := os.Rename(copied, kept); err != nil {
+			return err
+		}
 	}
 	shell := filepath.Join(dir, "shell.toml")
 	data, _ := os.ReadFile(shell)
