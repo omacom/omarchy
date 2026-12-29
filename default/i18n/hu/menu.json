@@ -1434,7 +1434,7 @@
     "label": "gcr-ügynök kikapcsolása"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice-effektus"
+    "label": "Omi-effektus"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonikus szalagok"
@@ -1443,7 +1443,7 @@
     "label": "Fogyatkozási fénykör"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Alapértelmezett hang"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "A lemez csak ezen a számítógépen nyíljon, a TPM biztonsági chip segítségével"
   },
   "setup.default.voice-brain": {
-    "label": "Omavoice hangagy"
+    "label": "Omi-agy"
   },
   "setup.default.voice.install": {
     "label": "Telepítés"
@@ -1721,5 +1721,39 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Ki"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Továbbiak"
+  },
+  "install.ai.service": {
+    "label": "Szolgáltatás"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Szolgáltatás",
+    "title": "Eltávolítás"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }

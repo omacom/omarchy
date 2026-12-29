@@ -1,0 +1,84 @@
+"""Hear English with omarchy-speech, which Omarchy Dictation uses too, in this process."""
+
+from __future__ import annotations
+
+import ctypes
+from ctypes import c_char_p, c_float, c_int
+from functools import cache
+from pathlib import Path
+import re
+import threading
+
+from .client import VoiceEndpoint
+
+LIBRARY = Path("/usr/lib/omarchy-speech/libomarchy-speech.so")
+MODELS = Path("/usr/share/omarchy-speech")
+ENDPOINT = VoiceEndpoint(recipe="omarchy-speech", endpoint="", api_key="", unit="active")
+
+# A sentence doesn't end with these, so more is coming.
+_UNFINISHED_RE = re.compile(
+  r"(?:[,…-]|\b(?:an?|the|and|or|but|so|because|if|when|while|than|that|which|who|of|to|in|on|at|for|from|with|by|as|into|about"
+  r"|i|we|they|he|she|my|your|our|their|his|its|is|are|was|were|um|uh)[.…]*)\s*$", re.IGNORECASE,
+)
+
+
+def available() -> bool:
+  return LIBRARY.is_file()
+
+
+class Hearing:
+  """Stands in for the voice server's client, for all but speaking."""
+
+  endpoint = ENDPOINT
+  has_turn = True
+  tts_languages = ()
+
+  def __init__(self) -> None:
+    self._hearing, self._detecting = threading.Lock(), threading.Lock()  # each model does one thing at a time
+    self._complete: bool | None = None  # whether it was a whole sentence, once asked in a silence
+
+  def connect(self) -> None:
+    self._lib = lib = ctypes.CDLL(str(LIBRARY))
+    lib.hear_afresh.restype = None
+    lib.hear_load.argtypes = [c_char_p, c_char_p]
+    lib.hear_voice.restype, lib.hear_voice.argtypes = c_float, [c_char_p, c_int]
+    lib.hear_words.restype, lib.hear_words.argtypes = c_char_p, [c_char_p, c_int, c_char_p]
+    if not lib.hear_load(bytes(MODELS / "speech.gguf"), bytes(MODELS / "silero-vad.gguf")):
+      raise RuntimeError("Omi can't load what it hears with")
+
+  def is_speech(self, pcm_s16: bytes, threshold: float = 0.5) -> bool:
+    with self._detecting:
+      likely = self._lib.hear_voice(pcm_s16, len(pcm_s16) // 2)
+    if likely < 0:
+      raise RuntimeError("Omi can't tell when someone speaks")
+    if heard := likely >= threshold:
+      self._complete = None
+    return heard
+
+  def reset_vad(self) -> None:
+    with self._detecting:
+      self._lib.hear_afresh()
+    self._complete = None
+
+  def turn_complete(self, pcm_s16: bytes, threshold: float = 0.55) -> bool:
+    if self._complete is None:
+      try:
+        self._complete = not _UNFINISHED_RE.search(self.transcribe(pcm_s16))
+      except RuntimeError:  # the turn itself will tell
+        self._complete = True
+    return self._complete
+
+  def transcribe(self, pcm_s16: bytes, sample_rate: int = 16000) -> str:
+    with self._hearing:
+      words = self._lib.hear_words(pcm_s16, len(pcm_s16) // 2, b"en")
+    if words is None:
+      raise RuntimeError("Omi couldn't make out what was said")
+    return words.decode(errors="replace").strip()
+
+  def _nothing(self) -> None:
+    """There is no server to let go of, and hearing is over in a moment."""
+
+  cancel_speech = abort_all = close = _nothing
+
+
+hearing = cache(Hearing)
