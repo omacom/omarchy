@@ -205,7 +205,7 @@ mkdir -p "$tmp_dir/bin"
 printf '#!/bin/bash\necho "Intel Corporation Device b0a1"\n' >"$tmp_dir/bin/lspci"
 chmod +x "$tmp_dir/bin/lspci"
 panther_lake() {
-  PATH="$tmp_dir/bin:$PATH" OMARCHY_PCI_DEVICES_PATH="$tmp_dir/devices" "$ROOT/bin/omarchy-hw-intel-ptl"
+  PATH="$tmp_dir/bin:$ROOT/bin:$PATH" OMARCHY_PCI_DEVICES_PATH="$tmp_dir/devices" "$ROOT/bin/omarchy-hw-intel-ptl"
 }
 write_pci_devices 0x8086:0xb0a1:0x030000
 panther_lake || fail "Panther Lake is recognized without its marketing name"

@@ -2,17 +2,8 @@
 
 # omarchy:summary=Detect whether the computer has an Intel Panther Lake GPU.
 
-pci_devices_path="${OMARCHY_PCI_DEVICES_PATH:-/sys/bus/pci/devices}"
-shopt -s nullglob
-
-for device in "$pci_devices_path"/*; do
-  [[ -r $device/vendor && -r $device/class && -r $device/device ]] || continue
-  [[ $(<"$device/vendor") == "0x8086" && $(<"$device/class") == 0x03* ]] || continue
-  # INTEL_PTL_IDS in Linux's include/drm/intel/pciids.h, plus 0xb0ff from
-  # pci.ids. Some pci.ids versions have no Panther Lake name for 0xb0a1.
-  case $(<"$device/device") in
-    0xb08[0-7f] | 0xb090 | 0xb0a[01] | 0xb0b0 | 0xb0ff) exit 0 ;;
-  esac
-done
-
-exit 1
+# INTEL_PTL_IDS in Linux's include/drm/intel/pciids.h, plus 0xb0ff from
+# pci.ids. Some pci.ids versions have no Panther Lake name for 0xb0a1.
+omarchy-hw-pci --class 03 \
+  8086:b080 8086:b081 8086:b082 8086:b083 8086:b084 8086:b085 8086:b086 8086:b087 \
+  8086:b08f 8086:b090 8086:b0a0 8086:b0a1 8086:b0b0 8086:b0ff
