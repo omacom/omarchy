@@ -297,6 +297,11 @@ launch_webapp
 grep -F -- '-- chromium --app=https://example.test/app' "$launch_log" >/dev/null ||
   fail "web apps skip hidden Chrome and keep NoDisplay Chromium" "$(cat "$launch_log" 2>/dev/null)"
 
+sed -i 's/http=firefox.desktop/http=google-chrome.desktop/' "$XDG_CONFIG_HOME/mimeapps.list"
+launch_webapp
+grep -F -- '-- chromium --app=https://example.test/app' "$launch_log" >/dev/null ||
+  fail "web apps fall back when the configured default is hidden" "$(cat "$launch_log" 2>/dev/null)"
+
 printf '[Desktop Entry]\nExec=%s/removed-browser %%U\n' "$mock_bin" >"$XDG_DATA_HOME/applications/google-chrome.desktop"
 launch_webapp
 grep -F -- '-- chromium --app=https://example.test/app' "$launch_log" >/dev/null ||
