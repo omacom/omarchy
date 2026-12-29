@@ -2044,6 +2044,23 @@ func TestRestoreCommitUnownedRestoredKernelAndStaleOtherPrune(t *testing.T) {
 			},
 		}
 
+		os.MkdirAll(filepath.Join(store, "images/lts"), 0o755)
+		os.WriteFile(filepath.Join(store, "images/lts/vmlinuz"), []byte("k"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/lts/initramfs.img"), []byte("i"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/lts/manifest"), []byte("PKGBASE=linux-lts\nKVER=6.12.20\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+		os.Symlink("../images/lts", filepath.Join(store, "current/linux-lts"))
+		if os.Geteuid() != 0 {
+			manifest := filepath.Join(store, "images/lts/manifest")
+			if err := os.Chmod(manifest, 0); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.CmdRestoreCommit(); err == nil || !IsSymlink(filepath.Join(store, "current/linux-lts")) {
+				t.Fatalf("unreadable manifest must stop restore without unlinking linux-lts: %v", err)
+			}
+			if err := os.Chmod(manifest, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if err := s.CmdRestoreCommit(); err != nil {
 			t.Fatalf("CmdRestoreCommit stalled on unowned restored kernel: %v", err)
 		}
@@ -2059,12 +2076,6 @@ func TestRestoreCommitUnownedRestoredKernelAndStaleOtherPrune(t *testing.T) {
 		if !FileNonEmpty(filepath.Join(esp, "EFI/Linux/omarchy-01234567-restored.efi")) {
 			t.Fatal("expected restored linux-omarchy UKI to remain published after CmdSync")
 		}
-		// Seed a current image for owned linux-lts too so CmdVerify verifies all kernels cleanly.
-		os.MkdirAll(filepath.Join(store, "images/lts"), 0o755)
-		os.WriteFile(filepath.Join(store, "images/lts/vmlinuz"), []byte("k"), 0o644)
-		os.WriteFile(filepath.Join(store, "images/lts/initramfs.img"), []byte("i"), 0o644)
-		os.WriteFile(filepath.Join(store, "images/lts/manifest"), []byte("PKGBASE=linux-lts\nKVER=6.12.20\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
-		os.Symlink("../images/lts", filepath.Join(store, "current/linux-lts"))
 		if err := s.CmdSync(); err != nil {
 			t.Fatalf("CmdSync after restore failed: %v", err)
 		}

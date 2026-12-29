@@ -2609,8 +2609,11 @@ func (s *Syncer) CmdRestoreCommit() error {
 		if !IsSymlink(link) {
 			continue
 		}
-		imgName := s.currentImage(e.Name())
-		if imgName == "" {
+		imgName, broken, err := s.inspectCurrentLink(e.Name())
+		if err != nil {
+			return fmt.Errorf("checking current/%s: %w", e.Name(), err)
+		}
+		if broken {
 			_ = os.Remove(link)
 			continue
 		}
