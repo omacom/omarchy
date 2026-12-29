@@ -22,7 +22,7 @@ SCRIPT
 
 write_fake_command omarchy-webapp-remove web
 write_fake_command omarchy-tui-remove tui
-write_fake_command omarchy-launch-floating-terminal-with-presentation terminal
+write_fake_command omarchy-remove-app remove
 
 cat >"$tmp_dir/bin/omarchy-notification-send" <<'SCRIPT'
 #!/bin/bash
@@ -38,8 +38,12 @@ chmod +x "$tmp_dir/bin/update-desktop-database"
 
 cat >"$tmp_dir/bin/pacman" <<'SCRIPT'
 #!/bin/bash
-if [[ $1 == "-Qqo" && $2 == */native.desktop ]]; then
-  printf 'native-pkg\n'
+if [[ $1 == "-Qqo" ]]; then
+  shift
+  [[ ${1:-} == "--" ]] && shift
+  if [[ ${1:-} == */native.desktop ]]; then
+    printf 'native-pkg\n'
+  fi
 fi
 SCRIPT
 chmod +x "$tmp_dir/bin/pacman"
@@ -75,8 +79,15 @@ export XDG_DATA_DIRS="$tmp_dir/system"
 
 "$ROOT/bin/omarchy-remove-launcher-entry" Basecamp.desktop Basecamp
 "$ROOT/bin/omarchy-remove-launcher-entry" Docker.desktop Docker
-"$ROOT/bin/omarchy-remove-launcher-entry" native.desktop Native
-"$ROOT/bin/omarchy-remove-launcher-entry" aliens.desktop Aliens
+native_output="$("$ROOT/bin/omarchy-remove-launcher-entry" native.desktop Native)"
+aliens_output="$("$ROOT/bin/omarchy-remove-launcher-entry" aliens.desktop Aliens)"
+
+# The uninstall is left running on its own, so its log line lands
+# after the command returns.
+for _ in {1..50}; do
+  grep -q '^remove:' "$TEST_LOG" && break
+  sleep 0.1
+done
 
 mapfile -t lines <"$TEST_LOG"
 
@@ -86,11 +97,33 @@ pass "launcher remove routes web apps by desktop name"
 [[ ${lines[1]} == "tui:false:Docker" ]] || fail "launcher remove routes TUIs by desktop name" "${lines[1]}"
 pass "launcher remove routes TUIs by desktop name"
 
-[[ ${lines[2]} == "terminal::echo Uninstalling Native...; sudo pacman -Rns native-pkg" ]] || fail "launcher remove opens package uninstall flow" "${lines[2]}"
+[[ ${lines[2]} == "remove::Native omarchy-pkg-drop native-pkg" ]] || fail "launcher remove opens package uninstall flow" "${lines[2]}"
 pass "launcher remove opens package uninstall flow"
+
+[[ $native_output == "terminal" ]] || fail "launcher remove announces an uninstall that asks for a password" "$native_output"
+pass "launcher remove announces an uninstall that asks for a password"
+
+[[ -z $aliens_output ]] || fail "launcher remove deletes user-owned desktop files without a terminal" "$aliens_output"
+pass "launcher remove deletes user-owned desktop files without a terminal"
 
 [[ ! -e $tmp_dir/data/applications/aliens.desktop ]] || fail "launcher remove deletes user-owned desktop files"
 pass "launcher remove deletes user-owned desktop files"
 
 (( ${#lines[@]} == 3 )) || fail "launcher remove does not notify for user-owned desktop files" "$(printf '%s\n' "${lines[@]}")"
 pass "launcher remove does not notify for user-owned desktop files"
+
+# Traversal or option-shaped desktop IDs must be rejected before resolving paths.
+cat >"$tmp_dir/data/escaped.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=Escaped
+Exec=omarchy-launch-webapp https://example.com
+DESKTOP
+
+for bad_id in "../escaped.desktop" "/etc/passwd" "-rf.desktop" ".."; do
+  if "$ROOT/bin/omarchy-remove-launcher-entry" "$bad_id" Bad >/dev/null 2>&1; then
+    fail "launcher remove rejects unsafe desktop id: $bad_id"
+  fi
+done
+[[ -f $tmp_dir/data/escaped.desktop ]] || fail "launcher remove leaves files outside applications/ untouched"
+(( ${#lines[@]} == $(wc -l <"$TEST_LOG") )) || fail "rejected desktop IDs do not dispatch removal commands"
+pass "launcher remove rejects traversal and option-shaped desktop IDs"

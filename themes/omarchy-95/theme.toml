@@ -1,0 +1,254 @@
+[theme]
+group = "Vintage Machines"
+name = "Omarchy 95"
+description = "Gray slabs, a Start button, and no reboot required"
+mode = "light"
+
+[colors]
+accent = "#000080"
+selection = "#a6caf0"
+muted = "#808080"
+splash_accent = "#ffffff"
+splash_foreground = "#ffffff"
+splash_background = "#008080"
+background = "#ffffff"
+dark_background = "#c0c0c0"
+darker_background = "#808080"
+lighter_background = "#dfdfdf"
+foreground = "#000000"
+dark_foreground = "#606060"
+light_foreground = "#000000"
+bright_foreground = "#000000"
+red = "#800000"
+yellow = "#6b6b00"
+orange = "#8a4b00"
+green = "#007000"
+cyan = "#007878"
+blue = "#000080"
+magenta = "#800080"
+brown = "#5c3a00"
+bright_red = "#d00000"
+bright_yellow = "#7a6a00"
+bright_green = "#008000"
+bright_cyan = "#007a8a"
+bright_blue = "#0000ff"
+bright_magenta = "#b000b0"
+
+[hyprland]
+layout = "floating"
+gaps_in = 2
+gaps_out = 4
+border_size = 3
+rounding = 0
+active_border = "#c0c0c0"
+inactive_border = "#c0c0c0"
+
+[hyprland.shadow]
+enabled = false
+
+[windows.titlebar]
+height = 20
+color = "#000080"
+image = "titlebar/bar.svg"
+image_inactive = "titlebar/bar-inactive.svg"
+icon = false
+title = true
+font = "Liberation Sans"
+font_size = 12
+font_weight = "bold"
+text_color = "#ffffff"
+text_color_inactive = "#c0c0c0"
+padding = 3
+button_padding = 0
+buttons = [
+  { action = "close", size = 16, image = "titlebar/close.svg", image_hover = "titlebar/close-hover.svg" },
+  { action = "maximize", size = 16, image = "titlebar/maximize.svg", image_hover = "titlebar/maximize-hover.svg" },
+  { action = "minimize", size = 16, image = "titlebar/minimize.svg", image_hover = "titlebar/minimize-hover.svg" },
+]
+
+[bar]
+position = "bottom"
+background = "opaque"
+left = [{ id = "omarchy.menu", label = "Start", attached = true }, "omarchy.window-list"]
+right = [
+  "omarchy.indicators",
+  "omarchy.tray",
+  "omarchy.camera",
+  "omarchy.keyboard-layout",
+  "omarchy.system-update",
+  "omarchy.agents",
+  "omarchy.bluetooth",
+  "omarchy.audio",
+  "omarchy.network",
+  "omarchy.power",
+  { id = "omarchy.clock", format = "h:mm AP", format_alt = "d MMMM yyyy" },
+]
+
+[dock]
+visibility = "off"
+
+[desktop]
+side = "left"
+icons = [
+  { id = "computer", label = "My Omarchy" },
+  { id = "documents", label = "Homework" },
+  { id = "network", label = "The Neighbors" },
+  { id = "browser", label = "Cyberspace" },
+  { id = "terminal", label = "MS-DON'T" },
+  { id = "trash", label = "Regret Bin" },
+]
+
+[lock]
+layout = "splash"
+
+[shell.bar]
+icon_file = "omarchy-95-icons.ttf"
+icon_size = 14
+icon_font = 16
+background = "#c0c0c0"
+background_alpha = 1.0
+border = "bevel(#ffffff #c0c0c0)"
+border_width = "1 0 0 0"
+text = "#000000"
+active = "#c00000"
+scale_with_font = true
+size_horizontal = 30
+size_vertical = 34
+item_border = "bevel(#ffffff #dfdfdf #808080 #000000)"
+item_border_width = 2
+active_item_border = "bevel(#000000 #808080 #dfdfdf #ffffff)"
+active_item_border_width = 2
+
+[shell.hyprland]
+active_border = "bevel(#dfdfdf #ffffff #808080 #000000)"
+active_border_foreground = "bevel(#dfdfdf #ffffff #808080 #000000)"
+
+[shell.controls]
+normal_color = "#000000"
+normal_fill_alpha = 0
+normal_border = "bevel(#ffffff #dfdfdf #808080 #000000)"
+normal_border_width = 2
+normal_border_alpha = 1.0
+hover_cursor_color = "#000000"
+hover_cursor_fill_alpha = 0.12
+hover_cursor_border = "bevel(#ffffff #dfdfdf #808080 #000000)"
+hover_cursor_border_width = 2
+hover_cursor_border_alpha = 1.0
+focus_color = "#000000"
+focus_fill_alpha = 0.12
+focus_border = "bevel(#ffffff #dfdfdf #808080 #000000)"
+focus_border_width = 2
+focus_border_alpha = 1.0
+selected_color = "#000080"
+selected_fill_alpha = 0
+selected_border = "bevel(#000000 #808080 #dfdfdf #ffffff)"
+selected_border_width = 2
+selected_border_alpha = 1.0
+pressed_border = "bevel(#000000 #808080 #dfdfdf #ffffff)"
+pressed_fill_alpha = 0
+field_border = "bevel(#808080 #000000 #dfdfdf #ffffff)"
+field_focus_border = "bevel(#808080 #000080 #000080 #ffffff)"
+field_background = "#ffffff"
+selection_color = "#000080"
+selection_fill_alpha = 0.35
+
+[shell.font]
+family = "Liberation Sans"
+base_size = 12
+
+[shell.popups]
+background = "#c0c0c0"
+background_alpha = 1.0
+text = "#000000"
+border = "bevel(#dfdfdf #ffffff #808080 #000000)"
+border_width = 2
+border_alpha = 1.0
+
+[shell.tooltip]
+background = "#ffffe1"
+background_alpha = 1.0
+text = "#000000"
+border = "#000000"
+border_width = 1
+border_alpha = 1.0
+
+[shell.notifications]
+background = "#c0c0c0"
+background_alpha = 1.0
+text = "#000000"
+border = "bevel(#dfdfdf #ffffff #808080 #000000)"
+border_width = 2
+border_alpha = 1.0
+countdown = "#000080"
+
+[shell.launcher]
+background = "#c0c0c0"
+background_alpha = 1.0
+text = "#000000"
+border = "bevel(#dfdfdf #ffffff #808080 #000000)"
+border_width = 2
+border_alpha = 1.0
+scrim = "#000000"
+scrim_alpha = 0
+selected_background = "#000080"
+selected_background_alpha = 1.0
+selected_text = "#ffffff"
+selected_border = "#000080"
+selected_border_width = 0
+selected_border_alpha = 1.0
+
+[shell.menu]
+background = "#c0c0c0"
+background_alpha = 1.0
+text = "#000000"
+border = "bevel(#dfdfdf #ffffff #808080 #000000)"
+border_width = 2
+border_alpha = 1.0
+scrim = "#000000"
+scrim_alpha = 0
+selected_background = "#000080"
+selected_background_alpha = 1.0
+selected_text = "#ffffff"
+selected_border = "#000080"
+selected_border_width = 0
+selected_border_alpha = 1.0
+
+[shell.dictation]
+shape = "blocks"
+colors = "#008000 #c0c000 #ff0000"
+height = 64
+size = 8
+
+[shell.polkit]
+background = "#c0c0c0"
+background_alpha = 1.0
+text = "#000000"
+border = "bevel(#dfdfdf #ffffff #808080 #000000)"
+border_error = "#c00000"
+border_width = 2
+border_alpha = 1.0
+text_error = "#c00000"
+scrim = "#000000"
+scrim_alpha = 0.2
+accent = "#000080"
+
+[shell.lock]
+background = "#ffffff"
+background_alpha = 1.0
+text = "#000000"
+placeholder = "#606060"
+text_error = "#c00000"
+border = "bevel(#808080 #000000 #dfdfdf #ffffff)"
+border_active = "bevel(#808080 #000000 #dfdfdf #ffffff)"
+border_error = "bevel(#808080 #000000 #dfdfdf #ffffff)"
+border_width = 2
+border_alpha = 1.0
+selection = "#000080"
+selection_alpha = 0.45
+
+[shell.image_picker]
+text = "#000000"
+selected_border = "#000080"
+selected_border_alpha = 1.0
+unselected_border = "#000000"
+unselected_border_alpha = 0.28

@@ -106,23 +106,25 @@ BorderSurface {
     Border.left(_selectedBorderSpec),
     bordered ? Border.left(_normalBorderSpec) : 0)
   readonly property real _reservedContentLeftInset: _reservedBorderLeft + leftPadding
-  readonly property real _iconRoom: iconGlyph.visible ? iconGlyph.implicitWidth + (label.visible ? row.spacing : 0) : 0
-  readonly property real _contentNaturalWidth: _iconRoom + (label.visible ? label.implicitWidth : 0)
+  // Keyed on the text, not the Texts' visible: a hidden button (a width probe)
+  // reports its children invisible too, which would collapse it to padding.
+  readonly property real _iconRoom: root.iconText !== "" ? iconGlyph.implicitWidth + (root.text !== "" ? row.spacing : 0) : 0
+  readonly property real _contentNaturalWidth: _iconRoom + (root.text !== "" ? label.implicitWidth : 0)
   // A translated label can outgrow a button laid out at a fixed width (a
   // grid of equal pills): it first spends half the padding, then shrinks to
   // fit, and elides only when even the smallest size does not.
   readonly property real _labelRoom: width - horizontalPadding - _reservedBorderLeft - _reservedBorderRight - _iconRoom
-  readonly property var _borderSpec: _showFocusRing ? _focusBorderSpec
+  readonly property string _state: mouseArea.pressed ? "pressed" : _showFocusRing ? "focus" : hot ? "hover-cursor" : selected || active ? "selected" : "normal"
+  readonly property var _restingBorderSpec: _showFocusRing ? _focusBorderSpec
     : hot                      ? _hoverBorderSpec
     : selected                 ? (Border.controlHasWidth("selected") ? _selectedBorderSpec : (bordered ? _normalBorderSpec : Border.none()))
     : bordered                 ? _normalBorderSpec
     : Border.none()
 
-  color: mouseArea.pressed ? Style.pressedFillFor(root.foreground, root.accent)
-    : _showFocusRing       ? Style.focusFillFor(root.foreground, root.accent)
-    : hot                  ? Style.hoverFillFor(root.foreground, root.accent)
-    : selected             ? Style.selectedFillFor(root.foreground, root.accent)
-    : active               ? Style.selectedFillFor(root.foreground, root.accent)
+  color: _state === "pressed"    ? Style.pressedFillFor(root.foreground, root.accent)
+    : _state === "focus"         ? Style.focusFillFor(root.foreground, root.accent)
+    : _state === "hover-cursor"  ? Style.hoverFillFor(root.foreground, root.accent)
+    : _state === "selected"      ? Style.selectedFillFor(root.foreground, root.accent)
     : background
 
   // Border follows the same state precedence as fill. Buttons stay
@@ -132,9 +134,20 @@ BorderSurface {
   // default for plain buttons; explicitly bordered buttons keep their
   // normal border when selected unless selected-border-width opts in to a
   // dedicated selected border.
-  borderSpec: _borderSpec
+  borderSpec: mouseArea.pressed ? Border.controlSpecOr("pressed", _restingBorderSpec) : _restingBorderSpec
+  fillGradient: bordered || _state !== "normal" ? Commons.Color.controlFill(_state) : null
 
   Behavior on color { ColorAnimation { duration: Style.duration(120) } }
+
+  // Held down, the button gives a little, so a click is felt as well as seen.
+  scale: mouseArea.pressed ? 0.97 : 1
+  Behavior on scale {
+    NumberAnimation {
+      duration: Style.duration(160)
+      easing.type: Easing.Bezier
+      easing.bezierCurve: Style.easeOut
+    }
+  }
 
   ToolTip {
     visible: root.tooltipText !== "" && mouseArea.containsMouse
@@ -142,6 +155,7 @@ BorderSurface {
     delay: 400
     padding: 0
     background: BorderSurface {
+      shadowSection: "tooltip"
       color: root.tooltipBackground
       borderSpec: root._tooltipBorderSpec
       radius: 0
@@ -182,7 +196,7 @@ BorderSurface {
       RotationAnimation on rotation {
         from: 0
         to: 360
-        duration: 900
+        duration: Style.duration(900)
         loops: Animation.Infinite
         running: root.iconSpinning && !Style.reduceMotion
       }
@@ -208,6 +222,9 @@ BorderSurface {
   MouseArea {
     id: mouseArea
     anchors.fill: parent
+    // Undoes the press scale, so the button only looks smaller: a press near
+    // its edge still counts as a click when it's let go there.
+    scale: 1 / root.scale
     hoverEnabled: true
     cursorShape: Qt.PointingHandCursor
     acceptedButtons: Qt.LeftButton | Qt.RightButton
