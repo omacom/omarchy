@@ -242,6 +242,32 @@ cmdline_without() {
   echo "${out[*]}"
 }
 
+cmdline_with_safe_graphics() {
+  local cmdline=$1 token tokens=() kernel=() init=() existing_blacklist=""
+  local nvidia_mods="nvidia,nvidia_drm,nvidia_modeset,nvidia_uvm,nvidia_peermem"
+  local IFS=$' \t\n'
+  read -ra tokens <<<"$cmdline"
+  for token in "${tokens[@]}"; do
+    if ((${#init[@]})) || [[ $token == "--" ]]; then
+      init+=("$token")
+    else
+      case $token in
+      resume | resume=*) ;;
+      module_blacklist=*)
+        existing_blacklist=${existing_blacklist:+$existing_blacklist,}${token#module_blacklist=}
+        ;;
+      *) kernel+=("$token") ;;
+      esac
+    fi
+  done
+  local merged_blacklist=$nvidia_mods
+  if [[ -n $existing_blacklist ]]; then
+    merged_blacklist="$existing_blacklist,$nvidia_mods"
+  fi
+  kernel+=(noresume nomodeset "modprobe.blacklist=$nvidia_mods" "module_blacklist=$merged_blacklist" "${init[@]}")
+  echo "${kernel[*]}"
+}
+
 cmdline_with_secure_boot() {
   local cmdline=$1 token tokens=() kernel=() init=()
   local IFS=$' \t\n'
@@ -941,6 +967,12 @@ cmd_sync() {
   if [[ -n $image ]]; then
     profiles[$image]+=$(printf 'omarchy-tiny\x1fTiny Omarchy\x1f\x1f500000\x1f%s' \
       "$(cmdline_without "$(image_get "$image" CMDLINE)" resume) noresume omarchy.tiny")$'\n'
+    # Safe graphics: the preferred kernel's live system on the firmware
+    # framebuffer (simpledrm), for that boot alone, when native KMS leaves the
+    # display black. Never resuming a hibernated desktop. After Tiny Omarchy,
+    # before the snapshots.
+    profiles[$image]+=$(printf 'omarchy-safe-graphics\x1fOmarchy (safe graphics)\x1f\x1f499999\x1f%s' \
+      "$(cmdline_with_safe_graphics "$(image_get "$image" CMDLINE)")")$'\n'
   fi
 
   # A pending restore adds the maintenance boot that swaps the roots and the

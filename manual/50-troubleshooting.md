@@ -26,6 +26,16 @@ That happens when Windows with BitLocker is started from Omarchy's boot menu. St
 
 See the [Secure Boot troubleshooting table](49-security.md#troubleshooting).
 
+### The screen stays black after startup
+
+If a display cable, adapter, or graphics driver leaves the screen black after the firmware logo, boot once on the firmware framebuffer instead:
+
+1. Hold `Space` while the computer starts to open the systemd-boot menu.
+2. Pick _Omarchy (safe graphics)_.
+3. Log in, check the display or driver, and reboot when fixed. The next boot returns to normal graphics automatically.
+
+On Limine, press any key at the boot menu, press `e` on Omarchy, and append `nomodeset` (on NVIDIA, also append `module_blacklist=nvidia,nvidia_drm,nvidia_modeset,nvidia_uvm,nvidia_peermem`).
+
 ## Updates
 
 ### An update broke my system

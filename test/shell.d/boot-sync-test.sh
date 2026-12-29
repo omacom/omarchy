@@ -90,19 +90,30 @@ sync_boot
 [[ ! -d $test_tmp/store/images/lts ]] || fail "the removed kernel's unpinned image goes"
 pass "a kernel that is no longer installed leaves the default and the store"
 
-# The live system comes with Tiny Omarchy: the same image and command line
-# with omarchy.tiny, never resuming a hibernated desktop, after the system and
-# before its snapshots.
+# The live system comes with Tiny Omarchy and Safe graphics: the same image
+# and command line without resume, after the system and before its snapshots.
 new_machine
-sed -i 's/^CMDLINE=.*/& resume=UUID=2 resume_offset=9/' "$test_tmp/store/images/live/manifest"
+sed -i 's/^CMDLINE=.*/& resume=UUID=2 resume_offset=9 module_blacklist=foo module_blacklist=bar/' "$test_tmp/store/images/live/manifest"
 add_snapshot "$test_tmp/top/@" 12 live
 sync_boot
-order=$(cut -f3 "$test_tmp/store/entries" | cut -c1-12 | tr '\n' '|')
-[[ $order == "Omarchy|Tiny Omarchy|Snapshot 12 |" ]] ||
-  fail "Tiny Omarchy follows the live system and comes before its snapshots" "$(cat "$test_tmp/store/entries")"
-grep -qx "root=UUID=1 rootflags=subvol=@ rw resume_offset=9 noresume omarchy.tiny" "$test_tmp/ukify.log.cmdlines" ||
-  fail "Tiny Omarchy boots the live command line with omarchy.tiny" "$(cat "$test_tmp/ukify.log.cmdlines")"
-pass "the live system comes with a Tiny Omarchy entry"
+entries_list=$(cut -f1 "$test_tmp/store/entries" | tr '\n' '|')
+[[ $entries_list == "omarchy|omarchy-safe-graphics|omarchy-tiny|snapshot-12|" ]] ||
+  fail "Tiny Omarchy and Safe graphics are recorded in entries" "$(cat "$test_tmp/store/entries")"
+grep -q $'^omarchy-safe-graphics\t.*@omarchy-safe-graphics\tOmarchy (safe graphics)$' "$test_tmp/store/entries" ||
+  fail "Safe graphics entry has expected ID and title" "$(cat "$test_tmp/store/entries")"
+# Verify actual UKI profile order: build_uki builds joined profiles (Tiny -> Safe
+# graphics -> Snapshot) before the base profile (live).
+mapfile -t cmdlines <"$test_tmp/ukify.log.cmdlines"
+(( ${#cmdlines[@]} == 4 )) || fail "expected 4 UKI profiles" "$(cat "$test_tmp/ukify.log.cmdlines")"
+[[ ${cmdlines[0]} == "root=UUID=1 rootflags=subvol=@ rw resume_offset=9 module_blacklist=foo module_blacklist=bar noresume omarchy.tiny" ]] ||
+  fail "Tiny Omarchy is first joined profile with omarchy.tiny" "${cmdlines[0]}"
+[[ ${cmdlines[1]} == "root=UUID=1 rootflags=subvol=@ rw resume_offset=9 noresume nomodeset modprobe.blacklist=nvidia,nvidia_drm,nvidia_modeset,nvidia_uvm,nvidia_peermem module_blacklist=foo,bar,nvidia,nvidia_drm,nvidia_modeset,nvidia_uvm,nvidia_peermem" ]] ||
+  fail "Safe graphics follows Tiny, merges module_blacklist, drops resume, and adds nomodeset" "${cmdlines[1]}"
+[[ ${cmdlines[2]} == *"rootflags=subvol=@/.snapshots/12/snapshot"* ]] ||
+  fail "Snapshot follows Safe graphics" "${cmdlines[2]}"
+[[ ${cmdlines[3]} == "root=UUID=1 rootflags=subvol=@ rw resume=UUID=2 resume_offset=9 module_blacklist=foo module_blacklist=bar" ]] ||
+  fail "Live profile stays the base profile untouched" "${cmdlines[3]}"
+pass "the live system comes with Tiny Omarchy and Safe graphics entries"
 
 new_machine
 sync_boot
@@ -345,6 +356,10 @@ printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
 run_sb_sync sync >/dev/null
 sb_conf=$test_tmp/esp/loader/entries/omarchy-$ns-live.conf
 [[ -f $sb_conf ]] || fail "Type 1 entry written"
+sb_safe_conf=$test_tmp/esp/loader/entries/omarchy-$ns-live-omarchy-safe-graphics.conf
+[[ -f $sb_safe_conf ]] || fail "Type 1 Safe graphics entry written"
+grep -q 'nomodeset' "$sb_safe_conf" && grep -q 'lockdown=integrity' "$sb_safe_conf" ||
+  fail "Type 1 Safe graphics entry keeps nomodeset and Secure Boot switches" "$(cat "$sb_safe_conf")"
 [[ ! -f $test_tmp/esp/EFI/Linux/$(file_of live) ]] || fail "old UKI removed in Secure Boot mode"
 [[ -f $test_tmp/esp/omarchy-$ns/live/vmlinuz && -f $test_tmp/esp/omarchy-$ns/live/initramfs.img ]] ||
   fail "signed kernel and initramfs published to ESP"

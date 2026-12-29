@@ -369,3 +369,35 @@ focus(other)
 assert(cursor_timeout == 5, "a user's own cursor timeout should survive leaving a game")
 LUA
 pass "touchpad stays live while typing and an idle cursor hides only while a game has focus"
+
+# Safe graphics boots blacklist nvidia_drm even when an NVIDIA PCI GPU is
+# present; nvidia.lua must only export NVIDIA env vars while nvidia_drm runs.
+nvidia_stub="$tmpdir/nvidia-stub"
+mkdir -p "$nvidia_stub/bin"
+for cmd in omarchy-hw-nvidia omarchy-hw-nvidia-display omarchy-hw-nvidia-gsp; do
+  printf '#!/bin/bash\nexit 0\n' >"$nvidia_stub/bin/$cmd"
+  chmod +x "$nvidia_stub/bin/$cmd"
+done
+printf 'live\n' >"$nvidia_stub/initstate"
+run_nvidia_lua() {
+  OMARCHY_PATH="$ROOT" OMARCHY_NVIDIA_DRM_INITSTATE="$1" STUB_OMARCHY="$nvidia_stub" lua - <<'LUA'
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+package.loaded["default.hypr.paths"] = { omarchy_path = os.getenv("STUB_OMARCHY") }
+o = {
+  shell_quote = function(s) return "'" .. s .. "'" end,
+  shell_succeeds = function(cmd)
+    local ok = os.execute(cmd)
+    return ok == true or ok == 0
+  end,
+}
+local envs = {}
+hl = { env = function(k, v) table.insert(envs, k .. "=" .. v) end }
+dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/nvidia.lua")
+print(table.concat(envs, ","))
+LUA
+}
+[[ -z $(run_nvidia_lua "$nvidia_stub/missing") ]] ||
+  fail "nvidia.lua must skip NVIDIA env vars when nvidia_drm is not loaded"
+[[ $(run_nvidia_lua "$nvidia_stub/initstate") == *"__GLX_VENDOR_LIBRARY_NAME=nvidia"* ]] ||
+  fail "nvidia.lua must export NVIDIA env vars when nvidia_drm is loaded"
+pass "nvidia.lua exports NVIDIA env vars only when nvidia_drm is loaded"

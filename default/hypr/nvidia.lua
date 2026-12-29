@@ -1,3 +1,12 @@
+-- Only apply proprietary NVIDIA environment variables when nvidia_drm is
+-- actually loaded; safe-graphics (simpledrm/llvmpipe) and nouveau boots leave
+-- the PCI device present without the NVIDIA kernel driver.
+local initstate = io.open(os.getenv("OMARCHY_NVIDIA_DRM_INITSTATE") or "/sys/module/nvidia_drm/initstate", "r")
+if not initstate then
+  return
+end
+initstate:close()
+
 local paths = require("default.hypr.paths")
 
 local nvidia = paths.omarchy_path .. "/bin/omarchy-hw-nvidia"
