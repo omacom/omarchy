@@ -31,6 +31,7 @@ ShellRoot {
   property BarWidgetRegistry barWidgetRegistry: BarWidgetRegistry { }
   property AppLibrary appLibrary: AppLibrary { shell: shell; deferStartupScans: shell.startupDeferring }
   property BrightnessKeys brightnessKeys: BrightnessKeys { host: shell }
+  property KeyboardLayoutOsd keyboardLayoutOsd: KeyboardLayoutOsd { host: shell }
   property BackgroundSwitch backgroundSwitch: BackgroundSwitch { intro: shell.bootIntro }
   property ShutdownCover shutdownCover: ShutdownCover { }
   AgentActionOverlay { }

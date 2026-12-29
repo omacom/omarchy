@@ -60,6 +60,11 @@ function shortLabel(description, briefs) {
 // back only the raw string gets split by hand. The virtual keyboard fcitx5 binds
 // to inject announces switches too, and names a keyboard nobody types on.
 function eventKeyboardName(event) {
+  var name = eventFields(event)[0]
+  return isTypedKeyboard(name) ? name : ""
+}
+
+function eventFields(event) {
   var parts
 
   try {
@@ -67,10 +72,38 @@ function eventKeyboardName(event) {
   } catch (error) {
   }
 
-  if (!parts) parts = String(event && event.data ? event.data : "").split(",")
+  if (!parts) {
+    var data = String(event && event.data ? event.data : "")
+    var comma = data.indexOf(",")
+    parts = comma < 0 ? [data] : [data.slice(0, comma), data.slice(comma + 1)]
+  }
 
-  var name = String(parts[0] || "")
-  return isTypedKeyboard(name) ? name : ""
+  return [String(parts[0] || ""), String(parts[1] || "")]
+}
+
+// Records the layout an activelayout event moved a keyboard to, and returns it
+// if that was a switch: a keyboard not seen before is only being configured.
+function switchedLayout(layouts, event) {
+  var name = eventKeyboardName(event)
+  var next = eventFields(event)[1]
+  if (!name || !next) return ""
+
+  var previous = layouts[name]
+  layouts[name] = next
+  return previous && previous !== next ? next : ""
+}
+
+// The known layouts after a reading of the seat: unplugged keyboards dropped and
+// new ones added. A keyboard already known keeps what it had, because a reading
+// can see a switch before its event arrives, and would leave that event with
+// nothing to announce.
+function knownLayouts(layouts, keyboards) {
+  var known = {}
+  keyboards.forEach(function (keyboard) {
+    var layout = layouts[keyboard.name] || keyboard.active_keymap
+    if (layout) known[keyboard.name] = layout
+  })
+  return known
 }
 
 // Hyprland reports more than keyboards as keyboards. fcitx5 binds a virtual one
@@ -128,28 +161,21 @@ function showIndicator(layoutLabel, multipleLayouts, multipleInputs) {
   return multipleInputs || (layoutLabel !== "" && multipleLayouts)
 }
 
-// The layout to show on the OSD after a reading, or "" for none. Only a reading
-// that follows a switch announces, and only when it moved the label: the first
-// reading at login, a config reload, and a switch on a keyboard nobody types on
-// (fcitx5's virtual one) all leave it quiet.
-function announcedLayout(previous, next, switched) {
-  return switched && previous && next && previous !== next ? String(next) : ""
-}
-
 function layoutIndex(keyboard) {
   return (keyboard && keyboard.active_layout_index) || 0
 }
 
 if (typeof module !== "undefined") {
   module.exports = {
-    announcedLayout: announcedLayout,
     eventKeyboardName: eventKeyboardName,
     isTypedKeyboard: isTypedKeyboard,
+    knownLayouts: knownLayouts,
     layoutBriefs: layoutBriefs,
     selectKeyboard: selectKeyboard,
     shortLabel: shortLabel,
     inputLabel: inputLabel,
     inputTooltip: inputTooltip,
-    showIndicator: showIndicator
+    showIndicator: showIndicator,
+    switchedLayout: switchedLayout
   }
 }
