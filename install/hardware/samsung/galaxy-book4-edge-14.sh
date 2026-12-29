@@ -28,6 +28,16 @@ RULE
   chmod 0644 "$tmp_rule"
   mv -f "$tmp_rule" "$udev_rules_dir/61-samsung-galaxy-book4-edge-14-keyboard.rules"
 
+  # Deferred hardware setup runs after udev has already seen the keyboard.
+  if [[ $udev_rules_dir == "/etc/udev/rules.d" && -d /run/udev ]] &&
+    ! systemd-detect-virt --chroot -q && udevadm control --reload; then
+    for input_device in /sys/class/input/input*; do
+      [[ -r $input_device/name && $(<"$input_device/name") == "hid-over-i2c 0CF2:9050 Keyboard" ]] || continue
+      timeout --verbose 10s udevadm trigger --action=change --settle --subsystem-match=input \
+        --sysname-match='input*' --sysname-match='event*' --parent-match="$input_device" || true
+    done
+  fi
+
   # The USB-C DisplayPort chain uses Samsung's controller. Bring it up
   # alongside the common Hamoa modules so MSM can bind natively before disk
   # unlock instead of falling back to simpledrm. Leave any legacy
