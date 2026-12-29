@@ -364,6 +364,7 @@ hl = setmetatable({
 }, { __index = function() return function() end end })
 
 require("default.hypr.helpers")
+require("default.hypr.tiny")
 hl.config({ decoration = { blur = { enabled = false } } })
 require("default.hypr.windows")
 if os.getenv("USER_BLUR") == "true" then
