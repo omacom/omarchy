@@ -52,13 +52,16 @@ if [[ ${OMARCHY_WINDOWS_TEST_NAMESPACE:-0} != 1 ]]; then
     xfreerdp3() { fail "RDP started before Windows was ready"; }
     docker() {
       case $2 in
+        *State.StartedAt*) echo "$state 2026-09-02T19:55:05Z" ;;
         *State.Status*) echo "$state" ;;
-        *State.StartedAt*) echo "2026-09-02T19:55:05Z" ;;
         --since) echo "Downloading Windows 11..." ;;
       esac
     }
     state=running
-    sleep() { state=$after_wait; }
+    sleep() {
+      [[ $state != "exited" ]] || fail "kept waiting after the container exited"
+      state=$after_wait
+    }
     after_wait=running
     rc=0
     output=$(launch_windows "" 2>&1) || rc=$?

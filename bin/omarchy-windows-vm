@@ -924,9 +924,10 @@ __priv_up_wait() {
 
   # docker logs persists across restarts, so anchor the scan to the current
   # start time; an empty --since would match a stale "started successfully".
-  local started_at count=0
+  local status started_at count=0
   while true; do
-    started_at=$(docker inspect --format='{{.State.StartedAt}}' "$CONTAINER" 2>/dev/null)
+    read -r status started_at <<< "$(docker inspect --format='{{.State.Status}} {{.State.StartedAt}}' "$CONTAINER" 2>/dev/null)"
+    [[ $status == "exited" ]] && return 1
     if [[ -n $started_at ]] && docker logs --since "$started_at" "$CONTAINER" 2>&1 | grep -qi "windows started successfully"; then
       return 0
     fi
