@@ -188,8 +188,7 @@ func (v *sightPilot) do(s *step) (string, certainty, error) {
 			err = fail("what is there changed meanwhile: look at the window again")
 			break
 		}
-		if v.person.spoke() {
-			err = fail("the person spoke meanwhile")
+		if err = v.person.hold(); err != nil {
 			break
 		}
 		args := []string{strconv.Itoa(x), strconv.Itoa(y), "--shot", v.shot}

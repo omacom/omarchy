@@ -85,6 +85,14 @@ func (t *talk) gone() bool { return t != nil && t.ended.Load() && len(t.heard) =
 // spoke is whether they said something that is still to be taken in, or left.
 func (t *talk) spoke() bool { return t != nil && (len(t.heard) > 0 || t.ended.Load()) }
 
+// hold is why a step is not done after all: they spoke, and may not want it anymore, so nothing is missing for it.
+func (t *talk) hold() error {
+	if t.spoke() {
+		return repeated("the person spoke meanwhile")
+	}
+	return nil
+}
+
 // next waits for what they say next, or is empty where nothing comes.
 func (t *talk) next() string {
 	select {

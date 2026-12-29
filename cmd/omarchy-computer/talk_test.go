@@ -48,6 +48,11 @@ func (h *heardPilot) do(s *step) (string, certainty, error) {
 	if words := h.speak[*s.name]; words != "" {
 		h.person.heard <- words
 	}
+	if *s.name == "Held" {
+		if err := h.person.hold(); err != nil {
+			return "", look, err
+		}
+	}
 	return "done", sure, nil
 }
 
@@ -128,6 +133,28 @@ func TestGivenUp(t *testing.T) {
 		} else if got := told.String(); err != nil && !strings.Contains(err.Error(), c.end) || err == nil && (o.Answer != c.end || !strings.Contains(got, c.end)) {
 			t.Errorf("%q: ended with %v and %v", c.reply, o, err)
 		}
+	}
+}
+
+// A step held because they spoke is not asked for again where they want it left.
+func TestHeld(t *testing.T) {
+	asked, replies := 0, []string{"press 1 \"Held\"\n", "press 1 \"Held\"\n", "done: left as it is\n", "done: left as it is\n"}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reply := replies[min(asked, len(replies)-1)]
+		asked++
+		io.WriteString(w, "data: "+plain(object{"choices": []object{{"delta": object{"content": reply}, "finish_reason": "stop"}}})+"\n\ndata: [DONE]\n\n")
+	}))
+	defer server.Close()
+	m, err := newModel(server.URL+"/v1", "test", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, says := io.Pipe()
+	h := &heardPilot{pilot: newPilot(m, "press it", 10), speak: map[string]string{"Held": "leave it as it is"}}
+	h.hands, h.person = h, talking(in, &answersEnds{says: says})
+	h.messages = []said{{Role: "system", Content: "work"}, {Role: "user", Content: "goal"}}
+	if o, err := h.converse(); err != nil || o.Answer != "left as it is" || len(h.did) != 1 {
+		t.Errorf("tried %v, and ended with %v and %v", h.did, o, err)
 	}
 }
 

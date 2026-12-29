@@ -197,7 +197,7 @@ def main() -> int:
   a = parser.parse_args()
   if "1" not in (os.environ.get("OMARCHY_TEST_HEADLESS_ACTIVE"), os.environ.get("OMARCHY_TEST_USE_LIVE_COMPOSITOR")):
     parser.error("run it through test/headless, so nothing opens on the desktop in use")
-  tasks = {"tuned": TUNED, "fresh": FRESH, "later": LATER, "both": BOTH, "drawn": DRAWN, "all": TUNED + FRESH + LATER}[a.set]
+  tasks = {"tuned": TUNED, "fresh": FRESH, "later": LATER, "both": BOTH, "drawn": DRAWN, "all": TUNED + FRESH + LATER + BOTH + DRAWN}[a.set]
   if a.only:
     tasks = [t for t in tasks if t.name in a.only.split(",")]
   model = [word for name in ("url", "model") if (said := getattr(a, name)) for word in (f"--{name}", said)] or ["--max-steps", "40"] * a.local
