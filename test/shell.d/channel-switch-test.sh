@@ -140,6 +140,17 @@ done
 mv "$boundary_tmp/saved-template" "$SUDO_TEST_ROOT/default/pacman/aarch64-apple/pacman-stable.conf"
 pass "a platform without a stable template refuses stable before any change"
 
+# A Googlebook shares the aarch64 templates, but only edge has its boot package.
+for channel in stable rc; do
+  reset_boundary
+  if SUDO_TEST_PLATFORM=aarch64-googlebook run_channel "$channel"; then fail "a Googlebook accepted $channel"; fi
+  if grep -Eq '^step:|^sudo ' "$SUDO_TEST_LOG"; then fail "a Googlebook's $channel was refused before any change" "$(<"$SUDO_TEST_LOG")"; fi
+  grep -q "Omarchy has no $channel channel for Googlebooks" "$boundary_tmp/output" || fail "the refusal says why" "$(<"$boundary_tmp/output")"
+done
+reset_boundary
+SUDO_TEST_PLATFORM=aarch64-googlebook run_channel edge || fail "a Googlebook switches to edge" "$(<"$boundary_tmp/output")"
+pass "a Googlebook switches to edge and refuses stable and rc before any change"
+
 # A channel the platform has no template for stops before anything, the dev
 # confirmation included.
 mv "$SUDO_TEST_ROOT/default/pacman/aarch64-apple/pacman-edge.conf" "$boundary_tmp/saved-template"

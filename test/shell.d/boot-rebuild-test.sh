@@ -109,18 +109,18 @@ rebuild --pacman-install <<<"usr/lib/modules/7.2.1/vmlinuz" ||
 pass "the pacman rebuild imports only the installed kernel after a downgrade"
 
 # A Googlebook boots neither loader: the board tool rebuilds and writes its
-# images directly, followed by independent platform verification.
+# images directly, then compares the partitions with what it built.
 googlebook_bin="$test_tmp/googlebook-bin"
 mkdir -p "$googlebook_bin"
 cat >"$googlebook_bin/omarchy-googlebook-boot" <<'SH'
 #!/bin/bash
 echo "googlebook-boot $*" >>"$CALLS"
+[[ $1 != "verify" ]] || exit "${GOOGLEBOOK_VERIFY_STATUS:-0}"
 SH
 cat >"$googlebook_bin/omarchy-lifecycle-dispatch" <<'SH'
 #!/bin/bash
 [[ $1 != --resolve ]] || exit "${MISSING_GOOGLEBOOK_BOOT:-0}"
-echo "verify $*" >>"$CALLS"
-exit "${GOOGLEBOOK_VERIFY_STATUS:-0}"
+echo "dispatch $*" >>"$CALLS"
 SH
 cat >"$googlebook_bin/omarchy-boot-backend" <<'SH'
 #!/bin/bash
@@ -137,7 +137,7 @@ SH
 cat >"$googlebook_bin/omarchy-hw-aarch64-googlebook" <<'SH'
 #!/bin/bash
 platform=$(omarchy-hw-platform) || exit $?
-[[ $platform == aarch64-googlebook ]]
+[[ $platform == "aarch64-googlebook" ]]
 SH
 chmod +x "$googlebook_bin/"*
 rebuild_googlebook() {
@@ -147,7 +147,7 @@ rebuild_googlebook() {
     bash "$ROOT/bin/omarchy-boot-rebuild" "$@" >"$test_tmp/out" 2>&1
 }
 rebuild_googlebook || fail "a Googlebook rebuild runs" "$(cat "$test_tmp/out")"
-[[ $(<"$test_tmp/calls") == $'googlebook-boot rebuild\nverify update-verify' ]] || fail "a Googlebook invokes the board rebuild tool only" "$(cat "$test_tmp/calls")"
+[[ $(<"$test_tmp/calls") == $'googlebook-boot rebuild\ngooglebook-boot verify' ]] || fail "a Googlebook invokes the board rebuild tool only" "$(cat "$test_tmp/calls")"
 if MISSING_GOOGLEBOOK_BOOT=3 rebuild_googlebook; then
   fail "a Googlebook without its required verification entrypoint cannot rebuild"
 fi

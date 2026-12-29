@@ -6,18 +6,18 @@
 
 Depthcharge loads Android boot images from fixed partitions, so there is no EFI partition, Limine, systemd-boot or UKI, and `omarchy-boot-backend` prints `none`. `omarchy-googlebook-boot` (omacom/omarchy-pkgs) builds the images and writes `boot_a`, `vendor_boot_a`, `init_boot_a` and `dtbo_a`.
 
-- `omarchy-boot-rebuild` calls `omarchy-googlebook-boot rebuild` and then runs `update-verify`. Use it instead of `mkinitcpio -P`.
-- Installing or upgrading the boot package, the kernel or the device trees also writes the partitions, through pacman hooks.
+- `omarchy-boot-rebuild` calls `omarchy-googlebook-boot rebuild` and then checks the partitions with `omarchy-googlebook-boot verify`. Use it instead of `mkinitcpio -P`.
+- Installing or upgrading the boot package, the kernel or the device trees also writes the partitions, through pacman hooks. So does an `omarchy-settings` update that changes the initramfs configuration (`omarchy-boot-sync-initcpio`).
 - The four partitions are not written as one step. A write that is interrupted can leave a laptop that doesn't boot, and a Btrfs snapshot doesn't bring them back. Repairing it takes a USB system that boots on this laptop and copies of the working images.
 - An update without the boot package, or whose verification fails, ends with an error and no reboot prompt.
 - Hardware setup that was deferred stays queued until the rebuild and its verification succeed.
-- Factory reset is not supported. Its operations are registered, and `reset-prepare` refuses before anything changes.
+- Factory reset is not supported. `omarchy-system-factory-reset` refuses before anything changes.
 - Secure Boot doesn't apply, so `omarchy-boot-secure` is left out.
 - The initramfs has to fit a 32 MiB partition, so Googlebooks keep Plymouth. Measure the image before moving them to `omarchy-splash`.
 
 ## Channel
 
-Googlebooks default to edge, the only channel that has `omarchy-googlebook-boot`. `omarchy-reinstall-pkgs` refuses to run on a Googlebook that has the stable or rc Omarchy packages, before it changes anything, and otherwise verifies the boot images before the reboot prompt. When the package reaches stable, change `omarchy_pacman_default_channel` in `install/helpers/pacman.sh`.
+Googlebooks default to edge, the only channel that has `omarchy-googlebook-boot`, and `omarchy-channel-set` refuses stable and rc. `omarchy-reinstall-pkgs` refuses to run on a Googlebook that has the stable or rc Omarchy packages, before it changes anything, and otherwise verifies the boot images before the reboot prompt. When the package reaches stable, change `omarchy_pacman_default_channel` in `install/helpers/pacman.sh` and remove the checks in those two commands.
 
 ## Firmware
 

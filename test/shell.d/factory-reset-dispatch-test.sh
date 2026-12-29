@@ -18,6 +18,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 fake_platform "$tmp/x86" x86
 fake_platform "$tmp/apple" aarch64-apple
+fake_platform "$tmp/googlebook" aarch64-googlebook
 
 # Load the production functions without self-elevation or the reset entrypoint.
 awk '
@@ -283,6 +284,15 @@ untouched || fail "x86: a failed activation puts the previous root back and revo
 grep -q 'the current root is back at @' "$tmp/screen" && grep -q "Restored this system's boot files" "$tmp/screen" ||
   fail "x86: a failed activation says the current root is back and its boot files restored" "$(cat "$tmp/screen")"
 pass "x86: a failed activation puts the previous root back, restores its boot files and revokes the throwaway slot"
+
+# Googlebook: refused while deciding who owns the boot step, before the reset is
+# confirmed or the factory baseline scrubbed.
+fixture
+if run owner googlebook; then fail "googlebook: factory reset is refused" "$(cat "$tmp/out")"; fi
+grep -q "isn't supported on Googlebooks" "$tmp/out" || fail "googlebook: the refusal says why" "$(cat "$tmp/out")"
+! grep -q '^reset-' "$tmp/calls" || fail "googlebook: no reset operation runs" "$(cat "$tmp/calls")"
+untouched || fail "googlebook: the installed root is left alone"
+pass "googlebook: factory reset is refused before anything changes"
 
 # Apple: the boot package prepares and verifies the factory root before the
 # throwaway slot exists, and gets the key only once the factory root is active.

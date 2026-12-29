@@ -168,7 +168,9 @@ rebuild_googlebook() {
   fi
   omarchy-lifecycle-dispatch --resolve update-verify >/dev/null || return 1
   omarchy-googlebook-boot rebuild || return 1
-  omarchy-lifecycle-dispatch update-verify
+  # Not update-verify, which also refuses the staged install key: the first boot
+  # rebuilds before the owner's setup removes that key.
+  omarchy-googlebook-boot verify
 }
 
 # Kernels whose vmlinuz (or signed aarch64 vmlinuz.efi.signed) changed; nothing

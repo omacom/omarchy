@@ -46,11 +46,21 @@ rebuild_count() {
 }
 
 state="$root/var/lib/omarchy/initcpio.sha256"
+tmp_googlebook="$bin_dir/googlebook"
 
 # 1. Unmanaged backend (e.g. ISO chroot / Apple Silicon) skips without writing state.
 FAKE_BACKEND=none run_sync --pacman-hook
 [[ ! -f $state && ! -f $log ]] || fail "unmanaged backend must skip without rebuilding or writing state"
 pass "unmanaged backend skips without rebuilding or writing state"
+
+# A Googlebook has no loader either, but its board tool builds an initramfs.
+mkdir -p "$tmp_googlebook"
+printf '#!/bin/bash\nexit 0\n' >"$tmp_googlebook/omarchy-hw-aarch64-googlebook"
+chmod +x "$tmp_googlebook/omarchy-hw-aarch64-googlebook"
+FAKE_BACKEND=none PATH="$tmp_googlebook:$PATH" run_sync --pacman-hook >/dev/null
+[[ -s $state ]] && (( $(rebuild_count) == 1 )) || fail "a Googlebook rebuilds when the initramfs inputs change"
+rm -f "$state" "$log"
+pass "a Googlebook rebuilds its boot images when the initramfs inputs change"
 
 # 2. Missing state rebuilds once and writes the state file rather than skipping unknown inputs.
 run_sync --pacman-hook >/dev/null

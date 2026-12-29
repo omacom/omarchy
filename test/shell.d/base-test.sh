@@ -541,7 +541,7 @@ fake_platform() {
     printf '%s\0' "${compatible[@]}" >"$dir/proc/device-tree/compatible"
   fi
   # Google's firmware, coreboot, adds this node; a Googlebook needs it.
-  [[ $platform != aarch64-googlebook ]] || mkdir -p "$dir/proc/device-tree/firmware/coreboot"
+  [[ $platform != "aarch64-googlebook" ]] || mkdir -p "$dir/proc/device-tree/firmware/coreboot"
 
   cat >"$dir/bin/uname" <<SH
 #!/bin/bash

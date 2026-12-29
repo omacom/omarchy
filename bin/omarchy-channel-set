@@ -144,6 +144,9 @@ platform=$(omarchy-hw-platform) || fail "Cannot tell this machine's platform; no
 templates=$(omarchy_pacman_templates "$platform") || exit 1
 [[ -f $templates/pacman-$pacman_channel.conf && -f $templates/mirrorlist-$pacman_channel ]] ||
   fail "Omarchy has no $pacman_channel channel for $platform; nothing changed."
+# Googlebooks share the aarch64 templates, but only edge has their boot package.
+[[ $platform != "aarch64-googlebook" || $pacman_channel == "edge" ]] ||
+  fail "Omarchy has no $pacman_channel channel for Googlebooks yet; nothing changed."
 
 if ! omarchy-update-lock held; then
   exec omarchy-update-lock run "$0" "$@"

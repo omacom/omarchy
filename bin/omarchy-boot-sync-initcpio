@@ -73,8 +73,12 @@ compute_hash() {
   } | sha256sum | awk '{print $1}'
 }
 
+# A Googlebook has no loader, but its board tool builds an initramfs too.
 has_managed_backend() {
   local backend
+  if omarchy-hw-aarch64-googlebook 2>/dev/null; then
+    return 0
+  fi
   while IFS= read -r backend; do
     if [[ -n $backend && $backend != "none" ]]; then
       return 0
