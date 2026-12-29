@@ -2576,6 +2576,20 @@ for agent, told in (("local", ["Find the total", "It is 42"]), ("claude", [])):
     list(brain.stream_reply("What was it?", said.history))
   assert [message["content"] for message in histories["What was it?"]] == told, histories["What was it?"]
 
+# Starting over also forgets where "there" was and what a short phrase would have finished.
+fresh = PreferredVoiceBrain(BrainPreference("agent", "claude"), True)
+fresh.take_up([], "window", "0x7")
+reset = VoiceEngine(FakeClient(), fresh, FastPlayer(), ShellOverlayBridge(talk_dir, enable_ipc=False))
+reset.client.transcribe = lambda *_, **__: new_chat
+reset._active_turn_id = 1
+reset._last_incomplete_stream = (time.monotonic(), "Tell me about")
+reset._run_turn(loud, 1, threading.Event())
+with patch.object(fresh.worker, "start") as start:
+  local = LocalModelBrain("http://127.0.0.1:12345/v1", "fixture", "", allow_preview=True, worker=fresh.worker)
+  local._task("do_task", {"goal": "Write there", "where": "there"}, "en", [])
+  start.assert_not_called()
+assert reset._maybe_stitch_with_incomplete_stream("Norway.") is None
+
 # It can be closed while it speaks
 class ClosedPlayer(FastPlayer):
   def play_pcm_s16(self, *_):

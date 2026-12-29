@@ -232,8 +232,8 @@ class Worker:
       self._proc = None
       failed = failed if self.state == "working" else ""  # what ended after its answer was only no longer waited for
       self.state = ""
-    if failed:
-      self.on_news("end", failed)
+      if failed:
+        self.on_news("end", failed)
 
   def _news(self, run: int, news: dict) -> None:
     with self._lock:
@@ -243,11 +243,11 @@ class Worker:
         self.steps.append(step)
       if end := news.get("end"):
         self.state, self.answer = "done" if end["done"] else "waiting", end["answer"]
-    if step:
-      # What a person sees of it, in any language, is what it is about: Country: Norway.
-      if about := re.findall(r'"((?:[^"\\]|\\.)*)"', step):
-        self.on_news("step", ": ".join(about[:2]))
-    elif end:
-      self.on_news("end", end["answer"])
-    elif "approval" in news.get("note", ""):
-      self.on_news("approve", "")
+      if step:
+        # What a person sees of it, in any language, is what it is about: Country: Norway.
+        if about := re.findall(r'"((?:[^"\\]|\\.)*)"', step):
+          self.on_news("step", ": ".join(about[:2]))
+      elif end:
+        self.on_news("end", end["answer"])
+      elif "approval" in news.get("note", ""):
+        self.on_news("approve", "")
