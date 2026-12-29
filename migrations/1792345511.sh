@@ -14,6 +14,15 @@ if [[ ! -d ${T3CODE_HOME:-$HOME/.t3} && ! -d $HOME/.config/t3code && ! -d $HOME/
   exit 0
 fi
 
+# Another installation owns the launcher or an icon. Keep the package in
+# that case only. An error during the actual install must still be retried.
+omarchy-install-t3code-app --check-launcher || {
+  status=$?
+  ((status == 73)) || exit "$status"
+  echo "Keeping the T3 Code package and the existing launcher or icon. Resolve the conflict before installing the AppImage."
+  exit 0
+}
+
 # Threads, settings, and the theme stay in ~/.t3, which the app keeps using.
 # The package's channel carries over, and the running app stays open. The
 # package goes last, so an install that fails partway is retried in full.

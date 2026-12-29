@@ -1,14 +1,14 @@
 #!/bin/bash
 
 # omarchy:summary=Install the T3 Code desktop app from its AppImage release
-# omarchy:args=<stable|nightly>
+# omarchy:args=<stable|nightly|--check-launcher>
 # omarchy:hidden=true
 
 set -euo pipefail
 
 channel=${1:-}
-if [[ $channel != "stable" && $channel != "nightly" ]]; then
-  echo "Usage: omarchy-install-t3code-app <stable|nightly>" >&2
+if [[ $channel != "stable" && $channel != "nightly" && $channel != "--check-launcher" ]]; then
+  echo "Usage: omarchy-install-t3code-app <stable|nightly|--check-launcher>" >&2
   exit 1
 fi
 
@@ -36,10 +36,12 @@ if [[ $DATA_HOME != "$HOME/.local/share" ]] &&
     [[ $path != "$DESKTOP_FILE" && -L $path ]] && continue
     if [[ -e $path || -L $path ]]; then
       echo "Cannot install T3 Code without replacing $path." >&2
+      [[ $channel == "--check-launcher" ]] && exit 73
       exit 1
     fi
   done
 fi
+[[ $channel == "--check-launcher" ]] && exit 0
 
 # The path goes into the launcher's Exec line and a sed replacement unescaped.
 exec_unsafe='["`$\\|&]'
