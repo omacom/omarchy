@@ -8,6 +8,7 @@ import socket
 import threading
 import urllib.parse
 
+from . import hearing, speech
 from .brain import SpokenProseChunker, iter_sse_chunks
 from .client import VoiceAPIClient
 
@@ -20,9 +21,12 @@ class VoiceTurnPreview:
     language="", stt_language="", stt_language_aliases=None,
   ):
     self._brain = brain
-    self._client = VoiceAPIClient(endpoint)
-    if stt_language_aliases:
-      self._client._stt_language_aliases = dict(stt_language_aliases)
+    if endpoint is hearing.ENDPOINT:
+      self._client = hearing.hearing()
+    else:
+      self._client = VoiceAPIClient(endpoint)
+      if stt_language_aliases:
+        self._client._stt_language_aliases = dict(stt_language_aliases)
     self._voice = voice
     self._speed = speed
     self._language = language
@@ -105,7 +109,10 @@ class VoiceTurnPreview:
       pcm = prepare_pcm()
       if not pcm or self._cancelled.is_set():
         return
-      text = self._client.transcribe_with_language(pcm, sample_rate=rate, language=self._stt_language)[0]
+      if hasattr(self._client, "transcribe_with_language"):
+        text = self._client.transcribe_with_language(pcm, sample_rate=rate, language=self._stt_language)[0]
+      else:
+        text = self._client.transcribe(pcm, sample_rate=rate)
       if not text or self._cancelled.is_set() or not accept_text(text):
         return
       self._request = brain._reply_request(text, history, language=self._language)
@@ -153,6 +160,8 @@ class VoiceTurnPreview:
     if self._clause is not None or self._cancelled.is_set():
       return
     self._clause = clause
+    if speech.speaks(self._voice, self._language):  # which is quick enough to wait until it is to be said
+      return
 
     def synthesize():
       try:

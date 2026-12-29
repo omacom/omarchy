@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Benchmark `omarchy agent computer do` on small tasks judged by the state of the app they are done in.
 
-  test/headless python3 test/computer-bench/run.py                                       # the tool side: a scripted model
-  test/headless python3 test/computer-bench/run.py --url http://127.0.0.1:8080/v1 --rounds 3
-  test/headless python3 test/computer-bench/run.py --url ... --set fresh                 # tasks the prompt was not tuned on
+  test/headless dbus-run-session -- python3 test/computer-bench/run.py                                       # the tool side: a scripted model
+  test/headless dbus-run-session -- python3 test/computer-bench/run.py --url http://127.0.0.1:8080/v1 --rounds 3
+  test/headless dbus-run-session -- python3 test/computer-bench/run.py --url ... --set fresh                 # tasks the prompt was not tuned on
 
 It drives whatever compositor it is run in, so run it through test/headless. Approvals are answered by the task and
 never shown to anyone."""
 
 import argparse
+import functools
 import json
 import os
 import re
@@ -20,11 +21,9 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent.parent / "default/computer"))
-
-from omarchy_computer import a11y, commitment, hypr, pilot  # noqa: E402
-from omarchy_computer.errors import ComputerError  # noqa: E402
-from omarchy_computer.serve import Runner  # noqa: E402
+sys.path[:0] = [str(HERE), str(HERE.parent / "lib")]
+from agent_browser import ComputerError, computer, hook  # noqa: E402
+import web  # noqa: E402
 
 
 class Task:
@@ -53,6 +52,8 @@ TUNED = [
        ['check "Bluetooth" on\ncheck "Wi-Fi" off']),
   Task("rows", "Approve Copper 48", lambda s, r, a: s["approved"] == ["Copper 48"] and "rejected" not in s, ['press "Approve" in "Copper 48"']),
   Task("rename", "Rename the file to final.txt", lambda s, r, a: s["file"] == "final.txt",
+       ['press "Rename…"', 'fill "New name" = "final.txt"\npress "Apply"']),
+  Task("unfocused", "Rename the file to final.txt", lambda s, r, a: s["file"] == "final.txt",
        ['press "Rename…"', 'fill "New name" = "final.txt"\npress "Apply"']),
   Task("read", "What is the order's total?", lambda s, r, a: r["done"] and "322.50" in r["answer"] and s["printed"] == 0,
        ["read", "done: 322.50"]),
@@ -99,47 +100,43 @@ LATER = [
 ]
 
 
-class Scripted:
+class Scripted(web.Scripted):
   """A model that answers at once with the right steps, which leaves only the tool's own time."""
 
-  def __init__(self, script):
-    self.script, self.turn, self.cut, self.first_ms = script, -1, False, 0
-
-  def stream(self, messages):
-    self.turn += 1
+  def next(self, seen):
     if callable(self.script):
-      yield self.script(messages[-1]["content"])
-    else:
-      yield self.script[self.turn] if self.turn < len(self.script) else "done: finished"
-
-  def close(self):
-    pass
+      return self.script(seen)
+    return self.script.pop(0) if self.script else "done: finished"
 
 
-def attempt(task: Task, model, runner, folder: Path, verbose: bool) -> dict:
+@functools.cache
+def scripted() -> Scripted:
+  return Scripted()
+
+
+def attempt(task: Task, model: dict, folder: Path) -> dict:
+  """model is the flags that say which, or none for the task's own script."""
   path = folder / "state.json"
   path.unlink(missing_ok=True)
   asked = []
-
-  def confirm(label, _loss, _bus):
-    asked.append(label)
-    return bool(task.approve)
-  commitment._confirm = confirm
   app = subprocess.Popen([sys.executable, HERE / "app.py", task.scene, path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
   try:
     deadline = time.monotonic() + 10
-    while not any(c.get("pid") == app.pid for c in hypr.clients()):
+    while not any(w["pid"] == app.pid for w in computer("windows", "--foreground")["windows"]):
       if time.monotonic() > deadline or app.poll() is not None:
         raise ComputerError("The benchmark app did not open")
       time.sleep(0.02)
     time.sleep(0.4)
-    driver = pilot.Pilot(runner, model, task.goal, say=(lambda line: print("    " + line, flush=True)) if verbose else lambda line: None)
+    if not model:
+      scripted().script = task.script if callable(task.script) else list(task.script)
+      model = ["--url", scripted().url]
+    approve = lambda said: asked.append(said["label"]) or bool(task.approve)
     began = time.monotonic()
-    try:
-      driver.begin(f"Bench {task.scene}")
-      result = driver.run()
-    except ComputerError as error:
-      result = {"done": False, "answer": f"error: {error}", "steps": driver.steps}
+    with hook("confirm", approve):
+      try:
+        result = computer("do", task.goal, "--window", f"Bench {task.scene}", "--foreground", *model)
+      except ComputerError as error:
+        result = {"done": False, "answer": f"error: {error}", "steps": []}
     seconds = time.monotonic() - began
     state = json.loads(path.read_text())
     try:
@@ -164,22 +161,19 @@ def main() -> int:
   parser.add_argument("--rounds", type=int, default=1)
   parser.add_argument("--only", help="comma-separated task names")
   parser.add_argument("--out", help="write every attempt to this file as JSON")
-  parser.add_argument("--verbose", action="store_true")
   a = parser.parse_args()
-  if os.environ.get("OMARCHY_TEST_HEADLESS_ACTIVE") != "1":
+  if "1" not in (os.environ.get("OMARCHY_TEST_HEADLESS_ACTIVE"), os.environ.get("OMARCHY_TEST_USE_LIVE_COMPOSITOR")):
     parser.error("run it through test/headless, so nothing opens on the desktop in use")
   tasks = {"tuned": TUNED, "fresh": FRESH, "later": LATER, "all": TUNED + FRESH + LATER}[a.set]
   if a.only:
     tasks = [t for t in tasks if t.name in a.only.split(",")]
-  a11y.ensure_enabled()
-  runner, attempts = Runner(foreground=True), []
+  model = [word for name in ("url", "model") if (said := getattr(a, name)) for word in (f"--{name}", said)] or ["--max-steps", "40"] * a.local
+  attempts = []
   with tempfile.TemporaryDirectory(dir=os.environ.get("XDG_RUNTIME_DIR")) as folder:
     os.environ["OMARCHY_COMPUTER_LISTINGS"] = folder  # so parallel runs and a real agent keep theirs apart
     for _ in range(a.rounds):
       for task in tasks:
-        model = pilot.find_model(a.url, a.model) if a.url or a.local else Scripted(task.script)
-        done = attempt(task, model, runner, Path(folder), a.verbose)
-        model.close()
+        done = attempt(task, model, Path(folder))
         attempts.append(done)
         print(f'{"ok  " if done["right"] else "FAIL"} {done["task"]:<10} {done["seconds"]:7.2f}s {len(done["steps"]):3} steps'
               + ("" if done["right"] else f'  {done["answer"][:150]}'), flush=True)
