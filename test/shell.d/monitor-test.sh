@@ -16,8 +16,19 @@ assertEqual(monitor.normalizeScale('1.250'), '1.25', 'monitor normalizes fractio
 assertEqual(monitor.normalizeScale('nope'), '', 'monitor rejects invalid scale')
 assertEqual(monitor.cleanScale(3, 1280, 800), '3.2', 'monitor matches clean VM scale')
 assertEqual(monitor.cleanScale(1.25, 1280, 800), '1.25', 'monitor preserves an already clean scale')
-assertEqual(monitor.cleanScale(1.25, 6016, 3384), '1.33', 'monitor matches clean physical display scale')
+assertEqual(monitor.cleanScale(1.25, 6016, 3384), String(4 / 3), 'monitor keeps the exact physical display scale')
 assertEqual(monitor.cleanScale(1.6, 0, 800), '', 'monitor rejects a missing display mode')
+assertEqual(monitor.cleanScale(0.001, 1920, 1080), '', 'monitor rejects scales below one Wayland step')
+
+const presets = ['0.75', '0.8', String(5 / 6), '1', '1.25', '1.5', '2', '3', '4']
+assertDeepEqual(monitor.availableScales(presets, 1920, 1080), presets, '1080p allows all nine scale choices')
+assertEqual(monitor.matchingScaleIndex(presets, '0.83', 1920, 1080), 2, 'rounded report selects five sixths')
+assertEqual(monitor.matchingScaleIndex(presets, '0.88', 1792, 1008), 2, 'rounded report selects seven eighths')
+const portrait = {name: 'DP-1', width: 1920, height: 1080, transform: 1, scale: 4 / 3}
+assertDeepEqual(monitor.logicalRect(portrait), {name: 'DP-1', x: 0, y: 0, w: 810, h: 1440}, 'rotated custom scale desktop')
+const preview = monitor.cleanScale(5 / 6, portrait.width, portrait.height)
+assertDeepEqual(monitor.logicalRect(portrait, preview), {name: 'DP-1', x: 0, y: 0, w: 1296, h: 2304}, 'rotated scale preview uses exact dimensions')
+assertDeepEqual(monitor.availableScales(presets, 1366, 768), ['1', '2'], 'unavailable sub-native presets collapse into native')
 assertEqual(
   monitor.matchingScaleIndex(['1', '1.25', '1.5', '2', '3', '4'], 3.2, 1280, 800),
   4,

@@ -5,8 +5,10 @@
 
 # Hyprland reports `mirrorOf` as the mirrored monitor's id, so name it here
 # for everything below and for the panel.
-monitors_json=$(hyprctl monitors all -j | jq '
-  (map({key: (.id | tostring), value: .name}) | from_entries) as $names
+monitors_json=$(hyprctl monitors all -j | jq -L "$OMARCHY_PATH/default/hypr" '
+  include "monitor-scale";
+  map(.scale = monitor_scale)
+  | (map({key: (.id | tostring), value: .name}) | from_entries) as $names
   | map(.mirrorOf = (if (.mirrorOf // "none") == "none" then "none" else ($names[.mirrorOf | tostring] // .mirrorOf) end))
 ')
 focused_monitor=$(printf '%s\n' "$monitors_json" | jq -r '[.[] | select(.focused == true)][0].name // ""')

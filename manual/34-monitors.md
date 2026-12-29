@@ -2,7 +2,7 @@
 
 Almost everything about your screens is set in one place: the display panel in the top bar, which you open by clicking the display icon or pressing `Super + Ctrl + D`. It sets each monitor's scale, brightness, resolution, refresh rate, rotation, and position, plus the text size for the whole desktop. This chapter covers the panel, the hotkeys that go with it, and the config file for the few things the panel doesn't reach.
 
-![The display panel with a text size slider, scale buttons from 1x to 4x, and a layout of two monitors](images/monitors-display-panel.webp)
+![The display panel with a text size slider, scale buttons, and a layout of two monitors](images/monitors-display-panel.webp)
 
 ### Scaling
 
@@ -11,7 +11,9 @@ Scale is how big everything is drawn. Omarchy lets Hyprland pick a scale for eac
 - Pick a scale in the display panel (`Super + Ctrl + D`), or
 - Step through the major ones (1x, 1.25x, 1.5x, 2x, 3x, 4x) with `Super + /` to go higher and `Super + Alt + /` to go lower.
 
-Either way, the change applies only to the monitor you're focused on, so a laptop screen and an external display can each have their own scale.
+For more room, choose 0.75x, 0.8x or 0.833x (5/6) in the panel, or run `omarchy hyprland monitor scaling 0.8`. On a 1920×1080 display, 0.8x fits a 2400×1350 desktop. Text and fine lines can look softer. The panel shows the desktop size beside Scale and previews each choice on hover. It offers only the distinct scales your resolution can use.
+
+The panel changes the selected monitor. The shortcuts change the focused monitor and stop at 1x. If you're below 1x, `Super + /` returns to 1x.
 
 Your choices in the panel are saved per physical monitor in `~/.local/state/omarchy/monitors/settings`, so they persist past a reboot and follow the monitor to whichever port or dock it's plugged into next.
 

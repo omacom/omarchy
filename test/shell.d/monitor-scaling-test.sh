@@ -32,6 +32,8 @@ elif [[ $1 == "monitors" && $2 == "-j" ]]; then
   printf ']'
 elif [[ $1 == "eval" ]]; then
   printf '%s\n' "$2" >>"$OMARCHY_TEST_HYPRCTL_EVAL_OUT"
+  echo "${OMARCHY_TEST_HYPRCTL_RESPONSE:-ok}"
+  exit "${OMARCHY_TEST_HYPRCTL_STATUS:-0}"
 else
   exit 1
 fi
@@ -116,6 +118,55 @@ pass "monitor scaling reports explicit 3x scale"
 scale=$(OMARCHY_TEST_MONITOR_SCALE=3.2 run_scaling)
 [[ $scale == "3.2" ]] || fail "monitor scaling reports the actual non-preset scale" "actual: $scale"
 pass "monitor scaling reports the actual non-preset scale"
+
+# Values below 1 are explicit only. Keep the precision of 5/6 on disk.
+for pair in '0.75 0.75' '0.8 0.8' '0.8333333333333334 0.833333333333'; do
+  read -r requested expected <<<"$pair"
+  fresh
+  OMARCHY_TEST_MONITOR_WIDTH=1920 OMARCHY_TEST_MONITOR_HEIGHT=1080 run_scaling "$requested"
+  grep -F "scale = $expected }" "$eval_out" >/dev/null || fail "monitor scaling applies $requested"
+  [[ $(setting eDP-1) == "||$expected" ]] || fail "monitor scaling saves $requested precisely"
+done
+pass "monitor scaling applies and saves fractional scales below native"
+
+fresh
+OMARCHY_TEST_MONITOR_SCALE=1 run_scaling down
+[[ $(setting eDP-1) == "||1" ]] || fail "shortcut steps below native"
+fresh
+OMARCHY_TEST_MONITOR_SCALE=0.8 run_scaling down
+[[ ! -e $eval_out ]] || fail "down increases a sub-native scale"
+OMARCHY_TEST_MONITOR_SCALE=0.83 run_scaling up
+[[ $(setting eDP-1) == "||1" ]] || fail "up skips native from below"
+pass "monitor shortcuts stop at 1x and return to it from below"
+
+fresh
+for invalid in 0 0.749 4.1 nope; do
+  if run_scaling "$invalid" 2>/dev/null; then fail "monitor scaling accepts $invalid"; fi
+done
+[[ ! -e $eval_out && ! -e $settings_file ]] || fail "invalid inputs change the display"
+pass "monitor scaling rejects values outside 0.75–4"
+
+for other in '' 1; do
+  for status in 0 1; do
+    fresh
+    cp "$scale_log" "$test_tmp/previous-log"
+    if OMARCHY_TEST_OTHER_MONITOR_SCALE="$other" OMARCHY_TEST_HYPRCTL_STATUS="$status" \
+      OMARCHY_TEST_HYPRCTL_RESPONSE="Lua error: rejected" run_scaling 0.8 2>"$test_tmp/error"; then
+      fail "monitor scaling accepts a failed eval"
+    fi
+    grep -F "Lua error: rejected" "$test_tmp/error" >/dev/null || fail "missing compositor error"
+    [[ ! -e $settings_file ]] || fail "rejected scale persisted"
+    cmp -s "$scale_log" "$test_tmp/previous-log" || fail "rejected scale logged as applied"
+  done
+done
+pass "rejected single and multi-display scaling returns the compositor error without saving"
+
+fresh
+OMARCHY_TEST_MONITORS_JSON='[{"name":"DP-1","width":1920,"height":1080,"scale":0.83,"x":0,"y":0,"refreshRate":60},
+  {"name":"DP-2","width":1920,"height":1080,"scale":1,"x":2304,"y":0,"focused":true}]' \
+  run_scaling --monitor DP-1 1
+[[ $(setting DP-2) == "|1920x0|1" ]] || fail "rounded 5/6 leaves a gap beside the resized display"
+pass "monitor scaling closes the layout around the selected display at five sixths"
 
 # 1280x800 approximates the 3x preset as 3.2x.
 fresh
