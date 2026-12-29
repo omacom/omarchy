@@ -66,8 +66,21 @@ kilo | kilocode | kilo-code) agent="kilo"; name="Kilo" ;;
 devin | devin-cli) agent="devin"; name="Devin CLI" ;;
 amp | ampcode) agent="amp"; name="Amp" ;;
 *)
-  echo "Usage: omarchy-default-agent <local|pi|omp|opencode|ori|claude|codex|grok|openclaw|agy|hermes|copilot|crush|cursor-agent|muse|kimi|qwen|dsh|mcode|freebuff|kilo|devin|amp>"
-  exit 1
+  # A harness an integration declares is not in this list: the catalog has it.
+  # Omarchy never installs one of those, so the command it names is the user's.
+  harness=$(omarchy-agent-catalog 2>/dev/null |
+    jq -c --arg selection "$1" '.[] | select(.firstParty == false) | select(.id == $selection or ((.aliases // []) | index($selection)))' |
+    head -n1)
+  if [[ -z $harness ]]; then
+    echo "Usage: omarchy-default-agent <local|pi|omp|opencode|ori|claude|codex|grok|openclaw|agy|hermes|copilot|crush|cursor-agent|muse|kimi|qwen|dsh|mcode|freebuff|kilo|devin|amp|harness>"
+    echo "Unknown coding-agent harness: $1" >&2
+    echo "Install the integration that declares it with: omarchy plugin add <git-url>" >&2
+    exit 1
+  fi
+  agent=$(jq -r '.id' <<<"$harness")
+  name=$(jq -r '.name' <<<"$harness")
+  agent_command=$(jq -r '.install.command' <<<"$harness")
+  agent_manual=true
   ;;
 esac
 
@@ -75,7 +88,12 @@ esac
 # desktop app's and OpenClaw the one its Control UI updates; see
 # omarchy-install-hermes-cli and omarchy-install-openclaw-cli. Every other agent
 # is a package that omarchy-install-ai-cli installs.
-if [[ -n ${agent_installer:-} ]]; then
+if [[ ${agent_manual:-} == "true" ]]; then
+  # The user's own install is what the harness runs: Omarchy has nothing to
+  # fetch for it, so the command on PATH is the whole of "installed".
+  agent_present() { omarchy-cmd-present "$agent_command"; }
+  agent_install() { return 1; }
+elif [[ -n ${agent_installer:-} ]]; then
   # Not omarchy-cmd-present: a command on PATH says nothing about whether the
   # install behind it finished or runs the sessions omarchy-agent starts.
   # Treating it as installed would skip the floating terminal and run a
@@ -116,7 +134,7 @@ fi
 if [[ $selecting == "true" && $agent_is_present == "false" ]]; then
   # The agents panel's star on a subscription whose CLI isn't installed here
   # installs it in a terminal, then makes it the default.
-  if [[ -z ${agent_installer:-} ]]; then
+  if [[ -z ${agent_installer:-} && ${agent_manual:-} != "true" && $agent != "local" && $agent != "pi" ]]; then
     exec omarchy-launch-floating-terminal-with-presentation "omarchy-install-ai-cli $agent && omarchy-default-agent --select $agent"
   fi
   echo "$name is not installed" >&2
