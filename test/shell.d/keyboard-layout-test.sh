@@ -233,6 +233,11 @@ assertEqual(model.eventKeyboardName(rawEvent('asus-wireless-radio-control,Englis
       'return ' + widget.match(/readonly property var configuredLabels: (.*)$/m)[1])
     return expr(w, model, w.layoutNames, w.layoutVariants, w.descriptionByPair, w.layoutBriefs)
   }
+  const labelExpr = (w, model) => {
+    const expr = new Function('root', 'KeyboardLayoutModel', 'configuredLabels', 'layoutFull', 'layoutBriefs',
+      'return ' + widget.match(/readonly property string layoutLabel: (.*)$/m)[1])
+    return expr(w, model, labelsExpr(w, model), w.layoutFull, w.layoutBriefs)
+  }
   const widgetState = (layout, variant = '', keymap = 'English (US)') => {
     const w = { typedKeyboardName: '', multipleLayouts: true, layoutsRead: false,
                 layoutNames: '', layoutVariants: '', layoutBriefs: briefs, descriptionByPair: byPair }
@@ -256,6 +261,7 @@ assertEqual(model.eventKeyboardName(rawEvent('asus-wireless-radio-control,Englis
   assertEqual(labelsExpr(pairSeat, model)['English (US, intl., with dead keys)'], 'EN\u2082', 'the active colliding layout reads its own subscript')
   assertEqual(labelsExpr(widgetState('us,us(intl)'), model)['English (US, intl., with dead keys)'], 'EN\u2082', 'the inline variant spelling labels the same way')
   assertEqual(Object.keys(labelsExpr(widgetState(undefined), model)).length, 0, 'an old Hyprland without a layout list labels nothing')
+  assertEqual(labelExpr(pairSeat, model), 'EN\u2082', 'the bar label itself carries the active subscript')
 
   const cycle = new Function('root', 'Util', 'refreshTimer',
     widget.match(/function cycleLayout\(\) \{([\s\S]*?)\n  \}/)[1])
