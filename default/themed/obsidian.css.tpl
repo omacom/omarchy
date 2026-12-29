@@ -28,6 +28,7 @@
   --text-accent-hover: {{ accent }};
   --interactive-accent: {{ accent }};
   --interactive-accent-hover: {{ accent }};
+  --text-on-accent: {{ background }};
 
   /* Muted text */
   --text-muted: color-mix(in srgb, {{ foreground }} 70%, transparent);
@@ -43,7 +44,7 @@
 
   /* Tags */
   --tag-color: {{ cyan }};
-  --tag-background: {{ muted }};
+  --tag-background: {{ mix background muted 25% }};
 
   /* Graph */
   --graph-line: {{ muted }};
