@@ -195,8 +195,8 @@ function adoptNewTurn(createdSlug) {
   return true;
 }
 
-function syncItems({ adoptNew = false } = {}) {
-  if (studio.deferNew && !adoptNew && activeTurns.has('__new__')) return { added: [], adoptedFromNew: false };
+function syncItems({ adoptNew = !studio.deferNew } = {}) {
+  if (!adoptNew && activeTurns.has('__new__')) return { added: [], adoptedFromNew: false };
 
   const ready = scanItems();
   const added = [...ready].filter(name => !knownItems.has(name));
@@ -468,22 +468,21 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
 
       // Re-scan before finishing so a newly created item is adopted and opened
       // once the agent finishes building it (never prematurely on template copy).
-      const prevKey = turn.key;
-      const { added, adoptedFromNew } = syncItems({ adoptNew: true });
+      const { added, adoptedFromNew } = syncItems({ adoptNew: turn.key === '__new__' });
       const finalKey = turn.key;
-      const renamedFrom = adoptedFromNew && prevKey === '__new__' && finalKey !== '__new__' ? '__new__' : '';
+      const origin = adoptedFromNew ? { from: '__new__' } : {};
       activeTurns.delete(finalKey);
       if (sess.sessionId) sessions.set(finalKey, sess);
 
-      broadcast({ ...listEvent(), added, ...(renamedFrom ? { from: renamedFrom } : {}) });
+      broadcast({ ...listEvent(), added, ...origin });
 
       if (turn.stopped) {
-        turnEvent('agent:done', turn, { ...(renamedFrom ? { from: renamedFrom } : {}), stopped: true, durationMs: Date.now() - startedAt });
+        turnEvent('agent:done', turn, { ...origin, stopped: true, durationMs: Date.now() - startedAt });
       } else if (code !== 0 && !responseText.trim()) {
         const msg = errBuf.trim().split('\n').slice(-4).join('\n') || `${spec.cmd} exited with code ${code}`;
-        turnEvent('agent:error', turn, { ...(renamedFrom ? { from: renamedFrom } : {}), message: msg });
+        turnEvent('agent:error', turn, { ...origin, message: msg });
       } else {
-        turnEvent('agent:done', turn, { ...(renamedFrom ? { from: renamedFrom } : {}), stopped: false, durationMs: Date.now() - startedAt });
+        turnEvent('agent:done', turn, { ...origin, stopped: false, durationMs: Date.now() - startedAt });
       }
     });
   };
