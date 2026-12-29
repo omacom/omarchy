@@ -36,7 +36,7 @@ submenu. The fields:
 | `iconFont` | Font family for the glyph when it differs from the menu font — how the private `omarchy` font's brand glyphs render |
 | `label` | Visible row title; defaults to the id |
 | `title` | Header text when the submenu is open; defaults to `label`. Lets a row read "Browser" under Defaults while the open menu says "Default Browser" |
-| `action` | Shell command to run, detached, when selected. Bare `omarchy-shell shell summon` and zero-argument `omarchy-shell <target> <method>` calls dispatch in-process when the running shell handles them; anything else falls back to a detached shell command |
+| `action` | Shell command to run, detached, when selected. Bare `omarchy-shell shell summon <id>` (with an optional single-quoted JSON payload) and zero-argument `omarchy-shell <target> <method>` calls dispatch in-process when the running shell handles them; anything else falls back to a detached shell command |
 | `target` | Existing submenu id to open; makes the row a link |
 | `provider` | Runtime row source for this submenu (see Providers) |
 | `aliases` | Alternate `omarchy menu summon <name>` routes; also searchable |
