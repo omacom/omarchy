@@ -8,6 +8,14 @@
 
 set -e
 
+for arg in "$@"; do
+  if [[ $arg == "--" ]]; then
+    break
+  elif [[ $arg == "-h" || $arg == "--help" ]]; then
+    exec omarchy update --help
+  fi
+done
+
 update_stay_awake_stopped=0
 sudo_keepalive_pid=""
 sudo_keepalive_dir=""
