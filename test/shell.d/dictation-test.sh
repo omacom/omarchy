@@ -427,10 +427,7 @@ assert(not o.dictation_installed(), "personal dictation keys release their keys 
 LUA
 pass "Alt + Space toggles dictation and Right Alt records while held, once a backend is installed"
 
-# Hyprland resolves binds against the first layout, so Right Alt is Alt_R when
-# US leads and ISO_Level3_Shift when an AltGr layout does. Where any layout
-# types with AltGr, Right Alt records only once held alone, so AltGr + 2 still
-# types @. Prints each push-to-talk key, and "hold" when it waits like that.
+# Even with US first, the layout shortcut can make Right Alt ISO_Level3_Shift.
 printf 'some-backend\n' > "$config"
 push_to_talk() {
   printf 'XKBLAYOUT=%s\nXKBVARIANT=%s\n' "$1" "${2:-}" > "$XDG_CONFIG_HOME/omarchy/keyboard-layouts"
@@ -445,7 +442,7 @@ o = {
   window = function() end,
   bind_hold = function(keys, _, _, _, _, options)
     local alone = options.long_press and options.non_consuming
-    print(keys .. (alone and " hold" or ""))
+    print(keys .. (alone and " hold" or "") .. (options.ignore_mods and "" or " unmodified"))
   end,
 }
 require("default.hypr.input")
@@ -453,7 +450,7 @@ dofile(root .. "/default/hypr/bindings/dictation.lua")
 LUA
 }
 [[ $(push_to_talk us) == "ALT + Alt_R" ]] || fail "US keeps the instant Right Alt hold" "$(push_to_talk us)"
-[[ $(push_to_talk us,ru) == $'ALT + Alt_R\nISO_Level3_Shift' ]] || fail "US and Russian keep instant Right Alt dictation with the layout shortcut" "$(push_to_talk us,ru)"
+[[ $(push_to_talk us,ru) == $'ALT + Alt_R hold\nISO_Level3_Shift hold unmodified' ]] || fail "US and Russian wait for Right Alt alone so either Alt can start the layout switch" "$(push_to_talk us,ru)"
 [[ $(push_to_talk dk) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "a leading AltGr layout holds AltGr alone to dictate" "$(push_to_talk dk)"
 [[ $(push_to_talk us,se) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "AltGr behind US keeps typing @" "$(push_to_talk us,se)"
 [[ $(push_to_talk us intl) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "US International keeps AltGr for typing" "$(push_to_talk us intl)"
