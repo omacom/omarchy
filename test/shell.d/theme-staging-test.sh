@@ -700,6 +700,18 @@ art=$(sed -n 's/^art = "\(.*\)"/\1/p' "$(staged shell.toml)")
   fail "a shell SVG draws a neighboring image from the theme" "$(magick "$(staged "$art")" -format '%[hex:p{64,64}]' info:)"
 pass "a shell SVG can draw a neighboring image from the theme"
 
+# A user's linked PNG outside the theme still reaches the titlebar and menu.
+mkdir -p "$test_tmp/outside-theme"
+magick -size 8x8 xc:blue "$test_tmp/outside-theme/decoration.png"
+localpic="$themes/localpic"
+mkdir -p "$localpic"
+printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\naccent = "#7aa2f7"\n[windows.titlebar]\nimage = "linked.png"\n[shell.menu]\nart = "linked.png"\n' >"$localpic/theme.toml"
+ln -sfn "$test_tmp/outside-theme/decoration.png" "$localpic/linked.png"
+set_theme localpic || fail "a local theme with a linked PNG applies" "$(cat "$test_tmp/stderr")"
+grep -q 'linked.png' "$(staged hyprland.lua)" && grep -q '^art = "unpacked/pictures/' "$(staged shell.toml)" ||
+  fail "a linked PNG outside the theme still reaches the titlebar and menu" "$(cat "$test_tmp/stderr")"
+pass "a linked PNG outside the theme still reaches the titlebar and menu"
+
 # A picture decoder that only works where it can read the user's home: run in
 # the sandbox, a theme's picture cannot reach it.
 mkdir "$test_tmp/hostile-bin"

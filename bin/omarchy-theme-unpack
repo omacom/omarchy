@@ -274,6 +274,12 @@ def hyprland(section):
 
 # --- [windows.titlebar] and [windows.frame] ---
 
+def sandbox_root(directory, path):
+    root = os.path.realpath(directory)
+    target = os.path.realpath(path)
+    return ["--root", directory] if target == root or target.startswith(root + os.sep) else []
+
+
 # Hyprland itself draws these, so a picture has to be small, and to draw in
 # good time here first.
 def picture(directory):
@@ -296,7 +302,8 @@ def picture(directory):
                 check(b"<svg" in image.read(), "names an SVG that doesn't start with a plain <svg> tag")
             draw = ["rsvg-convert", "--width", "1024", "--height", "1024", "{in}"]
         try:
-            subprocess.run(["omarchy-decode-sandbox", "--in", path, "--root", directory, "--timeout", "1", "--", *draw],
+            root = sandbox_root(directory, path) if file.endswith(".svg") else []
+            subprocess.run(["omarchy-decode-sandbox", "--in", path, *root, "--timeout", "1", "--", *draw],
                            check=True, timeout=2, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except (OSError, subprocess.SubprocessError):
             raise Invalid("names a picture that can't be drawn, or takes too long to")
@@ -320,7 +327,8 @@ def drawn(directory, height, width=None):
         try:
             with tempfile.NamedTemporaryFile(dir=directory, prefix=".drawn-", suffix=".png", delete=False) as target:
                 temp = target.name
-            subprocess.run(["omarchy-decode-sandbox", "--in", path, "--root", directory, "--out", temp, "--timeout", "2", "--", *draw],
+            root = sandbox_root(directory, path) if value.endswith(".svg") else []
+            subprocess.run(["omarchy-decode-sandbox", "--in", path, *root, "--out", temp, "--timeout", "2", "--", *draw],
                            check=True, timeout=3, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             with open(temp, "rb") as output:
                 image = output.read()
