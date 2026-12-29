@@ -121,10 +121,12 @@ pass "SSH setup authorizes a key and disables password logins"
 
 keys="$test_dir/no-newline/home/.ssh/authorized_keys"
 mkdir -p "${keys%/*}"
-printf '# existing keys' >"$keys"
-run_setup no-newline >/dev/null
-cmp -s "$keys" <(printf '# existing keys\n%s\n' "$public_key") ||
-  fail "SSH setup must put the new key on its own line after an unterminated comment"
+for last_line in "# existing keys" "ssh-ed25519 AAAA old@desktop"; do
+  printf '%s' "$last_line" >"$keys"
+  run_setup no-newline >/dev/null
+  cmp -s "$keys" <(printf '%s\n%s\n' "$last_line" "$public_key") ||
+    fail "SSH setup must put the new key on its own line after: $last_line"
+done
 pass "SSH setup separates a new key from an unterminated last line"
 
 output=$(SSHD_DUMP_LOWERCASE=1 run_setup success-legacy)
