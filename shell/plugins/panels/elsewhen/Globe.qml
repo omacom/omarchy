@@ -128,6 +128,10 @@ Item {
   readonly property var allCities:
     Model.mergeCities(homeRow, cities, trackedCities, sessionCities)
 
+  // Weather updates rebuild the city rows even when their zones stay the same.
+  readonly property string cityZoneKey: allCities.map(function(city) { return city[1] }).join("|")
+  onCityZoneKeyChanged: probeZones()
+
   readonly property var jumpMatches: jumpSearch.matches
   onJumpMatchesChanged: probeZones()
 
@@ -200,7 +204,6 @@ Item {
   }
 
   onAllCitiesChanged: {
-    probeZones()
     canvas.requestPaint()
     if (pendingJump === "") return
     var parts = pendingJump.split("|")
@@ -322,7 +325,7 @@ Item {
     path: root.pluginDir + "/cities.json"
     printErrors: true
     onLoaded: {
-      try { root.cities = JSON.parse(text()); root.probeZones() } catch (e) { }
+      try { root.cities = JSON.parse(text()) } catch (e) { }
     }
   }
 
