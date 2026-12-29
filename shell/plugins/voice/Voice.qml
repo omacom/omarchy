@@ -23,6 +23,7 @@ Item {
   property string phase: "idle"
   readonly property string label: VoiceModel.labelForPhase(root.phase, Commons.I18n.t)
   property int bgTasks: 0
+  property string taskStep: ""
   property string caption: ""
   property string replyText: ""
   property bool rightToLeft: false
@@ -58,7 +59,8 @@ Item {
   }
   readonly property bool live: root.phase === "listening" || root.phase === "thinking" || root.phase === "speaking"
 
-  readonly property string taskTag: root.bgTasks > 0
+  // What Omi is doing on the computer right now, or how many tasks there are.
+  readonly property string taskTag: root.bgTasks === 1 && root.taskStep !== "" ? root.taskStep : root.bgTasks > 0
     ? Commons.I18n.tn("voice.tasks", root.bgTasks).arg(Commons.I18n.formatNumber(root.bgTasks))
     : ""
   readonly property bool captionIsReply: root.phase === "speaking" || root.phase === "error"
@@ -212,6 +214,7 @@ Item {
     if (next.opened) {
       phase = next.phase
       bgTasks = next.bgTasks
+      taskStep = next.taskStep
       caption = next.caption
       replyText = next.replyText
       rightToLeft = next.rightToLeft

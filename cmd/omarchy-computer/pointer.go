@@ -178,6 +178,17 @@ func (p *virtualPointer) begin(action string, to point) (*point, error) {
 			return nil, err
 		}
 	}
+	// From a pixel aside: where there is no other mouse, a window is not told of a new pointer that begins where the last one stood.
+	aside := point{to.X - 1, to.Y}
+	if p.check(aside) != nil {
+		aside.X = to.X + 1
+	}
+	if err := p.check(to); err != nil {
+		return nil, err
+	}
+	if err := p.moveTo(aside); err != nil {
+		return nil, err
+	}
 	if err := p.moveTo(to); err != nil {
 		return nil, err
 	}

@@ -12,6 +12,8 @@ import (
 	"omarchy-computer/rx"
 )
 
+var toWeb = rx.New(`(?i)^\s*web\b\s*:?\s*(".*")\s*$`)
+
 //go:embed desk.txt
 var deskPrompt string
 
@@ -24,12 +26,22 @@ var (
 	searchField = rx.New(`(?i)\bsearch|\bs\u00f8g|\bs\u00f6k|\bsuche|recherch|\bbusc|\bcerca|\bzoek|\bszuk|\u043f\u043e\u0438\u0441\u043a|\u641c\u7d22|\u691c\u7d22|\uac80\uc0c9`)
 )
 
-// deskPilot gets one thing done in an app.
+// Only the person's own screen shows a note.
+const pointPrompt = `
+When the person asks where something is or how to do it themselves, do not press it. Show them with one more step, point N "name" = "a few words beside it", and then write done:.`
+
+const webToo = `
+What the app does not have or do, get from the web with one more step, web "what to find out or get done there", whole in itself. Its answer comes back here.`
+
+// deskPilot gets one thing done in an app, or in several and on the web.
 type deskPilot struct {
 	pilot
 	requests
 	window, home string // the address of the one it works in, and of the one it started in
 	pid          int
+	also         []string // the other windows it may work in
+	barred       []string // those of other apps that were open and not given to it
+	web          bool     // whether it may go to the web
 	title        string
 	whole        string // the window whose text the step before read to its end
 	inARow       int    // how many times it has only read
@@ -41,8 +53,11 @@ func workDesktop(a *given) (*outcome, error) {
 	if err != nil {
 		return nil, err
 	}
-	w := &deskPilot{pilot: newPilot(m, a.words[0], a.number("max-steps", 40)), requests: requests{onScreen: a.has("foreground")}, toggled: map[[2]string]bool{}}
-	w.hands = w
+	w := &deskPilot{pilot: newPilot(m, a.words[0], a.number("max-steps", 40)), requests: requests{onScreen: a.has("foreground")}, toggled: map[[2]string]bool{}, web: a.has("web")}
+	if a.has("also") {
+		w.also = strings.Split(a.text("also"), ",")
+	}
+	w.hands, w.person = w, a.person()
 	if err := enterDesktop("windows", w.onScreen); err != nil {
 		return nil, err
 	}
@@ -51,12 +66,33 @@ func workDesktop(a *given) (*outcome, error) {
 	if err := w.begin(a.text("window")); err != nil {
 		return nil, err
 	}
-	return w.pilot.run()
+	if err := w.bySight(); err != nil {
+		return nil, err
+	}
+	return w.converse()
 }
 
-func (w *deskPilot) parse(line string) *step { return parseStep(line) }
-func (w *deskPilot) instead(s *step) *step   { return s }
-func (w *deskPilot) anotherWay() string      { return "" }
+func (w *deskPilot) parse(line string) *step {
+	if goes := toWeb.Find(line); goes != nil && w.web {
+		said, err := unquoted(goes[1])
+		s := &step{verb: "web", text: &said}
+		if err != nil {
+			s.err = err.Error()
+		}
+		return s
+	}
+	if rest, points := strings.CutPrefix(unremarked(line), "point "); points && w.onScreen {
+		s := parseStep("fill " + rest)
+		if s != nil {
+			s.verb = "point"
+		}
+		return s
+	}
+	return parseStep(line)
+}
+func (w *deskPilot) instead(s *step) *step { return s }
+func (w *deskPilot) anotherWay() string    { return "" }
+func (w *deskPilot) now() string           { return w.look("window") }
 
 // command runs one of the desktop's commands. Where the agent has no desktop of its own, the person's windows are in reach
 // of those that look: these keep to the agent's.
@@ -150,6 +186,7 @@ func (w *deskPilot) begin(name string) error {
 		return notFound("No window is open to work in: start the app with omarchy agent computer launch, or give --window")
 	}
 	w.window, w.home, w.pid = chosen.Address, chosen.Address, chosen.Pid
+	w.bar(d.windows)
 	onlyPid = w.pid // the person may turn to another app meanwhile, which is not the task's to look at
 	listing := w.look("window")
 	// A dialog the app has open already is where the work is.
@@ -157,8 +194,31 @@ func (w *deskPilot) begin(name string) error {
 		w.window = over.Address
 		listing += "\n\n" + strings.Join(append(append([]string{"over it is a dialog"}, w.asks()...), w.look("window")), "\n")
 	}
-	w.messages = []said{{"system", strings.TrimSuffix(deskPrompt, "\n")}, {"user", "goal: " + w.goal + "\n\n" + listing}}
+	prompt := strings.TrimSuffix(deskPrompt, "\n")
+	if w.onScreen {
+		prompt += pointPrompt
+	}
+	if w.web {
+		prompt += webToo
+	}
+	if others := w.others(d.windows); others != nil {
+		listing += "\n\nalso open, for what the goal needs there: window " + strings.Join(others, ", window ")
+	}
+	if !w.web && w.also == nil { // how one app was worked says too little of several
+		listing += w.recall("app " + chosen.Class)
+	}
+	w.messages = []said{{Role: "system", Content: prompt}, {Role: "user", Content: "goal: " + w.goal + "\n\n" + listing}}
 	return nil
+}
+
+// others are the titles of the windows it may work in beside its first app's.
+func (w *deskPilot) others(all []*window) (titles []string) {
+	for _, o := range all {
+		if slices.Contains(w.also, o.Address) {
+			titles = append(titles, quoted(o.Title))
+		}
+	}
+	return titles
 }
 
 func (w *deskPilot) act(name string, args ...string) (*done, error) {
@@ -209,19 +269,83 @@ func (w *deskPilot) do(s *step) (told string, went certainty, err error) {
 	case "window":
 		told, err = w.turnTo(s.said())
 		return told, look, err
+	case "web":
+		return w.onWeb(s.said())
 	case "key":
 		return w.keys(s)
+	case "point":
+		c, err := w.find(s)
+		if err != nil {
+			return "", look, err
+		}
+		_, err = w.command("point", "--window", w.window, "--listed", "--", strconv.Itoa(c.N), s.said())
+		return "the person sees your note beside it", sure, err
 	}
 	return w.control(s)
 }
 
-// turnTo goes to another window, only among the app's own: what else the person has open is not the task's to look at.
+var fileAddress = rx.New(`(?i)\bfile:\S*`)
+
+// onWeb gets something done on the web and returns with the answer.
+func (w *deskPilot) onWeb(goal string) (string, certainty, error) {
+	if goal == "" {
+		return "", look, fail(`Say what to find out or get done on the web, as in web "the price of ..."`)
+	}
+	for _, file := range fileAddress.All(goal) {
+		if !strings.Contains(w.goal, file.Groups[0]) {
+			return "", look, fail("Files on the person's computer are not on the web")
+		}
+	}
+	goal += "\nThat is all to do on the web. It is a part of this, the rest of which is done elsewhere: " + w.goal
+	there := newWebPilot(w.model, goal, w.most-len(w.steps)-w.elsewhere)
+	there.person = w.person
+	if err := there.begin("about:blank"); err != nil {
+		return "", look, err
+	}
+	there.messages[0].Content += w.person.rule()
+	o, err := there.run()
+	w.elsewhere += len(there.steps)
+	meanwhile := strings.TrimPrefix(there.goal, goal)
+	if meanwhile != "" { // what the person said is about all of it
+		w.goal, w.corrected = w.goal+meanwhile, true
+		meanwhile = "\n" + w.person.mark + " " + strings.TrimSpace(meanwhile)
+	}
+	if err == nil && o.declined {
+		err = declined("%s", o.Answer)
+	} else if err == nil && !o.Done {
+		err = fail("The web gave no answer: %s", o.Answer)
+	}
+	if err != nil {
+		if f := failed(err); meanwhile != "" && f.code < 128 && !f.declined {
+			err = fail("%s%s", f.message, meanwhile)
+		}
+		return "", look, err
+	}
+	return "from the web: " + o.Answer + meanwhile + "\n" + w.look("and still in window"), look, nil
+}
+
+// bar keeps the task out of the other apps' windows that are open and were not given to it, also once it works in one of those apps.
+func (w *deskPilot) bar(all []*window) {
+	for _, o := range all {
+		if o.Pid != w.pid && !slices.Contains(w.also, o.Address) {
+			w.barred = append(w.barred, o.Address)
+		}
+	}
+}
+
+func (w *deskPilot) inReach(all []*window) []*window {
+	return slices.DeleteFunc(all, func(o *window) bool {
+		return slices.Contains(w.barred, o.Address) || o.Pid != w.pid && !slices.Contains(w.also, o.Address)
+	})
+}
+
+// turnTo goes to another window, only among the app's own and those the task was given: what else the person has open is not the task's to look at.
 func (w *deskPilot) turnTo(title string) (string, error) {
 	d, err := w.command("windows")
 	if err != nil {
 		return "", err
 	}
-	all := slices.DeleteFunc(d.windows, func(o *window) bool { return o.Pid != w.pid })
+	all := w.inReach(d.windows)
 	var found, choices []*window
 	for _, fits := range []func(o *window) bool{
 		func(o *window) bool { return o.Address == title },
@@ -243,6 +367,13 @@ func (w *deskPilot) turnTo(title string) (string, error) {
 	if found[0].Address == w.window {
 		return "", fail("That is the window you are in")
 	}
+	if found[0].Pid != w.pid { // its first app stays in reach as the others are
+		if !slices.Contains(w.also, w.home) {
+			w.also = append(w.also, w.home)
+		}
+		w.home, w.pid = found[0].Address, found[0].Pid
+		onlyPid = w.pid
+	}
 	w.window, w.whole = found[0].Address, ""
 	return w.look("window"), nil
 }
@@ -259,13 +390,8 @@ func (w *deskPilot) keys(s *step) (string, certainty, error) {
 	var told []string
 	went := sure
 	for _, combo := range all { // one at a time, so that asking about one never sends those before it again
-		args := []string{combo, "--window", w.window}
-		if !slices.Contains(knownKeys, strings.ToLower(combo)) {
-			w.say("  waiting for your approval on the desktop")
-			args = append(args, "--confirm")
-		}
 		was := w.entries
-		d, err := w.act("key", args...)
+		d, err := w.key(combo)
 		if err != nil {
 			return "", look, err
 		}
@@ -278,6 +404,16 @@ func (w *deskPilot) keys(s *step) (string, certainty, error) {
 		}
 	}
 	return strings.Join(told, "\n"), went, nil
+}
+
+// key presses one combination, which the person approves unless it is known to do no harm.
+func (w *deskPilot) key(combo string) (*done, error) {
+	args := []string{combo, "--window", w.window}
+	if !slices.Contains(knownKeys, strings.ToLower(combo)) {
+		w.say("  waiting for your approval on the desktop")
+		args = append(args, "--confirm")
+	}
+	return w.act("key", args...)
 }
 
 // control is a step on one of the controls.

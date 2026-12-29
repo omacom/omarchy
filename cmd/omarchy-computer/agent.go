@@ -22,6 +22,7 @@ var agents = map[string]identity{
 	"claude": claude, "codex": codex, "agy": antigravity, "opencode": openCode, "cursor-agent": cursor,
 	"grok": {"\ue904", "Grok"}, "copilot": {"\uf4b8", "Copilot"}, "hermes": {"\ue90a", "Hermes"}, "kimi": {"\ue91d", "Kimi"},
 	"qwen": {"\ue910", "Qwen"}, "devin": {"\ue918", "Devin"}, "muse": {"\ue91f", "Muse"}, "dsh": {"\ue911", "DeepSeek"}, "mcode": {"\ue912", "MiniMax"},
+	"omarchy_voice": {"\ue900", "Omi"},
 }
 
 var interpreters = []string{"node", "bun", "deno", "python", "python3"}
@@ -39,7 +40,9 @@ var agent = sync.OnceValue(func() identity {
 		name := strings.TrimSpace(string(comm))
 		if slices.Contains(interpreters, name) {
 			line, _ := os.ReadFile(proc + "cmdline")
-			if argv := strings.Split(string(line), "\x00"); len(argv) > 1 {
+			if argv := strings.Split(string(line), "\x00"); len(argv) > 2 && argv[1] == "-m" {
+				name = argv[2]
+			} else if len(argv) > 1 {
 				name = filepath.Base(argv[1])
 			}
 		}
