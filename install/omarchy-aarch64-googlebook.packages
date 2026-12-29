@@ -16,6 +16,8 @@ linux-firmware-qcom
 qcom-firmware-extract
 # Adreno GPUs.
 vulkan-freedreno
+# ARM Google Chrome uses VA-API rather than Chromium's V4L2 path.
+qcom-va-driver
 # The cameras run through libcamera, and apps reach them through this PipeWire
 # backend.
 pipewire-libcamera
