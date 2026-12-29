@@ -212,7 +212,7 @@ for target in "${succeeded_targets[@]}"; do
   unset 'unresolved_targets[$target]'
 done
 
-if [[ $initramfs_result == "failed" ]]; then
+if [[ $initramfs_result == "failed" ]] || (( boot_rebuild_failed )); then
   for target in "${failed_targets[@]}"; do
     [[ -n $target ]] || continue
     unresolved_targets["$target"]=1
@@ -226,15 +226,10 @@ if [[ $initramfs_result == "failed" ]]; then
     printf '%s\n' "${!unresolved_targets[@]}" | sort >"$initramfs_state" 2>/dev/null || true
   fi
   [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "warn=initramfs" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
-  echo -e '\e[31mError: Initramfs generation may have failed. Review logs before restart.\e[0m'
-  echo
-elif (( boot_rebuild_failed )); then
-  unresolved_targets["*"]=1
-  mkdir -p -m 700 "${initramfs_state%/*}" 2>/dev/null || true
-  if [[ ! -L $initramfs_state ]]; then
-    printf '%s\n' "${!unresolved_targets[@]}" | sort >"$initramfs_state" 2>/dev/null || true
+  if [[ $initramfs_result == "failed" ]]; then
+    echo -e '\e[31mError: Initramfs generation may have failed. Review logs before restart.\e[0m'
+    echo
   fi
-  [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "warn=initramfs" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
 elif [[ $initramfs_result == "ok" ]]; then
   # A full rebuild also covers an unknown failure or a kernel since removed.
   if (( ${#unresolved_targets[@]} )); then
