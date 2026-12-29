@@ -1863,8 +1863,8 @@ Item {
         x: service.onLeft ? 0 : parent.width - width
         // A deck too tall for the screen hangs from the top in every corner, so
         // the newest cards stay on it.
-        y: Math.max(surface.margins.top - shadowSpec.top,
-            service.atBottom ? parent.height - height - surface.margins.bottom + shadowSpec.bottom : 0)
+        readonly property real topY: surface.margins.top - shadowSpec.top
+        y: service.atBottom ? Math.max(topY, parent.height - height - surface.margins.bottom + shadowSpec.bottom) : topY
         // Reserve blur space without moving the visible cards or their input
         // mask. Shadows still clip at physical screen edges.
         readonly property var shadowSpec: Shadow.surfaceSpec("notifications")
