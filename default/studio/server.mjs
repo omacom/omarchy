@@ -465,7 +465,7 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
       turnEvent('agent:error', turn, { message: `Failed to start ${spec.cmd}: ${err.message}` });
     });
 
-    proc.on('close', code => {
+    proc.on('close', (code, signal) => {
       if (errored) return;
       if (buf.trim()) parseAgentLine(spec.format, buf.trim(), ctx);
       ctx.finishActivities();
@@ -483,8 +483,9 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
 
       if (turn.stopped) {
         turnEvent('agent:done', turn, { ...(renamedFrom ? { from: renamedFrom } : {}), stopped: true, durationMs: Date.now() - startedAt });
-      } else if (code !== 0 && !responseText.trim()) {
-        const msg = errBuf.trim().split('\n').slice(-4).join('\n') || `${spec.cmd} exited with code ${code}`;
+      } else if (code !== 0) {
+        const reason = signal ? `signal ${signal}` : `code ${code}`;
+        const msg = errBuf.trim().split('\n').slice(-4).join('\n') || `${spec.cmd} exited with ${reason}`;
         turnEvent('agent:error', turn, { ...(renamedFrom ? { from: renamedFrom } : {}), message: msg });
       } else {
         turnEvent('agent:done', turn, { ...(renamedFrom ? { from: renamedFrom } : {}), stopped: false, durationMs: Date.now() - startedAt });
