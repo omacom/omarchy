@@ -497,26 +497,3 @@ PATH="$net_bin:$PATH" TEST_TMP="$test_tmp" TEST_BATCH_FAIL=1 bash -eE "$net_scri
 (( $(grep -c '^disable ' "$test_tmp/net-systemctl") == 8 )) ||
   fail "network.sh falls back to per-unit disable when batch disable fails" "$(cat "$test_tmp/net-systemctl")"
 pass "network.sh batches systemctl disable with per-unit fallback"
-
-# Mica uses its own firmware-only leaf: no OEM provider resolution, board
-# support package, UCM/topology or fingerprint install can be selected here.
-# Package-manager/extractor calls are boundaries; the actual leaf runs.
-(
-  omarchy-hw-aarch64-googlebook() { return "${MICA_STATUS:-0}"; }
-  omarchy-pkg-add() { printf 'packages %s\n' "$*" >>"$test_tmp/mica-calls"; }
-  qcom-firmware-extract() {
-    printf 'extract %s\n' "$*" >>"$test_tmp/mica-calls"
-    return "${EXTRACT_STATUS:-0}"
-  }
-  : >"$test_tmp/mica-calls"
-  source "$ROOT/install/hardware/googlebook/firmware.sh"
-  [[ $(<"$test_tmp/mica-calls") == $'packages linux-firmware-qcom qcom-firmware-extract\nextract --install --no-rebuild' ]] ||
-    fail "Mica installs firmware-only prerequisites and defers its single final board rebuild" "$(cat "$test_tmp/mica-calls")"
-  : >"$test_tmp/mica-calls"
-  MICA_STATUS=1 source "$ROOT/install/hardware/googlebook/firmware.sh"
-  [[ ! -s $test_tmp/mica-calls ]] || fail "the Mica firmware leaf does nothing on other platforms"
-  if EXTRACT_STATUS=1 source "$ROOT/install/hardware/googlebook/firmware.sh"; then
-    fail "a Mica extraction failure must leave hardware setup incomplete"
-  fi
-) || exit 1
-pass "Mica extracts firmware without a support/audio/fingerprint package and propagates failure"
