@@ -1593,11 +1593,13 @@ run_penryn() {
     PATH="$x86_bin:$cpu_mock:$ROOT/bin:/usr/bin:/bin" "$@"
 }
 
-# A query flag after the agent must never start an install.
-for flag in --check --package; do
-  err=$(run_penryn "$ROOT/bin/omarchy-install-ai-cli" codex "$flag" 2>&1) &&
-    fail "a misplaced $flag must fail"
-  [[ $err == "Usage:"* && ! -s $cpu_pkg_log ]] || fail "a misplaced $flag must print usage without installing" "$err"
+# The router sends agy straight to its own installer.
+for cli in codex agy; do
+  for flag in --check --package; do
+    err=$(run_penryn "$ROOT/bin/omarchy" install ai cli "$cli" "$flag" 2>&1) &&
+      fail "a misplaced $flag after $cli must fail"
+    [[ $err == "Usage:"* && ! -s $cpu_pkg_log ]] || fail "a misplaced $flag after $cli must print usage without installing" "$err"
+  done
 done
 pass "omarchy-install-ai-cli refuses trailing query flags before installing"
 
