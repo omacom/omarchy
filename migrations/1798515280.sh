@@ -9,7 +9,7 @@ fi
 
 # Only managed boot loaders can pick up the drop-in and rebuild.
 mapfile -t backends < <(omarchy-boot-backend --managed 2>/dev/null || true)
-[[ ${#backends[@]} -gt 0 && ${backends[*]} != "none" ]] || exit 0
+((${#backends[@]} > 0)) && [[ ${backends[*]} != "none" ]] || exit 0
 
 # Already active on the running kernel (fresh install or explicit user setting).
 cmdline=" $(</proc/cmdline) "
