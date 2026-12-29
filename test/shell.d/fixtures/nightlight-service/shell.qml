@@ -76,8 +76,7 @@ ShellRoot {
 
     if (stage === 1) {
       callsFile.reload()
-      if (callsText.indexOf("4500") === -1) return
-      assertTrue(service.enabled === true, "configured temperature reads back as enabled")
+      if (callsText.indexOf("4500") === -1 || service.enabled !== true) return
       service.setNightlight(false)
       stage = 2
       return
