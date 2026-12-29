@@ -1800,6 +1800,100 @@ with patch.object(speech, "SPEECH_DIR", tmp / "omi-voice"):
     assert own_cli.synthesized == ["By the server."]
   assert speech.speaks("woman", "en-GB") and not speech.speaks("woman", "da") and not speech.speaks("../voices/woman", "da")
 assert speech.spelled_out("Omarchy 4.7.0 is 1.2 GB.") == "Omachee 4 point 7 point 0 is 1.2 GB."
+
+# Hybrid CPU scheduling: pin the TTS worker thread to fast physical cores via sched_setaffinity (no env mutation).
+def _make_sysfs(
+  root: Path,
+  freqs: dict[int, int],
+  *,
+  caps: dict[int, int] | None = None,
+  intel_p: str = "",
+  siblings: dict[int, str] | None = None,
+) -> Path:
+  if intel_p:
+    (root / "cpu_core").mkdir(parents=True, exist_ok=True)
+    (root / "cpu_core" / "cpus").write_text(intel_p + "\n")
+  for cpu, freq in freqs.items():
+    if freq:
+      p = root / "system" / "cpu" / f"cpu{cpu}" / "cpufreq"
+      p.mkdir(parents=True, exist_ok=True)
+      (p / "cpuinfo_max_freq").write_text(f"{freq}\n")
+    if caps and cpu in caps:
+      c = root / "system" / "cpu" / f"cpu{cpu}"
+      c.mkdir(parents=True, exist_ok=True)
+      (c / "cpu_capacity").write_text(f"{caps[cpu]}\n")
+    if siblings and cpu in siblings:
+      t = root / "system" / "cpu" / f"cpu{cpu}" / "topology"
+      t.mkdir(parents=True, exist_ok=True)
+      (t / "thread_siblings_list").write_text(siblings[cpu] + "\n")
+  return root
+
+# ARM big.LITTLE (3 Little + 4 Mid + 1 Prime via cpu_capacity): pick 4 fastest physical cores, exclude Little 0-2.
+arm_sys = _make_sysfs(
+  tmp / "sys-arm",
+  {0: 2016000, 1: 2016000, 2: 2016000, 3: 2803200, 4: 2803200, 5: 2803200, 6: 2803200, 7: 2956800},
+  caps={0: 222, 1: 222, 2: 222, 3: 657, 4: 657, 5: 657, 6: 657, 7: 1024},
+)
+assert speech._worker_cpu_affinity(set(range(8)), arm_sys) == frozenset({7, 3, 4, 5})
+# Taskset/cgroup limited to 2 Little cores: picks 1 core inside allowed set, never pins outside allowed.
+assert speech._worker_cpu_affinity({0, 1}, arm_sys) == frozenset({0})
+assert speech._worker_cpu_affinity({0}, arm_sys) is None
+
+# Homogeneous ARM boost CPU (even with >20% boost/throttle clock spread, uniform cpu_capacity=1024 keeps all 4 cores).
+xelite_sys = _make_sysfs(
+  tmp / "sys-xelite",
+  {**{c: 3000000 for c in range(10)}, 10: 4000000, 11: 4000000},
+  caps={c: 1024 for c in range(12)},
+)
+assert speech._worker_cpu_affinity(set(range(12)), xelite_sys) == frozenset({10, 11, 0, 1})
+
+# Intel hybrid with SMT P-cores (0,1 and 2,3) + E-cores (4-11): pick one thread per physical P-core.
+intel_sys = _make_sysfs(
+  tmp / "sys-intel",
+  {**{c: 3600000 for c in range(4, 12)}, 0: 5500000, 1: 5500000, 2: 4800000, 3: 4800000},
+  intel_p="0-3",
+  siblings={0: "0-1", 1: "0-1", 2: "2-3", 3: "2-3"},
+)
+assert speech._worker_cpu_affinity(set(range(12)), intel_sys) == frozenset({0, 2})
+# When already restricted to P-cores only (intel_p == allowed), do not fall through to cpufreq boost spread.
+assert speech._worker_cpu_affinity({0, 1, 2, 3}, intel_sys) == frozenset({0, 2})
+
+# 3-tier frequency fallback without cpu_core/cpu_capacity (LPE + E + P): exclude slow tiers below 80% of max clock.
+tier3_sys = _make_sysfs(
+  tmp / "sys-3tier",
+  {0: 2100000, 1: 2100000, 2: 3400000, 3: 3400000, 4: 4800000, 5: 4800000},
+)
+assert speech._worker_cpu_affinity(set(range(6)), tier3_sys) == frozenset({4, 5})
+
+# Symmetric 8c/16t CPU: pick 4 distinct physical cores (no SMT siblings), leaving half the machine free.
+sym_sys = _make_sysfs(
+  tmp / "sys-sym",
+  {**{c: 5100000 for c in range(16)}, 0: 5250000, 8: 5250000},
+  siblings={c: f"{c % 8},{c % 8 + 8}" for c in range(16)},
+)
+sym_mask = speech._worker_cpu_affinity(set(range(16)), sym_sys)
+assert sym_mask == frozenset({0, 1, 2, 3}), sym_mask
+
+# Worker configuration applies affinity on every call, never mutates os.environ, ignores whitespace-only RAYON_NUM_THREADS,
+# and respects an explicit RAYON_NUM_THREADS override.
+seen_affinities = []
+with patch.dict(os.environ, {}, clear=False), \
+     patch.object(speech, "_default_worker_affinity", return_value=frozenset({7, 3})), \
+     patch.object(speech.os, "sched_setaffinity", side_effect=lambda pid, mask: seen_affinities.append((pid, frozenset(mask)))), \
+     patch.object(speech.os, "setpriority"):
+  os.environ.pop("RAYON_NUM_THREADS", None)
+  speech._configure_worker_thread()
+  speech._configure_worker_thread()
+  assert "RAYON_NUM_THREADS" not in os.environ
+  assert seen_affinities == [(0, frozenset({7, 3})), (0, frozenset({7, 3}))], seen_affinities
+  seen_affinities.clear()
+  os.environ["RAYON_NUM_THREADS"] = "   "
+  speech._configure_worker_thread()
+  assert seen_affinities == [(0, frozenset({7, 3}))], seen_affinities
+  seen_affinities.clear()
+  os.environ["RAYON_NUM_THREADS"] = "1"
+  speech._configure_worker_thread()
+  assert seen_affinities == []
 assert sanitize_spoken_text("It's in ~/Downloads, or `~/Work`.") == "It's in Downloads, or Work."
 with patch.dict(os.environ, {"PATH": f"{tmp / 'play'}:{os.environ['PATH']}"}):
   (tmp / "play").mkdir()
