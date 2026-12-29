@@ -61,7 +61,7 @@ fi
 if [[ $1 == "config" ]]; then echo "$4" > "$VOXTYPE_SETTINGS/$3"; exit 0; fi
 printf '%s %s\n' "${0##*/}" "$*" >> "$DICTATION_LOG"
 if [[ $1 == "status" ]]; then echo "${DICTATION_STATUS:-idle}"; exit 0; fi
-if [[ ${0##*/} == "dictate" && -n ${DICTATED:-} ]]; then "${@:2}" "$DICTATED"; fi
+if [[ ${0##*/} == "dictate" && -n ${DICTATED:-} && -n ${DICTATE_LIVE:-} ]]; then "${@:2}" "$DICTATED"; fi
 if [[ -n ${FAIL_SETUP_STEP:-} && $* == "$FAIL_SETUP_STEP" ]]; then exit 7; fi
 if [[ ${0##*/} == "superwhisper" && $1 == "shortcuts" && ${DICTATION_EXIT:-0} == 0 ]]; then
   if [[ $2 == "show" ]]; then
@@ -188,9 +188,6 @@ types "It costs \$5" "It costs \$5" "typing as you speak leaves a sentence open 
 types " or 5%" " or 5%" "typing as you speak goes on from the last piece"
 types "." ". " "typing as you speak ends with a space"
 types "是的。" "是的。 " "typing as you speak ends with a space in Chinese"
-omarchy-toggle dictation-live-off
-types "It's \$5" "It's \$5 " "Omarchy Dictation ends with a space"
-omarchy-toggle dictation-live-off
 unset -f omarchy-clipboard-paste-text
 pass "Omarchy Dictation ends with a space, so the next one doesn't run into it"
 

@@ -252,7 +252,6 @@
   "setup.default.dictation.dictate": {"icon":"","label":"Omarchy","checked":"[[ \"$(omarchy-default-dictation)\" == \"dictate\" ]]","action":"omarchy-default-dictation dictate"},
   "setup.default.dictation.superwhisper": {"icon":"","label":"Superwhisper","checked":"[[ \"$(omarchy-default-dictation)\" == \"superwhisper\" ]]","action":"omarchy-default-dictation superwhisper"},
   "setup.default.dictation.voxtype": {"icon":"","label":"Voxtype","checked":"[[ \"$(omarchy-default-dictation)\" == \"voxtype\" ]]","action":"omarchy-default-dictation voxtype"},
-  "setup.default.dictation.live": {"icon":"󰌌","label":"Type as You Speak","when":"[[ \"$(omarchy-default-dictation)\" == \"dictate\" ]]","checked":"! omarchy-toggle-enabled dictation-live-off","action":"omarchy-toggle dictation-live-off"},
   "setup.default.voice": {"icon":"󰍬","label":"Omavoice","title":"Default Voice"},
   "setup.default.voice-brain": {"icon":"󰍬","label":"Omavoice Brain","action":"omarchy-voice brain --menu"},
   "setup.default.voice.woman": {"icon":"󰍬","label":"Woman","checked":"[[ \"$(omarchy-voice voice --current)\" == \"woman\" ]]","action":"omarchy-voice voice woman"},
