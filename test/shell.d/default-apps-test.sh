@@ -17,6 +17,11 @@ setup_log="$test_tmp/setup-log"
 browser_file="$test_tmp/browser"
 mkdir -p "$mock_bin" "$test_home/.config" "$installed_dir"
 
+cat >"$mock_bin/omarchy-hw-x86" <<'SH'
+#!/bin/bash
+[[ ${OMARCHY_TEST_ARCH:-x86_64} == "x86_64" ]]
+SH
+
 cat >"$mock_bin/omarchy-cmd-missing" <<'SH'
 #!/bin/bash
 [[ ! -e $OMARCHY_TEST_INSTALLED_DIR/$1 ]]
@@ -234,6 +239,14 @@ for entry in "${editor_cases[@]}"; do
   assert_missing_opens_installer editor "$selection"
 done
 pass "missing defaults open visible installers for every supported app"
+
+# Older installs can leave the x86 Edge launcher on an ARM machine.
+touch "$installed_dir/microsoft-edge-stable"
+if OMARCHY_TEST_ARCH=aarch64 OMARCHY_TEST_BROWSER_EXTENSIONS_STALE=true omarchy-default-browser edge 2>"$test_tmp/edge-error"; then
+  fail "an existing Edge launcher cannot become the default on ARM"
+fi
+[[ ! -s $browser_file && ! -s $setup_log ]] || fail "refusing Edge on ARM leaves the default and extensions alone"
+pass "an existing Edge launcher cannot become the default on ARM"
 
 for entry in "${browser_cases[@]}"; do
   read -r selection command installer <<<"$entry"
