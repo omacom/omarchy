@@ -22,6 +22,7 @@ ShellRoot {
   readonly property string dropboxLogPath: Quickshell.env("OMARCHY_TEST_DROPBOX_LOG")
   readonly property string tailscaleLogPath: Quickshell.env("OMARCHY_TEST_TAILSCALE_LOG")
   readonly property string actionsLogPath: Quickshell.env("OMARCHY_TEST_ACTIONS_LOG")
+  readonly property string releaseGatePath: Quickshell.env("OMARCHY_TEST_RELEASE_GATE")
   readonly property string dropboxRoot: Quickshell.env("OMARCHY_TEST_DROPBOX_ROOT")
 
   property var failures: []
@@ -46,6 +47,7 @@ ShellRoot {
   property int maxLockedAgentsRefreshTimers: 0
   property int maxLockedDropboxRefreshTimers: 0
   property int maxLockedTailscaleRefreshTimers: 0
+  property int lockedDoneTick: -1
 
   function check(condition, message) {
     if (!condition) failures = failures.concat([String(message)])
@@ -199,6 +201,7 @@ ShellRoot {
   FileView { id: dropboxLog; path: root.dropboxLogPath; printErrors: false }
   FileView { id: tailscaleLog; path: root.tailscaleLogPath; printErrors: false }
   FileView { id: actionsLog; path: root.actionsLogPath; printErrors: false }
+  FileView { id: releaseGateFile; path: root.releaseGatePath; printErrors: false }
 
   function reloadLogs() {
     agentsLog.reload()
@@ -352,11 +355,12 @@ ShellRoot {
           unlockedActivePollingTimers: unlockedAgentsTimers + unlockedDropboxTimers + unlockedTailscaleTimers
         }
 
-        // Start in-flight agents update (plus a queued follow-up limits
-        // request), dropbox pause, and tailscale down right BEFORE locking so
+        // Start in-flight agents update (plus queued limits and manual force
+        // requests), dropbox pause, and tailscale down right BEFORE locking so
         // their exit handlers run AFTER sessionLocked becomes true.
         root.agentsMain.refreshAll(true)
         root.agentsMain.refreshLimits()
+        root.agentsMain.refreshAll(true)
         root.dropboxService.pause()
         root.tailscaleService.down()
 
@@ -366,19 +370,27 @@ ShellRoot {
       }
 
       if (phase === 1) {
-        // Wait until all 3 in-flight commands have actually started (each
-        // sleeps 350ms after logging "start") so baselines include the
-        // pre-lock launch and all 3 exits are guaranteed to land while locked.
+        // Wait until all 3 in-flight commands have actually started. Each
+        // blocks on releaseGateFile until we lock and capture baselines, so
+        // even a long VM pause cannot let them finish before sessionLocked.
         var allStarted = actionsText.indexOf("agents update start") !== -1
           && actionsText.indexOf("dropbox-cli stop start") !== -1
           && actionsText.indexOf("tailscale down start") !== -1
-        if (!allStarted && ticks < 40) return
+        if (!allStarted && ticks < 80) return
         root.check(allStarted, "all three in-flight commands started before locking")
 
-        // Transition to sessionLocked = true while all 3 commands are in flight.
+        // Transition to sessionLocked = true while all 3 commands are parked
+        // on the release gate.
         fakeShell.sessionLocked = true
         root.reloadLogs()
         c = root.counts()
+        actionsText = String(actionsLog.text() || "")
+        root.check(actionsText.indexOf("agents update done") === -1,
+          "in-flight omarchy-agent-usage-update had not exited before sessionLocked")
+        root.check(actionsText.indexOf("dropbox-cli stop done") === -1,
+          "in-flight dropbox-cli stop had not exited before sessionLocked")
+        root.check(actionsText.indexOf("tailscale down done") === -1,
+          "in-flight tailscale down had not exited before sessionLocked")
         root.agentsLockedBaseline = c.agents
         root.findLockedBaseline = c.find
         root.dropboxLockedBaseline = c.dropbox
@@ -386,6 +398,11 @@ ShellRoot {
         root.maxLockedAgentsRefreshTimers = 0
         root.maxLockedDropboxRefreshTimers = 0
         root.maxLockedTailscaleRefreshTimers = 0
+        root.lockedDoneTick = -1
+
+        // Release all 3 parked stubs now that sessionLocked is true and
+        // baselines are captured.
+        releaseGateFile.setText("release\n")
 
         // Check polling timers immediately stopped while locked.
         var lockedAgentsTimers = root.runningPollingTimers(root.agentsMain).length
@@ -424,10 +441,15 @@ ShellRoot {
           root.runningRefreshTimers(root.tailscaleService).length
         )
 
-        // Hold locked for 1500ms (30 * 50ms) so all in-flight commands exit
-        // while locked AND any mistakenly restarted delayedRefresh/settleTimer
-        // would both be observed running and have had time to fire.
-        if (ticks < 30) return
+        var allDone = actionsText.indexOf("agents update done") !== -1
+          && actionsText.indexOf("dropbox-cli stop done") !== -1
+          && actionsText.indexOf("tailscale down done") !== -1
+        if (allDone && root.lockedDoneTick < 0) root.lockedDoneTick = ticks
+
+        // Hold locked for at least 1250ms (25 * 50ms) AFTER all three released
+        // stubs finish so any mistakenly restarted delayedRefresh/settleTimer
+        // is observed running and has time to fire (bounded at 120 ticks).
+        if ((root.lockedDoneTick < 0 || ticks - root.lockedDoneTick < 25) && ticks < 120) return
         root.check(actionsText.indexOf("agents update done") !== -1,
           "in-flight omarchy-agent-usage-update ran and exited while locked")
         root.check(actionsText.indexOf("dropbox-cli stop done") !== -1,
@@ -462,6 +484,10 @@ ShellRoot {
           && c.tailscale > root.tailscaleLockedBaseline
         if (!refreshed && ticks < 100) return
         root.check(c.agents > root.agentsLockedBaseline, "agents triggers refresh on unlock (" + root.agentsLockedBaseline + " -> " + c.agents + ")")
+        var agentLines = String(agentsLog.text() || "").trim().split("\n")
+        var postUnlockAgentLines = agentLines.slice(root.agentsLockedBaseline)
+        var replayedForce = postUnlockAgentLines.some(function(line) { return line.indexOf("--force") !== -1 })
+        root.check(replayedForce, "agents replays queued manual --force refresh on unlock (postUnlock=" + JSON.stringify(postUnlockAgentLines) + ")")
         root.check(c.dropbox > root.dropboxLockedBaseline, "dropbox triggers refresh on unlock (" + root.dropboxLockedBaseline + " -> " + c.dropbox + ")")
         root.check(c.tailscale > root.tailscaleLockedBaseline, "tailscale triggers refresh on unlock (" + root.tailscaleLockedBaseline + " -> " + c.tailscale + ")")
 

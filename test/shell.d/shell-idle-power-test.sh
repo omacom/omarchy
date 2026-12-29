@@ -35,14 +35,18 @@ printf '#!/bin/bash\nexit 0\n' >"$QML_FIXTURE_TMP/bin/omarchy-bar"
 chmod +x "$QML_FIXTURE_TMP/bin/omarchy-bar"
 
 # Create stub commands that record each background poll invocation.
-# When invoked with --force, simulate a slow in-flight update so locking while
-# it runs exercises finishUpdate() landing after sessionLocked becomes true.
+# When invoked with --force, wait on OMARCHY_TEST_RELEASE_GATE (created by the
+# fixture only AFTER sessionLocked = true and baseline capture) so finishUpdate()
+# is guaranteed to run while locked even under arbitrary VM scheduling stalls.
 cat >"$QML_FIXTURE_TMP/bin/omarchy-agent-usage-update" <<'SH'
 #!/bin/bash
 printf 'run %s\n' "$*" >>"$OMARCHY_TEST_AGENTS_LOG"
 if [[ "$*" == *"--force"* ]]; then
   printf 'agents update start\n' >>"$OMARCHY_TEST_ACTIONS_LOG"
-  sleep 0.35
+  for _ in $(seq 1 200); do
+    [[ -e "$OMARCHY_TEST_RELEASE_GATE" ]] && break
+    sleep 0.05
+  done
   printf 'agents update done\n' >>"$OMARCHY_TEST_ACTIONS_LOG"
 fi
 exit 0
@@ -58,12 +62,15 @@ exec "$real_find" "\$@"
 SH
 chmod +x "$QML_FIXTURE_TMP/bin/find"
 
-# Simulate a slow dropbox-cli stop/start so locking while in flight exercises
-# controlProcess.onExited landing after sessionLocked becomes true.
+# Hold dropbox-cli stop/start on OMARCHY_TEST_RELEASE_GATE so controlProcess.onExited
+# is guaranteed to land after sessionLocked becomes true.
 cat >"$QML_FIXTURE_TMP/bin/dropbox-cli" <<'SH'
 #!/bin/bash
 printf 'dropbox-cli %s start\n' "$*" >>"$OMARCHY_TEST_ACTIONS_LOG"
-sleep 0.35
+for _ in $(seq 1 200); do
+  [[ -e "$OMARCHY_TEST_RELEASE_GATE" ]] && break
+  sleep 0.05
+done
 printf 'dropbox-cli %s done\n' "$*" >>"$OMARCHY_TEST_ACTIONS_LOG"
 exit 0
 SH
@@ -78,7 +85,10 @@ if [[ ${1:-} == "status" ]]; then
 fi
 if [[ ${1:-} == "down" || ${1:-} == "switch" ]]; then
   printf 'tailscale %s start\n' "$*" >>"$OMARCHY_TEST_ACTIONS_LOG"
-  sleep 0.35
+  for _ in $(seq 1 200); do
+    [[ -e "$OMARCHY_TEST_RELEASE_GATE" ]] && break
+    sleep 0.05
+  done
   printf 'tailscale %s done\n' "$*" >>"$OMARCHY_TEST_ACTIONS_LOG"
   exit 0
 fi
@@ -112,6 +122,7 @@ export OMARCHY_TEST_FIND_LOG="$QML_FIXTURE_TMP/find.log"
 export OMARCHY_TEST_DROPBOX_LOG="$QML_FIXTURE_TMP/dropbox.log"
 export OMARCHY_TEST_TAILSCALE_LOG="$QML_FIXTURE_TMP/tailscale.log"
 export OMARCHY_TEST_ACTIONS_LOG="$QML_FIXTURE_TMP/actions.log"
+export OMARCHY_TEST_RELEASE_GATE="$QML_FIXTURE_TMP/release-gate"
 export OMARCHY_TEST_DROPBOX_ROOT="$dropbox_root"
 
 run_qml_fixture shell-idle-power "background polling timers and FrameAnimations pause on sessionLocked and resume cleanly on unlock" Ui Commons services

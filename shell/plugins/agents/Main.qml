@@ -18,7 +18,9 @@ Item {
 
   onEffectiveSessionLockedChanged: {
     if (effectiveSessionLocked) {
-      pendingUpdateKind = ""
+      // Preserve a manual forced refresh (`R`) so it replays on unlock instead
+      // of being downgraded to a cached normal/limits poll.
+      if (pendingUpdateKind !== "force") pendingUpdateKind = ""
       syncRequestedWhileRunning = false
       limitsRetry.stop()
       syncDebounce.stop()
@@ -185,7 +187,7 @@ Item {
 
   function finishUpdate() {
     if (effectiveSessionLocked) {
-      pendingUpdateKind = ""
+      if (pendingUpdateKind !== "force") pendingUpdateKind = ""
       return
     }
     rescanAgents()
@@ -220,11 +222,19 @@ Item {
   }
 
   function runUpdate(kind, agentIds) {
+    if (effectiveSessionLocked) {
+      if (kind === "force") root.pendingUpdateKind = "force"
+      return
+    }
     if (updateProcess.running) {
       // Collapse queued requests to one full rerun; a forced refresh outranks
       // the cheaper kinds it might have been queued behind.
       if (kind === "force" || root.pendingUpdateKind === "") root.pendingUpdateKind = kind
       return
+    }
+    if (root.pendingUpdateKind === "force" && !agentIds) {
+      kind = "force"
+      root.pendingUpdateKind = ""
     }
     updateProcess.command = updateCommand(kind, agentIds)
     updateProcess.running = true
