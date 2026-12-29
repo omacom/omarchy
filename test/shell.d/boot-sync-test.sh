@@ -814,10 +814,26 @@ printf 'root=UUID=1 rw\n' >"$test_tmp/top/@/etc/kernel/cmdline"
 printf 'RAW-ARM64-IMAGE\n' >"$test_tmp/raw-vmlinuz"
 printf 'SIGNED-BY-OMARCHY-CA SYSTEMD-STUB-AA64\n' >"$test_tmp/signed-vmlinuz"
 printf 'initramfs-aa64\n' >"$test_tmp/initramfs-aa64.img"
-run_sb_sync import linux-omarchy 7.2 "$test_tmp/raw-vmlinuz" "$test_tmp/initramfs-aa64.img" "$test_tmp/signed-vmlinuz" >/dev/null
+import_args=(import linux-omarchy 7.2 "$test_tmp/raw-vmlinuz" "$test_tmp/initramfs-aa64.img" "$test_tmp/signed-vmlinuz")
+run_sb_sync "${import_args[@]}" >/dev/null
 aa_img=$(basename "$(readlink "$test_tmp/store/current/linux-omarchy")")
 cmp -s "$test_tmp/raw-vmlinuz" "$test_tmp/store/images/$aa_img/vmlinuz" || fail "import preserves raw vmlinuz for UKI mode"
 cmp -s "$test_tmp/signed-vmlinuz" "$test_tmp/store/images/$aa_img/vmlinuz.efi.signed" || fail "import stores vmlinuz.efi.signed beside vmlinuz"
+
+# A failed flush must leave the original kernel in place for the next boot.
+stored="$test_tmp/store/images/$aa_img"
+echo extra >>"$stored/vmlinuz"
+echo extra >>"$stored/vmlinuz.efi.signed"
+printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/sync"
+chmod +x "$test_tmp/bin/sync"
+! run_sb_sync "${import_args[@]}" >/dev/null 2>&1 || fail "import must report a failed kernel flush"
+grep -qx extra "$stored/vmlinuz" || fail "a failed flush must preserve the stored kernel"
+rm -f "$test_tmp/bin/sync"
+run_sb_sync "${import_args[@]}" >/dev/null
+cmp -s "$test_tmp/raw-vmlinuz" "$stored/vmlinuz" || fail "repeat import restores modified stored vmlinuz"
+cmp -s "$test_tmp/signed-vmlinuz" "$stored/vmlinuz.efi.signed" || fail "repeat import restores modified stored vmlinuz.efi.signed"
+pass "repeat import repairs in-place modified stored kernel images"
+
 : >"$test_tmp/ukify.log"
 run_sb_sync sync >/dev/null
 grep -q -- "--linux=$test_tmp/store/images/$aa_img/vmlinuz " "$test_tmp/ukify.log" ||

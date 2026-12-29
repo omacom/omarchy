@@ -64,24 +64,25 @@ Under `lockdown=integrity`, the kernel blocks unsigned modules, direct kernel me
 
 ## Posture verification (`omarchy boot secure status`)
 
-`sudo omarchy boot secure status` runs 14 local checks from UEFI NVRAM through the running kernel and ESP and XBOOTLDR boot files, exiting non-zero if any check fails. `omarchy-boot-sync verify` additionally enforces byte-for-byte initramfs equality and all `SECURE_BOOT_SWITCHES` (including `intel_iommu=on` on `x86_64`) when invoked (such as during `omarchy boot secure enable` and `omarchy-update-boot`).
+`sudo omarchy boot secure status` runs 15 local checks from UEFI NVRAM through the running kernel and ESP and XBOOTLDR boot files, exiting non-zero if any check fails. `omarchy-boot-sync verify` additionally enforces byte-for-byte initramfs equality and all `SECURE_BOOT_SWITCHES` (including `intel_iommu=on` on `x86_64`) when invoked (such as during `omarchy boot secure enable` and `omarchy-update-boot`).
 
 | # | Check | What it verifies |
 |---|---|---|
 | 1 | `omarchy config` | `secure_boot=enabled` in `/var/lib/omarchy/boot/state` |
 | 2 | `firmware secure boot` | UEFI `SecureBoot=1` and `SetupMode=0` |
 | 3 | `omarchy CA in db` | Omarchy Root CA certificate (matching compiled SHA-256) is present in UEFI `db` |
-| 4 | `TPM 2.0` | `/dev/tpmrm0` exists, `/sys/class/tpm/tpm0/tpm_version_major` equals `2`, and `/sys/class/tpm/tpm0/pcr-sha256` exists (active SHA-256 PCR bank) |
-| 5 | `IOMMU` | `/sys/kernel/iommu_groups/*` has at least one `DMA` or `DMA-FQ` group and only `DMA`, `DMA-FQ`, or `identity` types. `/proc/cmdline` contains at least one recognized passthrough setting, and the last one leaves passthrough off. |
-| 6 | `lockdown` | `/sys/kernel/security/lockdown` is `[integrity]` or `[confidentiality]` and matches `/proc/cmdline` |
-| 7 | `kexec disabled` | `/proc/sys/kernel/kexec_load_disabled` equals `1` and `/proc/cmdline` carries `sysctl.kernel.kexec_load_disabled=1` |
-| 8 | `BPF LSM + BTF` | `bpf` is active in `/sys/kernel/security/lsm` and `/sys/kernel/btf/vmlinux` is non-empty |
-| 9 | `running kernel` | `/usr/lib/modules/$(uname -r)/vmlinuz` (or `vmlinuz.efi.signed` on `aarch64`) has a single valid signature from the Omarchy Root CA |
-| 10 | `unsigned modules` | `/proc/sys/kernel/tainted` does not have bit 13 (`8192`, `TAINT_UNSIGNED_MODULE`) set |
-| 11 | `ESP loader` | The EFI System Partition at `/boot` or `/efi` holds `EFI/systemd/systemd-boot{x64,aa64}.efi` matching the packaged signed loader and passing single-signature `sbverify` |
-| 12 | `ESP kernel` | Live Type 1 entry on `$BOOT` (same partition as `$ESP`, or XBOOTLDR `/boot` on split `/efi` + `/boot` layouts) rejects `efi`/`uki`/`uki-url` and `devicetree`/`devicetree-overlay` directives, references a non-empty `initramfs.img`, carries `lockdown=integrity` or `lockdown=confidentiality`, `iommu.passthrough=0`, and `sysctl.kernel.kexec_load_disabled=1`, and verifies `vmlinuz` against the stored image and single-signature `sbverify` |
-| 13 | `sbctl tracking` | None of Omarchy's Secure Boot binaries are tracked in `sbctl`'s file database |
-| 14 | `mkinitcpio sbctl hook` | When `sbctl`'s packaged post hook exists, `/etc/initcpio/post/sbctl` is an executable regular file carrying the managed Omarchy guard marker |
+| 4 | `TPM 2.0` | `/dev/tpmrm0` exists, `/sys/class/tpm/tpm0/tpm_version_major` equals `2`, and `/sys/class/tpm/tpm0/pcr-sha256` or `/sys/class/tpm/tpm0/pcr-sha1` exists (active SHA-256 or SHA-1 PCR bank) |
+| 5 | `PCR 7 authority` | `/sys/kernel/security/tpm0/binary_bios_measurements` (TCG 2.0 Crypto Agile or TCG 1.2 SHA-1 event log) records a digest-verified PCR 7 `EV_EFI_VARIABLE_AUTHORITY` event for UEFI `db` matching the Omarchy Root CA DER certificate |
+| 6 | `IOMMU` | `/sys/kernel/iommu_groups/*` has at least one `DMA` or `DMA-FQ` group and only `DMA`, `DMA-FQ`, or `identity` types. `/proc/cmdline` contains at least one recognized passthrough setting, and the last one leaves passthrough off. |
+| 7 | `lockdown` | `/sys/kernel/security/lockdown` is `[integrity]` or `[confidentiality]` and matches `/proc/cmdline` |
+| 8 | `kexec disabled` | `/proc/sys/kernel/kexec_load_disabled` equals `1` and `/proc/cmdline` carries `sysctl.kernel.kexec_load_disabled=1` |
+| 9 | `BPF LSM + BTF` | `bpf` is active in `/sys/kernel/security/lsm` and `/sys/kernel/btf/vmlinux` is non-empty |
+| 10 | `running kernel` | `/usr/lib/modules/$(uname -r)/vmlinuz` (or `vmlinuz.efi.signed` on `aarch64`) has a single valid signature from the Omarchy Root CA |
+| 11 | `unsigned modules` | `/proc/sys/kernel/tainted` does not have bit 13 (`8192`, `TAINT_UNSIGNED_MODULE`) set |
+| 12 | `ESP loader` | The EFI System Partition at `/boot` or `/efi` holds `EFI/systemd/systemd-boot{x64,aa64}.efi` matching the packaged signed loader and passing single-signature `sbverify` |
+| 13 | `ESP kernel` | Live Type 1 entry on `$BOOT` (same partition as `$ESP`, or XBOOTLDR `/boot` on split `/efi` + `/boot` layouts) rejects `efi`/`uki`/`uki-url` and `devicetree`/`devicetree-overlay` directives, references a non-empty `initramfs.img`, carries `lockdown=integrity` or `lockdown=confidentiality`, `iommu.passthrough=0`, and `sysctl.kernel.kexec_load_disabled=1`, and verifies `vmlinuz` against the stored image and single-signature `sbverify` |
+| 14 | `sbctl tracking` | None of Omarchy's Secure Boot binaries are tracked in `sbctl`'s file database |
+| 15 | `mkinitcpio sbctl hook` | When `sbctl`'s packaged post hook exists, `/etc/initcpio/post/sbctl` is an executable regular file carrying the managed Omarchy guard marker |
 
 ## Roadmap: Microsoft-signed shim
 

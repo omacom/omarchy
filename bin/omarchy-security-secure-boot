@@ -246,22 +246,25 @@ print_status() {
   fi
 }
 
+offer_firmware_disable() {
+  local step=1
+  if has_windows; then
+    echo "  1. Suspend BitLocker in Windows: manage-bde -protectors -disable C: -RebootCount 0"
+    step=2
+  fi
+  echo "  $step. Set Secure Boot to Disabled in UEFI settings."
+  echo "  $((step + 1)). Boot Omarchy. This setup reopens to $1."
+  echo ""
+  if confirm "Reboot into UEFI settings now?"; then
+    restart_and_resume firmware
+  fi
+}
+
 handle_disable() {
   if [[ $(efivar_bool SecureBoot) == "1" ]]; then
     clear_or_blank
     printf '\033[1mTurn off Secure Boot in UEFI first\033[0m\n\n'
-    if has_windows; then
-      echo "  1. Suspend BitLocker in Windows: manage-bde -protectors -disable C: -RebootCount 0"
-      echo "  2. Set Secure Boot to Disabled in UEFI settings."
-      echo "  3. Boot Omarchy. This setup reopens to finish."
-    else
-      echo "  1. Set Secure Boot to Disabled in UEFI settings."
-      echo "  2. Boot Omarchy. This setup reopens to finish."
-    fi
-    echo ""
-    if confirm "Reboot into UEFI settings now?"; then
-      restart_and_resume firmware
-    fi
+    offer_firmware_disable "finish"
     return 0
   fi
 
@@ -485,6 +488,82 @@ aarch64_install_signed_kernel() {
   fi
 }
 
+remediate_sbctl_signatures() {
+  local check_out=$1 line sb="" kernel_pkg="" status_out="" tracked_line="" tracked_csv="" path
+  local -a pkgs=() tracked_paths=()
+  local needs_rebuild=0
+
+  while IFS= read -r line; do
+    [[ $line =~ ^[[:space:]]+-[[:space:]] ]] || continue
+    if [[ $line == *"Stored kernel image has an extra signature (likely re-signed by sbctl):"* ]]; then
+      if [[ $line == *"reinstall linux-omarchy-efi-signed"* ]]; then
+        pkgs+=(linux-omarchy-efi-signed)
+      else
+        kernel_pkg=$(sudo omarchy-boot-sync preferred 2>/dev/null | head -n 1 || true)
+        pkgs+=("${kernel_pkg:-linux-omarchy}")
+      fi
+      needs_rebuild=1
+    elif [[ $line == *"Signed systemd-boot loader has an extra signature (likely re-signed by sbctl):"* ]]; then
+      pkgs+=(systemd-boot-omarchy-signed)
+    else
+      return 1
+    fi
+  done <<<"$check_out"
+
+  (( ${#pkgs[@]} )) || return 1
+
+  sb=$(efivar_bool SecureBoot)
+  if [[ $sb == "1" ]]; then
+    echo ""
+    printf '\033[1mTurn off Secure Boot in UEFI first\033[0m\n\n'
+    echo "Cleaning up sbctl signatures rebuilds boot files as unsigned until Omarchy Secure Boot is enabled."
+    offer_firmware_disable "clean up sbctl signatures"
+    exit 0
+  elif [[ $sb != "0" ]]; then
+    return 1
+  fi
+
+  echo ""
+  printf '\033[1mClean up existing sbctl signatures\033[0m\n'
+  echo "Omarchy can guard the sbctl hook, untrack Omarchy boot files from sbctl, and reinstall ${pkgs[*]}."
+  echo ""
+  if ! confirm "Clean up sbctl signatures and continue?"; then
+    close_on_presentation
+  fi
+
+  echo ""
+  sudo omarchy-boot-secure guard-sbctl || return $?
+
+  status_out=$(sudo omarchy-boot-secure status 2>&1 || true)
+  tracked_line=$(awk '/^(PASS|FAIL)[[:space:]]+sbctl tracking[[:space:]]+/{print; exit}' <<<"$status_out")
+  if [[ -z $tracked_line ]]; then
+    printf '%s\n' "$status_out" >&2
+    return 1
+  fi
+
+  if [[ $tracked_line == FAIL* ]]; then
+    if [[ $tracked_line == *"tracked by sbctl ("*"): "* ]]; then
+      tracked_csv=${tracked_line#*"): "}
+      IFS=, read -r -a tracked_paths <<<"$tracked_csv"
+      for path in "${tracked_paths[@]}"; do
+        [[ -n $path ]] || continue
+        sudo sbctl remove-file "$path" || return $?
+      done
+    else
+      printf '%s\n' "$tracked_line" >&2
+      return 1
+    fi
+  fi
+
+  sudo pacman -S --noconfirm -- "${pkgs[@]}" || return $?
+  if (( needs_rebuild )); then
+    sudo omarchy-boot-rebuild || return $?
+  fi
+
+  echo ""
+  sudo omarchy-boot-secure --check || return $?
+}
+
 handle_setup() {
   if omarchy-hw-aarch64; then
     local installed_ver="" vmlinuz_path=""
@@ -512,8 +591,15 @@ handle_setup() {
     fi
   fi
 
-  if ! sudo omarchy-boot-secure --check; then
-    exit 1
+  local check_out="" check_rc=0
+  check_out=$(sudo omarchy-boot-secure --check 2>&1) || check_rc=$?
+  if (( check_rc != 0 )); then
+    [[ -n $check_out ]] && printf '%s\n' "$check_out" >&2
+    if (( check_rc == 1 )); then
+      remediate_sbctl_signatures "$check_out" || exit $?
+    else
+      exit "$check_rc"
+    fi
   fi
 
   local win=0 setup_mode ready_reason="" enrolled_new_pk=0
