@@ -2831,6 +2831,7 @@ class PreferredVoiceBrain:
   def start_over(self) -> None:
     self.worker.stop()
     self.worker.past.clear()
+    self.worker.where = self.worker.window = ""
     self._screen_here = False
     for brain in filter(None, (self._cloud_brain, self._local_brain)):
       brain._screen_in_history = brain._saw_screen = False

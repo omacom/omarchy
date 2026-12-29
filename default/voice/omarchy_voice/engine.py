@@ -1411,6 +1411,8 @@ class VoiceEngine:
       if _wants_new_conversation(language, user_text):
         self.cancel_bg_tasks()  # what still came of them would be of the old one
         self.history, self._before_screen, self._screen_at, self._saying = [], 0, 0.0, None
+        with self._turn_lock:
+          self._last_incomplete_stream = None
         if hasattr(self.brain, "start_over"):
           self.brain.start_over()
         self._speak_stream(
