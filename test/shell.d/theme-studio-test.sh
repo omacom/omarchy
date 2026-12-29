@@ -115,6 +115,8 @@ try {
   headers.Cookie = page.cookie.split(';')[0];
   headers['X-Vibes-Token'] = page.text.match(/"token":"([0-9a-f]{64})"/)[1];
 
+  const alternate = path.join(theme, 'backgrounds/intros/2-garden.webm');
+  fs.writeFileSync(alternate, 'alternate');
   const [listed, ...others] = await state();
   assert.equal(others.length, 0, 'stock themes are not offered');
   assert.equal(listed.title, 'Tea House');
@@ -125,6 +127,19 @@ try {
   assert.equal((await request('GET', '/wallpaper?theme=tea-house&name=1-lantern.jpg&picked=1')).text, 'lantern');
   assert.equal((await request('GET', '/wallpaper?theme=tea-house&name=../colors.toml&picked=1')).status, 404);
   assert.equal((await request('GET', '/wallpaper?theme=..&name=1-lantern.jpg&picked=1')).status, 404);
+
+  // Only a selected wallpaper's matching clip is playable, including browser seeks.
+  const clip = '/wallpaper?theme=tea-house&name=2-garden.jpg&picked=1&mode=dark&clip=intro';
+  assert.equal(listed.modes.dark.wallpapers[0].motion, undefined);
+  assert.equal(listed.modes.dark.wallpapers[1].motion.intro.name, 'intros/2-garden.mp4', 'the intro the desktop would play');
+  const part = await fetch(ready.shellOrigin + clip, { headers: { ...headers, Range: 'bytes=1-3' } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get('content-range'), 'bytes 1-3/7');
+  assert.equal(await part.text(), 'pen');
+  assert.equal((await request('GET', clip.replace('2-garden', '1-lantern'))).status, 404);
+  assert.equal((await request('GET', clip.replace('intro', 'loop'))).status, 404);
+  assert.equal((await request('GET', clip.replace('dark', 'light'))).status, 404);
+  fs.unlinkSync(alternate);
 
   const before = colors();
   assert.equal((await change('set', { key: 'colors.accent', value: '#abcdef' })).status, 200);

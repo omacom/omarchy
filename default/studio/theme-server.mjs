@@ -30,7 +30,11 @@ const MAX_UNDO_STEPS = 10;
 // As omarchy-theme-install names them.
 const THEME_RE = /^[a-z0-9_][a-z0-9._+-]*$/;
 const IMAGE_TYPES = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.bmp': 'image/bmp' };
-const VIDEO_RE = /\.(mp4|m4v|mov|webm|mkv|avi)$/i;
+// Prefer the same format as omarchy-theme-bg-boot-intro when a clip comes in several.
+const VIDEO_TYPES = { '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.mkv': 'video/x-matroska', '.avi': 'video/x-msvideo' };
+const VIDEO_EXTENSIONS = Object.keys(VIDEO_TYPES);
+const videoRank = name => VIDEO_EXTENSIONS.indexOf(path.extname(name).toLowerCase());
+const videoType = name => VIDEO_TYPES[path.extname(name).toLowerCase()];
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
 
 // The commands run here find each other on the PATH.
@@ -91,7 +95,7 @@ function listImages(dir) {
   let names = [];
   try { names = fs.readdirSync(dir).sort(); } catch { return []; }
   return names.flatMap(name => {
-    if (name.startsWith('.') || name.startsWith('omarchy.') || !(IMAGE_TYPES[path.extname(name).toLowerCase()] || VIDEO_RE.test(name))) return [];
+    if (name.startsWith('.') || name.startsWith('omarchy.') || !(IMAGE_TYPES[path.extname(name).toLowerCase()] || videoType(name))) return [];
     try {
       const st = fs.lstatSync(path.join(dir, name));
       return st.isFile() && st.size ? [{ name, v: Math.round(st.mtimeMs), size: st.size }] : [];
@@ -175,6 +179,60 @@ function appliedMode(slug) {
   }
 }
 
+// Index the intro and loop directories once for the whole row of wallpapers.
+// A mode can supply a clip for a shared still. Only list files Studio can serve.
+function withMotion(images, dir, mode) {
+  if (!images.length) return images;
+  const clips = new Map();
+  const folders = mode && isContainedDir(dir, mode) ? ['', mode] : [''];
+  for (const folder of folders) {
+    for (const kind of ['intro', 'loop']) {
+      const sub = path.join(folder, kind + 's');
+      for (const clip of listImages(path.join(dir, sub))) {
+        if (!videoType(clip.name)) continue;
+        const key = stem(clip.name);
+        if (!clips.has(key)) clips.set(key, {});
+        const motion = clips.get(key);
+        if (!motion[kind] || videoRank(clip.name) <= videoRank(motion[kind].name)) {
+          motion[kind] = { ...clip, name: path.join(sub, clip.name) };
+        }
+      }
+    }
+  }
+  return images.map(image => {
+    const motion = videoType(image.name) ? { video: image } : clips.get(stem(image.name));
+    return motion ? { ...image, motion } : image;
+  });
+}
+
+// The browser may request the end of an MP4 first, or seek back to loop.
+function sendClip(req, res, dir, clip) {
+  const { name, size } = clip;
+  const headers = {
+    'Content-Type': videoType(name),
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'private, no-store',
+    'Accept-Ranges': 'bytes',
+  };
+  let start = 0, end = size - 1;
+  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
+  if (range && (range[1] || range[2])) {
+    start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+    if (range[1] && range[2]) end = Math.min(end, Number(range[2]));
+    if (start > end) {
+      res.writeHead(416, { 'Content-Range': 'bytes */' + size });
+      return res.end();
+    }
+    headers['Content-Range'] = `bytes ${start}-${end}/${size}`;
+  }
+  headers['Content-Length'] = end - start + 1;
+  const stream = fs.createReadStream(path.join(dir, name), { start, end, flags: fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW });
+  res.on('close', () => stream.destroy());
+  stream.on('error', () => res.destroy());
+  res.writeHead(headers['Content-Range'] ? 206 : 200, headers);
+  stream.pipe(res);
+}
+
 function listThemes() {
   let names = [];
   try { names = fs.readdirSync(THEMES_DIR).sort(); } catch {}
@@ -187,7 +245,8 @@ function listThemes() {
       const file = mainFile(slug);
       if (!file) return [];
       const { mode, modes } = readTheme(slug, file);
-      const candidates = listImages(wallpaperDir(slug, false));
+      const cache = wallpaperDir(slug, false);
+      const candidates = withMotion(listImages(cache), cache);
       return {
         name: slug,
         title: slug.split(/[-_]/).map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' '),
@@ -195,7 +254,7 @@ function listThemes() {
         cursors: Boolean(isContainedDir(path.join(THEMES_DIR, slug), 'cursors')),
         mode,
         modes: Object.fromEntries(Object.entries(modes).map(([name, { palette, settings }]) => {
-          const wallpapers = listWallpapers(slug, name);
+          const wallpapers = withMotion(listWallpapers(slug, name), wallpaperDir(slug, true), name);
           const available = candidates.filter(candidate => !wallpapers.some(image => samePicture(slug, candidate, image)));
           return [name, { palette, settings, wallpapers, candidates: available }];
         })),
@@ -491,7 +550,7 @@ async function applyTheme(slug, mode) {
 }
 
 // ---- Routes ----------------------------------------------------------------
-// A still of the first frame, which is all a video or an animation shows here.
+// Use the first frame for thumbnails and for a video before playback.
 function still(file, v, size) {
   const thumb = path.join(THUMBS_DIR, `${crypto.createHash('sha256').update(`${file}\0${v}\0${size}`).digest('hex').slice(0, 32)}.jpg`);
   return new Promise(resolve => {
@@ -510,10 +569,25 @@ async function sendWallpaper(req, res, url) {
   if (err) return sendJson(res, 403, { error: err });
   const slug = url.searchParams.get('theme') || '';
   const picked = url.searchParams.has('picked');
-  const image = THEME_RE.test(slug) && isContainedDir(THEMES_DIR, slug) && findWallpaper(slug, url.searchParams.get('name'), picked);
-  const file = image && path.join(wallpaperDir(slug, picked), image.name);
-  const size = url.searchParams.has('thumb') ? '320x180' : VIDEO_RE.test(file) && '1920x1080';
-  const shown = file && size ? await still(file, image.v, size) : file;
+  const name = url.searchParams.get('name');
+  if (!THEME_RE.test(slug) || !isContainedDir(THEMES_DIR, slug)) return sendJson(res, 404, { error: 'No such wallpaper' });
+  const dir = wallpaperDir(slug, picked);
+  if (url.searchParams.has('clip')) {
+    // Resolve the clip from a listed wallpaper. Never accept a media path.
+    const mode = url.searchParams.get('mode');
+    const kind = url.searchParams.get('clip');
+    if (!['intro', 'loop', 'video'].includes(kind) || !Object.hasOwn(readTheme(slug).modes, mode)) return sendJson(res, 404, { error: 'No such clip' });
+    const images = picked ? listWallpapers(slug, mode) : listImages(dir);
+    const image = images.find(item => item.name === name);
+    const clip = image && withMotion([image], dir, picked ? mode : null)[0].motion?.[kind];
+    if (!clip) return sendJson(res, 404, { error: 'No such clip' });
+    return sendClip(req, res, dir, clip);
+  }
+  const image = findWallpaper(slug, name, picked);
+  if (!image) return sendJson(res, 404, { error: 'No such wallpaper' });
+  const file = path.join(dir, image.name);
+  const size = url.searchParams.has('thumb') ? '320x180' : videoType(file) && '1920x1080';
+  const shown = size ? await still(file, image.v, size) : file;
   if (!shown) return sendJson(res, 404, { error: 'No such wallpaper' });
   res.writeHead(200, {
     'Content-Type': IMAGE_TYPES[path.extname(shown).toLowerCase()],
