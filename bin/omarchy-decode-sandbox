@@ -132,9 +132,12 @@ if [[ -n $output ]]; then
   # instead of opened, and written through this one descriptor, so the name is
   # not looked up a second time.
   partial="$output.$$.partial"
+  caller_umask=$(umask)
+  umask 077
   set -o noclobber
   [[ ! -e $partial && ! -L $partial ]] && exec {partial_fd}>"$partial" || refuse "cannot write beside $output"
   set +o noclobber
+  umask "$caller_umask"
   # The cap holds even if the decoder writes into the pipe itself.
   exec {copy_fd}> >(exec head -c "$limit" >&"$partial_fd" {partial_fd}>&- {out_fd}>&- {err_fd}>&-)
   copier=$!
@@ -315,8 +318,13 @@ fi
 if (( status == 0 )) && [[ -n $output ]]; then
   (( copied == 0 )) || refuse "cannot write $output"
   # A file the caller made beforehand keeps the permissions it was given. A
-  # link there is replaced, and its target is not asked for anything.
-  [[ ! -f $output || -L $output ]] || chmod --reference="$output" -- "$partial" || refuse "cannot write $output"
+  # link there is replaced, and its target is not asked for anything. A new
+  # file gets the mode the caller's umask would have given it.
+  if [[ -f $output && ! -L $output ]]; then
+    chmod --reference="$output" -- "$partial" || refuse "cannot write $output"
+  else
+    chmod -- "0$(printf '%o' $(( 0666 & ~8#$caller_umask )))" "$partial" || refuse "cannot write $output"
+  fi
   mv -fT -- "$partial" "$output" || refuse "cannot write $output"
   partial=""
 fi

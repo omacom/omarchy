@@ -41,6 +41,15 @@ gone() {
   return 1
 }
 
+wait_for() {
+  local attempt
+  for attempt in {1..250}; do
+    pgrep -f "$1" >/dev/null && return 0
+    sleep 0.02
+  done
+  return 1
+}
+
 # Listeners the decoder tries to reach: TCP, a socket file, an abstract socket.
 python3 - "$home/agent.sock" "@omarchy-decode-$$" "$tmp/port" <<'PY' &
 import os, socket, sys, time
@@ -210,6 +219,38 @@ done
 [[ $(ls -A "$out") == $'a.jpg\nlink.jpg\nneighbour.jpg\nprivate.jpg' ]] || fail "only a successful output is left behind" "$(ls -A "$out")"
 pass "only the output of a successful decoder is published"
 
+# A new output is staged privately whatever the caller's umask, while the
+# published file gets the mode that umask would have given it.
+mkdir "$tmp/private-out"
+(
+  umask 022
+  "$sandbox" --in "$tmp/in.png" --out "$tmp/private-out/new.jpg" --timeout 10 -- \
+    bash -c 'printf decoded >"$1"; sleep 2' _ '{out}' &
+  wrapper=$!
+  partial=""
+  for attempt in {1..250}; do
+    for candidate in "$tmp/private-out/new.jpg."*.partial; do
+      [[ -e $candidate ]] && { partial=$candidate; break; }
+    done
+    [[ -n $partial ]] && break
+    sleep 0.02
+  done
+  if [[ -z $partial ]]; then
+    kill "$wrapper" 2>/dev/null || true
+    wait "$wrapper" 2>/dev/null || true
+    fail "a new output is staged under its partial name"
+  fi
+  [[ $(stat -c '%a' "$partial") == 600 ]] || {
+    kill "$wrapper" 2>/dev/null || true
+    wait "$wrapper" 2>/dev/null || true
+    fail "a new output is private while it is written" "$(stat -c '%a' "$partial")"
+  }
+  wait "$wrapper"
+  [[ $(stat -c '%a' "$tmp/private-out/new.jpg") == 644 ]] ||
+    fail "a new output gets the mode the caller's umask would give it"
+)
+pass "a new output is private while written and keeps the caller's umask mode"
+
 odd="$tmp/a [0] %d {out}"$'\n'"é.PNG"
 printf 'odd' >"$odd"
 [[ $("$sandbox" --in "$odd" --timeout 10 -- FOO='a b' bash -c 'printf "%s %s %s" "$1" "$(<"$1")" "$FOO"' _ '{in}') == "/in/media.PNG odd a b" ]] ||
@@ -227,7 +268,7 @@ pass "exit codes pass through"
 # end at the timeout, which the next check gives it the time for.
 "$sandbox" --in "$tmp/in.png" --timeout 1 -- bash -c "trap '' TERM; exec -a decode-killed-$$ sleep 60" >/dev/null 2>&1 &
 wrapper=$!
-for attempt in {1..250}; do pgrep -f "^decode-killed-$$ " >/dev/null && break; sleep 0.02; done
+wait_for "^decode-killed-$$ " || fail "the killed wrapper's decoder starts"
 kill -KILL "$wrapper"
 wait "$wrapper" 2>/dev/null || true
 
@@ -248,7 +289,7 @@ pass "a hung decoder is stopped with everything it started"
   bash -c "trap '' TERM; (exec -a decode-stopped-$$ sleep 20) & wait" &
 wrapper=$!
 children+=("$wrapper")
-for attempt in {1..250}; do pgrep -f "^decode-stopped-$$ " >/dev/null && break; sleep 0.02; done
+wait_for "^decode-stopped-$$ " || fail "the stopped wrapper's decoder starts"
 started=$SECONDS
 kill "$wrapper"
 status=0
