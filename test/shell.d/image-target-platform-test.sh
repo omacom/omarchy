@@ -655,13 +655,15 @@ STUB
   cat >"$deferred/bin/omarchy-googlebook-boot" <<'STUB'
 #!/bin/bash
 echo "board-tool $*" >>"$CALLS"
+[[ $1 != "verify" ]] || exit "${VERIFY_STATUS:-0}"
 exit "${BOARD_STATUS:-0}"
 STUB
   cat >"$deferred/bin/omarchy-lifecycle-dispatch" <<'STUB'
 #!/bin/bash
 [[ $1 != --resolve ]] || exit 0
-echo "verify $*" >>"$CALLS"
-exit "${VERIFY_STATUS:-0}"
+# The staged install key is still there on a first boot, which update-verify refuses.
+echo "WRONG dispatch $*" >>"$CALLS"
+exit 1
 STUB
   cat >"$deferred/bin/mkinitcpio" <<'STUB'
 #!/bin/bash
@@ -689,7 +691,7 @@ STUB
     ! grep -q 'WRONG generic' "$deferred/calls" || fail "Mica never uses generic mkinitcpio -P"
   done
   provision_deferred || fail "deferred Mica rebuild succeeds through its board tool" "$(cat "$deferred/out")"
-  [[ $(<"$deferred/calls") == $'board-tool rebuild\nverify update-verify' ]] ||
+  [[ $(<"$deferred/calls") == $'board-tool rebuild\nboard-tool verify' ]] ||
     fail "deferred Mica rebuild calls the board tool and verifies it, never generic mkinitcpio" "$(cat "$deferred/calls")"
   [[ ! -e $state/boot-rebuild && ! -e $state/initramfs-inputs && ! -e $state/deferred-steps ]] ||
     fail "only successful verified deferred rebuild clears the request and queue"
