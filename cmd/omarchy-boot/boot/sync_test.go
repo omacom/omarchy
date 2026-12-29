@@ -2494,11 +2494,16 @@ func TestBootableSnapshotsSkipsDirectoryPin(t *testing.T) {
 }
 
 func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *testing.T) {
-	setupStage := func(t *testing.T, lsExit int, addLoop bool) (*Syncer, string, string) {
+	setupStage := func(t *testing.T, lsExit int, addLoop bool, swapOffset string) (*Syncer, string, string, string) {
 		t.Helper()
 		tmp := t.TempDir()
-		externalResume := filepath.Join(tmp, "mounted-home-resume.conf")
+		persistDir := filepath.Join(tmp, "mounted-home")
+		os.MkdirAll(persistDir, 0o755)
+		externalResume := filepath.Join(persistDir, "resume.conf")
 		os.WriteFile(externalResume, []byte("resume=UUID=2 resume_offset=111\n"), 0o644)
+		// A live-only file NOT on a persistent mount must never be copied into the snapshot.
+		liveOnlyResume := filepath.Join(tmp, "live-only-resume.conf")
+		os.WriteFile(liveOnlyResume, []byte("live_only_bad_opt=1 resume_offset=111\n"), 0o644)
 		store := filepath.Join(tmp, "store")
 		top := filepath.Join(tmp, "top")
 		esp := filepath.Join(tmp, "esp")
@@ -2531,16 +2536,17 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 
 		s := &Syncer{
 			Store: store, ESP: esp, Boot: esp, Top: top,
-			MachineIDFile: filepath.Join(tmp, "machine-id"),
-			UKIConfig:     filepath.Join(tmp, "uki.conf"),
-			HWIDs:         filepath.Join(tmp, "hwids"),
-			EFIVarsDir:    filepath.Join(tmp, "efivars"),
-			SleepConfDir:  filepath.Join(tmp, "sleep.conf.d"),
-			MaxSnapshots:  6,
-			EFIArch:       "x64",
-			TestMode:      true,
-			Stdout:        io.Discard,
-			Stderr:        io.Discard,
+			MachineIDFile:   filepath.Join(tmp, "machine-id"),
+			UKIConfig:       filepath.Join(tmp, "uki.conf"),
+			HWIDs:           filepath.Join(tmp, "hwids"),
+			EFIVarsDir:      filepath.Join(tmp, "efivars"),
+			SleepConfDir:    filepath.Join(tmp, "sleep.conf.d"),
+			MaxSnapshots:    6,
+			EFIArch:         "x64",
+			TestMode:        true,
+			TestPersistDirs: []string{persistDir},
+			Stdout:          io.Discard,
+			Stderr:          io.Discard,
 			Runner: &fakeRunner{
 				now: time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC),
 				handler: func(_ []string, name string, args ...string) CmdResult {
@@ -2566,6 +2572,7 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 							os.WriteFile(filepath.Join(dst, "etc/kernel/resume.conf"), absRaw, 0o644)
 							os.Symlink("/etc/kernel/resume.conf", filepath.Join(dst, "etc/fragments/15-abs.conf"))
 							os.Symlink(externalResume, filepath.Join(dst, "etc/fragments/18-home.conf"))
+							os.Symlink(liveOnlyResume, filepath.Join(dst, "etc/fragments/19-live-only.conf"))
 							os.Symlink("/nonexistent/target.conf", filepath.Join(dst, "etc/fragments/20-dangling.conf"))
 							if addLoop {
 								os.Symlink("25-loop.conf", filepath.Join(dst, "etc/fragments/25-loop.conf"))
@@ -2574,7 +2581,7 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 							return CmdResult{}
 						}
 						if len(args) >= 3 && args[0] == "inspect-internal" && args[1] == "map-swapfile" {
-							return CmdResult{Stdout: "222\n"}
+							return CmdResult{Stdout: swapOffset + "\n"}
 						}
 						if len(args) >= 2 && args[0] == "subvolume" && args[1] == "show" {
 							return CmdResult{Stdout: "\tUUID:\t\t11111111-2222-3333-4444-555555555555\n\tSubvolume ID:\t\t256\n"}
@@ -2594,20 +2601,26 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 				},
 			},
 		}
-		return s, top, externalResume
+		return s, top, externalResume, liveOnlyResume
 	}
 
-	sFail, _, _ := setupStage(t, 1, false)
+	sFail, _, _, _ := setupStage(t, 1, false, "222")
 	if err := sFail.CmdRestoreStage([]string{"5"}); err == nil {
 		t.Fatal("CmdRestoreStage accepted partial lsinitcpio output on non-zero exit")
 	}
 
-	sLoop, _, _ := setupStage(t, 0, true)
+	sLoop, _, _, _ := setupStage(t, 0, true, "222")
 	if err := sLoop.CmdRestoreStage([]string{"5"}); err == nil {
-		t.Fatal("CmdRestoreStage ignored looping cmdline symlink (ELOOP)")
+		t.Fatal("CmdRestoreStage ignored looping cmdline symlink (ELOOP) when offset changed")
 	}
 
-	sOK, top, externalResume := setupStage(t, 0, false)
+	// Unchanged swap offset must STILL validate fragments and reject ELOOP.
+	sLoopUnchanged, _, _, _ := setupStage(t, 0, true, "111")
+	if err := sLoopUnchanged.CmdRestoreStage([]string{"5"}); err == nil {
+		t.Fatal("CmdRestoreStage ignored looping cmdline symlink (ELOOP) when offset was unchanged")
+	}
+
+	sOK, top, externalResume, liveOnlyResume := setupStage(t, 0, false, "222")
 	if err := sOK.CmdRestoreStage([]string{"5"}); err != nil {
 		t.Fatalf("CmdRestoreStage failed with dangling cmdline symlink/dir: %v", err)
 	}
@@ -2626,6 +2639,14 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 	gotHomeOrig, err := os.ReadFile(externalResume)
 	if err != nil || !strings.Contains(string(gotHomeOrig), "resume_offset=111") {
 		t.Fatalf("external mounted file must not be modified: got=%q err=%v", gotHomeOrig, err)
+	}
+	// Dangling-in-snapshot link pointing to a live-only file must remain a symlink (never copy live-only content).
+	liveOnlyStaged := filepath.Join(top, "@restore-20261228120000/etc/fragments/19-live-only.conf")
+	if linfo, err := os.Lstat(liveOnlyStaged); err != nil || linfo.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("live-only symlink target leaked into staged snapshot: linfo=%v err=%v", linfo, err)
+	}
+	if orig, _ := os.ReadFile(liveOnlyResume); !strings.Contains(string(orig), "resume_offset=111") {
+		t.Fatalf("live-only file was modified: %q", orig)
 	}
 }
 

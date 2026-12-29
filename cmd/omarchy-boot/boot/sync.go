@@ -50,6 +50,7 @@ type Syncer struct {
 	SleepConfDir       string
 	CommitRoot         string
 	TestMode           bool
+	TestPersistDirs    []string
 	DeferDefault       bool
 	ModeOverride       string
 
@@ -2297,6 +2298,7 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 	if err != nil {
 		return err
 	}
+	newOffset := ""
 	swapfile := filepath.Join(s.Top, "@/swap/swapfile")
 	if strings.Contains(cmdline, "resume_offset=") && IsRegularFile(swapfile) {
 		mapRes := s.Runner.Run("btrfs", "inspect-internal", "map-swapfile", "-r", swapfile)
@@ -2318,85 +2320,11 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 				return err
 			}
 			image = derived
-			var relFiles []string
-			cmdlineDir, _, err := resolveInRoot(stagedPath, "etc/cmdline.d")
-			if err == nil {
-				entries, err := os.ReadDir(cmdlineDir)
-				if err != nil {
-					return fmt.Errorf("could not read %s: %w", cmdlineDir, err)
-				}
-				for _, e := range entries {
-					if !strings.HasPrefix(e.Name(), ".") && strings.HasSuffix(e.Name(), ".conf") {
-						relFiles = append(relFiles, filepath.Join("etc/cmdline.d", e.Name()))
-					}
-				}
-			} else if !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
-			relFiles = append(relFiles, "etc/kernel/cmdline")
-			seenTargets := map[string]bool{}
-			for _, rel := range relFiles {
-				targetPath, info, statErr := resolveInRoot(stagedPath, rel)
-				writePath := targetPath
-				if statErr != nil {
-					if !errors.Is(statErr, os.ErrNotExist) {
-						return fmt.Errorf("could not stat staged cmdline %s: %w", filepath.Join(stagedPath, rel), statErr)
-					}
-					// If rel is an absolute symlink pointing into a separately mounted
-					// subvolume (e.g. /home), read the live mounted target and replace
-					// only the staged link if its resume_offset needs updating.
-					parentDir, _, pErr := resolveInRoot(stagedPath, filepath.Dir(rel))
-					if pErr != nil {
-						if errors.Is(pErr, os.ErrNotExist) {
-							continue
-						}
-						return fmt.Errorf("could not stat staged cmdline %s: %w", filepath.Join(stagedPath, rel), pErr)
-					}
-					stagedLink := filepath.Join(parentDir, filepath.Base(rel))
-					linfo, lerr := os.Lstat(stagedLink)
-					if lerr != nil || linfo.Mode()&os.ModeSymlink == 0 {
-						continue
-					}
-					linkTarget, rerr := os.Readlink(stagedLink)
-					if rerr != nil || !filepath.IsAbs(linkTarget) {
-						continue
-					}
-					liveInfo, liveErr := os.Stat(stagedLink)
-					if liveErr != nil {
-						if errors.Is(liveErr, os.ErrNotExist) {
-							continue
-						}
-						return fmt.Errorf("could not stat staged cmdline %s: %w", stagedLink, liveErr)
-					}
-					if !liveInfo.Mode().IsRegular() {
-						continue
-					}
-					raw, err := os.ReadFile(stagedLink)
-					if err != nil {
-						return fmt.Errorf("could not read staged cmdline %s: %w", stagedLink, err)
-					}
-					replaced := resumeOffsetRe.ReplaceAllString(string(raw), "resume_offset="+offset)
-					if replaced != string(raw) {
-						if err := WriteFileAtomic(stagedLink, []byte(replaced), liveInfo.Mode().Perm()); err != nil {
-							return fmt.Errorf("could not update staged cmdline %s: %w", stagedLink, err)
-						}
-					}
-					continue
-				}
-				if !info.Mode().IsRegular() || seenTargets[targetPath] {
-					continue
-				}
-				seenTargets[targetPath] = true
-				raw, err := os.ReadFile(targetPath)
-				if err != nil {
-					return fmt.Errorf("could not read staged cmdline %s: %w", targetPath, err)
-				}
-				replaced := resumeOffsetRe.ReplaceAllString(string(raw), "resume_offset="+offset)
-				if _, err := WriteFileAtomicIfChanged(writePath, []byte(replaced), info.Mode().Perm()); err != nil {
-					return fmt.Errorf("could not update staged cmdline %s: %w", writePath, err)
-				}
-			}
+			newOffset = offset
 		}
+	}
+	if err := s.validateAndUpdateStagedCmdline(stagedPath, newOffset); err != nil {
+		return err
 	}
 
 	stagedUUID, err := s.subvolUUID(stagedPath)
@@ -2460,6 +2388,139 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 func (s *Syncer) dropHibernationBlock() {
 	_ = os.Remove(filepath.Join(s.SleepConfDir, "90-omarchy-restore-pending.conf"))
 	_ = os.Remove(filepath.Join(s.Top, "@/etc/systemd/sleep.conf.d/90-omarchy-restore-pending.conf"))
+}
+
+func isEphemeralPath(p string) bool {
+	clean := filepath.Clean(p)
+	for _, prefix := range []string{"/tmp", "/run", "/proc", "/sys", "/dev"} {
+		if clean == prefix || strings.HasPrefix(clean, prefix+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// persistsAcrossRestore reports whether an absolute live path resides on a
+// separate persistent mount (e.g. /home) rather than on the live @ root or an
+// ephemeral virtual filesystem, so restore staging never leaks live-only root
+// files into a rolled-back snapshot.
+func (s *Syncer) persistsAcrossRestore(absPath string) (bool, error) {
+	clean := filepath.Clean(absPath)
+	if s.TestMode {
+		for _, dir := range s.TestPersistDirs {
+			d := filepath.Clean(dir)
+			if clean == d || strings.HasPrefix(clean, d+"/") {
+				return true, nil
+			}
+		}
+		return false, nil
+	}
+	if isEphemeralPath(clean) {
+		return false, nil
+	}
+	realPath, err := filepath.EvalSymlinks(clean)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		return false, err
+	}
+	if isEphemeralPath(realPath) {
+		return false, nil
+	}
+	return !sameDevice(realPath, "/"), nil
+}
+
+// validateAndUpdateStagedCmdline validates all cmdline fragments in stagedPath
+// (rejecting ELOOP/ENOTDIR before arming restore, matching AssembleCmdline) and,
+// when newOffset != "", updates resume_offset in place inside stagedPath.
+func (s *Syncer) validateAndUpdateStagedCmdline(stagedPath, newOffset string) error {
+	var relFiles []string
+	cmdlineDir, _, err := resolveInRoot(stagedPath, "etc/cmdline.d")
+	if err == nil {
+		entries, err := os.ReadDir(cmdlineDir)
+		if err != nil {
+			return fmt.Errorf("could not read %s: %w", cmdlineDir, err)
+		}
+		for _, e := range entries {
+			if !strings.HasPrefix(e.Name(), ".") && strings.HasSuffix(e.Name(), ".conf") {
+				relFiles = append(relFiles, filepath.Join("etc/cmdline.d", e.Name()))
+			}
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	relFiles = append(relFiles, "etc/kernel/cmdline")
+	seenTargets := map[string]bool{}
+	for _, rel := range relFiles {
+		targetPath, info, statErr := resolveInRoot(stagedPath, rel)
+		if statErr != nil {
+			if !errors.Is(statErr, os.ErrNotExist) {
+				return fmt.Errorf("could not stat staged cmdline %s: %w", filepath.Join(stagedPath, rel), statErr)
+			}
+			// If rel is an absolute symlink pointing into a separately mounted
+			// persistent subvolume (e.g. /home), validate it and — when rewriting
+			// resume_offset — replace only the staged link without editing the
+			// mounted target. Ignore targets that exist only on the live @ root.
+			parentDir, _, pErr := resolveInRoot(stagedPath, filepath.Dir(rel))
+			if pErr != nil {
+				if errors.Is(pErr, os.ErrNotExist) {
+					continue
+				}
+				return fmt.Errorf("could not stat staged cmdline %s: %w", filepath.Join(stagedPath, rel), pErr)
+			}
+			stagedLink := filepath.Join(parentDir, filepath.Base(rel))
+			linfo, lerr := os.Lstat(stagedLink)
+			if lerr != nil || linfo.Mode()&os.ModeSymlink == 0 {
+				continue
+			}
+			linkTarget, rerr := os.Readlink(stagedLink)
+			if rerr != nil || !filepath.IsAbs(linkTarget) {
+				continue
+			}
+			persists, pCheckErr := s.persistsAcrossRestore(linkTarget)
+			if pCheckErr != nil {
+				return fmt.Errorf("could not stat staged cmdline %s: %w", stagedLink, pCheckErr)
+			}
+			if !persists {
+				continue
+			}
+			liveInfo, liveErr := os.Stat(stagedLink)
+			if liveErr != nil {
+				if errors.Is(liveErr, os.ErrNotExist) {
+					continue
+				}
+				return fmt.Errorf("could not stat staged cmdline %s: %w", stagedLink, liveErr)
+			}
+			if newOffset == "" || !liveInfo.Mode().IsRegular() {
+				continue
+			}
+			raw, err := os.ReadFile(stagedLink)
+			if err != nil {
+				return fmt.Errorf("could not read staged cmdline %s: %w", stagedLink, err)
+			}
+			replaced := resumeOffsetRe.ReplaceAllString(string(raw), "resume_offset="+newOffset)
+			if replaced != string(raw) {
+				if err := WriteFileAtomic(stagedLink, []byte(replaced), liveInfo.Mode().Perm()); err != nil {
+					return fmt.Errorf("could not update staged cmdline %s: %w", stagedLink, err)
+				}
+			}
+			continue
+		}
+		if newOffset == "" || !info.Mode().IsRegular() || seenTargets[targetPath] {
+			continue
+		}
+		seenTargets[targetPath] = true
+		raw, err := os.ReadFile(targetPath)
+		if err != nil {
+			return fmt.Errorf("could not read staged cmdline %s: %w", targetPath, err)
+		}
+		replaced := resumeOffsetRe.ReplaceAllString(string(raw), "resume_offset="+newOffset)
+		if _, err := WriteFileAtomicIfChanged(targetPath, []byte(replaced), info.Mode().Perm()); err != nil {
+			return fmt.Errorf("could not update staged cmdline %s: %w", targetPath, err)
+		}
+	}
+	return nil
 }
 
 func (s *Syncer) CmdRestoreCancel() error {
