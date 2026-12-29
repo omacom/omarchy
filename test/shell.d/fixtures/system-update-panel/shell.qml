@@ -21,6 +21,7 @@ ShellRoot {
   property var panel: null
   property var updateProc: null
   property var syncTimer: null
+  property var armTimer: null
   property var passed: []
   property var failures: []
   property var modes: []
@@ -257,6 +258,19 @@ ShellRoot {
     panel.shell = mockShell
     panel.manifest = { id: "omarchy.system-update" }
     panel.service = service
+    armTimer = null
+    for (var i = 0; i < panel.data.length; i++) {
+      var child = panel.data[i]
+      if (child && child.interval === 220 && child.repeat === false) armTimer = child
+    }
+    if (!armTimer) throw new Error("UpdatePanel.qml has its 220ms arm timer")
+  }
+
+  // Stop the arm timer after a transition so a slow layout tick cannot re-arm
+  // before the fixture clicks the newly laid-out control.
+  function holdDisarm(label) {
+    check(!panel.primaryArmed && armTimer.running, label)
+    armTimer.stop()
   }
 
   function elapsed() { return Date.now() - stepStart }
@@ -504,17 +518,20 @@ ShellRoot {
       until: function() { return ready("warnings") },
       then: function() {
         publishNow({ status: "complete", warnings: ["aur"], rebootReasons: ["kernel"] })
+        holdDisarm("entering reboot with warnings disarms the panel")
       }
     },
     {
       name: "a warning click during disarm",
       until: function() {
-        return panel.screenMode === "reboot" && !panel.primaryArmed && !!findWarningCard("omarchy update aur pkgs")
+        return panel.screenMode === "reboot" && !!findWarningCard("omarchy update aur pkgs")
       },
       then: function() {
+        check(!panel.primaryArmed, "warning card stays disarmed until the click runs")
         clickItem(findWarningCard("omarchy update aur pkgs"))
         check(panel.opened && !calls().some(function(line) { return /^unexpected/.test(line) }),
           "a warning click landing during the disarm window runs nothing")
+        armTimer.restart()
         publishNow({ status: "complete", warnings: ["aur"] })
       }
     },
@@ -619,6 +636,7 @@ ShellRoot {
         check(panel.opened && panel.screenMode === "running", "Enter does nothing in a plain run")
         publishNow({ status: "complete", rebootReasons: ["kernel"] })
         check(panel.screenMode === "reboot", "the run ends with a reboot pending")
+        holdDisarm("entering reboot disarms the panel")
         pressEnter()
         check(panel.opened, "an Enter landing as the run ends does not reboot")
       }
@@ -626,13 +644,14 @@ ShellRoot {
     {
       name: "a click as reboot appears",
       until: function() {
-        return panel.screenMode === "reboot" && !panel.primaryArmed
-          && !!findActionButton(I18n.t("update.actionRebootNow"))
+        return panel.screenMode === "reboot" && !!findActionButton(I18n.t("update.actionRebootNow"))
       },
       then: function() {
+        check(!panel.primaryArmed, "reboot button stays disarmed until the click runs")
         clickItem(findActionButton(I18n.t("update.actionRebootNow")))
         check(panel.opened && panel.chosenActionIndex === -1 && count("reboot run-test") === 0,
           "a click landing during the disarm window does not reboot")
+        armTimer.restart()
       }
     },
 
@@ -726,17 +745,20 @@ ShellRoot {
             ]
           }
         })
+        holdDisarm("showing an inline prompt disarms the panel")
       }
     },
     {
       name: "a prompt click during disarm",
       until: function() {
-        return panel.hasInlinePrompt && !panel.primaryArmed && !!findPromptOption("y")
+        return panel.hasInlinePrompt && !!findPromptOption("y")
       },
       then: function() {
+        check(!panel.primaryArmed, "prompt option stays disarmed until the click runs")
         clickItem(findPromptOption("y"))
         check(!panel.sendingReply && count("reply run-test p-click --value y") === 0,
           "a prompt click landing during the disarm window sends no reply")
+        armTimer.restart()
         var options = []
         for (var i = 1; i <= 10; i++)
           options.push({ key: String(i), value: String(i), label: "provider-" + i })
