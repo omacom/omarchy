@@ -436,9 +436,10 @@ if HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.clock --sect
 fi
 pass "bar set rejects placement flag as key"
 
-if HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.clock format --section center 2>/dev/null; then
+if err=$(HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.clock format --section center 2>&1 >/dev/null); then
   fail "bar set accepted placement flag as value"
 fi
+[[ $err == *"set requires a value"* ]] || fail "bar set gave wrong error for placement flag as value" "$err"
 pass "bar set rejects placement flag as value"
 
 HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.menu label "-- Work --"
