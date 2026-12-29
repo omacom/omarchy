@@ -99,7 +99,7 @@ drop_theme_edits() {
   fi
 }
 
-# Resets a section, such as the bar or dock: the user's own, and the changes they made to the theme's.
+# Resets the bar or dock: the user's own, and the changes they made to the theme's.
 commit_defaults() {
   drop_theme_edits "$1"
   shift

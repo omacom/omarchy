@@ -17,7 +17,11 @@ side=$1
 shift
 if [[ $side == "defaults" ]]; then
   (( $# == 0 )) || fail "defaults does not take arguments"
-  commit_defaults desktop "$NORMALIZE | del(.desktop)"
+  # The desktop's widgets are in the same section, and stay.
+  for key in side icons list; do
+    drop_theme_edits desktop "$key"
+  done
+  THEME_LAYOUT="" commit "$NORMALIZE | if (.desktop | type) == \"object\" then del(.desktop.side, .desktop.icons, .desktop.list) else . end | if .desktop == {} then del(.desktop) else . end"
   exit
 fi
 [[ $side =~ ^(left|right|off)$ ]] || fail "side must be left, right, off, or defaults"
