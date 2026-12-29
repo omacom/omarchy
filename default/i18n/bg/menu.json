@@ -1434,7 +1434,7 @@
     "label": "Изключи gcr агента"
   },
   "appearance.voice-effect": {
-    "label": "Ефект на Omavoice"
+    "label": "Omi ефект"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Хармонични ленти"
@@ -1443,7 +1443,7 @@
     "label": "Ореол на затъмнение"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Глас по подразбиране"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "Дискът се отключва само на този компютър чрез неговия TPM чип за сигурност"
   },
   "setup.default.voice-brain": {
-    "label": "Мозък на Omavoice"
+    "label": "Omi мозък"
   },
   "setup.default.voice.install": {
     "label": "Инсталирай"
@@ -1721,5 +1721,14 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Изкл."
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Още"
   }
 }
