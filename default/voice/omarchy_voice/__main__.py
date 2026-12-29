@@ -13,7 +13,6 @@ from .engine import (
   desktop_voice_language_changed,
   explain_not_ready,
   finish_voice_setup,
-  first_setup_running,
   list_available_effects,
   list_available_voices,
   load_brain_preference,
@@ -27,7 +26,6 @@ from .engine import (
   save_voice_language,
   save_voice_preference,
   session_language,
-  set_up_first_voice,
   voice_language,
 )
 from .language import language_code, known_language, voice_phrase
@@ -58,7 +56,6 @@ def main(argv: list[str] | None = None) -> int:
   language_mode.add_argument("--desktop-change", action="store_true", help=argparse.SUPPRESS)
   language_mode.add_argument("--clean-up", action="store_true", help=argparse.SUPPRESS)
   language_mode.add_argument("--install", action="store_true", help=argparse.SUPPRESS)
-  language_mode.add_argument("--first-setup", action="store_true", help=argparse.SUPPRESS)
   language_mode.add_argument("--decline", action="store_true", help=argparse.SUPPRESS)
 
   p_brain = sub.add_parser("brain", help="Show or set the preferred brain for replies")
@@ -86,10 +83,6 @@ def main(argv: list[str] | None = None) -> int:
         desktop_voice_language_changed(args.code)
       elif args.clean_up:
         finish_voice_setup()
-      elif args.first_setup:
-        if not args.code or not known_language(args.code):
-          p_language.error("--first-setup needs an Omarchy language code")
-        return set_up_first_voice(args.code)
       elif args.install and not args.token:
         language = language_code(args.code) if args.code else voice_language()
         if not known_language(language):
@@ -114,8 +107,6 @@ def main(argv: list[str] | None = None) -> int:
   if args.cmd == "doctor":
     report = collect_doctor_report()
     if args.for_start:
-      if first_setup_running():
-        return 1
       if report["speech_ready"]:  # without a brain, Omi still starts, and says what is missing
         return 0
       explain_not_ready(report)
