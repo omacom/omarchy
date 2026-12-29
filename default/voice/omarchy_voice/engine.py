@@ -109,7 +109,7 @@ AGENT_FILLER_DELAY_SECS = 0.25
 LOCAL_FILLER_DELAY_SECS = 1.15
 
 _VOICE_SWITCH_RE = re.compile(
-  r"^(?:(?:hey|hi|ok|okay|omi|omarchy|please|can you|could you)\s+)*"
+  r"^(?:(?:hey|hi|ok|okay|omi|omarchy|please|can you|could you)[\s,]+)*"
   r"(?:switch|change|set|use|pick|choose)(?:\s+(?:your|the|my))?\s+"
   r"(?:voice\s+(?:to\s+)?(?:the\s+|a\s+)?|"
   r"(?:the\s+|a\s+)?)"
@@ -1773,7 +1773,7 @@ class VoiceEngine:
               # Said so far, and still at work, or waiting for the person.
               self._speaking_event.clear()
               self._thinking_event.set()
-              self.overlay.update(active=True, phase="thinking", assistant_text=self._last_spoken_text)
+              self.overlay.update(active=True, phase="thinking")
             continue
           pcm, sr, clause, is_filler = item
           if isinstance(is_filler, Confirmation):
