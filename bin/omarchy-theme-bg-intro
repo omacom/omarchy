@@ -6,6 +6,11 @@
 
 set -euo pipefail
 
+if (( $# != 1 )); then
+  echo "Usage: omarchy-theme-bg-intro <enable|disable|toggle|status>" >&2
+  exit 1
+fi
+
 toggle="$HOME/.local/state/omarchy/toggles/background-intros-off"
 case ${1:-} in
   enable)

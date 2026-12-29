@@ -203,6 +203,25 @@ if PATH="$command_bin:$PATH" HOME="$intro_home" "$ROOT/bin/omarchy-theme-bg-intr
 fi
 PATH="$command_bin:$PATH" HOME="$intro_home" COMMAND_LOG="$command_log" "$ROOT/bin/omarchy-theme-bg-intro" enable
 PATH="$command_bin:$PATH" HOME="$intro_home" "$ROOT/bin/omarchy-theme-bg-intro" status || fail "enabled background intros report an enabled status"
+: >"$command_log"
+touch "$toggle"
+for subcmd in enable toggle status; do
+  status=0
+  PATH="$command_bin:$PATH" HOME="$intro_home" COMMAND_LOG="$command_log" \
+    "$ROOT/bin/omarchy-theme-bg-intro" "$subcmd" extra >"$test_tmp/intro.out" 2>"$test_tmp/intro.err" || status=$?
+  (( status == 1 )) && [[ ! -s $test_tmp/intro.out && $(<"$test_tmp/intro.err") == "Usage: omarchy-theme-bg-intro <enable|disable|toggle|status>" ]] ||
+    fail "omarchy-theme-bg-intro $subcmd rejects extra arguments on stderr" "status $status out=$(<"$test_tmp/intro.out") err=$(<"$test_tmp/intro.err")"
+done
+[[ -f $toggle && ! -s $command_log ]] || fail "rejected intro commands leave a disabled toggle and notifications untouched" "$(<"$command_log")"
+rm "$toggle"
+for subcmd in disable status; do
+  status=0
+  PATH="$command_bin:$PATH" HOME="$intro_home" COMMAND_LOG="$command_log" \
+    "$ROOT/bin/omarchy-theme-bg-intro" "$subcmd" extra >"$test_tmp/intro.out" 2>"$test_tmp/intro.err" || status=$?
+  (( status == 1 )) && [[ ! -s $test_tmp/intro.out && $(<"$test_tmp/intro.err") == "Usage: omarchy-theme-bg-intro <enable|disable|toggle|status>" ]] ||
+    fail "omarchy-theme-bg-intro $subcmd rejects extra arguments on stderr" "status $status out=$(<"$test_tmp/intro.out") err=$(<"$test_tmp/intro.err")"
+done
+[[ ! -e $toggle && ! -s $command_log ]] || fail "rejected intro commands leave an enabled toggle and notifications untouched" "$(<"$command_log")"
 pass "background intros have one global on/off control"
 
 # The shell asks which clip a background change would play.
