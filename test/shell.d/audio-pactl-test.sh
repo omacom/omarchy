@@ -105,6 +105,8 @@ SH
 chmod +x "$work/bin"/*
 
 export MIC_STATE="$work/mic" CALLS="$work/calls" SOURCES="$work/sources" SINKS="$work/sinks" OUTPUTS="$work/outputs"
+# Keep the volume command's pending steps away from the live session's.
+export XDG_RUNTIME_DIR="$work"
 export PATH="$work/bin:$ROOT/bin:$PATH"
 
 calls() {
@@ -147,6 +149,102 @@ XDG_RUNTIME_DIR="$work" LC_ALL=en_US.UTF-8 omarchy-audio-output-volume mute-togg
 grep -qx 'C pactl get-sink-mute alsa_output.speakers' "$CALLS" ||
   fail 'audio-output-volume reads sink mute in the C locale' "$(calls)"
 pass 'audio-output-volume reads pactl outputs in the C locale'
+
+# Key repeat starts runs faster than one finishes. A pactl that keeps the volume
+# in a file, and is slow like the real one, shows whether every step lands.
+mkdir -p "$work/slow"
+cat >"$work/slow/pactl" <<'SH'
+#!/bin/bash
+sleep 0.02
+if [[ $1 == "${BLOCK:-}" ]]; then
+  touch "$GATE/entered"
+  for ((i = 0; i < 500; i++)); do
+    [[ ! -e $GATE/release ]] || break
+    sleep 0.01
+  done
+  [[ -e $GATE/release && $GATE == */success ]] || exit 1
+fi
+case "$*" in
+  "get-default-sink") echo "${OUTPUT:-alsa_output.speakers_1}" ;;
+  "get-sink-volume "*) echo "Volume: front-left: 0 /  $(<"$VOLUME")% / 0 dB" ;;
+  "set-sink-volume "*) echo "${3%\%}" >"$VOLUME" ;;
+  "get-sink-mute "*) echo "Mute: no" ;;
+esac
+SH
+chmod +x "$work/slow/pactl"
+(
+  export PATH="$work/slow:$PATH" VOLUME="$work/volume" XDG_RUNTIME_DIR="$work/slow"
+  echo 50 >"$VOLUME"
+  for _ in {1..10}; do
+    omarchy-audio-output-volume -1 &
+    pids+=("$!")
+    sleep 0.01
+  done
+  for pid in "${pids[@]}"; do
+    wait "$pid" || fail 'audio-output-volume finishes each held key step'
+  done
+  [[ $(<"$VOLUME") == 40 ]] ||
+    fail 'audio-output-volume applies every step of a held key' "ten -1 steps from 50 left $(<"$VOLUME")"
+  pass 'audio-output-volume applies every step of a held key'
+
+  echo 120 >"$VOLUME"
+  omarchy-audio-output-volume -1
+  [[ $(<"$VOLUME") == 119 ]] ||
+    fail 'audio-output-volume lowers boosted volume gradually' "expected 119, got $(<"$VOLUME")"
+  pass 'audio-output-volume lowers boosted volume gradually'
+
+  pending_files=("$XDG_RUNTIME_DIR"/omarchy-audio-output-volume.*.pending)
+  pending=${pending_files[0]}
+  [[ -f $pending ]] || fail 'audio-output-volume created the pending file for the test'
+  echo 50 >"$VOLUME"
+  echo -5 >"$pending"
+  omarchy-audio-output-volume +08
+  [[ $(<"$VOLUME") == 58 ]] ||
+    fail 'audio-output-volume ignores steps from a dead holder' "expected 58, got $(<"$VOLUME")"
+  pass 'audio-output-volume applies a padded decimal step after an interrupted adjustment'
+
+  for operation in get-sink-volume set-sink-volume success; do
+    echo 50 >"$VOLUME"
+    export GATE="$work/$operation"
+    mkdir "$GATE"
+    block=$operation
+    [[ $operation != "success" ]] || block=get-sink-volume
+    BLOCK="$block" omarchy-audio-output-volume -2 >"$work/holder.log" 2>&1 &
+    holder=$!
+    for ((i = 0; i < 500; i++)); do
+      [[ ! -e $GATE/entered ]] || break
+      sleep 0.01
+    done
+    [[ -e $GATE/entered ]] || fail "audio-output-volume reaches $block" "$(<"$work/holder.log")"
+
+    if [[ $operation == "success" ]]; then
+      # A second output whose name differs only by punctuation must move immediately.
+      echo 60 >"$work/other"
+      OUTPUT=alsa_output.speakers:1 VOLUME="$work/other" omarchy-audio-output-volume -5
+      [[ $(<"$work/other") == 55 ]] || fail 'audio-output-volume separates outputs'
+      pass 'audio-output-volume separates outputs'
+
+      # Corrupt the live queue, then add a real keypress while the holder is blocked.
+      printf 'a[$(touch %s)]\n' "$work/ran" >"$pending"
+      omarchy-audio-output-volume +1
+      touch "$GATE/release"
+      wait "$holder" || fail 'audio-output-volume finishes after a malformed total'
+      [[ ! -e $work/ran ]] || fail 'audio-output-volume never evaluates a tampered pending file'
+      [[ $(<"$VOLUME") == 49 ]] || fail 'audio-output-volume applies +1 after a malformed total' "expected 49, got $(<"$VOLUME")"
+      pass 'audio-output-volume ignores a malformed total and applies the next step'
+    else
+      omarchy-audio-output-volume -5
+      touch "$GATE/release"
+      if wait "$holder"; then
+        fail "audio-output-volume reports a failed $operation"
+      fi
+      omarchy-audio-output-volume +1
+      [[ $(<"$VOLUME") == 51 ]] ||
+        fail "audio-output-volume discards stale steps after a failed $operation" "expected 51, got $(<"$VOLUME")"
+      pass "audio-output-volume discards stale steps after a failed $operation"
+    fi
+  done
+)
 
 : >"$CALLS"
 SINK_VOLUME='Volume: front-left: 32768 /  50% / -18.06 dB,   front-right: 52428 /  80% / -5.81 dB' \
