@@ -607,38 +607,39 @@ func (s *Syncer) PreferredKernel(root string) (string, error) {
 	return "", nil
 }
 
-// restoredPin returns (pkgbase, kver, true) when CmdRestoreCommit pinned an
-// unowned restored kernel in state and its current/<pkgbase> image and exact
-// modules tree still exist in root.
-func (s *Syncer) restoredPin(root string) (string, string, bool) {
-	pin, err := s.stateGet("restored_kernel")
-	if err != nil || pin == "" {
-		return "", "", false
-	}
+// A stale pin can be cleared. A read failure must leave the restored image alone.
+func (s *Syncer) restoredPin(root, pin string) (KernelInfo, error) {
 	pkgbase, kver, ok := strings.Cut(pin, " ")
 	if !ok || pkgbase == "" || kver == "" {
-		return "", "", false
+		return KernelInfo{}, nil
 	}
-	img := s.currentImage(pkgbase)
-	if img == "" {
-		return "", "", false
+	img, broken, err := s.inspectCurrentLink(pkgbase)
+	if err != nil || broken {
+		return KernelInfo{}, err
 	}
 	imgKver, err := s.imageGet(img, "KVER")
 	if err != nil || imgKver != kver {
-		return "", "", false
+		return KernelInfo{}, err
 	}
 	modDir := filepath.Join(root, "usr/lib/modules", kver)
-	if !IsDir(modDir) {
-		return "", "", false
+	info, err := os.Stat(modDir)
+	if err != nil {
+		if isMissingOrInvalidPathErr(err) {
+			return KernelInfo{}, nil
+		}
+		return KernelInfo{}, err
+	}
+	if !info.IsDir() {
+		return KernelInfo{}, nil
 	}
 	if raw, err := os.ReadFile(filepath.Join(modDir, "pkgbase")); err == nil {
 		if strings.TrimSpace(string(raw)) != pkgbase {
-			return "", "", false
+			return KernelInfo{}, nil
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return "", "", false
+		return KernelInfo{}, err
 	}
-	return pkgbase, kver, true
+	return KernelInfo{Pkgbase: pkgbase, Kver: kver}, nil
 }
 
 // effectiveKernels returns RootKernels(root) plus any active restored_kernel pin
@@ -648,10 +649,16 @@ func (s *Syncer) effectiveKernels(root string) ([]KernelInfo, bool, error) {
 	if err != nil {
 		return nil, incomplete, err
 	}
-	if pkgbase, kver, ok := s.restoredPin(root); ok {
-		if !slices.ContainsFunc(kernels, func(k KernelInfo) bool { return k.Pkgbase == pkgbase }) {
-			kernels = append(kernels, KernelInfo{Pkgbase: pkgbase, Kver: kver})
-		}
+	pin, err := s.stateGet("restored_kernel")
+	if err != nil {
+		return nil, incomplete, err
+	}
+	restored, err := s.restoredPin(root, pin)
+	if err != nil {
+		return nil, incomplete, err
+	}
+	if restored.Pkgbase != "" && !slices.ContainsFunc(kernels, func(k KernelInfo) bool { return k.Pkgbase == restored.Pkgbase }) {
+		kernels = append(kernels, restored)
 	}
 	return kernels, incomplete, nil
 }
@@ -681,7 +688,7 @@ func (s *Syncer) pruneCurrent(root string) error {
 		}
 		validLinks = append(validLinks, e.Name())
 	}
-	rootKernels, incomplete, err := s.RootKernels(root)
+	kernels, incomplete, err := s.RootKernels(root)
 	if err != nil {
 		return err
 	}
@@ -691,14 +698,21 @@ func (s *Syncer) pruneCurrent(root string) error {
 	}
 	// Ownership of modules.builtin alone does not put a kernel with a
 	// missing pkgbase in the inventory. Keep the pin until both agree.
-	kernels := rootKernels
-	if pin, err := s.stateGet("restored_kernel"); err == nil && pin != "" {
-		pinPkg, pinKver, ok := s.restoredPin(root)
-		listed := slices.Contains(rootKernels, KernelInfo{Pkgbase: pinPkg, Kver: pinKver})
-		if !ok || (listed && s.isModulesDirOwned(root, filepath.Join(root, "usr/lib/modules", pinKver))) {
-			_ = s.stateSet("restored_kernel", "")
-		} else if !slices.ContainsFunc(rootKernels, func(k KernelInfo) bool { return k.Pkgbase == pinPkg }) {
-			kernels = append(slices.Clone(rootKernels), KernelInfo{Pkgbase: pinPkg, Kver: pinKver})
+	pin, err := s.stateGet("restored_kernel")
+	if err != nil {
+		return err
+	}
+	if pin != "" {
+		restored, err := s.restoredPin(root, pin)
+		if err != nil {
+			return err
+		}
+		if restored.Pkgbase == "" || (slices.Contains(kernels, restored) && s.isModulesDirOwned(root, filepath.Join(root, "usr/lib/modules", restored.Kver))) {
+			if err := s.stateSet("restored_kernel", ""); err != nil {
+				return err
+			}
+		} else if !slices.ContainsFunc(kernels, func(k KernelInfo) bool { return k.Pkgbase == restored.Pkgbase }) {
+			kernels = append(kernels, restored)
 		}
 	}
 	if len(kernels) == 0 {

@@ -2083,8 +2083,21 @@ func TestRestoreCommitUnownedRestoredKernelAndStaleOtherPrune(t *testing.T) {
 		if s.currentImage("linux-omarchy") != "restored" {
 			t.Fatal("lost the restored kernel without pkgbase")
 		}
+		pkgFile := filepath.Join(commitRoot, "usr/lib/modules/7.1/pkgbase")
+		if err := os.Mkdir(pkgFile, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.pruneCurrent(commitRoot); err == nil {
+			t.Error("prune ignored a pkgbase read error")
+		}
+		if pin, _ := s.stateGet("restored_kernel"); pin != "linux-omarchy 7.1" || s.currentImage("linux-omarchy") != "restored" {
+			t.Fatal("pkgbase read error lost the pin or current image")
+		}
+		if err := os.Remove(pkgFile); err != nil {
+			t.Fatal(err)
+		}
 		ownedRestored = false
-		if err := os.WriteFile(filepath.Join(commitRoot, "usr/lib/modules/7.1/pkgbase"), []byte("linux-omarchy\n"), 0o644); err != nil {
+		if err := os.WriteFile(pkgFile, []byte("linux-omarchy\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 
