@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Flowtunes</title>
+  <path fill="#51223d" stroke="#51223d" stroke-width=".06" d="M18 4h1v1h-1zM13 5h2v1h-2zM17 5h1v1h-1zM19 5h1v21h-1zM9 6h1v1h-1zM12 6h1v19h-1zM15 6h2v3h-2zM8 7h1v17h-1zM10 7h1v17h-1zM22 7h1v1h-1zM21 8h1v15h-1zM23 8h1v15h-1zM11 9h1v1h-1zM20 9h1v1h-1zM6 10h2v1h-2zM5 11h1v2h-1zM24 11h2v1h-2zM4 12h1v1h-1zM26 12h1v2h-1zM3 13h1v5h-1zM27 13h1v1h-1zM28 14h1v4h-1zM4 18h2v1h-2zM26 18h2v1h-2zM5 19h1v1h-1zM24 19h2v1h-2zM6 20h1v1h-1zM7 21h1v1h-1zM20 21h1v1h-1zM11 22h1v1h-1zM15 22h2v3h-2zM22 23h1v1h-1zM9 24h1v1h-1zM13 25h2v1h-2zM16 25h1v1h-1zM17 26h2v1h-2z"/>
+  <path fill="#993f72" stroke="#993f72" stroke-width=".06" d="M18 5h1v21h-1zM14 6h1v3h-1zM22 8h1v15h-1zM20 10h1v11h-1zM25 12h1v2h-1zM27 14h1v4h-1zM26 17h1v1h-1zM24 18h2v1h-2zM15 21h2v1h-2zM14 22h1v3h-1zM13 24h1v1h-1zM17 25h1v1h-1z"/>
+  <path fill="#e2a1c6" stroke="#e2a1c6" stroke-width=".06" d="M13 6h1v18h-1zM17 6h1v3h-1zM15 9h2v1h-2zM24 12h1v6h-1zM26 14h1v1h-1zM17 22h1v3h-1z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M20 6h1v3h-1zM11 8h1v1h-1zM24 9h1v2h-1zM29 15h1v4h-1zM28 18h1v2h-1zM26 19h2v1h-2zM24 20h3v1h-3zM24 21h1v3h-1zM20 22h1v5h-1zM11 23h1v2h-1zM23 23h1v2h-1zM10 24h1v2h-1zM15 25h1v2h-1zM14 26h1v1h-1zM19 26h1v2h-1zM18 27h1v1h-1z"/>
+  <path fill="#44aadd" stroke="#44aadd" stroke-width=".06" d="M9 7h1v17h-1zM11 10h1v12h-1zM6 11h2v9h-2zM4 13h2v5h-2zM7 20h1v1h-1z"/>
+  <path fill="#cc5599" stroke="#cc5599" stroke-width=".06" d="M14 9h1v13h-1zM17 9h1v13h-1zM15 10h2v11h-2zM25 14h1v4h-1zM26 15h1v2h-1z"/>
+</svg>
