@@ -52,7 +52,7 @@ url=$target
 file=${target%%#*}
 if [[ -f $file ]]; then
   # Encode the filename before appending the page's fragment.
-  url=$(/usr/bin/python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().as_uri())' "$file") || exit 1
+  url=$(/usr/bin/python3 -I -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().as_uri())' "$file") || exit 1
   url+="${target:${#file}}"
 fi
 if [[ -n $theme ]]; then
