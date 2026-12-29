@@ -59,9 +59,17 @@ elif [[ $browser != "firefox" && $browser != "zen" && $browser != "ladybird" ]] 
   fi
 fi
 
+previous_browser=$(omarchy-cmd-default-browser)
+
 # xdg-settings checks what it set by reading the handler back, which the
 # desktop-specific list would answer with omarchy-browser.desktop, so it must
 # only see mimeapps.list, where the browser itself is kept.
 env -u BROWSER XDG_CURRENT_DESKTOP= xdg-settings set default-web-browser "$desktop_id" || exit 1
 
 omarchy-notification-send -u low -g $glyph "$(omarchy-i18n default.browserSet "$name")"
+
+# The browser kept running hidden is still the old default. While a browser has
+# windows open it stays, and the new one takes its place at the next login.
+if [[ $previous_browser != "$desktop_id" ]]; then
+  omarchy-restart-browser --quiet || true
+fi

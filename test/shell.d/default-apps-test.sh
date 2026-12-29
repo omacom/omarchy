@@ -165,6 +165,8 @@ SH
 # The real browser installer below calls the platform's post-install hook; on a
 # Mac with the platform package installed that would run, so answer it here.
 printf '#!/bin/bash\nexit 0\n' >"$mock_bin/omarchy-lifecycle-dispatch"
+browser_restarts="$test_tmp/browser-restarts"
+printf '#!/bin/bash\necho "$*" >>"%s"\n' "$browser_restarts" >"$mock_bin/omarchy-restart-browser"
 chmod +x "$mock_bin"/*
 
 export HOME="$test_home"
@@ -403,6 +405,15 @@ grep -Fxq 'omarchy-install-browser-extensions:chromium' "$setup_log" ||
 omarchy-default-browser chrome
 [[ ! -s $terminal_log && ! -s $setup_log ]] || fail "an installed browser with current extensions is selected immediately"
 pass "picking a Chromium-based browser repairs its bundled extensions when they are stale"
+
+: >"$browser_restarts"
+omarchy-default-browser chrome
+[[ ! -s $browser_restarts ]] || fail "picking the current default browser leaves the hidden one running"
+omarchy-default-browser chromium
+[[ $(<"$browser_restarts") == "--quiet" ]] ||
+  fail "a new default browser replaces the hidden one, unless windows are open" "$(<"$browser_restarts")"
+omarchy-default-browser chrome
+pass "a new default browser replaces the one running hidden"
 
 # Picking an editor points every text type at the editor handler in the
 # user's mimeapps.list, replacing what was there and keeping everything else.
