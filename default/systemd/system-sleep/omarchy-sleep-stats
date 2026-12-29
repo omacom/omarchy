@@ -224,13 +224,6 @@ if [[ $action == "post" ]]; then
     ac_plugged=1
   fi
 
-  # Compute S0ix residency only for s2idle suspends, rejecting 32-bit PMC counter
-  # wrap outliers. On Intel PMC, last_hw_sleep and slp_s0_residency_usec come
-  # from a 32-bit microsecond register that wraps every 2^32 us (~71.6 min), so
-  # on sleeps long enough that adding one counter period fits within wall time,
-  # a nonzero reading below 2^32 us may have wrapped modulo 2^32 and would
-  # report a bogus low percentage. Fall through to the 64-bit cpuidle LPI
-  # residency counter in that case.
   s0ix_pct=""
   if [[ $pre_mode == "s2idle" ]]; then
     u32_us=4294967296
@@ -244,6 +237,21 @@ if [[ $action == "post" ]]; then
       lpi_valid=1
     fi
 
+    # Older Intel PMC drivers truncate last_hw_sleep to 32 bits after converting
+    # ticks to us. On a 122 us counter only one wrap count in 61 fits the tick.
+    if (( wall_us >= u32_us && wall_us < 61 * u32_us && (!lpi_valid || lpi_delta <= u32_us) &&
+          last_hw_sleep_us > 0 && last_hw_sleep_us < u32_us && last_hw_sleep_us % 122 != 0 )) &&
+      max_hw_sleep_us=$(read_int "$suspend_stats_path/max_hw_sleep") &&
+      (( max_hw_sleep_us == (u32_us - 1) * 122 )); then
+      for (( restored = last_hw_sleep_us + u32_us; restored <= wall_us; restored += u32_us )); do
+        if (( restored % 122 == 0 )); then
+          last_hw_sleep_us=$restored
+          break
+        fi
+      done
+    fi
+
+    # Fall back to LPI when it confirms a possible wrap.
     hw_us=""
     for candidate in "${last_hw_sleep_us:-}" "$pmc_delta"; do
       [[ $candidate =~ ^[0-9]+$ ]] || continue

@@ -379,18 +379,33 @@ wrap_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$h
 # to LPI instead of reporting the wrapped remainder.
 wrap32_dir=$(mktemp -d)
 mkdir -p "$wrap32_dir/sleep-run" "$wrap32_dir/sleep-state"
+wrap_env=("${sleep_env[@]}" OMARCHY_SLEEP_RUN_DIR="$wrap32_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$wrap32_dir/sleep-state")
 printf '1000.00 0.00\n' >"$hwdb_dir/uptime"
 printf '100000000\n' >"$hwdb_dir/cpuidle/low_power_idle_system_residency_us"
 printf '4800000\n' >"$hwdb_dir/power/BAT1/charge_now"
-env "${sleep_env[@]}" OMARCHY_SLEEP_RUN_DIR="$wrap32_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$wrap32_dir/sleep-state" \
-  "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+env "${wrap_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
 printf '30549.00 0.00\n' >"$hwdb_dir/uptime"
 printf '4680000\n' >"$hwdb_dir/power/BAT1/charge_now"
 printf '3759352432\n' >"$hwdb_dir/suspend_stats/last_hw_sleep"
 printf '29629000000\n' >"$hwdb_dir/cpuidle/low_power_idle_system_residency_us"
-env "${sleep_env[@]}" OMARCHY_SLEEP_RUN_DIR="$wrap32_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$wrap32_dir/sleep-state" \
-  "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+env "${wrap_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
 grep -Fx $'s0ix_pct\t100' "$wrap32_dir/sleep-run/last-sleep" >/dev/null || fail "32-bit wrapped last_hw_sleep on >71.6m sleep falls back to 64-bit LPI" "$(cat "$wrap32_dir/sleep-run/last-sleep")"
+
+# With LPI stalled, distinguish five wraps on a 122 us Intel PMC from real shallow sleep.
+printf '523986009990\n' >"$hwdb_dir/suspend_stats/max_hw_sleep"
+while read -r counter expected; do
+  printf '1000.00 0.00\n' >"$hwdb_dir/uptime"
+  env "${wrap_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+  printf '25375.00 0.00\n' >"$hwdb_dir/uptime"
+  printf '%s\n' "$counter" >"$hwdb_dir/suspend_stats/last_hw_sleep"
+  env "${wrap_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+  grep -Fx $'s0ix_pct\t'"$expected" "$wrap32_dir/sleep-run/last-sleep" >/dev/null ||
+    fail "last_hw_sleep=$counter gives $expected% S0ix without LPI" "$(cat "$wrap32_dir/sleep-run/last-sleep")"
+done <<'CASES'
+2881801182 100
+2928000000 12
+CASES
+rm "$hwdb_dir/suspend_stats/max_hw_sleep"
 rm -rf "$wrap32_dir"
 
 # AC-plugged sleep is not reported as battery drain when no qualifying battery
