@@ -298,3 +298,24 @@ assert(left == 435 and right == 435, "moving it back off recenters the panel")
 assert(handlers["window.close"] == nil, "window.close counts the window on its way out")
 LUA
 pass "the console is a centered panel until a second app joins it"
+
+qconsole_file="$test_tmp/.config/omarchy/defaults/qconsole"
+reject_qconsole_args() {
+  local status=0
+  HOME="$test_tmp" "$ROOT/bin/omarchy-default-qconsole" "$@" >"$test_tmp/out" 2>"$test_tmp/err" || status=$?
+  (( status == 1 )) || fail "omarchy-default-qconsole rejects ($*) with exit 1" "status $status"
+  [[ ! -s $test_tmp/out && $(<"$test_tmp/err") == "Usage: omarchy-default-qconsole [agent|terminal]" ]] ||
+    fail "omarchy-default-qconsole prints usage to stderr for ($*)" "$(cat "$test_tmp/err")"
+}
+
+HOME="$test_tmp" "$ROOT/bin/omarchy-default-qconsole" terminal || fail "omarchy-default-qconsole sets terminal"
+reject_qconsole_args agent bogus
+[[ $(<"$qconsole_file") == "terminal" ]] || fail "omarchy-default-qconsole leaves terminal unchanged on extra argument"
+
+HOME="$test_tmp" "$ROOT/bin/omarchy-default-qconsole" agent || fail "omarchy-default-qconsole sets agent"
+reject_qconsole_args terminal bogus
+reject_qconsole_args "" extra
+reject_qconsole_args ""
+[[ $(<"$qconsole_file") == "agent" ]] || fail "omarchy-default-qconsole leaves agent unchanged on invalid arguments"
+
+pass "omarchy-default-qconsole rejects surplus and empty arguments"

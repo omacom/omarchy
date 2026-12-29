@@ -6,11 +6,11 @@
 
 qconsole_file="$HOME/.config/omarchy/defaults/qconsole"
 
-case "${1:-}" in
-"")
+case "$#:${1:-}" in
+0:)
   cat "$qconsole_file" 2>/dev/null || echo "terminal"
   ;;
-agent | terminal)
+1:agent | 1:terminal)
   mkdir -p "${qconsole_file%/*}"
   echo "$1" >"$qconsole_file"
   ;;
