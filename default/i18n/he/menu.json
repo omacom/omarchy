@@ -1434,7 +1434,7 @@
     "label": "כיבוי סוכן gcr"
   },
   "appearance.voice-effect": {
-    "label": "אפקט Omavoice"
+    "label": "אפקט Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "סרטים הרמוניים"
@@ -1443,7 +1443,7 @@
     "label": "הילת ליקוי"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "קול ברירת מחדל"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "פתיחת הדיסק רק במחשב הזה, באמצעות שבב האבטחה TPM"
   },
   "setup.default.voice-brain": {
-    "label": "מוח Omavoice"
+    "label": "מוח Omi"
   },
   "setup.default.voice.install": {
     "label": "התקנה"
@@ -1721,5 +1721,14 @@
   },
   "appearance.sounds.startup.off": {
     "label": "כבוי"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "עוד"
   }
 }

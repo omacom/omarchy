@@ -1434,7 +1434,7 @@
     "label": "Stäng av gcr-agenten"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice-effekt"
+    "label": "Omi-effekt"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniska band"
@@ -1443,7 +1443,7 @@
     "label": "Förmörkelsehalo"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Standardröst"
   },
   "setup.default.voice.woman": {
@@ -1460,7 +1460,7 @@
     "description": "Se till att disken bara öppnas i den här datorn via dess TPM-säkerhetschip"
   },
   "setup.default.voice-brain": {
-    "label": "Omavoice-hjärna"
+    "label": "Omi-hjärna"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-justering",
@@ -1721,5 +1721,14 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Av"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Mer"
   }
 }
