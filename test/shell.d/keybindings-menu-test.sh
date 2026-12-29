@@ -38,6 +38,7 @@ stub_hyprctl() {
     cat
     echo 'BINDS'
     echo '  ;;'
+    echo '  dispatch) echo "$2" >"$HOME/dispatched" ;;'
     echo '  devices) echo "active keymap: English (US)" ;;'
     echo '  -j) [[ $2 == getoption ]] && cat "'"$stub_bin"'/option-${3#input:}" 2>/dev/null ;;'
     echo 'esac'
@@ -140,6 +141,19 @@ rendered=$(keybindings)
    $(grep -n '→ Reveal active window on top$' <<<"$rendered" | cut -d: -f1) )) ||
   fail "a shared chord does not change where its entry ranks" "$rendered"
 pass "a shared chord does not change where its entry ranks"
+
+# Without a description the command itself becomes part of the selectable row.
+stub_hyprctl <<BINDS
+$(exec_bind 64 "SUPER + T" "" 'printf test\n')
+BINDS
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/omarchy-shell"
+printf '#!/bin/bash\ngrep -F "printf test"\n' >"$stub_bin/omarchy-menu-select"
+chmod +x "$stub_bin/omarchy-shell" "$stub_bin/omarchy-menu-select"
+env -i PATH="$stub_bin:$ROOT/bin:$PATH" HOME="$home" OMARCHY_PATH="$ROOT" bash "$menu" ||
+  fail "the fallback picker dispatches a row containing a literal backslash"
+[[ $(<"$home/dispatched") == 'hl.dsp.exec_cmd("printf test\\n")' ]] ||
+  fail "the fallback picker keeps the command's backslash" "$(<"$home/dispatched")"
+pass "the fallback picker matches backslashes literally"
 
 # The same key written as a keycode arrives by the other road: Hyprland reports
 # the code and the keymap resolves it, after the rename above has run.
