@@ -181,16 +181,50 @@ trust_claude_dir() {
 }
 
 activate_unit() {
-  local existed=$1
-  if ! systemctl --user daemon-reload ||
-    ! systemctl --user enable "$unit" ||
-    ! systemctl --user restart "$unit"; then
-    if [[ $existed == "false" ]]; then
-      rm -f "$unit_dir/$unit" "$unit_dir/default.target.wants/$unit"
-      systemctl --user daemon-reload 2>/dev/null || true
-    fi
+  local file="$unit_dir/$unit" stage active=false enabled=false
+  if [[ $agent == "agy" ]]; then
+    file="$unit_dir/$unit.d/10-omarchy-env.conf"
+  fi
+
+  mkdir -p "${file%/*}" || return 1
+  stage=$(mktemp -d "$unit_dir/.ai-service.XXXXXX") || return 1
+  if [[ -f $file || -L $file ]] && ! cp -a "$file" "$stage/previous"; then
+    rm -rf "$stage"
     return 1
   fi
+  [[ -L $unit_dir/default.target.wants/$unit ]] && enabled=true
+  [[ $(systemctl --user is-active "$unit" 2>/dev/null || true) == "active" ]] && active=true
+
+  if ! cat >"$stage/new" || ! mv -fT "$stage/new" "$file"; then
+    rm -rf "$stage"
+    return 1
+  fi
+
+  if systemctl --user daemon-reload && { [[ $agent == "agy" ]] || systemctl --user enable "$unit"; }; then
+    # Only an unmanaged daemon needs stopping before systemd takes the socket.
+    if [[ $agent == "codex" && $active == "false" ]]; then
+      env -u CODEX_HOME "$cli_bin" app-server daemon stop >/dev/null 2>&1 || true
+    fi
+    if systemctl --user restart "$unit"; then
+      rm -rf "$stage"
+      return 0
+    fi
+  fi
+
+  if [[ -e $stage/previous || -L $stage/previous ]]; then
+    mv -fT "$stage/previous" "$file" || return 1
+  else
+    rm -f "$file"
+  fi
+  rmdir "$stage"
+  if [[ $agent != "agy" && $enabled == "false" ]]; then
+    rm -f "$unit_dir/default.target.wants/$unit"
+  fi
+  systemctl --user daemon-reload 2>/dev/null || true
+  if [[ $active == "true" ]]; then
+    systemctl --user start "$unit" || true
+  fi
+  return 1
 }
 
 install_claude_service() {
@@ -198,11 +232,8 @@ install_claude_service() {
   local work_dir=$2
   local unit_work_dir=${work_dir//%/%%}
   local unit_bin=${bin//%/%%}
-  local existed=false
-  [[ -f $unit_dir/$unit ]] && existed=true
 
-  mkdir -p "$unit_dir"
-  cat >"$unit_dir/$unit" <<UNIT
+  activate_unit <<UNIT
 [Unit]
 Description=Claude Code Remote Control
 After=network-online.target
@@ -220,22 +251,13 @@ RestartSec=10
 [Install]
 WantedBy=default.target
 UNIT
-
-  activate_unit "$existed"
 }
 
 install_codex_service() {
   local bin=$1
   local unit_bin=${bin//%/%%}
-  local existed=false
-  [[ -f $unit_dir/$unit ]] && existed=true
 
-  # Stop any pre-existing daemon started outside systemd so the user service
-  # owns the control socket cleanly.
-  env -u CODEX_HOME "$bin" app-server daemon stop >/dev/null 2>&1 || true
-
-  mkdir -p "$unit_dir"
-  cat >"$unit_dir/$unit" <<UNIT
+  activate_unit <<UNIT
 [Unit]
 Description=Codex App Server Daemon
 After=network-online.target
@@ -252,8 +274,6 @@ ExecStop=-"$unit_bin" app-server daemon stop
 [Install]
 WantedBy=default.target
 UNIT
-
-  activate_unit "$existed"
 }
 
 install_agy_service() {
@@ -267,13 +287,14 @@ install_agy_service() {
   "$bin" remote-control start --name "$host"
 
   local dropin_dir="$unit_dir/$unit.d"
-  if ! mkdir -p "$dropin_dir" ||
-    ! printf '[Service]\nEnvironmentFile=-%%E/omarchy/agent-service.env\n' >"$dropin_dir/10-omarchy-env.conf" ||
-    ! systemctl --user daemon-reload ||
-    ! systemctl --user restart "$unit"; then
+  if ! activate_unit <<'UNIT'
+[Service]
+EnvironmentFile=-%E/omarchy/agent-service.env
+UNIT
+  then
     if [[ $existed == "false" ]]; then
       "$bin" remote-control stop >/dev/null 2>&1 || true
-      rm -f "$dropin_dir/10-omarchy-env.conf" "$unit_dir/$unit" "$unit_dir/default.target.wants/$unit"
+      rm -f "$unit_dir/$unit" "$unit_dir/default.target.wants/$unit"
       rmdir "$dropin_dir" 2>/dev/null || true
       systemctl --user daemon-reload 2>/dev/null || true
     fi

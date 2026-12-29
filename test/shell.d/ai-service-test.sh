@@ -275,6 +275,13 @@ grep -qxF "ExecStop=-\"$mock_bin/codex\" app-server daemon stop" "$unit_dir/omar
   fail "codex unit defines resilient ExecStop"
 pass "codex install reuses linger and writes app-server daemon unit"
 
+echo '# prior unit' >>"$unit_dir/omarchy-agent-codex.service"
+! OMARCHY_TEST_SYSTEMCTL_FAIL=1 run_cmd omarchy-install-ai-service codex >/dev/null 2>&1 ||
+  fail "failed Codex reinstall must report failure"
+grep -qxF '# prior unit' "$unit_dir/omarchy-agent-codex.service" ||
+  fail "failed reinstall must restore the prior Codex unit"
+pass "failed reinstall preserves the existing service"
+
 # Failed Antigravity activation rolls back the new registration and drop-in.
 : >"$log_file"
 ! OMARCHY_TEST_SYSTEMCTL_FAIL=1 run_cmd omarchy-install-ai-service agy >/dev/null 2>&1 ||
