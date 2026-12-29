@@ -48,6 +48,7 @@ source = source.replace('  id: root', `  id: root
   readonly property Item testKeys: panel.loadedContent
   readonly property Item testMeta: panel.loadedContent ? panel.loadedContent.heroMeta : null
   readonly property Item testTitle: panel.loadedContent ? panel.loadedContent.testTitle : null
+  property alias testScan: scanProc
   property alias testPoll: connectivityPoll
   property alias testLimitedSettle: limitedSettle
   property alias testApPoll: activeApSignalPoll
@@ -116,13 +117,11 @@ done <"$stage/nmcli.log"
 pass "network keeps Wi-Fi through OWE transition scan churn, reads the in-use access point, and discards stale reads"
 
 stage_panel scan-state
-# A scan takes about a second, like NetworkManager's. Never touches the host's
-# NetworkManager.
 cat >"$stage/bin/nmcli" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >> "$NETWORK_TEST_NMCLI_LOG"
 if [[ $* == *"--rescan yes"* ]]; then
-  exec sleep 1
+  read -r -t 10 result && [[ $result == "done" ]]
 fi
 SH
 chmod +x "$stage/bin/nmcli"

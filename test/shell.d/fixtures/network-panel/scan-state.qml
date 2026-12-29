@@ -5,10 +5,8 @@ import qs.Commons as Commons
 import "mocks"
 import "network" as Network
 
-// Opens the panel against a stubbed nmcli whose `--rescan yes` takes about a
-// second, like a real dual-band scan, and checks the "scanning" header shows
-// for exactly that long, then clears, and that reopening right after a
-// finished scan does not scan again.
+// Hold the scan until the panel has handled the access point update.
+// The second scan stays pending until the speed test closes the panel.
 ShellRoot {
   id: test
   property bool failed: false
@@ -68,6 +66,7 @@ ShellRoot {
     interval: 250
     running: true
     onTriggered: {
+      panel.testScan.stdinEnabled = true
       panel.testEnsureContent()
       test.check(!panel.scanning && !test.headerShown(), "no scan header before the panel opens")
       panel.open()
@@ -81,20 +80,12 @@ ShellRoot {
     check(panel.scanning, "opening the panel starts a NetworkManager scan")
     check(headerShown(), "the scanning header shows while the scan is pending")
     check(panel.lastScanAt === 0, "a pending scan has not finished")
-    midCheck.start()
-  }
-
-  // Still inside the stub's one-second scan: a row update must not clear it.
-  Timer {
-    id: midCheck
-    interval: 400
-    onTriggered: {
-      NetworkMock.wifi.networks = { values: [NetworkMock.network] }
-      Qt.callLater(function() {
-        test.check(panel.scanning && test.headerShown(), "an access point update does not end the scan state")
-      })
+    NetworkMock.wifi.networks = { values: [NetworkMock.network] }
+    Qt.callLater(function() {
+      test.check(panel.scanning && test.headerShown(), "an access point update does not end the scan state")
+      panel.testScan.write("done\n")
       afterScan.start()
-    }
+    })
   }
 
   Timer {
