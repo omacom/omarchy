@@ -249,11 +249,11 @@ func whatChanged(on, focusedBefore *window, before []*window) (*changed, error) 
 	}
 	// Moved is where focus is on a window that is neither the one acted on nor the one focused before.
 	moved := now != nil && (still == nil || now != still) && (focusedBefore == nil || now.Address != focusedBefore.Address) && (onlyPid == 0 || now.Pid == onlyPid)
-	if on != nil && on.Workspace == agentWorkspace {
+	if on != nil && (on.Workspace == agentWorkspace || !moved && now != still) {
 		// The person keeps working meanwhile, so where their focus went says nothing about the action: follow only a dialog of
-		// the app's that opened on the agent's workspace.
+		// the app's that opened on the same workspace.
 		opened := slices.IndexFunc(all, func(w *window) bool {
-			return w.Workspace == agentWorkspace && before != nil && at(before, w.Address) == nil && w.Pid == on.Pid && w.Floating
+			return w.Workspace == on.Workspace && before != nil && at(before, w.Address) == nil && w.Pid == on.Pid && w.Floating
 		})
 		if moved = opened >= 0; moved {
 			now = all[opened]
