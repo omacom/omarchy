@@ -73,16 +73,21 @@ jq -e '
 ' "$MANIFEST" >/dev/null 2>&1 \
   || fail "'barWidget.defaultSection' must be left, centerBegin, center, centerEnd, tray, or right"
 
-# Read each entry point as a JSON-encoded string (one per line), then decode it,
-# so a value that itself contains a newline stays one literal path instead of
-# being split into fragments that each pass the checks.
+# Check JSON before decoding it. jq -r stringifies non-strings and Bash command
+# substitution drops NULs and trailing newlines.
 while IFS= read -r ep_json; do
   [[ -n $ep_json ]] || continue
+  jq -e 'type == "string"' <<<"$ep_json" >/dev/null 2>&1 \
+    || fail "entry point must be a string: $ep_json"
+  jq -e 'contains("\n") | not' <<<"$ep_json" >/dev/null 2>&1 \
+    || fail "entry point may not contain a newline"
+  jq -e 'explode | all(.[]; . > 31)' <<<"$ep_json" >/dev/null 2>&1 \
+    || fail "entry point may not contain control characters: $ep_json"
   ep=$(jq -r '.' <<<"$ep_json")
   [[ -n $ep ]] || fail "entry point path is empty"
-  [[ $ep != *$'\n'* ]] || fail "entry point may not contain a newline"
   [[ $ep != /* ]] || fail "entry point must be a relative path: '$ep'"
   [[ $ep != *".."* ]] || fail "entry point may not contain '..': '$ep'"
+  [[ $ep != *\\* ]] || fail "entry point may not contain a backslash: '$ep'"
   [[ -f "$PLUGIN_DIR/$ep" ]] || fail "entry point file not found: '$ep'"
 done < <(jq -c '.entryPoints | to_entries[] | .value' "$MANIFEST")
 
