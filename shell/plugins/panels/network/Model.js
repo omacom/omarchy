@@ -425,26 +425,47 @@ function canForgetNetwork(network) {
   return !!(network && network.known && !network.connected)
 }
 
+function wifiCredentialValidationError(stderr, tr) {
+  var t = typeof tr === "function" ? tr : function(key, english) { return english }
+  switch (stderr) {
+    case "omarchy-network-wifi: passphrase cannot be empty":
+      return t("network.passphraseRequired", "Passphrase required")
+    case "omarchy-network-wifi: passphrase cannot contain newlines":
+      return t("network.passwordLineBreaks", "Password cannot contain line breaks")
+    case "omarchy-network-wifi: Wi-Fi passphrase must be 8-63 characters (or 64 hex characters)":
+      return t("network.passphraseLength", "Use 8–63 characters or 64 hex digits")
+    default:
+      return ""
+  }
+}
+
 // Why a connect failed, from the CLI's stderr, NetworkManager's
-// ConnectionFailReason (-1 when it sent none) and whether the network uses
-// credentials. `reprompt` reopens the passphrase prompt; `rescan` asks for a
-// fresh scan because the network is gone.
-function connectFailure(stderr, reason, needsCredentials, reasons, tr) {
+// ConnectionFailReason (-1 when it sent none), whether the network uses
+// credentials, and whether it is enterprise. `reprompt` reopens the passphrase
+// prompt; `rescan` asks for a fresh scan because the network is gone.
+// On personal WPA3/SAE, a wrong saved passphrase can fail before association
+// and reach NetworkManager as WifiNetworkLost ("ssid-not-found") or
+// "The Wi-Fi network could not be found", so reprompt there too — enterprise
+// profiles are excluded so out-of-range failures do not prompt to create a new
+// PEAP profile.
+function connectFailure(stderr, reason, needsCredentials, reasons, tr, isEnterprise) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var r = reasons || {}
   var text = String(stderr || "").toLowerCase()
-  function result(kind, message) {
-    return { kind: kind, message: message, reprompt: kind === "password", rescan: kind === "range" }
+  function result(kind, message, reprompt) {
+    return { kind: kind, message: message, reprompt: !!reprompt, rescan: kind === "range" }
   }
   if (needsCredentials && (text.indexOf("secrets were required") >= 0 || reason === r.NoSecrets || reason === r.WifiAuthTimeout))
-    return result("password", t("network.wrongPassword", "Wrong password"))
-  if (text.indexOf("no network with ssid") >= 0 || reason === r.WifiNetworkLost)
-    return result("range", t("network.outOfRange", "Out of range"))
-  if (text.indexOf("timeout expired") >= 0)
-    return result("timeout", t("network.noResponse", "No response"))
+    return result("password", t("network.wrongPassword", "Wrong password"), true)
+  if (text.indexOf("no network with ssid") >= 0)
+    return result("range", t("network.outOfRange", "Out of range"), false)
+  if (text.indexOf("network could not be found") >= 0 || reason === r.WifiNetworkLost)
+    return result("range", t("network.outOfRange", "Out of range"), needsCredentials && !isEnterprise)
+  if (text.indexOf("timeout expired") >= 0 || text.indexOf("command timed out") >= 0)
+    return result("timeout", t("network.noResponse", "No response"), false)
   if (reason === r.WifiClientFailed || /rejected|refused/.test(text))
-    return result("refused", t("network.connectionRefused", "The network refused the connection"))
-  return result("generic", t("network.failedToConnect", "Failed to connect"))
+    return result("refused", t("network.connectionRefused", "The network refused the connection"), false)
+  return result("generic", t("network.failedToConnect", "Failed to connect"), false)
 }
 
 // A WPA passphrase is 8-63 characters; a shorter one is refused by the CLI
@@ -452,6 +473,18 @@ function connectFailure(stderr, reason, needsCredentials, reasons, tr) {
 function passphraseTooShort(passphrase, isEnterprise) {
   var length = String(passphrase || "").length
   return !isEnterprise && length > 0 && length < 8
+}
+
+// NetworkManager failures also fail rollcall, even with a working driver.
+function parseWifiRollcallMissing(raw) {
+  try {
+    var report = JSON.parse(raw)
+    return Array.isArray(report.checks) && report.checks.some(function(check) {
+      return check && check.id === "wifi" && check.result === "fail" && check.reason === "no-interface"
+    })
+  } catch (e) {
+    return false
+  }
 }
 
 if (typeof module !== "undefined") {
@@ -486,7 +519,9 @@ if (typeof module !== "undefined") {
     wifiSectionTitle: wifiSectionTitle,
     requiresCredentials: requiresCredentials,
     canForgetNetwork: canForgetNetwork,
+    wifiCredentialValidationError: wifiCredentialValidationError,
     connectFailure: connectFailure,
-    passphraseTooShort: passphraseTooShort
+    passphraseTooShort: passphraseTooShort,
+    parseWifiRollcallMissing: parseWifiRollcallMissing
   }
 }

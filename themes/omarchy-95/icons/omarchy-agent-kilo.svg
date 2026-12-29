@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Kilo</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M4 3h24v5h-24zM3 4h1v24h-1zM28 4h1v24h-1zM2 5h1v22h-1zM29 5h1v22h-1zM4 8h4v21h-4zM24 8h4v21h-4zM9 9h14v2h-14zM9 11h8v1h-8zM18 11h5v1h-5zM9 12h2v11h-2zM13 12h1v1h-1zM15 12h2v11h-2zM19 12h4v2h-4zM17 13h1v1h-1zM13 14h1v5h-1zM20 14h3v4h-3zM11 15h2v2h-2zM14 15h1v2h-1zM17 15h3v2h-3zM17 17h1v1h-1zM14 18h1v1h-1zM18 18h1v2h-1zM21 18h2v5h-2zM20 19h1v4h-1zM11 20h1v3h-1zM19 20h1v3h-1zM12 21h3v2h-3zM17 21h2v2h-2zM8 24h16v5h-16z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#ffff00" stroke="#ffff00" stroke-width=".06" d="M8 8h16v1h-16zM8 9h1v15h-1zM23 9h1v15h-1zM17 11h1v2h-1zM11 12h2v3h-2zM14 12h1v3h-1zM18 12h1v3h-1zM13 13h1v1h-1zM17 14h1v1h-1zM19 14h1v1h-1zM11 17h2v3h-2zM14 17h1v1h-1zM18 17h2v1h-2zM17 18h1v3h-1zM19 18h2v1h-2zM13 19h2v2h-2zM19 19h1v1h-1zM12 20h1v1h-1zM18 20h1v1h-1zM9 23h14v1h-14z"/>
+</svg>

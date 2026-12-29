@@ -1,7 +1,6 @@
 {
   "Activity": "गतिविधि",
   "Agent": "एजेंट",
-  "Agent dialogue": "एजेंट संवाद",
   "Agents": "एजेंट्स",
   "Amap": "Amap",
   "Apps": "ऐप्स",
@@ -112,6 +111,7 @@
   "Next workspace": "अगला वर्कस्पेस",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Omarchy मेनू",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "सूचना इतिहास खोलें",
   "Passwords": "पासवर्ड",

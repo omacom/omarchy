@@ -91,12 +91,12 @@ ShellRoot {
       // Reveal the text: a masked field with text trips an existing
       // font.letterSpacing binding-loop warning in Ui/TextField.qml, which
       // run_panel treats as a failure.
-      findDescendant(cafeRow(), function(item) { return item.revealed !== undefined && item.open !== undefined }).revealed = true
+      panel.passwordRevealed = true
       panel.passwordText = "abc"
     },
     function() {
       check(field() && field().visible, "the passphrase field shows while the prompt is open")
-      check(caption() && caption().text === "Use at least 8 characters", "a passphrase under 8 characters gets the length hint")
+      check(caption() && caption().text === Commons.I18n.t("network.passphraseTooShort"), "a passphrase under 8 characters gets the length hint")
       check(submit() && !submit().enabled, "a passphrase under 8 characters cannot be submitted")
       cafeRow().submitCredentials()
       check(panel.actionKind === "", "submitting a short passphrase does not start a connect")
@@ -110,24 +110,31 @@ ShellRoot {
       panel.failNetworkAction(cafe, -1, "Error: Timeout expired (28 seconds)")
     },
     function() {
-      check(panel.passwordSsid === "Cafe" && panel.failureReason === "No response", "a CLI timeout is reported as no response")
+      check(panel.passwordSsid === "Cafe" && panel.failureReason === Commons.I18n.t("network.noResponse"), "a CLI timeout is reported as no response")
       check(field() && field().visible && field().text === "hunter22", "a failed connect keeps the typed passphrase in a visible field")
-      check(caption() && caption().text === "No response", "the reason shows under the field")
+      check(caption() && caption().text === Commons.I18n.t("network.noResponse"), "the reason shows under the field")
       check(field() && field().selectedText === "hunter22", "the typed passphrase is selected after a failure")
     },
     function() {
-      check(panel.failureReason === "No response", "the failure is not wiped on a timer")
+      check(panel.failureReason === Commons.I18n.t("network.noResponse"), "the failure is not wiped on a timer")
       field().textEdited()
     },
     function() {
       check(panel.failureReason === "" && caption().text === "", "the next keystroke clears the reason")
       check(field().visible && field().text === "hunter22", "the field stays editable after the reason clears")
-      panel.connectWithPassphrase("Cafe", "hunter22")
-      cafe.connectionFailed(ConnectionFailReason.WifiAuthTimeout)
+      // Mark the network known first so the next step can drop it back out of
+      // known networks on failure and rebuild the delegate already in the failed state.
+      cafe.known = true
     },
     function() {
-      check(panel.passwordSsid === "Cafe" && caption().text === "Wrong password", "an authentication timeout on a secured network reads as a wrong password")
+      panel.connectWithPassphrase("Cafe", "hunter22")
+      cafe.connectionFailed(ConnectionFailReason.WifiAuthTimeout)
+      cafe.known = false
+    },
+    function() {
+      check(panel.passwordSsid === "Cafe" && caption().text === Commons.I18n.t("network.wrongPassword"), "an authentication timeout on a secured network reads as a wrong password")
       check(field().visible, "the field stays for another try after a wrong password")
+      check(field().selectedText === "hunter22", "a rebuilt failed row still selects the typed passphrase")
       if (!test.failed) console.log("RESULT pass")
       Qt.quit()
     }
