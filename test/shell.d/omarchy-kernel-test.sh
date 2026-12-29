@@ -143,6 +143,27 @@ grep -Fq "linux-lts is not an installed kernel" "$scratch/output" || fail "the r
 [[ ! -s $CALL_LOG ]] || fail "a refused kernel never escalates" "$(<"$CALL_LOG")"
 pass "set only accepts installed kernels"
 
+usage="Usage: omarchy-kernel [get|list|set <kernel>]"
+for bad in "bogus" "get bogus" "list bogus" "set" "set linux-omarchy bogus" "help bogus" "--help bogus"; do
+  read -r -a args <<<"$bad"
+  status=0
+  "$command" "${args[@]}" >"$scratch/out" 2>"$scratch/err" || status=$?
+  (( status == 1 )) && [[ ! -s $scratch/out && $(<"$scratch/err") == "$usage" ]] ||
+    fail "omarchy-kernel $bad prints usage on stderr and exits 1"
+done
+status=0
+"$command" "" >"$scratch/out" 2>"$scratch/err" || status=$?
+(( status == 1 )) && [[ ! -s $scratch/out && $(<"$scratch/err") == "$usage" ]] ||
+  fail "omarchy-kernel empty arg prints usage on stderr and exits 1"
+for flag in -h --help help; do
+  status=0
+  "$command" "$flag" >"$scratch/out" 2>"$scratch/err" || status=$?
+  (( status == 0 )) && [[ $(<"$scratch/out") == "$usage" && ! -s $scratch/err ]] ||
+    fail "omarchy-kernel $flag prints usage on stdout and exits 0"
+done
+[[ ! -s $CALL_LOG ]] || fail "rejected kernel arguments never escalate" "$(<"$CALL_LOG")"
+pass "omarchy-kernel prints help on stdout and rejects unexpected arguments on stderr"
+
 reset_fixture
 "$command" set linux-omarchy < /dev/null
 [[ $(grep -c '^pkexec ' "$CALL_LOG") == "1" ]] || fail "the menu path escalates through pkexec once" "$(<"$CALL_LOG")"

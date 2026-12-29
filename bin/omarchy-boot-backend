@@ -9,6 +9,12 @@
 # boot images have to be kept current: both while a switch is on trial, when
 # the firmware still starts Limine but systemd-boot is staged next to it.
 
+case "$#:${1:-}" in
+  0: | 1:--managed) ;;
+  1:-h | 1:--help) echo "Usage: omarchy-boot-backend [--managed]"; exit 0 ;;
+  *) echo "Usage: omarchy-boot-backend [--managed]" >&2; exit 2 ;;
+esac
+
 state=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}/state
 phase=$(sed -n 's/^phase=//p' "$state" 2>/dev/null | tail -1)
 limine_gate=${OMARCHY_LIMINE_GATE:-/var/lib/omarchy/limine.enabled}

@@ -136,3 +136,19 @@ grep -qF 'omarchy-snapshot create || (($? == 127))' "$ROOT/bin/omarchy-upgrade-t
 grep -qF 'Continuing the upgrade without a snapshot' "$ROOT/bin/omarchy-upgrade-to-quattro" ||
   fail "upgrade continues past a failed snapshot instead of aborting"
 pass "upgrade to quattro survives a failed snapshot without passing it off"
+
+usage="Usage: omarchy-snapshot <create|list|boot NUMBER|restore [NUMBER|backup|--cancel]>"
+for bad in "bogus" "create bogus" "list bogus" "boot" "boot 12 bogus" "restore 12 bogus" "--help bogus"; do
+  read -r -a args <<<"$bad"
+  status=0
+  bash "$snapshot" "${args[@]}" >"$test_tmp/out" 2>"$test_tmp/err" || status=$?
+  (( status == 1 )) && [[ ! -s $test_tmp/out && $(<"$test_tmp/err") == "$usage" ]] ||
+    fail "omarchy-snapshot $bad prints usage on stderr and exits 1"
+done
+for flag in -h --help; do
+  status=0
+  bash "$snapshot" "$flag" >"$test_tmp/out" 2>"$test_tmp/err" || status=$?
+  (( status == 0 )) && [[ $(<"$test_tmp/out") == "$usage" && ! -s $test_tmp/err ]] ||
+    fail "omarchy-snapshot $flag prints usage on stdout and exits 0"
+done
+pass "omarchy-snapshot prints help on stdout and rejects unexpected arguments on stderr"

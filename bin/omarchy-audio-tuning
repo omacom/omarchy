@@ -11,6 +11,16 @@
 
 set -uo pipefail
 
+usage="Usage: omarchy-audio-tuning <on [--force]|off|status|match|fronted-sink>"
+action="${1:-status}"
+force=0
+case "$#:${1:-}:${2:-}" in
+  0:: | 1:on: | 1:off: | 1:status: | 1:match: | 1:fronted-sink:) ;;
+  2:on:--force) force=1 ;;
+  1:-h: | 1:--help:) echo "$usage"; exit 0 ;;
+  *) echo "$usage" >&2; exit 2 ;;
+esac
+
 tunings_dir="$OMARCHY_PATH/default/audio/tunings"
 config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 
@@ -40,10 +50,6 @@ sink_wait_tries="${OMARCHY_AUDIO_TUNING_WAIT_TRIES:-20}"
 sink_wait_delay="${OMARCHY_AUDIO_TUNING_WAIT_DELAY:-0.5}"
 persist_tries=20
 persist_delay="${OMARCHY_AUDIO_TUNING_PERSIST_DELAY:-0.25}"
-
-action="${1:-status}"
-force=0
-[[ ${2:-} == "--force" ]] && force=1
 
 audio_server_running() {
   pactl info >/dev/null 2>&1
@@ -433,10 +439,5 @@ EOF
       fi
       echo "Speakers now play through the tuning."
     fi
-    ;;
-
-  *)
-    echo "Usage: omarchy-audio-tuning <on|off|status|match|fronted-sink> [--force]" >&2
-    exit 2
     ;;
 esac

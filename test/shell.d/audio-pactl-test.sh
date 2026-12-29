@@ -585,3 +585,19 @@ pass 'audio-tuning recovers when WirePlumber reloads the raw speaker sink from d
     skip "Turkish locale not available for sku_matches test"
   fi
 )
+
+usage="Usage: omarchy-audio-tuning <on [--force]|off|status|match|fronted-sink>"
+for bad in "bogus" "--force" "on bogus" "on --force bogus" "off --force" "off bogus" "status bogus" "status --force" "match bogus" "fronted-sink bogus" "--help bogus"; do
+  read -r -a args <<<"$bad"
+  status=0
+  "$ROOT/bin/omarchy-audio-tuning" "${args[@]}" >"$work/out" 2>"$work/err" || status=$?
+  (( status == 2 )) && [[ ! -s $work/out && $(<"$work/err") == "$usage" ]] ||
+    fail "omarchy-audio-tuning $bad prints usage on stderr and exits 2"
+done
+for flag in -h --help; do
+  status=0
+  "$ROOT/bin/omarchy-audio-tuning" "$flag" >"$work/out" 2>"$work/err" || status=$?
+  (( status == 0 )) && [[ $(<"$work/out") == "$usage" && ! -s $work/err ]] ||
+    fail "omarchy-audio-tuning $flag prints usage on stdout and exits 0"
+done
+pass "omarchy-audio-tuning prints help on stdout and rejects unexpected arguments on stderr"

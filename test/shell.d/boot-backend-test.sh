@@ -202,3 +202,18 @@ for case in \
   [[ $(partitions "$mounts" "$fstab" "${expect[@]}") == refused ]] || fail "omarchy-boot-partitions refuses $label" "$(partitions "$mounts" "$fstab" "${expect[@]}")"
 done
 pass "omarchy-boot-partitions refuses what it can't be sure of instead of collapsing it into one ESP"
+
+for bad in "bogus" "--managed bogus" "--help bogus"; do
+  read -r -a args <<<"$bad"
+  status=0
+  "$ROOT/bin/omarchy-boot-backend" "${args[@]}" >"$tmp/out" 2>"$tmp/err" || status=$?
+  (( status == 2 )) && [[ ! -s $tmp/out && $(<"$tmp/err") == "Usage: omarchy-boot-backend [--managed]" ]] ||
+    fail "omarchy-boot-backend $bad prints usage on stderr and exits 2"
+done
+for flag in -h --help; do
+  status=0
+  "$ROOT/bin/omarchy-boot-backend" "$flag" >"$tmp/out" 2>"$tmp/err" || status=$?
+  (( status == 0 )) && [[ $(<"$tmp/out") == "Usage: omarchy-boot-backend [--managed]" && ! -s $tmp/err ]] ||
+    fail "omarchy-boot-backend $flag prints usage on stdout and exits 0"
+done
+pass "omarchy-boot-backend prints help on stdout and rejects unexpected arguments on stderr"

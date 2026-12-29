@@ -184,17 +184,17 @@ set_kernel() {
   fi
 }
 
-case "${1:-get}" in
-  get)
+case "$#:${1:-}" in
+  0: | 1:get)
     if systemd_boot; then
       omarchy-boot-sync preferred
     else
       default_kernel
     fi
     ;;
-  list) installed_kernels ;;
-  set) set_kernel "${2:-}" ;;
-  -h | --help | help) usage ;;
+  1:list) installed_kernels ;;
+  2:set) set_kernel "$2" ;;
+  1:-h | 1:--help | 1:help) usage ;;
   *)
     usage >&2
     exit 1
