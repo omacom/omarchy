@@ -198,8 +198,8 @@ Item {
     else discover()
   }
 
-  FileView { id: tcpFile; path: "/proc/net/tcp"; blockLoading: true; printErrors: false }
-  FileView { id: tcp6File; path: "/proc/net/tcp6"; blockLoading: true; printErrors: false }
+  FileView { id: tcpFile; path: "/proc/net/tcp"; blockAllReads: true; printErrors: false }
+  FileView { id: tcp6File; path: "/proc/net/tcp6"; blockAllReads: true; printErrors: false }
 
   Timer {
     interval: 60000
