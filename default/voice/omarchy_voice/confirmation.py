@@ -15,7 +15,7 @@ _CREDENTIAL_WORD_PART = rf"""(?:'[^']*'|"{_DOUBLE_QUOTED_VALUE}"|\\.|[^\s'";&|()
 _SECRET = re.compile(
   rf"""
   (?P<label>
-    (?:(?P<quote>(?P<double>")|')(?:\\.|[^\s'";&|()<>])*?)?
+    (?:(?P<quote>(?P<double>")|')(?:\\[\s'";&|()<>]|[^\s'";&|()<>])*?)?
     (?:\b(?:authorization|x-api-key):[ \t]*(?:(?:bearer|basic)[ \t]+)?
         |\bbearer[ \t]+
         |{_CREDENTIAL_NAME}(?:=|[ \t]*:[ \t]*)
