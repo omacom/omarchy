@@ -88,15 +88,13 @@ func primaryUsers(provider string) []int {
 		entries := bytes.Split(envRaw, []byte{0})
 		skip := false
 		for _, entry := range entries {
-			if !bytes.HasPrefix(entry, wanted) {
-				continue
-			}
-			if provider == "agy" {
+			// With another HOME its primary home is another one too.
+			if bytes.HasPrefix(entry, []byte("HOME=")) {
 				if !bytes.Equal(entry, ownHome) {
 					skip = true
 					break
 				}
-			} else if len(entry) > len(wanted) {
+			} else if bytes.HasPrefix(entry, wanted) && len(entry) > len(wanted) {
 				skip = true
 				break
 			}

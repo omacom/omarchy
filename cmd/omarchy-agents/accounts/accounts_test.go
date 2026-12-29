@@ -776,6 +776,26 @@ func TestTransferHomeInUseDetection(t *testing.T) {
 	}
 }
 
+func TestPrimaryUsersIgnoresAnotherHome(t *testing.T) {
+	setupTestEnv(t)
+	sleepBin, err := exec.LookPath("sleep")
+	if err != nil {
+		t.Skip("sleep not found")
+	}
+	codexBin := filepath.Join(t.TempDir(), "codex")
+	if err := os.Symlink(sleepBin, codexBin); err != nil {
+		t.Fatal(err)
+	}
+	elsewhere := exec.Command(codexBin, "30")
+	elsewhere.Env = append(os.Environ(), "HOME="+t.TempDir())
+	startSession(t, elsewhere)
+	own := exec.Command(codexBin, "30")
+	startSession(t, own)
+	if users := primaryUsers("codex"); len(users) != 1 || users[0] != own.Process.Pid {
+		t.Fatalf("expected only the session in this home (%d), got %v", own.Process.Pid, users)
+	}
+}
+
 func TestRunStateAndRunTransferCLI(t *testing.T) {
 	srcHome, _ := setupTestEnv(t)
 	seedClaude(t, filepath.Join(srcHome, ".claude"), "u-cli", "cli@example.com", "tok-cli", "default_claude_max_5x")
