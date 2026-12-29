@@ -250,7 +250,7 @@ func dispatchState(command string, args []string) error {
 		if err != nil {
 			return err
 		}
-		if len(args) < 2 {
+		if len(args) != 2 {
 			return accountErr("threshold <provider> <percent>")
 		}
 		return setThreshold(provider, args[1])

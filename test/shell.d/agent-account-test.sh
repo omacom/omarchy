@@ -593,6 +593,22 @@ check_threshold_help claude claude 80 --help
 if omarchy-agent-account-threshold claude -- --help >/dev/null 2>&1; then
   fail "threshold stops looking for help at --"
 fi
+check_threshold_rejected() {
+  local status=0
+  OMARCHY_TEST_DEFAULT_AGENT=claude omarchy-agent-account-threshold "$@" >"$test_tmp/threshold.out" 2>"$test_tmp/threshold.err" || status=$?
+  (( status != 0 )) && [[ ! -s $test_tmp/threshold.out && -s $test_tmp/threshold.err ]] ||
+    fail "threshold $* fails on stderr" "status=$status out=$(<"$test_tmp/threshold.out") err=$(<"$test_tmp/threshold.err")"
+}
+check_threshold_rejected claude 80 extra
+check_threshold_rejected 80 extra
+check_threshold_rejected claude "" extra
+check_threshold_rejected claude ""
+if omarchy-agent-account-state threshold claude 85 extra >"$test_tmp/threshold.out" 2>"$test_tmp/threshold.err"; then
+  fail "state threshold rejects extra arguments"
+fi
+[[ ! -s $test_tmp/threshold.out && -s $test_tmp/threshold.err ]] ||
+  fail "state threshold error goes to stderr" "out=$(<"$test_tmp/threshold.out") err=$(<"$test_tmp/threshold.err")"
+[[ $(jq -r .threshold "$accounts/claude.json") == 90 ]] || fail "rejected threshold calls leave the configured threshold unchanged"
 pass "threshold sets when an account is announced"
 
 omarchy-agent-account-use claude main >/dev/null

@@ -21,12 +21,12 @@ if [[ ${1:-} != "claude" && ${1:-} != "codex" && ${1:-} != "grok" && ${1:-} != "
   [[ $default == "claude" || $default == "codex" || $default == "grok" || $default == "agy" ]] && set -- "$default" "$@"
 fi
 
-if [[ ${1:-} != "claude" && ${1:-} != "codex" && ${1:-} != "grok" && ${1:-} != "agy" ]]; then
+if [[ ${1:-} != "claude" && ${1:-} != "codex" && ${1:-} != "grok" && ${1:-} != "agy" ]] || (( $# > 2 )); then
   echo "Usage: omarchy-agent-account-threshold [claude|codex|grok|agy] [percent]" >&2
   exit 1
 fi
 
-if [[ -n ${2:-} ]]; then
+if (( $# == 2 )); then
   omarchy-agent-account-state threshold "$@" || exit 1
 fi
 

@@ -859,6 +859,12 @@ func TestRunStateAndRunTransferCLI(t *testing.T) {
 	if err != nil || !strings.Contains(string(notifs), "Main is at 97% of a Claude limit") || !strings.Contains(string(notifs), "omarchy-agent-account-use claude work") {
 		t.Fatalf("unexpected alert notification: %q err=%v", string(notifs), err)
 	}
+	if code, out, errOut := capture(func() int { return RunState([]string{"threshold", "claude", "85", "extra"}) }, ""); code == 0 || out != "" || errOut == "" {
+		t.Fatalf("expected extra threshold arg rejected on stderr, got code=%d out=%q err=%q", code, out, errOut)
+	}
+	if got := loadRegistry("claude").Threshold; got != defaultThreshold {
+		t.Fatalf("rejected threshold call changed threshold to %d, want %d", got, defaultThreshold)
+	}
 }
 
 func TestGrokIssuerOrderPreservedInIdentityAndTransfer(t *testing.T) {
