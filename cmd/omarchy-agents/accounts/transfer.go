@@ -369,10 +369,7 @@ func writeTransferJSON(path string, data any) error {
 }
 
 func cleanupTransfers(parent string) {
-	matches, err := fs.Glob(os.DirFS(parent), ".account-copy-*")
-	if err != nil {
-		return
-	}
+	matches, _ := fs.Glob(os.DirFS(parent), ".account-copy-*")
 	for _, name := range matches {
 		path := filepath.Join(parent, name)
 		info, err := os.Lstat(path)

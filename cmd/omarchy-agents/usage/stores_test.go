@@ -242,7 +242,6 @@ func intToStr(n int64) string {
 
 func TestCodexConfigURLsUsesLiteralHome(t *testing.T) {
 	home := setupIsolatedHome(t)
-	t.Setenv("CODEX_HOME", filepath.Join(home, "work[1]"))
 	for _, name := range []string{"work[1]", "work1"} {
 		dir := filepath.Join(home, name)
 		if err := os.Mkdir(dir, 0o700); err != nil {
@@ -253,7 +252,10 @@ func TestCodexConfigURLsUsesLiteralHome(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := CodexConfigURLs()["fixture"]; got != "https://example.test/work[1]" {
-		t.Fatalf("provider URL = %q, want the profile under CODEX_HOME", got)
+	for _, root := range []string{home + "/work[1]", home + "/missing/../work[1]"} {
+		t.Setenv("CODEX_HOME", root)
+		if got := CodexConfigURLs()["fixture"]; got != "https://example.test/work[1]" {
+			t.Fatalf("CODEX_HOME=%q returned provider URL %q", root, got)
+		}
 	}
 }

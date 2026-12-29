@@ -56,6 +56,7 @@ func Warn(message string) {
 
 // Keep glob metacharacters in configured directories literal.
 func globUnder(root, pattern string) []string {
+	root = filepath.Clean(root)
 	matches, _ := fs.Glob(os.DirFS(root), pattern)
 	for i, path := range matches {
 		matches[i] = filepath.Join(root, path)
