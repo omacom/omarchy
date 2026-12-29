@@ -106,6 +106,8 @@ omawrite
 omarchy-boot-secure
 omarchy-dictation
 omarchy-nvim
+# Omi's English voice.
+omarchy-omi-voice
 omarchy-hyprland-titlebars
 # Local model recipes and their engine.
 omarchy-local-ai

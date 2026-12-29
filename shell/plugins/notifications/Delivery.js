@@ -94,6 +94,8 @@ function deckMargins(barPosition, thickness, gap) {
   if (!isFinite(bar)) bar = 0
   return {
     top: (position === "top" ? bar : 0) + edge,
-    right: (position === "right" ? bar : 0) + edge
+    right: (position === "right" ? bar : 0) + edge,
+    bottom: (position === "bottom" ? bar : 0) + edge,
+    left: (position === "left" ? bar : 0) + edge
   }
 }
