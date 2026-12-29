@@ -1,19 +1,19 @@
 #!/bin/bash
 
-# omarchy:summary=Put fingerprint authentication first in the pkexec and polkit PAM stacks
+# omarchy:summary=Put fingerprint authentication first in the sudo and polkit PAM stacks
 # omarchy:requires-sudo=true
 # omarchy:hidden=true
 
 set -e
 
 # The fingerprint setup runs this once a print is enrolled and verified: from a
-# terminal as the user, where pkexec asks, and from the fingerprint panel's
+# terminal as the user, where sudo asks, and from the fingerprint panel's
 # helper, which pkexec has already made root.
 as_root() {
   if (( EUID == 0 )); then
     "$@"
   else
-    pkexec "$@"
+    sudo "$@"
   fi
 }
 
@@ -30,7 +30,7 @@ fprintd_gate="auth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/om
 
 # Configure sudo
 if ! grep -q pam_fprintd.so /etc/pam.d/sudo; then
-  echo "Configuring pkexec for fingerprint authentication..."
+  echo "Configuring sudo for fingerprint authentication..."
   as_root sed -i '1i auth      sufficient pam_fprintd.so' /etc/pam.d/sudo
 fi
 if ! grep -q 'omarchy-hw-laptop-closed' /etc/pam.d/sudo; then

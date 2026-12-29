@@ -50,7 +50,7 @@ if omarchy-cmd-missing "$command"; then
 elif [[ $browser != "firefox" && $browser != "zen" && $browser != "ladybird" ]] && ! omarchy-install-browser-extensions --check "$browser"; then
   # The bundled extensions reach each browser through copies taken at setup,
   # which go stale when an extension or its id changes. Chrome's copy is a
-  # root-owned policy, so repair it where a pkexec prompt can be answered.
+  # root-owned policy, so repair it where a sudo prompt can be answered.
   if [[ $installing == "false" && $browser == "chrome" ]]; then
     exec omarchy-launch-floating-terminal-with-presentation omarchy-default-browser --install "$browser"
   else
