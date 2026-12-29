@@ -61,7 +61,7 @@ escape_wifi_qr() {
   printf '%s' "$value"
 }
 
-if [[ -n $key_management && $key_management != "none" ]]; then
+if [[ -n $key_management && $key_management != "none" && $key_management != "owe" ]]; then
   [[ -n $password ]] || { echo "Could not read the Wi-Fi password" >&2; exit 1; }
   security=WPA
 elif [[ -n $wep_key ]]; then
