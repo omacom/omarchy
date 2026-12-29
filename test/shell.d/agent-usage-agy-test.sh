@@ -64,6 +64,28 @@ expect("agy CLI supplies Session, Weekly, and touched Claude/GPT Weekly with zer
        [(w["title"], round(w["percent"], 3), w["resetsAt"]) for w in record["limits"]],
        [("Session", 0.06, reset_early), ("Weekly", 0.52, reset_week), ("Claude/GPT Weekly", 0.815, reset_3p)], record)
 
+# `/usage` doesn't name the plan; agy's ACP server does, as long as its stdin
+# stays open until it has answered.
+answer = json.dumps({"jsonrpc": "2.0", "id": 2, "result": {"_meta": {"antigravity": {"tier": {"id": "g1-pro-tier", "name": "Google AI Pro"}}}}})
+with_plan = f"""#!/bin/bash
+if [[ $1 == "acp" ]]; then
+  read -r _; echo '{{"jsonrpc":"2.0","id":1,"result":{{}}}}'
+  read -r _; read -r -t 0.2 _; (( $? > 128 )) || exit 1
+  printf '%s\\n' '{answer}'
+  read -r _
+else
+  printf '%s\\n' '{agy_payload}'
+fi
+"""
+(home() / "bin" / "agy").write_text(with_plan)
+record = agy()
+expect("agy's ACP server names the plan `/usage` leaves out",
+       (record["tierLabel"], len(record["limits"])), ("Pro", 3), record)
+(home() / "bin" / "agy").write_text(f"#!/bin/bash\n[[ $1 == acp ]] && exit 1\nprintf '%s\\n' '{agy_payload}'\n")
+record = agy()
+expect("an agy that doesn't name the plan keeps the last known one and the limits",
+       (record["tierLabel"], len(record["limits"]), record["usageStatusText"]), ("Pro", 3, ""), record)
+
 # agy 1.6 keeps a second entry for the same account, with its own tokens and
 # the plan: the one that lasts longer is read, as switching reads it.
 unified = home() / "keyring-antigravity-unified.json"
@@ -189,8 +211,10 @@ expect("the record's own limits are the active account's",
        ([0.1], "me@example.com", {"threshold": 90}), record)
 calls = (home() / "agy-calls").read_text().splitlines()
 isolated = [c for c in calls if not c.startswith(str(home()) + " ")]
+usage = [c for c in isolated if "/usage" in c]
 check("every account is probed as itself, from a scratch HOME with the keyring off and its own server",
-      len(isolated) == 2 and all(" disabled: " in c and "--no-server" in c and str(work) not in c.split()[0] for c in isolated))
+      len(usage) == 2 and all("--no-server" in c for c in usage) and
+      all(" disabled: " in c and str(work) not in c.split()[0] for c in isolated))
 check("probing never changes the account's own sign-in",
       json.loads((work / ".gemini" / "antigravity-cli" / "antigravity-oauth-token").read_text())["token"]["access_token"] == "token-work")
 PY
