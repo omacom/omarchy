@@ -24,7 +24,17 @@ Panel {
   property int fileIndex: 0
   property bool cursorActive: false
   property int phraseIndex: 0
-  readonly property var syncDisplay: Model.syncDetails(dropbox.statusText, Commons.I18n.formatNumber, Commons.I18n.t, Commons.I18n.tn)
+  readonly property var syncDisplay: Model.syncDetails(dropbox.statusText, Commons.I18n.formatNumber, Commons.I18n.t, transferLabel)
+
+  function transferLabel(key, count, fallback) {
+    // Keep existing translations until the locale has synced its plural entries.
+    var strings = Commons.I18n.languageStrings
+    if (!strings[key]) {
+      var label = strings[key.replace(/Count$/, count === 1 ? "One" : "Files")]
+      if (label) return label
+    }
+    return Commons.I18n.tn(key, count, fallback)
+  }
 
   readonly property var activePhrases: [
     Commons.I18n.t("dropbox.phrase1"),
