@@ -772,6 +772,14 @@ printf 'background = "#16242dff"\naccent = "rgb(139, 201, 235)"\n' >"$NOBG_TMPDI
   fail "a theme color with alpha or rgb() draws a background"
 pass "a theme color with alpha or rgb() draws a background"
 
+# A legacy palette may write channels as percentages.
+mkdir -p "$NOBG_TMPDIR/percent-theme"
+printf '%s\n' 'background = "rgb(10%, 20%, 30%)"' 'accent = "#ffffff"' >"$NOBG_TMPDIR/percent-theme/colors.toml"
+(cd "$NOBG_TMPDIR" && PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-bg-generate" "$NOBG_TMPDIR/percent-theme")
+[[ $(magick "$NOBG_TMPDIR/percent-theme/backgrounds/omarchy.png" -depth 8 -format '%[hex:p{0,0}]' info:) == 1A334D* ]] ||
+  fail "a percentage theme color draws a background"
+pass "a percentage theme color draws a background"
+
 cp "$NEXT_THEME/colors.toml" "$CURRENT_THEME/colors.toml"
 cp "$NEXT_THEME/vscode-theme.json" "$CURRENT_THEME/vscode-theme.json"
 

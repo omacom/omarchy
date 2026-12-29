@@ -30,6 +30,19 @@ color_hex() {
     (( g > 255 )) && g=255
     (( b > 255 )) && b=255
     printf '#%02x%02x%02x' "$r" "$g" "$b"
+  elif [[ $color =~ ^[Rr][Gg][Bb][Aa]?\([[:space:]]*([0-9]{1,3})(\.[0-9]{1,2})?%[[:space:]]*,[[:space:]]*([0-9]{1,3})(\.[0-9]{1,2})?%[[:space:]]*,[[:space:]]*([0-9]{1,3})(\.[0-9]{1,2})?%[[:space:]]*(,[[:space:]]*[0-9.]+[[:space:]]*)?\)$ ]]; then
+    percent_byte() {
+      local part=${2#.}
+      part="${part}00"
+      part=${part:0:2}
+      local pct=$(( 10#$1 * 100 + 10#$part ))
+      (( pct > 10000 )) && pct=10000
+      printf '%d' $(( (pct * 255 + 5000) / 10000 ))
+    }
+    r=$(percent_byte "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")
+    g=$(percent_byte "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}")
+    b=$(percent_byte "${BASH_REMATCH[5]}" "${BASH_REMATCH[6]}")
+    printf '#%02x%02x%02x' "$r" "$g" "$b"
   else
     return 1
   fi
