@@ -146,6 +146,7 @@ type webPilot struct {
 	alerts    []string // what the page said in dialogs with one answer to them, not told yet
 	said      []string // the page's lines when last looked at
 	url       string
+	site      string         // the first it went to, where it started on none
 	unwelcome string         // the site that said so
 	fetched   bool           // whether the site's mail was looked for
 	mailed    string         // the address a mail's link led to, which may hold its token
@@ -390,7 +391,9 @@ func (w *webPilot) look(title string, page *view) string {
 		for _, c := range w.entries.by {
 			before[[2]string{c.Role, c.Name}] = true
 		}
-		if w.url, w.said = url, nil; parsed(url).Host != w.place {
+		if w.url, w.said = url, nil; w.place == anywhere && (w.site == "" || w.site == parsed(url).Host) {
+			w.site = parsed(url).Host
+		} else if parsed(url).Host != w.place {
 			w.known, w.place = nil, "" // what was done there is not for another site, nor the other way round
 		}
 	}
@@ -538,7 +541,7 @@ func (w *webPilot) begin(start string) error {
 			listing = shopFirst
 		}
 	}
-	w.messages = []said{{Role: "system", Content: prompt}, {Role: "user", Content: "goal: " + w.goal + person + "\n\n" + listing + w.recall(parsed(w.url).Host)}}
+	w.messages = []said{{Role: "system", Content: prompt}, {Role: "user", Content: "goal: " + w.goal + person + "\n\n" + listing + w.recall(cmp.Or(parsed(w.url).Host, anywhere))}}
 	return nil
 }
 
@@ -755,7 +758,7 @@ func (w *webPilot) tryStep(s *step) (string, certainty, error) {
 	if s.err != "" {
 		return no(fail("%s", s.err))
 	}
-	if w.reads++; s.verb != "read" {
+	if w.reads++; s.verb != "read" || w.links(s.said()) != nil {
 		w.reads, w.onto = 0, false
 	}
 	if w.reads > 1 && (w.onto || !w.changed()) {

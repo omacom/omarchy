@@ -295,12 +295,14 @@ func (w *deskPilot) onWeb(goal string) (string, certainty, error) {
 		}
 	}
 	goal += "\nThat is all to do on the web. It is a part of this, the rest of which is done elsewhere: " + w.goal
-	there := newWebPilot(w.model, goal, w.most-len(w.steps))
+	there := newWebPilot(w.model, goal, w.most-len(w.steps)-w.elsewhere)
 	there.person = w.person
 	if err := there.begin("about:blank"); err != nil {
 		return "", look, err
 	}
+	there.messages[0].Content += w.person.rule()
 	o, err := there.run()
+	w.elsewhere += len(there.steps)
 	meanwhile := strings.TrimPrefix(there.goal, goal)
 	if meanwhile != "" { // what the person said is about all of it
 		w.goal, w.corrected = w.goal+meanwhile, true

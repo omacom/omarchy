@@ -55,6 +55,14 @@ var conversing bool // all there is to tell was told as it happened
 
 func (t *talk) tell(what string, said any) { fmt.Fprintln(t.out, plain(object{what: said})) }
 
+// rule is what the model is told of their words.
+func (t *talk) rule() string {
+	if t == nil {
+		return ""
+	}
+	return fmt.Sprintf(talkPrompt, t.mark)
+}
+
 // meanwhile is what they said since, if anything.
 func (t *talk) meanwhile() string {
 	if t == nil {
@@ -83,7 +91,7 @@ func (p *pilot) converse() (*outcome, error) {
 	if p.person == nil {
 		return p.run()
 	}
-	p.messages[0].Content += fmt.Sprintf(talkPrompt, p.person.mark)
+	p.messages[0].Content += p.person.rule()
 	most := p.most
 	for {
 		o, err := p.run()
@@ -95,8 +103,11 @@ func (p *pilot) converse() (*outcome, error) {
 		if words == "" {
 			return o, nil
 		}
-		p.most, p.undone, p.refused = len(p.steps)+most, nil, map[string]int{}
+		p.most, p.undone, p.refused = len(p.steps)+p.elsewhere+most, nil, map[string]int{}
 		p.goal, p.corrected = p.goal+"\n"+words, true
+		if p.messages[len(p.messages)-1].Role == "user" { // it was stopped, and some models hear only turns that alternate
+			p.messages = append(p.messages, said{Role: "assistant", Content: "ask: " + o.Answer})
+		}
 		now := p.now()
 		p.messages = append(p.messages, said{"user", p.person.mark + " " + words + "\n\n" + now, p.picture})
 		p.picture = ""

@@ -41,6 +41,10 @@ func (t *tab) beside(addresses []string, limit int) (*result, error) {
 			said = append(said, fmt.Sprintf("%s could not be read: %v", addresses[i], err))
 			continue
 		}
+		if strings.HasPrefix(v.URL, "chrome-error:") {
+			said = append(said, addresses[i]+" did not open")
+			continue
+		}
 		text := deref(v.Text)
 		if more := v.Total - utf16Length(text); more > 0 {
 			text += fmt.Sprintf("\n… %d more characters", more)

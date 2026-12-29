@@ -63,14 +63,14 @@ func (w *watch) fetching() (waiting, answered bool) {
 	return len(open) > 0, answered
 }
 
-// held is whether the page put a control off since the action, or has one say that it is at it, as one does until it is done.
+// held is whether the page put a control off since the action, or has one say that it is at it, as one does until it is done. A field that says "Search…" waits for the person.
 func (w *watch) held(all []control) bool {
 	was := map[int]control{}
 	for _, c := range w.before.Controls {
 		was[c.N] = c
 	}
 	return slices.ContainsFunc(all, func(c control) bool {
-		return c.is("disabled") && !was[c.N].is("disabled") || c.Name != was[c.N].Name && (strings.HasSuffix(c.Name, "…") || strings.HasSuffix(c.Name, "..."))
+		return c.is("disabled") && !was[c.N].is("disabled") || !c.is("editable") && c.Name != was[c.N].Name && (strings.HasSuffix(c.Name, "…") || strings.HasSuffix(c.Name, "..."))
 	})
 }
 

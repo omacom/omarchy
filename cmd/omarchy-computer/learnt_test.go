@@ -45,6 +45,20 @@ func TestLearnt(t *testing.T) {
 	if h, _ = at(here, "Book the sauna for 14 March", "sauna.example"); !h.same {
 		t.Error("the same goal does not pass for it")
 	}
+	// What lets one in is not kept, nor a text that was changed, which would undo what the person wrote since.
+	for _, field := range []string{`fill 4 "Authorization" = "Bearer abc"`, `fill 4 "Value" = "sk_live_0123456789abcdefghij"`, `fill 4 "Note" = "milk and bread"`} {
+		h, _ = at(here, "Set it up", "secret.example")
+		h.edited = strings.Contains(field, "milk")
+		h.steps = []record{{Step: `press 1 "New"`, OK: true}, {Step: field, OK: true}, {Step: `press 2 "Save"`, OK: true}}
+		h.learn()
+		if _, told := at(here, "Set it up", "secret.example"); told != "" {
+			t.Errorf("kept %q", told)
+		}
+	}
+	h.known = []string{`key "ctrl+s"`}
+	if !h.follows(parseStep(`key "ctrl+s"`)) || h.follows(parseStep(`key "ctrl+q"`)) {
+		t.Error("it does not know a key it pressed before")
+	}
 	for _, other := range [][3]string{{here, "Book the sauna for 14 March", "other.example"}, {here, "What does membership cost?", "sauna.example"}, {"https://far.example/v1", "Book the sauna for 14 March", "sauna.example"}} {
 		if _, told := at(other[0], other[1], other[2]); told != "" {
 			t.Errorf("%v was told %q", other, told)

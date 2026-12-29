@@ -27,6 +27,12 @@ Not from the page but from your own notes, this is how you got something like it
 Where this goal is alike, write all the steps it takes in one reply now, by name, with what this goal says instead of what that one did. Things may have changed: if a step is not done, go on by what you see.`
 )
 
+// anywhere is the place of a task that starts on no site.
+const anywhere = "web"
+
+// credential is what else is not to be kept: names of what lets one in, and the long run of signs that it often is.
+var credential = rx.New(`(?i)authori[sz]ation|\btoken|\bbearer\b|credential|\b(api|access|private).?key|[a-z0-9_]{24,}`)
+
 var asNumbered = rx.New(`^\s*(\w+) \d+ (?=")`)
 
 // byItsName is a step without the number that its control happened to have.
@@ -84,7 +90,13 @@ func (p *pilot) follows(s *step) bool {
 		return false
 	}
 	then := p.parse(p.known[0])
-	return then != nil && then.verb == s.verb && s.name != nil && alike(deref(then.name), *s.name)
+	if then == nil || then.verb != s.verb {
+		return false
+	}
+	if s.name == nil { // a key, or an address to open
+		return then.name == nil && then.said() == s.said()
+	}
+	return alike(deref(then.name), *s.name)
 }
 
 // again is the steps that did this very thing before, for a reply, so that the model is asked only once they are done, or
@@ -101,10 +113,13 @@ func (p *pilot) again() iter.Seq2[string, error] {
 
 // learn keeps how the goal was reached, if that went straight there, up to what is decided anew each time.
 func (p *pilot) learn() {
+	if p.edited || secretLabel.Found(p.goal) || credential.Found(p.goal) {
+		return
+	}
 	var way []string
 	for _, s := range p.steps {
 		line, then := byItsName(s.Step), p.parse(s.Step)
-		if !s.OK || then == nil || slices.Contains(way, line) || then.is("back", "window", "web") || secretLabel.Found(deref(then.name)) || secretLabel.Found(p.goal) {
+		if !s.OK || then == nil || slices.Contains(way, line) || then.is("back", "window", "web") || secretLabel.Found(deref(then.name)) || credential.Found(line) {
 			return
 		}
 		if then.is("buy", "order", "mail", "password") || then.is("press", "check") && asksFirst(deref(then.name)) {

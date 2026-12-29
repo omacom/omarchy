@@ -47,6 +47,7 @@ type pilot struct {
 	model     *model
 	goal      string
 	most      int
+	elsewhere int     // how many steps a part of it took on the web
 	entries   entries // what it was shown, as last listed
 	steps     []record
 	tried     map[string]bool
@@ -64,6 +65,7 @@ type pilot struct {
 	place     string   // the site or app it is done in, or "" for none
 	known     []string // the steps that got something like it done there before
 	same      bool     // whether that was this very goal, so that they are done at once
+	edited    bool     // whether it changed a text that was there, which will be another the next time
 	messages  []said
 	picture   string // goes with what is told next
 	corrected bool   // whether the person said more since the goal
@@ -395,10 +397,10 @@ func (p *pilot) run() (*outcome, error) {
 		if failures >= mostFailures {
 			return p.result(false, "Stopped after %d steps in a row failed. Last: %s", failures, t.results[len(t.results)-1]), nil
 		}
-		if again && !t.failed {
+		if again && !t.failed && p.known != nil && len(p.known) == 0 {
 			t.results = append(t.results, "These steps are done now: take none of them again. If the goal is met, write done:")
 		}
-		if len(p.steps) >= p.most {
+		if len(p.steps)+p.elsewhere >= p.most {
 			return p.result(false, "Stopped at %d steps before it was done", p.most), nil
 		}
 		if p.picture != "" { // only the newest is looked at
@@ -596,6 +598,11 @@ func (p *pilot) turn() (t turn, err error) {
 		if known {
 			p.known = p.known[1:]
 		}
+		if s.is("fill") {
+			if c, err := p.find(s); err == nil && c.value() != "" && alikeness(c.value(), s.said()) > 0.5 {
+				p.edited = true
+			}
+		}
 		p.say(line)
 		began := time.Now()
 		told, went, err := p.do(s)
@@ -647,7 +654,7 @@ func (p *pilot) turn() (t turn, err error) {
 			t.end = p.result(false, "Stopped: %s was tried %d times. %s", line, mostRefused, told)
 			return t, nil
 		}
-		if t.failed || went == look && (!known || len(p.known) == 0) || len(p.steps) >= p.most {
+		if t.failed || went == look && (!known || len(p.known) == 0) || len(p.steps)+p.elsewhere >= p.most {
 			return t, nil
 		}
 		unseenPage = unseenPage || went == look

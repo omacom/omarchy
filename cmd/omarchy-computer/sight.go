@@ -108,21 +108,44 @@ func asksFirst(what string) bool {
 	return what == "" || commitment.Bare(what) || commitment.Consequence(what, nil) != ""
 }
 
-// reads is what stands where a click would land, as a look at that alone tells it: the click may be aimed beside what it is
-// meant for. Nothing where it cannot be told.
-func (v *sightPilot) reads(x, y int) string {
+// around is the part of the picture that a click there would land in.
+func (v *sightPilot) around(x, y int) *image.RGBA {
 	file, err := os.Open(v.shot)
 	if err != nil {
-		return ""
+		return nil
 	}
 	defer file.Close()
 	whole, err := jpeg.Decode(file)
 	if err != nil {
-		return ""
+		return nil
 	}
 	around := image.Rect(x-120, y-30, x+120, y+30).Intersect(whole.Bounds())
 	part := image.NewRGBA(around)
 	draw.Draw(part, around, whole, around.Min, draw.Src)
+	return part
+}
+
+// differ is whether two pictures show something else, and not only a cursor that blinks or a light that changed.
+func differ(a, b *image.RGBA) bool {
+	if a == nil || b == nil || a.Rect != b.Rect {
+		return true
+	}
+	other := 0
+	for i := 0; i < len(a.Pix); i += 4 {
+		if d := int(a.Pix[i+1]) - int(b.Pix[i+1]); max(d, -d) > 48 {
+			other++
+		}
+	}
+	return other*4*25 > len(a.Pix) // one pixel in 25
+}
+
+// reads is what stands where a click would land, as a look at that alone tells it: the click may be aimed beside what it is
+// meant for. Nothing where it cannot be told.
+func (v *sightPilot) reads(x, y int) string {
+	part := v.around(x, y)
+	if part == nil {
+		return ""
+	}
 	for i := -7; i <= 7; i++ { // a cross where it lands
 		part.Set(x+i, y, color.RGBA{255, 0, 0, 255})
 		part.Set(x, y+i, color.RGBA{255, 0, 0, 255})
@@ -150,13 +173,20 @@ func (v *sightPilot) do(s *step) (string, certainty, error) {
 		err = fail("%s", s.err)
 	case s.is("click", "double"):
 		x, y := s.at[0]*v.image.Width/1000, s.at[1]*v.image.Height/1000
-		read := v.reads(x, y)
+		was, read := v.around(x, y), v.reads(x, y)
 		if read == "" || asksFirst(read) || asksFirst(s.said()) {
 			what := cmp.Or(read, s.said()+"?") // what it says there, for the person to judge by
 			v.say("  waiting for your approval on the desktop")
 			if _, err = (&confirmation{requested: true}).check(request{label: what}); err != nil {
 				break
 			}
+		}
+		if err = v.see(); err != nil {
+			break
+		}
+		if differ(was, v.around(x, y)) { // while the model or the person thought
+			err = fail("what is there changed meanwhile: look at the window again")
+			break
 		}
 		args := []string{strconv.Itoa(x), strconv.Itoa(y), "--shot", v.shot}
 		if s.verb == "double" {
@@ -166,7 +196,15 @@ func (v *sightPilot) do(s *step) (string, certainty, error) {
 	case s.verb == "type":
 		_, err = v.act("type", "--window", v.window, "--", s.said())
 	case s.verb == "scroll":
-		_, err = v.act("scroll", s.said())
+		var all []*window
+		var on *window
+		if all, err = windows(); err != nil {
+			break
+		}
+		if on, err = windowNamed(all, v.window); err != nil {
+			break
+		}
+		_, err = v.act("scroll", s.said(), strconv.Itoa(on.X+on.Width/2), strconv.Itoa(on.Y+on.Height/2))
 	case s.verb == "key":
 		for _, combo := range combos(s.said()) {
 			if _, err = v.key(combo); err != nil {
