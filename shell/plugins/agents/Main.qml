@@ -25,15 +25,12 @@ Item {
 
   // A retained publication may not change at midnight. Invalidate just the
   // calendar view without starting a collector or waiting for a file event.
-  Timer {
-    interval: 60000
-    running: true
-    repeat: true
-    onTriggered: root.refreshUsageDay()
+  WallClock {
+    onDateChanged: root.refreshUsageDay(date)
   }
 
-  function refreshUsageDay() {
-    var day = dateString(new Date())
+  function refreshUsageDay(date) {
+    var day = dateString(date || new Date())
     if (day === usageDay) return
     usageDay = day
     scheduleSync()
