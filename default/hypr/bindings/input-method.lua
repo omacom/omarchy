@@ -46,15 +46,15 @@ local function read_command(command)
 end
 
 local function fcitx_owner_environment()
-  local bus_address = os.getenv("DBUS_SESSION_BUS_ADDRESS")
-  if not bus_address or bus_address == "" then
+  -- An unset address lets busctl use the runtime socket. An empty one disables it.
+  if os.getenv("DBUS_SESSION_BUS_ADDRESS") == "" then
     return nil
   end
 
   -- Ask the session bus who currently owns org.fcitx.Fcitx5 without activating
   -- it; a service drop-in can move FCITX_CONFIG_HOME outside Hyprland's env.
   local reply = read_command(
-    "timeout 0.3 busctl --user --timeout=300ms call"
+    "timeout -s KILL 0.3 busctl --user --timeout=300ms call"
       .. " org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus"
       .. " GetConnectionUnixProcessID s org.fcitx.Fcitx5 2>/dev/null"
   )
@@ -75,18 +75,11 @@ local function fcitx_owner_environment()
   end
 
   local env = {}
-  local pos = 1
-  while pos <= #data do
-    local nul = data:find("\0", pos, true)
-    local entry = data:sub(pos, nul and (nul - 1) or #data)
+  for entry in data:gmatch("[^%z]+") do
     local key, value = entry:match("^([^=]+)=(.*)$")
     if key then
       env[key] = value
     end
-    if not nul then
-      break
-    end
-    pos = nul + 1
   end
 
   return env, pid

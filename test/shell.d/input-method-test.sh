@@ -86,15 +86,19 @@ SH
     printf '%b' "$TEST_OWNER_ENV_ENTRIES" >"$env_file"
   fi
 
-  local extra_env=()
+  local extra_env=(-u DBUS_SESSION_BUS_ADDRESS)
   if [[ -v TEST_HYPR_FCITX_CONFIG_HOME ]]; then
     extra_env+=(FCITX_CONFIG_HOME="$TEST_HYPR_FCITX_CONFIG_HOME")
   else
     extra_env+=(-u FCITX_CONFIG_HOME)
   fi
 
-  env "${extra_env[@]}" \
-    DBUS_SESSION_BUS_ADDRESS="${TEST_DBUS_SESSION_BUS_ADDRESS-}" \
+  if [[ -v TEST_DBUS_SESSION_BUS_ADDRESS ]]; then
+    extra_env+=(DBUS_SESSION_BUS_ADDRESS="$TEST_DBUS_SESSION_BUS_ADDRESS")
+  fi
+
+  # Hyprland's io.popen children inherit its blocked SIGTERM.
+  env --block-signal=TERM "${extra_env[@]}" \
     PATH="$stubs:$PATH" \
     HOME="$home" \
     XDG_CONFIG_HOME="$home/.config" \
@@ -159,8 +163,7 @@ assert_ctrl_space() {
 direct=$'non_consuming\nexec timeout 0.3 fcitx5-remote --check -c'
 
 # Daemon drop-in sets FCITX_CONFIG_HOME with Control+space while stock
-# ~/.config/fcitx5/config still exists and omits Control+space.
-TEST_DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent" \
+# ~/.config/fcitx5/config omits it. With no address, busctl uses the runtime socket.
 TEST_DAEMON_CONFIG_DIR="daemon-fcitx" \
 TEST_DAEMON_CONFIG=$'[Hotkey/TriggerKeys]\n0=Control+space' \
 TEST_OWNER_ENV_ENTRIES="HOME=$test_dir/home\0FCITX_CONFIG_HOME=$test_dir/home/daemon-fcitx\0" \
