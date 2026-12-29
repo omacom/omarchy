@@ -42,16 +42,17 @@ from .brain import (
   PreferredVoiceBrain,
   RoutedVoiceBrain,
   SpokenProseChunker,
-  _voice_recipes,
   active_local_models,
+  agent_ready,
   discover_router_model,
   has_dictate_intent,
+  open_agents_panel,
   resolve_brain,
   resolve_preference,
   try_local_reflex,
   voice_model_status,
 )
-from .brain_settings import AGENTS, BrainPreference, api_key
+from .brain_settings import VOICE_AGENTS, BrainPreference, api_key
 from .client import (
   ModelHold,
   VoiceAPIClient,
@@ -61,7 +62,7 @@ from .client import (
   ensure_voice_model_running,
   installed_voice_languages,
 )
-from .destructive import Confirmation, accepts_answer, display_command, question
+from .confirmation import Confirmation, accepts_answer, display_command
 from .language import (
   desktop_language, is_local_stop_phrase, known_language, language_code, language_matches,
   locale_settings, voice_phrase,
@@ -461,8 +462,9 @@ def explain_not_ready(report: dict) -> None:
   elif not report["brain_ready"]:
     language = voice_language()
     agent = report["brain"]["default_agent"]
-    reason = "voice.agentUnsupported" if agent and agent not in AGENTS else "voice.brainUnavailable"
+    reason = "voice.agentUnsupported" if agent and agent not in VOICE_AGENTS else "voice.brainUnavailable"
     notify(voice_phrase(language, "voice.modelMissing"), voice_phrase(language, reason, agent))
+    open_agents_panel()
 
 
 def respond_to_voice_offer(language: str, token: str, *, install: bool) -> int:
@@ -572,14 +574,6 @@ def save_voice_preference(voice: str) -> str:
   chosen = normalize_voice_name(voice)
   _save_voice_pref("voice", chosen)
   return chosen
-
-
-def load_confirm_destructive_actions() -> bool:
-  return _load_voice_config().get("confirm_destructive_actions") is not False
-
-
-def save_confirm_destructive_actions(enabled: bool) -> None:
-  _save_voice_pref("confirm_destructive_actions", enabled)
 
 
 def voice_effects_dir() -> Path:
@@ -1269,7 +1263,7 @@ class VoiceEngine:
     def accept_text(text: str) -> bool:
       if _is_session_stop_phrase(text) or _VOICE_SWITCH_RE.match(text):
         return False
-      if computer_only and not computer.request(text):
+      if (computer_only or isinstance(self.brain, PreferredVoiceBrain)) and not computer.request(text):
         return False
       if self.reflex_fn is try_local_reflex and try_local_reflex(text, history=history, match_only=True) is not None:
         return False
@@ -1773,7 +1767,7 @@ class VoiceEngine:
             real_clause_started = True
           first_clause_arrived.set()
           confirmation_done.clear()
-          self._put_clause(clause_queue, (question(token.command, token.directory, language), token), cancelled)
+          self._put_clause(clause_queue, (token.question, token), cancelled)
           while not cancelled() and not confirmation_done.wait(0.05):
             pass
     finally:
@@ -2086,8 +2080,6 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
         brain = resolve_brain(
           allow_desktop_actions=allow_desktop_actions,
           preference=load_brain_preference(),
-          confirm_destructive_actions=load_confirm_destructive_actions(),
-          language=language,
         )
         overlay = ShellOverlayBridge(rdir, language=requested_language if english_fallback else language)
         headphones = is_headphone_output()
@@ -2148,8 +2140,6 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
           finally:
             capture.stop()
       finally:
-        if isinstance(brain, PreferredVoiceBrain):
-          brain.close()
         client.close()
   finally:
     release_session_lock(rdir, lock_fp)
@@ -2201,19 +2191,14 @@ def collect_doctor_report() -> dict:
   language, voice_model = _session_voice()
   status = voice_model_status()
   local_text = next(active_local_models(status), None)
-  local_picks = _voice_recipes(status)
-  installed_picks = [recipe for recipe in local_picks if recipe in (status.get("models") or {})]
   preference = load_brain_preference()
   brain = resolve_preference(preference)
-  cloud_ready = (
-    (brain.route == "agent" and brain.provider in AGENTS and shutil.which(brain.provider))
-    or (brain.route == "api" and api_key(brain.provider))
-  )
-
   capture_ok = shutil.which("pw-record") is not None
   play_ok = shutil.which("pw-play") is not None
   speech_ready = bool(capture_ok and play_ok and voice_model is not None)
-  brain_ready = bool(local_text or installed_picks or cloud_ready or (brain.route != "api" and discover_router_model()))
+  brain_ready = bool(
+    discover_router_model() or (api_key(brain.provider) if brain.route == "api" else agent_ready(brain.provider))
+  )
 
   # An installed model can still have to wait for memory or a reboot before it starts.
   fit_reason = ""
@@ -2245,7 +2230,6 @@ def collect_doctor_report() -> dict:
     },
     "brain": {
       "preferred": str(preference),
-      "local_picks": local_picks,
       "local_model_active": local_text[1] if local_text else None,
       "default_agent": brain.provider if preference.route == "default" and brain.provider else None,
     },

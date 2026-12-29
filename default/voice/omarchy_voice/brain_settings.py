@@ -15,6 +15,7 @@ import warnings
 
 
 AGENTS = {"claude": "Claude", "codex": "Codex", "agy": "Gemini"}
+VOICE_AGENTS = (*AGENTS, "pi", "local")  # local is Pi on the local model
 API_PROVIDERS = {
   "openrouter": ("OpenRouter", "https://openrouter.ai/api/v1"),
   "openai": ("OpenAI", "https://api.openai.com/v1"),
@@ -32,15 +33,17 @@ class BrainPreference:
 
   @classmethod
   def parse(cls, args: list[str]) -> BrainPreference:
-    if args in (["default"], ["local"]):
-      return cls(args[0])
-    if len(args) in (2, 3) and args[0] == "agent" and args[1] in AGENTS:
+    if args == ["default"]:
+      return cls()
+    if args == ["local"]:
+      return cls("agent", "local")
+    if len(args) in (2, 3) and args[0] == "agent" and args[1] in VOICE_AGENTS:
       model = args[2] if len(args) == 3 else ""
       if not model or MODEL_ID.fullmatch(model):
         return cls("agent", args[1], model)
     if len(args) == 3 and args[0] == "api" and args[1] in API_PROVIDERS and MODEL_ID.fullmatch(args[2]):
       return cls(*args)
-    raise ValueError("Choose default, local, agent <claude|codex|agy> [model], or api <provider> <model>.")
+    raise ValueError("Choose default, local, agent <claude|codex|agy|pi> [model], or api <provider> <model>.")
 
   @classmethod
   def load(cls, value) -> BrainPreference:
@@ -119,7 +122,7 @@ def agent_signed_in(provider: str) -> bool:
 
 
 def brain_choices() -> dict[str, BrainPreference]:
-  choices = {"Default agent": BrainPreference(), "Best local": BrainPreference("local")}
+  choices = {"Default agent": BrainPreference()}
   choices.update({
     f"{label} · Subscription": BrainPreference("agent", provider)
     for provider, label in AGENTS.items() if agent_signed_in(provider)
