@@ -2625,7 +2625,6 @@ func (s *Syncer) validateAndUpdateStagedCmdline(stagedPath, children, newOffset 
 		return err
 	}
 	relFiles = append(relFiles, "etc/kernel/cmdline")
-	persistentDevs := s.persistentMountDevs(stagedPath, children)
 	seenTargets := map[string]bool{}
 	for _, rel := range relFiles {
 		targetPath, info, statErr := resolveInRoot(stagedPath, rel)
@@ -2650,6 +2649,8 @@ func (s *Syncer) validateAndUpdateStagedCmdline(stagedPath, children, newOffset 
 			if lerr != nil || linfo.Mode()&os.ModeSymlink == 0 || !filepath.IsAbs(targetPath) {
 				continue
 			}
+			// Only for a link that leaves the snapshot: an offline network mount can block the lookup.
+			persistentDevs := s.persistentMountDevs(stagedPath, children)
 			livePath, liveInfo, persists, pCheckErr := s.resolvePersistentLiveTarget(targetPath, persistentDevs)
 			if pCheckErr != nil {
 				return fmt.Errorf("could not stat staged cmdline %s: %w", stagedLink, pCheckErr)

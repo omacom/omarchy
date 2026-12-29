@@ -2696,6 +2696,20 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 	}
 }
 
+func TestStagedCmdlineLeavesMountsAloneWithoutLinks(t *testing.T) {
+	staged := t.TempDir()
+	os.MkdirAll(filepath.Join(staged, "etc/cmdline.d"), 0o755)
+	os.WriteFile(filepath.Join(staged, "etc/fstab"), []byte("nas:/share /mnt/nas nfs nofail 0 0\n"), 0o644)
+	os.WriteFile(filepath.Join(staged, "etc/cmdline.d/resume.conf"), []byte("resume_offset=111\n"), 0o644)
+	s := &Syncer{MountDev: func(path string) (uint64, error) {
+		t.Errorf("looked up mount %s", path)
+		return 1, nil
+	}}
+	if err := s.validateAndUpdateStagedCmdline(staged, "", "222"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestResolveInRootFollowsLinksBeforeParent(t *testing.T) {
 	root := t.TempDir()
 	os.MkdirAll(filepath.Join(root, "etc/kernel/subdir"), 0o755)
