@@ -1,4 +1,7 @@
 #!/bin/bash
+# omarchy:exclusive
+# Its passphrase-prompt assertions require compositor keyboard focus, which a
+# window opened by another test steals.
 
 set -euo pipefail
 
@@ -56,6 +59,7 @@ source = source.replace('  id: root', `  id: root
   property alias testApPoll: activeApSignalPoll
   property alias testRowsUpdate: wifiRowsUpdate
   property alias testOrderSettle: wifiOrderSettle
+  property alias testScanRestart: scanRestart
   property alias testBarButton: button`)
 fs.writeFileSync(`${stage}/network/Panel.qml`, source)
 JS

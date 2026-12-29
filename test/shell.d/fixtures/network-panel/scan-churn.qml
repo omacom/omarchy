@@ -86,6 +86,9 @@ ShellRoot {
   function fieldY(field) {
     return field ? field.mapToItem(panel.testContent, 0, 0).y : -1
   }
+  function fieldState(field) {
+    return "text=" + JSON.stringify(field.text) + " cursor=" + field.cursorPosition + " focus=" + field.activeFocus
+  }
 
   property var cafeDelegate: null
   property var cafeField: null
@@ -99,8 +102,10 @@ ShellRoot {
       NetworkMock.wifi.connected = false
       scan([home, cafe, guest])
       panel.open()
-      // The order settles when the test says so, not after 4 seconds.
+      // The order settles when the test says so, not after 4 seconds, and
+      // open()'s scanRestart timer must not inject a scanDone rebuild mid-test.
       panel.testOrderSettle.stop()
+      panel.testScanRestart.stop()
     },
     function() {
       check(order() === "Home Cafe Guest", "the list opens sorted by signal: " + order())
@@ -138,7 +143,7 @@ ShellRoot {
       cafe.signalStrength = 0.84
     },
     function() {
-      check(rebuilds === 0, "a settled list ignores a signal change too small to show")
+      check(rebuilds === 0, "a settled list ignores a signal change too small to show: rebuilds=" + rebuilds)
       cafe.signalStrength = 0.2
     },
     function() {
@@ -157,7 +162,7 @@ ShellRoot {
       cafeField.revealed = true
       cafeField.insert(0, "secret")
       cafeField.cursorPosition = 3
-      check(panel.passwordText === "secret" && cafeField.activeFocus, "typing reaches the panel")
+      check(panel.passwordText === "secret" && cafeField.activeFocus, "typing reaches the panel: " + fieldState(cafeField))
       panel.hoverWifiRow(panel.wifiIndexForSsid("Guest"), false)
       check(panel.selectedIndex === panel.wifiIndexForSsid("Cafe"), "hovering another network keeps the cursor on the prompt")
       panel.hoverWifiRow(panel.wifiIndexForSsid("Home"), true)
@@ -172,14 +177,14 @@ ShellRoot {
       check(delegateFor("Home").modelData.signal === 25 && cafeDelegate.modelData.signal === 85, "signal bars keep updating live while the prompt is open")
       check(delegateFor("Beacon").sectionTitle === "", "a deferred known row below the prompt does not duplicate the Other Networks header")
       check(delegateFor("Cafe") === cafeDelegate && fieldFor("Cafe") === cafeField, "new networks do not rebuild the prompt")
-      check(cafeField.text === "secret" && cafeField.cursorPosition === 3 && cafeField.activeFocus, "the passphrase, its cursor and focus survive new networks arriving")
+      check(cafeField.text === "secret" && cafeField.cursorPosition === 3 && cafeField.activeFocus, "the passphrase, its cursor and focus survive new networks arriving: " + fieldState(cafeField))
       scan([cafe, home])
     },
     function() {
       check(order() === "Home Guest Cafe", "rows above the prompt stay until it closes while rows below leave: " + order())
       check(fieldY(cafeField) === promptY, "dropping a row above the open prompt leaves the editor at the same Y: " + promptY + " -> " + fieldY(cafeField))
       check(delegateFor("Cafe") === cafeDelegate && fieldFor("Cafe") === cafeField, "networks leaving do not rebuild the prompt")
-      check(cafeField.text === "secret" && cafeField.cursorPosition === 3 && cafeField.activeFocus, "the passphrase, its cursor and focus survive networks leaving")
+      check(cafeField.text === "secret" && cafeField.cursorPosition === 3 && cafeField.activeFocus, "the passphrase, its cursor and focus survive networks leaving: " + fieldState(cafeField))
       guest.signalStrength = 0.95
       scan([home, guest, passing])
     },
