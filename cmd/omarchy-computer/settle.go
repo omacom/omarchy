@@ -249,9 +249,9 @@ func whatChanged(on, focusedBefore *window, before []*window) (*changed, error) 
 	}
 	// Moved is where focus is on a window that is neither the one acted on nor the one focused before.
 	moved := now != nil && (still == nil || now != still) && (focusedBefore == nil || now.Address != focusedBefore.Address) && (onlyPid == 0 || now.Pid == onlyPid)
-	if on != nil && (on.Workspace == agentWorkspace || !moved && now != still) {
-		// The person keeps working meanwhile, so where their focus went says nothing about the action: follow only a dialog of
-		// the app's that opened on the same workspace.
+	if on != nil && (on.Workspace == agentWorkspace || !moved && !on.XWayland) {
+		// A dialog opens without the focus while something else has it, and on the agent's workspace the focus is the person's:
+		// follow a dialog of the app's that opened on the same workspace. An X11 app's menus and tooltips would look like one.
 		opened := slices.IndexFunc(all, func(w *window) bool {
 			return w.Workspace == on.Workspace && before != nil && at(before, w.Address) == nil && w.Pid == on.Pid && w.Floating
 		})

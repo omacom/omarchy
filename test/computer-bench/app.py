@@ -110,30 +110,23 @@ def approvals():
     button("Approve", lambda: put(approved=state["approved"] + [name])), button("Reject", lambda: put(rejected=name))])
 
 
-def rename(shown=lambda *_: None):
+def rename(title="Rename file"):
   put(file="draft.txt")
   label = Gtk.Label(label="File: draft.txt")
 
   def opened():
     field = entry("New name", "typed", state["file"])
-    made = dialog("Rename file", field, button("Apply", lambda: (put(file=field.get_text()), label.set_text(
+    made = dialog(title, field, button("Apply", lambda: (put(file=field.get_text()), label.set_text(
       f"File: {field.get_text()}"), made.destroy())), button("Cancel", lambda: made.destroy()))
-    made.connect("map-event", shown)
     made.show_all()
     return False
   return box(label, button("Rename…", lambda: GLib.timeout_add(300, opened)), button("Close file"))
 
 
-def interrupted():
-  """Another app's window takes the focus as soon as the dialog is there. It closes with this one."""
-  other = subprocess.Popen([sys.executable, "-c", """
-import gi, sys
-gi.require_version("Gtk", "3.0")
-from gi.repository import GLib, Gtk
-window = Gtk.Window(title="Another app")
-GLib.io_add_watch(sys.stdin.fileno(), GLib.IO_IN | GLib.IO_HUP, lambda *_: window.present() or bool(sys.stdin.readline()) or Gtk.main_quit())
-Gtk.main()"""], stdin=subprocess.PIPE, text=True)
-  return rename(lambda *_: print(file=other.stdin, flush=True))
+def unfocused():
+  """The dialog opens without the focus, as it does while something else holds the keyboard."""
+  subprocess.run(["hyprctl", "eval", 'hl.window_rule({ match = { title = "Rename quietly" }, no_initial_focus = true })'], stdout=subprocess.DEVNULL)
+  return rename("Rename quietly")
 
 
 def tabs():
@@ -358,7 +351,7 @@ SCENES = {
   "combo": lambda: box(combo("From", "from", ["Oslo", "Bergen", "Copenhagen"]), combo("To", "to", ["Oslo", "Bergen", "Copenhagen"])),
   "check": lambda: box(check("Wi-Fi", "wifi", True), check("Bluetooth", "bluetooth", True), check("Airplane mode", "airplane", False)),
   "rows": approvals,
-  "rename": rename, "interrupted": interrupted,
+  "rename": rename, "unfocused": unfocused,
   "read": lambda: box(Gtk.Label(label="Order 1182"), Gtk.Label(label="Subtotal 310.00"), Gtk.Label(label="Shipping 12.50"),
                       Gtk.Label(label="Total 322.50"), button("Print", counted("printed"))),
   "count": lambda: box(tally("chairs", "chair"), tally("tables", "table")),
