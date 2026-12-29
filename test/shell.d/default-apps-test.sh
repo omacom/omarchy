@@ -377,6 +377,18 @@ omarchy-default-editor nvim
 [[ ! -s $install_log && ! -s $terminal_log ]] || fail "installed defaults skip installation"
 pass "installed defaults are selected immediately"
 
+touch "$installed_dir/alacritty"
+alacritty_launcher="$test_home/.local/share/applications/Alacritty.desktop"
+rm -f "$alacritty_launcher"
+omarchy-default-terminal alacritty
+cmp -s "$ROOT/default/alacritty/Alacritty.desktop" "$alacritty_launcher" ||
+  fail "an Alacritty installed outside the menu gets the launcher that sets window classes"
+echo "# mine" >>"$alacritty_launcher"
+omarchy-default-terminal alacritty
+grep -qx "# mine" "$alacritty_launcher" || fail "an Alacritty launcher already in place is kept"
+omarchy-default-terminal kitty
+pass "picking an Alacritty installed outside the menu adds its launcher"
+
 # The bundled extensions reach each browser through copies taken at setup that
 # go stale when an extension or its id changes. Picking an installed Chrome
 # repairs its root-owned policy in a terminal where sudo can prompt; the other
