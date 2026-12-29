@@ -78,7 +78,13 @@ parse_omarchy_option() {
 
   case $opt in
   -g | --glyph)
-    if [[ -n $val ]] && ! (LC_ALL=C.UTF-8; ((${#val} == 1)) && [[ $val != [[:cntrl:][:space:]] ]]); then
+    # Match Security.safeGlyph: one non-control, non-whitespace code point
+    # (including Unicode whitespace missed by [:space:] in glibc C.UTF-8).
+    if [[ -n $val ]] && ! (
+      LC_ALL=C.UTF-8
+      ((${#val} == 1)) && printf -v cp '%d' "'$val" 2>/dev/null &&
+        ((cp > 0x20 && (cp < 0x7f || cp > 0xa0) && cp != 0x1680 && (cp < 0x2000 || cp > 0x200a) && cp != 0x2028 && cp != 0x2029 && cp != 0x202f && cp != 0x205f && cp != 0x3000 && cp != 0xfeff))
+    ); then
       echo "Invalid $opt value (single glyph expected): $val" >&2
       exit 1
     fi

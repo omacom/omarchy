@@ -133,7 +133,7 @@ pass "notification wrapper accepts the --flag=value form"
 # Multi-character glyphs are rejected; empty clears the hint and a single
 # multi-byte glyph passes even under LC_ALL=C.
 : >"$args_file"
-if send -g MyGroup "Head" "Body" 2>/dev/null || send --glyph=ABCDEFGHIJKLMNOP "Head" "Body" 2>/dev/null || send -g " " "Head" 2>/dev/null; then
+if send -g MyGroup "Head" "Body" 2>/dev/null || send --glyph=ABCDEFGHIJKLMNOP "Head" "Body" 2>/dev/null || send -g " " "Head" 2>/dev/null || send -g $'\xc2\xa0' "Head" 2>/dev/null || send -g $'\xe2\x80\x83' "Head" 2>/dev/null; then
   fail "notification wrapper rejects multi-character or blank glyphs"
 fi
 [[ ! -s $args_file ]] || fail "notification wrapper sends nothing for an invalid glyph"
