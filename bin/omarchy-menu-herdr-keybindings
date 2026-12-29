@@ -3,8 +3,9 @@
 # omarchy:summary=Display annotated Herdr keybindings using an interactive search menu.
 # omarchy:args=[--print|-p] [--config <path>]
 
+usage="Usage: omarchy-menu-herdr-keybindings [--print|-p] [--config <path>]"
 print_only=false
-config_file="${HERDR_CONFIG_PATH:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr/config.toml}"
+config_file=""
 
 while (($#)); do
   case "$1" in
@@ -12,12 +13,12 @@ while (($#)); do
       print_only=true
       ;;
     --config)
+      (($# >= 2)) && [[ -n $2 ]] || { echo "$usage" >&2; exit 1; }
       shift
       config_file="$1"
       ;;
-    *)
-      config_file="$1"
-      ;;
+    -h|--help) echo "$usage"; exit 0 ;;
+    *) echo "$usage" >&2; exit 1 ;;
   esac
 
   shift
@@ -25,7 +26,13 @@ done
 
 # With no config file, Herdr runs on its own built-in defaults. Substituting the
 # Omarchy seed config here would describe bindings Herdr never loaded.
-[[ -f $config_file ]] || config_file="/dev/null"
+if [[ -z $config_file ]]; then
+  config_file="${HERDR_CONFIG_PATH:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr/config.toml}"
+  [[ -f $config_file ]] || config_file="/dev/null"
+elif [[ ! -f $config_file ]]; then
+  echo "Herdr config not found: $config_file" >&2
+  exit 1
+fi
 
 # Herdr has no CLI that dumps resolved keybindings, so the action list and its
 # defaults come from `herdr --default-config`, where every action appears as a

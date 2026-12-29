@@ -3,8 +3,9 @@
 # omarchy:summary=Display annotated Tmux keybindings using an interactive search menu.
 # omarchy:args=[--print|-p] [--config <path>]
 
+usage="Usage: omarchy-menu-tmux-keybindings [--print|-p] [--config <path>]"
 print_only=false
-config_file="${TMUX_CONF:-$HOME/.config/tmux/tmux.conf}"
+config_file=""
 
 while (($#)); do
   case "$1" in
@@ -12,26 +13,27 @@ while (($#)); do
       print_only=true
       ;;
     --config)
+      (($# >= 2)) && [[ -n $2 ]] || { echo "$usage" >&2; exit 1; }
       shift
       config_file="$1"
       ;;
-    *)
-      config_file="$1"
-      ;;
+    -h|--help) echo "$usage"; exit 0 ;;
+    *) echo "$usage" >&2; exit 1 ;;
   esac
 
   shift
 done
 
-if [[ ! -f $config_file ]]; then
-  default_config="$OMARCHY_PATH/config/tmux/tmux.conf"
-
-  if [[ -f $default_config ]]; then
-    config_file="$default_config"
-  else
-    echo "Tmux config not found: $config_file" >&2
-    exit 1
+if [[ -z $config_file ]]; then
+  config_file="${TMUX_CONF:-$HOME/.config/tmux/tmux.conf}"
+  if [[ ! -f $config_file && -f $OMARCHY_PATH/config/tmux/tmux.conf ]]; then
+    config_file="$OMARCHY_PATH/config/tmux/tmux.conf"
   fi
+fi
+
+if [[ ! -f $config_file ]]; then
+  echo "Tmux config not found: $config_file" >&2
+  exit 1
 fi
 
 output_keybindings_uncached() (
