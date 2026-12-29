@@ -77,6 +77,9 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+# Where this update's own output starts, past anything a channel switch logged first.
+update_log_start=$(stat -c %s /tmp/omarchy-update.log 2>/dev/null || echo 0)
+
 omarchy-update-requires-free-space
 
 # -y skips the start confirmation and, unless the caller set
@@ -102,12 +105,14 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
 
   # Preserve the established development-checkout update ordering.
   omarchy-update-dev
+  omarchy-update-legacy-mac-check
   omarchy-update-keyring
 
   # Migrations ship with the packages installed here and are written against
   # them, so everything below waits on this finishing. An upgrade that stopped
   # takes the update with it rather than migrating against what is still on disk.
   omarchy-update-system-pkgs
+  omarchy-update-apple-graphics
 
   # Migrations call the shell over IPC, so give them one running current code.
   if omarchy-migrate --pending >/dev/null; then
@@ -116,7 +121,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   omarchy-migrate
   omarchy-update-orphan-pkgs -y
 
-  omarchy-update-analyze-logs
+  omarchy-update-analyze-logs "$update_log_start"
 
   # The dev checkout was fast-forwarded and the full upgrade went through, so
   # there is no Omarchy update left to show. Rechecking would download every
@@ -135,8 +140,14 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   omarchy-update-mise || mise_updated=0
 
   # AUR packages build against the upgraded system, so they go after it, and
-  # share the update's one authorization like every step before them.
-  omarchy-update-aur-pkgs
+  # share the update's one authorization like every step before them. One
+  # broken AUR package must not skip boot verification or the reboot prompt.
+  aur_updated=1
+  omarchy-update-aur-pkgs || aur_updated=0
+
+  # A hidden browser would otherwise run the version it started with until logout.
+  # Optional too: a browser slow to close must not skip boot verification.
+  omarchy-restart-browser --quiet || true
 
   # The last sudo-capable step: the boot files every package step left, AUR
   # packages' initramfs rebuilds included, must be shown to boot the updated
@@ -154,6 +165,10 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
 
   if (( mise_updated == 0 )); then
     echo -e "\e[33m\n$(omarchy-i18n update.miseFailed "'omarchy update mise'")\e[0m" >&2
+  fi
+
+  if (( aur_updated == 0 )); then
+    echo -e "\e[33m\n$(omarchy-i18n update.aurFailed "'omarchy update aur pkgs'")\e[0m" >&2
   fi
 
   if (( boot_verified )); then

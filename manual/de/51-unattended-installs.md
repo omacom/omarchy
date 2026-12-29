@@ -1,32 +1,31 @@
 # Unbeaufsichtigte Installationen
 
-Die Omarchy-ISO kann sich selbst installieren, ohne dass jemand an der Tastatur sitzt. Wenn das Installationsprogramm ein zweites Laufwerk mit der Bezeichnung `cidata` findet, das seine Konfigurationsdateien enthält, kopiert es sie herunter, überspringt den Einrichtungsassistenten vollständig und startet von selbst neu in das fertige System. Kein spezieller ISO-Build, kein zusätzlicher Eintrag im Boot-Menü — ohne ein solches angeschlossenes Laufwerk ändert sich nichts und du erhältst den normalen Assistenten.
+Die Omarchy-ISO kann sich selbst installieren, ohne dass jemand an der Tastatur sitzt. Wenn das Installationsprogramm ein zweites Laufwerk mit der Bezeichnung `cidata` findet, das seine Konfigurationsdateien enthält, kopiert es sie herunter, überspringt den Einrichtungsassistenten komplett und startet von selbst neu in das fertige System. Kein spezielles ISO-Image, kein zusätzlicher Eintrag im Boot-Menü — ist kein solches Laufwerk angeschlossen, ändert sich nichts und du bekommst den normalen Assistenten.
 
-Damit eignet sich Omarchy hervorragend als Basis-Image für wegwerfbare Entwicklungsumgebungen: Erstelle eine VM in Proxmox oder mit Packer, starte sie, geh weg, verbinde dich per SSH. `cidata` ist das cloud-init-`NoCloud`-Label, sodass alle gängigen Virtualisierungswerkzeuge bereits wissen, wie sie ein solches Laufwerk anhängen.
+Damit eignet sich Omarchy hervorragend als Basis-Image für Wegwerf-Entwicklungsumgebungen: Erstelle eine VM in Proxmox oder mit Packer, starte sie, tippe das Festplattenpasswort ein, sobald sie neu startet, und melde dich per SSH an. `cidata` ist die cloud-init-Bezeichnung `NoCloud`, also wissen alle gängigen Virtualisierungswerkzeuge bereits, wie sie ein solches Laufwerk anhängen.
 
 ## Die Konfigurationsdateien
 
-Die Dateien sind genau das, was der eigene Assistent des Installationsprogramms schreibt, daher ist der einfachste Weg zu einem Ausgangssatz, eine interaktive Installation durchzuführen (zum Beispiel in einer VM) und zu kopieren, was sie nach `/root` geschrieben hat:
+Die Dateien sind genau das, was der eigene Assistent des Installationsprogramms schreibt, also ist der einfachste Weg zu einem Startsatz, eine interaktive Installation durchzuführen (zum Beispiel in einer VM) und zu kopieren, was sie nach `/root` geschrieben hat:
 
-| Datei | Erforderlich | Zweck |
+| File | Required | Purpose |
 |------|----------|---------|
-| `user_configuration.json` | Ja | Festplatte, Hostname, Zeitzone, Tastatur |
-| `user_credentials.json` | Ja | Benutzername und Passwort-Hash sowie die LUKS-Passphrase für eine verschlüsselte Installation |
-| `user_encrypt_installation.txt` | Nein | `true`, wenn die Konfiguration einen `disk_encryption`-Block enthält |
-| `authorized_keys` | Nein | Öffentliche SSH-Schlüssel, einer pro Zeile |
-| `tailscale_authkey` | Nein | Tailscale-Auth-Schlüssel, um beim ersten Start deinem Tailnet beizutreten |
+| `user_configuration.json` | Yes | Disk, hostname, timezone, keyboard |
+| `user_credentials.json` | Yes | Username and password hash, and the LUKS passphrase |
+| `authorized_keys` | No | SSH public keys, one per line |
+| `tailscale_authkey` | No | Tailscale auth key for joining your tailnet on first boot |
 
 Erzeuge den Passwort-Hash für `user_credentials.json` mit `openssl passwd -6 "yourpassword"`.
 
-Name und E-Mail für Git-Commits sind nicht Teil der Installation. Lege sie fest, sobald die Maschine läuft, zum Beispiel über SSH, mit `omarchy setup git --name "Jane Doe" --email jane@example.com`.
+Name und E-Mail für Git-Commits sind nicht Teil der Installation. Lege sie fest, sobald die Maschine läuft, zum Beispiel per SSH, mit `omarchy setup git --name "Jane Doe" --email jane@example.com`.
 
-Du kannst anstelle von `user_credentials.json` auch eine leere Datei namens `defer-provisioning` ablegen. Das führt dieselbe [Installation zur Vorbereitung für einen anderen Eigentümer](02-getting-started.md) aus, die du auch interaktiv auslösen kannst: Die Maschine wird ohne persönliche Angaben installiert, und wer sie zuerst startet, wählt seine Tastatur und erstellt seinen Benutzer. Das ist der Modus für Imaging-Rigs, bei denen das Laufwerk überhaupt keine Zugangsdaten von irgendjemandem enthalten sollte.
+Du kannst auch eine leere Datei namens `defer-provisioning` anstelle von `user_credentials.json` ablegen. Das führt dieselbe [Installation zur Vorbereitung für einen anderen Besitzer](02-getting-started.md) aus, die du auch interaktiv auslösen kannst: Die Maschine wird ohne persönliche Daten installiert, und wer sie zuerst startet, wählt seine Tastatur und erstellt seinen Benutzer. Das ist der Modus für Imaging-Arbeitsplätze, bei denen das Laufwerk überhaupt keine Zugangsdaten von irgendwem enthalten sollte.
 
 ## SSH-Zugriff
 
-Wenn `authorized_keys` vorhanden ist, richtet die Installation die Schlüssel als `~/.ssh/authorized_keys` des Benutzers ein, aktiviert `sshd` und öffnet die Firewall dafür. (Eine Standardinstallation von Omarchy liefert openssh mit deaktiviertem Dienst und geschlossenem Port aus, sodass eine unbeaufsichtigte Maschine sonst unerreichbar wäre.) Die Installation fügt nur deine Schlüssel hinzu — sie lockert keine der anderen Authentifizierungseinstellungen des SSH-Daemons.
+Wenn `authorized_keys` vorhanden ist, richtet die Installation die Schlüssel als `~/.ssh/authorized_keys` des Benutzers ein, aktiviert `sshd` und öffnet die Firewall dafür. (Eine Standardinstallation von Omarchy liefert openssh mit deaktiviertem Dienst und geschlossenem Port, eine unbeaufsichtigte Maschine wäre sonst unerreichbar.) Die Installation fügt nur deine Schlüssel hinzu — sie lockert keine der anderen Authentifizierungseinstellungen des SSH-Daemons.
 
-Wenn `tailscale_authkey` vorhanden ist, tritt die Maschine stattdessen beim ersten Start deinem Tailnet bei: Tailscale wird aus den mitgelieferten Paketen der ISO installiert, die Firewall erlaubt die Tailnet-Schnittstelle, und ein Hintergrundjob führt den Beitritt aus, sobald die Maschine tatsächlich Netzwerk hat, und wiederholt den Versuch, bis er gelingt. Verwende einen wiederverwendbaren, vorab autorisierten Schlüssel, damit ein einziges Laufwerks-Image viele Maschinen bedienen kann.
+Wenn `tailscale_authkey` vorhanden ist, tritt die Maschine stattdessen beim ersten Start deinem Tailnet bei: Tailscale wird aus den mitgelieferten Paketen der ISO installiert, die Firewall erlaubt die Tailnet-Schnittstelle, und ein Hintergrundjob führt den Beitritt aus, sobald die Maschine tatsächlich Netzwerk hat, und wiederholt ihn, bis er erfolgreich ist. Verwende einen wiederverwendbaren, vorautorisierten Schlüssel, damit ein Laufwerks-Image für viele Maschinen dienen kann.
 
 ## Das cidata-Laufwerk erstellen
 
@@ -54,8 +53,10 @@ qm create 101 --name my-omarchy \
 qm start 101
 ```
 
-Die Boot-Reihenfolge listet die Festplatte absichtlich zuerst auf: Die leere Festplatte fällt beim ersten Start auf die ISO durch, und das installierte System startet danach für immer von der Festplatte.
+Die Boot-Reihenfolge listet die Festplatte absichtlich zuerst: Die leere Festplatte fällt beim ersten Start auf die ISO durch, und danach startet das installierte System immer von der Festplatte.
 
-## Zwei Vorbehalte
+## Zwei Einschränkungen
 
-Verschlüsselte unbeaufsichtigte Installationen sind nicht vollständig unbeaufsichtigt — jemand muss beim ersten Start immer noch die LUKS-Passphrase eingeben. Und diese Passphrase steht auf der obersten Ebene von `user_credentials.json` als `encryption_password` — archinstall liest sie dort, nicht aus dem `disk_encryption`-Block in `user_configuration.json` — behandle ein cidata-Laufwerk, das aus einer verschlüsselten Installation erstellt wurde, also wie das Geheimnis, das es ist.
+Jede Installation ist verschlüsselt, also sind unbeaufsichtigte Installationen nicht völlig unbeaufsichtigt — jemand muss bei jedem Start trotzdem die LUKS-Passphrase eintippen. Eine Maschine, die ohne Anwesenheit von irgendwem starten muss, kann nach ihrem ersten Start [Passwortloses Anmelden](48-security.md#passwordless-login) einschalten. Mit `defer-provisioning` entsperrt sich der erste Start selbst für die Einrichtung, und das dort gewählte Passwort entsperrt das Laufwerk von da an.
+
+Die Passphrase steht auf der obersten Ebene von `user_credentials.json` als `encryption_password` — archinstall liest sie dort, nicht aus dem Block `disk_encryption` in `user_configuration.json` — behandle das cidata-Laufwerk also wie das Geheimnis, das es ist. Ohne die Passphrase hält die Installation an, bevor sie eine Festplatte anrührt, es sei denn, die Bereitstellung ist aufgeschoben.

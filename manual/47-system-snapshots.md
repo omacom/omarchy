@@ -2,7 +2,7 @@
 
 We create snapshots automatically on every Omarchy update, but should you want to create your own, you can use `omarchy-snapshot create`.
 
-How you boot and restore a snapshot depends on the boot loader your machine starts with. New UEFI installs use systemd-boot; older installs and BIOS machines use Limine. `omarchy-boot-backend` tells you which one you have.
+How you boot and restore a snapshot depends on the boot loader your machine starts with. New UEFI installs use systemd-boot; older installs, BIOS machines, and Intel Macs use Limine. `omarchy-boot-backend` tells you which one you have. An older install moves to systemd-boot when you run _Setup > Security > Secure Boot_ (see [Secure Boot](48-security.md#secure-boot)). That move can't be undone and deletes the snapshots taken before it, so make sure you don't need any of them first.
 
 ## With systemd-boot
 

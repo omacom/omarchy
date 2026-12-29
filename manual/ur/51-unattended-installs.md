@@ -1,36 +1,35 @@
-# غیر نگرانی شدہ تنصیبات
+# بغیر نگرانی کے انسٹالز
 
-Omarchy ISO کی بورڈ پر کسی کے موجود ہوئے بغیر خود کو تنصیب کر سکتا ہے۔ اگر installer کو `cidata` لیبل والی دوسری drive مل جائے جس پر اس کی configuration files موجود ہوں، تو وہ انہیں نقل کر لیتا ہے، setup wizard کو مکمل طور پر چھوڑ دیتا ہے، اور خود ہی تیار system میں reboot ہو جاتا ہے۔ نہ کوئی خصوصی ISO build، نہ کوئی اضافی boot menu entry — ایسی drive منسلک نہ ہو تو کچھ نہیں بدلتا اور آپ کو معمول کا wizard ہی ملتا ہے۔
+Omarchy ISO خود کو انسٹال کر سکتا ہے جب کی بورڈ پر کوئی موجود نہ ہو۔ اگر انسٹالر کو `cidata` لیبل والی دوسری ڈرائیو مل جائے جس پر اس کی کنفیگریشن فائلیں موجود ہوں، تو یہ انہیں کاپی کر لیتا ہے، سیٹ اپ وزرڈ کو مکمل طور پر چھوڑ دیتا ہے، اور خود ہی تیار سسٹم میں ری بوٹ ہو جاتا ہے۔ نہ کوئی خصوصی ISO بلڈ، نہ کوئی اضافی بوٹ مینو انٹری — اگر ایسی کوئی ڈرائیو منسلک نہ ہو تو کچھ نہیں بدلتا اور آپ کو نارمل وزرڈ ہی ملتا ہے۔
 
-یہ Omarchy کو disposable dev environments کے لیے base image کے طور پر بہترین بناتا ہے: Proxmox میں یا Packer کے ساتھ VM بنائیں، اسے boot کریں، چلے جائیں، SSH کے ذریعے داخل ہو جائیں۔ `cidata` cloud-init کا `NoCloud` لیبل ہے، اس لیے تمام عام virtualization tooling پہلے ہی جانتی ہے کہ ایسی drive کیسے منسلک کرنی ہے۔
+یہ Omarchy کو ڈسپوزیبل dev ماحول کے لیے بطور base image بہترین بناتا ہے: Proxmox میں یا Packer کے ساتھ VM بنائیں، اسے بوٹ کریں، ری اسٹارٹ ہونے پر ایک بار disk password لکھیں، SSH سے لاگ ان کریں۔ `cidata` cloud-init کا `NoCloud` لیبل ہے، اس لیے تمام عام virtualization ٹولنگ پہلے سے جانتی ہے کہ ایسی ڈرائیو کیسے منسلک کرنی ہے۔
 
-## configuration کی فائلیں
+## کنفیگریشن فائلیں
 
-یہ فائلیں بالکل وہی ہیں جو installer کا اپنا wizard لکھتا ہے، اس لیے ابتدائی set حاصل کرنے کا سب سے آسان طریقہ ایک interactive install چلانا ہے (مثلاً VM میں) اور اس نے `/root` میں جو کچھ لکھا ہے اسے نقل کر لینا ہے:
+یہ فائلیں بالکل وہی ہیں جو انسٹالر کا اپنا وزرڈ لکھتا ہے، اس لیے ابتدائی سیٹ حاصل کرنے کا سب سے آسان طریقہ یہ ہے کہ ایک interactive انسٹال چلائیں (مثلاً VM میں) اور جو کچھ اس نے `/root` میں لکھا ہے اسے کاپی کر لیں:
 
 | فائل | ضروری | مقصد |
 |------|----------|---------|
-| `user_configuration.json` | ہاں | Disk، hostname، timezone، keyboard |
-| `user_credentials.json` | ہاں | صارف نام اور password hash، اور encrypted install کے لیے LUKS passphrase |
-| `user_encrypt_installation.txt` | نہیں | `true` جب configuration میں `disk_encryption` block ہو |
-| `authorized_keys` | نہیں | SSH public keys، فی سطر ایک |
-| `tailscale_authkey` | نہیں | پہلی boot پر آپ کے tailnet میں شامل ہونے کے لیے Tailscale auth key |
+| `user_configuration.json` | جی ہاں | ڈسک، ہوسٹ نیم، ٹائم زون، کی بورڈ |
+| `user_credentials.json` | جی ہاں | صارف نام اور پاس ورڈ hash، اور LUKS passphrase |
+| `authorized_keys` | نہیں | SSH پبلک کیز، فی سطر ایک |
+| `tailscale_authkey` | نہیں | پہلی بوٹ پر آپ کے tailnet میں شامل ہونے کے لیے Tailscale auth key |
 
-`user_credentials.json` کے لیے password hash `openssl passwd -6 "yourpassword"` کے ساتھ بنائیں۔
+`user_credentials.json` کے لیے پاس ورڈ hash `openssl passwd -6 "yourpassword"` کے ساتھ بنائیں۔
 
-git commits کے لیے نام اور email تنصیب کا حصہ نہیں ہیں۔ مشین چل پڑے تو انہیں ایک بار سیٹ کر دیں، مثلاً SSH پر، `omarchy setup git --name "Jane Doe" --email jane@example.com` کے ساتھ۔
+git commits کے لیے نام اور ای میل انسٹال کا حصہ نہیں ہیں۔ مشین کے چل جانے کے بعد انہیں ایک بار سیٹ کریں، مثال کے طور پر SSH کے ذریعے، `omarchy setup git --name "Jane Doe" --email jane@example.com` کے ساتھ۔
 
-آپ `user_credentials.json` کی جگہ `defer-provisioning` نامی خالی فائل بھی رکھ سکتے ہیں۔ یہ وہی [دوسرے مالک کے لیے تیاری والی تنصیب](02-getting-started.md) چلاتا ہے جو آپ interactively بھی شروع کر سکتے ہیں: مشین بغیر کسی ذاتی تفصیلات کے تنصیب ہو جاتی ہے، اور جو اسے پہلے boot کرتا ہے وہ اپنا keyboard منتخب کرتا ہے اور اپنا user بناتا ہے۔ یہ imaging rigs کے لیے mode ہے، جہاں drive پر کسی کے credentials بالکل نہیں ہونے چاہئیں۔
+آپ `user_credentials.json` کی جگہ `defer-provisioning` نامی خالی فائل بھی رکھ سکتے ہیں۔ یہ وہی [دوسرے مالک کے لیے تیار انسٹال](02-getting-started.md) چلاتا ہے جسے آپ interactively بھی شروع کر سکتے ہیں: مشین بغیر کسی ذاتی تفصیلات کے انسٹال ہو جاتی ہے، اور جو بھی اسے پہلے بوٹ کرتا ہے وہ اپنا کی بورڈ منتخب کرتا ہے اور اپنا صارف بناتا ہے۔ یہ imaging rigs کے لیے موڈ ہے، جہاں ڈرائیو پر کسی کی بھی اسناد بالکل نہیں ہونی چاہئیں۔
 
-## SSH تک رسائی
+## SSH رسائی
 
-جب `authorized_keys` موجود ہو تو تنصیب keys کو user کی `~/.ssh/authorized_keys` کے طور پر سیٹ کر دیتی ہے، `sshd` کو فعال کرتی ہے، اور اس کے لیے firewall کھول دیتی ہے۔ (عام Omarchy تنصیب openssh کے ساتھ آتی ہے جس کی service غیر فعال اور port بند ہوتا ہے، اس لیے غیر نگرانی شدہ مشین بصورتِ دیگر ناقابلِ رسائی رہتی۔) تنصیب صرف آپ کی keys شامل کرتی ہے — یہ SSH daemon کی دیگر authentication settings میں سے کسی کو ڈھیلا نہیں کرتی۔
+جب `authorized_keys` موجود ہو، تو انسٹال ان کیز کو صارف کی `~/.ssh/authorized_keys` کے طور پر سیٹ کرتا ہے، `sshd` کو فعال کرتا ہے، اور اس کے لیے فائر وال کھول دیتا ہے۔ (عام Omarchy انسٹال openssh کے ساتھ آتا ہے جس میں سروس غیر فعال اور پورٹ بند ہوتا ہے، اس لیے بغیر نگرانی والی مشین بصورت دیگر ناقابل رسائی رہتی۔) انسٹال صرف آپ کی کیز شامل کرتا ہے — یہ SSH daemon کی دیگر تصدیقی ترتیبات میں سے کسی کو بھی نرم نہیں کرتا۔
 
-جب `tailscale_authkey` موجود ہو تو اس کے بجائے مشین پہلی boot پر آپ کے tailnet میں شامل ہو جاتی ہے: Tailscale ISO کے bundled packages سے تنصیب ہوتا ہے، firewall tailnet interface کی اجازت دیتا ہے، اور ایک background job جیسے ہی مشین کو واقعی network ملتا ہے join چلا دیتا ہے، کامیابی تک دوبارہ کوشش کرتا رہتا ہے۔ reusable، pre-authorized key استعمال کریں تاکہ ایک drive image بہت سی مشینوں کے کام آ سکے۔
+جب `tailscale_authkey` موجود ہو، تو اس کے بجائے مشین پہلی بوٹ پر آپ کے tailnet میں شامل ہو جاتی ہے: Tailscale ISO کے بنڈل شدہ پیکجز سے انسٹال ہوتا ہے، فائر وال tailnet انٹرفیس کی اجازت دیتی ہے، اور ایک background جاب مشین کو اصل میں نیٹ ورک ملتے ہی join چلا دیتا ہے، کامیابی تک دوبارہ کوشش کرتا رہتا ہے۔ reusable، pre-authorized key استعمال کریں تاکہ ایک drive image بہت سی مشینوں کے کام آ سکے۔
 
-## cidata drive بنانا
+## cidata ڈرائیو بنانا
 
-درست لیبل والا کوئی بھی filesystem چل جائے گا۔ چھوٹا سا ISO آسان طریقہ ہے:
+صحیح لیبل والی کوئی بھی فائل سسٹم کام کرے گی۔ چھوٹا ISO آسان طریقہ ہے:
 
 ```bash
 mkdir cidata
@@ -38,7 +37,7 @@ cp user_configuration.json user_credentials.json authorized_keys cidata/
 genisoimage -output cidata.iso -volid cidata -joliet -rock cidata/
 ```
 
-پھر اسے Omarchy ISO کے ساتھ VM سے منسلک کر دیں۔ یہ رہی مکمل Proxmox مثال:
+پھر اسے Omarchy ISO کے ساتھ VM سے منسلک کریں۔ یہاں مکمل Proxmox مثال ہے:
 
 ```bash
 qm create 101 --name my-omarchy \
@@ -54,8 +53,10 @@ qm create 101 --name my-omarchy \
 qm start 101
 ```
 
-boot order میں disk جان بوجھ کر پہلے درج ہے: پہلی boot پر خالی disk آگے بڑھ کر ISO تک پہنچ جاتی ہے، اور اس کے بعد تنصیب شدہ system ہمیشہ disk سے boot ہوتا ہے۔
+بوٹ آرڈر میں جان بوجھ کر ڈسک کو پہلے رکھا گیا ہے: خالی ڈسک پہلی بوٹ پر ISO پر fall through ہو جاتی ہے، اور اس کے بعد انسٹال شدہ سسٹم ہمیشہ ڈسک سے بوٹ ہوتا ہے۔
 
-## دو تنبیہات
+## دو احتیاطیں
 
-Encrypted غیر نگرانی شدہ تنصیبات مکمل طور پر غیر نگرانی شدہ نہیں ہوتیں — پہلی boot پر کسی کو پھر بھی LUKS passphrase لکھنا پڑتا ہے۔ اور وہ passphrase `user_credentials.json` کی top level پر `encryption_password` کے طور پر جاتی ہے — archinstall اسے وہیں پڑھتا ہے، `user_configuration.json` میں `disk_encryption` block سے نہیں — اس لیے encrypted install سے بنی cidata drive کو وہی راز سمجھ کر رکھیں جو یہ ہے۔
+ہر انسٹال encrypted ہوتا ہے، اس لیے بغیر نگرانی والے انسٹال مکمل طور پر بغیر نگرانی کے نہیں ہوتے — کسی کو ہر بوٹ پر LUKS passphrase لکھنا ہی پڑتا ہے۔ وہ مشین جسے وہاں کسی کے موجود ہوئے بغیر بوٹ ہونا ضروری ہو، اپنی پہلی بوٹ کے بعد [بغیر پاس ورڈ لاگ ان](48-security.md#passwordless-login) آن کر سکتی ہے۔ `defer-provisioning` کے ساتھ، پہلی بوٹ سیٹ اپ کے لیے خود کو unlock کر لیتی ہے، اور وہاں منتخب کردہ پاس ورڈ اس کے بعد سے ڈرائیو کو unlock کرتا ہے۔
+
+passphrase `user_credentials.json` کے اوپری درجے پر `encryption_password` کے طور پر جاتا ہے — archinstall اسے وہاں سے پڑھتا ہے، `user_configuration.json` میں موجود `disk_encryption` بلاک سے نہیں — اس لیے cidata ڈرائیو کو ویسا ہی راز سمجھیں جیسا کہ یہ ہے۔ passphrase کے بغیر، جب تک provisioning مؤخر نہ کی گئی ہو، انسٹال ڈسک کو ہاتھ لگانے سے پہلے رک جاتا ہے۔

@@ -1,10 +1,10 @@
 # Omarchy CLI
 
-Omarchy ko aam tor par hotkeys aur Omarchy menu (`Super + Space`) ke zariye control kiya jata hai. Lekin aap ise `omarchy` CLI ke zariye bhi control kar sakte hain. Yeh khaas tor par us waqt madadgar hota hai jab aap kisi AI agent ko apne saath customization ya configuration par kaam karwa rahe hon.
+Omarchy کو عام طور پر hotkeys اور Omarchy menu (`Super + Space`) کے ذریعے کنٹرول کیا جاتا ہے۔ لیکن آپ اسے `omarchy` CLI کے ذریعے بھی کنٹرول کر سکتے ہیں۔ یہ خاص طور پر اس وقت مفید ہوتا ہے جب آپ کسی AI agent کو تخصیص یا ترتیب میں اپنے ساتھ کام کرنے کے لیے کہہ رہے ہوں۔
 
-CLI ke paas us tamam internal tooling tak rasai hai jo menu aur deegar zariye istemal hoti hai. Aap terminal mein `omarchy` chala kar sab kuch dekh sakte hain jo dastiyab hai.
+CLI کو ان تمام داخلی tools تک رسائی حاصل ہے جو menu کے ذریعے اور دیگر صورتوں میں بھی استعمال ہوتے ہیں۔ آپ ٹرمینل میں `omarchy` چلا کر دیکھ سکتے ہیں کہ سب کیا کچھ دستیاب ہے۔
 
-Yeh kuch is tarah dikhta hai:
+یہ کچھ اس طرح دکھتا ہے:
 
 ```
 ~ ❯ omarchy
@@ -31,24 +31,25 @@ Groups:
   bar            Omarchy shell bar layout and settings
   battery        Battery status helpers
   bluetooth      Bluetooth device controls
-  branch         Omarchy git branch management
+  boot           Boot loader, boot images and snapshot boot entries
   branding       About and screensaver branding
   brightness     Display and keyboard brightness
+  camera         Webcam relay and image tuning
   capture        Screenshots and screen recording
   channel        Omarchy release channel management
-  clipboard      Clipboard helpers
   cmd            Command and shortcut helpers
-  config         System configuration helpers
+  crash          Crash notification controls
   ...
 ```
 
-Tashkhees ke liye, seedha `omarchy-debug --no-sudo --print` chalayen. Yeh diagnostics print karta hai aur sudo ka istefsar kiye baghair `/tmp/omarchy-debug.log` mein likhta hai, in package installs par bhi jahan `omarchy debug` "Unknown Omarchy command" ke saath nakam ho sakta hai.
+تشخیص کے لیے، براہ راست `omarchy-debug --no-sudo --print` چلائیں۔ یہ sudo مانگے بغیر تشخیصی معلومات پرنٹ کرتا ہے اور `/tmp/omarchy-debug.log` میں لکھتا ہے، بشمول ان package installs پر جہاں `omarchy debug` "Unknown Omarchy command" کے ساتھ ناکام ہو سکتا ہے۔
 
-Aur aap har group ki mazid teh mein bhi ja sakte hain:
+اور آپ ہر group میں مزید گہرائی تک جا سکتے ہیں:
 
 ```
 ~ ❯ omarchy capture
 Capture commands — Screenshots and screen recording:
+  omarchy capture color                                                                                                                                                                                                    Pick a color from the screen and copy it to the clipboard
   omarchy capture qr                                                                                                                                                                                                       Decode a QR code from a screenshot region
   omarchy capture screenrecording [--fullscreen] [--with-desktop-audio] [--with-microphone-audio] [--with-webcam] [--webcam-device=<device>] [--webcam-size=<small|medium|large>] [--resolution=<size>] [--stop-recording] [--status]  Start or stop screen recording
   omarchy capture screenrecording with webcam                                                                                                                                                                              Pick a webcam and start a screen recording with it
@@ -57,8 +58,8 @@ Capture commands — Screenshots and screen recording:
   omarchy capture webcam resize <smaller|larger|reset|small|medium|large>                                                                                                                                                  Resize the active webcam recording overlay
 ```
 
-Har command `--help` bhi leti hai, khawah aap kisi poore group (`omarchy capture --help`) se poochein ya sirf ek command (`omarchy capture screenshot --help`) se.
+ہر کمانڈ `--help` بھی لیتی ہے، چاہے آپ پورے group سے پوچھیں (`omarchy capture --help`) یا کسی ایک کمانڈ سے (`omarchy capture screenshot --help`)۔
 
-### Terminal se menu kholna
+### ٹرمینل سے menu کھولنا
 
-Omarchy menu scriptable bhi hai, jo aapki apni keybindings ke liye kaar-aamad hai. `omarchy menu` ise root par kholta hai, aur aap is ka naam bata kar tree mein kisi bhi nuqte par seedha pohanch sakte hain: `omarchy menu summon appearance.theme` seedha theme picker par le jata hai, `omarchy menu toggle system` system menu kholta hai, aur agar woh pehle se khula ho to use dobara band kar deta hai, aur `omarchy menu close` ise wahan se hata deta hai.
+Omarchy menu کو بھی script کیا جا سکتا ہے، جو آپ کی اپنی keybindings کے لیے کارآمد ہے۔ `omarchy menu` اسے root پر کھولتا ہے، اور آپ اس کا نام بتا کر درخت کے کسی بھی نقطے پر براہ راست جا سکتے ہیں: `omarchy menu summon appearance.theme` براہ راست theme picker پر لے جاتا ہے، `omarchy menu toggle system` system menu کھولتا ہے اور اگر وہ پہلے سے کھلا ہو تو اسے دوبارہ بند کر دیتا ہے، اور `omarchy menu close` اسے بند کر دیتا ہے۔

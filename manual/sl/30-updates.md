@@ -1,43 +1,43 @@
 # Posodobitve
 
-Omarchy in tvoje pakete posodabljaš prek _Posodobitev > Omarchy_ v meniju Omarchy (`Super + Space`).
+Omarchy in tvoji paketi se posodabljajo prek _Posodobitev > Omarchy_ v meniju Omarchy (`Super + Space`).
 
-Sam Omarchy je nameščen kot običajni paketi pacman iz [repozitorija paketov Omarchy](https://github.com/omacom-io/omarchy-pkgs), zato posodobitev namesti [najnovejšo izdajo Omarchy](https://github.com/omacom/omarchy/releases), zažene vse čakajoče migracije, da tvoj sistem uskladi z najnovejšo različico, in posodobi vse sistemske pakete iz [zrcala Omarchy Arch](https://github.com/omacom-io/omarchy-mirror) in [AUR](https://aur.archlinux.org/) (če si namestil kakšne pakete AUR).
+Sam Omarchy je nameščen kot običajni paketi pacman iz [skladišča paketov Omarchy](https://github.com/omacom-io/omarchy-pkgs), zato posodobitev namesti [najnovejšo izdajo Omarchy](https://github.com/omacom/omarchy/releases), zažene vse čakajoče migracije, da tvoj sistem uskladi z najnovejšim, in posodobi vse sistemske pakete iz [zrcala Omarchy Arch Mirror](https://github.com/omacom-io/omarchy-mirror) in [AUR](https://aur.archlinux.org/) (če si namestil kakšne pakete AUR).
 
-Ko izidejo nove izdaje, se bo desno od tvoje ure prikazala ikona krožne puščice. Klikni jo in postopek posodobitve se bo začel.
+Ko so na voljo nove izdaje, se bo desno od ure pojavila ikona krožne puščice. Klikni jo in postopek posodobitve se bo začel.
 
 ![update-available](images/update-available.webp)
 
 ### Štirje kanali
 
-Omarchy se posodablja po štirih kanalih: stable, RC, edge in dev. Nove namestitve se začnejo na kanalu stable, ki sledi [uradnim izdajam](https://github.com/omacom/omarchy/releases/) ter [stabilnemu zrcalu Omarchy Arch](https://github.com/omacom-io/omarchy-mirror), ki za najnovejšo različico zaostaja en mesec, da lahko ujamemo morebitne nove nezdružljivosti, ki zahtevajo spremembe konfiguracije, preden ljudem povzročijo težave.
+Omarchy se posodablja po štirih kanalih: stable, RC, edge in dev. Nove namestitve se začnejo na kanalu stable (edge na Apple Silicon, kjer lahko izbereš stable pod _Posodobitev > Kanal_), ki sledi [uradnim izdajam](https://github.com/omacom/omarchy/releases/) ter [stabilnemu zrcalu Omarchy Arch](https://github.com/omacom-io/omarchy-mirror), ki za najnovejšim zaostaja en mesec, da lahko ujamemo vse nove nezdružljivosti, ki zahtevajo spremembe konfiguracije, preden ljudem povzročijo težave.
 
-Če pa želiš pomagati odkriti te morebitne težave, lahko uporabljaš kanal edge. Tako bodo tvoji paketi Omarchy sledili najnovejšim razvojnim gradnjam, pakete Arch pa boš lahko posodobil na najnovejše takoj, ko bodo na voljo. To naredi le, če imaš izkušnje z Linuxom in znaš obnoviti sistem, ki ima težave.
+Če pa želiš pomagati odkriti te morebitne težave, lahko uporabljaš kanal edge. Tako bodo tvoji paketi Omarchy sledili najnovejšim razvojnim gradnjam in lahko boš posodobil na najnovejše pakete Arch, takoj ko so na voljo. To počni le, če imaš izkušnje z Linuxom in znaš obnoviti sistem, ki ima težave.
 
-Pred vsako novo večjo izdajo bomo končno preverjanje opravili na kanalu RC. Če želiš pomagati pri zadnjem poliranju, se pridi družiti v #omarchy-release-candidates na Discordu.
+Pred vsako novo večjo izdajo bomo končno preverjanje opravili s kanalom RC. Če želiš pomagati pri končnem poliranju, pridi viset v #omarchy-release-candidates na Discordu.
 
-Na koncu je tu še kanal dev, ki Omarchy poveže neposredno z git izvodom izvorne kode v `~/omarchy`, v kombinaciji s paketi edge. Ta kanal uporabljaj le, če si izkušen uporabnik Linuxa, delaš neposredno na Omarchyju in si pripravljen sprejeti, da se lahko stvari pokvarijo.
+Nazadnje je tu še kanal dev, ki Omarchy poveže neposredno z izvodom izvorne kode git v `~/omarchy`, v kombinaciji s paketi edge. Ta kanal uporabljaj le, če si izkušen uporabnik Linuxa, delaš neposredno na Omarchyju in si pripravljen prenašati okvare.
 
-Med kanali lahko preklapljaš prek _Posodobitev > Kanal_ v meniju Omarchy (ali z `omarchy channel set <stable|rc|edge|dev>` v terminalu, s `omarchy channel current` pa preveriš, kje si).
+Med kanali lahko preklapljaš z _Posodobitev > Kanal_ v meniju Omarchy (ali `omarchy channel set <stable|rc|edge|dev>` v terminalu, z `omarchy channel current` pa vidiš, kje si).
 
-### Preklapljanje med jedri
+### Preklapljanje jeder
 
-Omarchy zažene svoje jedro `linux-omarchy`, zraven pa imaš lahko nameščena tudi druga, kot je privzeto jedro Arch `linux` ali poskusna gradnja, ki jo preizkušaš. Ko jih je več kot eno, jih _Posodobitev > Jedro_ v meniju Omarchy prikaže s kljukico ob tistem, ki se zažene privzeto. Izberi drugo, enkrat vnesi svoje geslo in po naslednjem ponovnem zagonu se bo zagnalo to. Druga jedra ostanejo v zagonskem meniju, zato lahko eno še vedno izbereš ročno, če ti novo privzeto povzroča težave. V terminalu z `omarchy kernel` vidiš trenutno privzeto jedro, z `omarchy kernel list` tista, ki so nameščena, z `omarchy kernel set <kernel>` pa preklopiš.
+Omarchy zaganja svoje lastno jedro `linux-omarchy`, lahko pa imaš ob njem nameščena tudi druga, kot je privzeto jedro Arch `linux` ali poskusna gradnja, ki jo preizkušaš. Ko jih je več kot eno, jih _Posodobitev > Jedro_ v meniju Omarchy navede s kljukico ob tistem, ki se privzeto zažene. Izberi drugo, enkrat vnesi geslo in zagnalo se bo po naslednjem vnovičnem zagonu. Druga jedra ostanejo v zagonskem meniju, tako da lahko eno še vedno izbereš ročno, če ti novo privzeto povzroča težave. V terminalu z `omarchy kernel` vidiš trenutno privzeto, z `omarchy kernel list`, kaj je nameščeno, in z `omarchy kernel set <kernel>` preklopiš.
 
 ### Posodobitve vdelane programske opreme
 
-Tvoji paketi niso edino, kar zastara. Številni prenosniki in periferne naprave ponujajo vdelano programsko opremo za BIOS, SSD in priklopne postaje prek Linux Vendor Firmware Service, _Posodobitev > Vdelana programska oprema_ v meniju Omarchy pa bo prenesla in namestila vse, kar za tvojo strojno opremo čaka. Ob prvem zagonu namesti `fwupd`. Veliko vdelane programske opreme je mogoče zapisati le med ponovnim zagonom, zato ne bodi presenečen, če ga bo zahtevala.
+Tvoji paketi niso edina stvar, ki zastara. Številni prenosniki in zunanje naprave pošiljajo vdelano programsko opremo za BIOS, SSD in priklopne postaje prek Linux Vendor Firmware Service, _Posodobitev > Vdelana programska oprema_ v meniju Omarchy pa bo prenesla in namestila vse, kar za tvojo strojno opremo čaka. Ob prvem zagonu namesti `fwupd`. Veliko vdelane programske opreme je mogoče zapisati le med vnovičnim zagonom, zato se ne čudi, če boš pozvan k njemu.
 
-Ko moraš spremeniti nastavitev v samem BIOS-u, drži `Alt` v sistemskem meniju (`Super + Escape`) in _Ponovni zagon_ se bo spremenil v _Ponovni zagon v BIOS_, ki se znova zažene naravnost v nastavitve vdelane programske opreme, ne da bi moral ob zagonu ujeti pravo tipko. Iz terminala je to `omarchy system firmware`.
+Ko moraš spremeniti nastavitev v samem BIOS-u, drži `Alt` v sistemskem meniju (`Super + Escape`) in _Vnovični zagon_ se spremeni v _Vnovični zagon v BIOS_, kar znova zažene neposredno v nastavitev vdelane programske opreme, ne da bi moral ob zagonu ujeti pravo tipko. Iz terminala je to `omarchy system firmware`.
 
-### Opozorilo o neposrednih posodobitvah s pacman/yay
+### Opozorilo o neposrednih posodobitvah pacman/yay
 
-Če Arch že poznaš, te bo morda zamikalo, da bi sam zagnal kar `pacman -Syu` ali `yay -Syu`, a če to narediš, boš izpustil posnetek stanja, migracije in posodobitve konfiguracije, ki jih Omarchy zažene skupaj z novimi paketi. Zato bo Omarchy neposredno nadgradnjo sistema dejansko ustavil in te namesto tega napotil na `omarchy update`. (Če res veš, kaj počneš, ti bo varovalo povedalo, kako ga obideš za eno samo transakcijo.)
+Če Arch že poznaš, te bo morda zamikalo, da bi sam zagnal `pacman -Syu` ali `yay -Syu`, a če to storiš, boš izpustil posnetek, migracije in posodobitve konfiguracije, ki jih Omarchy zažene skupaj z novimi paketi. Zato bo Omarchy neposredno nadgradnjo sistema pravzaprav ustavil in te usmeril na `omarchy update`. (Če res veš, kaj počneš, ti bo varovalo povedalo, kako ga obideš za eno samo transakcijo.)
 
-### Povrnitev po slabih posodobitvah
+### Vrnitev slabih posodobitev
 
-Če imaš po posodobitvi kdaj težave, lahko sistem povrneš na posnetek stanja, narejen pred posodobitvijo. Preprosto znova zaženi računalnik in v zagonskem meniju izberi posnetek stanja iz časa, preden si začel posodobitev.
+Če imaš po posodobitvi kdaj težavo, lahko sistem vrneš na posnetek, ustvarjen pred posodobitvijo. Pri novih namestitvah izberi _Sistem > Posnetki_ v meniju Omarchy ali drži `Space`, medtem ko se naprava zaganja, in izberi posnetek izpred posodobitve. Pri starejših namestitvah, ki se zaganjajo z Limine, pritisni katero koli tipko, ko se Limine zažene, in tam izberi posnetek. Glej [sistemski posnetki](47-system-snapshots.md) za to, kako posnetek spet postane tvoj sistem.
 
 ![bootloader](images/bootloader.webp)
 
-Če so se tvoje konfiguracijske datoteke nekako poškodovale, lahko z `omarchy reinstall` v terminalu izvedeš tudi ponovno namestitev Omarchyja. To bo znova namestilo vse privzete pakete Omarchy, te postavilo na stable (edge na Apple Silicon), znižalo različico vseh paketov, ki so prenovi, in ponastavilo vse konfiguracijske datoteke. Upoštevaj, da bodo pri tem prepisane vse tvoje uporabniške spremembe konfiguracije privzetih nastavitev Omarchyja!
+Če so se tvoje konfiguracijske datoteke nekako poškodovale, lahko z `omarchy reinstall` v terminalu opraviš tudi vnovično namestitev Omarchyja. To bo znova namestilo vse privzete pakete Omarchy, te postavilo na stable (edge na Apple Silicon), znižalo vse pakete, ki so preveč novi, in ponastavilo vse konfiguracijske datoteke. Upoštevaj, da bodo pri tem prepisane vse tvoje uporabniške spremembe konfiguracije privzetih nastavitev Omarchyja!

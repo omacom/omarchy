@@ -1,43 +1,43 @@
 # Atjauninājumi
 
-Omarchy un jūsu pakotnes tiek uzturētas aktuālas, izmantojot _Atjaunināšana > Omarchy_ Omarchy izvēlnē (`Super + Space`).
+Omarchy un jūsu pakotnes varat uzturēt aktuālas, Omarchy izvēlnē (`Super + Space`) izmantojot _Atjauninājumi > Omarchy_.
 
-Omarchy pats ir instalēts kā parastas pacman pakotnes no [Omarchy pakotņu repozitorija](https://github.com/omacom-io/omarchy-pkgs), tāpēc atjauninājums instalē [jaunāko Omarchy laidienu](https://github.com/omacom/omarchy/releases), palaiž visas neizpildītās migrācijas, lai jūsu sistēmu saskaņotu ar jaunāko versiju, un atjaunina visas sistēmas pakotnes no [Omarchy Arch spoguļa](https://github.com/omacom-io/omarchy-mirror) un [AUR](https://aur.archlinux.org/) (ja esat instalējis kādas AUR pakotnes).
+Pati Omarchy ir instalēta kā parastas pacman pakotnes no [Omarchy pakotņu krātuves](https://github.com/omacom-io/omarchy-pkgs), tāpēc atjauninājums instalē [jaunāko Omarchy laidienu](https://github.com/omacom/omarchy/releases), palaiž visas gaidošās migrācijas, lai sinhronizētu jūsu sistēmu ar jaunāko versiju, un atjaunina visas sistēmas pakotnes no [Omarchy Arch spoguļa](https://github.com/omacom-io/omarchy-mirror) un [AUR](https://aur.archlinux.org/) (ja esat instalējis kādas AUR pakotnes).
 
-Kad tiek izlaisti jauni laidieni, pulksteņa labajā pusē parādīsies apļa bultiņas ikona. Noklikšķiniet uz tās, un sāksies atjaunināšanas process.
+Kad tiks izlaisti jauni laidieni, pa labi no jūsu pulksteņa parādīsies apļveida bultiņas ikona. Noklikšķiniet uz tās, un sāksies atjaunināšanas process.
 
 ![update-available](images/update-available.webp)
 
 ### Četri kanāli
 
-Omarchy tiek atjaunināts četros kanālos: stable, RC, edge un dev. Jaunas instalācijas sākas stable kanālā, kas seko [oficiālajiem laidieniem](https://github.com/omacom/omarchy/releases/), kā arī [stabilajam Omarchy Arch spogulim](https://github.com/omacom-io/omarchy-mirror), kas atpaliek par vienu mēnesi no jaunākā, lai mēs varētu pamanīt visas jaunās nesaderības, kurām nepieciešamas konfigurācijas izmaiņas, pirms tās sagādā problēmas cilvēkiem.
+Omarchy tiek atjaunināta četros kanālos: stable, RC, edge un dev. Jaunas instalācijas sākas stable kanālā (Apple Silicon ierīcēs — edge kanālā, kur sadaļā _Atjauninājumi > Kanāls_ varat izvēlēties stable), kas seko [oficiālajiem laidieniem](https://github.com/omacom/omarchy/releases/), kā arī [stabilajam Omarchy Arch spogulim](https://github.com/omacom-io/omarchy-mirror), kas par vienu mēnesi atpaliek no jaunākā, lai mēs varētu pamanīt visas jaunās nesaderības, kuru dēļ nepieciešamas konfigurācijas izmaiņas, pirms tās cilvēkiem sagādā problēmas.
 
-Bet, ja vēlaties palīdzēt pamanīt šīs iespējamās problēmas, varat darboties edge kanālā. Tas nodrošinās, ka jūsu Omarchy pakotnes seko jaunākajām izstrādes versijām, un ļaus jums atjaunināt uz jaunākajām Arch pakotnēm, tiklīdz tās kļūst pieejamas. Jums to vajadzētu darīt tikai tad, ja jums ir pieredze ar Linux un jūs zināt, kā atjaunot sistēmu, kurai radušās problēmas.
+Bet, ja vēlaties palīdzēt pamanīt šīs iespējamās problēmas, varat darboties edge kanālā. Tādējādi jūsu Omarchy pakotnes sekos jaunākajiem izstrādes būvējumiem, un varēsiet atjaunināties uz jaunākajām Arch pakotnēm, tiklīdz tās būs pieejamas. To vajadzētu darīt tikai tad, ja jums ir pieredze ar Linux un zināt, kā atjaunot sistēmu, kurai radušās problēmas.
 
-Pirms katra jauna lielā laidiena mēs veiksim galīgo pārbaudi, izmantojot RC kanālu. Ja jūs interesē palīdzēt ar pēdējo pulēšanu, nāciet pievienoties #omarchy-release-candidates kanālam Discord.
+Pirms katra jauna lielā laidiena mēs veiksim galīgo pārbaudi, izmantojot RC kanālu. Ja vēlaties palīdzēt ar pēdējo noslīpēšanu, pievienojieties mums #omarchy-release-candidates kanālā Discord.
 
-Visbeidzot, ir dev kanāls, kas saista Omarchy tieši ar avota koda git izrakstu `~/omarchy`, apvienojumā ar edge pakotnēm. Šo kanālu vajadzētu izmantot tikai tad, ja esat pieredzējis Linux lietotājs, strādājat tieši pie Omarchy un esat gatavs samierināties ar sabojāšanos.
+Visbeidzot ir dev kanāls, kas tieši savieno Omarchy ar pirmkoda git checkout mapē `~/omarchy`, apvienojumā ar edge pakotnēm. Šo kanālu vajadzētu izmantot tikai tad, ja esat pieredzējis Linux lietotājs, strādājat tieši pie Omarchy un esat gatavs paciest bojājumus.
 
-Jūs varat pārslēgties starp kanāliem, izmantojot _Atjaunināšana > Kanāls_ Omarchy izvēlnē (vai `omarchy channel set <stable|rc|edge|dev>` terminālī, ar `omarchy channel current`, lai redzētu, kur atrodaties).
+Kanālus varat pārslēgt, Omarchy izvēlnē izmantojot _Atjauninājumi > Kanāls_ (vai terminālī `omarchy channel set <stable|rc|edge|dev>`, bet ar `omarchy channel current` varat redzēt, kur pašlaik atrodaties).
 
 ### Kodolu pārslēgšana
 
-Omarchy palaiž savu `linux-omarchy` kodolu, bet jūs varat turēt citus instalētus līdzās tam, piemēram, standarta Arch `linux` kodolu vai eksperimentālu būvējumu, kuru testējat. Kad ir vairāk nekā viens, _Atjaunināšana > Kodols_ Omarchy izvēlnē uzskaita tos ar atzīmi blakus tam, kurš tiek palaists pēc noklusējuma. Izvēlieties citu, vienreiz ievadiet savu paroli, un tas tiks palaists pēc nākamās restartēšanas. Pārējie kodoli paliek palaišanas izvēlnē, tāpēc jūs joprojām varat izvēlēties kādu manuāli, ja jaunais noklusējums sagādā jums problēmas. Terminālī `omarchy kernel` parāda pašreizējo noklusējumu, `omarchy kernel list` parāda to, kas ir instalēts, un `omarchy kernel set <kernel>` pārslēdz.
+Omarchy palaižas ar savu `linux-omarchy` kodolu, bet blakus tam varat paturēt instalētus arī citus, piemēram, standarta Arch `linux` kodolu vai eksperimentālu būvējumu, ko testējat. Ja ir vairāk nekā viens, _Atjauninājumi > Kodols_ Omarchy izvēlnē tos uzskaita ar ķeksīti blakus tam, kas palaižas pēc noklusējuma. Izvēlieties citu, vienreiz ievadiet paroli, un tas tiks palaists pēc nākamās restartēšanas. Pārējie kodoli paliek sāknēšanas izvēlnē, tāpēc joprojām varat kādu izvēlēties manuāli, ja jaunais noklusējuma kodols sagādā problēmas. Terminālī pašreizējo noklusējumu var redzēt ar `omarchy kernel`, instalētos — ar `omarchy kernel list`, bet pārslēgties — ar `omarchy kernel set <kernel>`.
 
-### Aparātprogrammatūras atjauninājumi
+### Programmaparatūras atjauninājumi
 
-Jūsu pakotnes nav vienīgais, kas noveco. Daudzi klēpjdatori un perifērijas ierīces nodrošina BIOS, SSD un dokstaciju aparātprogrammatūru, izmantojot Linux Vendor Firmware Service, un _Atjaunināšana > Aparātprogrammatūra_ Omarchy izvēlnē iegūs un instalēs visu, ko jūsu aparatūra gaida. Pirmajā palaišanas reizē tas instalē `fwupd`. Lielu daļu aparātprogrammatūras var ierakstīt tikai restartēšanas laikā, tāpēc nebrīnieties, ja jums tiks lūgts restartēt.
+Jūsu pakotnes nav vienīgais, kas noveco. Daudzi klēpjdatori un perifērijas ierīces piegādā BIOS, SSD un dokstaciju programmaparatūru, izmantojot Linux Vendor Firmware Service, un _Atjauninājumi > Programmaparatūra_ Omarchy izvēlnē iegūs un instalēs visu, kas jūsu aparatūrai ir pieejams. Pirmajā palaišanas reizē tas instalē `fwupd`. Lielu daļu programmaparatūras var ierakstīt tikai restartēšanas laikā, tāpēc nebrīnieties, ja jums lūgs restartēt datoru.
 
-Kad jums nepieciešams mainīt iestatījumu pašā BIOS, turiet nospiestu `Alt` sistēmas izvēlnē (`Super + Escape`), un _Restartēt_ pārvēršas par _Restartēt uz BIOS_, kas restartē tieši uz aparātprogrammatūras iestatīšanu, bez nepieciešamības noķert pareizo taustiņu palaišanas laikā. Terminālī tas ir `omarchy system firmware`.
+Kad jums jāmaina kāds iestatījums pašā BIOS, sistēmas izvēlnē (`Super + Escape`) turiet nospiestu `Alt`, un _Restartēt_ pārvērtīsies par _Restartēt uz BIOS_, kas restartēs datoru tieši programmaparatūras iestatījumos, un jums nevajadzēs sāknēšanas laikā noķert pareizo taustiņu. Terminālī tam paredzēta komanda `omarchy system firmware`.
 
 ### Brīdinājums par tiešiem pacman/yay atjauninājumiem
 
-Ja jūs jau pārzināt Arch, jums varētu rasties kārdinājums vienkārši pašam palaist `pacman -Syu` vai `yay -Syu`, bet, ja jūs to darīsiet, jūs palaidīsiet garām momentuzņēmumu, migrācijas un konfigurācijas atjauninājumus, ko Omarchy palaiž kopā ar jaunajām pakotnēm. Tāpēc Omarchy faktiski apturēs tiešu sistēmas jaunināšanu un norādīs jums uz `omarchy update`. (Ja jūs patiešām zināt, ko darāt, aizsargs jums pateiks, kā to apiet vienai transakcijai.)
+Ja jau pārzināt Arch, jums varētu rasties kārdinājums pašam vienkārši palaist `pacman -Syu` vai `yay -Syu`, bet, ja to darīsiet, palaidīsiet garām momentuzņēmumu, migrācijas un konfigurācijas atjauninājumus, ko Omarchy palaiž kopā ar jaunajām pakotnēm. Tāpēc Omarchy patiesībā apturēs tiešu sistēmas jaunināšanu un tā vietā norādīs jums uz `omarchy update`. (Ja patiešām zināt, ko darāt, aizsargs jums pateiks, kā to apiet vienai transakcijai.)
 
-### Sliktu atjauninājumu atcelšana
+### Atgriešanās pēc slikta atjauninājuma
 
-Ja pēc atjaunināšanas jums kādreiz rodas problēma, jūs varat atcelt sistēmu uz momentuzņēmumu, kas uzņemts pirms atjaunināšanas. Vienkārši restartējiet un palaišanas ielādes izvēlnē izvēlieties momentuzņēmumu no laika pirms atjaunināšanas sākšanas.
+Ja pēc atjaunināšanas kādreiz rodas problēma, varat atgriezt sistēmu uz momentuzņēmumu, kas uzņemts pirms atjaunināšanas. Jaunās instalācijās Omarchy izvēlnē izvēlieties _Sistēma > Momentuzņēmumi_ vai, datoram startējoties, turiet nospiestu `Space` un izvēlieties momentuzņēmumu no laika pirms atjaunināšanas. Vecākās instalācijās, kas sāknējas ar Limine, Limine startēšanas laikā nospiediet jebkuru taustiņu un tur izvēlieties momentuzņēmumu. Kā momentuzņēmumu atkal padarīt par savu sistēmu, skatiet [sistēmas momentuzņēmumus](47-system-snapshots.md).
 
 ![bootloader](images/bootloader.webp)
 
-Ja jūsu konfigurācijas faili kaut kā ir sabojāti, jūs varat arī veikt Omarchy pārinstalēšanu, izmantojot `omarchy reinstall` terminālī. Tas pārinstalēs visas noklusējuma Omarchy pakotnes, novietos jūs stable kanālā (edge Apple Silicon) un pazeminās visas pakotnes, kas ir pārāk jaunas, kā arī atiestatīs visus konfigurācijas failus. Ņemiet vērā, ka, to darot, visas jūsu lietotāja konfigurācijas izmaiņas Omarchy noklusējumos tiks pārrakstītas!
+Ja jūsu konfigurācijas faili kaut kā ir sabojāti, varat arī veikt Omarchy pārinstalēšanu, terminālī izmantojot `omarchy reinstall`. Tas pārinstalēs visas noklusējuma Omarchy pakotnes, pārcels jūs uz stable (Apple Silicon ierīcēs — edge) un pazeminās visas pakotnes, kas ir pārāk jaunas, kā arī atiestatīs visus konfigurācijas failus. Ņemiet vērā, ka, to darot, visas jūsu veiktās izmaiņas Omarchy noklusējuma konfigurācijā tiks pārrakstītas!

@@ -1,0 +1,718 @@
+#!/usr/bin/python3
+
+# omarchy:summary=Run a command and open a terminal only if it produces output or fails
+# omarchy:args=[--title=<title>] [--] <command> [args...]
+# omarchy:hidden=true
+
+"""Run a command inside a headless PTY and lazily attach a terminal if needed.
+
+A successful command that writes only OSC 3008 metadata leaves the terminal
+closed. Other output (including errors, sudo prompts, and gum pickers) or a
+non-zero exit opens a floating terminal that attaches to the live PTY, replays
+buffered output, and runs omarchy-show-done after the command finishes.
+"""
+
+from __future__ import annotations
+
+import errno
+import fcntl
+import os
+import pty
+import re
+import select
+import selectors
+import shutil
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import termios
+import time
+import tty
+
+MSG_DATA = 1
+MSG_RESIZE = 2
+MSG_EXIT = 3
+
+HEADER_STRUCT = struct.Struct("!BI")
+RESIZE_STRUCT = struct.Struct("!HHHH")
+EXIT_STRUCT = struct.Struct("!iB")
+
+ALT_SCREEN_SEQ = (b"\x1b[?1049h", b"\x1b[?1047h", b"\x1b[?47h")
+OSC_3008_PREFIX = b"\x1b]3008;"
+# Match one bounded metadata sequence or an incomplete sequence at the end.
+OSC_3008_RE = re.compile(
+    re.escape(OSC_3008_PREFIX) + rb"[^\x00-\x1f\x7f]{0,4096}(?:(\x1b\\|\x07)|\x1b?\Z)"
+)
+MAX_PREATTACH_BUFFER = 4 * 1024 * 1024
+MAX_CLIENT_OUT_BUFFER = 256 * 1024
+CLIENT_OUT_LOW_WATER = 128 * 1024
+ATTACH_TIMEOUT_SECONDS = 15.0
+
+
+def pack_frame(msg_type: int, payload: bytes) -> bytes:
+    return HEADER_STRUCT.pack(msg_type, len(payload)) + payload
+
+
+class FrameDecoder:
+    def __init__(self) -> None:
+        self._buf = bytearray()
+
+    def feed(self, chunk: bytes) -> list[tuple[int, bytes]]:
+        self._buf.extend(chunk)
+        frames: list[tuple[int, bytes]] = []
+        while len(self._buf) >= HEADER_STRUCT.size:
+            msg_type, length = HEADER_STRUCT.unpack_from(self._buf, 0)
+            total = HEADER_STRUCT.size + length
+            if len(self._buf) < total:
+                break
+            payload = bytes(self._buf[HEADER_STRUCT.size : total])
+            del self._buf[:total]
+            frames.append((msg_type, payload))
+        return frames
+
+
+class OutputDetector:
+    """Ignore complete OSC 3008 metadata from PAM without changing terminal replay."""
+
+    def __init__(self) -> None:
+        self.pending = b""
+
+    def feed(self, chunk: bytes) -> bool:
+        data = self.pending + chunk
+        self.pending = b""
+        offset = 0
+        while offset < len(data):
+            match = OSC_3008_RE.match(data, offset)
+            if match and match[1]:
+                offset = match.end()
+                continue
+            tail = data[offset:]
+            if match or OSC_3008_PREFIX.startswith(tail):
+                self.pending = tail
+                return False
+            return True
+        return False
+
+
+def load_gum_theme_env(env: dict[str, str]) -> None:
+    """Mirror omarchy-restart-gum without spawning bash/awk."""
+    home = env.get("HOME") or os.path.expanduser("~")
+    gum_env_path = os.path.join(home, ".local", "state", "omarchy", "current", "theme", "gum_env.lua")
+    try:
+        with open(gum_env_path, encoding="utf-8") as fh:
+            text = fh.read()
+    except OSError:
+        return
+    for key, value in re.findall(r'hl\.env\("([A-Z0-9_]+)", "([^"]+)"\)', text):
+        env[key] = value
+
+
+def build_child_env() -> dict[str, str]:
+    env = os.environ.copy()
+    if env.get("NO_COLOR") == "1" and env.get("PAGER") == "cat":
+        env.pop("NO_COLOR", None)
+        env.pop("PAGER", None)
+        if env.get("GIT_PAGER") == "cat":
+            env.pop("GIT_PAGER", None)
+    if not env.get("TERM") or env.get("TERM") == "dumb":
+        env["TERM"] = "xterm-256color"
+    env.setdefault("COLORTERM", "truecolor")
+    load_gum_theme_env(env)
+    return env
+
+
+def set_winsize(fd: int, rows: int, cols: int, xpixel: int = 0, ypixel: int = 0) -> None:
+    if rows <= 0 or cols <= 0:
+        return
+    try:
+        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, xpixel, ypixel))
+    except OSError:
+        pass
+
+
+def get_winsize(fd: int) -> tuple[int, int, int, int]:
+    try:
+        packed = fcntl.ioctl(fd, termios.TIOCGWINSZ, b"\x00" * 8)
+        rows, cols, xpixel, ypixel = struct.unpack("HHHH", packed)
+        if rows > 0 and cols > 0:
+            return rows, cols, xpixel, ypixel
+    except OSError:
+        pass
+    return 24, 80, 0, 0
+
+
+def wait_status_to_code(status: int) -> int:
+    if os.WIFEXITED(status):
+        return os.WEXITSTATUS(status)
+    if os.WIFSIGNALED(status):
+        return 128 + os.WTERMSIG(status)
+    return 1
+
+
+def find_helper(name: str) -> str:
+    found = shutil.which(name)
+    if found:
+        return found
+    omarchy_path = os.environ.get("OMARCHY_PATH", "")
+    if omarchy_path:
+        candidate = os.path.join(omarchy_path, "bin", name)
+        if os.access(candidate, os.X_OK):
+            return candidate
+    return name
+
+
+def spawn_child(cmd: list[str], env: dict[str, str]) -> tuple[int, int]:
+    master_fd, slave_fd = pty.openpty()
+    set_winsize(master_fd, 24, 80)
+
+    pid = os.fork()
+    if pid == 0:
+        try:
+            os.close(master_fd)
+            os.setsid()
+            fcntl.ioctl(slave_fd, termios.TIOCSCTTY, 0)
+            os.dup2(slave_fd, 0)
+            os.dup2(slave_fd, 1)
+            os.dup2(slave_fd, 2)
+            if slave_fd > 2:
+                os.close(slave_fd)
+            for sig in (signal.SIGPIPE, signal.SIGINT, signal.SIGQUIT, signal.SIGTERM, signal.SIGHUP, signal.SIGCHLD):
+                signal.signal(sig, signal.SIG_DFL)
+            os.execvpe(cmd[0], cmd, env)
+        except OSError as exc:
+            msg = f"omarchy-cmd-run: {cmd[0]}: {exc.strerror or exc}\n".encode("utf-8", errors="replace")
+            try:
+                os.write(2, msg)
+            except OSError:
+                pass
+            os._exit(127)
+        os._exit(127)
+
+    os.close(slave_fd)
+    os.set_blocking(master_fd, False)
+    return pid, master_fd
+
+
+def spawn_terminal(sock_path: str, title: str, env: dict[str, str]) -> None:
+    self_path = os.path.abspath(sys.argv[0])
+    launcher = find_helper("omarchy-launch-terminal")
+    args = [
+        launcher,
+        f"--dir={os.getcwd()}",
+        "--app-id=org.omarchy.terminal",
+        "-e",
+        self_path,
+        "--attach",
+        sock_path,
+        "--title",
+        title,
+    ]
+    subprocess.Popen(
+        args,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+        env=env,
+    )
+
+
+def drain_pty(master_fd: int, max_bytes: int = 65536) -> tuple[bytes, bool]:
+    chunks: list[bytes] = []
+    total = 0
+    eof = False
+    while not max_bytes or total < max_bytes:
+        try:
+            data = os.read(master_fd, 16384)
+        except BlockingIOError:
+            break
+        except OSError as exc:
+            if exc.errno == errno.EIO:
+                eof = True
+                break
+            raise
+        if not data:
+            eof = True
+            break
+        chunks.append(data)
+        total += len(data)
+    return b"".join(chunks), eof
+
+
+def run_supervisor(cmd: list[str], title: str) -> int:
+    env = build_child_env()
+    child_pid, master_fd = spawn_child(cmd, env)
+
+    pidfd = os.pidfd_open(child_pid)
+    sel = selectors.DefaultSelector()
+
+    sock_dir: str | None = None
+    sock_path: str | None = None
+    server_sock: socket.socket | None = None
+    client_sock: socket.socket | None = None
+    decoder = FrameDecoder()
+    output_detector = OutputDetector()
+
+    replay_buf = bytearray()
+    client_out = bytearray()
+    master_out = bytearray()
+    alt_tail = b""
+    used_alt_screen = False
+    terminal_opened = False
+    terminal_spawned_at = 0.0
+    child_exit_code: int | None = None
+    exit_sent = False
+    master_open = True
+    master_read_paused = False
+
+    def record_alt_screen(chunk: bytes) -> None:
+        nonlocal alt_tail, used_alt_screen
+        if used_alt_screen:
+            return
+        window = alt_tail + chunk
+        for seq in ALT_SCREEN_SEQ:
+            if seq in window:
+                used_alt_screen = True
+                return
+        alt_tail = window[-16:]
+
+    def update_client_events() -> None:
+        if client_sock is None:
+            return
+        events = selectors.EVENT_READ
+        if client_out:
+            events |= selectors.EVENT_WRITE
+        sel.modify(client_sock, events, data="client")
+
+    def update_master_events() -> None:
+        if not master_open:
+            return
+        events = 0
+        if not master_read_paused:
+            events |= selectors.EVENT_READ
+        if master_out:
+            events |= selectors.EVENT_WRITE
+        if events:
+            try:
+                sel.modify(master_fd, events, data="master")
+            except KeyError:
+                sel.register(master_fd, events, data="master")
+        else:
+            try:
+                sel.unregister(master_fd)
+            except KeyError:
+                pass
+
+    def close_master() -> None:
+        nonlocal master_open, master_read_paused
+        if not master_open:
+            return
+        try:
+            sel.unregister(master_fd)
+        except KeyError:
+            pass
+        os.close(master_fd)
+        master_open = False
+        master_read_paused = False
+
+    def open_terminal() -> None:
+        nonlocal sock_dir, sock_path, server_sock, terminal_opened, terminal_spawned_at
+        if terminal_opened:
+            return
+        runtime_base = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
+        sock_dir = tempfile.mkdtemp(prefix="omarchy-cmd-run-", dir=runtime_base)
+        os.chmod(sock_dir, 0o700)
+        sock_path = os.path.join(sock_dir, "sock")
+        server_sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        server_sock.bind(sock_path)
+        server_sock.listen(1)
+        server_sock.setblocking(False)
+        sel.register(server_sock, selectors.EVENT_READ, data="server")
+        terminal_opened = True
+        terminal_spawned_at = time.monotonic()
+        spawn_terminal(sock_path, title, env)
+
+    def queue_output(chunk: bytes) -> None:
+        nonlocal master_read_paused
+        if not chunk:
+            return
+        record_alt_screen(chunk)
+        if client_sock is not None:
+            client_out.extend(pack_frame(MSG_DATA, chunk))
+            update_client_events()
+            if not master_read_paused and len(client_out) >= MAX_CLIENT_OUT_BUFFER:
+                master_read_paused = True
+                update_master_events()
+        else:
+            replay_buf.extend(chunk)
+            if len(replay_buf) > MAX_PREATTACH_BUFFER:
+                del replay_buf[: len(replay_buf) - MAX_PREATTACH_BUFFER]
+            if not terminal_opened and output_detector.feed(chunk):
+                open_terminal()
+
+    def queue_exit_if_ready() -> None:
+        nonlocal exit_sent
+        if client_sock is None or child_exit_code is None or exit_sent:
+            return
+        client_out.extend(pack_frame(MSG_EXIT, EXIT_STRUCT.pack(child_exit_code, 1 if used_alt_screen else 0)))
+        exit_sent = True
+        update_client_events()
+
+    def reap_child() -> None:
+        nonlocal child_exit_code, master_open
+        if child_exit_code is not None:
+            return
+        try:
+            waited_pid, status = os.waitpid(child_pid, os.WNOHANG)
+        except ChildProcessError:
+            child_exit_code = 0
+            return
+        if waited_pid == 0:
+            return
+        child_exit_code = wait_status_to_code(status)
+        if master_open:
+            tail, eof = drain_pty(master_fd, max_bytes=0)
+            if tail:
+                queue_output(tail)
+            if eof:
+                close_master()
+        if child_exit_code != 0 or (not terminal_opened and output_detector.pending):
+            open_terminal()
+        queue_exit_if_ready()
+
+    sel.register(master_fd, selectors.EVENT_READ, data="master")
+    sel.register(pidfd, selectors.EVENT_READ, data="pidfd")
+
+    try:
+        while True:
+            if child_exit_code is not None:
+                if not terminal_opened:
+                    return child_exit_code
+                if exit_sent and not client_out:
+                    # Wait briefly for the client to finish reading MSG_EXIT and close.
+                    pass
+
+            timeout: float | None = None
+            if terminal_opened and client_sock is None:
+                remaining = ATTACH_TIMEOUT_SECONDS - (time.monotonic() - terminal_spawned_at)
+                if remaining <= 0:
+                    if child_exit_code is None:
+                        try:
+                            os.killpg(child_pid, signal.SIGHUP)
+                        except ProcessLookupError:
+                            pass
+                    return child_exit_code if child_exit_code is not None else 1
+                timeout = remaining
+
+            ready = sel.select(timeout=timeout)
+            for key, mask in ready:
+                kind = key.data
+                if kind == "master":
+                    if not master_open:
+                        continue
+                    if mask & selectors.EVENT_READ:
+                        chunk, eof = drain_pty(master_fd)
+                        if chunk:
+                            queue_output(chunk)
+                        if eof and master_open:
+                            close_master()
+                            if not terminal_opened and output_detector.pending:
+                                open_terminal()
+                    if (mask & selectors.EVENT_WRITE) and master_open and master_out:
+                        try:
+                            written = os.write(master_fd, master_out)
+                            if written > 0:
+                                del master_out[:written]
+                        except BlockingIOError:
+                            pass
+                        except OSError:
+                            master_out.clear()
+                        if master_open:
+                            update_master_events()
+
+                elif kind == "pidfd":
+                    sel.unregister(pidfd)
+                    os.close(pidfd)
+                    pidfd = -1
+                    reap_child()
+                    if child_exit_code is not None and not terminal_opened:
+                        return child_exit_code
+
+                elif kind == "server":
+                    assert server_sock is not None
+                    try:
+                        conn, _ = server_sock.accept()
+                    except BlockingIOError:
+                        continue
+                    sel.unregister(server_sock)
+                    server_sock.close()
+                    server_sock = None
+                    client_sock = conn
+                    client_sock.setblocking(False)
+                    sel.register(client_sock, selectors.EVENT_READ, data="client")
+                    if replay_buf:
+                        client_out.extend(pack_frame(MSG_DATA, bytes(replay_buf)))
+                        replay_buf.clear()
+                    if not master_read_paused and len(client_out) >= MAX_CLIENT_OUT_BUFFER:
+                        master_read_paused = True
+                        update_master_events()
+                    queue_exit_if_ready()
+                    update_client_events()
+
+                elif kind == "client":
+                    assert client_sock is not None
+                    disconnected = False
+                    if mask & selectors.EVENT_READ:
+                        try:
+                            raw = client_sock.recv(16384)
+                        except BlockingIOError:
+                            raw = None
+                        except OSError:
+                            raw = b""
+                        if raw == b"":
+                            disconnected = True
+                        elif raw:
+                            for msg_type, payload in decoder.feed(raw):
+                                if msg_type == MSG_DATA and master_open:
+                                    master_out.extend(payload)
+                                    update_master_events()
+                                elif msg_type == MSG_RESIZE and master_open and len(payload) == RESIZE_STRUCT.size:
+                                    rows, cols, xpix, ypix = RESIZE_STRUCT.unpack(payload)
+                                    set_winsize(master_fd, rows, cols, xpix, ypix)
+                    if not disconnected and (mask & selectors.EVENT_WRITE) and client_out:
+                        try:
+                            sent = client_sock.send(client_out)
+                            if sent > 0:
+                                del client_out[:sent]
+                        except BlockingIOError:
+                            pass
+                        except OSError:
+                            disconnected = True
+                        if master_read_paused and len(client_out) <= CLIENT_OUT_LOW_WATER:
+                            master_read_paused = False
+                            update_master_events()
+                    if disconnected:
+                        sel.unregister(client_sock)
+                        client_sock.close()
+                        client_sock = None
+                        if child_exit_code is None:
+                            try:
+                                os.killpg(child_pid, signal.SIGHUP)
+                            except ProcessLookupError:
+                                pass
+                            try:
+                                _, status = os.waitpid(child_pid, 0)
+                                child_exit_code = wait_status_to_code(status)
+                            except ChildProcessError:
+                                child_exit_code = 0
+                        return child_exit_code
+                    if client_sock is not None:
+                        update_client_events()
+    finally:
+        sel.close()
+        if pidfd >= 0:
+            os.close(pidfd)
+        if master_open:
+            try:
+                os.close(master_fd)
+            except OSError:
+                pass
+        if client_sock is not None:
+            try:
+                client_sock.close()
+            except OSError:
+                pass
+        if server_sock is not None:
+            try:
+                server_sock.close()
+            except OSError:
+                pass
+        if sock_dir is not None:
+            shutil.rmtree(sock_dir, ignore_errors=True)
+
+
+def run_attach(sock_path: str, title: str) -> int:
+    stdin_fd = sys.stdin.fileno()
+    stdout_fd = sys.stdout.fileno()
+    is_tty = os.isatty(stdin_fd)
+
+    if title and os.isatty(stdout_fd):
+        safe_title = title.replace("\x07", "").replace("\x1b", "")
+        os.write(stdout_fd, f"\x1b]2;{safe_title}\x07".encode("utf-8", errors="replace"))
+
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.connect(sock_path)
+    sock.setblocking(False)
+
+    winch_r, winch_w = os.pipe()
+    os.set_blocking(winch_r, False)
+    os.set_blocking(winch_w, False)
+
+    def on_winch(_signum: int, _frame: object) -> None:
+        try:
+            os.write(winch_w, b"w")
+        except OSError:
+            pass
+
+    old_termios = termios.tcgetattr(stdin_fd) if is_tty else None
+    if is_tty:
+        tty.setraw(stdin_fd, termios.TCSADRAIN)
+        signal.signal(signal.SIGWINCH, on_winch)
+
+    sel = selectors.DefaultSelector()
+    decoder = FrameDecoder()
+    sock_out = bytearray()
+    stdout_out = bytearray()
+    exit_code: int | None = None
+    used_alt_screen = False
+    stdin_open = True
+
+    def send_resize() -> None:
+        rows, cols, xpix, ypix = get_winsize(stdin_fd)
+        sock_out.extend(pack_frame(MSG_RESIZE, RESIZE_STRUCT.pack(rows, cols, xpix, ypix)))
+
+    def update_sock_events() -> None:
+        events = selectors.EVENT_READ
+        if sock_out:
+            events |= selectors.EVENT_WRITE
+        sel.modify(sock, events, data="sock")
+
+    def flush_stdout() -> None:
+        while stdout_out:
+            try:
+                written = os.write(stdout_fd, stdout_out)
+            except BlockingIOError:
+                select.select([], [stdout_fd], [])
+                continue
+            if written <= 0:
+                break
+            del stdout_out[:written]
+
+    if is_tty:
+        send_resize()
+
+    sel.register(sock, selectors.EVENT_READ | (selectors.EVENT_WRITE if sock_out else 0), data="sock")
+    os.set_blocking(stdin_fd, False)
+    sel.register(stdin_fd, selectors.EVENT_READ, data="stdin")
+    sel.register(winch_r, selectors.EVENT_READ, data="winch")
+
+    try:
+        while exit_code is None:
+            for key, mask in sel.select():
+                kind = key.data
+                if kind == "winch":
+                    try:
+                        os.read(winch_r, 64)
+                    except BlockingIOError:
+                        pass
+                    if is_tty:
+                        send_resize()
+                        update_sock_events()
+
+                elif kind == "stdin":
+                    try:
+                        data = os.read(stdin_fd, 4096)
+                    except BlockingIOError:
+                        continue
+                    except OSError:
+                        data = b""
+                    if not data:
+                        sel.unregister(stdin_fd)
+                        stdin_open = False
+                    else:
+                        sock_out.extend(pack_frame(MSG_DATA, data))
+                        update_sock_events()
+
+                elif kind == "sock":
+                    if mask & selectors.EVENT_READ:
+                        try:
+                            raw = sock.recv(16384)
+                        except BlockingIOError:
+                            raw = None
+                        except OSError:
+                            raw = b""
+                        if raw == b"":
+                            exit_code = 0 if exit_code is None else exit_code
+                            break
+                        if raw:
+                            for msg_type, payload in decoder.feed(raw):
+                                if msg_type == MSG_DATA:
+                                    stdout_out.extend(payload)
+                                    flush_stdout()
+                                elif msg_type == MSG_EXIT and len(payload) == EXIT_STRUCT.size:
+                                    code, alt = EXIT_STRUCT.unpack(payload)
+                                    exit_code = code
+                                    used_alt_screen = bool(alt)
+                    if (mask & selectors.EVENT_WRITE) and sock_out:
+                        try:
+                            sent = sock.send(sock_out)
+                            if sent > 0:
+                                del sock_out[:sent]
+                        except BlockingIOError:
+                            pass
+                        except OSError:
+                            exit_code = 1 if exit_code is None else exit_code
+                            break
+                        update_sock_events()
+    finally:
+        sel.close()
+        sock.close()
+        os.close(winch_r)
+        os.close(winch_w)
+        os.set_blocking(stdin_fd, True)
+        if old_termios is not None:
+            termios.tcsetattr(stdin_fd, termios.TCSADRAIN, old_termios)
+
+    code = exit_code if exit_code is not None else 0
+    if is_tty and code != 130 and not (code == 0 and used_alt_screen):
+        show_done = find_helper("omarchy-show-done")
+        try:
+            subprocess.run([show_done, str(code)], check=False)
+        except OSError:
+            pass
+    return code
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) >= 2 and argv[0] == "--attach":
+        sock_path = argv[1]
+        title = ""
+        if len(argv) >= 4 and argv[2] == "--title":
+            title = argv[3]
+        return run_attach(sock_path, title)
+
+    title = ""
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "--":
+            i += 1
+            break
+        if arg.startswith("--title="):
+            title = arg[len("--title=") :]
+            i += 1
+        elif arg == "--title" and i + 1 < len(argv):
+            title = argv[i + 1]
+            i += 2
+        elif arg in ("-h", "--help"):
+            print("Usage: omarchy-cmd-run [--title=<title>] [--] <command> [args...]")
+            return 0
+        else:
+            break
+
+    cmd = argv[i:]
+    if not cmd:
+        sys.stderr.write("Usage: omarchy-cmd-run [--title=<title>] [--] <command> [args...]\n")
+        return 2
+
+    if not title:
+        title = " ".join(cmd)
+
+    return run_supervisor(cmd, title)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

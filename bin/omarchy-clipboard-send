@@ -1,0 +1,74 @@
+#!/bin/bash
+
+# omarchy:summary=Send a clipboard entry to another device with Taildrop
+# omarchy:args=<text | image MIME path>
+# omarchy:hidden=true
+
+set -euo pipefail
+
+fail() {
+  omarchy-notification-send -g 󰒊 -u critical "$(omarchy-i18n clipboard.sendFailed)" "${1:-}"
+  exit 1
+}
+
+payload=$(mktemp)
+trap 'rm -f -- "$payload"' EXIT
+
+case "${1:-}" in
+  text)
+    ext=txt
+    cat >"$payload"
+    ;;
+  image)
+    case "${2:-}" in
+      image/png | image/jpeg | image/webp | image/gif | image/bmp | image/tiff) ext=${2#image/} ;;
+      *) fail "$(omarchy-i18n clipboard.unsupportedImage)" ;;
+    esac
+    cat -- "${3:-}" >"$payload" || fail
+    ;;
+  *) exit 1 ;;
+esac
+[[ -s $payload ]] || fail
+
+if ! targets=$(tailscale file cp --targets 2>&1); then
+  fail "$targets"
+fi
+
+devices=()
+addresses=()
+while IFS=$'\t' read -r address name status; do
+  [[ -n $name ]] || continue
+  label="$name ($address)"
+  if [[ $status == "offline" || $status == "offline;"* ]]; then
+    label+=" · $(omarchy-i18n clipboard.deviceOffline)"
+  fi
+  devices+=("$label")
+  addresses+=("$address")
+done <<<"$targets"
+
+if ((${#devices[@]} == 0)); then
+  fail "$(omarchy-i18n clipboard.noTaildropDevices)"
+fi
+
+chooser_status=0
+selection=$(omarchy-menu-select "$(omarchy-i18n clipboard.sendToDevice)" "${devices[@]}") || chooser_status=$?
+if ((chooser_status > 1)); then
+  fail "$(omarchy-i18n clipboard.deviceChooserFailed)"
+elif ((chooser_status == 1)); then
+  exit 0
+fi
+
+for i in "${!devices[@]}"; do
+  if [[ $selection == "${devices[i]}" ]]; then
+    target=${addresses[i]}
+    [[ $target == *:* ]] && target="[$target]"
+    if error=$(tailscale file cp --update-interval=0 --name="omarchy-clipboard-$(cat /proc/sys/kernel/random/uuid).$ext" -- "$payload" "$target:" 2>&1); then
+      omarchy-notification-send -g 󰒊 "$(omarchy-i18n clipboard.sent)" "$selection"
+      exit 0
+    else
+      fail "$error"
+    fi
+  fi
+done
+
+fail "$(omarchy-i18n clipboard.deviceChooserFailed)"

@@ -2,19 +2,7 @@
 
 ### How do I switch between keyboard layouts?
 
-Edit your `~/.config/hypr/input.lua` file and add this to switch between layouts on `Left Alt + Right Alt`:
-
-```
-hl.config({
-  input = {
-    -- Use multiple keyboard layouts and switch between them with Left Alt + Right Alt
-    kb_layout = "us,fr",
-    kb_options = "omarchy:shift_caps_compose,grp:alts_toggle",
-  },
-})
-```
-
-The bar will automatically show your current keyboard layout once you have multiple layouts configured (and you can click it to switch too).
+Pick the layouts you want under _Setup > Keyboard > Keyboard Inputs_ in the Omarchy menu, then press `Super + I` to cycle through them, and `Super + Shift + I` to go back. The bar shows your current layout once you have more than one, and you can click it to switch too. See [Keyboard, Mouse, Trackpad](34-keyboard-mouse-trackpad.md) for more.
 
 ### How do I change the clock format to 12-hour?
 

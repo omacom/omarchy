@@ -1,61 +1,61 @@
-# Čaulas rīki
+# Apvalka rīki
 
-Papildus standarta Linux rīkiem Omarchy tiek piegādāts arī ar veselām daudzām uzlabotām čaulas rīkām. Šeit ir svarīgākie.
+Papildus standarta Linux rīkiem Omarchy nāk komplektā arī ar virkni uzlabotu apvalka rīku. Šie ir svarīgākie.
 
 ## fzf
 
-[fzf](https://junegunn.github.io/fzf/) nodrošina failu aptuvenu meklēšanu ar `ff` aizstājvārdu. Dodieties uz jebkuru direktoriju, ierakstiet `ff`, un varēsiet aptuvenā meklēšanā atrast ceļu uz jebkuru failu šajā kokā, labajā pusē redzot to failu priekšskatījumu, uz kuriem sašaurināt meklēšanu.
+[fzf](https://junegunn.github.io/fzf/) ļauj izplūduši meklēt failus ar `ff` aizstājvārdu. Dodies uz jebkuru direktoriju, ieraksti `ff`, un varēsi izplūduši atrast jebkuru failu šajā kokā, labajā pusē redzot to failu priekšskatījumu, pie kuriem sašaurini atlasi.
 
-Ar `Ctrl + R` var izmantot fzf, lai aptuveni meklētu savā komandu vēsturē.
+Vari izmantot `Ctrl + R`, lai ar fzf izplūduši meklētu savā komandu vēsturē.
 
-Šo rīku izmanto arī Neovim, kad nospiežat `Space Space`.
+Neovim ir tāds pats izplūdušais failu meklētājs, iebūvēts uz `Space Space`.
 
-Pilno rokasgrāmatu var atrast ar `man fzf`.
+Pilnu rokasgrāmatu var atrast ar `man fzf`.
 
 ## Zoxide
 
-[Zoxide](https://github.com/ajeetdsouza/zoxide) ir komandas cd aizstājums. Tas atceras direktorijas, kurās esat bijis, tāpēc nākamreiz varat uz tām vieglāk pārlēkt. Pieņemsim, ka vienreiz izpildāt `cd ~/.config/omarchy`. Nākamreiz varat vienkārši izpildīt `cd omarchy` (vai pat tikai `cd oma`), un Zoxide jūs aizvedīs uzreiz turp.
+[Zoxide](https://github.com/ajeetdsouza/zoxide) ir cd aizstājējs. Tas atceras direktorijus, kuros esi bijis, lai nākamreiz varētu uz tiem vieglāk pāriet. Pieņemsim, ka vienreiz izpildi `cd ~/.config/omarchy`. Nākamreiz vari vienkārši izpildīt `cd omarchy` (vai pat tikai `cd oma`), un Zoxide tevi aizvedīs tieši turp.
 
-Pilno rokasgrāmatu var atrast ar `man zoxide`.
+Pilnu rokasgrāmatu var atrast ar `man zoxide`.
 
 ## ripgrep
 
-[ripgrep](https://github.com/BurntSushi/ripgrep) meklē failu saturā ar `rg <pattern> <path>`, piemēram, `rg Controller app/` atrod visas vārda `Controller` pieminēšanas direktorijā app.
+[ripgrep](https://github.com/BurntSushi/ripgrep) meklē failu saturā, izmantojot `rg <pattern> <path>`, piemēram, `rg Controller app/`, lai atrastu visas `Controller` pieminēšanas reizes direktorijā app.
 
-Šo rīku izmanto arī Neovim, kad nospiežat `Space S G`.
+Šo rīku izmanto arī Neovim, kad ieraksti `Space S G`.
 
-Pilno rokasgrāmatu var atrast ar `man rg`.
+Pilnu rokasgrāmatu var atrast ar `man rg`.
 
 ## eza
 
-[eza](https://eza.rocks/) ir komandas ls aizstājums. Tas sniedz direktoriju sarakstus ar vairāk informācijas, krāsām un ikonām. Pēc noklusējuma eza ir iestatīts kā ls aizstājvārds. Varat arī izmantot `lt`, lai iegūtu sarakstu ar divu līmeņu ligzdojumu. `lsa` sniedz sarakstu, ieskaitot slēptos failus. Bet `lta` — ligzdotu sarakstu ar slēptajiem failiem.
+[eza](https://eza.rocks/) ir ls aizstājējs. Tas sniedz direktoriju sarakstus ar vairāk informācijas, krāsām un ikonām. Pēc noklusējuma eza ir aizstājvārda veidā iestatīts kā ls. Vari izmantot arī `lt`, lai iegūtu sarakstu divu līmeņu ligzdojuma dziļumā. `lsa` sniedz sarakstu, ieskaitot slēptos failus. Un `lta` ligzdotu sarakstu ar slēptajiem failiem.
 
-Pilno rokasgrāmatu var atrast ar `man eza`.
+Pilnu rokasgrāmatu var atrast ar `man eza`.
 
 ## fd
 
-[fd](https://github.com/sharkdp/fd) ir vieglāk lietojams komandas `find` aizstājums. Izmantojiet `fd person.rb`, lai pašreizējā kokā atrastu failu ar nosaukumu `person.rb`. `fd person.rb /` meklēs visā failu sistēmā. `fd person.rb / -H` meklē visā failu sistēmā, ieskaitot slēptās direktorijas.
+[fd](https://github.com/sharkdp/fd) ir vieglāk lietojams `find` aizstājējs. Izmanto `fd person.rb`, lai atrastu failu ar nosaukumu `person.rb` pašreizējā kokā. `fd person.rb /` meklēs visā failu sistēmā. `fd person.rb / -H` meklē visā failu sistēmā, ieskaitot slēptos direktorijus.
 
-Pilno rokasgrāmatu var atrast ar `man fd`.
+Pilnu rokasgrāmatu var atrast ar `man fd`.
 
 ## bat
 
-[bat](https://github.com/sharkdp/bat) ir `cat` ar sintakses izcelšanu, rindu numuriem un lapošanu. Palaidiet `bat somefile.rb`, un sapratīsiet, kāpēc ir grūti atgriezties atpakaļ. Tas klusi strādā jums arī citviet: tas iekrāso jūsu man lapas un atveido priekšskatījumus `ff` komandā.
+[bat](https://github.com/sharkdp/bat) ir `cat` ar sintakses izcelšanu, rindu numuriem un lapošanu. Palaid `bat somefile.rb`, un sapratīsi, kāpēc ir grūti atgriezties. Tas nemanāmi dara darbu tavā vietā arī citur: tas ir tas, kas iekrāso tavas man lapas un kas attēlo priekšskatījumus `ff`.
 
-Pilno rokasgrāmatu var atrast ar `man bat`.
+Pilnu rokasgrāmatu var atrast ar `man bat`.
 
 ## tldr
 
-[tldr](https://tldr.sh/) ir pretlīdzeklis pret man lapām, kas sākas ar trīs ekrāniem vēstures, lai tikai pēc tam parādītu vienu piemēru. `tldr tar` sniedz tās pāris izsaukuma formas, kuras patiesībā gribējāt.
+[tldr](https://tldr.sh/) ir pretinde man lapām, kas sākas ar trīs ekrāniem vēstures, pirms parāda kaut vienu piemēru. `tldr tar` sniedz tās nedaudzās izsaukšanas komandas, kuras patiesībā vēlējies.
 
 ## yt-dlp
 
-[yt-dlp](https://github.com/yt-dlp/yt-dlp) lejupielādē video no YouTube un simtiem citu vietņu. `yt-dlp <url>` pašreizējā direktorijā lejupielādē labāko pieejamo kvalitāti.
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) lejupielādē video no YouTube un simtiem citu vietņu. `yt-dlp <url>` iegūst labāko pieejamo kvalitāti pašreizējā direktorijā.
 
-Pilno rokasgrāmatu var atrast ar `man yt-dlp`.
+Pilnu rokasgrāmatu var atrast ar `man yt-dlp`.
 
 ## try
 
-[try](https://github.com/tobi/try) atvieglo programmēšanas eksperimentu pārvaldību, izmantojot ar datumu marķētas direktorijas. Visi eksperimenti dzīvo mapē `~/Work/tries`, un tiem var piekļūt ar `try`.
+[try](https://github.com/tobi/try) ļauj viegli pārvaldīt programmēšanas eksperimentus ar datuma zīmogu direktorijiem. Visi eksperimenti dzīvo `~/Work/tries`, un tiem var piekļūt ar `try`.
 
-Omarchy automātiski nepievieno projekta `bin/` direktoriju mainīgajam `PATH`. Palaidiet uzticamus projekta lokālos rīkus, norādot skaidru relatīvo ceļu, piemēram, `bin/rails` vai `./bin/dev`.
+Omarchy automātiski nepievieno projekta `bin/` direktoriju `PATH`. Palaid uzticamus projekta lokālos rīkus ar skaidru relatīvu ceļu, piemēram, `bin/rails` vai `./bin/dev`.

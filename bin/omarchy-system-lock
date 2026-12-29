@@ -5,7 +5,13 @@
 # omarchy:name=lock
 # omarchy:examples=omarchy system lock
 
-omarchy-shell lock lock >/dev/null
+# Tiny has no lock screen (it's the shell's), so locking signs out: boot signs
+# in by itself only once, so the login screen then asks for the password.
+if [[ ${OMARCHY_TINY:-} == "1" ]]; then
+  omarchy-system logout
+else
+  omarchy-shell lock lock >/dev/null
+fi
 
 # Set keyboard layout to default (first layout)
 hyprctl switchxkblayout all 0 > /dev/null 2>&1

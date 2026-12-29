@@ -1,20 +1,20 @@
 # Obvestila
 
-Obvestila pristanejo v zgornjem desnem kotu zaslona, ki je v fokusu. Z obvestili na bližnjice lahko hitro dostopate tudi do datuma in časa, stanja baterije in trenutnega vremena.
+Obvestila pristanejo v zgornjem desnem kotu zaslona v fokusu. Z obvestili prek bližnjic lahko tudi hitro dostopate do datuma in ure, stanja baterije in trenutnega vremena.
 
 ## Obvestila
 
-Obvestila iste aplikacije ali spletnega mesta se zložijo v komplet, tako da klepetav kanal na Slacku ne potisne obvestila o neuspeli gradnji z zaslona. Zadržite kazalec nad kompletom, da ga razprete; medtem ko berete, pod kazalec ne zdrsne nič novega. Kliknite kartico, da skočite tja, od koder je prišla, kliknite jo z desnim ali srednjim gumbom ali pritisnite ✕, da jo opustite.
+Obvestila iz iste aplikacije ali spletnega mesta se zložijo v komplet, tako da zgovoren kanal v Slacku ne odrine vaše napake pri gradnji z zaslona. Pomaknite kazalec nad komplet, da ga razgrnete; medtem ko berete, se pod vaš kazalec ne prikrade nič novega. Kliknite kartico, da skočite tja, od koder je prišla, z desnim klikom, srednjim klikom ali klikom na ✕ pa jo zavrnite.
 
-Kartice ponudijo, kar prinašajo: _Kopiraj kodo_ za potrditvene kode (ki se ne shranijo v [zgodovino odložišča](08-unified-clipboard-history.md) in se po eni minuti počistijo) ter vse gumbe, ki jih zagotovi aplikacija. Povezave v besedilu obvestila se odprejo ob kliku.
+Kartice ponujajo tisto, kar prinašajo: _Kopiraj kodo_ za potrditvene kode (ki se ne shranijo v [zgodovino odložišča](08-unified-clipboard-history.md) in se po minuti počistijo), poleg tega pa še vse gumbe, ki jih zagotovi aplikacija. Povezave v besedilu obvestila se odprejo ob kliku.
 
-`Super + ,` opusti najnovejše obvestilo ali odpre tisto, na kar kaže, kadar to ponuja, `Super + Alt + ,` opusti samo zadnje, `Super + Shift + ,` opusti vsa, `Super + Shift + Alt + ,` pa odpre zgodovino. Če jih želite uporabljati brez miške, pritisnite `Super + Ctrl + ,`. Izbrano je najnovejše obvestilo, njegovi gumbi pa so oštevilčeni: pritisnite številko, da uporabite enega, `Enter`, da kliknete obvestilo, `↑` in `↓`, da se premaknete med obvestili, `Delete`, da eno opustite, in `Esc`, da vrnete tipkovnico. Po nekaj sekundah nedejavnosti se tudi samo sprosti.
+`Super + ,` zavrne najnovejše obvestilo ali odpre tisto, na kar kaže, kadar to ponuja, `Super + Alt + ,` zavrne samo zadnje, `Super + Shift + ,` zavrne vsa, `Super + Shift + Alt + ,` pa odpre zgodovino. Če jih želite uporabljati brez miške, pritisnite `Super + Ctrl + ,`. Izbrano je najnovejše obvestilo, njegovi gumbi pa so oštevilčeni: pritisnite številko, da uporabite enega, `Enter`, da kliknete obvestilo, `↑` in `↓`, da se premikate med obvestili, `Delete`, da eno zavrnete, in `Esc`, da tipkovnico vrnete. Po nekaj sekundah nedejavnosti se sprosti tudi samo.
 
-Utišanje obvestil jih zadrži, razen Omarchyjevih lastnih potrditev, nujnih opozoril in potrditvenih kod, ki ste jih zahtevali pred trenutkom. Zadnjih nekaj, zadržanih ali ne, vrnete na zaslon z `Super + Shift + Alt + ,`. Zgodovina se hrani en dan.
+Utišanje obvestil jih zadrži, razen Omarchyjevih lastnih potrditev, nujnih opozoril in potrditvenih kod, ki ste jih pravkar zahtevali. Obvestila se na enak način zadržijo, kadar je okno na tem zaslonu v celozaslonskem načinu, tako da igra ali videoposnetek ni prekinjen. Zadnjih nekaj jih, zadržanih ali ne, vrnete na zaslon s `Super + Shift + Alt + ,`. Zgodovina se hrani en dan.
 
-## Obvestila na bližnjice
+## Obvestila prek bližnjic
 
-### Datum in čas
+### Datum in ura
 
 `Super + Ctrl + Alt + T`
 
@@ -26,7 +26,9 @@ Utišanje obvestil jih zadrži, razen Omarchyjevih lastnih potrditev, nujnih opo
 
  ![notice-weather](images/notice-weather.webp)
 
-Lokacija se zazna iz vašega naslova IP, kar je običajno dovolj blizu, ni pa vedno. Določite jo lahko z `omarchy weather location --set Malibu` ali pa bodite natančni in dodajte koordinate: `omarchy weather location --set Malibu 34.0259,-118.7798`. Zaženite samo `omarchy weather location`, da vidite, kje meni, da ste, in `--clear`, da se vrnete na samodejno zaznavanje.
+Lokacija se zazna iz vašega naslova IP, kar je običajno dovolj blizu, ne pa vedno. Pripnete jo lahko z `omarchy weather location --set Malibu`, natančno pa jo določite z dodanimi koordinatami: `omarchy weather location --set Malibu 34.0259,-118.7798`. Zaženite `omarchy weather location` samostojno, da vidite, kje meni, da ste, in `--clear`, da se vrnete na samodejno zaznavanje.
+
+Enote sledijo državi pripetega kraja, kadar je shranjena, z izbiro predloga pri iskanju pa se njegova država shrani za vas. Iz CLI podajte dvočrkovno kodo: `omarchy weather location --set Melbourne -37.8136,144.9631 --country AU` ohrani Melbourne v °C v seji `en_US`, tudi kadar wttr.in ni na voljo. Brez shranjene države enote sledijo državi, ki jo javi wttr.in, nato pa področnim nastavitvam seje.
 
 ### Baterija
 

@@ -2,79 +2,67 @@
 
 ### Hogyan válthatok a billentyűzetkiosztások között?
 
-Szerkeszd a `~/.config/hypr/input.lua` fájlt, és add hozzá az alábbiakat, hogy a `Left Alt + Right Alt` billentyűkombinációval válthass a kiosztások között:
+Válaszd ki a kívánt kiosztásokat az Omarchy menü _Setup > Keyboard > Keyboard Inputs_ pontja alatt, majd nyomd meg a `Super + I` billentyűkombinációt a közöttük való lépegetéshez, a `Super + Shift + I` billentyűkombinációt pedig a visszafelé lépegetéshez. A sáv mutatja az aktuális kiosztást, amint egynél több van beállítva, és kattintással is válthatsz rajta. További részletekért lásd: [Billentyűzet, egér, érintőpad](34-keyboard-mouse-trackpad.md).
 
-```
-hl.config({
-  input = {
-    -- Use multiple keyboard layouts and switch between them with Left Alt + Right Alt
-    kb_layout = "us,fr",
-    kb_options = "omarchy:shift_caps_compose,grp:alts_toggle",
-  },
-})
-```
+### Hogyan állíthatom át az óra formátumát 12 órásra?
 
-A sáv automatikusan mutatni fogja az aktuális billentyűzetkiosztást, amint több kiosztást is beállítottál (és kattintással is válthatsz közöttük).
-
-### Hogyan állíthatom az óra formátumát 12 órásra?
-
-Kattints jobb gombbal az órára a sávban, hogy végiglépegethess a gyakori formátumokon, köztük a 12 órásakon is. A formátumot közvetlenül is beállíthatod:
+Kattints jobb gombbal a sávban lévő órára az elterjedt formátumok közötti lépegetéshez, beleértve a 12 órásokat is. A formátumot közvetlenül is beállíthatod:
 
 ```
 omarchy bar set omarchy.clock format "dddd h:mm AP"
 ```
 
-Ez a következőt jeleníti meg: Vasárnap 10:55 AM.
+Ez vasárnap 10:55 AM formában jeleníti meg az időt.
 
-### Hogyan módosíthatom az időzónámat?
+### Hogyan állíthatom át az időzónámat?
 
-Indítsd el a _Setup > Region > Timezone_ menüpontot az Omarchy menüben, és válassz a listából. Ha az időzóna helyes, de maga az óra eltért, az _Update > Time_ újraindítja neked az időszinkronizálást.
+Futtasd az Omarchy menü _Setup > Region > Timezone_ pontját, és válassz a listából. Ha az időzóna helyes, de maga az óra elcsúszott, az _Update > Time_ újraindítja neked az időszinkronizálást.
 
-### Hogyan módosíthatom a DNS-emet, oszthatom meg a Wi-Fi-met, vagy ellenőrizhetem a kapcsolatom sebességét?
+### Hogyan állíthatom át a DNS-emet, oszthatom meg a Wi-Fi-met, vagy ellenőrizhetem a kapcsolatom sebességét?
 
-Mindez a [hálózatkezelés](35-networking.md) részben található.
+Mindez a [hálózatkezelés](35-networking.md) alatt található.
 
 ### Hogyan ellenőrizhetem, milyen gyors a lemezem?
 
-A _Trigger > Speed Test > Disk Speed Test_ valós időben méri a meghajtód olvasási és írási sebességét, vagy használd az `omarchy disk speedtest` parancsot a terminálból.
+A _Trigger > Speed Test > Disk Speed Test_ élő olvasási és írási sebességet mér a meghajtódon, vagy terminálból az `omarchy disk speedtest` parancs használható.
 
 ### Hogyan adhatok hozzá nyomtatót?
 
-A nyomtatás gyárilag be van állítva és működik, és minden nyomtatót magad adhatsz hozzá az alkalmazásindító _Print Settings_ menüpontjából (`Super + Alt + Space`).
+A nyomtatás alapból be van állítva és fut, és minden nyomtatót magad adsz hozzá az alkalmazásindító _Print Settings_ pontjából (`Super + Alt + Space`).
 
-Válaszd az _Add_ lehetőséget, és adj neki egy pillanatot a keresésre: az USB-n keresztül csatlakoztatott nyomtatót és a legtöbb hálózati nyomtatót automatikusan megtalálja neked. Ha a tiéd nincs a listán, válaszd a _Network Printer > Internet Printing Protocol (ipp)_ lehetőséget, és add meg a címét — a nyomtató saját kijelzője vagy weboldala megmondja, mi az, általában valami olyasmi, mint `192.168.1.50`, `ipp/print` várólistával. A _Forward_ ezután felajánl egy illesztőprogramot, ahol egy modern nyomtató a legjobban az illesztőprogram nélküli _IPP Everywhere_ profillal működik, egy régebbihez pedig a modell saját illesztőprogramja kell.
+Válaszd az _Add_ lehetőséget, és adj neki egy pillanatot a keresésre: az USB-n keresztül csatlakoztatott nyomtatót és a legtöbb hálózati nyomtatót megtalálja neked. Ha a tiéd nincs a listán, válaszd a _Network Printer > Internet Printing Protocol (ipp)_ lehetőséget, és add meg a címét — a nyomtató saját kijelzője vagy a weboldala megmondja, mi az, általában valami olyasmi, mint `192.168.1.50`, `ipp/print` sorral. A _Forward_ ezután illesztőprogramot kínál, ahol egy modern nyomtató az illesztőprogram nélküli _IPP Everywhere_ profillal működik a legjobban, egy régebbi pedig a modell saját illesztőprogramját igényli.
 
-Kattints jobb gombbal egy nyomtatóra, és válaszd a _Set as Default_ lehetőséget annak kiválasztásához, melyiket használják először az alkalmazásaid, a _Properties_ lehetőséget pedig a papírméret, a duplex és a minőség beállításához.
+Kattints jobb gombbal egy nyomtatóra, és válaszd a _Set as Default_ lehetőséget annak kiválasztásához, melyiket használják először az alkalmazásaid, a _Properties_ lehetőséget pedig a papírméret, a kétoldalas nyomtatás és a minőség beállításához.
 
-Az automatikus felderítés, amelynek során a hálózaton lévő nyomtatók hozzáadás nélkül jelennek meg, átmenetileg ki van kapcsolva, amíg átdolgozzuk, ezért a fenti első lépés a tiéd, nem automatikus. A PDF-fájlba nyomtatás nyomtató nélkül is működik.
+Az automatikus felderítés, ahol a hálózaton lévő nyomtatók hozzáadás nélkül jelennek meg, ideiglenesen ki van kapcsolva, amíg átdolgozzák, ezért a fenti első lépés a tiéd, nem automatikus. PDF-fájlba nyomtatni bármilyen nyomtató nélkül is lehet.
 
-### Hogyan módosíthatom, hova mentődjenek a képernyőképek vagy a képernyőfelvételek?
+### Hogyan változtathatom meg, hová mentődnek a képernyőképek vagy a képernyőfelvételek?
 
-A mentett képernyőképek alapértelmezés szerint a `~/Pictures/Screenshots` mappába kerülnek. Másik könyvtár használatához add hozzá az alábbiakat a `~/.config/uwsm/env.d/` alatti egyik fájlhoz (például a `~/.config/uwsm/env.d/capture` fájlhoz):
+A mentett képernyőképek alapértelmezés szerint a `~/Pictures/Screenshots` mappába kerülnek. Másik könyvtár használatához add hozzá ezt a `~/.config/uwsm/env.d/` alatti fájlhoz (például `~/.config/uwsm/env.d/capture`):
 
 ```
 export OMASNAP_SCREENSHOT_DIR="$HOME/Pictures/Captures"
 ```
 
-Ugyanezt megteheted a képernyőfelvételeknél is az `OMARCHY_SCREENRECORD_DIR` használatával.
+Ugyanezt megteheted a képernyőfelvételek esetében is az `OMARCHY_SCREENRECORD_DIR` használatával.
 
-Az Omasnap automatikusan létrehozza a képernyőképek könyvtárát. A képernyőfelvételek könyvtárát magad hozd létre, majd indítsd újra az Omarchy rendszert, hogy bármelyik környezeti változtatás érvénybe lépjen.
+Az Omasnap automatikusan létrehozza a képernyőképek könyvtárát. A képernyőfelvételek könyvtárát hozd létre magad, majd indítsd újra az Omarchy rendszert, hogy bármelyik környezeti változtatás életbe lépjen.
 
-### Hogyan hozhatom működésre a hangszórókat + webkamerát az Apple Studio Display monitoromon?
+### Hogyan tudom működésre bírni a hangszórókat + a webkamerát az Apple Studio Displayemen?
 
-Azt hinné az ember, hogy minden működik, ha egyszerűen bedugja az USB C-t, de sajnos nem ez a helyzet. A megoldás, amely nálam megbízhatóan működik, [a WJESOG DisplayPort + USB-A => USB-C kábel](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/) használata. Onnantól a hangszórók és a webkamera remekül működnek.
+Azt hinnéd, hogy mindez egyszerűen az USB C csatlakoztatásával működik, de sajnos nem ez a helyzet. A megoldás, amelyet megbízhatóan működőnek találtam, [a WJESOG DisplayPort + USB-A => USB-C kábel](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/) használata. Ezután a hangszórók és a webkamera csodálatosan működnek.
 
-Ne feledd, hogy az Omarchy beépített fényerő-szabályozással rendelkezik az Apple Displays monitorokhoz (Studio és XDR esetén egyaránt) a szokásos billentyűzeti fényerőgombokkal.
+Ne feledd, hogy az Omarchyban beépített fényerő-szabályozás érhető el az Apple kijelzőkhöz (a Studio és az XDR esetében is) a szokásos billentyűzeti fényerőgombokkal.
 
-### Hogyan szabadulhatok meg az összes felesleges szoftvertől?
+### Hogyan szabadulhatok meg az összes extra szoftvertől?
 
-Ha nem kérsz olyan programokból, mint az Obsidian vagy a LibreOffice, vagy bármelyik másik előre telepített cuccból, nagyon könnyen eltávolíthatod őket.
+Ha nem akarsz olyan programokat, mint az Obsidian vagy a LibreOffice, vagy bármely más előre telepített cuccot, nagyon könnyen eltávolíthatod őket.
 
-Indítsd el a _Remove > Package_ menüpontot, hogy lásd az összes telepített csomagot. Ezután a tab billentyűvel kiválaszthatod bármelyik eltávolítani kívánt csomagot, és a return billentyűvel elkezdheted az összes kiválasztott elem eltávolítását.
+Futtasd a _Remove > Package_ lehetőséget az összes telepített csomag megtekintéséhez. Ezután a tab billentyűvel kiválaszthatod bármelyik eltávolítani kívánt csomagot, és a return billentyűvel megkezdheted az összes kiválasztott elem eltávolítását.
 
-Az Omarchy menü _Remove > Web App_ menüpontjával pedig eltávolíthatod bármelyik előre telepített webalkalmazást, amelyre nincs szükséged.
+A _Remove > Web App_ lehetőséget az Omarchy menüből is használhatod bármelyik előre telepített webalkalmazás eltávolítására, amelyet nem akarsz.
 
-Vagy indítsd el a _Remove > Preinstalls_ menüpontot, hogy egy menetben kisöpörhesd az összes előre telepített extrát — webalkalmazásokat, TUI-kat és opcionális alkalmazásokat. Az őket indító gyorsbillentyűk velük együtt eltűnnek, így tiszta lappal indulhatsz a billentyűkiosztások terén, amelyeket a sajátjaiddal tölthetsz meg a `~/.config/hypr/bindings.lua` fájlban.
+Vagy futtasd a _Remove > Preinstalls_ lehetőséget, hogy egy menetben kisöpörd az összes előre telepített extrát — a webalkalmazásokat, a TUI-kat és az opcionális alkalmazásokat. Az őket indító gyorsbillentyűk velük együtt eltűnnek, így tiszta lappal maradsz a billentyűkiosztások terén, amelyet a sajátjaiddal tölthetsz meg a `~/.config/hypr/bindings.lua` fájlban.
 
 ---
 

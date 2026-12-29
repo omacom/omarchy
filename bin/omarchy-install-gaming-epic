@@ -1,0 +1,28 @@
+#!/bin/bash
+
+# omarchy:summary=Install the Epic Games Launcher with graphics drivers.
+# omarchy:requires-sudo=true
+
+set -e
+
+echo "Installing Epic Games Launcher..."
+omarchy-pkg-add epic-games-launcher-bin steam-devices
+omarchy-install-gaming-gpu-lib32
+
+# Closing the Epic Games Launcher window minimizes it to the system tray by
+# default, leaving WebKitGTK and background polling running. Quit on close
+# unless the user already has a preference saved.
+settings_dir="${XDG_DATA_HOME:-$HOME/.local/share}/com.epicgames.eglv2/settings"
+settings="$settings_dir/app-settings.json"
+mkdir -p "$settings_dir"
+
+defaults='{"minimizeToTray": false}'
+if [[ ! -e $settings && ! -L $settings ]]; then
+  jq -n "$defaults" >"$settings"
+elif jq -e --argjson defaults "$defaults" 'type == "object" and ($defaults | keys) - keys != []' "$settings" &>/dev/null; then
+  target=$(realpath "$settings")
+  tmp=$(mktemp "$target.XXXXXX")
+  jq --argjson defaults "$defaults" '$defaults + .' "$target" >"$tmp" && mv "$tmp" "$target"
+fi
+
+setsid uwsm-app -- gtk-launch epic-games-launcher >/dev/null 2>&1 &

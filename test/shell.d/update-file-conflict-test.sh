@@ -166,6 +166,54 @@ if run_update >"$test_tmp/out" 2>"$test_tmp/err"; then
 fi
 pass "a conflict from a non-Omarchy package is left for a human"
 
+# The Snapdragon device trees live on the ESP, which a snapshot restore does not
+# roll back, so the rolled-back package no longer owns the newer trees and the
+# next update aborts on them. The same takeover clears them.
+fresh_work
+dtb="$work/boot/dtbs/linux-omarchy/qcom/sc7180-lenovo-10w.dtb"
+mkdir -p "$(dirname "$dtb")"
+echo "tree" >"$dtb"
+write_report linux-omarchy-dtbs "$dtb"
+run_update >"$test_tmp/out" 2>"$test_tmp/err" ||
+  fail "a device tree a snapshot restore left behind is not resolved"
+[[ ! -e $dtb ]] ||
+  fail "the device tree is left in pacman's way"
+grep -qx "tree" "$replaced$dtb" ||
+  fail "the device tree is destroyed rather than kept out of the way"
+pass "a device tree a snapshot restore left behind is moved out of the way"
+
+# A restore leaves every tree the newer package added, and the update reports
+# them all; moving only some would leave the retry blocked by the rest.
+fresh_work
+dtb_dir="$work/boot/dtbs/linux-omarchy/qcom"
+mkdir -p "$dtb_dir"
+echo "tree" >"$dtb_dir/sc7180-lenovo-10w.dtb"
+echo "tree" >"$dtb_dir/sc8180xp-xiaomi-book-s.dtb"
+write_raw_report \
+  "linux-omarchy-dtbs: $dtb_dir/sc7180-lenovo-10w.dtb exists in filesystem" \
+  "linux-omarchy-dtbs: $dtb_dir/sc8180xp-xiaomi-book-s.dtb exists in filesystem"
+run_update >"$test_tmp/out" 2>"$test_tmp/err" ||
+  fail "device trees a snapshot restore left behind are not all resolved"
+[[ -z $(ls -A "$dtb_dir") ]] ||
+  fail "a device tree is left in pacman's way"
+pass "every device tree a snapshot restore left behind is moved out of the way"
+
+# The trees go into the UKI, so a failed retry must put them back, not leave the
+# next boot image build without them.
+fresh_work
+dtb="$work/boot/dtbs/linux-omarchy/qcom/sc7180-lenovo-10w.dtb"
+mkdir -p "$(dirname "$dtb")"
+echo "tree" >"$dtb"
+write_report linux-omarchy-dtbs "$dtb"
+if RETRY_FAILS=1 run_update >"$test_tmp/out" 2>"$test_tmp/err"; then
+  fail "a failed retry reports success"
+fi
+[[ $(cat "$test_tmp/attempts") == 2 ]] ||
+  fail "the device tree is never taken over, so nothing is retried"
+grep -qx "tree" "$dtb" ||
+  fail "a failed retry strands the device tree in the quarantine"
+pass "a failed retry puts the device tree back"
+
 # The path is used literally, so glob characters in a name mean nothing.
 fresh_work
 globby="$work/omarchy-[1].conf"

@@ -281,6 +281,19 @@ lazy_rows() {
   rows=$(<"$lazy_state/rows")
 }
 
+# The stub updates active, peak, and completed under $lazy_state/lock, so
+# readers take the same lock to avoid empty mid-write reads or a stale peak.
+read_lazy_counts() {
+  local lock_fd
+  exec {lock_fd}>"$lazy_state/lock"
+  flock "$lock_fd"
+  active=$(<"$lazy_state/active")
+  peak=$(<"$lazy_state/peak")
+  completed=0
+  [[ ! -f $lazy_state/completed ]] || completed=$(wc -l <"$lazy_state/completed")
+  exec {lock_fd}>&-
+}
+
 for cores in 1 2 8; do
   rm -f "$lazy_images/new.png"
   printf 'image' >"$lazy_images/0.png"
@@ -295,10 +308,12 @@ for cores in 1 2 8; do
     (( $(wc -l <<<"$rows") == 40 )) || fail "lazy image menu returns all rows before conversion"
   done
   for attempt in {1..100}; do
-    (( $(<"$lazy_state/active") == expected_workers )) && break
+    read_lazy_counts
+    (( active == expected_workers )) && break
     sleep 0.02
   done
-  (( $(<"$lazy_state/active") == expected_workers && $(<"$lazy_state/peak") == expected_workers )) ||
+  read_lazy_counts
+  (( active == expected_workers && peak == expected_workers )) ||
     fail "lazy image menu bounds repeated refreshes to $expected_workers workers on $cores cores"
   [[ ! -e $lazy_state/completed ]] || fail "lazy image menu does not wait for conversion"
   [[ ! -e $lazy_state/priority-failed ]] || fail "lazy image menu reserves CPU and I/O priority for the UI"
@@ -328,13 +343,14 @@ for cores in 1 2 8; do
   # place, so wait for the thumbnails themselves, not only the count.
   touch "$lazy_state/gate"
   for attempt in {1..500}; do
-    if [[ -f $lazy_state/completed ]] && (( $(wc -l <"$lazy_state/completed") == 42 )) &&
-      [[ -f ${changed_thumbnails[0]} && -f ${changed_thumbnails[1]} ]]; then
+    read_lazy_counts
+    if (( completed == 42 )) && [[ -f ${changed_thumbnails[0]} && -f ${changed_thumbnails[1]} ]]; then
       break
     fi
     sleep 0.02
   done
-  (( $(wc -l <"$lazy_state/completed") == 42 && $(<"$lazy_state/peak") == expected_workers )) ||
+  read_lazy_counts
+  (( completed == 42 && peak == expected_workers )) ||
     fail "lazy image menu completes the queue after its parent and queue path are gone"
   for thumbnail in "${changed_thumbnails[@]}"; do
     [[ -f $thumbnail ]] || fail "lazy image menu retains new and changed jobs while its pool is busy"

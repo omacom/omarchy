@@ -1,39 +1,39 @@
 # Terminali
 
-[Foot](https://codeberg.org/dnkl/foot) ndiyo terminali chaguomsingi ya Omarchy. Ni ya haraka, nyepesi, na inaendana hata na kompyuta za zamani. Hata hivyo, haiunga mkono vichupo wala mgawanyiko wa asili.
+[Foot](https://codeberg.org/dnkl/foot) ndiyo terminali chaguo-msingi ya Omarchy. Ni ya haraka, nyepesi, na inafanya kazi hata kwenye kompyuta za zamani. Hata hivyo, haitumii vichupo wala migawanyiko ya asili.
 
-Ikiwa unatumia Tmux, huenda usiijali, lakini ikiwa la, tunaunga mkono kikamilifu _Alacritty_, _Ghostty_, na _Kitty_ kama chaguo pia. Chagua unachopendelea chini ya _Sakinisha > Terminali_ katika menyu ya Omarchy.
+Kama unatumia Tmux, huenda usijali, lakini kama hutumii, tunatumia kikamilifu _Alacritty_, _Ghostty_, na _Kitty_ pia kama chaguo. Chagua unachopendelea chini ya _Install > Terminal_ katika menyu ya Omarchy.
 
-Unaanzisha terminali mpya ukitumia `Super + Return`. (Ufungaji huu utaelekea kiotomatiki kwenye Terminali yoyote uliyosakinisha kupitia _Sakinisha > Terminali_, na unaweza kubadili kati ya terminali zilizosakinishwa chini ya _Sanidi > Chaguomsingi > Terminali_.)
+Unaanzisha terminali mpya kwa kutumia `Super + Return`. (Kiunganishi hiki kitaelekeza kiotomatiki kwenye Terminali yoyote uliyoisakinisha kupitia _Install > Terminal_, na unaweza kubadilisha kati ya terminali zilizosakinishwa chini ya _Setup > Defaults > Terminal_.)
 
 ## Tmux
 
-Tmux hutoa kiolesura thabiti, chenye kupangwa kwa paneli, madirisha (aka vichupo), na vipindi vinavyoweza kuendelea bila kujali terminali yako. Hata hufanya kazi kwenye wapangishaji wa mbali, kwa hiyo unapoingia kwenye seva kwa SSH, unaweza kutumia njia hiyo hiyo.
+Tmux hutoa kiolesura thabiti, kinachoweza kupangiliwa kwa paneli, madirisha (yanayojulikana pia kama vichupo), na vipindi vinavyoweza kuendelezwa bila kujali terminali yako. Inafanya kazi hata kwenye seva za mbali, kwa hivyo unapounganisha kupitia SSH kwenye seva, unaweza kutumia mbinu hiyo hiyo.
 
-Unaanzisha kipindi kipya cha Tmux katika terminali mpya ukitumia `Super + Alt + Return`, na kwa sababu Tmux ni mchakato unaoendelea, unaweza kuendelea na kipindi chako hata ukifunga terminali hiyo. Bonyeza tu `Ctrl + Space` (inaitwa kitufe cha kiambishi awali) kisha `s` kuona vipindi vyako vyote vinavyotumika.
+`Super + Alt + Return` hufungua Tmux katika terminali mpya. Mara ya kwanza, huanzisha kipindi kinachoitwa Work; kwa sababu Tmux ni mchakato endelevu, kufunga terminali hiyo hakikimalizi, na hotkey hiyo hiyo inakurudisha moja kwa moja ndani yake. Bonyeza `Ctrl + Space` (inayoitwa kitufe cha kiambishi awali) kisha `s` ili kuona vipindi vyako vyote vinavyofanya kazi.
 
-Omarchy hutumwa na usanidi wa Tmux ulioboreshwa kwa ergonomiki, ambao una mikato mingi ya vitufe ya kujifunza, kwa hiyo weka [karatasi ya dokezo karibu](07-hotkeys.md#tmux).
+Omarchy inakuja na usanidi wa Tmux ulioboreshwa kwa ergonomia, ambao una viunganishi vingi vya vitufe vya kujifunza, kwa hivyo weka [karatasi ya udanganyifu karibu](07-hotkeys.md#tmux).
 
-## Vitendaji vya mpangilio wa Tmux
+## Vitendakazi vya mpangilio wa Tmux
 
-Kwa sababu Tmux inaweza kupangwa, tunaweza kutumia vitendaji kuunda mipangilio. Omarchy hutumwa na vitendaji vinne tofauti kwa mipangilio ya kawaida ya msanidii.
+Kwa sababu Tmux inaweza kupangiliwa, tunaweza kutumia vitendakazi kuunda mipangilio. Omarchy inakuja na vitendakazi vinne tofauti kwa mipangilio ya kawaida ya wasanidi programu.
 
-`tdl [agent]` huanzisha kiolesura cha mgawanyiko wa njia tatu kama IDE na `$EDITOR` upande wa kushoto, ajenti wako wa AI uliyechagua upande wa kulia (kama `c` kwa opencode au `cx` kwa Claude au `codex` kwa OpenAI), na kisha terminali chini.
+`tdl [agent]` huanzisha kiolesura cha mgawanyiko wa njia tatu kinachofanana na IDE chenye kihariri chako upande wa kushoto, wakala wako wa AI uliyemchagua upande wa kulia (kama `c` kwa opencode au `cx` kwa Claude au `codex` kwa OpenAI), na kisha terminali chini. Kihariri ni chochote `$EDITOR` kinachoelekeza, kwa hivyo chagua Neovim (au kihariri kingine cha terminali) chini ya _Setup > Defaults > Editor_ kwanza; Plain, ambayo ni chaguo-msingi kwenye usakinishaji mpya, hufunguka katika dirisha lake badala ya paneli.
 
-Kwa hiyo `tdl c` ingeanzisha hii (au tu `ic`):
+Kwa hivyo `tdl c` ingeanzisha hii (au `ic` tu):
 
  ![tmux-tdl](images/tmux-tdl.webp)
 
-Unaweza pia kuanzisha ajenti wa pili kwa `tdl c cx` (opencode + claude) (au tu `icx`):
+Unaweza pia kuanzisha wakala wa pili kwa `tdl c cx` (opencode + claude) (au `icx` tu):
 
  ![tmux-tdl2](images/tmux-tdl2.webp)
 
-Kuna pia `tds`, ambayo huanzisha mraba wa njia nne na kihariri juu kushoto, kiangaliaji cha tofauti cha moja kwa moja juu kulia, terminali chini kushoto, na opencode chini kulia.
+Kuna pia `tds`, ambayo huanzisha mraba wa njia nne wenye Neovim juu kushoto, kitazamaji cha tofauti cha moja kwa moja juu kulia, terminali chini kushoto, na opencode chini kulia. Inahitaji Hunk kutoka _Install > CLI_ na OpenCode kutoka _Install > AI > CLI_.
 
-Unaweza pia kuanzisha usanidi huu wa mpangilio kwa kila saraka ndogo katika saraka ya sasa ukitumia `tdlm [agent]`, kisha kusogeza ukitumia `alt + 1/2/3/4/5/...`:
+Unaweza pia kuanzisha usanidi huu wa mpangilio kwa kila saraka ndogo katika saraka ya sasa kwa kutumia `tdlm [agent]`, kisha pitia kwa kutumia `alt + 1/2/3/4/5/...`:
 
  ![tmux-tdlm](images/tmux-tdlm.webp)
 
-Mwishowe, unaweza kuanzisha kundi la maajenti ukitumia `tsl [panes] [command]`. Kwa hiyo `tsl 4 c` itakupa gridi ya njia nne ya maajenti wa opencode:
+Mwishowe, unaweza kuanzisha kundi la mawakala kwa kutumia `tsl [panes] [command]`. Kwa hivyo `tsl 4 c` itakupa gridi ya njia nne ya mawakala wa opencode:
 
  ![tmux-tsl](images/tmux-tsl.webp)

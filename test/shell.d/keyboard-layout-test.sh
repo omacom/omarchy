@@ -227,8 +227,12 @@ assertEqual(model.eventKeyboardName(rawEvent('asus-wireless-radio-control,Englis
     'return ' + widget.match(/readonly property bool needsBriefs: ([^\n]+)/)[1])
   // Same trust model as the reading/needs extractions above: the body comes
   // from this repo's own QML text, never from anything untrusted.
-  const labelsExpr = new Function('root', 'KeyboardLayoutModel',
-    'return ' + widget.match(/readonly property var configuredLabels: (.*)$/m)[1])
+  const labelsExpr = (w, model) => {
+    const expr = new Function('root', 'KeyboardLayoutModel', 'layoutNames', 'layoutVariants',
+      'descriptionByPair', 'layoutBriefs',
+      'return ' + widget.match(/readonly property var configuredLabels: (.*)$/m)[1])
+    return expr(w, model, w.layoutNames, w.layoutVariants, w.descriptionByPair, w.layoutBriefs)
+  }
   const widgetState = (layout, variant = '', keymap = 'English (US)') => {
     const w = { typedKeyboardName: '', multipleLayouts: true, layoutsRead: false,
                 layoutNames: '', layoutVariants: '', layoutBriefs: briefs, descriptionByPair: byPair }
@@ -252,5 +256,26 @@ assertEqual(model.eventKeyboardName(rawEvent('asus-wireless-radio-control,Englis
   assertEqual(labelsExpr(pairSeat, model)['English (US, intl., with dead keys)'], 'EN\u2082', 'the active colliding layout reads its own subscript')
   assertEqual(labelsExpr(widgetState('us,us(intl)'), model)['English (US, intl., with dead keys)'], 'EN\u2082', 'the inline variant spelling labels the same way')
   assertEqual(Object.keys(labelsExpr(widgetState(undefined), model)).length, 0, 'an old Hyprland without a layout list labels nothing')
+
+  const cycle = new Function('root', 'Util', 'refreshTimer',
+    widget.match(/function cycleLayout\(\) \{([\s\S]*?)\n  \}/)[1])
+  const util = require('fs').readFileSync(path.join(root, 'shell/Commons/Util.qml'), 'utf8')
+  const shellQuote = new Function('value', util.match(/function shellQuote\(value\) \{([\s\S]*?)\n  \}/)[1])
+  let result
+  cycle({
+    layoutCount: 2, layoutIndex: 0, syncNames: ['--usb-keyboard'],
+    bar: {
+      run(command) {
+        result = require('child_process').spawnSync('bash', ['-c', command], {
+          // A missing socket keeps the test off the user's seat. Hyprctl
+          // returns 4 if it accepts the command and then cannot connect.
+          env: { ...process.env, XDG_RUNTIME_DIR: '/dev/null', HYPRLAND_INSTANCE_SIGNATURE: 'test' },
+          encoding: 'utf8',
+        })
+      },
+    },
+  }, { shellQuote }, { restart() {} })
+  assert(result?.status === 4, 'a dash-prefixed keyboard name reaches the compositor socket lookup',
+    result?.stdout || result?.stderr || String(result?.error))
 }
 JS

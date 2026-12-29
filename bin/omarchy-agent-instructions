@@ -115,5 +115,10 @@ if ((${#backups[@]})); then
 fi
 
 if [[ $edit == "true" ]]; then
-  exec omarchy-launch-editor "$canonical"
+  # Run from a terminal, the rules are edited right there.
+  if [[ -t 0 && -t 1 ]]; then
+    exec omarchy-launch-editor --terminal "$canonical"
+  else
+    exec omarchy-launch-editor "$canonical"
+  fi
 fi

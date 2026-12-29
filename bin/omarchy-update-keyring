@@ -78,7 +78,11 @@ fi
 # repository the machine didn't already trust; a refreshed keyring may carry
 # that repository's new keys. A line that isn't one keyring package name is
 # skipped with a warning, so a mistake in the list can't stop every update.
+# So is a keyring no configured repository carries any more, such as one whose
+# repository a new pacman.conf dropped before the platform package caught up;
+# the databases are synced first, so that is never a database not fetched yet.
 platform_keyrings=/usr/share/omarchy-platform/keyrings
+platform=()
 if [[ -f $platform_keyrings ]]; then
   while read -r keyring extra || [[ -n $keyring ]]; do
     [[ -n $keyring && $keyring != \#* ]] || continue
@@ -86,13 +90,25 @@ if [[ -f $platform_keyrings ]]; then
       echo "Warning: skipping ${keyring}${extra:+ $extra} in $platform_keyrings: not a keyring package name" >&2
       continue
     fi
-    if omarchy-pkg-present "$keyring" && [[ " ${keyrings[*]} " != *" $keyring "* ]]; then
-      keyrings+=("$keyring")
+    if omarchy-pkg-present "$keyring" && [[ " ${keyrings[*]} ${platform[*]} " != *" $keyring "* ]]; then
+      platform+=("$keyring")
     fi
   done <"$platform_keyrings"
 fi
+sync_flag=-Sy
+if (( ${#platform[@]} )); then
+  sudo pacman -Sy --noconfirm >/dev/null
+  sync_flag=-S
+  for keyring in "${platform[@]}"; do
+    if pacman -Si -- "$keyring" &>/dev/null; then
+      keyrings+=("$keyring")
+    else
+      echo "$(omarchy-i18n update.keyringUnavailable "$keyring" "$platform_keyrings")" >&2
+    fi
+  done
+fi
 echo -e "\e[32m\n$(omarchy-i18n update.signingKeys)\e[0m"
-sudo pacman -Sy --needed --noconfirm "${keyrings[@]}" >/dev/null 2> >(grep -vE '^warning: [a-z0-9@._+-]+-keyring-[^ ]+ is up to date -- skipping$' >&2)
+sudo pacman "$sync_flag" --needed --noconfirm "${keyrings[@]}" >/dev/null 2> >(grep -vE '^warning: [a-z0-9@._+-]+-keyring-[^ ]+ is up to date -- skipping$' >&2)
 
 if omarchy-hw-aarch64 && ! alarm_key_trusted; then
   echo "Arch Linux ARM's signing key $alarm_key is still not trusted" >&2
