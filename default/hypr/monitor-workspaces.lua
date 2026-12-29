@@ -674,6 +674,24 @@ function M.move_window(slot, follow)
   end, "o.workspaces.move_window(" .. slot .. (follow == false and ", false" or "") .. ")")
 end
 
+-- Prefer the focused or visible special workspace on the active monitor so
+-- moving all windows acts on the overlay instead of the workspace behind it.
+local function active_source(monitor, current, focused)
+  if focused and focused.workspace and not regular(focused.workspace) then
+    return focused.workspace
+  end
+
+  if not focused then
+    for _, workspace in ipairs(hl.get_workspaces()) do
+      if not regular(workspace) and workspace.visible and workspace.monitor and workspace.monitor.name == monitor.name then
+        return workspace
+      end
+    end
+  end
+
+  return current
+end
+
 -- Move all windows on the active workspace to a slot on the active monitor.
 function M.move_all_windows(slot, follow)
   return action(function()
@@ -683,15 +701,17 @@ function M.move_all_windows(slot, follow)
       return
     end
 
+    local focused = hl.get_active_window()
+    local source = active_source(monitor, current, focused)
     local id = M.workspace_id(monitor, slot)
-    if current.id == id then
+    if source.id == id then
       return
     end
 
-    local focused = hl.get_active_window()
+    local source_key = (not regular(source) and source.name) or tostring(source.id)
     local addresses = {}
     local focus_moved = false
-    for _, window in ipairs(hl.get_workspace_windows(tostring(current.id))) do
+    for _, window in ipairs(hl.get_workspace_windows(source_key)) do
       if window.address and not window.pinned then
         addresses[#addresses + 1] = window.address
         if focused and focused.address == window.address then
