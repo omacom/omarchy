@@ -305,6 +305,7 @@ Item {
         }
 
         CornerRectangle {
+          anchors.left: parent.left   // mirrors with the fill in RTL locales
           y: trackShape.y
           width: trackShape.width
           height: trackShape.height
