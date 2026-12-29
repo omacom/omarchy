@@ -556,7 +556,15 @@ func StateHome() string {
 // ------------------------------------------------------------------- files
 
 func ReadJSON(path string) map[string]any {
-	return accounts.ReadJSONMap(path)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return map[string]any{}
+	}
+	var m map[string]any
+	if err := json.Unmarshal(data, &m); err != nil || m == nil {
+		return map[string]any{}
+	}
+	return m
 }
 
 func parseJSONMap(raw []byte) map[string]any {

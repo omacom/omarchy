@@ -432,8 +432,7 @@ func decodeJSONStrict(raw []byte, dst any) error {
 	return nil
 }
 
-// ReadJSONMap reads a JSON object from path, returning nil if missing or invalid.
-func ReadJSONMap(path string) map[string]any {
+func readJSONMap(path string) map[string]any {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil
@@ -444,8 +443,6 @@ func ReadJSONMap(path string) map[string]any {
 	}
 	return m
 }
-
-func readJSONMap(path string) map[string]any { return ReadJSONMap(path) }
 
 func readRawJSONMap(path string) (map[string]json.RawMessage, error) {
 	raw, err := os.ReadFile(path)
