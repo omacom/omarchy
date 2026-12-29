@@ -44,26 +44,25 @@ for help_arg in -h --help; do
   [[ ! -e $test_home/.local/state/omarchy/indicators/stay-awake ]] ||
     fail "Stay Awake $help_arg leaves state unchanged"
 done
-for bad_args in "bogus" "--help bogus" "toggle extra" "stay-awake extra" "awake extra" "on extra" "status extra" "--status extra"; do
+
+assert_idle_rejected() {
+  local bad_args=$1 args status=0
   read -r -a args <<<"$bad_args"
-  status=0
   HOME="$test_home" "$ROOT/bin/omarchy-toggle-idle" "${args[@]}" >"$test_tmp/out" 2>"$test_tmp/err" || status=$?
   (( status == 1 )) || fail "Stay Awake $bad_args exits 1" "exit $status"
   [[ ! -s $test_tmp/out ]] || fail "Stay Awake $bad_args writes nothing to stdout" "$(<"$test_tmp/out")"
   [[ $(<"$test_tmp/err") == "Usage: omarchy-toggle-idle [toggle|stay-awake|allow-idle|status]" ]] ||
     fail "Stay Awake $bad_args prints usage to stderr" "$(<"$test_tmp/err")"
+}
+
+for bad_args in "bogus" "--help bogus" "toggle extra" "stay-awake extra" "awake extra" "on extra" "status extra" "--status extra"; do
+  assert_idle_rejected "$bad_args"
   [[ ! -e $test_home/.local/state/omarchy/indicators/stay-awake ]] ||
     fail "Stay Awake $bad_args leaves state unchanged"
 done
 HOME="$test_home" "$ROOT/bin/omarchy-toggle-idle" stay-awake >/dev/null
 for bad_args in "allow-idle extra" "idle extra" "off extra"; do
-  read -r -a args <<<"$bad_args"
-  status=0
-  HOME="$test_home" "$ROOT/bin/omarchy-toggle-idle" "${args[@]}" >"$test_tmp/out" 2>"$test_tmp/err" || status=$?
-  (( status == 1 )) || fail "Stay Awake $bad_args exits 1" "exit $status"
-  [[ ! -s $test_tmp/out ]] || fail "Stay Awake $bad_args writes nothing to stdout" "$(<"$test_tmp/out")"
-  [[ $(<"$test_tmp/err") == "Usage: omarchy-toggle-idle [toggle|stay-awake|allow-idle|status]" ]] ||
-    fail "Stay Awake $bad_args prints usage to stderr" "$(<"$test_tmp/err")"
+  assert_idle_rejected "$bad_args"
   [[ -f $test_home/.local/state/omarchy/indicators/stay-awake ]] ||
     fail "Stay Awake $bad_args leaves state unchanged"
 done
