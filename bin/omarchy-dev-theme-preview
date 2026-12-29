@@ -70,14 +70,22 @@ resolve_theme_file() {
     printf '%s/colors.toml' "$CURRENT_THEME_PATH"
   elif [[ -f $ref ]]; then
     printf '%s' "$ref"
+  elif [[ -f $ref/theme.toml ]]; then
+    printf '%s/theme.toml' "$ref"
   elif [[ -d $ref && -f $ref/colors.toml ]]; then
     printf '%s/colors.toml' "$ref"
   elif [[ -d $ref && -f $ref/alacritty.toml ]]; then
     printf '%s/alacritty.toml' "$ref"
   else
     for theme_name in "$ref" "$(normalize_theme_name "$ref")"; do
-      if [[ -f $USER_THEMES_PATH/$theme_name/colors.toml ]]; then
+      if [[ -f $USER_THEMES_PATH/$theme_name/theme.toml ]]; then
+        printf '%s/theme.toml' "$USER_THEMES_PATH/$theme_name"
+        return
+      elif [[ -f $USER_THEMES_PATH/$theme_name/colors.toml ]]; then
         printf '%s/colors.toml' "$USER_THEMES_PATH/$theme_name"
+        return
+      elif [[ -f $OMARCHY_THEMES_PATH/$theme_name/theme.toml ]]; then
+        printf '%s/theme.toml' "$OMARCHY_THEMES_PATH/$theme_name"
         return
       elif [[ -f $OMARCHY_THEMES_PATH/$theme_name/colors.toml ]]; then
         printf '%s/colors.toml' "$OMARCHY_THEMES_PATH/$theme_name"

@@ -24,7 +24,7 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
-from .brain_settings import AGENTS, API_PROVIDERS, BrainPreference, api_key
+from .brain_settings import API_PROVIDERS, VOICE_AGENTS, BrainPreference, api_key
 
 from .client import (
   _is_safe_local_endpoint,
@@ -33,7 +33,8 @@ from .client import (
   local_ai_config_dir,
   local_ai_state_dir,
 )
-from . import computer, destructive
+from . import computer
+from .confirmation import Confirmation
 from .language import reply_language_instruction, voice_phrase
 
 ROUTER_SYSTEM_PROMPT = (
@@ -67,7 +68,7 @@ SPOKEN_REPLY_STYLE = "Reply in 1 to 3 concise spoken sentences with no markdown,
 TEXT_REPLY_STYLE = "Reply concisely for a text panel. Include complete links, paths and code blocks when useful."
 
 VOICE_SYSTEM_PROMPT = (
-  "You are Omarchy, a fast voice assistant on the user's Omarchy Linux desktop with tools: open_app, dictate_text, see_screen, web_lookup. "
+  "You are Omi, a fast voice assistant on the user's Omarchy Linux desktop with tools: open_app, dictate_text, see_screen, web_lookup. "
   "You CANNOT open apps, type into windows, or see the screen by text alone — you MUST emit a tool call first. "
   "Always use open_app for programs, and if it returns not_installed say so briefly. "
   "Use dictate_text ONLY when the user explicitly asks to type, dictate, or write text into the focused window. "
@@ -149,6 +150,7 @@ _INLINE_CODE_RE = re.compile(r"`([^`]*)`")
 _URL_RE = re.compile(r"https?://\S+")
 _MARKDOWN_DECOR_RE = re.compile(r"(^|\s)[#>*_~]+|[*_~]+")
 _BULLET_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+", re.MULTILINE)
+_HOME_RE = re.compile(r"(?<![^\s\"'(])~/(?=\w)")
 _SPACE_RE = re.compile(r"\s+")
 _SENTENCE_BREAK_RE = re.compile(r"(?<=[.!?;:])\s+|(?<=[。！？])\s*")
 
@@ -159,6 +161,7 @@ def sanitize_spoken_text(text: str) -> str:
   s = _INLINE_CODE_RE.sub(r"\1", s)
   s = _URL_RE.sub("", s)
   s = _BULLET_RE.sub("", s)
+  s = _HOME_RE.sub("", s)
   s = _MARKDOWN_DECOR_RE.sub(" ", s)
   return _SPACE_RE.sub(" ", s).strip()
 
@@ -271,7 +274,7 @@ def _hypr_dispatch(
 
 
 _POLITE_PREFIX_RE = re.compile(
-  r"^(?:(?:no|actually|wait|hey|hi|ok|okay)(?:[\s,]+|$)|(?:omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
+  r"^(?:(?:no|actually|wait|hey|hi|ok|okay)(?:[\s,]+|$)|(?:omi|omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
   re.IGNORECASE,
 )
 _DOMAIN_RE = re.compile(r"^(?:https?://)?([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/\S*)?)$", re.IGNORECASE)
@@ -568,7 +571,7 @@ _GENERIC_WINDOW_NOUNS = frozenset({"it", "this", "that", "window", "app", "appli
 
 
 _FULLSCREEN_PREFIX_RE = re.compile(
-  r"^(?:(?:actually|wait|hey|hi|ok|okay)(?:[\s,]+|$)|(?:omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
+  r"^(?:(?:actually|wait|hey|hi|ok|okay)(?:[\s,]+|$)|(?:omi|omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
   re.IGNORECASE,
 )
 _FULLSCREEN_LOOSE_TARGET_RES = (
@@ -827,6 +830,22 @@ def active_local_models(data: dict) -> Iterator[tuple[str, str, str]]:
     endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
     if _is_safe_local_endpoint(endpoint):
       yield endpoint, recipe, api_key
+
+
+# Lightest first. A model whose template can't switch thinking off, such as Muse Glimmer, ignores
+# enable_thinking and otherwise reasons at its server's default effort, seconds before a spoken word.
+_REASONING_EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max")
+
+
+def lowest_reasoning_effort(recipe: str, manifest: dict | None = None) -> str:
+  """Return the lightest reasoning effort a local model's chat template takes, as it was set up, or ""."""
+  if manifest is None:
+    manifest = _load_json(local_ai_state_dir() / "models" / f"{Path(recipe).name}.json") or {}
+  setup = manifest.get("recipe") if isinstance(manifest, dict) else None
+  efforts = setup.get("reasoning_efforts") if isinstance(setup, dict) else None
+  if not isinstance(efforts, list):
+    return ""
+  return next((effort for effort in _REASONING_EFFORTS if effort in efforts), "")
 
 
 def discover_local_model() -> tuple[str, str, str] | None:
@@ -1168,6 +1187,7 @@ class LocalModelBrain:
     self.allow_preview = allow_preview and not cloud_provider and _is_safe_local_endpoint(base_url)
     self._screen_in_history = False
     self._saw_screen = False
+    self.reasoning_effort = "" if cloud_provider else lowest_reasoning_effort(model)
     self.name = f"api:{cloud_provider}:{model}" if cloud_provider else f"local:{model}"
 
   def _stream_request(
@@ -1187,6 +1207,8 @@ class LocalModelBrain:
     }
     if not self.cloud_provider:
       payload.update(temperature=0.4, cache_prompt=True, chat_template_kwargs={"enable_thinking": False})
+      if self.reasoning_effort:
+        payload["reasoning_effort"] = self.reasoning_effort
     elif self.cloud_provider == "openrouter":
       payload["temperature"] = 0.4
     elif self.cloud_provider == "anthropic":
@@ -1413,6 +1435,7 @@ class LocalModelBrain:
                 "press": "I sent the press to the app.",
                 "fill": "I filled the field.",
                 "key": "I sent the keystroke to the app.",
+                "point": "I pointed at it on your screen.",
               }.get(parsed_args.get("action"))
         elif fn_name == "open_app" and isinstance(parsed_args, dict):
           if not self.allow_desktop_actions:
@@ -1497,14 +1520,13 @@ class LocalModelBrain:
 
 
 AGENT_SYSTEM_PROMPT = (
-  "You are Omarchy, a fast voice assistant on the user's Omarchy Linux desktop, with full access to the machine. "
+  "You are Omi, a fast voice assistant on the user's Omarchy Linux desktop, with full access to the machine. "
   "Do what the user asks, as you would in their terminal. "
 )
 AGENT_READONLY_SYSTEM_PROMPT = (
-  "You are Omarchy, a fast voice assistant answering questions in strict read-only mode. "
+  "You are Omi, a fast voice assistant answering questions in strict read-only mode. "
   "Do not modify files or run state-changing commands. "
 )
-VOICE_AGENTS = tuple(AGENTS)
 
 
 def _agent_event(agent_id: str, event: dict, streamed: bool) -> tuple[str, bool]:
@@ -1514,6 +1536,8 @@ def _agent_event(agent_id: str, event: dict, streamed: bool) -> tuple[str, bool]
       chunk = event.get("event") or {}
       delta = chunk.get("delta") or {}
       block = chunk.get("content_block") or {}
+      if chunk.get("type") == "content_block_stop":  # what it said before a tool is said while the tool runs
+        return "\n\n" if streamed else "", False
       return delta.get("text", "") if delta.get("type") == "text_delta" else "", block.get("type") == "tool_use"
     if event.get("type") == "assistant":
       blocks = (event.get("message") or {}).get("content") or []
@@ -1526,6 +1550,11 @@ def _agent_event(agent_id: str, event: dict, streamed: bool) -> tuple[str, bool]
     if event.get("type") == "item.completed" and kind == "agent_message":
       return item.get("text", "") + "\n", False
     return "", kind in ("command_execution", "file_change", "mcp_tool_call", "web_search", "dynamic_tool_call")
+  elif agent_id in ("pi", "local"):
+    update = event.get("assistantMessageEvent") or {}
+    if update.get("type") == "text_start" and streamed:
+      return "\n", False
+    return update.get("delta", "") if update.get("type") == "text_delta" else "", event.get("type") == "tool_execution_start"
   elif agent_id == "agy":
     step = event.get("step_update") or {}
     if step.get("step_type") == "agent_response":
@@ -1549,111 +1578,48 @@ def _default_agent_cwd() -> Path:
   return Path.home()
 
 
-class _ClaudeGuardUnavailable(Exception):
-  pass
+_PI_QUESTIONS = ("confirm", "select", "input", "editor")
 
 
-_CLAUDE_INTERRUPTED = "Claude's reply was interrupted."
+def _local_model(model: str, status: dict) -> str:
+  """The local model omarchy-agent would open: the one asked for, the pinned one if it's still here, or the last."""
+  pinned = _read_text(Path.home() / ".config/omarchy/defaults/local-model")
+  if not model and ("/" in pinned or pinned in (status.get("models") or {})):
+    model = pinned
+  return model or status.get("last") or ""
 
 
-def _guarded_claude_reply(
-  proc: subprocess.Popen, prompt: str, cancelled: Callable[[], bool], on_tool: Callable[[], None],
-  language: str = "",
-) -> Iterator[str | destructive.Confirmation]:
-  # Claude's Agent SDK uses the CLI's private stdin/stdout to register hooks and answer prompts.
-  assert proc.stdin is not None and proc.stdout is not None
+def _local_overlay(model: str = "") -> list[str]:
+  """Pi's arguments for that model, when it is running."""
+  recipe = _local_model(model, voice_model_status())
+  overlay = _run_quiet(["omarchy-models", "overlay", "pi", *([recipe] if recipe else [])]).stdout.split("\n")
+  return ["--extension", overlay[0], "--provider", overlay[1], "--model", overlay[2]] if len(overlay) == 4 else []
 
-  def send(message: dict) -> None:
-    proc.stdin.write(json.dumps(message) + "\n")
 
-  initialized = False
-  streamed = False
-  try:
-    send({"type": "control_request", "request_id": "voice-init", "request": {
-      "subtype": "initialize", "hooks": {"PreToolUse": [
-        {"matcher": "Bash", "hookCallbackIds": ["voice-bash"], "onFailure": "block"},
-      ]},
-    }})
-    pending = {}
-    for line in proc.stdout:
-      if cancelled():
-        break
-      event = json.loads(line)
-      if not isinstance(event, dict):
-        continue
-      if not initialized:
-        if event.get("type") != "control_response":
-          continue
-        init = event["response"]
-        value = init.get("response", {})
-        if init.get("request_id") != "voice-init" or init.get("subtype") != "success":
-          break
-        if value.get("hooks_applied") is not True or value.get("hook_on_failure_supported") is not True:
-          break
-        initialized = True
-        send({"type": "user", "message": {"role": "user", "content": prompt}})
-      elif event.get("type") == "control_request":
-        on_tool()
-        request = event["request"]
-        tool_use_id = request.get("tool_use_id")
-        reason = ""
-        if request.get("subtype") == "hook_callback" and request.get("callback_id") == "voice-bash":
-          hook_input = request["input"]
-          command = hook_input["tool_input"]["command"]
-          output = {}
-          if destructive.classify(command):
-            decision = "ask" if tool_use_id else "deny"
-            if tool_use_id:
-              pending[tool_use_id] = hook_input["cwd"]
-            output = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision}}
-        else:
-          output = {"behavior": "deny", "message": "Permission is unavailable in this Voice turn."}
-          if (request.get("subtype") == "can_use_tool" and request.get("tool_name") == "Bash"
-              and tool_use_id in pending):
-            # The permission host receives the final input after PreToolUse rewriting.
-            tool_input = request["input"]
-            approved_input = {key: tool_input[key] for key in ("command", "description", "timeout") if key in tool_input}
-            confirmation = destructive.Confirmation(
-              approved_input["command"], pending.pop(tool_use_id), lambda: cancelled() or proc.poll() is not None,
-            )
-            yield confirmation
-            if confirmation.cancelled():
-              return
-            if confirmation.approved:
-              output = {"behavior": "allow", "updatedInput": approved_input}
-            else:
-              reason = destructive.cancelled_reply(language)
-              output["message"] = reason
-        send({"type": "control_response", "response": {
-          "subtype": "success", "request_id": event["request_id"], "response": output,
-        }})
-        if reason:
-          yield f" {reason}" if streamed else reason
-          return
-      elif event.get("type") == "result":
-        if event.get("subtype") == "success" and not event.get("is_error") and isinstance(event.get("result"), str):
-          if not streamed and event["result"]:
-            yield event["result"]
-          return
-        break
-      else:
-        speech, tool = _agent_event("claude", event, streamed)
-        if tool:
-          on_tool()
-        if speech:
-          streamed = True
-          yield speech
-  except (OSError, ValueError, AttributeError, KeyError, TypeError, RecursionError):
-    pass
-  if cancelled():
-    return
-  if not initialized:
-    raise _ClaudeGuardUnavailable
-  yield f" {_CLAUDE_INTERRUPTED}" if streamed else _CLAUDE_INTERRUPTED
+def start_local_model(model: str = "") -> bool:
+  """Start that model if it is set up, and say whether it is on its way. Nothing is ever downloaded."""
+  status = voice_model_status()
+  recipe = _local_model(model, status)
+  unit = ((status.get("models") or {}).get(recipe) or {}).get("unit")
+  if unit in ("inactive", "failed"):
+    _launch_detached(["omarchy-models", "use", "--for-voice", recipe])
+  return unit in ("inactive", "activating")
+
+
+def open_agents_panel() -> None:
+  """Where a default agent is picked, or a local model set up."""
+  _launch_detached(["omarchy-shell", "shell", "summon", "omarchy.agents"])
+
+
+def agent_ready(agent_id: str) -> bool:
+  if agent_id == "local":
+    models = voice_model_status().get("models") or {}
+    return bool(_local_overlay() or any(row.get("kind", "text") == "text" for row in models.values()))
+  return agent_id in VOICE_AGENTS and shutil.which(agent_id) is not None
 
 
 class DefaultAgentBrain:
-  """Fallback brain invoking Omarchy's configured default agent non-interactively (read-only for remote transcripts)."""
+  """The default agent, run as omarchy-agent runs it and doing what it normally does (read-only for remote transcripts)."""
 
   def __init__(
     self,
@@ -1661,50 +1627,47 @@ class DefaultAgentBrain:
     allow_desktop_actions: bool = True,
     cwd: Path | None = None,
     model: str = "",
-    confirm_destructive_actions: bool = True,
   ) -> None:
     self.agent_id = agent_id
     self.allow_desktop_actions = allow_desktop_actions
     self.cwd = cwd
-    self.confirm_destructive_actions = confirm_destructive_actions
-    self._claude_read_only_notified = False
     self.model = model
     self.name = f"agent:{agent_id}:{model}" if model else f"agent:{agent_id}"
 
-  def _build_command(
-    self, temp_img: Path | None = None, *, guarded: bool = False, read_only: bool = False,
-  ) -> list[str] | None:
-    if self.agent_id == "claude" and shutil.which("claude"):
-      if self.allow_desktop_actions and not read_only:
-        cmd = ["claude", "--permission-mode", "auto"]
-      else:
-        cmd = ["claude", "--permission-mode", "plan", "--tools", "Read,Glob,Grep"]
-        if read_only:
-          cmd.extend(["--disallowedTools", "mcp__*"])
-        else:
-          cmd.append("--strict-mcp-config")
-      cmd += ["--print", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--no-session-persistence"]
-      if guarded:
-        cmd.extend(["--input-format", "stream-json", "--permission-prompt-tool", "stdio"])
-    elif self.agent_id == "codex" and shutil.which("codex"):
+  def _build_command(self, temp_img: Path | None = None) -> list[str] | None:
+    program = "pi" if self.agent_id == "local" else self.agent_id
+    if self.agent_id not in VOICE_AGENTS or not shutil.which(program):
+      return None
+    act = self.allow_desktop_actions
+    if program == "claude":
+      cmd = ["claude", "--print", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose",
+             "--include-partial-messages", "--no-session-persistence"]
+      cmd += ["--permission-mode", "auto", "--permission-prompt-tool", "stdio"] if act else [
+        "--permission-mode", "plan", "--tools", "Read,Glob,Grep", "--strict-mcp-config"]
+    elif program == "codex":
       cmd = ["codex", "exec", "--skip-git-repo-check", "--json", "--ephemeral"]
-      if self.allow_desktop_actions and not self.confirm_destructive_actions:
-        cmd.append("--dangerously-bypass-approvals-and-sandbox")
-      else:
-        cmd.extend(["--sandbox", "read-only", "-c", 'approval_policy="never"'])
+      cmd += ["--approve-for-me"] if act else ["--sandbox", "read-only", "-c", 'approval_policy="never"']
       if temp_img is not None:
         cmd.extend(["-i", str(temp_img)])
-    elif self.agent_id == "agy" and shutil.which("agy"):
-      mode = "auto" if self.allow_desktop_actions else "plan"
-      cmd = ["agy", "--sandbox", "--mode", mode, "--input-format", "stream-json", "--output-format", "stream-json"]
-      if not self.allow_desktop_actions:
+    elif program == "agy":
+      cmd = ["agy", "--input-format", "stream-json", "--output-format", "stream-json"]
+      if act:
+        cmd.append("--dangerously-skip-permissions")
+      else:
         settings = {"permissions": {"deny": ["command(*)", "write_file(*)", "execute_url(*)", "mcp(*)"]}}
-        cmd.extend(["--disable-slash-commands", "--settings", json.dumps(settings)])
+        cmd.extend(["--sandbox", "--mode", "plan", "--disable-slash-commands", "--settings", json.dumps(settings)])
     else:
-      return None
-    if self.model:
+      cmd = ["pi", "--mode", "rpc", "--no-session"]
+      if not act:
+        cmd.extend(["--tools", "read,grep,find,ls", "--no-extensions", "--no-mcp"])
+    if self.agent_id == "local":
+      overlay = _local_overlay(self.model)
+      if not overlay:
+        return None
+      cmd.extend(overlay)
+    elif self.model:
       cmd.extend(["--model", self.model])
-    if self.agent_id == "codex":
+    if program == "codex":
       cmd.extend(["--", "-"])
     return cmd
 
@@ -1718,13 +1681,8 @@ class DefaultAgentBrain:
     on_answer: Callable[[], None] | None = None,
     language: str = "",
     text_reply: bool = False,
-  ) -> Iterator[str | destructive.Confirmation]:
-    guarded = self.agent_id == "claude" and self.allow_desktop_actions and self.confirm_destructive_actions
+  ) -> Iterator[str | Confirmation]:
     sys_prompt = AGENT_SYSTEM_PROMPT if self.allow_desktop_actions else AGENT_READONLY_SYSTEM_PROMPT
-    if guarded:
-      sys_prompt += " If a tool refuses a command, report it without trying another way."
-    if self.agent_id == "codex" and self.allow_desktop_actions and self.confirm_destructive_actions:
-      sys_prompt = AGENT_READONLY_SYSTEM_PROMPT + " Explain that command confirmation is unavailable for Codex voice if asked to make changes."
     reply_instructions = (TEXT_REPLY_STYLE if text_reply else SPOKEN_REPLY_STYLE) + reply_language_instruction(language, text_reply)
     lines = [sys_prompt.rstrip() + " " + reply_instructions, ""]
     for turn in history[-6:]:
@@ -1741,44 +1699,58 @@ class DefaultAgentBrain:
       lines.append(f"User: {user_text}")
 
       prompt = "\n".join(lines)
-      cmd = self._build_command(temp_img, guarded=guarded)
+      cmd = self._build_command(temp_img)
       if cmd is None:
         if on_answer:
-          raise BrainUnavailable("The subscription agent is unavailable.")
-        if self.agent_id not in VOICE_AGENTS:
-          yield voice_phrase(language, "voice.agentUnsupported", self.agent_id)
-        else:
-          yield voice_phrase(language, "voice.agentNotReady", self.agent_id)
+          raise BrainUnavailable("The agent is unavailable.")
+        yield voice_phrase(language, "voice.agentNotReady" if self.agent_id in VOICE_AGENTS else "voice.agentUnsupported", self.agent_id)
         return
-      try:
-        yield from self._stream_command(cmd, cancel_check, guarded, prompt, on_answer, language)
-      except _ClaudeGuardUnavailable:
-        if cancel_check and cancel_check():
-          return
-        lines[0] = AGENT_READONLY_SYSTEM_PROMPT + reply_instructions
-        prompt = "\n".join(lines)
-        cmd = self._build_command(temp_img, read_only=True)
-        if cmd is None:
-          if on_answer:
-            raise BrainUnavailable("The subscription agent is unavailable.") from None
-          yield _CLAUDE_INTERRUPTED
-          return
-        if not self._claude_read_only_notified:
-          self._claude_read_only_notified = True
-          yield "Claude is in read-only mode. Voice commands with confirmation require Claude Code 2.1.317 or newer. "
-        yield from self._stream_command(cmd, cancel_check, False, prompt, on_answer, language)
+      yield from self._stream_command(cmd, cancel_check, prompt, on_answer, language)
     finally:
       if temp_img is not None:
         temp_img.unlink(missing_ok=True)
 
+  def _pass_on(self, event: dict, cancelled: Callable[[], bool], language: str) -> Iterator[Confirmation]:
+    """Ask the user what the agent asks, and return the answer in the agent's own terms."""
+    def ask(question: str, command: str = "") -> Iterator[Confirmation]:
+      confirmation = Confirmation(question, command, str(self._work_dir()) if command else "", cancelled)
+      yield confirmation
+      return confirmation.approved and not confirmation.cancelled()
+
+    if event.get("type") == "control_request":
+      request = event.get("request") or {}
+      tool, tool_input = request.get("tool_name"), request.get("input") or {}
+      approved = False
+      if request.get("subtype") == "can_use_tool" and tool not in ("AskUserQuestion", "ExitPlanMode"):
+        action = voice_phrase(language, "voice.confirmUnknown") if tool == "Bash" else voice_phrase(language, "voice.confirmTool", str(tool))
+        approved = yield from ask(voice_phrase(language, "voice.confirmQuestion", action),
+                                  tool_input.get("command") or json.dumps(tool_input, ensure_ascii=False))
+      answer = {"behavior": "allow", "updatedInput": tool_input} if approved else {
+        "behavior": "deny", "message": "The user didn't approve this. Ask any question in your spoken reply instead."}
+      return {"type": "control_response", "response": {
+        "subtype": "success", "request_id": event.get("request_id"), "response": answer}}
+
+    method = event.get("method")
+    if event.get("type") != "extension_ui_request" or method not in _PI_QUESTIONS:
+      return None
+    options = event.get("options") or []
+    yes = next((option for option in options if re.match(r"(?:yes|allow|approve)\b", option, re.IGNORECASE)), None)
+    reply = {"type": "extension_ui_response", "id": event.get("id")}
+    if method == "confirm" or yes:
+      approved = yield from ask(voice_phrase(language, "voice.confirmAgent", str(event.get("title", ""))), str(event.get("message") or ""))
+      return reply | ({"confirmed": approved} if method == "confirm" else {"value": yes} if approved else {"cancelled": True})
+    return reply | {"cancelled": True}
+
+  def _work_dir(self) -> Path:
+    return self.cwd if self.cwd is not None else _default_agent_cwd()
+
   def _stream_command(
-    self, cmd: list[str], cancel_check: Callable[[], bool] | None, guarded: bool, prompt: str,
+    self, cmd: list[str], cancel_check: Callable[[], bool] | None, prompt: str,
     on_answer: Callable[[], None] | None, language: str,
-  ) -> Iterator[str | destructive.Confirmation]:
-    work_dir = self.cwd if self.cwd is not None else _default_agent_cwd()
+  ) -> Iterator[str | Confirmation]:
     proc = subprocess.Popen(
       cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-      text=True, bufsize=1, cwd=work_dir, start_new_session=True,
+      text=True, bufsize=1, cwd=self._work_dir(), start_new_session=True,
     )
     assert proc.stdout is not None
     assert proc.stdin is not None
@@ -1797,6 +1769,9 @@ class DefaultAgentBrain:
     started = time.monotonic()
     yielded_any = False
     used_tool = False
+    answers = self.agent_id in ("claude", "pi", "local")  # these keep listening, for answers to what they ask
+    finished, failed = not answers, False
+    cancelled = cancel_check or (lambda: False)
 
     def mark_tool() -> None:
       nonlocal used_tool
@@ -1807,7 +1782,8 @@ class DefaultAgentBrain:
 
     def _cancel_watchdog() -> None:
       while not done_ev.wait(timeout=0.15) and proc.poll() is None:
-        limit = 180 if yielded_any or used_tool else 30
+        # What it does with a tool may wait for the person, as a website's check or an approval does.
+        limit = 15 * 60 if used_tool else 180 if yielded_any or self.agent_id == "local" else 30
         if (cancel_check and cancel_check()) or time.monotonic() - started >= limit:
           _kill_proc_group(signal.SIGTERM)
           if not done_ev.wait(timeout=1.0) and proc.poll() is None:
@@ -1816,22 +1792,19 @@ class DefaultAgentBrain:
 
     threading.Thread(target=_cancel_watchdog, daemon=True).start()
     try:
-      if guarded:
-        for speech in _guarded_claude_reply(proc, prompt, cancel_check or (lambda: False), mark_tool, language):
-          if cancel_check and cancel_check():
-            break
-          if not yielded_any and on_answer:
-            on_answer()
-          yielded_any = True
-          yield speech
-      else:
-        if self.agent_id == "agy":
-          prompt = json.dumps({"event": "user", "message": {"content": prompt}}) + "\n"
-        with suppress(BrokenPipeError):
-          proc.stdin.write(prompt)
+      opening = {
+        "claude": {"type": "user", "message": {"role": "user", "content": prompt}},
+        "agy": {"event": "user", "message": {"content": prompt}},
+        "pi": {"type": "prompt", "message": prompt},
+        "local": {"type": "prompt", "message": prompt},
+      }.get(self.agent_id)
+      with suppress(BrokenPipeError):
+        proc.stdin.write(json.dumps(opening) + "\n" if opening else prompt)
+        proc.stdin.flush()
+        if not answers:
           proc.stdin.close()
         for line in proc.stdout:
-          if cancel_check and cancel_check():
+          if cancelled():
             break
           try:
             event = json.loads(line)
@@ -1839,6 +1812,22 @@ class DefaultAgentBrain:
             continue
           if not isinstance(event, dict):
             continue
+          if answers:
+            kind = event.get("type")
+            if kind in ("control_request", "extension_ui_request"):
+              if kind == "control_request" or event.get("method") in _PI_QUESTIONS:
+                mark_tool()
+              answer = yield from self._pass_on(event, lambda: cancelled() or proc.poll() is not None, language)
+              if answer:
+                proc.stdin.write(json.dumps(answer) + "\n")
+                proc.stdin.flush()
+              continue
+            if kind == "message_end":
+              failed = (event.get("message") or {}).get("stopReason") == "error"
+            elif kind == "result":
+              failed = bool(event.get("is_error"))
+            elif kind == "response" and event.get("success") is False:
+              break
           speech, tool = _agent_event(self.agent_id, event, yielded_any)
           if tool:
             mark_tool()
@@ -1847,6 +1836,9 @@ class DefaultAgentBrain:
               on_answer()
             yielded_any = True
             yield speech
+          if answers and kind in ("result", "agent_settled"):
+            finished = not failed
+            break
     finally:
       done_ev.set()
       if proc.poll() is None:
@@ -1858,17 +1850,19 @@ class DefaultAgentBrain:
           proc.wait(timeout=0.5)
       with suppress(BrokenPipeError):
         proc.stdin.close()
-    if cancel_check and cancel_check():
+    if cancelled():
       return
     if not yielded_any:
       if on_answer:
-        raise BrainUnavailable("The subscription agent could not answer.")
-      if proc.returncode:
+        raise BrainUnavailable("The agent could not answer.")
+      if proc.returncode or not used_tool:
         yield voice_phrase(language, "voice.agentUnavailable", self.agent_id)
+    elif not finished:
+      yield " " + voice_phrase(language, "voice.replyInterrupted")
 
 
 _TRIVIAL_QUICK_REPLY_RE = re.compile(
-  r"^(?:(?:hi|hello|hey|yo|good morning|good afternoon|good evening|good night|morning|bye|goodbye|see you|thanks|thank you|cheers|appreciate it|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|are you there|can you hear me|you there|who are you|what can you do|test|testing)(?:[\s,]+(?:omarchy|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|there))*|"
+  r"^(?:(?:hi|hello|hey|yo|good morning|good afternoon|good evening|good night|morning|bye|goodbye|see you|thanks|thank you|cheers|appreciate it|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|are you there|can you hear me|you there|who are you|what can you do|test|testing)(?:[\s,]+(?:omi|omarchy|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|there))*|"
   r"(?:what(?:'s| is)\s+)?\d+\s*(?:\+|-|\*|x|×|/|plus|minus|times|multiplied by|divided by)\s*\d+)[.!?]*$",
   re.IGNORECASE,
 )
@@ -1944,7 +1938,7 @@ def has_dictate_intent(user_text: str, language: str = "") -> bool:
   return bool(pattern and re.search(pattern, user_text.strip(), re.IGNORECASE))
 _DANISH_SCREEN_RE = re.compile(r"(?:vil du |kan du )?(?:se|kig|kigge|se lige|kig lige) på (?:min |den )?skærm[.?!]*", re.IGNORECASE)
 _TIMER_REQUEST_RE = re.compile(
-  r"^(?:(?:hey|ok|okay|omarchy|please|can you|could you|would you)[\s,]+)*"
+  r"^(?:(?:hey|ok|okay|omi|omarchy|please|can you|could you|would you)[\s,]+)*"
   r"(?:(?:timer|countdown) for\b|"
   r"(?:set(?: up)?|start|create|schedule|give me) (?:me )?(?:an? |the )?"
   r"(?:(?:[\w-]+[ -]){1,4}(?:seconds?|minutes?|hours?) )?"
@@ -1952,12 +1946,12 @@ _TIMER_REQUEST_RE = re.compile(
   re.IGNORECASE,
 )
 _DICTATE_INTENT_RE = re.compile(
-  r"^(?:(?:hey|ok|okay|omarchy|please|can you|could you|just|go ahead and)[\s,]+)*"
+  r"^(?:(?:hey|ok|okay|omi|omarchy|please|can you|could you|just|go ahead and)[\s,]+)*"
   r"(?:dictate|type(?:\s+(?:out|this|in))?|enter\s+text|insert\s+text)\b",
   re.IGNORECASE,
 )
 _DICTATE_LITERAL_RE = re.compile(
-  r"^(?P<prefix>(?:(?:hey|ok|okay|omarchy|please|can you|could you|just|go ahead and)[\s,]+)*)"
+  r"^(?P<prefix>(?:(?:hey|ok|okay|omi|omarchy|please|can you|could you|just|go ahead and)[\s,]+)*)"
   r"(?P<verb>dictate|type(?:\s+(?:out|this|in))?|enter\s+text|insert\s+text)"
   r"(?P<sep>[\s,:-]+)(?P<body>.+)$",
   re.IGNORECASE,
@@ -2656,8 +2650,8 @@ class RoutedVoiceBrain:
     agent_history = [] if private_history and self.agent_brain is not self.vision_brain else history
 
     def _local_escalation(allow_agent: bool = True) -> tuple[str, str, Callable[[Callable[[], bool]], Iterator[str]]]:
-      if self.vision_brain is not None:
-        reply = (self.local_reply if allow_agent else None) or self.vision_brain.stream_reply
+      reply = (self.local_reply if allow_agent else None) or (self.vision_brain and self.vision_brain.stream_reply)
+      if reply:
         return (
           "stream",
           "",
@@ -2756,358 +2750,159 @@ class RoutedVoiceBrain:
     yield from bg_runner(cancel_check or (lambda: False))
 
 
-def _resolve_default_agent_id() -> str:
-  agent_id = ""
-  if shutil.which("omarchy-default-agent"):
-    proc = _run_quiet(["omarchy-default-agent"])
-    if proc.returncode == 0:
-      raw = proc.stdout.strip()
-      if raw in VOICE_AGENTS and shutil.which(raw):
-        agent_id = raw
-  if not agent_id:
-    for candidate in VOICE_AGENTS:
-      if shutil.which(candidate):
-        agent_id = candidate
-        break
-  return agent_id
-
-
-def _voice_recipes(status: dict) -> list[str]:
-  picks = status.get("voice_brains")
-  if not isinstance(picks, list):
-    return []
-  return list(dict.fromkeys(rid for rid in picks if isinstance(rid, str) and re.fullmatch(r"[a-z0-9]+(?:[.-][a-z0-9]+)*", rid)))
+def resolve_preference(preference: BrainPreference) -> BrainPreference:
+  if preference.route != "default":
+    return preference
+  return BrainPreference("agent", _run_quiet(["omarchy-default-agent"]).stdout.strip() or "local")
 
 
 def voice_model_status() -> dict:
-  status = _load_json(local_ai_state_dir() / "status.json") or {}
-  if "voice_brains" not in status and shutil.which("omarchy-local-ai"):
-    try:
-      result = _run_quiet(["omarchy-local-ai", "status", "--json"])
-      current = json.loads(result.stdout) if result.returncode == 0 else None
-      if isinstance(current, dict):
-        if not status:
-          return current
-        if isinstance(current.get("voice_brains"), list):
-          status["voice_brains"] = current["voice_brains"]
-    except (OSError, ValueError):
-      pass
-  return status
-
-
-def _probe_voice_model(endpoint: str, key: str, timeout: float) -> None:
-  opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoBrainRedirect())
-  headers = {"Authorization": f"Bearer {key}"} if key else {}
-  request = urllib.request.Request(f"{endpoint.removesuffix('/chat/completions')}/models", headers=headers)
-  with opener.open(request, timeout=timeout):
-    pass
+  status = _load_json(local_ai_state_dir() / "status.json")
+  if not status and shutil.which("omarchy-local-ai"):
+    with suppress(ValueError):
+      status = json.loads(_run_quiet(["omarchy-local-ai", "status", "--json"]).stdout)
+  return status if isinstance(status, dict) else {}
 
 
 class PreferredVoiceBrain:
-  """Warm local picks and resolve each turn against the models that can answer now."""
+  """The chosen agent or API model, with the router in front of it for quick desktop tasks."""
 
-  START_TIMEOUT = 12 * 60  # Match the local engine's single-node start timeout.
-
-  def __init__(self, preference: BrainPreference, status: dict, agent_id: str, allow_desktop_actions: bool,
-               router: tuple[str, str, str] | None = None, *, confirm_destructive_actions: bool = True):
-    self.preference = preference
-    self.initial_status = status
+  def __init__(self, preference: BrainPreference, allow_desktop_actions: bool,
+               router: tuple[str, str, str] | None = None):
+    self._chosen = preference
+    self._last_private = None
+    self.preference = None
     self.allow_desktop_actions = allow_desktop_actions
     self.router = router
-    if preference.route == "agent":
-      agent_id = preference.provider
-    self.agent_brain = DefaultAgentBrain(
-      agent_id, allow_desktop_actions=allow_desktop_actions, model=preference.model if preference.route == "agent" else "",
-      confirm_destructive_actions=confirm_destructive_actions,
-    ) if agent_id else None
-    self.name = ""
-    self._local_brains = {}
+    self._follow_default()
+    self.name = str(self.preference)
     self._cloud_brain = None
     self._cloud_key = ""
-    self._screen_in_history = False
-    self._screen_source = None
-    self._warm_lock = threading.Lock()
-    self._warming = False
-    self._attempts = {}
-    self._closed = threading.Event()
+    self._local_brain = None
+    self._local_endpoint = None
 
-  def _status(self) -> dict:
-    status = _load_json(local_ai_state_dir() / "status.json")
-    if status is None:
-      return self.initial_status
-    if "voice_brains" not in status:
-      status["voice_brains"] = _voice_recipes(self.initial_status)
-    return status
-
-  def warm(self) -> None:
-    status = self._status()
-    if not _voice_recipes(status):
+  def _follow_default(self) -> None:
+    """A default agent picked while Omi is open answers the next turn."""
+    preference = resolve_preference(self._chosen)
+    if preference == self.preference:
       return
-    with self._warm_lock:
-      if self._warming or self._closed.is_set():
-        return
-      self._warming = True
-    threading.Thread(target=self._warm_models, daemon=True).start()
+    self.preference = preference
+    self.agent_brain = DefaultAgentBrain(
+      preference.provider, allow_desktop_actions=self.allow_desktop_actions, model=preference.model,
+    ) if preference.route == "agent" else None
+    if preference.provider == "local":
+      start_local_model(preference.model)
 
-  def close(self) -> None:
-    # Let the engine finish a setup it already owns, including its activation and rollback.
-    with self._warm_lock:
-      self._closed.set()
-
-  def _wait_for_model(self, recipe: str) -> bool:
-    deadline = time.monotonic() + self.START_TIMEOUT
-    while not self._closed.is_set() and (remaining := deadline - time.monotonic()) > 0:
-      status = self._status()
-      for endpoint, rid, key in active_local_models(status):
-        if rid == recipe:
-          try:
-            _probe_voice_model(endpoint, key, min(2, remaining))
-            return True
-          except urllib.error.HTTPError as error:
-            error.close()
-            if error.code != 503:
-              return False
-          except (OSError, http.client.HTTPException):
-            pass
-          break
-      else:
-        row = (status.get("models") or {}).get(recipe) or {}
-        if row.get("unit") != "activating":
-          return False
-      self._closed.wait(min(1, max(0, deadline - time.monotonic())))
-    return False
-
-  def _warm_models(self) -> None:
-    try:
-      models_bin = shutil.which("omarchy-local-ai") or shutil.which("omarchy-models")
-      if not models_bin:
-        return
-      for recipe in _voice_recipes(self._status()):
-        if self._closed.is_set():
-          return
-        models = self._status().get("models") or {}
-        active = tuple(rid for _, rid, _ in active_local_models({"models": models}))
-        row = models.get(recipe) or {}
-        if row.get("unit") in ("active", "activating"):
-          if self._wait_for_model(recipe):
-            return
-          continue
-        if row.get("unit") in ("deactivating", "removing"):
-          continue
-        if row.get("unit") == "installing" and (row.get("install") or {}).get("phase") != "failed":
-          return
-        if time.monotonic() - self._attempts.get((recipe, active), float("-inf")) < 120:
-          continue
-        try:
-          with self._warm_lock:
-            if self._closed.is_set():
-              return
-            proc = subprocess.Popen(
-              [models_bin, "use", "--for-voice", recipe],
-              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-              start_new_session=True,
-            )
-          proc.wait()
-        except OSError:
-          pass
-        finally:
-          self._attempts[(recipe, active)] = time.monotonic()
-        if self._wait_for_model(recipe):
-          return
-    finally:
-      with self._warm_lock:
-        self._warming = False
-
-  def _primary_cloud(self):
+  def _primary(self) -> DefaultAgentBrain | LocalModelBrain | None:
     choice = self.preference
     if choice.route == "agent":
       return self.agent_brain
-    if choice.route == "api":
-      key = api_key(choice.provider)
-      if not key:
-        return None
-      if self._cloud_brain is None or key != self._cloud_key:
-        self._cloud_key = key
-        self._cloud_brain = LocalModelBrain(
-          API_PROVIDERS[choice.provider][1], choice.model, key,
-          allow_desktop_actions=self.allow_desktop_actions, cloud_provider=choice.provider,
-        )
-      return self._cloud_brain
-    return None
+    key = api_key(choice.provider)
+    if not key:
+      return None
+    if self._cloud_brain is None or key != self._cloud_key:
+      self._cloud_key = key
+      self._cloud_brain = LocalModelBrain(
+        API_PROVIDERS[choice.provider][1], choice.model, key,
+        allow_desktop_actions=self.allow_desktop_actions, cloud_provider=choice.provider,
+      )
+    return self._cloud_brain
 
-  def _local_brain(self, endpoint: tuple[str, str, str]) -> LocalModelBrain:
-    if endpoint not in self._local_brains:
-      self._local_brains.setdefault(endpoint, LocalModelBrain(
-        *endpoint, allow_desktop_actions=self.allow_desktop_actions, allow_preview=True,
-      ))
-    return self._local_brains[endpoint]
-
-  def _capture_router_screen(self) -> bytes | None:
-    image = _capture_screen_jpeg()
-    if image:
-      self._screen_in_history = True
-    return image
+  def preview_brain(self) -> LocalModelBrain | None:
+    """A running local model, which carries out "use my computer" requests as they are spoken."""
+    endpoint = next(active_local_models(voice_model_status()), None)
+    if endpoint is None:
+      return None
+    if endpoint != self._local_endpoint:
+      self._local_endpoint = endpoint
+      self._local_brain = LocalModelBrain(*endpoint, allow_desktop_actions=self.allow_desktop_actions, allow_preview=True)
+    return self._local_brain
 
   def for_turn(self, user_text: str) -> PreferredVoiceBrain | RoutedVoiceBrain:
     if self.router is None or computer.request(user_text):
       return self
-    status = self._status()
-    self.warm()
-    picks = _voice_recipes(status)
-    fallback = None
-    route_timer = self.allow_desktop_actions and _TIMER_REQUEST_RE.match(user_text.strip())
-    for local in active_local_models(status):
-      endpoint, recipe, key = local
-      if recipe in picks:
-        if route_timer:
-          fallback = local
-          break
-        try:
-          _probe_voice_model(endpoint, key, timeout=0.5)
-          return self
-        except urllib.error.HTTPError as error:
-          error.close()
-        except (OSError, http.client.HTTPException):
-          pass
-      elif fallback is None:
-        fallback = local
-    vision = self._local_brain(fallback) if fallback else None
-    agent = self.agent_brain or vision
-    if agent is None:
-      return self
-    private_history = self._screen_in_history or any(brain._saw_screen for brain in tuple(self._local_brains.values()))
-    if vision is not None and private_history:
-      vision._screen_in_history = True
     return RoutedVoiceBrain(
-      *self.router, agent_brain=agent, vision_brain=vision, local_reply=self.stream_reply,
-      screen_capturer=self._capture_router_screen, allow_desktop_actions=self.allow_desktop_actions,
-      private_history=private_history,
+      *self.router, agent_brain=self, local_reply=self.stream_reply, allow_desktop_actions=self.allow_desktop_actions,
     )
 
-  def _candidates(self):
-    if self.preference.route != "local":
-      cloud = self._primary_cloud()
-      if cloud:
-        yield cloud
-    status = self._status()
-    self.warm()
-    for endpoint in self._local_endpoints(status):
-      yield self._local_brain(endpoint)
-    if self.preference.route == "local" and self.agent_brain:
-      yield self.agent_brain
-
-  def _local_endpoints(self, status: dict) -> Iterator[tuple[str, str, str]]:
-    local = {row[1]: row for row in active_local_models(status)}
-    for recipe in dict.fromkeys([*_voice_recipes(status), *local]):
-      if recipe in local:
-        yield local[recipe]
-
-  def preview_brain(self) -> LocalModelBrain | None:
-    if self.preference.route != "local":
-      return None
-    status = self._status()
-    endpoint = next(self._local_endpoints(status), None)
-    if endpoint is None or (self.router is not None and endpoint[1] not in _voice_recipes(status)):
-      return None
-    return self._local_brain(endpoint)
-
   def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, on_answer=None, prepared=None,
-                   language="", text_reply=False):
-    if any(brain._saw_screen for brain in tuple(self._local_brains.values())):
-      self._screen_in_history = True
-    computer_request = computer.request(user_text)
-    for candidate in self._candidates():
-      if cancel_check and cancel_check():
+                   language="", text_reply=False, image_jpeg=None):
+    cancelled = cancel_check or (lambda: False)
+    previous = self.preference
+    self._follow_default()
+    if previous.provider == "local" and self.preference != previous and history:
+      self._last_private = history[-1]
+    # What was said to a local model isn't passed on to an agent picked after it.
+    for index, message in enumerate(history):
+      if message is self._last_private:
+        history = history[index + 1:]
+        break
+    candidates = [self._primary()]
+    if computer.request(user_text):
+      if self.preference.route == "api":  # it has no tools for this
+        candidates.clear()
+      candidates.insert(0, self.preview_brain())
+    for candidate in filter(None, candidates):
+      if cancelled():
         return
-      if computer_request and (not isinstance(candidate, LocalModelBrain) or candidate.cloud_provider):
-        continue
       committed = False
 
       def commit():
         nonlocal committed
-        if not committed and not (cancel_check and cancel_check()):
+        if not committed and not cancelled():
           committed = True
           self.name = candidate.name
           if on_answer:
             on_answer(candidate.name)
 
-      cloud = not candidate.name.startswith("local:")
-      keep_history = not cloud or not self._screen_in_history or candidate is self._screen_source
-      if isinstance(candidate, LocalModelBrain) and self._screen_in_history:
-        candidate._screen_in_history = True
-      if prepared is not None and not isinstance(candidate, LocalModelBrain):
-        prepared.cancel()
+      local = self._local_brain
+      # What a local model read off the screen stays on this machine.
+      private = local is not None and local._saw_screen and candidate is not local
+      kwargs = {"image_jpeg": image_jpeg} if image_jpeg else {}
+      if prepared is not None:
+        if candidate is local:
+          kwargs["prepared"] = prepared
+        else:
+          prepared.cancel()
         prepared = None
-      kwargs = {"prepared": prepared} if prepared is not None else {}
       if language:
         kwargs["language"] = language
       if text_reply:
         kwargs["text_reply"] = True
       try:
         yield from candidate.stream_reply(
-          user_text, history if keep_history else [], cancel_check=cancel_check,
+          user_text, [] if private else history, cancel_check=cancel_check,
           on_filler=on_filler, on_answer=commit, **kwargs,
         )
       except (BrainUnavailable, OSError, http.client.HTTPException):
         if committed:
-          if not (cancel_check and cancel_check()):
+          if not cancelled():
             yield " " + voice_phrase(language, "voice.replyInterrupted")
           return
-        if prepared is not None:
-          prepared.cancel()
-          prepared = None
+        if "prepared" in kwargs:
+          kwargs["prepared"].cancel()
         continue
-      finally:
-        if isinstance(candidate, LocalModelBrain) and candidate._saw_screen:
-          if not self._screen_in_history:
-            self._screen_source = candidate
-          elif self._screen_source is not candidate:
-            self._screen_source = None
-          self._screen_in_history = True
       if committed:
         return
-    if cancel_check and cancel_check():
+    if cancelled():
       return
-    self.name = ""
     if on_answer:
       on_answer("")
-    if self._warming:
-      yield voice_phrase(language, "voice.brainWarming")
-    else:
-      yield voice_phrase(language, "voice.brainUnavailable")
+    yield from self._no_answer(language)
+
+  def _no_answer(self, language: str) -> Iterator[str]:
+    agent = self.preference.provider if self.preference.route == "agent" else ""
+    if agent == "local":
+      if start_local_model(self.preference.model):
+        yield voice_phrase(language, "voice.brainWarming")
+        return
+    elif agent and agent_ready(agent):
+      yield voice_phrase(language, "voice.agentUnavailable", agent)
+      return
+    yield voice_phrase(language, "voice.agentUnsupported" if agent and agent not in VOICE_AGENTS else "voice.brainUnavailable", agent)
+    if self.allow_desktop_actions:
+      open_agents_panel()
 
 
-def resolve_brain(
-  allow_desktop_actions: bool = True, preference: BrainPreference | None = None, *,
-  confirm_destructive_actions: bool = True, language: str = "en",
-):
-  preference = preference or BrainPreference()
-  status = voice_model_status()
-  agent_id = _resolve_default_agent_id() if preference.route == "local" else ""
-  local = next(active_local_models(status), None)
-  router = discover_router_model() if preference.route == "local" else None
-
-  if router is not None and language.split("-")[0] == "en" and not _voice_recipes(status):
-    vision_brain = LocalModelBrain(*local, allow_desktop_actions=allow_desktop_actions) if local is not None else None
-    if agent_id:
-      agent_brain = DefaultAgentBrain(
-        agent_id, allow_desktop_actions=allow_desktop_actions, confirm_destructive_actions=confirm_destructive_actions,
-      )
-    elif vision_brain is not None:
-      agent_brain = vision_brain
-    else:
-      raise RuntimeError("No escalation brain available: sign in to an agent or start a local text model.")
-    return RoutedVoiceBrain(
-      *router,
-      agent_brain=agent_brain,
-      vision_brain=vision_brain,
-      allow_desktop_actions=allow_desktop_actions,
-    )
-
-  brain = PreferredVoiceBrain(
-    preference, status, agent_id, allow_desktop_actions, router=router,
-    confirm_destructive_actions=confirm_destructive_actions,
-  )
-  if preference.route == "local":
-    brain.warm()
-  return brain
+def resolve_brain(allow_desktop_actions: bool = True, preference: BrainPreference | None = None) -> PreferredVoiceBrain:
+  return PreferredVoiceBrain(preference or BrainPreference(), allow_desktop_actions, router=discover_router_model())

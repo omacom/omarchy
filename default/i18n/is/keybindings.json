@@ -1,7 +1,6 @@
 {
   "Activity": "Virkni",
   "Agent": "Agent",
-  "Agent dialogue": "Samtal við agent",
   "Agents": "Agentar",
   "Amap": "Amap",
   "Apps": "Forrit",
@@ -113,6 +112,7 @@
   "Obsidian": "Obsidian",
   "Omarchy menu": "Omarchy valmynd",
   "Omawrite": "Omawrite",
+  "Omi": "Omi",
   "Open notification history": "Opna tilkynningarferil",
   "Passwords": "Lykilorð",
   "Pause": "Gera hlé",
