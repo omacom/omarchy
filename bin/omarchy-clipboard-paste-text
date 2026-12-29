@@ -14,6 +14,11 @@ text=""
 kept_type=""
 sensitive=()
 
+usage() {
+  echo "Usage: omarchy-clipboard-paste-text [--shift-insert|--universal] [--copy-only] [--history-index <index>|<text>]" >&2
+  exit 1
+}
+
 while (( $# > 0 )); do
   case "$1" in
     --shift-insert)
@@ -29,10 +34,7 @@ while (( $# > 0 )); do
       shift
       ;;
     --history-index)
-      if (( $# < 2 )); then
-        echo "Usage: omarchy-clipboard-paste-text [--shift-insert|--universal] [--copy-only] [--history-index <index>|<text>]" >&2
-        exit 1
-      fi
+      [[ -n ${2:-} ]] || usage
       history_index="$2"
       shift 2
       ;;
@@ -42,10 +44,8 @@ while (( $# > 0 )); do
   esac
 done
 
-if [[ -n $history_index ]] && (( $# > 0 )) || (( $# > 1 )); then
-  echo "Usage: omarchy-clipboard-paste-text [--shift-insert|--universal] [--copy-only] [--history-index <index>|<text>]" >&2
-  exit 1
-fi
+(( $# > 1 )) && usage
+[[ -n $history_index ]] && (( $# > 0 )) && usage
 
 copy_history_entry() {
   local history_path="$HOME/.local/state/omarchy/clipboard-history.json"
