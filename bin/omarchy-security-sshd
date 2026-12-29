@@ -132,6 +132,9 @@ authorize_key() {
   if grep -qxF -- "$key" "$AUTHORIZED_KEYS"; then
     echo "Key already authorized: $(ssh-keygen -lf /dev/stdin <<<"$key")"
   else
+    # Without a newline at the end, the key would join the last line and never
+    # work, and passwords are turned off next.
+    [[ -z $(tail -c 1 "$AUTHORIZED_KEYS") ]] || echo >>"$AUTHORIZED_KEYS"
     printf '%s\n' "$key" >>"$AUTHORIZED_KEYS"
     echo "Authorized key: $(ssh-keygen -lf /dev/stdin <<<"$key")"
   fi
