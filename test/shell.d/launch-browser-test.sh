@@ -301,6 +301,7 @@ sed -i 's/http=firefox.desktop/http=google-chrome.desktop/' "$XDG_CONFIG_HOME/mi
 launch_webapp
 grep -F -- '-- chromium --app=https://example.test/app' "$launch_log" >/dev/null ||
   fail "web apps fall back when the configured default is hidden" "$(cat "$launch_log" 2>/dev/null)"
+sed -i 's/http=google-chrome.desktop/http=firefox.desktop/' "$XDG_CONFIG_HOME/mimeapps.list"
 
 printf '[Desktop Entry]\nExec=%s/removed-browser %%U\n' "$mock_bin" >"$XDG_DATA_HOME/applications/google-chrome.desktop"
 launch_webapp
