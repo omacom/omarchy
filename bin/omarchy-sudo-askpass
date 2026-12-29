@@ -1,0 +1,56 @@
+#!/bin/bash
+
+# omarchy:summary=Read a sudo password with bullet feedback on the terminal
+# omarchy:args=<prompt>
+# omarchy:hidden=true
+
+prompt=${1:-"Password: "}
+[[ -r /dev/tty && -w /dev/tty ]] || exit 1
+
+python3 - "$prompt" <<'PY'
+import os
+import sys
+import termios
+
+prompt = sys.argv[1]
+try:
+  fd = os.open("/dev/tty", os.O_RDWR)
+except OSError:
+  sys.exit(1)
+
+old = termios.tcgetattr(fd)
+password = bytearray()
+try:
+  new = termios.tcgetattr(fd)
+  new[3] &= ~(termios.ECHO | termios.ICANON)
+  new[6][termios.VMIN] = 1
+  new[6][termios.VTIME] = 0
+  termios.tcsetattr(fd, termios.TCSADRAIN, new)
+  os.write(fd, prompt.encode())
+  while True:
+    byte = os.read(fd, 1)
+    if not byte:
+      break
+    if byte in (b"\n", b"\r"):
+      break
+    if byte in (b"\x7f", b"\b"):
+      if password:
+        while len(password) > 1 and (password[-1] & 0xC0) == 0x80:
+          password.pop()
+        password.pop()
+        os.write(fd, b"\b \b")
+      continue
+    if byte == b"\x03":
+      os.write(fd, b"\n")
+      sys.exit(130)
+    if byte == b"\x04":
+      break
+    if byte[0] < 0x80 or (byte[0] & 0xC0) == 0xC0:
+      os.write(fd, "•".encode())
+    password.extend(byte)
+  os.write(fd, b"\n")
+  sys.stdout.buffer.write(bytes(password) + b"\n")
+finally:
+  termios.tcsetattr(fd, termios.TCSADRAIN, old)
+  os.close(fd)
+PY

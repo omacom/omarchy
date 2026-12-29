@@ -1,0 +1,23 @@
+# Read interactive sudo passwords with the Omarchy askpass helper, which shows
+# one bullet per character like pkexec instead of silent input or asterisks.
+sudo() {
+  local askpass arg
+  if [[ -z ${SUDO_ASKPASS:-} && -t 0 && -t 1 && -r /dev/tty ]]; then
+    askpass=$(command -v omarchy-sudo-askpass 2>/dev/null || true)
+    if [[ -z $askpass && -n ${OMARCHY_PATH:-} ]]; then
+      askpass="$OMARCHY_PATH/bin/omarchy-sudo-askpass"
+      [[ -x $askpass ]] || askpass=""
+    fi
+    if [[ -n $askpass ]]; then
+      for arg in "$@"; do
+        [[ $arg == "--" ]] && break
+        case $arg in
+          -A|--askpass|-S|--stdin|-A*|-S*) command sudo "$@"; return $? ;;
+        esac
+      done
+      SUDO_ASKPASS=$askpass command sudo -A "$@"
+      return $?
+    fi
+  fi
+  command sudo "$@"
+}
