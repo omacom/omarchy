@@ -626,6 +626,8 @@
   "network.limitedAccessHeader": "ОГРАНИЧЕН ДОСТЪП ДО ИНТЕРНЕТ",
   "network.networkLost": "Загубена мрежа",
   "network.noConnection": "Няма връзка",
+  "network.noWifiAdapter": "НЕ Е ОТКРИТ WI-FI АДАПТЕР",
+  "network.noWifiAdapterHint": "Изпълни omarchy rollcall wifi за диагностика на картата",
   "network.notConnected": "НЕ Е СВЪРЗАНО",
   "network.openCaptivePortal": "Влез в мрежата",
   "network.otherNetworks": "ДРУГИ МРЕЖИ",
