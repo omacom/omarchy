@@ -112,7 +112,7 @@ printf '#!/bin/bash\nexec omarchy-theme-core "$@"\n' >"$checkout/bin/omarchy-the
 chmod +x "$checkout/bin/omarchy-theme-wrapper"
 printf '#!/bin/bash\necho packaged-core-ok\n' >"$test_tmp/sys-bin-with-core/omarchy-theme-core"
 chmod +x "$test_tmp/sys-bin-with-core/omarchy-theme-core"
-printf '#!/bin/bash\nif [[ $1 == version ]]; then echo "go version go1.27.5 linux/amd64"; exit 0; fi\nif [[ $1 == "build" && $PWD == */cmd/omarchy-theme ]]; then printf "#!/bin/bash\\necho built-core-ok\\n" >"${@: -2:1}"; chmod +x "${@: -2:1}"; fi\n' >"$stub_bin/go"
+printf '#!/bin/bash\nif [[ $1 == "version" ]]; then echo "go version go1.27.5 linux/amd64"; exit 0; fi\nif [[ $1 == "build" && $PWD == */cmd/omarchy-theme ]]; then printf "#!/bin/bash\\necho built-core-ok\\n" >"${@: -2:1}"; chmod +x "${@: -2:1}"; fi\n' >"$stub_bin/go"
 chmod +x "$stub_bin/go"
 run_dev link "$checkout" --no-reboot >/dev/null
 [[ -x $checkout/bin/omarchy-theme-core ]] || fail "dev link builds the checkout's Go cores"
@@ -172,7 +172,7 @@ git -C "$git_work" add -A
 git -C "$git_work" commit -q -m init
 git -C "$git_work" push -q -u origin HEAD
 
-printf '#!/bin/bash\n[[ $1 == version ]] && exit 0\n[[ $1 == "build" && $PWD == */cmd/omarchy-theme ]] && install -m 755 /dev/null "${@: -2:1}"\n' >"$stub_bin/go"
+printf '#!/bin/bash\n[[ $1 == "version" ]] && exit 0\n[[ $1 == "build" && $PWD == */cmd/omarchy-theme ]] && install -m 755 /dev/null "${@: -2:1}"\n' >"$stub_bin/go"
 chmod +x "$stub_bin/go"
 OMARCHY_PATH="$git_work" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null
 [[ -x $git_work/bin/omarchy-theme-core ]] || fail "omarchy-update-dev rebuilds Go cores after fast-forward"
@@ -244,7 +244,7 @@ mkdir -p "$project_dir"
 cat >"$stub_bin/go" <<'SH'
 #!/bin/bash
 if [[ $PWD == "$OMARCHY_TEST_GO_PROJECT" ]]; then
-  [[ $1 == version ]] && exit 0
+  [[ $1 == "version" ]] && exit 0
   exit 1
 fi
 echo "mise ERROR No version is set for shim: go" >&2
@@ -291,8 +291,8 @@ pass "omarchy-update-dev probes Go in the module directory"
 cat >"$stub_bin/go" <<'SH'
 #!/bin/bash
 if [[ $PWD == */cmd/omarchy-theme ]]; then
-  if [[ $1 == version ]]; then exit 0; fi
-  if [[ $1 == build ]]; then
+  if [[ $1 == "version" ]]; then exit 0; fi
+  if [[ $1 == "build" ]]; then
     printf '#!/bin/bash\necho built-core-ok\n' >"${@: -2:1}"
     chmod +x "${@: -2:1}"
     exit 0
