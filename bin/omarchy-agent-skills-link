@@ -13,6 +13,13 @@
 
 set -euo pipefail
 
+for arg in "$@"; do
+  case $arg in
+    --) break ;;
+    -h | --help) echo "Usage: omarchy-agent-skills-link [omarchy-root]"; exit 0 ;;
+  esac
+done
+
 root=${1:-$OMARCHY_PATH}
 skills="$root/default/agents/skills"
 if [[ ! -d $skills ]]; then

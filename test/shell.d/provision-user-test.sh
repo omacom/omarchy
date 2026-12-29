@@ -82,6 +82,27 @@ HOME="$test_tmp/relink" "$ROOT/bin/omarchy-agent-skills-link" "$ROOT" || fail "o
   fail "every skill in the checkout is linked, including ones the package lacks"
 pass "omarchy-agent-skills-link moves Omarchy's skill links to the tree in use and keeps the user's"
 
+help_home="$test_tmp/skills-help"
+mkdir -p "$help_home"
+check_skills_help() {
+  local status=0
+  HOME="$help_home" "$ROOT/bin/omarchy-agent-skills-link" "$@" >"$test_tmp/skills-help.out" 2>"$test_tmp/skills-help.err" || status=$?
+  (( status == 0 )) ||
+    fail "omarchy-agent-skills-link $* exits 0" "exit $status stderr=$(<"$test_tmp/skills-help.err")"
+  [[ $(<"$test_tmp/skills-help.out") == "Usage: omarchy-agent-skills-link [omarchy-root]" && ! -s $test_tmp/skills-help.err ]] ||
+    fail "omarchy-agent-skills-link $* prints usage to stdout" "out=$(<"$test_tmp/skills-help.out") err=$(<"$test_tmp/skills-help.err")"
+  [[ -z $(find "$help_home" -mindepth 1 -print -quit) ]] ||
+    fail "omarchy-agent-skills-link $* leaves HOME untouched"
+}
+check_skills_help --help
+check_skills_help -h
+check_skills_help "$ROOT" --help
+check_skills_help "$ROOT" -h
+if HOME="$help_home" "$ROOT/bin/omarchy-agent-skills-link" -- --help >/dev/null 2>&1; then
+  fail "omarchy-agent-skills-link stops looking for help at --"
+fi
+pass "omarchy-agent-skills-link prints usage for -h and --help without linking"
+
 # Pi's extension package follows the same rules as the skills.
 [[ $(readlink "$test_tmp/home/.pi/agent/extensions/omarchy") == "$ROOT/default/agents/pi" ]] ||
   fail "omarchy-provision-user links Omarchy's Pi package"
