@@ -2538,7 +2538,7 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 			EFIArch:       "x64",
 			TestMode:      true,
 			Stdout:        io.Discard,
-			Stderr: io.Discard,
+			Stderr:        io.Discard,
 			Runner: &fakeRunner{
 				now: time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC),
 				handler: func(_ []string, name string, args ...string) CmdResult {
