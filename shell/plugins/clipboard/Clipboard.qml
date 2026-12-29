@@ -445,7 +445,7 @@ Item {
       "if [[ -L $file ]]; then rm -f -- \"$file\"; fi\n" +
       "had_history=0\n" +
       "if [[ -f $file ]]; then chmod 600 -- \"$file\"; had_history=1; elif [[ ! -e $file ]]; then printf '[]\\n' >\"$file\"; fi\n" +
-      "pkill -f 'wl-paste .*--watch .*omarchy-clipcap ' || true\n" +
+      "pkill -f 'wl-paste .*--watch .*[o]marchy-clipcap ' || true\n" +
       "if (( had_history )) && [[ -d $dir ]]; then \"$sweep\" \"$file\" \"$dir\" || true; fi\n",
       "omarchy-clipboard-init", root.historyPath, root.imageDir, root.sweepScript]
     onExited: {
