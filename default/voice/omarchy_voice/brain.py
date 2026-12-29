@@ -1594,12 +1594,14 @@ def _local_overlay(model: str = "") -> list[str]:
   return ["--extension", overlay[0], "--provider", overlay[1], "--model", overlay[2]] if len(overlay) == 4 else []
 
 
-def start_local_model(model: str = "") -> None:
-  """Start that model if it is set up. Nothing is ever downloaded."""
+def start_local_model(model: str = "") -> bool:
+  """Start that model if it is set up, and say whether it is on its way. Nothing is ever downloaded."""
   status = voice_model_status()
   recipe = _local_model(model, status)
-  if ((status.get("models") or {}).get(recipe) or {}).get("unit") in ("inactive", "failed"):
+  unit = ((status.get("models") or {}).get(recipe) or {}).get("unit")
+  if unit in ("inactive", "failed"):
     _launch_detached(["omarchy-models", "use", "--for-voice", recipe])
+  return unit in ("inactive", "activating")
 
 
 def open_agents_panel() -> None:
@@ -2765,6 +2767,7 @@ class PreferredVoiceBrain:
   def __init__(self, preference: BrainPreference, allow_desktop_actions: bool,
                router: tuple[str, str, str] | None = None):
     self._chosen = preference
+    self._last_private = None
     self.preference = None
     self.allow_desktop_actions = allow_desktop_actions
     self.router = router
@@ -2822,7 +2825,15 @@ class PreferredVoiceBrain:
   def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, on_answer=None, prepared=None,
                    language="", text_reply=False, image_jpeg=None):
     cancelled = cancel_check or (lambda: False)
+    previous = self.preference
     self._follow_default()
+    if previous.provider == "local" and self.preference != previous and history:
+      self._last_private = history[-1]
+    # What was said to a local model isn't passed on to an agent picked after it.
+    for index, message in enumerate(history):
+      if message is self._last_private:
+        history = history[index + 1:]
+        break
     candidates = [self._primary()]
     if computer.request(user_text):
       if self.preference.route == "api":  # it has no tools for this
@@ -2879,7 +2890,7 @@ class PreferredVoiceBrain:
   def _no_answer(self, language: str) -> Iterator[str]:
     agent = self.preference.provider if self.preference.route == "agent" else ""
     if agent == "local":
-      if any(row.get("unit") == "activating" for row in (voice_model_status().get("models") or {}).values()):
+      if start_local_model(self.preference.model):
         yield voice_phrase(language, "voice.brainWarming")
         return
     elif agent and agent_ready(agent):

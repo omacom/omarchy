@@ -2283,6 +2283,22 @@ echo '{"type":"agent_settled"}'""")
     agent_command("omarchy-default-agent", "echo local")
     assert "".join(answering.stream_reply("Hello.", [])) == "glimmer"
 
+  # What was said to a local model isn't passed on to an agent picked after it.
+  received = []
+  def remember(agent, user_text, history, on_answer=None, **_):
+    received.append((agent.agent_id, [message["content"] for message in history]))
+    on_answer()
+    yield "Noted."
+  talk = [{"role": "assistant", "content": "The screen shows a letter."}]
+  with patch("omarchy_voice.brain.voice_model_status", return_value={}), patch.object(DefaultAgentBrain, "stream_reply", remember):
+    answering = resolve_brain()
+    list(answering.stream_reply("What does it say?", talk))
+    agent_command("omarchy-default-agent", "echo codex")
+    list(answering.stream_reply("What time is it?", talk))
+    talk.append({"role": "assistant", "content": "It is noon."})
+    list(answering.stream_reply("And now?", list(talk)))
+  assert received == [("local", ["The screen shows a letter."]), ("codex", []), ("codex", ["It is noon."])], received
+
   # The local model asked for answers, not whichever is running, and a pin that has since been removed is ignored.
   agent_command("omarchy-models", """[[ $3 == other ]] && printf '%s\\n' overlay.ts omarchy-local other""")
   pin = Path.home() / ".config/omarchy/defaults/local-model"
@@ -2295,6 +2311,14 @@ echo '{"type":"agent_settled"}'""")
       start.reset_mock()
       start_local_model()
       assert start.called == starts and (DefaultAgentBrain("local")._build_command() is not None) == answers_now, pinned
+    # One pinned while Omi is open is started by the next question.
+    agent_command("omarchy-default-agent", "echo local")
+    pin.write_text("other")
+    answering = resolve_brain()
+    pin.write_text("glimmer")
+    start.reset_mock()
+    assert list(answering.stream_reply("Hello.", [])) == [english("brainWarming")]
+    assert start.call_args.args[0][-1] == "glimmer" and start.call_count == 1
   pin.unlink()
 
   # A local model that is set up is started, and one that isn't is never downloaded.
@@ -2860,20 +2884,22 @@ touch "$FIRST_RELEASE"
 first_ready=$(jq -r '."voice.ready"' "$ROOT/default/i18n/en/cli.json")
 first_log_has "$first_ready --exec omarchy-voice start" || fail "the finished setup did not offer to start Voice" "$(cat "$FIRST_LOG")"
 
-# Without a brain, Voice can't start yet, so it isn't called ready. A press that arrives as setup ends must not cover that.
+# Without a brain, Voice still starts, so the finished setup offers it
 : >"$FIRST_LOG"
 mkdir "$TMP_ROOT/first-xdg"
 XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" FIRST_DOCTOR='{"ready":false,"speech_ready":true,"brain_ready":false,"voice_model":null}' PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
   fail "setting up a voice without a brain failed"
-grep -Fq -- "$(jq -r '."voice.brainUnavailable"' "$ROOT/default/i18n/en/cli.json")" "$FIRST_LOG" ||
-  fail "a missing brain was not named after setup" "$(cat "$FIRST_LOG")"
-! grep -Fq -- "$first_ready" "$FIRST_LOG" || fail "Voice was called ready without a brain" "$(cat "$FIRST_LOG")"
+grep -Fq -- "$first_ready --exec omarchy-voice start" "$FIRST_LOG" || fail "a finished setup without a brain did not offer to start Voice" "$(cat "$FIRST_LOG")"
+
+# A press that arrives as setup ends must not cover what it says is still missing
+XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" FIRST_DOCTOR='{"speech_ready":true,"voice_model":{"fit_reason":"Needs 2 GiB more memory"}}' PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
+  fail "setting up a voice that has to wait failed"
 : >"$FIRST_LOG"
 XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" PYTHONPATH="$ROOT/default/voice" PATH="$first_bin:$PATH" python3 -c \
   'from omarchy_voice.voice_setup import notify_installing; notify_installing("en", repeat=True)'
 [[ ! -s $FIRST_LOG ]] || fail "a late press covered the finished setup" "$(cat "$FIRST_LOG")"
 
-# Nor when the installed model has to wait for memory, or readiness can't be checked, and an unwritable record doesn't stop setup
+# Voice isn't called ready when the installed model has to wait for memory, or readiness can't be checked, and an unwritable record doesn't stop setup
 : >"$FIRST_LOG"
 first_status '"unit":"inactive","fits":false,"fit_reason":"Needs 2 GiB more memory"'
 mkdir -p "$TMP_ROOT/first-blocked/omarchy-voice-setup-notification"
