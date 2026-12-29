@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -2499,9 +2500,14 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 		tmp := t.TempDir()
 		liveHost := filepath.Join(tmp, "live-host")
 		homeMount := filepath.Join(liveHost, "home")
-		os.MkdirAll(filepath.Join(homeMount, "alice"), 0o755)
+		os.MkdirAll(filepath.Join(homeMount, "alice"), 0o700)
 		externalResume := filepath.Join(homeMount, "alice/resume.conf")
-		os.WriteFile(externalResume, []byte("resume=UUID=2 resume_offset=111\n"), 0o644)
+		os.WriteFile(externalResume, []byte("# private comment\nresume=UUID=2 resume_offset=111\n"), 0o644)
+		// Session-only removable mount (/mnt/usb, st_dev=3, absent from staged fstab):
+		// must NEVER be copied into /etc/cmdline.d even though st_dev != rootDev.
+		usbMount := filepath.Join(liveHost, "mnt/usb")
+		os.MkdirAll(usbMount, 0o755)
+		os.WriteFile(filepath.Join(usbMount, "resume.conf"), []byte("removable_opt=1 resume_offset=111\n"), 0o644)
 		// Live-only files on the live @ root (st_dev == rootDev):
 		// 1) /etc/kernel/live-only.conf must never be copied into the snapshot.
 		// 2) /etc/kernel/local (a regular file) must not trigger ENOTDIR for a snapshot link to /etc/kernel/local/resume.conf.
@@ -2555,6 +2561,9 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 				if clean == homeMount || strings.HasPrefix(clean, homeMount+"/") {
 					return 2, nil
 				}
+				if clean == usbMount || strings.HasPrefix(clean, usbMount+"/") {
+					return 3, nil
+				}
 				return 1, nil
 			},
 			Stdout: io.Discard,
@@ -2582,10 +2591,13 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 							os.WriteFile(filepath.Join(dst, "etc/fragments/10-real.conf"), raw, 0o644)
 							absRaw, _ := os.ReadFile(filepath.Join(src, "etc/kernel/resume.conf"))
 							os.WriteFile(filepath.Join(dst, "etc/kernel/resume.conf"), absRaw, 0o644)
+							os.WriteFile(filepath.Join(dst, "etc/fstab"), []byte("UUID=1 / btrfs subvol=@ 0 0\nUUID=1 /home btrfs subvol=@home 0 0\n"), 0o644)
 							os.Symlink("/etc/kernel/resume.conf", filepath.Join(dst, "etc/fragments/15-abs.conf"))
 							os.Symlink("/home/alice/resume.conf", filepath.Join(dst, "etc/fragments/18-home.conf"))
 							os.Symlink("/home/alice", filepath.Join(dst, "etc/profile"))
 							os.Symlink("/etc/profile/resume.conf", filepath.Join(dst, "etc/fragments/18-profile.conf"))
+							os.Symlink("../profile/resume.conf", filepath.Join(dst, "etc/fragments/18-rel-profile.conf"))
+							os.Symlink("/mnt/usb/resume.conf", filepath.Join(dst, "etc/fragments/18-removable.conf"))
 							os.Symlink("/etc/kernel/live-only.conf", filepath.Join(dst, "etc/fragments/19-live-only.conf"))
 							os.Symlink("/etc/kernel/local/resume.conf", filepath.Join(dst, "etc/fragments/19b-live-enotdir.conf"))
 							os.Symlink("/nonexistent/target.conf", filepath.Join(dst, "etc/fragments/20-dangling.conf"))
@@ -2647,29 +2659,40 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 	if err != nil || !strings.Contains(string(gotAbs), "resume_offset=222") {
 		t.Fatalf("in-snapshot absolute symlink target was not updated: got=%q err=%v", gotAbs, err)
 	}
-	gotHomeStaged, err := os.ReadFile(filepath.Join(top, "@restore-20261228120000/etc/fragments/18-home.conf"))
-	if err != nil || !strings.Contains(string(gotHomeStaged), "resume_offset=222") {
-		t.Fatalf("staged link to mounted external file was not replaced with updated offset: got=%q err=%v", gotHomeStaged, err)
-	}
-	profile, err := os.ReadFile(filepath.Join(top, "@restore-20261228120000/etc/fragments/18-profile.conf"))
-	if err != nil || !bytes.Equal(profile, gotHomeStaged) {
-		t.Fatalf("snapshot link to mounted profile got %q: %v", profile, err)
+	for _, name := range []string{"18-home.conf", "18-profile.conf", "18-rel-profile.conf"} {
+		p := filepath.Join(top, "@restore-20261228120000/etc/fragments", name)
+		st, err := os.Lstat(p)
+		if err != nil || !st.Mode().IsRegular() || st.Mode().Perm() != 0o600 {
+			t.Fatalf("staged persistent fragment %s expected 0600 regular file, got mode=%v err=%v", name, st.Mode(), err)
+		}
+		gotStaged, err := os.ReadFile(p)
+		if err != nil || !strings.Contains(string(gotStaged), "resume_offset=222") {
+			t.Fatalf("staged link %s to mounted persistent file was not updated: got=%q err=%v", name, gotStaged, err)
+		}
 	}
 	gotHomeOrig, err := os.ReadFile(externalResume)
 	if err != nil || !strings.Contains(string(gotHomeOrig), "resume_offset=111") {
 		t.Fatalf("external mounted file must not be modified: got=%q err=%v", gotHomeOrig, err)
 	}
-	// Dangling-in-snapshot links pointing to live-only files (including one whose
-	// parent is a regular file on live @ causing live ENOTDIR) must remain symlinks
-	// and never leak live-only content or block restore.
-	for _, name := range []string{"19-live-only.conf", "19b-live-enotdir.conf"} {
+	// Session-only removable mounts (not in staged fstab/children) and live-only
+	// @ root links must remain symlinks and never leak into the staged snapshot.
+	for _, name := range []string{"18-removable.conf", "19-live-only.conf", "19b-live-enotdir.conf"} {
 		p := filepath.Join(top, "@restore-20261228120000/etc/fragments", name)
 		if linfo, err := os.Lstat(p); err != nil || linfo.Mode()&os.ModeSymlink == 0 {
-			t.Fatalf("live-only symlink %s leaked into staged snapshot: linfo=%v err=%v", name, linfo, err)
+			t.Fatalf("non-persistent symlink %s leaked into staged snapshot: linfo=%v err=%v", name, linfo, err)
 		}
 	}
 	if orig, _ := os.ReadFile(liveOnlyResume); !strings.Contains(string(orig), "resume_offset=111") {
 		t.Fatalf("live-only file was modified: %q", orig)
+	}
+
+	// Non-blocking read must reject a FIFO immediately without stalling.
+	fifoPath := filepath.Join(t.TempDir(), "stall.conf")
+	if err := syscall.Mkfifo(fifoPath, 0o600); err != nil {
+		t.Fatalf("mkfifo: %v", err)
+	}
+	if raw, ok, err := readRegularNoBlock(fifoPath, map[uint64]bool{1: true}, false); err != nil || ok || raw != nil {
+		t.Fatalf("readRegularNoBlock on FIFO expected (nil, false, nil), got (%q, %v, %v)", raw, ok, err)
 	}
 }
 
@@ -2690,8 +2713,9 @@ func TestResolveInRootFollowsLinksBeforeParent(t *testing.T) {
 		}
 		return 2, nil
 	}}
+	persistentDevs := map[uint64]bool{2: true}
 	for _, path := range []string{"/etc/cmdline", "/etc/alias/../resume.conf"} {
-		if got, _, persists, err := s.resolvePersistentLiveTarget(path); err != nil || !persists || got != want {
+		if got, _, persists, err := s.resolvePersistentLiveTarget(path, persistentDevs); err != nil || !persists || got != want {
 			t.Errorf("resolved persistent %q to %q, want %q: %v", path, got, want, err)
 		}
 	}

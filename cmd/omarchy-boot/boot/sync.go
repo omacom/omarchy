@@ -2332,7 +2332,7 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 			newOffset = offset
 		}
 	}
-	if err := s.validateAndUpdateStagedCmdline(stagedPath, newOffset); err != nil {
+	if err := s.validateAndUpdateStagedCmdline(stagedPath, children, newOffset); err != nil {
 		return err
 	}
 
@@ -2421,14 +2421,16 @@ func statMountDev(path string) (uint64, error) {
 	return uint64(st.Dev), nil
 }
 
-// resolvePersistentLiveTarget resolves an absolute link target against the
-// running system root and reports whether its final target resides on a
-// separate persistent mount (st_dev != root st_dev, e.g. /home) rather than
-// on the live @ root or an ephemeral mount. Any ENOENT, ENOTDIR, or symlink
-// encountered while still on the live @ root is ignored so live-only root
-// state can never leak into or block a snapshot restore.
-func (s *Syncer) resolvePersistentLiveTarget(absTarget string) (string, os.FileInfo, bool, error) {
-	const maxHops = 40
+func unescapeFstabField(s string) string {
+	r := strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`)
+	return r.Replace(s)
+}
+
+// persistentMountDevs returns the live st_dev IDs of mounts that will survive
+// reboot into stagedPath: child btrfs subvolumes moved over by restore plus
+// active non-noauto entries in stagedPath/etc/fstab (excluding / and ephemeral
+// paths). Session-only mounts like removable drives under /mnt are excluded.
+func (s *Syncer) persistentMountDevs(stagedPath, children string) map[uint64]bool {
 	mountRoot := s.MountRoot
 	if mountRoot == "" {
 		mountRoot = "/"
@@ -2439,7 +2441,102 @@ func (s *Syncer) resolvePersistentLiveTarget(absTarget string) (string, os.FileI
 	}
 	rootDev, err := devOf(mountRoot)
 	if err != nil {
+		return nil
+	}
+	var mounts []string
+	for child := range strings.SplitSeq(children, ":") {
+		child = strings.Trim(child, "/")
+		if child != "" {
+			mounts = append(mounts, "/"+child)
+		}
+	}
+	if fstabPath, info, err := resolveInRoot(stagedPath, "etc/fstab"); err == nil && info.Mode().IsRegular() {
+		if raw, err := os.ReadFile(fstabPath); err == nil {
+			for line := range strings.Lines(string(raw)) {
+				line = strings.TrimSpace(line)
+				if line == "" || strings.HasPrefix(line, "#") {
+					continue
+				}
+				fields := strings.Fields(line)
+				if len(fields) < 4 {
+					continue
+				}
+				mp, fstype, opts := unescapeFstabField(fields[1]), fields[2], fields[3]
+				if !filepath.IsAbs(mp) || filepath.Clean(mp) == "/" || fstype == "swap" || mp == "none" || isEphemeralPath(mp) {
+					continue
+				}
+				optList := strings.Split(opts, ",")
+				if slices.Contains(optList, "noauto") || slices.Contains(optList, "x-systemd.automount") {
+					continue
+				}
+				mounts = append(mounts, filepath.Clean(mp))
+			}
+		}
+	}
+	devs := map[uint64]bool{}
+	for _, mp := range mounts {
+		if dev, err := devOf(filepath.Join(mountRoot, mp)); err == nil && dev != rootDev {
+			devs[dev] = true
+		}
+	}
+	return devs
+}
+
+// readRegularNoBlock opens path without following symlinks and without blocking
+// on FIFOs/devices, verifies the opened fd is a regular file (and still on one
+// of persistentDevs when checkDev is true), and reads a bounded payload.
+func readRegularNoBlock(path string, persistentDevs map[uint64]bool, checkDev bool) ([]byte, bool, error) {
+	const maxFragmentBytes = 1 << 20
+	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		if errors.Is(err, syscall.ELOOP) || errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ENXIO) {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	f := os.NewFile(uintptr(fd), path)
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, false, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, false, nil
+	}
+	if checkDev {
+		st, ok := info.Sys().(*syscall.Stat_t)
+		if !ok || !persistentDevs[uint64(st.Dev)] {
+			return nil, false, nil
+		}
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, maxFragmentBytes+1))
+	if err != nil {
+		return nil, false, err
+	}
+	if len(raw) > maxFragmentBytes {
+		return nil, false, fmt.Errorf("cmdline fragment exceeds %d bytes", maxFragmentBytes)
+	}
+	return raw, true, nil
+}
+
+// resolvePersistentLiveTarget resolves an absolute link target against the
+// running system root and reports whether its final target resides on one of
+// persistentDevs rather than on the live @ root, an ephemeral mount, or a
+// session-only removable volume. Any ENOENT, ENOTDIR, or symlink encountered
+// while not on a persistent mount is ignored so live-only root state can never
+// leak into or block a snapshot restore.
+func (s *Syncer) resolvePersistentLiveTarget(absTarget string, persistentDevs map[uint64]bool) (string, os.FileInfo, bool, error) {
+	const maxHops = 40
+	if len(persistentDevs) == 0 {
 		return "", nil, false, nil
+	}
+	mountRoot := s.MountRoot
+	if mountRoot == "" {
+		mountRoot = "/"
+	}
+	devOf := s.MountDev
+	if devOf == nil {
+		devOf = statMountDev
 	}
 
 	built := "/"
@@ -2493,7 +2590,7 @@ func (s *Syncer) resolvePersistentLiveTarget(absTarget string) (string, os.FileI
 			}
 			return "", nil, false, err
 		}
-		crossedPersistent = dev != rootDev
+		crossedPersistent = persistentDevs[dev]
 		if !more {
 			return full, info, crossedPersistent, nil
 		}
@@ -2511,7 +2608,7 @@ func (s *Syncer) resolvePersistentLiveTarget(absTarget string) (string, os.FileI
 // validateAndUpdateStagedCmdline validates all cmdline fragments in stagedPath
 // (rejecting ELOOP/ENOTDIR before arming restore, matching AssembleCmdline) and,
 // when newOffset != "", updates resume_offset in place inside stagedPath.
-func (s *Syncer) validateAndUpdateStagedCmdline(stagedPath, newOffset string) error {
+func (s *Syncer) validateAndUpdateStagedCmdline(stagedPath, children, newOffset string) error {
 	var relFiles []string
 	cmdlineDir, _, err := resolveInRoot(stagedPath, "etc/cmdline.d")
 	if err == nil {
@@ -2528,6 +2625,7 @@ func (s *Syncer) validateAndUpdateStagedCmdline(stagedPath, newOffset string) er
 		return err
 	}
 	relFiles = append(relFiles, "etc/kernel/cmdline")
+	persistentDevs := s.persistentMountDevs(stagedPath, children)
 	seenTargets := map[string]bool{}
 	for _, rel := range relFiles {
 		targetPath, info, statErr := resolveInRoot(stagedPath, rel)
@@ -2535,10 +2633,11 @@ func (s *Syncer) validateAndUpdateStagedCmdline(stagedPath, newOffset string) er
 			if !errors.Is(statErr, os.ErrNotExist) {
 				return fmt.Errorf("could not stat staged cmdline %s: %w", filepath.Join(stagedPath, rel), statErr)
 			}
-			// If rel is an absolute symlink pointing into a separately mounted
-			// persistent subvolume (e.g. /home), validate it and — when rewriting
-			// resume_offset — replace only the staged link without editing the
-			// mounted target. Ignore targets that exist only on the live @ root.
+			// If rel is a symlink whose resolved target points into a separately
+			// mounted persistent subvolume/fstab mount (e.g. /home), validate it
+			// and — when rewriting resume_offset — replace only the staged link
+			// with a root-only (0600) copy without editing the mounted target.
+			// Ignore live-only @ root files and session-only removable mounts.
 			parentDir, _, pErr := resolveInRoot(stagedPath, filepath.Dir(rel))
 			if pErr != nil {
 				if errors.Is(pErr, os.ErrNotExist) {
@@ -2548,27 +2647,26 @@ func (s *Syncer) validateAndUpdateStagedCmdline(stagedPath, newOffset string) er
 			}
 			stagedLink := filepath.Join(parentDir, filepath.Base(rel))
 			linfo, lerr := os.Lstat(stagedLink)
-			if lerr != nil || linfo.Mode()&os.ModeSymlink == 0 {
+			if lerr != nil || linfo.Mode()&os.ModeSymlink == 0 || !filepath.IsAbs(targetPath) {
 				continue
 			}
-			linkTarget, rerr := os.Readlink(stagedLink)
-			if rerr != nil || !filepath.IsAbs(linkTarget) {
-				continue
-			}
-			livePath, liveInfo, persists, pCheckErr := s.resolvePersistentLiveTarget(targetPath)
+			livePath, liveInfo, persists, pCheckErr := s.resolvePersistentLiveTarget(targetPath, persistentDevs)
 			if pCheckErr != nil {
 				return fmt.Errorf("could not stat staged cmdline %s: %w", stagedLink, pCheckErr)
 			}
 			if !persists || newOffset == "" || !liveInfo.Mode().IsRegular() {
 				continue
 			}
-			raw, err := os.ReadFile(livePath)
+			raw, ok, err := readRegularNoBlock(livePath, persistentDevs, s.MountDev == nil)
 			if err != nil {
 				return fmt.Errorf("could not read staged cmdline %s: %w", stagedLink, err)
 			}
+			if !ok {
+				continue
+			}
 			replaced := resumeOffsetRe.ReplaceAllString(string(raw), "resume_offset="+newOffset)
 			if replaced != string(raw) {
-				if err := WriteFileAtomic(stagedLink, []byte(replaced), liveInfo.Mode().Perm()); err != nil {
+				if err := WriteFileAtomic(stagedLink, []byte(replaced), 0o600); err != nil {
 					return fmt.Errorf("could not update staged cmdline %s: %w", stagedLink, err)
 				}
 			}

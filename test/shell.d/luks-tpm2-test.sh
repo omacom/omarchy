@@ -3,11 +3,6 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
-if (( EUID == 0 )); then
-  skip "running as root, where boot wrappers ignore test fixtures; skipping"
-  exit 0
-fi
-source "$SHELL_TEST_DIR/boot-core.sh"
 
 # Regression tests for automatic hardware-bound TPM2+PIN LUKS2 unlock:
 # - omarchy-hw-tpm2 hardware detection
@@ -35,6 +30,10 @@ OMARCHY_TPMRM_CLASS_PATH="$hw_root/sys/class/tpmrm" OMARCHY_DEV_PATH="$hw_root/d
 pass "omarchy-hw-tpm2 detects TPM 2.0 resource manager nodes accurately"
 
 # 2. Stubbed fixture for omarchy-luks-tpm2
+if (( EUID == 0 )); then
+  skip "running as root, where boot wrappers ignore test fixtures; skipping omarchy-luks-tpm2 stub tests"
+else
+source "$SHELL_TEST_DIR/boot-core.sh"
 SCRIPT="$ROOT/bin/omarchy-luks-tpm2"
 STUBS="$test_tmp/stubs"
 FAKE_ROOT="$test_tmp/fake-root"
@@ -765,6 +764,7 @@ out=$(run_sec)
 [[ $out == *"existing recovery key was kept."* && $out != *"recovery key removed"* && -f $LUKS_DIR/slots/4 ]] ||
   fail "disabling with a third-party systemd-recovery key reports it was kept" "$out"
 pass "concurrent __rotate guard, snapshot state reconciliation, multi-slot warning, and recovery messaging work cleanly"
+fi
 
 # 3. Boot splash answer & plymouth console fallback on TPM2-only drives
 ans_tmp="$test_tmp/answer"
