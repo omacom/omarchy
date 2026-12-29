@@ -35,6 +35,7 @@ Nearly every widget does something on left, right, and middle click, and several
 | Clock | Calendar popup | Cycle the label format | Middle: timezone picker |
 | World clock | World clock panel | Refresh | Middle: refresh |
 | Weather | Forecast popup | Full weather as a notification | Middle: refresh |
+| Theme mode | Switch between light and dark | Theme picker | — |
 | Audio | Audio panel | Mute | Middle: panel · scroll: volume |
 | Microphone | Mute the mic | — | Middle: audio panel · scroll: input volume |
 | Network | Network panel | — | — |
@@ -46,7 +47,9 @@ Nearly every widget does something on left, right, and middle click, and several
 | Tray | Hover to reveal the drawer | Right on the chevron to manage | — |
 | Omarchy update | Run the update | — | — |
 
-Not everything in that table is on your top bar out of the box. The media widget (what's playing now, with a scrolling track and artist) and the microphone widget are both built in but off by default. Add them if you want them, as described under [rearranging the bar](#rearranging-the-bar).
+The media widget (what's playing now, with a scrolling track and artist), microphone and theme mode are built in but off by default. See [rearranging the bar](#rearranging-the-bar) to add them.
+
+Theme mode only appears when your [theme](39-themes.md) comes in both light and dark. Click the sun to switch to light mode or the moon to switch back to dark.
 
 ## The panels
 
@@ -168,6 +171,7 @@ To add or remove a widget entirely, use the plugin commands. `omarchy plugin lis
 
 ```bash
 omarchy plugin enable omarchy.media --section centerEnd
+omarchy plugin enable omarchy.theme-mode
 omarchy plugin disable omarchy.weather
 ```
 
