@@ -61,7 +61,7 @@ fi
 if [[ $1 == "config" ]]; then echo "$4" > "$VOXTYPE_SETTINGS/$3"; exit 0; fi
 printf '%s %s\n' "${0##*/}" "$*" >> "$DICTATION_LOG"
 if [[ $1 == "status" ]]; then echo "${DICTATION_STATUS:-idle}"; exit 0; fi
-if [[ ${0##*/} == "dictate" && -n ${DICTATED:-} ]]; then "${@:2}" "$DICTATED"; fi
+if [[ ${0##*/} == "dictate" && -n ${DICTATED:-} && -n ${DICTATE_LIVE:-} ]]; then "${@:2}" "$DICTATED"; fi
 if [[ -n ${FAIL_SETUP_STEP:-} && $* == "$FAIL_SETUP_STEP" ]]; then exit 7; fi
 if [[ ${0##*/} == "superwhisper" && $1 == "shortcuts" && ${DICTATION_EXIT:-0} == 0 ]]; then
   if [[ $2 == "show" ]]; then
@@ -169,8 +169,8 @@ for backend in voxtype superwhisper hex dictate; do
   elif [[ $backend == "superwhisper" ]]; then
     expected=$'superwhisper start\nsuperwhisper stop\nsuperwhisper record'
   elif [[ $backend == "dictate" ]]; then
-    paste="bash -c omarchy-clipboard-paste-text --universal \"\${1# } \" paste"
-    expected="dictate start $paste"$'\ndictate stop\n'"dictate toggle $paste"
+    sed -i 's/ bash -c .* paste$//' "$DICTATION_LOG"
+    expected=$'dictate start\ndictate stop\ndictate toggle'
   else
     expected=$'hex dictation start\nhex dictation stop --print\nomarchy-clipboard-paste-text --universal hello\nhex dictation start'
   fi
@@ -180,10 +180,14 @@ pass "built-in adapters implement start stop and toggle"
 
 omarchy-clipboard-paste-text() { printf '<%s>' "$@" > "$DICTATION_LOG"; }
 export -f omarchy-clipboard-paste-text
-for text in "It's \$5." " It's \$5."; do
-  DICTATED="$text" omarchy-dictation-dictate start
-  [[ $(cat "$DICTATION_LOG") == "<--universal><It's \$5. >" ]] || fail "Omarchy Dictation ends with one space" "$(cat "$DICTATION_LOG")"
-done
+types() {
+  DICTATED="$1" omarchy-dictation-dictate start
+  [[ $(cat "$DICTATION_LOG") == "<--universal><$2>" ]] || fail "$3" "$(cat "$DICTATION_LOG")"
+}
+types "It costs \$5" "It costs \$5" "typing as you speak leaves a sentence open at a pause"
+types " or 5%" " or 5%" "typing as you speak goes on from the last piece"
+types "." ". " "typing as you speak ends with a space"
+types "是的。" "是的。 " "typing as you speak ends with a space in Chinese"
 unset -f omarchy-clipboard-paste-text
 pass "Omarchy Dictation ends with a space, so the next one doesn't run into it"
 
@@ -459,7 +463,38 @@ pass "Right Alt records at once on US and once held alone where it is AltGr"
 cp "$ROOT/config/omarchy/defaults/dictation" "$config"
 [[ $(omarchy-default-dictation) == "superwhisper" ]] || fail "fresh users default to Superwhisper"
 printf '%s\n' voxtype > "$config"
-pass "fresh users get Superwhisper as their default backend"
+pass "fresh users have Superwhisper selected until first run"
+
+# First run hands covered languages to Omarchy Dictation, unless it isn't
+# installed or Superwhisper is already set up.
+first_run() {
+  printf 'superwhisper\n' > "$config"
+  : > "$DICTATION_LOG"
+  (
+    omarchy-pkg-present() { [[ " $packages " == *" $1 "* ]]; }
+    omarchy-restart-hyprctl() { :; }
+    omarchy-install-dictation-superwhisper() { echo "set up $1" >> "$DICTATION_LOG"; }
+    eval "omarchy-language() { echo $1; }"
+    export packages
+    export -f omarchy-pkg-present omarchy-language omarchy-restart-hyprctl omarchy-install-dictation-superwhisper
+    XDG_DATA_HOME="$test_tmp/first-run-data" bash "$ROOT/install/user/first-run/dictation.sh"
+  )
+  echo "$(< "$config") $(grep "^set up" "$DICTATION_LOG")"
+}
+packages="omarchy-dictation superwhisper-bin"
+for language in en pt-BR zh-TW ja; do
+  [[ $(first_run "$language") == "dictate " ]] || fail "$language starts with Omarchy Dictation" "$(first_run "$language")"
+done
+for language in da sv ru; do
+  [[ $(first_run "$language") == "superwhisper set up --background" ]] || fail "$language starts with Superwhisper" "$(first_run "$language")"
+done
+packages="superwhisper-bin"
+[[ $(first_run en) == "superwhisper set up --background" ]] || fail "an image without Omarchy Dictation sets up Superwhisper"
+packages="omarchy-dictation superwhisper-bin"
+mkdir -p "$test_tmp/first-run-data/superwhisper/app/current"
+[[ $(first_run en) == "superwhisper set up --background" ]] || fail "first run keeps a Superwhisper that is already set up"
+printf '%s\n' voxtype > "$config"
+pass "first run picks the dictation backend by language"
 
 lua - <<'LUA' || fail "desktop integration follows the selected backend without personal Hyprland config"
 local root = os.getenv("ROOT")
@@ -566,6 +601,10 @@ omarchy-remove-dictation-hex
 pass "Hex installer selects Hex only after setup succeeds, and removal clears only its own selection"
 
 : > "$DICTATION_LOG"
+printf '#!/bin/bash\nexit "${PANTHER_LAKE:-1}"\n' > "$test_tmp/bin/omarchy-hw-intel-ptl"
+chmod +x "$test_tmp/bin/omarchy-hw-intel-ptl"
+PANTHER_LAKE=0 omarchy-install-dictation-dictate > "$test_tmp/output" 2>&1
+grep -qxF "omarchy-pkg-add-curated omarchy-dictation omarchy-dictation-npu" "$DICTATION_LOG" || fail "Panther Lake gets the NPU package too"
 omarchy-install-dictation-dictate > "$test_tmp/output" 2>&1
 DICTATION_INSTALLED+=" dictate"
 grep -qxF "omarchy-pkg-add-curated omarchy-dictation" "$DICTATION_LOG" || fail "installer requests Omarchy Dictation"
@@ -575,7 +614,7 @@ if DICTATION_STATUS=recording omarchy-remove-dictation-dictate; then fail "remov
 [[ $(cat "$config") == "dictate" ]] || fail "recording keeps its hotkeys"
 if grep -q '^omarchy-dictation ' "$DICTATION_LOG"; then fail "recording keeps its packages"; fi
 omarchy-remove-dictation-dictate
-grep -qxF "omarchy-dictation omarchy-dictation-models" "$DICTATION_LOG" || fail "removal drops the program and models"
+grep -qxF "omarchy-dictation omarchy-dictation-models omarchy-dictation-npu" "$DICTATION_LOG" || fail "removal drops the program and models"
 [[ ! -e $config ]] || fail "Omarchy Dictation removal clears its selection"
 printf '%s\n' voxtype > "$config"
 omarchy-remove-dictation-dictate

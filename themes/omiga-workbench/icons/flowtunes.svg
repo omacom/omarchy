@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Flowtunes</title>
+  <path fill="#000022" stroke="#000022" stroke-width=".06" d="M10 2h1v1h-1zM5 3h1v1h-1zM9 3h1v12h-1zM11 3h1v12h-1zM4 4h1v10h-1zM6 4h2v1h-2zM12 4h1v1h-1zM2 5h1v1h-1zM6 5h1v9h-1zM8 5h1v8h-1zM13 5h1v8h-1zM1 6h1v6h-1zM3 6h1v6h-1zM15 7h1v1h-1zM14 8h1v2h-1zM16 8h1v2h-1zM15 10h1v1h-1zM2 12h1v1h-1zM7 13h1v1h-1zM12 13h1v1h-1zM5 14h1v1h-1zM10 15h1v1h-1z"/>
+  <path fill="#ff8800" stroke="#ff8800" stroke-width=".06" d="M10 3h1v12h-1zM7 5h1v8h-1zM12 5h1v8h-1zM15 8h1v2h-1z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M5 4h1v10h-1zM2 6h1v6h-1z"/>
+</svg>

@@ -536,7 +536,7 @@
   "theme.notAppliedEverywhere": "Το θέμα δεν εφαρμόστηκε παντού",
   "theme.removeExtraTitle": "Αφαίρεση επιπλέον θέματος",
   "theme.removed": "Το θέμα αφαιρέθηκε",
-  "theme.repoPlaceholder": "URL αποθετηρίου Git (https ή git@host:org/repo.git)",
+  "theme.repoPlaceholder": "Όνομα θέματος ή URL git αποθετηρίου (https ή git@host:org/repo.git)",
   "themeSync.disabled": "Ο συγχρονισμός θέματος Herdr απενεργοποιήθηκε",
   "themeSync.enabled": "Ο συγχρονισμός θέματος Herdr ενεργοποιήθηκε",
   "time.now": "%1  ·  %2  ·  Εβδομάδα %3",

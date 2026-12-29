@@ -550,7 +550,7 @@
   "theme.notAppliedEverywhere": "Motyw nie został zastosowany wszędzie",
   "theme.removeExtraTitle": "Usuń dodatkowy motyw",
   "theme.removed": "Motyw usunięty",
-  "theme.repoPlaceholder": "Adres URL repozytorium Git (https lub git@host:org/repo.git)",
+  "theme.repoPlaceholder": "Nazwa motywu lub URL repozytorium git (https lub git@host:org/repo.git)",
   "themeSync.disabled": "Synchronizacja motywu Herdr wyłączona",
   "themeSync.enabled": "Synchronizacja motywu Herdr włączona",
   "time.now": "%1  ·  %2  ·  Tydzień %3",
