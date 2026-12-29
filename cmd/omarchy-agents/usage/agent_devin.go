@@ -403,15 +403,12 @@ func collectDevin(opts CollectOptions) map[string]any {
 			}
 		})
 		dbRows, dbOK := ScanOpenCode(opts.Snapshot, accept)
-		for _, list := range [][]UsageRow{piRows, dbRows} {
-			for _, r := range list {
-				m := strings.TrimSpace(r.Model)
-				if m == "" {
-					m = "devin"
-				}
-				st.AddRow(r, m)
+		addRows(st, func(m string) string {
+			if m = strings.TrimSpace(m); m != "" {
+				return m
 			}
-		}
+			return "devin"
+		}, piRows, dbRows)
 		return st.Snapshot(), complete && dbOK
 	}, nil)
 
@@ -425,9 +422,7 @@ func collectDevin(opts CollectOptions) map[string]any {
 		"hasLocalStats": local,
 	})
 	if quota != nil {
-		for k, v := range quota {
-			rec[k] = v
-		}
+		mergeInto(rec, quota)
 	} else if signedIn {
 		rec["usageStatusText"] = "Devin limits unavailable"
 		rec["authHelpText"] = devinRefreshHelp
@@ -439,8 +434,6 @@ func collectDevin(opts CollectOptions) map[string]any {
 		rec["usageStatusText"] = "Devin unavailable"
 		rec["authHelpText"] = "Couldn't read Devin's session database (" + strings.Join(unreadable, "; ") + ")."
 	}
-	for k, v := range stats {
-		rec[k] = v
-	}
+	mergeInto(rec, stats)
 	return rec
 }
