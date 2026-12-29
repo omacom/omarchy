@@ -2497,13 +2497,18 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 	setupStage := func(t *testing.T, lsExit int, addLoop bool, swapOffset string) (*Syncer, string, string, string) {
 		t.Helper()
 		tmp := t.TempDir()
-		persistDir := filepath.Join(tmp, "mounted-home")
-		os.MkdirAll(persistDir, 0o755)
-		externalResume := filepath.Join(persistDir, "resume.conf")
+		liveHost := filepath.Join(tmp, "live-host")
+		homeMount := filepath.Join(liveHost, "home")
+		os.MkdirAll(filepath.Join(homeMount, "alice"), 0o755)
+		externalResume := filepath.Join(homeMount, "alice/resume.conf")
 		os.WriteFile(externalResume, []byte("resume=UUID=2 resume_offset=111\n"), 0o644)
-		// A live-only file NOT on a persistent mount must never be copied into the snapshot.
-		liveOnlyResume := filepath.Join(tmp, "live-only-resume.conf")
+		// Live-only files on the live @ root (st_dev == rootDev):
+		// 1) /etc/kernel/live-only.conf must never be copied into the snapshot.
+		// 2) /etc/kernel/local (a regular file) must not trigger ENOTDIR for a snapshot link to /etc/kernel/local/resume.conf.
+		os.MkdirAll(filepath.Join(liveHost, "etc/kernel"), 0o755)
+		liveOnlyResume := filepath.Join(liveHost, "etc/kernel/live-only.conf")
 		os.WriteFile(liveOnlyResume, []byte("live_only_bad_opt=1 resume_offset=111\n"), 0o644)
+		os.WriteFile(filepath.Join(liveHost, "etc/kernel/local"), []byte("regular-file-on-live-root\n"), 0o644)
 		store := filepath.Join(tmp, "store")
 		top := filepath.Join(tmp, "top")
 		esp := filepath.Join(tmp, "esp")
@@ -2536,17 +2541,24 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 
 		s := &Syncer{
 			Store: store, ESP: esp, Boot: esp, Top: top,
-			MachineIDFile:   filepath.Join(tmp, "machine-id"),
-			UKIConfig:       filepath.Join(tmp, "uki.conf"),
-			HWIDs:           filepath.Join(tmp, "hwids"),
-			EFIVarsDir:      filepath.Join(tmp, "efivars"),
-			SleepConfDir:    filepath.Join(tmp, "sleep.conf.d"),
-			MaxSnapshots:    6,
-			EFIArch:         "x64",
-			TestMode:        true,
-			TestPersistDirs: []string{persistDir},
-			Stdout:          io.Discard,
-			Stderr:          io.Discard,
+			MachineIDFile: filepath.Join(tmp, "machine-id"),
+			UKIConfig:     filepath.Join(tmp, "uki.conf"),
+			HWIDs:         filepath.Join(tmp, "hwids"),
+			EFIVarsDir:    filepath.Join(tmp, "efivars"),
+			SleepConfDir:  filepath.Join(tmp, "sleep.conf.d"),
+			MaxSnapshots:  6,
+			EFIArch:       "x64",
+			TestMode:      true,
+			MountRoot:     liveHost,
+			MountDev: func(p string) (uint64, error) {
+				clean := filepath.Clean(p)
+				if clean == homeMount || strings.HasPrefix(clean, homeMount+"/") {
+					return 2, nil
+				}
+				return 1, nil
+			},
+			Stdout: io.Discard,
+			Stderr: io.Discard,
 			Runner: &fakeRunner{
 				now: time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC),
 				handler: func(_ []string, name string, args ...string) CmdResult {
@@ -2571,8 +2583,9 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 							absRaw, _ := os.ReadFile(filepath.Join(src, "etc/kernel/resume.conf"))
 							os.WriteFile(filepath.Join(dst, "etc/kernel/resume.conf"), absRaw, 0o644)
 							os.Symlink("/etc/kernel/resume.conf", filepath.Join(dst, "etc/fragments/15-abs.conf"))
-							os.Symlink(externalResume, filepath.Join(dst, "etc/fragments/18-home.conf"))
-							os.Symlink(liveOnlyResume, filepath.Join(dst, "etc/fragments/19-live-only.conf"))
+							os.Symlink("/home/alice/resume.conf", filepath.Join(dst, "etc/fragments/18-home.conf"))
+							os.Symlink("/etc/kernel/live-only.conf", filepath.Join(dst, "etc/fragments/19-live-only.conf"))
+							os.Symlink("/etc/kernel/local/resume.conf", filepath.Join(dst, "etc/fragments/19b-live-enotdir.conf"))
 							os.Symlink("/nonexistent/target.conf", filepath.Join(dst, "etc/fragments/20-dangling.conf"))
 							if addLoop {
 								os.Symlink("25-loop.conf", filepath.Join(dst, "etc/fragments/25-loop.conf"))
@@ -2640,10 +2653,14 @@ func TestRestoreStageRejectsFailedLsinitcpioAndSkipsBrokenCmdlineSymlinks(t *tes
 	if err != nil || !strings.Contains(string(gotHomeOrig), "resume_offset=111") {
 		t.Fatalf("external mounted file must not be modified: got=%q err=%v", gotHomeOrig, err)
 	}
-	// Dangling-in-snapshot link pointing to a live-only file must remain a symlink (never copy live-only content).
-	liveOnlyStaged := filepath.Join(top, "@restore-20261228120000/etc/fragments/19-live-only.conf")
-	if linfo, err := os.Lstat(liveOnlyStaged); err != nil || linfo.Mode()&os.ModeSymlink == 0 {
-		t.Fatalf("live-only symlink target leaked into staged snapshot: linfo=%v err=%v", linfo, err)
+	// Dangling-in-snapshot links pointing to live-only files (including one whose
+	// parent is a regular file on live @ causing live ENOTDIR) must remain symlinks
+	// and never leak live-only content or block restore.
+	for _, name := range []string{"19-live-only.conf", "19b-live-enotdir.conf"} {
+		p := filepath.Join(top, "@restore-20261228120000/etc/fragments", name)
+		if linfo, err := os.Lstat(p); err != nil || linfo.Mode()&os.ModeSymlink == 0 {
+			t.Fatalf("live-only symlink %s leaked into staged snapshot: linfo=%v err=%v", name, linfo, err)
+		}
 	}
 	if orig, _ := os.ReadFile(liveOnlyResume); !strings.Contains(string(orig), "resume_offset=111") {
 		t.Fatalf("live-only file was modified: %q", orig)

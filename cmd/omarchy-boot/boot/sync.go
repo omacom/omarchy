@@ -50,7 +50,8 @@ type Syncer struct {
 	SleepConfDir       string
 	CommitRoot         string
 	TestMode           bool
-	TestPersistDirs    []string
+	MountRoot          string
+	MountDev           func(string) (uint64, error)
 	DeferDefault       bool
 	ModeOverride       string
 
@@ -2400,35 +2401,100 @@ func isEphemeralPath(p string) bool {
 	return false
 }
 
-// persistsAcrossRestore reports whether an absolute live path resides on a
-// separate persistent mount (e.g. /home) rather than on the live @ root or an
-// ephemeral virtual filesystem, so restore staging never leaks live-only root
-// files into a rolled-back snapshot.
-func (s *Syncer) persistsAcrossRestore(absPath string) (bool, error) {
-	clean := filepath.Clean(absPath)
-	if s.TestMode {
-		for _, dir := range s.TestPersistDirs {
-			d := filepath.Clean(dir)
-			if clean == d || strings.HasPrefix(clean, d+"/") {
-				return true, nil
+func statMountDev(path string) (uint64, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return 0, err
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return 0, errors.New("could not read filesystem device ID")
+	}
+	return uint64(st.Dev), nil
+}
+
+// resolvePersistentLiveTarget resolves an absolute link target against the
+// running system root and reports whether its final target resides on a
+// separate persistent mount (st_dev != root st_dev, e.g. /home) rather than
+// on the live @ root or an ephemeral mount. Any ENOENT, ENOTDIR, or symlink
+// encountered while still on the live @ root is ignored so live-only root
+// state can never leak into or block a snapshot restore.
+func (s *Syncer) resolvePersistentLiveTarget(absTarget string) (string, os.FileInfo, bool, error) {
+	const maxHops = 40
+	mountRoot := s.MountRoot
+	if mountRoot == "" {
+		mountRoot = "/"
+	}
+	devOf := s.MountDev
+	if devOf == nil {
+		devOf = statMountDev
+	}
+	rootDev, err := devOf(mountRoot)
+	if err != nil {
+		return "", nil, false, nil
+	}
+
+	cur := filepath.Clean("/" + absTarget)
+	hops := 0
+	for {
+		parts := strings.Split(strings.TrimPrefix(cur, "/"), "/")
+		built := "/"
+		crossedPersistent := false
+		restarted := false
+		for i, part := range parts {
+			if part == "" || part == "." {
+				continue
+			}
+			next := filepath.Join(built, part)
+			if mountRoot == "/" && isEphemeralPath(next) {
+				return "", nil, false, nil
+			}
+			full := filepath.Join(mountRoot, next)
+			info, err := os.Lstat(full)
+			if err != nil {
+				if !crossedPersistent || errors.Is(err, os.ErrNotExist) {
+					return "", nil, false, nil
+				}
+				return "", nil, false, err
+			}
+			if info.Mode()&os.ModeSymlink != 0 {
+				if !crossedPersistent {
+					return "", nil, false, nil
+				}
+				hops++
+				if hops > maxHops {
+					return "", nil, false, syscall.ELOOP
+				}
+				target, err := os.Readlink(full)
+				if err != nil {
+					return "", nil, false, err
+				}
+				rem := strings.Join(parts[i+1:], "/")
+				if filepath.IsAbs(target) {
+					cur = filepath.Clean(filepath.Join(target, rem))
+				} else {
+					cur = filepath.Clean(filepath.Join(built, target, rem))
+				}
+				restarted = true
+				break
+			}
+			dev, derr := devOf(full)
+			if derr != nil {
+				if !crossedPersistent {
+					return "", nil, false, nil
+				}
+				return "", nil, false, derr
+			}
+			crossedPersistent = dev != rootDev
+			built = next
+			if i == len(parts)-1 {
+				return full, info, crossedPersistent, nil
 			}
 		}
-		return false, nil
-	}
-	if isEphemeralPath(clean) {
-		return false, nil
-	}
-	realPath, err := filepath.EvalSymlinks(clean)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return false, nil
+		if !restarted {
+			return "", nil, false, nil
 		}
-		return false, err
 	}
-	if isEphemeralPath(realPath) {
-		return false, nil
-	}
-	return !sameDevice(realPath, "/"), nil
 }
 
 // validateAndUpdateStagedCmdline validates all cmdline fragments in stagedPath
@@ -2478,24 +2544,14 @@ func (s *Syncer) validateAndUpdateStagedCmdline(stagedPath, newOffset string) er
 			if rerr != nil || !filepath.IsAbs(linkTarget) {
 				continue
 			}
-			persists, pCheckErr := s.persistsAcrossRestore(linkTarget)
+			livePath, liveInfo, persists, pCheckErr := s.resolvePersistentLiveTarget(linkTarget)
 			if pCheckErr != nil {
 				return fmt.Errorf("could not stat staged cmdline %s: %w", stagedLink, pCheckErr)
 			}
-			if !persists {
+			if !persists || newOffset == "" || !liveInfo.Mode().IsRegular() {
 				continue
 			}
-			liveInfo, liveErr := os.Stat(stagedLink)
-			if liveErr != nil {
-				if errors.Is(liveErr, os.ErrNotExist) {
-					continue
-				}
-				return fmt.Errorf("could not stat staged cmdline %s: %w", stagedLink, liveErr)
-			}
-			if newOffset == "" || !liveInfo.Mode().IsRegular() {
-				continue
-			}
-			raw, err := os.ReadFile(stagedLink)
+			raw, err := os.ReadFile(livePath)
 			if err != nil {
 				return fmt.Errorf("could not read staged cmdline %s: %w", stagedLink, err)
 			}
