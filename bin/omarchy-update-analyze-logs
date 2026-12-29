@@ -168,6 +168,8 @@ mapfile -t scan_lines < <(
         else hook_unscoped_fail = 1
       } else if ($0 ~ /^omarchy-boot-rebuild: pacman install hook failed/) {
         boot_hook_failed = 1
+        # The hook has exited. Pacman may repeat the same failure without a kernel name.
+        close_hook()
       } else if ($0 ~ /(error: command failed to execute correctly|Boot hook .* failed)/) {
         hook_failed = 1
         hook_unscoped_fail = 1

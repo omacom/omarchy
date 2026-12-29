@@ -180,7 +180,7 @@ rm -f "$test_tmp/state/omarchy/initramfs-warning"
 mkdir -p "$test_tmp/sb-mods/6.17.1-arch1-1" "$test_tmp/sb-mods/6.12.1-lts"
 printf 'linux\n' >"$test_tmp/sb-mods/6.17.1-arch1-1/pkgbase"
 printf 'linux-lts\n' >"$test_tmp/sb-mods/6.12.1-lts/pkgbase"
-printf '%s\n' "(4/9) Updating Omarchy boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> ERROR: module not found" "mkinitcpio failed for kernel linux (6.17.1-arch1-1)" "omarchy-boot-rebuild: pacman install hook failed" >"$test_tmp/analyze.log"
+printf '%s\n' "(4/9) Updating Omarchy boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> ERROR: module not found" "mkinitcpio failed for kernel linux (6.17.1-arch1-1)" "omarchy-boot-rebuild: pacman install hook failed" "error: command failed to execute correctly" >"$test_tmp/analyze.log"
 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ $(<"$test_tmp/state/omarchy/initramfs-warning") == "linux" ]] ||
   fail "a scoped systemd-boot mkinitcpio failure should record only the failed kernel" "$(cat "$test_tmp/state/omarchy/initramfs-warning")"
