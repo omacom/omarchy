@@ -113,6 +113,8 @@ function collectKeys(dir, extensions, pattern) {
       const full = path.join(current, entry.name)
       if (entry.isDirectory()) { if (entry.name !== '__pycache__') walk(full) }
       else if (extensions.some((ext) => entry.name.endsWith(ext))) {
+        // Dev link builds these binaries in bin/. Read their Go sources under cmd/ instead.
+        if (current === path.join(root, 'bin') && /^omarchy-.*-core$/.test(entry.name)) continue
         for (const match of fs.readFileSync(full, 'utf8').matchAll(pattern)) found.add(match[1])
       }
     }
@@ -137,6 +139,11 @@ for (const key of collectKeys(path.join(root, 'bin'), ['omarchy-install-progress
 const formKeyPattern = /omarchy_form_text ([a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)+)/g
 for (const key of collectKeys(path.join(root, 'install/provisioning'), ['setup-form.sh', 'oem.sh'], formKeyPattern)) cliKeys.add(key)
 for (const key of collectKeys(path.join(root, 'bin'), ['omarchy-provision-owner'], formKeyPattern)) cliKeys.add(key)
+const goI18nPattern = /\bi18n(?:Count)?\(\s*"([a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)+)"/g
+if (fs.existsSync(path.join(root, 'cmd'))) {
+  for (const key of collectKeys(path.join(root, 'cmd'), ['.go'], cliKeyPattern)) cliKeys.add(key)
+  for (const key of collectKeys(path.join(root, 'cmd'), ['.go'], goI18nPattern)) cliKeys.add(key)
+}
 const unreferencedCli = Object.keys(enCli).filter((key) => !cliKeys.has(key))
 assert(unreferencedCli.length === 0, 'every cli catalog key is referenced', JSON.stringify(unreferencedCli))
 const unknownCli = [...cliKeys].filter((key) => !Object.hasOwn(enCli, key))
@@ -590,8 +597,9 @@ pending_units=$(python3 "$ROOT/scripts/i18n-sync.py" --root "$fix" pending | jq 
 assert_bash_equal "$pending_units" '["manual:02-new.md","shell:a.one"]' "sync detects changed English and missing chapters"
 
 printf 'Text {\n  text: "Brand new string"\n}\n' >"$fix/shell/Panel.qml"
+printf '\177ELF\0omarchy-notification-send "Compiled string"\n' >"$fix/bin/omarchy-theme-core"
 scan_strings=$(python3 "$ROOT/scripts/i18n-sync.py" --root "$fix" extract-scan | jq -c '[.candidates[].string]')
-assert_bash_equal "$scan_strings" '["Brand new string"]' "extract-scan finds embedded English literals"
+assert_bash_equal "$scan_strings" '["Brand new string"]' "extract-scan finds embedded English literals and skips compiled cores"
 
 # Keybinding descriptions come from the bind calls: plain strings, a
 # concatenation becomes a %1 pattern, bind_hold describes press and release,

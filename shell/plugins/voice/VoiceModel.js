@@ -108,6 +108,7 @@ function stateFromPayload(payloadJson, tr) {
     phase: phase,
     label: labelForPhase(phase, tr),
     bgTasks: Math.max(0, Number(parsed.bg_tasks || 0) || 0),
+    taskStep: String(parsed.task_step || ""),
     caption: replyText === "" ? captionForState(phase, userText, assistantText) : "",
     replyText: replyText,
     rightToLeft: parsed.right_to_left === true,

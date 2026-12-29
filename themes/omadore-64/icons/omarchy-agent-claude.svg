@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Claude Code</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M1 1h16v1h-16zM0 2h1v14h-1zM17 2h1v14h-1zM2 3h14v1h-14zM2 4h6v1h-6zM10 4h6v1h-6zM2 5h3v3h-3zM6 5h2v1h-2zM10 5h2v1h-2zM13 5h3v3h-3zM5 6h1v2h-1zM7 6h1v1h-1zM10 6h1v1h-1zM12 6h1v2h-1zM6 7h1v1h-1zM11 7h1v1h-1zM2 8h2v7h-2zM14 8h2v7h-2zM4 10h3v1h-3zM11 10h3v1h-3zM4 11h2v1h-2zM7 11h1v4h-1zM10 11h1v4h-1zM12 11h2v1h-2zM4 12h1v3h-1zM6 12h1v3h-1zM11 12h1v3h-1zM13 12h1v3h-1zM5 13h1v2h-1zM12 13h1v2h-1zM8 14h2v1h-2zM1 16h16v1h-16z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M1 2h16v1h-16zM1 3h1v13h-1zM16 3h1v13h-1zM2 15h14v1h-14z"/>
+  <path fill="#e0a060" stroke="#e0a060" stroke-width=".06" d="M8 4h2v10h-2zM5 5h1v1h-1zM12 5h1v1h-1zM6 6h1v1h-1zM11 6h1v1h-1zM7 7h1v4h-1zM10 7h1v4h-1zM4 8h3v2h-3zM11 8h3v2h-3zM6 11h1v1h-1zM11 11h1v1h-1zM5 12h1v1h-1zM12 12h1v1h-1z"/>
+</svg>

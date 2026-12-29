@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Sublime Text</title>
+  <path fill="#512f0d" stroke="#512f0d" stroke-width=".06" d="M23 3h2v1h-2zM20 4h3v1h-3zM25 4h1v7h-1zM17 5h3v1h-3zM14 6h3v1h-3zM10 7h4v1h-4zM7 8h3v1h-3zM6 9h1v8h-1zM23 11h2v1h-2zM19 12h4v1h-4zM19 13h3v1h-3zM22 14h3v1h-3zM25 15h1v8h-1zM7 17h3v1h-3zM10 18h3v2h-3zM9 19h1v1h-1zM7 20h2v1h-2zM6 21h1v7h-1zM22 23h3v1h-3zM18 24h4v1h-4zM15 25h3v1h-3zM12 26h3v1h-3zM9 27h3v1h-3zM7 28h2v1h-2z"/>
+  <path fill="#e2b485" stroke="#e2b485" stroke-width=".06" d="M23 4h1v1h-1zM20 5h3v1h-3zM17 6h3v1h-3zM14 7h3v1h-3zM10 8h4v1h-4zM7 9h3v1h-3zM7 10h1v6h-1zM19 14h2v1h-2zM22 15h2v1h-2zM13 18h1v2h-1zM9 20h4v1h-4zM7 21h2v1h-2zM7 22h1v5h-1z"/>
+  <path fill="#995919" stroke="#995919" stroke-width=".06" d="M24 4h1v7h-1zM23 10h1v1h-1zM19 11h4v1h-4zM18 12h1v2h-1zM21 14h1v1h-1zM24 15h1v8h-1zM7 16h3v1h-3zM10 17h3v1h-3zM22 22h2v1h-2zM18 23h4v1h-4zM15 24h3v1h-3zM12 25h3v1h-3zM9 26h3v1h-3zM7 27h2v1h-2z"/>
+  <path fill="#cc7722" stroke="#cc7722" stroke-width=".06" d="M23 5h1v5h-1zM20 6h3v5h-3zM17 7h3v4h-3zM14 8h3v16h-3zM10 9h4v8h-4zM8 10h2v6h-2zM17 11h2v1h-2zM17 12h1v12h-1zM18 14h1v9h-1zM19 15h3v8h-3zM22 16h2v6h-2zM13 17h1v1h-1zM13 20h1v5h-1zM9 21h4v4h-4zM8 22h1v5h-1zM14 24h1v1h-1zM9 25h3v1h-3z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M26 5h1v7h-1zM25 11h1v2h-1zM23 12h2v1h-2zM22 13h2v1h-2zM26 16h1v8h-1zM8 18h2v1h-2zM25 23h1v2h-1zM22 24h3v1h-3zM18 25h5v1h-5zM15 26h4v1h-4zM12 27h4v1h-4zM9 28h4v1h-4zM8 29h2v1h-2z"/>
+</svg>
