@@ -1,10 +1,17 @@
 import QtQuick
 import QtQuick.Shapes
 
-// The ✕, in thin lines on a grid of 16.
+// An icon in thin lines on a grid of 16: the ✕, or Back and Skip, which are
+// the same arrow with Skip's running into a bar.
 Shape {
   id: icon
+  property string name: "close"
   property color color: "white"
+  readonly property var paths: ({
+    close: "M3 3l10 10M13 3 3 13",
+    back: "M10 3 5 8l5 5",
+    skip: "M4 3l5 5-5 5M12.5 3v10"
+  })
 
   width: 16
   height: width
@@ -17,6 +24,6 @@ Shape {
     fillColor: "transparent"
     capStyle: ShapePath.FlatCap
     joinStyle: ShapePath.MiterJoin
-    PathSvg { path: "M3 3l10 10M13 3 3 13" }
+    PathSvg { path: icon.paths[icon.name] }
   }
 }

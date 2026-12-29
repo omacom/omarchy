@@ -17,6 +17,8 @@ FocusScope {
   // The ✕'s key, shown in its tooltip.
   property string crossKey: ""
   property bool crossed: true
+  // Icon buttons beside the ✕.
+  property alias tools: toolRow.data
   // The buttons, left and right.
   property alias before: leftRow.data
   property alias after: rightRow.data
@@ -31,7 +33,8 @@ FocusScope {
   signal closed()
 
   implicitWidth: Math.min(Style.space(660), Math.ceil(Math.max(Style.space(428), need + 2 * pad,
-    leftRow.width + rightRow.width + Style.space(24) + 2 * pad, words.implicitWidth + 2 * pad)))
+    leftRow.width + rightRow.width + Style.space(24) + 2 * pad,
+    heading.anchors.leftMargin + heading.implicitWidth + head.toolsWidth + 2 * pad, words.implicitWidth + 2 * pad)))
   implicitHeight: above + box.height
 
   // Left and right are the same in any language.
@@ -71,6 +74,9 @@ FocusScope {
       y: Style.space(14)
       width: parent.width - 2 * panel.pad
       height: Style.space(34)
+      // What the title leaves room for, on its right.
+      readonly property real toolsWidth: cross.width + cross.anchors.rightMargin + Style.space(8)
+        + (toolRow.width > 0 ? toolRow.width + toolRow.anchors.rightMargin : 0)
       CardOmi {
         id: omi
         host: panel.host
@@ -81,11 +87,17 @@ FocusScope {
         anchors.verticalCenter: parent.verticalCenter
       }
       Words {
-        anchors { left: parent.left; leftMargin: omi.bodyWidth + Style.space(12); right: cross.left; rightMargin: Style.space(8); verticalCenter: parent.verticalCenter }
+        id: heading
+        anchors { left: parent.left; leftMargin: omi.bodyWidth + Style.space(12); right: parent.right; rightMargin: head.toolsWidth; verticalCenter: parent.verticalCenter }
         tones: shades
         level: "title"
         text: panel.title
         elide: Text.ElideRight
+      }
+      // Set apart from the ✕, which leaves rather than moves.
+      Row {
+        id: toolRow
+        anchors { right: cross.left; rightMargin: Style.space(8); verticalCenter: parent.verticalCenter }
       }
       PlainButton {
         id: cross
