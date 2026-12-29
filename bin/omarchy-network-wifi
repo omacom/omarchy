@@ -651,21 +651,30 @@ def detect_psk_key_mgmt(ssid: str, iface: str, pinned_band: str = "auto") -> str
 
 
 def cached_channel(ssid: str, iface: str) -> tuple[int, str] | None:
-    """Channel and nmcli band of the strongest cached BSS for `ssid`, or None (6 GHz is left alone)."""
+    """Channel and nmcli band for `ssid` when every cached BSS is on one 2.4/5 GHz channel.
+
+    Multi-channel and multi-band SSIDs return None so wpa_supplicant chooses the band and AP
+    itself instead of getting pinned to a stronger 2.4 GHz radio.
+    """
     proc = run_cmd(
         ["nmcli", "-t", "-f", "CHAN,FREQ,SIGNAL,SSID", "device", "wifi", "list", "ifname", iface, "--rescan", "no"]
     )
     if proc.returncode != 0:
         return None
-    best: tuple[int, int, str] | None = None
+    pin: tuple[int, str] | None = None
     for line in proc.stdout.splitlines():
         parts = nm_split_escaped(line)
-        if len(parts) < 4 or parts[3] != ssid or not parts[0].isdigit() or not parts[2].isdigit():
+        if len(parts) < 4 or parts[3] != ssid:
             continue
         band = {"2.4": "bg", "5": "a"}.get(band_for_freq(parts[1]))
-        if band and (best is None or int(parts[2]) > best[0]):
-            best = (int(parts[2]), int(parts[0]), band)
-    return (best[1], best[2]) if best else None
+        if not band or not parts[0].isdigit() or int(parts[0]) <= 0:
+            return None
+        cand = (int(parts[0]), band)
+        if pin is None:
+            pin = cand
+        elif pin != cand:
+            return None
+    return pin
 
 
 def restore_profile_pin(con_uuid: str, old_band: str) -> bool:

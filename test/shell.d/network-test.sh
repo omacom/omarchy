@@ -1249,8 +1249,8 @@ grep -qx $'ssid\t'"$tricky_ssid" <<<"$out" &&
 pass "omarchy-network-status --verbose keeps iw field labels inside the SSID"
 
 # Cached-channel join: a saved profile is pinned to the channel from NetworkManager's scan
-# cache for one activation, then restored exactly.
-cache_5g=$'149:5745 MHz:40:Quattro\n36:5180 MHz:70:Quattro\n6:2437 MHz:90:Other\n'
+# cache for one activation when every cached BSS is on the same channel, then restored exactly.
+cache_5g=$'36:5180 MHz:40:Quattro\n36:5180 MHz:70:Quattro\n6:2437 MHz:90:Other\n'
 pin_cli() { # <band> <channel> [wifi_cli args...]; env for the fake nmcli is set by the caller
   local band=$1 chan=$2
   shift 2
@@ -1269,13 +1269,25 @@ pin_clears() { pin_count "802-11-wireless.channel  802-11-wireless.band"; }
 TEST_WIFI_CACHE=$cache_5g pin_cli "" ""
 (( pin_rc == 0 )) || fail "cached-channel connect succeeds" "$(cat "$cli_tmp/pin_err")"
 grep -q "802-11-wireless.band a 802-11-wireless.channel 36$" "$NET_STATE_DIR/nmcli.log" ||
-  fail "the strongest cached channel is pinned" "$(pin_log)"
+  fail "the single cached channel is pinned" "$(pin_log)"
 pin_line=$(grep -n "802-11-wireless.channel 36$" "$NET_STATE_DIR/nmcli.log" | head -1 | cut -d: -f1)
 up_line=$(grep -n "connection up" "$NET_STATE_DIR/nmcli.log" | head -1 | cut -d: -f1)
 clear_line=$(grep -n "802-11-wireless.channel  802-11-wireless.band" "$NET_STATE_DIR/nmcli.log" | head -1 | cut -d: -f1)
 (( pin_line < up_line && up_line < clear_line )) || fail "the pin is applied before up and cleared after" "$(pin_log)"
 [[ -z $(<"$NET_STATE_DIR/chan_pin") && -z $(<"$NET_STATE_DIR/band_pin") ]] || fail "the profile is restored after the join"
-pass "a cached channel is pinned for the activation and restored afterwards"
+pass "a single cached channel is pinned for the activation and restored afterwards"
+
+# Multi-channel and multi-band SSIDs are never pinned so wpa_supplicant chooses the band and AP.
+TEST_WIFI_CACHE=$'1:2412 MHz:79:Quattro\n36:5180 MHz:57:Quattro\n' pin_cli "" ""
+(( pin_rc == 0 && $(pin_modifies) == 0 )) ||
+  fail "a dual-band SSID is not pinned to the stronger 2.4 GHz channel" "$(pin_log)"
+TEST_WIFI_CACHE=$'149:5745 MHz:40:Quattro\n36:5180 MHz:70:Quattro\n' pin_cli "" ""
+(( pin_rc == 0 && $(pin_modifies) == 0 )) ||
+  fail "a multi-channel 5 GHz SSID is not pinned" "$(pin_log)"
+TEST_WIFI_CACHE=$'36:5180 MHz:70:Quattro\n37:6135 MHz:60:Quattro\n' pin_cli "" ""
+(( pin_rc == 0 && $(pin_modifies) == 0 )) ||
+  fail "a 5 GHz + 6 GHz SSID is not pinned to 5 GHz" "$(pin_log)"
+pass "multi-channel and multi-band SSIDs are not pinned"
 
 TEST_WIFI_CACHE=$'6:2437 MHz:80:Quattro\n' pin_cli "" ""
 grep -q "802-11-wireless.band bg 802-11-wireless.channel 6$" "$NET_STATE_DIR/nmcli.log" || fail "a 2.4 GHz channel is pinned with band bg" "$(pin_log)"
