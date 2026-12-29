@@ -420,12 +420,16 @@ assertEqual(computeBottomInset(null, 1, 900, oskMock('336')), 0,
 assertEqual(computeBottomInset({ name: 'DSI-1' }, 1, 400, oskMock('360')), 300,
   'OverlayWindow clamps OSK inset to 75% of output height')
 
-assert(/mask: window\.bottomInset > 0 \? usableInputRegion : null/.test(overlay),
-  'OverlayWindow masks out the reserved bottom strip when an OSK inset is active')
+assert(/property bool respectsOskInset: false/.test(overlay),
+  'OverlayWindow defaults respectsOskInset to false so unadapted overlays keep full input')
+assert(/mask: window\.respectsOskInset && window\.bottomInset > 0 \? usableInputRegion : null/.test(overlay),
+  'OverlayWindow masks out the reserved bottom strip only when respectsOskInset and bottomInset are active')
 assert(/id: usableInputRegion[\s\S]*?width: window\.width[\s\S]*?height: window\.usableHeight/.test(overlay),
   'OverlayWindow input mask covers only usableHeight above the keyboard')
 for (const picker of ['shell/plugins/menu/Menu.qml', 'shell/plugins/clipboard/Clipboard.qml', 'shell/plugins/emojis/Emojis.qml']) {
   const src = read(picker)
+  assert(/OverlayWindow \{[\s\S]*?respectsOskInset: true/.test(src),
+    `${picker} opts into OverlayWindow OSK input masking`)
   assert(/MouseArea \{\s*anchors \{ top: parent\.top; left: parent\.left; right: parent\.right \}\s*height: panel\.usableHeight/.test(src),
     `${picker} constrains its dismiss MouseArea to panel.usableHeight`)
 }

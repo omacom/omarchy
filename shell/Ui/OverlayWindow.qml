@@ -16,6 +16,11 @@ PanelWindow {
   property int shownLayer: WlrLayer.Overlay
   property int shownKeyboardFocus: WlrKeyboardFocus.Exclusive
 
+  // Whether this overlay yields the bottom OSK strip to pass taps through to
+  // WlrLayer.Top keyboards. Overlays opt in once they size/position within
+  // usableHeight so lower controls on unadapted overlays stay clickable.
+  property bool respectsOskInset: false
+
   // Bottom inset reserved by an active on-screen keyboard (logical pixels).
   // The fullscreen scrim still covers the entire output; overlay cards size
   // and position themselves within usableHeight to stay above the keyboard.
@@ -185,8 +190,8 @@ PanelWindow {
   exclusionMode: ExclusionMode.Ignore
   // Let taps in the reserved OSK strip pass through to keyboards running on
   // WlrLayer.Top (e.g. unpatched squeekboard or wvkbd) instead of being caught
-  // by a fullscreen Overlay surface.
-  mask: window.bottomInset > 0 ? usableInputRegion : null
+  // by an opted-in overlay's fullscreen surface.
+  mask: window.respectsOskInset && window.bottomInset > 0 ? usableInputRegion : null
   WlrLayershell.layer: shownLayer
   WlrLayershell.keyboardFocus: shownKeyboardFocus
 

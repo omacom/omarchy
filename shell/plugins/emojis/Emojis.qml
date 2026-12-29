@@ -167,6 +167,7 @@ Item {
   OverlayWindow {
     id: panel
     shown: root.opened
+    respectsOskInset: true
     WlrLayershell.namespace: "omarchy-emojis"
 
     Rectangle {
