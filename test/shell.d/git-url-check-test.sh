@@ -50,6 +50,19 @@ output=$(check) && fail "omarchy-git-url-check refuses a missing URL" "$output"
 
 pass "an empty URL is refused"
 
+output=$(check "https://a.com/x.git" "extra") &&
+  fail "omarchy-git-url-check refuses an extra argument after an allowlisted URL" "$output"
+grep -qF "unexpected argument:" <<<"$output" ||
+  fail "omarchy-git-url-check names the unexpected argument" "$output"
+output=$(check "https://a.com/x.git" "ext::sh") &&
+  fail "omarchy-git-url-check refuses a trailing transport helper argument" "$output"
+output=$(check "git@github.com:acme/repo.git" "extra") &&
+  fail "omarchy-git-url-check refuses an extra argument after an scp-style URL" "$output"
+output=$(check "https://a.com/x.git" "") &&
+  fail "omarchy-git-url-check refuses an empty extra argument" "$output"
+
+pass "extra arguments are refused"
+
 # Everything a user actually pastes. The scp-style forms carry a single colon,
 # which git never reads as a helper, and the IPv6 host carries `::` inside
 # brackets rather than at the start.

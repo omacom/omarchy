@@ -27,6 +27,10 @@ fail() {
   exit 1
 }
 
+if (( $# > 1 )); then
+  fail "unexpected argument: $2"
+fi
+
 url="${1-}"
 
 if [[ -z $url ]]; then
