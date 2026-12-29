@@ -69,6 +69,35 @@ Panel {
   readonly property bool networkManagerAvailable: Networking.backend === NetworkBackendType.NetworkManager
   readonly property var networkDevices: Networking.devices ? Networking.devices.values : []
   readonly property var wifiDevice: findDevice(DeviceType.Wifi)
+  property bool wifiHardwareMissing: false
+  property int wifiHardwareGeneration: 0
+  property int wifiHardwareRequest: -1
+  readonly property bool needsWifiHardwareCheck: kind === "disconnected" && !wifiDevice
+  // No bound Wi-Fi device is a different state from a link that is down,
+  // but a wired desktop with no Wi-Fi card at all is also disconnected when
+  // its cable is unplugged. Ask `omarchy-rollcall` whether a Wi-Fi card is
+  // actually present without a driver before calling the hardware gone.
+  readonly property bool wifiAdapterMissing: needsWifiHardwareCheck && wifiHardwareMissing
+
+  onNeedsWifiHardwareCheckChanged: {
+    if (needsWifiHardwareCheck) {
+      checkWifiHardware()
+    } else {
+      wifiHardwareGeneration++
+      wifiHardwareMissing = false
+    }
+  }
+
+  function checkWifiHardware() {
+    if (!needsWifiHardwareCheck || wifiHardwareProc.running) return
+    wifiHardwareRequest = wifiHardwareGeneration
+    wifiHardwareProc.running = true
+  }
+
+  function finishWifiHardwareCheck(raw) {
+    if (wifiHardwareRequest !== wifiHardwareGeneration || !needsWifiHardwareCheck) return
+    wifiHardwareMissing = Model.parseWifiRollcallMissing(raw)
+  }
   readonly property var wifiNetworkObjects: wifiDevice && wifiDevice.networks ? wifiDevice.networks.values : []
   // Bound here rather than in a row, so it also sees networks with no delegate:
   // scrolled out of view, or the panel closed.
@@ -97,8 +126,23 @@ Panel {
   property string actionSsid: ""
   property string actionKind: ""  // "connect" | "disconnect" | "forget"
   property string failureSsid: ""
-  property string failureReason: ""
   property string failureKind: ""  // the actionKind that failed
+  property int failureCode: -1
+  property bool failureNeedsCredentials: false
+  property bool failureTimedOut: false
+  property bool failureCancelled: false
+  property string failureValidationStderr: ""
+  readonly property string failureReason: {
+    if (failureSsid === "") return ""
+    if (failureCancelled) return Commons.I18n.t("network.cancelled")
+    if (failureTimedOut) {
+      if (failureKind === "connect") return Commons.I18n.t("network.timedOutConnecting")
+      if (failureKind === "disconnect") return Commons.I18n.t("network.timedOutDisconnecting")
+      return Commons.I18n.t("network.timedOutForgetting")
+    }
+    if (failureValidationStderr !== "") return Model.wifiCredentialValidationError(failureValidationStderr, Commons.I18n.t)
+    return networkFailureReason(failureCode, failureNeedsCredentials)
+  }
   property string passwordSsid: ""
   property string passwordText: ""
   property string identityText: ""
@@ -121,6 +165,10 @@ Panel {
   property bool cancelRequested: false
   // A network picked while another was connecting, joined once that stops.
   property string queuedSsid: ""
+  // Briefly suppress Forget on the row that was just cancelled, so a double
+  // click on the cancel button (which shares the same slot) cannot forget a
+  // saved network.
+  property string forgetCooldownSsid: ""
   // Connecting to one network while another is up drops the first before the
   // second comes in, and in between the panel would fall back to its
   // disconnected layout: stats, band row and header gone, then back. Through
@@ -459,6 +507,7 @@ Panel {
   }
 
   function canForgetNetwork(net) {
+    if (forgetCooldownSsid !== "" && net && net.ssid === forgetCooldownSsid) return false
     return Model.canForgetNetwork(net)
   }
 
@@ -680,6 +729,7 @@ Panel {
 
   function refresh(scanWifi) {
     checkConnectivity()
+    checkWifiHardware()
     if (scanWifi === undefined) scanWifi = false
     startDetailsRead()
     if (!dnsProc.running) {
@@ -917,6 +967,11 @@ Panel {
     return Model.requiresCredentials(security, WifiSecurityType.Open, WifiSecurityType.Owe)
   }
 
+  function isEnterpriseSecurity(security) {
+    return security === WifiSecurityType.Wpa2Eap || security === WifiSecurityType.WpaEap
+      || security === WifiSecurityType.Wpa3SuiteB192
+  }
+
   function openPasswordPrompt(ssid) {
     if (passwordSsid !== ssid) {
       passwordText = ""
@@ -949,7 +1004,9 @@ Panel {
     switchHeldSpeed = switchingNetwork && canRunSpeedTest
     actionKind = kind
     failureSsid = ""
-    failureReason = ""
+    failureTimedOut = false
+    failureCancelled = false
+    failureValidationStderr = ""
     // Already in the asked-for state: no-op without spawning the CLI.
     checkActionCompletion(network)
     if (actionKind === "") return
@@ -965,6 +1022,9 @@ Panel {
   function cancelConnect() {
     if (actionKind !== "connect" || cancelRequested) return
     cancelRequested = true
+    if (passwordSsid !== "") cancelPasswordPrompt()
+    forgetCooldownSsid = actionSsid
+    forgetCooldown.restart()
     actionTimeout.stop()
     wifiActionFailDelay.stop()
     if (wifiAction.running) {
@@ -998,13 +1058,15 @@ Panel {
     wifiAction.timedOut = false
     if (actionKind === "connect" && passwordSsid === actionSsid) passwordSsid = ""
     failureSsid = ""
-    failureReason = ""
+    failureTimedOut = false
+    failureCancelled = false
+    failureValidationStderr = ""
     actionSsid = ""
     actionKind = ""
     refresh()
   }
 
-  function failNetworkAction(network, reason) {
+  function failNetworkAction(network, reason, validationStderr) {
     if (!network || actionKind === "" || actionSsid !== (network.name || "")) return
     // A cancel settles when the CLI exits, so a queued connect never starts
     // while it still runs.
@@ -1015,7 +1077,11 @@ Panel {
     wifiAction.timedOut = false
     failureSsid = actionSsid
     failureKind = actionKind
-    failureReason = networkFailureReason(reason, requiresCredentials(network.security))
+    failureCode = reason
+    failureNeedsCredentials = requiresCredentials(network.security)
+    failureTimedOut = false
+    failureCancelled = false
+    failureValidationStderr = validationStderr || ""
     actionSsid = ""
     actionKind = ""
     refresh()
@@ -1025,8 +1091,8 @@ Panel {
     return Model.networkFailureReason(reason, needsCredentials, connectionFailReasons, Commons.I18n.t)
   }
 
-  function shouldRepromptPassphrase(reason, needsCredentials) {
-    return Model.shouldRepromptPassphrase(reason, needsCredentials, connectionFailReasons)
+  function shouldRepromptPassphrase(reason, needsCredentials, isEnterprise) {
+    return Model.shouldRepromptPassphrase(reason, needsCredentials, connectionFailReasons, isEnterprise)
   }
 
   function checkActionCompletion(network) {
@@ -1039,9 +1105,13 @@ Panel {
     // it failed; only a failed connect, since a timed-out disconnect stays connected.
     if (settled && failureKind === "connect" && failureReason !== "" && failureSsid === (network.name || "")) {
       failureSsid = ""
-      failureReason = ""
+      failureTimedOut = false
+      failureValidationStderr = ""
     }
     if (actionKind === "" || actionSsid !== (network.name || "")) return
+    // A cancel settles when the CLI exits, so a queued connect never starts
+    // while wifiAction is still running.
+    if (cancelRequested) return
     if (actionKind === "connect" && network.connected) clearNetworkAction()
     else if (actionKind === "disconnect" && !network.connected && !network.stateChanging) clearNetworkAction()
     else if (actionKind === "forget" && !network.known && !network.stateChanging) clearNetworkAction()
@@ -1121,12 +1191,23 @@ Panel {
         return
       }
       if (exitCode !== 0 && root.actionKind !== "" && root.actionSsid === ssid) {
+        // Usage errors from an open credential prompt are local validation
+        // failures, so there is no NetworkManager signal to wait for.
+        if (exitCode === 2 && root.actionKind === "connect" && root.passwordSsid === ssid) {
+          const net = root.networkForSsid(ssid)
+          if (net && Model.wifiCredentialValidationError(errText, Commons.I18n.t) !== "") {
+            root.failNetworkAction(net, -1, errText)
+            return
+          }
+        }
         // Give NetworkManager's own connectionFailed signal a short head start
         // so specific reasons (Wrong password, reprompt) win over a generic fallback.
         wifiActionFailDelay.failedSsid = ssid
         wifiActionFailDelay.failedReason = errText.indexOf("Secrets were required") >= 0
           ? root.connectionFailReasons.NoSecrets
-          : -1
+          : errText.indexOf("network could not be found") >= 0
+            ? root.connectionFailReasons.WifiNetworkLost
+            : -1
         wifiActionFailDelay.restart()
       }
     }
@@ -1145,13 +1226,17 @@ Panel {
       if (net) {
         var ours = root.actionKind === "connect"
         root.failNetworkAction(net, reason)
-        if (ours && root.shouldRepromptPassphrase(reason, root.requiresCredentials(net.security)))
+        if (ours && root.shouldRepromptPassphrase(reason, root.requiresCredentials(net.security), root.isEnterpriseSecurity(net.security)))
           root.openPasswordPrompt(failedSsid)
       } else {
         actionTimeout.stop()
         root.failureSsid = failedSsid
         root.failureKind = root.actionKind
-        root.failureReason = root.networkFailureReason(reason, false)
+        root.failureCode = reason
+        root.failureNeedsCredentials = false
+        root.failureTimedOut = false
+        root.failureCancelled = false
+        root.failureValidationStderr = ""
         root.actionSsid = ""
         root.actionKind = ""
         root.refresh()
@@ -1195,6 +1280,19 @@ Panel {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.updateDetails(text)
+    }
+  }
+
+  // Distinguishes a Wi-Fi card whose driver failed to bind from a wired-only
+  // desktop whose cable is unplugged. Only runs when disconnected without a
+  // bound Wi-Fi device.
+  Process {
+    id: wifiHardwareProc
+    command: ["omarchy-rollcall", "--json", "wifi"]
+    onRunningChanged: if (!running && root.needsWifiHardwareCheck && root.wifiHardwareRequest !== root.wifiHardwareGeneration) root.checkWifiHardware()
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.finishWifiHardwareCheck(text)
     }
   }
 
@@ -1334,17 +1432,33 @@ Panel {
 
   function finishActionTimeout() {
     if (!root.actionKind) return
-    var reason
-    if (root.actionKind === "connect")
-      reason = root.cancelRequested ? Commons.I18n.t("network.cancelled") : Commons.I18n.t("network.timedOutConnecting")
-    else if (root.actionKind === "disconnect") reason = Commons.I18n.t("network.timedOutDisconnecting")
-    else reason = Commons.I18n.t("network.timedOutForgetting")
-    root.failureSsid = root.actionSsid
-    root.failureKind = root.actionKind
-    root.failureReason = reason
+    var cancelled = root.actionKind === "connect" && root.cancelRequested
+    if (cancelled && root.queuedSsid !== "") {
+      root.failureSsid = ""
+      root.failureTimedOut = false
+      root.failureCancelled = false
+      root.failureValidationStderr = ""
+    } else {
+      root.failureSsid = root.actionSsid
+      root.failureKind = root.actionKind
+      root.failureCancelled = cancelled
+      root.failureTimedOut = !cancelled
+      root.failureValidationStderr = ""
+      if (cancelled) {
+        root.forgetCooldownSsid = root.actionSsid
+        forgetCooldown.restart()
+      }
+    }
     root.actionSsid = ""
     root.actionKind = ""
     root.refresh()
+  }
+
+  Timer {
+    id: forgetCooldown
+    interval: 1500
+    repeat: false
+    onTriggered: root.forgetCooldownSsid = ""
   }
 
   Timer {
@@ -1423,9 +1537,10 @@ Panel {
       property alias heroMeta: heroMeta
       implicitHeight: column.implicitHeight
       anchors.fill: parent
-      // Freeze the cursor model while the inline password prompt is open;
-      // the TextField inside owns input until Esc/Enter/Cancel.
-      blocked: root.passwordSsid !== ""
+      // Freeze the cursor model while typing into the inline password prompt;
+      // once submitted, the inputs hide and Esc / row navigation can cancel or
+      // switch away from the connect in flight.
+      blocked: root.passwordSsid !== "" && root.actionKind !== "connect"
 
       onMoveRequested: function(dx, dy) {
         if (!root.cursorActive) {
@@ -1650,6 +1765,10 @@ Panel {
               if (root.switchingNetwork) return Commons.I18n.t("network.connecting").toUpperCase()
               if (root.hasCaptivePortal) return ""
               if (root.restricted) return Commons.I18n.t("network.limitedAccessHeader")
+              // A missing adapter is not a dead connection (iwlwifi probe
+              // failures, no driver): the Wi-Fi list is hidden and nothing
+              // can rescan or reconnect, so say the hardware is gone.
+              if (root.wifiAdapterMissing) return Commons.I18n.t("network.noWifiAdapter")
               if (root.info.type === "wifi") {
                 if (root.canDisconnect) return root.connectionPhrase.toUpperCase()
                 if (root.kind === "disconnected") return Commons.I18n.t("network.notConnected")
@@ -1665,6 +1784,20 @@ Panel {
             font.pixelSize: Style.font.caption
             font.bold: true
             font.letterSpacing: 1.2
+            elide: Text.ElideRight
+          }
+
+          // With the adapter gone the panel has no Wi-Fi list and no
+          // rescan to offer; point at the diagnostic that names the card.
+          Text {
+            id: heroNoAdapterHint
+            textFormat: Text.PlainText
+            width: parent.width
+            text: root.wifiAdapterMissing ? Commons.I18n.t("network.noWifiAdapterHint") : ""
+            visible: text !== ""
+            color: Qt.darker(root.bar.foreground, 1.4)
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.caption
             elide: Text.ElideRight
           }
         }
@@ -2108,7 +2241,7 @@ Panel {
         // failNetworkAction, which clears the action state.
         var ours = root.actionKind === "connect" && !root.cancelRequested && root.actionSsid === (row.net.ssid || "")
         root.failNetworkAction(root.networkForSsid(row.net.ssid), reason)
-        if (ours && root.shouldRepromptPassphrase(reason, row.requiresCredentials)) root.openPasswordPrompt(row.net.ssid)
+        if (ours && root.shouldRepromptPassphrase(reason, row.requiresCredentials, root.isEnterpriseSecurity(row.net.security))) root.openPasswordPrompt(row.net.ssid)
       }
     }
 
@@ -2246,11 +2379,11 @@ Panel {
           enabled: row.canForget && !root.busy
           cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
           onContainsMouseChanged: if (containsMouse) { root.cursorActive = true; root.focusSection = "wifi"; root.selectedIndex = row.index; root.wifiActionFocused = true }
-          onClicked: if (row.net) root.forget(row.net)
+          onClicked: if (row.net && row.canForget) root.forget(row.net)
         }
 
         PanelToolTip {
-          visible: (rightMouse.containsMouse || row.forgetFocused) && !row.isConnecting
+          visible: (rightMouse.containsMouse || row.forgetFocused) && !row.isConnecting && row.canForget
           text: Commons.I18n.t("network.forgetNetwork")
           fontFamily: root.bar.fontFamily
         }
@@ -2310,7 +2443,9 @@ Panel {
       running: row.isFailed && row.isPasswordOpen
       onTriggered: {
         root.failureSsid = ""
-        root.failureReason = ""
+        root.failureTimedOut = false
+        root.failureCancelled = false
+        root.failureValidationStderr = ""
         pwField.forceActiveFocus()
       }
     }
@@ -2408,7 +2543,10 @@ Panel {
           anchors.fill: parent
           horizontalAlignment: Text.AlignHCenter
           verticalAlignment: Text.AlignVCenter
-          text: row.isFailed ? Commons.I18n.t("network.wrongPassword") : Commons.I18n.t("network.connecting")
+          text: row.isFailed ? root.failureReason : Commons.I18n.t("network.connecting")
+          wrapMode: Text.WordWrap
+          leftPadding: Style.space(4)
+          rightPadding: Style.space(4)
           color: row.isFailed ? root.bar.urgent : root.bar.foreground
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.bodySmall

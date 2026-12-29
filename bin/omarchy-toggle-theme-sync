@@ -15,7 +15,7 @@ fi
 omarchy-toggle herdr-theme-sync
 
 if omarchy-toggle-enabled herdr-theme-sync; then
-  omarchy-notification-send -g 󰸌 "$(omarchy-i18n themeSync.enabled)"
+  omarchy-notification-send -u low -g 󰸌 "$(omarchy-i18n themeSync.enabled)"
 else
-  omarchy-notification-send -g 󰸌 "$(omarchy-i18n themeSync.disabled)"
+  omarchy-notification-send -u low -g 󰸌 "$(omarchy-i18n themeSync.disabled)"
 fi

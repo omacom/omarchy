@@ -1,7 +1,6 @@
 {
   "Activity": "Aktivitāte",
   "Agent": "Aģents",
-  "Agent dialogue": "Aģenta dialogs",
   "Agents": "Aģenti",
   "Amap": "Amap",
   "Apps": "Lietotnes",
@@ -112,6 +111,7 @@
   "Next workspace": "Nākamā darbvieta",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Omarchy izvēlne",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "Atvērt paziņojumu vēsturi",
   "Passwords": "Paroles",

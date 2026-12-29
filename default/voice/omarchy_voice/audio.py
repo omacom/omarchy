@@ -12,7 +12,7 @@ import struct
 import subprocess
 import threading
 import time
-from typing import Callable, Iterator
+from typing import Callable, Iterable, Iterator
 
 AEC_SOURCE_NAME = "omarchy_voice_aec_source"
 
@@ -203,7 +203,7 @@ context.modules = [
       }}
       source.props = {{
         node.name = "{AEC_SOURCE_NAME}"
-        node.description = "Omarchy Voice AEC Mic"
+        node.description = "Omavoice AEC Mic"
         media.class = Audio/Source
       }}
       sink.props = {{
@@ -307,7 +307,7 @@ def _is_duckable_stream(stream: dict) -> bool:
   if not app:
     return False
   low_app = app.lower()
-  if any(tok in low_app for tok in ("omarchy voice", "pw-play", "paplay")):
+  if any(tok in low_app for tok in ("omavoice", "pw-play", "paplay")):
     return False
   if node.startswith(("omarchy_speaker_tuning", "omarchy_voice_")):
     return False
@@ -581,9 +581,9 @@ class AudioPlayer:
       except OSError:
         pass
 
-  def play_pcm_s16(self, pcm_bytes: bytes, sample_rate: int) -> bool:
-    """Play mono s16le PCM. Returns False if interrupted by barge-in."""
-    if not pcm_bytes or self._interrupted.is_set():
+  def play_pcm_s16(self, pcm: bytes | Iterable[bytes], sample_rate: int) -> bool:
+    """Play mono s16le PCM, all of it or as it comes. Returns False if interrupted by barge-in."""
+    if not pcm or self._interrupted.is_set():
       return False
 
     if not shutil.which("pw-play"):
@@ -606,7 +606,7 @@ class AudioPlayer:
       if self._interrupted.is_set():
         return False
       env = os.environ.copy()
-      env["PIPEWIRE_PROPS"] = 'application.name="Omarchy Voice"'
+      env["PIPEWIRE_PROPS"] = 'application.name="Omavoice"'
       proc = subprocess.Popen(
         cmd,
         stdin=subprocess.PIPE,
@@ -618,17 +618,18 @@ class AudioPlayer:
 
     try:
       assert proc.stdin is not None
-      view = memoryview(pcm_bytes)
       chunk_size = 4096
-      for offset in range(0, len(view), chunk_size):
-        if self._interrupted.is_set():
-          proc.kill()
-          return False
-        try:
-          proc.stdin.write(view[offset : offset + chunk_size])
-          proc.stdin.flush()
-        except BrokenPipeError:
-          return False
+      for part in (pcm,) if isinstance(pcm, bytes) else pcm:
+        view = memoryview(part)
+        for offset in range(0, len(view), chunk_size):
+          if self._interrupted.is_set():
+            proc.kill()
+            return False
+          try:
+            proc.stdin.write(view[offset : offset + chunk_size])
+            proc.stdin.flush()
+          except BrokenPipeError:
+            return False
       try:
         proc.stdin.close()
       except (BrokenPipeError, OSError):

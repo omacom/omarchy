@@ -65,8 +65,11 @@ from .language import (
   desktop_language, is_local_stop_phrase, known_language, language_code, language_matches,
   locale_settings, voice_phrase,
 )
+from . import speech
 from .preview import PreviewSpeechClient, VoiceTurnPreview
-from .voice_setup import recommended_voice, send_offer, setup_with_notifications
+from .voice_setup import (
+  VoiceUnavailable, best_voice, notify, notify_installing, recommended_voice, send_offer, setup_with_notifications,
+)
 
 SAMPLE_RATE = 16000
 FRAME_MS = 32
@@ -408,6 +411,57 @@ def offer_voice_install(language: str = "", *, check_best: bool = False) -> None
     _vlog("install_offer_failed", error=type(exc).__name__)
 
 
+def set_up_first_voice() -> None:
+  """Install the recommended voice in the background, or say why this machine can't run one."""
+  language = voice_language()
+  candidates = [language]
+  # An explicit language never falls back, so an English model wouldn't start Voice there.
+  if not language_code(_load_voice_config().get("language")) and language.split("-")[0] != "en":
+    candidates.append("en")
+  reason = ""
+  for candidate in candidates:
+    try:
+      best_voice(candidate)
+    except VoiceUnavailable as exc:
+      reason = reason or str(exc)
+      continue
+    except Exception as exc:
+      # Let setup itself run into, and report, whatever is wrong with the catalog.
+      _vlog("voice_lookup_failed", error=type(exc).__name__)
+    break
+  else:
+    notify(voice_phrase(language, "voice.machineUnsupported"), reason, options=("-u", "critical"))
+    return
+
+  rdir = runtime_dir()
+  rdir.mkdir(parents=True, exist_ok=True)
+  with (rdir / "setup.lock").open("a") as lock:
+    try:
+      fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+      notify_installing(candidate, repeat=True)
+      return
+    # The installer inherits the lock, so it's held until the download is done. One started
+    # elsewhere is waited for, and an interrupted one taken over, by omarchy-models itself.
+    subprocess.Popen(
+      ["omarchy-voice", "language", "--install", candidate],
+      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+      start_new_session=True, pass_fds=(lock.fileno(),),
+    )
+
+
+def explain_not_ready(report: dict) -> None:
+  """Voice starts from a hotkey, so say on the desktop what keeps it from starting."""
+  if report["voice_model"] is None:
+    if any(installed_voice_languages()):
+      offer_voice_install()
+    else:
+      set_up_first_voice()
+  elif not report["brain_ready"]:
+    language = voice_language()
+    notify(voice_phrase(language, "voice.modelMissing"), voice_phrase(language, "voice.brainUnavailable"))
+
+
 def respond_to_voice_offer(language: str, token: str, *, install: bool) -> int:
   installing = f"installing:{token}"
   with _voice_preferences() as data:
@@ -618,8 +672,8 @@ def synthesize_speech(
   speed: float = DEFAULT_SPEED,
   cancel_check: Callable[[], bool] | None = None,
   language: str = "",
-) -> tuple[bytes, int]:
-  """Synthesize via a user voice plugin if installed for `voice`, else via the local voice server."""
+) -> tuple[bytes | Iterator[bytes], int]:
+  """Synthesize via a user voice plugin if installed for `voice`, else with Omi's own voice, else via the local voice server."""
   cleaned = text.strip()
   if not cleaned:
     return b"", 24000
@@ -627,6 +681,8 @@ def synthesize_speech(
   if plugin is not None and not voice_plugin_speaks(plugin, language):
     voice, plugin = DEFAULT_VOICE, None
   if plugin is None:
+    if speech.speaks(voice, language):
+      return speech.stream(cleaned, voice, cancel_check), speech.SAMPLE_RATE
     if client is None:
       return b"", 24000
     kwargs = {"language": language} if language else {}
@@ -1553,7 +1609,7 @@ class VoiceEngine:
 
   def _can_speak(self, language: str) -> bool:
     plugin = find_voice_plugin(self.voice)
-    return (plugin is not None and voice_plugin_speaks(plugin, language)) or language_matches(
+    return (plugin is not None and voice_plugin_speaks(plugin, language)) or speech.speaks(self.voice, language) or language_matches(
       getattr(self.client, "tts_languages", ("en",)), language,
     )
 
@@ -2015,6 +2071,8 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
     endpoint = ensure_voice_model_running(language, selected)
     english_fallback = language == "en" and not language_matches(("en",), requested_language)
     allow_desktop_actions = not endpoint.remote and not english_fallback
+    if speech.speaks(chosen_voice, language):
+      speech.warm(chosen_voice)
     with ModelHold(endpoint):
       client = VoiceAPIClient(endpoint)
       brain = None
@@ -2106,7 +2164,7 @@ def run_say(text: str, voice: str = "", language: str = "") -> int:
   plugin = find_voice_plugin(chosen_voice)
   explicit_language = bool(language)
   language = language or voice_language()
-  if plugin is not None and voice_plugin_speaks(plugin, language):
+  if voice_plugin_speaks(plugin, language) if plugin is not None else speech.speaks(chosen_voice, language):
     for clause in clauses:
       pcm, sr = synthesize_speech(None, clause, voice=chosen_voice, speed=DEFAULT_SPEED, language=language)
       if pcm and not player.play_pcm_s16(pcm, sr):
@@ -2153,6 +2211,13 @@ def collect_doctor_report() -> dict:
   speech_ready = bool(capture_ok and play_ok and voice_model is not None)
   brain_ready = bool(local_text or local_picks or cloud_ready or default_agent)
 
+  # An installed model can still have to wait for memory or a reboot before it starts.
+  fit_reason = ""
+  if voice_model is not None and not voice_model.remote and voice_model.unit != "active":
+    entry = (status.get("models") or {}).get(voice_model.recipe) or {}
+    if entry.get("fits") is False:
+      fit_reason = str(entry.get("fit_reason") or "It doesn't fit in memory right now")
+
   return {
     "language": language,
     "runtime_dir": str(runtime_dir()),
@@ -2161,6 +2226,7 @@ def collect_doctor_report() -> dict:
         "recipe": voice_model.recipe,
         "endpoint": voice_model.endpoint,
         "unit": voice_model.unit,
+        "fit_reason": fit_reason,
         "remote": voice_model.remote,
         "host": voice_model.host,
       }

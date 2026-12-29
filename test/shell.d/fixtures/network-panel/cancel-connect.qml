@@ -34,6 +34,7 @@ ShellRoot {
     function forget() {}
   }
 
+  property Net secret: Net { name: "Secret"; known: false; security: WifiSecurityType.Wpa2Psk; signalStrength: 0.6 }
   property Net cafe: Net { name: "Cafe"; known: true; signalStrength: 0.3 }
   property Net guest: Net { name: "Guest"; security: WifiSecurityType.Open; signalStrength: 0.4 }
 
@@ -83,6 +84,15 @@ ShellRoot {
     var row = rowItem(ssid)
     return row ? findDescendant(row, function(item) { return item.iconText === "✕" && item.tooltipText !== "" }) : null
   }
+  function forgetClick(ssid) {
+    var cancel = cancelButton(ssid)
+    if (!cancel || !cancel.parent) return null
+    var kids = cancel.parent.children || []
+    for (var i = 0; i < kids.length; i++) {
+      if (kids[i] !== cancel && kids[i].acceptedButtons === Qt.LeftButton) return kids[i]
+    }
+    return null
+  }
 
   readonly property string cancelledText: Commons.I18n.t("network.cancelled")
   function connecting(ssid) { return panel.actionKind === "connect" && panel.actionSsid === ssid }
@@ -100,7 +110,7 @@ ShellRoot {
   property var steps: [
     function() {
       NetworkMock.wifi.connected = false
-      NetworkMock.wifi.networks = { values: [cafe, guest] }
+      NetworkMock.wifi.networks = { values: [secret, cafe, guest] }
     },
     function() {
       panel.testEnsureContent()
@@ -166,6 +176,80 @@ ShellRoot {
     function() {
       if (!connecting("Cafe")) return false
       check(panel.queuedSsid === "", "Enter's queued connect starts once the first has stopped")
+    },
+    function() {
+      if (!settled()) return false
+      var cancel = cancelButton("Cafe")
+      check(cancel !== null && cancel.visible, "saved network shows a cancel button while connecting")
+      if (cancel) cancel.clicked()
+    },
+    function() {
+      if (!idle()) return false
+      check(panel.failureSsid === "Cafe" && panel.failureReason === cancelledText, "cancelling a saved network ends as Cancelled")
+      var cafeRow = rowItem("Cafe")
+      var forgetMouse = forgetClick("Cafe")
+      check(cafeRow !== null && !cafeRow.canForget, "Forget is suppressed right after cancelling a saved network")
+      check(forgetMouse !== null && !forgetMouse.enabled, "the Forget click target is disabled right after cancelling")
+      if (forgetMouse) forgetMouse.clicked(null)
+      check(idle(), "a quick second click in the cancel/forget slot does not forget the saved network")
+
+      panel.openPasswordPrompt("Secret")
+      check(panel.testKeys.blocked, "key catcher stays blocked while typing a passphrase")
+      panel.connectWithPassphrase("Secret", "hunter22")
+      check(connecting("Secret"), "password-prompt connect is in flight")
+    },
+    function() {
+      if (!settled()) return false
+      check(!panel.testKeys.blocked, "key catcher unblocks Esc once the passphrase is submitted")
+      panel.testKeys.closeRequested()
+      check(panel.testCloseCalls === 1, "Esc during a password connect does not close the panel")
+      check(panel.cancelRequested, "Esc cancels a password-prompt connect")
+      check(panel.passwordSsid === "", "Esc cancel closes the password prompt")
+      secret.connectionFailed(ConnectionFailReason.WifiAuthTimeout)
+    },
+    function() {
+      if (!idle()) return false
+      check(panel.passwordSsid === "", "cancelled password connect does not reopen the password prompt")
+      check(panel.failureSsid === "Secret" && panel.failureReason === cancelledText, "cancelled password connect shows Cancelled, not Wrong password")
+      var secretRow = rowItem("Secret")
+      check(secretRow !== null && secretRow.statusText === cancelledText, "cancelled password row displays Cancelled status")
+
+      panel.openPasswordPrompt("Secret")
+      panel.connectWithPassphrase("Secret", "hunter22")
+    },
+    function() {
+      if (!settled()) return false
+      var cancel = cancelButton("Secret")
+      check(cancel !== null && cancel.visible, "password-prompt connect shows the cancel button")
+      if (cancel) cancel.clicked()
+      check(panel.cancelRequested && panel.passwordSsid === "", "cancel button cancels the password connect and closes the prompt")
+      secret.connectionFailed(ConnectionFailReason.WifiAuthTimeout)
+    },
+    function() {
+      if (!idle()) return false
+      check(panel.passwordSsid === "", "cancel button does not reopen the password prompt")
+      check(panel.failureSsid === "Secret" && panel.failureReason === cancelledText, "cancel button on password connect shows Cancelled")
+
+      panel.openPasswordPrompt("Secret")
+      panel.connectWithPassphrase("Secret", "hunter22")
+    },
+    function() {
+      if (!settled()) return false
+      var other = rowClick("Cafe")
+      if (other) other.clicked(null)
+      check(panel.queuedSsid === "Cafe" && panel.cancelRequested, "switching away from a password connect queues the new network")
+      check(panel.passwordSsid === "", "switching away closes the old password prompt")
+      // Simulate the first network briefly reporting connected during teardown.
+      secret.connected = true
+      panel.checkActionCompletion(secret)
+      check(panel.queuedSsid === "Cafe" && panel.cancelRequested && connecting("Secret"), "a late connected report during cancel does not drop the queued switch")
+      secret.connected = false
+    },
+    function() {
+      if (!connecting("Cafe")) return false
+      check(panel.queuedSsid === "" && !panel.cancelRequested, "the queued switch starts after the cancelled CLI exits")
+      check(panel.passwordSsid === "", "old password prompt stays closed under the new network")
+      check(panel.failureReason === "", "the switch leaves no failure on the row")
     },
     function() {
       if (!settled()) return false
