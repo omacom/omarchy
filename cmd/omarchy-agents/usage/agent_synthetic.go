@@ -1,8 +1,7 @@
 package usage
 
 import (
-	"fmt"
-	"math"
+	"cmp"
 	"os"
 	"path/filepath"
 	"sort"
@@ -73,17 +72,7 @@ func syntheticRequestWindow(label string, payload map[string]any, title string) 
 	if !uOK || !mOK || maxVal <= 0 {
 		return nil
 	}
-	resetsAt := ""
-	if s := strings.TrimSpace(Str(payload["renewsAt"])); s != "" {
-		if _, ok := parseISO(s); ok {
-			resetsAt = s
-		}
-	}
-	w := map[string]any{
-		"label":    label,
-		"percent":  math.Max(0.0, math.Min(1.0, used/maxVal)),
-		"resetsAt": resetsAt,
-	}
+	w := limitWindow(label, used/maxVal, validISO(payload["renewsAt"]))
 	if title != "" {
 		w["title"] = title
 	}
@@ -96,14 +85,14 @@ func syntheticParseQuotas(payload map[string]any) []map[string]any {
 	rem, rOK := strictFloat(rolling["remaining"])
 	maxVal, mOK := strictFloat(rolling["max"])
 	if rOK && mOK && maxVal > 0 {
-		pct := math.Max(0.0, math.Min(1.0, 1.0-rem/maxVal))
+		pct := clampUnit(1.0 - rem/maxVal)
 		if rolling["limited"] == true {
 			pct = 1.0
 		}
-		limits = append(limits, map[string]any{"label": "Rolling (5h)", "percent": pct, "resetsAt": ""})
+		limits = append(limits, limitWindow("Rolling (5h)", pct, ""))
 	}
 	if weekly, ok := strictFloat(Obj(payload["weeklyTokenLimit"])["percentRemaining"]); ok {
-		limits = append(limits, map[string]any{"label": "Weekly credits", "percent": math.Max(0.0, math.Min(1.0, 1.0-weekly/100.0)), "resetsAt": ""})
+		limits = append(limits, limitWindow("Weekly credits", 1.0-weekly/100.0, ""))
 	}
 	if len(limits) == 0 {
 		if w := syntheticRequestWindow("Subscription requests", Obj(payload["subscription"]), ""); w != nil {
@@ -121,82 +110,52 @@ func syntheticParseQuotas(payload map[string]any) []map[string]any {
 
 func collectSynthetic(opts CollectOptions) map[string]any {
 	maxAge := ScanMaxAge(opts.Force, opts.LimitsOnly)
-	sources := append([]string{homeDir(), OpenCodeDB()}, PiSessionRoots()...)
-	sources = append(sources, RoutedSources()...)
-	stats, _ := CachedScan("synthetic", sources, maxAge, func() (map[string]any, bool) {
-		st := NewStats()
+	stats, _ := CachedScan("synthetic", sharedStoreSources(homeDir()), maxAge, func() (map[string]any, bool) {
 		accept := func(provider, model string, entry map[string]any) bool { return provider == "synthetic" }
-		piRows, piOK := ScanPiSessions(opts.Snapshot, accept, nil)
-		dbRows, dbOK := ScanOpenCode(opts.Snapshot, accept)
-		routedRows, routedOK := ScanRouted(opts.Snapshot, "synthetic", maxAge > 0)
-		for _, list := range [][]UsageRow{piRows, dbRows, routedRows} {
-			for _, r := range list {
-				st.AddRow(r, syntheticModelName(r.Model))
-			}
-		}
-		return st.Snapshot(), piOK && dbOK && routedOK
+		st, ok := scanSharedStores(opts.Snapshot, "synthetic", accept, maxAge, syntheticModelName)
+		return st.Snapshot(), ok
 	}, RoutedMatch())
 
 	key := syntheticAPIKey(opts.Snapshot)
-	baseURL := os.Getenv("SYNTHETIC_API_BASE_URL")
-	if baseURL == "" {
-		baseURL = syntheticDefaultBase
-	}
+	baseURL := cmp.Or(os.Getenv("SYNTHETIC_API_BASE_URL"), syntheticDefaultBase)
 
 	limits := []map[string]any{}
-	usageStatus := ""
-	authHelp := ""
-	stale := false
+	usageStatus, authHelp := "", ""
+	stale, retryAdvised := false, false
 	var fetchedAt int64
-	retryAdvised := false
 
 	if key != "" {
 		cache, _ := NewLimitsCache("synthetic", "limits", key)
 		if cache != nil && cache.Fresh(opts.Force, ProbeMinIntervalSeconds, false) {
-			limits = cache.Limits
-			fetchedAt = cache.FetchedAt
+			limits, fetchedAt = cache.Limits, cache.FetchedAt
 		} else {
-			ok := false
-			refused := false
-			transport := false
-			helpText := ""
 			var liveLimits []map[string]any
+			var refused, transport bool
+			helpText := ""
 			if !TrustedEndpoint(baseURL) {
 				helpText = "SYNTHETIC_API_BASE_URL must use HTTPS (plain HTTP only for loopback). Local Synthetic stats are still shown."
-			} else {
-				raw, err := OpenJSON("GET", strings.TrimRight(baseURL, "/")+"/v2/quotas", map[string]string{
-					"Authorization": "Bearer " + key,
-					"Accept":        "application/json",
-					"User-Agent":    "omarchy-agent-usage-synthetic/1.0",
-				}, nil, 10*time.Second, HTTPBodyLimit)
-				if err != nil {
-					if he, isHTTP := err.(*HTTPError); isHTTP {
-						if he.Status == 401 || he.Status == 403 {
-							refused = true
-							helpText = syntheticRefusedHelp
-						} else if he.Status != 0 {
-							helpText = fmt.Sprintf("Synthetic's quota endpoint returned status %d. Local Synthetic stats are still shown.", he.Status)
-						} else if he.Transport {
-							transport = true
-							helpText = "Couldn't reach Synthetic's quota endpoint. Retrying shortly. Local Synthetic stats are still shown."
-						} else {
-							helpText = "Synthetic returned an unreadable quota answer. Local Synthetic stats are still shown."
-						}
-					} else {
-						helpText = "Synthetic returned an unreadable quota answer. Local Synthetic stats are still shown."
-					}
-				} else if m, isMap := raw.(map[string]any); isMap {
-					liveLimits = syntheticParseQuotas(m)
-					if len(liveLimits) > 0 {
-						ok = true
-					} else {
-						helpText = "Synthetic's quota endpoint returned no quotas. Local Synthetic stats are still shown."
-					}
-				} else {
+			} else if raw, err := OpenJSON("GET", strings.TrimRight(baseURL, "/")+"/v2/quotas", map[string]string{
+				"Authorization": "Bearer " + key,
+				"Accept":        "application/json",
+				"User-Agent":    "omarchy-agent-usage-synthetic/1.0",
+			}, nil, 10*time.Second, HTTPBodyLimit); err != nil {
+				refused, transport, helpText = classifyHTTPError(
+					err,
+					syntheticRefusedHelp,
+					"Synthetic's quota endpoint returned status %d. Local Synthetic stats are still shown.",
+					"Couldn't reach Synthetic's quota endpoint. Retrying shortly. Local Synthetic stats are still shown.",
+					"Synthetic returned an unreadable quota answer. Local Synthetic stats are still shown.",
+				)
+			} else if m, isMap := raw.(map[string]any); isMap {
+				liveLimits = syntheticParseQuotas(m)
+				if len(liveLimits) == 0 {
 					helpText = "Synthetic's quota endpoint returned no quotas. Local Synthetic stats are still shown."
 				}
+			} else {
+				helpText = "Synthetic's quota endpoint returned no quotas. Local Synthetic stats are still shown."
 			}
-			if ok {
+
+			if len(liveLimits) > 0 {
 				limits = liveLimits
 				if cache != nil {
 					fetchedAt = cache.Save(liveLimits, true, nil)
@@ -204,21 +163,15 @@ func collectSynthetic(opts CollectOptions) map[string]any {
 					fetchedAt = NowMs()
 				}
 			} else {
-				fb := []map[string]any{}
-				var fa int64
 				if cache != nil {
-					fb, fa = cache.Kept()
+					limits, fetchedAt = cache.Kept()
 				}
-				limits = fb
-				stale = len(fb) > 0
-				fetchedAt = fa
+				stale = len(limits) > 0
 				retryAdvised = transport
 				if refused {
-					usageStatus = "Sign-in expired"
-					authHelp = helpText
-				} else if len(fb) == 0 {
-					usageStatus = "Synthetic limits unavailable"
-					authHelp = helpText
+					usageStatus, authHelp = "Sign-in expired", helpText
+				} else if len(limits) == 0 {
+					usageStatus, authHelp = "Synthetic limits unavailable", helpText
 				}
 			}
 		}
@@ -242,8 +195,6 @@ func collectSynthetic(opts CollectOptions) map[string]any {
 	if retryAdvised {
 		rec["retryAdvised"] = true
 	}
-	for k, v := range stats {
-		rec[k] = v
-	}
+	mergeInto(rec, stats)
 	return rec
 }

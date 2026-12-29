@@ -5,7 +5,6 @@ package usage
 import (
 	"crypto/sha1"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -20,6 +19,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"omarchy-agents/accounts"
 )
 
 const (
@@ -32,7 +33,7 @@ const (
 	HTTPBodyLimit           = 1_048_576
 	CodexWindowDays         = 30
 	CodexRolloutSchema      = 9
-	ClaudeCodeIndexVersion  = 12
+	ClaudeCodeIndexVersion  = 13
 )
 
 var statsKeys = []string{"todayPrompts", "todayTotalTokens", "recentDays", "activeDates", "modelUsage"}
@@ -54,11 +55,7 @@ func Warn(message string) {
 }
 
 func homeDir() string {
-	if h := os.Getenv("HOME"); h != "" {
-		return h
-	}
-	h, _ := os.UserHomeDir()
-	return h
+	return accounts.UserHome()
 }
 
 // ExpandPath expands a leading ~ and environment variables.
@@ -553,10 +550,7 @@ func ConfigHome() string {
 }
 
 func StateHome() string {
-	if v := os.Getenv("XDG_STATE_HOME"); v != "" {
-		return v
-	}
-	return filepath.Join(homeDir(), ".local", "state")
+	return accounts.StateHome()
 }
 
 // ------------------------------------------------------------------- files
@@ -566,14 +560,11 @@ func ReadJSON(path string) map[string]any {
 	if err != nil {
 		return map[string]any{}
 	}
-	var parsed any
-	if err := json.Unmarshal(data, &parsed); err != nil {
+	var m map[string]any
+	if err := json.Unmarshal(data, &m); err != nil || m == nil {
 		return map[string]any{}
 	}
-	if m, ok := parsed.(map[string]any); ok {
-		return m
-	}
-	return map[string]any{}
+	return m
 }
 
 func parseJSONMap(raw []byte) map[string]any {
@@ -585,43 +576,7 @@ func parseJSONMap(raw []byte) map[string]any {
 }
 
 func writeAtomicFile(path string, data []byte, dirMode, fileMode os.FileMode, syncFile bool) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, dirMode); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*")
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	ok := false
-	defer func() {
-		if !ok {
-			_ = os.Remove(tmpName)
-		}
-	}()
-	if err := tmp.Chmod(fileMode); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if syncFile {
-		if err := tmp.Sync(); err != nil {
-			_ = tmp.Close()
-			return err
-		}
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(tmpName, path); err != nil {
-		return err
-	}
-	ok = true
-	return nil
+	return accounts.WriteAtomicFile(path, "."+filepath.Base(path)+".", data, dirMode, fileMode, syncFile)
 }
 
 func WriteJSON(path string, payload any) error {
@@ -1222,26 +1177,7 @@ func JWTClaims(token any) map[string]any {
 	if !ok {
 		return map[string]any{}
 	}
-	parts := strings.Split(s, ".")
-	if len(parts) != 3 {
-		return map[string]any{}
-	}
-	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil {
-		padded := parts[1] + strings.Repeat("=", (4-len(parts[1])%4)%4)
-		raw, err = base64.URLEncoding.DecodeString(padded)
-		if err != nil {
-			return map[string]any{}
-		}
-	}
-	var claims any
-	if err := json.Unmarshal(raw, &claims); err != nil {
-		return map[string]any{}
-	}
-	if m, ok := claims.(map[string]any); ok {
-		return m
-	}
-	return map[string]any{}
+	return accounts.JWTClaims(s)
 }
 
 func TokenLapsed(token string) bool {

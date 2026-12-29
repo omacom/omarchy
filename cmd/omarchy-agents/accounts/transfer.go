@@ -3,7 +3,6 @@ package accounts
 import (
 	"bytes"
 	"crypto/rand"
-	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -18,15 +17,8 @@ import (
 	"syscall"
 )
 
-//go:embed fallback_backend.py
-var fallbackBackendPy string
-
-//go:embed fallback_receiver.py
-var fallbackReceiverPy string
-
 const (
 	maxTransferStream     = 8 * 1024 * 1024
-	maxTransferBundle     = maxTransferStream + 1024*1024
 	preservedBackupMarker = "PRESERVED"
 )
 
@@ -41,59 +33,10 @@ var transferFiles = map[string][]string{
 var (
 	transferIDRe    = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 	backupFileRe    = regexp.MustCompile(`^\.account-copy-(\d+)-(\d+)-`)
-	shlexSafeRe     = regexp.MustCompile(`^[a-zA-Z0-9_@%+=:,./-]+$`)
 	interpreterBins = map[string]bool{
 		"node": true, "nodejs": true, "bun": true, "bash": true, "sh": true, "python": true, "python3": true,
 	}
 )
-
-var receiverBootstrap = strings.ReplaceAll(`import io, json, os, pathlib, shutil, subprocess, sys, types
-raw = sys.stdin.buffer.read(__MAX_BUNDLE__ + 1)
-if len(raw) > __MAX_BUNDLE__:
-  sys.exit("Account copy failed: receiver bundle is too large")
-try:
-  bundle = json.loads(raw)
-except (ValueError, UnicodeError):
-  sys.exit("Account copy failed: invalid receiver bundle")
-if not isinstance(bundle, dict) or bundle.get("version") != 1 or not all(isinstance(bundle.get(k), str) for k in ("backend", "receiver")):
-  sys.exit("Account copy failed: invalid receiver bundle")
-installed = shutil.which("omarchy-agent-account-transfer")
-use_installed = bool(installed)
-local_backend = None
-if installed and (bundle.get("accounts") or {}).get("namePolicy") == "source":
-  probe = subprocess.run([installed, "capabilities"], stdin=subprocess.DEVNULL, capture_output=True)
-  try:
-    capabilities = json.loads(probe.stdout) if probe.returncode == 0 else {}
-  except ValueError:
-    capabilities = {}
-  use_installed = isinstance(capabilities, dict) and capabilities.get("sourceNames") is True
-  if not use_installed:
-    root = os.environ.get("OMARCHY_PATH")
-    local_backend = pathlib.Path(root) / "bin/omarchy-agent-account-state" if root else None
-    if local_backend is None or not local_backend.is_file():
-      sys.exit("Account copy failed: destination account backend is unavailable")
-if use_installed:
-  result = subprocess.run([installed, "import", *sys.argv[1:]], input=json.dumps(bundle.get("accounts")).encode())
-  sys.exit(result.returncode)
-for name, field in (("_omarchy_account_state", "backend"), ("_omarchy_account_transfer", "receiver")):
-  module = types.ModuleType(name)
-  module.__file__ = "<omarchy-account-copy>"
-  sys.modules[name] = module
-  source = local_backend.read_text() if field == "backend" and local_backend else bundle[field]
-  exec(compile(source, module.__file__, "exec"), module.__dict__)
-sys.stdin = io.TextIOWrapper(io.BytesIO(json.dumps(bundle.get("accounts")).encode()))
-sys.exit(module.main(["import", *sys.argv[1:]]))
-`, "__MAX_BUNDLE__", strconv.Itoa(maxTransferBundle))
-
-func shlexQuote(s string) string {
-	if s == "" {
-		return "''"
-	}
-	if shlexSafeRe.MatchString(s) {
-		return s
-	}
-	return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'"
-}
 
 func isTransferFileAllowed(provider, name string) bool {
 	for _, f := range transferFiles[provider] {
@@ -911,15 +854,6 @@ func importProvider(provider string, incoming transferProviderPayload, replace b
 	return lines, nil
 }
 
-func readPythonScriptOrFallback(path, fallback string) string {
-	if path != "" {
-		if raw, err := os.ReadFile(path); err == nil && bytes.HasPrefix(raw, []byte("#!/usr/bin/python")) {
-			return string(raw)
-		}
-	}
-	return fallback
-}
-
 // RunTransfer implements the omarchy-agent-account-transfer CLI.
 func RunTransfer(args []string) int {
 	if err := dispatchTransfer(args); err != nil {
@@ -934,15 +868,14 @@ func dispatchTransfer(args []string) error {
 		return printJSON(map[string]any{"streamVersion": 1, "sourceNames": true})
 	}
 	if len(args) >= 1 && args[0] == "receiver-command" && (len(args) == 1 || (len(args) == 2 && args[1] == "--replace")) {
-		command := "/usr/bin/python3 -I -c " + shlexQuote(receiverBootstrap)
+		command := "omarchy-agent-account-transfer import"
 		if len(args) == 2 && args[1] == "--replace" {
 			command += " --replace"
 		}
-		command = ". /etc/profile.d/omarchy.sh 2>/dev/null; exec " + command
-		fmt.Println("/bin/bash --noprofile --norc -p -c " + shlexQuote(command))
+		fmt.Printf("/bin/bash --noprofile --norc -p -c 'unset BASH_ENV; . /etc/profile.d/omarchy.sh 2>/dev/null; exec %s'\n", command)
 		return nil
 	}
-	if len(args) >= 1 && (args[0] == "export" || args[0] == "bundle") {
+	if len(args) >= 1 && args[0] == "export" {
 		provs := args[1:]
 		if len(provs) == 0 {
 			provs = transferProviderOrder
@@ -958,31 +891,7 @@ func dispatchTransfer(args []string) error {
 		if len(streamBytes) > maxTransferStream {
 			return accountErr("Account transfer stream is too large")
 		}
-		if args[0] == "export" {
-			fmt.Println(string(streamBytes))
-			return nil
-		}
-		omarchyPath := os.Getenv("OMARCHY_PATH")
-		backendPath := ""
-		receiverPath := ""
-		if omarchyPath != "" {
-			backendPath = filepath.Join(omarchyPath, "bin", "omarchy-agent-account-state")
-			receiverPath = filepath.Join(omarchyPath, "bin", "omarchy-agent-account-transfer")
-		}
-		bundle := map[string]any{
-			"version":  1,
-			"backend":  readPythonScriptOrFallback(backendPath, fallbackBackendPy),
-			"receiver": readPythonScriptOrFallback(receiverPath, fallbackReceiverPy),
-			"accounts": payload,
-		}
-		bundleBytes, err := marshalCompact(bundle)
-		if err != nil {
-			return err
-		}
-		if len(bundleBytes) > maxTransferBundle {
-			return accountErr("Account transfer stream is too large")
-		}
-		fmt.Println(string(bundleBytes))
+		fmt.Println(string(streamBytes))
 		return nil
 	}
 	if len(args) >= 1 && args[0] == "import" && (len(args) == 1 || (len(args) == 2 && args[1] == "--replace")) {
@@ -1030,5 +939,5 @@ func dispatchTransfer(args []string) error {
 		}
 		return nil
 	}
-	return accountErr("Usage: omarchy-agent-account-transfer <capabilities|export|bundle|receiver-command|import> [--replace] [claude|codex|grok...]")
+	return accountErr("Usage: omarchy-agent-account-transfer <capabilities|export|receiver-command|import> [--replace] [claude|codex|grok...]")
 }
