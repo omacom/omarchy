@@ -1,6 +1,7 @@
 package usage
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -134,7 +135,6 @@ func resolvePiKey(raw any) string {
 }
 
 func fireworksINIValue(v string) string {
-	v = strings.TrimSpace(v)
 	if len(v) >= 2 && (v[0] == '\'' || v[0] == '"') && v[len(v)-1] == v[0] {
 		return strings.TrimSpace(v[1 : len(v)-1])
 	}
@@ -149,16 +149,10 @@ func fireworksCredentialsWithSnap(snap *SharedSnapshot, authPath string) (apiKey
 	var fileKey, fileAcc string
 	if sections := ParseINIOrdered(authPath); len(sections) > 0 {
 		keyOf := func(vals map[string]string) string {
-			if k := fireworksINIValue(vals["api_key"]); k != "" {
-				return k
-			}
-			return fireworksINIValue(vals["api-key"])
+			return cmp.Or(fireworksINIValue(vals["api_key"]), fireworksINIValue(vals["api-key"]))
 		}
 		accOf := func(vals map[string]string) string {
-			if a := fireworksINIValue(vals["account_id"]); a != "" {
-				return a
-			}
-			return fireworksINIValue(vals["account-id"])
+			return cmp.Or(fireworksINIValue(vals["account_id"]), fireworksINIValue(vals["account-id"]))
 		}
 		// [DEFAULT] first, then sections in file order, pairing key and account ID
 		// deterministically (sections inherit [DEFAULT]'s account_id like configparser;
@@ -483,23 +477,10 @@ func fireworksBaseRecord(overrides map[string]any) map[string]any {
 }
 
 func collectFireworks(opts CollectOptions) map[string]any {
-	authPath := opts.AuthPath
-	if authPath == "" {
-		authPath = firstEnv("FIREWORKS_AUTH_PATH")
-	}
-	if authPath == "" {
-		authPath = "~/.fireworks/auth.ini"
-	}
-	authPath = ExpandPath(authPath)
-	baseURL := opts.APIBaseURL
-	if baseURL == "" {
-		baseURL = firstEnv("FIREWORKS_API_BASE_URL")
-	}
-	if baseURL == "" {
-		baseURL = fireworksDefaultBase
-	}
+	authPath := cmp.Or(opts.AuthPath, firstEnv("FIREWORKS_AUTH_PATH"), "~/.fireworks/auth.ini")
+	baseURL := cmp.Or(opts.APIBaseURL, firstEnv("FIREWORKS_API_BASE_URL"), fireworksDefaultBase)
 
-	apiKey, accountID := fireworksCredentialsWithSnap(opts.Snapshot, authPath)
+	apiKey, accountID := fireworksCredentialsWithSnap(opts.Snapshot, ExpandPath(authPath))
 	if apiKey == "" {
 		return fireworksBaseRecord(nil)
 	}
