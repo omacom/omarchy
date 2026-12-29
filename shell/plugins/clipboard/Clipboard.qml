@@ -2,6 +2,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
+import QtQuick.Layouts
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -410,6 +411,7 @@ Item {
   ListModel { id: displayModel }
 
   component PreviewAction: Button {
+    Layout.fillWidth: true
     foreground: root.foreground
     accent: root.selectedText
     fontFamily: root.fontFamily
@@ -854,8 +856,9 @@ Item {
                 smooth: true
               }
 
-              Row {
+              RowLayout {
                 id: previewActions
+                width: Math.min(implicitWidth, parent.width)
                 visible: previewPane.activeRow !== null
                 enabled: !root.clearConfirmOpen
                 anchors.right: parent.right
