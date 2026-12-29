@@ -1,8 +1,8 @@
 # Samsung Galaxy Book4 Edge 14 (X1E-80-100) board setup.
 
 limine_config_dir=${OMARCHY_GALAXY_BOOK4_EDGE_14_LIMINE_CONFIG_DIR:-/etc/limine-entry-tool.d}
+udev_rules_dir=${OMARCHY_GALAXY_BOOK4_EDGE_14_UDEV_RULES_DIR:-/etc/udev/rules.d}
 mkinitcpio_dir=${OMARCHY_GALAXY_BOOK4_EDGE_14_MKINITCPIO_DIR:-/etc/mkinitcpio.conf.d}
-initcpio_install_dir=${OMARCHY_GALAXY_BOOK4_EDGE_14_INITCPIO_INSTALL_DIR:-/etc/initcpio/install}
 
 if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree samsung,galaxy-book4-edge-14; then
   echo "Detected Samsung Galaxy Book4 Edge 14, applying board-specific support..."
@@ -14,25 +14,37 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree samsung,galaxy-bo
   # usbcore is built into linux-omarchy, so the usb-autosuspend modprobe option
   # never reaches it; hubs then autosuspend after 2 s and the USB-C hub drops
   # off the bus.
-  # Keep the AOSS out of sleep, which this laptop doesn't resume from, and
-  # USB hubs from autosuspending (usbcore is built in, so modprobe.d can't).
   OMARCHY_BOOT_LIMINE_DROPINS=$limine_config_dir omarchy-boot-cmdline set samsung-galaxy-book4-edge-14 \
     qcom_aoss.prevent_aoss_sleep=1 usbcore.autosuspend=-1
+
+  # Keep an /etc copy of the keyboard udev rule (matching galaxy-book4-edge-16.sh)
+  # so mkinitcpio FILES never breaks if samsung-galaxy-book4-edge-14-support is
+  # removed later.
+  mkdir -p "$udev_rules_dir"
+  tmp_rule=$(mktemp "$udev_rules_dir/.61-samsung-galaxy-book4-edge-14-keyboard.rules.XXXXXX")
+  cat >"$tmp_rule" <<'RULE'
+ACTION!="remove", SUBSYSTEM=="input", KERNEL=="input*|event*", ATTRS{name}=="hid-over-i2c 0CF2:9050 Keyboard", ENV{ID_INPUT_TABLET}="", ENV{ID_INPUT_TABLET_PAD}=""
+RULE
+  chmod 0644 "$tmp_rule"
+  mv -f "$tmp_rule" "$udev_rules_dir/61-samsung-galaxy-book4-edge-14-keyboard.rules"
+
+  # The USB-C DisplayPort chain uses Samsung's controller. Bring it up
+  # alongside the common Hamoa modules so MSM can bind natively before disk
+  # unlock instead of falling back to simpledrm. Leave any legacy
+  # /etc/initcpio/install/samsung-galaxy-book4-edge-14 file untouched so older
+  # migrations for other users do not re-trigger on systemd-boot systems.
+  mkdir -p "$mkinitcpio_dir"
+  tmp_conf=$(mktemp "$mkinitcpio_dir/.samsung-galaxy-book4-edge-14.conf.XXXXXX")
+  cat >"$tmp_conf" <<'CONF'
+MODULES+=(samsung_emuec? aux_hpd_bridge?)
+FILES+=(/etc/udev/rules.d/61-samsung-galaxy-book4-edge-14-keyboard.rules)
+CONF
+  chmod 0644 "$tmp_conf"
+  mv -f "$tmp_conf" "$mkinitcpio_dir/samsung-galaxy-book4-edge-14.conf"
 
   # Keyboard tags, Bluetooth address, the sound topology's name and the camera
   # relay's plumbing.
   omarchy-pkg-add samsung-galaxy-book4-edge-14-support
-
-  # The USB-C DisplayPort chain uses Samsung's controller. Bring it up
-  # alongside the common Hamoa modules so MSM can bind natively before disk
-  # unlock instead of falling back to simpledrm, and drop any legacy hook that
-  # blacklisted msm in the initramfs.
-  rm -f "$initcpio_install_dir/samsung-galaxy-book4-edge-14"
-  mkdir -p "$mkinitcpio_dir"
-  cat >"$mkinitcpio_dir/samsung-galaxy-book4-edge-14.conf" <<'CONF'
-MODULES+=(samsung_emuec? aux_hpd_bridge?)
-FILES+=(/usr/lib/udev/rules.d/61-samsung-galaxy-book4-edge-14-keyboard.rules)
-CONF
 
   # An image's first boot runs this after boot loaded modules and finishes
   # without rebooting, so load v4l2loopback now for omarchy-camera-tuning.
