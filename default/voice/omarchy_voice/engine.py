@@ -194,9 +194,14 @@ _SESSION_STOP_PHRASES = frozenset({
 _STOP_PREFIX_WORDS = frozenset({"ok", "okay", "hey", "omi", "omarchy", "please"})
 
 
-def _wants_new_conversation(language: str, text: str) -> bool:
+def _says(phrases: str, text: str) -> bool:
+  """Whether this is one of these phrases and nothing more, but for calling Omi."""
   words = re.sub(r"^(?:(?:ok|okay|hey|omi|please)\b\W*)+", "", normalize_spoken_command(text))
-  return words in voice_phrase(language, "voice.newConversationPhrases").split("|")
+  return words in phrases.split("|")
+
+
+def _wants_new_conversation(language: str, text: str) -> bool:
+  return _says(voice_phrase(language, "voice.newConversationPhrases"), text)
 
 
 def _is_session_stop_phrase(text: str) -> bool:
@@ -1413,6 +1418,14 @@ class VoiceEngine:
               is_local_stop_phrase(language, user_text))
       if self.recognition_notice:
         stop = stop or is_local_stop_phrase(self.requested_language, user_text)
+      if stop and self.worker is not None and self.worker.busy and any(
+          _says(voice_phrase(spoken, "voice.stopPhrases"), user_text) for spoken in (language, self.requested_language)):
+        self.cancel_bg_tasks()  # a plain "stop" is for what Omi is working on
+        self._speak_stream(
+          user_text, iter([voice_phrase(language, "voice.taskStopped")]), turn_id, turn_cancel,
+          filler_delay=None, record_history=False, language=language,
+        )
+        return
       if stop:
         _vlog("session_stop", text=user_text)
         self._stop_event.set()

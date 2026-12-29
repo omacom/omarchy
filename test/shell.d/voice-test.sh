@@ -1496,6 +1496,15 @@ stop_eng._active_turn_id = 1
 stop_eng._run_turn(b"\x00\x04" * 1600, 1, threading.Event())
 assert stop_eng._stop_event.is_set(), "saying 'Stop.' must set _stop_event"
 assert not stop_called, f"stop phrase must not call reflex/brain: {stop_called}"
+# While Omi works on something, "stop" ends that, and only what is meant for Omi itself closes it.
+for words, closes in (("Omi, stop.", False), ("Stop listening.", True)):
+  stop_eng._stop_event.clear()
+  stop_eng.client.transcribe = lambda *a, **kw: words
+  stop_eng.worker = SimpleNamespace(busy=True)
+  stop_eng.worker.stop = lambda: setattr(stop_eng.worker, "busy", False)
+  stop_eng._run_turn(b"\x00\x04" * 1600, 1, threading.Event())
+  assert stop_eng._stop_event.is_set() is closes and stop_eng.worker.busy is closes, words
+assert not stop_called, stop_called
 
 # --- Regression: TTS exception must NOT add unsaid reply to conversation history ---
 err_cli = FakeClient(fail_tts=True)
