@@ -317,7 +317,7 @@ login_browser() {
   # browser profile inside the isolated HOME.
   printf '#!/bin/bash\nexport HOME=%q DBUS_SESSION_BUS_ADDRESS=%q\nexec omarchy-launch-browser%s "$1"\n' \
     "$HOME" "${DBUS_SESSION_BUS_ADDRESS:-}" "${flags:+ ${flags[*]}}" >"$browser" || fail "$(omarchy-i18n agents.homeFailed)"
-  chmod +x "$browser" || fail "$(omarchy-i18n agents.homeFailed)"
+  chmod 700 "$browser" || fail "$(omarchy-i18n agents.homeFailed)"
 }
 
 # Pay-as-you-go providers have no login to run: an API key is the sign-in.
