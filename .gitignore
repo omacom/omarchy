@@ -8,4 +8,3 @@ __pycache__/
 # Go cores, built for tests and by omarchy dev link
 /cmd/*/build/
 /bin/omarchy-*-core
-/bin/.*-core.rev

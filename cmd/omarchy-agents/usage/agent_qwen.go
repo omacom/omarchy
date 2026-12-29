@@ -303,19 +303,6 @@ type qwenIndexEntry struct {
 	Rows    []qwenIndexRow `json:"rows,omitempty"`
 }
 
-type qwenDiskIndex struct {
-	Version int                       `json:"version"`
-	Files   map[string]qwenIndexEntry `json:"files"`
-}
-
-func qwenIndexPath() string {
-	root, err := CacheRoot()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(root, "qwen-index-"+sha256Hex16(strings.Join(QwenHarnessSources(), "\x00"))+".json")
-}
-
 func qwenReadDigests(path string, length int64) (head, tail string) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -346,34 +333,6 @@ func qwenReadDigests(path string, length int64) (head, tail string) {
 		return "", ""
 	}
 	return head, hex.EncodeToString(ht.Sum(nil))
-}
-
-func loadQwenDiskIndex(path string) map[string]qwenIndexEntry {
-	if path == "" {
-		return map[string]qwenIndexEntry{}
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return map[string]qwenIndexEntry{}
-	}
-	var idx qwenDiskIndex
-	if err := json.Unmarshal(raw, &idx); err != nil || idx.Version != qwenIndexVersion || idx.Files == nil {
-		return map[string]qwenIndexEntry{}
-	}
-	return idx.Files
-}
-
-func saveQwenDiskIndex(path string, files map[string]qwenIndexEntry) {
-	if path == "" {
-		return
-	}
-	raw, err := json.Marshal(qwenDiskIndex{Version: qwenIndexVersion, Files: files})
-	if err != nil {
-		return
-	}
-	WithExclusiveLock(path+".lock", func() {
-		_ = writeAtomicFile(path, raw, 0o700, 0o600, false)
-	})
 }
 
 func qwenParseLine(raw []byte, stem string, mtimeMs int64) (qwenIndexRow, bool) {
@@ -499,8 +458,8 @@ func loadQwenHarnessSnapshot() *qwenHarnessSnapshot {
 	snap := &qwenHarnessSnapshot{byOwner: map[string][]UsageRow{}, complete: true}
 	rc := loadQwenRouteConfig(qwenHome())
 
-	indexPath := qwenIndexPath()
-	prevIndex := loadQwenDiskIndex(indexPath)
+	indexPath := diskIndexPath("qwen-index", strings.Join(QwenHarnessSources(), "\x00"))
+	prevIndex := loadDiskIndex[qwenIndexEntry](indexPath, qwenIndexVersion, nil)
 	currIndex := make(map[string]qwenIndexEntry, len(prevIndex))
 	indexDirty := false
 
@@ -633,7 +592,7 @@ func loadQwenHarnessSnapshot() *qwenHarnessSnapshot {
 		}
 	}
 	if snap.complete && (indexDirty || len(currIndex) != len(prevIndex)) {
-		saveQwenDiskIndex(indexPath, currIndex)
+		saveDiskIndex(indexPath, qwenIndexVersion, nil, currIndex)
 	}
 
 	seenPerOwner := map[string]map[[2]string]bool{}

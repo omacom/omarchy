@@ -116,11 +116,6 @@ packaged_core_path() {
     [[ -n $dir && :$PATH: == *":$dir:"* && -x $dir/${name}-core ]] && printf '%s' "$dir/${name}-core"
     return 0
   fi
-  if [[ -n ${OMARCHY_SYSTEM_BIN_DIR+x} ]]; then
-    dir=${OMARCHY_SYSTEM_BIN_DIR%/}
-    [[ -n $dir && :$system_secure_path: == *":$dir:"* && :$PATH: == *":$dir:"* && -x $dir/${name}-core ]] && printf '%s' "$dir/${name}-core"
-    return 0
-  fi
   local IFS=:
   for dir in $system_secure_path; do
     if [[ :$PATH: == *":$dir:"* && -x $dir/${name}-core ]]; then
@@ -131,7 +126,6 @@ packaged_core_path() {
 }
 
 built_cores=()
-built_core_revs=()
 fallback_cores=()
 for mod in "$target"/cmd/*/go.mod; do
   [[ -e $mod ]] || continue
@@ -141,16 +135,11 @@ for mod in "$target"/cmd/*/go.mod; do
     mkdir -p "$target/bin"
     staged_cores=$(mktemp -d "$target/bin/.omarchy-dev-link.XXXXXX")
   fi
-  pre_rev=""
-  if pre_candidate=$(git -C "$target" rev-parse "HEAD:cmd/$name" 2>/dev/null) &&
-    [[ -n $pre_candidate ]] &&
-    status_out=$(git -C "$target" status --porcelain --untracked-files=normal -- "cmd/$name" 2>/dev/null) &&
-    [[ -z $status_out ]]; then
-    pre_rev="$pre_candidate"
-  fi
-  if command -v go >/dev/null && (cd "$dir" && CGO_ENABLED=0 go build -trimpath -o "$staged_cores/${name}-core" .); then
+  # An inactive mise shim is on PATH, but `go` cannot run until a config selects
+  # a version. Probe in the module directory, where the build itself runs, so a
+  # project Go selected by the caller's cwd cannot hide an unusable shim here.
+  if command -v go >/dev/null && (cd "$dir" && go version >/dev/null 2>&1 && CGO_ENABLED=0 go build -trimpath -o "$staged_cores/${name}-core" .); then
     built_cores+=("$name")
-    built_core_revs+=("$pre_rev")
   else
     fallback=$(packaged_core_path "$name")
     if [[ -n $fallback ]]; then
@@ -163,23 +152,11 @@ for mod in "$target"/cmd/*/go.mod; do
   fi
 done
 
-for i in "${!built_cores[@]}"; do
-  name="${built_cores[$i]}"
-  pre_rev="${built_core_revs[$i]}"
-  core_hash=""
-  read -r core_hash _ < <(sha256sum "$staged_cores/${name}-core")
-  rm -f -- "$target/bin/.${name}-core.rev"
+for name in "${built_cores[@]}"; do
   mv -f -- "$staged_cores/${name}-core" "$target/bin/${name}-core"
-  post_rev=$(git -C "$target" rev-parse "HEAD:cmd/$name" 2>/dev/null || true)
-  if [[ -n $pre_rev && -n $core_hash && $post_rev == "$pre_rev" ]] &&
-    status_out=$(git -C "$target" status --porcelain --untracked-files=normal -- "cmd/$name" 2>/dev/null) &&
-    [[ -z $status_out ]]; then
-    printf '%s %s\n' "$post_rev" "$core_hash" >"$staged_cores/.${name}-core.rev"
-    mv -f -- "$staged_cores/.${name}-core.rev" "$target/bin/.${name}-core.rev"
-  fi
 done
 for name in "${fallback_cores[@]}"; do
-  rm -f -- "$target/bin/${name}-core" "$target/bin/.${name}-core.rev"
+  rm -f -- "$target/bin/${name}-core"
 done
 
 {

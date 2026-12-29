@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -722,6 +723,26 @@ func TestTransferValidationRejectsMalformedStreams(t *testing.T) {
 	}
 }
 
+// startSession runs cmd until the test ends. A process that has just started
+// shows an empty environment for a moment, so it waits for that to fill in.
+func startSession(t *testing.T, cmd *exec.Cmd) {
+	t.Helper()
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+	for range 1000 {
+		if env, _ := os.ReadFile(fmt.Sprintf("/proc/%d/environ", cmd.Process.Pid)); len(env) > 0 {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("the session's environment never showed up")
+}
+
 func TestTransferHomeInUseDetection(t *testing.T) {
 	home, _ := setupTestEnv(t)
 	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o700); err != nil {
@@ -734,13 +755,7 @@ func TestTransferHomeInUseDetection(t *testing.T) {
 	// Pinned primary session via OMARCHY_AGENT_CLAUDE_HOME=""
 	cmd := exec.Command("sleep", "30")
 	cmd.Env = append(os.Environ(), "OMARCHY_AGENT_CLAUDE_HOME=")
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-	}()
+	startSession(t, cmd)
 	if !transferHomeInUse("claude", primaryHome("claude")) {
 		t.Fatal("expected pinned primary session to be detected")
 	}
@@ -755,13 +770,7 @@ func TestTransferHomeInUseDetection(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd2 := exec.Command(relBin, "30")
-	if err := cmd2.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		_ = cmd2.Process.Kill()
-		_ = cmd2.Wait()
-	}()
+	startSession(t, cmd2)
 	if !transferHomeInUse("codex", primaryHome("codex")) {
 		t.Fatal("expected release binary codex-x86_64-release to be detected")
 	}
@@ -810,9 +819,9 @@ func TestRunStateAndRunTransferCLI(t *testing.T) {
 		t.Fatalf("RunState registry failed: code=%d out=%s err=%s", code, out, errOut)
 	}
 
-	code, caps, _ := capture(func() int { return RunTransfer([]string{"capabilities"}) }, "")
-	if code != 0 || !strings.Contains(caps, `"sourceNames":true`) {
-		t.Fatalf("RunTransfer capabilities failed: code=%d out=%s", code, caps)
+	code, capsOut, errOut := capture(func() int { return RunTransfer([]string{"capabilities"}) }, "")
+	if code != 0 || !strings.Contains(capsOut, `"sourceNames":true`) || !strings.Contains(capsOut, `"streamVersion":1`) {
+		t.Fatalf("RunTransfer capabilities failed: code=%d out=%s err=%s", code, capsOut, errOut)
 	}
 
 	code, exported, errOut := capture(func() int { return RunTransfer([]string{"export", "claude"}) }, "")
@@ -1395,140 +1404,6 @@ func TestAlertSettleErrorPropagatesAndFollowAccountErrorCaught(t *testing.T) {
 		t.Fatalf("expected alert evaluated after follow AccountError, got alert=%q", got.Alert)
 	}
 	_ = os.WriteFile(claudeAccountFile(primaryHome("claude")), origClaudeJSON, 0o600)
-}
-
-func TestFallbackPythonReceiverCompatibility(t *testing.T) {
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("python3 not available")
-	}
-	// Build a Go export bundle with claude, codex, and multi-issuer grok.
-	srcHome, _ := setupTestEnv(t)
-	seedClaude(t, filepath.Join(srcHome, ".claude"), "u-claude", "claude@example.com", "tok-c", "default_claude_max_20x")
-	seedCodex(t, filepath.Join(srcHome, ".codex"), "u-codex", "codex@example.com", "pro")
-	grokDir := filepath.Join(srcHome, ".grok")
-	if err := os.MkdirAll(grokDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	grokAuth := `{"https://z-first.x.ai::client":{"key":"kz","user_id":"u-grok-z","email":"z@example.com"},"https://a-second.x.ai::client":{"key":"ka","user_id":"u-grok-a","email":"a@example.com"}}`
-	if err := os.WriteFile(filepath.Join(grokDir, "auth.json"), []byte(grokAuth), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	payload, err := exportAccounts([]string{"claude", "codex", "grok"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	bundle, err := marshalCompact(map[string]any{
-		"version":  1,
-		"backend":  fallbackBackendPy,
-		"receiver": fallbackReceiverPy,
-		"accounts": payload,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// Execute receiverBootstrap in an isolated destination with no installed transfer binary.
-	dstHome, dstState := setupTestEnv(t)
-	stubBin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(stubBin, "omarchy-agent-usage-update"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	pyBin, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 not available")
-	}
-	cmd := exec.Command(pyBin, "-I", "-c", receiverBootstrap)
-	cmd.Stdin = bytes.NewReader(bundle)
-	cmd.Env = []string{
-		"HOME=" + dstHome,
-		"XDG_STATE_HOME=" + dstState,
-		"XDG_CONFIG_HOME=" + filepath.Join(filepath.Dir(dstHome), "config"),
-		"PATH=" + stubBin,
-	}
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("fallback Python receiver failed: %v\noutput:\n%s", err, string(out))
-	}
-	for _, want := range []string{"Claude: copied Main (claude@example.com)", "Codex: copied Main (codex@example.com)", "Grok: copied Main (z@example.com)"} {
-		if !strings.Contains(string(out), want) {
-			t.Fatalf("expected %q in fallback receiver output, got:\n%s", want, string(out))
-		}
-	}
-	dstGrokAuth, err := os.ReadFile(filepath.Join(dstHome, ".grok", "auth.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Index(string(dstGrokAuth), "z-first") >= strings.Index(string(dstGrokAuth), "a-second") {
-		t.Fatalf("fallback receiver did not preserve Grok issuer order: %s", dstGrokAuth)
-	}
-
-	// Verify fallback_backend.py settle() recovers an interrupted move seeded under
-	// dstHome/dstState and acquires & releases dstHome/.claude.json.lock (including stale lock takeover).
-	pending, err := beginLogin("claude", "Work", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	seedClaude(t, pending, "u-work", "work@example.com", "tok-work", "default_claude_max_5x")
-	if _, err := registerAccount("claude", "Work", pending); err != nil {
-		t.Fatal(err)
-	}
-	dstClaudeHome := filepath.Join(dstHome, ".claude")
-	dstAccountsRoot := filepath.Join(dstState, "omarchy", "agents", "accounts")
-	workHome := filepath.Join(dstAccountsRoot, "claude", "work")
-	workCredPath := filepath.Join(workHome, ".credentials.json")
-	workCred, err := os.ReadFile(workCredPath)
-	if err != nil {
-		t.Fatalf("expected work credentials under dstState: %v", err)
-	}
-	if got := identity("claude", dstClaudeHome); got.AccountID != "u-claude" {
-		t.Fatalf("expected primary under dstHome to start on u-claude, got %+v", got)
-	}
-	if reg := loadRegistry("claude"); reg.seatedID() != "main" {
-		t.Fatalf("expected registry under dstState to start seated on main, got %q", reg.seatedID())
-	}
-	// Simulate an interrupted move: work's credentials were copied to dstHome/.claude
-	// before ~/.claude.json, seated registry, and duplicate store copy were updated.
-	if err := os.WriteFile(filepath.Join(dstClaudeHome, ".credentials.json"), workCred, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	profileLock := filepath.Join(dstHome, ".claude.json.lock")
-	if err := os.Mkdir(profileLock, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	old := time.Now().Add(-2 * time.Minute)
-	if err := os.Chtimes(profileLock, old, old); err != nil {
-		t.Fatal(err)
-	}
-
-	pyCheck := `import sys, types
-m = types.ModuleType("fb")
-exec(compile(sys.stdin.read(), "<fb>", "exec"), m.__dict__)
-with m.Locked("claude") as reg:
-  m.settle("claude", reg)
-`
-	cmd2 := exec.Command("python3", "-I", "-c", pyCheck)
-	cmd2.Stdin = strings.NewReader(fallbackBackendPy)
-	cmd2.Env = []string{
-		"HOME=" + dstHome,
-		"XDG_STATE_HOME=" + dstState,
-		"PATH=" + stubBin + ":/usr/bin:/bin",
-	}
-	if out2, err := cmd2.CombinedOutput(); err != nil {
-		t.Fatalf("fallback_backend settle failed: %v\noutput:\n%s", err, string(out2))
-	}
-	if pathExists(profileLock) {
-		t.Fatal("fallback_backend settle did not take over and release stale ~/.claude.json.lock")
-	}
-	if got := identity("claude", dstClaudeHome); got.AccountID != "u-work" {
-		t.Fatalf("fallback_backend settle did not restore work profile under dstHome, got %+v", got)
-	}
-	if reg := loadRegistry("claude"); reg.seatedID() != "work" {
-		t.Fatalf("fallback_backend settle did not seat work, got %q", reg.seatedID())
-	}
-	if pathExists(workCredPath) {
-		t.Fatal("fallback_backend settle did not drop duplicate work credentials copy after recovery")
-	}
 }
 
 func TestPreservedRollbackBackupSurvivesSubsequentImport(t *testing.T) {

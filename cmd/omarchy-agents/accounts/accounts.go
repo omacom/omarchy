@@ -101,7 +101,8 @@ var slugNonAlnum = regexp.MustCompile(`[^a-z0-9]+`)
 
 // ------------------------------------------------------------------- paths
 
-func userHome() string {
+// UserHome returns $HOME or the OS user home directory.
+func UserHome() string {
 	if h := os.Getenv("HOME"); h != "" {
 		return h
 	}
@@ -109,9 +110,15 @@ func userHome() string {
 	return h
 }
 
+func userHome() string { return UserHome() }
+
+// StateHome returns $XDG_STATE_HOME or ~/.local/state.
+func StateHome() string {
+	return cmp.Or(os.Getenv("XDG_STATE_HOME"), filepath.Join(UserHome(), ".local", "state"))
+}
+
 func stateRoot() string {
-	base := cmp.Or(os.Getenv("XDG_STATE_HOME"), filepath.Join(userHome(), ".local", "state"))
-	return filepath.Join(base, "omarchy", "agents")
+	return filepath.Join(StateHome(), "omarchy", "agents")
 }
 
 func accountsRoot() string {
@@ -329,10 +336,16 @@ func processStart(pid int) string {
 	return fields[19]
 }
 
-// writeAtomicFile atomically writes data to path with mode 0600 using a temp file
-// in the same directory prefixed with tempPrefix.
-func writeAtomicFile(path, tempPrefix string, data []byte) error {
-	f, err := os.CreateTemp(filepath.Dir(path), tempPrefix+"*")
+// WriteAtomicFile atomically writes data to path via a sibling temp file,
+// creating parent directories with dirMode when dirMode != 0.
+func WriteAtomicFile(path, tempPrefix string, data []byte, dirMode, fileMode os.FileMode, syncFile bool) error {
+	dir := filepath.Dir(path)
+	if dirMode != 0 {
+		if err := os.MkdirAll(dir, dirMode); err != nil {
+			return err
+		}
+	}
+	f, err := os.CreateTemp(dir, tempPrefix+"*")
 	if err != nil {
 		return err
 	}
@@ -340,17 +353,24 @@ func writeAtomicFile(path, tempPrefix string, data []byte) error {
 	ok := false
 	defer func() {
 		if !ok {
-			os.Remove(tmp)
+			_ = os.Remove(tmp)
 		}
 	}()
-	if _, err := f.Write(data); err != nil {
-		f.Close()
+	if err := f.Chmod(fileMode); err != nil {
+		_ = f.Close()
 		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if syncFile {
+		if err := f.Sync(); err != nil {
+			_ = f.Close()
+			return err
+		}
 	}
 	if err := f.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp, 0o600); err != nil {
 		return err
 	}
 	if err := os.Rename(tmp, path); err != nil {
@@ -358,6 +378,10 @@ func writeAtomicFile(path, tempPrefix string, data []byte) error {
 	}
 	ok = true
 	return nil
+}
+
+func writeAtomicFile(path, tempPrefix string, data []byte) error {
+	return WriteAtomicFile(path, tempPrefix, data, 0, 0o600, false)
 }
 
 // writePrivate atomically writes data with mode 0600, following symlinks so a

@@ -138,6 +138,7 @@ mkdir "$tmp/clip-bin"
 cat >"$tmp/clip-bin/wl-copy" <<SH
 #!/bin/bash
 type=text/plain
+echo "\$*" >>"$tmp/clip-copies"
 if [[ \$1 == "--type" && -e $tmp/failed-restore ]]; then exit 1; fi
 while (( \$# > 0 )); do [[ \$1 == "--type" ]] && type=\$2; shift; done
 cat >"$tmp/clip"; echo "\$type" >"$tmp/clip-types"
@@ -163,6 +164,8 @@ printf 'image bytes' >"$tmp/clip"; echo image/png >"$tmp/clip-types"
 paste_dictation
 [[ $(<"$tmp/pasted") == "Dictated. " && $(<"$tmp/clip") == "image bytes" && $(<"$tmp/clip-types") == "image/png" ]] ||
   fail "pasted dictation gives back what was copied before" "$(<"$tmp/clip")"
+[[ $(<"$tmp/clip-copies") == $'--sensitive\n--type image/png' ]] ||
+  fail "pasted dictation stays out of the clipboard history" "$(<"$tmp/clip-copies")"
 touch "$tmp/failed-restore"
 paste_dictation || fail "a failed restore does not report a failed paste"
 rm "$tmp/failed-restore"
