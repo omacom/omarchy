@@ -358,7 +358,7 @@ assert try_local_reflex("open Blender", runner=fake_run, spawn=spawned.append, a
 assert try_local_reflex("open Signal", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) is None
 assert try_local_reflex("Hey Omarchy, open the browser!", runner=fake_run, spawn=spawned.append) == "Opening browser."
 assert spawned[-1] == ["omarchy-launch-browser"]
-assert try_local_reflex("Hey Omarchy, please open the browser!", runner=fake_run, spawn=spawned.append) == "Opening browser."
+assert try_local_reflex("Omi, please open the browser!", runner=fake_run, spawn=spawned.append) == "Opening browser."
 assert spawned[-1] == ["omarchy-launch-browser"]
 assert try_local_reflex("open github.com", runner=fake_run, spawn=spawned.append) == "Opening github.com."
 assert spawned[-1] == ["omarchy-launch-browser", "https://github.com"]
@@ -1137,6 +1137,26 @@ with patch("omarchy_voice.engine.is_session_locked", return_value=False), \
     assert str(exc) == "brain test"
   assert resolve.call_args.kwargs["allow_desktop_actions"] is False
 
+# --- English is heard without the voice server, unless one of the server's own voices speaks ---
+from omarchy_voice import hearing
+from omarchy_voice.engine import _session_voice
+for language, voice, shipped in (("en", "woman", True), ("en-GB", "man", True), ("en", "af_heart", False), ("da", "woman", False)):
+  with patch("omarchy_voice.engine.desktop_language", return_value=language), \
+       patch("omarchy_voice.engine._load_voice_config", return_value={}), \
+       patch("omarchy_voice.engine.speech.speaks", side_effect=lambda name, code: name in ("woman", "man") and code.startswith("en")), \
+       patch("omarchy_voice.engine.hearing.available", return_value=True), \
+       patch("omarchy_voice.engine.discover_voice_model", return_value=None) as discover:
+    assert (_session_voice(voice)[1] is hearing.ENDPOINT) is shipped, (language, voice)
+    assert discover.called is not shipped
+
+# Omi waits for the rest of a sentence that can't end there, and hears each silence out only once.
+ear = hearing.Hearing()
+with patch.object(ear, "transcribe", side_effect=("Open the.", "Open the browser.", "Red, green, and", "Lock it,")) as heard:
+  for complete in (False, True, False, False):
+    assert ear.turn_complete(b"") is complete and ear.turn_complete(b"") is complete
+    ear._complete = None  # as when speech goes on
+  assert heard.call_count == 4
+
 # --- Concurrent background LLM task while user keeps issuing local commands ---
 class ConcurrentBrain:
   name = "router:test->local:qwen4+agent:codex"
@@ -1196,7 +1216,7 @@ assert "Background analysis finished." in bg_cli.synthesized
 # Local reply happened BEFORE the background task even finished!
 assert bg_cli.synthesized.index("Switched to workspace 3.") < bg_cli.synthesized.index("Background analysis finished.")
 
-# --- AudioDucker: ducks music streams, skips DSP filter & Omavoice, restores exact volume ---
+# --- AudioDucker: ducks music streams, skips DSP filter & Omi, but not Chromium, restores exact volume ---
 sample_si = """Sink Input #43
 \tMute: no
 \tVolume: front-left: 65536 / 100% / 0.00 dB,   front-right: 65536 / 100% / 0.00 dB
@@ -1209,10 +1229,11 @@ Sink Input #999
 Sink Input #1001
 \tMute: no
 \tVolume: front-left: 65536 / 100% / 0.00 dB
-\t\tapplication.name = "Omavoice"
+\t\tapplication.name = "Omi"
 """
+sample_si += sample_si[sample_si.index("Sink Input #999"):sample_si.index("Sink Input #1001")].replace("999", "1002").replace("PipeWire ALSA [cliamp]", "Chromium")
 parsed_si = parse_sink_inputs(sample_si)
-assert len(parsed_si) == 3 and parsed_si[1]["volume_pct"] == 100 and parsed_si[1]["volumes"] == [100, 80]
+assert len(parsed_si) == 4 and parsed_si[1]["volume_pct"] == 100 and parsed_si[1]["volumes"] == [100, 80]
 duck_cmds = []
 def fake_pactl(cmd):
   duck_cmds.append(cmd)
@@ -1220,8 +1241,8 @@ def fake_pactl(cmd):
     return subprocess.CompletedProcess(cmd, 0, stdout=sample_si, stderr="")
   return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 ducker = AudioDucker(state_dir=tmp / "duck", duck_pct=12, runner=fake_pactl, watch_new=False)
-assert ducker.start() == 1
-assert ["pactl", "set-sink-input-volume", "999", "12%"] in duck_cmds
+assert ducker.start() == 2
+assert all(["pactl", "set-sink-input-volume", one, "12%"] in duck_cmds for one in ("999", "1002"))
 assert not any(len(c) > 2 and c[2] in ("43", "1001") for c in duck_cmds)
 ducker.stop()
 assert ["pactl", "set-sink-input-volume", "999", "100%", "80%"] in duck_cmds
@@ -1437,6 +1458,9 @@ assert _is_ack_loop("Open browser", "Standing by.", 1.0) is False
 assert _is_session_stop_phrase("Stop.") is True
 assert _is_session_stop_phrase("Okay, stop listening!") is True
 assert _is_session_stop_phrase("Please goodbye") is True
+assert _is_session_stop_phrase("Omi, stop.") is True
+from omarchy_voice.engine import _VOICE_SWITCH_RE
+assert _VOICE_SWITCH_RE.match("Omi, use a man voice.")
 assert _is_session_stop_phrase("Stop the music") is False
 assert _is_session_stop_phrase("Stop Spotify") is False
 assert _is_session_stop_phrase("Never stop learning") is False
@@ -2115,6 +2139,8 @@ try:
     "claude": [
       {"type": "stream_event", "event": {"content_block": {"type": "tool_use"}}},
       {"type": "stream_event", "event": {"delta": {"type": "text_delta", "text": "Claude says hello."}}},
+      {"type": "stream_event", "event": {"type": "content_block_stop"}},
+      {"type": "stream_event", "event": {"delta": {"type": "text_delta", "text": "Done."}}},
       {"type": "result", "result": "Claude says hello.", "is_error": False},
     ],
     "agy": [
@@ -2123,7 +2149,7 @@ try:
       {"event": "result", "result": {"status": "SUCCESS", "response": "Gemini says hello."}},
     ],
   }
-  cli_replies = {"claude": "Claude says hello.", "agy": "Gemini says hello."}
+  cli_replies = {"claude": "Claude says hello.\n\nDone.", "agy": "Gemini says hello."}
   for cli, events in cli_events.items():
     record = tmp / f"{cli}-stdin.txt"
     stub = agent_bin / cli
@@ -2952,7 +2978,7 @@ if "$ROOT/bin/omarchy-voice" language xx; then
   fail "Voice accepted an unknown language"
 fi
 "$ROOT/bin/omarchy-voice" language auto
-pass "Omavoice follows the desktop language with an English fallback and saves an explicit override"
+pass "Omi follows the desktop language with an English fallback and saves an explicit override"
 
 [[ $("$ROOT/bin/omarchy-voice" brain) == default ]] || fail "Voice does not follow the default agent"
 "$ROOT/bin/omarchy-voice" brain agent claude haiku

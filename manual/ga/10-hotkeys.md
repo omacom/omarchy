@@ -1,40 +1,40 @@
 # Aicearraí
 
-Is é seo an tagairt do gach aicearra a shocraíonn Omarchy. Ní gá duit é a fhoghlaim de ghlanmheabhair: taispeánann `Super + K` na príomhaicearraí go léir ar an scáileán (`Super + Alt + K` do na cinn Tmux agus `Super + Ctrl + K` do na cinn Herdr). Má tá tú díreach ag tosú, léigh [fuinneoga & spásanna oibre](08-navigation.md) ar dtús.
+Is é seo an tagairt do gach aicearra a shocraíonn Omarchy. Ní gá duit é a fhoghlaim de ghlanmheabhair: taispeánann `Super + K` na príomhaicearraí go léir ar an scáileán (`Super + Alt + K` do chinn Tmux agus `Super + Ctrl + K` do chinn Herdr). Má tá tú díreach ag tosú, léigh [fuinneoga & spásanna oibre](08-navigation.md) ar dtús.
 
 Is í Super an eochair Windows ar mhéarchlár PC agus Command ar cheann Mac.
 
-## Conas a leagtar amach na haicearraí
+## Conas a leagtar amach aicearraí
 
-Suíonn gach aicearra ar phlána, socraithe ag a mhodhnóirí, agus tá post amháin ag gach plána. Sin a choinníonn na haicearraí ó bheith ag meascadh le chéile, agus ciallaíonn sé gur féidir leat buille faoi thuairim a thabhairt de ghnáth faoi cá gcónaíonn rud éigin.
+Suíonn gach aicearra ar phlána, arna shocrú ag a modhnóirí, agus tá post amháin ag gach plána. Sin a choinníonn na haicearraí ó bheith ina gcíor thuathail, agus ciallaíonn sé gur féidir leat buille faoi thuairim a thabhairt de ghnáth cá bhfuil rud éigin ina chónaí.
 
 | Plána | Cad a chónaíonn ann | Samplaí |
 | --- | --- | --- |
-| `Super + key` | An córas: fuinneoga, spásanna oibre, leaganacha amach, agus croí-roghchláir | `Super + Space` roghchlár Omarchy, `Super + W` dún fuinneog, `Super + F` lánscáileán |
+| `Super + key` | An córas: fuinneoga, spásanna oibre, leagan amach, agus croí-roghchláir | `Super + Space` roghchlár Omarchy, `Super + W` dún fuinneog, `Super + F` lánscáileán |
 | `Super + Shift + key` | Aipeanna | `Super + Shift + B` brabhsálaí, `Super + Shift + E` ríomhphost, `Super + Shift + N` eagarthóir |
 | `Super + Ctrl + key` | Painéil agus roghchláir chórais | `Super + Ctrl + A` fuaim, `Super + Ctrl + N` líonra, `Super + Ctrl + C` roghchlár gabhála |
-| `Super + Ctrl + Alt + key` | Gníomhartha tapa agus fógraí | `Super + Ctrl + Alt + T` taispeáin an t-am, `Super + Ctrl + Alt + B` ceallra, `Super + Ctrl + Alt + C` seat scáileáin |
+| `Super + Ctrl + Alt + key` | Gníomhartha gasta agus fógraí | `Super + Ctrl + Alt + T` taispeáin am, `Super + Ctrl + Alt + B` ceallra, `Super + Ctrl + Alt + C` seat scáileáin |
 
-Má chuireann tú `Alt` le haicearra, tugann sé leagan malartach den rud céanna duit, ní rud éigin nach bhfuil gaol ar bith aige leis:
+Má chuireann tú `Alt` le haicearra, faigheann tú leagan malartach den rud céanna, ní rud neamhghaolmhar riamh:
 
-- `Super + Shift + B` osclaíonn sé an brabhsálaí; `Super + Shift + Alt + B` osclaíonn sé fuinneog phríobháideach
-- `Super + Shift + E` osclaíonn sé ríomhphost; `Super + Shift + Alt + E` tosaíonn sé ceann nua
-- `Super + F` téann sé go lánscáileán; `Super + Alt + F` téann sé go lánleithead
-- `Super + Ctrl + C` osclaíonn sé an roghchlár gabhála; `Super + Ctrl + Alt + C` scipeálann sé an roghchlár agus tógann sé seat scáileáin
+- Osclaíonn `Super + Shift + B` an brabhsálaí; osclaíonn `Super + Shift + Alt + B` fuinneog phríobháideach
+- Osclaíonn `Super + Shift + E` ríomhphost; tosaíonn `Super + Shift + Alt + E` ceann nua
+- Téann `Super + F` go lánscáileán; téann `Super + Alt + F` go lánleithead
+- Osclaíonn `Super + Ctrl + C` an roghchlár gabhála; scipeálann `Super + Ctrl + Alt + C` an roghchlár agus tógann sé seat scáileáin
 
-Nuair a chuireann tú aicearra leis:
+Agus aicearra á chur leis:
 
-1. Roghnaigh an plána óna ndéanann sé, ansin roghnaigh an eochair.
-2. Ná bog aicearra atá ann cheana chun spás a dhéanamh. Faigh eochair shaor ar an bplána ceart.
+1. Roghnaigh an plána ón méid a dhéanann sé, ansin roghnaigh an eochair.
+2. Ná bog aicearra atá ann cheana chun spás a dhéanamh. Faigh eochair shaor ar an plána ceart.
 3. Ná húsáid `Alt` ach le haghaidh leagan malartach den aicearra gan é.
 
-Briseann cúpla aicearra na rialacha seo mar go bhfuil siad áisiúil. Bogann nó aisiompaíonn `Shift` le saighead nó `Tab` in ionad aip a oscailt, agus oibríonn `Print`, na heochracha meán, `Alt + Tab`, agus `Ctrl + Alt + Del` mar a oibríonn siad i ngach áit eile. Is eisceachtaí iad, ní patrúin le cóipeáil.
+Briseann cúpla aicearra na rialacha seo mar go bhfuil siad áisiúil. Bogann nó aisiompaíonn `Shift` le saighead nó le `Tab` in ionad aip a oscailt, agus oibríonn `Print`, na heochracha meán, `Alt + Tab`, agus `Ctrl + Alt + Del` mar a oibríonn siad i ngach áit eile. Is eisceachtaí iad, ní patrúin le cóipeáil.
 
 Mura n-oireann réamhshocrú duit (abair gur mhaith leat `Super + Shift + S` le haghaidh seatanna scáileáin mar atá ar Windows), athcheangail é faoi _Setup > Keyboard > Keybindings_ sa roghchlár Omarchy.
 
 ## Nascleanúint
 
-Féach [fuinneoga & spásanna oibre](08-navigation.md) le haghaidh treoir tríothu seo.
+Féach [fuinneoga & spásanna oibre](08-navigation.md) le haghaidh siúlóid trí na cinn seo.
 
 ### Roghchláir agus cabhair
 
@@ -42,13 +42,13 @@ Féach [fuinneoga & spásanna oibre](08-navigation.md) le haghaidh treoir tríot
 | --- | --- |
 | `Super + Space` | Roghchlár Omarchy (aipeanna agus gach rud eile) |
 | `Super + Alt + Space` | Greille aipeanna |
-| `Super + D` | Tosaigh nó stop ag caint le Omavoice (abair "stop" le críochnú) |
+| `Super + D` | Tosaigh nó stop ag caint le Omi (abair "stop" chun críochnú) |
 | `Super + Escape` | Roghchlár an chórais (cuir ar fionraí, atosú, srl) |
 | `Super + Ctrl + L` | Glasáil an ríomhaire |
-| `Super + K` | Taispeáin na haicearraí go léir |
+| `Super + K` | Taispeáin gach aicearra |
 | `Super + Alt + K` | Taispeáin aicearraí tmux |
 | `Super + Ctrl + K` | Taispeáin aicearraí herdr |
-| `Super + I` | Athraigh teanga ionchuir (le níos mó ná leagan amach amháin nó modh ionchuir amháin) |
+| `Super + I` | Athraigh teanga ionchuir (le níos mó ná leagan amach nó modh ionchuir amháin) |
 | `Super + Shift + I` | Athraigh teanga ionchuir ar ais |
 
 ### Fuinneoga agus fócas
@@ -56,86 +56,86 @@ Féach [fuinneoga & spásanna oibre](08-navigation.md) le haghaidh treoir tríot
 | Aicearra | Feidhm |
 | --- | --- |
 | `Super + W` or `Super + Q` | Dún fuinneog |
-| `Ctrl + Alt + Del` | Dún na fuinneoga go léir |
-| `Super + M` | Laghdaigh fuinneog chuig an doc |
+| `Ctrl + Alt + Del` | Dún gach fuinneog |
+| `Super + M` | Íoslaghdaigh fuinneog chuig an doc |
 | `Super + T` | Scoránaigh fuinneog idir tíliú/ar snámh |
-| `Super + J` | Scoránaigh suíomh na fuinneoige (cothrománach/ingearach) |
-| `Super + O` | Scoránaigh fuinneog a phreabadh isteach i sticky'n'floating |
+| `Super + J` | Scoránaigh suíomh fuinneoge (cothrománach/ingearach) |
+| `Super + O` | Scoránaigh fuinneog a phreabadh isteach i mód greamaitheach ar snámh |
 | `Super + F` | Téigh go lánscáileán |
 | `Super + Alt + F` | Téigh go lánleithead |
 | `Super + Ctrl + F` | Téigh go lánscáileán taobh istigh den fhuinneog |
 | `Super + Arrow` | Bog fócas chuig fuinneog i dtreo na saighde, ag trasnú chuig an monatóir ar an taobh sin ag imeall an scáileáin |
-| `Super + Shift + Arrow` | Babhtáil fuinneog le ceann eile i dtreo na saighde, lena n-áirítear ceann ar an monatóir ar an taobh sin |
+| `Super + Shift + Arrow` | Malartaigh fuinneog le ceann eile i dtreo na saighde, ceann ar an monatóir ar an taobh sin san áireamh |
 | `Super + Left Mouse` | Tarraing fuinneog timpeall |
 | `Super + Right Mouse` | Athmhéadaigh fuinneog |
-| `Alt + Tab` | Timthriallaigh ar aghaidh trí fhuinneoga ar an spás oibre gníomhach |
-| `Alt + Shift + Tab` | Timthriallaigh ar gcúl trí fhuinneoga ar an spás oibre gníomhach |
+| `Alt + Tab` | Rothaigh ar aghaidh trí fhuinneoga ar an spás oibre gníomhach |
+| `Alt + Shift + Tab` | Rothaigh ar gcúl trí fhuinneoga ar an spás oibre gníomhach |
 
-### Leaganacha amach
+### Leagan amach
 
 | Aicearra | Feidhm |
 | --- | --- |
-| `Super + L` | Timthriallaigh trí na leaganacha amach dwindle, ar snámh, agus scrollaithe |
-| `Super + Alt + L` | Timthriallaigh trí na leaganacha amach ar gcúl |
+| `Super + L` | Rothaigh trí na leagan amach dwindle, ar snámh, agus scrollaithe |
+| `Super + Alt + L` | Rothaigh trí na leagan amach droim ar ais |
 
 ### Spásanna oibre
 
 | Aicearra | Feidhm |
 | --- | --- |
-| `Super + 1…9/0` | Léim chuig spás oibre ar leith (is é 0 ná 10) ar an monatóir atá faoi fhócas |
-| `Super + Tab` | Léim chuig an gcéad spás oibre eile ar an monatóir atá faoi fhócas |
-| `Super + Shift + Tab` | Léim chuig an spás oibre roimhe ar an monatóir atá faoi fhócas |
-| `Super + Ctrl + Tab` | Léim chuig an spás oibre a bhí ann roimhe ar an monatóir atá faoi fhócas |
-| `Super + Shift + 1…9/0` | Bog fuinneog chuig spás oibre ar an monatóir atá faoi fhócas |
-| `Super + Shift + Alt + 1…9/0` | Bog fuinneog chuig spás oibre ar an monatóir atá faoi fhócas gan leanúint leis |
-| `Super + Scroll Wheel` | Scrollaigh trí spásanna oibre ar an monatóir atá faoi fhócas |
+| `Super + 1…9/0` | Léim chuig spás oibre ar leith (is é 0 ná 10) ar an monatóir a bhfuil fócas air |
+| `Super + Tab` | Léim chuig an gcéad spás oibre eile ar an monatóir a bhfuil fócas air |
+| `Super + Shift + Tab` | Léim chuig an spás oibre roimhe ar an monatóir a bhfuil fócas air |
+| `Super + Ctrl + Tab` | Léim chuig an spás oibre a bhí ann roimhe ar an monatóir a bhfuil fócas air |
+| `Super + Shift + 1…9/0` | Bog fuinneog chuig spás oibre ar an monatóir a bhfuil fócas air |
+| `Super + Shift + Alt + 1…9/0` | Bog fuinneog chuig spás oibre ar an monatóir a bhfuil fócas air gan leanúint |
+| `Super + Scroll Wheel` | Scrollaigh trí spásanna oibre ar an monatóir a bhfuil fócas air |
 | `Super + S` | Scoránaigh an scratchpad iomlán |
 | `Super + Alt + S` | Bog fuinneog chuig an scratchpad iomlán |
 | `Super + U` | Taispeáin nó folaigh spás oibre na ngníomhairí, áit a n-oibríonn gníomhairí as do bhealach |
-| `Super + the key above Tab` (grave ar leaganacha amach US) | Scoránaigh consól Quake |
-| `Super + Shift + the key above Tab` (grave ar leaganacha amach US) | Bog fuinneog chuig consól Quake |
+| `Super + the key above Tab` (grave on US layouts) | Scoránaigh consól Quake |
+| `Super + Shift + the key above Tab` (grave on US layouts) | Bog fuinneog chuig consól Quake |
 
-Ar touchpad, aistríonn svaidhpeanna trí mhéar agus ceithre mhéar spásanna oibre, bogann siad fuinneoga, agus osclaíonn siad an roghchlár agus consól Quake; féach [méarchlár, luch, agus trackpad](35-keyboard-mouse-trackpad.md) le haghaidh na ngothaí.
+Ar thaibhléad tadhaill, aistríonn svaidhpeanna trí mhéar agus ceithre mhéar spásanna oibre, bogann siad fuinneoga, agus osclaíonn siad an roghchlár agus consól Quake; féach [méarchlár, luch, agus taibhléad tadhaill](35-keyboard-mouse-trackpad.md) le haghaidh na ngothaí.
 
-### Monatóirí agus súmáil
+### Monatóirí agus zúmáil
 
 | Aicearra | Feidhm |
 | --- | --- |
 | `Super + Shift + Ctrl + Arrows` | Bog fuinneog chuig an monatóir sa treo sin |
 | `Super + Shift + Alt + Arrows` | Bog spás oibre chuig an monatóir sa treo sin |
-| `Ctrl + Alt + Tab`| Timthriallaigh fócas ar aghaidh trí mhonatóirí |
-| `Ctrl + Alt + Shift + Tab`| Timthriallaigh fócas ar gcúl trí mhonatóirí |
+| `Ctrl + Alt + Tab`| Rothaigh fócas ar aghaidh trí mhonatóirí |
+| `Ctrl + Alt + Shift + Tab`| Rothaigh fócas ar gcúl trí mhonatóirí |
 | `Super + /` | Céim ar aghaidh trí roghanna scálaithe monatóra |
 | `Super + Alt + /` | Céim ar gcúl trí roghanna scálaithe monatóra |
-| `Super + Ctrl + Z` | Súmáil isteach ar an scáileán (arís le haghaidh tuilleadh súmála) |
-| `Super + Ctrl + Alt + Z` | Súmáil amach go hiomlán ón scáileán |
+| `Super + Ctrl + Z` | Zúmáil isteach ar an scáileán (arís le haghaidh tuilleadh zúmála) |
+| `Super + Ctrl + Alt + Z` | Zúmáil amach go hiomlán ón scáileán |
 
 ### Fuinneoga a athmhéadú
 
 | Aicearra | Feidhm |
 | --- | --- |
 | `Super + Minus` | Leathnaigh fuinneog ar chlé |
-| `Super + Equal` | Crap fuinneog ar chlé |
-| `Super + Shift + Minus` | Crap fuinneog suas |
+| `Super + Equal` | Laghdaigh fuinneog ar chlé |
+| `Super + Shift + Minus` | Laghdaigh fuinneog suas |
 | `Super + Shift + Equal` | Leathnaigh fuinneog síos |
 | `Super + Alt + Minus/Equal` | An t-athmhéadú céanna i gcéimeanna níos lú |
 | `Super + Ctrl + Minus/Equal` | An t-athmhéadú céanna i gcéimeanna níos mó |
-| `Super + Alt + Home` | Sábháil leithead na fuinneoige |
-| `Super + Home` | Cuir ar ais leithead sábháilte na fuinneoige |
+| `Super + Alt + Home` | Sábháil leithead fuinneoge |
+| `Super + Home` | Athchóirigh leithead fuinneoge sábháilte |
 
-Úsáideann athmhéadú an dá eochair ar dheis 0, cibé rud a phriontálann do mhéarchlár orthu: `-` agus `=` ar mhéarchláir US, `+` agus `´` ar Dhanmhairgis agus Sualainnis, `+` agus `\` ar Ioruais, `ß` agus `´` ar Ghearmáinis, `'` agus `¡` ar Spáinnis, agus `-` agus `^` ar Sheapáinis (JIS). Liostálann `Super + K` iad mar a phriontálann do mhéarchlár iad. Ar JIS, is é `Super + ^` ná `Super + Equal`, agus is é `Super + Shift + -` (a chlóscríobhann `=`) ná `Super + Shift + Minus`. Úsáideann scálú monatóra agus an bainisteoir pasfhocal `/`; ar leaganacha amach a chlóscríobhann `/` le Shift amháin, mar a dhéanann an chuid is mó de na cinn Eorpacha, úsáideann siad an eochair ar chlé de Shift deas ina ionad (`-` ar Dhanmhairgis agus Gearmáinis).
+Úsáideann athmhéadú an dá eochair ar dheis ó 0, pé rud a phriontálann do mhéarchlár orthu: `-` agus `=` ar mhéarchláir US, `+` agus `´` ar an Danmhairgis agus ar an tSualainnis, `+` agus `\` ar an Ioruais, `ß` agus `´` ar an nGearmáinis, `'` agus `¡` ar an Spáinnis, agus `-` agus `^` ar an tSeapáinis (JIS). Liostaíonn `Super + K` iad mar a phriontálann do mhéarchlár iad. Ar JIS, is é `Super + ^` ná `Super + Equal`, agus is é `Super + Shift + -` (a chlóscríobhann `=`) ná `Super + Shift + Minus`. Úsáideann scálú monatóra agus an bainisteoir pasfhocal `/`; ar leagan amach nach gclóscríobhann `/` ach le Shift, mar a dhéanann an chuid is mó de na cinn Eorpacha, úsáideann siad an eochair ar chlé ó Shift deas ina ionad (`-` ar an Danmhairgis agus ar an nGearmáinis).
 
 ### Grúpaí fuinneog
 
 | Aicearra | Feidhm |
 | --- | --- |
 | `Super + G` | Scoránaigh grúpáil fuinneog |
-| `Super + Alt + G` | Bog fuinneog amach as an ngrúpáil |
-| `Super + Alt + Tab` | Timthriallaigh idir fuinneoga sa ghrúpáil |
-| `Super + Alt + Shift + Tab` | Timthriallaigh ar gcúl idir fuinneoga sa ghrúpáil |
-| `Super + Alt + Scroll Wheel` | Timthriallaigh idir fuinneoga sa ghrúpáil |
+| `Super + Alt + G` | Bog fuinneog amach as grúpáil |
+| `Super + Alt + Tab` | Rothaigh idir fuinneoga sa ghrúpáil |
+| `Super + Alt + Shift + Tab` | Rothaigh ar gcúl idir fuinneoga sa ghrúpáil |
+| `Super + Alt + Scroll Wheel` | Rothaigh idir fuinneoga sa ghrúpáil |
 | `Super + Alt + 1/2/3/4/5` | Léim chuig fuinneog ar leith sa ghrúpáil |
-| `Super + Alt + Arrow` | Bog fuinneog isteach sa ghrúpáil i dtreo na saighde, lena n-áirítear ceann ar an monatóir ar an taobh sin |
+| `Super + Alt + Arrow` | Bog fuinneog isteach sa ghrúpáil i dtreo na saighde, ceann ar an monatóir ar an taobh sin san áireamh |
 | `Super + Ctrl + Left/Right` | Bog idir fuinneoga taobh istigh de ghrúpa tílithe |
 
 ## Rialuithe córais
@@ -150,51 +150,51 @@ Ar touchpad, aistríonn svaidhpeanna trí mhéar agus ceithre mhéar spásanna o
 | `Super + Ctrl + X`           | Painéal gníomhairí    |
 | `Super + Ctrl + Alt + D`           | Painéal féilire    |
 | `Super + Ctrl + Alt + E`           | Painéal clog domhanda    |
-| `Super + Ctrl + 1-9`           | Scoránaigh painéal an bharra de réir suímh    |
+| `Super + Ctrl + 1-9`           | Scoránaigh painéal barra de réir suímh    |
 | `Super + Ctrl + S` | Roghchlár comhroinnte (trí LocalSend) |
 | `Super + Ctrl + C` | Roghchlár gabhála (seat scáileáin, taifeadadh, roghnóir datha) |
-| `Super + Ctrl + O` | Roghchlár scoránach |
+| `Super + Ctrl + O` | Scoránaigh roghchlár |
 | `Super + Ctrl + H` | Roghchlár crua-earraí |
 | `Super + Ctrl + E` | Roghnóir emoji |
 | `Super + Ctrl + .` | Traschódáil meán |
 | `Super + Shift + Ctrl + A` | Tosaigh do ghníomhaire réamhshocraithe |
-| `Power` eochair | Roghchlár an chórais |
-| `Super + Shift + Copilot` eochair | Roghchlár Omarchy |
+| `Power` key | Roghchlár an chórais |
+| `Super + Shift + Copilot` key | Roghchlár Omarchy |
 
 ## Coigeartuithe
 
 | Aicearra                  | Feidhm              |
 | ----------------------- | --------------------- |
-| `Shift + Brightness Up` | Uasghile an scáileáin |
-| `Shift + Brightness Down` | Íosghile an scáileáin |
-| `Alt + Brightness Up/Down` | Athruithe beachta 1% ar ghile |
-| `Alt + Volume Up/Down` | Athruithe beachta 1% ar thoirt |
-| `Keyboard Brightness Up/Down` | Soilsiú cúil an mhéarchláir níos gile/níos doiléire |
-| `Keyboard Backlight` | Timthriallaigh leibhéil soilsiú cúil an mhéarchláir |
-| `Ctrl + Brightness Up/Down` | Soilsiú cúil an mhéarchláir níos gile/níos doiléire, ar mhéarchláir gan a n-eochracha féin |
+| `Shift + Brightness Up` | Uasghile scáileáin |
+| `Shift + Brightness Down` | Íosghile scáileáin |
+| `Alt + Brightness Up/Down` | Athruithe beachta gile 1% |
+| `Alt + Volume Up/Down` | Athruithe beachta toirte 1% |
+| `Keyboard Brightness Up/Down` | Soilsiú cúil méarchláir níos gile/níos doiléire |
+| `Keyboard Backlight` | Rothaigh leibhéil soilsiú cúil an mhéarchláir |
+| `Ctrl + Brightness Up/Down` | Soilsiú cúil méarchláir níos gile/níos doiléire, ar mhéarchláir gan a n-eochracha féin |
 | `Mic Mute` | Balbhaigh an micreafón |
 | `Shift + Mute` | Athraigh aschur fuaime |
-| `Touchpad Toggle` | Cas an touchpad air nó as |
-| `Display` eochair | Timthriallaigh leagan amach an spáis oibre |
+| `Touchpad Toggle` | Cas an taibhléad tadhaill air nó as |
+| `Display` key | Rothaigh leagan amach an spáis oibre |
 | `Alt + Play` | An chéad traic eile |
-| `Alt + Shift + Play` | An traic roimhe |
+| `Alt + Shift + Play` | Traic roimhe |
 
 ## Aipeanna a sheoladh
 
 | Aicearra                  | Feidhm              |
 | ----------------------- | --------------------- |
-| `Super + Return`           | Teirminéal    |
-| `Super + Alt + Return` | Teirminéal Tmux |
+| `Super + Return`           | Críochfort    |
+| `Super + Alt + Return` | Críochfort Tmux |
 | `Super + Ctrl + Return` | Herdr (bainisteoir gníomhairí) |
 | `Super + Shift + Return` or `Super + Shift + B`  | Brabhsálaí    |
 | `Super + Shift + Alt + B`           | Brabhsálaí (príobháideach/incognito)    |
 | `Super + Shift + F`           | Bainisteoir comhad    |
-| `Super + Shift + Alt + F`           | Bainisteoir comhad i cwd an teirminéil    |
+| `Super + Shift + Alt + F`           | Bainisteoir comhad i cwd an chríochfoirt    |
 | `Super + Shift + M`           | Ceol (Spotify)    |
 | `Super + Shift + Alt + M`           | Ceol (cliamp)    |
 | `Super + Shift + /`           | Bainisteoir pasfhocal (1password)    |
-| `Super + Shift + Q` or `Calculator` eochair  | Áireamhán (Omacalc)    |
-| `Super + Shift + D`           | Docker (lazydocker, nuair a bheidh sé suiteáilte)    |
+| `Super + Shift + Q` or `Calculator` key  | Áireamhán (Omacalc)    |
+| `Super + Shift + D`           | Docker (lazydocker, nuair atá sé suiteáilte)    |
 | `Super + Shift + T`           | Gníomhaíocht (btop)    |
 | `Super + Shift + N`           | Eagarthóir (Plain, nó do réamhshocrú roghnaithe)  |
 | `Super + Shift + C`           | Féilire ([HEY](https://hey.com/))  |
@@ -215,7 +215,7 @@ Ar touchpad, aistríonn svaidhpeanna trí mhéar agus ceithre mhéar spásanna o
 
 Athraigh nó cuir aicearraí leis faoi _Setup > Keyboard > Keybindings_.
 
-Ar eagrán na Síne, téann na haicearraí do sheirbhísí nach n-oibríonn ar mhórthír na Síne chuig a gcomhghleacaithe áitiúla: osclaíonn `Super + Shift + A` DeepSeek, `Super + Shift + Alt + A` Qwen, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amap, agus `Super + Shift + X` Weibo. Fágtar na haicearraí Spotify, Signal, HEY, WhatsApp, Google Messages, agus Google Photos gan cheangal ansin.
+Ar eagrán na Síne, téann na haicearraí do sheirbhísí nach n-oibríonn i mórthír na Síne chuig a gcomhghleacaithe áitiúla: osclaíonn `Super + Shift + A` DeepSeek, `Super + Shift + Alt + A` Qwen, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amap, agus `Super + Shift + X` Weibo. Fágtar na haicearraí Spotify, Signal, HEY, WhatsApp, Google Messages, agus Google Photos gan cheangal ansin.
 
 ## Gearrthaisce uilíoch
 
@@ -223,11 +223,11 @@ Ar eagrán na Síne, téann na haicearraí do sheirbhísí nach n-oibríonn ar m
 | ----------------------- | --------------------- |
 | `Super + A`           | Roghnaigh gach rud in aipeanna a thacaíonn le `Ctrl + A`    |
 | `Super + C`           | Cóipeáil    |
-| `Super + X`           | Gearr (ní sa teirminéal)    |
+| `Super + X`           | Gearr (ní sa chríochfort)    |
 | `Super + V`           | Greamaigh    |
 | `Super + Ctrl + V`           | Bainisteoir gearrthaisce    |
 
-Oibríonn siad seo i ngach áit, an teirminéal san áireamh. Féach [gearrthaisce](11-unified-clipboard-history.md).
+Oibríonn siad seo i ngach áit, an críochfort san áireamh. Féach [gearrthaisce](11-unified-clipboard-history.md).
 
 ## Gabháil
 
@@ -236,30 +236,30 @@ Oibríonn siad seo i ngach áit, an teirminéal san áireamh. Féach [gearrthais
 | `Print Screen`            | Seat scáileáin                      |
 | `Super + Ctrl + Alt + C`            | Seat scáileáin (an seat céanna, do mhéarchláir gan eochair Print Screen) |
 | `Super + Ctrl + C` | Roghchlár gabhála |
-| `Alt + Print Screen`            | Taifeadadh scáileáin                     |
-| `Super + Shift + Ctrl + Alt + C` | Taifeadadh scáileáin gan fuaim, ag scipeáil an roghchláir (buail arís é le stopadh) |
+| `Alt + Print Screen`            | Taifead scáileáin                     |
+| `Super + Shift + Ctrl + Alt + C` | Taifead scáileáin gan fuaim, ag scipeáil an roghchláir (buail arís chun stopadh) |
 | `Super + Print Screen` | Roghnóir datha |
 | `Super + Ctrl + Print Screen` | Eastóscadh téacs chuig an ngearrthaisce |
-| `Super + Alt + [` | Déan forleagan an cheamara gréasáin níos lú agus tú ag taifeadadh |
-| `Super + Alt + ]` | Déan forleagan an cheamara gréasáin níos mó agus tú ag taifeadadh |
-| `Alt + Shift + L` | Cóipeáil an URL reatha ón webapp nó ón mbrabhsálaí |
+| `Super + Alt + [` | Déan forleagan ceamara gréasáin níos lú agus tú ag taifeadadh |
+| `Super + Alt + ]` | Déan forleagan ceamara gréasáin níos mó agus tú ag taifeadadh |
+| `Alt + Shift + L` | Cóipeáil an URL reatha ó webapp nó ón mbrabhsálaí |
 | `Alt + Shift + D` | Íoslódáil an físeán ar an leathanach reatha chuig `~/Videos` |
 | `Alt + Space` | Tosaigh/stop deachtú (teastaíonn _Setup > Defaults > Dictation_) |
-| `Right Alt` | Coinnigh síos le deachtú (teastaíonn _Setup > Defaults > Dictation_) |
+| `Right Alt` | Coinnigh chun deachtú (teastaíonn _Setup > Defaults > Dictation_) |
 
-Le taifeadtaí scáileáin, fiafraíonn an t-aicearra ar dtús cén fhuaim atá uait, ansin tosaíonn sé ag taifeadadh. Buail arís é le stopadh. Féach [seatanna scáileáin agus taifeadadh](14-screenshots-recording.md) le haghaidh na sonraí.
+Le taifeadtaí scáileáin, fiafraíonn an aicearra ar dtús cén fhuaim atá uait, ansin tosaíonn sé ag taifeadadh. Buail arís é chun stopadh. Féach [seatanna scáileáin agus taifeadadh](14-screenshots-recording.md) le haghaidh na sonraí.
 
-Tá gach rogha gabhála inrochtana freisin faoi _Trigger > Capture_ sa roghchlár Omarchy (`Super + Space`).
+Tá gach rogha gabhála ar fáil freisin faoi _Trigger > Capture_ sa roghchlár Omarchy (`Super + Space`).
 
 ## Fógraí
 
 | Aicearra                  | Feidhm              |
 | ----------------------- | --------------------- |
-| `Super + ,` | Gníomhaigh ar an bhfógra is déanaí: oscail é nó brúigh an t-aon chnaipe atá aige, roghnaigh óna roghanna, nó cuir ar ceal é nuair nach bhfuil aon cheann aige  |
-| `Super + Shift + ,` | Cuir na fógraí go léir ar ceal |
-| `Super + Ctrl + ,` | Rialú fógraí leis an méarchlár  |
-| `Super + Alt + ,` | Cuir an fógra is déanaí ar ceal  |
-| `Super + Shift + Alt + ,` | Oscail stair na bhfógraí  |
+| `Super + ,` | Gníomhaigh ar an bhfógra is déanaí: oscail é nó brúigh an t-aon chnaipe atá aige, roghnaigh óna roghanna, nó cuir uait é nuair nach bhfuil aon cheann aige  |
+| `Super + Shift + ,` | Cuir gach fógra uait |
+| `Super + Ctrl + ,` | Rialaigh fógraí leis an méarchlár  |
+| `Super + Alt + ,` | Cuir an fógra is déanaí uait  |
+| `Super + Shift + Alt + ,` | Oscail stair fógraí  |
 | `Super + Ctrl + Alt + ,` | Scoránaigh fógraí a chur ina dtost  |
 
 ## Stíl
@@ -267,35 +267,35 @@ Tá gach rogha gabhála inrochtana freisin faoi _Trigger > Capture_ sa roghchlá
 | Aicearra                  | Feidhm              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + T` | Roghnaigh téama nua (freisin `Super + Ctrl + Shift + Space`) |
-| `Super + Ctrl + W` | Roghnaigh cúlra an téama (freisin `Super + Ctrl + Space`) |
+| `Super + Ctrl + W` | Roghnaigh cúlra téama (freisin `Super + Ctrl + Space`) |
 | `Super + Backspace` | Scoránaigh trédhearcacht ar fhuinneog |
-| `Super + Ctrl + Backspace` | Scoránaigh gné chearnach aonfhuinneoige |
+| `Super + Ctrl + Backspace` | Scoránaigh comhréir cearnógach aonfhuinneoge |
 
-Cuir do chuid íomhánna cúlra féin leis le _Appearance > Background > Install_ sa roghchlár Omarchy.
+Cuir do íomhánna cúlra féin leis le _Appearance > Background > Install_ sa roghchlár Omarchy.
 
-Tá gach rogha stíle inrochtana freisin faoi _Appearance_ sa roghchlár Omarchy (`Super + Space`).
+Tá gach rogha stíle ar fáil freisin faoi _Appearance_ sa roghchlár Omarchy (`Super + Space`).
 
-## Scoráin
+## Scoránaithe
 
 | Aicearra                  | Feidhm              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + I` | Scoránaigh glasáil nuair atá sé díomhaoin |
-| `Super + Ctrl + Delete` | Scoránaigh taispeáint an ríomhaire glúine air/as |
-| `Super + Ctrl + Alt + Delete` | Scoránaigh scáthánú thaispeáint an ríomhaire glúine |
+| `Super + Ctrl + I` | Scoránaigh glasáil ar dhíomhaoin |
+| `Super + Ctrl + Delete` | Scoránaigh taispeáint ríomhaire glúine air/as |
+| `Super + Ctrl + Alt + Delete` | Scoránaigh scáthánú taispeána ríomhaire glúine |
 | `Super + Shift + Space` | Scoránaigh an barra uachtarach  |
 | `Shift + Play` | Athraigh chuig an gcéad fhoinse meán eile |
-| `Super + Shift + Backspace` | Scoránaigh bearnaí fuinneog |
-| `Super + Ctrl + Alt + F` | Scoránaigh deasc lánscáileáin (barra uachtarach + bearnaí fuinneog) |
+| `Super + Shift + Backspace` | Scoránaigh bearnaí fuinneoge |
+| `Super + Ctrl + Alt + F` | Scoránaigh deasc lánscáileáin (barra uachtarach + bearnaí fuinneoge) |
 
 ## Meabhrúcháin
 
 | Aicearra                  | Feidhm              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + R` | Socraigh meabhrúchán  |
-| `Super + Ctrl + Alt + R` | Féach na meabhrúcháin go léir  |
-| `Super + Ctrl + Shift + R` | Glan na meabhrúcháin go léir  |
+| `Super + Ctrl + Alt + R` | Féach gach meabhrúchán  |
+| `Super + Ctrl + Shift + R` | Glan gach meabhrúchán  |
 
-## Foláirimh
+## Nótaí eolais
 
 | Aicearra                  | Feidhm              |
 | ----------------------- | --------------------- |
@@ -305,17 +305,17 @@ Tá gach rogha stíle inrochtana freisin faoi _Appearance_ sa roghchlár Omarchy
 
 ## Tmux
 
-Tosaíonn an chuid is mó d'aicearraí Tmux leis an eochair réimíre: brúigh í, lig di, ansin brúigh an chéad eochair eile. Is é an réimír ná `Ctrl + Space` (oibríonn `Ctrl + B` freisin). Is féidir leat na haicearraí seo a athrú i `~/.config/tmux/tmux.conf`. Féach [teirminéal](25-terminal.md#tmux) le fáil amach cad é Tmux.
+Tosaíonn an chuid is mó d'aicearraí Tmux leis an eochair réimire: brúigh í, lig di, ansin brúigh an chéad eochair eile. Is é `Ctrl + Space` an réimír (`Ctrl + B` a oibríonn freisin). Is féidir leat na haicearraí seo a athrú in `~/.config/tmux/tmux.conf`. Féach [críochfort](25-terminal.md#tmux) le fáil amach cad is Tmux ann.
 
 ### Pánaí
 
 | Aicearra                  | Feidhm              |
 | ----------------------- | --------------------- |
 | `Prefix + v` | Scoilt pána in aice leis (ingearach) |
-| `Prefix + h` | Scoilt pána faoina bhun (cothrománach) |
+| `Prefix + h` | Scoilt pána thíos (cothrománach) |
 | `Prefix + x` | Maraigh pána |
-| `Prefix + z` | Scoránaigh súmáil pána (lánscáileán) |
-| `Alt + Return` | Scoilt pána faoina bhun (gan réimír) |
+| `Prefix + z` | Scoránaigh zúmáil pána (lánscáileán) |
+| `Alt + Return` | Scoilt pána thíos (gan réimír) |
 | `Alt + Shift + Return` | Scoilt pána in aice leis (gan réimír) |
 | `Alt + Escape` | Maraigh pána (gan réimír) |
 | `Ctrl + Alt + Arrows` | Bog idir pánaí |
@@ -340,9 +340,9 @@ Tosaíonn an chuid is mó d'aicearraí Tmux leis an eochair réimíre: brúigh �
 | `Prefix + K` | Maraigh seisiún |
 | `Prefix + R` | Athainmnigh seisiún |
 | `Prefix + N` | An chéad seisiún eile |
-| `Prefix + P` | An seisiún roimhe |
+| `Prefix + P` | Seisiún roimhe |
 | `Alt + Arrow Up/Down` | Bog idir seisiúin |
-| `Prefix + s` | Liostáil seisiúin |
+| `Prefix + s` | Liostaigh seisiúin |
 | `Prefix + d` | Scar ón seisiún |
 
 ### Mód cóipeála (stíl vi)
@@ -351,34 +351,34 @@ Tosaíonn an chuid is mó d'aicearraí Tmux leis an eochair réimíre: brúigh �
 | ----------------------- | --------------------- |
 | `Prefix + [` | Téigh isteach sa mhód cóipeála |
 | `v` | Tosaigh roghnú (sa mhód cóipeála) |
-| `y` | Cóipeáil an roghnú (sa mhód cóipeála) |
+| `y` | Cóipeáil roghnú (sa mhód cóipeála) |
 
 ### Ginearálta
 
 | Aicearra                  | Feidhm              |
 | ----------------------- | --------------------- |
-| `Prefix + q` | Athlódáil an chumraíocht |
+| `Prefix + q` | Athlódáil cumraíocht |
 | `Prefix + ?` | Taispeáin aicearraí Tmux |
 | `Prefix + :` | Pras ordaithe |
 
 ### Feidhmeanna leagan amach Tmux
 
-Ní mór na feidhmeanna seo a rith taobh istigh de sheisiún Tmux. Féach [feidhmeanna leagan amach Tmux](25-terminal.md#tmux-layout-functions) le fáil amach cén chuma atá ar gach ceann acu.
+Caithfear na feidhmeanna seo a rith taobh istigh de sheisiún Tmux. Féach [feidhmeanna leagan amach Tmux](25-terminal.md#tmux-layout-functions) le feiceáil cad a dhéanann gach ceann acu.
 
 | Ordú | Feidhm |
 | ------- | -------- |
-| `tdl <ai> [<second_ai>]` | Cruthaigh leagan amach forbartha le heagarthóir, AI, agus teirminéal |
+| `tdl <ai> [<second_ai>]` | Cruthaigh leagan amach forbartha le eagarthóir, AI, agus críochfort |
 | `tdlm <ai> [<second_ai>]` | Cruthaigh leagan amach forbartha in aghaidh an fho-eolaire |
-| `tds` | Cruthaigh cearnóg forbartha le heagarthóir, faireoir diff, teirminéal, agus opencode |
-| `tsl <count> <command>` | Cruthaigh leagan amach saithe ilphána |
+| `tds` | Cruthaigh cearnóg forbartha le eagarthóir, faireoir diff, críochfort, agus opencode |
+| `tsl <count> <command>` | Cruthaigh leagan amach swarm ilphána |
 
-## Teirminéal Ghostty
+## Críochfort Ghostty
 
-Tá Ghostty ar cheann de na [teirminéil](25-terminal.md) is féidir leat a shuiteáil ag baint úsáide as _Install > Terminal_ sa roghchlár Omarchy.
+Tá Ghostty ar cheann de na [críochfoirt](25-terminal.md) is féidir leat a shuiteáil ag úsáid _Install > Terminal_ sa roghchlár Omarchy.
 
 | Aicearra                  | Feidhm              |
 | ----------------------- | --------------------- |
-| `Ctrl + Shift + E` | Scoilt nua faoina bhun |
+| `Ctrl + Shift + E` | Scoilt nua thíos |
 | `Ctrl + Shift + O` | Scoilt nua in aice leis |
 | `Ctrl + Alt + Arrows` | Bog idir scoilteanna |
 | `Super + Ctrl + Shift + Arrows` | Athmhéadaigh scoilt faoi 10 líne |
@@ -393,7 +393,7 @@ Tá Ghostty ar cheann de na [teirminéil](25-terminal.md) is féidir leat a shui
 
 | Aicearra              | Feidhm                       |
 | ------------------- | ------------------------------ |
-| `Ctrl + L`            | Téigh chuig an gcosán                     |
+| `Ctrl + L`            | Téigh chuig conair                     |
 | `Space`               | Réamhamharc ar chomhad (déanann saigheada nascleanúint) |
 | `Alt + Up`       | Téigh suas chuig an bhfillteán tuismitheora        |
 
@@ -419,45 +419,45 @@ Tá Ghostty ar cheann de na [teirminéil](25-terminal.md) is féidir leat a shui
 | Aicearra                   | Feidhm                        |
 | ------------------------ | ------------------------------- |
 | `A`                        | Cuir comhad nua leis san eolaire tuismitheora      |
-| `Shift + A`                | Cuir fo-eolaire nua leis san eolaire tuismitheora    |
+| `Shift + A`                | Cuir foeolaire nua leis san eolaire tuismitheora    |
 | `D`                        | Scrios an comhad/eolaire aibhsithe     |
 | `M`                        | Bog an comhad/eolaire aibhsithe       |
 | `R`                        | Athainmnigh an comhad/eolaire aibhsithe     |
-| `?`                        | Taispeáin cabhair do na horduithe go léir      |
+| `?`                        | Taispeáin cabhair do gach ordú      |
 
-[Féach na haicearraí Neovim go léir arna gcumrú ag LazyVim](https://www.lazyvim.org/keymaps).
+[Féach gach aicearra Neovim arna chumrú ag LazyVim](https://www.lazyvim.org/keymaps).
 
-## Emoji Tapa
+## Emoji Gasta
 
-Is féidir leat `Super + Ctrl + E` a úsáid chun roghnóir emoji iomlán a thaispeáint a chlóscríobhann do rogha díreach isteach san aip ina bhfuil tú, nó is féidir leat na roghanna rochtana tapa seo a úsáid. Brúigh `Shift + CapsLock`, lig di, ansin clóscríobh an dá eochair a leanann.
+Is féidir leat `Super + Ctrl + E` a úsáid chun roghnóir emoji iomlán a thaispeáint a chlóscríobhann do rogha díreach isteach san aip ina bhfuil tú, nó is féidir leat na roghanna rochtana gasta seo a úsáid. Brúigh `Shift + CapsLock`, lig di, ansin clóscríobh an dá eochair a leanann.
 
 | Aicearra       | EM | Leid       |
 | ------------ | -- | ---------- |
-| `Shift + CapsLock M S` | 😄 | gáire      |
+| `Shift + CapsLock M S` | 😄 | miongháire      |
 | `Shift + CapsLock M C` | 😂 | gol        |
 | `Shift + CapsLock M L` | 😍 | grá       |
 | `Shift + CapsLock M V` | ✌️ | bua    |
 | `Shift + CapsLock M H` | ❤️ | croí      |
-| `Shift + CapsLock M Y` | 👍 | is ea        |
+| `Shift + CapsLock M Y` | 👍 | tá        |
 | `Shift + CapsLock M N` | 👎 | níl         |
 | `Shift + CapsLock M F` | 🖕 | fuck       |
 | `Shift + CapsLock M W` | 🤞 | mian       |
 | `Shift + CapsLock M R` | 🤘 | rac       |
 | `Shift + CapsLock M K` | 😘 | póg       |
-| `Shift + CapsLock M E` | 🙄 | rolladh súl    |
-| `Shift + CapsLock M I` | 😉 | caochadh       |
+| `Shift + CapsLock M E` | 🙄 | súile a rolladh    |
+| `Shift + CapsLock M I` | 😉 | caochadh súile       |
 | `Shift + CapsLock M P` | 🙏 | guí |
-| `Shift + CapsLock M D` | 🤤 | seile a shileadh      |
+| `Shift + CapsLock M D` | 🤤 | ag sileadh seile      |
 | `Shift + CapsLock M M` | 💰 | airgead      |
-| `Shift + CapsLock M X` | 🎉 | ceiliúradh |
+| `Shift + CapsLock M X` | 🎉 | xellebrate |
 | `Shift + CapsLock M 1` | 💯 | 100%       |
-| `Shift + CapsLock M T` | 🥂 | sláinte      |
+| `Shift + CapsLock M T` | 🥂 | tósta      |
 | `Shift + CapsLock M O` |👌 | ok |
-| `Shift + CapsLock M G` |👋 | beannacht |
-| `Shift + CapsLock M A` |💪 | lámh |
+| `Shift + CapsLock M G` |👋 | beannú |
+| `Shift + CapsLock M A` |💪 | géag |
 | `Shift + CapsLock M B` |🤯 | séideadh |
 
-## Comhlánaithe Tapa
+## Comhlánaithe Gasta
 
 | Aicearra       | Comhlánú       |
 | ------------ |  ---------- |
@@ -465,4 +465,4 @@ Is féidir leat `Super + Ctrl + E` a úsáid chun roghnóir emoji iomlán a thai
 | `Shift + CapsLock Space N` | D'ainm (mar a iontráladh é ag an socrú)  |
 | `Shift + CapsLock Space E` | Do ríomhphost (mar a iontráladh é ag an socrú)  |
 
-Is féidir leat tuilleadh de do chuid féin a chur leis trí `~/.XCompose` a chur in eagar, ansin `omarchy restart xcompose` a rith sa teirminéal chun na hathruithe a phiocadh suas.
+Is féidir leat tuilleadh de do chuid féin a chur leis trí `~/.XCompose` a chur in eagar, ansin `omarchy restart xcompose` a rith sa chríochfort chun na hathruithe a phiocadh suas.

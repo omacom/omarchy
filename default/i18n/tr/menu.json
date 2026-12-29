@@ -1434,7 +1434,7 @@
     "label": "gcr Aracısını Kapat"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice Efekti"
+    "label": "Omi Efekti"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonik Şeritler"
@@ -1443,7 +1443,7 @@
     "label": "Tutulma Halesi"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Varsayılan Ses"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "Diski yalnızca bu bilgisayarda, TPM güvenlik çipiyle açılacak şekilde ayarla"
   },
   "setup.default.voice-brain": {
-    "label": "Omavoice Beyni"
+    "label": "Omi Beyni"
   },
   "setup.default.voice.install": {
     "label": "Kur"

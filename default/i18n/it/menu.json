@@ -1434,7 +1434,7 @@
     "label": "Disattiva agente gcr"
   },
   "appearance.voice-effect": {
-    "label": "Effetto Omavoice"
+    "label": "Effetto Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Nastri armonici"
@@ -1443,7 +1443,7 @@
     "label": "Alone dell'eclissi"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Voce predefinita"
   },
   "setup.default.voice.woman": {
@@ -1460,7 +1460,7 @@
     "description": "Consenti l'apertura del disco solo su questo computer tramite il chip di sicurezza TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Cervello Omavoice"
+    "label": "Cervello Omi"
   },
   "update.hardware.ram-tuning": {
     "label": "Ottimizzazione RAM",
