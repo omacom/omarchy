@@ -40,7 +40,7 @@ BorderSurface {
     for (var i = 0; i < opts.length; i++) {
       if (opts[i] && opts[i].isDefault) return i
     }
-    return 0
+    return isConfirm ? -1 : 0
   }
 
   function localizedOptionLabel(opt) {
@@ -60,7 +60,8 @@ BorderSurface {
   function moveOption(delta) {
     if (options.length === 0) return
     _digitBuffer = ""
-    selectedIndex = (selectedIndex + delta + options.length) % options.length
+    if (selectedIndex < 0) selectedIndex = delta >= 0 ? 0 : options.length - 1
+    else selectedIndex = (selectedIndex + delta + options.length) % options.length
     if (isChoice && choiceList.count > selectedIndex)
       choiceList.positionViewAtIndex(selectedIndex, ListView.Contain)
   }

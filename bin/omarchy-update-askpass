@@ -18,8 +18,11 @@ import time
 from pathlib import Path
 
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-NON_PASSWORD_PROMPT_RE = re.compile(
-    r"\b(?:pin|passcode|verification code|otp|one-time|authenticator|token|fido|u2f|yubikey|security key|finger|fingerprint)\b",
+# Fail closed: only recognized standard sudo/PAM password prompts may use the
+# native password dialog. Any other PAM challenge (FIDO2 PIN, OTP, recovery
+# code, passphrase, verification code, fingerprint) falls back to the terminal.
+PASSWORD_PROMPT_RE = re.compile(
+    r"^\s*(?:\[sudo(?::\s*authenticate)?\]\s+)?(?:sudo\s+)?password(?:\s+for\s+[^:\r\n]+)?\s*:\s*$",
     re.IGNORECASE,
 )
 SO_PEERCRED = getattr(socket, "SO_PEERCRED", 17)
@@ -196,22 +199,23 @@ def verify_askpass_peer(peer_pid: int, peer_uid: int, run_id: str) -> bool:
     if not parent_argv or os.path.basename(parent_argv[-1]) != "true":
         return False
 
-    updater_pid = current.get("updaterPid") or 0
-    if isinstance(updater_pid, int) and updater_pid > 1:
-        cur = proc_ppid(parent_dir)
-        matched = False
-        for _ in range(32):
-            if not cur or cur <= 1:
-                break
-            if cur == updater_pid:
-                matched = True
-                break
-            nxt = proc_ppid(proc_root / str(cur))
-            if not nxt or nxt == cur:
-                break
-            cur = nxt
-        if not matched:
-            return False
+    updater_pid = current.get("updaterPid")
+    if not isinstance(updater_pid, int) or isinstance(updater_pid, bool) or updater_pid <= 1:
+        return False
+    cur = proc_ppid(parent_dir)
+    matched = False
+    for _ in range(32):
+        if not cur or cur <= 1:
+            break
+        if cur == updater_pid:
+            matched = True
+            break
+        nxt = proc_ppid(proc_root / str(cur))
+        if not nxt or nxt == cur:
+            break
+        cur = nxt
+    if not matched:
+        return False
 
     return True
 
@@ -314,9 +318,10 @@ def prompt_via_polkit(prompt_text: str) -> int:
     except (OSError, RuntimeError, ValueError):
         return 2
 
-    # Never present a password dialog for non-password PAM challenges (FIDO2 PIN,
-    # OTP, verification code, fingerprint): hand off to the terminal instead.
-    if prompt_text and NON_PASSWORD_PROMPT_RE.search(prompt_text):
+    # Fail closed: only recognized standard password prompts use the popup;
+    # FIDO2 PINs, OTPs, recovery codes, passphrases, and unknown prompts fall
+    # back to the terminal.
+    if not prompt_text or not PASSWORD_PROMPT_RE.fullmatch(prompt_text):
         write_result(run_dir, "fallback_terminal")
         return 2
 

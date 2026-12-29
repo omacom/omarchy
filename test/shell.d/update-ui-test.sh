@@ -413,6 +413,29 @@ check(
 polkit = parse("Updating the polkit password rules", "Restart the session now?", *buttons)
 check("a gum confirm is still offered under a line about polkit", polkit and polkit["question"] == "Restart the session now?", polkit)
 
+gum_raw_no = [
+    " \x1b[1m\x1b[34mApply change?",
+    "\x1b[0m \x1b[40m   \x1b[37mYes\x1b[39m   \x1b[49m  \x1b[44m   \x1b[30mNo\x1b[39m   ",
+    "\x1b[38;5;241m←→ toggle • enter submit • y Yes • n No",
+]
+gum_no = mod.parse_pane_prompt([mod.strip_ansi(x) for x in gum_raw_no], run_id="r1", seq=1, raw_lines=gum_raw_no)
+check(
+    "gum confirm --default=false marks No as default from ANSI styling",
+    gum_no and gum_no["defaultValue"] == "n" and gum_no["options"][1]["isDefault"] and not gum_no["options"][0]["isDefault"],
+    gum_no,
+)
+gum_raw_yes = [
+    " \x1b[1m\x1b[34mApply change?",
+    "\x1b[0m \x1b[44m   \x1b[30mYes\x1b[39m   \x1b[49m  \x1b[40m   \x1b[37mNo\x1b[39m   ",
+    "\x1b[38;5;241m←→ toggle • enter submit • y Yes • n No",
+]
+gum_yes = mod.parse_pane_prompt([mod.strip_ansi(x) for x in gum_raw_yes], run_id="r1", seq=1, raw_lines=gum_raw_yes)
+check(
+    "gum confirm --default=true marks Yes as default from ANSI styling",
+    gum_yes and gum_yes["defaultValue"] == "y" and gum_yes["options"][0]["isDefault"] and not gum_yes["options"][1]["isDefault"],
+    gum_yes,
+)
+
 for description, prompt, hint in (
     ("sudo's prompt", ["[sudo] password for omarchy:"], "none"),
     ("sudo's prompt in another language", ["[sudo] Mot de passe de omarchy :"], "none"),
@@ -529,6 +552,18 @@ assert v_bad.returncode != 0, "verify accepted non-sudo peer"
 d_bad = subprocess.run([askpass, "--deliver", "run-ap1", req1], env=env, input="stolen\n", text=True, capture_output=True)
 assert d_bad.returncode != 0, "deliver sent secret to non-sudo peer"
 
+# Missing/zero updaterPid must fail closed on --verify even with a valid sudo parent.
+(rt / "omarchy-update" / "current.json").write_text(
+    json.dumps({"runId": "run-ap1", "status": "running", "externalCli": False, "updaterPid": 0}),
+    encoding="utf-8",
+)
+v_zero = subprocess.run([askpass, "--verify", "run-ap1", req1], env=env, capture_output=True)
+assert v_zero.returncode != 0, "verify accepted updaterPid=0"
+(rt / "omarchy-update" / "current.json").write_text(
+    json.dumps({"runId": "run-ap1", "status": "running", "externalCli": False, "updaterPid": updater_pid}),
+    encoding="utf-8",
+)
+
 # Restore valid sudo peer and deliver secret cleanly.
 fake_proc(sudo_pid, updater_pid, "sudo", uid, 0, ["sudo", "-A", "true"])
 d1 = subprocess.run([askpass, "--deliver", "run-ap1", req1], env=env, input="s3cr3t-pass\n", text=True, capture_output=True)
@@ -556,12 +591,27 @@ out2, _ = p2.communicate(timeout=5)
 assert p2.returncode != 0 and out2 == "", f"cancelled askpass must exit non-zero with empty stdout: {p2.returncode} {out2!r}"
 assert (run_dir / "askpass-result").read_text(encoding="utf-8").strip() == "cancelled"
 
-# Non-password prompt (FIDO2 PIN / OTP) falls back to terminal without calling polkit.
+# Non-password prompts (FIDO2 PIN, OTP, recovery code, passphrase) fall back to terminal without calling polkit.
 before_calls = len(ipc_log.read_text(encoding="utf-8").splitlines())
-pin_p = subprocess.run([askpass, "Enter PIN for security key: "], env=env, capture_output=True, text=True)
-assert pin_p.returncode != 0, "PIN prompt must not open password dialog"
-assert len(ipc_log.read_text(encoding="utf-8").splitlines()) == before_calls, "PIN prompt called polkit"
-assert (run_dir / "askpass-result").read_text(encoding="utf-8").strip() == "fallback_terminal"
+for non_pw in ("Enter PIN for security key: ", "Recovery code: ", "Enter passphrase: ", "Verification code: "):
+    p_non = subprocess.run([askpass, non_pw], env=env, capture_output=True, text=True)
+    assert p_non.returncode != 0, f"non-password prompt must not open password dialog: {non_pw}"
+    assert len(ipc_log.read_text(encoding="utf-8").splitlines()) == before_calls, f"non-password prompt called polkit: {non_pw}"
+    assert (run_dir / "askpass-result").read_text(encoding="utf-8").strip() == "fallback_terminal"
+
+# Standard sudo prompt for a username containing challenge words (e.g. pin) still uses the popup.
+p_pin_user = subprocess.Popen([askpass, "[sudo] password for pin: "], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+fake_proc(p_pin_user.pid, sudo_pid, "omarchy-update-", uid, uid, ["/usr/bin/python3", askpass])
+req_pin = ""
+for _ in range(40):
+    lines = ipc_log.read_text(encoding="utf-8").splitlines()
+    if len(lines) > before_calls:
+        req_pin = lines[-1].split()[3]
+        break
+    time.sleep(0.05)
+assert req_pin, "sudo prompt for user 'pin' did not invoke polkit askpass"
+assert subprocess.run([askpass, "--cancel", "run-ap1", req_pin], env=env, capture_output=True).returncode == 0
+p_pin_user.communicate(timeout=5)
 
 # Invalid tokens must fail closed
 bad = subprocess.run([askpass, "--deliver", "../escape", "req"], env=env, input="x\n", text=True, capture_output=True)

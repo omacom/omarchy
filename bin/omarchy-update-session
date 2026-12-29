@@ -27,6 +27,7 @@ ANSI_OSC_RE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 ANSI_CSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 ANSI_CHARSET_RE = re.compile(r"\x1b[()#][A-Za-z0-9]")
 ANSI_SINGLE_RE = re.compile(r"\x1b[@-Z\\-_]")
+ANSI_SGR_RE = re.compile(r"\x1b\[([0-9;]*)m")
 CTRL_STRIP_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 PACMAN_PROGRESS_RE = re.compile(
     r"^\(\s*(\d+)\s*/\s*(\d+)\s*\)\s+(upgrading|installing|reinstalling|removing|checking|loading)\s+([^\s]+)",
@@ -298,19 +299,39 @@ def update_lock_path() -> Path:
     return Path(base) / "omarchy-update.lock"
 
 
+def flock_held_proc(fd: int) -> bool | None:
+    """Check whether any process holds an exclusive FLOCK on fd via /proc/locks,
+    without acquiring any lock that could race a concurrent omarchy-update-lock."""
+    try:
+        st = os.fstat(fd)
+        inode_key = f"{os.major(st.st_dev):02x}:{os.minor(st.st_dev):02x}:{st.st_ino}"
+        with open("/proc/locks", "r", encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                parts = line.split()
+                if len(parts) >= 6 and parts[1] == "FLOCK" and parts[3] == "WRITE" and parts[5] == inode_key:
+                    return True
+        return False
+    except OSError:
+        return None
+
+
 def update_lock_holder() -> tuple[bool, int | None]:
     """Whether an update (or a child that inherited flock, e.g. pacman) holds
     omarchy-update.lock, and its live PID if known.
 
     omarchy-update-lock marks the recorded PID as informational only: a dead PID
-    never means the kernel flock was released.
+    never means the kernel flock was released. Checks /proc/locks read-only so
+    status/inspect never contend with a concurrent terminal update start.
     """
     try:
         fd = open_lock(update_lock_path(), os.O_RDONLY)
     except OSError:
         return False, None
     try:
-        if try_flock(fd):
+        held = flock_held_proc(fd)
+        if held is None:
+            held = not try_flock(fd)
+        if not held:
             return False, None
         content = os.pread(fd, 64, 0).decode("utf-8", errors="ignore").strip()
         if not content.isdigit():
@@ -400,20 +421,20 @@ def tmux_capture_pane_lines(sock: Path, start: int = -120, end: str | int = "") 
     return [strip_ansi(line).rstrip() for line in out.removesuffix("\n").split("\n")]
 
 
-def read_screen(sock: Path, pane: dict) -> tuple[list[str], str]:
-    """The pane's text, and the line waiting for input on it, or "".
+def read_screen(sock: Path, pane: dict) -> tuple[list[str], str, list[str]]:
+    """The pane's text, the line waiting for input on it (or ""), and ANSI lines.
 
     An answered prompt stays on screen, but the cursor leaves its line. gum
     draws its own screen and wipes it when answered, so its footer is enough.
     No lines at all means tmux did not answer.
     """
     if not validate_private_socket(sock):
-        return [], ""
+        return [], "", []
     sentinel = "__OMARCHY_SCREEN_SPLIT__"
     cy = pane["cursorY"]
     rc, out, _ = tmux_cmd(
         sock,
-        "capture-pane", "-p", "-J", "-t", "omarchy-update", "-S", "-120",
+        "capture-pane", "-p", "-e", "-J", "-t", "omarchy-update", "-S", "-120",
         ";",
         "display-message", "-p", sentinel,
         ";",
@@ -421,16 +442,17 @@ def read_screen(sock: Path, pane: dict) -> tuple[list[str], str]:
         timeout=2.0,
     )
     if rc != 0 or sentinel not in out:
-        return [], ""
+        return [], "", []
     full_raw, _, cur_raw = out.partition(sentinel + "\n")
-    lines = [strip_ansi(line).rstrip() for line in full_raw.removesuffix("\n").split("\n")]
+    raw_lines = [line.rstrip() for line in full_raw.removesuffix("\n").split("\n")]
+    lines = [strip_ansi(line).rstrip() for line in raw_lines]
     last = next((line for line in reversed(lines) if line), "")
     if GUM_FOOTER_RE.search(last):
-        return lines, last
+        return lines, last, raw_lines
     near_cursor = [strip_ansi(line).rstrip() for line in cur_raw.removesuffix("\n").split("\n")]
     if not near_cursor:
-        return [], ""
-    return lines, last if near_cursor[-1] and last.endswith(near_cursor[-1]) else ""
+        return [], "", []
+    return lines, (last if near_cursor[-1] and last.endswith(near_cursor[-1]) else ""), raw_lines
 
 
 def is_question(line: str) -> bool:
@@ -449,31 +471,110 @@ def yes_no_options(default: str = "", destructive: bool = False) -> list[dict]:
     ]
 
 
+def _sgr_is_highlighted_bg(bg: str, reverse: bool) -> bool:
+    if reverse:
+        return True
+    if not bg or bg in ("40", "49", "100"):
+        return False
+    if bg.isdigit():
+        code = int(bg)
+        return (41 <= code <= 47) or (101 <= code <= 107)
+    if bg.startswith("48;5;"):
+        parts = bg.split(";")
+        if len(parts) == 3 and parts[2].isdigit():
+            idx = int(parts[2])
+            return idx not in (0, 8) and not (232 <= idx <= 244)
+    if bg.startswith("48;2;"):
+        parts = bg.split(";")
+        if len(parts) == 5 and all(p.isdigit() for p in parts[2:]):
+            r, g, b = int(parts[2]), int(parts[3]), int(parts[4])
+            return max(r, g, b) >= 64 and not (abs(r - g) < 12 and abs(g - b) < 12 and max(r, g, b) < 96)
+    return False
+
+
+def detect_gum_confirm_default(raw_line: str) -> str:
+    """Detect whether gum confirm highlighted Yes or No from its ANSI SGR escapes."""
+    if not raw_line or "\x1b[" not in raw_line:
+        return ""
+    bg = ""
+    reverse = False
+    yes_hi: bool | None = None
+    no_hi: bool | None = None
+    pos = 0
+    plain_buf = ""
+    for match in ANSI_SGR_RE.finditer(raw_line):
+        chunk = raw_line[pos : match.start()]
+        if chunk:
+            if yes_hi is None and "Yes" in chunk:
+                yes_hi = _sgr_is_highlighted_bg(bg, reverse)
+            if no_hi is None and "No" in chunk:
+                no_hi = _sgr_is_highlighted_bg(bg, reverse)
+            plain_buf += chunk
+        params = [p for p in match.group(1).split(";") if p] or ["0"]
+        i = 0
+        while i < len(params):
+            p = params[i]
+            if p == "0":
+                bg = ""
+                reverse = False
+            elif p == "7":
+                reverse = True
+            elif p == "27":
+                reverse = False
+            elif p == "49":
+                bg = ""
+            elif p == "48" and i + 2 < len(params) and params[i + 1] == "5":
+                bg = f"48;5;{params[i + 2]}"
+                i += 2
+            elif p == "48" and i + 4 < len(params) and params[i + 1] == "2":
+                bg = f"48;2;{params[i + 2]};{params[i + 3]};{params[i + 4]}"
+                i += 4
+            elif p.isdigit() and ((40 <= int(p) <= 47) or (100 <= int(p) <= 107)):
+                bg = p
+            i += 1
+        pos = match.end()
+    tail = raw_line[pos:]
+    if tail:
+        if yes_hi is None and "Yes" in tail:
+            yes_hi = _sgr_is_highlighted_bg(bg, reverse)
+        if no_hi is None and "No" in tail:
+            no_hi = _sgr_is_highlighted_bg(bg, reverse)
+    if yes_hi and not no_hi:
+        return "y"
+    if no_hi and not yes_hi:
+        return "n"
+    return ""
+
+
 def parse_pane_prompt(
     lines: list[str],
     attention_hint: str = "none",
     run_id: str = "",
     seq: int = 1,
+    raw_lines: list[str] | None = None,
 ) -> dict | None:
     """The question on the last line, if it is one the GUI may answer.
 
     Security boundary, fail-closed: a prompt for a secret, or one not
     recognised in full, returns None and is left to the terminal.
     """
+    raw = list(raw_lines) if raw_lines is not None and len(raw_lines) == len(lines) else None
     lines = [line.strip() for line in lines]
     while lines and not lines[-1]:
         lines.pop()
+        if raw is not None:
+            raw.pop()
     if not lines or attention_hint in ("auth", "auth_popup") or AUTH_PROMPT_RE.search(lines[-1]):
         return None
 
-    prompt = parse_gum_confirm(lines) or parse_provider_choice(lines) or parse_yes_no(lines)
+    prompt = parse_gum_confirm(lines, raw) or parse_provider_choice(lines) or parse_yes_no(lines)
     if prompt is None:
         return None
     sig = hashlib.sha256(json.dumps(prompt, sort_keys=True).encode("utf-8")).hexdigest()[:16]
     return {"id": make_prompt_id(run_id, sig, seq), "sig": sig, **prompt}
 
 
-def parse_gum_confirm(lines: list[str]) -> dict | None:
+def parse_gum_confirm(lines: list[str], raw_lines: list[str] | None = None) -> dict | None:
     # Only the Yes/No buttons identify gum confirm: input, choose and filter share its footer.
     rows = [idx for idx, line in enumerate(lines) if line and not GUM_FOOTER_RE.search(line)]
     if len(rows) < 2 or not GUM_BUTTONS_RE.match(lines[rows[-1]]):
@@ -486,13 +587,14 @@ def parse_gum_confirm(lines: list[str]) -> dict | None:
     while at > 0 and lines[at - 1] and len(context) < 2:
         at -= 1
         context.insert(0, lines[at])
+    default = detect_gum_confirm_default(raw_lines[rows[-1]]) if raw_lines is not None else ""
     return {
         "kind": "gum_confirm",
         "source": "migration",
         "question": question,
         "context": context,
-        "defaultValue": "",
-        "options": yes_no_options(),
+        "defaultValue": default,
+        "options": yes_no_options(default),
     }
 
 
@@ -672,13 +774,16 @@ def apply_events_to_state(state: dict, events_path: Path, event_offset: int) -> 
         elif key == "cancelled":
             state["cancelled"] = True
         elif key == "fail" and value == "boot":
+            state["doneSeen"] = False
             state["bootUnverified"] = True
             state["failedStage"] = "verify"
             end_stage(state, "verify", failed=True)
         elif key == "fail" and value in STAGE_ORDER:
+            state["doneSeen"] = False
             state["failedStage"] = value
             end_stage(state, value, failed=True)
         elif key == "done":
+            state["doneSeen"] = True
             end_open_stages(state, STAGE_ORDER)
     return event_offset + len(data)
 
@@ -817,6 +922,8 @@ def finish_run(root: Path, run_dir: Path, state: dict, pane: dict | None) -> int
         exit_code = pane["status"]
     elif pane and pane["signal"]:
         exit_code = 128 + pane["signal"]
+    elif state.get("doneSeen") and not state.get("failedStage") and not state.get("bootUnverified"):
+        exit_code = 0
     finalize_state(state, exit_code)
     publish_state(root, run_dir, state)
     if pane and not pane["attached"]:
@@ -1168,11 +1275,19 @@ def release_pane(root: Path, run_dir: Path, state: dict) -> str:
     )
 
     # Record updaterPid before releasing the barrier so askpass verification can
-    # immediately verify the lineage of sudo -A true on the very first prompt.
-    pane = tmux_pane_info(sock)
-    if pane and pane["pid"]:
-        state["updaterPid"] = pane["pid"]
-        publish_state(root, run_dir, state)
+    # always verify the lineage of sudo -A true on the very first prompt.
+    pane = None
+    for _ in range(10):
+        pane = tmux_pane_info(sock)
+        if pane and pane["pid"] and pane["pid"] > 1:
+            break
+        time.sleep(0.05)
+    if not pane or not pane["pid"] or pane["pid"] <= 1:
+        tmux_cmd(sock, "kill-server")
+        (run_dir / "tmux.sock").unlink(missing_ok=True)
+        return "Failed to inspect update session pane."
+    state["updaterPid"] = pane["pid"]
+    publish_state(root, run_dir, state)
 
     create_private_file(run_dir / "go")
     return ""
@@ -1234,10 +1349,11 @@ def observe_run(root: Path, run_dir: Path, state: dict) -> int:
     poke_path = run_dir / "poke"
     size = -1
     output_at = time.monotonic()
+    activity_at = output_at
     published = ""
     published_at = 0.0
     misses = 0
-    screen: tuple[list[str], str] = ([], "")
+    screen: tuple[list[str], str, list[str]] = ([], "", [])
     screen_key = None
     screen_at = 0.0
     pane: dict | None = None
@@ -1256,15 +1372,19 @@ def observe_run(root: Path, run_dir: Path, state: dict) -> int:
         )
         sig_changed = watch_sig != last_watch_sig
         last_watch_sig = watch_sig
+        if sig_changed:
+            activity_at = now
 
         idle = now - output_at
+        # Back off tmux client spawns once all activity has settled (past prompt,
+        # question, reply-settle, and auth-linger timers) across downloads,
+        # builds, auth waits, and prompts. Any file change, poke (attach/detach),
+        # or updater PID exit wakes immediately.
         waiting_idle = (
             pane is not None
             and not pane["dead"]
-            and not state.get("attached")
-            and state.get("status") == "needs_input"
-            and state.get("attention") != "auth"
-            and idle >= IDLE_BACKOFF_AFTER_SECONDS
+            and now - activity_at >= IDLE_BACKOFF_AFTER_SECONDS
+            and now - auth_seen_at >= AUTH_LINGER_SECONDS
             and pid_alive(pane["pid"])
         )
         need_pane = (
@@ -1304,12 +1424,18 @@ def observe_run(root: Path, run_dir: Path, state: dict) -> int:
                 screen = read_screen(sock, pane)
                 screen_key = key if screen[0] else None
                 screen_at = now
-            lines, live = screen
+            lines, live, raw_lines = screen
             reply = read_json(answered_path) or {}
             attention, prompt = "none", None
             candidate = None
             if live:
-                candidate = parse_pane_prompt(lines, state["eventAttention"], state["runId"], state["promptSeq"] + 1)
+                candidate = parse_pane_prompt(
+                    lines,
+                    state["eventAttention"],
+                    state["runId"],
+                    state["promptSeq"] + 1,
+                    raw_lines=raw_lines,
+                )
 
             if state["eventAttention"] == "auth_popup":
                 attention = "auth_popup"
@@ -1534,16 +1660,17 @@ def cmd_status(_args: argparse.Namespace) -> int:
 def cmd_wait_lock(_args: argparse.Namespace) -> int:
     """Block in the kernel until omarchy-update.lock is released, then reconcile."""
     root = runtime_root()
-    lock_path = update_lock_path()
-    try:
-        fd = open_lock(lock_path, os.O_RDONLY)
-    except OSError:
-        fd = -1
-    if fd >= 0:
+    if update_lock_holder()[0]:
+        lock_path = update_lock_path()
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX)
-        finally:
-            os.close(fd)
+            fd = open_lock(lock_path, os.O_RDONLY)
+        except OSError:
+            fd = -1
+        if fd >= 0:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_SH)
+            finally:
+                os.close(fd)
     with file_lock(root / "start.lock"):
         current = reconcile_current(root)
     print(json.dumps(current or {"status": "idle"}))
@@ -1590,7 +1717,8 @@ def cmd_attach(args: argparse.Namespace) -> int:
         finally:
             signal.signal(signal.SIGHUP, prev_hup)
             poke_controller(run_dir)
-            cleanup_dead_tmux(sock)
+            if not controller_alive(run_dir):
+                cleanup_dead_tmux(sock)
             with file_lock(root / "start.lock"):
                 current = read_json(root / "current.json")
                 if current and current.get("runId") == run_id and not is_active(current) and current.get("attached"):
@@ -1606,7 +1734,7 @@ def cmd_attach(args: argparse.Namespace) -> int:
                     )
         return rc
 
-    if pane is not None and pane["dead"]:
+    if pane is not None and pane["dead"] and not controller_alive(run_dir):
         cleanup_dead_tmux(sock)
 
     if transcript.is_file() and not transcript.is_symlink():
@@ -1625,7 +1753,8 @@ def cmd_detach(args: argparse.Namespace) -> int:
     sock = run_dir / "tmux.sock"
     if sock.exists():
         tmux_cmd(sock, "detach-client", "-s", "omarchy-update")
-        cleanup_dead_tmux(sock)
+        if not controller_alive(run_dir):
+            cleanup_dead_tmux(sock)
         poke_controller(run_dir)
     return 0
 
@@ -1671,8 +1800,8 @@ def send_reply(root: Path, run_dir: Path, prompt_id: str, value: str) -> str:
         return "Cannot send GUI reply while terminal is attached."
 
     # The screen can have moved on since the prompt was published.
-    lines, live = read_screen(sock, pane)
-    live_prompt = parse_pane_prompt(lines) if live else None
+    lines, live, raw_lines = read_screen(sock, pane)
+    live_prompt = parse_pane_prompt(lines, raw_lines=raw_lines) if live else None
     if not live_prompt or live_prompt["sig"] != prompt["sig"]:
         return "Prompt changed before reply could be sent."
 

@@ -33,6 +33,7 @@ else
   initcpio_hook="Updating linux initcpios..."
 fi
 boot_images_hook="Updating Omarchy boot images..."
+initcpio_sync_hook="Omarchy initramfs inputs changed; rebuilding boot images..."
 modules_dir="${OMARCHY_BOOT_MODULES:-/usr/lib/modules}"
 
 # Check for initramfs/boot-image generation failure across every hook invocation
@@ -42,6 +43,7 @@ mapfile -t scan_lines < <(
   update_output | awk \
     -v hook_str="$initcpio_hook" \
     -v boot_hook_str="$boot_images_hook" \
+    -v sync_hook_str="$initcpio_sync_hook" \
     -v limine_skipped="$limine_skipped" \
     -v modules_dir="$modules_dir" '
     function kver_to_target(kver,    path, pkg) {
@@ -57,7 +59,7 @@ mapfile -t scan_lines < <(
     function close_hook(    t) {
       if (!in_hook) return
       in_hook = 0
-      if (skipped && builds == 0 && successes == 0 && !hook_failed) return
+      if (skipped && builds == 0 && successes == 0 && !hook_failed && !boot_hook_failed) return
       if (successes == 0 || successes < builds) {
         hook_failed = 1
         for (t in h_builds) {
@@ -65,16 +67,21 @@ mapfile -t scan_lines < <(
         }
         if (builds == 0) hook_unscoped_fail = 1
       }
-      if (hook_failed) {
-        failed = 1
+      if (hook_failed || boot_hook_failed) {
+        if (hook_failed) failed = 1
         any_named_fail = 0
         for (t in h_fail) {
           failed_targets[t] = 1
           any_named_fail = 1
         }
-        if (hook_unscoped_fail || !any_named_fail) failed_targets["*"] = 1
+        # A post-mkinitcpio boot-sync failure (successes > 0) or an unnamed failure
+        # cannot be scoped to one kernel, whereas a hook where mkinitcpio failed
+        # for named kernel(s) and built nothing never ran omarchy-boot-sync.
+        if (hook_unscoped_fail || !any_named_fail || (boot_hook_failed && successes > 0)) {
+          failed_targets["*"] = 1
+        }
       }
-      if (!hook_unscoped_fail) {
+      if (!hook_unscoped_fail && !boot_hook_failed) {
         for (t in h_builds) {
           if (h_ok[t] >= h_builds[t] && !(t in h_fail)) succeeded_targets[t] = 1
         }
@@ -83,9 +90,9 @@ mapfile -t scan_lines < <(
     {
       gsub(/\r/, "")
       gsub(/\033\[[0-9;?]*[ -\/]*[@-~]/, "")
-      if (index($0, hook_str) > 0 || index($0, boot_hook_str) > 0) {
+      if (index($0, hook_str) > 0 || index($0, boot_hook_str) > 0 || index($0, sync_hook_str) > 0) {
         close_hook()
-        is_boot_images = index($0, boot_hook_str) > 0
+        is_boot_images = (index($0, boot_hook_str) > 0 || index($0, sync_hook_str) > 0)
         skipped = !is_boot_images && limine_skipped && apple_hook && index($0, "Updating linux initcpios...")
         apple_hook = index($0, "Updating linux initcpios under /boot (Apple Silicon)")
         hooks++
@@ -94,6 +101,7 @@ mapfile -t scan_lines < <(
         builds = 0
         successes = 0
         hook_failed = 0
+        boot_hook_failed = 0
         hook_unscoped_fail = 0
         cur_target = ""
         delete h_builds
@@ -159,7 +167,7 @@ mapfile -t scan_lines < <(
         if (line != "") h_fail[kver_to_target(line)] = 1
         else hook_unscoped_fail = 1
       } else if ($0 ~ /^omarchy-boot-rebuild: pacman install hook failed/) {
-        hook_unscoped_fail = 1
+        boot_hook_failed = 1
       } else if ($0 ~ /(error: command failed to execute correctly|Boot hook .* failed)/) {
         hook_failed = 1
         hook_unscoped_fail = 1
@@ -217,7 +225,7 @@ if [[ $initramfs_result == "failed" ]] || (( boot_rebuild_failed )); then
     [[ -n $target ]] || continue
     unresolved_targets["$target"]=1
   done
-  if (( boot_rebuild_failed )); then
+  if (( boot_rebuild_failed && ${#failed_targets[@]} == 0 )); then
     unresolved_targets["*"]=1
   fi
   (( ${#unresolved_targets[@]} > 0 )) || unresolved_targets["*"]=1
@@ -232,13 +240,26 @@ if [[ $initramfs_result == "failed" ]] || (( boot_rebuild_failed )); then
   fi
 elif [[ $initramfs_result == "ok" ]]; then
   # A full rebuild also covers an unknown failure or a kernel since removed.
+  # Mirror installed_kernels() in omarchy-boot-rebuild so an unowned module tree
+  # retained by kernel-modules-hook for a removed running kernel does not keep
+  # the reboot warning alive once every installed kernel package has rebuilt.
   if (( ${#unresolved_targets[@]} )); then
-    all_rebuilt=0
+    all_pkgs=()
+    owned_pkgs=()
     for pkgbase_file in "$modules_dir"/*/pkgbase; do
       [[ -f $pkgbase_file ]] || continue
+      dir=${pkgbase_file%/pkgbase}
       pkg=$(<"$pkgbase_file")
       pkg=${pkg%%[[:space:]]*}
       [[ -n $pkg ]] || continue
+      all_pkgs+=("$pkg")
+      if pacman -Qo -- "$dir/modules.builtin" &>/dev/null; then
+        owned_pkgs+=("$pkg")
+      fi
+    done
+    (( ${#owned_pkgs[@]} )) || owned_pkgs=("${all_pkgs[@]}")
+    all_rebuilt=0
+    for pkg in "${owned_pkgs[@]}"; do
       if [[ -z ${succeeded_map["$pkg"]:-} ]]; then
         all_rebuilt=0
         break

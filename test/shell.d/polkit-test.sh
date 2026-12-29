@@ -224,6 +224,7 @@ const makeScope = () => {
     pendingAskpass: null,
     parkedAskpass: null,
     askpassVerify: { running: false, runId: '', reqId: '', isRetry: false, command: [] },
+    askpassDeliver: { running: false, secret: '', runId: '', reqId: '', stdinEnabled: false, command: [] },
     execCalls: [],
     Util: { execArgv: argv => { scope.execCalls.push(argv) } },
     Quickshell: { env: () => '/usr/share/omarchy' },
@@ -378,12 +379,18 @@ const makeScope = () => {
   assertEqual(s.askpassReqId, 'req-2', 'askpass resumes automatically once unrelated polkit flow finishes')
   assert(s.isDialogVisible(), 'resumed askpass makes the overlay visible again')
 
-  // Session lock cancels active and parked askpass immediately and unlock never reopens it.
+  // Session lock cancels active, parked, and queued-delivery askpass immediately and unlock never reopens it.
   s.passwordInput.text = 'typed-secret'
+  s.askpassDeliver.secret = 'queued-secret'
+  s.askpassDeliver.runId = 'run-1'
+  s.askpassDeliver.reqId = 'req-2'
+  s.askpassDeliver.running = true
   s.authenticationBlocked = true
   s.cancelBlockedAskpass()
   assertEqual(s.askpassReqId, '', 'locking clears active askpass')
   assertEqual(s.passwordInput.text, '', 'locking clears any typed password')
+  assertEqual(s.askpassDeliver.secret, '', 'locking clears queued askpass delivery secret')
+  assertEqual(s.askpassDeliver.running, false, 'locking cancels pending askpass delivery process')
   assert(s.execCalls.some(a => a.includes('--fail') && a.includes('blocked')), 'locking signals askpass helper with blocked failure')
   s.authenticationBlocked = false
   assert(!s.isDialogVisible(), 'unlocking never reopens a lock-cancelled askpass prompt')

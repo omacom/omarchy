@@ -37,10 +37,8 @@ Item {
     listView.contentY = nextY
     var atBottom = nextY >= maxY - Style.space(6)
     if (delta < 0 && root.followTail) {
-      root.followTail = false
       root.followChanged(false)
     } else if (atBottom && !root.followTail) {
-      root.followTail = true
       root.followChanged(true)
     }
   }
@@ -53,17 +51,23 @@ Item {
   function jumpTop() {
     listView.contentY = 0
     if (root.followTail) {
-      root.followTail = false
       root.followChanged(false)
     }
   }
 
   function jumpBottom() {
-    root.followTail = true
-    root.followChanged(true)
+    if (!root.followTail) root.followChanged(true)
     Qt.callLater(function() {
       if (listView.count > 0) listView.positionViewAtEnd()
     })
+  }
+
+  onFollowTailChanged: {
+    if (followTail && listView.count > 0) {
+      Qt.callLater(function() {
+        if (root.followTail && listView.count > 0) listView.positionViewAtEnd()
+      })
+    }
   }
 
   onLinesChanged: {
@@ -134,14 +138,12 @@ Item {
 
         onMovementStarted: {
           if (root.followTail) {
-            root.followTail = false
             root.followChanged(false)
           }
         }
         onMovementEnded: {
           var maxY = Math.max(0, contentHeight - height)
           if (contentY >= maxY - Style.space(8) && !root.followTail) {
-            root.followTail = true
             root.followChanged(true)
           }
         }
@@ -164,10 +166,8 @@ Item {
             var maxY = Math.max(0, listView.contentHeight - listView.height)
             var atBottom = listView.contentY >= maxY - Style.space(8)
             if (delta > 0 && root.followTail) {
-              root.followTail = false
               root.followChanged(false)
             } else if (delta < 0 && atBottom && !root.followTail) {
-              root.followTail = true
               root.followChanged(true)
             }
           }

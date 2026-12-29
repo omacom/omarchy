@@ -76,7 +76,7 @@ authorize_update() {
       if (( use_askpass )); then
         local result_file="${OMARCHY_UPDATE_ASKPASS_DIR:-}/askpass-result"
         rm -f "${OMARCHY_UPDATE_ASKPASS_DIR:-}/askpass-attempt" "$result_file" 2>/dev/null || true
-        if sudo -A true; then
+        if LC_MESSAGES=C sudo -A true; then
           omarchy-shell -q omarchy.polkit askpassDone "${OMARCHY_UPDATE_RUN_ID:-}" || true
           emit_update_event "attention=auth_ok"
         else
@@ -175,6 +175,10 @@ cleanup_update() {
   exit "$status"
 }
 
+if ! omarchy-update-lock held; then
+  exec omarchy-update-lock run "$0" "$@"
+fi
+
 if [[ -z ${OMARCHY_UPDATE_LOGGED:-} ]]; then
   # Keep an untrapped shell as the PTY session leader. If script disappears,
   # its hangup must reach the foreground prompt, not wait on our signal traps.
@@ -187,10 +191,6 @@ if [[ -z ${OMARCHY_UPDATE_LOGGED:-} ]]; then
   fi
   script_command+="$(printf '%q ' "$0" "$@"); exit \$?"
   exec env OMARCHY_UPDATE_LOGGED=1 SHELL=/usr/bin/bash script -qefc "$script_command" "$update_log_path"
-fi
-
-if ! omarchy-update-lock held; then
-  exec omarchy-update-lock run "$0" "$@"
 fi
 
 trap 'emit_update_event "fail=$update_current_stage"; echo ""; echo -e "\033[0;31m$(omarchy-i18n update.failed)\n\n$(omarchy-i18n update.failedReview)\n\n$(omarchy-i18n update.failedHelp https://omarchy.org/discord)\033[0m"' ERR

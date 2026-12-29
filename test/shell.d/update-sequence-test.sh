@@ -174,6 +174,20 @@ grep -qx 'warn=initramfs' "$test_tmp/boot-rebuild.events" || fail "the failed sy
 [[ -f $test_tmp/state/omarchy/initramfs-warning ]] || fail "the failed systemd-boot rebuild does not persist initramfs-warning"
 log_end=$(stat -c %s "$test_tmp/analyze.log")
 [[ -z $(analyze "$log_end") ]] || fail "a failed systemd-boot rebuild before the update triggers a warning"
+# Targeted mkinitcpio failure for one kernel on systemd-boot should record only that kernel,
+# not '*', so rebuilding just that kernel clears the warning when another kernel is installed.
+rm -f "$test_tmp/state/omarchy/initramfs-warning"
+mkdir -p "$test_tmp/sb-mods/6.17.1-arch1-1" "$test_tmp/sb-mods/6.12.1-lts"
+printf 'linux\n' >"$test_tmp/sb-mods/6.17.1-arch1-1/pkgbase"
+printf 'linux-lts\n' >"$test_tmp/sb-mods/6.12.1-lts/pkgbase"
+printf '%s\n' "(4/9) Updating Omarchy boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> ERROR: module not found" "mkinitcpio failed for kernel linux (6.17.1-arch1-1)" "omarchy-boot-rebuild: pacman install hook failed" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ $(<"$test_tmp/state/omarchy/initramfs-warning") == "linux" ]] ||
+  fail "a scoped systemd-boot mkinitcpio failure should record only the failed kernel" "$(cat "$test_tmp/state/omarchy/initramfs-warning")"
+printf '%s\n' "(4/9) Updating Omarchy boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ ! -e $test_tmp/state/omarchy/initramfs-warning ]] ||
+  fail "rebuilding only the failed systemd-boot kernel did not clear its warning"
 pass "the log check warns for a failed systemd-boot rebuild in the current update"
 
 printf '#!/bin/bash\nexit 0\n' >"$analyzer_bin/omarchy-hw-aarch64-apple"
