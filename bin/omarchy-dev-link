@@ -37,8 +37,8 @@ themes/, applications/, config/. Files installed at fixed system paths
 creation) are NOT covered — for those, use omarchy-dev-pkg-test to build
 and install the package from the checkout.
 
-Go cores under cmd/ are built into the checkout's bin/ here. Link again
-after changing cmd/.
+Go and Rust cores under cmd/ are built into the checkout's bin/ here. Link
+again after changing cmd/.
 
 Also writes $sudoers_file so sudo resolves omarchy-*
 from the checkout instead of the packaged copies, and links every agent
@@ -125,25 +125,38 @@ packaged_core_path() {
   done
 }
 
+# Builds the core of a go.mod or Cargo.toml.
+build_core() {
+  local mod="$1" output="$2" dir=${1%/*}
+  if [[ $mod == */go.mod ]]; then
+    command -v go >/dev/null && (cd "$dir" && CGO_ENABLED=0 go build -trimpath -o "$output" .)
+  else
+    command -v cargo >/dev/null && (cd "$dir" && cargo build --quiet --release --locked --target-dir build/target) &&
+      install -m755 "$dir/build/target/release/${dir##*/}-core" "$output"
+  fi
+}
+
 built_cores=()
 fallback_cores=()
-for mod in "$target"/cmd/*/go.mod; do
+for mod in "$target"/cmd/*/{go.mod,Cargo.toml}; do
   [[ -e $mod ]] || continue
-  dir=${mod%/go.mod}
+  dir=${mod%/*}
   name=${dir##*/}
+  language=Go
+  [[ $mod == */go.mod ]] || language=Rust
   if [[ -z $staged_cores ]]; then
     mkdir -p "$target/bin"
     staged_cores=$(mktemp -d "$target/bin/.omarchy-dev-link.XXXXXX")
   fi
-  if command -v go >/dev/null && (cd "$dir" && CGO_ENABLED=0 go build -trimpath -o "$staged_cores/${name}-core" .); then
+  if build_core "$mod" "$staged_cores/${name}-core"; then
     built_cores+=("$name")
   else
     fallback=$(packaged_core_path "$name")
     if [[ -n $fallback ]]; then
-      echo "Warning: couldn't build ${name}-core, which takes Go. Falling back to $fallback." >&2
+      echo "Warning: couldn't build ${name}-core, which takes $language. Falling back to $fallback." >&2
       fallback_cores+=("$name")
     else
-      echo "Error: couldn't build ${name}-core (requires Go) and no packaged ${name}-core is installed." >&2
+      echo "Error: couldn't build ${name}-core (requires $language) and no packaged ${name}-core is installed." >&2
       exit 1
     fi
   fi

@@ -17,7 +17,7 @@ export ROOT
 # shared module from it.
 export OMARCHY_PATH=$ROOT
 
-# Put any prebuilt Go cores under cmd/*/build on PATH for shell tests (tests
+# Put any prebuilt cores under cmd/*/build on PATH for shell tests (tests
 # that exercise a core directly source its <name>-core.sh to build or fail).
 for _omarchy_go_bin in "$ROOT"/cmd/*/build/*-core; do
   [[ -x $_omarchy_go_bin ]] || continue

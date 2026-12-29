@@ -17,6 +17,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$SHELL_TEST_DIR/idle-core.sh"
 
 # Long enough to catch any poll at 30s or faster, the slowest interval a
 # widget has been seen polling at; override to look for slower ones.
@@ -182,7 +183,7 @@ HOME="$test_home" \
 XDG_CONFIG_HOME="$test_home/.config" \
 XDG_CACHE_HOME="$test_home/.cache" \
 XDG_STATE_HOME="$test_home/.local/state" \
-PATH="$stub_bin:$ROOT/bin:$PATH" \
+PATH="$stub_bin:$ROOT/cmd/omarchy-idle/build:$ROOT/bin:$PATH" \
 OMARCHY_EXEC_LOG="$exec_log" \
 LD_PRELOAD="$TMPDIR/exec-log.so" \
 QS_DISABLE_FILE_WATCHER=1 \

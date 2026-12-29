@@ -1,0 +1,19 @@
+[package]
+name = "omarchy-idle-core"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+# Standard library only, so that a build downloads nothing.
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

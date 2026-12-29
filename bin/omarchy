@@ -573,7 +573,7 @@ command_file_usable() {
   local file="$2"
 
   [[ -f $file && -x $file ]] || return 1
-  # Compiled Go cores built into bin/, not CLI commands.
+  # Compiled cores built into bin/, not CLI commands.
   [[ ${file##*/} != omarchy-*-core ]] || return 1
 
   # A dev checkout replaces the runtime commands linked from the packaged tree.

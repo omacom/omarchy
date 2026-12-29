@@ -334,7 +334,7 @@ Item {
 
   Process {
     id: screensaverInhibitService
-    command: ["/usr/bin/python3", Quickshell.env("OMARCHY_PATH") + "/shell/plugins/services/idle/screensaver.py"]
+    command: ["omarchy-idle-core"]
     // The helper exits when this pipe closes, so it cannot outlive the shell.
     stdinEnabled: true
     running: true
