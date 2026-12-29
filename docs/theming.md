@@ -226,7 +226,7 @@ layout = "clock"
 blur = false
 ```
 
-For a lock screen of the theme's own, leave `layout` out. `position` and `offset` place the password field, and `widgets` stand around it, written as [the desktop's](#desktop-widgets) are. Only `playing` stays on the desktop. A user who picks one of the other layouts gets that one instead.
+For a lock screen of the theme's own, leave `layout` out. `position` and `offset` place the password field, and `widgets` stand around it, written as [the desktop's](#desktop-widgets) are. Only `playing` stays on the desktop. The field is solid here, whatever its `background_alpha`. A user who picks one of the four layouts gets that one instead.
 
 ```toml
 [lock]

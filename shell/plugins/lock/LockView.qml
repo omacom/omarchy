@@ -39,13 +39,13 @@ Item {
 
   // shell.json's lock. "clock" has a large clock over the field, "corner" a
   // small one in the corner, and "splash" looks like the drive unlock screen.
-  // Anything else is the field alone, where position and offset put it, with
-  // whatever widgets lists around it.
+  // "theme" is a theme's own: the field where position and offset put it, with
+  // what widgets lists around it. Anything else is the field alone.
   property var config: ({})
   readonly property string layout: String(config.layout || "")
   readonly property bool splash: layout === "splash"
   readonly property bool cornerClock: layout === "corner"
-  readonly property bool fieldAlone: !splash && !cornerClock && layout !== "clock"
+  readonly property bool themed: layout === "theme"
 
   readonly property string placeholderText: Commons.I18n.t("lock.enterPassword")
   readonly property int fieldWidth: 381
@@ -234,7 +234,7 @@ Item {
     }
 
     PlacedWidgets {
-      model: root.fieldAlone ? Util.widgetList(root.config.widgets) : []
+      model: root.themed ? Util.widgetList(root.config.widgets) : []
       now: root.now
       timeFormat: root.timeFormat
     }
@@ -268,11 +268,12 @@ Item {
       opacity: mark.item && mark.item.loading ? 0 : 1
       width: root.fieldWidth
       height: root.fieldHeight
-      readonly property point place: Util.placed(root.fieldAlone ? root.config : {}, width, height, parent)
+      readonly property point place: Util.placed(root.themed ? root.config : {}, width, height, parent)
       x: Util.clamp(place.x, 0, parent.width - width)
       // Under the mark, with room below for the fingerprint notice.
       y: Util.clamp(mark.item ? Math.round(mark.item.markBottom + 40) : place.y, 0, parent.height - height - 64)
-      color: Commons.Color.lock.background
+      // Solid among widgets, so one behind the field never muddles the password.
+      color: root.themed ? Util.alpha(Commons.Color.lock.background, 1) : Commons.Color.lock.background
       borderSpec: root.inputBorderSpec
       radius: Style.cornerRadius
       clip: true

@@ -32,8 +32,8 @@ QtObject {
   // or the center, the offset counted inward from the edges it hangs from.
   function placed(spec, width, height, area) {
     var at = String(spec.position || "center")
-    var across = Style.space(Number(spec.offset?.[0]) || 0)
-    var down = Style.space(Number(spec.offset?.[1]) || 0)
+    var across = (Number(spec.offset?.[0]) || 0) * Style.effectiveSpacingScale
+    var down = (Number(spec.offset?.[1]) || 0) * Style.effectiveSpacingScale
     var x = at.endsWith("left") ? across : at.endsWith("right") ? area.width - width - across : (area.width - width) / 2 + across
     var y = at.startsWith("top") ? down : at.startsWith("bottom") ? area.height - height - down : (area.height - height) / 2 + down
     return Qt.point(Math.round(x), Math.round(y))

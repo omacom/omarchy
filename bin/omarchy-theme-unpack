@@ -573,7 +573,7 @@ def layout_json(document, directory):
         **place, "widgets": listed("lock.widgets", ("clock", "date", "picture"), widget),
     }, "lock")
     if lock.keys() & {"position", "offset", "widgets"}:
-        lock.setdefault("layout", "field")
+        lock.setdefault("layout", "theme")
     if any(section in bar for section in BAR_SECTIONS):
         bar["layout"] = {name: bar.pop(section, []) for section, name in BAR_SECTIONS.items()}
     # null takes away what the user's shell.json has for the same thing.

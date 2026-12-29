@@ -8,14 +8,16 @@ Repeater {
   id: root
 
   property date now: new Date()
-  // The clock's format when its entry has none; empty is the region's own.
+  // The clock's format when its entry has none. Empty is the session's locale's,
+  // which Setup > Region > Formats sets.
   property string timeFormat: ""
   property string playing: ""
 
   readonly property var region: Qt.locale(Commons.I18n.formatLocale)
 
   function words(widget) {
-    if (widget.id === "clock") return now.toLocaleTimeString(region, widget.format || timeFormat || region.timeFormat(Locale.ShortFormat))
+    var format = widget.format || timeFormat
+    if (widget.id === "clock") return format ? now.toLocaleTimeString(region, format) : now.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
     if (widget.id === "date") return now.toLocaleDateString(region, widget.format || Commons.I18n.t("clock.dayMonthFormat"))
     return widget.id === "playing" ? playing : ""
   }
