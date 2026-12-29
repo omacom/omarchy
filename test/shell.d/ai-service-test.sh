@@ -81,7 +81,7 @@ SH
 cat >"$mock_bin/systemctl" <<'SH'
 #!/bin/bash
 printf 'systemctl %s\n' "$*" >>"$OMARCHY_TEST_LOG"
-if [[ ${OMARCHY_TEST_SYSTEMCTL_FAIL:-0} == "1" ]]; then
+if [[ ${OMARCHY_TEST_SYSTEMCTL_FAIL:-0} == "1" || ${OMARCHY_TEST_SYSTEMCTL_FAIL:-} == "${2:-}" ]]; then
   exit 1
 fi
 unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
@@ -131,6 +131,8 @@ if [[ ${1:-} == "login" && ${2:-} == "status" ]]; then
   fi
   echo "Logged in using ChatGPT" >&2
   exit 0
+elif [[ $* == "app-server daemon stop" ]]; then
+  echo '{"status":"stopped"}'
 elif [[ ${1:-} == "app-server" && ${2:-} == "daemon" && ${3:-} == "disable-remote-control" ]]; then
   [[ ${OMARCHY_TEST_CODEX_DISABLE_FAIL:-0} != "1" ]]
   exit $?
@@ -282,6 +284,13 @@ grep -qxF '# prior unit' "$unit_dir/omarchy-agent-codex.service" ||
   fail "failed reinstall must restore the prior Codex unit"
 pass "failed reinstall preserves the existing service"
 
+: >"$log_file"
+! OMARCHY_TEST_SYSTEMCTL_FAIL=restart run_cmd omarchy-install-ai-service codex >/dev/null 2>&1 ||
+  fail "failed restart must fail installation"
+grep -qxF "codex CODEX_HOME=<unset> app-server daemon start" "$log_file" ||
+  fail "failed restart must bring back the daemon stopped for installation"
+pass "failed activation restarts a previously running Codex daemon"
+
 # Failed Antigravity activation rolls back the new registration and drop-in.
 : >"$log_file"
 ! OMARCHY_TEST_SYSTEMCTL_FAIL=1 run_cmd omarchy-install-ai-service agy >/dev/null 2>&1 ||
@@ -302,6 +311,13 @@ grep -qxF "agy remote-control start --name $(uname -n)" "$log_file" ||
 grep -qxF "EnvironmentFile=-%E/omarchy/agent-service.env" "$unit_dir/antigravity-cli-daemon.service.d/10-omarchy-env.conf" ||
   fail "agy install writes env drop-in"
 pass "agy install delegates unit creation and attaches env drop-in"
+
+echo '# upstream unit' >>"$unit_dir/antigravity-cli-daemon.service"
+! OMARCHY_TEST_SYSTEMCTL_FAIL=restart run_cmd omarchy-install-ai-service agy >/dev/null 2>&1 ||
+  fail "failed Antigravity reinstall must report failure"
+grep -qxF '# upstream unit' "$unit_dir/antigravity-cli-daemon.service" ||
+  fail "reinstall must not replace an existing Antigravity registration"
+pass "Antigravity reinstall keeps the upstream unit"
 
 # Removal aborts and retains the unit if systemd cannot stop the service.
 ! OMARCHY_TEST_SYSTEMCTL_FAIL=1 run_cmd omarchy-remove-ai-service claude >/dev/null 2>&1 ||
