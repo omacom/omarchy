@@ -222,33 +222,35 @@ pass "only the output of a successful decoder is published"
 # A new output is staged privately whatever the caller's umask, while the
 # published file gets the mode that umask would have given it.
 mkdir "$tmp/private-out"
-(
-  umask 022
-  "$sandbox" --in "$tmp/in.png" --out "$tmp/private-out/new.jpg" --timeout 10 -- \
-    bash -c 'printf decoded >"$1"; sleep 2' _ '{out}' &
-  wrapper=$!
-  partial=""
-  for attempt in {1..250}; do
-    for candidate in "$tmp/private-out/new.jpg."*.partial; do
-      [[ -e $candidate ]] && { partial=$candidate; break; }
-    done
-    [[ -n $partial ]] && break
-    sleep 0.02
+(umask 022; exec "$sandbox" --in "$tmp/in.png" --out "$tmp/private-out/staged.jpg" --timeout 60 -- \
+  bash -c 'printf decoded >"$1"; sleep 60' _ '{out}') &
+wrapper=$!
+children+=("$wrapper")
+partial=""
+for attempt in {1..500}; do
+  for candidate in "$tmp/private-out/staged.jpg."*.partial; do
+    [[ -e $candidate ]] && { partial=$candidate; break; }
   done
-  if [[ -z $partial ]]; then
-    kill "$wrapper" 2>/dev/null || true
-    wait "$wrapper" 2>/dev/null || true
-    fail "a new output is staged under its partial name"
-  fi
-  [[ $(stat -c '%a' "$partial") == 600 ]] || {
-    kill "$wrapper" 2>/dev/null || true
-    wait "$wrapper" 2>/dev/null || true
-    fail "a new output is private while it is written" "$(stat -c '%a' "$partial")"
-  }
-  wait "$wrapper"
-  [[ $(stat -c '%a' "$tmp/private-out/new.jpg") == 644 ]] ||
-    fail "a new output gets the mode the caller's umask would give it"
-)
+  [[ -n $partial ]] && break
+  sleep 0.02
+done
+if [[ -z $partial ]]; then
+  kill "$wrapper" 2>/dev/null || true
+  wait "$wrapper" 2>/dev/null || true
+  fail "a new output is staged under its partial name"
+fi
+[[ $(stat -c '%a' "$partial") == 600 ]] || {
+  kill "$wrapper" 2>/dev/null || true
+  wait "$wrapper" 2>/dev/null || true
+  fail "a new output is private while it is written" "$(stat -c '%a' "$partial")"
+}
+kill "$wrapper" 2>/dev/null || true
+wait "$wrapper" 2>/dev/null || true
+[[ ! -e $partial ]] || fail "a stopped wrapper cleans up its partial output"
+(umask 022; "$sandbox" --in "$tmp/in.png" --out "$tmp/private-out/new.jpg" --timeout 10 -- \
+  bash -c 'printf decoded >"$1"' _ '{out}')
+[[ $(stat -c '%a' "$tmp/private-out/new.jpg") == 644 ]] ||
+  fail "a new output gets the mode the caller's umask would give it"
 pass "a new output is private while written and keeps the caller's umask mode"
 
 odd="$tmp/a [0] %d {out}"$'\n'"é.PNG"
