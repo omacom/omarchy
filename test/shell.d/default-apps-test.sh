@@ -166,7 +166,9 @@ SH
 # Mac with the platform package installed that would run, so answer it here.
 printf '#!/bin/bash\nexit 0\n' >"$mock_bin/omarchy-lifecycle-dispatch"
 browser_restarts="$test_tmp/browser-restarts"
-printf '#!/bin/bash\necho "$*" >>"%s"\n' "$browser_restarts" >"$mock_bin/omarchy-restart-browser"
+printf '#!/bin/bash\n[[ $OMARCHY_TEST_WINDOWS == "open" ]]\n' >"$mock_bin/omarchy-runs-browser"
+printf '#!/bin/bash\necho "$*" >>"%s"\n' "$browser_restarts" >"$mock_bin/systemctl"
+ln -s systemctl "$mock_bin/pkill"
 chmod +x "$mock_bin"/*
 
 export HOME="$test_home"
@@ -410,10 +412,12 @@ pass "picking a Chromium-based browser repairs its bundled extensions when they 
 omarchy-default-browser chrome
 [[ ! -s $browser_restarts ]] || fail "picking the current default browser leaves the hidden one running"
 omarchy-default-browser chromium
-[[ $(<"$browser_restarts") == "--quiet" ]] ||
-  fail "a new default browser replaces the hidden one, unless windows are open" "$(<"$browser_restarts")"
-omarchy-default-browser chrome
-pass "a new default browser replaces the one running hidden"
+[[ $(<"$browser_restarts") == "--user restart omarchy-browser-prewarm.service" ]] ||
+  fail "changing browsers restarts only the prewarm service" "$(<"$browser_restarts")"
+: >"$browser_restarts"
+OMARCHY_TEST_WINDOWS=open omarchy-default-browser chrome
+[[ ! -s $browser_restarts ]] || fail "changing browsers leaves open windows alone"
+pass "a new default browser replaces only the hidden browser when no windows are open"
 
 # Picking an editor points every text type at the editor handler in the
 # user's mimeapps.list, replacing what was there and keeping everything else.

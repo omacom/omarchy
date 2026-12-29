@@ -68,8 +68,8 @@ env -u BROWSER XDG_CURRENT_DESKTOP= xdg-settings set default-web-browser "$deskt
 
 omarchy-notification-send -u low -g $glyph "$(omarchy-i18n default.browserSet "$name")"
 
-# The browser kept running hidden is still the old default. While a browser has
-# windows open it stays, and the new one takes its place at the next login.
-if [[ $previous_browser != "$desktop_id" ]]; then
-  omarchy-restart-browser --quiet || true
+# The update restart also closes unrelated headless browsers. Only replace the
+# hidden browser the service owns, and leave it alone under open windows.
+if [[ $previous_browser != "$desktop_id" ]] && ! omarchy-runs-browser; then
+  systemctl --user restart omarchy-browser-prewarm.service 2>/dev/null || true
 fi
