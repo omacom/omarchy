@@ -57,7 +57,8 @@ run_dev() {
   local command="$1"
   shift
 
-  HOME="$test_tmp/home" \
+  env -u MISE_SHIMS_FALLBACK_TO_INSTALLED \
+    HOME="$test_tmp/home" \
     OMARCHY_DEV_TEST_LOG="$log_file" \
     OMARCHY_DEV_TEST_CONF="$conf_file" \
     OMARCHY_DEV_TEST_SUDOERS="$sudoers_file" \
@@ -112,13 +113,13 @@ printf '#!/bin/bash\nexec omarchy-theme-core "$@"\n' >"$checkout/bin/omarchy-the
 chmod +x "$checkout/bin/omarchy-theme-wrapper"
 printf '#!/bin/bash\necho packaged-core-ok\n' >"$test_tmp/sys-bin-with-core/omarchy-theme-core"
 chmod +x "$test_tmp/sys-bin-with-core/omarchy-theme-core"
-printf '#!/bin/bash\nif [[ $1 == "build" && $PWD == */cmd/omarchy-theme ]]; then printf "#!/bin/bash\\necho built-core-ok\\n" >"${@: -2:1}"; chmod +x "${@: -2:1}"; fi\n' >"$stub_bin/go"
+printf '#!/bin/bash\nif [[ ${MISE_SHIMS_FALLBACK_TO_INSTALLED:-} != "1" ]]; then echo "mise ERROR No version is set for shim: go." >&2; exit 1; fi\nif [[ $1 == "build" && $PWD == */cmd/omarchy-theme ]]; then printf "#!/bin/bash\\necho built-core-ok\\n" >"${@: -2:1}"; chmod +x "${@: -2:1}"; fi\n' >"$stub_bin/go"
 chmod +x "$stub_bin/go"
 run_dev link "$checkout" --no-reboot >/dev/null
 [[ -x $checkout/bin/omarchy-theme-core ]] || fail "dev link builds the checkout's Go cores"
 [[ $(PATH="$checkout/bin:$test_tmp/sys-bin-with-core:$PATH" "$checkout/bin/omarchy-theme-wrapper") == "built-core-ok" ]] ||
   fail "checkout wrapper runs the newly built Go core"
-pass "dev link builds the checkout's Go cores"
+pass "dev link builds the checkout's Go cores (including via unconfigured mise shims)"
 
 # When the rebuild fails and no packaged fallback exists, abort before touching system config
 # and keep any existing working checkout core intact so an active checkout is not broken.
@@ -172,11 +173,26 @@ git -C "$git_work" add -A
 git -C "$git_work" commit -q -m init
 git -C "$git_work" push -q -u origin HEAD
 
-printf '#!/bin/bash\n[[ $1 == "build" && $PWD == */cmd/omarchy-theme ]] && install -m 755 /dev/null "${@: -2:1}"\n' >"$stub_bin/go"
+printf '#!/bin/bash\n[[ ${MISE_SHIMS_FALLBACK_TO_INSTALLED:-} == "1" ]] || { echo "mise ERROR No version is set for shim: go." >&2; exit 1; }\n[[ $1 == "build" && $PWD == */cmd/omarchy-theme ]] && install -m 755 /dev/null "${@: -2:1}"\n' >"$stub_bin/go"
 chmod +x "$stub_bin/go"
-OMARCHY_PATH="$git_work" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null
+env -u MISE_SHIMS_FALLBACK_TO_INSTALLED OMARCHY_PATH="$git_work" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null
 [[ -x $git_work/bin/omarchy-theme-core ]] || fail "omarchy-update-dev rebuilds Go cores after fast-forward"
-pass "omarchy-update-dev rebuilds Go cores after fast-forward"
+pass "omarchy-update-dev rebuilds Go cores after fast-forward (including via unconfigured mise shims)"
+
+# System-wide mise config falls back to installed versions for unconfigured shims.
+grep -qx 'shims\.fallback_to_installed = true' "$ROOT/etc/mise/conf.d/omarchy.toml" ||
+  fail "etc/mise/conf.d/omarchy.toml enables shims.fallback_to_installed"
+if command -v mise >/dev/null && mise settings ls --all 2>/dev/null | grep -q '^shims\.fallback_to_installed\b'; then
+  mise_val=$(env -u MISE_SHIMS_FALLBACK_TO_INSTALLED \
+    MISE_SYSTEM_DIR="$ROOT/etc/mise" \
+    MISE_GLOBAL_CONFIG_FILE="$test_tmp/empty.toml" \
+    MISE_CONFIG_FILE="$test_tmp/empty.toml" \
+    MISE_CEILING_PATHS="$test_tmp" \
+    bash -c 'cd "$1" && mise settings get shims.fallback_to_installed' _ "$test_tmp")
+  [[ $mise_val == "true" ]] ||
+    fail "mise reads shims.fallback_to_installed = true from etc/mise/conf.d/omarchy.toml" "$mise_val"
+fi
+pass "etc/mise/conf.d/omarchy.toml enables shims.fallback_to_installed"
 
 # A core that can't be rebuilt still fits the checkout until a pull changes it.
 printf '#!/bin/bash\nexit 1\n' >"$stub_bin/go"

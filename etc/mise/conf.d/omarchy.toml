@@ -4,6 +4,12 @@
 # Skip re-evaluating hook-env on rapid idle prompts; directory changes and
 # MISE_ENV changes still refresh immediately, and out-of-process updates
 # (like omarchy-update-mise) are picked up once the TTL expires.
+#
+# Fall back to the latest installed version when a shim runs outside any
+# project or global config that names the tool (e.g. a runtime installed for
+# one project, invoked from another directory or by omarchy update). Explicit
+# project and global pins still take precedence and still fail if missing.
 [settings]
 upgrade.auto_prune = false
 hook_env.cache_ttl = "5s"
+shims.fallback_to_installed = true
