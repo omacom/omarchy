@@ -21,6 +21,10 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("omarchy-provision-first-run")
   end
 
+  if home and regular_file_exists(home .. "/.local/state/omarchy/current/cursors.name") then
+    hl.exec_cmd("omarchy-theme-set-cursors")
+  end
+
   hl.exec_cmd("omarchy-hyprland-software-rendering")
   hl.exec_cmd(o.launch("omarchy-hyprland-monitor-watch"))
 
@@ -40,10 +44,15 @@ hl.on("hyprland.start", function()
   -- immediately. Defer background daemons and browser prewarm so omarchy-shell
   -- brings up the desktop without competing for CPU and I/O, and prewarm still
   -- starts after next-boot.
-  hl.exec_cmd("sleep 1.5 && omarchy-powerprofiles-init")
-  hl.exec_cmd("omarchy-provision-next-boot; sleep 2 && systemctl --user start omarchy-browser-prewarm.service")
-  -- Encrypted drives unlock with their keyfile or ask for their password in the shell (omarchy-drive-unlock).
-  hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-drive-automount"))
+  if o.cloud() then
+    hl.exec_cmd("omarchy-provision-next-boot")
+  else
+    hl.exec_cmd("sleep 1.5 && omarchy-powerprofiles-init")
+    hl.exec_cmd("omarchy-provision-next-boot; sleep 2 && systemctl --user start omarchy-browser-prewarm.service")
+    -- Encrypted drives unlock with their keyfile or ask for their password in the shell (omarchy-drive-unlock).
+    hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-drive-automount"))
+    hl.exec_cmd("omarchy-toggle-enabled startup-sound-on && omarchy-theme-startup-sound play")
+  end
 
   -- Run post-boot hooks after startup config has loaded.
   hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-hook post-boot"))

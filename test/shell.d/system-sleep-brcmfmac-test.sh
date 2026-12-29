@@ -56,6 +56,15 @@ sleep_hook post
   fail "a sleep cancelled in pre loads nothing back" "$(cat "$test_tmp/modprobe.log")"
 pass "a driver that cannot be unloaded cancels the sleep"
 
+: >"$test_tmp/modprobe.log"
+mkdir -p "$test_tmp/module/holders/brcmfmac_wcc" "$test_tmp/module/holders/brcmfmac_cyw"
+if sleep_hook pre 2>/dev/null; then
+  fail "a driver another module holds cancels the sleep"
+fi
+[[ ! -s $test_tmp/modprobe.log ]] || fail "a driver another module holds is left untouched" "$(cat "$test_tmp/modprobe.log")"
+rm -rf "$test_tmp/module/holders"
+pass "a driver another module holds cancels the sleep before anything is unloaded"
+
 : >"$test_tmp/notify.log"
 if SEAT_USER=$(id -un) MODPROBE_FAIL=1 sleep_hook pre 2>/dev/null; then
   fail "a driver that cannot be unloaded cancels the sleep"

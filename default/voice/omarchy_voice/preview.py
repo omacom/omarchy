@@ -8,6 +8,7 @@ import socket
 import threading
 import urllib.parse
 
+from . import hearing, speech
 from .brain import SpokenProseChunker, iter_sse_chunks
 from .client import VoiceAPIClient
 
@@ -17,7 +18,7 @@ class VoiceTurnPreview:
 
   def __init__(self, brain, endpoint, prepare_pcm, rate, history, voice, speed, accept_text, language=""):
     self._brain = brain
-    self._client = VoiceAPIClient(endpoint)
+    self._client = hearing.hearing() if endpoint is hearing.ENDPOINT else VoiceAPIClient(endpoint)
     self._voice = voice
     self._speed = speed
     self._language = language
@@ -103,6 +104,7 @@ class VoiceTurnPreview:
       if not text or self._cancelled.is_set() or not accept_text(text):
         return
       self._request = brain._reply_request(text, history, language=self._language)
+      computer_turn = self._request[-1]
       req = brain._stream_request(*self._request)
       url = urllib.parse.urlsplit(req.full_url)
       conn = http.client.HTTPConnection(url.hostname, url.port, timeout=1)
@@ -119,18 +121,18 @@ class VoiceTurnPreview:
         for line in response:
           if self._cancelled.is_set():
             return
-          if not self._response_ok or self._clause is None:
+          if not self._response_ok or (not computer_turn and self._clause is None):
             for delta in iter_sse_chunks(iter((line,))):
               content = delta.get("content")
               if not self._response_ok and (content or delta.get("tool_calls") or delta.get("reasoning")
                                             or delta.get("reasoning_content")):
                 self._response_ok = True
                 self._response_ready.set()
-              if self._clause is None and isinstance(content, str):
+              if not computer_turn and self._clause is None and isinstance(content, str):
                 for clause in chunker.feed(content):
                   self._render(clause)
           self._put(line)
-      if self._clause is None:
+      if not computer_turn and self._clause is None:
         for clause in chunker.flush():
           self._render(clause)
     except Exception as error:
@@ -146,6 +148,8 @@ class VoiceTurnPreview:
     if self._clause is not None or self._cancelled.is_set():
       return
     self._clause = clause
+    if speech.speaks(self._voice, self._language):  # which is quick enough to wait until it is to be said
+      return
 
     def synthesize():
       try:
