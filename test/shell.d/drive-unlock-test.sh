@@ -134,13 +134,7 @@ STUB
   cat >"$fake_bin/gdbus" <<'STUB'
 #!/bin/bash
 # Each signal waits for the one before it to be handled.
-wait_for() {
-  local _
-  for _ in {1..60}; do
-    (( $(wc -l 2>/dev/null <"$1") >= $2 )) && return
-    sleep 0.05
-  done
-}
+wait_for() { until (( $(wc -l 2>/dev/null <"$1") >= $2 )); do sleep 0.05; done; }
 signal() { printf "InterfacesAdded (objectpath '%s', {})\n" "$TEST_OBJECT"; }
 printf 'Monitoring signals\n'
 signal # plug
