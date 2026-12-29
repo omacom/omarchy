@@ -2,7 +2,7 @@ from common import *
 
 html("A&#x1F680;B")
 page, summary = command("read", "--limit", "2")
-assert page["text"] == "A🚀" and page["total"] == 3 and "1 more character" in summary, (page, summary)
+assert page["text"] == "A🚀" and page["total"] == 3 and "1 more character:" in summary, (page, summary)
 
 # What a shop repeats beside every product is told once, but never the only way to a thing, nor a day of a calendar.
 html("".join(f"<a href='https://s.example/{n}'>Battery {name}</a> <a href='https://s.example/{n}'>More info</a><button>Add to cart</button><input type=checkbox aria-label=Compare><br>"

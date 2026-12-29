@@ -363,7 +363,9 @@ func (r *result) render(verb string) string {
 		return fmt.Sprintf("downloaded %s (%d bytes)", quoted(r.Downloaded.Path), r.Downloaded.Bytes)
 	case verb == "read":
 		said := r.line() + "\n" + *r.Text
-		if more := r.Total - utf8.RuneCountInString(*r.Text); more > 0 {
+		if more := r.Total - utf8.RuneCountInString(*r.Text); more == 1 {
+			said += "\n… 1 more character: pass --limit"
+		} else if more > 1 {
 			said += fmt.Sprintf("\n… %d more characters: pass --limit", more)
 		}
 		return said
