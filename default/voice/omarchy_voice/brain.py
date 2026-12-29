@@ -2854,6 +2854,7 @@ class PreferredVoiceBrain:
     self._warm_lock = threading.Lock()
     self._warming = False
     self._attempts = {}
+    self._agent_failed = False  # one can be installed and not signed in
     self._closed = threading.Event()
 
   def _status(self) -> dict:
@@ -2923,7 +2924,9 @@ class PreferredVoiceBrain:
           return
         if time.monotonic() - self._attempts.get((recipe, active), float("-inf")) < 120:
           continue
-        # A model not set up yet downloads first, which can take a while.
+        # A model not set up yet downloads first, which can take a while, so not while something else can answer.
+        if not row and (active or (self.agent_brain and not self._agent_failed)):
+          continue
         if not row and not any(tried == recipe for tried, _ in self._attempts):
           notify(voice_phrase(self.language, "voice.settingUp"), voice_phrase(self.language, "voice.brainDownloading", recipe))
         try:
@@ -3081,6 +3084,8 @@ class PreferredVoiceBrain:
           if not (cancel_check and cancel_check()):
             yield " " + voice_phrase(language, "voice.replyInterrupted")
           return
+        if candidate is self.agent_brain:
+          self._agent_failed = True
         if prepared is not None:
           prepared.cancel()
           prepared = None

@@ -2727,15 +2727,41 @@ with patch.object(preferred, "_status", return_value=voice_status), \
     preferred._attempts.clear()
     preferred._warm_models()
     assert not told.called, "starting a model that is set up isn't announced"
-    del voice_status["models"]["voice-pick"]
+    voice_status["models"].clear()
     preferred._attempts.clear()
-    preferred._warm_models()
+    with patch.object(preferred, "agent_brain", None):
+      preferred._warm_models()
     told.assert_called_once_with("Getting Omavoice ready…", "Downloading voice-pick to answer you on this machine.")
   warm_run.reset_mock()
   preferred.close()
   preferred._attempts.clear()
   preferred._warm_models()
   assert not warm_run.called
+
+# A pick that isn't set up is only downloaded when nothing else can answer.
+class SignedOut:
+  name = "agent:claude"
+  def stream_reply(self, *_args, **_kwargs):
+    raise BrainUnavailable("signed out")
+    yield
+
+for agent, running, downloads in (("", False, True), ("", True, False), ("claude", False, False), ("claude", True, False)):
+  ready_status = {"voice_brains": ["too-big", "not-here"], "models": {"too-big": {"unit": "inactive"}}}
+  if running:
+    ready_status["models"]["another"] = {"unit": "active", "endpoint": "http://127.0.0.1:11436/v1"}
+  ready = PreferredVoiceBrain(BrainPreference(), ready_status, agent, True)
+  with patch.object(ready, "_status", return_value=ready_status), patch("omarchy_voice.brain.notify") as told, \
+       patch("omarchy_voice.brain.shutil.which", return_value="/bin/omarchy-models"), \
+       patch("omarchy_voice.brain.subprocess.Popen") as warm_run:
+    ready._warm_models()
+    tried = [call.args[0][-1] for call in warm_run.call_args_list]
+    assert tried == ["too-big"] + ["not-here"] * downloads and told.called == downloads, (agent, running, tried)
+    if agent and not running:  # an agent that turns out not to work no longer holds the download back
+      ready.agent_brain = SignedOut()
+      with patch.object(ready, "warm"):
+        list(ready.stream_reply("Hello.", []))
+      ready._warm_models()
+      assert warm_run.call_args.args[0][-1] == "not-here"
 
 # An active first pick can still answer 503, or its activation can stall until the start timeout.
 warming_status = {
