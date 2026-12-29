@@ -346,19 +346,13 @@ Panel {
     var index = selectedIndex + delta
     if (index >= 0 && index < sectionCount(focusSection)) {
       selectCursor(focusSection, index, false)
-      revealCursor()
       return
     }
 
     var nextSection = sections[sectionIndex + delta]
     if (nextSection) {
       selectCursor(nextSection, delta < 0 ? Math.max(0, sectionCount(nextSection) - 1) : 0, false)
-      revealCursor()
     }
-  }
-
-  function revealCursor() {
-    if (panel.loadedContent) panel.loadedContent.revealDeviceCursor()
   }
 
   function setHeaderCursor() {
@@ -662,20 +656,14 @@ Panel {
     content: PanelKeyCatcher {
       id: keyCatcher
       property alias heroStatus: heroStatus
-      function revealDeviceCursor() {
-        Qt.callLater(deviceListView.revealCursor)
-        Qt.callLater(panel.revealCursor)
-      }
       implicitHeight: column.implicitHeight
       anchors.fill: parent
       onMoveRequested: function(dx, dy) {
-        if (!root.cursorActive) {
-          root.cursorActive = true
-          root.revealCursor()
-          return
-        }
-        if (dy !== 0) root.moveCursor(dy)
+        if (!root.cursorActive) root.cursorActive = true
+        else if (dy !== 0) root.moveCursor(dy)
         else if (dx !== 0) root.moveCursorH(dx)
+        Qt.callLater(deviceListView.revealCursor)
+        Qt.callLater(panel.revealCursor)
       }
       onActivateRequested: if (root.cursorActive) root.activateCursor()
       onCloseRequested: root.close()
