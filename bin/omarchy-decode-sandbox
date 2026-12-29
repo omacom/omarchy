@@ -14,7 +14,7 @@
 # means the sandbox could not start, so nothing was decoded.
 
 usage() {
-  echo "Usage: omarchy-decode-sandbox --in <file> [--out <file>] --timeout <secs> -- [NAME=VALUE...] <command> [args]" >&2
+  echo "Usage: omarchy-decode-sandbox --in <file> [--root <dir>] [--out <file>] --timeout <secs> -- [NAME=VALUE...] <command> [args]" >&2
   exit 125
 }
 
@@ -24,11 +24,13 @@ refuse() {
 }
 
 input=""
+root=""
 output=""
 seconds=""
 while (( $# > 0 )); do
   case "$1" in
   --in) input=${2:-}; shift 2 || usage ;;
+  --root) root=${2:-}; [[ -n $root ]] || usage; shift 2 ;;
   --out) output=${2:-}; [[ -n $output ]] || usage; shift 2 ;;
   --timeout) seconds=${2:-}; shift 2 || usage ;;
   --) shift; break ;;
@@ -86,10 +88,22 @@ shift
 [[ ! -e /proc/keys ]] || binds+=(--ro-bind /dev/null /proc/keys)
 
 # Decoders read the extension as a format hint. The rest of the name is
-# untrusted and can hold characters they expand, so it stays outside.
+# untrusted and can hold characters they expand, so it stays outside. With
+# --root, the input's theme tree is readable at /in, so an SVG can load the
+# pictures beside it.
 extension='\.[A-Za-z0-9]{1,8}$'
-inside_input=/in/media
-[[ ${input##*/} =~ $extension ]] && inside_input+=${BASH_REMATCH[0]}
+bound_input=()
+if [[ -n $root ]]; then
+  root=$(realpath -e -- "$root") || refuse "no such directory: $root"
+  input=$(realpath -e -- "$input") || refuse "not a readable file: $input"
+  [[ $input == "${root%/}"/* ]] || refuse "input is outside $root"
+  inside_input="/in/${input#"${root%/}"/}"
+  bound_input=(--ro-bind "$root" /in)
+else
+  inside_input=/in/media
+  [[ ${input##*/} =~ $extension ]] && inside_input+=${BASH_REMATCH[0]}
+  bound_input=(--ro-bind "$input" "$inside_input")
+fi
 
 # The decoder writes on a tmpfs of its own, and what it leaves there is copied
 # out through a pipe. It never holds a file or directory of the host's, so it
@@ -278,7 +292,7 @@ exec {report_fd}< <(
     --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache --ro-bind-try /etc/ImageMagick-7 /etc/ImageMagick-7 \
     --ro-bind-try /etc/fonts /etc/fonts --ro-bind-try /var/cache/fontconfig /var/cache/fontconfig \
     --proc /proc --dev /dev --remount-ro /dev --size "$limit" --tmpfs /tmp \
-    --ro-bind "$input" "$inside_input" "${binds[@]}" --remount-ro /proc --remount-ro / --chdir /tmp \
+    "${bound_input[@]}" "${binds[@]}" --remount-ro /proc --remount-ro / --chdir /tmp \
     --seccomp 5 --json-status-fd 3 \
     -- /usr/bin/setpriv --pdeathsig KILL /usr/bin/bash -c "$sandboxed" sandbox "$(( seconds * 4 ))" "$inside_output" "$command_path" "${arguments[@]}" \
     3>&1 </dev/null >&"$out_fd" 2>&"$err_fd" 4>&"$copy_fd" 5< <(printf '%b' "$filter") {out_fd}>&- {err_fd}>&- {copy_fd}>&-

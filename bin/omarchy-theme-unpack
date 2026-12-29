@@ -296,7 +296,7 @@ def picture(directory):
                 check(b"<svg" in image.read(), "names an SVG that doesn't start with a plain <svg> tag")
             draw = ["rsvg-convert", "--width", "1024", "--height", "1024", "{in}"]
         try:
-            subprocess.run(["omarchy-decode-sandbox", "--in", path, "--timeout", "1", "--", *draw],
+            subprocess.run(["omarchy-decode-sandbox", "--in", path, "--root", directory, "--timeout", "1", "--", *draw],
                            check=True, timeout=2, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except (OSError, subprocess.SubprocessError):
             raise Invalid("names a picture that can't be drawn, or takes too long to")
@@ -320,7 +320,7 @@ def drawn(directory, height, width=None):
         try:
             with tempfile.NamedTemporaryFile(dir=directory, prefix=".drawn-", suffix=".png", delete=False) as target:
                 temp = target.name
-            subprocess.run(["omarchy-decode-sandbox", "--in", path, "--out", temp, "--timeout", "2", "--", *draw],
+            subprocess.run(["omarchy-decode-sandbox", "--in", path, "--root", directory, "--out", temp, "--timeout", "2", "--", *draw],
                            check=True, timeout=3, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             with open(temp, "rb") as output:
                 image = output.read()

@@ -686,6 +686,20 @@ grep -q "shell.lock.frame_size must be" "$test_tmp/stderr" || fail "a frame that
 rm "$whole/theme.toml"
 pass "pictures for the shell are checked and drawn first"
 
+# An SVG for the shell can draw a neighboring image from the theme.
+mkdir -p "$whole/art"
+magick -size 8x8 xc:red "$whole/art/moth.png"
+printf '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><image href="moth.png" width="8" height="8"/></svg>' >"$whole/art/moth.svg"
+decorations <<'TOML'
+[shell.menu]
+art = "art/moth.svg"
+TOML
+art=$(sed -n 's/^art = "\(.*\)"/\1/p' "$(staged shell.toml)")
+[[ $art == unpacked/pictures/*.png ]] || fail "a shell SVG that draws a neighboring image is kept" "$art"
+[[ $(magick "$(staged "$art")" -format '%[hex:p{64,64}]' info:) == FF0000* ]] ||
+  fail "a shell SVG draws a neighboring image from the theme" "$(magick "$(staged "$art")" -format '%[hex:p{64,64}]' info:)"
+pass "a shell SVG can draw a neighboring image from the theme"
+
 # A picture decoder that only works where it can read the user's home: run in
 # the sandbox, a theme's picture cannot reach it.
 mkdir "$test_tmp/hostile-bin"
