@@ -22,9 +22,18 @@ Item {
 
   property bool hasPendingTemperature: false
   property int pendingTemperature: 0
+  property int applyEpoch: 0
+  property int probeEpoch: 0
+  property bool refreshPending: false
 
   function refresh() {
-    if (!statusProbe.running) statusProbe.running = true
+    if (statusProbe.running) {
+      root.refreshPending = true
+      return
+    }
+    root.refreshPending = false
+    root.probeEpoch = root.applyEpoch
+    statusProbe.running = true
   }
 
   function setNightlight(value) {
@@ -38,6 +47,7 @@ Item {
   function applyTemperature(temp) {
     root.temperature = temp
     root.stateLoaded = true
+    root.applyEpoch++
 
     if (applyProcess.running) {
       root.pendingTemperature = temp
@@ -63,15 +73,17 @@ Item {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
+        if (root.probeEpoch !== root.applyEpoch) return
         root.temperature = NightlightModel.temperatureFromOutput(text)
         root.stateLoaded = true
       }
     }
     onExited: function(exitCode) {
-      if (exitCode !== 0) {
+      if (exitCode !== 0 && root.probeEpoch === root.applyEpoch) {
         root.temperature = null
         root.stateLoaded = true
       }
+      if (root.refreshPending) Qt.callLater(root.refresh)
     }
   }
 
