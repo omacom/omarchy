@@ -14,8 +14,19 @@
 set -euo pipefail
 
 root=${1:-$OMARCHY_PATH}
-pi_dir=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}
-mkdir -p "$pi_dir"
+if [[ -n ${PI_CODING_AGENT_DIR:-} ]]; then
+  pi_dir=$PI_CODING_AGENT_DIR
+  if [[ $pi_dir == "~" || $pi_dir == "~/"* ]]; then
+    pi_dir="$HOME${pi_dir:1}"
+  elif [[ $pi_dir != /* ]]; then
+    pi_dir="$PWD/$pi_dir"
+  fi
+  # An unavailable custom profile must not hold up the migrations that call us.
+  mkdir -p "$pi_dir" || exit 0
+else
+  pi_dir=~/.pi/agent
+  mkdir -p "$pi_dir"
+fi
 [[ -w $pi_dir && -x $pi_dir ]] || exit 0
 
 package="$root/default/agents/pi"

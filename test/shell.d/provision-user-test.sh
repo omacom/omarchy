@@ -96,6 +96,11 @@ jq -e '.collapseChangelog and .quietStartup' "$pi_profile/settings.json" >/dev/n
   fail "Pi's configured profile gets the startup defaults"
 pass "Pi's extensions and settings follow PI_CODING_AGENT_DIR"
 
+(cd "$test_tmp" && HOME="$test_tmp/pi-home" PI_CODING_AGENT_DIR="~/profile" "$ROOT/bin/omarchy-agent-pi-defaults" "$ROOT")
+[[ -L $test_tmp/pi-home/profile/extensions/omarchy && -f $test_tmp/pi-home/profile/settings.json && ! -e $test_tmp/"~" ]] ||
+  fail "Pi expands a leading tilde relative to home"
+pass "Pi setup expands a leading tilde"
+
 managed="$test_tmp/managed"
 mkdir -p "$managed" "$test_tmp/pi-managed"
 ln -s "$managed" "$test_tmp/pi-managed/extensions"
@@ -109,6 +114,9 @@ else
     jq -e '.collapseChangelog and .quietStartup' "$test_tmp/pi-managed/settings.json" >/dev/null ||
     fail "Pi leaves read-only extensions alone and still sets writable defaults"
   pass "Pi supports a read-only extensions directory"
+  HOME="$test_tmp/pi-home" PI_CODING_AGENT_DIR="$managed/missing" "$ROOT/bin/omarchy-agent-pi-defaults" "$ROOT" 2>/dev/null ||
+    fail "an unavailable Pi profile must not block migrations"
+  pass "Pi setup skips a profile it cannot create"
 fi
 
 [[ -L $test_tmp/pi-moved/.pi/agent/settings.json && $(jq -c '[.theme, .collapseChangelog, .quietStartup]' "$test_tmp/pi-moved/dotfiles/pi-settings.json") == '["light",true,true]' ]] ||
