@@ -606,7 +606,7 @@ class AudioPlayer:
       if self._interrupted.is_set():
         return False
       env = os.environ.copy()
-      env["PIPEWIRE_PROPS"] = 'application.name="Omi"'
+      env["PIPEWIRE_PROPS"] = 'application.name="Omavoice"'
       proc = subprocess.Popen(
         cmd,
         stdin=subprocess.PIPE,

@@ -42,7 +42,6 @@ class _Speaker:
     ):
       call = getattr(lib, "ptts_" + name)
       call.restype, call.argtypes = result, takes
-    self._lock = threading.Lock()  # it says one thing at a time
     self._model = lib.ptts_new(str(SPEECH_DIR).encode(), 0, b"en")
     if not self._model:
       raise RuntimeError(f"The voice did not load: {lib.ptts_last_error(None).decode()}")
@@ -51,13 +50,13 @@ class _Speaker:
     def take(samples, count, _user) -> bool:
       return heard(array.array("h", (int(max(-1.0, min(1.0, s)) * 32767) for s in samples[:count])).tobytes())
 
-    with self._lock:
-      if not (self._lib.ptts_set_voice(self._model, voice.encode())
-              and self._lib.ptts_speak(self._model, spelled_out(text).encode(), _HEARD(take), None, _Result())):
-        raise RuntimeError(f"The voice failed: {self._lib.ptts_last_error(self._model).decode()}")
+    if not (self._lib.ptts_set_voice(self._model, voice.encode())
+            and self._lib.ptts_speak(self._model, spelled_out(text).encode(), _HEARD(take), None, _Result())):
+      raise RuntimeError(f"The voice failed: {self._lib.ptts_last_error(self._model).decode()}")
 
 
 _speaker = cache(_Speaker)
+_turn = threading.Lock()  # it loads once, and says one thing at a time
 
 
 def stream(text: str, voice: str, cancelled: Callable[[], bool] | None = None) -> Iterator[bytes]:
@@ -70,7 +69,8 @@ def stream(text: str, voice: str, cancelled: Callable[[], bool] | None = None) -
 
   def work() -> None:
     try:
-      _speaker().say(text, voice, heard)
+      with _turn:
+        _speaker().say(text, voice, heard)
       sound.put(None)
     except Exception as error:
       sound.put(error)
