@@ -4,6 +4,31 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/bin"
+
+# Help and invalid batches must not touch the user services, engine or privileged app setup.
+for command in systemctl podman omarchy-apply-app-setup; do
+  printf '#!/bin/bash\necho "%s $*" >>"%s/calls"\n' "$command" "$tmp" >"$tmp/bin/$command"
+  chmod +x "$tmp/bin/$command"
+done
+: >"$tmp/calls"
+for flag in -h --help; do
+  output=$(PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-install-podman-dbs" "$flag" 2>"$tmp/err") || fail "podman-dbs $flag exits 0" "$(<"$tmp/err")"
+  [[ $output == Usage:*MySQL*PostgreSQL*Redis*MongoDB*MariaDB*MSSQL* && ! -s $tmp/err && ! -s $tmp/calls ]] ||
+    fail "podman-dbs $flag prints usage to stdout without invoking setup" "$output$(<"$tmp/err")"
+done
+for bad in bogus --check "MySQL bogus"; do
+  read -ra list <<<"$bad"
+  if output=$(PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-install-podman-dbs" "${list[@]}" 2>"$tmp/err"); then
+    fail "podman-dbs rejects $bad" "$output"
+  fi
+  [[ -z $output && $(<"$tmp/err") == Usage:* && ! -s $tmp/calls ]] ||
+    fail "podman-dbs refuses $bad on stderr before invoking setup" "$output$(<"$tmp/err")"
+done
+pass "podman-dbs handles help and rejects unknown names before invoking setup"
+
 # The active session runs this as root without a password, so the names it takes
 # are the boundary. A user namespace gives it EUID 0 without the powers.
 if ! unshare -r true 2>/dev/null; then
@@ -40,8 +65,6 @@ done < <(grep -hoP '^\s*omarchy-apply-app-setup \K[a-z0-9-]+' "$ROOT"/bin/omarch
 pass "every installer names a known setup"
 
 # An administrator's Firefox policies survive a setup nobody typed a password for.
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
 printf '{"policies":{"BlockAboutConfig":true,"DontCheckDefaultBrowser":false}}\n' >"$tmp/policies.json"
 unshare -r bash -c '
   source "$1/install/helpers/browser-policy.sh"
@@ -53,7 +76,6 @@ unshare -r bash -c '
 pass "Omarchy's Firefox policies go in beside an administrator's"
 
 # What the two riskiest setups do to the system, recorded rather than performed.
-mkdir "$tmp/bin"
 for command in usermod modprobe install pacman omarchy-apply-bluetooth-privacy; do
   printf '#!/bin/bash\necho "%s $*" >>"%s/calls"\n[[ $* != *"/dev/stdin"* ]] || cat >>"%s/calls"\n' "$command" "$tmp" "$tmp" >"$tmp/bin/$command"
 done

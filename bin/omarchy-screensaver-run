@@ -5,7 +5,9 @@
 # omarchy:hidden=true
 
 # A screensaver is a folder with a Screensaver.qml, in ~/.config/omarchy/screensavers
-# or among the ones Omarchy ships. Exits 1 for one that could not be shown.
+# or among the ones Omarchy ships. "theme" is the current theme's own, which has
+# no code: a shader or a movie, drawn by default/screensaver.qml. Exits 1 for one
+# that could not be shown.
 # --look runs it in a window for a few seconds and leaves early.png, late.png
 # and cpu in the directory given.
 
@@ -20,7 +22,9 @@ for folder in "$HOME/.config/omarchy/screensavers" "$OMARCHY_PATH/default/screen
   fi
 done
 
-if [[ -z ${source:-} ]]; then
+[[ $name != "theme" ]] || source="$HOME/.local/state/omarchy/current/theme/screensaver"
+
+if [[ ! -d ${source:-} ]]; then
   echo "No screensaver called '$name'" >&2
   exit 1
 fi
@@ -34,6 +38,36 @@ trap '[[ -n $host ]] && kill $host; exit 143' TERM INT HUP
 
 # It runs from a copy, so its shaders can be compiled beside it wherever it is.
 mkdir "$run/scene" && cp -r --no-preserve=mode "$source/." "$run/scene" && cp "$OMARCHY_PATH/default/screensavers.qml" "$run/shell.qml" || exit 1
+
+if [[ $name == "theme" ]]; then
+  # Without a shader or movie the host would load a black scene and never signal failure.
+  if [[ ! -f $run/scene/screensaver.frag && ! -f $run/scene/screensaver.mp4 && ! -f $run/scene/screensaver.webm ]]; then
+    echo "Error: the theme has no screensaver.frag, screensaver.mp4 or screensaver.webm." >&2
+    exit 1
+  fi
+
+  cp "$OMARCHY_PATH/default/screensaver.qml" "$run/screensaver.qml" || exit 1
+
+  # A movie goes ahead of a shader, so one that is broken can't keep it from playing.
+  if [[ -f $run/scene/screensaver.mp4 || -f $run/scene/screensaver.webm ]]; then
+    find "$run/scene" -type f \( -name '*.frag' -o -name '*.vert' \) -delete
+  fi
+
+  # An include reads any file the user can, so a theme's shaders have to do
+  # without the word, even in a comment. A backslash can split it over two lines.
+  if find "$run/scene" -type f \( -name '*.frag' -o -name '*.vert' \) -exec cat {} + | tr -d '\\\r\n' | grep -qa include; then
+    echo "Error: a theme's shader can't use the word include." >&2
+    exit 1
+  fi
+
+  # Only these settings, and only as numbers and booleans. Without them the host
+  # would run the theme's own QML, so failing to read them ends it here.
+  settings=$(sed -nE 's/^ *(fps|rows|smooth|feedback) *= *([0-9]{1,4}|true|false) *(#.*)?$/{"\1":\2}/p' "$run/scene/screensaver.toml" 2>/dev/null)
+  OMARCHY_SCREENSAVER_SETTINGS=$(cd "$run/scene" && shopt -s nullglob && jq -nc --argjson settings "$(jq -sc 'add // {}' <<<"$settings")" \
+    '$settings + ($ARGS.positional | {movie: map(select(startswith("screensaver.")))[0], images: map(select(startswith("image")) | {(.[5:6]): .}) | add})' \
+    --args screensaver.mp[4] screensaver.web[m] image[1-4].{png,jpg,webp}) || exit 1
+  export OMARCHY_SCREENSAVER_SETTINGS
+fi
 
 while IFS= read -r -d '' shader; do
   if ! /usr/lib/qt6/bin/qsb --qt6 -o "$shader.qsb" "$shader"; then

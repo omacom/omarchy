@@ -6,6 +6,12 @@
 
 set -e
 
+# Defaults and CLI calls also reach this installer; Edge's Linux build is x86-only.
+if [[ ${1:-} == "edge" ]] && ! omarchy-hw-x86; then
+  echo "Edge is only available on x86_64." >&2
+  exit 1
+fi
+
 # Omarchy's repository has these on x86. Where it lacks one, the AUR does.
 install_browser_package() {
   if omarchy-pkg-present "$1" || pacman -Si "$1" &>/dev/null; then

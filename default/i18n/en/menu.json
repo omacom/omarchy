@@ -88,6 +88,9 @@
   "appearance.theme.choose": {
     "label": "Choose"
   },
+  "appearance.theme.more": {
+    "label": "More"
+  },
   "appearance.theme.install": {
     "label": "Install"
   },
@@ -323,13 +326,25 @@
     "label": "1-Window Ratio Off"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice Effect"
+    "label": "Omi Effect"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Orb"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blocks"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Bars"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonic Ribbons"
   },
   "appearance.voice-effect.halo": {
     "label": "Eclipse Halo"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Theme"
   },
   "appearance.branding": {
     "label": "Branding"
@@ -718,25 +733,34 @@
   "setup.default.browser.ladybird": {
     "label": "Ladybird"
   },
-  "setup.default.dictation": {
-    "label": "Dictation",
-    "title": "Default Dictation"
+  "setup.dictation": {
+    "label": "Dictation"
   },
-  "setup.default.dictation.hex": {
+  "setup.dictation.words": {
+    "label": "Words"
+  },
+  "setup.dictation.engine": {
+    "label": "Engine",
+    "title": "Dictation Engine"
+  },
+  "setup.dictation.live": {
+    "label": "Live"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
     "label": "Hex"
   },
-  "setup.default.dictation.superwhisper": {
+  "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.default.dictation.voxtype": {
+  "setup.dictation.engine.voxtype": {
     "label": "Voxtype"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Default Voice"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice Brain"
   },
   "setup.default.voice.woman": {
     "label": "Woman"
@@ -898,6 +922,9 @@
   },
   "install.ai.cli": {
     "label": "CLI"
+  },
+  "install.ai.service": {
+    "label": "Service"
   },
   "install.service": {
     "label": "Service"
@@ -1130,6 +1157,15 @@
   "install.ai.cli.antigravity": {
     "label": "Antigravity"
   },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
   "install.ai.cli.copilot": {
     "label": "GitHub Copilot"
   },
@@ -1305,6 +1341,10 @@
     "label": "CLI",
     "title": "Remove"
   },
+  "remove.ai.service": {
+    "label": "Service",
+    "title": "Remove"
+  },
   "remove.dictation": {
     "label": "Dictation"
   },
@@ -1404,6 +1444,9 @@
   "remove.ai.desktop.claude": {
     "label": "Claude"
   },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1453,6 +1496,15 @@
     "label": "Amp"
   },
   "remove.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
     "label": "Antigravity"
   },
   "remove.ai.cli.copilot": {

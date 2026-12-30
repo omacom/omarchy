@@ -6,13 +6,33 @@
 set -euo pipefail
 
 options=("MySQL" "PostgreSQL" "Redis" "MongoDB" "MariaDB" "MSSQL")
+usage="Usage: omarchy-install-podman-dbs [MySQL|PostgreSQL|Redis|MongoDB|MariaDB|MSSQL]..."
 
 if (( $# == 0 )); then
   choice=$(printf "%s\n" "${options[@]}" | gum choose --header "$(omarchy-i18n docker.selectDatabase)") || exit 130
-  choices=("$choice")
-else
-  choices=("$@")
+  set -- "$choice"
+elif (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "$usage"
+  exit 0
 fi
+
+names=()
+declare -A selected=()
+for db in "$@"; do
+  case ${db,,} in
+    mysql) name=mysql8 ;;
+    postgresql) name=postgres18 ;;
+    mariadb) name=mariadb11 ;;
+    redis) name=redis ;;
+    mongodb) name=mongodb ;;
+    mssql) name=mssql ;;
+    *) echo "$usage" >&2; exit 1 ;;
+  esac
+  if [[ ! -v selected[$name] ]]; then
+    names+=("$name")
+    selected[$name]=1
+  fi
+done
 
 if (( EUID == 0 )); then
   echo "Run this command as your desktop user." >&2
@@ -27,24 +47,6 @@ mkdir -p "$quadlet_dir"
 # Serialize this installer; existing user files are never replaced.
 exec {install_lock}>"$quadlet_dir/.omarchy-databases.lock"
 flock "$install_lock"
-
-names=()
-declare -A selected=()
-for db in "${choices[@]}"; do
-  case $db in
-    MySQL) name=mysql8 ;;
-    PostgreSQL) name=postgres18 ;;
-    MariaDB) name=mariadb11 ;;
-    Redis) name=redis ;;
-    MongoDB) name=mongodb ;;
-    MSSQL) name=mssql ;;
-    *) echo "Unknown database: $db" >&2; exit 1 ;;
-  esac
-  if [[ ! -v selected[$name] ]]; then
-    names+=("$name")
-    selected[$name]=1
-  fi
-done
 
 # A stopped peer can still claim 3306 at the next login. Only accept an
 # existing definition if its localhost port has unambiguously been changed.

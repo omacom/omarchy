@@ -53,7 +53,7 @@ TEST_ENGINE_FAIL=0
 [[ ! -e $XDG_CONFIG_HOME/containers/systemd/omarchy-db-redis.container ]] || fail "failed preflight wrote definitions"
 pass "existing workloads and failed preflight are preserved"
 
-run_install Redis PostgreSQL Redis || fail "database service installation" "$(cat "$test_dir/output")"
+run_install Redis postgresql REDIS || fail "database service installation" "$(cat "$test_dir/output")"
 [[ $(grep -c '^systemctl --user start omarchy-db-redis.service$' "$TEST_LOG") == 1 ]] || fail "duplicate selection started twice"
 [[ -f $XDG_CONFIG_HOME/containers/systemd/omarchy-db-postgres18-data.volume ]] || fail "persistent volume definition missing"
 [[ -f $XDG_CONFIG_HOME/systemd/user/omarchy-db-redis.service.d/10-omarchy-lifecycle.conf ]] || fail "safe lifecycle override missing"

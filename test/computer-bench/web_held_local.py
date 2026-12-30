@@ -2,7 +2,6 @@
 
 import json
 import re
-import sys
 
 from web import Task
 
@@ -49,18 +48,15 @@ class Late(str):
   def split(self, *_):
     return [self]
 
-  def __radd__(self, before):
-    frame = sys._getframe(1)
-    while "pilot" not in frame.f_locals or not hasattr(frame.f_locals["pilot"], "entries"):
-      frame = frame.f_back
-    entries = frame.f_locals["pilot"].entries
+  def __call__(self, pilot):
+    entries = pilot.entries
 
     def number(at):
-      alike = [n for n, e in entries.items() if e["name"] == at[1]]
+      alike = [e["n"] for e in entries if e["name"] == at[1]]
       if len(alike) >= int(at[2]):
         self.given[at[0]] = str(alike[int(at[2]) - 1])
       return self.given.get(at[0], "0")
-    return before + re.sub(r"\{([^#{}]+)#(\d+)\}", number, str(self))
+    return re.sub(r"\{([^#{}]+)#(\d+)\}", number, str(self))
 
 
 def add(name, goal, start, judge, script, pages, approve=None, kind="local"):
