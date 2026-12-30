@@ -86,11 +86,60 @@ function parseWpctlVolume(text) {
   return { volume: parseFloat(match[1]), muted: !!match[2] }
 }
 
+// AirPods by Bluetooth product id, which holds when they are renamed.
+var airpodsModels = {
+  "0x2002": { earbuds: true },                  // AirPods
+  "0x200f": { earbuds: true },                  // AirPods 2
+  "0x2013": { earbuds: true },                  // AirPods 3
+  "0x2019": { earbuds: true },                  // AirPods 4
+  "0x201b": { earbuds: true, adaptive: true },  // AirPods 4 with noise cancelling
+  "0x200e": { earbuds: true },                  // AirPods Pro
+  "0x2014": { earbuds: true, adaptive: true },  // AirPods Pro 2
+  "0x2024": { earbuds: true, adaptive: true },  // AirPods Pro 2, USB-C
+  "0x2027": { earbuds: true, adaptive: true },  // AirPods Pro 3
+  "0x200a": {},                                 // AirPods Max
+  "0x201f": {}                                  // AirPods Max, USB-C
+}
+
+// The AirPods model a sink's properties describe, or null for anything else.
+function airpodsModel(props) {
+  if (!props || props["device.vendor.id"] !== "bluetooth:004c") return null
+  return airpodsModels[props["device.product.id"]] || null
+}
+
+function parseSinkPorts(text) {
+  var ports = Object.create(null)
+  var sinks
+  try {
+    sinks = JSON.parse(text)
+  } catch (e) {
+    return ports
+  }
+  if (!Array.isArray(sinks)) return ports
+
+  for (var sink of sinks) {
+    if (!sink || typeof sink.name !== "string" || !sink.active_port || !Array.isArray(sink.ports)) continue
+    var port = sink.ports.find(function(candidate) { return candidate && candidate.name === sink.active_port })
+    if (!port) continue
+    var type = String(port.type || "").toLowerCase()
+    var name = String(port.name || "").toLowerCase()
+    var headphones = /headphone|headset/.test(type + " " + name)
+    var speaker = /speaker|line[- ]?out/.test(type + " " + name) || type === "line"
+    ports[sink.name] = {
+      headphones: (headphones || speaker) ? headphones : undefined,
+      airpods: airpodsModel(sink.properties),
+      label: sink.ports.length > 1 ? String(port.description || "") : ""
+    }
+  }
+  return ports
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     isShellLevelMeter: isShellLevelMeter,
     parsePlatformAudio: parsePlatformAudio,
     platformHidesNode: platformHidesNode,
-    parseWpctlVolume: parseWpctlVolume
+    parseWpctlVolume: parseWpctlVolume,
+    parseSinkPorts: parseSinkPorts
   }
 }

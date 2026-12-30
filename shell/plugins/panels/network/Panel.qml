@@ -69,6 +69,35 @@ Panel {
   readonly property bool networkManagerAvailable: Networking.backend === NetworkBackendType.NetworkManager
   readonly property var networkDevices: Networking.devices ? Networking.devices.values : []
   readonly property var wifiDevice: findDevice(DeviceType.Wifi)
+  property bool wifiHardwareMissing: false
+  property int wifiHardwareGeneration: 0
+  property int wifiHardwareRequest: -1
+  readonly property bool needsWifiHardwareCheck: kind === "disconnected" && !wifiDevice
+  // No bound Wi-Fi device is a different state from a link that is down,
+  // but a wired desktop with no Wi-Fi card at all is also disconnected when
+  // its cable is unplugged. Ask `omarchy-rollcall` whether a Wi-Fi card is
+  // actually present without a driver before calling the hardware gone.
+  readonly property bool wifiAdapterMissing: needsWifiHardwareCheck && wifiHardwareMissing
+
+  onNeedsWifiHardwareCheckChanged: {
+    if (needsWifiHardwareCheck) {
+      checkWifiHardware()
+    } else {
+      wifiHardwareGeneration++
+      wifiHardwareMissing = false
+    }
+  }
+
+  function checkWifiHardware() {
+    if (!needsWifiHardwareCheck || wifiHardwareProc.running) return
+    wifiHardwareRequest = wifiHardwareGeneration
+    wifiHardwareProc.running = true
+  }
+
+  function finishWifiHardwareCheck(raw) {
+    if (wifiHardwareRequest !== wifiHardwareGeneration || !needsWifiHardwareCheck) return
+    wifiHardwareMissing = Model.parseWifiRollcallMissing(raw)
+  }
   readonly property var wifiNetworkObjects: wifiDevice && wifiDevice.networks ? wifiDevice.networks.values : []
   // Bound here rather than in a row, so it also sees networks with no delegate:
   // scrolled out of view, or the panel closed.
@@ -97,8 +126,21 @@ Panel {
   property string actionSsid: ""
   property string actionKind: ""  // "connect" | "disconnect" | "forget"
   property string failureSsid: ""
-  property string failureReason: ""
   property string failureKind: ""  // the actionKind that failed
+  property int failureCode: -1
+  property bool failureNeedsCredentials: false
+  property bool failureTimedOut: false
+  property string failureValidationStderr: ""
+  readonly property string failureReason: {
+    if (failureSsid === "") return ""
+    if (failureTimedOut) {
+      if (failureKind === "connect") return Commons.I18n.t("network.timedOutConnecting")
+      if (failureKind === "disconnect") return Commons.I18n.t("network.timedOutDisconnecting")
+      return Commons.I18n.t("network.timedOutForgetting")
+    }
+    if (failureValidationStderr !== "") return Model.wifiCredentialValidationError(failureValidationStderr, Commons.I18n.t)
+    return networkFailureReason(failureCode, failureNeedsCredentials)
+  }
   property string passwordSsid: ""
   property string passwordText: ""
   property string identityText: ""
@@ -548,13 +590,42 @@ Panel {
   readonly property string connectivity: Model.connectivityState(kind, Networking.connectivity, {
     Portal: NetworkConnectivity.Portal, Limited: NetworkConnectivity.Limited,
     Full: NetworkConnectivity.Full, None: NetworkConnectivity.None
-  }, connectivityChecksEnabled, limitedSettled)
+  }, connectivityChecksEnabled, limitedSettled, portalIface)
   // A network switch passes through Limited for a fraction of a second while
   // NetworkManager's first probe is in flight. Wait that out rather than flash
   // the outage warning on every connect.
   readonly property bool nativeLimited: Networking.connectivity === NetworkConnectivity.Limited
+  readonly property bool nativeFull: Networking.connectivity === NetworkConnectivity.Full
   property bool limitedSettled: false
+  property string portalIface: ""
+  property int detailsGeneration: 0
+  property int detailsRequest: -1
+  readonly property string connectedLinksKey: {
+    var devices = networkDevices || []
+    var names = []
+    for (var i = 0; i < devices.length; i++) {
+      var device = devices[i]
+      if (device && device.connected && device.name) names.push(device.name)
+    }
+    return names.sort().join(",")
+  }
   onNativeLimitedChanged: if (!nativeLimited) limitedSettled = false
+  onNativeFullChanged: if (nativeFull) resetPortalIface()
+  onConnectedLinksKeyChanged: resetPortalIface()
+
+  function resetPortalIface() {
+    detailsGeneration++
+    var gen = detailsGeneration
+    Qt.callLater(function() {
+      if (detailsGeneration === gen && portalIface !== "") portalIface = ""
+    })
+  }
+
+  function startDetailsRead() {
+    if (detailsProc.running) return
+    detailsRequest = detailsGeneration
+    detailsProc.running = true
+  }
   Timer {
     id: limitedSettle
     interval: 3000
@@ -571,8 +642,14 @@ Panel {
     ? kind + ":" + wifiDevice.name
     : (kind === "ethernet" && wiredDevice ? kind + ":" + wiredDevice.name : "")
 
-  onConnectionKeyChanged: Qt.callLater(checkConnectivity)
-  onConnectivityChecksEnabledChanged: Qt.callLater(checkConnectivity)
+  onConnectionKeyChanged: {
+    resetPortalIface()
+    Qt.callLater(checkConnectivity)
+  }
+  onConnectivityChecksEnabledChanged: {
+    if (!connectivityChecksEnabled) resetPortalIface()
+    Qt.callLater(checkConnectivity)
+  }
   onHasCaptivePortalChanged: {
     if (hasCaptivePortal && opened && passwordSsid === "") {
       focusSection = "portal"
@@ -629,8 +706,9 @@ Panel {
 
   function refresh(scanWifi) {
     checkConnectivity()
+    checkWifiHardware()
     if (scanWifi === undefined) scanWifi = false
-    if (!detailsProc.running) detailsProc.running = true
+    startDetailsRead()
     if (!dnsProc.running) {
       dnsProc.command = ["bash", "-c", root.dnsCommand("") + "; omarchy-region"]
       dnsProc.running = true
@@ -667,6 +745,11 @@ Panel {
 
   function updateDetails(raw) {
     var next = Model.parseKeyValue(raw)
+    if (detailsRequest === detailsGeneration) {
+      portalIface = connectivityChecksEnabled && kind !== "disconnected" && !nativeFull
+        ? (next.portal_iface || "")
+        : ""
+    }
 
     // A band change tears the link down and brings it back, and the status
     // command reports nothing at all while there is no route. Publishing that
@@ -824,6 +907,10 @@ Panel {
   function summonSpeedTest() {
     controller.hide()
     cancelPasswordPrompt()
+    // Release the periodic scanner immediately rather than waiting for the
+    // close fade, so Quickshell cannot arm a fresh scan after the speed test
+    // launcher aborts the in-flight one.
+    releaseScanner()
     var connection = ""
     if (info.type === "wifi") connection = info.ssid || "Wi-Fi"
     else if (info.type === "ethernet") connection = Commons.I18n.t("network.ethernet")
@@ -855,6 +942,11 @@ Panel {
 
   function requiresCredentials(security) {
     return Model.requiresCredentials(security, WifiSecurityType.Open, WifiSecurityType.Owe)
+  }
+
+  function isEnterpriseSecurity(security) {
+    return security === WifiSecurityType.Wpa2Eap || security === WifiSecurityType.WpaEap
+      || security === WifiSecurityType.Wpa3SuiteB192
   }
 
   function openPasswordPrompt(ssid) {
@@ -889,7 +981,8 @@ Panel {
     switchHeldSpeed = switchingNetwork && canRunSpeedTest
     actionKind = kind
     failureSsid = ""
-    failureReason = ""
+    failureTimedOut = false
+    failureValidationStderr = ""
     // Already in the asked-for state: no-op without spawning the CLI.
     checkActionCompletion(network)
     if (actionKind === "") return
@@ -906,13 +999,14 @@ Panel {
     wifiAction.timedOut = false
     if (actionKind === "connect" && passwordSsid === actionSsid) passwordSsid = ""
     failureSsid = ""
-    failureReason = ""
+    failureTimedOut = false
+    failureValidationStderr = ""
     actionSsid = ""
     actionKind = ""
     refresh()
   }
 
-  function failNetworkAction(network, reason) {
+  function failNetworkAction(network, reason, validationStderr) {
     if (!network || actionKind === "" || actionSsid !== (network.name || "")) return
     actionTimeout.stop()
     actionCancelFallback.stop()
@@ -920,7 +1014,10 @@ Panel {
     wifiAction.timedOut = false
     failureSsid = actionSsid
     failureKind = actionKind
-    failureReason = networkFailureReason(reason, requiresCredentials(network.security))
+    failureCode = reason
+    failureNeedsCredentials = requiresCredentials(network.security)
+    failureTimedOut = false
+    failureValidationStderr = validationStderr || ""
     actionSsid = ""
     actionKind = ""
     refresh()
@@ -930,8 +1027,8 @@ Panel {
     return Model.networkFailureReason(reason, needsCredentials, connectionFailReasons, Commons.I18n.t)
   }
 
-  function shouldRepromptPassphrase(reason, needsCredentials) {
-    return Model.shouldRepromptPassphrase(reason, needsCredentials, connectionFailReasons)
+  function shouldRepromptPassphrase(reason, needsCredentials, isEnterprise) {
+    return Model.shouldRepromptPassphrase(reason, needsCredentials, connectionFailReasons, isEnterprise)
   }
 
   function checkActionCompletion(network) {
@@ -944,7 +1041,8 @@ Panel {
     // it failed; only a failed connect, since a timed-out disconnect stays connected.
     if (settled && failureKind === "connect" && failureReason !== "" && failureSsid === (network.name || "")) {
       failureSsid = ""
-      failureReason = ""
+      failureTimedOut = false
+      failureValidationStderr = ""
     }
     if (actionKind === "" || actionSsid !== (network.name || "")) return
     if (actionKind === "connect" && network.connected) clearNetworkAction()
@@ -1026,12 +1124,23 @@ Panel {
         return
       }
       if (exitCode !== 0 && root.actionKind !== "" && root.actionSsid === ssid) {
+        // Usage errors from an open credential prompt are local validation
+        // failures, so there is no NetworkManager signal to wait for.
+        if (exitCode === 2 && root.actionKind === "connect" && root.passwordSsid === ssid) {
+          const net = root.networkForSsid(ssid)
+          if (net && Model.wifiCredentialValidationError(errText, Commons.I18n.t) !== "") {
+            root.failNetworkAction(net, -1, errText)
+            return
+          }
+        }
         // Give NetworkManager's own connectionFailed signal a short head start
         // so specific reasons (Wrong password, reprompt) win over a generic fallback.
         wifiActionFailDelay.failedSsid = ssid
         wifiActionFailDelay.failedReason = errText.indexOf("Secrets were required") >= 0
           ? root.connectionFailReasons.NoSecrets
-          : -1
+          : errText.indexOf("network could not be found") >= 0
+            ? root.connectionFailReasons.WifiNetworkLost
+            : -1
         wifiActionFailDelay.restart()
       }
     }
@@ -1050,13 +1159,16 @@ Panel {
       if (net) {
         var ours = root.actionKind === "connect"
         root.failNetworkAction(net, reason)
-        if (ours && root.shouldRepromptPassphrase(reason, root.requiresCredentials(net.security)))
+        if (ours && root.shouldRepromptPassphrase(reason, root.requiresCredentials(net.security), root.isEnterpriseSecurity(net.security)))
           root.openPasswordPrompt(failedSsid)
       } else {
         actionTimeout.stop()
         root.failureSsid = failedSsid
         root.failureKind = root.actionKind
-        root.failureReason = root.networkFailureReason(reason, false)
+        root.failureCode = reason
+        root.failureNeedsCredentials = false
+        root.failureTimedOut = false
+        root.failureValidationStderr = ""
         root.actionSsid = ""
         root.actionKind = ""
         root.refresh()
@@ -1100,6 +1212,19 @@ Panel {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.updateDetails(text)
+    }
+  }
+
+  // Distinguishes a Wi-Fi card whose driver failed to bind from a wired-only
+  // desktop whose cable is unplugged. Only runs when disconnected without a
+  // bound Wi-Fi device.
+  Process {
+    id: wifiHardwareProc
+    command: ["omarchy-rollcall", "--json", "wifi"]
+    onRunningChanged: if (!running && root.needsWifiHardwareCheck && root.wifiHardwareRequest !== root.wifiHardwareGeneration) root.checkWifiHardware()
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.finishWifiHardwareCheck(text)
     }
   }
 
@@ -1201,7 +1326,7 @@ Panel {
     interval: 1500
     repeat: true
     running: root.opened
-    onTriggered: if (!detailsProc.running) detailsProc.running = true
+    onTriggered: root.startDetailsRead()
   }
 
   Timer {
@@ -1239,13 +1364,10 @@ Panel {
 
   function finishActionTimeout() {
     if (!root.actionKind) return
-    var reason
-    if (root.actionKind === "connect") reason = Commons.I18n.t("network.timedOutConnecting")
-    else if (root.actionKind === "disconnect") reason = Commons.I18n.t("network.timedOutDisconnecting")
-    else reason = Commons.I18n.t("network.timedOutForgetting")
     root.failureSsid = root.actionSsid
     root.failureKind = root.actionKind
-    root.failureReason = reason
+    root.failureTimedOut = true
+    root.failureValidationStderr = ""
     root.actionSsid = ""
     root.actionKind = ""
     root.refresh()
@@ -1550,6 +1672,10 @@ Panel {
               if (root.switchingNetwork) return Commons.I18n.t("network.connecting").toUpperCase()
               if (root.hasCaptivePortal) return ""
               if (root.restricted) return Commons.I18n.t("network.limitedAccessHeader")
+              // A missing adapter is not a dead connection (iwlwifi probe
+              // failures, no driver): the Wi-Fi list is hidden and nothing
+              // can rescan or reconnect, so say the hardware is gone.
+              if (root.wifiAdapterMissing) return Commons.I18n.t("network.noWifiAdapter")
               if (root.info.type === "wifi") {
                 if (root.canDisconnect) return root.connectionPhrase.toUpperCase()
                 if (root.kind === "disconnected") return Commons.I18n.t("network.notConnected")
@@ -1565,6 +1691,20 @@ Panel {
             font.pixelSize: Style.font.caption
             font.bold: true
             font.letterSpacing: 1.2
+            elide: Text.ElideRight
+          }
+
+          // With the adapter gone the panel has no Wi-Fi list and no
+          // rescan to offer; point at the diagnostic that names the card.
+          Text {
+            id: heroNoAdapterHint
+            textFormat: Text.PlainText
+            width: parent.width
+            text: root.wifiAdapterMissing ? Commons.I18n.t("network.noWifiAdapterHint") : ""
+            visible: text !== ""
+            color: Qt.darker(root.bar.foreground, 1.4)
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.caption
             elide: Text.ElideRight
           }
         }
@@ -2007,7 +2147,7 @@ Panel {
         // failNetworkAction, which clears the action state.
         var ours = root.actionKind === "connect" && root.actionSsid === (row.net.ssid || "")
         root.failNetworkAction(root.networkForSsid(row.net.ssid), reason)
-        if (ours && root.shouldRepromptPassphrase(reason, row.requiresCredentials)) root.openPasswordPrompt(row.net.ssid)
+        if (ours && root.shouldRepromptPassphrase(reason, row.requiresCredentials, root.isEnterpriseSecurity(row.net.security))) root.openPasswordPrompt(row.net.ssid)
       }
     }
 
@@ -2192,7 +2332,8 @@ Panel {
       running: row.isFailed && row.isPasswordOpen
       onTriggered: {
         root.failureSsid = ""
-        root.failureReason = ""
+        root.failureTimedOut = false
+        root.failureValidationStderr = ""
         pwField.forceActiveFocus()
       }
     }
@@ -2290,7 +2431,10 @@ Panel {
           anchors.fill: parent
           horizontalAlignment: Text.AlignHCenter
           verticalAlignment: Text.AlignVCenter
-          text: row.isFailed ? Commons.I18n.t("network.wrongPassword") : Commons.I18n.t("network.connecting")
+          text: row.isFailed ? root.failureReason : Commons.I18n.t("network.connecting")
+          wrapMode: Text.WordWrap
+          leftPadding: Style.space(4)
+          rightPadding: Style.space(4)
           color: row.isFailed ? root.bar.urgent : root.bar.foreground
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.bodySmall

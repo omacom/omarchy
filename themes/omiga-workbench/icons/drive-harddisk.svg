@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Disk</title>
+  <path fill="#000022" stroke="#000022" stroke-width=".06" d="M1 0h15v1h-15zM0 1h1v16h-1zM16 1h1v1h-1zM4 2h9v1h-9zM17 2h1v15h-1zM4 3h1v5h-1zM11 3h2v5h-2zM7 4h2v2h-2zM5 7h6v1h-6zM4 12h10v1h-10zM4 14h7v1h-7zM1 17h16v1h-16z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M1 1h15v1h-15zM1 2h3v8h-3zM13 2h4v8h-4zM4 8h9v2h-9zM1 10h1v7h-1zM3 11h12v1h-12zM16 11h1v6h-1zM3 12h1v5h-1zM14 12h1v5h-1zM4 13h10v1h-10zM11 14h3v3h-3zM4 15h7v2h-7z"/>
+  <path fill="#ff8800" stroke="#ff8800" stroke-width=".06" d="M5 3h6v1h-6zM5 4h2v3h-2zM9 4h2v3h-2zM7 6h2v1h-2zM2 10h15v1h-15zM2 11h1v6h-1zM15 11h1v6h-1z"/>
+</svg>

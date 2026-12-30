@@ -3,20 +3,36 @@
 # omarchy:summary=Close all open windows
 # omarchy:args=[--wait] [--quit-apps] [--leave <pid,...>]
 
+usage="Usage: omarchy-hyprland-window-close-all [--wait] [--quit-apps] [--leave <pid,...>]"
+usage_error() {
+  echo "$usage" >&2
+  exit 1
+}
+
 wait_for_exit=0
 quit_apps=0
-leave='[]'
+leave=""
 while (( $# )); do
   case $1 in
-    --wait) wait_for_exit=1 ;;
-    --quit-apps) quit_apps=1 ;;
+    --wait)
+      (( ! wait_for_exit )) || usage_error
+      wait_for_exit=1
+      ;;
+    --quit-apps)
+      (( ! quit_apps )) || usage_error
+      quit_apps=1
+      ;;
     --leave)
-      leave=$(jq -cn --arg pids "${2:-}" '$pids | split(",") | map(tonumber? // empty)')
+      [[ -z $leave && ${2:-} =~ ^[0-9]+(,[0-9]+)*$ ]] || usage_error
+      leave=$2
       shift
       ;;
+    -h | --help) echo "$usage"; exit 0 ;;
+    *) usage_error ;;
   esac
   shift
 done
+leave=$(jq -cn --arg pids "$leave" '$pids | split(",") | map(tonumber)')
 
 clients=$(hyprctl clients -j) || exit 1
 
@@ -53,6 +69,10 @@ fi
 if (( ${#quit_pids[@]} > 0 )); then
   kill -TERM "${quit_pids[@]}" 2>/dev/null
 fi
+
+# Let applications begin saving before waiting on the shell. Shutdown gives
+# this command two seconds for both window closure and application exit.
+OMARCHY_SHELL_IPC_TIMEOUT=1s omarchy-shell -q shell hideAll
 
 # Move to the focused monitor's first workspace
 hyprctl dispatch 'o.workspaces.focus(1)' >/dev/null 2>&1 || hyprctl dispatch workspace 1

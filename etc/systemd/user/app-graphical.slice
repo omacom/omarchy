@@ -1,0 +1,6 @@
+[Unit]
+Description=User Graphical Application Slice
+PartOf=graphical-session.target
+After=graphical-session.target
+Conflicts=omarchy-session-shutdown.target
+Before=omarchy-session-shutdown.target
