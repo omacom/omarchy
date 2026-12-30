@@ -38,7 +38,7 @@ sudo() {
         opt=${arg#-}
         # Options that take an argument: skip the following token (or the
         # attached value) instead of scanning it for S/v/A.
-        if [[ $opt == [ugrChtTU]* ]]; then
+        if [[ $opt == [ugrChtTUDR]* ]]; then
           # attached value, e.g. -u root is separate, but -uroot is allowed
           if (( ${#opt} == 1 )); then
             i=$((i+2))
