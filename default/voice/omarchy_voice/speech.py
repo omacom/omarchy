@@ -27,7 +27,8 @@ def speaks(voice: str, language: str) -> bool:
 
 def spelled_out(text: str) -> str:
   """What the model reads wrong, written the way it is said."""
-  return _VERSION_RE.sub(lambda version: version[0].replace(".", " point "), name_as_said(text))
+  text = re.sub(r"\bW\b", "double you", name_as_said(text))
+  return _VERSION_RE.sub(lambda version: version[0].replace(".", " point "), text)
 
 
 class _Result(Structure):
