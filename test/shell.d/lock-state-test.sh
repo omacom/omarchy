@@ -105,7 +105,7 @@ assertEqual(runPasswordPam([['error', 1]]).heldMessage.running, false, 'password
 
 // PAM's conversation after the password (a second factor, a Hello PIN): the
 // real message handlers against a stand-in PamContext and Timer.
-const conversationFns = ['submitPassword', 'respondToPasswordPrompt', 'handlePasswordMessage', 'showConversationMessage', 'joinMessages', 'answerPrompt', 'clearConversation', 'cancelPasswordAttempt']
+const conversationFns = ['submitPassword', 'respondToPasswordPrompt', 'handlePasswordMessage', 'showConversationMessage', 'joinMessages', 'answerPrompt', 'clearConversation', 'cancelPasswordAttempt', 'dropPasswordAttempt']
   .map(name => serviceQml.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))[0])
 const heldTriggeredBody = serviceQml.match(/id: heldMessage[\s\S]*?onTriggered: \{([\s\S]*?)\n    \}/)[1]
 
@@ -640,9 +640,21 @@ assertEqual(idleBlanks(true, false), false, 'quiet input while PAM checks keeps 
 assertEqual(idleBlanks(false, false), true, 'quiet input with no check blanks the lock')
 
 const noteSleepFn = serviceQml.match(/function noteSleepRequested\(\) \{[\s\S]*?\n  \}/)[0]
-const suspending = { responseVisible: true, lockRequested: true, fingerprintResumeTimer: { restart() {} } }
-require('vm').runInNewContext(`${noteSleepFn}\nnoteSleepRequested()`, suspending)
-assertEqual(suspending.responseVisible, false, 'a visible prompt is typed masked after a suspend')
+function suspendAt(prompt) {
+  const s = conversation()
+  Object.assign(s, { fingerprintResumeTimer: { restart() {} } })
+  require('vm').runInNewContext(noteSleepFn, s)
+  s.ask('Password: ')
+  s.say('Scan this code.')
+  if (prompt) s.ask('Code: ', true)
+  s.woke = 0
+  s.noteSleepRequested()
+  return s
+}
+const left = suspendAt(true)
+assertEqual(left.aborted && !left.authenticatingPassword && left.conversationMessage, '', 'a suspend drops a sign-in left at a prompt')
+assertEqual(left.woke + left.inputWakes, 0, 'and leaves the display alone')
+assertEqual(suspendAt(false).aborted, false, 'a suspend leaves PAM to finish what it is checking')
 
 const runBlankFn = serviceQml.match(/function runBlank\(\) \{[\s\S]*?\n  \}/)[0]
 const blanking = { responseVisible: true, awaitingResponse: true, pauseFingerprint() {}, blankProcess: { running: false } }

@@ -373,8 +373,8 @@ Item {
   // then takes both away again if nothing else happens. The idle service
   // repeats the same request without sleeping, so the sleep has to be seen.
   function noteSleepRequested() {
-    // As at a blank: whoever comes back may type a password first.
-    responseVisible = false
+    // A sign-in left at a prompt isn't there for whoever wakes the machine.
+    if (awaitingResponse) dropPasswordAttempt()
     if (!lockRequested) return
     // logind holds a suspend for its inhibitor delay, at most 15 seconds here.
     fingerprintResumeTimer.ticksLeft = 20
@@ -503,7 +503,7 @@ Item {
   }
 
   // PAM can say several things in a row (why it refused, then what to enter),
-  // so each goes under the last, a repeated one once. What it says is wrong
+  // so each goes under the last, one said twice running once. What it says is wrong
   // replaces what it said along the way.
   function showConversationMessage(text, error) {
     if (error) conversationErrors = joinMessages(conversationErrors, text)
@@ -513,9 +513,8 @@ Item {
 
   function joinMessages(before, text) {
     text = text.replace(/^\n+|\s+$/g, "")
-    if (text === "") return before
-    var kept = ("\n" + before + "\n").replace("\n" + text + "\n", "\n").replace(/^\n+|\n+$/g, "")
-    return (kept + "\n" + text).replace(/^\n/, "").split("\n").slice(-60).join("\n")
+    if (text === "" || ("\n" + before).endsWith("\n" + text)) return before
+    return (before === "" ? text : before + "\n" + text).split("\n").slice(-60).join("\n")
   }
 
   function answerPrompt(response) {
@@ -538,12 +537,16 @@ Item {
   // Escape while PAM waits: drop the attempt without counting it as a failure.
   function cancelPasswordAttempt() {
     if (!authenticatingPassword) return
+    dropPasswordAttempt()
+    wakeForInput()
+  }
+
+  function dropPasswordAttempt() {
     authenticatingPassword = false
     pendingPassword = ""
     enteredPassword = ""
     clearConversation()
     if (passwordPam.active) passwordPam.abort()
-    wakeForInput()
   }
 
   // onError and onCompleted can both fire; settle each password attempt once

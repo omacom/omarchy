@@ -110,6 +110,18 @@ Item {
     return key !== Qt.Key_Backspace && key !== Qt.Key_Delete
   }
 
+  // The prompt and as many of the message's last lines as fit in `rows`, with
+  // about `columns` characters to a row before a line wraps.
+  function latestLines(prompt, message, rows, columns) {
+    var taken = line => Math.max(1, Math.ceil(line.length / columns))
+    var asked = prompt === "" ? [] : prompt.split("\n")
+    var lines = message === "" ? [] : message.split("\n")
+    var left = asked.reduce((sum, line) => sum - taken(line), rows)
+    var first = lines.length
+    while (first > 0 && (left -= taken(lines[first - 1])) >= 0) first--
+    return asked.concat(lines.slice(Math.min(first, lines.length - 1))).join("\n")
+  }
+
   // Qt sends a text field its key repeats as fresh presses, each right after a
   // release of its own. Enter is told apart by that, so holding it answers one
   // prompt and not the next one too.
@@ -120,7 +132,7 @@ Item {
   }
 
   function enterHeld(key, atMs) {
-    return isEnter(key) && atMs - enterReleasedAtMs < 20
+    return isEnter(key) && atMs - enterReleasedAtMs < 10
   }
 
   function syncPasswordText() {
@@ -521,11 +533,9 @@ Item {
       y: over ? inputField.y - height - 18 : under
       width: Math.min(root.width - 80, root.fieldWidth * 2)
       visible: text.length > 0
-      // The prompt, then as many of the latest lines as fit, less one for a
-      // line that wraps.
+      // The prompt, then as many of the latest lines as fit.
       readonly property int room: Math.max(1, Math.floor((over ? inputField.y - 38 : root.height - under - 20) / lineHeight))
-      readonly property var asked: root.promptCut ? root.promptMessage.split("\n") : []
-      text: asked.concat(root.conversationMessage.split("\n").slice(-Math.max(1, room - asked.length - 1))).join("\n")
+      text: root.latestLines(root.promptCut ? root.promptMessage : "", root.conversationMessage, room, width / (font.pixelSize * 0.62))
       color: root.conversationError ? Commons.Color.lock.textError : Commons.Color.lock.text
       font.family: Style.font.family
       font.pixelSize: Style.font.heading
