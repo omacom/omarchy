@@ -160,7 +160,12 @@ if [[ $agent == "hermes" ]]; then
     echo "Hermes uses --profile, not --account." >&2
     exit 2
   fi
-  if [[ -n $profile ]]; then
+  # Hermes reserves 'latest' even when supplied as a session name.
+  if [[ ${session,,} =~ ^[[:space:]]*latest[[:space:]]*$ ]]; then
+    session=""
+    continue_last=true
+  fi
+  if [[ -n $profile || $continue_last == "true" ]]; then
     profile=$(omarchy-agent-hermes-profile -- "$profile") || exit 2
   fi
   # Desktop can't take a per-launch profile or model override.
@@ -366,6 +371,36 @@ cursor-agent)
   ;;
 hermes)
   resume_supported=true
+  # --resume=latest falls back to a different workspace. Pin an actual ID
+  # from this profile and folder at launch, not when arming a login resume.
+  if [[ $continue_last == "true" && $check_only != "true" ]]; then
+    hermes_home=$(omarchy-agent-hermes-profile --home -- "$profile") || exit 1
+    session=$(python3 -I - "$hermes_home/state.db" <<'PY'
+import os
+import sqlite3
+import sys
+from pathlib import Path
+
+try:
+    db = sqlite3.connect(Path(sys.argv[1]).as_uri() + '?mode=ro', uri=True, timeout=1)
+    # Older sessions store the original surface directly in source.
+    columns = {row[1] for row in db.execute('PRAGMA table_info(sessions)')}
+    surface = "CASE WHEN source = 'local' THEN created_source ELSE source END" if 'created_source' in columns else 'source'
+    row = db.execute(f'''
+        SELECT id FROM sessions AS s
+        WHERE cwd = ? AND message_count > 0 AND {surface} IN ('tui', 'cli', 'oneshot')
+        ORDER BY max(coalesce(last_activity_at, started_at),
+                     coalesce((SELECT max(timestamp) FROM messages WHERE session_id = s.id), started_at)) DESC,
+                 started_at DESC, id DESC LIMIT 1
+    ''', (os.getcwd(),)).fetchone()
+except sqlite3.Error:
+    sys.exit('Cannot read Hermes session history for this profile.')
+if not row or not row[0] or row[0].strip().lower() == 'latest':
+    sys.exit('No Hermes session to continue in this folder. Start one without --continue.')
+print(row[0])
+PY
+    ) || exit 1
+  fi
   command=(hermes --yolo)
   if [[ -n ${prompt:-}$profile$model$provider$session || $continue_last == "true" ]]; then
     command=(hermes)
@@ -379,13 +414,8 @@ hermes)
       [[ -n $model ]] && command+=("--model=$model")
     fi
     [[ -n ${prompt:-} ]] && command+=(--tui)
-    if [[ -n $session ]]; then
-      command+=("--resume=$session")
-    elif [[ $continue_last == "true" ]]; then
-      # Unlike bare -c, latest skips a previous terminal's session breadcrumb.
-      command+=(--resume=latest)
-    fi
-    # --in scopes latest-session lookup and must match a named session's cwd.
+    [[ -n $session ]] && command+=("--resume=$session")
+    # Keep Hermes' own directory check on the selected session as well.
     [[ -n $launch_dir || $continue_last == "true" ]] && command+=("--in=$PWD")
     [[ -n ${prompt:-} ]] && command+=("--query=$prompt")
     command=(env -u HERMES_SESSION_SOURCE "${command[@]}")

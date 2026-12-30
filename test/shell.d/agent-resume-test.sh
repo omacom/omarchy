@@ -298,8 +298,17 @@ run_resume run
 run_resume set --agent hermes --profile work --provider custom --model lab/model --continue --dir "$work_dir" --every-login >/dev/null
 run_resume status --json | jq -e '.profile == "work" and .provider == "" and .model == ""' >/dev/null ||
   fail "a continued chat does not advertise new-session overrides"
+python3 -I - "$test_home/.hermes/profiles/work/state.db" "$work_dir" <<'PY'
+import sqlite3, sys
+
+with sqlite3.connect(sys.argv[1]) as db:
+    db.execute('CREATE TABLE sessions(id, cwd, source, message_count, started_at, last_activity_at)')
+    db.execute('CREATE TABLE messages(session_id, timestamp)')
+    db.execute("INSERT INTO sessions VALUES ('other', ?, 'tui', 3, 1900000001, NULL)", (sys.argv[2] + '2',))
+    db.execute("INSERT INTO sessions VALUES ('saved', ?, 'cli', 1, 1900000000, NULL)", (sys.argv[2],))
+PY
 run_resume run
-[[ $(<"$tui_log") == *"hermes --profile work chat --resume=latest --in=$work_dir "* ]] ||
+[[ $(<"$tui_log") == *"hermes --profile work chat --resume=saved --in=$work_dir "* ]] ||
   fail "Hermes continues in the saved workspace without opening OpenCode" "$(<"$tui_log")"
 ! run_resume set --agent hermes --profile absent --continue 2>/dev/null || fail "does not arm a missing profile"
 ! run_resume set --agent pi --profile work 2>/dev/null || fail "does not drop a Hermes profile on another agent"

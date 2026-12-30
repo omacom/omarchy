@@ -596,9 +596,35 @@ touch "$test_home/.hermes/profiles/work/config.yaml"
 omarchy-agent --pick --agent hermes --session 'code review' --profile work --provider custom --model lab/model --dir "$test_home/Work/two words" --prompt "$literal_hermes_prompt"
 assert_launched hermes "opens a named session rather than the desktop picker" env -u HERMES_SESSION_SOURCE \
   hermes --profile work chat --tui '--resume=code review' "--in=$test_home/Work/two words" "--query=$literal_hermes_prompt"
+seed_hermes_history() {
+  python3 -I - "$1/state.db" "$2" "$3" <<'PY'
+import sqlite3, sys
+
+path, here, session = sys.argv[1:]
+with sqlite3.connect(path) as db:
+    db.execute('CREATE TABLE sessions(id TEXT PRIMARY KEY, cwd, source, created_source, message_count, started_at, last_activity_at)')
+    db.execute('CREATE TABLE messages(session_id, timestamp)')
+    db.executemany('INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?)', [
+        ('sibling', here + '-sibling', 'tui', None, 1, 1900000005, None),
+        ('empty', here, 'tui', None, 0, 1900000004, None),
+        ('desktop', here, 'local', 'desktop', 1, 1900000003, None),
+        ('older', here, 'cli', None, 1, 1900000002, None),
+        (session, here, 'local', 'tui', 2, 1900000000, 1900000001),
+    ])
+    db.execute('INSERT INTO messages VALUES (?, ?)', (session, 1900000003))
+PY
+}
+seed_hermes_history "$test_home/.hermes" "$PWD" here
+seed_hermes_history "$test_home/.hermes/profiles/work" "$test_home/Work/two words" work-chat
+: >"$launch_log"
+! omarchy-agent --agent hermes --profile work --continue 2>/dev/null || fail "does not continue a different workspace or profile"
+[[ ! -s $launch_log ]] || fail "no matching session must not launch Hermes"
+omarchy-agent --agent hermes --profile work --dir "$test_home/Work/two words" --continue
+assert_launched hermes "pins the most recent conversation in the requested directory" env -u HERMES_SESSION_SOURCE \
+  hermes --profile work chat --resume=work-chat "--in=$test_home/Work/two words"
 omarchy-agent --agent hermes --provider custom --model lab/model --continue
 assert_launched hermes "continues the current workspace with the session's original route" env -u HERMES_SESSION_SOURCE \
-  hermes chat --resume=latest "--in=$PWD"
+  hermes --profile default chat --resume=here "--in=$PWD"
 omarchy-agent --agent hermes --profile work --provider custom --model lab/model
 assert_launched hermes "uses overrides for a new session" env -u HERMES_SESSION_SOURCE \
   hermes --profile work chat --yolo --provider=custom --model=lab/model
@@ -1557,6 +1583,7 @@ pass "launching an agent whose CLI isn't installed installs it, then opens it"
 custom_home="$test_home/custom home"
 mkdir -p "$custom_home/profiles/work"
 touch "$custom_home/profiles/work/config.yaml"
+seed_hermes_history "$custom_home/profiles/work" "$PWD" custom-chat
 HERMES_HOME="$custom_home" OMARCHY_TEST_MISSING_COMMAND=hermes omarchy-agent --agent hermes --profile work --continue </dev/null || fail "a missing Hermes uses the desktop runtime installer"
 # The terminal can start in a different folder without the caller's environment.
 (
@@ -1570,7 +1597,7 @@ SH
 ) || fail "a Hermes install keeps the requested home and profile across the terminal handoff"
 rm "$mock_bin/omarchy-install-hermes-cli"
 assert_launched hermes "relaunches with the original home and working directory" env "HERMES_HOME=$custom_home" env -u HERMES_SESSION_SOURCE \
-  hermes --profile work chat --resume=latest "--in=$PWD"
+  hermes --profile work chat --resume=custom-chat "--in=$PWD"
 pass "launching a missing Hermes installs the managed runtime without changing the default"
 
 # Antigravity CLI's per-CLI installer runs via omarchy-install-ai-cli delegation
