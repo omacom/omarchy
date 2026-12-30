@@ -163,15 +163,17 @@ pass "absolute external brightness reuses the cached VCP range"
 
 rm "$i2c_device"
 ddc_cache="$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
-printf '7 80 %s\n' "$(date +%s)" >"$ddc_cache"
+cached_range="7 80 $(date +%s)"
+printf '%s\n' "$cached_range" >"$ddc_cache"
 calls_before=$(wc -l <"$call_log")
 if run_brightness --monitor DP-1 >/dev/null; then
   fail "a cached bus cannot be read without an accessible I2C device"
 fi
-printf '7 80 %s\n' "$(date +%s)" >"$ddc_cache"
+[[ -s $ddc_cache && $(<"$ddc_cache") == "$cached_range" ]] || fail "a denied read preserves the cached bus and range"
 if run_brightness --no-osd --monitor DP-1 30%; then
   fail "a cached bus cannot be written without an accessible I2C device"
 fi
+[[ -s $ddc_cache && $(<"$ddc_cache") == "$cached_range" ]] || fail "a denied write preserves the cached bus and range"
 (( $(wc -l <"$call_log") == calls_before )) || fail "cached brightness calls skip ddcutil without I2C access" "$(<"$call_log")"
 pass "cached brightness calls skip ddcutil without I2C access"
 
