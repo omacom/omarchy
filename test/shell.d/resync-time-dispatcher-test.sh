@@ -122,7 +122,7 @@ timedatectl() {
   fi
 }
 omarchy-notification-send() { echo "$*" >>"$XDG_RUNTIME_DIR/events"; }
-sudo() { echo "$*" >>"$XDG_RUNTIME_DIR/changes"; }
+sudo() { [[ ${fail_switch:-} != 1 ]] && echo "$*" >>"$XDG_RUNTIME_DIR/changes"; }
 omarchy-shell() { :; }
 export -f ip nmcli curl timedatectl omarchy-notification-send sudo omarchy-shell
 
@@ -139,6 +139,11 @@ guess=Unknown/City "$suggest"
   fail "only a valid change of local time prompts, once per connection" "$(<"$tmpdir/events")"
 profile=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa "$suggest" switch "$profile" America/New_York "$guess"
 [[ ! -e $tmpdir/changes ]] || fail "suggestions and stale clicks leave the clock alone"
+fail_switch=1 "$suggest" switch "$profile" America/New_York "$guess"
+"$suggest"
+"$suggest"
+[[ $(grep -c 'omarchy-network-suggest-timezone switch' "$tmpdir/events") == 2 ]] ||
+  fail "a failed switch offers the timezone once more on reconnect" "$(<"$tmpdir/events")"
 "$suggest" switch "$profile" America/New_York "$guess"
 [[ $(<"$tmpdir/changes") == "-n /usr/bin/omarchy-apply-timezone Europe/Copenhagen" ]] ||
   fail "accepting the current suggestion sets the offered zone"
