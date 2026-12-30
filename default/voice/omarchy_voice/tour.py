@@ -231,6 +231,7 @@ class Tour:
       self.say("tour.stop", "Omi")
       self.clear_keys()
     self.say("tour.super")
+    self.say("tour.watch")
     self.show("tour.terminal", "Terminal", lambda: launch("omarchy-launch-terminal"), "openwindow")
     terminal = self._windows[0][1] if self._windows else ""
     self.show("tour.browser", "Browser", lambda: launch("omarchy-launch-browser"), "openwindow")

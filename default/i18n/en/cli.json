@@ -645,6 +645,7 @@
   "tour.stop": "%1 stops me at any time.",
   "tour.noRoom": "I need two empty workspaces to show you around. Close a few windows, and start the tour again.",
   "tour.super": "Nearly everything here starts with the Super key. That's the one with the Windows logo, or Command on a Mac keyboard.",
+  "tour.watch": "I'll go first. Don't worry if you miss anything. You'll get a chance to practice.",
   "tour.terminal": "%1 opens a terminal.",
   "tour.browser": "%1 opens the browser. See how the windows make room for each other?",
   "tour.files": "And %1 opens your files.",
