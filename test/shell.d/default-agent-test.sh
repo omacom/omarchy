@@ -1419,6 +1419,29 @@ fi
   fail "a status that can't be read leaves the launchers alone" "$(launchers)"
 pass "a status that can't be read leaves the launchers alone"
 
+# Help and invalid arguments stop before touching state or syncing launchers.
+check_launchers_args() {
+  local expected=$1 status=0
+  shift
+  XDG_STATE_HOME="$test_tmp/ml-state" omarchy-models-launchers "$@" >"$test_tmp/ml.out" 2>"$test_tmp/ml.err" || status=$?
+  (( status == expected )) || fail "omarchy-models-launchers $* exits $expected" "exit $status"
+  [[ ! -e $test_tmp/ml-state ]] || fail "omarchy-models-launchers $* touches no state"
+  if (( expected == 0 )); then
+    [[ $(<"$test_tmp/ml.out") == "Usage: omarchy-models-launchers" && ! -s $test_tmp/ml.err ]] ||
+      fail "omarchy-models-launchers $* prints usage only to stdout"
+  else
+    [[ $(<"$test_tmp/ml.err") == "Usage: omarchy-models-launchers" && ! -s $test_tmp/ml.out ]] ||
+      fail "omarchy-models-launchers $* prints usage only to stderr"
+  fi
+}
+
+check_launchers_args 0 -h
+check_launchers_args 0 --help
+check_launchers_args 2 extra
+check_launchers_args 2 --help extra
+check_launchers_args 2 --bogus
+pass "local model launchers handle help and reject unexpected arguments without touching state"
+
 # The warm-up starts a stopped model before its agent opens. Without a
 # terminal it draws nothing and just waits.
 write_status "$(model qwen-fast "Qwen3.8 Flash Next" qwen inactive)"

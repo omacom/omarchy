@@ -14,6 +14,12 @@
 # run at any time: omarchy-models runs it after a setup or a removal, and
 # the shell when a setup the agents panel started in the background has finished.
 
+case "$#:${1:-}" in
+  0:) ;;
+  1:-h | 1:--help) echo "Usage: omarchy-models-launchers"; exit 0 ;;
+  *) echo "Usage: omarchy-models-launchers" >&2; exit 2 ;;
+esac
+
 APPLICATIONS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 ICONS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
 LOGOS="$OMARCHY_PATH/shell/plugins/agents/assets"
