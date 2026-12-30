@@ -13,22 +13,26 @@ conf="$modprobe_dir/google-pixelbook-eve-audio.conf"
 # when awk successfully reads an empty stream.
 read_avs_options() {
   set -o pipefail
-  "$@" modprobe --showconfig ${OMARCHY_MODPROBE_DIR:+-C "$modprobe_dir"} |
+  "$@" modprobe -c ${OMARCHY_MODPROBE_DIR:+-C "$modprobe_dir"} |
     awk '$1 == "options" && $2 == "snd_soc_avs" { print }'
 }
 
 # Skip authentication for a visible override. Before writing, check again
 # as root because modprobe silently skips files it cannot read.
 avs_option_pattern='[[:space:]]"?obsolete[-_]card[-_]names(=|"|[[:space:]]|$)'
-if (( EUID != 0 )); then
+if [[ -d $modprobe_dir && ! -x $modprobe_dir ]]; then
+  # A private directory can hide a mask, including a link to /dev/null.
+  if sudo test -e "$conf" || sudo test -L "$conf"; then
+    return 0
+  fi
+elif (( EUID != 0 )); then
   avs_options=$(read_avs_options)
   [[ $avs_options =~ $avs_option_pattern ]] && return 0
 fi
 avs_options=$(read_avs_options sudo)
 [[ $avs_options =~ $avs_option_pattern ]] && return 0
 
-# Stage a complete file before requesting a reboot. Scope cleanup to this
-# subshell so it doesn't replace the caller's EXIT trap.
+# Keep cleanup local to this leaf and never replace a concurrent admin edit.
 (
   sudo mkdir -p "$modprobe_dir"
   tmp=$(sudo mktemp "$modprobe_dir/.google-pixelbook-eve-audio.XXXXXXXX")
@@ -40,18 +44,9 @@ options snd_soc_avs obsolete_card_names=1
 CONF
   sudo chmod 0644 "$tmp"
 
-  # A failed reboot marker must leave the migration retryable. Link the
-  # file into place atomically without replacing a concurrent admin edit.
-  requested_reboot=0
-  if [[ ${1:-} == "--request-reboot" && ! -e $HOME/.local/state/omarchy/reboot-required ]]; then
-    omarchy-state set reboot-required
-    requested_reboot=1
+  # Record the rebuild before publishing the file so a retry still sees it.
+  if [[ ${1:-} == "--rebuild-marker" ]]; then
+    sudo install -Dm644 /dev/null "$2"
   fi
-  if ! sudo ln -T -- "$tmp" "$conf"; then
-    # Leave any earlier migration's reboot request alone.
-    if (( requested_reboot )); then
-      omarchy-state clear reboot-required
-    fi
-    exit 1
-  fi
+  sudo ln -T -- "$tmp" "$conf"
 )

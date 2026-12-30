@@ -23,6 +23,9 @@ sudo() {
     avs_test_options="${root_options:-$avs_test_options}" "$@"
     return
   fi
+  if [[ $1 == "ln" && -n ${pending:-} && ! -e $pending ]]; then
+    return 1
+  fi
   if [[ $1 == "tee" && ${fail_write:-0} == "1" ]]; then
     echo 'partial' > "$2"
     return 1
@@ -34,7 +37,7 @@ export avs_test_options=ignore_fw_version=0
 apply_audio() {
   echo "$1" >"$OMARCHY_DMI_SYS_VENDOR"
   echo "$2" >"$OMARCHY_DMI_PRODUCT_NAME"
-  bash -eE -c 'source "$1"' bash "$ROOT/install/hardware/google/fix-pixelbook-eve-audio.sh"
+  bash -eE -c 'source "$1" "${@:2}"' bash "$ROOT/install/hardware/google/fix-pixelbook-eve-audio.sh" "${@:3}"
 }
 
 apply_audio Google Atlas
@@ -59,13 +62,16 @@ fi
 [[ ! -e $conf ]] || fail "a failed modprobe must leave the configuration alone"
 pass "setup stops on a failed modprobe even without caller pipefail"
 
-if fail_write=1 apply_audio Google Eve; then
+export pending="$test_tmp/rebuild"
+if fail_write=1 apply_audio Google Eve --rebuild-marker "$pending"; then
   fail "a partial write must fail setup"
 fi
 [[ ! -e $conf ]] || fail "a partial write must not block the next attempt"
+[[ ! -e $pending ]] || fail "a failed write must not request a rebuild"
 pass "a failed write leaves the destination available for a retry"
 
-apply_audio Google Eve
+apply_audio Google Eve --rebuild-marker "$pending"
+[[ -f $pending ]] || fail "a retry must record the rebuild before publishing the option"
 [[ -f $conf ]] || fail "a retry creates the modprobe configuration"
 grep -qx 'options snd_soc_avs obsolete_card_names=1' "$conf" ||
   fail "a retry installs the Eve option alongside unrelated AVS settings"
