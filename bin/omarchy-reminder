@@ -145,18 +145,14 @@ case ${1:-} in
   exit 0
   ;;
 show | list)
-  case ${2:-} in
-  -j | --json)
-    show_json
-    ;;
-  "")
+  if (($# == 1)); then
     show_reminders
-    ;;
-  *)
-    usage
+  elif (($# == 2)) && [[ $2 == "-j" || $2 == "--json" ]]; then
+    show_json
+  else
+    usage >&2
     exit 1
-    ;;
-  esac
+  fi
   exit 0
   ;;
 clear)
