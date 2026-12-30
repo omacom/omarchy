@@ -4,6 +4,8 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+require_command node
+
 # A rewrite may briefly leave an incomplete file; lifecycle state must survive it.
 run_node_test <<'JS'
 const fs = require('fs')
@@ -291,7 +293,6 @@ const makeVramTight = (vramFreeGib, settingUpLocal = '') => {
 }
 assertEqual(parseNvidiaVram('1024, 16384\n20480, 24576\n').freeGib, 20, 'takes the card with the most free VRAM')
 assertEqual(makeVramTight(15.0)('qwen4', 14.5, { unit: 'active' }), null, 'no warning for a model already loaded')
-assert(panelQml.includes('root.vramTightText(ownModel.modelData.vramWarning)'), 'the offer line shows the VRAM warning')
 assertEqual(makeVramTight(-1)('qwen4', 14.5, null), null, 'no warning when VRAM is unknown')
 assertEqual(makeVramTight(15.0)('qwen4', 14.5, null).needs, 14.5, 'warns when free VRAM minus desktop reserve is below peak GPU usage')
 assertEqual(makeVramTight(15.0)('qwen4', 14.5, null).reserve, reserve, 'warning records desktop reserve')
@@ -310,4 +311,58 @@ assertEqual(hasVramRecipes(null), false, 'null catalog does not probe nvidia-smi
 assertEqual(hasVramRecipes([]), false, 'empty catalog does not probe nvidia-smi')
 assertEqual(hasVramRecipes([{ id: 'cpu', memory_kind: 'ram' }]), false, 'RAM-only catalog does not probe nvidia-smi')
 assertEqual(hasVramRecipes([{ id: 'gpu', memory_kind: 'vram' }]), true, 'discrete-VRAM catalog enables nvidia-smi probe')
+
+// readFreeMemory has to start the probe, and a finished nvidia-smi reading
+// has to land in vramFreeGib, or the panel warning never sees real free memory.
+const readFreeMemorySrc = modelsQml.match(/function readFreeMemory\([^]*?\n  \}/)[0]
+const runReadFreeMemory = recipes => {
+  const root = { localRecipes: recipes, vramFreeGib: 12, vramTotalGib: 16, hasVramRecipes }
+  let reloads = 0
+  const nvidiaVramProcess = { running: false }
+  new Function('root', 'meminfoFile', 'nvidiaVramProcess', 'with (root) { ' + readFreeMemorySrc + '\nreadFreeMemory() }')(
+    root, { reload() { reloads++ } }, nvidiaVramProcess
+  )
+  return { root, reloads, running: nvidiaVramProcess.running }
+}
+const probed = runReadFreeMemory([{ id: 'gpu', memory_kind: 'vram' }])
+assertEqual(probed.reloads, 1, 'reading free memory reloads the host memory file')
+assertEqual(probed.running, true, 'a discrete-VRAM catalog starts the nvidia-smi probe')
+assertEqual(probed.root.vramFreeGib, 12, 'starting the probe leaves the last VRAM reading until nvidia-smi returns')
+const skipped = runReadFreeMemory([{ id: 'cpu', memory_kind: 'ram' }])
+assertEqual(skipped.running, false, 'a RAM-only catalog does not start nvidia-smi')
+assertEqual(skipped.root.vramFreeGib, -1, 'a RAM-only catalog clears the discrete VRAM reading')
+assertEqual(skipped.root.vramTotalGib, -1, 'a RAM-only catalog clears the discrete VRAM total')
+
+const streamFinished = modelsQml.match(/onStreamFinished: \{([\s\S]*?)\n      \}/)[1]
+const probedRoot = { parseNvidiaVram, vramFreeGib: -1, vramTotalGib: -1 }
+new Function('root', 'text', streamFinished)(probedRoot, '15360, 16303\n')
+assertEqual(probedRoot.vramFreeGib, 15, 'a finished nvidia-smi reading updates free VRAM')
+assertEqual(probedRoot.vramTotalGib, 16303 / 1024, 'a finished nvidia-smi reading updates total VRAM')
+
+const onExited = modelsQml.match(/onExited: function\(exitCode\) \{\n      if \(exitCode !== 0\) \{[\s\S]*?\n      \}\n    \}/)[0].replace(/^onExited: function\(exitCode\) \{/, '').replace(/\n    \}$/, '')
+const failedRoot = { vramFreeGib: 15, vramTotalGib: 16 }
+new Function('root', 'exitCode', onExited)(failedRoot, 1)
+assertEqual(failedRoot.vramFreeGib, -1, 'a failed nvidia-smi run marks free VRAM unknown')
+assertEqual(failedRoot.vramTotalGib, -1, 'a failed nvidia-smi run marks total VRAM unknown')
+const okRoot = { vramFreeGib: 15, vramTotalGib: 16 }
+new Function('root', 'exitCode', onExited)(okRoot, 0)
+assertEqual(okRoot.vramFreeGib, 15, 'a successful nvidia-smi run keeps the reading from stdout')
+
+if (!String.prototype.arg) String.prototype.arg = function(value) { return String(this).replace(/%\d+/, String(value)) }
+const shellCatalog = JSON.parse(fs.readFileSync(root + '/default/i18n/en/shell.json', 'utf8'))
+const vramI18n = {
+  t: key => shellCatalog[key] || key,
+  formatNumber: (value, decimals) => Number(value).toFixed(decimals == null ? 0 : decimals)
+}
+const warning = makeVramTight(15.0)('qwen4', 14.5, null)
+const vramTightText = new Function('Commons', panelQml.match(/function vramTightText\([^]*?\n  \}/)[0] + '\nreturn vramTightText')({ I18n: vramI18n })
+const warningText = String(vramTightText(warning))
+const offerTextExpr = panelQml.match(/visible: !ownModel\.downloading\n[\s\S]*?\n              text: ([\s\S]*?)\n              textFormat: Text\.PlainText/)[1]
+const offerText = modelData => String(new Function('ownModel', 'root', 'Commons', 'return (' + offerTextExpr + ')')(
+  { pairingState: null, shortfall: null, downloading: false, modelData },
+  { vramTightText, memoryShortText: () => 'short', ownModelFacts: () => '14.5 GB' },
+  { I18n: vramI18n }
+))
+assertEqual(offerText({ host: '', facts: { memory_gib: 14.5 }, vramWarning: warning }), warningText, 'the offer line shows the VRAM warning')
+assertEqual(offerText({ host: '', facts: { memory_gib: 14.5 }, vramWarning: null }), '14.5 GB', 'an offer with VRAM headroom keeps the model facts')
 JS

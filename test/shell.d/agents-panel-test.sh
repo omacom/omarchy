@@ -4,6 +4,8 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+require_command node
+
 run_node_test <<'JS'
 const fs = require('fs')
 const panelSource = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
@@ -366,7 +368,75 @@ const builtDiscrete = build(
   [{ id: 'd', memory_gib: 23.3, ram_gib: 4, memory_kind: 'vram', best: true }]
 )
 assertDeepEqual([builtDiscrete[0].localModel.memory_gib, builtDiscrete[0].localModel.ram_gib, builtDiscrete[0].localModel.memory_kind], [23.3, 4, 'vram'], 'local model lines carry memory_gib, ram_gib, and memory_kind')
-assert(source.includes('root.vramTightText(section.vramWarning)'), 'stopped local models on the main agents panel show the VRAM warning')
+
+// The warning has to reach the line the user sees. Evaluate the real text
+// bindings so a helper that computes vramWarning still fails if the row
+// keeps showing the usual facts.
+if (!String.prototype.arg) String.prototype.arg = function(value) { return String(this).replace(/%\d+/, String(value)) }
+const shellCatalog = JSON.parse(fs.readFileSync(root + '/default/i18n/en/shell.json', 'utf8'))
+const vramI18n = {
+  t: key => shellCatalog[key] || key,
+  formatNumber: (value, decimals) => Number(value).toFixed(decimals == null ? 0 : decimals)
+}
+const vramRoot = {
+  urgent: 'urgent',
+  dim: 'dim',
+  vramTightText: new Function('Commons', fn('vramTightText') + '\nreturn vramTightText')({ I18n: vramI18n }),
+  memoryShortText: () => 'short',
+  ownModelFacts: facts => facts && facts.memory_gib != null ? facts.memory_gib + ' GB' : '',
+  localStartBlocked: new Function(fn('localStartBlocked') + '\nreturn localStartBlocked')(),
+  vramPeakGib: new Function(fn('vramPeakGib') + '\nreturn vramPeakGib')(),
+  vramTight: new Function('settingUpLocal', 'localSettingUp', 'localModelsService', 'vramDesktopReserveGib',
+    fn('localSettingUp') + fn('vramTight') + '\nreturn vramTight')('', model => !!model && model.unit === 'installing', { vramFreeGib: 24 }, 2)
+}
+const tightWarning = vramRoot.vramTight('inkling-cuda', 23.3, { unit: 'inactive' })
+assertEqual(tightWarning && tightWarning.needs, 23.3, '24 GiB free leaves a 23.3 GiB model tight after the desktop reserve')
+const warningText = String(vramRoot.vramTightText(tightWarning))
+assert(warningText.includes('23.3') && warningText.includes('24'), 'the tight-VRAM warning names the model peak and the free memory')
+
+const offerTextExpr = source.match(/visible: !ownModel\.downloading\n[\s\S]*?\n              text: ([\s\S]*?)\n              textFormat: Text\.PlainText/)[1]
+const offerColorExpr = source.match(/visible: !ownModel\.downloading\n[\s\S]*?\n              color: ([\s\S]*?)\n              font\.family:/)[1]
+const offerLine = modelData => {
+  const ownModel = { pairingState: null, shortfall: null, downloading: false, modelData }
+  return {
+    text: String(new Function('ownModel', 'root', 'Commons', 'return (' + offerTextExpr + ')')(ownModel, vramRoot, { I18n: vramI18n })),
+    color: new Function('ownModel', 'root', 'return (' + offerColorExpr + ')')(ownModel, vramRoot)
+  }
+}
+const tightOffer = offerLine({ host: '', facts: { memory_gib: 23.3 }, vramWarning: tightWarning })
+assertEqual(tightOffer.text, warningText, 'a tight-VRAM offer line shows the warning')
+assertEqual(tightOffer.color, 'urgent', 'a tight-VRAM offer line is marked urgent')
+const roomyOffer = offerLine({ host: '', facts: { memory_gib: 23.3 }, vramWarning: null })
+assertEqual(roomyOffer.text, '23.3 GB', 'an offer with VRAM headroom keeps the model facts')
+assertEqual(roomyOffer.color, 'dim', 'an offer with VRAM headroom stays dim')
+
+const sectionWarningExpr = source.match(/readonly property var vramWarning: ([\s\S]*?)\n    \/\/ Stopped, it steps back/)[1]
+const sectionFactsMatch = source.match(/visible: !!section\.local && text !== "" && !\(section\.localMeter && section\.localMeter\.downloading === true\)\n[\s\S]*?\n      text: ([\s\S]*?)\n      color: ([^\n]+)/)
+const sectionVisibleExpr = source.match(/visible: (!!section\.local && text !== "" && !\(section\.localMeter && section\.localMeter\.downloading === true\))/)[1]
+const stoppedLocal = { host: '', target: 'inkling-cuda', memory_kind: 'vram', memory_gib: 23.3, ram_gib: 4 }
+const sectionWarning = new Function('local', 'localState', 'root', 'return (' + sectionWarningExpr + ')')(
+  stoppedLocal, { unit: 'inactive' }, vramRoot
+)
+assertEqual(sectionWarning && sectionWarning.needs, 23.3, 'a stopped discrete-VRAM model on the main panel gets a tight-VRAM warning')
+const tightSection = { local: stoppedLocal, vramWarning: sectionWarning, localMeter: null }
+const tightSectionText = String(new Function('section', 'root', 'return (' + sectionFactsMatch[1] + ')')(tightSection, vramRoot))
+assertEqual(tightSectionText, warningText, 'stopped local models on the main agents panel show the VRAM warning')
+assertEqual(new Function('section', 'root', 'return (' + sectionFactsMatch[2] + ')')(tightSection, vramRoot), 'urgent', 'a tight-VRAM stopped model is marked urgent')
+assertEqual(new Function('section', 'text', 'return (' + sectionVisibleExpr + ')')(tightSection, tightSectionText), true, 'the tight-VRAM warning is visible on the stopped model line')
+
+const roomyRoot = Object.assign({}, vramRoot, {
+  vramTight: new Function('settingUpLocal', 'localSettingUp', 'localModelsService', 'vramDesktopReserveGib',
+    fn('localSettingUp') + fn('vramTight') + '\nreturn vramTight')('', model => !!model && model.unit === 'installing', { vramFreeGib: 32 }, 2)
+})
+const roomyWarning = new Function('local', 'localState', 'root', 'return (' + sectionWarningExpr + ')')(
+  stoppedLocal, { unit: 'inactive' }, roomyRoot
+)
+assertEqual(roomyWarning, null, 'a stopped model with VRAM headroom gets no warning')
+assertEqual(
+  String(new Function('section', 'root', 'return (' + sectionFactsMatch[1] + ')')({ local: stoppedLocal, vramWarning: roomyWarning, localMeter: null }, roomyRoot)),
+  '23.3 GB',
+  'a stopped model with headroom keeps its facts'
+)
 
 // A model stopping while the panel is open frees VRAM, so the warning reads
 // free VRAM again rather than trusting a stale or unknown cached value.
@@ -381,8 +451,60 @@ assertEqual(vramStopped([{ localModel: { host: '', target: 'q', memory_kind: 'vr
 assertEqual(vramStopped([{ localModel: { host: '', target: 'q', memory_kind: 'vram' } }], () => null), 0, 'a recipe not set up does not count')
 assertEqual(vramStopped([{ localModel: { host: '', target: 'q', memory_kind: 'ram' } }], () => ({ unit: 'inactive' })), 0, 'a stopped RAM-backed model does not count')
 assertEqual(vramStopped([{ localModel: { host: 'tower', target: 'q', memory_kind: 'vram' } }], () => null), 0, 'a paired machine model does not count')
-assert(source.includes('onLocalVramStoppedCountChanged: if (localVramStoppedCount > 0 && opened && localModelsService)'),
-  'a model stopping while the panel is open re-reads free VRAM')
+
+const stoppedRefresh = source.match(/onLocalVramStoppedCountChanged: ([\s\S]*?)\n\n  \/\/ The starters only show/)[1]
+const refreshReads = []
+const runStoppedRefresh = (localVramStoppedCount, opened, localModelsService) =>
+  new Function('localVramStoppedCount', 'opened', 'localModelsService', stoppedRefresh)(localVramStoppedCount, opened, localModelsService)
+runStoppedRefresh(1, true, { readFreeMemory: () => refreshReads.push('stopped') })
+assertDeepEqual(refreshReads, ['stopped'], 'a model stopping while the panel is open re-reads free VRAM')
+refreshReads.length = 0
+runStoppedRefresh(2, true, { readFreeMemory: () => refreshReads.push('second') })
+assertDeepEqual(refreshReads, ['second'], 'stopping a second discrete-VRAM model re-reads free VRAM again')
+refreshReads.length = 0
+runStoppedRefresh(0, true, { readFreeMemory: () => refreshReads.push('none') })
+runStoppedRefresh(1, false, { readFreeMemory: () => refreshReads.push('closed') })
+runStoppedRefresh(1, true, null)
+assertDeepEqual(refreshReads, [], 'no VRAM re-read when nothing stopped, the panel is closed, or the service is missing')
+
+const openedHandler = source.match(/onOpenedChanged: (if \(!opened\) \{[\s\S]*?\n  \} else \{[\s\S]*?\n  \})/)[1]
+const openReads = []
+const runOpened = opened => {
+  const state = {
+    opened,
+    openRefresh: { stop() {}, restart() {} },
+    resetProviderDrag() {},
+    makesOpenIndex: 0,
+    deleteTarget: {},
+    addStage: '',
+    addProvider: 'x',
+    addReauth: true,
+    resetKeys() {},
+    usage: { enabledProviders: [{}], reloadDefaults() {} },
+    checkProcess: { running: false },
+    nowMs: 0,
+    panelFlick: { contentY: 9 },
+    localModels: {},
+    Util: { execArgv() {} },
+    localModelsService: { readFreeMemory: () => openReads.push(opened ? 'open' : 'closed') },
+    localVramStoppedCount: 1,
+    Qt: { callLater(later) { later() } },
+    openFocusItem: null
+  }
+  new Function('with (this) { ' + openedHandler + ' }').call(state)
+}
+runOpened(true)
+assertDeepEqual(openReads, ['open'], 'opening the panel with a stopped discrete-VRAM model re-reads free VRAM')
+openReads.length = 0
+runOpened(false)
+assertDeepEqual(openReads, [], 'closing the panel does not re-read free VRAM')
+
+const pickingHandler = source.match(/onPickingChanged: (\{[\s\S]*?\n  \})/)[1]
+const pickReads = []
+new Function('picking', 'localModelsService', 'resetKeys', pickingHandler)(
+  true, { readFreeMemory: () => pickReads.push('pick') }, () => {}
+)
+assertDeepEqual(pickReads, ['pick'], 'opening the add screen re-reads free VRAM')
 
 // Up and Down land on a line's last stop, so a model that isn't running
 // yet ends on Play, which Enter starts, rather than its mark.
