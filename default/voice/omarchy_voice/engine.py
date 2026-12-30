@@ -2235,7 +2235,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
             engine.request_stop()
             return 0
 
-          heard_by = brain.agent
+          heard_by = brain.listener
           # Speech from another machine would hear what was on the screen too.
           engine.take_up(conversation.kept(rdir, heard_by, screen=brain.answers_here and allow_desktop_actions))
           try:

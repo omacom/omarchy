@@ -3121,6 +3121,25 @@ with patch.object(DefaultAgentBrain, "stream_reply", lambda *_, on_answer, **__:
   with patch("omarchy_voice.brain._read_text", return_value="spark/deepseek"):
     assert not looking.answers_here
 
+# One of Omarchy's own models is told apart from one that isn't, though both are the local agent: neither hears what the
+# other was told, in the same conversation or in one gone on with later.
+heard = []
+def hears(agent, user_text, history, on_answer=None, **_):
+  heard.append([message["content"] for message in history])
+  on_answer()
+  yield "Noted."
+two_models = {"last": "glimmer", "models": {"glimmer": {"unit": "active"}, "ext-vllm-chat": {"unit": "active", "external": True}}}
+with patch.object(DefaultAgentBrain, "stream_reply", hears), patch("omarchy_voice.brain.start_local_model"), \
+     patch("omarchy_voice.brain.voice_model_status", return_value=two_models):
+  moving = PreferredVoiceBrain("local")
+  letter = [{"role": "assistant", "content": "The screen shows a letter."}]
+  list(moving.stream_reply("What is on my screen?", letter, image_jpeg=b"JPEG"))
+  own = moving.listener
+  with patch("omarchy_voice.brain._read_text", return_value="ext-vllm-chat"):
+    list(moving.stream_reply("What time is it?", letter))
+    assert moving.switched and moving.listener != own and PreferredVoiceBrain("local").listener == moving.listener
+  assert heard == [["The screen shows a letter."], []], heard
+
 # Starting over also forgets where "there" was and what a short phrase would have finished.
 fresh = PreferredVoiceBrain("claude")
 fresh.take_up([], "window", "0x7")

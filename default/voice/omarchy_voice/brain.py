@@ -2943,6 +2943,14 @@ def voice_model_status() -> dict:
   return status if isinstance(status, dict) else {}
 
 
+def _model_elsewhere() -> str:
+  """The local model picked, when it isn't one of Omarchy's own here: host/recipe is a paired machine's, and where one
+  from a server Omarchy doesn't run sends what it hears is that server's to say."""
+  status = voice_model_status()
+  recipe = _local_model(status)
+  return recipe if "/" in recipe or ((status.get("models") or {}).get(recipe) or {}).get("external") else ""
+
+
 class PreferredVoiceBrain:
   """The default agent, or the one given, with the router in front of it for quick desktop tasks."""
 
@@ -2953,6 +2961,7 @@ class PreferredVoiceBrain:
     self._screen_shown = False  # whether the agent was given a picture of it
     self.switched = False  # whether another agent was picked meanwhile
     self.agent = ""
+    self.listener = ""  # who hears the conversation: the agent, and which model when that isn't one of Omarchy's own here
     self.agent_brain = None
     self._stays_open = False
     self._following = threading.RLock()
@@ -2968,10 +2977,7 @@ class PreferredVoiceBrain:
   @property
   def answers_here(self) -> bool:
     """Whether the agent runs on a model on this machine, which may hear what came from the screen."""
-    status = voice_model_status()
-    recipe = _local_model(status)
-    # host/recipe is elsewhere, and where one from a server Omarchy doesn't run sends it is that server's to say.
-    return self.agent == "local" and "/" not in recipe and not ((status.get("models") or {}).get(recipe) or {}).get("external")
+    return self.agent == "local" and not _model_elsewhere()
 
   @property
   def session(self) -> dict | None:
@@ -3022,14 +3028,15 @@ class PreferredVoiceBrain:
     """A default agent picked while Omi is open answers the next turn."""
     with self._following:
       agent = self._chosen or default_agent()
-      if agent == self.agent:
+      listener = " ".join(filter(None, (agent, _model_elsewhere() if agent == "local" else "")))
+      if listener == self.listener:
         return
       if self.agent_brain is not None:
         self.agent_brain.retire()
       self.agent_brain = DefaultAgentBrain(agent, allow_desktop_actions=self.allow_desktop_actions)
       if self._stays_open:
         self.agent_brain.open()
-      self.agent = agent
+      self.agent, self.listener = agent, listener
     if agent == "local":
       start_local_model()
 
@@ -3058,9 +3065,9 @@ class PreferredVoiceBrain:
                    language="", text_reply=False, image_jpeg=None):
     cancelled = cancel_check or (lambda: False)
     with self._following:
-      previous = self.agent
+      previous = self.listener
       self._follow_default()
-      if self.agent != previous:
+      if self.listener != previous:
         self.switched = True
         if history:
           self._last_of_other = history[-1]
