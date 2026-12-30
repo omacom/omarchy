@@ -99,8 +99,8 @@ QtObject {
     if (Util.luminance(foreground) >= Util.luminance(popups.background))
       return Qt.darker(foreground, factor)
 
-    // Light palettes have less room to mute dark text before it becomes hard to read.
-    return Util.alpha(foreground, foreground.a * (0.75 + 0.25 / factor))
+    // Leave contrast for tinted surfaces such as Elsewhen's selected city.
+    return Util.alpha(foreground, foreground.a * (0.875 + 0.125 / factor))
   }
 
   // The gradient in a surface fill, written like a border's ("#111 #333 45deg"),

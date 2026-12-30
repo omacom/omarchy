@@ -104,6 +104,12 @@ TestCase {
     if (bg > title) {
       verify(heading > title)
       verify((bg + 0.05) / (heading + 0.05) >= 4.5)
+
+      // Elsewhen tints the selected city toward the foreground even at night.
+      var row = Commons.Util.mix(background, label.foreground, 0.15)
+      var offset = Commons.Color.dimPopupText(label.foreground, 2.1)
+      var paintedOffset = Commons.Util.mix(row, offset, offset.a)
+      verify((Commons.Util.luminance(row) + 0.05) / (Commons.Util.luminance(paintedOffset) + 0.05) >= 4.5)
     } else {
       verify(heading < title && heading > bg)
     }
