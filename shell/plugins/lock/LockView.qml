@@ -26,6 +26,8 @@ Item {
   property bool fingerprintRejected: false
   // Goes up by one with each rejected finger.
   property int fingerprintRejectCount: 0
+  // The reader takes no finger until a password is used.
+  property bool fingerprintPasswordRequired: false
   property bool authenticatingPassword: false
   property string failureMessage: ""
   property int failedAttempts: 0
@@ -371,8 +373,9 @@ Item {
       // Fingerprint hint pinned inside the field's right edge when a sensor is
       // enrolled, so the user knows they can touch to unlock instead of typing.
       // Matches hyprlock, which draws its fingerprint icon in the same spot.
-      // A reader the shell cannot reach crosses out rather than disappears, so
-      // it stops inviting touches that can never unlock.
+      // A reader the shell cannot reach, or one waiting for the password,
+      // crosses out rather than disappears, so it stops inviting touches that
+      // can never unlock.
       Text {
         id: fingerprintIcon
         objectName: "fingerprintIndicator"
@@ -380,8 +383,8 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: inputField.borderRight + 18
         anchors.verticalCenter: parent.verticalCenter
-        visible: root.fingerprintConfigured && (root.fingerprintReady || root.fingerprintRejected || root.fingerprintUnavailable)
-        text: root.fingerprintUnavailable ? "󰺱" : "󰈷"
+        visible: root.fingerprintConfigured && (root.fingerprintReady || root.fingerprintRejected || root.fingerprintUnavailable || root.fingerprintPasswordRequired)
+        text: root.fingerprintUnavailable || root.fingerprintPasswordRequired ? "󰺱" : "󰈷"
         // Red for a reader the shell can't reach, and for a moment after a
         // finger it rejected; bright while it matches one.
         color: root.fingerprintUnavailable || root.fingerprintRejected ? Commons.Color.lock.textError : (root.fingerprintScanning ? Commons.Color.lock.text : Commons.Color.lock.placeholder)
@@ -436,19 +439,20 @@ Item {
     }
 
     // The crossed-out icon has no meaning to a user who has never seen it — it
-    // is not intuitive that it signals a broken reader — so the words carry the
-    // explanation and the icon only reinforces it.
+    // is not intuitive why a touch won't do — so the words carry the
+    // explanation and the icon only reinforces it. Waiting for the password
+    // is no fault, so it isn't worded or colored as one.
     Text {
-      objectName: "fingerprintUnavailableNotice"
+      objectName: "fingerprintNotice"
       textFormat: Text.PlainText
       anchors.top: inputField.bottom
       anchors.topMargin: 18
       x: Util.clamp(Math.round(inputField.x + (inputField.width - width) / 2), Style.gapsOut, root.width - width - Style.gapsOut)
-      visible: root.fingerprintConfigured && root.fingerprintUnavailable
+      visible: root.fingerprintConfigured && (root.fingerprintUnavailable || root.fingerprintPasswordRequired)
       width: Math.min(implicitWidth, root.width - Style.gapsOut * 2)
       wrapMode: Text.Wrap
-      text: Commons.I18n.t("lock.fingerprintUnavailable")
-      color: Commons.Color.lock.textError
+      text: root.fingerprintPasswordRequired ? Commons.I18n.t("lock.fingerprintPasswordRequired") : Commons.I18n.t("lock.fingerprintUnavailable")
+      color: root.fingerprintPasswordRequired ? Commons.Color.lock.text : Commons.Color.lock.textError
       font.family: Style.font.family
       font.pixelSize: Style.font.heading
       font.italic: true

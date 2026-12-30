@@ -112,7 +112,7 @@ ShellRoot {
           // An unreachable reader must announce itself instead of silently
           // inviting touches that can never unlock.
           view.fingerprintConfigured = true
-          var notice = findByObjectName(view, "fingerprintUnavailableNotice")
+          var notice = findByObjectName(view, "fingerprintNotice")
           root.assertTrue(notice !== null, "unavailable notice exists in the lock view")
 
           if (notice) {
@@ -133,6 +133,16 @@ ShellRoot {
             view.fingerprintUnavailable = false
             root.assertTrue(!notice.visible, "notice clears when the reader recovers")
             root.assertTrue(indicator.text === workingGlyph, "icon restores when the reader recovers")
+
+            // A reader waiting for the password says so, not that it is broken.
+            view.fingerprintReady = false
+            view.fingerprintPasswordRequired = true
+            root.assertTrue(notice.visible && notice.text === I18n.t("lock.fingerprintPasswordRequired"),
+              "the notice asks for the password, got " + notice.text)
+            root.assertTrue(indicator.visible && indicator.text !== workingGlyph, "icon crosses out while the reader waits for the password")
+            view.fingerprintPasswordRequired = false
+            root.assertTrue(!notice.visible, "notice clears once the password is no longer required")
+            view.fingerprintReady = true
           }
 
           // A reader matching a finger: the field says it is checking and the
