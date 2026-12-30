@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "聽寫",
-    "title": "預設聽寫"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "終端機",
     "title": "預設終端機"
@@ -1021,9 +1011,6 @@
   "update.kernel": {
     "label": "核心"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1434,7 +1421,7 @@
     "label": "關閉 gcr agent"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice 效果"
+    "label": "Omi 特效"
   },
   "appearance.voice-effect.ribbons": {
     "label": "和諧絲帶"
@@ -1443,7 +1430,7 @@
     "label": "日蝕光環"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "預設語音"
   },
   "setup.default.voice.woman": {
@@ -1458,9 +1445,6 @@
   "setup.security.tpm": {
     "label": "磁碟鎖",
     "description": "使用 TPM 安全晶片，讓磁碟僅能在這台電腦解鎖"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice 大腦"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM 調校",
@@ -1722,10 +1706,72 @@
   "appearance.sounds.startup.off": {
     "label": "關閉"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "更多"
+  },
+  "install.ai.service": {
+    "label": "服務"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "服務",
+    "title": "移除"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "圓球"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "方塊"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "條形"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "主題"
+  },
+  "setup.dictation": {
+    "label": "聽寫"
+  },
+  "setup.dictation.words": {
+    "label": "詞彙"
+  },
+  "setup.dictation.engine": {
+    "label": "引擎",
+    "title": "聽寫引擎"
+  },
+  "setup.dictation.live": {
+    "label": "即時"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }

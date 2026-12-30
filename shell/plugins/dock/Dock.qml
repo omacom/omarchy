@@ -30,11 +30,10 @@ Item {
   onBlurredChanged: Util.execDetached("omarchy-dock sync-glass")
 
   // A dock being dragged by its apps button: the screen it is on, the edge it
-  // would land on, and its size, for the outline that previews the move.
+  // would land on, and its full slot size, for the outline of the move.
   property var moveScreen: null
   property string moveEdge: ""
-  property real moveLength: 0
-  property real moveThickness: 0
+  property int moveSlotSize: 0
 
   // The dock's order for the session, as desktop ids, set when the user moves
   // an app: a drag moves it, and keeping it in the dock puts it at the end. An

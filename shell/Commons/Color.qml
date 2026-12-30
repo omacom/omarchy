@@ -223,6 +223,7 @@ QtObject {
   // either can be reloaded without re-reading the other. `shellValues` is
   // always the merge of theme (base) and user (override) — see mergeShell.
   property var themeShellValues: ({})
+  property int themeRevision: 0
   property var userShellValues: ({})
 
   // Single TOML walker for shell.toml. Both Color (surface roles) and Style
@@ -267,6 +268,7 @@ QtObject {
 
   function loadShell(raw) {
     themeShellValues = parseShell(raw)
+    themeRevision++
     mergeShell()
   }
 
