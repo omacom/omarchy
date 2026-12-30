@@ -82,6 +82,12 @@ else
 fi
 PKGBUILDS_ROOT="${OMARCHY_PKGBUILDS_DIR:-$HOME/Work/omarchy/omarchy-pkgs/pkgbuilds}"
 
+# omarchy-dev depends on omarchy-clipcap; build the helper first when this
+# machine does not have the package yet.
+if [[ " ${PKGS[*]} " == *" omarchy-dev "* ]] && ! command -v omarchy-clipcap >/dev/null 2>&1; then
+  PKGS=(omarchy-clipcap "${PKGS[@]}")
+fi
+
 if [[ ! -d "$CHECKOUT" ]]; then
   echo "Error: checkout not found at $CHECKOUT" >&2
   exit 1
