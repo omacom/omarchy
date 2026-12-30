@@ -29,7 +29,22 @@ while (( \$# > 0 )); do
   fi
   shift
 done
+export OMARCHY_TEST_DROPPED=1
 exec "\$@"
+EOF
+# Publication moves and chmods the env file. Those commands fail unless
+# setpriv actually ran, so a publish that calls bash -c directly cannot pass.
+cat >"$tmp/bin/mv" <<EOF
+#!/bin/bash
+[[ \${OMARCHY_TEST_DROPPED:-} == 1 ]] || { echo "mv ran without dropping privileges" >&2; exit 1; }
+exec $(command -v mv) "\$@"
+EOF
+cat >"$tmp/bin/chmod" <<EOF
+#!/bin/bash
+if [[ \$1 != +x ]]; then
+  [[ \${OMARCHY_TEST_DROPPED:-} == 1 ]] || { echo "chmod ran without dropping privileges" >&2; exit 1; }
+fi
+exec $(command -v chmod) "\$@"
 EOF
 printf '#!/bin/bash\n[[ $1 == passwd && $2 == 1000 ]] && echo "sam:x:1000:1000::%s:"\n' "$home" >"$tmp/bin/getent"
 chmod +x "$tmp/bin"/*
@@ -79,6 +94,25 @@ while IFS= read -r line; do
     fail "setpriv always drops to the caller's uid and gid" "$line"
 done < <(grep '^setpriv ' "$tmp/calls")
 pass "credential operations drop to the caller's UID/GID without root chown"
+
+# Directory creation and staging already log setpriv, so publication is run
+# on its own. The mv/chmod stubs refuse to run unless setpriv dropped
+# privileges for that command.
+rm -f "$env_file"
+run_function stage_database_creds mysql "MYSQL_ROOT_PASSWORD=s3cret-value" >/dev/null ||
+  fail "credentials can be staged again for a publication check"
+shopt -s nullglob
+stages=("$creds"/.mysql.env.*)
+shopt -u nullglob
+(( ${#stages[@]} == 1 )) || fail "staging leaves one candidate file" "${stages[*]:-none}"
+: >"$tmp/calls"
+run_function publish_database_creds "${stages[0]}" "$env_file" >/dev/null ||
+  fail "publication completes when privileges are dropped"
+grep -q '^setpriv --reuid=1000 --regid=1000 --clear-groups -- bash -c ' "$tmp/calls" ||
+  fail "publication itself drops privileges through setpriv" "$(<"$tmp/calls")"
+[[ -f $env_file ]] || fail "publication writes the env file after dropping privileges"
+[[ $(file_mode "$env_file") == 600 ]] || fail "published credentials stay private after the privilege drop"
+pass "publication drops privileges before moving and chmodding the env file"
 
 # Replacing a staged file with a symlink before publication is refused.
 printf 'secret-target\n' >"$tmp/outside/target"
