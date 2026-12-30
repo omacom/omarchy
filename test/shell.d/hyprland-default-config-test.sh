@@ -146,6 +146,21 @@ grep -Fq $'SUPER + SHIFT + Q	Calculator' <<<"$fresh_output" || fail "default app
 grep -Fq $'XF86Calculator	Calculator' <<<"$fresh_output" || fail "default application bindings include the calculator hardware key"
 pass "default application bindings load from package defaults"
 
+model_prelude='
+  local open = io.open
+  io.open = function(path, mode)
+    if path == "/sys/class/dmi/id/product_name" then path = os.getenv("HOME") .. "/product_name" end
+    return open(path, mode)
+  end'
+echo "Swift SF515-51T" > "$fresh_home/product_name"
+swift=$(run_omarchy_bindings "$fresh_home" "$model_prelude") || fail "Swift bindings load"
+grep -q '^XF86TouchpadOn\b' <<<"$swift" || fail "Swift keeps the touchpad enable key"
+if grep -q '^XF86TouchpadOff\b' <<<"$swift"; then fail "Swift leaves the touchpad key to firmware"; fi
+echo "Swift SF515-51" > "$fresh_home/product_name"
+other=$(run_omarchy_bindings "$fresh_home" "$model_prelude") || fail "other laptop bindings load"
+grep -q '^XF86TouchpadOff\b' <<<"$other" || fail "other laptops keep the touchpad disable key"
+pass "only the Swift SF515-51T leaves the touchpad key to firmware"
+
 removed_home="$tmpdir/removed-home"
 mkdir -p "$removed_home/.local/state/omarchy"
 touch "$removed_home/.local/state/omarchy/preinstalls-removed"
