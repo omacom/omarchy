@@ -136,11 +136,14 @@ hl = {
   -- settings, which listen for monitors arriving, and asks for the titlebar
   -- plugin, which every config load does.
   get_windows = function() return {} end,
+  get_monitors = function() return {} end,
+  env = function() end,
   on = function() end,
   plugin = { load = function() end },
 }
 
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
+o = { workspaces = { identities = function() return {} end } }
 require("default.hypr.toggles")
 assert(#seen == 1, "reload disables one device")
 assert(seen[1].enabled == false)
@@ -170,6 +173,8 @@ hl = {
     table.insert(seen, opts)
   end,
   get_windows = function() return {} end,
+  get_monitors = function() return {} end,
+  env = function() end,
   on = function() end,
   plugin = { load = function() end },
 }
@@ -189,6 +194,7 @@ assert(executed == true, "unquoted interpolation is the Lua injection")
 
 seen, executed = {}, false
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
+o = { workspaces = { identities = function() return {} end } }
 require("default.hypr.toggles")
 assert(executed == false, "reload must not run os.execute")
 assert(#seen == 1)
@@ -252,10 +258,13 @@ local disabled = {}
 hl = {
   device = function(opts) table.insert(disabled, opts) end,
   get_windows = function() return {} end,
+  get_monitors = function() return {} end,
+  env = function() end,
   on = function() end,
   plugin = { load = function() end },
 }
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
+o = { workspaces = { identities = function() return {} end } }
 require("default.hypr.toggles")
 assert(#disabled == 1, "only the current name-file disable is applied")
 assert(disabled[1].name == "elan-touchpad", "disable uses the stored device name")

@@ -189,6 +189,8 @@ omarchy_form_i18n=${OMARCHY_PATH:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." &&
 omarchy_form_text() {
   local language=${OMARCHY_FORM_LANGUAGE:-en} text key=$1 arg i=1
   local -a catalogs=("$omarchy_form_i18n/en/cli.json")
+  # Pin C locale so the ASCII language-code range check stays locale-independent.
+  local LC_ALL=C
   [[ $language =~ ^[a-z]{2,3}(-[A-Z]{2})?$ && -r $omarchy_form_i18n/$language/cli.json ]] &&
     catalogs=("$omarchy_form_i18n/$language/cli.json" "${catalogs[@]}")
   text=$(jq -rn --arg key "$1" 'first(inputs | .[$key] // empty) // empty' "${catalogs[@]}" 2>/dev/null) || text=""
@@ -286,6 +288,8 @@ omarchy_persist_input_selection() {
 
 omarchy_prompt_username() {
   local status
+  # Pin C locale so the ASCII username range check stays locale-independent.
+  local LC_ALL=C
   while true; do
     username=$(gum input --placeholder "$(omarchy_form_text setupForm.usernamePlaceholder)" --prompt.foreground="#845DF9" --prompt "$(omarchy_form_text setupForm.usernamePrompt)") && status=0 || status=$?
     ((status == 0)) || return $status
@@ -336,7 +340,9 @@ omarchy_prompt_identity() {
 # Lowercase letters and digits, every other run of characters one dash, none at
 # either end: "Dell Inc." is "dell-inc".
 omarchy_hostname_slug() {
-  sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//' <<<"${1,,}"
+  # Pin C locale so ${1,,} and sed ASCII ranges stay locale-independent.
+  local LC_ALL=C
+  LC_ALL=C sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//' <<<"${1,,}"
 }
 
 # The machine's maker and model, "dell xps14", from the firmware's DMI tables,
@@ -348,6 +354,8 @@ omarchy_hostname_slug() {
 omarchy_hardware_name() {
   local dmi=${OMARCHY_DMI_DIR:-/sys/class/dmi/id} tree=${OMARCHY_DEVICE_TREE_MODEL:-/proc/device-tree/model}
   local vendor="" model="" maker first words
+  # Pin C locale so ${vendor,,}/${model,,} match ASCII firmware placeholders.
+  local LC_ALL=C
 
   if [[ -r $dmi/sys_vendor ]]; then
     vendor=$(<"$dmi/sys_vendor")
@@ -394,6 +402,8 @@ omarchy_hardware_name() {
 # than asked for; Setup > Network > Hostname changes it after install.
 omarchy_generate_hostname() {
   local hardware
+  # Pin C locale so the ASCII hostname range check stays locale-independent.
+  local LC_ALL=C
   hardware=$(omarchy_hardware_name)
   [[ -n ${hardware// /} ]] || hardware=$OMARCHY_HOSTNAME_DEFAULT
   hostname=$(omarchy_hostname_slug "${username:0:30} $hardware")

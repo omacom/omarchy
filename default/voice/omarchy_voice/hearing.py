@@ -1,4 +1,4 @@
-"""Hear English with omarchy-speech, which Omarchy Dictation uses too, in this process."""
+"""Hear with omarchy-speech, which Omarchy Dictation uses too, in this process."""
 
 from __future__ import annotations
 
@@ -13,17 +13,24 @@ from .client import VoiceEndpoint
 
 LIBRARY = Path("/usr/lib/omarchy-speech/libomarchy-speech.so")
 MODELS = Path("/usr/share/omarchy-speech")
+LANGUAGES = frozenset("ar de el en es fr it ja ko nl pl pt vi zh".split())
 ENDPOINT = VoiceEndpoint(recipe="omarchy-speech", endpoint="", api_key="", unit="active")
 
-# A sentence doesn't end with these, so more is coming.
+# An English sentence doesn't end with these, so more is coming.
 _UNFINISHED_RE = re.compile(
   r"(?:[,…-]|\b(?:an?|the|and|or|but|so|because|if|when|while|than|that|which|who|of|to|in|on|at|for|from|with|by|as|into|about"
   r"|i|we|they|he|she|my|your|our|their|his|its|is|are|was|were|um|uh)[.…]*)\s*$", re.IGNORECASE,
 )
+# In the other languages, one that is cut off often has no mark at its end.
+_FINISHED_RE = re.compile(r"""[.!?。！？؟;]["'”»」』)]*$""")
 
 
 def available() -> bool:
   return LIBRARY.is_file()
+
+
+def hears(language: str) -> bool:
+  return language.split("-")[0] in LANGUAGES and available()
 
 
 class Hearing:
@@ -32,6 +39,7 @@ class Hearing:
   endpoint = ENDPOINT
   has_turn = True
   tts_languages = ()
+  language = "en"
 
   def __init__(self) -> None:
     self._hearing, self._detecting = threading.Lock(), threading.Lock()  # each model does one thing at a time
@@ -63,14 +71,15 @@ class Hearing:
   def turn_complete(self, pcm_s16: bytes, threshold: float = 0.55) -> bool:
     if self._complete is None:
       try:
-        self._complete = not _UNFINISHED_RE.search(self.transcribe(pcm_s16))
+        words = self.transcribe(pcm_s16)
+        self._complete = bool(not _UNFINISHED_RE.search(words) if self.language == "en" else _FINISHED_RE.search(words))
       except RuntimeError:  # the turn itself will tell
         self._complete = True
     return self._complete
 
   def transcribe(self, pcm_s16: bytes, sample_rate: int = 16000) -> str:
     with self._hearing:
-      words = self._lib.hear_words(pcm_s16, len(pcm_s16) // 2, b"en")
+      words = self._lib.hear_words(pcm_s16, len(pcm_s16) // 2, self.language.encode())
     if words is None:
       raise RuntimeError("Omi couldn't make out what was said")
     return words.decode(errors="replace").strip()
