@@ -27,7 +27,7 @@ wait).
   "kinds": ["bar-widget"],
   "entryPoints": { "barWidget": "Widget.qml" },
   "keybindings": [
-    { "keys": "SUPER + ALT + K", "label": "Cool clock", "action": "toggle" }
+    { "keys": "SUPER + ALT + F11", "label": "Cool clock", "action": "toggle" }
   ],
   "barWidget": {
     "displayName": "Cool clock",

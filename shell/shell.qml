@@ -1751,7 +1751,7 @@ ShellRoot {
 
       property Loader panelLoader: Loader {
         source: panelEntry.sourceUrl
-        active: panelEntry.sourceUrl !== "" && ((panelEntry.keepLoaded && !shell.startupDeferring) || shell.openPanelIds[panelEntry.pluginId] === true || (shell.pendingCalls[panelEntry.pluginId] && shell.pendingCalls[panelEntry.pluginId].length > 0))
+        active: panelEntry.sourceUrl !== "" && ((panelEntry.keepLoaded && !shell.startupDeferring) || shell.openPanelIds[panelEntry.pluginId] === true || (Array.isArray(shell.pendingCalls[panelEntry.pluginId]) && shell.pendingCalls[panelEntry.pluginId].length > 0))
         asynchronous: true
         onLoaded: {
           if (!item) return
