@@ -318,6 +318,30 @@ class LuksWorkqueueTests(unittest.TestCase):
         self.assertFalse(luks_workqueue.is_nvme_ssd_json(virtio))
         self.assertFalse(luks_workqueue.is_nvme_ssd_json(""))
 
+    def test_root_crypt_devices_forces_c_locale_for_cryptsetup_status(self):
+        fake_proc = mock.Mock(
+            stdout=(
+                "/dev/mapper/root is active.\n"
+                "  type:    LUKS2\n"
+                "  device:  /dev/nvme0n1p2\n"
+                "  flags:   discards\n"
+            )
+        )
+        with (
+            mock.patch.object(
+                luks_workqueue,
+                "eligible_root_crypt_mappers",
+                return_value=["/dev/mapper/root"],
+            ),
+            mock.patch.object(
+                luks_workqueue.subprocess, "run", return_value=fake_proc
+            ) as run_mock,
+        ):
+            devices = luks_workqueue.root_crypt_devices()
+
+        self.assertEqual(devices, ["/dev/nvme0n1p2"])
+        self.assertEqual(run_mock.call_args.kwargs["env"]["LC_ALL"], "C")
+
 
 if __name__ == "__main__":
     unittest.main()
