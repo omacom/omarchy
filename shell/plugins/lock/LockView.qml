@@ -459,20 +459,24 @@ Item {
       anchors.fill: parent
       lockActive: root.inputEnabled && !root.authenticatingPassword
       onTypeText: function(ch) {
+        if (!root.inputEnabled || root.authenticatingPassword) return
         root.wakeRequested()
         if (root.failureMessage.length > 0) root.clearFailureRequested()
         root.passwordTextEdited(root.passwordText + ch)
       }
       onBackspace: {
+        if (!root.inputEnabled || root.authenticatingPassword) return
         root.wakeRequested()
         if (root.passwordText.length > 0)
           root.passwordTextEdited(root.passwordText.slice(0, -1))
       }
       onClearAll: {
+        if (!root.inputEnabled || root.authenticatingPassword) return
         root.wakeRequested()
         root.passwordTextEdited("")
       }
       onSubmit: {
+        if (!root.inputEnabled || root.authenticatingPassword) return
         root.wakeRequested()
         var submitted = root.passwordText
         root.passwordTextEdited("")

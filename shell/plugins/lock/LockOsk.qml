@@ -133,7 +133,7 @@ Item {
 
   function startRepeat(def) {
     root.stopRepeat()
-    if (!def || !def.repeat) return
+    if (!root.lockActive || !def || !def.repeat) return
     root.repeatDef = def
     repeatDelayTimer.start()
   }
@@ -169,6 +169,7 @@ Item {
       root.stopRepeat()
       return
     }
+    if (!root.lockActive) return
     if (def.type === "mod") {
       if (def.mod === "shift") root.shiftActive = !root.shiftActive
       else if (def.mod === "caps") root.capsActive = !root.capsActive
@@ -383,6 +384,7 @@ Item {
               MouseArea {
                 id: keyMouse
                 anchors.fill: parent
+                enabled: root.lockActive || keyRect.isClose
                 preventStealing: true
                 onPressed: {
                   root.pressKey(keyRect.modelData)
