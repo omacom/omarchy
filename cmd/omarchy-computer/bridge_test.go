@@ -61,7 +61,9 @@ type asked struct {
 
 type bridge struct {
 	mu      sync.Mutex
-	stateMu sync.RWMutex
+	stateMu sync.Mutex
+	idle    *sync.Cond
+	active  int
 	pageMu  sync.RWMutex
 	out     *json.Encoder
 	pilots  []*webPilot
@@ -76,6 +78,7 @@ func newBridge() *bridge {
 		pending: map[int]chan json.RawMessage{},
 		hooks:   map[string]bool{},
 	}
+	b.idle = sync.NewCond(&b.stateMu)
 	b.installHooks()
 	return b
 }
@@ -245,19 +248,32 @@ func (b *bridge) do(a asked) (any, error) {
 	switch a.Op {
 	case "hooks", "parse", "pilot":
 	case "js", "asking":
-		// A queued writer blocks new readers, including callbacks the current command needs to finish.
+		// A person can inspect the page even while a step waits for their answer.
 		b.pageMu.RLock()
 		defer b.pageMu.RUnlock()
 	case "wait", "page-script", "path", "account", "instead", "computer", "begin", "step", "listing":
 		b.stateMu.Lock()
 		defer b.stateMu.Unlock()
+		for b.active > 0 {
+			b.idle.Wait()
+		}
 		if a.Op == "page-script" || a.Op == "path" {
 			b.pageMu.Lock()
 			defer b.pageMu.Unlock()
 		}
 	default:
-		b.stateMu.RLock()
-		defer b.stateMu.RUnlock()
+		// A shop approval can run another command. An RWMutex would block it behind a waiting writer.
+		b.stateMu.Lock()
+		b.active++
+		b.stateMu.Unlock()
+		defer func() {
+			b.stateMu.Lock()
+			b.active--
+			if b.active == 0 {
+				b.idle.Broadcast()
+			}
+			b.stateMu.Unlock()
+		}()
 	}
 	switch a.Op {
 	case "hooks":
