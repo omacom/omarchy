@@ -40,6 +40,15 @@ echo 'phase=promoted' >"$tmp/store/state"
   fail "a promoted switch boots systemd-boot and keeps Limine, its fallback, current" "$(backend) / $(backend --managed)"
 echo 'phase=active' >"$tmp/store/state"
 [[ $(backend) == systemd-boot && $(backend --managed) == systemd-boot ]] || fail "a finished switch boots systemd-boot"
+if (( EUID != 0 )); then
+  chmod 000 "$tmp/store/state"
+  if env PATH="$tmp/bin:$tmp/sys" OMARCHY_BOOT_STORE="$tmp/store" \
+    OMARCHY_BOOT_SYSTEMD_MARKER="$tmp/marker" "$ROOT/bin/omarchy-boot-backend" --managed >/dev/null 2>&1; then
+    chmod 644 "$tmp/store/state"
+    fail "an unreadable switch state file must fail closed instead of falling back to limine"
+  fi
+  chmod 644 "$tmp/store/state"
+fi
 pass "the switch's phase decides while there is one"
 
 rm "$tmp/store/state"

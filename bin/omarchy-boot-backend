@@ -10,7 +10,16 @@
 # the firmware still starts Limine but systemd-boot is staged next to it.
 
 state=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}/state
-phase=$(sed -n 's/^phase=//p' "$state" 2>/dev/null | tail -1)
+phase=""
+if [[ -e $state || -L $state ]]; then
+  if ! state_content=$(cat -- "$state"); then
+    exit 1
+  fi
+  phase=$(sed -n 's/^phase=//p' <<<"$state_content" | tail -1)
+elif [[ -e ${state%/*} && ! -x ${state%/*} ]]; then
+  echo "omarchy-boot-backend: cannot inspect ${state%/*}" >&2
+  exit 1
+fi
 limine_gate=${OMARCHY_LIMINE_GATE:-/var/lib/omarchy/limine.enabled}
 
 # An Apple Silicon Mac carries Limine's tools from its boot package but boots

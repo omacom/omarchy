@@ -1976,11 +1976,12 @@ func (s *Syncer) CmdVerify() error {
 	return nil
 }
 
-// splitLoaderFields splits a loader.conf line on the ASCII whitespace
-// separators systemd-boot recognizes (space, tab, CR, LF).
+// splitLoaderFields splits a loader.conf line on spaces and tabs after trimming
+// the line ending, matching systemd-boot's line-oriented parser.
 func splitLoaderFields(line string) []string {
+	line = strings.TrimRight(line, "\r\n")
 	return strings.FieldsFunc(line, func(r rune) bool {
-		return r == ' ' || r == '\t' || r == '\r' || r == '\n'
+		return r == ' ' || r == '\t'
 	})
 }
 

@@ -2719,11 +2719,16 @@ func TestUKICmdVerifyChecksLoaderDefault(t *testing.T) {
 		}
 	}
 
-	// Unsupported Unicode whitespace (e.g. NBSP) must not satisfy verify.
-	os.WriteFile(loaderConf, []byte("default\u00a0omarchy-01234567-live.efi\n"), 0o644)
-	s, errBuf = newSyncer(false)
-	if err := s.CmdVerify(); err == nil || !strings.Contains(errBuf.String(), "does not cleanly default to omarchy-01234567-live.efi") {
-		t.Fatalf("expected NBSP separator to fail verify: err=%v stderr=%q", err, errBuf.String())
+	// Unsupported separators (NBSP or embedded CR) must not satisfy verify.
+	for _, bad := range []string{
+		"default\u00a0omarchy-01234567-live.efi\n",
+		"default\romarchy-01234567-live.efi\n",
+	} {
+		os.WriteFile(loaderConf, []byte(bad), 0o644)
+		s, errBuf = newSyncer(false)
+		if err := s.CmdVerify(); err == nil || !strings.Contains(errBuf.String(), "does not cleanly default to omarchy-01234567-live.efi") {
+			t.Fatalf("expected unsupported separator %q to fail verify: err=%v stderr=%q", bad, err, errBuf.String())
+		}
 	}
 
 	// Clean single default passes verify, and setLoaderDefault replaces tab-separated/indented entries cleanly.
