@@ -435,16 +435,11 @@ fit_floating_window = function(window, monitor)
   end
 
   local area = usable_area(monitor)
+  -- Titlebar height comes from the loaded hyprbars config, the same source
+  -- the in-place float resize uses. Self-framed apps already have no_bar.
   local titlebar = 0
   if hl.plugin and hl.plugin.hyprbars then
-    titlebar = TITLEBAR_HEIGHT
-    local class = tostring(window.class or "")
-    -- Chromium and other self-framed apps keep their own header, so Hyprbars
-    -- draws no titlebar and the fit must not reserve those 30 pixels.
-    if class:match("[Cc]hrom") or class:match("[Bb]rave") or class:match("[Ee]dge")
-        or class:match("Vivaldi") or class:match("[Hh]elium") then
-      titlebar = 0
-    end
+    titlebar = hl.get_config("plugin.hyprbars.bar_height") or 0
   end
   local width = coord(window.size, "x", 1) or 0
   local height = coord(window.size, "y", 2) or 0
