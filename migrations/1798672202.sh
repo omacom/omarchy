@@ -22,6 +22,12 @@ if [[ -z $dtbs_ver ]] || (( $(vercmp "$dtbs_ver" 7.3-221) < 0 )); then
 fi
 
 if [[ ! -d $dt_root/gpio-keys/switch-lid || -e $dt_root/gpio-keys/switch-lid/wakeup-event-action ]]; then
+  # A pinned tree survives every UKI rebuild. Secure Boot uses the signed
+  # kernel's embedded trees instead of uki.conf.
+  if ! grep -Fqx '# BEGIN OMARCHY QUALCOMM DEVICE TREES' /etc/kernel/uki.conf 2>/dev/null; then
+    [[ $backends == "systemd-boot" ]] && grep -qx 'secure_boot=enabled' /var/lib/omarchy/boot/state 2>/dev/null || exit 0
+  fi
+
   omarchy-state set reboot-required
   echo "Reboot required to load the updated Acer Swift Spin 14 AI device tree before enabling s2idle sleep"
   exit 75
