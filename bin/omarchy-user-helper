@@ -162,6 +162,7 @@ add() {
   [[ ! -e /home/$name ]] || fail "/home/$name already exists. Move it away first."
   check_new_password
   uid=$(free_uid)
+  (( uid < 60000 )) || fail "This computer has no room for another account."
 
   [[ $admin != "--admin" ]] || groups=wheel
   # Setup puts the owner in video where the camera needs it.
