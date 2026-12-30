@@ -114,7 +114,7 @@ Panel {
     for (var i = 0; i < segments.length; i++) {
       if (segments[i].name === selectedName) return segments[i]
       if (segments[i].name === mirrorPreferredName) preferred = segments[i]
-      if (segments[i].focused && !fallback) fallback = segments[i]
+      if (segments[i].name === liveFocusedMonitor) fallback = segments[i]
     }
     return preferred || fallback || (segments.length > 0 ? segments[0] : null)
   }
@@ -383,7 +383,7 @@ Panel {
       brightness: root.brightnessPercent,
       brightnessAvailable: root.brightnessAvailable,
       brightnessMonitor: root.brightnessTarget,
-      focusedMonitor: root.focusedMonitor,
+      focusedMonitor: root.liveFocusedMonitor,
       scale: root.monitorScale,
       displays: root.displays
     })
@@ -405,9 +405,11 @@ Panel {
     if (!stateProc.running) stateProc.running = true
   }
 
-  // brightnessTarget's brightness, for the bar icon's wheel and IPC.
+  // brightnessTarget's brightness, for the bar icon's wheel and IPC. A display
+  // that can't be dimmed is left alone: the level shown for it would make it
+  // look dimmable until the next read.
   function setBrightness(value) {
-    setDisplayBrightness(root.brightnessTarget, value)
+    if (root.brightnessAvailable) setDisplayBrightness(root.brightnessTarget, value)
   }
 
   // Show a level right away, before the set behind it lands.
@@ -788,14 +790,15 @@ Panel {
     }
   }
 
-  // Reads only run while the panel is open, so with it closed the wheel would
-  // keep aiming at a remembered mirror display after it's unplugged or the
-  // mirror is switched off (a config reload). Once a display is remembered,
-  // read again when the displays change.
+  // Reads only run while the panel is open, but the wheel follows Hyprland's
+  // live focus, so read again whenever the displays change: a hotplug, a
+  // display switched on or off, a config reload (a mirror switched on or off).
+  // Otherwise focus on a display connected since the last read finds no level
+  // and the wheel does nothing, and a remembered mirror display stays aimed at
+  // after it's gone.
   Connections {
     target: Hyprland
     function onRawEvent(event) {
-      if (!root.mirrorDisplay) return
       var name = event ? String(event.name) : ""
       if (name !== "configreloaded" && name !== "monitoradded" && name !== "monitorremoved") return
       if (stateProc.running) root.rereadState = true
@@ -893,7 +896,12 @@ Panel {
     text: Quickshell.screens.length > 1 ? "󰍺" : "󰍹"
     onPressed: function(b) { root.toggle() }
     onWheelMoved: function(delta) {
-      if (!root.brightnessAvailable) return
+      // No level for the target: read again, in case it's newer than the last
+      // read (a monitor's DDC can still be waking at hotplug).
+      if (!root.brightnessAvailable) {
+        if (!root.opened) root.refresh()
+        return
+      }
       var wheel = Util.wheelSteps(root.wheelAccumulator, delta)
       root.wheelAccumulator = wheel.remainder
       if (wheel.steps === 0) return
