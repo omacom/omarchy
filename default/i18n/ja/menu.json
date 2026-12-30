@@ -1459,9 +1459,6 @@
     "label": "ディスクロック",
     "description": "TPMセキュリティチップを使い、このコンピューターでのみディスクを開けるようにします"
   },
-  "setup.default.voice-brain": {
-    "label": "Omi ブレイン"
-  },
   "update.hardware.ram-tuning": {
     "label": "RAMチューニング",
     "description": "搭載RAM向けにzram、回収、GPUメモリを再調整"

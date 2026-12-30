@@ -1456,9 +1456,6 @@
     "label": "נעילת דיסק",
     "description": "פתיחת הדיסק רק במחשב הזה, באמצעות שבב האבטחה TPM"
   },
-  "setup.default.voice-brain": {
-    "label": "מוח Omi"
-  },
   "setup.default.voice.install": {
     "label": "התקנה"
   },

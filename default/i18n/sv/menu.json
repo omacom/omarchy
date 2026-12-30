@@ -1459,9 +1459,6 @@
     "label": "Disklås",
     "description": "Se till att disken bara öppnas i den här datorn via dess TPM-säkerhetschip"
   },
-  "setup.default.voice-brain": {
-    "label": "Omi-hjärna"
-  },
   "update.hardware.ram-tuning": {
     "label": "RAM-justering",
     "description": "Justera zram, minnesåtervinning och GPU-minne för installerat RAM"

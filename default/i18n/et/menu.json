@@ -1456,9 +1456,6 @@
     "label": "Kettalukk",
     "description": "Seo ketta avamine ainult selle arvutiga TPM-turvakiibi abil"
   },
-  "setup.default.voice-brain": {
-    "label": "Omi aju"
-  },
   "setup.default.voice.install": {
     "label": "Paigalda"
   },

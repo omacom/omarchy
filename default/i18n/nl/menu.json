@@ -1459,9 +1459,6 @@
     "label": "Schijfvergrendeling",
     "description": "Laat de schijf alleen op deze computer openen, via de TPM-beveiligingschip"
   },
-  "setup.default.voice-brain": {
-    "label": "Omi-brein"
-  },
   "update.hardware.ram-tuning": {
     "label": "RAM-afstemming",
     "description": "Stem zram, terugwinning en GPU-geheugen opnieuw af op geïnstalleerd RAM"

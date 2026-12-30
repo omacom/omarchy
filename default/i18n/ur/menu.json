@@ -1456,9 +1456,6 @@
     "label": "ڈسک لاک",
     "description": "اس کمپیوٹر کی TPM سیکیورٹی چپ استعمال کر کے ڈسک کو صرف اسی کمپیوٹر پر کھلنے کے قابل بنائیں"
   },
-  "setup.default.voice-brain": {
-    "label": "Omi Brain"
-  },
   "setup.default.voice.install": {
     "label": "انسٹال کریں"
   },

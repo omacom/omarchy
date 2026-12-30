@@ -654,6 +654,7 @@
   "voice.installOffer": "Asennetaanko %1-ääni?",
   "voice.installOfferSpeech": "Omi kuulee ja puhuu %1 %2 Gt:n latauksen jälkeen.",
   "voice.installOfferText": "Omi kuulee %1 %2 Gt:n latauksen jälkeen. Vastaukset näkyvät tekstinä.",
+  "voice.installOfferVoice": "Omi puhuu %1 %2 Gt:n latauksen jälkeen. Siihen asti vastaukset näkyvät tekstinä.",
   "voice.machineUnsupported": "Tämä kone ei pysty käyttämään Omia.",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Selvä, aloitetaan alusta.",

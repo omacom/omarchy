@@ -1456,9 +1456,6 @@
     "label": "Diska bloķēšana",
     "description": "Ļauj disku atvērt tikai šajā datorā, izmantojot tā TPM drošības mikroshēmu"
   },
-  "setup.default.voice-brain": {
-    "label": "Omi smadzenes"
-  },
   "setup.default.voice.install": {
     "label": "Instalēt"
   },

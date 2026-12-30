@@ -654,6 +654,7 @@
   "voice.installOffer": "صدای %1 نصب شود؟",
   "voice.installOfferSpeech": "Omi پس از دانلود %2 گیگابایت می‌تواند %1 بشنود و صحبت کند.",
   "voice.installOfferText": "Omi پس از دانلود %2 گیگابایت می‌تواند %1 بشنود. پاسخ‌ها به‌صورت متن نمایش داده می‌شوند.",
+  "voice.installOfferVoice": "Omi پس از دانلود %2 گیگابایت می‌تواند %1 صحبت کند. تا آن زمان، پاسخ‌ها به‌صورت متن نمایش داده می‌شوند.",
   "voice.machineUnsupported": "این دستگاه نمی‌تواند Omi را اجرا کند",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "باشه، از نو شروع می‌کنیم.",

@@ -1456,9 +1456,6 @@
     "label": "Blocare disc",
     "description": "Asigură deschiderea discului doar pe acest computer, folosind cipul său de securitate TPM"
   },
-  "setup.default.voice-brain": {
-    "label": "Creier Omi"
-  },
   "setup.default.voice.install": {
     "label": "Instalează"
   },

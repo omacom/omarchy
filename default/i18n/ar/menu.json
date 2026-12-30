@@ -1456,9 +1456,6 @@
     "label": "قفل القرص",
     "description": "لا يُفتح القرص إلا على هذا الكمبيوتر، باستخدام شريحة أمان TPM"
   },
-  "setup.default.voice-brain": {
-    "label": "عقل Omi"
-  },
   "setup.default.voice.install": {
     "label": "تثبيت"
   },

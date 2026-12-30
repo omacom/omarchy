@@ -663,6 +663,7 @@
   "voice.installOffer": "Instalēt %1 balsi?",
   "voice.installOfferSpeech": "Omi varēs dzirdēt un runāt %1 pēc %2 GB lejupielādes.",
   "voice.installOfferText": "Omi varēs dzirdēt %1 pēc %2 GB lejupielādes. Atbildes parādīsies kā teksts.",
+  "voice.installOfferVoice": "Omi varēs runāt %1 pēc %2 GB lejupielādes. Līdz tam atbildes parādīsies kā teksts.",
   "voice.machineUnsupported": "Šī ierīce nevar palaist Omi",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Labi, sākam no jauna.",

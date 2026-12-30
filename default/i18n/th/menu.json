@@ -1456,9 +1456,6 @@
     "label": "ล็อกดิสก์",
     "description": "ให้ดิสก์เปิดได้เฉพาะในคอมพิวเตอร์เครื่องนี้ โดยใช้ชิปรักษาความปลอดภัย TPM"
   },
-  "setup.default.voice-brain": {
-    "label": "สมอง Omi"
-  },
   "setup.default.voice.install": {
     "label": "ติดตั้ง"
   },

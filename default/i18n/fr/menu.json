@@ -1459,9 +1459,6 @@
     "label": "Verrouillage disque",
     "description": "Permet d'ouvrir le disque uniquement sur cet ordinateur, grâce à sa puce de sécurité TPM"
   },
-  "setup.default.voice-brain": {
-    "label": "Cerveau Omi"
-  },
   "update.hardware.ram-tuning": {
     "label": "Réglage RAM",
     "description": "Réajuster zram, la récupération et la mémoire GPU selon la RAM installée"

@@ -1456,9 +1456,6 @@
     "label": "Κλείδωμα δίσκου",
     "description": "Ο δίσκος ανοίγει μόνο σε αυτόν τον υπολογιστή, με το τσιπ ασφαλείας TPM"
   },
-  "setup.default.voice-brain": {
-    "label": "Εγκέφαλος Omi"
-  },
   "setup.default.voice.install": {
     "label": "Εγκατάσταση"
   },

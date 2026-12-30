@@ -1456,9 +1456,6 @@
     "label": "قفل دیسک",
     "description": "با تراشهٔ امنیتی TPM، دیسک را فقط در همین رایانه قابل‌بازشدن کنید"
   },
-  "setup.default.voice-brain": {
-    "label": "مغز Omi"
-  },
   "setup.default.voice.install": {
     "label": "نصب"
   },

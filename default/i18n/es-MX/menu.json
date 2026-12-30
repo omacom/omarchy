@@ -1459,9 +1459,6 @@
     "label": "Bloqueo de disco",
     "description": "Haz que el disco se abra solo en esta computadora, usando su chip de seguridad TPM"
   },
-  "setup.default.voice-brain": {
-    "label": "Cerebro de Omi"
-  },
   "update.hardware.ram-tuning": {
     "label": "Ajuste de RAM",
     "description": "Reajusta zram, la recuperación y la memoria GPU para la RAM instalada"

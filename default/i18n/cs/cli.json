@@ -663,6 +663,7 @@
   "voice.installOffer": "Nainstalovat hlas %1?",
   "voice.installOfferSpeech": "Omi bude po stažení %2 GB slyšet a mluvit %1.",
   "voice.installOfferText": "Omi bude po stažení %2 GB slyšet %1. Odpovědi se zobrazí jako text.",
+  "voice.installOfferVoice": "Omi bude po stažení %2 GB mluvit %1. Do té doby se odpovědi zobrazí jako text.",
   "voice.machineUnsupported": "Tento počítač Omi nespustí.",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Dobře, začínáme znovu.",
