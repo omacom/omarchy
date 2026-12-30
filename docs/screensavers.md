@@ -14,7 +14,7 @@ A screensaver is code that runs as the user, as a plugin is, but in a process of
 
 ## A theme's own
 
-A theme with a `screensaver/` folder shows that one while it is on, and the pick is kept for the next theme. It may come from a git repo, so it has no code that runs as the user: `omarchy-screensaver-run theme` copies `default/screensaver.qml` beside the host, which draws what the folder holds and loads no QML from it.
+A theme with a `screensaver.frag`, `.mp4` or `.webm` in its `screensaver/` folder shows that one while it is on, and the pick is kept for the next theme. It may come from a git repo, so it has no code that runs as the user: `omarchy-screensaver-run theme` copies `default/screensaver.qml` beside the host, which draws what the folder holds and loads no QML from it.
 
 - `screensaver.frag`, a fragment shader, or `screensaver.mp4` or `.webm`, a movie that loops without sound. A movie goes ahead of a shader.
 - `image1` to `image4`, each a `.png`, `.jpg` or `.webp`, for the shader to sample.

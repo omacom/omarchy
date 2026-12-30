@@ -747,9 +747,9 @@ The icon theme lives in the config rather than the theme, so `omarchy-theme-set-
 
 ## A theme's own icons, screensaver and fonts
 
-A theme can hold an `icons/` folder, laid out as an icon set, as it can hold [cursors](#in-place-of-the-users-own). It is used in place of the picked set while the theme is on, and the pick is kept and comes back with the next theme. Nothing is mixed: an app the theme draws no icon for shows its packaged one. They are only pictures, so a theme from a git repo can ship them, without its symlinks.
+A theme can hold an `icons/` folder, laid out as an icon set, as it can hold [cursors](#in-place-of-the-users-own). It is used in place of the picked set while the theme is on, and the pick is kept and comes back with the next theme. Nothing is mixed: an app the theme draws no icon for shows its packaged one. They are only pictures, so a theme from a git repo can ship them, without its symlinks. A folder with no `.svg` or `.svg.tpl` at its top, such as one holding a whole icon theme for other apps, leaves the set in place.
 
-A `screensaver/` folder is shown in place of the picked screensaver in the same way. It has no code to run either, only a shader or a movie: [screensavers.md](screensavers.md#a-themes-own) says what goes in it.
+A `screensaver/` folder with a `screensaver.frag`, `.mp4` or `.webm` in it is shown in place of the picked screensaver in the same way. It has no code to run either, only a shader or a movie: [screensavers.md](screensavers.md#a-themes-own) says what goes in it.
 
 A `fonts/` folder holds the fonts the theme's `shell.toml`, or `[shell.font]` and `[shell.bar]` in its `theme.toml`, name, as a file name alone. The shell loads its own copy, kept in `~/.local/state/omarchy/theme-fonts`, so nothing is installed. Terminals keep the font their user picked, unless [`font` in `[terminal]`](#terminals) names one. In `shell.toml`:
 

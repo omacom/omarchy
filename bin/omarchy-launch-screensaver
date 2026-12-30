@@ -7,7 +7,8 @@ native=/usr/lib/omarchy-screensaver/omarchy-screensaver
 screensaver=$(omarchy-screensaver-current)
 
 # A theme with a screensaver of its own shows that, and the pick is back with the next.
-[[ ! -d ~/.local/state/omarchy/current/theme/screensaver ]] || screensaver=theme
+themed=~/.local/state/omarchy/current/theme/screensaver/screensaver
+[[ -f $themed.frag || -f $themed.mp4 || -f $themed.webm ]] && screensaver=theme
 
 # Options are Terminal Effects' own, so asking for any asks for it.
 options=("$@")

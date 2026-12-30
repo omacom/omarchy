@@ -39,8 +39,8 @@ mv -f "$next" "$CURRENT/icons.name"
 exec 7>&-
 
 # The theme in use supplies the colors the set is drawn in, or has icons of its own.
-omarchy-theme-set-icons || exit 1
+source=$(omarchy-theme-set-icons --print-source) || exit 1
 
-if [[ -d $CURRENT/theme/icons ]]; then
+if [[ $source == "theme" ]]; then
   omarchy-notification-send -u low -g 󰠱 "$(omarchy-i18n icons.themed)" "$(omarchy-i18n icons.themedBody)" || true
 fi

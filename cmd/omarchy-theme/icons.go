@@ -308,7 +308,7 @@ func cmdIconPalette(_ []string, cio cmdIO) error {
 
 // cmdSetIcons draws the current icon set, or the theme's own icons, in the
 // current theme's colors and links it into the user's hicolor icon directory.
-func cmdSetIcons(_ []string, cio cmdIO) error {
+func cmdSetIcons(args []string, cio cmdIO) error {
 	current := currentStateDir()
 	themeDir := filepath.Join(current, "theme")
 	iconsDir := filepath.Join(current, "icons")
@@ -347,14 +347,14 @@ func cmdSetIcons(_ []string, cio cmdIO) error {
 		return err
 	}
 
-	// A theme's own icons are drawn instead of the set.
-	sources := []string{builtInSet, userSet}
-	if own := filepath.Join(themeDir, "icons"); isDir(own) {
-		sources = []string{own}
-	}
-
+	// A theme can keep a GTK icon theme here without supplying any app drawings.
+	own := filepath.Join(themeDir, "icons")
+	source := "set"
 	selected := map[string]string{}
-	for _, dir := range sources {
+	for _, dir := range []string{own, builtInSet, userSet} {
+		if dir == own && !isDir(dir) {
+			continue
+		}
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
@@ -377,6 +377,10 @@ func cmdSetIcons(_ []string, cio cmdIO) error {
 			}
 			key := strings.TrimSuffix(name, ".tpl")
 			selected[key] = full
+		}
+		if dir == own && len(selected) > 0 {
+			source = "theme"
+			break
 		}
 	}
 
@@ -473,5 +477,11 @@ func cmdSetIcons(_ []string, cio cmdIO) error {
 	if linksChanged {
 		linksRev = drawRev
 	}
-	return atomicWriteFile(revPath, fmt.Appendf(nil, "%s\t%s\n", drawRev, linksRev), 0o644, true)
+	if err := atomicWriteFile(revPath, fmt.Appendf(nil, "%s\t%s\n", drawRev, linksRev), 0o644, true); err != nil {
+		return err
+	}
+	if slices.Contains(args, "--print-source") {
+		fmt.Fprintln(cio.stdout, source)
+	}
+	return nil
 }
