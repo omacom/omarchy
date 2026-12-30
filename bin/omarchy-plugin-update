@@ -81,9 +81,10 @@ report_behind() {
     if (( behind == 1 )); then
       label=commit
     fi
-    # update_one only fast-forwards, so say when it will refuse.
+    # update_one only fast-forwards, so say when it will refuse: the
+    # checkout has commits of its own, or the remote's history was rewritten.
     if ! git -C "$dir" merge-base --is-ancestor HEAD FETCH_HEAD; then
-      note=" (local commits in the way)"
+      note=" (history differs from the remote)"
     fi
     echo "$id: $behind new $label$note"
     BEHIND_ANY=1

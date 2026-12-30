@@ -126,13 +126,20 @@ check --check acme.ahead
   fail "a plugin with only local commits counts as behind" "status $status: $(cat "$TMPDIR/out")"
 pass "a check takes a plugin id, and local commits are not updates"
 
-# The update only fast-forwards, so a plugin that is behind and has local
-# commits is marked: updating it will be refused until they are dealt with.
+# The update only fast-forwards, so a plugin it will refuse is marked. That
+# is one with commits of its own, and one whose author rewrote the remote's
+# history, where the user changed nothing.
 release acme.ahead "Add a setting"
 check --check acme.ahead
-(( status == 0 )) && [[ $(cat "$TMPDIR/out") == "acme.ahead: 1 new commit (local commits in the way)" ]] ||
-  fail "a check does not mark a plugin the update cannot fast-forward" "status $status: $(cat "$TMPDIR/out")"
-pass "a check marks a plugin whose local commits stop it fast-forwarding"
+(( status == 0 )) && [[ $(cat "$TMPDIR/out") == "acme.ahead: 1 new commit (history differs from the remote)" ]] ||
+  fail "a check does not mark a plugin with local commits that the update cannot fast-forward" "status $status: $(cat "$TMPDIR/out")"
+
+add_plugin acme.rewritten
+git -C "$origins/acme.rewritten" commit --quiet --amend -m "Release 1.0.0, again"
+check --check acme.rewritten
+(( status == 0 )) && [[ $(cat "$TMPDIR/out") == "acme.rewritten: 1 new commit (history differs from the remote)" ]] ||
+  fail "a check does not mark a plugin whose remote history was rewritten" "status $status: $(cat "$TMPDIR/out")"
+pass "a check marks a plugin that cannot fast-forward, after a local commit or a rewritten remote"
 
 # A remote that cannot be reached is reported on stderr and does not hide the
 # plugins that could be checked.
