@@ -762,7 +762,7 @@ func cmdLogoColors(args []string, cio cmdIO) error {
 
 var (
 	rePaletteKey       = regexp.MustCompile(`^([a-z]+|"[a-z]+"|'[a-z]+')$`)
-	reAlacrittySection = regexp.MustCompile(`^\[([^]]*)\][ \t]*$`)
+	reAlacrittySection = regexp.MustCompile(`^\[([^]]*)\][ \t]*(?:#.*)?$`)
 	reAlacrittyQuoted  = regexp.MustCompile(`^["'](0[xX]|#)?([0-9a-fA-F]{6})(?:["'](?:[ \t]*#.*)?)?$`)
 	reAlacrittyBare    = regexp.MustCompile(`^(?:0[xX])?([0-9a-fA-F]{6})(?:[ \t]*#.*)?$`)
 )

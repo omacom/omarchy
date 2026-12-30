@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -69,9 +70,8 @@ var otherThemeCommands = []string{
 }
 
 func cmdSet(args []string, cio cmdIO) error {
-	if len(args) == 0 || args[0] == "" {
-		fmt.Fprintln(cio.stdout, "Usage: omarchy-theme-set <theme-name>")
-		return exitError(1)
+	if len(args) != 1 || args[0] == "" {
+		return usageError("Usage: omarchy-theme-set <theme-name>")
 	}
 
 	rawArg := args[0]
@@ -188,6 +188,12 @@ func cmdSet(args []string, cio cmdIO) error {
 		bgCachePath:       bgCachePath,
 		bgTransitionSnaps: true,
 	}
+	bgHandedOff := false
+	defer func() {
+		if !bgHandedOff {
+			bg.abort()
+		}
+	}()
 	if !headless && !skipBG {
 		if cbg, sbg, ok := chooseStagedThemeBackground(themeName, previousTheme, nextTheme, currentTheme, currentBGLink, bgStatePath); ok {
 			bg.chosenBG = cbg
@@ -214,7 +220,7 @@ func cmdSet(args []string, cio cmdIO) error {
 				bg.preparedBG = cbg
 				bg.preparedBGSnapshot = snapshotBackgroundPath(sbg, "next", bgCachePath)
 				if bg.preparedBGSnapshot != "" {
-					go shellIPC("background", "prepare", bg.preparedBGSnapshot)
+					bg.bgPrepare = startBGPrepare(bg.preparedBGSnapshot)
 				}
 			} else {
 				bg.bgTransitionSnaps = false
@@ -224,6 +230,10 @@ func cmdSet(args []string, cio cmdIO) error {
 
 	// Generate dynamic config templates.
 	if err := runOrSelf("omarchy-theme-set-templates", nil, cmdTemplates, cio); err != nil {
+		return err
+	}
+
+	if err := keepThemeFonts(nextTheme); err != nil {
 		return err
 	}
 
@@ -267,7 +277,11 @@ func cmdSet(args []string, cio cmdIO) error {
 	} else if skipBG {
 		shellIPC("shell", "applyTheme", bg.colorsPayload, bg.shellPayload)
 	} else {
+		bgHandedOff = true
 		themeIntroToken = setThemeBackground(bg, cio)
+	}
+	if !headless {
+		shellIPC("shell", "reloadConfig")
 	}
 
 	// Critical section done; release lock before running app retints.
@@ -298,6 +312,47 @@ func cmdSet(args []string, cio cmdIO) error {
 	// Mirror to herdr machines in a detached session, never holding up the switch.
 	spawnHerdrMachines(cio)
 	return nil
+}
+
+// keepThemeFonts copies a staged theme's fonts to a folder named after what is
+// in them, and says so in shell.toml. Qt keeps a font by its path for as long as
+// the shell runs: it would draw this theme's letters with an earlier one's font
+// at the same path, and mixes fonts up once a file has gone. So the copies stay
+// when the theme goes. A theme's own shell.toml may be a link, which is replaced
+// rather than written through.
+func keepThemeFonts(dir string) error {
+	files, _ := filepath.Glob(filepath.Join(dir, "fonts", "*"))
+	if len(files) == 0 {
+		return nil
+	}
+	root := filepath.Join(homeDir(), ".local/state/omarchy/theme-fonts")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return err
+	}
+	copied, err := os.MkdirTemp(root, "new-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(copied)
+	hash := sha256.New()
+	for _, file := range files {
+		if data, err := os.ReadFile(file); err == nil {
+			fmt.Fprintf(hash, "%s\x00%d\x00", filepath.Base(file), len(data))
+			hash.Write(data)
+			if err := os.WriteFile(filepath.Join(copied, filepath.Base(file)), data, 0o644); err != nil {
+				return err
+			}
+		}
+	}
+	name := fmt.Sprintf("fonts-%x", hash.Sum(nil)[:6])
+	if kept := filepath.Join(root, name); !isDir(kept) {
+		if err := os.Rename(copied, kept); err != nil {
+			return err
+		}
+	}
+	shell := filepath.Join(dir, "shell.toml")
+	data, _ := os.ReadFile(shell)
+	return atomicWriteFile(shell, fmt.Appendf(data, "\n\n[fonts]\nfolder = %q\n", name), 0o644, true)
 }
 
 // unpackThemeToml turns a staged theme.toml, which is the whole theme, into the
@@ -780,7 +835,11 @@ func snapshotCurrentBackground(currentBGLink, cacheDir string) string {
 }
 
 func shellIPC(args ...string) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	return shellIPCContext(context.Background(), args...)
+}
+
+func shellIPCContext(ctx context.Context, args ...string) bool {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "omarchy-shell", args...)
 	cmd.WaitDelay = 500 * time.Millisecond
@@ -801,13 +860,6 @@ func waitForThemeIntroTimeout(timeout time.Duration, pending string, args ...str
 	for ctx.Err() == nil {
 		cmd := exec.CommandContext(ctx, "omarchy-shell", callArgs...)
 		cmd.WaitDelay = 500 * time.Millisecond
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-		cmd.Cancel = func() error {
-			if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
-				return cmd.Process.Kill()
-			}
-			return nil
-		}
 		out, err := cmd.Output()
 		if err != nil || strings.TrimSpace(string(out)) != pending {
 			return
@@ -850,6 +902,48 @@ func devInode(path string) string {
 	return fmt.Sprintf("%d:%d", st.Dev, st.Ino)
 }
 
+type bgPrepareTask struct {
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
+}
+
+func startBGPrepare(path string) *bgPrepareTask {
+	ctx, cancel := context.WithCancel(context.Background())
+	t := &bgPrepareTask{cancel: cancel}
+	t.wg.Go(func() {
+		shellIPCContext(ctx, "background", "prepare", path)
+	})
+	return t
+}
+
+func (t *bgPrepareTask) wait() {
+	if t == nil {
+		return
+	}
+	t.wg.Wait()
+	t.cancel()
+}
+
+func (t *bgPrepareTask) cancelAndWait() {
+	if t == nil {
+		return
+	}
+	t.cancel()
+	t.wg.Wait()
+}
+
+func abortIntroPrepare(cmd **exec.Cmd) {
+	if *cmd == nil {
+		return
+	}
+	c := *cmd
+	*cmd = nil
+	if c.Process != nil {
+		_ = c.Process.Kill()
+	}
+	_ = c.Wait()
+}
+
 type bgTransitionParams struct {
 	themeName          string
 	previousTheme      string
@@ -862,6 +956,7 @@ type bgTransitionParams struct {
 	oldBGSnapshot      string
 	preparedBG         string
 	preparedBGSnapshot string
+	bgPrepare          *bgPrepareTask
 	bgTransitionSnaps  bool
 	themeBGIntro       string
 	themeBGCover       bool
@@ -870,11 +965,23 @@ type bgTransitionParams struct {
 	shellPayload       string
 }
 
+func (p *bgTransitionParams) abort() {
+	p.bgPrepare.cancelAndWait()
+	abortIntroPrepare(&p.introPrepareCmd)
+	if p.oldBGSnapshot != "" {
+		_ = os.Remove(p.oldBGSnapshot)
+	}
+	if p.preparedBGSnapshot != "" {
+		_ = os.Remove(p.preparedBGSnapshot)
+	}
+}
+
 func setThemeBackground(p bgTransitionParams, cio cmdIO) string {
 	chosen := p.chosenBG
 	if chosen == "" || !isRegularFile(chosen) {
 		bg, ok := chooseThemeBackground(p.themeName, p.previousTheme, p.currentTheme, p.currentTheme, p.currentBGLink, p.bgStatePath)
 		if !ok {
+			p.abort()
 			msg := i18n("theme.noBackground")
 			_ = exec.Command("omarchy-notification-send", "-u", "low", msg).Run()
 			shellIPC("shell", "applyTheme", p.colorsPayload, p.shellPayload)
@@ -885,8 +992,11 @@ func setThemeBackground(p bgTransitionParams, cio cmdIO) string {
 
 	if p.themeBGCover {
 		introPrepared := "false"
-		if p.introPrepareCmd != nil && p.introPrepareCmd.Wait() == nil {
-			introPrepared = "true"
+		if cmd := p.introPrepareCmd; cmd != nil {
+			p.introPrepareCmd = nil
+			if cmd.Wait() == nil {
+				introPrepared = "true"
+			}
 		}
 		themeID := devInode(p.currentTheme)
 		if shellIPC("shell", "prepareThemeIntro", p.oldBGSnapshot, themeID, p.colorsPayload, p.shellPayload) {
@@ -906,8 +1016,10 @@ func setThemeBackground(p bgTransitionParams, cio cmdIO) string {
 
 	newSnapshot := ""
 	if p.preparedBGSnapshot != "" && p.preparedBG == chosen {
+		p.bgPrepare.wait()
 		newSnapshot = p.preparedBGSnapshot
 	} else {
+		p.bgPrepare.cancelAndWait()
 		if p.preparedBGSnapshot != "" {
 			_ = os.Remove(p.preparedBGSnapshot)
 		}
@@ -980,6 +1092,7 @@ func cmdCleanupSnapshots(args []string, _ cmdIO) error {
 
 func runParallelCommands(commandsList []string, cio cmdIO) []string {
 	cio = cio.withDefaults()
+	stdinFile := cio.stdinFile()
 	results := make([]bool, len(commandsList))
 	lockedOut := &lockedWriter{w: cio.stdout}
 	lockedErr := &lockedWriter{w: cio.stderr}
@@ -990,8 +1103,14 @@ func runParallelCommands(commandsList []string, cio cmdIO) []string {
 			if fn := foldedCommandFunc(name); fn != nil {
 				extPath, useSelf := resolveSelfOrExternal(name, os.Getenv("PATH"))
 				if useSelf {
+					var stdin io.Reader
+					if stdinFile != nil {
+						stdin = stdinFile
+					} else {
+						stdin = strings.NewReader("")
+					}
 					err := fn(nil, cmdIO{
-						stdin:  cio.stdin,
+						stdin:  stdin,
 						stdout: lockedOut,
 						stderr: lockedErr,
 					})
@@ -1005,7 +1124,9 @@ func runParallelCommands(commandsList []string, cio cmdIO) []string {
 				name = extPath
 			}
 			cmd := exec.Command(name)
-			cmd.Stdin = cio.stdin
+			if stdinFile != nil {
+				cmd.Stdin = stdinFile
+			}
 			cmd.Stdout = lockedOut
 			cmd.Stderr = lockedErr
 			if err := cmd.Run(); err == nil {

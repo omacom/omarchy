@@ -1434,7 +1434,7 @@
     "label": "Zima Wakala wa gcr"
   },
   "appearance.voice-effect": {
-    "label": "Athari ya Omavoice"
+    "label": "Athari ya Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Riboni za Harmoniki"
@@ -1443,7 +1443,7 @@
     "label": "Halo ya Kupatwa"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Sauti Chaguomsingi"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "Fanya diski ifunguke kwenye kompyuta hii pekee, ukitumia chipu yake ya usalama ya TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Ubongo wa Omavoice"
+    "label": "Ubongo wa Omi"
   },
   "setup.default.voice.install": {
     "label": "Sakinisha"
@@ -1721,5 +1721,39 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Imezimwa"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Zaidi"
+  },
+  "install.ai.service": {
+    "label": "Huduma"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Huduma",
+    "title": "Ondoa"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }

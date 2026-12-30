@@ -68,7 +68,11 @@ function truncateCaption(raw, maxLen) {
   var limit = maxLen > 0 ? maxLen : 160
   var text = String(raw || "").replace(/\s+/g, " ").trim()
   if (text.length <= limit) return text
-  return text.slice(0, limit - 1).trim() + "…"
+  var end = limit - 1
+  // Leave the whole surrogate pair out if the ellipsis would split it.
+  var last = text.charCodeAt(end - 1)
+  if (last >= 0xD800 && last <= 0xDBFF) end--
+  return text.slice(0, end).trim() + "…"
 }
 
 function captionForState(phase, userText, assistantText) {
@@ -108,6 +112,7 @@ function stateFromPayload(payloadJson, tr) {
     phase: phase,
     label: labelForPhase(phase, tr),
     bgTasks: Math.max(0, Number(parsed.bg_tasks || 0) || 0),
+    taskStep: String(parsed.task_step || ""),
     caption: replyText === "" ? captionForState(phase, userText, assistantText) : "",
     replyText: replyText,
     rightToLeft: parsed.right_to_left === true,

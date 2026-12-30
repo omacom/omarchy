@@ -100,6 +100,13 @@ run_wifi_ps "$case_dir" auto
   fail "desktop without a system battery keeps Wi-Fi power save off" "$(<"$iw_log")"
 pass "desktop without a system battery keeps Wi-Fi power save off"
 
+add_power_supply "$case_dir" BAT0 Battery
+echo 0 >"$case_dir/ps/BAT0/present"
+run_wifi_ps "$case_dir" auto
+[[ $(<"$iw_log") == "dev wlp0s20f3 set power_save off" ]] ||
+  fail "an empty battery bay keeps Wi-Fi power save off" "$(<"$iw_log")"
+pass "an empty battery bay keeps Wi-Fi power save off"
+
 # 2. Laptop on AC (including multi-port USB-C with one port offline, one online) stays off.
 case_dir="$test_tmp/ac-usbc"
 mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules"

@@ -12,6 +12,7 @@ import "Security.js" as Security
 import "Delivery.js" as Delivery
 import "Store.js" as Store
 import "Icons.js" as Icons
+import "../../Commons/BorderGeometry.js" as Geometry
 
 Item {
   id: card
@@ -251,6 +252,7 @@ Item {
     height: body.height
     radius: Style.cornerRadius
     color: Commons.Color.notifications.background
+    texture: Border.texture("notifications")
     borderSpec: Border.surfaceSpec("notifications", "border", Commons.Color.notifications.border,
                                    Math.max(1, Style.space(2)))
   }
@@ -270,22 +272,45 @@ Item {
     height: card.drawnHeight
     clip: true
 
-    // How far along the work is, along the bottom edge of the text.
-    Rectangle {
+    // How far along the work is, along the bottom edge of the text. Both parts
+    // are the card's shape inside its border, clipped to a strip, so the ends
+    // follow the card's corners.
+    Item {
       id: progressTrack
       visible: card.inProgress
       opacity: card.contentOpacity
       anchors { left: parent.left; right: parent.right; bottom: deedArea.top
                 leftMargin: plate.borderLeft; rightMargin: plate.borderRight }
       height: Style.space(3)
-      color: Qt.rgba(card.dimColor.r, card.dimColor.g, card.dimColor.b, 0.25)
+      clip: true
 
-      Rectangle {
+      CornerRectangle {
+        id: trackShape
+        y: plate.borderTop - progressTrack.y
+        width: progressTrack.width
+        height: body.height - plate.borderTop - plate.borderBottom
+        // effectiveRadius is already scaled by the rounding power, which
+        // CornerRectangle does again.
+        radius: Math.max(0, plate.effectiveRadius - plate.borderBottom * (1 - Geometry.chamferCorrection(plate.roundingPower)))
+                * 2 / plate.roundingPower
+        color: Qt.rgba(card.dimColor.r, card.dimColor.g, card.dimColor.b, 0.25)
+      }
+
+      Item {
         anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
         width: progressTrack.width * Math.max(0, Math.min(100, Number(card.row.progress) || 0)) / 100
-        color: Commons.Color.notifications.countdown
+        clip: true
         Behavior on width {
           NumberAnimation { duration: Style.duration(200); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+        }
+
+        CornerRectangle {
+          anchors.left: parent.left   // mirrors with the fill in RTL locales
+          y: trackShape.y
+          width: trackShape.width
+          height: trackShape.height
+          radius: trackShape.radius
+          color: Commons.Color.notifications.countdown
         }
       }
     }
@@ -462,7 +487,7 @@ Item {
                    - (titleMarks.visible ? titleMarks.width + Style.space(7) : 0))
             text: card.redacted ? I18n.t("notifications.redactedSummary") : String(card.row.summary || "")
             color: Commons.Color.notifications.text
-            font.family: "Liberation Sans"
+            font.family: Style.font.proseFamily
             font.pixelSize: Style.font.title
             font.bold: true
             wrapMode: Text.Wrap
@@ -567,7 +592,7 @@ Item {
 
         FontMetrics {
           id: metrics
-          font.family: "Liberation Sans"
+          font.family: Style.font.proseFamily
           font.pixelSize: Style.font.title
         }
 
@@ -585,7 +610,7 @@ Item {
           text: card.redacted ? I18n.t("notifications.redactedBody") : String(card.row.bodyRich || "")
           color: card.bodyColor
           linkColor: Commons.Color.notifications.countdown
-          font.family: "Liberation Sans"
+          font.family: Style.font.proseFamily
           font.pixelSize: Style.font.title
           wrapMode: Text.Wrap
           maximumLineCount: card.bodyLines
