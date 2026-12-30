@@ -36,7 +36,7 @@ from . import computer
 from .confirmation import Confirmation
 from .language import reply_language_instruction, voice_phrase
 
-VOICE_AGENTS = ("claude", "codex", "agy", "pi", "local")  # local is Pi on the local model
+VOICE_AGENTS = ("claude", "codex", "agy", "hermes", "pi", "local")  # local is Pi on the local model
 
 ROUTER_SYSTEM_PROMPT = (
   "Omarchy Voice Router. Call exactly one tool. "
@@ -1551,6 +1551,11 @@ def _agent_event(agent_id: str, event: dict, streamed: bool) -> tuple[str, bool]
     if event.get("type") == "item.completed" and kind == "agent_message":
       return item.get("text", "") + "\n", False
     return "", kind in ("command_execution", "file_change", "mcp_tool_call", "web_search", "dynamic_tool_call")
+  elif agent_id == "hermes":
+    text = event.get("text")
+    if event.get("type") == "text" and isinstance(text, str):
+      return text, False
+    return "", event.get("type") == "tool_use"
   elif agent_id in ("pi", "local"):
     update = event.get("assistantMessageEvent") or {}
     if update.get("type") == "text_start" and streamed:
@@ -1715,9 +1720,13 @@ class DefaultAgentBrain:
           self._kept = _AgentProcess(self._start(cmd))
 
   def _start(self, cmd: list[str]) -> subprocess.Popen:
+    env = None
+    if self.agent_id == "hermes":
+      env = os.environ.copy()
+      env.pop("HERMES_SESSION_SOURCE", None)
     return subprocess.Popen(
       cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-      text=True, bufsize=1, cwd=self._work_dir(), start_new_session=True,
+      text=True, bufsize=1, cwd=self._work_dir(), start_new_session=True, env=env,
     )
 
   def _take(self, history: list[dict[str, str]], temp_img: Path | None) -> _AgentProcess | None:
@@ -1765,6 +1774,11 @@ class DefaultAgentBrain:
       cmd += ["--approve-for-me"] if act else ["--sandbox", "read-only", "-c", 'approval_policy="never"']
       if temp_img is not None:
         cmd.extend(["-i", str(temp_img)])
+    elif program == "hermes":
+      # A profile can add its own tools. A read-only prompt isn't a sandbox.
+      if not act:
+        return None
+      cmd = ["hermes", "chat", "--cli", "--in=.", "--format", "stream-json", "--query-file", "-"]
     elif program == "agy":
       cmd = ["agy", "--input-format", "stream-json", "--output-format", "stream-json"]
       if act:
@@ -1873,7 +1887,9 @@ class DefaultAgentBrain:
     yielded_any = False
     used_tool = False
     answers = self.agent_id in ("claude", "pi", "local")  # these keep listening, for answers to what they ask
-    finished, failed = not answers, False
+    hermes = self.agent_id == "hermes"
+    hermes_text = ""
+    finished, failed = not (answers or hermes), False
     cancelled = cancel_check or (lambda: False)
 
     def mark_tool() -> None:
@@ -1938,6 +1954,16 @@ class DefaultAgentBrain:
             elif kind == "response" and event.get("success") is False:
               break
           speech, tool = _agent_event(self.agent_id, event, yielded_any)
+          if hermes:
+            # The terminal result repeats the answer. Only speak a missing
+            # stream or the suffix lost during a gateway reconnection.
+            if event.get("type") == "result":
+              finished = event.get("exit_code") == 0 and not event.get("error")
+              text = event.get("text")
+              if finished and isinstance(text, str) and (not hermes_text or (event.get("replay_gap") and text.startswith(hermes_text))):
+                speech = text[len(hermes_text):]
+            else:
+              hermes_text += speech
           if tool:
             mark_tool()
           if speech:
@@ -1948,6 +1974,8 @@ class DefaultAgentBrain:
           if answers and kind in ("result", "agent_settled"):
             finished = not failed
             break
+        if hermes and not cancelled():
+          finished = proc.wait() == 0 and finished
     finally:
       done_ev.set()
       watchdog.join()

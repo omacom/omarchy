@@ -2264,6 +2264,29 @@ def pi_asks(method, **extra):
   return {"type": "extension_ui_request", "id": method, "method": method, "title": "Run it?", **extra}
 
 with patch.dict(os.environ, {"PATH": f"{ask_bin}:{old_path}", "HOME": str(tmp / "ask-home")}):
+  # Never send read-only remote transcripts to a profile with arbitrary tools.
+  agent_command("hermes", """set -eu
+[[ $* == 'chat --cli --in=. --format stream-json --query-file -' ]]
+[[ ! -v HERMES_SESSION_SOURCE && $(cat) == *'User: --profile test'* ]]
+echo 'diagnostic'
+echo '{"type":"tool_use","name":"read_file"}'
+echo '{"type":"tool_result","output":"not speech"}'
+echo '{"type":"text","text":"All "}'
+echo '{"type":"text","text":"set."}'
+echo '{"type":"result","exit_code":0,"text":"All set."}'""")
+  assert DefaultAgentBrain("hermes", allow_desktop_actions=False)._build_command() is None
+  with patch.dict(os.environ, {"HERMES_SESSION_SOURCE": "inherited"}):
+    hermes = DefaultAgentBrain("hermes", cwd=tmp)
+    assert list(hermes.stream_reply("--profile test", [])) == ["All ", "set."], "Hermes stream should speak the reply once"
+  for result in ('{"type":"result","exit_code":1,"text":"internal error"}', ''):
+    agent_command("hermes", f"cat >/dev/null\necho '{{\"type\":\"text\",\"text\":\"Well\"}}'\necho '{result}'")
+    assert "".join(hermes.stream_reply("Hello", [])) == "Well " + english("replyInterrupted")
+  agent_command("hermes", """cat >/dev/null
+echo '{"type":"text","text":"Re"}'
+echo '{"type":"result","exit_code":0,"text":"Ready.","replay_gap":true}'""")
+  assert list(hermes.stream_reply("Hello", [])) == ["Re", "ady."]
+  agent_command("hermes", """cat >/dev/null
+echo '{"type":"result","exit_code":0,"text":"Ready."}'""")
   agent_command("claude", asks(claude_asks("Bash", command="make install"), claude_asks("Write", file_path="a"), claude_asks("AskUserQuestion")) +
                 """echo '{"type":"result","result":"Finished."}'""")
   agent_command("pi", asks(pi_asks("confirm", message="make install"), pi_asks("select", options=["Yes", "No"]),
@@ -2371,6 +2394,7 @@ echo '{"type":"agent_settled"}'""")
   for default, models, agent, reply, opens_panel in (
     ("", "exit 1", "local", english("brainUnavailable"), True), ("local", running, "local", "glimmer", False),
     ("claude", running, "claude", english("agentUnavailable", "claude"), False),
+    ("hermes", running, "hermes", "Ready.", False),
     ("grok", running, "grok", english("agentUnsupported", "grok"), True),
   ):
     agent_command("omarchy-default-agent", f"echo {default}")
