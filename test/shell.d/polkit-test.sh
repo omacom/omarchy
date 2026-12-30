@@ -256,6 +256,9 @@ const makeScope = () => {
   vm.createContext(scope)
   vm.runInContext([
     extractFn('authorizationLabel'),
+    extractFn('fingerprintPromptText'),
+    extractFn('justificationLine'),
+    extractFn('programLine'),
     extractFn('hideCancel'),
     extractFn('clearRequester'),
     extractFn('resetSnapshot'),
@@ -277,6 +280,7 @@ const makeScope = () => {
   ].join('\n'), scope)
   scope.isDialogVisible = () => vm.runInContext(`(${dialogExpr})`, scope)
   scope.getLabelProgram = () => vm.runInContext(`(${labelProgramExpr})`, scope)
+  Object.defineProperty(scope, 'labelProgram', { get() { return this.getLabelProgram() } })
   return scope
 }
 
@@ -412,6 +416,49 @@ const makeScope = () => {
   assertEqual(s.fingerprintFeedbackVisible, false, 'resetSnapshot clears fingerprintFeedbackVisible')
   assertEqual(s.supplementaryIsError, false, 'resetSnapshot clears supplementaryIsError')
   assertEqual(s.fingerprintErrorText, '', 'resetSnapshot clears the mismatch reason')
+}
+{
+  // A drive-format prompt has no command line under the heading. The
+  // fingerprint prompt must not replace the only line that names the drive.
+  const s = makeScope()
+  s.currentMessage = 'Authentication is required to format Crucial X10 Pro (/dev/sda)'
+  s.currentLabel = ''
+  s.fingerprintFeedbackVisible = true
+  s.currentSupplementary = 'Place your finger on the fingerprint reader'
+  assertEqual(
+    s.justificationLine(),
+    s.authorizationLabel(s.currentMessage),
+    'a fingerprint prompt keeps the drive format identity on the first line'
+  )
+  assertEqual(
+    s.programLine(),
+    'Place your finger on the fingerprint reader',
+    'a fingerprint prompt for a drive format sits under the action identity'
+  )
+
+  s.fingerprintMismatch = true
+  s.fingerprintErrorText = 'Failed to match fingerprint'
+  assertEqual(
+    s.justificationLine(),
+    s.authorizationLabel(s.currentMessage),
+    'a fingerprint mismatch still names the drive being formatted'
+  )
+  assertEqual(
+    s.programLine(),
+    'Failed to match fingerprint',
+    'a fingerprint mismatch reason sits under the drive format identity'
+  )
+
+  s.currentMessage = pacman
+  s.fingerprintMismatch = false
+  s.fingerprintErrorText = ''
+  s.currentSupplementary = 'Place your finger on the fingerprint reader'
+  assertEqual(
+    s.justificationLine(),
+    'Place your finger on the fingerprint reader',
+    'a pkexec fingerprint prompt can take the heading while the command stays visible'
+  )
+  assertEqual(s.programLine(), '/usr/bin/pacman', 'a pkexec fingerprint prompt still names the command')
 }
 JS
 
