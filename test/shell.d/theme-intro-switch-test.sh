@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -15,8 +16,8 @@ mkdir -p "$state" "$commands" "$home/.local/state/omarchy/theme-backgrounds"
 for theme in alpha beta; do
   mkdir -p "$themes/$theme/backgrounds/intros"
   cp "$ROOT/themes/tokyo-night/colors.toml" "$themes/$theme/colors.toml"
-  printf 'still\n' >"$themes/$theme/backgrounds/1-sky.webp"
-  printf 'still\n' >"$themes/$theme/backgrounds/2-road.webp"
+  magick -size 1x1 xc:black "$themes/$theme/backgrounds/1-sky.webp"
+  magick -size 1x1 xc:black "$themes/$theme/backgrounds/2-road.webp"
   printf 'intro\n' >"$themes/$theme/backgrounds/intros/2-road.mp4"
 done
 cp -r "$themes/alpha" "$state/theme"
@@ -108,9 +109,11 @@ fi
 STUB
 chmod +x "$commands/omarchy-restart-hyprctl" "$commands/hyprctl" "$commands/omarchy-shell" "$commands/owe"
 
+# OMARCHY_THEME_WAIT=1 keeps the retints from running on behind the switch,
+# where they would still be writing into $test_tmp as it is removed.
 set_theme() {
   : >"$log"
-  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" OMARCHY_THEME_WAIT=1 \
     /bin/bash "$ROOT/bin/omarchy-theme-set" "$1" </dev/null >"$test_tmp/stdout" 2>"$test_tmp/stderr" || fail "theme selection completes" "$(cat "$test_tmp/stderr")"
 }
 
@@ -185,7 +188,7 @@ pass "an older shell falls back to the ordinary theme transition"
 
 set_background() {
   : >"$log"
-  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
     /bin/bash "$ROOT/bin/omarchy-theme-bg-set" "$1" </dev/null >"$test_tmp/stdout" 2>"$test_tmp/stderr" || fail "background selection completes" "$(cat "$test_tmp/stderr")"
 }
 set_background "$road"
@@ -195,6 +198,34 @@ TEST_OLD_SHELL=true set_background "$sky"
 [[ $(readlink "$state/background") == "$sky" ]] || fail "without the shell's switch the command repoints the link"
 grep -Fxq "shell: -q background set $sky" "$log" || fail "without the shell's switch the background is set directly"
 pass "background changes go to the shell, or straight to the link without it"
+
+cp "$sky" "$test_tmp/-sky.webp"
+(cd "$test_tmp" && set_background -sky.webp)
+grep -Fxq "shell: shell switchBackground $test_tmp/-sky.webp " "$log" || fail "the shell receives the resolved path of a dash-prefixed background" "$(cat "$log")"
+pass "background set accepts a filename starting with a dash"
+
+# Non-media files and audio-only files are refused before the link is touched
+# or the shell is notified.
+reject_background() {
+  local target="$1" description="$2" resolved previous status=0
+  resolved=$(realpath "$target")
+  previous=$(readlink "$state/background")
+  : >"$log"
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
+    /bin/bash "$ROOT/bin/omarchy-theme-bg-set" "$target" </dev/null >"$test_tmp/stdout" 2>"$test_tmp/stderr" || status=$?
+  (( status != 0 )) || fail "$description exits non-zero"
+  grep -Fq "Not an image or video file: $resolved" "$test_tmp/stderr" || fail "$description reports invalid media" "$(cat "$test_tmp/stderr")"
+  [[ $(readlink "$state/background") == "$previous" ]] || fail "$description leaves the current background unchanged"
+  [[ ! -s $log ]] || fail "$description does not notify the shell" "$(cat "$log")"
+}
+reject_background /etc/hosts "plain text file (/etc/hosts)"
+fake_webp="$test_tmp/fake.webp"
+printf 'not a webp image\n' >"$fake_webp"
+reject_background "$fake_webp" "plain-text file named .webp"
+audio_only="$test_tmp/audio-only.wav"
+ffmpeg -v error -y -f lavfi -i anullsrc=r=8000:cl=mono -t 0.1 "$audio_only" </dev/null
+reject_background "$audio_only" "audio-only media file"
+pass "non-media files and audio-only files are rejected as backgrounds"
 
 # A theme switch repoints the background too, so a background change waits
 # for one still holding the theme selection lock.
@@ -214,7 +245,7 @@ pass "background changes take turns with theme switches"
 # Cycling moves on from a selection the shell has not linked yet.
 next_background() {
   : >"$log"
-  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
     /bin/bash "$ROOT/bin/omarchy-theme-bg-next" </dev/null >"$test_tmp/stdout" 2>"$test_tmp/stderr" || fail "background cycling completes" "$(cat "$test_tmp/stderr")"
 }
 ln -nsf "$road" "$state/background"
@@ -233,3 +264,28 @@ handed_over "$sky  false" || fail "a theme switch during an intro hands its cove
 ! grep -q '^shell: background themeTransition ' "$log" || fail "no ordinary transition runs under the playing intro"
 ! grep -qE '^owe: intro(-prepare)? ' "$log" || fail "the theme's still without an intro plays none"
 pass "a theme switch to a still without an intro while one plays keeps its cover"
+
+# The built-in intros ship only in the omarchy-themes-intros package, so a
+# theme staged from a checkout without them takes them from the installed tree.
+packaged="$test_tmp/packaged"
+mkdir -p "$packaged/solitude/backgrounds/intros" "$packaged/solitude/backgrounds/loops"
+printf 'intro\n' >"$packaged/solitude/backgrounds/intros/1-on-pole.mp4"
+printf 'loop\n' >"$packaged/solitude/backgrounds/loops/1-on-pole.mp4"
+OMARCHY_PACKAGED_THEMES_PATH="$packaged" set_theme solitude
+[[ -f $state/theme/backgrounds/intros/1-on-pole.mp4 ]] || fail "a checkout's theme stages the packaged intro"
+[[ -f $state/theme/backgrounds/loops/1-on-pole.mp4 ]] || fail "a checkout's theme stages the packaged loop"
+pass "themes staged from a checkout take their intros and loops from the package"
+
+# Snapshot cleanup runs in the background after an ordinary still transition
+# and must close stdout/stderr so callers capturing output do not hang for 3s.
+read_monotonic_ms
+start=$REPLY
+_captured=$(
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
+    TEST_ANIMATIONS=false OMARCHY_THEME_WAIT=1 \
+    /bin/bash "$ROOT/bin/omarchy-theme-set" alpha </dev/null 2>&1
+) || fail "captured theme switch completes" "$_captured"
+read_monotonic_ms
+elapsed_ms=$((REPLY - start))
+(( elapsed_ms < 2000 )) || fail "captured theme switch does not wait 3s for snapshot cleanup (${elapsed_ms}ms)"
+pass "captured theme switch closes stdio on background snapshot cleanup (${elapsed_ms}ms)"

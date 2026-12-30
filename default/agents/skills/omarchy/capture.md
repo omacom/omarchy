@@ -39,6 +39,7 @@ report.
 
 ```bash
 omarchy capture text    # Select a region; extracted text goes to the clipboard
+omarchy capture qr      # Select a QR code; its contents go to the clipboard
 ```
 
 ## Sharing Files
@@ -48,12 +49,19 @@ omarchy share clipboard               # Share the clipboard via LocalSend
 omarchy share file <path...>          # Share files with nearby devices
 omarchy share folder <path>           # Share a folder
 
-omarchy tailscale send <machine> <file...>    # Taildrop to a tailnet machine
-omarchy tailscale receive [directory]         # Save incoming Taildrop files
+omarchy tailscale send <machine> [file...]    # Taildrop to a tailnet machine (picker without files)
+omarchy tailscale receive [--once] [directory]  # Save incoming Taildrop files
 ```
 
-Shrink large captures before sharing them:
+## Media Transcoding, Upscaling and Transcribing
+
+Shrink large captures before sharing them, or upscale images and transcribe audio and video using local models (`omarchy models use best upscale` and `omarchy models use best voice` set them up):
 
 ```bash
-omarchy transcode <input> [format] [resolution]   # Re-encode pictures/videos for sharing
+omarchy media transcode [input] [format] [resolution]   # Re-encode pictures/videos for sharing (alias: omarchy transcode)
+omarchy media upscale photo.png --5k                    # Upscale an image to 5K (alias: omarchy upscale)
+omarchy media upscale *.jpg --5k --in-place             # Batch-upscale images in place
+omarchy media transcribe meeting.m4a                    # Print what's said in audio or video (alias: omarchy transcribe)
+omarchy media transcribe talk.mp4 -o talk.srt           # Make subtitles
+omarchy media ascii logo.svg logo.txt                   # Render an image as ASCII/Unicode art
 ```

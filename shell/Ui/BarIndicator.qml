@@ -13,8 +13,9 @@ BarIconButton {
   property string indicatorBlock: "single"
   property var indicatorHost: null
   property var activeOverride: null
-  // An indicator with nothing to turn on, such as a remote session, shows only
-  // while it is active, never among the inactive ones a hover reveals.
+  // An indicator that shouldn't be turned on from the bar, such as a remote
+  // session or a passwordless security override, shows only while it is active,
+  // never among the inactive ones a hover reveals.
   property bool revealWhenInactive: true
   readonly property bool effectiveActive: activeOverride === null || activeOverride === undefined ? active : activeOverride === true
   readonly property bool belongsInBlock: indicatorBlock === "active" ? effectiveActive : (indicatorBlock === "inactive" ? !effectiveActive && revealWhenInactive : true)
@@ -44,7 +45,7 @@ BarIconButton {
   concealed: !effectiveActive && !inactiveRevealed
   interactive: belongsInBlock && (effectiveActive || indicatorBlock === "inactive" || inactiveRevealed)
   useActiveColor: false
-  maintainIndicatorReveal: indicatorBlock === "inactive"
+  maintainIndicatorReveal: indicatorBlock !== "single"
   revealHost: indicatorHost
   horizontalMargin: 5
   verticalPadding: 5

@@ -16,10 +16,8 @@ export OMARCHY_PATH="$ROOT"
 source "$ROOT/install/helpers/pacman.sh"
 
 platforms="x86 aarch64 aarch64-apple"
-# Apple Silicon has rc and edge: its stable template comes with the first Mac
-# stable release.
 channels_for() {
-  if [[ $1 == "aarch64-apple" ]]; then echo "rc edge"; else echo "stable rc edge"; fi
+  echo "stable rc edge"
 }
 
 # ── the templates ────────────────────────────────────────────────────────────
@@ -50,11 +48,6 @@ repos() {
 }
 for platform in $platforms; do
   templates=$(omarchy_pacman_templates "$platform")
-  for channel in stable; do
-    [[ $platform == "aarch64-apple" ]] || continue
-    [[ ! -e $templates/pacman-$channel.conf && ! -e $templates/mirrorlist-$channel ]] ||
-      fail "$platform has no $channel template or mirrorlist"
-  done
   for channel in $(channels_for "$platform"); do
     [[ -f $templates/pacman-$channel.conf && -f $templates/mirrorlist-$channel ]] ||
       fail "$platform has a $channel template and mirrorlist"
@@ -62,7 +55,7 @@ for platform in $platforms; do
     case $platform in
       x86) expected="omarchy core extra multilib " ;;
       aarch64) expected="omarchy core extra alarm " ;;
-      aarch64-apple) expected="omarchy asahi-alarm core extra alarm " ;;
+      aarch64-apple) expected="omarchy core extra alarm " ;;
     esac
     [[ $list == "$expected" ]] || fail "$platform $channel: repositories in order" "$list"
     # $arch stays literal: pacman fills it in on the machine.
@@ -80,7 +73,7 @@ for platform in $platforms; do
     [[ $mirror == "https://$host/$layout" ]] || fail "$platform $channel: the $channel Arch mirror" "$mirror"
   done
 done
-pass "x86 and aarch64 have templates for stable, rc and edge and Apple Silicon for edge alone, each with its repositories in order and its channel's mirrors"
+pass "every platform has templates for stable, rc and edge, each with its repositories in order and its channel's mirrors"
 
 # omarchy-version-channel names each template pair's channel: the menu's
 # checkmarks and a refresh with no channel go by it.
@@ -96,6 +89,12 @@ for platform in $platforms; do
   done
 done
 pass "omarchy-version-channel names the channel of every platform's templates"
+
+printf '# Server = https://stable-mirror.omarchy.org/$repo/os/$arch\nServer = https://mirror.omarchy.org/$repo/os/$arch\n' >"$work/mirrorlist"
+printf '[omarchy]\n# Server = https://pkgs.omarchy.org/stable/$arch\nServer = https://pkgs.omarchy.org/edge/$arch\n' >"$work/pacman.conf"
+said=$(bash "$work/version-channel")
+[[ $said == "edge" ]] || fail "omarchy-version-channel ignores commented-out mirror and repo lines" "$said"
+pass "omarchy-version-channel ignores commented-out mirror and repo lines"
 
 # ── install finalization ─────────────────────────────────────────────────────
 
@@ -117,8 +116,6 @@ target_etc='etc="${2:-/}/etc"'
 grep -Fqx "  $target_etc" "$ROOT/bin/omarchy-apply-pacman" || fail "omarchy-apply-pacman still names its target etc"
 sed "s|^  $target_etc\$|  etc=\"\${2:-$work}/etc\"|" "$ROOT/bin/omarchy-apply-pacman" >"$finalize_root/bin/omarchy-apply-pacman"
 chmod +x "$finalize_root/bin/omarchy-apply-pacman"
-mkdir -p "$work/install/hardware"
-: >"$work/install/hardware/pacman.sh"
 
 # Finalization asks the image helper whether this is an image build, which root
 # answers from the real /var/lib/omarchy; everyone else from the test's root.
@@ -196,8 +193,7 @@ assert copies == expected, events
 hook = events.index('step:omarchy-hook pre-refresh-pacman')
 upgrade = 'step:pacman -Syyuu --noconfirm'
 if channel in ('stable', 'rc'):
-  # The -dev pair is edge's: an old build of it in a stable or rc repository is
-  # left to the channel switch's swap.
+  # With no -dev packages installed, a refresh must not force a swap or accept conflicts.
   upgrade += ' --ignore omarchy-dev,omarchy-settings-dev'
 transaction = events.index(upgrade)
 assert events.index(expected[-1]) < hook < transaction, events
@@ -205,6 +201,20 @@ PY
   done
 done
 pass "a refresh renders and copies the named channel, or the platform default when the current channel is unknown, then runs the hook and the upgrade"
+
+# Arch's dotnet-runtime 11 split .NET 10 into its own package, which a channel
+# refresh with Pinta installed must pull in alongside the upgrade.
+reset_boundary
+SUDO_TEST_PACKAGES=pinta refresh edge || fail "refresh edge with Pinta installed" "$(cat "$boundary_tmp/output")"
+grep -Fxq "step:pacman -Syyuu --noconfirm --needed dotnet-runtime-10.0" "$SUDO_TEST_LOG" ||
+  fail "a refresh with Pinta installed brings its .NET 10 runtime along" "$(events)"
+pass "a refresh with Pinta installed brings its .NET 10 runtime along"
+
+reset_boundary
+SUDO_TEST_PACKAGES="omarchy-dev pinta" refresh rc || fail "rc refresh with Pinta" "$(cat "$boundary_tmp/output")"
+grep -Eq '^step:pacman -Syyuu .*--ask 4 .*--needed omarchy dotnet-runtime-10.0$' "$SUDO_TEST_LOG" ||
+  fail "replace only the installed dev package and keep Pinta's runtime" "$(events)"
+pass "the rc refresh replaces only the installed dev package alongside Pinta's runtime"
 
 for channel in stable rc edge dev; do
   reset_boundary
@@ -224,11 +234,13 @@ grep -F "step:cp $SUDO_TEST_ROOT/default/pacman/pacman-rc.conf " "$SUDO_TEST_LOG
   fail "explicit rc overrides current edge" "$(events)"
 pass "an explicit channel overrides the current channel without querying it"
 
+mv "$SUDO_TEST_ROOT/default/pacman/aarch64-apple/pacman-stable.conf" "$boundary_tmp/saved-template"
 for channel in stable; do
   reset_boundary
   if SUDO_TEST_PLATFORM=aarch64-apple SUDO_TEST_CHANNEL=$channel refresh; then fail "aarch64-apple refuses current $channel without templates"; fi
   [[ -z $(events) ]] || fail "unsupported current channel changes nothing" "$(events)"
 done
+mv "$boundary_tmp/saved-template" "$SUDO_TEST_ROOT/default/pacman/aarch64-apple/pacman-stable.conf"
 for channel in invalid failed; do
   reset_boundary
   if [[ $channel == "failed" ]]; then
@@ -245,8 +257,19 @@ if refresh invalid; then fail "invalid explicit channel is refused"; fi
 [[ -z $(events) ]] || fail "invalid explicit channel changes nothing" "$(events)"
 pass "an invalid explicit channel changes nothing"
 
-# A channel the platform has no template for (stable on Apple Silicon), or a
-# machine whose platform can't be told, stops before anything changes.
+reset_boundary
+status=0
+"$SUDO_TEST_ROOT/bin/omarchy-refresh-pacman" stable extra >"$boundary_tmp/stdout" 2>"$boundary_tmp/stderr" || status=$?
+(( status == 2 )) || fail "extra arguments exit with status 2" "status $status: $(cat "$boundary_tmp/stderr")"
+[[ ! -s $boundary_tmp/stdout ]] || fail "extra arguments write nothing to stdout" "$(cat "$boundary_tmp/stdout")"
+grep -Fqx "Usage: omarchy refresh pacman [stable|rc|edge]" "$boundary_tmp/stderr" ||
+  fail "extra arguments print usage on stderr" "$(cat "$boundary_tmp/stderr")"
+[[ ! -s $SUDO_TEST_LOG ]] || fail "extra arguments run no copy, hook, package, or sudo command" "$(cat "$SUDO_TEST_LOG")"
+pass "extra arguments exit with usage and change nothing"
+
+# A channel the platform has no template for, or a machine whose platform can't
+# be told, stops before anything changes.
+mv "$SUDO_TEST_ROOT/default/pacman/aarch64-apple/pacman-stable.conf" "$boundary_tmp/saved-template"
 for platform in aarch64-apple; do
   for channel in stable; do
     reset_boundary
@@ -255,6 +278,7 @@ for platform in aarch64-apple; do
     grep -q "Omarchy has no $channel channel for $platform" "$boundary_tmp/output" || fail "the refusal says why" "$(cat "$boundary_tmp/output")"
   done
 done
+mv "$boundary_tmp/saved-template" "$SUDO_TEST_ROOT/default/pacman/aarch64-apple/pacman-stable.conf"
 cat >"$SUDO_TEST_ROOT/bin/omarchy-hw-platform" <<'STUB'
 #!/bin/bash
 exit 1

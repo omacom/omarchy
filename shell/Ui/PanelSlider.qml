@@ -80,7 +80,7 @@ Item {
     Rectangle {
       required property int index
       width: Math.max(1, Style.space(2))
-      height: root.trackHeight + Style.space(4)
+      height: root.trackHeight
       radius: 1
       color: root.tickColor
       anchors.verticalCenter: track.verticalCenter
@@ -93,6 +93,7 @@ Item {
     width: root.knobSize
     height: root.knobSize
     radius: root.knobSize / 2
+    roundingPower: 2
     color: root.knobColor
     borderSpec: Border.flat(root.bar ? root.bar.background : "#101315", Math.max(1, Style.space(2)))
     anchors.verticalCenter: track.verticalCenter
@@ -147,7 +148,13 @@ Item {
       root.released(root.liveValue)
       root.liveValue = root.value
     }
+    onCanceled: {
+      if (!root.dragging) return
+      root.dragging = false
+      root.liveValue = root.value
+    }
     onWheel: function(wheel) {
+      if (wheel.angleDelta.y === 0) return
       var delta = wheel.angleDelta.y > 0 ? root.step : -root.step
       var next = Math.max(root.minimum, Math.min(root.maximum, root.liveValue + delta))
       if (root.integer) next = Math.round(next)

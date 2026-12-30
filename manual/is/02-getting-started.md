@@ -1,43 +1,76 @@
-# Að byrja
+# Að setja upp Omarchy
 
-Omarchy er sett upp með ISO-skrá. Þú getur valið á milli uppsetningar á öllum diskinum, sem tekur yfir allan diskinn, eða uppsetningar í lausu plássi, sem setur Omarchy í óúthlutaða plássið á diski — þannig geturðu ræst tvöfalt samhliða Windows eða öðru stýrikerfi (sjá [uppsetning fyrir tvöfalda ræsingu](50-dual-boot-install.md) — athugaðu að þú þarft fyrst að slökkva á BitLocker í Windows). Í báðum tilvikum er sjálfgefið að nota fulla dulritun og valkosturinn fyrir allan diskinn mun þurrka út valda diskinn, svo vertu viss um að taka öryggisafrit áður en þú notar disk sem þegar er í notkun!
+Á Apple Silicon Mac setur þú upp frá macOS í staðinn, án ISO eða USB-lykils. Sjá [Omarchy fyrir Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon).
 
-[Sæktu Omarchy ISO-skrána](https://omarchy.org/) fyrst, settu hana á USB-lykil (notaðu [Rufus](https://rufus.ie/) á Windows, [balenaEtcher](https://etcher.balena.io/) á Mac, eða [caligula](https://github.com/ifd3f/caligula) á Linux), og ræstu af lyklinum.
+Á öðrum studdum vélum setur Omarchy upp af USB-lykli á innan við mínútu á hraðvirkustu nútímavélum og á ekki meira en 5 mínútum jafnvel á eldri tölvu. Uppsetningin er alltaf fulldulkóðuð og uppsetning á öllum diski þurrkar út valda drifið, svo vertu viss um að taka öryggisafrit áður en þú notar drif sem þegar er í notkun!
 
-_Þú verður að slökkva á Secure Boot og/eða TPM í BIOS. Þú verður að slökkva á þessu til að geta sett upp Omarchy. Þetta eru öryggiskerfi frá Microsoft sem eru ætluð fyrir Windows og Linux-dreifingar sem tengjast Microsoft._
+1. [Sæktu Omarchy ISO](https://omarchy.org/) fyrir vélina þína (sjá [hvaða ISO](#which-iso) hér að neðan).
+2. Settu það á USB-lykil. Notaðu [Rufus](https://rufus.ie/) á Windows, [balenaEtcher](https://etcher.balena.io/) á Mac eða [caligula](https://github.com/ifd3f/caligula) á Linux.
+3. Slökktu á **Secure Boot** í UEFI-stillingunum þínum (fastbúnaðarskjánum sem eldri tölvur kalla BIOS), en láttu **TPM 2.0** vera á. Omarchy styður Secure Boot, en USB-lykillinn sjálfur getur ekki enn ræst með það virkt, svo þú [setur það upp](49-security.md#secure-boot) þegar Omarchy er komið upp.
+4. Ræstu af lyklinum.
+5. Svaraðu stillingarspurningunum og staðfestu þær svona:
 
-Því næst svararðu stillingarspurningunum og staðfestir þær svona:
+![Yfirlitstafla uppsetningarforritsins yfir svörin þín, með Já og „Nei, breyta þessu“ fyrir neðan](images/install-config.webp)
 
- ![install-config](images/install-config.webp)
+6. Veldu drif fyrir uppsetninguna þína, len þú þér aftur og fylgstu með uppsetningarsýningunni.
 
-Veldu síðan disk fyrir uppsetninguna þína, og slakaðu á og fylgstu með uppsetningunni rúlla. Það getur tekið innan við mínútu á hraðvirkustu nútímavélum, en ætti ekki að taka meira en 5 mínútur, jafnvel á eldri tölvu.
+![Uppsetningarforritið tilkynnir að Omarchy hafi verið sett upp á 2.51 sekúndu, með hnappinum Endurræsa núna](images/install-done.webp)
 
- ![install-done](images/install-done.webp)
+Nú ertu klár í Omarchy!
 
-Nú ertu tilbúinn í Omarchy!
+Ekki tilbúinn að setja upp? Ýttu á `Space` á velkomuskjá uppsetningarforritsins til að prófa fulla Omarchy-skjáborðið án þess að snerta diskana þína. Vélbúnaður og reklar vélarinnar þinnar eru settir upp fyrir lotuna, svo þú getur prófað Wi-Fi, hljóð, þemu og forrit fyrir alvöru.
 
-### Notaðu lyklaborð með snúru eða 2.4ghz lyklaborð!
+### Hvaða ISO
 
-Með fullri dulritun disksins geturðu ekki slegið inn lykilorðið af Bluetooth-lyklaborði við ræsingu. Rétt eins og þú getur ekki notað Bluetooth-lyklaborð til að opna BIOS á PC-tölvu. Þú þarft lyklaborð sem notar annaðhvort 2.4ghz móttakara eða snúru (sem er hvort eð er mun betra hvað varðar töf!). Ég er persónulega hrifinn af [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
+Það eru þrjú ISO, svo veldu það sem hentar vélinni þinni:
 
-### Uppsetning fyrir annan eiganda
+- **x86** fyrir tölvur með Intel- eða AMD-örgjörva.
+- **ARM** fyrir NVIDIA DGX Spark, RTX Spark fartölvur frá ASUS og Dell og Raspberry Pi 4.
+- **Snapdragon** fyrir fartölvur með Qualcomm Snapdragon-örgjörva.
 
-Ef þú ert að setja upp vél fyrir einhvern annan — fjölskyldumeðlim, nýjan starfsmann, kaupanda — ættirðu ekki að svara persónulegu spurningunum fyrir þeirra hönd. Ýttu á `Ctrl + C` á allra fyrsta skjá uppsetningarforritsins (val á lyklaborði) og Omarchy mun bjóðast til að undirbúa vélina fyrir annan eiganda í staðinn. Kerfið setur sig upp strax, en öll persónuleg uppsetning — lyklaborðsútlit, notandanafn, lykilorð — bíður þar til vélin er ræst í fyrsta skipti. Diskurinn er áfram dulritaður sjálfgefið og lykilorðið sem nýi eigandinn velur við fyrstu ræsingu verður einnig dulritunarlykilorðið. (Vél sem þú hefur þegar verið að nota er líka hægt að afhenda án þess að setja upp aftur — sjá [að endurstilla tölvuna](48-security.md).)
+Á meginlandi Kína skaltu sækja ISO Kínaútgáfunnar af [omarchy.cn](https://omarchy.cn/) í staðinn.
 
-### Uppsetningar án eftirlits
+### Allur diskur eða tvíræsing
 
-ISO-skráin getur líka sett upp alveg sjálf — ekkert lyklaborð, enginn leiðarvísir — þegar stillingarnar eru afhentar henni á öðrum diski. Þannig á að meðhöndla Omarchy sem grunnmynd fyrir VM-vélar og vélaflota. Sjá [uppsetningar án eftirlits](51-unattended-installs.md).
+Uppsetningarforritið býður upp á tvenns konar uppsetningu:
 
-### Uppsetningar án dulritunar
+- **Uppsetning á öllum diski** tekur yfir allan diskinn og þurrkar hann út.
+- **Uppsetning í laust pláss** setur Omarchy í óúthlutað pláss á diski. Þannig tvíræsir þú samhliða Windows eða öðru stýrikerfi. Þú þarft fyrst að slökkva á BitLocker í Windows. Sjá [uppsetning með tvíræsingu](04-dual-boot-install.md).
 
-Omarchy er sett upp með dulritun sjálfgefið. Það er öruggi og ábyrgi kosturinn fyrir allar tölvur sem geta hugsanlega týnst eða verið stolið. Þú vilt ekki að neinn sem hefur aðgang að vélbúnaðinum þínum geti komist yfir gögnin þín!
+### Notaðu lyklaborð með snúru eða 2.4ghz!
 
-En við sérstakar aðstæður, eins og við fjaruppsetningar á Omarchy á vernduðum tölvum eða fyrir einnota uppsetningar án viðkvæmra gagna, gætirðu viljað setja upp án dulritunar. Þú getur ýtt á `Ctrl + C` við staðfestingu á forsníðingu disksins til að skipta yfir í uppsetningu án dulritunar.
+Dulkóðun alls disksins leyfir þér ekki að slá inn lykilorðið af Bluetooth-lyklaborði við ræsingu, rétt eins og þú getur ekki notað Bluetooth-lyklaborð til að fara inn í BIOS á tölvu. Þú þarft lyklaborð sem annaðhvort notar 2.4ghz-dongle eða snúru (sem er hvort sem er miklu þægilegra hvað töf varðar!). Sjálfur elska ég [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
+
+### Að setja upp fyrir annan eiganda
+
+Ef þú ert að setja vél upp fyrir einhvern annan (fjölskyldumeðlim, nýjan starfsmann, kaupanda) ættirðu ekki að svara persónulegu spurningunum fyrir þeirra hönd. Ýttu á `Ctrl + C` á allra fyrsta skjá uppsetningarforritsins (lyklaborðsvalinu) og Omarchy mun bjóða upp á að undirbúa vélina fyrir annan eiganda í staðinn.
+
+Kerfið setur upp strax, en allri persónulegri uppsetningu (lyklaborðsuppsetningu, notandanafni, lykilorði) er frestað þar til vélin ræsir í fyrsta sinn. Drifið er samt dulkóðað og lykilorðið sem nýi eigandinn velur við þá fyrstu ræsingu verður dulkóðunarlykilorðið líka.
+
+Vél sem þú hefur þegar verið að nota er líka hægt að afhenda án enduruppsetningar. Sjá [að endurstilla tölvuna](49-security.md).
+
+### Uppsetningar án viðveru
+
+ISO-ið getur líka sett upp alveg sjálft, án lyklaborðs og án leiðsagnarforrits, þegar því er afhent stillingin á öðru drifi. Þannig á að meðhöndla Omarchy sem grunnmynd fyrir VMs og flota véla. Sjá [uppsetningar án viðveru](06-unattended-installs.md).
+
+### Dulkóðun
+
+Það er enginn möguleiki að setja upp án dulkóðunar. Það er örugga, ábyrga valið fyrir hverja tölvu sem getur hugsanlega týnst eða verið stolið. Þú vilt ekki að neinn sem hefur aðgang að vélbúnaðinum þínum geti komist í gögnin þín!
+
+Fyrir vél sem þarf að ræsa þegar enginn er á staðnum til að slá inn disklykilorðið, eins og fjartengda vél eða vél sem þú hefur afhent agent, skaltu kveikja á [innskráningu án lykilorðs](49-security.md#passwordless-login) í staðinn.
 
 ### Tungumál
 
-Omarchy talar 50 tungumál — sama safn og omarchy.org — og enska er sjálfgefin. Til að skipta skaltu opna Omarchy-valmyndina og fara í _Uppsetning > Tungumál_, eða keyra `omarchy language <code>` í skipanalínu (`omarchy language list` sýnir kóðana). Valmyndin, skjáborðið og tilkynningar frá Omarchy sjálfu skipta strax um tungumál og öll forrit sem þú opnar eftir það fylgja með. Forrit sem voru þegar opin skipta þegar þú endurræsir þau.
+Omarchy talar 50 tungumál, sama safn og omarchy.org, og enska er sjálfgefin. Til að skipta skaltu opna Omarchy-valmyndina og fara í _Uppsetning > Svæði > Tungumál_, eða keyra `omarchy language <code>` í skel (`omarchy language list` sýnir kóðana). Valmyndin, skjáborðið og eigin tilkynningar Omarchy skipta um tungumál strax, og hvert forrit sem þú opnar á eftir fylgir með. Forrit sem þegar voru opin skipta þegar þú endurræsir þau.
+
+![Omarchy-valmyndin skiptir á milli ensku, katalónsku, grísku, pólsku og singalesísku](images/language-menu.webp)
+
+Til að halda tungumálinu en skrifa dagsetningar, tíma, tölur, peninga, einingar og pappírsstærðir eins og annað svæði gerir (enska með evrópskum dagsetningum og 24 stunda klukku, til dæmis), veldu svæði undir _Uppsetning > Svæði > Snið_, þar sem hvert val sýnir sýnishorn, eða keyrðu `omarchy region formats <code>` (`omarchy region formats list` sýnir kóðana). _Sama og tungumál_ fer aftur í snið tungumálsins sjálfs. Eins og tungumálaskipti nær það til forritanna sem þú opnar á eftir.
+
+Omarchy kemur í tveimur útgáfum. Kínaútgáfan er með Kínaspegla Omarchy (netþjónana sem uppfærslur sækja af) og forrit sem virka á meginlandi Kína í stað þeirra sem eru lokuð, með flýtilyklum þeirra. Alþjóðlega útgáfan er allt annað. Uppsetningarforritið velur Kínaútgáfuna út frá tímabelti á meginlandi Kína.
+
+Til að skipta skaltu velja _Kína_ eða _Alþjóðlegt_ undir _Uppsetning > Svæði > Útgáfa_, eða keyra `omarchy region set cn` eða `omarchy region set global`. Það bætir við forritum og flýtilyklum útgáfunnar og uppfærir kerfið af speglum hennar strax; þróunartól á borð við npm, pip og Go fylgja eftir næstu endurræsingu þína.
 
 ### Hjálp ef þú festist
 
-Ef þú festist geturðu yfirleitt fundið einhvern sem er tilbúinn að hjálpa á _#omarchy-help_ rásinni á [Discord samfélagsins](https://omarchy.org/discord).
+Ef þú festist geturðu yfirleitt fundið einhvern sem er til í að hjálpa á _#omarchy-help_ rásinni á [Discord samfélagsins](https://omarchy.org/discord).

@@ -1,0 +1,15 @@
+#!/bin/bash
+
+# omarchy:summary=Guide through enabling, checking, or disabling UEFI Secure Boot
+# omarchy:requires-sudo=true
+
+script=$(/usr/bin/readlink -e -- "${BASH_SOURCE[0]}") || exit 1
+script_dir=${script%/*}
+if (( EUID == 0 )); then
+  export PATH="$script_dir:/usr/local/sbin:/usr/local/bin:/usr/bin"
+elif [[ -n ${OMARCHY_BOOT_CORE:-} && -x $OMARCHY_BOOT_CORE ]]; then
+  exec "$OMARCHY_BOOT_CORE" secure-boot "$@"
+elif [[ -x $script_dir/omarchy-boot-core ]]; then
+  exec "$script_dir/omarchy-boot-core" secure-boot "$@"
+fi
+exec omarchy-boot-core secure-boot "$@"

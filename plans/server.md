@@ -50,7 +50,7 @@ A door in action — `[U]` runs the standard `omarchy-update` pipeline, snapshot
 
 ### First boot
 
-The existing provisioning flow, server flavor: hostname, user, then straight into `omarchy-setup-security-sshd --gh-keys <user>` (the unattended path already exists), ufw enabled with rate-limited SSH, password authentication off, optional Tailscale, optional static IP. The machine is reachable and safe before the first login greeting ever renders.
+The existing provisioning flow, server flavor: hostname, user, then straight into `omarchy-security-sshd --gh-keys <user>` (the unattended path already exists), ufw enabled with rate-limited SSH, password authentication off, optional Tailscale, optional static IP. The machine is reachable and safe before the first login greeting ever renders.
 
 ### The BBS front door
 

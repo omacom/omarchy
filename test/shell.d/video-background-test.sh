@@ -115,6 +115,35 @@ timeout_rows=$(PATH="$test_tmp/bin:$PATH" XDG_CACHE_HOME="$timeout_cache" \
 timeout_marker=$(find "$timeout_cache/omarchy/image-selector" -maxdepth 1 -type f -name '*.failed' -print -quit)
 [[ -z $timeout_marker ]] || fail "a timed out video is left to retry rather than remembered as failed"
 
+# Uncached still images skip legacy content hashing when cache_dir has no
+# unmatched thumbnails, legacy content-hash thumbnails still resolve when
+# present, and index.tsv lookups preserve backslashes in paths.
+still_backgrounds="$test_tmp/still-backgrounds"
+still_cache="$test_tmp/still-cache"
+mkdir -p "$still_backgrounds" "$still_cache/omarchy/image-selector"
+printf 'plain image bytes\n' >"$still_backgrounds/plain.png"
+printf 'backslash\\image\n' >"$still_backgrounds/back\\slash.png"
+
+legacy_hash=$(md5sum "$still_backgrounds/plain.png" | cut -d ' ' -f 1)
+printf 'legacy thumb\n' >"$still_cache/omarchy/image-selector/$legacy_hash.jpg"
+
+bs_sig=$(stat -Lc '%s:%Y' "$still_backgrounds/back\\slash.png")
+printf '%s\t%s\t%s\n' "$still_backgrounds/back\\slash.png" "$bs_sig" "bsindexed" >"$still_cache/omarchy/image-selector/index.tsv"
+printf 'indexed thumb\n' >"$still_cache/omarchy/image-selector/bsindexed.jpg"
+
+still_rows=$(XDG_CACHE_HOME="$still_cache" "$ROOT/shell/plugins/image-picker/list.sh" "$still_backgrounds")
+grep -Fqx "$still_backgrounds/plain.png"$'\t'"$still_cache/omarchy/image-selector/$legacy_hash.jpg" <<<"$still_rows" ||
+  fail "direct picker resolves legacy content-hash thumbnails when present" "$still_rows"
+grep -Fqx "$still_backgrounds/back\\slash.png"$'\t'"$still_cache/omarchy/image-selector/bsindexed.jpg" <<<"$still_rows" ||
+  fail "direct picker matches index.tsv paths containing backslashes" "$still_rows"
+
+empty_still_cache="$test_tmp/empty-still-cache"
+mkdir -p "$empty_still_cache"
+empty_still_rows=$(XDG_CACHE_HOME="$empty_still_cache" "$ROOT/shell/plugins/image-picker/list.sh" "$still_backgrounds")
+grep -Fqx "$still_backgrounds/plain.png"$'\t'"$still_backgrounds/plain.png" <<<"$empty_still_rows" ||
+  fail "direct picker falls back to original still image when cache is empty" "$empty_still_rows"
+pass "direct picker handles legacy thumbnails, backslash paths, and empty caches"
+
 # Qt Multimedia ships for building apps; the shell itself plays video through OWE.
 if grep -rqs 'import QtMultimedia' "$ROOT/shell"; then
   fail "Qt Multimedia is no longer needed by the shell"
@@ -126,59 +155,6 @@ pass "direct picker omits videos whose thumbnails cannot be generated"
 pass "a rejected video is remembered so it costs nothing on the next open"
 pass "a timed out video is left to retry"
 
-source <(awk '
-  /^(is_video_path|snapshot_background_path|background_transition_uses_snapshots|choose_theme_background|choose_staged_theme_background|set_theme_background)\(\) \{/ { copying=1 }
-  copying { print }
-  copying && /^}$/ { copying=0 }
-' "$ROOT/bin/omarchy-theme-set")
-
-transition_home="$test_tmp/transition-home"
-CURRENT_THEME_PATH="$transition_home/.local/state/omarchy/current/theme"
-NEXT_THEME_PATH="$transition_home/.local/state/omarchy/current/next-theme"
-CURRENT_BACKGROUND_LINK="$transition_home/.local/state/omarchy/current/background"
-BACKGROUND_TRANSITION_CACHE="$transition_home/.cache/omarchy/background-transitions"
-THEME_NAME="video-test"
-PREVIOUS_THEME_NAME="$THEME_NAME"
-HOME="$transition_home"
-mkdir -p "$CURRENT_THEME_PATH/backgrounds" "$NEXT_THEME_PATH/backgrounds" "$HOME/.config/omarchy/backgrounds/$THEME_NAME"
-printf 'old image\n' >"$CURRENT_THEME_PATH/backgrounds/old.png"
-printf 'old image staged\n' >"$NEXT_THEME_PATH/backgrounds/old.png"
-printf 'new video\n' >"$NEXT_THEME_PATH/backgrounds/new.mp4"
-ln -s "$CURRENT_THEME_PATH/backgrounds/old.png" "$CURRENT_BACKGROUND_LINK"
-
-choose_staged_theme_background || fail "staged video background is selected before the theme swap"
-expected_staged_background="$CURRENT_THEME_PATH/backgrounds/new.mp4"
-[[ $CHOSEN_THEME_BACKGROUND == $expected_staged_background ]] || \
-  fail "staged background resolves to its durable post-swap path" "$CHOSEN_THEME_BACKGROUND"
-if background_transition_uses_snapshots "$CHOSEN_THEME_BACKGROUND"; then
-  fail "image to video theme transitions skip snapshots"
-fi
-background_transition_uses_snapshots "$CURRENT_THEME_PATH/backgrounds/new.png" || \
-  fail "image to image theme transitions retain snapshots"
-
-rm "$CURRENT_BACKGROUND_LINK"
-printf 'old video\n' >"$CURRENT_THEME_PATH/backgrounds/old.mp4"
-ln -s "$CURRENT_THEME_PATH/backgrounds/old.mp4" "$CURRENT_BACKGROUND_LINK"
-if background_transition_uses_snapshots "$CURRENT_THEME_PATH/backgrounds/new.png"; then
-  fail "video to image theme transitions skip snapshots"
-fi
-
-video_snapshot=$(snapshot_background_path "$CURRENT_THEME_PATH/backgrounds/old.mp4" "video")
-[[ -z $video_snapshot && ! -e $BACKGROUND_TRANSITION_CACHE ]] || fail "video files are never snapshotted"
-
-CHOSEN_THEME_BACKGROUND="$transition_home/disappeared.mp4"
-BACKGROUND_TRANSITION_SNAPSHOTS=false
-THEME_BACKGROUND_INTRO=""
-THEME_BACKGROUND_COVER=false
-OLD_BACKGROUND_SNAPSHOT=""
-PREPARED_BACKGROUND=""
-PREPARED_BACKGROUND_SNAPSHOT=""
-colors_payload=""
-shell_payload=""
-shell_ipc() { :; }
-set_theme_background
-[[ -f $CHOSEN_THEME_BACKGROUND && $(readlink "$CURRENT_BACKGROUND_LINK") == "$CHOSEN_THEME_BACKGROUND" ]] || \
-  fail "theme changes recover when a preselected background disappears" "$CHOSEN_THEME_BACKGROUND"
-
-pass "theme transitions skip snapshots whenever either side is a video"
-pass "theme changes recover from a missing preselected background"
+# Staged video background selection, snapshot eligibility, and missing-background
+# recovery live in cmd/omarchy-theme/set.go and are covered by
+# TestStagedBackgroundSelectionAndVideoSnapshots in cmd/omarchy-theme/theme_test.go.
