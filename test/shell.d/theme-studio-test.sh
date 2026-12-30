@@ -238,6 +238,9 @@ background = "#101010"
 foreground = "#eeeeee"
 accent = "#3366cc" # the lake
 
+[dark.bar]
+position = "bottom"
+
 [light.colors]
 background = "#fafafa"
 foreground = "#222222"
@@ -255,6 +258,10 @@ opacity = 0.9
   assert.equal(mode, 'dark');
   assert.deepEqual(modes.light.wallpapers.map(i => i.name), ['light/1-day.jpg', '2-both.jpg'], 'a mode shows its own wallpapers and the shared ones');
   assert.deepEqual([modes.dark.palette.background, modes.light.palette.background], ['#101010', '#fafafa']);
+  // The shared wallpaper is white at the top and black at the bottom.
+  const barText = async mode => (await change('bar', { theme: 'full', mode, name: '2-both.jpg', picked: true })).json().text;
+  assert.equal(await barText('dark'), '#eeeeee', 'the bottom bar samples the bottom of the wallpaper');
+  assert.equal(await barText('light'), '#222222', 'the other mode still samples the top');
   assert.equal((await set('dark', 'colors.accent', '#abcdef')).status, 200);
   assert.equal((await set('light', 'hyprland.gaps_out', 14)).status, 200);
   assert.equal((await set('light', 'terminal.opacity', 0.8)).status, 200);
