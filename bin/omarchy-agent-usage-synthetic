@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:summary=Print the Synthetic usage record as JSON
+# omarchy:args=[--force] [--limits-only]
+# omarchy:hidden=true
+
+exec omarchy-agents-core usage collect synthetic "$@"

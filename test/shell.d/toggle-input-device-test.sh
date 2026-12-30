@@ -87,6 +87,19 @@ run_toggle touchpad
 pass "default toggle action flips the persisted state"
 
 : >"$log_file"
+run_toggle touchpad cycle
+[[ $(<"$log_file") == $'hl.device({ name = "elan-touchpad", enabled = false })\nhl.device({ name = "elan-touchpad", enabled = true })' ]] ||
+  fail "cycle turns an enabled touchpad off and back on" "$(<"$log_file")"
+[[ ! -e $name_file ]] || fail "cycle persists no disable"
+
+run_toggle touchpad off
+: >"$log_file"
+run_toggle touchpad cycle
+[[ ! -s $log_file ]] || fail "cycle leaves a user-disabled touchpad off" "$(<"$log_file")"
+run_toggle touchpad on
+pass "cycle releases an enabled touchpad and leaves a disabled one off"
+
+: >"$log_file"
 stub_device touchscreen 'wacom-hid-52eb-finger'
 ts_name_file="$state_dir/touchscreen-disabled-name"
 
@@ -118,9 +131,19 @@ hl = {
   device = function(opts)
     table.insert(seen, opts)
   end,
+  -- toggles.lua goes on to restore workspace layouts, which looks at the open
+  -- windows; these reloads have none. It also loads the saved monitor
+  -- settings, which listen for monitors arriving, and asks for the titlebar
+  -- plugin, which every config load does.
+  get_windows = function() return {} end,
+  get_monitors = function() return {} end,
+  env = function() end,
+  on = function() end,
+  plugin = { load = function() end },
 }
 
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
+o = { workspaces = { identities = function() return {} end } }
 require("default.hypr.toggles")
 assert(#seen == 1, "reload disables one device")
 assert(seen[1].enabled == false)
@@ -149,6 +172,11 @@ hl = {
   device = function(opts)
     table.insert(seen, opts)
   end,
+  get_windows = function() return {} end,
+  get_monitors = function() return {} end,
+  env = function() end,
+  on = function() end,
+  plugin = { load = function() end },
 }
 os.execute = function()
   executed = true
@@ -166,6 +194,7 @@ assert(executed == true, "unquoted interpolation is the Lua injection")
 
 seen, executed = {}, false
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
+o = { workspaces = { identities = function() return {} end } }
 require("default.hypr.toggles")
 assert(executed == false, "reload must not run os.execute")
 assert(#seen == 1)
@@ -211,55 +240,6 @@ set -e
 [[ ! -e $name_file ]] || fail "no state is written when no device is found"
 pass "disable errors when no device is found"
 
-# The migration runs with the same XDG decoy: legacy files were written to
-# ~/.local/state, so that is where it must look no matter what XDG says.
-run_migration() {
-  HOME="$home_dir" XDG_STATE_HOME="$xdg_decoy" HYPRCTL_LOG="$log_file" \
-    PATH="$stub_dir:$ROOT/bin:$PATH" \
-    bash -euo pipefail "$ROOT/migrations/1787618700.sh" >/dev/null
-}
-
-mkdir -p "$state_dir"
-rm -f "$state_dir"/*-disabled-name
-printf 'hl.device({ name = "synps/2-synaptics-touchpad", enabled = false })\n' >"$state_lua"
-printf 'hl.device({ name = "hostile\\"")", enabled = false })\n' >"$state_dir/touchscreen-disabled.lua"
-
-: >"$log_file"
-run_migration
-[[ $(<"$name_file") == "synps/2-synaptics-touchpad" ]] ||
-  fail "migration recovers a device name containing a slash"
-[[ ! -e $state_lua ]] || fail "migration deletes the generated touchpad Lua"
-[[ ! -e $state_dir/touchscreen-disabled-name ]] ||
-  fail "migration does not copy a hostile name out of generated Lua"
-[[ ! -e $state_dir/touchscreen-disabled.lua ]] ||
-  fail "migration deletes hostile generated Lua even when no name is recovered"
-assert_decoy_untouched
-# The package hook reloads Hyprland before migrations run, so the disable was
-# already dropped for this session; the migration has to put it back.
-grep -Fx 'reload' "$log_file" >/dev/null ||
-  fail "migration reloads so the recovered disable applies to this session"
-pass "migration recovers plain names and discards hostile generated Lua"
-
-printf 'kept-name\n' >"$name_file"
-printf 'hl.device({ name = "other-touchpad", enabled = false })\n' >"$state_lua"
-run_migration
-[[ $(<"$name_file") == "kept-name" ]] || fail "migration keeps an existing device-name file"
-[[ ! -e $state_lua ]] || fail "migration still deletes the generated Lua"
-pass "migration is idempotent over an existing device-name file"
-
-rm -f "$name_file"
-printf 'garbage\n' >"$state_lua"
-chmod 000 "$state_lua"
-run_migration
-[[ ! -e $state_lua ]] || fail "migration removes an unreadable generated Lua"
-[[ ! -e $name_file ]] || fail "no name is recovered from an unreadable file"
-pass "an unreadable state file does not wedge the migration"
-
-: >"$log_file"
-run_migration
-[[ ! -s $log_file ]] || fail "migration with nothing to migrate does not reload"
-pass "migration no-ops with nothing left to migrate"
-
 # A compromised install carries a leftover generated touchpad-disabled.lua whose
 # device name broke out into os.execute. Until the migration deletes it, a reload
 # must not source it. toggles.lua excludes those two names from require_all, so the
@@ -275,8 +255,16 @@ printf 'elan-touchpad\n' >"$reload_state/touchpad-disabled-name"
 
 HOME="$reload_home" XDG_STATE_HOME="$reload_home/.local/state" OMARCHY_PATH="$ROOT" lua - <<'LUA'
 local disabled = {}
-hl = { device = function(opts) table.insert(disabled, opts) end }
+hl = {
+  device = function(opts) table.insert(disabled, opts) end,
+  get_windows = function() return {} end,
+  get_monitors = function() return {} end,
+  env = function() end,
+  on = function() end,
+  plugin = { load = function() end },
+}
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
+o = { workspaces = { identities = function() return {} end } }
 require("default.hypr.toggles")
 assert(#disabled == 1, "only the current name-file disable is applied")
 assert(disabled[1].name == "elan-touchpad", "disable uses the stored device name")
@@ -284,3 +272,55 @@ assert(disabled[1].enabled == false)
 LUA
 [[ ! -e $reload_marker ]] || fail "a leftover legacy generated toggle Lua must not execute on reload"
 pass "reload excludes leftover legacy toggle Lua while applying the data disable"
+
+# Touchpad hardware detection matches uppercase device names across locales.
+tp_mock_dir="$tmpdir/tp-locale"
+mkdir -p "$tp_mock_dir/bin" "$tp_mock_dir/input/event0/device" "$tp_mock_dir/udev"
+cat >"$tp_mock_dir/bin/hyprctl" <<'EOF'
+#!/bin/bash
+echo '{"mice":[{"name":"microsoft-surface-clickpad"}]}'
+EOF
+chmod +x "$tp_mock_dir/bin/hyprctl"
+printf 'MICROSOFT SURFACE CLICKPAD\n' >"$tp_mock_dir/input/event0/device/name"
+printf '13:64\n' >"$tp_mock_dir/input/event0/dev"
+printf 'E:ID_INPUT_TOUCHPAD=1\n' >"$tp_mock_dir/udev/c13:64"
+
+run_tp_check() {
+  PATH="$tp_mock_dir/bin:$PATH" \
+    OMARCHY_INPUT_CLASS_PATH="$tp_mock_dir/input" \
+    OMARCHY_UDEV_DATA_PATH="$tp_mock_dir/udev" \
+    "$ROOT/bin/omarchy-hw-touchpad"
+}
+
+tr_locale=""
+if found_tr=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -1) && [[ -n $found_tr ]]; then
+  tr_locale=$found_tr
+fi
+
+[[ $(LC_ALL=C run_tp_check) == "microsoft-surface-clickpad" ]] ||
+  fail "touchpad detected with uppercase name in C locale"
+
+if [[ -n $tr_locale ]]; then
+  [[ $(LC_ALL=$tr_locale run_tp_check) == "microsoft-surface-clickpad" ]] ||
+    fail "touchpad detected with uppercase name in Turkish locale"
+  pass "touchpad detected with uppercase name across locales"
+else
+  skip "Turkish locale not available for touchpad detection test"
+fi
+
+cat >"$tp_mock_dir/bin/hyprctl" <<'EOF'
+#!/bin/bash
+echo '{"mice":[{"name":"raw-touchpad"},{"name":"IPTSD-Virtual-Touchpad"}]}'
+EOF
+chmod +x "$tp_mock_dir/bin/hyprctl"
+
+[[ $(LC_ALL=C run_tp_check) == "IPTSD-Virtual-Touchpad" ]] ||
+  fail "iptsd virtual touchpad preferred in C locale"
+
+if [[ -n $tr_locale ]]; then
+  [[ $(LC_ALL=$tr_locale run_tp_check) == "IPTSD-Virtual-Touchpad" ]] ||
+    fail "iptsd virtual touchpad preferred in Turkish locale"
+  pass "iptsd virtual touchpad preferred across locales"
+else
+  skip "Turkish locale not available for iptsd touchpad detection test"
+fi

@@ -1,38 +1,14 @@
 import QtQuick
-import Quickshell.Io
+import Quickshell.Services.Pipewire
+import qs.Commons
 import qs.Ui
 
 BarIndicator {
-  id: root
+  // Dictate names the stream it records through, so its presence is the state.
+  active: Pipewire.nodes.values.some(node => node.isStream && !node.isSink && node.name === "dictate")
+  activeText: "󰍬"
+  activeTooltipText: I18n.t("bar.stopDictation")
+  revealWhenInactive: false
 
-  property string state: "idle"
-  property string icon: ""
-
-  active: state === "recording"
-  activeText: icon
-  inactiveText: "󰍬"
-  activeTooltipText: state
-  inactiveTooltipText: "Dictate"
-
-  function update(raw) {
-    var data = extractData(raw)
-
-    state = String(data.alt || data.class || "idle")
-    if (state === "recording") icon = "󰍬"
-    else if (state === "transcribing") icon = "󰔟"
-    else icon = ""
-  }
-
-  Process {
-    command: ["bash", "-c", "omarchy-voxtype-status"]
-    running: true
-    stdout: SplitParser {
-      onRead: function(data) { root.update(data) }
-    }
-  }
-
-  onPressed: function() {
-    if (!root.bar) return
-    root.bar.run("omarchy-voxtype-config")
-  }
+  onPressed: if (bar) bar.run("omarchy-dictation-dictate stop")
 }
