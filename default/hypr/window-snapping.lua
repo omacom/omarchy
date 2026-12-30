@@ -276,14 +276,20 @@ local function preview(monitor, zone, window)
   end
 end
 
+-- A start lies on the monitor under the window's centre there, as Hyprland
+-- assigns a window: also after a reload, when the window may be on another.
 local function begin(window, tiled, x, y)
-  local start = { x = x, y = y, monitor = window.monitor and window.monitor.name }
+  local under = hl.get_monitor_at(x + window.size.x / 2, y + window.size.y / 2)
+  local start = { x = x, y = y, monitor = under and under.name }
   drag = { address = window.address, snaps = not tiled and snappable(window), start = start, generation = 0 }
 end
 
-local function moved(window, x, y, tiled)
+-- The plugin sends where the drag began with every motion, so a drag picked
+-- up again after a config reload still knows it; without it, where the window
+-- is now.
+local function moved(window, x, y, tiled, from_x, from_y)
   if not drag or drag.address ~= window.address then
-    begin(window, tiled, window.at.x, window.at.y) -- a config reload in the middle of a drag
+    begin(window, tiled, from_x or window.at.x, from_y or window.at.y) -- a config reload in the middle of a drag
   end
   if not drag.snaps then
     return
