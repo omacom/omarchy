@@ -90,10 +90,10 @@ legacy_apple="options hid_apple fnmode=2"
 legacy_asus="# ASUS ProArt P14: the top row sends media keys by default; Fn+Esc switches to F1-F12.
 options hid_asus fnlock_default=0"
 legacy=()
-if [[ -f $modprobe_dir/hid_apple.conf && $(<"$modprobe_dir/hid_apple.conf") == "$legacy_apple" ]]; then
+if [[ -f $modprobe_dir/hid_apple.conf && ! -L $modprobe_dir/hid_apple.conf && $(<"$modprobe_dir/hid_apple.conf") == "$legacy_apple" ]]; then
   legacy+=("$modprobe_dir/hid_apple.conf")
 fi
-if [[ -f $modprobe_dir/hid_asus.conf && $(<"$modprobe_dir/hid_asus.conf") == "$legacy_asus" ]]; then
+if [[ -f $modprobe_dir/hid_asus.conf && ! -L $modprobe_dir/hid_asus.conf && $(<"$modprobe_dir/hid_asus.conf") == "$legacy_asus" ]]; then
   legacy+=("$modprobe_dir/hid_asus.conf")
 fi
 
@@ -141,13 +141,7 @@ if (( ! needs_rebuild )) && [[ ! -d $sys_module/hid_asus && ! -d $sys_module/hid
 fi
 
 if (( needs_rebuild )); then
-  log=$(mktemp)
-  trap 'rm -f "$log"' EXIT
-  sudo limine-mkinitcpio 2>&1 | tee "$log"
-  status=("${PIPESTATUS[@]}")
-
-  # limine-mkinitcpio reports a kernel it could not rebuild and still exits 0.
-  if (( status[0] != 0 || status[1] != 0 )) || grep -q 'mkinitcpio failed for kernel' "$log"; then
+  if ! sudo omarchy-boot-rebuild; then
     echo "Could not rebuild the boot image; run omarchy-device-keyboard-toprow $state again once that is fixed." >&2
     exit 1
   fi

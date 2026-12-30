@@ -42,7 +42,7 @@ from pathlib import Path
 mode, home = sys.argv[1], Path(sys.argv[2])
 roots = [str((home / relative).resolve()) for relative in ('.hermes', '.config/Hermes')]
 roots.append('/opt/hermes-desktop')
-runtime = [str((home / relative).resolve()) for relative in ('.hermes/hermes-agent', '.hermes/node', '.hermes/bin')]
+runtime = [str((home / relative).resolve()) for relative in ('.hermes/hermes-agent', '.hermes/installs', '.hermes/tools', '.hermes/node', '.hermes/bin')]
 runtime.append('/opt/hermes-desktop')
 
 def under(target, directories):
@@ -164,6 +164,7 @@ done
 # runs Hermes itself to do so, so it is stopped before the sweep reaches it.
 systemctl --user stop omarchy-hermes-theme.service 2>/dev/null || true
 
+echo "Removing Hermes Desktop..."
 hermes_holders stop
 omarchy-pkg-drop hermes-desktop
 
@@ -174,11 +175,16 @@ omarchy-pkg-drop hermes-desktop
 # got that far: a machine where the package landed but nothing set Hermes up
 # still has whatever was there before, and none of it is ours to delete unasked.
 if [[ -f $HOME/.hermes/hermes-agent/.hermes-bootstrap-complete ]]; then
-  # The checkout and venv, its own uv, its own node. None of it is any use once
-  # the app is gone, so it goes without asking; what the user made with the app
-  # is a different question, answered below.
+  # The checkout, its Python environments, its own uv and node, and what they
+  # downloaded. None of it is any use once the app is gone, so it goes without
+  # asking; what the user made with the app is a different question, answered
+  # below.
   rm -rf \
     "$HOME/.hermes/hermes-agent" \
+    "$HOME/.hermes/installs" \
+    "$HOME/.hermes/tools" \
+    "$HOME/.hermes/cache/uv" \
+    "$HOME/.hermes/cache/pnpm" \
     "$HOME/.hermes/bootstrap-cache" \
     "$HOME/.hermes/bin" \
     "$HOME/.hermes/node"

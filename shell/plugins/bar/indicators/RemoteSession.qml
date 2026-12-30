@@ -12,8 +12,8 @@ BarIndicator {
   activeText: "󰢹"
   activeTooltipText: peers.length > 0 ? Commons.I18n.t("bar.remoteSessionFrom").arg(peers.join(", ")) : Commons.I18n.t("bar.remoteSession")
   useActiveColor: true
-  activeColor: Commons.Color.urgent
   revealWhenInactive: false
+  pressable: false
 
   Connections {
     target: root.indicatorHost

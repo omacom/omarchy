@@ -11,7 +11,8 @@ use_universal=false
 copy_only=false
 history_index=""
 text=""
-target=""
+kept_type=""
+sensitive=()
 
 while (( $# > 0 )); do
   case "$1" in
@@ -43,11 +44,35 @@ done
 
 copy_history_entry() {
   local history_path="$HOME/.local/state/omarchy/clipboard-history.json"
+  local entry_json
 
   [[ $history_index =~ ^[0-9]+$ ]] || exit
   [[ -r $history_path ]] || exit
-  jq -e --argjson index "$history_index" '.[$index].type == "text" and (.[$index].text | type == "string")' "$history_path" >/dev/null || exit
-  jq -j --argjson index "$history_index" '.[$index].text' "$history_path" | wl-copy
+  entry_json=$(jq -ce --argjson index "$history_index" '
+    .[$index] | select(type == "object" and .type == "text" and (.text | type == "string")) | .text
+  ' "$history_path" 2>/dev/null) || exit
+  jq -rj '.' <<<"$entry_json" | wl-copy
+}
+
+# Dictated text only passes through the clipboard, so what was copied before is
+# kept: files, then text, then an image, in the one type wl-copy can offer.
+keep_copy() {
+  local types
+  types=$(timeout 1s wl-paste --list-types 2>/dev/null) || return
+  kept_type=$(grep -m1 -Fx 'text/uri-list' <<<"$types" || grep -m1 '^text/plain' <<<"$types" || grep -m1 '^image/' <<<"$types") || return
+  kept=$(mktemp --tmpdir="$XDG_RUNTIME_DIR" clipboard.XXXXXX)
+  trap 'rm -f -- "$kept"' EXIT
+  timeout 1s wl-paste --no-newline --type "$kept_type" >"$kept" 2>/dev/null || kept_type=""
+  if grep -qx 'x-kde-passwordManagerHint' <<<"$types"; then sensitive=(--sensitive); fi
+}
+
+# Gives the app time to read the text, and leaves anything copied since alone.
+restore_copy() {
+  set -o pipefail
+  sleep 0.5
+  if timeout 1s wl-paste --no-newline 2>/dev/null | cmp -s - <(printf '%s' "$text"); then
+    wl-copy "${sensitive[@]}" --type "$kept_type" <"$kept" 9>&- || true
+  fi
 }
 
 if [[ -n $history_index ]]; then
@@ -60,7 +85,17 @@ else
   text=${1:-}
   target="${2:-}"
   [[ -n $text ]] || exit
-  printf '%s' "$text" | wl-copy || exit 1
+  if [[ $use_universal == "true" && $copy_only == "false" && -z $target ]]; then
+    # A second chunk must not save the first as the user's copy. Keep the
+    # lock through restore, but out of the long-lived wl-copy processes.
+    exec 9>"$XDG_RUNTIME_DIR/omarchy-dictation-paste.lock" || exit 1
+    flock 9 || exit 1
+    keep_copy
+    # Dictated pieces would fill the clipboard history.
+    printf '%s' "$text" | wl-copy --sensitive 9>&- || exit 1
+  else
+    printf '%s' "$text" | wl-copy || exit 1
+  fi
 fi
 
 if [[ $copy_only == "true" ]]; then
@@ -72,6 +107,7 @@ refocus_origin || exit 0
 
 if [[ $use_universal == "true" && -z $target ]]; then
   hyprctl dispatch 'o.universal_paste' >/dev/null 2>&1 || true
+  if [[ -n $kept_type ]]; then restore_copy; fi
 elif [[ $use_universal == "true" ]]; then
   paste_clipboard --universal
 elif [[ $use_shift_insert == "true" ]]; then

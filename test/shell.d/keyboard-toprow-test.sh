@@ -25,6 +25,13 @@ cat >"$stub_bin/sudo" <<'SH'
 "$@"
 SH
 
+# The real omarchy-boot-rebuild on a Limine machine, so a kernel
+# limine-mkinitcpio skips while exiting 0 still counts as a failed rebuild.
+cat >"$stub_bin/omarchy-boot-backend" <<'SH'
+#!/bin/bash
+echo limine
+SH
+
 cat >"$stub_bin/limine-mkinitcpio" <<'SH'
 #!/bin/bash
 echo rebuild >>"$TEST_LOG"
@@ -35,7 +42,7 @@ chmod +x "$stub_bin"/*
 
 toprow() {
   OMARCHY_MODPROBE_DIR="$modprobe_dir" OMARCHY_SYS_MODULE="$sys_module" \
-    OMARCHY_TOPROW_REBUILD_PENDING="$test_tmp/rebuild-pending" PATH="$stub_bin:$PATH" TEST_LOG="$calls" \
+    OMARCHY_TOPROW_REBUILD_PENDING="$test_tmp/rebuild-pending" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_LOG="$calls" \
     bash "$ROOT/bin/omarchy-device-keyboard-toprow" "$@"
 }
 
@@ -65,8 +72,13 @@ grep -qx 'options asus_wmi fnlock_default=0' "$conf" || fail "toprow mediakeys s
 [[ $(<"$calls") == "rebuild" && $(toprow) == "mediakeys" ]] || fail "toprow mediakeys rebuilds the boot image for a loaded keyboard driver" "$(cat "$calls")"
 pass "toprow mediakeys sets every host-kept Fn-lock and rebuilds the boot image"
 
+# A linked file belongs to the administrator even when its contents match the old default.
+printf 'options hid_apple fnmode=2\n' >"$test_tmp/keyboard.conf"
+ln -s "$test_tmp/keyboard.conf" "$modprobe_dir/hid_apple.conf"
 : >"$calls"
 toprow mediakeys >/dev/null
+[[ -L $modprobe_dir/hid_apple.conf ]] || fail "toprow keeps a linked keyboard configuration"
+unlink "$modprobe_dir/hid_apple.conf"
 [[ ! -s $calls ]] || fail "toprow rebuilds nothing when nothing changed"
 printf '2\n' >"$sys_module/hid_apple/parameters/fnmode"
 toprow mediakeys >/dev/null
