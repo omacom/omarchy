@@ -9,12 +9,31 @@ sudo() {
       [[ -x $askpass ]] || askpass=""
     fi
     if [[ -n $askpass ]]; then
+      # Only sudo's own options disable bullet feedback: -S/--stdin reads the
+      # password from stdin, -A/--askpass already selects an askpass helper, and
+      # -v validates credentials. Options belonging to the command (for example
+      # pacman -Syu) must not be mistaken for sudo options.
+      local opt has_s=0 has_v=0
       for arg in "$@"; do
         [[ $arg == "--" ]] && break
-        case $arg in
-          -A|--askpass|-S|--stdin|-A*|-S*) command sudo "$@"; return $? ;;
-        esac
+        [[ $arg == -* ]] || break
+        if [[ $arg == --* ]]; then
+          case $arg in
+            --stdin) has_s=1 ;;
+            --askpass) command sudo "$@"; return $? ;;
+          esac
+          continue
+        fi
+        # bundled short options, e.g. -vS
+        opt=${arg#-}
+        [[ $opt == *S* ]] && has_s=1
+        [[ $opt == *A* ]] && { command sudo "$@"; return $?; }
+        [[ $opt == *v* ]] && has_v=1
       done
+      if (( has_s )); then
+        command sudo "$@"
+        return $?
+      fi
       SUDO_ASKPASS=$askpass command sudo -A "$@"
       return $?
     fi

@@ -22,7 +22,7 @@ old = termios.tcgetattr(fd)
 password = bytearray()
 try:
   new = termios.tcgetattr(fd)
-  new[3] &= ~(termios.ECHO | termios.ICANON)
+  new[3] &= ~(termios.ECHO | termios.ICANON | termios.ISIG)
   new[6][termios.VMIN] = 1
   new[6][termios.VTIME] = 0
   termios.tcsetattr(fd, termios.TCSADRAIN, new)
@@ -39,6 +39,13 @@ try:
           password.pop()
         password.pop()
         os.write(fd, b"\b \b")
+      continue
+    if byte == b"\x15":
+      # Ctrl-U clears the current password, like stock sudo.
+      if password:
+        width = len(prompt.encode()) + len(password)
+        password.clear()
+        os.write(fd, b"\r" + b" " * width + b"\r" + prompt.encode())
       continue
     if byte == b"\x03":
       os.write(fd, b"\n")
