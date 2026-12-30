@@ -54,11 +54,9 @@ for backend in "$@"; do
   enabled=0
   for f in "${files[@]}"; do
     [[ -f $f ]] || continue
-    file_optout=0
     while IFS= read -r v; do
       if [[ -n $v && $v != "1" ]]; then
         optout=1
-        file_optout=1
       elif [[ $v == "1" ]]; then
         enabled=1
       fi
@@ -72,10 +70,13 @@ for backend in "$@"; do
         else out=out c
       }
       print out
-    }' "$f" | grep -Eo '(^|[[:space:]"'\''])msm\.psr[_-]enabled=["'\'']?[^[:space:]"'\'']*' | sed 's/^.*msm\.psr[_-]enabled=["'\'']\{0,1\}//' || true)
+    }' "$f" | grep -Eo '(^|[[:space:]"'\''=])msm\.psr[_-]enabled=["'\'']?[^[:space:]"'\'']*' | sed 's/^.*msm\.psr[_-]enabled=["'\'']\{0,1\}//' || true)
 
-    if [[ ${f##*/} == "hp-omnibook-ultra-14-psr.conf" ]] && ((!file_optout)); then
-      managed_enablements+=("$f")
+    if [[ ${f##*/} == "hp-omnibook-ultra-14-psr.conf" ]]; then
+      content=$(<"$f")
+      if [[ $content == 'KERNEL_CMDLINE[default]+=" msm.psr_enabled=1"' || $content == "msm.psr_enabled=1" ]]; then
+        managed_enablements+=("$f")
+      fi
     fi
   done
 

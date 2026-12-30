@@ -26,17 +26,15 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree hp,omnibook-ultra
         else out=out c
       }
       print out
-    }' | grep -Eo '(^|[[:space:]"'\''])msm\.psr[_-]enabled=["'\'']?[^[:space:]"'\'']*' | sed 's/^.*msm\.psr[_-]enabled=["'\'']\{0,1\}//' || true)
+    }' | grep -Eo '(^|[[:space:]"'\''=])msm\.psr[_-]enabled=["'\'']?[^[:space:]"'\'']*' | sed 's/^.*msm\.psr[_-]enabled=["'\'']\{0,1\}//' || true)
     return 1
   }
 
   optout=0
-  group_optout=0
   existing=$(OMARCHY_BOOT_LIMINE_DROPINS=$limine_config_dir OMARCHY_BOOT_CMDLINE_DIR=$cmdline_dir \
     omarchy-boot-cmdline get hp-omnibook-ultra-14-psr 2>/dev/null || true)
   if printf '%s\n' "$existing" | psr_has_optout; then
     optout=1
-    group_optout=1
   fi
 
   shopt -s nullglob
@@ -44,21 +42,25 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree hp,omnibook-ultra
     [[ -r $f ]] || continue
     if psr_has_optout <"$f"; then
       optout=1
-      if [[ ${f##*/} == "hp-omnibook-ultra-14-psr.conf" ]]; then
-        group_optout=1
-      fi
+      break
     fi
   done
   shopt -u nullglob
 
   if ((optout)); then
-    if ((group_optout)); then
-      for f in "$limine_config_dir/hp-omnibook-ultra-14-psr.conf" "$cmdline_dir/hp-omnibook-ultra-14-psr.conf"; do
-        if [[ -r $f ]] && ! psr_has_optout <"$f"; then
-          rm -f "$f"
+    found_file=0
+    for f in "$limine_config_dir/hp-omnibook-ultra-14-psr.conf" "$cmdline_dir/hp-omnibook-ultra-14-psr.conf"; do
+      if [[ -e $f ]]; then
+        found_file=1
+        if [[ -r $f ]]; then
+          content=$(<"$f")
+          if [[ $content == 'KERNEL_CMDLINE[default]+=" msm.psr_enabled=1"' || $content == "msm.psr_enabled=1" ]]; then
+            rm -f "$f"
+          fi
         fi
-      done
-    elif [[ -n $existing || -e $limine_config_dir/hp-omnibook-ultra-14-psr.conf || -e $cmdline_dir/hp-omnibook-ultra-14-psr.conf ]]; then
+      fi
+    done
+    if ((!found_file)) && [[ $existing == "msm.psr_enabled=1" ]]; then
       OMARCHY_BOOT_LIMINE_DROPINS=$limine_config_dir OMARCHY_BOOT_CMDLINE_DIR=$cmdline_dir \
         omarchy-boot-cmdline unset hp-omnibook-ultra-14-psr
     fi

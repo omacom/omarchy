@@ -103,3 +103,18 @@ TEST_LIMINE_DEFAULT="$test_tmp/limine-inline-comment" TEST_CMDLINE_LOG="$cmdline
 [[ $(<"$cmdline_log") == "set hp-omnibook-ultra-14-psr msm.psr_enabled=1" ]] ||
   fail "boot leaf ignores inline Limine comment opt-out" "$(<"$cmdline_log")"
 pass "boot leaf ignores inline Limine comment opt-out"
+
+printf 'KERNEL_CMDLINE[default]=msm.psr_enabled=0\n' >"$test_tmp/limine-unquoted-optout"
+: >"$cmdline_log"
+TEST_LIMINE_DEFAULT="$test_tmp/limine-unquoted-optout" TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
+[[ ! -s $cmdline_log ]] || fail "boot leaf preserves unquoted Limine PSR opt-out" "$(<"$cmdline_log")"
+pass "boot leaf preserves unquoted Limine PSR opt-out"
+
+custom_cmdline="$test_tmp/custom-cmdline"
+mkdir -p "$custom_cmdline"
+printf 'foo=bar\n' >"$custom_cmdline/hp-omnibook-ultra-14-psr.conf"
+: >"$cmdline_log"
+TEST_CMDLINE_DIR="$custom_cmdline" TEST_KERNEL_CMDLINE="$test_tmp/kernel-cmdline-optout" TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
+[[ -e $custom_cmdline/hp-omnibook-ultra-14-psr.conf && ! -s $cmdline_log ]] ||
+  fail "boot leaf preserves custom drop-in parameters on external opt-out"
+pass "boot leaf preserves custom drop-in parameters on external opt-out"
