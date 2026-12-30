@@ -138,7 +138,7 @@ omarchy-update
   │  warns and the update continues)
   ├─ update AUR packages (a failed AUR update warns and the update continues)
   ├─ omarchy-update-boot, then stop the keepalive
-  │    └─ the platform's boot package proves the boot files boot the updated system
+  │    └─ the platform's boot package or omarchy-boot-sync verifies the boot files boot the updated system
   ├─ omarchy-update-stay-awake stop
   │    └─ release the sleep inhibitor and restore shell idle state, if changed
   └─ offer the unprivileged reboot prompt, only when the boot files were verified
