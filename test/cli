@@ -735,7 +735,7 @@ for agent in pi claude; do
   for invalid in '' '{}{}'; do
     printf '%s' "$invalid" >"$dir/settings.json"
     if HOME="$PI_TMPDIR" CLAUDE_CONFIG_DIR="$CLAUDE_TEST_CONFIG" "$helper" --activate; then fail "$agent activated invalid settings"; fi
-    [[ $(<"$dir/settings.json") == "$invalid" ]] || fail "$agent changed invalid settings"
+    printf '%s' "$invalid" | cmp -s - "$dir/settings.json" || fail "$agent changed invalid settings"
   done
   rm "$target"
   mkdir "$target"
