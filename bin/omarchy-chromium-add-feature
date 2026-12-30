@@ -13,29 +13,48 @@ if [[ ! $feature =~ ^[A-Za-z0-9]+$ ]]; then
 fi
 
 add_feature() {
-  local conf=$1 args
+  local conf=$1 args stop='^[[:space:]]*--[[:space:]]*$'
   [[ -f $conf ]] || return 0
 
-  # Chromium's launcher splits each line into arguments, so a switch can share a
-  # line with others or end in a comment. Look for switches with comments removed.
-  args=$(sed -E 's/(^|[[:space:]])#.*$//' "$conf")
-
-  if grep -E -- "(^|[[:space:]])--enable-features=([^[:space:]]*,)?$feature([,:<[:space:]]|\$)" <<<"$args" >/dev/null; then
-    return 0
-  fi
-
-  if grep -E -- '(^|[[:space:]])--enable-features=' <<<"$args" >/dev/null; then
-    # Extend the feature list itself, ahead of any neighbouring switch or comment.
-    sed -i --follow-symlinks -E \
-      -e "s/^(([^#]*[[:space:]])?--enable-features=[^[:space:]#]*)/\1,$feature/" \
-      -e "s/--enable-features=,$feature/--enable-features=$feature/" "$conf"
-  else
-    # Start a new line first if the file doesn't end in a newline.
-    if [[ -n $(tail -c1 "$conf") ]]; then
-      echo >>"$conf" || return
+  # Brave passes each whole line as one argument, including spaces after commas.
+  if [[ $conf == */brave-flags.conf ]]; then
+    args=$(sed "/$stop/,\$d" "$conf") || return
+    if grep -Eq "^[[:space:]]*--?(enable|disable)-features=(.*,)?[[:space:]]*$feature([,:<[:space:]]|$)" <<<"$args"; then
+      return 0
     fi
-    printf '%s\n' "--enable-features=$feature" >>"$conf"
+    if grep -Eq '^[[:space:]]*--?enable-features=' <<<"$args"; then
+      sed -i --follow-symlinks -E -e "/$stop/,\$ b" \
+        -e "s/^([[:space:]]*--?enable-features=)(.+)/\1$feature,\2/" \
+        -e "s/^([[:space:]]*--?enable-features=)$/\1$feature/" "$conf"
+      return
+    fi
+    if grep -Eq "$stop" "$conf"; then
+      sed -i --follow-symlinks -E "0,/$stop/s//--enable-features=$feature\n&/" "$conf"
+      return
+    fi
+  else
+    # Chromium's launcher splits each line into arguments, so a switch can share a
+    # line with others or end in a comment. Look for switches with comments removed.
+    args=$(sed -E 's/(^|[[:space:]])#.*$//' "$conf")
+
+    if grep -E -- "(^|[[:space:]])--enable-features=([^[:space:]]*,)?$feature([,:<[:space:]]|\$)" <<<"$args" >/dev/null; then
+      return 0
+    fi
+
+    if grep -E -- '(^|[[:space:]])--enable-features=' <<<"$args" >/dev/null; then
+      # Extend the feature list itself, ahead of any neighbouring switch or comment.
+      sed -i --follow-symlinks -E \
+        -e "s/^(([^#]*[[:space:]])?--enable-features=[^[:space:]#]*)/\1,$feature/" \
+        -e "s/--enable-features=,$feature/--enable-features=$feature/" "$conf"
+      return
+    fi
   fi
+
+  # Start a new line first if the file doesn't end in a newline.
+  if [[ -n $(tail -c1 "$conf") ]]; then
+    echo >>"$conf" || return
+  fi
+  printf '%s\n' "--enable-features=$feature" >>"$conf"
 }
 
 # Chrome and Chromium each read their own flags file, and one that can't be

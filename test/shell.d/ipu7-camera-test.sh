@@ -95,6 +95,24 @@ pass "SSLC2000 alone enables WebRtcPipeWireCamera"
     [[ $(<"$HOME/.config/$browser-flags.conf") == "--enable-features=WebRtcPipeWireCamera" ]] ||
       fail "$browser should have the camera feature exactly once"
   done
+
+  brave="$HOME/.config/brave-flags.conf"
+  echo "--enable-features=Foo, Bar" >"$brave"
+  "$ROOT/bin/omarchy-chromium-add-feature" WebRtcPipeWireCamera --include-brave
+  [[ $(<"$brave") == "--enable-features=WebRtcPipeWireCamera,Foo, Bar" ]] ||
+    fail "Brave keeps the whole spaced list as one argument" "$(cat "$brave")"
+
+  printf '%s\n' '--' '--enable-features=After' >"$brave"
+  "$ROOT/bin/omarchy-chromium-add-feature" WebRtcPipeWireCamera --include-brave
+  [[ $(<"$brave") == $'--enable-features=WebRtcPipeWireCamera\n--\n--enable-features=After' ]] ||
+    fail "Brave adds the camera feature before the end of switches"
+
+  for mode in enable disable; do
+    echo "--$mode-features=Foo, WebRtcPipeWireCamera" >"$brave"
+    "$ROOT/bin/omarchy-chromium-add-feature" WebRtcPipeWireCamera --include-brave
+    [[ $(<"$brave") == "--$mode-features=Foo, WebRtcPipeWireCamera" ]] ||
+      fail "Brave keeps an explicit camera setting after a space"
+  done
 )
 pass "the camera flag reaches all three files edited by intel-ipu7-camera"
 
