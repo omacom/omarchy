@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>LibreOffice Base</title>
+  <path fill="#000022" stroke="#000022" stroke-width=".06" d="M3 1h12v1h-12zM2 2h1v13h-1zM15 2h1v13h-1zM3 15h12v1h-12z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M3 2h12v2h-12zM3 4h3v1h-3zM12 4h3v1h-3zM3 5h2v10h-2zM13 5h2v10h-2zM5 6h1v1h-1zM12 6h1v1h-1zM5 8h8v1h-8zM5 11h8v1h-8zM5 13h1v2h-1zM12 13h1v2h-1zM6 14h6v1h-6z"/>
+  <path fill="#0055aa" stroke="#0055aa" stroke-width=".06" d="M6 4h6v2h-6zM5 5h1v1h-1zM12 5h1v1h-1z"/>
+  <path fill="#ff8800" stroke="#ff8800" stroke-width=".06" d="M6 6h6v2h-6zM5 7h1v1h-1zM12 7h1v1h-1zM5 9h8v2h-8zM5 12h8v1h-8zM6 13h6v1h-6z"/>
+</svg>

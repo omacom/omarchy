@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Disk</title>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M6 5h18v1h-18zM5 6h1v1h-1zM4 7h1v1h-1zM3 8h1v1h-1zM2 9h1v1h-1zM1 10h1v14h-1zM28 11h2v1h-2zM25 12h1v11h-1zM28 12h1v13h-1zM5 14h20v1h-20zM5 16h20v1h-20zM18 20h7v1h-7zM3 22h22v1h-22zM27 24h1v2h-1zM3 25h24v1h-24z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M6 6h18v2h-18zM5 7h1v1h-1zM24 7h1v1h-1zM4 8h1v3h-1zM3 9h1v2h-1zM5 9h22v2h-22zM2 10h1v1h-1zM27 10h1v1h-1zM3 12h22v1h-22zM3 13h1v9h-1z"/>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M24 6h1v1h-1zM25 7h1v1h-1zM26 8h1v1h-1zM27 9h1v1h-1zM28 10h1v1h-1zM2 11h26v1h-26zM2 12h1v13h-1zM26 12h2v12h-2zM5 15h20v1h-20zM3 23h23v2h-23zM26 24h1v1h-1z"/>
+  <path fill="#c0c0c0" stroke="#c0c0c0" stroke-width=".06" d="M5 8h21v1h-21zM4 13h21v1h-21zM4 14h1v8h-1zM5 17h20v3h-20zM9 20h9v2h-9zM18 21h7v1h-7z"/>
+  <path fill="#00ff00" stroke="#00ff00" stroke-width=".06" d="M5 20h4v2h-4z"/>
+</svg>

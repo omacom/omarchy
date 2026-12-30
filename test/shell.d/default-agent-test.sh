@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$SHELL_TEST_DIR/agents-core.sh"
 unset PI_CODING_AGENT_DIR OPENCODE_CONFIG_DIR COPILOT_HOME QWEN_HOME MINIMAX_DATA_DIR
 
 test_tmp=$(mktemp -d)
@@ -1171,6 +1172,25 @@ fi
   fail "omarchy agent prompt answers an empty prompt with its usage" "$(<"$test_tmp/empty-prompt-output")"
 [[ ! -s $launch_log ]] || fail "omarchy agent prompt starts nothing for an empty prompt"
 pass "omarchy agent keeps prompts on the prompt route"
+
+for help_args in "--help" "-h" "--inline --help"; do
+  : >"$launch_log"
+  : >"$inline_log"
+  read -r -a args <<<"$help_args"
+  omarchy-agent "${args[@]}" >"$test_tmp/help-out" 2>"$test_tmp/help-err" ||
+    fail "omarchy-agent $help_args exits 0" "$(<"$test_tmp/help-err")"
+  grep -Fxq "Usage:" "$test_tmp/help-out" && grep -Fq "omarchy-agent" "$test_tmp/help-out" ||
+    fail "omarchy-agent $help_args prints usage" "$(<"$test_tmp/help-out")"
+  [[ ! -s $test_tmp/help-err && ! -s $launch_log && ! -s $inline_log ]] ||
+    fail "omarchy-agent $help_args prints no error and launches nothing" "$(<"$test_tmp/help-err")"
+done
+: >"$inline_log"
+omarchy-agent --inline --prompt --help >"$test_tmp/help-prompt-out" 2>"$test_tmp/help-prompt-err" ||
+  fail "omarchy-agent passes --help as a --prompt value" "$(<"$test_tmp/help-prompt-err")"
+mapfile -d '' -t inline_args <"$inline_log"
+[[ ${inline_args[*]} == "opencode --auto --prompt --help" ]] ||
+  fail "omarchy-agent preserves --help as a --prompt value" "${inline_args[*]}"
+pass "omarchy-agent prints usage for -h and --help without launching"
 
 printf '%s\n' "missing" >"$agent_file"
 if OMARCHY_TEST_MISSING_COMMAND=missing omarchy-agent >"$test_tmp/missing-output" 2>&1; then

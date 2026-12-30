@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Pi</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M5 4h16v1h-16zM4 5h1v22h-1zM21 5h1v11h-1zM11 11h5v1h-5zM11 12h1v4h-1zM15 12h1v4h-1zM12 15h3v1h-3zM22 15h5v1h-5zM16 16h5v1h-5zM27 16h1v11h-1zM16 17h1v4h-1zM20 17h1v10h-1zM11 21h5v1h-5zM11 22h1v5h-1zM5 27h6v1h-6zM21 27h6v1h-6z"/>
+  <path fill="#c0c0c0" stroke="#c0c0c0" stroke-width=".06" d="M5 5h15v5h-15zM5 10h6v1h-6zM16 10h4v5h-4zM5 11h5v15h-5zM10 16h5v4h-5zM21 16h5v10h-5zM10 20h1v1h-1z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M20 5h1v11h-1zM22 6h1v9h-1zM11 10h5v1h-5zM10 11h1v5h-1zM12 12h3v1h-3zM12 13h1v2h-1zM16 15h4v1h-4zM15 16h1v5h-1zM26 16h1v11h-1zM17 17h3v1h-3zM28 17h1v11h-1zM17 18h1v4h-1zM11 20h4v1h-4zM10 21h1v6h-1zM16 21h1v2h-1zM12 22h4v1h-4zM12 23h1v5h-1zM5 26h5v1h-5zM21 26h5v1h-5zM11 27h1v2h-1zM27 27h1v2h-1zM6 28h5v1h-5zM22 28h5v1h-5z"/>
+</svg>

@@ -69,10 +69,21 @@ run() {
 # ── browsers ─────────────────────────────────────────────────────────────────
 
 declare -A flags=(
-  [chromium]=chromium-flags.conf [chrome]=chrome-flags.conf [edge]=microsoft-edge-stable-flags.conf
+  [chromium]=chromium-flags.conf [chrome]=chrome-flags.conf
   [brave]=brave-flags.conf [brave-origin]=brave-origin-flags.conf [firefox]="" [zen]="" [ladybird]=""
 )
-for browser in chromium chrome edge brave brave-origin firefox zen ladybird; do
+for platform in apple qualcomm; do
+  if run "$platform" "$ROOT/bin/omarchy-install-browser" edge; then
+    fail "$platform: Edge's x86-only package is refused"
+  fi
+  grep -Fq "Edge is only available on x86_64" "$tmp/output" ||
+    fail "$platform: refusing Edge explains the unsupported architecture" "$(cat "$tmp/output")"
+  [[ ! -s $tmp/calls && ! -e $tmp/home/.config ]] ||
+    fail "$platform: refusing Edge performs no package or setup steps" "$(cat "$tmp/calls" 2>/dev/null)"
+done
+pass "ARM: Edge is refused before package installation or browser setup"
+
+for browser in chromium chrome brave brave-origin firefox zen ladybird; do
   run apple "$ROOT/bin/omarchy-install-browser" "$browser" || fail "apple: $browser installs" "$(cat "$tmp/output")"
   [[ $(grep -c '^post-install ' "$tmp/calls") == 1 ]] && grep -qx "post-install $browser" "$tmp/calls" ||
     fail "apple: a $browser install runs post-install $browser once" "$(cat "$tmp/calls")"
@@ -105,7 +116,7 @@ for browser in chromium brave; do
 done
 pass "apple: a failed browser hook fails the install"
 
-for browser in chromium brave-origin zen; do
+for browser in chromium edge brave-origin zen; do
   run x86 "$ROOT/bin/omarchy-install-browser" "$browser" || fail "x86: $browser installs" "$(cat "$tmp/output")"
   ! grep -q '^post-install' "$tmp/calls" || fail "x86: a $browser install runs no hook" "$(cat "$tmp/calls")"
 done

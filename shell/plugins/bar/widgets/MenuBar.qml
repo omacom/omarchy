@@ -11,6 +11,9 @@ import qs.Ui
 // system's menu, the focused app's, and what can be done with its windows.
 // Every entry does what it says, so there are none for what only the app
 // itself knows about.
+//   app - "end" leaves the app's own menu out, for a layout that names it at the
+//         other end with omarchy.active-window
+//   mark - "accent" tints the system menu mark in the theme's accent color
 BarWidget {
   id: root
   moduleName: "omarchy.menu-bar"
@@ -112,6 +115,7 @@ BarWidget {
     var out = !root.systemMenu ? [] : [{ mark: true, title: "\ue900", items: [
       { text: t("menuBar.about"), run: function() { root.run("omarchy-launch-about") } },
       null,
+      { text: t("menuBar.applications"), run: function() { root.omarchyMenu("apps") } },
       { text: t("menuBar.omarchyMenu"), run: function() { root.omarchyMenu("root") } },
       { text: t("menuBar.settings"), run: function() { root.omarchyMenu("setup") } },
       null,
@@ -122,7 +126,7 @@ BarWidget {
       { text: t("menuBar.logOut"), run: function() { root.run("omarchy-system logout") } }
     ] }]
 
-    out.push({ title: root.appName, bold: true, items: [
+    if (setting("app", "start") !== "end") out.push({ title: root.appName, bold: true, items: [
       { text: t("menuBar.minimize"), enabled: has, run: root.minimize },
       null,
       { text: t("menuBar.quit").arg(root.appName), enabled: has, run: root.closeApp }
@@ -210,7 +214,9 @@ BarWidget {
           anchors.centerIn: parent
           textFormat: Text.PlainText
           text: heading.menu.title
-          color: root.headingColor
+          color: heading.menu.mark && root.setting("mark", "") === "accent"
+            ? Commons.Color.accent
+            : root.headingColor
           font.family: heading.menu.mark ? "omarchy" : Style.font.family
           font.pixelSize: heading.menu.mark ? Style.font.icon : Style.font.body
           font.bold: !!heading.menu.bold

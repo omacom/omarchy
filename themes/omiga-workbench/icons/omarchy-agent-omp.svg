@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Oh My Pi</title>
+  <path fill="#000022" stroke="#000022" stroke-width=".06" d="M1 1h16v1h-16zM0 2h1v14h-1zM17 2h1v14h-1zM2 3h14v1h-14zM2 4h2v11h-2zM14 4h2v11h-2zM4 6h1v9h-1zM8 6h1v9h-1zM11 6h3v9h-3zM5 11h1v4h-1zM7 11h1v4h-1zM6 12h1v3h-1zM9 14h2v1h-2zM1 16h16v1h-16z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M1 2h16v1h-16zM1 3h1v13h-1zM16 3h1v13h-1zM2 15h14v1h-14z"/>
+  <path fill="#ff8800" stroke="#ff8800" stroke-width=".06" d="M4 4h10v2h-10zM5 6h3v5h-3zM9 6h2v8h-2zM6 11h1v1h-1z"/>
+</svg>

@@ -58,10 +58,12 @@ Item {
     }
     return true
   }
-  // An unreadable wallpaper must not hold the boot cover after recovery fails.
-  readonly property bool startupReady: ready || (unreadableBackgroundVersion === backgroundVersion
-    && panelVariants.instances.length > 0
-    && panelVariants.instances.every(panel => panel.backgroundReady || panel.backgroundFailed))
+  // The boot cover waits until the wallpaper is drawn, as clearing over one that
+  // is only loaded shows black for a frame. An unreadable wallpaper must not hold
+  // it after recovery fails.
+  readonly property bool startupReady: isVideo(displayedBackground) || (panelVariants.instances.length > 0
+    && panelVariants.instances.every(panel => panel.drawnFrames >= 2
+      || (panel.backgroundFailed && unreadableBackgroundVersion === backgroundVersion)))
 
   function isVideo(path) {
     return Util.isVideoPath(path)
@@ -86,7 +88,7 @@ Item {
   // cannot satisfy the request yet.
   function stillCacheEntry(screen, path, signature) {
     if (!screen || !path || !signature || suspended || isVideo(path)) return null
-    if (displayedBackground !== path) return null
+    if (displayedBackground !== path || incomingBackground) return null
     var meta = nativeSizes[path]
     if (!meta || !meta.signature || meta.signature !== signature) return null
     var panel = panelForScreen(screen)
@@ -373,6 +375,42 @@ Item {
       Util.execArgv(["omarchy-shell", "shell", "summon", "omarchy.image-picker", payload])
   }
 
+  // A small picture of how light the wallpaper is, for a theme's widgets that
+  // come in several colors. Kept here so the lock screen has it at once.
+  property var shades: null
+  readonly property string shadesKey: {
+    var sections = [shell?.shellConfig?.desktop, shell?.shellConfig?.lock]
+    var wanted = sections.some(function(section) {
+      return Util.widgetList(section?.widgets).some(function(widget) { return Array.isArray(widget.color) })
+    })
+    var signature = nativeSizes[currentBackground]?.signature
+    return wanted && signature ? currentBackground + "\n" + signature : ""
+  }
+  onShadesKeyChanged: readShades()
+
+  function readShades() {
+    if (isVideo(currentBackground)) shades = null
+    if (!shadesKey || shadesProc.running) return
+    shadesProc.key = shadesKey
+    shadesProc.command = ["timeout", "5s", "magick", "-define", "jpeg:size=64x64", currentBackground + "[0]",
+      "-auto-orient", "-strip", "-colorspace", "LinearGray", "-resize", "32x32", "-depth", "16", "-compress", "none", "pgm:-"]
+    shadesProc.running = true
+  }
+
+  Process {
+    id: shadesProc
+    property string key: ""
+    stdout: StdioCollector { id: shadesOut }
+    onExited: function(exitCode) {
+      var values = String(shadesOut.text || "").trim().split(/\s+/)
+      root.shades = exitCode !== 0 || values[0] !== "P2" ? null : {
+        columns: Number(values[1]), rows: Number(values[2]),
+        light: values.slice(4).map(function(value) { return value / 65535 })
+      }
+      if (root.shadesKey !== key) root.readShades()
+    }
+  }
+
   Process {
     id: sizeProbe
     property string path: ""
@@ -386,6 +424,13 @@ Item {
       var known = Object.assign({}, root.nativeSizes)
       // An unreadable header records 0x0, which decodes at screen size.
       var probedSig = exitCode === 0 ? signature : ""
+      // A switch advances displayedVersion when it hands over the base. Only
+      // a late or idle probe may invalidate pixels already on screen.
+      var previous = known[path]?.signature
+      if (probedSig && previous && previous !== probedSig && path === root.displayedBackground
+          && (!root.incomingBackground || root.finishingTransition)) {
+        root.displayedVersion += 1
+      }
       known[path] = {
         width: width > 0 ? width : 0,
         height: height > 0 ? height : 0,
@@ -540,6 +585,17 @@ Item {
       FrameAnimation {
         running: base.ready && panel.readyFrames < 2
         onTriggered: panel.readyFrames += 1
+      }
+
+      // Frames this window has drawn with the wallpaper loaded. Two, as one
+      // without it can still be in flight.
+      property int drawnFrames: 0
+      Connections {
+        target: base.ready && panel.drawnFrames < 2 ? base.Window.window : null
+        function onFrameSwapped() {
+          panel.drawnFrames += 1
+          base.Window.window.update()
+        }
       }
 
       // Decode the wallpaper at the size this screen can show, not the size
@@ -908,6 +964,7 @@ Item {
     }
   }
 
+  // What lies on every wallpaper, still or video.
   // Inline components do not see this file's ids, so each one is handed the service.
   component DesktopClicks: MouseArea {
     required property var service
@@ -917,6 +974,14 @@ Item {
       if (mouse.button === Qt.RightButton) service.openThemeSwitcher()
       else service.openSelector()
       mouse.accepted = true
+    }
+
+    // The bar's color, carried around the desktop by a theme's [bar] frame.
+    Rectangle {
+      anchors.fill: parent
+      visible: border.width > 0
+      color: "transparent"
+      border { width: Style.bar.frame; color: Commons.Color.bar.background }
     }
   }
 }

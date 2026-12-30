@@ -84,7 +84,7 @@ exit_session() {
 
   local cover_shown=0 cover_pid="" cover_ms="" osd_pid=""
   if [[ $action != "logout" ]]; then
-    omarchy-state clear re*-required
+    omarchy-state clear "re*-required"
     cover_ms=$(omarchy-shell shell showShutdownCover 2>/dev/null || true)
     if [[ $cover_ms =~ ^[0-9]+$ ]]; then
       cover_shown=1

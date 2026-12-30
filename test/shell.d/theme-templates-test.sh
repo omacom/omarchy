@@ -212,6 +212,10 @@ icons icons-set Original
 [[ $(<"$apps/omacut.svg") == "mine" ]] || fail "the Original icon set leaves an icon the user put there"
 ! icons icons-set "No Such Set" >/dev/null 2>&1 || fail "an icon set that isn't there is refused"
 ! icons icons-set "../themes" >/dev/null 2>&1 || fail "an icon set name can't climb out of the sets dir"
+for extra in extra --help; do
+  ! icons icons-set Papercraft "$extra" >"$test_tmp/out" 2>"$test_tmp/err" || fail "omarchy-icons-set refuses a surplus argument ($extra)"
+  [[ ! -s $test_tmp/out && $(<"$test_tmp/err") == "Usage: omarchy-icons-set <icon-set-name>" ]] || fail "omarchy-icons-set prints usage to stderr on a surplus argument ($extra)" "$(cat "$test_tmp/err")"
+done
 [[ $(icons icons-current --id) == "original" ]] || fail "a refused icon set leaves the current one in use"
 pass "the Original icon set shows every app's own icon"
 

@@ -108,6 +108,15 @@ cat >"$fontconfig_file" <<XML
 </fontconfig>
 XML
 
+# A font picked while the theme brings one for terminals takes its place. The
+# theme's titlebars keep theirs.
+theme_fonts=~/.local/state/omarchy/current/theme/unpacked/fontconfig.conf
+if grep -q 'prgname"><string>Hyprland<' "$theme_fonts" 2>/dev/null; then
+  sed -i '/name="prgname"/{/prgname"><string>Hyprland</!d}' "$theme_fonts"
+else
+  rm -f ~/.local/state/omarchy/current/theme/unpacked/fontconfig.conf
+fi
+
 if ! $headless; then
   omarchy-restart-shell
 
