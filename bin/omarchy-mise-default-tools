@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=List Omarchy's default mise tools, or opt this user out of or back into them
-# omarchy:args=<list|declares <tool>|disable|enable>
+# omarchy:args=<list|declares <tool>|disable|enable|opted-out>
 # omarchy:hidden=true
 
 set -euo pipefail
@@ -42,6 +42,9 @@ list)
 declares)
   [[ -n ${2:-} ]] && ! opted_out && list_tools | grep -qxF "$2"
   ;;
+opted-out)
+  opted_out
+  ;;
 disable)
   if ! opted_out; then
     # miserc.toml is flat, so a second ignored_config_paths key would be a
@@ -76,7 +79,7 @@ enable)
   mise reshim
   ;;
 *)
-  echo "Usage: omarchy-mise-default-tools <list|declares <tool>|disable|enable>" >&2
+  echo "Usage: omarchy-mise-default-tools <list|declares <tool>|disable|enable|opted-out>" >&2
   exit 1
   ;;
 esac

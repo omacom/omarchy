@@ -79,20 +79,25 @@ mapfile -t dropped <"$pkg_log"
 pass "Remove Preinstalls leaves the user's mise settings alone"
 
 rm "$miserc"
+! "$ROOT/bin/omarchy-mise-default-tools" opted-out || fail "a fresh miserc is not opted out"
 "$ROOT/bin/omarchy-mise-default-tools" disable >/dev/null
 "$ROOT/bin/omarchy-mise-default-tools" disable >/dev/null
 [[ $(<"$miserc") == "$ignore_line" ]] || fail "opting out twice adds the line once" "$(<"$miserc")"
+"$ROOT/bin/omarchy-mise-default-tools" opted-out || fail "opted-out reports true after disable"
 "$ROOT/bin/omarchy-mise-default-tools" enable >/dev/null
 [[ ! -e $miserc ]] || fail "opting back in removes a miserc that held only the opt-out"
+! "$ROOT/bin/omarchy-mise-default-tools" opted-out || fail "opted-out reports false after enable"
 pass "opting out is idempotent and reversible"
 
 # A list the user wrote is theirs to edit. Once it names the file, both
 # directions agree that the user has opted out.
 printf 'ignored_config_paths = ["~/old"]\n' >"$miserc"
+! "$ROOT/bin/omarchy-mise-default-tools" opted-out || fail "an unrelated ignored_config_paths entry does not count as opted out"
 "$ROOT/bin/omarchy-mise-default-tools" disable >/dev/null 2>&1 && status=0 || status=$?
 ((status == 1)) || fail "opting out refuses to add a second ignored_config_paths" "exit status was $status"
 [[ $(<"$miserc") == 'ignored_config_paths = ["~/old"]' ]] || fail "opting out leaves the user's list alone"
 printf 'ignored_config_paths = ["~/old", "%s"]\n' "$mise_config" >"$miserc"
+"$ROOT/bin/omarchy-mise-default-tools" opted-out || fail "opted-out recognizes the file in a user's own list"
 "$ROOT/bin/omarchy-mise-default-tools" disable >/dev/null || fail "opting out accepts the file in the user's own list"
 "$ROOT/bin/omarchy-mise-default-tools" enable >/dev/null 2>&1 && status=0 || status=$?
 ((status == 1)) || fail "opting back in reports a list it cannot edit" "exit status was $status"
@@ -100,6 +105,7 @@ rm "$miserc"
 pass "an existing ignored_config_paths is left to the user"
 
 printf '# %s\n' "$ignore_line" >"$miserc"
+! "$ROOT/bin/omarchy-mise-default-tools" opted-out || fail "a commented-out opt-out does not report opted out"
 "$ROOT/bin/omarchy-mise-default-tools" disable >/dev/null
 grep -qxF "$ignore_line" "$miserc" || fail "opting out is not skipped by a commented-out opt-out"
 "$ROOT/bin/omarchy-mise-default-tools" enable >/dev/null || fail "opting back in succeeds past a commented-out opt-out"
