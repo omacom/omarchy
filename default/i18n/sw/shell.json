@@ -896,15 +896,6 @@
   },
   "vm.warming": "Inapasha joto…",
   "voice.confirmDirectory": "Katika %1",
-  "voice.error": "Hitilafu ya Sauti",
-  "voice.idle": "Imetulia",
-  "voice.listening": "Inasikiliza",
-  "voice.speaking": "Inazungumza",
-  "voice.tasks": {
-    "one": "Kazi moja",
-    "other": "Kazi %1"
-  },
-  "voice.thinking": "Inafikiria",
   "weather.feels": "KAMA",
   "weather.fetching": "Inachukua utabiri…",
   "weather.humid": "UNYEVU",

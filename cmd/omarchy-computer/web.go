@@ -66,6 +66,7 @@ var (
 	mention   = rx.New(`(?:^|\s)@\w`)
 	wordsIn   = rx.New(`\w+`)
 	digits    = rx.New(`\d+`)
+	quotes    = rx.New(inQuotes)
 	marks     = rx.New(`[\d\W]`)
 	compares  = rx.New(`(?i)^(?:add to )?compare$`)
 	// A page that stands in the way to say that agents are not welcome, not one that writes about them.
@@ -145,6 +146,7 @@ type webPilot struct {
 	alerts    []string // what the page said in dialogs with one answer to them, not told yet
 	said      []string // the page's lines when last looked at
 	url       string
+	site      string         // the first it went to, where it started on none
 	unwelcome string         // the site that said so
 	fetched   bool           // whether the site's mail was looked for
 	mailed    string         // the address a mail's link led to, which may hold its token
@@ -163,23 +165,25 @@ type webPilot struct {
 	outcomes  map[string][]string // what the page said after each step that was done, by what the step was, whatever its number was
 	asked     bool                // whether it has been told so when it gave up
 	drags     bool                // whether the page has things to drag
-	dragged   string              // the drag just done: done again, two that changed places would change back
-	lies      string              // and what came of it
-	perhaps   bool                // whether it only listens for a press anywhere, as some that drag do
-	partial   bool                // whether the listing left some out
-	unlisted  []control           // controls that came since
+	wentBack  bool
+	dragged   string    // the drag just done: done again, two that changed places would change back
+	lies      string    // and what came of it
+	perhaps   bool      // whether it only listens for a press anywhere, as some that drag do
+	partial   bool      // whether the listing left some out
+	unlisted  []control // controls that came since
 }
 
-func workWeb(goal, start, address, name string, most int) (*outcome, error) {
+func workWeb(goal, start, address, name string, most int, person *talk) (*outcome, error) {
 	m, err := findModel(address, name)
 	if err != nil {
 		return nil, err
 	}
 	w := newWebPilot(m, goal, most)
+	w.person = person
 	if err := w.begin(start); err != nil {
 		return nil, err
 	}
-	return w.run()
+	return w.converse()
 }
 
 func newWebPilot(m *model, goal string, most int) *webPilot {
@@ -387,7 +391,11 @@ func (w *webPilot) look(title string, page *view) string {
 		for _, c := range w.entries.by {
 			before[[2]string{c.Role, c.Name}] = true
 		}
-		w.url, w.said = url, nil
+		if w.url, w.said = url, nil; w.place == anywhere && (w.site == "" || w.site == parsed(url).Host) {
+			w.site = parsed(url).Host
+		} else if parsed(url).Host != w.place {
+			w.known, w.place = nil, "" // what was done there is not for another site, nor the other way round
+		}
 	}
 	w.entries = entries{by: map[int]*control{}}
 	w.partial = page.Truncated
@@ -456,6 +464,8 @@ func (w *webPilot) look(title string, page *view) string {
 	return strings.Join(lines, "\n")
 }
 
+func (w *webPilot) now() string { return w.look("page", nil) }
+
 func (w *webPilot) instead(s *step) *step {
 	// A small model takes a page that says to look in the mail for the end.
 	if w.fetched || stopsShort.Found(w.goal) || !mailExpected(parsed(w.url).Hostname()) {
@@ -490,6 +500,7 @@ func (w *webPilot) anotherWay() string {
 func (w *webPilot) begin(start string) error {
 	listing := ""
 	if start != "" {
+		w.command("dialog", "dismiss") // one that an earlier task left holds up the page, and mostly there is none
 		r, err := w.act("open", start)
 		if err != nil {
 			return err
@@ -530,7 +541,7 @@ func (w *webPilot) begin(start string) error {
 			listing = shopFirst
 		}
 	}
-	w.messages = []said{{"system", prompt}, {"user", "goal: " + w.goal + person + "\n\n" + listing}}
+	w.messages = []said{{Role: "system", Content: prompt}, {Role: "user", Content: "goal: " + w.goal + person + "\n\n" + listing + w.recall(cmp.Or(parsed(w.url).Host, anywhere))}}
 	return nil
 }
 
@@ -747,7 +758,7 @@ func (w *webPilot) tryStep(s *step) (string, certainty, error) {
 	if s.err != "" {
 		return no(fail("%s", s.err))
 	}
-	if w.reads++; s.verb != "read" {
+	if w.reads++; s.verb != "read" || w.links(s.said()) != nil {
 		w.reads, w.onto = 0, false
 	}
 	if w.reads > 1 && (w.onto || !w.changed()) {
@@ -770,6 +781,9 @@ func (w *webPilot) tryStep(s *step) (string, certainty, error) {
 	}
 	switch s.verb {
 	case "read":
+		if links := w.links(s.said()); links != nil {
+			return w.beside(links)
+		}
 		r, err := w.act("read", "--limit", "8000")
 		if err != nil {
 			return no(err)
@@ -789,7 +803,12 @@ func (w *webPilot) tryStep(s *step) (string, certainty, error) {
 			r, err = w.act("tab", strconv.Itoa(from))
 			return onPage("back in the first tab, on page", r, err)
 		}
-		return onPage("now on page", r, err)
+		told, went, err := onPage("now on page", r, err)
+		if err == nil && !w.wentBack { // said only here, since small models do worse at everything else with it among the steps
+			w.wentBack = true
+			told += "\n\nTo compare several pages, write read N N N with the numbers of their links: it shows the text of them all at once"
+		}
+		return told, went, err
 	case "open":
 		address := strings.TrimSpace(s.said())
 		if strings.HasPrefix(fold(address), "file:") && !strings.Contains(w.goal, address) {
@@ -839,6 +858,43 @@ func (w *webPilot) tryStep(s *step) (string, certainty, error) {
 		return onPage("its checkout opened, now on page", r, nil)
 	}
 	return w.control(s)
+}
+
+// links are those that a read names, by number or else by name.
+func (w *webPilot) links(said string) (all []step) {
+	for _, m := range digits.All(quotes.Replace(said, " ")) {
+		n, _ := number(m.Groups[0])
+		all = append(all, step{verb: "read", n: &n})
+	}
+	for _, m := range quotes.All(said) {
+		if name, err := unquoted(m.Groups[0]); err == nil && (len(all) == 0 || all[0].n == nil) {
+			all = append(all, step{verb: "read", name: &name})
+		}
+	}
+	return all
+}
+
+// beside reads the pages that links lead to, all at once and without leaving this one.
+func (w *webPilot) beside(links []step) (string, certainty, error) {
+	args := []string{"--limit", "12000", "--"}
+	for _, s := range links {
+		c, err := w.find(&s)
+		if err != nil {
+			return "", look, err
+		}
+		if !strings.HasPrefix(c.To, "http") || commitment.Bare(c.Name) || commitment.Consequence(c.Name, nil) != "" {
+			return "", look, fail("%d %s is not a link to a page to read: press it instead", c.N, quoted(c.Name))
+		}
+		if !slices.Contains(args, c.To) {
+			args = append(args, c.To)
+		}
+	}
+	r, err := w.act("read", args...)
+	if err != nil {
+		return "", look, err
+	}
+	w.model.weighs = len(args) > 4
+	return deref(r.Text) + "\n\nyou are still on the page you were on", look, nil
 }
 
 // furtherOn is what a page that was read to its end has beyond that.

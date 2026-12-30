@@ -443,8 +443,10 @@ Item {
       textFormat: Text.PlainText
       anchors.top: inputField.bottom
       anchors.topMargin: 18
-      anchors.horizontalCenter: inputField.horizontalCenter
+      x: Util.clamp(Math.round(inputField.x + (inputField.width - width) / 2), Style.gapsOut, root.width - width - Style.gapsOut)
       visible: root.fingerprintConfigured && root.fingerprintUnavailable
+      width: Math.min(implicitWidth, root.width - Style.gapsOut * 2)
+      wrapMode: Text.Wrap
       text: Commons.I18n.t("lock.fingerprintUnavailable")
       color: Commons.Color.lock.textError
       font.family: Style.font.family

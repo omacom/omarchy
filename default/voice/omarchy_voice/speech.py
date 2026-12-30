@@ -12,7 +12,7 @@ import re
 import threading
 from typing import Callable, Iterator
 
-SPEECH_DIR = Path("/usr/share/omarchy-omi-voice")
+SPEECH_DIR = Path("/usr/share/omarchy-voice")
 SAMPLE_RATE = 24000
 
 _HEARD = ctypes.CFUNCTYPE(c_bool, POINTER(c_float), c_size_t, c_void_p)

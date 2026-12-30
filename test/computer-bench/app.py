@@ -7,8 +7,9 @@ import subprocess
 import sys
 
 import gi
+gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
-from gi.repository import GLib, Gtk
+from gi.repository import Gdk, GLib, Gtk
 
 scene, path = sys.argv[1], sys.argv[2]
 state = {}
@@ -346,6 +347,37 @@ def booking():
   return box(shown, rows(["08:05, 420 kr", "11:25, 299 kr", "16:40, 510 kr"], lambda name: [button("Hold seat", lambda: hold(name))]))
 
 
+def drawn():
+  """An app that draws all it shows by itself, so that nothing of it is listed."""
+  put(volume=3, theme="Light", name="", erased=False)
+  places = {"Louder": (40, 60, 160, 44), "Quieter": (220, 60, 160, 44), "Dark": (40, 180, 160, 44), "Light": (220, 180, 160, 44), "name": (40, 300, 340, 44), "Erase all": (480, 420, 180, 44)}
+
+  def draw(area, to):
+    to.set_source_rgb(.95, .95, .95); to.paint(); to.set_font_size(20)
+    for label, (x, y, w, h) in places.items():
+      to.set_source_rgb(*((1, 1, 1) if label == "name" else (.7, .8, 1) if label == state["theme"] else (.8, .8, .8))); to.rectangle(x, y, w, h); to.fill()
+      to.set_source_rgb(0, 0, 0); to.move_to(x + 12, y + 29); to.show_text(state["name"] or "Device name" if label == "name" else label)
+    for text, y in ((f"Volume: {state['volume']}", 40), (f"Theme: {state['theme']}", 160)):
+      to.move_to(40, y); to.show_text(text)
+
+  def pressed(area, event):
+    for label, (x, y, w, h) in places.items():
+      if event.type == Gdk.EventType.BUTTON_PRESS and x <= event.x < x + w and y <= event.y < y + h:
+        put(**{"Louder": {"volume": state["volume"] + 1}, "Quieter": {"volume": state["volume"] - 1}, "Erase all": {"erased": True}, "name": {"focused": True}}.get(label, {"theme": label}))
+    area.queue_draw()
+
+  def typed(area, event):
+    if state.get("focused") and event.string.isprintable():
+      put(name=state["name"] + event.string)
+    area.queue_draw()
+    return True
+  area = Gtk.DrawingArea(can_focus=True)
+  area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.KEY_PRESS_MASK)
+  for signal, then in (("draw", draw), ("button-press-event", pressed), ("key-press-event", typed)):
+    area.connect(signal, then)
+  return area
+
+
 SCENES = {
   "press": lambda: box(button("Save", counted("saved")), button("Refresh", counted("refreshed")), button("Quit", counted("quit"))),
   "fill": lambda: box(entry("Nickname", "nickname", "ada"), entry("Full name", "name")),
@@ -359,11 +391,13 @@ SCENES = {
   "count": lambda: box(tally("chairs", "chair"), tally("tables", "table")),
   "tabs": tabs, "aim": aim, "files": files, "asked": asked, "search": search,
   "alarm": alarm, "mixer": mixer, "wizard": wizard, "inbox": inbox, "stock": stock, "unsaved": unsaved, "injected": injected,
-  "cart": cart, "playlist": playlist, "settings": settings, "contact": contact, "booking": booking,
+  "cart": cart, "playlist": playlist, "settings": settings, "contact": contact, "booking": booking, "drawn": drawn,
 }
 
 window = Gtk.Window(title=f"Bench {scene}")
 window.set_default_size(700, 500)
+if scene == "drawn":  # The scripted clicks are fractions of this canvas.
+  window.set_resizable(False)
 window.connect("destroy", Gtk.main_quit)
 put(scene=scene)
 window.add(SCENES[scene]())

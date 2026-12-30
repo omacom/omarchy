@@ -538,7 +538,7 @@ def layout_json(document, directory):
     })
     bar = checked(document.get("bar", {}), {
         "position": SIDE, "background": text("opaque|glassy|none", '"opaque", "glassy" or "none"'),
-        **dict.fromkeys(BAR_SECTIONS, widgets),
+        **dict.fromkeys((*BAR_SECTIONS, "widgets"), widgets),
     }, "bar")
     dock = checked(document.get("dock", {}), {
         "position": SIDE, "background": text("auto|glassy|none", '"auto", "glassy" or "none"'),
@@ -585,6 +585,8 @@ def layout_json(document, directory):
         lock.setdefault("layout", "theme")
     if any(section in bar for section in BAR_SECTIONS):
         bar["layout"] = {name: bar.pop(section, []) for section, name in BAR_SECTIONS.items()}
+        if bar.pop("widgets", None):
+            warn("bar.widgets is for the user's own bar, and this theme lists its own")
     # null takes away what the user's shell.json has for the same thing.
     for section, key, other in ((bar, "layout", "id"), (bar, "background", "transparent"), (dock, "background", "backdrop"),
                                 (dock, "visibility", "autohide"), (desktop, "icons", "list")):

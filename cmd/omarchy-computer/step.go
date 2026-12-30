@@ -23,6 +23,7 @@ type step struct {
 	how             string
 	place           *step
 	offer, quantity string
+	at              [2]int // of a click in a picture
 }
 
 func (s *step) said() string { return deref(s.text) }
@@ -94,7 +95,9 @@ func readStep(line string) (*step, error) {
 	}
 	verb, rest := strings.ToLower(match[1]), strings.TrimSpace(match[2])
 	switch verb {
-	case "done", "ask", "key", "window", "read":
+	case "read": // or the links to read, by number and name
+		return &step{verb: verb, text: &rest}, nil
+	case "done", "ask", "key", "window":
 		if (verb == "done" || verb == "ask") && !allQuoted.Found(rest) {
 			return &step{verb: verb, text: &rest}, nil // a sentence that begins with a name in quotes
 		}

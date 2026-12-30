@@ -6,7 +6,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 run_node_test <<'JS'
 const strict = require('assert/strict')
-const { lay, split } = requireFromRoot('shell/services/ThemeLayout.js')
+const { lay, split, styled } = requireFromRoot('shell/services/ThemeLayout.js')
 const copy = value => JSON.parse(JSON.stringify(value))
 
 const own = {
@@ -53,6 +53,15 @@ strict.deepEqual(lay(own, light, edits).bar, own.bar)
 strict.deepEqual(split(lay(own, light, edits), own, light, edits), { own, edits: { ...edits, dock: {} } })
 const same = { bar: { position: 'left' } }
 strict.deepEqual(split(lay(own, same, edits), own, same, edits).edits, edits, 'nor is one its other mode agrees with dropped')
+
+// A theme can style widgets where the user has them, on a bar that is saved without it.
+const styling = { bar: { widgets: [{ id: 'omarchy.clock', format: 'h:mm AP' }, { id: 'omarchy.menu', label: 'x' }] } }
+const plainBar = lay(own, styling)
+strict.deepEqual(split(plainBar, own, styling), { own, edits: { bar: {} } })
+strict.deepEqual(styled(plainBar.bar).layout, {
+  ...own.bar.layout, left: [{ id: 'omarchy.menu', label: 'x' }, { id: 'acme.vpn' }], center: [{ id: 'omarchy.clock', format: 'h:mm AP', weekStartDay: 1 }],
+})
+strict.deepEqual(plainBar.bar.layout, own.bar.layout, 'what is saved has no styles')
 
 // A lock screen of the user's own, under a theme's, under a change made to that.
 const locked = { ...own, lock: { layout: 'clock', blur: false } }
