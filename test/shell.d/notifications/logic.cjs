@@ -1908,6 +1908,84 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   v.drainCallLater()
   eq([v.toasts.count, v.toasts.rows.filter(r => r.app === 'Runner').length, v.toasts.rows.find(r => r.app === 'Runner').summary],
      [100, 1, 'Step 2'])
+
+  // 6. Quiet (DND or fullscreen) parked notifications for a visible tagged slot:
+  // superseding a parked sender removes and expires it cleanly, prevents late
+  // property updates from clobbering newer live cards, and preserves same-object updates.
+  for (const mode of ['dnd', 'fullscreen']) {
+    const q = newCapacityScope()
+    const setQuiet = on => {
+      if (mode === 'dnd') q.doNotDisturb = on
+      else q.fullscreenOn = () => on
+    }
+    const makeTagged = (id, summary, body, withDefault = true) => {
+      const n = Object.assign(q.fakeNotification(id, summary), {
+        appName: 'BuildWatch', body, hints: { 'x-canonical-private-synchronous': 'status' },
+      })
+      if (withDefault) n.actions = [{ identifier: 'default', invoke: () => n.dismiss() }]
+      return n
+    }
+
+    const a = makeTagged(50, 'Status A', 'Visible before quiet', false)
+    q.admit(a)
+    const key = q.toasts.get(0).key
+
+    setQuiet(true)
+    const b = makeTagged(51, 'Status B', 'Muted first')
+    q.admit(b)
+    assert.equal(q.parked[key], b, mode + ': muted tagged update with default action parks on the slot')
+    eq([b.expiries, b.tracked, q.toasts.get(0).summary], [0, true, 'Status A'])
+
+    // A second muted tagged update supersedes B and must expire B rather than leak it.
+    const c = makeTagged(52, 'Status C', 'Muted second')
+    q.admit(c)
+    assert.equal(q.parked[key], c, mode + ': newer muted update replaces parked sender')
+    eq([b.expiries, b.tracked, c.expiries, c.tracked], [1, false, 0, true])
+
+    // An unmuted update clears and expires parked C; a later property change on C must not replace D.
+    setQuiet(false)
+    const d = makeTagged(53, 'Status D', 'Unmuted replacement', false)
+    q.admit(d)
+    assert.equal(q.parked[key], undefined, mode + ': unmuted replacement clears parked sender')
+    assert.equal(q.refs[key], d, mode + ': unmuted replacement owns refs[key]')
+    eq([c.expiries, c.tracked, d.tracked, q.toasts.count, q.toasts.get(0).key, q.toasts.get(0).summary],
+       [1, false, true, 1, key, 'Status D'])
+
+    c.replace({ summary: 'Late C', body: 'Stale update from superseded parked sender' })
+    q.drainCallLater()
+    eq([q.toasts.count, q.toasts.get(0).summary, q.refs[key], d.tracked], [1, 'Status D', d, true])
+
+    // A muted non-parkable replacement also clears and expires any prior parked sender.
+    setQuiet(true)
+    const e = makeTagged(54, 'Status E', 'Parked again')
+    q.admit(e)
+    assert.equal(q.parked[key], e)
+    const f = makeTagged(55, 'Status F', 'Muted without default action', false)
+    q.admit(f)
+    assert.equal(q.parked[key], undefined, mode + ': non-parkable muted update clears stale parked sender')
+    eq([e.expiries, f.expiries], [1, 1])
+
+    // Same-object replacement preserves the parked sender instead of expiring it.
+    const g = makeTagged(56, 'Status G', 'Parked for self-update')
+    q.admit(g)
+    assert.equal(q.parked[key], g)
+    setQuiet(false)
+    g.replace({ summary: 'Status G updated', body: 'Same object via signal' })
+    q.drainCallLater()
+    eq([g.expiries, g.tracked, q.parked[key], q.refs[key], q.toasts.get(0).summary],
+       [0, true, undefined, g, 'Status G updated'])
+
+    // Direct handleNotification with the same parked object also preserves it without expiring.
+    setQuiet(true)
+    const h = makeTagged(57, 'Status H', 'Parked for direct reuse')
+    q.admit(h)
+    assert.equal(q.parked[key], h)
+    setQuiet(false)
+    h.summary = 'Status H direct'
+    q.admit(h)
+    eq([h.expiries, h.tracked, q.parked[key], q.refs[key], q.toasts.get(0).summary],
+       [0, true, undefined, h, 'Status H direct'])
+  }
 }
 
 console.log('notification logic: passed')

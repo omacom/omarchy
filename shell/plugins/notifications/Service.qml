@@ -718,11 +718,16 @@ Item {
     row.duration = durationFor(row)
 
     var previous = refs[key]
+    var previousParked = parked[key]
+    if (previousParked) delete parked[key]
     refs[key] = notification
     refsRevision += 1
-    if (previous !== notification) watchNotification(notification, key)
+    if (previous !== notification && previousParked !== notification) watchNotification(notification, key)
     if (previous && previous !== notification) {
       try { previous.tracked = false } catch (e) {}
+    }
+    if (previousParked && previousParked !== notification && previousParked !== previous) {
+      try { previousParked.expire() } catch (e) {}
     }
 
     deliver(key, row)
