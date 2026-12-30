@@ -246,7 +246,7 @@ Type=simple
 WorkingDirectory=$unit_work_dir
 UnsetEnvironment=CLAUDE_CONFIG_DIR ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_AUTH_TOKEN
 EnvironmentFile=-%E/omarchy/agent-service.env
-ExecStart="$unit_bin" remote-control --name %H --spawn=same-dir --no-create-session-in-dir
+ExecStart="$unit_bin" remote-control --name %H --spawn=same-dir
 Restart=always
 RestartSec=10
 
