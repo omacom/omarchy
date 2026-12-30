@@ -3,10 +3,20 @@
 # omarchy:summary=Copy a shipped user config from $OMARCHY_PATH/config into ~/.config (backs up your version).
 # omarchy:args=<config-path>
 
+for arg in "$@"; do
+  [[ $arg == "--" ]] && break
+  [[ $arg == "-h" || $arg == "--help" ]] && exec omarchy refresh config --help
+done
+
+if (( $# > 1 )); then
+  echo "Usage: omarchy refresh config <config-path>" >&2
+  exit 2
+fi
+
 config_file=${1:-}
 
 if [[ -z $config_file ]]; then
-  cat <<USAGE
+  cat <<USAGE >&2
   Usage: $0 [config_file]
 
   Must provide a file path relative to .config to be refreshed.
@@ -14,6 +24,11 @@ if [[ -z $config_file ]]; then
 
     $0 hypr/hyprland.lua
 USAGE
+  exit 1
+fi
+
+if [[ $config_file == /* || $config_file == ".." || $config_file == ../* || $config_file == */../* || $config_file == */.. ]]; then
+  echo "Invalid config path: $config_file" >&2
   exit 1
 fi
 
