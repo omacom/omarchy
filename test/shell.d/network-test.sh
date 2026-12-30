@@ -1182,7 +1182,7 @@ if [[ $1 == "-j" && $2 == "route" ]]; then
 elif [[ $1 == "-6" ]]; then
   printf '[]\n'
 elif [[ $1 == "-j" && $2 == "addr" ]]; then
-  printf '[{"addr_info":[{"family":"inet","prefixlen":24}]}]\n'
+  printf '[{"addr_info":[{"family":"inet","local":"192.0.2.1","prefixlen":24},{"family":"inet","local":"10.0.0.2","prefixlen":16}]}]\n'
 else
   printf '1.1.1.1 via 10.0.0.1 dev wlan0 src 10.0.0.2\n'
 fi
@@ -1224,3 +1224,6 @@ grep -qx $'ssid\t'"$tricky_ssid" <<<"$out" &&
   grep -qx $'bitrate\t866.7 MBit/s' <<<"$out" ||
   fail "omarchy-network-status --verbose keeps iw field labels inside the SSID" "$out"
 pass "omarchy-network-status --verbose keeps iw field labels inside the SSID"
+
+grep -qx $'prefix\t16' <<<"$out" || fail "prefix must belong to the route source address" "$out"
+pass "omarchy-network-status uses the prefix of the selected source address"
