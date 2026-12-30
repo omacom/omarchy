@@ -335,3 +335,70 @@ keeps_sddm "$login_calls" || fail "Omarchy 4 upgrade keeps SDDM when greetd's co
 login_calls=$(exercise_login no 0)
 keeps_sddm "$login_calls" || fail "Omarchy 4 upgrade keeps SDDM on a channel without greetd" "$login_calls"
 pass "Omarchy 4 upgrade switches to greetd only once its configuration is written"
+
+# Choosing Ghostty or Alacritty through omarchy-default-terminal writes the
+# exact template 3.x shipped, so retiring those hashes would revert the user's
+# terminal to Quattro's foot default.
+user_transition_script=$(awk '
+  $0 == "    bash <<'\''USER_SETUP'\''" { inside = 1; next }
+  inside && $0 == "USER_SETUP" { exit }
+  inside { print }
+' "$upgrade_to_quattro")
+[[ -n $user_transition_script ]] || fail "upgrade has a USER_SETUP transition block"
+user_transition_script=${user_transition_script/root=\/usr\/share\/omarchy/root=\"$ROOT\"}
+
+(
+  term_tmp=$(mktemp -d)
+  trap 'rm -rf "$term_tmp"' EXIT
+  term_stubs="$term_tmp/bin"
+  mkdir -p "$term_stubs"
+  for stub in xdg-user-dirs-update update-desktop-database xdg-settings xdg-mime ghostty alacritty; do
+    printf '#!/bin/bash\nexit 0\n' >"$term_stubs/$stub"
+    chmod +x "$term_stubs/$stub"
+  done
+
+  run_user_transition_in() {
+    local home="$1"
+    HOME="$home" \
+      TARGET_HOME="$home" \
+      XDG_CONFIG_HOME="$home/.config" \
+      XDG_DATA_HOME="$home/.local/share" \
+      XDG_STATE_HOME="$home/.local/state" \
+      BACKUP_SUFFIX="test" \
+      OMARCHY_UPGRADE_YES=1 \
+      OMARCHY_USER_NAME="" \
+      OMARCHY_USER_EMAIL="" \
+      PATH="$term_stubs:$PATH" \
+      bash -euo pipefail <<<"$user_transition_script"
+  }
+
+  for pair in "ghostty:com.mitchellh.ghostty.desktop" "alacritty:Alacritty.desktop"; do
+    terminal=${pair%%:*}
+    desktop_id=${pair#*:}
+    term_home="$term_tmp/$terminal"
+    mkdir -p "$term_home/.config"
+    cat >"$term_home/.config/xdg-terminals.list" <<EOF
+# Terminal emulator preference order for xdg-terminal-exec
+# The first found and valid terminal will be used
+$desktop_id
+EOF
+    expected=$(<"$term_home/.config/xdg-terminals.list")
+
+    run_user_transition_in "$term_home"
+
+    [[ -f $term_home/.config/xdg-terminals.list ]] ||
+      fail "Omarchy 4 upgrade preserves $terminal xdg-terminals.list"
+    [[ $(<"$term_home/.config/xdg-terminals.list") == "$expected" ]] ||
+      fail "Omarchy 4 upgrade keeps $terminal xdg-terminals.list intact"
+    resolved=$(HOME="$term_home" XDG_CONFIG_HOME="$term_home/.config" PATH="$term_stubs:$PATH" "$ROOT/bin/omarchy-default-terminal")
+    [[ $resolved == "$terminal" ]] ||
+      fail "Omarchy 4 upgrade keeps $terminal as the resolved default terminal" "got: $resolved"
+  done
+
+  empty_term_home="$term_tmp/none"
+  mkdir -p "$empty_term_home/.config"
+  run_user_transition_in "$empty_term_home"
+  [[ ! -e $empty_term_home/.config/xdg-terminals.list ]] ||
+    fail "Omarchy 4 upgrade leaves xdg-terminals.list absent when unset so Quattro's system default applies"
+)
+pass "Omarchy 4 upgrade preserves Ghostty and Alacritty default terminals"
