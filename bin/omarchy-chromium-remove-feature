@@ -12,135 +12,87 @@ if [[ ! $feature =~ ^[A-Za-z0-9]+$ ]]; then
   exit 1
 fi
 
-remove_feature() {
-  local conf=$1 args target tmp
-  [[ -f $conf ]] || return 0
+exec python3 -I - "$feature" "${XDG_CONFIG_HOME:-$HOME/.config}" <<'PY'
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
 
-  # Chromium's launcher splits each line into arguments, so a switch can share a
-  # line with others or end in a comment. Look for switches with comments removed.
-  args=$(sed -E 's/(^|[[:space:]])#.*$//' "$conf")
-  if ! grep -E -- "(^|[[:space:]])--enable-features=([^[:space:]]*,)?$feature([,:<[:space:]]|\$)" <<<"$args" >/dev/null; then
-    return 0
-  fi
+feature, config = sys.argv[1:]
+switch = "--enable-features="
 
-  target=$(realpath -- "$conf") || return 1
-  if [[ ! -w $target ]]; then
-    echo "omarchy-chromium-remove-feature: cannot write $conf" >&2
-    return 1
-  fi
 
-  tmp=$(mktemp "$(dirname -- "$target")/.omarchy-chromium-flags.XXXXXX") || return 1
+def arguments(browser, line):
+    # Follow the packaged launchers. Only Chromium interprets quotes and escapes.
+    if browser == "chromium":
+        raw = subprocess.check_output(["xargs", "-r", "printf", r"%s\0"],
+                                      input=os.fsencode(line.replace("\r", "")))
+        return os.fsdecode(raw).split("\0")[:-1]
+    if browser.startswith("brave"):
+        return [line]
+    return re.findall(r"[^ \t]+", line)
 
-  if ! awk -v feature="$feature" '
-    function clean_list(raw,    n, i, items, out, item, name, sep) {
-      n = split(raw, items, ",")
-      out = ""
-      sep = ""
-      for (i = 1; i <= n; i++) {
-        item = items[i]
-        name = item
-        sub(/[:<].*$/, "", name)
-        if (name == feature) continue
-        out = out sep item
-        sep = ","
-      }
-      return out
-    }
 
-    {
-      line = $0
-      had_content = (line ~ /[^[:space:]]/)
-      orig_indent = ""
-      if (match(line, /^[[:space:]]+/)) {
-        orig_indent = substr(line, 1, RLENGTH)
-      }
+def rewrite(browser, text):
+    lines = []
+    seen_switch = False
+    for line in text.split("\n"):
+        if not line.strip() or line.lstrip().startswith("#"):
+            lines.append(line)
+            continue
 
-      if (match(line, /(^|[[:space:]])#/)) {
-        code = substr(line, 1, RSTART - 1)
-        if (substr(line, RSTART, 1) ~ /[[:space:]]/) {
-          comment_ws = substr(line, RSTART, 1)
-          comment = substr(line, RSTART + 1)
-        } else {
-          comment_ws = ""
-          comment = substr(line, RSTART)
-        }
-      } else {
-        code = line
-        comment_ws = ""
-        comment = ""
-      }
+        args = arguments(browser, line)
+        updated = []
+        for arg in args:
+            if not arg.startswith(switch):
+                updated.append(arg)
+                continue
+            items = arg[len(switch):].split(",")
+            kept = [item for item in items if re.split("[:<]", item.strip(), maxsplit=1)[0] != feature]
+            # Dropping a final override could turn earlier features back on.
+            if kept or seen_switch:
+                updated.append(switch + ",".join(kept))
+                seen_switch = True
 
-      changed_line = 0
-      out = ""
-      rest = code
-      while (match(rest, /(^|[[:space:]])--enable-features=[^[:space:]]*/)) {
-        prefix = substr(rest, 1, RSTART - 1)
-        matched = substr(rest, RSTART, RLENGTH)
-        rest = substr(rest, RSTART + RLENGTH)
+        if updated == args:
+            lines.append(line)
+        elif updated:
+            if browser == "chromium":
+                updated = [shlex.quote(arg) if not arg or re.search(r"""[\s"'\\]""", arg) else arg
+                           for arg in updated]
+                if updated[0].startswith("#"):
+                    updated[0] = shlex.quote(updated[0])
+            lines.append(" ".join(updated))
+    return "\n".join(lines)
 
-        lead = ""
-        if (match(matched, /^[[:space:]]+/)) {
-          lead = substr(matched, 1, RLENGTH)
-          matched = substr(matched, RLENGTH + 1)
-        }
 
-        raw_list = substr(matched, length("--enable-features=") + 1)
-        new_list = clean_list(raw_list)
-
-        if (new_list != raw_list) {
-          changed_line = 1
-          if (new_list != "") {
-            out = out prefix lead "--enable-features=" new_list
-          } else {
-            out = out prefix
-          }
-        } else {
-          out = out prefix lead matched
-        }
-      }
-      out = out rest
-
-      if (!changed_line) {
-        print line
-        next
-      }
-
-      sub(/^[[:space:]]+/, "", out)
-      sub(/[[:space:]]+$/, "", out)
-
-      if (comment != "") {
-        if (out != "") {
-          print orig_indent out comment_ws comment
-        } else {
-          print orig_indent comment
-        }
-      } else if (out != "") {
-        print orig_indent out
-      } else if (!had_content) {
-        print ""
-      }
-    }
-  ' "$target" >"$tmp"; then
-    rm -f -- "$tmp"
-    return 1
-  fi
-
-  if cmp -s -- "$target" "$tmp"; then
-    rm -f -- "$tmp"
-    return 0
-  fi
-
-  if ! chmod --reference="$target" -- "$tmp" || ! mv -f -- "$tmp" "$target"; then
-    rm -f -- "$tmp"
-    return 1
-  fi
-}
-
-# Each Chromium-based browser reads its own flags file, and one that can't be
-# written doesn't hold back the others. Under ||, set -e is off inside, so each
-# write returns its own failure.
-status=0
-for conf in ~/.config/{chromium,chrome,microsoft-edge-stable,brave,brave-origin}-flags.conf; do
-  remove_feature "$conf" || status=$?
-done
-exit "$status"
+status = 0
+for browser in ("chromium", "chrome", "microsoft-edge-stable", "brave", "brave-origin"):
+    path = Path(config) / f"{browser}-flags.conf"
+    if not path.is_file():
+        continue
+    try:
+        target = path.resolve(strict=True)
+        original = os.fsdecode(target.read_bytes())
+        updated = rewrite(browser, original)
+        if updated == original:
+            continue
+        mode = target.stat().st_mode & 0o777
+        if not mode & 0o222 or not os.access(target, os.W_OK):
+            raise PermissionError("read-only flags file")
+        with tempfile.NamedTemporaryFile(dir=target.parent, delete_on_close=False) as tmp:
+            tmp.write(os.fsencode(updated))
+            tmp.close()
+            os.chmod(tmp.name, mode)
+            os.replace(tmp.name, target)
+    except (PermissionError, subprocess.CalledProcessError) as error:
+        print(f"Skipping {path}: {error}", file=sys.stderr)
+        status = status or 3
+    except OSError as error:
+        print(f"Cannot update {path}: {error}", file=sys.stderr)
+        status = 1
+sys.exit(status)
+PY
