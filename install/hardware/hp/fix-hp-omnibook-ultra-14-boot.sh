@@ -3,6 +3,9 @@
 
 limine_config_dir=${OMARCHY_HP_OMNIBOOK_ULTRA_14_LIMINE_CONFIG_DIR:-/etc/limine-entry-tool.d}
 cmdline_dir=${OMARCHY_HP_OMNIBOOK_ULTRA_14_CMDLINE_DIR:-/etc/cmdline.d}
+proc_cmdline=${OMARCHY_HP_OMNIBOOK_ULTRA_14_PROC_CMDLINE:-/proc/cmdline}
+limine_functions=${OMARCHY_HP_OMNIBOOK_ULTRA_14_LIMINE_FUNCTIONS:-/usr/lib/limine/limine-common-functions}
+modules_dir=${OMARCHY_HP_OMNIBOOK_ULTRA_14_MODULES_DIR:-/usr/lib/modules}
 
 if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree hp,omnibook-ultra-kg0xxx; then
   # Preserve user customizations, masks, and explicit PSR opt-outs on rerun.
@@ -46,10 +49,15 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree hp,omnibook-ultra
   customized=0
   optout=0
   managed_enablements=()
-  existing=$(OMARCHY_BOOT_LIMINE_DROPINS=$limine_config_dir OMARCHY_BOOT_CMDLINE_DIR=$cmdline_dir \
-    omarchy-boot-cmdline get hp-omnibook-ultra-14-psr 2>/dev/null || true)
-  if [[ -n $existing && $existing != "msm.psr_enabled=1" ]]; then
-    customized=1
+
+  if ((!early_install && !inspect_failed)); then
+    if [[ -r $proc_cmdline ]]; then
+      if hp_psr_has_optout <"$proc_cmdline"; then
+        optout=1
+      fi
+    else
+      inspect_failed=1
+    fi
   fi
 
   for backend in "${backends[@]}"; do
@@ -61,14 +69,14 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree hp,omnibook-ultra
           inspect_failed=1
         else
           fallback=""
-          if [[ -r /usr/lib/limine/limine-common-functions ]]; then
-            if ! fallback=$(bash -c 'source "$1" && load_config >/dev/null && printf "%s\n" "${MKINITCPIO_FALLBACK:-}"' _ /usr/lib/limine/limine-common-functions 2>/dev/null); then
+          if [[ -r $limine_functions ]]; then
+            if ! fallback=$(bash -c 'source "$1" && load_config >/dev/null && printf "%s\n" "${MKINITCPIO_FALLBACK:-}"' _ "$limine_functions" 2>/dev/null); then
               inspect_failed=1
             fi
           fi
           entries=()
           shopt -s nullglob
-          for pkgbase in /usr/lib/modules/*/pkgbase; do
+          for pkgbase in "$modules_dir"/*/pkgbase; do
             [[ -f $pkgbase ]] || continue
             k=$(<"$pkgbase")
             [[ -n $k ]] || continue
@@ -126,14 +134,9 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree hp,omnibook-ultra
   done
 
   if ((optout)); then
-    if ((${#managed_enablements[@]} > 0)); then
-      for f in "${managed_enablements[@]}"; do
-        rm -f "$f"
-      done
-    elif [[ $existing == "msm.psr_enabled=1" && ! -L $limine_config_dir/hp-omnibook-ultra-14-psr.conf && ! -e $limine_config_dir/hp-omnibook-ultra-14-psr.conf && ! -L $cmdline_dir/hp-omnibook-ultra-14-psr.conf && ! -e $cmdline_dir/hp-omnibook-ultra-14-psr.conf ]]; then
-      OMARCHY_BOOT_LIMINE_DROPINS=$limine_config_dir OMARCHY_BOOT_CMDLINE_DIR=$cmdline_dir \
-        omarchy-boot-cmdline unset hp-omnibook-ultra-14-psr
-    fi
+    for f in "${managed_enablements[@]}"; do
+      rm -f "$f"
+    done
   elif ((!customized && !inspect_failed)); then
     # Enable Panel Self Refresh (msm.psr_enabled=1) on the Samsung 2880x1800
     # 120 Hz OLED panel (SDC 0x4215, DPCD 0x70 = 0x04, PSR2 + Early Transport)
