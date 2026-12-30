@@ -154,8 +154,13 @@ def patch(width: int, height: int, glyphs: list[bytes], table: list[list[int]]) 
             table[owner[glyph_of]].append(codepoint)
     # The kernel rejects console fonts with more than 512 glyphs, so the Braille
     # patterns cannot be appended as new slots. Reuse glyph slots that carry no
-    # codepoint instead, keeping the total count at the Terminus 512.
+    # codepoint; Terminus maps all 512, so fall back to its last slots, which
+    # hold rarely used symbols, and drop their old codepoints.
     unused = [index for index, codepoints in enumerate(table) if not codepoints]
+    if not unused:
+      unused = list(range(len(glyphs) - 64, len(glyphs)))
+      for index in unused:
+        table[index] = []
     for codepoint in range(0x2800, 0x2900):
         if codepoint in owner:
             continue

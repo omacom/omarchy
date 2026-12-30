@@ -10,7 +10,7 @@ set -euo pipefail
 if [[ -t 1 ]]; then
   tty_name=$(tty 2>/dev/null || true)
   if [[ $tty_name == /dev/tty[0-9]* ]]; then
-    font_script="${OMARCHY_PATH:-/usr/share/omarchy}/install/provisioning/console-font.sh"
+    font_script="${OMARCHY_PATH}/install/provisioning/console-font.sh"
     if [[ -r $font_script ]]; then
       # shellcheck source=/dev/null
       source "$font_script"
