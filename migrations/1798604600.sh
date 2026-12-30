@@ -40,14 +40,13 @@ extract_psr_values() {
 }
 
 limine_entries() {
-  local fallback="" pkgbase k entries=()
+  local fallback="" kernel_dir k entries=()
   if [[ -r /usr/lib/limine/limine-common-functions ]]; then
-    fallback=$(bash -c 'source "$1" && load_config >/dev/null && printf "%s\n" "${MKINITCPIO_FALLBACK:-}"' _ /usr/lib/limine/limine-common-functions)
+    fallback=$(bash -c 'source "$1" && load_config >/dev/null && printf "%s\n" "${MKINITCPIO_FALLBACK:-}"' _ /usr/lib/limine/limine-common-functions) || return 1
   fi
-  for pkgbase in /usr/lib/modules/*/pkgbase; do
-    [[ -f $pkgbase ]] || continue
-    k=$(<"$pkgbase")
-    [[ -n $k ]] || continue
+  for kernel_dir in /usr/lib/modules/*/; do
+    [[ -f ${kernel_dir}modules.builtin ]] || continue
+    k=$(pacman -Qqo "${kernel_dir}modules.builtin" 2>/dev/null) || continue
     entries+=("$k")
     if [[ $fallback == "yes" || $fallback == "$k" ]]; then
       entries+=("$k-fallback")

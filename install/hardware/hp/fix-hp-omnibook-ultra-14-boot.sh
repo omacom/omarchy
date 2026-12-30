@@ -76,10 +76,9 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree hp,omnibook-ultra
           fi
           entries=()
           shopt -s nullglob
-          for pkgbase in "$modules_dir"/*/pkgbase; do
-            [[ -f $pkgbase ]] || continue
-            k=$(<"$pkgbase")
-            [[ -n $k ]] || continue
+          for kernel_dir in "$modules_dir"/*/; do
+            [[ -f ${kernel_dir}modules.builtin ]] || continue
+            k=$(pacman -Qqo "${kernel_dir}modules.builtin" 2>/dev/null) || continue
             entries+=("$k")
             if [[ $fallback == "yes" || $fallback == "$k" ]]; then
               entries+=("$k-fallback")
