@@ -513,7 +513,7 @@ Item {
       x: LayoutMirroring.enabled
         ? Math.max(Style.gapsOut, root.menuPoint.x - width)
         : Math.min(root.menuPoint.x, panel.width - width - Style.gapsOut)
-      y: Math.min(root.menuPoint.y, panel.height - height - Style.gapsOut)
+      y: Math.max(panel.topInset + Style.gapsOut, Math.min(root.menuPoint.y, panel.height - panel.bottomInset - height - Style.gapsOut))
       radius: Style.cornerRadius
       color: Commons.Color.popups.background
       fillGradient: Commons.Color.popups.backgroundGradient

@@ -632,6 +632,18 @@ checkPickerOverlay('shell/plugins/dock/AppGrid.qml', {
     assertEqual(cardY, 40, 'AppGrid keeps card top at or below topInset + verticalMargin')
     const centeredY = evalCardY({ topInset: 30, usableHeight: 534 }, { verticalMargin: 10 }, 400)
     assertEqual(centeredY, 97, 'AppGrid centers card vertically between top bar and keyboard')
+
+    const popupStart = overlaySrc.indexOf('objectName: "appGridMenu"')
+    assert(popupStart >= 0, 'AppGrid defines appGridMenu popup')
+    const popupBlock = overlaySrc.slice(popupStart, overlaySrc.indexOf('MouseArea {', popupStart))
+    const popupYExpr = /^\s*y: ([^\n]+)/m.exec(popupBlock)[1]
+    const evalPopupY = new Function('panel', 'root', 'Style', 'height', `return ${popupYExpr}`)
+    assertEqual(evalPopupY({ height: 900, topInset: 30, bottomInset: 336 }, { menuPoint: { y: 530 } }, testStyle, 120), 434,
+      'appGridMenu popup clamps above the reserved OSK strip so lower actions stay clickable')
+    assertEqual(evalPopupY({ height: 900, topInset: 30, bottomInset: 336 }, { menuPoint: { y: 10 } }, testStyle, 120), 40,
+      'appGridMenu popup clamps below topInset + gapsOut')
+    assertEqual(evalPopupY({ height: 900, topInset: 30, bottomInset: 0 }, { menuPoint: { y: 200 } }, testStyle, 120), 200,
+      'appGridMenu popup stays at pointer y when clear of top bar and OSK')
   }
 })
 JS
