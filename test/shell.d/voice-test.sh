@@ -1172,6 +1172,10 @@ with patch.object(ear, "transcribe", side_effect=("Open the.", "Open the browser
     assert ear.turn_complete(b"") is complete and ear.turn_complete(b"") is complete
     ear._complete = None  # as when speech goes on
   assert heard.call_count == 4
+ear._lib = SimpleNamespace(hear_words=MagicMock(return_value=b"Open the browser."))
+assert ear.turn_complete(b"xx") and ear.transcribe(b"xx") == "Open the browser."
+assert ear._lib.hear_words.call_count == 1, "a sentence is transcribed once"
+ear._complete = None
 ear.language = "de"
 with patch.object(ear, "transcribe", side_effect=("Öffne den", "Mach das Licht an.")):
   assert not ear.turn_complete(b"")

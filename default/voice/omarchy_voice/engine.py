@@ -1301,6 +1301,12 @@ class VoiceEngine:
     finally:
       finished.set()
 
+  def _stt_pcm(self, pcm: bytes) -> bytes:
+    # What comes with Omarchy hears quiet speech as it is.
+    if self.mic_preamp_gain <= 1.0 or getattr(self.client, "endpoint", None) is hearing.ENDPOINT:
+      return pcm
+    return normalize_utterance_pcm(pcm)
+
   def _start_turn(self, pcm_bytes: bytes, prepared: VoiceTurnPreview | None = None) -> None:
     target = self._run_turn if prepared is None else partial(self._run_turn, prepared=prepared)
     self._spawn_turn(target, (pcm_bytes,), wait_timeout=0.8)
@@ -1320,7 +1326,7 @@ class VoiceEngine:
     def prepare_pcm() -> bytes | None:
       if self._stop_event.is_set() or is_session_locked() or find_voice_plugin(voice) is not None:
         return None
-      return normalize_utterance_pcm(pcm) if self.mic_preamp_gain > 1.0 else pcm
+      return self._stt_pcm(pcm)
 
     def accept_text(text: str) -> bool:
       if _is_session_stop_phrase(text) or _wants_new_conversation("en", text) or _VOICE_SWITCH_RE.match(text):
@@ -1361,7 +1367,7 @@ class VoiceEngine:
         return
       self.overlay.update(active=True, phase="thinking", assistant_text="")
       raw_utt_rms = round(pcm_rms(pcm_bytes), 4)
-      stt_pcm = normalize_utterance_pcm(pcm_bytes) if self.mic_preamp_gain > 1.0 else pcm_bytes
+      stt_pcm = self._stt_pcm(pcm_bytes)
       t_stt = time.monotonic()
       preview = prepared or self._preview_worker
       while True:
@@ -1643,9 +1649,7 @@ class VoiceEngine:
       utterance.extend(frame)
       if silent * FRAME_MS >= self.min_silence_secs * 1000 and not rejected():
         self._confirmation_frames = None
-        pcm = bytes(utterance)
-        if self.mic_preamp_gain > 1.0:
-          pcm = normalize_utterance_pcm(pcm)
+        pcm = self._stt_pcm(bytes(utterance))
         if isinstance(self.client, VoiceAPIClient):
           return self.client.transcribe_with_language(pcm, SAMPLE_RATE, language)[0]
         return self.client.transcribe(pcm, sample_rate=SAMPLE_RATE)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ctypes
 from ctypes import c_char_p, c_float, c_int
-from functools import cache
+from functools import cache, lru_cache
 from pathlib import Path
 import re
 import threading
@@ -78,8 +78,12 @@ class Hearing:
     return self._complete
 
   def transcribe(self, pcm_s16: bytes, sample_rate: int = 16000) -> str:
+    return self._words(pcm_s16, self.language)
+
+  @lru_cache(maxsize=1)  # a turn is the sound turn_complete just heard
+  def _words(self, pcm_s16: bytes, language: str) -> str:
     with self._hearing:
-      words = self._lib.hear_words(pcm_s16, len(pcm_s16) // 2, self.language.encode())
+      words = self._lib.hear_words(pcm_s16, len(pcm_s16) // 2, language.encode())
     if words is None:
       raise RuntimeError("Omi couldn't make out what was said")
     return words.decode(errors="replace").strip()
