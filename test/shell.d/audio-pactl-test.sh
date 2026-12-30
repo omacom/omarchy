@@ -158,6 +158,12 @@ grep -qx 'omarchy-osd -i volume-high -p 75 --audio-sink alsa_output.speakers' "$
 pass 'audio-output-volume preserves stereo balance'
 
 : >"$CALLS"
+SINK_VOLUME='Volume: mono: 32768 /  50% / -18.06 dB' omarchy-audio-output-volume +08
+grep -q 'pactl set-sink-volume alsa_output.speakers 38010$' "$CALLS" ||
+  fail 'a zero-padded volume step should raise 50% to 58%' "$(calls)"
+pass 'audio-output-volume reads padded steps as decimal'
+
+: >"$CALLS"
 SINK_VOLUME='Volume: front-left: 85459 / 130% / 6.92 dB,   front-right: 85197 / 130% / 6.84 dB' \
   omarchy-audio-output-volume +5
 if grep -q 'pactl set-sink-volume' "$CALLS"; then

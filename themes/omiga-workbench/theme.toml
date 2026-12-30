@@ -1,0 +1,261 @@
+[theme]
+group = "Vintage Machines"
+name = "Omiga Workbench"
+description = "Four colors, and you'll like them"
+mode = "light"
+
+[colors]
+accent = "#ff8800"
+selection = "#000022"
+muted = "#88aacc"
+splash_accent = "#ff8800"
+splash_foreground = "#ffffff"
+splash_background = "#0055aa"
+background = "#0055aa"
+dark_background = "#004488"
+darker_background = "#000022"
+lighter_background = "#1a66bb"
+foreground = "#ffffff"
+dark_foreground = "#c4d8ee"
+light_foreground = "#ffffff"
+bright_foreground = "#ffffff"
+red = "#ffb0a0"
+yellow = "#ffcc66"
+orange = "#ff8800"
+green = "#a8f0a0"
+cyan = "#a0f0f0"
+blue = "#b8d8ff"
+magenta = "#f0c0f0"
+brown = "#ffbb88"
+bright_red = "#ffc8bc"
+bright_yellow = "#ffdd88"
+bright_green = "#c4ffbc"
+bright_cyan = "#c4ffff"
+bright_blue = "#d8ecff"
+bright_magenta = "#ffd8ff"
+
+[hyprland]
+layout = "floating"
+gaps_in = 2
+gaps_out = 4
+border_size = 2
+rounding = 0
+active_border = "#ffffff"
+inactive_border = "#ffffff"
+
+[hyprland.shadow]
+enabled = false
+
+[windows.titlebar]
+height = 20
+color = "#ffffff"
+image = "titlebar/bar.svg"
+image_inactive = "titlebar/bar-inactive.svg"
+icon = false
+title = true
+font = "MicroKnight"
+font_size = 16
+text_color = "#0055aa"
+text_plate = "#ffffff"
+text_plate_padding = 6
+padding = 0
+button_padding = 0
+buttons = [
+  { action = "close", side = "left", size = 20, image = "titlebar/close.svg", image_hover = "titlebar/close-hover.svg" },
+  { action = "front", size = 20, image = "titlebar/front.svg", image_hover = "titlebar/front-hover.svg" },
+  { action = "back", size = 20, image = "titlebar/back.svg", image_hover = "titlebar/back-hover.svg" },
+]
+
+[bar]
+position = "top"
+background = "opaque"
+left = ["omarchy.screen-title"]
+right = [
+  "omarchy.indicators",
+  "omarchy.tray",
+  "omarchy.camera",
+  "omarchy.keyboard-layout",
+  "omarchy.system-update",
+  "omarchy.menu",
+  "omarchy.agents",
+  "omarchy.bluetooth",
+  "omarchy.audio",
+  "omarchy.network",
+  "omarchy.power",
+  { id = "omarchy.clock", format = "HH:mm", format_alt = "d MMMM yyyy" },
+]
+
+[dock]
+visibility = "off"
+
+[desktop]
+side = "right"
+icons = [
+  { id = "disk", label = "1 of 11" },
+  "home",
+  { id = "documents", label = "Demos" },
+  { id = "terminal", label = "CLI" },
+  { id = "browser", label = "BBS" },
+  { id = "trash", label = "Trashcan" },
+]
+
+[lock]
+layout = "splash"
+
+[terminal]
+font = "MicroKnight"
+
+[shell.bar]
+icon_file = "omiga-workbench-icons.ttf"
+icon_size = 14
+icon_font = 16
+background = "#ffffff"
+background_alpha = 1.0
+text = "#0055aa"
+active = "#ff8800"
+scale_with_font = false
+size_horizontal = 26
+size_vertical = 30
+
+[shell.hyprland]
+active_border = "#ffffff"
+active_border_foreground = "#ffffff"
+
+[shell.controls]
+normal_color = "#ffffff"
+normal_fill_alpha = 0
+normal_border = "#ffffff"
+normal_border_width = 2
+normal_border_alpha = 1.0
+hover_cursor_color = "#ffffff"
+hover_cursor_fill_alpha = 0.12
+hover_cursor_border = "#ffffff"
+hover_cursor_border_width = 2
+hover_cursor_border_alpha = 1.0
+focus_color = "#ffffff"
+focus_fill_alpha = 0.12
+focus_border = "#ffffff"
+focus_border_width = 2
+focus_border_alpha = 1.0
+selected_color = "#ff8800"
+selected_fill_alpha = 0.0
+selected_border = "#ff8800"
+selected_border_width = 2
+selected_border_alpha = 1.0
+pressed_border = "#ff8800"
+pressed_fill_alpha = 0.2
+field_border = "#ffffff"
+field_focus_border = "#ff8800"
+field_background = "#000022"
+selection_color = "#ff8800"
+selection_fill_alpha = 0.35
+
+[shell.spacing]
+scale = 1.0
+scale_with_font = false
+
+[shell.font]
+family = "MicroKnight"
+file = "MicroKnight.ttf"
+base_size = 16
+
+[shell.popups]
+background = "#0055aa"
+background_alpha = 1.0
+text = "#ffffff"
+border = "#ffffff"
+border_width = 2
+border_alpha = 1.0
+
+[shell.tooltip]
+background = "#ffffff"
+background_alpha = 1.0
+text = "#0055aa"
+border = "#0055aa"
+border_width = 1
+border_alpha = 1.0
+
+[shell.notifications]
+background = "#0055aa"
+background_alpha = 1.0
+text = "#ffffff"
+border = "#ffffff"
+border_width = 2
+border_alpha = 1.0
+countdown = "#ff8800"
+
+[shell.launcher]
+background = "#0055aa"
+background_alpha = 1.0
+text = "#ffffff"
+border = "#ffffff"
+border_width = 2
+border_alpha = 1.0
+scrim = "#000000"
+scrim_alpha = 0
+selected_background = "#ff8800"
+selected_background_alpha = 1.0
+selected_text = "#000022"
+selected_border = "#ff8800"
+selected_border_width = 0
+selected_border_alpha = 1.0
+
+[shell.menu]
+background = "#0055aa"
+background_alpha = 1.0
+text = "#ffffff"
+border = "#ffffff"
+border_width = 2
+border_alpha = 1.0
+scrim = "#000000"
+scrim_alpha = 0
+selected_background = "#ff8800"
+selected_background_alpha = 1.0
+selected_text = "#000022"
+selected_border = "#ff8800"
+selected_border_width = 0
+selected_border_alpha = 1.0
+
+[shell.dictation]
+shape = "bars"
+colors = "accent"
+height = 72
+size = 20
+
+[shell.omi]
+shape = "bars"
+colors = "accent"
+
+[shell.polkit]
+background = "#0055aa"
+background_alpha = 1.0
+text = "#ffffff"
+border = "#ffffff"
+border_error = "#ff8800"
+border_width = 2
+border_alpha = 1.0
+text_error = "#ff8800"
+scrim = "#000000"
+scrim_alpha = 0.2
+accent = "#ff8800"
+
+[shell.lock]
+background = "#000022"
+background_alpha = 1.0
+text = "#ffffff"
+placeholder = "#c4d8ee"
+text_error = "#ff8800"
+border = "#ffffff"
+border_active = "#ffffff"
+border_error = "#ffffff"
+border_width = 2
+border_alpha = 1.0
+selection = "#ff8800"
+selection_alpha = 0.45
+
+[shell.image_picker]
+text = "#ffffff"
+selected_border = "#ff8800"
+selected_border_alpha = 1.0
+unselected_border = "#ffffff"
+unselected_border_alpha = 0.28

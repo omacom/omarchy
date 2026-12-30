@@ -6,6 +6,6 @@
 # into extra ones. The writer revalidates the same shape, since the terminal
 # path does not come through this rule.
 %wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-theme-set-splash-colors [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]
-# A picture for either screen comes on stdin, as a grid of at most 320 by 200
-# colors that the command checks, and never as a path.
+# A picture for either screen comes on stdin, as a pixel-art grid or RGB QOI
+# payload that the command checks, and never as a path.
 %wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-theme-set-splash-picture unlock, /usr/bin/omarchy-theme-set-splash-picture shutdown
