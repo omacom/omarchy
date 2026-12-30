@@ -24,7 +24,10 @@ Singleton {
   Process {
     id: events
     command: ["setpriv", "--pdeathsig", "TERM", "pactl", "subscribe"]
+    // Quickshell Process.environment is QVariantHash; QML object literals type as QVariantMap.
+    // qmllint disable incompatible-type
     environment: ({ LC_ALL: "C" })
+    // qmllint enable incompatible-type
     onStarted: {
       root.subscribedAt = Date.now()
       refresh.restart()
@@ -65,7 +68,10 @@ Singleton {
   Process {
     id: snapshot
     command: ["pactl", "--format=json", "list", "sinks"]
+    // Quickshell Process.environment is QVariantHash; QML object literals type as QVariantMap.
+    // qmllint disable incompatible-type
     environment: ({ LC_ALL: "C" })
+    // qmllint enable incompatible-type
     stdout: StdioCollector { id: snapshotOutput }
     onExited: function(exitCode) {
       root.ports = exitCode === 0 && events.running ? Model.parseSinkPorts(snapshotOutput.text) : {}

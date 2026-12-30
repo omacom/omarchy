@@ -168,7 +168,7 @@ Item {
   function copyToClipboard(value, label) {
     var text = String(value || "")
     if (text === "") return
-    Quickshell.execDetached(["bash", "-c", "printf %s " + Util.shellQuote(text) + " | wl-copy"])
+    Quickshell.execDetached(["bash", "-c", 'printf "%s" "$1" | wl-copy', "_", text])
   }
 
   function copyPeerIp(peer) {

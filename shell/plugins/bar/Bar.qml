@@ -2350,9 +2350,12 @@ Item {
 
       anchor {
         window: barWindow
+        // Quickshell PopupAnchor flag enums omit enum-to-flags metadata in .qmltypes.
+        // qmllint disable incompatible-type
         adjustment: PopupAdjustment.Slide
         edges: Edges.Top | Edges.Left
         gravity: Edges.Bottom | Edges.Right
+        // qmllint enable incompatible-type
         rect.width: 1
         rect.height: 1
 
@@ -2546,6 +2549,7 @@ Item {
         anchors.fill: parent
         source: root.barDragImageUrl
         fillMode: Image.Stretch
+        asynchronous: true
         smooth: true
         opacity: 0.84
       }
@@ -2614,6 +2618,7 @@ Item {
         y: -height / 2
         source: poof.spec.image
         fillMode: Image.Stretch
+        asynchronous: true
         smooth: true
         scale: 0.82 + 0.45 * t
         opacity: 0.84 * 0.55 * (1 - t)
@@ -3007,6 +3012,7 @@ Item {
       height: spacer.dragged ? spacer.dragged.widgetHeight : 0
       source: root.barDragImageUrl
       fillMode: Image.Stretch
+      asynchronous: true
       smooth: true
       opacity: 0.22
     }

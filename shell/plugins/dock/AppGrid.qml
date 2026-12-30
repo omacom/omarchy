@@ -490,6 +490,7 @@ Item {
       sourceSize: Qt.size(root.iconSize * 2, root.iconSize * 2)
       source: root.dragEntry && root.appLibrary ? root.appLibrary.iconSource(root.dragEntry.icon) : ""
       fillMode: Image.PreserveAspectFit
+      asynchronous: true
       smooth: true
       mipmap: true
     }

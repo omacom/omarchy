@@ -74,6 +74,7 @@ Item {
       height: width
       sourceSize: Qt.size(width * 2, height * 2)
       source: root.appLibrary ? root.appLibrary.iconSource(root.known[tile.iconData.id].icon) : ""
+      asynchronous: true
       opacity: mouse.pressed ? 0.7 : 1
       scale: mouse.containsMouse && Style.cornerRadius > 0 ? 1.06 : 1
 

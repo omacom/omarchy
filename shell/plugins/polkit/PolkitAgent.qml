@@ -535,6 +535,7 @@ Item {
             sourceSize.width: width * 2
             sourceSize.height: height * 2
             fillMode: Image.PreserveAspectFit
+            asynchronous: true
             visible: status === Image.Ready
           }
 

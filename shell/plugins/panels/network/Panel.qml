@@ -579,7 +579,7 @@ Panel {
 
   function copyToClipboard(value) {
     if (!value || !root.bar) return
-    Quickshell.execDetached(["bash", "-c", "printf %s " + Util.shellQuote(value) + " | wl-copy"])
+    Quickshell.execDetached(["bash", "-c", 'printf "%s" "$1" | wl-copy', "_", value])
   }
 
   // NetworkManager performs the HTTP probe (including unexpected page bodies,
@@ -710,7 +710,7 @@ Panel {
     if (scanWifi === undefined) scanWifi = false
     startDetailsRead()
     if (!dnsProc.running) {
-      dnsProc.command = ["bash", "-c", root.dnsCommand("") + "; omarchy-region"]
+      dnsProc.command = ["bash", "-c", "omarchy-dns; omarchy-region"]
       dnsProc.running = true
     }
     if (!bandProc.running) {

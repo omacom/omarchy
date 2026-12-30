@@ -3690,6 +3690,7 @@ Panel {
       sourceSize.width: mark.size * 2
       sourceSize.height: mark.size * 2
       fillMode: Image.PreserveAspectFit
+      asynchronous: true
       // Advancing source from inside its own status change trips the
       // binding-loop detector; defer the step one tick.
       onStatusChanged: if (status === Image.Error && mark.candidateIndex < mark.candidates.length)

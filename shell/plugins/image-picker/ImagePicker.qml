@@ -240,7 +240,7 @@ Item {
     if (releaseProc.running || doneFilesToRelease.length === 0) return
 
     var path = doneFilesToRelease.shift()
-    releaseProc.command = ["bash", "-c", ": > " + Util.shellQuote(path)]
+    releaseProc.command = ["bash", "-c", ': > "$1"', "_", path]
     releaseProc.running = true
   }
 
@@ -294,7 +294,7 @@ Item {
     selectionFile = ""
     doneFile = ""
 
-    applyProc.command = ["bash", "-c", "printf '%s\\n' " + Util.shellQuote(path) + " > " + Util.shellQuote(activeSelectionFile) + "; : > " + Util.shellQuote(activeDoneFile)]
+    applyProc.command = ["bash", "-c", 'printf "%s\\n" "$1" > "$2"; : > "$3"', "_", path, activeSelectionFile, activeDoneFile]
     applyProc.running = true
   }
 

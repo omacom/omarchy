@@ -1,8 +1,10 @@
 name: Check QML and shell JS
 
 # Fast static and offscreen Qt 6 gate for shell QML and JS changes: runs
-# qmllint, Biome on shell/**/*.js, and the offscreen qmltestrunner and JS unit
-# suites in a fresh Arch container against the Omarchy edge package repo.
+# qmllint, the changed-lines qmllint ratchet, shell static contract checks,
+# Text textFormat validation, Biome on shell/**/*.js, and the offscreen
+# qmltestrunner and JS unit suites in a fresh Arch container against the
+# Omarchy edge package repo.
 # It runs only for pull requests that touch what it checks. A required status
 # check must not be path-filtered, since a PR that skips it waits on it
 # forever, so this needs a job-level condition instead if it is ever made one.
@@ -12,6 +14,12 @@ on:
       - 'shell/**'
       - 'default/splash/**'
       - 'test/shell.d/qmllint-test.sh'
+      - 'test/shell.d/qml-diff-ratchet.py'
+      - 'test/shell.d/qml-diff-ratchet-test.sh'
+      - 'test/shell.d/shell-contracts-scan.py'
+      - 'test/shell.d/shell-contracts-test.sh'
+      - 'test/shell.d/qml-text-format-scan.py'
+      - 'test/shell.d/qml-text-format-test.sh'
       - 'test/shell.d/qml-js-lint-test.sh'
       - 'test/shell.d/dropdown-test.sh'
       - 'test/shell.d/dropdown/**'
@@ -44,10 +52,30 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
+      - name: Run QML text format check
+        run: bash test/shell.d/qml-text-format-test.sh
+      - name: Prepare changed QML diff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
+            git diff --unified=0 HEAD^1 HEAD -- shell/ > "$RUNNER_TEMP/qml-changed.diff"
+          else
+            if [[ -z ${BASE_SHA:-} ]]; then
+              echo "::error::pull_request base SHA is missing"
+              exit 1
+            fi
+            git fetch --no-tags --depth=50 origin "$BASE_SHA"
+            git diff --unified=0 "$BASE_SHA...HEAD" -- shell/ > "$RUNNER_TEMP/qml-changed.diff"
+          fi
       - name: Run QML lint, JS lint, and offscreen Qt 6 tests
         run: |
-          docker run --rm -v "$GITHUB_WORKSPACE:/work:ro" -w /work \
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/work:ro" \
+            -v "$RUNNER_TEMP/qml-changed.diff:/tmp/qml-changed.diff:ro" \
+            -w /work \
             ghcr.io/archlinux/archlinux:latest bash -euo pipefail -c '
               if ! grep -qw landlock /sys/kernel/security/lsm 2>/dev/null; then
                 printf "#!/bin/sh\nexec /usr/bin/pacman --disable-sandbox \"\$@\"\n" >/usr/local/bin/pacman
@@ -76,6 +104,9 @@ jobs:
               done
 
               bash test/shell.d/qmllint-test.sh
+              python3 test/shell.d/qml-diff-ratchet.py --root /work --diff-file /tmp/qml-changed.diff
+              bash test/shell.d/qml-diff-ratchet-test.sh
+              bash test/shell.d/shell-contracts-test.sh
               OMARCHY_REQUIRE_BIOME=1 bash test/shell.d/qml-js-lint-test.sh
               for suite in \
                 test/shell.d/dropdown-test.sh \
