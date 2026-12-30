@@ -628,3 +628,38 @@ output=$(lua_scan) || fail "Lua bind scan ends an indexed walk over a stub colle
 [[ $output != *"lua bind scan failed"* ]] || fail "Lua bind scan does not abort on an indexed walk over a stub collection ($output)"
 grep -qF $'64\tKeybindings menu\tK\texec\tomarchy-menu keybindings' <<<"$output" || fail "Lua bind scan reports binds declared after an indexed walk (got: $output)"
 pass "Lua bind scan ends an indexed walk over a stub collection and keeps the binds after it"
+
+# Help flags print usage to stdout without toggling the shell overlay, and
+# unknown options or invalid argument counts report to stderr and exit non-zero.
+flag_bin=$tmpdir/flag-bin
+mkdir -p "$flag_bin"
+cat >"$flag_bin/omarchy-shell" <<EOF
+#!/bin/bash
+: >"$tmpdir/shell-toggled"
+EOF
+chmod +x "$flag_bin/omarchy-shell"
+
+usage="Usage: omarchy-menu-keybindings [--print|-p|--records|--dispatch <dispatcher> [arg]]"
+for flag in -h --help; do
+  rm -f "$tmpdir/shell-toggled" "$tmpdir/flag.out" "$tmpdir/flag.err"
+  status=0
+  PATH="$flag_bin:$ROOT/bin:$PATH" bash "$menu" "$flag" >"$tmpdir/flag.out" 2>"$tmpdir/flag.err" || status=$?
+  (( status == 0 )) && [[ $(<"$tmpdir/flag.out") == "$usage" && ! -s $tmpdir/flag.err && ! -e $tmpdir/shell-toggled ]] ||
+    fail "omarchy-menu-keybindings $flag prints usage to stdout without toggling the overlay"
+done
+pass "omarchy-menu-keybindings prints usage for -h and --help without toggling the overlay"
+
+for bad in "--invalid" "-x" "--print extra" "--records extra" "--dispatch" "--dispatch a b c" "--help extra" "extra"; do
+  read -r -a args <<<"$bad"
+  rm -f "$tmpdir/shell-toggled" "$tmpdir/flag.out" "$tmpdir/flag.err"
+  status=0
+  PATH="$flag_bin:$ROOT/bin:$PATH" bash "$menu" "${args[@]}" >"$tmpdir/flag.out" 2>"$tmpdir/flag.err" || status=$?
+  (( status != 0 )) && [[ ! -s $tmpdir/flag.out && ! -e $tmpdir/shell-toggled ]] &&
+    grep -qF -- "$usage" "$tmpdir/flag.err" ||
+    fail "omarchy-menu-keybindings $bad prints usage to stderr and exits non-zero without toggling the overlay"
+  if [[ ${args[0]} == "--invalid" || ${args[0]} == "-x" ]]; then
+    grep -qF -- "Unknown option: ${args[0]}" "$tmpdir/flag.err" ||
+      fail "omarchy-menu-keybindings $bad reports the unknown option on stderr"
+  fi
+done
+pass "omarchy-menu-keybindings rejects unknown options and invalid argument counts without toggling the overlay"

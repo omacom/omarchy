@@ -858,12 +858,24 @@ dispatch_binding() {
   esac
 }
 
+usage="Usage: omarchy-menu-keybindings [--print|-p|--records|--dispatch <dispatcher> [arg]]"
+
 if [[ ${1:-} == "--print" || ${1:-} == "-p" ]]; then
+  (( $# == 1 )) || { echo "$usage" >&2; exit 1; }
   output_keybindings
 elif [[ ${1:-} == "--records" ]]; then
+  (( $# == 1 )) || { echo "$usage" >&2; exit 1; }
   output_binding_records
 elif [[ ${1:-} == "--dispatch" ]]; then
-  dispatch_binding "${2:-}" "${3:-}"
+  (( $# == 2 || $# == 3 )) && [[ -n $2 ]] || { echo "$usage" >&2; exit 1; }
+  dispatch_binding "$2" "${3:-}"
+elif [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+  (( $# == 1 )) || { echo "$usage" >&2; exit 1; }
+  echo "$usage"
+elif (( $# > 0 )); then
+  [[ $1 == -* ]] && echo "Unknown option: $1" >&2
+  echo "$usage" >&2
+  exit 1
 elif omarchy-shell shell toggle omarchy.menu '{"mode":"keybindings"}' >/dev/null 2>&1; then
   :
 else
