@@ -366,14 +366,9 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   pending_log_start=""
   boot_verify_skipped=0
   boot_verified=1
-  resolve_status=0
-  resolved_boot=$(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null) || resolve_status=$?
+  resolved_boot=$(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null) || resolved_boot=""
   if [[ -n $resolved_boot ]]; then
-    if ! ensure_update_authorization; then
-      boot_verified=0
-    fi
-  elif (( resolve_status == 3 )); then
-    boot_verify_skipped=1
+    ensure_update_authorization || boot_verified=0
   fi
   # Snapshot the shared boot-unverified marker before verifying boot so an
   # earlier passing verifier cannot erase a newer failure from another admin.
@@ -393,6 +388,13 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
     fi
     rm -f "$boot_skipped_file"
     boot_skipped_file=""
+
+    # The verifier can outlive sudo. Renew only for a pending shared write,
+    # never after cancelling authorization before verification.
+    if [[ -z ${OMARCHY_SYSTEM_STATE_DIR:-} ]] && (( !boot_verify_skipped )) &&
+      { (( !boot_verified )) || [[ $boot_unverified_stamp != "missing" ]]; }; then
+      ensure_update_authorization || true
+    fi
   fi
 
   # Sync persistent boot-unverified markers before ending sudo authorization.

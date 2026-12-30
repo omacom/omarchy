@@ -180,6 +180,22 @@ ln -sfn "$ROOT/bin/omarchy-update-boot" "$SUDO_TEST_ROOT/bin/omarchy-update-boot
 rm -f "$OMARCHY_SYSTEM_STATE_DIR/boot-unverified"
 pass "apple: a verifier removed mid-update does not clear boot-unverified or offer a reboot"
 
+# Exercise the sudo publication path against the fixture's shared directory.
+sed -i "s|/var/lib/omarchy|$OMARCHY_SYSTEM_STATE_DIR|g" "$SUDO_TEST_ROOT/bin/omarchy-update"
+for outcome in 1 0; do
+  boot_package "$tmp/expired" "$outcome"
+  sed -i '2i rm -f "$SUDO_TEST_CACHE"' "$tmp/expired/usr/lib/omarchy/mac-boot/update-verify"
+  OMARCHY_SYSTEM_STATE_DIR="" run_update aarch64-apple "$tmp/expired"
+  if (( outcome )); then
+    (( status == 1 )) && [[ -f $OMARCHY_SYSTEM_STATE_DIR/boot-unverified ]] ||
+      fail "expired authorization left a failed verifier invisible to other accounts"
+  else
+    (( status == 0 )) && [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/boot-unverified ]] ||
+      fail "expired authorization left a shared failure after repair"
+  fi
+done
+pass "apple: a verifier that outlives authorization can publish both failure and repair"
+
 # If expired sudo re-authorization before omarchy-update-boot is cancelled after
 # package changes, a persistent boot-unverified warning must be recorded.
 rm -f "$OMARCHY_SYSTEM_STATE_DIR/boot-unverified" "$XDG_STATE_HOME/omarchy/boot-unverified"
