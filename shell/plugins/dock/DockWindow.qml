@@ -99,11 +99,11 @@ PanelWindow {
   readonly property real pulseOpacity: 0.7
   // Room inward of the dock for its menus: the tallest, the apps button's,
   // has five rows.
-  readonly property int popupRoom: Style.spacing.popupRowHeight * 5 + Style.spacing.sm * 2 + Style.normalBorderWidth * 2 + gap * 2
+  readonly property int popupRoom: Style.spacing.popupRowHeight * 5 + menu.contentTopInset + menu.contentBottomInset + gap * 2
   // A submenu opens beside the menu, which a vertical dock needs the width for.
   // It is as wide as the widest choice any of the submenus holds, so none is
   // clipped by the window, and the window does not resize as one opens.
-  readonly property int submenuRoom: Math.max(Style.space(140), Math.ceil(submenu.widestOf(false))) + Style.spacing.sm * 2 + Style.normalBorderWidth * 2 + gap
+  readonly property int submenuRoom: Math.max(Style.space(140), Math.ceil(submenu.widestOf(false))) + submenu.contentLeftInset + submenu.contentRightInset + gap
   // Icons pop away from the screen edge.
   readonly property int popOrigin: position === "top" ? Item.Top
     : position === "left" ? Item.Left
@@ -938,8 +938,8 @@ PanelWindow {
     readonly property bool running: !!item && item.windows.length > 0
 
     visible: window.contentShown && (!!item || window.settingsMenu)
-    width: Math.max(Style.space(140), menuColumn.implicitWidth) + padding * 2
-    height: menuColumn.implicitHeight + padding * 2
+    width: Math.max(Style.space(140), menuColumn.implicitWidth) + contentLeftInset + contentRightInset
+    height: menuColumn.implicitHeight + contentTopInset + contentBottomInset
     x: window.popupX(window.menuSlot, menu)
     y: window.popupY(window.menuSlot, menu)
     radius: Style.cornerRadius
@@ -1050,8 +1050,8 @@ PanelWindow {
       : null
 
     visible: menu.visible && window.settingsMenu && !!row
-    width: Math.max(Style.space(140), Math.ceil(widestOf(true))) + padding * 2
-    height: submenuColumn.implicitHeight + padding * 2
+    width: Math.max(Style.space(140), Math.ceil(widestOf(true))) + contentLeftInset + contentRightInset
+    height: submenuColumn.implicitHeight + contentTopInset + contentBottomInset
     x: window.submenuX(submenu)
     y: window.submenuY(row, submenu)
     radius: Style.cornerRadius
