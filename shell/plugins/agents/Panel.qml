@@ -1546,11 +1546,12 @@ Panel {
 
   function windowTitle(label) {
     var text = String(label || "").toLowerCase()
-    if (text.indexOf("month") >= 0) return "Monthly"
-    if (windowIsLong(text)) return "Weekly"
-    if (text.indexOf("session") >= 0 || windowSpanMs(label) > 0) return "Session"
+    var suffix = /(?:^|[\s(,])est\.(?=$|[\s),])/.test(text) ? " (est.)" : ""
+    if (text.indexOf("month") >= 0) return "Monthly" + suffix
+    if (windowIsLong(text)) return "Weekly" + suffix
+    if (text.indexOf("session") >= 0 || windowSpanMs(label) > 0) return "Session" + suffix
     var plain = String(label || "").replace(/\s*\(.*\)\s*/, "").trim()
-    return plain === "" ? "Limit" : plain
+    return (plain === "" ? "Limit" : plain) + suffix
   }
 
   // A collector that already knows which window a limit belongs to says so,
@@ -1597,6 +1598,8 @@ Panel {
       windows[i].scoped = []
       out.push(windows[i])
       byTitle[windows[i].title] = windows[i]
+      var baseKey = windows[i].title.replace(/ \(est\.\)$/, "")
+      if (!byTitle[baseKey]) byTitle[baseKey] = windows[i]
     }
     for (var j = 0; j < windows.length; j++) {
       var part = scopedPart(windows[j].title)
@@ -1643,17 +1646,20 @@ Panel {
   // Window titles stay English in the records, where scopedPart() and the
   // collectors match on them; only what reaches the screen is translated.
   function windowDisplayTitle(title) {
-    var value = String(title || "")
-    if (value === "Session") return Commons.I18n.t("agents.windowSession")
-    if (value === "Weekly") return Commons.I18n.t("agents.windowWeekly")
-    if (value === "Monthly") return Commons.I18n.t("agents.windowMonthly")
-    if (value === "Spend limit") return Commons.I18n.t("agents.windowSpendLimit")
-    if (value === "Limit") return Commons.I18n.t("agents.windowLimit")
+    var raw = String(title || "")
+    var estimated = raw.slice(-7) === " (est.)"
+    var value = estimated ? raw.slice(0, -7) : raw
+    var suffix = estimated ? " (est.)" : ""
+    if (value === "Session") return Commons.I18n.t("agents.windowSession") + suffix
+    if (value === "Weekly") return Commons.I18n.t("agents.windowWeekly") + suffix
+    if (value === "Monthly") return Commons.I18n.t("agents.windowMonthly") + suffix
+    if (value === "Spend limit") return Commons.I18n.t("agents.windowSpendLimit") + suffix
+    if (value === "Limit") return Commons.I18n.t("agents.windowLimit") + suffix
     var part = scopedPart(value)
-    if (part && part.window === "Session") return Commons.I18n.t("agents.modelSession").arg(part.model)
-    if (part && part.window === "Weekly") return Commons.I18n.t("agents.modelWeekly").arg(part.model)
-    if (part && part.window === "Monthly") return Commons.I18n.t("agents.modelMonthly").arg(part.model)
-    return value
+    if (part && part.window === "Session") return Commons.I18n.t("agents.modelSession").arg(part.model) + suffix
+    if (part && part.window === "Weekly") return Commons.I18n.t("agents.modelWeekly").arg(part.model) + suffix
+    if (part && part.window === "Monthly") return Commons.I18n.t("agents.modelMonthly").arg(part.model) + suffix
+    return raw
   }
 
   function scopedAllowanceText(scoped, windowTitle) {

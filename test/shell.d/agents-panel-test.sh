@@ -125,6 +125,69 @@ assertEqual(
   'Opus Monthly',
   'agents panel still judges by a model-scoped window that is a row of its own'
 )
+
+assertDeepEqual(
+  limitWindows({ limits: [
+    { label: 'Monthly allowance (est.)', percent: 0.41, resetsAt: '' },
+    { label: 'Weekly (7-day, est.)', percent: 0.12, resetsAt: '' },
+    { label: '5-hour (est.)', percent: 0.3, resetsAt: '' },
+    { label: 'Credits (est.)', percent: 0.2, resetsAt: '' },
+    { label: 'Latest (5h)', percent: 0.15, resetsAt: '' }
+  ] }),
+  [
+    { title: 'Monthly (est.)', percent: 0.41, resetAt: '' },
+    { title: 'Weekly (est.)', percent: 0.12, resetAt: '' },
+    { title: 'Session (est.)', percent: 0.3, resetAt: '' },
+    { title: 'Credits (est.)', percent: 0.2, resetAt: '' },
+    { title: 'Session', percent: 0.15, resetAt: '' }
+  ],
+  'agents panel keeps an explicit (est.) marker while rejecting non-marker substrings like Latest'
+)
+
+assertDeepEqual(
+  displayWindows({ limits: [
+    { label: 'Weekly (7-day, est.)', percent: 0.25, resetsAt: 'w' },
+    { label: 'Fable Weekly', title: 'Fable Weekly', percent: 0.09, resetsAt: 'w' }
+  ] }),
+  [
+    { title: 'Weekly (est.)', percent: 0.25, resetAt: 'w', scoped: [{ title: 'Fable', percent: 0.09, resetAt: 'w' }] }
+  ],
+  'agents panel still groups model-scoped limits under an estimated base window'
+)
+
+const displayStart = source.indexOf('function windowDisplayTitle')
+const displayEnd = source.indexOf('function statusDisplayText')
+assert(displayStart > 0 && displayEnd > displayStart, 'agents panel exposes its window display helpers')
+const enStrings = JSON.parse(fs.readFileSync(root + '/default/i18n/en/shell.json', 'utf8'))
+const qmlStr = text => {
+  const s = String(text)
+  return Object.assign(new String(s), {
+    arg: value => {
+      const nums = [...s.matchAll(/%(\d+)/g)].map(m => Number(m[1]))
+      const lowest = nums.length ? Math.min(...nums) : -1
+      return qmlStr(lowest > 0 ? s.replaceAll('%' + lowest, String(value)) : s)
+    },
+    valueOf: () => s,
+    toString: () => s
+  })
+}
+const Commons = {
+  I18n: {
+    t: key => qmlStr(key === 'agents.windowMonthly' ? 'Monatlich' : (enStrings[key] || key)),
+    formatNumber: value => String(value)
+  }
+}
+eval(source.slice(displayStart, displayEnd))
+assertEqual(
+  String(windowDisplayTitle('Monthly (est.)')),
+  'Monatlich (est.)',
+  'agents panel translates base window titles while keeping the estimate marker'
+)
+assertEqual(
+  String(scopedAllowanceText({ title: 'Fable', percent: 0.09 }, 'Weekly (est.)')),
+  'Fable: 9% of its Weekly (est.) allowance',
+  'agents panel keeps the estimate marker when describing a scoped limit on an estimated row'
+)
 JS
 
 # The saved order keeps agents where they were put, including ones hidden now.
