@@ -241,6 +241,7 @@ pass "ESP check follows ESP_PATH from /etc/default/limine"
 
 # A 0700 /boot hides the ESP from an unprivileged df; the helper retries with
 # sudo -n so Apple Silicon Limine installs are still covered.
+printf 'ESP_PATH="/boot"\n' >"$limine_default"
 rm -f "$snapshot_marker" "$gum_marker"
 touch "$SUDO_TEST_CACHE"
 set +e
