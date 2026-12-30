@@ -44,6 +44,9 @@ local set_up_floating
 local fit_floating_window
 local cascade = 0
 local open_rules = 0
+-- Super-drag updates window.monitor before the workspace-move event, so the
+-- previous monitor has to be remembered from the last time we saw the window.
+local last_monitor = {}
 
 local function set_floating(window, floating)
   hl.dispatch(hl.dsp.window.float({ action = floating and "on" or "off", window = window }))
@@ -374,6 +377,63 @@ local function arrange(windows, workspace)
   float_for_mode(floating)
 end
 
+local function remember_window_monitor(window)
+  if window and window.address and window.monitor then
+    last_monitor[window.address] = window.monitor
+  end
+end
+
+-- Chromium classes, matching o.chromium_browsers without Hyprland's regex.
+local function chromium_window(window)
+  if o.has_tag(window, "chromium-based-browser") then
+    return true
+  end
+
+  local class = tostring(window.class or "")
+  local lower = class:lower()
+  return lower:find("chrome", 1, true) ~= nil
+    or lower:find("chromium", 1, true) ~= nil
+    or lower:match("^brave%-") ~= nil
+    or lower:find("microsoft-edge", 1, true) ~= nil
+    or class == "Vivaldi-stable"
+    or lower == "helium"
+end
+
+-- Hyprbars draws no titlebar on pip/overlay windows, Chromium with its own
+-- frame, or anything else the no_bar rules cover.
+local function window_has_titlebar(window)
+  if not window then
+    return false
+  end
+
+  if o.has_tag(window, "pip") then
+    return false
+  end
+
+  local class = tostring(window.class or "")
+  if class:match("^WebcamOverlay%-") then
+    return false
+  end
+  if (class == "Hermes" or class == "com.nousresearch.hermes") and tostring(window.title or "") == "Hermes HUD" then
+    return false
+  end
+  if chromium_window(window) and window.csd then
+    return false
+  end
+
+  return true
+end
+
+local function titlebar_height(window)
+  if not (hl.plugin and hl.plugin.hyprbars) then
+    return 0
+  end
+  if not window_has_titlebar(window) then
+    return 0
+  end
+  return hl.get_config("plugin.hyprbars.bar_height") or 0
+end
+
 -- Windows arrive by opening and by being carried in, and a window rule only ever
 -- fires for the first. One carried back out gives up the floating the mode gave
 -- it rather than staying floating somewhere that tiles.
@@ -388,18 +448,22 @@ local function watch()
     claim_opened(window)
     unmaximize_others(window)
     arrange({ window })
+    remember_window_monitor(window)
   end)
 
   -- A move is still being committed when this fires, and changing the window's
   -- floating state underneath it loses the move. Let it land first.
   hl.on("window.move_to_workspace", function(window, workspace)
-    local from_monitor = window and window.monitor
+    local from_monitor = (window and last_monitor[window.address]) or (window and window.monitor)
     hl.timer(function()
       arrange({ window }, workspace)
       local to_monitor = (workspace and workspace.monitor) or (window and window.monitor)
       if workspace and (workspace.id or 0) >= 0 and from_monitor and to_monitor
           and from_monitor ~= to_monitor then
         fit_floating_window(window, to_monitor)
+      end
+      if window and window.address then
+        last_monitor[window.address] = to_monitor or window.monitor
       end
     end, { type = "oneshot", timeout = 1 })
   end)
@@ -436,11 +500,10 @@ fit_floating_window = function(window, monitor)
 
   local area = usable_area(monitor)
   -- Titlebar height comes from the loaded hyprbars config, the same source
-  -- the in-place float resize uses. Self-framed apps already have no_bar.
-  local titlebar = 0
-  if hl.plugin and hl.plugin.hyprbars then
-    titlebar = hl.get_config("plugin.hyprbars.bar_height") or 0
-  end
+  -- the in-place float resize uses. Windows with no titlebar keep the full
+  -- usable height: Chromium drawing its own frame, pip/overlay windows, and
+  -- the other no_bar rules below.
+  local titlebar = titlebar_height(window)
   local width = coord(window.size, "x", 1) or 0
   local height = coord(window.size, "y", 2) or 0
   local x = coord(window.at, "x", 1) or area.x
@@ -481,6 +544,10 @@ hl.on("workspace.move_to_monitor", function(workspace, monitor)
     -- they landed on is handed to the fit rather than written onto them.
     for _, window in ipairs(hl.get_workspace_windows(tostring(id))) do
       fit_floating_window(window, monitor)
+      remember_window_monitor(window)
+      if window and window.address and monitor then
+        last_monitor[window.address] = monitor
+      end
     end
   end, { type = "oneshot", timeout = 1 })
 end)
@@ -679,7 +746,11 @@ function M.apply()
   -- windows it floated still carry its tags.
   watch()
 
-  arrange(hl.get_windows())
+  local windows = hl.get_windows()
+  for _, window in ipairs(windows) do
+    remember_window_monitor(window)
+  end
+  arrange(windows)
 
   if anything_floats() then
     set_up_floating()
