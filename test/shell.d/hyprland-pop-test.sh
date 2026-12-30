@@ -80,6 +80,8 @@ moved = move({ tags = { "omarchy-titlebar*" }, at = { x = 1500, y = 600 }, float
   arrange = function(window) window.floating = true end,
 })
 assert(moved[1] and moved[1].move.y == 742, "a window entering a floating workspace waits for it to float")
+moved = move({ tags = { "omarchy-titlebar*", "pip*" }, at = { x = 1080, y = 710 }, size = { x = 600, y = 338 } }, portrait, landscape)
+assert(#moved == 0, "picture-in-picture at the usable edge needs no room for a border or titlebar")
 hl.plugin.hyprbars = nil
 
 assert(#move({ at = { x = 2121, y = 2243 } }, portrait, landscape, { special = true }) == 0,

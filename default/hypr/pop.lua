@@ -58,9 +58,11 @@ local function keep_on_screen(window, moved_monitor)
     return
   end
 
-  local border = hl.get_config("general.border_size") or 0
+  -- Picture-in-picture carries the titlebar tag but draws neither decoration.
+  local pip = o.has_tag(window, "pip")
+  local border = not pip and hl.get_config("general.border_size") or 0
   local bar = 0
-  if hl.plugin.hyprbars and hl.get_config("plugin.hyprbars.enabled") then
+  if not pip and hl.plugin.hyprbars and hl.get_config("plugin.hyprbars.enabled") then
     local tag = hl.get_config("plugin.hyprbars.workspace_tag")
     if tag == "" or (tag and o.has_tag(window, tag)) then
       bar = hl.get_config("plugin.hyprbars.bar_height") or 0
