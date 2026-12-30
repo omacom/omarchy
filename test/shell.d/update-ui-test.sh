@@ -1161,6 +1161,14 @@ def initramfs_warning():
     # The omarchy-system stub exits 1 (failed reboot): current.json must stay so Restart Required stays visible.
     assert (live.root / "current.json").exists(), "failed reboot erased Restart Required state"
 
+    shared = live.dir / "system"
+    shared.mkdir()
+    live.env["OMARCHY_SYSTEM_STATE_DIR"] = str(shared)
+    (shared / "initramfs-warning").write_text("linux-lts\n")
+    status = json.loads(live.session("status").stdout)
+    assert status["initramfsWarning"], "a later failure on another account left Reboot Now available"
+    assert json.loads((live.root / "current.json").read_text())["initramfsWarning"], "the panel missed the warning"
+
 
 def terminal_preserves_unsafe():
     live = Live("event stage=verify; event fail=boot; exit 1")

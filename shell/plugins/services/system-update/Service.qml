@@ -348,7 +348,7 @@ Item {
     interval: 100
     repeat: false
     onTriggered: {
-      if (!root.runState && !clearProc.running) root.checkStatus()
+      if (!root.runActive && !clearProc.running) root.checkStatus()
     }
   }
 

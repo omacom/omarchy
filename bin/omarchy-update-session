@@ -857,6 +857,13 @@ def cleanup_dead_tmux(sock: Path) -> None:
             pass
 
 
+def apply_boot_markers(state: dict) -> None:
+    if initramfs_warning_active():
+        add_warning(state, "initramfs")
+    if boot_unverified_active():
+        state["bootUnverified"] = True
+
+
 def finish_run(root: Path, run_dir: Path, state: dict, pane: dict | None) -> int:
     """Finalize and publish a run whose pane is dead, or gone (None). Returns its exit code."""
     transcript_path = run_dir / "transcript.log"
@@ -865,10 +872,7 @@ def finish_run(root: Path, run_dir: Path, state: dict, pane: dict | None) -> int
     update_transcript_fields(state, transcript_path, run_dir / "transcript-tail.log")
     if not state["tailLines"]:
         state["tailLines"] = ["Update session exited unexpectedly."]
-    if initramfs_warning_active():
-        add_warning(state, "initramfs")
-    if boot_unverified_active():
-        state["bootUnverified"] = True
+    apply_boot_markers(state)
 
     if state.get("cancelled"):
         if pane and not pane["attached"]:
@@ -1611,8 +1615,12 @@ def reconcile_current(root: Path) -> dict | None:
         (root / "current.json").unlink(missing_ok=True)
         return None
     elif current is None:
-        if restored := restore_or_synthesize_unsafe(root):
-            return restored
+        return restore_or_synthesize_unsafe(root)
+    elif current.get("status") == "complete" and not is_unsafe_run(current):
+        # Another account can report a failed rebuild after this run finished.
+        apply_boot_markers(current)
+        if is_unsafe_run(current):
+            atomic_write_json(root / "current.json", current)
     return current
 
 
