@@ -110,7 +110,14 @@ STUB
 cat > "$scratch/bin/busctl" <<'STUB'
 #!/bin/bash
 case "$*" in
-  *GetDefaultDevice*) [[ -z ${NO_DEVICE:-} ]] || exit 1; echo 'o "/net/reactivated/Fprint/Device/0"' ;;
+  *GetDefaultDevice*)
+    [[ -z ${NO_DEVICE:-} ]] || exit 1
+    if [[ ${SWAP_READER:-} && -e $HOME/probed ]]; then
+      echo 'o "/net/reactivated/Fprint/Device/1"'
+    else
+      [[ -z ${SWAP_READER:-} ]] || touch "$HOME/probed"
+      echo 'o "/net/reactivated/Fprint/Device/0"'
+    fi ;;
   *"/net/reactivated/Fprint/Device/0 net.reactivated.Fprint.Device scan-type"*) echo "s \"${SCAN_TYPE:-}\"" ;;
   *) exit 1 ;;
 esac
@@ -370,6 +377,11 @@ pass "a failed verify fails setup, leaving PAM and the lock screen alone"
 grep -q -- '--terminal' "$scratch/output" || fail "verification failure explains how to resume from a terminal"
 run_setup <<<"n"
 ! grep -Eq '^(enroll|verify)$' "$CALL_LOG" || fail "a missing pending print must not cause a second enrollment"
+SWAP_READER=1 run_setup <<<"y"
+! grep -qx enroll "$CALL_LOG" || fail "replacing the reader during confirmation cannot redirect enrollment"
+ENROLL_OUTPUT="Enroll result: enroll-completed" ENROLL_STATUS=1 run_setup <<<"y"
+[[ $(<"$HOME/.local/state/omarchy/fingerprint-setup-pending") == "Some USB reader" ]] &&
+  ! grep -qx verify "$CALL_LOG" || fail "a saved print survives a failed reader release without configuring PAM"
 ENROLL_STATUS=0 VERIFY_STATUS=1 run_setup <<<"y"
 grep -qx enroll "$CALL_LOG" && grep -qx verify "$CALL_LOG" ||
   fail "an explicitly empty reader can start over after the owner confirms deletion"
@@ -377,7 +389,8 @@ export SAVED="$one
 $saved"
 SAVED="$second
 $saved" run_setup
-! grep -Eq '^(enroll|verify)$' "$CALL_LOG" || fail "retry cannot use another reader's slot"
+! grep -Eq '^(enroll|verify)$' "$CALL_LOG" && grep -qi "default reader" "$scratch/output" ||
+  fail "retry explains how to restore the original default reader without using another slot"
 SAVED="${SAVED/Some USB reader/Other reader}" run_setup
 ! grep -Eq '^(enroll|verify)$' "$CALL_LOG" || fail "a replacement reader cannot resume an old setup"
 SAVED="${SAVED/right-index-finger/right-thumb}" run_setup

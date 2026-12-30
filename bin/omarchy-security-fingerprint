@@ -24,6 +24,14 @@ if [[ -z ${1:-} ]]; then
   fi
 fi
 
+default_reader() {
+  local device
+  device=$(busctl --system call net.reactivated.Fprint /net/reactivated/Fprint/Manager \
+    net.reactivated.Fprint.Manager GetDefaultDevice 2>/dev/null) || device=
+  device=${device#o \"}
+  device=${device%\"}
+  printf '%s\n' "$device"
+}
 
 # fprintd-list can exit 1 even for NoEnrolledPrints. Require an explicit
 # answer for every advertised reader, not just the absence of print rows.
@@ -51,10 +59,14 @@ check_fingerprint_readers() {
       fi
       continue
     fi
-    # Only the default reader can have a print, so any other reader must report empty.
-    (( status == 0 || count > 1 )) && [[ $path == "$device" && -f $pending &&
+    (( status == 0 || count > 1 )) && [[ -f $pending &&
       $result == "Fingerprints for user $fingerprint_user on "?*" ("*"):" ]] || return 1
     read -r line && [[ $line == "- #0: $finger" ]] || return 1
+    # fprintd-verify always selects the default reader.
+    if [[ $path != "$device" ]]; then
+      echo "Disconnect other readers so the original reader is the default reader, then retry with --terminal." >&2
+      exit 1
+    fi
     reader=${result#"Fingerprints for user $fingerprint_user on "}
     reader=${reader% (*):}
     resume=true
@@ -73,7 +85,7 @@ fprintd_chatter() {
 # steps, as one can take several touches. With DUPLICATE_CHECK=1 the first stage
 # is fprintd's duplicate check, not an enrollment step, and isn't shown.
 enroll_progress() {
-  local again=$1 duplicate_check=${2:-0} line stages=0 steps=0
+  local again=$1 duplicate_check=${2:-0} pending=${3:-} line stages=0 steps=0
   while IFS= read -r line; do
     if [[ $line != "Enroll result: "* ]]; then
       fprintd_chatter "$line" || echo "  $line"
@@ -90,7 +102,13 @@ enroll_progress() {
       enroll-finger-not-centered) echo "  Not centered: use the middle of the sensor. $again" ;;
       enroll-remove-and-retry) echo "  Lift your finger off the sensor, then try again." ;;
       enroll-too-fast) echo "  Too fast. $again" ;;
-      enroll-completed) echo "  ✓ Enrolled." ;;
+      enroll-completed)
+        # The print survives a subsequent failure to release the reader.
+        if [[ -n $pending ]]; then
+          printf '%s\n' "$reader" > "$pending"
+        fi
+        echo "  ✓ Enrolled."
+        ;;
       enroll-duplicate) echo "  ✗ That finger is already enrolled." ;;
       enroll-data-full) echo "  ✗ The reader has no room for another fingerprint." ;;
       enroll-disconnected) echo "  ✗ The reader was disconnected." ;;
@@ -221,10 +239,7 @@ setup_fingerprint() {
     fi
     sleep 0.5
   done
-  device=$(busctl --system call net.reactivated.Fprint /net/reactivated/Fprint/Manager \
-    net.reactivated.Fprint.Manager GetDefaultDevice 2>/dev/null) || device=
-  device=${device#o \"}
-  device=${device%\"}
+  device=$(default_reader)
   if ! check_fingerprint_readers "$status" "$device" <<<"$listing"; then
     if grep -qE '^[[:space:]]*-[[:space:]]*#[0-9]+:' <<<"$listing"; then
       echo "You already have saved fingerprints. Use omarchy-security-fingerprint --manage to add another." >&2
@@ -248,6 +263,10 @@ setup_fingerprint() {
       local answer
       echo "The fingerprint awaiting verification is no longer on this reader." >&2
       read -r -p "Start a new enrollment? [y/N] " answer && [[ $answer == [yY] ]] || exit 1
+      if [[ $(default_reader) != "$device" ]]; then
+        echo "The fingerprint reader changed. Reconnect the original reader and try again." >&2
+        exit 1
+      fi
       rm -- "$pending"
     fi
     echo -e "\e[32m\nLet's set up your right index finger as the first fingerprint.\e[0m"
@@ -279,12 +298,12 @@ setup_fingerprint() {
       duplicate_check=1
     fi
     mkdir -p "${pending%/*}"
-    sudo /usr/bin/fprintd-enroll -f "$finger" "$fingerprint_user" | enroll_progress "$again" "$duplicate_check"
+    sudo /usr/bin/fprintd-enroll -f "$finger" "$fingerprint_user" | enroll_progress "$again" "$duplicate_check" "$pending"
     if (( PIPESTATUS[0] != 0 )); then
       echo -e "\e[31m\nEnrollment failed. Please try again.\e[0m"
       exit 1
     fi
-    printf '%s\n' "$reader" > "$pending"
+    [[ -f $pending ]] || printf '%s\n' "$reader" > "$pending"
     echo -e "\e[32m\nFingerprint enrolled successfully!\e[0m"
   fi
 
