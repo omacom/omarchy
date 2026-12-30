@@ -1912,10 +1912,10 @@ func (s *Syncer) CmdVerify() error {
 				failMsg("Published %s differs from %s", s.FallbackName, s.SignedLoader)
 			}
 			loaderConf := filepath.Join(s.ESP, "loader/loader.conf")
-			if !hasCleanSingleDirective(loaderConf, "editor ", "editor no") {
+			if !hasCleanSingleDirective(loaderConf, "editor", "no") {
 				failMsg("%s does not cleanly set editor no", loaderConf)
 			}
-			if !hasCleanSingleDirective(loaderConf, "default ", "default "+confName) {
+			if !hasCleanSingleDirective(loaderConf, "default", confName) {
 				failMsg("%s does not cleanly default to %s", loaderConf, confName)
 			}
 		}
@@ -1965,7 +1965,7 @@ func (s *Syncer) CmdVerify() error {
 		if live := s.currentImage(pref); live != "" {
 			liveFile := fmt.Sprintf("omarchy-%s-%s.efi", ns, live)
 			loaderConf := filepath.Join(s.ESP, "loader/loader.conf")
-			if !hasCleanSingleDirective(loaderConf, "default ", "default "+liveFile) {
+			if !hasCleanSingleDirective(loaderConf, "default", liveFile) {
 				failMsg("%s does not cleanly default to %s", loaderConf, liveFile)
 			}
 		}
@@ -1976,7 +1976,7 @@ func (s *Syncer) CmdVerify() error {
 	return nil
 }
 
-func hasCleanSingleDirective(confPath, prefix, exact string) bool {
+func hasCleanSingleDirective(confPath, key, want string) bool {
 	raw, err := os.ReadFile(confPath)
 	if err != nil {
 		return false
@@ -1984,10 +1984,13 @@ func hasCleanSingleDirective(confPath, prefix, exact string) bool {
 	count := 0
 	matched := false
 	for line := range strings.Lines(string(raw)) {
-		trimmed := strings.TrimRight(line, "\r\n")
-		if strings.HasPrefix(trimmed, prefix) {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
+			continue
+		}
+		if fields[0] == key {
 			count++
-			if trimmed == exact {
+			if len(fields) == 2 && fields[1] == want {
 				matched = true
 			}
 		}

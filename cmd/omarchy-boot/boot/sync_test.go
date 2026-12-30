@@ -2707,11 +2707,16 @@ func TestUKICmdVerifyChecksLoaderDefault(t *testing.T) {
 		t.Fatalf("expected stale default failure, err=%v stderr=%q", err, errBuf.String())
 	}
 
-	// Duplicate default lines fail verify.
-	os.WriteFile(loaderConf, []byte("default omarchy-01234567-old.efi\ndefault omarchy-01234567-live.efi\n"), 0o644)
-	s, errBuf = newSyncer(false)
-	if err := s.CmdVerify(); err == nil || !strings.Contains(errBuf.String(), "does not cleanly default to omarchy-01234567-live.efi") {
-		t.Fatalf("expected duplicate default failure, err=%v stderr=%q", err, errBuf.String())
+	// Duplicate default lines (including tab-separated) fail verify.
+	for _, content := range []string{
+		"default omarchy-01234567-old.efi\ndefault omarchy-01234567-live.efi\n",
+		"default omarchy-01234567-live.efi\ndefault\tomarchy-01234567-old.efi\n",
+	} {
+		os.WriteFile(loaderConf, []byte(content), 0o644)
+		s, errBuf = newSyncer(false)
+		if err := s.CmdVerify(); err == nil || !strings.Contains(errBuf.String(), "does not cleanly default to omarchy-01234567-live.efi") {
+			t.Fatalf("expected duplicate default failure for %q, err=%v stderr=%q", content, err, errBuf.String())
+		}
 	}
 
 	// Clean single default passes verify.

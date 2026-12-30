@@ -43,12 +43,12 @@ mkdir -p "$tmp/none" "$tmp/older/usr/lib/omarchy/mac-boot" "$tmp/older/var/lib/p
 # omarchy update -y on platform $1 with the boot package in lifecycle root $2.
 # The platform's uname goes beside the stubbed steps, first on the PATH.
 run_update() {
-  local platform=$1 lifecycle=$2 backend=${3:-limine} sync_fail=${4:-0}
+  local platform=$1 lifecycle=$2 backend=${3:-limine} sync_fail=${4:-0} backend_fail=${5:-0}
   reset_boundary
   rm -f "$tmp/boot-ran"
   /usr/bin/cp "$tmp/$platform/bin/uname" "$SUDO_TEST_ROOT/bin/uname"
   status=0
-  SUDO_TEST_BOOT_BACKEND="$backend" SUDO_TEST_BOOT_SYNC_FAIL="$sync_fail" \
+  SUDO_TEST_BOOT_BACKEND="$backend" SUDO_TEST_BOOT_SYNC_FAIL="$sync_fail" SUDO_TEST_BOOT_BACKEND_FAIL="$backend_fail" \
     OMARCHY_PROC_ROOT="$tmp/$platform/proc" OMARCHY_LIFECYCLE_ROOT="$lifecycle" \
     "$SUDO_TEST_ROOT/bin/omarchy-update" -y >"$tmp/out" 2>"$tmp/err" || status=$?
 }
@@ -134,6 +134,16 @@ assert 'sudo true' in between, between
 PY
 ln -sfn test-step "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
 pass "x86 systemd-boot reauthorizes before omarchy-boot-sync verify when sudo cache expires during AUR"
+
+# A failing or unexpected boot backend detection fails closed instead of
+# silently skipping verification and offering a reboot.
+run_update x86 "$tmp/failing" limine 0 1
+(( status == 1 )) && ! reboot_offered ||
+  fail "x86 backend detection failure: update must fail without offering a reboot" "status $status: $(cat "$tmp/err")"
+run_update x86 "$tmp/failing" bogus 0 0
+(( status == 1 )) && ! reboot_offered ||
+  fail "x86 unexpected boot backend: update must fail without offering a reboot" "status $status: $(cat "$tmp/err")"
+pass "failed or unexpected boot backend detection fails verification closed without offering a reboot"
 
 # Apple: verify runs once the last package step, AUR, is done, under the
 # update's one authorization, before the reboot offer.

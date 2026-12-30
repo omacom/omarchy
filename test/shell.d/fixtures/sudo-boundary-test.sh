@@ -64,6 +64,10 @@ chmod +x "$SUDO_TEST_ROOT/bin/omarchy-hw-platform"
 
 cat >"$SUDO_TEST_ROOT/bin/omarchy-boot-backend" <<'STUB'
 #!/bin/bash
+if [[ ${SUDO_TEST_BOOT_BACKEND_FAIL:-0} == "1" ]]; then
+  echo "backend detection failed" >&2
+  exit 1
+fi
 echo "${SUDO_TEST_BOOT_BACKEND:-limine}"
 STUB
 chmod +x "$SUDO_TEST_ROOT/bin/omarchy-boot-backend"
