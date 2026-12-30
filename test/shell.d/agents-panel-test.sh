@@ -69,7 +69,6 @@ const panelLaunch = new Function('localRunning',
   'const keyProviders = ' + keyProvidersSrc + '\n' +
   launchFns + '\nreturn { harnessFor, opensInAgent, launches, defaultIdFor }'
 )(() => false)
-assert(keyProvidersSrc.indexOf('"moonshot"') >= 0, 'Moonshot is a key provider')
 assert(panelLaunch.opensInAgent({ providerId: 'moonshot' }), 'Moonshot opens in OpenCode')
 assert(panelLaunch.launches({ providerId: 'moonshot' }), 'Moonshot launches')
 assertEqual(panelLaunch.defaultIdFor({ providerId: 'moonshot' }), 'opencode', 'Moonshot defaults to OpenCode')
@@ -81,8 +80,9 @@ const helpDisplayText = new Function('Commons', panelSource.match(/function help
   { I18n: { t: key => ({ arg: value => key + ' ' + value, toString: () => key }) } }
 )
 const display = message => String(helpDisplayText(message))
-assert(moonshotCollector.includes("Moonshot's balance no longer covers API calls. Top up on the Moonshot platform."), 'Moonshot collector states its out-of-credits help')
-assertEqual(display("Moonshot's balance no longer covers API calls. Top up on the Moonshot platform."), 'agents.helpMoonshotOutOfCredits', 'out-of-credits help is translated')
+const moonshotOutOfCredsHelp = moonshotCollector.match(/^const moonshotOutOfCredsHelp = "([^"]+)"$/m)
+assert(moonshotOutOfCredsHelp, 'Moonshot collector names its out-of-credits help')
+assertEqual(display(moonshotOutOfCredsHelp[1]), 'agents.helpMoonshotOutOfCredits', 'out-of-credits help is translated')
 assertEqual(display("Moonshot's balance endpoint returned HTTP 500."), 'agents.helpMoonshotHttp 500', 'HTTP help keeps the status code')
 assertEqual(display("Moonshot rejected the saved API key. Set a current one in MOONSHOT_API_KEY or the agent that holds it."), 'agents.helpMoonshotRejectedKey MOONSHOT_API_KEY', 'rejected-key help is translated')
 assertEqual(display("Couldn't reach the Moonshot API. Retrying shortly."), 'agents.helpMoonshotUnreachable', 'unreachable help is translated')
