@@ -21,21 +21,34 @@ packages=()
 declare -A seen=()
 
 if (( $# > 0 )); then
-  # When every requested package is already installed, leave any deferred queue
-  # intact for the final flush instead of running pacman mid-pass.
-  omarchy-pkg-missing "$@" || exit 0
-
-  missing_args=()
+  unique_args=()
   for pkg in "$@"; do
     [[ -n $pkg && -z ${seen[$pkg]+x} ]] || continue
     seen[$pkg]=1
-    if omarchy-pkg-missing "$pkg"; then
-      missing_args+=("$pkg")
-    fi
+    unique_args+=("$pkg")
   done
 
-  if (( ${#missing_args[@]} == 0 )); then
+  if (( ${#unique_args[@]} == 0 )); then
     exit 0
+  fi
+
+  # When every requested package is already installed, leave any deferred queue
+  # intact for the final flush instead of running pacman mid-pass.
+  omarchy-pkg-missing "${unique_args[@]}" || exit 0
+
+  missing_args=()
+  if (( ${#unique_args[@]} == 1 )); then
+    missing_args=("${unique_args[0]}")
+  else
+    for pkg in "${unique_args[@]}"; do
+      if omarchy-pkg-missing "$pkg"; then
+        missing_args+=("$pkg")
+      fi
+    done
+
+    if (( ${#missing_args[@]} == 0 )); then
+      exit 0
+    fi
   fi
 
   seen=()
@@ -43,13 +56,24 @@ fi
 
 if [[ -n ${OMARCHY_PKG_QUEUE_FILE:-} && -s $OMARCHY_PKG_QUEUE_FILE ]]; then
   flushed_queue=1
+  queued_pkgs=()
   while IFS= read -r pkg; do
     [[ -n $pkg && -z ${seen[$pkg]+x} ]] || continue
     seen[$pkg]=1
-    if ! pacman -Q -- "$pkg" &>/dev/null; then
-      packages+=("$pkg")
-    fi
+    queued_pkgs+=("$pkg")
   done <"$OMARCHY_PKG_QUEUE_FILE"
+
+  if (( ${#queued_pkgs[@]} > 0 )) && ! pacman -Q -- "${queued_pkgs[@]}" &>/dev/null; then
+    if (( ${#queued_pkgs[@]} == 1 )); then
+      packages+=("${queued_pkgs[0]}")
+    else
+      for pkg in "${queued_pkgs[@]}"; do
+        if ! pacman -Q -- "$pkg" &>/dev/null; then
+          packages+=("$pkg")
+        fi
+      done
+    fi
+  fi
 fi
 
 if (( $# > 0 )); then
@@ -73,13 +97,16 @@ else
   sudo pacman -S --noconfirm --needed -- "${packages[@]}" || exit 1
 fi
 
-for pkg in "${packages[@]}"; do
-  # Secondary check to handle states where pacman doesn't actually register an error
-  if ! pacman -Q -- "$pkg" &>/dev/null; then
-    echo -e "\033[31mError: Package '$pkg' did not install\033[0m" >&2
-    exit 1
-  fi
-done
+# Secondary check to handle states where pacman doesn't actually register an error
+if ! pacman -Q -- "${packages[@]}" &>/dev/null; then
+  for pkg in "${packages[@]}"; do
+    if ! pacman -Q -- "$pkg" &>/dev/null; then
+      echo -e "\033[31mError: Package '$pkg' did not install\033[0m" >&2
+      exit 1
+    fi
+  done
+  exit 1
+fi
 
 if (( flushed_queue )); then
   : >"$OMARCHY_PKG_QUEUE_FILE" || exit 1

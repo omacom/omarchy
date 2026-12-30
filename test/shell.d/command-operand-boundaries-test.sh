@@ -131,7 +131,7 @@ for cmd in omarchy-pkg-add omarchy-pkg-aur-add omarchy-pkg-add-curated; do
   if (( EUID != 0 )) || [[ $cmd != "omarchy-pkg-add-curated" ]]; then
     : >"$package_calls"
     PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PACKAGE_CALLS="$package_calls" "$ROOT/bin/$cmd" -- --help </dev/null
-    grep -Fx 'pacman <-Q> <--> <--help>' "$package_calls" >/dev/null ||
+    grep -Eq '^pacman <-Q> <--> (.* )?<--help>$' "$package_calls" >/dev/null ||
       fail "$cmd treats --help after -- as a package name" "$(<"$package_calls")"
     pass "$cmd treats --help after -- as a package name"
   fi

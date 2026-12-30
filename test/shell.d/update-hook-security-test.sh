@@ -550,3 +550,22 @@ AUR_TEST_LOG="$aur_tmp/log" OMARCHY_PATH="$SUDO_TEST_ROOT" PATH="$aur_bin:$SUDO_
 [[ $(<"$aur_tmp/out") == "local-app" ]] ||
   fail "--pending prints only eligible locally built explicit packages" "$(<"$aur_tmp/out")"
 pass "--pending reports only eligible locally built AUR packages without side effects"
+
+# Sharing OMARCHY_AUR_FOREIGN_CACHE between --pending and the actual update
+# avoids running pacman -Qmi twice back-to-back while preserving ignore lists.
+: >"$aur_tmp/log"
+aur_cache="$aur_tmp/foreign.cache"
+: >"$aur_cache"
+AUR_TEST_LOG="$aur_tmp/log" OMARCHY_PATH="$SUDO_TEST_ROOT" PATH="$aur_bin:$SUDO_TEST_ROOT/bin:$PATH" \
+  OMARCHY_AUR_FOREIGN_CACHE="$aur_cache" TEST_QMI_OUT="$qmi_mixed" \
+  "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" --pending >"$aur_tmp/out" 2>"$aur_tmp/err" ||
+  fail "--pending with foreign cache exits 0" "$(<"$aur_tmp/err")"
+AUR_TEST_LOG="$aur_tmp/log" OMARCHY_PATH="$SUDO_TEST_ROOT" PATH="$aur_bin:$SUDO_TEST_ROOT/bin:$PATH" \
+  OMARCHY_AUR_FOREIGN_CACHE="$aur_cache" TEST_QMI_OUT="$qmi_mixed" \
+  "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" >"$aur_tmp/out" 2>"$aur_tmp/err" ||
+  fail "cached AUR update exits 0" "$(<"$aur_tmp/err")"
+(( $(grep -Fxc 'pacman COLUMNS=0 -Qmi' "$aur_tmp/log") == 1 )) ||
+  fail "cached --pending + update must run pacman -Qmi only once" "$(<"$aur_tmp/log")"
+grep -Fxq "yay -Sua --noconfirm --cleanafter --ignore gcc14,gcc14-libs,repo-kernel,repo-dep" "$aur_tmp/log" ||
+  fail "cached AUR update preserves skipped repo-origin ignore list" "$(<"$aur_tmp/log")"
+pass "shared foreign cache deduplicates pacman -Qmi between --pending and update"

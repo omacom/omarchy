@@ -36,12 +36,15 @@ cat > "$scratch/bin/pacman" <<'STUB'
 #!/bin/bash
 case "$1" in
   -Q)
-    if [[ $2 == "--" ]]; then
+    if [[ ${2:-} == "--" ]]; then
       shift 2
     else
       shift
     fi
-    grep -qx -- "$1" <<< "${INSTALLED:-}"
+    (( $# > 0 )) || exit 0
+    for pkg in "$@"; do
+      grep -qx -- "$pkg" <<< "${INSTALLED:-}" || exit 1
+    done
     ;;
   # Ownership query, not a transaction: answer it without logging a call.
   # Only the library the setup cares about has an owner here, so any other path
