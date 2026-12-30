@@ -15,3 +15,6 @@ vulkan-freedreno
 # The cameras run through libcamera, and apps reach them through this PipeWire
 # backend.
 pipewire-libcamera
+# Adreno isn't among gpu-screen-recorder's supported GPUs. If it exits at
+# startup, omarchy-capture-screenrecording falls back to wf-recorder.
+wf-recorder

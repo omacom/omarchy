@@ -26,6 +26,7 @@ for platform in aarch64-apple aarch64 x86; do
   printf '%s\n' "$defaults" >"$work/$platform.packages"
 
   grep -Fxq superwhisper-bin "$work/$platform.packages" || fail "$platform: Superwhisper is a default package"
+  grep -Fxq omarchy-dictation "$work/$platform.packages" || fail "$platform: Omarchy Dictation is a default package"
   [[ -z $(sort "$work/$platform.packages" | uniq -d) ]] || fail "$platform: each package is listed once"
   # aarch64 platforms leave out the base packages only x86_64 builds, and
   # Apple Silicon also leaves out omarchy-boot-secure (Macs boot via m1n1).
@@ -94,9 +95,11 @@ for family in aarch64-qualcomm aarch64-n1x aarch64-gb10; do
   while IFS= read -r package; do
     grep -Fxq "$package" <<<"$defaults" || fail "$family keeps the aarch64 addition $package"
   done < <(names_of aarch64)
+  # Use the tree with a synthetic Apple list: two families can request the
+  # same package independently, as Apple Silicon and Snapdragon do for wf-recorder.
   for other in aarch64 aarch64-apple x86; do
     while IFS= read -r package; do
-      ! grep -Fxq "$package" <<<"$(OMARCHY_PATH="$ROOT" omarchy-pkg-defaults "$other")" ||
+      ! grep -Fxq "$package" <<<"$(OMARCHY_PATH="$tree" omarchy-pkg-defaults "$other")" ||
         fail "$other leaves out $family's $package"
     done < <(names_of "$family")
   done

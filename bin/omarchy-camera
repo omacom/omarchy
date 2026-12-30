@@ -36,6 +36,9 @@ VIDIOC_SUBSCRIBE_EVENT = 0x4020565A
 VIDIOC_DQEVENT = 0x80885659
 V4L2_EVENT_PRI_CLIENT_USAGE = 0x10E00001
 V4L2_EVENT_SUB_FL_SEND_INITIAL = 1
+CLIENT_USAGE_SUBSCRIPTION = struct.pack(
+    "III20x", V4L2_EVENT_PRI_CLIENT_USAGE, 0, V4L2_EVENT_SUB_FL_SEND_INITIAL
+)
 
 SYS_V4L_DIR = "/sys/devices/virtual/video4linux"
 
@@ -302,6 +305,27 @@ def find_loopback_device(card_label: str) -> str | None:
     return None
 
 
+def has_active_clients(card_label: str) -> bool:
+    dev_path = find_loopback_device(card_label)
+    if not dev_path:
+        return False
+    fd = None
+    try:
+        fd = os.open(dev_path, os.O_RDONLY | os.O_NONBLOCK)
+        fcntl.ioctl(fd, VIDIOC_SUBSCRIBE_EVENT, CLIENT_USAGE_SUBSCRIPTION)
+        event_buf = bytearray(136)
+        fcntl.ioctl(fd, VIDIOC_DQEVENT, event_buf)
+        event_type, clients = struct.unpack_from("I4xI", event_buf)
+        if event_type != V4L2_EVENT_PRI_CLIENT_USAGE:
+            raise RuntimeError("unexpected camera usage event")
+        return clients > 0
+    except OSError as exc:
+        raise RuntimeError(f"cannot check whether the camera is in use: {exc}") from exc
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
 def parse_watch_command(line: str, defaults: dict[str, float]) -> dict[str, float]:
     tokens = line.strip().split()
     if not tokens:
@@ -359,18 +383,7 @@ def cmd_watch() -> int:
         return 0
 
     try:
-        sub = struct.pack(
-            "III5I",
-            V4L2_EVENT_PRI_CLIENT_USAGE,
-            0,
-            V4L2_EVENT_SUB_FL_SEND_INITIAL,
-            0,
-            0,
-            0,
-            0,
-            0,
-        )
-        fcntl.ioctl(fd, VIDIOC_SUBSCRIBE_EVENT, sub)
+        fcntl.ioctl(fd, VIDIOC_SUBSCRIBE_EVENT, CLIENT_USAGE_SUBSCRIPTION)
     except OSError:
         os.close(fd)
         emit_watch("inactive")
@@ -501,7 +514,15 @@ def main(argv: list[str]) -> int:
         if preset is None:
             raise UsageError(f"unsupported resolution '{rest[0]}' (expected 720p or 1080p)")
         width, height = preset
-        persist_raw_updates([f"width={width}", f"height={height}"])
+        state = read_state()
+        if state["installed"] and has_active_clients(state["label"]):
+            if (state["width"], state["height"]) != preset:
+                raise RuntimeError(
+                    "cannot change camera resolution while an app is using the camera; "
+                    "stop the video stream first"
+                )
+        else:
+            persist_raw_updates([f"width={width}", f"height={height}"])
         if as_json:
             print(json.dumps(read_state()))
         else:

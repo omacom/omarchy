@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Crush</title>
+  <path fill="#51223d" stroke="#51223d" stroke-width=".06" d="M4 3h24v1h-24zM3 4h1v1h-1zM28 4h1v1h-1zM2 5h1v22h-1zM29 5h1v22h-1zM3 27h1v1h-1zM28 27h1v1h-1zM4 28h24v1h-24z"/>
+  <path fill="#222233" stroke="#222233" stroke-width=".06" d="M4 4h24v5h-24zM3 5h1v22h-1zM28 5h1v22h-1zM4 9h6v1h-6zM14 9h4v1h-4zM22 9h6v1h-6zM4 10h5v1h-5zM15 10h2v1h-2zM23 10h5v1h-5zM4 11h4v17h-4zM24 11h4v17h-4zM8 17h1v11h-1zM23 17h1v11h-1zM9 19h1v9h-1zM22 19h1v9h-1zM10 20h2v8h-2zM20 20h2v8h-2zM12 21h1v7h-1zM19 21h1v7h-1zM13 22h2v6h-2zM17 22h2v6h-2zM15 23h2v5h-2z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#cc5599" stroke="#cc5599" stroke-width=".06" d="M10 9h4v11h-4zM18 9h4v11h-4zM9 10h1v9h-1zM14 10h1v12h-1zM17 10h1v12h-1zM22 10h1v9h-1zM8 11h1v6h-1zM15 11h2v12h-2zM23 11h1v6h-1zM12 20h2v1h-2zM18 20h2v1h-2zM13 21h1v1h-1zM18 21h1v1h-1z"/>
+</svg>

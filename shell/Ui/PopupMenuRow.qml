@@ -7,7 +7,7 @@ import qs.Commons as Commons
 // closes itself in its handler. `highlighted` lights it as hover does, for a
 // menu walked with the keyboard. A row that opens a submenu is marked
 // `submenu`; `hovered` lets the menu open it as the pointer arrives.
-Rectangle {
+CornerRectangle {
   id: row
 
   property string text: ""
