@@ -65,8 +65,8 @@ function stateFromPayload(payloadJson) {
 
   var active = parsed.active === true
   var phase = active ? normalizePhase(parsed.phase || "listening") : "idle"
-  // What Omi says is heard, not shown, unless it can't be spoken or something went wrong.
-  var replyText = active && (parsed.text_reply === true || phase === "error") ? String(parsed.assistant_text || "") : ""
+  // What Omi says is heard, not shown, unless it can't be spoken.
+  var replyText = active && parsed.text_reply === true ? String(parsed.assistant_text || "") : ""
   var effect = typeof parsed.effect === "string" && parsed.effect.trim() !== ""
     ? normalizeEffectName(parsed.effect)
     : ""

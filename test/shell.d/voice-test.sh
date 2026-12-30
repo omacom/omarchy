@@ -31,7 +31,6 @@ assert.strictEqual(active.opened, true);
 assert.strictEqual(active.phase, "speaking");
 assert.strictEqual(active.bgTasks, 2);
 assert.strictEqual(active.replyText, "", "what is spoken is not shown too");
-assert.strictEqual(m.stateFromPayload(JSON.stringify({ active: true, phase: "error", assistant_text: "No microphone." })).replyText, "No microphone.");
 
 const closed = m.stateFromPayload(JSON.stringify({ active: false, phase: "speaking" }));
 assert.strictEqual(closed.opened, false);
@@ -1525,6 +1524,14 @@ err_eng = VoiceEngine(
 )
 err_eng.run_frames([loud] * 4 + [quiet] * 8)
 assert err_eng.history == [], f"unsaid reply leaked into history: {err_eng.history!r}"
+
+# What went wrong stays to be read while Omi listens again.
+err_eng.once = False
+err_eng._stop_event.clear()
+err_eng._start_turn(loud * 8)
+err_eng._wait_active_turn(timeout=5.0)
+shown = err_eng.overlay._state
+assert shown["phase"] == "listening" and shown["text_reply"] and "tts boom" in shown["assistant_text"], shown
 
 # --- Logprob confidence extraction + confidence gating refusing uncertain side-effects ---
 import math as _math

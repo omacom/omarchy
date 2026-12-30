@@ -1215,6 +1215,11 @@ class VoiceEngine:
       if not self._stop_event.is_set() and not self.once and not turn_cancel.is_set():
         self.overlay.update(active=True, phase="listening")
 
+  def _show_error(self, exc: Exception, language: str) -> None:
+    # As a text reply, so it stays while Omi listens again.
+    self.overlay.update(active=True, phase="error", assistant_text=voice_phrase(language, "voice.error", str(exc)), text_reply=True,
+                        right_to_left=locale_settings(language).get("direction") == "rtl")
+
   def _start_announce_turn(self, user_text: str, reply_text: str | Confirmation, language: str) -> None:
     self._spawn_turn(self._run_announce_turn, (user_text, reply_text, language), wait_timeout=0.5)
 
@@ -1239,8 +1244,7 @@ class VoiceEngine:
                          filler_delay=None, record_history=isinstance(reply_text, str) and bool(user_text), language=language)
     except Exception as exc:
       if self._is_current_turn(turn_id, turn_cancel):
-        self.overlay.update(active=True, phase="error", assistant_text=voice_phrase(language, "voice.error", str(exc)),
-                            right_to_left=locale_settings(language).get("direction") == "rtl")
+        self._show_error(exc, language)
     finally:
       if isinstance(reply_text, Confirmation):
         reply_text.done.set()
@@ -1548,8 +1552,7 @@ class VoiceEngine:
                              filler_delay=filler_delay, prepared=prepared, language=language)
     except Exception as exc:
       if self._is_current_turn(turn_id, turn_cancel):
-        self.overlay.update(active=True, phase="error", assistant_text=voice_phrase(language, "voice.error", str(exc)),
-                            right_to_left=locale_settings(language).get("direction") == "rtl")
+        self._show_error(exc, language)
     finally:
       if prepared is not None:
         prepared.cancel()
