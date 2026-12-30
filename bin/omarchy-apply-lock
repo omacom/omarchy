@@ -28,10 +28,8 @@ as_root() {
   fi
 }
 
-# Fingerprint enrollment and recovery have no reason to touch password policy.
-if (( $# == 0 )); then
-  echo "Configuring lock screen password authentication..."
-  as_root tee /etc/pam.d/omarchy-lock-password >/dev/null <<'EOF'
+write_password_policy() {
+  as_root tee "$1" >/dev/null <<'EOF'
 #%PAM-1.0
 auth       required                    pam_faillock.so preauth silent deny=10 unlock_time=120
 -auth      [success=2 default=ignore]  pam_systemd_home.so
@@ -42,8 +40,23 @@ auth       required                    pam_env.so
 auth       required                    pam_faillock.so authsucc
 account    include                     system-local-login
 EOF
+}
+
+password_pam=/etc/pam.d/omarchy-lock-password
+if (( $# == 0 )); then
+  echo "Configuring lock screen password authentication..."
+  write_password_policy "$password_pam"
 elif [[ $# != 1 || $1 != "--keep-password" ]]; then
   exit 2
+elif [[ ! -e $password_pam ]]; then
+  # Restore the missing service without replacing a concurrent local policy.
+  staged=$(as_root mktemp "$password_pam.XXXXXXXX")
+  trap 'as_root rm -f "$staged"' EXIT
+  write_password_policy "$staged"
+  as_root chmod 644 "$staged"
+  as_root ln -T "$staged" "$password_pam"
+  as_root rm -f "$staged"
+  trap - EXIT
 fi
 
 # Install resume recovery alongside fingerprint PAM, so setup and upgrades

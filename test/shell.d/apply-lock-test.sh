@@ -235,6 +235,10 @@ grep -Fx "$target_user" "$trusted_args" >/dev/null || fail "the trusted fprintd-
   fail "the lock helper installs the stop-timeout drop-in beside the resume hook"
 pass "the hardened root lock helper uses the trusted fingerprint probe"
 
+rm "$password_pam"
+run_as_root "$patched_helper" "fingerprint setup restores a missing password service" --keep-password
+grep -q pam_unix.so "$password_pam" || fail "screen lock needs the missing password service restored"
+
 echo 'auth required custom_password.so' > "$password_pam"
 rm "$fingerprint_pam"
 run_as_root "$patched_helper" "a screen-only opt-in can restore the fingerprint service" --keep-password
