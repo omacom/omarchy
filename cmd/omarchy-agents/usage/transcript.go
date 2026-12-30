@@ -98,7 +98,7 @@ func (s *SharedSnapshot) storeStamp(store transcriptStore) (string, error) {
 	return fmt.Sprintf("%x", h.Sum(nil)), nil
 }
 
-// Do each walk once per update, including on --force. In particular a late
+// Do each walk once per snapshot, including on --force. In particular a late
 // reader must never cache an earlier in-memory snapshot under a newer stamp.
 func (s *SharedSnapshot) generation(stores transcriptStore) (string, error) {
 	var key string

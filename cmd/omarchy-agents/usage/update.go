@@ -357,9 +357,9 @@ func invokeAccountState(args []string, inProcess func([]string) int) {
 }
 
 // RunUpdate implements omarchy-agent-usage-update.
-// Built-in collectors share a single in-memory SharedSnapshot and run concurrently
-// in goroutines; external executable scripts in $OMARCHY_PATH/bin run as idle-priority
-// subprocesses capped at 2 concurrent jobs.
+// Independent collectors and the coordinated transcript readers run concurrently,
+// each batch with its own SharedSnapshot. External scripts in $OMARCHY_PATH/bin
+// run as idle-priority subprocesses, at most two at a time.
 func RunUpdate(args []string, runAccountState func([]string) int) int {
 	usageDir := filepath.Join(StateHome(), "omarchy", "agents", "usage")
 	if err := os.MkdirAll(usageDir, 0o755); err != nil {
