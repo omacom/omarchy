@@ -44,27 +44,56 @@ initramfs_state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/initramfs-warning
 system_state_dir="${OMARCHY_SYSTEM_STATE_DIR:-/var/lib/omarchy}"
 system_initramfs_state="$system_state_dir/initramfs-warning"
 
-write_system_initramfs_state() {
-  local tmp
-  if [[ -n ${OMARCHY_SYSTEM_STATE_DIR:-} ]]; then
-    mkdir -p "$system_state_dir" 2>/dev/null || true
-    if [[ ! -L $system_initramfs_state ]]; then
-      printf '%s\n' "${!unresolved_targets[@]}" | sort >"$system_initramfs_state" 2>/dev/null || true
+# Serialize updates to the machine-wide marker and require a matching pre-package
+# stamp before an older clean build can shrink or clear it.
+run_shared_initramfs_op() {
+  local mode=$1 expected_stamp=${2:-}
+  local helper='
+    set -euo pipefail
+    state_dir=$1 state_path=$2 mode=$3 expected_stamp=$4
+    mkdir -p "$state_dir"
+    exec 9>"$state_dir/.initramfs-warning.lock"
+    flock 9
+    cur_stamp="missing"
+    if [[ -f $state_path && ! -L $state_path ]]; then
+      cur_stamp=$(stat -c "%y:%i" -- "$state_path" 2>/dev/null || echo "missing")
     fi
-  elif [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
-    tmp=$(mktemp) || return 0
-    printf '%s\n' "${!unresolved_targets[@]}" | sort >"$tmp" 2>/dev/null || true
-    sudo -n install -D -m 0644 "$tmp" "$system_initramfs_state" 2>/dev/null || true
-    rm -f "$tmp" 2>/dev/null || true
-  fi
-}
-
-clear_system_initramfs_state() {
-  [[ -e $system_initramfs_state ]] || return 0
+    mapfile -t incoming
+    if [[ $mode == "fail" ]]; then
+      declare -A merged=()
+      if [[ -f $state_path && ! -L $state_path ]]; then
+        while IFS= read -r line; do
+          [[ -n $line ]] && merged["$line"]=1
+        done <"$state_path"
+      fi
+      for line in "${incoming[@]}"; do
+        [[ -n $line ]] && merged["$line"]=1
+      done
+      (( ${#merged[@]} > 0 )) || merged["*"]=1
+      tmp=$(mktemp "$state_dir/.initramfs-warning.XXXXXX")
+      printf "%s\n" "${!merged[@]}" | sort >"$tmp"
+      chmod 0644 "$tmp"
+      mv -f "$tmp" "$state_path"
+    elif [[ $mode == "ok" ]]; then
+      if [[ -n $expected_stamp && $cur_stamp != "$expected_stamp" ]]; then
+        exit 0
+      fi
+      if (( ${#incoming[@]} == 0 )); then
+        rm -f "$state_path"
+      else
+        tmp=$(mktemp "$state_dir/.initramfs-warning.XXXXXX")
+        printf "%s\n" "${incoming[@]}" | sort >"$tmp"
+        chmod 0644 "$tmp"
+        mv -f "$tmp" "$state_path"
+      fi
+    fi
+  '
   if [[ -n ${OMARCHY_SYSTEM_STATE_DIR:-} ]]; then
-    rm -f "$system_initramfs_state" 2>/dev/null || true
+    bash -c "$helper" _ "$system_state_dir" "$system_initramfs_state" "$mode" "$expected_stamp" 2>/dev/null
   elif [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
-    sudo -n rm -f "$system_initramfs_state" 2>/dev/null || true
+    sudo -n bash -c "$helper" _ "$system_state_dir" "$system_initramfs_state" "$mode" "$expected_stamp" 2>/dev/null
+  else
+    return 1
   fi
 }
 
@@ -270,11 +299,14 @@ if [[ $initramfs_result == "failed" ]] || (( boot_rebuild_failed )); then
     unresolved_targets["*"]=1
   fi
   (( ${#unresolved_targets[@]} > 0 )) || unresolved_targets["*"]=1
-  mkdir -p -m 700 "${initramfs_state%/*}" 2>/dev/null || true
-  if [[ ! -L $initramfs_state ]]; then
-    printf '%s\n' "${!unresolved_targets[@]}" | sort >"$initramfs_state" 2>/dev/null || true
+  if printf '%s\n' "${!unresolved_targets[@]}" | sort | run_shared_initramfs_op fail ""; then
+    rm -f "$initramfs_state" 2>/dev/null || true
+  else
+    mkdir -p -m 700 "${initramfs_state%/*}" 2>/dev/null || true
+    if [[ ! -L $initramfs_state ]]; then
+      printf '%s\n' "${!unresolved_targets[@]}" | sort >"$initramfs_state" 2>/dev/null || true
+    fi
   fi
-  write_system_initramfs_state
   [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "warn=initramfs" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
   if [[ $initramfs_result == "failed" ]]; then
     echo -e '\e[31mError: Initramfs generation may have failed. Review logs before restart.\e[0m'
@@ -317,12 +349,15 @@ elif [[ $initramfs_result == "ok" ]]; then
 
   if (( ${#unresolved_targets[@]} == 0 )); then
     rm -f "$initramfs_state" 2>/dev/null || true
-    clear_system_initramfs_state
+    if [[ -e $system_initramfs_state ]]; then
+      run_shared_initramfs_op ok "${OMARCHY_UPDATE_INITRAMFS_STAMP:-}" </dev/null || true
+    fi
   else
-    if [[ ! -L $initramfs_state ]]; then
+    if printf '%s\n' "${!unresolved_targets[@]}" | sort | run_shared_initramfs_op ok "${OMARCHY_UPDATE_INITRAMFS_STAMP:-}"; then
+      rm -f "$initramfs_state" 2>/dev/null || true
+    elif [[ ! -L $initramfs_state ]]; then
       mkdir -p -m 700 "${initramfs_state%/*}" 2>/dev/null || true
       printf '%s\n' "${!unresolved_targets[@]}" | sort >"$initramfs_state" 2>/dev/null || true
     fi
-    write_system_initramfs_state
   fi
 fi

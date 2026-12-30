@@ -113,7 +113,7 @@ if FAKE_REBUILD_STATUS=1 run_sync --pacman-hook >"$test_tmp/failure.log" 2>&1; t
 fi
 grep -qx 'omarchy-boot-rebuild: pacman install hook failed' "$test_tmp/failure.log" || fail "the update log must report the failed rebuild"
 OMARCHY_SYSTEM_STATE_DIR="$test_tmp/system" XDG_STATE_HOME="$test_tmp/state" OMARCHY_UPDATE_LOG_PATH="$test_tmp/failure.log" "$ROOT/bin/omarchy-update-analyze-logs" >/dev/null
-[[ -f $test_tmp/state/omarchy/initramfs-warning ]] || fail "failed sync must block reboot"
+[[ -f $test_tmp/system/initramfs-warning ]] || fail "failed sync must block reboot"
 [[ $(<"$state") == "$after_record_hash" ]] || fail "failed rebuild must not advance stored hash"
 run_sync --pacman-hook >/dev/null
 (( $(rebuild_count) == 6 )) || fail "next run after failed rebuild must retry and succeed"

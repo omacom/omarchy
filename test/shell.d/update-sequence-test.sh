@@ -171,7 +171,7 @@ printf '%s\n' '{' '  "update.bootImageRebuildFailed": "Localized boot warning"' 
 warning=$(OMARCHY_PATH="$test_tmp/catalog" OMARCHY_LANGUAGE_FILE="$test_tmp/language" OMARCHY_UPDATE_EVENTS_FILE="$test_tmp/boot-rebuild.events" analyze)
 [[ $warning == *"Localized boot warning"* ]] || fail "the failed systemd-boot rebuild does not warn in the selected language"
 grep -qx 'warn=initramfs' "$test_tmp/boot-rebuild.events" || fail "the failed systemd-boot rebuild does not emit warn=initramfs"
-[[ -f $test_tmp/state/omarchy/initramfs-warning ]] || fail "the failed systemd-boot rebuild does not persist initramfs-warning"
+[[ -f $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] || fail "the failed systemd-boot rebuild does not persist initramfs-warning"
 log_end=$(stat -c %s "$test_tmp/analyze.log")
 [[ -z $(analyze "$log_end") ]] || fail "a failed systemd-boot rebuild before the update triggers a warning"
 # Targeted mkinitcpio failure for one kernel on systemd-boot should record only that kernel,
@@ -182,11 +182,17 @@ printf 'linux\n' >"$test_tmp/sb-mods/6.17.1-arch1-1/pkgbase"
 printf 'linux-lts\n' >"$test_tmp/sb-mods/6.12.1-lts/pkgbase"
 printf '%s\n' "(4/9) Updating Omarchy boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> ERROR: module not found" "mkinitcpio failed for kernel linux (6.17.1-arch1-1)" "omarchy-boot-rebuild: pacman install hook failed" "error: command failed to execute correctly" >"$test_tmp/analyze.log"
 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
-[[ $(<"$test_tmp/state/omarchy/initramfs-warning") == "linux" ]] ||
-  fail "a scoped systemd-boot mkinitcpio failure should record only the failed kernel" "$(cat "$test_tmp/state/omarchy/initramfs-warning")"
+[[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "linux" && ! -e $test_tmp/state/omarchy/initramfs-warning ]] ||
+  fail "a scoped systemd-boot mkinitcpio failure should record only the failed kernel in shared state" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")"
+# An older clean build whose pre-package stamp was 'missing' must not erase a newer shared failure.
 printf '%s\n' "(4/9) Updating Omarchy boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
-OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
-[[ ! -e $test_tmp/state/omarchy/initramfs-warning ]] ||
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" OMARCHY_UPDATE_INITRAMFS_STAMP="missing" analyze >/dev/null
+[[ -f $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "an older clean build cleared a newer shared boot failure"
+# A repair started after the failure sees the matching stamp and clears the shared marker.
+current_stamp=$(stat -c '%y:%i' -- "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" OMARCHY_UPDATE_INITRAMFS_STAMP="$current_stamp" analyze >/dev/null
+[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning && ! -e $test_tmp/state/omarchy/initramfs-warning ]] ||
   fail "rebuilding only the failed systemd-boot kernel did not clear its warning"
 # During a Limine-to-systemd-boot trial, a failure in 95-omarchy-boot-trial.hook
 # alongside a Limine failure must not be cleared by rebuilding only one kernel.
@@ -203,7 +209,7 @@ OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ -f $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] || fail "boot failure did not persist shared machine-wide warning"
 printf '%s\n' "(4/9) Updating linux initcpios..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
-[[ -f $test_tmp/state/omarchy/initramfs-warning && -f $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+[[ -f $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "a linux-only rebuild cleared a staged systemd-boot trial failure"
 # A failing 90-omarchy-boot-splash.hook rebuild must warn, while a silent no-op splash hook must not.
 rm -f "$test_tmp/state/omarchy/initramfs-warning" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"

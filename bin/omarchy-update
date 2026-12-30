@@ -259,8 +259,17 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # takes the update with it rather than migrating against what is still on disk.
   set_update_stage "packages"
   # Scan on early exit too if a package transaction, reauthorization, migration,
-  # or hook fails after initramfs hooks have already run.
+  # or hook fails after initramfs hooks have already run. Snapshot the shared
+  # warning marker stamp before packages change so a delayed clean analysis
+  # cannot clear a newer failure recorded by another admin.
   pending_log_start=$update_log_start
+  shared_initramfs_marker="${OMARCHY_SYSTEM_STATE_DIR:-/var/lib/omarchy}/initramfs-warning"
+  if [[ -f $shared_initramfs_marker && ! -L $shared_initramfs_marker ]]; then
+    OMARCHY_UPDATE_INITRAMFS_STAMP=$(stat -c '%y:%i' -- "$shared_initramfs_marker" 2>/dev/null || echo "missing")
+  else
+    OMARCHY_UPDATE_INITRAMFS_STAMP="missing"
+  fi
+  export OMARCHY_UPDATE_INITRAMFS_STAMP
   ensure_update_authorization
   omarchy-update-system-pkgs
   ensure_update_authorization
@@ -314,6 +323,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # packages' initramfs rebuilds included, must be shown to boot the updated
   # system. Until it passes, the update neither finishes nor offers a reboot.
   set_update_stage "verify"
+  ensure_update_authorization || true
   omarchy-update-analyze-logs "$pending_log_start"
   pending_log_start=""
   boot_verify_skipped=0
@@ -327,8 +337,9 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   boot_verified=1
   omarchy-update-boot || boot_verified=0
 
-  # Sync persistent boot-unverified markers (per-user + machine-wide) before
-  # ending sudo authorization so other admin accounts also see failed boot checks.
+  # Sync persistent boot-unverified markers before ending sudo authorization.
+  # Keep the shared marker authoritative when writable so a repair by another
+  # admin clears the warning cleanly without leaving a stale per-user copy.
   user_boot_unverified="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/boot-unverified"
   system_state_dir="${OMARCHY_SYSTEM_STATE_DIR:-/var/lib/omarchy}"
   system_boot_unverified="$system_state_dir/boot-unverified"
@@ -344,13 +355,21 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
       fi
     fi
   else
-    mkdir -p -m 700 "${user_boot_unverified%/*}" 2>/dev/null || true
-    : >"$user_boot_unverified" 2>/dev/null || true
+    shared_boot_written=0
     if [[ -n ${OMARCHY_SYSTEM_STATE_DIR:-} ]]; then
-      mkdir -p "$system_state_dir" 2>/dev/null || true
-      : >"$system_boot_unverified" 2>/dev/null || true
+      if mkdir -p "$system_state_dir" 2>/dev/null && : >"$system_boot_unverified" 2>/dev/null; then
+        shared_boot_written=1
+      fi
     elif [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
-      sudo -n install -D -m 0644 /dev/null "$system_boot_unverified" 2>/dev/null || true
+      if sudo -n install -D -m 0644 /dev/null "$system_boot_unverified" 2>/dev/null; then
+        shared_boot_written=1
+      fi
+    fi
+    if (( shared_boot_written )); then
+      rm -f "$user_boot_unverified" 2>/dev/null || true
+    else
+      mkdir -p -m 700 "${user_boot_unverified%/*}" 2>/dev/null || true
+      : >"$user_boot_unverified" 2>/dev/null || true
     fi
   fi
 
