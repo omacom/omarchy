@@ -1,7 +1,10 @@
 echo "Enable eDP Panel Self Refresh (PSR2) on HP OmniBook Ultra 14"
 
-# Machine-wide marker so a second user does not re-prompt sudo or rebuild.
+# Machine-wide markers so a second user does not re-prompt sudo or rebuild, and
+# a partially failed omarchy-boot-rebuild remains retryable even after booting a
+# rebuilt image.
 done_marker=/var/lib/omarchy/migrations/1798604600-done
+pending_marker=/var/lib/omarchy/migrations/1798604600-pending
 
 if [[ -e $done_marker ]] || ! omarchy-hw-aarch64-qualcomm || ! omarchy-hw-match-device-tree hp,omnibook-ultra-kg0xxx; then
   exit 0
@@ -11,9 +14,10 @@ fi
 mapfile -t backends < <(omarchy-boot-backend --managed 2>/dev/null || true)
 ((${#backends[@]} > 0)) && [[ ${backends[*]} != "none" ]] || exit 0
 
-# Already active on the running kernel (fresh install or explicit user setting).
+# Already active on the running kernel (fresh install or explicit user setting),
+# unless a previous rebuild attempt failed partway through.
 cmdline=" $(</proc/cmdline) "
-if [[ $cmdline == *" msm.psr_enabled="* ]]; then
+if [[ ! -e $pending_marker && $cmdline == *" msm.psr_enabled="* ]]; then
   exit 0
 fi
 
@@ -52,7 +56,7 @@ for backend in "$@"; do
       if [[ ${f##*/} != "hp-omnibook-ultra-14-psr.conf" && $v == "1" ]]; then
         other_enabled=1
       fi
-    done < <(grep -v '^[[:space:]]*#' "$f" | grep -Eo '(^|[[:space:]"'\''])msm\.psr_enabled=[^[:space:]"'\'']*' | sed 's/^.*msm\.psr_enabled=//' || true)
+    done < <(grep -v '^[[:space:]]*#' "$f" | grep -Eo '(^|[[:space:]"'\''])msm\.psr_enabled=["'\'']?[^[:space:]"'\'']*' | sed 's/^.*msm\.psr_enabled=["'\'']\{0,1\}//' || true)
   done
 
   if [[ -n $val && $val != "1" ]]; then
@@ -70,12 +74,14 @@ exit 10
 EOF
 
 if ((status == 0)); then
+  sudo rm -f "$pending_marker"
   sudo install -Dm644 /dev/null "$done_marker"
   exit 0
 elif ((status != 10)); then
   exit "$status"
 fi
 
+sudo install -Dm644 /dev/null "$pending_marker"
 sudo omarchy-boot-cmdline set hp-omnibook-ultra-14-psr msm.psr_enabled=1
 
 if ! sudo omarchy-boot-rebuild; then
@@ -84,4 +90,5 @@ if ! sudo omarchy-boot-rebuild; then
 fi
 
 omarchy-state set reboot-required
+sudo rm -f "$pending_marker"
 sudo install -Dm644 /dev/null "$done_marker"

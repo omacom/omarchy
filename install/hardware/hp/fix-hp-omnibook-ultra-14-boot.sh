@@ -15,7 +15,7 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree hp,omnibook-ultra
     omarchy-boot-cmdline get hp-omnibook-ultra-14-psr 2>/dev/null || true)
   while IFS= read -r v; do
     [[ -n $v && $v != "1" ]] && psr_opted_out=1
-  done < <(printf '%s\n' "$existing" | grep -Eo '(^|[[:space:]"'\''])msm\.psr_enabled=[^[:space:]"'\'']*' | sed 's/^.*msm\.psr_enabled=//' || true)
+  done < <(printf '%s\n' "$existing" | grep -Eo '(^|[[:space:]"'\''])msm\.psr_enabled=["'\'']?[^[:space:]"'\'']*' | sed 's/^.*msm\.psr_enabled=["'\'']\{0,1\}//' || true)
 
   if ((!psr_opted_out)); then
     shopt -s nullglob
@@ -24,7 +24,7 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree hp,omnibook-ultra
       val=""
       while IFS= read -r v; do
         val=$v
-      done < <(grep -v '^[[:space:]]*#' "$f" | grep -Eo '(^|[[:space:]"'\''])msm\.psr_enabled=[^[:space:]"'\'']*' | sed 's/^.*msm\.psr_enabled=//' || true)
+      done < <(grep -v '^[[:space:]]*#' "$f" | grep -Eo '(^|[[:space:]"'\''])msm\.psr_enabled=["'\'']?[^[:space:]"'\'']*' | sed 's/^.*msm\.psr_enabled=["'\'']\{0,1\}//' || true)
       if [[ -n $val && $val != "1" ]]; then
         psr_opted_out=1
         break

@@ -67,3 +67,9 @@ printf 'quiet msm.psr_enabled=0\n' >"$test_tmp/kernel-cmdline-optout"
 TEST_KERNEL_CMDLINE="$test_tmp/kernel-cmdline-optout" TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
 [[ ! -s $cmdline_log ]] || fail "boot leaf preserves /etc/kernel/cmdline PSR opt-out" "$(<"$cmdline_log")"
 pass "boot leaf preserves /etc/kernel/cmdline PSR opt-out"
+
+printf 'quiet msm.psr_enabled="0"\n' >"$test_tmp/kernel-cmdline-quoted-optout"
+: >"$cmdline_log"
+TEST_KERNEL_CMDLINE="$test_tmp/kernel-cmdline-quoted-optout" TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
+[[ ! -s $cmdline_log ]] || fail "boot leaf preserves quoted PSR opt-out" "$(<"$cmdline_log")"
+pass "boot leaf preserves quoted PSR opt-out"
