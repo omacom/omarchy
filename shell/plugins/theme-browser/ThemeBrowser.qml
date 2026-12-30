@@ -157,7 +157,7 @@ Item {
   onModeChanged: showFirst()
   onSortChanged: showFirst()
 
-  WatchedFile {
+  Commons.WatchedFile {
     id: activeTheme
     path: Quickshell.env("HOME") + "/.local/state/omarchy/current/theme.name"
   }
@@ -246,7 +246,7 @@ Item {
       }
 
       Item {
-        id: header
+        id: headerBar
         anchors { top: parent.top; left: parent.left; right: parent.right }
         anchors.topMargin: card.contentTopInset
         anchors.leftMargin: card.contentLeftInset
@@ -330,11 +330,11 @@ Item {
         readonly property int gap: Style.spacing.xl
         readonly property int labelHeight: Style.font.body + Style.font.bodySmall + Style.spacing.xl * 2
 
-        anchors.top: header.bottom
+        anchors.top: headerBar.bottom
         anchors.topMargin: Style.spacing.huge
         anchors.bottom: parent.bottom
         anchors.bottomMargin: card.contentBottomInset
-        anchors.left: header.left
+        anchors.left: headerBar.left
         anchors.right: detail.left
         anchors.rightMargin: Style.spacing.huge
         clip: true
@@ -423,7 +423,7 @@ Item {
         anchors.top: grid.top
         anchors.topMargin: grid.gap / 2
         anchors.bottom: grid.bottom
-        anchors.right: header.right
+        anchors.right: headerBar.right
         width: Math.round(card.width * 0.3)
         contentHeight: details.height
         clip: true

@@ -274,7 +274,7 @@ Panel {
     Quickshell.execDetached(["omarchy-network-wifi", Networking.wifiEnabled ? "off" : "on"])
   }
 
-  ShellIpc {
+  Commons.ShellIpc {
     target: "omarchy.network"
 
     function open() { root.open() }

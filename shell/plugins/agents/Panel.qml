@@ -2095,7 +2095,7 @@ Panel {
     }
   }
 
-  ShellIpc {
+  Commons.ShellIpc {
     target: root.ipcTarget
     function open(): void { root.open() }
     function close(): void { root.close() }
@@ -2134,9 +2134,9 @@ Panel {
     content: PanelKeyCatcher {
       id: keyCatcher
       HoverHandler { onPointChanged: if (hovered) root.pointerMoved(point.scenePosition) }
-      property alias panelFlick: panelFlick
+      property alias panelFlick: panelFlickView
       property alias hero: hero
-      property alias column: column
+      property alias column: panelColumn
       property alias providerSections: providerSections
       ConfirmDialog {
         id: deleteConfirm
@@ -2171,7 +2171,7 @@ Panel {
         onCanceled: root.deleteTarget = null
         onConfirmed: root.confirmDelete()
       }
-      implicitHeight: column.implicitHeight
+      implicitHeight: panelColumn.implicitHeight
       anchors.fill: parent
       reorderable: root.indexShown && !root.renaming
       onReorderRequested: function(dy) { root.reorderProvider(dy) }
@@ -2181,8 +2181,8 @@ Panel {
         // its links, and a code field takes its own keys once it's open.
         if (root.addStage === "" || root.addStage === "running" || root.addStage === "more" || root.picking) root.moveKey(dx, dy)
         else if (dy !== 0)
-          panelFlick.contentY = root.clamp(panelFlick.contentY + dy * Style.space(56), 0,
-                                           Math.max(0, panelFlick.contentHeight - panelFlick.height))
+          panelFlickView.contentY = root.clamp(panelFlickView.contentY + dy * Style.space(56), 0,
+                                           Math.max(0, panelFlickView.contentHeight - panelFlickView.height))
       }
       onDeleteRequested: root.deleteSelected()
       // A text field keeps its own keys: Qt passes Return on after accepting
@@ -2202,7 +2202,7 @@ Panel {
       }
 
       Flickable {
-        id: panelFlick
+        id: panelFlickView
         // Reaches a little into the panel's padding on the left, with the
         // content shifted back, so the box around a lit agent mark isn't
         // clipped where it overhangs the content's edge.
@@ -2215,7 +2215,7 @@ Panel {
         anchors.leftMargin: -overhang
         anchors.rightMargin: -reach
         contentWidth: width
-        contentHeight: column.implicitHeight
+        contentHeight: panelColumn.implicitHeight
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.VerticalFlick
@@ -2226,11 +2226,11 @@ Panel {
         }
 
         Column {
-          id: column
+          id: panelColumn
           // The overhang sits on the start side, which is the right when
           // mirrored; there the scroll bar takes the left instead.
-          x: LayoutMirroring.enabled ? panelFlick.reach : panelFlick.overhang
-          width: panelFlick.width - panelFlick.overhang - panelFlick.reach
+          x: LayoutMirroring.enabled ? panelFlickView.reach : panelFlickView.overhang
+          width: panelFlickView.width - panelFlickView.overhang - panelFlickView.reach
           spacing: Style.space(16)
 
           // ---------- Hero: agents · rotating summary · add ----------
@@ -2305,7 +2305,7 @@ Panel {
             id: addViewLoader
             active: !root.indexShown
             visible: active
-            width: column.width
+            width: panelColumn.width
             sourceComponent: Component {
               AddView {
                 visible: !root.indexShown
@@ -2320,7 +2320,7 @@ Panel {
             ProviderSection {
               required property var modelData
               required property int index
-              width: column.width
+              width: panelColumn.width
               provider: modelData
               providerIndex: index
             }
@@ -2388,8 +2388,8 @@ Panel {
   component AddChoice: Item {
     id: choice
     property var entry: ({})
-    readonly property string state: root.addChecks[entry.signsInAs || entry.providerId] || ""
-    readonly property bool available: !!entry.more || !!entry.terminalLogin || state === "first" || state === "additional"
+    readonly property string checkState: root.addChecks[entry.signsInAs || entry.providerId] || ""
+    readonly property bool available: !!entry.more || !!entry.terminalLogin || checkState === "first" || checkState === "additional"
     readonly property bool hasCursor: root.hasKey("choice", entry.providerId)
     implicitHeight: choiceBody.implicitHeight + Style.space(16)
     onHasCursorChanged: if (hasCursor) root.revealItem(choice)

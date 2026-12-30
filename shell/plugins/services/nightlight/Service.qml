@@ -16,7 +16,7 @@ Item {
 
   property bool stateLoaded: false
   property var temperature: null
-  readonly property bool enabled: stateLoaded && NightlightModel.isNightlight(temperature)
+  final readonly property bool enabled: stateLoaded && NightlightModel.isNightlight(temperature)
 
   property bool hasPendingTemperature: false
   property int pendingTemperature: 0

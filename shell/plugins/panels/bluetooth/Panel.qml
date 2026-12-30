@@ -626,7 +626,7 @@ Panel {
     Quickshell.execDetached(["omarchy-bluetooth", adapter.enabled ? "off" : "on"])
   }
 
-  ShellIpc {
+  Commons.ShellIpc {
     target: "omarchy.bluetooth"
 
     function open() { root.open() }

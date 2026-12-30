@@ -14,7 +14,7 @@ Item {
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
   // The shell that owns this library; launch feedback drives the OSD plugin
   // through it in-process rather than through a spawned omarchy-shell call.
-  property var shell: null
+  property var host: null
 
   property var configuredHiddenEntryIds: ({})
   property var desktopHiddenEntryIds: ({})
@@ -301,7 +301,7 @@ Item {
     launchDelay.stop()
     launchTimeout.stop()
     if (root.launchOsdOpen) {
-      if (root.shell) root.shell.hide("omarchy.osd")
+      if (root.host) root.host.hide("omarchy.osd")
       root.launchOsdOpen = false
     }
   }
@@ -420,10 +420,10 @@ Item {
   // A launch can answer with a bar panel, as Agent does before an agent is set
   // up, and the OSD has no business over an open panel either way.
   Connections {
-    target: root.shell ? root.shell.bar : null
+    target: root.host ? root.host.bar : null
     ignoreUnknownSignals: true
     function onActivePopoutChanged() {
-      if (root.shell.bar.activePopout) root.closeLaunchFeedback(root.launchSerial)
+      if (root.host.bar.activePopout) root.closeLaunchFeedback(root.launchSerial)
     }
   }
 
@@ -432,9 +432,9 @@ Item {
     interval: 2000
     onTriggered: {
       if (root.toplevelCount() > root.launchToplevelCount || ToplevelManager.activeToplevel !== root.launchActiveToplevel) return
-      if (!root.shell) return
+      if (!root.host) return
       root.launchOsdOpen = true
-      root.shell.summon("omarchy.osd", JSON.stringify({ icon: "󱓞", message: root.launchOsdMessage, duration: launchTimeout.interval - launchDelay.interval }))
+      root.host.summon("omarchy.osd", JSON.stringify({ icon: "󱓞", message: root.launchOsdMessage, duration: launchTimeout.interval - launchDelay.interval }))
     }
   }
 

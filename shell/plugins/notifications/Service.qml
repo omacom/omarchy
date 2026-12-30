@@ -1825,7 +1825,7 @@ Item {
       required property var modelData
       screen: modelData
       readonly property bool showingNotifications: service.showsOn(String(modelData.name))
-      readonly property var margins: service.marginsFor(String(modelData.name))
+      readonly property var edgeMargins: service.marginsFor(String(modelData.name))
       readonly property int maxCardWidth: Math.min(service.maxNotificationWidth,
           Math.max(service.notificationWidth, Math.round(screen.width * 0.6)))
       readonly property bool stepAside: service.fullscreenOn(String(modelData.name))
@@ -1861,19 +1861,19 @@ Item {
         id: clipper
         visible: surface.showingNotifications
         x: service.onLeft ? 0 : parent.width - width
-        y: service.atBottom ? parent.height - height - surface.margins.bottom + shadowSpec.bottom : surface.margins.top - shadowSpec.top
+        y: service.atBottom ? parent.height - height - surface.edgeMargins.bottom + shadowSpec.bottom : surface.edgeMargins.top - shadowSpec.top
         // Reserve blur space without moving the visible cards or their input
         // mask. Shadows still clip at physical screen edges.
         readonly property var shadowSpec: Shadow.surfaceSpec("notifications")
         // Room for the arrival's scale animation, and the gap from the edge.
         readonly property int motionInset: Style.spacing.sm
-        width: surface.maxCardWidth + motionInset + (service.onLeft ? surface.margins.left + shadowSpec.right : surface.margins.right + shadowSpec.left)
+        width: surface.maxCardWidth + motionInset + (service.onLeft ? surface.edgeMargins.left + shadowSpec.right : surface.edgeMargins.right + shadowSpec.left)
         height: deck.y + deck.height + (service.atBottom ? 0 : motionInset) + shadowSpec.bottom
         clip: true
 
         Item {
           id: deck
-          x: service.onLeft ? surface.margins.left : parent.width - width - surface.margins.right
+          x: service.onLeft ? surface.edgeMargins.left : parent.width - width - surface.edgeMargins.right
           y: clipper.shadowSpec.top
           width: service.layout.width
           height: service.deckHeight

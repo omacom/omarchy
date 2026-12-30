@@ -364,7 +364,7 @@ Panel {
     })
   }
 
-  ShellIpc {
+  Commons.ShellIpc {
     target: "omarchy.monitor"
 
     function brightness(percent: string): string { return root.brightnessIpc(percent) }

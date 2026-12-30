@@ -25,7 +25,7 @@ Scope {
     }
   }
 
-  ShellIpc {
+  Commons.ShellIpc {
     target: "agent-action"
 
     function show(monitor: string, action: string, x: real, y: real, width: real, height: real, stamp: real): string {

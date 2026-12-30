@@ -72,7 +72,7 @@ ShellRoot {
     Style.reduceMotionOverride = false
     steps = [
       [function() {
-        library = load("/shell/services/AppLibrary.qml", { shell: fakeShell })
+        library = load("/shell/services/AppLibrary.qml", { host: fakeShell })
         fakeShell.appLibrary = library
         dock = library ? load("/shell/plugins/dock/Dock.qml", { shell: fakeShell }) : null
       }, 600],

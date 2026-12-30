@@ -234,7 +234,7 @@ BarWidget {
 
   // Super + L and the default layout change the mode without a focus change,
   // so they ask every bar to read it again.
-  ShellIpc {
+  Commons.ShellIpc {
     target: "omarchy.workspaces"
 
     function refresh(): void { root.broadcast("refresh") }
