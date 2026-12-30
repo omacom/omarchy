@@ -149,7 +149,7 @@ ShellRoot {
     function() {
       check(panel.failureReason === "", "the failure clears once NetworkManager connects that network on its own")
       check(panel.passwordSsid === "", "the reprompt for that network closes with it")
-      // The row's failureTimer clears the error two seconds into a reprompt.
+      // A reprompt keeps its error until the user types.
       panel.openPasswordPrompt("Home")
       home.connected = true
     },
@@ -171,13 +171,13 @@ ShellRoot {
     function() {
       cafe.connectionFailed(ConnectionFailReason.WifiNetworkLost)
       check(panel.passwordSsid === "Cafe", "panel-started WifiNetworkLost on SAE network opens passphrase prompt")
-      check(panel.failureReason === Commons.I18n.t("network.networkLost"), "WifiNetworkLost keeps Network lost failure reason")
+      check(panel.failureReason === Commons.I18n.t("network.outOfRange"), "WifiNetworkLost keeps Out of range failure reason")
       var cafeDelegate = panel.testNetworkList.itemAtIndex(panel.wifiIndexForSsid("Cafe"))
       var cafeRow = findDescendant(cafeDelegate, function(item) { return item.isPasswordOpen !== undefined })
       var statusText = findDescendant(cafeRow, function(item) {
-        return item.text === Commons.I18n.t("network.networkLost") && item.horizontalAlignment === Text.AlignHCenter
+        return item.text === Commons.I18n.t("network.outOfRange") && item.visible
       })
-      check(statusText !== null, "reopened passphrase prompt shows the actual Network lost reason")
+      check(statusText !== null, "reopened passphrase prompt shows the actual Out of range reason")
 
       // Background auto-connect failure must not reopen the prompt once dismissed.
       panel.cancelPasswordPrompt()

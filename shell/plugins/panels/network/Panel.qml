@@ -27,6 +27,7 @@ Panel {
     passwordSsid = ""
     passwordText = ""
     identityText = ""
+    passwordRevealed = false
   }
 
   // Live connection details from `ip` / /sys / iw.
@@ -128,7 +129,9 @@ Panel {
   property string failureSsid: ""
   property string failureKind: ""  // the actionKind that failed
   property int failureCode: -1
+  property string failureStderr: ""
   property bool failureNeedsCredentials: false
+  property bool failureIsEnterprise: false
   property bool failureTimedOut: false
   property string failureValidationStderr: ""
   readonly property string failureReason: {
@@ -139,11 +142,12 @@ Panel {
       return Commons.I18n.t("network.timedOutForgetting")
     }
     if (failureValidationStderr !== "") return Model.wifiCredentialValidationError(failureValidationStderr, Commons.I18n.t)
-    return networkFailureReason(failureCode, failureNeedsCredentials)
+    return connectFailure(failureStderr, failureCode, failureNeedsCredentials, failureIsEnterprise).message
   }
   property string passwordSsid: ""
   property string passwordText: ""
   property string identityText: ""
+  property bool passwordRevealed: false
 
   // ConnectionFailReason values as a plain object, so Model.js helpers stay
   // pure JS and Node-testable.
@@ -415,6 +419,7 @@ Panel {
       // the 100ms window reuses the running timer and re-enables the scanner
       // almost immediately, undoing the deferral #6605 restored.
       scanRestart.stop()
+      rescanDelay.stop()
       // Reset throughput tracking so the next open doesn't compute a fake
       // rate from a sample taken minutes ago.
       prevSampleTime = 0
@@ -439,9 +444,12 @@ Panel {
   // The KeyboardPanel's focusTarget covers initial popup-open; this handles
   // the inline-editor case where focus was handed off to a child.
   onPasswordSsidChanged: {
-    if (passwordSsid === "" && opened) {
-      passwordText = ""
-      Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
+    if (passwordSsid === "") {
+      passwordRevealed = false
+      if (opened) {
+        passwordText = ""
+        Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
+      }
     }
   }
 
@@ -953,6 +961,7 @@ Panel {
     if (passwordSsid !== ssid) {
       passwordText = ""
       identityText = ""
+      passwordRevealed = false
     }
     passwordSsid = ssid
   }
@@ -972,17 +981,26 @@ Panel {
     return -1
   }
 
+  function clearFailure() {
+    failureSsid = ""
+    failureCode = -1
+    failureStderr = ""
+    failureNeedsCredentials = false
+    failureIsEnterprise = false
+    failureTimedOut = false
+    failureValidationStderr = ""
+  }
+
   function runNetworkAction(kind, network, callback) {
     if (actionKind !== "" || wifiAction.running || !network) return
+    rescanDelay.stop()
     var ssid = network.name || ""
     actionSsid = ssid
     switchingNetwork = kind === "connect" && root.kind !== "disconnected"
     switchHeldQr = switchingNetwork && canShareWifi
     switchHeldSpeed = switchingNetwork && canRunSpeedTest
     actionKind = kind
-    failureSsid = ""
-    failureTimedOut = false
-    failureValidationStderr = ""
+    clearFailure()
     // Already in the asked-for state: no-op without spawning the CLI.
     checkActionCompletion(network)
     if (actionKind === "") return
@@ -996,18 +1014,20 @@ Panel {
     actionTimeout.stop()
     actionCancelFallback.stop()
     wifiActionFailDelay.stop()
+    rescanDelay.stop()
     wifiAction.timedOut = false
     if (actionKind === "connect" && passwordSsid === actionSsid) passwordSsid = ""
-    failureSsid = ""
-    failureTimedOut = false
-    failureValidationStderr = ""
+    clearFailure()
     actionSsid = ""
     actionKind = ""
     refresh()
   }
 
-  function failNetworkAction(network, reason, validationStderr) {
-    if (!network || actionKind === "" || actionSsid !== (network.name || "")) return
+  // Records why the connect failed and returns the verdict, or null when
+  // there was no matching action. `stderr` is the CLI's, empty when only
+  // NetworkManager's signal is known.
+  function failNetworkAction(network, reason, stderr, validationStderr) {
+    if (!network || actionKind === "" || actionSsid !== (network.name || "")) return null
     actionTimeout.stop()
     actionCancelFallback.stop()
     wifiActionFailDelay.stop()
@@ -1015,20 +1035,21 @@ Panel {
     failureSsid = actionSsid
     failureKind = actionKind
     failureCode = reason
+    failureStderr = stderr || ""
     failureNeedsCredentials = requiresCredentials(network.security)
+    failureIsEnterprise = isEnterpriseSecurity(network.security)
     failureTimedOut = false
     failureValidationStderr = validationStderr || ""
+    var verdict = connectFailure(failureStderr, failureCode, failureNeedsCredentials, failureIsEnterprise)
     actionSsid = ""
     actionKind = ""
-    refresh()
+    refresh(false)
+    if (verdict.rescan && opened && wifiDevice) rescanDelay.restart()
+    return verdict
   }
 
-  function networkFailureReason(reason, needsCredentials) {
-    return Model.networkFailureReason(reason, needsCredentials, connectionFailReasons, Commons.I18n.t)
-  }
-
-  function shouldRepromptPassphrase(reason, needsCredentials, isEnterprise) {
-    return Model.shouldRepromptPassphrase(reason, needsCredentials, connectionFailReasons, isEnterprise)
+  function connectFailure(stderr, reason, needsCredentials, isEnterprise) {
+    return Model.connectFailure(stderr, reason, needsCredentials, connectionFailReasons, Commons.I18n.t, isEnterprise)
   }
 
   function checkActionCompletion(network) {
@@ -1040,9 +1061,7 @@ Panel {
     // NetworkManager can connect a network on its own after a panel connect to
     // it failed; only a failed connect, since a timed-out disconnect stays connected.
     if (settled && failureKind === "connect" && failureReason !== "" && failureSsid === (network.name || "")) {
-      failureSsid = ""
-      failureTimedOut = false
-      failureValidationStderr = ""
+      clearFailure()
     }
     if (actionKind === "" || actionSsid !== (network.name || "")) return
     if (actionKind === "connect" && network.connected) clearNetworkAction()
@@ -1129,18 +1148,15 @@ Panel {
         if (exitCode === 2 && root.actionKind === "connect" && root.passwordSsid === ssid) {
           const net = root.networkForSsid(ssid)
           if (net && Model.wifiCredentialValidationError(errText, Commons.I18n.t) !== "") {
-            root.failNetworkAction(net, -1, errText)
+            root.failNetworkAction(net, -1, "", errText)
             return
           }
         }
         // Give NetworkManager's own connectionFailed signal a short head start
         // so specific reasons (Wrong password, reprompt) win over a generic fallback.
         wifiActionFailDelay.failedSsid = ssid
-        wifiActionFailDelay.failedReason = errText.indexOf("Secrets were required") >= 0
-          ? root.connectionFailReasons.NoSecrets
-          : errText.indexOf("network could not be found") >= 0
-            ? root.connectionFailReasons.WifiNetworkLost
-            : -1
+        wifiActionFailDelay.failedStderr = errText
+        wifiActionFailDelay.failedReason = -1
         wifiActionFailDelay.restart()
       }
     }
@@ -1150,28 +1166,30 @@ Panel {
     id: wifiActionFailDelay
     property string failedSsid: ""
     property int failedReason: -1
+    property string failedStderr: ""
     interval: 750
     repeat: false
     onTriggered: {
       if (root.actionKind === "" || root.actionSsid !== failedSsid) return
       var net = root.networkForSsid(failedSsid)
-      var reason = failedReason
       if (net) {
         var ours = root.actionKind === "connect"
-        root.failNetworkAction(net, reason)
-        if (ours && root.shouldRepromptPassphrase(reason, root.requiresCredentials(net.security), root.isEnterpriseSecurity(net.security)))
-          root.openPasswordPrompt(failedSsid)
+        var verdict = root.failNetworkAction(net, failedReason, failedStderr)
+        if (ours && verdict && verdict.reprompt) root.openPasswordPrompt(failedSsid)
       } else {
         actionTimeout.stop()
+        var gone = root.connectFailure(failedStderr, failedReason, false, false)
         root.failureSsid = failedSsid
         root.failureKind = root.actionKind
-        root.failureCode = reason
+        root.failureCode = failedReason
+        root.failureStderr = failedStderr
         root.failureNeedsCredentials = false
+        root.failureIsEnterprise = false
         root.failureTimedOut = false
         root.failureValidationStderr = ""
         root.actionSsid = ""
         root.actionKind = ""
-        root.refresh()
+        root.refresh(gone.rescan)
       }
     }
   }
@@ -1246,6 +1264,21 @@ Panel {
     triggeredOnStart: true
     running: root.needsActiveApSignal
     onTriggered: root.pollActiveApSignal()
+  }
+
+  // Delay an out-of-range rescan briefly so the user can read "Out of range"
+  // before the fresh scan drops the vanished network from the list.
+  Timer {
+    id: rescanDelay
+    interval: 2500
+    repeat: false
+    onTriggered: {
+      if (root.opened && root.wifiDevice && !root.busy) {
+        root.scanning = true
+        root.setScannerEnabled(false)
+        scanRestart.start()
+      }
+    }
   }
 
   Timer {
@@ -1366,6 +1399,10 @@ Panel {
     if (!root.actionKind) return
     root.failureSsid = root.actionSsid
     root.failureKind = root.actionKind
+    root.failureCode = -1
+    root.failureStderr = ""
+    root.failureNeedsCredentials = false
+    root.failureIsEnterprise = false
     root.failureTimedOut = true
     root.failureValidationStderr = ""
     root.actionSsid = ""
@@ -2133,8 +2170,10 @@ Panel {
     readonly property bool isFailed: root.failureReason !== "" && root.failureSsid === (net ? net.ssid : "")
     readonly property bool isPasswordOpen: root.passwordSsid !== "" && root.passwordSsid === (net ? net.ssid : "")
 
+    readonly property bool passphraseTooShort: Model.passphraseTooShort(root.passwordText, isEnterprise)
+
     function submitCredentials() {
-      if (!net || root.busy || root.passwordText.length === 0) return
+      if (!net || root.busy || root.passwordText.length === 0 || passphraseTooShort) return
       if (!isEnterprise) return root.connectWithPassphrase(net.ssid, root.passwordText)
       if (root.identityText.length > 0) root.connectEnterprise(net.ssid, root.identityText, root.passwordText)
     }
@@ -2146,8 +2185,8 @@ Panel {
         // the connect started from this panel. Checked before
         // failNetworkAction, which clears the action state.
         var ours = root.actionKind === "connect" && root.actionSsid === (row.net.ssid || "")
-        root.failNetworkAction(root.networkForSsid(row.net.ssid), reason)
-        if (ours && root.shouldRepromptPassphrase(reason, row.requiresCredentials, root.isEnterpriseSecurity(row.net.security))) root.openPasswordPrompt(row.net.ssid)
+        var verdict = root.failNetworkAction(root.networkForSsid(row.net.ssid), reason, "")
+        if (ours && verdict && verdict.reprompt) root.openPasswordPrompt(row.net.ssid)
       }
     }
 
@@ -2326,18 +2365,6 @@ Panel {
       }
     }
 
-    Timer {
-      id: failureTimer
-      interval: 2000
-      running: row.isFailed && row.isPasswordOpen
-      onTriggered: {
-        root.failureSsid = ""
-        root.failureTimedOut = false
-        root.failureValidationStderr = ""
-        pwField.forceActiveFocus()
-      }
-    }
-
     // Inline passphrase prompt — shown when we hit a protected network we
     // don't have saved credentials for, or when a connect fails because the
     // saved passphrase is wrong. Submitting (Enter or the check button) fires
@@ -2356,17 +2383,15 @@ Panel {
       anchors.rightMargin: Style.space(10)
       anchors.topMargin: Style.space(4)
       implicitHeight: (idField.visible ? idField.implicitHeight + Style.space(4) : 0) + pwField.implicitHeight + Style.spacing.rowGap
+        + (pwCaption.visible ? pwCaption.implicitHeight + Style.space(2) : 0)
       height: implicitHeight
 
-      // Show-password toggle; every prompt opens masked again. Reset on
-      // close, not when the fade-out ends, or reopening mid-fade stays clear.
-      property bool revealed: false
-      readonly property bool open: row.isPasswordOpen
-      onOpenChanged: if (!open) revealed = false
+      // Show-password toggle lives on root so a row rebuild mid-prompt keeps it,
+      // and resets when the prompt closes or moves to another network.
 
       TextField {
         id: idField
-        visible: row.isEnterprise && !row.isBusy && !row.isFailed
+        visible: row.isEnterprise && !row.isBusy
         anchors.left: parent.left
         anchors.right: pwActions.left
         anchors.top: parent.top
@@ -2390,14 +2415,14 @@ Panel {
 
       TextField {
         id: pwField
-        visible: !row.isBusy && !row.isFailed
+        visible: !row.isBusy
         anchors.left: parent.left
         anchors.right: pwActions.left
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: Style.spacing.rowGap / 2
+        anchors.bottom: pwCaption.visible ? pwCaption.top : parent.bottom
+        anchors.bottomMargin: pwCaption.visible ? Style.space(2) : Style.spacing.rowGap / 2
         anchors.rightMargin: Style.space(6)
         password: true
-        revealed: passwordPanel.revealed
+        revealed: root.passwordRevealed
         placeholderText: Commons.I18n.t("network.passphrase")
         font.family: Style.font.family
         font.pixelSize: Style.font.body
@@ -2409,15 +2434,54 @@ Panel {
 
         onAccepted: row.submitCredentials()
         onTextChanged: if (row.isPasswordOpen && text !== root.passwordText) root.passwordText = text
+        // The next keystroke dismisses the failure; the typed text stays.
+        onTextEdited: if (row.isFailed) root.clearFailure()
         Keys.onEscapePressed: root.cancelPasswordPrompt()
 
-        onVisibleChanged: if (visible && !row.isEnterprise) Qt.callLater(forceActiveFocus)
-        Component.onCompleted: if (visible && !row.isEnterprise) Qt.callLater(forceActiveFocus)
+        function takeFocus() {
+          if (!visible || !row.isPasswordOpen) return
+          if (row.isFailed) {
+            forceActiveFocus()
+            selectAll()
+          } else if (!row.isEnterprise) {
+            forceActiveFocus()
+          }
+        }
+
+        // After a failed attempt, select what was typed so retyping replaces it.
+        // A row rebuilt already in the failed state (for example when a wrong
+        // passphrase drops it out of known networks) never fires onIsFailedChanged,
+        // so creation and visibility changes run the same path.
+        Connections {
+          target: row
+          function onIsFailedChanged() {
+            if (row.isFailed) Qt.callLater(pwField.takeFocus)
+          }
+        }
+
+        onVisibleChanged: if (visible) Qt.callLater(takeFocus)
+        Component.onCompleted: if (visible) Qt.callLater(takeFocus)
+      }
+
+      Text {
+        id: pwCaption
+        textFormat: Text.PlainText
+        visible: text !== ""
+        anchors.left: pwField.left
+        anchors.right: pwField.right
+        anchors.bottom: parent.bottom
+        leftPadding: Style.spacing.controlGap
+        text: row.isFailed ? root.failureReason
+          : (row.passphraseTooShort ? Commons.I18n.t("network.passphraseTooShort") : "")
+        color: row.isFailed ? root.bar.urgent : Qt.darker(root.bar.foreground, 1.5)
+        font.family: root.bar.fontFamily
+        font.pixelSize: Style.font.caption
+        elide: Text.ElideRight
       }
 
       BorderSurface {
         id: statusMsgWrapper
-        visible: row.isBusy || row.isFailed
+        visible: row.isBusy
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
@@ -2431,11 +2495,8 @@ Panel {
           anchors.fill: parent
           horizontalAlignment: Text.AlignHCenter
           verticalAlignment: Text.AlignVCenter
-          text: row.isFailed ? root.failureReason : Commons.I18n.t("network.connecting")
-          wrapMode: Text.WordWrap
-          leftPadding: Style.space(4)
-          rightPadding: Style.space(4)
-          color: row.isFailed ? root.bar.urgent : root.bar.foreground
+          text: Commons.I18n.t("network.connecting")
+          color: root.bar.foreground
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
         }
@@ -2444,21 +2505,21 @@ Panel {
       // Not focus targets, so typing carries on in pwField after a click.
       Row {
         id: pwActions
-        visible: !row.isBusy && !row.isFailed
+        visible: !row.isBusy
         anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenter: pwField.verticalCenter
         spacing: Style.space(2)
 
         PanelActionButton {
-          iconText: passwordPanel.revealed ? "󰈉" : "󰈈"
-          tooltipText: passwordPanel.revealed ? Commons.I18n.t("network.hidePassword") : Commons.I18n.t("network.showPassword")
+          iconText: root.passwordRevealed ? "󰈉" : "󰈈"
+          tooltipText: root.passwordRevealed ? Commons.I18n.t("network.hidePassword") : Commons.I18n.t("network.showPassword")
           foreground: root.bar.foreground
           fontFamily: root.bar.fontFamily
-          onClicked: passwordPanel.revealed = !passwordPanel.revealed
+          onClicked: root.passwordRevealed = !root.passwordRevealed
         }
 
         PanelActionButton {
-          enabled: row.net && pwField.text.length > 0 && (!row.isEnterprise || idField.text.length > 0)
+          enabled: row.net && pwField.text.length > 0 && !row.passphraseTooShort && (!row.isEnterprise || idField.text.length > 0)
           iconText: "󰄬"
           tooltipText: Commons.I18n.t("network.connect")
           foreground: root.bar.foreground

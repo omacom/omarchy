@@ -439,30 +439,40 @@ function wifiCredentialValidationError(stderr, tr) {
   }
 }
 
-function networkFailureReason(reason, needsCredentials, reasons, tr) {
+// Why a connect failed, from the CLI's stderr, NetworkManager's
+// ConnectionFailReason (-1 when it sent none), whether the network uses
+// credentials, and whether it is enterprise. `reprompt` reopens the passphrase
+// prompt; `rescan` asks for a fresh scan because the network is gone.
+// On personal WPA3/SAE, a wrong saved passphrase can fail before association
+// and reach NetworkManager as WifiNetworkLost ("ssid-not-found") or
+// "The Wi-Fi network could not be found", so reprompt there too — enterprise
+// profiles are excluded so out-of-range failures do not prompt to create a new
+// PEAP profile.
+function connectFailure(stderr, reason, needsCredentials, reasons, tr, isEnterprise) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var r = reasons || {}
-  if (needsCredentials && reason === r.NoSecrets) return t("network.passphraseRequired", "Passphrase required")
-  if (needsCredentials && reason === r.WifiAuthTimeout) return t("network.wrongPassword", "Wrong password")
-  if (reason === r.WifiNetworkLost) return t("network.networkLost", "Network lost")
-  if (reason === r.WifiClientDisconnected) return t("network.disconnected", "Disconnected")
-  if (reason === r.WifiClientFailed) return t("network.connectionFailed", "Connection failed")
-  return t("network.failedToConnect", "Failed to connect")
+  var text = String(stderr || "").toLowerCase()
+  function result(kind, message, reprompt) {
+    return { kind: kind, message: message, reprompt: !!reprompt, rescan: kind === "range" }
+  }
+  if (needsCredentials && (text.indexOf("secrets were required") >= 0 || reason === r.NoSecrets || reason === r.WifiAuthTimeout))
+    return result("password", t("network.wrongPassword", "Wrong password"), true)
+  if (text.indexOf("no network with ssid") >= 0)
+    return result("range", t("network.outOfRange", "Out of range"), false)
+  if (text.indexOf("network could not be found") >= 0 || reason === r.WifiNetworkLost)
+    return result("range", t("network.outOfRange", "Out of range"), needsCredentials && !isEnterprise)
+  if (text.indexOf("timeout expired") >= 0 || text.indexOf("command timed out") >= 0)
+    return result("timeout", t("network.noResponse", "No response"), false)
+  if (reason === r.WifiClientFailed || /rejected|refused/.test(text))
+    return result("refused", t("network.connectionRefused", "The network refused the connection"), false)
+  return result("generic", t("network.failedToConnect", "Failed to connect"), false)
 }
 
-// Whether a failed connect should reopen the passphrase prompt. NoSecrets
-// means credentials are missing only for a network that actually uses them.
-// An auth timeout means the saved passphrase is wrong, and on personal
-// WPA3/SAE a wrong passphrase can fail before association and reach
-// NetworkManager as WifiNetworkLost ("ssid-not-found"), so reprompt there too
-// -- omarchy-network-wifi overwrites the stored PSK on submit. Enterprise
-// profiles are excluded from WifiNetworkLost so out-of-range failures do not
-// prompt to create a new PEAP profile.
-function shouldRepromptPassphrase(reason, needsCredentials, reasons, isEnterprise) {
-  var r = reasons || {}
-  if (!needsCredentials) return false
-  if (reason === r.NoSecrets || reason === r.WifiAuthTimeout) return true
-  return !isEnterprise && reason === r.WifiNetworkLost
+// A WPA passphrase is 8-63 characters; a shorter one is refused by the CLI
+// before it tries the network, so the prompt holds it back.
+function passphraseTooShort(passphrase, isEnterprise) {
+  var length = String(passphrase || "").length
+  return !isEnterprise && length > 0 && length < 8
 }
 
 // NetworkManager failures also fail rollcall, even with a working driver.
@@ -510,8 +520,8 @@ if (typeof module !== "undefined") {
     requiresCredentials: requiresCredentials,
     canForgetNetwork: canForgetNetwork,
     wifiCredentialValidationError: wifiCredentialValidationError,
-    networkFailureReason: networkFailureReason,
-    shouldRepromptPassphrase: shouldRepromptPassphrase,
+    connectFailure: connectFailure,
+    passphraseTooShort: passphraseTooShort,
     parseWifiRollcallMissing: parseWifiRollcallMissing
   }
 }
