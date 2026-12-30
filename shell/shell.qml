@@ -1600,18 +1600,18 @@ ShellRoot {
         console.warn("plugin " + pluginId + " " + call.method + "() threw:", e)
       }
     }
-    var nextCalls = ({})
-    for (var ck in pendingCalls) if (ck !== pluginId) nextCalls[ck] = pendingCalls[ck].slice()
-    pendingCalls = nextCalls
-
-    // open() sets the panel's own opened flag. The host has to record that in
-    // openPanelIds, or clearing pendingCalls unloads the panel immediately.
-    if (loader.item.opened === true && openPanelIds[pluginId] !== true) {
+    // Record opened before dropping the queue. Clearing pendingCalls first
+    // deactivates the loader and leaves loader.item null.
+    if (loader.item && loader.item.opened === true && openPanelIds[pluginId] !== true) {
       var nextOpen = ({})
       for (var openId in openPanelIds) nextOpen[openId] = openPanelIds[openId]
       nextOpen[pluginId] = true
       openPanelIds = nextOpen
     }
+
+    var nextCalls = ({})
+    for (var ck in pendingCalls) if (ck !== pluginId) nextCalls[ck] = pendingCalls[ck].slice()
+    pendingCalls = nextCalls
   }
 
   function panelPluginCanLoad(pluginId) {

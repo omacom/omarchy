@@ -139,8 +139,7 @@ link=$(find "$PLUGIN_DIR" -name .git -prune -o -type l -print -quit 2>/dev/null)
 
 # Warn (without failing) when a declared keybinding conflicts with shipped
 # defaults, the user's bindings.lua, or another entry in the same manifest.
-if jq -e '(.keybindings? | type) == "array" and (.keybindings | length) > 0' "$MANIFEST" >/dev/null 2>&1 \
-  && omarchy-cmd-present lua; then
+if jq -e '(.keybindings? | type) == "array" and (.keybindings | length) > 0' "$MANIFEST" >/dev/null 2>&1; then
   timeout 10 lua -E - <(jq -r '.keybindings[] | [.keys, .label] | @tsv' "$MANIFEST") <<'LUA'
 local omarchy_path = os.getenv("OMARCHY_PATH")
 if not omarchy_path or omarchy_path == "" then
