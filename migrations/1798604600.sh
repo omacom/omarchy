@@ -36,6 +36,9 @@ for backend in "$@"; do
     files+=(/etc/limine-entry-tool.d/*.conf)
     ;;
   systemd-boot)
+    if [[ -f /etc/kernel/cmdline ]]; then
+      files+=(/etc/kernel/cmdline)
+    fi
     files+=(/etc/cmdline.d/*.conf)
     ;;
   esac

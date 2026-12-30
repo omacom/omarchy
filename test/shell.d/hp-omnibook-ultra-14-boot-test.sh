@@ -8,7 +8,7 @@ test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
 mock_bin="$test_tmp/bin"
-mkdir -p "$mock_bin"
+mkdir -p "$mock_bin" "$test_tmp/empty-limine" "$test_tmp/empty-cmdline"
 
 cat >"$mock_bin/omarchy-hw-aarch64-qualcomm" <<'SH'
 #!/bin/bash
@@ -24,26 +24,46 @@ exit 1
 SH
 cat >"$mock_bin/omarchy-boot-cmdline" <<'SH'
 #!/bin/bash
+if [[ ${1:-} == "get" ]]; then
+  printf '%s\n' "${TEST_EXISTING_GROUP:-}"
+  exit 0
+fi
 printf '%s\n' "$*" >>"$TEST_CMDLINE_LOG"
 SH
 chmod +x "$mock_bin"/*
 
+run_boot_leaf() {
+  OMARCHY_HP_OMNIBOOK_ULTRA_14_LIMINE_DEFAULT="${TEST_LIMINE_DEFAULT:-$test_tmp/no-limine}" \
+  OMARCHY_HP_OMNIBOOK_ULTRA_14_LIMINE_CONFIG_DIR="${TEST_LIMINE_DIR:-$test_tmp/empty-limine}" \
+  OMARCHY_HP_OMNIBOOK_ULTRA_14_KERNEL_CMDLINE="${TEST_KERNEL_CMDLINE:-$test_tmp/no-kernel-cmdline}" \
+  OMARCHY_HP_OMNIBOOK_ULTRA_14_CMDLINE_DIR="${TEST_CMDLINE_DIR:-$test_tmp/empty-cmdline}" \
+    PATH="$mock_bin:$PATH" bash -c 'source "$1"' _ "$ROOT/install/hardware/hp/fix-hp-omnibook-ultra-14-boot.sh"
+}
+
 cmdline_log="$test_tmp/cmdline.log"
 : >"$cmdline_log"
-PATH="$mock_bin:$PATH" TEST_CMDLINE_LOG="$cmdline_log" \
-  bash -c 'source "$1"' _ "$ROOT/install/hardware/hp/fix-hp-omnibook-ultra-14-boot.sh"
+TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
 [[ $(<"$cmdline_log") == "set hp-omnibook-ultra-14-psr msm.psr_enabled=1" ]] ||
   fail "boot leaf enables PSR on HP OmniBook Ultra 14" "$(<"$cmdline_log")"
 pass "boot leaf enables PSR on HP OmniBook Ultra 14"
 
 : >"$cmdline_log"
-PATH="$mock_bin:$PATH" TEST_DT="lenovo,thinkpad-t14s-gen7" TEST_CMDLINE_LOG="$cmdline_log" \
-  bash -c 'source "$1"' _ "$ROOT/install/hardware/hp/fix-hp-omnibook-ultra-14-boot.sh"
+TEST_DT="lenovo,thinkpad-t14s-gen7" TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
 [[ ! -s $cmdline_log ]] || fail "boot leaf skips other device trees" "$(<"$cmdline_log")"
 pass "boot leaf skips other device trees"
 
 : >"$cmdline_log"
-PATH="$mock_bin:$PATH" TEST_QCOM=0 TEST_CMDLINE_LOG="$cmdline_log" \
-  bash -c 'source "$1"' _ "$ROOT/install/hardware/hp/fix-hp-omnibook-ultra-14-boot.sh"
+TEST_QCOM=0 TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
 [[ ! -s $cmdline_log ]] || fail "boot leaf skips non-Qualcomm hosts" "$(<"$cmdline_log")"
 pass "boot leaf skips non-Qualcomm hosts"
+
+: >"$cmdline_log"
+TEST_EXISTING_GROUP="msm.psr_enabled=0" TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
+[[ ! -s $cmdline_log ]] || fail "boot leaf preserves group PSR opt-out on rerun" "$(<"$cmdline_log")"
+pass "boot leaf preserves group PSR opt-out on rerun"
+
+printf 'quiet msm.psr_enabled=0\n' >"$test_tmp/kernel-cmdline-optout"
+: >"$cmdline_log"
+TEST_KERNEL_CMDLINE="$test_tmp/kernel-cmdline-optout" TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
+[[ ! -s $cmdline_log ]] || fail "boot leaf preserves /etc/kernel/cmdline PSR opt-out" "$(<"$cmdline_log")"
+pass "boot leaf preserves /etc/kernel/cmdline PSR opt-out"
