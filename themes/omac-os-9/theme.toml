@@ -1,0 +1,261 @@
+[theme]
+group = "Vintage Machines"
+name = "Omac OS 9"
+description = "Platinum, and only mildly explosive"
+mode = "light"
+
+[colors]
+accent = "#333399"
+selection = "#ccccff"
+muted = "#888888"
+splash_accent = "#333399"
+splash_foreground = "#000000"
+splash_background = "#dddddd"
+background = "#ffffff"
+dark_background = "#dddddd"
+darker_background = "#bbbbbb"
+lighter_background = "#eeeeee"
+foreground = "#000000"
+dark_foreground = "#555555"
+light_foreground = "#000000"
+bright_foreground = "#000000"
+red = "#b01010"
+yellow = "#7a5c00"
+orange = "#a04a00"
+green = "#0a7010"
+cyan = "#006a78"
+blue = "#333399"
+magenta = "#7a2a8a"
+brown = "#5c3a20"
+bright_red = "#d01818"
+bright_yellow = "#8a6a00"
+bright_green = "#0c8014"
+bright_cyan = "#007a8a"
+bright_blue = "#4444cc"
+bright_magenta = "#9a3aaa"
+
+[hyprland]
+layout = "floating"
+gaps_in = 4
+gaps_out = 8
+border_size = 2
+rounding = 0
+active_border = "#bbbbbb"
+inactive_border = "#dddddd"
+
+[hyprland.shadow]
+enabled = true
+range = 2
+render_power = 4
+offset = [2, 2]
+color = "#00000066"
+
+[windows.titlebar]
+height = 22
+color = "#cccccc"
+image = "titlebar/bar.svg"
+image_inactive = "titlebar/bar-inactive.svg"
+icon = false
+title = true
+font = "ChicagoFLF"
+font_size = 12
+align = "center"
+text_color = "#000000"
+text_color_inactive = "#777777"
+text_plate = "#cccccc"
+text_plate_padding = 8
+padding = 5
+button_padding = 5
+buttons = [
+  { action = "close", side = "left", size = 13, image = "titlebar/close.svg", image_inactive = "titlebar/close-inactive.svg", image_hover = "titlebar/close-hover.svg" },
+  { action = "minimize", size = 13, image = "titlebar/shade.svg", image_inactive = "titlebar/shade-inactive.svg", image_hover = "titlebar/shade-hover.svg" },
+  { action = "maximize", size = 13, image = "titlebar/zoom.svg", image_inactive = "titlebar/zoom-inactive.svg", image_hover = "titlebar/zoom-hover.svg" },
+]
+
+[bar]
+position = "top"
+background = "opaque"
+left = [{ id = "omarchy.menu-bar", app = "end" }]
+right = [
+  "omarchy.indicators",
+  "omarchy.tray",
+  "omarchy.camera",
+  "omarchy.keyboard-layout",
+  "omarchy.system-update",
+  "omarchy.agents",
+  "omarchy.bluetooth",
+  "omarchy.audio",
+  "omarchy.network",
+  "omarchy.power",
+  { id = "omarchy.clock", format = "h:mm AP", format_alt = "d MMMM yyyy" },
+  { id = "omarchy.active-window", min_width = 130, max_width = 130 },
+]
+
+[dock]
+visibility = "off"
+
+[desktop]
+side = "right"
+icons = [
+  { id = "disk", label = "Omac HD" },
+  { id = "browser", label = "56k" },
+  { id = "terminal", label = "Shell" },
+  { id = "settings", label = "Control Panels" },
+  "trash",
+]
+
+[lock]
+layout = "splash"
+
+[shell.bar]
+icon_file = "omac-os-9-icons.ttf"
+icon_size = 14
+icon_font = 16
+background = "#dddddd"
+background_alpha = 1.0
+border = "bevel(#ffffff #000000)"
+border_width = "0 0 1 0"
+text = "#000000"
+active = "#b01010"
+scale_with_font = true
+size_horizontal = 24
+size_vertical = 28
+
+[shell.hyprland]
+active_border = "bevel(#000000 #ffffff #999999 #000000)"
+active_border_foreground = "bevel(#000000 #ffffff #999999 #000000)"
+
+[shell.controls]
+normal_color = "#000000"
+normal_fill_alpha = 0
+normal_border = "bevel(#000000 #ffffff #999999 #000000)"
+normal_border_width = 2
+normal_border_alpha = 1.0
+hover_cursor_color = "#000000"
+hover_cursor_fill_alpha = 0.12
+hover_cursor_border = "bevel(#000000 #ffffff #999999 #000000)"
+hover_cursor_border_width = 2
+hover_cursor_border_alpha = 1.0
+focus_color = "#000000"
+focus_fill_alpha = 0.12
+focus_border = "bevel(#000000 #ffffff #999999 #000000)"
+focus_border_width = 2
+focus_border_alpha = 1.0
+selected_color = "#333399"
+selected_fill_alpha = 0.0
+selected_border = "bevel(#000000 #555555 #aaaaaa #000000)"
+selected_border_width = 2
+selected_border_alpha = 1.0
+pressed_border = "bevel(#000000 #555555 #aaaaaa #000000)"
+pressed_fill_alpha = 0.35
+field_border = "bevel(#999999 #000000 #000000 #ffffff)"
+field_focus_border = "bevel(#999999 #333399 #333399 #ffffff)"
+field_background = "#ffffff"
+selection_color = "#333399"
+selection_fill_alpha = 0.35
+
+[shell.font]
+family = "ChicagoFLF"
+file = "ChicagoFLF.ttf"
+base_size = 12
+
+[shell.popups]
+background = "#dddddd"
+background_alpha = 1.0
+text = "#000000"
+border = "bevel(#000000 #ffffff #999999 #000000)"
+border_width = 2
+border_alpha = 1.0
+
+[shell.tooltip]
+background = "#ffffcc"
+background_alpha = 1.0
+text = "#000000"
+border = "#000000"
+border_width = 1
+border_alpha = 1.0
+
+[shell.notifications]
+background = "#dddddd"
+background_alpha = 1.0
+text = "#000000"
+border = "bevel(#000000 #ffffff #999999 #000000)"
+border_width = 2
+border_alpha = 1.0
+countdown = "#333399"
+
+[shell.launcher]
+background = "#dddddd"
+background_alpha = 1.0
+text = "#000000"
+border = "bevel(#000000 #ffffff #999999 #000000)"
+border_width = 2
+border_alpha = 1.0
+scrim = "#000000"
+scrim_alpha = 0
+selected_background = "#333399"
+selected_background_alpha = 1.0
+selected_text = "#ffffff"
+selected_border = "#333399"
+selected_border_width = 0
+selected_border_alpha = 1.0
+
+[shell.menu]
+background = "#dddddd"
+background_alpha = 1.0
+text = "#000000"
+border = "bevel(#000000 #ffffff #999999 #000000)"
+border_width = 2
+border_alpha = 1.0
+scrim = "#000000"
+scrim_alpha = 0
+selected_background = "#333399"
+selected_background_alpha = 1.0
+selected_text = "#ffffff"
+selected_border = "#333399"
+selected_border_width = 0
+selected_border_alpha = 1.0
+
+[shell.dictation]
+shape = "bars"
+colors = "#333399 #6666cc #9999ff"
+height = 64
+size = 6
+
+[shell.omi]
+shape = "bars"
+colors = "#333399 #6666cc #9999ff"
+
+[shell.polkit]
+background = "#dddddd"
+background_alpha = 1.0
+text = "#000000"
+border = "bevel(#000000 #ffffff #999999 #000000)"
+border_error = "#b01010"
+border_width = 2
+border_alpha = 1.0
+text_error = "#b01010"
+scrim = "#000000"
+scrim_alpha = 0.2
+accent = "#333399"
+
+[shell.lock]
+background = "#ffffff"
+background_alpha = 1.0
+text = "#000000"
+placeholder = "#606060"
+text_error = "#b01010"
+border = "bevel(#999999 #000000 #000000 #ffffff)"
+border_active = "bevel(#999999 #000000 #000000 #ffffff)"
+border_error = "bevel(#999999 #000000 #000000 #ffffff)"
+border_width = 2
+border_alpha = 1.0
+selection = "#333399"
+selection_alpha = 0.45
+
+[shell.image_picker]
+text = "#000000"
+selected_border = "#333399"
+selected_border_alpha = 1.0
+unselected_border = "#000000"
+unselected_border_alpha = 0.28
