@@ -109,6 +109,30 @@ LISTED_EXTENSIONS="bjarne.hackerman-omarchy" run_vscode_sync
 [[ $(editor_calls) == "--list-extensions" ]] || fail "VS Code theme sync asks the editor when it has no extension registry" "$(editor_calls)"
 pass "VS Code theme sync asks the editor when it has no extension registry"
 
+# The editor ignores comments, so a theme written into one never shows.
+SETTINGS="$TEST_HOME/.config/Code/User/settings.json"
+set_theme_in() {
+  printf '%b' "$1" >"$SETTINGS"
+  LISTED_EXTENSIONS="bjarne.hackerman-omarchy" run_vscode_sync
+  [[ $(<"$SETTINGS") == "$(printf '%b' "$2")" ]] || fail "$3" "$(<"$SETTINGS")"
+  pass "$3"
+}
+set_theme_in '{\n  // "workbench.colorTheme": "Old",\n  "editor.fontSize": 14\n}\n' \
+  '{ "workbench.colorTheme": "Hackerman",\n  // "workbench.colorTheme": "Old",\n  "editor.fontSize": 14\n}\n' \
+  "VS Code theme sync sets the theme when the setting is commented out"
+set_theme_in '{\n  // "workbench.colorTheme": "Old",\n  "workbench.colorTheme": "Mine"\n}\n' \
+  '{\n  // "workbench.colorTheme": "Old",\n  "workbench.colorTheme": "Hackerman"\n}\n' \
+  "VS Code theme sync leaves a commented-out theme alone"
+set_theme_in '// My settings {work}\n{\n  "editor.fontSize": 14\n}\n' \
+  '// My settings {work}\n{ "workbench.colorTheme": "Hackerman",\n  "editor.fontSize": 14\n}\n' \
+  "VS Code theme sync skips a brace in a comment above the settings"
+set_theme_in '/* My settings */ {\n  "editor.fontSize": 14\n}\n' \
+  '/* My settings */ { "workbench.colorTheme": "Hackerman",\n  "editor.fontSize": 14\n}\n' \
+  "VS Code theme sync adds the setting after a comment on the same line"
+set_theme_in '{"files.exclude": {"a//b": true}, "workbench.colorTheme": "Mine"}\n' \
+  '{"files.exclude": {"a//b": true}, "workbench.colorTheme": "Hackerman"}\n' \
+  "VS Code theme sync finds the setting after slashes on the same line"
+
 # omarchy-theme-set reports a retint that exits non-zero, so skipping an
 # editor by its toggle must still succeed.
 SKIP_BIN="$TEST_HOME/skip-bin"
