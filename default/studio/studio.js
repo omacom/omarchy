@@ -501,8 +501,9 @@
   async function sendPrompt(explicitText) {
     if (!activeItem || !AGENTS.length) return;
     const input = $('prompt-input');
-    const text = (explicitText ?? input.value).trim();
-    if (!text) return;
+    const typed = (explicitText ?? input.value).trim();
+    if (!typed) return;
+    const text = studio.prompt?.(typed) ?? typed;
     if (!explicitText) {
       input.value = '';
       input.style.height = 'auto';

@@ -135,4 +135,10 @@ if [ -e "$run/awake" ]; then
   done <"$run/awake"
   rm -f "$run/awake"
 fi
+if [ -e "$run/tty1.stty" ]; then
+  if [ -c /dev/tty1 ] && IFS= read -r saved_tty1 <"$run/tty1.stty" && [ -n "$saved_tty1" ]; then
+    stty "$saved_tty1" 2>/dev/null </dev/tty1 || true
+  fi
+  rm -f "$run/tty1.stty"
+fi
 exit 0
