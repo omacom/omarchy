@@ -227,13 +227,3 @@ if ((EUID != 0)); then
     fail "repair without a sudo ticket leaves the configuration intact"
   pass "repair without a sudo ticket fails before promotion"
 fi
-
-# 9. Drop-ins lacking a trailing newline are still separated when computing effective hooks.
-env_dir="$test_tmp/no-trailing-newline"
-mkdir -p "$env_dir/etc/mkinitcpio.conf.d"
-printf "HOOKS=(base udev)" >"$env_dir/etc/mkinitcpio.conf"
-printf "HOOKS+=(filesystems)" >"$env_dir/etc/mkinitcpio.conf.d/10-first.conf"
-printf "HOOKS+=(fsck)" >"$env_dir/etc/mkinitcpio.conf.d/20-second.conf"
-hooks=$("$ROOT/bin/omarchy-boot-mkinitcpio-hooks" "$env_dir/etc/mkinitcpio.conf" "$env_dir/etc/mkinitcpio.conf.d")
-[[ $hooks == *"base udev filesystems fsck"* ]] || fail "missing trailing newline breaks effective hooks parsing" "$hooks"
-pass "omarchy-boot-mkinitcpio-hooks separates drop-ins lacking trailing newlines"

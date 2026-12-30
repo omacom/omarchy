@@ -165,7 +165,6 @@ func (s *Syncer) Dispatch(args []string) error {
 			return err
 		}
 		defer lock.Close()
-		defer s.UnmountTop()
 		return fn()
 	}
 
@@ -529,15 +528,6 @@ func (s *Syncer) MountTop() error {
 		s.mountedTop = true
 	}
 	return nil
-}
-
-// UnmountTop unmounts s.Top if this Syncer created the mount.
-func (s *Syncer) UnmountTop() {
-	if !s.mountedTop || s.TestMode {
-		return
-	}
-	_ = s.Runner.Run("umount", s.Top)
-	s.mountedTop = false
 }
 
 // --- Kernels & Images ---------------------------------------------------------
@@ -1601,9 +1591,7 @@ func (s *Syncer) CmdSync() error {
 				}
 			}
 		}
-		s.cleanupType1Artifacts(ns, wantedConf, wantedImg,
-			[]string{fmt.Sprintf("omarchy-%s-*.conf", ns), fmt.Sprintf("omarchy-%s-*.conf.*", ns)},
-			false, true)
+		s.cleanupType1Artifacts(ns, wantedConf, wantedImg, false, true)
 	}
 
 	s.syncBootFilesystems()
@@ -2893,9 +2881,7 @@ func (s *Syncer) CmdSecureDisable() error {
 			}
 		}
 	}
-	s.cleanupType1Artifacts(ns, wantedConf, wantedImg,
-		[]string{fmt.Sprintf("omarchy-%s-*.conf", ns), fmt.Sprintf("omarchy-%s-*.conf.*", ns)},
-		true, true)
+	s.cleanupType1Artifacts(ns, wantedConf, wantedImg, true, true)
 	s.gcImages()
 	return nil
 }

@@ -522,16 +522,46 @@ func (s *Syncer) setLoaderEditorNo() error {
 	return s.setLoaderDirective("editor ", "editor no")
 }
 
-// cleanupType1Artifacts removes Type 1 entry configs and image directories for ns
-// that are not present in wantedConf / wantedImg.
-func (s *Syncer) cleanupType1Artifacts(ns string, wantedConf, wantedImg map[string]bool, confPatterns []string, logDirRemoval, removeEmptyRoot bool) {
+// isManagedType1Conf reports whether base is a Type 1 boot entry config managed
+// by omarchy for ns, or a staging temp file created by WriteFileAtomic (.conf.<digits>)
+// or legacy Bash (.conf.new). Administrator-saved files like .conf.bak or
+// .conf.disabled return false.
+func isManagedType1Conf(ns, base string) bool {
+	rest, ok := strings.CutPrefix(base, "omarchy-"+ns+"-")
+	if !ok {
+		return false
+	}
+	if strings.HasSuffix(rest, ".conf") {
+		return len(rest) > len(".conf")
+	}
+	idx := strings.LastIndex(rest, ".conf.")
+	if idx <= 0 {
+		return false
+	}
+	suffix := rest[idx+len(".conf."):]
+	if suffix == "new" {
+		return true
+	}
+	if suffix == "" {
+		return false
+	}
+	for i := 0; i < len(suffix); i++ {
+		if suffix[i] < '0' || suffix[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// cleanupType1Artifacts removes Type 1 entry configs (and staging temp files)
+// and image directories for ns that are not present in wantedConf / wantedImg.
+func (s *Syncer) cleanupType1Artifacts(ns string, wantedConf, wantedImg map[string]bool, logDirRemoval, removeEmptyRoot bool) {
 	entriesDir := filepath.Join(s.Boot, "loader/entries")
-	for _, pat := range confPatterns {
-		matches, _ := filepath.Glob(filepath.Join(entriesDir, pat))
-		for _, f := range matches {
-			base := filepath.Base(f)
-			if !wantedConf[base] {
-				if err := os.Remove(f); err == nil {
+	if entries, err := os.ReadDir(entriesDir); err == nil {
+		for _, e := range entries {
+			base := e.Name()
+			if !wantedConf[base] && isManagedType1Conf(ns, base) {
+				if err := os.Remove(filepath.Join(entriesDir, base)); err == nil {
 					s.log("removed %s", base)
 				}
 			}
@@ -763,9 +793,7 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 			}
 		}
 
-		s.cleanupType1Artifacts(ns, wantedConf, wantedImg,
-			[]string{fmt.Sprintf("omarchy-%s-*.conf", ns), fmt.Sprintf("omarchy-%s-*.conf.*", ns)},
-			true, false)
+		s.cleanupType1Artifacts(ns, wantedConf, wantedImg, true, false)
 
 		oneshotBase, _, _ := strings.Cut(oneshot, "@")
 		curDefaultBase, _, _ := strings.Cut(curDefault, "@")

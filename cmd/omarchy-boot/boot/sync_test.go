@@ -2656,53 +2656,7 @@ func TestResolveInRootFollowsLinksBeforeParent(t *testing.T) {
 	}
 }
 
-func TestDispatchUnmountsOwnedTopAndForwardsErrors(t *testing.T) {
-	t.Run("Dispatch unmounts owned Top after locked command", func(t *testing.T) {
-		tmp := t.TempDir()
-		top := filepath.Join(tmp, "top")
-		unmounted := false
-		r := &fakeRunner{
-			handler: func(_ []string, name string, args ...string) CmdResult {
-				switch name {
-				case "findmnt":
-					if slices.Contains(args, "FSTYPE,FSROOT") {
-						return CmdResult{Stdout: "btrfs /@omarchy-boot\n"}
-					}
-					return CmdResult{Stdout: "/dev/nvme0n1p2[/@omarchy-boot]\n"}
-				case "mountpoint":
-					return CmdResult{ExitCode: 1}
-				case "mount":
-					return CmdResult{}
-				case "umount":
-					if slices.Contains(args, top) {
-						unmounted = true
-					}
-					return CmdResult{}
-				}
-				return CmdResult{}
-			},
-		}
-		s := &Syncer{
-			Store:    filepath.Join(tmp, "store"),
-			Top:      top,
-			LockPath: filepath.Join(tmp, "boot.lock"),
-			LockWait: time.Second,
-			Runner:   r,
-			Stdout:   io.Discard,
-			Stderr:   io.Discard,
-		}
-		// pin fails on missing snapshot, but Dispatch must still unmount Top it created.
-		if err := s.Dispatch([]string{"pin", "99"}); err == nil {
-			t.Fatal("expected pin to fail for missing snapshot")
-		}
-		if !unmounted {
-			t.Fatal("Dispatch did not unmount owned Top mount on exit")
-		}
-		if s.mountedTop {
-			t.Fatal("mountedTop flag not cleared after UnmountTop")
-		}
-	})
-
+func TestSyncAuditFixes(t *testing.T) {
 	t.Run("NewSyncerFromEnv surfaces partition error when stderr is empty", func(t *testing.T) {
 		t.Setenv("OMARCHY_BOOT_ESP", "")
 		r := &fakeRunner{
@@ -2745,7 +2699,7 @@ func TestDispatchUnmountsOwnedTopAndForwardsErrors(t *testing.T) {
 		}
 	})
 
-	t.Run("UKI-mode sync removes orphaned atomic Type 1 temp files", func(t *testing.T) {
+	t.Run("UKI-mode sync removes orphaned staging temp files but preserves admin backups", func(t *testing.T) {
 		tmp := t.TempDir()
 		store := filepath.Join(tmp, "store")
 		esp := filepath.Join(tmp, "esp")
@@ -2760,8 +2714,13 @@ func TestDispatchUnmountsOwnedTopAndForwardsErrors(t *testing.T) {
 		os.WriteFile(filepath.Join(store, "images/linux-omarchy-abc/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.4.0\nCMDLINE=root=/dev/root\n"), 0o644)
 		os.Symlink("../images/linux-omarchy-abc", filepath.Join(store, "current/linux-omarchy"))
 		os.WriteFile(filepath.Join(tmp, "machine-id"), []byte("0123456789abcdef\n"), 0o644)
-		orphan := filepath.Join(esp, "loader/entries/omarchy-01234567-old.conf.123456")
-		os.WriteFile(orphan, []byte("partial"), 0o644)
+		orphanAtomic := filepath.Join(esp, "loader/entries/omarchy-01234567-old.conf.123456")
+		orphanLegacy := filepath.Join(esp, "loader/entries/omarchy-01234567-old.conf.new")
+		adminBak := filepath.Join(esp, "loader/entries/omarchy-01234567-old.conf.bak")
+		adminDisabled := filepath.Join(esp, "loader/entries/omarchy-01234567-old.conf.disabled")
+		for _, p := range []string{orphanAtomic, orphanLegacy, adminBak, adminDisabled} {
+			os.WriteFile(p, []byte("entry"), 0o644)
+		}
 		r := &fakeRunner{
 			handler: func(_ []string, name string, args ...string) CmdResult {
 				switch name {
@@ -2794,8 +2753,17 @@ func TestDispatchUnmountsOwnedTopAndForwardsErrors(t *testing.T) {
 		if err := s.CmdSync(); err != nil {
 			t.Fatalf("CmdSync failed: %v", err)
 		}
-		if FileExists(orphan) {
+		if FileExists(orphanAtomic) {
 			t.Fatal("UKI-mode CmdSync left orphaned atomic Type 1 temp file behind")
+		}
+		if FileExists(orphanLegacy) {
+			t.Fatal("UKI-mode CmdSync left orphaned legacy .conf.new file behind")
+		}
+		if !FileExists(adminBak) {
+			t.Fatal("UKI-mode CmdSync deleted administrator .conf.bak file")
+		}
+		if !FileExists(adminDisabled) {
+			t.Fatal("UKI-mode CmdSync deleted administrator .conf.disabled file")
 		}
 	})
 }
