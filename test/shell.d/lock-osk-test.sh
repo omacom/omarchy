@@ -225,7 +225,20 @@ for (const blocked of [
   assertDeepEqual(r.submitted, [], `blocked LockView does not submit password (${JSON.stringify(blocked)})`)
 }
 
-const procCommands = [...lockOsk.matchAll(/command:\s*(\[[^\]]*\])/g)].map((m) => m[1])
-assertDeepEqual(procCommands, ['["hyprctl", "-j", "devices"]'],
+const procCommands = [...lockOsk.matchAll(/\bcommand:\s*(\[[\s\S]*?\])/g)].map((m) => new Function(`return ${m[1]}`)())
+assertDeepEqual(procCommands, [['hyprctl', '-j', 'devices']],
   'LockOsk only invokes hyprctl to detect physical keyboards (emits text in-process with no ydotool or uinput)')
+
+const probeBody = /function probeKeyboards\(\) \{([\s\S]*?)\n  \}/.exec(lockOsk)[1]
+let probeStarts = 0
+let probeRunning = false
+const proc = {
+  get running() { return probeRunning },
+  set running(v) { if (v) probeStarts++; probeRunning = v },
+}
+const runProbe = new Function('keyboardProbeProc', probeBody)
+runProbe(proc)
+assertEqual(probeStarts, 1, 'probeKeyboards starts keyboardProbeProc when idle')
+runProbe(proc)
+assertEqual(probeStarts, 1, 'probeKeyboards does not restart an already-running probe')
 JS
