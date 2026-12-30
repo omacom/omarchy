@@ -833,7 +833,6 @@ for expected in 0 1; do
     sleep 0.1
   done
   [[ -e $tmp_dir/overlay-ready ]] || fail "the stuck overlay fixture starts"
-  kill -TERM "$overlay_pid"
 
   stop_status=0
   XDG_RUNTIME_DIR="$legacy_runtime" OMARCHY_TEST_HELPER_CALLS="$helper_calls" OMARCHY_TEST_RECORDING="$recording_flag" \
