@@ -871,6 +871,13 @@ def finish_run(root: Path, run_dir: Path, state: dict, pane: dict | None) -> int
     transcript_path = run_dir / "transcript.log"
     wait_for_transcript_flush(transcript_path)
     read_events(root, run_dir, state)
+    if transcript_path.is_file() and not transcript_path.is_symlink() and not state["initramfsWarning"]:
+        env = dict(os.environ)
+        env["OMARCHY_UPDATE_LOG_PATH"] = str(transcript_path)
+        env["OMARCHY_UPDATE_EVENTS_FILE"] = str(run_dir / "events.log")
+        env["OMARCHY_UPDATE_LOGGED"] = "1"
+        run_cmd([omarchy_bin("omarchy-update-analyze-logs"), "--fail-only", "0"], env=env, timeout=10.0)
+        read_events(root, run_dir, state)
     update_transcript_fields(state, transcript_path, run_dir / "transcript-tail.log")
     if not state["tailLines"]:
         state["tailLines"] = ["Update session exited unexpectedly."]
@@ -1192,6 +1199,7 @@ def create_pane(run_dir: Path) -> str:
         f"while [[ ! -e {shlex.quote(str(run_dir / 'go'))} ]]; do sleep 0.01; done; "
         f"unset TMUX TMUX_PANE; "
         f"export OMARCHY_UPDATE_LOGGED=1 "
+        f"OMARCHY_UPDATE_PIPE_LOG=1 "
         f"OMARCHY_UPDATE_UNATTENDED=0 "
         f"OMARCHY_UPDATE_GUI=1 "
         f"{askpass_env}"

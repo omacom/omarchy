@@ -193,10 +193,29 @@ sync_shared_boot_unverified() {
   fi
 }
 
+wait_gui_log_flush() {
+  [[ ${OMARCHY_UPDATE_PIPE_LOG:-0} == "1" && -f $update_log_path ]] || return 0
+  local prev_size=-1 cur_size=0 stable=0 attempt=0
+  sleep 0.05
+  while (( attempt < 20 )); do
+    cur_size=$(stat -c %s -- "$update_log_path" 2>/dev/null || echo 0)
+    if (( cur_size == prev_size )); then
+      stable=$((stable + 1))
+      (( stable >= 2 )) && break
+    else
+      prev_size=$cur_size
+      stable=0
+    fi
+    sleep 0.05
+    attempt=$((attempt + 1))
+  done
+}
+
 cleanup_update() {
   local status=$?
   trap - EXIT HUP INT TERM
   if [[ -n ${pending_log_start:-} ]]; then
+    wait_gui_log_flush
     omarchy-update-analyze-logs "$pending_log_start" || true
   fi
   [[ -z ${boot_skipped_file:-} ]] || rm -f "$boot_skipped_file" 2>/dev/null || true
@@ -356,6 +375,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # packages' initramfs rebuilds included, must be shown to boot the updated
   # system. Until it passes, the update neither finishes nor offers a reboot.
   set_update_stage "verify"
+  wait_gui_log_flush
   # Only a pending shared warning change needs another password after AUR.
   OMARCHY_UPDATE_CHECK_AUTH=1 omarchy-update-analyze-logs "$pending_log_start" || {
     status=$?

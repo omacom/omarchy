@@ -1202,6 +1202,19 @@ def initramfs_warning():
     live.run(f"{ROOT}/bin/omarchy-update-analyze-logs", "0")
     assert not (shared / "initramfs-warning").exists(), "targeted linux rebuild could not clear scoped shared warning"
 
+    # An early exit where pipe-pane still holds the mkinitcpio failure lines (no warn=initramfs emitted)
+    # must still be caught in finish_run() after transcript flush.
+    live.start(
+        "event stage=packages; "
+        "printf '(4/9) Updating Omarchy boot images...\\n==> Starting build: 6.17.2-arch1-1\\n"
+        "mkinitcpio failed for kernel linux (6.17.2-arch1-1)\\nerror: command failed to execute correctly\\n'; "
+        "exit 1"
+    )
+    state = live.wait("early exit initramfs failure", lambda s: s["status"] == "failed")
+    assert state["initramfsWarning"], f"finish_run missed initramfs failure after early exit: {state}"
+    assert (shared / "initramfs-warning").exists(), "finish_run did not persist initramfs-warning marker"
+    (shared / "initramfs-warning").unlink()
+
 
 def terminal_preserves_unsafe():
     live = Live("event stage=verify; event fail=boot; exit 1")

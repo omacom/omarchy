@@ -268,10 +268,23 @@ printf '%s\n' "(4/9) Updating linux initcpios..." "==> Starting build: '6.17.1-a
 OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "staged:linux" ]] ||
   fail "while trial hook exists, Limine rebuild cleared staged:linux"
+# Rebuilding both loaders via hook 91 (omarchy-boot-sync-initcpio) while trial hook exists must clear staged:linux.
+printf '%s\n' "Omarchy initramfs inputs changed; rebuilding boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "rebuilding both loaders via omarchy-boot-sync-initcpio did not clear staged:linux during trial"
+printf 'staged:linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+printf '%s\n' "(4/9) Updating linux initcpios..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
 rm -f "$trial_hook"
 OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "after trial hook removal (revert/finalize), rebuilding linux did not clear staged:linux"
+# An older logged updater that omits OMARCHY_UPDATE_INITRAMFS_STAMP must fail closed and not erase a shared warning.
+printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+OMARCHY_UPDATE_INITRAMFS_STAMP="" OMARCHY_UPDATE_LOGGED=1 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "linux" ]] ||
+  fail "a logged updater without OMARCHY_UPDATE_INITRAMFS_STAMP erased a shared warning"
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 # A CR/ANSI-prefixed omarchy-boot-rebuild failure must still warn and persist initramfs-warning.
 printf '\r\033[0Komarchy-boot-rebuild: pacman install hook failed\n' >"$test_tmp/analyze.log"
 [[ -n $(OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze) && -f $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||

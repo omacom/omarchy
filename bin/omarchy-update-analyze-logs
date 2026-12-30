@@ -1,7 +1,13 @@
 #!/bin/bash
 
 # omarchy:summary=Check the update log for known failure conditions
-# omarchy:args=[start byte]
+# omarchy:args=[--fail-only] [start byte]
+
+fail_only=0
+if [[ ${1:-} == "--fail-only" ]]; then
+  fail_only=1
+  shift
+fi
 
 update_log="${OMARCHY_UPDATE_LOG_PATH:-/tmp/omarchy-update.log}"
 
@@ -152,7 +158,10 @@ mapfile -t scan_lines < <(
       }
       if (!hook_unscoped_fail && !boot_hook_failed) {
         for (t in h_builds) {
-          if (h_ok[t] >= h_builds[t] && !(t in h_fail)) succeeded_targets[target_prefix t] = 1
+          if (h_ok[t] >= h_builds[t] && !(t in h_fail)) {
+            succeeded_targets[target_prefix t] = 1
+            if (is_both_loaders) succeeded_targets["staged:" t] = 1
+          }
         }
       }
     }
@@ -162,6 +171,7 @@ mapfile -t scan_lines < <(
       if (index($0, hook_str) > 0 || index($0, boot_hook_str) > 0 || index($0, staged_hook_str) > 0 || index($0, sync_hook_str) > 0 || index($0, splash_hook_str) > 0) {
         close_hook()
         is_boot_images = (index($0, boot_hook_str) > 0 || index($0, staged_hook_str) > 0 || index($0, sync_hook_str) > 0 || index($0, splash_hook_str) > 0)
+        is_both_loaders = (index($0, sync_hook_str) > 0 || index($0, splash_hook_str) > 0)
         target_prefix = (index($0, staged_hook_str) > 0 ? "staged:" : "")
         optional_noop = (index($0, splash_hook_str) > 0)
         skipped = !is_boot_images && limine_skipped && apple_hook && index($0, "Updating linux initcpios...")
@@ -284,6 +294,10 @@ read -r -a failed_targets <<<"${scan_lines[1]:-}"
 read -r -a succeeded_targets <<<"${scan_lines[2]:-}"
 boot_rebuild_failed="${scan_lines[3]:-0}"
 
+if (( fail_only )) && [[ $initramfs_result != "failed" ]] && (( !boot_rebuild_failed )); then
+  exit 0
+fi
+
 declare -A shared_targets=()
 if [[ -f $system_initramfs_state && ! -L $system_initramfs_state ]]; then
   has_named=0
@@ -403,6 +417,9 @@ if [[ $initramfs_result == "failed" || $initramfs_result == "ok" ]] || (( boot_r
       add_map["*"]=1
     fi
   fi
+  if (( fail_only )); then
+    remove_map=()
+  fi
   for target in "${!add_map[@]}"; do
     unset 'remove_map[$target]'
   done
@@ -414,6 +431,15 @@ if [[ $initramfs_result == "failed" || $initramfs_result == "ok" ]] || (( boot_r
       break
     fi
   done
+
+  # Fail closed when a logged updater omits OMARCHY_UPDATE_INITRAMFS_STAMP
+  # (for example an older omarchy-update running across a package upgrade):
+  # never erase a shared warning without a verified pre-package stamp.
+  expected_stamp="${OMARCHY_UPDATE_INITRAMFS_STAMP:-}"
+  if [[ -z $expected_stamp && ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
+    expected_stamp="unmatched"
+    shared_needs_remove=0
+  fi
 
   # Let the updater renew sudo once. Cleanup and a declined prompt still record a private warning.
   if [[ ${OMARCHY_UPDATE_CHECK_AUTH:-} == "1" && -z ${OMARCHY_SYSTEM_STATE_DIR:-} ]] &&
@@ -434,7 +460,7 @@ if [[ $initramfs_result == "failed" || $initramfs_result == "ok" ]] || (( boot_r
       for target in "${!remove_map[@]}"; do
         printf -- '-%s\n' "$target"
       done
-    } | run_shared_initramfs_op "${OMARCHY_UPDATE_INITRAMFS_STAMP:-}"; then
+    } | run_shared_initramfs_op "$expected_stamp"; then
       rm -f "$initramfs_state" 2>/dev/null || true
     elif (( ${#add_map[@]} > 0 )); then
       mkdir -p -m 700 "${initramfs_state%/*}" 2>/dev/null || true
