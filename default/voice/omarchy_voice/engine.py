@@ -104,8 +104,7 @@ _PLUGIN_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
 MAX_UTTERANCE_SECS = 15.0
 IDLE_TIMEOUT_SECS = 45
 MAX_HISTORY_TURNS = 8
-AGENT_FILLER_DELAY_SECS = 0.25
-LOCAL_FILLER_DELAY_SECS = 1.15
+FILLER_DELAY_SECS = 2.0  # a quick answer comes sooner, and would have to wait for the filler to be said
 
 _VOICE_SWITCH_RE = re.compile(
   r"^(?:(?:hey|hi|ok|okay|omi|omarchy|please|can you|could you)[\s,]+)*"
@@ -1520,7 +1519,7 @@ class VoiceEngine:
             if text:
               on_filler(text)
             return bg_runner(lambda: not self._is_current_turn(turn_id, turn_cancel))
-          fg_delay = None if text else (LOCAL_FILLER_DELAY_SECS if self.enable_filler else None)
+          fg_delay = None if text else (FILLER_DELAY_SECS if self.enable_filler else None)
           self._speak_stream(user_text, _fg_stream, turn_id, turn_cancel, filler_delay=fg_delay, language=language)
           if self._is_current_turn(turn_id, turn_cancel):
             with self._turn_lock:
@@ -1543,10 +1542,8 @@ class VoiceEngine:
         elif getattr(brain, "name", "").startswith("router:"):
           # RoutedVoiceBrain supplies its own tailored filler via on_filler when escalating.
           filler_delay = None
-        elif getattr(brain, "name", "").startswith("agent:"):
-          filler_delay = AGENT_FILLER_DELAY_SECS
         else:
-          filler_delay = LOCAL_FILLER_DELAY_SECS
+          filler_delay = FILLER_DELAY_SECS
 
       self._speak_brain_turn(brain, user_text, history, turn_id, turn_cancel,
                              filler_delay=filler_delay, prepared=prepared, language=language)
@@ -2167,6 +2164,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
         if is_session_locked():
           return 0
         brain = resolve_brain(allow_desktop_actions=allow_desktop_actions)
+        brain.open()
         overlay = ShellOverlayBridge(rdir, language=requested_language if english_fallback else language)
         headphones = is_headphone_output()
         aec = PipeWireAEC(enabled=True, state_dir=rdir)
@@ -2230,6 +2228,8 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
             capture.stop()
             conversation.keep(rdir, heard_by, {"history": []} if brain.switched else engine.said())
       finally:
+        if brain is not None:
+          brain.close()
         client.close()
   finally:
     release_session_lock(rdir, lock_fp)
