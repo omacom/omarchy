@@ -539,7 +539,7 @@ func isManagedType1Conf(ns, base string) bool {
 		return len(rest) > len(".conf.new")
 	}
 	idx := strings.LastIndex(rest, ".conf.new.")
-	return idx > 0 && idx+len(".conf.new.") < len(rest)
+	return idx > 0 && digitsRe.MatchString(rest[idx+len(".conf.new."):])
 }
 
 // cleanupType1Artifacts removes Type 1 entry configs (and staging temp files)
