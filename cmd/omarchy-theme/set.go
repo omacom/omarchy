@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -222,9 +223,20 @@ func cmdSet(args []string, cio cmdIO) error {
 		}
 	}
 
+	// A theme-supplied Kitty config or user template can set more than colors.
+	stockKitty := !headless && !isRegularFile(filepath.Join(nextTheme, "kitty.conf")) &&
+		!isRegularFile(filepath.Join(homeDir(), ".config/omarchy/themed/kitty.conf.tpl")) &&
+		!isRegularFile(filepath.Join(userThemesPath, previousTheme, "kitty.conf")) &&
+		!isRegularFile(filepath.Join(omarchyThemesPath, previousTheme, "kitty.conf"))
+
 	// Generate dynamic config templates.
 	if err := runOrSelf("omarchy-theme-set-templates", nil, cmdTemplates, cio); err != nil {
 		return err
+	}
+
+	kittyColorsOnly := "0"
+	if stockKitty && kittyPaletteChange(currentTheme, nextTheme) {
+		kittyColorsOnly = "1"
 	}
 
 	if err := keepThemeFonts(nextTheme); err != nil {
@@ -289,7 +301,8 @@ func cmdSet(args []string, cio cmdIO) error {
 	if themeIntroToken == "" {
 		visible = append(visible, "omarchy-restart-hyprctl")
 	}
-	failedVisible := runParallelCommands(visible, cio)
+	failedVisible := runParallelCommands(visible, cio,
+		"OMARCHY_KITTY_COLORS_ONLY="+kittyColorsOnly, "OMARCHY_TERMINAL_THEME_GENERATION="+appliedGen)
 
 	waitAll := isTerminal(cio.stdinFile()) || os.Getenv("OMARCHY_THEME_WAIT") == "1"
 	if waitAll {
@@ -1026,7 +1039,20 @@ func cmdCleanupSnapshots(args []string, _ cmdIO) error {
 
 // --- Parallel retints, detached batching, generation guard ---
 
-func runParallelCommands(commandsList []string, cio cmdIO) []string {
+// Compare the actual files before the swap. A deleted template can still have
+// a font override in the active theme, and theme.toml can add opacity or blur.
+var kittyPaletteLine = regexp.MustCompile(`(?m)^(foreground|background|selection_foreground|selection_background|cursor|cursor_text_color|active_border_color|active_tab_background|color[0-9]+) #[[:xdigit:]]{6}$`)
+
+func kittyPaletteChange(current, next string) bool {
+	before, err := os.ReadFile(filepath.Join(current, "kitty.conf"))
+	if err != nil || len(before) == 0 {
+		return false
+	}
+	after, err := os.ReadFile(filepath.Join(next, "kitty.conf"))
+	return err == nil && bytes.Equal(kittyPaletteLine.ReplaceAll(before, []byte("$1")), kittyPaletteLine.ReplaceAll(after, []byte("$1")))
+}
+
+func runParallelCommands(commandsList []string, cio cmdIO, terminalEnv ...string) []string {
 	cio = cio.withDefaults()
 	results := make([]bool, len(commandsList))
 	lockedOut := &lockedWriter{w: cio.stdout}
@@ -1053,6 +1079,9 @@ func runParallelCommands(commandsList []string, cio cmdIO) []string {
 				name = extPath
 			}
 			cmd := exec.Command(name)
+			if name == "omarchy-restart-terminal" {
+				cmd.Env = append(os.Environ(), terminalEnv...)
+			}
 			cmd.Stdin = cio.stdin
 			cmd.Stdout = lockedOut
 			cmd.Stderr = lockedErr
