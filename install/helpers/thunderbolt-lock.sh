@@ -438,7 +438,8 @@ tb_lock_reconcile() {
       # Bolt also reports one-time authorizations by other clients. They
       # are not a reusable Omarchy approval, even during an unlocked scan.
       .trusted = ((.trusted + $state.trusted) | with_entries(select($revoked[.key] != .value))) |
-      .denied = ([$inventory.devices[] | select((authorized | not) or
+      # A pending dock can be absent from every scan until the next lock.
+      .denied += ([$inventory.devices[] | select((authorized | not) or
         $revoked[.Uid] == {Uid,Name,Vendor,Secure}) | {key:.Uid,value:{Uid,Name,Vendor,Secure}}] | from_entries)
     end' <<<"$runtime") || return 1
   while IFS= read -r device; do
@@ -615,7 +616,7 @@ tb_lock_approve() {
   tb_approve "$identity" >/dev/null || return 1
   uid=$(jq -er .Uid <<<"$identity") || return 1
   runtime=$(tb_runtime) || return 1
-  jq --arg uid "$uid" 'del(.revoked[$uid]) | .failed = [(.failed // [])[] | select(.Uid != $uid)]' <<<"$runtime" | tb_json_write "$TB_RUNTIME/policy.json" || return 1
+  jq --arg uid "$uid" 'del(.revoked[$uid], .denied[$uid]) | .failed = [(.failed // [])[] | select(.Uid != $uid)]' <<<"$runtime" | tb_json_write "$TB_RUNTIME/policy.json" || return 1
   tb_lock_publish
 }
 

@@ -469,11 +469,11 @@ check '.trusted=={}' "$TB_STATE"
 add denied
 tb_lock_change unlock
 check '.devices[2].Status=="connected"' "$T/inventory"
-add pending
-# No watcher scan before locking. The last published denial is briefly
-# unplugged, and both it and the unseen dock move to new ports while locked.
+# The watcher sees the denied dock disconnect but misses the next arrival.
 mv "$TB_SYSFS/0-3" "$T/unplugged"
 edit '.devices[2].Status="disconnected"'
+tb_watch_publish
+add pending
 tb_lock_change lock
 mv "$T/unplugged" "$TB_SYSFS/0-8"
 mv "$TB_SYSFS/0-4" "$TB_SYSFS/0-9"
@@ -509,6 +509,7 @@ tb_lock_change lock
 reject tb_lock_approve "$identity"
 tb_lock_change unlock
 tb_lock_approve "$identity" >/dev/null
+check '.denied.denied==null' "$TB_RUNTIME/policy.json"
 check '.trusted.denied=={Uid:"denied",Name:"Dock",Vendor:"Example",Secure:false}' "$TB_STATE"
 check '.enrolled.denied.StoreTime==100' "$TB_STATE"
 check '.devices[2].Stored and .devices[2].Status=="authorized" and .devices[2].Policy=="manual"' "$T/inventory"
