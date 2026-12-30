@@ -795,6 +795,7 @@ background = "opaque"
 left = [{ id = "omarchy.menu", label = "Start", attached = true }, "omarchy.window-list"]
 right = [{ id = "omarchy.clock", format = "h:mm AP", vertical_format = "HH\nmm" }]
 [dock]
+position = "bar"
 visibility = "off"
 [desktop]
 side = "left"
@@ -808,7 +809,7 @@ jq -e '. == {
   bar: { id: null, position: "bottom", background: "opaque", transparent: null, layout: {
     left: [{ id: "omarchy.menu", label: "Start", attached: true }, { id: "omarchy.window-list" }], centerBegin: [], center: [], centerEnd: [],
     right: [{ id: "omarchy.clock", format: "h:mm AP", verticalFormat: "HH\nmm" }], tray: [] } },
-  dock: { visibility: "off", autohide: null },
+  dock: { position: "bar", visibility: "off", autohide: null },
   desktop: { side: "left", icons: [{ id: "home" }, { id: "trash", label: "Regret Bin" }], list: null },
   lock: { layout: "clock", blur: false }
 }' "$(staged unpacked/shell.json)" >/dev/null || fail "a theme's bar, dock, desktop and lock screen are staged" "$(cat "$(staged unpacked/shell.json)" "$test_tmp/stderr")"

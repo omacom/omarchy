@@ -2,6 +2,7 @@ package boot
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -2740,6 +2741,126 @@ func TestUKICmdVerifyChecksLoaderDefault(t *testing.T) {
 	if err := s.CmdVerify(); err != nil {
 		t.Fatalf("expected setLoaderDefault to replace tab-separated default and pass verify: err=%v stderr=%q", err, errBuf.String())
 	}
+}
+
+func TestSyncAuditFixes(t *testing.T) {
+	t.Run("NewSyncerFromEnv surfaces partition error when stderr is empty", func(t *testing.T) {
+		t.Setenv("OMARCHY_BOOT_ESP", "")
+		r := &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				if name == "omarchy-boot-partitions" {
+					return CmdResult{ExitCode: 127, Err: errors.New("executable file not found")}
+				}
+				return CmdResult{}
+			},
+		}
+		_, err := NewSyncerFromEnv(r, "sync")
+		if err == nil || err.Error() == "" {
+			t.Fatalf("expected non-empty error when omarchy-boot-partitions fails without stderr, got %v", err)
+		}
+	})
+
+	t.Run("buildUKI includes ukify stderr in error", func(t *testing.T) {
+		tmp := t.TempDir()
+		store := filepath.Join(tmp, "store")
+		imgDir := filepath.Join(store, "images/linux-omarchy-abc")
+		os.MkdirAll(imgDir, 0o755)
+		os.WriteFile(filepath.Join(imgDir, "vmlinuz"), []byte("k"), 0o644)
+		os.WriteFile(filepath.Join(imgDir, "initramfs.img"), []byte("i"), 0o644)
+		os.WriteFile(filepath.Join(imgDir, "manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.4.0\nCMDLINE=root=/dev/root\n"), 0o644)
+		r := &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "df":
+					return CmdResult{Stdout: "Avail\n1073741824\n"}
+				case "ukify":
+					return CmdResult{ExitCode: 1, Stderr: "stub /usr/lib/systemd/boot/efi/linuxx64.efi.stub not found\n", Err: errors.New("exit 1")}
+				}
+				return CmdResult{}
+			},
+		}
+		s := &Syncer{Store: store, Boot: filepath.Join(tmp, "esp"), UKIConfig: filepath.Join(tmp, "none"), Runner: r, Stdout: io.Discard, Stderr: io.Discard}
+		err := s.buildUKI("linux-omarchy-abc", []Profile{{ID: "omarchy", Pretty: "Omarchy", Order: 1, Cmdline: "root=/dev/root"}}, filepath.Join(tmp, "esp/EFI/Linux/out.efi"), "01234567", nil, "")
+		if err == nil || !strings.Contains(err.Error(), "linuxx64.efi.stub not found") {
+			t.Fatalf("expected ukify stderr in error, got %v", err)
+		}
+	})
+
+	t.Run("UKI-mode sync removes orphaned staging temp files but preserves admin backups", func(t *testing.T) {
+		tmp := t.TempDir()
+		store := filepath.Join(tmp, "store")
+		esp := filepath.Join(tmp, "esp")
+		live := filepath.Join(tmp, "live")
+		os.MkdirAll(filepath.Join(store, "images/linux-omarchy-abc"), 0o755)
+		os.MkdirAll(filepath.Join(store, "current"), 0o755)
+		os.MkdirAll(filepath.Join(esp, "loader/entries"), 0o755)
+		os.MkdirAll(filepath.Join(live, "usr/lib/modules/7.4.0"), 0o755)
+		os.WriteFile(filepath.Join(live, "usr/lib/modules/7.4.0/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/linux-omarchy-abc/vmlinuz"), []byte("k"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/linux-omarchy-abc/initramfs.img"), []byte("i"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/linux-omarchy-abc/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.4.0\nCMDLINE=root=/dev/root\n"), 0o644)
+		os.Symlink("../images/linux-omarchy-abc", filepath.Join(store, "current/linux-omarchy"))
+		os.WriteFile(filepath.Join(tmp, "machine-id"), []byte("0123456789abcdef\n"), 0o644)
+		orphanAtomic := filepath.Join(esp, "loader/entries/omarchy-01234567-old.conf.new.123456")
+		orphanLegacy := filepath.Join(esp, "loader/entries/omarchy-01234567-old.conf.new")
+		adminBak := filepath.Join(esp, "loader/entries/omarchy-01234567-old.conf.bak")
+		adminDisabled := filepath.Join(esp, "loader/entries/omarchy-01234567-old.conf.disabled")
+		adminTimestamped := filepath.Join(esp, "loader/entries/omarchy-01234567-old.conf.20261230120000")
+		adminNewBak := filepath.Join(esp, "loader/entries/omarchy-01234567-old.conf.new.bak")
+		for _, p := range []string{orphanAtomic, orphanLegacy, adminBak, adminDisabled, adminTimestamped, adminNewBak} {
+			os.WriteFile(p, []byte("entry"), 0o644)
+		}
+		r := &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "df":
+					return CmdResult{Stdout: "Avail\n1073741824\n"}
+				case "ukify":
+					for _, a := range args {
+						if out, ok := strings.CutPrefix(a, "--output="); ok {
+							os.WriteFile(out, []byte("uki"), 0o644)
+						}
+					}
+					return CmdResult{}
+				case "pacman":
+					return CmdResult{ExitCode: 0}
+				}
+				return CmdResult{}
+			},
+		}
+		s := &Syncer{
+			Store: store, ESP: esp, Boot: esp, LiveRootOverride: live,
+			MachineIDFile: filepath.Join(tmp, "machine-id"),
+			UKIConfig:     filepath.Join(tmp, "none"),
+			HWIDs:         filepath.Join(tmp, "none"),
+			EFIVarsDir:    filepath.Join(tmp, "none"),
+			TestMode:      true,
+			Runner:        r,
+			Stdout:        io.Discard,
+			Stderr:        io.Discard,
+		}
+		if err := s.CmdSync(); err != nil {
+			t.Fatalf("CmdSync failed: %v", err)
+		}
+		if FileExists(orphanAtomic) {
+			t.Fatal("UKI-mode CmdSync left orphaned atomic Type 1 temp file behind")
+		}
+		if FileExists(orphanLegacy) {
+			t.Fatal("UKI-mode CmdSync left orphaned legacy .conf.new file behind")
+		}
+		if !FileExists(adminBak) {
+			t.Fatal("UKI-mode CmdSync deleted administrator .conf.bak file")
+		}
+		if !FileExists(adminDisabled) {
+			t.Fatal("UKI-mode CmdSync deleted administrator .conf.disabled file")
+		}
+		if !FileExists(adminTimestamped) {
+			t.Fatal("UKI-mode CmdSync deleted timestamped administrator backup file")
+		}
+		if !FileExists(adminNewBak) {
+			t.Fatal("UKI-mode CmdSync deleted administrator .conf.new.bak file")
+		}
+	})
 }
 
 func TestRenderSecureBootPreviousKernelModulesAndRebuilds(t *testing.T) {

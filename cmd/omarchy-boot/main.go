@@ -33,6 +33,9 @@ var defaultHandlers = dispatchHandlers{
 }
 
 func switchSelfCmd(argv0 string, executable func() (string, error)) []string {
+	if filepath.IsAbs(argv0) && filepath.Base(argv0) == "omarchy-boot-switch" {
+		return []string{argv0}
+	}
 	exe := argv0
 	if executable != nil {
 		if resolved, err := executable(); err == nil && resolved != "" {
