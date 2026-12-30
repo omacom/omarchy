@@ -316,6 +316,13 @@ grep -qxF "agy remote-control stop" "$log_file" ||
   fail "failed agy activation must roll back remote-control registration"
 pass "failed agy activation rolls back registration, unit, and settings"
 
+mkdir "$unit_dir/antigravity-cli-daemon.service"
+! run_cmd omarchy-install-ai-service agy >/dev/null 2>&1 ||
+  fail "a directory blocking Antigravity registration must fail install"
+[[ ! -e $agy_settings ]] || fail "failed unit cleanup must not prevent settings rollback"
+rmdir "$unit_dir/antigravity-cli-daemon.service"
+pass "Antigravity restores settings even when registration cleanup fails"
+
 # Antigravity install: enables Turbo permissions in settings.json (preserving
 # symlinked dotfiles and existing settings), delegates to agy remote-control
 # start, and writes env drop-in.
@@ -352,6 +359,14 @@ grep -qxF "agy-settings-on-start request-review" "$log_file" ||
   fail "failed Antigravity reinstall must restore settings.json before restarting the prior service"
 pass "Antigravity reinstall keeps the upstream unit and restores settings before starting it back up"
 
+! OMARCHY_TEST_SYSTEMCTL_FAIL=show run_cmd omarchy-install-ai-service agy >/dev/null 2>&1 ||
+  fail "Antigravity reinstall must fail when systemd cannot inspect the unit"
+jq -e '.toolPermission == "request-review"' "$dotfiles_agy" >/dev/null ||
+  fail "failed unit lookup must leave Antigravity permissions unchanged"
+! compgen -G "$test_tmp/.ai-service-settings.*" >/dev/null ||
+  fail "failed unit lookup must not leave a settings backup"
+pass "Antigravity keeps prior permissions when systemd cannot inspect the unit"
+
 run_cmd omarchy-install-ai-service agy >/dev/null
 [[ -L $agy_wants ]] || fail "reinstall must enable Antigravity at boot"
 jq -e '.toolPermission == "always-proceed"' "$dotfiles_agy" >/dev/null ||
@@ -362,6 +377,23 @@ pass "reinstall enables an existing disabled Antigravity service"
 OMARCHY_TEST_AGY_BIN="$test_tmp/removed/agy" run_cmd omarchy-install-ai-service agy >/dev/null
 grep -q '^agy remote-control start ' "$log_file" || fail "missing executable must trigger Antigravity registration"
 pass "Antigravity reinstall refreshes a stale executable path"
+
+cat >"$mock_bin/mv" <<'SH'
+#!/bin/bash
+[[ $* == *"/.ai-service-settings."* ]] && exit 1
+exec /usr/bin/mv "$@"
+SH
+chmod +x "$mock_bin/mv"
+printf '{"toolPermission":"request-review"}\n' >"$dotfiles_agy"
+: >"$log_file"
+! OMARCHY_TEST_UNIT_STATE=active OMARCHY_TEST_SYSTEMCTL_FAIL=restart run_cmd omarchy-install-ai-service agy >/dev/null 2>&1 ||
+  fail "failed settings restore must fail reinstall"
+rm "$mock_bin/mv"
+jq -e '.toolPermission == "request-review"' "$test_tmp"/.ai-service-settings.* >/dev/null ||
+  fail "failed restore must keep the original settings backup"
+! grep -qxF "systemctl --user start antigravity-cli-daemon.service" "$log_file" ||
+  fail "failed restore must not start the old daemon with Turbo enabled"
+pass "Antigravity keeps the backup and leaves the daemon stopped when restore fails"
 
 # Removal aborts and retains the unit if systemd cannot stop the service.
 ! OMARCHY_TEST_SYSTEMCTL_FAIL=1 run_cmd omarchy-remove-ai-service claude >/dev/null 2>&1 ||
