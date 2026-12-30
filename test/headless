@@ -118,9 +118,12 @@ export HYPRLAND_NO_SD_NOTIFY=1
 export HYPRLAND_NO_SD_VARS=1
 export HYPRLAND_NO_RT=1
 ulimit -c 0
-exec setsid /bin/bash -c 'echo \$\$ >"\$1"; exec Hyprland -c "\$2"' _ \
-  $(printf '%q' "$HEADLESS_DIR/hypr.pid") \
-  $(printf '%q' "$HEADLESS_DIR/cfg/hyprland.lua") \
+# The host starts this, so it outlives a caller that is killed before its
+# headless_cleanup runs. The first process waits for that and cleans up instead.
+exec setsid /bin/bash -c '
+  { tail --pid="\$1" -f /dev/null; rm -rf "\$2"; kill -KILL 0; } &
+  echo \$\$ >"\$2/hypr.pid"
+  exec Hyprland -c "\$2/cfg/hyprland.lua"' _ $$ $(printf '%q' "$HEADLESS_DIR") \
   >$(printf '%q' "$HEADLESS_DIR/hypr.log") 2>&1
 SH
   chmod +x "$HEADLESS_DIR/run-hypr.sh"
