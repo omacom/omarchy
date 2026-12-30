@@ -277,6 +277,39 @@ idleState.fireBlank()
 assertEqual(idleState.blanks, 2, 'the countdown firing with nothing holding it blanks')
 JS
 
+# The QML fixture stubs both wake commands to ["true"] and later looks the
+# processes up again. Exercise that lookup against the fixture helpers.
+run_node_test <<'JS'
+const fs = require('fs')
+const vm = require('vm')
+const fixture = fs.readFileSync(path.join(root, 'test/shell.d/fixtures/lock-fingerprint-service/shell.qml'), 'utf8')
+function fnSource(name) {
+  const marker = 'function ' + name + '('
+  const start = fixture.indexOf(marker)
+  if (start < 0) throw new Error('Missing ' + marker)
+  const open = fixture.indexOf('{', start)
+  let depth = 1, end = open + 1
+  for (; depth && end < fixture.length; end++) {
+    if (fixture[end] === '{') depth++
+    if (fixture[end] === '}') depth--
+  }
+  return fixture.slice(start, end)
+}
+const plain = { command: ['bash', '-c', 'omarchy-system-wake'] }
+const resume = { command: ['bash', '-c', 'omarchy-system-wake --force'] }
+const service = { data: [resume, plain] }
+const state = { stubbedWakeProcess: null, stubbedResumeWakeProcess: null }
+const context = vm.createContext(state)
+vm.runInContext(fnSource('wakeProcess'), context)
+vm.runInContext(fnSource('resumeWakeProcess'), context)
+assert(context.wakeProcess(service) === plain, 'plain wake lookup ignores the --force resume process')
+assert(context.resumeWakeProcess(service) === resume, 'resume wake lookup finds the --force process')
+plain.command = ['true']
+resume.command = ['true']
+assert(context.wakeProcess(service) === plain, 'plain wake lookup still finds the stubbed process')
+assert(context.resumeWakeProcess(service) === resume, 'resume wake lookup still finds the stubbed process')
+JS
+
 require_quickshell "lock fingerprint service test"
 
 # Both fixtures enable fingerprint monitoring while locked with an enrolled

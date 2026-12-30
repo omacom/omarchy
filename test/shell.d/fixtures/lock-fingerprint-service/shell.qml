@@ -43,18 +43,32 @@ ShellRoot {
     throw new Error("Missing resume watch")
   }
 
+  // Keep the Process objects after the test stubs their commands to ["true"].
+  // A later lookup by command would otherwise throw Missing wake process.
+  property var stubbedWakeProcess: null
+  property var stubbedResumeWakeProcess: null
+
   function wakeProcess(service) {
+    if (stubbedWakeProcess) return stubbedWakeProcess
     var objects = service.data || []
     for (var i = 0; i < objects.length; i++) {
-      if (String(objects[i].command || "").indexOf("omarchy-system-wake") !== -1) return objects[i]
+      var command = String(objects[i].command || "")
+      if (command.indexOf("omarchy-system-wake") !== -1 && command.indexOf("--force") === -1) {
+        stubbedWakeProcess = objects[i]
+        return stubbedWakeProcess
+      }
     }
     throw new Error("Missing wake process")
   }
 
   function resumeWakeProcess(service) {
+    if (stubbedResumeWakeProcess) return stubbedResumeWakeProcess
     var objects = service.data || []
     for (var i = 0; i < objects.length; i++) {
-      if (String(objects[i].command || "").indexOf("omarchy-system-wake --force") !== -1) return objects[i]
+      if (String(objects[i].command || "").indexOf("omarchy-system-wake --force") !== -1) {
+        stubbedResumeWakeProcess = objects[i]
+        return stubbedResumeWakeProcess
+      }
     }
     throw new Error("Missing resume wake process")
   }
