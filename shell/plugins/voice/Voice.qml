@@ -129,11 +129,13 @@ Item {
   }
 
   onMicrophoneChanged: {
-    if (!root.microphone) {
+    if (root.microphone) {
       root.voiceLevel = 0
       root.voiceTrail = []
       root.noiseFloorKnown = false
-    }
+    } else if (root.hearing) {
+      root.voiceLevel = 0
+    } // otherwise the last of the voice fades out with the listening
   }
 
   // Bound, because a node's audio stays empty until it is.

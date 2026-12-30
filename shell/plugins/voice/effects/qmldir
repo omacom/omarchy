@@ -2,4 +2,3 @@ module qs.plugins.voice.effects
 
 Mist 1.0 Mist.qml
 CornerEffect 1.0 CornerEffect.qml
-BarsEffect 1.0 BarsEffect.qml
