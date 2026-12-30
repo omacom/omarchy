@@ -115,6 +115,11 @@ grep -q 'update-verify on aarch64-apple needs omarchy-mac-boot' "$tmp/err" && gr
 ! grep -q 'omarchy-lifecycle-dispatch' "$SUDO_TEST_LOG" || fail "apple without the boot package: nothing asks for root"
 pass "apple: without the boot package the update warns that the boot files were not verified"
 
+if OMARCHY_PROC_ROOT="$tmp/aarch64-apple/proc" OMARCHY_LIFECYCLE_ROOT="$tmp/none" OMARCHY_UPDATE_BOOT_SKIPPED_FILE=/dev/full \
+  "$SUDO_TEST_ROOT/bin/omarchy-update-boot" 2>"$tmp/err"; then
+  fail "a skipped verifier reported success after losing the skip indication"
+fi
+
 # A boot package from before update-verify is one package update away.
 run_update aarch64-apple "$tmp/older"
 (( status == 1 )) && ! reboot_offered || fail "apple: a boot package without update-verify fails the update" "status $status: $(cat "$tmp/err")"
