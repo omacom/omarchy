@@ -32,7 +32,7 @@ if [[ $active_state == "active" ]]; then
   exit 0
 elif [[ $active_state != "inactive" && $active_state != "failed" ]]; then
   echo "Superwhisper service is in state '$active_state'; retry later" >&2
-  exit 1
+  exit 75
 fi
 
 wp_changed=0

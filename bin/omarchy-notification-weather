@@ -2,4 +2,12 @@
 
 # omarchy:summary=Toggle the current weather panel
 
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "Usage: omarchy-notification-weather"
+  exit 0
+elif (( $# > 0 )); then
+  echo "Usage: omarchy-notification-weather" >&2
+  exit 1
+fi
+
 omarchy-shell shell toggle omarchy.weather
