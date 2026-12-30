@@ -116,3 +116,6 @@ _Solitude_
 
  ![starship](../themes/starship/preview.png)
 _Starship_
+
+ ![giants](../themes/giants/preview.png)
+_Giants_
