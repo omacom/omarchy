@@ -110,6 +110,30 @@ for platform in x86 aarch64; do
 done
 pass "x86 and plain aarch64 systemd-boot updates verify boot images after AUR and block reboot on failure"
 
+# Expiring the sudo cache during AUR forces omarchy-update to re-authenticate
+# before omarchy-update-boot on systemd-boot, not just on platform lifecycle hooks.
+rm -f "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
+cat >"$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" <<'STUB'
+#!/bin/bash
+printf 'step:omarchy-update-aur-pkgs %s\n' "$*" >>"$SUDO_TEST_LOG"
+[[ ${1:-} == "--pending" ]] && exit 0
+/usr/bin/rm -f "$SUDO_TEST_CACHE"
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
+run_update x86 "$tmp/failing" systemd-boot 0
+(( status == 0 )) || fail "x86 systemd-boot reauth: update failed" "status $status: $(cat "$tmp/err")"
+python3 - "$SUDO_TEST_LOG" <<'PY' || fail "x86 systemd-boot reauth: did not reauthorize before omarchy-boot-sync verify" "$(cat "$SUDO_TEST_LOG")"
+import sys
+lines = open(sys.argv[1]).read().splitlines()
+aur = lines.index('step:omarchy-update-aur-pkgs ')
+verify = lines.index('sudo omarchy-boot-sync verify')
+between = lines[aur + 1:verify]
+assert 'sudo -n true' in between, between
+assert 'sudo true' in between, between
+PY
+ln -sfn test-step "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
+pass "x86 systemd-boot reauthorizes before omarchy-boot-sync verify when sudo cache expires during AUR"
+
 # Apple: verify runs once the last package step, AUR, is done, under the
 # update's one authorization, before the reboot offer.
 run_update aarch64-apple "$tmp/passing"
