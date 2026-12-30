@@ -92,6 +92,15 @@ for (const scale of [1, 1.25, 1.5, 2]) {
   assert(ready(true, true, 1200, 750, screen, scaled, scale),
     `overlay reveals at the correct ${scale}x scale`)
 }
+for (const scale of [0.5, 2 / 3, 0.75, 0.8, 0.9375]) {
+  const subOne = { name: 'eDP-1', scale }
+  assert(ready(true, true, 1200, 750, screen, subOne, 1),
+    `overlay reveals immediately at clamped 1x DPR for ${scale}x monitor scale`)
+  assert(!ready(true, true, 1200, 750, screen, subOne, 2),
+    `stale 2x surface waits for 1x buffer on ${scale}x monitor scale`)
+}
+assert(!ready(true, true, 1200, 750, screen, { name: 'eDP-1', scale: 0 }, 1),
+  'invalid zero monitor scale never satisfies scaleMatches')
 assert(ready(true, true, 1200, 750, screen, { name: 'eDP-1', scale: 1.333333 }, 160 / 120),
   'scale comparison tolerates compositor floating point rounding')
 assert(!ready(true, true, 500, 500, screen, monitor, 1.6),
