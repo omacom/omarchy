@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 from contextlib import suppress
+from dataclasses import dataclass
 from datetime import datetime
 import difflib
 import http.client
@@ -1611,11 +1612,59 @@ def open_agents_panel() -> None:
   _launch_detached(["omarchy-shell", "shell", "summon", "omarchy.agents"])
 
 
+def _signal_process_group(proc: subprocess.Popen, sig: int) -> None:
+  try:
+    os.killpg(proc.pid, sig)
+  except ProcessLookupError:
+    pass
+  except Exception:
+    try:
+      proc.terminate() if sig == signal.SIGTERM else proc.kill()
+    except Exception:
+      pass
+
+
+def _end_process_group(proc: subprocess.Popen) -> None:
+  if proc.poll() is None:
+    _signal_process_group(proc, signal.SIGTERM)
+    try:
+      proc.wait(timeout=1.0)
+    except subprocess.TimeoutExpired:
+      _signal_process_group(proc, signal.SIGKILL)
+      proc.wait(timeout=0.5)
+  with suppress(BrokenPipeError):
+    proc.stdin.close()
+
+
 def agent_ready(agent_id: str) -> bool:
   if agent_id == "local":
     models = voice_model_status().get("models") or {}
     return bool(_local_overlay() or any(row.get("kind", "text") == "text" for row in models.values()))
   return agent_id in VOICE_AGENTS and shutil.which(agent_id) is not None
+
+
+@dataclass
+class _AgentProcess:
+  """An agent that is running, and what it was told so far."""
+  proc: subprocess.Popen
+  busy: bool = False
+  instructions: str = ""
+  asked: str = ""
+  last: dict | None = None  # of the conversation, when it was asked
+
+  def missed(self, history: list[dict[str, str]]) -> list[dict[str, str]] | None:
+    """What was said since without it, or None if this is another conversation."""
+    if not self.instructions:
+      return history
+    start = next((index + 1 for index, message in enumerate(history) if message is self.last), 0)
+    since = history[start:]
+    own = next((index for index, message in enumerate(since)
+                if message.get("role") == "user" and message.get("content") == self.asked), None)
+    if not start and (self.last is not None or own is None):
+      return None
+    if own is not None:
+      del since[own:own + 2]
+    return since
 
 
 class DefaultAgentBrain:
@@ -1631,6 +1680,75 @@ class DefaultAgentBrain:
     self.allow_desktop_actions = allow_desktop_actions
     self.cwd = cwd
     self.name = f"agent:{agent_id}"
+    self._stays_open = False
+    self._kept: _AgentProcess | None = None  # the one that goes on with the conversation; one asked meanwhile is for that question only
+    self._kept_lock = threading.Lock()
+
+  def open(self) -> None:
+    """Have the agent started before it is asked, and keep it between questions. Only Claude can yet."""
+    self._stays_open = self.agent_id == "claude"
+    self._start_ahead()
+
+  def close(self) -> None:
+    self._stays_open = False
+    self._let_go(busy=True)
+
+  def start_over(self) -> None:
+    self._let_go()
+    self._start_ahead()
+
+  def retire(self) -> None:
+    """Finish what it is at, and nothing after that."""
+    self._stays_open = False
+    self._let_go()
+
+  def _let_go(self, busy: bool = False) -> None:
+    with self._kept_lock:
+      kept, self._kept = self._kept, None
+    if kept is not None and (busy or not kept.busy):
+      _end_process_group(kept.proc)
+
+  def _start_ahead(self) -> None:
+    with self._kept_lock:
+      if self._stays_open and self._kept is None and (cmd := self._build_command()) is not None:
+        with suppress(OSError):  # the question itself will tell
+          self._kept = _AgentProcess(self._start(cmd))
+
+  def _start(self, cmd: list[str]) -> subprocess.Popen:
+    return subprocess.Popen(
+      cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+      text=True, bufsize=1, cwd=self._work_dir(), start_new_session=True,
+    )
+
+  def _take(self, history: list[dict[str, str]], temp_img: Path | None) -> _AgentProcess | None:
+    """The kept agent if it is free and knows this conversation, or a new one."""
+    with self._kept_lock:
+      kept = self._kept
+      free = kept is None or not kept.busy
+      if kept is not None and free:
+        if kept.proc.poll() is None and kept.missed(history) is not None:
+          kept.busy = True
+          return kept
+        _end_process_group(kept.proc)
+        self._kept = None
+      cmd = self._build_command(temp_img)
+      if cmd is None:
+        return None
+      agent = _AgentProcess(self._start(cmd), busy=True)
+      if self._stays_open and free:
+        self._kept = agent
+      return agent
+
+  def _give_back(self, agent: _AgentProcess, usable: bool) -> None:
+    with self._kept_lock:
+      kept = self._kept is agent
+      if kept and usable and agent.proc.poll() is None:
+        agent.busy = False
+        return
+      if kept:
+        self._kept = None
+    _end_process_group(agent.proc)
+    self._start_ahead()
 
   def _build_command(self, temp_img: Path | None = None) -> list[str] | None:
     program = "pi" if self.agent_id == "local" else self.agent_id
@@ -1639,7 +1757,7 @@ class DefaultAgentBrain:
     act = self.allow_desktop_actions
     if program == "claude":
       cmd = ["claude", "--print", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose",
-             "--include-partial-messages", "--no-session-persistence"]
+             "--include-partial-messages", "--no-session-persistence", "--replay-user-messages"]
       cmd += ["--permission-mode", "auto", "--permission-prompt-tool", "stdio"] if act else [
         "--permission-mode", "plan", "--tools", "Read,Glob,Grep", "--strict-mcp-config"]
     elif program == "codex":
@@ -1680,10 +1798,8 @@ class DefaultAgentBrain:
   ) -> Iterator[str | Confirmation]:
     sys_prompt = AGENT_SYSTEM_PROMPT if self.allow_desktop_actions else AGENT_READONLY_SYSTEM_PROMPT
     reply_instructions = (TEXT_REPLY_STYLE if text_reply else SPOKEN_REPLY_STYLE) + reply_language_instruction(language, text_reply)
-    lines = [sys_prompt.rstrip() + " " + reply_instructions, ""]
-    for turn in history[-6:]:
-      role = "User" if turn.get("role") == "user" else "Assistant"
-      lines.append(f"{role}: {turn.get('content', '')}")
+    instructions = sys_prompt.rstrip() + " " + reply_instructions
+    asked = user_text
     temp_img: Path | None = None
     try:
       if image_jpeg and self.allow_desktop_actions:
@@ -1692,16 +1808,20 @@ class DefaultAgentBrain:
         with os.fdopen(fd, "wb") as image:
           image.write(image_jpeg)
         user_text += f" (A current screenshot of the user's screen is at {temp_img}.)"
-      lines.append(f"User: {user_text}")
-
-      prompt = "\n".join(lines)
-      cmd = self._build_command(temp_img)
-      if cmd is None:
+      agent = self._take(history, temp_img)
+      if agent is None:
         if on_answer:
           raise BrainUnavailable("The agent is unavailable.")
         yield voice_phrase(language, "voice.agentNotReady" if self.agent_id in VOICE_AGENTS else "voice.agentUnsupported", self.agent_id)
         return
-      yield from self._stream_command(cmd, cancel_check, prompt, on_answer, language)
+      lines = [] if agent.instructions == instructions else [instructions, ""]
+      for turn in agent.missed(history) or []:
+        role = "User" if turn.get("role") == "user" else "Assistant"
+        lines.append(f"{role}: {turn.get('content', '')}")
+      prompt = "\n".join([*lines, f"User: {user_text}"])
+      talked = bool(agent.instructions)
+      agent.instructions, agent.asked, agent.last = instructions, asked, history[-1] if history else None
+      yield from self._stream_answer(agent, talked, cancel_check, prompt, on_answer, language)
     finally:
       if temp_img is not None:
         temp_img.unlink(missing_ok=True)
@@ -1740,27 +1860,14 @@ class DefaultAgentBrain:
   def _work_dir(self) -> Path:
     return self.cwd if self.cwd is not None else _default_agent_cwd()
 
-  def _stream_command(
-    self, cmd: list[str], cancel_check: Callable[[], bool] | None, prompt: str,
+  def _stream_answer(
+    self, agent: _AgentProcess, talked: bool, cancel_check: Callable[[], bool] | None, prompt: str,
     on_answer: Callable[[], None] | None, language: str,
   ) -> Iterator[str | Confirmation]:
-    proc = subprocess.Popen(
-      cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-      text=True, bufsize=1, cwd=self._work_dir(), start_new_session=True,
-    )
+    proc = agent.proc
     assert proc.stdout is not None
     assert proc.stdin is not None
 
-    def _kill_proc_group(sig: int) -> None:
-      try:
-        os.killpg(proc.pid, sig)
-      except ProcessLookupError:
-        pass
-      except Exception:
-        try:
-          proc.terminate() if sig == signal.SIGTERM else proc.kill()
-        except Exception:
-          pass
     done_ev = threading.Event()
     started = time.monotonic()
     yielded_any = False
@@ -1781,12 +1888,13 @@ class DefaultAgentBrain:
         # What it does with a tool may wait for the person, as a website's check or an approval does.
         limit = 15 * 60 if used_tool else 180 if yielded_any or self.agent_id == "local" else 30
         if (cancel_check and cancel_check()) or time.monotonic() - started >= limit:
-          _kill_proc_group(signal.SIGTERM)
+          _signal_process_group(proc, signal.SIGTERM)
           if not done_ev.wait(timeout=1.0) and proc.poll() is None:
-            _kill_proc_group(signal.SIGKILL)
+            _signal_process_group(proc, signal.SIGKILL)
           return
 
-    threading.Thread(target=_cancel_watchdog, daemon=True).start()
+    watchdog = threading.Thread(target=_cancel_watchdog, daemon=True)
+    watchdog.start()
     try:
       opening = {
         "claude": {"type": "user", "message": {"role": "user", "content": prompt}},
@@ -1818,6 +1926,11 @@ class DefaultAgentBrain:
                 proc.stdin.write(json.dumps(answer) + "\n")
                 proc.stdin.flush()
               continue
+            if talked:  # until it gets to this question, it may still speak of work it left running
+              talked = not (kind == "user" and event.get("isReplay"))
+              if kind == "result" and event.get("is_error"):
+                break
+              continue
             if kind == "message_end":
               failed = (event.get("message") or {}).get("stopReason") == "error"
             elif kind == "result":
@@ -1837,15 +1950,8 @@ class DefaultAgentBrain:
             break
     finally:
       done_ev.set()
-      if proc.poll() is None:
-        _kill_proc_group(signal.SIGTERM)
-        try:
-          proc.wait(timeout=1.0)
-        except subprocess.TimeoutExpired:
-          _kill_proc_group(signal.SIGKILL)
-          proc.wait(timeout=0.5)
-      with suppress(BrokenPipeError):
-        proc.stdin.close()
+      watchdog.join()
+      self._give_back(agent, finished and not cancelled())
     if cancelled():
       return
     if not yielded_any:
@@ -2727,6 +2833,9 @@ class PreferredVoiceBrain:
     self._screen_shown = False  # whether the agent was given a picture of it
     self.switched = False  # whether another agent was picked meanwhile
     self.agent = ""
+    self.agent_brain = None
+    self._stays_open = False
+    self._following = threading.RLock()
     self.allow_desktop_actions = allow_desktop_actions
     self.router = router
     self._follow_default()
@@ -2750,7 +2859,18 @@ class PreferredVoiceBrain:
     self.worker.past.extend((goal, answer) for goal, answer in tasks)
     self.worker.where, self.worker.window = where, window
 
+  def open(self) -> None:
+    with self._following:
+      self._stays_open = True
+      self.agent_brain.open()
+
+  def close(self) -> None:
+    with self._following:
+      self._stays_open = False
+      self.agent_brain.close()
+
   def start_over(self) -> None:
+    self.agent_brain.start_over()
     self.worker.stop()
     self.worker.past.clear()
     self.worker.where = self.worker.window = ""
@@ -2764,11 +2884,16 @@ class PreferredVoiceBrain:
 
   def _follow_default(self) -> None:
     """A default agent picked while Omi is open answers the next turn."""
-    agent = self._chosen or default_agent()
-    if agent == self.agent:
-      return
-    self.agent = agent
-    self.agent_brain = DefaultAgentBrain(agent, allow_desktop_actions=self.allow_desktop_actions)
+    with self._following:
+      agent = self._chosen or default_agent()
+      if agent == self.agent:
+        return
+      if self.agent_brain is not None:
+        self.agent_brain.retire()
+      self.agent_brain = DefaultAgentBrain(agent, allow_desktop_actions=self.allow_desktop_actions)
+      if self._stays_open:
+        self.agent_brain.open()
+      self.agent = agent
     if agent == "local":
       start_local_model()
 
@@ -2795,18 +2920,19 @@ class PreferredVoiceBrain:
   def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, on_answer=None, prepared=None,
                    language="", text_reply=False, image_jpeg=None):
     cancelled = cancel_check or (lambda: False)
-    previous = self.agent
-    self._follow_default()
-    if self.agent != previous:
-      self.switched = True
-      if history:
-        self._last_of_other = history[-1]
-    # What was said to one agent isn't passed on to another picked after it.
-    for index, message in enumerate(history):
-      if message is self._last_of_other:
-        history = history[index + 1:]
-        break
-    candidates = [self.agent_brain]
+    with self._following:
+      previous = self.agent
+      self._follow_default()
+      if self.agent != previous:
+        self.switched = True
+        if history:
+          self._last_of_other = history[-1]
+      # What was said to one agent isn't passed on to another picked after it.
+      for index, message in enumerate(history):
+        if message is self._last_of_other:
+          history = history[index + 1:]
+          break
+      candidates = [self.agent_brain]
     if self.is_task(user_text):
       candidates.insert(0, self.preview_brain())
     for candidate in filter(None, candidates):

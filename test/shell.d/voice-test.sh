@@ -2299,6 +2299,52 @@ echo '{"type":"agent_settled"}'""")
   except BrainUnavailable:
     assert not committed
 
+  # Claude stays open for the conversation: it hears only what is new, and what it says between questions answers none of them.
+  heard_file = tmp / "claude-heard"
+  agent_command("claude", f"""exec python3 -c '
+import json, os, sys
+for line in sys.stdin:
+  asked = json.loads(line)
+  with open("{heard_file}", "a") as heard:
+    print(json.dumps([os.getpid(), asked["message"]["content"]]), file=heard)
+  print(json.dumps(asked | {{"isReplay": True}}))
+  for text in ("Answer.", "By the way."):
+    print(json.dumps({{"type": "stream_event", "event": {{"delta": {{"type": "text_delta", "text": text}}}}}}))
+    print(json.dumps({{"type": "result", "is_error": False}}), flush=True)
+'""")
+  open_claude, talk = DefaultAgentBrain("claude"), []
+  def ask_claude(question, history, **options):
+    said = "".join(open_claude.stream_reply(question, history, **options))
+    history += [{"role": "user", "content": question}, {"role": "assistant", "content": said}]
+    return said
+  open_claude.open()
+  assert ask_claude("One?", talk) == "Answer."
+  talk += [{"role": "user", "content": "Volume up."}, {"role": "assistant", "content": "Louder."}]
+  assert ask_claude("Two?", talk) == "Answer."
+  assert ask_claude("Three?", talk) == "Answer."
+  assert ask_claude("Never mind.", talk, cancel_check=lambda: True) == ""
+  assert ask_claude("Four?", talk) == "Answer."
+  assert ask_claude("Another talk?", []) == "Answer."
+  # One asked while it answers doesn't hold it up. Starting over leaves it to finish, but it isn't asked again, and closing ends it.
+  meanwhile, kept = open_claude.stream_reply("Slow one?", talk), open_claude._kept
+  assert next(meanwhile) == "Answer." and open_claude._kept is not kept
+  kept = open_claude._kept
+  assert ask_claude("Quick one?", talk) == "Answer." and open_claude._kept is kept and kept.busy
+  open_claude.start_over()
+  assert list(meanwhile) == [] and kept.proc.poll() is not None and open_claude._kept.proc.poll() is None
+  unfinished = open_claude.stream_reply("Last one?", [])
+  next(unfinished)
+  kept = open_claude._kept
+  open_claude.close()
+  assert kept.proc.poll() is not None and open_claude._kept is None
+  unfinished.close()
+  assert open_claude._kept is None
+  heard = [json.loads(line) for line in heard_file.read_text().splitlines()]
+  heard = [(process, prompt) for process, prompt in heard if "Never mind." not in prompt.splitlines()[-1]]
+  assert heard[1][1] == "User: Volume up.\nAssistant: Louder.\nUser: Two?" and heard[2][1] == "User: Three?", heard
+  assert "User: Three?\nAssistant: Answer." in heard[3][1] and "One?" not in heard[4][1], heard
+  assert [process == heard[0][0] for process, _ in heard[:5]] == [True, True, True, False, False] and heard[3][0] != heard[4][0], heard
+
   read_only = DefaultAgentBrain("pi", allow_desktop_actions=False)._build_command()
   assert read_only[read_only.index("--tools") + 1] == "read,grep,find,ls" and "--no-extensions" in read_only and "--no-mcp" in read_only
   assert "plan" in DefaultAgentBrain("claude", allow_desktop_actions=False)._build_command()

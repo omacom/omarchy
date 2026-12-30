@@ -191,6 +191,19 @@ types "是的。" "是的。 " "typing as you speak ends with a space in Chinese
 unset -f omarchy-clipboard-paste-text
 pass "Omarchy Dictation ends with a space, so the next one doesn't run into it"
 
+dictate() { echo "$DICTATE_LIVE" > "$DICTATION_LOG"; }
+export -f dictate
+live() { omarchy-dictation-dictate start; [[ $(cat "$DICTATION_LOG") == "$1" ]] || fail "$2"; }
+live 1 "Omarchy Dictation types as you speak"
+omarchy-dictation-live >/dev/null
+live 0 "live dictation can be toggled off"
+omarchy-dictation-live off >/dev/null
+live 0 "live dictation stays off when turned off twice"
+omarchy-dictation-live on >/dev/null
+live 1 "live dictation can be turned on again"
+unset -f dictate
+pass "live dictation can be toggled"
+
 : > "$DICTATION_LOG"
 DICTATION_STATUS=streaming omarchy-dictation-voxtype toggle
 grep -qx 'voxtype record stop' "$DICTATION_LOG" || fail "toggling a streaming Voxtype stops recording"
