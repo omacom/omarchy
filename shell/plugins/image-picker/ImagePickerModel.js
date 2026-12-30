@@ -2,8 +2,20 @@ function nameForPath(path) {
   return String(path || "").split("/").pop().replace(/\.[^/.]+$/, "")
 }
 
+// The last card among the themes, which opens the theme browser.
+function isMore(path) {
+  return path === "more:"
+}
+
+// The card for a group of themes: "group:Vintage Machines".
+function isGroup(path) {
+  return String(path || "").indexOf("group:") === 0
+}
+
+// \b and \w only know ASCII, so "forêt" has a word break after its "ê".
 function labelForPath(path) {
-  return nameForPath(path).replace(/[-_]+/g, " ").replace(/\b\w/g, function(match) { return match.toUpperCase() })
+  if (isGroup(path)) return path.slice(6)
+  return nameForPath(path).replace(/[-_]+/g, " ").replace(/(^|[\s(])(os(?![^\s)])|[^\s(])/g, function(match) { return match.toUpperCase() })
 }
 
 // Extra (user-installed) theme names, one per line, as listed from the user
@@ -29,18 +41,14 @@ function canDeleteTheme(name, extraNames, stockNames) {
 
 // Where selection lands when the selected image goes away: the previous
 // match in list order, or the next one when the first match is deleted.
-function replacementSelectionPath(images, selectedIndex, filterText, indices) {
+function replacementSelectionPath(images, selectedIndex, filterText, group, indices) {
   var values = Array.isArray(images) ? images : []
   if (selectedIndex < 0 || selectedIndex >= values.length) return ""
   // Use the picker's visible list when favourites and search are combined.
-  var matches = Array.isArray(indices) ? indices : matchingIndices(values, filterText)
-  for (var i = selectedIndex - 1; i >= 0; i--) {
-    if (matches.indexOf(i) >= 0) return values[i].filePath
-  }
-  for (var i = selectedIndex + 1; i < values.length; i++) {
-    if (matches.indexOf(i) >= 0) return values[i].filePath
-  }
-  return ""
+  var matches = indices || matchingIndices(values, filterText, group)
+  var position = matches.indexOf(selectedIndex)
+  if (position < 0 || matches.length < 2) return ""
+  return values[matches[position > 0 ? position - 1 : 1]].filePath
 }
 
 function loadRows(rows) {
@@ -67,23 +75,47 @@ function loadRows(rows) {
     })
   }
 
-  return images
+  return addGroups(images)
 }
 
-function itemMatches(images, index, filterText) {
+// omarchy-theme-switcher keeps a group's previews in groups/<its name>. The
+// group's card goes after the themes, and a theme alone in one stays with them.
+function addGroups(images) {
+  var groups = Object.create(null)
+  images.forEach(function(image) {
+    var match = /\/theme-selector\/previews\/groups\/([^/]+)\/[^/]+$/.exec(image.filePath)
+    if (match) (groups[match[1]] = groups[match[1]] || []).push(image)
+  })
+
+  var cards = []
+  Object.keys(groups).sort().forEach(function(name) {
+    if (groups[name].length < 2) return
+    groups[name].forEach(function(image) { image.group = name })
+    var previews = groups[name].map(function(image) { return image.thumbnailPath })
+    cards.push({ filePath: "group:" + name, fileName: name, thumbnailPath: previews[0], previews: previews.slice(0, 6) })
+  })
+
+  var end = images.length > 0 && isMore(images[images.length - 1].filePath) ? images.length - 1 : images.length
+  return images.slice(0, end).concat(cards, images.slice(end))
+}
+
+// Without a filter only the open group shows, or what is in none. A filter looks
+// through everything.
+function itemMatches(images, index, filterText, group) {
   if (!Array.isArray(images) || index < 0 || index >= images.length) return false
   var needle = String(filterText || "").toLowerCase()
-  if (!needle) return true
+  if (!needle) return (images[index].group || "") === (group || "")
 
   var path = String(images[index].filePath || "")
-  return nameForPath(path).toLowerCase().indexOf(needle) !== -1
+  return isMore(path)
+      || !isGroup(path) && nameForPath(path).toLowerCase().indexOf(needle) !== -1
       || labelForPath(path).toLowerCase().indexOf(needle) !== -1
 }
 
-function firstMatchingIndex(images, filterText) {
+function firstMatchingIndex(images, filterText, group) {
   var values = Array.isArray(images) ? images : []
   for (var i = 0; i < values.length; i++) {
-    if (itemMatches(values, i, filterText)) return i
+    if (itemMatches(values, i, filterText, group)) return i
   }
 
   return -1
@@ -114,15 +146,21 @@ function indexForSelectedImage(images, selectedImage) {
   return 0
 }
 
-function nextSelectedIndexForFilter(images, selectedIndex, filterText) {
-  if (itemMatches(images, selectedIndex, filterText)) return selectedIndex
-  return firstMatchingIndex(images, filterText)
+// A theme that doesn't show because it's in a group gives way to the group's card.
+function nextSelectedIndexForFilter(images, selectedIndex, filterText, group) {
+  if (itemMatches(images, selectedIndex, filterText, group)) return selectedIndex
+  var selected = Array.isArray(images) ? images[selectedIndex] : null
+  if (selected && selected.group) {
+    var card = indexForSelectedImage(images, "group:" + selected.group)
+    if (itemMatches(images, card, filterText, group)) return card
+  }
+  return firstMatchingIndex(images, filterText, group)
 }
 
-function matchingIndices(images, filterText) {
+function matchingIndices(images, filterText, group, allGroups) {
   var indices = []
   for (var i = 0; i < images.length; i++) {
-    if (itemMatches(images, i, filterText)) indices.push(i)
+    if ((allGroups && !filterText) || itemMatches(images, i, filterText, group)) indices.push(i)
   }
   return indices
 }
@@ -201,6 +239,8 @@ function syncWindow(model, items) {
 if (typeof module !== "undefined") {
   module.exports = {
     nameForPath: nameForPath,
+    isMore: isMore,
+    isGroup: isGroup,
     labelForPath: labelForPath,
     parseThemeNames: parseThemeNames,
     canDeleteTheme: canDeleteTheme,

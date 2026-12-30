@@ -1,0 +1,135 @@
+#!/bin/bash
+
+set -euo pipefail
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
+
+test_tmp=$(mktemp -d)
+trap 'rm -rf "$test_tmp"' EXIT
+mkdir -p "$test_tmp/bin" "$test_tmp/login"
+set_picture="$ROOT/bin/omarchy-theme-set-splash-picture"
+picture="$test_tmp/login/shutdown-picture.png"
+
+# The user's half: pixel art (<=320x200, <=16 colors) becomes a legacy grid;
+# larger or full-color images become opaque RGB QOI (<=512 KiB).
+printf '#!/bin/bash\ncat >"%s/payload"\n' "$test_tmp" >"$test_tmp/bin/sudo"
+chmod +x "$test_tmp/bin/sudo"
+magick -size 320x160 xc:red -fill blue -draw "rectangle 0,80 319,159" "png:$test_tmp/pixel.png"
+PATH="$test_tmp/bin:$PATH" "$set_picture" shutdown "$test_tmp/pixel.png" black
+cp "$test_tmp/payload" "$test_tmp/grid"
+[[ $(stat -c %s "$test_tmp/grid") == $((4 + 48 + 320 * 160)) ]] || fail "pixel art stays a compact 16-color grid"
+
+magick -size 1000x500 gradient:red-blue -set comment "a comment" "png:$test_tmp/big.png"
+PATH="$test_tmp/bin:$PATH" "$set_picture" shutdown "$test_tmp/big.png" black
+cp "$test_tmp/payload" "$test_tmp/shutdown-qoi"
+[[ $(head -c 4 "$test_tmp/shutdown-qoi") == "qoif" ]] || fail "a high-res shutdown image becomes QOI"
+PATH="$test_tmp/bin:$PATH" "$set_picture" unlock "$test_tmp/big.png" "#112233"
+cp "$test_tmp/payload" "$test_tmp/unlock-qoi"
+[[ $(head -c 4 "$test_tmp/unlock-qoi") == "qoif" ]] || fail "a high-res unlock image becomes QOI"
+
+cp "$test_tmp/pixel.png" "$test_tmp/moving.png"
+magick "$test_tmp/pixel.png" -flip "png:$test_tmp/moving-2.png"
+cp "$test_tmp/pixel.png" "$test_tmp/moving-4.png"
+PATH="$test_tmp/bin:$PATH" "$set_picture" shutdown "$test_tmp/moving.png" black
+cp "$test_tmp/payload" "$test_tmp/frames"
+[[ $(stat -c %s "$test_tmp/frames") == $((2 * $(stat -c %s "$test_tmp/grid"))) ]] || fail "a picture's numbered frames follow it, up to the first gap"
+magick -size 960x540 xc: +noise Random "png:$test_tmp/noisy.png"
+for i in {2..16}; do cp "$test_tmp/noisy.png" "$test_tmp/noisy-$i.png"; done
+PATH="$test_tmp/bin:$PATH" "$set_picture" shutdown "$test_tmp/noisy.png" black
+(( $(stat -c %s "$test_tmp/payload") > 0 && $(stat -c %s "$test_tmp/payload") <= 512 * 1024 )) || fail "frames that take too much are made smaller until they fit"
+magick -size 100x100 xc:red "png:$test_tmp/moving-2.png"
+! PATH="$test_tmp/bin:$PATH" "$set_picture" shutdown "$test_tmp/moving.png" black 2>/dev/null || fail "frames that differ in size are refused"
+
+printf 'not an image' >"$test_tmp/bad.png"
+! PATH="$test_tmp/bin:$PATH" "$set_picture" shutdown "$test_tmp/bad.png" black 2>/dev/null || fail "what isn't a PNG is refused"
+pass "pixel art becomes a grid and high-res images become QOI"
+
+# What a theme without a picture has to take away.
+theme="$test_tmp/home/.local/state/omarchy/current/theme"
+login="$test_tmp/last"
+mkdir -p "$theme/splash" "$login"
+printf 'background = "#1a1b26"\n' >"$theme/colors.toml"
+printf '#!/bin/bash\necho wheel\n' >"$test_tmp/bin/id"
+printf '#!/bin/bash\n' >"$test_tmp/bin/omarchy-theme-set-splash-colors"
+printf '#!/bin/bash\necho "${1##*/} $2 $(wc -c)" >>"%s/calls"\n[[ ! -e %s/broken ]]\n' "$test_tmp" "$test_tmp" >"$test_tmp/bin/sudo"
+chmod +x "$test_tmp/bin/"*
+set_splash() {
+  : >"$test_tmp/calls"
+  HOME="$test_tmp/home" OMARCHY_SPLASH_COLORS_PATH="$login/colors" PATH="$test_tmp/bin:$PATH" "$ROOT/bin/omarchy-theme-set-splash" 2>/dev/null
+}
+if (( EUID != 0 )); then
+  set_splash
+  [[ ! -s $test_tmp/calls ]] || fail "without pictures there is nothing to do"
+  touch "$login/unlock-picture"
+  set_splash
+  [[ $(<"$test_tmp/calls") == "omarchy-theme-set-splash-picture unlock 0" ]] || fail "a grid left without its PNG is taken away"
+  touch "$test_tmp/broken"
+  ! set_splash || fail "a picture that can't be taken away is reported"
+  rm "$test_tmp/broken"
+  cp "$test_tmp/bad.png" "$theme/splash/unlock.png"
+  ! set_splash || fail "a picture that can't be shown is reported"
+  [[ $(<"$test_tmp/calls") == "omarchy-theme-set-splash-picture unlock 0" ]] || fail "a picture that can't be shown takes the last one away"
+  pass "a theme without a picture that works takes the last one away, and says what failed"
+fi
+
+if ! unshare --user --map-root-user --mount true 2>/dev/null || [[ ! -d /var/lib/omarchy/login || ! -d /usr/local/bin ]]; then
+  skip "unshare or /var/lib/omarchy/login unavailable; skipping the root half"
+  exit
+fi
+
+as_root() {
+  unshare --user --map-root-user --mount bash -c 'mount --bind "$1" /var/lib/omarchy/login && mount --bind "$2" /usr/local/bin && "${@:3}"' \
+    _ "$test_tmp/login" "$ROOT/cmd/omarchy-theme/build" "$set_picture" "${@:-shutdown}"
+}
+
+as_root <"$test_tmp/grid"
+[[ $(magick identify -format '%wx%h' "$picture") == 960x480 && $(stat -c %a "$picture") == 644 ]] || fail "root writes pixel art enlarged in whole steps"
+[[ $(magick "$test_tmp/pixel.png" -format '%[fx:p{160,10}.r>0.8]' info:)$(magick "$picture" -format '%[fx:p{480,30}.r>0.8]' info:) == 11 ]] || fail "the pixel-art picture keeps its colors"
+pass "root writes the pixel-art grid as a PNG of its own"
+
+as_root <"$test_tmp/shutdown-qoi"
+[[ $(magick identify -format '%wx%h' "$picture") == 960x480 && $(stat -c %a "$picture") == 644 ]] || fail "root writes high-res shutdown QOI at its fitted resolution"
+[[ $(magick "$test_tmp/big.png" -format '%[fx:p{500,10}.r>0.8]' info:)$(magick "$picture" -format '%[fx:p{480,10}.r>0.8]' info:) == 11 ]] || fail "the high-res shutdown picture keeps its colors"
+pass "root writes the high-res QOI shutdown picture as a PNG of its own"
+
+! as_root shutdown "$test_tmp/big.png" black </dev/null 2>/dev/null || fail "root takes no image"
+pass "root takes no image"
+
+before=$(sha256sum <"$picture")
+for bad in "$(printf 'short')" "$(tail -c +5 "$test_tmp/grid" | head -c 100 | base64)"; do
+  ! as_root <<<"$bad" 2>/dev/null || fail "a grid that is off is refused"
+done
+! { cat "$test_tmp/grid"; printf 'x'; } | as_root 2>/dev/null || fail "a grid with more after it is refused"
+! { cat "$test_tmp/shutdown-qoi"; printf 'x'; } | as_root 2>/dev/null || fail "a QOI stream with trailing bytes is refused"
+! head -c 32 "$test_tmp/shutdown-qoi" | as_root 2>/dev/null || fail "a truncated QOI stream is refused"
+! as_root shutdown <"$test_tmp/unlock-qoi" 2>/dev/null || fail "an unlock-sized QOI stream is refused for shutdown"
+[[ $(sha256sum <"$picture") == "$before" ]] || fail "a refused payload leaves the picture there is"
+pass "malformed grids and QOI payloads are refused"
+
+as_root <"$test_tmp/frames"
+[[ $(magick "$picture" -format '%[fx:p{480,30}.r>0.8]' info:)$(magick "${picture%.png}-2.png" -format '%[fx:p{480,30}.r>0.8]' info:) == 10 ]] || fail "root writes each frame as a PNG"
+as_root <"$test_tmp/grid"
+[[ -e $picture && ! -e ${picture%.png}-2.png ]] || fail "a still picture takes the last one's frames away"
+pass "root writes a moving picture's frames and takes them away"
+
+as_root </dev/null
+[[ ! -e $picture ]] || fail "an empty payload takes the picture away"
+pass "an empty payload takes the picture away"
+
+printf 'background=#112233\n' >"$test_tmp/login/colors"
+as_root unlock <"$test_tmp/grid"
+as_root unlock <"$test_tmp/grid"
+[[ $(grep -c '^#' "$test_tmp/login/colors") == 1 && $(head -n1 "$test_tmp/login/colors") == "background=#112233" ]] || fail "the colors say once that the ESP is behind"
+[[ $(magick identify -format '%wx%h' "$test_tmp/login/unlock-picture.png") == 320x160 ]] || fail "the pixel-art unlock picture keeps its size"
+cmp -s "$test_tmp/grid" "$test_tmp/login/unlock-picture" || fail "the boot splash gets the checked grid"
+pass "the pixel-art unlock picture is kept as a PNG and as the grid the boot splash reads"
+
+as_root unlock <"$test_tmp/unlock-qoi"
+[[ $(magick identify -format '%wx%h' "$test_tmp/login/unlock-picture.png") == 1000x500 ]] || fail "the high-res unlock picture keeps its native size"
+cmp -s "$test_tmp/unlock-qoi" "$test_tmp/login/unlock-picture" || fail "the boot splash gets the checked QOI payload"
+pass "the high-res unlock picture is kept as a PNG and as the QOI payload the boot splash reads"
+
+as_root unlock </dev/null
+[[ ! -e $test_tmp/login/unlock-picture.png && ! -e $test_tmp/login/unlock-picture ]] || fail "an empty payload takes both copies away"
+pass "an empty payload takes both copies of the unlock picture away"

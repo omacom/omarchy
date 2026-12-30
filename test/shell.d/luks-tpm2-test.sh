@@ -29,13 +29,18 @@ OMARCHY_TPMRM_CLASS_PATH="$hw_root/sys/class/tpmrm" OMARCHY_DEV_PATH="$hw_root/d
   fail "omarchy-hw-tpm2 detects /dev/tpmrm0"
 pass "omarchy-hw-tpm2 detects TPM 2.0 resource manager nodes accurately"
 
+TEST_RECOVERY_KEY="K7MP-4XNR-9QWT-6VBC-2HJD-8FZY"
+
 # 2. Stubbed fixture for omarchy-luks-tpm2
+if (( EUID == 0 )); then
+  skip "running as root, where boot wrappers ignore test fixtures; skipping omarchy-luks-tpm2 stub tests"
+else
+source "$SHELL_TEST_DIR/boot-core.sh"
 SCRIPT="$ROOT/bin/omarchy-luks-tpm2"
 STUBS="$test_tmp/stubs"
 FAKE_ROOT="$test_tmp/fake-root"
 LUKS_DIR="$test_tmp/luks"
 LOG_DIR="$test_tmp/logs"
-TEST_RECOVERY_KEY="K7MP-4XNR-9QWT-6VBC-2HJD-8FZY"
 mkdir -p "$STUBS"
 
 reset_fixture() {
@@ -307,13 +312,46 @@ if (( enroll_recovery )); then
   printf '%s\n' "$TEST_RECOVERY_KEY"
   exit 0
 fi
+wipe_one_slot() {
+  local target=$1
+  [[ -f $LUKS_DIR/slots/$target ]] || return 1
+  rm -f "$LUKS_DIR/slots/$target"
+  for tf in "$LUKS_DIR/tokens"/*; do
+    [[ -f $tf ]] || continue
+    tok_json=$(sed 's/^ *"[0-9]*"://' "$tf")
+    if jq -e --arg s "$target" '(.keyslots // []) | index($s) != null' <<<"$tok_json" >/dev/null 2>&1; then
+      if jq -e '.type == "omarchy-tpm2" or .type == "omarchy-recovery"' <<<"$tok_json" >/dev/null 2>&1; then
+        tid=$(basename "$tf")
+        ttype=$(jq -r '.type' <<<"$tok_json")
+        printf '    "%s":{"type":"%s","keyslots":[]}\n' "$tid" "$ttype" >"$tf"
+      else
+        rm -f "$tf"
+      fi
+    fi
+  done
+}
+
 if (( enroll_tpm2 )); then
   verify_unlock
   pin=$(<"$CREDENTIALS_DIRECTORY/cryptenroll.new-tpm2-pin")
+  old_tpm_slots=()
+  if [[ ${TEST_AUTO_WIPE_TPM2:-0} == "1" ]]; then
+    for tf in "$LUKS_DIR/tokens"/*; do
+      [[ -f $tf ]] || continue
+      tok_json=$(sed 's/^ *"[0-9]*"://' "$tf")
+      if jq -e '.type == "systemd-tpm2" and (.["tpm2-pcrs"] // []) == []' <<<"$tok_json" >/dev/null 2>&1; then
+        oslot=$(jq -r '.keyslots[0] // ""' <<<"$tok_json")
+        if [[ -n $oslot ]]; then old_tpm_slots+=("$oslot"); break; fi
+      fi
+    done
+  fi
   s=$(next_free_slot)
   t=$(next_free_token)
   printf 'tpm2-sealed-%s' "$pin" >"$LUKS_DIR/slots/$s"
   printf '    "%s":{"type":"systemd-tpm2","keyslots":["%s"],"tpm2-pcrs":[],"tpm2-pin":true}\n' "$t" "$s" >"$LUKS_DIR/tokens/$t"
+  for oslot in "${old_tpm_slots[@]}"; do
+    wipe_one_slot "$oslot" || true
+  done
   exit 0
 fi
 if (( enroll_password )); then
@@ -325,20 +363,7 @@ if (( enroll_password )); then
 fi
 if [[ $wipe =~ ^[0-9]+$ ]]; then
   [[ $wipe != "${TEST_WIPE_FAIL_SLOT:-}" ]] || exit 1
-  rm -f "$LUKS_DIR/slots/$wipe"
-  for tf in "$LUKS_DIR/tokens"/*; do
-    [[ -f $tf ]] || continue
-    tok_json=$(sed 's/^ *"[0-9]*"://' "$tf")
-    if jq -e --arg s "$wipe" '(.keyslots // []) | index($s) != null' <<<"$tok_json" >/dev/null 2>&1; then
-      if jq -e '.type == "omarchy-tpm2" or .type == "omarchy-recovery"' <<<"$tok_json" >/dev/null 2>&1; then
-        tid=$(basename "$tf")
-        ttype=$(jq -r '.type' <<<"$tok_json")
-        printf '    "%s":{"type":"%s","keyslots":[]}\n' "$tid" "$ttype" >"$tf"
-      else
-        rm -f "$tf"
-      fi
-    fi
-  done
+  wipe_one_slot "$wipe" || exit 1
   exit 0
 fi
 exit 1
@@ -409,6 +434,26 @@ kf="$test_tmp/boot.key"
 printf 'binary-keyfile' >"$kf"
 printf 'new-passphrase\0' | run_cmd __add_keyfile "$kf" || fail "__add_keyfile adds keyfile slot for passwordless login"
 pass "__verify, __rekey, __add_passphrase, and __add_keyfile work cleanly on TPM2-only root"
+
+# 2c2. __rekey succeeds and cleans tpm2.pending when systemd-cryptenroll auto-wipes the prior matching-PCR TPM2 slot,
+# and rollback after auto-wipe preserves the sole remaining TPM2 slot instead of wiping it.
+reset_fixture
+printf 'my-disk-passphrase\0' | run_cmd enroll --stage-for alice
+printf 'my-disk-passphrase\0rotated-pin\0' | TEST_AUTO_WIPE_TPM2=1 run_cmd __rekey ||
+  fail "__rekey succeeds when systemd-cryptenroll auto-wipes the prior TPM2 slot"
+[[ ! -e $FAKE_ROOT/var/lib/omarchy/tpm2.pending ]] ||
+  fail "__rekey removes tpm2.pending after systemd-cryptenroll auto-wipes the prior TPM2 slot"
+printf 'rotated-pin\0' | run_cmd __verify || fail "__verify accepts PIN rotated under auto-wipe"
+if printf 'my-disk-passphrase\0' | run_cmd __verify; then fail "__verify rejects old PIN after auto-wipe"; fi
+if printf 'rotated-pin\0third-pin\0' | TEST_AUTO_WIPE_TPM2=1 TEST_TPM2_VERIFY_FAIL=1 run_cmd __rekey; then
+  fail "__rekey fails when live verification fails"
+fi
+remaining_tpm_slots=$(for tf in "$LUKS_DIR/tokens"/*; do [[ -f $tf ]] || continue; sed 's/^ *"[0-9]*"://' "$tf" | jq -r 'select(.type == "systemd-tpm2") | .keyslots[]'; done | wc -l)
+(( remaining_tpm_slots == 1 )) || fail "rollback after auto-wipe preserves sole remaining TPM2 slot (got $remaining_tpm_slots)"
+[[ -f $FAKE_ROOT/var/lib/omarchy/tpm2.pending ]] || fail "rollback after auto-wipe retains tpm2.pending for __settle"
+printf 'third-pin\0' | run_cmd __settle || fail "__settle recovers after interrupted auto-wipe rekey"
+printf 'third-pin\0' | run_cmd __verify || fail "__verify accepts settled PIN after auto-wipe rollback"
+pass "__rekey and rollback handle systemd-cryptenroll auto-wipe of the prior matching-PCR TPM2 slot"
 
 # 2d. __settle retires leftover managed/pending slot while preserving user + recovery slots
 reset_fixture
@@ -605,6 +650,32 @@ run_sec >/dev/null || fail "disable before testing a custom state directory"
 out=$(WAYLAND_DISPLAY="wayland-1" XDG_STATE_HOME="$test_tmp/custom-state" run_sec)
 [[ $out == *"Recovery key: $(<"$rk_staged")"* && ! -s $LOG_DIR/shell.log ]] ||
   fail "desktop enable prints the staged key when the overlay would read another state directory" "$out"
+
+# The panel's side of it: a wrong password asks again, and only a new recovery
+# key is announced as one to save. An empty line cancels with nothing changed.
+run_sec >/dev/null || fail "disable before testing the panel"
+rm -f "$rk_staged"
+out=$(run_sec panel <<<"") || fail "cancelling the panel is not a failure"
+[[ $out == "enable 1" ]] && ! run_cmd --active || fail "a cancelled panel changes nothing" "$out"
+out=$(printf 'not-it\nmy-disk-passphrase\n' | run_sec panel) || fail "the panel enables after a wrong password"
+[[ $out == $'enable 1\nwrong\ndone recovery' ]] || fail "the panel reports each step of enabling" "$out"
+run_cmd --active || fail "the panel turns the TPM2 lock on"
+out=$(run_sec panel <<<"my-disk-passphrase") || fail "the panel disables"
+[[ $out == $'disable 1 0\ndone' ]] && ! run_cmd --active || fail "the panel turns the TPM2 lock off" "$out"
+
+# A recovery key that can't be read back is reported, and so is a disable that
+# was interrupted.
+printf '#!/bin/bash\nexit 1\n' >"$STUBS/tr"
+chmod +x "$STUBS/tr"
+out=$(run_sec panel <<<"my-disk-passphrase") || fail "the panel enables with an unreadable recovery key"
+rm "$STUBS/tr"
+[[ $out == $'enable 1\ndone unread' ]] || fail "the panel reports an unreadable recovery key" "$out"
+if TEST_WIPE_FAIL_SLOT=1 run_sec panel <<<"my-disk-passphrase" >/dev/null 2>&1; then
+  fail "the panel reports a disable that stops halfway"
+fi
+out=$(run_sec panel <<<"my-disk-passphrase") || fail "the panel finishes an interrupted disable"
+[[ $out == $'disable 1 1\ndone' ]] && ! run_cmd --active || fail "the panel resumes an interrupted disable" "$out"
+
 pass "omarchy-security-tpm handles status, interactive enable/disable, recovery key presentation, and guards"
 
 # 2h. Concurrent __rotate never wipes an active TPM2 slot without a bare passphrase slot,
@@ -694,6 +765,7 @@ out=$(run_sec)
 [[ $out == *"existing recovery key was kept."* && $out != *"recovery key removed"* && -f $LUKS_DIR/slots/4 ]] ||
   fail "disabling with a third-party systemd-recovery key reports it was kept" "$out"
 pass "concurrent __rotate guard, snapshot state reconciliation, multi-slot warning, and recovery messaging work cleanly"
+fi
 
 # 3. Boot splash answer & plymouth console fallback on TPM2-only drives
 ans_tmp="$test_tmp/answer"

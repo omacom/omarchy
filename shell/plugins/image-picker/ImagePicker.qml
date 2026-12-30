@@ -15,6 +15,7 @@ Item {
 
   // Injected by omarchy-shell; defaults to the session OMARCHY_PATH.
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
+  property var shell: null
   property string stateHome: Quickshell.env("HOME") + "/.local/state"
   property string userThemesPath: Quickshell.env("HOME") + "/.config/omarchy/themes"
   property string imageDirs: Quickshell.env("OMARCHY_IMAGE_SELECTOR_DIRS") || Quickshell.env("OMARCHY_IMAGE_SELECTOR_DIR") || Quickshell.env("OMARCHY_STOCK_BACKGROUNDS_DIR") || (stateHome + "/omarchy/current/theme/backgrounds")
@@ -35,6 +36,8 @@ Item {
   property int applySerial: 0
   property string doneFile: ""
   property string filterText: ""
+  // The group of themes that is open, if one is.
+  property string group: ""
   property var doneFilesToRelease: []
   // Themes and backgrounds open from rows the shell already holds, so the
   // picker shows without waiting on a directory scan; each open refreshes them
@@ -54,7 +57,7 @@ Item {
   property bool favouritesOnly: false
   property bool favouritesLoaded: false
   property bool favouritesSaveFailed: false
-  readonly property int favouriteCount: Favourites.filterIndices(imageArray, ImagePickerModel.matchingIndices(imageArray, ""), favouriteThemes, true).length
+  readonly property int favouriteCount: themeMode ? Favourites.filterIndices(imageArray, ImagePickerModel.matchingIndices(imageArray, "", "", true), favouriteThemes, true).length : 0
   onFavouriteThemesChanged: ensureMatchingSelection()
   onFavouritesOnlyChanged: ensureMatchingSelection()
 
@@ -72,7 +75,7 @@ Item {
   }
 
   function toggleSelectedFavourite() {
-    if (!opened || !themeMode || !favouritesLoaded || !layoutSettled || !currentPath()) return
+    if (!opened || !themeMode || !favouritesLoaded || !layoutSettled || !Favourites.validName(selectedThemeName())) return
     disarmPointer()
     favouriteThemes = Favourites.toggle(favouriteThemes, selectedThemeName())
     saveFavourites()
@@ -83,13 +86,15 @@ Item {
     if (!opened || !themeMode || !favouritesLoaded || !layoutSettled) return
     disarmPointer()
     favouritesOnly = !favouritesOnly
+    if (favouritesOnly) group = ""
     saveFavourites()
     focusPicker()
   }
 
   function ensureMatchingSelection() {
     if (!themeMode || !imagesLoaded || itemMatches(selectedIndex)) return
-    selectedIndex = firstMatchingIndex()
+    selectedIndex = favouritesOnly ? firstMatchingIndex()
+      : ImagePickerModel.nextSelectedIndexForFilter(imageArray, selectedIndex, filterText, group)
   }
   property var extraThemeNames: []
   property var stockThemeNames: []
@@ -200,12 +205,11 @@ Item {
     var path = currentPath()
     if (!path) return filterText ? Commons.I18n.t("common.noMatches") : ""
 
-    return labelForPath(path)
+    return ImagePickerModel.isMore(path) ? Commons.I18n.t("imagePicker.moreThemes") : labelForPath(path)
   }
 
   function itemMatches(index) {
-    return ImagePickerModel.itemMatches(imageArray, index, filterText)
-      && (!themeMode || !favouritesOnly || Favourites.contains(favouriteThemes, nameForPath(imageArray[index].filePath)))
+    return matchingImageIndices.indexOf(index) !== -1
   }
 
   function firstMatchingIndex() {
@@ -245,27 +249,32 @@ Item {
   }
 
   function selectAdjacent(direction) {
-    var count = imageArray.length
+    var count = matchingImageIndices.length
     if (count === 0) return
-
-    var index = selectedIndex
-    for (var i = 0; i < count; i++) {
-      index = (index + direction + count) % count
-      if (itemMatches(index)) {
-        select(index)
-        return
-      }
-    }
+    var position = matchingImageIndices.indexOf(selectedIndex)
+    select(matchingImageIndices[(position + direction + count) % count])
   }
 
   function updateFilter(nextFilterText) {
     disarmPointer()
     filterText = nextFilterText
 
-    if (!itemMatches(selectedIndex)) {
-      var first = firstMatchingIndex()
-      if (first >= 0) selectedIndex = first
+    if (themeMode && favouritesOnly) {
+      ensureMatchingSelection()
+      return
     }
+    // The card for more themes matches everything, so it gives way to a theme.
+    var next = ImagePickerModel.isMore(currentPath()) ? firstMatchingIndex()
+      : ImagePickerModel.nextSelectedIndexForFilter(imageArray, selectedIndex, filterText, group)
+    if (next >= 0) selectedIndex = next
+  }
+
+  // Opens a group, or leaves it with "", and selects path if it's there.
+  function showGroup(name, path) {
+    disarmPointer()
+    filterText = ""
+    group = name
+    selectedIndex = ImagePickerModel.nextSelectedIndexForFilter(imageArray, ImagePickerModel.indexForSelectedImage(imageArray, path), "", name)
   }
 
   function releaseNextDoneFile() {
@@ -285,6 +294,17 @@ Item {
   function applySelected() {
     if ((themeMode || themeDeleteMode) && (deleteThemeProc.running || awaitingDeleteRefresh)) return
     var path = currentPath()
+
+    if (ImagePickerModel.isMore(path)) {
+      cancel()
+      shell.summon("omarchy.theme-browser", JSON.stringify({ search: filterText }))
+      return
+    }
+
+    if (ImagePickerModel.isGroup(path)) {
+      showGroup(labelForPath(path), currentThemePreview() || selectedImage)
+      return
+    }
 
     if (themeMode) {
       if (!path) return
@@ -355,8 +375,11 @@ Item {
     var newImages = ImagePickerModel.loadRows(rows)
 
     root.loadedImageRows = rows
+    // Its themes may be gone.
+    if (!newImages.some(function(image) { return image.group === root.group })) root.group = ""
     var nextIndex = root.indexForSelectedImage(newImages)
-    root.selectedIndex = ImagePickerModel.nextSelectedIndexForFilter(newImages, nextIndex, root.filterText)
+    root.selectedIndex = root.themeMode && root.favouritesOnly ? nextIndex
+      : ImagePickerModel.nextSelectedIndexForFilter(newImages, nextIndex, root.filterText, root.group)
     root.neighborImagesEnabled = false
     root.imageArray = newImages
     root.imagesLoaded = true
@@ -395,6 +418,7 @@ Item {
     showLabels = nextShowLabels === true || nextShowLabels === "true"
     filterable = nextFilterable === true || nextFilterable === "true"
     filterText = ""
+    group = ""
     layoutSettled = false
     disarmPointer()
 
@@ -429,7 +453,12 @@ Item {
 
   property var imageArray: []
   onImageArrayChanged: disarmPointer()
-  readonly property var matchingImageIndices: Favourites.filterIndices(imageArray, ImagePickerModel.matchingIndices(imageArray, filterText), favouriteThemes, themeMode && favouritesOnly)
+  readonly property var matchingImageIndices: {
+    // Favourites form a single shortlist, including themes inside groups.
+    var shortlist = themeMode && favouritesOnly
+    var indices = ImagePickerModel.matchingIndices(imageArray, filterText, group, shortlist)
+    return shortlist ? Favourites.filterIndices(imageArray, indices, favouriteThemes, true) : indices
+  }
   onMatchingImageIndicesChanged: updateVisibleItems()
   onSelectedIndexChanged: {
     updateVisibleItems()
@@ -441,7 +470,7 @@ Item {
     id: introPrepareTimer
     interval: 75
     onTriggered: {
-      if (root.opened && root.themeMode && !introPrepare.running) {
+      if (root.opened && root.themeMode && root.currentPath() && !introPrepare.running && !ImagePickerModel.isMore(root.currentPath()) && !ImagePickerModel.isGroup(root.currentPath())) {
         introPrepare.theme = root.nameForPath(root.currentPath())
         introPrepare.command = ["omarchy-theme-bg-boot-intro", "--prepare-theme", root.nameForPath(root.currentPath())]
         introPrepare.running = true
@@ -465,6 +494,23 @@ Item {
       var item = imageCards.itemAt(i)
       if (item && item.selected && item.previewReady) neighborImagesEnabled = true
     }
+  }
+
+  function imageCardAt(x, y) {
+    var top = null
+    for (var i = 0; i < imageCards.count; i++) {
+      var item = imageCards.itemAt(i)
+      if (!item || !item.visible || item.height <= 0) continue
+      var localY = y - item.y
+      if (localY < 0 || localY >= item.height) continue
+      var t = localY / item.height
+      var left = item.topLeft + (item.bottomLeft - item.topLeft) * t
+      var right = item.topRight + (item.bottomRight - item.topRight) * t
+      var localX = x - item.x
+      if (localX < left || localX >= right) continue
+      if (!top || item.z >= top.z) top = item
+    }
+    return top
   }
 
   ListModel { id: visibleImages }
@@ -495,6 +541,8 @@ Item {
   function openThemeRows() {
     openSelector("", themeRows, currentThemePreview(), "", "", true, true)
     themeMode = true
+    // A cached open may have selected the group card before theme mode was set.
+    if (favouritesOnly && imageArray.length) select(indexForSelectedImage(imageArray), true)
   }
 
   function openBackgrounds() {
@@ -535,7 +583,7 @@ Item {
       if (rows) {
         openBackgroundRows()
       } else {
-        Util.notify(Commons.I18n.t("theme.noBackground"))
+        Util.notify(Commons.I18n.t("theme.noBackground"), "", "low")
       }
     } else if (changed && backgroundMode && opened) {
       if (rows) {
@@ -545,7 +593,7 @@ Item {
       } else {
         backgroundMode = false
         root.opened = false
-        Util.notify(Commons.I18n.t("theme.noBackground"))
+        Util.notify(Commons.I18n.t("theme.noBackground"), "", "low")
       }
     }
   }
@@ -594,9 +642,14 @@ Item {
     pendingDeleteTheme = ""
     if (!name || deleteThemeProc.running) return
     // Keep the user's place in the list once the deleted theme is gone.
-    if (name === selectedThemeName()) deleteSelectionPath = ImagePickerModel.replacementSelectionPath(imageArray, selectedIndex, filterText, matchingImageIndices)
+    if (name === selectedThemeName()) deleteSelectionPath = ImagePickerModel.replacementSelectionPath(imageArray, selectedIndex, filterText, group, matchingImageIndices)
     deleteThemeProc.command = ["omarchy-theme-remove", name]
     deleteThemeProc.running = true
+  }
+
+  // The card that opens the theme browser comes after every theme.
+  function withMoreThemes(rows) {
+    return rows.trim() + "\nmore:\t" + scriptPath("more-themes.webp")
   }
 
   function updateThemeRows(rows) {
@@ -636,6 +689,8 @@ Item {
     id: themeNameFile
     path: root.stateHome + "/omarchy/current/theme.name"
     watchChanges: true
+    // A theme installed since the rows were read is there at the next open.
+    onLoaded: if (root.themeRows && !root.currentThemePreview()) root.refreshThemeRows()
     onFileChanged: {
       reload()
       root.backgroundRowsGeneration += 1
@@ -705,7 +760,7 @@ Item {
     property bool queued: false
     command: [root.omarchyPath + "/bin/omarchy-theme-switcher", "--print-rows"]
     stdout: StdioCollector {
-      onStreamFinished: root.updateThemeRows(String(text || "").trim())
+      onStreamFinished: root.updateThemeRows(root.withMoreThemes(String(text || "")))
     }
     onExited: {
       if (queued) {
@@ -772,7 +827,7 @@ Item {
   }
 
   function selectedImageIndex() {
-    return indexForSelectedImage(imageArray)
+    return ImagePickerModel.nextSelectedIndexForFilter(imageArray, indexForSelectedImage(imageArray), filterText, group)
   }
 
   Process {
@@ -822,8 +877,9 @@ Item {
     var doneF = String(args.doneFile || "")
     var labels = args.showLabels === true || args.showLabels === "true"
     var filter = args.filterable === true || args.filterable === "true"
-    openSelector(dirs, rows, sel, selFile, doneF, labels, filter)
-    if (args.themeDelete === true || args.themeDelete === "true") {
+    var themes = args.themeDelete === true || args.themeDelete === "true"
+    openSelector(dirs, themes ? withMoreThemes(rows) : rows, sel, selFile, doneF, labels, filter)
+    if (themes) {
       themeDeleteMode = true
       refreshExtraThemes()
       refreshStockThemes()
@@ -946,6 +1002,8 @@ Item {
             if (event.key === Qt.Key_Escape) {
               if (root.filterText) {
                 root.updateFilter("")
+              } else if (root.group) {
+                root.showGroup("", "group:" + root.group)
               } else {
                 root.cancel()
               }
@@ -994,9 +1052,13 @@ Item {
               readonly property string fileName: imageData ? imageData.fileName : ""
               readonly property string thumbnailPath: imageData ? imageData.thumbnailPath : ""
 
+              // The themes in a group, side by side on its card.
+              readonly property var strips: imageData && imageData.previews || []
+              property int stripsReady: 0
+
               readonly property bool selected: imageIndex === root.selectedIndex
               readonly property bool previewReady: image.status === Image.Ready || image.status === Image.Error
-              readonly property bool previewSettled: !thumbnailPath || previewReady
+              readonly property bool previewSettled: !thumbnailPath || (previewReady && stripsReady >= strips.length)
               onPreviewSettledChanged: if (previewSettled) root.maybeReveal()
               onSelectedChanged: if (selected && previewReady) root.neighborImagesEnabled = true
 
@@ -1070,9 +1132,94 @@ Item {
                   onStatusChanged: if (item.selected && (status === Image.Ready || status === Image.Error)) root.neighborImagesEnabled = true
                 }
 
+                Repeater {
+                  model: item.strips
+
+                  Item {
+                    id: strip
+                    required property int index
+                    required property string modelData
+                    readonly property real bandWidth: (item.width - item.skAbs) / item.strips.length
+                    readonly property real leftTop: root.skewOffset >= 0 ? item.skAbs : 0
+                    readonly property real leftBottom: root.skewOffset >= 0 ? 0 : item.skAbs
+                    readonly property real overlap: index < item.strips.length - 1 ? 2 : 0
+
+                    visible: item.selected
+                    x: bandWidth * index
+                    width: Math.ceil(bandWidth + item.skAbs + overlap)
+                    height: item.height
+
+                    // Anti-aliased parallelogram mask matching the outer card, instead
+                    // of a sheared `clip: true` stencil which staircases the diagonal.
+                    Item {
+                      id: stripMask
+                      anchors.fill: parent
+                      visible: false
+                      layer.enabled: item.selected && maskShape.layer.enabled
+
+                      Shape {
+                        anchors.fill: parent
+                        antialiasing: true
+                        preferredRendererType: Shape.CurveRenderer
+                        ShapePath {
+                          fillColor: "white"
+                          strokeColor: "transparent"
+                          startX: strip.leftTop; startY: 0
+                          PathLine { x: strip.leftTop + strip.bandWidth + strip.overlap; y: 0 }
+                          PathLine { x: strip.leftBottom + strip.bandWidth + strip.overlap; y: strip.height }
+                          PathLine { x: strip.leftBottom; y: strip.height }
+                          PathLine { x: strip.leftTop; y: 0 }
+                        }
+                      }
+                    }
+
+                    Image {
+                      anchors.fill: parent
+                      layer.enabled: stripMask.layer.enabled
+                      layer.smooth: true
+                      layer.effect: MultiEffect {
+                        maskEnabled: true
+                        maskSource: stripMask
+                        maskThresholdMin: 0.3
+                        maskSpreadAtMin: 0.3
+                      }
+                      source: image.source != "" ? Util.fileUrl(strip.modelData) : ""
+                      sourceSize.height: image.sourceSize.height
+                      fillMode: Image.PreserveAspectCrop
+                      asynchronous: true
+                      cache: false
+                      smooth: true
+                      onStatusChanged: if (status === Image.Ready || status === Image.Error) item.stripsReady += 1
+                    }
+                  }
+                }
+
                 Rectangle {
                   anchors.fill: parent
                   color: Util.alpha(root.dimColor, item.selected ? 0 : 0.42)
+                }
+              }
+
+              Rectangle {
+                anchors.centerIn: parent
+                visible: ImagePickerModel.isMore(item.filePath)
+                width: item.selected ? Style.space(140) : Style.space(56)
+                height: width
+                radius: width / 2
+                color: Util.alpha(root.dimColor, 0.7)
+
+                Repeater {
+                  model: [0, 90]
+
+                  Rectangle {
+                    required property int modelData
+                    anchors.centerIn: parent
+                    width: parent.width * 0.4
+                    height: parent.width * 0.06
+                    radius: height / 2
+                    rotation: modelData
+                    color: root.foreground
+                  }
                 }
               }
 
@@ -1131,7 +1278,7 @@ Item {
 
           Button {
             text: Favourites.contains(root.favouriteThemes, root.selectedThemeName()) ? "★" : "☆"
-            enabled: !!root.currentPath()
+            enabled: Favourites.validName(root.selectedThemeName())
             tooltipText: Commons.I18n.t("imagePicker.toggleFavourite")
             selected: Favourites.contains(root.favouriteThemes, root.selectedThemeName())
             foreground: root.foreground
@@ -1165,12 +1312,12 @@ Item {
 
         Text {
           textFormat: Text.PlainText
-          visible: root.filterable && root.filterText
+          visible: root.filterable && text !== ""
           anchors.top: root.themeMode ? favouriteControls.bottom : selectedLabel.bottom
           anchors.topMargin: Style.space(8)
           anchors.horizontalCenter: carousel.horizontalCenter
           width: root.expandedWidth
-          text: root.filterText
+          text: root.filterText || root.group
           color: root.foreground
           opacity: 0.85
           style: Text.Outline
@@ -1192,7 +1339,16 @@ Item {
         anchors.fill: parent
         enabled: root.scrubAnchor !== null
         cursorShape: Qt.PointingHandCursor
-        onClicked: root.applySelected()
+        onClicked: function(mouse) {
+          var point = scrubBand.mapToItem(carousel, mouse.x, mouse.y)
+          var clicked = root.imageCardAt(point.x, point.y)
+          if (clicked && !clicked.selected) {
+            root.disarmPointer()
+            root.select(clicked.imageIndex)
+          } else {
+            root.applySelected()
+          }
+        }
       }
 
       HoverHandler {
