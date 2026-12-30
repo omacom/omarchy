@@ -237,8 +237,10 @@ SH
 chmod +x "$stub_bin/ctrl-bin/pgrep" "$stub_bin/ctrl-bin/pkill" "$stub_bin/ctrl-bin/hyprctl"
 
 wait_for_slurp() {
+  local pid=$1
+  shift
   for _ in {1..100}; do
-    [[ $(cat "/proc/$1/comm" 2>/dev/null) == "slurp" ]] && return
+    pgrep -x "$@" slurp | grep -Fxq "$pid" && return
     sleep 0.05
   done
   fail "fake slurp did not start"
@@ -264,7 +266,7 @@ pass "picker keyboard controls ignore an untagged slurp process"
 for mode in window fullscreen; do
   OMARCHY_CAPTURE_REGION_PICKER=1 slurp 30 &
   owned_pid=$!
-  wait_for_slurp "$owned_pid"
+  wait_for_slurp "$owned_pid" --env OMARCHY_CAPTURE_REGION_PICKER=1
 
   : >"$HYPRCTL_LOG"
   "$ROOT/bin/omarchy-capture-region" --select-window next
