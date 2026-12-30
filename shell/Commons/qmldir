@@ -12,6 +12,7 @@ singleton Style 1.0 Style.qml
 singleton UntypedInput 1.0 UntypedInput.qml
 singleton Util 1.0 Util.qml
 ShellIpc 1.0 ShellIpc.qml
+WallClock 1.0 WallClock.qml
 Translations 1.0 Translations.qml
 WatchedFile 1.0 WatchedFile.qml
 singleton MinimizedWindows 1.0 MinimizedWindows.qml

@@ -57,6 +57,11 @@ resolved=$(env -u XDG_CONFIG_HOME -u XDG_VIDEOS_DIR -u OMARCHY_YTDLP_DIR HOME="$
   fail "yt-dlp native host saves to the configured videos folder" "$resolved"
 pass "yt-dlp native host saves to the configured videos folder"
 
+LD_PRELOAD=libm.so.6 VIVALDI_PRELOADS=libm.so.6 host_fn bash -c '
+  [[ ! -v LD_PRELOAD && ! -v VIVALDI_PRELOADS ]]
+' || fail "yt-dlp native host keeps browser preloads out of child processes"
+pass "yt-dlp native host keeps browser preloads out of child processes"
+
 download_dir="$TMPDIR/videos"
 mkdir -p "$download_dir" "$TMPDIR/outside"
 good_file="$download_dir/clip [id].mp4"

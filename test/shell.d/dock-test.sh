@@ -66,6 +66,9 @@ assert(
   dock.isDockWindow(app('xeyes', 7, { hasEntry: false, workspaceId: -99, minimized: true })),
   'dock keeps a minimized window without a desktop entry, so it can come back'
 )
+assertEqual(dock.slotSize(48, 1360, 9), 48, 'dock keeps full slots when they fit')
+assertEqual(dock.slotSize(48, 1360, 46), 29, 'dock shrinks its slots until they all fit')
+assertEqual(dock.slotSize(48, 0, 9), 48, 'dock keeps full slots before it knows its room')
 assertEqual(dock.dropIndex(2, 0, 40, 6), 2, 'dock keeps a barely dragged app in its slot')
 assertEqual(dock.dropIndex(2, 85, 40, 6), 4, 'dock lands a dragged app as many slots on as the pointer went')
 assertEqual(dock.dropIndex(2, -500, 40, 6), 0, 'dock lands an app dragged past the start in the first slot')
@@ -390,6 +393,21 @@ if desktop_icons left sofa 2>/dev/null; then
   fail "desktop icons rejects one that does not exist"
 fi
 pass "desktop icons are picked and moved through omarchy-desktop-icons"
+
+lock_screen() { HOME="$home" XDG_STATE_HOME="$home/state" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-lock-screen "$@"; }
+[[ $(lock_screen layout) == "field" && $(lock_screen blur) == "on" ]] || fail "the lock screen starts as the blurred field"
+lock_screen layout clock
+lock_screen blur off
+[[ $(lock_screen layout) == "clock" && $(lock_screen blur) == "off" ]] || fail "the lock screen's layout and blur are kept together"
+if lock_screen layout sofa 2>/dev/null || lock_screen blur 2 2>/dev/null; then
+  fail "omarchy-lock-screen rejects what does not exist"
+fi
+lock_screen defaults
+[[ $(jq .lock "$home/.config/omarchy/shell.json") == "null" ]] || fail "the lock screen goes back to its defaults"
+jq '.lock = false' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
+[[ $(lock_screen layout) == "field" && $(lock_screen blur) == "on" ]] || fail "a lock that is no table reads as the defaults"
+lock_screen defaults
+pass "the lock screen is set and read through omarchy-lock-screen"
 
 default_pins=$(jq -r '.dock.pinned[]' "$ROOT/config/omarchy/shell.json" | paste -sd " ")
 [[ -n $default_pins && $(omarchy_dock pinned | paste -sd " ") == "$default_pins" ]] || fail "dock pins start from the defaults"

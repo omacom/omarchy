@@ -61,5 +61,64 @@ const parsed = m.parsePanelStatus(JSON.stringify({
 if (!parsed.ok || parsed.runningCount !== 1 || parsed.vms.length !== 1) {
   throw new Error('unexpected parsePanelStatus: ' + JSON.stringify(parsed));
 }
+
+// Missing base image hint prompts pulling Omarchy Cloud rather than dead text.
+const hint = m.scratchHint(true, true, false, 'Gone when closed');
+if (hint !== 'Pull Omarchy Cloud') {
+  throw new Error('unexpected missing-image scratchHint: ' + hint);
+}
+
+// Service.qml auto-starts omamox.service at most once when panelOpen && installed && !daemonRunning,
+// and never while panelOpen is false.
+const autoStartFn = service.match(/function maybeAutoStartDaemon\(\) \{[\s\S]*?\n  \}/)[0];
+const daemonStartProcess = { running: false, command: [] };
+const asCtx = { panelOpen: false, installed: true, daemonRunning: false, _autoStartAttempted: false, daemonStartProcess };
+require('vm').runInNewContext(autoStartFn, asCtx);
+asCtx.maybeAutoStartDaemon();
+if (daemonStartProcess.running || asCtx._autoStartAttempted) {
+  throw new Error('must not auto-start daemon while panel is closed');
+}
+asCtx.panelOpen = true;
+asCtx.maybeAutoStartDaemon();
+if (!daemonStartProcess.running || !asCtx._autoStartAttempted) {
+  throw new Error('expected auto-start attempt when panel opens with daemon offline');
+}
+daemonStartProcess.running = false;
+daemonStartProcess.command = [];
+asCtx.maybeAutoStartDaemon();
+if (daemonStartProcess.running) {
+  throw new Error('expected at most one daemon auto-start attempt');
+}
+
+// Service.qml openApp(['--templates']) launches omamox-app --templates when GUI is installed,
+// and falls back to pulling omarchy-cloud in terminal when only CLI is installed.
+const openAppSrc = service.match(/function openApp\([^)]*\) \{[\s\S]*?\n  \}/)[0];
+let ranGui = null;
+const guiCtx = {
+  root: { _pendingOpenArgs: null, refresh() {} },
+  checkedInstall: true, appInstalled: true, appBin: '/usr/bin/omamox-app',
+  installed: true, omamoxBin: '/usr/bin/omamox', daemonRunning: true, lastError: '',
+  Util: { execArgv(argv) { ranGui = argv; } },
+  kickSettle() {}
+};
+require('vm').runInNewContext(openAppSrc, guiCtx);
+if (!guiCtx.openApp(['--templates']) || JSON.stringify(ranGui) !== JSON.stringify(['/usr/bin/omamox-app', '--templates'])) {
+  throw new Error('expected omamox-app --templates launch, got: ' + JSON.stringify(ranGui));
+}
+
+let ranTerm = null;
+const cliCtx = {
+  root: { _pendingOpenArgs: null, refresh() {} },
+  checkedInstall: true, appInstalled: false, appBin: '',
+  installed: true, omamoxBin: '/usr/bin/omamox', daemonRunning: true, lastError: '',
+  I18n: { t(k) { return k; } },
+  execInTerminal(argv) { ranTerm = argv; },
+  showActionStatus() {},
+  kickSettle() {}
+};
+require('vm').runInNewContext(openAppSrc, cliCtx);
+if (!cliCtx.openApp(['--templates']) || JSON.stringify(ranTerm) !== JSON.stringify(['/usr/bin/omamox', 'image', 'pull', 'omarchy-cloud'])) {
+  throw new Error('expected CLI terminal pull fallback, got: ' + JSON.stringify(ranTerm));
+}
 NODE
-pass "omarchy.vm Model.js parsing and formatting work cleanly"
+pass "omarchy.vm Model.js parsing, auto-start, and no-image actions work cleanly"

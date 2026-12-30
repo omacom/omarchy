@@ -130,21 +130,28 @@ jobs:
       # The VM has the last release, which can be from before a Go core changed.
       - name: Test and build Go cores
         run: |
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+          uid=$(id -u)
+          gid=$(id -g)
+          docker run --rm -e HOME=/tmp \
             -v "$PWD/src/omarchy:/omarchy" -w /omarchy docker.io/library/golang:1.27 \
             sh -euc '
-              for mod in cmd/*/go.mod; do
-                [ -e "$mod" ] || continue
-                dir=${mod%/go.mod}
-                name=${dir##*/}
-                (
-                  cd "$dir"
-                  test -z "$(gofmt -l .)"
-                  go vet ./...
-                  go test -race ./...
-                  CGO_ENABLED=0 go build -trimpath -o "build/${name}-core" .
-                )
-              done
+              apt-get update -qq
+              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends sqlite3 zstd >/dev/null
+              exec setpriv --reuid="'"$uid"'" --regid="'"$gid"'" --clear-groups sh -euc '\''
+                for mod in cmd/*/go.mod; do
+                  [ -e "$mod" ] || continue
+                  dir=${mod%/go.mod}
+                  name=${dir##*/}
+                  (
+                    cd "$dir"
+                    test -z "$(gofmt -l .)"
+                    go vet ./...
+                    go test -race ./...
+                    CGO_ENABLED=0 go build -trimpath -o "build/${name}-core" .
+                    go test -c -o "build/${name}.test" .
+                  )
+                done
+              '\''
             '
 
       # QEMU runs in an Arch container on the runner's KVM: Arch's current QEMU

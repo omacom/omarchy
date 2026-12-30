@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Emacs</title>
+  <path fill="#000022" stroke="#000022" stroke-width=".06" d="M9 4h2v1h-2zM6 5h3v1h-3zM11 5h1v2h-1zM5 6h1v1h-1zM6 7h1v2h-1zM8 7h3v1h-3zM7 8h1v1h-1zM10 8h1v1h-1zM5 9h1v1h-1zM9 9h1v2h-1zM4 10h1v1h-1zM8 10h1v1h-1zM10 10h2v1h-2zM5 11h1v1h-1zM12 11h1v1h-1zM6 12h3v1h-3zM11 12h1v1h-1zM9 13h2v1h-2z"/>
+  <path fill="#ff8800" stroke="#ff8800" stroke-width=".06" d="M9 5h2v2h-2zM6 6h3v1h-3zM7 7h1v1h-1zM8 8h2v1h-2zM6 9h3v1h-3zM5 10h3v1h-3zM6 11h6v1h-6zM9 12h2v1h-2z"/>
+</svg>
