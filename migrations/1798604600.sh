@@ -22,7 +22,7 @@ fi
 # Inspect the running kernel and each managed boot loader's effective command
 # line, and remove conflicting generated enablements on opt-out. Any inspection
 # failure exits non-zero so the migration stays pending.
-action=$(sudo env PATH="$PATH" OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail -s -- "$pending_marker" "${backends[@]}" <<'EOF'
+action=$(sudo bash -euo pipefail -s -- "$pending_marker" "${backends[@]}" <<'EOF'
 shopt -s nullglob
 pending_marker=$1
 shift
@@ -99,10 +99,14 @@ for backend in "$@"; do
     done <<<"$vals"
   fi
 
-  if [[ -f $dropin ]]; then
-    content=$(<"$dropin")
-    if [[ $content == 'KERNEL_CMDLINE[default]+=" msm.psr_enabled=1"' || $content == "msm.psr_enabled=1" ]]; then
-      managed_enablements+=("$dropin")
+  if [[ -L $dropin || -e $dropin ]]; then
+    if [[ -f $dropin && ! -L $dropin ]]; then
+      content=$(<"$dropin")
+      if [[ $content == 'KERNEL_CMDLINE[default]+=" msm.psr_enabled=1"' || $content == "msm.psr_enabled=1" ]]; then
+        managed_enablements+=("$dropin")
+      else
+        customized=1
+      fi
     else
       customized=1
     fi
