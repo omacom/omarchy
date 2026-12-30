@@ -9,7 +9,7 @@ set -euo pipefail
 icon=""
 message=""
 progress=""
-progress_text=""
+has_progress=0
 max="100"
 duration=""
 audio_sink=""
@@ -18,7 +18,7 @@ while (($#)); do
   case $1 in
     -i|--icon) icon="${2:-}"; shift 2 ;;
     -m|--message) message="${2:-}"; shift 2 ;;
-    -p|--progress) progress="${2:-}"; shift 2 ;;
+    -p|--progress) has_progress=1; progress="${2:-}"; shift 2 ;;
     -d|--duration) duration="${2:-}"; shift 2 ;;
     --audio-sink) audio_sink="${2:-}"; shift 2 ;;
     -h|--help) omarchy osd --help; exit 0 ;;
@@ -26,28 +26,34 @@ while (($#)); do
   esac
 done
 
-if [[ -n $progress ]]; then
-  # Shown as given, so the number takes the language's digits here.
-  progress_text="$(omarchy-i18n --number "$progress" 2>/dev/null || printf '%s' "$progress")%"
+if ((has_progress)); then
+  if [[ ! $progress =~ ^-?0*([0-9]+)([.][0-9]+)?$ ]]; then
+    echo "Invalid progress value: $progress" >&2
+    exit 1
+  elif [[ $progress == -* ]]; then
+    progress=0
+  else
+    # Keep the integer digits as text so large values never wrap in Bash.
+    progress="${BASH_REMATCH[1]}"
+  fi
 fi
 
 json_safe() {
   [[ $1 != *[\"\\]* && $1 != *[[:cntrl:]]* ]]
 }
 
-if json_safe "$icon" && json_safe "$message" && json_safe "$progress" && json_safe "$progress_text" && json_safe "$max" && json_safe "$duration" && json_safe "$audio_sink"; then
-  payload=$(printf '{"icon":"%s","message":"%s","value":"%s","progressText":"%s","max":"%s","duration":"%s","audioSink":"%s"}' \
-    "$icon" "$message" "$progress" "$progress_text" "$max" "$duration" "$audio_sink")
+if json_safe "$icon" && json_safe "$message" && json_safe "$progress" && json_safe "$max" && json_safe "$duration" && json_safe "$audio_sink"; then
+  payload=$(printf '{"icon":"%s","message":"%s","value":"%s","max":"%s","duration":"%s","audioSink":"%s"}' \
+    "$icon" "$message" "$progress" "$max" "$duration" "$audio_sink")
 else
   payload=$(jq -cn \
     --arg icon "$icon" \
     --arg message "$message" \
     --arg value "$progress" \
-    --arg progressText "$progress_text" \
     --arg max "$max" \
     --arg duration "$duration" \
     --arg audioSink "$audio_sink" \
-    '{icon:$icon,message:$message,value:$value,progressText:$progressText,max:$max,duration:$duration,audioSink:$audioSink}')
+    '{icon:$icon,message:$message,value:$value,max:$max,duration:$duration,audioSink:$audioSink}')
 fi
 
 omarchy-shell -q osd show "$payload"

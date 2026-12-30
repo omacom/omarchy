@@ -64,6 +64,8 @@ Clicking an icon on the top bar opens a panel, which is a proper popup with slid
 | `Super + Ctrl + X` | Agents |
 | `Super + Ctrl + 1-9` | Toggle the nth panel in the right section |
 
+Bluetooth, Audio, Display, and Power are also in the Omarchy menu under _Setup > Hardware_, and Wi-Fi under _Setup > Network_, each for as long as its icon is on the bar.
+
 The panels aren't read-outs. They're where you actually do the thing:
 
 - **Audio** has a master volume slider, an output-device picker, and a per-app mixer, so you can turn down that one browser tab without touching everything else.
@@ -108,7 +110,7 @@ If sound keeps coming out of the laptop after headphones connect, pick them as t
 
 The Audio panel has three parts:
 
-- _OUTPUT_ has the volume, and every place sound can go: laptop speakers, headphones, a monitor over HDMI, a Bluetooth speaker. Click one to send everything there, including what's already playing.
+- _OUTPUT_ has the volume, and every place sound can go: laptop speakers, headphones, a monitor over HDMI, a Bluetooth speaker. Click one to send everything there, including what's already playing. AirPods with noise cancelling also show their battery and three listening modes here: _Noiseless_ blocks out the world, _Adaptive_ adjusts to it, and _Transparent_ lets it in.
 - _INPUT_ does the same for microphones.
 - _SOURCES_ lists each app that's making sound right now with a volume of its own, so you can turn down one browser tab or a game without touching the rest. It only shows up while something is playing.
 
@@ -131,7 +133,9 @@ If sound or Bluetooth stops working altogether, see [troubleshooting](50-trouble
 
 ## Indicators
 
-The little cluster in the center is the indicators widget. These are status glyphs for modes you've turned on: do not disturb, night light, a queued [reminder](13-reminders.md), an active screen recording, and stay awake, plus red warnings while passwordless sudo or [passwordless login](49-security.md#passwordless-login) is on. They light up when the mode is active and otherwise stay out of the way. Hover just beside them, where the inactive ones would sit, and those fade in dimmed, so you can click one to turn it on without knowing its hotkey. Clicking an active one turns it back off. One more is status only: a remote session lights up red while someone is connected to this machine through gliff. The modes themselves are covered in [toggles](16-toggles-idle-screensaver.md).
+The little cluster in the center is the indicators widget. These are status glyphs for modes you've turned on: do not disturb, night light, a queued [reminder](13-reminders.md), an active screen recording, and stay awake, plus warnings, red in most themes, while passwordless sudo or [passwordless login](49-security.md#passwordless-login) is on. They light up when the mode is active and otherwise stay out of the way. Hover just beside them, where the inactive ones would sit, and those fade in dimmed, so you can click one to turn it on without knowing its hotkey. Clicking an active one turns it back off. One more is status only: a remote session lights up red while someone is connected to this machine through gliff. The modes themselves are covered in [toggles](16-toggles-idle-screensaver.md).
+
+While [Omarchy Dictation](15-text-extraction-dictation.md) is listening, a microphone appears in the bar. Click it to stop recording and paste the text.
 
 If you'd rather they were always visible, set `alwaysShow` to `true` on the `omarchy.indicators` entry in [the config file](#the-config-file). And if you only care about some of them, list the ones you want in `items`: `["Dnd", "Reminder", "NightLight"]`. You can have more than one indicators widget, so different sections can show different subsets.
 
@@ -147,7 +151,7 @@ The middle of the bar is a box: whatever is in it stays centered as one group, a
 
 A widget you want around but not always in view can go in the tray's drawer: drag it onto the tray, and the drawer opens to take it. It sits there after the app icons, shows up whenever the drawer does, and keeps its drawer open while its panel is up. Drag it back out onto the bar to put it back.
 
-If you'd rather pick from a menu, _Appearance > Menu Bar_ has the position, and _Bar Background_ picks how the bar is drawn: _Opaque Bar_, _Glassy Bar_ (see-through, with what's behind it blurred), or _Clear Bar_.
+If you'd rather pick from a menu, _Appearance > Menu Bar_ has the position, and _Background_ picks how the bar is drawn: _Opaque_, _Glassy_ (see-through, with what's behind it blurred), or _Clear_.
 
 The same things have commands, which is what you want for a [dotfiles](44-dotfiles.md) setup:
 
@@ -167,9 +171,33 @@ omarchy plugin enable omarchy.media --section centerEnd
 omarchy plugin disable omarchy.weather
 ```
 
+### A taskbar or a menu bar
+
+Three more widgets are built in and off by default, for a bar that works like the one on the computer you came from. They show on a bar along the top or bottom.
+
+| Widget | What it is | Turn it on |
+| --- | --- | --- |
+| Window list | The workspace's windows by icon and title. Click one to focus it, or to minimize the one you're in; middle-click closes it | `omarchy plugin enable omarchy.window-list` |
+| Menu bar | Menus for the app you're in and its windows, and one for the system when the Omarchy menu isn't on the bar | `omarchy plugin enable omarchy.menu-bar` |
+| Screen title | The Omarchy version and the memory that's free | `omarchy plugin enable omarchy.screen-title` |
+
+The window list and the menu bar also bring minimized windows back. Without either, a dock that's off comes out while a window is minimized.
+
+The Omarchy menu can carry a word beside its logo, such as Start:
+
+```bash
+omarchy bar set omarchy.menu label Start
+```
+
+The menu opens in the middle of the screen. To have it open against its button instead, as a start menu does:
+
+```bash
+omarchy bar set omarchy.menu attached true --json
+```
+
 ## Hiding the bar
 
-`Super + Shift + Space` toggles the bar off and back on. Panels and hotkeys keep working, you just get the pixels back. It's also in the menu under _Appearance > Menu Bar > Hide Bar_.
+`Super + Shift + Space` toggles the bar off and back on. Panels and hotkeys keep working, you just get the pixels back. It's also in the menu under _Appearance > Menu Bar > Hide_.
 
 ## The config file
 
