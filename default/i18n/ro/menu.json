@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Dictare",
-    "title": "Dictare implicită"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Terminal implicit"
@@ -1021,9 +1011,6 @@
   "update.kernel": {
     "label": "Kernel"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1434,7 +1421,7 @@
     "label": "Oprește agentul gcr"
   },
   "appearance.voice-effect": {
-    "label": "Efect Omavoice"
+    "label": "Efect Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Panglici armonice"
@@ -1443,7 +1430,7 @@
     "label": "Halo de eclipsă"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Voce implicită"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1442,6 @@
   "setup.security.tpm": {
     "label": "Blocare disc",
     "description": "Asigură deschiderea discului doar pe acest computer, folosind cipul său de securitate TPM"
-  },
-  "setup.default.voice-brain": {
-    "label": "Creier Omavoice"
   },
   "setup.default.voice.install": {
     "label": "Instalează"
@@ -1687,5 +1671,107 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Pictograme desktop"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Stânga"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Dreapta"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Ascunde"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Sunete"
+  },
+  "appearance.sounds.startup": {
+    "label": "Pornire",
+    "title": "Sunet la pornire"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Pornit"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Oprit"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Mai multe"
+  },
+  "install.ai.service": {
+    "label": "Serviciu"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Serviciu",
+    "title": "Elimină"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Orb"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blocuri"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Bare"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Temă"
+  },
+  "setup.dictation": {
+    "label": "Dictare"
+  },
+  "setup.dictation.words": {
+    "label": "Cuvinte"
+  },
+  "setup.dictation.engine": {
+    "label": "Motor",
+    "title": "Motor de dictare"
+  },
+  "setup.dictation.live": {
+    "label": "În direct"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }

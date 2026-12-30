@@ -37,6 +37,12 @@ fi
 # on the Dell XPS 14), touchpads and touchscreens (usbhid), cameras (uvcvideo)
 # — all bind one. Only the vendor-ID guess needs this; a device that names
 # itself a fingerprint reader is trusted outright.
+ascii_lower() {
+  local -n _dest=$1
+  local LC_ALL=C
+  _dest=${2,,}
+}
+
 has_kernel_driver() {
   local intf driver
   for intf in "$1"/*:*; do
@@ -56,7 +62,7 @@ for dev in "$usb_devices_path"/*; do
   # Fingerprint USB Device" — driver-independent and vendor-agnostic.
   if [[ -r $dev/product ]]; then
     product=$(<"$dev/product")
-    product=${product,,}
+    ascii_lower product "$product"
     # Elan's match-on-chip readers report "ELAN:ARM-M4" and Fingerprint Cards'
     # report "FPC Sensor Controller" or "FPC L:0000 FW:1425046" — the family or
     # the manufacturer rather than the function. Both vendors are left out of

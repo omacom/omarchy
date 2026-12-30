@@ -1,0 +1,41 @@
+#!/bin/bash
+
+# omarchy:summary=Print the themes listed on themes.omarchy.org as JSON
+# omarchy:hidden=true
+
+# What the theme browser shows, kept for an hour. An older copy still answers
+# when the site can't be reached.
+
+set -euo pipefail
+
+CATALOG_URL="${OMARCHY_THEME_CATALOG_URL:-https://cdn.themes.omarchy.org/v1}"
+METRICS_URL="${OMARCHY_THEME_METRICS_URL:-https://themes.omarchy.org/api/metrics.json}"
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/theme-catalog"
+
+# A download only takes the old copy's place once it reads as a list of themes.
+refresh() {
+  local url="$1" file="$CACHE/$2"
+
+  [[ -z $(find "$file" -mmin -60 2>/dev/null) ]] || return 0
+  if curl -fsSL --compressed --connect-timeout 5 --max-time 45 -o "$file.new" "$url" && jq -e '.themes | length > 0' "$file.new" >/dev/null; then
+    mv "$file.new" "$file"
+  fi
+}
+
+mkdir -p "$CACHE"
+refresh "$CATALOG_URL/catalog.json" themes.json &
+refresh "$METRICS_URL" metrics.json &
+wait
+
+metrics="$CACHE/metrics.json"
+[[ -f $metrics ]] || metrics=/dev/null
+
+jq -c --arg url "$CATALOG_URL" --slurpfile metrics "$metrics" '
+  [.themes[]
+    | select((.slug | test("^[a-z0-9_][a-z0-9._+-]*$")) and (.commit | test("^[0-9a-f]{40}$")))
+    | {name: .slug, title: .name, artist: .author.login, mode, stars, added: .added_at, updated: .pushed_at, tags,
+        description, license, wallpapers: .backgrounds.count, bytes: .backgrounds.total_bytes, colors,
+        installs: ($metrics[0].themes[.slug].total // 0), recent: ($metrics[0].themes[.slug].week // 0),
+        preview: "\($url)/previews/\(.slug)/\(.commit)",
+        words: ([.name, .slug, .author.login, .hue] + .tags | join(" ") | ascii_downcase)}]
+' "$CACHE/themes.json"

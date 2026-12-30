@@ -581,3 +581,21 @@ if (( EUID == 0 )) || unshare -Ur true 2>/dev/null; then
 else
   skip "testing first-setup recovery needs root or an unprivileged user namespace"
 fi
+
+# Fingerprint hardware detection ignores case across locales.
+fp_mock_dir="$scratch/fp-locale"
+mkdir -p "$fp_mock_dir/dev1"
+printf 'GOODIX FINGERPRINT USB DEVICE\n' >"$fp_mock_dir/dev1/product"
+
+run_fp_check() {
+  OMARCHY_USB_DEVICES_PATH="$fp_mock_dir" "$ROOT/bin/omarchy-hw-fingerprint"
+}
+
+LC_ALL=C run_fp_check || fail "fingerprint hardware detected in C locale"
+
+if tr_locale=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -1) && [[ -n $tr_locale ]]; then
+  LC_ALL=$tr_locale run_fp_check || fail "fingerprint hardware detected in Turkish locale"
+  pass "fingerprint hardware detected across locales"
+else
+  skip "Turkish locale not available for fingerprint detection test"
+fi

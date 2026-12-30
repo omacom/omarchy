@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Services.Pam
 import qs.Commons
+import "services"
 import "services/AuthServiceStore.js" as AuthServiceStore
 
 ShellRoot {
@@ -14,6 +15,12 @@ ShellRoot {
 
   Item { id: host }
   QtObject { id: agent; property bool authenticationBlocked: true }
+  PluginShellApi {
+    id: cloneShell
+    pluginId: "custom.lock"
+    lockConfig: ({ layout: "clock", blur: false })
+    barConfig: ({ layout: { center: [{ id: "omarchy.clock", format: "h:mm AP" }] } })
+  }
 
   function check(condition, message) {
     checks += 1
@@ -53,6 +60,11 @@ ShellRoot {
       AuthServiceStore.put("custom.polkit", agent)
       AuthServiceStore.put("custom.lock", service)
       check(agent.authenticationBlocked, "startup lock discovery blocks Polkit")
+      check(service.lockConfig.layout === undefined, "a lock without a shell has the default look")
+      service.shell = cloneShell
+      check(service.lockConfig.layout === "clock" && service.lockConfig.blur === false, "a cloned lock reads its own settings")
+      check(service.timeFormat === "h:mm AP", "a cloned lock's clock follows the bar's")
+      service.shell = null
       service.strandedLockResolved = true
       check(!agent.authenticationBlocked, "an unlocked resolved session permits Polkit")
       service.strandedLock = true
@@ -254,6 +266,28 @@ ShellRoot {
       check(!service.fingerprintPaused, "a resume with no input still brings the reader back")
       check(retry.running && retry.interval === 250, "a wake after a sleep while blank recovers at once")
       check(service.fingerprintUnreachedStreak === 0, "a sleep while blank opens the resume grace")
+
+      // The countdown can run out after the lock request, while logind still
+      // holds the suspend: the panel is lit at the request, blank at the sleep.
+      retry.stop()
+      service.noteSleepRequested()
+      check(resumeTimer.running, "a lock request while lit watches for a sleep")
+      resumeTimer.lastTickMs = Date.now()
+      resumeTimer.triggered()
+      check(resumeTimer.running && !blankTimer.running, "the watch outlives a tick while the panel is lit")
+      service.pauseFingerprint()
+      resumeTimer.lastTickMs = Date.now() - 60000
+      if (resumeTimer.running) resumeTimer.triggered()
+      var heldBlankRunning = blankTimer.running
+      var heldBlankInterval = blankTimer.interval
+      blankTimer.stop()
+      check(!service.fingerprintPaused && heldBlankRunning && heldBlankInterval === 15000,
+        "a resume lights a panel that blanked after the lock request, for the longer window")
+      retry.stop()
+      service.noteSleepRequested()
+      resumeTimer.lastTickMs = Date.now() - 60000
+      resumeTimer.triggered()
+      check(!resumeTimer.running && !blankTimer.running, "a resume with the panel still lit only ends the watch")
 
       // Lid open while locked and blanked with no suspend (e.g. external power):
       // lights the panel, resumes fingerprint auth, and re-arms the blank timer.
