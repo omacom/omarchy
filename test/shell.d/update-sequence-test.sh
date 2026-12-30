@@ -378,6 +378,10 @@ SH
 cat >"$restart_bin/gum" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$RESTART_PROMPTS"
+if [[ -n ${LATE_WARNING:-} ]]; then
+  touch "$LATE_WARNING"
+  exit 0
+fi
 exit 1
 SH
 chmod +x "$restart_bin"/*
@@ -406,13 +410,22 @@ pass "only the update's service restart phase records first-update completion"
 mkdir -p "$test_tmp/warn-sys"
 : >"$test_tmp/warn-sys/initramfs-warning"
 : >"$test_tmp/warn-steps"
-STEP_LOG="$test_tmp/warn-steps" HOME="$restart_home" XDG_STATE_HOME="$test_tmp/warn-state" \
+RESTART_PROMPTS="$test_tmp/warn-steps" HOME="$restart_home" XDG_STATE_HOME="$test_tmp/warn-state" \
   OMARCHY_SYSTEM_STATE_DIR="$test_tmp/warn-sys" OMARCHY_KERNEL_MODULES_PATH="$test_tmp/modules" \
   PATH="$restart_bin:$PATH" "$ROOT/bin/omarchy-update-restart" --reboot-only >/dev/null 2>"$test_tmp/warn-restart.err"
 [[ ! -s $test_tmp/warn-steps ]] || fail "terminal restart prompted to reboot despite active initramfs-warning" "$(cat "$test_tmp/warn-steps")"
 [[ -s $test_tmp/warn-restart.err ]] || fail "terminal restart did not explain why reboot was withheld"
 rm -f "$test_tmp/warn-sys/initramfs-warning"
 pass "terminal restart refuses to offer a reboot while a boot warning marker is active"
+
+printf '#!/bin/bash\necho "$*" >>"$STEP_LOG"\n' >"$restart_bin/omarchy-system"
+chmod +x "$restart_bin/omarchy-system"
+STEP_LOG="$test_tmp/reboots" RESTART_PROMPTS="$test_tmp/warn-steps" HOME="$restart_home" XDG_STATE_HOME="$test_tmp/warn-state" \
+  LATE_WARNING="$test_tmp/warn-sys/boot-unverified" OMARCHY_SYSTEM_STATE_DIR="$test_tmp/warn-sys" OMARCHY_KERNEL_MODULES_PATH="$test_tmp/modules" \
+  PATH="$restart_bin:$PATH" "$ROOT/bin/omarchy-update-restart" --reboot-only >/dev/null 2>"$test_tmp/late-warning.err"
+[[ -s $test_tmp/warn-steps && -s $test_tmp/late-warning.err && ! -e $test_tmp/reboots ]] ||
+  fail "a boot failure during confirmation must stop the reboot and explain why"
+pass "terminal restart rechecks boot warnings after confirmation"
 
 # Pause archlinux-keyring-wkd-sync.timer around package operations, wait for an
 # in-flight Type=oneshot run (ActiveState=activating SubState=start) or queued

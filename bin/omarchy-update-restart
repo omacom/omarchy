@@ -16,7 +16,12 @@ boot_warning_reported=0
 boot_warning_active() {
   local user_state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
   local system_state_dir="${OMARCHY_SYSTEM_STATE_DIR:-/var/lib/omarchy}"
-  [[ -e $user_state_dir/initramfs-warning || -e $user_state_dir/boot-unverified || -e $system_state_dir/initramfs-warning || -e $system_state_dir/boot-unverified ]]
+  [[ -e $user_state_dir/initramfs-warning || -e $user_state_dir/boot-unverified || -e $system_state_dir/initramfs-warning || -e $system_state_dir/boot-unverified ]] || return 1
+  if (( !boot_warning_reported )); then
+    echo -e "\e[31m$(omarchy-i18n update.bootUnverified "omarchy update")\e[0m" >&2
+    boot_warning_reported=1
+  fi
+  return 0
 }
 
 confirm_reboot() {
@@ -25,13 +30,11 @@ confirm_reboot() {
     [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf 'reboot=%s\n' "$reason" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
     echo "$(omarchy-i18n update.rebootLater "$prompt" "omarchy-system reboot")"
   elif boot_warning_active; then
-    if (( !boot_warning_reported )); then
-      echo -e "\e[31m$(omarchy-i18n update.bootUnverified "omarchy update")\e[0m" >&2
-      boot_warning_reported=1
-    fi
+    return
   elif [[ ${OMARCHY_UPDATE_UNATTENDED:-0} == "1" ]]; then
     echo "$(omarchy-i18n update.rebootLater "$prompt" "omarchy-system reboot")"
   elif gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$prompt"; then
+    boot_warning_active && return
     omarchy-system reboot
     exit 0
   fi
