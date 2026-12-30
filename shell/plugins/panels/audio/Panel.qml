@@ -1134,7 +1134,12 @@ Panel {
             }
 
             Repeater {
-              model: root.displayAudioStreams
+              // Any app that starts or stops playing makes the list anew. Keyed
+              // by id, the other rows stay, and so does a slider being dragged.
+              model: ScriptModel {
+                objectProp: "id"
+                values: root.displayAudioStreams
+              }
 
               StreamRow {
                 required property var modelData
@@ -1441,6 +1446,8 @@ Panel {
         // Notches at 50%, 100% and 150%, so full volume has a place on the track.
         tickCount: 4
         value: streamRow.streamVolume
+        // Cancel the grab if this stream disappears and PipeWire reuses its id.
+        enabled: !!streamRow.node
         opacity: streamRow.streamMuted ? 0.5 : 1.0
 
         onMoved: function(v) {
