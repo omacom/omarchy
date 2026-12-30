@@ -2754,7 +2754,11 @@ func TestUKICmdVerifyChecksLoaderDefault(t *testing.T) {
 			t.Fatalf("one-shot snapshot blocked verify: %v", err)
 		}
 		writeEFIVar(t, tmp, "LoaderEntryLastBooted", snapshot)
-		for _, selected := range []string{snapshot, "@saved"} {
+		writeEFIVar(t, tmp, "LoaderEntryDefault", "*-live.efi")
+		if err := s.CmdVerify(); err != nil {
+			t.Fatalf("live-only pattern blocked verify: %v", err)
+		}
+		for _, selected := range []string{snapshot, "@saved", "omarchy-*.efi@omarchy-snapshot-12"} {
 			errBuf.Reset()
 			writeEFIVar(t, tmp, "LoaderEntryDefault", selected)
 			if err := s.CmdVerify(); err == nil || !strings.Contains(errBuf.String(), snapshot) {
