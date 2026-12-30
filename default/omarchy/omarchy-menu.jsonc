@@ -470,6 +470,7 @@
 
   // Remove
   "remove.package": {"icon":"󰣇","label":"Package","searchTerms":["app","software"],"action":"xdg-terminal-exec --app-id=org.omarchy.terminal omarchy-pkg-remove"},
+  "remove.multiple": {"icon":"󰭌","label":"Multiple","searchTerms":["several","select","batch","apps"],"action":"omarchy-remove-multiple"},
   "remove.ai": {"icon":"󱚤","label":"AI","title":"Remove"},
   "remove.cli": {"icon":"","label":"CLI","title":"Remove"},
   "remove.ai.desktop": {"icon":"󰍹","label":"Desktop","title":"Remove"},

@@ -1321,6 +1321,9 @@
   "remove.package": {
     "label": "Package"
   },
+  "remove.multiple": {
+    "label": "Multiple"
+  },
   "remove.ai": {
     "label": "AI",
     "title": "Remove"

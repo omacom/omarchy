@@ -1,0 +1,560 @@
+[
+  {
+    "key": "remove.ai.desktop.hermes",
+    "display": "Ai Desktop — Hermes",
+    "when": "omarchy-pkg-present hermes-desktop",
+    "action": "omarchy-remove-app Hermes omarchy-remove-ai-hermes"
+  },
+  {
+    "key": "remove.browser.chromium",
+    "display": "Browser — Chromium",
+    "when": "omarchy-pkg-present chromium",
+    "action": "omarchy-remove-app Chromium omarchy-remove-browser chromium"
+  },
+  {
+    "key": "remove.browser.chrome",
+    "display": "Browser — Chrome",
+    "when": "omarchy-pkg-present google-chrome",
+    "action": "omarchy-remove-app Chrome omarchy-remove-browser chrome"
+  },
+  {
+    "key": "remove.browser.edge",
+    "display": "Browser — Edge",
+    "when": "omarchy-pkg-present microsoft-edge-stable-bin",
+    "action": "omarchy-remove-app Edge omarchy-remove-browser edge"
+  },
+  {
+    "key": "remove.browser.brave",
+    "display": "Browser — Brave",
+    "when": "omarchy-pkg-present brave-bin",
+    "action": "omarchy-remove-app Brave omarchy-remove-browser brave"
+  },
+  {
+    "key": "remove.browser.brave-origin",
+    "display": "Browser — Brave Origin",
+    "when": "omarchy-pkg-present brave-origin-bin",
+    "action": "omarchy-remove-app 'Brave Origin' omarchy-remove-browser brave-origin"
+  },
+  {
+    "key": "remove.browser.firefox",
+    "display": "Browser — Firefox",
+    "when": "omarchy-pkg-present firefox",
+    "action": "omarchy-remove-app Firefox omarchy-remove-browser firefox"
+  },
+  {
+    "key": "remove.browser.zen",
+    "display": "Browser — Zen",
+    "when": "omarchy-pkg-present zen-browser-bin",
+    "action": "omarchy-remove-app Zen omarchy-remove-browser zen"
+  },
+  {
+    "key": "remove.browser.ladybird",
+    "display": "Browser — Ladybird",
+    "when": "omarchy-pkg-present ladybird-bin",
+    "action": "omarchy-remove-app Ladybird omarchy-remove-browser ladybird"
+  },
+  {
+    "key": "remove.service.1password",
+    "display": "Service — 1Password",
+    "when": "omarchy-pkg-present 1password",
+    "action": "omarchy-remove-app 1Password omarchy-remove-service-1password"
+  },
+  {
+    "key": "remove.service.dropbox",
+    "display": "Service — Dropbox",
+    "when": "omarchy-pkg-present dropbox",
+    "action": "omarchy-remove-app Dropbox omarchy-remove-service-dropbox"
+  },
+  {
+    "key": "remove.service.tailscale",
+    "display": "Service — Tailscale",
+    "when": "omarchy-pkg-present tailscale",
+    "action": "omarchy-remove-app Tailscale omarchy-remove-service-tailscale"
+  },
+  {
+    "key": "remove.service.google",
+    "display": "Service — Google",
+    "when": "[[ -f \"$HOME/.local/share/applications/Gmail.desktop\" || -f \"$HOME/.local/share/applications/Google Calendar.desktop\" || -f \"$HOME/.local/share/applications/Google Contacts.desktop\" || -f \"$HOME/.local/share/applications/Google Docs.desktop\" || -f \"$HOME/.local/share/applications/Google Drive.desktop\" || -f \"$HOME/.local/share/applications/Google Meet.desktop\" || -f \"$HOME/.local/share/applications/Google Messages.desktop\" || -f \"$HOME/.local/share/applications/Google Photos.desktop\" || -f \"$HOME/.local/share/applications/Google Sheets.desktop\" || -f \"$HOME/.local/share/applications/Google Slides.desktop\" ]]",
+    "action": "omarchy-remove-app Google omarchy-remove-service-google"
+  },
+  {
+    "key": "remove.service.microsoft",
+    "display": "Service — Microsoft",
+    "when": "[[ -f \"$HOME/.local/share/applications/Microsoft Outlook.desktop\" || -f \"$HOME/.local/share/applications/Microsoft Word.desktop\" || -f \"$HOME/.local/share/applications/Microsoft Excel.desktop\" || -f \"$HOME/.local/share/applications/Microsoft PowerPoint.desktop\" || -f \"$HOME/.local/share/applications/Microsoft Teams.desktop\" || -f \"$HOME/.local/share/applications/Microsoft OneDrive.desktop\" ]]",
+    "action": "omarchy-remove-app Microsoft omarchy-remove-service-microsoft"
+  },
+  {
+    "key": "remove.ai.desktop.amp",
+    "display": "Ai Desktop — Amp",
+    "when": "omarchy-pkg-present amp-desktop-bin",
+    "action": "omarchy-remove-app Amp omarchy-remove-ai-amp"
+  },
+  {
+    "key": "remove.ai.desktop.antigravity",
+    "display": "Ai Desktop — Antigravity",
+    "when": "omarchy-pkg-present antigravity",
+    "action": "omarchy-remove-app Antigravity omarchy-remove-ai-antigravity"
+  },
+  {
+    "key": "remove.ai.desktop.chatgpt",
+    "display": "Ai Desktop — ChatGPT",
+    "when": "omarchy-pkg-present openai-codex-desktop",
+    "action": "omarchy-remove-app ChatGPT omarchy-remove-ai-chatgpt"
+  },
+  {
+    "key": "remove.ai.desktop.claude",
+    "display": "Ai Desktop — Claude",
+    "when": "omarchy-pkg-present claude-desktop",
+    "action": "omarchy-remove-app Claude omarchy-remove-ai-claude"
+  },
+  {
+    "key": "remove.dictation.hex",
+    "display": "Dictation — Hex",
+    "when": "omarchy-pkg-present hex-bin",
+    "action": "omarchy-remove-app Hex omarchy-remove-dictation-hex"
+  },
+  {
+    "key": "remove.dictation.dictate",
+    "display": "Dictation — Omarchy",
+    "when": "omarchy-pkg-present omarchy-dictation",
+    "action": "omarchy-remove-app Dictation omarchy-remove-dictation-dictate"
+  },
+  {
+    "key": "remove.dictation.superwhisper",
+    "display": "Dictation — Superwhisper",
+    "when": "omarchy-pkg-present superwhisper-bin",
+    "action": "omarchy-remove-app Superwhisper omarchy-remove-dictation-superwhisper"
+  },
+  {
+    "key": "remove.dictation.voxtype",
+    "display": "Dictation — Voxtype",
+    "when": "omarchy-pkg-present voxtype-bin",
+    "action": "omarchy-remove-app Voxtype omarchy-remove-dictation-voxtype"
+  },
+  {
+    "key": "remove.ai.desktop.grok-bot",
+    "display": "Ai Desktop — Grok Bot",
+    "when": "omarchy-pkg-present grok-bot",
+    "action": "omarchy-remove-app 'Grok Bot' omarchy-remove-ai-grok-bot"
+  },
+  {
+    "key": "remove.ai.desktop.lm-studio",
+    "display": "Ai Desktop — LM Studio",
+    "when": "omarchy-pkg-present lmstudio-bin",
+    "action": "omarchy-remove-app 'LM Studio' omarchy-remove-ai-lm-studio"
+  },
+  {
+    "key": "remove.ai.desktop.muse",
+    "display": "Ai Desktop — Muse",
+    "when": "[[ -f \"$HOME/.local/share/applications/Muse.desktop\" ]]",
+    "action": "omarchy-remove-app Muse omarchy-remove-ai-muse"
+  },
+  {
+    "key": "remove.ai.cli.claude",
+    "display": "Ai Cli — Claude Code",
+    "when": "omarchy-pkg-present claude-code",
+    "action": "omarchy-remove-app 'Claude Code' omarchy-remove-ai-cli claude"
+  },
+  {
+    "key": "remove.ai.cli.codex",
+    "display": "Ai Cli — Codex",
+    "when": "omarchy-pkg-present openai-codex",
+    "action": "omarchy-remove-app Codex omarchy-remove-ai-cli codex"
+  },
+  {
+    "key": "remove.ai.cli.opencode",
+    "display": "Ai Cli — OpenCode",
+    "when": "omarchy-pkg-present opencode",
+    "action": "omarchy-remove-app OpenCode omarchy-remove-ai-cli opencode"
+  },
+  {
+    "key": "remove.ai.cli.amp",
+    "display": "Ai Cli — Amp",
+    "when": "omarchy-pkg-present amp-cli",
+    "action": "omarchy-remove-app Amp omarchy-remove-ai-cli amp"
+  },
+  {
+    "key": "remove.ai.cli.antigravity",
+    "display": "Ai Cli — Antigravity",
+    "when": "omarchy-pkg-present antigravity-cli",
+    "action": "omarchy-remove-app Antigravity omarchy-remove-ai-cli agy"
+  },
+  {
+    "key": "remove.ai.service.claude",
+    "display": "Ai Service — Claude Code",
+    "when": "[[ -f ${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/omarchy-agent-claude.service ]]",
+    "action": "omarchy-remove-app 'Claude Code Service' omarchy-remove-ai-service claude"
+  },
+  {
+    "key": "remove.ai.service.codex",
+    "display": "Ai Service — Codex",
+    "when": "[[ -f ${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/omarchy-agent-codex.service ]]",
+    "action": "omarchy-remove-app 'Codex Service' omarchy-remove-ai-service codex"
+  },
+  {
+    "key": "remove.ai.service.antigravity",
+    "display": "Ai Service — Antigravity",
+    "when": "[[ -f ${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/antigravity-cli-daemon.service ]]",
+    "action": "omarchy-remove-app 'Antigravity Service' omarchy-remove-ai-service agy"
+  },
+  {
+    "key": "remove.ai.cli.copilot",
+    "display": "Ai Cli — GitHub Copilot",
+    "when": "omarchy-pkg-present github-copilot-cli",
+    "action": "omarchy-remove-app 'GitHub Copilot' omarchy-remove-ai-cli copilot"
+  },
+  {
+    "key": "remove.ai.cli.crush",
+    "display": "Ai Cli — Crush",
+    "when": "omarchy-pkg-present crush-bin",
+    "action": "omarchy-remove-app Crush omarchy-remove-ai-cli crush"
+  },
+  {
+    "key": "remove.ai.cli.cursor",
+    "display": "Ai Cli — Cursor",
+    "when": "omarchy-pkg-present cursor-cli",
+    "action": "omarchy-remove-app Cursor omarchy-remove-ai-cli cursor-agent"
+  },
+  {
+    "key": "remove.ai.cli.deepseek",
+    "display": "Ai Cli — DeepSeek Harness",
+    "when": "omarchy-pkg-present deepseek-dsh",
+    "action": "omarchy-remove-app 'DeepSeek Harness' omarchy-remove-ai-cli dsh"
+  },
+  {
+    "key": "remove.ai.cli.devin",
+    "display": "Ai Cli — Devin",
+    "when": "omarchy-pkg-present devin-cli",
+    "action": "omarchy-remove-app Devin omarchy-remove-ai-cli devin"
+  },
+  {
+    "key": "remove.ai.cli.freebuff",
+    "display": "Ai Cli — Freebuff",
+    "when": "omarchy-pkg-present freebuff",
+    "action": "omarchy-remove-app Freebuff omarchy-remove-ai-cli freebuff"
+  },
+  {
+    "key": "remove.ai.cli.grok",
+    "display": "Ai Cli — Grok Build",
+    "when": "omarchy-pkg-present grok-cli",
+    "action": "omarchy-remove-app 'Grok Build' omarchy-remove-ai-cli grok"
+  },
+  {
+    "key": "remove.ai.cli.kilo",
+    "display": "Ai Cli — Kilo",
+    "when": "omarchy-pkg-present kilocode-cli",
+    "action": "omarchy-remove-app Kilo omarchy-remove-ai-cli kilo"
+  },
+  {
+    "key": "remove.ai.cli.kimi",
+    "display": "Ai Cli — Kimi Code",
+    "when": "omarchy-pkg-present kimi-code",
+    "action": "omarchy-remove-app 'Kimi Code' omarchy-remove-ai-cli kimi"
+  },
+  {
+    "key": "remove.ai.cli.minimax",
+    "display": "Ai Cli — MiniMax Code",
+    "when": "omarchy-pkg-present minimax-code",
+    "action": "omarchy-remove-app 'MiniMax Code' omarchy-remove-ai-cli mcode"
+  },
+  {
+    "key": "remove.ai.cli.muse",
+    "display": "Ai Cli — Muse Code",
+    "when": "omarchy-pkg-present muse-code",
+    "action": "omarchy-remove-app 'Muse Code' omarchy-remove-ai-cli muse"
+  },
+  {
+    "key": "remove.ai.cli.oh-my-pi",
+    "display": "Ai Cli — Oh My Pi",
+    "when": "omarchy-pkg-present oh-my-pi",
+    "action": "omarchy-remove-app 'Oh My Pi' omarchy-remove-ai-cli omp"
+  },
+  {
+    "key": "remove.ai.cli.ori",
+    "display": "Ai Cli — Ori",
+    "when": "omarchy-pkg-present openrouter-ori",
+    "action": "omarchy-remove-app Ori omarchy-remove-ai-cli ori"
+  },
+  {
+    "key": "remove.ai.cli.qwen",
+    "display": "Ai Cli — Qwen Code",
+    "when": "omarchy-pkg-present qwen-code",
+    "action": "omarchy-remove-app 'Qwen Code' omarchy-remove-ai-cli qwen"
+  },
+  {
+    "key": "remove.ai.cli.ollama",
+    "display": "Ai Cli — Ollama",
+    "when": "omarchy-pkg-present ollama",
+    "action": "omarchy-remove-app Ollama omarchy-remove-ai-ollama"
+  },
+  {
+    "key": "remove.cli.basecamp",
+    "display": "Cli — Basecamp",
+    "when": "omarchy-pkg-present basecamp-cli",
+    "action": "omarchy-remove-app 'Basecamp CLI' omarchy-pkg-drop basecamp-cli"
+  },
+  {
+    "key": "remove.cli.cloudflare",
+    "display": "Cli — Cloudflare",
+    "when": "omarchy-pkg-present cloudflare-cli",
+    "action": "omarchy-remove-app 'Cloudflare CLI' omarchy-pkg-drop cloudflare-cli"
+  },
+  {
+    "key": "remove.cli.github",
+    "display": "Cli — GitHub",
+    "when": "omarchy-pkg-present github-cli",
+    "action": "omarchy-remove-app 'GitHub CLI' omarchy-pkg-drop github-cli"
+  },
+  {
+    "key": "remove.cli.hey",
+    "display": "Cli — HEY",
+    "when": "omarchy-pkg-present hey-cli",
+    "action": "omarchy-remove-app 'HEY CLI' omarchy-pkg-drop hey-cli"
+  },
+  {
+    "key": "remove.cli.hunk",
+    "display": "Cli — Hunk",
+    "when": "omarchy-pkg-present hunk",
+    "action": "omarchy-remove-app Hunk omarchy-pkg-drop hunk"
+  },
+  {
+    "key": "remove.ai.desktop.openclaw",
+    "display": "Ai Desktop — OpenClaw",
+    "when": "omarchy-pkg-present openclaw",
+    "action": "omarchy-remove-app OpenClaw omarchy-remove-ai-openclaw"
+  },
+  {
+    "key": "remove.ai.desktop.opencode",
+    "display": "Ai Desktop — OpenCode",
+    "when": "omarchy-pkg-present opencode-desktop",
+    "action": "omarchy-remove-app OpenCode omarchy-pkg-drop opencode-desktop"
+  },
+  {
+    "key": "remove.ai.desktop.perplexity",
+    "display": "Ai Desktop — Perplexity",
+    "when": "omarchy-pkg-present perplexity",
+    "action": "omarchy-remove-app Perplexity omarchy-remove-ai-perplexity"
+  },
+  {
+    "key": "remove.ai.desktop.t3-code",
+    "display": "Ai Desktop — T3 Code",
+    "when": "[[ -f \"$HOME/.local/share/t3code/T3-Code.AppImage\" ]] || omarchy-pkg-present t3code-bin || omarchy-pkg-present t3code-nightly-bin",
+    "action": "omarchy-remove-app 'T3 Code' omarchy-remove-ai-t3-code"
+  },
+  {
+    "key": "remove.gaming.steam",
+    "display": "Gaming — Steam",
+    "when": "omarchy-pkg-present steam",
+    "action": "if omarchy-hw-aarch64-apple; then omarchy-launch-floating-terminal-with-presentation omarchy-remove-gaming-steam; else omarchy-remove-app Steam omarchy-remove-gaming-steam; fi"
+  },
+  {
+    "key": "remove.gaming.epic",
+    "display": "Gaming — Epic Games",
+    "when": "omarchy-pkg-present epic-games-launcher-bin",
+    "action": "omarchy-remove-app 'Epic Games' omarchy-remove-gaming-epic"
+  },
+  {
+    "key": "remove.gaming.retroarch",
+    "display": "Gaming — RetroArch",
+    "when": "omarchy-pkg-present retroarch",
+    "action": "omarchy-remove-app RetroArch omarchy-remove-gaming-retroarch"
+  },
+  {
+    "key": "remove.gaming.minecraft",
+    "display": "Gaming — Minecraft",
+    "when": "omarchy-pkg-present minecraft-launcher",
+    "action": "omarchy-remove-app Minecraft omarchy-remove-gaming-minecraft"
+  },
+  {
+    "key": "remove.gaming.geforce-now",
+    "display": "Gaming — NVIDIA GeForce NOW",
+    "when": "flatpak info com.nvidia.geforcenow",
+    "action": "omarchy-remove-app 'NVIDIA GeForce NOW' omarchy-remove-gaming-geforce-now"
+  },
+  {
+    "key": "remove.gaming.xbox-cloud",
+    "display": "Gaming — Xbox Cloud Gaming",
+    "when": "[[ -f \"$HOME/.local/share/applications/Xbox Cloud Gaming.desktop\" ]]",
+    "action": "omarchy-remove-app 'Xbox Cloud Gaming' omarchy-remove-gaming-xbox-cloud"
+  },
+  {
+    "key": "remove.gaming.xbox-controllers",
+    "display": "Gaming — Xbox Controllers",
+    "when": "omarchy-pkg-present xpadneo || omarchy-pkg-present xpadneo-dkms",
+    "action": "omarchy-remove-app 'Xbox Controllers' omarchy-remove-gaming-xbox-controllers"
+  },
+  {
+    "key": "remove.gaming.moonlight",
+    "display": "Gaming — Moonlight",
+    "when": "omarchy-pkg-present moonlight-qt",
+    "action": "omarchy-remove-app Moonlight omarchy-remove-gaming-moonlight"
+  },
+  {
+    "key": "remove.gaming.battlenet",
+    "display": "Gaming — Battle.net",
+    "when": "[[ -d $HOME/Games/battlenet ]]",
+    "action": "omarchy-remove-app Battle.net omarchy-remove-gaming-battlenet"
+  },
+  {
+    "key": "remove.gaming.lutris",
+    "display": "Gaming — Lutris",
+    "when": "omarchy-pkg-present lutris",
+    "action": "omarchy-remove-app Lutris omarchy-remove-gaming-lutris"
+  },
+  {
+    "key": "remove.gaming.heroic",
+    "display": "Gaming — Heroic Launcher",
+    "when": "omarchy-pkg-present heroic-games-launcher-bin",
+    "action": "omarchy-remove-app 'Heroic Launcher' omarchy-remove-gaming-heroic"
+  },
+  {
+    "key": "remove.gaming.vibes",
+    "display": "Gaming — Game Vibes",
+    "when": "compgen -G \"$HOME/Games/vibes/*/index.html\" >/dev/null",
+    "action": "omarchy-games-vibes-remove"
+  },
+  {
+    "key": "remove.media.audacity",
+    "display": "Media — Audacity",
+    "when": "omarchy-pkg-present audacity",
+    "action": "omarchy-remove-app Audacity omarchy-pkg-drop audacity"
+  },
+  {
+    "key": "remove.media.blender",
+    "display": "Media — Blender",
+    "when": "omarchy-pkg-present blender",
+    "action": "omarchy-remove-app Blender omarchy-pkg-drop blender"
+  },
+  {
+    "key": "remove.media.kdenlive",
+    "display": "Media — Kdenlive",
+    "when": "omarchy-pkg-present kdenlive",
+    "action": "omarchy-remove-app Kdenlive omarchy-pkg-drop kdenlive"
+  },
+  {
+    "key": "remove.media.obs",
+    "display": "Media — OBS Studio",
+    "when": "omarchy-pkg-present obs-studio",
+    "action": "omarchy-remove-app 'OBS Studio' omarchy-pkg-drop obs-studio"
+  },
+  {
+    "key": "remove.media.pinta",
+    "display": "Media — Pinta",
+    "when": "omarchy-pkg-present pinta",
+    "action": "omarchy-remove-app Pinta omarchy-pkg-drop pinta"
+  },
+  {
+    "key": "remove.media.rawmakase",
+    "display": "Media — RAWmakase",
+    "when": "omarchy-pkg-present rawmakase-bin",
+    "action": "omarchy-remove-app RAWmakase omarchy-pkg-drop rawmakase-bin"
+  },
+  {
+    "key": "remove.development.rails",
+    "display": "Development — Ruby on Rails",
+    "when": "[[ -d $HOME/.local/share/mise/installs/ruby ]]",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env ruby'"
+  },
+  {
+    "key": "remove.development.go",
+    "display": "Development — Go",
+    "when": "[[ -d $HOME/.local/share/mise/installs/go ]]",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env go'"
+  },
+  {
+    "key": "remove.development.python",
+    "display": "Development — Python",
+    "when": "[[ -d $HOME/.local/share/mise/installs/python ]]",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env python'"
+  },
+  {
+    "key": "remove.development.zig",
+    "display": "Development — Zig",
+    "when": "[[ -d $HOME/.local/share/mise/installs/zig ]]",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env zig'"
+  },
+  {
+    "key": "remove.development.rust",
+    "display": "Development — Rust",
+    "when": "[[ -d $HOME/.rustup ]]",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env rust'"
+  },
+  {
+    "key": "remove.development.java",
+    "display": "Development — Java",
+    "when": "[[ -d $HOME/.local/share/mise/installs/java ]]",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env java'"
+  },
+  {
+    "key": "remove.development.dotnet",
+    "display": "Development — .NET",
+    "when": "[[ -d $HOME/.local/share/mise/installs/dotnet ]]",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env dotnet'"
+  },
+  {
+    "key": "remove.development.ocaml",
+    "display": "Development — OCaml",
+    "when": "[[ -d $HOME/.opam ]]",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env ocaml'"
+  },
+  {
+    "key": "remove.development.clojure",
+    "display": "Development — Clojure",
+    "when": "[[ -d $HOME/.local/share/mise/installs/clojure ]]",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env clojure'"
+  },
+  {
+    "key": "remove.development.scala",
+    "display": "Development — Scala",
+    "when": "[[ -d $HOME/.local/share/mise/installs/scala ]]",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env scala'"
+  },
+  {
+    "key": "remove.development.javascript.node",
+    "display": "Development Javascript — Node.js",
+    "when": "[[ -d $HOME/.local/share/mise/installs/node ]]",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env node'"
+  },
+  {
+    "key": "remove.development.javascript.bun",
+    "display": "Development Javascript — Bun",
+    "when": "[[ -d $HOME/.local/share/mise/installs/bun ]]",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env bun'"
+  },
+  {
+    "key": "remove.development.javascript.deno",
+    "display": "Development Javascript — Deno",
+    "when": "[[ -d $HOME/.local/share/mise/installs/deno ]]",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env deno'"
+  },
+  {
+    "key": "remove.development.php.php",
+    "display": "Development Php — PHP",
+    "when": "[[ -d $HOME/.local/share/mise/installs/php ]] || omarchy-pkg-present php",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env php'"
+  },
+  {
+    "key": "remove.development.php.laravel",
+    "display": "Development Php — Laravel",
+    "when": "[[ -x $HOME/.local/bin/laravel || -x $HOME/.config/composer/vendor/bin/laravel ]]",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env laravel'"
+  },
+  {
+    "key": "remove.development.php.symfony",
+    "display": "Development Php — Symfony",
+    "when": "omarchy-pkg-present symfony-cli",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env symfony'"
+  },
+  {
+    "key": "remove.development.elixir.elixir",
+    "display": "Development Elixir — Elixir",
+    "when": "[[ -d $HOME/.local/share/mise/installs/elixir ]]",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env elixir'"
+  },
+  {
+    "key": "remove.development.elixir.phoenix",
+    "display": "Development Elixir — Phoenix",
+    "when": "[[ -d $HOME/.local/share/mise/installs/elixir ]]",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env phoenix'"
+  }
+]

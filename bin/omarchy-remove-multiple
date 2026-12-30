@@ -1,0 +1,38 @@
+#!/bin/bash
+
+# omarchy:summary=Choose several installed apps or tools to remove at once
+# omarchy:examples=omarchy remove multiple
+
+catalog="${OMARCHY_REMOVE_CATALOG:-$OMARCHY_PATH/default/omarchy/remove-catalog.json}"
+[[ -r $catalog ]] || { echo "Remove catalog not found: $catalog" >&2; exit 1; }
+
+options=()
+declare -A key_for_display=()
+while IFS=$'\t' read -r display key when; do
+  [[ -n $display && -n $key ]] || continue
+  if [[ -z $when ]] || bash -c "$when" >/dev/null 2>&1; then
+    options+=("$display")
+    key_for_display[$display]=$key
+  fi
+done < <(jq -r '.[] | [.display, .key, .when] | @tsv' "$catalog")
+
+if (( ${#options[@]} == 0 )); then
+  echo "No removable installed items found." >&2
+  exit 1
+fi
+
+selection=$(omarchy-menu-select "$(omarchy-i18n remove.multipleTitle)" "${options[@]}" \
+  -- --multiple --width 520 --maxheight 520) || exit $?
+
+status=0
+while IFS= read -r display; do
+  [[ -n $display ]] || continue
+  key=${key_for_display[$display]:-}
+  [[ -n $key ]] || continue
+  action=$(jq -r --arg key "$key" '.[] | select(.key == $key) | .action' "$catalog")
+  [[ -n $action ]] || continue
+  action=${action#omarchy-launch-floating-terminal-with-presentation }
+  OMARCHY_SUDO=${OMARCHY_SUDO:-omarchy-sudo-prompt} bash -c "$action" || status=1
+done < <(jq -r '.[]' <<<"$selection")
+
+exit $status
