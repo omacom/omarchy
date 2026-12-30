@@ -1,18 +1,24 @@
-# Disable hardware cursors when the nouveau driver is in use.
+# Disable hardware cursors when nouveau owns a display connector.
 #
 # The nouveau DRM driver does not display the hardware cursor plane on many
 # older NVIDIA GPUs, leaving the mouse pointer invisible under Hyprland.
 # Skip the fix when the proprietary driver was configured: supported GPUs can
 # still use nouveau during installation before switching drivers on reboot.
 nvidia_config="${OMARCHY_NVIDIA_MODPROBE_CONFIG:-/etc/modprobe.d/nvidia.conf}"
+nouveau_driver="${OMARCHY_NOUVEAU_DRIVER_PATH:-/sys/bus/pci/drivers/nouveau}"
 
-if [[ ! -f $nvidia_config ]] &&
-  omarchy-cmd-present lspci &&
-  LC_ALL=C lspci -k | grep -qi 'Kernel driver in use: nouveau'; then
+has_nouveau_connector=0
+shopt -s nullglob
+for _ in "$nouveau_driver"/*/drm/card*/card*-*/status; do
+  has_nouveau_connector=1
+  break
+done
+
+if [[ ! -f $nvidia_config ]] && (( has_nouveau_connector )); then
   looknfeel="$HOME/.config/hypr/looknfeel.lua"
 
   if [[ -f $looknfeel ]] && ! grep -q 'no_hardware_cursors' "$looknfeel"; then
-    echo "Detected nouveau driver. Forcing software cursors so the mouse pointer stays visible."
+    echo "Detected a nouveau display connector. Forcing software cursors so the mouse pointer stays visible."
 
     cat >>"$looknfeel" <<'EOF'
 
