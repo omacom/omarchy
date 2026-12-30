@@ -84,13 +84,16 @@ func seedClaude(t *testing.T, home, uuid, email, token, tier string) {
 
 func seedCodex(t *testing.T, home, accountID, email, plan string) {
 	t.Helper()
-	claimsJSON, _ := json.Marshal(map[string]any{
+	claimsJSON, err := json.Marshal(map[string]any{
 		"email": email,
 		"https://api.openai.com/auth": map[string]any{
 			"chatgpt_plan_type":  plan,
 			"chatgpt_account_id": accountID,
 		},
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	tok := "h." + base64.RawURLEncoding.EncodeToString(claimsJSON) + ".s"
 	writeJSONTest(t, filepath.Join(home, "auth.json"), map[string]any{
 		"auth_mode": "chatgpt",
@@ -111,9 +114,12 @@ func seedGrok(t *testing.T, home, userID, email, tier string) {
 			"email":   email,
 		},
 	})
-	payload, _ := json.Marshal(map[string]any{
+	payload, err := json.Marshal(map[string]any{
 		"settings": map[string]any{"subscription_tier_display": tier},
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	writeJSONTest(t, filepath.Join(home, "settings_cache.json"), map[string]any{
 		"payload": string(payload),
 	})

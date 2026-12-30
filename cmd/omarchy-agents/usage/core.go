@@ -3,7 +3,7 @@
 package usage
 
 import (
-	"crypto/sha1"
+	"crypto/sha1" //nolint:gosec // G505: non-cryptographic on-disk cache/state filename compatibility
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -598,10 +598,8 @@ func WritePrivateJSON(path string, payload any) error {
 // WithExclusiveLock runs fn while holding an exclusive flock on path (or
 // unlocked if the lock file cannot be opened safely).
 func WithExclusiveLock(path string, fn func()) {
-	fd := -1
 	flags := syscall.O_WRONLY | syscall.O_CREAT | syscall.O_NOFOLLOW | syscall.O_NONBLOCK | syscall.O_CLOEXEC
-	var err error
-	fd, err = syscall.Open(path, flags|syscall.O_EXCL, 0600)
+	fd, err := syscall.Open(path, flags|syscall.O_EXCL, 0600)
 	if err != nil {
 		if err == syscall.EEXIST {
 			fd, err = syscall.Open(path, flags, 0600)
@@ -1161,7 +1159,7 @@ func hasModelUsage(stats map[string]any) bool {
 // ------------------------------------------------------------------ hashes
 
 func sha1Hex16(s string) string {
-	h := sha1.Sum([]byte(s))
+	h := sha1.Sum([]byte(s)) //nolint:gosec // G401: non-cryptographic on-disk cache/state filename compatibility
 	return hex.EncodeToString(h[:])[:16]
 }
 

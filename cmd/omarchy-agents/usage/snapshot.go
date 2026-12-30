@@ -141,7 +141,7 @@ func setIdleThreadPriority() {
 		ioprioClassShift = 13
 	)
 	var param struct{ schedPriority int32 }
-	_, _, _ = syscall.Syscall(syscall.SYS_SCHED_SETSCHEDULER, 0, schedIdle, uintptr(unsafe.Pointer(&param)))
+	_, _, _ = syscall.Syscall(syscall.SYS_SCHED_SETSCHEDULER, 0, schedIdle, uintptr(unsafe.Pointer(&param))) //nolint:gosec // G103: sched_setscheduler syscall requires pointer to sched_param
 	_, _, _ = syscall.Syscall(syscall.SYS_IOPRIO_SET, ioprioWhoProc, 0, ioprioClassIdle<<ioprioClassShift)
 }
 

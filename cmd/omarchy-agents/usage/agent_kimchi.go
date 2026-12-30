@@ -1,6 +1,7 @@
 package usage
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -367,7 +368,8 @@ func collectKimchi(opts CollectOptions) map[string]any {
 					"User-Agent":    "omarchy-agent-usage-kimchi",
 				}, nil, 8*time.Second, HTTPBodyLimit)
 				if err != nil {
-					if he, ok := err.(*HTTPError); ok {
+					var he *HTTPError
+					if errors.As(err, &he) {
 						if he.Status == 401 || he.Status == 403 {
 							rejected = true
 						}

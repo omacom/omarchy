@@ -3,7 +3,7 @@ package usage
 import (
 	"bufio"
 	"bytes"
-	"crypto/sha1"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"io"
@@ -275,8 +275,11 @@ func QwenHarnessMatch() map[string]any {
 		}
 		return launchArr[i][1] < launchArr[j][1]
 	})
-	b, _ := json.Marshal([]any{routeArr, urlArr, []string{rc.selAuth, rc.selModel}, launchArr})
-	h := sha1.Sum(b)
+	b, err := json.Marshal([]any{routeArr, urlArr, []string{rc.selAuth, rc.selModel}, launchArr})
+	if err != nil {
+		return map[string]any{}
+	}
+	h := sha256.Sum256(b)
 	return map[string]any{"qwenRoutes": hex.EncodeToString(h[:])}
 }
 
@@ -310,14 +313,14 @@ func qwenReadDigests(path string, length int64) (head, tail string) {
 	}
 	defer f.Close()
 	if length <= 0 {
-		empty := hex.EncodeToString(sha1.New().Sum(nil))
+		empty := hex.EncodeToString(sha256.New().Sum(nil))
 		return empty, empty
 	}
 	n := length
 	if n > qwenIndexHeadBytes {
 		n = qwenIndexHeadBytes
 	}
-	h := sha1.New()
+	h := sha256.New()
 	if _, err := io.CopyN(h, f, n); err != nil {
 		return "", ""
 	}
@@ -328,7 +331,7 @@ func qwenReadDigests(path string, length int64) (head, tail string) {
 	if _, err := f.Seek(length-qwenIndexHeadBytes, io.SeekStart); err != nil {
 		return "", ""
 	}
-	ht := sha1.New()
+	ht := sha256.New()
 	if _, err := io.CopyN(ht, f, qwenIndexHeadBytes); err != nil {
 		return "", ""
 	}
@@ -479,7 +482,7 @@ func loadQwenHarnessSnapshot() *qwenHarnessSnapshot {
 		}
 		var dev, ino uint64
 		if st, ok := info.Sys().(*syscall.Stat_t); ok {
-			dev, ino = uint64(st.Dev), uint64(st.Ino)
+			dev, ino = st.Dev, st.Ino
 		}
 		size := info.Size()
 		mtimeNs := info.ModTime().UnixNano()

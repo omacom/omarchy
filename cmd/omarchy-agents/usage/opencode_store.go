@@ -315,8 +315,8 @@ func statOpenCodeFile(path string) (opencodeFileSig, bool) {
 		MtimeNs: info.ModTime().UnixNano(),
 	}
 	if st, ok := info.Sys().(*syscall.Stat_t); ok {
-		sig.Dev = uint64(st.Dev)
-		sig.Ino = uint64(st.Ino)
+		sig.Dev = st.Dev
+		sig.Ino = st.Ino
 	}
 	return sig, true
 }

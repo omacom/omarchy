@@ -2,6 +2,7 @@ package usage
 
 import (
 	"cmp"
+	"errors"
 	"math"
 	"os"
 	"path/filepath"
@@ -232,7 +233,8 @@ func minimaxFetchQuota(apiKey, baseURL string) (map[string]any, *minimaxErr) {
 		"Content-Type":  "application/json",
 	}, nil, 12*time.Second, HTTPBodyLimit)
 	if err != nil {
-		if he, ok := err.(*HTTPError); ok && he.Status >= 300 && he.Status < 400 {
+		var he *HTTPError
+		if errors.As(err, &he) && he.Status >= 300 && he.Status < 400 {
 			return nil, &minimaxErr{msg: "MiniMax's quota endpoint redirected elsewhere; the key was not sent on."}
 		}
 		rejected, transport, msg := classifyHTTPError(

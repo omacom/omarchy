@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	deepseekDefaultBase    = "https://api.deepseek.com"
-	deepseekOutOfCredsHelp = "DeepSeek says the balance no longer covers API calls. Top up at platform.deepseek.com."
+	deepseekDefaultBase      = "https://api.deepseek.com"
+	deepseekOutOfBalanceHelp = "DeepSeek says the balance no longer covers API calls. Top up at platform.deepseek.com."
 )
 
 var deepseekDSHProviders = map[string]bool{
@@ -228,7 +228,7 @@ func collectDeepSeek(opts CollectOptions) map[string]any {
 	applyOutOfCredits := func(avail any) {
 		if avail == false {
 			rec["usageStatusText"] = "Out of credits"
-			rec["authHelpText"] = deepseekOutOfCredsHelp
+			rec["authHelpText"] = deepseekOutOfBalanceHelp
 		}
 	}
 

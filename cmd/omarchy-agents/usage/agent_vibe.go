@@ -456,7 +456,10 @@ func VibeScanSources() []string {
 
 func VibeHarnessMatch() map[string]any {
 	cfg := vibeConfig()
-	b, _ := json.Marshal([]any{cfg["active_model"], cfg["models"], cfg["providers"]})
+	b, err := json.Marshal([]any{cfg["active_model"], cfg["models"], cfg["providers"]})
+	if err != nil {
+		return map[string]any{}
+	}
 	return map[string]any{"vibeRoutes": sha256Hex16(string(b))}
 }
 
@@ -500,8 +503,8 @@ func vibeFileSignature(path string) (vibeFileSig, error) {
 	}
 	sig := vibeFileSig{Exists: true, Size: info.Size(), MtimeNs: info.ModTime().UnixNano()}
 	if st, ok := info.Sys().(*syscall.Stat_t); ok {
-		sig.Dev = uint64(st.Dev)
-		sig.Ino = uint64(st.Ino)
+		sig.Dev = st.Dev
+		sig.Ino = st.Ino
 	}
 	return sig, nil
 }
@@ -629,7 +632,7 @@ func loadVibeHarnessSnapshot() *vibeHarnessSnapshot {
 			walkErr := walkDirFollowRoot(agentsDir, func(p string, d fs.DirEntry, err error) error {
 				if err != nil {
 					snap.complete = false
-					return nil
+					return nil //nolint:nilerr // mark scan incomplete and continue walking remaining entries
 				}
 				if !d.IsDir() && d.Name() == "meta.json" {
 					sub = append(sub, p)

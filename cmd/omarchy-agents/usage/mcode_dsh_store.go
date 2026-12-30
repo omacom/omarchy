@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
 	"os"
@@ -132,7 +133,7 @@ func loadMcodeSnapshot() *mcodeSnapshot {
 	_ = walkDirFollowRoot(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			snap.complete = false
-			return nil
+			return nil //nolint:nilerr // mark scan incomplete and continue walking remaining entries
 		}
 		if !d.IsDir() && d.Name() == "messages.jsonl" {
 			found = append(found, p)
@@ -291,7 +292,7 @@ func dshSessionLogs(root string) ([]string, bool) {
 	_ = walkDirFollowRoot(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			complete = false
-			return nil
+			return nil //nolint:nilerr // mark scan incomplete and continue walking remaining entries
 		}
 		if d.IsDir() {
 			return nil
@@ -329,7 +330,7 @@ func dshLogLines(path string) ([][]byte, bool) {
 		f.Close()
 		data, err = decompressZstd(path, dshMaxLogBytes)
 		if err != nil {
-			if err == io.ErrShortBuffer {
+			if errors.Is(err, io.ErrShortBuffer) {
 				Warn("a DeepSeek Harness session log inflates past 64 MiB and was not scanned")
 				return nil, false
 			}
@@ -441,7 +442,7 @@ func loadDSHSnapshot() *dshSnapshot {
 		size, mtimeNs := info.Size(), info.ModTime().UnixNano()
 		var dev, ino uint64
 		if st, ok := info.Sys().(*syscall.Stat_t); ok {
-			dev, ino = uint64(st.Dev), uint64(st.Ino)
+			dev, ino = st.Dev, st.Ino
 		}
 		if held, ok := prevIdx[path]; ok && held.Size == size && held.MtimeNs == mtimeNs && held.Dev == dev && held.Ino == ino {
 			currIdx[path] = held

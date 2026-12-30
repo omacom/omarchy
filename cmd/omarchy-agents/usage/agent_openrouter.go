@@ -1,6 +1,7 @@
 package usage
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -64,7 +65,8 @@ func openrouterAPIGet(path, key string) (map[string]any, *openrouterErr) {
 		"Accept":        "application/json",
 	}, nil, 15*time.Second, HTTPBodyLimit)
 	if err != nil {
-		if he, ok := err.(*HTTPError); ok && (he.Status == 401 || he.Status == 403) {
+		var he *HTTPError
+		if errors.As(err, &he) && (he.Status == 401 || he.Status == 403) {
 			return nil, &openrouterErr{msg: fmt.Sprintf("OpenRouter refused the key (status %d)", he.Status), authCode: he.Status}
 		}
 		_, transport, msg := classifyHTTPError(

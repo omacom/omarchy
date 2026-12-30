@@ -2,6 +2,7 @@ package usage
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -111,7 +112,10 @@ type cursorClient struct {
 }
 
 func (c *cursorClient) call(method string, payload map[string]any) (map[string]any, *cursorErr) {
-	body, _ := json.Marshal(payload)
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return nil, &cursorErr{msg: err.Error()}
+	}
 	raw, err := OpenJSON("POST", strings.TrimRight(c.baseURL, "/")+"/"+cursorService+"/"+method, map[string]string{
 		"Content-Type":             "application/json",
 		"Connect-Protocol-Version": "1",
@@ -119,7 +123,8 @@ func (c *cursorClient) call(method string, payload map[string]any) (map[string]a
 		"x-cursor-client-type":     "cli",
 	}, body, 20*time.Second, HTTPBodyLimit)
 	if err != nil {
-		if he, ok := err.(*HTTPError); ok && he.CutShort {
+		var he *HTTPError
+		if errors.As(err, &he) && he.CutShort {
 			return nil, &cursorErr{msg: "Cursor's dashboard cut its reply short."}
 		}
 		auth, transport, msg := classifyHTTPError(

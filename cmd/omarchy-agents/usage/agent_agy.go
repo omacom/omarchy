@@ -210,7 +210,10 @@ func agyLogin(home string) *agyLoginInfo {
 		return nil
 	}
 	tok := agySignInToken(data)
-	signInBytes, _ := json.Marshal(data)
+	signInBytes, err := json.Marshal(data)
+	if err != nil {
+		return nil
+	}
 	rawTier := strings.TrimSpace(Str(data["user_tier"]))
 	if rawTier == "" {
 		rawTier = strings.TrimSpace(Str(data["tier_display_name"]))
@@ -257,11 +260,11 @@ func agyUsed(bucket map[string]any) (float64, bool) {
 	}
 	rem, hasRem := bucket["remainingFraction"]
 	if !hasRem {
-		rem, hasRem = bucket["remaining_fraction"]
+		rem = bucket["remaining_fraction"]
 	}
 	amt, hasAmt := bucket["remainingAmount"]
 	if !hasAmt {
-		amt, hasAmt = bucket["remaining_amount"]
+		amt = bucket["remaining_amount"]
 	}
 	if rem == nil && amt != nil {
 		if _, isBool := amt.(bool); !isBool && (amt == float64(0) || amt == int(0) || amt == "0") {
@@ -747,7 +750,7 @@ func collectAgy(opts CollectOptions) (map[string]any, error) {
 				}
 				var dev, ino uint64
 				if st, ok := info.Sys().(*syscall.Stat_t); ok {
-					dev, ino = uint64(st.Dev), uint64(st.Ino)
+					dev, ino = st.Dev, st.Ino
 				}
 				size, mtimeNs := info.Size(), info.ModTime().UnixNano()
 				if held, ok := prevAgyIdx[tr]; ok && held.Size == size && held.MtimeNs == mtimeNs && held.Dev == dev && held.Ino == ino {

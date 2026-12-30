@@ -1,6 +1,7 @@
 package usage
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -144,7 +145,8 @@ func limitWindow(label string, pct float64, resetsAt string) map[string]any {
 // classifyHTTPError turns an OpenJSON error into standard collector flags and message.
 // statusFmt receives he.Status via fmt.Sprintf when non-empty.
 func classifyHTTPError(err error, refusedMsg, statusFmt, transportMsg, invalidMsg string) (refused, transport bool, detail string) {
-	if he, ok := err.(*HTTPError); ok {
+	var he *HTTPError
+	if errors.As(err, &he) {
 		if he.Status == 401 || he.Status == 403 {
 			return true, false, refusedMsg
 		}
@@ -169,7 +171,7 @@ func waitProcessNoReap(pid int) {
 			syscall.SYS_WAITID,
 			pPID,
 			uintptr(pid),
-			uintptr(unsafe.Pointer(&siginfo[0])),
+			uintptr(unsafe.Pointer(&siginfo[0])), //nolint:gosec // Linux waitid(2) requires a siginfo_t buffer pointer
 			syscall.WEXITED|syscall.WNOWAIT,
 			0,
 			0,

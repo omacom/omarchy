@@ -2,6 +2,7 @@ package usage
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -183,7 +184,8 @@ func opencodeProbeLimits(cred opencodeCredential) map[string]any {
 	}
 	raw, err := OpenJSON("GET", cred.url, headers, nil, 10*time.Second, HTTPBodyLimit)
 	if err != nil {
-		if he, ok := err.(*HTTPError); ok {
+		var he *HTTPError
+		if errors.As(err, &he) {
 			if he.Transport {
 				return map[string]any{"ok": false, "transport": true, "helpText": "Couldn't reach OpenCode's usage endpoint. Retrying shortly. Local OpenCode stats are still shown."}
 			}

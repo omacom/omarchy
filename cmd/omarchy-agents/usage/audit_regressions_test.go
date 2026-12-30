@@ -65,7 +65,7 @@ func TestOpenCodePersistentSlimCache(t *testing.T) {
 	dbPath := filepath.Join(ocDir, "opencode.db")
 	bulky := strings.Repeat("HUGE-DIFF-PAYLOAD-", 2000)
 	nowMs := time.Now().UnixMilli()
-	msgJSON, _ := json.Marshal(map[string]any{
+	msgJSON, err := json.Marshal(map[string]any{
 		"role":       "assistant",
 		"providerID": "anthropic",
 		"modelID":    "claude-sonnet-4",
@@ -75,6 +75,9 @@ func TestOpenCodePersistentSlimCache(t *testing.T) {
 		"summary":    map[string]any{"diffs": bulky},
 		"content":    bulky,
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	initSQL := `
 PRAGMA journal_mode=WAL;
 CREATE TABLE session (id TEXT PRIMARY KEY, parent_id TEXT, time_created INTEGER);
@@ -123,13 +126,16 @@ INSERT INTO message VALUES ('m1', 's1', ` + Str(nowMs) + `, ` + sqlQuote(string(
 	}
 
 	// Mutating DB invalidates persistent cache and picks up the new row.
-	msg2JSON, _ := json.Marshal(map[string]any{
+	msg2JSON, err := json.Marshal(map[string]any{
 		"role":       "assistant",
 		"providerID": "anthropic",
 		"modelID":    "claude-sonnet-4",
 		"tokens":     map[string]any{"input": 200, "output": 80},
 		"time":       map[string]any{"created": nowMs + 10},
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	updSQL := `INSERT INTO message VALUES ('m2', 's1', ` + Str(nowMs+10) + `, ` + sqlQuote(string(msg2JSON)) + `);`
 	if out, err := exec.Command(realSQLite, dbPath, updSQL).CombinedOutput(); err != nil {
 		t.Fatalf("update sqlite: %v: %s", err, out)
@@ -379,7 +385,10 @@ func TestCodexSchemaV9And64BitIno(t *testing.T) {
 }
 
 func mustJSON(v any) string {
-	b, _ := json.Marshal(v)
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
 	return string(b)
 }
 
@@ -500,10 +509,13 @@ func TestOpenCodeIncrementalSyncOnActiveChat(t *testing.T) {
 	}
 	dbPath := filepath.Join(ocDir, "opencode.db")
 	nowMs := time.Now().UnixMilli()
-	msg1, _ := json.Marshal(map[string]any{
+	msg1, err := json.Marshal(map[string]any{
 		"role": "assistant", "providerID": "anthropic", "modelID": "claude-sonnet-4",
 		"tokens": map[string]any{"input": 100, "output": 40}, "time": map[string]any{"created": nowMs},
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	initSQL := `
 PRAGMA journal_mode=WAL;
 CREATE TABLE session (id TEXT PRIMARY KEY, parent_id TEXT, time_created INTEGER);
@@ -521,14 +533,20 @@ INSERT INTO message VALUES ('m1', 's1', ` + Str(nowMs) + `, ` + Str(nowMs) + `, 
 	}
 
 	// Simulate active chat: insert m2 and edit m1's time_updated+data, plus verify deletion drops rows.
-	msg1Edited, _ := json.Marshal(map[string]any{
+	msg1Edited, err := json.Marshal(map[string]any{
 		"role": "assistant", "providerID": "anthropic", "modelID": "claude-sonnet-4",
 		"tokens": map[string]any{"input": 150, "output": 60}, "time": map[string]any{"created": nowMs},
 	})
-	msg2, _ := json.Marshal(map[string]any{
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg2, err := json.Marshal(map[string]any{
 		"role": "assistant", "providerID": "anthropic", "modelID": "claude-sonnet-4",
 		"tokens": map[string]any{"input": 200, "output": 80}, "time": map[string]any{"created": nowMs + 10},
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	updSQL := `
 UPDATE message SET time_updated = ` + Str(nowMs+5) + `, data = ` + sqlQuote(string(msg1Edited)) + ` WHERE id = 'm1';
 INSERT INTO message VALUES ('m2', 's1', ` + Str(nowMs+10) + `, ` + Str(nowMs+10) + `, ` + sqlQuote(string(msg2)) + `);

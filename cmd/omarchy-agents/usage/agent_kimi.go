@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -154,7 +155,8 @@ func kimiRequestRefresh(refreshToken string) (map[string]any, error) {
 		"Content-Type": "application/x-www-form-urlencoded",
 	}, []byte(form), 15*time.Second, HTTPBodyLimit)
 	if err != nil {
-		if he, ok := err.(*HTTPError); ok && he.Status == 400 {
+		var he *HTTPError
+		if errors.As(err, &he) && he.Status == 400 {
 			return nil, &kimiErr{msg: "Kimi rejected the sign-in; sign in again with `kimi login`", refused: true}
 		}
 		refused, retry, msg := classifyHTTPError(
@@ -239,7 +241,7 @@ func kimiWithRefreshLock(credDir string, fn func(check func() error) error) erro
 	}
 	var ownerIno uint64
 	if st, ok := info.Sys().(*syscall.Stat_t); ok {
-		ownerIno = uint64(st.Ino)
+		ownerIno = st.Ino
 	}
 	stopCh := make(chan struct{})
 	lostCh := make(chan struct{})
@@ -253,7 +255,7 @@ func kimiWithRefreshLock(credDir string, fn func(check func() error) error) erro
 		if err != nil || !stInfo.IsDir() {
 			return &kimiErr{msg: "Kimi sign-in lock was lost; start Kimi and try again"}
 		}
-		if st, ok := stInfo.Sys().(*syscall.Stat_t); ok && uint64(st.Ino) != ownerIno {
+		if st, ok := stInfo.Sys().(*syscall.Stat_t); ok && st.Ino != ownerIno {
 			return &kimiErr{msg: "Kimi sign-in lock was lost; start Kimi and try again"}
 		}
 		return nil
@@ -284,7 +286,7 @@ func kimiWithRefreshLock(credDir string, fn func(check func() error) error) erro
 		close(stopCh)
 		<-doneHB
 		if stInfo, err := os.Stat(lockDir); err == nil && stInfo.IsDir() {
-			if st, ok := stInfo.Sys().(*syscall.Stat_t); ok && uint64(st.Ino) == ownerIno {
+			if st, ok := stInfo.Sys().(*syscall.Stat_t); ok && st.Ino == ownerIno {
 				_ = os.Remove(lockDir)
 			}
 		}
@@ -387,7 +389,8 @@ func kimiQuota(key string) (map[string]any, error) {
 	}
 	raw, err := OpenJSON("GET", u, headers, nil, 15*time.Second, HTTPBodyLimit)
 	if err != nil {
-		if he, ok := err.(*HTTPError); ok && he.Status == 404 {
+		var he *HTTPError
+		if errors.As(err, &he) && he.Status == 404 {
 			return nil, &kimiErr{msg: "Kimi usage endpoint not available. Try Kimi for Coding."}
 		}
 		remedy := "Sign in again with `kimi login`."
@@ -667,7 +670,10 @@ func KimiHarnessMatch() map[string]any {
 		r := routes[k]
 		arr[i] = []any{k, []string{r.kind, r.url, r.model}}
 	}
-	b, _ := json.Marshal(arr)
+	b, err := json.Marshal(arr)
+	if err != nil {
+		return map[string]any{}
+	}
 	return map[string]any{"kimiCodeRoutes": sha256Hex16(string(b))}
 }
 
@@ -957,7 +963,8 @@ func collectKimi(opts CollectOptions) map[string]any {
 		if cache != nil {
 			fallback, fetchedAt = cache.Kept()
 		}
-		ke, isKE := err.(*kimiErr)
+		var ke *kimiErr
+		isKE := errors.As(err, &ke)
 		helpText := "Kimi usage scan failed"
 		if isKE {
 			helpText = ke.msg

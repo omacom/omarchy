@@ -114,7 +114,7 @@ func devinScanDatabase(dbPath string, st *Stats) bool {
 			err := sqliteQueryEach(dbPath, `SELECT session_id, created_at, chat_message FROM message_nodes WHERE chat_message LIKE '%"metrics"%';`, sqliteDefaultTimeout, func(r map[string]any) error {
 				var msg map[string]any
 				if json.Unmarshal([]byte(Str(r["chat_message"])), &msg) != nil {
-					return nil
+					return nil //nolint:nilerr // skip malformed chat_message row instead of aborting scan
 				}
 				meta := Obj(msg["metadata"])
 				metrics := Obj(meta["metrics"])

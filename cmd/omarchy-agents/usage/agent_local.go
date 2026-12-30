@@ -123,7 +123,10 @@ func (c *localClassifier) fingerprint() string {
 		list = append(list, pid)
 	}
 	sort.Strings(list)
-	b, _ := json.Marshal(list)
+	b, err := json.Marshal(list)
+	if err != nil {
+		return ""
+	}
 	return string(b)
 }
 
