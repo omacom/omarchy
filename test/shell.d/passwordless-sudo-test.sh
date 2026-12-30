@@ -127,11 +127,21 @@ for status in 1 2; do
   TEST_STATUS=$status assert_status 1 run_public
   ! grep -q '^gum ' "$test_tmp/commands" || fail "inspection errors must not offer enablement"
 done
-for args in 15 permanent "--disable extra"; do
-  assert_status 1 run_public $args
-  [[ ! -s $test_tmp/commands ]] || fail "unknown arguments must stop before sudo"
+for flag in -h --help; do
+  : >"$test_tmp/commands"
+  /usr/bin/bash -p "$command" "$flag" >"$test_tmp/public.log" 2>"$test_tmp/public.err"
+  [[ $(<"$test_tmp/public.log") == "Usage: omarchy-security-passwordless-sudo [--active|--disable]"* && ! -s $test_tmp/public.err && ! -s $test_tmp/commands ]] ||
+    fail "$flag must print public usage to stdout and stop before sudo"
 done
-pass "inspection errors and unknown arguments never enable access"
+for args in 0 15 permanent "--disable extra"; do
+  status=0
+  : >"$test_tmp/commands"
+  /usr/bin/bash -p "$command" $args >"$test_tmp/public.log" 2>"$test_tmp/public.err" || status=$?
+  (( status == 1 )) || fail "expected status 1, got $status from $args"
+  [[ ! -s $test_tmp/public.log && $(<"$test_tmp/public.err") == "Usage: omarchy-security-passwordless-sudo [--active|--disable]" && ! -s $test_tmp/commands ]] ||
+    fail "unknown arguments must print public usage to stderr and stop before sudo"
+done
+pass "help prints to stdout, and inspection errors and unknown arguments never enable access"
 
 for policy in '    Options: !authenticate' '    Options: authenticate'; do
   expected=1
