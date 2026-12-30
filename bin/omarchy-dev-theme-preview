@@ -115,17 +115,24 @@ omarchy_tool() {
 
 load_colors() {
   local colors_file="$1"
-  local key value
+  local key value all_out raw_out
   local -A resolved=()
 
+  all_out=$(omarchy_tool omarchy-theme-color --file "$colors_file" --all) || return 1
   while IFS=$'\t' read -r key value; do
-    resolved[$key]="$value"
-  done < <(omarchy_tool omarchy-theme-color --file "$colors_file" --all)
+    [[ -n $key ]] && resolved[$key]="$value"
+  done <<<"$all_out"
 
+  if (( ${#resolved[@]} == 0 )); then
+    echo "No palette colors found in $colors_file" >&2
+    return 1
+  fi
+
+  raw_out=$(omarchy_tool omarchy-theme-color --file "$colors_file" --raw) || return 1
   # Preview the palette the theme itself defines, at canonically resolved values.
   while IFS=$'\t' read -r key value; do
-    COLORS[$key]="${resolved[$key]:-}"
-  done < <(omarchy_tool omarchy-theme-color --file "$colors_file" --raw)
+    [[ -n $key ]] && COLORS[$key]="${resolved[$key]:-}"
+  done <<<"$raw_out"
 
   # Plus the core slots every theme resolves, so sparse and legacy themes
   # still render a complete preview.
@@ -443,7 +450,7 @@ if [[ ! -f $colors_file ]]; then
   exit 1
 fi
 
-load_colors "$colors_file"
+load_colors "$colors_file" || exit 1
 
 mode="${COLORS[mode]:-dark}"
 

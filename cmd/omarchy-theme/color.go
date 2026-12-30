@@ -50,15 +50,25 @@ func parseColorsFile(path string, stderr io.Writer) ([]kv, map[string]string, er
 	if filepath.Base(path) == "theme.toml" {
 		cmd := exec.Command("omarchy-theme-unpack", "--colors", path)
 		cmd.Stderr = stderr
-		data, _ = cmd.Output()
+		if data, err = cmd.Output(); err != nil {
+			return nil, colors, commandExitError(err)
+		}
 	} else if data, err = os.ReadFile(path); err != nil {
 		return nil, colors, err
 	}
 
 	var raw []kv
+	lineNo := 0
 	for rawLine := range strings.Lines(string(data)) {
-		line := strings.TrimRight(rawLine, "\r\n")
-		key, value, _ := strings.Cut(line, "=")
+		lineNo++
+		line := strings.TrimSpace(rawLine)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
+			return nil, map[string]string{}, fmt.Errorf("omarchy-theme-color: %s:%d: expected key = value", path, lineNo)
+		}
 		key = stripKeyChars(key)
 		if key == "" || strings.HasPrefix(key, "#") {
 			continue
@@ -287,6 +297,9 @@ var semanticToAnsi = [][2]string{
 
 // resolveColors applies the full alias/fallback/shade/mode cascade in place.
 func resolveColors(c map[string]string, colorsDir string) {
+	if len(c) == 0 {
+		return
+	}
 	alias := func(key, fallback string) {
 		if c[key] == "" {
 			c[key] = c[fallback]
