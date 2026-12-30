@@ -2285,8 +2285,18 @@ echo '{"type":"result","exit_code":0,"text":"All set."}'""")
 echo '{"type":"text","text":"Re"}'
 echo '{"type":"result","exit_code":0,"text":"Ready.","replay_gap":true}'""")
   assert list(hermes.stream_reply("Hello", [])) == ["Re", "ady."]
+  for fragment, owed in [("", ["Ready."]), ("Re", ["Re", "ady."]), ("Ready.", ["Ready."]),
+                         ("\n\nRe", ["\n\nRe", "ady."]), ("Wait.", ["Wait.", "Ready."])]:
+    agent_command("hermes", f"""cat >/dev/null
+echo '{{"type":"text","text":"Checking. "}}'
+echo '{{"type":"tool_use","name":"read_file"}}'
+echo '{{"type":"tool_result","output":"private"}}'
+echo '{{"type":"text","text":{json.dumps(fragment)}}}'
+echo '{{"type":"result","exit_code":0,"text":"Ready.","replay_gap":true}}'""")
+    assert list(hermes.stream_reply("Hello", [])) == ["Checking. ", *owed], "recover only the final reply after a tool call"
   agent_command("hermes", """cat >/dev/null
 echo '{"type":"result","exit_code":0,"text":"Ready."}'""")
+  assert list(hermes.stream_reply("Hello", [])) == ["Ready."]
   agent_command("claude", asks(claude_asks("Bash", command="make install"), claude_asks("Write", file_path="a"), claude_asks("AskUserQuestion")) +
                 """echo '{"type":"result","result":"Finished."}'""")
   agent_command("pi", asks(pi_asks("confirm", message="make install"), pi_asks("select", options=["Yes", "No"]),

@@ -1955,13 +1955,16 @@ class DefaultAgentBrain:
               break
           speech, tool = _agent_event(self.agent_id, event, yielded_any)
           if hermes:
-            # The terminal result repeats the answer. Only speak a missing
-            # stream or the suffix lost during a gateway reconnection.
-            if event.get("type") == "result":
+            # The result covers the final answer, not earlier tool narration.
+            if tool:
+              hermes_text = ""
+            elif event.get("type") == "result":
               finished = event.get("exit_code") == 0 and not event.get("error")
               text = event.get("text")
-              if finished and isinstance(text, str) and (not hermes_text or (event.get("replay_gap") and text.startswith(hermes_text))):
-                speech = text[len(hermes_text):]
+              if finished and isinstance(text, str) and (not hermes_text or event.get("replay_gap")):
+                # A paragraph break can separate the answer from the tool.
+                sent = hermes_text if text.startswith(hermes_text) else hermes_text.lstrip("\n")
+                speech = text.removeprefix(sent)
             else:
               hermes_text += speech
           if tool:
