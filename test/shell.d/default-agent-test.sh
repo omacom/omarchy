@@ -1712,6 +1712,13 @@ done
 
 (
   export HOME="$instructions_home"
+  omarchy-install-omo-cli --now >/dev/null
+  [[ $HOME/.omo/agent/AGENTS.md -ef $HOME/.agents/AGENTS.md ]] ||
+    fail "installing OmO links the shared instructions into its agent directory"
+)
+
+(
+  export HOME="$instructions_home"
   omarchy-agent-instructions omo >/dev/null
   [[ $HOME/.omo/agent/AGENTS.md -ef $HOME/.agents/AGENTS.md ]] ||
     fail "OmO reads the shared instructions from its agent directory"

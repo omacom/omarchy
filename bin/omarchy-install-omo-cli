@@ -19,7 +19,8 @@ case ${1:-} in
     [[ -x $HOME/.local/bin/omo ]] || exit 1
   fi
 
-  omarchy-agent-launcher omo
+  omarchy-agent-launcher omo || exit 1
+  omarchy-agent-instructions omo >/dev/null || true
   ;;
 *)
   echo "Usage: omarchy-install-omo-cli <--check|--now>" >&2
