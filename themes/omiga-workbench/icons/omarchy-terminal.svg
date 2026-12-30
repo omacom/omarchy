@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Terminal</title>
+  <path fill="#000022" stroke="#000022" stroke-width=".06" d="M1 0h16v1h-16zM0 1h1v15h-1zM17 1h1v15h-1zM2 2h1v1h-1zM15 2h1v1h-1zM1 16h16v1h-16z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M1 1h16v1h-16zM1 2h1v14h-1zM3 2h2v2h-2zM13 2h2v2h-2zM16 2h1v14h-1zM2 3h1v1h-1zM5 3h8v1h-8zM15 3h1v1h-1zM8 11h5v2h-5zM2 15h14v1h-14z"/>
+  <path fill="#ff8800" stroke="#ff8800" stroke-width=".06" d="M5 2h8v1h-8zM3 5h3v1h-3zM4 6h3v1h-3zM5 7h3v1h-3zM6 8h3v1h-3zM5 9h3v1h-3zM4 10h3v1h-3zM3 11h3v1h-3z"/>
+  <path fill="#0055aa" stroke="#0055aa" stroke-width=".06" d="M2 4h14v1h-14zM2 5h1v10h-1zM6 5h10v1h-10zM3 6h1v5h-1zM7 6h9v1h-9zM4 7h1v3h-1zM8 7h8v1h-8zM5 8h1v1h-1zM9 8h7v3h-7zM8 9h1v2h-1zM7 10h1v5h-1zM6 11h1v4h-1zM13 11h3v4h-3zM3 12h3v3h-3zM8 13h5v2h-5z"/>
+</svg>
