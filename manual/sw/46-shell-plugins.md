@@ -1,46 +1,48 @@
-# Plugin za Shell
+# Programu-jalizi za Shell
 
-Karibu kila kitu unachokiona kwenye desktop ya Omarchy ni plugin: upau wa juu na kila wijeti iliyo juu yake, paneli zinazoshuka kutoka juu yake, vifunikaji vya skrini nzima kama vile kichagua emoji na kidhibiti ubao wa kunakili, menyu yenyewe ya Omarchy, skrini ya kufunga, na huduma za chinichini zinazofuatilia betri yako na kuipatia skrini yako rangi yenye joto zaidi usiku. Zote zinaendeshwa ndani ya programu moja inayodumu kwa muda mrefu iitwayo `omarchy-shell`, iliyojengwa juu ya Quickshell.
+Karibu kila kitu unachokiona kwenye eneo-kazi la Omarchy ni programu-jalizi: upau wa juu na kila wijeti iliyo juu yake, paneli zinazoshuka kutoka kwake, viwekeleo vya skrini nzima kama kiteua emoji na kidhibiti cha ubao wa kunakili, menyu yenyewe ya Omarchy, skrini ya kufunga, na huduma za chinichini zinazochunga betri yako na kuipasha skrini yako joto usiku. Zote huendeshwa ndani ya programu moja inayoishi kwa muda mrefu inayoitwa `omarchy-shell`, iliyojengwa juu ya Quickshell.
 
-Hilo lina umuhimu kwako kwa sababu linamaanisha unaweza kuzima sehemu za desktop, kuzibadilisha na nyingine, kuongeza zile walizotengeneza watu wengine, au kuandika zako mwenyewe, bila kugusa hata mstari mmoja wa msimbo asilia wa Omarchy.
+Hilo ni muhimu kwako kwa sababu linamaanisha unaweza kuzima sehemu za eneo-kazi, kuzibadilisha na nyingine, kuongeza ambazo watu wengine wametengeneza, au kuandika zako mwenyewe, bila kugusa mstari hata mmoja wa msimbo wa asili wa Omarchy.
 
 Kuna aina mbili:
 
-- **Plugin zilizojengwa ndani** huja na Omarchy na huishi katika `$OMARCHY_PATH/shell/plugins/`. Id zake zote huanza na `omarchy.`, kama vile `omarchy.clock`, `omarchy.network`, na `omarchy.notifications`. Kiambishi awali hicho kimehifadhiwa, kwa hiyo plugin ya mtu mwingine yeyote haiwezi kukidai.
-- **Plugin za wahusika wengine** ni chochote unachoongeza mwenyewe, majaribio yako mwenyewe au kitu ulichokipata mtandaoni. Huishi katika `~/.config/omarchy/plugins/`, na hupata mtazamo wenye mipaka zaidi wa shell kuliko zilizojengwa ndani.
+- **Programu-jalizi zilizojengewa ndani** huja na Omarchy na huishi katika `$OMARCHY_PATH/shell/plugins/`. Vitambulisho vyake vyote huanza na `omarchy.`, kama `omarchy.clock`, `omarchy.network`, na `omarchy.notifications`. Kiambishi awali hicho kimehifadhiwa, kwa hiyo programu-jalizi ya mtu mwingine yeyote haiwezi kukidai.
+- **Programu-jalizi za wahusika wengine** ni chochote unachoongeza mwenyewe, majaribio yako mwenyewe au kitu ulichopata mtandaoni. Huishi katika `~/.config/omarchy/plugins/`, na hupata mwonekano finyu zaidi wa shell kuliko zile zilizojengewa ndani.
 
-## Kuona ulizonazo
+## Kuona ulivyonavyo
 
 ```
 omarchy plugin list
 ```
 
-Hiyo huchapisha kila plugin pamoja na id yake, ikiwa imewashwa, ikiwa imejengwa ndani au ni ya wahusika wengine, aina zake, na jina lake la kuonyesha. Ongeza `--json` ikiwa unaipa kitu kingine.
+Hiyo huchapisha kila programu-jalizi pamoja na kitambulisho chake, kama imewashwa, kama imejengewa ndani au ni ya wahusika wengine, aina zake, na jina lake la kuonyesha. Ongeza `--json` kama unailisha kwa kitu kingine.
 
 ## Kuziwasha na kuzizima
 
-Tumia _Mipangilio > Plugin_ katika menyu ya Omarchy (`Super + Space`), ambayo ina Washa, Zima, Ongeza, Klonia, na Ondoa, kila moja ikiwa na kichaguzi kinachotoa tu plugin zinazofaa kwa kitendo hicho. Au kutoka kwenye terminal:
+Tumia _Setup > Plugins_ katika menyu ya Omarchy (`Super + Space`), ambayo ina Enable, Disable, Add, Clone, na Remove, kila moja ikiwa na kiteua kinachotoa tu programu-jalizi zinazofaa kwa kitendo hicho. Au kutoka kwenye terminali:
 
 ```
 omarchy plugin enable omarchy.tailscale
 omarchy plugin disable omarchy.weather
 ```
 
-Upau wenyewe ni plugin isiyo na hali ya kuzimwa. Daima kuna upau mmoja tu hasa, kwa hiyo unaubadilisha kwa kuwasha mwingine. Mahali wijeti zinapokaa kwenye upau kumeelezwa katika [upau wa juu](09-the-top-bar.md).
+Upau wenyewe ni programu-jalizi isiyo na hali ya kuzimwa. Daima kuna upau mmoja tu hasa, kwa hiyo unaubadilisha kwa kuwasha mwingine. Mahali wijeti zinapokaa kwenye upau kimeelezwa katika [upau wa juu](09-the-top-bar.md).
 
-## Kuongeza plugin aliyotengeneza mtu mwingine
+Vidokezo vya uidhinishaji wa eneo-kazi vya Omarchy (Polkit) vinahitaji skrini ya kufunga ili kuthibitisha kuwa umefungua. Ukizima `omarchy.lock` bila mbadala unaofanya kazi, eneo-kazi litakataa maombi bila kuonyesha kidokezo, hata unapotumia eneo-kazi. Endesha `omarchy plugin enable omarchy.lock` na ujaribu tena kitendo hicho. Hii haibadilishi jinsi `sudo` inavyofanya kazi katika terminali.
 
-Anza katika [plugins.omarchy.org](https://plugins.omarchy.org), soko la plugin za shell za Omarchy. Plugin ya wahusika wengine ni repo ya git tu yenye `manifest.json` kwenye mzizi wake, kwa hiyo unaiongeza kwa URL yake, kutoka _Mipangilio > Plugin > Ongeza Plugin_ au terminal:
+## Kuongeza programu-jalizi ambayo mtu mwingine ametengeneza
+
+Anzia [plugins.omarchy.org](https://plugins.omarchy.org), soko la programu-jalizi za shell za Omarchy. Programu-jalizi ya wahusika wengine ni hazina tu ya git yenye `manifest.json` katika mzizi wake, kwa hiyo unaiongeza kwa URL yake, kutoka _Setup > Plugins > Add_ au terminali:
 
 ```
 omarchy plugin add https://github.com/acme/omarchy-weather.git --enable
 ```
 
-Kabla haijafanya chochote, inakuonyesha URL na kukuomba uthibitishe. Chukulia hilo kwa uzito: plugin ni msimbo usiowekewa mipaka ya usalama unaoendeshwa ndani ya desktop yako, ukiwa na kila kitu ambacho akaunti yako ya mtumiaji inaweza kukifikia. Omarchy huziweka huduma zake za uthibitishaji mbali na ufikiaji wa plugin ya wahusika wengine, lakini huo ndio ukuta pekee. Ongeza tu repo ulizo tayari kuziendesha, na uzisome kabla ya kuziwasha.
+Kabla haijafanya lolote, inakuonyesha URL na kukuomba uthibitishe. Chukulia hilo kwa uzito: programu-jalizi ni msimbo usiowekewa vizuizi unaoendeshwa ndani ya eneo-kazi lako, ukiwa na kila kitu ambacho akaunti yako ya mtumiaji inaweza kufikia. Omarchy huziweka huduma zake za uthibitishaji mbali na ufikio wa programu-jalizi ya wahusika wengine, lakini huo ndio ukuta pekee. Ongeza tu hazina ambazo uko tayari kuziendesha, na uzisome kabla ya kuziwasha.
 
-Kuongeza plugin hunakili faili tu. Inapakua repo, huangalia kuwa ni plugin halali, hukataa ikiwa plugin nyingine tayari inadai id hiyo hiyo, na kuihamishia kwenye `~/.config/omarchy/plugins/<id>/`. Kamwe haiendeshi chochote kutoka kwenye plugin, kamwe haitekelezi hoki ya usakinishaji, na kamwe haiombi sudo. Bila `--enable` inauliza ikiwa unataka iwashwe sasa, na unaweza kusema hapana na kwenda kusoma msimbo kwanza.
+Kuongeza programu-jalizi hunakili faili tu. Hupakua hazina, hukagua kuwa ni programu-jalizi halali, hukataa kama programu-jalizi nyingine tayari inadai kitambulisho hicho hicho, na kuihamisha hadi `~/.config/omarchy/plugins/<id>/`. Kamwe haiendeshi chochote kutoka kwenye programu-jalizi, kamwe haitekelezi kishikio cha usakinishaji, na kamwe haiombi sudo. Bila `--enable` huuliza kama unataka iwashwe sasa, na unaweza kusema hapana na kwenda kusoma msimbo kwanza.
 
-Ili kusema wijeti ya upau iende wapi, ipe uwekaji: `--section tray`, `--index 2`, au `--before`/`--after` wijeti nyingine. Hiyo huiwasha pale pale, bila kuuliza.
+Ili kusema wijeti ya upau inaenda wapi, ipe uwekaji: `--section tray`, `--index 2`, au `--before`/`--after` wijeti nyingine. Hiyo huiwasha pale pale, bila kuuliza.
 
 ### Kusasisha
 
@@ -49,7 +51,7 @@ omarchy plugin update acme.weather
 omarchy plugin update
 ```
 
-Ikiwa haina id husasisha kila plugin uliyoongeza kutoka git. Inakuonyesha tofauti kabla ya kuitumia, hukataa kusasisha ikiwa una mabadiliko ya ndani ambayo haiwezi kuyapita kwa fast-forward, na hurudisha nyuma ikiwa toleo jipya litashindwa uhakiki.
+Bila kitambulisho husasisha kila programu-jalizi uliyoongeza kutoka git. Hukuonyesha tofauti kabla ya kuitumia na hukataa masasisho ambayo yangefuta juu ya marekebisho ya ndani au faili zilizopuuzwa. Huthibitisha sasisho pamoja na marekebisho yoyote ya ndani yaliyobaki kabla ya kubadilisha nakala iliyosakinishwa. Uthibitishaji ukishindwa, toleo lililosakinishwa na marekebisho ya ndani hubaki kama yalivyokuwa.
 
 ### Kuondoa
 
@@ -57,36 +59,36 @@ Ikiwa haina id husasisha kila plugin uliyoongeza kutoka git. Inakuonyesha tofaut
 omarchy plugin remove acme.weather
 ```
 
-Kuondoa huzima plugin kwanza, kisha huifuta ikiwa ilitoka git (repo bado iko mtandaoni), au huiondoa kiungo ikiwa ni symlink. Folda ya plugin iliyotengenezwa kwa mkono isiyo na repo ya git huhamishiwa kwenye hifadhi rudufu yenye muhuri wa muda ndani ya saraka ya plugin badala ya kufutwa moja kwa moja.
+Kuondoa huzima programu-jalizi kwanza, kisha huifuta kama ilitoka git (hazina bado iko mtandaoni), au huondoa kiungo chake kama ni symlink. Folda ya programu-jalizi iliyotengenezwa kwa mikono isiyo na hazina ya git huhamishwa hadi kwenye nakala rudufu yenye muhuri wa muda ndani ya saraka ya programu-jalizi badala ya kufutwa kabisa.
 
-## Kuklonia iliyojengwa ndani ili kuibadilisha
+## Kunakili iliyojengewa ndani ili kuirekebisha
 
-Hii ndiyo sehemu ninayoipenda zaidi. Ikiwa unataka kubadilisha jinsi wijeti iliyojengwa ndani inavyofanya kazi, usihariri faili zilizo chini ya `$OMARCHY_PATH`. Hizo ni za kifurushi na sasisho lijalo litazibadilisha. Iklonie badala yake:
+Hii ndiyo sehemu ninayoipenda zaidi. Kama unataka kubadilisha jinsi wijeti iliyojengewa ndani inavyotenda, usihariri faili zilizo chini ya `$OMARCHY_PATH`. Hizo ni za kifurushi na sasisho lijalo litaandika juu yake. Inakili badala yake:
 
 ```
 omarchy plugin clone omarchy.clock
 ```
 
-Hiyo hunakili plugin nzima kwenye `~/.config/omarchy/plugins/dhh.clock` (jina lako la mtumiaji, si langu), huipa jina jipya "My Clock", huiwasha, na kuhamisha shell kutoka iliyojengwa ndani kwenda kwenye nakala yako, huku ikiweka nafasi na mipangilio ya wijeti ya upau iliyopo. Ongeza `--edit` ili kufungua saraka mpya katika `$EDITOR` yako mara moja, ambayo ndiyo menyu ya _Mipangilio > Plugin > Klonia Plugin_ inakufanyia.
+Hiyo hunakili programu-jalizi yote hadi `~/.config/omarchy/plugins/dhh.clock` (jina lako la mtumiaji, si langu), huibadilisha jina kuwa "My Clock", huiwasha, na kuhamisha shell kutoka kwa iliyojengewa ndani hadi kwa nakala yako, huku ikihifadhi nafasi na mipangilio ya wijeti ya upau iliyopo. Ongeza `--edit` ili kufungua saraka mpya katika `$EDITOR` yako mara moja, ambayo ndicho _Setup > Plugins > Clone_ ya menyu inakufanyia.
 
-Kiambishi awali cha jina la mtumiaji huifanya id ya kloni yako kuwa yako, kwa hiyo kuishiriki hakugongani na ya mtu mwingine yeyote. Chochote kilichorejelea `omarchy.clock` huelekezwa kwenye kloni yako, kwa hiyo hakuna kingine kinachohitaji kusasishwa. Na ukiichafua, `omarchy plugin remove dhh.clock` hurudisha iliyojengwa ndani.
+Kiambishi awali cha jina la mtumiaji hufanya kitambulisho cha nakala yako kibaki chako, kwa hiyo kuishiriki hakugongani na ya mtu mwingine yeyote. Chochote kilichokuwa kinarejelea `omarchy.clock` huelekezwa kwa nakala yako, kwa hiyo hakuna kingine kinachohitaji kusasishwa. Na kama utaiharibu kabisa, `omarchy plugin remove dhh.clock` huirudisha iliyojengewa ndani.
 
-Kuhifadhi faili popote chini ya `~/.config/omarchy/plugins/` huipakia plugin upya kiotomatiki, kwa hiyo unaweza kuacha kihariri wazi na kuangalia mabadiliko yako yakitua.
+Kuhifadhi faili popote chini ya `~/.config/omarchy/plugins/` huipakia upya programu-jalizi kiotomatiki, kwa hiyo unaweza kuacha kihariri wazi na kutazama mabadiliko yako yakitua.
 
 ## Kuandika yako mwenyewe
 
-Plugin ni saraka yenye `manifest.json` na QML fulani, lugha ambayo violesura vya Quickshell vimeandikwa kwayo. Manifest hutangaza `schemaVersion: 1`, `id`, `name`, `version`, `kinds` moja au zaidi, na kipengee cha `entryPoints` kinachoelekeza kwenye faili ya QML kwa kila aina:
+Programu-jalizi ni saraka yenye `manifest.json` na QML fulani, lugha ambayo violesura vya Quickshell vimeandikwa kwayo. Faili ya manifest hutangaza `schemaVersion: 1`, `id`, `name`, `version`, `kinds` moja au zaidi, na kipengee cha `entryPoints` kinachoelekeza kwenye faili ya QML kwa kila aina:
 
 | Aina | Ni nini |
 |------|------------|
-| `bar-widget` | Kipengele ambacho upau unaotumika unaweza kukiweka kwenye sehemu |
+| `bar-widget` | Kipengele ambacho upau unaotumika kinaweza kukiweka kwenye sehemu |
 | `panel` | Dirisha linaloelea linalodumu au linaloitwa |
-| `overlay` | Ufunikaji wa skrini nzima |
+| `overlay` | Kiwekeleo cha skrini nzima |
 | `menu` | Uso wa menyu unaoitwa |
-| `service` | Huduma moja inayofanya kazi chinichini bila UI |
-| `bar` | Upau kamili unaochukua nafasi ya ule uliojengwa ndani |
+| `service` | Kitu kimoja kisicho na kichwa kisicho na UI |
+| `bar` | Upau kamili unaochukua nafasi ya ule uliojengewa ndani |
 
-Plugin inaweza kutangaza aina kadhaa kwa mara moja: plugin ya media ni `service` na `bar-widget` kwa pamoja. Wijeti za upau hupata bloku ya ziada ya `barWidget` yenye jina la kuonyesha, kategoria, `defaultSection` ya hiari, na `allowMultiple`, ambayo husema ikiwa ina maana kuwa na zaidi ya moja kwenye upau. Wijeti nyingi huiweka kuwa `false`; spacer na viashiria huiweka kuwa `true`.
+Programu-jalizi inaweza kutangaza aina kadhaa kwa mara moja: programu-jalizi ya media ni `service` na `bar-widget` kwa pamoja. Wijeti za upau hupata kizuizi cha ziada cha `barWidget` chenye jina la kuonyesha, kategoria, `defaultSection` ya hiari, na `allowMultiple`, ambayo husema kama ina maana kuwa na zaidi ya moja kwenye upau. Wijeti nyingi huiweka kuwa `false`; vitenganishi na viashiria huiweka kuwa `true`.
 
 Kabla ya kuchapisha chochote, ikague:
 
@@ -94,22 +96,22 @@ Kabla ya kuchapisha chochote, ikague:
 omarchy plugin validate ./my-plugin
 ```
 
-Hiyo huendesha ukaguzi ule ule ambao shell hufanya wakati wa kupakia: toleo la schema, sehemu zinazohitajika, id ambayo haijahifadhiwa, pointi za kuingilia ambazo ni njia linganishi salama na zipo kweli, pointi ya kuingilia kwa kila aina uliyodai, na hakuna symlink popote ndani ya folda.
+Hiyo huendesha ukaguzi ule ule ambao shell huendesha wakati wa kupakia: toleo la schema, sehemu zinazohitajika, kitambulisho ambacho hakijahifadhiwa, pointi za kuingia ambazo ni njia salama za jamaa na zipo kweli, pointi ya kuingia kwa kila aina uliyoidai, na hakuna symlink popote ndani ya folda.
 
-Kwa uendelezaji wa plugin, angalia [marejeleo ya shell](https://github.com/omacom/omarchy/blob/quattro/docs/omarchy-shell.md) na [katalogi ya plugin za first-party](https://github.com/omacom/omarchy/blob/quattro/shell/plugins/README.md).
+Kwa uundaji wa programu-jalizi, angalia [rejea ya shell](https://github.com/omacom/omarchy/blob/quattro/docs/omarchy-shell.md) na [katalogi ya programu-jalizi za pihak ya kwanza](https://github.com/omacom/omarchy/blob/quattro/shell/plugins/README.md).
 
-### Plugin za wahusika wengine zinaweza na haziwezi kufanya nini
+### Kile programu-jalizi za wahusika wengine zinachoweza na zisichoweza kufanya
 
-- Plugin ya wahusika wengine hupata kiolesura kilichowekewa upeo kwa huduma na mzunguko wa maisha wake yenyewe, bila ufikiaji wa moja kwa moja kwa huduma za uthibitishaji. Plugin za kuona bado hushiriki mandhari ya QML ya shell, na msimbo wote wa plugin huendeshwa ukiwa na kila kitu ambacho akaunti yako ya mtumiaji inaweza kufikia.
-- Kloni ya iliyojengwa ndani huhifadhi tu miito ya usanidi na UI ambayo asilia yake iliihitaji.
-- Upau mbadala unaweza kuonyesha wijeti zilizosakinishwa, lakini wijeti ya wahusika wengine inayotegemea huduma yake yenyewe ya chinichini inaweza kuwa na utendaji uliopunguzwa hapo, kwa sababu upau hauruhusiwi kuomba huduma hai ya plugin nyingine. Rudi kwenye `omarchy.bar` iliyojengwa ndani ikiwa wijeti kama hiyo inahitaji huduma yake mshirika.
+- Programu-jalizi ya wahusika wengine hupata kiolesura kilichowekewa upeo kwa huduma yake yenyewe na mzunguko wake wa maisha, bila ufikiaji wa moja kwa moja wa huduma za uthibitishaji. Programu-jalizi za kuona bado hushiriki mandhari ya QML ya shell, na msimbo wote wa programu-jalizi huendeshwa ukiwa na kila kitu ambacho akaunti yako ya mtumiaji inaweza kufikia.
+- Nakala ya iliyojengewa ndani huhifadhi tu usanidi na simu za UI ambazo asili yake ilizihitaji.
+- Upau mbadala unaweza kuonyesha wijeti zilizosakinishwa, lakini wijeti ya wahusika wengine inayotegemea huduma yake yenyewe ya chinichini inaweza kuwa na utendaji uliopungua hapo, kwa sababu upau hauruhusiwi kuomba huduma hai ya programu-jalizi nyingine. Rudi kwenye `omarchy.bar` iliyojengewa ndani kama wijeti kama hiyo inahitaji huduma yake mwenza.
 
-### Hali ya kuwashwa huhifadhiwaje
+### Jinsi hali ya kuwashwa inavyohifadhiwa
 
-Hali ya kuwashwa huishi katika `~/.config/omarchy/shell.json`. Plugin ya wahusika wengine huwashwa hasa wakati id yake inapoonekana mahali fulani katika faili hiyo: kama kipengee cha mpangilio wa upau, kama kipengee katika `plugins[]`, au kama `bar.id`. Plugin zilizojengwa ndani ambazo si wijeti za upau ni kinyume chake: zimewashwa kwa chaguo-msingi na huzimwa tu kwa kuorodheshwa katika `disabledPlugins[]`.
+Hali ya kuwashwa huishi katika `~/.config/omarchy/shell.json`. Programu-jalizi ya wahusika wengine imewashwa hasa wakati kitambulisho chake kinapoonekana mahali fulani katika faili hiyo: kama kiingilio cha mpangilio wa upau, kama kiingilio katika `plugins[]`, au kama `bar.id`. Programu-jalizi zilizojengewa ndani ambazo si wijeti za upau ni kinyume chake: zimewashwa kwa chaguo-msingi na huzimwa tu kwa kuorodheshwa katika `disabledPlugins[]`.
 
 ## Kushiriki yako na dunia
 
-Ukishatengeneza kitu unachokipenda, kiweke katika repo ya git ya umma. Hiyo ndiyo njia nzima ya usambazaji: mtu yeyote anaweza kisha kuendesha `omarchy plugin add` dhidi ya URL yako na kuifanya iendeshe ndani ya sekunde.
+Mara tu umetengeneza kitu unachokipenda, kiweke katika hazina ya git ya umma. Hiyo ndiyo njia yote ya usambazaji: mtu yeyote anaweza basi kuendesha `omarchy plugin add` dhidi ya URL yako na kuifanya iendeshwe kwa sekunde chache.
 
-Ili kuwasaidia watu kuipata kweli, iorodheshe katika [plugins.omarchy.org](https://plugins.omarchy.org). Pia ni mahali pa kwanza pa kuangalia unaposhangaa ikiwa mtu tayari amejenga wijeti unayokaribia kuandika. Ivinjari kabla ya kuanza!
+Ili kuwasaidia watu kuipata kweli, iorodheshe katika [plugins.omarchy.org](https://plugins.omarchy.org). Pia ni mahali pa kwanza pa kuangalia unaposhangaa kama mtu tayari ametengeneza wijeti ambayo unakaribia kuandika. Ivinjari kabla ya kuanza!

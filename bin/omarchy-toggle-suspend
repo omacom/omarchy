@@ -13,14 +13,14 @@ if (( $# > 0 )); then
 fi
 
 if omarchy-sleep-disabled; then
-  omarchy-notification-send -g 󰒲 "$(omarchy-i18n suspend.turnedOffOnMachine)"
+  omarchy-notification-send -u low -g 󰒲 "$(omarchy-i18n suspend.turnedOffOnMachine)"
   exit 0
 fi
 
 omarchy-toggle suspend-off
 
 if omarchy-toggle-enabled suspend-off; then
-  omarchy-notification-send -g 󰒲 "$(omarchy-i18n suspend.removedFromMenu)"
+  omarchy-notification-send -u low -g 󰒲 "$(omarchy-i18n suspend.removedFromMenu)"
 else
-  omarchy-notification-send -g 󰒲 "$(omarchy-i18n suspend.availableInMenu)"
+  omarchy-notification-send -u low -g 󰒲 "$(omarchy-i18n suspend.availableInMenu)"
 fi

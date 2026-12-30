@@ -23,8 +23,6 @@ resume() {
   local status=$1
   local mode
 
-  printf '\n\e[1;33m  Suspended by Ctrl+Z.\e[0m Press \e[1mEnter\e[0m to bring it back.\n'
-
   # An agent stopped without its own suspend handling (kill -STOP) leaves the
   # terminal raw, where Enter never ends the read. Read in sane mode, then hand
   # the agent back exactly the mode it left.
@@ -35,6 +33,10 @@ resume() {
   # would kill the guard and hang up the stopped agent with it. Ignore it until
   # the agent is back; the agent itself already runs and keeps its own handling.
   trap '' INT
+
+  # Show the prompt only after sane mode and INT ignore are active, so a key
+  # pressed as soon as the message appears cannot hit raw mode or kill the guard.
+  printf '\n\e[1;33m  Suspended by Ctrl+Z.\e[0m Press \e[1mEnter\e[0m to bring it back.\n'
 
   if read -r; then
     trap - INT
