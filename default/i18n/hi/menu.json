@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "डिक्टेशन",
-    "title": "डिफ़ॉल्ट डिक्टेशन"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "टर्मिनल",
     "title": "डिफ़ॉल्ट टर्मिनल"
@@ -1020,9 +1010,6 @@
   },
   "update.kernel": {
     "label": "कर्नेल"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
   },
   "remove.dictation.hex": {
     "label": "Hex"
@@ -1718,9 +1705,6 @@
   },
   "appearance.sounds.startup.off": {
     "label": "बंद"
-  },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
   },
   "remove.dictation.dictate": {
     "label": "Omarchy"
