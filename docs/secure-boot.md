@@ -35,7 +35,7 @@ When `secure_boot=enabled` is set in `/var/lib/omarchy/boot/state`, `omarchy-boo
 | `$BOOT/loader/entries/omarchy-<ns>-<image>-previous.conf` | Previous verified signed image (`Omarchy (previous)`) when a distinct retained image exists | Preserved across kernel updates for rollback |
 | `$BOOT/loader/entries/omarchy-<ns>-<image>-snapshot-N.conf` | Read-only snapshot entries (`noresume` appended) | Generated from pinned signed images |
 
-Every Type 1 entry generated under `secure_boot=enabled` carries these kernel command-line switches automatically (defined as `SECURE_BOOT_SWITCHES` in `bin/omarchy-boot-sync`):
+Every Type 1 entry generated under `secure_boot=enabled` carries these kernel command-line switches automatically (defined as `SecureBootSwitches` in `cmd/omarchy-boot/boot/cmdline.go`):
 
 - `lockdown=integrity` — enforces Linux kernel integrity lockdown.
 - `iommu.passthrough=0` — selects translated DMA as the default IOMMU domain mode instead of passthrough.
@@ -64,7 +64,7 @@ Under `lockdown=integrity`, the kernel blocks unsigned modules, direct kernel me
 
 ## Posture verification (`omarchy boot secure status`)
 
-`sudo omarchy boot secure status` runs 14 local checks from UEFI NVRAM through the running kernel and ESP and XBOOTLDR boot files, exiting non-zero if any check fails. `omarchy-boot-sync verify` additionally enforces byte-for-byte initramfs equality and all `SECURE_BOOT_SWITCHES` (including `intel_iommu=on` on `x86_64`) when invoked (such as during `omarchy boot secure enable` and `omarchy-update-boot`).
+`sudo omarchy boot secure status` runs 14 local checks from UEFI NVRAM through the running kernel and ESP and XBOOTLDR boot files, exiting non-zero if any check fails. `omarchy-boot-sync verify` additionally enforces byte-for-byte initramfs equality and all `SecureBootSwitches` (including `intel_iommu=on` on `x86_64`) when invoked (such as during `omarchy boot secure enable` and `omarchy-update-boot`).
 
 | # | Check | What it verifies |
 |---|---|---|
