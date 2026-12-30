@@ -980,7 +980,7 @@ Item {
 
   Process {
     id: refocusProcess
-    command: ["bash", "-c", "omarchy-hyprland-window-refocus"]
+    command: ["omarchy-hyprland-window-refocus"]
   }
 
   Process {

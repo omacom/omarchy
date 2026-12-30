@@ -82,7 +82,6 @@ PanelWindow {
   property bool yielding: false
   onYieldingChanged: {
     if (yielding || !open) return
-    focusPrimed = false
     beginFocusPrime()
     if (focusTarget) Qt.callLater(function() {
       if (root.open && !root.yielding && root.focusTarget) root.focusTarget.forceActiveFocus()
@@ -130,7 +129,12 @@ PanelWindow {
     else root.open = false
   }
 
+  // Hyprland only restores focus under the pointer, which may be on another screen.
+  readonly property bool sessionLocked: !!bar?.sessionLocked
+  onSessionLockedChanged: if (!sessionLocked && open && !yielding) Qt.callLater(beginFocusPrime)
+
   function beginFocusPrime() {
+    focusPrimed = false
     if (open && backingWindowVisible) focusPrimeTimer.restart()
   }
 
@@ -304,7 +308,6 @@ PanelWindow {
     if (open) {
       heightSettle.restart()
       if (content) contentRequested = true
-      focusPrimed = false
       beginFocusPrime()
       if (focusTarget) Qt.callLater(function() {
         if (root.open && root.focusTarget) root.focusTarget.forceActiveFocus()

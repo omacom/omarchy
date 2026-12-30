@@ -129,6 +129,7 @@ cat >"$refocus_bin/hyprctl" <<'SH'
 looks=$(cat "$TEST_TMP/looks")
 if [[ $1 == "-j" ]]; then
   echo $(( looks + 1 )) >"$TEST_TMP/looks"
+  (( looks == 0 )) && exit 1  # The first probe cannot reach the compositor.
   (( looks >= 2 )) && printf '%s\n' "$UNLOCKED_MONITORS" || printf '%s\n' "$LOCKED_MONITORS"
 elif (( looks >= 3 )); then
   lua - "$2" <<'LUA'

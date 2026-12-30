@@ -4,8 +4,10 @@
 # omarchy:hidden=true
 
 # Hyprland won't focus a window until it has let go of the lock.
-for _ in {1..40}; do
-  omarchy-hyprland-session-locked || break
+for attempt in {1..40}; do
+  omarchy-hyprland-session-locked
+  (( $? == 1 )) && break
+  (( attempt == 40 )) && exit 0
   sleep 0.05
 done
 
