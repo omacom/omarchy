@@ -469,6 +469,7 @@ Item {
 
     BorderSurface {
       id: card
+      shadowSection: "polkit"
       width: root.cardWidth
       height: root.cardHeight
       radius: root.cornerRadius
@@ -476,6 +477,7 @@ Item {
       anchors.horizontalCenterOffset: root.shakeOffset
       color: root.background
       borderSpec: root.borderSpec
+      texture: Border.texture("polkit")
       padding: root.contentMargin
 
       MouseArea { anchors.fill: parent; onClicked: root.refocus() }
@@ -610,7 +612,7 @@ Item {
       }
     }
 
-    Rectangle {
+    CornerRectangle {
       // Waits for the agent with the mark when its line names it, unless a
       // label is already known.
       visible: !root.requesterPending || PolkitModel.singleLine(root.currentLabel) !== ""
@@ -671,7 +673,7 @@ Item {
       }
     }
 
-    Rectangle {
+    CornerRectangle {
       id: cancelPill
       property real shown: root.cancelRevealed ? 1 : 0
       Behavior on shown {

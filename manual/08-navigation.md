@@ -118,7 +118,7 @@ The apps button's menu, _Appearance_ in the Omarchy menu, and commands in a term
 
 Unless you set a background, the icons stand bare on an empty workspace, and on a glassy shelf that blurs whatever is behind them once the workspace has a window.
 
-To turn the dock off, use _Appearance > Dock > Visibility > Disable_ or `omarchy dock visibility off`.
+To turn the dock off, use _Appearance > Dock > Visibility > Disable_ or `omarchy dock visibility off`. It then only comes out while a window is minimized, so you can get that window back, unless the bar has a [window list or menu bar](09-the-top-bar.md#a-taskbar-or-a-menu-bar).
 
 ### Desktop icons
 

@@ -297,7 +297,10 @@ def scan_candidates(root):
         rel = path.relative_to(root).as_posix()
         if rel in allowed_files:
             continue
-        for lineno, line in enumerate(path.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+        source = path.read_bytes()
+        if source.startswith(b"\x7fELF"):  # Dev links build Go cores into bin/.
+            continue
+        for lineno, line in enumerate(source.decode("utf-8", errors="ignore").splitlines(), 1):
             if "omarchy-i18n" in line or line.lstrip().startswith("#"):
                 continue
             for match in BIN_NOTIFY.finditer(line):
