@@ -10,5 +10,10 @@ case "$current" in
   *) current="" ;;
 esac
 if [[ -n $current ]]; then
-  gsettings set org.gnome.desktop.interface cursor-theme "capitaine-cursors" 2>/dev/null || true
+  if [[ -f "$HOME/.config/omarchy/current/theme/light.mode" ]]; then
+    cursor_theme="capitaine-cursors"
+  else
+    cursor_theme="capitaine-cursors-light"
+  fi
+  gsettings set org.gnome.desktop.interface cursor-theme "$cursor_theme" 2>/dev/null || true
 fi
