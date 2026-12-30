@@ -220,12 +220,18 @@ mapfile -d '' -t launch_args <"$launch_log"
   fail "agent launcher opens the China Moonshot wallet on its model: ${launch_args[*]}"
 pass "agent launcher keeps the second-region Moonshot wallet"
 
+# A recent entry in OpenCode's model.json overrides what the usage record
+# has spent most on. Leave the usage record on the international wallet and
+# point the recent entry at the China wallet: if the launcher stops reading
+# model.json it opens the international wallet, so this assertion only passes
+# when the recent entry actually takes priority.
+echo '{"modelUsage":{"kimi-k2.5":{"inputTokens":5}}}' >"$test_tmp/provider-state/omarchy/agents/usage/moonshot.json"
 echo '{"recent":[{"providerID":"moonshotai-cn","modelID":"kimi-k2.5"}]}' >"$test_tmp/provider-state/opencode/model.json"
 : >"$launch_log"
 PATH="$provider_bin:$PATH" XDG_STATE_HOME="$test_tmp/provider-state" omarchy-agent --provider moonshot
 mapfile -d '' -t launch_args <"$launch_log"
 [[ ${launch_args[*]} == *'OPENCODE_CONFIG_CONTENT={"model":"moonshotai-cn/kimi-k2.5"}'*"opencode --auto --standalone" ]] ||
-  fail "agent launcher respects the recently used China Moonshot provider: ${launch_args[*]}"
+  fail "agent launcher prefers the recently used China Moonshot provider over usage: ${launch_args[*]}"
 pass "agent launcher keeps the recently used Moonshot region/model"
 
 echo '{"recent":[{"providerID":"openrouter","modelID":"other"},{"providerID":"fireworks-ai","modelID":"accounts/fireworks/models/kimi-k3"}]}' \
