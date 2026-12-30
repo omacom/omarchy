@@ -711,24 +711,10 @@ if (( worst > screens - 1 )); then
 fi
 pass "each widget registers its IPC handler once per screen"
 
-# The power panel used to close itself synchronously inside its own
-# opened-change handler (no battery: open, then close at once), which
-# QML reports as a binding loop for Panel.opened. Opening every panel
-# above must not bring it back.
-if grep -q 'Binding loop detected for property "opened"' "$SCRATCH_LOG"; then
-  grep "Binding loop" "$SCRATCH_LOG" | sed 's/^/  /' | head -5 >&2
-  fail_with_log "panel opens have no binding loop for opened"
-fi
-pass "panel opens have no binding loop for opened"
-
-# The platform FileViews (audio hints, display cutouts) must load without a
-# binding loop: a binding that reads text() and the flag its own load
-# handlers write loops on every shell start.
-if grep -q 'Binding loop detected for property "hints"\|Binding loop detected for property "displayCutouts"' "$SCRATCH_LOG"; then
-  grep "Binding loop" "$SCRATCH_LOG" | sed 's/^/  /' | head -5 >&2
-  fail_with_log "shell start has no platform FileView binding loops"
-fi
-pass "shell start has no platform FileView binding loops"
+# Startup, platform FileViews, and opening every default panel must run without
+# QML binding loops, ReferenceErrors, or TypeErrors.
+assert_no_qml_runtime_errors "$SCRATCH_LOG" "scratch shell runs without QML runtime errors"
+pass "scratch shell runs without QML runtime errors"
 
 HOME="$SCRATCH_HOME" OMARCHY_PATH="$SCRATCH_ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-plugin-disable" omarchy.audio
 

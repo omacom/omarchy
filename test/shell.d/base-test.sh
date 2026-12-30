@@ -195,6 +195,23 @@ qml_fixture_scratch() {
   trap qml_fixture_cleanup EXIT
 }
 
+# Fails when a Quickshell log records a QML binding loop, ReferenceError, or
+# TypeError. Callers emit their own pass() so run_qml_fixture stays one TAP line.
+assert_no_qml_runtime_errors() {
+  local log="$1"
+  local description="$2"
+  local matches=""
+  local rc=0
+
+  [[ -f $log ]] || fail "$description" "missing QML log: $log"
+  matches=$(grep -nE -m 20 'Binding loop detected|ReferenceError:|TypeError:' "$log") || rc=$?
+  if (( rc == 0 )); then
+    fail "$description" "$matches"
+  elif (( rc != 1 )); then
+    fail "$description" "grep exited $rc while reading $log"
+  fi
+}
+
 # Runs test/shell.d/fixtures/<fixture>/*.qml as a Quickshell config, with each
 # further argument (Ui, Commons, services) linked in from $ROOT/shell, and
 # passes when the fixture writes {"ok": true} to $OMARCHY_QML_TEST_RESULT.
@@ -256,6 +273,7 @@ run_qml_fixture() {
     fail "$description"
   fi
 
+  assert_no_qml_runtime_errors "$QML_FIXTURE_LOG" "$description"
   pass "$description"
 }
 

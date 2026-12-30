@@ -1,82 +1,128 @@
 #!/bin/bash
-source "$(dirname "$0")/base-test.sh"
 
-run_node_test <<'JS'
-const fs = require('fs')
-const vm = require('vm')
-const style = fs.readFileSync(path.join(root, 'shell/Commons/Style.qml'), 'utf8')
-const context = { cornerRadius: 0, cornerRoundingPower: 2, gapsOut: 0, hyprlandReduceMotion: false }
-context.root = context
-vm.createContext(context)
-for (const name of ['applyRoundingOption', 'applyRoundingPowerOption', 'applyGapsOutOption', 'applyBatchOptionsJson']) {
-  const fn = style.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`))
-  if (!fn) fail(`Style.qml provides ${name}`)
-  vm.runInContext(fn[0], context)
-}
-for (const power of [1, 1.5, 2, 4, 10]) {
-  context.applyRoundingPowerOption({ float: power })
-  assertEqual(context.cornerRoundingPower, power, `Style accepts rounding power ${power}`)
-}
-for (const [power, expected] of [[0, 1], [0.5, 1], [11, 10]]) {
-  context.applyRoundingPowerOption({ float: power })
-  assertEqual(context.cornerRoundingPower, expected, `Style clamps out-of-range power ${power}`)
-}
-for (const json of [null, {}, { float: null }, { float: '1' }, { int: 1 }]) {
-  context.applyRoundingPowerOption(json)
-  assertEqual(context.cornerRoundingPower, 10, `Style preserves previous power for ${JSON.stringify(json)}`)
-}
-context.applyBatchOptionsJson(
-  JSON.stringify({ option: 'decoration:rounding', int: 8 }) + '\n\n' +
-  JSON.stringify({ option: 'decoration:rounding_power', float: 3.5 }) + '\n\n' +
-  JSON.stringify({ option: 'animations:enabled', bool: false })
-)
-assertEqual(context.cornerRadius, 8, 'batch refresh applies rounding')
-assertEqual(context.cornerRoundingPower, 3.5, 'batch refresh applies rounding_power')
-assertEqual(context.hyprlandReduceMotion, true, 'batch refresh applies animations:enabled')
+set -euo pipefail
 
-const geometry = {}
-vm.runInNewContext(
-  fs.readFileSync(path.join(root, 'shell/Commons/BorderGeometry.js'), 'utf8').replace(/^\.pragma library\n/, ''),
-  geometry
-)
-assertEqual(geometry.surfacePath(100, 50, 10, 1),
-  'M 10 0 L 90 0 L 100 10 L 100 40 L 90 50 L 10 50 L 0 40 L 0 10 L 10 0 Z',
-  'power one produces exact chamfers')
-for (const power of [1, 3]) {
-  const inner = geometry.surfacePath(100, 50, 10, power, 2)
-  assert(geometry.borderPaths(100, 50, 10, { top: 2, right: 2, bottom: 2, left: 2 }, power)[0]
-    .startsWith(geometry.surfacePath(100, 50, 10, power)), `power ${power} fill meets the border's outer edge`)
-  assert(inner.startsWith('M ') && !inner.includes('NaN') && inner !== geometry.surfacePath(100, 50, 10, power),
-    `power ${power} fill can stop at a translucent border's inner edge`)
+# shellcheck source=test/shell.d/base-test.sh
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+
+# /usr/bin/qmltestrunner is the Qt 5 binary, which exits 0 having run nothing.
+qml_test_runner=""
+for candidate in /usr/lib/qt6/bin/qmltestrunner /usr/lib/qt6/qmltestrunner; do
+  if [[ -x $candidate ]]; then
+    qml_test_runner=$candidate
+    break
+  fi
+done
+
+if [[ -z $qml_test_runner ]]; then
+  skip "Qt6 qmltestrunner not found; skipping rounding power QML tests"
+  exit 0
+fi
+
+fixture=$(mktemp -d)
+trap 'rm -rf "$fixture"' EXIT
+mkdir -p "$fixture/qs/Commons" "$fixture/Quickshell/Hyprland" "$fixture/Quickshell/Io" "$fixture/home"
+
+ln -s "$ROOT/shell/Commons/Style.qml" "$fixture/qs/Commons/Style.qml"
+ln -s "$ROOT/shell/Commons/Util.qml" "$fixture/qs/Commons/Util.qml"
+ln -s "$ROOT/shell/Commons/BorderGeometry.js" "$fixture/qs/Commons/BorderGeometry.js"
+
+cat >"$fixture/qs/Commons/Color.qml" <<'QML'
+pragma Singleton
+import QtQuick
+
+QtObject {
+  property color foreground: "#eeeeee"
+  property color background: "#222222"
+  property color accent: "#88bbff"
+  property color urgent: "#ff5555"
 }
-// 100x24 leaves no room for the chamfer correction. The last border covers everything.
-for (const [width, height, radius, power, inset] of [[100, 50, 10, 1, 2], [100, 50, 10, 3, 2], [100, 24, 11, 1, 3]]) {
-  const corner = geometry.surfacePath(width, height, radius, power, inset).split(' ').slice(1, 3).join(' ')
-  const hole = geometry.borderPaths(width, height, radius, { top: inset, right: inset, bottom: inset, left: inset }, power)[0].split('Z M ')[1]
-  assert(hole.includes(corner), `power ${power} fill meets the hole in a ${inset}px border on ${width}x${height}`)
+QML
+
+cat >"$fixture/qs/Commons/qmldir" <<'QMLDIR'
+module qs.Commons
+singleton Color 1.0 Color.qml
+singleton Style 1.0 Style.qml
+singleton Util 1.0 Util.qml
+QMLDIR
+
+cat >"$fixture/Quickshell/qmldir" <<'QMLDIR'
+module Quickshell
+singleton Quickshell 1.0 Quickshell.qml
+QMLDIR
+
+cat >"$fixture/Quickshell/Quickshell.qml" <<'QML'
+pragma Singleton
+import QtQuick
+
+QtObject {
+  function env(name) { return "" }
+  function execDetached(cmd) {}
 }
-for (const [value, rings, why] of [
-  ['bevel(#fff #000)', [{ light: '#fff', dark: '#000' }], 'two colors make one ring'],
-  ['bevel(#fff #ddd #888 #000)', [{ light: '#fff', dark: '#000' }, { light: '#ddd', dark: '#888' }], 'four colors make an outer and an inner ring'],
-  ['bevel(#fff #888 #000)', [], 'three colors are not a bevel'],
-  ['#fff #000 45deg', [], 'a gradient is not a bevel']
-]) assertEqual(JSON.stringify(geometry.bevelRings(geometry.bevelColors(value))), JSON.stringify(rings), why)
-for (const [value, size] of [['stripes(#ffffff #eeeeee)', 1], ['stripes(#ffffff #eeeeee 2)', 2], ['stripes(#ffffff red 2)', undefined], ['stripes(#ffffff #eeeeee 0)', undefined]]) {
-  assertEqual(geometry.stripes(value)?.size, size, `${value} is ${size ? size + 'px lines' : 'refused'}`)
+QML
+
+cat >"$fixture/Quickshell/Hyprland/qmldir" <<'QMLDIR'
+module Quickshell.Hyprland
+singleton Hyprland 1.0 Hyprland.qml
+QMLDIR
+
+cat >"$fixture/Quickshell/Hyprland/Hyprland.qml" <<'QML'
+pragma Singleton
+import QtQuick
+
+QtObject {
+  signal rawEvent(var event)
 }
-assertEqual(geometry.surfacePath(20, 20, 4, 1, 10), '', 'a border that covers the surface leaves no fill')
-assertEqual(geometry.surfacePath(100, 50, 10), geometry.surfacePath(100, 50, 10, 2),
-  'default power retains circular arc geometry')
-for (const [radius, power, expected] of [[10, 1, 5], [10, 2, 10], [6, 3, 9], [10, 4, 20]]) {
-  assertEqual(geometry.effectiveRadius(radius, power), expected, `power ${power} matches Hyprland's effective radius`)
+QML
+
+cat >"$fixture/Quickshell/Io/qmldir" <<'QMLDIR'
+module Quickshell.Io
+Process 1.0 Process.qml
+StdioCollector 1.0 StdioCollector.qml
+FileView 1.0 FileView.qml
+QMLDIR
+
+cat >"$fixture/Quickshell/Io/Process.qml" <<'QML'
+import QtQuick
+
+QtObject {
+  property var command: []
+  property var stdout: null
+  property bool running: false
+  signal exited(int exitCode, int exitStatus)
 }
-assertEqual(geometry.effectiveRadius(10, 0.5), 5, 'out-of-range power clamps to the compositor minimum')
-for (const power of [1.5, 3, 4, 10]) {
-  const boundary = geometry.borderBoundary(0, 0, 100, 50,
-    { tlrx: 10, tlry: 10, trrx: 10, trry: 10, brrx: 10, brry: 10, blrx: 10, blry: 10 }, power)
-  const points = geometry.cornerPoints(boundary, 0)
-  assert(points.every(p => Math.abs(Math.pow((p.x - 90) / 10, power) + Math.pow((10 - p.y) / 10, power) - 1) < 1e-8),
-    `power ${power} samples match Hyprland's superellipse equation`)
-  assert(points.length < 100, `power ${power} has bounded practical geometry size`)
+QML
+
+cat >"$fixture/Quickshell/Io/StdioCollector.qml" <<'QML'
+import QtQuick
+
+QtObject {
+  property bool waitForEnd: false
+  property string text: ""
+  signal streamFinished()
 }
-JS
+QML
+
+cat >"$fixture/Quickshell/Io/FileView.qml" <<'QML'
+import QtQuick
+
+QtObject {
+  property string path: ""
+  property bool watchChanges: false
+  property bool preload: false
+  property bool printErrors: false
+  signal fileChanged()
+  function reload() {}
+}
+QML
+
+cp "$SHELL_TEST_DIR/rounding-power/tst_rounding_power.qml" "$fixture/"
+
+output=$(HOME="$fixture/home" XDG_CONFIG_HOME="$fixture/home/.config" XDG_STATE_HOME="$fixture/home/.local/state" \
+  QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME="" QT_QUICK_BACKEND=software QT_QUICK_CONTROLS_STYLE=Basic \
+  "$qml_test_runner" -import "$fixture" -input "$fixture" -o -,txt 2>&1) ||
+  fail "Style rounding power and BorderGeometry pass under Qt6 qmltestrunner" "$output"
+! grep -qE "ReferenceError|TypeError|Binding loop" <<<"$output" ||
+  fail "rounding power QML tests run without QML runtime errors" "$output"
+printf '%s\n' "$output" | sed -n '/^Totals:/p'
+pass "Style rounding power and BorderGeometry pass under Qt6 qmltestrunner"
