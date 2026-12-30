@@ -319,15 +319,6 @@ func dshSessionLogs(root string) ([]string, bool) {
 }
 
 func dshLogLines(path string) ([][]byte, bool) {
-	info, statErr := os.Stat(path)
-	if statErr != nil {
-		return nil, false
-	}
-	// Bound both on-disk forms before decompression or splitting into lines.
-	if info.Size() > dshMaxLogBytes {
-		Warn("a DeepSeek Harness session log exceeds 64 MiB and was not scanned")
-		return nil, false
-	}
 	var data []byte
 	var err error
 	if strings.HasSuffix(path, ".zstd") {
@@ -457,6 +448,12 @@ func loadDSHSnapshot() *dshSnapshot {
 			continue
 		}
 		size, mtimeNs := info.Size(), info.ModTime().UnixNano()
+		// Older indexes can contain logs that now exceed the input limit.
+		if size > dshMaxLogBytes {
+			Warn("a DeepSeek Harness session log exceeds 64 MiB and was not scanned")
+			snap.complete = false
+			continue
+		}
 		var dev, ino uint64
 		if st, ok := info.Sys().(*syscall.Stat_t); ok {
 			dev, ino = uint64(st.Dev), uint64(st.Ino)

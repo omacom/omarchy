@@ -1,6 +1,7 @@
 package usage
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"math"
 	"net/http"
@@ -472,23 +473,6 @@ func TestTimezonesProtoOverflowKimiGrokbotUTF8SyntheticHermesLazyCreds(t *testin
 		}
 	}
 
-	// Oversized on-disk jsonl and zstd logs are an incomplete scan.
-	for _, name := range []string{"oversized.jsonl", "oversized.jsonl.zstd"} {
-		path := filepath.Join(t.TempDir(), name)
-		f, err := os.Create(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := f.Truncate(dshMaxLogBytes + 1); err != nil {
-			t.Fatal(err)
-		}
-		f.Close()
-		lines, ok := dshLogLines(path)
-		if ok || len(lines) != 0 {
-			t.Fatalf("oversized %s: lines=%d ok=%v", name, len(lines), ok)
-		}
-	}
-
 	// 10. Hermes partial-failure rollback (missing messages table must not leak sessions rows)
 	testSQLiteBin = prevBin
 	if findSystemTool("/usr/bin/sqlite3", "sqlite3") != "" {
@@ -807,6 +791,52 @@ func TestClaudeDanglingSymlinkAndDeltaJournal(t *testing.T) {
 	}
 	if fileExists(claudeDeltaPath(idxPath)) {
 		t.Fatal("expected delta journal to be removed after compaction")
+	}
+}
+
+func TestDSHOversizedLogs(t *testing.T) {
+	for _, name := range []string{"session.jsonl", "session.jsonl.zstd"} {
+		t.Run(name, func(t *testing.T) {
+			home := setupIsolatedHome(t)
+			t.Setenv("DSH_HOME", home)
+			root := filepath.Join(home, "sessions")
+			if err := os.Mkdir(root, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(root, name)
+			const size = dshMaxLogBytes + 1
+			var header []byte
+			if strings.HasSuffix(name, ".zstd") {
+				// A valid skippable frame inflates to nothing, so only the input limit rejects it.
+				header = binary.LittleEndian.AppendUint32(nil, 0x184d2a50)
+				header = binary.LittleEndian.AppendUint32(header, size-8)
+			}
+			if err := os.WriteFile(path, header, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Truncate(path, size); err != nil {
+				t.Fatal(err)
+			}
+			if snap := loadDSHSnapshot(); snap.complete || len(snap.slots) != 0 {
+				t.Fatal("oversized log scanned or marked complete")
+			}
+
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			st := info.Sys().(*syscall.Stat_t)
+			idx := diskIndexPath("dsh-index", resolvePath(root))
+			saveDiskIndex(idx, dshIndexVersion, currentZoneKey(), map[string]dshIndexEntry{
+				path: {Size: size, MtimeNs: info.ModTime().UnixNano(), Dev: uint64(st.Dev), Ino: uint64(st.Ino)},
+			})
+			if _, ok := loadDiskIndex[dshIndexEntry](idx, dshIndexVersion, currentZoneKey())[path]; !ok {
+				t.Fatal("failed to seed the old index")
+			}
+			if loadDSHSnapshot().complete {
+				t.Fatal("oversized log reused from an older index")
+			}
+		})
 	}
 }
 
