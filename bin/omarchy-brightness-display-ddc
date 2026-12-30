@@ -14,7 +14,7 @@ cache_name="${monitor//[^[:alnum:]_.-]/_}"
 cache_file="$cache_dir/$cache_name.bus"
 unavailable_cache_seconds=60
 range_cache_seconds=10
-i2c_dev_dir=/dev
+i2c_dev_dir=${OMARCHY_I2C_DEV_DIR:-/dev}
 
 cache_unavailable() {
   local reason="${1:-temporary}"

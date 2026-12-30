@@ -376,17 +376,20 @@ brightness=$(DDC_CONNECTOR=DP-1 run_ddc DP-1)
 pass "DDC brightness recovers immediately when I2C access returns"
 
 # A device node that exists but is not writable by the desktop user (EACCES,
-# the upstream udev gap) is refused the same way.
-rm -f "$i2c_dev_dir/i2c-7"
-: >"$i2c_dev_dir/i2c-9"
-chmod 444 "$i2c_dev_dir/i2c-9"
-detect_count=$(grep -c ' detect --brief' "$call_log" || true)
-if run_ddc DP-3 >/dev/null 2>&1; then
-  fail "DDC brightness is refused an unwritable I2C device"
+# the upstream udev gap) is refused the same way. Root can still write to a
+# 0444 node, so this case only applies to non-root users.
+if (( EUID != 0 )); then
+  rm -f "$i2c_dev_dir/i2c-7"
+  : >"$i2c_dev_dir/i2c-9"
+  chmod 444 "$i2c_dev_dir/i2c-9"
+  detect_count=$(grep -c ' detect --brief' "$call_log" || true)
+  if run_ddc DP-3 >/dev/null 2>&1; then
+    fail "DDC brightness is refused an unwritable I2C device"
+  fi
+  (( $(grep -c ' detect --brief' "$call_log" || true) == detect_count )) || \
+    { tail -n 3 "$call_log" >&2; ls -la "$i2c_dev_dir" >&2; fail "unwritable I2C devices never reach ddcutil"; }
+  pass "unwritable I2C devices never reach ddcutil"
 fi
-(( $(grep -c ' detect --brief' "$call_log" || true) == detect_count )) || \
-  { tail -n 3 "$call_log" >&2; ls -la "$i2c_dev_dir" >&2; fail "unwritable I2C devices never reach ddcutil"; }
-pass "unwritable I2C devices never reach ddcutil"
 
 rm -f "$i2c_dev_dir/i2c-9"
 : >"$i2c_dev_dir/i2c-7"
