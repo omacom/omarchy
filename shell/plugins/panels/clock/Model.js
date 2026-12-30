@@ -54,14 +54,14 @@ function clockFormats(vertical) {
   return vertical ? VERTICAL_CLOCK_FORMATS.slice() : CLOCK_FORMATS.slice()
 }
 
-// The presets in a fixed order, plus the configured alternate and current
-// format when they are something else. The order must not depend on which
-// entry is current: cycling writes the result back to shell.json, and a ring
-// that reshuffled itself around the current value would bounce between two
+// The presets in a fixed order, plus any configured alternate, saved custom,
+// and current format when they are something else. The order must not depend on
+// which entry is current: cycling writes the result back to shell.json, and a
+// ring that reshuffled itself around the current value would bounce between two
 // entries instead of walking.
-function clockFormatRing(configured, configuredAlt, presets) {
+function clockFormatRing(configured, configuredAlt, presets, configuredCustom) {
   var ring = []
-  var candidates = (presets || []).concat([configuredAlt, configured])
+  var candidates = (presets || []).concat([configuredAlt, configuredCustom, configured])
   for (var i = 0; i < candidates.length; i++) {
     var format = String(candidates[i] === undefined || candidates[i] === null ? "" : candidates[i])
     if (format === "" || ring.indexOf(format) !== -1) continue
@@ -76,6 +76,21 @@ function nextClockFormat(ring, current) {
   if (!ring || ring.length === 0) return ""
   var index = ring.indexOf(String(current === undefined || current === null ? "" : current))
   return ring[(index + 1) % ring.length]
+}
+
+// One click of the format ring: returns the { format, custom } settings to
+// write, or null when nothing advances. When stepping off a custom `format`,
+// save it in `custom` rather than overwriting `formatAlt` so a user-chosen
+// alternate stays intact and a newer custom `format` replaces the old one.
+function nextClockFormatSettings(configured, configuredAlt, presets, configuredCustom) {
+  var list = presets || []
+  var current = String(configured === undefined || configured === null ? "" : configured)
+  var alt = String(configuredAlt === undefined || configuredAlt === null ? "" : configuredAlt)
+  var custom = String(configuredCustom === undefined || configuredCustom === null ? "" : configuredCustom)
+  var next = nextClockFormat(clockFormatRing(current, alt, list, custom), current)
+  if (next === "" || next === current) return null
+  if (current !== "" && list.indexOf(current) === -1 && current !== alt) custom = current
+  return { format: next, custom: custom }
 }
 
 // Two-digit ISO week, substituted into a format's 'ww' token before Qt
@@ -312,6 +327,7 @@ if (typeof module !== "undefined") {
     clockNeedsSeconds: clockNeedsSeconds,
     clockFormatRing: clockFormatRing,
     nextClockFormat: nextClockFormat,
+    nextClockFormatSettings: nextClockFormatSettings,
     isoWeekLiteral: isoWeekLiteral
   }
 }
