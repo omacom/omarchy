@@ -27,7 +27,8 @@ else
 fi
 # Through su, PAM says whether the account may still be used.
 su -s /usr/bin/true "$name" </dev/null
-rm -f "$run/waiting-$vt"
+# Its login screen waits no longer, unless it has to ask again.
+trap 'rm -f "$run/waiting-$vt"' EXIT
 
 read -r session _ < <(omarchy-user-desktops | awk -v name="$name" '$3 == name') || exit 1
 
@@ -38,9 +39,10 @@ loginctl activate "$session"
 # Exit 3 when it is there but won't show: they must not get a second one.
 until details=$(loginctl show-session "$session" -p Active -p State) || exit 1; [[ $details == *Active=yes* ]]; do
   [[ $details != *State=closing* ]] || exit 1
-  (( SECONDS < 10 )) || exit 3
+  (( SECONDS < 10 )) || { trap - EXIT; exit 3; }
   sleep 0.02
 done
+rm -f "$run/waiting-$vt"
 # logind says so before the compositor has its display back.
 sleep 0.2
 [[ ! -d $run ]] || touch "$run/back-$(id -u "$name")"
