@@ -52,8 +52,18 @@ done
 unset firmware directory suffix
 CONF
 
-  # Wi-Fi board data, audio, the device tree's hardware ID, sleep and touchpad.
+  # Wi-Fi board data, audio, the device tree's hardware ID, sleep, touchpad and
+  # the front camera's plumbing and tuning.
   omarchy-pkg-add microsoft-surface-laptop-8-support
+
+  # An image's first boot runs this after boot loaded modules and finishes
+  # without rebooting, so load the camera relay's loopback webcam now for
+  # omarchy-camera-tuning.
+  if [[ ${OMARCHY_IMAGE_DEFERRED_HARDWARE:-} == "1" ]] && omarchy-pkg-present microsoft-surface-laptop-8-support; then
+    sudo modprobe v4l2loopback || true
+    sudo udevadm control --reload-rules || true
+    sudo udevadm trigger --subsystem-match=dma_heap || true
+  fi
 
   # USB4 docks: the router firmware is copied out of the Windows USB4 driver;
   # thunderbolt_qcom declares it, so mkinitcpio adds it to the image. Without

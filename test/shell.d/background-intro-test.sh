@@ -75,8 +75,8 @@ mkdir -p "$(dirname "$toggle")"
 resolved=$(PATH="$command_bin:$PATH" HOME="$intro_home" "$ROOT/bin/omarchy-theme-bg-boot-intro" --resolve-startup)
 [[ $resolved == "$theme_intro_dir/road.mp4" ]] || fail "OWE can prepare the selected intro while the shell starts" "$resolved"
 [[ ! -e $marker && ! -s $command_log ]] || fail "startup preparation does not consume the login or start playback"
-resolved=$(PATH="$command_bin:$PATH" HOME="$intro_home" ANIMATIONS=off "$ROOT/bin/omarchy-theme-bg-boot-intro" --resolve-startup)
-[[ -z $resolved ]] || fail "disabled animations skip startup preparation"
+resolved=$(PATH="$command_bin:$PATH" HOME="$intro_home" ANIMATIONS=off "$ROOT/bin/omarchy-theme-bg-boot-intro" --resolve-enabled)
+[[ -z $resolved ]] || fail "disabled animations skip enabled resolution"
 touch "$toggle"
 resolved=$(PATH="$command_bin:$PATH" HOME="$intro_home" "$ROOT/bin/omarchy-theme-bg-boot-intro" --resolve-startup)
 [[ -z $resolved ]] || fail "disabled intros skip startup preparation"
@@ -117,7 +117,7 @@ rm "$marker"
 ready="$test_tmp/owe-ready"
 PATH="$command_bin:$PATH" HOME="$intro_home" XDG_RUNTIME_DIR="$intro_runtime" COMMAND_LOG="$command_log" OWE_READY_FILE="$ready" OWE_READY_AFTER=3 OMARCHY_SESSION_ID=delayed-boot "$ROOT/bin/omarchy-theme-bg-boot-intro"
 [[ $(<"$marker") == "delayed-boot" ]] || fail "waiting for OWE keeps the session consumed"
-grep -Fxq "owe: intro --start first-frame $theme_intro_dir/road.mp4" "$command_log" || fail "a ready OWE starts on the video's first frame without revealing the still"
+grep -Fxq "owe: intro --start first-frame --hold --print-shown $theme_intro_dir/road.mp4" "$command_log" || fail "a ready OWE holds the video on its first frame without revealing the still"
 
 rm -f "$marker" "$ready"*
 : >"$command_log"
@@ -277,3 +277,24 @@ OMARCHY_QML_TEST_SNAPSHOT_NEXT="$cover_snapshot_next" \
 poll_count=$(grep -c '^render-status$' "$owe_poll_log" || true)
 (( poll_count == 5 )) || fail "BackgroundIntro stops polling owe after 5 consecutive failures" "expected 5, got $poll_count"
 pass "BackgroundIntro stops polling owe after 5 consecutive failures"
+
+# Only a second poll can see the selected video, paused on its first frame.
+cat >"$QML_FIXTURE_TMP/bin/owe" <<'SH'
+#!/bin/bash
+if mkdir "$HOME/outgoing" 2>/dev/null; then
+  echo '{"path":"/media/old.mp4","kind":"video","ready":true,"has_transition":false,"time_pos":4.2}'
+else
+  echo selected >>"$OMARCHY_QML_TEST_OWE_LOG"
+  echo '{"path":"/media/new.mp4","kind":"video","ready":true,"has_transition":false,"time_pos":0}'
+fi
+SH
+
+OMARCHY_SESSION_ID=framepoll-test-session \
+OMARCHY_QML_TEST_OWE_LOG="$owe_poll_log" \
+OMARCHY_QML_TEST_SNAPSHOT="$cover_snapshot_next" \
+  run_qml_fixture background-video-handoff "the cover opens for the selected video paused at frame zero" services Commons Ui
+if rg -q 'ReferenceError|TypeError|Error:|Unable to assign|Binding loop' "$QML_FIXTURE_LOG"; then
+  fail "video handoff fixture has no QML errors" "$(<"$QML_FIXTURE_LOG")"
+fi
+grep -qx selected "$owe_poll_log" || fail "the cover opened over the outgoing video"
+pass "the cover stays while OWE still shows the outgoing video"

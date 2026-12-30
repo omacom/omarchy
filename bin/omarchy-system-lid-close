@@ -15,7 +15,7 @@
 # so it must not lock either: that is clamshell mode, still in use on the
 # external display. Passwordless login also skips locking so waking from sleep
 # stays passwordless.
-if omarchy-hw-laptop-closed && ! omarchy-hw-external-monitors && ! omarchy-setup-security-passwordless-login --active; then
+if omarchy-hw-laptop-closed && ! omarchy-hw-external-monitors && ! omarchy-security-passwordless-login --active; then
   omarchy-system-lock >/dev/null 2>&1 || true
 fi
 

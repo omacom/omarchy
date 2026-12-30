@@ -1,0 +1,17 @@
+#!/bin/bash
+
+# omarchy:summary=Manage automatic hardware-bound TPM2+PIN LUKS2 unlock on the root drive
+# omarchy:args=[--active|--disabling|enroll [--stage-for <user>]|disable [--clear-staged-for <user>]]
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+script=$(/usr/bin/readlink -e -- "${BASH_SOURCE[0]}") || exit 1
+script_dir=${script%/*}
+if (( EUID == 0 )); then
+  export PATH="$script_dir:/usr/local/sbin:/usr/local/bin:/usr/bin"
+elif [[ -n ${OMARCHY_BOOT_CORE:-} && -x $OMARCHY_BOOT_CORE ]]; then
+  exec "$OMARCHY_BOOT_CORE" luks-tpm2 "$@"
+elif [[ -x $script_dir/omarchy-boot-core ]]; then
+  exec "$script_dir/omarchy-boot-core" luks-tpm2 "$@"
+fi
+exec omarchy-boot-core luks-tpm2 "$@"

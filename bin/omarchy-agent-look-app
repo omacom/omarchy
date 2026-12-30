@@ -53,13 +53,15 @@ colors=""
 if [[ -n $theme ]]; then
   slug=$(tr '[:upper:] ' '[:lower:]-' <<<"$theme")
   for dir in "$theme" "$HOME/.config/omarchy/themes/$slug" "$OMARCHY_PATH/themes/$slug"; do
-    if [[ -f $dir/colors.toml ]]; then
-      colors=$dir/colors.toml
-      break
-    fi
+    for file in theme.toml colors.toml; do
+      if [[ -f $dir/$file ]]; then
+        colors=$dir/$file
+        break 2
+      fi
+    done
   done
   if [[ -z $colors ]]; then
-    echo "No theme $theme with a colors.toml: pass a theme's name or its directory." >&2
+    echo "No theme $theme with a theme.toml or colors.toml: pass a theme's name or its directory." >&2
     exit 2
   fi
 fi
@@ -99,7 +101,11 @@ if grep -qa OMARCHY_LOOK_SCREENSHOT "$(type -P -- "$1")" 2>/dev/null; then
     # What isn't asked for comes from the user's own theme and language.
     home=$(mktemp -d)
     mkdir -p "$home/.local/state/omarchy/current/theme" "$home/.config/omarchy"
-    cp "${colors:-$HOME/.local/state/omarchy/current/theme/colors.toml}" "$home/.local/state/omarchy/current/theme/colors.toml" 2>/dev/null
+    if [[ $colors == */theme.toml ]]; then
+      omarchy-theme-unpack --colors "$colors" >"$home/.local/state/omarchy/current/theme/colors.toml"
+    else
+      cp "${colors:-$HOME/.local/state/omarchy/current/theme/colors.toml}" "$home/.local/state/omarchy/current/theme/colors.toml" 2>/dev/null
+    fi
     if [[ -n $language ]]; then
       echo "$language" >"$home/.config/omarchy/language"
     else
