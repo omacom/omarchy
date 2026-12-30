@@ -230,17 +230,12 @@ cat >"$test_tmp/limine-tool-fail" <<'SH'
 #!/bin/bash
 exit 1
 SH
-cat >"$test_tmp/limine-tool-ok" <<'SH'
-#!/bin/bash
-exit 0
-SH
-chmod +x "$test_tmp/limine-tool-fail" "$test_tmp/limine-tool-ok"
+chmod +x "$test_tmp/limine-tool-fail"
 
 # The host's architecture and package databases must not decide the test. The
 # pacman stand-in answers only the guard's queries and hands anything else back
 # to the boundary fixture's step recorder.
-printf '#!/bin/bash\nexit 0\n' >"$stub_bin/omarchy-hw-x86"
-chmod +x "$stub_bin/omarchy-hw-x86"
+export SUDO_TEST_PLATFORM=x86
 rm "$stub_bin/pacman"
 cat >"$stub_bin/pacman" <<'SH'
 #!/bin/bash
@@ -298,7 +293,7 @@ grep -q "limine-mkinitcpio-hook-git" "$test_tmp/err" ||
   fail "the boot blocker names the installed owner" "$(<"$test_tmp/err")"
 pass "a foreign git owner stops the update and is named in the guidance"
 
-LIMINE_HELD=limine-mkinitcpio-hook OMARCHY_LIMINE_ENTRY_TOOL="$test_tmp/limine-tool-ok" run_update -y ||
+LIMINE_HELD=limine-mkinitcpio-hook run_update -y ||
   fail "a working boot tool lets the update continue"
 grep -q '^omarchy-update-system-pkgs ' "$test_tmp/steps" ||
   fail "the update reaches packages with a working boot tool" "$(<"$test_tmp/steps")"
@@ -308,14 +303,8 @@ LIMINE_HELD=limine-mkinitcpio-hook OMARCHY_LIMINE_ENTRY_TOOL="$test_tmp/absent-t
   fail "a missing boot tool lets the update continue"
 pass "a missing boot tool lets the update continue"
 
-# Non-x86: the guard never fires, so even an unrunnable tool is skipped. Put
-# the x86 answer back before the tests after this one.
-printf '#!/bin/bash\nexit 1\n' >"$stub_bin/omarchy-hw-x86"
-chmod +x "$stub_bin/omarchy-hw-x86"
-LIMINE_HELD=limine-mkinitcpio-hook OMARCHY_LIMINE_ENTRY_TOOL="$test_tmp/limine-tool-fail" run_update -y ||
+SUDO_TEST_PLATFORM=aarch64 LIMINE_HELD=limine-mkinitcpio-hook OMARCHY_LIMINE_ENTRY_TOOL="$test_tmp/limine-tool-fail" run_update -y ||
   fail "a non-x86 host continues past the boot tool guard"
-printf '#!/bin/bash\nexit 0\n' >"$stub_bin/omarchy-hw-x86"
-chmod +x "$stub_bin/omarchy-hw-x86"
 pass "a non-x86 host continues past the boot tool guard"
 
 # Optional tools may fail after system packages have already changed. Finish
