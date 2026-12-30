@@ -8,11 +8,19 @@ BarWidget {
   moduleName: "omarchy.media"
 
   readonly property var mediaService: bar?.shell?.firstPartyServiceFor("omarchy.media")
+  readonly property var batteryService: bar && bar.shell && typeof bar.shell.firstPartyServiceFor === "function"
+    ? bar.shell.firstPartyServiceFor("omarchy.battery") : null
   readonly property var activePlayer: mediaService ? mediaService.activePlayer : null
   readonly property var sourcePlayers: mediaService ? mediaService.sourcePlayers : []
 
   readonly property bool hasMedia: activePlayer !== null && (activePlayer.trackTitle || activePlayer.trackArtist)
   readonly property bool isPlaying: !!activePlayer && !!activePlayer.isPlaying
+  readonly property bool conservePower: !!batteryService && (
+    batteryService.screenOn === false
+    || batteryService.activePowerProfile === "power-saver"
+    || batteryService.lastOnBattery === true
+    || (typeof batteryService.isDischarging === "function" && batteryService.isDischarging())
+  )
   readonly property string playIcon: activePlayer && activePlayer.isPlaying ? "󰏤" : "󰐊"
   readonly property string title: activePlayer ? (activePlayer.trackTitle || "") : ""
   readonly property string artist: activePlayer ? (activePlayer.trackArtist || "") : ""
@@ -70,10 +78,11 @@ BarWidget {
         property bool needsScroll: implicitWidth > scrollClip.width
 
         // Each frame of the scroll redraws the bar, so it only runs while the
-        // track is playing and this bar surface is actually visible on screen.
+        // track is playing, this bar surface is actually visible on screen, and
+        // the machine is on AC outside power-saver.
         NumberAnimation on x {
           id: scrollAnim
-          running: labelText.needsScroll && root.isPlaying && root.visible && !!root.bar && !root.bar.barHidden && !root.underFullscreen && !root.bar.sessionLocked && !root.popupOpen && !root.bar.vertical && !Style.reduceMotion
+          running: labelText.needsScroll && root.isPlaying && root.visible && !!root.bar && !root.bar.barHidden && !root.underFullscreen && !root.bar.sessionLocked && !root.popupOpen && !root.bar.vertical && !root.conservePower && !Style.reduceMotion
           // Stopped, the title reads from its start again.
           onRunningChanged: if (!running) labelText.x = 0
           loops: Animation.Infinite
