@@ -32,6 +32,12 @@ Every pull request runs `./test/all` on a real Omarchy install (`.github/workflo
 
 Go cores under `cmd/` (such as `cmd/omarchy-theme/`) have Go tests of their own: `cd cmd/omarchy-theme && go test -race ./...`. CI tests and builds them before starting the VM, since the VM has no Go. Locally `test/shell.d/theme-core.sh` builds `cmd/omarchy-theme/build/omarchy-theme-core` on demand for `test/cli` and the shell tests that exercise `omarchy-theme-*`. A test of another core sources `test/shell.d/core.sh` and calls `use_core <name>`. The live browser test, `test/shell.d/browser-test.sh`, runs the Python parts in `test/shell.d/browser/` side by side, each with a headless Chromium of its own. They reach `cmd/omarchy-computer` through its own test program (`bridge_test.go`), which lets a part answer for the person, their card and their mail. `test/shell.d/computer-test.sh` has the same program do the small tasks of `test/computer-bench/run.py` in a real GTK app.
 
+Optional Rust cores under `cmd/` (such as `cmd/omarchy-menu-keybindings/`) have
+unit tests of their own: `cd cmd/omarchy-menu-keybindings && cargo test
+--locked`. CI tests and builds them into
+`cmd/<name>/build/<name>-core` before starting the VM, since the VM has no
+Cargo.
+
 A new shell test only needs the right name: drop `<area>-test.sh` into
 `test/shell.d/` and `./test/shell` picks it up automatically. Shared fixtures
 live under `test/shell.d/fixtures/`.
