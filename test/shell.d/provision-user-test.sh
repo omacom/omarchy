@@ -165,3 +165,85 @@ printf 'disconnected\n' >"$pci_device/drm/card1/card1-HDMI-A-1/status"
 install_cursor_workaround
 grep -q 'no_hardware_cursors = true' "$looknfeel" || fail "nouveau keeps the workaround for an unplugged display connector"
 pass "nouveau keeps the workaround for an unplugged display connector"
+
+# Capability helpers run as root from pacman hooks and first-install. Exercise
+# them against copies whose target binaries live in the temp dir, so the test
+# never strips capabilities on the machine running it.
+strip_tmp="$test_tmp/strip"
+mkdir -p "$strip_tmp/bin"
+printf '#!/bin/bash\n' >"$strip_tmp/btop"
+printf '#!/bin/bash\n' >"$strip_tmp/gsr-kms-server"
+chmod +x "$strip_tmp/btop" "$strip_tmp/gsr-kms-server"
+
+cat >"$strip_tmp/bin/getcap" <<'SH'
+#!/bin/bash
+if [[ -f $GETCAP_STATE && -s $GETCAP_STATE ]]; then
+  printf '%s\n' "$1 cap_dac_read_search=ep"
+fi
+SH
+cat >"$strip_tmp/bin/setcap" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$SETCAP_LOG"
+if [[ ${SETCAP_FAIL:-} == "1" ]]; then
+  echo "setcap failed" >&2
+  exit 1
+fi
+: >"$GETCAP_STATE"
+SH
+chmod +x "$strip_tmp/bin/getcap" "$strip_tmp/bin/setcap"
+
+run_strip_helper() {
+  local helper="$1"
+  local binary="$2"
+  local rewritten="$strip_tmp/${helper##*/}"
+  sed "s|$binary|$strip_tmp/${binary##*/}|g" "$ROOT/bin/$helper" >"$rewritten"
+  chmod +x "$rewritten"
+  PATH="$strip_tmp/bin:$PATH" GETCAP_STATE="$strip_tmp/caps" SETCAP_LOG="$strip_tmp/setcap.log" \
+    "$rewritten"
+}
+
+: >"$strip_tmp/setcap.log"
+printf 'present\n' >"$strip_tmp/caps"
+run_strip_helper omarchy-strip-btop-caps /usr/bin/btop ||
+  fail "omarchy-strip-btop-caps removes capabilities that are present"
+grep -qx -- "-r $strip_tmp/btop" "$strip_tmp/setcap.log" ||
+  fail "omarchy-strip-btop-caps calls setcap -r when btop still has capabilities" "$(cat "$strip_tmp/setcap.log")"
+pass "omarchy-strip-btop-caps removes capabilities that are present"
+
+: >"$strip_tmp/setcap.log"
+: >"$strip_tmp/caps"
+run_strip_helper omarchy-strip-btop-caps /usr/bin/btop ||
+  fail "omarchy-strip-btop-caps succeeds when btop has no capabilities"
+[[ ! -s $strip_tmp/setcap.log ]] ||
+  fail "omarchy-strip-btop-caps skips setcap when btop has no capabilities" "$(cat "$strip_tmp/setcap.log")"
+pass "omarchy-strip-btop-caps skips setcap when btop has no capabilities"
+
+: >"$strip_tmp/setcap.log"
+printf 'present\n' >"$strip_tmp/caps"
+if SETCAP_FAIL=1 run_strip_helper omarchy-strip-btop-caps /usr/bin/btop; then
+  fail "omarchy-strip-btop-caps reports a setcap failure"
+fi
+pass "omarchy-strip-btop-caps reports a setcap failure"
+
+: >"$strip_tmp/setcap.log"
+printf 'present\n' >"$strip_tmp/caps"
+run_strip_helper omarchy-strip-gsr-kms-caps /usr/bin/gsr-kms-server ||
+  fail "omarchy-strip-gsr-kms-caps removes capabilities that are present"
+grep -qx -- "-r $strip_tmp/gsr-kms-server" "$strip_tmp/setcap.log" ||
+  fail "omarchy-strip-gsr-kms-caps calls setcap -r when the helper still has capabilities" "$(cat "$strip_tmp/setcap.log")"
+pass "omarchy-strip-gsr-kms-caps removes capabilities that are present"
+
+: >"$strip_tmp/setcap.log"
+: >"$strip_tmp/caps"
+run_strip_helper omarchy-strip-gsr-kms-caps /usr/bin/gsr-kms-server ||
+  fail "omarchy-strip-gsr-kms-caps succeeds when the helper has no capabilities"
+[[ ! -s $strip_tmp/setcap.log ]] ||
+  fail "omarchy-strip-gsr-kms-caps skips setcap when the helper has no capabilities" "$(cat "$strip_tmp/setcap.log")"
+pass "omarchy-strip-gsr-kms-caps skips setcap when the helper has no capabilities"
+
+: >"$strip_tmp/setcap.log"
+printf 'present\n' >"$strip_tmp/caps"
+if SETCAP_FAIL=1 run_strip_helper omarchy-strip-gsr-kms-caps /usr/bin/gsr-kms-server; then
+  fail "omarchy-strip-gsr-kms-caps reports a setcap failure"
+fi
+pass "omarchy-strip-gsr-kms-caps reports a setcap failure"

@@ -11,6 +11,12 @@ set -euo pipefail
 # the portal backend when the capability is absent (see
 # omarchy-capture-screenrecording). Runs as root (pacman hook, provisioning)
 # where OMARCHY_PATH/bin is not on PATH, so no omarchy-cmd-present here.
-if [[ -x /usr/bin/gsr-kms-server ]] && command -v setcap >/dev/null 2>&1; then
-  setcap -r /usr/bin/gsr-kms-server || true
+#
+# setcap -r fails when the binary has no capabilities. Skip that case so an
+# omarchy-only upgrade stays quiet, and let a real removal failure surface to
+# the caller.
+if [[ -x /usr/bin/gsr-kms-server ]] && command -v setcap >/dev/null 2>&1 && command -v getcap >/dev/null 2>&1; then
+  if getcap /usr/bin/gsr-kms-server 2>/dev/null | grep -q .; then
+    setcap -r /usr/bin/gsr-kms-server
+  fi
 fi

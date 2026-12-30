@@ -5,7 +5,26 @@ caps_present=0
 if [[ -x /usr/bin/gsr-kms-server ]] && command -v setcap >/dev/null 2>&1 && getcap /usr/bin/gsr-kms-server 2>/dev/null | grep -q .; then
   caps_present=1
 fi
-if (( ! caps_present )) && omarchy-cmd-present wf-recorder && [[ -f /usr/share/libalpm/hooks/$hook && ! -e /etc/pacman.d/hooks/$hook ]]; then
+
+# A packaged hook, or the copy this migration writes until that package lands,
+# is enough to keep later upgrades stripped. wf-recorder is a default package
+# and is not part of this repair: requiring it kept the migration pending after
+# the capability was already gone.
+hook_ready=0
+if [[ -f /usr/share/libalpm/hooks/$hook && ! -e /etc/pacman.d/hooks/$hook ]]; then
+  hook_ready=1
+elif [[ -f /etc/pacman.d/hooks/$hook && ! -f /usr/share/libalpm/hooks/$hook ]]; then
+  hook_ready=1
+fi
+
+if (( ! caps_present && hook_ready )); then
+  if ! omarchy-cmd-present wf-recorder; then
+    if (( EUID == 0 )); then
+      pacman -S --noconfirm --needed -- wf-recorder || true
+    elif sudo -n true 2>/dev/null; then
+      sudo -n pacman -S --noconfirm --needed -- wf-recorder || true
+    fi
+  fi
   exit 0
 fi
 
@@ -32,7 +51,14 @@ fi
 
 # Skip installing wf-recorder when a provider (e.g. wf-recorder-git from AUR)
 # already supplies the binary, so pacman does not fail on a package conflict.
-omarchy-cmd-present wf-recorder || omarchy-pkg-add wf-recorder
+# Use sudo -n so a missing ticket cannot prompt in the middle of migrations.
+if ! omarchy-cmd-present wf-recorder; then
+  if (( EUID == 0 )); then
+    pacman -S --noconfirm --needed -- wf-recorder
+  else
+    sudo -n pacman -S --noconfirm --needed -- wf-recorder
+  fi
+fi
 
 # The same hook ships in the omarchy package (default/libalpm/hooks). Where that
 # has not landed yet, keep the same hook under /etc/pacman.d/hooks instead; where
@@ -56,6 +82,7 @@ Operation = Upgrade
 Type = Package
 Target = gpu-screen-recorder
 Target = omarchy
+Target = omarchy-dev
 
 [Action]
 Description = Stripping file capabilities from gsr-kms-server...

@@ -5,7 +5,15 @@ caps_present=0
 if [[ -x /usr/bin/btop ]] && command -v setcap >/dev/null 2>&1 && getcap /usr/bin/btop 2>/dev/null | grep -q .; then
   caps_present=1
 fi
-if (( ! caps_present )) && [[ -f /usr/share/libalpm/hooks/$hook && ! -e /etc/pacman.d/hooks/$hook ]]; then
+
+hook_ready=0
+if [[ -f /usr/share/libalpm/hooks/$hook && ! -e /etc/pacman.d/hooks/$hook ]]; then
+  hook_ready=1
+elif [[ -f /etc/pacman.d/hooks/$hook && ! -f /usr/share/libalpm/hooks/$hook ]]; then
+  hook_ready=1
+fi
+
+if (( ! caps_present && hook_ready )); then
   exit 0
 fi
 
@@ -45,6 +53,7 @@ Operation = Upgrade
 Type = Package
 Target = btop
 Target = omarchy
+Target = omarchy-dev
 
 [Action]
 Description = Stripping file capabilities from btop...

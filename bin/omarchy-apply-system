@@ -99,4 +99,18 @@ fi
 source "$OMARCHY_INSTALL/login/all.sh"
 source "$OMARCHY_INSTALL/post-install/all.sh"
 
+# The ISO lays packages down before their pacman hooks exist, and
+# omarchy-provision-user --first-install marks the strip migrations complete
+# without running them. Direct installs never run omarchy-provision-owner, so
+# strip here as root on every first install. Deferred installs strip again at
+# first boot; the helpers are idempotent.
+if (( first_install )); then
+  if [[ -x /usr/bin/omarchy-strip-gsr-kms-caps ]]; then
+    /usr/bin/omarchy-strip-gsr-kms-caps || omarchy_log_line "gsr-kms-server caps strip failed (continuing)"
+  fi
+  if [[ -x /usr/bin/omarchy-strip-btop-caps ]]; then
+    /usr/bin/omarchy-strip-btop-caps || omarchy_log_line "btop caps strip failed (continuing)"
+  fi
+fi
+
 stop_install_log

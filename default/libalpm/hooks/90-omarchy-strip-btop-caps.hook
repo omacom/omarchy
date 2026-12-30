@@ -4,6 +4,7 @@ Operation = Upgrade
 Type = Package
 Target = btop
 Target = omarchy
+Target = omarchy-dev
 
 [Action]
 Description = Stripping file capabilities from btop...

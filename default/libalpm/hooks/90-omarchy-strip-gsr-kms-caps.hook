@@ -4,6 +4,7 @@ Operation = Upgrade
 Type = Package
 Target = gpu-screen-recorder
 Target = omarchy
+Target = omarchy-dev
 
 [Action]
 Description = Stripping file capabilities from gsr-kms-server...

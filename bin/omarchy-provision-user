@@ -142,9 +142,9 @@ if (( first_install )); then
 
   # The ISO chroot installs packages before their pacman hooks exist, so the
   # caps-stripping hooks never fire for a fresh install and the migrations just
-  # marked complete never run either. Strip what needs root where passwordless
-  # sudo is available (omarchy-provision-owner does it as root on the flows
-  # that run it); -n never prompts, so the chroot just skips it.
+  # marked complete never run either. omarchy-apply-system --first-install and
+  # omarchy-provision-owner strip as root; this is a last attempt where
+  # passwordless sudo is available. -n never prompts, so the chroot just skips it.
   sudo -n /usr/bin/omarchy-strip-gsr-kms-caps 2>/dev/null || true
   sudo -n /usr/bin/omarchy-strip-btop-caps 2>/dev/null || true
 fi
