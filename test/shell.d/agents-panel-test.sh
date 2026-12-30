@@ -158,34 +158,23 @@ assertDeepEqual(
 const displayStart = source.indexOf('function windowDisplayTitle')
 const displayEnd = source.indexOf('function statusDisplayText')
 assert(displayStart > 0 && displayEnd > displayStart, 'agents panel exposes its window display helpers')
-const enStrings = JSON.parse(fs.readFileSync(root + '/default/i18n/en/shell.json', 'utf8'))
-const qmlStr = text => {
-  const s = String(text)
-  return Object.assign(new String(s), {
-    arg: value => {
-      const nums = [...s.matchAll(/%(\d+)/g)].map(m => Number(m[1]))
-      const lowest = nums.length ? Math.min(...nums) : -1
-      return qmlStr(lowest > 0 ? s.replaceAll('%' + lowest, String(value)) : s)
-    },
-    valueOf: () => s,
-    toString: () => s
-  })
-}
-const Commons = {
-  I18n: {
-    t: key => qmlStr(key === 'agents.windowMonthly' ? 'Monatlich' : (enStrings[key] || key)),
-    formatNumber: value => String(value)
-  }
+const catalog = lang => JSON.parse(fs.readFileSync(root + '/default/i18n/' + lang + '/shell.json', 'utf8'))
+const strings = { ...catalog('en'), ...catalog('de') }
+const Commons = { I18n: { t: key => strings[key], formatNumber: String } }
+String.prototype.arg = function(value) {
+  const first = Math.min(...Array.from(this.matchAll(/%(\d+)/g), m => Number(m[1])))
+  return this.replaceAll('%' + first, String(value))
 }
 eval(source.slice(displayStart, displayEnd))
+const estimated = title => strings['agents.windowEstimated'].replace('%1', title)
 assertEqual(
-  String(windowDisplayTitle('Monthly (est.)')),
-  'Monatlich (est.)',
+  windowDisplayTitle('Monthly (est.)'),
+  estimated(strings['agents.windowMonthly']),
   'agents panel translates base window titles while keeping the estimate marker'
 )
 assertEqual(
-  String(scopedAllowanceText({ title: 'Fable', percent: 0.09 }, 'Weekly (est.)')),
-  'Fable: 9% of its Weekly (est.) allowance',
+  scopedAllowanceText({ title: 'Fable', percent: 0.09 }, 'Weekly (est.)'),
+  strings['agents.scopedOther'].replace('%1', 'Fable').replace('%2', '9').replace('%3', estimated(strings['agents.windowWeekly'])),
   'agents panel keeps the estimate marker when describing a scoped limit on an estimated row'
 )
 JS
