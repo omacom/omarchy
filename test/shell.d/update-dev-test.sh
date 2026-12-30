@@ -115,10 +115,13 @@ pass "invalid dev checkout fails with a useful error"
 if ! /usr/bin/readlink -e / >/dev/null 2>&1; then
   skip "GNU readlink is unavailable; skipping the no-OMARCHY_PATH update test"
 else
+  adopted="$test_tmp/adopted"
+  mkdir -p "$adopted/bin"
+  cp "$ROOT/bin/omarchy-update-dev" "$ROOT/bin/omarchy-security-functions" "$adopted/bin/"
   : >"$git_log"
-  env -u OMARCHY_PATH TEST_GIT_LOG="$git_log" PATH="$stub_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-update-dev" ||
+  env -u OMARCHY_PATH TEST_GIT_LOG="$git_log" PATH="$stub_bin:$ROOT/bin:$PATH" "$adopted/bin/omarchy-update-dev" ||
     fail "an update with no OMARCHY_PATH still runs"
-  grep -F -- "-C $ROOT pull --ff-only" "$git_log" >/dev/null ||
+  grep -F -- "-C $adopted pull --ff-only" "$git_log" >/dev/null ||
     fail "an update with no OMARCHY_PATH uses the script's own checkout" "$(cat "$git_log")"
   pass "an update with no OMARCHY_PATH uses the script's own checkout"
 fi
