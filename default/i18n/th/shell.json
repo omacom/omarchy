@@ -878,14 +878,6 @@
   },
   "vm.warming": "กำลังอุ่นเครื่อง…",
   "voice.confirmDirectory": "ใน %1",
-  "voice.error": "ข้อผิดพลาดเสียง",
-  "voice.idle": "ว่าง",
-  "voice.listening": "กำลังฟัง",
-  "voice.speaking": "กำลังพูด",
-  "voice.tasks": {
-    "other": "%1 งาน"
-  },
-  "voice.thinking": "กำลังคิด",
   "weather.feels": "รู้สึกเหมือน",
   "weather.fetching": "กำลังดึงพยากรณ์…",
   "weather.humid": "ความชื้น",

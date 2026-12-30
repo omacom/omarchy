@@ -914,16 +914,6 @@
   },
   "vm.warming": "Precalentando…",
   "voice.confirmDirectory": "En %1",
-  "voice.error": "Error de voz",
-  "voice.idle": "En espera",
-  "voice.listening": "Escuchando",
-  "voice.speaking": "Hablando",
-  "voice.tasks": {
-    "many": "%1 tareas",
-    "one": "%1 tarea",
-    "other": "%1 tareas"
-  },
-  "voice.thinking": "Pensando",
   "weather.feels": "SENSACIÓN",
   "weather.fetching": "Obteniendo pronóstico…",
   "weather.humid": "HUMEDAD",

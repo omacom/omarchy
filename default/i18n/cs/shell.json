@@ -914,16 +914,6 @@
   },
   "vm.warming": "Zahřívání…",
   "voice.confirmDirectory": "V %1",
-  "voice.error": "Chyba hlasu",
-  "voice.idle": "Nečinný",
-  "voice.listening": "Naslouchá",
-  "voice.speaking": "Mluví",
-  "voice.tasks": {
-    "few": "%1 úkoly",
-    "one": "%1 úkol",
-    "other": "%1 úkolů"
-  },
-  "voice.thinking": "Přemýšlí",
   "weather.feels": "POCITOVĚ",
   "weather.fetching": "Načítám předpověď…",
   "weather.humid": "VLHKOST",
