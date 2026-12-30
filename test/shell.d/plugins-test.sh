@@ -243,11 +243,11 @@ const shell = {
 }
 shell.shell = shell
 vm.createContext(shell)
-for (const name of ['panelPluginCanLoad', 'queuePanelCall', 'deliverIfLoaded', 'callIfLoaded']) {
+for (const name of ['panelPluginCanLoad', 'queuePanelCall', 'deliverIfLoaded', 'invokeCallTarget', 'callIfLoaded']) {
   vm.runInContext(qmlFunction(name), shell)
 }
 
-assertEqual(shell.callIfLoaded('acme.todos', 'capture', '{}'), 'ok', 'call on an unopened panel is accepted')
+assertEqual(shell.callIfLoaded('acme.todos', 'capture', '{}'), 'unknown', 'call on an unopened panel stays unknown until the method can run')
 assertEqual(JSON.stringify(shell.pendingCalls['acme.todos']), JSON.stringify([{ method: 'capture', arg: '{}' }]), 'call on an unopened panel is queued until the loader mounts')
 
 shell.panelLoaders['acme.todos'] = {
@@ -258,6 +258,9 @@ shell.panelLoaders['acme.todos'] = {
 shell.deliverIfLoaded('acme.todos')
 assertEqual(JSON.stringify(calls), JSON.stringify(['{}']), 'queued panel call runs once the loader mounts')
 assertEqual(shell.pendingCalls['acme.todos'], undefined, 'delivered panel calls leave the queue')
+assertEqual(shell.callIfLoaded('acme.todos', 'capture', '{}'), 'ok', 'call on a loaded panel runs the method')
+assertEqual(shell.callIfLoaded('acme.todos', 'ping', '{}'), 'unknown', 'missing method on a loaded panel stays unknown')
+assertEqual(shell.pendingCalls['acme.todos'], undefined, 'missing method on a loaded panel is not queued')
 
 assertEqual(shell.callIfLoaded('acme.missing', 'capture', '{}'), 'unknown', 'call on a plugin that cannot load stays unknown')
 JS

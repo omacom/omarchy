@@ -1634,27 +1634,38 @@ ShellRoot {
     }
   }
 
+  function invokeCallTarget(id, target, method, arg) {
+    try {
+      var result = target[method](arg)
+      return result === undefined || result === null ? "ok" : String(result)
+    } catch (e) {
+      console.warn("plugin " + id + " " + method + "() threw:", e)
+      return "error"
+    }
+  }
+
   function callIfLoaded(pluginId, method, arg) {
     var id = shell.pluginRegistry.resolveEnabledId(pluginId)
     var loader = panelLoaders[id]
-    var target = (loader && loader.item && typeof loader.item[method] === "function")
-      ? loader.item
-      : serviceFor(id)
-    if (target && typeof target[method] === "function") {
-      try {
-        var result = target[method](arg)
-        return result === undefined || result === null ? "ok" : String(result)
-      } catch (e) {
-        console.warn("plugin " + id + " " + method + "() threw:", e)
-        return "error"
-      }
+    // A mounted panel answers now. A missing method stays unknown instead of
+    // being queued, which would leave the loader active and report success.
+    if (loader && loader.item) {
+      var loadedTarget = (typeof loader.item[method] === "function")
+        ? loader.item
+        : serviceFor(id)
+      if (!loadedTarget || typeof loadedTarget[method] !== "function") return "unknown"
+      return invokeCallTarget(id, loadedTarget, method, arg)
+    }
+    var service = serviceFor(id)
+    if (service && typeof service[method] === "function") {
+      return invokeCallTarget(id, service, method, arg)
     }
     // panelLoaders is filled in onLoaded, and a panel without keepLoaded stays
     // inactive until it is opened. Queue the call so the shortcut still runs
-    // the first time it is pressed.
+    // the first time it is pressed. Return unknown until the method can run,
+    // so a readiness probe such as omarchy.menu ping does not pass early.
     if (id && shell.panelPluginCanLoad(id)) {
       shell.queuePanelCall(id, method, arg)
-      return "ok"
     }
     return "unknown"
   }
