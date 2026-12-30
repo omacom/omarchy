@@ -1,46 +1,48 @@
 # Témy
 
-Téma nastavuje farby a pozadie celého systému naraz. Omarchy obsahuje dvadsaťtri krásnych tém. Vybrať si medzi nimi môžete cez _Vzhľad > Téma > Vybrať_ v ponuke Omarchy (`Super + Space`) alebo môžete prejsť priamo do výberu tém pomocou `Super + Ctrl + T`.
+Téma nastaví farby a pozadie celého systému naraz. Omarchy obsahuje tridsať krásnych tém. Môžete si medzi nimi vybrať cez _Vzhľad > Téma > Vybrať_ v menu Omarchy (`Super + Space`) alebo skočiť priamo do výberu tém pomocou `Super + Ctrl + T`.
 
-Každá téma upravuje štýl pracovnej plochy, terminálu, Neovim, Activity Monitor (btop), vášho prehliadača (Chrome, Chromium, Edge alebo Brave) a celého prostredia Omarchy: horného panela, ponuky, oznámení, vyskakovacích okien hlasitosti a jasu a uzamknutej obrazovky. V prípade Obsidian musíte tému Omarchy vybrať ručne cez _Vzhľad > Témy_ priamo v aplikácii.
+Každá téma upravuje štýl pracovnej plochy, terminálu, Neovim, Activity Monitor (btop), vášho prehliadača (Chrome, Chromium, Edge alebo Brave) a celého shellu Omarchy: horný panel, menu, oznámenia, vyskakovacie okná hlasitosti a jasu a uzamknutú obrazovku. V prípade Obsidian musíte tému Omarchy vybrať ručne cez _Vzhľad > Témy_ vnútri aplikácie.
 
-Témy majú sadu obrázkov pozadia, medzi ktorými môžete vyberať pomocou `Super + Ctrl + W`. Pozrite si [pozadia](40-backgrounds.md), kde nájdete, ako pridať vlastné.
+Témy majú sadu obrázkov pozadia, medzi ktorými môžete prepínať pomocou `Super + Ctrl + W`. Pozrite si [pozadia](40-backgrounds.md), ak chcete pridať vlastné.
 
-Ďalšie témy nájdete na [stránke s ďalšími témami](https://omarchy.org/themes/) alebo si môžete dokonca [vytvoriť vlastnú tému](43-making-your-own-theme.md).
+_Vintage Machines_ je samostatná karta blízko konca. Stlačte `Enter`, aby ste ju otvorili a vybrali si z _Omarchy 95_, _Omadore 64_, _Omiga Workbench_, _Omac OS 9_ a _Omac OS X_, ktoré premenia celú pracovnú plochu na iný počítač, s vlastnými ikonami, ukazovateľmi, titulkovými pruhmi, panelom, šetričom obrazovky a uzamknutou obrazovkou. `Escape` vás vráti späť.
 
-### Kurzory myši
+Posledná karta, _Ďalšie témy_, otvára témy vytvorené komunitou na [themes.omarchy.org](https://themes.omarchy.org). Píšte, ak chcete vyhľadávať, a stlačte `Enter`, aby ste nainštalovali tú, ktorú ste si vybrali, a prepli na ňu. _Vzhľad > Téma > Aktualizovať_ získa ich najnovšie verzie. Môžete si tiež [vytvoriť vlastnú tému](43-making-your-own-theme.md).
 
-Otvorte _Vzhľad > Kurzory > Vybrať_, ak si chcete pozrieť ukážky sád vo svojich aktuálnych farbách. **Kite**, predvolená sada, má zložený ukazovateľ a točiaci sa kruh. **Arcade** spája stupňovité okraje a pixelové presýpacie hodiny s ikonami Arcade. Obidve pri zmene témy preberajú vaše farby. Ak sa chcete vrátiť k štandardnému kurzoru, vyberte **Adwaita**.
+### Ukazovatele myši
 
-Témy kurzorov, ktoré si nainštalujete sami, z balíčka alebo do `~/.local/share/icons`, sa zobrazia v rovnakom výbere s vlastnou ukážkou. Zachovávajú si vlastné farby.
+Otvorte _Vzhľad > Kurzory > Vybrať_, aby ste si pozreli ukážky sád vo vašich aktuálnych farbách. **Kite**, predvolená sada, má zložený ukazovateľ a točiaci sa krúžok. **Arcade** spája stupňovité okraje a pixelové presýpacie hodiny s ikonami Arcade. **Monolith** je tá triezva: klin bez chvosta, rovné okraje a ostré rohy všade a krúžok z blokov pri čakaní. Všetky tri nasledujú vaše farby, keď zmeníte tému. Zvoľte **Adwaita**, ak sa chcete vrátiť k štandardnému kurzoru.
 
-Môžete tiež spustiť `omarchy cursors list`, `omarchy cursors current` a `omarchy cursors set Kite`. Sadu z repozitára Git nainštalujete cez _Vzhľad > Kurzory > Inštalovať_ alebo pomocou `omarchy cursors install <git-url>`. Ak ju chcete odstrániť, použite _Vzhľad > Kurzory > Odstrániť_ alebo `omarchy cursors remove <name>`. Odstránením aktívnej sady sa vráti Kite.
+Témy kurzorov, ktoré si nainštalujete sami, z balíčka alebo do `~/.local/share/icons`, sa zobrazia v tom istom výbere s vlastnou ukážkou. Zachovávajú si vlastné farby.
 
-Ukazovateľ na pracovnej ploche sa zmení okamžite. Ak okno stále zobrazuje predchádzajúci ukazovateľ, zatvorte aplikáciu a znova ju otvorte zo spúšťača. Aplikácie Qt, Electron, XWayland a Flatpak si môžu ponechať kurzor, ktorý načítali pri spustení. Terminál, ktorý už máte otvorený, môže predchádzajúcu voľbu odovzdať svojim podradeným procesom.
+Môžete tiež spustiť `omarchy cursors list`, `omarchy cursors current` a `omarchy cursors set Kite`. Nainštalujte sadu z repozitára Git v časti _Vzhľad > Kurzory > Inštalovať_ alebo pomocou `omarchy cursors install <git-url>`. Ak ju chcete odstrániť, použite _Vzhľad > Kurzory > Odstrániť_ alebo `omarchy cursors remove <name>`. Odstránením aktívnej sady sa vráti Kite.
+
+Ukazovateľ na pracovnej ploche sa zmení okamžite. Ak okno stále zobrazuje predchádzajúci ukazovateľ, ukončite aplikáciu a znova ju otvorte zo spúšťača. Aplikácie Qt, Electron, XWayland a Flatpak si môžu ponechať kurzor, ktorý si načítali pri spustení. Terminál, ktorý už máte otvorený, môže predchádzajúcu voľbu odovzdať svojim podriadeným procesom.
 
 ### Ikony aplikácií
 
-Ikony v spúšťači aplikácií a v doku sú nakreslené vo farbách vašej témy, takže sa menia spolu s ňou. Pochádzajú zo sady ikon, ktorú si vyberáte oddelene od témy cez _Vzhľad > Ikony > Vybrať_, z ukážok jednotlivých sád, rovnakým spôsobom, ako si vyberáte tému:
+Ikony v spúšťači aplikácií a v doku sú nakreslené vo farbách vašej témy, takže sa menia spolu s ňou. Pochádzajú zo sady ikon, ktorú si vyberáte oddelene od témy v časti _Vzhľad > Ikony > Vybrať_, z ukážok jednotlivých sád, rovnako ako si vyberáte tému:
 
-- _Papercraft_ je predvolená sada: všetko, čo je nainštalované, nakreslené v jednom štýle. Aplikácie známe svojím logom, ako napríklad Chrome, HEY alebo YouTube, si zachovávajú svoj tvar a preberajú farby témy.
-- _Arcade_ kreslí tie isté aplikácie ako 8-bitovú pixelovú grafiku, ako by to urobila stará herná konzola.
+- _Papercraft_ je predvolená: všetko, čo je nainštalované, nakreslené v jednom štýle. Aplikácie známe podľa svojho loga, ako Chrome, HEY alebo YouTube, si zachovávajú svoj tvar a preberajú farby témy.
+- _Arcade_ kreslí tie isté aplikácie ako 8-bitové pixelové obrázky, ako by to robila stará herná konzola.
 - _Original_ zobrazuje každú aplikáciu s ikonou, ktorú jej dal jej tvorca.
 
 #### Inštalácia a tvorba sád ikon
 
-Sadu ikon, ktorú vytvoril niekto iný, môžete nainštalovať cez _Vzhľad > Ikony > Inštalovať_ (alebo `omarchy icons install <git url>`) a znova ju odstrániť cez _Vzhľad > Ikony > Odstrániť_. _Vzhľad > Ikony > Aktualizovať_ stiahne najnovšiu verziu sád, ktoré máte nainštalované.
+Sadu ikon, ktorú vytvoril niekto iný, môžete nainštalovať pomocou _Vzhľad > Ikony > Inštalovať_ (alebo `omarchy icons install <git url>`) a znova ju odstrániť v časti _Vzhľad > Ikony > Odstrániť_. _Vzhľad > Ikony > Aktualizovať_ stiahne najnovšiu verziu sád, ktoré máte nainštalované.
 
-Ak si chcete vytvoriť vlastnú sadu, umiestnite svoje ikony do `~/.config/omarchy/icons/<name>/`, jeden súbor pre každú aplikáciu, pomenovaný podľa riadku `Icon=` v súbore `.desktop` danej aplikácie (jej položke v spúšťači):
+Ak si chcete vytvoriť vlastnú, umiestnite svoje ikony do `~/.config/omarchy/icons/<name>/`, jeden súbor pre každú aplikáciu, pomenovaný podľa riadku `Icon=` v súbore `.desktop` aplikácie (jej položka spúšťača):
 
-- Súbor končiaci na `.svg` sa zobrazí tak, ako je.
-- Súbor končiaci na `.svg.tpl` sa nakreslí vo farbách témy: tam, kam patrí farba, napíšte `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` alebo `{{ icon_orange }}`.
-- Pridajte súbor `preview.png`, aby sa vaša sada zobrazovala vo výbere. Bez neho Omarchy vytvorí ukážku z vašich ikon.
+- Súbor končiaci sa na `.svg` sa zobrazí tak, ako je.
+- Súbor končiaci sa na `.svg.tpl` sa vykreslí vo farbách témy: tam, kam patrí farba, napíšte `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` alebo `{{ icon_orange }}`.
+- Pridajte `preview.png`, aby sa vaša sada zobrazila vo výbere. Bez neho Omarchy vytvorí ukážku z vašich ikon.
 
-Predvolená sada v `/usr/share/omarchy/icons/papercraft/` je dobrým východiskovým bodom. Ak chcete zmeniť jednu ikonu predvolenej sady, umiestnite svoju verziu do `~/.config/omarchy/icons/papercraft/`.
+Predvolená sada v `/usr/share/omarchy/icons/papercraft/` je dobré miesto, odkiaľ začať. Ak chcete zmeniť jednu ikonu predvolenej sady, umiestnite svoju verziu do `~/.config/omarchy/icons/papercraft/`.
 
-### Zavedenie systému a prihlásenie
+### Spustenie a prihlásenie
 
-Obrazovka, ktorá pri spustení počítača žiada heslo k disku, a prihlasovacia obrazovka tiež nasledujú tému. Pri každej zmene témy preberú jej pozadie, text, zvýrazňujúcu farbu a červené farby, takže si nemusíte vyberať samostatný dizajn odomknutia. Na počítačoch Apple Silicon Mac si obrazovka s heslom k disku zachováva predvolený vzhľad Omarchy bez ohľadu na tému.
+Obrazovka, ktorá pri spustení počítača žiada heslo k disku, a prihlasovacia obrazovka tiež nasledujú tému. Pri každej zmene témy preberú jej pozadie, text, akcentovú a červenú farbu a jej vlastný obrázok namiesto loga Omarchy, ak ho má, takže neexistuje samostatný dizajn odomykania, ktorý by ste si museli vyberať. Téma môže mať aj obrázok pre obrazovku vypnutia. Na počítačoch Apple Silicon Mac si obrazovka s heslom k disku zachováva predvolený vzhľad Omarchy bez ohľadu na tému.
 
 ![Obrazovka s heslom k disku v troch témach, každá s logom Omarchy a poľom na heslo vo farbách danej témy](images/themes-login.webp)
 
@@ -114,3 +116,9 @@ _Solitude_
 
  ![starship](../themes/starship/preview.png)
 _Starship_
+
+ ![bound](../themes/bound/preview.png)
+_Bound_
+
+ ![giants](../themes/giants/preview.png)
+_Giants_

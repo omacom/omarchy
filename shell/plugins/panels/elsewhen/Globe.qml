@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
+import qs.Ui
 import "GlobeModel.js" as Solar
 import "Model.js" as Model
 
@@ -663,7 +664,7 @@ Item {
   }
 
   // Results overlay the globe so it never resizes under the pointer mid-search.
-  Rectangle {
+  CornerRectangle {
     visible: jumpSearch.active
     anchors.left: parent.left
     anchors.right: parent.right

@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$SHELL_TEST_DIR/agents-core.sh"
 unset PI_CODING_AGENT_DIR OPENCODE_CONFIG_DIR COPILOT_HOME QWEN_HOME MINIMAX_DATA_DIR
 
 test_tmp=$(mktemp -d)
@@ -649,13 +650,16 @@ mapfile -d '' -t launch_args <"$launch_log"
   fail "omarchy agent routes to the launcher"
 
 # With an agent chosen there is nothing to pick, so the keybinding launches.
+# pi has no desktop app to install first.
+printf '%s\n' "pi" >"$agent_file"
 : >"$launch_log"
 : >"$menu_log"
 XDG_DATA_DIRS="$test_tmp/no-desktop-apps" omarchy-agent --pick
 mapfile -d '' -t launch_args <"$launch_log"
-[[ ${launch_args[*]} == "--app-id=org.omarchy.agent opencode --auto" ]] ||
-  fail "--pick launches once an agent is chosen"
+[[ ${launch_args[*]} == "--app-id=org.omarchy.agent pi" ]] ||
+  fail "--pick launches once an agent is chosen: ${launch_args[*]}"
 [[ ! -s $menu_log ]] || fail "--pick opens no menu once an agent is chosen"
+printf '%s\n' "opencode" >"$agent_file"
 pass "--pick launches once an agent is chosen"
 
 # Interactive desktop launches (--pick) follow the agents panel's GUI/CLI
@@ -698,6 +702,7 @@ case "\$1" in
   claude-desktop) printf '[Desktop Entry]\nName=Claude\nStartupWMClass=com.anthropic.Claude\n' >"$gui_data/applications/com.anthropic.Claude.desktop" ;;
   openai-codex-desktop) printf '[Desktop Entry]\nName=ChatGPT\nStartupWMClass=chatgpt\n' >"$gui_data/applications/chatgpt.desktop" ;;
   antigravity) printf '[Desktop Entry]\nName=Antigravity\nStartupWMClass=Antigravity\n' >"$gui_data/applications/antigravity.desktop" ;;
+  opencode-desktop) printf '[Desktop Entry]\nName=OpenCode\nStartupWMClass=ai.opencode.desktop\n' >"$gui_data/applications/ai.opencode.desktop.desktop" ;;
 esac
 SH
 cat >"$gui_bin/hyprctl" <<SH
@@ -711,11 +716,12 @@ SH
 chmod +x "$gui_bin"/*
 
 # New setup (no launch-mode file) with no desktop app installed yet installs
-# Claude, Codex, and Antigravity passwordlessly via omarchy-pkg-add-curated
+# Claude, Codex, Antigravity, and OpenCode passwordlessly via omarchy-pkg-add-curated
 # while a notification follows the progress, then launches the newly installed app.
 for pair in "claude:claude-desktop:com.anthropic.Claude.desktop" \
             "codex:openai-codex-desktop:chatgpt.desktop" \
-            "agy:antigravity:antigravity.desktop"; do
+            "agy:antigravity:antigravity.desktop" \
+            "opencode:opencode-desktop:ai.opencode.desktop.desktop"; do
   IFS=: read -r agent_name pkg_name desktop_name <<<"$pair"
   : >"$gui_pkg_log"
   : >"$gui_notify_log"
@@ -816,6 +822,15 @@ PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_
   omarchy-agent --pick --prompt "Build app"
 [[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch antigravity.desktop antigravity://open?prompt=Build%20app " ]] ||
   fail "Antigravity GUI --pick --prompt passes antigravity://open" "$(tr '\0' ' ' <"$gui_app_log")"
+
+# OpenCode takes a prompt with a folder, and a running window doesn't swallow it.
+printf '%s\n' opencode >"$agent_file"
+: >"$gui_app_log"
+PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+  OMARCHY_TEST_HYPR_CLIENTS='[{"class":"ai.opencode.desktop","address":"0xoc"}]' \
+  omarchy-agent --pick --dir "$make_dir" --prompt "Build app"
+[[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch ai.opencode.desktop.desktop opencode://new-session?directory=$(jq -rn --arg v "$make_dir" '$v | @uri')&prompt=Build%20app " ]] ||
+  fail "OpenCode GUI --pick --prompt passes opencode://new-session to a running app" "$(tr '\0' ' ' <"$gui_app_log")"
 
 # When an account prefers CLI, a prompt opens in a terminal even with --pick.
 printf '%s\n' claude >"$agent_file"
@@ -1157,6 +1172,25 @@ fi
   fail "omarchy agent prompt answers an empty prompt with its usage" "$(<"$test_tmp/empty-prompt-output")"
 [[ ! -s $launch_log ]] || fail "omarchy agent prompt starts nothing for an empty prompt"
 pass "omarchy agent keeps prompts on the prompt route"
+
+for help_args in "--help" "-h" "--inline --help"; do
+  : >"$launch_log"
+  : >"$inline_log"
+  read -r -a args <<<"$help_args"
+  omarchy-agent "${args[@]}" >"$test_tmp/help-out" 2>"$test_tmp/help-err" ||
+    fail "omarchy-agent $help_args exits 0" "$(<"$test_tmp/help-err")"
+  grep -Fxq "Usage:" "$test_tmp/help-out" && grep -Fq "omarchy-agent" "$test_tmp/help-out" ||
+    fail "omarchy-agent $help_args prints usage" "$(<"$test_tmp/help-out")"
+  [[ ! -s $test_tmp/help-err && ! -s $launch_log && ! -s $inline_log ]] ||
+    fail "omarchy-agent $help_args prints no error and launches nothing" "$(<"$test_tmp/help-err")"
+done
+: >"$inline_log"
+omarchy-agent --inline --prompt --help >"$test_tmp/help-prompt-out" 2>"$test_tmp/help-prompt-err" ||
+  fail "omarchy-agent passes --help as a --prompt value" "$(<"$test_tmp/help-prompt-err")"
+mapfile -d '' -t inline_args <"$inline_log"
+[[ ${inline_args[*]} == "opencode --auto --prompt --help" ]] ||
+  fail "omarchy-agent preserves --help as a --prompt value" "${inline_args[*]}"
+pass "omarchy-agent prints usage for -h and --help without launching"
 
 printf '%s\n' "missing" >"$agent_file"
 if OMARCHY_TEST_MISSING_COMMAND=missing omarchy-agent >"$test_tmp/missing-output" 2>&1; then
