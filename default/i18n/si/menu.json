@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "ඩික්ටේෂනය",
-    "title": "පෙරනිමි ඩික්ටේෂනය"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "ටර්මිනලය",
     "title": "පෙරනිමි ටර්මිනලය"
@@ -1021,9 +1011,6 @@
   "update.kernel": {
     "label": "කර්නලය"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1434,7 +1421,7 @@
     "label": "gcr agent අක්‍රිය කරන්න"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice ආචරණය"
+    "label": "Omi ප්‍රයෝගය"
   },
   "appearance.voice-effect.ribbons": {
     "label": "හාර්මොනික් රිබන්"
@@ -1443,7 +1430,7 @@
     "label": "ග්‍රහණ ප්‍රභාමණ්ඩලය"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "පෙරනිමි හඬ"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1442,6 @@
   "setup.security.tpm": {
     "label": "තැටි අගුළු",
     "description": "TPM ආරක්ෂක චිපය භාවිතා කර, මෙම පරිගණකයේදී පමණක් තැටිය විවෘත කළ හැකි ලෙස සකසන්න"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice මොළය"
   },
   "setup.default.voice.install": {
     "label": "ස්ථාපනය"
@@ -1687,5 +1671,107 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "ඩෙස්ක්ටොප් අයිකන"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "වම"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "දකුණ"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "සඟවන්න"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "ඒජන්ට්"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "ටර්මිනලය"
+  },
+  "appearance.sounds": {
+    "label": "ශබ්ද"
+  },
+  "appearance.sounds.startup": {
+    "label": "ආරම්භය",
+    "title": "ආරම්භක ශබ්දය"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "ඔන්"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "ඕෆ්"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "තවත්"
+  },
+  "install.ai.service": {
+    "label": "සේවාව"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "සේවාව",
+    "title": "ඉවත් කරන්න"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "ගෝලය"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "කොටස්"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "තීරු"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "තේමාව"
+  },
+  "setup.dictation": {
+    "label": "උක්තලේඛනය"
+  },
+  "setup.dictation.words": {
+    "label": "වචන"
+  },
+  "setup.dictation.engine": {
+    "label": "එන්ජිම",
+    "title": "උක්තලේඛන එන්ජිම"
+  },
+  "setup.dictation.live": {
+    "label": "සජීවී"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }

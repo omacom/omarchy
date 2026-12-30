@@ -20,9 +20,14 @@
 
 set -euo pipefail
 
+usage() { echo "Usage: omarchy-menu-select <prompt> [option...] [-- menu args...]"; }
+
 if (( $# < 1 )); then
-  echo "Usage: omarchy-menu-select <prompt> [option...] [-- menu args...]" >&2
+  usage >&2
   exit 1
+elif [[ $1 == "-h" || $1 == "--help" ]]; then
+  usage
+  exit 0
 fi
 
 prompt="$1"
@@ -85,6 +90,7 @@ while (( $# > 0 )); do
             menu_maxheight="$1"
           fi
           ;;
+        -h|--help) usage; exit 0 ;;
         *)
           echo "omarchy-menu-select: unknown option: $1" >&2
           exit 1
@@ -104,7 +110,7 @@ if (( ${#options[@]} == 0 )) && [[ ! -t 0 ]]; then
 fi
 
 if (( ${#options[@]} == 0 )); then
-  echo "Usage: omarchy-menu-select <prompt> [option...] [-- menu args...]" >&2
+  usage >&2
   exit 1
 fi
 

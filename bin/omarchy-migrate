@@ -106,6 +106,12 @@ fi
 
 mkdir -p "$STATE_DIR"
 
+# They change the user's own bar and dock, not those of the theme in use.
+if [[ -n $(pending_migrations) ]]; then
+  omarchy-shell -q shell setThemeAside true >/dev/null 2>&1 || true
+  trap 'omarchy-shell -q shell setThemeAside false >/dev/null 2>&1 || true' EXIT
+fi
+
 deferred=0
 while IFS=$'\t' read -r name file marker <&3; do
   [[ -n $name ]] || continue

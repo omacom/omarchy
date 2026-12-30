@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "听写",
-    "title": "默认听写"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "终端",
     "title": "默认终端"
@@ -1021,9 +1011,6 @@
   "update.kernel": {
     "label": "内核"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1434,7 +1421,7 @@
     "label": "关闭 gcr 代理"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice 效果"
+    "label": "Omi 特效"
   },
   "appearance.voice-effect.ribbons": {
     "label": "谐波丝带"
@@ -1443,7 +1430,7 @@
     "label": "日蚀光环"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "默认语音"
   },
   "setup.default.voice.woman": {
@@ -1458,9 +1445,6 @@
   "setup.security.tpm": {
     "label": "磁盘锁",
     "description": "使用 TPM 安全芯片，使磁盘仅能在此电脑上解锁"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice 大脑"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM 调优",
@@ -1687,5 +1671,107 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "桌面图标"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "左侧"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "右侧"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "隐藏"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "智能体"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "终端"
+  },
+  "appearance.sounds": {
+    "label": "声音"
+  },
+  "appearance.sounds.startup": {
+    "label": "启动",
+    "title": "启动音效"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "开"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "关"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "更多"
+  },
+  "install.ai.service": {
+    "label": "服务"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "服务",
+    "title": "移除"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "圆球"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "方块"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "柱状"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "主题"
+  },
+  "setup.dictation": {
+    "label": "听写"
+  },
+  "setup.dictation.words": {
+    "label": "词汇"
+  },
+  "setup.dictation.engine": {
+    "label": "引擎",
+    "title": "听写引擎"
+  },
+  "setup.dictation.live": {
+    "label": "实时"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }
