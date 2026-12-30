@@ -1790,6 +1790,33 @@ func (s *Syncer) CmdVerify() error {
 		failed = true
 	}
 
+	checkDefault := func(want string) {
+		conf := filepath.Join(s.ESP, "loader/loader.conf")
+		if !hasCleanSingleDirective(conf, "default", want) {
+			failMsg("%s does not cleanly default to %s", conf, want)
+		}
+		// A persistent menu selection overrides loader.conf while its entry still exists.
+		selected := ReadEFIVarString(s.EFIVarsDir, "LoaderEntryDefault")
+		if strings.EqualFold(selected, "@saved") {
+			selected = ReadEFIVarString(s.EFIVarsDir, "LoaderEntryLastBooted")
+		}
+		if selected == "" || strings.EqualFold(selected, want) {
+			return
+		}
+		raw, err := os.ReadFile(filepath.Join(s.Store, "entries"))
+		if err != nil {
+			failMsg("Cannot check persistent boot default %s: %v", selected, err)
+			return
+		}
+		for line := range strings.Lines(string(raw)) {
+			fields := strings.SplitN(line, "\t", 3)
+			if len(fields) >= 2 && strings.EqualFold(fields[1], selected) {
+				failMsg("Persistent boot default %s overrides %s", selected, want)
+				return
+			}
+		}
+	}
+
 	sbMode, err := s.effectiveSecureBoot()
 	if err != nil {
 		return err
@@ -1916,9 +1943,7 @@ func (s *Syncer) CmdVerify() error {
 			if !hasCleanSingleDirective(loaderConf, "editor", "no") {
 				failMsg("%s does not cleanly set editor no", loaderConf)
 			}
-			if !hasCleanSingleDirective(loaderConf, "default", confName) {
-				failMsg("%s does not cleanly default to %s", loaderConf, confName)
-			}
+			checkDefault(confName)
 		}
 		if failed {
 			return errors.New("")
@@ -1964,11 +1989,7 @@ func (s *Syncer) CmdVerify() error {
 	}
 	if !s.DeferDefault && pref != "" {
 		if live := s.currentImage(pref); live != "" {
-			liveFile := fmt.Sprintf("omarchy-%s-%s.efi", ns, live)
-			loaderConf := filepath.Join(s.ESP, "loader/loader.conf")
-			if !hasCleanSingleDirective(loaderConf, "default", liveFile) {
-				failMsg("%s does not cleanly default to %s", loaderConf, liveFile)
-			}
+			checkDefault(fmt.Sprintf("omarchy-%s-%s.efi", ns, live))
 		}
 	}
 	if failed {

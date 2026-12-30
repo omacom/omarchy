@@ -2743,6 +2743,22 @@ func TestUKICmdVerifyChecksLoaderDefault(t *testing.T) {
 		t.Fatalf("expected setLoaderDefault to replace tab-separated default and pass verify: err=%v stderr=%q", err, errBuf.String())
 	}
 
+	t.Run("persistent snapshot default", func(t *testing.T) {
+		s.EFIVarsDir = tmp
+		const snapshot = "omarchy-01234567-live.efi@omarchy-snapshot-12"
+		if err := s.writeEntries([]string{"omarchy-snapshot-12\t" + snapshot + "\tSnapshot 12"}); err != nil {
+			t.Fatal(err)
+		}
+		writeEFIVar(t, tmp, "LoaderEntryOneShot", snapshot)
+		if err := s.CmdVerify(); err != nil {
+			t.Fatalf("one-shot snapshot blocked verify: %v", err)
+		}
+		writeEFIVar(t, tmp, "LoaderEntryDefault", snapshot)
+		if err := s.CmdVerify(); err == nil || !strings.Contains(errBuf.String(), snapshot) {
+			t.Fatalf("persistent snapshot passed verify: err=%v stderr=%q", err, errBuf.String())
+		}
+	})
+
 	t.Run("verify waits for prefer", func(t *testing.T) {
 		s.LockPath = filepath.Join(tmp, "lock")
 		lock, err := AcquireLock(s.LockPath, 0)
