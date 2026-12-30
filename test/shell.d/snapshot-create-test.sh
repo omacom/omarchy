@@ -53,11 +53,14 @@ fi
 STUB
 chmod +x "$fake_bin/snapper"
 
+printf 'root=/dev/vda2 rw\n' >"$test_tmp/cmdline-normal"
+printf 'rootflags=subvol=@/.snapshots/42/snapshot rw\n' >"$test_tmp/cmdline-snapshot"
+
 # A snapshot that silently creates nothing reads as a successful snapshot, so
 # an unconfigured Snapper on Btrfs has to fail loudly instead of passing for a backup.
 : >"$test_tmp/calls.log"
 set +e
-stderr=$(TEST_ROOT_FSTYPE=btrfs TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
+stderr=$(TEST_ROOT_FSTYPE=btrfs OMARCHY_PROC_CMDLINE="$test_tmp/cmdline-normal" TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
   bash "$snapshot" create 2>&1 >/dev/null)
 status=$?
 set -e
@@ -74,7 +77,7 @@ pass "snapshot create fails loudly when Snapper is installed but unconfigured on
 # updates do not abort.
 : >"$test_tmp/calls.log"
 set +e
-stderr=$(TEST_ROOT_FSTYPE=ext4 TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
+stderr=$(TEST_ROOT_FSTYPE=ext4 OMARCHY_PROC_CMDLINE="$test_tmp/cmdline-normal" TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
   bash "$snapshot" create 2>&1 >/dev/null)
 status=$?
 set -e
@@ -85,11 +88,28 @@ set -e
   fail "snapshot create does not invent a config to snapshot on ext4"
 pass "snapshot create exits 127 quietly when Snapper is unconfigured on non-Btrfs root"
 
+# An active snapshot boot in /proc/cmdline must fail closed even if findmnt
+# reports non-Btrfs.
+: >"$test_tmp/calls.log"
+set +e
+stderr=$(TEST_ROOT_FSTYPE=ext4 OMARCHY_PROC_CMDLINE="$test_tmp/cmdline-snapshot" TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
+  bash "$snapshot" create 2>&1 >/dev/null)
+status=$?
+set -e
+
+(( status != 0 && status != 127 )) ||
+  fail "snapshot create fails closed when booted into a snapshot even if findmnt reports ext4" "got $status"
+grep -qF 'No Snapper configs found' <<<"$stderr" ||
+  fail "snapshot create reports missing Snapper configs when booted into a snapshot" "$stderr"
+! grep -q '^snapper -c .* create ' "$test_tmp/calls.log" ||
+  fail "snapshot create does not invent a config to snapshot on snapshot boot"
+pass "snapshot create fails closed when booted into a snapshot even if findmnt reports non-Btrfs"
+
 # A failing snapper list-configs must never be mistaken for unconfigured Snapper
 # on a non-Btrfs root.
 : >"$test_tmp/calls.log"
 set +e
-TEST_ROOT_FSTYPE=ext4 TEST_LIST_CONFIGS_FAIL=1 TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
+TEST_ROOT_FSTYPE=ext4 OMARCHY_PROC_CMDLINE="$test_tmp/cmdline-normal" TEST_LIST_CONFIGS_FAIL=1 TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
   bash "$snapshot" create >/dev/null 2>&1
 status=$?
 set -e

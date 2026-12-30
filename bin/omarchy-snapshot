@@ -9,6 +9,7 @@ set -e
 
 COMMAND="$1"
 STORE=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}
+PROC_CMDLINE=${OMARCHY_PROC_CMDLINE:-/proc/cmdline}
 USAGE="Usage: omarchy-snapshot <create|list|boot NUMBER|restore [NUMBER|backup|--cancel]>"
 
 if [[ -z $COMMAND ]]; then
@@ -25,7 +26,7 @@ backend=$(omarchy-boot-backend 2>/dev/null || echo limine)
 
 # The snapshot the running system was booted from, if any.
 booted_snapshot() {
-  sed -n 's#.*rootflags=[^ ]*subvol=[^ ,]*/\.snapshots/\([0-9]*\)/snapshot.*#\1#p' /proc/cmdline
+  sed -n 's#.*rootflags=[^ ]*subvol=[^ ,]*/\.snapshots/\([0-9]*\)/snapshot.*#\1#p' "$PROC_CMDLINE"
 }
 
 # entries: PROFILE-ID <TAB> ENTRY-ID <TAB> TITLE, written by omarchy-boot-sync.
