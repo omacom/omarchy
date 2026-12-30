@@ -32,6 +32,9 @@ assert.strictEqual(active.phase, "speaking");
 assert.strictEqual(active.bgTasks, 2);
 assert.strictEqual(active.replyText, "", "what is spoken is not shown too");
 
+// Pi can ask with only a title: no command and no directory to show.
+assert.strictEqual(m.stateFromPayload(JSON.stringify({ active: true, phase: "listening", assistant_text: "Go on?", confirmation: "token" })).replyText, "Go on?");
+
 const closed = m.stateFromPayload(JSON.stringify({ active: false, phase: "speaking" }));
 assert.strictEqual(closed.opened, false);
 assert.strictEqual(closed.phase, "idle");
@@ -1522,16 +1525,24 @@ err_eng = VoiceEngine(
   once=True, allow_local_reflex=False,
   min_silence_secs=0.06, max_silence_secs=0.16, barge_in_frames=2, idle_timeout_secs=0,
 )
-err_eng.run_frames([loud] * 4 + [quiet] * 8)
+with patch("omarchy_voice.engine.notify"):
+  err_eng.run_frames([loud] * 4 + [quiet] * 8)
 assert err_eng.history == [], f"unsaid reply leaked into history: {err_eng.history!r}"
 
-# What went wrong stays to be read while Omi listens again.
-err_eng.once = False
+# What goes wrong, in an answer or as Omi starts, is told in a notification.
+from omarchy_voice import __main__ as voice_cli
 err_eng._stop_event.clear()
-err_eng._start_turn(loud * 8)
-err_eng._wait_active_turn(timeout=5.0)
-shown = err_eng.overlay._state
-assert shown["phase"] == "listening" and shown["text_reply"] and "tts boom" in shown["assistant_text"], shown
+with patch("omarchy_voice.engine.notify") as told:
+  err_eng._start_turn(loud * 8)
+  err_eng._wait_active_turn(timeout=5.0)
+assert "tts boom" in told.call_args.args[1], told.call_args
+with patch.object(voice_cli, "notify") as told, patch.object(voice_cli, "run_live_session", side_effect=RuntimeError("no model")):
+  try:
+    voice_cli.main(["run"])
+    assert False, "the error must reach the log too"
+  except RuntimeError:
+    pass
+assert told.call_args.args[1] == "no model", told.call_args
 
 # --- Logprob confidence extraction + confidence gating refusing uncertain side-effects ---
 import math as _math

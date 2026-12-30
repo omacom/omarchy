@@ -5,7 +5,7 @@ var BUILTIN_EFFECTS = {
 
 function normalizePhase(raw) {
   var phase = String(raw || "idle").toLowerCase().trim()
-  if (phase === "listening" || phase === "thinking" || phase === "speaking" || phase === "error") {
+  if (phase === "listening" || phase === "thinking" || phase === "speaking") {
     return phase
   }
   return "idle"
@@ -65,8 +65,9 @@ function stateFromPayload(payloadJson) {
 
   var active = parsed.active === true
   var phase = active ? normalizePhase(parsed.phase || "listening") : "idle"
-  // What Omi says is heard, not shown, unless it can't be spoken.
-  var replyText = active && parsed.text_reply === true ? String(parsed.assistant_text || "") : ""
+  var confirmation = active && typeof parsed.confirmation === "string" ? parsed.confirmation : ""
+  // What Omi says is heard, not shown, unless it can't be spoken or asks for approval.
+  var replyText = active && (parsed.text_reply === true || confirmation !== "") ? String(parsed.assistant_text || "") : ""
   var effect = typeof parsed.effect === "string" && parsed.effect.trim() !== ""
     ? normalizeEffectName(parsed.effect)
     : ""
@@ -78,7 +79,7 @@ function stateFromPayload(payloadJson) {
     replyText: replyText,
     rightToLeft: parsed.right_to_left === true,
     effect: effect,
-    confirmation: active && typeof parsed.confirmation === "string" ? parsed.confirmation : "",
+    confirmation: confirmation,
     command: String(parsed.command || ""),
     directory: String(parsed.directory || "")
   }

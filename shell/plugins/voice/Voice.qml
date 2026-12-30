@@ -140,7 +140,7 @@ Item {
   }
 
   // ── Shared Palette ─────────────────────────────────────────────────────────
-  readonly property color phaseColor: root.phase === "error" ? Commons.Color.urgent : Commons.Color.accent
+  readonly property color phaseColor: Commons.Color.accent
   readonly property color glowCool: root.shifted(root.phaseColor, -0.13, 0.02)
   readonly property color glowWarm: root.shifted(root.phaseColor, 0.14, 0.0)
   readonly property color ink: Commons.Color.popups.text
@@ -336,9 +336,9 @@ Item {
         Text {
           id: commandText
           width: parent.width
-          text: (root.replyText !== "" ? root.replyText + "\n\n" : "")
-            + Commons.I18n.t("voice.confirmDirectory").arg("\u2066" + root.directory + "\u2069")
-            + "\n\u2066" + root.command + "\u2069"
+          text: root.replyText
+            + (root.directory !== "" ? "\n\n" + Commons.I18n.t("voice.confirmDirectory").arg("\u2066" + root.directory + "\u2069") : "")
+            + (root.command !== "" ? "\n\u2066" + root.command + "\u2069" : "")
           textFormat: Text.PlainText
           LayoutMirroring.enabled: false
           horizontalAlignment: root.rightToLeft ? Text.AlignRight : Text.AlignLeft
