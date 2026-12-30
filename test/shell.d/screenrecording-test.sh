@@ -757,6 +757,7 @@ webcam_args=$(<"$tmp_dir/webcam-only-start/args")
 record_webcam_only resolution --resolution=640x360
 [[ $(<"$tmp_dir/webcam-only-resolution/args") == *$'-s\n640x360\n'* ]] ||
   fail "webcam-only recording keeps to the resolution asked for" "$(<"$tmp_dir/webcam-only-resolution/args")"
+(( webcam_only_status == 0 )) || fail "webcam-only recording starts at the resolution asked for" "$webcam_only_status"
 OMARCHY_TEST_WEBCAM_BUSY=true record_webcam_only busy
 (( webcam_only_status == 1 )) || fail "webcam-only recording fails when the webcam is in use" "$webcam_only_status"
 grep -Fxq "$(omarchy-i18n capture.webcamRecordingFailed)" "$OMARCHY_TEST_NOTIFICATION_ARGS" ||
