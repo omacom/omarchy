@@ -116,10 +116,10 @@ High-level flow:
 
 ```text
 omarchy-update
-  ├─ ensure transcript logging through script(1) → /tmp/omarchy-update.log
-  │  (a run started by the update panel is logged by its tmux instead)
   ├─ omarchy-update-lock
   │    └─ acquire the update lock and run omarchy-update inside it
+  ├─ ensure transcript logging through script(1) → /tmp/omarchy-update.log
+  │  (a run started by the update panel is logged by its tmux instead)
   ├─ omarchy-update-requires-free-space
   │    └─ abort below the configured free-space threshold on /
   ├─ confirm unless -y
