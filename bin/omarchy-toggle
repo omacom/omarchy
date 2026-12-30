@@ -8,13 +8,14 @@ usage() {
 }
 
 case "${1:-}" in
-  -h|--help)
-    usage
-    exit 0
-    ;;
-  "")
-    usage >&2
-    exit 1
+  -h|--help|"")
+    if (( $# == 1 )) && [[ -n $1 ]]; then
+      usage
+      exit 0
+    else
+      usage >&2
+      exit 1
+    fi
     ;;
 esac
 
@@ -23,11 +24,13 @@ ACTION="${2:-toggle}"
 
 # A flag is a file under the toggles dir. Nested names like crash-ignore/<program>
 # are fine, but nothing that reads as an option or leaves the dir.
-if [[ $FLAG_NAME == -* || $FLAG_NAME == /* || $FLAG_NAME == */ || $FLAG_NAME == *//* || /$FLAG_NAME/ == */../* || /$FLAG_NAME/ == */./* ]]; then
-  echo "Not a flag name: $FLAG_NAME" >&2
-  usage >&2
-  exit 1
-fi
+case "/$FLAG_NAME/" in
+  /-*|*//*|*/../*|*/./*)
+    echo "Not a flag name: $FLAG_NAME" >&2
+    usage >&2
+    exit 1
+    ;;
+esac
 
 FLAG="$HOME/.local/state/omarchy/toggles/$FLAG_NAME"
 

@@ -50,11 +50,11 @@ pass "generic toggle flips enabled state off"
 
 # Help and names that read as an option or leave the toggles dir touch nothing,
 # while nested names like crash mute's crash-ignore/<program> keep working.
-guard_home="$TMPDIR/guard-home"
+guard_home="$TMPDIR/flag-home"
 guard_state="$guard_home/.local/state/omarchy"
 help=$(HOME="$guard_home" omarchy-toggle --help)
 [[ $help == Usage:* ]] || fail "generic toggle --help prints usage"
-for name in -- ../escape /abs a/../b; do
+for name in -h --help -- ../escape /abs a/../b a/ a//b a/./b; do
   if HOME="$guard_home" omarchy-toggle "$name" on 2>/dev/null; then
     fail "generic toggle rejects the flag name $name"
   fi
