@@ -583,8 +583,8 @@ Item {
       property int coverFrames: 0
       readonly property bool coverReady: outgoingFrame.status === Image.Ready && coverFrames >= 2
       readonly property bool coverFailed: outgoingFrame.status === Image.Error
-      onCoverReadyChanged: root.coverPresented()
-      onCoverFailedChanged: root.coverPresented()
+      onCoverReadyChanged: Qt.callLater(root.coverPresented)
+      onCoverFailedChanged: Qt.callLater(root.coverPresented)
       screen: modelData
       visible: (!root.startupPending && root.cover) || root.themeBackground !== ""
       // Keep the window transparent throughout the fade. Paint the startup
