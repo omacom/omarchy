@@ -146,6 +146,20 @@ grep -Fq $'SUPER + SHIFT + Q	Calculator' <<<"$fresh_output" || fail "default app
 grep -Fq $'XF86Calculator	Calculator' <<<"$fresh_output" || fail "default application bindings include the calculator hardware key"
 pass "default application bindings load from package defaults"
 
+# The same media keys on other laptops must stay available to applications.
+pixelbook_bindings() {
+  printf '%s\n' "$1" >"$tmpdir/vendor"
+  printf '%s\n' "$2" >"$tmpdir/product"
+  OMARCHY_DMI_SYS_VENDOR="$tmpdir/vendor" OMARCHY_DMI_PRODUCT_NAME="$tmpdir/product" run_omarchy_bindings "$fresh_home"
+}
+eve=$(pixelbook_bindings Google Eve) || fail "Pixelbook bindings load"
+grep -Fq $'SUPER + XF86FullScreen\t' <<<"$eve" || fail "Search + Fullscreen is bound on the Pixelbook"
+for other in "Google Atlas" "Acme Eve"; do
+  bindings=$(pixelbook_bindings "${other% *}" "${other#* }") || fail "$other bindings load"
+  if grep -Fq $'SUPER + XF86FullScreen\t' <<<"$bindings"; then fail "$other keeps Super + Fullscreen free"; fi
+done
+pass "only Google Eve binds Search + Fullscreen"
+
 removed_home="$tmpdir/removed-home"
 mkdir -p "$removed_home/.local/state/omarchy"
 touch "$removed_home/.local/state/omarchy/preinstalls-removed"

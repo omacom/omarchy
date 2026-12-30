@@ -179,6 +179,8 @@ Resizing uses the two keys right of 0, whatever your keyboard prints on them: `-
 | `Alt + Play` | Next track |
 | `Alt + Shift + Play` | Previous track |
 
+On the 2017 Google Pixelbook (Eve), hold Search (`Super`) and press a top-row key to send `F1` through `F10`, from Back to Volume Up. For example, Search + Fullscreen sends `F3`.
+
 ## Launching apps
 
 | Hotkey                  | Function              |
