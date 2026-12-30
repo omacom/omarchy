@@ -503,15 +503,17 @@ impl<'a> JsonParser<'a> {
                     }
                     _ => return None,
                 }
-            } else if b < 0x80 {
-                out.push(b as char);
-                self.pos += 1;
             } else {
-                // Multi-byte UTF-8 sequence: original input is already valid UTF-8 &str.
-                let rest = std::str::from_utf8(&self.bytes[self.pos..]).ok()?;
-                let ch = rest.chars().next()?;
-                out.push(ch);
-                self.pos += ch.len_utf8();
+                // Quotes, backslashes, and control bytes are ASCII, so none can split a
+                // UTF-8 sequence. Validate each unescaped run once instead of re-checking
+                // the entire remainder of the input on every multi-byte character.
+                let start = self.pos;
+                while self.pos < self.bytes.len()
+                    && !matches!(self.bytes[self.pos], b'"' | b'\\' | 0x00..=0x1f)
+                {
+                    self.pos += 1;
+                }
+                out.push_str(std::str::from_utf8(&self.bytes[start..self.pos]).ok()?);
             }
         }
         None
@@ -1291,5 +1293,21 @@ mod tests {
             unauth_running.status_text,
             "Waiting to be linked to a Dropbox account"
         );
+    }
+
+    #[test]
+    fn json_parser_handles_multibyte_utf8_and_rejects_control_chars() {
+        let mut ok_parser = JsonParser::new(r#"{"path":"/日本語/フォルダ \"テスト\" ⚡"}"#);
+        let parsed = ok_parser.parse_value(0);
+        assert_eq!(
+            parsed,
+            Some(JsonValue::Object(HashMap::from([(
+                "path".to_string(),
+                JsonValue::Str("/日本語/フォルダ \"テスト\" ⚡".to_string()),
+            )])))
+        );
+
+        let mut bad_parser = JsonParser::new("{\"path\":\"ok\x01bad\"}");
+        assert_eq!(bad_parser.parse_value(0), None);
     }
 }
