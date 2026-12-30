@@ -65,9 +65,13 @@ function split(next, own, theme, edits) {
 function styled(bar) {
   if (!Array.isArray(bar.widgets)) return bar
   bar = clone(bar)
-  widgets({ bar: bar }).forEach(function(widget) {
-    Object.assign(plain(widget), bar.widgets.filter(function(style) { return style.id === plain(widget).id })[0])
-  })
+  for (var section in plain(bar.layout)) {
+    if (!Array.isArray(bar.layout[section])) continue
+    bar.layout[section] = bar.layout[section].map(function(widget) {
+      var style = bar.widgets.filter(function(style) { return widget && style.id === (widget.id || widget) })[0]
+      return style ? Object.assign({}, plain(widget), style) : widget
+    })
+  }
   return bar
 }
 

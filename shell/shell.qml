@@ -1336,7 +1336,7 @@ ShellRoot {
     if (!Util.isPlainObject(copy.bar.layout)) copy.bar.layout = {}
     if (!Array.isArray(copy.plugins)) copy.plugins = []
 
-    // A widget saves all its settings, the theme's styles too. Those aren't the user's.
+    // A widget saves all its settings, the theme's styles too. Only what differs from those is the user's.
     var style = (copy.bar.widgets || []).find(widget => widget.id === stripped) || {}
     var sections = Util.barSections
     var foundInLayout = false
@@ -1346,7 +1346,7 @@ ShellRoot {
       for (var i = 0; i < arr.length; i++) {
         if (arr[i] && Util.canonicalWidgetId(arr[i].id) === stripped) {
           var next = { id: stripped }
-          for (var k in settings) if (k !== "id") next[k] = k in style ? arr[i][k] : settings[k]
+          for (var k in settings) if (k !== "id") next[k] = k in style && settings[k] === style[k] ? arr[i][k] : settings[k]
           if (JSON.stringify(arr[i]) !== JSON.stringify(next)) {
             arr[i] = next
             dirty = true
