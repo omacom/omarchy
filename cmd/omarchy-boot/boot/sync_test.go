@@ -2767,8 +2767,21 @@ func TestRenderSecureBootPreviousKernelModulesAndRebuilds(t *testing.T) {
 		}
 	}
 
-	// Once 7.2's modules are gone from both live and stashed paths, drop the entry and pin.
-	os.RemoveAll(filepath.Join(top, "@/usr/lib/modules/.omarchy-previous/7.2"))
+	// Modules already moved to .old/ before updating Omarchy still keep Omarchy (previous).
+	oldModDir := filepath.Join(top, "@/usr/lib/modules/.old/7.2")
+	os.MkdirAll(filepath.Dir(oldModDir), 0o755)
+	if err := os.Rename(filepath.Join(top, "@/usr/lib/modules/.omarchy-previous/7.2"), oldModDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CmdSync(); err != nil {
+		t.Fatalf("sync with .old 7.2 modules failed: %v", err)
+	}
+	if !FileExists(prevConf) {
+		t.Fatalf("previous entry %s must stay while modules remain in .old/", prevConf)
+	}
+
+	// Once 7.2's modules are gone from live, stashed, and .old paths, drop the entry and pin.
+	os.RemoveAll(oldModDir)
 	if err := s.CmdSync(); err != nil {
 		t.Fatalf("sync after removing 7.2 modules failed: %v", err)
 	}

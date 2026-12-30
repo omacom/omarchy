@@ -601,8 +601,12 @@ func (s *Syncer) hasKernelModules(kver string) bool {
 		return false
 	}
 	root := s.LiveRoot()
-	return IsRegularFile(filepath.Join(root, "usr/lib/modules", kver, "modules.builtin")) ||
-		IsRegularFile(filepath.Join(root, "usr/lib/modules/.omarchy-previous", kver, "modules.builtin"))
+	for _, base := range []string{"usr/lib/modules", "usr/lib/modules/.omarchy-previous", "usr/lib/modules/.old"} {
+		if IsRegularFile(filepath.Join(root, base, kver, "modules.builtin")) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, profiles map[string][]Profile) error {
