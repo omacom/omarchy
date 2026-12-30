@@ -434,23 +434,22 @@ push_to_talk() {
   lua - <<'LUA'
 local root = os.getenv("ROOT")
 package.path = root .. "/?.lua;" .. package.path
-hl = { config = function() end }
 o = {
   tiny = function() return false end,
   cmd_missing = function() return false end,
   bind = function() end,
-  window = function() end,
   bind_hold = function(keys, _, _, _, _, options)
     local alone = options.long_press and options.non_consuming
     print(keys .. (alone and " hold" or "") .. (options.ignore_mods and "" or " unmodified"))
   end,
 }
-require("default.hypr.input")
 dofile(root .. "/default/hypr/bindings/dictation.lua")
 LUA
 }
 [[ $(push_to_talk us) == "ALT + Alt_R" ]] || fail "US keeps the instant Right Alt hold" "$(push_to_talk us)"
-[[ $(push_to_talk us,ru) == $'ALT + Alt_R hold\nISO_Level3_Shift hold unmodified' ]] || fail "US and Russian wait for Right Alt alone so either Alt can start the layout switch" "$(push_to_talk us,ru)"
+for layouts in us,ru ru; do
+  [[ $(push_to_talk "$layouts") == $'ALT + Alt_R hold\nISO_Level3_Shift hold unmodified' ]] || fail "$layouts waits for Right Alt alone so either Alt can start the layout switch" "$(push_to_talk "$layouts")"
+done
 [[ $(push_to_talk dk) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "a leading AltGr layout holds AltGr alone to dictate" "$(push_to_talk dk)"
 [[ $(push_to_talk us,se) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "AltGr behind US keeps typing @" "$(push_to_talk us,se)"
 [[ $(push_to_talk us intl) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "US International keeps AltGr for typing" "$(push_to_talk us intl)"

@@ -37,14 +37,15 @@ if o.dictation_installed() then
 
   -- Right Alt must stay available for typing and for switching layouts.
   local keyboard = require("default.hypr.keyboard")
-  if keyboard.alt_altgr_toggle or keyboard.altgr() then
+  local alts_toggle = keyboard.alts_toggle(keyboard.selected())
+  if alts_toggle or keyboard.altgr() then
     hold.long_press, hold.non_consuming = true, true
     table.insert(keys, "ISO_Level3_Shift")
   end
 
   for _, key in ipairs(keys) do
     -- A long press alone can't rule out Left Alt being held first.
-    hold.ignore_mods = key == "ALT + Alt_R" or not keyboard.alt_altgr_toggle
+    hold.ignore_mods = key == "ALT + Alt_R" or not alts_toggle
     o.bind_hold(key, "Start dictation (push-to-talk)", "omarchy-dictation start", "Stop dictation (push-to-talk)", "omarchy-dictation stop", hold)
   end
 end

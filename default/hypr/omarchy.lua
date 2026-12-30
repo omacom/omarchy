@@ -15,7 +15,6 @@ require("default.hypr.monitors")
 require("default.hypr.monitor-workspaces")
 -- Without the default bindings it still has what the menu bar and scripts call.
 require("default.hypr.bindings.clipboard")
-require("default.hypr.input")
 if _G.omarchy_default_bindings ~= false then
   require("default.hypr.bindings.media")
   require("default.hypr.bindings.input-method")
@@ -31,6 +30,7 @@ end
 require("default.hypr.envs")
 require("default.hypr.looknfeel")
 require("default.hypr.qconsole")
+require("default.hypr.input")
 require("default.hypr.windows")
 require("default.hypr.pop")
 require("default.hypr.dictation-backend")
