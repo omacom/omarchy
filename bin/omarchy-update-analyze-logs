@@ -177,7 +177,8 @@ mapfile -t scan_lines < <(
       if (index($0, hook_str) > 0 || index($0, boot_hook_str) > 0 || index($0, staged_hook_str) > 0 || index($0, sync_hook_str) > 0 || index($0, splash_hook_str) > 0) {
         close_hook()
         is_boot_images = (index($0, boot_hook_str) > 0 || index($0, staged_hook_str) > 0 || index($0, sync_hook_str) > 0 || index($0, splash_hook_str) > 0)
-        is_both_loaders = (index($0, sync_hook_str) > 0 || index($0, splash_hook_str) > 0)
+        is_sync = index($0, sync_hook_str) > 0
+        is_both_loaders = (is_sync || index($0, splash_hook_str) > 0)
         target_prefix = (index($0, staged_hook_str) > 0 ? "staged:" : "")
         optional_noop = (index($0, splash_hook_str) > 0)
         skipped = !is_boot_images && limine_skipped && apple_hook && index($0, "Updating linux initcpios...")
@@ -196,13 +197,19 @@ mapfile -t scan_lines < <(
         delete h_fail
         next
       }
-      if (!in_hook) {
-        if ($0 ~ /^omarchy-boot-(rebuild: pacman install|sync-initcpio: pacman) hook failed/) {
-          boot_rebuild_seen = 1
+      if ($0 ~ /^omarchy-boot-(rebuild: pacman install|sync-initcpio: pacman) hook failed/) {
+        boot_rebuild_seen = 1
+        if (in_hook) {
+          # The settings hook reports a failed rebuild again from its EXIT trap.
+          if (is_sync && /^omarchy-boot-rebuild:/) sync_exit_line = NR + 1
+          boot_hook_failed = 1
+          close_hook()
+        } else if (NR != sync_exit_line || !/^omarchy-boot-sync-initcpio:/) {
           failed_targets["*"] = 1
         }
         next
       }
+      if (!in_hook) next
       if ($0 ~ /^(\([[:space:]]*[0-9]+\/[[:space:]]*[0-9]+\)|:: )/) {
         close_hook()
         next
@@ -259,11 +266,6 @@ mapfile -t scan_lines < <(
         sub(/[,[:space:]].*$/, "", line)
         if (line != "") h_fail[kver_to_target(line)] = 1
         else hook_unscoped_fail = 1
-      } else if ($0 ~ /^omarchy-boot-(rebuild: pacman install|sync-initcpio: pacman) hook failed/) {
-        boot_rebuild_seen = 1
-        boot_hook_failed = 1
-        # The hook has exited. Pacman may repeat the same failure without a kernel name.
-        close_hook()
       } else if ($0 ~ /(error: command failed to execute correctly|Boot hook .* failed)/) {
         hook_failed = 1
         hook_unscoped_fail = 1

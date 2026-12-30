@@ -198,6 +198,18 @@ current_stamp=$(stat -c '%y:%i' -- "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" OMARCHY_UPDATE_INITRAMFS_STAMP="$current_stamp" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning && ! -e $test_tmp/state/omarchy/initramfs-warning ]] ||
   fail "rebuilding only the failed systemd-boot kernel did not clear its warning"
+# A failed settings rebuild reports the same failure again from its exit trap.
+printf '%s\n' \
+  "Omarchy initramfs inputs changed; rebuilding boot images..." \
+  "==> Starting build: '6.17.1-arch1-1'" \
+  "mkinitcpio failed for kernel linux (6.17.1-arch1-1)" \
+  "==> Starting build: '6.12.1-lts'" \
+  "mkinitcpio failed for kernel linux-lts (6.12.1-lts)" \
+  "omarchy-boot-rebuild: pacman install hook failed" \
+  "omarchy-boot-sync-initcpio: pacman hook failed" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == $'linux\nlinux-lts' ]] ||
+  fail "the settings hook added an unknown failure that survives separate kernel repairs" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")"
 # Repairing linux while linux-lts fails in the same update must drop linux from shared state
 # so rebuilding only linux-lts next clears the warning completely.
 printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
