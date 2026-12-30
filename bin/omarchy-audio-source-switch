@@ -4,17 +4,23 @@
 # omarchy:args=[next|previous]
 # omarchy:examples=omarchy audio source switch | omarchy-audio-source-switch previous
 
-direction="${1:-next}"
+usage() {
+  echo "Usage: omarchy-audio-source-switch [next|previous]"
+}
 
-case "$direction" in
-  next)
+case "$#:${1:-}" in
+  0: | 1:next)
     omarchy-shell media sourceSwitch
     ;;
-  previous)
+  1:previous)
     omarchy-shell media sourceSwitchPrevious
     ;;
+  1:-h | 1:--help)
+    usage
+    exit 0
+    ;;
   *)
-    echo "Usage: omarchy-audio-source-switch [next|previous]" >&2
-    exit 1
+    usage >&2
+    exit 2
     ;;
 esac

@@ -1387,3 +1387,44 @@ for cmd in omarchy-version omarchy-version-branch omarchy-version-channel omarch
   done
 done
 pass "version commands print help on stdout and reject unexpected arguments on stderr"
+
+for flag in -h --help; do
+  status=0
+  "$ROOT/bin/omarchy-audio-source-switch" "$flag" >"$PI_TMPDIR/audio-source.out" 2>"$PI_TMPDIR/audio-source.err" || status=$?
+  (( status == 0 )) && [[ $(<"$PI_TMPDIR/audio-source.out") == "Usage: omarchy-audio-source-switch [next|previous]" && ! -s $PI_TMPDIR/audio-source.err ]] ||
+    fail "omarchy-audio-source-switch $flag prints usage on stdout and exits 0"
+done
+
+make_tmpdir AUDIO_SOURCE_TMP
+cat >"$AUDIO_SOURCE_TMP/omarchy-shell" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$*" >> "$AUDIO_SOURCE_LOG"
+STUB
+chmod +x "$AUDIO_SOURCE_TMP/omarchy-shell"
+
+: >"$AUDIO_SOURCE_TMP/calls.log"
+for bad in "--bogus" "extra" "next extra" "previous extra" "--help extra"; do
+  read -r -a args <<<"$bad"
+  status=0
+  AUDIO_SOURCE_LOG="$AUDIO_SOURCE_TMP/calls.log" PATH="$AUDIO_SOURCE_TMP:$PATH" \
+    "$ROOT/bin/omarchy-audio-source-switch" "${args[@]}" >"$PI_TMPDIR/audio-source.out" 2>"$PI_TMPDIR/audio-source.err" || status=$?
+  (( status == 2 )) && [[ ! -s $PI_TMPDIR/audio-source.out && $(<"$PI_TMPDIR/audio-source.err") == "Usage: omarchy-audio-source-switch [next|previous]" ]] ||
+    fail "omarchy-audio-source-switch $bad prints usage on stderr and exits 2"
+done
+
+status=0
+AUDIO_SOURCE_LOG="$AUDIO_SOURCE_TMP/calls.log" PATH="$AUDIO_SOURCE_TMP:$PATH" \
+  "$ROOT/bin/omarchy-audio-source-switch" "" >"$PI_TMPDIR/audio-source.out" 2>"$PI_TMPDIR/audio-source.err" || status=$?
+(( status == 2 )) && [[ ! -s $PI_TMPDIR/audio-source.out && $(<"$PI_TMPDIR/audio-source.err") == "Usage: omarchy-audio-source-switch [next|previous]" ]] ||
+  fail "omarchy-audio-source-switch empty argument prints usage on stderr and exits 2"
+
+[[ ! -s $AUDIO_SOURCE_TMP/calls.log ]] ||
+  fail "omarchy-audio-source-switch does not call omarchy-shell on invalid arguments"
+
+AUDIO_SOURCE_LOG="$AUDIO_SOURCE_TMP/calls.log" PATH="$AUDIO_SOURCE_TMP:$PATH" "$ROOT/bin/omarchy-audio-source-switch"
+AUDIO_SOURCE_LOG="$AUDIO_SOURCE_TMP/calls.log" PATH="$AUDIO_SOURCE_TMP:$PATH" "$ROOT/bin/omarchy-audio-source-switch" next
+AUDIO_SOURCE_LOG="$AUDIO_SOURCE_TMP/calls.log" PATH="$AUDIO_SOURCE_TMP:$PATH" "$ROOT/bin/omarchy-audio-source-switch" previous
+expected_calls=$(printf '%s\n%s\n%s' 'media sourceSwitch' 'media sourceSwitch' 'media sourceSwitchPrevious')
+[[ $(<"$AUDIO_SOURCE_TMP/calls.log") == "$expected_calls" ]] ||
+  fail "omarchy-audio-source-switch dispatches default, next, and previous to omarchy-shell"
+pass "omarchy-audio-source-switch handles help, rejects invalid arguments, and dispatches valid directions"
