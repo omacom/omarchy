@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
+	"unsafe"
 )
 
 func clampUnit(v float64) float64 {
@@ -154,4 +156,26 @@ func classifyHTTPError(err error, refusedMsg, statusFmt, transportMsg, invalidMs
 		}
 	}
 	return false, false, invalidMsg
+}
+
+// waitProcessNoReap blocks until child pid exits without reaping it, keeping
+// its PID and process group pinned so callers can signal -pid safely before
+// calling cmd.Wait().
+func waitProcessNoReap(pid int) {
+	const pPID = 1 // Linux P_PID
+	var siginfo [16]uint64
+	for {
+		_, _, errno := syscall.Syscall6(
+			syscall.SYS_WAITID,
+			pPID,
+			uintptr(pid),
+			uintptr(unsafe.Pointer(&siginfo[0])),
+			syscall.WEXITED|syscall.WNOWAIT,
+			0,
+			0,
+		)
+		if errno != syscall.EINTR {
+			return
+		}
+	}
 }
