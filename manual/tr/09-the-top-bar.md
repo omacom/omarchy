@@ -1,56 +1,56 @@
 # Üst Çubuk
 
-Ekranınızın üst kısmındaki şerit üst çubuktur. Çalışma alanlarınızı, saati ve ses, ağ, pil ve geri kalanının durumunu gösterir ve üzerindeki her simge, bu şeyleri değiştirdiğiniz bir panel açar. Masaüstünün her zaman ekranda olan tek parçasıdır, bu yüzden o küçük simgelerin ne işe yaradığını bilmeye değer.
+Ekranının üstü boyunca uzanan şerit üst çubuktur. Çalışma alanlarını, saati ve sesin, ağın, pilin ve geri kalan her şeyin durumunu gösterir ve üzerindeki her simge, bu şeyleri değiştirdiğin bir panel açar. Masaüstünün her zaman ekranda duran tek parçasıdır, bu yüzden bütün o küçük simgelerin ne işe yaradığını bilmeye değer.
 
-Üst çubuk, menüyü, bildirimleri, ses ve parlaklık açılır pencerelerini ve kilit ekranını da çizen tek program olan Omarchy kabuğunun bir parçasıdır. Bu yüzden her şeyle mükemmel bir tema uyumu sağlar ve bir panel, yeni bir uygulama başlatmak yerine anında açılır.
+Üst çubuk, Omarchy shell'in bir parçasıdır; menüyü, bildirimleri, ses ve parlaklık açılır pencerelerini ve kilit ekranını da çizen tek programın. Bu yüzden diğer her şeyle kusursuz şekilde uyumlu temalanır ve bu yüzden bir panel, yeni bir uygulama başlamak yerine anında açılır.
 
-## Varsayılan olarak üzerinde neler var
+## Varsayılan olarak üzerinde ne var
 
-Üst çubuğun üç bölümü vardır:
+Üst çubukta üç bölüm vardır:
 
 - **Sol:** Omarchy logosu (Omarchy menüsünü açar) ve çalışma alanı göstergeleri.
 - **Orta:** durum [göstergeleri](#indicators), saat, Elsewhen (bir dünya saati), hava durumu ve bir Omarchy güncelleme rozeti.
-- **Sağ:** sistem tepsisi (çalışan uygulamalardan simgeler), klavye düzeni, ajanlar, bluetooth, ses, ağ, ekran ve güç.
+- **Sağ:** sistem tepsisi (çalışan uygulamalardan gelen simgeler), klavye düzeni, ajanlar, bluetooth, ses, ağ, ekran ve güç.
 
 ![Üst çubuğun solu: Omarchy logosu ve çalışma alanı numaraları](images/top-bar-left.webp)
 ![Üst çubuğun ortası: durum göstergeleri, saat, dünya saati ve hava durumu](images/top-bar-center.webp)
 
 ![Üst çubuğun sağı: tepsi, ardından ajanlar, bluetooth, ses, ekran, ağ ve güç](images/top-bar-right.webp)
 
-Bunlardan birkaçı yalnızca söyleyecek bir şeyi olduğunda görünür:
+Bunlardan birkaçı yalnızca söyleyecek bir şeyleri olduğunda görünür:
 
-- Klavye düzeni yalnızca birden fazla düzen veya giriş yöntemi yapılandırdıysanız görünür.
-- Güncelleme rozeti yalnızca bekleyen bir Omarchy güncellemesi olduğunda görünür.
-- Web kameranız kullanılırken sağda, görüntüsünün gamma, kontrast ve doygunluk ayarlarıyla bir kamera widget'ı görünür.
-- Shure MV7+ widget'ı, o mikrofon takılıyken sağda görünür.
+- Klavye düzeni yalnızca birden fazla düzen ya da giriş yöntemi yapılandırdıysan görünür.
+- Güncelleme rozeti yalnızca bekleyen bir Omarchy güncellemesi varsa görünür.
+- Web kameran kullanımdayken sağda, resmine ait gamma, kontrast ve doygunluk ayarlarıyla birlikte bir kamera bileşeni görünür.
+- O mikrofon takılıyken sağda bir Shure MV7+ bileşeni görünür.
 
-## Etrafta tıklamak
+## Tıklamalar
 
-Neredeyse her widget sol, sağ ve orta tıklamada bir şey yapar ve birkaçı kaydırmaya yanıt verir. İnsanların kaçırdığı kısım budur: iyi şeylerin çoğu sağ ve orta düğmelerde saklanır.
+Neredeyse her bileşen sol, sağ ve orta tıklamada bir şey yapar ve birkaçı kaydırmaya da yanıt verir. İnsanların kaçırdığı kısım burasıdır: iyi şeylerin çoğu sağ ve orta düğmelerde saklıdır.
 
-| Widget | Sol | Sağ | Orta / kaydırma |
+| Bileşen | Sol | Sağ | Orta / kaydırma |
 | --- | --- | --- | --- |
 | Menü | Omarchy menüsü | Yeni terminal | — |
-| Çalışma Alanları | Bu monitörde o çalışma alanına odaklan | — | Kaydırma: sonraki/önceki çalışma alanı |
-| Saat | Takvim açılır penceresi | Etiket biçimini döngüyle değiştir | Orta: saat dilimi seçici |
+| Çalışma alanları | O çalışma alanına bu monitörde odaklan | — | Kaydırma: sonraki/önceki çalışma alanı |
+| Saat | Takvim açılır penceresi | Etiket biçimi arasında geçiş yap | Orta: saat dilimi seçici |
 | Dünya saati | Dünya saati paneli | Yenile | Orta: yenile |
-| Hava Durumu | Hava tahmini açılır penceresi | Tam hava durumunu bildirim olarak göster | Orta: yenile |
-| Ses | Ses paneli | Sessize al | Orta: panel · Kaydırma: ses seviyesi |
-| Mikrofon | Mikrofonu sessize al | — | Orta: ses paneli · Kaydırma: giriş ses seviyesi |
+| Hava durumu | Tahmin açılır penceresi | Hava durumunun tamamını bildirim olarak göster | Orta: yenile |
+| Ses | Ses paneli | Sessize al | Orta: panel · kaydırma: ses seviyesi |
+| Mikrofon | Mikrofonu sessize al | — | Orta: ses paneli · kaydırma: giriş ses seviyesi |
 | Ağ | Ağ paneli | — | — |
-| Bluetooth | Bluetooth paneli | Radyoyu aç/kapat | — |
+| Bluetooth | Bluetooth paneli | Kablosuz bağlantıyı aç/kapat | — |
 | Ekran | Ekran paneli | — | Kaydırma: parlaklık |
-| Güç | Güç paneli | Pil yüzdesini aç/kapat | — |
-| Medya | Oynat/duraklat | Kapak resmi açılır penceresi | Orta: sonraki · Kaydırma: önceki/sonraki |
-| Ajanlar | Ajanlar paneli | Ajanınızı başlatın | Orta: kullanımı yenile |
-| Tepsi | Çekmeceyi göstermek için üzerine gelin | Yönetmek için chevron üzerinde sağ tık | — |
+| Güç | Güç paneli | Pil yüzdesini göster/gizle | — |
+| Medya | Oynat/duraklat | Kapak resmi açılır penceresi | Orta: sonraki · kaydırma: önceki/sonraki |
+| Ajanlar | Ajanlar paneli | Ajanını başlat | Orta: kullanımı yenile |
+| Tepsi | Çekmeceyi göstermek için üzerine gel | Yönetmek için ok simgesine sağ tıkla | — |
 | Omarchy güncellemesi | Güncellemeyi çalıştır | — | — |
 
-Bu tablodaki her şey kutudan çıktığı haliyle üst çubuğunuzda değildir. Medya widget'ı (şu anda çalan, kayan parça ve sanatçı bilgisiyle) ve mikrofon widget'ı, ikisi de yerleşiktir ancak varsayılan olarak kapalıdır. İsterseniz, [çubuğu yeniden düzenleme](#rearranging-the-bar) altında açıklandığı gibi ekleyin.
+O tablodaki her şey kutudan çıktığı haliyle üst çubuğunda değildir. Medya bileşeni (o sırada çalan şey, kayan parça ve sanatçı bilgisiyle birlikte) ve mikrofon bileşeni, ikisi de yerleşik olmalarına rağmen varsayılan olarak kapalıdır. İstersen onları [çubuğu yeniden düzenleme](#rearranging-the-bar) altında anlatıldığı gibi ekle.
 
 ## Paneller
 
-Üst çubuktaki bir simgeye tıklamak bir panel açar; bu, bir araç ipucu yerine kaydırıcılar, listeler ve klavye gezintisi olan düzgün bir açılır penceredir. Her birinin bir kısayolu da vardır, böylece 16 piksellik bir simgeyi hedeflemek zorunda asla kalmazsınız:
+Üst çubuktaki bir simgeye tıklamak bir paneli açar; bu, bir araç ipucu değil, kaydırıcıları, listeleri ve klavye gezinmesi olan düzgün bir açılır penceredir. Her birinin bir de kısayolu vardır, bu yüzden asla 16 piksellik bir simgeyi hedeflemek zorunda kalmazsın:
 
 | Kısayol | Panel |
 | --- | --- |
@@ -64,92 +64,96 @@ Bu tablodaki her şey kutudan çıktığı haliyle üst çubuğunuzda değildir.
 | `Super + Ctrl + X` | Ajanlar |
 | `Super + Ctrl + 1-9` | Sağ bölümdeki n'inci paneli aç/kapat |
 
-Paneller salt gösterge değildir. Bir şeyi gerçekten yaptığınız yerlerdir:
+Bluetooth, Ses, Ekran ve Güç, Omarchy menüsünde _Ayarlar > Donanım_ altında da bulunur ve Wi-Fi, simgesi çubukta olduğu sürece _Ayarlar > Ağ_ altındadır.
 
-- **Ses**, bir ana ses kaydırıcısına, bir çıkış cihazı seçiciye ve uygulama bazında mikser özelliğine sahiptir, böylece diğer her şeye dokunmadan o tek tarayıcı sekmesini kısabilirsiniz.
-- **Ağ**, Wi-Fi tarar, sinyal gücünü gösterir, bağlanır ve bir DNS sağlayıcı seçmenize olanak tanır.
-- **Bluetooth**, cihazlarınızı bağlanma/bağlantı kesme ve pil seviyeleriyle listeler. Yeni bir cihaz eşleştirme, [ses ve Bluetooth](#sound-and-bluetooth) altında ele alınmıştır.
-- **Güç**, pilinizin şarjını, boyutunu ve sağlığını ve son uykunun ne kadar pil kullandığını gösterir. Son 24 saatin pil seviyesini ve güçte geçen süreyi, ekran açık sürenizin yanında grafikle gösterir (bir saatin üzerine gelerek ne kullandığını görün). Ayrıca pili korumak için şarjı sınırlar (seyahat edeceğiniz zamanlar için tek seferlik %100'e tam doldurmayla) ve güç profillerini değiştirir (pil ve AC için ayrı bir seçimi hatırlar).
-- **Ekran**, her seferinde bir ekranı, parlaklığı, metin boyutu, ölçeği, çözünürlüğü ve yenileme hızıyla gösterir. Birden fazla ekranla, aşağıdaki bir harita hepsini görece boyutlarıyla gösterir: düzenlemek için birini diğerinin yanına sürükleyin, döndürmek için birine sağ tıklayın veya tüm kurulumu Extend ile Mirror arasında değiştirin. Daha fazlası için [monitörler](34-monitors.md) sayfasına bakın.
-- **Saat**, ISO hafta numaraları ve ay geçişleriyle aylık bir ızgara açar.
-- **Dünya saati**, her şehir için hava durumuyla ve gününün nasıl geçtiğiyle bir satır tutar. Arama, saat dilimlerinin yanı sıra kasabaları da bulur, böylece Fort Lauderdale, Fort Lauderdale'dir, New York değildir. Üstteki satır yanlış şehri söylüyorsa, ona tıklayın ve nerede olduğunuzu söyleyin. Başka bir saat dilimindeki bir yeri seçerseniz sistem saati de oraya taşınır; bu, seyahat ederken kullanışlıdır. Bir şehrin üzerine gelin ve orada kimin yaşadığını söylemek için kişi düğmesine tıklayın: sade isimler veya yüzlerini de getirmek için `@` GitHub kullanıcı adları.
+Paneller salt gösterim değildir. Asıl işi gerçekten yaptığın yerlerdir:
+
+- **Ses** içinde bir ana ses kaydırıcısı, bir çıkış aygıtı seçici ve uygulama başına bir mikser vardır, böylece diğer her şeye dokunmadan o tek tarayıcı sekmesinin sesini kısabilirsin.
+- **Ağ**, Wi-Fi taraması yapar, sinyal gücünü gösterir, bağlanır ve bir DNS sağlayıcısı seçmene izin verir.
+- **Bluetooth**, aygıtlarını bağlantı kurma/bağlantıyı kesme ve pil seviyeleriyle birlikte listeler. Yeni bir aygıtı eşleştirmek [ses ve Bluetooth](#sound-and-bluetooth) altında anlatılmıştır.
+- **Güç**, pilinin şarjını, boyutunu ve sağlığını ve son uykunun ne kadar pil kullandığını gösterir. Son 24 saatin pil seviyesini ve güçte geçen süreyi (bir saatin üzerine gelerek ne kullandığını gör), ekranın açık kaldığı sürenin yanında grafik olarak gösterir. Ayrıca pili korumak için şarjı sınırlar (seyahat ettiğin zamanlar için tek seferlik %100'e tamamlama seçeneğiyle birlikte) ve güç profillerini değiştirir (pil ve AC için ayrı bir seçimi hatırlar).
+- **Ekran** bir seferde bir ekranı, parlaklığı, metin boyutu, ölçeği, çözünürlüğü ve yenileme hızıyla birlikte gösterir. Birden fazla ekranda, aşağıdaki bir harita hepsini görece boyutlarıyla gösterir: düzenlemek için birini diğerinin yanına sürükle, döndürmek için birine sağ tıkla ya da tüm kurulumu Uzat ile Yansıt arasında değiştir. Daha fazlası için bkz. [monitörler](34-monitors.md).
+- **Saat**, ISO hafta numaraları ve aylar arasında ilerlemeyle birlikte bir ay ızgarası açar.
+- **Dünya saati** şehir başına bir satır tutar, hava durumuyla ve gününün nasıl geçtiğiyle birlikte. Arama, saat dilimlerinin yanı sıra kasabaları da bulur, böylece Fort Lauderdale, New York değil, Fort Lauderdale'dir. Üstteki satır yanlış şehri söylüyorsa ona tıkla ve nerede olduğunu söyle. Başka bir saat dilimindeki bir yer seçersen sistem saati de oraya taşınır, bu da seyahat ederken kullanışlıdır. Bir şehrin üzerine gel ve orada kimin yaşadığını söylemek için kişi düğmesine tıkla: sade isimler ya da yüzlerini de beraberinde getirmek için `@` GitHub kullanıcı adları.
 
 Her panel fare kadar klavyeyi de kabul eder: oklar hareket eder, `Return` etkinleştirir, `Tab` komşu panele geçer ve `Esc` kapatır.
 
-`Super + Ctrl + 1-9`, sağ bölümdeki panelleri soldan sağa sayar; tepsiyi, kendi paneli olmadığı için atlar. Böylece numara, işaret edeceğiniz simgeyle eşleşir.
+`Super + Ctrl + 1-9`, sağ bölümdeki panelleri soldan sağa sayar ve kendisine ait bir paneli olmadığı için tepsiyi atlar. Böylece numara, işaret edeceğin simgeyle eşleşir.
 
 ### Tailscale ve Dropbox
 
-İlgili hizmeti _Install > Service_ üzerinden kurduktan sonra üst çubukta iki widget daha görünür ve ikisi de durum bildirmekten fazlasını yapar. Hizmetlerin kendileri için [ticari uygulamalar ve hizmetler](22-commercial-apps-services.md) sayfasına bakın.
+_Ayarlar > Kur_ bölümünden eşleşen servisi yüklediğinde üst çubukta iki bileşen daha görünür ve ikisi de durumu bildirmekten fazlasını yapar. Servislerin kendileri için bkz. [ticari uygulamalar ve servisler](22-commercial-apps-services.md).
 
-**Tailscale** paneli tailnet'inize (Tailscale'in makinelerinizden oluşturduğu özel ağ) bağlanır ve bağlantısını keser, hesaplar arasında geçiş yapar ve bir exit node, yani internet trafiğinizin üzerinden çıktığı bir makine seçer (kendi makineleriniz ve Mullvad bölgeleri de bu listede görünür).
+**Tailscale** paneli, tailnet'ine (Tailscale'in makinelerinden oluşturduğu özel ağ) bağlanır ve bağlantıyı keser, hesaplar arasında geçiş yapar ve bir çıkış düğümü seçer; bu, internet trafiğinin üzerinden çıktığı bir makinedir (kendi makinelerin ve Mullvad bölgelerinin ikisi de o listede görünür).
 
-Ayrıca makinelerinize göz atar. Biri seçiliyken, `s` ona Tailscale'in dosya aktarımı olan Taildrop üzerinden dosya gönderir; bu, bir dosyayı telefonunuza veya başka bir dizüstü bilgisayara taşımanın en hızlı yoludur. `c`, makinenin IP'sini, `n` adını ve `d` tam DNS adını kopyalar. Tıklamayı tercih ederseniz her makine satırında bir gönderme düğmesi de vardır. Terminalden aynı şey `omarchy tailscale send <machine> [file...]` şeklindedir. Daha fazlası için [ağ](36-networking.md) sayfasına bakın.
+Ayrıca makinelerine göz atar. Biri seçiliyken `s`, Tailscale'in dosya aktarımı olan Taildrop üzerinden ona dosya gönderir; bu, telefonuna ya da başka bir dizüstü bilgisayara dosya taşımanın en hızlı yoludur. `c` makinenin IP'sini, `n` adını ve `d` tam DNS adını kopyalar. Tıklamayı tercih edersen her makine satırında bir gönder düğmesi de vardır. Terminalden aynı şey `omarchy tailscale send <machine> [file...]` şeklindedir. Daha fazlası için bkz. [ağ](36-networking.md).
 
-**Dropbox** paneli giriş işlemini yönetir, ne kadar depolama kullandığınızı gösterir ve yakın zamanda eşitlenen dosyaları listeler.
+**Dropbox** paneli girişi yönetir, ne kadar depolama kullandığını gösterir ve yakın zamanda eşitlenen dosyaları listeler.
 
-Herhangi bir hizmeti kaldırmak, widget'ını üst çubuktan geri alır.
+Servislerden birini kaldırmak, bileşenini de üst çubuktan geri kaldırır.
 
 ## Ses ve Bluetooth
 
-İki panel, ne duyduğunuz ve neyin sizi duyduğu hakkındaki her şeyi kapsar: `Super + Ctrl + A` ile Ses ve `Super + Ctrl + B` ile Bluetooth. İkisi de üst çubuktaki simgelerinden açılır.
+İki panel, duyduğun ve seni duyan her şeyle ilgili her şeyi kapsar: `Super + Ctrl + A` ile Ses ve `Super + Ctrl + B` ile Bluetooth. İkisi de üst çubuktaki simgelerinden açılır.
 
-### Bluetooth kulaklık, hoparlör, fare ve klavye bağlama
+### Bluetooth kulaklıkları, hoparlörleri, fareleri ve klavyeleri bağlamak
 
-1. Cihazı eşleştirme moduna alın. Bu genellikle ışık yanıp sönene kadar güç veya Bluetooth düğmesine uzun basmaktır.
-2. `Super + Ctrl + B` ile Bluetooth panelini açın. Açılır açılmaz tarar. Bluetooth kapalıysa, önce panelde açın.
-3. Cihazı _AVAILABLE_ altında bulun ve _Pair_'e tıklayın.
+1. Aygıtı eşleştirme moduna sok. Bu genellikle, bir ışık yanıp sönene kadar güç ya da Bluetooth düğmesine uzun basmaktır.
+2. `Super + Ctrl + B` ile Bluetooth panelini aç. Açılır açılmaz tarama yapar. Bluetooth kapalıysa önce panelde aç.
+3. Aygıtı _MEVCUT_ altında bul ve _Eşleştir_ seçeneğine bas.
 
-İşte bu kadar. Cihaz _CONNECTED_ bölümüne taşınır ve bundan sonra yakınlarda açıldığında kendiliğinden yeniden bağlanır. Uzaktayken panelde _PAIRED_ altında kalır; orada elle _Connect_ yapabilir, _Disconnect_ yapabilir veya baştan başlamak için _Forget_ yapabilirsiniz.
+Hepsi bu kadar. Aygıt _BAĞLI_ bölümüne taşınır ve bundan sonra, yakınlarda açıldığında kendiliğinden yeniden bağlanır. Uzakta olduğu süre boyunca panelde _EŞLEŞTİRİLMİŞ_ altında kalır; orada onu elle _Bağlayabilir_, _Bağlantısını Kesebilir_ ya da baştan başlamak için _Unutabilirsin_.
 
-Kulaklık bağlandıktan sonra ses dizüstü bilgisayardan gelmeye devam ederse, Ses panelinde onları çıkış olarak seçin.
+Kulaklık bağlandıktan sonra ses dizüstü bilgisayardan gelmeye devam ederse, Ses panelinde çıkışı kulaklık olarak seç.
 
-### Sesin nereden çıkıp nereye gireceğini seçme
+### Sesin nereden çıkıp nereye gireceğini seçmek
 
-Ses panelinin üç bölümü vardır:
+Ses panelinde üç kısım vardır:
 
-- _OUTPUT_, ses seviyesine ve sesin gidebileceği her yere sahiptir: dizüstü hoparlörler, kulaklıklar, HDMI üzerinden bir monitör, bir Bluetooth hoparlör. Zaten çalmakta olanlar dahil her şeyi oraya göndermek için birine tıklayın.
-- _INPUT_, mikrofonlar için aynı şeyi yapar.
-- _SOURCES_, şu anda ses çıkaran her uygulamayı kendi ses seviyesiyle listeler, böylece geri kalanına dokunmadan bir tarayıcı sekmesini veya bir oyunu kısabilirsiniz. Yalnızca bir şey çalarken görünür.
+- _ÇIKIŞ_, ses seviyesine ve sesin gidebileceği her yere sahiptir: dizüstü bilgisayar hoparlörleri, kulaklık, HDMI üzerinden bir monitör, bir Bluetooth hoparlör. Her şeyi, o sırada çalanlar da dahil, oraya göndermek için birine tıkla. Gürültü engellemeli AirPods'lar burada pilini ve üç dinleme modunu da gösterir: _Gürültüsüz_ dünyayı dışarıda bırakır, _Uyarlanabilir_ ona uyum sağlar ve _Şeffaf_ onu içeri alır.
+- _GİRİŞ_ mikrofonlar için aynısını yapar.
+- _KAYNAKLAR_, o anda ses çıkaran her uygulamayı kendi ses seviyesiyle listeler, böylece geri kalanına dokunmadan bir tarayıcı sekmesinin ya da bir oyunun sesini kısabilirsin. Yalnızca bir şey çalarken görünür.
 
-Klavyede ses seviyesi ve sessize alma tuşları beklediğiniz şeyi yapar ve `Alt` ile sesi açma veya kısma daha ince adımlarla hareket eder. `Shift + Mute`, sonraki çıkışa atlar; bu, hoparlörler ile kulaklıklar arasında geçiş yapmanın hızlı yoludur. Mikrofonu sessize alma tuşu mikrofonu sessize alır.
+Klavyede ses ve sessize alma tuşları beklediğin şeyi yapar ve `Alt` ile sesi açma ya da kısma daha ince adımlarla hareket eder. `Shift + Mute` bir sonraki çıkışa atlar; bu, hoparlörler ile kulaklık arasında geçiş yapmanın hızlı yoludur. Mikrofonu sessize alma tuşu mikrofonu sessize alır.
 
 ### Terminalden
 
 | Komut | Ne yapar |
 | --- | --- |
 | `omarchy bluetooth status` | Bluetooth açık mı ve ne bağlı |
-| `omarchy bluetooth on`, `off`, `toggle` | Bluetooth radyosu, yeniden başlatmalarda hatırlanır |
-| `omarchy bluetooth scan` | Yakındaki cihazları ara |
-| `omarchy bluetooth pair "AirPods Pro"` | Bir cihazı adına veya adresine göre eşleştir, güven ve bağlan |
-| `omarchy bluetooth connect`, `disconnect`, `forget` | Paneldeki düğmelerle aynı |
-| `omarchy audio output switch` | Sonraki çıkışa atla |
-| `omarchy audio output volume raise`, `lower`, `mute-toggle` | Ses seviyesi veya ince adımlar için `+1` ve `-1` |
-| `omarchy audio input mute` | Mikrofonu sessize al veya sessizden çıkar |
+| `omarchy bluetooth on`, `off`, `toggle` | Bluetooth radyosu, yeniden başlatmalar arasında hatırlanır |
+| `omarchy bluetooth scan` | Yakındaki aygıtları ara |
+| `omarchy bluetooth pair "AirPods Pro"` | Bir aygıtı ismi ya da adresiyle eşleştir, güven ve bağlan |
+| `omarchy bluetooth connect`, `disconnect`, `forget` | Panelin düğmeleriyle aynı şey |
+| `omarchy audio output switch` | Bir sonraki çıkışa atla |
+| `omarchy audio output volume raise`, `lower`, `mute-toggle` | Ses seviyesi ya da ince adımlar için `+1` ve `-1` |
+| `omarchy audio input mute` | Mikrofonu sessize al ya da sesini aç |
 
-Ses veya Bluetooth tamamen çalışmayı bırakırsa, [sorun giderme](50-troubleshooting.md) sayfasına bakın.
+Ses ya da Bluetooth tamamen çalışmayı bırakırsa bkz. [sorun giderme](50-troubleshooting.md).
 
 ## Göstergeler
 
-Merkezdeki küçük küme, göstergeler widget'ıdır. Bunlar, açtığınız modlar için durum simgeleridir: rahatsız etme, gece ışığı, sıraya alınmış bir [hatırlatıcı](13-reminders.md), etkin bir ekran kaydı ve uyanık kalma; ayrıca parolasız sudo veya [parolasız giriş](49-security.md#passwordless-login) açıkken kırmızı uyarılar. Mod etkin olduğunda yanarlar ve aksi halde yoldan çekilirler. Hemen yanlarına, etkin olmayanların oturacağı yere gelin; onlar soluk bir şekilde belirir, böylece kısayolunu bilmeden birine tıklayarak açabilirsiniz. Etkin birine tıklamak onu tekrar kapatır. Biri yalnızca durum içindir: biri gliff üzerinden bu makineye bağlandığında uzaktan bir oturum kırmızı yanar. Modların kendileri [geçişler](16-toggles-idle-screensaver.md) içinde ele alınmıştır.
+Ortadaki küçük küme, göstergeler bileşenidir. Bunlar açtığın modlara ait durum simgeleridir: rahatsız etme, gece ışığı, kuyruğa alınmış bir [hatırlatıcı](13-reminders.md), etkin bir ekran kaydı ve uyanık tutma, artı parolasız sudo ya da [parolasız giriş](49-security.md#passwordless-login) açıkken, çoğu temada kırmızı olan uyarılar. Mod etkin olduğunda yanarlar ve aksi hâlde yoldan çekilirler. Hemen yanlarına, etkin olmayanların oturacağı yere gel; onlar soluk şekilde belirir, böylece kısayolunu bilmeden birine tıklayıp açabilirsin. Etkin birine tıklamak onu geri kapatır. Bir tane daha yalnızca durum içindir: birisi gliff üzerinden bu makineye bağlandığında uzak bir oturum kırmızı yanar. Modların kendileri [geçişler](16-toggles-idle-screensaver.md) içinde anlatılmıştır.
 
-Bunların her zaman görünmesini tercih ederseniz, [yapılandırma dosyasındaki](#the-config-file) `omarchy.indicators` girdisinde `alwaysShow` değerini `true` olarak ayarlayın. Ve yalnızca bazılarını önemsiyorsanız, istediklerinizi `items` içinde listeleyin: `["Dnd", "Reminder", "NightLight"]`. Birden fazla göstergeler widget'ına sahip olabilirsiniz, böylece farklı bölümler farklı alt kümeler gösterebilir.
+[Omarchy Dictation](15-text-extraction-dictation.md) dinlerken çubukta bir mikrofon görünür. Kaydı durdurmak ve metni yapıştırmak için ona tıkla.
 
-## Çubuğu yeniden düzenleme
+Her zaman görünür olmalarını tercih edersen, [yapılandırma dosyasındaki](#the-config-file) `omarchy.indicators` girdisinde `alwaysShow` değerini `true` olarak ayarla. Ve yalnızca bazılarını önemsiyorsan, istediklerini `items` içinde listele: `["Dnd", "Reminder", "NightLight"]`. Birden fazla göstergeler bileşenine sahip olabilirsin, böylece farklı bölümler farklı alt kümeleri gösterebilir.
 
-Bir şeyleri taşımak için bir yapılandırma dosyası açmak zorunda değilsiniz. Bunu fareyle yaparsınız:
+## Çubuğu yeniden düzenlemek
 
-- **Çubuğu taşıyın.** Çubuğun ortası çevresindeki boş bir alanı kavrayın ve başka bir ekran kenarına doğru sürükleyin; çubuk oraya taşınır. Sol, sağ, üst veya alt; hepsi çalışır ve her widget uyum sağlar (dikey çubuklar kompakt, yalnızca simgeli biçimlere geçer). Tıklayıp basılı tutmak da aynı sürüklemeyi başlatır.
-- **Arka planını değiştirin.** Aynı boş alana çift sol tıklayarak çubuk arka planını şeffaftan camsıya, oradan opak olana döngüyle değiştirin.
-- **Bir widget'ı taşıyın.** Herhangi bir widget'ı yeniden sıralamak veya başka bir bölüme atmak için sürükleyin. Diğer widget'lar, ineceği yerde yer açmak için ayrılır.
+Bir şeyleri taşımak için bir yapılandırma dosyası açmak zorunda değilsin. Bunu fareyle yaparsın:
 
-Çubuğun ortası bir kutudur: içindeki her şey tek bir grup olarak ortalanmış kalır ve iki yanındaki widget'lar onun kenarlarından asılır. Bir widget'ı sürüklerken kutu, bir dış çizgi olarak veya boşken çubuk boyunca bir çizgi olarak görünür ve içine veya yanına bırakabilirsiniz. Bir bırakış kutuya inecekse, kutu widget'ı içine almak için büyür.
+- **Çubuğu taşı.** Çubuğun ortasının etrafındaki boş bir yeri yakala ve başka bir ekran kenarına doğru sürükle, çubuk oraya taşınır. Sol, sağ, üst ya da alt; hepsi çalışır ve her bileşen uyum sağlar (dikey çubuklar kompakt, yalnızca simgeden oluşan biçimlere döner). Tıklayıp basılı tutmak da aynı sürüklemeyi başlatır.
+- **Arka planını değiştir.** Çubuğun arka planını şeffaftan camsıdan opağa döndürmek için aynı boş alana çift sol tıkla.
+- **Bir bileşeni taşı.** Herhangi bir bileşeni yeniden sıralamak ya da başka bir bölüme atmak için sürükle. Diğer bileşenler, yerleşeceği yerde yer açmak için ayrılır.
 
-Etrafta olmasını istediğiniz ama her zaman görünmesini istemediğiniz bir widget tepsinin çekmecesine girebilir: onu tepsinin üzerine sürükleyin; çekmece onu almak için açılır. Orada uygulama simgelerinden sonra oturur, çekmece her göründüğünde görünür ve paneli açıkken çekmecesini açık tutar. Geri koymak için çubuğa geri sürükleyin.
+Çubuğun ortası bir kutudur: içindeki ne varsa tek bir grup olarak ortalı kalır ve iki yanındaki bileşenler onun kenarlarından sarkar. Bir bileşeni sürüklerken kutu bir ana hat olarak ya da boşken çubuk boyunca bir çizgi olarak görünür ve içine ya da yanına bırakabilirsin. Bir bırakma kutuya yerleşecekse, kutu bileşeni içeri almak için büyür.
 
-Bir menüden seçmeyi tercih ederseniz, _Appearance > Menu Bar_ konum seçeneğine sahiptir ve _Bar Background_, çubuğun nasıl çizileceğini seçer: _Opaque Bar_, _Glassy Bar_ (arkası bulanıklaştırılmış, saydam) veya _Clear Bar_.
+Etrafta olmasını istediğin ama her zaman görünmesini istemediğin bir bileşen tepsinin çekmecesine gidebilir: onu tepsinin üzerine sürükle, çekmece onu almak için açılır. Uygulama simgelerinden sonra orada oturur, çekmece ne zaman görünürse görünür ve paneli açıkken çekmecesini açık tutar. Onu geri koymak için tekrar çubuğun üzerine sürükle.
 
-Aynı şeylerin komutları da vardır; [dotfiles](44-dotfiles.md) kurulumu için isteyeceğiniz şey budur:
+Bir menüden seçmeyi tercih edersen, _Görünüm > Menü Çubuğu_ konumuna sahiptir ve _Arka Plan_, çubuğun nasıl çizileceğini seçer: _Opak_, _Camsı_ (şeffaf, arkasındaki bulanıklaştırılmış) ya da _Şeffaf_.
+
+Aynı şeylerin komutları da vardır; bu, bir [dotfiles](44-dotfiles.md) kurulumu için isteyeceğin şeydir:
 
 ```bash
 omarchy bar position bottom
@@ -160,20 +164,44 @@ omarchy bar set omarchy.clock format "HH:mm"
 omarchy bar defaults          # back to the shipped layout
 ```
 
-Bir widget'ı tamamen eklemek veya kaldırmak için plugin komutlarını kullanın. `omarchy plugin list`, kabuğun bildiği her widget'ı kimliğiyle yazdırır ve ardından:
+Bir bileşeni tamamen eklemek ya da kaldırmak için eklenti komutlarını kullan. `omarchy plugin list`, shell'in bildiği her bileşeni kimliğiyle birlikte yazar ve ardından:
 
 ```bash
 omarchy plugin enable omarchy.media --section centerEnd
 omarchy plugin disable omarchy.weather
 ```
 
-## Çubuğu gizleme
+### Bir görev çubuğu ya da bir menü çubuğu
 
-`Super + Shift + Space`, çubuğu kapatır ve tekrar açar. Paneller ve kısayollar çalışmaya devam eder; sadece pikselleri geri alırsınız. Ayrıca menüde _Appearance > Menu Bar > Hide Bar_ altındadır.
+Geldiğin bilgisayardakine benzer şekilde çalışan bir çubuk için yerleşik ve varsayılan olarak kapalı üç bileşen daha vardır. Üst ya da alt boyunca bir çubukta görünürler.
+
+| Bileşen | Nedir | Nasıl açılır |
+| --- | --- | --- |
+| Pencere listesi | Çalışma alanının pencereleri, simge ve başlıkla birlikte. Odaklanmak için birine tıkla ya da içinde olduğun pencereyi küçült; orta tıklama onu kapatır | `omarchy plugin enable omarchy.window-list` |
+| Menü çubuğu | İçinde olduğun uygulama ve pencerelerine ait menüler ve Omarchy menüsü çubukta olmadığında sisteme ait bir menü | `omarchy plugin enable omarchy.menu-bar` |
+| Ekran başlığı | Omarchy sürümü ve boş bellek miktarı | `omarchy plugin enable omarchy.screen-title` |
+
+Pencere listesi ve menü çubuğu ayrıca küçültülmüş pencereleri geri getirir. İkisi de yoksa, kapalı olan bir dock, bir pencere küçültüldüğünde ortaya çıkar.
+
+Omarchy menüsü, logosunun yanında Start gibi bir sözcük taşıyabilir:
+
+```bash
+omarchy bar set omarchy.menu label Start
+```
+
+Menü ekranın ortasında açılır. Bunun yerine bir başlat menüsünün yaptığı gibi düğmesine yaslanarak açılmasını sağlamak için:
+
+```bash
+omarchy bar set omarchy.menu attached true --json
+```
+
+## Çubuğu gizlemek
+
+`Super + Shift + Space`, çubuğu kapatır ve geri açar. Paneller ve kısayollar çalışmaya devam eder, yalnızca pikselleri geri alırsın. Ayrıca menüde _Görünüm > Menü Çubuğu > Gizle_ altında da bulunur.
 
 ## Yapılandırma dosyası
 
-Bunların hepsi `~/.config/omarchy/shell.json` içinde, `bar` anahtarı altında saklanır. İşte kırpılmış bir sürümü:
+Hepsi `~/.config/omarchy/shell.json` içinde, `bar` anahtarının altında saklanır. İşte kırpılmış bir sürümü:
 
 ```json
 {
@@ -192,10 +220,10 @@ Bunların hepsi `~/.config/omarchy/shell.json` içinde, `bar` anahtarı altında
 }
 ```
 
-Her widget, beş düzen dizisinden birindeki bir girdidir ve ayarları o girdinin üzerinde satır içinde bulunur. Ayrı bir ayarlar dosyası ve `config` alt nesnesi yoktur. Saatin `format`, `formatAlt` (sağ tıklamanın döngüyle geçtiği) ve `verticalFormat` ayarlarının hepsi tam orada, `{ "id": "omarchy.clock" }` üzerinde bulunur.
+Her bileşen, beş düzen dizisinden birindeki tek bir girdidir ve ayarları o girdinin üzerinde satır içinde durur. Ayrı bir ayar dosyası ve `config` alt nesnesi yoktur. Saatin `format`, `formatAlt` (sağ tıklamanın neye geçiş yaptığı) ve `verticalFormat` değerlerinin hepsi tam orada, `{ "id": "omarchy.clock" }` üzerinde yaşar.
 
-`center`, çubuğun ortasındaki kutudur: içindeki her şey ekranda tek bir grup olarak ortalanır. `centerBegin` ve `centerEnd`, kutunun iki yanından asılır; hava durumu ve güncelleme rozeti gelip gitse bile saatin tam ortada kalması bu sayede olur. `center` içine birden fazla widget koyarsanız birlikte ortalanırlar; boş bırakırsanız `centerBegin` ve `centerEnd` çubuğun ortasında buluşur.
+`center`, çubuğun ortasındaki kutudur: içindeki her şey tek bir grup olarak ekranda ortalanır. `centerBegin` ve `centerEnd` kutunun iki yanından sarkar; bu, hava durumu ve güncelleme rozeti gelip gitse bile saatin tam ortada kalmasını sağlar. `center` içine birden fazla bileşen koyarsan birlikte ortalanırlar; boş bırakırsan `centerBegin` ve `centerEnd` çubuğun ortasında buluşur.
 
-İçselleştirmeye değer bir kural: **kendi `shell.json` dosyanız olduktan sonra, sayılan odur**. Hiçbir şeyi özelleştirene kadar kabuk, Omarchy'nin varsayılan dosyasını okur. Bir widget'ı sürüklediğiniz, `omarchy bar` çalıştırdığınız veya dosyayı kendiniz düzenlediğiniz anda, sahibi sizsiniz. Omarchy, varsayılanlarını dosyanıza birleştirmez, bu yüzden gelecekteki Omarchy sürümlerindeki yeni varsayılan widget'lar çubuğunuzda otomatik olarak görünmez. `omarchy bar defaults`, temiz bir sayfa istediğinizde gelen düzeni geri koyar.
+İçselleştirmeye değer bir kural: **kendi `shell.json` dosyan olduğunda, geçerli olan odur**. Hiçbir şeyi özelleştirene kadar shell, Omarchy'nin varsayılan dosyasını okur. Bir bileşeni sürüklediğin, `omarchy bar` çalıştırdığın ya da dosyayı kendin düzenlediğin anda, dosya senin olur. Omarchy varsayılanlarını dosyana birleştirmez, bu yüzden gelecekteki Omarchy sürümlerindeki yeni varsayılan bileşenler çubuğunda otomatik olarak görünmez. `omarchy bar defaults`, temiz bir sayfa istediğin her an, birlikte gelen düzeni geri koyar.
 
-Aynı dosya, `bar` anahtarının dışında, üst seviyede boşta kalma zamanlamalarınızı da tutar. [boşta kalma](16-toggles-idle-screensaver.md#idle) sayfasına bakın.
+Aynı dosya ayrıca, `bar` anahtarının dışında, üst seviyede boşta kalma sürelerini de tutar. Bkz. [boşta kalma](16-toggles-idle-screensaver.md#idle).

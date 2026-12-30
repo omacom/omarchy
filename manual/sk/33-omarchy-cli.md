@@ -1,8 +1,8 @@
 # Príkaz omarchy
 
-Omarchy sa zvyčajne ovláda pomocou klávesových skratiek a ponuky Omarchy (`Super + Space`). Ale všetko, čo robia, je aj príkaz, ktorý môžete zadať v termináli: `omarchy`, CLI (rozhranie príkazového riadka) Omarchy. Je to obzvlášť užitočné pre skripty, pre vaše vlastné klávesové skratky a keď s vami spolupracuje AI agent na prispôsobení alebo konfigurácii.
+Omarchy sa zvyčajne ovláda pomocou klávesových skratiek a ponuky Omarchy (`Super + Space`). Všetko, čo robia, je však aj príkaz, ktorý môžete zadať v termináli: `omarchy`, CLI (rozhranie príkazového riadka) systému Omarchy. Je to obzvlášť užitočné pre skripty, pre vaše vlastné klávesové skratky a keď s vami na prispôsobení alebo konfigurácii spolupracuje AI agent.
 
-Všetko, čo je k dispozícii, uvidíte spustením `omarchy` v termináli.
+Všetko, čo je k dispozícii, si môžete pozrieť spustením príkazu `omarchy` v termináli.
 
 Vyzerá to približne takto:
 
@@ -42,7 +42,7 @@ Groups:
   ...
 ```
 
-A pri každej skupine môžete ísť hlbšie:
+A do každej skupiny sa môžete ponoriť hlbšie:
 
 ```
 ~ ❯ omarchy capture
@@ -62,8 +62,8 @@ Každý príkaz prijíma aj `--help`, či už sa pýtate na celú skupinu (`omar
 
 ### Otvorenie ponuky z terminálu
 
-Ponuka Omarchy je tiež skriptovateľná, čo sa hodí pre vaše vlastné klávesové skratky. `omarchy menu` ju otvorí v koreni a pomenovaním môžete skočiť rovno na ktorýkoľvek bod v strome: `omarchy menu summon appearance.theme` prejde rovno na výber motívu, `omarchy menu toggle system` otvorí systémovú ponuku a znova ju zatvorí, ak už je otvorená, a `omarchy menu close` ju schová.
+Ponuka Omarchy sa dá ovládať aj skriptmi, čo sa hodí pre vaše vlastné klávesové skratky. Príkaz `omarchy menu` ju otvorí v koreni a pomenovaním môžete prejsť rovno na ľubovoľné miesto v strome: `omarchy menu summon theme` prejde priamo do výberu témy, `omarchy menu toggle system` otvorí systémovú ponuku a znova ju zatvorí, ak už je otvorená, a `omarchy menu close` ju skryje.
 
 ### Diagnostika
 
-Spustite `omarchy debug --no-sudo --print`, ak chcete vytlačiť diagnostiku a zapísať `/tmp/omarchy-debug.log` bez výzvy na sudo. Viac nájdete v časti [riešenie problémov](50-troubleshooting.md).
+Spustite `omarchy debug --no-sudo --print`, ak chcete vypísať diagnostiku a zapísať `/tmp/omarchy-debug.log` bez výzvy na sudo. Viac nájdete v časti [riešenie problémov](50-troubleshooting.md).
