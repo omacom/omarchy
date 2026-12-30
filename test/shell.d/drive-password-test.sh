@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$SHELL_TEST_DIR/boot-core.sh"
 
 # omarchy-drive-password against fake drives. findmnt and lsblk describe a
 # system drive under / and a data drive, and blkid has the empty cache a user
