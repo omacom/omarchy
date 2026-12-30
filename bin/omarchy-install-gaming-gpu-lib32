@@ -29,17 +29,23 @@ for vendor in "${!VULKAN_DRIVERS[@]}"; do
   fi
 done
 
-# Fall back to the installed NVIDIA driver package when supergfxd's Integrated
-# mode has detached the dGPU from PCI. Check nvidia-580xx-utils before
-# nvidia-utils because nvidia-580xx-utils provides nvidia-utils in pacman.
+integrated=false
+if grep -Eq '"mode"[[:space:]]*:[[:space:]]*"Integrated"' "${OMARCHY_SUPERGFXD_CONF:-/etc/supergfxd.conf}" 2>/dev/null; then
+  integrated=true
+fi
+
 if omarchy-hw-nvidia-gsp; then
   PACKAGES+=(lib32-nvidia-utils nvidia-prime)
 elif omarchy-hw-nvidia-without-gsp; then
   PACKAGES+=(lib32-nvidia-580xx-utils nvidia-prime)
-elif omarchy-pkg-present nvidia-580xx-utils; then
-  PACKAGES+=(lib32-nvidia-580xx-utils nvidia-prime)
-elif omarchy-pkg-present nvidia-utils; then
-  PACKAGES+=(lib32-nvidia-utils nvidia-prime)
+elif [[ $integrated == "true" ]]; then
+  # Only trust installed packages when supergfxd has hidden the dGPU from PCI.
+  # Check 580xx first because it also provides nvidia-utils.
+  if omarchy-pkg-present nvidia-580xx-utils; then
+    PACKAGES+=(lib32-nvidia-580xx-utils nvidia-prime)
+  elif omarchy-pkg-present nvidia-utils; then
+    PACKAGES+=(lib32-nvidia-utils nvidia-prime)
+  fi
 fi
 
 # Targeting an installed driver can upgrade it even with pacman's --needed.
@@ -50,7 +56,7 @@ if (( $# > 0 )); then
   omarchy-pkg-add-curated "$@"
 fi
 
-if grep -Eq '"mode"[[:space:]]*:[[:space:]]*"Integrated"' "${OMARCHY_SUPERGFXD_CONF:-/etc/supergfxd.conf}" 2>/dev/null && omarchy-hw-hybrid-gpu; then
+if [[ $integrated == "true" ]] && omarchy-hw-hybrid-gpu; then
   echo ""
   omarchy-install-note "$(omarchy-i18n gpu.integratedActive). $(omarchy-i18n gpu.switchToDgpuHint)"
 fi
