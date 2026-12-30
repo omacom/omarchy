@@ -43,7 +43,16 @@ fi
 
 # Chrome is installed and the default before Chromium closes, so a failed
 # install leaves the browser that was running alone.
-omarchy-default-browser --install chrome
+status=0
+omarchy-default-browser --install chrome || status=$?
+if (( status != 0 )); then
+  # Put the sticky offer back so the switch stays retryable (or queue it for
+  # the next login if the notification server cannot be reached).
+  if ! "$0" --offer 2>/dev/null; then
+    omarchy-provision-next-boot add omarchy-default-browser-offer-chrome 2>/dev/null || true
+  fi
+  exit "$status"
+fi
 
 # SIGTERM is Chromium's own clean shutdown, which saves the session.
 if pkill -x chromium; then
