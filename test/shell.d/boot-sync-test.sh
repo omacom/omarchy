@@ -50,7 +50,7 @@ add_image() {
 install_kernel() {
   mkdir -p "$1/usr/lib/modules/$3"
   echo "$2" >"$1/usr/lib/modules/$3/pkgbase"
-  touch "$1/usr/lib/modules/$3/.owned"
+  touch "$1/usr/lib/modules/$3/modules.builtin" "$1/usr/lib/modules/$3/.owned"
 }
 
 # A snapshot of a root, pinned to an image.
@@ -389,16 +389,29 @@ grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/systemd/systemd-bootx64.efi" |
 grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI" || fail "signed fallback loader updated"
 pass "opt-in omarchy-boot-sync publishes Type 1 signed kernel, hardening switches, and signed loader"
 
-# Kernel upgrade keeps previous signed kernel bootable.
+# Kernel upgrade keeps previous signed kernel bootable while its modules remain
+# (live or stashed under .omarchy-previous), across same-version rebuilds.
 add_image live2 linux-omarchy 7.3
 mark_signed live2
 ln -sfn ../images/live2 "$test_tmp/store/current/linux-omarchy"
 install_kernel "$test_tmp/top/@" linux-omarchy 7.3
-rm -rf "$test_tmp/top/@/usr/lib/modules/7.2"
+rm "$test_tmp/top/@/usr/lib/modules/7.2/.owned"
 run_sb_sync sync >/dev/null
 [[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live2.conf ]] || fail "new kernel Type 1 entry written"
 [[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live-previous.conf ]] || fail "previous kernel Type 1 entry kept"
 [[ -f $test_tmp/esp/omarchy-$ns/live/vmlinuz ]] || fail "previous signed kernel kept on ESP"
+mkdir -p "$test_tmp/top/@/usr/lib/modules/.omarchy-previous"
+mv "$test_tmp/top/@/usr/lib/modules/7.2" "$test_tmp/top/@/usr/lib/modules/.omarchy-previous/7.2"
+add_image live2b linux-omarchy 7.3
+mark_signed live2b
+ln -sfn ../images/live2b "$test_tmp/store/current/linux-omarchy"
+run_sb_sync sync >/dev/null
+[[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live-previous.conf ]] || fail "stashed previous kernel kept across same-version rebuild"
+rm -rf "$test_tmp/top/@/usr/lib/modules/.omarchy-previous"
+run_sb_sync sync >/dev/null
+[[ ! -e $test_tmp/esp/loader/entries/omarchy-$ns-live-previous.conf ]] || fail "previous entry removed when modules are gone"
+[[ ! -L $test_tmp/store/previous/linux-omarchy ]] || fail "previous store link released when modules are gone"
+[[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live2b.conf ]] || fail "live kernel kept when previous modules removed"
 pass "kernel upgrade keeps previous signed kernel bootable"
 
 # Unsigned and dual-signed (signature 2) kernels are refused in Secure Boot mode.
@@ -407,7 +420,7 @@ ln -sfn ../images/badimg "$test_tmp/store/current/linux-omarchy"
 install_kernel "$test_tmp/top/@" linux-omarchy 7.4
 rm -rf "$test_tmp/top/@/usr/lib/modules/7.3"
 ! run_sb_sync sync >/dev/null 2>&1 || fail "unsigned kernel refused when secure_boot=enabled"
-[[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live2.conf ]] || fail "previous signed entry kept after refusal"
+[[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live2b.conf ]] || fail "previous signed entry kept after refusal"
 printf 'SIGNED-BY-OMARCHY-CA\nRESIGNED-BY-SBCTL\n' >"$test_tmp/store/images/badimg/vmlinuz"
 ! run_sb_sync sync >/dev/null 2>&1 || fail "dual-signed (signature 2) kernel refused when secure_boot=enabled"
 pass "omarchy-boot-sync refuses unsigned and dual-signed kernels when secure_boot=enabled"
