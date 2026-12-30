@@ -901,6 +901,18 @@ awaitNav.pointerMoved({ x: 5, y: 5 })
 assert(awaitNav.awaitingFound, 'opening under a still mouse keeps the cursor for the models found')
 awaitNav.pointerMoved({ x: 6, y: 5 })
 assert(!awaitNav.awaitingFound, 'moving the mouse keeps the cursor from the models found later')
+const stageNav = { awaitingFound: true, phraseSwap: { stop() {} }, hero: null, resetKeys() {} }
+new Function('with (this) {' + source.match(/onAddStageChanged: \{([\s\S]*?)\n  \}/)[1] + '}').call(stageNav)
+assert(!stageNav.awaitingFound, 'Escape keeps the cursor from the models found later')
+// Choosing can leave the add screen up, as while a sign-in starts.
+for (const [choose, state] of [
+  ['chooseAddProvider', { addProcess: { running: true } }],
+  ['chooseOwnModel', { ownModelOffers: [{ target: 'recipe-a', shortfall: {} }] }]
+]) {
+  const choiceNav = Object.assign({ awaitingFound: true }, state)
+  new Function('with (this) {' + fn(choose) + '\n' + choose + '(0) }').call(choiceNav)
+  assert(!choiceNav.awaitingFound, choose + ' keeps the cursor from the models found later')
+}
 
 const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)[0]
 assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')

@@ -1055,6 +1055,7 @@ Panel {
   // not set up is set up, its row following that until it runs. A cabled Spark
   // is set up in a terminal, which asks for the other machine's password once.
   function chooseOwnModel(index) {
+    awaitingFound = false
     var offer = ownModelOffers[index]
     // One the memory free can't start is neither started nor set up.
     if (!offer || offer.shortfall) return
@@ -1166,7 +1167,8 @@ Panel {
   }
 
   // The add screen at the models found running here, once it has their rows,
-  // unless the cursor has been moved meanwhile.
+  // unless the cursor has been moved, the page scrolled or something chosen
+  // meanwhile.
   property bool awaitingFound: false
   onFoundOfferCountChanged: Qt.callLater(root.pointAtFound)
 
@@ -1184,6 +1186,7 @@ Panel {
   }
 
   function chooseAddProvider(id) {
+    awaitingFound = false
     if (addProcess.running) return
     var tile = signInProviders.find(function(p) { return p.providerId === id })
     if (tile && tile.more) {
@@ -2107,6 +2110,7 @@ Panel {
     ? (addReauth ? Commons.I18n.t("agents.signingInAgain") : Commons.I18n.t("agents.settingUp"))
     : (blankSlate ? Commons.I18n.t("agents.firstBecomesDefault") : Commons.I18n.t("agents.addKinds"))
   onAddStageChanged: {
+    awaitingFound = false // a first setup goes on picking after Escape
     phraseSwap.stop()
     if (hero) hero.metaOpacity = 1.0
     resetKeys()
@@ -2418,6 +2422,7 @@ Panel {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.VerticalFlick
+        onMovementStarted: root.awaitingFound = false
         interactive: contentHeight > height
         ScrollBar.vertical: ScrollBar {
           id: panelScroll
