@@ -1434,7 +1434,7 @@
     "label": "Apagar agente gcr"
   },
   "appearance.voice-effect": {
-    "label": "Efecto de Omavoice"
+    "label": "Efecto de Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Cintas armónicas"
@@ -1443,7 +1443,7 @@
     "label": "Halo de eclipse"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Voz predeterminada"
   },
   "setup.default.voice.woman": {
@@ -1458,9 +1458,6 @@
   "setup.security.tpm": {
     "label": "Bloqueo de disco",
     "description": "Haz que el disco se abra solo en esta computadora, usando su chip de seguridad TPM"
-  },
-  "setup.default.voice-brain": {
-    "label": "Cerebro de Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "Ajuste de RAM",
@@ -1721,5 +1718,39 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Desactivado"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Más"
+  },
+  "install.ai.service": {
+    "label": "Servicio"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Servicio",
+    "title": "Eliminar"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }

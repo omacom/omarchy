@@ -202,7 +202,10 @@ assemble_cmdline() {
   {
     # No drop-ins, or one of only comments, is no failure under errexit and
     # pipefail: each step succeeds whether or not it prints anything.
-    if [[ -f $root/etc/kernel/cmdline ]]; then cat "$root/etc/kernel/cmdline"; fi
+    if [[ -f $root/etc/kernel/cmdline ]]; then
+      cat "$root/etc/kernel/cmdline"
+      printf '\n'
+    fi
     if [[ -n $defaults && -f $defaults ]]; then grep -v '^[[:space:]]*#' "$defaults" || true; fi
     for file in "$root"/etc/cmdline.d/*.conf; do
       if [[ -f $file ]]; then grep -v '^[[:space:]]*#' "$file" || true; fi
@@ -979,6 +982,7 @@ cmd_sync() {
 
   if [[ $(effective_secure_boot) == "enabled" ]]; then
     render_secure_boot_entries "$ns" "$preferred" "$restoring"
+    sync_boot_filesystems
     return 0
   fi
 
@@ -1116,6 +1120,7 @@ cmd_sync() {
     fi
   fi
 
+  sync_boot_filesystems
   gc_images
 }
 
@@ -1128,6 +1133,15 @@ efivar_string() {
   local file=${OMARCHY_BOOT_EFIVARS:-/sys/firmware/efi/efivars}/$1-$LOADER_GUID
   [[ -r $file ]] && tail -c +5 "$file" | tr -d '\0'
   return 0
+}
+
+# FAT can still have the old directory entry after the file and directory
+# syncs. Keep any flush error visible even if syncing the mount point works.
+sync_boot_filesystems() {
+  sync -f "$BOOT" || sync "$BOOT" || true
+  if [[ $ESP != "$BOOT" ]]; then
+    sync -f "$ESP" || sync "$ESP" || true
+  fi
 }
 
 # A factory reset builds the next root's images next to the running ones and

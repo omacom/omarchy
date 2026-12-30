@@ -1434,7 +1434,7 @@
     "label": "gcr এজেন্ট বন্ধ করুন"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice এফেক্ট"
+    "label": "Omi এফেক্ট"
   },
   "appearance.voice-effect.ribbons": {
     "label": "হারমোনিক রিবন"
@@ -1443,7 +1443,7 @@
     "label": "গ্রহণের প্রভা"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "ডিফল্ট ভয়েস"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1455,6 @@
   "setup.security.tpm": {
     "label": "ডিস্ক লক",
     "description": "ডিস্কটি শুধু এই কম্পিউটারেই খুলবে, এর TPM নিরাপত্তা চিপ ব্যবহার করে"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice ব্রেইন"
   },
   "setup.default.voice.install": {
     "label": "ইনস্টল"
@@ -1721,5 +1718,39 @@
   },
   "appearance.sounds.startup.off": {
     "label": "বন্ধ"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "আরও"
+  },
+  "install.ai.service": {
+    "label": "সার্ভিস"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "সার্ভিস",
+    "title": "অপসারণ করুন"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }

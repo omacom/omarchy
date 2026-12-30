@@ -26,11 +26,13 @@ local STATE_FILE = paths.state_home .. "/omarchy/monitors/settings"
 
 local M = {}
 
+local explicit_gdk_scale = os.getenv("GDK_SCALE") or ""
+if explicit_gdk_scale == "" then
+  hl.env("GDK_SCALE", "2")
+end
+
 local function load()
   local settings = {}
-  if _G.omarchy_monitor_panel_settings == false then
-    return settings
-  end
 
   local file = io.open(STATE_FILE, "r")
   if not file then
@@ -136,8 +138,8 @@ end
 
 -- GDK_SCALE is one value for the whole session, so it follows the lowest
 -- monitor scale: XWayland apps end up a little small on denser screens rather
--- than oversized on the others. GTK only honors integers, so round it. Left to
--- hypr/monitors.lua until a scale has been chosen here.
+-- than oversized on the others. GTK only honors integers, so round it. A saved
+-- scale still takes precedence over an explicit GDK_SCALE in hypr/monitors.lua.
 local function set_gdk_scale(settings, identities)
   local lowest = nil
   local chosen = false
@@ -153,8 +155,10 @@ local function set_gdk_scale(settings, identities)
     end
   end
 
-  if chosen and lowest then
-    hl.env("GDK_SCALE", tostring(math.max(1, math.floor(lowest + 0.5))))
+  if not chosen and explicit_gdk_scale ~= "" then
+    hl.env("GDK_SCALE", explicit_gdk_scale, true)
+  elseif lowest then
+    hl.env("GDK_SCALE", tostring(math.max(1, math.floor(lowest + 0.5))), true)
   end
 end
 
@@ -163,10 +167,10 @@ end
 -- hypr/monitors.lua would otherwise win; afterwards one already running as
 -- saved is left alone.
 function M.apply(loading, only)
-  local settings = load()
-  if next(settings) == nil then
+  if _G.omarchy_monitor_panel_settings == false then
     return
   end
+  local settings = load()
 
   local identities = o.workspaces.identities()
   local monitors = hl.get_monitors()
@@ -222,9 +226,8 @@ end
 -- Bring GDK_SCALE up to date after a save, without touching any monitor: the
 -- command that saved has already applied the change, in the order it chose.
 function M.update_gdk_scale()
-  local settings = load()
-  if next(settings) ~= nil then
-    set_gdk_scale(settings, o.workspaces.identities())
+  if _G.omarchy_monitor_panel_settings ~= false then
+    set_gdk_scale(load(), o.workspaces.identities())
   end
 end
 
@@ -242,6 +245,12 @@ end)
 
 hl.on("monitor.added", function(monitor)
   M.apply(false, monitor and monitor.name)
+end)
+
+-- The removed monitor is still listed during teardown; read the remaining
+-- monitors once teardown has returned, without applying any monitor rules.
+hl.on("monitor.removed", function()
+  hl.timer(M.update_gdk_scale, { type = "oneshot", timeout = 1 })
 end)
 
 o.monitor_settings = M

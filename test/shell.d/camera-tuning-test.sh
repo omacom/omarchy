@@ -144,6 +144,7 @@ grep -q "GAMMA=1.65" "$work/config/omarchy/camera-relay.env" || fail "override g
 ! run_tuning set gamma=bogus 2>/dev/null || fail "invalid gamma value is rejected"
 ! run_tuning set gamma=-1 2>/dev/null || fail "negative gamma value is rejected"
 ! run_tuning set warmth=bogus 2>/dev/null || fail "invalid warmth value is rejected"
+! run_tuning set "card_label=Cam #1" 2>/dev/null || fail "a camera label containing the comment marker is rejected"
 ! run_tuning set evil=1 2>/dev/null || fail "unknown override key is rejected"
 
 # 4b. Live hot-apply over the Unix control socket skips restarting the relay

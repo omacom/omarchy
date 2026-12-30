@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Moonlight</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M6 0h6v2h-6zM4 1h2v2h-2zM12 1h2v2h-2zM3 2h1v2h-1zM14 2h1v2h-1zM2 3h1v3h-1zM15 3h1v3h-1zM1 4h1v10h-1zM16 4h1v10h-1zM0 6h1v6h-1zM17 6h1v6h-1zM2 12h1v3h-1zM15 12h1v3h-1zM3 14h1v2h-1zM14 14h1v2h-1zM4 15h2v2h-2zM12 15h2v2h-2zM6 16h6v2h-6z"/>
+  <path fill="#d5df7c" stroke="#d5df7c" stroke-width=".06" d="M6 2h6v1h-6zM4 3h2v1h-2zM8 3h2v13h-2zM12 3h2v1h-2zM3 4h2v1h-2zM13 4h2v1h-2zM3 5h1v1h-1zM5 5h1v1h-1zM12 5h1v1h-1zM14 5h1v1h-1zM2 6h1v6h-1zM6 6h1v1h-1zM11 6h1v1h-1zM15 6h1v6h-1zM7 7h1v4h-1zM10 7h1v4h-1zM3 8h4v2h-4zM11 8h4v2h-4zM6 11h1v1h-1zM11 11h1v1h-1zM3 12h1v2h-1zM5 12h1v1h-1zM12 12h1v1h-1zM14 12h1v2h-1zM4 13h1v2h-1zM13 13h1v2h-1zM5 14h1v1h-1zM12 14h1v1h-1zM6 15h2v1h-2zM10 15h2v1h-2z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M6 3h2v3h-2zM10 3h2v3h-2zM5 4h1v1h-1zM12 4h1v1h-1zM4 5h1v3h-1zM13 5h1v3h-1zM3 6h1v2h-1zM5 6h1v2h-1zM7 6h1v1h-1zM10 6h1v1h-1zM12 6h1v2h-1zM14 6h1v2h-1zM6 7h1v1h-1zM11 7h1v1h-1zM3 10h4v1h-4zM11 10h4v1h-4zM3 11h3v1h-3zM7 11h1v4h-1zM10 11h1v4h-1zM12 11h3v1h-3zM4 12h1v1h-1zM6 12h1v3h-1zM11 12h1v3h-1zM13 12h1v1h-1zM5 13h1v1h-1zM12 13h1v1h-1z"/>
+</svg>
