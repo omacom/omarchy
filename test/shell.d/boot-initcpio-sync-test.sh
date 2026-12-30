@@ -127,6 +127,23 @@ run_sync --pacman-hook >/dev/null
 (( $(rebuild_count) == 8 )) || fail "editing a boot splash file must trigger rebuild"
 pass "boot splash files trigger rebuild"
 
+# A failed input read must not be mistaken for a complete set of inputs.
+saved=$(<"$state")
+cat >"$bin_dir/sha256sum" <<'SH'
+#!/bin/bash
+[[ ! -f /dev/stdin ]] || exit 1
+exec /usr/bin/sha256sum "$@"
+SH
+chmod +x "$bin_dir/sha256sum"
+for action in --record --pacman-hook; do
+  if PATH="$bin_dir:$PATH" run_sync "$action" >/dev/null; then
+    fail "$action reports an input hash failure"
+  fi
+  [[ $(<"$state") == "$saved" ]] && (( $(rebuild_count) == 8 )) ||
+    fail "$action leaves state and images alone after a failed input read"
+done
+pass "incomplete initramfs inputs never replace the recorded hash"
+
 # 11. No installed kernels skips cleanly even if inputs differ.
 rm -rf "$root/usr/lib/modules/7.3.6-1-omarchy"
 printf 'COMPRESSION="gzip"\n' >"$linked_target"
