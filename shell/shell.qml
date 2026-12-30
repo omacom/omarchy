@@ -1424,14 +1424,30 @@ ShellRoot {
       }
     }
     if (!foundInLayout) {
+      var foundInPlugins = false
       for (var j = 0; j < copy.plugins.length; j++) {
-        if (copy.plugins[j] && copy.plugins[j].id === stripped) {
+        if (copy.plugins[j] && Util.canonicalWidgetId(copy.plugins[j].id) === stripped) {
           var pnext = { id: stripped }
           for (var pk in settings) if (pk !== "id") pnext[pk] = settings[pk]
           if (JSON.stringify(copy.plugins[j]) !== JSON.stringify(pnext)) {
             copy.plugins[j] = pnext
             dirty = true
           }
+          foundInPlugins = true
+        }
+      }
+      if (!foundInPlugins) {
+        var created = { id: stripped }
+        var hasFields = false
+        for (var ck in settings) {
+          if (ck !== "id") {
+            created[ck] = settings[ck]
+            hasFields = true
+          }
+        }
+        if (hasFields) {
+          copy.plugins.push(created)
+          dirty = true
         }
       }
     }

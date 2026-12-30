@@ -60,7 +60,8 @@ Panel {
       dy,
       chargeLimitSupported,
       showTopUpButton,
-      profiles.length
+      profiles.length,
+      panel.loadedContent ? panel.loadedContent.profilesStacked === true : false
     )
     focusRow = next.focusRow
     profileIndex = next.profileIndex
@@ -502,6 +503,7 @@ Panel {
     content: PanelKeyCatcher {
       id: keyCatcher
       property alias heroStatus: heroStatus
+      readonly property bool profilesStacked: profileRow.columns === 1
       anchors.fill: parent
       implicitHeight: column.implicitHeight
       onMoveRequested: function(dx, dy) {

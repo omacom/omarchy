@@ -54,7 +54,7 @@ Item {
     }
     var cmd = String(command || "").trim()
     if (!cmd) return false
-    Quickshell.execDetached(["bash", "-c", cmd])
+    Util.execDetached(cmd)
     return true
   }
 

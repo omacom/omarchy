@@ -1827,7 +1827,7 @@ Item {
       readonly property bool showingNotifications: service.showsOn(String(modelData.name))
       readonly property var margins: service.marginsFor(String(modelData.name))
       readonly property int availableCardWidth: screen && screen.width > 0
-          ? Math.max(Style.space(160), Math.round(screen.width - margins.right * 2))
+          ? Math.max(Style.space(160), Math.round(screen.width - margins.left - margins.right))
           : service.notificationWidth
       readonly property int baseCardWidth: Math.min(service.notificationWidth, availableCardWidth)
       readonly property int maxCardWidth: Math.min(availableCardWidth,

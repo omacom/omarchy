@@ -174,7 +174,7 @@ function formatStandbyRemaining(batteryInfo, tr, fmt) {
   return t("power.durationDaysHours", "%1d %2h").replace("%1", f(days)).replace("%2", f(remHours))
 }
 
-function moveFocus(focusRow, profileIndex, dx, dy, hasLimit, hasTopUp, profileCount) {
+function moveFocus(focusRow, profileIndex, dx, dy, hasLimit, hasTopUp, profileCount, profilesStacked) {
   var rows = []
   if (hasLimit) rows.push("limit")
   if (hasLimit && hasTopUp) rows.push("topup")
@@ -185,9 +185,21 @@ function moveFocus(focusRow, profileIndex, dx, dy, hasLimit, hasTopUp, profileCo
   var pIdx = clampIndex(profileIndex, profileCount)
 
   if (dy !== 0) {
+    if (profilesStacked && rows[rowIdx] === "profile" && profileCount > 1) {
+      var nextProfile = pIdx + (dy > 0 ? 1 : -1)
+      if (nextProfile >= 0 && nextProfile < profileCount) {
+        return { focusRow: "profile", profileIndex: nextProfile }
+      }
+      if (dy < 0 && rowIdx > 0) {
+        return { focusRow: rows[rowIdx - 1], profileIndex: 0 }
+      }
+      return { focusRow: "profile", profileIndex: pIdx }
+    }
     if (rows.length > 1) {
-      rowIdx = clampIndex(rowIdx + (dy > 0 ? 1 : -1), rows.length)
-      return { focusRow: rows[rowIdx], profileIndex: pIdx }
+      var nextRowIdx = clampIndex(rowIdx + (dy > 0 ? 1 : -1), rows.length)
+      var nextPIdx = (profilesStacked && rows[nextRowIdx] === "profile" && rows[rowIdx] !== "profile")
+        ? 0 : pIdx
+      return { focusRow: rows[nextRowIdx], profileIndex: nextPIdx }
     }
     return { focusRow: "profile", profileIndex: clampIndex(pIdx + dy, profileCount) }
   }

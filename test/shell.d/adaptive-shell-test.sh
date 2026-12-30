@@ -532,6 +532,50 @@ compact.state.panelLoaders['omarchy.clock'] = { item: mockStandaloneClock }
 compact.shell.syncPanelSettings('omarchy.clock')
 assertDeepEqual(mockStandaloneClock.settings, { format: 'dddd HH:mm', weekStartDay: 0, birthYear: 1990, options: { enabled: true }, tags: ['a', 'b'] }, 'syncPanelSettings refreshes standalone panel settings after local reassignment')
 
+// Standalone panel with neither a bar.layout nor a plugins[] entry persists
+// edits by creating a plugins[] entry so reopening restores them.
+const unconfiguredClock = buildShellHarness(false)
+unconfiguredClock.state.shellConfig.bar.layout.center = []
+assertDeepEqual(unconfiguredClock.shell.entrySettingsFor('omarchy.clock'), {}, 'unconfigured standalone clock starts with empty settings')
+assertEqual(unconfiguredClock.shell.updateEntryInline('omarchy.clock', { id: 'omarchy.clock' }), false, 'empty settings update does not create a no-op plugins[] entry')
+assertEqual(unconfiguredClock.shell.updateEntryInline('omarchy.clock', { weekStartDay: 'sunday', birthYear: 1991 }), true, 'updateEntryInline creates plugins[] entry for unconfigured standalone panel')
+assertDeepEqual(unconfiguredClock.shell.entrySettingsFor('omarchy.clock'), { weekStartDay: 'sunday', birthYear: 1991 }, 'standalone calendar edits survive close and reopen without a bar entry')
+
+// Stacked compact power profiles step vertically through every profile before
+// stepping back up into charge-limit controls.
+const powerModelMod = { exports: {} }
+new Function('module', fs.readFileSync(path.join(root, 'shell/plugins/panels/power/Model.js'), 'utf8'))(powerModelMod)
+const powerModel = powerModelMod.exports
+let pState = { focusRow: 'limit', profileIndex: 0 }
+pState = powerModel.moveFocus(pState.focusRow, pState.profileIndex, 0, 1, true, true, 3, true)
+assertDeepEqual(pState, { focusRow: 'topup', profileIndex: 0 }, 'stacked power: Down from limit enters topup')
+pState = powerModel.moveFocus(pState.focusRow, pState.profileIndex, 0, 1, true, true, 3, true)
+assertDeepEqual(pState, { focusRow: 'profile', profileIndex: 0 }, 'stacked power: Down from topup enters first profile')
+pState = powerModel.moveFocus(pState.focusRow, pState.profileIndex, 0, 1, true, true, 3, true)
+assertDeepEqual(pState, { focusRow: 'profile', profileIndex: 1 }, 'stacked power: Down advances to second profile')
+pState = powerModel.moveFocus(pState.focusRow, pState.profileIndex, 0, 1, true, true, 3, true)
+assertDeepEqual(pState, { focusRow: 'profile', profileIndex: 2 }, 'stacked power: Down advances to third profile')
+pState = powerModel.moveFocus(pState.focusRow, pState.profileIndex, 0, 1, true, true, 3, true)
+assertDeepEqual(pState, { focusRow: 'profile', profileIndex: 2 }, 'stacked power: Down clamps at last profile')
+pState = powerModel.moveFocus(pState.focusRow, pState.profileIndex, 0, -1, true, true, 3, true)
+assertDeepEqual(pState, { focusRow: 'profile', profileIndex: 1 }, 'stacked power: Up returns to second profile')
+pState = powerModel.moveFocus(pState.focusRow, pState.profileIndex, 0, -1, true, true, 3, true)
+assertDeepEqual(pState, { focusRow: 'profile', profileIndex: 0 }, 'stacked power: Up returns to first profile')
+pState = powerModel.moveFocus(pState.focusRow, pState.profileIndex, 0, -1, true, true, 3, true)
+assertDeepEqual(pState, { focusRow: 'topup', profileIndex: 0 }, 'stacked power: Up from first profile returns to topup')
+
+// Notification deck availableCardWidth subtracts both left and right margins so
+// a left-docked bar + top-left deck on a 360px screen never overflows right.
+const notifServiceQml = fs.readFileSync(path.join(root, 'shell/plugins/notifications/Service.qml'), 'utf8')
+const notifAvailExpr = extractExpr(notifServiceQml, /readonly property int availableCardWidth:\s*([^\n]+\n[^\n]+\n[^\n]+)/, 'notifications.availableCardWidth')
+const leftBarWidth = vmMod.runInNewContext(`(${notifAvailExpr})`, {
+  screen: { width: 360 },
+  margins: { left: 45, right: 5 },
+  Style: { space: n => n },
+  service: { notificationWidth: 380 }
+})
+assertEqual(leftBarWidth, 310, 'notifications availableCardWidth subtracts both left and right margins (360 - 45 - 5 = 310)')
+
 // Keyboard handler coordination.
 const kbCalls = []
 compact.shell.registerKeyboardHandler({
@@ -1106,7 +1150,10 @@ Item {
 
       verify(standalonePanel.runCommand("echo hi"))
       compare(Quickshell.execCalls.length, 1)
-      compare(Quickshell.execCalls[0][2], "echo hi")
+      compare(Quickshell.execCalls[0][0], "env", "standalone runCommand routes through Util.execDetached env scrubbing")
+      verify(Quickshell.execCalls[0].indexOf("MALLOC_CONF") >= 0, "standalone runCommand scrubs MALLOC_CONF")
+      verify(Quickshell.execCalls[0].indexOf("QT_NO_XDG_DESKTOP_PORTAL") >= 0, "standalone runCommand scrubs QT_NO_XDG_DESKTOP_PORTAL")
+      compare(Quickshell.execCalls[0][Quickshell.execCalls[0].length - 1], "echo hi")
 
       // Docked panel inherits bar theme and routes runCommand through bar.run.
       compare(dockedPanel.hasBar, true)
