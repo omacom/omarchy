@@ -22,6 +22,7 @@ stage_panel() {
   ln -s "$ROOT/shell/Commons" "$stage/Commons"
   cp -r "$fixtures/mocks" "$stage/mocks"
   cp "$fixtures/$1.qml" "$stage/shell.qml"
+  cp "$ROOT/shell/plugins/panels/network/"*.qml "$stage/network/"
   cp "$ROOT/shell/plugins/panels/network/Model.js" "$stage/network/Model.js"
   node - "$ROOT" "$stage" <<'JS'
 const fs = require('fs')
@@ -34,11 +35,11 @@ source = source.replace(/\bNetworking\./g, 'NetworkMock.')
 // The panel's content is built lazily, so its private IDs are exposed from
 // the content root and mirrored on the panel once the test builds it.
 source = source.replace('      id: keyCatcher\n', `      id: keyCatcher
-      property alias testButton: portalAction
-      property alias testTitle: heroSsid
-      property alias testBandRow: bandRow
-      property alias testNetworkList: networkList
-      property alias testNoAdapterHint: heroNoAdapterHint
+      property alias testButton: hero.portalAction
+      property alias testTitle: hero.heroSsid
+      property alias testBandRow: bandSection.bandRow
+      property alias testNetworkList: wifiList.networkList
+      property alias testNoAdapterHint: hero.heroNoAdapterHint
 `)
 source = source.replace('  id: root', `  id: root
   function testEnsureContent() { return panel.ensureContent() }
