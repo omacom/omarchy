@@ -257,6 +257,11 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
     echo
     echo "$(omarchy-i18n update.pluginUpdatesWarning)"
     echo "$(omarchy-i18n update.pluginUpdatesApply "'omarchy plugin update'" "'omarchy restart shell'")"
+    # A plugin the update can only refuse would be listed here on every run,
+    # so say what does bring it up to date.
+    if [[ $plugin_updates == *"(history differs from the remote)"* ]]; then
+      echo "$(omarchy-i18n update.pluginUpdatesDiverged "'omarchy plugin remove'" "'omarchy plugin add'")"
+    fi
   fi
 
   if (( boot_verified )); then

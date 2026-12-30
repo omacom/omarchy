@@ -264,6 +264,14 @@ grep -q "'omarchy plugin update'" "$test_tmp/out" && grep -q "'omarchy restart s
   fail "the plugin notice does not say how to apply the updates" "$(cat "$test_tmp/out")"
 pass "an update names the plugins that are behind and says how to apply them, applying none"
 
+! grep -q "'omarchy plugin remove'" "$test_tmp/out" ||
+  fail "the update suggests re-adding plugins that can simply be updated" "$(cat "$test_tmp/out")"
+PLUGIN_UPDATES="acme.forked: 3 new commits (history differs from the remote)" run_update -y ||
+  fail "an update with a diverged plugin reports a failure"
+grep -q "'omarchy plugin remove'" "$test_tmp/out" && grep -q "'omarchy plugin add'" "$test_tmp/out" ||
+  fail "the update does not say how to bring a diverged plugin up to date" "$(cat "$test_tmp/out")"
+pass "an update says to remove and re-add a plugin that cannot be updated in place"
+
 run_update -y || fail "an update with every plugin current reports a failure"
 ! grep -q "omarchy plugin update" "$test_tmp/out" && ! grep -q "up to date" "$test_tmp/out" ||
   fail "an update with every plugin current shows the plugin notice" "$(cat "$test_tmp/out")"
