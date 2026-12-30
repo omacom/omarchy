@@ -262,6 +262,11 @@ assertDeepEqual(
 assertEqual(network.wifiSectionTitle(rows, 0), 'KNOWN NETWORKS', 'network labels known wifi section')
 assertEqual(network.wifiSectionTitle(rows, 2), 'OTHER NETWORKS', 'network labels other wifi section')
 
+const named = [{ ssid: 'Home Net' }, { ssid: 'Cafe' }, { ssid: '' }]
+assertDeepEqual(network.filterWifiRows(named, ' NET ', ''), [{ ssid: 'Home Net' }], 'network search ignores case and outer spaces')
+assertDeepEqual(network.filterWifiRows(named, '', ''), named, 'an empty network search keeps every row, hidden ones included')
+assertDeepEqual(network.filterWifiRows(named, 'zzz', 'Cafe'), [{ ssid: 'Cafe' }], 'network search keeps the row with an open passphrase prompt')
+
 const wifiRow = network.wifiRow({ connected: true, known: true, name: 'Home', signalStrength: 0.8, security: 1 })
 assertDeepEqual(
   wifiRow,
