@@ -19,10 +19,10 @@ if (( $# == 0 )); then
   exit 0
 fi
 
-case $1 in
-  theme) LABEL=$(omarchy-i18n corners.followTheme) ;;
-  sharp) LABEL=$(omarchy-i18n corners.sharp) ;;
-  rounded) LABEL=$(omarchy-i18n corners.rounded) ;;
+case "$#:$1" in
+  1:theme) LABEL=$(omarchy-i18n corners.followTheme) ;;
+  1:sharp) LABEL=$(omarchy-i18n corners.sharp) ;;
+  1:rounded) LABEL=$(omarchy-i18n corners.rounded) ;;
   *)
     echo "Usage: omarchy-hyprland-corners [theme|sharp|rounded]" >&2
     exit 1

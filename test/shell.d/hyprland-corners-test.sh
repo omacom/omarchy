@@ -48,6 +48,19 @@ if run omarchy-hyprland-corners square 2>/dev/null; then
 fi
 pass "unknown corners are refused"
 
+for mode in theme sharp rounded; do
+  before=$(wc -l <"$tmpdir/commands.log")
+  if run omarchy-hyprland-corners "$mode" extra >"$tmpdir/out" 2>"$tmpdir/err"; then
+    fail "extra arguments after $mode are refused"
+  fi
+  [[ ! -s $tmpdir/out && $(<"$tmpdir/err") == "Usage: omarchy-hyprland-corners [theme|sharp|rounded]" ]] ||
+    fail "extra arguments after $mode print usage to stderr" "$(cat "$tmpdir/err")"
+  (( $(wc -l <"$tmpdir/commands.log") == before )) ||
+    fail "extra arguments after $mode do not reload or notify"
+done
+[[ $(run omarchy-hyprland-corners) == "theme" ]] || fail "refused extra arguments leave the corners unchanged"
+pass "extra arguments are refused"
+
 # Hyprland loads toggles from XDG_STATE_HOME, so the corners have to land there.
 state_home="$tmpdir/state"
 HOME="$home_dir" XDG_STATE_HOME="$state_home" OMARCHY_PATH="$ROOT" PATH="$stub_dir:$ROOT/bin:$PATH" omarchy-hyprland-corners sharp
