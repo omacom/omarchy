@@ -20,6 +20,3 @@ rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/image-selector"
 omarchy-theme-switcher --print-rows >/dev/null || true
 omarchy-menu-images --cache-only "${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/theme-selector/previews" >/dev/null || true
 omarchy-theme-bg-cache >/dev/null 2>&1 || true
-
-# Nothing in Omarchy calls libvips once the picker uses omarchy-thumbnail.
-omarchy-pkg-drop libvips || true
