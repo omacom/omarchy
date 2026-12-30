@@ -88,7 +88,7 @@ OUT
     echo "alsa_output.speakers"
     ;;
   "get-sink-volume "*)
-    echo "Volume: front-left: 32768 /  50% / -18.06 dB"
+    echo "${SINK_VOLUME:-Volume: front-left: 32768 /  50% / -18.06 dB}"
     ;;
   "get-sink-mute "*)
     echo "Mute: no"
@@ -147,6 +147,58 @@ XDG_RUNTIME_DIR="$work" LC_ALL=en_US.UTF-8 omarchy-audio-output-volume mute-togg
 grep -qx 'C pactl get-sink-mute alsa_output.speakers' "$CALLS" ||
   fail 'audio-output-volume reads sink mute in the C locale' "$(calls)"
 pass 'audio-output-volume reads pactl outputs in the C locale'
+
+: >"$CALLS"
+SINK_VOLUME='Volume: front-left: 32768 /  50% / -18.06 dB,   front-right: 52428 /  80% / -5.81 dB' \
+  omarchy-audio-output-volume lower
+grep -q 'pactl set-sink-volume alsa_output.speakers 30720 49152$' "$CALLS" ||
+  fail 'audio-output-volume scales both channels from the louder one' "$(calls)"
+grep -qx 'omarchy-osd -i volume-high -p 75 --audio-sink alsa_output.speakers' "$CALLS" ||
+  fail 'audio-output-volume shows the new peak volume for the sink it adjusted' "$(calls)"
+pass 'audio-output-volume preserves stereo balance'
+
+: >"$CALLS"
+SINK_VOLUME='Volume: mono: 32768 /  50% / -18.06 dB' omarchy-audio-output-volume +08
+grep -q 'pactl set-sink-volume alsa_output.speakers 38010$' "$CALLS" ||
+  fail 'a zero-padded volume step should raise 50% to 58%' "$(calls)"
+pass 'audio-output-volume reads padded steps as decimal'
+
+: >"$CALLS"
+SINK_VOLUME='Volume: front-left: 85459 / 130% / 6.92 dB,   front-right: 85197 / 130% / 6.84 dB' \
+  omarchy-audio-output-volume +5
+if grep -q 'pactl set-sink-volume' "$CALLS"; then
+  fail 'audio-output-volume raise leaves boosted channel levels alone' "$(calls)"
+fi
+grep -q 'pactl set-sink-mute alsa_output.speakers 0$' "$CALLS" ||
+  fail 'audio-output-volume raise unmutes a boosted sink' "$(calls)"
+grep -qx 'omarchy-osd -i volume-high -p 130 --audio-sink alsa_output.speakers' "$CALLS" ||
+  fail 'audio-output-volume raise shows the boosted level' "$(calls)"
+pass 'audio-output-volume raise preserves boosted channels and still unmutes'
+
+# pactl rejects 32 separate values, so a 32-channel sink gets one level for all.
+: >"$CALLS"
+many_channels=$(printf ', aux%s: 32768 /  50%% / -18.06 dB' {1..31})
+SINK_VOLUME="Volume: aux0: 65536 / 100% / 0.00 dB$many_channels" omarchy-audio-output-volume -50
+grep -q 'pactl set-sink-volume alsa_output.speakers 50%$' "$CALLS" ||
+  fail 'audio-output-volume sets one level on a 32-channel sink' "$(calls)"
+pass 'audio-output-volume still adjusts a 32-channel sink'
+
+expect_volume_usage() {
+  local status=0
+  : >"$CALLS"
+  omarchy-audio-output-volume "$@" >"$work/out" 2>"$work/err" || status=$?
+  (( status == 1 )) && [[ ! -s $work/out && $(<"$work/err") == "Usage: omarchy-audio-output-volume <raise|lower|mute-toggle|+N|-N>" ]] ||
+    fail "audio-output-volume rejects $# arguments ($*)" "status $status out=$(<"$work/out") err=$(<"$work/err")"
+  [[ ! -s $CALLS ]] ||
+    fail "audio-output-volume makes no audio or OSD call for $# arguments ($*)" "$(calls)"
+}
+
+expect_volume_usage
+expect_volume_usage ""
+for action in raise lower +1 -1 mute-toggle; do
+  expect_volume_usage "$action" extra
+done
+pass 'audio-output-volume rejects missing, empty and surplus arguments on stderr'
 
 : >"$CALLS"
 (
@@ -518,3 +570,24 @@ grep -qxF 'Speakers now play through the tuning.' "$tuning_work/out" ||
 [[ $(cat "$tuning_state/get-ticks") == "2" ]] ||
   fail 'audio-tuning stops polling once recovered tuning default is saved' "$(cat "$tuning_state/get-ticks")"
 pass 'audio-tuning recovers when WirePlumber reloads the raw speaker sink from default-nodes'
+
+# Product SKU matching in sku_matches ignores case across locales.
+(
+  source <(sed -n '/^sku_matches()/,/^}/p' "$ROOT/bin/omarchy-audio-tuning")
+  cat() {
+    if [[ ${1:-} == /sys/class/dmi/id/product_sku ]]; then
+      echo "SKU-INTEL-1"
+    else
+      command cat "$@"
+    fi
+  }
+
+  LC_ALL=C sku_matches "sku-intel-1" || fail "sku_matches matches SKU in C locale"
+
+  if tr_locale=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -1) && [[ -n $tr_locale ]]; then
+    LC_ALL=$tr_locale sku_matches "sku-intel-1" || fail "sku_matches matches SKU in Turkish locale"
+    pass "sku_matches matches product SKU across locales"
+  else
+    skip "Turkish locale not available for sku_matches test"
+  fi
+)

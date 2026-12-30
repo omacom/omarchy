@@ -17,10 +17,11 @@
 #
 # The shell is also the lock screen, the idle timer, the notification server,
 # the polkit agent and the panels (Wi-Fi, Bluetooth, the theme picker). So in
-# Tiny, locking (Super+Ctrl+L) signs out to the login screen, and only when
-# asked: nothing locks on idle or sleep. It shows no notifications, audio stays
-# off until something plays (PipeWire's sockets stay listening), Bluetooth stays
-# off until `omarchy bluetooth start`, and setup happens from the terminal:
+# Tiny, locking (Super+Ctrl+L, closing the lid, or suspending) signs out to the
+# login screen; nothing locks on idle, though a laptop's display turns off
+# after ten idle minutes. It shows no notifications, audio stays off until
+# something plays (PipeWire's sockets stay listening), Bluetooth stays off
+# until `omarchy bluetooth start`, and setup happens from the terminal:
 # nmcli for Wi-Fi, omarchy bluetooth / bluetoothctl, omarchy theme set, and
 # sudo where a graphical password prompt would appear.
 #
@@ -30,17 +31,24 @@
 # won't come up.
 #
 # At login, default/uwsm/default runs `take`, which marks this boot as Tiny
-# and exports OMARCHY_TINY=1. The Hyprland config (default/hypr/tiny.lua)
-# reads only that, so checking a config with Hyprland --verify-config never
-# changes anything.
+# and exports OMARCHY_TINY=1, and OMARCHY_TINY_BATTERY=1 on a laptop. The
+# Hyprland config (default/hypr/tiny.lua) reads only those, so checking a
+# config with Hyprland --verify-config never changes anything.
 
 config_home=${XDG_CONFIG_HOME:-$HOME/.config}
 state=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy
 armed=$state/tiny
+cloud_full=$state/cloud-full
 runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 runtime=$runtime_dir/omarchy-tiny
-# Tests point this at a file of their own.
+# Tests point these at files of their own.
 cmdline=${OMARCHY_TINY_CMDLINE:-/proc/cmdline}
+cloud_profile=${OMARCHY_CLOUD_PROFILE:-/etc/omarchy/profile}
+
+is_cloud() {
+  [[ ${OMARCHY_CLOUD:-} == "1" || -f $runtime_dir/omarchy-cloud ]] ||
+    [[ -f $cloud_profile && $(<"$cloud_profile") == "cloud" ]]
+}
 
 usage() {
   echo "Usage: omarchy-system-tiny [on | off | status]" >&2
@@ -54,9 +62,8 @@ usage() {
 # Superwhisper, the shell's Bluetooth pairing agent, the bar clock resync
 # timer, the migration notifier and the crash watcher (which only notifies and
 # Tiny shows no notifications; systemd-coredump still keeps the dumps). The
-# drop-ins live in the runtime unit directory and go with the reboot. Locking
-# on sleep stays off too: Tiny locks only when asked, by signing out
-# (omarchy-system-lock).
+# drop-ins live in the runtime unit directory and go with the reboot.
+# omarchy-sleep-lock.service stays on so suspending signs out before sleep.
 skip_services() {
   local unit dir
   for unit in \
@@ -66,7 +73,6 @@ skip_services() {
     omarchy-crash-watch.service \
     omarchy-fcitx5.service \
     omarchy-migrate-notify.service \
-    omarchy-sleep-lock.service \
     owed.service \
     superwhisper.service; do
     dir=$runtime_dir/systemd/user/$unit.d
@@ -109,14 +115,31 @@ fi
 
 case ${1:-status} in
 on)
-  if ! { mkdir -p "$state" && touch "$armed"; }; then
+  if ! { mkdir -p "$state" && rm -f "$cloud_full" && touch "$armed"; }; then
     echo "Couldn't turn Tiny on, so not rebooting" >&2
     exit 1
+  fi
+  if is_cloud; then
+    if [[ -f $runtime_dir/omarchy-cloud-headless ]]; then
+      exec systemctl --user restart omarchy-cloud-headless.service
+    fi
+    exit 0
   fi
   exec omarchy-system reboot
   ;;
 off)
   rm -f "$armed"
+  if is_cloud; then
+    if ! { mkdir -p "$state" && touch "$cloud_full"; }; then
+      echo "Couldn't switch Cloud to Full Omarchy" >&2
+      exit 1
+    fi
+    if [[ -f $runtime_dir/omarchy-cloud-headless ]]; then
+      rm -f "$runtime"
+      exec systemctl --user restart omarchy-cloud-headless.service
+    fi
+    exit 0
+  fi
   # Run in Tiny, it reboots into the desktop; from the desktop it only takes
   # back a Tiny that hasn't started yet.
   if [[ -f $runtime ]]; then
@@ -130,7 +153,7 @@ status)
   else
     echo "This session is the desktop"
   fi
-  if [[ -f $armed ]]; then
+  if [[ -f $armed ]] || { is_cloud && [[ ! -f $cloud_full ]]; }; then
     echo "Every login is Tiny until: omarchy system tiny off"
   fi
   ;;

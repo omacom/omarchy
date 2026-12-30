@@ -26,4 +26,16 @@ while true; do
   name=""
 done
 
+old=$(uname -n)
 sudo hostnamectl set-hostname "$name"
+new=$(uname -n)
+
+# A Chromium-based browser refuses to start on a profile whose SingletonLock, a
+# symlink to <host>-<pid>, names another host, so the locks follow the rename.
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+for lock in "$config"/*/SingletonLock "$config"/*/*/SingletonLock; do
+  holder=$(readlink "$lock" 2>/dev/null) || continue
+  if [[ $holder =~ ^"$old"-([0-9]+)$ ]]; then
+    ln -sfn "$new-${BASH_REMATCH[1]}" "$lock" || true
+  fi
+done

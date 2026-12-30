@@ -12,10 +12,13 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/sys" "$tmp/store"
 # Only the tools the script uses, so this machine's own boot loader stays out.
-for tool in bash sed tail; do
+for tool in bash cat sed tail; do
   ln -s "$(command -v "$tool")" "$tmp/sys/$tool"
 done
 ln -s "$ROOT/bin/omarchy-cmd-present" "$tmp/sys/omarchy-cmd-present"
+# Not an Apple Silicon Mac, until the Mac case below says otherwise.
+printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/omarchy-hw-aarch64-apple"
+chmod +x "$tmp/bin/omarchy-hw-aarch64-apple"
 
 backend() {
   env PATH="$tmp/bin:$tmp/sys" OMARCHY_BOOT_STORE="$tmp/store" \
@@ -39,10 +42,75 @@ echo 'phase=active' >"$tmp/store/state"
 [[ $(backend) == systemd-boot && $(backend --managed) == systemd-boot ]] || fail "a finished switch boots systemd-boot"
 pass "the switch's phase decides while there is one"
 
-rm "$tmp/store/state" "$tmp/bin/limine-entry-tool"
+rm "$tmp/store/state"
+
+# An Apple Silicon Mac has Limine's tools from its boot package, and boots
+# Limine only once it carries the gate marker.
+printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/omarchy-hw-aarch64-apple"
+chmod +x "$tmp/bin/omarchy-hw-aarch64-apple"
+[[ $(OMARCHY_LIMINE_GATE="$tmp/limine.enabled" backend) == none ]] ||
+  fail "a Mac that has not activated Limine has none" "$(OMARCHY_LIMINE_GATE="$tmp/limine.enabled" backend)"
+touch "$tmp/limine.enabled"
+[[ $(OMARCHY_LIMINE_GATE="$tmp/limine.enabled" backend) == limine ]] ||
+  fail "a Mac that activated Limine has limine" "$(OMARCHY_LIMINE_GATE="$tmp/limine.enabled" backend)"
+
+ln -s "$ROOT/bin/omarchy-boot-backend" "$tmp/bin/omarchy-boot-backend"
+cat >"$tmp/bin/sudo" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$*" >>"$SUDO_LOG"
+# Passwordless sudo still rejects -v with verifypw=all.
+[[ $1 != "-v" && ${FAIL_SUDO:-} != "all" && ${FAIL_SUDO:-} != "$1" ]] || exit 1
+if [[ $1 == "test" ]]; then
+  [[ $3 == "/boot/limine.conf" && ${LIMINE_CONF:-present} == "present" ]]
+fi
+STUB
+chmod +x "$tmp/bin/sudo"
+
+refresh_limine() {
+  : >"$tmp/sudo.log"
+  PATH="$tmp/bin:$tmp/sys" OMARCHY_BOOT_STORE="$tmp/store" OMARCHY_BOOT_SYSTEMD_MARKER="$tmp/marker" \
+    OMARCHY_LIMINE_GATE="$1" OMARCHY_PATH="$ROOT" SUDO_LOG="$tmp/sudo.log" \
+    "$ROOT/bin/omarchy-refresh-limine" >"$tmp/refresh.out" 2>&1
+}
+
+refresh_limine "$tmp/inactive"
+[[ ! -s $tmp/sudo.log ]] || fail "Limine refresh leaves boot files alone before activation" "$(<"$tmp/sudo.log")"
+refresh_limine "$tmp/limine.enabled"
+grep -Fxq 'mv /boot/limine.conf /boot/limine.conf.bak' "$tmp/sudo.log" || fail "Limine refresh backs up the existing config"
+grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/limine.conf" "$tmp/sudo.log" || fail "Limine refresh copies the default config"
+grep -Fxq 'limine-update' "$tmp/sudo.log" && grep -Fxq 'limine-snapper-sync' "$tmp/sudo.log" || fail "Limine refresh updates the active loader"
+pass "Limine refresh only updates the active loader"
+
+if FAIL_SUDO=all refresh_limine "$tmp/limine.enabled"; then
+  fail "Limine refresh returns a failure when sudo is denied"
+fi
+[[ $(<"$tmp/sudo.log") == "true" ]] && ! grep -Fq 'Resetting limine config' "$tmp/refresh.out" ||
+  fail "Limine refresh stops at the first failed authorization" "$(<"$tmp/sudo.log")"
+pass "Limine refresh stops immediately when sudo is denied"
+
+LIMINE_CONF=missing refresh_limine "$tmp/limine.enabled"
+! grep -q '^mv ' "$tmp/sudo.log" && grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/limine.conf" "$tmp/sudo.log" ||
+  fail "Limine refresh restores a missing config without trying to back it up" "$(<"$tmp/sudo.log")"
+pass "Limine refresh restores a missing config"
+
+if FAIL_SUDO=cp refresh_limine "$tmp/limine.enabled"; then
+  fail "Limine refresh returns a failure when the config copy fails"
+fi
+grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/limine.conf" "$tmp/sudo.log" &&
+  ! grep -Eq '^(limine-update|limine-snapper-sync)$' "$tmp/sudo.log" ||
+  fail "Limine refresh stops after a failed copy" "$(<"$tmp/sudo.log")"
+pass "Limine refresh stops after a failed copy"
+
+printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/omarchy-hw-aarch64-apple"
+pass "an Apple Silicon Mac boots Limine only once it activated it"
+
+rm "$tmp/bin/limine-entry-tool"
 touch "$tmp/marker"
 [[ $(backend) == systemd-boot ]] || fail "a machine installed with systemd-boot boots it, store or not" "$(backend)"
 pass "omarchy-boot-systemd marks a machine installed with systemd-boot"
+refresh_limine "$tmp/limine.enabled"
+[[ ! -s $tmp/sudo.log ]] || fail "Limine refresh leaves systemd-boot alone" "$(<"$tmp/sudo.log")"
+pass "Limine refresh leaves systemd-boot alone"
 
 # omarchy-boot-partitions names the ESP systemd-boot starts from and where the
 # boot images go: an XBOOTLDR partition at /boot on the ESP's disk beside an ESP

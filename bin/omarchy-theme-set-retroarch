@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# omarchy:summary=Redraw RetroArch's Sunset Grid menu from the current theme
+# omarchy:hidden=true
+
+exec omarchy-theme-core set-retroarch "$@"

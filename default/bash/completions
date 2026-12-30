@@ -1,3 +1,245 @@
+_omarchy_complete_from_usage() {
+  local command_path="$1" cur="$2"
+  shift 2
+
+  awk -v cur="$cur" -v ntyped="$#" '
+    function trim(s) {
+      sub(/^[[:space:]]+/, "", s)
+      sub(/[[:space:]]+$/, "", s)
+      return s
+    }
+
+    # Split a usage line on " | " at bracket depth 0 into out[1..n], unwrapping
+    # a whole-line optional choice group such as "[on | off | status]".
+    function split_alts(s, out,   i, c, depth, start, n) {
+      s = trim(s)
+      if (s ~ /^\[.*\]$/ && index(s, " | ") > 0) {
+        depth = 0
+        for (i = 1; i <= length(s); i++) {
+          c = substr(s, i, 1)
+          depth += (c == "[") - (c == "]")
+          if (depth == 0 && i < length(s)) break
+        }
+        if (i > length(s)) s = trim(substr(s, 2, length(s) - 2))
+      }
+
+      n = 0; depth = 0; start = 1
+      for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        if (c == "[" || c == "<") depth++
+        else if ((c == "]" || c == ">") && depth > 0) depth--
+        else if (depth == 0 && substr(s, i, 3) == " | ") {
+          out[++n] = trim(substr(s, start, i - start))
+          i += 2
+          start = i + 1
+        }
+      }
+      out[++n] = trim(substr(s, start))
+      return n
+    }
+
+    # Record flags declared in an optional group like [--monitor NAME] or
+    # [-i|--icon <icon>], noting which flags consume a value word and the
+    # positional index after which they are valid.
+    function record_flag_group(group, after_pos, flags, takes_val, flag_pos,   inner, parts, n, i, words, nw, f, shared) {
+      inner = trim(substr(group, 2, length(group) - 2))
+      n = split(inner, parts, /[[:space:]]*\|[[:space:]]*/)
+      shared = 0
+      for (i = n; i >= 1; i--) {
+        nw = split(trim(parts[i]), words, /[[:space:]]+/)
+        if (nw == 0 || words[1] !~ /^-/) { shared = 0; continue }
+        f = words[1]
+        sub(/=.*$/, "", f)
+        if (f !~ /^-[[:alnum:]-]+$/ && f != "--") { shared = 0; continue }
+        flags[f] = 1
+        if (!(f in flag_pos) || after_pos < flag_pos[f]) flag_pos[f] = after_pos
+        if (nw > 1 && words[1] !~ /=/) {
+          takes_val[f] = 1
+          shared = 1
+        } else if (nw == 1 && shared) {
+          takes_val[f] = 1
+        } else {
+          shared = 0
+        }
+      }
+    }
+
+    # Tokenize one alternative into positional tokens pos[1..npos], pulling out
+    # optional flag groups [-...] so positional choices stay reachable before or
+    # after optional flags.
+    function parse_alt(alt, pos, flags, takes_val, flag_pos,   i, len, c, start, depth, npos) {
+      npos = 0; i = 1; len = length(alt)
+      while (i <= len) {
+        while (i <= len && substr(alt, i, 1) ~ /[[:space:]]/) i++
+        if (i > len) break
+        if (substr(alt, i, 2) == "[-") {
+          start = i; depth = 0
+          while (i <= len) {
+            c = substr(alt, i, 1)
+            depth += (c == "[") - (c == "]")
+            i++
+            if (depth == 0) break
+          }
+          record_flag_group(substr(alt, start, i - start), npos, flags, takes_val, flag_pos)
+          while (i <= len && substr(alt, i, 1) == ".") i++
+        } else {
+          start = i
+          while (i <= len && substr(alt, i, 1) !~ /[[:space:]]/) i++
+          pos[++npos] = substr(alt, start, i - start)
+        }
+      }
+      return npos
+    }
+
+    # Unwrap a positional token into choices[1..n]. Returns 0 for free-form
+    # placeholders (<foo>, [foo], [<foo>]) or fragmented placeholders split by
+    # whitespace (such as "<recipe>|--provider").
+    function unwrap_choices(tok, choices,   unbracketed, val, nc, i) {
+      unbracketed = tok
+      sub(/^\[/, "", unbracketed)
+      sub(/\]$/, "", unbracketed)
+      val = unbracketed
+      sub(/^</, "", val)
+      sub(/>$/, "", val)
+
+      if (index(val, "|") == 0 && (val != unbracketed || (tok ~ /^\[/ && tok ~ /\]$/))) return 0
+      if (tok ~ /^\[/ && unbracketed !~ /^<.*>$/) val = unbracketed
+      nc = split(val, choices, "|")
+      for (i = 1; i <= nc; i++) {
+        if (choices[i] ~ /[<>]/ && choices[i] !~ /^<.*>$/) return 0
+      }
+      return nc
+    }
+
+    function emit_token(tok,   choices, nc, i) {
+      nc = unwrap_choices(tok, choices)
+      for (i = 1; i <= nc; i++) {
+        if (choices[i] != "" && choices[i] !~ /^<.*>$/ && !seen[choices[i]]++) print choices[i]
+      }
+    }
+
+    function matches_token(tok, word,   choices, nc, i) {
+      nc = unwrap_choices(tok, choices)
+      if (nc == 0) return 1
+      for (i = 1; i <= nc; i++) {
+        if (choices[i] ~ /^<.*>$/ || choices[i] == word) return 1
+      }
+      return 0
+    }
+
+    function process_line(line,   alts, na, a, pos, npos, flags, takes_val, flag_pos, t, p, w, end_opts, f) {
+      na = split_alts(line, alts)
+      for (a = 1; a <= na; a++) {
+        delete pos; delete flags; delete takes_val; delete flag_pos
+        npos = parse_alt(alts[a], pos, flags, takes_val, flag_pos)
+        p = 1; end_opts = 0
+        for (t = 1; t <= ntyped; t++) {
+          w = typed[t]
+          if (!end_opts && w == "--" && ("--" in flags)) {
+            end_opts = 1
+            continue
+          }
+          if (!end_opts && (w in takes_val)) {
+            if (t == ntyped) { p = -1; break }
+            t++
+            continue
+          }
+          if (!end_opts && (w in flags)) continue
+          if (p > npos || !matches_token(pos[p], w)) { p = -1; break }
+          p++
+        }
+        if (p < 0) continue
+        if (cur ~ /^-/) {
+          for (f in flags) {
+            if (f != "--" && flag_pos[f] < p && !seen[f]++) print f
+          }
+        }
+        if (p <= npos) emit_token(pos[p])
+      }
+    }
+
+    BEGIN {
+      for (i = 1; i <= ntyped; i++) typed[i] = ARGV[i]
+      ARGV[1] = ARGV[ntyped + 1]
+      ARGC = 2
+      args = ""; nsubs = 0
+    }
+    FNR > 80 { exit }
+    FNR == 1 && /^#!/ { next }
+    /^[[:space:]]*$/ { next }
+    !/^[[:space:]]*#/ { exit }
+    /^# omarchy:args=/ && args == "" {
+      args = substr($0, length("# omarchy:args=") + 1)
+    }
+    /^# omarchy:subcommand=/ {
+      line = substr($0, length("# omarchy:subcommand=") + 1)
+      sep = index(line, " — ")
+      if (sep > 0) subs[++nsubs] = substr(line, 1, sep - 1)
+    }
+    END {
+      if (args != "") {
+        process_line(args)
+      } else {
+        for (i = 1; i <= nsubs; i++) process_line(subs[i])
+      }
+    }
+  ' "$@" "$command_path" 2>/dev/null
+}
+
+_omarchy_complete_dynamic() {
+  local bin_dir="$1" command_path="$2" cur="$3"
+  local complete_with=""
+  [[ -x $command_path ]] || return 1
+  complete_with=$(grep -m 1 '^# omarchy:complete=' "$command_path" 2>/dev/null) || true
+  complete_with="${complete_with#*omarchy:complete=}"
+  [[ -n $complete_with ]] || return 1
+
+  # Names with spaces, like fonts, are completed escaped, or as typed
+  # after an opening quote, which readline then closes.
+  local complete_command candidate quoted typed="${cur//\\/}" quote=""
+  [[ $typed == [\"\']* ]] && quote=${typed:0:1} typed=${typed:1}
+  read -r -a complete_command <<<"$complete_with"
+  while IFS= read -r candidate; do
+    [[ -n $candidate && $candidate == "$typed"* ]] || continue
+    if [[ -n $quote ]]; then
+      quoted=$candidate
+    else
+      printf -v quoted '%q' "$candidate"
+    fi
+    COMPREPLY+=("$quoted")
+  done < <("$bin_dir/${complete_command[0]}" "${complete_command[@]:1}" 2>/dev/null)
+  return 0
+}
+
+_omarchy_complete_record_meta() {
+  local cur_file="$1" cur_hidden="$2" cur_group="$3" cur_name="$4" cur_name_seen="$5" cur_aliases="$6"
+  [[ -n $cur_file ]] || return 0
+  if (( cur_hidden )); then
+    hidden_files["$cur_file"]=1
+    return 0
+  fi
+
+  local stem fg fn g n route fallback
+  if [[ -n $cur_group ]] || (( cur_name_seen )); then
+    stem="${cur_file##*/omarchy-}"
+    fg="${stem%%-*}"
+    fn=""
+    [[ $stem == *-* ]] && fn="${stem#*-}" && fn="${fn//-/ }"
+    g="${cur_group:-$fg}"
+    n="$fn"
+    (( cur_name_seen )) && n="$cur_name"
+    route="omarchy $g${n:+ $n}"
+    fallback="omarchy ${stem//-/ }"
+    [[ $route != "$fallback" ]] && extra_route_files["$route"]="$cur_file"
+  fi
+  if [[ -n $cur_aliases ]]; then
+    while IFS= read -r route; do
+      route="${route# }"; route="${route% }"
+      [[ -n $route ]] && extra_route_files["$route"]="$cur_file"
+    done <<<"${cur_aliases// | /$'\n'}"
+  fi
+}
+
 _omarchy_complete() {
   COMPREPLY=()
   local cur="${COMP_WORDS[COMP_CWORD]}"
@@ -8,56 +250,64 @@ _omarchy_complete() {
   [[ -d $bin_dir ]] || return 0
 
   local prefix="omarchy"
-  local i part
+  local i part has_flag=0 route_end=$((COMP_CWORD - 1))
   for ((i = 1; i < COMP_CWORD; i++)); do
     part="${COMP_WORDS[i]}"
-    [[ -z $part || $part == -* ]] && continue
+    [[ -z $part ]] && continue
+    if [[ $part == -* ]]; then
+      has_flag=1
+      route_end=$((i - 1))
+      break
+    fi
     prefix+="-$part"
   done
 
-  local -A seen=()
-  local candidates=()
-  local file basename rest next
-
-  # A command whose first argument comes from a list, like theme names, names
-  # the command that prints that list in its omarchy:complete metadata.
-  local complete_with=""
-  if [[ -x $bin_dir/$prefix ]]; then
-    complete_with=$(grep -m 1 '^# omarchy:complete=' "$bin_dir/$prefix" 2>/dev/null) || true
-    complete_with="${complete_with#*omarchy:complete=}"
-  fi
-  if [[ -n $complete_with ]]; then
-    # Names with spaces, like fonts, are completed escaped, or as typed
-    # after an opening quote, which readline then closes.
-    local complete_command candidate quoted typed="${cur//\\/}" quote=""
-    [[ $typed == [\"\']* ]] && quote=${typed:0:1} typed=${typed:1}
-    read -r -a complete_command <<<"$complete_with"
-    while IFS= read -r candidate; do
-      [[ -n $candidate && $candidate == "$typed"* ]] || continue
-      if [[ -n $quote ]]; then
-        quoted=$candidate
-      else
-        printf -v quoted '%q' "$candidate"
-      fi
-      COMPREPLY+=("$quoted")
-    done < <("$bin_dir/${complete_command[0]}" "${complete_command[@]:1}" 2>/dev/null)
+  # Fast path for commands that declare a dynamic value completer (like themes or fonts).
+  if (( !has_flag )) && _omarchy_complete_dynamic "$bin_dir" "$bin_dir/$prefix" "$cur"; then
     return 0
   fi
 
-  local had_nullglob=0
-  shopt -q nullglob && had_nullglob=1
-  shopt -s nullglob
-  for file in "$bin_dir/$prefix"-*; do
-    [[ -f $file && -x $file ]] || continue
-    basename="${file##*/}"
-    rest="${basename#"$prefix"-}"
-    next="${rest%%-*}"
-    if [[ -n $next && -z ${seen[$next]:-} ]]; then
-      seen[$next]=1
-      candidates+=("$next")
+  # Collect hidden commands and non-filename routes (# omarchy:group=,
+  # # omarchy:name=, # omarchy:alias(es)=) in one pass over bin_dir.
+  local -A hidden_files=() extra_route_files=()
+  local file metadata cur_file="" cur_hidden=0 cur_group="" cur_name="" cur_name_seen=0 cur_aliases=""
+  local route
+  while IFS= read -r -d '' file && IFS= read -r metadata; do
+    if [[ $file != "$cur_file" ]]; then
+      _omarchy_complete_record_meta "$cur_file" "$cur_hidden" "$cur_group" "$cur_name" "$cur_name_seen" "$cur_aliases"
+      cur_file="$file" cur_hidden=0 cur_group="" cur_name="" cur_name_seen=0 cur_aliases=""
     fi
-  done
-  (( had_nullglob )) || shopt -u nullglob
+    case "$metadata" in
+      "# omarchy:hidden=true") cur_hidden=1 ;;
+      "# omarchy:group="*) cur_group="${metadata#*omarchy:group=}" ;;
+      "# omarchy:name="*) cur_name="${metadata#*omarchy:name=}"; cur_name_seen=1 ;;
+      "# omarchy:alias="*) cur_aliases="${metadata#*omarchy:alias=}" ;;
+      "# omarchy:aliases="*) cur_aliases="${metadata#*omarchy:aliases=}" ;;
+    esac
+  done < <(grep -HZ -E '^# omarchy:(alias(es)?=|group=|name=|hidden=true$)' -- "$bin_dir"/omarchy* 2>/dev/null)
+  _omarchy_complete_record_meta "$cur_file" "$cur_hidden" "$cur_group" "$cur_name" "$cur_name_seen" "$cur_aliases"
+
+  local -A seen=()
+  local candidates=()
+  local basename rest next has_nested=0
+  if (( !has_flag )); then
+    local had_nullglob=0
+    shopt -q nullglob && had_nullglob=1
+    shopt -s nullglob
+    for file in "$bin_dir/$prefix"-*; do
+      [[ -f $file && -x $file ]] || continue
+      has_nested=1
+      [[ -z ${hidden_files[$file]:-} ]] || continue
+      basename="${file##*/}"
+      rest="${basename#"$prefix"-}"
+      next="${rest%%-*}"
+      if [[ -n $next && -z ${seen[$next]:-} ]]; then
+        seen[$next]=1
+        candidates+=("$next")
+      fi
+    done
+    (( had_nullglob )) || shopt -u nullglob
+  fi
 
   if (( COMP_CWORD == 1 )); then
     candidates+=("commands")
@@ -67,83 +317,71 @@ _omarchy_complete() {
     candidates+=("--all" "--json" "--markdown" "--check")
   fi
 
-  if (( ${#candidates[@]} == 0 )); then
-    local command_prefix command_path first_arg_index n j
-    for ((n = COMP_CWORD - 1; n >= 0; n--)); do
-      command_prefix="omarchy"
-      for ((j = 1; j <= n; j++)); do
-        part="${COMP_WORDS[j]}"
-        [[ -z $part || $part == -* ]] && continue
-        command_prefix+="-$part"
-      done
+  local -a route_words
+  for route in "${!extra_route_files[@]}"; do
+    read -r -a route_words <<<"$route"
+    [[ ${route_words[0]:-} == omarchy ]] || continue
+    for ((i = 1; i < COMP_CWORD; i++)); do
+      [[ ${route_words[i]:-} == "${COMP_WORDS[i]}" ]] || continue 2
+    done
+    next="${route_words[COMP_CWORD]:-}"
+    if [[ -n $next && -z ${seen[$next]:-} ]]; then
+      seen[$next]=1
+      candidates+=("$next")
+    fi
+  done
 
-      command_path="$bin_dir/$command_prefix"
-      if [[ -x $command_path ]]; then
-        first_arg_index=$((n + 1))
-        break
-      fi
+  # Resolve the command owning the words before COMP_CWORD (by filename or
+  # metadata/alias route) so its own arguments are offered beside siblings.
+  local command_prefix command_route command_path="" first_arg_index=0 n j
+  for ((n = route_end; n >= 1; n--)); do
+    command_prefix="omarchy"
+    command_route="omarchy"
+    for ((j = 1; j <= n; j++)); do
+      part="${COMP_WORDS[j]}"
+      [[ -z $part ]] && continue
+      command_prefix+="-$part"
+      command_route+=" $part"
     done
 
-    if [[ -n ${command_path:-} && -x $command_path ]]; then
-      local args spec alt token actual alts value match current_arg_index
-      args=$(grep -m 1 '^# omarchy:args=' "$command_path" 2>/dev/null)
-      args="${args#*omarchy:args=}"
-      current_arg_index=$((COMP_CWORD - first_arg_index))
-
-      alts="${args// | /$'\n'}"
-      while IFS= read -r alt; do
-        read -r -a spec <<<"$alt"
-        match=true
-
-        for ((j = 0; j < current_arg_index; j++)); do
-          token="${spec[j]:-}"
-          actual="${COMP_WORDS[first_arg_index + j]:-}"
-          if [[ -z $token ]]; then
-            match=false
-            break
-          fi
-
-          if [[ $token == \<*\> || $token == \[*\] ]]; then
-            value="${token#<}"
-            value="${value#\[}"
-            value="${value%>}"
-            value="${value%\]}"
-            if [[ $value == *"|"* ]]; then
-              [[ " ${value//|/ } " == *" $actual "* ]] || match=false
-            fi
-          elif [[ $token != "$actual" ]]; then
-            match=false
-          fi
-        done
-
-        [[ $match == true ]] || continue
-
-        token="${spec[current_arg_index]:-}"
-        [[ -n $token ]] || continue
-
-        if [[ $token == \<*\> || $token == \[*\] ]]; then
-          value="${token#<}"
-          value="${value#\[}"
-          value="${value%>}"
-          value="${value%\]}"
-          if [[ $value == *"|"* ]]; then
-            read -r -a spec <<<"${value//|/ }"
-            for actual in "${spec[@]}"; do
-              [[ -n ${seen[$actual]:-} ]] && continue
-              seen[$actual]=1
-              candidates+=("$actual")
-            done
-          fi
-        else
-          # A choice wrapped whole in brackets, as in [off | status].
-          token=${token#\[}
-          token=${token%\]}
-          [[ -n ${seen[$token]:-} ]] && continue
-          seen[$token]=1
-          candidates+=("$token")
-        fi
-      done <<<"$alts"
+    if [[ -x $bin_dir/$command_prefix ]]; then
+      command_path="$bin_dir/$command_prefix"
+      first_arg_index=$((n + 1))
+      break
+    elif [[ -n ${extra_route_files[$command_route]:-} && -x ${extra_route_files[$command_route]} ]]; then
+      command_path="${extra_route_files[$command_route]}"
+      first_arg_index=$((n + 1))
+      break
     fi
+  done
+
+  # Top-level aliases of omarchy-system (like `omarchy reboot`) already supply
+  # its action word in bin/omarchy, so don't re-offer system subcommands.
+  if [[ $command_path == "$bin_dir/omarchy-system" && ${COMP_WORDS[1]:-} != "system" ]]; then
+    return 0
+  fi
+
+  if [[ -n $command_path && $cur != -* ]]; then
+    local dynamic_ok=1
+    for ((j = first_arg_index; j < COMP_CWORD; j++)); do
+      [[ ${COMP_WORDS[j]} == -* ]] || { dynamic_ok=0; break; }
+    done
+    if (( dynamic_ok )) && _omarchy_complete_dynamic "$bin_dir" "$command_path" "$cur"; then
+      return 0
+    fi
+  fi
+
+  # Hidden children still make this a nested route, where parent arguments do not apply.
+  if [[ -n $command_path ]] && (( COMP_CWORD == first_arg_index || (has_nested == 0 && ${#candidates[@]} == 0) )); then
+    local -a typed_args=()
+    for ((j = first_arg_index; j < COMP_CWORD; j++)); do
+      typed_args+=("${COMP_WORDS[j]}")
+    done
+    while IFS= read -r next; do
+      [[ -n $next && -z ${seen[$next]:-} ]] || continue
+      seen[$next]=1
+      candidates+=("$next")
+    done < <(_omarchy_complete_from_usage "$command_path" "$cur" "${typed_args[@]}")
   fi
 
   if (( ${#candidates[@]} > 0 )); then

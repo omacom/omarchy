@@ -39,6 +39,30 @@ assertDeepEqual(lists.discovered.map(bluetooth.deviceLabel), ['Keyboard'], 'blue
 assertDeepEqual(bluetooth.visibleSections(lists, true), ['connected', 'known', 'discovered'], 'bluetooth shows discovered section while scanning')
 assertDeepEqual(bluetooth.visibleSections(lists, false), ['connected', 'known'], 'bluetooth hides discovered section when not scanning')
 
+const repeated = [
+  { name: 'CI4 AC', address: 'AA:BB:CC:DD:EE:02' },
+  { name: 'CI4 AC', address: 'AA:BB:CC:DD:EE:01' },
+  { name: 'Controller', address: 'AA:BB:CC:DD:EE:03' }
+]
+const collapsed = bluetooth.discoveryRows(repeated, {}, '')
+assertEqual(collapsed.length, 2, 'bluetooth collapses repeated discovery names')
+assertEqual(collapsed[0].groupCount, 2, 'bluetooth counts devices with distinct addresses')
+const groupKey = bluetooth.rowKey(collapsed[0])
+const expanded = bluetooth.discoveryRows(repeated, { [groupKey]: true }, groupKey)
+assertDeepEqual(
+  expanded.filter(row => row.showAddress).map(row => row.address),
+  ['AA:BB:CC:DD:EE:01', 'AA:BB:CC:DD:EE:02'],
+  'bluetooth keeps each address selectable inside a group'
+)
+assert(
+  bluetooth.discoveryRows(repeated, {}, bluetooth.rowKey(repeated[0]))[0].expanded,
+  'bluetooth keeps the selected address visible when discovery creates a group around it'
+)
+const pairedDuplicate = { ...repeated[0], address: repeated[0].address.toLowerCase(), paired: true }
+const deduplicated = bluetooth.deviceLists([...repeated, pairedDuplicate])
+assertDeepEqual(deduplicated.known, [pairedDuplicate], 'bluetooth prefers the paired record at a repeated address')
+assertEqual(deduplicated.discovered.length, 2, 'bluetooth omits the duplicate discovery record at a paired address')
+
 const arrayLikeLists = bluetooth.deviceLists({
   0: { name: 'Earbuds', connected: true, address: '6' },
   1: { name: 'Trackpad', paired: true, address: '7' },
@@ -634,4 +658,7 @@ assert d["service"] == "running" and d["available"] is True, d
 PY
 grep -qx "$bt_start_cmd" "$BT_STATE_DIR/bt.log" || fail "bluetooth start starts bluetooth.service"
 grep -qx "systemctl --user start bt-agent.service" "$BT_STATE_DIR/bt.log" || fail "bluetooth start starts bt-agent.service"
-pass "bluetooth CLI start/stop manages bluetooth.service and status does not wake a stopped daemon"
+[[ -z $(bt_cli stop) ]] || fail "bluetooth stop is quiet without --json"
+[[ -z $(bt_cli start) ]] || fail "bluetooth start is quiet without --json"
+[[ -z $(bt_cli off) ]] || fail "bluetooth off is quiet without --json"
+pass "bluetooth CLI start/stop manages bluetooth.service, stays quiet without --json, and status does not wake a stopped daemon"

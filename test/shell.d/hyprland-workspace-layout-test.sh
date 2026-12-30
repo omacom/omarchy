@@ -518,3 +518,49 @@ toggle
 grep -q "set to tiling" "$notification_log" && ! grep -q "dwindle" "$notification_log" ||
   fail "the notification calls dwindle tiling" "$(cat "$notification_log")"
 pass "the notification calls dwindle tiling"
+
+# A theme's default layout, over the user's while it is on.
+theme_home="$tmpdir/theme-home"
+theme_state="$theme_home/.local/state/omarchy"
+default_file="$theme_state/workspace-layouts/default.lua"
+mkdir -p "$theme_state/current/theme/unpacked" "$theme_state/workspace-layouts" "$tmpdir/theme-bin"
+cat >"$tmpdir/theme-bin/omarchy-hyprland-workspace-layout-default" <<'EOF'
+#!/bin/bash
+echo "$*" >>"$HOME/calls"
+# As the real one does for empty workspaces, which here is all but the first.
+rm -f "$HOME/.local/state/omarchy/workspace-layouts"/[2-9].lua
+[[ -z ${BUSY:-} ]] || echo "$BUSY busy" >"$HOME/.local/state/omarchy/workspace-layouts/$BUSY.lua"
+printf 'o.workspace_mode({ default = "%s" })\n' "$1" >"$HOME/.local/state/omarchy/workspace-layouts/default.lua"
+EOF
+printf '#!/bin/bash\n' >"$tmpdir/theme-bin/omarchy-restart-hyprctl"
+chmod +x "$tmpdir/theme-bin"/*
+
+theme_layout() {
+  rm -f "$theme_state/current/theme/unpacked/layout"
+  [[ -z $1 ]] || echo "$1" >"$theme_state/current/theme/unpacked/layout"
+  HOME="$theme_home" XDG_STATE_HOME="$theme_home/.local/state" PATH="$tmpdir/theme-bin:$PATH" bash "$ROOT/bin/omarchy-theme-set-layout"
+}
+default_is() { [[ $(sed -n 's/.*default = "\([a-z]*\)".*/\1/p' "$default_file" 2>/dev/null) == "$1" ]]; }
+pick() { printf 'o.workspace_mode({ default = "%s" })\n' "$1" >"$default_file"; }
+
+theme_layout "" && [[ ! -e $theme_home/calls ]] || fail "a theme without a layout changes nothing"
+theme_layout floating && default_is floating && [[ $(<"$theme_home/calls") == "floating --quiet" ]] || fail "a theme sets its layout"
+theme_layout floating && [[ $(wc -l <"$theme_home/calls") == 1 ]] || fail "refreshing a theme leaves the layout alone"
+theme_layout "" && [[ ! -e $default_file ]] || fail "no default comes back as none"
+layouts=${default_file%/*}
+echo busy >"$layouts/1.lua"; echo empty >"$layouts/3.lua"
+theme_layout floating && [[ ! -e $layouts/3.lua ]] && echo now >"$layouts/1.lua" && theme_layout tiling && theme_layout "" || fail "themes with layouts follow each other"
+[[ $(<"$layouts/3.lua") == "empty" && $(<"$layouts/1.lua") == "busy" && ! -e $theme_state/theme-layout ]] || fail "layouts saved for empty workspaces come back"
+theme_layout floating && BUSY=3 theme_layout tiling && theme_layout floating && BUSY=3 theme_layout "" && [[ $(<"$layouts/3.lua") == "empty" ]] || fail "a saved layout comes back to a workspace in use too"
+toggle_layout() {
+  NOTIFICATION_LOG="$notification_log" HYPRCTL_LOG="$log_file" HOME="$theme_home" XDG_STATE_HOME="$theme_home/.local/state" PATH="$stub_dir:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-hyprland-workspace-layout-toggle" "$1"
+}
+theme_layout floating && toggle_layout dwindle
+theme_layout "" && grep -q dwindle "$layouts/3.lua" || fail "a layout picked for a workspace under a theme stays"
+theme_layout floating && toggle_layout scrolling && [[ -e $layouts/3.lua ]] && toggle_layout floating && theme_layout "" && [[ ! -e $layouts/3.lua ]] || fail "a workspace put back on the default under a theme keeps following it"
+theme_layout floating && echo held >"$layouts/5.lua" && theme_layout "" && [[ ! -e $layouts/5.lua ]] || fail "a layout a busy workspace got from a theme goes with it"
+rm "$layouts/1.lua"
+pick scrolling && theme_layout tiling && default_is dwindle && theme_layout floating && default_is floating && theme_layout "" && default_is scrolling || fail "the user's default comes back after several themes"
+theme_layout floating && pick dwindle && theme_layout floating && default_is dwindle && theme_layout "" && default_is dwindle || fail "a default picked under a theme stays"
+
+pass "a theme's default layout stands in for the user's"

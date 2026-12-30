@@ -11,7 +11,20 @@
 
 state=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}/state
 phase=$(sed -n 's/^phase=//p' "$state" 2>/dev/null | tail -1)
-has_limine() { omarchy-cmd-present limine-entry-tool; }
+limine_gate=${OMARCHY_LIMINE_GATE:-/var/lib/omarchy/limine.enabled}
+
+# An Apple Silicon Mac carries Limine's tools from its boot package but boots
+# Limine only once it opted in with the gate marker; before that its own boot
+# package builds its boot images, and the gate refuses a Limine build (status
+# 100). So the marker, as the gate reads it, decides there.
+has_limine() {
+  omarchy-cmd-present limine-entry-tool || return 1
+  if omarchy-hw-aarch64-apple; then
+    [[ -e $limine_gate || -L $limine_gate ]]
+  else
+    return 0
+  fi
+}
 
 case $phase in
 active)

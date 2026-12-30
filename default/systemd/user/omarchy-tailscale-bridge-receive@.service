@@ -1,0 +1,17 @@
+[Unit]
+Description=Save Taildrop files sent to the %I Tailscale bridge to the downloads directory
+# Announcing a file needs OMARCHY_PATH for its strings, as for
+# omarchy-tailscale-receive.service. Stops and starts with its bridge.
+After=omarchy-hyprland.service omarchy-tailscale-bridge@%i.service
+BindsTo=omarchy-tailscale-bridge@%i.service
+PartOf=graphical-session.target
+ConditionEnvironment=OMARCHY_PATH
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/omarchy-tailscale-receive --bridge %i
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

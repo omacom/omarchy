@@ -31,6 +31,16 @@ status_json() {
   printf '{"enabled":%s,"temperature":%s}\n' "$enabled" "$temp_json"
 }
 
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "Usage: omarchy-toggle-nightlight [--status]"
+  exit 0
+fi
+
+if (( $# > 1 )) || { (( $# > 0 )) && [[ ${1:-} != "--status" ]]; }; then
+  echo "Usage: omarchy-toggle-nightlight [--status]" >&2
+  exit 1
+fi
+
 if [[ ${1:-} == "--status" ]]; then
   status_json
   exit 0
@@ -40,7 +50,7 @@ fi
 # such as one started at login, so it counts as just started too.
 STARTING=false
 if ! omarchy-runs-hyprsunset; then
-  setsid uwsm-app -- hyprsunset &
+  setsid omarchy-launch-app -- hyprsunset &
   STARTING=true
 elif (( $(ps -o etimes= -p "$(pgrep -nx hyprsunset)" 2>/dev/null || echo 0) < 3 )); then
   STARTING=true
