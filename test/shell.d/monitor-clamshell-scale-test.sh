@@ -295,16 +295,10 @@ omarchy_monitor_panel_settings = false
 $internal_config"
 rm -f "$settings_file"
 
-# A closed lid with an external physically connected but not active in Hyprland
-# must not re-enable the internal panel: the session would accept input no one
-# can see. The panel stays off until the lid opens or the external activates.
-printf '%s\n' "$auto_config" >"$monitor_lua"
-rm -f "$scale_state"
-rm -f "$state_dir/internal-monitor-clamshell.lua"
-: >"$eval_log"
-OMARCHY_TEST_INTERNAL_DISABLED=true OMARCHY_TEST_CLAMSHELL=true run_clamshell
-[[ -f $state_dir/internal-monitor-clamshell.lua ]] ||
+clamshell_flag="$state_dir/internal-monitor-clamshell.lua"
+rm -f "$clamshell_flag"
+OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_EXTERNAL_CONNECTED=true OMARCHY_TEST_EXTERNAL_ACTIVE=false \
+  expect_sync "closed lid skips scale recovery with a connected but inactive external" off - '!scale = ' <<<"$auto_config"
+grep -Fq 'output = "eDP-1", disabled = true' "$clamshell_flag" ||
   fail "closed lid keeps the internal panel off without an active external"
-! grep -F 'scale = ' "$eval_log" >/dev/null ||
-  fail "closed lid does not re-enable the internal panel without an active external"
 pass "closed lid keeps the internal panel off without an active external"
