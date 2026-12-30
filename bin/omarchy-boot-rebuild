@@ -64,10 +64,51 @@ installed_kernels() {
   ((${#owned[@]} == 0)) || printf '%s\n' "${owned[@]}"
 }
 
+# A failed NVIDIA build can block the very update that replaces DKMS with
+# prebuilt drivers. Retry only the missing driver for a skipped, installed
+# kernel. DKMS shares one build directory across all kernels for a driver.
+retry_nvidia_dkms() (
+  local log=$1 line kver lock missing=0 repaired=0
+  local skip='mkinitcpio failed for kernel ([0-9][[:alnum:]_.+-]*), skipping'
+  local -a versions
+  [[ ! -e $PACMAN_LOCK ]] && grep -Fq "module not found: 'nvidia'" "$log" || return 1
+
+  # Reserve pacman's lock atomically while DKMS writes the module tree.
+  # Only remove our own lock, even if someone replaced it during the build.
+  lock=$(mktemp "$PACMAN_LOCK.XXXXXXXX") || return 1
+  trap 'if [[ $lock -ef $PACMAN_LOCK ]]; then rm -f -- "$PACMAN_LOCK"; fi; rm -f -- "$lock"' EXIT
+  ln -T -- "$lock" "$PACMAN_LOCK" || return 1
+
+  mapfile -t versions < <(pacman -Qql nvidia-open-dkms nvidia-580xx-dkms 2>/dev/null |
+    sed -nE 's|^/usr/src/nvidia-([0-9.]+)/dkms.conf$|\1|p')
+  (( ${#versions[@]} == 1 )) || return 1
+
+  while IFS= read -r line; do
+    [[ $line == *"module not found: 'nvidia'"* ]] && missing=1
+    [[ $line =~ $skip ]] || continue
+    (( missing )) || return 1
+    missing=0
+    kver=${BASH_REMATCH[1]}
+    [[ -d $MODULES/$kver/build/include ]] || return 1
+    pacman -Qo -- "$MODULES/$kver/modules.builtin" &>/dev/null || return 1
+    modinfo -k "$kver" nvidia &>/dev/null && return 1
+
+    # Both NVIDIA packages use 'make -j$(nproc)' independently of dkms -j.
+    [[ $lock -ef $PACMAN_LOCK ]] || return 1
+    OMP_THREAD_LIMIT=2 dkms install "nvidia/${versions[0]}" -k "$kver" -j 2 </dev/null || return 1
+    repaired=1
+  done <"$log"
+  (( repaired )) && [[ $lock -ef $PACMAN_LOCK ]]
+)
+
 rebuild_limine() {
   local log status=0
-  log=$(mktemp)
+  log=$(mktemp) || return 1
   limine-mkinitcpio "$@" 2>&1 | tee "$log" || status=$?
+  if (( status <= 1 )) && grep -q 'mkinitcpio failed for kernel' "$log" && retry_nvidia_dkms "$log"; then
+    status=0
+    limine-mkinitcpio "$@" 2>&1 | tee "$log" || status=$?
+  fi
   if grep -q 'mkinitcpio failed for kernel' "$log"; then
     status=1
   fi

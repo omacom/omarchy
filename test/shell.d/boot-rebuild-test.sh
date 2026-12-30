@@ -127,6 +127,62 @@ pass "the pacman rebuild reports build, import and sync failures"
 run_boot_go_test '^TestInstallFreshAndRevert$' \
   "omarchy-boot-switch install passes --initramfs to the rebuild"
 
+# Limine can skip a kernel after the NVIDIA build fails, blocking the update
+# that would replace DKMS with prebuilt drivers. Keep these stubs separate.
+(
+  test_tmp="$test_tmp/limine"
+  mkdir -p "$test_tmp/bin" "$test_tmp/modules/"{6.12.9,7.2.1}/build/include
+  printf '#!/bin/bash\necho limine\n' >"$test_tmp/bin/omarchy-boot-backend"
+  cat >"$test_tmp/bin/pacman" <<'SH'
+#!/bin/bash
+[[ $1 == -Qo ]] && exit 0
+[[ $1 == -Qql ]] && echo /usr/src/nvidia-620.73.04/dkms.conf
+exit 1 # Only one of the two driver packages is installed.
+SH
+  cat >"$test_tmp/bin/limine-mkinitcpio" <<'SH'
+#!/bin/bash
+echo "limine $*" >>"$CALLS"
+[[ ! -f $CALLS.built || -n ${STILL_FAILS:-} ]] || exit 0
+for kernel in ${SKIPPED:-6.12.9}; do
+  echo "==> ERROR: module not found: 'nvidia'" >&2
+  echo "ERROR: mkinitcpio failed for kernel $kernel, skipping." >&2
+done
+exit "${LIMINE_STATUS:-0}"
+SH
+  cat >"$test_tmp/bin/dkms" <<'SH'
+#!/bin/bash
+[[ -f $OMARCHY_PACMAN_LOCK ]] || exit 1
+echo "dkms $* jobs=$OMP_THREAD_LIMIT" >>"$CALLS"
+[[ -z ${DKMS_FAIL:-} ]] || exit 10
+touch "$CALLS.built"
+SH
+  chmod +x "$test_tmp/bin/"*
+  ln -s /bin/false "$test_tmp/bin/modinfo"
+  ln -s /bin/true "$test_tmp/bin/omarchy-boot-sync-initcpio"
+
+  touch "$test_tmp/pacman.lck"
+  if rebuild linux-lts || [[ $(<"$test_tmp/calls") != "limine linux-lts" ]]; then
+    fail "the pacman hook must report the skip without starting DKMS"
+  fi
+  rm "$test_tmp/pacman.lck"
+  if DKMS_FAIL=1 rebuild || [[ -e $test_tmp/pacman.lck ]]; then
+    fail "a failed driver build must stop the rebuild and release the package lock"
+  fi
+  rebuild linux-lts || fail "rebuild retries the missing driver for the skipped kernel" "$(<"$test_tmp/out")"
+  [[ $(<"$test_tmp/calls") == $(printf '%s\n' "limine linux-lts" "dkms install nvidia/620.73.04 -k 6.12.9 -j 2 jobs=2" "limine linux-lts") ]] ||
+    fail "only the skipped kernel is repaired and the original selection is rebuilt" "$(<"$test_tmp/calls")"
+
+  rm "$test_tmp/calls.built"
+  SKIPPED="6.12.9 7.2.1" LIMINE_STATUS=1 rebuild || fail "repair both images when Limine exits nonzero"
+  grep -q ' -k 6.12.9 ' "$test_tmp/calls" && grep -q ' -k 7.2.1 ' "$test_tmp/calls" ||
+    fail "both skipped releases need a driver" "$(<"$test_tmp/calls")"
+  rm "$test_tmp/calls.built"
+  if STILL_FAILS=1 rebuild || (( $(grep -c '^limine' "$test_tmp/calls") != 2 )); then
+    fail "a second skip fails the rebuild without retrying again"
+  fi
+)
+pass "Limine retries a missing NVIDIA driver once outside pacman"
+
 # Importing a pre-built initramfs touches $STORE/prebuilt-initramfs; --prebuilt
 # rebuilds and clears the marker, and is a no-op once cleared or while pacman runs.
 rm -f "$test_tmp/store/prebuilt-initramfs"
