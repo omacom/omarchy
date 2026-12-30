@@ -77,8 +77,9 @@ jq -e '
   .name == "My Clock" and
   .barWidget.displayName == "My Clock" and
   .omarchy.clonedFrom == "omarchy.clock" and
-  .kinds == ["bar-widget"] and
-  .entryPoints.barWidget == "BarWidget.qml"
+  .kinds == ["bar-widget", "panel"] and
+  .entryPoints.barWidget == "BarWidget.qml" and
+  .entryPoints.panel == "Panel.qml"
 ' "$clock/manifest.json" >/dev/null || fail "clock clone manifest is incorrect"
 pass "clone updates identity without replacing the manifest"
 

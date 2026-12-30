@@ -6,10 +6,12 @@
   "author": "Omarchy",
   "description": "Brightness slider and laptop display controls",
   "kinds": [
-    "bar-widget"
+    "bar-widget",
+    "panel"
   ],
   "entryPoints": {
-    "barWidget": "Panel.qml"
+    "barWidget": "Panel.qml",
+    "panel": "Panel.qml"
   },
   "barWidget": {
     "displayName": "Display",

@@ -18,7 +18,8 @@ Panel {
   readonly property var source: Pipewire.defaultAudioSource
   readonly property var nodes: Pipewire.nodes ? Pipewire.nodes.values : []
   readonly property var mprisPlayers: Mpris.players ? Mpris.players.values : []
-  readonly property var mediaService: bar?.shell?.firstPartyServiceFor("omarchy.media")
+  readonly property var mediaService: root.effectiveShell && typeof root.effectiveShell.firstPartyServiceFor === "function"
+    ? root.effectiveShell.firstPartyServiceFor("omarchy.media") : null
   readonly property var activeMediaPlayer: mediaService ? mediaService.activePlayer : null
 
   // Nodes of a platform's audio processing, which are neither devices nor apps,
@@ -221,12 +222,8 @@ Panel {
   // all start here, and trailing text ends as far from the other edge.
   readonly property real rowInset: Style.spacing.rowPaddingX
 
-  readonly property color hoverFill: bar
-    ? Style.hoverFillFor(bar.foreground, Commons.Color.accent)
-    : "transparent"
-  readonly property color selectedFill: bar
-    ? Style.selectedFillFor(bar.foreground, Commons.Color.accent)
-    : "transparent"
+  readonly property color hoverFill: Style.hoverFillFor(panelForeground, Commons.Color.accent)
+  readonly property color selectedFill: Style.selectedFillFor(panelForeground, Commons.Color.accent)
 
   function sectionCount(section) {
     if (section === "output") return displayAudioSinks.length
@@ -494,8 +491,8 @@ Panel {
   }
 
   function showVolumeOsd(volume) {
-    if (!bar || !bar.shell) return
-    bar.shell.summon("omarchy.osd", JSON.stringify({
+    if (!root.effectiveShell) return
+    root.effectiveShell.summon("omarchy.osd", JSON.stringify({
       icon: outputIcon(volume),
       value: Math.round(volume * 100)
     }))
@@ -774,6 +771,7 @@ Panel {
 
   BarIconButton {
     id: button
+    visible: root.hasBar
     anchors.fill: parent
     bar: root.bar
     text: root.outputIcon()
@@ -794,7 +792,7 @@ Panel {
 
   KeyboardPanel {
     id: panel
-    anchorItem: button
+    anchorItem: root.hasBar ? button : null
     owner: root
     bar: root.bar
     open: root.opened
@@ -860,8 +858,8 @@ Panel {
               id: heroIcon
               textFormat: Text.PlainText
               text: root.outputIcon()
-              color: root.bar.foreground
-              font.family: root.bar.fontFamily
+              color: root.panelForeground
+              font.family: root.panelFontFamily
               font.pixelSize: Style.font.display
               opacity: root.outputMuted ? 0.5 : 1.0
               anchors.left: parent.left
@@ -875,7 +873,7 @@ Panel {
               id: powerSwitch
               checked: root.anyAudible
               hasCursor: root.headerHasCursor
-              foreground: root.bar.foreground
+              foreground: root.panelForeground
               anchors.right: parent.right
               anchors.verticalCenter: parent.verticalCenter
               onHovered: function(on) { if (on) root.setHeaderCursor() }
@@ -884,7 +882,7 @@ Panel {
               PanelToolTip {
                 visible: powerSwitch.containsMouse
                 text: root.toggleHint
-                fontFamily: root.bar.fontFamily
+                fontFamily: root.panelFontFamily
               }
             }
 
@@ -900,8 +898,8 @@ Panel {
               Text {
                 text: Commons.I18n.t("audio.title")
                 textFormat: Text.PlainText
-                color: root.bar.foreground
-                font.family: root.bar.fontFamily
+                color: root.panelForeground
+                font.family: root.panelFontFamily
                 font.pixelSize: Style.font.title
                 font.bold: true
                 elide: Text.ElideRight
@@ -915,8 +913,8 @@ Panel {
                   outputSlider.dragging ? outputSlider.liveValue : root.outputVolume,
                   root.outputMuted
                 ).toUpperCase()
-                color: Qt.darker(root.bar.foreground, 1.4)
-                font.family: root.bar.fontFamily
+                color: Qt.darker(root.panelForeground, 1.4)
+                font.family: root.panelFontFamily
                 font.pixelSize: Style.font.caption
                 font.bold: true
                 font.letterSpacing: 1.2
@@ -928,7 +926,7 @@ Panel {
 
           // ---- Output devices ----
           PanelSeparator {
-            foreground: root.bar.foreground
+            foreground: root.panelForeground
           }
 
           Column {
@@ -942,8 +940,8 @@ Panel {
               PanelSectionHeader {
                 id: outputHeader
                 text: Commons.I18n.t("audio.output")
-                foreground: root.bar.foreground
-                fontFamily: root.bar.fontFamily
+                foreground: root.panelForeground
+                fontFamily: root.panelFontFamily
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
               }
@@ -952,8 +950,8 @@ Panel {
                 id: outputPercent
                 textFormat: Text.PlainText
                 text: Commons.I18n.formatNumber(Math.round((outputSlider.dragging ? outputSlider.liveValue : root.outputVolume) * 100)) + "%"
-                color: Qt.darker(root.bar.foreground, 1.4)
-                font.family: root.bar.fontFamily
+                color: Qt.darker(root.panelForeground, 1.4)
+                font.family: root.panelFontFamily
                 font.pixelSize: Style.font.caption
                 font.bold: true
                 anchors.right: parent.right
@@ -968,7 +966,7 @@ Panel {
               height: outputSlider.implicitHeight + Style.spacing.controlGap
               hasCursor: root.cursorActive && root.focusSection === "output" && root.selectedIndex === -1
               onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(outputSliderRow)
-              foreground: root.bar.foreground
+              foreground: root.panelForeground
               outline: true
 
               PanelSlider {
@@ -1013,7 +1011,7 @@ Panel {
           // ---- Input ----
           PanelSeparator {
             visible: root.displayAudioSources.length > 0 || !!root.source
-            foreground: root.bar.foreground
+            foreground: root.panelForeground
           }
 
           Column {
@@ -1028,8 +1026,8 @@ Panel {
               PanelSectionHeader {
                 id: microphoneHeader
                 text: Commons.I18n.t("audio.input")
-                foreground: root.bar.foreground
-                fontFamily: root.bar.fontFamily
+                foreground: root.panelForeground
+                fontFamily: root.panelFontFamily
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
               }
@@ -1038,8 +1036,8 @@ Panel {
                 id: microphonePercent
                 textFormat: Text.PlainText
                 text: root.inputLevelKnown ? Commons.I18n.formatNumber(Math.round((inputSlider.dragging ? inputSlider.liveValue : root.inputVolume) * 100)) + "%" : "–"
-                color: Qt.darker(root.bar.foreground, 1.4)
-                font.family: root.bar.fontFamily
+                color: Qt.darker(root.panelForeground, 1.4)
+                font.family: root.panelFontFamily
                 font.pixelSize: Style.font.caption
                 font.bold: true
                 anchors.right: parent.right
@@ -1055,7 +1053,7 @@ Panel {
               height: inputSlider.implicitHeight + Style.spacing.controlGap
               hasCursor: root.cursorActive && root.focusSection === "input" && root.selectedIndex === -1
               onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(inputSliderRow)
-              foreground: root.bar.foreground
+              foreground: root.panelForeground
               outline: true
 
               PanelSlider {
@@ -1083,12 +1081,12 @@ Panel {
                   y: (parent.height + inputSlider.trackHeight) / 2 + Style.space(3)
                   width: parent.width - inputSlider.knobSize
                   height: Style.space(2)
-                  color: Util.alpha(root.bar.foreground, 0.18)
+                  color: Util.alpha(root.panelForeground, 0.18)
 
                   Rectangle {
                     height: parent.height
                     width: parent.width * Math.max(0, Math.min(1, inputPeakMonitor.peak))
-                    color: root.bar.foreground
+                    color: root.panelForeground
                     Behavior on width { NumberAnimation { duration: Style.duration(70) } }
                   }
                 }
@@ -1119,7 +1117,7 @@ Panel {
           // ---- Per-app streams ----
           PanelSeparator {
             visible: root.displayAudioStreams.length > 0
-            foreground: root.bar.foreground
+            foreground: root.panelForeground
           }
 
           Column {
@@ -1129,8 +1127,8 @@ Panel {
 
             PanelSectionHeader {
               text: Commons.I18n.t("audio.sources")
-              foreground: root.bar.foreground
-              fontFamily: root.bar.fontFamily
+              foreground: root.panelForeground
+              fontFamily: root.panelFontFamily
             }
 
             Repeater {
@@ -1169,11 +1167,14 @@ Panel {
     hasCursor: root.cursorActive && root.focusSection === "output" && root.selectedIndex === rowIndex
     onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(sinkRow)
     current: isActive
-    foreground: root.bar.foreground
+    foreground: root.panelForeground
     fill: root.hoverFill
     currentFill: root.selectedFill
-    implicitHeight: sinkInner.implicitHeight + Style.spacing.xl / 2
-      + (modes.visible ? Style.spacing.lg + modes.height + root.rowInset : Style.spacing.xl / 2)
+    implicitHeight: Math.max(
+      panel.isSheet ? Style.spacing.popupRowHeight : 0,
+      sinkInner.implicitHeight + Style.spacing.xl / 2
+        + (modes.visible ? Style.spacing.lg + modes.height + root.rowInset : Style.spacing.xl / 2)
+    )
 
     Row {
       id: sinkInner
@@ -1188,8 +1189,8 @@ Panel {
       Text {
         textFormat: Text.PlainText
         text: root.sinkGlyph(sinkRow.node)
-        color: root.bar.foreground
-        font.family: root.bar.fontFamily
+        color: root.panelForeground
+        font.family: root.panelFontFamily
         font.pixelSize: Style.font.title
         width: Style.space(22)
         anchors.verticalCenter: parent.verticalCenter
@@ -1198,8 +1199,8 @@ Panel {
       Text {
         textFormat: Text.PlainText
         text: root.sinkLabel(sinkRow.node)
-        color: root.bar.foreground
-        font.family: root.bar.fontFamily
+        color: root.panelForeground
+        font.family: root.panelFontFamily
         font.pixelSize: Style.font.body
         font.bold: sinkRow.isActive
         elide: Text.ElideRight
@@ -1213,8 +1214,8 @@ Panel {
         visible: sinkRow.isActive && text !== ""
         textFormat: Text.PlainText
         text: root.airpodsBattery
-        color: Qt.darker(root.bar.foreground, 1.4)
-        font.family: root.bar.fontFamily
+        color: Qt.darker(root.panelForeground, 1.4)
+        font.family: root.panelFontFamily
         font.pixelSize: Style.font.caption
         font.bold: true
         anchors.verticalCenter: parent.verticalCenter
@@ -1243,7 +1244,7 @@ Panel {
       anchors.margins: root.rowInset
       height: Style.spacing.controlHeight
       radius: Style.cornerRadius
-      color: Util.alpha(root.bar.foreground, 0.1)
+      color: Util.alpha(root.panelForeground, 0.1)
 
       Row {
         Repeater {
@@ -1256,14 +1257,14 @@ Panel {
             width: modes.width / root.listeningModes.length
             height: modes.height
             radius: modes.radius
-            color: chosen ? root.bar.foreground : (modeMouse.containsMouse ? root.hoverFill : "transparent")
+            color: chosen ? root.panelForeground : (modeMouse.containsMouse ? root.hoverFill : "transparent")
 
             Text {
               textFormat: Text.PlainText
               text: segment.modelData.label
               // Opaque: a see-through bar background would take the label with it.
-              color: segment.chosen ? Util.alpha(root.bar.background, 1) : root.bar.foreground
-              font.family: root.bar.fontFamily
+              color: segment.chosen ? Util.alpha(root.panelBackground, 1) : root.panelForeground
+              font.family: root.panelFontFamily
               font.pixelSize: Style.font.bodySmall
               font.bold: segment.chosen
               elide: Text.ElideRight
@@ -1288,7 +1289,7 @@ Panel {
             PanelToolTip {
               visible: modeMouse.containsMouse
               text: segment.modelData.hint
-              fontFamily: root.bar.fontFamily
+              fontFamily: root.panelFontFamily
             }
           }
         }
@@ -1306,10 +1307,10 @@ Panel {
     hasCursor: root.cursorActive && root.focusSection === "input" && root.selectedIndex === rowIndex
     onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(sourceRow)
     current: isActive
-    foreground: root.bar.foreground
+    foreground: root.panelForeground
     fill: root.hoverFill
     currentFill: root.selectedFill
-    implicitHeight: sourceInner.implicitHeight + Style.spacing.xl
+    implicitHeight: Math.max(panel.isSheet ? Style.spacing.popupRowHeight : 0, sourceInner.implicitHeight + Style.spacing.xl)
 
     Row {
       id: sourceInner
@@ -1323,8 +1324,8 @@ Panel {
       Text {
         textFormat: Text.PlainText
         text: root.sourceGlyph(sourceRow.node)
-        color: root.bar.foreground
-        font.family: root.bar.fontFamily
+        color: root.panelForeground
+        font.family: root.panelFontFamily
         font.pixelSize: Style.font.title
         width: Style.space(22)
         anchors.verticalCenter: parent.verticalCenter
@@ -1333,8 +1334,8 @@ Panel {
       Text {
         textFormat: Text.PlainText
         text: root.nodeLabel(sourceRow.node)
-        color: root.bar.foreground
-        font.family: root.bar.fontFamily
+        color: root.panelForeground
+        font.family: root.panelFontFamily
         font.pixelSize: Style.font.body
         font.bold: sourceRow.isActive
         elide: Text.ElideRight
@@ -1371,9 +1372,9 @@ Panel {
 
     hasCursor: root.cursorActive && root.focusSection === "streams" && root.selectedIndex === rowIndex
     onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(streamRow)
-    foreground: root.bar.foreground
+    foreground: root.panelForeground
     fill: root.hoverFill
-    implicitHeight: streamColumn.implicitHeight + Style.spacing.xl
+    implicitHeight: Math.max(panel.isSheet ? Style.spacing.popupRowHeight : 0, streamColumn.implicitHeight + Style.spacing.xl)
 
     Column {
       id: streamColumn
@@ -1392,8 +1393,8 @@ Panel {
           id: streamMuteIcon
           textFormat: Text.PlainText
           text: streamRow.streamMuted ? "󰝟" : "󰕾"
-          color: root.bar.foreground
-          font.family: root.bar.fontFamily
+          color: root.panelForeground
+          font.family: root.panelFontFamily
           font.pixelSize: Style.font.title
           width: Style.space(22)
           anchors.verticalCenter: parent.verticalCenter
@@ -1412,12 +1413,12 @@ Panel {
         Text {
           textFormat: Text.PlainText
           text: root.streamLabel(streamRow.node)
-          color: root.bar.foreground
-          font.family: root.bar.fontFamily
+          color: root.panelForeground
+          font.family: root.panelFontFamily
           font.pixelSize: Style.font.body
           font.bold: streamRow.isActive
           elide: Text.ElideRight
-          width: parent.width - streamMuteIcon.width - streamPct.width - Style.space(16)
+          width: Math.max(0, parent.width - streamMuteIcon.width - streamPct.width - Style.space(16))
           anchors.verticalCenter: parent.verticalCenter
         }
 
@@ -1425,8 +1426,8 @@ Panel {
           id: streamPct
           textFormat: Text.PlainText
           text: Commons.I18n.formatNumber(Math.round(streamRow.streamVolume * 100)) + "%"
-          color: Qt.darker(root.bar.foreground, 1.5)
-          font.family: root.bar.fontFamily
+          color: Qt.darker(root.panelForeground, 1.5)
+          font.family: root.panelFontFamily
           font.pixelSize: Style.font.caption
           font.bold: true
           width: Style.space(36)

@@ -34,6 +34,56 @@ QtObject {
   property real cornerRoundingPower: 2
   property int gapsOut: 5
 
+  // ---------------------------------------------------------- form factor
+  //
+  // Form factor adapts touch-target sizing and overlay presentation (desktop
+  // popovers vs compact full-width sheets) from the active/focused display
+  // geometry (falling back to the first screen), unless overridden via
+  // `shell.json` (`formFactor: "desktop" | "compact"`). Screens whose shortest
+  // logical side is under 600px resolve to "compact"; everything else
+  // (including headless sessions with no outputs) resolves to "desktop".
+  property string formFactorOverride: ""
+
+  function focusedScreen(screens, focusedMonitor) {
+    if (!screens || screens.length === 0) return null
+    var focusedName = focusedMonitor && focusedMonitor.name ? String(focusedMonitor.name) : ""
+    if (focusedName !== "") {
+      for (var i = 0; i < screens.length; i++) {
+        if (screens[i] && String(screens[i].name || "") === focusedName) return screens[i]
+      }
+    }
+    return screens[0]
+  }
+
+  function screenMinDimensionFor(screen) {
+    if (!screen) return 0
+    var w = Number(screen.width) || 0
+    var h = Number(screen.height) || 0
+    if (w <= 0 || h <= 0) return 0
+    return Math.min(w, h)
+  }
+
+  function screenMinDimension(screens, focusedMonitor) {
+    return screenMinDimensionFor(focusedScreen(screens, focusedMonitor))
+  }
+
+  function resolveFormFactor(overrideValue, minDim) {
+    var ov = String(overrideValue || "").trim().toLowerCase()
+    if (ov === "compact" || ov === "desktop") return ov
+    return (minDim > 0 && minDim < 600) ? "compact" : "desktop"
+  }
+
+  function formFactorForScreen(screen) {
+    return resolveFormFactor(formFactorOverride, screenMinDimensionFor(screen))
+  }
+
+  function isCompactScreen(screen) {
+    return formFactorForScreen(screen) === "compact"
+  }
+
+  readonly property string formFactor: resolveFormFactor(formFactorOverride, screenMinDimension(Quickshell.screens, Hyprland.focusedMonitor))
+  readonly property bool isCompact: formFactor === "compact"
+
   // ---------------------------------------------------------- state tokens
   //
   // Shared interactive-state tokens for every reusable surface in the kit.
@@ -253,8 +303,8 @@ QtObject {
     readonly property int controlPaddingX: root.spacingToken("control-padding-x", 10)
     readonly property int controlPaddingY: root.spacingToken("control-padding-y", 6)
     readonly property int inputPaddingY: root.spacingToken("input-padding-y", 7)
-    readonly property int controlHeight: root.spacingToken("control-height", 28)
-    readonly property int popupRowHeight: root.spacingToken("popup-row-height", 28)
+    readonly property int controlHeight: root.spacingToken("control-height", root.isCompact ? 44 : 28)
+    readonly property int popupRowHeight: root.spacingToken("popup-row-height", root.isCompact ? 48 : 28)
     readonly property int dropdownWidth: root.spacingToken("dropdown-width", 240)
     readonly property int searchableDropdownWidth: root.spacingToken("searchable-dropdown-width", 260)
     readonly property int numberFieldWidth: root.spacingToken("number-field-width", 120)

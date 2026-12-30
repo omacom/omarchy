@@ -23,6 +23,7 @@ Item {
   property int powerProfileReadSignals: 0
   property int chargeLimitSignals: 0
   property bool lastOnBattery: UPower.onBattery
+  readonly property bool batteryPresent: !!(UPower.displayDevice && UPower.displayDevice.isPresent)
 
   readonly property string stateDir: {
     var stateHome = Quickshell.env("XDG_STATE_HOME")

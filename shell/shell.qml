@@ -113,6 +113,17 @@ ShellRoot {
   property bool sessionLocked: false
   property string _sessionLockPublisherId: ""
 
+  // Form-factor awareness derived from Style (auto < 600px min screen dimension,
+  // overridable via top-level `formFactor: "desktop" | "compact"` in shell.json).
+  readonly property string formFactor: Style.formFactor
+  readonly property bool isCompact: Style.isCompact
+
+  function syncFormFactorOverride() {
+    var raw = shellConfig && typeof shellConfig.formFactor === "string" ? shellConfig.formFactor : ""
+    var normalized = raw.trim().toLowerCase()
+    Style.formFactorOverride = (normalized === "compact" || normalized === "desktop") ? normalized : ""
+  }
+
   Timer {
     id: localPluginReloadTimer
     interval: 150
@@ -128,6 +139,8 @@ ShellRoot {
 
   onShellConfigChanged: {
     if (failedBarId !== "") failedBarId = ""
+    syncFormFactorOverride()
+    syncPanelSettings()
     pluginRegistry.registryRevision++
     pluginRegistry.pluginsChanged()
   }
@@ -282,6 +295,7 @@ ShellRoot {
     pluginRegistry.firstPartyDir = shell.firstPartyPluginsDir
     pluginRegistry.shellConfigProvider = function() { return shell.shellConfig }
     pluginRegistry.shellConfigMutator = function(mutate) { shell.mutateShellConfig(mutate) }
+    shell.syncFormFactorOverride()
     if (!pluginRegistry.scanning && Object.keys(pluginRegistry.installedPlugins).length === 0) {
       pluginRegistry.rescan()
     }
@@ -802,9 +816,20 @@ ShellRoot {
       },
       _mutateBarConfig: function(mutator) {
         return hasCurrentBarCapabilities() ? shell.mutatePluginBarConfig(mutator) : false
+      },
+      _requestKeyboard: function(purpose) {
+        return shell.requestKeyboard(purpose)
+      },
+      _dismissKeyboard: function() {
+        return shell.dismissKeyboard()
+      },
+      _topOverlayId: function() {
+        return shell.topOverlayId()
       }
     })
     if (!api) return null
+    api.formFactor = Qt.binding(function() { return shell.formFactor })
+    api.isCompact = Qt.binding(function() { return shell.isCompact })
     if (barCapabilities)
       api.sessionLocked = Qt.binding(function() { return shell.sessionLocked })
 
@@ -877,9 +902,20 @@ ShellRoot {
       _updateSettings: function(requestedId, settings) {
         return String(requestedId || "") === target
           ? shell.updateEntryInline(target, settings) : false
+      },
+      _requestKeyboard: function(purpose) {
+        return shell.requestKeyboard(purpose)
+      },
+      _dismissKeyboard: function() {
+        return shell.dismissKeyboard()
+      },
+      _topOverlayId: function() {
+        return shell.topOverlayId()
       }
     })
     if (!api) return null
+    api.formFactor = Qt.binding(function() { return shell.formFactor })
+    api.isCompact = Qt.binding(function() { return shell.isCompact })
     var next = ({})
     for (var id in _pluginBarEntryShellApis) next[id] = _pluginBarEntryShellApis[id]
     next[cacheKey] = api
@@ -1324,6 +1360,40 @@ ShellRoot {
     }
   }
 
+  // Read inline settings for a bar layout entry or top-level plugin entry from
+  // shellConfig (mirroring updateEntryInline). Used to supply persisted
+  // settings when a hybrid bar-widget + panel plugin opens standalone.
+  function entrySettingsFor(moduleName) {
+    var stripped = Util.canonicalWidgetId(moduleName)
+    var cfg = shellConfig || builtinShellConfig
+    if (!Util.isPlainObject(cfg)) return ({})
+    var layout = Util.isPlainObject(cfg.bar) && Util.isPlainObject(cfg.bar.layout) ? cfg.bar.layout : null
+    if (layout) {
+      var sections = Util.barSections
+      for (var s = 0; s < sections.length; s++) {
+        var arr = layout[sections[s]] || []
+        for (var i = 0; i < arr.length; i++) {
+          var item = arr[i]
+          if (Util.isPlainObject(item) && Util.canonicalWidgetId(item.id) === stripped) {
+            var out = ({})
+            for (var k in item) if (k !== "id") out[k] = item[k]
+            return JSON.parse(JSON.stringify(out))
+          }
+        }
+      }
+    }
+    var plugins = Array.isArray(cfg.plugins) ? cfg.plugins : []
+    for (var j = 0; j < plugins.length; j++) {
+      var entry = plugins[j]
+      if (Util.isPlainObject(entry) && Util.canonicalWidgetId(entry.id) === stripped) {
+        var pout = ({})
+        for (var pk in entry) if (pk !== "id") pout[pk] = entry[pk]
+        return JSON.parse(JSON.stringify(pout))
+      }
+    }
+    return ({})
+  }
+
   // Writes inline settings to a bar layout entry or top-level plugin entry in
   // shell.json. moduleName is the entry id; settings is the merged plugin
   // state. Returns true if anything actually changed. Compute the proposed
@@ -1356,14 +1426,30 @@ ShellRoot {
       }
     }
     if (!foundInLayout) {
+      var foundInPlugins = false
       for (var j = 0; j < copy.plugins.length; j++) {
-        if (copy.plugins[j] && copy.plugins[j].id === stripped) {
+        if (copy.plugins[j] && Util.canonicalWidgetId(copy.plugins[j].id) === stripped) {
           var pnext = { id: stripped }
           for (var pk in settings) if (pk !== "id") pnext[pk] = settings[pk]
           if (JSON.stringify(copy.plugins[j]) !== JSON.stringify(pnext)) {
             copy.plugins[j] = pnext
             dirty = true
           }
+          foundInPlugins = true
+        }
+      }
+      if (!foundInPlugins) {
+        var created = { id: stripped }
+        var hasFields = false
+        for (var ck in settings) {
+          if (ck !== "id") {
+            created[ck] = settings[ck]
+            hasFields = true
+          }
+        }
+        if (hasFields) {
+          copy.plugins.push(created)
+          dirty = true
         }
       }
     }
@@ -1380,29 +1466,112 @@ ShellRoot {
   // QML to notice the change.
   property var openPanelIds: ({})
 
+  // Ordered stack of summoned panel/overlay plugin ids (most recent last).
+  property var openPanelOrder: []
+
+  // Keyboard / OSK coordination so first-party and third-party panels can
+  // request or dismiss an on-screen keyboard without host-private imports.
+  property var _keyboardHandler: null
+  property bool keyboardVisible: false
+  signal keyboardRequested(string purpose)
+  signal keyboardDismissed()
+
+  function registerKeyboardHandler(handler) {
+    _keyboardHandler = handler || null
+  }
+
+  function requestKeyboard(purpose) {
+    var p = String(purpose || "text")
+    keyboardVisible = true
+    keyboardRequested(p)
+    if (_keyboardHandler && typeof _keyboardHandler.show === "function") {
+      try { _keyboardHandler.show(p); return true } catch (e) { console.warn("keyboard show() threw:", e) }
+    }
+    var osk = serviceFor("omarchy.keyboard") || surfaceItem("omarchy.keyboard")
+    if (osk && typeof osk.open === "function") {
+      try { osk.open(JSON.stringify({ purpose: p })); return true } catch (e2) { console.warn("keyboard open() threw:", e2) }
+    }
+    return true
+  }
+
+  function dismissKeyboard() {
+    keyboardVisible = false
+    keyboardDismissed()
+    if (_keyboardHandler && typeof _keyboardHandler.hide === "function") {
+      try { _keyboardHandler.hide(); return true } catch (e) { console.warn("keyboard hide() threw:", e) }
+    }
+    var osk = serviceFor("omarchy.keyboard") || surfaceItem("omarchy.keyboard")
+    if (osk && typeof osk.close === "function") {
+      try { osk.close(); return true } catch (e2) { console.warn("keyboard close() threw:", e2) }
+    }
+    return true
+  }
+
+  function _pushOpenPanelOrder(id) {
+    var next = openPanelOrder.filter(function(entry) { return entry !== id })
+    next.push(id)
+    openPanelOrder = next
+  }
+
+  function _removeOpenPanelOrder(id) {
+    var next = openPanelOrder.filter(function(entry) { return entry !== id })
+    if (next.length !== openPanelOrder.length) openPanelOrder = next
+  }
+
+  function topOverlayId() {
+    for (var i = openPanelOrder.length - 1; i >= 0; i--) {
+      var id = openPanelOrder[i]
+      if (isPluginOpen(id)) return id
+    }
+    return ""
+  }
+
+  function surfaceItem(pluginId) {
+    var id = shell.pluginRegistry.resolveEnabledId(pluginId)
+    var loader = panelLoaders[id]
+    return loader && loader.item ? loader.item : null
+  }
+
   // Pending payloads to deliver to a plugin's open() once its loader resolves.
   // Keyed by plugin id; the value is an array so two summon() calls before
   // the Loader resolves both reach the plugin in arrival order rather than
   // the second clobbering the first.
   property var pendingPayloads: ({})
 
+  function hasPanelLoaderKind(pluginId) {
+    var plugins = shell.pluginRegistry.installedPlugins
+    var m = plugins[String(pluginId || "")]
+    if (!m || !Array.isArray(m.kinds)) return false
+    var loaderKinds = ["panel", "overlay", "menu"]
+    for (var i = 0; i < loaderKinds.length; i++) {
+      if (m.kinds.indexOf(loaderKinds[i]) !== -1) return true
+    }
+    return false
+  }
+
   // Bar-widget panels (audio, bluetooth, network, power, monitor, etc.)
   // are mounted inside the bar, not via the panel loader below. Route
   // summon/hide/toggle to the live bar instance so panel hotkeys survive
   // plugin/bar reloads: the bar re-creates the widget, while a fixed IPC
   // target only ever routes to one of the per-monitor instances.
+  //
+  // Hybrid plugins that declare both "bar-widget" and "panel" with the same
+  // QML entry point (e.g. omarchy.network, omarchy.audio) prefer a live bar
+  // widget on desktop and fall back to the standalone panel loader when no bar
+  // widget is mounted (compact bars, removed icons).
   function isBarWidgetPanelPlugin(pluginId) {
     var plugins = shell.pluginRegistry.installedPlugins
     var m = plugins[String(pluginId || "")]
     if (!m || !Array.isArray(m.kinds)) return false
     if (m.kinds.indexOf("bar-widget") === -1) return false
-    // Plugins that are also panel/overlay/menu kinds are owned by the
-    // panel loader (e.g. omarchy.menu); let that path handle them.
-    var loaderKinds = ["panel", "overlay", "menu"]
-    for (var i = 0; i < loaderKinds.length; i++) {
-      if (m.kinds.indexOf(loaderKinds[i]) !== -1) return false
-    }
-    return true
+    // Hybrid bar-widget + panel plugins (sharing Panel.qml or splitting
+    // BarWidget.qml + Panel.qml) prefer a live bar widget on desktop and fall
+    // back to the standalone panel loader when no bar widget is mounted.
+    if (m.kinds.indexOf("panel") !== -1 && m.entryPoints && m.entryPoints.panel)
+      return true
+    // Plugins that are also overlay/menu kinds (e.g. omarchy.menu) are owned by
+    // the panel loader directly.
+    return !hasPanelLoaderKind(pluginId)
   }
 
   function summon(pluginId, payloadJson) {
@@ -1429,15 +1598,44 @@ ShellRoot {
     }
     // Bar widgets take no payload; payloadJson is dropped on this path.
     if (shell.isBarWidgetPanelPlugin(id)) {
+      // Tear down any lingering standalone instance BEFORE opening a restored
+      // bar widget so shared hardware resources (such as WifiDevice.scannerEnabled
+      // or BlueZ discovery) are released cleanly before the bar widget adopts them.
+      var barWidget = shell.bar && typeof shell.bar.findPanelWidget === "function"
+        ? shell.bar.findPanelWidget(id) : null
+      if (barWidget && typeof barWidget.open === "function" && openPanelIds[id]) {
+        invokeIfLoaded(id, "close", null)
+        _removeOpenPanelOrder(id)
+        var preCleaned = ({})
+        for (var pk in openPanelIds) if (pk !== id) preCleaned[pk] = openPanelIds[pk]
+        openPanelIds = preCleaned
+      }
       var summoned = shell.bar && typeof shell.bar.summonBarWidget === "function"
         && shell.bar.summonBarWidget(id)
-      if (!summoned) console.warn("summon: no live bar widget for:", id)
-      return summoned === true
+      if (summoned === true) {
+        // Fallback cleanup for custom bars that implement summonBarWidget
+        // without findPanelWidget.
+        if (openPanelIds[id]) {
+          invokeIfLoaded(id, "close", null)
+          _removeOpenPanelOrder(id)
+          var cleaned = ({})
+          for (var ck in openPanelIds) if (ck !== id) cleaned[ck] = openPanelIds[ck]
+          openPanelIds = cleaned
+        }
+        return true
+      }
+      if (!shell.hasPanelLoaderKind(id)) {
+        console.warn("summon: no live bar widget for:", id)
+        return false
+      }
+      if (!shell.isStandalonePanelAvailable(id)) return false
+      // Fall through to standalone panel loader for hybrid bar-widget + panel plugins.
     }
     var next = ({})
     for (var k in openPanelIds) next[k] = openPanelIds[k]
     next[id] = true
     openPanelIds = next
+    _pushOpenPanelOrder(id)
 
     // Stash payload so the Loader.onLoaded handler can hand it to open().
     var pending = ({})
@@ -1455,14 +1653,25 @@ ShellRoot {
   function hide(pluginId) {
     var id = shell.pluginRegistry.resolveEnabledId(pluginId)
     if (!id) return false
+    var loader = panelLoaders[id]
+    var standaloneActive = openPanelIds[id] === true
+      || (loader && loader.item && loader.item.opened === true)
     if (shell.isBarWidgetPanelPlugin(id)) {
       var hidden = shell.bar && typeof shell.bar.hideBarWidget === "function"
         && shell.bar.hideBarWidget(id)
-      if (!hidden) console.warn("hide: no live bar widget for:", id)
-      return hidden === true
+      if (hidden === true && !standaloneActive) return true
+      if (!shell.hasPanelLoaderKind(id)) {
+        if (hidden === true) return true
+        console.warn("hide: no live bar widget for:", id)
+        return false
+      }
+      // If a standalone instance was open (e.g. its bar icon was restored
+      // while the standalone sheet was visible), close the standalone instance
+      // and clear openPanelIds/openPanelOrder as well.
     }
     delete pendingPayloads[id]
     invokeIfLoaded(id, "close", null)
+    _removeOpenPanelOrder(id)
     if (!openPanelIds[id]) return true
     var next = ({})
     for (var k in openPanelIds) if (k !== id) next[k] = openPanelIds[k]
@@ -1507,9 +1716,9 @@ ShellRoot {
   function isPluginOpen(pluginId) {
     var id = shell.pluginRegistry.resolveEnabledId(pluginId)
     if (shell.isBarWidgetPanelPlugin(id)) {
-      return shell.bar && typeof shell.bar.isBarWidgetOpen === "function"
-        ? shell.bar.isBarWidgetOpen(id)
-        : false
+      if (shell.bar && typeof shell.bar.isBarWidgetOpen === "function"
+          && shell.bar.isBarWidgetOpen(id)) return true
+      if (!shell.hasPanelLoaderKind(id)) return false
     }
     var loader = panelLoaders[id]
     if (loader && loader.item && loader.item.opened !== undefined)
@@ -1517,18 +1726,53 @@ ShellRoot {
     return openPanelIds[id] === true
   }
 
+  // Whether a hybrid panel's hardware prerequisites are met when no bar widget
+  // is mounted to report `panelAvailable`.
+  function isStandalonePanelAvailable(pluginId) {
+    var id = shell.pluginRegistry.resolveEnabledId(pluginId)
+    var loader = panelLoaders[id]
+    if (loader && loader.item && loader.item.panelAvailable === false) return false
+    if (id === "omarchy.power" || pluginId === "omarchy.power") {
+      var bat = shell.firstPartyServiceFor("omarchy.battery")
+      if (bat && bat.batteryPresent === false) return false
+    }
+    return true
+  }
+
   // The bar panels summon would open right now, clones under the built-in id
-  // their callers keep using.
+  // their callers keep using. On compact viewports or when no bar is active,
+  // hybrid bar-widget + panel plugins that are not mounted on the bar remain
+  // openable via the standalone panel loader when their hardware is present.
   function openablePanels() {
     var ids = []
-    if (!shell.bar || typeof shell.bar.summonBarWidget !== "function") return ids
+    var hasBar = !!shell.bar && typeof shell.bar.summonBarWidget === "function"
     for (var id in shell.pluginRegistry.installedPlugins) {
       var target = shell.pluginRegistry.resolveEnabledId(id)
       if (!shell.isBarWidgetPanelPlugin(target) || !shell.pluginRegistry.isEnabled(target)) continue
-      // A replacement bar may not answer, which leaves the widget's place on it.
-      if (typeof shell.bar.canSummonBarWidget === "function"
+      var mounted = hasBar && typeof shell.bar.findPanelWidget === "function"
+        ? shell.bar.findPanelWidget(target)
+        : null
+      if (mounted) {
+        if (mounted.panelAvailable !== false) ids.push(id)
+        continue
+      }
+      if (hasBar) {
+        // A replacement bar may not answer, which leaves the widget's place on it.
+        var barOpenable = typeof shell.bar.canSummonBarWidget === "function"
           ? shell.bar.canSummonBarWidget(target)
-          : shell.pluginRegistry.inBar(target)) ids.push(id)
+          : shell.pluginRegistry.inBar(target)
+        if (barOpenable) {
+          ids.push(id)
+          continue
+        }
+      }
+      if ((!hasBar || shell.isCompact)
+          && typeof shell.hasPanelLoaderKind === "function"
+          && shell.hasPanelLoaderKind(target)
+          && (typeof shell.isStandalonePanelAvailable !== "function"
+              || shell.isStandalonePanelAvailable(target))) {
+        ids.push(id)
+      }
     }
     return ids
   }
@@ -1562,6 +1806,27 @@ ShellRoot {
     panelLoaders = ({})
     pendingPayloads = ({})
     openPanelIds = ({})
+    openPanelOrder = []
+  }
+
+  // Push fresh persisted inline settings from shellConfig into loaded
+  // standalone panels. Assigning imperatively (instead of a one-shot
+  // Qt.binding) survives panels like omarchy.clock that update `root.settings`
+  // locally before calling updateEntryInline().
+  function syncPanelSettings(pluginId) {
+    if (pluginId) {
+      var loader = panelLoaders[pluginId]
+      if (loader && loader.item && "settings" in loader.item) {
+        loader.item.settings = shell.entrySettingsFor(pluginId)
+      }
+      return
+    }
+    for (var id in panelLoaders) {
+      var l = panelLoaders[id]
+      if (l && l.item && "settings" in l.item) {
+        l.item.settings = shell.entrySettingsFor(id)
+      }
+    }
   }
 
   function deliverIfLoaded(pluginId) {
@@ -1569,6 +1834,7 @@ ShellRoot {
     if (!loader || !loader.item) return
     var queue = pendingPayloads[pluginId]
     if (!Array.isArray(queue) || queue.length === 0) return
+    shell.syncPanelSettings(pluginId)
     if (typeof loader.item.open === "function") {
       for (var i = 0; i < queue.length; i++) {
         try { loader.item.open(queue[i]) } catch (e) {
@@ -1637,6 +1903,8 @@ ShellRoot {
           if ("shell" in loader.item) loader.item.shell = shell.pluginShellFor(next.manifest)
           if ("manifest" in loader.item) loader.item.manifest = shell.publicPluginManifest(next.manifest)
           if ("service" in loader.item) loader.item.service = shell.serviceFor(row.pluginId)
+          if ("moduleName" in loader.item) loader.item.moduleName = row.pluginId
+          if ("settings" in loader.item) loader.item.settings = shell.entrySettingsFor(row.pluginId)
         }
         delete wanted[row.pluginId]
       } else {
@@ -1694,6 +1962,8 @@ ShellRoot {
           if ("manifest" in item) item.manifest = shell.publicPluginManifest(panelEntry.manifest)
           if ("barWidgetRegistry" in item) item.barWidgetRegistry = shell.pluginBarWidgetRegistryFor(panelEntry.manifest)
           if ("pluginRegistry" in item) item.pluginRegistry = shell.pluginRegistryFor(panelEntry.manifest)
+          if ("moduleName" in item) item.moduleName = panelEntry.pluginId
+          if ("settings" in item) item.settings = shell.entrySettingsFor(panelEntry.pluginId)
           // Plugins that pair a panel UI with a service entry read shared
           // state off `service`. Hand them the matching singleton if one was
           // loaded.
@@ -2208,6 +2478,10 @@ ShellRoot {
 
     function ping(): string {
       return "ok"
+    }
+
+    function formFactor(): string {
+      return shell.formFactor
     }
 
     // ping answers while the bar and wallpaper are still loading; a restart

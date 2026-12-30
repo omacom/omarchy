@@ -183,6 +183,7 @@
   "fingerprint.swipeAgain": "Swipe again",
   "fingerprint.touch": "Touch the sensor",
   "fingerprint.touchAgain": "Lift and touch again",
+  "fingerprint.tryAgain": "Try again",
   "fingerprint.verifySwipe": "Swipe once more to verify",
   "fingerprint.verifyTouch": "Touch once more to verify",
   "localModels.contextFact": "%1K context",

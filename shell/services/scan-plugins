@@ -46,41 +46,31 @@ sub emit_manifest {
   print "=== EOM ===\n";
 }
 
+sub walk_firstparty {
+  my ($dir, $depth, $found) = @_;
+  return if $depth > 4;
+  opendir my $dh, $dir or return;
+  my @entries = grep { $_ ne '.' && $_ ne '..' } readdir $dh;
+  closedir $dh;
+
+  for my $entry (@entries) {
+    my $path = "$dir/$entry";
+    next if -l $path;
+    if ($depth >= 2 && -f $path && ($entry eq 'manifest.json' || $entry =~ /\.manifest\.json$/)) {
+      push @$found, $path;
+    } elsif ($depth < 4 && -d $path && $entry ne 'common') {
+      walk_firstparty($path, $depth + 1, $found);
+    }
+  }
+}
+
 sub collect_firstparty {
   my ($root) = @_;
   return () unless defined $root && length $root && -d $root;
   $root =~ s{/+$}{};
 
   my @found;
-  opendir my $d1, $root or return ();
-  my @l1 = grep { $_ ne '.' && $_ ne '..' } readdir $d1;
-  closedir $d1;
-
-  for my $e1 (@l1) {
-    my $p1 = "$root/$e1";
-    next if -l $p1 || !-d $p1;
-    opendir my $d2, $p1 or next;
-    my @l2 = grep { $_ ne '.' && $_ ne '..' } readdir $d2;
-    closedir $d2;
-
-    for my $e2 (@l2) {
-      my $p2 = "$p1/$e2";
-      if (-f $p2 && !-l $p2 && ($e2 eq 'manifest.json' || $e2 =~ /\.manifest\.json$/)) {
-        push @found, $p2;
-      } elsif (!-l $p2 && -d $p2) {
-        opendir my $d3, $p2 or next;
-        my @l3 = grep { $_ ne '.' && $_ ne '..' } readdir $d3;
-        closedir $d3;
-        for my $e3 (@l3) {
-          my $p3 = "$p2/$e3";
-          if (-f $p3 && !-l $p3 && ($e3 eq 'manifest.json' || $e3 =~ /\.manifest\.json$/)) {
-            push @found, $p3;
-          }
-        }
-      }
-    }
-  }
-
+  walk_firstparty($root, 1, \@found);
   return sort @found;
 }
 

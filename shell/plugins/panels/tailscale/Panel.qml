@@ -64,10 +64,10 @@ Panel {
   ]
   readonly property string heroPhraseText: activePhrases[phraseIndex % activePhrases.length]
 
-  readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
-  readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
+  readonly property color foreground: root.panelForeground
+  readonly property color urgent: root.panelUrgent
   readonly property color dim: Qt.darker(foreground, 1.55)
-  readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
+  readonly property string fontFamily: root.panelFontFamily
   readonly property bool showConnections: tailscale.installed
   readonly property bool showAccounts: tailscale.connections.length > 0
   readonly property bool showPeers: tailscale.machinesShown && !mullvadPickerOpen && filteredPeers.length > 0
@@ -82,8 +82,8 @@ Panel {
   readonly property color iconColor: tailscale.active ? foreground : dim
   readonly property string toggleHint: tailscale.active ? Commons.I18n.t("tailscale.turnOff") : (tailscale.needsLogin ? Commons.I18n.t("tailscale.authorizeDevice") : Commons.I18n.t("tailscale.turnOn"))
   readonly property color barIconColor: tailscale.active ? barForeground : Qt.darker(barForeground, 1.55)
-  readonly property color hoverFill: bar ? Style.hoverFillFor(bar.foreground, Commons.Color.accent) : "transparent"
-  readonly property color selectedFill: bar ? Style.selectedFillFor(bar.foreground, Commons.Color.accent) : "transparent"
+  readonly property color hoverFill: Style.hoverFillFor(panelForeground, Commons.Color.accent)
+  readonly property color selectedFill: Style.selectedFillFor(panelForeground, Commons.Color.accent)
 
   // Large tailnets: the machine list renders through a virtualized
   // ListView over this filtered view instead of one eager row per peer.
@@ -286,11 +286,11 @@ Panel {
       var existing = String(recentMullvadRegions[i] || "")
       if (existing !== "" && existing !== name && next.indexOf(existing) === -1) next.push(existing)
     }
-    if (!root.bar || !root.bar.shell || typeof root.bar.shell.updateEntryInline !== "function") return
+    if (!root.effectiveShell || typeof root.effectiveShell.updateEntryInline !== "function") return
     var entry = { id: root.moduleName }
     for (var key in settings) if (key !== "id") entry[key] = settings[key]
     entry.recentMullvadRegions = next
-    root.bar.shell.updateEntryInline(root.moduleName, entry)
+    root.effectiveShell.updateEntryInline(root.moduleName, entry)
   }
 
   function chooseExitNode(peer) {
@@ -642,6 +642,7 @@ Panel {
 
   BarIconButton {
     id: button
+    visible: root.hasBar
     anchors.fill: parent
     bar: root.bar
     iconComponent: Component {
@@ -666,7 +667,7 @@ Panel {
 
   KeyboardPanel {
     id: panel
-    anchorItem: button
+    anchorItem: root.hasBar ? button : null
     owner: root
     bar: root.bar
     open: root.opened
@@ -1191,7 +1192,7 @@ Panel {
       Popup {
         id: sharedCopyPopup
         parent: peerList
-        width: Style.space(280)
+        width: Math.min(Style.space(280), peerList.width)
         padding: 0
         // Modal so clicking outside closes the menu without passing
         // through to a peer row underneath and reopening it.
