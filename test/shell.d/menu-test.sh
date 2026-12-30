@@ -877,6 +877,9 @@ assertEqual(value('(50%) + 50%'), 1, 'a parenthesised percent is still a percent
 assertEqual(value('2000-50'), 1950, 'a year-like number still subtracts')
 assertEqual(value('2026-05-03'), null, 'an ISO date is not a subtraction')
 assertEqual(value('8'), null, 'a bare number is a search')
+assertEqual(answers.answer('123456789 * 98765').copy, '12193209765585', 'a whole number keeps every digit')
+assertEqual(answers.answer('123456789 * 987654321').detail, '123456789 × 987654321 ≈', 'a number too big to be exact says so')
+assertEqual(value('0.1 + 0.2'), 0.3, 'answers drop floating-point noise')
 assertEqual(answers.pending('8 + 3 *') && answers.pending('8 + 3 *').hint, 'number', 'a calculation still being typed is pending')
 assertEqual(answers.pending('firefox'), null, 'a word being typed is not pending')
 

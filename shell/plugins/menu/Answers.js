@@ -11,6 +11,7 @@
 
 function round(value, digits) {
   if (!isFinite(value)) return value
+  if (Number.isSafeInteger(value)) return value === 0 ? 0 : value // exact as it is
   var rounded = Number(value.toPrecision(digits))
   return rounded === 0 ? 0 : rounded // no -0
 }
@@ -273,7 +274,7 @@ function math(text) {
                 (prev.t === "op" && (prev.v === "-" || prev.v === "+") && !t.gap && (k === 1 || (tokens[k - 2].t === "op" && tokens[k - 2].v !== "%" && tokens[k - 2].v !== "!") || tokens[k - 2].t === "("))
     shown += (tight ? "" : " ") + sym
   }
-  return { kind: "number", value: value, copy: String(value), detail: shown + " =" }
+  return { kind: "number", value: value, copy: String(value), detail: shown + (Math.abs(value) > Number.MAX_SAFE_INTEGER ? " ≈" : " =") }
 }
 
 // ------------------------------------------------------------------

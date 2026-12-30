@@ -1746,10 +1746,11 @@ Item {
         + (swatch.visible ? swatch.width + answerRow.spacing : 0)
         + Math.max(answerValue.implicitWidth, answerDetailText.implicitWidth)
         + answerRow.spacing + copyHint.implicitWidth
-      width: Math.min(Math.max(card.width, Math.ceil(neededWidth)), panel.width - Style.gapsOut * 2)
+      width: Math.min(Math.max(card.width, Math.ceil(neededWidth)), panel.roomAcross)
       height: answerRow.implicitHeight + contentTopInset + contentBottomInset
-      // Centered on the menu, but kept on screen when the menu sits against the bar.
-      x: Math.round(Util.clamp(card.x + (card.width - width) / 2, Style.gapsOut, panel.width - width - Style.gapsOut))
+      // Centered on the menu, but kept on screen and off a vertical bar the menu sits against.
+      readonly property int roomLeft: Style.gapsOut + (panel.button && panel.bar.position === "left" ? panel.barThickness : 0)
+      x: Math.round(Util.clamp(card.x + (card.width - width) / 2, roomLeft, roomLeft + panel.roomAcross - width))
       // Never past the bottom edge either; a menu tall enough to leave no room
       // above or below is rare, and overlapping its last rows beats going off screen.
       y: fitsAbove ? card.y - height - gap : Math.min(card.y + card.height + gap, panel.height - height - Style.gapsOut)
