@@ -16,25 +16,15 @@ Item {
   property var hud: null
   readonly property Item stopHitArea: stopHitArea
 
-  readonly property bool opened: hud ? hud.opened : false
   readonly property real presence: hud ? hud.presence : 0
-  readonly property bool hasCaption: hud ? hud.hasCaption : false
-  readonly property bool captionIsReply: hud ? hud.captionIsReply : false
-  readonly property int bgTasks: hud ? hud.bgTasks : 0
-  readonly property string label: hud ? hud.label : ""
-  readonly property string taskTag: hud ? hud.taskTag : ""
-  readonly property string caption: hud ? hud.caption : ""
   readonly property color phaseColor: hud ? hud.phaseColor : Commons.Color.accent
   readonly property color ink: hud ? hud.ink : Commons.Color.popups.text
   readonly property color mist: hud ? hud.mist : Commons.Color.background
 
   readonly property int ribbonWidth: Style.space(220)
   readonly property int ribbonHeight: Style.space(62)
-  readonly property int wordsWidth: Style.space(300)
   readonly property int stopSize: Style.space(20)
-  readonly property real tracking: Style.spaceReal(1.2)
   readonly property real stageScale: 0.96 + 0.04 * effect.presence
-  readonly property real captionLift: effect.hasCaption ? (captionText.contentHeight + Style.space(6)) : 0
 
   Connections {
     target: effect.hud
@@ -49,8 +39,8 @@ Item {
     anchors.bottom: parent.bottom
     anchors.rightMargin: Style.space(18)
     anchors.bottomMargin: Style.space(14)
-    width: Math.min(parent.width - Style.space(36), Style.space(340))
-    height: Style.space(210)
+    width: effect.ribbonWidth
+    height: effect.ribbonHeight + effect.stopSize
     // Subtle grow-and-fade from the ribbons center, driven by the HUD's presence.
     opacity: effect.presence
     transform: Scale {
@@ -69,40 +59,13 @@ Item {
       height: glow.height * 1.9
     }
 
-    Mist {
-      tint: effect.mist
-      peak: 0.58
-      anchors.centerIn: kicker
-      width: kicker.width + Style.space(80)
-      height: kicker.height + Style.space(40)
-    }
-
-    Mist {
-      tint: effect.mist
-      peak: 0.78
-      anchors.centerIn: captionText
-      width: captionText.contentWidth + Style.space(110)
-      height: captionText.contentHeight + Style.space(76)
-      opacity: captionText.opacity
-    }
-
     // ── Ribbons ────────────────────────────────────────────────────────────
     Canvas {
       id: glow
       anchors.right: parent.right
       anchors.bottom: parent.bottom
-      anchors.bottomMargin: Math.round(effect.captionLift)
-      width: Math.min(effect.ribbonWidth, stage.width)
+      width: effect.ribbonWidth
       height: effect.ribbonHeight
-
-      Behavior on anchors.bottomMargin {
-        enabled: effect.opened
-        NumberAnimation {
-          duration: Style.duration(200)
-          easing.type: Easing.Bezier
-          easing.bezierCurve: Style.easeOut
-        }
-      }
 
       readonly property real stride: Math.max(2, Style.space(3))
       readonly property real hair: Math.max(0.8, Style.spaceReal(0.9))
@@ -222,119 +185,41 @@ Item {
       }
     }
 
-    // ── Phase, background tasks, stop ──────────────────────────────────────
-    Row {
-      id: kicker
+    // ── Stop, once pointed at ──────────────────────────────────────────────
+    Item {
+      id: stopHitArea
+      opacity: stopMouse.containsMouse ? 1 : 0
       anchors.right: glow.right
       anchors.rightMargin: Style.space(6)
       anchors.bottom: glow.top
       anchors.bottomMargin: -Style.space(4)
-      spacing: Style.space(8)
+      width: effect.stopSize
+      height: effect.stopSize
+
+      Rectangle {
+        anchors.fill: parent
+        radius: width / 2
+        color: Util.alpha(effect.ink, 0.14)
+      }
 
       Text {
-        id: phaseLabel
         textFormat: Text.PlainText
-        anchors.verticalCenter: parent.verticalCenter
-        text: effect.label
+        anchors.centerIn: parent
+        text: "×"
         font.family: Style.font.family
-        font.pixelSize: Style.font.caption
-        font.bold: true
-        font.capitalization: Font.AllUppercase
-        font.letterSpacing: effect.tracking
+        font.pixelSize: Style.font.body
         color: effect.ink
         style: Text.Outline
-        styleColor: Util.alpha(effect.mist, 0.5)
+        styleColor: Util.alpha(effect.mist, 0.4)
       }
 
-      Text {
-        id: taskText
-        textFormat: Text.PlainText
-        property string shown: ""
-        readonly property string wanted: effect.taskTag
-        onWantedChanged: if (wanted !== "") shown = wanted
-        Component.onCompleted: shown = wanted
-        anchors.verticalCenter: parent.verticalCenter
-        text: shown
-        width: Math.min(implicitWidth, effect.wordsWidth)
-        elide: Text.ElideRight
-        font.family: Style.font.family
-        font.pixelSize: Style.font.caption
-        color: effect.hud ? effect.hud.blend(effect.phaseColor, effect.ink, 0.4) : effect.phaseColor
-        style: Text.Outline
-        styleColor: Util.alpha(effect.mist, 0.5)
-        opacity: effect.bgTasks > 0 ? 1 : 0
-        visible: opacity > 0
-
-        Behavior on opacity {
-          NumberAnimation {
-            duration: effect.bgTasks > 0 ? Style.duration(180) : Style.duration(90)
-            easing.type: Easing.OutCubic
-          }
-        }
-      }
-
-      Item {
-        id: stopHitArea
-        anchors.verticalCenter: parent.verticalCenter
-        width: effect.stopSize
-        height: effect.stopSize
-
-        Rectangle {
-          anchors.fill: parent
-          radius: width / 2
-          color: Util.alpha(effect.ink, 0.14)
-          opacity: stopMouse.containsMouse ? 1 : 0
-        }
-
-        Text {
-          textFormat: Text.PlainText
-          anchors.centerIn: parent
-          text: "×"
-          font.family: Style.font.family
-          font.pixelSize: Style.font.body
-          color: stopMouse.containsMouse ? effect.ink : Util.alpha(effect.ink, 0.6)
-          style: Text.Outline
-          styleColor: Util.alpha(effect.mist, 0.4)
-        }
-
-        MouseArea {
-          id: stopMouse
-          anchors.fill: parent
-          scale: 1 / effect.stageScale
-          hoverEnabled: true
-          cursorShape: Qt.PointingHandCursor
-          onClicked: Quickshell.execDetached(["omarchy-voice", "stop"])
-        }
-      }
-    }
-
-    // ── Words ──────────────────────────────────────────────────────────────
-    Text {
-      id: captionText
-      textFormat: Text.PlainText
-      anchors.right: parent.right
-      anchors.rightMargin: Style.space(6)
-      anchors.bottom: parent.bottom
-      anchors.bottomMargin: Style.space(4)
-      width: Math.min(effect.wordsWidth, stage.width - Style.space(12))
-      horizontalAlignment: Text.AlignRight
-      wrapMode: Text.Wrap
-      maximumLineCount: 6
-      elide: Text.ElideRight
-      text: effect.caption
-      font.family: Style.font.family
-      font.pixelSize: Style.font.body
-      lineHeight: 1.25
-      color: effect.captionIsReply ? effect.ink : Util.alpha(effect.ink, 0.82)
-      style: Text.Outline
-      styleColor: Util.alpha(effect.mist, 0.55)
-      opacity: effect.hasCaption ? 1 : 0
-
-      Behavior on opacity {
-        NumberAnimation {
-          duration: effect.hasCaption ? Style.duration(200) : Style.duration(90)
-          easing.type: Easing.OutCubic
-        }
+      MouseArea {
+        id: stopMouse
+        anchors.fill: parent
+        scale: 1 / effect.stageScale
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: Quickshell.execDetached(["omarchy-voice", "stop"])
       }
     }
   }
