@@ -20,6 +20,7 @@ printf 'HOOKS=(base udev omarchy-restore)\n' >"$root/etc/mkinitcpio.conf.d/00-om
 
 cat >"$bin_dir/fake-backend" <<'SH'
 #!/bin/bash
+[[ ${FAKE_BACKEND_FAIL:-0} == "1" ]] && exit 1
 printf '%s\n' "${FAKE_BACKEND:-limine}"
 SH
 cat >"$bin_dir/fake-rebuild" <<'SH'
@@ -46,6 +47,14 @@ rebuild_count() {
 }
 
 state="$root/var/lib/omarchy/initcpio.sha256"
+
+for mode in --record --pacman-hook; do
+  if FAKE_BACKEND_FAIL=1 run_sync "$mode"; then
+    fail "$mode must report a failed boot backend probe"
+  fi
+done
+[[ ! -f $state && ! -f $log ]] || fail "a failed probe must leave the initramfs and hash alone"
+pass "boot detection errors stop both initramfs operations"
 
 # 1. Unmanaged backend (e.g. ISO chroot / Apple Silicon) skips without writing state.
 FAKE_BACKEND=none run_sync --pacman-hook
@@ -112,6 +121,8 @@ if FAKE_REBUILD_STATUS=1 run_sync --pacman-hook >"$test_tmp/failure.log" 2>&1; t
   fail "failed rebuild must exit non-zero"
 fi
 grep -qx 'omarchy-boot-rebuild: pacman install hook failed' "$test_tmp/failure.log" || fail "the update log must report the failed rebuild"
+grep -qx 'omarchy-boot-sync-initcpio: pacman hook failed' "$test_tmp/failure.log" ||
+  fail "the update must see a failed settings rebuild"
 OMARCHY_SYSTEM_STATE_DIR="$test_tmp/system" XDG_STATE_HOME="$test_tmp/state" OMARCHY_UPDATE_LOG_PATH="$test_tmp/failure.log" "$ROOT/bin/omarchy-update-analyze-logs" >/dev/null
 [[ -f $test_tmp/system/initramfs-warning ]] || fail "failed sync must block reboot"
 [[ $(<"$state") == "$after_record_hash" ]] || fail "failed rebuild must not advance stored hash"

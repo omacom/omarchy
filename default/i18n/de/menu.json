@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Diktat",
-    "title": "Standard-Diktat"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Standard-Terminal"
@@ -1021,9 +1011,6 @@
   "trigger.toggle.crash-capture-on": {
     "label": "Absturzerfassung an"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1434,7 +1421,7 @@
     "label": "gcr-Agent ausschalten"
   },
   "appearance.voice-effect": {
-    "label": "Omi-Effekt"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonische Bänder"
@@ -1458,9 +1445,6 @@
   "setup.security.tpm": {
     "label": "Festplattensperre",
     "description": "Festplatte nur auf diesem Computer über dessen TPM-Sicherheitschip entsperren"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omi-Gehirn"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-Tuning",
@@ -1722,9 +1706,6 @@
   "appearance.sounds.startup.off": {
     "label": "Aus"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
@@ -1755,5 +1736,42 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Kugel"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blöcke"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Balken"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Design"
+  },
+  "setup.dictation": {
+    "label": "Diktieren"
+  },
+  "setup.dictation.words": {
+    "label": "Wörter"
+  },
+  "setup.dictation.engine": {
+    "label": "Engine",
+    "title": "Diktier-Engine"
+  },
+  "setup.dictation.live": {
+    "label": "Live"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }

@@ -43,14 +43,13 @@ from .brain import (
   SpokenProseChunker,
   active_local_models,
   agent_ready,
+  default_agent,
   discover_router_model,
   has_dictate_intent,
   resolve_brain,
-  resolve_preference,
   try_local_reflex,
   voice_model_status,
 )
-from .brain_settings import BrainPreference, api_key
 from .client import (
   ModelHold,
   VoiceAPIClient,
@@ -99,14 +98,13 @@ VOICE_ALIASES = {
 }
 DEFAULT_VOICE = "woman"
 DEFAULT_SPEED = 1.08
-DEFAULT_EFFECT = "halo"
-BUILTIN_EFFECTS = ("halo", "ribbons")
+DEFAULT_EFFECT = "auto"  # the theme's, or else the halo
+BUILTIN_EFFECTS = ("auto", "halo", "ribbons", "bars", "blocks", "orb")
 _PLUGIN_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
 MAX_UTTERANCE_SECS = 15.0
 IDLE_TIMEOUT_SECS = 45
 MAX_HISTORY_TURNS = 8
-AGENT_FILLER_DELAY_SECS = 0.25
-LOCAL_FILLER_DELAY_SECS = 1.15
+FILLER_DELAY_SECS = 2.0  # a quick answer comes sooner, and would have to wait for the filler to be said
 
 _VOICE_SWITCH_RE = re.compile(
   r"^(?:(?:hey|hi|ok|okay|omi|omarchy|please|can you|could you)[\s,]+)*"
@@ -372,11 +370,11 @@ def voice_language() -> str:
 
 
 def _needs_no_server(language: str, voice: str = "") -> bool:
-  """English is heard and spoken by what comes with Omarchy, unless one of the voice server's own voices is wanted."""
+  """What comes with Omarchy hears this language, and speaks it in this voice."""
   voice = voice or load_voice_preference()
   plugin = find_voice_plugin(voice)
   speaks = voice_plugin_speaks(plugin, language) if plugin is not None else speech.speaks(voice, language)
-  return language.split("-")[0] == "en" and speaks and hearing.available()
+  return speaks and hearing.hears(language)
 
 
 def _session_voice(voice: str = "") -> tuple[str, VoiceEndpoint | None]:
@@ -384,11 +382,15 @@ def _session_voice(voice: str = "") -> tuple[str, VoiceEndpoint | None]:
   language = configured or desktop_language(voice_config_path().parent)
   if _needs_no_server(language, voice):
     return language, hearing.ENDPOINT
-  if configured or language.split("-")[0] == "en":
+  if language.split("-")[0] == "en":
     return language, discover_voice_model(language)
-  preferred_local = discover_voice_model(language, allow_remote=False)
-  if preferred_local is not None:
-    return language, preferred_local
+  # Without a voice for the language, Omi hears it all the same and answers in text.
+  heard = hearing.ENDPOINT if hearing.hears(language) else None
+  found = discover_voice_model(language, allow_remote=bool(configured)) or heard
+  if configured or found is not None:
+    return language, found
+  if _needs_no_server("en", voice):
+    return "en", hearing.ENDPOINT
   # A desktop locale change must not move microphone processing off this machine.
   english_local = discover_voice_model("en", allow_remote=False)
   if english_local is not None:
@@ -410,12 +412,15 @@ def offer_voice_install(language: str = "", *, check_best: bool = False) -> None
     if _needs_no_server(language):
       return
     installed = list(installed_voice_languages())
-    if not installed or (not check_best and any(language_matches(codes, language) for codes in installed)):
+    if not check_best and any(language_matches(codes, language) for codes in installed):
+      return
+    # Before anything is downloaded, only starting Omi with what comes with Omarchy leads to an offer.
+    if not installed and (check_best or _session_voice()[1] is not hearing.ENDPOINT):
       return
     if language in _load_voice_config().get("voice_offers", {}):
       return
     recommendation = recommended_voice(language)
-    if recommendation is None:
+    if recommendation is None or (hearing.hears(language) and not recommendation[1]):
       return
 
     with _voice_preferences() as data:
@@ -566,14 +571,6 @@ def clean_up_voices() -> None:
       data["voice_cleanup"] = remaining
     else:
       data.pop("voice_cleanup", None)
-
-
-def load_brain_preference() -> BrainPreference:
-  return BrainPreference.load(_load_voice_config().get("brain"))
-
-
-def save_brain_preference(preference: BrainPreference) -> None:
-  _save_voice_pref("brain", str(preference))
 
 
 def load_voice_preference() -> str:
@@ -915,7 +912,6 @@ class ShellOverlayBridge:
       "brain": "",
       "aec": False,
       "bg_tasks": 0,
-      "task_step": "",
       "pid": os.getpid(),
       "updated_at": time.time(),
     }
@@ -1046,7 +1042,7 @@ class VoiceEngine:
 
   def _task_news(self, kind: str, text: str) -> None:
     """What comes of the task Omi has going on the computer."""
-    self.overlay.update(bg_tasks=self._bg_task_count(), task_step=text if kind == "step" else "")
+    self.overlay.update(bg_tasks=self._bg_task_count())
     if kind == "approve":
       text = voice_phrase(self.language, "voice.taskApprove")
     if kind in ("approve", "end"):
@@ -1243,8 +1239,7 @@ class VoiceEngine:
                          filler_delay=None, record_history=isinstance(reply_text, str) and bool(user_text), language=language)
     except Exception as exc:
       if self._is_current_turn(turn_id, turn_cancel):
-        self.overlay.update(active=True, phase="error", assistant_text=voice_phrase(language, "voice.error", str(exc)),
-                            right_to_left=locale_settings(language).get("direction") == "rtl")
+        notify("Omi", voice_phrase(language, "voice.error", str(exc)))
     finally:
       if isinstance(reply_text, Confirmation):
         reply_text.done.set()
@@ -1294,6 +1289,12 @@ class VoiceEngine:
     finally:
       finished.set()
 
+  def _stt_pcm(self, pcm: bytes) -> bytes:
+    # What comes with Omarchy hears quiet speech as it is.
+    if self.mic_preamp_gain <= 1.0 or getattr(self.client, "endpoint", None) is hearing.ENDPOINT:
+      return pcm
+    return normalize_utterance_pcm(pcm)
+
   def _start_turn(self, pcm_bytes: bytes, prepared: VoiceTurnPreview | None = None) -> None:
     target = self._run_turn if prepared is None else partial(self._run_turn, prepared=prepared)
     self._spawn_turn(target, (pcm_bytes,), wait_timeout=0.8)
@@ -1313,7 +1314,7 @@ class VoiceEngine:
     def prepare_pcm() -> bytes | None:
       if self._stop_event.is_set() or is_session_locked() or find_voice_plugin(voice) is not None:
         return None
-      return normalize_utterance_pcm(pcm) if self.mic_preamp_gain > 1.0 else pcm
+      return self._stt_pcm(pcm)
 
     def accept_text(text: str) -> bool:
       if _is_session_stop_phrase(text) or _wants_new_conversation("en", text) or _VOICE_SWITCH_RE.match(text):
@@ -1354,7 +1355,7 @@ class VoiceEngine:
         return
       self.overlay.update(active=True, phase="thinking", assistant_text="")
       raw_utt_rms = round(pcm_rms(pcm_bytes), 4)
-      stt_pcm = normalize_utterance_pcm(pcm_bytes) if self.mic_preamp_gain > 1.0 else pcm_bytes
+      stt_pcm = self._stt_pcm(pcm_bytes)
       t_stt = time.monotonic()
       preview = prepared or self._preview_worker
       while True:
@@ -1516,7 +1517,7 @@ class VoiceEngine:
             if text:
               on_filler(text)
             return bg_runner(lambda: not self._is_current_turn(turn_id, turn_cancel))
-          fg_delay = None if text else (LOCAL_FILLER_DELAY_SECS if self.enable_filler else None)
+          fg_delay = None if text else (FILLER_DELAY_SECS if self.enable_filler else None)
           self._speak_stream(user_text, _fg_stream, turn_id, turn_cancel, filler_delay=fg_delay, language=language)
           if self._is_current_turn(turn_id, turn_cancel):
             with self._turn_lock:
@@ -1539,17 +1540,14 @@ class VoiceEngine:
         elif getattr(brain, "name", "").startswith("router:"):
           # RoutedVoiceBrain supplies its own tailored filler via on_filler when escalating.
           filler_delay = None
-        elif getattr(brain, "name", "").startswith("agent:"):
-          filler_delay = AGENT_FILLER_DELAY_SECS
         else:
-          filler_delay = LOCAL_FILLER_DELAY_SECS
+          filler_delay = FILLER_DELAY_SECS
 
       self._speak_brain_turn(brain, user_text, history, turn_id, turn_cancel,
                              filler_delay=filler_delay, prepared=prepared, language=language)
     except Exception as exc:
       if self._is_current_turn(turn_id, turn_cancel):
-        self.overlay.update(active=True, phase="error", assistant_text=voice_phrase(language, "voice.error", str(exc)),
-                            right_to_left=locale_settings(language).get("direction") == "rtl")
+        notify("Omi", voice_phrase(language, "voice.error", str(exc)))
     finally:
       if prepared is not None:
         prepared.cancel()
@@ -1636,9 +1634,7 @@ class VoiceEngine:
       utterance.extend(frame)
       if silent * FRAME_MS >= self.min_silence_secs * 1000 and not rejected():
         self._confirmation_frames = None
-        pcm = bytes(utterance)
-        if self.mic_preamp_gain > 1.0:
-          pcm = normalize_utterance_pcm(pcm)
+        pcm = self._stt_pcm(bytes(utterance))
         if isinstance(self.client, VoiceAPIClient):
           return self.client.transcribe_with_language(pcm, SAMPLE_RATE, language)[0]
         return self.client.transcribe(pcm, sample_rate=SAMPLE_RATE)
@@ -2154,16 +2150,18 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
     if speech.speaks(chosen_voice, language):
       speech.warm(chosen_voice)
     with ModelHold(endpoint):
-      client = hearing.hearing() if endpoint is hearing.ENDPOINT else VoiceAPIClient(endpoint)
+      if endpoint is hearing.ENDPOINT:
+        client = hearing.hearing()
+        client.language = language.split("-")[0]
+      else:
+        client = VoiceAPIClient(endpoint)
       brain = None
       try:
         client.connect()
         if is_session_locked():
           return 0
-        brain = resolve_brain(
-          allow_desktop_actions=allow_desktop_actions,
-          preference=load_brain_preference(),
-        )
+        brain = resolve_brain(allow_desktop_actions=allow_desktop_actions)
+        brain.open()
         overlay = ShellOverlayBridge(rdir, language=requested_language if english_fallback else language)
         headphones = is_headphone_output()
         aec = PipeWireAEC(enabled=True, state_dir=rdir)
@@ -2218,7 +2216,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
             engine.request_stop()
             return 0
 
-          heard_by = str(brain.preference)
+          heard_by = brain.agent
           # Speech from another machine would hear what was on the screen too.
           engine.take_up(conversation.kept(rdir, heard_by, screen=brain.answers_here and allow_desktop_actions))
           try:
@@ -2227,6 +2225,8 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
             capture.stop()
             conversation.keep(rdir, heard_by, {"history": []} if brain.switched else engine.said())
       finally:
+        if brain is not None:
+          brain.close()
         client.close()
   finally:
     release_session_lock(rdir, lock_fp)
@@ -2252,9 +2252,9 @@ def run_say(text: str, voice: str = "", language: str = "") -> int:
     return 0
 
   session_locale, selected = _session_voice(chosen_voice)
-  if session_locale != language:
+  if session_locale != language or selected is hearing.ENDPOINT:  # which only hears
     # An automatic language mismatch must not redirect local speech to a paired machine.
-    selected = discover_voice_model(language, allow_remote=explicit_language)
+    selected = discover_voice_model(language, allow_remote=explicit_language or session_locale == language)
   if selected is None:
     offer_voice_install(language)
   endpoint = ensure_voice_model_running(language, selected)
@@ -2278,14 +2278,11 @@ def collect_doctor_report(voice: str = "") -> dict:
   language, voice_model = _session_voice(normalize_voice_name(voice) if voice else "")
   status = voice_model_status()
   local_text = next(active_local_models(status), None)
-  preference = load_brain_preference()
-  brain = resolve_preference(preference)
+  agent = default_agent()
   capture_ok = shutil.which("pw-record") is not None
   play_ok = shutil.which("pw-play") is not None
   speech_ready = bool(capture_ok and play_ok and voice_model is not None)
-  brain_ready = bool(
-    discover_router_model() or (api_key(brain.provider) if brain.route == "api" else agent_ready(brain.provider))
-  )
+  brain_ready = bool(discover_router_model() or agent_ready(agent))
 
   # An installed model can still have to wait for memory or a reboot before it starts.
   fit_reason = ""
@@ -2316,9 +2313,8 @@ def collect_doctor_report(voice: str = "") -> dict:
       "webrtc_aec": has_webrtc_aec(),
     },
     "brain": {
-      "preferred": str(preference),
       "local_model_active": local_text[1] if local_text else None,
-      "default_agent": brain.provider if preference.route == "default" and brain.provider else None,
+      "default_agent": agent,
     },
     "speech_ready": speech_ready,
     "brain_ready": brain_ready,

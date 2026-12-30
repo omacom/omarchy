@@ -93,7 +93,6 @@ def main() -> int:
     parser.error("run it through test/headless, so nothing opens on the desktop in use")
   sys.path.insert(0, f"{a.tree}/default/voice")
   from omarchy_voice import brain as brains
-  from omarchy_voice.brain_settings import BrainPreference
   from omarchy_voice.client import VoiceAPIClient, discover_voice_model
   from omarchy_voice.engine import FRAME_SAMPLES, SAMPLE_RATE, ShellOverlayBridge, VoiceEngine
   brains.PreferredVoiceBrain.is_task = lambda *_: True  # the local model hears every wish, also without "Use my computer to"
@@ -114,7 +113,7 @@ def main() -> int:
   def ask(words, start="", then=""):
     """What came of saying this to a new session, in seconds after the last word."""
     seen, news = {}, []
-    brain = brains.resolve_brain(preference=BrainPreference("agent", "local"))
+    brain = brains.resolve_brain(agent="local")
     player, client = Silent(), VoiceAPIClient(heard_by)  # which the engine closes
     client.connect()
     with tempfile.TemporaryDirectory(dir=os.environ.get("XDG_RUNTIME_DIR")) as state:

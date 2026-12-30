@@ -3,6 +3,11 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+if (( EUID == 0 )); then
+  skip "running as root, where boot wrappers ignore test fixtures; skipping"
+  exit 0
+fi
+source "$SHELL_TEST_DIR/boot-core.sh"
 
 # omarchy-boot-sync's sync publishes one boot image per installed kernel and a
 # profile per snapshot, from the boot store to the ESP. Run whole here, against
@@ -43,9 +48,12 @@ add_image() {
 
 # A kernel installed in a root.
 install_kernel() {
-  mkdir -p "$1/usr/lib/modules/$3"
+  mkdir -p "$1/usr/lib/modules/$3/kernel/fs/btrfs"
+  printf 'mod' >"$1/usr/lib/modules/$3/kernel/fs/btrfs/btrfs.ko.zst"
   echo "$2" >"$1/usr/lib/modules/$3/pkgbase"
-  touch "$1/usr/lib/modules/$3/.owned"
+  printf 'kernel/fs/btrfs/btrfs.ko.zst:\n' >"$1/usr/lib/modules/$3/modules.dep"
+  printf 'bin' >"$1/usr/lib/modules/$3/modules.dep.bin"
+  touch "$1/usr/lib/modules/$3/modules.builtin" "$1/usr/lib/modules/$3/.owned"
 }
 
 # A snapshot of a root, pinned to an image.
@@ -384,16 +392,63 @@ grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/systemd/systemd-bootx64.efi" |
 grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI" || fail "signed fallback loader updated"
 pass "opt-in omarchy-boot-sync publishes Type 1 signed kernel, hardening switches, and signed loader"
 
-# Kernel upgrade keeps previous signed kernel bootable.
+# Kernel upgrade keeps previous signed kernel bootable while its modules remain
+# (live or stashed under .omarchy-previous), across same-version rebuilds.
 add_image live2 linux-omarchy 7.3
 mark_signed live2
 ln -sfn ../images/live2 "$test_tmp/store/current/linux-omarchy"
 install_kernel "$test_tmp/top/@" linux-omarchy 7.3
-rm -rf "$test_tmp/top/@/usr/lib/modules/7.2"
+rm "$test_tmp/top/@/usr/lib/modules/7.2/.owned"
 run_sb_sync sync >/dev/null
 [[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live2.conf ]] || fail "new kernel Type 1 entry written"
 [[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live-previous.conf ]] || fail "previous kernel Type 1 entry kept"
 [[ -f $test_tmp/esp/omarchy-$ns/live/vmlinuz ]] || fail "previous signed kernel kept on ESP"
+mkdir -p "$test_tmp/top/@/usr/lib/modules/7.2/build"
+printf 'hdr\n' >"$test_tmp/top/@/usr/lib/modules/7.2/build/Makefile"
+# Exercise the actual linux-modules-cleanup and systemd-remount-fs drop-in
+# commands against the isolated module tree (including a headers-owned build/).
+dropin_bin=$test_tmp/dropin-bin
+mkdir -p "$dropin_bin"
+cat >"$dropin_bin/pacman" <<SH
+#!/bin/bash
+p=\${@: -1}
+[[ \$p == "$test_tmp/top/@/usr/lib/modules/7.2" || \$p == "$test_tmp/top/@/usr/lib/modules/7.2/build" || \$p == "$test_tmp/top/@/usr/lib/modules/7.3"* ]]
+SH
+chmod +x "$dropin_bin/pacman"
+cleanup_cmd=$(sed -n "s|^ExecStart=/bin/bash -ec '\(.*\)'$|\1|p" "$ROOT/etc/systemd/system/linux-modules-cleanup.service.d/10-keep-previous-kernel.conf")
+cleanup_cmd=${cleanup_cmd//\$\$/\$}
+cleanup_cmd=${cleanup_cmd//%v/7.3}
+cleanup_cmd=${cleanup_cmd//\/usr\/lib\/modules/$test_tmp\/top\/@\/usr\/lib\/modules}
+cleanup_cmd=${cleanup_cmd//\/var\/lib\/omarchy\/boot/$test_tmp\/store}
+PATH="$dropin_bin:$PATH" bash -ec "$cleanup_cmd" || fail "linux-modules-cleanup drop-in failed"
+[[ -f $test_tmp/top/@/usr/lib/modules/.omarchy-previous/7.2/kernel/fs/btrfs/btrfs.ko.zst ]] ||
+  fail "cleanup drop-in stashed unowned previous kernel modules"
+[[ -f $test_tmp/top/@/usr/lib/modules/7.2/build/Makefile && ! -e $test_tmp/top/@/usr/lib/modules/7.2/modules.builtin ]] ||
+  fail "cleanup drop-in kept headers-owned build/ while stashing unowned kernel modules"
+# Resume cleanup after the kernel directory was removed but pkgbase survived.
+prev_modules=$test_tmp/top/@/usr/lib/modules
+cp "$prev_modules/.omarchy-previous/7.2/pkgbase" "$prev_modules/7.2/"
+PATH="$dropin_bin:$PATH" bash -ec "$cleanup_cmd" || fail "resume cleanup of shared directory"
+[[ ! -e $prev_modules/7.2/pkgbase && -f $prev_modules/7.2/build/Makefile ]] || fail "remove downgrade conflicts and preserve headers"
+add_image live2b linux-omarchy 7.3
+mark_signed live2b
+ln -sfn ../images/live2b "$test_tmp/store/current/linux-omarchy"
+run_sb_sync sync >/dev/null
+[[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live-previous.conf ]] || fail "stashed previous kernel kept across same-version rebuild"
+# Simulate booting Omarchy (previous) 7.2 into the headers-only directory:
+# systemd-remount-fs drop-in must restore the modules while preserving build/.
+remount_cmd=$(sed -n "s|^ExecStartPost=/bin/bash -ec '\(.*\)'$|\1|p" "$ROOT/etc/systemd/system/systemd-remount-fs.service.d/10-omarchy-previous-modules.conf")
+remount_cmd=${remount_cmd//\$\$/\$}
+remount_cmd=${remount_cmd//%v/7.2}
+remount_cmd=${remount_cmd//\/usr\/lib\/modules/$test_tmp\/top\/@\/usr\/lib\/modules}
+bash -ec "$remount_cmd" || fail "systemd-remount-fs drop-in failed"
+[[ -f $test_tmp/top/@/usr/lib/modules/7.2/kernel/fs/btrfs/btrfs.ko.zst && -f $test_tmp/top/@/usr/lib/modules/7.2/modules.builtin && -f $test_tmp/top/@/usr/lib/modules/7.2/build/Makefile && ! -e $test_tmp/top/@/usr/lib/modules/.omarchy-previous/7.2 ]] ||
+  fail "remount drop-in restored stashed modules into headers-only dir and cleaned up stash"
+rm -rf "$test_tmp/top/@/usr/lib/modules/7.2" "$test_tmp/top/@/usr/lib/modules/.omarchy-previous"
+run_sb_sync sync >/dev/null
+[[ ! -e $test_tmp/esp/loader/entries/omarchy-$ns-live-previous.conf ]] || fail "previous entry removed when modules are gone"
+[[ ! -L $test_tmp/store/previous/linux-omarchy ]] || fail "previous store link released when modules are gone"
+[[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live2b.conf ]] || fail "live kernel kept when previous modules removed"
 pass "kernel upgrade keeps previous signed kernel bootable"
 
 # Unsigned and dual-signed (signature 2) kernels are refused in Secure Boot mode.
@@ -402,7 +457,7 @@ ln -sfn ../images/badimg "$test_tmp/store/current/linux-omarchy"
 install_kernel "$test_tmp/top/@" linux-omarchy 7.4
 rm -rf "$test_tmp/top/@/usr/lib/modules/7.3"
 ! run_sb_sync sync >/dev/null 2>&1 || fail "unsigned kernel refused when secure_boot=enabled"
-[[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live2.conf ]] || fail "previous signed entry kept after refusal"
+[[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live2b.conf ]] || fail "previous signed entry kept after refusal"
 printf 'SIGNED-BY-OMARCHY-CA\nRESIGNED-BY-SBCTL\n' >"$test_tmp/store/images/badimg/vmlinuz"
 ! run_sb_sync sync >/dev/null 2>&1 || fail "dual-signed (signature 2) kernel refused when secure_boot=enabled"
 pass "omarchy-boot-sync refuses unsigned and dual-signed kernels when secure_boot=enabled"
@@ -732,23 +787,7 @@ pass "the signed fallback loader never goes onto an ESP with Windows' boot manag
 
 # Named by the installer or a reset, the partitions still have to be the ones
 # fstab, the mounts and the partition types say before the sync writes.
-check_esp_with() { # ESP BOOT, refuse?
-  bash -c '
-    die() { echo "$*" >&2; exit 1; }
-    eval "$(sed -n "/^check_esp() {\$/,/^}\$/p" "$1")"
-    ESP=$2 BOOT=$3 REFUSE=$4 ASKED=$5
-    stat() { [[ $1 == -f ]] && echo msdos || echo "$RANDOM"; }
-    omarchy-boot-partitions() { echo "$*" >>"$ASKED"; [[ -z $REFUSE ]]; }
-    check_esp
-  ' _ "$ROOT/bin/omarchy-boot-sync" "$1" "$2" "${3:-}" "$test_tmp/asked"
-}
-: >"$test_tmp/asked"
-check_esp_with /efi /boot 2>/dev/null || fail "a split layout the helper agrees with passes"
-grep -qx -- '--expect /efi /boot' "$test_tmp/asked" || fail "the sync asks the helper about the named partitions" "$(cat "$test_tmp/asked")"
-! check_esp_with /efi /boot refuse 2>/dev/null || fail "the sync refuses partitions the helper refuses"
-! check_esp_with /boot /efi refuse 2>/dev/null || fail "the sync refuses roles named the other way round"
-check_esp_with /boot/efi /boot/efi refuse 2>/dev/null || fail "an ESP at another mountpoint keeps its old check"
-pass "the sync checks partitions the installer names before writing"
+run_boot_go_test '^TestCheckESPValidation$' "the sync checks partitions the installer names before writing"
 
 # Secure Boot publishing inserts switches before --, and verify rejects switches after --.
 new_sb_machine

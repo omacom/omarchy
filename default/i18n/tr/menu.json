@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Dikte",
-    "title": "Varsayılan Dikte"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Varsayılan Terminal"
@@ -1021,9 +1011,6 @@
   "update.kernel": {
     "label": "Çekirdek"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1434,7 +1421,7 @@
     "label": "gcr Aracısını Kapat"
   },
   "appearance.voice-effect": {
-    "label": "Omi Efekti"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonik Şeritler"
@@ -1455,9 +1442,6 @@
   "setup.security.tpm": {
     "label": "Disk Kilidi",
     "description": "Diski yalnızca bu bilgisayarda, TPM güvenlik çipiyle açılacak şekilde ayarla"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omi Beyni"
   },
   "setup.default.voice.install": {
     "label": "Kur"
@@ -1722,9 +1706,6 @@
   "appearance.sounds.startup.off": {
     "label": "Kapalı"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
@@ -1755,5 +1736,42 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Küre"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Bloklar"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Çubuklar"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Tema"
+  },
+  "setup.dictation": {
+    "label": "Dikte"
+  },
+  "setup.dictation.words": {
+    "label": "Kelimeler"
+  },
+  "setup.dictation.engine": {
+    "label": "Motor",
+    "title": "Dikte Motoru"
+  },
+  "setup.dictation.live": {
+    "label": "Canlı"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }

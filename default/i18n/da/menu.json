@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Diktering",
-    "title": "Standarddiktering"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Standardterminal"
@@ -1021,9 +1011,6 @@
   "update.kernel": {
     "label": "Kerne"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1434,7 +1421,7 @@
     "label": "Sluk gcr-agent"
   },
   "appearance.voice-effect": {
-    "label": "Omi-effekt"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniske bånd"
@@ -1458,9 +1445,6 @@
   "setup.security.tpm": {
     "label": "Disklås",
     "description": "Få disken til kun at åbne på denne computer med dens TPM-sikkerhedschip"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omi-hjerne"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-tuning",
@@ -1722,9 +1706,6 @@
   "appearance.sounds.startup.off": {
     "label": "Fra"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
@@ -1755,5 +1736,42 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Kugle"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blokke"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Bjælker"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Tema"
+  },
+  "setup.dictation": {
+    "label": "Diktering"
+  },
+  "setup.dictation.words": {
+    "label": "Ord"
+  },
+  "setup.dictation.engine": {
+    "label": "Motor",
+    "title": "Dikteringsmotor"
+  },
+  "setup.dictation.live": {
+    "label": "Live"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }

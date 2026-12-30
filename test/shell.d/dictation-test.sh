@@ -178,6 +178,22 @@ for backend in voxtype superwhisper hex dictate; do
 done
 pass "built-in adapters implement start stop and toggle"
 
+printf '%s\n' superwhisper > "$config"
+for action in toggle stop; do
+  : > "$DICTATION_INSTALL_LOG"
+  : > "$DICTATION_LOG"
+  DICTATION_INSTALLED="" omarchy dictation "$action"
+  if [[ $action == "stop" ]]; then
+    sleep 0.3
+    [[ ! -s $DICTATION_INSTALL_LOG ]] || fail "stopping doesn't install Superwhisper"
+  else
+    for _ in {1..50}; do [[ -s $DICTATION_INSTALL_LOG ]] && break; sleep 0.1; done
+    [[ $(< "$DICTATION_INSTALL_LOG") == "omarchy-install-dictation-superwhisper" ]] || fail "dictation $action installs a missing Superwhisper"
+  fi
+  [[ ! -s $DICTATION_LOG ]] || fail "dictation $action doesn't call a missing Superwhisper"
+done
+pass "using dictation installs Superwhisper when it is missing"
+
 omarchy-clipboard-paste-text() { printf '<%s>' "$@" > "$DICTATION_LOG"; }
 export -f omarchy-clipboard-paste-text
 types() {
@@ -191,6 +207,41 @@ types "是的。" "是的。 " "typing as you speak ends with a space in Chinese
 unset -f omarchy-clipboard-paste-text
 pass "Omarchy Dictation ends with a space, so the next one doesn't run into it"
 
+dictate() { echo "$DICTATE_LIVE" > "$DICTATION_LOG"; }
+export -f dictate
+live() { omarchy-dictation-dictate start; [[ $(cat "$DICTATION_LOG") == "$1" ]] || fail "$2"; }
+live 0 "Omarchy Dictation types when you stop"
+omarchy-dictation-live >/dev/null
+live 1 "live dictation can be toggled on"
+omarchy-dictation-live on >/dev/null
+live 1 "live dictation stays on when turned on twice"
+omarchy-dictation-live off >/dev/null
+live 0 "live dictation can be turned off again"
+unset -f dictate
+pass "live dictation can be toggled"
+
+hyprctl() { echo '{"at": [10, 20], "size": [300, 400]}'; }
+grim() { echo "$*" > "$DICTATION_LOG"; echo picture; }
+tesseract() { [[ $(cat) == "picture" ]] && echo "From: Siobhan"; }
+nice() { "$@"; }
+export -f hyprctl grim tesseract nice
+[[ $(omarchy-dictation-window) == "From: Siobhan" && $(cat "$DICTATION_LOG") == *"-g 10,20 300x400 -" ]] || fail "dictation reads the focused window"
+hyprctl() { echo '{}'; }
+if omarchy-dictation-window 2>/dev/null; then fail "without a focused window there is nothing to read"; fi
+unset -f hyprctl grim tesseract nice
+pass "dictation reads the names in the focused window"
+
+omarchy-launch-editor() { echo "$1" > "$DICTATION_LOG"; }
+export -f omarchy-launch-editor
+words="$XDG_CONFIG_HOME/omarchy-dictation/words"
+omarchy-dictation-words
+[[ $(cat "$DICTATION_LOG") == "$words" && $(cat "$words") == "#"* ]] || fail "the word list opens in the editor with a comment saying what goes in it"
+echo Siobhan > "$words"
+omarchy-dictation-words
+[[ $(cat "$words") == "Siobhan" ]] || fail "opening the word list keeps its words"
+unset -f omarchy-launch-editor
+pass "the word list opens in the editor"
+
 : > "$DICTATION_LOG"
 DICTATION_STATUS=streaming omarchy-dictation-voxtype toggle
 grep -qx 'voxtype record stop' "$DICTATION_LOG" || fail "toggling a streaming Voxtype stops recording"
@@ -202,6 +253,10 @@ omarchy-dictation-hex toggle
 omarchy-dictation-hex start
 HEX_STATUS_LAG=1 omarchy-dictation-hex stop
 [[ $(cat "$DICTATION_LOG") == $'hex dictation start\nhex dictation stop --print\nomarchy-clipboard-paste-text --universal hello' ]] || fail "a quick push-to-talk tap stops Hex before its status reports the recording"
+omarchy-dictation-hex start
+paste_status=0
+SETUP_EXIT=7 omarchy-dictation-hex stop || paste_status=$?
+(( paste_status == 7 )) || fail "Hex reports a failed paste after stopping a recording"
 output=$(omarchy-dictation-hex stop 2>&1) && [[ -z $output ]] || fail "stopping an idle Hex succeeds quietly"
 if HEX_STATUS_EXIT=5 omarchy-dictation-hex stop 2>/dev/null; then
   fail "a failed stop is reported when Hex can't confirm nothing is recording"
@@ -424,6 +479,12 @@ bindings, installed = {}, false
 dofile(root .. "/default/hypr/bindings/dictation.lua")
 assert(#bindings == 0, "a selected backend that is not installed leaves application keys available")
 assert(not o.dictation_installed(), "personal dictation keys release their keys once the backend is gone")
+set_selected("superwhisper")
+dofile(root .. "/default/hypr/bindings/dictation.lua")
+assert(#bindings == 1 and binds("ALT + SPACE", "omarchy-dictation toggle"), "Alt + Space installs Superwhisper, and Right Alt waits for it")
+o.tiny, bindings = function() return true end, {}
+dofile(root .. "/default/hypr/bindings/dictation.lua")
+assert(#bindings == 0, "Tiny has no dictation key to install Superwhisper with")
 LUA
 pass "Alt + Space toggles dictation and Right Alt records while held, once a backend is installed"
 
@@ -481,13 +542,16 @@ first_run() {
   )
   echo "$(< "$config") $(grep "^set up" "$DICTATION_LOG")"
 }
-packages="omarchy-dictation superwhisper-bin"
+packages="omarchy-dictation"
 for language in en pt-BR zh-TW ja; do
   [[ $(first_run "$language") == "dictate " ]] || fail "$language starts with Omarchy Dictation" "$(first_run "$language")"
 done
+packages="omarchy-dictation superwhisper-bin"
 for language in da sv ru; do
   [[ $(first_run "$language") == "superwhisper set up --background" ]] || fail "$language starts with Superwhisper" "$(first_run "$language")"
 done
+packages="omarchy-dictation"
+[[ $(first_run da) == "superwhisper " ]] || fail "first run leaves a Superwhisper that isn't installed for later"
 packages="superwhisper-bin"
 [[ $(first_run en) == "superwhisper set up --background" ]] || fail "an image without Omarchy Dictation sets up Superwhisper"
 packages="omarchy-dictation superwhisper-bin"

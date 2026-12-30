@@ -18,6 +18,7 @@ for command in omarchy-update omarchy-update-lock omarchy-update-stay-awake; do
   copy_boundary_file "bin/$command"
 done
 sed -i \
+  -e "s#/tmp/omarchy-update\.log#$test_tmp/update.log#g" \
   -e "s/omarchy-update\.lock/$update_lock_name/g" \
   -e "s#state_dir=\"\$state_base/omarchy-update-stay-awake\"#state_dir=\"\$state_base/$stay_awake_dir_name\"#" \
   "$SUDO_TEST_ROOT/bin/omarchy-update" \
@@ -112,9 +113,9 @@ for _ in {1..50}; do
 done
 [[ -f $update_snapshot_marker ]] || fail "first omarchy-update reached snapshot under lock"
 
-echo "boot warning" >"$test_tmp/active.log"
+echo "active transcript" >"$test_tmp/update.log"
 set +e
-OMARCHY_UPDATE_LOGGED="" OMARCHY_UPDATE_LOG_PATH="$test_tmp/active.log" TEST_MARKER="$test_tmp/update-second-snapshot-started" run_with_lock_env "$SUDO_TEST_ROOT/bin/omarchy-update" -y >"$test_tmp/update-second.out" 2>&1
+OMARCHY_UPDATE_LOGGED="" TEST_MARKER="$test_tmp/update-second-snapshot-started" run_with_lock_env "$SUDO_TEST_ROOT/bin/omarchy-update" -y >"$test_tmp/update-second.out" 2>&1
 update_second_status=$?
 set -e
 
@@ -123,7 +124,7 @@ wait "$update_pid"
 [[ $update_second_status -ne 0 ]] || fail "second omarchy-update exits non-zero while update lock is held"
 grep -q "already running" "$test_tmp/update-second.out" || fail "second omarchy-update reports held update lock"
 [[ ! -f $test_tmp/update-second-snapshot-started ]] || fail "second omarchy-update did not snapshot while lock was held"
-[[ $(<"$test_tmp/active.log") == "boot warning" ]] || fail "a rejected update erased the first update's transcript"
+[[ $(<"$test_tmp/update.log") == "active transcript" ]] || fail "contender truncated the active update log"
 pass "omarchy-update prevents overlapping top-level updates"
 
 # The PID is only a diagnostic; flock still decides whether the lock is held.

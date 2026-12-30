@@ -1,31 +1,34 @@
 var BUILTIN_EFFECTS = {
   halo: "effects/HaloEffect.qml",
-  ribbons: "effects/RibbonsEffect.qml"
+  ribbons: "effects/RibbonsEffect.qml",
+  bars: "effects/BarsEffect.qml",
+  blocks: "effects/BlocksEffect.qml",
+  orb: "effects/OrbEffect.qml"
 }
 
 function normalizePhase(raw) {
   var phase = String(raw || "idle").toLowerCase().trim()
-  if (phase === "listening" || phase === "thinking" || phase === "speaking" || phase === "error") {
+  if (phase === "listening" || phase === "thinking" || phase === "speaking") {
     return phase
   }
   return "idle"
 }
 
 function normalizeEffectName(raw) {
-  var name = String(raw || "halo").trim()
+  var name = String(raw || "auto").trim()
   if (/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(name)) {
     var lower = name.toLowerCase()
-    if (Object.prototype.hasOwnProperty.call(BUILTIN_EFFECTS, lower)) {
+    if (lower === "auto" || Object.prototype.hasOwnProperty.call(BUILTIN_EFFECTS, lower)) {
       return lower
     }
     return name
   }
-  return "halo"
+  return "auto"
 }
 
 function effectFromConfig(configJson) {
   if (typeof configJson !== "string" || configJson.trim() === "") {
-    return "halo"
+    return "auto"
   }
   try {
     var decoded = JSON.parse(configJson)
@@ -33,13 +36,23 @@ function effectFromConfig(configJson) {
       return normalizeEffectName(decoded.effect)
     }
   } catch (e) {
-    return "halo"
+    return "auto"
   }
-  return "halo"
+  return "auto"
 }
 
-function effectSource(name, userEffectsDir) {
+function number(value, fallback, least, most) {
+  var n = parseFloat(value)
+  return isFinite(n) ? Math.max(least, Math.min(most, n)) : fallback
+}
+
+// `auto` is the theme's shape, from its [omi] section, which can only name a built-in one.
+function effectSource(name, userEffectsDir, themeShape) {
   var clean = normalizeEffectName(name)
+  if (clean === "auto") {
+    clean = normalizeEffectName(themeShape)
+    userEffectsDir = ""
+  }
   if (Object.prototype.hasOwnProperty.call(BUILTIN_EFFECTS, clean)) {
     return BUILTIN_EFFECTS[clean]
   }
@@ -50,38 +63,7 @@ function effectSource(name, userEffectsDir) {
   return BUILTIN_EFFECTS.halo
 }
 
-function translator(tr) {
-  return typeof tr === "function" ? tr : function(key, english) { return english }
-}
-
-function labelForPhase(phase, tr) {
-  var t = translator(tr)
-  var p = normalizePhase(phase)
-  if (p === "listening") return t("voice.listening", "Listening")
-  if (p === "thinking") return t("voice.thinking", "Thinking")
-  if (p === "speaking") return t("voice.speaking", "Speaking")
-  if (p === "error") return t("voice.error", "Voice Error")
-  return t("voice.idle", "Idle")
-}
-
-function truncateCaption(raw, maxLen) {
-  var limit = maxLen > 0 ? maxLen : 160
-  var text = String(raw || "").replace(/\s+/g, " ").trim()
-  if (text.length <= limit) return text
-  return text.slice(0, limit - 1).trim() + "…"
-}
-
-function captionForState(phase, userText, assistantText) {
-  var p = normalizePhase(phase)
-  var user = truncateCaption(userText, 160)
-  var assistant = truncateCaption(assistantText, 200)
-  if (p === "speaking" || p === "error") {
-    return assistant || user
-  }
-  return user || assistant
-}
-
-function stateFromPayload(payloadJson, tr) {
+function stateFromPayload(payloadJson) {
   var parsed = {}
   if (typeof payloadJson === "string" && payloadJson.trim() !== "") {
     try {
@@ -96,9 +78,14 @@ function stateFromPayload(payloadJson, tr) {
 
   var active = parsed.active === true
   var phase = active ? normalizePhase(parsed.phase || "listening") : "idle"
-  var userText = String(parsed.user_text || "")
   var assistantText = String(parsed.assistant_text || "")
-  var replyText = active && parsed.text_reply === true && phase !== "error" ? assistantText : ""
+  var command = String(parsed.command || "")
+  var directory = String(parsed.directory || "")
+  var confirmation = active && typeof parsed.confirmation === "string" && (assistantText + command + directory).trim() !== ""
+    ? parsed.confirmation.trim()
+    : ""
+  // What Omi says is heard, not shown, unless it can't be spoken or asks for approval.
+  var replyText = active && (parsed.text_reply === true || confirmation !== "") ? assistantText : ""
   var effect = typeof parsed.effect === "string" && parsed.effect.trim() !== ""
     ? normalizeEffectName(parsed.effect)
     : ""
@@ -106,16 +93,13 @@ function stateFromPayload(payloadJson, tr) {
   return {
     opened: active,
     phase: phase,
-    label: labelForPhase(phase, tr),
     bgTasks: Math.max(0, Number(parsed.bg_tasks || 0) || 0),
-    taskStep: String(parsed.task_step || ""),
-    caption: replyText === "" ? captionForState(phase, userText, assistantText) : "",
     replyText: replyText,
     rightToLeft: parsed.right_to_left === true,
     effect: effect,
-    confirmation: active && typeof parsed.confirmation === "string" ? parsed.confirmation : "",
-    command: String(parsed.command || ""),
-    directory: String(parsed.directory || "")
+    confirmation: confirmation,
+    command: command,
+    directory: directory
   }
 }
 
@@ -126,9 +110,7 @@ if (typeof module !== "undefined") {
     normalizeEffectName: normalizeEffectName,
     effectFromConfig: effectFromConfig,
     effectSource: effectSource,
-    labelForPhase: labelForPhase,
-    truncateCaption: truncateCaption,
-    captionForState: captionForState,
+    number: number,
     stateFromPayload: stateFromPayload
   }
 }

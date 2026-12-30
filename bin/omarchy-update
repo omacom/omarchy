@@ -231,6 +231,7 @@ cleanup_update() {
   exit "$status"
 }
 
+# Opening the transcript truncates the log a running update still needs.
 if ! omarchy-update-lock held; then
   exec omarchy-update-lock run "$0" "$@"
 fi
@@ -394,7 +395,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   boot_verify_skipped=0
   boot_verified=1
   resolved_boot=$(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null) || resolved_boot=""
-  if [[ -n $resolved_boot ]]; then
+  if [[ -n $resolved_boot ]] || omarchy-boot-backend --managed 2>/dev/null | grep -qx 'systemd-boot'; then
     ensure_update_authorization || boot_verified=0
   fi
   # Snapshot the shared boot-unverified marker before verifying boot so an
@@ -417,6 +418,10 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
       boot_skipped_file=""
     else
       boot_skipped_file=""
+      boot_verified=0
+    fi
+    # Channel and region switches can fail a same-version rebuild before handing off to us.
+    if [[ -f $update_log_path ]] && grep -Eq '^omarchy-boot-(rebuild: pacman install|sync-initcpio: pacman) hook failed' "$update_log_path"; then
       boot_verified=0
     fi
 
@@ -448,7 +453,6 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
       fi
     fi
   fi
-
   resume_keyring_wkd_sync
   end_update_authorization
 

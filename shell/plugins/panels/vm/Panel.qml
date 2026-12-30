@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Quickshell
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -423,7 +424,12 @@ Panel {
 
             Repeater {
               id: vmRepeater
-              model: omamox.vms
+              // Memory use makes the list anew with every poll. Keyed by name,
+              // its rows stay, and so does the cursor.
+              model: ScriptModel {
+                objectProp: "name"
+                values: omamox.vms
+              }
 
               PanelRow {
                 id: vmRow
@@ -444,7 +450,7 @@ Panel {
                 onTriggered: root.activateVm(modelData, "")
 
                 Repeater {
-                  model: root.lineStops("vms", vmRow.index)
+                  model: ScriptModel { values: root.lineStops("vms", vmRow.index) }
 
                   PanelActionButton {
                     required property string modelData

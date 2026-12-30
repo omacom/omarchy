@@ -197,7 +197,7 @@ mapfile -t scan_lines < <(
         next
       }
       if (!in_hook) {
-        if ($0 ~ /^omarchy-boot-rebuild: pacman install hook failed/) {
+        if ($0 ~ /^omarchy-boot-(rebuild: pacman install|sync-initcpio: pacman) hook failed/) {
           boot_rebuild_seen = 1
           failed_targets["*"] = 1
         }
@@ -259,7 +259,7 @@ mapfile -t scan_lines < <(
         sub(/[,[:space:]].*$/, "", line)
         if (line != "") h_fail[kver_to_target(line)] = 1
         else hook_unscoped_fail = 1
-      } else if ($0 ~ /^omarchy-boot-rebuild: pacman install hook failed/) {
+      } else if ($0 ~ /^omarchy-boot-(rebuild: pacman install|sync-initcpio: pacman) hook failed/) {
         boot_rebuild_seen = 1
         boot_hook_failed = 1
         # The hook has exited. Pacman may repeat the same failure without a kernel name.

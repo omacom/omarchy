@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -40,6 +42,10 @@ func shopSearches() bool { return installed("shop") }
 
 // shopping runs Shop's command and reads what it answers. What it refuses carries the code that it gives.
 func shopping(wait time.Duration, into, given any, args ...string) error {
+	return shoppingContext(context.Background(), wait, into, given, args...)
+}
+
+func shoppingContext(ctx context.Context, wait time.Duration, into, given any, args ...string) error {
 	if !shopSearches() {
 		return fail("Searching shops needs Shop's command: the person installs and connects it with omarchy agent browser wallet --use shop")
 	}
@@ -53,14 +59,14 @@ func shopping(wait time.Duration, into, given any, args ...string) error {
 	if given == nil {
 		given = object{}
 	}
-	shop := exec.Command("shop", args...)
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	shop := exec.CommandContext(ctx, "shop", args...)
 	shop.Stdin, shop.Stdout = strings.NewReader(plain(given)), out
 	if err := shop.Start(); err != nil {
 		return err
 	}
-	late := time.AfterFunc(wait, func() { shop.Process.Kill() })
-	shop.Wait()
-	late.Stop()
+	_ = shop.Wait()
 	out.Seek(0, 0)
 	var told struct {
 		OK    bool
@@ -93,23 +99,70 @@ type accountAnswer struct {
 	err     error
 }
 
-// early is the person's account, asked for while the search is still on, since buying needs it next.
-var early chan accountAnswer
+type earlyAccount struct {
+	done   chan accountAnswer
+	cancel context.CancelFunc
+}
 
-func askAccount(to chan accountAnswer) {
+// early is the person's account, asked for while the search is still on, since buying needs it next.
+var (
+	earlyMu sync.Mutex
+	early   *earlyAccount
+)
+
+func askAccount(ctx context.Context, to chan accountAnswer) {
 	var a accountAnswer
-	a.err = shopping(40*time.Second, &a.account, nil, "account")
+	a.err = shoppingContext(ctx, 40*time.Second, &a.account, nil, "account")
 	to <- a
+}
+
+func setEarly(start bool) *earlyAccount {
+	var next *earlyAccount
+	if start {
+		ctx, cancel := context.WithCancel(context.Background())
+		next = &earlyAccount{done: make(chan accountAnswer, 1), cancel: cancel}
+		go askAccount(ctx, next.done)
+	}
+	earlyMu.Lock()
+	prev := early
+	early = next
+	earlyMu.Unlock()
+	if prev != nil {
+		prev.cancel()
+		<-prev.done
+	}
+	return next
+}
+
+func dropEarly(mine *earlyAccount) {
+	if mine == nil {
+		return
+	}
+	earlyMu.Lock()
+	owned := early == mine
+	if owned {
+		early = nil
+	}
+	earlyMu.Unlock()
+	if owned {
+		mine.cancel()
+		<-mine.done
+	}
 }
 
 // account is asked for once for each order, so that one changed since is seen.
 func account() (shopAccount, error) {
-	from := early
-	if early = nil; from == nil {
-		from = make(chan accountAnswer, 1)
-		askAccount(from)
+	earlyMu.Lock()
+	pending := early
+	early = nil
+	earlyMu.Unlock()
+	if pending == nil {
+		var a shopAccount
+		err := shopping(40*time.Second, &a, nil, "account")
+		return a, err
 	}
-	a := <-from
+	defer pending.cancel()
+	a := <-pending.done
 	return a.account, a.err
 }
 
@@ -185,10 +238,7 @@ func secureAddress(said string) string {
 }
 
 func searchShops(query string, buying bool) (*result, error) {
-	if early = nil; buying {
-		early = make(chan accountAnswer, 1)
-		go askAccount(early)
-	}
+	mine := setEarly(buying)
 	var found struct {
 		Products []struct {
 			Title    string
@@ -213,6 +263,7 @@ func searchShops(query string, buying bool) (*result, error) {
 	err := shopping(40*time.Second, &found, object{"catalog": object{"query": query, "context": object{"address_country": here},
 		"filters": object{"ships_to": object{"country": here}}, "pagination": object{"limit": mostOffers}}}, "search", "--arguments", "-")
 	if err != nil {
+		dropEarly(mine)
 		return nil, err
 	}
 	offers := []offer{}
@@ -245,6 +296,9 @@ func searchShops(query string, buying bool) (*result, error) {
 	err = withOffers(func(path string) error {
 		return os.WriteFile(path, encoded(searchResult{unique(), offers}), 0o600)
 	})
+	if err != nil {
+		dropEarly(mine)
+	}
 	return &result{Offers: offers}, err
 }
 

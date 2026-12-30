@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Đọc chính tả",
-    "title": "Đọc chính tả mặc định"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Terminal mặc định"
@@ -1021,9 +1011,6 @@
   "update.kernel": {
     "label": "Kernel"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1434,7 +1421,7 @@
     "label": "Tắt agent gcr"
   },
   "appearance.voice-effect": {
-    "label": "Hiệu ứng Omi"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Dải sóng hài"
@@ -1455,9 +1442,6 @@
   "setup.security.tpm": {
     "label": "Khóa đĩa",
     "description": "Chỉ cho phép mở ổ đĩa trên máy này bằng chip bảo mật TPM của máy"
-  },
-  "setup.default.voice-brain": {
-    "label": "Bộ não Omi"
   },
   "setup.default.voice.install": {
     "label": "Cài đặt"
@@ -1722,9 +1706,6 @@
   "appearance.sounds.startup.off": {
     "label": "Tắt"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
@@ -1755,5 +1736,42 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Quả cầu"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Khối"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Thanh"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Chủ đề"
+  },
+  "setup.dictation": {
+    "label": "Đọc chính tả"
+  },
+  "setup.dictation.words": {
+    "label": "Từ vựng"
+  },
+  "setup.dictation.engine": {
+    "label": "Công cụ",
+    "title": "Công cụ đọc chính tả"
+  },
+  "setup.dictation.live": {
+    "label": "Trực tiếp"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }
