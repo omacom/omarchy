@@ -7,7 +7,7 @@ source "$SHELL_TEST_DIR/fixtures/passwordless-sudo-test.sh"
 command="$test_tmp/omarchy-sudo-passwordless"
 run_public() {
   : >"$test_tmp/commands"
-  /usr/bin/bash -p "$command" "$@" >"$test_tmp/public.log" 2>&1
+  /usr/bin/bash -p "$command" "$@" >"$test_tmp/public.log" 2>"$test_tmp/public.err"
 }
 
 (
@@ -128,16 +128,12 @@ for status in 1 2; do
   ! grep -q '^gum ' "$test_tmp/commands" || fail "inspection errors must not offer enablement"
 done
 for flag in -h --help; do
-  : >"$test_tmp/commands"
-  /usr/bin/bash -p "$command" "$flag" >"$test_tmp/public.log" 2>"$test_tmp/public.err"
+  run_public "$flag"
   [[ $(<"$test_tmp/public.log") == "Usage: omarchy-security-passwordless-sudo [--active|--disable]"* && ! -s $test_tmp/public.err && ! -s $test_tmp/commands ]] ||
     fail "$flag must print public usage to stdout and stop before sudo"
 done
 for args in 0 15 permanent "--disable extra"; do
-  status=0
-  : >"$test_tmp/commands"
-  /usr/bin/bash -p "$command" $args >"$test_tmp/public.log" 2>"$test_tmp/public.err" || status=$?
-  (( status == 1 )) || fail "expected status 1, got $status from $args"
+  assert_status 1 run_public $args
   [[ ! -s $test_tmp/public.log && $(<"$test_tmp/public.err") == "Usage: omarchy-security-passwordless-sudo [--active|--disable]" && ! -s $test_tmp/commands ]] ||
     fail "unknown arguments must print public usage to stderr and stop before sudo"
 done
