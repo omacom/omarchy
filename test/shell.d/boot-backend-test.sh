@@ -48,6 +48,16 @@ if (( EUID != 0 )); then
     fail "an unreadable switch state file must fail closed instead of falling back to limine"
   fi
   chmod 644 "$tmp/store/state"
+  mkdir -p "$tmp/locked/boot"
+  echo 'phase=trial' >"$tmp/locked/boot/state"
+  chmod 000 "$tmp/locked"
+  if env PATH="$tmp/bin:$tmp/sys" OMARCHY_BOOT_STORE="$tmp/locked/boot" \
+    OMARCHY_BOOT_SYSTEMD_MARKER="$tmp/marker" "$ROOT/bin/omarchy-boot-backend" --managed >/dev/null 2>&1; then
+    chmod 755 "$tmp/locked"
+    fail "an inaccessible ancestor of the boot store must fail closed"
+  fi
+  chmod 755 "$tmp/locked"
+  rm -rf "$tmp/locked"
 fi
 pass "the switch's phase decides while there is one"
 

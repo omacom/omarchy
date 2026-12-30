@@ -11,13 +11,15 @@
 
 state=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}/state
 phase=""
-if [[ -e $state || -L $state ]]; then
+if [[ -L $state ]]; then
   if ! state_content=$(cat -- "$state"); then
     exit 1
   fi
   phase=$(sed -n 's/^phase=//p' <<<"$state_content" | tail -1)
-elif [[ -e ${state%/*} && ! -x ${state%/*} ]]; then
-  echo "omarchy-boot-backend: cannot inspect ${state%/*}" >&2
+elif state_content=$(LC_ALL=C cat -- "$state" 2>&1); then
+  phase=$(sed -n 's/^phase=//p' <<<"$state_content" | tail -1)
+elif [[ $state_content != *": No such file or directory" ]]; then
+  printf '%s\n' "$state_content" >&2
   exit 1
 fi
 limine_gate=${OMARCHY_LIMINE_GATE:-/var/lib/omarchy/limine.enabled}
