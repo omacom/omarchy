@@ -17,11 +17,6 @@ const m = require(process.argv[1]);
 
 assert.strictEqual(m.normalizePhase("SPEAKING"), "speaking");
 assert.strictEqual(m.normalizePhase("bogus"), "idle");
-assert.strictEqual(m.labelForPhase("thinking"), "Thinking");
-assert.strictEqual(m.labelForPhase("listening", (key) => "TR:" + key), "TR:voice.listening");
-
-assert.strictEqual(m.truncateCaption("a".repeat(158) + "😀X", 160), "a".repeat(158) + "…");
-assert.strictEqual(m.truncateCaption("a".repeat(157) + "😀XY", 160), "a".repeat(157) + "😀…");
 
 const active = m.stateFromPayload(JSON.stringify({
   active: true,
@@ -35,7 +30,8 @@ const active = m.stateFromPayload(JSON.stringify({
 assert.strictEqual(active.opened, true);
 assert.strictEqual(active.phase, "speaking");
 assert.strictEqual(active.bgTasks, 2);
-assert.strictEqual(active.caption, "Switching theme to gruvbox.");
+assert.strictEqual(active.replyText, "", "what is spoken is not shown too");
+assert.strictEqual(m.stateFromPayload(JSON.stringify({ active: true, phase: "error", assistant_text: "No microphone." })).replyText, "No microphone.");
 
 const closed = m.stateFromPayload(JSON.stringify({ active: false, phase: "speaking" }));
 assert.strictEqual(closed.opened, false);
@@ -51,7 +47,6 @@ const textReply = m.stateFromPayload(JSON.stringify({
   active: true, phase: "listening", user_text: "¿Qué hora es?", assistant_text: longReply, text_reply: true
 }));
 assert.strictEqual(textReply.replyText, longReply, "the complete recognition-only reply stays visible between turns");
-assert.strictEqual(textReply.caption, "");
 assert.strictEqual(textReply.rightToLeft, false);
 const arabicReply = m.stateFromPayload(JSON.stringify({
   active: true, phase: "listening", assistant_text: "هذه إجابة.", text_reply: true, right_to_left: true

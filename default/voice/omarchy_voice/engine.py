@@ -912,7 +912,6 @@ class ShellOverlayBridge:
       "brain": "",
       "aec": False,
       "bg_tasks": 0,
-      "task_step": "",
       "pid": os.getpid(),
       "updated_at": time.time(),
     }
@@ -1043,7 +1042,7 @@ class VoiceEngine:
 
   def _task_news(self, kind: str, text: str) -> None:
     """What comes of the task Omi has going on the computer."""
-    self.overlay.update(bg_tasks=self._bg_task_count(), task_step=text if kind == "step" else "")
+    self.overlay.update(bg_tasks=self._bg_task_count())
     if kind == "approve":
       text = voice_phrase(self.language, "voice.taskApprove")
     if kind in ("approve", "end"):

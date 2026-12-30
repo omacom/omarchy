@@ -50,42 +50,7 @@ function effectSource(name, userEffectsDir) {
   return BUILTIN_EFFECTS.halo
 }
 
-function translator(tr) {
-  return typeof tr === "function" ? tr : function(key, english) { return english }
-}
-
-function labelForPhase(phase, tr) {
-  var t = translator(tr)
-  var p = normalizePhase(phase)
-  if (p === "listening") return t("voice.listening", "Listening")
-  if (p === "thinking") return t("voice.thinking", "Thinking")
-  if (p === "speaking") return t("voice.speaking", "Speaking")
-  if (p === "error") return t("voice.error", "Voice Error")
-  return t("voice.idle", "Idle")
-}
-
-function truncateCaption(raw, maxLen) {
-  var limit = maxLen > 0 ? maxLen : 160
-  var text = String(raw || "").replace(/\s+/g, " ").trim()
-  if (text.length <= limit) return text
-  var end = limit - 1
-  // Leave the whole surrogate pair out if the ellipsis would split it.
-  var last = text.charCodeAt(end - 1)
-  if (last >= 0xD800 && last <= 0xDBFF) end--
-  return text.slice(0, end).trim() + "…"
-}
-
-function captionForState(phase, userText, assistantText) {
-  var p = normalizePhase(phase)
-  var user = truncateCaption(userText, 160)
-  var assistant = truncateCaption(assistantText, 200)
-  if (p === "speaking" || p === "error") {
-    return assistant || user
-  }
-  return user || assistant
-}
-
-function stateFromPayload(payloadJson, tr) {
+function stateFromPayload(payloadJson) {
   var parsed = {}
   if (typeof payloadJson === "string" && payloadJson.trim() !== "") {
     try {
@@ -100,9 +65,8 @@ function stateFromPayload(payloadJson, tr) {
 
   var active = parsed.active === true
   var phase = active ? normalizePhase(parsed.phase || "listening") : "idle"
-  var userText = String(parsed.user_text || "")
-  var assistantText = String(parsed.assistant_text || "")
-  var replyText = active && parsed.text_reply === true && phase !== "error" ? assistantText : ""
+  // What Omi says is heard, not shown, unless it can't be spoken or something went wrong.
+  var replyText = active && (parsed.text_reply === true || phase === "error") ? String(parsed.assistant_text || "") : ""
   var effect = typeof parsed.effect === "string" && parsed.effect.trim() !== ""
     ? normalizeEffectName(parsed.effect)
     : ""
@@ -110,10 +74,7 @@ function stateFromPayload(payloadJson, tr) {
   return {
     opened: active,
     phase: phase,
-    label: labelForPhase(phase, tr),
     bgTasks: Math.max(0, Number(parsed.bg_tasks || 0) || 0),
-    taskStep: String(parsed.task_step || ""),
-    caption: replyText === "" ? captionForState(phase, userText, assistantText) : "",
     replyText: replyText,
     rightToLeft: parsed.right_to_left === true,
     effect: effect,
@@ -130,9 +91,6 @@ if (typeof module !== "undefined") {
     normalizeEffectName: normalizeEffectName,
     effectFromConfig: effectFromConfig,
     effectSource: effectSource,
-    labelForPhase: labelForPhase,
-    truncateCaption: truncateCaption,
-    captionForState: captionForState,
     stateFromPayload: stateFromPayload
   }
 }
