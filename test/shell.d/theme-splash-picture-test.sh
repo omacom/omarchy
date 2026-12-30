@@ -28,6 +28,19 @@ PATH="$test_tmp/bin:$PATH" "$set_picture" unlock "$test_tmp/big.png" "#112233"
 cp "$test_tmp/payload" "$test_tmp/unlock-qoi"
 [[ $(head -c 4 "$test_tmp/unlock-qoi") == "qoif" ]] || fail "a high-res unlock image becomes QOI"
 
+cp "$test_tmp/pixel.png" "$test_tmp/moving.png"
+magick "$test_tmp/pixel.png" -flip "png:$test_tmp/moving-2.png"
+cp "$test_tmp/pixel.png" "$test_tmp/moving-4.png"
+PATH="$test_tmp/bin:$PATH" "$set_picture" shutdown "$test_tmp/moving.png" black
+cp "$test_tmp/payload" "$test_tmp/frames"
+[[ $(stat -c %s "$test_tmp/frames") == $((2 * $(stat -c %s "$test_tmp/grid"))) ]] || fail "a picture's numbered frames follow it, up to the first gap"
+magick -size 960x540 xc: +noise Random "png:$test_tmp/noisy.png"
+for i in {2..16}; do cp "$test_tmp/noisy.png" "$test_tmp/noisy-$i.png"; done
+PATH="$test_tmp/bin:$PATH" "$set_picture" shutdown "$test_tmp/noisy.png" black
+(( $(stat -c %s "$test_tmp/payload") > 0 && $(stat -c %s "$test_tmp/payload") <= 512 * 1024 )) || fail "frames that take too much are made smaller until they fit"
+magick -size 100x100 xc:red "png:$test_tmp/moving-2.png"
+! PATH="$test_tmp/bin:$PATH" "$set_picture" shutdown "$test_tmp/moving.png" black 2>/dev/null || fail "frames that differ in size are refused"
+
 printf 'not an image' >"$test_tmp/bad.png"
 ! PATH="$test_tmp/bin:$PATH" "$set_picture" shutdown "$test_tmp/bad.png" black 2>/dev/null || fail "what isn't a PNG is refused"
 pass "pixel art becomes a grid and high-res images become QOI"
@@ -93,6 +106,12 @@ done
 ! as_root shutdown <"$test_tmp/unlock-qoi" 2>/dev/null || fail "an unlock-sized QOI stream is refused for shutdown"
 [[ $(sha256sum <"$picture") == "$before" ]] || fail "a refused payload leaves the picture there is"
 pass "malformed grids and QOI payloads are refused"
+
+as_root <"$test_tmp/frames"
+[[ $(magick "$picture" -format '%[fx:p{480,30}.r>0.8]' info:)$(magick "${picture%.png}-2.png" -format '%[fx:p{480,30}.r>0.8]' info:) == 10 ]] || fail "root writes each frame as a PNG"
+as_root <"$test_tmp/grid"
+[[ -e $picture && ! -e ${picture%.png}-2.png ]] || fail "a still picture takes the last one's frames away"
+pass "root writes a moving picture's frames and takes them away"
 
 as_root </dev/null
 [[ ! -e $picture ]] || fail "an empty payload takes the picture away"
