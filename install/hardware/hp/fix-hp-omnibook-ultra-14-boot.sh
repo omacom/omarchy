@@ -26,24 +26,15 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree hp,omnibook-ultra
   fi
 
   hp_psr_has_optout() {
-    local vals v
-    vals=$(awk '{
+    awk '{
       out=$0
       while (match(out, /(^|[[:space:]"'\''])msm\.psr[_-]enabled=["'\'']?[^[:space:]"'\'']*/)) {
         tok = substr(out, RSTART, RLENGTH)
         out = substr(out, RSTART + RLENGTH)
         sub(/^.*msm\.psr[_-]enabled=["'\'']?/, "", tok)
-        print tok
+        if (tok != "" && tok != "1") optout=1
       }
-    }')
-    if [[ -n $vals ]]; then
-      while IFS= read -r v; do
-        if [[ -n $v && $v != "1" ]]; then
-          return 0
-        fi
-      done <<<"$vals"
-    fi
-    return 1
+    } END { exit !optout }'
   }
 
   customized=0
@@ -75,7 +66,6 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree hp,omnibook-ultra
             fi
           fi
           entries=()
-          shopt -s nullglob
           for kernel_dir in "$modules_dir"/*/; do
             [[ -f ${kernel_dir}modules.builtin ]] || continue
             k=$(pacman -Qqo "${kernel_dir}modules.builtin" 2>/dev/null) || continue
@@ -84,14 +74,12 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree hp,omnibook-ultra
               entries+=("$k-fallback")
             fi
           done
-          shopt -u nullglob
           if ((${#entries[@]} == 0)); then
             entries=(default)
           fi
           for entry in "${entries[@]}"; do
             if line=$(limine-entry-tool --get-cmdline "$entry" 2>/dev/null); then
-              line=$(printf '%s\n' "$line" | tail -n 1)
-              if printf '%s\n' "$line" | hp_psr_has_optout; then
+              if hp_psr_has_optout <<<"${line##*$'\n'}"; then
                 optout=1
               fi
             else
@@ -103,10 +91,8 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree hp,omnibook-ultra
       ;;
     systemd-boot)
       dropin=$cmdline_dir/hp-omnibook-ultra-14-psr.conf
-      if ! command -v omarchy-boot-sync >/dev/null 2>&1; then
-        inspect_failed=1
-      elif line=$(omarchy-boot-sync cmdline 2>/dev/null); then
-        if printf '%s\n' "$line" | hp_psr_has_optout; then
+      if line=$(omarchy-boot-sync cmdline 2>/dev/null); then
+        if hp_psr_has_optout <<<"$line"; then
           optout=1
         fi
       else
