@@ -896,15 +896,6 @@
   },
   "vm.warming": "Soojendan…",
   "voice.confirmDirectory": "Asukohas %1",
-  "voice.error": "Hääle viga",
-  "voice.idle": "Jõude",
-  "voice.listening": "Kuulab",
-  "voice.speaking": "Räägib",
-  "voice.tasks": {
-    "one": "%1 ülesanne",
-    "other": "%1 ülesannet"
-  },
-  "voice.thinking": "Mõtleb",
   "weather.feels": "TUNDUB",
   "weather.fetching": "Laeb prognoosi…",
   "weather.humid": "NIISKUS",

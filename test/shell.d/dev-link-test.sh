@@ -112,8 +112,19 @@ printf '#!/bin/bash\nexec omarchy-theme-core "$@"\n' >"$checkout/bin/omarchy-the
 chmod +x "$checkout/bin/omarchy-theme-wrapper"
 printf '#!/bin/bash\necho packaged-core-ok\n' >"$test_tmp/sys-bin-with-core/omarchy-theme-core"
 chmod +x "$test_tmp/sys-bin-with-core/omarchy-theme-core"
-printf '#!/bin/bash\nif [[ $1 == "build" && $PWD == */cmd/omarchy-theme ]]; then printf "#!/bin/bash\\necho built-core-ok\\n" >"${@: -2:1}"; chmod +x "${@: -2:1}"; fi\n' >"$stub_bin/go"
-chmod +x "$stub_bin/go"
+# mise may select Go only inside the module, even when the caller has no Go.
+cat >"$test_tmp/working-go" <<'SH'
+#!/bin/bash
+if [[ $PWD != */cmd/omarchy-theme ]]; then
+  echo "mise ERROR No version is set for shim: go" >&2
+  exit 1
+fi
+[[ $1 == "version" ]] && exit 0
+[[ $1 == "build" ]] || exit 1
+printf '#!/bin/bash\necho built-core-ok\n' >"${@: -2:1}"
+chmod +x "${@: -2:1}"
+SH
+install -m755 "$test_tmp/working-go" "$stub_bin/go"
 run_dev link "$checkout" --no-reboot >/dev/null
 [[ -x $checkout/bin/omarchy-theme-core ]] || fail "dev link builds the checkout's Go cores"
 [[ $(PATH="$checkout/bin:$test_tmp/sys-bin-with-core:$PATH" "$checkout/bin/omarchy-theme-wrapper") == "built-core-ok" ]] ||
@@ -122,7 +133,8 @@ pass "dev link builds the checkout's Go cores"
 
 # When the rebuild fails and no packaged fallback exists, abort before touching system config
 # and keep any existing working checkout core intact so an active checkout is not broken.
-printf '#!/bin/bash\nexit 1\n' >"$stub_bin/go"
+printf '#!/bin/bash\n[[ $1 == "version" ]] && exit 0\necho "compile failed" >&2\nexit 1\n' >"$test_tmp/broken-go"
+install -m755 "$test_tmp/broken-go" "$stub_bin/go"
 : >"$log_file"
 if OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/nofallback.err"; then
   fail "dev link fails when Go core build fails and no packaged fallback exists"
@@ -150,6 +162,7 @@ pass "dev link rejects a packaged fallback outside PATH"
 PATH="$test_tmp/sys-bin-with-core:$PATH" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" \
   run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/fallback.err"
 [[ ! -e $checkout/bin/omarchy-theme-core ]] || fail "a failed rebuild leaves a previous Go core ahead of the packaged one"
+grep -Fq "compile failed" "$test_tmp/fallback.err" || fail "dev link keeps Go build errors visible"
 grep -F "Falling back to $test_tmp/sys-bin-with-core/omarchy-theme-core" "$test_tmp/fallback.err" >/dev/null ||
   fail "dev link warns when falling back to packaged core" "$(cat "$test_tmp/fallback.err")"
 grep -q 'sudo' "$log_file" || fail "dev link completes when packaged fallback core exists" "$(cat "$log_file")"
@@ -172,14 +185,13 @@ git -C "$git_work" add -A
 git -C "$git_work" commit -q -m init
 git -C "$git_work" push -q -u origin HEAD
 
-printf '#!/bin/bash\n[[ $1 == "build" && $PWD == */cmd/omarchy-theme ]] && install -m 755 /dev/null "${@: -2:1}"\n' >"$stub_bin/go"
-chmod +x "$stub_bin/go"
+install -m755 "$test_tmp/working-go" "$stub_bin/go"
 OMARCHY_PATH="$git_work" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null
 [[ -x $git_work/bin/omarchy-theme-core ]] || fail "omarchy-update-dev rebuilds Go cores after fast-forward"
 pass "omarchy-update-dev rebuilds Go cores after fast-forward"
 
 # A core that can't be rebuilt still fits the checkout until a pull changes it.
-printf '#!/bin/bash\nexit 1\n' >"$stub_bin/go"
+install -m755 "$test_tmp/broken-go" "$stub_bin/go"
 OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>&1
 [[ -x $git_work/bin/omarchy-theme-core ]] || fail "omarchy-update-dev keeps a Go core the pull didn't change"
 pass "omarchy-update-dev keeps a Go core the pull didn't change"
@@ -189,6 +201,7 @@ git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Te
 git -C "$test_tmp/other-checkout" push -q
 OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-fallback.err"
 [[ ! -e $git_work/bin/omarchy-theme-core ]] || fail "omarchy-update-dev drops stale Go core on rebuild failure"
+grep -Fq "compile failed" "$test_tmp/update-fallback.err" || fail "omarchy-update-dev keeps Go build errors visible"
 grep -F "Falling back to $test_tmp/sys-bin-with-core/omarchy-theme-core" "$test_tmp/update-fallback.err" >/dev/null ||
   fail "omarchy-update-dev warns on fallback" "$(cat "$test_tmp/update-fallback.err")"
 pass "omarchy-update-dev drops stale Go core and falls back when packaged core exists"
@@ -199,6 +212,55 @@ OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="
 grep -F "continuing so system package updates can supply it" "$test_tmp/update-nofallback.err" >/dev/null ||
   fail "omarchy-update-dev warns when rebuild fails without fallback" "$(cat "$test_tmp/update-nofallback.err")"
 pass "omarchy-update-dev warns and continues without blocking system package updates when rebuild fails"
+
+# A shim can be inactive everywhere or only work in the caller's project.
+cat >"$stub_bin/go" <<'SH'
+#!/bin/bash
+[[ $PWD == "$OMARCHY_TEST_GO_PROJECT" && $1 == "version" ]] && exit 0
+echo "mise ERROR No version is set for shim: go" >&2
+exit 1
+SH
+project_dir="$test_tmp/go-project"
+mkdir -p "$project_dir"
+for caller in "$test_tmp/home" "$project_dir"; do
+  cp "$test_tmp/sys-bin-with-core/omarchy-theme-core" "$checkout/bin/omarchy-theme-core"
+  git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m shim
+  git -C "$test_tmp/other-checkout" push -q
+  touch "$git_work/bin/omarchy-theme-core"
+
+  (
+    cd "$caller"
+    export OMARCHY_TEST_GO_PROJECT="$project_dir"
+    PATH="$test_tmp/sys-bin-with-core:$PATH" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" \
+      run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/link-shim.err"
+    OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" PATH="$stub_bin:$PATH" \
+      "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-shim.err"
+  )
+  [[ ! -e $checkout/bin/omarchy-theme-core ]] || fail "dev link drops a stale core with an inactive Go shim"
+  [[ ! -e $git_work/bin/omarchy-theme-core ]] || fail "omarchy-update-dev drops a stale core with an inactive Go shim"
+  for command in link update; do
+    err="$test_tmp/$command-shim.err"
+    grep -Fq "Falling back to $test_tmp/sys-bin-with-core/omarchy-theme-core" "$err" ||
+      fail "$command falls back when Go is inactive in the module" "$(cat "$err")"
+    if grep -Fq "mise ERROR" "$err"; then
+      fail "$command leaked a mise error from $caller" "$(cat "$err")"
+    fi
+    pass "$command falls back quietly with Go inactive in the module (caller: ${caller##*/})"
+  done
+done
+
+install -m755 "$test_tmp/working-go" "$stub_bin/go"
+rm -f -- "$checkout/bin/omarchy-theme-core"
+: >"$log_file"
+PATH="$test_tmp/sys-bin-with-core:$PATH" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" \
+  run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/module-go.err"
+[[ -x $checkout/bin/omarchy-theme-core ]] || fail "dev link builds when Go works in the module directory"
+[[ $(PATH="$checkout/bin:$test_tmp/sys-bin-with-core:$PATH" "$checkout/bin/omarchy-theme-wrapper") == "built-core-ok" ]] ||
+  fail "checkout wrapper runs the core built from the module directory"
+if grep -F "mise ERROR" "$test_tmp/module-go.err" >/dev/null; then
+  fail "dev link does not print mise shim errors when the module directory has Go" "$(cat "$test_tmp/module-go.err")"
+fi
+pass "dev link rebuilds when Go works in the module directory"
 
 # A path sudoers would have to escape, not one the shell alone handles.
 quoted_checkout=$(make_checkout 'check "out"')

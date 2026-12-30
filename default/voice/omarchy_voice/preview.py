@@ -11,6 +11,7 @@ import urllib.parse
 from . import hearing, speech
 from .brain import SpokenProseChunker, iter_sse_chunks
 from .client import VoiceAPIClient
+from .computer import answered
 
 
 class VoiceTurnPreview:
@@ -95,7 +96,6 @@ class VoiceTurnPreview:
         continue
 
   def _prepare(self, brain, prepare_pcm, rate, history, accept_text):
-    conn = None
     try:
       pcm = prepare_pcm()
       if not pcm or self._cancelled.is_set():
@@ -104,45 +104,59 @@ class VoiceTurnPreview:
       if not text or self._cancelled.is_set() or not accept_text(text):
         return
       self._request = brain._reply_request(text, history, language=self._language)
-      computer_turn = self._request[-1]
-      req = brain._stream_request(*self._request)
-      url = urllib.parse.urlsplit(req.full_url)
-      conn = http.client.HTTPConnection(url.hostname, url.port, timeout=1)
-      conn.connect()
-      self._brain_socket = conn.sock
-      if self._cancelled.is_set():
-        return
-      conn.sock.settimeout(60)
-      conn.request(req.get_method(), req.selector, body=req.data, headers=dict(req.header_items()))
-      chunker = SpokenProseChunker()
-      with conn.getresponse() as response:
-        if response.status != 200:
-          return
-        for line in response:
-          if self._cancelled.is_set():
-            return
-          if not self._response_ok or (not computer_turn and self._clause is None):
-            for delta in iter_sse_chunks(iter((line,))):
-              content = delta.get("content")
-              if not self._response_ok and (content or delta.get("tool_calls") or delta.get("reasoning")
-                                            or delta.get("reasoning_content")):
-                self._response_ok = True
-                self._response_ready.set()
-              if not computer_turn and self._clause is None and isinstance(content, str):
-                for clause in chunker.feed(content):
-                  self._render(clause)
-          self._put(line)
-      if not computer_turn and self._clause is None:
-        for clause in chunker.flush():
-          self._render(clause)
+      if self._read(brain, self._request):  # it is to be answered, so what to say comes next
+        url, messages, *how = self._request
+        self._read(brain, (url, [*messages, *answered()], *how))
     except Exception as error:
       self._error = error
     finally:
       self._response_ready.set()
-      if conn is not None:
-        conn.close()
-        self._brain_socket = None
       self._put(None)
+
+  def _read(self, brain, request) -> bool:
+    """Pass on what comes of a request, unless that is only the call to answer."""
+    req = brain._stream_request(*request)
+    url = urllib.parse.urlsplit(req.full_url)
+    conn = http.client.HTTPConnection(url.hostname, url.port, timeout=1)
+    try:
+      conn.connect()
+      self._brain_socket = conn.sock
+      if self._cancelled.is_set():
+        return False
+      conn.sock.settimeout(60)
+      conn.request(req.get_method(), req.selector, body=req.data, headers=dict(req.header_items()))
+      chunker = SpokenProseChunker()
+      held, called = [], set()
+      with conn.getresponse() as response:
+        if response.status != 200:
+          return False
+        for line in response:
+          if self._cancelled.is_set():
+            return False
+          if not self._response_ok or self._clause is None:
+            for delta in iter_sse_chunks(iter((line,))):
+              content, calls = delta.get("content"), delta.get("tool_calls")
+              called.update(call["function"]["name"] for call in calls or () if call.get("function", {}).get("name"))
+              if not self._response_ok and called != {"answer"} and (content or calls or delta.get("reasoning") or delta.get("reasoning_content")):
+                self._response_ok = True
+                self._response_ready.set()
+              if self._clause is None and isinstance(content, str):
+                for clause in chunker.feed(content):
+                  self._render(clause)
+          held.append(line)
+          if called != {"answer"}:  # which may yet be followed by another
+            for one in held:
+              self._put(one)
+            held.clear()
+      if called == {"answer"}:
+        return True
+      if self._clause is None:
+        for clause in chunker.flush():
+          self._render(clause)
+      return False
+    finally:
+      conn.close()
+      self._brain_socket = None
 
   def _render(self, clause: str) -> None:
     if self._clause is not None or self._cancelled.is_set():

@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Диктирање",
-    "title": "Подразумевано диктирање"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Терминал",
     "title": "Подразумевани терминал"
@@ -1021,9 +1011,6 @@
   "update.kernel": {
     "label": "Кернел"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1456,9 +1443,6 @@
     "label": "Закључавање диска",
     "description": "Диск се откључава само на овом рачунару помоћу TPM безбедносног чипа"
   },
-  "setup.default.voice-brain": {
-    "label": "Omi мозак"
-  },
   "setup.default.voice.install": {
     "label": "Инсталирај"
   },
@@ -1722,13 +1706,72 @@
   "appearance.sounds.startup.off": {
     "label": "Искључено"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
   "appearance.theme.more": {
     "label": "Више"
+  },
+  "install.ai.service": {
+    "label": "Сервис"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Сервис",
+    "title": "Уклони"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Кугла"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Блокови"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Траке"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Тема"
+  },
+  "setup.dictation": {
+    "label": "Диктирање"
+  },
+  "setup.dictation.words": {
+    "label": "Речи"
+  },
+  "setup.dictation.engine": {
+    "label": "Мотор",
+    "title": "Мотор за диктирање"
+  },
+  "setup.dictation.live": {
+    "label": "Уживо"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }

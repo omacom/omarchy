@@ -12,7 +12,7 @@ type failure struct {
 	code    int
 	pressed bool   // the press may have gone through all the same
 	partly  string // what of a sequence was done before it
-	// Of a pilot's step: not done because it was before, so nothing is missing for it, or the person said no to it, which ends
+	// Of a pilot's step: not done because it was before or they spoke, so nothing is missing for it, or the person said no to it, which ends
 	// the task rather than inviting another way to it.
 	repeated, declined bool
 }

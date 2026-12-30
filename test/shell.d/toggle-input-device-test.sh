@@ -127,8 +127,6 @@ pass "touchpad disable treats USB device names as data"
 
 HOME="$home_dir" XDG_STATE_HOME="$xdg_decoy" OMARCHY_PATH="$ROOT" MARKER="$marker" lua - <<'LUA'
 local seen = {}
--- helpers.lua defines o before the toggles load.
-o = {}
 hl = {
   device = function(opts)
     table.insert(seen, opts)
@@ -136,14 +134,17 @@ hl = {
   -- toggles.lua goes on to restore workspace layouts, which looks at the open
   -- windows; these reloads have none. It also loads the saved monitor
   -- settings, which listen for monitors arriving, and asks for the titlebar
-  -- plugin, which every config load does. Glassy reads whether blur was on.
+  -- plugin, which every config load does.
   get_windows = function() return {} end,
   get_config = function() return false end,
+  get_monitors = function() return {} end,
+  env = function() end,
   on = function() end,
   plugin = { load = function() end },
 }
 
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
+o = { workspaces = { identities = function() return {} end } }
 require("default.hypr.toggles")
 assert(#seen == 1, "reload disables one device")
 assert(seen[1].enabled == false)
@@ -168,14 +169,14 @@ local poc = os.getenv("POC_NAME")
 local snippet = os.getenv("EVAL_SNIPPET")
 local seen, executed = {}, false
 
--- helpers.lua defines o before the toggles load.
-o = {}
 hl = {
   device = function(opts)
     table.insert(seen, opts)
   end,
   get_windows = function() return {} end,
   get_config = function() return false end,
+  get_monitors = function() return {} end,
+  env = function() end,
   on = function() end,
   plugin = { load = function() end },
 }
@@ -195,6 +196,7 @@ assert(executed == true, "unquoted interpolation is the Lua injection")
 
 seen, executed = {}, false
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
+o = { workspaces = { identities = function() return {} end } }
 require("default.hypr.toggles")
 assert(executed == false, "reload must not run os.execute")
 assert(#seen == 1)
@@ -255,16 +257,17 @@ printf 'elan-touchpad\n' >"$reload_state/touchpad-disabled-name"
 
 HOME="$reload_home" XDG_STATE_HOME="$reload_home/.local/state" OMARCHY_PATH="$ROOT" lua - <<'LUA'
 local disabled = {}
--- helpers.lua defines o before the toggles load.
-o = {}
 hl = {
   device = function(opts) table.insert(disabled, opts) end,
   get_windows = function() return {} end,
   get_config = function() return false end,
+  get_monitors = function() return {} end,
+  env = function() end,
   on = function() end,
   plugin = { load = function() end },
 }
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
+o = { workspaces = { identities = function() return {} end } }
 require("default.hypr.toggles")
 assert(#disabled == 1, "only the current name-file disable is applied")
 assert(disabled[1].name == "elan-touchpad", "disable uses the stored device name")

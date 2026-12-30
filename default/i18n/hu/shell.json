@@ -896,15 +896,6 @@
   },
   "vm.warming": "Bemelegítés…",
   "voice.confirmDirectory": "%1 mappában",
-  "voice.error": "Hanghiba",
-  "voice.idle": "Tétlen",
-  "voice.listening": "Figyel",
-  "voice.speaking": "Beszél",
-  "voice.tasks": {
-    "one": "%1 feladat",
-    "other": "%1 feladat"
-  },
-  "voice.thinking": "Gondolkodik",
   "weather.feels": "ÉRZET",
   "weather.fetching": "Előrejelzés lekérése…",
   "weather.humid": "PÁRA",
