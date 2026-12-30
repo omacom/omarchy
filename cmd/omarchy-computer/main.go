@@ -123,8 +123,11 @@ func finish(told any, said string, err error, asJSON bool) {
 		encoder := json.NewEncoder(&laid)
 		encoder.SetEscapeHTML(false)
 		encoder.SetIndent("", "  ")
-		encoder.Encode(json.RawMessage(out))
-		fmt.Print(laid.String())
+		if err := encoder.Encode(json.RawMessage(out)); err != nil {
+			fmt.Println(string(out))
+		} else {
+			fmt.Print(laid.String())
+		}
 	} else {
 		fmt.Println(string(out))
 	}

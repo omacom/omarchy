@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"math/big"
 	"net/url"
 	"os/exec"
@@ -252,7 +253,7 @@ func (t *tab) slide(n int, text, label string) (bool, error) {
 	}
 	at, err := stands()
 	if err != nil {
-		if err == errNoSlider {
+		if errors.Is(err, errNoSlider) {
 			err = nil
 		}
 		return false, err
@@ -308,7 +309,8 @@ func keyring(input string, args ...string) (string, error) {
 // remembered is what the keyring holds under these names, or "" where it answers that it holds nothing.
 func remembered(names []string) (string, error) {
 	kept, err := keyring("", append([]string{"lookup"}, names...)...)
-	if _, merelyMissing := err.(*exec.ExitError); merelyMissing {
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
 		err = nil
 	}
 	return kept, err

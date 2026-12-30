@@ -700,7 +700,7 @@ func activationTarget(w *window, enter, check bool) (*activation, error) {
 	}
 	p, err := aimAt(w, false)
 	if err != nil {
-		return nil, nil // an app that publishes nothing has nothing to say of it
+		return nil, nil //nolint:nilerr // an app that publishes nothing has nothing to say of it
 	}
 	i := slices.IndexFunc(p.items[1:], func(it *item) bool { return it.States.Has(atspi.Focused) })
 	if p.short && enter && (i < 0 || p.items[1+i].States.Has(atspi.Editable)) {
@@ -812,7 +812,7 @@ func confirmActivation(w *window, enter bool, c *confirmation, current func() (*
 func focusForKeys(w *window, typing bool) error {
 	bus, woke, err := accessibility()
 	if err != nil || w.Pid == 0 {
-		return nil
+		return nil //nolint:nilerr // best-effort Qt focus; unavailable accessibility bus is non-fatal
 	}
 	wait := time.Duration(0)
 	if woke {
@@ -825,7 +825,7 @@ func focusForKeys(w *window, typing bool) error {
 	}
 	p, err := aimAt(w, false)
 	if err != nil {
-		return nil
+		return nil //nolint:nilerr // best-effort Qt focus; app without accessibility tree is non-fatal
 	}
 	var editable []*item
 	for _, it := range p.items[1:] {

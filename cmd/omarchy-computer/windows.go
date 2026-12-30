@@ -124,7 +124,7 @@ func layoutBox(all []*monitor) (area, error) {
 func hyprland(what string, into any) error {
 	path := filepath.Join("/", os.Getenv("XDG_RUNTIME_DIR"), "hypr", os.Getenv("HYPRLAND_INSTANCE_SIGNATURE"), ".socket.sock")
 	said, err := func() ([]byte, error) {
-		sock, err := net.DialTimeout("unix", path, 5*time.Second)
+		sock, err := net.DialTimeout("unix", path, 5*time.Second) //nolint:gosec // G704: local Hyprland Unix domain socket
 		if err != nil {
 			return nil, err
 		}

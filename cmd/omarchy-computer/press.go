@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"os/signal"
 	"slices"
 	"strconv"
@@ -135,7 +136,8 @@ func (a aim) checked() (aim, error) {
 func (t *tab) press(at point) error {
 	for _, kind := range []string{"mousePressed", "mouseReleased"} {
 		if err := t.mouse(kind, at, "left", 0); err != nil {
-			if f, ok := err.(*failure); ok {
+			var f *failure
+			if errors.As(err, &f) {
 				f.pressed = kind == "mouseReleased" // it may have gone through all the same
 			}
 			return err
@@ -422,7 +424,8 @@ func (t *tab) buy(n int, c *confirmation, ready func() error, about string) (con
 	pay.stopped = listenForStop()
 	defer signal.Stop(pay.stopped)
 	what, err := t.pay(n, pay, approved, ready)
-	if f, ok := err.(*failure); err != nil && !(ok && f.pressed) {
+	var f *failure
+	if err != nil && !(errors.As(err, &f) && f.pressed) {
 		pay.undo()
 		if stop := pay.stopped.check(); stop != nil {
 			return what, stop

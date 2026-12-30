@@ -283,7 +283,7 @@ func eventSocket() (net.Conn, error) {
 	if runtime == "" || instance == "" {
 		return nil, fail("The Hyprland event socket needs a running Hyprland session")
 	}
-	events, err := net.Dial("unix", filepath.Join(runtime, "hypr", instance, ".socket2.sock"))
+	events, err := net.Dial("unix", filepath.Join(runtime, "hypr", instance, ".socket2.sock")) //nolint:gosec // G704: local Hyprland Unix domain socket
 	if err != nil {
 		return nil, fail("Cannot connect to Hyprland events: %v", err)
 	}

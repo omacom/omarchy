@@ -104,7 +104,8 @@ func computer(name string, args []string) (*done, error) {
 	a := c.given
 	switch name {
 	case "serve":
-		return nil, serveRequests(a.has("foreground"))
+		serveRequests(a.has("foreground"))
+		return nil, nil
 	case "do":
 		o, err := workDesktop(a)
 		if err != nil {

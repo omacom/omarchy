@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -414,7 +415,8 @@ func buyOffer(number, quantity int, c *confirmation) (r *result, open string, er
 		page = page[:m[3]] + strconv.Itoa(quantity) + page[m[4]:]
 	}
 	who, err := account()
-	if f, ok := err.(*failure); ok && f.details["shop"] == "auth_required" {
+	var f *failure
+	if errors.As(err, &f) && f.details["shop"] == "auth_required" {
 		return nil, page, nil
 	} else if err != nil {
 		return nil, "", err
