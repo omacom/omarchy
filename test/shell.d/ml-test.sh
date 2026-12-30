@@ -199,6 +199,7 @@ suggestion=$(OMARCHY_ML_CLIENTS="$clients" "$ROOT/bin/omarchy-ml-workspace" sugg
   fail "the usual window set wins" "$suggestion"
 mkdir -p "$HOME/.local/share/applications"
 printf '[Desktop Entry]\nType=Application\nName=Firefox\nExec=firefox\nStartupWMClass=firefox\n' >"$HOME/.local/share/applications/firefox.desktop"
+printf '[Desktop Entry]\nType=Application\nName=Code\nExec=code\nStartupWMClass=code\n' >"$HOME/.local/share/applications/code.desktop"
 restore=$("$ROOT/bin/omarchy-ml-workspace" restore --print)
 grep -Fq "gio launch" <<<"$restore" ||
   fail "restore prints a launch for each app" "$restore"
