@@ -86,6 +86,8 @@ assertEqual(weather.preferredCurrent(null, rain, sun), rain, 'later wttr reading
 assertEqual(weather.preferredCurrent(night, rain, sun), night, 'Open-Meteo takes priority in either response order')
 assertEqual(weather.preferredCurrent(null, rain, night), rain, 'retry exhaustion releases the icon and measurements together')
 assertEqual(weather.preferredCurrent(null, null, night), night, 'a failed refresh keeps the last good reading')
+assertEqual(weather.weatherResponseCompletesSave(true, 'wttr', false), false, 'a pinned location waits for Open-Meteo during retries')
+assertEqual(weather.weatherResponseCompletesSave(true, 'wttr', true), true, 'a fresh fallback finishes the save after the last retry')
 JS
 
 # 6. CLI contract for omarchy-weather-location (--country optional, validated, backward compatible).

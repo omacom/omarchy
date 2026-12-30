@@ -222,8 +222,8 @@ function preferredCurrent(openMeteo, wttr, previous) {
   return currentIcon(wttr) ? wttr : previous || wttr || null
 }
 
-function weatherResponseCompletesSave(hasConfiguredCoordinates, source) {
-  return hasConfiguredCoordinates ? source === "open-meteo" : source === "wttr"
+function weatherResponseCompletesSave(hasConfiguredCoordinates, source, dailyForecastExhausted) {
+  return hasConfiguredCoordinates && !dailyForecastExhausted ? source === "open-meteo" : source === "wttr"
 }
 
 function wttrNextForecastDays(report, todayString) {

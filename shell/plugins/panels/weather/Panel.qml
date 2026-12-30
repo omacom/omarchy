@@ -90,7 +90,7 @@ Panel {
   onLocationQueryChanged: {
     if (savingLocation) savingLocationQueryStarted = true
     forecastRetries = 0
-    dailyForecastRetries = 0
+    dailyForecastFailures = 0
     openMeteoCurrent = null
     freshWttrCurrent = null
     forecastProc.running = false
@@ -118,7 +118,8 @@ Panel {
   }
 
   property int forecastRetries: 0
-  property int dailyForecastRetries: 0
+  property int dailyForecastFailures: 0
+  readonly property bool dailyForecastExhausted: dailyForecastFailures > 3
 
   // Click-to-edit state for the location label.
   property bool editingLocation: false
@@ -172,7 +173,7 @@ Panel {
     // exhausted round (e.g. waking with the network still down) doesn't
     // starve retries for the rest of the session.
     forecastRetries = 0
-    dailyForecastRetries = 0
+    dailyForecastFailures = 0
     freshWttrCurrent = null
     // Until geo.omarchy.org answers there is nothing to ask for: wait for it
     // rather than have wttr.in look this machine up. Its answer, or its
@@ -377,6 +378,12 @@ Panel {
     return Model.iconForCode(code, night)
   }
 
+  function applyWttrCurrent() {
+    current = Model.preferredCurrent(openMeteoCurrent, freshWttrCurrent, current)
+    if (Model.currentIcon(freshWttrCurrent) && Model.weatherResponseCompletesSave(hasConfiguredCoordinates, "wttr", dailyForecastExhausted))
+      finishSavingLocation()
+  }
+
   function startForecast() {
     if (forecastProc.running) return
     forecastRequestQuery = locationQuery
@@ -403,10 +410,8 @@ Panel {
           root.report = parsed
           root.reportQuery = root.forecastRequestQuery
           root.freshWttrCurrent = parsed.current_condition && parsed.current_condition[0]
-          root.current = Model.preferredCurrent(root.openMeteoCurrent, root.freshWttrCurrent, root.current)
+          root.applyWttrCurrent()
           root.forecastRetries = 0
-          if (Model.weatherResponseCompletesSave(root.hasConfiguredCoordinates, "wttr"))
-            root.finishSavingLocation()
           // Known coordinates already drove the fast open-meteo fetch from
           // refresh(); only a name, or wttr's own IP lookup, needs the area
           // wttr reported.
@@ -437,12 +442,12 @@ Panel {
   // Keep the day/night reading through retries, then use this refresh's
   // wttr.in reading even if it arrived before the retries ran out.
   function scheduleDailyForecastRetry() {
-    if (dailyForecastRetries >= 3) {
+    dailyForecastFailures++
+    if (dailyForecastExhausted) {
       openMeteoCurrent = null
-      current = Model.preferredCurrent(null, freshWttrCurrent, current)
+      applyWttrCurrent()
       return
     }
-    dailyForecastRetries++
     dailyForecastRetryTimer.restart()
   }
 
@@ -470,8 +475,6 @@ Panel {
           var parsed = JSON.parse(raw)
           var parsedCurrent = Model.openMeteoCurrentCondition(parsed)
           root.dailyForecastReport = parsed
-          if (Model.weatherResponseCompletesSave(root.hasConfiguredCoordinates, "open-meteo"))
-            root.finishSavingLocation()
           if (!Model.currentIcon(parsedCurrent)) {
             if (!root.current) root.current = parsedCurrent
             root.scheduleDailyForecastRetry()
@@ -479,7 +482,9 @@ Panel {
           }
           root.openMeteoCurrent = parsedCurrent
           root.current = parsedCurrent
-          root.dailyForecastRetries = 0
+          root.dailyForecastFailures = 0
+          if (Model.weatherResponseCompletesSave(root.hasConfiguredCoordinates, "open-meteo"))
+            root.finishSavingLocation()
         } catch (e) {
           // Keep last-good daily forecast visible, but try again shortly.
           root.scheduleDailyForecastRetry()
@@ -517,7 +522,7 @@ Panel {
       if (!root.savingLocationQueryStarted) {
         root.savingLocationQueryStarted = true
         root.forecastRetries = 0
-        root.dailyForecastRetries = 0
+        root.dailyForecastFailures = 0
         forecastProc.running = false
         dailyForecastProc.running = false
         Qt.callLater(root.refresh)
