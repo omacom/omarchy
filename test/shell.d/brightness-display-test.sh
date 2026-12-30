@@ -389,6 +389,8 @@ if (( EUID != 0 )); then
   (( $(grep -c ' detect --brief' "$call_log" || true) == detect_count )) || \
     { tail -n 3 "$call_log" >&2; ls -la "$i2c_dev_dir" >&2; fail "unwritable I2C devices never reach ddcutil"; }
   pass "unwritable I2C devices never reach ddcutil"
+else
+  skip "an unwritable I2C node cannot be tested as root"
 fi
 
 rm -f "$i2c_dev_dir/i2c-9"
