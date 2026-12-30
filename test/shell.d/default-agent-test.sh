@@ -617,6 +617,23 @@ assert_bypass amp amp --dangerously-allow-all
 [[ ! -s $clipboard_log && ! -s $notification_history ]] || fail "Freebuff launcher leaves the clipboard alone without a prompt"
 pass "agent launcher skips permission prompts for every supported agent"
 
+assert_review() {
+  local agent=$1
+  shift
+
+  printf '%s\n' "$agent" >"$agent_file"
+  omarchy-agent --review --cli --prompt "Review this project"
+  assert_launched "$agent" "keeps tool approval prompts during review" "$@"
+}
+
+assert_review opencode opencode --prompt "Review this project"
+assert_review kilo kilo "--prompt=Review this project"
+assert_review grok env -u GROK_HOME OMARCHY_AGENT_GROK_HOME= grok --permission-mode default -- "Review this project"
+assert_review claude env -u CLAUDE_CONFIG_DIR OMARCHY_AGENT_CLAUDE_HOME= claude --permission-mode default -- "Review this project"
+assert_review omp omp -- "Review this project"
+assert_review codex env -u CODEX_HOME OMARCHY_AGENT_CODEX_HOME= codex -- "Review this project"
+pass "agent launcher keeps tool approval prompts when reviewing a failed command"
+
 printf '%s\n' "opencode" >"$agent_file"
 omarchy-agent
 mapfile -d '' -t launch_args <"$launch_log"
