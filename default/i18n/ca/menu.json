@@ -1434,7 +1434,7 @@
     "label": "Desactiva l'agent gcr"
   },
   "appearance.voice-effect": {
-    "label": "Efecte Omavoice"
+    "label": "Efecte Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Cintes harmòniques"
@@ -1443,7 +1443,7 @@
     "label": "Halo d'eclipsi"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Veu predeterminada"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1455,6 @@
   "setup.security.tpm": {
     "label": "Bloqueig del disc",
     "description": "Fes que el disc només s'obri en aquest ordinador, utilitzant el xip de seguretat TPM"
-  },
-  "setup.default.voice-brain": {
-    "label": "Cervell d'Omavoice"
   },
   "setup.default.voice.install": {
     "label": "Instal·la"
@@ -1721,5 +1718,51 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Desactivat"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Més"
+  },
+  "install.ai.service": {
+    "label": "Servei"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Servei",
+    "title": "Elimina"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Orbe"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blocs"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Barres"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Tema"
   }
 }

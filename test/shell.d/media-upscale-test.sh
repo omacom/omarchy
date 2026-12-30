@@ -166,7 +166,8 @@ print(json.dumps({{
   assert seen[-1][1] == {"max_edge": "5120", "format": "webp"}
 
   # --in-place preserves file permissions and overwrites atomically
-  in_place = root / "wall.jpg"
+  # A valid long filename must leave room for the temporary file too.
+  in_place = root / ("a" * 250 + ".jpg")
   in_place.write_bytes(valid_imgs["jpg"])
   in_place.chmod(0o640)
   res = subprocess.run([os.environ["CLI"], "media", "upscale", str(in_place), "--5k", "--in-place"], env=env, capture_output=True, text=True)

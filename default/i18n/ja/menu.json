@@ -1434,7 +1434,7 @@
     "label": "gcrエージェントを停止"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice エフェクト"
+    "label": "Omi エフェクト"
   },
   "appearance.voice-effect.ribbons": {
     "label": "ハーモニックリボン"
@@ -1443,7 +1443,7 @@
     "label": "エクリプスヘイロー"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "デフォルトの音声"
   },
   "setup.default.voice.woman": {
@@ -1458,9 +1458,6 @@
   "setup.security.tpm": {
     "label": "ディスクロック",
     "description": "TPMセキュリティチップを使い、このコンピューターでのみディスクを開けるようにします"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice ブレイン"
   },
   "update.hardware.ram-tuning": {
     "label": "RAMチューニング",
@@ -1721,5 +1718,51 @@
   },
   "appearance.sounds.startup.off": {
     "label": "オフ"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "もっと見る"
+  },
+  "install.ai.service": {
+    "label": "サービス"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "サービス",
+    "title": "削除"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "オーブ"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "ブロック"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "バー"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "テーマ"
   }
 }

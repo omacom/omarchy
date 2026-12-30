@@ -1434,7 +1434,7 @@
     "label": "I-off ang gcr Agent"
   },
   "appearance.voice-effect": {
-    "label": "Epekto ng Omavoice"
+    "label": "Epekto ni Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Mga lasong harmoniko"
@@ -1443,7 +1443,7 @@
     "label": "Halo ng eklipse"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Default na boses"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1455,6 @@
   "setup.security.tpm": {
     "label": "Lock ng Disk",
     "description": "Gawing sa computer lang na ito nabubuksan ang disk, gamit ang TPM security chip nito"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice Brain"
   },
   "setup.default.voice.install": {
     "label": "I-install"
@@ -1721,5 +1718,51 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Naka-off"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Higit pa"
+  },
+  "install.ai.service": {
+    "label": "Serbisyo"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Serbisyo",
+    "title": "Alisin"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Orb"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Mga Bloke"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Mga Bar"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Tema"
   }
 }

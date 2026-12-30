@@ -1434,7 +1434,7 @@
     "label": "Sluk gcr-agent"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice-effekt"
+    "label": "Omi-effekt"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniske bånd"
@@ -1443,7 +1443,7 @@
     "label": "Formørkelseshalo"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Standardstemme"
   },
   "setup.default.voice.woman": {
@@ -1458,9 +1458,6 @@
   "setup.security.tpm": {
     "label": "Disklås",
     "description": "Få disken til kun at åbne på denne computer med dens TPM-sikkerhedschip"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice-hjerne"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-tuning",
@@ -1721,5 +1718,51 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Fra"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Mere"
+  },
+  "install.ai.service": {
+    "label": "Tjeneste"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Tjeneste",
+    "title": "Fjern"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Kugle"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blokke"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Bjælker"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Tema"
   }
 }

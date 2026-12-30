@@ -1434,7 +1434,7 @@
     "label": "Isključi gcr-ov agent"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice efekt"
+    "label": "Omi efekt"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonijske vrpce"
@@ -1443,7 +1443,7 @@
     "label": "Halo pomrčine"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Zadani glas"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1455,6 @@
   "setup.security.tpm": {
     "label": "Zaključavanje diska",
     "description": "Disk se otvara samo na ovom računalu pomoću TPM sigurnosnog čipa"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice mozak"
   },
   "setup.default.voice.install": {
     "label": "Instaliraj"
@@ -1721,5 +1718,51 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Isključeno"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Više"
+  },
+  "install.ai.service": {
+    "label": "Usluga"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Usluga",
+    "title": "Ukloni"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Kugla"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blokovi"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Trake"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Tema"
   }
 }

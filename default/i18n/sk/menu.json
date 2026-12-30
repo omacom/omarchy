@@ -1434,7 +1434,7 @@
     "label": "Vypnúť agenta gcr"
   },
   "appearance.voice-effect": {
-    "label": "Efekt Omavoice"
+    "label": "Efekt Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonické stuhy"
@@ -1443,7 +1443,7 @@
     "label": "Halo zatmenia"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Predvolený hlas"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1455,6 @@
   "setup.security.tpm": {
     "label": "Zámok disku",
     "description": "Umožní otvoriť disk len v tomto počítači pomocou bezpečnostného čipu TPM"
-  },
-  "setup.default.voice-brain": {
-    "label": "Mozog Omavoice"
   },
   "setup.default.voice.install": {
     "label": "Inštalovať"
@@ -1721,5 +1718,51 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Vypnuté"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Viac"
+  },
+  "install.ai.service": {
+    "label": "Služba"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Služba",
+    "title": "Odstrániť"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Guľa"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Bloky"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Pásy"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Téma"
   }
 }
