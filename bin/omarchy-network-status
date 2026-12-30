@@ -134,7 +134,9 @@ print_verbose() {
   [[ -n $iface ]] || return 0
   gw=$(jq -r '.[0].gateway // .[0].via.host // ""' <<<"$route_json" 2>/dev/null)
   src=$(jq -r '.[0].prefsrc // .[0].src // ""' <<<"$route_json" 2>/dev/null)
-  prefix=$(ip -j addr show "$iface" 2>/dev/null | jq -r --arg src "$src" '.[0].addr_info[]? | select(.local == $src) | .prefixlen // ""' 2>/dev/null | head -n 1)
+  prefix=$(ip -j addr show "$iface" 2>/dev/null | jq -r --arg src "$src" '
+    first(.[0].addr_info[]? | select(.local == $src) | .prefixlen) // ""
+  ' 2>/dev/null)
 
   # Copying a link-local gateway needs the same interface scope as ping.
   if [[ ${gw,,} == fe[89ab]?:* && $gw != *%* ]]; then
