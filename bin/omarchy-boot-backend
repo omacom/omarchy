@@ -22,6 +22,11 @@ elif [[ $state_content != *": No such file or directory" ]]; then
   printf '%s\n' "$state_content" >&2
   exit 1
 fi
+trial_hook=${OMARCHY_BOOT_PACMAN_HOOKS:-/etc/pacman.d/hooks}/95-omarchy-boot-trial.hook
+if [[ -z $phase && ( -e $trial_hook || -L $trial_hook ) ]]; then
+  echo "omarchy-boot-backend: switch trial hook is present, but $state has no phase" >&2
+  exit 1
+fi
 limine_gate=${OMARCHY_LIMINE_GATE:-/var/lib/omarchy/limine.enabled}
 
 # An Apple Silicon Mac carries Limine's tools from its boot package but boots

@@ -22,6 +22,7 @@ chmod +x "$tmp/bin/omarchy-hw-aarch64-apple"
 
 backend() {
   env PATH="$tmp/bin:$tmp/sys" OMARCHY_BOOT_STORE="$tmp/store" \
+    OMARCHY_BOOT_PACMAN_HOOKS="$tmp/hooks" \
     OMARCHY_BOOT_SYSTEMD_MARKER="$tmp/marker" "$ROOT/bin/omarchy-boot-backend" "$@" | paste -sd' ' -
 }
 
@@ -62,6 +63,14 @@ fi
 pass "the switch's phase decides while there is one"
 
 rm "$tmp/store/state"
+mkdir -p "$tmp/hooks"
+touch "$tmp/hooks/95-omarchy-boot-trial.hook"
+if env PATH="$tmp/bin:$tmp/sys" OMARCHY_BOOT_STORE="$tmp/store" \
+  OMARCHY_BOOT_PACMAN_HOOKS="$tmp/hooks" \
+  OMARCHY_BOOT_SYSTEMD_MARKER="$tmp/marker" "$ROOT/bin/omarchy-boot-backend" --managed >/dev/null 2>&1; then
+  fail "missing boot state while 95-omarchy-boot-trial.hook is present must fail closed"
+fi
+rm -f "$tmp/hooks/95-omarchy-boot-trial.hook"
 
 # An Apple Silicon Mac has Limine's tools from its boot package, and boots
 # Limine only once it carries the gate marker.
