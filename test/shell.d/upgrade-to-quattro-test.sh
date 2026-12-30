@@ -91,8 +91,7 @@ pass "Omarchy 4 upgrade cannot finish with pending migrations"
 # pin and the next boot has no root=; a false negative appends a second pin.
 eval "$(sed -n '/^kernel_cmdline_root_pinned() {$/,/^}$/p' "$upgrade_to_quattro")"
 pin_root=$(mktemp -d)
-retire_tmp=""
-trap 'rm -rf "$pin_root" "${retire_tmp:-}"' EXIT
+trap 'rm -rf "$pin_root"' EXIT
 as_root() {
   local script=${3//\/etc\//$pin_root/etc/}
   bash -c "${script//\/usr\/share\//$pin_root/usr/share/}"
@@ -337,13 +336,10 @@ login_calls=$(exercise_login no 0)
 keeps_sddm "$login_calls" || fail "Omarchy 4 upgrade keeps SDDM on a channel without greetd" "$login_calls"
 pass "Omarchy 4 upgrade switches to greetd only once its configuration is written"
 
-# Retired user configs (especially uwsm/env) must already be removed before
-# copy steps run, so an abort during copy_* cannot leave stale retired files
-# sitting next to their backups shadowing packaged defaults.
-retire_tmp=$(mktemp -d)
-retire_root="$retire_tmp/share/omarchy"
-retire_home="$retire_tmp/home"
-retire_bin="$retire_tmp/bin"
+# Fail the forced copy of an existing config after the missing-file pass.
+retire_root="$pin_root/share/omarchy"
+retire_home="$pin_root/home"
+retire_bin="$pin_root/bin"
 mkdir -p "$retire_root/config/hypr" "$retire_home/.config/uwsm" "$retire_home/.config/systemd/user" "$retire_home/.config/hypr" "$retire_bin"
 printf '%s\n' '-- default hyprland' >"$retire_root/config/hypr/hyprland.lua"
 printf '%s\n' '-- existing hyprland' >"$retire_home/.config/hypr/hyprland.lua"
@@ -355,10 +351,7 @@ printf '%s\n' '[Default Applications]' 'text/html=firefox.desktop' >"$retire_hom
 real_cp=$(command -v cp)
 cat >"$retire_bin/cp" <<SH
 #!/bin/bash
-if [[ \$* == *"/config/hypr/hyprland.lua "* ]]; then
-  echo "simulated copy failure" >&2
-  exit 1
-fi
+[[ \$1 == "-P" && \$2 == */config/hypr/hyprland.lua ]] && exit 42
 exec "$real_cp" "\$@"
 SH
 chmod +x "$retire_bin/cp"
@@ -370,7 +363,7 @@ retire_status=0
 HOME="$retire_home" BACKUP_SUFFIX="test" OMARCHY_UPGRADE_YES=1 \
   PATH="$retire_bin:$PATH" bash -c "$user_setup_script" >/dev/null 2>&1 || retire_status=$?
 
-(( retire_status != 0 )) || fail "user transition reports failure when copying defaults fails"
+(( retire_status == 42 )) || fail "user transition propagates the simulated copy failure" "exit $retire_status"
 [[ ! -e $retire_home/.config/uwsm/env ]] ||
   fail "user transition retires uwsm/env before an abort in the copy steps"
 [[ -f $retire_home/.config/uwsm/env.omarchy-upgrade-to-quattro.test.bak && -f $retire_home/.config/uwsm/env.d/99-omarchy-upgrade-env ]] ||
@@ -383,5 +376,4 @@ grep -qxF 'export FOO=bar' "$retire_home/.config/uwsm/env.d/99-omarchy-upgrade-e
   fail "user transition keeps backup of retired unit"
 grep -qxF 'text/html=firefox.desktop' "$retire_home/.config/mimeapps.list" ||
   fail "user transition keeps customized retired configs intact"
-rm -rf "$retire_tmp"
 pass "Omarchy 4 upgrade retires stock user configs before copy steps can abort"
