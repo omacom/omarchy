@@ -67,16 +67,14 @@ user_helper() {
 
 # An administrator's password is tried alone first: after a typo sudo would try
 # the lines after it too, and soon lock the account. For anyone else sudo
-# doesn't ask.
+# doesn't ask. Away from the terminal, what sudo is granted here is this
+# subshell's alone, and the terminal keeps its own.
 user_as_root() {
-  local mine=$1 new=$2 status=0
+  local mine=$1 new=$2
   shift 2
-  sudo -k
-  if [[ " $(id -nG) " == *" wheel "* ]] && ! printf '%s\n' "$mine" | sudo -S -p '' -v; then
+  if [[ " $(id -nG) " == *" wheel "* ]] && ! printf '%s\n' "$mine" | setsid -w sudo -S -p '' -v; then
     omarchy-i18n users.wrongPassword
     return 1
   fi
-  printf '%s\n' "$mine" "$mine" "$new" | sudo -S -p '' omarchy-user-helper "$@" || status=$?
-  sudo -k
-  return "$status"
+  printf '%s\n' "$mine" "$mine" "$new" | setsid -w sudo -S -p '' omarchy-user-helper "$@"
 }
