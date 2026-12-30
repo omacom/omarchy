@@ -538,7 +538,11 @@ function M.titlebars()
 
   -- Obsidian's native frame and Chromium's system title bar ask the compositor
   -- for controls. Follow that request when the app stops drawing its own.
-  hl.window_rule({ match = { class = o.self_framed_apps }, ["hyprbars:no_bar"] = "csd" })
+  hl.window_rule({ match = { class = o.self_framed_apps, xwayland = false }, ["hyprbars:no_bar"] = "csd" })
+
+  -- XWayland cannot signal a native frame request. Keep the browser exception
+  -- there, but leave apps like Obsidian their only drag handle and close button.
+  hl.window_rule({ match = { class = o.chromium_browsers, xwayland = true }, ["hyprbars:no_bar"] = "csd" })
   for _, overlay in ipairs({
     { tag = "pip" },
     { class = "^WebcamOverlay-(small|medium|large)$" },

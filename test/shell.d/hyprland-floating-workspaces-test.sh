@@ -751,6 +751,7 @@ for _, rule in ipairs(s.rules) do
     error("Steam windows lose their only drag handle before XWayland move support ships")
   end
   if rule.match and rule.match.class == o.self_framed_apps then
+    assert(rule.match.xwayland == false, "XWayland Obsidian loses its only window controls in native frame mode")
     assert(rule["hyprbars:no_bar"] == "csd", "apps requesting a native frame lose the Omarchy titlebar")
     print(rule.match.class)
   end
