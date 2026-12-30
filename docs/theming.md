@@ -8,7 +8,7 @@ theme files from `default/themed/*.tpl` when `omarchy-theme-set <name>` runs.
 
 Beyond `colors.toml` and hand-written config overrides, a first-party theme can ship `backgrounds/` (users overlay their own via `~/.config/omarchy/backgrounds/<name>/`; the active image is the `~/.local/state/omarchy/current/background` symlink), `preview.png` for the theme switcher, `splash/` with pictures for the unlock and shutdown screens, `keyboard.rgb`, and a `light.mode` marker file.
 
-The boot splash, with its drive-unlock prompt, the login screen, and the shutdown icon take the theme's `background`, `foreground`, `accent` and `red` (or optional `splash_background`, `splash_foreground`, `splash_accent` and `splash_error` overrides in `colors.toml`), and draw its `splash/unlock.png` and `splash/shutdown.png` when it has them ([boot-splash.md](boot-splash.md#colors)). Apple Silicon keeps Plymouth, in Omarchy's default look, for its drive unlock.
+The boot splash, with its drive-unlock prompt, the login screen, and the shutdown icon take the theme's `background`, `foreground`, `accent` and `red` (or optional `splash_background`, `splash_foreground`, `splash_accent` and `splash_error` overrides in `colors.toml`), and draw its `splash/unlock.png` and `splash/shutdown.png`, still or moving, when it has them ([boot-splash.md](boot-splash.md#colors)). Apple Silicon keeps Plymouth, in Omarchy's default look, for its drive unlock.
 
 The built-in themes' stills live in [omacom/omarchy-themes-backgrounds](https://github.com/omacom/omarchy-themes-backgrounds), not in this repository, and ship as the `omarchy-themes-backgrounds` package into `/usr/share/omarchy/themes/<name>/backgrounds/`. `omarchy-theme-set` copies that packaged `backgrounds/` (stills, intros and loops) into the theme it stages without overwriting what the theme ships, so a dev-linked checkout gets them too. A theme left with no backgrounds at all, its own or the user's, gets one drawn from its colors: `omarchy-theme-bg-generate` writes `backgrounds/omarchy.png`, the Omarchy mark in the theme's `accent` centered on its `background`.
 
@@ -192,6 +192,7 @@ widgets = [
 - `id` is `clock`, `date`, `playing` (the title and artist while music plays) or `picture`.
 - `position` is a corner, a side or `center`, and `offset` moves it inward from there, across and then down or up.
 - `size` is the text's or the picture's height in pixels, `font` a file in the theme's `fonts/` folder, and `format` the clock's or the date's.
+- `color` can be a list, such as `["background", "accent"]`, for a theme whose wallpapers are both light and dark. The one that stands out most from the wallpaper behind it is used. Over a video it is the first.
 
 ### Pictures in the shell
 
@@ -299,7 +300,7 @@ The restriction lives in `omarchy-theme-set` rather than in `omarchy-theme-insta
 
 ### Themes from themes.omarchy.org
 
-`omarchy theme install <name>` and the theme browser (`omarchy theme browse`, `shell/plugins/theme-browser`) take a theme from the site instead of a URL. The site checks each listed repo at one commit, and `omarchy-theme-fetch` installs exactly that commit, so nothing pushed since comes along. It downloads only the kinds of files a theme is made of, listed at the top of that script: TOML, pictures, videos, sounds, fonts, shaders, text, and the license and readme. Scripts, programs and Lua in the repo never reach the machine, and `alacritty.toml` only does for an old theme with neither a `colors.toml` nor a `theme.toml` to take its colors from. A new kind of file themes can use has to be added there. It leaves an `omarchy-marketplace` file in the clone's `.git`, where no repo can put one of its own. `omarchy theme update` moves a theme with that file to the commit the site lists now, and pulls the others as before. A folder without the file, or with changes in it, is the user's own and is never replaced. `omarchy-theme-set` then applies the rules above to these themes as to any other repo.
+`omarchy theme install <name>` and the theme browser (`omarchy theme browse`, `shell/plugins/theme-browser`) take a theme from the site instead of a URL. The site checks each listed repo at one commit, and `omarchy-theme-fetch` installs exactly that commit, so nothing pushed since comes along. It downloads only the kinds of files a theme is made of, listed at the top of that script: TOML, a theme's own colors for btop, the browser and the keyboard, pictures, videos, sounds, fonts, shaders, text, and the license and readme. Scripts, programs and Lua in the repo never reach the machine, and `alacritty.toml` only does for an old theme with neither a `colors.toml` nor a `theme.toml` to take its colors from. A new kind of file themes can use has to be added there. It leaves an `omarchy-marketplace` file in the clone's `.git`, where no repo can put one of its own. `omarchy theme update` moves a theme with that file to the commit the site lists now, and pulls the others as before. A folder without the file, or with changes in it, is the user's own and is never replaced. `omarchy-theme-set` then applies the rules above to these themes as to any other repo.
 
 What this does not cover: a theme distributed as an archive rather than a git repo, extracted into `~/.config/omarchy/themes/` by hand, is indistinguishable from one the user wrote and stages in full. `omarchy theme install` only takes a git URL or a listed name, so the supported paths are always filtered, but the check is a statement about where a theme came from and not a sandbox.
 
@@ -629,6 +630,7 @@ Common shell sections include:
 - `[lock]`
 - `[image-picker]`
 - `[dictation]`, the [dictation effect](#dictation-effect)
+- `[omi]`, the [Omi effect](#omi-effect)
 - `[spacing]`
 - `[font]`
 
@@ -655,6 +657,25 @@ height = 72
 | `speed` | How fast it moves on its own, from 0 to 3. 1 by default. How it follows the voice stays the same |
 
 In a `theme.toml` the section is `[shell.dictation]`, where `colors` can also name palette colors: `"green yellow red"`.
+
+### Omi effect
+
+While Omi is open, an effect in the lower-right corner listens, thinks and speaks with it. `[omi]` gives a theme its own, with no code:
+
+```toml
+[omi]
+shape  = "blocks"
+colors = "#00c000 #ffe000 #ff3030"
+```
+
+| Key | What it sets |
+| --- | --- |
+| `shape` | `halo`, the default, `ribbons`, `bars`, `blocks` (bars in squares, as on an old equalizer) or `orb` (a ball of colored glass) |
+| `colors` | One to three colors. `bars` run from the first in the middle to the last at the sides, `blocks` from the first at the bottom to the last at the top, and an `orb` from the first at the bottom to the last at the top. Without it, the accent and its neighbors |
+| `size` | How wide it is, 48 to 400 pixels. Every shape has its own default: 104 for `halo` and `orb`, 128 for `bars` and `blocks`, 220 for `ribbons` |
+| `speed` | How fast it moves on its own, from 0 to 3. 1 by default. At 0 it moves only with the user's voice, and stands still while Omi thinks and speaks |
+
+In a `theme.toml` the section is `[shell.omi]`, where `colors` can also name palette colors. A shape the user picked with `omarchy voice effect <name>` wins over the theme's, until they pick `auto`.
 
 ## QML border API
 

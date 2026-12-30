@@ -26,7 +26,7 @@ fi
 
 CREDENTIALS=(omarchy-splash.cred omarchy-splash-picture.cred)
 # Without "splash" in its name, which Plymouth would take for the switch
-# (SPLASH_INITRD in omarchy-boot-sync).
+# (splashInitrd in cmd/omarchy-boot/boot/uki.go).
 INITRD=omarchy-colors.cpio
 
 mkdir -p "$1/loader/credentials"

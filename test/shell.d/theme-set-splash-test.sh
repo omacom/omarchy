@@ -395,6 +395,7 @@ packed() { bsdtar -xOf "$initrd_creds/omarchy-colors.cpio" ".extra/global_creden
 pack_initrd || fail "the splash initrd is packed without a credential"
 [[ $(packed_files) == ".extra .extra/global_credentials" ]] ||
   fail "without a credential the splash initrd holds the directory alone" "$(packed_files)"
+[[ $(head -c 6 "$initrd_creds/omarchy-colors.cpio") == 070701 ]] || fail "the splash initrd is a newc archive, which the kernel unpacks"
 
 echo 'accent=#445566' >"$initrd_creds/omarchy-splash.cred"
 printf '\0\1\0\1\xff\0grid' >"$initrd_creds/omarchy-splash-picture.cred"

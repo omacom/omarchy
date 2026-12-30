@@ -113,6 +113,9 @@ func finish(told any, said string, err error, asJSON bool) {
 		}
 		os.Exit(f.code)
 	}
+	if conversing {
+		return
+	}
 	if !asJSON {
 		fmt.Println(said)
 	} else if out := []byte(plain(told)); isTerminal(os.Stdout) {

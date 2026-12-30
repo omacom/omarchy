@@ -1434,7 +1434,7 @@
     "label": "Вимкнути агент gcr"
   },
   "appearance.voice-effect": {
-    "label": "Ефект Omavoice"
+    "label": "Ефект Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Гармонійні стрічки"
@@ -1443,7 +1443,7 @@
     "label": "Ореол затемнення"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Типовий голос"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1455,6 @@
   "setup.security.tpm": {
     "label": "Блокування диска",
     "description": "Диск відкриватиметься лише на цьому комп'ютері завдяки чипу безпеки TPM"
-  },
-  "setup.default.voice-brain": {
-    "label": "Мозок Omavoice"
   },
   "setup.default.voice.install": {
     "label": "Встановити"
@@ -1730,5 +1727,42 @@
   },
   "appearance.theme.more": {
     "label": "Ще"
+  },
+  "install.ai.service": {
+    "label": "Сервіс"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Сервіс",
+    "title": "Видалити"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Сфера"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Блоки"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Стовпчики"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Тема"
   }
 }

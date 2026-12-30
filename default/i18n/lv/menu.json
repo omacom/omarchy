@@ -1434,7 +1434,7 @@
     "label": "Izslēgt gcr aģentu"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice efekts"
+    "label": "Omi efekts"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniskās lentes"
@@ -1443,7 +1443,7 @@
     "label": "Aptumsuma oreols"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Noklusējuma balss"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1455,6 @@
   "setup.security.tpm": {
     "label": "Diska bloķēšana",
     "description": "Ļauj disku atvērt tikai šajā datorā, izmantojot tā TPM drošības mikroshēmu"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice smadzenes"
   },
   "setup.default.voice.install": {
     "label": "Instalēt"
@@ -1730,5 +1727,42 @@
   },
   "appearance.theme.more": {
     "label": "Vairāk"
+  },
+  "install.ai.service": {
+    "label": "Pakalpojums"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Pakalpojums",
+    "title": "Noņemt"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Lode"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Bloki"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Joslas"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Tēma"
   }
 }

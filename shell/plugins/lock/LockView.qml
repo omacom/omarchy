@@ -42,6 +42,7 @@ Item {
   // "theme" is a theme's own: the field where position and offset put it, with
   // what widgets lists around it. Anything else is the field alone.
   property var config: ({})
+  property var shades: null
   readonly property string layout: String(config.layout || "")
   readonly property bool splash: layout === "splash"
   readonly property bool cornerClock: layout === "corner"
@@ -237,6 +238,7 @@ Item {
       model: root.themed ? Util.widgetList(root.config.widgets) : []
       now: root.now
       timeFormat: root.timeFormat
+      shades: root.shades
     }
 
     MouseArea {
@@ -441,8 +443,10 @@ Item {
       textFormat: Text.PlainText
       anchors.top: inputField.bottom
       anchors.topMargin: 18
-      anchors.horizontalCenter: inputField.horizontalCenter
+      x: Util.clamp(Math.round(inputField.x + (inputField.width - width) / 2), Style.gapsOut, root.width - width - Style.gapsOut)
       visible: root.fingerprintConfigured && root.fingerprintUnavailable
+      width: Math.min(implicitWidth, root.width - Style.gapsOut * 2)
+      wrapMode: Text.Wrap
       text: Commons.I18n.t("lock.fingerprintUnavailable")
       color: Commons.Color.lock.textError
       font.family: Style.font.family

@@ -121,7 +121,7 @@ for arg in "$@"; do
   fi
 done
 
-hyprctl eval "$expr" >/dev/null
+hyprctl eval "$expr" >/dev/null || exit 1
 
 for i in "${!names[@]}"; do
   # The resized monitor saves the scale it was given, not one read back from

@@ -1434,7 +1434,7 @@
     "label": "Stäng av gcr-agenten"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice-effekt"
+    "label": "Omi-effekt"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniska band"
@@ -1443,7 +1443,7 @@
     "label": "Förmörkelsehalo"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Standardröst"
   },
   "setup.default.voice.woman": {
@@ -1458,9 +1458,6 @@
   "setup.security.tpm": {
     "label": "Disklås",
     "description": "Se till att disken bara öppnas i den här datorn via dess TPM-säkerhetschip"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice-hjärna"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-justering",
@@ -1730,5 +1727,42 @@
   },
   "appearance.theme.more": {
     "label": "Mer"
+  },
+  "install.ai.service": {
+    "label": "Tjänst"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Tjänst",
+    "title": "Ta bort"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Klot"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Block"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Staplar"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Tema"
   }
 }

@@ -24,11 +24,12 @@ var pageScriptOf = func() string {
 // tab is one of the browser's, through the helper's session for it and an isolated world of the agent's own.
 type tab struct {
 	*link
-	target  target
-	session string
-	context int
-	script  int   // the context that has the page script
-	arrived *view // the look at a page taken as it arrived, not told yet
+	target   target
+	session  string
+	context  int
+	script   int   // the context that has the page script
+	scrolled bool  // what is acted on was out of sight, so other controls are in view now
+	arrived  *view // the look at a page taken as it arrived, not told yet
 }
 
 func (c *link) attach(t target) (*tab, error) {
@@ -56,7 +57,7 @@ func (c *link) current(navigating bool) (*tab, error) {
 	var use target
 	if len(tabs) > 0 && chosen == "" {
 		use = tabs[0]
-	} else if use, err = c.newTab(); err != nil { // open after a close gets a tab of its own
+	} else if use, err = c.newTab(false); err != nil { // open after a close gets a tab of its own
 		return nil, err
 	}
 	t, err := c.attach(use)
