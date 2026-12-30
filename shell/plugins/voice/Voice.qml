@@ -293,6 +293,11 @@ Item {
       return "ok"
     }
     function update(payloadJson: string): string {
+      try {
+        if (!Util.isPlainObject(JSON.parse(payloadJson))) return "invalid payload: expected JSON object"
+      } catch (e) {
+        return "invalid payload: " + e
+      }
       root.applyState(payloadJson)
       return "ok"
     }

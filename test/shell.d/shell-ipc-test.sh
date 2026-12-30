@@ -468,6 +468,23 @@ assertEqual(osdIpcShow('--help'), 'invalid payload: --help', 'osd IPC show rejec
 assertEqual(osdShows, 0, 'osd IPC show does not open the OSD for malformed JSON')
 assertEqual(osdIpcShow('{"message":"hi"}'), 'ok', 'osd IPC show accepts valid JSON payloads')
 assertEqual(osdShows, 1, 'osd IPC show opens the OSD for valid JSON')
+
+// Voice's IPC update() rejects empty, malformed, and non-object JSON without
+// calling applyState(), while valid JSON objects still update and return "ok".
+const utilQml = fs.readFileSync(path.join(root, 'shell/Commons/Util.qml'), 'utf8')
+const isPlainObjectSource = utilQml.match(/function isPlainObject\(value\) \{[\s\S]*?\n  \}/)[0]
+const isPlainObject = new Function(`${isPlainObjectSource}; return isPlainObject`)()
+const voiceQml = fs.readFileSync(path.join(root, 'shell/plugins/voice/Voice.qml'), 'utf8')
+const voiceUpdateBody = voiceQml.match(/ShellIpc \{[\s\S]*?function update\(payloadJson: string\): string \{([\s\S]*?)\n    \}/)[1]
+let voiceUpdates = 0
+const voiceIpcUpdate = new Function('root', 'Util', 'payloadJson', voiceUpdateBody).bind(null, { applyState: () => { voiceUpdates++ } }, { isPlainObject })
+for (const bad of ['', '   ', 'not-json', 'null', '[]', '123', '"text"', 'true']) {
+  const reply = voiceIpcUpdate(bad)
+  assertEqual(reply.startsWith('invalid payload:'), true, 'voice IPC update rejects invalid payload ' + JSON.stringify(bad))
+}
+assertEqual(voiceUpdates, 0, 'voice IPC update does not call applyState for invalid payloads')
+assertEqual(voiceIpcUpdate('{"active":true,"phase":"listening"}'), 'ok', 'voice IPC update accepts valid JSON object payloads')
+assertEqual(voiceUpdates, 1, 'voice IPC update calls applyState for valid JSON object payloads')
 JS
 
 # The same takeover in a real Quickshell: two ShellIpc handlers for one
