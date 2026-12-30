@@ -12,7 +12,6 @@ import json
 import os
 import re
 import secrets
-import select
 import shlex
 import shutil
 import signal
@@ -283,17 +282,9 @@ def open_lock(path: Path, flags: int = os.O_RDWR | os.O_CREAT) -> int:
     return os.open(path, flags | os.O_NOFOLLOW, 0o600)
 
 
-def try_flock(fd: int) -> bool:
+def try_flock(fd: int, mode: int = fcntl.LOCK_EX) -> bool:
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        return True
-    except BlockingIOError:
-        return False
-
-
-def try_flock_shared(fd: int) -> bool:
-    try:
-        fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        fcntl.flock(fd, mode | fcntl.LOCK_NB)
         return True
     except BlockingIOError:
         return False
@@ -347,7 +338,7 @@ def update_lock_holder() -> tuple[bool, int | None]:
     try:
         held = flock_held_proc(fd)
         if held is None:
-            held = not try_flock_shared(fd)
+            held = not try_flock(fd, fcntl.LOCK_SH)
         if not held:
             return False, None
         content = os.pread(fd, 64, 0).decode("utf-8", errors="ignore").strip()
@@ -1698,11 +1689,9 @@ def wait_for_lock_release(lock_path: Path) -> None:
                     return
                 if wd < 0:
                     break
-                try:
-                    select.select([ifd], [], [])
-                    os.read(ifd, 4096)
-                finally:
-                    libc.inotify_rm_watch(ifd, wd)
+                # Reuse the watch until close. Removing it queues IN_IGNORED
+                # and would wake our next read while the lock is still held.
+                os.read(ifd, 4096)
         finally:
             os.close(ifd)
     if update_lock_holder()[0]:
