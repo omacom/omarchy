@@ -233,6 +233,26 @@ grep -q "$bg_home/.local/state/omarchy/current/theme/backgrounds/wall.png" <<<"$
   fail "background switcher --print-rows prints the current theme's backgrounds" "$bg_rows"
 pass "background switcher --print-rows prints the current theme's backgrounds"
 
+# Cancelling the picker completes the request with an empty selection file and
+# must exit 1 with no output so callers do not treat cancellation as a choice.
+cat >"$stub_bin/omarchy-shell" <<'EOF'
+#!/bin/bash
+if [[ ${1:-} == "image-selector" && ${2:-} == "open" ]]; then
+  : >"$7"
+  printf 'ok\n'
+  exit 0
+fi
+exit 1
+EOF
+chmod +x "$stub_bin/omarchy-shell"
+
+status=0
+output=$(PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
+  "$ROOT/bin/omarchy-menu-images" "$images") || status=$?
+(( status == 1 )) || fail "cancelled image menu exits 1" "got status $status"
+[[ -z $output ]] || fail "cancelled image menu prints nothing" "got: $output"
+pass "cancelled image menu exits 1 with no output"
+
 # Block converters behind a gate: printing lazy rows must neither await them
 # nor start one process per image. Repeated refreshes share one worker pool.
 lazy_images="$tmp/lazy-images"
@@ -281,6 +301,19 @@ lazy_rows() {
   rows=$(<"$lazy_state/rows")
 }
 
+# The stub updates active, peak, and completed under $lazy_state/lock, so
+# readers take the same lock to avoid empty mid-write reads or a stale peak.
+read_lazy_counts() {
+  local lock_fd
+  exec {lock_fd}>"$lazy_state/lock"
+  flock "$lock_fd"
+  active=$(<"$lazy_state/active")
+  peak=$(<"$lazy_state/peak")
+  completed=0
+  [[ ! -f $lazy_state/completed ]] || completed=$(wc -l <"$lazy_state/completed")
+  exec {lock_fd}>&-
+}
+
 for cores in 1 2 8; do
   rm -f "$lazy_images/new.png"
   printf 'image' >"$lazy_images/0.png"
@@ -295,10 +328,12 @@ for cores in 1 2 8; do
     (( $(wc -l <<<"$rows") == 40 )) || fail "lazy image menu returns all rows before conversion"
   done
   for attempt in {1..100}; do
-    (( $(<"$lazy_state/active") == expected_workers )) && break
+    read_lazy_counts
+    (( active == expected_workers )) && break
     sleep 0.02
   done
-  (( $(<"$lazy_state/active") == expected_workers && $(<"$lazy_state/peak") == expected_workers )) ||
+  read_lazy_counts
+  (( active == expected_workers && peak == expected_workers )) ||
     fail "lazy image menu bounds repeated refreshes to $expected_workers workers on $cores cores"
   [[ ! -e $lazy_state/completed ]] || fail "lazy image menu does not wait for conversion"
   [[ ! -e $lazy_state/priority-failed ]] || fail "lazy image menu reserves CPU and I/O priority for the UI"
@@ -328,13 +363,14 @@ for cores in 1 2 8; do
   # place, so wait for the thumbnails themselves, not only the count.
   touch "$lazy_state/gate"
   for attempt in {1..500}; do
-    if [[ -f $lazy_state/completed ]] && (( $(wc -l <"$lazy_state/completed") == 42 )) &&
-      [[ -f ${changed_thumbnails[0]} && -f ${changed_thumbnails[1]} ]]; then
+    read_lazy_counts
+    if (( completed == 42 )) && [[ -f ${changed_thumbnails[0]} && -f ${changed_thumbnails[1]} ]]; then
       break
     fi
     sleep 0.02
   done
-  (( $(wc -l <"$lazy_state/completed") == 42 && $(<"$lazy_state/peak") == expected_workers )) ||
+  read_lazy_counts
+  (( completed == 42 && peak == expected_workers )) ||
     fail "lazy image menu completes the queue after its parent and queue path are gone"
   for thumbnail in "${changed_thumbnails[@]}"; do
     [[ -f $thumbnail ]] || fail "lazy image menu retains new and changed jobs while its pool is busy"

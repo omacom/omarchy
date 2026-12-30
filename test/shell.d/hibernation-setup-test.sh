@@ -16,6 +16,7 @@ sed -e "s|/sys/power/|$rtmp/sys/|g" \
   -e "s|/etc/fstab|$rtmp/fstab|g" \
   -e "s|/swap/swapfile|$rtmp/swapfile|g" \
   -e "s|/usr/lib/systemd/system-sleep|$rtmp/sleep|g" \
+  -e "s|/etc/systemd/system|$rtmp/systemd|g" \
   -e "s|/var/lib/omarchy|$rtmp/var-lib|g" \
   "$ROOT/bin/omarchy-hibernation-setup" >"$rtmp/setup"
 
@@ -24,6 +25,7 @@ for command in omarchy-hw-aarch64-apple omarchy-hw-aarch64 omarchy-sleep-disable
 done
 printf '#!/bin/bash\necho limine\n' >"$rtmp/bin/omarchy-boot-backend"
 printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/swaplabel"
+printf '#!/bin/bash\necho "$*" >>"${SYSTEMCTL_LOG:-/dev/null}"\n' >"$rtmp/bin/systemctl"
 printf '#!/bin/bash\n[[ $1 == --show ]] && echo "$SWAP_FILE_PATH"\nexit 0\n' >"$rtmp/bin/swapon"
 printf '#!/bin/bash\nif [[ $1 == inspect-internal ]]; then [[ ${LOOKUP:-} == fail ]] && exit 1; echo 4242; fi\nexit 0\n' >"$rtmp/bin/btrfs"
 printf '#!/bin/bash\n[[ $2 == SOURCE ]] && echo "$SWAP_SOURCE"\n[[ $2 == UUID ]] && echo "$SWAP_UUID"\nexit 0\n' >"$rtmp/bin/findmnt"
@@ -70,6 +72,7 @@ drop_in=$rtmp/limine-entry-tool.d/resume.conf
 machine() {
   rm -rf "$rtmp/limine-entry-tool.d" "$rtmp/mkinitcpio.conf.d" "$rtmp/var-lib"
   : >"$rtmp/sys/image_size"
+  printf 'freeze mem disk\n' >"$rtmp/sys/state"
   : >"$rtmp/swapfile"
   : >"$rtmp/fstab"
   : >"$rtmp/rebuilds"
@@ -81,16 +84,36 @@ machine() {
 }
 
 setup() {
-  env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swapfile" SWAP_SOURCE="$SWAP_SOURCE" SWAP_UUID="${SWAP_UUID-$uuid}" \
+  env PATH="$rtmp/bin:$ROOT/bin:$PATH" SYSTEMCTL_LOG="$rtmp/systemctl" SWAP_FILE_PATH="$rtmp/swapfile" SWAP_SOURCE="$SWAP_SOURCE" SWAP_UUID="${SWAP_UUID-$uuid}" \
     OMARCHY_BOOT_LIMINE_DROPINS="$rtmp/limine-entry-tool.d" OMARCHY_BOOT_CMDLINE_DIR="$rtmp/cmdline.d" \
     DROP_IN="$drop_in" REBUILD_LOG="$rtmp/rebuilds" REBUILD_RESULT="${REBUILD_RESULT:-ok}" \
     bash "$rtmp/setup" "$@" >"$rtmp/out" 2>&1
 }
 
+# Lockdown leaves image_size present but removes disk from the sleep states.
+machine
+printf 'freeze mem\n' >"$rtmp/sys/state"
+SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force || fail "unavailable hibernation is a nonfatal skip" "$(<"$rtmp/out")"
+[[ $(<"$rtmp/out") == "Hibernation is unavailable with the running kernel"* &&
+  ! -e $drop_in && ! -e $rtmp/mkinitcpio.conf.d && ! -s $rtmp/rebuilds ]] ||
+  fail "an unavailable kernel state is reported before fresh setup changes anything" "$(<"$rtmp/out")"
+pass "an unavailable kernel state is reported before fresh setup changes anything"
+
+# A pending resume repair still matters when the next boot uses another kernel.
+machine 'KERNEL_CMDLINE[default]+=" resume=/dev/nvme1n1p2 resume_offset=4242"'
+printf 'freeze mem\n' >"$rtmp/sys/state"
+SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup || fail "configured resume repair on a kernel without hibernation" "$(<"$rtmp/out")"
+[[ $(<"$rtmp/out") == *"Hibernation is unavailable with the running kernel"* &&
+  $(<"$rtmp/out") != *"Hibernation is already set up"* &&
+  $(<"$drop_in") == "$uuid_line" && $(<"$rtmp/rebuilds") == "$uuid_line" ]] ||
+  fail "configured hibernation reports unavailability without skipping resume repair" "$(<"$rtmp/out")"
+pass "configured hibernation reports unavailability without skipping resume repair"
+
 # A kernel name such as nvme0n1p2 follows probe order, so with two NVMe disks it
 # can name the other disk at the next boot. The filesystem UUID does not move,
 # and neither does a device-mapper name.
 machine
+printf 'freeze mem\n' >"$rtmp/sys/state"
 SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force --no-rebuild || fail "setup on an unencrypted root" "$(<"$rtmp/out")"
 [[ $(<"$drop_in") == "$uuid_line" ]] || fail "setup names an unencrypted root by its filesystem UUID" "$(<"$drop_in")"
 machine
@@ -106,6 +129,28 @@ printf '%s\n' 'KERNEL_CMDLINE[default]+=" resume=/dev/mapper/root resume_offset=
 SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force --no-rebuild || fail "setup over a leftover drop-in" "$(<"$rtmp/out")"
 [[ $(<"$drop_in") == "$uuid_line" ]] || fail "setup rewrites a drop-in left by an earlier setup" "$(<"$drop_in")"
 pass "setup rewrites a drop-in left by an earlier setup"
+
+# A machine set up before the swapfile was kept for hibernation alone swaps to it
+# at every boot; a rerun stops that and installs what turns it on to hibernate.
+machine "$uuid_line"
+printf '# Btrfs swapfile for system hibernation\n%s\tnone\tswap\tdefaults,pri=0\t0 0\n' "$rtmp/swapfile" >"$rtmp/fstab"
+rm -rf "$rtmp/systemd" && mkdir -p "$rtmp/systemd" && : >"$rtmp/systemctl"
+SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup || fail "setup converts an always-on swapfile" "$(<"$rtmp/out")"
+grep -Fqx "$rtmp/swapfile none swap noauto,pri=0 0 0" "$rtmp/fstab" &&
+  [[ -f $rtmp/systemd/omarchy-hibernate-swap.service && -f $rtmp/systemd/systemd-logind.service.d/10-omarchy-hibernate-swap.conf ]] &&
+  grep -Fqx "enable omarchy-hibernate-swap.service" "$rtmp/systemctl" ||
+  fail "setup keeps an always-on swapfile for hibernation alone" "$(cat "$rtmp/fstab" "$rtmp/systemctl" "$rtmp/out")"
+pass "setup keeps an always-on swapfile for hibernation alone"
+
+machine "$uuid_line"
+printf '%s none swap defaults,pri=0 0 0\n' "$rtmp/swapfile" >"$rtmp/fstab"
+rm -rf "$rtmp/systemd" && mkdir -p "$rtmp/systemd"
+if OMARCHY_PATH="$rtmp/missing" SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup; then
+  fail "setup reports a swapfile it could not set aside" "$(<"$rtmp/out")"
+fi
+grep -Fqx "$rtmp/swapfile none swap defaults,pri=0 0 0" "$rtmp/fstab" ||
+  fail "a failed install leaves the swapfile in use at boot" "$(<"$rtmp/fstab")"
+pass "a failed install leaves the swapfile in use at boot"
 
 # A failed offset or device lookup warns without aborting unattended callers
 # (--force --no-rebuild), writes neither hook nor drop-in, and stays retryable.
@@ -171,6 +216,9 @@ machine
 SWAP_SOURCE="/dev/mapper/root[/@]" setup --force --no-rebuild || fail "setup on an ARM computer" "$(<"$rtmp/out")"
 [[ -f $drop_in && $(<"$drop_in") == 'KERNEL_CMDLINE[default]+=" resume=/dev/mapper/root resume_offset=4242"' ]] ||
   fail "setup sets hibernation up on an ARM computer" "$(<"$rtmp/out")"
+grep -Fqx "$rtmp/swapfile none swap noauto,pri=0 0 0" "$rtmp/fstab" &&
+  [[ -f $rtmp/systemd/omarchy-hibernate-swap.service && -f $rtmp/systemd/systemd-logind.service.d/10-omarchy-hibernate-swap.conf ]] ||
+  fail "fresh setup keeps the swapfile for hibernation alone" "$(cat "$rtmp/fstab" "$rtmp/out")"
 printf '#!/bin/bash\nexit 1\n' >"$rtmp/bin/omarchy-hw-aarch64"
 pass "an ARM computer gets hibernation when its owner asks"
 
@@ -179,6 +227,7 @@ pass "an ARM computer gets hibernation when its owner asks"
 sed -e "s|/etc/mkinitcpio.conf.d|$rtmp/mkinitcpio.conf.d|g" \
   -e "s|/etc/fstab|$rtmp/fstab|g" \
   -e "s|SWAP_SUBVOLUME=\"/swap\"|SWAP_SUBVOLUME=\"$rtmp/swap\"|g" \
+  -e "s|/etc/systemd/system|$rtmp/systemd|g" \
   -e "s|/var/lib/omarchy|$rtmp/var-lib|g" \
   "$ROOT/bin/omarchy-hibernation-remove" >"$rtmp/remove"
 printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/gum"
@@ -187,6 +236,9 @@ chmod +x "$rtmp/bin/gum" "$rtmp/bin/swapoff"
 machine "$uuid_line"
 mkdir -p "$rtmp/var-lib"
 : >"$rtmp/var-lib/hibernation-resume-rebuild"
+mkdir -p "$rtmp/systemd/systemd-logind.service.d"
+: >"$rtmp/systemd/omarchy-hibernate-swap.service"
+: >"$rtmp/systemd/systemd-logind.service.d/10-omarchy-hibernate-swap.conf"
 env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_IN="$drop_in" REBUILD_LOG="$rtmp/rebuilds" \
   OMARCHY_BOOT_LIMINE_DROPINS="$rtmp/limine-entry-tool.d" OMARCHY_BOOT_CMDLINE_DIR="$rtmp/cmdline.d" \
   bash "$rtmp/remove" >"$rtmp/out" 2>&1 || fail "hibernation remove succeeds" "$(<"$rtmp/out")"
@@ -194,6 +246,8 @@ env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_I
   fail "hibernation remove deletes resume hook, Limine drop-in, and pending rebuild marker"
 [[ $(<"$rtmp/rebuilds") == "built-without-drop-in" ]] ||
   fail "hibernation remove deletes resume.conf before rebuilding the boot image" "$(<"$rtmp/rebuilds")"
+[[ ! -e $rtmp/systemd/omarchy-hibernate-swap.service && ! -e $rtmp/systemd/systemd-logind.service.d/10-omarchy-hibernate-swap.conf ]] ||
+  fail "hibernation remove deletes what turns the swapfile on to hibernate"
 pass "hibernation remove cleans up the Limine resume drop-in and rebuild marker"
 
 # A machine an older remove left half-removed (no hook, stale resume.conf) is repaired too.
@@ -253,29 +307,8 @@ env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_I
 ! grep -Fq "$rtmp/swap/swapfile" "$rtmp/fstab" ||
   fail "hibernation remove deletes partial fstab entry" "$(<"$rtmp/fstab")"
 pass "hibernation remove cleans up a partial swapfile and fstab setup"
-rm -rf "$rtmp"
-
-if [[ ! -f /sys/power/image_size ]]; then
-  skip "hibernation is unavailable; skipping setup prompt test"
-  exit 0
-fi
-
-tmpdir=$(mktemp -d)
-trap 'rm -rf "$tmpdir"' EXIT
-mkdir -p "$tmpdir/bin"
-
-cat >"$tmpdir/bin/omarchy-boot-backend" <<'EOF'
-#!/bin/bash
-echo limine
-EOF
-printf '#!/bin/bash\nexit 1\n' >"$tmpdir/bin/omarchy-hw-aarch64"
-
-cat >"$tmpdir/bin/grep" <<'EOF'
-#!/bin/bash
-exit 1
-EOF
-
-cat >"$tmpdir/bin/free" <<'EOF'
+machine
+cat >"$rtmp/bin/free" <<'EOF'
 #!/bin/bash
 if [[ ${LC_ALL:-} == "C" ]]; then
   printf 'Mem: 31Gi 1Gi 30Gi\n'
@@ -284,17 +317,16 @@ else
 fi
 EOF
 
-cat >"$tmpdir/bin/gum" <<'EOF'
+cat >"$rtmp/bin/gum" <<'EOF'
 #!/bin/bash
 printf '%s\n' "$*" >"$PROMPT_LOG"
 exit 1
 EOF
 
-chmod +x "$tmpdir/bin/"*
+chmod +x "$rtmp/bin/free" "$rtmp/bin/gum"
 
-env -u LC_ALL PROMPT_LOG="$tmpdir/prompt" PATH="$tmpdir/bin:$PATH" \
-  "$ROOT/bin/omarchy-hibernation-setup"
-
-[[ $(<"$tmpdir/prompt") == "confirm Use 31Gi on boot drive to make hibernation available?" ]] ||
+LC_ALL='' PROMPT_LOG="$rtmp/prompt" SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup ||
+  fail "hibernation setup reaches the prompt when the kernel offers disk" "$(<"$rtmp/out")"
+[[ $(<"$rtmp/prompt") == "confirm Use 31Gi on boot drive to make hibernation available?" ]] ||
   fail "hibernation setup reads memory size independently of the user's locale"
 pass "hibernation setup reads memory size independently of the user's locale"

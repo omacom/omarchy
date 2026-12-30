@@ -74,8 +74,13 @@ assertEqual(power.chargeLimitLabel({ limit_mode: 'firmware' }), 'Charge limit', 
 
 assertEqual(
   power.formatSleepShort({ sleep_duration: '8h 12m', sleep_drain_pct_hr: '0.4%/h', sleep_drain_w: '0.3W', sleep_mode: 's2idle', sleep_s0ix: '97%' }),
-  '0.4%/h',
-  'power keeps grid sleep reading compact'
+  '0.3W',
+  'power shows deep sleep wattage in battery history'
+)
+assertEqual(
+  power.formatSleepShort({ sleep_duration: '3h', sleep_drain_pct_hr: '0.2%/h', sleep_mode: 'deep' }),
+  '0.2%/h',
+  'power falls back to %/h when sleep wattage is unavailable'
 )
 assertEqual(
   power.formatSleepTooltip({ sleep_duration: '8h 12m', sleep_drain_pct: '3.3%', sleep_drain_pct_hr: '0.4%/h', sleep_drain_w: '0.3W', sleep_mode: 's2idle', sleep_s0ix: '97%' }),
@@ -88,6 +93,11 @@ assertEqual(
   'power omits S0ix for non-s2idle sleeps'
 )
 assertEqual(power.formatSleepShort({}), '', 'power hides sleep reading when empty')
+assertEqual(power.formatStandbyRemaining({ sleep_standby_hours: '148.3' }), '6d 4h', 'power formats remaining standby in days and hours')
+assertEqual(power.formatStandbyRemaining({ sleep_standby_hours: '48.0' }), '2d', 'power drops zero hours on exact standby days')
+assertEqual(power.formatStandbyRemaining({ sleep_standby_hours: '14.2' }), '14h', 'power formats under-a-day standby in hours')
+assertEqual(power.formatStandbyRemaining({ sleep_standby_hours: '0.4' }), '24m', 'power formats under-an-hour standby in minutes')
+assertEqual(power.formatStandbyRemaining({}), '', 'power returns empty standby when unmeasured')
 assert(power.isLowS0ix({ sleep_mode: 's2idle', sleep_s0ix: '64%' }), 'power flags low S0ix residency under 80%')
 assert(!power.isLowS0ix({ sleep_mode: 's2idle', sleep_s0ix: '97%' }), 'power does not flag healthy S0ix residency')
 assert(!power.isLowS0ix({ sleep_mode: 'deep', sleep_s0ix: '0%' }), 'power ignores S0ix outside s2idle')
