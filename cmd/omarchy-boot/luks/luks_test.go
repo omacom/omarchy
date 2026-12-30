@@ -362,7 +362,6 @@ type fakeLUKS struct {
 	tokens        map[string]LUKSToken
 	tpmVerifyFail bool
 	passFail      bool
-	slotCheckFail bool
 	wipeFailSlot  string
 	autoWipeTPM2  bool
 	pinDirectHelp bool
@@ -615,9 +614,6 @@ func (fl *fakeLUKS) runner() *fakeRunner {
 							return cmdResult{code: 2}
 						}
 						if keySlot != "" {
-							if fl.slotCheckFail {
-								return cmdResult{code: 4}
-							}
 							if fl.slots[keySlot] == stdin {
 								return cmdResult{code: 0}
 							}
@@ -1462,18 +1458,15 @@ func TestTPM2AmbiguousNewSlotRefusalAndPendingRetained(t *testing.T) {
 			t.Fatal("staged recovery key must be retained when recovery slot wipe fails")
 		}
 
-		// Once wiping works again, a retry cleans up the single leftover unmarked recovery slot and succeeds.
+		// Because slot 1 is unmarked, retry cannot prove ownership and refuses to wipe it automatically.
 		fl.wipeFailSlot = ""
 		baseRunner.handler = origHandler
 		app.stdin = strings.NewReader("my-disk-passphrase\x00")
-		if rc := app.run([]string{"enroll", "--stage-for", "alice"}); rc != 0 {
-			t.Fatalf("retry after early recovery failure rc = %d, want 0", rc)
+		if rc := app.run([]string{"enroll", "--stage-for", "alice"}); rc != 1 {
+			t.Fatalf("retry with unmarked recovery slot rc = %d, want 1", rc)
 		}
-		if pathExists(pendingPath) {
-			t.Fatal("tpm2.pending should be removed after successful retry")
-		}
-		if len(fl.slots) != 2 {
-			t.Fatalf("expected exactly recovery + TPM2 slot after clean retry, got %+v", fl.slots)
+		if !pathExists(pendingPath) || fl.slots["1"] == "" {
+			t.Fatalf("retry must preserve unmarked slot 1 and tpm2.pending: slots=%+v", fl.slots)
 		}
 	})
 
@@ -1550,8 +1543,8 @@ func TestTPM2AmbiguousNewSlotRefusalAndPendingRetained(t *testing.T) {
 		if fl.slots["1"] != "caller-passphrase" {
 			t.Fatalf("slot unlocked by caller passphrase must NOT be wiped: %+v", fl.slots)
 		}
-		if !strings.Contains(stderr.String(), "unlocks with the provided passphrase") {
-			t.Errorf("expected passphrase-match refusal on stderr, got %q", stderr.String())
+		if !strings.Contains(stderr.String(), "Cannot confirm ownership of unmarked recovery keyslot 1") {
+			t.Errorf("expected uncertain-ownership refusal on stderr, got %q", stderr.String())
 		}
 	})
 }
@@ -1949,7 +1942,6 @@ func TestTPM2RotateCleansStep2PendingAndPreservesUserSlots(t *testing.T) {
 	t.Run("leftover TPM slot and reused recovery slot", func(t *testing.T) {
 		fl := newFakeLUKS()
 		fl.slots["1"] = "changed-passphrase"
-		fl.slotCheckFail = true
 		fl.slots["2"] = "tpm2-sealed-old-pin"
 		fl.tokens["0"] = LUKSToken{Type: omarchyTPM2TokenType, Keyslots: []string{"2"}}
 		app, _, root := setupTPM2TestApp(t, fl)
@@ -2025,20 +2017,79 @@ func TestLookupUserHomeViaGetent(t *testing.T) {
 	}
 }
 
-func TestEnrollRetryRefusesWipeOnCryptsetupError(t *testing.T) {
-	fl := newFakeLUKS()
-	fl.slots["1"] = "other-passphrase"
-	fl.slotCheckFail = true
-	app, _, root := setupTPM2TestApp(t, fl)
-	pending := "DEVICE_UUID=" + fl.uuid + "\nPRE_PIN_SLOTS=\nPRE_BARE_SLOTS=0\nRECOVERY_IN_PROGRESS=1\nRECOVERY_SLOT=1\n"
-	if err := os.WriteFile(filepath.Join(root, "var/lib/omarchy/tpm2.pending"), []byte(pending), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	app.stdin = strings.NewReader("my-disk-passphrase\x00123456\x00")
-	if rc := app.run([]string{"enroll"}); rc == 0 {
-		t.Fatal("expected enroll retry to abort when cryptsetup slot verification errors")
-	}
-	if fl.slots["1"] != "other-passphrase" {
-		t.Fatalf("enroll retry wiped slot 1 despite non-mismatch cryptsetup error: slots=%v", fl.slots)
-	}
+func TestTPM2PreservesUncertainReusedRecoverySlot(t *testing.T) {
+	t.Run("enroll preserves unrelated keyfile in reused RECOVERY_SLOT", func(t *testing.T) {
+		fl := newFakeLUKS()
+		fl.slots["1"] = "admin-keyfile-secret"
+		app, _, root := setupTPM2TestApp(t, fl)
+		pending := "DEVICE_UUID=" + fl.uuid + "\nPRE_PIN_SLOTS=\nPRE_BARE_SLOTS=0\nRECOVERY_IN_PROGRESS=1\nRECOVERY_SLOT=1\n"
+		if err := os.WriteFile(filepath.Join(root, "var/lib/omarchy/tpm2.pending"), []byte(pending), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		app.stdin = strings.NewReader("my-disk-passphrase\x00123456\x00")
+		if rc := app.run([]string{"enroll", "--stage-for", "alice"}); rc == 0 {
+			t.Fatal("enroll must refuse when an unmarked recovery slot has uncertain ownership")
+		}
+		if fl.slots["1"] != "admin-keyfile-secret" {
+			t.Fatalf("enroll wiped unrelated keyfile slot 1: slots=%v", fl.slots)
+		}
+		if !pathExists(app.pendingFile) {
+			t.Fatal("enroll must keep tpm2.pending when refusing uncertain recovery slot")
+		}
+	})
+
+	t.Run("__rekey preserves unrelated keyfile in reused RECOVERY_SLOT", func(t *testing.T) {
+		fl := newFakeLUKS()
+		fl.slots["0"] = "tpm2-sealed-old-pin"
+		fl.tokens["0"] = LUKSToken{Type: "systemd-tpm2", Keyslots: []string{"0"}, TPM2Pin: new(true)}
+		fl.tokens["1"] = LUKSToken{Type: omarchyTPM2TokenType, Keyslots: []string{"0"}}
+		fl.slots["1"] = "existing-recovery-key"
+		fl.tokens["2"] = LUKSToken{Type: omarchyRecoveryTokenType, Keyslots: []string{"1"}}
+		fl.slots["2"] = "admin-keyfile-secret"
+		fl.slots["3"] = "extra-bare-passphrase"
+		app, _, root := setupTPM2TestApp(t, fl)
+		if err := app.writeState(fl.uuid, "0", ""); err != nil {
+			t.Fatal(err)
+		}
+		pending := "DEVICE_UUID=" + fl.uuid + "\nPRE_PIN_SLOTS=0\nPRE_BARE_SLOTS=3\nRECOVERY_IN_PROGRESS=1\nRECOVERY_SLOT=2\n"
+		if err := os.WriteFile(filepath.Join(root, "var/lib/omarchy/tpm2.pending"), []byte(pending), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		app.stdin = strings.NewReader("old-pin\x00new-pin\x00")
+		if rc := app.run([]string{"__rekey"}); rc == 0 {
+			t.Fatal("__rekey must refuse when an unmarked recovery slot has uncertain ownership")
+		}
+		if fl.slots["2"] != "admin-keyfile-secret" {
+			t.Fatalf("__rekey wiped unrelated keyfile slot 2: slots=%v", fl.slots)
+		}
+		if !pathExists(app.pendingFile) {
+			t.Fatal("__rekey must keep tpm2.pending when refusing uncertain recovery slot")
+		}
+	})
+
+	t.Run("__rotate retires stale TPM slot without wiping unrelated keyfile in reused RECOVERY_SLOT", func(t *testing.T) {
+		fl := newFakeLUKS()
+		fl.slots["0"] = "new-user-passphrase"
+		fl.slots["1"] = "admin-keyfile-secret"
+		fl.slots["2"] = "tpm2-sealed-old-pin"
+		fl.tokens["0"] = LUKSToken{Type: omarchyTPM2TokenType, Keyslots: []string{"2"}}
+		app, _, root := setupTPM2TestApp(t, fl)
+		pending := "DEVICE_UUID=" + fl.uuid + "\nPRE_PIN_SLOTS=2\nPRE_BARE_SLOTS=0\nRECOVERY_IN_PROGRESS=1\nRECOVERY_SLOT=1\n"
+		if err := os.WriteFile(filepath.Join(root, "var/lib/omarchy/tpm2.pending"), []byte(pending), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		app.stdin = strings.NewReader("new-user-passphrase\x00")
+		if rc := app.run([]string{"__rotate"}); rc != 0 {
+			t.Fatalf("__rotate failed: rc=%d", rc)
+		}
+		if fl.slots["2"] != "" {
+			t.Fatalf("__rotate must retire stale TPM2 slot 2: slots=%v", fl.slots)
+		}
+		if fl.slots["1"] != "admin-keyfile-secret" {
+			t.Fatalf("__rotate wiped unrelated keyfile slot 1: slots=%v", fl.slots)
+		}
+		if !pathExists(app.pendingFile) {
+			t.Fatal("__rotate must retain tpm2.pending while uncertain unmarked bare slot remains")
+		}
+	})
 }

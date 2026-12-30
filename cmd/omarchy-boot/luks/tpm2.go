@@ -886,40 +886,9 @@ func (a *tpm2App) enrollCore(unlockMode, stageUser string) (rc int) {
 	if err != nil {
 		return 1
 	}
-	if len(pendingRecovery) == 1 {
-		// Clean up a single leftover unmarked recovery keyslot from an interrupted
-		// enrollment only when at least one other passphrase slot remains intact
-		// and cryptsetup definitely confirms the caller's passphrase does not unlock it.
-		if unlockMode == "passphrase" {
-			rcTest := a.testPassphrase(dev, unlockSecret, pendingRecovery[0])
-			if sigRC := watcher.exitCode(); sigRC != 0 {
-				return sigRC
-			}
-			if rcTest == 0 {
-				fmt.Fprintf(a.stderr, "Refusing to wipe keyslot %s because it unlocks with the provided passphrase.\n", pendingRecovery[0])
-				return 1
-			}
-			if rcTest != 2 {
-				fmt.Fprintf(a.stderr, "Refusing to wipe keyslot %s because passphrase check did not confirm a mismatch (exit %d).\n", pendingRecovery[0], rcTest)
-				return 1
-			}
-		}
-		if sigRC := watcher.exitCode(); sigRC != 0 {
-			return sigRC
-		}
-		if len(metaBefore.PassphraseSlots()) <= 1 || !a.wipeSlot(dev, pendingRecovery[0]) {
-			if sigRC := watcher.exitCode(); sigRC != 0 {
-				return sigRC
-			}
-			return 1
-		}
-		if sigRC := watcher.exitCode(); sigRC != 0 {
-			return sigRC
-		}
-		metaBefore, err = a.luksMetadata(dev)
-		if err != nil {
-			return 1
-		}
+	if len(pendingRecovery) != 0 {
+		fmt.Fprintf(a.stderr, "Cannot confirm ownership of unmarked recovery keyslot %s. Inspect the keyslots before enrolling TPM2.\n", pendingRecovery[0])
+		return 1
 	}
 	existingRecoverySlots := metaBefore.RecoverySlots()
 
@@ -1587,31 +1556,25 @@ func (a *tpm2App) rotate() int {
 	}
 	stale = appendUnique(stale, pendingOut...)
 	_, stateActive := a.readState()
+	clearSafePending := func() {
+		if uuid == "" || !isRegularNonSymlink(a.pendingFile) {
+			return
+		}
+		raw, err := os.ReadFile(a.pendingFile)
+		if err != nil {
+			return
+		}
+		p := ParsePendingEnrollment(string(raw))
+		if p.DeviceUUID == uuid && (!p.RecoveryInProgress || len(meta.PassphraseSlots()) <= 1 || len(newBareSlots(meta, p.PreBareSlots)) == 0) {
+			_ = os.Remove(a.pendingFile)
+		}
+	}
 	if !stateActive && len(stale) == 0 {
 		if len(meta.OrphanOmarchyTokenIDs()) > 0 {
 			a.luksPruneOmarchyTokens(dev)
 		}
-		if isRegularNonSymlink(a.pendingFile) {
-			if raw, err := os.ReadFile(a.pendingFile); err == nil {
-				p := ParsePendingEnrollment(string(raw))
-				if p.DeviceUUID == uuid && (!p.RecoveryInProgress || len(meta.PassphraseSlots()) <= 1 || len(newBareSlots(meta, p.PreBareSlots)) == 0) {
-					_ = os.Remove(a.pendingFile)
-				}
-			}
-		}
+		clearSafePending()
 		return 0
-	}
-	pendingRecovery, err := a.pendingUnmarkedRecoverySlots(uuid, meta)
-	if err != nil {
-		return 1
-	}
-	if len(pendingRecovery) == 1 && len(meta.PassphraseSlots()) > 1 {
-		// Never wipe a pending recovery slot if the new passphrase unlocks it
-		// (LUKS can reuse a freed slot number after a password change), or if we
-		// cannot verify the new passphrase unlocks another slot.
-		if secret != "" && a.testPassphrase(dev, secret, pendingRecovery[0]) == 2 && a.testPassphrase(dev, secret, "") == 0 {
-			stale = appendUnique(stale, pendingRecovery...)
-		}
 	}
 
 	if len(stale) > 0 {
@@ -1632,7 +1595,7 @@ func (a *tpm2App) rotate() int {
 		}
 	}
 	a.luksPruneOmarchyTokens(dev)
-	os.Remove(a.pendingFile)
+	clearSafePending()
 	os.Remove(a.stateFile)
 	return 0
 }
