@@ -798,8 +798,9 @@ try:
   assert stub_stt_requests[-1].endswith("&language=tl")
   pcm_out, sr_out = cli.synthesize("Hello world")
   assert sr_out == 24000 and len(pcm_out) == 32
-  cli.synthesize("Hej", voice="man", language="da-DK")
+  cli.synthesize("Hej fra Omarchy", voice="man", language="da-DK")
   assert stub_speech_requests[-1]["voice"] == "woman"
+  assert stub_speech_requests[-1]["input"] == "Hej fra Omatji"
   cli.synthesize("Hello", voice="man", language="en")
   assert stub_speech_requests[-1]["voice"] == "man"
   cli.synthesize("Hej", voice="man", language="sv")
@@ -1374,11 +1375,12 @@ try:
   vdir = voice_plugins_dir()
   vdir.mkdir(parents=True, exist_ok=True)
   plug = vdir / "custom_clone"
-  plug.write_text("#!/bin/bash\ncat >/dev/null\nhead -c 14400 /dev/zero\nprintf '\\x00\\x01'\n", encoding="utf-8")
+  plug.write_text(f"#!/bin/bash\ncat >'{vdir}/../heard'\nhead -c 14400 /dev/zero\nprintf '\\x00\\x01'\n", encoding="utf-8")
   plug.chmod(0o755)
   assert "custom_clone" in list_voice_plugins()
-  pcm_plug, sr_plug = synthesize_speech(None, "Hello from plugin", voice="custom_clone", speed=1.0)
+  pcm_plug, sr_plug = synthesize_speech(None, "Hello from Omarchy", voice="custom_clone", speed=1.0)
   assert sr_plug == 24000 and pcm_plug == b"\0" * 14400 + b"\0\x01"
+  assert (vdir / "../heard").read_text() == "Hello from Omaachee"
   from omarchy_voice.__main__ import main
   with patch("omarchy_voice.engine.voice_language", return_value="de"), \
        patch("omarchy_voice.engine._session_voice", return_value=("en", object())), \
@@ -1855,7 +1857,7 @@ with patch.object(speech, "SPEECH_DIR", tmp / "omi-voice"):
     synthesize_speech(own_cli, "By the server.", voice="af_heart")
     assert own_cli.synthesized == ["By the server."]
   assert speech.speaks("woman", "en-GB") and not speech.speaks("woman", "da") and not speech.speaks("../voices/woman", "da")
-assert speech.spelled_out("Omarchy 4.7.0 is 1.2 GB.") == "Omachee 4 point 7 point 0 is 1.2 GB."
+assert speech.spelled_out("Omarchy 4.7.0 is 1.2 GB.") == "Omaachee 4 point 7 point 0 is 1.2 GB."
 assert sanitize_spoken_text("It's in ~/Downloads, or `~/Work`.") == "It's in Downloads, or Work."
 with patch.dict(os.environ, {"PATH": f"{tmp / 'play'}:{os.environ['PATH']}"}):
   (tmp / "play").mkdir()

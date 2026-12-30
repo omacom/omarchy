@@ -12,11 +12,12 @@ import re
 import threading
 from typing import Callable, Iterator
 
+from .language import name_as_said
+
 SPEECH_DIR = Path("/usr/share/omarchy-voice")
 SAMPLE_RATE = 24000
 
 _HEARD = ctypes.CFUNCTYPE(c_bool, POINTER(c_float), c_size_t, c_void_p)
-_NAME_RE = re.compile(r"\bomarchy\b", re.IGNORECASE)
 _VERSION_RE = re.compile(r"\b\d+(?:\.\d+){2,}\b")
 
 
@@ -26,7 +27,7 @@ def speaks(voice: str, language: str) -> bool:
 
 def spelled_out(text: str) -> str:
   """What the model reads wrong, written the way it is said."""
-  return _VERSION_RE.sub(lambda version: version[0].replace(".", " point "), _NAME_RE.sub("Omachee", text))
+  return _VERSION_RE.sub(lambda version: version[0].replace(".", " point "), name_as_said(text))
 
 
 class _Result(Structure):
