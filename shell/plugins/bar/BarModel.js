@@ -74,8 +74,8 @@ function availableWidth(owner, slots, margin, gap) {
   var window = owner && owner.window
   if (!window || !(window.width > 0) || window.surfaceVertical || owner.region === "tray") return -1
 
-  var left = { fixed: 0, count: 0 }
-  var right = { fixed: 0, count: 0 }
+  var left = { fixed: 0, outer: 0, count: 0 }
+  var right = { fixed: 0, outer: 0, count: 0 }
   var box = { fixed: 0, count: 0 }
   var notch = window.notchSpan || 0
   var beside = window.centerBesideRight
@@ -98,7 +98,9 @@ function availableWidth(owner, slots, margin, gap) {
       if (slot === owner) target = group
     } else {
       if (!(slot.widgetWidth > 0)) continue
-      group.fixed += Math.ceil(slot.widgetWidth)
+      var fixedWidth = Math.ceil(slot.widgetWidth)
+      group.fixed += fixedWidth
+      if (slot.region === "left" || slot.region === "right") group.outer += fixedWidth
     }
     if (centerSections.indexOf(slot.region) !== -1) hasCenter = true
   }
@@ -144,8 +146,13 @@ function availableWidth(owner, slots, margin, gap) {
 
   // Each side stops a gap short of the center sections. An unknown notch moves the whole
   // center group beside the right section with a gap at their seam.
-  span -= 2 * gap + box.fixed
+  span -= 2 * gap
   if (beside && hasCenter) right.fixed += gap
+  // Center wings grow away from each other. Only the opposite outer strip
+  // can cross the box and cover this wing's anchor.
+  var opposite = target === left ? right : left
+  var limit = span - (beside ? opposite.fixed : opposite.outer)
+  span -= box.fixed
 
   // The centered box costs half its width on each side. Split each side
   // equally with its peers, then give the box the tighter of its two limits.
@@ -156,11 +163,8 @@ function availableWidth(owner, slots, margin, gap) {
     span -= width * box.count
   }
   var room = target === left ? Math.round(span / 2) : Math.floor(span / 2)
-  // A fixed section can extend past the midpoint even with an empty box.
-  var opposite = target === left ? right : left
   // Unlike an outer strip, a widget anchored at the center can't shrink
   // away from a neighbor that already covers its anchor.
-  var limit = span - opposite.fixed
   if (!beside && centerSections.indexOf(owner.region) !== -1 && limit < room) return 0
   return share(Math.min(room, limit) - target.fixed, target.count)
 }

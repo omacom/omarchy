@@ -51,6 +51,11 @@ const crowded = [strip, middle, sibling('right', 520)]
 assertEqual(budget(middle, crowded), 0, 'a fixed section crossing the midpoint leaves no centered room')
 assertEqual(budget(strip, crowded), 456, 'the opposite strip stops short of a fixed section crossing the midpoint')
 const end = adaptive('centerEnd')
+surface.width = 1200
+const clockBox = sibling('center', 60)
+assertEqual(budget(peer, [peer, clockBox, sibling('centerEnd', 640)]), 558, 'an oversized centerEnd grows away from centerBegin')
+assertEqual(budget(end, [end, clockBox, sibling('centerBegin', 640)]), 558, 'an oversized centerBegin grows away from centerEnd')
+surface.width = 1000
 assertEqual(budget(peer, [peer, sibling('right', 520)]), 0, 'a right section covering the centerBegin anchor leaves no room')
 assertEqual(budget(end, [end, sibling('left', 520)]), 0, 'a left section covering the centerEnd anchor leaves no room')
 const rightStrip = adaptive('right')
