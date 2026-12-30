@@ -106,7 +106,7 @@ provider_first_row() {
   case $provider in
     apps) echo "Activity Monitor" ;;
     fonts) omarchy-font-list | awk 'NF { print; exit }' ;;
-    snapshots) omarchy-snapshot list | awk -F '\t' 'NF > 1 { print $2; exit }' ;;
+    snapshots) omarchy-snapshot list | awk -F '\t' 'NF > 1 { sub(/ \(.*/, "", $2); print $2; exit }' ;;
     languages) omarchy-language list | awk -F '\t' 'NF > 2 { print $1; exit }' ;;
     kernels) omarchy-kernel list | awk 'NF { print; exit }' ;;
     screensavers) echo "Terminal Effects" ;;
