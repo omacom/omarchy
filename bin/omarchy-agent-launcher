@@ -8,11 +8,14 @@
 # starts that harness in a terminal of its own, whatever the default agent is.
 # Each one ships in default/applications with its icon in the icon sets.
 # Hermes and OpenClaw are apps that bring launchers of their own, which one for
-# the terminal would only shadow, so they have none here.
+# the terminal would only shadow, so they have none here. Nor does a harness
+# whose desktop app is installed: that app is its launcher.
 
 agent=${1:?Usage: omarchy-agent-launcher <agent>}
 entry="omarchy-agent-$agent.desktop"
 applications="$HOME/.local/share/applications"
+
+omarchy-agent-app-id "$agent" >/dev/null && exit 0
 
 if [[ $agent =~ ^[a-z0-9-]+$ && -f $OMARCHY_PATH/default/applications/$entry ]]; then
   # A launcher that couldn't be written fails, so the migration adding one

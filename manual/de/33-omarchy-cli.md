@@ -1,10 +1,10 @@
 # Der omarchy-Befehl
 
-Omarchy wird normalerweise über die Hotkeys und das Omarchy-Menü (`Super + Space`) gesteuert. Aber alles, was sie tun, ist auch ein Befehl, den du im Terminal eingeben kannst: `omarchy`, Omarchys CLI (command-line interface). Das ist besonders hilfreich für Skripte, für deine eigenen Hotkeys und wenn ein KI-Agent mit dir an Anpassungen oder an der Konfiguration arbeitet.
+Omarchy wird normalerweise über die Hotkeys und das Omarchy-Menü (`Super + Space`) gesteuert. Aber alles, was sie tun, ist auch ein Befehl, den du im Terminal tippen kannst: `omarchy`, Omarchys CLI (command-line interface). Das ist besonders hilfreich für Skripte, für deine eigenen Hotkeys und wenn du einen KI-Agenten mit dir an Anpassung oder Konfiguration arbeiten lässt.
 
 Du kannst alles sehen, was verfügbar ist, indem du `omarchy` im Terminal ausführst.
 
-Es sieht in etwa so aus:
+Es sieht ungefähr so aus:
 
 ```
 ~ ❯ omarchy
@@ -56,14 +56,14 @@ Capture commands — Screenshots and screen recording:
   ...
 ```
 
-Die echte Ausgabe listet auch die Optionen auf, die jeder Befehl entgegennimmt.
+Die tatsächliche Ausgabe listet auch die Optionen auf, die jeder Befehl entgegennimmt.
 
-Jeder Befehl nimmt auch `--help` entgegen, egal, ob du eine ganze Gruppe abfragst (`omarchy capture --help`) oder einen einzelnen Befehl (`omarchy capture screenshot --help`).
+Jeder Befehl akzeptiert auch `--help`, egal, ob du eine ganze Gruppe (`omarchy capture --help`) oder einen einzelnen Befehl (`omarchy capture screenshot --help`) abfragst.
 
 ### Das Menü vom Terminal aus öffnen
 
-Das Omarchy-Menü ist ebenfalls skriptbar, was für deine eigenen Hotkeys praktisch ist. `omarchy menu` öffnet es auf der obersten Ebene, und du kannst direkt zu jedem Punkt im Baum springen, indem du ihn benennst: `omarchy menu summon appearance.theme` geht direkt zur Theme-Auswahl, `omarchy menu toggle system` öffnet das Systemmenü und schließt es wieder, wenn es bereits geöffnet ist, und `omarchy menu close` räumt es weg.
+Das Omarchy-Menü ist ebenfalls skriptbar, was für deine eigenen Hotkeys praktisch ist. `omarchy menu` öffnet es auf der obersten Ebene, und du kannst direkt zu jedem Punkt im Baum springen, indem du ihn benennst: `omarchy menu summon theme` geht direkt zur Theme-Auswahl, `omarchy menu toggle system` öffnet das Systemmenü und schließt es wieder, wenn es bereits geöffnet ist, und `omarchy menu close` schließt es.
 
 ### Diagnose
 
-Führe `omarchy debug --no-sudo --print` aus, um Diagnosen auszugeben und `/tmp/omarchy-debug.log` ohne sudo-Abfrage zu schreiben. Mehr dazu unter [Fehlerbehebung](50-troubleshooting.md).
+Führe `omarchy debug --no-sudo --print` aus, um Diagnosen auszugeben und `/tmp/omarchy-debug.log` ohne eine sudo-Abfrage zu schreiben. Siehe [Fehlerbehebung](50-troubleshooting.md) für weitere Informationen.
