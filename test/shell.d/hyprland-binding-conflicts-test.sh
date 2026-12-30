@@ -153,12 +153,18 @@ printf 'voxtype\n' > "$home/.config/omarchy/defaults/dictation"
 printf '#!/bin/bash\nexit 0\n' > "$stub_bin/voxtype"
 chmod +x "$stub_bin/voxtype"
 
+# Include the Pixelbook's function keys even when CI runs in a VM.
+export OMARCHY_DMI_SYS_VENDOR="$tmpdir/vendor" OMARCHY_DMI_PRODUCT_NAME="$tmpdir/product"
+printf 'Google\n' >"$OMARCHY_DMI_SYS_VENDOR"
+printf 'Eve\n' >"$OMARCHY_DMI_PRODUCT_NAME"
+
 bindings=$(PATH="$stub_bin:$PATH" list_bindings "$home")
 [[ -n $bindings ]] || fail "default bindings load for the conflict check"
 
 grep -Fq $'SUPER + RETURN\tTerminal' <<<"$bindings" || fail "conflict check sees the essential bindings"
 grep -Fq $'SUPER + SHIFT + ALT + A\tGrok' <<<"$bindings" || fail "conflict check sees the preinstalled bindings"
 grep -Fq $'ALT + SPACE\tToggle dictation' <<<"$bindings" || fail "conflict check sees the Voxtype bindings"
+grep -Fq $'SUPER + XF86Back\t' <<<"$bindings" || fail "conflict check sees the Pixelbook bindings"
 pass "conflict check covers the full default binding set"
 
 duplicates=$(duplicate_signatures <<<"$bindings")
