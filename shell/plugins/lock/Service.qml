@@ -891,7 +891,7 @@ Item {
         // A panel blanked before the sleep stays dark through the resume, and
         // opening the lid is no input that would light it.
         root.runWake(idleBlankTimer.resumeMs, true)
-      } else if (slept || !root.fingerprintPaused || --ticksLeft <= 0) {
+      } else if (slept || --ticksLeft <= 0) {
         stop()
       }
     }
