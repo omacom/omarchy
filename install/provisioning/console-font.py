@@ -17,8 +17,45 @@ PSF1_MAGIC = b"\x36\x04"
 PSF2_MAGIC = b"\x72\xb5\x4a\x86"
 
 UPPER_HALF, LOWER_HALF = 0x2580, 0x2584
-# Glyphs that draw only this one character, so nothing else loses its glyph.
-SACRIFICED = {0x0149: UPPER_HALF, 0x20A7: LOWER_HALF}
+# Braille codepoints the Omarchy logo actually uses (from logo.txt).
+BRAILLE_USED = {
+0x2801,
+    0x2803,
+    0x2807,
+    0x2809,
+    0x280B,
+    0x280F,
+    0x2818,
+    0x2819,
+    0x281B,
+    0x283F,
+    0x2840,
+    0x2844,
+    0x2847,
+    0x284F,
+    0x285F,
+    0x287F,
+    0x2880,
+    0x28A0,
+    0x28B0,
+    0x28B8,
+    0x28B9,
+    0x28BB,
+    0x28BF,
+    0x28C0,
+    0x28C4,
+    0x28C7,
+    0x28E0,
+    0x28E4,
+    0x28E7,
+    0x28F4,
+    0x28F6,
+    0x28F7,
+    0x28F8,
+    0x28FC,
+    0x28FE,
+    0x28FF
+}
 
 # Characters setup and gum print, drawn with Terminus's closest glyph.
 ALIASES = {
@@ -136,12 +173,6 @@ def braille_glyph(width: int, height: int, pattern: int) -> bytes:
 
 def patch(width: int, height: int, glyphs: list[bytes], table: list[list[int]]) -> None:
     owner = {codepoint: index for index, codepoints in enumerate(table) for codepoint in codepoints}
-    for codepoint, block in SACRIFICED.items():
-        index = owner[codepoint]
-        if table[index] != [codepoint]:
-            raise ValueError(f"U+{codepoint:04X} shares its glyph with {table[index]}")
-        glyphs[index] = half_block(width, height, block == UPPER_HALF)
-        table[index] = [block]
     for codepoint, bitmap in RUSSIAN_FORMS.get((width, height), {}).items():
         index = owner.get(codepoint)
         if index is not None and table[index] == [codepoint]:
@@ -156,18 +187,27 @@ def patch(width: int, height: int, glyphs: list[bytes], table: list[list[int]]) 
     # patterns cannot be appended as new slots. Reuse glyph slots that carry no
     # codepoint; Terminus maps all 512, so fall back to its last slots, which
     # hold rarely used symbols, and drop their old codepoints.
+    protected = {0x0149, 0x20A7, 0x20AC}
     unused = [index for index, codepoints in enumerate(table) if not codepoints]
     if not unused:
-      unused = list(range(len(glyphs) - 64, len(glyphs)))
+      # Drop only slots whose codepoints are not needed (keep euro and friends).
+      unused = [index for index in range(len(glyphs) - 64, len(glyphs))
+                if not (set(table[index]) & protected)]
       for index in unused:
         table[index] = []
-    for codepoint in range(0x2800, 0x2900):
+    generated = [UPPER_HALF, LOWER_HALF] + sorted(BRAILLE_USED)
+    for codepoint in generated:
         if codepoint in owner:
             continue
         if not unused:
             break
         index = unused.pop()
-        glyphs[index] = braille_glyph(width, height, codepoint - 0x2800)
+        if codepoint == UPPER_HALF:
+            glyphs[index] = half_block(width, height, True)
+        elif codepoint == LOWER_HALF:
+            glyphs[index] = half_block(width, height, False)
+        else:
+            glyphs[index] = braille_glyph(width, height, codepoint - 0x2800)
         table[index] = [codepoint]
         owner[codepoint] = index
 
