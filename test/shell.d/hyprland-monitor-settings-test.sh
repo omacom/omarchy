@@ -560,6 +560,9 @@ check(rule_for("eDP-1", oled).cm == "edid" and rule_for("eDP-1", oled).supports_
   "gives Zenbook A16 OLED EDID color when connected at startup")
 ' || fail "Zenbook A16 OLED gets EDID color at cold startup"
 
+pass "Zenbook A16 OLED gets EDID color while external monitors keep sRGB"
+
+require_platform_fixtures "the Zenbook A16 device-tree fallback"
 mkdir -p "$tmpdir/sys/firmware/devicetree/base"
 printf 'asus,zenbook-a16-ux3607oa\0qcom,glymur\0' >"$tmpdir/sys/firmware/devicetree/base/compatible"
 model="" zenbook_login '
@@ -570,4 +573,4 @@ hl.monitor({ output = "", mode = "preferred", scale = "auto" })
 check(rule_for("eDP-1", oled).cm == "edid" and rule_for("eDP-1", oled).supports_wide_color == -1,
   "matches Zenbook A16 via device-tree compatible string")
 ' || fail "Zenbook A16 matches via device-tree compatible fallback"
-pass "Zenbook A16 OLED gets EDID color while external monitors keep sRGB"
+pass "Zenbook A16 matches via device-tree compatible fallback"
