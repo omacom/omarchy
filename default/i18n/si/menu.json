@@ -1752,5 +1752,17 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "ගෝලය"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "කොටස්"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "තීරු"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "තේමාව"
   }
 }

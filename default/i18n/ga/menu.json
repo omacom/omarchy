@@ -1752,5 +1752,17 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Cruinne"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blocanna"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Barraí"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Téama"
   }
 }

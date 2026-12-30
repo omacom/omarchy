@@ -1752,5 +1752,17 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Shar"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Bloklar"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Ustunlar"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Mavzu"
   }
 }

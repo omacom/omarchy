@@ -1752,5 +1752,17 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "گوی"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "بلوک‌ها"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "میله‌ها"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "تم"
   }
 }

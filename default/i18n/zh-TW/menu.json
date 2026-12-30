@@ -1752,5 +1752,17 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "圓球"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "方塊"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "條形"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "主題"
   }
 }

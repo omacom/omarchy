@@ -1752,5 +1752,17 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Kera"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Plokid"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Tulbad"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Teema"
   }
 }
