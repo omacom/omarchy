@@ -871,26 +871,20 @@ def finish_run(root: Path, run_dir: Path, state: dict, pane: dict | None) -> int
     transcript_path = run_dir / "transcript.log"
     drained = wait_for_transcript_flush(run_dir)
     read_events(root, run_dir, state)
-    if not drained and not state.get("cancelled"):
-        # Writer never confirmed it drained; fail closed (preserving staged trial
-        # scope when active) so reboot stays blocked.
+    incomplete = not drained and not state.get("cancelled")
+    if incomplete or (not state["initramfsWarning"] and transcript_path.is_file() and not transcript_path.is_symlink()):
         env = dict(os.environ)
         env["OMARCHY_UPDATE_LOG_PATH"] = str(transcript_path)
         env["OMARCHY_UPDATE_EVENTS_FILE"] = str(run_dir / "events.log")
         env["OMARCHY_UPDATE_LOGGED"] = "1"
-        run_cmd([omarchy_bin("omarchy-update-analyze-logs"), "--assume-failed", "0"], env=env, timeout=10.0)
+        mode = "--assume-failed" if incomplete else "--fail-only"
+        run_cmd([omarchy_bin("omarchy-update-analyze-logs"), mode, "0"], env=env, timeout=10.0)
         read_events(root, run_dir, state)
-        if not state["initramfsWarning"]:
+        # Keep reboot blocked even if the analyzer itself could not run.
+        if incomplete and not state["initramfsWarning"]:
             add_warning(state, "initramfs")
             if not initramfs_warning_active():
                 touch_persistent_marker(initramfs_marker())
-    elif transcript_path.is_file() and not transcript_path.is_symlink() and not state["initramfsWarning"]:
-        env = dict(os.environ)
-        env["OMARCHY_UPDATE_LOG_PATH"] = str(transcript_path)
-        env["OMARCHY_UPDATE_EVENTS_FILE"] = str(run_dir / "events.log")
-        env["OMARCHY_UPDATE_LOGGED"] = "1"
-        run_cmd([omarchy_bin("omarchy-update-analyze-logs"), "--fail-only", "0"], env=env, timeout=10.0)
-        read_events(root, run_dir, state)
     update_transcript_fields(state, transcript_path, run_dir / "transcript-tail.log")
     if not state["tailLines"]:
         state["tailLines"] = ["Update session exited unexpectedly."]

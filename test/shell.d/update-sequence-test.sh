@@ -142,6 +142,10 @@ run_update -y || fail "an update without a log reports a failure"
 [[ $(cat "$test_tmp/steps.analyze-args") == "0" ]] || fail "without a log the check reads from the start"
 pass "the update hands the log check the offset its own output starts at"
 
+OMARCHY_UPDATE_PIPE_LOG=1 OMARCHY_UPDATE_FLUSH_TIMEOUT_MS=20 run_update -y
+[[ $(cat "$test_tmp/steps.analyze-args") == "--assume-failed 0" ]] ||
+  fail "an unconfirmed transcript was treated as complete"
+
 analyzer_bin="$test_tmp/analyzer-bin"
 mkdir -p "$analyzer_bin"
 sed "s#/tmp/omarchy-update\.log#$test_tmp/analyze.log#" "$ROOT/bin/omarchy-update-analyze-logs" >"$analyzer_bin/omarchy-update-analyze-logs"
@@ -286,14 +290,11 @@ cat >"$splash_test_dir/bin/omarchy-boot-rebuild" <<'STUB'
 printf '%s\n' "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful"
 STUB
 chmod +x "$splash_test_dir/bin/"*
-sed \
-  -e "s#/etc/mkinitcpio\.conf\.d#$splash_test_dir/mkinitcpio.conf.d#g" \
-  -e "s#/etc/mkinitcpio\.conf#$splash_test_dir/mkinitcpio.conf#g" \
-  "$ROOT/bin/omarchy-update-boot-splash" >"$splash_test_dir/bin/omarchy-update-boot-splash"
+sed "s#/etc/mkinitcpio#$splash_test_dir/mkinitcpio#g" "$ROOT/bin/omarchy-update-boot-splash" >"$splash_test_dir/bin/omarchy-update-boot-splash"
 chmod +x "$splash_test_dir/bin/omarchy-update-boot-splash"
 printf 'staged:linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 {
-  printf '%s\n' "(4/9) Rebuilding the boot images for the updated boot splash..."
+  sed -n 's/^Description = /(4\/9) /p' "$ROOT/default/libalpm/hooks/90-omarchy-boot-splash.hook"
   PATH="$splash_test_dir/bin:$PATH" "$splash_test_dir/bin/omarchy-update-boot-splash"
 } >"$test_tmp/analyze.log"
 OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null

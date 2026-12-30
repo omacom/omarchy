@@ -1231,10 +1231,13 @@ def initramfs_warning():
     broken_cat.chmod(0o755)
     live.env["PATH"] = f"{broken_bin}:{orig_path}"
     live.env["OMARCHY_UPDATE_FLUSH_TIMEOUT_MS"] = "200"
+    live.env["OMARCHY_BOOT_TRIAL_HOOK"] = str(live.dir / "trial.hook")
+    live.go("trial.hook")
     live.start("event stage=packages; event reboot=kernel; event done")
     state = live.wait_done()
     assert state["initramfsWarning"], f"unconfirmed transcript drain left reboot unblocked: {state}"
     assert not reboots(), "reboot proceeded after transcript writer failed to confirm drain"
+    assert "staged:*" in (shared / "initramfs-warning").read_text().splitlines(), "lost transcript left trial images unguarded"
     live.env["PATH"] = orig_path
     live.env.pop("OMARCHY_UPDATE_FLUSH_TIMEOUT_MS", None)
     private_initramfs.unlink(missing_ok=True)
