@@ -1,6 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Ensure the Omarchy, Arch and (on aarch64) Arch Linux ARM keyring packages are installed and populated
+# omarchy:args=[--local]
 # omarchy:requires-sudo=true
 
 # omarchy-update runs this under set -e as a trusted pre-step, so a failed key
@@ -8,13 +9,61 @@
 # signature errors in the middle of the main transaction.
 set -euo pipefail
 
+mode="full"
+if (( $# == 1 )) && [[ $1 == "--local" ]]; then
+  mode="local"
+
+  # Migrations must never prompt, even when sudo authorization expires mid-run.
+  sudo() {
+    if [[ $1 == "-n" ]]; then
+      shift
+    fi
+    command sudo -n "$@"
+  }
+elif (( $# > 0 )); then
+  echo "Unknown option: $*" >&2
+  exit 2
+fi
+
 gnupg_dir=/etc/pacman.d/gnupg
 keyrings_dir=/usr/share/pacman/keyrings
+keyring_gpg=(sudo gpg --homedir "$gnupg_dir" --no-permission-warning --batch)
 omarchy_key=40DFB630FF42BCFFB047046CF0134EE680CAC571
 alarm_key=68B3537F39A313B3E574D06777193F152BDBE6A6
 
 key_trusted() {
-  [[ $(sudo gpg --homedir "$gnupg_dir" --no-permission-warning --batch --with-colons --list-keys "$1" 2>/dev/null) =~ (^|$'\n')pub:[fu]: ]]
+  [[ $("${keyring_gpg[@]}" --with-colons --list-keys "$1" 2>/dev/null) =~ (^|$'\n')pub:[fu]: ]]
+}
+
+ensure_local_master_key() {
+  if ! sudo test -d "$gnupg_dir" ||
+    { ! sudo test -s "$gnupg_dir/pubring.gpg" && ! sudo test -s "$gnupg_dir/pubring.kbx"; } ||
+    [[ ! $("${keyring_gpg[@]}" --with-colons --list-secret-keys 2>/dev/null) =~ (^|$'\n')sec: ]]; then
+    sudo pacman-key --init
+  fi
+}
+
+keyring_trusted() {
+  local trusted_file="$keyrings_dir/$1-trusted"
+  local trusted ownertrust fingerprint trust found=0
+  trusted=$(cat "$trusted_file" 2>/dev/null) || return 1
+  ownertrust=$("${keyring_gpg[@]}" --export-ownertrust 2>/dev/null) || return 1
+
+  while IFS=: read -r fingerprint trust _; do
+    [[ -n $fingerprint && $fingerprint != \#* ]] || continue
+    found=1
+    [[ $'\n'$ownertrust$'\n' == *$'\n'"$fingerprint:$trust:"$'\n'* ]] || return 1
+    key_trusted "$fingerprint" || return 1
+  done <<<"$trusted"
+  (( found ))
+}
+
+repopulate_keyring() {
+  # pacman-key skips importing ownertrust when every master key is already
+  # locally signed, and its updatedb runs before a follow-up import.
+  sudo pacman-key --populate "$1" &&
+    "${keyring_gpg[@]}" --import-ownertrust "$keyrings_dir/$1-trusted" &&
+    sudo pacman-key --updatedb
 }
 
 # A concurrent gpg startup during a pubring.gpg rename (for example while
@@ -89,7 +138,41 @@ repair_stray_keybox() (
   sudo rm -f "$populate_marker"
 )
 
+source "$(dirname -- "${BASH_SOURCE[0]}")/omarchy-update-keyring-wkd-sync"
+trap 'trap - EXIT HUP INT TERM; resume_keyring_wkd_sync' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+pause_keyring_wkd_sync
 repair_stray_keybox
+ensure_local_master_key
+
+if [[ $mode == "local" ]]; then
+  for keyring in archlinux omarchy; do
+    if omarchy-pkg-present "$keyring-keyring" && ! keyring_trusted "$keyring"; then
+      if ! repopulate_keyring "$keyring" || ! keyring_trusted "$keyring"; then
+        echo "$keyring signing keys are still not trusted" >&2
+        exit 1
+      fi
+    fi
+  done
+  if omarchy-hw-aarch64 && omarchy-pkg-present archlinuxarm-keyring && ! key_trusted "$alarm_key"; then
+    sudo pacman-key --populate archlinuxarm
+    if ! key_trusted "$alarm_key"; then
+      echo "Arch Linux ARM's signing key $alarm_key is still not trusted" >&2
+      exit 1
+    fi
+  fi
+  exit 0
+fi
+
+for keyring in archlinux omarchy; do
+  if omarchy-pkg-present "$keyring-keyring" && ! keyring_trusted "$keyring"; then
+    # The signed refresh below can replace a stale keyring that fails to populate.
+    repopulate_keyring "$keyring" || true
+  fi
+done
 
 # Omarchy's packaging key comes from Omarchy's own Web Key Directory for
 # pkgs@omarchy.org, never a public keyserver, so it is always the current key
@@ -141,8 +224,8 @@ fi
 # Ensure we have the latest archlinux-keyring and omarchy-keyring, maintainer
 # keys might have changed.
 # --needed installs only a newer keyring: new or revoked keys reach the repos
-# as a new package version, and an installed version was populated when it
-# went in, so reinstalling the same one only repeats that populate.
+# as a new package version. The trust checks above handle installed keyrings
+# that still need to be populated.
 # An aarch64 machine's Arch Linux ARM repositories are signed with keys of
 # their own, so its keyring is kept current the same way.
 keyrings=(archlinux-keyring omarchy-keyring)
@@ -185,6 +268,13 @@ if (( ${#platform[@]} )); then
 fi
 echo -e "\e[32m\n$(omarchy-i18n update.signingKeys)\e[0m"
 sudo pacman "$sync_flag" --needed --noconfirm "${keyrings[@]}" >/dev/null 2> >(grep -vE '^warning: [a-z0-9@._+-]+-keyring-[^ ]+ is up to date -- skipping$' >&2)
+
+for keyring in archlinux omarchy; do
+  if ! keyring_trusted "$keyring" && { ! repopulate_keyring "$keyring" || ! keyring_trusted "$keyring"; }; then
+    echo "$keyring signing keys are still not trusted" >&2
+    exit 1
+  fi
+done
 
 if omarchy-hw-aarch64 && ! key_trusted "$alarm_key"; then
   echo "Arch Linux ARM's signing key $alarm_key is still not trusted" >&2

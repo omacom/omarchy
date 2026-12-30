@@ -10,16 +10,16 @@ copy_boundary_file bin/omarchy-apply-pacman
 copy_boundary_file bin/omarchy-update
 export OMARCHY_UPDATE_LOGGED=1
 
-# Relocate the package root into the fixture, including the explicit handoff
-# from the development checkout. All privileged operations remain stand-ins.
-python3 - "$SUDO_TEST_ROOT/bin/omarchy-channel-set" "$SUDO_TEST_ROOT" <<'PY'
+# Keep the package handoff and systemd boot detection inside the fixture.
+systemd_runtime="$boundary_tmp/systemd-system"
+python3 - "$SUDO_TEST_ROOT/bin/omarchy-channel-set" "$SUDO_TEST_ROOT" "$systemd_runtime" <<'PY'
 import sys
 from pathlib import Path
 p = Path(sys.argv[1])
-p.write_text(p.read_text().replace('/usr/share/omarchy', sys.argv[2]))
+p.write_text(p.read_text().replace('/usr/share/omarchy', sys.argv[2]).replace('/run/systemd/system', sys.argv[3]))
 PY
 
-for command in omarchy-dev-link omarchy-dev-unlink omarchy-state gum git; do
+for command in omarchy-dev-link omarchy-dev-unlink omarchy-done omarchy-state gum git; do
   cat >"$SUDO_TEST_ROOT/bin/$command" <<'STUB'
 #!/bin/bash
 set -euo pipefail
@@ -39,7 +39,7 @@ done
 
 assert_channel_order() {
   python3 - "$SUDO_TEST_LOG" <<'PY'
-import sys
+import os, sys
 events = open(sys.argv[1]).read().splitlines()
 # The refresh hook runs before the transaction; the update it hands off to
 # authorizes once up front for its own phases, post-update hook included.
@@ -49,7 +49,7 @@ assert events[hooks[0]] == 'step:omarchy-hook pre-refresh-pacman', events
 assert events[hooks[1]] == 'step:omarchy-hook post-update', events
 transaction = next(i for i, event in enumerate(events) if event.startswith('step:pacman '))
 # The package swap calls pacman itself, so an older release can't strand it.
-swap = next(i for i, event in enumerate(events) if event.startswith('sudo env OMARCHY_UPDATE_PACMAN=1 pacman -S --needed --noconfirm --ask 4 '))
+swap = next(i for i, event in enumerate(events) if event.startswith('step:pacman -S --needed --noconfirm --ask 4 '))
 auth = events.index('sudo true', swap)
 assert hooks[0] < transaction < swap < auth < hooks[1], events
 PY
@@ -60,10 +60,31 @@ run_channel() {
 }
 for channel in stable rc edge dev; do
   reset_boundary
-  run_channel "$channel" || fail "$channel failed" "$(<"$boundary_tmp/output")"
+  SUDO_TEST_PACKAGES="omarchy-dev omarchy-settings-dev" run_channel "$channel" || fail "$channel failed" "$(<"$boundary_tmp/output")"
   assert_channel_order
+  refresh=$(grep -m1 '^step:pacman -Syyuu ' "$SUDO_TEST_LOG") || fail "$channel skipped the refresh"
+  if [[ $channel == "stable" || $channel == "rc" ]]; then
+    [[ $refresh == *"--ignore omarchy-dev,omarchy-settings-dev"* && $refresh == *"--ask 4"* && $refresh == *" omarchy omarchy-settings" ]] ||
+      fail "$channel must replace the ignored dev packages during the downgrade" "$refresh"
+  else
+    [[ $refresh == "step:pacman -Syyuu --noconfirm" ]] || fail "$channel unexpectedly changed the refresh" "$refresh"
+  fi
   pass "$channel runs the refresh hook before the transaction and hands off to one update authorization"
 done
+
+swap_pacman='pacman -S --needed --noconfirm --ask 4 omarchy omarchy-settings'
+reset_boundary
+run_channel stable || fail "unscoped swap failed" "$(<"$boundary_tmp/output")"
+grep -Fxq "sudo env OMARCHY_UPDATE_PACMAN=1 $swap_pacman" "$SUDO_TEST_LOG" ||
+  fail "an unbooted system should swap packages directly" "$(<"$SUDO_TEST_LOG")"
+
+mkdir "$systemd_runtime"
+reset_boundary
+run_channel stable || fail "scoped swap failed" "$(<"$boundary_tmp/output")"
+grep -Fxq "sudo env OMARCHY_UPDATE_PACMAN=1 systemd-run --scope --quiet --collect $swap_pacman" "$SUDO_TEST_LOG" ||
+  fail "a booted system should swap packages in a system scope" "$(<"$SUDO_TEST_LOG")"
+rmdir "$systemd_runtime"
+pass "the package swap uses a system scope only when booted under systemd"
 
 # sudo remembers a password per terminal, and script(1) opens a new one: the
 # switch starts the update's log before its first sudo, and the update stays in it.
@@ -225,3 +246,447 @@ STUB
   if grep -q '^step:omarchy-hook post-update$' "$SUDO_TEST_LOG"; then fail "$signal reached the post-update hook"; fi
   pass "$signal stops the channel transition"
 done
+cat >"$SUDO_TEST_ROOT/bin/omarchy-dev-unlink" <<'STUB'
+#!/bin/bash
+set -euo pipefail
+printf 'step:omarchy-dev-unlink %s\n' "$*" >>"$SUDO_TEST_LOG"
+sudo /usr/bin/true
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-dev-unlink"
+
+# Native systemd user session units in /etc/systemd/user/ are staged under
+# /run/systemd/user/ before BOTH transactions (refresh for rc -> stable and
+# swap for edge -> stable) so a downgrade that removes them does not let
+# daemon-reload-user tear down graphical-session.target mid-switch.
+setup_native_session_fixture() {
+  rm -rf \
+    "$OMARCHY_SESSION_ETC_USER_UNITS_DIR" \
+    "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR" \
+    "$OMARCHY_SESSION_USER_RUNTIME_UNITS_DIR" \
+    "$OMARCHY_SESSION_USER_CONFIG_UNITS_DIR"
+  mkdir -p "$OMARCHY_SESSION_ETC_USER_UNITS_DIR"
+  for unit in omarchy-hyprland.service omarchy-session.target omarchy-session-shutdown.target; do
+    /usr/bin/cp "$ROOT/etc/systemd/user/$unit" "$OMARCHY_SESSION_ETC_USER_UNITS_DIR/$unit"
+  done
+}
+
+install_swap_pacman_stub() {
+  rm -f "$SUDO_TEST_ROOT/bin/pacman" "$SUDO_TEST_ROOT/mock/pacman"
+  cat >"$SUDO_TEST_ROOT/bin/pacman" <<'STUB'
+#!/bin/bash
+set -euo pipefail
+if [[ ${1:-} == "-Q" ]]; then exit 1; fi
+printf 'step:pacman %s\n' "$*" >>"$SUDO_TEST_LOG"
+check_staged() {
+  if [[ ${SUDO_TEST_EXPECT_STAGED:-1} == "1" ]]; then
+    for unit in omarchy-hyprland.service omarchy-session.target omarchy-session-shutdown.target; do
+      [[ -e $OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/$unit || -L $OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/$unit ]] || {
+        echo "missing runtime unit during pacman $1: $unit" >&2
+        exit 88
+      }
+    done
+  else
+    [[ ! -e $OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR ]] || {
+      echo "unexpected staged runtime units during pacman $1" >&2
+      exit 89
+    }
+  fi
+}
+if [[ ${1:-} == "-Syyuu" ]]; then
+  check_staged "$1"
+  if [[ ${SUDO_TEST_DROP_ON_REFRESH:-0} == "1" ]]; then
+    /usr/bin/rm -f \
+      "$OMARCHY_SESSION_ETC_USER_UNITS_DIR/omarchy-hyprland.service" \
+      "$OMARCHY_SESSION_ETC_USER_UNITS_DIR/omarchy-session.target" \
+      "$OMARCHY_SESSION_ETC_USER_UNITS_DIR/omarchy-session-shutdown.target"
+  fi
+elif [[ ${1:-} == "-S" ]]; then
+  check_staged "$1"
+  if [[ ${SUDO_TEST_DROP_SESSION_UNITS:-0} == "1" ]]; then
+    /usr/bin/rm -f \
+      "$OMARCHY_SESSION_ETC_USER_UNITS_DIR/omarchy-hyprland.service" \
+      "$OMARCHY_SESSION_ETC_USER_UNITS_DIR/omarchy-session.target" \
+      "$OMARCHY_SESSION_ETC_USER_UNITS_DIR/omarchy-session-shutdown.target"
+  fi
+  if [[ -n ${SUDO_TEST_SWAP_SIGNAL:-} ]]; then
+    kill -s "$SUDO_TEST_SWAP_SIGNAL" 0
+  fi
+  if [[ ${SUDO_TEST_FAIL_SWAP:-0} == "1" ]]; then
+    exit 19
+  fi
+fi
+STUB
+  chmod +x "$SUDO_TEST_ROOT/bin/pacman"
+  ln -s ../bin/pacman "$SUDO_TEST_ROOT/mock/pacman"
+}
+
+restore_session_test_stubs() {
+  ln -sfn test-step "$SUDO_TEST_ROOT/bin/pacman"
+  ln -sfn ../bin/test-step "$SUDO_TEST_ROOT/mock/pacman"
+  rmdir "$systemd_runtime" 2>/dev/null || true
+  rm -rf \
+    "$OMARCHY_SESSION_ETC_USER_UNITS_DIR" \
+    "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR" \
+    "$OMARCHY_SESSION_USER_RUNTIME_UNITS_DIR" \
+    "$OMARCHY_SESSION_USER_CONFIG_UNITS_DIR"
+}
+
+assert_staged_unit_matches() {
+  local unit="$1" src="${2:-$ROOT/etc/systemd/user/$1}"
+  { printf '# staged-by: omarchy-channel-set\n'; /usr/bin/cat -- "$src"; } |
+    cmp -s -- - "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/$unit" ||
+    fail "staged runtime copy of $unit does not match expected packaged unit"
+}
+
+mkdir -p "$systemd_runtime"
+
+# Case 1: Downgrade removes the native session units during Transaction 2 (edge -> stable).
+# Real packaged unit files must be staged before Transaction 1, remain afterward, and
+# mark reboot-required exactly once.
+setup_native_session_fixture
+install_swap_pacman_stub
+reset_boundary
+SUDO_TEST_DROP_SESSION_UNITS=1 run_channel stable ||
+  fail "downgrade removing native session units failed" "$(<"$boundary_tmp/output")"
+assert_channel_order
+for unit in omarchy-hyprland.service omarchy-session.target omarchy-session-shutdown.target; do
+  assert_staged_unit_matches "$unit"
+done
+(( $(grep -Fxc 'step:omarchy-state set reboot-required' "$SUDO_TEST_LOG") == 1 )) ||
+  fail "downgrade removing native session units should mark reboot-required exactly once" "$(<"$SUDO_TEST_LOG")"
+pass "downgrading off native session units stages real unit copies before refresh and marks reboot-required once"
+
+# Case 2: Downgrade removes the native session units during Transaction 1 (rc -> stable).
+setup_native_session_fixture
+reset_boundary
+SUDO_TEST_DROP_ON_REFRESH=1 run_channel stable ||
+  fail "refresh downgrade removing native session units failed" "$(<"$boundary_tmp/output")"
+for unit in omarchy-hyprland.service omarchy-session.target omarchy-session-shutdown.target; do
+  assert_staged_unit_matches "$unit"
+done
+(( $(grep -Fxc 'step:omarchy-state set reboot-required' "$SUDO_TEST_LOG") == 1 )) ||
+  fail "refresh downgrade removing native session units did not mark reboot-required once" "$(<"$SUDO_TEST_LOG")"
+pass "rc -> stable downgrade removing units during Transaction 1 is protected and marks reboot-required"
+
+# Case 3: Unusable runtime entries (masks, directories, dangling symlinks, symlinks
+# into /etc/systemd/user/, and per-user shadows) are never overwritten and refuse
+# cleanly before sudo or pacman runs; a valid independent fallback succeeds.
+assert_unusable_refused() {
+  local label="$1"
+  reset_boundary
+  if SUDO_TEST_DROP_SESSION_UNITS=1 run_channel stable; then
+    fail "$label was accepted instead of refused" "$(<"$boundary_tmp/output")"
+  fi
+  ! grep -Eq '^sudo |^step:pacman ' "$SUDO_TEST_LOG" ||
+    fail "$label reached sudo or pacman before refusing" "$(<"$SUDO_TEST_LOG")"
+}
+
+# 3a: /dev/null mask in /run/systemd/user
+setup_native_session_fixture
+mkdir -p "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR"
+ln -s /dev/null "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-hyprland.service"
+assert_unusable_refused "/dev/null mask"
+[[ -L $OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-hyprland.service && $(readlink "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-hyprland.service") == "/dev/null" ]] ||
+  fail "/dev/null mask was disturbed"
+
+# 3b: 0-byte empty mask in /run/systemd/user
+setup_native_session_fixture
+mkdir -p "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR"
+: >"$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-session.target"
+assert_unusable_refused "0-byte empty mask"
+[[ -f $OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-session.target && ! -s $OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-session.target ]] ||
+  fail "0-byte empty mask was disturbed"
+
+# 3c: dangling symlink in /run/systemd/user
+setup_native_session_fixture
+mkdir -p "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR"
+ln -s "$boundary_tmp/does-not-exist" "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-session-shutdown.target"
+assert_unusable_refused "dangling runtime symlink"
+[[ -L $OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-session-shutdown.target && $(readlink "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-session-shutdown.target") == "$boundary_tmp/does-not-exist" ]] ||
+  fail "dangling runtime symlink was disturbed"
+
+# 3d: existing directory at unit destination
+setup_native_session_fixture
+mkdir -p "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-hyprland.service"
+assert_unusable_refused "directory destination"
+[[ -d $OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-hyprland.service && ! -e $OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-hyprland.service/omarchy-hyprland.service ]] ||
+  fail "directory destination was disturbed"
+
+# 3e: symlink in /run/systemd/user pointing back into /etc/systemd/user
+setup_native_session_fixture
+mkdir -p "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR"
+ln -s "$OMARCHY_SESSION_ETC_USER_UNITS_DIR/omarchy-session.target" "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-session.target"
+assert_unusable_refused "runtime symlink pointing into /etc/systemd/user"
+[[ -L $OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-session.target && $(readlink "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-session.target") == "$OMARCHY_SESSION_ETC_USER_UNITS_DIR/omarchy-session.target" ]] ||
+  fail "/etc-pointing runtime symlink was disturbed"
+
+# 3f: higher-precedence per-user runtime and config shadows
+setup_native_session_fixture
+mkdir -p "$OMARCHY_SESSION_USER_RUNTIME_UNITS_DIR"
+ln -s /dev/null "$OMARCHY_SESSION_USER_RUNTIME_UNITS_DIR/omarchy-session.target"
+assert_unusable_refused "per-user runtime mask shadow"
+[[ -L $OMARCHY_SESSION_USER_RUNTIME_UNITS_DIR/omarchy-session.target && $(readlink "$OMARCHY_SESSION_USER_RUNTIME_UNITS_DIR/omarchy-session.target") == "/dev/null" ]] ||
+  fail "per-user runtime mask shadow was disturbed"
+
+setup_native_session_fixture
+mkdir -p "$OMARCHY_SESSION_USER_CONFIG_UNITS_DIR"
+ln -s /dev/null "$OMARCHY_SESSION_USER_CONFIG_UNITS_DIR/omarchy-session.target"
+assert_unusable_refused "per-user config mask shadow"
+[[ -L $OMARCHY_SESSION_USER_CONFIG_UNITS_DIR/omarchy-session.target && $(readlink "$OMARCHY_SESSION_USER_CONFIG_UNITS_DIR/omarchy-session.target") == "/dev/null" ]] ||
+  fail "per-user config mask shadow was disturbed"
+
+# 3g: unmanaged stale/mismatched content at /run/systemd/user is refused without disturbing it
+setup_native_session_fixture
+mkdir -p "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR"
+printf '# stale incompatible unit\n' >"$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-session.target"
+assert_unusable_refused "stale mismatched runtime unit"
+[[ $(<"$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-session.target") == "# stale incompatible unit" ]] ||
+  fail "stale mismatched runtime unit was disturbed"
+
+# 3h: competing directory appearing right before staging (between preflight and ln -T)
+# must neither receive a link inside it nor allow pacman to run.
+setup_native_session_fixture
+/usr/bin/cp "$SUDO_TEST_ROOT/mock/sudo" "$boundary_tmp/saved-sudo"
+cat >"$SUDO_TEST_ROOT/mock/sudo" <<'STUB'
+#!/bin/bash
+set -euo pipefail
+if [[ ${1:-} == "/usr/bin/bash" ]]; then
+  /usr/bin/mkdir -p "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-session.target"
+fi
+exec "$SUDO_TEST_RACE_REAL_SUDO" "$@"
+STUB
+chmod +x "$SUDO_TEST_ROOT/mock/sudo"
+reset_boundary
+if SUDO_TEST_RACE_REAL_SUDO="$boundary_tmp/saved-sudo" SUDO_TEST_DROP_SESSION_UNITS=1 run_channel stable; then
+  /usr/bin/mv "$boundary_tmp/saved-sudo" "$SUDO_TEST_ROOT/mock/sudo"
+  fail "raced directory appearing before staging was accepted" "$(<"$boundary_tmp/output")"
+fi
+/usr/bin/mv "$boundary_tmp/saved-sudo" "$SUDO_TEST_ROOT/mock/sudo"
+[[ -d $OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-session.target && -z $(ls -A "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-session.target") ]] ||
+  fail "ln -T wrote inside a raced directory destination"
+! grep -Eq '^step:pacman ' "$SUDO_TEST_LOG" ||
+  fail "post-staging validation let pacman run after raced directory" "$(<"$SUDO_TEST_LOG")"
+
+# 3i: valid independent pre-existing fallback symlink matching the packaged unit succeeds
+setup_native_session_fixture
+mkdir -p "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR" "$boundary_tmp/independent-units"
+/usr/bin/cp "$ROOT/etc/systemd/user/omarchy-session.target" "$boundary_tmp/independent-units/omarchy-session.target"
+ln -s "$boundary_tmp/independent-units/omarchy-session.target" "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-session.target"
+reset_boundary
+SUDO_TEST_DROP_SESSION_UNITS=0 run_channel edge ||
+  fail "valid independent fallback symlink failed" "$(<"$boundary_tmp/output")"
+[[ -L $OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-session.target ]] ||
+  fail "valid pre-existing symlink was unnecessarily replaced"
+! grep -Fxq 'step:omarchy-state set reboot-required' "$SUDO_TEST_LOG" ||
+  fail "keeping native session units needlessly marked reboot-required" "$(<"$SUDO_TEST_LOG")"
+pass "unusable/stale/raced runtime and user overrides are preserved and refused before pacman, while matching fallbacks succeed"
+
+# Case 4a: Package-backed (NOT leaving dev) with pre-existing runtime copies still detects
+# /etc unit removal and marks reboot-required once.
+setup_native_session_fixture
+mkdir -p "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR"
+for unit in omarchy-hyprland.service omarchy-session.target omarchy-session-shutdown.target; do
+  /usr/bin/cp "$ROOT/etc/systemd/user/$unit" "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/$unit"
+done
+reset_boundary
+SUDO_TEST_DROP_SESSION_UNITS=1 run_channel stable ||
+  fail "package-backed downgrade with pre-existing runtime copies failed" "$(<"$boundary_tmp/output")"
+(( $(grep -Fxc 'step:omarchy-state set reboot-required' "$SUDO_TEST_LOG") == 1 )) ||
+  fail "pre-existing runtime copies did not trigger reboot-required on unit removal" "$(<"$SUDO_TEST_LOG")"
+
+# Case 4b: Leaving dev during a downgrade that also removes /etc units deduplicates
+# reboot-required to exactly one invocation.
+setup_native_session_fixture
+reset_boundary
+OMARCHY_PATH="$SUDO_TEST_HOME/omarchy" SUDO_TEST_DROP_SESSION_UNITS=1 run_channel stable ||
+  fail "leaving dev with unit removal failed" "$(<"$boundary_tmp/output")"
+(( $(grep -Fxc 'step:omarchy-state set reboot-required' "$SUDO_TEST_LOG") == 1 )) ||
+  fail "leaving dev plus unit removal should mark reboot-required exactly once" "$(<"$SUDO_TEST_LOG")"
+
+# Case 4c: Earlier switch in the same boot left our staged copies behind, then a package
+# update edited /etc/systemd/user/omarchy-hyprland.service. Subsequent switches in the
+# same boot (both keeping and removing native units) must atomically replace our staged
+# copy (new inode via mv -T, never an in-place rewrite) instead of refusing.
+setup_native_session_fixture
+reset_boundary
+SUDO_TEST_DROP_SESSION_UNITS=0 run_channel edge ||
+  fail "first switch in boot failed" "$(<"$boundary_tmp/output")"
+assert_staged_unit_matches omarchy-hyprland.service
+inode_v1=$(stat -c %i "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-hyprland.service")
+updated_v2="$boundary_tmp/updated-hyprland-v2.service"
+{ /usr/bin/cat "$ROOT/etc/systemd/user/omarchy-hyprland.service"; printf '# updated v2 in same boot\n'; } >"$updated_v2"
+/usr/bin/cp "$updated_v2" "$OMARCHY_SESSION_ETC_USER_UNITS_DIR/omarchy-hyprland.service"
+reset_boundary
+SUDO_TEST_DROP_SESSION_UNITS=0 run_channel edge ||
+  fail "second switch in same boot after /etc unit update was refused" "$(<"$boundary_tmp/output")"
+assert_staged_unit_matches omarchy-hyprland.service "$updated_v2"
+inode_v2=$(stat -c %i "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-hyprland.service")
+[[ $inode_v2 != "$inode_v1" ]] ||
+  fail "same-boot refresh rewrote staged copy in place instead of atomic rename"
+! grep -Fxq 'step:omarchy-state set reboot-required' "$SUDO_TEST_LOG" ||
+  fail "same-boot refresh keeping native units needlessly marked reboot-required" "$(<"$SUDO_TEST_LOG")"
+
+# Edit /etc again before downgrading so the downgrade itself starts with a stale marked copy.
+updated_v3="$boundary_tmp/updated-hyprland-v3.service"
+{ /usr/bin/cat "$ROOT/etc/systemd/user/omarchy-hyprland.service"; printf '# updated v3 before downgrade\n'; } >"$updated_v3"
+/usr/bin/cp "$updated_v3" "$OMARCHY_SESSION_ETC_USER_UNITS_DIR/omarchy-hyprland.service"
+reset_boundary
+SUDO_TEST_DROP_SESSION_UNITS=1 run_channel stable ||
+  fail "downgrade starting with stale marked copy failed" "$(<"$boundary_tmp/output")"
+assert_staged_unit_matches omarchy-hyprland.service "$updated_v3"
+inode_v3=$(stat -c %i "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR/omarchy-hyprland.service")
+[[ $inode_v3 != "$inode_v2" ]] ||
+  fail "downgrade refresh rewrote staged copy in place instead of atomic rename"
+(( $(grep -Fxc 'step:omarchy-state set reboot-required' "$SUDO_TEST_LOG") == 1 )) ||
+  fail "downgrade after same-boot refresh did not mark reboot-required once" "$(<"$SUDO_TEST_LOG")"
+pass "pre-existing runtime copies, leaving dev deduplication, and same-boot staged copy refresh verified"
+
+# Case 5: Failed swap before removal exits 19 without reboot-required; failed swap AFTER
+# removal exits 19, retains exact staged copies, and marks reboot-required via EXIT trap.
+setup_native_session_fixture
+reset_boundary
+rc=0
+SUDO_TEST_DROP_SESSION_UNITS=0 SUDO_TEST_FAIL_SWAP=1 run_channel stable || rc=$?
+(( rc == 19 )) || fail "failed swap before removal returned $rc (expected 19)" "$(<"$boundary_tmp/output")"
+! grep -Fxq 'step:omarchy-state set reboot-required' "$SUDO_TEST_LOG" ||
+  fail "failed swap before removal should not mark reboot-required" "$(<"$SUDO_TEST_LOG")"
+
+setup_native_session_fixture
+reset_boundary
+rc=0
+SUDO_TEST_DROP_SESSION_UNITS=1 SUDO_TEST_FAIL_SWAP=1 run_channel stable || rc=$?
+(( rc == 19 )) || fail "failed swap after removal returned $rc (expected 19)" "$(<"$boundary_tmp/output")"
+for unit in omarchy-hyprland.service omarchy-session.target omarchy-session-shutdown.target; do
+  assert_staged_unit_matches "$unit"
+done
+(( $(grep -Fxc 'step:omarchy-state set reboot-required' "$SUDO_TEST_LOG") == 1 )) ||
+  fail "failed swap after removal did not mark reboot-required once" "$(<"$SUDO_TEST_LOG")"
+pass "failed swaps preserve exit status, retain copies, and mark reboot-required iff native units were removed"
+
+# Case 6: Signal during swap BEFORE removal skips reboot-required; signal AFTER removal
+# retains copies and marks reboot-required exactly once.
+setup_native_session_fixture
+reset_boundary
+rc=0
+SUDO_TEST_DROP_SESSION_UNITS=0 SUDO_TEST_SWAP_SIGNAL=TERM setsid -w "$OMARCHY_PATH/bin/omarchy-channel-set" stable >"$boundary_tmp/output" 2>&1 || rc=$?
+(( rc == 143 )) || fail "TERM before removal exited $rc (expected 143)" "$(<"$boundary_tmp/output")"
+! grep -Fxq 'step:omarchy-state set reboot-required' "$SUDO_TEST_LOG" ||
+  fail "TERM before removal should not mark reboot-required" "$(<"$SUDO_TEST_LOG")"
+
+setup_native_session_fixture
+reset_boundary
+rc=0
+SUDO_TEST_DROP_SESSION_UNITS=1 SUDO_TEST_SWAP_SIGNAL=TERM setsid -w "$OMARCHY_PATH/bin/omarchy-channel-set" stable >"$boundary_tmp/output" 2>&1 || rc=$?
+(( rc == 143 )) || fail "TERM after removal exited $rc (expected 143)" "$(<"$boundary_tmp/output")"
+for unit in omarchy-hyprland.service omarchy-session.target omarchy-session-shutdown.target; do
+  assert_staged_unit_matches "$unit"
+done
+(( $(grep -Fxc 'step:omarchy-state set reboot-required' "$SUDO_TEST_LOG") == 1 )) ||
+  fail "TERM after removal did not mark reboot-required once" "$(<"$SUDO_TEST_LOG")"
+
+# Case 6b: TERM interrupting omarchy-state when leaving dev (with intact /etc units)
+# triggers the EXIT trap retry so reboot-required is still marked.
+setup_native_session_fixture
+/usr/bin/cp "$SUDO_TEST_ROOT/bin/omarchy-state" "$boundary_tmp/saved-state"
+cat >"$SUDO_TEST_ROOT/bin/omarchy-state" <<'STUB'
+#!/bin/bash
+set -euo pipefail
+if [[ ! -e $SUDO_TEST_STATE_ONCE ]]; then
+  : >"$SUDO_TEST_STATE_ONCE"
+  kill -TERM "$PPID"
+  exit 143
+fi
+printf 'step:omarchy-state %s\n' "$*" >>"$SUDO_TEST_LOG"
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-state"
+reset_boundary
+rm -f "$boundary_tmp/state-once"
+rc=0
+SUDO_TEST_STATE_ONCE="$boundary_tmp/state-once" OMARCHY_PATH="$SUDO_TEST_HOME/omarchy" SUDO_TEST_DROP_SESSION_UNITS=0 "$SUDO_TEST_ROOT/bin/omarchy-channel-set" stable >"$boundary_tmp/output" 2>&1 || rc=$?
+/usr/bin/mv "$boundary_tmp/saved-state" "$SUDO_TEST_ROOT/bin/omarchy-state"
+(( rc == 143 )) || fail "TERM during leaving-dev reboot marker exited $rc (expected 143)" "$(<"$boundary_tmp/output")"
+(( $(grep -Fxc 'step:omarchy-state set reboot-required' "$SUDO_TEST_LOG") == 1 )) ||
+  fail "EXIT trap did not retry interrupted leaving-dev reboot-required marker" "$(<"$SUDO_TEST_LOG")"
+pass "TERM during swap or reboot marking retains copies and retries reboot-required accurately"
+
+# Case 7: Non-systemd host stages nothing AND omits systemd-run --scope; booted-systemd
+# host with no native units stages nothing AND wraps pacman -S in systemd-run --scope.
+setup_native_session_fixture
+rmdir "$systemd_runtime"
+reset_boundary
+SUDO_TEST_EXPECT_STAGED=0 run_channel stable ||
+  fail "unscoped non-systemd swap failed" "$(<"$boundary_tmp/output")"
+assert_channel_order
+grep -Fq 'sudo env OMARCHY_UPDATE_PACMAN=1 pacman -S --needed --noconfirm --ask 4 ' "$SUDO_TEST_LOG" ||
+  fail "non-systemd swap unexpectedly added systemd-run" "$(<"$SUDO_TEST_LOG")"
+
+mkdir -p "$systemd_runtime"
+rm -rf "$OMARCHY_SESSION_ETC_USER_UNITS_DIR" "$OMARCHY_SESSION_RUNTIME_USER_UNITS_DIR"
+reset_boundary
+SUDO_TEST_EXPECT_STAGED=0 run_channel stable ||
+  fail "scoped swap without native units failed" "$(<"$boundary_tmp/output")"
+assert_channel_order
+grep -Fq 'sudo env OMARCHY_UPDATE_PACMAN=1 systemd-run --scope --quiet --collect pacman -S --needed --noconfirm --ask 4 ' "$SUDO_TEST_LOG" ||
+  fail "booted-systemd swap did not wrap pacman -S in systemd-run --scope" "$(<"$SUDO_TEST_LOG")"
+
+# Case 8: Real omarchy-update-lock contention, FD inheritance across script(1) into
+# omarchy-update, single dev confirmation, and zero log truncation by contenders.
+lock_runtime="$boundary_tmp/lock-runtime"
+mkdir -m 700 "$lock_runtime"
+rm -f "$SUDO_TEST_ROOT/bin/omarchy-update-lock"
+copy_boundary_file bin/omarchy-update-lock
+/usr/bin/cp "$SUDO_TEST_ROOT/bin/omarchy-channel-set" "$boundary_tmp/saved-channel-set"
+/usr/bin/cp "$SUDO_TEST_ROOT/bin/omarchy-update" "$boundary_tmp/saved-update"
+/usr/bin/cp "$SUDO_TEST_HOME/omarchy/bin/omarchy-update" "$boundary_tmp/saved-dev-update"
+lock_log="$boundary_tmp/channel-update.log"
+sed -i "s#/tmp/omarchy-update\.log#$lock_log#g" "$SUDO_TEST_ROOT/bin/omarchy-channel-set"
+cat >"$SUDO_TEST_ROOT/bin/omarchy-update" <<'STUB'
+#!/bin/bash
+set -euo pipefail
+# Call the real copied omarchy-update-lock explicitly so the dev checkout's
+# original test-step stub on PATH cannot shadow it.
+"$SUDO_TEST_ROOT/bin/omarchy-update-lock" held || { echo "lock FD not inherited into omarchy-update" >&2; exit 91; }
+printf 'step:omarchy-update-lock-inherited %s\n' "$*" >>"$SUDO_TEST_LOG"
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-update"
+/usr/bin/cp "$SUDO_TEST_ROOT/bin/omarchy-update" "$SUDO_TEST_HOME/omarchy/bin/omarchy-update"
+
+# 8a: Unlogged dev switch acquires real flock, starts script(1), prompts gum once,
+# and hands the live lock FD into omarchy-update.
+reset_boundary
+rm -f "$lock_log"
+if ! env -u OMARCHY_UPDATE_LOGGED -u OMARCHY_UPDATE_LOCK_FD \
+  XDG_RUNTIME_DIR="$lock_runtime" \
+  SUDO_TEST_EXPECT_STAGED=0 \
+  "$SUDO_TEST_ROOT/bin/omarchy-channel-set" dev >"$boundary_tmp/output" 2>&1; then
+  fail "real lock + script dev switch failed" "$(<"$boundary_tmp/output")"
+fi
+(( $(grep -Fc 'step:gum confirm ' "$SUDO_TEST_LOG") == 1 )) ||
+  fail "dev confirmation ran more than once across real lock + script re-exec" "$(<"$SUDO_TEST_LOG")"
+grep -Fxq 'step:omarchy-update-lock-inherited -y' "$SUDO_TEST_LOG" ||
+  fail "real lock FD was not inherited through script into omarchy-update" "$(<"$SUDO_TEST_LOG")"
+
+# 8b: Competing switch while real flock is held fails before script(1) opens the log,
+# leaving the active update's log untouched.
+reset_boundary
+printf 'active update log\n' >"$lock_log"
+exec {held_lock_fd}<>"$lock_runtime/omarchy-update.lock"
+flock -n "$held_lock_fd"
+rc=0
+env -u OMARCHY_UPDATE_LOGGED -u OMARCHY_UPDATE_LOCK_FD \
+  XDG_RUNTIME_DIR="$lock_runtime" \
+  SUDO_TEST_EXPECT_STAGED=0 \
+  "$SUDO_TEST_ROOT/bin/omarchy-channel-set" stable >"$boundary_tmp/output" 2>&1 || rc=$?
+exec {held_lock_fd}>&-
+(( rc != 0 )) || fail "contending channel switch succeeded while real lock was held" "$(<"$boundary_tmp/output")"
+[[ $(<"$lock_log") == "active update log" ]] ||
+  fail "contending channel switch truncated the active update log" "$(<"$lock_log")"
+! grep -Eq '^sudo |^step:pacman ' "$SUDO_TEST_LOG" ||
+  fail "contending channel switch ran privileged work while lock was held" "$(<"$SUDO_TEST_LOG")"
+
+/usr/bin/mv "$boundary_tmp/saved-channel-set" "$SUDO_TEST_ROOT/bin/omarchy-channel-set"
+/usr/bin/mv "$boundary_tmp/saved-update" "$SUDO_TEST_ROOT/bin/omarchy-update"
+/usr/bin/mv "$boundary_tmp/saved-dev-update" "$SUDO_TEST_HOME/omarchy/bin/omarchy-update"
+ln -sfn test-step "$SUDO_TEST_ROOT/bin/omarchy-update-lock"
+restore_session_test_stubs
+pass "systemd-run scoping, real lock contention/inheritance, single dev confirmation, and log preservation verified"

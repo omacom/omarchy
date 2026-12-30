@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <title>Oh My Pi</title>
+  <defs></defs>
+  <g transform="translate(8 6) scale(4.1481) translate(1.51 1.51)"><defs><linearGradient id="main" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#db9f64"/><stop offset="1" stop-color="#cc7722"/></linearGradient></defs><path fill="url(#main)" d="M2.555 1.5H21.445V5.695H16.195V22.5H12V5.695H8.859V17.25H4.641V5.695H2.555Z"/></g>
+</svg>

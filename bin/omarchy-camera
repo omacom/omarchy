@@ -9,6 +9,7 @@
 # omarchy:subcommand=saturation [0.0..2.0] — Show or set camera saturation
 # omarchy:subcommand=warmth [-1.0..1.0] — Show or set camera white-balance warmth (cool to warm)
 # omarchy:subcommand=tint [-1.0..1.0] — Show or set camera white-balance tint (green to magenta)
+# omarchy:subcommand=resolution [720p|1080p] — Show or set camera resolution
 # omarchy:subcommand=set <key=value ...> — Set multiple camera image controls at once
 # omarchy:subcommand=reset [control] — Restore all controls (or one control) to defaults
 # omarchy:examples=omarchy camera status | omarchy camera warmth 0.25 | omarchy camera brightness -- -0.10 | omarchy camera reset
@@ -35,6 +36,9 @@ VIDIOC_SUBSCRIBE_EVENT = 0x4020565A
 VIDIOC_DQEVENT = 0x80885659
 V4L2_EVENT_PRI_CLIENT_USAGE = 0x10E00001
 V4L2_EVENT_SUB_FL_SEND_INITIAL = 1
+CLIENT_USAGE_SUBSCRIPTION = struct.pack(
+    "III20x", V4L2_EVENT_PRI_CLIENT_USAGE, 0, V4L2_EVENT_SUB_FL_SEND_INITIAL
+)
 
 SYS_V4L_DIR = "/sys/devices/virtual/video4linux"
 
@@ -50,6 +54,15 @@ CONTROLS = (
 
 CONTROL_MAP = {c[0]: c for c in CONTROLS}
 
+RESOLUTION_PRESETS = {
+    "720p": (1280, 720),
+    "720": (1280, 720),
+    "1280x720": (1280, 720),
+    "1080p": (1920, 1080),
+    "1080": (1920, 1080),
+    "1920x1080": (1920, 1080),
+}
+
 USAGE = """\
 Usage: omarchy camera [--json] <command> [args...]
 
@@ -60,6 +73,7 @@ Usage: omarchy camera [--json] <command> [args...]
   saturation [--live] [0.0..2.0]    Show or set camera saturation
   warmth [--live] [-1.0..1.0]       Show or set white-balance warmth (cool to warm)
   tint [--live] [-1.0..1.0]         Show or set white-balance tint (green to magenta)
+  resolution [720p|1080p]           Show or set camera resolution
   set [--live] <key=value ...>      Set multiple camera image controls at once
   reset [control]                   Restore all controls (or one control) to defaults
   watch                             Stream active/inactive state and live-apply stdin commands
@@ -226,14 +240,20 @@ def send_live_datagram(updates: dict[str, float], sock: socket.socket | None = N
             sock.close()
 
 
-def persist_updates(updates: dict[str, float]) -> None:
-    cmd = [tuning_bin_path(), "set"] + [
-        f"{k}={format_wire_value(v)}" for k, v in updates.items()
-    ]
-    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+def persist_raw_updates(pairs: list[str]) -> None:
+    proc = subprocess.run(
+        [tuning_bin_path(), "set", *pairs],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
     if proc.returncode != 0:
         err = (proc.stderr or proc.stdout).strip()
         raise RuntimeError(err or f"omarchy-camera-tuning exited with status {proc.returncode}")
+
+
+def persist_updates(updates: dict[str, float]) -> None:
+    persist_raw_updates([f"{k}={format_wire_value(v)}" for k, v in updates.items()])
 
 
 def persist_reset_all() -> None:
@@ -283,6 +303,27 @@ def find_loopback_device(card_label: str) -> str | None:
         except OSError:
             continue
     return None
+
+
+def has_active_clients(card_label: str) -> bool:
+    dev_path = find_loopback_device(card_label)
+    if not dev_path:
+        return False
+    fd = None
+    try:
+        fd = os.open(dev_path, os.O_RDONLY | os.O_NONBLOCK)
+        fcntl.ioctl(fd, VIDIOC_SUBSCRIBE_EVENT, CLIENT_USAGE_SUBSCRIPTION)
+        event_buf = bytearray(136)
+        fcntl.ioctl(fd, VIDIOC_DQEVENT, event_buf)
+        event_type, clients = struct.unpack_from("I4xI", event_buf)
+        if event_type != V4L2_EVENT_PRI_CLIENT_USAGE:
+            raise RuntimeError("unexpected camera usage event")
+        return clients > 0
+    except OSError as exc:
+        raise RuntimeError(f"cannot check whether the camera is in use: {exc}") from exc
+    finally:
+        if fd is not None:
+            os.close(fd)
 
 
 def parse_watch_command(line: str, defaults: dict[str, float]) -> dict[str, float]:
@@ -342,18 +383,7 @@ def cmd_watch() -> int:
         return 0
 
     try:
-        sub = struct.pack(
-            "III5I",
-            V4L2_EVENT_PRI_CLIENT_USAGE,
-            0,
-            V4L2_EVENT_SUB_FL_SEND_INITIAL,
-            0,
-            0,
-            0,
-            0,
-            0,
-        )
-        fcntl.ioctl(fd, VIDIOC_SUBSCRIBE_EVENT, sub)
+        fcntl.ioctl(fd, VIDIOC_SUBSCRIBE_EVENT, CLIENT_USAGE_SUBSCRIPTION)
     except OSError:
         os.close(fd)
         emit_watch("inactive")
@@ -466,6 +496,37 @@ def main(argv: list[str]) -> int:
         if rest:
             raise UsageError("status takes no positional arguments")
         print_status(read_state(), as_json)
+        return 0
+
+    if cmd == "resolution":
+        if live_only:
+            raise UsageError("resolution cannot be changed with --live (restarts the camera relay)")
+        if not rest:
+            state = read_state()
+            if as_json:
+                print(json.dumps({"width": state["width"], "height": state["height"]}))
+            else:
+                print(f"{state['height']}p ({state['width']}x{state['height']})")
+            return 0
+        if len(rest) > 1:
+            raise UsageError("Usage: omarchy camera resolution [720p|1080p]")
+        preset = RESOLUTION_PRESETS.get(rest[0].lower())
+        if preset is None:
+            raise UsageError(f"unsupported resolution '{rest[0]}' (expected 720p or 1080p)")
+        width, height = preset
+        state = read_state()
+        if state["installed"] and has_active_clients(state["label"]):
+            if (state["width"], state["height"]) != preset:
+                raise RuntimeError(
+                    "cannot change camera resolution while an app is using the camera; "
+                    "stop the video stream first"
+                )
+        else:
+            persist_raw_updates([f"width={width}", f"height={height}"])
+        if as_json:
+            print(json.dumps(read_state()))
+        else:
+            print(f"{height}p ({width}x{height})")
         return 0
 
     if cmd in CONTROL_MAP:

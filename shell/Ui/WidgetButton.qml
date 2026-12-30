@@ -8,6 +8,8 @@ Item {
   property var bar: null
   property string text: ""
   property string fontFamily: bar ? bar.fontFamily : Style.font.family
+  // A widget that names its own font keeps it.
+  readonly property string iconFontFamily: Style.bar.iconFamily && bar && fontFamily === bar.fontFamily ? Style.bar.iconFamily : fontFamily
   property real fontSize: Style.font.body
   property color foreground: bar ? bar.barForeground : Commons.Color.foreground
   property color activeColor: bar ? bar.urgent : Commons.Color.urgent
@@ -166,7 +168,7 @@ Item {
     sourceComponent: Component {
       OpticalGlyph {
         text: root.text
-        fontFamily: root.fontFamily
+        fontFamily: root.iconFontFamily
         fontSize: root.fontSize
         paintedSize: Style.bar.iconSize
         color: root.active && root.useActiveColor ? root.activeColor : root.foreground
