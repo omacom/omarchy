@@ -781,6 +781,7 @@ for (( tries = 0; tries < 100; tries++ )); do
   ! grep -qF "touch $OMARCHY_USER_LOCK" "$tmp/sudo-calls" || break
   sleep 0.1
 done
+(( tries < 100 )) || fail "the system disk's change takes the lock of account changes" "$(cat "$tmp/output")"
 sleep 0.5
 ! grep -q 'luksChangeKey' "$tmp/sudo-calls" || fail "the system disk's change waits while someone is being added"
 exec {held}>&-
