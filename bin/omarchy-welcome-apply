@@ -288,9 +288,13 @@ install_all() {
           configure_superwhisper_mode || status=$?
         fi
       fi
-      # Installers save the new default before their final Hyprland reload.
+      # Hyprland loads the selected backend's shortcuts when it reloads.
       if (( status != 0 )) && [[ -n $previous_backend && $previous_backend != "$dictation" && $(omarchy-default-dictation 2>/dev/null) == "$dictation" ]]; then
-        omarchy-dictation-use "$previous_backend" || failed+=("restoring $previous_backend")
+        if omarchy-dictation-use "$previous_backend"; then
+          omarchy-restart-hyprctl
+        else
+          failed+=("restoring $previous_backend")
+        fi
       fi
     else
       echo "No installer available for dictation backend: $dictation" >&2

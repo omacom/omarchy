@@ -251,6 +251,7 @@ for name in omarchy-done omarchy-notification-dismiss omarchy-notification-send 
   stub "$name"
 done
 stub omarchy-install-dictation-superwhisper OMARCHY_TEST_SW_INSTALL_STATUS
+stub omarchy-restart-hyprctl
 stub omarchy-hyprland-workspace-layout-default OMARCHY_TEST_LAYOUT_STATUS
 stub omarchy-install-service-tailscale OMARCHY_TEST_TAILSCALE_STATUS
 stub omarchy-shell OMARCHY_TEST_PANEL_STATUS
@@ -366,6 +367,13 @@ grep -Fxq 'omarchy-dictation-use voxtype' "$calls" || fail "restore the previous
 if grep -q '^superwhisper models' "$calls"; then
   fail "an interrupted installer never starts model setup" "$(<"$calls")"
 fi
+
+printf '%s\n' "$cloud" "$both" >"$calls.states"
+if OMARCHY_TEST_DICTATION=dictate OMARCHY_TEST_SW_DOWNLOAD_STATUS=1 run_env "${offline[@]}"; then
+  fail "a failed download after switching backends fails setup"
+fi
+[[ $(<"$calls") == *$'omarchy-dictation-use dictate\nomarchy-restart-hyprctl'* ]] ||
+  fail "reload shortcuts after restoring Omarchy Dictation" "$(<"$calls")"
 
 printf '%s\n' "$cloud" "$both" "$busy" "$ready" >"$calls.states"
 OMARCHY_TEST_DICTATION=superwhisper run_env omarchy-welcome-apply --dictation superwhisper --dictation-mode offline ||
