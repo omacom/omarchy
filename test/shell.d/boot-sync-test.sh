@@ -425,6 +425,11 @@ PATH="$dropin_bin:$PATH" bash -ec "$cleanup_cmd" || fail "linux-modules-cleanup 
   fail "cleanup drop-in stashed unowned previous kernel modules"
 [[ -f $test_tmp/top/@/usr/lib/modules/7.2/build/Makefile && ! -e $test_tmp/top/@/usr/lib/modules/7.2/modules.builtin ]] ||
   fail "cleanup drop-in kept headers-owned build/ while stashing unowned kernel modules"
+# Resume cleanup after the kernel directory was removed but pkgbase survived.
+prev_modules=$test_tmp/top/@/usr/lib/modules
+cp "$prev_modules/.omarchy-previous/7.2/pkgbase" "$prev_modules/7.2/"
+PATH="$dropin_bin:$PATH" bash -ec "$cleanup_cmd" || fail "resume cleanup of shared directory"
+[[ ! -e $prev_modules/7.2/pkgbase && -f $prev_modules/7.2/build/Makefile ]] || fail "remove downgrade conflicts and preserve headers"
 add_image live2b linux-omarchy 7.3
 mark_signed live2b
 ln -sfn ../images/live2b "$test_tmp/store/current/linux-omarchy"
