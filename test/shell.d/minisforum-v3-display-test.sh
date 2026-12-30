@@ -68,8 +68,8 @@ pass "Minisforum V3 display quirk stays gated to x86"
 
 # Matching Minisforum V3 on x86 writes the expected parameters for both managed boot loaders.
 run_leaf 1 "limine systemd-boot"
-[[ $(<"$limine_dir/minisforum-v3-display.conf") == 'KERNEL_CMDLINE[default]+=" amdgpu.sg_display=0 amdgpu.dcdebugmask=0x2"' ]] ||
-  fail "Limine drop-in carries amdgpu.sg_display=0 amdgpu.dcdebugmask=0x2" "$(cat "$limine_dir/minisforum-v3-display.conf")"
-[[ $(<"$cmdline_dir/minisforum-v3-display.conf") == "amdgpu.sg_display=0 amdgpu.dcdebugmask=0x2" ]] ||
-  fail "systemd-boot drop-in carries amdgpu.sg_display=0 amdgpu.dcdebugmask=0x2" "$(cat "$cmdline_dir/minisforum-v3-display.conf")"
+[[ $(<"$limine_dir/minisforum-v3-display.conf") == 'KERNEL_CMDLINE[default]+=" amdgpu.dcdebugmask=0x2"' ]] ||
+  fail "Limine drop-in carries amdgpu.dcdebugmask=0x2" "$(cat "$limine_dir/minisforum-v3-display.conf")"
+[[ $(<"$cmdline_dir/minisforum-v3-display.conf") == "amdgpu.dcdebugmask=0x2" ]] ||
+  fail "systemd-boot drop-in carries amdgpu.dcdebugmask=0x2" "$(cat "$cmdline_dir/minisforum-v3-display.conf")"
 pass "Minisforum V3 on x86 writes amdgpu display parameters to managed boot loaders"

@@ -1,4 +1,4 @@
-echo "Disable amdgpu memory stutter and scatter-gather scanout on Minisforum V3"
+echo "Disable amdgpu memory stutter on Minisforum V3"
 
 # See install/hardware/minisforum/fix-minisforum-v3-display.sh.
 rebuild_marker="${OMARCHY_LIMINE_REBUILD_MARKER:-/var/lib/omarchy/migrations/1798604534}"
