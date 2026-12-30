@@ -956,6 +956,15 @@ func TestClaudeLimitsCachePerOrganization(t *testing.T) {
 	register(false)
 	expect("registry without organizations", 0.9, 0.1)
 
+	register(true)
+	signIn(team, filepath.Join(team, ".claude.json"), "", "token-team")
+	expect("profile lost its organization", 0.9, 0.1)
+	_ = WriteJSON(filepath.Join(primary, ".config.json"), map[string]any{"oauthAccount": map[string]any{
+		"accountUuid": "u-shared", "organizationUuid": "org-team",
+	}})
+	expect("stale legacy profile", 0.9, 0.1)
+	_ = os.Remove(filepath.Join(primary, ".config.json"))
+
 	// With the profile gone, the registry still says whose cache it is.
 	register(true)
 	_ = os.Remove(filepath.Join(team, ".claude.json"))

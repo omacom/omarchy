@@ -49,7 +49,16 @@ type Account struct {
 	Login     string `json:"login,omitempty"`
 }
 
+// A partial profile can omit the organization while still naming the same user.
+func (a *Account) withSavedOrg(id Identity) Identity {
+	if id.AccountID == a.AccountID && id.OrgID == "" {
+		id.OrgID = a.OrgID
+	}
+	return id
+}
+
 func (a *Account) applyIdentity(id Identity) {
+	id = a.withSavedOrg(id)
 	a.AccountID = id.AccountID
 	a.OrgID = id.OrgID
 	a.Email = id.Email
@@ -144,11 +153,16 @@ func mapField(m map[string]any, key string) map[string]any {
 	return sub
 }
 
+// ClaudeProfile reads the same account file that switching a login updates.
+func ClaudeProfile(home string) map[string]any {
+	return mapField(readJSONMap(claudeAccountFile(home)), "oauthAccount")
+}
+
 // identity extracts display-safe identity from the CLI's login files in home.
 func identity(provider, home string) Identity {
 	switch provider {
 	case "claude":
-		acc := mapField(readJSONMap(claudeAccountFile(home)), "oauthAccount")
+		acc := ClaudeProfile(home)
 		login := mapField(readJSONMap(filepath.Join(home, ".credentials.json")), "claudeAiOauth")
 		return Identity{
 			AccountID: strField(acc, "accountUuid"),
@@ -745,7 +759,7 @@ func recoverHome(provider, home string) (*Account, error) {
 			return nil
 		}
 		for _, a := range reg.Accounts {
-			if identity(provider, loginHome(provider, reg, a)).same(found) {
+			if a.withSavedOrg(identity(provider, loginHome(provider, reg, a))).same(found) {
 				_ = os.RemoveAll(home)
 				return nil
 			}

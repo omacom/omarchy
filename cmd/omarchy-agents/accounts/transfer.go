@@ -685,10 +685,18 @@ func importProvider(provider string, incoming transferProviderPayload, replace b
 			incomingIdentity := entry.identity()
 			var existing *Account
 			for _, a := range reg.Accounts {
-				if identity(provider, loginHome(provider, reg, a)).same(incomingIdentity) {
+				local := a.withSavedOrg(identity(provider, loginHome(provider, reg, a)))
+				if !local.same(incomingIdentity) {
+					continue
+				}
+				if incomingIdentity.OrgID != "" && local.OrgID == incomingIdentity.OrgID {
 					existing = a
 					break
 				}
+				if existing != nil {
+					return accountErr("More than one local account matches %s. Sign in again to identify its organization.", entry.Label)
+				}
+				existing = a
 			}
 			// A login here that names no organization matches each of its user's.
 			if existing != nil && slices.ContainsFunc(copied, func(p copiedPair) bool { return p.account == existing }) {

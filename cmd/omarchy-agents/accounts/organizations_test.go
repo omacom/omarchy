@@ -149,6 +149,7 @@ func TestClaudeOrganizationsRecover(t *testing.T) {
 		}
 		return home
 	}
+	seedClaudeOrg(t, primaryHome("claude"), "", "tok-personal")
 	crash("third", "org-third")
 	duplicate := crash("duplicate", orgTeam)
 	if got := recoverProvider("claude"); len(got) != 1 || got[0].ID != "third" {
@@ -158,6 +159,15 @@ func TestClaudeOrganizationsRecover(t *testing.T) {
 		t.Fatal("a second home for a registered organization was kept")
 	}
 	expectOrgs(t, map[string]string{"main": orgPersonal, "team": orgTeam, "third": "org-third"})
+}
+
+func TestClaudeRefreshRetainsOrganization(t *testing.T) {
+	primary, _, _ := setupTwoOrgs(t)
+	seedClaudeOrg(t, primary, "", "tok-personal")
+	if err := refreshProvider("claude"); err != nil {
+		t.Fatal(err)
+	}
+	expectOrgs(t, map[string]string{"main": orgPersonal, "team": orgTeam})
 }
 
 func TestClaudeOrganizationsReauthenticate(t *testing.T) {
@@ -417,6 +427,28 @@ func TestClaudeOrganizationsTransfer(t *testing.T) {
 		lines, err := importClaude(t, old, false)
 		if err != nil || len(lines) != 1 || !strings.Contains(lines[0], "kept") {
 			t.Fatalf("copy of the same user: %v, %v", lines, err)
+		}
+	})
+
+	t.Run("ambiguous legacy source", func(t *testing.T) {
+		setupTestEnv(t)
+		seedClaudeOrg(t, primaryHome("claude"), "", "tok-old")
+		old := exportClaude(t)
+		setupTwoOrgs(t)
+		for _, replace := range []bool{false, true} {
+			if _, err := importClaude(t, old, replace); err == nil {
+				t.Errorf("matched a login to one of two organizations with replace=%v", replace)
+			}
+			both(t)
+		}
+	})
+
+	t.Run("exact match after a legacy login", func(t *testing.T) {
+		primary, _, _ := setupTwoOrgs(t)
+		seedClaudeOrg(t, primary, "", "tok-personal")
+		dropSavedOrgs(t)
+		if _, err := importClaude(t, stream, false); err != nil {
+			t.Fatal(err)
 		}
 	})
 

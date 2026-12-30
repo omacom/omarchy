@@ -348,8 +348,9 @@ Item {
       }
       for (var j = 0; j < accounts.length; j++) {
         var a = accounts[j]
+        var sharedEmail = a.email && accounts.some(other => other !== a && other.email === a.email)
         out.push(Object.assign({}, p, {
-          lineId: p.providerId + "/" + (a.email || a.id),
+          lineId: p.providerId + "/" + (sharedEmail ? a.id : a.email || a.id),
           account: a,
           accounts: [],
           accountName: String(a.email || ""),
