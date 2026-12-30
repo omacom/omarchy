@@ -739,6 +739,9 @@
   "setup.dictation.words": {
     "label": "Words"
   },
+  "setup.dictation.settings": {
+    "label": "Settings"
+  },
   "setup.dictation.engine": {
     "label": "Engine",
     "title": "Dictation Engine"

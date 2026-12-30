@@ -272,6 +272,7 @@
   "setup.default.editor.emacs": {"icon":" ","label":"Emacs","checked":"[[ \"$(omarchy-default-editor)\" == \"emacs\" ]]","action":"omarchy-default-editor emacs"},
   "setup.dictation": {"icon":"","label":"Dictation"},
   "setup.dictation.words": {"icon":"","label":"Words","searchTerms":["vocabulary","names","spelling"],"when":"[[ \"$(omarchy-default-dictation)\" == \"dictate\" ]]","action":"omarchy-dictation-words"},
+  "setup.dictation.settings": {"icon":"","label":"Settings","searchTerms":["voxtype","model","config"],"when":"[[ \"$(omarchy-default-dictation)\" == \"voxtype\" ]]","action":"voxtype settings || omarchy-voxtype-config"},
   "setup.dictation.engine": {"icon":"","label":"Engine","title":"Dictation Engine"},
   "setup.dictation.engine.hex": {"icon":"","label":"Hex","checked":"[[ \"$(omarchy-default-dictation)\" == \"hex\" ]]","action":"omarchy-default-dictation hex"},
   "setup.dictation.engine.dictate": {"icon":"","label":"Omarchy","checked":"[[ \"$(omarchy-default-dictation)\" == \"dictate\" ]]","action":"omarchy-default-dictation dictate"},
