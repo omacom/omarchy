@@ -196,7 +196,9 @@ function parseWifiGenerations(raw) {
   for (var i = 0; i < lines.length; i++) {
     var line = lines[i], m
     if (/^BSS [0-9a-f:]{17}/.test(line)) {
-      if (ssid && n && (!best[ssid] || n > best[ssid].n)) best[ssid] = { n: n, freq: freq }
+      // 6E outranks 6, whichever access point the dump lists first.
+      var rank = n === 6 && freq >= 5925 ? 6.5 : n
+      if (ssid && n && (!best[ssid] || rank > best[ssid].rank)) best[ssid] = { n: n, freq: freq, rank: rank }
       if (ssid && freq) bands[ssid] = unionBands(bands[ssid], [freq < 2500 ? "2.4" : freq < 5925 ? "5" : "6"])
       freq = 0; n = 0; ssid = ""
     } else if ((m = /^\s+freq: (\d+)/.exec(line))) {

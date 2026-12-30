@@ -1243,3 +1243,10 @@ assertEqual(kinds({ connected: true, known: true }), 'disconnect,forget', 'conne
 assertEqual(kinds({ connected: false, known: true }), 'connect,forget', 'saved network menu')
 assertEqual(kinds({ connected: false, known: false }), 'connect', 'unknown network menu')
 JS
+
+run_node_test <<'JS'
+const model = requireFromRoot('shell/plugins/panels/network/Model.js')
+const he = freq => `BSS aa:bb:cc:dd:ee:ff(on wlan0)\n\tfreq: ${freq}.0\n\tSSID: a\n\tHE capabilities:\n`
+assertEqual(model.parseWifiGenerations(he(5180) + he(6115)).bySsid.a, '6E', '6E wins with 5 GHz listed first')
+assertEqual(model.parseWifiGenerations(he(6115) + he(5180)).bySsid.a, '6E', '6E wins with 6 GHz listed first')
+JS

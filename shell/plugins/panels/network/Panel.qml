@@ -861,7 +861,7 @@ Panel {
   }
 
   function syncWifiNetworks() {
-    if (wifiDevice && !generationProc.running) generationProc.running = true
+    if (opened && wifiDevice && !generationProc.running) generationProc.running = true
     rebuildWifiRows()
     wifiStationAvailable = !!wifiDevice
     scanning = false
@@ -1254,15 +1254,7 @@ Panel {
     }
   }
 
-  // While open, scans keep landing. Closed, only a new connection changes the
-  // bar's number, so one read after it settles is enough.
-  Timer {
-    interval: 3000
-    repeat: true
-    running: root.opened && !!root.wifiDevice
-    onTriggered: if (!generationProc.running) generationProc.running = true
-  }
-
+  // Reads once more after an event, when the link or the scan has settled.
   Timer {
     id: generationSettle
     interval: 2000
@@ -1276,11 +1268,11 @@ Panel {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        // Keep earlier sightings: the kernel drops scan entries after ~30s.
+        // The kernel drops scan entries after ~30s, so keep networks this dump
+        // no longer lists. A listed network replaces what was seen before.
         var next = Model.parseWifiGenerations(text)
         next.bySsid = Object.assign(Object.create(null), root.generations.bySsid, next.bySsid)
-        for (var ssid in root.generations.bands)
-          next.bands[ssid] = Model.unionBands(root.generations.bands[ssid], next.bands[ssid] || [])
+        next.bands = Object.assign(Object.create(null), root.generations.bands, next.bands)
         root.generations = next
       }
     }
@@ -1322,7 +1314,10 @@ Panel {
     id: scanDone
     interval: 1500
     repeat: false
-    onTriggered: root.syncWifiNetworks()
+    onTriggered: {
+      root.syncWifiNetworks()
+      generationSettle.restart()
+    }
   }
 
   Process {
