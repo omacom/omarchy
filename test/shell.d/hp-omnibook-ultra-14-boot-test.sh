@@ -25,6 +25,7 @@ exit 1
 SH
 cat >"$mock_bin/omarchy-boot-backend" <<'SH'
 #!/bin/bash
+[[ ${TEST_BACKEND_FAIL:-0} == 0 ]] || exit 1
 printf '%s\n' "${TEST_BACKENDS:-limine}"
 SH
 cat >"$mock_bin/omarchy-boot-cmdline" <<'SH'
@@ -39,17 +40,41 @@ SH
 cat >"$mock_bin/limine-entry-tool" <<'SH'
 #!/bin/bash
 [[ ${TEST_INSPECT_FAIL:-0} == 0 ]] || exit 1
-printf '%s\n' "${TEST_EFFECTIVE_CMDLINE:-quiet}"
+entry=${2:-default}
+if [[ -n ${TEST_LIMINE_MAP_FILE:-} ]] && grep -q "^${entry}=" "$TEST_LIMINE_MAP_FILE"; then
+  sed -n "s/^${entry}=//p" "$TEST_LIMINE_MAP_FILE"
+else
+  printf '%s\n' "${TEST_EFFECTIVE_CMDLINE:-quiet}"
+fi
+SH
+cat >"$mock_bin/pacman" <<'SH'
+#!/bin/bash
+if [[ ${1:-} == "-Qqo" && -n ${TEST_OWNED_KERNEL_FILE:-} ]]; then
+  if grep -qxF "${2:-}" "$TEST_OWNED_KERNEL_FILE"; then
+    basename "$(dirname "$2")"
+    exit 0
+  fi
+fi
+exit 1
 SH
 chmod +x "$mock_bin"/*
 
 run_boot_leaf() {
-  OMARCHY_HP_OMNIBOOK_ULTRA_14_LIMINE_CONFIG_DIR="${TEST_LIMINE_DIR:-$test_tmp/empty-limine}" \
-  OMARCHY_HP_OMNIBOOK_ULTRA_14_CMDLINE_DIR="${TEST_CMDLINE_DIR:-$test_tmp/empty-cmdline}" \
-  OMARCHY_HP_OMNIBOOK_ULTRA_14_PROC_CMDLINE="${TEST_PROC_CMDLINE:-$test_tmp/proc-cmdline}" \
-  OMARCHY_HP_OMNIBOOK_ULTRA_14_LIMINE_FUNCTIONS="${TEST_LIMINE_FUNCTIONS:-$test_tmp/no-limine-functions}" \
-  OMARCHY_HP_OMNIBOOK_ULTRA_14_MODULES_DIR="${TEST_MODULES_DIR:-$test_tmp/empty-modules}" \
-    PATH="$mock_bin:$PATH" bash -c 'source "$1"' _ "$ROOT/install/hardware/hp/fix-hp-omnibook-ultra-14-boot.sh"
+  OMARCHY_BOOT_LIMINE_DROPINS="${TEST_LIMINE_DIR:-$test_tmp/empty-limine}" \
+  OMARCHY_BOOT_CMDLINE_DIR="${TEST_CMDLINE_DIR:-$test_tmp/empty-cmdline}" \
+  OMARCHY_PSR_PROC_CMDLINE="${TEST_PROC_CMDLINE:-$test_tmp/proc-cmdline}" \
+  OMARCHY_PSR_LIMINE_FUNCTIONS="${TEST_LIMINE_FUNCTIONS:-$test_tmp/no-limine-functions}" \
+  OMARCHY_PSR_MODULES_DIR="${TEST_MODULES_DIR:-$test_tmp/empty-modules}" \
+    PATH="$mock_bin:$ROOT/bin:$PATH" bash -c 'source "$1"' _ "$ROOT/install/hardware/hp/fix-hp-omnibook-ultra-14-boot.sh"
+}
+
+run_psr_sync() {
+  OMARCHY_BOOT_LIMINE_DROPINS="${TEST_LIMINE_DIR:-$test_tmp/empty-limine}" \
+  OMARCHY_BOOT_CMDLINE_DIR="${TEST_CMDLINE_DIR:-$test_tmp/empty-cmdline}" \
+  OMARCHY_PSR_PROC_CMDLINE="${TEST_PROC_CMDLINE:-$test_tmp/proc-cmdline}" \
+  OMARCHY_PSR_LIMINE_FUNCTIONS="${TEST_LIMINE_FUNCTIONS:-$test_tmp/no-limine-functions}" \
+  OMARCHY_PSR_MODULES_DIR="${TEST_MODULES_DIR:-$test_tmp/empty-modules}" \
+    PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-hw-msm-psr-sync" "$@"
 }
 
 cmdline_log="$test_tmp/cmdline.log"
@@ -106,12 +131,14 @@ managed_cmdline="$test_tmp/managed-cmdline"
 mkdir -p "$unmanaged_limine" "$managed_cmdline"
 printf 'KERNEL_CMDLINE[default]+=" custom=1"\n' >"$unmanaged_limine/hp-omnibook-ultra-14-psr.conf"
 printf 'msm.psr_enabled=1\n' >"$managed_cmdline/hp-omnibook-ultra-14-psr.conf"
+pending_file="$test_tmp/pending-marker"
 : >"$cmdline_log"
-TEST_BACKENDS="systemd-boot" TEST_LIMINE_DIR="$unmanaged_limine" TEST_CMDLINE_DIR="$managed_cmdline" \
-  TEST_EFFECTIVE_CMDLINE='quiet msm.psr_enabled=0' TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
-[[ -e $unmanaged_limine/hp-omnibook-ultra-14-psr.conf && ! -e $managed_cmdline/hp-omnibook-ultra-14-psr.conf && ! -s $cmdline_log ]] ||
-  fail "boot leaf removes only verified managed drop-in and keeps unmanaged custom file"
-pass "boot leaf removes only verified managed drop-in and keeps unmanaged custom file"
+action=$(TEST_BACKENDS="systemd-boot" TEST_LIMINE_DIR="$unmanaged_limine" TEST_CMDLINE_DIR="$managed_cmdline" \
+  TEST_EFFECTIVE_CMDLINE='quiet msm.psr_enabled=0' TEST_CMDLINE_LOG="$cmdline_log" \
+  run_psr_sync --pending-marker "$pending_file" hp-omnibook-ultra-14-psr)
+[[ $action == "rebuild" && -e $pending_file && -e $unmanaged_limine/hp-omnibook-ultra-14-psr.conf && ! -e $managed_cmdline/hp-omnibook-ultra-14-psr.conf && ! -s $cmdline_log ]] ||
+  fail "psr sync removes only verified managed drop-in, records pending marker, and keeps unmanaged custom file" "$action"
+pass "psr sync removes only verified managed drop-in, records pending marker, and keeps unmanaged custom file"
 
 printf 'quiet msm.psr_enabled=0\n' >"$test_tmp/proc-cmdline-optout"
 : >"$cmdline_log"
@@ -120,6 +147,37 @@ TEST_BACKENDS="systemd-boot" TEST_PROC_CMDLINE="$test_tmp/proc-cmdline-optout" T
 pass "boot leaf preserves running-kernel PSR opt-out on rerun"
 
 : >"$cmdline_log"
-TEST_BACKENDS="systemd-boot" TEST_INSPECT_FAIL=1 TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
-[[ ! -s $cmdline_log ]] || fail "boot leaf skips enabling PSR when cmdline inspection fails" "$(<"$cmdline_log")"
-pass "boot leaf skips enabling PSR when cmdline inspection fails"
+if TEST_BACKENDS="systemd-boot" TEST_INSPECT_FAIL=1 TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf 2>/dev/null; then
+  fail "boot leaf fails nonzero when cmdline inspection fails"
+fi
+[[ ! -s $cmdline_log ]] || fail "boot leaf does not write PSR when inspection fails" "$(<"$cmdline_log")"
+pass "boot leaf fails nonzero without writing when cmdline inspection fails"
+
+modules_dir="$test_tmp/modules"
+mkdir -p "$modules_dir/linux-omarchy" "$modules_dir/linux-removed"
+touch "$modules_dir/linux-omarchy/modules.builtin" "$modules_dir/linux-removed/modules.builtin"
+printf '%s\n' "$modules_dir/linux-omarchy/modules.builtin" >"$test_tmp/owned-kernels"
+printf 'linux-omarchy=quiet\nlinux-removed=quiet msm.psr_enabled=0\n' >"$test_tmp/limine-map"
+: >"$cmdline_log"
+action=$(TEST_MODULES_DIR="$modules_dir" TEST_OWNED_KERNEL_FILE="$test_tmp/owned-kernels" \
+  TEST_LIMINE_MAP_FILE="$test_tmp/limine-map" TEST_CMDLINE_LOG="$cmdline_log" \
+  run_psr_sync hp-omnibook-ultra-14-psr)
+[[ $action == "rebuild" && $(<"$cmdline_log") == "set hp-omnibook-ultra-14-psr msm.psr_enabled=1" ]] ||
+  fail "psr sync ignores unowned removed kernel trees" "$action / $(<"$cmdline_log")"
+pass "psr sync ignores unowned removed kernel trees"
+
+printf 'quiet msm.psr_enabled=1\n' >"$test_tmp/proc-cmdline-on"
+: >"$cmdline_log"
+action=$(TEST_BACKENDS="systemd-boot" TEST_PROC_CMDLINE="$test_tmp/proc-cmdline-on" \
+  TEST_EFFECTIVE_CMDLINE='quiet msm.psr_enabled=1' TEST_CMDLINE_LOG="$cmdline_log" \
+  run_psr_sync hp-omnibook-ultra-14-psr)
+[[ $action == "unchanged" && ! -s $cmdline_log ]] ||
+  fail "psr sync is unchanged when PSR is configured and active" "$action"
+pass "psr sync is unchanged when PSR is configured and active"
+
+: >"$cmdline_log"
+action=$(TEST_BACKENDS="systemd-boot" TEST_EFFECTIVE_CMDLINE='quiet msm.psr_enabled=1' TEST_CMDLINE_LOG="$cmdline_log" \
+  run_psr_sync hp-omnibook-ultra-14-psr)
+[[ $action == "rebuild" && ! -s $cmdline_log ]] ||
+  fail "psr sync requests rebuild when PSR is configured but not yet active on running kernel" "$action"
+pass "psr sync requests rebuild when PSR is configured but not yet active on running kernel"
