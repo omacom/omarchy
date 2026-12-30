@@ -274,29 +274,39 @@ def hyprland(section):
 
 # --- [windows.titlebar] and [windows.frame] ---
 
+def validate_picture(directory, value):
+    file = text(r"[A-Za-z0-9_-][A-Za-z0-9_ .-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_ .-]*)*\.(?:svg|png)", "an SVG or PNG file in the theme")(value)
+    path = f"{directory}/{file}"
+    check(os.path.isfile(path), "names a file the theme doesn't have")
+    check(os.path.getsize(path) <= 1 << 20, "names a picture over 1 MB")
+    if file.endswith(".png"):
+        with open(path, "rb") as image:
+            head = image.read(24)
+        check(head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR"
+              and all(0 < int.from_bytes(head[at:at + 4]) <= 1024 for at in (16, 20)),
+              "names a PNG that is broken, or over 1024 pixels a side")
+    else:
+        with open(path, "rb") as image:
+            check(b"<svg" in image.read(), "names an SVG that doesn't start with a plain <svg> tag")
+    return file, path
+
+
 # Hyprland itself draws these, so a picture has to be small, and to draw in
 # good time here first.
 def picture(directory):
     def parse(value):
-        file = text(r"[A-Za-z0-9_-][A-Za-z0-9_ .-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_ .-]*)*\.(?:svg|png)", "an SVG or PNG file in the theme")(value)
-        path = f"{directory}/{file}"
-        check(os.path.isfile(path), "names a file the theme doesn't have")
-        check(os.path.getsize(path) <= 1 << 20, "names a picture over 1 MB")
-        if file.endswith(".png"):
-            with open(path, "rb") as image:
-                head = image.read(24)
-            check(head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR"
-                  and all(0 < int.from_bytes(head[at:at + 4]) <= 1024 for at in (16, 20)),
-                  "names a PNG that is broken, or over 1024 pixels a side")
-            draw = ["magick", "-regard-warnings", f"png:{path}", "null:"]
-        else:
-            with open(path, "rb") as image:
-                check(b"<svg" in image.read(), "names an SVG that doesn't start with a plain <svg> tag")
-            draw = ["rsvg-convert", "--width", "1024", "--height", "1024", path]
-        try:
-            subprocess.run(draw, check=True, timeout=1, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except (OSError, subprocess.SubprocessError):
-            raise Invalid("names a picture that can't be drawn, or takes too long to")
+        file, path = validate_picture(directory, value)
+        key = (directory, file)
+        if key not in validated_pictures:
+            if file.endswith(".png"):
+                draw = ["magick", "-regard-warnings", f"png:{path}", "null:"]
+            else:
+                draw = ["rsvg-convert", "--width", "1024", "--height", "1024", path]
+            try:
+                subprocess.run(draw, check=True, timeout=1, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except (OSError, subprocess.SubprocessError):
+                raise Invalid("names a picture that can't be drawn, or takes too long to")
+            validated_pictures.add(key)
         shown = os.path.expanduser(f"~/.local/state/omarchy/current/theme/{file}")
         lua(shown)  # Refuses a home folder that Lua can't be given.
         return shown
@@ -307,20 +317,24 @@ def picture(directory):
 # or `width` by `height`. It is named by its content, since the shell caches by name.
 def drawn(directory, height, width=None):
     def parse(value):
-        picture(directory)(value)
-        path = f"{directory}/{value}"
+        file, path = validate_picture(directory, value)
+        key = (directory, file, width, height)
+        if key in drawn_pictures:
+            return drawn_pictures[key]
         shape = ["--width", str(width), "--height", str(height)] if width else ["--height", str(height), "--keep-aspect-ratio"]
         size = f"{width}x{height}!" if width else f"x{height}"
-        draw = ["rsvg-convert", *shape, path] if value.endswith(".svg") else ["magick", f"png:{path}", "-resize", size, "png:-"]
+        draw = ["rsvg-convert", *shape, path] if file.endswith(".svg") else ["magick", "-regard-warnings", f"png:{path}", "-resize", size, "png:-"]
         try:
-            image = subprocess.run(draw, check=True, timeout=2, capture_output=True).stdout
+            image = subprocess.run(draw, check=True, timeout=1, capture_output=True).stdout
         except (OSError, subprocess.SubprocessError):
             raise Invalid("names a picture that can't be drawn, or takes too long to")
-        file = f"unpacked/pictures/{hashlib.sha256(image).hexdigest()[:16]}.png"
+        check(image.startswith(b"\x89PNG\r\n\x1a\n"), "names a picture that can't be drawn, or takes too long to")
+        out = f"unpacked/pictures/{hashlib.sha256(image).hexdigest()[:16]}.png"
         os.makedirs(f"{directory}/unpacked/pictures", exist_ok=True)
-        with open(f"{directory}/{file}", "wb") as target:
+        with open(f"{directory}/{out}", "wb") as target:
             target.write(image)
-        return file
+        drawn_pictures[key] = out
+        return out
     return parse
 
 
@@ -520,26 +534,35 @@ def listed(section, ids, settings):
     return parse
 
 
+LAYOUT_SECTIONS = ("bar", "dock", "desktop", "lock", "notifications", "osd")
+
+
 def layout_json(document, directory):
-    manifests = [json.load(open(path, encoding="utf-8"))
-                 for path in glob.glob(f"{OMARCHY_PATH}/shell/plugins/**/*manifest.json", recursive=True)]
-    widgets = listed("bar", [manifest["id"] for manifest in manifests if "bar-widget" in manifest["kinds"]], {
-        "app": text("start|end", '"start" or "end"'),
-        "mark": text("text|accent|theme", '"text", "accent" or "theme"'),
-        "mark_size": integer(8, 64),
-        **dict.fromkeys(("image", "image_active", "image_empty"), drawn(directory, 128)),
-        "image_size": integer(6, 48),
-        "min_width": integer(16, 2000),
-        "max_width": integer(16, 2000),
-        "always_show": boolean,
-        "attached": boolean,
-        "show_percentage": boolean,
-        **dict.fromkeys(("label", "text", "format", "format_alt", "vertical_format", "vertical_format_alt"), WORDS),
-    })
-    bar = checked(document.get("bar", {}), {
-        "position": SIDE, "background": text("opaque|glassy|none", '"opaque", "glassy" or "none"'),
-        **dict.fromkeys((*BAR_SECTIONS, "widgets"), widgets),
-    }, "bar")
+    if not any(section in document for section in LAYOUT_SECTIONS):
+        return {}
+    bar = {}
+    if "bar" in document:
+        manifests = []
+        for path in glob.glob(f"{OMARCHY_PATH}/shell/plugins/**/*manifest.json", recursive=True):
+            with open(path, encoding="utf-8") as file:
+                manifests.append(json.load(file))
+        widgets = listed("bar", [manifest["id"] for manifest in manifests if "bar-widget" in manifest["kinds"]], {
+            "app": text("start|end", '"start" or "end"'),
+            "mark": text("text|accent|theme", '"text", "accent" or "theme"'),
+            "mark_size": integer(8, 64),
+            **dict.fromkeys(("image", "image_active", "image_empty"), drawn(directory, 128)),
+            "image_size": integer(6, 48),
+            "min_width": integer(16, 2000),
+            "max_width": integer(16, 2000),
+            "always_show": boolean,
+            "attached": boolean,
+            "show_percentage": boolean,
+            **dict.fromkeys(("label", "text", "format", "format_alt", "vertical_format", "vertical_format_alt"), WORDS),
+        })
+        bar = checked(document["bar"], {
+            "position": SIDE, "background": text("opaque|glassy|none", '"opaque", "glassy" or "none"'),
+            **dict.fromkeys((*BAR_SECTIONS, "widgets"), widgets),
+        }, "bar")
     dock = checked(document.get("dock", {}), {
         "position": text("top|bottom|left|right|bar", '"top", "bottom", "left", "right" or "bar"'), "background": text("auto|glassy|none", '"auto", "glassy" or "none"'),
         "visibility": text("always|first-app|hidden|off", '"always", "first-app", "hidden" or "off"'),
@@ -752,6 +775,8 @@ def neovim(section):
 
 
 def unpack(directory, untrusted, chosen=None):
+    validated_pictures.clear()
+    drawn_pictures.clear()
     document, mode, _ = load(f"{directory}/theme.toml", chosen)
     remove_older_files(directory)
 
@@ -849,6 +874,8 @@ def check_theme(directory, mode):
 
 
 palette = {}
+validated_pictures = set()
+drawn_pictures = {}
 
 if __name__ == "__main__":
     args = sys.argv[1:]

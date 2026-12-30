@@ -2495,3 +2495,121 @@ func TestRunParallelCommandsConcurrentNonFileStdin(t *testing.T) {
 		t.Fatal("runParallelCommands passed shared non-*os.File stdin to parallel commands")
 	}
 }
+
+func TestCopyFileCloneAndPermissions(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src.bin")
+	dst := filepath.Join(dir, "dst.bin")
+
+	payload := []byte("omarchy-theme-copy-payload\n")
+	if err := os.WriteFile(src, payload, 0o640); err != nil {
+		t.Fatalf("write src: %v", err)
+	}
+	if err := os.Chmod(src, 0o640); err != nil {
+		t.Fatalf("chmod src: %v", err)
+	}
+
+	if err := copyFile(src, dst); err != nil {
+		t.Fatalf("copyFile: %v", err)
+	}
+
+	got, err := os.ReadFile(dst)
+	if err != nil {
+		t.Fatalf("read dst: %v", err)
+	}
+	if string(got) != string(payload) {
+		t.Fatalf("dst content = %q, want %q", got, payload)
+	}
+	info, err := os.Stat(dst)
+	if err != nil {
+		t.Fatalf("stat dst: %v", err)
+	}
+	if info.Mode().Perm() != 0o640 {
+		t.Fatalf("dst mode = %o, want 640", info.Mode().Perm())
+	}
+
+	// Mutating src after copyFile must not affect dst (CoW independence).
+	if err := os.WriteFile(src, []byte("mutated"), 0o640); err != nil {
+		t.Fatalf("mutate src: %v", err)
+	}
+	gotAfter, err := os.ReadFile(dst)
+	if err != nil {
+		t.Fatalf("read dst after mutate: %v", err)
+	}
+	if string(gotAfter) != string(payload) {
+		t.Fatalf("dst changed after src mutation: %q", gotAfter)
+	}
+
+	// copyFile replaces a destination symlink instead of writing through it.
+	victim := filepath.Join(dir, "victim.bin")
+	if err := os.WriteFile(victim, []byte("untouched"), 0o600); err != nil {
+		t.Fatalf("write victim: %v", err)
+	}
+	linkDst := filepath.Join(dir, "link.bin")
+	if err := os.Symlink(victim, linkDst); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+	if err := copyFile(src, linkDst); err != nil {
+		t.Fatalf("copyFile over symlink: %v", err)
+	}
+	victimData, err := os.ReadFile(victim)
+	if err != nil {
+		t.Fatalf("read victim: %v", err)
+	}
+	if string(victimData) != "untouched" {
+		t.Fatalf("copyFile wrote through destination symlink: %q", victimData)
+	}
+
+	// Empty files short-circuit before calling cloneFn and preserve permissions.
+	emptySrc := filepath.Join(dir, "empty.bin")
+	emptyDst := filepath.Join(dir, "empty-dst.bin")
+	if err := os.WriteFile(emptySrc, nil, 0o600); err != nil {
+		t.Fatalf("write emptySrc: %v", err)
+	}
+	if err := os.Chmod(emptySrc, 0o600); err != nil {
+		t.Fatalf("chmod emptySrc: %v", err)
+	}
+	cloneCalled := false
+	if err := copyFileWithClone(emptySrc, emptyDst, func(dst, src *os.File) error {
+		cloneCalled = true
+		return errors.New("should not be called for empty file")
+	}); err != nil {
+		t.Fatalf("copyFileWithClone empty: %v", err)
+	}
+	if cloneCalled {
+		t.Fatal("cloneFn was called for 0-byte file")
+	}
+	emptyInfo, err := os.Stat(emptyDst)
+	if err != nil {
+		t.Fatalf("stat emptyDst: %v", err)
+	}
+	if emptyInfo.Size() != 0 || emptyInfo.Mode().Perm() != 0o600 {
+		t.Fatalf("emptyDst size=%d mode=%o, want size=0 mode=600", emptyInfo.Size(), emptyInfo.Mode().Perm())
+	}
+
+	// Any clone error falls back to io.Copy after rewinding src and truncating+rewinding dst.
+	fbSrc := filepath.Join(dir, "fb-src.bin")
+	fbDst := filepath.Join(dir, "fb-dst.bin")
+	fbPayload := []byte("fallback-full-payload-data\n")
+	if err := os.WriteFile(fbSrc, fbPayload, 0o644); err != nil {
+		t.Fatalf("write fbSrc: %v", err)
+	}
+	if err := copyFileWithClone(fbSrc, fbDst, func(dst, src *os.File) error {
+		if _, err := src.Seek(10, io.SeekStart); err != nil {
+			return err
+		}
+		if _, err := dst.Write([]byte("stale-partial-garbage-bytes-longer-than-payload!!")); err != nil {
+			return err
+		}
+		return syscall.EACCES
+	}); err != nil {
+		t.Fatalf("copyFileWithClone fallback: %v", err)
+	}
+	fbGot, err := os.ReadFile(fbDst)
+	if err != nil {
+		t.Fatalf("read fbDst: %v", err)
+	}
+	if string(fbGot) != string(fbPayload) {
+		t.Fatalf("fbDst content = %q, want %q", fbGot, fbPayload)
+	}
+}
