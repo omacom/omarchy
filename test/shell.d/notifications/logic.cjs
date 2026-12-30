@@ -490,6 +490,31 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
   assert.equal(at('Notes Desktop'), undefined)
 }
 
+{ // Rules affect replay, while a failed helper preserves every original row.
+  const original = [{ key: 'a' }, { key: 'b' }], restored = []
+  const s = runIn({
+    historyFoldProcess: { running: false, stdinEnabled: false },
+    historyFoldRules: { text: '{"groups":[]}', reread() {} }, historyFoldInput: [], replayCount: 6,
+    currentHistory: () => original, restoreRows: (rows, replay) => restored.push({ rows, replay }),
+    showPlaceholder: text => restored.push(text), I18n: { t: key => key }
+  }, 'replayHistory', 'finishHistoryReplay')
+  s.replayHistory()
+  assert.equal(s.historyFoldProcess.running, true)
+  assert.equal(s.historyFoldProcess.stdinEnabled, true)
+  assert.deepEqual(Array.from(s.historyFoldInput), original)
+  assert.equal(restored.length, 0, 'wait for the helper before restoring')
+  s.finishHistoryReplay('[{"summary":"2 messages"}]', s.historyFoldInput)
+  assert.equal(restored[0].rows[0].summary, '2 messages')
+  assert.equal(restored[0].replay, true)
+  s.finishHistoryReplay('invalid helper output', original)
+  assert.equal(restored[1].rows, original)
+  s.historyFoldProcess.running = false
+  s.historyFoldRules.text = ''
+  s.replayHistory()
+  assert.equal(s.historyFoldProcess.running, false, 'no helper without configured rules')
+  assert.deepEqual(Array.from(restored[2].rows), original)
+}
+
 { // After an action the sender's window going urgent is focused, once; another
   // app's is not, and does not spend the sender's turn.
   const windows = ['google-chrome', 'signal']
@@ -510,7 +535,7 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
 const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
-  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'parkable', 'pruneParked', 'unpark', 'replayHistory', 'currentHistory', 'actionsOf', 'senderActions', 'dismissOne',
+  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'parkable', 'pruneParked', 'unpark', 'replayHistory', 'finishHistoryReplay', 'currentHistory', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
 
@@ -533,6 +558,8 @@ function newCapacityScope() {
     notificationWidth: 380,
     held: [], doNotDisturb: false,
     liveEntries: [], historyEntries: [], unsaved: {}, liveLoaded: false,
+    historyFoldProcess: { running: false, stdinEnabled: false },
+    historyFoldRules: { text: '', reread() {} }, historyFoldInput: [],
     saveTimer: { running: false, start() {} },
     deckDisplayName: '',
     hyprRevision: 0,
