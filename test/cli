@@ -626,21 +626,21 @@ assert_output_contains "theme preview prefers an exact alacritty-only theme name
 [[ ! -e $legacy_alacritty_dir/colors.toml && -z $(ls -A "$legacy_preview_tmp") ]] || fail "theme preview leaves an alacritty-only theme and the temp directory as it found them"
 pass "theme preview leaves an alacritty-only theme and the temp directory as it found them"
 
-printf 'mode = "light"\n' >"$PI_TMPDIR/mode-only.toml"
-status=0
-preview_output=$(OMARCHY_PATH="$ROOT" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-dev-theme-preview" "$PI_TMPDIR/mode-only.toml" --no-color --no-osc 2>&1) || status=$?
-(( status != 0 )) || fail "theme preview rejects a colors.toml with only mode"
-assert_output_contains "theme preview reports no palette colors for a mode-only colors.toml" "$preview_output" "No palette colors found"
-[[ $preview_output != *"Theme:"* ]] || fail "theme preview does not render a preview for a mode-only colors.toml"
-pass "theme preview does not render a preview for a mode-only colors.toml"
+assert_preview_rejected() {
+  local file="$1" expected="$2" output status=0
+  output=$(OMARCHY_PATH="$ROOT" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-dev-theme-preview" "$PI_TMPDIR/$file" --no-color --no-osc 2>&1) || status=$?
+  (( status != 0 )) || fail "theme preview rejects $file"
+  assert_output_contains "theme preview reports the error for $file" "$output" "$expected"
+  [[ $output != *"Theme:"* ]] || fail "theme preview does not render $file"
+  pass "theme preview does not render $file"
+}
 
+printf 'mode = "light"\n' >"$PI_TMPDIR/mode-only.toml"
+printf 'dark_background = ""\n' >"$PI_TMPDIR/empty-shade.toml"
 printf 'not toml [[[\n' >"$PI_TMPDIR/bad.toml"
-status=0
-preview_output=$(OMARCHY_PATH="$ROOT" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-dev-theme-preview" "$PI_TMPDIR/bad.toml" --no-color --no-osc 2>&1) || status=$?
-(( status != 0 )) || fail "theme preview rejects malformed colors.toml"
-assert_output_contains "theme preview reports parse error for malformed colors.toml" "$preview_output" "expected key = value"
-[[ $preview_output != *"Theme:"* ]] || fail "theme preview does not render a preview for malformed colors.toml"
-pass "theme preview does not render a preview for malformed colors.toml"
+assert_preview_rejected mode-only.toml "No palette colors found"
+assert_preview_rejected empty-shade.toml "No palette colors found"
+assert_preview_rejected bad.toml "expected key = value"
 
 make_tmpdir THEME_DIR_TMPDIR
 mkdir -p "$THEME_DIR_TMPDIR/.config/omarchy/themes/My Theme"

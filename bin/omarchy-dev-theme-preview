@@ -129,7 +129,7 @@ load_colors() {
   while IFS=$'\t' read -r key value; do
     [[ -n $key ]] || continue
     COLORS[$key]="${resolved[$key]:-}"
-    if [[ $key != "mode" && $key != "theme_type" ]] && hex_valid "${resolved[$key]:-}"; then
+    if [[ -n $value && $key != "mode" && $key != "theme_type" ]] && hex_valid "${COLORS[$key]}"; then
       has_colors=1
     fi
   done <<<"$raw_out"
