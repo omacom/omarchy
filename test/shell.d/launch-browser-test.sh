@@ -276,6 +276,7 @@ cat >"$XDG_DATA_DIRS/applications/helium.desktop" <<'EOF'
 [Desktop Entry]
 Exec=helium-browser %U
 EOF
+cp "$mock_bin/chromium" "$mock_bin/helium-browser"
 launch_webapp
 grep -F -- '-- helium-browser --app=https://example.test/app' "$launch_log" >/dev/null ||
   fail "a web app falls back to another Chromium-based browser" "$(cat "$launch_log" 2>/dev/null)"
