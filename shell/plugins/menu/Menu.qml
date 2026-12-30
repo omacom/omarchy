@@ -217,7 +217,7 @@ Item {
   // Uses panel.cardTop rather than effectiveCardTop: the centered top is
   // derived from the card height, which this value feeds.
   function availableRowsHeight() {
-    var room = panel.cardTop >= 0 && !panel.button ? panel.usableHeight - panel.cardTop - Style.gapsOut : panel.room
+    var room = panel.cardTop >= 0 && !panel.button ? Math.max(0, panel.height - panel.bottomInset - panel.cardTop - Style.gapsOut) : panel.room
     var available = room - root.cardChrome - root.contentSpacing
     // The starting menu sets the ceiling along with the offset: drilling into
     // a longer submenu scrolls behind the fold instead of growing the card.
@@ -1505,7 +1505,7 @@ Item {
     // card may grow from there. Closing or changing screens unfreezes both.
     property int cardTop: -1
     property int maxRowsHeight: -1
-    readonly property int centeredTop: Math.max(Style.gapsOut, Math.round((usableHeight - root.cardHeight) / 2))
+    readonly property int centeredTop: Math.max(topInset + Style.gapsOut, topInset + Math.round((usableHeight - root.cardHeight) / 2))
     readonly property int effectiveCardTop: cardTop >= 0 ? cardTop : centeredTop
     function freezeCardTop() {
       if (root.mode === "keybindings" && !root.keybindingsLoaded) return
@@ -1516,6 +1516,7 @@ Item {
     }
     onShownChanged: if (!shown) { cardTop = -1; maxRowsHeight = -1 }
     onBottomInsetChanged: { cardTop = -1; maxRowsHeight = -1 }
+    onTopInsetChanged: { cardTop = -1; maxRowsHeight = -1 }
 
     // The bar's menu button on this output, if its `attached` setting holds the
     // menu against it. The card then keeps to the bar's edge as it changes size.
@@ -1529,23 +1530,27 @@ Item {
     }
     readonly property int barThickness: button ? bar.barSizeFor(targetScreen.name) : 0
     readonly property int roomAcross: width - Style.gapsOut * 2 - (button && button.vertical ? barThickness : 0)
-    readonly property int room: usableHeight - Style.gapsOut * 2 - (button && !button.vertical ? barThickness : 0)
+    readonly property int topOccupied: button && !button.vertical && bar.position === "top" ? Math.max(topInset, barThickness) : topInset
+    readonly property int bottomBarOccupied: button && !button.vertical && bar.position === "bottom" ? barThickness : 0
+    readonly property int room: Math.max(0, height - bottomInset - topOccupied - bottomBarOccupied - Style.gapsOut * 2)
 
     // Lined up with the button's near end, or its far end past the middle.
-    function besideButton(start, size, cardSize, screenSize) {
-      var at = start + size / 2 > screenSize / 2 ? start + size - cardSize : start
-      return Math.round(Util.clamp(at, Style.gapsOut, screenSize - cardSize - Style.gapsOut))
+    function besideButton(start, size, cardSize, screenSize, minEdge) {
+      var min = minEdge !== undefined ? minEdge : Style.gapsOut
+      var at = start + size / 2 > (min + screenSize - Style.gapsOut) / 2 ? start + size - cardSize : start
+      return Math.round(Util.clamp(at, min, screenSize - cardSize - Style.gapsOut))
     }
     function besideBar(edge, cardSize, screenSize) {
       var inset = barThickness + Style.gapsOut
-      return bar.position === edge ? inset : screenSize - inset - cardSize
+      return bar.position === edge ? Math.max(inset, topInset + Style.gapsOut) : screenSize - inset - cardSize
     }
     readonly property point cardPosition: {
       if (!button) return Qt.point(Math.round((width - card.width) / 2), effectiveCardTop)
       var at = button.mapToItem(null, 0, 0)
+      var bottomEdge = Math.max(0, height - bottomInset)
       return button.vertical
-        ? Qt.point(besideBar("left", card.width, width), besideButton(at.y, button.height, card.height, usableHeight))
-        : Qt.point(besideButton(at.x, button.width, card.width, width), besideBar("top", card.height, usableHeight))
+        ? Qt.point(besideBar("left", card.width, width), besideButton(at.y, button.height, card.height, bottomEdge, topInset + Style.gapsOut))
+        : Qt.point(besideButton(at.x, button.width, card.width, width), besideBar("top", card.height, bottomEdge))
     }
     onTargetScreenChanged: { cardTop = -1; maxRowsHeight = -1 }
 
@@ -1556,7 +1561,7 @@ Item {
 
     MouseArea {
       anchors { top: parent.top; left: parent.left; right: parent.right }
-      height: panel.usableHeight
+      height: Math.max(0, panel.height - panel.bottomInset)
       onClicked: root.cancel()
     }
 
@@ -1564,7 +1569,7 @@ Item {
       id: card
       shadowSection: "menu"
       width: root.cardWidth
-      height: Math.min(root.cardHeight, panel.button ? panel.room : panel.usableHeight - Style.gapsOut - panel.effectiveCardTop)
+      height: Math.min(root.cardHeight, panel.button ? panel.room : Math.max(0, panel.height - panel.bottomInset - Style.gapsOut - panel.effectiveCardTop))
       radius: root.cornerRadius
       x: panel.cardPosition.x
       y: panel.cardPosition.y

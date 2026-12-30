@@ -417,8 +417,10 @@ assertEqual(computeLiveScreenCount({ screens: [screen, { name: 'DP-1', width: 19
 
 const bottomInsetBody = /readonly property int bottomInset: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
 const computeBottomInset = new Function('targetScreen', 'liveScreenCount', 'height', 'Commons', bottomInsetBody)
+const topInsetBody = /readonly property int topInset: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const computeTopInset = new Function('targetMonitor', topInsetBody)
 const usableHeightExpr = /readonly property int usableHeight: ([^\n]+)/.exec(overlay)[1]
-const computeUsableHeight = new Function('height', 'bottomInset', `return ${usableHeightExpr}`)
+const computeUsableHeight = new Function('height', 'topInset', 'bottomInset', `return ${usableHeightExpr}`)
 const oskMock = (raw) => {
   const parsed = parseState(raw)
   return { OskState: { insetForScreen: (name, multi) => insetForScreen(name, multi, parsed) } }
@@ -431,8 +433,15 @@ assertEqual(computeBottomInset(null, 1, 900, oskMock('336')), 0,
   'OverlayWindow applies no OSK inset when targetScreen is null')
 assertEqual(computeBottomInset({ name: 'DSI-1' }, 1, 400, oskMock('360')), 300,
   'OverlayWindow clamps OSK inset to 75% of output height')
-assertEqual(computeUsableHeight(900, 336), 564, 'usableHeight subtracts bottomInset from height')
-assertEqual(computeUsableHeight(300, 400), 0, 'usableHeight never goes negative')
+assertEqual(computeTopInset({ lastIpcObject: { reserved: [0, 30, 0, 336] } }), 30,
+  'OverlayWindow reads topInset from monitor reserved[1]')
+assertEqual(computeTopInset({ lastIpcObject: { reserved: [0, -5, 0, 0] } }), 0,
+  'OverlayWindow clamps negative topInset to zero')
+assertEqual(computeTopInset(null), 0, 'OverlayWindow defaults topInset to zero without monitor info')
+assertEqual(computeTopInset({ lastIpcObject: {} }), 0, 'OverlayWindow defaults topInset to zero without reserved array')
+assertEqual(computeUsableHeight(900, 30, 336), 534, 'usableHeight subtracts topInset and bottomInset from height')
+assertEqual(computeUsableHeight(900, 0, 336), 564, 'usableHeight subtracts bottomInset when no top bar is reserved')
+assertEqual(computeUsableHeight(300, 30, 400), 0, 'usableHeight never goes negative')
 
 const respectsDefaultExpr = /\n  property bool respectsOskInset: ([^\n]+)/.exec(overlay)[1]
 assertEqual(new Function(`return ${respectsDefaultExpr}`)(), false,
@@ -452,7 +461,7 @@ assertEqual(evalMask({ respectsOskInset: true, bottomInset: 0 }, regionObj), nul
   'opted-in overlay keeps full input when no OSK inset is active')
 assertEqual(evalMask({ respectsOskInset: true, bottomInset: 336 }, regionObj), regionObj,
   'opted-in overlay applies usableInputRegion when an OSK inset is active')
-const sampleWin = { width: 1440, usableHeight: 564 }
+const sampleWin = { width: 1440, height: 900, topInset: 30, bottomInset: 336, usableHeight: 534 }
 assertDeepEqual(
   {
     x: regionVal('x', sampleWin),
@@ -461,7 +470,7 @@ assertDeepEqual(
     height: regionVal('height', sampleWin),
   },
   { x: 0, y: 0, width: 1440, height: 564 },
-  'usableInputRegion covers only the output area above the keyboard'
+  'usableInputRegion covers the scrim down to the keyboard while keeping the top bar covered'
 )
 
 const testStyle = { gapsOut: 10, space: (n) => n }
@@ -479,8 +488,10 @@ const checkPickerOverlay = (file, opts) => {
     `${file} dismiss MouseArea does not cover the reserved bottom OSK strip`)
   const dismissHeightExpr = /^\s*height: ([^\n]+)/m.exec(dismissBlock)[1]
   const evalDismissHeight = new Function('panel', `return ${dismissHeightExpr}`)
-  assertEqual(evalDismissHeight({ height: 900, usableHeight: 564 }), 564,
-    `${file} dismiss MouseArea ends at panel.usableHeight`)
+  assertEqual(evalDismissHeight({ height: 900, topInset: 30, bottomInset: 336, usableHeight: 534 }), 564,
+    `${file} dismiss MouseArea covers down to height - bottomInset`)
+  assertEqual(evalDismissHeight({ height: 300, topInset: 0, bottomInset: 400, usableHeight: 0 }), 0,
+    `${file} dismiss MouseArea height never goes negative`)
   if (opts.checkCard) opts.checkCard(src, overlaySrc)
 }
 
@@ -492,72 +503,135 @@ checkPickerOverlay('shell/plugins/menu/Menu.qml', {
     assertEqual(menuState.cardTop, -1, 'changing OSK inset unfreezes menu cardTop')
     assertEqual(menuState.maxRowsHeight, -1, 'changing OSK inset unfreezes menu maxRowsHeight')
 
+    const topChangedBody = /onTopInsetChanged: \{([^\n]*)\}/.exec(overlaySrc)[1]
+    const menuTopState = { cardTop: 180, maxRowsHeight: 400 }
+    new Function('panel', `with (panel) { ${topChangedBody} }`)(menuTopState)
+    assertEqual(menuTopState.cardTop, -1, 'changing topInset unfreezes menu cardTop')
+    assertEqual(menuTopState.maxRowsHeight, -1, 'changing topInset unfreezes menu maxRowsHeight')
+
+    const topOccExpr = /readonly property int topOccupied: ([^\n]+)/.exec(overlaySrc)[1]
+    const botOccExpr = /readonly property int bottomBarOccupied: ([^\n]+)/.exec(overlaySrc)[1]
     const roomExpr = /readonly property int room: ([^\n]+)/.exec(overlaySrc)[1]
-    const evalRoom = new Function('usableHeight', 'height', 'Style', 'button', 'barThickness', `return ${roomExpr}`)
-    assertEqual(evalRoom(564, 900, testStyle, null, 0), 544, 'menu room shrinks to usableHeight minus gaps')
-    assertEqual(evalRoom(564, 900, testStyle, { vertical: false }, 32), 512,
-      'menu room also subtracts horizontal bar thickness')
+    const evalTopOcc = new Function('button', 'bar', 'topInset', 'barThickness', `return ${topOccExpr}`)
+    const evalBotOcc = new Function('button', 'bar', 'barThickness', `return ${botOccExpr}`)
+    const evalRoom = new Function('height', 'bottomInset', 'topOccupied', 'bottomBarOccupied', 'Style', `return ${roomExpr}`)
+    const menuRoom = (height, bottomInset, topInset, button, bar, barThickness) => {
+      const topOcc = evalTopOcc(button, bar, topInset, barThickness)
+      const botOcc = evalBotOcc(button, bar, barThickness)
+      return evalRoom(height, bottomInset, topOcc, botOcc, testStyle)
+    }
+    assertEqual(menuRoom(900, 336, 30, null, null, 0), 514, 'menu room shrinks to usableHeight minus gaps')
+    assertEqual(menuRoom(900, 336, 30, { vertical: false }, { position: 'top' }, 30), 514,
+      'menu room does not double-subtract a top bar already accounted for in topInset')
+    assertEqual(menuRoom(900, 336, 0, { vertical: false }, { position: 'bottom' }, 32), 512,
+      'menu room subtracts a bottom horizontal bar thickness')
 
     const centeredTopExpr = /readonly property int centeredTop: ([^\n]+)/.exec(overlaySrc)[1]
-    const evalCenteredTop = new Function('usableHeight', 'height', 'Style', 'root', `return ${centeredTopExpr}`)
-    const menuTop = evalCenteredTop(564, 900, testStyle, { cardHeight: 400 })
-    assertEqual(menuTop, 82, 'menu centers vertically inside usableHeight')
+    const evalCenteredTop = new Function('topInset', 'usableHeight', 'height', 'Style', 'root', `return ${centeredTopExpr}`)
+    assertEqual(evalCenteredTop(30, 534, 900, testStyle, { cardHeight: 400 }), 97,
+      'menu centers vertically between topInset and keyboard')
+    assertEqual(evalCenteredTop(30, 534, 900, testStyle, { cardHeight: 540 }), 40,
+      'menu centeredTop stays at least topInset + gapsOut below the top bar')
 
     const availRowsBody = /function availableRowsHeight\(\) \{([\s\S]*?)\n  \}/.exec(src)[1]
     const evalAvailRows = new Function('panel', 'root', 'Style', availRowsBody)
     const menuRoot = { cardChrome: 80, contentSpacing: 12 }
-    assertEqual(evalAvailRows({ cardTop: 100, button: null, height: 900, usableHeight: 564, room: 544, maxRowsHeight: -1 }, menuRoot, testStyle), 362,
-      'menu availableRowsHeight respects usableHeight when cardTop is frozen')
-    assertEqual(evalAvailRows({ cardTop: 100, button: null, height: 900, usableHeight: 564, room: 544, maxRowsHeight: 200 }, menuRoot, testStyle), 200,
+    assertEqual(evalAvailRows({ cardTop: 100, button: null, height: 900, topInset: 30, bottomInset: 336, usableHeight: 534, room: 514, maxRowsHeight: -1 }, menuRoot, testStyle), 362,
+      'menu availableRowsHeight respects height - bottomInset when cardTop is frozen')
+    assertEqual(evalAvailRows({ cardTop: 100, button: null, height: 900, topInset: 30, bottomInset: 336, usableHeight: 534, room: 514, maxRowsHeight: 200 }, menuRoot, testStyle), 200,
       'menu availableRowsHeight still honors frozen maxRowsHeight ceiling')
 
+    const besideBtnBody = /function besideButton\(start, size, cardSize, screenSize, minEdge\) \{([\s\S]*?)\n    \}/.exec(overlaySrc)[1]
+    const evalBesideButton = new Function('start', 'size', 'cardSize', 'screenSize', 'minEdge', 'Style', 'Util', besideBtnBody)
+    const utilMock = { clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v)) }
+    assertEqual(evalBesideButton(10, 32, 400, 564, 40, testStyle, utilMock), 40,
+      'besideButton keeps vertical-bar menus below topInset + gapsOut')
+    assertEqual(evalBesideButton(500, 32, 400, 564, 40, testStyle, utilMock), 132,
+      'besideButton keeps vertical-bar menus above height - bottomInset - gapsOut')
+
+    const besideBarBody = /function besideBar\(edge, cardSize, screenSize\) \{([\s\S]*?)\n    \}/.exec(overlaySrc)[1]
+    const evalBesideBar = (barPos, barThickness, topInset, edge, cardSize, screenSize) =>
+      new Function('edge', 'cardSize', 'screenSize', 'barThickness', 'topInset', 'Style', 'bar', besideBarBody)(
+        edge, cardSize, screenSize, barThickness, topInset, testStyle, { position: barPos }
+      )
+    assertEqual(evalBesideBar('top', 24, 30, 'top', 400, 564), 40,
+      'besideBar clears topInset + gapsOut even when reserved exceeds barThickness')
+    assertEqual(evalBesideBar('bottom', 32, 0, 'top', 400, 564), 122,
+      'besideBar positions bottom-bar menus above the bottom edge')
+
     const cardPosBody = /readonly property point cardPosition: \{([\s\S]*?)\n    \}/.exec(overlaySrc)[1]
-    const evalCardPos = new Function('button', 'Qt', 'width', 'height', 'usableHeight', 'card', 'effectiveCardTop', 'besideBar', 'besideButton', cardPosBody)
-    const seenScreenSizes = []
+    const evalCardPos = new Function('button', 'Qt', 'width', 'height', 'topInset', 'bottomInset', 'usableHeight', 'Style', 'card', 'effectiveCardTop', 'besideBar', 'besideButton', cardPosBody)
+    const seenArgs = []
     evalCardPos(
       { vertical: true, height: 32, mapToItem: () => ({ x: 0, y: 100 }) },
       { point: (x, y) => ({ x, y }) },
-      1440, 900, 564, { width: 300, height: 400 }, 82,
+      1440, 900, 30, 336, 534, testStyle, { width: 300, height: 400 }, 97,
       () => 10,
-      (_s, _sz, _cs, screenSize) => { seenScreenSizes.push(screenSize); return 10 }
+      (_s, _sz, _cs, screenSize, minEdge) => { seenArgs.push([screenSize, minEdge]); return 40 }
     )
     evalCardPos(
       { vertical: false, width: 40, mapToItem: () => ({ x: 20, y: 0 }) },
       { point: (x, y) => ({ x, y }) },
-      1440, 900, 564, { width: 300, height: 400 }, 82,
-      (_e, _cs, screenSize) => { seenScreenSizes.push(screenSize); return 10 },
+      1440, 900, 30, 336, 534, testStyle, { width: 300, height: 400 }, 97,
+      (_e, _cs, screenSize) => { seenArgs.push([screenSize]); return 40 },
       () => 10
     )
-    assertDeepEqual(seenScreenSizes, [564, 564], 'menu attached cardPosition bounds vertical placement to usableHeight')
+    assertDeepEqual(seenArgs, [[564, 40], [564]], 'menu attached cardPosition bounds placement to [topInset + gapsOut, height - bottomInset]')
 
     const cardBlock = /BorderSurface \{([\s\S]*?)\n      MouseArea \{/.exec(overlaySrc)[1]
     const cardHeightExpr = /^\s*height: ([^\n]+)/m.exec(cardBlock)[1]
     const evalMenuCardHeight = new Function('root', 'panel', 'Style', `return ${cardHeightExpr}`)
-    assertEqual(evalMenuCardHeight({ cardHeight: 700 }, { button: null, height: 900, usableHeight: 564, room: 544, effectiveCardTop: 10 }, testStyle), 544,
-      'menu card height stays above the reserved OSK strip')
+    assertEqual(evalMenuCardHeight({ cardHeight: 700 }, { button: null, height: 900, topInset: 30, bottomInset: 336, usableHeight: 534, room: 514, effectiveCardTop: 40 }, testStyle), 514,
+      'menu card height stays between top bar and reserved OSK strip')
   }
 })
 
 for (const [file, expectedFull] of [
-  ['shell/plugins/clipboard/Clipboard.qml', 544],
+  ['shell/plugins/clipboard/Clipboard.qml', 514],
   ['shell/plugins/emojis/Emojis.qml', 500],
 ]) {
   checkPickerOverlay(file, {
     checkCard(src, overlaySrc) {
       const cardHeightExpr = /^\s*property int cardHeight: ([^\n]+)/m.exec(src)[1]
       const evalCardHeight = new Function('Style', 'panel', `return ${cardHeightExpr}`)
-      assertEqual(evalCardHeight(testStyle, { height: 900, usableHeight: 564 }), expectedFull,
+      assertEqual(evalCardHeight(testStyle, { height: 900, topInset: 30, bottomInset: 336, usableHeight: 534 }), expectedFull,
         `${file} clamps cardHeight against panel.usableHeight`)
-      assertEqual(evalCardHeight(testStyle, { height: 900, usableHeight: 480 }), 460,
+      assertEqual(evalCardHeight(testStyle, { height: 900, topInset: 30, bottomInset: 390, usableHeight: 480 }), 460,
         `${file} shrinks cardHeight when usableHeight is smaller than the default card`)
+      assertEqual(evalCardHeight(testStyle, { height: 900, topInset: 30, bottomInset: 865, usableHeight: 5 }), 0,
+        `${file} never computes a negative cardHeight`)
       const cardBlock = /BorderSurface \{([\s\S]*?)\n      MouseArea \{/.exec(overlaySrc)[1]
       const cardYExpr = /^\s*y: ([^\n]+)/m.exec(cardBlock)[1]
       const evalCardY = new Function('Style', 'panel', 'height', `return ${cardYExpr}`)
-      const cardH = evalCardHeight(testStyle, { height: 900, usableHeight: 564 })
-      const cardY = evalCardY(testStyle, { height: 900, usableHeight: 564 }, cardH)
-      assert(cardY >= testStyle.gapsOut && cardY + cardH <= 564 - testStyle.gapsOut,
-        `${file} centers card strictly within usableHeight (y=${cardY}, h=${cardH})`)
+      const cardH = evalCardHeight(testStyle, { height: 900, topInset: 30, bottomInset: 336, usableHeight: 534 })
+      const cardY = evalCardY(testStyle, { height: 900, topInset: 30, bottomInset: 336, usableHeight: 534 }, cardH)
+      assert(cardY >= 30 + testStyle.gapsOut && cardY + cardH <= 564 - testStyle.gapsOut,
+        `${file} centers card strictly within [topInset, height - bottomInset] (y=${cardY}, h=${cardH})`)
     }
   })
 }
+
+checkPickerOverlay('shell/plugins/dock/AppGrid.qml', {
+  checkCard(src, overlaySrc) {
+    const vMarginExpr = /^\s*readonly property int verticalMargin: ([^\n]+)/m.exec(src)[1]
+    const evalVMargin = new Function('panel', 'Style', 'screenMargin', `return ${vMarginExpr}`)
+    assertEqual(evalVMargin({ bottomInset: 0 }, testStyle, 40), 40, 'AppGrid keeps screenMargin when OSK is closed')
+    assertEqual(evalVMargin({ bottomInset: 336 }, testStyle, 40), 10, 'AppGrid uses gapsOut when OSK is open')
+
+    const cardHeightExpr = /^\s*readonly property int cardHeight: ([^\n]+)/m.exec(src)[1]
+    const evalCardHeight = new Function('panel', 'verticalMargin', 'inset', 'headerHeight', 'headerSpacing', 'visibleRows', 'cellHeight', `return ${cardHeightExpr}`)
+    assertEqual(evalCardHeight({ usableHeight: 534 }, 10, 20, 36, 16, 4, 150), 514,
+      'AppGrid clamps cardHeight to usableHeight minus margins')
+    assertEqual(evalCardHeight({ usableHeight: 10 }, 10, 20, 36, 16, 4, 150), 0,
+      'AppGrid never computes a negative cardHeight')
+
+    const cardBlock = /BorderSurface \{([\s\S]*?)\n      MouseArea \{/.exec(overlaySrc)[1]
+    const cardYExpr = /^\s*y: ([^\n]+)/m.exec(cardBlock)[1]
+    const evalCardY = new Function('panel', 'root', 'height', `return ${cardYExpr}`)
+    const cardY = evalCardY({ topInset: 30, usableHeight: 534 }, { verticalMargin: 10 }, 514)
+    assertEqual(cardY, 40, 'AppGrid keeps card top at or below topInset + verticalMargin')
+    const centeredY = evalCardY({ topInset: 30, usableHeight: 534 }, { verticalMargin: 10 }, 400)
+    assertEqual(centeredY, 97, 'AppGrid centers card vertically between top bar and keyboard')
+  }
+})
 JS

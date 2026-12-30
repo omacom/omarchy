@@ -21,9 +21,10 @@ PanelWindow {
   // usableHeight so lower controls on unadapted overlays stay clickable.
   property bool respectsOskInset: false
 
-  // Bottom inset reserved by an active on-screen keyboard (logical pixels).
-  // The fullscreen scrim still covers the entire output; overlay cards size
-  // and position themselves within usableHeight to stay above the keyboard.
+  // Bottom and top insets (logical pixels): the fullscreen scrim still covers
+  // the entire output, while overlay cards size and position themselves within
+  // [topInset, height - bottomInset] to stay clear of both a top bar and an
+  // active on-screen keyboard.
   readonly property int liveScreenCount: {
     var count = 0
     for (var i = 0; i < Quickshell.screens.length; i++) {
@@ -36,7 +37,11 @@ PanelWindow {
     var raw = Commons.OskState.insetForScreen(targetScreen.name, liveScreenCount > 1)
     return Math.min(raw, Math.max(0, Math.round(height * 0.75)))
   }
-  readonly property int usableHeight: Math.max(0, height - bottomInset)
+  readonly property int topInset: {
+    var reserved = targetMonitor && targetMonitor.lastIpcObject && targetMonitor.lastIpcObject.reserved ? targetMonitor.lastIpcObject.reserved : null
+    return reserved ? Math.max(0, Math.round(reserved[1] || 0)) : 0
+  }
+  readonly property int usableHeight: Math.max(0, height - topInset - bottomInset)
 
   property bool remapping: false
   property bool closeRecoveryAttempted: false
@@ -200,7 +205,7 @@ PanelWindow {
     x: 0
     y: 0
     width: window.width
-    height: window.usableHeight
+    height: Math.max(0, window.height - window.bottomInset)
   }
 
   // Opacity preserves keyboard handling while the scale arrives, including
