@@ -132,6 +132,12 @@ The report leaves out anything personal, like network names, serial numbers, and
 
 Before you reboot, try restarting the offending piece on its own. _Update > Hardware_ in the Omarchy menu (`Super + Space`) has Wi-Fi, Bluetooth, Audio, and Trackpad, and reloading one of those clears up the majority of "it worked five minutes ago" situations: a Bluetooth headset that won't reconnect, a trackpad that went dead after a suspend, sound that vanished when you unplugged a monitor.
 
+### My Xbox controller keeps flashing or won't reconnect
+
+Check for a controller firmware update before changing Bluetooth settings. After updating, open Bluetooth with `Super + Ctrl + B`, forget the controller, and pair it again. Turn the controller off and back on to check that it reconnects on its own.
+
+If you can't update or the controller still won't reconnect, follow the [Xbox Controllers setup instructions](23-gaming.md#xbox-controllers). Setup can turn on Bluetooth device privacy unless you've explicitly set `Privacy = off`. Device privacy can help some controllers running older firmware keep their pairing, but you may need to pair other Bluetooth LE devices again.
+
 ### My external speakers aren't playing
 
 Probably because they're not set as the primary output. Click the speaker icon on the right side of the top bar, and it opens the volume panel where you can pick the output device (and mix per-app volumes too).
