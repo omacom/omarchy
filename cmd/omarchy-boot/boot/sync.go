@@ -1183,7 +1183,7 @@ func (s *Syncer) setLoaderDefault(entry string) error {
 	if s.DeferDefault {
 		return WriteFileAtomic(filepath.Join(s.Store, "pending-default"), []byte(entry+"\n"), 0o644)
 	}
-	return s.setLoaderDirective("default ", "default "+entry)
+	return s.setLoaderDirective("default", "default "+entry)
 }
 
 func (s *Syncer) writeEntries(entries []string) error {

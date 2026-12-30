@@ -2719,10 +2719,13 @@ func TestUKICmdVerifyChecksLoaderDefault(t *testing.T) {
 		}
 	}
 
-	// Clean single default passes verify.
-	os.WriteFile(loaderConf, []byte("timeout 0\ndefault omarchy-01234567-live.efi\n"), 0o644)
+	// Clean single default passes verify, and setLoaderDefault replaces tab-separated/indented entries cleanly.
+	os.WriteFile(loaderConf, []byte("timeout 0\n\tdefault\tomarchy-01234567-old.efi\n"), 0o644)
 	s, errBuf = newSyncer(false)
+	if err := s.setLoaderDefault("omarchy-01234567-live.efi"); err != nil {
+		t.Fatalf("setLoaderDefault failed: %v", err)
+	}
 	if err := s.CmdVerify(); err != nil {
-		t.Fatalf("expected clean default to pass verify: err=%v stderr=%q", err, errBuf.String())
+		t.Fatalf("expected setLoaderDefault to replace tab-separated default and pass verify: err=%v stderr=%q", err, errBuf.String())
 	}
 }
