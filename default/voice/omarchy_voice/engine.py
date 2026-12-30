@@ -43,14 +43,13 @@ from .brain import (
   SpokenProseChunker,
   active_local_models,
   agent_ready,
+  default_agent,
   discover_router_model,
   has_dictate_intent,
   resolve_brain,
-  resolve_preference,
   try_local_reflex,
   voice_model_status,
 )
-from .brain_settings import BrainPreference, api_key
 from .client import (
   ModelHold,
   VoiceAPIClient,
@@ -573,14 +572,6 @@ def clean_up_voices() -> None:
       data["voice_cleanup"] = remaining
     else:
       data.pop("voice_cleanup", None)
-
-
-def load_brain_preference() -> BrainPreference:
-  return BrainPreference.load(_load_voice_config().get("brain"))
-
-
-def save_brain_preference(preference: BrainPreference) -> None:
-  _save_voice_pref("brain", str(preference))
 
 
 def load_voice_preference() -> str:
@@ -2175,10 +2166,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
         client.connect()
         if is_session_locked():
           return 0
-        brain = resolve_brain(
-          allow_desktop_actions=allow_desktop_actions,
-          preference=load_brain_preference(),
-        )
+        brain = resolve_brain(allow_desktop_actions=allow_desktop_actions)
         overlay = ShellOverlayBridge(rdir, language=requested_language if english_fallback else language)
         headphones = is_headphone_output()
         aec = PipeWireAEC(enabled=True, state_dir=rdir)
@@ -2233,7 +2221,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
             engine.request_stop()
             return 0
 
-          heard_by = str(brain.preference)
+          heard_by = brain.agent
           # Speech from another machine would hear what was on the screen too.
           engine.take_up(conversation.kept(rdir, heard_by, screen=brain.answers_here and allow_desktop_actions))
           try:
@@ -2293,14 +2281,11 @@ def collect_doctor_report(voice: str = "") -> dict:
   language, voice_model = _session_voice(normalize_voice_name(voice) if voice else "")
   status = voice_model_status()
   local_text = next(active_local_models(status), None)
-  preference = load_brain_preference()
-  brain = resolve_preference(preference)
+  agent = default_agent()
   capture_ok = shutil.which("pw-record") is not None
   play_ok = shutil.which("pw-play") is not None
   speech_ready = bool(capture_ok and play_ok and voice_model is not None)
-  brain_ready = bool(
-    discover_router_model() or (api_key(brain.provider) if brain.route == "api" else agent_ready(brain.provider))
-  )
+  brain_ready = bool(discover_router_model() or agent_ready(agent))
 
   # An installed model can still have to wait for memory or a reboot before it starts.
   fit_reason = ""
@@ -2331,9 +2316,8 @@ def collect_doctor_report(voice: str = "") -> dict:
       "webrtc_aec": has_webrtc_aec(),
     },
     "brain": {
-      "preferred": str(preference),
       "local_model_active": local_text[1] if local_text else None,
-      "default_agent": brain.provider if preference.route == "default" and brain.provider else None,
+      "default_agent": agent,
     },
     "speech_ready": speech_ready,
     "brain_ready": brain_ready,

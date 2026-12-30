@@ -116,7 +116,6 @@ from omarchy_voice.brain import (
   sanitize_spoken_text,
   try_local_reflex,
 )
-from omarchy_voice.brain_settings import BrainPreference, choose_brain, store_api_key
 from omarchy_voice.client import (
   EnergyVAD,
   VoiceAPIClient,
@@ -572,15 +571,6 @@ try:
   agent_calls = []
   fillers_heard = []
 
-  local_llm_calls = []
-
-  class FakeLocalLLM:
-    name = "local:qwen4"
-    _screen_in_history = False
-    def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, image_jpeg=None):
-      local_llm_calls.append((user_text, image_jpeg is not None))
-      yield "Local LLM explanation ready."
-
   class FakeAgentBrain:
     name = "agent:codex"
     def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, image_jpeg=None, **kwargs):
@@ -593,7 +583,6 @@ try:
     "omarchy-voice-router-0.6b",
     "",
     agent_brain=FakeAgentBrain(),
-    vision_brain=FakeLocalLLM(),
     runner=lambda cmd: (router_ran.append(cmd) or subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")),
     spawn=router_spawned.append,
     screen_capturer=lambda: b"\xff\xd8\xffJPG",
@@ -612,18 +601,18 @@ try:
   assert router_spawned[-1] == ["omarchy-shell", "shell", "summon", "omarchy.bluetooth"]
   assert "".join(rb.stream_reply("Focus left", [])) == "Focused left."
   assert router_ran[-1] == ["hyprctl", "dispatch", 'hl.dsp.focus({ direction = "l" })']
-  assert agent_calls == [] and local_llm_calls == [] and fillers_heard == []
+  assert agent_calls == [] and fillers_heard == []
 
-  # 2. Screen vision: emits filler, captures screenshot, routes to local vision LLM!
+  # 2. Screen vision: emits filler, and the agent gets the screenshot
   vis_out = "".join(rb.stream_reply("What is on my screen?", [], on_filler=fillers_heard.append))
   assert fillers_heard[-1] == "Let me take a look."
-  assert local_llm_calls[-1] == ("What is on screen?", True)
-  assert "Local LLM explanation" in vis_out
+  assert agent_calls[-1] == ("What is on screen?", [], True)
+  assert vis_out == "Found two race conditions in auth."
 
-  # 3. Knowledge task -> escalate(target=local) streams directly from local LLM with zero filler delay!
+  # 3. Knowledge task -> escalate(target=local) streams the answer with no filler
   loc_esc = "".join(rb.stream_reply("Explain Raft consensus", [], on_filler=fillers_heard.append))
-  assert local_llm_calls[-1] == ("Explain Raft consensus", False)
-  assert "Local LLM explanation" in loc_esc
+  assert agent_calls[-1] == ("Explain Raft consensus", [], False)
+  assert loc_esc == "Found two race conditions in auth." and len(fillers_heard) == 1
   # Guardrails: non-app "Log in as me." and non-timer "Running as CEO." must never misfire local tools
   assert rb._execute_local("open_app", {"name": "login"}, user_text="Log in as me.") is None
   assert rb._execute_local("desktop_action", {"action": "set_timer", "minutes": 1, "label": "CEO"}, user_text="Running as CEO.") is None
@@ -636,11 +625,6 @@ try:
   assert esc_out == "Found two race conditions in auth."
 
   local = LocalModelBrain("http://127.0.0.1:12345/v1", "fixture", "")
-  routed = RoutedVoiceBrain(rb.router_url, rb.router_model, "", agent_brain=FakeAgentBrain(), vision_brain=local)
-  ordinary_history = [{"role": "assistant", "content": "Ordinary turn"}]
-  list(routed.stream_reply("Ask my agent.", ordinary_history))
-  assert agent_calls[-1] == ("Ask my agent.", ordinary_history, False)
-  # What a task finds on the screen is told in the conversation, which an agent then no longer gets.
   tasks = []
   local.worker = SimpleNamespace(where="", busy=False, start=lambda *task: tasks.append(task))
   talk = [{"role": "user", "content": "Play it in this app, or in my notes"}]
@@ -649,18 +633,6 @@ try:
   local._task("do_task", {"goal": "Play it", "where": "app", "name": "Spotify"}, "en", talk)
   local._task("do_task", {"goal": "Play it", "where": "app", "name": "Notes"}, "en", talk)
   assert [where for _, where in tasks] == ["window", "window", "Notes"], tasks
-  answer = "The fixture shows an error."
-  list(routed.stream_reply("Ask my agent.", [{"role": "assistant", "content": answer}]))
-  assert agent_calls[-1] == ("Ask my agent.", [], False)
-
-  agent_only = RoutedVoiceBrain(rb.router_url, rb.router_model, "", agent_brain=FakeAgentBrain(),
-                               screen_capturer=lambda: b"fixture JPEG")
-  answer = "".join(agent_only.stream_reply("What is on my screen?", []))
-  assert agent_calls[-1] == ("What is on screen?", [], True)
-  screen_history = [{"role": "assistant", "content": answer}]
-  for options in ({}, {"text_reply": True}):
-    list(agent_only.stream_reply("Ask my agent.", screen_history, **options))
-    assert agent_calls[-1] == ("Ask my agent.", [], False)
 finally:
   rsrv.shutdown()
   rsrv.server_close()
@@ -1585,7 +1557,7 @@ qwen_low_lp = {
 p_lo, esc_lo = _extract_tool_confidence(qwen_low_lp)
 assert p_lo is not None and 0.70 < p_lo < 0.73 and esc_lo > 0.23, (p_lo, esc_lo)
 
-# Confidence gate refuses uncertain desktop side-effect and streams to local LLM instead
+# Confidence gate refuses uncertain desktop side-effect
 gate_cmds = []
 class StubEscalationBrain:
   name = "local:qwen4"
@@ -1594,14 +1566,14 @@ class StubEscalationBrain:
     yield f"Escalated: {user_text}"
 gate_brain = RoutedVoiceBrain(
   router_url="http://127.0.0.1:11438/v1", router_model="test-v4", router_key="",
-  agent_brain=StubEscalationBrain(), vision_brain=StubEscalationBrain(),
+  agent_brain=StubEscalationBrain(),
   runner=lambda cmd: (gate_cmds.append(cmd), subprocess.CompletedProcess(cmd, 0, stdout="", stderr=""))[1],
 )
 gate_brain._route_with_confidence = lambda user_text, history=None: (
   "desktop_action", {"action": "set_timer", "minutes": 1}, (0.71, 0.22),
 )
 mode_g, filler_g, bg_g = gate_brain.plan_turn("Running as CEO.", [])
-assert mode_g == "stream" and bg_g is not None and gate_cmds == [], (mode_g, gate_cmds)
+assert mode_g == "local" and "again" in filler_g and bg_g is None and gate_cmds == [], (mode_g, gate_cmds)
 
 # Cancelled turn before execution NEVER fires OS side effects
 gate_brain._route_with_confidence = lambda user_text, history=None: (
@@ -1615,7 +1587,7 @@ gate_brain._route_with_confidence = lambda user_text, history=None: (
   "window_action", {"action": "close"}, (0.85, 0.05),
 )
 mode_hc, _, _ = gate_brain.plan_turn("Close window.", [])
-assert mode_hc == "stream" and gate_cmds == [], (mode_hc, gate_cmds)
+assert mode_hc == "local" and gate_cmds == [], (mode_hc, gate_cmds)
 
 # Deterministic math in quick_reply & control-char stripping in dictate_text
 assert gate_brain._execute_local("quick_reply", {"text": "wrong"}, user_text="What's 17 times 23?") == "That's 391."
@@ -1674,7 +1646,7 @@ assert try_local_reflex("Go back to the workspace one.", runner=dict_run, spawn=
 assert _phonetic_similarity("oh my right", "Omawrite") >= 0.90
 dict_brain = RoutedVoiceBrain(
   router_url="http://127.0.0.1:11438/v1", router_model="test-v4", router_key="",
-  agent_brain=StubEscalationBrain(), vision_brain=StubEscalationBrain(),
+  agent_brain=StubEscalationBrain(),
   runner=dict_run,
 )
 assert dict_brain._execute_local("dictate_text", {"text": "Ship it.\nrm -rf /"}, user_text="Type Ship it.") == "Typed."
@@ -1919,10 +1891,10 @@ assert media_cmds[-1] == ["playerctl", "pause"]
 assert try_local_reflex("Resume music", runner=media_run, spawn=lambda _: None) == "Resumed playback."
 assert media_cmds[-1] == ["playerctl", "play"]
 
-# Router without local LLM never hands low-confidence side-effect to unrestricted coding agent
+# The router never hands low-confidence side-effect to unrestricted coding agent
 agent_only_brain = RoutedVoiceBrain(
   router_url="http://127.0.0.1:11438/v1", router_model="test-v4", router_key="",
-  agent_brain=StubEscalationBrain(), vision_brain=None,
+  agent_brain=StubEscalationBrain(),
   runner=media_run,
 )
 agent_only_brain._route_with_confidence = lambda user_text, history=None: (
@@ -2163,13 +2135,13 @@ os.environ["PATH"] = f"{agent_bin}:{old_path}"
 try:
   os.chdir(proj_dir)
 
-  from omarchy_voice.engine import load_brain_preference, save_voice_preference
+  from omarchy_voice.engine import save_voice_preference, voice_language
 
   voice_cli = [str(Path(os.environ["OMARCHY_PATH"]) / "bin/omarchy-voice")]
   with patch.dict(os.environ, {"XDG_CONFIG_HOME": str(tmp / "voice-guard-config")}):
-    subprocess.check_call([*voice_cli, "brain", "agent", "claude", "sonnet"], stdout=subprocess.DEVNULL)
+    subprocess.check_call([*voice_cli, "language", "da"], stdout=subprocess.DEVNULL)
     save_voice_preference("man")
-    assert load_brain_preference().model == "sonnet" and load_voice_preference() == "man"
+    assert voice_language() == "da" and load_voice_preference() == "man"
 
   # Remote transcript (allow_desktop_actions=False): strict read-only sandbox, never --dangerously-bypass-approvals-and-sandbox
   codex_commits = []
@@ -2328,10 +2300,10 @@ echo '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","del
 echo '{"type":"agent_settled"}'""")
   agent_command("claude", "exit 1")
   running = "echo overlay.ts; echo omarchy-local; echo glimmer"
-  for default, models, route, reply, opens_panel in (
-    ("", "exit 1", "agent local", english("brainUnavailable"), True), ("local", running, "agent local", "glimmer", False),
-    ("claude", running, "agent claude", english("agentUnavailable", "claude"), False),
-    ("grok", running, "agent grok", english("agentUnsupported", "grok"), True),
+  for default, models, agent, reply, opens_panel in (
+    ("", "exit 1", "local", english("brainUnavailable"), True), ("local", running, "local", "glimmer", False),
+    ("claude", running, "claude", english("agentUnavailable", "claude"), False),
+    ("grok", running, "grok", english("agentUnsupported", "grok"), True),
   ):
     agent_command("omarchy-default-agent", f"echo {default}")
     agent_command("omarchy-models", models)
@@ -2339,7 +2311,7 @@ echo '{"type":"agent_settled"}'""")
          patch("omarchy_voice.brain._launch_detached") as panel, \
          patch("omarchy_voice.brain.discover_router_model", return_value=("http://127.0.0.1:11438/v1", "router", "")):
       answering = resolve_brain()
-      assert str(answering.preference) == route
+      assert answering.agent == agent
       assert "".join(answering.stream_reply("Hello.", [])) == reply
       routed = answering.for_turn("Tell me a story.")
       for decision, mode, spoken in (
@@ -2515,13 +2487,13 @@ earlier = [{"role": "assistant", "content": "The screen shows an error."}]
 answers = []
 with patch("omarchy_voice.brain.voice_model_status", return_value=computer_status), \
      patch.object(LocalModelBrain, "stream_reply", local_reply), patch.object(DefaultAgentBrain, "stream_reply", agent_reply):
-  answering = PreferredVoiceBrain(BrainPreference("agent", "claude"), True)
+  answering = PreferredVoiceBrain("claude")
   for question in ("What time is it?", "Use my screen to press Ready", "Use my screen to fail", "What now?"):
     list(answering.stream_reply(question, earlier, on_answer=answers.append))
 assert answers == ["agent:claude", "local:glimmer", "agent:claude", "agent:claude"], answers
 assert histories == {"What time is it?": earlier, "Use my screen to fail": [], "What now?": []}, histories
 # What is said while a task is under way is for the model that works on it, and an agent picked meanwhile is told of.
-answering = PreferredVoiceBrain(BrainPreference("agent", "claude"), True, router=("http://127.0.0.1:1/v1", "router", ""))
+answering = PreferredVoiceBrain("claude", router=("http://127.0.0.1:1/v1", "router", ""))
 answers.clear()
 with patch("omarchy_voice.brain.voice_model_status", return_value=computer_status), \
      patch.object(LocalModelBrain, "stream_reply", local_reply), patch.object(DefaultAgentBrain, "stream_reply", agent_reply):
@@ -2531,7 +2503,7 @@ with patch("omarchy_voice.brain.voice_model_status", return_value=computer_statu
   list(answering.stream_reply("No, the blue one", [], on_answer=answers.append))
   answering.worker.state = "done"
   assert not answering.switched
-  answering._chosen = BrainPreference("agent", "codex")
+  answering._chosen = "codex"
   list(answering.stream_reply("Thanks", earlier, on_answer=answers.append))
 assert answers == ["local:glimmer", "agent:codex"] and answering.switched, answers
 assert histories["Thanks"] == [], "another agent was told what was said to the one before it"
@@ -2541,12 +2513,9 @@ def reply_after_tool(model, *args, on_answer, **kwargs):
   raise BrainUnavailable("disconnected after tool")
   yield
 
-api_brain = PreferredVoiceBrain(BrainPreference("api", "openai", "test-model"), True)
-with patch("omarchy_voice.brain.api_key", return_value="test-key"), patch.object(LocalModelBrain, "stream_reply", reply_after_tool):
-  assert english("replyInterrupted") in "".join(api_brain.stream_reply("Third", [], on_answer=answers.append))
-assert answers[-1] == "api:openai:test-model", answers
-with patch("omarchy_voice.brain.api_key", return_value=""), patch("omarchy_voice.brain._launch_detached"):
-  assert list(api_brain.stream_reply("Third", [])) == [english("brainUnavailable")]
+with patch.object(DefaultAgentBrain, "stream_reply", reply_after_tool):
+  assert english("replyInterrupted") in "".join(PreferredVoiceBrain("claude").stream_reply("Third", [], on_answer=answers.append))
+assert answers[-1] == "agent:claude", answers
 
 # Omi goes on with the conversation when it is called again. What came from the screen is only for a model on this machine, and not for long.
 from omarchy_voice import conversation
@@ -2554,9 +2523,9 @@ talk_dir = tmp / "talk"
 talk_dir.mkdir()
 heard = {}
 look = "Use my screen to look."
-def talk(*asked, route=("agent", "local"), later=0):
+def talk(*asked, agent="local", later=0):
   """One session, and what was told to who answered in it."""
-  brain = PreferredVoiceBrain(BrainPreference(*route), True)
+  brain = PreferredVoiceBrain(agent)
   def reply(model, user_text, history, on_answer, **kwargs):
     heard[user_text] = " ".join(said["content"] for said in history)
     if user_text == look:
@@ -2570,12 +2539,12 @@ def talk(*asked, route=("agent", "local"), later=0):
        patch.object(conversation, "time", MagicMock(time=lambda: time.time() + later)):
     client = FakeClient()
     said = VoiceEngine(client, brain, FastPlayer(), ShellOverlayBridge(talk_dir, enable_ipc=False), allow_local_reflex=False)
-    said.take_up(conversation.kept(talk_dir, str(brain.preference), brain.answers_here))
+    said.take_up(conversation.kept(talk_dir, brain.agent, brain.answers_here))
     for number, text in enumerate(asked, 1):
       client.transcribe = lambda *_, **__: text
       said._active_turn_id, said._last_spoken_at = number, 0.0
       said._run_turn(loud, number, threading.Event())
-    conversation.keep(talk_dir, str(brain.preference), said.said())
+    conversation.keep(talk_dir, brain.agent, said.said())
 
 talk("Coffee or tea?")
 assert (talk_dir / "conversation.json").stat().st_mode & 0o777 == 0o600
@@ -2587,16 +2556,15 @@ talk("Much later.", later=conversation.SCREEN_KEPT_SECS + 120)
 assert heard["Much later."].endswith("Why? answered"), heard["Much later."]
 talk("Next day.", later=conversation.KEPT_SECS + 3600)
 assert not heard["Next day."]
-cloud = ("agent", "claude")
-talk("Another brain.", look, "And now?", route=cloud)
+talk("Another brain.", look, "And now?", agent="claude")
 assert heard["Another brain."] == heard["And now?"] == "", heard
-talk("Cloud again.", route=cloud)
+talk("Cloud again.", agent="claude")
 assert heard["Cloud again."] == "Another brain. Another brain. answered", heard["Cloud again."]
 new_chat = voice_phrase("en", "voice.newConversationPhrases").split("|")[0]
-talk("First.", look, f"Okay, {new_chat}.", "Fresh.", look, route=cloud)
+talk("First.", look, f"Okay, {new_chat}.", "Fresh.", look, agent="claude")
 assert heard["Fresh."] == "" and heard["tasks"] == "", heard
-talk(new_chat, "Fresh.", route=cloud)
-talk("After.", route=cloud)
+talk(new_chat, "Fresh.", agent="claude")
+talk("After.", agent="claude")
 assert heard["After."] == "Fresh. Fresh. answered", heard["After."]
 talk(new_chat)
 talk(*(f"Old {n}." for n in range(4)), look, *(f"New {n}." for n in range(8)))
@@ -2607,7 +2575,7 @@ assert not (talk_dir / "conversation.json").exists()
 
 # What a task came to is in the conversation, for an agent on this machine and no other
 for agent, told in (("local", ["Find the total", "It is 42"]), ("claude", [])):
-  brain = PreferredVoiceBrain(BrainPreference("agent", agent), True)
+  brain = PreferredVoiceBrain(agent)
   said = VoiceEngine(FakeClient(), brain, FastPlayer(), ShellOverlayBridge(talk_dir, enable_ipc=False), allow_local_reflex=False)
   brain.worker.goal, brain._screen_here = "Find the total", True
   brain.worker.on_news("end", "It is 42")
@@ -2619,7 +2587,7 @@ for agent, told in (("local", ["Find the total", "It is 42"]), ("claude", [])):
   assert [message["content"] for message in histories["What was it?"]] == told, histories["What was it?"]
 
 # What an agent said of a picture of the screen is let go of as soon as the rest, and a model on another machine is not here
-looking = PreferredVoiceBrain(BrainPreference("agent", "local"), True)
+looking = PreferredVoiceBrain("local")
 with patch.object(DefaultAgentBrain, "stream_reply", lambda *_, on_answer, **__: iter([on_answer() or "A form."])), \
      patch("omarchy_voice.brain.start_local_model"), patch("omarchy_voice.brain.voice_model_status", return_value=computer_status):
   assert looking.answers_here and not looking.saw_screen
@@ -2631,7 +2599,7 @@ with patch.object(DefaultAgentBrain, "stream_reply", lambda *_, on_answer, **__:
     assert not looking.answers_here
 
 # Starting over also forgets where "there" was and what a short phrase would have finished.
-fresh = PreferredVoiceBrain(BrainPreference("agent", "claude"), True)
+fresh = PreferredVoiceBrain("claude")
 fresh.take_up([], "window", "0x7")
 reset = VoiceEngine(FakeClient(), fresh, FastPlayer(), ShellOverlayBridge(talk_dir, enable_ipc=False))
 reset.client.transcribe = lambda *_, **__: new_chat
@@ -2654,100 +2622,12 @@ closed._active_turn_id = 1
 closed._run_turn(loud, 1, threading.Event())
 assert closed.said()["history"][0]["content"] == "first question" and closed.said()["history"][1]["content"].startswith("Reply to first question."), closed.said()
 
-captures = []
-vision = LocalModelBrain("https://example.invalid/v1", "vision", "", cloud_provider="openai",
-                         screen_capturer=lambda: captures.append(True) or b"fixture JPEG")
-for prompt, allowed in (
-  ("What is on my screen?", True),
-  ("Can you please look at my screen?", True),
-  ("Look at my screen and explain this error", True),
-  ("What time is it?", False),
-  ("Check my screen resolution", False),
-):
-  captures.clear()
-  with patch("omarchy_voice.brain.urllib.request.build_opener") as opener:
-    send = opener.return_value.open
-    send.side_effect = [FakeSSEResp(_sse_tools([("see_screen", {})])), FakeSSEResp(_sse_text("Done."))]
-    assert list(vision.stream_reply(prompt, [{"role": "user", "content": "Look at my screen."}])) == ["Done."]
-    first, second = [json.loads(call.args[0].data) for call in send.call_args_list]
-    assert any(tool["function"]["name"] == "see_screen" for tool in first["tools"]) == allowed
-    assert bool(captures) == allowed
-    assert any(isinstance(msg["content"], list) for msg in second["messages"]) == allowed
-
-extra_content = {"google": {"thought_signature": "test-fixture"}}
-google_calls = [
-  {"index": 0, "id": "example", "function": {"name": "web_lookup", "arguments": '{"query":'},
-   "extra_content": extra_content},
-  {"index": 0, "function": {"arguments": '"sample"}'}},
-]
-google_sse = [
-  f'data: {json.dumps({"choices": [{"delta": {"tool_calls": [call]}}]})}\n'.encode()
-  for call in google_calls
-] + [b"data: [DONE]\n"]
-google = LocalModelBrain("https://example.invalid/v1", "gemini-model", "", cloud_provider="google",
-                         web_lookup=lambda query, kind: f"Found {query}")
-with patch("omarchy_voice.brain.urllib.request.build_opener") as opener:
-  send = opener.return_value.open
-  send.side_effect = [FakeSSEResp(google_sse), FakeSSEResp(_sse_text("Done."))]
-  assert list(google.stream_reply("Look up sample", [])) == ["Done."]
-  messages = json.loads(send.call_args.args[0].data)["messages"]
-  assert messages[-2]["tool_calls"][0]["extra_content"] == extra_content
-  assert messages[-1] == {"role": "tool", "tool_call_id": "example", "content": "Found sample"}
-
-reasoning = [
-  {"type": "reasoning.text", "index": 0, "text": "Looking"},
-  {"type": "reasoning.text", "index": 0, "text": " it up"},
-  {"type": "reasoning.encrypted", "index": 1, "data": "fixture-signature"},
-]
-router_deltas = [
-  {"reasoning_details": reasoning[:1]},
-  {"reasoning_details": reasoning[1:2], "tool_calls": [google_calls[0]]},
-  {"tool_calls": [google_calls[1]]},
-  {"reasoning_details": reasoning[2:]},
-]
-router_sse = [f'data: {json.dumps({"choices": [{"delta": delta}]})}\n'.encode() for delta in router_deltas]
-openrouter = LocalModelBrain("https://example.invalid/v1", "gemini-model", "", cloud_provider="openrouter",
-                             web_lookup=lambda query, kind: f"Found {query}")
-with patch("omarchy_voice.brain.urllib.request.build_opener") as opener:
-  send = opener.return_value.open
-  send.side_effect = [FakeSSEResp(router_sse), FakeSSEResp(_sse_text("Done."))]
-  assert list(openrouter.stream_reply("Look up sample", [])) == ["Done."]
-  messages = json.loads(send.call_args.args[0].data)["messages"]
-  assert messages[-2]["reasoning_details"] == reasoning
-  assert messages[-2]["tool_calls"][0]["extra_content"] == extra_content
-  assert messages[-1] == {"role": "tool", "tool_call_id": "example", "content": "Found sample"}
-
 with patch("omarchy_voice.brain.shutil.which", return_value="/usr/bin/agy"):
   agy_argv = DefaultAgentBrain("agy", allow_desktop_actions=False)._build_command()
   assert agy_argv[agy_argv.index("--mode") + 1] == "plan"
   assert "--sandbox" in agy_argv and "--disable-slash-commands" in agy_argv
   denied = json.loads(agy_argv[agy_argv.index("--settings") + 1])["permissions"]["deny"]
   assert {"command(*)", "write_file(*)", "execute_url(*)", "mcp(*)"}.issubset(denied)
-
-api_choice = BrainPreference("api", "openai", "previous-model")
-with patch("omarchy_voice.brain_settings.brain_choices", return_value={"OpenAI": BrainPreference("api", "openai")}), \
-     patch("omarchy_voice.brain_settings.subprocess.run", side_effect=[
-       subprocess.CompletedProcess([], 0, stdout="OpenAI\n"),
-       subprocess.CompletedProcess([], 0, stdout="next-model\n"),
-     ]):
-  assert choose_brain(api_choice) == BrainPreference("api", "openai", "next-model")
-with patch("omarchy_voice.brain_settings.sys.stdin.isatty", return_value=True), \
-     patch("omarchy_voice.brain_settings.getpass.getpass", return_value="test-value"), \
-     patch("omarchy_voice.brain_settings.subprocess.run") as keyring:
-  store_api_key("google")
-  assert "test-value" not in " ".join(keyring.call_args.args[0])
-  assert keyring.call_args.kwargs["input"] == "test-value"
-
-for provider in ("anthropic", "openai", "google"):
-  model = LocalModelBrain("https://example.com/v1", "model", "test-value", cloud_provider=provider)
-  with patch("omarchy_voice.brain.urllib.request.build_opener") as opener:
-    model._open_stream("https://example.com/v1/chat/completions", [], use_tools=True)
-    request = opener.return_value.open.call_args.args[0]
-    payload = json.loads(request.data)
-    assert {"temperature", "cache_prompt", "chat_template_kwargs"}.isdisjoint(payload), payload
-    assert payload["stream"] is True and payload["tools"]
-    if provider == "anthropic":
-      assert payload["max_tokens"] == 4096
 
 # A local model asks for its lightest reasoning effort, since a template like Glimmer's ignores enable_thinking.
 assert lowest_reasoning_effort("glimmer", {"recipe": {"reasoning_efforts": ["xhigh", "low", "medium", "high"]}}) == "low"
@@ -2854,12 +2734,12 @@ with patch("omarchy_voice.preview.VoiceAPIClient", return_value=preview_voice):
 preview_requests.clear()
 preview_voice = PreviewVoice()
 preview_status = {"models": {"test-model": {"unit": "active", "endpoint": preview_url}}}
-preferred_preview = PreferredVoiceBrain(BrainPreference("agent", "claude"), True)
+preferred_preview = PreferredVoiceBrain("claude")
 no_window = patch("omarchy_voice.brain._active_window_info", return_value=(True, "", "", ""))
 no_window.start()
 with patch("omarchy_voice.preview.VoiceAPIClient", return_value=preview_voice), \
-     patch.object(preferred_preview, "_primary", preferred_preview.preview_brain), \
      patch("omarchy_voice.brain.voice_model_status", return_value=preview_status):
+  preferred_preview.agent_brain = preferred_preview.preview_brain()
   preview = VoiceTurnPreview(preferred_preview.preview_brain(), preview_endpoint, lambda: quiet,
                              16000, [], "woman", 1.08, accept_preview, language="en-US")
   assert preview_voice.started.wait(2)
@@ -3178,9 +3058,3 @@ fi
 "$ROOT/bin/omarchy-voice" language auto
 pass "Omi follows the desktop language with an English fallback and saves an explicit override"
 
-[[ $("$ROOT/bin/omarchy-voice" brain) == default ]] || fail "Voice does not follow the default agent"
-"$ROOT/bin/omarchy-voice" brain agent claude haiku
-[[ $("$ROOT/bin/omarchy-voice" brain) == "agent claude haiku" ]] || fail "Voice did not save the subscription choice"
-"$ROOT/bin/omarchy-voice" brain api google gemini-test
-jq -e '.brain == "api google gemini-test"' "$HOME/.config/omarchy/voice.json"
-pass "omarchy-voice brain follows the default agent, and saves subscription and streaming API preferences"

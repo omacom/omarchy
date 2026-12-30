@@ -741,9 +741,6 @@
     "label": "Omi",
     "title": "Default Voice"
   },
-  "setup.default.voice-brain": {
-    "label": "Omi Brain"
-  },
   "setup.default.voice.woman": {
     "label": "Woman"
   },
