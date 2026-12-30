@@ -447,7 +447,7 @@ func atomicSymlink(target, link string) error {
 	}
 	base := filepath.Base(link)
 	for range 64 {
-		tmp := filepath.Join(dir, fmt.Sprintf(".%s.link.%d.%s", base, os.Getpid(), rand.Text()))
+		tmp := filepath.Join(dir, fmt.Sprintf(".%s.link.%d.%s", base, os.Getpid(), rand.Text()[:16]))
 		err := os.Symlink(target, tmp)
 		if errors.Is(err, os.ErrExist) {
 			continue
