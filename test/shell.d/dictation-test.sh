@@ -202,6 +202,10 @@ omarchy-dictation-hex toggle
 omarchy-dictation-hex start
 HEX_STATUS_LAG=1 omarchy-dictation-hex stop
 [[ $(cat "$DICTATION_LOG") == $'hex dictation start\nhex dictation stop --print\nomarchy-clipboard-paste-text --universal hello' ]] || fail "a quick push-to-talk tap stops Hex before its status reports the recording"
+omarchy-dictation-hex start
+paste_status=0
+SETUP_EXIT=7 omarchy-dictation-hex stop || paste_status=$?
+(( paste_status == 7 )) || fail "Hex reports a failed paste after stopping a recording"
 output=$(omarchy-dictation-hex stop 2>&1) && [[ -z $output ]] || fail "stopping an idle Hex succeeds quietly"
 if HEX_STATUS_EXIT=5 omarchy-dictation-hex stop 2>/dev/null; then
   fail "a failed stop is reported when Hex can't confirm nothing is recording"
