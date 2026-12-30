@@ -328,11 +328,23 @@
   "appearance.voice-effect": {
     "label": "Omi Effect"
   },
+  "appearance.voice-effect.orb": {
+    "label": "Orb"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blocks"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Bars"
+  },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonic Ribbons"
   },
   "appearance.voice-effect.halo": {
     "label": "Eclipse Halo"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Theme"
   },
   "appearance.branding": {
     "label": "Branding"

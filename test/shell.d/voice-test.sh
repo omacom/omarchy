@@ -59,9 +59,15 @@ assert.strictEqual(nullPayload.opened, false);
 assert.strictEqual(nullPayload.phase, "idle");
 
 assert.strictEqual(m.normalizeEffectName("HALO"), "halo");
-assert.strictEqual(m.normalizeEffectName("../evil"), "halo");
+assert.strictEqual(m.normalizeEffectName("../evil"), "auto");
 assert.strictEqual(m.effectFromConfig(JSON.stringify({ voice: "woman", effect: "ribbons" })), "ribbons");
-assert.strictEqual(m.effectFromConfig("{bad"), "halo");
+assert.strictEqual(m.effectFromConfig("{bad"), "auto");
+assert.strictEqual(m.effectSource("auto", "/tmp/effects", "Blocks"), "effects/BlocksEffect.qml");
+assert.strictEqual(m.effectSource("AUTO", "/tmp/effects", "blocks"), "effects/BlocksEffect.qml");
+assert.strictEqual(m.effectSource("auto", "/tmp/effects", "toString"), "effects/HaloEffect.qml", "a theme only gets the built-in ones");
+assert.strictEqual(m.effectSource("ribbons", "/tmp/effects", "blocks"), "effects/RibbonsEffect.qml", "what the user picked wins");
+assert.strictEqual(m.number("9", 1, 0, 3), 3);
+assert.strictEqual(m.number("fast", 1, 0, 3), 1);
 assert.strictEqual(m.effectSource("ribbons", "/tmp/effects"), "effects/RibbonsEffect.qml");
 assert.strictEqual(m.effectSource("halo", "/tmp/effects"), "effects/HaloEffect.qml");
 assert.strictEqual(m.effectSource("aurora", "/tmp/effects"), "file:///tmp/effects/aurora.qml");
@@ -1344,8 +1350,8 @@ try:
     save_voice_language("auto")
   save_voice_preference("man")
   assert load_voice_preference() == "man"
-  # Pluggable HUD effect persistence (halo default) + custom user effect discovery + rejection of invalid/unknown names
-  assert load_effect_preference() == "halo"
+  # Pluggable HUD effect persistence (the theme's by default) + custom user effect discovery + rejection of invalid/unknown names
+  assert load_effect_preference() == "auto"
   assert save_effect_preference("ribbons") == "ribbons"
   assert load_effect_preference() == "ribbons"
   assert load_voice_preference() == "man"
