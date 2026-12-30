@@ -18,12 +18,22 @@ notify_layout() {
 WORKSPACE_ID=${1:-}
 NEW_MODE=${2:-}
 
+usage() {
+  echo "Usage: omarchy-hyprland-workspace-layout-set <workspace-id> <dwindle|scrolling|floating>" >&2
+  exit 1
+}
+
 # Named workspaces report a negative id, and Hyprland reads a leading "-" as a
 # selector relative to the current workspace: targeting one lands on workspace 1
 # and reconfigures that instead.
-if [[ ! $WORKSPACE_ID =~ ^[0-9]+$ ]] || (( WORKSPACE_ID < 1 )) || [[ ! $NEW_MODE =~ ^(dwindle|scrolling|floating)$ ]]; then
-  echo "Usage: omarchy-hyprland-workspace-layout-set <workspace-id> <dwindle|scrolling|floating>" >&2
-  exit 1
+[[ $WORKSPACE_ID =~ ^[0-9]+$ ]] || usage
+
+# A zero-padded id names the same workspace, and saving it as given would leave
+# a second file for it; base 10 keeps 08 and 09 from reading as bad octal.
+WORKSPACE_ID=$((10#$WORKSPACE_ID))
+
+if (( WORKSPACE_ID < 1 )) || [[ ! $NEW_MODE =~ ^(dwindle|scrolling|floating)$ ]]; then
+  usage
 fi
 
 MODES_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"

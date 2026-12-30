@@ -536,8 +536,16 @@ set_layout 7 dwindle
 [[ ! -e $other_file ]] || fail "setting the default layout forgets the workspace's own one" "saved: $(cat "$other_file")"
 pass "a layout can be set on any workspace"
 
+# A zero-padded id names the same workspace; 08 is not read as bad octal.
+padded_file="$home_dir/.local/state/omarchy/workspace-layouts/8.lua"
 : >"$log_file"
-for args in "-2 floating" "0 floating" "7 sideways" "7" ""; do
+set_layout 08 scrolling
+grep -Fx 'eval o.workspace_mode({ workspace = "8", mode = "scrolling" })' "$log_file" >/dev/null && grep -q 'mode = "scrolling"' "$padded_file" ||
+  fail "a zero-padded workspace id acts as the plain one" "$(cat "$log_file")"
+pass "a zero-padded workspace id acts as the plain one"
+
+: >"$log_file"
+for args in "-2 floating" "0 floating" "00 floating" "7 sideways" "7" ""; do
   # shellcheck disable=SC2086
   if set_layout $args 2>/dev/null; then
     fail "setting a layout refuses '$args'"
