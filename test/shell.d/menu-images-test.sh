@@ -88,7 +88,7 @@ for image in "$images"/*; do
 done
 printf 'partial' >"$stale_tmp"
 
-cache_key=$(printf 'srgb\n%s' "$images" | md5sum | cut -d ' ' -f 1)
+cache_key=srgb-$(printf '%s' "$images" | md5sum | cut -d ' ' -f 1)
 printf '%s\t%s' "$images/one.png" "$cache_dir/missing.jpg" >"$cache_dir/$cache_key.rows"
 printf 'v2\n%s:%s\n' "$images" "$(stat -Lc '%Y' "$images")" >"$cache_dir/$cache_key.signature"
 printf 'v1\n%s:%s\n' "$images" "$(stat -Lc '%Y' "$images")" >"$cache_dir/$cache_key.fast-signature"
@@ -212,9 +212,13 @@ magick "$tagged" -strip "$color_thumbnail_dir/$hash.jpg"
 legacy_key=$(printf '%s' "$color_images" | md5sum | cut -d ' ' -f 1)
 exec {legacy_pool_lock}>"$color_thumbnail_dir/$legacy_key.rows.thumbnails.lock"
 flock "$legacy_pool_lock"
+# A legacy invocation can also take a relative directory named srgb first.
+legacy_pair_key=$(printf 'srgb\n%s' "$color_images" | md5sum | cut -d ' ' -f 1)
+exec {legacy_pair_lock}>"$color_thumbnail_dir/$legacy_pair_key.rows.thumbnails.lock"
+flock "$legacy_pair_lock"
 setsid env XDG_CACHE_HOME="$color_cache" timeout --foreground 10 \
   "$ROOT/bin/omarchy-menu-images" --lazy-thumbnails --print-rows "$color_images" \
-  {legacy_pool_lock}>&- >"$tmp/color-lazy-rows" &
+  {legacy_pool_lock}>&- {legacy_pair_lock}>&- >"$tmp/color-lazy-rows" &
 color_group=$!
 lazy_groups+=("$color_group")
 wait "$color_group" || fail "image menu opens while a legacy thumbnail pool is active"
@@ -222,7 +226,7 @@ for attempt in {1..50}; do
   [[ -s $color_thumbnail_dir/$hash-srgb.jpg ]] && break
   sleep 0.1
 done
-exec {legacy_pool_lock}>&-
+exec {legacy_pool_lock}>&- {legacy_pair_lock}>&-
 [[ -s $color_thumbnail_dir/$hash-srgb.jpg ]] ||
   fail "the legacy thumbnail pool does not hold back color-managed jobs"
 

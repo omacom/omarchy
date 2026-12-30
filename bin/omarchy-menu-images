@@ -122,7 +122,7 @@ rows=""
 mkdir -p "$cache_dir"
 
 # A pool left running across an update must never consume color-managed jobs.
-cache_key=$(printf 'srgb\n%s' "$image_dirs_env" | md5sum | cut -d ' ' -f 1)
+cache_key=srgb-$(printf '%s' "$image_dirs_env" | md5sum | cut -d ' ' -f 1)
 rows_cache_file="$cache_dir/$cache_key.rows"
 rows_signature_file="$cache_dir/$cache_key.signature"
 rows_fast_signature_file="$cache_dir/$cache_key.fast-signature"
