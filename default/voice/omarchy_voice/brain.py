@@ -2481,10 +2481,12 @@ def execute_desktop_tool(
       mins = max(1, min(1440, _parse_int_arg(args.get("minutes"), default=5) or 5))
       label = str(args.get("label") or "").strip()
       msg = f"Timer done: {label}" if label else f"{mins} minute timer is up."
-      unit = f"omarchy-voice-timer-{int(datetime.now().timestamp() * 1000)}"
+      now = time.time()
+      unit = f"omarchy-voice-timer-{int(now * 1000)}"
+      # An --on-active countdown stands still while the machine sleeps, and may run a minute over.
       launch([
         "systemd-run", "--user", "--quiet", "--collect",
-        f"--on-active={mins}m", f"--unit={unit}",
+        f"--on-calendar=@{round(now) + mins * 60}", "--timer-property=AccuracySec=1s", f"--unit={unit}",
         "omarchy-notification-send", "Omarchy Timer", msg,
       ])
       unit_word = "minute" if mins == 1 else "minutes"
