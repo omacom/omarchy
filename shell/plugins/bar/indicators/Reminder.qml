@@ -1,13 +1,14 @@
 import QtQuick
-import Quickshell.Io
 import qs.Commons
 import qs.Ui
+import "status"
 
 BarIndicator {
   id: root
 
-  property int reminderCount: 0
-  property string tooltip: ""
+  readonly property var reminder: IndicatorStatus.reminder
+  readonly property int reminderCount: reminder.ok ? Number(reminder.data.count || 0) : 0
+  readonly property string tooltip: reminder.ok ? String(reminder.data.tooltip || "") : ""
 
   active: reminderCount > 0
   activeText: "󰢌"
@@ -15,41 +16,13 @@ BarIndicator {
   activeTooltipText: tooltip
   inactiveTooltipText: tooltip
 
-  function refresh() {
-    if (!jsonProc.running) jsonProc.running = true
+  StatusWatch {
+    target: root.indicatorHost
+    probe: IndicatorStatus.reminder
   }
 
   function openReminderFlow() {
     Util.execArgv(["omarchy-reminder", "-i"])
-  }
-
-  function update(raw) {
-    var data = extractData(raw)
-    reminderCount = Number(data.count || 0)
-    tooltip = String(data.tooltip || "")
-  }
-
-  Component.onCompleted: refresh()
-
-  Connections {
-    target: root.indicatorHost
-    ignoreUnknownSignals: true
-    function onRefreshRequested() { root.refresh() }
-  }
-
-  Process {
-    id: jsonProc
-    command: ["omarchy-reminder", "show", "--json"]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: root.update(text)
-    }
-    onExited: function(exitCode) {
-      if (exitCode !== 0) {
-        root.reminderCount = 0
-        root.tooltip = ""
-      }
-    }
   }
 
   onPressed: function() {

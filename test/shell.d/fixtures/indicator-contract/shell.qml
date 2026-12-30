@@ -143,6 +143,28 @@ ShellRoot {
     }
   }
 
+  function checkSharedReminder() {
+    var component = Qt.createComponent("file://" + rootPath + "/shell/plugins/bar/widgets/Indicators.qml")
+    var props = { bar: mockBar, settings: { items: ["Reminder"] } }
+    var trays = [component.createObject(root, props), component.createObject(root, props)]
+
+    function check() {
+      var tooltips = []
+      for (var tray of trays) {
+        for (var block of ["inactive", "active"]) {
+          var slot = root.indicatorSlot(tray, block, "Reminder")
+          var item = slot && slot.children[0].item
+          if (!item || !item.tooltip) return root.after(20, check)
+          tooltips.push(item.tooltip)
+        }
+      }
+      root.assertTrue(tooltips.every(value => value === tooltips[0]), "both blocks on both screens share one reminder probe")
+      trays.forEach(tray => tray.destroy())
+      root.checkIndicatorTray()
+    }
+    check()
+  }
+
   function checkIndicatorTray() {
     idleService.setIdleEnabled(true)
 
@@ -529,7 +551,7 @@ ShellRoot {
         root.assertTrue(idleService.stayAwake === true, "Stay Awake left click toggles the idle service")
       }
 
-      root.checkIndicatorTray()
+      root.checkSharedReminder()
     }
   }
 }

@@ -6,6 +6,14 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 require_quickshell "QML contract test"
 
+# A different tooltip for every probe makes duplicate processes observable.
+qml_fixture_scratch
+cat >"$QML_FIXTURE_TMP/bin/omarchy-reminder" <<'EOF'
+#!/bin/bash
+printf '{"count":1,"tooltip":"%s"}\n' "$$"
+EOF
+chmod +x "$QML_FIXTURE_TMP/bin/omarchy-reminder"
+
 run_qml_fixture indicator-contract "QML indicator contract checks pass" Ui Commons
 
 if rg -q 'Indicators.qml.*Binding loop detected for property "implicitWidth"' "$QML_FIXTURE_LOG"; then

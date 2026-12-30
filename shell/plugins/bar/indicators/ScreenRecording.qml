@@ -1,13 +1,13 @@
 import QtQuick
-import Quickshell.Io
 import Quickshell.Services.Pipewire
 import qs.Commons
 import qs.Ui
+import "status"
 
 BarIndicator {
   id: root
 
-  property bool recording: false
+  property bool recording: IndicatorStatus.recording.ok
 
   // While recording, a glow behind the ring follows the microphone the
   // recorder takes in, so a take that hears nothing (a muted or wrong input)
@@ -68,26 +68,9 @@ BarIndicator {
   activeTooltipText: I18n.t("bar.stopRecording")
   inactiveTooltipText: I18n.t("bar.screenRecording")
 
-  function refresh() {
-    if (!root.bar || statusProc.running) return
-    statusProc.command = ["omarchy-capture-screenrecording", "--status"]
-    statusProc.running = true
-  }
-
-  onBarChanged: refresh()
-  Component.onCompleted: refresh()
-
-  Connections {
+  StatusWatch {
     target: root.indicatorHost
-    ignoreUnknownSignals: true
-    function onRefreshRequested() { root.refresh() }
-  }
-
-  Process {
-    id: statusProc
-    onExited: function(exitCode) {
-      root.recording = exitCode === 0
-    }
+    probe: IndicatorStatus.recording
   }
 
   PwObjectTracker { objects: root.captureStreams }
