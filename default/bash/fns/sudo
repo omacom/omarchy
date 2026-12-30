@@ -22,8 +22,16 @@ sudo() {
           case $arg in
             --stdin) has_s=1 ;;
             --askpass) command sudo "$@"; return $? ;;
-            --user|--group|--host|--prompt|--chdir|--close-from|--command-timeout|--preserve-env)
+            --user|--group|--host|--prompt|--chdir|--close-from|--command-timeout)
               i=$((i+2)); continue ;;
+            --preserve-env)
+              # --preserve-env takes an optional list; skip it only when the
+              # next token is not itself an option.
+              if [[ ${@:$((i+2)):1} == -* ]]; then
+                i=$((i+1)); continue
+              else
+                i=$((i+2)); continue
+              fi ;;
             --user=*|--group=*|--host=*|--prompt=*|--chdir=*|--close-from=*|--command-timeout=*|--preserve-env=*)
               i=$((i+1)); continue ;;
           esac
