@@ -90,6 +90,19 @@ pass "VS Code theme sync finds a registered extension without starting the edito
 settings="$TEST_HOME/.config/Code/User/settings.json"
 cat >"$settings" <<'EOF'
 {
+    // "workbench.colorTheme": "Saved",
+    "files.exclude": {"workbench.colorTheme": true},
+    "workbenchXcolorTheme": "Keep"
+}
+EOF
+run_vscode_sync
+grep -Fq '// "workbench.colorTheme": "Saved"' "$settings" &&
+  sed '/^ *\/\//d' "$settings" | jq -e '."workbench.colorTheme" == "Hackerman" and ."files.exclude" == {"workbench.colorTheme": true} and .workbenchXcolorTheme == "Keep"' >/dev/null ||
+  fail "VS Code theme sync inserts an active top-level theme without changing comments or unrelated keys"
+pass "VS Code theme sync preserves commented themes and unrelated settings"
+
+cat >"$settings" <<'EOF'
+{
     "window.autoDetectColorScheme": true,
     "workbench.colorTheme": "Default Dark Modern"
 }
