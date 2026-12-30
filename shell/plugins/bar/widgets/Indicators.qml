@@ -6,7 +6,7 @@ BarWidget {
   id: root
   moduleName: "omarchy.indicators"
 
-  readonly property var defaultIndicatorEntries: [ "PasswordlessSudo", "PasswordlessLogin", "ScreenRecording", "RemoteSession", "Reminder", "NightLight", "Dnd", "StayAwake" ]
+  readonly property var defaultIndicatorEntries: [ "PasswordlessSudo", "PasswordlessLogin", "ScreenRecording", "Dictation", "RemoteSession", "Reminder", "NightLight", "Dnd", "StayAwake" ]
   readonly property var indicatorEntries: indicatorEntriesFromSettings(settings)
   property var activeIndicatorIds: []
   property var indicatorActiveStates: ({})
@@ -508,6 +508,7 @@ BarWidget {
       id: indicatorSource
 
       anchors.fill: parent
+      asynchronous: !!(root.bar && root.bar.shell && root.bar.shell.startupDeferring)
       source: /^[A-Za-z0-9_-]+$/.test(indicatorSlot.indicatorId)
         ? Qt.resolvedUrl("../indicators/" + indicatorSlot.indicatorId + ".qml")
         : ""

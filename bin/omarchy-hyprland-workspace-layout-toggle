@@ -9,7 +9,7 @@ notify_layout() {
   local state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layout-notification"
   local last id
   [[ -r $state ]] && read -r last <"$state"
-  if id=$(omarchy-notification-send -p -r "${last:-0}" -g 󱂬 "$1") && [[ $id =~ ^[0-9]+$ ]]; then
+  if id=$(omarchy-notification-send -u low -p -r "${last:-0}" -g 󱂬 "$1") && [[ $id =~ ^[0-9]+$ ]]; then
     mkdir -p "$(dirname "$state")" && printf '%s\n' "$id" >"$state"
   fi
 }
@@ -70,6 +70,9 @@ case $NEW_MODE in
     ;;
 esac
 
+# What omarchy-theme-set-layout brings back after a theme with a layout.
+OWN_DIR="$HOME/.local/state/omarchy/theme-layout/own"
+
 # Saving a mode that did not apply would leave the file naming one layout while
 # the screen shows another, and restore it at the next login.
 APPLIED=0
@@ -79,11 +82,12 @@ fi
 
 if (( ! APPLIED )); then
   notify_layout "$(omarchy-i18n layout.needsReload)"
-elif [[ $NEW_MODE == "$(omarchy-hyprland-workspace-layout-default)" ]] && rm -f "$MODE_FILE"; then
+elif [[ $NEW_MODE == "$(omarchy-hyprland-workspace-layout-default)" ]] && rm -f "$MODE_FILE" "$OWN_DIR/${MODE_FILE##*/}"; then
   # Cycled onto the default, a workspace goes back to following it, so a later
   # change of the default reaches it too.
   notify_layout "$SET_MESSAGE"
 elif mkdir -p "$MODES_DIR" && printf '%s\n' "$APPLY" >"$MODE_FILE"; then
+  cp "$MODE_FILE" "$OWN_DIR/" 2>/dev/null
   notify_layout "$SET_MESSAGE"
 else
   # The mode is on screen but nothing will bring it back, and the next press

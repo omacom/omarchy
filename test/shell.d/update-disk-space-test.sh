@@ -73,8 +73,11 @@ for command in \
   systemd-inhibit \
   omarchy-update-dev \
   omarchy-update-pkg-prune \
+  omarchy-update-legacy-mac-check \
+  omarchy-update-repo-priority \
   omarchy-update-keyring \
   omarchy-update-system-pkgs \
+  omarchy-update-apple-graphics \
   omarchy-migrate \
   omarchy-update-aur-pkgs \
   omarchy-restart-browser \

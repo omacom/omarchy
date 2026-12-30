@@ -46,7 +46,7 @@ jobs:
       extract: ${{ steps.pending.outputs.extract }}
       has_work: ${{ steps.pending.outputs.has_work }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: quattro
           persist-credentials: false
@@ -82,11 +82,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: quattro
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
       - name: Install Muse
@@ -130,7 +130,7 @@ jobs:
           else
             echo false > "$RUNNER_TEMP/extraction/code-touched.txt"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4.6.2
         with:
           name: extraction
           path: |
@@ -150,14 +150,14 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: quattro
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4.3.0
         with:
           name: extraction
           path: ${{ runner.temp }}/extraction
@@ -184,13 +184,13 @@ jobs:
     outputs:
       code_touched: ${{ steps.publish.outputs.code_touched }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: quattro
           token: ${{ secrets.I18N_SYNC_TOKEN || github.token }}
       - name: Download extraction patch
         if: needs.prepare.outputs.extract == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v4.3.0
         with:
           name: extraction
           path: ${{ runner.temp }}/extraction
@@ -260,7 +260,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: i18n-sync
           persist-credentials: false
@@ -298,7 +298,7 @@ jobs:
         env:
           LOCALE: ${{ matrix.locale }}
         run: python3 scripts/i18n-sync.py pack "$LOCALE" "$RUNNER_TEMP/translations" --done-file "$RUNNER_TEMP/done.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4.6.2
         with:
           name: translations-${{ matrix.locale }}
           path: |
@@ -323,16 +323,16 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: i18n-sync
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
       - name: Download completed languages
         if: needs.prepare.outputs.locales != '[]'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v4.3.0
         with:
           pattern: translations-*
           path: ${{ runner.temp }}/translations
@@ -350,7 +350,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/collected"
           git diff --cached --binary --no-renames > "$RUNNER_TEMP/collected/translations.patch"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4.6.2
         with:
           name: collected
           path: ${{ runner.temp }}/collected/translations.patch
@@ -382,12 +382,12 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: i18n-sync
           fetch-depth: 0
           token: ${{ secrets.I18N_SYNC_TOKEN || github.token }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4.3.0
         with:
           name: collected
           path: ${{ runner.temp }}/collected
