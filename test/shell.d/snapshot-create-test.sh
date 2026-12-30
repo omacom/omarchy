@@ -56,6 +56,9 @@ chmod +x "$fake_bin/snapper"
 printf 'root=/dev/vda2 rw\n' >"$test_tmp/cmdline-normal"
 printf 'rootflags=subvol=@/.snapshots/42/snapshot rw\n' >"$test_tmp/cmdline-snapshot"
 
+expected_no_configs=$(OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-i18n" snapshot.noConfigs)
+[[ -n $expected_no_configs ]] || fail "snapshot.noConfigs resolves from catalog"
+
 # A snapshot that silently creates nothing reads as a successful snapshot, so
 # an unconfigured Snapper on Btrfs has to fail loudly instead of passing for a backup.
 : >"$test_tmp/calls.log"
@@ -66,7 +69,7 @@ status=$?
 set -e
 
 (( status != 0 && status != 127 )) || fail "snapshot create fails when Snapper has no configs on Btrfs" "got $status"
-grep -qF 'No Snapper configs found' <<<"$stderr" ||
+grep -qF "$expected_no_configs" <<<"$stderr" ||
   fail "snapshot create reports that no snapshot was created" "$stderr"
 ! grep -q '^snapper -c .* create ' "$test_tmp/calls.log" ||
   fail "snapshot create does not invent a config to snapshot"
@@ -99,7 +102,7 @@ set -e
 
 (( status != 0 && status != 127 )) ||
   fail "snapshot create fails closed when booted into a snapshot even if findmnt reports ext4" "got $status"
-grep -qF 'No Snapper configs found' <<<"$stderr" ||
+grep -qF "$expected_no_configs" <<<"$stderr" ||
   fail "snapshot create reports missing Snapper configs when booted into a snapshot" "$stderr"
 ! grep -q '^snapper -c .* create ' "$test_tmp/calls.log" ||
   fail "snapshot create does not invent a config to snapshot on snapshot boot"
