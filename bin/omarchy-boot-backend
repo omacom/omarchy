@@ -23,9 +23,14 @@ elif [[ $state_content != *": No such file or directory" ]]; then
   exit 1
 fi
 trial_hook=${OMARCHY_BOOT_PACMAN_HOOKS:-/etc/pacman.d/hooks}/95-omarchy-boot-trial.hook
-if [[ -z $phase && ( -e $trial_hook || -L $trial_hook ) ]]; then
-  echo "omarchy-boot-backend: switch trial hook is present, but $state has no phase" >&2
-  exit 1
+if [[ -e $trial_hook || -L $trial_hook ]]; then
+  case $phase in
+  active | promoted | staged | trial | trial-failed) ;;
+  *)
+    echo "omarchy-boot-backend: switch trial hook is present, but $state has invalid phase '$phase'" >&2
+    exit 1
+    ;;
+  esac
 fi
 limine_gate=${OMARCHY_LIMINE_GATE:-/var/lib/omarchy/limine.enabled}
 
