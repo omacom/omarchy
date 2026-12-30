@@ -31,10 +31,20 @@ function over(config, theme, layer) {
   return shown
 }
 
+// A dock in the bar takes its middle. What the user has there goes to the right,
+// with the very center, such as the clock, last.
+function cleared(own, theme, edits) {
+  if (Object.assign({}, theme.dock, plain(edits).dock).position !== "bar" || plain(theme.bar).layout) return theme
+  var layout = Object.assign({}, plain(plain(own.bar).layout))
+  layout.right = [].concat(layout.centerBegin || [], layout.centerEnd || [], layout.right || [], layout.center || [])
+  layout.centerBegin = layout.center = layout.centerEnd = []
+  return Object.assign({}, theme, { bar: Object.assign({}, theme.bar, { layout: layout }) })
+}
+
 // The config to show. A widget the theme lists keeps the settings the user gave
 // it, such as Elsewhen's cities, unless it runs a command or file of theirs.
 function lay(own, theme, edits) {
-  theme = clone(theme)
+  theme = clone(cleared(own, theme, edits))
   widgets(theme).forEach(function(widget) {
     var mine = widgets(own).filter(function(item) { return item && item.id === widget.id })[0]
     if (mine && !mine.type && !mine.exec && !mine.source) Object.assign(widget, Object.assign({}, mine, widget))
@@ -45,6 +55,7 @@ function lay(own, theme, edits) {
 // The two parts of a changed config. The keys the theme sets are changed for
 // that theme alone, and the rest is the user's own. `edits` are those so far.
 function split(next, own, theme, edits) {
+  theme = cleared(own, theme, edits)
   var shown = lay(own, theme, edits)
   var mine = clone(next)
   edits = clone(plain(edits))

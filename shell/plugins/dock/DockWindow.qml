@@ -65,7 +65,7 @@ PanelWindow {
   }
   // An auto dock is glassy once its workspace has a window, and clear on
   // the wallpaper of an empty one.
-  readonly property bool glassy: !!dock && (dock.background === "glassy" || (dock.background === "auto" && occupied))
+  readonly property bool glassy: !!dock && !inBar && (dock.background === "glassy" || (dock.background === "auto" && occupied))
   // Off, it still comes out for minimized windows nothing else brings back.
   readonly property bool present: !!dock && (dock.visibility !== "off" || MinimizedWindows.needDock) && (floating || !!workspace)
   readonly property bool shown: present && fullscreenMode < 2
@@ -75,22 +75,23 @@ PanelWindow {
   // something, and hides once the workspace has a window. It can also be set to
   // stay out always or to hide always. A maximized window hides it either way,
   // so it can still be called up.
-  readonly property bool autohide: !!dock && (dock.visibility === "hidden" || fullscreenMode === 1 || (dock.visibility === "first-app" && occupied))
+  readonly property bool autohide: !!dock && !inBar && (dock.visibility === "hidden" || fullscreenMode === 1 || (dock.visibility === "first-app" && occupied))
   property bool revealed: false
   readonly property bool menuOpen: menuItem !== null || settingsMenu
   readonly property bool tucked: autohide && !(revealed || menuOpen || dragging || movingDock || holdOpen || insertIndex >= 0)
   readonly property bool contentShown: shown && !tucked
 
-  readonly property int gap: Style.spacing.xs
+  readonly property int gap: inBar ? 0 : Style.spacing.xs
+  readonly property int fullIconInset: inBar ? Style.spacing.xs : Style.spacing.md
   // A theme's icons go no larger than lets the default apps fit a small screen.
   readonly property int fullIconSize: Math.round(Math.max(16, Math.min(64, Number(Border.value("dock", "icon-size")) || 36)) * Style.fontScale)
-  readonly property int fullSlotSize: fullIconSize + Style.spacing.md * 2
+  readonly property int fullSlotSize: inBar ? dock.shell.bar.barSizeFor(screen.name) : fullIconSize + fullIconInset * 2
   // Shrinks when more apps than fit are on the dock. The window's length is the
   // room the bar leaves, and its thickness stays that of full slots.
   readonly property int slotSize: DockModel.slotSize(fullSlotSize, (vertical ? window.height : window.width) - gap * 2, (dock ? dock.itemModel.count : 0) + (externalDragging ? 2 : 1))
   // Each slot includes the gap at the screen edge. These offsets keep the
   // icons and shelf inset when the extra space comes before them.
-  readonly property int iconInset: Math.round(Style.spacing.md * slotSize / fullSlotSize)
+  readonly property int iconInset: Math.round(fullIconInset * slotSize / fullSlotSize)
   readonly property int iconSize: slotSize - iconInset * 2
   readonly property int leftInset: position === "left" ? gap : 0
   readonly property int topInset: position === "top" ? gap : 0
@@ -201,6 +202,7 @@ PanelWindow {
     window.dock.moveScreen = null
   }
   // The bar's edge, which the dock keeps off. A hidden bar holds none.
+  readonly property bool inBar: !!dock && dock.inBar && barEdge !== ""
   readonly property string barEdge: dock && dock.shell && dock.shell.bar && !dock.shell.bar.barHidden ? String(dock.shell.bar.position || "top") : ""
 
   // Where this window sits on its screen, which a point from the app grid's
@@ -208,7 +210,7 @@ PanelWindow {
   // other surfaces such as the bar reserve. Hyprland lists that space as
   // left, top, right, bottom.
   function origin() {
-    var reserved = monitor && monitor.lastIpcObject && monitor.lastIpcObject.reserved ? monitor.lastIpcObject.reserved : [0, 0, 0, 0]
+    var reserved = !inBar && monitor && monitor.lastIpcObject && monitor.lastIpcObject.reserved ? monitor.lastIpcObject.reserved : [0, 0, 0, 0]
     var left = reserved[0] || 0, top = reserved[1] || 0, right = reserved[2] || 0, bottom = reserved[3] || 0
     var x = window.position === "right" ? screen.width - right - window.width : left
     var y = window.position === "bottom" ? screen.height - bottom - window.height : top
@@ -367,9 +369,9 @@ PanelWindow {
   WlrLayershell.layer: WlrLayer.Top
   WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
   // Kept clear of the bar's reserved edge, without reserving one of its own:
-  // floating windows go where they are put.
-  exclusionMode: ExclusionMode.Normal
+  // floating windows go where they are put. In the bar it is on that edge.
   exclusiveZone: 0
+  exclusionMode: window.inBar ? ExclusionMode.Ignore : ExclusionMode.Normal
 
   anchors {
     top: window.surfaceEdge !== "bottom"

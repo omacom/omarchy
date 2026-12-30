@@ -541,7 +541,7 @@ def layout_json(document, directory):
         **dict.fromkeys((*BAR_SECTIONS, "widgets"), widgets),
     }, "bar")
     dock = checked(document.get("dock", {}), {
-        "position": SIDE, "background": text("auto|glassy|none", '"auto", "glassy" or "none"'),
+        "position": text("top|bottom|left|right|bar", '"top", "bottom", "left", "right" or "bar"'), "background": text("auto|glassy|none", '"auto", "glassy" or "none"'),
         "visibility": text("always|first-app|hidden|off", '"always", "first-app", "hidden" or "off"'),
     }, "dock")
     place = {
