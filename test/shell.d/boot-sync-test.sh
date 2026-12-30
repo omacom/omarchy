@@ -436,14 +436,39 @@ ln -sfn ../images/live2b "$test_tmp/store/current/linux-omarchy"
 run_sb_sync sync >/dev/null
 [[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live-previous.conf ]] || fail "stashed previous kernel kept across same-version rebuild"
 # Simulate booting Omarchy (previous) 7.2 into the headers-only directory:
-# systemd-remount-fs drop-in must restore the modules while preserving build/.
+# systemd-remount-fs drop-in must restore the modules while preserving build/,
+# and load zram when zram-generator ran before those modules were restored.
 remount_cmd=$(sed -n "s|^ExecStartPost=/bin/bash -ec '\(.*\)'$|\1|p" "$ROOT/etc/systemd/system/systemd-remount-fs.service.d/10-omarchy-previous-modules.conf")
 remount_cmd=${remount_cmd//\$\$/\$}
 remount_cmd=${remount_cmd//%v/7.2}
 remount_cmd=${remount_cmd//\/usr\/lib\/modules/$test_tmp\/top\/@\/usr\/lib\/modules}
-bash -ec "$remount_cmd" || fail "systemd-remount-fs drop-in failed"
+mkdir -p "$test_tmp/gen/systemd-zram-setup@zram0.service.d" "$test_tmp/gen/systemd-zram-setup@zram1.service.d" "$test_tmp/sys-block"
+remount_cmd=${remount_cmd//\/run\/systemd\/generator/$test_tmp\/gen}
+remount_cmd=${remount_cmd//\/sys\/class\/zram-control/$test_tmp\/sys-zram-control}
+remount_cmd=${remount_cmd//\/sys\/block/$test_tmp\/sys-block}
+cat >"$dropin_bin/modprobe" <<EOF
+#!/bin/bash
+[[ -s "$test_tmp/top/@/usr/lib/modules/7.2/modules.dep.bin" && -f "$test_tmp/top/@/usr/lib/modules/7.2/kernel/fs/btrfs/btrfs.ko.zst" ]] || exit 1
+printf '%s\n' "\$*" >"$test_tmp/modprobe.log"
+mkdir -p "$test_tmp/sys-zram-control" "$test_tmp/sys-block/zram0"
+: >"$test_tmp/sys-zram-control/hot_add"
+EOF
+cat >"$dropin_bin/cat" <<EOF
+#!/bin/bash
+if [[ \$1 == "$test_tmp/sys-zram-control/hot_add" ]]; then
+  printf 'hot_add\n' >>"$test_tmp/hot_add.log"
+  mkdir -p "$test_tmp/sys-block/zram1"
+  printf '1\n'
+  exit 0
+fi
+exec /usr/bin/cat "\$@"
+EOF
+chmod +x "$dropin_bin/modprobe" "$dropin_bin/cat"
+PATH="$dropin_bin:$PATH" bash -ec "$remount_cmd" || fail "systemd-remount-fs drop-in failed"
 [[ -f $test_tmp/top/@/usr/lib/modules/7.2/kernel/fs/btrfs/btrfs.ko.zst && -f $test_tmp/top/@/usr/lib/modules/7.2/modules.builtin && -f $test_tmp/top/@/usr/lib/modules/7.2/build/Makefile && ! -e $test_tmp/top/@/usr/lib/modules/.omarchy-previous/7.2 ]] ||
   fail "remount drop-in restored stashed modules into headers-only dir and cleaned up stash"
+[[ $(/usr/bin/cat "$test_tmp/modprobe.log" 2>/dev/null) == "-q zram" && -d $test_tmp/sys-block/zram1 && $(/usr/bin/cat "$test_tmp/hot_add.log" 2>/dev/null) == "hot_add" ]] ||
+  fail "remount drop-in loads zram and hot-adds secondary devices after restoring previous kernel modules"
 rm -rf "$test_tmp/top/@/usr/lib/modules/7.2" "$test_tmp/top/@/usr/lib/modules/.omarchy-previous"
 run_sb_sync sync >/dev/null
 [[ ! -e $test_tmp/esp/loader/entries/omarchy-$ns-live-previous.conf ]] || fail "previous entry removed when modules are gone"
