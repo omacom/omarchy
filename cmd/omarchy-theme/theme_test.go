@@ -398,7 +398,8 @@ func TestTrustedCopyPreservesSymlinks(t *testing.T) {
 	os.MkdirAll(dst, 0o755)
 
 	os.WriteFile(filepath.Join(src, "regular.txt"), []byte("hello"), 0o644)
-	os.Symlink(outsideFile, filepath.Join(src, "file-link"))
+	longLink := strings.Repeat("a", 224)
+	os.Symlink(outsideFile, filepath.Join(src, longLink))
 	os.Symlink("/nonexistent/dangling/target", filepath.Join(src, "dangling-link"))
 	os.Symlink(outside, filepath.Join(src, "dir-link"))
 	os.Symlink(".", filepath.Join(src, "self-cycle"))
@@ -408,8 +409,8 @@ func TestTrustedCopyPreservesSymlinks(t *testing.T) {
 	}
 
 	// File symlink preserved as symlink, not copied file.
-	if target, err := os.Readlink(filepath.Join(dst, "file-link")); err != nil || target != outsideFile {
-		t.Errorf("file-link = (%q, %v), want symlink -> %q", target, err, outsideFile)
+	if target, err := os.Readlink(filepath.Join(dst, longLink)); err != nil || target != outsideFile {
+		t.Errorf("long link = (%q, %v), want symlink -> %q", target, err, outsideFile)
 	}
 	// Dangling symlink preserved.
 	if target, err := os.Readlink(filepath.Join(dst, "dangling-link")); err != nil || target != "/nonexistent/dangling/target" {
