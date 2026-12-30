@@ -2741,3 +2741,238 @@ func TestUKICmdVerifyChecksLoaderDefault(t *testing.T) {
 		t.Fatalf("expected setLoaderDefault to replace tab-separated default and pass verify: err=%v stderr=%q", err, errBuf.String())
 	}
 }
+
+func TestRenderSecureBootPreviousKernelModulesAndRebuilds(t *testing.T) {
+	tmp := t.TempDir()
+	store := filepath.Join(tmp, "store")
+	esp := filepath.Join(tmp, "esp")
+	top := filepath.Join(tmp, "top")
+	os.MkdirAll(filepath.Join(store, "current"), 0o755)
+	os.MkdirAll(filepath.Join(esp, "loader/entries"), 0o755)
+	os.MkdirAll(filepath.Join(esp, "EFI/systemd"), 0o755)
+	os.MkdirAll(filepath.Join(top, "@/usr/lib/modules"), 0o755)
+	mid := filepath.Join(tmp, "machine-id")
+	os.WriteFile(mid, []byte("0123456789abcdef0123456789abcdef\n"), 0o644)
+	signedLoader := filepath.Join(tmp, "systemd-bootx64.efi.signed")
+	os.WriteFile(signedLoader, []byte("SIGNED-LOADER"), 0o644)
+	caPEM := filepath.Join("..", "..", "..", "default", "boot", "omarchy-secure-boot-ca.pem")
+
+	s := &Syncer{
+		Store:              store,
+		ESP:                esp,
+		Boot:               esp,
+		Top:                top,
+		MachineIDFile:      mid,
+		CAPEM:              caPEM,
+		CASHA256:           DefaultCASHA256,
+		SignedLoader:       signedLoader,
+		LoaderName:         "systemd-bootx64.efi",
+		FallbackName:       "BOOTX64.EFI",
+		EFIArch:            "x64",
+		SecureBootSwitches: SecureBootSwitches("x64"),
+		TestMode:           true,
+		Stdout:             io.Discard,
+		Stderr:             io.Discard,
+		Runner: &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "omarchy-cmd-present", "sbverify", "sync":
+					return CmdResult{}
+				case "df":
+					return CmdResult{Stdout: "Avail\n536870912\n"}
+				case "pacman":
+					if len(args) >= 2 && args[0] == "-Qo" {
+						if FileExists(filepath.Join(filepath.Dir(args[1]), ".owned")) {
+							return CmdResult{Stdout: "owned\n"}
+						}
+						return CmdResult{ExitCode: 1, Err: io.EOF}
+					}
+				}
+				return CmdResult{}
+			},
+		},
+	}
+	KVSet(filepath.Join(store, "state"), "secure_boot", "enabled")
+	KVSet(filepath.Join(store, "state"), "preferred", "linux-omarchy")
+
+	addImage := func(name, kver string) {
+		dir := filepath.Join(store, "images", name)
+		os.MkdirAll(dir, 0o755)
+		os.WriteFile(filepath.Join(dir, "vmlinuz"), []byte("SIGNED-"+name), 0o644)
+		os.WriteFile(filepath.Join(dir, "initramfs.img"), []byte("initrd-"+name), 0o644)
+		os.WriteFile(filepath.Join(dir, "manifest"), []byte("PKGBASE=linux-omarchy\nKVER="+kver+"\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+	}
+	installMod := func(kver string) {
+		dir := filepath.Join(top, "@/usr/lib/modules", kver)
+		os.MkdirAll(filepath.Join(dir, "kernel/fs/btrfs"), 0o755)
+		os.WriteFile(filepath.Join(dir, "kernel/fs/btrfs/btrfs.ko.zst"), []byte("mod"), 0o644)
+		os.WriteFile(filepath.Join(dir, "pkgbase"), []byte("linux-omarchy\n"), 0o644)
+		os.WriteFile(filepath.Join(dir, "modules.builtin"), []byte("kernel/fs/fat/vfat.ko\n"), 0o644)
+		os.WriteFile(filepath.Join(dir, "modules.dep"), []byte("kernel/fs/btrfs/btrfs.ko.zst:\n"), 0o644)
+		os.WriteFile(filepath.Join(dir, "modules.dep.bin"), []byte("bin"), 0o644)
+		os.WriteFile(filepath.Join(dir, ".owned"), []byte(""), 0o644)
+	}
+
+	// Start on kernel 7.2.
+	addImage("img72", "7.2")
+	installMod("7.2")
+	os.Symlink("../images/img72", filepath.Join(store, "current/linux-omarchy"))
+	if err := s.CmdSync(); err != nil {
+		t.Fatalf("initial sync failed: %v", err)
+	}
+
+	// Upgrade to 7.3 (7.2 modules kept unowned); then rebuild 7.3 while 7.2 is stashed in
+	// .omarchy-previous; then upgrade to 7.4 leaving only a headers-only build dir for 7.3.
+	os.Remove(filepath.Join(top, "@/usr/lib/modules/7.2/.owned"))
+	steps := []struct {
+		img   string
+		kver  string
+		setup func()
+	}{
+		{"img73a", "7.3", func() {}},
+		{"img73b", "7.3", func() {
+			stash := filepath.Join(top, "@/usr/lib/modules/.omarchy-previous")
+			os.MkdirAll(stash, 0o755)
+			if err := os.Rename(filepath.Join(top, "@/usr/lib/modules/7.2"), filepath.Join(stash, "7.2")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"img74", "7.4", func() {
+			os.RemoveAll(filepath.Join(top, "@/usr/lib/modules/7.3"))
+			os.MkdirAll(filepath.Join(top, "@/usr/lib/modules/7.3/build"), 0o755)
+		}},
+	}
+	prevConf := filepath.Join(esp, "loader/entries/omarchy-01234567-img72-previous.conf")
+	for _, st := range steps {
+		st.setup()
+		addImage(st.img, st.kver)
+		installMod(st.kver)
+		AtomicSymlink("../images/"+st.img, filepath.Join(store, "current/linux-omarchy"))
+		if err := s.CmdSync(); err != nil {
+			t.Fatalf("sync for %s failed: %v", st.img, err)
+		}
+		raw, err := os.ReadFile(prevConf)
+		if err != nil || !strings.Contains(string(raw), "version 7.2\n") {
+			t.Fatalf("%s lost previous kernel 7.2 fallback: err=%v content=%q", st.img, err, string(raw))
+		}
+	}
+
+	// Modules already moved to .old/ before updating Omarchy still keep Omarchy (previous),
+	// even if an incomplete .omarchy-previous/<kver> stub already exists.
+	stashed := filepath.Join(top, "@/usr/lib/modules/.omarchy-previous/7.2")
+	oldModDir := filepath.Join(top, "@/usr/lib/modules/.old/7.2")
+	os.MkdirAll(filepath.Dir(oldModDir), 0o755)
+	if err := os.Rename(stashed, oldModDir); err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(stashed, 0o755)
+	os.WriteFile(filepath.Join(stashed, "modules.builtin"), []byte("stale\n"), 0o644)
+	if err := s.CmdSync(); err != nil {
+		t.Fatalf("sync with .old 7.2 modules failed: %v", err)
+	}
+	if !FileExists(prevConf) {
+		t.Fatalf("previous entry %s must survive recovery from .old/", prevConf)
+	}
+
+	// The tmpfiles timer can empty .old before the next boot.
+	os.RemoveAll(oldModDir)
+	if !FileExists(filepath.Join(stashed, "modules.builtin")) {
+		t.Fatal("tmpfiles cleanup left the published 7.2 fallback without modules")
+	}
+
+	// An incomplete modules dir (modules.builtin without kernel/ and modules.dep)
+	// must not keep Omarchy (previous) published.
+	os.RemoveAll(filepath.Join(stashed, "kernel"))
+	os.Remove(filepath.Join(stashed, "modules.dep"))
+	if err := s.CmdSync(); err != nil {
+		t.Fatalf("sync with incomplete 7.2 modules failed: %v", err)
+	}
+	if FileExists(prevConf) {
+		t.Fatalf("previous entry %s must be removed when kernel/ and modules.dep are missing", prevConf)
+	}
+	if IsSymlink(filepath.Join(store, "previous/linux-omarchy")) {
+		t.Fatal("Store/previous/linux-omarchy pin must be removed when modules are incomplete")
+	}
+}
+
+func TestRenderSecureBootDoesNotPruneLiveOnSecondVerifyFailure(t *testing.T) {
+	tmp := t.TempDir()
+	store := filepath.Join(tmp, "store")
+	esp := filepath.Join(tmp, "esp")
+	top := filepath.Join(tmp, "top")
+	os.MkdirAll(filepath.Join(store, "current"), 0o755)
+	os.MkdirAll(filepath.Join(esp, "loader/entries"), 0o755)
+	os.MkdirAll(filepath.Join(esp, "EFI/systemd"), 0o755)
+	os.MkdirAll(filepath.Join(top, "@/usr/lib/modules/7.3"), 0o755)
+	mid := filepath.Join(tmp, "machine-id")
+	os.WriteFile(mid, []byte("0123456789abcdef0123456789abcdef\n"), 0o644)
+	signedLoader := filepath.Join(tmp, "systemd-bootx64.efi.signed")
+	os.WriteFile(signedLoader, []byte("SIGNED-LOADER"), 0o644)
+	caPEM := filepath.Join("..", "..", "..", "default", "boot", "omarchy-secure-boot-ca.pem")
+
+	dir := filepath.Join(store, "images/live")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "vmlinuz"), []byte("SIGNED-LIVE"), 0o644)
+	os.WriteFile(filepath.Join(dir, "initramfs.img"), []byte("initrd-live"), 0o644)
+	os.WriteFile(filepath.Join(dir, "manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.3\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+	os.Symlink("../images/live", filepath.Join(store, "current/linux-omarchy"))
+	os.WriteFile(filepath.Join(top, "@/usr/lib/modules/7.3/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+	os.WriteFile(filepath.Join(top, "@/usr/lib/modules/7.3/modules.builtin"), []byte("kernel/fs/fat/vfat.ko\n"), 0o644)
+
+	liveVerifyCalls := 0
+	s := &Syncer{
+		Store:              store,
+		ESP:                esp,
+		Boot:               esp,
+		Top:                top,
+		MachineIDFile:      mid,
+		CAPEM:              caPEM,
+		CASHA256:           DefaultCASHA256,
+		SignedLoader:       signedLoader,
+		LoaderName:         "systemd-bootx64.efi",
+		FallbackName:       "BOOTX64.EFI",
+		EFIArch:            "x64",
+		SecureBootSwitches: SecureBootSwitches("x64"),
+		TestMode:           true,
+		Stdout:             io.Discard,
+		Stderr:             io.Discard,
+		Runner: &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "omarchy-cmd-present", "sync":
+					return CmdResult{}
+				case "df":
+					return CmdResult{Stdout: "Avail\n536870912\n"}
+				case "pacman":
+					return CmdResult{Stdout: "owned\n"}
+				case "sbverify":
+					target := args[len(args)-1]
+					if strings.HasSuffix(target, "/images/live/vmlinuz") && len(args) >= 1 && args[0] == "--cert" {
+						liveVerifyCalls++
+						if liveVerifyCalls > 1 {
+							return CmdResult{ExitCode: 1, Err: io.EOF}
+						}
+					}
+					return CmdResult{}
+				}
+				return CmdResult{}
+			},
+		},
+	}
+	KVSet(filepath.Join(store, "state"), "secure_boot", "enabled")
+	KVSet(filepath.Join(store, "state"), "preferred", "linux-omarchy")
+
+	if err := s.CmdSync(); err != nil {
+		t.Fatalf("CmdSync failed: %v", err)
+	}
+	liveConf := filepath.Join(esp, "loader/entries/omarchy-01234567-live.conf")
+	if !FileExists(liveConf) {
+		t.Fatalf("live Type 1 entry %s was skipped/pruned on redundant second sbverify", liveConf)
+	}
+	if !FileExists(filepath.Join(esp, "omarchy-01234567/live/vmlinuz")) {
+		t.Fatal("live vmlinuz was pruned from ESP")
+	}
+	if liveVerifyCalls != 1 {
+		t.Fatalf("expected live vmlinuz to be verified once, got %d calls", liveVerifyCalls)
+	}
+}
