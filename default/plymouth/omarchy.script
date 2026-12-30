@@ -3,15 +3,17 @@
 Window.SetBackgroundTopColor(0.101, 0.105, 0.149);
 Window.SetBackgroundBottomColor(0.101, 0.105, 0.149);
 
-# Shutdown and reboot show the theme's shutdown.png rendered by
-# omarchy-theme-set-splash-icon, falling back to the packaged shutdown.png on
+# Shutdown and reboot show the theme's picture (omarchy-theme-set-splash-picture)
+# or the shutdown.png of omarchy-theme-set-splash-icon, falling back to the packaged shutdown.png on
 # black. Everything else (boot, resume, updates) shows logo.png centered on its
 # background color.
 global.shutting_down = (Plymouth.GetMode() == "shutdown" || Plymouth.GetMode() == "reboot");
 
 if (global.shutting_down) {
   # ImageDir is /usr/share/plymouth/themes/omarchy (five levels below /).
-  shutdown.image = Image("../../../../../var/lib/omarchy/login/shutdown.png");
+  shutdown.picture = Image("../../../../../var/lib/omarchy/login/shutdown-picture.png");
+  shutdown.image = shutdown.picture;
+  if (!shutdown.image) shutdown.image = Image("../../../../../var/lib/omarchy/login/shutdown.png");
   if (!shutdown.image) shutdown.image = Image("shutdown.png");
   if (!shutdown.image) global.shutting_down = 0;
 }
@@ -26,6 +28,16 @@ if (global.shutting_down) {
   logo.sprite.SetOpacity(0);
   shutdown.sprite = Sprite();
   shutdown.sprite.SetZ(-10);
+
+  # The picture's next frames, which play after it in a loop.
+  shutdown.frames[0] = shutdown.image;
+  shutdown.count = 1;
+  while (shutdown.picture && shutdown.count < 16) {
+    frame = Image("../../../../../var/lib/omarchy/login/shutdown-picture-" + (shutdown.count + 1) + ".png");
+    if (!frame) break;
+    shutdown.frames[shutdown.count] = frame;
+    shutdown.count++;
+  }
 }
 
 # Use these to adjust the progress bar timing
@@ -54,6 +66,11 @@ fun refresh_callback() {
   }
 
   global.animation_frame++;
+
+  # A new frame of the shutdown picture every 0.14 seconds, as omarchy-splashd does.
+  if (global.shutting_down && shutdown.count > 1 && global.animation_frame % 7 == 0) {
+    shutdown.sprite.SetImage(shutdown.shown[(global.animation_frame / 7) % shutdown.count]);
+  }
 
   # Animate fake progress to limit over time with easing
   if (global.fake_progress_active == 1) {
@@ -255,8 +272,11 @@ fun layout() {
     else if (scale > Math.Int(scale)) scale = Math.Int(scale) + 1;
     shutdown.width = shutdown.image.GetWidth() * scale;
     shutdown.height = shutdown.image.GetHeight() * scale;
-    if (scale == 1) shutdown.sprite.SetImage(shutdown.image);
-    else shutdown.sprite.SetImage(shutdown.image.Scale(shutdown.width, shutdown.height));
+    for (index = 0; index < shutdown.count; index++) {
+      if (scale == 1) shutdown.shown[index] = shutdown.frames[index];
+      else shutdown.shown[index] = shutdown.frames[index].Scale(shutdown.width, shutdown.height);
+    }
+    shutdown.sprite.SetImage(shutdown.shown[0]);
     shutdown.sprite.SetX(global.layout_width / 2 - shutdown.width / 2);
     shutdown.sprite.SetY(global.layout_height / 2 - shutdown.height / 2);
   }
