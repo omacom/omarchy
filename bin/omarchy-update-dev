@@ -66,16 +66,20 @@ for manifest in "$OMARCHY_PATH"/cmd/*/Cargo.toml; do
   [[ -e $manifest ]] || continue
   dir=${manifest%/Cargo.toml}
   name=${dir##*/}
-  if command -v cargo >/dev/null && (cd "$dir" && cargo build --release) && [[ -x $dir/target/release/${name}-core ]]; then
-    install -Dm755 "$dir/target/release/${name}-core" "$OMARCHY_PATH/bin/.${name}-core.$$"
-    mv -f -- "$OMARCHY_PATH/bin/.${name}-core.$$" "$OMARCHY_PATH/bin/${name}-core"
+  cargo_target="$dir/target"
+  core="$OMARCHY_PATH/bin/${name}-core"
+  tmp_core="$OMARCHY_PATH/bin/.${name}-core.$$"
+  if command -v cargo >/dev/null && (cd "$dir" && cargo build --release --locked --target-dir "$cargo_target") && [[ -x $cargo_target/release/${name}-core ]]; then
+    install -Dm755 "$cargo_target/release/${name}-core" "$tmp_core"
+    mv -f -- "$tmp_core" "$core"
     continue
   fi
-  if [[ $before_head == "$after_head" && -x $OMARCHY_PATH/bin/${name}-core ]]; then
+  rm -f -- "$tmp_core"
+  if [[ $before_head == "$after_head" && -x $core ]]; then
     echo "Warning: couldn't rebuild ${name}-core (requires Rust/Cargo); keeping existing checkout binary since HEAD did not change." >&2
     continue
   fi
-  rm -f -- "$OMARCHY_PATH/bin/${name}-core" "$OMARCHY_PATH/cmd/${name}/build/${name}-core"
+  rm -f -- "$core" "$OMARCHY_PATH/cmd/${name}/build/${name}-core" "$cargo_target/release/${name}-core"
   if [[ -n $system_bin_dir && -x $system_bin_dir/${name}-core ]]; then
     echo "Warning: couldn't build ${name}-core, which takes Rust/Cargo. Falling back to $system_bin_dir/${name}-core." >&2
   else

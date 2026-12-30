@@ -160,8 +160,9 @@ for manifest in "$target"/cmd/*/Cargo.toml; do
     mkdir -p "$target/bin"
     staged_cores=$(mktemp -d "$target/bin/.omarchy-dev-link.XXXXXX")
   fi
-  if command -v cargo >/dev/null && (cd "$dir" && cargo build --release) && [[ -x $dir/target/release/${name}-core ]]; then
-    cp -f -- "$dir/target/release/${name}-core" "$staged_cores/${name}-core"
+  cargo_target="$dir/target"
+  if command -v cargo >/dev/null && (cd "$dir" && cargo build --release --locked --target-dir "$cargo_target") && [[ -x $cargo_target/release/${name}-core ]]; then
+    cp -f -- "$cargo_target/release/${name}-core" "$staged_cores/${name}-core"
     built_cores+=("$name")
   else
     fallback=$(packaged_core_path "$name")
@@ -178,7 +179,7 @@ for name in "${built_cores[@]}"; do
   mv -f -- "$staged_cores/${name}-core" "$target/bin/${name}-core"
 done
 for name in "${fallback_cores[@]}"; do
-  rm -f -- "$target/bin/${name}-core" "$target/cmd/${name}/build/${name}-core"
+  rm -f -- "$target/bin/${name}-core" "$target/cmd/${name}/build/${name}-core" "$target/cmd/${name}/target/release/${name}-core"
 done
 
 {
