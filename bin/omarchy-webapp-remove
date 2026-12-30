@@ -66,6 +66,6 @@ if [[ $APP_NAME != */* && $APP_NAME != "." && $APP_NAME != ".." ]]; then
 fi
 
 if [[ ${OMARCHY_REMOVE_NOTIFY:-true} != "false" ]]; then
-  omarchy-notification-send -g  "$(omarchy-i18n webapp.removed)" "$APP_NAME"
+  omarchy-notification-send -u low -g  "$(omarchy-i18n webapp.removed)" "$APP_NAME"
 fi
 update-desktop-database "$DESKTOP_DIR" &>/dev/null || true

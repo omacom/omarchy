@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>T3 Code</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M3 4h5v1h-5zM10 4h5v1h-5zM2 5h1v2h-1zM8 5h2v2h-2zM15 5h1v8h-1zM3 7h2v1h-2zM7 7h1v6h-1zM10 7h3v1h-3zM4 8h1v5h-1zM10 8h1v3h-1zM11 10h2v1h-2zM9 11h1v2h-1zM5 13h2v1h-2zM10 13h5v1h-5z"/>
+  <path fill="#8cc8d8" stroke="#8cc8d8" stroke-width=".06" d="M3 5h5v2h-5zM10 5h5v2h-5zM5 7h2v6h-2zM13 7h2v6h-2zM11 8h2v2h-2zM10 11h3v2h-3z"/>
+</svg>
