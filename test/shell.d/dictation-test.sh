@@ -178,6 +178,22 @@ for backend in voxtype superwhisper hex dictate; do
 done
 pass "built-in adapters implement start stop and toggle"
 
+printf '%s\n' superwhisper > "$config"
+for action in toggle stop; do
+  : > "$DICTATION_INSTALL_LOG"
+  : > "$DICTATION_LOG"
+  DICTATION_INSTALLED="" omarchy dictation "$action"
+  if [[ $action == "stop" ]]; then
+    sleep 0.3
+    [[ ! -s $DICTATION_INSTALL_LOG ]] || fail "stopping doesn't install Superwhisper"
+  else
+    for _ in {1..50}; do [[ -s $DICTATION_INSTALL_LOG ]] && break; sleep 0.1; done
+    [[ $(< "$DICTATION_INSTALL_LOG") == "omarchy-install-dictation-superwhisper" ]] || fail "dictation $action installs a missing Superwhisper"
+  fi
+  [[ ! -s $DICTATION_LOG ]] || fail "dictation $action doesn't call a missing Superwhisper"
+done
+pass "using dictation installs Superwhisper when it is missing"
+
 omarchy-clipboard-paste-text() { printf '<%s>' "$@" > "$DICTATION_LOG"; }
 export -f omarchy-clipboard-paste-text
 types() {
@@ -463,6 +479,12 @@ bindings, installed = {}, false
 dofile(root .. "/default/hypr/bindings/dictation.lua")
 assert(#bindings == 0, "a selected backend that is not installed leaves application keys available")
 assert(not o.dictation_installed(), "personal dictation keys release their keys once the backend is gone")
+set_selected("superwhisper")
+dofile(root .. "/default/hypr/bindings/dictation.lua")
+assert(#bindings == 1 and binds("ALT + SPACE", "omarchy-dictation toggle"), "Alt + Space installs Superwhisper, and Right Alt waits for it")
+o.tiny, bindings = function() return true end, {}
+dofile(root .. "/default/hypr/bindings/dictation.lua")
+assert(#bindings == 0, "Tiny has no dictation key to install Superwhisper with")
 LUA
 pass "Alt + Space toggles dictation and Right Alt records while held, once a backend is installed"
 
@@ -520,13 +542,16 @@ first_run() {
   )
   echo "$(< "$config") $(grep "^set up" "$DICTATION_LOG")"
 }
-packages="omarchy-dictation superwhisper-bin"
+packages="omarchy-dictation"
 for language in en pt-BR zh-TW ja; do
   [[ $(first_run "$language") == "dictate " ]] || fail "$language starts with Omarchy Dictation" "$(first_run "$language")"
 done
+packages="omarchy-dictation superwhisper-bin"
 for language in da sv ru; do
   [[ $(first_run "$language") == "superwhisper set up --background" ]] || fail "$language starts with Superwhisper" "$(first_run "$language")"
 done
+packages="omarchy-dictation"
+[[ $(first_run da) == "superwhisper " ]] || fail "first run leaves a Superwhisper that isn't installed for later"
 packages="superwhisper-bin"
 [[ $(first_run en) == "superwhisper set up --background" ]] || fail "an image without Omarchy Dictation sets up Superwhisper"
 packages="omarchy-dictation superwhisper-bin"
