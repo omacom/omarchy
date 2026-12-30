@@ -83,6 +83,8 @@ ShellRoot {
       // finishUnlock wakes the displays, as do the resume cases below.
       var wake = wakeProcess(service)
       wake.command = ["true"]
+      var resumeWake = resumeWakeProcess(service)
+      resumeWake.command = ["true"]
       service.finishUnlock()
       wake.running = false
       check(service.strandedLockResolved && !agent.authenticationBlocked, "authenticated unlock recovers exhausted startup discovery")
@@ -276,7 +278,6 @@ ShellRoot {
       check(retry.running && retry.interval === 250, "a wake after a sleep while blank recovers at once")
       check(service.fingerprintUnreachedStreak === 0, "a sleep while blank opens the resume grace")
 
-<<<<<<< HEAD
       // The countdown can run out after the lock request, while logind still
       // holds the suspend: the panel is lit at the request, blank at the sleep.
       retry.stop()

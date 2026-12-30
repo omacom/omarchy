@@ -39,7 +39,7 @@ const state = {
   fingerprintLastNudgeMs: 0, fingerprintLastSettleMs: 0, wokeAtMs: 0,
   fingerprintRetryTimer: timer(), fingerprintResumeTimer: timer(),
   fingerprintScanTimer: timer(), fingerprintRejectTimer: timer(), idleBlankTimer: timer(),
-  wakeProcess: { running: false }, blankProcess: { running: false }, fingerprintPam: { active: false },
+  wakeProcess: { running: false }, resumeWakeProcess: { running: false }, blankProcess: { running: false }, fingerprintPam: { active: false },
   isIdle: true
 }
 state.root = state
