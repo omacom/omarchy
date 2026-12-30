@@ -5,7 +5,7 @@ Nearly everything about Omarchy is set in plain text files, and changing your se
 - `~/.config` holds your files, for your changes. Updates leave them alone, except on the rare occasion an update has to restore a config to its original, and then your version is kept next to it as a `.bak.<timestamp>` file.
 - `/usr/share/omarchy` holds Omarchy's own defaults. Don't edit these: they belong to the Omarchy package, so your changes are simply overwritten on the next update. To change a default, override its value in `~/.config` instead.
 
-The easiest way in is the Omarchy menu (`Super + Space`): _Setup > Keyboard > Keybindings_, _Setup > Input_, and _Setup > Config > [file]_ open the key configs in your editor (Plain on new installs, Neovim on machines installed before 4.6; change it under _Setup > Defaults > Editor_). When you edit a file this way, anything that needs restarting is restarted for you when you close the editor.
+The easiest way in is the Omarchy menu (`Super + Space`): _Setup > Keyboard > Keybindings_, _Setup > Hardware > Input_, and _Setup > Config > [file]_ open the key configs in your editor (Plain on new installs, Neovim on machines installed before 4.6; change it under _Setup > Defaults > Editor_). When you edit a file this way, anything that needs restarting is restarted for you when you close the editor.
 
 ### The key files
 
@@ -63,7 +63,7 @@ Omarchy ships with a bunch of ergonomic aliases and helpful functions, but it's 
 
 ### Setting environment variables for the desktop
 
-Variables that the whole desktop should see, not just your terminal, belong in files under `~/.config/uwsm/env.d/` (UWSM is the session manager that starts the desktop). These files run before your desktop starts, so a shell error in one can send you back to the login screen. Keep a working terminal open while editing them. To disable an override, move it out of `env.d`. See [login recovery](50-troubleshooting.md#my-password-is-accepted-but-i-return-to-the-login-screen) if a change prevents login.
+Variables that the whole desktop should see, including graphical apps, belong in files under `~/.config/uwsm/env.d/`. The Omarchy session helper reads these Bash files before starting Hyprland. Keep a working terminal open while editing them. To disable an override, move it out of `env.d`. See [login recovery](50-troubleshooting.md#my-password-is-accepted-but-i-return-to-the-login-screen) if a change prevents login.
 
 ### Adding your own menu entries
 

@@ -505,14 +505,14 @@ def print_wifi_status(st: dict, as_json: bool) -> None:
         print(f"DNS:         {', '.join(st['dns'])}")
 
 
-def list_nearby_networks(rescan: bool, preferred_iface: str | None = None) -> list[dict]:
+def list_nearby_networks(rescan: bool, preferred_iface: str | None = None, *, mark_known: bool = True) -> list[dict]:
     if not radio_enabled():
         return []
     dev = pick_wifi_device(preferred_iface)
     if dev is None:
         return []
     iface = dev["device"]
-    known_ssids = {p["ssid"] for p in saved_wifi_profiles()}
+    known_ssids = {p["ssid"] for p in saved_wifi_profiles()} if mark_known else set()
 
     cmd = [
         "nmcli",
@@ -599,8 +599,6 @@ def validate_secret(prop: str, secret: str) -> None:
         raise UsageError("passphrase cannot be empty")
     if "\n" in secret or "\r" in secret:
         raise UsageError("passphrase cannot contain newlines")
-    if secret != secret.strip():
-        raise UsageError("passphrase cannot start or end with whitespace")
     if prop == "wifi-sec.psk":
         is_hex_psk = len(secret) == 64 and all(c in "0123456789abcdefABCDEF" for c in secret)
         if not (8 <= len(secret) <= 63 or is_hex_psk):
@@ -614,7 +612,8 @@ def nm_set_secret_via_edit(
 ) -> None:
     """Write a secret via `nmcli connection edit` stdin so it never appears in /proc argv."""
     validate_secret(prop, secret)
-    script = f"set {prop} {secret}\nsave\nquit\n"
+    # nmcli trims inline values, but its separate value prompt preserves spaces.
+    script = f"set {prop}\n{secret}\nsave\nquit\n"
     proc = run_cmd(["nmcli", "connection", "edit", "uuid", profile_uuid], input_text=script, check=True)
     for stream in (proc.stderr, proc.stdout):
         for line in stream.splitlines():
@@ -775,8 +774,7 @@ def connect_psk_via_profile(
             check=True,
             timeout=30,
         )
-        if created:
-            run_cmd(["nmcli", "connection", "modify", "uuid", con_uuid, "connection.autoconnect", "yes"], check=True)
+        run_cmd(["nmcli", "connection", "modify", "uuid", con_uuid, "connection.autoconnect", "yes"], check=True)
     except BaseException:
         cleanup_cancelled_connection(con_uuid, delete_profile=created, restore_key_mgmt=prev_km)
         raise
@@ -907,21 +905,24 @@ def cmd_connect(args: list[str], as_json: bool) -> int:
                     check=True,
                     timeout=30,
                 )
+                run_cmd(["nmcli", "connection", "modify", "uuid", con_uuid, "connection.autoconnect", "yes"], check=True)
             except BaseException:
                 cleanup_cancelled_connection(con_uuid)
                 raise
         else:
             # Check if the scanned network requires credentials so a TTY user gets a prompt.
-            nearby = {r["ssid"]: r for r in list_nearby_networks(False, target_iface)}
+            nearby = {r["ssid"]: r for r in list_nearby_networks(False, target_iface, mark_known=False)}
             sec = nearby.get(ssid, {}).get("security", "open").upper()
-            needs_pw = sec not in ("OPEN", "OWE", "")
+            # nmcli calls an OWE transition-mode network OWE-TM, and neither form takes a passphrase.
+            is_owe = sec in ("OWE", "OWE-TM")
+            needs_pw = sec not in ("OPEN", "") and not is_owe
             if needs_pw and sys.stdin.isatty():
                 pw = getpass.getpass(f"Passphrase for {ssid}: ")
                 connect_psk_via_profile(ssid, pw, hidden, target_iface)
             elif needs_pw:
                 raise UsageError(f"network '{ssid}' requires credentials (pass --password-stdin or --identity)")
             else:
-                connect_open_via_profile(ssid, hidden, target_iface, owe=(sec == "OWE"))
+                connect_open_via_profile(ssid, hidden, target_iface, owe=is_owe)
 
     if as_json:
         print(json.dumps(read_wifi_status(target_iface)))
