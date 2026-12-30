@@ -83,11 +83,15 @@ PanelWindow {
 
   readonly property int gap: Style.spacing.xs
   // A theme's icons go no larger than lets the default apps fit a small screen.
-  readonly property int iconSize: Math.round(Math.max(16, Math.min(64, Number(Border.value("dock", "icon-size")) || 36)) * Style.fontScale)
+  readonly property int fullIconSize: Math.round(Math.max(16, Math.min(64, Number(Border.value("dock", "icon-size")) || 36)) * Style.fontScale)
+  readonly property int fullSlotSize: fullIconSize + Style.spacing.md * 2
+  // Shrinks when more apps than fit are on the dock. The window's length is the
+  // room the bar leaves, and its thickness stays that of full slots.
+  readonly property int slotSize: DockModel.slotSize(fullSlotSize, (vertical ? window.height : window.width) - gap * 2, (dock ? dock.itemModel.count : 0) + (externalDragging ? 2 : 1))
   // Each slot includes the gap at the screen edge. These offsets keep the
   // icons and shelf inset when the extra space comes before them.
-  readonly property int iconInset: Style.spacing.md
-  readonly property int slotSize: iconSize + iconInset * 2
+  readonly property int iconInset: Math.round(Style.spacing.md * slotSize / fullSlotSize)
+  readonly property int iconSize: slotSize - iconInset * 2
   readonly property int leftInset: position === "left" ? gap : 0
   readonly property int topInset: position === "top" ? gap : 0
   // An app that is starting pulses down to this.
@@ -119,7 +123,9 @@ PanelWindow {
   // they think is hovered is stale until it moves again.
   property bool hoverStale: false
   property point dropPoint
-  // Where an app dragged in from the app grid would land, or -1.
+  // An app dragged in from the app grid: a slot is kept for it throughout, so
+  // the dock holds still, and this is where it would land, or -1.
+  property bool externalDragging: false
   property int insertIndex: -1
   // The apps button dragged toward another screen edge moves the dock there,
   // to any edge but the bar's.
@@ -184,8 +190,7 @@ PanelWindow {
   function trackMove(point) {
     if (!window.dock) return
     window.dock.moveScreen = window.screen
-    window.dock.moveLength = window.vertical ? body.height : body.width
-    window.dock.moveThickness = window.slotSize
+    window.dock.moveSlotSize = window.fullSlotSize
     window.dock.moveEdge = DockModel.nearestEdge(point.x, point.y, window.screen.width, window.screen.height, window.barEdge)
   }
 
@@ -213,6 +218,7 @@ PanelWindow {
   // An app from the app grid lands where the pointer is, once it is over the
   // dock or close to it on the inward side.
   function moveExternalDrag(screenX, screenY) {
+    window.externalDragging = true
     var at = window.origin()
     var point = Qt.point(screenX - at.x - body.x, screenY - at.y - body.y)
     var reach = window.slotSize
@@ -234,6 +240,7 @@ PanelWindow {
 
   function endExternalDrag() {
     window.insertIndex = -1
+    window.externalDragging = false
     if (window.autohide) hideTimer.restart()
   }
 
@@ -371,8 +378,8 @@ PanelWindow {
     right: window.surfaceEdge !== "left"
   }
 
-  implicitWidth: window.surfaceVertical ? window.gap + window.slotSize + window.popupRoom + window.submenuRoom : 0
-  implicitHeight: window.surfaceVertical ? 0 : window.gap + window.slotSize + window.popupRoom
+  implicitWidth: window.surfaceVertical ? window.gap + window.fullSlotSize + window.popupRoom + window.submenuRoom : 0
+  implicitHeight: window.surfaceVertical ? 0 : window.gap + window.fullSlotSize + window.popupRoom
 
   mask: Region {
     item: window.contentShown ? body : null
@@ -439,8 +446,9 @@ PanelWindow {
   // more often than as tall, and a slim shelf pinches them. A theme's [dock]
   // can draw it as a plate of its own.
   BorderSurface {
-    readonly property int inset: window.iconInset - Style.spacing.sm
+    readonly property int inset: Math.max(0, window.iconInset - Style.spacing.sm)
     readonly property int past: Style.spacing.xxs
+    readonly property bool flush: Border.value("dock", "flush") === "true"
 
     id: shelf
 
@@ -471,11 +479,19 @@ PanelWindow {
     // Fades the lines, the border and what's under them as one.
     layer.enabled: !!texture || usesOverlayBorder
     borderSpec: Border.surfaceSpec("dock", "border", "transparent", 0)
-    radius: texture ? 0 : Math.round(window.slotSize * 0.2)
-    x: window.vertical ? body.x + window.leftInset : body.x - past
-    y: window.vertical ? body.y - past : body.y + window.topInset + inset
-    width: window.vertical ? window.slotSize : body.width + past * 2
-    height: window.vertical ? body.height + past * 2 : window.slotSize - inset * 2
+    radius: texture || flush ? 0 : Math.round(window.slotSize * 0.2)
+    x: window.vertical
+      ? (flush ? (window.position === "left" ? body.x - 1 : body.x + inset) : body.x + window.leftInset)
+      : body.x - past
+    y: window.vertical
+      ? body.y - past
+      : (flush ? (window.position === "top" ? body.y - 1 : body.y + inset) : body.y + window.topInset + inset)
+    width: window.vertical
+      ? (flush ? body.width - inset + 1 : window.slotSize)
+      : body.width + past * 2
+    height: window.vertical
+      ? body.height + past * 2
+      : (flush ? body.height - inset + 1 : window.slotSize - inset * 2)
   }
 
   Item {
@@ -893,7 +909,7 @@ PanelWindow {
     Image {
       id: current
       anchors.fill: parent
-      sourceSize: Qt.size(window.iconSize * 2, window.iconSize * 2)
+      sourceSize: Qt.size(window.fullIconSize * 2, window.fullIconSize * 2)
       fillMode: Image.PreserveAspectFit
       asynchronous: true
       smooth: true

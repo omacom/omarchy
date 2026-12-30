@@ -5,7 +5,12 @@
 set -e
 
 echo "Installing Omarchy Dictation..."
-omarchy-pkg-add-curated omarchy-dictation
+packages=(omarchy-dictation)
+# The NPU is about twice as fast as the processor on Panther Lake. Older ones aren't tested.
+if omarchy-hw-intel-ptl; then
+  packages+=(omarchy-dictation-npu)
+fi
+omarchy-pkg-add-curated "${packages[@]}"
 omarchy-dictation-use dictate
 omarchy-restart-hyprctl
 omarchy-notification-send -g  "$(omarchy-i18n dictation.dictateReady)" "$(omarchy-i18n dictation.hint)"

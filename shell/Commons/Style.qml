@@ -291,7 +291,7 @@ QtObject {
   // omarchy-theme-set names the folder. Only a file in it is loaded.
   function themeFontUrl(folder, file) {
     if (!/^fonts-[0-9a-f]+$/.test(String(folder)) || !/^[^\/]+\.(ttf|otf|ttc)$/i.test(String(file))) return ""
-    return "file://" + Quickshell.env("HOME") + "/.local/state/omarchy/current/theme/" + folder + "/" + encodeURIComponent(file)
+    return "file://" + Quickshell.env("HOME") + "/.local/state/omarchy/theme-fonts/" + folder + "/" + encodeURIComponent(file)
   }
 
   // The concrete family `monospace` resolves to right now, e.g.

@@ -1,0 +1,93 @@
+#!/bin/bash
+
+# omarchy:summary=Download a theme listed on themes.omarchy.org, or its newest version
+# omarchy:args=<theme-name>
+# omarchy:hidden=true
+
+# The site checks each theme at one commit, so that commit is what's installed,
+# not whatever has been pushed since. Only the kinds of files a theme is made of
+# are downloaded, and omarchy-theme-set still decides which of them apply, as
+# with every theme from a repo.
+
+set -euo pipefail
+
+CATALOG_URL="${OMARCHY_THEME_CATALOG_URL:-https://cdn.themes.omarchy.org/v1}"
+name="${1:-}"
+theme="$HOME/.config/omarchy/themes/$name"
+marker=".git/omarchy-marketplace"
+
+# What a theme can be made of, as patterns for git. Anything new is left out until
+# it's added here. The last one keeps a folder from passing as a file, since
+# "evil.png/" would bring all that's in it.
+FILES=(
+  "*.toml" light.mode btop.theme chromium.theme keyboard.rgb
+  "*.jpg" "*.jpeg" "*.png" "*.gif" "*.bmp" "*.webp" "*.svg" "*.svg.tpl"
+  "*.mp4" "*.m4v" "*.mov" "*.webm" "*.mkv" "*.avi"
+  "*.mp3" "*.ogg" "*.wav"
+  "*.ttf" "*.ttc" "*.otf"
+  "*.frag"
+  "*.txt" README README.md LICENSE LICENSE.md
+  "!*/"
+)
+
+fail() {
+  echo "Error: $1"
+  exit 1
+}
+
+# Only a theme that came from here, and is unchanged since, is replaced.
+refuse_own_copy() {
+  [[ -e $theme || -L $theme ]] || return 0
+  if [[ -L $theme || ! -s $theme/$marker || $(<"$theme/$marker") != "$(git -C "$theme" rev-parse HEAD)" || -n $(git -C "$theme" status --porcelain --ignored) ]]; then
+    fail "You have your own copy of '$name'. Remove it first with: omarchy theme remove $name"
+  fi
+}
+
+(LC_ALL=C; [[ $name =~ ^[a-z0-9_][a-z0-9._+-]*$ ]]) || fail "'$name' is not a theme name."
+
+entry=$(curl -fsSL --max-time 20 "$CATALOG_URL/themes/$name.json") || fail "Could not get '$name' from themes.omarchy.org."
+repo=$(jq -r .repo <<<"$entry")
+commit=$(jq -r .commit <<<"$entry")
+[[ $commit =~ ^[0-9a-f]{40}$ ]] || fail "themes.omarchy.org lists no version of '$name'."
+omarchy-git-url-check "$repo"
+
+refuse_own_copy
+if [[ -e $theme && $(<"$theme/$marker") == "$commit" ]]; then exit 0; fi
+
+mkdir -p "${theme%/*}"
+new=$(mktemp -d "${theme%/*}/.$name.XXXXXX")
+trap 'rm -rf "$new"' EXIT
+
+git -C "$new" init -q
+
+# The list of files first, and then only the ones a theme is made of.
+git -C "$new" fetch -q --depth 1 --filter=blob:none -- "$repo" "$commit" || fail "Could not download '$name'."
+# Its Alacritty config can name a program to run, and is only for the colors of a
+# theme with no other source of them.
+if [[ -n $(git -C "$new" ls-tree --name-only "$commit" colors.toml theme.toml) ]]; then FILES+=("!alacritty.toml"); fi
+printf '%s\n' "${FILES[@]}" | git -C "$new" sparse-checkout set --no-cone --stdin
+files=$(git -C "$new" ls-tree -rz --name-only "$commit" |
+  git -C "$new" sparse-checkout check-rules -z |
+  xargs -0r git -C "$new" ls-tree --object-only "$commit" --)
+
+# Git counts files, and one wallpaper can be most of a theme, so its size comes
+# from GitHub. The theme browser reads both this line and git's progress, which
+# git leaves out for a repo of few files unless the limit is lowered.
+if [[ $repo == https://github.com/* ]] &&
+  size=$(curl -fsSL --max-time 5 "https://api.github.com/repos/${repo#https://github.com/}/git/trees/$commit?recursive=1" 2>/dev/null |
+    jq -e --arg files "$files" '($files | split("\n")) as $files | [.tree[] | select(.sha | IN($files[])).size] | add / 1048576 | ceil'); then
+  echo "Downloading $size MB" >&2
+fi
+LC_ALL=C git -C "$new" -c fetch.unpackLimit=1 fetch --progress --porcelain --depth 1 --stdin -- "$repo" <<<"$files" >/dev/null || fail "Could not download '$name'."
+git -C "$new" checkout -q --detach "$commit"
+# In .git, where no repo can put a file of its own.
+echo "$commit" >"$new/$marker"
+chmod 755 "$new"
+
+# Again, for what was changed during the download.
+refuse_own_copy
+if [[ -e $theme ]]; then
+  mv -T --exchange "$new" "$theme"
+else
+  mv -T "$new" "$theme"
+fi

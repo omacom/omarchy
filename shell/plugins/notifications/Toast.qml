@@ -12,6 +12,7 @@ import "Security.js" as Security
 import "Delivery.js" as Delivery
 import "Store.js" as Store
 import "Icons.js" as Icons
+import "../../Commons/BorderGeometry.js" as Geometry
 
 Item {
   id: card
@@ -271,22 +272,45 @@ Item {
     height: card.drawnHeight
     clip: true
 
-    // How far along the work is, along the bottom edge of the text.
-    Rectangle {
+    // How far along the work is, along the bottom edge of the text. Both parts
+    // are the card's shape inside its border, clipped to a strip, so the ends
+    // follow the card's corners.
+    Item {
       id: progressTrack
       visible: card.inProgress
       opacity: card.contentOpacity
       anchors { left: parent.left; right: parent.right; bottom: deedArea.top
                 leftMargin: plate.borderLeft; rightMargin: plate.borderRight }
       height: Style.space(3)
-      color: Qt.rgba(card.dimColor.r, card.dimColor.g, card.dimColor.b, 0.25)
+      clip: true
 
-      Rectangle {
+      CornerRectangle {
+        id: trackShape
+        y: plate.borderTop - progressTrack.y
+        width: progressTrack.width
+        height: body.height - plate.borderTop - plate.borderBottom
+        // effectiveRadius is already scaled by the rounding power, which
+        // CornerRectangle does again.
+        radius: Math.max(0, plate.effectiveRadius - plate.borderBottom * (1 - Geometry.chamferCorrection(plate.roundingPower)))
+                * 2 / plate.roundingPower
+        color: Qt.rgba(card.dimColor.r, card.dimColor.g, card.dimColor.b, 0.25)
+      }
+
+      Item {
         anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
         width: progressTrack.width * Math.max(0, Math.min(100, Number(card.row.progress) || 0)) / 100
-        color: Commons.Color.notifications.countdown
+        clip: true
         Behavior on width {
           NumberAnimation { duration: Style.duration(200); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+        }
+
+        CornerRectangle {
+          anchors.left: parent.left   // mirrors with the fill in RTL locales
+          y: trackShape.y
+          width: trackShape.width
+          height: trackShape.height
+          radius: trackShape.radius
+          color: Commons.Color.notifications.countdown
         }
       }
     }
