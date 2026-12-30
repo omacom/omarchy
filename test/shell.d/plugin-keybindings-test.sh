@@ -38,6 +38,7 @@ local bindings = {}
 
 hl = setmetatable({
   dsp = proxy("hl.dsp"),
+  plugin = { load = function() end },
   bind = function(keys, dispatcher, opts)
     opts = opts or {}
     local cmd = (type(dispatcher) == "table" and dispatcher.__exec) or ""
@@ -97,7 +98,9 @@ sd.agentcloud-todos	SUPER + CTRL + F7	Bad func	call	bad;fn
 TSV
 
 stderr_file="$TMPDIR/stderr.txt"
-stdout=$(run_lua_bindings 2>"$stderr_file")
+if ! stdout=$(run_lua_bindings 2>"$stderr_file"); then
+  fail "loading plugin keybindings failed" "$(cat "$stderr_file")"
+fi
 stderr=$(cat "$stderr_file")
 
 grep -Fq $'SUPER + ALT + F11\tTodos\tomarchy-shell -q shell toggle '\''sd.agentcloud-todos'\''' <<<"$stdout" \
@@ -135,7 +138,9 @@ pass "unsafe TSV entries are ignored"
 
 # Removing/disabling the plugin clears its bindings on reload.
 : >"$STATE_DIR/plugin-keybindings.tsv"
-stdout_after=$(run_lua_bindings 2>/dev/null)
+if ! stdout_after=$(run_lua_bindings 2>"$stderr_file"); then
+  fail "reloading plugin keybindings failed" "$(cat "$stderr_file")"
+fi
 ! grep -Fq "sd.agentcloud-todos" <<<"$stdout_after" \
   || fail "disabling/removing plugin removes its keybindings" "$stdout_after"
 pass "disabling/removing plugin removes its keybindings"
