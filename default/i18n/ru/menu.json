@@ -1456,9 +1456,6 @@
     "label": "Блокировка диска",
     "description": "Открывать диск только на этом компьютере с помощью чипа безопасности TPM"
   },
-  "setup.default.voice-brain": {
-    "label": "Мозг Omi"
-  },
   "setup.default.voice.install": {
     "label": "Установить"
   },

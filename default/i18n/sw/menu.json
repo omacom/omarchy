@@ -1456,9 +1456,6 @@
     "label": "Kufuli ya Diski",
     "description": "Fanya diski ifunguke kwenye kompyuta hii pekee, ukitumia chipu yake ya usalama ya TPM"
   },
-  "setup.default.voice-brain": {
-    "label": "Ubongo wa Omi"
-  },
   "setup.default.voice.install": {
     "label": "Sakinisha"
   },

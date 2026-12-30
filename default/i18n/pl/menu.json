@@ -1459,9 +1459,6 @@
     "label": "Blokada dysku",
     "description": "Spraw, by dysk otwierał się tylko na tym komputerze, przy użyciu jego układu zabezpieczającego TPM"
   },
-  "setup.default.voice-brain": {
-    "label": "Mózg Omi"
-  },
   "update.hardware.ram-tuning": {
     "label": "Strojenie RAM",
     "description": "Dostrój zram, odzyskiwanie i pamięć GPU do zainstalowanej pamięci RAM"

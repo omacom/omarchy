@@ -654,6 +654,7 @@
   "voice.installOffer": "%1 ovozini oʻrnatasizmi?",
   "voice.installOfferSpeech": "Omi %2 GB yuklab olingandan soʻng %1 tilida eshitib, gapira oladi.",
   "voice.installOfferText": "Omi %2 GB yuklab olingandan soʻng %1 tilini eshita oladi. Javoblar matn koʻrinishida chiqadi.",
+  "voice.installOfferVoice": "Omi %2 GB yuklab olingandan soʻng %1 tilida gapira oladi. Ungacha javoblar matn koʻrinishida chiqadi.",
   "voice.machineUnsupported": "Bu qurilma Omini ishga tushira olmaydi",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Xoʻp, yangidan boshlaymiz.",

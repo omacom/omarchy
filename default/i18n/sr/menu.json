@@ -1456,9 +1456,6 @@
     "label": "Закључавање диска",
     "description": "Диск се откључава само на овом рачунару помоћу TPM безбедносног чипа"
   },
-  "setup.default.voice-brain": {
-    "label": "Omi мозак"
-  },
   "setup.default.voice.install": {
     "label": "Инсталирај"
   },

@@ -654,6 +654,7 @@
   "voice.installOffer": "Να εγκατασταθεί η φωνή %1;",
   "voice.installOfferSpeech": "Το Omi μπορεί να ακούει και να μιλάει στα %1 μετά από λήψη %2 GB.",
   "voice.installOfferText": "Το Omi μπορεί να ακούει στα %1 μετά από λήψη %2 GB. Οι απαντήσεις εμφανίζονται ως κείμενο.",
+  "voice.installOfferVoice": "Το Omi μπορεί να μιλάει στα %1 μετά από λήψη %2 GB. Μέχρι τότε, οι απαντήσεις εμφανίζονται ως κείμενο.",
   "voice.machineUnsupported": "Αυτό το μηχάνημα δεν μπορεί να τρέξει το Omi",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Εντάξει, ξεκινάμε από την αρχή.",

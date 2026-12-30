@@ -1456,9 +1456,6 @@
     "label": "Zámek disku",
     "description": "Disk se odemkne jen v tomto počítači pomocí bezpečnostního čipu TPM"
   },
-  "setup.default.voice-brain": {
-    "label": "Mozek Omi"
-  },
   "setup.default.voice.install": {
     "label": "Instalovat"
   },

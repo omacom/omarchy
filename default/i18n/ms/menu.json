@@ -1456,9 +1456,6 @@
     "label": "Kunci Cakera",
     "description": "Jadikan cakera hanya boleh dibuka pada komputer ini melalui cip keselamatan TPM"
   },
-  "setup.default.voice-brain": {
-    "label": "Otak Omi"
-  },
   "setup.default.voice.install": {
     "label": "Pasang"
   },

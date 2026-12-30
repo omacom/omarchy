@@ -663,6 +663,7 @@
   "voice.installOffer": "Įdiegti %1 balsą?",
   "voice.installOfferSpeech": "Omi galės girdėti ir kalbėti %1 atsisiuntus %2 GB.",
   "voice.installOfferText": "Omi galės girdėti %1 atsisiuntus %2 GB. Atsakymai rodomi tekstu.",
+  "voice.installOfferVoice": "Omi galės kalbėti %1 atsisiuntus %2 GB. Iki tol atsakymai rodomi tekstu.",
   "voice.machineUnsupported": "Šis kompiuteris negali paleisti Omi",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Gerai, pradedame iš naujo.",

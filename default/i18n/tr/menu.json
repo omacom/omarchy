@@ -1456,9 +1456,6 @@
     "label": "Disk Kilidi",
     "description": "Diski yalnızca bu bilgisayarda, TPM güvenlik çipiyle açılacak şekilde ayarla"
   },
-  "setup.default.voice-brain": {
-    "label": "Omi Beyni"
-  },
   "setup.default.voice.install": {
     "label": "Kur"
   },

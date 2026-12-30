@@ -1459,9 +1459,6 @@
     "label": "Festplattensperre",
     "description": "Festplatte nur auf diesem Computer über dessen TPM-Sicherheitschip entsperren"
   },
-  "setup.default.voice-brain": {
-    "label": "Omi-Gehirn"
-  },
   "update.hardware.ram-tuning": {
     "label": "RAM-Tuning",
     "description": "zram, Reclaim und GPU-Speicher für verbauten RAM neu abstimmen"

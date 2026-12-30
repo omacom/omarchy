@@ -1456,9 +1456,6 @@
     "label": "Zámok disku",
     "description": "Umožní otvoriť disk len v tomto počítači pomocou bezpečnostného čipu TPM"
   },
-  "setup.default.voice-brain": {
-    "label": "Mozog Omi"
-  },
   "setup.default.voice.install": {
     "label": "Inštalovať"
   },

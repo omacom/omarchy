@@ -645,6 +645,7 @@
   "voice.installOffer": "安装 %1 语音？",
   "voice.installOfferSpeech": "下载 %2 GB 后，Omi 就能听懂并说 %1。",
   "voice.installOfferText": "下载 %2 GB 后，Omi 就能听懂 %1。回复将以文字显示。",
+  "voice.installOfferVoice": "下载 %2 GB 后，Omi 就能说 %1。在此之前，回复将以文字显示。",
   "voice.machineUnsupported": "这台设备无法运行 Omi",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "好的，我们重新开始。",

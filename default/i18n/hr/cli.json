@@ -663,6 +663,7 @@
   "voice.installOffer": "Instalirati glas %1?",
   "voice.installOfferSpeech": "Omi može čuti i govoriti %1 nakon preuzimanja od %2 GB.",
   "voice.installOfferText": "Omi može čuti %1 nakon preuzimanja od %2 GB. Odgovori se prikazuju kao tekst.",
+  "voice.installOfferVoice": "Omi može govoriti %1 nakon preuzimanja od %2 GB. Do tada se odgovori prikazuju kao tekst.",
   "voice.machineUnsupported": "Ovo računalo ne može pokrenuti Omi",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "U redu, počinjemo ispočetka.",

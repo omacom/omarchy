@@ -1456,9 +1456,6 @@
     "label": "Дисково заключване",
     "description": "Дискът се отключва само на този компютър чрез неговия TPM чип за сигурност"
   },
-  "setup.default.voice-brain": {
-    "label": "Omi мозък"
-  },
   "setup.default.voice.install": {
     "label": "Инсталирай"
   },

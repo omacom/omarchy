@@ -1456,9 +1456,6 @@
     "label": "Diskalæsing",
     "description": "Láttu diskinn aðeins opnast í þessari tölvu með TPM-öryggisflögu hennar"
   },
-  "setup.default.voice-brain": {
-    "label": "Omi-heili"
-  },
   "setup.default.voice.install": {
     "label": "Setja upp"
   },

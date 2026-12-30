@@ -663,6 +663,7 @@
   "voice.installOffer": "Installare la voce %1?",
   "voice.installOfferSpeech": "Omi può ascoltare e parlare in %1 dopo il download di %2 GB.",
   "voice.installOfferText": "Omi può ascoltare in %1 dopo il download di %2 GB. Le risposte appariranno come testo.",
+  "voice.installOfferVoice": "Omi può parlare in %1 dopo il download di %2 GB. Nel frattempo, le risposte appariranno come testo.",
   "voice.machineUnsupported": "Questo computer non può eseguire Omi",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Ok, ricominciamo da capo.",

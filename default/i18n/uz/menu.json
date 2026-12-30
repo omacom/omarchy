@@ -1456,9 +1456,6 @@
     "label": "Disk qulfi",
     "description": "Disk faqat shu kompyuterda, TPM xavfsizlik chipi orqali ochilsin"
   },
-  "setup.default.voice-brain": {
-    "label": "Omi miyasi"
-  },
   "setup.default.voice.install": {
     "label": "Oʻrnatish"
   },

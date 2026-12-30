@@ -1459,9 +1459,6 @@
     "label": "磁盘锁",
     "description": "使用 TPM 安全芯片，使磁盘仅能在此电脑上解锁"
   },
-  "setup.default.voice-brain": {
-    "label": "Omi 大脑"
-  },
   "update.hardware.ram-tuning": {
     "label": "RAM 调优",
     "description": "根据已安装 RAM 重新调优 zram、内存回收和 GPU 内存"

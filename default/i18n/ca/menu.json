@@ -1456,9 +1456,6 @@
     "label": "Bloqueig del disc",
     "description": "Fes que el disc només s'obri en aquest ordinador, utilitzant el xip de seguretat TPM"
   },
-  "setup.default.voice-brain": {
-    "label": "Cervell d'Omi"
-  },
   "setup.default.voice.install": {
     "label": "Instal·la"
   },
