@@ -6,18 +6,7 @@ words="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy-dictation/words"
 
 if [[ ! -e $words ]]; then
   mkdir -p "${words%/*}"
-  cat > "$words" <<'EOF'
-# Names and words Omarchy Dictation gets wrong, one to a line, spelled the way
-# you want them:
-#
-#   Siobhan
-#   Kubernetes
-#
-# When you say something that sounds like one of them, it's written as it is here.
-# List only what you use, as a common word that sounds alike can turn into it too.
-# Lines starting with # are ignored. Changes count from your next dictation.
-
-EOF
+  echo "# Names and words dictation gets wrong, one per line, like: Siobhan" > "$words"
 fi
 
 omarchy-launch-editor "$words"
