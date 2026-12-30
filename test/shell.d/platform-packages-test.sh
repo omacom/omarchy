@@ -26,10 +26,20 @@ for platform in aarch64-apple aarch64 x86; do
   printf '%s\n' "$defaults" >"$work/$platform.packages"
 
   grep -Fxq superwhisper-bin "$work/$platform.packages" || fail "$platform: Superwhisper is a default package"
+  grep -Fxq omarchy-dictation "$work/$platform.packages" || fail "$platform: Omarchy Dictation is a default package"
   [[ -z $(sort "$work/$platform.packages" | uniq -d) ]] || fail "$platform: each package is listed once"
-  # aarch64 platforms leave out the base packages only x86_64 builds.
+  # aarch64 platforms leave out the base packages only x86_64 builds, and
+  # Apple Silicon also leaves out omarchy-boot-secure (Macs boot via m1n1).
   expected_base=$base
-  [[ $platform == "x86" ]] || expected_base=$(grep -vxF -f <(names "$ROOT/install/omarchy-x86_64-only.packages") <<<"$base")
+  if [[ $platform != "x86" ]]; then
+    skips=$(names "$ROOT/install/omarchy-x86_64-only.packages")
+    if [[ $platform == "aarch64-apple" ]]; then
+      skips=$(printf '%s\nomarchy-boot-secure\n' "$skips" | sed '/^$/d')
+    fi
+    if [[ -n $skips ]]; then
+      expected_base=$(grep -vxF -f <(printf '%s\n' "$skips") <<<"$base")
+    fi
+  fi
   [[ $(head -n "$(wc -l <<<"$expected_base")" "$work/$platform.packages") == "$expected_base" ]] ||
     fail "$platform: the base list comes first, unchanged"
 
@@ -85,9 +95,11 @@ for family in aarch64-qualcomm aarch64-n1x aarch64-gb10; do
   while IFS= read -r package; do
     grep -Fxq "$package" <<<"$defaults" || fail "$family keeps the aarch64 addition $package"
   done < <(names_of aarch64)
+  # Use the tree with a synthetic Apple list: two families can request the
+  # same package independently, as Apple Silicon and Snapdragon do for wf-recorder.
   for other in aarch64 aarch64-apple x86; do
     while IFS= read -r package; do
-      ! grep -Fxq "$package" <<<"$(OMARCHY_PATH="$ROOT" omarchy-pkg-defaults "$other")" ||
+      ! grep -Fxq "$package" <<<"$(OMARCHY_PATH="$tree" omarchy-pkg-defaults "$other")" ||
         fail "$other leaves out $family's $package"
     done < <(names_of "$family")
   done
@@ -103,7 +115,8 @@ for legacy in apple-silicon:aarch64-apple generic-aarch64:aarch64 generic:x86 qu
 done
 pass "the old platform names compose the same sets"
 
-# Base packages that only x86_64 builds stay out of every aarch64 set.
+# Base packages that only x86_64 builds stay out of every aarch64 set;
+# omarchy-boot-secure ships on x86 and non-Apple aarch64, never Apple Silicon.
 for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-gb10; do
   defaults=$(OMARCHY_PATH="$ROOT" omarchy-pkg-defaults "$platform")
   while read -r name; do
@@ -114,8 +127,23 @@ for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-g
       ! grep -Fxq "$name" <<<"$defaults" || fail "$platform leaves out the x86_64-only $name"
     fi
   done <"$ROOT/install/omarchy-x86_64-only.packages"
+  if [[ $platform == "aarch64-apple" ]]; then
+    ! grep -Fxq omarchy-boot-secure <<<"$defaults" || fail "Apple Silicon leaves out omarchy-boot-secure"
+  else
+    grep -Fxq omarchy-boot-secure <<<"$defaults" || fail "$platform includes omarchy-boot-secure"
+  fi
 done
-pass "base packages only x86_64 builds stay out of every aarch64 set"
+# Exercise x86_64-only exclusion even when the real exclusion list is empty.
+printf '# synthetic test\nzram-generator\nsuperwhisper-bin\n' >"$tree/install/omarchy-x86_64-only.packages"
+for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-gb10; do
+  defaults=$(OMARCHY_PATH="$tree" omarchy-pkg-defaults "$platform")
+  if [[ $platform == "x86" ]]; then
+    grep -Fxq superwhisper-bin <<<"$defaults" || fail "x86 keeps synthetic x86_64-only package"
+  else
+    ! grep -Fxq superwhisper-bin <<<"$defaults" || fail "$platform leaves out synthetic x86_64-only package"
+  fi
+done
+pass "base packages only x86_64 builds stay out of every aarch64 set, and omarchy-boot-secure stays off Apple Silicon"
 
 ! omarchy-pkg-defaults riscv 2>/dev/null || fail "an unknown platform is refused"
 failing_bin="$work/failing-bin"

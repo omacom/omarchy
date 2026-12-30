@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Kimi</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M4 3h24v5h-24zM3 4h1v24h-1zM28 4h1v24h-1zM2 5h1v22h-1zM29 5h1v22h-1zM4 8h18v1h-18zM24 8h4v21h-4zM4 9h17v2h-17zM4 11h4v18h-4zM10 11h6v1h-6zM20 11h4v18h-4zM10 12h5v1h-5zM19 12h1v9h-1zM10 13h4v1h-4zM18 13h1v7h-1zM10 14h3v1h-3zM17 14h1v6h-1zM10 15h2v1h-2zM16 15h1v4h-1zM10 16h1v1h-1zM15 16h1v2h-1zM12 19h1v10h-1zM11 20h1v9h-1zM13 20h1v9h-1zM10 21h1v8h-1zM14 21h2v8h-2zM16 22h1v7h-1zM17 23h2v6h-2zM8 24h2v5h-2zM19 24h1v5h-1z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#00ffff" stroke="#00ffff" stroke-width=".06" d="M22 8h2v3h-2zM21 9h1v2h-1zM8 11h2v13h-2zM16 11h4v1h-4zM15 12h4v1h-4zM14 13h4v1h-4zM13 14h4v1h-4zM12 15h4v1h-4zM11 16h4v3h-4zM10 17h1v4h-1zM15 18h1v3h-1zM11 19h1v1h-1zM13 19h2v1h-2zM16 19h1v3h-1zM14 20h1v1h-1zM17 20h2v3h-2zM19 21h1v3h-1z"/>
+</svg>

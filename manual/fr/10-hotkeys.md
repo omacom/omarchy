@@ -1,95 +1,97 @@
 # Raccourcis clavier
 
-Voici la référence de tous les raccourcis clavier configurés par Omarchy. Pas besoin de l'apprendre par cœur : `Super + K` affiche tous les principaux raccourcis clavier à l'écran (`Super + Alt + K` pour ceux de Tmux et `Super + Ctrl + K` pour ceux de Herdr). Si vous débutez, lisez d'abord [fenêtres et espaces de travail](08-navigation.md).
+Voici la référence de tous les raccourcis clavier configurés par Omarchy. Pas besoin de les apprendre par cœur : `Super + K` affiche tous les principaux raccourcis à l'écran (`Super + Alt + K` pour ceux de Tmux et `Super + Ctrl + K` pour ceux de Herdr). Si tu débutes, lis d'abord [fenêtres et espaces de travail](08-navigation.md).
 
-Super est la touche Windows sur un clavier PC et Command sur un clavier Mac.
+Super, c'est la touche Windows sur un clavier PC et Command sur un clavier Mac.
 
-## Comment les raccourcis clavier sont organisés
+## Comment les raccourcis sont organisés
 
-Chaque raccourci clavier se trouve sur un plan, défini par ses modificateurs, et chaque plan a une seule tâche. C'est ce qui évite que les raccourcis clavier se mélangent, et cela signifie que vous pouvez généralement deviner où se trouve quelque chose.
+Chaque raccourci se trouve sur un plan, défini par ses modificateurs, et chaque plan a une seule fonction. C'est ce qui évite que les raccourcis se mélangent, et ça veut dire que tu peux en général deviner où se trouve quelque chose.
 
 | Plan | Ce qui s'y trouve | Exemples |
 | --- | --- | --- |
 | `Super + key` | Le système : fenêtres, espaces de travail, dispositions et menus principaux | `Super + Space` menu Omarchy, `Super + W` fermer la fenêtre, `Super + F` plein écran |
-| `Super + Shift + key` | Applications | `Super + Shift + B` navigateur, `Super + Shift + E` e-mail, `Super + Shift + N` éditeur |
-| `Super + Ctrl + key` | Panneaux et menus système | `Super + Ctrl + A` audio, `Super + Ctrl + N` réseau, `Super + Ctrl + C` menu de capture |
-| `Super + Ctrl + Alt + key` | Actions rapides et avis | `Super + Ctrl + Alt + T` afficher l'heure, `Super + Ctrl + Alt + B` batterie, `Super + Ctrl + Alt + C` capture d'écran |
+| `Super + Shift + key` | Les applications | `Super + Shift + B` navigateur, `Super + Shift + E` e-mail, `Super + Shift + N` éditeur |
+| `Super + Ctrl + key` | Les panneaux et les menus système | `Super + Ctrl + A` audio, `Super + Ctrl + N` réseau, `Super + Ctrl + C` menu de capture |
+| `Super + Ctrl + Alt + key` | Les actions rapides et les avis | `Super + Ctrl + Alt + T` afficher l'heure, `Super + Ctrl + Alt + B` batterie, `Super + Ctrl + Alt + C` capture d'écran |
 
-Ajouter `Alt` à un raccourci clavier vous donne une variante de la même chose, jamais quelque chose sans rapport :
+Ajouter `Alt` à un raccourci te donne une variante de la même chose, jamais quelque chose sans rapport :
 
 - `Super + Shift + B` ouvre le navigateur ; `Super + Shift + Alt + B` ouvre une fenêtre privée
 - `Super + Shift + E` ouvre l'e-mail ; `Super + Shift + Alt + E` en commence un nouveau
 - `Super + F` passe en plein écran ; `Super + Alt + F` passe en pleine largeur
-- `Super + Ctrl + C` ouvre le menu de capture ; `Super + Ctrl + Alt + C` ignore le menu et prend une capture d'écran
+- `Super + Ctrl + C` ouvre le menu de capture ; `Super + Ctrl + Alt + C` saute le menu et prend une capture d'écran
 
-Quand vous ajoutez un raccourci clavier :
+Quand tu ajoutes un raccourci :
 
-1. Choisissez le plan selon ce qu'il fait, puis choisissez la touche.
-2. Ne déplacez pas un raccourci clavier existant pour faire de la place. Trouvez une touche libre sur le bon plan.
-3. N'utilisez `Alt` que pour une variante du raccourci clavier sans lui.
+1. Choisis le plan selon ce qu'il fait, puis choisis la touche.
+2. Ne déplace pas un raccourci existant pour faire de la place. Trouve une touche libre sur le bon plan.
+3. N'utilise `Alt` que pour une variante du raccourci sans `Alt`.
 
-Quelques raccourcis clavier enfreignent ces règles parce que c'est pratique. `Shift` avec une flèche ou `Tab` déplace ou inverse au lieu d'ouvrir une application, et `Print`, les touches multimédias, `Alt + Tab` et `Ctrl + Alt + Del` fonctionnent comme partout ailleurs. Ce sont des exceptions, pas des modèles à copier.
+Quelques raccourcis enfreignent ces règles parce que c'est pratique. `Shift` avec une flèche ou `Tab` déplace ou inverse au lieu d'ouvrir une application, et `Print`, les touches multimédias, `Alt + Tab` et `Ctrl + Alt + Del` fonctionnent comme partout ailleurs. Ce sont des exceptions, pas des modèles à copier.
 
-Si un raccourci par défaut ne vous convient pas (par exemple si vous voulez `Super + Shift + S` pour les captures d'écran comme sur Windows), réassignez-le sous _Setup > Keyboard > Keybindings_ dans le menu Omarchy.
+Si un réglage par défaut ne te convient pas (par exemple si tu veux `Super + Shift + S` pour les captures d'écran comme sous Windows), réassigne-le sous _Setup > Keyboard > Keybindings_ dans le menu Omarchy.
 
 ## Navigation
 
-Voir [fenêtres et espaces de travail](08-navigation.md) pour un parcours de ceux-ci.
+Voir [fenêtres et espaces de travail](08-navigation.md) pour le détail de ces raccourcis.
 
 ### Menus et aide
 
-| Raccourci clavier | Fonction |
+| Raccourci | Fonction |
 | --- | --- |
 | `Super + Space` | Menu Omarchy (applications et tout le reste) |
 | `Super + Alt + Space` | Grille des applications |
+| `Super + D` | Commencer ou arrêter de parler avec Omi (dis « stop » pour terminer) |
 | `Super + Escape` | Menu système (mise en veille, redémarrage, etc.) |
 | `Super + Ctrl + L` | Verrouiller l'ordinateur |
-| `Super + K` | Afficher tous les raccourcis clavier |
-| `Super + Alt + K` | Afficher les raccourcis clavier de Tmux |
-| `Super + Ctrl + K` | Afficher les raccourcis clavier de Herdr |
+| `Super + K` | Afficher tous les raccourcis |
+| `Super + Alt + K` | Afficher les raccourcis tmux |
+| `Super + Ctrl + K` | Afficher les raccourcis herdr |
 | `Super + I` | Changer de langue de saisie (avec plus d'une disposition ou méthode de saisie) |
 | `Super + Shift + I` | Revenir à la langue de saisie précédente |
 
 ### Fenêtres et focus
 
-| Raccourci clavier | Fonction |
+| Raccourci | Fonction |
 | --- | --- |
 | `Super + W` or `Super + Q` | Fermer la fenêtre |
 | `Ctrl + Alt + Del` | Fermer toutes les fenêtres |
 | `Super + M` | Réduire la fenêtre dans le dock |
-| `Super + T` | Basculer la fenêtre entre mosaïque/flottant |
+| `Super + T` | Basculer la fenêtre entre mosaïque et flottant |
 | `Super + J` | Basculer la position de la fenêtre (horizontale/verticale) |
-| `Super + O` | Basculer la fenêtre détachée en sticky'n'floating |
+| `Super + O` | Basculer la fenêtre surgissante en mode épinglé et flottant |
 | `Super + F` | Passer en plein écran |
 | `Super + Alt + F` | Passer en pleine largeur |
 | `Super + Ctrl + F` | Passer en plein écran à l'intérieur de la fenêtre |
-| `Super + Arrow` | Déplacer le focus vers la fenêtre dans la direction de la flèche, en passant au moniteur de ce côté au bord de l'écran |
-| `Super + Shift + Arrow` | Échanger la fenêtre avec une autre dans la direction de la flèche, y compris une sur le moniteur de ce côté |
+| `Super + Arrow` | Déplacer le focus vers la fenêtre dans la direction de la flèche, en passant sur le moniteur de ce côté au bord de l'écran |
+| `Super + Shift + Arrow` | Échanger la fenêtre avec une autre dans la direction de la flèche, y compris une fenêtre sur le moniteur de ce côté |
 | `Super + Left Mouse` | Faire glisser la fenêtre |
 | `Super + Right Mouse` | Redimensionner la fenêtre |
-| `Alt + Tab` | Parcourir vers l'avant les fenêtres de l'espace de travail actif |
-| `Alt + Shift + Tab` | Parcourir vers l'arrière les fenêtres de l'espace de travail actif |
+| `Alt + Tab` | Faire défiler vers l'avant les fenêtres de l'espace de travail actif |
+| `Alt + Shift + Tab` | Faire défiler vers l'arrière les fenêtres de l'espace de travail actif |
 
 ### Dispositions
 
-| Raccourci clavier | Fonction |
+| Raccourci | Fonction |
 | --- | --- |
-| `Super + L` | Parcourir les dispositions dwindle, floating et scrolling |
-| `Super + Alt + L` | Parcourir les dispositions en sens inverse |
+| `Super + L` | Faire défiler les dispositions dwindle, floating et scrolling |
+| `Super + Alt + L` | Faire défiler les dispositions en sens inverse |
 
 ### Espaces de travail
 
-| Raccourci clavier | Fonction |
+| Raccourci | Fonction |
 | --- | --- |
-| `Super + 1…9/0` | Aller à l'espace de travail précis (0 correspond à 10) sur le moniteur actif |
-| `Super + Tab` | Aller à l'espace de travail suivant sur le moniteur actif |
-| `Super + Shift + Tab` | Aller à l'espace de travail précédent sur le moniteur actif |
-| `Super + Ctrl + Tab` | Aller à l'espace de travail antérieur sur le moniteur actif |
-| `Super + Shift + 1…9/0` | Déplacer la fenêtre vers l'espace de travail sur le moniteur actif |
-| `Super + Shift + Alt + 1…9/0` | Déplacer la fenêtre vers l'espace de travail sur le moniteur actif sans la suivre |
-| `Super + Scroll Wheel` | Faire défiler les espaces de travail sur le moniteur actif |
+| `Super + 1…9/0` | Aller à un espace de travail précis (0 correspond à 10) sur le moniteur qui a le focus |
+| `Super + Tab` | Aller à l'espace de travail suivant sur le moniteur qui a le focus |
+| `Super + Shift + Tab` | Aller à l'espace de travail précédent sur le moniteur qui a le focus |
+| `Super + Ctrl + Tab` | Revenir à l'espace de travail d'avant sur le moniteur qui a le focus |
+| `Super + Shift + 1…9/0` | Déplacer la fenêtre vers l'espace de travail sur le moniteur qui a le focus |
+| `Super + Shift + Alt + 1…9/0` | Déplacer la fenêtre vers l'espace de travail sur le moniteur qui a le focus sans la suivre |
+| `Super + Scroll Wheel` | Faire défiler les espaces de travail sur le moniteur qui a le focus |
 | `Super + S` | Activer/désactiver le scratchpad complet |
 | `Super + Alt + S` | Déplacer la fenêtre vers le scratchpad complet |
+| `Super + U` | Afficher ou masquer l'espace de travail des agents, où les agents travaillent sans te gêner |
 | `Super + the key above Tab` (accent grave sur les dispositions US) | Activer/désactiver la console Quake |
 | `Super + Shift + the key above Tab` (accent grave sur les dispositions US) | Déplacer la fenêtre vers la console Quake |
 
@@ -97,48 +99,48 @@ Sur un pavé tactile, les balayages à trois et quatre doigts changent d'espace 
 
 ### Moniteurs et zoom
 
-| Raccourci clavier | Fonction |
+| Raccourci | Fonction |
 | --- | --- |
 | `Super + Shift + Ctrl + Arrows` | Déplacer la fenêtre vers le moniteur dans cette direction |
 | `Super + Shift + Alt + Arrows` | Déplacer l'espace de travail vers le moniteur dans cette direction |
-| `Ctrl + Alt + Tab`| Faire défiler le focus vers l'avant parmi les moniteurs |
-| `Ctrl + Alt + Shift + Tab`| Faire défiler le focus vers l'arrière parmi les moniteurs |
+| `Ctrl + Alt + Tab`| Faire défiler le focus vers l'avant entre les moniteurs |
+| `Ctrl + Alt + Shift + Tab`| Faire défiler le focus vers l'arrière entre les moniteurs |
 | `Super + /` | Passer à l'option suivante de mise à l'échelle du moniteur |
 | `Super + Alt + /` | Passer à l'option précédente de mise à l'échelle du moniteur |
-| `Super + Ctrl + Z` | Zoomer sur l'écran (répétez pour zoomer davantage) |
-| `Super + Ctrl + Alt + Z` | Dézoomer complètement de l'écran |
+| `Super + Ctrl + Z` | Zoomer sur l'écran (répéter pour zoomer davantage) |
+| `Super + Ctrl + Alt + Z` | Dézoomer complètement |
 
 ### Redimensionnement des fenêtres
 
-| Raccourci clavier | Fonction |
+| Raccourci | Fonction |
 | --- | --- |
 | `Super + Minus` | Étendre la fenêtre vers la gauche |
 | `Super + Equal` | Rétrécir la fenêtre vers la gauche |
 | `Super + Shift + Minus` | Rétrécir la fenêtre vers le haut |
 | `Super + Shift + Equal` | Étendre la fenêtre vers le bas |
-| `Super + Alt + Minus/Equal` | Même redimensionnement par pas plus petits |
-| `Super + Ctrl + Minus/Equal` | Même redimensionnement par pas plus grands |
+| `Super + Alt + Minus/Equal` | Même redimensionnement par plus petits pas |
+| `Super + Ctrl + Minus/Equal` | Même redimensionnement par plus grands pas |
 | `Super + Alt + Home` | Enregistrer la largeur de la fenêtre |
 | `Super + Home` | Restaurer la largeur de fenêtre enregistrée |
 
-Le redimensionnement utilise les deux touches à droite du 0, quels que soient les caractères imprimés dessus par votre clavier : `-` et `=` sur les claviers US, `+` et `´` sur les claviers danois et suédois, `+` et `\` sur les claviers norvégiens, `ß` et `´` sur les claviers allemands, `'` et `¡` sur les claviers espagnols, et `-` et `^` sur les claviers japonais (JIS). `Super + K` les affiche telles que votre clavier les imprime. Sur JIS, `Super + ^` correspond à `Super + Equal`, tandis que `Super + Shift + -` (qui tape `=`) correspond à `Super + Shift + Minus`. La mise à l'échelle du moniteur et le gestionnaire de mots de passe utilisent `/` ; sur les dispositions qui ne tapent `/` qu'avec Shift, comme la plupart des dispositions européennes, ils utilisent à la place la touche à gauche de Shift droit (`-` sur les claviers danois et allemand).
+Le redimensionnement utilise les deux touches à droite du 0, quel que soit ce que ton clavier y imprime : `-` et `=` sur les claviers US, `+` et `´` sur les claviers danois et suédois, `+` et `\` sur les norvégiens, `ß` et `´` sur les allemands, `'` et `¡` sur les espagnols, et `-` et `^` sur les japonais (JIS). `Super + K` les liste telles que ton clavier les imprime. En JIS, `Super + ^` correspond à `Super + Equal`, tandis que `Super + Shift + -` (qui tape `=`) correspond à `Super + Shift + Minus`. La mise à l'échelle du moniteur et le gestionnaire de mots de passe utilisent `/` ; sur les dispositions qui ne tapent `/` qu'avec Shift, comme la plupart des dispositions européennes, ils utilisent à la place la touche à gauche de Shift droit (`-` sur les claviers danois et allemands).
 
 ### Groupes de fenêtres
 
-| Raccourci clavier | Fonction |
+| Raccourci | Fonction |
 | --- | --- |
-| `Super + G` | Activer/désactiver le regroupement de fenêtres |
-| `Super + Alt + G` | Sortir la fenêtre du regroupement |
-| `Super + Alt + Tab` | Parcourir les fenêtres du regroupement |
-| `Super + Alt + Shift + Tab` | Parcourir vers l'arrière les fenêtres du regroupement |
-| `Super + Alt + Scroll Wheel` | Parcourir les fenêtres du regroupement |
-| `Super + Alt + 1/2/3/4/5` | Aller à une fenêtre précise du regroupement |
-| `Super + Alt + Arrow` | Déplacer la fenêtre dans le regroupement dans la direction de la flèche, y compris une sur le moniteur de ce côté |
+| `Super + G` | Activer/désactiver le groupement de fenêtres |
+| `Super + Alt + G` | Sortir la fenêtre du groupe |
+| `Super + Alt + Tab` | Faire défiler les fenêtres du groupe |
+| `Super + Alt + Shift + Tab` | Faire défiler vers l'arrière les fenêtres du groupe |
+| `Super + Alt + Scroll Wheel` | Faire défiler les fenêtres du groupe |
+| `Super + Alt + 1/2/3/4/5` | Aller à une fenêtre précise du groupe |
+| `Super + Alt + Arrow` | Déplacer la fenêtre dans le groupe dans la direction de la flèche, y compris une fenêtre sur le moniteur de ce côté |
 | `Super + Ctrl + Left/Right` | Naviguer entre les fenêtres à l'intérieur d'un groupe en mosaïque |
 
 ## Contrôles système
 
-| Raccourci clavier                  | Fonction              |
+| Raccourci                  | Fonction              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + A`           | Panneau audio    |
 | `Super + Ctrl + B`           | Panneau Bluetooth    |
@@ -148,38 +150,38 @@ Le redimensionnement utilise les deux touches à droite du 0, quels que soient l
 | `Super + Ctrl + X`           | Panneau des agents    |
 | `Super + Ctrl + Alt + D`           | Panneau du calendrier    |
 | `Super + Ctrl + Alt + E`           | Panneau de l'horloge mondiale    |
-| `Super + Ctrl + 1-9`           | Activer/désactiver le panneau de la barre par position    |
+| `Super + Ctrl + 1-9`           | Activer/désactiver le panneau de la barre selon sa position    |
 | `Super + Ctrl + S` | Menu de partage (via LocalSend) |
 | `Super + Ctrl + C` | Menu de capture (capture d'écran, enregistrement, pipette à couleurs) |
 | `Super + Ctrl + O` | Menu des bascules |
 | `Super + Ctrl + H` | Menu du matériel |
 | `Super + Ctrl + E` | Sélecteur d'emoji |
-| `Super + Ctrl + .` | Transcoder un média |
-| `Super + Shift + Ctrl + A` | Lancer votre agent par défaut |
+| `Super + Ctrl + .` | Transcoder les médias |
+| `Super + Shift + Ctrl + A` | Lancer ton agent par défaut |
 | `Power` key | Menu système |
 | `Super + Shift + Copilot` key | Menu Omarchy |
 
 ## Réglages
 
-| Raccourci clavier                  | Fonction              |
+| Raccourci                  | Fonction              |
 | ----------------------- | --------------------- |
 | `Shift + Brightness Up` | Luminosité maximale de l'écran |
 | `Shift + Brightness Down` | Luminosité minimale de l'écran |
-| `Alt + Brightness Up/Down` | Réglages précis de la luminosité par pas de 1% |
-| `Alt + Volume Up/Down` | Réglages précis du volume par pas de 1% |
+| `Alt + Brightness Up/Down` | Réglages précis de la luminosité par pas de 1 % |
+| `Alt + Volume Up/Down` | Réglages précis du volume par pas de 1 % |
 | `Keyboard Brightness Up/Down` | Rétroéclairage du clavier plus fort/plus faible |
-| `Keyboard Backlight` | Parcourir les niveaux de rétroéclairage du clavier |
-| `Ctrl + Brightness Up/Down` | Rétroéclairage du clavier plus fort/plus faible, sur les claviers sans leurs propres touches |
+| `Keyboard Backlight` | Faire défiler les niveaux de rétroéclairage du clavier |
+| `Ctrl + Brightness Up/Down` | Rétroéclairage du clavier plus fort/plus faible, sur les claviers sans touches dédiées |
 | `Mic Mute` | Couper le microphone |
 | `Shift + Mute` | Changer de sortie audio |
 | `Touchpad Toggle` | Activer ou désactiver le pavé tactile |
-| `Display` key | Parcourir les dispositions d'espace de travail |
+| `Display` key | Faire défiler les dispositions d'espace de travail |
 | `Alt + Play` | Piste suivante |
 | `Alt + Shift + Play` | Piste précédente |
 
-## Lancement des applications
+## Lancer les applications
 
-| Raccourci clavier                  | Fonction              |
+| Raccourci                  | Fonction              |
 | ----------------------- | --------------------- |
 | `Super + Return`           | Terminal    |
 | `Super + Alt + Return` | Terminal Tmux |
@@ -187,14 +189,14 @@ Le redimensionnement utilise les deux touches à droite du 0, quels que soient l
 | `Super + Shift + Return` or `Super + Shift + B`  | Navigateur    |
 | `Super + Shift + Alt + B`           | Navigateur (privé/incognito)    |
 | `Super + Shift + F`           | Gestionnaire de fichiers    |
-| `Super + Shift + Alt + F`           | Gestionnaire de fichiers dans le cwd du terminal    |
+| `Super + Shift + Alt + F`           | Gestionnaire de fichiers dans le répertoire courant du terminal    |
 | `Super + Shift + M`           | Musique (Spotify)    |
 | `Super + Shift + Alt + M`           | Musique (cliamp)    |
 | `Super + Shift + /`           | Gestionnaire de mots de passe (1password)    |
 | `Super + Shift + Q` or `Calculator` key  | Calculatrice (Omacalc)    |
 | `Super + Shift + D`           | Docker (lazydocker, une fois installé)    |
 | `Super + Shift + T`           | Activité (btop)    |
-| `Super + Shift + N`           | Éditeur (Plain, ou celui par défaut que vous avez choisi)  |
+| `Super + Shift + N`           | Éditeur (Plain, ou celui par défaut que tu as choisi)  |
 | `Super + Shift + C`           | Calendrier ([HEY](https://hey.com/))  |
 | `Super + Shift + E`           | E-mail ([HEY](https://hey.com/))  |
 | `Super + Shift + Alt + E`           | Nouvel e-mail ([HEY](https://hey.com/))  |
@@ -211,13 +213,13 @@ Le redimensionnement utilise les deux touches à droite du 0, quels que soient l
 | `Super + Shift + Alt + X`           | X (nouvelle publication) |
 | `Super + Shift + Y`           | YouTube |
 
-Modifiez ou ajoutez des raccourcis clavier sous _Setup > Keyboard > Keybindings_.
+Modifie ou ajoute des raccourcis sous _Setup > Keyboard > Keybindings_.
 
-Sur l'édition Chine, les raccourcis clavier pour les services qui ne fonctionnent pas en Chine continentale renvoient vers leurs équivalents locaux : `Super + Shift + A` ouvre DeepSeek, `Super + Shift + Alt + A` Qwen, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amap, et `Super + Shift + X` Weibo. Les raccourcis clavier Spotify, Signal, HEY, WhatsApp, Google Messages et Google Photos y sont laissés non assignés.
+Dans l'édition Chine, les raccourcis pour les services qui ne fonctionnent pas en Chine continentale renvoient vers leurs équivalents locaux : `Super + Shift + A` ouvre DeepSeek, `Super + Shift + Alt + A` Qwen, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amap et `Super + Shift + X` Weibo. Les raccourcis Spotify, Signal, HEY, WhatsApp, Google Messages et Google Photos y sont laissés sans affectation.
 
 ## Presse-papiers universel
 
-| Raccourci clavier                  | Fonction              |
+| Raccourci                  | Fonction              |
 | ----------------------- | --------------------- |
 | `Super + A`           | Tout sélectionner dans les applications qui prennent en charge `Ctrl + A`    |
 | `Super + C`           | Copier    |
@@ -229,13 +231,13 @@ Ils fonctionnent partout, y compris dans le terminal. Voir [presse-papiers](11-u
 
 ## Capture
 
-| Raccourci clavier              | Fonction                       |
+| Raccourci              | Fonction                       |
 | ------------------- | ------------------------------ |
 | `Print Screen`            | Capture d'écran                      |
-| `Super + Ctrl + Alt + C`            | Capture d'écran (la même capture, pour les claviers sans touche Print Screen) |
+| `Super + Ctrl + Alt + C`            | Capture d'écran (même capture, pour les claviers sans touche Print Screen) |
 | `Super + Ctrl + C` | Menu de capture |
 | `Alt + Print Screen`            | Enregistrement d'écran                     |
-| `Super + Shift + Ctrl + Alt + C` | Enregistrement d'écran sans audio, sans passer par le menu (appuyez à nouveau pour arrêter) |
+| `Super + Shift + Ctrl + Alt + C` | Enregistrement d'écran sans audio, sans passer par le menu (appuie à nouveau pour arrêter) |
 | `Super + Print Screen` | Pipette à couleurs |
 | `Super + Ctrl + Print Screen` | Extraction de texte vers le presse-papiers |
 | `Super + Alt + [` | Réduire la superposition de la webcam pendant l'enregistrement |
@@ -245,49 +247,49 @@ Ils fonctionnent partout, y compris dans le terminal. Voir [presse-papiers](11-u
 | `Alt + Space` | Démarrer/arrêter la dictée (nécessite _Setup > Defaults > Dictation_) |
 | `Right Alt` | Maintenir pour dicter (nécessite _Setup > Defaults > Dictation_) |
 
-Pour les enregistrements d'écran, le raccourci clavier demande d'abord quel audio vous voulez, puis lance l'enregistrement. Appuyez à nouveau pour l'arrêter. Voir [captures d'écran et enregistrement](14-screenshots-recording.md) pour les détails.
+Pour les enregistrements d'écran, le raccourci demande d'abord quel audio tu veux, puis lance l'enregistrement. Appuie à nouveau pour arrêter. Voir [captures d'écran et enregistrement](14-screenshots-recording.md) pour les détails.
 
 Toutes les options de capture sont aussi accessibles sous _Trigger > Capture_ dans le menu Omarchy (`Super + Space`).
 
 ## Notifications
 
-| Raccourci clavier                  | Fonction              |
+| Raccourci                  | Fonction              |
 | ----------------------- | --------------------- |
-| `Super + ,` | Agir sur la dernière notification : l'ouvrir ou appuyer sur son seul bouton, choisir parmi ses options, ou l'ignorer lorsqu'elle n'en a aucune  |
+| `Super + ,` | Agir sur la dernière notification : l'ouvrir ou appuyer sur son seul bouton, choisir parmi ses options, ou l'ignorer quand elle n'en a aucune  |
 | `Super + Shift + ,` | Ignorer toutes les notifications |
 | `Super + Ctrl + ,` | Contrôler les notifications au clavier  |
 | `Super + Alt + ,` | Ignorer la dernière notification  |
 | `Super + Shift + Alt + ,` | Ouvrir l'historique des notifications  |
-| `Super + Ctrl + Alt + ,` | Activer/désactiver la mise en silence des notifications  |
+| `Super + Ctrl + Alt + ,` | Activer/désactiver la mise en sourdine des notifications  |
 
 ## Style
 
-| Raccourci clavier                  | Fonction              |
+| Raccourci                  | Fonction              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + T` | Choisir un nouveau thème (aussi `Super + Ctrl + Shift + Space`) |
 | `Super + Ctrl + W` | Choisir l'arrière-plan du thème (aussi `Super + Ctrl + Space`) |
-| `Super + Backspace` | Activer/désactiver la transparence d'une fenêtre |
+| `Super + Backspace` | Activer/désactiver la transparence sur une fenêtre |
 | `Super + Ctrl + Backspace` | Activer/désactiver le format carré pour une fenêtre unique |
 
-Ajoutez vos propres images d'arrière-plan avec _Install > Style > Background_ dans le menu Omarchy.
+Ajoute tes propres images d'arrière-plan avec _Appearance > Background > Install_ dans le menu Omarchy.
 
 Toutes les options de style sont aussi accessibles sous _Appearance_ dans le menu Omarchy (`Super + Space`).
 
 ## Bascules
 
-| Raccourci clavier                  | Fonction              |
+| Raccourci                  | Fonction              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + I` | Activer/désactiver le verrouillage en cas d'inactivité |
 | `Super + Ctrl + Delete` | Activer/désactiver l'écran de l'ordinateur portable |
 | `Super + Ctrl + Alt + Delete` | Activer/désactiver la recopie de l'écran de l'ordinateur portable |
 | `Super + Shift + Space` | Activer/désactiver la barre supérieure  |
-| `Shift + Play` | Passer à la source multimédia suivante |
+| `Shift + Play` | Passer à la source média suivante |
 | `Super + Shift + Backspace` | Activer/désactiver les espacements entre fenêtres |
 | `Super + Ctrl + Alt + F` | Activer/désactiver le bureau plein écran (barre supérieure + espacements entre fenêtres) |
 
 ## Rappels
 
-| Raccourci clavier                  | Fonction              |
+| Raccourci                  | Fonction              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + R` | Définir un rappel  |
 | `Super + Ctrl + Alt + R` | Voir tous les rappels  |
@@ -295,19 +297,19 @@ Toutes les options de style sont aussi accessibles sous _Appearance_ dans le men
 
 ## Avis
 
-| Raccourci clavier                  | Fonction              |
+| Raccourci                  | Fonction              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + Alt + T` | Afficher l'heure sous forme de notification  |
-| `Super + Ctrl + Alt + B` | Afficher la batterie sous forme de notification  |
-| `Super + Ctrl + Alt + W` | Activer/désactiver la météo sous forme de notification  |
+| `Super + Ctrl + Alt + T` | Afficher l'heure en notification  |
+| `Super + Ctrl + Alt + B` | Afficher la batterie en notification  |
+| `Super + Ctrl + Alt + W` | Afficher/masquer la météo en notification  |
 
 ## Tmux
 
-La plupart des raccourcis clavier Tmux commencent par la touche préfixe : appuyez dessus, relâchez-la, puis appuyez sur la touche suivante. Le préfixe est `Ctrl + Space` (`Ctrl + B` fonctionne aussi). Vous pouvez modifier ces raccourcis clavier dans `~/.config/tmux/tmux.conf`. Voir [terminal](25-terminal.md#tmux) pour savoir ce qu'est Tmux.
+La plupart des raccourcis Tmux commencent par la touche préfixe : appuie dessus, relâche-la, puis appuie sur la touche suivante. Le préfixe est `Ctrl + Space` (`Ctrl + B` fonctionne aussi). Tu peux modifier ces raccourcis dans `~/.config/tmux/tmux.conf`. Voir [terminal](25-terminal.md#tmux) pour savoir ce qu'est Tmux.
 
 ### Volets
 
-| Raccourci clavier                  | Fonction              |
+| Raccourci                  | Fonction              |
 | ----------------------- | --------------------- |
 | `Prefix + v` | Diviser le volet à côté (vertical) |
 | `Prefix + h` | Diviser le volet en dessous (horizontal) |
@@ -321,18 +323,18 @@ La plupart des raccourcis clavier Tmux commencent par la touche préfixe : appuy
 
 ### Fenêtres
 
-| Raccourci clavier                  | Fonction              |
+| Raccourci                  | Fonction              |
 | ----------------------- | --------------------- |
 | `Prefix + c` | Nouvelle fenêtre |
 | `Prefix + k` | Fermer la fenêtre |
 | `Prefix + r` | Renommer la fenêtre |
 | `Alt + 1-9` | Aller à une fenêtre précise |
 | `Alt + Arrow Left/Right` | Naviguer entre les fenêtres |
-| `Alt + Shift + Arrow Left/Right` | Déplacer la fenêtre à gauche/à droite |
+| `Alt + Shift + Arrow Left/Right` | Déplacer la fenêtre à gauche/droite |
 
 ### Sessions
 
-| Raccourci clavier                  | Fonction              |
+| Raccourci                  | Fonction              |
 | ----------------------- | --------------------- |
 | `Prefix + C` | Nouvelle session |
 | `Prefix + K` | Fermer la session |
@@ -345,7 +347,7 @@ La plupart des raccourcis clavier Tmux commencent par la touche préfixe : appuy
 
 ### Mode copie (style vi)
 
-| Raccourci clavier                  | Fonction              |
+| Raccourci                  | Fonction              |
 | ----------------------- | --------------------- |
 | `Prefix + [` | Entrer en mode copie |
 | `v` | Commencer la sélection (en mode copie) |
@@ -353,10 +355,10 @@ La plupart des raccourcis clavier Tmux commencent par la touche préfixe : appuy
 
 ### Général
 
-| Raccourci clavier                  | Fonction              |
+| Raccourci                  | Fonction              |
 | ----------------------- | --------------------- |
 | `Prefix + q` | Recharger la configuration |
-| `Prefix + ?` | Afficher les raccourcis clavier de Tmux |
+| `Prefix + ?` | Afficher les raccourcis Tmux |
 | `Prefix + :` | Invite de commande |
 
 ### Fonctions de disposition Tmux
@@ -367,14 +369,14 @@ Ces fonctions doivent être exécutées à l'intérieur d'une session Tmux. Voir
 | ------- | -------- |
 | `tdl <ai> [<second_ai>]` | Créer une disposition de développement avec éditeur, IA et terminal |
 | `tdlm <ai> [<second_ai>]` | Créer une disposition de développement par sous-répertoire |
-| `tds` | Créer un carré de développement avec éditeur, observateur de diff, terminal et opencode |
-| `tsl <count> <command>` | Créer une disposition en essaim à plusieurs volets |
+| `tds` | Créer un carré de développement avec éditeur, surveillance des diffs, terminal et opencode |
+| `tsl <count> <command>` | Créer une disposition en essaim multi-volets |
 
 ## Terminal Ghostty
 
-Ghostty est l'un des [terminaux](25-terminal.md) que vous pouvez installer via _Install > Terminal_ dans le menu Omarchy.
+Ghostty est l'un des [terminaux](25-terminal.md) que tu peux installer via _Install > Terminal_ dans le menu Omarchy.
 
-| Raccourci clavier                  | Fonction              |
+| Raccourci                  | Fonction              |
 | ----------------------- | --------------------- |
 | `Ctrl + Shift + E` | Nouvelle division en dessous |
 | `Ctrl + Shift + O` | Nouvelle division à côté |
@@ -389,24 +391,24 @@ Ghostty est l'un des [terminaux](25-terminal.md) que vous pouvez installer via _
 
 ## Gestionnaire de fichiers
 
-| Raccourci clavier              | Fonction                       |
+| Raccourci              | Fonction                       |
 | ------------------- | ------------------------------ |
 | `Ctrl + L`            | Aller au chemin                     |
-| `Space`               | Prévisualiser le fichier (les flèches naviguent) |
+| `Space`               | Aperçu du fichier (les flèches naviguent) |
 | `Alt + Up`       | Remonter au dossier parent        |
 
 ## Neovim (avec lazyvim)
 
 ### Navigation
 
-| Raccourci clavier                   | Fonction                        |
+| Raccourci                   | Fonction                        |
 | ------------------------ | ------------------------------- |
 | `Space`                    | Afficher les options de commande            |
-| `Space Space`              | Ouvrir un fichier via une recherche floue      |
+| `Space Space`              | Ouvrir un fichier via la recherche floue      |
 | `Space E`                  | Activer/désactiver la barre latérale                  |
 | `Space G G`                | Afficher les contrôles git               |
 | `Space S G`                | Rechercher dans le contenu des fichiers             |
-| `Ctrl + W W`               | Passer de la barre latérale à l'éditeur |
+| `Ctrl + W W`               | Basculer entre la barre latérale et l'éditeur |
 | `Ctrl + Left/right arrow`  | Modifier la taille de la barre latérale          |
 | `Shift + H`                      | Aller à l'onglet de fichier de gauche             |
 | `Shift + L`                      | Aller à l'onglet de fichier de droite            |
@@ -414,25 +416,25 @@ Ghostty est l'un des [terminaux](25-terminal.md) que vous pouvez installer via _
 
 ### Dans la barre latérale
 
-| Raccourci clavier                   | Fonction                        |
+| Raccourci                   | Fonction                        |
 | ------------------------ | ------------------------------- |
 | `A`                        | Ajouter un nouveau fichier dans le répertoire parent      |
 | `Shift + A`                | Ajouter un nouveau sous-répertoire dans le répertoire parent    |
-| `D`                        | Supprimer le fichier/répertoire mis en surbrillance     |
-| `M`                        | Déplacer le fichier/répertoire mis en surbrillance       |
-| `R`                        | Renommer le fichier/répertoire mis en surbrillance     |
+| `D`                        | Supprimer le fichier/répertoire mis en évidence     |
+| `M`                        | Déplacer le fichier/répertoire mis en évidence       |
+| `R`                        | Renommer le fichier/répertoire mis en évidence     |
 | `?`                        | Afficher l'aide pour toutes les commandes      |
 
-[Voir tous les raccourcis clavier Neovim configurés par LazyVim](https://www.lazyvim.org/keymaps).
+[Voir tous les raccourcis Neovim configurés par LazyVim](https://www.lazyvim.org/keymaps).
 
 ## Emojis rapides
 
-Vous pouvez utiliser `Super + Ctrl + E` pour afficher un sélecteur d'emoji complet qui tape votre choix directement dans l'application où vous vous trouvez, ou vous pouvez utiliser ces options d'accès rapide. Appuyez sur `Shift + CapsLock`, relâchez, puis tapez les deux touches qui suivent.
+Tu peux utiliser `Super + Ctrl + E` pour afficher un sélecteur d'emoji complet qui tape ton choix directement dans l'application où tu te trouves, ou tu peux utiliser ces options d'accès rapide. Appuie sur `Shift + CapsLock`, relâche, puis tape les deux touches suivantes.
 
-| Raccourci clavier       | EM | Indice       |
+| Raccourci       | EM | Indice       |
 | ------------ | -- | ---------- |
 | `Shift + CapsLock M S` | 😄 | sourire      |
-| `Shift + CapsLock M C` | 😂 | larmes        |
+| `Shift + CapsLock M C` | 😂 | pleurer        |
 | `Shift + CapsLock M L` | 😍 | amour       |
 | `Shift + CapsLock M V` | ✌️ | victoire    |
 | `Shift + CapsLock M H` | ❤️ | cœur      |
@@ -441,11 +443,11 @@ Vous pouvez utiliser `Super + Ctrl + E` pour afficher un sélecteur d'emoji comp
 | `Shift + CapsLock M F` | 🖕 | fuck       |
 | `Shift + CapsLock M W` | 🤞 | souhait       |
 | `Shift + CapsLock M R` | 🤘 | rock       |
-| `Shift + CapsLock M K` | 😘 | baiser       |
-| `Shift + CapsLock M E` | 🙄 | roulement des yeux    |
+| `Shift + CapsLock M K` | 😘 | bisou       |
+| `Shift + CapsLock M E` | 🙄 | lever les yeux au ciel    |
 | `Shift + CapsLock M I` | 😉 | clin d'œil       |
-| `Shift + CapsLock M P` | 🙏 | prière |
-| `Shift + CapsLock M D` | 🤤 | bave      |
+| `Shift + CapsLock M P` | 🙏 | prier |
+| `Shift + CapsLock M D` | 🤤 | baver      |
 | `Shift + CapsLock M M` | 💰 | argent      |
 | `Shift + CapsLock M X` | 🎉 | xellebrate |
 | `Shift + CapsLock M 1` | 💯 | 100%       |
@@ -457,10 +459,10 @@ Vous pouvez utiliser `Super + Ctrl + E` pour afficher un sélecteur d'emoji comp
 
 ## Complétions rapides
 
-| Raccourci clavier       | Complétion       |
+| Raccourci       | Complétion       |
 | ------------ |  ---------- |
-| `Shift + CapsLock Space Space` | — (tiret cadratin)   |
-| `Shift + CapsLock Space N` | Votre nom (tel que saisi lors de la configuration)  |
-| `Shift + CapsLock Space E` | Votre e-mail (tel que saisi lors de la configuration)  |
+| `Shift + CapsLock Space Space` | — (mdash)   |
+| `Shift + CapsLock Space N` | Ton nom (tel que saisi lors de la configuration)  |
+| `Shift + CapsLock Space E` | Ton e-mail (tel que saisi lors de la configuration)  |
 
-Vous pouvez en ajouter d'autres en modifiant `~/.XCompose`, puis en exécutant `omarchy restart xcompose` dans le terminal pour que les modifications soient prises en compte.
+Tu peux en ajouter d'autres à toi en modifiant `~/.XCompose`, puis en exécutant `omarchy restart xcompose` dans le terminal pour que les changements soient pris en compte.

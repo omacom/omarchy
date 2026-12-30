@@ -1,35 +1,35 @@
 # Fonai
 
-Kiekviena tema pateikiama su savo fonų rinkiniu. Paspauskite `Super + Ctrl + W`, kad pasirinktumėte iš dabartinės temos fonų. Tema, neturinti savo fonų, gauna vieną, nupieštą pagal jos spalvas: Omarchy logotipą temos akcento spalva jos fono spalvoje.
+Kiekviena tema pateikiama su savo fonų rinkiniu. Paspauskite `Super + Ctrl + W`, kad pasirinktumėte iš dabartinei temai skirtų fonų. Tema, kuri neturi savų fonų, gauna vieną, nupieštą pagal jos spalvas: Omarchy logotipą temos akcento spalva temos fono spalvoje.
 
-## Pridėti savo
+## Kaip pridėti savo fonų
 
-Papildomi fonai laikomi pagal temas, todėl jūsų pridėtas rodomas tik su tema, prie kurios jį pridėjote. Norėdami pridėti:
+Papildomi fonai laikomi atskirai pagal temą, todėl pridėtasis bus rodomas tik su ta tema, prie kurios jį pridėjote. Norėdami pridėti foną:
 
-1. Omarchy meniu (`Super + Space`) eikite į _Diegimas > Stilius > Fonas_. Tai atvers aplanką, kuriame saugomi dabartinės temos fonai.
-2. Paspauskite `Super + Shift + F`, kad paleistumėte kitą failų tvarkyklę, suraskite savo foną ir nukopijuokite jį ten.
-3. Paspauskite `Super + Ctrl + W` ir jis atsiras tarp pasirinkimų.
+1. Omarchy meniu (`Super + Space`) eikite į _Appearance > Background > Install_. Atsidarys aplankas, kuriame saugomi dabartinės temos fonai.
+2. Paspauskite `Super + Shift + F`, kad paleistumėte kitą failų tvarkyklę, raskite savo foną ir nukopijuokite jį į tą aplanką.
+3. Paspauskite `Super + Ctrl + W` ir jis atsidurs tarp pasirinkimų.
 
-Pridėjus savąjį prie temos, kuri neturėjo nė vieno, jis pakeičia nupieštą logotipo foną.
+Pridėjus savo foną prie temos, kuri neturėjo nė vieno, nupieštasis logotipo fonas bus pakeistas.
 
-Didžiulę smagių, atrinktų fonų kolekciją galite rasti [dharmx/walls](https://github.com/dharmx/walls).
+Huge kruopščiai atrinktų šaunių fonų kolekciją rasite [dharmx/walls](https://github.com/dharmx/walls).
 
 ## Vaizdo fonai
 
-Fonai gali būti ne tik nejudantys paveikslėliai, bet ir vaizdo įrašai. Įdėkite `mp4`, `m4v`, `mov`, `webm`, `mkv` arba `avi` failą į tą patį aplanką ir jis atsiras šalia paveikslėlių.
+Fonai gali būti ir vaizdo įrašai, ne tik nejudantys paveikslėliai. Įmeskite `mp4`, `m4v`, `mov`, `webm`, `mkv` arba `avi` failą į tą patį aplanką ir jis atsiras šalia paveikslėlių.
 
-Vaizdo įrašus leidžia OWE fono variklis. Jis vieną kartą išdekoduoja vaizdo įrašą visiems monitoriams, garsą leidžia per numatytąją garso išvestį ir sustabdo atkūrimą, kai jo niekas nemato. Vaizdo fonas vis tiek naudoja kur kas daugiau energijos nei nejudantis.
+Vaizdo įrašus leidžia OWE ekrano fonų variklis. Jis dekoduoja vaizdo įrašą vieną kartą visiems monitoriams, groja jo garsą per numatytąją garso išvestį ir sustabdo atkūrimą, kai jo niekas nemato. Vaizdo fonas vis tiek eikvoja kur kas daugiau energijos nei nejudantis.
 
-Užrakinimo ekrane rodomas nejudantis vaizdo fono kadras, lygiai taip pat, kaip rodomas nejudantis animuoto GIF kadras.
+Užrakto ekranas rodo nejudantį vaizdo fono kadrą, lygiai kaip rodo nejudantį animuoto GIF kadrą.
 
 ## Įžangos ir ciklai
 
-Tema nejudančiam fonui gali suteikti dviejų rūšių lydinčius vaizdo įrašus. Nė vienas jų nerodomas fonų rinkiklyje.
+Tema nejudančiam fonui gali priskirti dviejų rūšių lydinčiuosius vaizdo įrašus. Nė vienas iš jų nerodomas fonų parinkiklyje.
 
 | | Įžanga | Ciklas |
 | --- | --- | --- |
-| Kas tai | Trumpas vaizdo įrašas, kuris paleidžiamas vieną kartą, o tada grįžtama prie nejudančio paveikslėlio | Rami to paties paveikslėlio versija, kuri nuolat juda ir rodoma vietoj nejudančio paveikslėlio |
+| Kas tai | Trumpas vaizdo įrašas, paleidžiamas vieną kartą, o tada grįžtama prie nejudančio paveikslėlio | Rami to paties paveikslėlio versija, kuri nuolat juda ir yra rodoma vietoj nejudančio paveikslėlio |
 | Failas, skirtas `backgrounds/road.webp` | `backgrounds/intros/road.mp4` | `backgrounds/loops/road.mp4` |
-| Kada leidžiamas | Paleidžiant sistemą, perjungiant į temą, kurioje pasirinktas tas fonas, ir renkantis tą foną. Ne atnaujinant temą. | Visą laiką, po įžangos, jei tokia yra. Naudojant akumuliatorių, vietoj jo rodomas nejudantis paveikslėlis, o ciklas grįžta, kai įjungiate maitinimą. |
+| Kada leidžiama | Paleidžiant sistemą, perjungiant prie temos, kurioje pasirinktas tas fonas, ir pasirenkant tą foną. Ne atnaujinant temą. | Visą laiką, po įžangos, jei tokia yra. Veikiant nuo baterijos, vietoj jo rodomas nejudantis paveikslėlis, o ciklas sugrįžta įjungus maitinimą. |
 
-Pasirinkus _Išvaizda > Animacijos išjungtos_, išjungiamos ir įžangos, ir ciklai, o Omarchy tai pagal numatytuosius nustatymus daro virtualioje mašinoje. Norėdami išjungti tik įžangas, paleiskite `omarchy theme bg intro toggle`.
+Pasirinkus _Appearance > Animations Off_, išjungiamos ir įžangos, ir ciklai, o Omarchy tai pagal numatytuosius nustatymus daro virtualioje mašinoje. Norėdami išjungti tik įžangas, paleiskite `omarchy theme bg intro toggle`.

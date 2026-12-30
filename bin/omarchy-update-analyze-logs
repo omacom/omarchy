@@ -15,6 +15,10 @@ update_output() {
   tail -c "+$((log_start + 1))" "$update_log"
 }
 
+if [[ -f $update_log ]] && update_output | grep -q '^omarchy-boot-rebuild: pacman install hook failed'; then
+  printf '\e[31m%s\e[0m\n\n' "$(omarchy-i18n update.bootImageRebuildFailed)"
+fi
+
 # limine-mkinitcpio-hook's Apple Silicon hook announces itself on every ARM
 # machine, since pacman prints the description before the hook checks for a Mac,
 # but it only builds an initramfs on one.

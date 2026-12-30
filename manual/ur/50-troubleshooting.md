@@ -1,159 +1,160 @@
 # خرابیوں کا ازالہ
 
-یہ باب اس وقت کے لیے ہے جب کچھ ٹوٹ گیا ہو۔ نیچے اپنی علامت تلاش کریں۔ "میں کیسے کروں..." والے سوالات کے لیے، [اکثر پوچھے گئے سوالات](51-faq.md) دیکھیں۔
+یہ باب اس وقت کے لیے ہے جب کچھ ٹوٹ گیا ہو۔ نیچے اپنی علامت تلاش کریں۔ "میں کیسے کروں..." والے سوالات کے لیے [عمومی سوالات](51-faq.md) دیکھیں۔
 
-اگر آپ کا مسئلہ یہاں نہیں ہے تو ٹرمینل میں `omarchy debug` چلائیں۔ _Upload log_ منتخب کریں اور لنک #omarchy-help میں [Discord](https://omarchy.org/discord) پر شیئر کریں۔ اگر آپ آف لائن ہیں تو _Save in current directory_ منتخب کریں اور جب آپ دوبارہ آن لائن ہوں تو لاگ شیئر کریں۔
+اگر آپ کا مسئلہ یہاں نہیں ہے تو ٹرمینل میں `omarchy debug` چلائیں۔ _Upload log_ منتخب کریں اور [Discord](https://omarchy.org/discord) پر #omarchy-help میں لنک شیئر کریں۔ اگر آپ آف لائن ہیں تو _Save in current directory_ منتخب کریں اور جب آپ دوبارہ آن لائن ہوں تو لاگ شیئر کریں۔
 
 ## انسٹال کرنا اور شروع ہونا
 
-### USB اسٹک بوٹ نہیں ہو رہی
+### USB اسٹک بوٹ نہیں ہوتی
 
-اسٹک کو بوٹ کرنے سے پہلے اپنی UEFI سیٹنگز (فرم ویئر سیٹ اپ اسکرین، جسے BIOS بھی کہا جاتا ہے) میں **Secure Boot** بند کر دیں، لیکن **TPM 2.0** کو آن رہنے دیں۔ Secure Boot آن ہونے پر انسٹالر شروع نہیں ہو سکتا۔ Omarchy انسٹال ہو جانے کے بعد آپ دوبارہ [Secure Boot ترتیب دیتے ہیں](49-security.md#secure-boot)۔ [Omarchy انسٹال کرنا](02-getting-started.md) دیکھیں۔
+اسٹک بوٹ کرنے سے پہلے اپنی UEFI settings (firmware setup screen، جسے BIOS بھی کہتے ہیں) میں **Secure Boot** بند کر دیں، لیکن **TPM 2.0** آن رکھیں۔ Secure Boot آن ہونے پر installer شروع نہیں ہو سکتا۔ Omarchy انسٹال ہو جانے کے بعد آپ دوبارہ [Secure Boot ترتیب دے سکتے ہیں](49-security.md#secure-boot)۔ [Omarchy انسٹال کرنا](02-getting-started.md) دیکھیں۔
 
-### میں اسٹارٹ اپ پر ڈسک کا پاس ورڈ نہیں لکھ سکتا
+### میں شروع ہونے پر disk password نہیں لکھ سکتا
 
-آپ شاید Bluetooth والی کی بورڈ پر ہیں۔ اسٹارٹ اپ پر اس سے ڈسک کا پاس ورڈ درج نہیں کیا جا سکتا، بالکل اسی طرح جیسے آپ PC پر BIOS میں داخل ہونے کے لیے Bluetooth کی بورڈ استعمال نہیں کر سکتے۔ کیبل والی کی بورڈ یا 2.4GHz ڈونگل والی کی بورڈ استعمال کریں۔ [Omarchy انسٹال کرنا](02-getting-started.md) دیکھیں۔
+آپ غالباً Bluetooth keyboard پر ہیں۔ شروع ہونے پر اس سے disk password درج نہیں کیا جا سکتا، بالکل اسی طرح جیسے PC پر BIOS میں داخل ہونے کے لیے Bluetooth keyboard استعمال نہیں کیا جا سکتا۔ کیبل والا keyboard یا 2.4GHz dongle والا keyboard استعمال کریں۔ [Omarchy انسٹال کرنا](02-getting-started.md) دیکھیں۔
 
-### Windows بوٹ مینو سے غائب ہے
+### Windows boot menu سے غائب ہے
 
-`omarchy boot backend` چلائیں تاکہ دیکھ سکیں کہ آپ کے پاس کون سا بوٹ لوڈر ہے۔ `systemd-boot` کے ساتھ، مینو دکھانے کے لیے کمپیوٹر شروع ہوتے وقت `Space` دبا کر رکھیں، اور اگر Windows فہرست میں نہیں ہے تو اس کے بجائے اپنے کمپیوٹر کے اپنے بوٹ مینو سے Windows Boot Manager منتخب کریں۔ `limine` کے ساتھ، Windows شامل کرنے کے لیے `limine-scan` چلائیں۔ [ڈوئل بوٹ](04-dual-boot-install.md#choosing-your-os-at-boot) دیکھیں۔
+یہ دیکھنے کے لیے کہ آپ کے پاس کون سا bootloader ہے، `omarchy boot backend` چلائیں۔ `systemd-boot` کے ساتھ، کمپیوٹر شروع ہوتے وقت `Space` دبائے رکھیں تاکہ مینو ظاہر ہو، اور اگر Windows فہرست میں نہیں ہے تو اس کے بجائے اپنے کمپیوٹر کے اپنے boot menu سے Windows Boot Manager منتخب کریں۔ `limine` کے ساتھ، Windows شامل کرنے کے لیے `limine-scan` چلائیں۔ [دوہرا بوٹ](04-dual-boot-install.md#choosing-your-os-at-boot) دیکھیں۔
 
-### Windows BitLocker ریکوری کی مانگ رہا ہے
+### Windows BitLocker recovery key مانگتا ہے
 
-یہ اس وقت ہوتا ہے جب BitLocker والا Windows Omarchy کے بوٹ مینو سے شروع کیا جائے۔ اس کے بجائے اسے اپنے کمپیوٹر کے اپنے بوٹ مینو سے شروع کریں۔ [ڈوئل بوٹ](04-dual-boot-install.md#turning-bitlocker-back-on) دیکھیں۔
+یہ اس وقت ہوتا ہے جب BitLocker والا Windows Omarchy کے boot menu سے شروع کیا جائے۔ اس کے بجائے اسے اپنے کمپیوٹر کے اپنے boot menu سے شروع کریں۔ [دوہرا بوٹ](04-dual-boot-install.md#turning-bitlocker-back-on) دیکھیں۔
 
-### Secure Boot کی ترتیب ناکام ہو جاتی ہے یا خرابی دکھاتی ہے
+### Secure Boot کی ترتیب ناکام ہوتی ہے یا خرابی بتاتی ہے
 
 [Secure Boot کی خرابیوں کے ازالے کی جدول](49-security.md#troubleshooting) دیکھیں۔
 
-## اپ ڈیٹس
+## اپڈیٹس
 
-### ایک اپ ڈیٹ نے میرا سسٹم توڑ دیا
+### ایک اپڈیٹ نے میرا سسٹم توڑ دیا
 
-اپ ڈیٹ سے فوراً پہلے لیے گئے اسنیپ شاٹ پر واپس جائیں: [سسٹم اسنیپ شاٹس](48-system-snapshots.md) دیکھیں۔ اگر اس سے ٹھیک نہ ہو تو `omarchy debug` چلائیں، _Upload log_ منتخب کریں اور لنک #omarchy-help میں [Discord](https://omarchy.org/discord) پر شیئر کریں۔ آخری حربے کے طور پر، `omarchy reinstall` ہر ڈیفالٹ پیکج اور کنفیگ واپس رکھ دیتا ہے اور آپ کی اپنی کنفیگ تبدیلیوں کو اوور رائٹ کر دیتا ہے۔ [ڈیفالٹس پر ری سیٹ کرنا](44-dotfiles.md#resetting-to-the-defaults) دیکھیں۔
+اپڈیٹ سے فوراً پہلے لیے گئے snapshot پر واپس جائیں: [سسٹم snapshots](48-system-snapshots.md) دیکھیں۔ اگر اس سے مسئلہ حل نہ ہو تو `omarchy debug` چلائیں، _Upload log_ منتخب کریں، اور [Discord](https://omarchy.org/discord) پر #omarchy-help میں لنک شیئر کریں۔ آخری حربے کے طور پر، `omarchy reinstall` ہر default package اور config واپس رکھ دیتا ہے، اور آپ کی اپنی config تبدیلیوں کو اوپر لکھ دیتا ہے۔ [defaults پر واپس جانا](44-dotfiles.md#resetting-to-the-defaults) دیکھیں۔
 
-## لاگ ان کرنا
+## لاگ ان ہونا
 
 ### لاگ ان یا sudo پر میرا پاس ورڈ مسترد ہو جاتا ہے
 
-آپ نے شاید اسے دس بار غلط لکھا ہے اور لاک آؤٹ ہو گئے ہیں۔ لاک آؤٹ دو منٹ بعد خود بخود ختم ہو جاتا ہے۔
+آپ نے غالباً اسے دس بار غلط درج کیا اور لاک آؤٹ ہو گئے۔ لاک آؤٹ دو منٹ بعد خود بخود ختم ہو جاتا ہے۔
 
-اگر آپ کے پاس کوئی اور ایڈمنسٹریٹر اکاؤنٹ ہے تو ٹیکسٹ کنسول پر اس میں سائن ان کرنے کے لیے `Ctrl + Alt + F2` دبائیں اور `sudo faillock --reset --user <your-username>` چلائیں۔ ورنہ، دوبارہ کوشش کرنے سے پہلے لاک آؤٹ ختم ہونے کا انتظار کریں۔
+اگر آپ کے پاس ایک اور administrator account ہے تو `Ctrl + Alt + F2` دبائیں تاکہ text console پر اس میں سائن ان ہوں اور `sudo faillock --reset --user <your-username>` چلائیں۔ ورنہ، دوبارہ کوشش کرنے سے پہلے لاک آؤٹ ختم ہونے کا انتظار کریں۔
 
-### میرا پاس ورڈ قبول ہو جاتا ہے، مگر میں لاگ ان اسکرین پر واپس آ جاتا ہوں
+### میرا پاس ورڈ قبول ہو جاتا ہے، لیکن میں واپس login screen پر آ جاتا ہوں
 
-خراب سیشن انوائرنمنٹ فائل ڈیسک ٹاپ کو شروع ہونے سے روک سکتی ہے، چاہے آپ کا پاس ورڈ درست ہی کیوں نہ ہو۔ یہ خاص طور پر `~/.config/uwsm/env.d/` میں ترمیم کے بعد جانچنے کے قابل ہے۔
+خراب session environment file desktop کو شروع ہونے سے روک سکتی ہے، چاہے آپ کا پاس ورڈ درست ہی کیوں نہ ہو۔ `~/.config/uwsm/env.d/` میں ترمیم کے بعد یہ خاص طور پر جانچنے کے قابل ہے۔
 
-`Ctrl + Alt + F2` دبائیں، اپنے عام صارف نام اور پاس ورڈ سے لاگ ان کریں اور موجودہ بوٹ کا یوزر جرنل دیکھیں:
+`Ctrl + Alt + F2` دبائیں، اپنے عام username اور پاس ورڈ سے لاگ ان ہوں، اور موجودہ boot کا user journal دیکھیں:
 
 ```bash
-journalctl --user -b -t uwsm_env-preloader --no-pager
+journalctl -b -t omarchy-session --no-pager
+journalctl --user -b -u omarchy-hyprland.service --no-pager
 ```
 
-ایسی خرابی تلاش کریں جو آپ کی کسی انوائرنمنٹ فائل کا نام لے، جیسے `bad substitution`، اس پیغام سے فوراً پہلے کہ env آؤٹ پٹ کا نشان نہیں ملا۔ دوبارہ لاگ ان کرنے کی کوشش سے پہلے اس فائل کو `env.d` سے باہر منتقل کریں۔ مثال کے طور پر، اگر خرابی `99-custom` کا نام لیتی ہے:
+ایسی خرابی تلاش کریں جو آپ کی environment files میں سے کسی ایک کا نام لے اور لاگ ان کی دوبارہ کوشش کرنے سے پہلے اس file کو `env.d` سے باہر منتقل کر دیں۔ مثال کے طور پر، اگر خرابی `99-custom` کا نام لے:
 
 ```bash
 mkdir -p ~/.config/uwsm/disabled
 mv -i ~/.config/uwsm/env.d/99-custom ~/.config/uwsm/disabled/
 ```
 
-UWSM، یعنی وہ سیشن مینیجر جو ڈیسک ٹاپ شروع کرتا ہے، نحو کی خرابی والی فائل کو چھوڑ دیتا ہے، مگر ایک جان لیوا خرابی جو صرف فائل کے چلنے کے دوران ظاہر ہو، جیسے `bad substitution`، پھر بھی ڈیسک ٹاپ کو شروع ہونے سے روک سکتی ہے۔ سسٹم اسنیپ شاٹ پر واپسی ان فائلوں کی مرمت نہیں کرتی، کیونکہ `/home` کو واپس نہیں لایا جاتا۔
+کسی override کے چلتے وقت مہلک خرابی desktop کو شروع ہونے سے روک سکتی ہے۔ system snapshot rollback ان files کو `/home` میں جوں کا توں چھوڑ دیتا ہے۔
 
-جب آپ لاگ ان کر سکیں تو محفوظ شدہ نقل کو واپس منتقل کرنے سے پہلے ٹھیک کریں۔ `sh -n` فائل کو چلائے بغیر نحو کی خرابیاں پکڑ لیتا ہے، مگر ہر وہ خرابی نہیں پکڑ سکتا جو اسے سورس کیے جانے پر پیش آتی ہے۔ تبدیلیاں آزماتے وقت ایک کام کرتی ٹرمینل کھلی رکھیں۔
+جب آپ لاگ ان کر سکیں تو محفوظ شدہ نقل کو واپس منتقل کرنے سے پہلے اسے درست کریں۔ `bash -n` file کو چلائے بغیر syntax کی خرابیاں پکڑ لیتا ہے۔ تبدیلیاں جانچتے وقت ایک چلتا ہوا terminal کھلا رکھیں۔
 
-### ڈیسک ٹاپ شروع نہیں ہوتا، یا مشین کے پاس اس کے لیے بہت کم میموری ہے
+### desktop شروع نہیں ہوتا، یا مشین میں اس کے لیے بہت کم memory ہے
 
-Tiny، Omarchy ہے جس میں ونڈو مینیجر کے سوا سب کچھ ہٹا دیا گیا ہے۔ آپ کو Hyprland ملتا ہے، آپ کی ہاٹ کیز اور اصلی ونڈوز کے ساتھ، ورک اسپیسز، گھڑی اور بیٹری کے ساتھ ایک چھوٹی اسٹیٹس بار، اور `Super + Space` پر ایک چھوٹا لانچر جو ایپس کھولتا ہے اور ری بوٹ یا شٹ ڈاؤن کرتا ہے۔ ٹاپ بار، پینلز، اطلاعات اور اینیمیشنز بند رہتی ہیں۔
+Tiny وہ Omarchy ہے جس میں window manager کے سوا سب کچھ ہٹا دیا گیا ہے۔ آپ کو Hyprland ملتا ہے، اپنی hotkeys اور اصلی windows کے ساتھ، ایک چھوٹا status bar جس میں workspaces، clock، اور battery ہوتے ہیں، اور `Super + Space` پر ایک چھوٹا launcher جو apps کھولتا ہے اور reboot یا shutdown کرتا ہے۔ top bar، panels، notifications، اور animations بند رہتے ہیں۔
 
-آپ اسے دو صورتوں میں چاہیں گے: واپس اندر آنے کے راستے کے طور پر جب مکمل ڈیسک ٹاپ نہ آ رہا ہو، یا بہت کم میموری والی مشین چلانے کے لیے (2 GB لیپ ٹاپ، Raspberry Pi) یا ایسی مشین کے لیے جسے اپنی تمام میموری ایک ہی کام کو دینی چاہیے، جیسے مقامی ماڈل۔
+آپ اسے دو صورتوں میں چاہیں گے: واپس اندر آنے کے راستے کے طور پر جب full desktop نہ آئے، یا بہت کم memory والی مشین (2 GB laptop، Raspberry Pi) چلانے کے لیے، یا ایسی مشین کے لیے جسے اپنی تمام memory ایک ہی کام کو دینی چاہیے، جیسے local model۔
 
-ایک بوٹ کے لیے اندر آنے کے لیے، جب ڈیسک ٹاپ ٹوٹا ہوا ہو:
+ایک boot کے لیے اندر آنے کے لیے، جب desktop ٹوٹا ہوا ہو:
 
-1. کمپیوٹر شروع ہوتے ہی بوٹ مینو سامنے لائیں۔ systemd-boot پر `Space` دبا کر رکھیں۔ Limine پر، جیسے ہی یہ ظاہر ہو کوئی بھی کی دبائیں۔ (`omarchy boot backend` نے آپ کو بتایا تھا کہ آپ کے پاس کون سا ہے، تب جب سب ٹھیک چل رہا تھا؛ اگر آپ نہیں جانتے تو دونوں آزمائیں۔)
-2. systemd-boot پر _Tiny Omarchy_ منتخب کریں۔ Limine پر، Omarchy والی انٹری پر `e` دبائیں اور کرنل کمانڈ لائن کے آخر میں `omarchy.tiny` شامل کریں۔
-3. لاگ ان کریں، ٹرمینل کھولیں اور جو ٹوٹا ہے اسے ٹھیک کریں۔ اگلی بوٹ پھر مکمل ڈیسک ٹاپ ہوگی۔
+1. کمپیوٹر شروع ہوتے ہی boot menu لائیں۔ systemd-boot پر `Space` دبائے رکھیں۔ Limine پر، جیسے ہی وہ ظاہر ہو کوئی بھی key دبائیں۔ (`omarchy boot backend` نے آپ کو بتایا تھا کہ آپ کے پاس کون سا ہے، تب جب سب ٹھیک چل رہا تھا؛ اگر آپ نہیں جانتے تو دونوں آزمائیں۔)
+2. systemd-boot پر _Tiny Omarchy_ منتخب کریں۔ Limine پر، Omarchy entry پر `e` دبائیں اور kernel command line کے آخر میں `omarchy.tiny` شامل کریں۔
+3. لاگ ان ہوں، terminal کھولیں، اور جو ٹوٹا ہے اسے درست کریں۔ اگلا boot پھر سے full desktop ہوگا۔
 
-Tiny میں رہنے کے لیے جب تک آپ اس کے خلاف نہ کہیں:
+جب تک آپ خود نہ کہیں Tiny میں رہنے کے لیے:
 
-1. System مینو (`Super + Escape`) کھولیں، `Ctrl` دبا کر رکھیں، اور _Reboot_، _Reboot into Tiny_ میں بدل جاتا ہے۔ یا `omarchy system tiny on` چلائیں۔
-2. واپس آنے کے لیے `omarchy system tiny off` چلائیں، جو مکمل ڈیسک ٹاپ میں ری بوٹ کرتا ہے۔
+1. System menu (`Super + Escape`) کھولیں، `Ctrl` دبائے رکھیں، اور _Reboot_ بدل کر _Reboot into Tiny_ ہو جاتا ہے۔ یا `omarchy system tiny on` چلائیں۔
+2. واپس آنے کے لیے `omarchy system tiny off` چلائیں، جو full desktop میں reboot کرتا ہے۔
 
-`omarchy system tiny status` آپ کو بتاتا ہے کہ آپ کس میں ہیں اور اگلی بوٹ کون سی ہوگی۔
+`omarchy system tiny status` آپ کو بتاتا ہے کہ آپ کس میں ہیں اور اگلا boot کس میں ہوگا۔
 
-Tiny میں چند چیزیں مختلف طریقے سے کام کرتی ہیں، کیونکہ وہ پرزے جو عام طور پر انہیں کرتے ہیں چل نہیں رہے ہوتے:
+Tiny میں چند چیزیں مختلف طریقے سے کام کرتی ہیں، کیونکہ جو حصے عام طور پر انہیں کرتے ہیں وہ چل نہیں رہے ہوتے:
 
-- `Super + Ctrl + L` سے لاک کرنا، ڈھکن بند کرنا یا سسپینڈ کرنا آپ کو لاگ ان اسکرین پر سائن آؤٹ کر دیتا ہے۔ جب مشین بیکار بیٹھی ہو تو کچھ بھی لاک نہیں ہوتا۔
-- کوئی اطلاعات نہیں ہیں۔
-- Wi-Fi اور Bluetooth ٹرمینل سے ترتیب دیے جاتے ہیں: Wi-Fi کے لیے `nmtui`، اور `omarchy bluetooth` استعمال کرنے سے پہلے Bluetooth آن کرنے کے لیے `omarchy bluetooth start`۔
-- کوئی بھی چیز جو پاس ورڈ پرامپٹ دکھاتی، اس کے بجائے ٹرمینل میں `sudo` کی ضرورت ہوتی ہے۔
-- تھیمز `omarchy theme set` سے بدلی جاتی ہیں۔
+- `Super + Ctrl + L` سے lock کرنا، ڈھکن بند کرنا، یا suspend کرنا آپ کو سائن آؤٹ کر کے login screen پر لے جاتا ہے۔ مشین بیکار بیٹھی ہو تو کچھ بھی lock نہیں ہوتا، لیکن laptop پر typing یا pointer حرکت دیے بغیر دس منٹ بعد screen بند ہو جاتی ہے (صرف scroll کرنا، click کرنا یا چھونا شمار نہیں ہوتا)، اور کوئی بھی key اسے واپس آن کر دیتی ہے۔ Videos اور games اسے آن رکھتی ہیں۔
+- کوئی notifications نہیں ہوتیں۔
+- Wi-Fi اور Bluetooth terminal سے ترتیب دیے جاتے ہیں: Wi-Fi کے لیے `nmtui`، اور `omarchy bluetooth` استعمال کرنے سے پہلے Bluetooth آن کرنے کے لیے `omarchy bluetooth start`۔
+- جس چیز پر بھی password prompt ظاہر ہوتا، اس کے لیے اس کے بجائے terminal میں `sudo` درکار ہوتا ہے۔
+- Themes `omarchy theme set` سے بدلے جاتے ہیں۔
 
-## کی بورڈ اور ڈسپلے
+## Keyboard اور display
 
-### میری تمام Super ہاٹ کیز نے کام کرنا بند کر دیا
+### میری تمام Super hotkeys نے کام کرنا بند کر دیا
 
-کچھ ASUS ROG اور TUF لیپ ٹاپس پر، `Fn + Super` ایک آسانی سے نظر انداز ہو جانے والا کورڈ ہے جو فرم ویئر کی Windows-key لاک کو ٹوگل کرتا ہے (جو گیمنگ کے لیے رکھی گئی ہے تاکہ آپ غلطی سے گیم سے باہر نہ نکلیں)۔ اسکرین پر کچھ بھی آپ کو نہیں بتاتا کہ یہ ہوا ہے۔ جب تک لاک آن ہے، Super بالکل کچھ نہیں بھیجتی، اس لیے Super استعمال کرنے والی ہر Omarchy ہاٹ کی بس رک جاتی ہے، اور یوں لگتا ہے جیسے Hyprland ٹوٹ گیا ہو۔
+کچھ ASUS ROG اور TUF laptops پر، `Fn + Super` ایک آسانی سے نظر انداز ہو جانے والا chord ہے جو firmware Windows-key lock کو toggle کرتا ہے (gaming کے لیے بنایا گیا تاکہ آپ غلطی سے game سے باہر نہ نکلیں)۔ screen پر کچھ بھی آپ کو نہیں بتاتا کہ یہ ہو گیا ہے۔ جب lock آن ہو تو Super بالکل کچھ بھی نہیں بھیجتا، اس لیے Super استعمال کرنے والی ہر Omarchy hotkey بس رک جاتی ہے، اور لگتا ہے جیسے Hyprland ٹوٹ گیا ہو۔
 
-`~/.config/hypr/` میں کھودنے سے پہلے ایک بار `Fn + Super` دبائیں، اور اگر اس سے Super واپس نہ آئے تو اسے دوبارہ دبائیں تاکہ لاک آن نہ رہ جائے۔ یہ Fn-lock نہیں ہے، جو صرف یہ بدلتا ہے کہ F-key والی قطار کیا کرتی ہے۔
+`~/.config/hypr/` میں کھودنے سے پہلے ایک بار `Fn + Super` دبائیں، اور اگر اس سے Super واپس نہ آئے تو اسے دوبارہ دبائیں تاکہ آپ lock آن نہ چھوڑ دیں۔ یہ Fn-lock نہیں ہے، جو صرف یہ بدلتا ہے کہ F-key row کیا کرتی ہے۔
 
-### کچھ ایپس میرے ڈسپلے پر بہت بڑی ہیں
+### کچھ apps میرے display پر بہت بڑی یا بہت چھوٹی ہیں
 
-GTK اور X11 ایپس شروع میں 2x ڈسپلے کے لیے بنی ہوئی نکلتی ہیں۔ اگر آپ 1x ڈسپلے پر ہیں تو ڈسپلے پینل (`Super + Ctrl + D`) میں اس کے لیے 1x منتخب کریں، پھر جو بھی ایپ بڑی ہے اسے دوبارہ شروع کریں۔ [مانیٹرز](34-monitors.md#when-some-apps-come-out-oversized) دیکھیں۔
+GTK اور X11 apps تمام displays میں ایک ہی scale شیئر کرتی ہیں۔ کئی screens منسلک ہونے پر، apps زیادہ گھنی والی screen پر چھوٹی لگ سکتی ہیں۔ اگر apps بہت بڑی لگ رہی ہوں تو `~/.config/hypr/monitors.lua` میں `GDK_SCALE` override جانچیں۔ display panel (`Super + Ctrl + D`) میں اپنے display کے لیے ایک scale منتخب کریں اور متاثرہ apps دوبارہ شروع کریں۔ [monitors](34-monitors.md#when-some-apps-come-out-oversized) دیکھیں۔
 
-Spotify کے لیے، آپ UI کو چھوٹا کرنے کے لیے `Ctrl + Minus` استعمال کر سکتے ہیں (اور اسے بڑا کرنے کے لیے `Ctrl + Plus`)۔
+Spotify کے لیے، آپ UI چھوٹا کرنے کے لیے `Ctrl + Minus` استعمال کر سکتے ہیں (اور اسے بڑا کرنے کے لیے `Ctrl + Plus`)۔
 
-## ہارڈ ویئر
+## Hardware
 
-### کیا میرا تمام ہارڈ ویئر کام کر رہا ہے؟
+### کیا میرا تمام hardware کام کر رہا ہے؟
 
-ٹرمینل میں `omarchy rollcall` چلائیں۔ یہ ان چیزوں کو جانچتا ہے جو نئے یا غیر معمولی ہارڈ ویئر پر غائب ہو جایا کرتی ہیں، اور ہر ایک کے لیے وجہ کے ساتھ پاس، فیل یا چھوڑا گیا کہتا ہے:
+ٹرمینل میں `omarchy rollcall` چلائیں۔ یہ ان چیزوں کو جانچتا ہے جو نئے یا غیر معمولی hardware پر غائب ہونے کا رجحان رکھتی ہیں، اور ہر ایک کے لیے pass، fail، یا skip کہتا ہے، وجہ کے ساتھ:
 
 | جانچ | کب پاس ہوتی ہے |
 | --- | --- |
-| `wifi` | Wi-Fi اڈاپٹر کے پاس ڈرائیور ہے اور NetworkManager اسے استعمال کر سکتا ہے |
-| `bluetooth` | Bluetooth کنٹرولر کے پاس ڈرائیور ہے اور یہ پاور پر ہے |
-| `audio-output` | اسپیکرز یا ہیڈفونز ساؤنڈ سسٹم تک پہنچتے ہیں |
-| `audio-input` | بلٹ ان مائیکروفون بھی پہنچتا ہے (لیپ ٹاپس) |
-| `panel` | بلٹ ان اسکرین منسلک ہے (لیپ ٹاپس) |
-| `backlight` | بلٹ ان اسکرین کی چمک سیٹ کی جا سکتی ہے (لیپ ٹاپس) |
-| `touchpad` | بلٹ ان ٹچ پیڈ کا پتہ چل گیا ہے (لیپ ٹاپس) |
-| `graphics` | ڈیسک ٹاپ CPU سے نہیں، GPU سے بنایا جا رہا ہے |
-| `battery` | بیٹری کا چارج اور صحت پڑھی جا سکتی ہے |
-| `services` | کوئی سسٹم سروس ناکام نہیں ہوئی |
+| `wifi` | Wi-Fi adapter کے پاس driver ہے اور NetworkManager اسے استعمال کر سکتا ہے |
+| `bluetooth` | Bluetooth controller کے پاس driver ہے اور وہ powered ہے |
+| `audio-output` | Speakers یا headphones sound system تک پہنچتے ہیں |
+| `audio-input` | built-in microphone بھی پہنچتا ہے (laptops) |
+| `panel` | built-in screen منسلک ہے (laptops) |
+| `backlight` | built-in screen کی brightness ترتیب دی جا سکتی ہے (laptops) |
+| `touchpad` | built-in touchpad کا پتہ چل گیا ہے (laptops) |
+| `graphics` | desktop CPU کے بجائے GPU سے بنایا جاتا ہے |
+| `battery` | Battery charge اور health پڑھی جا سکتی ہے |
+| `services` | کوئی system service ناکام نہیں ہوئی |
 
-جو ہارڈ ویئر آپ کی مشین کے پاس نہیں ہے وہ چھوڑ دیا جاتا ہے، اور وہ ریڈیو بھی جسے آپ نے خود بند کیا ہو۔ جو ہارڈ ویئر موجود ہو مگر اس کا کام کرتا ڈرائیور نہ ہو، وہ ناکامی ہے۔
+جو hardware آپ کی مشین میں ہے ہی نہیں وہ skip ہو جاتا ہے، اور وہ radio بھی جسے آپ نے خود بند کیا ہو۔ جو hardware موجود ہو مگر اس کا کام کرتا driver نہ ہو، وہ ناکامی ہے۔
 
-صرف کچھ جانچیں چلانے کے لیے ان کے نام دیں، جیسے `omarchy rollcall wifi bluetooth`۔ یہ کچھ نہیں بدلتا اور اسے پاس ورڈ کی ضرورت نہیں۔
+صرف کچھ جانچیں چلانے کے لیے ان کے نام دیں، جیسے `omarchy rollcall wifi bluetooth`۔ یہ کچھ بھی نہیں بدلتا اور اسے کسی پاس ورڈ کی ضرورت نہیں ہوتی۔
 
-رپورٹ میں کوئی بھی ذاتی چیز چھوڑ دی جاتی ہے، جیسے نیٹ ورک کے نام، سیریل نمبرز اور آپ کا صارف نام، اس لیے آپ اسے سیدھا [GitHub ایشو](https://github.com/omacom/omarchy/issues) یا Discord پر #omarchy-help میں پیسٹ کر سکتے ہیں۔
+رپورٹ ذاتی ہر چیز چھوڑ دیتی ہے، جیسے network names، serial numbers، اور آپ کا username، اس لیے آپ اسے سیدھا [GitHub issue](https://github.com/omacom/omarchy/issues) میں یا Discord پر #omarchy-help میں paste کر سکتے ہیں۔
 
-### Wi-Fi، Bluetooth، آڈیو یا ٹریک پیڈ نے بس کام کرنا بند کر دیا
+### Wi-Fi، Bluetooth، audio، یا trackpad نے ابھی کام کرنا بند کر دیا
 
-ری بوٹ کرنے سے پہلے، خراب پرزے کو خود سے دوبارہ شروع کرنے کی کوشش کریں۔ Omarchy مینو (`Super + Space`) میں _Update > Hardware_ کے پاس Wi-Fi، Bluetooth، Audio اور Trackpad ہیں، اور ان میں سے کسی ایک کو دوبارہ لوڈ کرنا اکثر "پانچ منٹ پہلے تو کام کر رہا تھا" والی صورتوں کی اکثریت کو ٹھیک کر دیتا ہے: Bluetooth ہیڈسیٹ جو دوبارہ منسلک نہ ہو، ٹریک پیڈ جو سسپینڈ کے بعد مردہ ہو گیا ہو، آواز جو آپ کے مانیٹر ان پلگ کرنے پر غائب ہو گئی ہو۔
+Reboot کرنے سے پہلے، خراب حصے کو اپنے طور پر دوبارہ شروع کرنے کی کوشش کریں۔ Omarchy menu (`Super + Space`) میں _Update > Hardware_ کے پاس Wi-Fi، Bluetooth، Audio، اور Trackpad ہیں، اور ان میں سے کسی ایک کو reload کرنا "پانچ منٹ پہلے تو کام کر رہا تھا" والی زیادہ تر صورتوں کو صاف کر دیتا ہے: Bluetooth headset جو دوبارہ منسلک نہ ہو، trackpad جو suspend کے بعد مر گیا ہو، آواز جو monitor ان پلگ کرنے پر غائب ہو گئی ہو۔
 
-### میرے بیرونی اسپیکرز آواز نہیں دے رہے
+### میرے external speakers نہیں چل رہے
 
-شاید اس لیے کہ وہ بنیادی آؤٹ پٹ کے طور پر سیٹ نہیں ہیں۔ ٹاپ بار کے دائیں جانب اسپیکر آئیکن پر کلک کریں، اور یہ والیوم پینل کھولتا ہے جہاں آپ آؤٹ پٹ ڈیوائس منتخب کر سکتے ہیں (اور فی ایپ والیوم بھی مکس کر سکتے ہیں)۔
+غالباً اس لیے کہ وہ primary output کے طور پر ترتیب نہیں دیے گئے۔ top bar کے دائیں طرف speaker icon پر click کریں، اور یہ volume panel کھول دیتا ہے جہاں آپ output device منتخب کر سکتے ہیں (اور per-app volumes بھی ملا سکتے ہیں)۔
 
-### میرے لیپ ٹاپ کے اسپیکرز عجیب لگتے ہیں
+### میرے laptop speakers کی آواز ٹھیک نہیں لگتی
 
-کچھ لیپ ٹاپس پر، Omarchy خود بخود اسپیکر ٹیوننگ لاگو کرتا ہے جو بلٹ ان اسپیکرز کے فریکوئنسی رسپانس کو درست کرتی ہے۔ `omarchy audio tuning status` آپ کو بتاتا ہے کہ آیا آپ کی مشین پر کوئی فعال ہے، اور `omarchy audio tuning off` اسے بند کر دیتا ہے اگر آپ اسپیکرز کو خام سننا پسند کریں۔
+کچھ laptops پر، Omarchy خود بخود ایک speaker tuning لاگو کرتا ہے جو built-in speakers کی frequency response درست کرتی ہے۔ `omarchy audio tuning status` آپ کو بتاتا ہے کہ آیا آپ کی مشین پر کوئی فعال ہے، اور `omarchy audio tuning off` اسے بند کر دیتا ہے اگر آپ speakers کو ان کی اصل حالت میں سننا پسند کریں۔
 
-### سسپینڈ یا ہائبرنیشن قابلِ اعتماد طریقے سے کام نہیں کرتا
+### Suspend یا hibernation قابل اعتماد طریقے سے کام نہیں کرتا
 
-تمام ہارڈ ویئر اچھی طرح نہیں سوتا۔ آپ `omarchy toggle suspend` سے سسپینڈ چھپا سکتے ہیں اور `omarchy hibernation remove` سے ہائبرنیشن ہٹا سکتے ہیں۔ [پاور، نیند اور ہائبرنیشن](37-system-sleep.md) دیکھیں۔
+تمام hardware اچھی طرح نہیں سوتا۔ آپ `omarchy toggle suspend` سے suspend چھپا سکتے ہیں اور `omarchy hibernation remove` سے hibernation ہٹا سکتے ہیں۔ [طاقت، نیند اور hibernation](37-system-sleep.md) دیکھیں۔
 
-### میرے Intel Mac پر کیمرہ ظاہر نہیں ہوتا
+### میرے Intel Mac کا camera ظاہر نہیں ہوتا
 
-اس کا فرم ویئر اس وقت ڈاؤن لوڈ ہوتا ہے جب Mac آن لائن ہو چکا ہو۔ [FaceTime HD کیمرہ](05-mac-support.md#the-facetime-hd-camera) دیکھیں۔
+اس کا firmware اس وقت download ہوتا ہے جب Mac ایک بار online ہو چکا ہو۔ [FaceTime HD camera](05-mac-support.md#the-facetime-hd-camera) دیکھیں۔
 
-## ایپس
+## Apps
 
-### SSH ایجنٹ یا CLI کے لیے 1Password کے اجازت نامے کے پرامپٹس ظاہر نہیں ہوتے
+### SSH agent یا CLI کے لیے 1Password کے authorization prompts ظاہر نہیں ہوتے
 
-اس کی دو ممکنہ وجوہات ہیں:
+دو ممکنہ وجوہات ہیں:
 
-1. ہارڈ ویئر ایکسیلریشن بند ہے۔ بھرپور منظوری والا پرامپٹ ظاہر ہونے کے لیے، 1Password میں _Settings > Advanced > Use Hardware Acceleration_ آن ہونا ضروری ہے۔ کام شروع کرنے کے لیے اسے ری بوٹ درکار ہے۔
-2. آپ نے بوٹ اپ کے بعد سے 1Password شروع نہیں کیا۔ اسے شروع کریں، اور پرامپٹس ظاہر ہو جاتے ہیں۔
+1. Hardware acceleration بند ہے۔ rich approval prompt ظاہر ہونے کے لیے، 1Password میں _Settings > Advanced > Use Hardware Acceleration_ آن ہونا چاہیے۔ اسے کام شروع کرنے کے لیے reboot درکار ہوتا ہے۔
+2. آپ نے boot ہونے کے بعد سے 1Password launch نہیں کیا۔ اسے شروع کریں، اور prompts ظاہر ہو جائیں گے۔
 
-![1Password کی Advanced سیٹنگز جن میں Use Hardware Acceleration پر نشان لگا ہے](images/troubleshooting-1password.webp)
+![1Password کی Advanced settings جس میں Use Hardware Acceleration پر نشان لگا ہے](images/troubleshooting-1password.webp)

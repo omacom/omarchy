@@ -24,6 +24,6 @@ Remove fingerprint authentication with _Remove > Security > Fingerprint_.
 
 ### FIDO2 authentication
 
-If you're using a FIDO2 device, set it up with _Setup > Security > Fido2_. It covers `sudo` and system authorization prompts, but not unlocking your computer.
+If you're using a FIDO2 device, set it up with _Setup > Security > Security Key_. It covers `sudo` and system authorization prompts, but not unlocking your computer.
 
-Remove it with _Remove > Security > Fido2_.
+Remove it with _Remove > Security > Security Key_.

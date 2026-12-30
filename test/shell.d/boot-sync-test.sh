@@ -3,6 +3,11 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+if (( EUID == 0 )); then
+  skip "running as root, where boot wrappers ignore test fixtures; skipping"
+  exit 0
+fi
+source "$SHELL_TEST_DIR/boot-core.sh"
 
 # omarchy-boot-sync's sync publishes one boot image per installed kernel and a
 # profile per snapshot, from the boot store to the ESP. Run whole here, against
@@ -70,8 +75,8 @@ sync_boot() {
     OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" OMARCHY_BOOT_TOP="$test_tmp/top" \
     OMARCHY_BOOT_LOCK="$test_tmp/lock" OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id" \
     OMARCHY_BOOT_UKI_CONFIG="$test_tmp/uki.conf" \
-    "$@" bash "$ROOT/bin/omarchy-boot-sync" sync >>"$test_tmp/sync.log" 2>&1 ||
-    fail "the sync runs" "$(cat "$test_tmp/sync.log")"
+    "$@" bash "$ROOT/bin/omarchy-boot-sync" sync >>"$test_tmp/sync.log" 2>"$test_tmp/sync.err" ||
+    fail "the sync runs" "$(cat "$test_tmp/sync.log" "$test_tmp/sync.err")"
 }
 
 builds() { [[ -f $test_tmp/ukify.log ]] && wc -l <"$test_tmp/ukify.log" || echo 0; }
@@ -239,8 +244,7 @@ sync_boot env OMARCHY_BOOT_EFIVARS="$test_tmp/efivars"
 rm -f "$test_tmp/bin/bootctl"
 pass "a pending restore's maintenance boot follows the rebuilt live image"
 
-# import clones kernel/initramfs with --reflink=auto and neither import nor sync
-# calls sync -f (whole-filesystem syncfs).
+# Import must never flush the root filesystem. Publishing flushes only the boot filesystems.
 new_machine
 cat >"$test_tmp/bin/cp" <<'SH'
 #!/bin/bash
@@ -250,6 +254,10 @@ SH
 cat >"$test_tmp/bin/sync" <<'SH'
 #!/bin/bash
 echo "sync $*" >>"$OP_LOG"
+if [[ $1 == "-f" && ${FAIL_SYNCFS:-} == "1" ]]; then
+  echo "simulated writeback failure on $2" >&2
+  exit 1
+fi
 exec /usr/bin/sync "$@"
 SH
 chmod +x "$test_tmp/bin/cp" "$test_tmp/bin/sync"
@@ -267,13 +275,32 @@ env PATH="$test_tmp/bin:$PATH" OP_LOG="$test_tmp/op.log" OMARCHY_BOOT_TEST=1 \
   fail "import runs" "$(cat "$test_tmp/sync.log")"
 grep -qx 'CMDLINE=root=UUID=1 rootflags=subvol=@ rw' "$test_tmp/store/current/linux-omarchy/manifest" ||
   fail "import reads the controlled command line fixture" "$(cat "$test_tmp/store/current/linux-omarchy/manifest")"
+! grep -q '^sync -f ' "$test_tmp/op.log" ||
+  fail "import does not call whole-filesystem sync -f" "$(cat "$test_tmp/op.log")"
 sync_boot env OP_LOG="$test_tmp/op.log"
 grep -q '^cp --reflink=auto .*/initramfs\.img$' "$test_tmp/op.log" ||
   fail "import copies initramfs with --reflink=auto" "$(cat "$test_tmp/op.log")"
-! grep -q '^sync -f ' "$test_tmp/op.log" ||
-  fail "neither import nor sync calls whole-filesystem sync -f" "$(cat "$test_tmp/op.log")"
-rm -f "$test_tmp/bin/cp" "$test_tmp/bin/sync"
-pass "import uses --reflink=auto and boot-sync avoids whole-filesystem sync -f"
+[[ $(grep '^sync -f ' "$test_tmp/op.log") == "sync -f $test_tmp/esp" ]] ||
+  fail "sync flushes only the boot partition" "$(cat "$test_tmp/op.log")"
+pass "import uses --reflink=auto and only publishing flushes the boot partition"
+
+mkdir -p "$test_tmp/xbootldr"
+: >"$test_tmp/op.log"
+sync_boot env OP_LOG="$test_tmp/op.log" OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr"
+grep -qxF "sync -f $test_tmp/xbootldr" "$test_tmp/op.log" ||
+  fail "sync flushes XBOOTLDR" "$(cat "$test_tmp/op.log")"
+grep -qxF "sync -f $test_tmp/esp" "$test_tmp/op.log" ||
+  fail "sync flushes the separate ESP" "$(cat "$test_tmp/op.log")"
+pass "sync flushes both XBOOTLDR and ESP when separate"
+
+: >"$test_tmp/op.log"
+sync_boot env OP_LOG="$test_tmp/op.log" FAIL_SYNCFS=1
+grep -qxF "sync $test_tmp/esp" "$test_tmp/op.log" ||
+  fail "sync falls back to plain sync when sync -f fails" "$(cat "$test_tmp/op.log")"
+grep -qxF "simulated writeback failure on $test_tmp/esp" "$test_tmp/sync.err" ||
+  fail "the fallback keeps the filesystem error on stderr" "$(cat "$test_tmp/sync.err")"
+pass "sync reports a failed filesystem flush and tries plain sync"
+rm -f "$test_tmp/bin/cp"
 
 # --- Secure Boot Type 1 publishing ---
 cat >"$test_tmp/bin/sbverify" <<'SH'
@@ -334,7 +361,7 @@ run_sb_sync() {
 
 # The Type 1 entries' titles in systemd-boot's menu order: entries with a
 # sort-key first, lowest key first; the rest after them by file name, highest
-# first.
+# first. Equal keys, which the loader orders by version, are not modeled.
 type1_menu() {
   local conf key
   for conf in "$test_tmp"/esp/loader/entries/*.conf; do
@@ -345,7 +372,7 @@ type1_menu() {
 
 # Opt-out invariance: secure_boot unset keeps UKI output untouched.
 new_sb_machine
-run_sb_sync sync >/dev/null
+OP_LOG="$test_tmp/op.log" run_sb_sync sync >/dev/null
 [[ -f $test_tmp/esp/EFI/Linux/$(file_of live) ]] || fail "opt-out wrote UKI"
 [[ -z $(ls -A "$test_tmp/esp/loader/entries") ]] || fail "opt-out wrote no Type 1 entries"
 ! grep -q "lockdown=integrity" "$test_tmp/ukify.log" || fail "opt-out did not inject Secure Boot cmdline switches"
@@ -353,7 +380,11 @@ pass "opt-out omarchy-boot-sync keeps existing UKI output untouched"
 
 # Opt-in Type 1 publishing with signed kernel, hardening switches, and signed loader.
 printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
-run_sb_sync sync >/dev/null
+: >"$test_tmp/op.log"
+OP_LOG="$test_tmp/op.log" run_sb_sync sync >/dev/null
+grep -qxF "sync -f $test_tmp/esp" "$test_tmp/op.log" ||
+  fail "Secure Boot flushes the boot partition" "$(cat "$test_tmp/op.log")"
+rm -f "$test_tmp/bin/sync"
 sb_conf=$test_tmp/esp/loader/entries/omarchy-$ns-live.conf
 [[ -f $sb_conf ]] || fail "Type 1 entry written"
 [[ ! -f $test_tmp/esp/EFI/Linux/$(file_of live) ]] || fail "old UKI removed in Secure Boot mode"
@@ -410,12 +441,14 @@ add_image snap_unsigned linux-omarchy 7.0
 add_snapshot "$test_tmp/top/@" 9 live
 add_snapshot "$test_tmp/top/@" 12 snap_signed
 add_snapshot "$test_tmp/top/@" 13 snap_unsigned
+add_snapshot "$test_tmp/top/@" 14 live
 run_sb_sync sync >/dev/null
 [[ -s $test_tmp/esp/loader/entries/omarchy-$ns-snap_signed-snapshot-12.conf ]] || fail "signed snapshot Type 1 entry published"
 [[ ! -e $test_tmp/esp/loader/entries/omarchy-$ns-snap_unsigned-snapshot-13.conf ]] || fail "unsigned snapshot omitted"
-# By name the newer snapshot's image sorts ahead of the live one, and the
-# older snapshot ahead of Tiny Omarchy; the menu must follow neither.
-[[ $(type1_menu) == "Omarchy|Tiny Omarchy|Snapshot 12|Snapshot 9|" ]] ||
+# By name snapshot 12's image sorts ahead of the live one, which snapshots 9
+# and 14 share, and those two sort ahead of Tiny Omarchy; the menu must follow
+# neither.
+[[ $(type1_menu) == "Omarchy|Tiny Omarchy|Snapshot 14|Snapshot 12|Snapshot 9|" ]] ||
   fail "Type 1 entries keep the menu order: live system, Tiny Omarchy, snapshots" "$(type1_menu)"
 pass "signed snapshots publish as Type 1 entries and unsigned snapshots are omitted"
 
@@ -724,23 +757,7 @@ pass "the signed fallback loader never goes onto an ESP with Windows' boot manag
 
 # Named by the installer or a reset, the partitions still have to be the ones
 # fstab, the mounts and the partition types say before the sync writes.
-check_esp_with() { # ESP BOOT, refuse?
-  bash -c '
-    die() { echo "$*" >&2; exit 1; }
-    eval "$(sed -n "/^check_esp() {\$/,/^}\$/p" "$1")"
-    ESP=$2 BOOT=$3 REFUSE=$4 ASKED=$5
-    stat() { [[ $1 == -f ]] && echo msdos || echo "$RANDOM"; }
-    omarchy-boot-partitions() { echo "$*" >>"$ASKED"; [[ -z $REFUSE ]]; }
-    check_esp
-  ' _ "$ROOT/bin/omarchy-boot-sync" "$1" "$2" "${3:-}" "$test_tmp/asked"
-}
-: >"$test_tmp/asked"
-check_esp_with /efi /boot 2>/dev/null || fail "a split layout the helper agrees with passes"
-grep -qx -- '--expect /efi /boot' "$test_tmp/asked" || fail "the sync asks the helper about the named partitions" "$(cat "$test_tmp/asked")"
-! check_esp_with /efi /boot refuse 2>/dev/null || fail "the sync refuses partitions the helper refuses"
-! check_esp_with /boot /efi refuse 2>/dev/null || fail "the sync refuses roles named the other way round"
-check_esp_with /boot/efi /boot/efi refuse 2>/dev/null || fail "an ESP at another mountpoint keeps its old check"
-pass "the sync checks partitions the installer names before writing"
+run_boot_go_test '^TestCheckESPValidation$' "the sync checks partitions the installer names before writing"
 
 # Secure Boot publishing inserts switches before --, and verify rejects switches after --.
 new_sb_machine
