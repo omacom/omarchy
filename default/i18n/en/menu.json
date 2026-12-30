@@ -515,6 +515,15 @@
   "trigger.capture.color": {
     "label": "Color"
   },
+  "trigger.capture.screenrecord.only-microphone": {
+    "label": "Only microphone audio"
+  },
+  "trigger.capture.screenrecord.only-desktop": {
+    "label": "Only desktop audio"
+  },
+  "trigger.capture.screenrecord.only-desktop-microphone": {
+    "label": "Only desktop + microphone audio"
+  },
   "trigger.capture.screenrecord.no-audio": {
     "label": "With no audio"
   },
