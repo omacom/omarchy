@@ -273,6 +273,11 @@ blur = true
   execFileSync('magick', ['-size', '320x90', 'xc:gray', path.join(backgrounds, '2-both.jpg')]);
   const bar = await request('POST', '/api/theme/bar', { theme: 'full', mode: 'light', name: '2-both.jpg', picked: true });
   assert.equal(bar.json().text, '#222222', 'bar text contrasts with the edited light padding while a dark theme is active');
+  const wide = path.join(backgrounds, 'light/2-both@wide.png');
+  execFileSync('magick', ['-size', '320x180', 'xc:black', wide]);
+  const variantBar = await request('POST', '/api/theme/bar', { theme: 'full', mode: 'light', name: '2-both.jpg', picked: true });
+  assert.equal(variantBar.json().text, '#fafafa', 'a light-mode variant overrides shared artwork when sampling the bar');
+  fs.unlinkSync(wide);
   fs.writeFileSync(padding, '["2-both"] # shared\nfill = "fit"\n[1-day]\nfill = "tile"\n');
 
   fs.writeFileSync(path.join(backgrounds, '2-both@wide.png'), 'wide');

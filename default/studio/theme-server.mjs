@@ -500,14 +500,46 @@ const findWallpaper = (slug, name, picked) => (picked
 
 // The shell's own choice of bar text over a wallpaper: a color, or "mist" for
 // the theme's text on a faint background.
-function barText(slug, mode, name, picked) {
+async function barText(slug, mode, name, picked) {
   if (!findWallpaper(slug, name, picked)) throw new Error(`No wallpaper ${name}`);
   const { palette } = readTheme(slug).modes[mode];
-  return new Promise(resolve => {
-    execFile(path.join(OMARCHY_BIN, 'omarchy-bar-text-color'), ['top', '26', palette.foreground, palette.background,
-      '--background', path.join(wallpaperDir(slug, picked), name), '--screen', '1280x720', '--spans', '0-0.12,0.42-0.58,0.88-1'],
-    { timeout: 10000, env: { ...process.env, OMARCHY_PREVIEW_PALETTE: JSON.stringify(palette) } }, (_err, stdout) => resolve(String(stdout).trim()));
-  });
+  const dir = wallpaperDir(slug, picked);
+  let image = path.join(dir, name);
+  let stage;
+  try {
+    // As in theme-unpack, the mode can supply just a variant or just the settings.
+    if (picked && isContainedDir(dir, mode)) {
+      stage = fs.mkdtempSync(path.join(CACHE_DIR, 'sample-'));
+      const base = path.basename(name);
+      const folders = [dir, path.join(dir, mode)];
+      const variants = folders.flatMap(folder => listImages(folder, true)).map(i => i.name).filter(n => n.startsWith(stem(base) + '@'));
+      const needed = new Set([base, 'backgrounds.toml', ...variants]);
+      // SVGs can refer to textures beside them or in a subdirectory.
+      const assets = variants.some(n => n.toLowerCase().endsWith('.svg'));
+      for (const folder of folders) {
+        await fs.promises.cp(folder, stage, {
+          recursive: true, mode: fs.constants.COPYFILE_FICLONE,
+          filter(source) {
+            if (source === folder) return true;
+            const relative = path.relative(folder, source);
+            if (!needed.has(relative) && (!assets || ['dark', 'light', 'intros', 'loops'].includes(relative) || VIDEO_RE.test(relative))) return false;
+            const stat = fs.lstatSync(source);
+            if (!stat.isDirectory() && !stat.isFile()) return false;
+            try { fs.accessSync(source, fs.constants.R_OK); } catch { return false; }
+            return true;
+          },
+        });
+      }
+      image = path.join(stage, base);
+    }
+    return await new Promise(resolve => {
+      execFile(path.join(OMARCHY_BIN, 'omarchy-bar-text-color'), ['top', '26', palette.foreground, palette.background,
+        '--background', image, '--screen', '1280x720', '--spans', '0-0.12,0.42-0.58,0.88-1'],
+      { timeout: 10000, env: { ...process.env, OMARCHY_PREVIEW_PALETTE: JSON.stringify(palette) } }, (_err, stdout) => resolve(String(stdout).trim()));
+    });
+  } finally {
+    if (stage) fs.rmSync(stage, { recursive: true, force: true });
+  }
 }
 
 async function applyTheme(slug, mode) {
