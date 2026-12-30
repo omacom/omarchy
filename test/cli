@@ -354,7 +354,7 @@ pass "a hostname change re-points only the browser locks naming the old host"
 make_tmpdir FONT_TMPDIR
 mkdir -p "$FONT_TMPDIR/.config/foot" "$FONT_TMPDIR/.config/kitty" \
   "$FONT_TMPDIR/.config/alacritty" "$FONT_TMPDIR/.config/ghostty" \
-  "$FONT_TMPDIR/.config/fontconfig" "$FONT_TMPDIR/fake-bin"
+  "$FONT_TMPDIR/.config/witty" "$FONT_TMPDIR/.config/fontconfig" "$FONT_TMPDIR/fake-bin"
 cat >"$FONT_TMPDIR/.config/foot/foot.ini" <<'EOF'
 font=JetBrainsMono Nerd Font:size=12, Noto Color Emoji:size=10
 EOF
@@ -366,6 +366,10 @@ cat >"$FONT_TMPDIR/.config/alacritty/alacritty.toml" <<'EOF'
 size = 12
 EOF
 cat >"$FONT_TMPDIR/.config/ghostty/config" <<'EOF'
+font-size = 12
+EOF
+cat >"$FONT_TMPDIR/.config/witty/config.witty" <<'EOF'
+font-family = "JetBrainsMono Nerd Font"
 font-size = 12
 EOF
 for shim in omarchy-restart-shell omarchy-hook omarchy-notification-send pkill; do
@@ -390,6 +394,9 @@ grep -qx 'size = 12' "$FONT_TMPDIR/.config/alacritty/alacritty.toml" || fail "fo
 pass "font set preserves alacritty size"
 grep -qx 'font-size = 12' "$FONT_TMPDIR/.config/ghostty/config" || fail "font set preserves ghostty size"
 pass "font set preserves ghostty size"
+grep -qx 'font-family = "Test Font"' "$FONT_TMPDIR/.config/witty/config.witty" || fail "font set updates witty font family"
+grep -qx 'font-size = 12' "$FONT_TMPDIR/.config/witty/config.witty" || fail "font set preserves witty size"
+pass "font set updates witty family and preserves witty size"
 
 make_tmpdir PI_TMPDIR
 NEXT_THEME="$PI_TMPDIR/.local/state/omarchy/current/next-theme"

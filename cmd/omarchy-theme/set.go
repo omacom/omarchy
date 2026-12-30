@@ -34,6 +34,7 @@ var installedThemeDenied = map[string]bool{
 	"foot.ini":       true,
 	"ghostty.conf":   true,
 	"kitty.conf":     true,
+	"witty.conf":     true,
 	"vscode.json":    true,
 }
 

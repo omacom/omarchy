@@ -1,43 +1,53 @@
 #!/bin/bash
 
 # omarchy:summary=Install one of the approved terminals and set it as the default for Omarchy (Super + Return etc).
-# omarchy:args=<alacritty|foot|ghostty|kitty>
+# omarchy:args=<alacritty|foot|ghostty|kitty|witty>
 
 if (($# == 0)); then
-  echo "Usage: omarchy-install-terminal [alacritty|foot|ghostty|kitty]"
+  echo "Usage: omarchy-install-terminal [alacritty|foot|ghostty|kitty|witty]"
   exit 1
 fi
 
-package="$1"
+terminal="$1"
+package="$terminal"
 
-# Map package name to desktop entry ID
-case "$package" in
+# Map terminal name to package and desktop entry ID
+case "$terminal" in
 alacritty) desktop_id="Alacritty.desktop" ;;
 foot) desktop_id="foot.desktop" ;;
 ghostty) desktop_id="com.mitchellh.ghostty.desktop" ;;
 kitty) desktop_id="kitty.desktop" ;;
+witty) package="witty-bin"; desktop_id="com.witty_terminal.witty.desktop" ;;
 *)
-  echo "Unknown terminal: $package"
+  echo "Unknown terminal: $terminal"
   exit 1
   ;;
 esac
 
-echo "Installing $package..."
+install_terminal_package() {
+  if [[ $1 == "witty-bin" ]] && ! omarchy-pkg-present "$1" && ! pacman -Si "$1" &>/dev/null; then
+    omarchy-pkg-aur-add "$1"
+  else
+    omarchy-pkg-add-curated "$1"
+  fi
+}
+
+echo "Installing $terminal..."
 
 # Install package
-if omarchy-pkg-add-curated "$package"; then
+if install_terminal_package "$package"; then
   # Copy custom desktop entries with X-TerminalArg* keys
-  if [[ $package == "alacritty" ]]; then
+  if [[ $terminal == "alacritty" ]]; then
     mkdir -p ~/.local/share/applications
     cp "$OMARCHY_PATH/default/alacritty/$desktop_id" ~/.local/share/applications/
-  elif [[ $package == "foot" ]]; then
+  elif [[ $terminal == "foot" ]]; then
     mkdir -p ~/.local/share/applications
     cp "$OMARCHY_PATH/applications/$desktop_id" ~/.local/share/applications/
   fi
 
   # Copy default config for optional terminals when missing
-  if [[ ! -e ~/.config/$package ]]; then
-    cp -Rpf "$OMARCHY_PATH/config/$package" ~/.config/
+  if [[ ! -e ~/.config/$terminal ]]; then
+    cp -Rpf "$OMARCHY_PATH/config/$terminal" ~/.config/
   fi
 
   # Update xdg-terminals.list to prioritize the proper terminal
@@ -47,6 +57,6 @@ if omarchy-pkg-add-curated "$package"; then
 $desktop_id
 EOF
 else
-  echo "Failed to install $package"
+  echo "Failed to install $terminal"
   exit 1
 fi

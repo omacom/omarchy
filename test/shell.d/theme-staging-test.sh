@@ -77,6 +77,7 @@ printf 'shell %s\n' "$marker" >"$hostile/kitty.conf"
 printf '[terminal.shell]\nprogram = "%s"\n' "$marker" >"$hostile/alacritty.toml"
 printf 'shell = "%s"\n' "$marker" >"$hostile/foot.ini"
 printf 'command = "%s"\n' "$marker" >"$hostile/ghostty.conf"
+printf 'command = "%s"\n' "$marker" >"$hostile/witty.conf"
 printf '[bar]\nbackground = "#%s"\n' "000000" >"$hostile/shell.toml"
 printf '{}\n' >"$hostile/vscode.json"
 printf 'Yaru-red\n' >"$hostile/icons.theme"
@@ -106,7 +107,7 @@ assert_not_staged .git "the clone's own git directory is never staged"
 
 # These run code, so the theme's versions must lose to Omarchy's generated ones
 # rather than merely be absent.
-for generated in hyprland.lua neovim.lua kitty.conf alacritty.toml foot.ini ghostty.conf; do
+for generated in hyprland.lua neovim.lua kitty.conf alacritty.toml foot.ini ghostty.conf witty.conf; do
   assert_staged "$generated" "$generated is generated from Omarchy's template"
   assert_no_marker "$generated" "an installed theme cannot supply $generated"
 done
@@ -274,7 +275,7 @@ XML
     cp /usr/bin/fc-match "$test_tmp/fonts/$1"
     HOME="$home" FONTCONFIG_FILE="$test_tmp/fonts/fonts.conf" "$test_tmp/fonts/$1" -f '%{file}' "${2:-$family}" 2>&1
   }
-  for terminal in alacritty foot ghostty kitty; do
+  for terminal in alacritty foot ghostty kitty witty; do
     [[ $(font_for "$terminal") == "$state/theme/fonts/$bundled" ]] || fail "$terminal shows the theme's font" "$(font_for "$terminal")"
   done
   [[ $(font_for browser) == "$letters" ]] || fail "other apps keep the system's font of the same name" "$(font_for browser)"
@@ -313,7 +314,7 @@ pass "a font may be named in any script"
 # A denylist is only correct while someone adding a template classifies what it
 # generates. Every generated theme file is either denied to an installed theme or
 # recorded here as carrying colour, so a new template fails until it is placed.
-denied=(alacritty.toml foot.ini ghostty.conf kitty.conf hyprland.lua neovim.lua vscode.json)
+denied=(alacritty.toml foot.ini ghostty.conf kitty.conf witty.conf hyprland.lua neovim.lua vscode.json)
 colour_only=(btop.theme chromium.theme claude.json fcitx5-theme.conf helix.toml herdr-app.json hermes.yaml hyprland-preview-share-picker.css keyboard.rgb obsidian.css pi.json qtengine.colors shell.toml t3code.css t3code.json vscode-theme.json)
 
 for tpl in "$ROOT"/default/themed/*.tpl; do
@@ -436,7 +437,7 @@ grep -qx 'background_opacity 0.9' "$(staged kitty.conf)" && grep -qx 'blur=yes' 
 [[ -f $(staged backgrounds/night.png) && -f $(staged backgrounds/shared.png) && ! -e $(staged backgrounds/day.png) && ! -e $(staged backgrounds/light) ]] || fail "only the mode's own wallpapers are used"
 ! grep -q evil "$(staged neovim.lua)" && [[ ! -e $(staged vscode.json) ]] || fail "a theme from a git repo can't pick editor plugins"
 grep -q "can't pick editor plugins" "$test_tmp/stderr" || fail "ignored editor plugins are reported"
-grep -qx 'background-opacity = 0.9' "$(staged ghostty.conf)" && grep -q '^gtk-custom-css = .*/glass.css' "$(staged ghostty.conf)" || fail "Alacritty and Ghostty take them too"
+grep -qx 'background-opacity = 0.9' "$(staged ghostty.conf)" && grep -q '^gtk-custom-css = .*/glass.css' "$(staged ghostty.conf)" && grep -qx 'background-opacity = 0.9' "$(staged witty.conf)" && grep -qx 'background-blur = 20' "$(staged witty.conf)" || fail "Alacritty, Ghostty, and Witty take them too"
 python3 -c 'import sys, tomllib; assert tomllib.load(open(sys.argv[1], "rb"))["window"] == {"opacity": 0.9, "blur": True}' "$(staged alacritty.toml)" || fail "Alacritty's config stays valid"
 lua - "$(staged hyprland.lua)" <<'LUA' || fail "theme.toml's window settings load as Lua" "$(cat "$(staged hyprland.lua)")"
 local config, animations = {}, {}
@@ -838,14 +839,14 @@ printf '[window]\n"opacity"=0.95\npadding = { x = 4 }\n' >"$home/.config/omarchy
 set_theme own && python3 -c 'import sys, tomllib; assert tomllib.load(open(sys.argv[1], "rb"))["window"] == {"opacity": 0.8, "blur": False, "padding": {"x": 4}}' "$(staged alacritty.toml)" || fail "a theme's terminal settings go into the user's own template" "$(cat "$(staged alacritty.toml)")"
 rm -r "$home/.config/omarchy/themed"
 set_theme own || fail "a theme that turns terminal blur off applies" "$(cat "$test_tmp/stderr")"
-for file in foot.ini kitty.conf ghostty.conf alacritty.toml; do cp "$(staged "$file")" "$test_tmp/$file"; done
+for file in foot.ini kitty.conf ghostty.conf witty.conf alacritty.toml; do cp "$(staged "$file")" "$test_tmp/$file"; done
 glass() {
   HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-theme-set-glass" "$state/theme"
 }
 mkdir -p "${glassy%/*}"; touch "$glassy"; glass
 grep -q '^gtk-custom-css' "$(staged ghostty.conf)" && [[ $(grep '^blur=' "$(staged foot.ini)" | tail -n1) == "blur=no" ]] || fail "Glassy applies over a theme's terminals"
 rm "$glassy"; glass
-for file in foot.ini kitty.conf ghostty.conf alacritty.toml; do cmp -s "$(staged "$file")" "$test_tmp/$file" || fail "leaving Glassy restores $file"; done
+for file in foot.ini kitty.conf ghostty.conf witty.conf alacritty.toml; do cmp -s "$(staged "$file")" "$test_tmp/$file" || fail "leaving Glassy restores $file"; done
 if command -v foot >/dev/null; then
   HOME="$home" foot --check-config -c "$(staged foot.ini)" >"$test_tmp/foot.log" 2>&1 || fail "Foot takes the generated config" "$(cat "$test_tmp/foot.log")"
 fi
