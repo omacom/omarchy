@@ -75,6 +75,10 @@ def slots(raw):
     for source, target in (('id_task', 'task'), ('n_ctx', 'capacity'), ('n_prompt_tokens', 'used'),
                            ('n_prompt_tokens_processed', 'input'), ('n_prompt_tokens_cache', 'cache')):
       item[target] = integer(row[source]) if source in row else None
+    # llama.cpp omits both fields until a slot has had its first task.
+    # Keep missing counts unknown for active or previously assigned slots.
+    if not item['active'] and item['task'] is None and item['used'] is None:
+      item['used'] = 0
     next_token = row.get('next_token')
     if next_token is not None:
       if not isinstance(next_token, list) or len(next_token) != 1 or not isinstance(next_token[0], dict):
@@ -642,7 +646,12 @@ def sample(ledger, now, boundary_gap=25, sampler=None, clock=None):
       if worker(model, pid) != (identity, port):
         raise ValueError('worker changed during sample')
       if values is not None:
-        ledger.observe(alias, identity, values, metrics_at, boundary_gap)
+        # A rejected history sample (e.g. during a clock correction) does
+        # not invalidate this worker's live readings or rate baseline.
+        try:
+          ledger.observe(alias, identity, values, metrics_at, boundary_gap)
+        except (ValueError, sqlite3.Error, OSError) as exc:
+          row['metricsState'] = 'history not recorded (' + type(exc).__name__ + ')'
       if slot_rows is not None:
         row.update(sampler.observe(alias, identity, slot_rows, gauges, slots_at))
       else:

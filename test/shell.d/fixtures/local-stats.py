@@ -78,6 +78,48 @@ class LiveTests(StatsTests):
     self.assertIsNone(idle['generationTokPerSec'])
 
 class SamplingTests(StatsTests):
+  def test_unused_slot_contributes_capacity_but_no_context(self):
+    active = {'id': 0, 'is_processing': True, 'id_task': 1, 'n_ctx': 4096, 'n_prompt_tokens': 250}
+    idle = {'id': 1, 'is_processing': False, 'n_ctx': 4096}
+    for other, used in [({}, 250), ({'n_prompt_tokens': 0}, 250), ({'n_prompt_tokens': 16}, 266),
+                        ({'id_task': 0}, None), ({'is_processing': True}, None)]:
+      with self.subTest(other=other):
+        rows = c.slots([active, {**idle, **other}])
+        result = c.LiveSampler().observe('m', 'worker', rows, {}, epoch(7))
+        self.assertEqual((result['contextUsed'], result['contextCapacity']), (used, 8192))
+
+  def test_history_write_failure_keeps_live_activity_and_task_rates(self):
+    listing = json.dumps({'data': [{'id': 'model', 'status': {'value': 'loaded'}}]})
+    sampler = c.LiveSampler()
+    def read(offset, decoded):
+      metrics = f'llamacpp:prompt_tokens_total 300\nllamacpp:tokens_predicted_total {decoded}\n'
+      slots = json.dumps([{'id': 0, 'is_processing': True, 'id_task': 7, 'n_prompt_tokens': 300,
+                           'n_prompt_tokens_processed': 300, 'next_token': [{'n_decoded': decoded}]}])
+      with patch.object(c, 'get', side_effect=[listing, metrics, slots]), patch.object(c, 'router_pid', return_value=10), \
+           patch.object(c, 'worker', return_value=('worker', 9001)):
+        now = epoch(7) + offset
+        live = c.sample(self.ledger, now, sampler=sampler)
+        return self.ledger.record(now, live)
+
+    read(0, 10)
+    rollback = read(-120, 20)
+    self.assertEqual(rollback['localLive']['models'][0]['state'], 'processing')
+    self.assertIsNone(rollback['localLive']['models'][0]['generationTokPerSec'])
+    for record in [read(-115, 30), read(-110, 40)]:
+      self.assertEqual(record['localLive']['models'][0]['generationTokPerSec'], 2)
+      self.assertEqual(record['calendarWeek']['samples'], 1)
+    read(5, 50)
+    with patch.object(self.ledger, 'observe', side_effect=c.sqlite3.OperationalError('private detail')) as write:
+      failed = read(10, 60)
+    write.assert_called_once()
+    self.assertNotIn('private detail', json.dumps(failed))
+    self.assertIn('history not recorded', failed['localLive']['models'][0]['metricsState'])
+    self.assertEqual(failed['localLive']['models'][0]['generationTokPerSec'], 2)
+    self.assertEqual(failed['calendarWeek']['totalTokens'], 40)
+    recovered = read(15, 80)
+    self.assertEqual(recovered['localLive']['models'][0]['generationTokPerSec'], 4)
+    self.assertEqual(recovered['calendarWeek']['totalTokens'], 70)
+
   def test_worker_rates_from_one_scrape_without_slots(self):
     metrics = ('llamacpp:prompt_tokens_total 300\nllamacpp:tokens_predicted_total 60\n'
                'llamacpp:requests_processing 1\nllamacpp:prompt_tokens_seconds 0\n'
