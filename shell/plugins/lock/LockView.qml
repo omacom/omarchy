@@ -273,7 +273,8 @@ Item {
       readonly property point place: Util.placed(root.themed ? root.config : {}, width, height, parent)
       x: Util.clamp(place.x, 0, parent.width - width)
       // Under the mark, with room below for the fingerprint notice or active lockscreen OSK.
-      readonly property int bottomClearance: lockOsk.active ? lockOsk.panelHeight + 24 : 64
+      readonly property int noticeReserve: root.fingerprintConfigured && root.fingerprintUnavailable ? 56 : 0
+      readonly property int bottomClearance: lockOsk.active ? lockOsk.panelHeight + 24 + noticeReserve : 64
       y: Util.clamp(mark.item ? Math.round(mark.item.markBottom + 40) : place.y, 0, Math.max(0, parent.height - height - bottomClearance))
       // Solid among widgets, so one behind the field never muddles the password.
       color: root.themed ? Util.alpha(Commons.Color.lock.background, 1) : Commons.Color.lock.background

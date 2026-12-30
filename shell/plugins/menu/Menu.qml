@@ -1542,7 +1542,8 @@ Item {
     }
     function besideBar(edge, cardSize, screenSize) {
       var inset = barThickness + Style.gapsOut
-      return bar.position === edge ? Math.max(inset, topInset + Style.gapsOut) : screenSize - inset - cardSize
+      var minInset = edge === "top" ? Math.max(inset, topInset + Style.gapsOut) : inset
+      return bar.position === edge ? minInset : screenSize - inset - cardSize
     }
     readonly property point cardPosition: {
       if (!button) return Qt.point(Math.round((width - card.width) / 2), effectiveCardTop)

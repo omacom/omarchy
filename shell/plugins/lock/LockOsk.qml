@@ -6,22 +6,32 @@ import qs.Commons
 import qs.Commons as Commons
 
 // In-process on-screen keyboard for Omarchy's WlSessionLock screen.
-// Shown ONLY when no real physical keyboard is connected (detected via
-// Commons.InputDevices + `hyprctl -j devices`). Types directly into LockView
-// with no ydotool or /dev/uinput involvement.
+// Shown ONLY when no real typing keyboard is connected (detected via
+// Commons.InputDevices + `hyprctl -j devices`), or if detection repeatedly
+// fails/stalls so a keyboardless tablet is never locked out. Types directly
+// into LockView with no ydotool or /dev/uinput involvement.
 Item {
   id: root
+
+  // Keep the fixed physical-key order left-to-right even in RTL locales.
+  LayoutMirroring.enabled: false
+  LayoutMirroring.childrenInherit: true
 
   property bool lockActive: false
   // Default true until the probe finishes so the OSK never flashes when a
   // physical keyboard is already attached.
   property bool hasPhysicalKeyboard: true
+  property bool probeFailed: false
+  property bool probePending: false
+  property int probeRetries: 0
+  property string _probeStdout: ""
   property bool oskOpen: false
+  property bool accentsMode: false
   property bool shiftActive: false
   property bool capsActive: false
 
   readonly property bool upper: shiftActive !== capsActive
-  readonly property bool available: !hasPhysicalKeyboard
+  readonly property bool available: !hasPhysicalKeyboard || probeFailed
   readonly property bool active: available && oskOpen
   readonly property int panelHeight: Math.min(320, Math.max(240, Math.round(height * 0.36)))
   readonly property int keyRadius: Math.max(6, Style.cornerRadius > 0 ? Style.cornerRadius : 8)
@@ -41,24 +51,52 @@ Item {
   signal clearAll()
   signal submit()
 
-  readonly property var nonKeyboardPattern: /^(hl-virtual-keyboard|ydotoold-virtual-device|gpio-keys|pm8941_pwrkey|pm8941_resin|power-button|sleep-button|lid-switch|video-bus)|(-headset-jack|-wmi-hotkeys|-wireless-radio-control)(-\d+)?$/i
+  // Filter out virtual injectors, hardware buttons, vendor hotkey blocks, and
+  // HID/Bluetooth consumer-control endpoints that Hyprland lists as keyboards.
+  readonly property var nonKeyboardPattern: /^(hl-virtual-keyboard|ydotoold-virtual-device|intel-hid-events|gpio-keys|pm8941_pwrkey|pm8941_resin|power-button|sleep-button|lid-switch|video-bus|wireless-radio-control)|(-headset-jack|-consumer-control|-headset|-wmi-hotkeys|-wireless-radio-control)(-\d+)?$|\(avrcp\)$/i
 
   function isRealKeyboardName(name) {
     var s = String(name || "")
     if (!s) return false
     if (nonKeyboardPattern.test(s)) return false
-    if (/virtual-keyboard|ydotool/i.test(s)) return false
+    if (/virtual-keyboard|ydotool|consumer-control|avrcp/i.test(s)) return false
     return true
   }
 
   function probeKeyboards() {
-    if (!keyboardProbeProc.running) keyboardProbeProc.running = true
+    if (keyboardProbeProc.running) {
+      root.probePending = true
+      return
+    }
+    root.probePending = false
+    root._probeStdout = ""
+    keyboardProbeProc.running = true
+    probeTimeoutTimer.restart()
+  }
+
+  function scheduleProbeRetry() {
+    if (!root.lockActive) return
+    if (root.probeRetries >= 5) {
+      root.probeFailed = true
+      return
+    }
+    probeRetryTimer.interval = Math.min(4000, 1000 * Math.pow(2, root.probeRetries))
+    root.probeRetries++
+    probeRetryTimer.restart()
   }
 
   function applyKeyboardList(raw) {
+    var trimmed = String(raw || "").trim()
+    if (!trimmed) return false
     var data
-    try { data = JSON.parse(raw || "{}") } catch (e) { return }
-    var kbs = data && Array.isArray(data.keyboards) ? data.keyboards : []
+    try { data = JSON.parse(trimmed) } catch (e) { return false }
+    if (!data || !Array.isArray(data.keyboards)) return false
+
+    probeRetryTimer.stop()
+    root.probeRetries = 0
+    root.probeFailed = false
+
+    var kbs = data.keyboards
     var foundReal = false
     for (var i = 0; i < kbs.length; i++) {
       if (isRealKeyboardName(kbs[i] && kbs[i].name)) {
@@ -74,6 +112,7 @@ Item {
     } else if (!wasAvailable && root.lockActive) {
       root.oskOpen = true
     }
+    return true
   }
 
   onLockActiveChanged: {
@@ -81,6 +120,7 @@ Item {
       root.probeKeyboards()
     } else {
       root.stopRepeat()
+      probeRetryTimer.stop()
       root.shiftActive = false
     }
   }
@@ -101,8 +141,39 @@ Item {
     command: ["hyprctl", "-j", "devices"]
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: root.applyKeyboardList(text)
+      onStreamFinished: root._probeStdout = text
     }
+    onExited: function(exitCode) {
+      probeTimeoutTimer.stop()
+      var ok = exitCode === 0 && root.applyKeyboardList(root._probeStdout)
+      root._probeStdout = ""
+      if (!ok) {
+        root.scheduleProbeRetry()
+      }
+      if (root.probePending && root.lockActive) {
+        root.probePending = false
+        Qt.callLater(root.probeKeyboards)
+      }
+    }
+  }
+
+  Timer {
+    id: probeTimeoutTimer
+    interval: 2000
+    repeat: false
+    onTriggered: {
+      if (keyboardProbeProc.running) {
+        keyboardProbeProc.running = false
+        root.scheduleProbeRetry()
+      }
+    }
+  }
+
+  Timer {
+    id: probeRetryTimer
+    interval: 1000
+    repeat: false
+    onTriggered: if (root.lockActive) root.probeKeyboards()
   }
 
   property var repeatDef: null
@@ -145,17 +216,27 @@ Item {
   }
 
   Component.onCompleted: if (root.lockActive) root.probeKeyboards()
-  Component.onDestruction: root.stopRepeat()
+  Component.onDestruction: {
+    root.stopRepeat()
+    probeTimeoutTimer.stop()
+    probeRetryTimer.stop()
+  }
 
   function keyLabel(def) {
     if (def.type === "char") {
       if (def.sym) return root.shiftActive ? def.upper : def.lower
       return root.upper ? def.upper : def.lower
     }
+    if (def.type === "page") return root.accentsMode ? "ABC" : "ÀÉ" // i18n: ignore
+    if (def.labelKey) {
+      var translated = Commons.I18n.t(def.labelKey)
+      return def.prefix ? def.prefix + translated : translated
+    }
     return def.label || ""
   }
 
   function isModActive(def) {
+    if (def.type === "page") return root.accentsMode
     if (def.type !== "mod") return false
     if (def.mod === "shift") return root.shiftActive
     if (def.mod === "caps") return root.capsActive
@@ -170,6 +251,11 @@ Item {
       return
     }
     if (!root.lockActive) return
+    if (def.type === "page") {
+      root.accentsMode = !root.accentsMode
+      root.shiftActive = false
+      return
+    }
     if (def.type === "mod") {
       if (def.mod === "shift") root.shiftActive = !root.shiftActive
       else if (def.mod === "caps") root.capsActive = !root.capsActive
@@ -217,10 +303,10 @@ Item {
       { lower: "0", upper: ")", type: "char", sym: true, w: 1.0 },
       { lower: "-", upper: "_", type: "char", sym: true, w: 1.0 },
       { lower: "=", upper: "+", type: "char", sym: true, w: 1.0 },
-      { label: "⌫", type: "backspace", w: 1.8, modStyle: true, repeat: true }
+      { label: "⌫", type: "backspace", w: 1.8, modStyle: true, repeat: true } // i18n: ignore
     ],
     [
-      { label: "Clear", type: "clear", w: 1.4, modStyle: true },
+      { labelKey: "lock.oskClear", type: "clear", w: 1.4, modStyle: true },
       { lower: "q", upper: "Q", type: "char", w: 1.0 },
       { lower: "w", upper: "W", type: "char", w: 1.0 },
       { lower: "e", upper: "E", type: "char", w: 1.0 },
@@ -236,7 +322,7 @@ Item {
       { lower: "\\", upper: "|", type: "char", sym: true, w: 1.4 }
     ],
     [
-      { label: "Caps", type: "mod", mod: "caps", w: 1.7, modStyle: true },
+      { labelKey: "lock.oskCaps", type: "mod", mod: "caps", w: 1.7, modStyle: true },
       { lower: "a", upper: "A", type: "char", w: 1.0 },
       { lower: "s", upper: "S", type: "char", w: 1.0 },
       { lower: "d", upper: "D", type: "char", w: 1.0 },
@@ -248,10 +334,10 @@ Item {
       { lower: "l", upper: "L", type: "char", w: 1.0 },
       { lower: ";", upper: ":", type: "char", sym: true, w: 1.0 },
       { lower: "'", upper: "\"", type: "char", sym: true, w: 1.0 },
-      { label: "Enter", type: "enter", w: 2.1, modStyle: true }
+      { labelKey: "lock.oskEnter", type: "enter", w: 2.1, modStyle: true }
     ],
     [
-      { label: "⇧ Shift", type: "mod", mod: "shift", w: 2.2, modStyle: true },
+      { labelKey: "lock.oskShift", prefix: "⇧ ", type: "mod", mod: "shift", w: 2.2, modStyle: true },
       { lower: "z", upper: "Z", type: "char", w: 1.0 },
       { lower: "x", upper: "X", type: "char", w: 1.0 },
       { lower: "c", upper: "C", type: "char", w: 1.0 },
@@ -262,16 +348,80 @@ Item {
       { lower: ",", upper: "<", type: "char", sym: true, w: 1.0 },
       { lower: ".", upper: ">", type: "char", sym: true, w: 1.0 },
       { lower: "/", upper: "?", type: "char", sym: true, w: 1.0 },
-      { label: "⇧", type: "mod", mod: "shift", w: 1.6, modStyle: true }
+      { label: "⇧", type: "mod", mod: "shift", w: 1.6, modStyle: true } // i18n: ignore
     ],
     [
-      { label: "Space", type: "space", w: 9.0, repeat: true },
-      { label: "✕", type: "close", w: 1.4, closeStyle: true }
+      { type: "page", w: 1.4, modStyle: true },
+      { labelKey: "lock.oskSpace", type: "space", w: 7.6, repeat: true },
+      { label: "✕", type: "close", w: 1.4, closeStyle: true } // i18n: ignore
     ]
   ]
 
-  // Subtle toggle button shown only when no physical keyboard is connected and
-  // the lockscreen OSK is closed.
+  // Extended Latin & currency page so non-US passwords (e.g. French é,
+  // German ü/ß, Spanish ñ, Nordic ø/å, Polish ł) can be entered without a
+  // physical keyboard.
+  readonly property var accentRows: [
+    [
+      { lower: "é", upper: "É", type: "char", w: 1.0 },
+      { lower: "è", upper: "È", type: "char", w: 1.0 },
+      { lower: "ê", upper: "Ê", type: "char", w: 1.0 },
+      { lower: "ë", upper: "Ë", type: "char", w: 1.0 },
+      { lower: "á", upper: "Á", type: "char", w: 1.0 },
+      { lower: "à", upper: "À", type: "char", w: 1.0 },
+      { lower: "â", upper: "Â", type: "char", w: 1.0 },
+      { lower: "ä", upper: "Ä", type: "char", w: 1.0 },
+      { lower: "ã", upper: "Ã", type: "char", w: 1.0 },
+      { lower: "å", upper: "Å", type: "char", w: 1.0 },
+      { label: "⌫", type: "backspace", w: 1.6, modStyle: true, repeat: true } // i18n: ignore
+    ],
+    [
+      { labelKey: "lock.oskClear", type: "clear", w: 1.4, modStyle: true },
+      { lower: "í", upper: "Í", type: "char", w: 1.0 },
+      { lower: "ì", upper: "Ì", type: "char", w: 1.0 },
+      { lower: "î", upper: "Î", type: "char", w: 1.0 },
+      { lower: "ï", upper: "Ï", type: "char", w: 1.0 },
+      { lower: "ó", upper: "Ó", type: "char", w: 1.0 },
+      { lower: "ò", upper: "Ò", type: "char", w: 1.0 },
+      { lower: "ô", upper: "Ô", type: "char", w: 1.0 },
+      { lower: "ö", upper: "Ö", type: "char", w: 1.0 },
+      { lower: "õ", upper: "Õ", type: "char", w: 1.0 },
+      { lower: "ø", upper: "Ø", type: "char", w: 1.0 }
+    ],
+    [
+      { labelKey: "lock.oskCaps", type: "mod", mod: "caps", w: 1.5, modStyle: true },
+      { lower: "ú", upper: "Ú", type: "char", w: 1.0 },
+      { lower: "ù", upper: "Ù", type: "char", w: 1.0 },
+      { lower: "û", upper: "Û", type: "char", w: 1.0 },
+      { lower: "ü", upper: "Ü", type: "char", w: 1.0 },
+      { lower: "ç", upper: "Ç", type: "char", w: 1.0 },
+      { lower: "ñ", upper: "Ñ", type: "char", w: 1.0 },
+      { lower: "ß", upper: "ẞ", type: "char", w: 1.0 },
+      { lower: "ý", upper: "Ý", type: "char", w: 1.0 },
+      { labelKey: "lock.oskEnter", type: "enter", w: 1.9, modStyle: true }
+    ],
+    [
+      { labelKey: "lock.oskShift", prefix: "⇧ ", type: "mod", mod: "shift", w: 1.8, modStyle: true },
+      { lower: "æ", upper: "Æ", type: "char", w: 1.0 },
+      { lower: "œ", upper: "Œ", type: "char", w: 1.0 },
+      { lower: "ł", upper: "Ł", type: "char", w: 1.0 },
+      { lower: "š", upper: "Š", type: "char", w: 1.0 },
+      { lower: "ž", upper: "Ž", type: "char", w: 1.0 },
+      { lower: "ć", upper: "Ć", type: "char", w: 1.0 },
+      { lower: "č", upper: "Č", type: "char", w: 1.0 },
+      { lower: "€", upper: "£", type: "char", sym: true, w: 1.0 },
+      { lower: "°", upper: "±", type: "char", sym: true, w: 1.0 }
+    ],
+    [
+      { type: "page", w: 1.4, modStyle: true },
+      { labelKey: "lock.oskSpace", type: "space", w: 7.6, repeat: true },
+      { label: "✕", type: "close", w: 1.4, closeStyle: true } // i18n: ignore
+    ]
+  ]
+
+  readonly property var activeRows: accentsMode ? accentRows : rows
+
+  // Subtle toggle button shown only when no physical keyboard is connected (or
+  // detection repeatedly fails) and the lockscreen OSK is closed.
   Rectangle {
     objectName: "lockOskToggle"
     visible: root.available && !root.oskOpen
@@ -330,7 +480,7 @@ Item {
       spacing: 7
 
       Repeater {
-        model: root.rows
+        model: root.activeRows
 
         RowLayout {
           id: keyRow

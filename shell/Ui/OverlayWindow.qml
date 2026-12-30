@@ -151,6 +151,32 @@ PanelWindow {
     Qt.callLater(function() { window.remapping = false })
   }
 
+  property bool _oskAttached: false
+
+  function syncOskAttachment() {
+    var want = window.shown && window.respectsOskInset
+    if (want === window._oskAttached) return
+    window._oskAttached = want
+    if (want) Commons.OskState.attach()
+    else Commons.OskState.detach()
+  }
+
+  onRespectsOskInsetChanged: syncOskAttachment()
+  Component.onDestruction: if (window._oskAttached) {
+    window._oskAttached = false
+    Commons.OskState.detach()
+  }
+
+  // Refresh monitor reserved edges while an opted-in overlay is open so a
+  // top bar that toggles or resizes without unmapping updates topInset live.
+  Timer {
+    id: reservedTimer
+    interval: 250
+    repeat: true
+    running: window.shown && window.respectsOskInset
+    onTriggered: Hyprland.refreshMonitors()
+  }
+
   // Live monitor scaling does not emit a Hyprland monitor event, so its cached
   // scale can lag behind Qt. Refresh on opening and on scale changes while open.
   onShownChanged: {
@@ -160,6 +186,7 @@ PanelWindow {
       focusConfirmed = false
       hasRevealed = false
     }
+    syncOskAttachment()
     if (shown) {
       Hyprland.refreshMonitors()
       Commons.OskState.refresh()

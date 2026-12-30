@@ -245,6 +245,7 @@ const win = {
   geometryReady: false,
   hasRevealed: true,
   remap() { runRemap(win, Qt) },
+  syncOskAttachment() {},
 }
 
 runShown(win, Hyprland, Commons)
@@ -461,6 +462,81 @@ assertEqual(evalMask({ respectsOskInset: true, bottomInset: 0 }, regionObj), nul
   'opted-in overlay keeps full input when no OSK inset is active')
 assertEqual(evalMask({ respectsOskInset: true, bottomInset: 336 }, regionObj), regionObj,
   'opted-in overlay applies usableInputRegion when an OSK inset is active')
+
+// Verify OverlayWindow pairs OskState attach/detach and runs reservedTimer only when shown && respectsOskInset.
+const syncAttachBody = /function syncOskAttachment\(\) \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+let attaches = 0
+let detaches = 0
+const attachWin = { shown: false, respectsOskInset: false, _oskAttached: false }
+const attachCommons = { OskState: { attach() { attaches++ }, detach() { detaches++ } } }
+const runSyncAttach = new Function('window', 'Commons', syncAttachBody)
+runSyncAttach(attachWin, attachCommons)
+assertEqual(attaches, 0, 'hidden overlay does not attach OskState watcher')
+attachWin.shown = true
+runSyncAttach(attachWin, attachCommons)
+assertEqual(attaches, 0, 'unadapted overlay does not attach OskState watcher')
+attachWin.respectsOskInset = true
+runSyncAttach(attachWin, attachCommons)
+runSyncAttach(attachWin, attachCommons)
+assertEqual(attaches, 1, 'opted-in showing overlay attaches OskState watcher once')
+attachWin.shown = false
+runSyncAttach(attachWin, attachCommons)
+runSyncAttach(attachWin, attachCommons)
+assertEqual(detaches, 1, 'closing overlay detaches OskState watcher once')
+
+const reservedTimerBlock = /Timer \{\s*id: reservedTimer\n([\s\S]*?)\n  \}/.exec(overlay)[1]
+const reservedRunningExpr = /^\s*running: ([^\n]+)/m.exec(reservedTimerBlock)[1]
+const evalReservedRunning = new Function('window', `return ${reservedRunningExpr}`)
+assertEqual(evalReservedRunning({ shown: false, respectsOskInset: true }), false,
+  'reservedTimer stays idle when overlay is hidden')
+assertEqual(evalReservedRunning({ shown: true, respectsOskInset: false }), false,
+  'reservedTimer stays idle on unadapted overlays')
+assertEqual(evalReservedRunning({ shown: true, respectsOskInset: true }), true,
+  'reservedTimer refreshes reserved edges while an opted-in overlay is open')
+
+// Verify OskState watchTimer and refresh() re-arming for files created/recreated after overlay open.
+const watchTimerBlock = /Timer \{\n([\s\S]*?)\n  \}/.exec(oskQml)[1]
+const watchRunningExpr = /^\s*running: ([^\n]+)/m.exec(watchTimerBlock)[1]
+const evalWatchRunning = new Function('root', `return ${watchRunningExpr}`)
+assertEqual(evalWatchRunning({ activeOverlayCount: 0, insetFilePath: '/run/user/1000/omarchy-osk-height' }), false,
+  'OskState watchTimer stays idle when no opted-in overlay is open')
+assertEqual(evalWatchRunning({ activeOverlayCount: 1, insetFilePath: '/run/user/1000/omarchy-osk-height' }), true,
+  'OskState watchTimer runs while an opted-in overlay is open')
+assertEqual(evalWatchRunning({ activeOverlayCount: 1, insetFilePath: '' }), false,
+  'OskState watchTimer stays idle when XDG_RUNTIME_DIR is unset')
+
+const rearmBody = /function _rearmWatcher\(\) \{([\s\S]*?)\n  \}/.exec(oskQml)[1]
+const oskRefreshBody = /function refresh\(\) \{([\s\S]*?)\n  \}/.exec(oskQml)[1]
+const watchTransitions = []
+let readerReloads = 0
+let readerLoaded = true
+let readerContent = '336 DSI-1'
+const mockWatcher = {
+  set watchChanges(v) { watchTransitions.push(['watchChanges', v]) },
+  reload() { watchTransitions.push(['reload']) },
+}
+const mockReader = {
+  reload() { readerReloads++ },
+  get loaded() { return readerLoaded },
+  text() { return readerContent },
+}
+const oskStateCtx = {
+  insetFilePath: '/run/user/1000/omarchy-osk-height',
+  insetText: '',
+  _readFailed: false,
+  _rearmWatcher() { new Function('watcher', rearmBody)(mockWatcher) },
+}
+const runOskRefresh = new Function('ctx', 'reader', `with (ctx) { ${oskRefreshBody} }`)
+runOskRefresh(oskStateCtx, mockReader)
+assertDeepEqual(watchTransitions, [['watchChanges', false], ['watchChanges', true], ['reload']],
+  'OskState re-arms watcher before reading so recreated files are tracked')
+assertEqual(readerReloads, 1, 'OskState reloads reader synchronously')
+assertEqual(oskStateCtx.insetText, '336 DSI-1', 'OskState updates insetText on successful read')
+oskStateCtx._readFailed = true
+readerLoaded = false
+readerContent = 'stale'
+runOskRefresh(oskStateCtx, mockReader)
+assertEqual(oskStateCtx.insetText, '', 'OskState clears insetText when the inset file disappears')
 const sampleWin = { width: 1440, height: 900, topInset: 30, bottomInset: 336, usableHeight: 534 }
 assertDeepEqual(
   {
@@ -556,6 +632,8 @@ checkPickerOverlay('shell/plugins/menu/Menu.qml', {
       )
     assertEqual(evalBesideBar('top', 24, 30, 'top', 400, 564), 40,
       'besideBar clears topInset + gapsOut even when reserved exceeds barThickness')
+    assertEqual(evalBesideBar('left', 32, 60, 'left', 300, 360), 42,
+      'besideBar never applies topInset horizontally to a left bar')
     assertEqual(evalBesideBar('bottom', 32, 0, 'top', 400, 564), 122,
       'besideBar positions bottom-bar menus above the bottom edge')
 
