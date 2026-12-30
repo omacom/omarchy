@@ -15,9 +15,10 @@ set -euo pipefail
 # Run early in the graphical session, before apps ask for secrets: restore a
 # fresh cleartext default when the on-disk keyring is unparseable.
 #
-# Only SDDM autologin needs that passwordless keyring. A password login
-# unlocks a normal gnome-keyring through pam, and resetting it here would
-# throw away a working default on every boot.
+# Only autologin needs that passwordless keyring. Current installs autologin
+# through greetd; older ones still have SDDM's autologin file. A password
+# login unlocks a normal gnome-keyring through pam, and resetting it here
+# would throw away a working default on every boot.
 #
 # A password-protected default under autologin is either the replacement
 # gnome-keyring created after the cleartext keyring broke, or a deliberate
@@ -44,6 +45,7 @@ fi
 
 KEYRING_DIR="${OMARCHY_KEYRING_DIR:-$HOME/.local/share/keyrings}"
 AUTOLOGIN_CONF="${OMARCHY_AUTOLOGIN_CONF:-/etc/sddm.conf.d/autologin.conf}"
+GREETD_CONF="${OMARCHY_GREETD_CONF:-/etc/greetd/config.toml}"
 CLEARTEXT_NAME="Default_keyring"
 CLEARTEXT_FILE="$KEYRING_DIR/$CLEARTEXT_NAME.keyring"
 DEFAULT_FILE="$KEYRING_DIR/default"
@@ -105,6 +107,29 @@ backup_file() {
   mv -f "$file" "$file.broken-$stamp"
 }
 
+# greetd autologin is [initial_session] user = "...", written by
+# omarchy-system-login. SDDM's User= file is only consulted when greetd's
+# config is absent, because omarchy-upgrade-to-quattro deletes that file.
+autologin_user() {
+  if [[ -f $GREETD_CONF ]]; then
+    awk '
+      /^\[initial_session\]/ { in_section = 1; next }
+      /^\[/ { in_section = 0 }
+      in_section && $0 ~ /^[[:space:]]*user[[:space:]]*=/ {
+        sub(/^[[:space:]]*user[[:space:]]*=[[:space:]]*/, "")
+        gsub(/^"|"$/, "")
+        print
+        exit
+      }
+    ' "$GREETD_CONF"
+    return
+  fi
+
+  if [[ -f $AUTOLOGIN_CONF ]]; then
+    awk -F= '/^User=/ { print $2; exit }' "$AUTOLOGIN_CONF"
+  fi
+}
+
 # An explicit --reset is the user asking for the passwordless default, so it
 # always runs.
 reset_encrypted=0
@@ -115,7 +140,7 @@ fi
 # Password logins keep whatever default the user already has. That includes a
 # second account on a machine that autologins someone else.
 if [[ $reset_encrypted == 0 ]]; then
-  if [[ ! -f $AUTOLOGIN_CONF ]] || [[ $(awk -F= '/^User=/ { print $2; exit }' "$AUTOLOGIN_CONF") != $(id -un) ]]; then
+  if [[ $(autologin_user) != $(id -un) ]]; then
     exit 0
   fi
 fi
