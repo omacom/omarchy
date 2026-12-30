@@ -210,6 +210,27 @@ done <"$tmp/agent-token.log"
 [[ ${agent_args[3]} == *"[redacted]@example.com/a b.git"* ]] || fail "agent prompt keeps the redacted theme URL"
 pass "theme install errors redact embedded HTTPS tokens before agent review"
 
+# 9b. If the redacted copy cannot be written, drop the transcript instead of
+# handing the original token to the agent.
+cat >"$mock_bin/mktemp" <<'SH'
+#!/bin/bash
+if [[ ${1-} == *.log.XXXXXX ]]; then
+  exit 1
+fi
+exec /usr/bin/mktemp "$@"
+SH
+chmod +x "$mock_bin/mktemp"
+HOME="$tmp/home" run_presentation "grok" "omarchy-theme-install $(printf '%q' "$token_url")"
+[[ -s $tmp/notify.log ]] || fail "failed redaction still notifies the default agent"
+notify_args=()
+while IFS= read -r -d '' arg; do
+  notify_args+=("$arg")
+done <"$tmp/notify.log"
+[[ ${notify_args[7]} == "" ]] || fail "failed redaction must not pass the original transcript" "${notify_args[7]}"
+[[ -z $(find "$tmp/tmp" -name 'omarchy-presentation.*.log') ]] || fail "failed redaction deletes the unredacted transcript"
+rm -f "$mock_bin/mktemp"
+pass "failed transcript redaction drops the unredacted log"
+
 # 10. OpenCode review in CLI mode must ask before tools run.
 rm -f "$mock_bin/omarchy-agent"
 hash -r

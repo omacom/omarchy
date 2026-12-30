@@ -30,9 +30,16 @@ else
   # for example when Appearance > Theme > Install rejects a repository name.
   # Strip that before the log is kept or handed to the agent.
   if [[ -f $log_file ]]; then
-    redacted_log=$(mktemp "${log_file}.XXXXXX")
-    LC_ALL=C sed -E "s#([A-Za-z][A-Za-z0-9+.-]*://)[^/@[:space:]]+@#\\1[redacted]@#g" "$log_file" >"$redacted_log"
-    mv "$redacted_log" "$log_file"
+    redacted_log=""
+    if redacted_log=$(mktemp "${log_file}.XXXXXX") &&
+      LC_ALL=C sed -E "s#([A-Za-z][A-Za-z0-9+.-]*://)[^/@[:space:]]+@#\\1[redacted]@#g" "$log_file" >"$redacted_log" &&
+      mv "$redacted_log" "$log_file"; then
+      :
+    else
+      # A failed rewrite must not leave the original transcript for the agent.
+      rm -f "$redacted_log" "$log_file"
+      log_file=""
+    fi
   fi
   safe_cmd=$(printf "%s" "$cmd" | LC_ALL=C sed -E "s#([A-Za-z][A-Za-z0-9+.-]*://)[^/@[:space:]]+@#\\1[redacted]@#g")
   if [[ -z $(omarchy-default-agent 2>/dev/null || true) ]] || ! omarchy-notification-send \
