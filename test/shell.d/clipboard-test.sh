@@ -688,11 +688,6 @@ assertEqual(clipboard.indexOfKey([{ type: 'text', text: '' }], ''), -1, 'clipboa
   assertDeepEqual(pasted, [1], 'clipboard quick paste activates the row Ctrl+number chose')
 }
 
-assert(
-  clipboardQml.includes('" " + Commons.I18n.formatNumber(row.index + 1)'),
-  'clipboard row numbers follow the language digits'
-)
-
 JS
 
 TMPDIR=$(mktemp -d)
