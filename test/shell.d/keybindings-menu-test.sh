@@ -631,19 +631,16 @@ pass "Lua bind scan ends an indexed walk over a stub collection and keeps the bi
 
 # Help flags print usage to stdout without toggling the shell overlay, and
 # unknown options or invalid argument counts report to stderr and exit non-zero.
-flag_bin=$tmpdir/flag-bin
-mkdir -p "$flag_bin"
-cat >"$flag_bin/omarchy-shell" <<EOF
+cat >"$stub_bin/omarchy-shell" <<EOF
 #!/bin/bash
 : >"$tmpdir/shell-toggled"
 EOF
-chmod +x "$flag_bin/omarchy-shell"
+chmod +x "$stub_bin/omarchy-shell"
 
 usage="Usage: omarchy-menu-keybindings [--print|-p|--records|--dispatch <dispatcher> [arg]]"
 for flag in -h --help; do
-  rm -f "$tmpdir/shell-toggled" "$tmpdir/flag.out" "$tmpdir/flag.err"
   status=0
-  PATH="$flag_bin:$ROOT/bin:$PATH" bash "$menu" "$flag" >"$tmpdir/flag.out" 2>"$tmpdir/flag.err" || status=$?
+  PATH="$stub_bin:$ROOT/bin:$PATH" bash "$menu" "$flag" >"$tmpdir/flag.out" 2>"$tmpdir/flag.err" || status=$?
   (( status == 0 )) && [[ $(<"$tmpdir/flag.out") == "$usage" && ! -s $tmpdir/flag.err && ! -e $tmpdir/shell-toggled ]] ||
     fail "omarchy-menu-keybindings $flag prints usage to stdout without toggling the overlay"
 done
@@ -651,9 +648,8 @@ pass "omarchy-menu-keybindings prints usage for -h and --help without toggling t
 
 for bad in "--invalid" "-x" "--print extra" "--records extra" "--dispatch" "--dispatch a b c" "--help extra" "extra"; do
   read -r -a args <<<"$bad"
-  rm -f "$tmpdir/shell-toggled" "$tmpdir/flag.out" "$tmpdir/flag.err"
   status=0
-  PATH="$flag_bin:$ROOT/bin:$PATH" bash "$menu" "${args[@]}" >"$tmpdir/flag.out" 2>"$tmpdir/flag.err" || status=$?
+  PATH="$stub_bin:$ROOT/bin:$PATH" bash "$menu" "${args[@]}" >"$tmpdir/flag.out" 2>"$tmpdir/flag.err" || status=$?
   (( status != 0 )) && [[ ! -s $tmpdir/flag.out && ! -e $tmpdir/shell-toggled ]] &&
     grep -qF -- "$usage" "$tmpdir/flag.err" ||
     fail "omarchy-menu-keybindings $bad prints usage to stderr and exits non-zero without toggling the overlay"
