@@ -58,15 +58,16 @@ with patch.object(chooser["Gio"], "bus_get_sync", return_value=bus), \
      patch.object(chooser["GLib"], "timeout_add_seconds") as timer:
     loop.return_value.run.side_effect = lambda: timer.call_args.args[1]()
     assert chooser["main"]() == 1, "an unanswered chooser is not a launch failure"
+    # GTK can send 2 on Escape or window close. Both dismissals must stay quiet.
     for code in (1, 2):
         def respond():
             params = Mock()
             params.unpack.return_value = (code, {})
             bus.signal_subscribe.call_args.args[-1](None, None, None, None, None, params)
         loop.return_value.run.side_effect = respond
-        assert chooser["main"]() == code
+        assert chooser["main"]() == 1, f"response {code} should leave nothing picked"
     options = bus.call_sync.call_args.args[4].unpack()[2]
     patterns = options["filters"][0][1]
     assert any(fnmatch.fnmatchcase("Logo.PnG", glob) for _, glob in patterns)
 PY
-pass "file selection distinguishes failure from cancellation and accepts mixed-case extensions"
+pass "file selection keeps dismissals quiet and accepts mixed-case extensions"

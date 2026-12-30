@@ -62,12 +62,10 @@ def main():
     bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
     loop = GLib.MainLoop()
     uris = []
-    response = None
 
     def on_response(connection, sender, path, interface, signal, params):
-        nonlocal response
-        response, results = params.unpack()
-        if response == 0:
+        code, results = params.unpack()
+        if code == 0:
             uris.extend(results.get("uris", []))
         loop.quit()
 
@@ -129,10 +127,6 @@ def main():
 
     GLib.timeout_add_seconds(ANSWER_TIMEOUT_SEC, loop.quit)
     loop.run()
-
-    # A timeout leaves the chooser unanswered. Treat it like cancellation.
-    if response not in (None, 0, 1):
-        return EXIT_CHOOSER_FAILED
 
     for uri in uris:
         print(GLib.filename_from_uri(uri)[0])
