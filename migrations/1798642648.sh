@@ -14,6 +14,9 @@ if omarchy-pkg-present intel-ipu7-camera; then
   if [[ -z $required_by || $required_by == "None" ]]; then
     sudo systemctl disable --now v4l2-relayd@ipu7.service camera-init.service >/dev/null 2>&1 || true
     omarchy-pkg-drop intel-ipu7-camera
+    # intel-ipu7-camera's pre_remove strips WebRtcPipeWireCamera from browser
+    # flag files; restore it so the PipeWire/libcamera path keeps working.
+    omarchy-install-camera
   fi
 fi
 

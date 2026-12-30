@@ -78,6 +78,10 @@ EOF
 #!/bin/bash
 printf 'drop:%s\n' "\$*" >>"$tmp_dir/mig-log"
 EOF
+  cat >"$fake_bin/omarchy-install-camera" <<EOF
+#!/bin/bash
+printf 'install-camera\n' >>"$tmp_dir/mig-log"
+EOF
   cat >"$fake_bin/pacman" <<EOF
 #!/bin/bash
 case "\${1:-}" in
@@ -155,17 +159,33 @@ pass "Galaxy Book6 Pro enables WebRtcPipeWireCamera in omarchy-install-camera"
 MIG_PKG_PRESENT=1 MIG_REQUIRED_BY="None" MIG_HOOK_OWNED_RC=1 run_cleanup_migration
 grep -qxF "drop:intel-ipu7-camera" "$tmp_dir/mig-log" ||
   fail "cleanup migration drops intel-ipu7-camera on Galaxy Book6 Pro" "$(cat "$tmp_dir/mig-log")"
+awk '
+  $0 == "drop:intel-ipu7-camera" { dropped = 1; next }
+  $0 == "install-camera" && dropped { restored = 1; exit 0 }
+  END { exit (restored ? 0 : 1) }
+' "$tmp_dir/mig-log" ||
+  fail "cleanup migration restores browser camera flags via omarchy-install-camera after dropping intel-ipu7-camera" "$(cat "$tmp_dir/mig-log")"
 [[ ! -e $tmp_dir/camera-sleep-hook ]] ||
   fail "cleanup migration removes unowned camera-sleep-hook"
 [[ -e $tmp_dir/migration-done ]] ||
   fail "cleanup migration writes machine-wide done marker"
-pass "cleanup migration removes unused intel-ipu7-camera and unowned sleep hook on Galaxy Book6 Pro"
+pass "cleanup migration removes unused intel-ipu7-camera, restores browser flags, and removes unowned sleep hook on Galaxy Book6 Pro"
 
-# Owned sleep hook must not be removed.
+# Owned sleep hook must not be removed, and absent package must not re-run omarchy-install-camera.
 MIG_PKG_PRESENT=0 MIG_HOOK_OWNED_RC=0 run_cleanup_migration
 [[ -e $tmp_dir/camera-sleep-hook ]] ||
   fail "cleanup migration must not remove package-owned camera-sleep-hook"
-pass "cleanup migration preserves package-owned camera-sleep-hook"
+! grep -qxF "install-camera" "$tmp_dir/mig-log" ||
+  fail "cleanup migration must not call omarchy-install-camera when intel-ipu7-camera is absent" "$(cat "$tmp_dir/mig-log")"
+pass "cleanup migration preserves package-owned camera-sleep-hook and skips omarchy-install-camera when package is absent"
+
+# Required package must neither be dropped nor re-run omarchy-install-camera.
+MIG_PKG_PRESENT=1 MIG_REQUIRED_BY="custom-camera-meta" MIG_HOOK_OWNED_RC=0 run_cleanup_migration
+! grep -qxF "drop:intel-ipu7-camera" "$tmp_dir/mig-log" ||
+  fail "cleanup migration must not drop intel-ipu7-camera when required by another package" "$(cat "$tmp_dir/mig-log")"
+! grep -qxF "install-camera" "$tmp_dir/mig-log" ||
+  fail "cleanup migration must not call omarchy-install-camera when intel-ipu7-camera was not dropped" "$(cat "$tmp_dir/mig-log")"
+pass "cleanup migration skips drop and omarchy-install-camera when intel-ipu7-camera is required"
 
 # SSLC2000 alone (without OVTI08F4 placeholders) still enables WebRtcPipeWireCamera.
 write_acpi_devices "SSLC2000-00:SSLC2000:15"
