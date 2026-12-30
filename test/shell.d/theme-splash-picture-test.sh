@@ -34,6 +34,10 @@ cp "$test_tmp/pixel.png" "$test_tmp/moving-4.png"
 PATH="$test_tmp/bin:$PATH" "$set_picture" shutdown "$test_tmp/moving.png" black
 cp "$test_tmp/payload" "$test_tmp/frames"
 [[ $(stat -c %s "$test_tmp/frames") == $((2 * $(stat -c %s "$test_tmp/grid"))) ]] || fail "a picture's numbered frames follow it, up to the first gap"
+magick -size 960x540 xc: +noise Random "png:$test_tmp/noisy.png"
+for i in {2..16}; do cp "$test_tmp/noisy.png" "$test_tmp/noisy-$i.png"; done
+PATH="$test_tmp/bin:$PATH" "$set_picture" shutdown "$test_tmp/noisy.png" black
+(( $(stat -c %s "$test_tmp/payload") > 0 && $(stat -c %s "$test_tmp/payload") <= 512 * 1024 )) || fail "frames that take too much are made smaller until they fit"
 magick -size 100x100 xc:red "png:$test_tmp/moving-2.png"
 ! PATH="$test_tmp/bin:$PATH" "$set_picture" shutdown "$test_tmp/moving.png" black 2>/dev/null || fail "frames that differ in size are refused"
 

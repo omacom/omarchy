@@ -1303,15 +1303,18 @@ func splashPictureEncode(path, background string, shutdown bool) ([]byte, error)
 	payload, w, h, err := encode(maxW, maxH, 0)
 
 	// Noisy high-resolution images that exceed the 512 KiB budget are stepped
-	// down until they fit, falling back to 320x200 with 16 colors.
+	// down until they fit, falling back to 16 colors at 320x200 or less.
 	for _, pct := range []int{75, 50, 35} {
 		if err != nil || payload != nil {
 			break
 		}
 		payload, _, _, err = encode(max(1, w*pct/100), max(1, h*pct/100), 0)
 	}
-	if err == nil && payload == nil {
-		payload, _, _, err = encode(splashPixelWidth, splashPixelHeight, splashPixelColors)
+	for _, pct := range []int{100, 75, 50} {
+		if err != nil || payload != nil {
+			break
+		}
+		payload, _, _, err = encode(splashPixelWidth*pct/100, splashPixelHeight*pct/100, splashPixelColors)
 	}
 	if err == nil && payload == nil {
 		err = errors.New("its frames take more than 512 KiB")
