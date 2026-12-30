@@ -1,7 +1,8 @@
 -- Dictation keys are bound only once the chosen backend's own program is
 -- installed (Omarchy ships every adapter), so a selected backend that was
 -- removed doesn't hold Right Alt (AltGr) or Alt + Space for nothing.
--- Personal bindings.lua dictation keys use the same check.
+-- Personal bindings.lua dictation keys use the same check. Tiny starts no
+-- dictation daemon, so there it is never installed.
 local paths = require("default.hypr.paths")
 
 local function default_dictation()
@@ -21,12 +22,21 @@ local function default_dictation()
 end
 
 function o.dictation_installed()
+  if o.tiny() then
+    return false
+  end
+
   local backend = default_dictation()
   return backend ~= nil and not o.cmd_missing(backend)
 end
 
-if o.dictation_installed() then
+-- Superwhisper isn't there until someone dictates, so Alt + Space installs it.
+-- Right Alt waits until it is, as a held AltGr shouldn't start a download.
+if o.dictation_installed() or (not o.tiny() and default_dictation() == "superwhisper") then
   o.bind("ALT + SPACE", "Toggle dictation", "omarchy-dictation toggle")
+end
+
+if o.dictation_installed() then
   -- A modifier's mask changes between its press and release. Match the keysym
   -- independently of that mask.
   local hold = { ignore_mods = true }

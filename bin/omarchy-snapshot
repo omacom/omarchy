@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Create, list, boot into or restore system snapshots
-# omarchy:args=<create|list|boot NUMBER|restore [NUMBER|backup|--cancel]>
+# omarchy:args=create | list | boot <number> | restore [backup|--cancel] | restore <number>
 # omarchy:examples=omarchy snapshot create | omarchy snapshot boot 12 | omarchy snapshot restore 12
 # omarchy:requires-sudo=true
 
@@ -96,11 +96,15 @@ boot)
   [[ $number =~ ^[0-9]+$ ]] || { echo "$USAGE" >&2; exit 1; }
   entry=$(snapshot_entries | awk -F'\t' -v n="$number" '$1 == n { print $2 }' | sed -n 1p)
   [[ -n $entry ]] || { echo "$(omarchy-i18n snapshot.noBootEntry "$number")" >&2; exit 1; }
-  # Only arm an entry whose image is on the ESP.
-  esp=/boot
-  [[ $(findmnt -n -o FSTYPE --mountpoint /efi 2>/dev/null) == vfat ]] && esp=/efi
+  # Only arm an entry whose image is published.
+  boot=$(omarchy-boot-partitions | cut -f2)
+  [[ -n $boot ]] || exit 1
   echo "Setting snapshot $number for next boot..."
-  sudo test -s "$esp/EFI/Linux/${entry%%@*}" || { echo "$(omarchy-i18n snapshot.bootImageMissing "$number")" >&2; exit 1; }
+  if [[ $entry == *.conf ]]; then
+    sudo test -s "$boot/loader/entries/$entry" || { echo "$(omarchy-i18n snapshot.bootImageMissing "$number")" >&2; exit 1; }
+  else
+    sudo test -s "$boot/EFI/Linux/${entry%%@*}" || { echo "$(omarchy-i18n snapshot.bootImageMissing "$number")" >&2; exit 1; }
+  fi
   sudo bootctl set-oneshot "$entry"
   echo "$(omarchy-i18n snapshot.bootNext "$number")"
   confirm_reboot "$(omarchy-i18n snapshot.rebootIntoConfirm "$number")"

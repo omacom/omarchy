@@ -1,17 +1,22 @@
 -- Omarchy Hyprland setup: helpers, defaults, and current theme overrides.
 
 require("default.hypr.helpers")
+local cloud = require("default.hypr.cloud")
+local tiny = require("default.hypr.tiny")
 local require_optional = require("default.hypr.require_optional")
 
 -- Use Omarchy defaults, but don't edit these directly.
-require("default.hypr.autostart")
+if not o.tiny() then
+  require("default.hypr.autostart")
+end
 -- Before any monitor rule, so every one of them passes through it.
 require("default.hypr.wide-gamut")
 require("default.hypr.monitors")
 require("default.hypr.monitor-workspaces")
+-- Without the default bindings it still has what the menu bar and scripts call.
+require("default.hypr.bindings.clipboard")
 if _G.omarchy_default_bindings ~= false then
   require("default.hypr.bindings.media")
-  require("default.hypr.bindings.clipboard")
   require("default.hypr.bindings.input-method")
   require("default.hypr.bindings.jis")
   require("default.hypr.bindings.tiling")
@@ -33,5 +38,12 @@ require("default.hypr.dictation-backend")
 -- Current theme overrides.
 require_optional.module("omarchy.current.theme.hyprland")
 
+-- Titlebars and frames as the theme has them, before the user's own settings.
+require("default.hypr.workspace-modes").titlebars()
+
 -- Lighter defaults for a session that renders on the CPU, over the theme's.
 require("default.hypr.software-rendering")
+
+-- Tiny's and Cloud's lean looks, over the theme's.
+tiny.apply()
+cloud.apply()

@@ -78,8 +78,19 @@ cat >"$watch_bin/omarchy-notification-send" <<'SH'
 printf '%s\n' "$*" >>"$NOTIFY_LOG"
 SH
 
+cat >"$watch_bin/systemctl" <<'SH'
+#!/bin/bash
+printf 'OOMPolicy=%s\nActiveState=%s\n' "${FAKE_OOM_POLICY:-stop}" "${FAKE_ACTIVE_STATE:-inactive}"
+SH
+
+cat >"$watch_bin/xdg-terminal-exec" <<'SH'
+#!/bin/bash
+[[ ${1:-} == "--print-id" && -n ${FAKE_TERMINAL_ID:-} ]] && printf '%s\n' "$FAKE_TERMINAL_ID"
+SH
+
 chmod +x "$watch_bin/journalctl" "$watch_bin/omarchy-default-agent" \
-  "$watch_bin/omarchy-notification-wait" "$watch_bin/omarchy-notification-send"
+  "$watch_bin/omarchy-notification-wait" "$watch_bin/omarchy-notification-send" \
+  "$watch_bin/systemctl" "$watch_bin/xdg-terminal-exec"
 
 reset_entries() {
   : >"$JOURNAL_ENTRIES"
@@ -154,6 +165,18 @@ run_watch
 announced hyprland ||
   fail "un-muting a program brings its crash notifications back"
 pass "un-muting a program brings its crash notifications back"
+
+reset_entries
+crash_entry cmTC_ec671 "/tmp/my project/CMakeFiles/CMakeScratch/TryCompile-AbC123/cmTC_ec671"
+crash_entry cmTC_0bdb3 /tmp/build/CMakeFiles/CMakeScratch/TryCompile-DeF456/Debug/cmTC_0bdb3
+crash_entry cmTC_c0ffe /tmp/build/CMakeFiles/CMakeTmp/cmTC_c0ffe
+crash_entry cmTC_ec671 /usr/local/bin/cmTC_ec671
+run_watch
+! grep -Fq "/CMakeFiles/" "$NOTIFY_LOG" ||
+  fail "CMake try_run probes should not raise crash notifications"
+grep -Fq "/usr/local/bin/cmTC_ec671" "$NOTIFY_LOG" ||
+  fail "a binary with the same name outside CMake's probe directories still announces"
+pass "only CMake probe paths suppress crash notifications"
 
 # The diagnosis tells the user to mute the name the toast showed them, so the
 # toast has to show the name the watcher checks. COMM is truncated to 15
@@ -303,6 +326,11 @@ for bad_name in . .. /; do
 done
 pass "the command refuses a name that is not a name"
 
+! crash_mute hyprland off --dry-run >/dev/null 2>&1 ||
+  fail "a trailing argument should be refused"
+[[ -f $(mute_flag hyprland) ]] || fail "an invalid invocation lifted an existing mute"
+pass "extra arguments leave the mute unchanged"
+
 ! crash_mute hyprland sideways >/dev/null 2>&1 ||
   fail "an action it does not know is treated as a mute, so a typo silences a program"
 pass "the command refuses an action it does not know"
@@ -432,3 +460,69 @@ XDG_DATA_HOME="$fake_data_home" XDG_DATA_DIRS="$fake_data_home" run_watch
 grep -Fq "Closed an app to free memory" "$NOTIFY_LOG" ||
   fail "an OOM kill for a non-app unit falls back to generic wording" "$(cat "$NOTIFY_LOG")"
 pass "an OOM kill for a non-app unit uses generic wording"
+
+# Terminal scopes launched with OOMPolicy=continue survive when the kernel
+# OOM-kills a child process; resolve xdg-terminal-exec to the configured
+# terminal's desktop Name and report that a process stopped rather than claiming
+# the terminal closed.
+cat >"$fake_data_home/applications/com.mitchellh.ghostty.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=Ghostty
+Exec=ghostty --gtk-single-instance=true
+DESKTOP
+
+reset_entries
+oom_entry 'app-Hyprland-xdg\x2dterminal\x2dexec-fa6c45a1.scope' fe6faa94e7774663a0da52717891d8ef
+oom_entry 'app-Hyprland-xdg\x2dterminal\x2dexec-fa6c45a1.scope' d989611b15e44c9dbf31e3c81256e4ed
+FAKE_TERMINAL_ID=com.mitchellh.ghostty.desktop:new-window \
+  FAKE_OOM_POLICY=continue FAKE_ACTIVE_STATE=active \
+  XDG_DATA_HOME="$fake_data_home" XDG_DATA_DIRS="$fake_data_home" run_watch
+grep -Fq "Stopped a process in Ghostty to free memory" "$NOTIFY_LOG" ||
+  fail "a surviving OOMPolicy=continue terminal scope reports that a process stopped inside the resolved terminal" "$(cat "$NOTIFY_LOG")"
+grep -Fq "Closed Ghostty to free memory" "$NOTIFY_LOG" ||
+  fail "a subsequent systemd-oomd kill on the same terminal scope still reports that the terminal closed" "$(cat "$NOTIFY_LOG")"
+! grep -Fq "xdg-terminal-exec" "$NOTIFY_LOG" ||
+  fail "xdg-terminal-exec scopes resolve to the terminal's desktop Name instead of exposing the wrapper" "$(cat "$NOTIFY_LOG")"
+
+# If the terminal itself died even under OOMPolicy=continue, report it closed.
+reset_entries
+oom_entry 'app-Hyprland-xdg\x2dterminal\x2dexec-fa6c45a1.scope' fe6faa94e7774663a0da52717891d8ef
+FAKE_TERMINAL_ID=com.mitchellh.ghostty.desktop \
+  FAKE_OOM_POLICY=continue FAKE_ACTIVE_STATE=inactive \
+  XDG_DATA_HOME="$fake_data_home" XDG_DATA_DIRS="$fake_data_home" run_watch
+grep -Fq "Closed Ghostty to free memory" "$NOTIFY_LOG" ||
+  fail "an inactive OOMPolicy=continue scope reports the app closed" "$(cat "$NOTIFY_LOG")"
+pass "OOM notifications distinguish surviving OOMPolicy=continue terminal scopes and resolve xdg-terminal-exec"
+
+guard_bin="$TMPDIR/guard-bin"
+mkdir -p "$guard_bin"
+cat >"$guard_bin/journalctl" <<'SH'
+#!/bin/bash
+: >"$JOURNAL_CALLED"
+exit 124
+SH
+chmod +x "$guard_bin/journalctl"
+
+check_watch_args() {
+  local expected=$1 status=0
+  shift
+
+  OMARCHY_PATH="$ROOT" PATH="$guard_bin:$ROOT/bin:$PATH" JOURNAL_CALLED="$TMPDIR/journal-called" \
+    "$ROOT/bin/omarchy-crash-watch" "$@" >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?
+  [[ ! -e $TMPDIR/journal-called ]] || fail "crash watch $* does not run journalctl"
+  (( status == expected )) || fail "crash watch $* exits $expected" "exit $status"
+
+  if (( expected == 0 )); then
+    [[ $(<"$TMPDIR/out") == "Usage: omarchy-crash-watch" && ! -s $TMPDIR/err ]] ||
+      fail "crash watch $* prints usage only to stdout" "stdout=$(<"$TMPDIR/out") stderr=$(<"$TMPDIR/err")"
+  else
+    [[ $(<"$TMPDIR/err") == "Usage: omarchy-crash-watch" && ! -s $TMPDIR/out ]] ||
+      fail "crash watch $* prints usage only to stderr" "stdout=$(<"$TMPDIR/out") stderr=$(<"$TMPDIR/err")"
+  fi
+}
+
+check_watch_args 0 -h
+check_watch_args 0 --help
+check_watch_args 1 --bogus
+check_watch_args 1 --help bogus
+pass "crash watch handles help and rejects unsupported arguments before running journalctl"

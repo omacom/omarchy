@@ -1,0 +1,10 @@
+#!/bin/bash
+
+# omarchy:summary=Install Muse as a web app and launch it
+
+set -e
+
+echo "Installing Muse..."
+omarchy-webapp-install "Muse" "https://muse.ai" ""
+
+setsid omarchy-launch-webapp "https://muse.ai" >/dev/null 2>&1 &

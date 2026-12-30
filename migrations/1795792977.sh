@@ -4,9 +4,9 @@ omarchy-hw-razer && omarchy-pkg-present linux-omarchy || exit 0
 
 # The modules only install next to the kernel they were built with.
 installed=$(pacman -Q linux-omarchy | cut -d' ' -f2)
-offered=$(LC_ALL=C pacman -Si linux-omarchy-openrazer 2>/dev/null | awk '/^Version/ { print $3 }' || true)
+offered=$(pacman -Si linux-omarchy-openrazer 2>/dev/null | grep -o 'linux-omarchy=[^ ]*' || true)
 
-if [[ $offered != "$installed" ]] || ! pacman -Si openrazer-driver &>/dev/null; then
+if [[ $offered != "linux-omarchy=$installed" ]] || ! pacman -Si openrazer-driver &>/dev/null; then
   echo "Waiting for linux-omarchy-openrazer $installed to reach this machine's packages"
   exit 75
 fi

@@ -48,8 +48,10 @@ grep -Fx 'systemctl disable --now snapper-timeline.timer' "$test_tmp/calls.log" 
 grep -Fx 'systemctl enable --now snapper-cleanup.timer limine-snapper-sync.service' "$test_tmp/calls.log" >/dev/null || fail "snapshot configure enables cleanup and Limine snapshot sync"
 pass "snapshot configure normalizes Snapper policy and services"
 
-: >"$test_tmp/calls.log"
-BOOT_BACKEND=systemd-boot configure
-grep -Fx 'systemctl enable --now snapper-cleanup.timer' "$test_tmp/calls.log" >/dev/null ||
-  fail "on systemd-boot, snapshot configure enables cleanup without Limine snapshot sync" "$(cat "$test_tmp/calls.log")"
-pass "on systemd-boot, Limine snapshot sync stays off"
+for backend in systemd-boot none; do
+  : >"$test_tmp/calls.log"
+  BOOT_BACKEND=$backend configure
+  grep -Fxq 'systemctl enable --now snapper-cleanup.timer' "$test_tmp/calls.log" ||
+    fail "with backend $backend, snapshot configure enables cleanup without Limine snapshot sync" "$(cat "$test_tmp/calls.log")"
+  pass "with backend $backend, Limine snapshot sync stays off"
+done

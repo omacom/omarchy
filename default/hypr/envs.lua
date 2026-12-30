@@ -1,12 +1,22 @@
 local paths = require("default.hypr.paths")
-local require_optional = require("default.hypr.require_optional")
 
--- GUM environment variables for styling purposes.
-require_optional.module("omarchy.current.theme.gum_env")
+-- Gum styling in ANSI palette colors, so it follows the terminal's theme.
+require("default.hypr.gum")
 
 -- Cursor size.
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
+
+-- Restore the chosen cursor theme before clients inherit the session environment.
+local cursor_file = io.open(paths.home .. "/.local/state/omarchy/current/cursors.theme", "r")
+if cursor_file then
+  local theme = cursor_file:read("*l") or ""
+  cursor_file:close()
+  if #theme <= 100 and theme:match("^%w[%w%._%+%-]*$") then
+    hl.env("XCURSOR_THEME", theme)
+    hl.env("HYPRCURSOR_THEME", theme)
+  end
+end
 
 -- Force all apps to use Wayland.
 hl.env("GDK_BACKEND", "wayland,x11,*")
@@ -16,9 +26,6 @@ hl.env("MOZ_ENABLE_WAYLAND", "1")
 hl.env("ELECTRON_OZONE_PLATFORM_HINT", "wayland")
 hl.env("OZONE_PLATFORM", "wayland")
 hl.env("XDG_SESSION_TYPE", "wayland")
-
--- Use LibreOffice's Qt6 VCL backend so it follows qtengine theming and starts ~25-30% faster than gtk3.
-hl.env("SAL_USE_VCLPLUGIN", "qt6")
 
 -- Allow better support for screen sharing (Google Meet, Discord, etc).
 hl.env("XDG_CURRENT_DESKTOP", "Hyprland")

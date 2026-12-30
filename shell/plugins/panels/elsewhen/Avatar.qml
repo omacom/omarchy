@@ -67,7 +67,10 @@ Item {
     id: disc
     anchors.fill: parent
     visible: false
-    layer.enabled: avatar.pictured
+    // Never toggled with the picture. MultiEffect keeps the mask it first saw,
+    // so a layer enabled later masks the face away, and one dropped as a scale
+    // change reloads the picture frees an item Qt is still walking.
+    layer.enabled: true
 
     Rectangle {
       anchors.fill: parent

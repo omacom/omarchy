@@ -1,0 +1,4 @@
+# Give the logged-in local user access to DRM accelerator devices such as the
+# Intel NPU (intel-npu-driver restricts /dev/accel/* to the render group).
+# Named 71- so TAG+="uaccess" is applied before systemd's 73-seat-late.rules.
+SUBSYSTEM=="accel", KERNEL=="accel*", TAG+="uaccess"
