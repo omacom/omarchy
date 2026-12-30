@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>RetroArch</title>
+  <path fill="#14143d" stroke="#14143d" stroke-width=".06" d="M11 9h3v1h-3zM18 9h3v1h-3zM10 10h1v2h-1zM14 10h1v1h-1zM17 10h1v1h-1zM21 10h1v2h-1zM5 11h2v1h-2zM9 11h1v1h-1zM11 11h1v1h-1zM15 11h2v1h-2zM20 11h1v1h-1zM22 11h1v1h-1zM25 11h2v1h-2zM4 12h1v2h-1zM7 12h2v2h-2zM23 12h2v2h-2zM27 12h1v2h-1zM3 14h1v4h-1zM28 14h1v4h-1zM4 18h3v1h-3zM25 18h3v1h-3zM7 19h3v1h-3zM14 19h4v1h-4zM22 19h3v1h-3zM9 20h1v1h-1zM12 20h2v1h-2zM18 20h2v1h-2zM22 20h1v1h-1zM8 21h1v1h-1zM12 21h1v1h-1zM19 21h1v1h-1zM23 21h1v1h-1zM9 22h3v1h-3zM20 22h3v1h-3z"/>
+  <path fill="#262672" stroke="#262672" stroke-width=".06" d="M11 10h1v1h-1zM13 10h1v1h-1zM20 10h1v1h-1zM14 11h1v1h-1zM19 11h1v1h-1zM6 12h1v2h-1zM22 12h1v2h-1zM26 12h1v2h-1zM27 14h1v4h-1zM4 17h3v1h-3zM25 17h2v1h-2zM7 18h3v1h-3zM14 18h4v1h-4zM22 18h3v1h-3zM12 19h2v1h-2zM18 19h2v1h-2zM21 19h1v3h-1zM11 20h1v2h-1zM9 21h2v1h-2zM20 21h1v1h-1zM22 21h1v1h-1z"/>
+  <path fill="#8e8ec6" stroke="#8e8ec6" stroke-width=".06" d="M12 10h1v2h-1zM18 10h2v1h-2zM17 11h1v1h-1zM5 12h1v2h-1zM9 12h3v1h-3zM15 12h2v1h-2zM20 12h2v1h-2zM25 12h1v2h-1zM9 13h1v1h-1zM4 14h1v3h-1zM7 14h2v1h-2zM23 14h2v1h-2zM10 19h1v2h-1zM20 20h1v1h-1z"/>
+  <path fill="#333399" stroke="#333399" stroke-width=".06" d="M13 11h1v8h-1zM18 11h1v8h-1zM12 12h1v2h-1zM14 12h1v6h-1zM17 12h1v6h-1zM19 12h1v2h-1zM10 13h2v1h-2zM15 13h2v5h-2zM20 13h2v1h-2zM5 14h2v3h-2zM9 14h2v4h-2zM21 14h2v4h-2zM25 14h2v3h-2zM7 15h2v3h-2zM11 15h2v4h-2zM19 15h2v4h-2zM23 15h2v3h-2zM10 18h1v1h-1zM21 18h1v1h-1zM11 19h1v1h-1zM20 19h1v1h-1z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M28 13h1v1h-1zM29 15h1v4h-1zM28 18h1v2h-1zM5 19h2v1h-2zM25 19h3v1h-3zM8 20h1v1h-1zM14 20h4v1h-4zM23 20h3v1h-3zM13 21h2v1h-2zM12 22h2v1h-2zM23 22h2v1h-2zM10 23h3v1h-3zM21 23h3v1h-3z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M11 14h2v1h-2zM19 14h2v1h-2z"/>
+</svg>

@@ -4,13 +4,14 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 
-// Shows one screensaver, a folder with a Screensaver.qml, on every display until
+// Shows one screensaver, a folder with a Screensaver.qml or one that
+// default/screensaver.qml can draw, on every display until
 // the first key, click, scroll or mouse movement. omarchy-screensaver-run puts
 // it beside the screensaver's folder and starts it.
 ShellRoot {
   id: root
 
-  readonly property url scene: Qt.resolvedUrl("scene/Screensaver.qml")
+  readonly property url scene: Qt.resolvedUrl(Quickshell.env("OMARCHY_SCREENSAVER_SETTINGS") ? "screensaver.qml" : "scene/Screensaver.qml")
   readonly property var colors: JSON.parse(Quickshell.env("OMARCHY_SCREENSAVER_PALETTE") || "{}")
   readonly property string branding: Quickshell.env("OMARCHY_SCREENSAVER_BRANDING") || ""
   readonly property string look: Quickshell.env("OMARCHY_SCREENSAVER_LOOK") || ""
