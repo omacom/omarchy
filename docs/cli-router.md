@@ -3,12 +3,13 @@
 `bin/omarchy` maps spaced commands onto the flat `bin/omarchy-*` namespace:
 `omarchy theme set foo` becomes `exec bin/omarchy-theme-set foo`. There is no
 registry to maintain — every executable `bin/omarchy-*` file is a command
-(except compiled cores under `cmd/` named `omarchy-*-core`, such as Go cores
-and the optional Rust `omarchy-cli-core`, which are invoked by thin `bin/`
-wrappers and excluded from routing), and its filename is its default
-route. When `omarchy-cli-core` (built from `cmd/omarchy-cli/`) is present and
-`OMARCHY_CLI_DISABLE_RUST` is not `1`, `bin/omarchy` delegates routing to
-`omarchy-cli-core router`; otherwise it runs the Bash implementation directly.
+(except compiled Go and Rust cores placed in `bin/` named `omarchy-*-core`,
+such as the optional Rust `omarchy-cli-core` built from `cmd/omarchy-cli/`,
+which are invoked by thin `bin/` wrappers and excluded from routing), and its
+filename is its default route. When `omarchy-cli-core` (built from
+`cmd/omarchy-cli/`) is present and `OMARCHY_CLI_DISABLE_RUST` is not `1`,
+`bin/omarchy` delegates routing to `omarchy-cli-core router`; otherwise it
+runs the Bash implementation directly.
 Metadata comments in the file header refine how it presents and routes;
 the keys are documented in
 [`agents/skills/command-metadata.md`](../agents/skills/command-metadata.md).

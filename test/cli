@@ -1166,10 +1166,10 @@ if (( EUID != 0 )); then
 
     printf '#!/bin/bash\n\n# omarchy:summary=Unreadable unrelated command\necho unrelated\n' >"$TMPDIR/omarchy-zz-unreadable"
     chmod 111 "$TMPDIR/omarchy-zz-unreadable"
-    stderr=$("$@" "$TMPDIR/omarchy" fastalias one 2>&1 >/dev/null)
+    stderr=$(LC_ALL=C "$@" "$TMPDIR/omarchy" fastalias one 2>&1 >/dev/null)
     [[ $stderr != *"Permission denied"* ]] ||
       fail "an alias dispatch reads only the commands that can own its route ($label)"
-    stderr=$("$@" "$TMPDIR/omarchy" fastalias --help 2>&1 >/dev/null)
+    stderr=$(LC_ALL=C "$@" "$TMPDIR/omarchy" fastalias --help 2>&1 >/dev/null)
     [[ $stderr == *"Permission denied"* ]] ||
       fail "alias help still loads the whole table ($label)"
     chmod 755 "$TMPDIR/omarchy-zz-unreadable"

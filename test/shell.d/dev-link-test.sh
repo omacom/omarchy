@@ -173,25 +173,27 @@ pass "dev link drops a stale Go core and falls back to the packaged core on PATH
 # Optional Rust cores (like cmd/omarchy-cli) are built when Cargo is available,
 # and fall back cleanly to Bash (removing any stale binary) when Cargo and a
 # packaged core are both absent so linking never aborts.
-mkdir -p "$checkout/cmd/omarchy-cli/target/release"
-touch "$checkout/cmd/omarchy-cli/Cargo.toml"
-printf '#!/bin/bash\nif [[ $1 == "build" && $PWD == */cmd/omarchy-cli ]]; then mkdir -p target/release; printf "#!/bin/bash\\necho rust-core-ok\\n" >target/release/omarchy-cli-core; chmod +x target/release/omarchy-cli-core; fi\n' >"$stub_bin/cargo"
+mkdir -p "$checkout/cmd/omarchy-cli/build" "$checkout/cmd/omarchy-cli/target/release"
+touch "$checkout/cmd/omarchy-cli/Cargo.toml" "$checkout/cmd/omarchy-cli/build/omarchy-cli-core"
+printf '#!/bin/bash\nif [[ $1 == "build" && " $* " == *" --release "* && " $* " == *" --locked "* && " $* " == *" --target-dir $PWD/target "* && $PWD == */cmd/omarchy-cli ]]; then mkdir -p target/release; printf "#!/bin/bash\\necho rust-core-ok\\n" >target/release/omarchy-cli-core; chmod +x target/release/omarchy-cli-core; else exit 1; fi\n' >"$stub_bin/cargo"
 chmod +x "$stub_bin/cargo"
-printf '#!/bin/bash\nif [[ $1 == "build" && $PWD == */cmd/omarchy-theme ]]; then printf "#!/bin/bash\\necho built-core-ok\\n" >"${@: -2:1}"; chmod +x "${@: -2:1}"; fi\n' >"$stub_bin/go"
-chmod +x "$stub_bin/go"
+install -m755 "$test_tmp/working-go" "$stub_bin/go"
 : >"$log_file"
 run_dev link "$checkout" --no-reboot >/dev/null
 [[ -x $checkout/bin/omarchy-cli-core ]] || fail "dev link builds optional Rust cores when cargo is available"
 [[ $("$checkout/bin/omarchy-cli-core") == "rust-core-ok" ]] || fail "newly built Rust core runs from checkout bin"
+[[ ! -e $checkout/cmd/omarchy-cli/build/omarchy-cli-core ]] || fail "dev link clears stale cmd/*/build Rust core after installing rebuilt binary"
 pass "dev link builds optional Rust cores when cargo is available"
 
+mkdir -p "$checkout/cmd/omarchy-cli/build" "$checkout/cmd/omarchy-cli/target/release"
+touch "$checkout/cmd/omarchy-cli/build/omarchy-cli-core" "$checkout/cmd/omarchy-cli/target/release/omarchy-cli-core"
 printf '#!/bin/bash\nexit 1\n' >"$stub_bin/cargo"
 : >"$log_file"
 : >"$conf_file"
 : >"$sudoers_file"
 OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" \
   run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/rust-nofallback.err"
-[[ ! -e $checkout/bin/omarchy-cli-core ]] || fail "failed Rust core build removes stale checkout binary"
+[[ ! -e $checkout/bin/omarchy-cli-core && ! -e $checkout/cmd/omarchy-cli/build/omarchy-cli-core && ! -e $checkout/cmd/omarchy-cli/target/release/omarchy-cli-core ]] || fail "failed Rust core build removes stale checkout binaries"
 grep -F "falling back to Bash" "$test_tmp/rust-nofallback.err" >/dev/null ||
   fail "dev link warns that missing Rust core falls back to Bash" "$(cat "$test_tmp/rust-nofallback.err")"
 [[ $(<"$conf_file") == "export OMARCHY_PATH=\"$checkout\"" ]] ||
