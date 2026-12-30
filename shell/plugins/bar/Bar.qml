@@ -2508,7 +2508,7 @@ Item {
         }
 
         LeftModules {
-          id: leftModules
+          id: verticalLeftModules
           window: barWindow
           pool: verticalPool
           anchors.top: parent.top
@@ -2519,7 +2519,7 @@ Item {
         LeadingEdgeClickArea {
           window: barWindow
           anchors.top: parent.top
-          anchors.bottom: leftModules.top
+          anchors.bottom: verticalLeftModules.top
           anchors.left: parent.left
           anchors.right: parent.right
         }
