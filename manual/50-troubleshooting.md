@@ -47,19 +47,20 @@ A broken session environment file can prevent the desktop from starting even whe
 Press `Ctrl + Alt + F2`, log in with your normal username and password, and inspect the current boot's user journal:
 
 ```bash
-journalctl --user -b -t uwsm_env-preloader --no-pager
+journalctl -b -t omarchy-session --no-pager
+journalctl --user -b -u omarchy-hyprland.service --no-pager
 ```
 
-Look for an error naming one of your environment files, such as `bad substitution`, just before a message that the env output mark was not found. Move that file out of `env.d` before trying to log in again. For example, if the error names `99-custom`:
+Look for an error naming one of your environment files and move that file out of `env.d` before trying to log in again. For example, if the error names `99-custom`:
 
 ```bash
 mkdir -p ~/.config/uwsm/disabled
 mv -i ~/.config/uwsm/env.d/99-custom ~/.config/uwsm/disabled/
 ```
 
-UWSM, the session manager that starts the desktop, skips a file with a syntax error, but a fatal error that only shows up while the file runs, like `bad substitution`, can still prevent the desktop from starting. A system snapshot rollback does not repair these files, because `/home` is not rolled back.
+A fatal error while an override runs can prevent the desktop from starting. A system snapshot rollback leaves these files in `/home` as they are.
 
-Once you can log in, fix the saved copy before moving it back. `sh -n` catches syntax errors without running the file, but cannot catch every error that occurs when it is sourced. Keep a working terminal open while testing changes.
+Once you can log in, fix the saved copy before moving it back. `bash -n` catches syntax errors without running the file. Keep a working terminal open while testing changes.
 
 ### The desktop won't start, or the machine has too little memory for it
 
@@ -96,9 +97,9 @@ On some ASUS ROG and TUF laptops, `Fn + Super` is an easy-to-miss chord that tog
 
 Press `Fn + Super` once before you dig into `~/.config/hypr/`, and if that doesn't bring Super back, press it again so you don't leave the lock on. This is not Fn-lock, which only changes what the F-key row does.
 
-### Some apps are huge on my display
+### Some apps are too large or too small on my display
 
-GTK and X11 apps start out drawn for a 2x display. If you're on a 1x display, pick 1x for it in the display panel (`Super + Ctrl + D`), then restart any app that's oversized. See [monitors](34-monitors.md#when-some-apps-come-out-oversized).
+GTK and X11 apps share one scale across all displays. With several screens connected, apps can look small on the denser one. If apps are oversized, check for a `GDK_SCALE` override in `~/.config/hypr/monitors.lua`. Pick a scale for your display in the display panel (`Super + Ctrl + D`) and restart the affected apps. See [monitors](34-monitors.md#when-some-apps-come-out-oversized).
 
 For Spotify, you can use `Ctrl + Minus` to shrink the UI (and `Ctrl + Plus` to make it bigger).
 

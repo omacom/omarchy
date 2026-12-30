@@ -1,0 +1,350 @@
+#!/bin/bash
+
+# omarchy:summary=Install a coding agent's background systemd service
+# omarchy:args=[--check] [--dir <path>] <claude|codex|agy>
+# omarchy:examples=omarchy install ai service claude | omarchy install ai service --check codex
+
+# Sets up a persistent user systemd service for Claude Code, Codex, or
+# Antigravity so remote GUIs and CLIs connect to one always-on host on this
+# machine. Services run on the agent's default account, with lingering enabled
+# so they start at boot and survive logout.
+
+set -euo pipefail
+
+mode=install
+dir=""
+agent=""
+
+usage() {
+  echo "Usage: omarchy-install-ai-service [--check] [--dir <path>] <claude|codex|agy>" >&2
+}
+
+while (( $# > 0 )); do
+  case "$1" in
+  --check)
+    mode=check
+    shift
+    ;;
+  --dir)
+    if (( $# < 2 )); then
+      usage
+      exit 1
+    fi
+    dir=$2
+    shift 2
+    ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  -*)
+    usage
+    exit 1
+    ;;
+  *)
+    if [[ -n $agent ]]; then
+      usage
+      exit 1
+    fi
+    agent=$1
+    shift
+    ;;
+  esac
+done
+
+case "$agent" in
+claude)
+  unit="omarchy-agent-claude.service"
+  display_name="Claude Code"
+  ;;
+codex)
+  unit="omarchy-agent-codex.service"
+  display_name="Codex"
+  ;;
+agy)
+  unit="antigravity-cli-daemon.service"
+  display_name="Antigravity"
+  ;;
+*)
+  usage
+  exit 1
+  ;;
+esac
+
+if [[ -n $dir && $agent != "claude" ]]; then
+  echo "--dir is only supported for claude." >&2
+  exit 1
+fi
+
+config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+unit_dir="$config_home/systemd/user"
+env_file="$config_home/omarchy/agent-service.env"
+
+if [[ $mode == "check" ]]; then
+  [[ -f $unit_dir/$unit ]]
+  exit $?
+fi
+
+real_cli_bin() {
+  type -aP "$1" | grep -vFm1 /omarchy/agent-accounts/bin/
+}
+
+signed_in() {
+  local codex_status
+  case "$agent" in
+  claude)
+    "${cli[@]}" auth status --json 2>/dev/null |
+      jq -e '.loggedIn == true and .authMethod == "claude.ai"' >/dev/null 2>&1
+    ;;
+  codex)
+    codex_status=$("${cli[@]}" login status 2>&1) && [[ $codex_status == *"Logged in using ChatGPT"* ]]
+    ;;
+  agy) "${cli[@]}" login --status >/dev/null 2>&1 ;;
+  esac
+}
+
+ensure_signed_in() {
+  local hint
+  local -a login_cmd
+  signed_in && return 0
+
+  case "$agent" in
+  claude) login_cmd=("${cli[@]}" auth login) ;;
+  codex | agy) login_cmd=("${cli[@]}" login) ;;
+  esac
+
+  if [[ -t 0 ]]; then
+    echo "Sign in to $display_name..."
+    "${login_cmd[@]}"
+    signed_in && return 0
+  fi
+
+  printf -v hint '%q ' "${login_cmd[@]}"
+  echo "$display_name needs a compatible sign-in for remote control. Run: ${hint% }" >&2
+  return 1
+}
+
+ensure_linger() {
+  local user=${USER:-$(id -un)}
+  if [[ $(loginctl show-user "$user" -p Linger --value 2>/dev/null || true) == "yes" ]]; then
+    return 0
+  fi
+
+  echo "Enabling user lingering so services start at boot..."
+  if [[ -t 0 ]]; then
+    sudo loginctl enable-linger "$user"
+  else
+    omarchy-sudo-prompt loginctl enable-linger "$user"
+  fi
+}
+
+write_service_env() {
+  local service_path="$HOME/.local/share/mise/shims:$HOME/.local/bin:$OMARCHY_PATH/bin:/usr/local/sbin:/usr/local/bin:/usr/bin"
+  mkdir -p "${env_file%/*}"
+  local tmp
+  tmp=$(mktemp "$env_file.XXXXXX")
+  printf 'PATH=%s\n' "$service_path" >"$tmp"
+  mv -f "$tmp" "$env_file"
+}
+
+trust_claude_dir() {
+  local work_dir=$1
+  local claude_json="$HOME/.claude.json"
+
+  if [[ -s $claude_json ]] && jq -e --arg dir "$work_dir" '.projects[$dir].hasTrustDialogAccepted == true' "$claude_json" >/dev/null 2>&1; then
+    return 0
+  fi
+
+  if [[ ! -t 0 ]]; then
+    echo "Claude Code has not trusted $work_dir yet. Run claude there once first to trust it." >&2
+    return 1
+  fi
+
+  if ! gum confirm "Trust $work_dir for Claude Code Remote Control?"; then
+    exit 130
+  fi
+
+  if [[ ! -s $claude_json ]]; then
+    jq -n --arg dir "$work_dir" '{projects: {($dir): {hasTrustDialogAccepted: true}}}' >"$claude_json"
+  else
+    local target tmp
+    target=$(realpath "$claude_json")
+    tmp=$(mktemp "$target.XXXXXX")
+    if jq --arg dir "$work_dir" '.projects[$dir].hasTrustDialogAccepted = true' "$target" >"$tmp"; then
+      mv -f "$tmp" "$target"
+    else
+      rm -f "$tmp"
+      return 1
+    fi
+  fi
+}
+
+activate_unit() {
+  local file="$unit_dir/$unit" stage active=false enabled=false stopped_daemon=false
+  if [[ $agent == "agy" ]]; then
+    file="$unit_dir/$unit.d/10-omarchy-env.conf"
+  fi
+
+  mkdir -p "${file%/*}" || return 1
+  stage=$(mktemp -d "$unit_dir/.ai-service.XXXXXX") || return 1
+  if [[ -f $file || -L $file ]] && ! cp -a "$file" "$stage/previous"; then
+    rm -rf "$stage"
+    return 1
+  fi
+  [[ -L $unit_dir/default.target.wants/$unit ]] && enabled=true
+  [[ $(systemctl --user is-active "$unit" 2>/dev/null || true) == "active" ]] && active=true
+
+  if ! cat >"$stage/new" || ! mv -fT "$stage/new" "$file"; then
+    rm -rf "$stage"
+    return 1
+  fi
+
+  if systemctl --user daemon-reload && systemctl --user enable "$unit"; then
+    # Only an unmanaged daemon needs stopping before systemd takes the socket.
+    if [[ $agent == "codex" && $active == "false" ]] &&
+      "${cli[@]}" app-server daemon stop 2>/dev/null | jq -e '.status == "stopped"' >/dev/null; then
+      stopped_daemon=true
+    fi
+    if systemctl --user restart "$unit"; then
+      rm -rf "$stage"
+      return 0
+    fi
+  fi
+
+  if [[ -e $stage/previous || -L $stage/previous ]]; then
+    mv -fT "$stage/previous" "$file" || return 1
+  else
+    rm -f "$file"
+  fi
+  rmdir "$stage"
+  if [[ $enabled == "false" ]]; then
+    rm -f "$unit_dir/default.target.wants/$unit"
+  fi
+  systemctl --user daemon-reload 2>/dev/null || true
+  if [[ $active == "true" ]]; then
+    systemctl --user start "$unit" || true
+  elif [[ $stopped_daemon == "true" ]]; then
+    "${cli[@]}" app-server daemon start >/dev/null || true
+  fi
+  return 1
+}
+
+install_claude_service() {
+  local bin=$1
+  local work_dir=$2
+  local unit_work_dir=${work_dir//%/%%}
+  local unit_bin=${bin//%/%%}
+
+  activate_unit <<UNIT
+[Unit]
+Description=Claude Code Remote Control
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=$unit_work_dir
+UnsetEnvironment=CLAUDE_CONFIG_DIR ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_AUTH_TOKEN
+EnvironmentFile=-%E/omarchy/agent-service.env
+ExecStart="$unit_bin" remote-control --name %H --spawn=same-dir --no-create-session-in-dir
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
+UNIT
+}
+
+install_codex_service() {
+  local bin=$1
+  local unit_bin=${bin//%/%%}
+
+  activate_unit <<UNIT
+[Unit]
+Description=Codex App Server Daemon
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+UnsetEnvironment=CODEX_HOME OPENAI_API_KEY CODEX_ACCESS_TOKEN
+EnvironmentFile=-%E/omarchy/agent-service.env
+ExecStart="$unit_bin" app-server daemon bootstrap --remote-control
+ExecStop=-"$unit_bin" app-server daemon stop
+
+[Install]
+WantedBy=default.target
+UNIT
+}
+
+install_agy_service() {
+  local bin=$1
+  local registered=false command executable
+
+  # A CLI moved from a user install to the package can leave a stale ExecStart.
+  if [[ -f $unit_dir/$unit ]]; then
+    command=$(systemctl --user show -p ExecStart --value "$unit")
+    executable=${command#*path=}
+    executable=${executable%% ;*}
+    if [[ $executable == /* && ! -x $executable ]]; then
+      "$bin" remote-control start --name "$(uname -n)"
+    fi
+  else
+    "$bin" remote-control start --name "$(uname -n)"
+    registered=true
+  fi
+  if ! activate_unit <<'UNIT'
+[Service]
+EnvironmentFile=-%E/omarchy/agent-service.env
+UNIT
+  then
+    if [[ $registered == "true" ]]; then
+      "$bin" remote-control stop >/dev/null 2>&1 || true
+      rm -f "$unit_dir/$unit" "$unit_dir/default.target.wants/$unit"
+      rmdir "$unit_dir/$unit.d" 2>/dev/null || true
+      systemctl --user daemon-reload 2>/dev/null || true
+    fi
+    return 1
+  fi
+}
+
+echo "Ensuring $display_name CLI is installed..."
+omarchy-install-ai-cli "$agent"
+
+if ! cli_bin=$(real_cli_bin "$agent"); then
+  echo "$display_name CLI was not found on PATH." >&2
+  exit 1
+fi
+
+case "$agent" in
+claude) cli=(env -u CLAUDE_CONFIG_DIR -u ANTHROPIC_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN -u ANTHROPIC_AUTH_TOKEN "$cli_bin") ;;
+codex) cli=(env -u CODEX_HOME -u CODEX_ACCESS_TOKEN -u OPENAI_API_KEY "$cli_bin") ;;
+agy) cli=("$cli_bin") ;;
+esac
+ensure_signed_in
+
+claude_work_dir=""
+if [[ $agent == "claude" ]]; then
+  claude_work_dir=${dir:-$HOME/Work}
+  mkdir -p "$claude_work_dir"
+  claude_work_dir=$(CDPATH="" cd -- "$claude_work_dir" >/dev/null && pwd -P)
+  if [[ $claude_work_dir == *$'\n'* || $claude_work_dir == *$'\r'* ]]; then
+    echo "Working directory cannot contain newlines." >&2
+    exit 1
+  fi
+  trust_claude_dir "$claude_work_dir"
+fi
+
+ensure_linger
+write_service_env
+
+echo "Installing $display_name service..."
+case "$agent" in
+claude) install_claude_service "$cli_bin" "$claude_work_dir" ;;
+codex) install_codex_service "$cli_bin" ;;
+agy) install_agy_service "$cli_bin" ;;
+esac
+
+echo ""
+echo "$display_name service is running ($unit)."

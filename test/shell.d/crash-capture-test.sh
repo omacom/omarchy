@@ -166,6 +166,18 @@ announced hyprland ||
   fail "un-muting a program brings its crash notifications back"
 pass "un-muting a program brings its crash notifications back"
 
+reset_entries
+crash_entry cmTC_ec671 "/tmp/my project/CMakeFiles/CMakeScratch/TryCompile-AbC123/cmTC_ec671"
+crash_entry cmTC_0bdb3 /tmp/build/CMakeFiles/CMakeScratch/TryCompile-DeF456/Debug/cmTC_0bdb3
+crash_entry cmTC_c0ffe /tmp/build/CMakeFiles/CMakeTmp/cmTC_c0ffe
+crash_entry cmTC_ec671 /usr/local/bin/cmTC_ec671
+run_watch
+! grep -Fq "/CMakeFiles/" "$NOTIFY_LOG" ||
+  fail "CMake try_run probes should not raise crash notifications"
+grep -Fq "/usr/local/bin/cmTC_ec671" "$NOTIFY_LOG" ||
+  fail "a binary with the same name outside CMake's probe directories still announces"
+pass "only CMake probe paths suppress crash notifications"
+
 # The diagnosis tells the user to mute the name the toast showed them, so the
 # toast has to show the name the watcher checks. COMM is truncated to 15
 # characters and the executable's basename is not, and announcing the truncated
@@ -313,6 +325,11 @@ for bad_name in . .. /; do
     fail "'$bad_name' is taken as a program name, and the flag that writes is not one the watcher will ever read"
 done
 pass "the command refuses a name that is not a name"
+
+! crash_mute hyprland off --dry-run >/dev/null 2>&1 ||
+  fail "a trailing argument should be refused"
+[[ -f $(mute_flag hyprland) ]] || fail "an invalid invocation lifted an existing mute"
+pass "extra arguments leave the mute unchanged"
 
 ! crash_mute hyprland sideways >/dev/null 2>&1 ||
   fail "an action it does not know is treated as a mute, so a typo silences a program"
@@ -476,3 +493,36 @@ FAKE_TERMINAL_ID=com.mitchellh.ghostty.desktop \
 grep -Fq "Closed Ghostty to free memory" "$NOTIFY_LOG" ||
   fail "an inactive OOMPolicy=continue scope reports the app closed" "$(cat "$NOTIFY_LOG")"
 pass "OOM notifications distinguish surviving OOMPolicy=continue terminal scopes and resolve xdg-terminal-exec"
+
+guard_bin="$TMPDIR/guard-bin"
+mkdir -p "$guard_bin"
+cat >"$guard_bin/journalctl" <<'SH'
+#!/bin/bash
+: >"$JOURNAL_CALLED"
+exit 124
+SH
+chmod +x "$guard_bin/journalctl"
+
+check_watch_args() {
+  local expected=$1 status=0
+  shift
+
+  OMARCHY_PATH="$ROOT" PATH="$guard_bin:$ROOT/bin:$PATH" JOURNAL_CALLED="$TMPDIR/journal-called" \
+    "$ROOT/bin/omarchy-crash-watch" "$@" >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?
+  [[ ! -e $TMPDIR/journal-called ]] || fail "crash watch $* does not run journalctl"
+  (( status == expected )) || fail "crash watch $* exits $expected" "exit $status"
+
+  if (( expected == 0 )); then
+    [[ $(<"$TMPDIR/out") == "Usage: omarchy-crash-watch" && ! -s $TMPDIR/err ]] ||
+      fail "crash watch $* prints usage only to stdout" "stdout=$(<"$TMPDIR/out") stderr=$(<"$TMPDIR/err")"
+  else
+    [[ $(<"$TMPDIR/err") == "Usage: omarchy-crash-watch" && ! -s $TMPDIR/out ]] ||
+      fail "crash watch $* prints usage only to stderr" "stdout=$(<"$TMPDIR/out") stderr=$(<"$TMPDIR/err")"
+  fi
+}
+
+check_watch_args 0 -h
+check_watch_args 0 --help
+check_watch_args 1 --bogus
+check_watch_args 1 --help bogus
+pass "crash watch handles help and rejects unsupported arguments before running journalctl"

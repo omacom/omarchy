@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import base64
+from contextlib import suppress
+from dataclasses import dataclass
 from datetime import datetime
 import difflib
+import http.client
 import json
 import math
 import os
@@ -29,6 +32,11 @@ from .client import (
   local_ai_config_dir,
   local_ai_state_dir,
 )
+from . import computer
+from .confirmation import Confirmation
+from .language import reply_language_instruction, voice_phrase
+
+VOICE_AGENTS = ("claude", "codex", "agy", "pi", "local")  # local is Pi on the local model
 
 ROUTER_SYSTEM_PROMPT = (
   "Omarchy Voice Router. Call exactly one tool. "
@@ -57,13 +65,16 @@ ROUTER_TOOLS = [
   {"type": "function", "function": {"name": "escalate", "description": "Escalate to local LLM for knowledge/chat/writing or coding agent for repo/git/shell/email/login tasks", "parameters": {"type": "object", "properties": {"target": {"type": "string", "enum": ["local", "agent"]}}, "required": ["target"]}}},
 ]
 
+SPOKEN_REPLY_STYLE = "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
+TEXT_REPLY_STYLE = "Reply concisely for a text panel. Include complete links, paths and code blocks when useful."
+
 VOICE_SYSTEM_PROMPT = (
-  "You are Omarchy, a fast voice assistant on the user's Omarchy Linux desktop with tools: open_app, dictate_text, see_screen, web_lookup. "
-  "You CANNOT open apps, type into windows, or see the screen by text alone — you MUST emit a tool call first. "
-  "Always use open_app for programs, and if it returns not_installed say so briefly. "
+  "You are Omi, a fast voice assistant on the user's Omarchy Linux desktop with tools: open_app, do_task, dictate_text, see_screen, web_lookup. "
+  "You CANNOT open apps, work in them, use a website, type into windows, or see the screen by text alone — you MUST emit a tool call first. "
+  "When they want something changed, filled in, found or done in a window, an app or on a website, call do_task at once, without looking first and without a word: it sees the window itself. Nothing is done before that call, and the result comes later. "
+  "Use open_app when all they want is a program opened, and if it returns not_installed say so briefly. "
   "Use dictate_text ONLY when the user explicitly asks to type, dictate, or write text into the focused window. "
   "Use web_lookup only when the user asks for current events, recent news, or factual details you are unsure about; answer general knowledge directly without tools. "
-  "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
 )
 
 DESKTOP_TOOLS = [
@@ -73,7 +84,7 @@ DESKTOP_TOOLS = [
       "name": "open_app",
       "description": (
         "Safely open an installed desktop app, webapp, browser, terminal, text editor, or file manager by name. "
-        "If the app is not installed it reports cleanly without OS errors."
+        "Only when they want it open: to get something done in it, use do_task. If the app is not installed it reports cleanly without OS errors."
       ),
       "parameters": {
         "type": "object",
@@ -141,8 +152,9 @@ _INLINE_CODE_RE = re.compile(r"`([^`]*)`")
 _URL_RE = re.compile(r"https?://\S+")
 _MARKDOWN_DECOR_RE = re.compile(r"(^|\s)[#>*_~]+|[*_~]+")
 _BULLET_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+", re.MULTILINE)
+_HOME_RE = re.compile(r"(?<![^\s\"'(])~/(?=\w)")
 _SPACE_RE = re.compile(r"\s+")
-_SENTENCE_BREAK_RE = re.compile(r"(?:(?<=[.!?])|(?<=[;:]))\s+")
+_SENTENCE_BREAK_RE = re.compile(r"(?<=[.!?;:])\s+|(?<=[。！？])\s*")
 
 
 def sanitize_spoken_text(text: str) -> str:
@@ -151,6 +163,7 @@ def sanitize_spoken_text(text: str) -> str:
   s = _INLINE_CODE_RE.sub(r"\1", s)
   s = _URL_RE.sub("", s)
   s = _BULLET_RE.sub("", s)
+  s = _HOME_RE.sub("", s)
   s = _MARKDOWN_DECOR_RE.sub(" ", s)
   return _SPACE_RE.sub(" ", s).strip()
 
@@ -209,7 +222,7 @@ class SpokenProseChunker:
 
     while True:
       m = _SENTENCE_BREAK_RE.search(text)
-      if m and m.start() >= self.min_clause_chars:
+      if m and (m.start() >= self.min_clause_chars or text[m.start() - 1] in "。！？"):
         cleaned = sanitize_spoken_text(text[: m.start()])
         if cleaned:
           emitted.append(cleaned)
@@ -263,7 +276,7 @@ def _hypr_dispatch(
 
 
 _POLITE_PREFIX_RE = re.compile(
-  r"^(?:(?:no|actually|wait|hey|hi|ok|okay)(?:[\s,]+|$)|(?:omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
+  r"^(?:(?:no|actually|wait|hey|hi|ok|okay)(?:[\s,]+|$)|(?:omi|omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
   re.IGNORECASE,
 )
 _DOMAIN_RE = re.compile(r"^(?:https?://)?([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/\S*)?)$", re.IGNORECASE)
@@ -560,7 +573,7 @@ _GENERIC_WINDOW_NOUNS = frozenset({"it", "this", "that", "window", "app", "appli
 
 
 _FULLSCREEN_PREFIX_RE = re.compile(
-  r"^(?:(?:actually|wait|hey|hi|ok|okay)(?:[\s,]+|$)|(?:omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
+  r"^(?:(?:actually|wait|hey|hi|ok|okay)(?:[\s,]+|$)|(?:omi|omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
   re.IGNORECASE,
 )
 _FULLSCREEN_LOOSE_TARGET_RES = (
@@ -669,8 +682,10 @@ def try_local_reflex(
   spawn: Callable[[list[str]], None] | None = None,
   app_dirs: list[Path] | None = None,
   history: list[dict[str, str]] | None = None,
+  *,
+  match_only: bool = False,
 ) -> str | None:
-  """Handle unambiguous, safe, reversible local desktop actions in <10ms."""
+  """Handle local desktop actions, or return an empty string for a match without running it."""
   run = runner or _run_quiet
   launch = spawn or _launch_detached
 
@@ -681,6 +696,8 @@ def try_local_reflex(
     return None
 
   def _dispatch(tool_name: str, args: dict) -> str | None:
+    if match_only:
+      return ""
     return execute_desktop_tool(tool_name, args, runner=run, spawn=launch, user_text=user_text)
 
   if lower in _REFLEX_EXACT:
@@ -693,6 +710,8 @@ def try_local_reflex(
   # Strip wake/polite prefixes without stripping "no", so "No full screen" and "Hey Omarchy, no full screen" stay exit.
   fs_text = _FULLSCREEN_PREFIX_RE.sub("", re.sub(r"[.!?,]+$", "", user_text.strip()).strip().lower()).strip()
   if (fullscreen := _fullscreen_request(fs_text)) is not None:
+    if match_only:
+      return ""
     return _reflex_fullscreen(*fullscreen, run)
 
   if re.fullmatch(r"(how'?s my battery|battery|battery level|check battery|how much battery.*)", lower):
@@ -723,6 +742,8 @@ def try_local_reflex(
   if m := re.fullmatch(r"(?:open|launch|start|new)\s+(?:the\s+(?:app|application)\s+|the\s+|a\s+|my\s+)?(.+)", lower):
     target = m.group(1).strip()
     if target in _BUILTIN_APP_LAUNCHERS:
+      if match_only:
+        return ""
       cmd, label = _BUILTIN_APP_LAUNCHERS[target]
       launch(cmd)
       return f"Opening {label}."
@@ -736,6 +757,8 @@ def try_local_reflex(
       url_target = _IN_BROWSER_SUFFIX_RE.sub("", url_target).strip()
 
     if dm := _DOMAIN_RE.fullmatch(url_target):
+      if match_only:
+        return ""
       url = url_target if url_target.startswith(("http://", "https://")) else f"https://{dm.group(1)}"
       launch(["omarchy-launch-browser", "--private", url] if private else ["omarchy-launch-browser", url])
       return f"Opening {dm.group(1)}."
@@ -744,8 +767,10 @@ def try_local_reflex(
     if len(target.split()) <= 3:
       match = _match_desktop_app(target, _list_desktop_apps(app_dirs=app_dirs))
       if match:
+        if match_only:
+          return ""
         app_name, desktop_id = match
-        launch(["uwsm-app", "--", "gtk-launch", "--", desktop_id])
+        launch(["omarchy-launch-app", "--", "gtk-launch", "--", desktop_id])
         return f"Opening {app_name}."
 
   return None
@@ -783,12 +808,10 @@ def discover_router_model() -> tuple[str, str, str] | None:
   return None
 
 
-def discover_local_model() -> tuple[str, str, str] | None:
-  """Return (endpoint_v1_url, model_recipe, api_key) for an active local omarchy-models text model."""
-  data = _load_json(local_ai_state_dir() / "status.json")
+def active_local_models(data: dict) -> Iterator[tuple[str, str, str]]:
   models = data.get("models") if data else None
   if not isinstance(models, dict):
-    return None
+    return
 
   ordered: list[str] = []
   last = data.get("last")
@@ -808,8 +831,29 @@ def discover_local_model() -> tuple[str, str, str] | None:
       continue
     endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
     if _is_safe_local_endpoint(endpoint):
-      return endpoint, recipe, api_key
-  return None
+      yield endpoint, recipe, api_key
+
+
+# Lightest first. A model whose template can't switch thinking off, such as Muse Glimmer, ignores
+# enable_thinking and otherwise reasons at its server's default effort, seconds before a spoken word.
+_REASONING_EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max")
+
+
+def lowest_reasoning_effort(recipe: str, manifest: dict | None = None) -> str:
+  """Return the lightest reasoning effort a local model's chat template takes, as it was set up, or ""."""
+  if manifest is None:
+    manifest = _load_json(local_ai_state_dir() / "models" / f"{Path(recipe).name}.json") or {}
+  setup = manifest.get("recipe") if isinstance(manifest, dict) else None
+  efforts = setup.get("reasoning_efforts") if isinstance(setup, dict) else None
+  if not isinstance(efforts, list):
+    return ""
+  return next((effort for effort in _REASONING_EFFORTS if effort in efforts), "")
+
+
+def discover_local_model() -> tuple[str, str, str] | None:
+  """Return (endpoint_v1_url, model_recipe, api_key) for an active local omarchy-models text model."""
+  data = _load_json(local_ai_state_dir() / "status.json") or {}
+  return next(active_local_models(data), None)
 
 
 def _launch_detached(cmd: list[str]) -> None:
@@ -866,7 +910,7 @@ def _open_app_tool(
   match = _match_desktop_app(target, apps)
   if match:
     _app_name, desktop_id = match
-    launch(["uwsm-app", "--", "gtk-launch", "--", desktop_id])
+    launch(["omarchy-launch-app", "--", "gtk-launch", "--", desktop_id])
     return "exit=0"
 
   sample = ", ".join(app_name for app_name, _ in apps[:15])
@@ -999,6 +1043,15 @@ def _web_lookup_tool(query: str, kind: str = "general", timeout: float = 4.0) ->
   return "\n\n".join(parts)[:1800] if parts else "No web results found."
 
 
+class BrainUnavailable(RuntimeError):
+  """The selected model service could not answer."""
+
+
+class NoBrainRedirect(urllib.request.HTTPRedirectHandler):
+  def redirect_request(self, req, fp, code, msg, headers, newurl):
+    return None
+
+
 def iter_sse_chunks(lines: Iterator[bytes]) -> Iterator[dict]:
   """Yield parsed delta dicts from an OpenAI-compatible SSE stream."""
   for raw_line in lines:
@@ -1012,8 +1065,12 @@ def iter_sse_chunks(lines: Iterator[bytes]) -> Iterator[dict]:
       obj = json.loads(payload)
     except json.JSONDecodeError:
       continue
+    if not isinstance(obj, dict):
+      continue
+    if obj.get("error"):
+      raise BrainUnavailable("The model service interrupted its reply.")
     choices = obj.get("choices")
-    if isinstance(choices, list) and choices:
+    if isinstance(choices, list) and choices and isinstance(choices[0], dict):
       delta = choices[0].get("delta")
       if isinstance(delta, dict):
         yield delta
@@ -1106,6 +1163,8 @@ class LocalModelBrain:
     active_window_fn: Callable[[], tuple[bool, str, str, str]] | None = None,
     focus_waiter: Callable[..., bool] | None = None,
     allow_desktop_actions: bool = True,
+    allow_preview: bool = False,
+    worker: computer.Worker | None = None,
   ) -> None:
     self.base_url = base_url.rstrip("/")
     self.model = model
@@ -1117,16 +1176,23 @@ class LocalModelBrain:
     self.active_window_fn = active_window_fn or _active_window_info
     self.focus_waiter = focus_waiter or _wait_for_app_focus
     self.allow_desktop_actions = allow_desktop_actions
+    self.allow_preview = allow_preview and _is_safe_local_endpoint(base_url)
+    # What a task reads on the screen goes to its model, so tasks are for a brain on this machine.
+    self.worker = worker if self.allow_preview and allow_desktop_actions else None
     self._screen_in_history = False
+    self._saw_screen = False
+    self._front = self._front_address = ""  # the title of the window in front, and which it is
+    self.reasoning_effort = lowest_reasoning_effort(model)
     self.name = f"local:{model}"
 
-  def _open_stream(
+  def _stream_request(
     self,
     url: str,
     messages: list[dict],
     use_tools: bool,
     allow_web: bool = True,
     allow_dictate: bool = False,
+    allow_tasks: bool = False,
   ):
     payload: dict = {
       "model": self.model,
@@ -1136,23 +1202,120 @@ class LocalModelBrain:
       "cache_prompt": True,
       "chat_template_kwargs": {"enable_thinking": False},
     }
+    if self.reasoning_effort:
+      payload["reasoning_effort"] = self.reasoning_effort
     if use_tools:
       blocked = set()
       if not self.allow_desktop_actions:
-        blocked.update(("open_app", "see_screen", "dictate_text"))
+        blocked.update(("open_app", "dictate_text", "see_screen"))
       if not allow_dictate:
         blocked.add("dictate_text")
       if not allow_web:
         blocked.add("web_lookup")
-      tools = [t for t in DESKTOP_TOOLS if t["function"]["name"] not in blocked] if blocked else DESKTOP_TOOLS
+      tools = [t for t in DESKTOP_TOOLS if t["function"]["name"] not in blocked]
+      if allow_tasks:
+        tools += computer.TASK_TOOLS
+        # Left to choose, a small model often says that something is done and calls nothing.
+        if messages[-1].get("content") != computer.SAY_IT:
+          payload["tool_choice"] = "required"
       if tools:
         payload["tools"] = tools
     headers = {"Content-Type": "application/json", "Accept": "text/event-stream"}
     if self.api_key:
       headers["Authorization"] = f"Bearer {self.api_key}"
-    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    return urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+
+  def _open_stream(
+    self, url: str, messages: list[dict], use_tools: bool, allow_web: bool = True,
+    allow_dictate: bool = False, allow_tasks: bool = False,
+  ):
+    req = self._stream_request(url, messages, use_tools, allow_web, allow_dictate, allow_tasks)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoBrainRedirect())
     return opener.open(req, timeout=60)
+
+  def _reply_request(
+    self, user_text: str, history: list[dict[str, str]], image_jpeg: bytes | None = None,
+    language: str = "", text_reply: bool = False,
+  ) -> tuple[str, list[dict], bool, bool, bool, bool]:
+    url = self.base_url if self.base_url.endswith("/chat/completions") else f"{self.base_url}/chat/completions"
+    user_msg: dict
+    allow_tasks = self.worker is not None and not text_reply and not image_jpeg
+    told = user_text
+    if allow_tasks:
+      # Read back, these teach it to say so without a call.
+      said_only = {voice_phrase(language, name) for name in ("voice.fillerWorking", "voice.taskHeard", "voice.taskStopped")}
+      history = [said for said in history if said["role"] != "assistant" or said["content"] not in said_only]
+      told = "\n\n".join(filter(None, (self._in_front(), self.worker.about(), user_text)))
+    if image_jpeg:
+      b64 = base64.b64encode(image_jpeg).decode("ascii")
+      user_msg = {
+        "role": "user",
+        "content": [
+          {"type": "text", "text": told},
+          {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
+        ],
+      }
+    else:
+      user_msg = {"role": "user", "content": told}
+    today = datetime.now().strftime("%A, %B %-d, %Y")
+    style = TEXT_REPLY_STYLE if text_reply else SPOKEN_REPLY_STYLE
+    messages: list[dict] = [
+      {"role": "system", "content": f"{VOICE_SYSTEM_PROMPT}{style} Today is {today}.{reply_language_instruction(language, text_reply)}"},
+      *history,
+      user_msg,
+    ]
+    use_tools = self.MAX_TOOL_ROUNDS > 1
+    allow_web = not (image_jpeg or self._screen_in_history)
+    # Keep the same explicit intent requirements for localized commands.
+    allow_dictate = self.allow_desktop_actions and has_dictate_intent(user_text, language)
+    return url, messages, use_tools, allow_web, allow_dictate, allow_tasks
+
+  def _in_front(self) -> str:
+    """What "this window" is. Without it a small model often asks which one, or says that all is done, and calls nothing."""
+    _, self._front_address, app, title = self.active_window_fn()
+    self._front = " ".join(title.split())[:60]
+    return f'(In front of them: the window "{self._front}" of {app}. do_task sees it and works in it.)' if app else ""
+
+  def _from_title(self, text: str, user_text: str, history: list[dict[str, str]]) -> set[str]:
+    """The words of the title in front that a text has and the conversation had not."""
+    words = lambda text: set(re.findall(r"\w{2,}", text.casefold()))
+    return words(text) & words(self._front) - words(" ".join([user_text, *(str(said["content"]) for said in history)]))
+
+  def tells_title(self, reply: str, user_text: str, history: list[dict[str, str]]) -> bool:
+    """Whether a reply tells what the window in front is called, and does not only share a word with it."""
+    told = self._from_title(reply, user_text, history)
+    return len(told) > 1 and 2 * len(told) >= len(set(re.findall(r"\w{2,}", self._front.casefold())))
+
+  def _task(self, tool: str, args: dict, language: str, talk: list[dict]) -> tuple[str, str]:
+    """What to say of a task that is under way, or else what to tell the model."""
+    if tool == "stop_task":
+      self.worker.stop()
+      return voice_phrase(language, "voice.taskStopped"), ""
+    if tool == "steer_task":
+      words = str(args.get("words") or "").strip()
+      if words and self.worker.tell(words):
+        return voice_phrase(language, "voice.taskHeard"), ""
+      return "", "No task is there to pass that on to. Start one with do_task."
+    goal, where, name = (str(args.get(given) or "").strip() for given in ("goal", "where", "name"))
+    if where == "app":
+      # An app that nobody spoke of is a guess at which one "this app" is.
+      spoken = " ".join(str(m.get("content")) for m in talk).casefold()
+      where = name if any(word in spoken for word in re.findall(r"\w{2,}", name.casefold())) else "window"
+    elif where in ("site", "web"):
+      where = name or where.removeprefix("site")
+    again = where == "there" or where == "window" and self.worker.busy
+    if again:
+      where = self.worker.where  # what is going on is what they have in mind
+    if not goal or not where:
+      return "", "error: do_task needs a goal, where to do it, and the name of the app or site, and there was no task before this"
+    self._screen_in_history = self._saw_screen = True  # what it finds there comes into the conversation
+    self.worker.model = {"OMARCHY_COMPUTER_URL": self.base_url, "OMARCHY_COMPUTER_MODEL": self.model, "OMARCHY_COMPUTER_API_KEY": self.api_key}
+    # What is still open there goes on, but the window in front may be another one by now.
+    if where != self.worker.where or where == "window" and not again or not self.worker.tell(goal):
+      if not again:
+        self.worker.window = self._front_address
+      self.worker.start(goal, where)
+    return voice_phrase(language, "voice.fillerWorking"), ""
 
   def stream_reply(
     self,
@@ -1161,33 +1324,19 @@ class LocalModelBrain:
     cancel_check: Callable[[], bool] | None = None,
     on_filler: Callable[[str], None] | None = None,
     image_jpeg: bytes | None = None,
+    on_answer: Callable[[], None] | None = None,
+    prepared=None,
+    language: str = "",
+    text_reply: bool = False,
   ) -> Iterator[str]:
-    url = self.base_url if self.base_url.endswith("/chat/completions") else f"{self.base_url}/chat/completions"
-    user_msg: dict
-    if image_jpeg:
-      b64 = base64.b64encode(image_jpeg).decode("ascii")
-      user_msg = {
-        "role": "user",
-        "content": [
-          {"type": "text", "text": user_text},
-          {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
-        ],
-      }
-    else:
-      user_msg = {"role": "user", "content": user_text}
-    today = datetime.now().strftime("%A, %B %-d, %Y")
-    messages: list[dict] = [
-      {"role": "system", "content": f"{VOICE_SYSTEM_PROMPT} Today is {today}."},
-      *history,
-      user_msg,
-    ]
-    use_tools = True
     # Latch screen privacy permanently for this brain instance once any screenshot enters context
     # so screen-derived answers can never leak to external searches on subsequent turns.
     if image_jpeg:
       self._screen_in_history = True
-    has_screen = bool(image_jpeg) or self._screen_in_history
-    allow_dictate = self.allow_desktop_actions and _has_local_dictate_intent(user_text)
+      self._saw_screen = True
+    url, messages, use_tools, allow_web, allow_dictate, allow_tasks = self._reply_request(
+      user_text, history, image_jpeg, language, text_reply)
+    has_screen = not allow_web
     pending_focus: tuple[str, str | None] | None = None
     open_app_failed = False
     yielded_any = False
@@ -1195,12 +1344,13 @@ class LocalModelBrain:
     for round_idx in range(self.MAX_TOOL_ROUNDS):
       if cancel_check and cancel_check():
         return
-      # Force a clean spoken answer on the final round if prior tool calls produced no prose yet.
+      # Reserve the final round for a spoken answer.
       round_tools = use_tools and (round_idx < self.MAX_TOOL_ROUNDS - 1)
       try:
-        resp_cm = self._open_stream(
-          url, messages, use_tools=round_tools, allow_web=not has_screen, allow_dictate=allow_dictate
-        )
+        request = (url, messages, round_tools, not has_screen, allow_dictate, allow_tasks)
+        resp_cm = prepared.take(self, request, cancel_check) if round_idx == 0 and prepared is not None else None
+        if resp_cm is None:
+          resp_cm = self._open_stream(*request)
       except urllib.error.HTTPError as exc:
         if exc.code in (400, 422) and any(
           isinstance(m.get("content"), list) for m in messages
@@ -1208,18 +1358,20 @@ class LocalModelBrain:
           messages = [
             m
             if not isinstance(m.get("content"), list)
-            else {"role": "user", "content": "This local model does not support image input; tell the user briefly."}
+            else {"role": "user", "content": "This model does not support image input. Tell the user briefly."}
             for m in messages
           ]
           resp_cm = self._open_stream(
-            url, messages, use_tools=round_tools, allow_web=not has_screen, allow_dictate=allow_dictate
+            url, messages, use_tools=round_tools, allow_web=not has_screen, allow_dictate=allow_dictate,
+            allow_tasks=allow_tasks,
           )
         elif round_tools and exc.code in (400, 422):
-          use_tools = False
+          use_tools = round_tools = False
           resp_cm = self._open_stream(url, messages, use_tools=False, allow_web=False, allow_dictate=False)
         else:
           raise
 
+      tasks_here = allow_tasks and round_tools and messages[-1].get("content") != computer.SAY_IT
       round_content: list[str] = []
       tool_calls: dict[int, dict] = {}
       with resp_cm as resp:
@@ -1228,13 +1380,16 @@ class LocalModelBrain:
             return
           content = delta.get("content")
           if isinstance(content, str) and content:
-            if yielded_any and not round_content and not content[0].isspace():
-              yield " "
+            if not yielded_any and on_answer:
+              on_answer()
+            if not tasks_here:  # what it says of a task that has not begun is no answer
+              if yielded_any and not round_content and not content[0].isspace():
+                yield " "
+              yielded_any = True
+              yield content
             round_content.append(content)
-            yielded_any = True
-            yield content
           raw_calls = delta.get("tool_calls")
-          if isinstance(raw_calls, list):
+          if round_tools and isinstance(raw_calls, list):
             for tc in raw_calls:
               if not isinstance(tc, dict):
                 continue
@@ -1253,31 +1408,43 @@ class LocalModelBrain:
                   slot["function"]["arguments"] += fn["arguments"]
 
       if not tool_calls:
+        if tasks_here:
+          yield from round_content
         return
 
       ordered_calls = [tool_calls[i] for i in sorted(tool_calls)]
       spoken_round_text = "".join(round_content).strip()
       messages.append({"role": "assistant", "content": spoken_round_text or None, "tool_calls": ordered_calls})
-      all_silent_ok = True
       attached_screenshots: list[bytes] = []
       for call in ordered_calls:
         if cancel_check and cancel_check():
           return
+        if on_answer:
+          on_answer()
         fn_name = call["function"]["name"]
         raw_args = call["function"]["arguments"]
         try:
           parsed_args = json.loads(raw_args) if raw_args else {}
         except json.JSONDecodeError:
           parsed_args = {}
-        if fn_name == "open_app" and isinstance(parsed_args, dict):
+        if allow_tasks and fn_name in ("do_task", "steer_task", "stop_task") and isinstance(parsed_args, dict):
+          said, result = self._task(fn_name, parsed_args, language, [*history, {"role": "user", "content": user_text}])
+          if said:  # it is under way: what comes of it is told when it is there
+            if not yielded_any:
+              yield said
+            return
+        elif allow_tasks and fn_name == "answer":
+          result = computer.SAY_IT
+        elif fn_name == "open_app" and isinstance(parsed_args, dict):
           if not self.allow_desktop_actions:
             result = "blocked: desktop actions are disabled for remote speech transcripts."
-            all_silent_ok = False
             open_app_failed = True
           else:
             target_app = str(parsed_args.get("name") or "")
             win_ok, prev_addr, _, _ = self.active_window_fn() if allow_dictate else (False, "", "", "")
             result = self.app_opener(target_app)
+            if allow_tasks and result.startswith("not_installed"):
+              result += " If it is a website, or they want something done there, call do_task."
             if result.strip() == "exit=0":
               pending_focus = (target_app, prev_addr if win_ok else None)
               open_app_failed = False
@@ -1287,15 +1454,12 @@ class LocalModelBrain:
         elif fn_name == "dictate_text" and isinstance(parsed_args, dict):
           if not allow_dictate:
             result = "blocked: dictate_text requires an explicit user request to type or dictate text."
-            all_silent_ok = False
           elif open_app_failed:
             result = "error: skipped typing because opening or focusing the requested app failed"
-            all_silent_ok = False
           else:
             text_to_type = str(parsed_args.get("text") or "").strip()
             if not text_to_type:
               result = "error: empty text"
-              all_silent_ok = False
             else:
               ready_to_type = True
               if pending_focus is not None:
@@ -1312,7 +1476,6 @@ class LocalModelBrain:
                   open_app_failed = True
                   ready_to_type = False
                   result = f"error: timed out waiting for {waited_app} to take focus before typing"
-                  all_silent_ok = False
               if ready_to_type:
                 if cancel_check and cancel_check():
                   return
@@ -1325,23 +1488,23 @@ class LocalModelBrain:
             self._screen_in_history = True
             jpg = self.screen_capturer()
             if jpg:
+              self._saw_screen = True
               attached_screenshots.append(jpg)
               result = "Screenshot captured silently and attached in the next user message."
             else:
               result = "error: could not capture screen screenshot"
-          all_silent_ok = False
         elif fn_name == "web_lookup" and isinstance(parsed_args, dict):
           if has_screen:
             result = "blocked: web_lookup is disabled while screen capture content is in context."
           else:
             q = str(parsed_args.get("query") or "")
             k = str(parsed_args.get("kind") or "general").lower()
-            result = self.web_lookup(q, k)
-          all_silent_ok = False
+            if self._from_title(q, user_text, history):
+              result = "blocked: look up only what they spoke of, not what their window is called."
+            else:
+              result = self.web_lookup(q, k)
         else:
           result = f"error: unsupported tool {fn_name}"
-        if result.strip() != "exit=0":
-          all_silent_ok = False
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
 
       for jpg in attached_screenshots:
@@ -1356,23 +1519,53 @@ class LocalModelBrain:
           }
         )
 
-      # If the model already told the user what it was doing in this round and every
-      # command succeeded cleanly with no output to read aloud, stop so it doesn't repeat itself.
-      if spoken_round_text and all_silent_ok:
-        return
-
 
 AGENT_SYSTEM_PROMPT = (
-  "You are Omarchy, a fast voice assistant on the user's Omarchy Linux desktop, with full access to the machine. "
+  "You are Omi, a fast voice assistant on the user's Omarchy Linux desktop, with full access to the machine. "
   "Do what the user asks, as you would in their terminal. "
-  "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
 )
 AGENT_READONLY_SYSTEM_PROMPT = (
-  "You are Omarchy, a fast voice assistant answering questions from a remote voice session in strict read-only mode. "
+  "You are Omi, a fast voice assistant answering questions in strict read-only mode. "
   "Do not modify files or run state-changing commands. "
-  "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
 )
-VOICE_AGENTS = ("claude", "codex")
+
+
+def _agent_event(agent_id: str, event: dict, streamed: bool) -> tuple[str, bool]:
+  """Return spoken text and whether the agent began a tool call."""
+  if agent_id == "claude":
+    if event.get("type") == "stream_event":
+      chunk = event.get("event") or {}
+      delta = chunk.get("delta") or {}
+      block = chunk.get("content_block") or {}
+      if chunk.get("type") == "content_block_stop":  # what it said before a tool is said while the tool runs
+        return "\n\n" if streamed else "", False
+      return delta.get("text", "") if delta.get("type") == "text_delta" else "", block.get("type") == "tool_use"
+    if event.get("type") == "assistant":
+      blocks = (event.get("message") or {}).get("content") or []
+      return "", any(block.get("type") == "tool_use" for block in blocks)
+    if event.get("type") == "result" and not streamed and not event.get("is_error"):
+      return event.get("result", ""), False
+  elif agent_id == "codex":
+    item = event.get("item") or {}
+    kind = item.get("type")
+    if event.get("type") == "item.completed" and kind == "agent_message":
+      return item.get("text", "") + "\n", False
+    return "", kind in ("command_execution", "file_change", "mcp_tool_call", "web_search", "dynamic_tool_call")
+  elif agent_id in ("pi", "local"):
+    update = event.get("assistantMessageEvent") or {}
+    if update.get("type") == "text_start" and streamed:
+      return "\n", False
+    return update.get("delta", "") if update.get("type") == "text_delta" else "", event.get("type") == "tool_execution_start"
+  elif agent_id == "agy":
+    step = event.get("step_update") or {}
+    if step.get("step_type") == "agent_response":
+      return step.get("text_delta", ""), False
+    if event.get("event") == "result":
+      result = event.get("result") or {}
+      if result.get("status") == "SUCCESS" and not streamed:
+        return result.get("response", ""), False
+    return "", step.get("step_type") == "tool" or bool(step.get("subagent_info"))
+  return "", False
 
 
 def _default_agent_cwd() -> Path:
@@ -1386,8 +1579,96 @@ def _default_agent_cwd() -> Path:
   return Path.home()
 
 
+_PI_QUESTIONS = ("confirm", "select", "input", "editor")
+
+
+def _local_model(status: dict) -> str:
+  """The local model omarchy-agent would open: the pinned one if it's still here, or the last."""
+  pinned = _read_text(Path.home() / ".config/omarchy/defaults/local-model")
+  if "/" in pinned or pinned in (status.get("models") or {}):
+    return pinned
+  return status.get("last") or ""
+
+
+def _local_overlay() -> list[str]:
+  """Pi's arguments for the local model, when it is running."""
+  recipe = _local_model(voice_model_status())
+  overlay = _run_quiet(["omarchy-models", "overlay", "pi", *([recipe] if recipe else [])]).stdout.split("\n")
+  return ["--extension", overlay[0], "--provider", overlay[1], "--model", overlay[2]] if len(overlay) == 4 else []
+
+
+def start_local_model() -> bool:
+  """Start the local model if it is set up, and say whether it is on its way. Nothing is ever downloaded."""
+  status = voice_model_status()
+  recipe = _local_model(status)
+  unit = ((status.get("models") or {}).get(recipe) or {}).get("unit")
+  if unit in ("inactive", "failed"):
+    _launch_detached(["omarchy-models", "use", "--for-voice", recipe])
+  return unit in ("inactive", "activating")
+
+
+def open_agents_panel() -> None:
+  """Where a default agent is picked, or a local model set up."""
+  _launch_detached(["omarchy-shell", "shell", "summon", "omarchy.agents"])
+
+
+def _signal_process_group(proc: subprocess.Popen, sig: int) -> None:
+  try:
+    os.killpg(proc.pid, sig)
+  except ProcessLookupError:
+    pass
+  except Exception:
+    try:
+      proc.terminate() if sig == signal.SIGTERM else proc.kill()
+    except Exception:
+      pass
+
+
+def _end_process_group(proc: subprocess.Popen) -> None:
+  if proc.poll() is None:
+    _signal_process_group(proc, signal.SIGTERM)
+    try:
+      proc.wait(timeout=1.0)
+    except subprocess.TimeoutExpired:
+      _signal_process_group(proc, signal.SIGKILL)
+      proc.wait(timeout=0.5)
+  with suppress(BrokenPipeError):
+    proc.stdin.close()
+
+
+def agent_ready(agent_id: str) -> bool:
+  if agent_id == "local":
+    models = voice_model_status().get("models") or {}
+    return bool(_local_overlay() or any(row.get("kind", "text") == "text" for row in models.values()))
+  return agent_id in VOICE_AGENTS and shutil.which(agent_id) is not None
+
+
+@dataclass
+class _AgentProcess:
+  """An agent that is running, and what it was told so far."""
+  proc: subprocess.Popen
+  busy: bool = False
+  instructions: str = ""
+  asked: str = ""
+  last: dict | None = None  # of the conversation, when it was asked
+
+  def missed(self, history: list[dict[str, str]]) -> list[dict[str, str]] | None:
+    """What was said since without it, or None if this is another conversation."""
+    if not self.instructions:
+      return history
+    start = next((index + 1 for index, message in enumerate(history) if message is self.last), 0)
+    since = history[start:]
+    own = next((index for index, message in enumerate(since)
+                if message.get("role") == "user" and message.get("content") == self.asked), None)
+    if not start and (self.last is not None or own is None):
+      return None
+    if own is not None:
+      del since[own:own + 2]
+    return since
+
+
 class DefaultAgentBrain:
-  """Fallback brain invoking Omarchy's configured default agent non-interactively (read-only for remote transcripts)."""
+  """The default agent, run as omarchy-agent runs it and doing what it normally does (read-only for remote transcripts)."""
 
   def __init__(
     self,
@@ -1399,34 +1680,110 @@ class DefaultAgentBrain:
     self.allow_desktop_actions = allow_desktop_actions
     self.cwd = cwd
     self.name = f"agent:{agent_id}"
+    self._stays_open = False
+    self._kept: _AgentProcess | None = None  # the one that goes on with the conversation; one asked meanwhile is for that question only
+    self._kept_lock = threading.Lock()
 
-  def _build_command(self, prompt: str, temp_img: Path | None = None) -> list[str] | None:
-    if self.agent_id == "claude" and shutil.which("claude"):
-      if self.allow_desktop_actions:
-        return ["claude", "--permission-mode", "auto", "-p", prompt, "--output-format", "text"]
-      return [
-        "claude",
-        "--permission-mode",
-        "plan",
-        "--tools",
-        "Read,Glob,Grep",
-        "-p",
-        prompt,
-        "--output-format",
-        "text",
-      ]
-    if self.agent_id == "codex" and shutil.which("codex"):
-      cmd = ["codex", "exec", "--skip-git-repo-check"]
-      if self.allow_desktop_actions:
-        cmd.append("--dangerously-bypass-approvals-and-sandbox")
-      else:
-        cmd.extend(["--sandbox", "read-only"])
-      cmd.append("--ephemeral")
+  def open(self) -> None:
+    """Have the agent started before it is asked, and keep it between questions. Only Claude can yet."""
+    self._stays_open = self.agent_id == "claude"
+    self._start_ahead()
+
+  def close(self) -> None:
+    self._stays_open = False
+    self._let_go(busy=True)
+
+  def start_over(self) -> None:
+    self._let_go()
+    self._start_ahead()
+
+  def retire(self) -> None:
+    """Finish what it is at, and nothing after that."""
+    self._stays_open = False
+    self._let_go()
+
+  def _let_go(self, busy: bool = False) -> None:
+    with self._kept_lock:
+      kept, self._kept = self._kept, None
+    if kept is not None and (busy or not kept.busy):
+      _end_process_group(kept.proc)
+
+  def _start_ahead(self) -> None:
+    with self._kept_lock:
+      if self._stays_open and self._kept is None and (cmd := self._build_command()) is not None:
+        with suppress(OSError):  # the question itself will tell
+          self._kept = _AgentProcess(self._start(cmd))
+
+  def _start(self, cmd: list[str]) -> subprocess.Popen:
+    return subprocess.Popen(
+      cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+      text=True, bufsize=1, cwd=self._work_dir(), start_new_session=True,
+    )
+
+  def _take(self, history: list[dict[str, str]], temp_img: Path | None) -> _AgentProcess | None:
+    """The kept agent if it is free and knows this conversation, or a new one."""
+    with self._kept_lock:
+      kept = self._kept
+      free = kept is None or not kept.busy
+      if kept is not None and free:
+        if kept.proc.poll() is None and kept.missed(history) is not None:
+          kept.busy = True
+          return kept
+        _end_process_group(kept.proc)
+        self._kept = None
+      cmd = self._build_command(temp_img)
+      if cmd is None:
+        return None
+      agent = _AgentProcess(self._start(cmd), busy=True)
+      if self._stays_open and free:
+        self._kept = agent
+      return agent
+
+  def _give_back(self, agent: _AgentProcess, usable: bool) -> None:
+    with self._kept_lock:
+      kept = self._kept is agent
+      if kept and usable and agent.proc.poll() is None:
+        agent.busy = False
+        return
+      if kept:
+        self._kept = None
+    _end_process_group(agent.proc)
+    self._start_ahead()
+
+  def _build_command(self, temp_img: Path | None = None) -> list[str] | None:
+    program = "pi" if self.agent_id == "local" else self.agent_id
+    if self.agent_id not in VOICE_AGENTS or not shutil.which(program):
+      return None
+    act = self.allow_desktop_actions
+    if program == "claude":
+      cmd = ["claude", "--print", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose",
+             "--include-partial-messages", "--no-session-persistence", "--replay-user-messages"]
+      cmd += ["--permission-mode", "auto", "--permission-prompt-tool", "stdio"] if act else [
+        "--permission-mode", "plan", "--tools", "Read,Glob,Grep", "--strict-mcp-config"]
+    elif program == "codex":
+      cmd = ["codex", "exec", "--skip-git-repo-check", "--json", "--ephemeral"]
+      cmd += ["--approve-for-me"] if act else ["--sandbox", "read-only", "-c", 'approval_policy="never"']
       if temp_img is not None:
         cmd.extend(["-i", str(temp_img)])
-      cmd.extend(["--", prompt])
-      return cmd
-    return None
+    elif program == "agy":
+      cmd = ["agy", "--input-format", "stream-json", "--output-format", "stream-json"]
+      if act:
+        cmd.append("--dangerously-skip-permissions")
+      else:
+        settings = {"permissions": {"deny": ["command(*)", "write_file(*)", "execute_url(*)", "mcp(*)"]}}
+        cmd.extend(["--sandbox", "--mode", "plan", "--disable-slash-commands", "--settings", json.dumps(settings)])
+    else:
+      cmd = ["pi", "--mode", "rpc", "--no-session"]
+      if not act:
+        cmd.extend(["--tools", "read,grep,find,ls", "--no-extensions", "--no-mcp"])
+    if self.agent_id == "local":
+      overlay = _local_overlay()
+      if not overlay:
+        return None
+      cmd.extend(overlay)
+    if program == "codex":
+      cmd.extend(["--", "-"])
+    return cmd
 
   def stream_reply(
     self,
@@ -1435,106 +1792,267 @@ class DefaultAgentBrain:
     cancel_check: Callable[[], bool] | None = None,
     on_filler: Callable[[str], None] | None = None,
     image_jpeg: bytes | None = None,
-  ) -> Iterator[str]:
+    on_answer: Callable[[], None] | None = None,
+    language: str = "",
+    text_reply: bool = False,
+  ) -> Iterator[str | Confirmation]:
     sys_prompt = AGENT_SYSTEM_PROMPT if self.allow_desktop_actions else AGENT_READONLY_SYSTEM_PROMPT
-    lines = [sys_prompt, ""]
-    for turn in history[-6:]:
-      role = "User" if turn.get("role") == "user" else "Assistant"
-      lines.append(f"{role}: {turn.get('content', '')}")
+    reply_instructions = (TEXT_REPLY_STYLE if text_reply else SPOKEN_REPLY_STYLE) + reply_language_instruction(language, text_reply)
+    instructions = sys_prompt.rstrip() + " " + reply_instructions
+    asked = user_text
     temp_img: Path | None = None
-    if image_jpeg and self.allow_desktop_actions:
-      fd, tmp_name = tempfile.mkstemp(prefix="omarchy-voice-screen-", suffix=".jpg")
-      try:
-        os.fchmod(fd, 0o600)
-        os.write(fd, image_jpeg)
-      finally:
-        os.close(fd)
-      temp_img = Path(tmp_name)
-      lines.append(f"User: {user_text} (A current screenshot of the user's screen is at {temp_img}.)")
-    else:
-      lines.append(f"User: {user_text}")
-    prompt = "\n".join(lines)
-
-    cmd = self._build_command(prompt, temp_img=temp_img)
-    if cmd is None:
+    try:
+      if image_jpeg and self.allow_desktop_actions:
+        fd, tmp_name = tempfile.mkstemp(prefix="omarchy-voice-screen-", suffix=".jpg")
+        temp_img = Path(tmp_name)
+        with os.fdopen(fd, "wb") as image:
+          image.write(image_jpeg)
+        user_text += f" (A current screenshot of the user's screen is at {temp_img}.)"
+      agent = self._take(history, temp_img)
+      if agent is None:
+        if on_answer:
+          raise BrainUnavailable("The agent is unavailable.")
+        yield voice_phrase(language, "voice.agentNotReady" if self.agent_id in VOICE_AGENTS else "voice.agentUnsupported", self.agent_id)
+        return
+      lines = [] if agent.instructions == instructions else [instructions, ""]
+      for turn in agent.missed(history) or []:
+        role = "User" if turn.get("role") == "user" else "Assistant"
+        lines.append(f"{role}: {turn.get('content', '')}")
+      prompt = "\n".join([*lines, f"User: {user_text}"])
+      talked = bool(agent.instructions)
+      agent.instructions, agent.asked, agent.last = instructions, asked, history[-1] if history else None
+      yield from self._stream_answer(agent, talked, cancel_check, prompt, on_answer, language)
+    finally:
       if temp_img is not None:
         temp_img.unlink(missing_ok=True)
-      if self.agent_id not in VOICE_AGENTS:
-        yield f"Your default agent {self.agent_id} doesn't support voice replies yet."
-      else:
-        yield f"Your default agent {self.agent_id} isn't available for voice replies yet."
-      return
 
-    work_dir = self.cwd if self.cwd is not None else _default_agent_cwd()
-    proc = subprocess.Popen(
-      cmd,
-      stdin=subprocess.DEVNULL,
-      stdout=subprocess.PIPE,
-      stderr=subprocess.DEVNULL,
-      text=True,
-      bufsize=1,
-      cwd=work_dir,
-      start_new_session=True,
-    )
+  def _pass_on(self, event: dict, cancelled: Callable[[], bool], language: str) -> Iterator[Confirmation]:
+    """Ask the user what the agent asks, and return the answer in the agent's own terms."""
+    def ask(question: str, command: str = "") -> Iterator[Confirmation]:
+      confirmation = Confirmation(question, command, str(self._work_dir()) if command else "", cancelled)
+      yield confirmation
+      return confirmation.approved and not confirmation.cancelled()
+
+    if event.get("type") == "control_request":
+      request = event.get("request") or {}
+      tool, tool_input = request.get("tool_name"), request.get("input") or {}
+      approved = False
+      if request.get("subtype") == "can_use_tool" and tool not in ("AskUserQuestion", "ExitPlanMode"):
+        action = voice_phrase(language, "voice.confirmUnknown") if tool == "Bash" else voice_phrase(language, "voice.confirmTool", str(tool))
+        approved = yield from ask(voice_phrase(language, "voice.confirmQuestion", action),
+                                  tool_input.get("command") or json.dumps(tool_input, ensure_ascii=False))
+      answer = {"behavior": "allow", "updatedInput": tool_input} if approved else {
+        "behavior": "deny", "message": "The user didn't approve this. Ask any question in your spoken reply instead."}
+      return {"type": "control_response", "response": {
+        "subtype": "success", "request_id": event.get("request_id"), "response": answer}}
+
+    method = event.get("method")
+    if event.get("type") != "extension_ui_request" or method not in _PI_QUESTIONS:
+      return None
+    options = event.get("options") or []
+    yes = next((option for option in options if re.match(r"(?:yes|allow|approve)\b", option, re.IGNORECASE)), None)
+    reply = {"type": "extension_ui_response", "id": event.get("id")}
+    if method == "confirm" or yes:
+      approved = yield from ask(voice_phrase(language, "voice.confirmAgent", str(event.get("title", ""))), str(event.get("message") or ""))
+      return reply | ({"confirmed": approved} if method == "confirm" else {"value": yes} if approved else {"cancelled": True})
+    return reply | {"cancelled": True}
+
+  def _work_dir(self) -> Path:
+    return self.cwd if self.cwd is not None else _default_agent_cwd()
+
+  def _stream_answer(
+    self, agent: _AgentProcess, talked: bool, cancel_check: Callable[[], bool] | None, prompt: str,
+    on_answer: Callable[[], None] | None, language: str,
+  ) -> Iterator[str | Confirmation]:
+    proc = agent.proc
     assert proc.stdout is not None
-    def _kill_proc_group(sig: int) -> None:
-      try:
-        os.killpg(proc.pid, sig)
-      except ProcessLookupError:
-        pass
-      except Exception:
-        try:
-          proc.terminate() if sig == signal.SIGTERM else proc.kill()
-        except Exception:
-          pass
+    assert proc.stdin is not None
+
     done_ev = threading.Event()
-    if cancel_check is not None:
-      def _cancel_watchdog() -> None:
-        while not done_ev.is_set() and proc.poll() is None:
-          if cancel_check():
-            _kill_proc_group(signal.SIGTERM)
-            return
-          done_ev.wait(timeout=0.15)
-      threading.Thread(target=_cancel_watchdog, daemon=True).start()
+    started = time.monotonic()
     yielded_any = False
+    used_tool = False
+    answers = self.agent_id in ("claude", "pi", "local")  # these keep listening, for answers to what they ask
+    finished, failed = not answers, False
+    cancelled = cancel_check or (lambda: False)
+
+    def mark_tool() -> None:
+      nonlocal used_tool
+      if not used_tool:
+        used_tool = True
+        if on_answer:
+          on_answer()
+
+    def _cancel_watchdog() -> None:
+      while not done_ev.wait(timeout=0.15) and proc.poll() is None:
+        # What it does with a tool may wait for the person, as a website's check or an approval does.
+        limit = 15 * 60 if used_tool else 180 if yielded_any or self.agent_id == "local" else 30
+        if (cancel_check and cancel_check()) or time.monotonic() - started >= limit:
+          _signal_process_group(proc, signal.SIGTERM)
+          if not done_ev.wait(timeout=1.0) and proc.poll() is None:
+            _signal_process_group(proc, signal.SIGKILL)
+          return
+
+    watchdog = threading.Thread(target=_cancel_watchdog, daemon=True)
+    watchdog.start()
     try:
-      for line in proc.stdout:
-        if cancel_check and cancel_check():
-          _kill_proc_group(signal.SIGTERM)
-          break
-        if line.strip():
-          yielded_any = True
-        yield line
+      opening = {
+        "claude": {"type": "user", "message": {"role": "user", "content": prompt}},
+        "agy": {"event": "user", "message": {"content": prompt}},
+        "pi": {"type": "prompt", "message": prompt},
+        "local": {"type": "prompt", "message": prompt},
+      }.get(self.agent_id)
+      with suppress(BrokenPipeError):
+        proc.stdin.write(json.dumps(opening) + "\n" if opening else prompt)
+        proc.stdin.flush()
+        if not answers:
+          proc.stdin.close()
+        for line in proc.stdout:
+          if cancelled():
+            break
+          try:
+            event = json.loads(line)
+          except json.JSONDecodeError:
+            continue
+          if not isinstance(event, dict):
+            continue
+          if answers:
+            kind = event.get("type")
+            if kind in ("control_request", "extension_ui_request"):
+              if kind == "control_request" or event.get("method") in _PI_QUESTIONS:
+                mark_tool()
+              answer = yield from self._pass_on(event, lambda: cancelled() or proc.poll() is not None, language)
+              if answer:
+                proc.stdin.write(json.dumps(answer) + "\n")
+                proc.stdin.flush()
+              continue
+            if talked:  # until it gets to this question, it may still speak of work it left running
+              talked = not (kind == "user" and event.get("isReplay"))
+              if kind == "result" and event.get("is_error"):
+                break
+              continue
+            if kind == "message_end":
+              failed = (event.get("message") or {}).get("stopReason") == "error"
+            elif kind == "result":
+              failed = bool(event.get("is_error"))
+            elif kind == "response" and event.get("success") is False:
+              break
+          speech, tool = _agent_event(self.agent_id, event, yielded_any)
+          if tool:
+            mark_tool()
+          if speech:
+            if not yielded_any and on_answer:
+              on_answer()
+            yielded_any = True
+            yield speech
+          if answers and kind in ("result", "agent_settled"):
+            finished = not failed
+            break
     finally:
       done_ev.set()
-      if proc.poll() is None:
-        _kill_proc_group(signal.SIGTERM)
-        try:
-          proc.wait(timeout=1.0)
-        except subprocess.TimeoutExpired:
-          _kill_proc_group(signal.SIGKILL)
-          proc.wait(timeout=0.5)
-      if temp_img is not None:
-        temp_img.unlink(missing_ok=True)
-    if not yielded_any and proc.returncode and not (cancel_check and cancel_check()):
-      yield f"Sorry, {self.agent_id} couldn't answer that right now."
+      watchdog.join()
+      self._give_back(agent, finished and not cancelled())
+    if cancelled():
+      return
+    if not yielded_any:
+      if on_answer:
+        raise BrainUnavailable("The agent could not answer.")
+      if proc.returncode or not used_tool:
+        yield voice_phrase(language, "voice.agentUnavailable", self.agent_id)
+    elif not finished:
+      yield " " + voice_phrase(language, "voice.replyInterrupted")
 
 
 _TRIVIAL_QUICK_REPLY_RE = re.compile(
-  r"^(?:(?:hi|hello|hey|yo|good morning|good afternoon|good evening|good night|morning|bye|goodbye|see you|thanks|thank you|cheers|appreciate it|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|are you there|can you hear me|you there|who are you|what can you do|test|testing)(?:[\s,]+(?:omarchy|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|there))*|"
+  r"^(?:(?:hi|hello|hey|yo|good morning|good afternoon|good evening|good night|morning|bye|goodbye|see you|thanks|thank you|cheers|appreciate it|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|are you there|can you hear me|you there|who are you|what can you do|test|testing)(?:[\s,]+(?:omi|omarchy|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|there))*|"
   r"(?:what(?:'s| is)\s+)?\d+\s*(?:\+|-|\*|x|×|/|plus|minus|times|multiplied by|divided by)\s*\d+)[.!?]*$",
   re.IGNORECASE,
 )
 
 _OPEN_APP_INTENT_RE = re.compile(r"\b(?:open|launch|start|run|pull up|fire up|bring up|pop open)\b", re.IGNORECASE)
 _TIMER_INTENT_RE = re.compile(r"\b(?:timer|alarm|remind(?:er)?|countdown|minutes?|mins?|seconds?|secs?|hours?|hrs?)\b", re.IGNORECASE)
+_DANISH_DICTATE_RE = re.compile(
+  r"(?:^(?:(?:øh|omarchy)[, ]+)*(?:(?:vil|kan) du )?|[.!?]\s+|\bog\s+(?:øh\s+)?)"
+  r"(?:(?:dikt[eé]r(?:e)?|indtast(?:e)?) \S"
+  r"|skriv(?:e)? (?=.+\s(?:i|ind i)\s(?:terminalen|vinduet|feltet|editoren)\b))",
+  re.IGNORECASE,
+)
+_LOCALIZED_DICTATE = {
+  "de": r"(?:^|\bund\s+)[, ]*(?:bitte\s+)?(?:tipp(?:e)?|diktier(?:e)?|schreib(?:e)?(?=\s+[„“\"]))\s+\S",
+  "es": r"(?:^|\by\s+|\b(?:solo|nada más)\s+)\s*(?:teclea|dicta|escribe(?=\s+[«“\"]))\s+\S",
+  "fr": r"(?:^|\bet\s+)\s*(?:tape|saisis|dicte)\s+\S|\btape\s+(?:juste|seulement)\b",
+  "pt": r"(?:^|\be\s+)\s*(?:digita|digite|dita|escreve(?=\s+[«“\"]))\s+\S",
+  "it": r"(?:^|\be\s+)\s*(?:digita|detta|scrivi(?=\s+[«“\"]))\s+\S",
+  "ar": r"(?:^|\sو)(?:اكتب|أملِ)\s+\S|\bاكتب\s+(?:الرقم|العدد)\s+فقط",
+  "bg": r"(?:^|\bи\s+|\bпросто\s+)(?:напиши|въведи|набери)\s+\S",
+  "bn": r"(?:টাইপ করো|টাইপ করুন|(?:খোলো আর\s+.+|[”\"])\s*(?:লেখো|লিখুন))[।.!\s]*$",
+  "ca": r"(?:^|\bi\s+|\bnomés\s+)(?:escriu|tecleja|dicta)\s+\S",
+  "cs": r"(?:^|\ba\s+|\bprostě\s+|\bjen\s+)(?:napiš|zadej|nadiktuj)\s+\S",
+  "el": r"(?:^|\bκαι\s+|\bαπλώς\s+)(?:γράψε|πληκτρολόγησε)\s+\S",
+  "et": r"(?:^|\bja\s+)(?:kirjuta|trüki)\s+\S|\b(?:kirjuta|trüki)\s+(?:lihtsalt|ainult)\b",
+  "fa": (
+    r"(?:^|\bو\s+|\bفقط\s+.+?\s+)تایپ\s+(?:کن|کنید)(?:\s|$)"
+    r"|\b(?:را|رو)\s+تایپ\s+کن(?:ید)?[.!؟\s]*$"
+  ),
+  "fi": r"(?:^|\bja\s+)(?:kirjoita|näppäile|sanele)\s+\S|\bkirjoita\s+(?:vain|pelkkä)\b",
+  "fil": r"(?:^|\bat\s+)i-type\s+\S|\bi-type\s+(?:mo\s+)?na\s+lang\b",
+  "ga": r"(?:^|\bagus\s+)clóscríobh\s+\S|\bclóscríobh\s+an\s+uimhir\b",
+  "he": r"(?:^|\sו|\bפשוט\s+)(?:הקלד|תקליד|תקלידי)\s+\S",
+  "hi": r"(?:टाइप करो|टाइप करें|[”\"]\s*लिख दो)[।.!\s]*$",
+  "hr": r"(?:^|\bi\s+|\bsamo\s+)(?:upiši|otipkaj|diktiraj)\s+\S",
+  "hu": r"(?:^|\bés\s+|\bcsak\s+)(?:írd be|gépeld be|diktáld le)\b",
+  "id": r"(?:^|\bdan\s+)ketik\s+\S|\bketik\s+angkanya\s+saja\b",
+  "is": r"(?:^|\bog\s+)skrifaðu\s+\S|\bskrifaðu\s+bara\b",
+  "nl": r"(?:^|\ben\s+)\s*(?:typ|dicteer)\s+\S|\btyp\s+alleen\b",
+  "sv": r"(?:^|\boch\s+)\s*(?:diktera|skriv(?: in|(?=\s+[”\"])))\s+\S",
+  "no": r"(?:^|\bog\s+|\bbare\s+)\s*(?:dikter|skriv(?: inn|(?=\s+[«“\"])))\s+\S",
+  "pl": r"(?:^|\bi\s+)\s*(?:wpisz|podyktuj)\s+\S|\bwpisz\s+tylko\b",
+  "ja": r"(?:入力|タイプ|書き込んで)(?:して)?(?:ください)?[。！!.\s]*$",
+  "zh": r"(?:^|然后|然後|只要|只)[，,\s]*(?:输入|輸入|打字|打數字)\S",
+  "ko": r"(?:입력|타이핑)해\s*(?:줘|주세요)[.!。\s]*$",
+  "lt": r"(?:^|\bir\s+|\btiesiog\s+)(?:įrašyk|įvesk|padiktuok)\s+\S",
+  "lv": r"(?:^|\bun\s+|\bvienkārši\s+)(?:ieraksti|ievadi|uzraksti)\s+\S",
+  "ms": r"(?:^|\bdan\s+)taip\s+\S|\btaip\s+nombornya\s+sahaja\b",
+  "ro": r"(?:^|\bși\s+)(?:scrie|tastează|dictează)\s+\S|\b(?:scrie|tastează)\s+doar\b",
+  "ru": r"(?:^|\bи\s+|\bпросто\s+)(?:напечатай|введи|набери)\s+\S",
+  "si": r"(?:ටයිප් කරන්න|[”\"]\s*ලියන්න)[.!\s]*$",
+  "sk": r"(?:^|\ba\s+|\blen\s+)(?:napíš|zadaj|nadiktuj)\s+\S",
+  "sl": r"(?:^|\bin\s+|\bkar\s+|\bsamo\s+)(?:natipkaj|vtipkaj|vnesi)\s+\S",
+  "sr": r"(?:^|\b(?:и|i|само|samo)\s+)(?:откуцај|упиши|otkucaj|upiši)\s+\S",
+  "sw": r"(?:^|\bna\s+)(?:andika|uandike|chapa)\s+\S|\bandika\s+tu\s+namba\b",
+  "ta": r"(?:டைப் செய்|டைப் செய்யுங்கள்|தட்டச்சு செய்|தட்டச்சு செய்யுங்கள்)[.!\s]*$",
+  "th": r"(?:^|แล้ว)พิมพ์\s*\S|พิมพ์แค่ตัวเลข",
+  "tr": r"(?:\btuşla|(?:\baç ve\s+.+|[”\"]|\bsadece\s+(?:sayıyı|rakamı|\d+))\s+\byaz(?:ın)?)[.!\s]*$",
+  "uk": r"(?:^|\bі\s+|\bй\s+|\bпросто\s+)(?:надрукуй|введи|набери)\s+\S",
+  "ur": r"(?:ٹائپ کرو|ٹائپ کر دو|ٹائپ کریں)[۔.!\s]*$",
+  "uz": r"\b(?:kiriting|(?:deb|faqat sonni)\s+yoz(?:ib qo[ʻ'‘]y)?)[.!\s]*$",
+  "vi": r"(?:^|\bvà\s+|\bchỉ cần\s+)(?:gõ|nhập|đánh máy)\s+\S",
+}
+
+
+def has_dictate_intent(user_text: str, language: str = "") -> bool:
+  if _has_local_dictate_intent(user_text):
+    return True
+  base = language.split("-")[0]
+  if base == "da":
+    return bool(_DANISH_DICTATE_RE.search(user_text.strip()))
+  pattern = _LOCALIZED_DICTATE.get(base)
+  return bool(pattern and re.search(pattern, user_text.strip(), re.IGNORECASE))
+_TIMER_REQUEST_RE = re.compile(
+  r"^(?:(?:hey|ok|okay|omi|omarchy|please|can you|could you|would you)[\s,]+)*"
+  r"(?:(?:timer|countdown) for\b|"
+  r"(?:set(?: up)?|start|create|schedule|give me) (?:me )?(?:an? |the )?"
+  r"(?:(?:[\w-]+[ -]){1,4}(?:seconds?|minutes?|hours?) )?"
+  r"(?:timer|countdown|alarm|reminder)\b)",
+  re.IGNORECASE,
+)
 _DICTATE_INTENT_RE = re.compile(
-  r"^(?:(?:hey|ok|okay|omarchy|please|can you|could you|just|go ahead and)[\s,]+)*"
+  r"^(?:(?:hey|ok|okay|omi|omarchy|please|can you|could you|just|go ahead and)[\s,]+)*"
   r"(?:dictate|type(?:\s+(?:out|this|in))?|enter\s+text|insert\s+text)\b",
   re.IGNORECASE,
 )
 _DICTATE_LITERAL_RE = re.compile(
-  r"^(?P<prefix>(?:(?:hey|ok|okay|omarchy|please|can you|could you|just|go ahead and)[\s,]+)*)"
+  r"^(?P<prefix>(?:(?:hey|ok|okay|omi|omarchy|please|can you|could you|just|go ahead and)[\s,]+)*)"
   r"(?P<verb>dictate|type(?:\s+(?:out|this|in))?|enter\s+text|insert\s+text)"
   r"(?P<sep>[\s,:-]+)(?P<body>.+)$",
   re.IGNORECASE,
@@ -2069,10 +2587,12 @@ def execute_desktop_tool(
       mins = max(1, min(1440, _parse_int_arg(args.get("minutes"), default=5) or 5))
       label = str(args.get("label") or "").strip()
       msg = f"Timer done: {label}" if label else f"{mins} minute timer is up."
-      unit = f"omarchy-voice-timer-{int(datetime.now().timestamp() * 1000)}"
+      now = time.time()
+      unit = f"omarchy-voice-timer-{int(now * 1000)}"
+      # An --on-active countdown stands still while the machine sleeps, and may run a minute over.
       launch([
         "systemd-run", "--user", "--quiet", "--collect",
-        f"--on-active={mins}m", f"--unit={unit}",
+        f"--on-calendar=@{round(now) + mins * 60}", "--timer-property=AccuracySec=1s", f"--unit={unit}",
         "omarchy-notification-send", "Omarchy Timer", msg,
       ])
       unit_word = "minute" if mins == 1 else "minutes"
@@ -2106,7 +2626,7 @@ def execute_desktop_tool(
 
 
 class RoutedVoiceBrain:
-  """Three-tier voice brain: ultra-fast local router (~100ms) + concurrent background local LLM & default agent."""
+  """An ultra-fast local router (~100ms) for desktop commands, with a brain behind it for the rest."""
 
   def __init__(
     self,
@@ -2114,7 +2634,6 @@ class RoutedVoiceBrain:
     router_model: str,
     router_key: str,
     agent_brain,
-    vision_brain=None,
     runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
     spawn: Callable[[list[str]], None] | None = None,
     app_opener: Callable[[str], str] | None = None,
@@ -2125,14 +2644,12 @@ class RoutedVoiceBrain:
     self.router_model = router_model
     self.router_key = router_key
     self.agent_brain = agent_brain
-    self.vision_brain = vision_brain
     self.runner = runner or _run_quiet
     self.spawn = spawn or _launch_detached
     self.app_opener = app_opener or (lambda name: _open_app_tool(name, spawn=self.spawn))
     self.screen_capturer = screen_capturer or _capture_screen_jpeg
     self.allow_desktop_actions = allow_desktop_actions
-    tiers = f"{vision_brain.name}+" if vision_brain is not None and vision_brain is not agent_brain else ""
-    self.name = f"router:{router_model}->{tiers}{agent_brain.name}"
+    self.name = f"router:{router_model}->{agent_brain.name}"
 
   def _route_with_confidence(
     self, user_text: str, history: list[dict[str, str]] | None = None
@@ -2208,7 +2725,7 @@ class RoutedVoiceBrain:
     """Route a turn into ('local', reply, None), ('stream', '', runner), or ('background', filler, runner).
 
     - 'local': instant OS command or trivial quick_reply spoken immediately.
-    - 'stream': fast local 35B LLM streamed directly clause-by-clause into TTS (~400ms TTFT, zero dead air!).
+    - 'stream': the brain's answer, spoken clause by clause as it comes.
     - 'background': long-running coding agent task with immediate spoken filler so desktop commands stay live.
     """
     decision_full: tuple[str, dict, tuple[float | None, float]] | None = None
@@ -2221,53 +2738,33 @@ class RoutedVoiceBrain:
     if is_current is not None and not is_current():
       return ("local", "", None)
 
-    def _local_escalation() -> tuple[str, str, Callable[[Callable[[], bool]], Iterator[str]]]:
-      if self.vision_brain is not None:
-        return (
-          "stream",
-          "",
-          lambda cancel_check: self.vision_brain.stream_reply(user_text, history, cancel_check=cancel_check),
-        )
-      return (
-        "background",
-        "Let me check.",
-        lambda cancel_check: self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check),
-      )
+    def _escalate() -> tuple[str, str, Callable[[Callable[[], bool]], Iterator[str]]]:
+      return ("stream", "", lambda cancel_check: self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check))
 
     if decision_full is not None:
       tool_name, args, (tool_prob, esc_alt) = decision_full
       if not self.allow_desktop_actions and (tool_name in _SIDE_EFFECT_TOOLS or tool_name == "see_screen"):
-        return _local_escalation()
+        return _escalate()
       if tool_name in _SIDE_EFFECT_TOOLS and tool_prob is not None:
         min_conf = 0.92 if _is_high_risk_tool(tool_name, args) else 0.85
         if tool_prob < min_conf or esc_alt >= 0.18:
-          # Low-confidence desktop side-effect: ask local LLM if present; never hand an uncertain command to unrestricted agent!
-          if self.vision_brain is not None:
-            return _local_escalation()
+          # Never hand an uncertain command to the agent, which can do anything.
           return ("local", "Sorry, could you say that again?", None)
       if tool_name == "see_screen":
         if tool_prob is not None and (tool_prob < 0.78 or esc_alt >= 0.22):
-          return _local_escalation()
+          return _escalate()
         jpg = self.screen_capturer()
-        target_brain = self.vision_brain or self.agent_brain
         question = str(args.get("question") or user_text)
-        if self.vision_brain is not None:
-          self.vision_brain._screen_in_history = True
-          return (
-            "stream",
-            "Let me take a look.",
-            lambda cancel_check: target_brain.stream_reply(question, history, cancel_check=cancel_check, image_jpeg=jpg),
-          )
         return (
           "background",
           "Let me take a look.",
-          lambda cancel_check: target_brain.stream_reply(question, history, cancel_check=cancel_check, image_jpeg=jpg),
+          lambda cancel_check: self.agent_brain.stream_reply(question, history, cancel_check=cancel_check, image_jpeg=jpg),
         )
 
       if tool_name == "quick_reply" and not _TRIVIAL_QUICK_REPLY_RE.match(user_text.strip()):
         # Never let the tiny router invent conversational answers for follow-up statements
-        # (e.g. "It's the Shopify CEO.") — escalate to the full local LLM with conversation history!
-        return _local_escalation()
+        # (e.g. "It's the Shopify CEO."): the brain gets them, with the conversation.
+        return _escalate()
 
       if tool_name != "escalate":
         local_reply = self._execute_local(tool_name, args, on_cancel_tasks=on_cancel_tasks, user_text=user_text)
@@ -2276,15 +2773,15 @@ class RoutedVoiceBrain:
 
       target = str(args.get("target") or "local").lower()
       if target == "local":
-        return _local_escalation()
+        return _escalate()
       return (
         "background",
         "On it.",
         lambda cancel_check: self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check),
       )
 
-    # On router error or empty call, default safely to the local LLM first (never straight to unrestricted agent).
-    return _local_escalation()
+    # On router error or empty call
+    return _escalate()
 
   def stream_reply(
     self,
@@ -2293,7 +2790,14 @@ class RoutedVoiceBrain:
     cancel_check: Callable[[], bool] | None = None,
     on_filler: Callable[[str], None] | None = None,
     on_cancel_tasks: Callable[[], int] | None = None,
+    language: str = "",
+    text_reply: bool = False,
   ) -> Iterator[str]:
+    if text_reply or (language and language.split("-")[0] != "en"):
+      kwargs = {"text_reply": True} if text_reply else {}
+      yield from self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check,
+                                               on_filler=on_filler, language=language, **kwargs)
+      return
     is_current = (lambda: not cancel_check()) if cancel_check is not None else None
     mode, text, bg_runner = self.plan_turn(
       user_text, history, on_cancel_tasks=on_cancel_tasks, is_current=is_current
@@ -2307,48 +2811,200 @@ class RoutedVoiceBrain:
     yield from bg_runner(cancel_check or (lambda: False))
 
 
-def _resolve_default_agent_id() -> str:
-  agent_id = ""
-  if shutil.which("omarchy-default-agent"):
-    proc = _run_quiet(["omarchy-default-agent"])
-    if proc.returncode == 0:
-      raw = proc.stdout.strip()
-      if raw in VOICE_AGENTS and shutil.which(raw):
-        agent_id = raw
-  if not agent_id:
-    for candidate in VOICE_AGENTS:
-      if shutil.which(candidate):
-        agent_id = candidate
-        break
-  return agent_id
+def default_agent() -> str:
+  return _run_quiet(["omarchy-default-agent"]).stdout.strip() or "local"
 
 
-def resolve_brain(allow_desktop_actions: bool = True):
-  """Pick fast local router -> default agent when available; else local text model or default agent."""
-  local = discover_local_model()
-  router = discover_router_model()
-  agent_id = _resolve_default_agent_id()
+def voice_model_status() -> dict:
+  status = _load_json(local_ai_state_dir() / "status.json")
+  if not status and shutil.which("omarchy-local-ai"):
+    with suppress(ValueError):
+      status = json.loads(_run_quiet(["omarchy-local-ai", "status", "--json"]).stdout)
+  return status if isinstance(status, dict) else {}
 
-  if router is not None:
-    vision_brain = LocalModelBrain(*local, allow_desktop_actions=allow_desktop_actions) if local is not None else None
-    if agent_id:
-      agent_brain = DefaultAgentBrain(agent_id, allow_desktop_actions=allow_desktop_actions)
-    elif vision_brain is not None:
-      agent_brain = vision_brain
-    else:
-      raise RuntimeError("No escalation brain available: sign in to an agent or start a local text model.")
+
+class PreferredVoiceBrain:
+  """The default agent, or the one given, with the router in front of it for quick desktop tasks."""
+
+  def __init__(self, agent: str = "", allow_desktop_actions: bool = True, router: tuple[str, str, str] | None = None):
+    self._chosen = agent
+    self._last_of_other = None
+    self._screen_here = False  # whether a local model has read something off the screen
+    self._screen_shown = False  # whether the agent was given a picture of it
+    self.switched = False  # whether another agent was picked meanwhile
+    self.agent = ""
+    self.agent_brain = None
+    self._stays_open = False
+    self._following = threading.RLock()
+    self.allow_desktop_actions = allow_desktop_actions
+    self.router = router
+    self._follow_default()
+    self.name = self.agent_brain.name
+    self.worker = computer.Worker(lambda name: _match_desktop_app(name, _list_desktop_apps()))
+    self._local_brain = None
+    self._local_endpoint = None
+
+  @property
+  def answers_here(self) -> bool:
+    """Whether the agent runs on a model on this machine, which may hear what came from the screen."""
+    return self.agent == "local" and "/" not in _local_model(voice_model_status())  # host/recipe is elsewhere
+
+  @property
+  def saw_screen(self) -> bool:
+    return self._screen_here or self._screen_shown
+
+  def take_up(self, tasks: list, where: str, window: str) -> None:
+    """Go on from a conversation that has something from the screen in it."""
+    self._screen_here = True
+    self.worker.past.extend((goal, answer) for goal, answer in tasks)
+    self.worker.where, self.worker.window = where, window
+
+  def open(self) -> None:
+    with self._following:
+      self._stays_open = True
+      self.agent_brain.open()
+
+  def close(self) -> None:
+    with self._following:
+      self._stays_open = False
+      self.agent_brain.close()
+
+  def start_over(self) -> None:
+    self.agent_brain.start_over()
+    self.worker.stop()
+    self.worker.past.clear()
+    self.worker.where = self.worker.window = ""
+    self._screen_here = self._screen_shown = False
+    if self._local_brain is not None:
+      self._local_brain._screen_in_history = self._local_brain._saw_screen = False
+
+  def is_task(self, user_text: str) -> bool:
+    """Whether this is for the local model that works on the computer: a request for it, or what is said while it works."""
+    return self.worker.busy or bool(computer.request(user_text))
+
+  def _follow_default(self) -> None:
+    """A default agent picked while Omi is open answers the next turn."""
+    with self._following:
+      agent = self._chosen or default_agent()
+      if agent == self.agent:
+        return
+      if self.agent_brain is not None:
+        self.agent_brain.retire()
+      self.agent_brain = DefaultAgentBrain(agent, allow_desktop_actions=self.allow_desktop_actions)
+      if self._stays_open:
+        self.agent_brain.open()
+      self.agent = agent
+    if agent == "local":
+      start_local_model()
+
+  def preview_brain(self) -> LocalModelBrain | None:
+    """A running local model, which carries out "use my computer" requests."""
+    endpoint = next(active_local_models(voice_model_status()), None)
+    if endpoint is None:
+      return None
+    if endpoint != self._local_endpoint:
+      self._local_endpoint = endpoint
+      self._local_brain = LocalModelBrain(
+        *endpoint, allow_desktop_actions=self.allow_desktop_actions, allow_preview=True, worker=self.worker,
+      )
+      self._local_brain._screen_in_history = self._screen_here
+    return self._local_brain
+
+  def for_turn(self, user_text: str) -> PreferredVoiceBrain | RoutedVoiceBrain:
+    if self.router is None or self.is_task(user_text):
+      return self
     return RoutedVoiceBrain(
-      *router,
-      agent_brain=agent_brain,
-      vision_brain=vision_brain,
-      allow_desktop_actions=allow_desktop_actions,
+      *self.router, agent_brain=self, allow_desktop_actions=self.allow_desktop_actions,
     )
 
-  if local is not None:
-    return LocalModelBrain(*local, allow_desktop_actions=allow_desktop_actions)
+  def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, on_answer=None, prepared=None,
+                   language="", text_reply=False, image_jpeg=None):
+    cancelled = cancel_check or (lambda: False)
+    with self._following:
+      previous = self.agent
+      self._follow_default()
+      if self.agent != previous:
+        self.switched = True
+        if history:
+          self._last_of_other = history[-1]
+      # What was said to one agent isn't passed on to another picked after it.
+      for index, message in enumerate(history):
+        if message is self._last_of_other:
+          history = history[index + 1:]
+          break
+      candidates = [self.agent_brain]
+    if self.is_task(user_text):
+      candidates.insert(0, self.preview_brain())
+    for candidate in filter(None, candidates):
+      if cancelled():
+        return
+      committed = False
 
-  if not agent_id:
-    raise RuntimeError(
-      "No voice brain available: start a local text model (`omarchy models use best text`) or sign in to an agent."
-    )
-  return DefaultAgentBrain(agent_id, allow_desktop_actions=allow_desktop_actions)
+      def commit():
+        nonlocal committed
+        if not committed and not cancelled():
+          committed = True
+          self.name = candidate.name
+          if on_answer:
+            on_answer(candidate.name)
+
+      local = self._local_brain
+      # What a local model read off the screen stays on this machine.
+      private = self._screen_here and candidate is not local and not self.answers_here
+      kwargs = {"image_jpeg": image_jpeg} if image_jpeg else {}
+      self._screen_shown = self._screen_shown or bool(image_jpeg)
+      if prepared is not None:
+        if candidate is local:
+          kwargs["prepared"] = prepared
+        else:
+          prepared.cancel()
+        prepared = None
+      if language:
+        kwargs["language"] = language
+      if text_reply:
+        kwargs["text_reply"] = True
+      heard, reply = [] if private else history, ""
+      try:
+        for part in candidate.stream_reply(
+          user_text, heard, cancel_check=cancel_check, on_filler=on_filler, on_answer=commit, **kwargs,
+        ):
+          reply += str(part)
+          yield part
+      except (BrainUnavailable, OSError, http.client.HTTPException):
+        if committed:
+          if not cancelled():
+            yield " " + voice_phrase(language, "voice.replyInterrupted")
+          return
+        if "prepared" in kwargs:
+          kwargs["prepared"].cancel()
+        continue
+      finally:
+        if candidate is local and (local._saw_screen or local.tells_title(reply, user_text, heard)):
+          self._screen_here = True
+      if committed:
+        return
+    if cancelled():
+      return
+    if on_answer:
+      on_answer("")
+    yield from self._no_answer(language)
+
+  def _no_answer(self, language: str) -> Iterator[str]:
+    agent = self.agent
+    if agent == "local":
+      if start_local_model():
+        yield voice_phrase(language, "voice.brainWarming")
+        return
+    elif agent_ready(agent):
+      yield voice_phrase(language, "voice.agentUnavailable", agent)
+      return
+    if agent in VOICE_AGENTS:
+      yield voice_phrase(language, "voice.brainUnavailable")
+    else:
+      yield voice_phrase(language, "voice.agentUnsupported", agent)
+    if self.allow_desktop_actions:
+      open_agents_panel()
+
+
+def resolve_brain(allow_desktop_actions: bool = True, agent: str = "") -> PreferredVoiceBrain:
+  return PreferredVoiceBrain(agent, allow_desktop_actions, router=discover_router_model())

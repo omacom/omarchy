@@ -1,159 +1,160 @@
 # Rješavanje problema
 
-Ovo poglavlje je za slučajeve kad nešto ne radi. Pronađi svoj simptom u nastavku. Za pitanja „kako se radi...“ pogledaj [česta pitanja](51-faq.md).
+Ovo poglavlje služi za slučajeve kad je nešto pokvareno. Pronađite svoj simptom u nastavku. Za pitanja tipa „kako da...” pogledajte [Česta pitanja](51-faq.md).
 
-Ako tvoj problem nije ovdje, pokreni `omarchy debug` u terminalu. Odaberi _Prenesi zapisnik_ i podijeli poveznicu u #omarchy-help na [Discordu](https://omarchy.org/discord). Ako si izvan mreže, odaberi _Spremi u trenutni direktorij_ i podijeli zapisnik kad se ponovno povežeš.
+Ako vašeg problema ovdje nema, pokrenite `omarchy debug` u terminalu. Odaberite _Upload log_ i podijelite poveznicu u #omarchy-help na [Discordu](https://omarchy.org/discord). Ako ste izvan mreže, odaberite _Save in current directory_ i podijelite zapisnik kad se vratite na mrežu.
 
-## Instalacija i pokretanje
+## Instaliranje i pokretanje
 
-### USB stick se neće pokrenuti
+### USB stick se ne pokreće
 
-Isključi **Secure Boot** u postavkama UEFI-ja (zaslon za postavljanje firmvera, naziva se i BIOS) prije pokretanja sa sticka, ali ostavi **TPM 2.0** uključen. Instalacijski program ne može se pokrenuti dok je Secure Boot uključen. [Secure Boot ponovno postavljaš](49-security.md#secure-boot) nakon što je Omarchy instaliran. Pogledaj [Instalacija sustava Omarchy](02-getting-started.md).
+Isključite **Secure Boot** u postavkama UEFI-ja (zaslon za postavljanje firmvera, koji se naziva i BIOS) prije pokretanja sa sticka, ali ostavite **TPM 2.0** uključen. Instalacijski se program ne može pokrenuti dok je Secure Boot uključen. Secure Boot ćete [ponovno postaviti](49-security.md#secure-boot) nakon što Omarchy bude instaliran. Pogledajte [Instaliranje Omarchyja](02-getting-started.md).
 
 ### Ne mogu upisati lozinku diska pri pokretanju
 
-Vjerojatno koristiš Bluetooth tipkovnicu. Lozinka diska pri pokretanju ne može se upisati s takve tipkovnice, baš kao što Bluetooth tipkovnicu ne možeš koristiti ni za ulazak u BIOS na PC-ju. Koristi tipkovnicu s kabelom ili s dongleom od 2.4GHz. Pogledaj [Instalacija sustava Omarchy](02-getting-started.md).
+Vjerojatno koristite Bluetooth tipkovnicu. Lozinku diska pri pokretanju nije moguće unijeti s takve tipkovnice, baš kao što Bluetooth tipkovnicu ne možete koristiti ni za ulazak u BIOS na PC-ju. Koristite tipkovnicu s kabelom ili s dongleom od 2.4GHz. Pogledajte [Instaliranje Omarchyja](02-getting-started.md).
 
 ### Windows je nestao iz izbornika za pokretanje
 
-Pokreni `omarchy boot backend` da vidiš koji bootloader imaš. Kod `systemd-boot` drži `Space` dok se računalo pokreće da se prikaže izbornik, a ako Windows nije na popisu, umjesto toga odaberi Windows Boot Manager iz vlastitog izbornika za pokretanje svog računala. Kod `limine` pokreni `limine-scan` da dodaš Windows. Pogledaj [dvostruko pokretanje](04-dual-boot-install.md#choosing-your-os-at-boot).
+Pokrenite `omarchy boot backend` da vidite koji bootloader imate. Kod `systemd-boot` držite `Space` dok se računalo pokreće da se prikaže izbornik, a ako Windows nije na popisu, umjesto toga odaberite Windows Boot Manager iz vlastitog izbornika za pokretanje vašeg računala. Kod `limine` pokrenite `limine-scan` da dodate Windows. Pogledajte [dvostruko pokretanje](04-dual-boot-install.md#choosing-your-os-at-boot).
 
-### Windows traži ključ za oporavak za BitLocker
+### Windows traži ključ za oporavak BitLockera
 
-To se događa kad se Windows s BitLockerom pokrene iz izbornika za pokretanje sustava Omarchy. Umjesto toga pokreni ga iz vlastitog izbornika za pokretanje svog računala. Pogledaj [dvostruko pokretanje](04-dual-boot-install.md#turning-bitlocker-back-on).
+To se događa kad se Windows s BitLockerom pokrene iz Omarchyjeva izbornika za pokretanje. Umjesto toga pokrenite ga iz vlastitog izbornika za pokretanje vašeg računala. Pogledajte [dvostruko pokretanje](04-dual-boot-install.md#turning-bitlocker-back-on).
 
 ### Postavljanje Secure Boota ne uspijeva ili javlja pogrešku
 
-Pogledaj [tablicu za rješavanje problema sa Secure Bootom](49-security.md#troubleshooting).
+Pogledajte [tablicu za rješavanje problema sa Secure Bootom](49-security.md#troubleshooting).
 
 ## Ažuriranja
 
-### Ažuriranje je pokvarilo moj sustav
+### Ažuriranje mi je pokvarilo sustav
 
-Vrati se na snimku napravljenu neposredno prije ažuriranja: pogledaj [snimke sustava](48-system-snapshots.md). Ako to ne riješi problem, pokreni `omarchy debug`, odaberi _Prenesi zapisnik_ i podijeli poveznicu u #omarchy-help na [Discordu](https://omarchy.org/discord). Kao posljednje rješenje, `omarchy reinstall` vraća svaki zadani paket i konfiguraciju te prepisuje tvoje vlastite promjene konfiguracije. Pogledaj [vraćanje na zadane postavke](44-dotfiles.md#resetting-to-the-defaults).
+Vratite se na snimku napravljenu neposredno prije ažuriranja: pogledajte [snimke sustava](48-system-snapshots.md). Ako to ne riješi problem, pokrenite `omarchy debug`, odaberite _Upload log_ i podijelite poveznicu u #omarchy-help na [Discordu](https://omarchy.org/discord). Kao posljednje rješenje, `omarchy reinstall` vraća svaki zadani paket i konfiguraciju te prepisuje vaše vlastite izmjene konfiguracije. Pogledajte [vraćanje na zadane postavke](44-dotfiles.md#resetting-to-the-defaults).
 
 ## Prijava
 
-### Lozinka mi se odbija pri prijavi ili za sudo
+### Lozinka mi se odbija pri prijavi ili kod sudo
 
-Vjerojatno si je deset puta pogrešno upisao i ostao zaključan. Zaključavanje se samo uklanja nakon dvije minute.
+Vjerojatno ste je deset puta pogrešno upisali i zaključali se van. Zaključavanje se samo od sebe uklanja nakon dvije minute.
 
-Ako imaš drugi administratorski račun, pritisni `Ctrl + Alt + F2` da se na njega prijaviš na tekstnoj konzoli i pokreni `sudo faillock --reset --user <your-username>`. U suprotnom pričekaj da se zaključavanje ukloni prije nego što pokušaš ponovno.
+Ako imate drugi administratorski račun, pritisnite `Ctrl + Alt + F2` da se na njega prijavite na tekstualnoj konzoli i pokrenite `sudo faillock --reset --user <your-username>`. U suprotnom pričekajte da zaključavanje istekne prije ponovnog pokušaja.
 
-### Lozinka se prihvaća, ali se vraćam na zaslon za prijavu
+### Lozinka mi je prihvaćena, ali se vraćam na zaslon za prijavu
 
-Pokvarena datoteka okruženja sesije može spriječiti pokretanje radne površine čak i kad je tvoja lozinka točna. To se posebno isplati provjeriti nakon uređivanja `~/.config/uwsm/env.d/`.
+Pokvarena datoteka okruženja sesije može spriječiti pokretanje radne površine čak i kad je lozinka ispravna. To posebno vrijedi provjeriti nakon uređivanja `~/.config/uwsm/env.d/`.
 
-Pritisni `Ctrl + Alt + F2`, prijavi se svojim uobičajenim korisničkim imenom i lozinkom te pregledaj korisnički dnevnik trenutnog pokretanja:
+Pritisnite `Ctrl + Alt + F2`, prijavite se svojim uobičajenim korisničkim imenom i lozinkom te pregledajte korisnički dnevnik trenutnog pokretanja:
 
 ```bash
-journalctl --user -b -t uwsm_env-preloader --no-pager
+journalctl -b -t omarchy-session --no-pager
+journalctl --user -b -u omarchy-hyprland.service --no-pager
 ```
 
-Potraži pogrešku koja imenuje jednu od tvojih datoteka okruženja, poput `bad substitution`, neposredno prije poruke da oznaka izlaza env nije pronađena. Premjesti tu datoteku iz `env.d` prije nego što se ponovno pokušaš prijaviti. Na primjer, ako pogreška imenuje `99-custom`:
+Potražite pogrešku koja imenuje neku od vaših datoteka okruženja i premjestite tu datoteku iz `env.d` prije nego što se ponovno pokušate prijaviti. Na primjer, ako pogreška imenuje `99-custom`:
 
 ```bash
 mkdir -p ~/.config/uwsm/disabled
 mv -i ~/.config/uwsm/env.d/99-custom ~/.config/uwsm/disabled/
 ```
 
-UWSM, upravitelj sesije koji pokreće radnu površinu, preskače datoteku sa sintaktičkom pogreškom, ali fatalna pogreška koja se pojavi tek dok se datoteka izvodi, poput `bad substitution`, i dalje može spriječiti pokretanje radne površine. Vraćanje na snimku sustava ne popravlja te datoteke jer se `/home` ne vraća.
+Kobna pogreška tijekom izvođenja premoštenja može spriječiti pokretanje radne površine. Vraćanje na snimku sustava ostavlja ove datoteke u `/home` kakve jesu.
 
-Kad se budeš mogao prijaviti, popravi spremljenu kopiju prije nego što je vratiš. `sh -n` hvata sintaktičke pogreške bez izvođenja datoteke, ali ne može uhvatiti svaku pogrešku koja se dogodi kad se datoteka uvrsti. Drži ispravan terminal otvorenim dok testiraš promjene.
+Kad se budete mogli prijaviti, popravite spremljenu kopiju prije nego što je vratite. `bash -n` hvata sintaktičke pogreške bez izvođenja datoteke. Tijekom testiranja izmjena držite otvoren terminal koji radi.
 
 ### Radna površina se ne pokreće ili računalo ima premalo memorije za nju
 
-Tiny je Omarchy iz kojeg je uklonjeno sve osim upravitelja prozora. Dobivaš Hyprland sa svojim prečacima i pravim prozorima, malu statusnu traku s radnim prostorima, satom i baterijom te mali pokretač na `Super + Space` koji otvara aplikacije i ponovno pokreće ili gasi računalo. Gornja traka, paneli, obavijesti i animacije ostaju isključeni.
+Tiny je Omarchy kojem je oduzeto sve osim upravitelja prozora. Dobivate Hyprland sa svojim tipkovničkim prečacima i pravim prozorima, malu traku stanja s radnim prostorima, satom i baterijom te mali pokretač na `Super + Space` koji otvara aplikacije i ponovno pokreće ili gasi računalo. Gornja traka, paneli, obavijesti i animacije ostaju isključeni.
 
-Treba ti u dvije situacije: kao način za povratak kad se puna radna površina ne pokreće ili za pokretanje računala s vrlo malo memorije (prijenosno računalo s 2 GB, Raspberry Pi) ili računala koje svu svoju memoriju treba dati jednom poslu, poput lokalnog modela.
+Htjet ćete ga u dva slučaja: kao način povratka kad se puna radna površina ne diže ili za pokretanje računala s vrlo malo memorije (prijenosno računalo s 2 GB, Raspberry Pi) ili onoga koje svu svoju memoriju treba dati jednom poslu, poput lokalnog modela.
 
-Da uđeš za jedno pokretanje, kad je radna površina pokvarena:
+Da uđete za jedno pokretanje, kad je radna površina pokvarena:
 
-1. Prikaži izbornik za pokretanje dok se računalo pokreće. Kod systemd-boot drži `Space`. Kod Limine pritisni bilo koju tipku čim se pojavi. (`omarchy boot backend` ti je rekao koji imaš, još dok je sve radilo; ako ne znaš, isprobaj oba.)
-2. Kod systemd-boot odaberi _Tiny Omarchy_. Kod Limine pritisni `e` na stavci Omarchy i dodaj `omarchy.tiny` na kraj naredbenog retka kernela.
-3. Prijavi se, otvori terminal i popravi što je pokvareno. Sljedeće pokretanje ponovno je puna radna površina.
+1. Prikažite izbornik za pokretanje dok se računalo pokreće. Na systemd-boot držite `Space`. Na Limine pritisnite bilo koju tipku čim se pojavi. (`omarchy boot backend` rekao vam je koji imate, dok je sve još radilo; ako ne znate, isprobajte oba.)
+2. Na systemd-boot odaberite _Tiny Omarchy_. Na Limine pritisnite `e` na unosu za Omarchy i dodajte `omarchy.tiny` na kraj naredbenog retka kernela.
+3. Prijavite se, otvorite terminal i popravite što je pokvareno. Sljedeće pokretanje opet je puna radna površina.
 
-Da ostaneš u Tinyju dok ne kažeš drugačije:
+Da ostanete u Tinyju dok ne kažete suprotno:
 
-1. Otvori izbornik System (`Super + Escape`), drži `Ctrl` i _Reboot_ se pretvara u _Reboot into Tiny_. Ili pokreni `omarchy system tiny on`.
-2. Za povratak pokreni `omarchy system tiny off`, što ponovno pokreće računalo u punu radnu površinu.
+1. Otvorite izbornik System (`Super + Escape`), držite `Ctrl` i _Reboot_ se pretvara u _Reboot into Tiny_. Ili pokrenite `omarchy system tiny on`.
+2. Da se vratite, pokrenite `omarchy system tiny off`, što ponovno pokreće računalo u punu radnu površinu.
 
-`omarchy system tiny status` ti govori u kojem si načinu i koji će biti pri sljedećem pokretanju.
+`omarchy system tiny status` govori vam u kojem ste i koji će biti pri sljedećem pokretanju.
 
-Nekoliko stvari u Tinyju radi drugačije jer dijelovi koji ih inače obavljaju nisu pokrenuti:
+Nekoliko stvari u Tinyju radi drukčije jer dijelovi koji ih inače rade nisu pokrenuti:
 
-- Zaključavanje pomoću `Super + Ctrl + L`, zatvaranje poklopca ili obustava odjavljuje te na zaslon za prijavu. Ništa se ne zaključava kad računalo miruje, ali na prijenosnom računalu zaslon se gasi nakon deset minuta bez tipkanja ili pomicanja pokazivača (samo pomicanje kotačićem, klikanje ili dodirivanje ne računa se), a bilo koja tipka ponovno ga uključuje. Videozapisi i igre drže ga uključenim.
+- Zaključavanje sa `Super + Ctrl + L`, zatvaranje poklopca ili suspendiranje odjavljuje vas na zaslon za prijavu. Ništa se ne zaključava dok računalo miruje, ali na prijenosnom računalu zaslon se gasi nakon deset minuta bez tipkanja ili pomicanja pokazivača (samo skrolanje, klikanje ili dodirivanje ne računa se), a bilo koja tipka ponovno ga pali. Videozapisi i igre drže ga uključenim.
 - Nema obavijesti.
-- Wi-Fi i Bluetooth postavljaju se iz terminala: `nmtui` za Wi-Fi i `omarchy bluetooth start` za uključivanje Bluetootha prije nego što upotrijebiš `omarchy bluetooth`.
-- Sve što bi inače prikazalo upit za lozinku umjesto toga treba `sudo` u terminalu.
-- Teme se mijenjaju pomoću `omarchy theme set`.
+- Wi-Fi i Bluetooth postavljaju se iz terminala: `nmtui` za Wi-Fi, a `omarchy bluetooth start` za uključivanje Bluetootha prije nego što upotrijebite `omarchy bluetooth`.
+- Sve što bi inače iskočilo s upitom za lozinku umjesto toga treba `sudo` u terminalu.
+- Teme se mijenjaju s `omarchy theme set`.
 
 ## Tipkovnica i zaslon
 
 ### Svi moji prečaci sa Super prestali su raditi
 
-Na nekim prijenosnim računalima ASUS ROG i TUF, `Fn + Super` je akord koji se lako previdi, a koji uključuje i isključuje firmversko zaključavanje Windows tipke (namijenjeno igranju, da slučajno ne izađeš iz igre). Ništa na zaslonu ne govori ti da se to dogodilo. Dok je zaključavanje uključeno, Super uopće ništa ne emitira, pa svaki prečac sustava Omarchy koji koristi Super jednostavno prestaje raditi i izgleda kao da se Hyprland pokvario.
+Na nekim prijenosnim računalima ASUS ROG i TUF, `Fn + Super` kombinacija je tipki koju je lako previdjeti, a prebacuje firmversko zaključavanje Windows tipke (namijenjeno igranju da slučajno ne izađete iz igre). Ništa na zaslonu ne govori vam da se to dogodilo. Dok je zaključavanje uključeno, Super uopće ništa ne emitira, pa svaki Omarchyjev prečac koji koristi Super jednostavno prestaje raditi i izgleda kao da se Hyprland pokvario.
 
-Pritisni `Fn + Super` jednom prije nego što počneš kopati po `~/.config/hypr/`, a ako to ne vrati Super, pritisni ga ponovno da zaključavanje ne ostaviš uključeno. To nije Fn-lock, koji mijenja samo ono što radi red tipki F.
+Pritisnite `Fn + Super` jednom prije nego što počnete kopati po `~/.config/hypr/`, a ako to ne vrati Super, pritisnite ga ponovno da ne ostavite zaključavanje uključeno. To nije Fn-lock, koji mijenja samo što radi red F tipki.
 
-### Neke su aplikacije ogromne na mom zaslonu
+### Neke su aplikacije prevelike ili premale na mom zaslonu
 
-GTK i X11 aplikacije u početku se crtaju za zaslon od 2x. Ako si na zaslonu od 1x, odaberi 1x za njega na panelu zaslona (`Super + Ctrl + D`), zatim ponovno pokreni svaku aplikaciju koja je prevelika. Pogledaj [monitori](34-monitors.md#when-some-apps-come-out-oversized).
+GTK i X11 aplikacije dijele jedno mjerilo na svim zaslonima. Kad je spojeno više zaslona, aplikacije na gušćem mogu izgledati male. Ako su aplikacije prevelike, provjerite postoji li premoštenje `GDK_SCALE` u `~/.config/hypr/monitors.lua`. Odaberite mjerilo za svoj zaslon na panelu zaslona (`Super + Ctrl + D`) i ponovno pokrenite zahvaćene aplikacije. Pogledajte [monitore](34-monitors.md#when-some-apps-come-out-oversized).
 
-Za Spotify možeš koristiti `Ctrl + Minus` za smanjivanje korisničkog sučelja (i `Ctrl + Plus` za povećavanje).
+Za Spotify možete koristiti `Ctrl + Minus` da smanjite sučelje (i `Ctrl + Plus` da ga povećate).
 
 ## Hardver
 
 ### Radi li sav moj hardver?
 
-Pokreni `omarchy rollcall` u terminalu. Provjerava stvari koje obično nedostaju na novom ili neobičnom hardveru i za svaku kaže prolazi, ne prolazi ili se preskače, s razlogom:
+Pokrenite `omarchy rollcall` u terminalu. Provjerava stvari koje obično nedostaju na novom ili neobičnom hardveru i za svaku kaže prolazi, ne prolazi ili preskače, s razlogom:
 
-| Provjera | Prolazi kad |
+| Provjera | Prolazi kada |
 | --- | --- |
 | `wifi` | Wi-Fi adapter ima upravljački program i NetworkManager ga može koristiti |
 | `bluetooth` | Bluetooth kontroler ima upravljački program i uključen je |
-| `audio-output` | Zvučnici ili slušalice dopiru do zvučnog sustava |
+| `audio-output` | Zvučnici ili slušalice dosežu zvučni sustav |
 | `audio-input` | Ugrađeni mikrofon također (prijenosna računala) |
-| `panel` | Ugrađeni zaslon je povezan (prijenosna računala) |
+| `panel` | Ugrađeni zaslon je spojen (prijenosna računala) |
 | `backlight` | Svjetlina ugrađenog zaslona može se postaviti (prijenosna računala) |
 | `touchpad` | Ugrađeni touchpad je otkriven (prijenosna računala) |
 | `graphics` | Radnu površinu crta GPU, a ne CPU |
 | `battery` | Napunjenost i zdravlje baterije mogu se pročitati |
 | `services` | Nijedna usluga sustava nije zakazala |
 
-Hardver koji tvoje računalo nema preskače se, a preskače se i radio koji si sam isključio. Hardver koji je tu bez ispravnog upravljačkog programa je neuspjeh.
+Hardver koji vaše računalo nema preskače se, a tako i radio koji ste sami isključili. Hardver koji je tu bez ispravnog upravljačkog programa je neuspjeh.
 
-Imenuj provjere da pokreneš samo neke, poput `omarchy rollcall wifi bluetooth`. Ne mijenja ništa i ne treba lozinku.
+Imenujte provjere da pokrenete samo neke, poput `omarchy rollcall wifi bluetooth`. Ništa ne mijenja i ne treba lozinku.
 
-Izvješće izostavlja sve osobno, poput naziva mreža, serijskih brojeva i tvog korisničkog imena, pa ga možeš zalijepiti ravno u [prijavu problema na GitHubu](https://github.com/omacom/omarchy/issues) ili u #omarchy-help na Discordu.
+Izvještaj izostavlja sve osobno, poput naziva mreža, serijskih brojeva i vašeg korisničkog imena, pa ga možete izravno zalijepiti u [GitHub issue](https://github.com/omacom/omarchy/issues) ili u #omarchy-help na Discordu.
 
 ### Wi-Fi, Bluetooth, zvuk ili trackpad upravo su prestali raditi
 
-Prije ponovnog pokretanja pokušaj samostalno ponovno pokrenuti problematični dio. _Update > Hardware_ u izborniku Omarchy (`Super + Space`) ima Wi-Fi, Bluetooth, Audio i Trackpad, a ponovno učitavanje jednog od njih rješava većinu situacija „radilo je prije pet minuta“: Bluetooth slušalice koje se neće ponovno povezati, trackpad koji je prestao raditi nakon obustave, zvuk koji je nestao kad si isključio monitor.
+Prije ponovnog pokretanja pokušajte ponovno pokrenuti samo problematični dio. _Update > Hardware_ u Omarchyjevu izborniku (`Super + Space`) ima Wi-Fi, Bluetooth, Audio i Trackpad, a ponovno učitavanje jednog od njih rješava većinu situacija tipa „radilo je prije pet minuta”: Bluetooth slušalice koje se neće ponovno spojiti, trackpad koji je umro nakon suspendiranja, zvuk koji je nestao kad ste isključili monitor.
 
 ### Moji vanjski zvučnici ne reproduciraju zvuk
 
-Vjerojatno zato što nisu postavljeni kao primarni izlaz. Klikni ikonu zvučnika na desnoj strani gornje trake i otvorit će se panel glasnoće na kojem možeš odabrati izlazni uređaj (i miješati glasnoće po aplikacijama).
+Vjerojatno zato što nisu postavljeni kao primarni izlaz. Kliknite ikonu zvučnika na desnoj strani gornje trake i otvorit će se panel glasnoće na kojem možete odabrati izlazni uređaj (i podešavati glasnoću za svaku aplikaciju).
 
-### Zvučnici mog prijenosnog računala zvuče čudno
+### Zvučnici mog prijenosnog računala zvuče krivo
 
-Na nekim prijenosnim računalima Omarchy automatski primjenjuje ugađanje zvučnika koje ispravlja frekvencijski odziv ugrađenih zvučnika. `omarchy audio tuning status` ti govori je li jedno aktivno na tvom računalu, a `omarchy audio tuning off` ga isključuje ako radije slušaš zvučnike sirove.
+Na nekim prijenosnim računalima Omarchy automatski primjenjuje ugađanje zvučnika koje ispravlja frekvencijski odziv ugrađenih zvučnika. `omarchy audio tuning status` govori vam je li neko aktivno na vašem računalu, a `omarchy audio tuning off` isključuje ga ako radije želite čuti zvučnike sirove.
 
-### Obustava ili hibernacija ne radi pouzdano
+### Suspendiranje ili hibernacija ne radi pouzdano
 
-Ne spava sav hardver dobro. Obustavu možeš sakriti pomoću `omarchy toggle suspend`, a hibernaciju ukloniti pomoću `omarchy hibernation remove`. Pogledaj [napajanje, spavanje i hibernacija](37-system-sleep.md).
+Ne spava sav hardver dobro. Suspendiranje možete sakriti s `omarchy toggle suspend`, a hibernaciju ukloniti s `omarchy hibernation remove`. Pogledajte [napajanje, spavanje i hibernaciju](37-system-sleep.md).
 
-### Kamera na mom Intel Macu se ne pojavljuje
+### Kamera na mom Intel Macu ne pojavljuje se
 
-Njezin firmver preuzima se nakon što Mac bude na mreži. Pogledaj [FaceTime HD kamera](05-mac-support.md#the-facetime-hd-camera).
+Njezin firmver preuzima se nakon što Mac bude na mreži. Pogledajte [FaceTime HD kameru](05-mac-support.md#the-facetime-hd-camera).
 
 ## Aplikacije
 
-### Upiti za autorizaciju 1Passworda za SSH agenta ili CLI se ne pojavljuju
+### 1Passwordovi upiti za autorizaciju za SSH agent ili CLI ne pojavljuju se
 
 Dva su moguća razloga:
 
-1. Hardversko ubrzanje je isključeno. Da se pojavi bogati upit za odobrenje, u 1Passwordu mora biti uključeno _Settings > Advanced > Use Hardware Acceleration_. Da počne raditi, potrebno je ponovno pokretanje.
-2. Nisi pokrenuo 1Password od pokretanja računala. Pokreni ga i upiti će se pojaviti.
+1. Hardversko ubrzanje je isključeno. Da bi se pojavio bogati upit za odobrenje, _Settings > Advanced > Use Hardware Acceleration_ mora biti uključeno u 1Passwordu. Da bi počelo raditi, potrebno je ponovno pokretanje.
+2. Niste pokrenuli 1Password od pokretanja računala. Pokrenite ga i upiti će se pojaviti.
 
-![Napredne postavke 1Passworda s označenom opcijom Use Hardware Acceleration](images/troubleshooting-1password.webp)
+![Napredne postavke 1Passworda s označenim Use Hardware Acceleration](images/troubleshooting-1password.webp)
