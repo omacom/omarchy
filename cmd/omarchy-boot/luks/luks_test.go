@@ -2091,6 +2091,13 @@ func TestTPM2PreservesUncertainReusedRecoverySlot(t *testing.T) {
 		if !pathExists(app.pendingFile) {
 			t.Fatal("__rotate must retain tpm2.pending while uncertain unmarked bare slot remains")
 		}
+		rawPending, err := os.ReadFile(app.pendingFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if parsed := ParsePendingEnrollment(string(rawPending)); !parsed.PinRetired || !slices.Equal(parsed.PrePinSlots, []string{"2"}) {
+			t.Fatalf("retained pending journal must keep PRE_PIN_SLOTS baseline with PIN_RETIRED=1: %+v", parsed)
+		}
 
 		// A subsequently enrolled unrelated TPM2+PIN slot must not be claimed
 		// by the retained recovery-only pending journal on a later __rotate.

@@ -1583,7 +1583,6 @@ func (a *tpm2App) rotate() int {
 			}
 		} else if !p.PinRetired {
 			p.PinRetired = true
-			p.PrePinSlots = nil
 			if err := a.writePending(p); err != nil {
 				return err
 			}
