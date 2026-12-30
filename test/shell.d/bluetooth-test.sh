@@ -34,7 +34,10 @@ assertDeepEqual(
 
 const lists = bluetooth.deviceLists(devices)
 assertDeepEqual(lists.connected.map(bluetooth.deviceLabel), ['Headphones'], 'bluetooth groups connected devices')
-assertDeepEqual(lists.known.map(bluetooth.deviceLabel), ['Mouse', 'Speaker'], 'bluetooth groups known devices by label')
+assertDeepEqual(lists.known.map(bluetooth.deviceLabel), ['Speaker', 'Mouse'], 'bluetooth keeps trusted-only devices after paired devices so they can still be forgotten')
+assertEqual(bluetooth.deviceRow(lists.known[1]).connectAction, 'pair', 'bluetooth offers pairing again when only trust survived')
+assertEqual(bluetooth.deviceRow(lists.known[0]).connectAction, 'connect', 'bluetooth reconnects a paired device')
+assertEqual(bluetooth.connectAction({ bonded: true, paired: false }), 'connect', 'bluetooth reconnects a device with a saved bond')
 assertDeepEqual(lists.discovered.map(bluetooth.deviceLabel), ['Keyboard'], 'bluetooth groups discovered devices')
 assertDeepEqual(bluetooth.visibleSections(lists, true), ['connected', 'known', 'discovered'], 'bluetooth shows discovered section while scanning')
 assertDeepEqual(bluetooth.visibleSections(lists, false), ['connected', 'known'], 'bluetooth hides discovered section when not scanning')
@@ -59,7 +62,7 @@ assert(
   'bluetooth keeps the selected address visible when discovery creates a group around it'
 )
 const pairedDuplicate = { ...repeated[0], address: repeated[0].address.toLowerCase(), paired: true }
-const deduplicated = bluetooth.deviceLists([...repeated, pairedDuplicate])
+const deduplicated = bluetooth.deviceLists([...repeated, { ...repeated[0], trusted: true }, pairedDuplicate])
 assertDeepEqual(deduplicated.known, [pairedDuplicate], 'bluetooth prefers the paired record at a repeated address')
 assertEqual(deduplicated.discovered.length, 2, 'bluetooth omits the duplicate discovery record at a paired address')
 
@@ -75,7 +78,7 @@ assertDeepEqual(arrayLikeLists.discovered.map(bluetooth.deviceLabel), ['Gamepad'
 
 assertDeepEqual(
   bluetooth.deviceRow({ name: 'Deadbeef', address: '1', connected: false }),
-  { address: '1', name: 'Deadbeef', deviceName: '', connected: false, state: -1, batteryAvailable: false, battery: 0, pairing: false },
+  { address: '1', name: 'Deadbeef', deviceName: '', connected: false, connectAction: 'pair', state: -1, batteryAvailable: false, battery: 0, pairing: false },
   'bluetooth projects device rows with primitives only'
 )
 assertEqual(
