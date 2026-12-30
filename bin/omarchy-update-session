@@ -5,12 +5,14 @@
 
 import argparse
 import contextlib
+import ctypes
 import fcntl
 import hashlib
 import json
 import os
 import re
 import secrets
+import select
 import shlex
 import shutil
 import signal
@@ -289,6 +291,14 @@ def try_flock(fd: int) -> bool:
         return False
 
 
+def try_flock_shared(fd: int) -> bool:
+    try:
+        fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        return True
+    except BlockingIOError:
+        return False
+
+
 @contextlib.contextmanager
 def file_lock(path: Path):
     fd = open_lock(path)
@@ -337,7 +347,7 @@ def update_lock_holder() -> tuple[bool, int | None]:
     try:
         held = flock_held_proc(fd)
         if held is None:
-            held = not try_flock(fd)
+            held = not try_flock_shared(fd)
         if not held:
             return False, None
         content = os.pread(fd, 64, 0).decode("utf-8", errors="ignore").strip()
@@ -1610,10 +1620,49 @@ def reconcile_current(root: Path) -> dict | None:
         return None
     elif current is None:
         return restore_or_synthesize_unsafe(root)
-    elif current.get("status") == "complete" and not is_unsafe_run(current):
-        # Another account can report a failed rebuild after this run finished.
-        apply_boot_markers(current)
-        if is_unsafe_run(current):
+    elif current.get("runId", "").startswith("unsafe-"):
+        boot_bad = boot_unverified_active()
+        initramfs_bad = initramfs_warning_active()
+        if not boot_bad and not initramfs_bad:
+            forget_run(root)
+            return None
+        changed = False
+        if current.get("bootUnverified") != boot_bad:
+            current["bootUnverified"] = boot_bad
+            changed = True
+        if initramfs_bad and not current.get("initramfsWarning"):
+            add_warning(current, "initramfs")
+            changed = True
+        elif not initramfs_bad and current.get("initramfsWarning"):
+            current["initramfsWarning"] = False
+            current["warnings"] = [w for w in current.get("warnings", []) if w != "initramfs"]
+            changed = True
+        if changed:
+            atomic_write_json(root / "current.json", current)
+    elif current.get("status") == "complete":
+        # Reflect boot warnings recorded or repaired by another account after
+        # this run completed, without clearing warnings recorded by the run itself.
+        changed = False
+        if initramfs_warning_active():
+            if not current.get("initramfsWarning"):
+                add_warning(current, "initramfs")
+                current["externalInitramfsWarning"] = True
+                changed = True
+        elif current.get("externalInitramfsWarning"):
+            current["initramfsWarning"] = False
+            current["warnings"] = [w for w in current.get("warnings", []) if w != "initramfs"]
+            current.pop("externalInitramfsWarning", None)
+            changed = True
+        if boot_unverified_active():
+            if not current.get("bootUnverified"):
+                current["bootUnverified"] = True
+                current["externalBootUnverified"] = True
+                changed = True
+        elif current.get("externalBootUnverified"):
+            current["bootUnverified"] = False
+            current.pop("externalBootUnverified", None)
+            changed = True
+        if changed:
             atomic_write_json(root / "current.json", current)
     return current
 
@@ -1626,20 +1675,52 @@ def cmd_status(_args: argparse.Namespace) -> int:
     return 0
 
 
+def wait_for_lock_release(lock_path: Path) -> None:
+    """Wait in the kernel for omarchy-update.lock to be released without taking
+    a conflicting flock. Uses inotify on the lock inode (IN_CLOSE_WRITE fires
+    when the last O_RDWR holder closes its descriptor), falling back to LOCK_SH
+    only if inotify cannot be initialized."""
+    IN_CLOEXEC = 0o2000000
+    IN_CLOSE_WRITE = 0x00000008
+    IN_DELETE_SELF = 0x00000400
+    IN_MOVE_SELF = 0x00000800
+    mask = IN_CLOSE_WRITE | IN_DELETE_SELF | IN_MOVE_SELF
+    try:
+        libc = ctypes.CDLL("libc.so.6", use_errno=True)
+        ifd = libc.inotify_init1(IN_CLOEXEC)
+    except OSError:
+        ifd = -1
+    if ifd >= 0:
+        try:
+            while True:
+                wd = libc.inotify_add_watch(ifd, os.fsencode(str(lock_path)), mask)
+                if not update_lock_holder()[0]:
+                    return
+                if wd < 0:
+                    break
+                try:
+                    select.select([ifd], [], [])
+                    os.read(ifd, 4096)
+                finally:
+                    libc.inotify_rm_watch(ifd, wd)
+        finally:
+            os.close(ifd)
+    if update_lock_holder()[0]:
+        try:
+            fd = open_lock(lock_path, os.O_RDONLY)
+        except OSError:
+            return
+        try:
+            fcntl.flock(fd, fcntl.LOCK_SH)
+        finally:
+            os.close(fd)
+
+
 def cmd_wait_lock(_args: argparse.Namespace) -> int:
     """Block in the kernel until omarchy-update.lock is released, then reconcile."""
     root = runtime_root()
     if update_lock_holder()[0]:
-        lock_path = update_lock_path()
-        try:
-            fd = open_lock(lock_path, os.O_RDONLY)
-        except OSError:
-            fd = -1
-        if fd >= 0:
-            try:
-                fcntl.flock(fd, fcntl.LOCK_SH)
-            finally:
-                os.close(fd)
+        wait_for_lock_release(update_lock_path())
     with file_lock(root / "start.lock"):
         current = reconcile_current(root)
     print(json.dumps(current or {"status": "idle"}))
@@ -1792,6 +1873,34 @@ def forget_run(root: Path) -> None:
         (root / name).unlink(missing_ok=True)
 
 
+def other_update_active() -> bool:
+    """Check whether another user's update or system package transaction is active."""
+    pacman_lock = Path(os.environ.get("OMARCHY_PACMAN_DB_LOCK") or "/var/lib/pacman/db.lck")
+    if pacman_lock.exists():
+        return True
+    proc_root = Path(os.environ.get("OMARCHY_PROC_ROOT") or "/proc")
+    my_uid = os.getuid()
+    watched = {"omarchy-update", "omarchy-update-lock", "omarchy-update-boot", "omarchy-boot-rebuild"}
+    try:
+        entries = list(proc_root.iterdir())
+    except OSError:
+        return False
+    for entry in entries:
+        if not entry.name.isdigit():
+            continue
+        try:
+            if entry.stat().st_uid == my_uid:
+                continue
+            raw = (entry / "cmdline").read_bytes()
+        except OSError:
+            continue
+        argv = [arg.decode("utf-8", errors="ignore") for arg in raw.split(b"\x00") if arg]
+        for arg in argv[:2]:
+            if os.path.basename(arg) in watched:
+                return True
+    return False
+
+
 def cmd_reboot(args: argparse.Namespace) -> int:
     root = runtime_root()
     run_id = safe_run_id(args.run_id)
@@ -1824,7 +1933,7 @@ def cmd_reboot(args: argparse.Namespace) -> int:
             print("Refusing to reboot: could not check update lock.", file=sys.stderr)
             return 1
         try:
-            if not try_flock(upd_fd):
+            if not try_flock(upd_fd) or other_update_active():
                 print("Refusing to reboot while an update is active.", file=sys.stderr)
                 return 1
             # Keep current.json intact: a successful reboot clears runtime state

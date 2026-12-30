@@ -1126,8 +1126,9 @@ event done
 
 def initramfs_warning():
     def reboots():
-        done = live.session("reboot", live.id).returncode
         log = live.dir / "stub-calls"
+        log.unlink(missing_ok=True)
+        done = live.session("reboot", live.id).returncode
         called = log.exists() and "omarchy-system reboot" in log.read_text()
         if called:
             assert "omarchy-system reboot --execute" in log.read_text(), "reboot returned before the shutdown request"
@@ -1170,6 +1171,22 @@ def initramfs_warning():
     status = json.loads(live.session("status").stdout)
     assert status["initramfsWarning"], "a later failure on another account left Reboot Now available"
     assert json.loads((live.root / "current.json").read_text())["initramfsWarning"], "the panel missed the warning"
+    assert not reboots(), "reboot was allowed while external initramfs-warning was active"
+
+    # Once the other account repairs the boot image and removes the shared marker,
+    # the completed clean run must unblock Reboot Now again.
+    (shared / "initramfs-warning").unlink()
+    status_repaired = json.loads(live.session("status").stdout)
+    assert not status_repaired["initramfsWarning"], f"repairing external shared marker left completed run blocked: {status_repaired}"
+    assert not json.loads((live.root / "current.json").read_text())["initramfsWarning"], "current.json stayed blocked after repair"
+
+    # While another admin's pacman transaction holds db.lck, Reboot Now must refuse.
+    pacman_lock = live.dir / "pacman-db.lck"
+    pacman_lock.write_text("")
+    live.env["OMARCHY_PACMAN_DB_LOCK"] = str(pacman_lock)
+    assert not reboots(), "reboot proceeded while pacman db.lck was held"
+    pacman_lock.unlink()
+    assert reboots(), "reboot stayed blocked after external repair and db.lck release"
 
     # A GUI run that already persisted a scoped shared initramfs-warning must NOT have
     # read_events recreate an empty private marker (which analyze-logs treats as wildcard '*').

@@ -103,6 +103,7 @@ grep -q '^step:omarchy-update-stay-awake stop' "$SUDO_TEST_LOG" ||
 grep -q 'the boot files do not match' "$tmp/err" && grep -q 'The update is not finished' "$tmp/err" ||
   fail "apple: a failed verification says why, and that the update is not finished" "$(cat "$tmp/err")"
 ! grep -q 'Something went wrong during the update' "$tmp/out" "$tmp/err" || fail "apple: a failed verification is not reported as a crash"
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/boot-unverified" "$XDG_STATE_HOME/omarchy/boot-unverified"
 pass "apple: a failed verification fails the update, explained, with no reboot offered"
 
 # A Mac without the boot package at all predates it: the update warns that its
@@ -139,17 +140,75 @@ chmod -R go-w "$tmp/raced"
 
 rm -f "$OMARCHY_SYSTEM_STATE_DIR/boot-unverified" "$XDG_STATE_HOME/omarchy/boot-unverified"
 run_update aarch64-apple "$tmp/raced"
-(( status == 0 )) || fail "apple race (initially absent): update should succeed" "status $status: $(cat "$tmp/err")"
+(( status == 1 )) && ! reboot_offered ||
+  fail "apple race (initially absent): update must refuse reboot when a newer boot-unverified marker exists" "status $status: $(cat "$tmp/err")"
 [[ -f $OMARCHY_SYSTEM_STATE_DIR/boot-unverified ]] ||
   fail "apple race (initially absent): passing update erased concurrent boot-unverified marker"
 
 run_update aarch64-apple "$tmp/raced"
-(( status == 0 )) || fail "apple race (replaced marker): update should succeed" "status $status: $(cat "$tmp/err")"
+(( status == 1 )) && ! reboot_offered ||
+  fail "apple race (replaced marker): update must refuse reboot when a newer boot-unverified marker exists" "status $status: $(cat "$tmp/err")"
 [[ -f $OMARCHY_SYSTEM_STATE_DIR/boot-unverified ]] ||
   fail "apple race (replaced marker): passing update erased newly replaced boot-unverified marker"
 
 run_update aarch64-apple "$tmp/passing"
-(( status == 0 )) || fail "apple clean repair: update should succeed" "status $status: $(cat "$tmp/err")"
+(( status == 0 )) && reboot_offered || fail "apple clean repair: update should succeed and offer reboot" "status $status: $(cat "$tmp/err")"
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/boot-unverified ]] ||
   fail "apple clean repair: passing update with matching stamp did not clear boot-unverified"
-pass "apple: passing verifier preserves concurrent boot-unverified failures and clears stale ones"
+pass "apple: passing verifier preserves concurrent boot-unverified failures, refuses reboot, and clears stale ones"
+
+# If omarchy-mac-boot disappears between the pre-auth check and omarchy-update-boot,
+# the skipped check must NOT clear an existing boot-unverified marker or offer a reboot.
+rm -rf "$tmp/vanishing"
+mkdir -p "$tmp/vanishing/usr/lib/omarchy/mac-boot"
+printf '#!/bin/bash\nexit 0\n' >"$tmp/vanishing/usr/lib/omarchy/mac-boot/update-verify"
+chmod 755 "$tmp/vanishing/usr/lib/omarchy/mac-boot/update-verify"
+chmod -R go-w "$tmp/vanishing"
+mkdir -p "$OMARCHY_SYSTEM_STATE_DIR"
+: >"$OMARCHY_SYSTEM_STATE_DIR/boot-unverified"
+rm -f "$SUDO_TEST_ROOT/bin/omarchy-update-boot"
+cat >"$SUDO_TEST_ROOT/bin/omarchy-update-boot" <<EOF
+#!/bin/bash
+rm -rf ${tmp@Q}/vanishing/usr/lib/omarchy/mac-boot
+exec ${ROOT@Q}/bin/omarchy-update-boot "\$@"
+EOF
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-update-boot"
+run_update aarch64-apple "$tmp/vanishing"
+ln -sfn "$ROOT/bin/omarchy-update-boot" "$SUDO_TEST_ROOT/bin/omarchy-update-boot"
+(( status == 1 )) && ! reboot_offered && [[ -f $OMARCHY_SYSTEM_STATE_DIR/boot-unverified ]] ||
+  fail "apple: skipped check after package removal cleared boot-unverified or offered reboot" "status $status: $(cat "$tmp/err")"
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/boot-unverified"
+pass "apple: a verifier removed mid-update does not clear boot-unverified or offer a reboot"
+
+# If expired sudo re-authorization before omarchy-update-boot is cancelled after
+# package changes, a persistent boot-unverified warning must be recorded.
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/boot-unverified" "$XDG_STATE_HOME/omarchy/boot-unverified"
+rm -f "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
+cat >"$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" <<'STUB'
+#!/bin/bash
+[[ ${1:-} != "--pending" ]] || exit 1
+exit 0
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
+rm -f "$SUDO_TEST_ROOT/bin/omarchy-update-mise"
+cat >"$SUDO_TEST_ROOT/bin/omarchy-update-mise" <<'STUB'
+#!/bin/bash
+/usr/bin/rm -f "$SUDO_TEST_CACHE"
+: >"$SUDO_TEST_ROOT/fail-reauth"
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-update-mise"
+rm -f "$SUDO_TEST_ROOT/bin/sudo"
+cat >"$SUDO_TEST_ROOT/bin/sudo" <<'STUB'
+#!/bin/bash
+if [[ -e $SUDO_TEST_ROOT/fail-reauth && $* == "true" && ! -e $SUDO_TEST_CACHE ]]; then
+  exit 1
+fi
+exec "$SUDO_TEST_ROOT/mock/sudo" "$@"
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/sudo"
+rm -f "$SUDO_TEST_ROOT/fail-reauth"
+OMARCHY_SYSTEM_STATE_DIR="" run_update aarch64-apple "$tmp/passing"
+(( status == 1 )) && ! reboot_offered && [[ -f $XDG_STATE_HOME/omarchy/boot-unverified ]] ||
+  fail "apple: cancelled re-auth before boot verify left no persistent boot-unverified warning" "status $status: $(cat "$tmp/err")"
+rm -f "$XDG_STATE_HOME/omarchy/boot-unverified" "$SUDO_TEST_ROOT/fail-reauth"
+pass "apple: cancelled re-authorization before boot verify records a persistent boot-unverified warning"

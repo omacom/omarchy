@@ -18,6 +18,7 @@ done
 
 update_stay_awake_stopped=0
 pending_log_start=""
+boot_skipped_file=""
 update_log_path="${OMARCHY_UPDATE_LOG_PATH:-/tmp/omarchy-update.log}"
 update_current_stage="prepare"
 sudo_keepalive_pid=""
@@ -198,6 +199,7 @@ cleanup_update() {
   if [[ -n ${pending_log_start:-} ]]; then
     omarchy-update-analyze-logs "$pending_log_start" || true
   fi
+  [[ -z ${boot_skipped_file:-} ]] || rm -f "$boot_skipped_file" 2>/dev/null || true
   resume_keyring_wkd_sync
   end_update_authorization
   if (( update_stay_awake_stopped == 0 )); then
@@ -363,10 +365,13 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   }
   pending_log_start=""
   boot_verify_skipped=0
+  boot_verified=1
   resolve_status=0
   resolved_boot=$(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null) || resolve_status=$?
   if [[ -n $resolved_boot ]]; then
-    ensure_update_authorization
+    if ! ensure_update_authorization; then
+      boot_verified=0
+    fi
   elif (( resolve_status == 3 )); then
     boot_verify_skipped=1
   fi
@@ -380,8 +385,15 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   else
     boot_unverified_stamp="missing"
   fi
-  boot_verified=1
-  omarchy-update-boot || boot_verified=0
+  if (( boot_verified )); then
+    boot_skipped_file=$(mktemp)
+    OMARCHY_UPDATE_BOOT_SKIPPED_FILE="$boot_skipped_file" omarchy-update-boot || boot_verified=0
+    if [[ -s $boot_skipped_file ]]; then
+      boot_verify_skipped=1
+    fi
+    rm -f "$boot_skipped_file"
+    boot_skipped_file=""
+  fi
 
   # Sync persistent boot-unverified markers before ending sudo authorization.
   # Keep the shared marker authoritative when writable so a repair by another
@@ -424,7 +436,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
     echo -e "\e[33m\n$(omarchy-i18n update.aurFailed "'omarchy update aur pkgs'")\e[0m" >&2
   fi
 
-  if (( boot_verified )); then
+  if (( boot_verified )) && [[ ! -e $user_boot_unverified && ! -e $system_boot_unverified ]]; then
     "$OMARCHY_PATH/bin/omarchy-update-restart" --reboot-only
     emit_update_event "done"
   else

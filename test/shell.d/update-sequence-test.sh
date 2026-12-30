@@ -242,6 +242,20 @@ printf '%s\n' "(4/9) Updating linux initcpios..." "==> Starting build: '6.17.1-a
 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ -f $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "a linux-only rebuild cleared a staged systemd-boot trial failure"
+# Conversely, a clean staged systemd-boot trial rebuild (e.g. pcsclite) must NOT clear a failed Limine linux build.
+rm -f "$test_tmp/state/omarchy/initramfs-warning" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+printf '%s\n' "(4/9) Updating linux initcpios..." "==> Starting build: '6.17.1-arch1-1'" "==> ERROR: module not found" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "linux" ]] ||
+  fail "Limine linux failure did not record linux"
+printf '%s\n' "(4/9) Updating staged systemd-boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "linux" ]] ||
+  fail "a staged systemd-boot trial rebuild cleared a failed Limine linux warning"
+printf '%s\n' "(4/9) Updating linux initcpios..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "rebuilding Limine linux cleanly did not clear its warning"
 # A failing 90-omarchy-boot-splash.hook rebuild must warn, while a silent no-op splash hook must not.
 rm -f "$test_tmp/state/omarchy/initramfs-warning" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 printf '%s\n' "(4/9) Rebuilding the boot images for the updated boot splash..." >"$test_tmp/analyze.log"
@@ -259,6 +273,7 @@ printf '%s\n' "(3/9) Updating linux initcpios under /boot (Apple Silicon)..." "=
 touch "$OMARCHY_LIMINE_GATE" "$OMARCHY_LIMINE_DEFAULT"
 [[ $(analyze) == *"may have failed"* ]] || fail "a missing Limine build goes unnoticed after activation"
 unset OMARCHY_LIMINE_GATE OMARCHY_LIMINE_DEFAULT
+rm -f "$test_tmp/state/omarchy/initramfs-warning" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 pass "the log check expects the second Apple Silicon build only when Limine is active"
 
 grep -q '^omarchy-update-system-pkgs unattended=1$' "$test_tmp/steps" ||
@@ -386,6 +401,18 @@ STEP_LOG="$test_tmp/steps" HOME="$restart_home" OMARCHY_UPDATE_LOGGED=0 bash "$r
 STEP_LOG="$test_tmp/steps" HOME="$restart_home" OMARCHY_UPDATE_LOGGED=1 bash "$restart_with_marker" --services-only >/dev/null
 [[ -f $test_tmp/first-update ]] || fail "the post-upgrade service phase leaves no shared completion marker"
 pass "only the update's service restart phase records first-update completion"
+
+# A terminal update must not prompt to reboot while a persistent boot warning exists.
+mkdir -p "$test_tmp/warn-sys"
+: >"$test_tmp/warn-sys/initramfs-warning"
+: >"$test_tmp/warn-steps"
+STEP_LOG="$test_tmp/warn-steps" HOME="$restart_home" XDG_STATE_HOME="$test_tmp/warn-state" \
+  OMARCHY_SYSTEM_STATE_DIR="$test_tmp/warn-sys" OMARCHY_KERNEL_MODULES_PATH="$test_tmp/modules" \
+  PATH="$restart_bin:$PATH" "$ROOT/bin/omarchy-update-restart" --reboot-only >/dev/null 2>"$test_tmp/warn-restart.err"
+[[ ! -s $test_tmp/warn-steps ]] || fail "terminal restart prompted to reboot despite active initramfs-warning" "$(cat "$test_tmp/warn-steps")"
+[[ -s $test_tmp/warn-restart.err ]] || fail "terminal restart did not explain why reboot was withheld"
+rm -f "$test_tmp/warn-sys/initramfs-warning"
+pass "terminal restart refuses to offer a reboot while a boot warning marker is active"
 
 # Pause archlinux-keyring-wkd-sync.timer around package operations, wait for an
 # in-flight Type=oneshot run (ActiveState=activating SubState=start) or queued

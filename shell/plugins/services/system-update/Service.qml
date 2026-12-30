@@ -190,6 +190,7 @@ Item {
   Component.onCompleted: {
     reloadSessionFiles()
     startupRestoreWindow.start()
+    syncExternalWait()
   }
 
   Timer {
@@ -354,11 +355,47 @@ Item {
 
   // Releasing flock writes nothing, so wait in the kernel on omarchy-update.lock
   // with zero polling until the terminal update (and any child holding it) exits.
+  // If a second terminal update acquires the lock before wait-lock reconciles
+  // (keeping externalCliActive true), or wait-lock exits with an error, restart
+  // the watcher instead of letting the binding stay satisfied with a stopped process.
+  function syncExternalWait() {
+    if (root.externalCliActive) {
+      externalWaitRestartTimer.stop()
+      if (!externalWaitProc.running) externalWaitProc.running = true
+    } else {
+      externalWaitRestartTimer.stop()
+      if (externalWaitProc.running) externalWaitProc.running = false
+    }
+  }
+
+  onExternalCliActiveChanged: syncExternalWait()
+
   Process {
     id: externalWaitProc
     command: ["omarchy-update-session", "wait-lock"]
-    running: root.externalCliActive
-    onExited: currentStateFile.reload()
+    onExited: function(exitCode) {
+      currentStateFile.reload()
+      if (root.externalCliActive) {
+        externalWaitRestartTimer.interval = exitCode === 0 ? 250 : 2000
+        externalWaitRestartTimer.needsStatus = exitCode !== 0
+        externalWaitRestartTimer.restart()
+      }
+    }
+  }
+
+  Timer {
+    id: externalWaitRestartTimer
+    property bool needsStatus: false
+    interval: 250
+    repeat: false
+    onTriggered: {
+      if (!root.externalCliActive) return
+      if (needsStatus) {
+        needsStatus = false
+        root.checkStatus()
+      }
+      if (!externalWaitProc.running) externalWaitProc.running = true
+    }
   }
 
   // Recheck when NetworkManager reports full connectivity only if no check has

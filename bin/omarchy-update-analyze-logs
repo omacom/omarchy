@@ -144,19 +144,19 @@ mapfile -t scan_lines < <(
         if (hook_failed) failed = 1
         any_named_fail = 0
         for (t in h_fail) {
-          failed_targets[t] = 1
+          failed_targets[target_prefix t] = 1
           any_named_fail = 1
         }
         # A post-mkinitcpio boot-sync failure (successes > 0) or an unnamed failure
         # cannot be scoped to one kernel, whereas a hook where mkinitcpio failed
         # for named kernel(s) and built nothing never ran omarchy-boot-sync.
         if (hook_unscoped_fail || !any_named_fail || (boot_hook_failed && successes > 0)) {
-          failed_targets["*"] = 1
+          failed_targets[target_prefix "*"] = 1
         }
       }
       if (!hook_unscoped_fail && !boot_hook_failed) {
         for (t in h_builds) {
-          if (h_ok[t] >= h_builds[t] && !(t in h_fail)) succeeded_targets[t] = 1
+          if (h_ok[t] >= h_builds[t] && !(t in h_fail)) succeeded_targets[target_prefix t] = 1
         }
       }
     }
@@ -166,6 +166,7 @@ mapfile -t scan_lines < <(
       if (index($0, hook_str) > 0 || index($0, boot_hook_str) > 0 || index($0, staged_hook_str) > 0 || index($0, sync_hook_str) > 0 || index($0, splash_hook_str) > 0) {
         close_hook()
         is_boot_images = (index($0, boot_hook_str) > 0 || index($0, staged_hook_str) > 0 || index($0, sync_hook_str) > 0 || index($0, splash_hook_str) > 0)
+        target_prefix = (index($0, staged_hook_str) > 0 ? "staged:" : "")
         optional_noop = (index($0, splash_hook_str) > 0)
         skipped = !is_boot_images && limine_skipped && apple_hook && index($0, "Updating linux initcpios...")
         apple_hook = index($0, "Updating linux initcpios under /boot (Apple Silicon)")
@@ -343,16 +344,25 @@ if [[ $initramfs_result == "ok" ]] && (( !boot_rebuild_failed && ${#all_unresolv
   done
   (( ${#owned_pkgs[@]} )) || owned_pkgs=("${all_pkgs[@]}")
   all_rebuilt=0
-  for pkg in "${owned_pkgs[@]}"; do
-    if [[ -z ${succeeded_map["$pkg"]:-} ]]; then
-      all_rebuilt=0
-      break
-    fi
+  all_staged_rebuilt=0
+  if (( ${#owned_pkgs[@]} > 0 )); then
     all_rebuilt=1
-  done
-  if (( all_rebuilt )); then
+    all_staged_rebuilt=1
+    for pkg in "${owned_pkgs[@]}"; do
+      [[ -n ${succeeded_map["$pkg"]:-} ]] || all_rebuilt=0
+      [[ -n ${succeeded_map["staged:$pkg"]:-} ]] || all_staged_rebuilt=0
+    done
+  fi
+  if (( all_rebuilt || all_staged_rebuilt )); then
     for target in "${!all_unresolved[@]}"; do
-      if [[ $target == "*" || ! -f /etc/mkinitcpio.d/$target.preset ]]; then
+      if [[ $target == staged:* ]]; then
+        base=${target#staged:}
+        if (( all_staged_rebuilt )) && [[ $base == "*" || ! -f /etc/mkinitcpio.d/$base.preset ]]; then
+          remove_map["$target"]=1
+          unset 'private_unresolved[$target]'
+          unset 'all_unresolved[$target]'
+        fi
+      elif (( all_rebuilt )) && [[ $target == "*" || ! -f /etc/mkinitcpio.d/$target.preset ]]; then
         remove_map["$target"]=1
         unset 'private_unresolved[$target]'
         unset 'all_unresolved[$target]'
