@@ -300,6 +300,26 @@ if run_rotate 45 2>/dev/null; then fail "monitor rotate refuses an angle that is
 [[ ! -e $eval_out ]] || fail "monitor rotate applies nothing it refuses"
 pass "monitor rotate turns a lone monitor and refuses other angles"
 
+fresh
+before_log=$(<"$scale_log")
+scaling_usage="Usage: omarchy-hyprland-monitor-scaling [--monitor NAME] [up|down|SCALE]"
+expect_rejected_scaling_args() {
+  local status=0
+  run_scaling "$@" >"$test_tmp/out" 2>"$test_tmp/err" || status=$?
+  (( status == 1 )) && [[ ! -s $test_tmp/out && $(<"$test_tmp/err") == "$scaling_usage" ]] ||
+    fail "monitor scaling rejects extra args ($*)" "status=$status out=$(<"$test_tmp/out") err=$(<"$test_tmp/err")"
+}
+expect_rejected_scaling_args 1.33 extra
+expect_rejected_scaling_args up extra
+expect_rejected_scaling_args down extra
+expect_rejected_scaling_args --monitor eDP-1 1.33 extra
+expect_rejected_scaling_args 1.33 --monitor NONEXISTENT
+expect_rejected_scaling_args "" extra
+expect_rejected_scaling_args --help extra
+[[ ! -e $eval_out && ! -e $settings_file && $(<"$scale_log") == "$before_log" ]] ||
+  fail "rejected extra args leave monitor state and scaling log unchanged"
+pass "monitor scaling rejects extra trailing arguments"
+
 # A line saved before rotation was saved still reads, and keeps what it had
 # when a rotation is added to it.
 fresh

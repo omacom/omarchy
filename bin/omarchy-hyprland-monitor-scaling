@@ -180,6 +180,11 @@ if [[ ${1:-} == "--monitor" ]]; then
   shift 2
 fi
 
+if (( $# > 1 )); then
+  usage >&2
+  exit 1
+fi
+
 if [[ ${1:-} != "-h" && ${1:-} != "--help" ]] && ! target_monitor_info >/dev/null; then
   echo "No such monitor: ${MONITOR_NAME:-focused}" >&2
   exit 1
