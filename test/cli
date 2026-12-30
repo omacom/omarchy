@@ -575,6 +575,27 @@ bg_current=$(HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-bg-current"; printf 'x')
 [[ $bg_current == $'My Background\nx' ]] || fail "theme bg current prints the background name on its own line"
 pass "theme bg current prints the background name on its own line"
 
+for flag in -h --help; do
+  status=0
+  HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-bg-current" "$flag" >"$PI_TMPDIR/bg.out" 2>"$PI_TMPDIR/bg.err" || status=$?
+  (( status == 0 )) && [[ $(<"$PI_TMPDIR/bg.out") == "Usage: omarchy-theme-bg-current" && ! -s $PI_TMPDIR/bg.err ]] ||
+    fail "theme bg current $flag prints usage on stdout and exits 0"
+done
+for bad in "--bogus" "extra" "--help extra"; do
+  read -r -a args <<<"$bad"
+  status=0
+  HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-bg-current" "${args[@]}" >"$PI_TMPDIR/bg.out" 2>"$PI_TMPDIR/bg.err" || status=$?
+  (( status == 1 )) && [[ ! -s $PI_TMPDIR/bg.out && $(<"$PI_TMPDIR/bg.err") == "Usage: omarchy-theme-bg-current" ]] ||
+    fail "theme bg current $bad prints usage on stderr and exits 1"
+done
+for bad in "--bogus" "extra"; do
+  status=0
+  HOME="$PI_TMPDIR" "$CLI" theme bg current "$bad" >"$PI_TMPDIR/bg.out" 2>"$PI_TMPDIR/bg.err" || status=$?
+  (( status == 1 )) && [[ ! -s $PI_TMPDIR/bg.out && $(<"$PI_TMPDIR/bg.err") == "Usage: omarchy-theme-bg-current" ]] ||
+    fail "omarchy theme bg current $bad prints usage on stderr and exits 1"
+done
+pass "theme bg current prints help on stdout and rejects unexpected arguments on stderr"
+
 osc_summary=$("$ROOT/bin/omarchy-theme-osc" "$NEXT_THEME/colors.toml" | python -c 'import sys; data = sys.stdin.buffer.read(); print(data.count(b"]4;"), b"]4;1;#ff0000" in data, b"]4;7;#ffffff" in data, b"]4;15;#eeeeee" in data, b"]12;#eeeeee" in data, b"]17;#808080" in data, b"]19;#eeeeee" in data)')
 [[ $osc_summary == "16 True True True True True True" ]] || fail "theme OSC aliases semantic colors to ANSI palette"
 pass "theme OSC aliases semantic colors to ANSI palette"
