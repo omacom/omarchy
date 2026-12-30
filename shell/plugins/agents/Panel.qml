@@ -1912,7 +1912,7 @@ Panel {
       && line.localModel.target !== settingUpLocal
       && !localSettingUp(localModelState(line.localModel))
   })
-  readonly property bool blankSlate: usage.enabledProviders.length === 0 && !usage.hasRouterStats && !anySignedIn && !hasIndexLocalModel
+  readonly property bool blankSlate: usage.enabledProviders.length === 0 && usage.hasRouterStats === false && !anySignedIn && !hasIndexLocalModel
   readonly property bool indexShown: addStage === "" && !blankSlate
   // Choosing a provider: asked for with the +, or simply what the panel is
   // while nothing is set up. It's derived rather than switched into, so

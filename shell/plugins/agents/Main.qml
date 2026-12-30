@@ -28,7 +28,9 @@ Item {
 
   // Closing detaches the watcher and clears the sample, not the panel's
   // choice of index or setup. Settle the file binding before deciding again.
-  property bool hasRouterStats: false
+  // On the first open no decision has been made yet. Don't construct
+  // setup while the saved snapshot is still being read.
+  property var hasRouterStats: null
   Binding {
     target: root
     property: "hasRouterStats"

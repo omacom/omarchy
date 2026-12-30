@@ -20,7 +20,20 @@ ShellRoot {
     visible: true
     implicitWidth: 100
     implicitHeight: 40
-    Agents.Panel { id: agents; width: 32; height: 32 }
+    Agents.Panel {
+      id: agents
+      width: 32
+      height: 32
+      // The lazy content can already include setup when the column appears.
+      // Observe it now, before the delayed router binding settles on the index.
+      onColumnChanged: {
+        if (!column) return
+        root.picker = column.children.find(item => item instanceof Loader)
+        if (!root.picker) return root.finish("Missing setup loader")
+        if (root.picker.item) root.loads++
+        root.picker.loaded.connect(function() { root.loads++ })
+      }
+    }
   }
 
   function finish(reason) {
@@ -86,10 +99,7 @@ ShellRoot {
       if (!usage.routerStats || !agents.indexShown) return
       if (root.cycle === 0) {
         root.watcher = usage.data.find(item => item instanceof Commons.WatchedFile && item.path === root.snapshot)?.watcher
-        root.picker = agents.column.children.find(item => item instanceof Loader)
         if (!root.watcher || !root.picker) return root.finish("Missing router watch or setup loader")
-        // Catch even a transient setup load between timer ticks.
-        root.picker.loaded.connect(function() { root.loads++ })
       }
       if (usage.enabledProviders.length || root.picker.active || root.loads)
         return root.finish("Expected the router-only index without setup")
