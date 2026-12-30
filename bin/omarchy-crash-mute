@@ -38,6 +38,9 @@ list() {
 if (($# == 0)); then
   list
   exit 0
+elif (($# > 2)); then
+  usage
+  exit 1
 fi
 
 program=$1

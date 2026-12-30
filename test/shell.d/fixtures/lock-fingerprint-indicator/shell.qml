@@ -125,6 +125,11 @@ ShellRoot {
             root.assertTrue(indicator.text !== workingGlyph, "icon crosses out when the reader is unavailable")
             root.assertTrue(view.fingerprintReserve > 0, "space stays reserved for the crossed-out icon")
 
+            view.width = 240
+            root.assertTrue(notice.x >= Style.gapsOut && notice.x + notice.width <= view.width - Style.gapsOut && notice.contentWidth <= notice.width,
+              "the unavailable notice fits on a screen narrower than the password field")
+            view.width = 800
+
             view.fingerprintUnavailable = false
             root.assertTrue(!notice.visible, "notice clears when the reader recovers")
             root.assertTrue(indicator.text === workingGlyph, "icon restores when the reader recovers")

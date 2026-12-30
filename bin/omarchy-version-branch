@@ -3,6 +3,12 @@
 # omarchy:summary=Print the active Omarchy dev-link git branch
 # omarchy:hidden=true
 
+case "$#:${1:-}" in
+  0:) ;;
+  1:-h | 1:--help) echo "Usage: omarchy-version-branch"; exit 0 ;;
+  *) echo "Usage: omarchy-version-branch" >&2; exit 2 ;;
+esac
+
 omarchy_path=${OMARCHY_PATH:-/usr/share/omarchy}
 omarchy_path=${omarchy_path%/}
 

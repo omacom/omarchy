@@ -4,7 +4,11 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-require_quickshell "OverlayWindow QML binding test"
+require_quickshell "shell surface QML tests"
+
+run_qml_fixture surface-gradients "surfaces take a theme's gradient and fall back to its first color" Ui Commons
+run_qml_fixture surface-shadows "surfaces follow the theme's shadow, which is off by default" Ui Commons
+
 if [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
   skip "no Hyprland session; skipping OverlayWindow QML binding test"
   exit 0

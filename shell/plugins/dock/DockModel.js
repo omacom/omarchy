@@ -223,6 +223,11 @@ function orderWithKeyAt(order, key, index) {
   return keys
 }
 
+// A full slot, or a smaller one when that many don't fit the room.
+function slotSize(full, room, slots) {
+  return room > 0 ? Math.max(1, Math.min(full, Math.floor(room / slots))) : full
+}
+
 // Where a dragged icon lands: its own slot moved by however many slots the
 // pointer has travelled, kept within the dock.
 function dropIndex(fromIndex, offset, slotSize, count) {
@@ -302,6 +307,7 @@ if (typeof module !== "undefined") {
     orderItems: orderItems,
     orderKeepsPins: orderKeepsPins,
     orderWithKeyAt: orderWithKeyAt,
+    slotSize: slotSize,
     dropIndex: dropIndex,
     pinsInOrder: pinsInOrder,
     pickWindow: pickWindow,

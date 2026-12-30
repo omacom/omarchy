@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Dettatura",
-    "title": "Dettatura predefinita"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminale",
     "title": "Terminale predefinito"
@@ -1021,9 +1011,6 @@
   "trigger.toggle.crash-capture-on": {
     "label": "Attiva cattura crash"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1434,7 +1421,7 @@
     "label": "Disattiva agente gcr"
   },
   "appearance.voice-effect": {
-    "label": "Effetto Omavoice"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Nastri armonici"
@@ -1443,7 +1430,7 @@
     "label": "Alone dell'eclissi"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Voce predefinita"
   },
   "setup.default.voice.woman": {
@@ -1458,9 +1445,6 @@
   "setup.security.tpm": {
     "label": "Blocco disco",
     "description": "Consenti l'apertura del disco solo su questo computer tramite il chip di sicurezza TPM"
-  },
-  "setup.default.voice-brain": {
-    "label": "Cervello Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "Ottimizzazione RAM",
@@ -1687,5 +1671,107 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Icone desktop"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Sinistra"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Destra"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Nascondi"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agente"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminale"
+  },
+  "appearance.sounds": {
+    "label": "Suoni"
+  },
+  "appearance.sounds.startup": {
+    "label": "Avvio",
+    "title": "Suono di avvio"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Acceso"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Spento"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Altri"
+  },
+  "install.ai.service": {
+    "label": "Servizio"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Servizio",
+    "title": "Rimuovi"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Sfera"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blocchi"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Barre"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Tema"
+  },
+  "setup.dictation": {
+    "label": "Dettatura"
+  },
+  "setup.dictation.words": {
+    "label": "Parole"
+  },
+  "setup.dictation.engine": {
+    "label": "Motore",
+    "title": "Motore di dettatura"
+  },
+  "setup.dictation.live": {
+    "label": "In diretta"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }

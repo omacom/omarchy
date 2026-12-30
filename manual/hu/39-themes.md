@@ -1,46 +1,48 @@
 # Témák
 
-Egy téma egyszerre állítja be az egész rendszer színeit és hátterét. Az Omarchy huszonhárom gyönyörű témával érkezik. Ezek közül az Omarchy menüben (`Super + Space`) a _Megjelenés > Téma > Kiválasztás_ útvonalon választhatsz, vagy a `Super + Ctrl + T` billentyűkombinációval közvetlenül a témaválasztóhoz ugorhatsz.
+Egy téma egyszerre határozza meg az egész rendszer színeit és hátterét. Az Omarchy harminc gyönyörű témával érkezik. Közöttük az Omarchy menüben (`Super + Space`) az _Appearance > Theme > Choose_ menüponttal választhatsz, vagy a `Super + Ctrl + T` billentyűkombinációval közvetlenül a témaválasztóhoz ugorhatsz.
 
-Minden téma formálja az asztal, a terminál, a Neovim, az Activity Monitor (btop), a böngésződ (Chrome, Chromium, Edge vagy Brave), valamint a teljes Omarchy felület megjelenését: a felső sávot, a menüt, az értesítéseket, a hangerő- és fényerő-felugró ablakokat, valamint a zárolási képernyőt. Az Obsidian esetében manuálisan kell kiválasztanod az Omarchy témát az alkalmazáson belül a _Megjelenés > Témák_ menüpontban.
+Minden téma az asztal, a terminál, a Neovim, az Activity Monitor (btop), a böngésződ (Chrome, Chromium, Edge vagy Brave) és az egész Omarchy felület megjelenését is meghatározza: a felső sávét, a menüét, az értesítésekét, a hangerő- és fényerő-felugró ablakokét, valamint a zárolási képernyőét. Az Obsidianben kézzel kell kiválasztanod az Omarchy témát az alkalmazáson belül az _Appearance > Themes_ menüpontban.
 
-A témákhoz tartozik egy háttérképkészlet, amelyek közül a `Super + Ctrl + W` billentyűkombinációval választhatsz. Saját képek hozzáadásához lásd a [háttérképek](40-backgrounds.md) oldalt.
+A témákhoz egy csomó háttérkép is tartozik, amelyek közül a `Super + Ctrl + W` billentyűkombinációval választhatsz. Saját képek hozzáadásáról lásd a [háttérképek](40-backgrounds.md) oldalt.
 
-Még több témát találsz [az extra témák oldalán](https://omarchy.org/themes/), vagy akár [elkészítheted a saját témádat](43-making-your-own-theme.md) is.
+A _Vintage Machines_ külön kártya a vége felé. Nyomd meg az `Enter` billentyűt a megnyitásához, és válassz az _Omarchy 95_, az _Omadore 64_, az _Omiga Workbench_, az _Omac OS 9_ és az _Omac OS X_ közül, amelyek az egész asztalt egy másik számítógéppé alakítják, saját ikonokkal, mutatókkal, címsorokkal, sávval, képernyővédővel és zárolási képernyővel. Az `Escape` visszavisz.
 
-### Egérkurzorok
+Az utolsó kártya, a _More themes_, a közösség által készített témákat nyitja meg a [themes.omarchy.org](https://themes.omarchy.org) oldalon. Kezdj el gépelni a kereséshez, majd nyomd meg az `Enter` billentyűt a kiválasztott téma telepítéséhez és az arra való átváltáshoz. Az _Appearance > Theme > Update_ letölti a legújabb verzióikat. [Saját témát is készíthetsz](43-making-your-own-theme.md).
 
-Nyisd meg a _Megjelenés > Kurzorok > Kiválasztás_ menüpontot, hogy az aktuális színeiddel tekinthesd meg a készletek előnézetét. A **Kite**, az alapértelmezett, hajtott mutatóval és forgó gyűrűvel rendelkezik. Az **Arcade** lépcsős éleket és pixeles homokórát párosít az Arcade ikonokkal. A **Monolith** a józan darab: farok nélküli ék, végig egyenes élek és kemény sarkok, várakozáshoz pedig tömbökből álló gyűrű. Mindhárom követi a színeidet, amikor témát váltasz. Válaszd az **Adwaita** lehetőséget, ha vissza szeretnél térni a szabványos kurzorhoz.
+### Egérmutatók
 
-A saját magad telepített kurzortémák, akár csomagból, akár a `~/.local/share/icons` mappába telepítve, ugyanabban a választóban jelennek meg, saját előnézettel. Megtartják a saját színeiket.
+Nyisd meg az _Appearance > Cursors > Choose_ menüpontot, hogy az aktuális színeiddel tekinthesd meg az egyes készletek előnézetét. A **Kite**, az alapértelmezett, hajtott mutatóval és pörgő gyűrűvel rendelkezik. Az **Arcade** a lépcsős éleket és a pixeles homokórát az Arcade ikonokkal párosítja. A **Monolith** a józan darab: farkatlan ék, egyenes élek és éles sarkok mindenütt, várakozáshoz pedig tömbökből álló gyűrű. Mindhárom követi a színeidet, amikor témát váltasz. Válaszd az **Adwaita** készletet, ha vissza akarsz térni a szokásos mutatóhoz.
 
-Futtathatod az `omarchy cursors list`, az `omarchy cursors current` és az `omarchy cursors set Kite` parancsokat is. Telepíts egy készletet egy Git-tárhelyből a _Megjelenés > Kurzorok > Telepítés_ menüpontban, vagy az `omarchy cursors install <git-url>` paranccsal. Egy készlet eltávolításához használd a _Megjelenés > Kurzorok > Eltávolítás_ menüpontot vagy az `omarchy cursors remove <name>` parancsot. Az aktív készlet eltávolítása visszahozza a Kite kurzort.
+Az általad telepített mutatótémák, akár csomagból, akár a `~/.local/share/icons` könyvtárba, ugyanabban a választóban jelennek meg, saját előnézettel. Ezek megtartják a saját színeiket.
 
-Az asztali mutató azonnal megváltozik. Ha egy ablak továbbra is az előző mutatót mutatja, lépj ki az alkalmazásból, majd nyisd meg újra az indítóból. A Qt, Electron, XWayland és Flatpak alkalmazások megtarthatják az induláskor betöltött kurzort. Egy már megnyitott terminál továbbadhatja az előző választást a gyermekfolyamatainak.
+Futtathatod az `omarchy cursors list`, az `omarchy cursors current` és az `omarchy cursors set Kite` parancsokat is. Készletet Git-tárhelyről az _Appearance > Cursors > Install_ menüpontban vagy az `omarchy cursors install <git-url>` paranccsal telepíthetsz. Egy készlet eltávolításához használd az _Appearance > Cursors > Remove_ menüpontot vagy az `omarchy cursors remove <name>` parancsot. Az aktív készlet eltávolítása visszaállítja a Kite készletet.
+
+Az asztali mutató azonnal megváltozik. Ha egy ablak továbbra is az előző mutatót mutatja, lépj ki az alkalmazásból, és nyisd meg újra az indítóból. A Qt, Electron, XWayland és Flatpak alkalmazások megtarthatják az induláskor betöltött mutatót. Egy már nyitva lévő terminál továbbadhatja az előző választást a gyermekeinek.
 
 ### Alkalmazásikonok
 
-Az alkalmazásindítóban és a dokkban lévő ikonok a témád színeivel rajzolódnak ki, így azzal együtt változnak. Egy ikonkészletből származnak, amelyet a témától külön választhatsz ki a _Megjelenés > Ikonok > Kiválasztás_ menüpontban, az egyes készletek előnézetei alapján, ugyanúgy, ahogyan témát választasz:
+Az alkalmazásindítóban és a dokkban látható ikonok a témád színeivel rajzolódnak ki, így azzal együtt változnak. Egy ikonkészletből származnak, amelyet a témától külön választhatsz ki az _Appearance > Icons > Choose_ menüpontban, az egyes készletek előnézetei alapján, ugyanúgy, ahogyan témát választasz:
 
-- A _Papercraft_ az alapértelmezett: minden, ami telepítve érkezik, egy stílusban megrajzolva. A logójukról ismert alkalmazások, mint a Chrome, a HEY vagy a YouTube, megtartják az alakjukat, és felveszik a téma színeit.
-- Az _Arcade_ ugyanazokat az alkalmazásokat 8 bites pixelgrafikaként rajzolja meg, ahogyan egy régi játékkonzol tenné.
+- A _Papercraft_ az alapértelmezett: minden, ami telepítve érkezik, egységes stílusban megrajzolva. A logójukról ismert alkalmazások, például a Chrome, a HEY vagy a YouTube, megtartják az alakjukat, és felveszik a téma színeit.
+- Az _Arcade_ ugyanezeket az alkalmazásokat 8 bites pixelgrafikaként rajzolja meg, ahogyan egy régi játékkonzol tenné.
 - Az _Original_ minden alkalmazást azzal az ikonnal mutat, amelyet a készítője adott neki.
 
 #### Ikonkészletek telepítése és készítése
 
-Telepíthetsz egy más által készített ikonkészletet a _Megjelenés > Ikonok > Telepítés_ menüpontban (vagy az `omarchy icons install <git url>` paranccsal), és ismét eltávolíthatod a _Megjelenés > Ikonok > Eltávolítás_ menüpontban. A _Megjelenés > Ikonok > Frissítés_ lekéri a telepített készleteid legújabb verzióját.
+Más által készített ikonkészletet az _Appearance > Icons > Install_ menüponttal (vagy az `omarchy icons install <git url>` paranccsal) telepíthetsz, és az _Appearance > Icons > Remove_ menüpontban távolíthatod el újra. Az _Appearance > Icons > Update_ letölti a telepített készleteid legújabb verzióját.
 
-Saját készítéséhez tedd az ikonjaidat a `~/.config/omarchy/icons/<name>/` mappába, alkalmazásonként egy fájlt, az alkalmazás `.desktop` fájljának (az indítóbejegyzésének) `Icon=` sora után elnevezve:
+Saját készítéséhez tedd az ikonjaidat a `~/.config/omarchy/icons/<name>/` könyvtárba, alkalmazásonként egy fájlt, az alkalmazás `.desktop` fájljának (az indítóbejegyzésének) `Icon=` sora után elnevezve:
 
 - A `.svg` végződésű fájl úgy jelenik meg, ahogyan van.
 - A `.svg.tpl` végződésű fájl a téma színeivel rajzolódik ki: írj `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` vagy `{{ icon_orange }}` értéket oda, ahová szín kerül.
 - Adj hozzá egy `preview.png` fájlt, hogy a készleted megjelenjen a választóban. Enélkül az Omarchy az ikonjaidból rajzol előnézetet.
 
-Az alapértelmezett készlet a `/usr/share/omarchy/icons/papercraft/` mappában jó kiindulópont. Az alapértelmezett készlet egyetlen ikonjának módosításához tedd a saját verziódat a `~/.config/omarchy/icons/papercraft/` mappába.
+Az alapértelmezett készlet a `/usr/share/omarchy/icons/papercraft/` könyvtárban jó kiindulópont. Az alapértelmezett készlet egyetlen ikonjának megváltoztatásához tedd a saját verziódat a `~/.config/omarchy/icons/papercraft/` könyvtárba.
 
-### Indítás és bejelentkezés
+### Indító- és bejelentkezési képernyő
 
-A számítógép indulásakor a meghajtó jelszavát kérő képernyő és a bejelentkezési képernyő szintén követi a témát. Minden témaváltáskor átveszik annak háttér-, szöveg-, kiemelő- és piros színeit, így nincs külön kiválasztandó feloldási dizájn. Az Apple Silicon Mac gépeken a meghajtó jelszavát kérő képernyő a témától függetlenül megtartja az Omarchy alapértelmezett megjelenését.
+A számítógép indulásakor a meghajtó jelszavát kérő képernyő és a bejelentkezési képernyő szintén a témát követi. Minden témaváltáskor átveszik annak hátterét, szöveg-, kiemelő- és piros színeit, és ha van saját képe, azt az Omarchy logó helyett, így nincs külön kiválasztandó feloldási dizájn. Egy témának a leállítási képernyőhöz is lehet képe. Apple Silicon Mac gépeken a meghajtó jelszavát kérő képernyő a témától függetlenül megtartja az Omarchy alapértelmezett megjelenését.
 
 ![A meghajtó jelszavát kérő képernyő három témában, mindegyikben az Omarchy logó és a jelszómező az adott téma színeiben](images/themes-login.webp)
 
@@ -114,3 +116,9 @@ _Solitude_
 
  ![starship](../themes/starship/preview.png)
 _Starship_
+
+ ![bound](../themes/bound/preview.png)
+_Bound_
+
+ ![giants](../themes/giants/preview.png)
+_Giants_
