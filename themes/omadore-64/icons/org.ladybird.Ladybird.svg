@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Ladybird</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M5 1h1v1h-1zM12 1h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM11 2h1v1h-1zM13 2h1v1h-1zM5 3h1v2h-1zM7 3h4v1h-4zM12 3h1v2h-1zM3 5h2v1h-2zM13 5h2v1h-2zM2 6h1v1h-1zM4 6h2v1h-2zM12 6h2v1h-2zM15 6h1v1h-1zM3 7h1v1h-1zM8 7h2v9h-2zM14 7h1v1h-1zM2 8h1v2h-1zM15 8h1v2h-1zM1 10h1v1h-1zM16 10h1v1h-1zM2 11h1v2h-1zM15 11h1v2h-1zM3 13h1v1h-1zM14 13h1v1h-1zM4 14h1v1h-1zM13 14h1v1h-1zM5 15h1v1h-1zM12 15h1v1h-1zM6 16h2v1h-2zM10 16h2v1h-2z"/>
+  <path fill="#d5df7c" stroke="#d5df7c" stroke-width=".06" d="M5 2h1v1h-1zM12 2h1v1h-1zM6 3h1v13h-1zM11 3h1v13h-1zM7 4h4v3h-4zM5 5h1v1h-1zM12 5h1v1h-1zM3 6h1v1h-1zM14 6h1v1h-1zM4 7h2v1h-2zM7 7h1v9h-1zM10 7h1v9h-1zM12 7h2v1h-2zM3 8h2v5h-2zM13 8h2v5h-2zM5 9h1v2h-1zM12 9h1v2h-1zM2 10h1v1h-1zM15 10h1v1h-1zM5 12h1v3h-1zM12 12h1v3h-1zM4 13h1v1h-1zM13 13h1v1h-1z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M5 8h1v1h-1zM12 8h1v1h-1zM5 11h1v1h-1zM12 11h1v1h-1z"/>
+</svg>
