@@ -1254,10 +1254,22 @@ Panel {
     }
   }
 
-  // Reads once more after an event, when the link or the scan has settled.
+  // The kernel says when a scan lands or the link roams, which NetworkManager
+  // only surfaces when the access point list itself changes.
+  Process {
+    running: root.opened
+    command: ["iw", "event"]
+    stdout: SplitParser {
+      onRead: function(line) {
+        if (/: (scan finished|connected|roamed)/.test(line)) generationSettle.restart()
+      }
+    }
+  }
+
+  // Coalesces a burst of events into one read, after the link has settled.
   Timer {
     id: generationSettle
-    interval: 2000
+    interval: 500
     onTriggered: if (root.wifiDevice && !generationProc.running) generationProc.running = true
   }
 
@@ -1314,10 +1326,7 @@ Panel {
     id: scanDone
     interval: 1500
     repeat: false
-    onTriggered: {
-      root.syncWifiNetworks()
-      generationSettle.restart()
-    }
+    onTriggered: root.syncWifiNetworks()
   }
 
   Process {
