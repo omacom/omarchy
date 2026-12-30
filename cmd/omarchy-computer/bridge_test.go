@@ -62,6 +62,7 @@ type asked struct {
 type bridge struct {
 	mu      sync.Mutex
 	stateMu sync.RWMutex
+	pageMu  sync.RWMutex
 	out     *json.Encoder
 	pilots  []*webPilot
 	pending map[int]chan json.RawMessage
@@ -249,9 +250,17 @@ func (b *bridge) do(a asked) (any, error) {
 	}
 	switch a.Op {
 	case "hooks", "account", "parse", "pilot":
+	case "js", "asking":
+		// A queued writer blocks new readers, including callbacks the current command needs to finish.
+		b.pageMu.RLock()
+		defer b.pageMu.RUnlock()
 	case "wait", "page-script", "path", "instead", "computer":
 		b.stateMu.Lock()
 		defer b.stateMu.Unlock()
+		if a.Op == "page-script" || a.Op == "path" {
+			b.pageMu.Lock()
+			defer b.pageMu.Unlock()
+		}
 	default:
 		b.stateMu.RLock()
 		defer b.stateMu.RUnlock()
@@ -419,4 +428,24 @@ func TestBridgeConcurrentOps(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
+}
+
+func TestBridgeCallbacks(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	var b bridge
+	// A hook can ask about the page while its command still holds the bridge lock.
+	b.stateMu.Lock()
+	defer b.stateMu.Unlock()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for _, op := range []string{"js", "asking"} {
+			b.do(asked{Op: op})
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("browser callback blocked on the command waiting for it")
+	}
 }
