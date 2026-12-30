@@ -36,10 +36,12 @@ printf '%s\n' "$*" >>"$TEST_CMDLINE_LOG"
 SH
 cat >"$mock_bin/omarchy-boot-sync" <<'SH'
 #!/bin/bash
+[[ ${TEST_INSPECT_FAIL:-0} == 0 ]] || exit 1
 printf '%s\n' "${TEST_EFFECTIVE_CMDLINE:-quiet}"
 SH
 cat >"$mock_bin/limine-entry-tool" <<'SH'
 #!/bin/bash
+[[ ${TEST_INSPECT_FAIL:-0} == 0 ]] || exit 1
 printf '%s\n' "${TEST_EFFECTIVE_CMDLINE:-quiet}"
 SH
 chmod +x "$mock_bin"/*
@@ -98,3 +100,20 @@ TEST_BACKENDS="systemd-boot" TEST_EXISTING_GROUP="msm.psr_enabled=1" TEST_EFFECT
 [[ $(<"$cmdline_log") == "unset hp-omnibook-ultra-14-psr" ]] ||
   fail "boot leaf unsets generated PSR drop-in on effective cmdline opt-out" "$(<"$cmdline_log")"
 pass "boot leaf unsets generated PSR drop-in on effective cmdline opt-out"
+
+unmanaged_limine="$test_tmp/unmanaged-limine"
+managed_cmdline="$test_tmp/managed-cmdline"
+mkdir -p "$unmanaged_limine" "$managed_cmdline"
+printf 'KERNEL_CMDLINE[default]+=" custom=1"\n' >"$unmanaged_limine/hp-omnibook-ultra-14-psr.conf"
+printf 'msm.psr_enabled=1\n' >"$managed_cmdline/hp-omnibook-ultra-14-psr.conf"
+: >"$cmdline_log"
+TEST_BACKENDS="systemd-boot" TEST_LIMINE_DIR="$unmanaged_limine" TEST_CMDLINE_DIR="$managed_cmdline" \
+  TEST_EFFECTIVE_CMDLINE='quiet msm.psr_enabled=0' TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
+[[ -e $unmanaged_limine/hp-omnibook-ultra-14-psr.conf && ! -e $managed_cmdline/hp-omnibook-ultra-14-psr.conf && ! -s $cmdline_log ]] ||
+  fail "boot leaf removes only verified managed drop-in and keeps unmanaged custom file"
+pass "boot leaf removes only verified managed drop-in and keeps unmanaged custom file"
+
+: >"$cmdline_log"
+TEST_BACKENDS="systemd-boot" TEST_INSPECT_FAIL=1 TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
+[[ ! -s $cmdline_log ]] || fail "boot leaf skips enabling PSR when cmdline inspection fails" "$(<"$cmdline_log")"
+pass "boot leaf skips enabling PSR when cmdline inspection fails"
