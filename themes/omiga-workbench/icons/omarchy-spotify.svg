@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Spotify</title>
+  <path fill="#000022" stroke="#000022" stroke-width=".06" d="M6 0h6v2h-6zM4 1h2v2h-2zM12 1h2v2h-2zM3 2h1v2h-1zM14 2h1v2h-1zM2 3h1v3h-1zM15 3h1v3h-1zM1 4h1v9h-1zM16 4h1v9h-1zM0 6h1v5h-1zM17 6h1v5h-1zM2 11h1v3h-1zM15 11h1v3h-1zM3 13h1v2h-1zM14 13h1v2h-1zM4 14h2v2h-2zM12 14h2v2h-2zM6 15h6v2h-6z"/>
+  <path fill="#ff8800" stroke="#ff8800" stroke-width=".06" d="M6 2h6v3h-6zM4 3h2v2h-2zM12 3h2v3h-2zM3 4h1v9h-1zM14 4h1v9h-1zM4 5h1v1h-1zM2 6h1v5h-1zM6 6h5v2h-5zM15 6h1v5h-1zM4 7h2v1h-2zM11 7h2v1h-2zM4 8h1v1h-1zM12 8h2v1h-2zM6 9h5v2h-5zM13 9h1v5h-1zM4 10h2v4h-2zM11 10h2v2h-2zM7 12h4v3h-4zM12 12h1v2h-1zM6 13h1v2h-1zM11 13h1v2h-1z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M5 5h7v1h-7zM4 6h2v1h-2zM11 6h3v1h-3zM13 7h1v1h-1zM5 8h7v1h-7zM4 9h2v1h-2zM11 9h2v1h-2zM6 11h5v1h-5zM6 12h1v1h-1zM11 12h1v1h-1z"/>
+</svg>

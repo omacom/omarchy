@@ -521,6 +521,27 @@ PanelWindow {
 
   // --- card ----------------------------------------------------------------
 
+  // A sibling keeps the shadow outside the card's morph/growth clip while
+  // matching its fade and scale animation.
+  Loader {
+    id: cardShadow
+    anchors.fill: card
+    opacity: card.opacity
+    transform: Scale {
+      origin.x: cardScale.origin.x
+      origin.y: cardScale.origin.y
+      xScale: cardScale.xScale
+      yScale: cardScale.yScale
+    }
+    readonly property var spec: Shadow.surfaceSpec("popups")
+    active: spec.enabled
+    sourceComponent: SurfaceShadow {
+      spec: cardShadow.spec
+      radius: card.radius
+      roundingPower: card.roundingPower
+    }
+  }
+
   BorderSurface {
     id: card
     x: root.morphed(root.morphFrom.x, root.cardOrigin.x)
@@ -531,7 +552,9 @@ PanelWindow {
     // crops it.
     clip: root.morph < 1 || root.drawnHeight < root.contentHeight - 0.5
     color: Commons.Color.popups.background
+    fillGradient: Commons.Color.popups.backgroundGradient
     borderSpec: root.borderSpec
+    texture: Border.texture("popups")
     padding: root.padding
     radius: Style.cornerRadius
 
@@ -553,6 +576,7 @@ PanelWindow {
     }
     opacity: shown
     transform: Scale {
+      id: cardScale
       origin.x: root.growOrigin.x
       origin.y: root.growOrigin.y
       xScale: 0.97 + 0.03 * card.shown

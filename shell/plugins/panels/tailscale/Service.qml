@@ -209,6 +209,15 @@ Item {
     Quickshell.execDetached(["omarchy-tailscale-send", target])
   }
 
+  function canSsh(peer) {
+    return !!peer && (!!peer.Bridge || running) && peerAddress(peer) !== ""
+  }
+
+  function sshTo(peer) {
+    if (!canSsh(peer)) return
+    Util.execArgv(["omarchy-launch-terminal", "--", "ssh", "--", peerAddress(peer)])
+  }
+
   function refresh(forceAccounts, fullPeers) {
     if (installed) {
       refreshStatusAndAccounts(forceAccounts === true, fullPeers === true)

@@ -1,6 +1,6 @@
 # Naredba omarchy
 
-Omarchy se obično upravlja putem tipkovničkih prečaca i izbornika Omarchy (`Super + Space`). Ali sve što oni rade također je naredba koju možete upisati u terminal: `omarchy`, Omarchyjev CLI (sučelje naredbenog retka). To je posebno korisno za skripte, za vaše vlastite tipkovničke prečace i kada AI agent radi s vama na prilagodbi ili konfiguraciji.
+Omarchy se obično upravlja prečacima na tipkovnici i izbornikom Omarchy (`Super + Space`). No sve što oni čine ujedno je i naredba koju možete upisati u terminal: `omarchy`, Omarchyjev CLI (sučelje naredbenog retka). To je posebno korisno za skripte, za vlastite prečace na tipkovnici i kada AI agent radi s vama na prilagodbi ili konfiguraciji.
 
 Sve što je dostupno možete vidjeti pokretanjem naredbe `omarchy` u terminalu.
 
@@ -42,7 +42,7 @@ Groups:
   ...
 ```
 
-A možete zaroniti dublje u svaku grupu:
+A u svaku grupu možete zaroniti dublje:
 
 ```
 ~ ❯ omarchy capture
@@ -56,14 +56,14 @@ Capture commands — Screenshots and screen recording:
   ...
 ```
 
-Stvarni ispis također navodi opcije koje svaka naredba prima.
+Stvarni izlaz navodi i opcije koje svaka naredba prihvaća.
 
-Svaka naredba također prima `--help`, bez obzira pitate li cijelu grupu (`omarchy capture --help`) ili jednu naredbu (`omarchy capture screenshot --help`).
+Svaka naredba prihvaća i `--help`, bilo da pitate cijelu grupu (`omarchy capture --help`) ili pojedinačnu naredbu (`omarchy capture screenshot --help`).
 
 ### Otvaranje izbornika iz terminala
 
-Izbornik Omarchy također se može skriptirati, što je zgodno za vaše vlastite tipkovničke prečace. `omarchy menu` otvara ga u korijenu, a možete skočiti izravno na bilo koju točku u stablu imenujući je: `omarchy menu summon appearance.theme` ide izravno na birač tema, `omarchy menu toggle system` otvara izbornik sustava i ponovno ga zatvara ako je već otvoren, a `omarchy menu close` ga uklanja.
+Izbornikom Omarchy također se može upravljati skriptama, što je praktično za vlastite prečace na tipkovnici. `omarchy menu` otvara ga u korijenu, a možete skočiti izravno na bilo koju točku u stablu tako da je imenujete: `omarchy menu summon theme` ide izravno na birač tema, `omarchy menu toggle system` otvara izbornik sustava i ponovno ga zatvara ako je već otvoren, a `omarchy menu close` ga zatvara.
 
 ### Dijagnostika
 
-Pokrenite `omarchy debug --no-sudo --print` za ispis dijagnostike i zapisivanje `/tmp/omarchy-debug.log` bez sudo upita. Pogledajte [rješavanje problema](50-troubleshooting.md) za više informacija.
+Pokrenite `omarchy debug --no-sudo --print` za ispis dijagnostike i zapisivanje u `/tmp/omarchy-debug.log` bez upita za sudo. Pogledajte [rješavanje problema](50-troubleshooting.md) za više informacija.
