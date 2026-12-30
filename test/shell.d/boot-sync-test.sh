@@ -448,6 +448,7 @@ remount_cmd=${remount_cmd//\/sys\/class\/zram-control/$test_tmp\/sys-zram-contro
 remount_cmd=${remount_cmd//\/sys\/block/$test_tmp\/sys-block}
 cat >"$dropin_bin/modprobe" <<EOF
 #!/bin/bash
+[[ -s "$test_tmp/top/@/usr/lib/modules/7.2/modules.dep.bin" && -f "$test_tmp/top/@/usr/lib/modules/7.2/kernel/fs/btrfs/btrfs.ko.zst" ]] || exit 1
 printf '%s\n' "\$*" >"$test_tmp/modprobe.log"
 mkdir -p "$test_tmp/sys-zram-control" "$test_tmp/sys-block/zram0"
 : >"$test_tmp/sys-zram-control/hot_add"
