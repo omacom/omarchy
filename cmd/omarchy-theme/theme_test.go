@@ -134,6 +134,58 @@ empty_key = ""
 	}
 }
 
+func TestParseColorsFileMalformedAndEmpty(t *testing.T) {
+	tmp := t.TempDir()
+
+	badPath := filepath.Join(tmp, "colors.toml")
+	if err := os.WriteFile(badPath, []byte("not toml [[[\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, badColors, err := loadResolvedColors(badPath, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), ":1: expected key = value") {
+		t.Fatalf("loadResolvedColors(malformed) err = %v, want ':1: expected key = value'", err)
+	}
+	if len(badColors) != 0 {
+		t.Fatalf("loadResolvedColors(malformed) returned colors %v, want empty", badColors)
+	}
+
+	emptyPath := filepath.Join(tmp, "empty.toml")
+	if err := os.WriteFile(emptyPath, []byte("# no colors here\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	raw, emptyColors, err := loadResolvedColors(emptyPath, io.Discard)
+	if err != nil {
+		t.Fatalf("loadResolvedColors(empty) unexpected err = %v", err)
+	}
+	if len(raw) != 0 || len(emptyColors) != 0 {
+		t.Fatalf("loadResolvedColors(empty) = (%v, %v), want empty", raw, emptyColors)
+	}
+
+	stubDir := filepath.Join(tmp, "bin")
+	if err := os.MkdirAll(stubDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeStub(t, stubDir, "omarchy-theme-unpack", "echo 'bad theme.toml' >&2\nexit 1")
+	t.Setenv("PATH", stubDir)
+
+	themePath := filepath.Join(tmp, "theme.toml")
+	if err := os.WriteFile(themePath, []byte("not toml [[[\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	_, themeColors, err := loadResolvedColors(themePath, &stderr)
+	var code exitError
+	if !errors.As(err, &code) || int(code) != 1 {
+		t.Fatalf("loadResolvedColors(bad theme.toml) err = %v, want exit 1", err)
+	}
+	if len(themeColors) != 0 {
+		t.Fatalf("loadResolvedColors(bad theme.toml) returned colors %v, want empty", themeColors)
+	}
+	if !strings.Contains(stderr.String(), "bad theme.toml") {
+		t.Fatalf("loadResolvedColors(bad theme.toml) stderr = %q, want unpack diagnostic", stderr.String())
+	}
+}
+
 func TestAllRealThemes(t *testing.T) {
 	refRoot := findOmarchyRefRoot()
 	if refRoot == "" {

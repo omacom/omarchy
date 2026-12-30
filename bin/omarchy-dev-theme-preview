@@ -116,6 +116,7 @@ omarchy_tool() {
 load_colors() {
   local colors_file="$1"
   local key value all_out raw_out
+  local has_colors=0
   local -A resolved=()
 
   all_out=$(omarchy_tool omarchy-theme-color --file "$colors_file" --all) || return 1
@@ -123,16 +124,20 @@ load_colors() {
     [[ -n $key ]] && resolved[$key]="$value"
   done <<<"$all_out"
 
-  if (( ${#resolved[@]} == 0 )); then
-    echo "No palette colors found in $colors_file" >&2
-    return 1
-  fi
-
   raw_out=$(omarchy_tool omarchy-theme-color --file "$colors_file" --raw) || return 1
   # Preview the palette the theme itself defines, at canonically resolved values.
   while IFS=$'\t' read -r key value; do
-    [[ -n $key ]] && COLORS[$key]="${resolved[$key]:-}"
+    [[ -n $key ]] || continue
+    COLORS[$key]="${resolved[$key]:-}"
+    if [[ $key != "mode" && $key != "theme_type" ]] && hex_valid "${resolved[$key]:-}"; then
+      has_colors=1
+    fi
   done <<<"$raw_out"
+
+  if (( ! has_colors )); then
+    echo "No palette colors found in $colors_file" >&2
+    return 1
+  fi
 
   # Plus the core slots every theme resolves, so sparse and legacy themes
   # still render a complete preview.
@@ -428,12 +433,14 @@ theme_file=$(resolve_theme_file "$THEME_REF") || {
 }
 
 colors_file="$theme_file"
-if [[ $theme_file != "$THEME_REF" && ${theme_file##*/} == "alacritty.toml" ]]; then
+if [[ ${theme_file##*/} == "alacritty.toml" ]]; then
   scratch_dir=$(mktemp -d) || exit 1
   trap 'rm -rf "$scratch_dir"' EXIT
   cp -- "$theme_file" "$scratch_dir/alacritty.toml" || exit 1
 
-  if [[ -f ${theme_file%/*}/light.mode ]]; then
+  theme_dir="${theme_file%/*}"
+  [[ $theme_dir == "$theme_file" ]] && theme_dir="."
+  if [[ -f $theme_dir/light.mode ]]; then
     touch "$scratch_dir/light.mode" || exit 1
   fi
 

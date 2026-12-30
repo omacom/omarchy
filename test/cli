@@ -616,11 +616,31 @@ preview_output=$(TMPDIR="$legacy_preview_tmp" OMARCHY_PATH="$ROOT" HOME="$PI_TMP
 assert_output_contains "theme preview converts an alacritty-only theme directory" "$preview_output" "#121314"
 assert_output_contains "theme preview honors an alacritty-only theme's light mode marker" "$preview_output" "Mode:  light"
 
+preview_output=$(TMPDIR="$legacy_preview_tmp" OMARCHY_PATH="$ROOT" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-dev-theme-preview" "$legacy_alacritty_dir/alacritty.toml" --no-color --no-osc)
+assert_output_contains "theme preview converts an alacritty.toml passed by path" "$preview_output" "#121314"
+assert_output_contains "theme preview honors light mode for an alacritty.toml passed by path" "$preview_output" "Mode:  light"
+
 preview_output=$(TMPDIR="$legacy_preview_tmp" OMARCHY_PATH="$ROOT" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-dev-theme-preview" "Gruvbox" --no-color --no-osc)
 assert_output_contains "theme preview prefers an exact alacritty-only theme name over the bundled normalized theme" "$preview_output" "#e1e2e3"
 
 [[ ! -e $legacy_alacritty_dir/colors.toml && -z $(ls -A "$legacy_preview_tmp") ]] || fail "theme preview leaves an alacritty-only theme and the temp directory as it found them"
 pass "theme preview leaves an alacritty-only theme and the temp directory as it found them"
+
+printf 'mode = "light"\n' >"$PI_TMPDIR/mode-only.toml"
+status=0
+preview_output=$(OMARCHY_PATH="$ROOT" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-dev-theme-preview" "$PI_TMPDIR/mode-only.toml" --no-color --no-osc 2>&1) || status=$?
+(( status != 0 )) || fail "theme preview rejects a colors.toml with only mode"
+assert_output_contains "theme preview reports no palette colors for a mode-only colors.toml" "$preview_output" "No palette colors found"
+[[ $preview_output != *"Theme:"* ]] || fail "theme preview does not render a preview for a mode-only colors.toml"
+pass "theme preview does not render a preview for a mode-only colors.toml"
+
+printf 'not toml [[[\n' >"$PI_TMPDIR/bad.toml"
+status=0
+preview_output=$(OMARCHY_PATH="$ROOT" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-dev-theme-preview" "$PI_TMPDIR/bad.toml" --no-color --no-osc 2>&1) || status=$?
+(( status != 0 )) || fail "theme preview rejects malformed colors.toml"
+assert_output_contains "theme preview reports parse error for malformed colors.toml" "$preview_output" "expected key = value"
+[[ $preview_output != *"Theme:"* ]] || fail "theme preview does not render a preview for malformed colors.toml"
+pass "theme preview does not render a preview for malformed colors.toml"
 
 make_tmpdir THEME_DIR_TMPDIR
 mkdir -p "$THEME_DIR_TMPDIR/.config/omarchy/themes/My Theme"
