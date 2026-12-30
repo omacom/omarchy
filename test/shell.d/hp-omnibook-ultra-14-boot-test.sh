@@ -73,3 +73,9 @@ printf 'quiet msm.psr_enabled="0"\n' >"$test_tmp/kernel-cmdline-quoted-optout"
 TEST_KERNEL_CMDLINE="$test_tmp/kernel-cmdline-quoted-optout" TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
 [[ ! -s $cmdline_log ]] || fail "boot leaf preserves quoted PSR opt-out" "$(<"$cmdline_log")"
 pass "boot leaf preserves quoted PSR opt-out"
+
+printf 'quiet msm.psr-enabled=0\n' >"$test_tmp/kernel-cmdline-hyphen-optout"
+: >"$cmdline_log"
+TEST_KERNEL_CMDLINE="$test_tmp/kernel-cmdline-hyphen-optout" TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
+[[ ! -s $cmdline_log ]] || fail "boot leaf preserves hyphenated PSR opt-out" "$(<"$cmdline_log")"
+pass "boot leaf preserves hyphenated PSR opt-out"
