@@ -42,19 +42,13 @@ images="$tmp/images"
 stub_bin="$tmp/bin"
 mkdir -p "$images" "$stub_bin"
 
-cat >"$stub_bin/vipsthumbnail" <<'EOF'
+cat >"$stub_bin/omarchy-thumbnail" <<'EOF'
 #!/bin/bash
 
 image="$1"
 shift
 
-while (( $# > 0 )); do
-  if [[ $1 == "--path" ]]; then
-    output=${2%%\[*}
-    break
-  fi
-  shift
-done
+output="$1"
 
 if [[ -f ${VIPSTHUMBNAIL_FAIL_FILE:-} ]] && grep -Fxq "$image" "$VIPSTHUMBNAIL_FAIL_FILE"; then
   exit 1
@@ -64,7 +58,7 @@ fi
 [[ -z ${VIPSTHUMBNAIL_DELAY:-} ]] || sleep "$VIPSTHUMBNAIL_DELAY"
 printf 'thumbnail' >"$output"
 EOF
-chmod +x "$stub_bin/vipsthumbnail"
+chmod +x "$stub_bin/omarchy-thumbnail"
 
 for name in one two three; do
   printf 'image-%s' "$name" >"$images/$name.png"
@@ -267,12 +261,9 @@ cat >"$stub_bin/nproc" <<'EOF'
 #!/bin/bash
 echo "${FAKE_CORES:-2}"
 EOF
-cat >"$stub_bin/vipsthumbnail" <<'EOF'
+cat >"$stub_bin/omarchy-thumbnail" <<'EOF'
 #!/bin/bash
-while (( $# > 0 )); do
-  if [[ $1 == "--path" ]]; then output=${2%%\[*}; break; fi
-  shift
-done
+output="$2"
 exec 9>"$LAZY_STATE/lock"
 priority=$(ps -o ni= -p "$$")
 (( priority >= 10 )) || : >"$LAZY_STATE/priority-failed"
@@ -290,7 +281,7 @@ active=$(<"$LAZY_STATE/active")
 printf '%s\n' "$((active - 1))" >"$LAZY_STATE/active"
 echo done >>"$LAZY_STATE/completed"
 EOF
-chmod +x "$stub_bin/nproc" "$stub_bin/vipsthumbnail"
+chmod +x "$stub_bin/nproc" "$stub_bin/omarchy-thumbnail"
 
 lazy_rows() {
   setsid env PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$tmp/lazy-cache-$cores" LAZY_STATE="$lazy_state" FAKE_CORES="$cores" \
