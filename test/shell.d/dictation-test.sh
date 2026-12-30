@@ -204,6 +204,17 @@ live 0 "live dictation can be turned off again"
 unset -f dictate
 pass "live dictation can be toggled"
 
+omarchy-launch-editor() { echo "$1" > "$DICTATION_LOG"; }
+export -f omarchy-launch-editor
+words="$XDG_CONFIG_HOME/omarchy-dictation/words"
+omarchy-dictation-words
+[[ $(cat "$DICTATION_LOG") == "$words" && $(cat "$words") == "#"* ]] || fail "the word list opens in the editor with a comment saying what goes in it"
+echo Siobhan > "$words"
+omarchy-dictation-words
+[[ $(cat "$words") == "Siobhan" ]] || fail "opening the word list keeps its words"
+unset -f omarchy-launch-editor
+pass "the word list opens in the editor"
+
 : > "$DICTATION_LOG"
 DICTATION_STATUS=streaming omarchy-dictation-voxtype toggle
 grep -qx 'voxtype record stop' "$DICTATION_LOG" || fail "toggling a streaming Voxtype stops recording"
