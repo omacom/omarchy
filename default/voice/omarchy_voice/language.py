@@ -13,10 +13,12 @@ _CODE = re.compile(r"([a-z]{2,3})(?:[-_]([a-z]{2}))?", re.IGNORECASE | re.ASCII)
 _NAME = re.compile("omarchy", re.IGNORECASE)
 # "Omarchy" the way each language writes oh-mah-chee, as the sample on omachee.org says it.
 _NAME_AS_SAID = {
-  "ar": "أوماتشي", "bg": "Омачи", "bn": "ওমাচি", "ca": "Omatxi", "cs": "Omači", "da": "Omatji", "de": "Omatschi", "el": "Ομάτσι",
-  "en": "Omaachee", "es": "Omachi", "et": "Omatši", "fi": "Omatši", "fr": "Omatchi", "hu": "Omacsi", "is": "Omatsí", "it": "Omaci",
-  "ja": "オマーチー", "nl": "Omatsjie", "no": "Omatchi", "pl": "Omaczi", "pt": "Omátchi", "ro": "Omaci", "ru": "Омачи", "sk": "Omači",
-  "sv": "Omatchi", "ta": "ஓமாச்சி", "uk": "Омачі", "vi": "Ômachi", "zh": "欧玛奇",
+  "ar": "أوماتشي", "bg": "Омачи", "bn": "ওমাচি", "ca": "Omatxi", "cs": "Omači", "da": "Omatji", "de": "Omatschi",
+  "el": "Ομάτσι", "en": "Omaachee", "es": "Omachi", "et": "Omatši", "fa": "اوماچی", "fi": "Omatši", "fr": "Omatchi",
+  "ga": "Omaitsí", "he": "אומאצ'י", "hi": "ओमाची", "hr": "Omači", "hu": "Omacsi", "id": "Omaci", "is": "Omatsí", "it": "Omaci",
+  "ja": "オマーチー", "ko": "오마치", "lt": "Omači", "lv": "Omači", "ms": "Omaci", "nl": "Omatsjie", "no": "Omatchi", "pl": "Omaczi",
+  "pt": "Omátchi", "ro": "Omaci", "ru": "Омачи", "si": "ඕමාචි", "sk": "Omači", "sl": "Omači", "sr": "Омачи", "sv": "Omatchi",
+  "ta": "ஓமாச்சி", "th": "โอมาชี", "tr": "Omaçi", "uk": "Омачі", "ur": "اوماچی", "vi": "Ômachi", "zh": "欧玛奇",
 }
 _VOICE_ONLY_NAMES = {"es": "Spanish (Spain)"}
 _LOCALE_ALIASES = {"tl": "fil", "iw": "he", "in": "id"}
