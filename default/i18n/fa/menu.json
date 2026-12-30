@@ -1434,7 +1434,7 @@
     "label": "خاموش کردن عامل gcr"
   },
   "appearance.voice-effect": {
-    "label": "جلوهٔ Omavoice"
+    "label": "جلوه Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "روبان‌های هارمونیک"
@@ -1443,7 +1443,7 @@
     "label": "هالهٔ کسوف"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "صدای پیش‌فرض"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "با تراشهٔ امنیتی TPM، دیسک را فقط در همین رایانه قابل‌بازشدن کنید"
   },
   "setup.default.voice-brain": {
-    "label": "مغز Omavoice"
+    "label": "مغز Omi"
   },
   "setup.default.voice.install": {
     "label": "نصب"
@@ -1681,5 +1681,79 @@
   },
   "appearance.screensaver.remove": {
     "label": "حذف"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "راست"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "پنهان"
+  },
+  "appearance.desktop-icons": {
+    "label": "آیکون‌های دسکتاپ"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "چپ"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "ایجنت"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "ترمینال"
+  },
+  "appearance.sounds": {
+    "label": "صداها"
+  },
+  "appearance.sounds.startup": {
+    "label": "راه‌اندازی",
+    "title": "صدای راه‌اندازی"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "روشن"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "خاموش"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "بیشتر"
+  },
+  "install.ai.service": {
+    "label": "سرویس"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "سرویس",
+    "title": "حذف"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }

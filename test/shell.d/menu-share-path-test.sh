@@ -37,6 +37,10 @@ grep -Fqx -- "--user --quiet --collect localsend --headless send $tmp/work/share
   fail "a symlink keeps its shared name" "$(cat "$tmp/log")"
 pass "a symlink keeps its shared name"
 
+echo 'exit 9' >>"$tmp/bin/systemd-run"
+! share note.txt || fail "a failed LocalSend launch must fail the share"
+grep -q LocalSend "$tmp/log" || fail "a failed launch notifies the user"
+
 # Exercise the portal response without opening a chooser.
 /usr/bin/python3 - "$ROOT/bin/omarchy-file-select" <<'PY'
 import fnmatch

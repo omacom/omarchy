@@ -1434,7 +1434,7 @@
     "label": "Desactiva l'agent gcr"
   },
   "appearance.voice-effect": {
-    "label": "Efecte Omavoice"
+    "label": "Efecte Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Cintes harmòniques"
@@ -1443,7 +1443,7 @@
     "label": "Halo d'eclipsi"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Veu predeterminada"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "Fes que el disc només s'obri en aquest ordinador, utilitzant el xip de seguretat TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Cervell d'Omavoice"
+    "label": "Cervell d'Omi"
   },
   "setup.default.voice.install": {
     "label": "Instal·la"
@@ -1681,5 +1681,79 @@
   },
   "appearance.screensaver.remove": {
     "label": "Elimina"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Icones de l'escriptori"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Esquerra"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Dreta"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Amaga"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Sons"
+  },
+  "appearance.sounds.startup": {
+    "label": "Inici",
+    "title": "So d'inici"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Activat"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Desactivat"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Més"
+  },
+  "install.ai.service": {
+    "label": "Servei"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Servei",
+    "title": "Elimina"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }

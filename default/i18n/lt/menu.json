@@ -1434,7 +1434,7 @@
     "label": "Išjungti gcr agentą"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice efektas"
+    "label": "Omi efektas"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoninės juostos"
@@ -1443,7 +1443,7 @@
     "label": "Užtemimo aureolė"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Numatytasis balsas"
   },
   "setup.default.voice.woman": {
@@ -1457,7 +1457,7 @@
     "description": "Atrakinti diską tik šiame kompiuteryje naudojant TPM saugos lustą"
   },
   "setup.default.voice-brain": {
-    "label": "Omavoice smegenys"
+    "label": "Omi smegenys"
   },
   "setup.default.voice.install": {
     "label": "Įdiegti"
@@ -1681,5 +1681,79 @@
   },
   "appearance.screensaver.remove": {
     "label": "Pašalinti"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Darbalaukio piktogramos"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Kairė"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Dešinė"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Slėpti"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agentas"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminalas"
+  },
+  "appearance.sounds": {
+    "label": "Garsai"
+  },
+  "appearance.sounds.startup": {
+    "label": "Paleidimas",
+    "title": "Paleidimo garsas"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Įjungta"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Išjungta"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Daugiau"
+  },
+  "install.ai.service": {
+    "label": "Paslauga"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Paslauga",
+    "title": "Pašalinti"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }
