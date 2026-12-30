@@ -18,7 +18,7 @@ function normalizeEffectName(raw) {
   var name = String(raw || "auto").trim()
   if (/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(name)) {
     var lower = name.toLowerCase()
-    if (Object.prototype.hasOwnProperty.call(BUILTIN_EFFECTS, lower)) {
+    if (lower === "auto" || Object.prototype.hasOwnProperty.call(BUILTIN_EFFECTS, lower)) {
       return lower
     }
     return name

@@ -63,6 +63,7 @@ assert.strictEqual(m.normalizeEffectName("../evil"), "auto");
 assert.strictEqual(m.effectFromConfig(JSON.stringify({ voice: "woman", effect: "ribbons" })), "ribbons");
 assert.strictEqual(m.effectFromConfig("{bad"), "auto");
 assert.strictEqual(m.effectSource("auto", "/tmp/effects", "Blocks"), "effects/BlocksEffect.qml");
+assert.strictEqual(m.effectSource("AUTO", "/tmp/effects", "blocks"), "effects/BlocksEffect.qml");
 assert.strictEqual(m.effectSource("auto", "/tmp/effects", "toString"), "effects/HaloEffect.qml", "a theme only gets the built-in ones");
 assert.strictEqual(m.effectSource("ribbons", "/tmp/effects", "blocks"), "effects/RibbonsEffect.qml", "what the user picked wins");
 assert.strictEqual(m.number("9", 1, 0, 3), 3);
