@@ -715,7 +715,7 @@ jq -e '.theme == "custom:omarchy" and .model == "keep-me"' "$CLAUDE_TEST_CONFIG/
 pass "claude theme activation preserves configured settings"
 # A broken override must not replace the theme the agent is watching.
 for agent in pi claude; do
-  if [[ $agent == pi ]]; then
+  if [[ $agent == "pi" ]]; then
     dir="$PI_TMPDIR/.pi/agent"
     target="$dir/themes/omarchy-system.json"
   else
