@@ -351,6 +351,15 @@ PATH="$HOSTNAME_TMPDIR/bin:$PATH" HOME="$HOSTNAME_TMPDIR" "$ROOT/bin/omarchy-set
   fail "a hostname change re-points only the browser locks naming the old host"
 pass "a hostname change re-points only the browser locks naming the old host"
 
+expected_hostname_err=$(OMARCHY_PATH="$ROOT" HOME="$HOSTNAME_TMPDIR" "$ROOT/bin/omarchy-i18n" setupForm.hostnameInvalid)
+if OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" HOME="$HOSTNAME_TMPDIR" \
+  "$ROOT/bin/omarchy-setup-hostname" -bad 2>"$HOSTNAME_TMPDIR/err"; then
+  fail "omarchy-setup-hostname rejects an invalid hostname"
+fi
+IFS= read -r actual_hostname_err <"$HOSTNAME_TMPDIR/err" && [[ $actual_hostname_err == "$expected_hostname_err" ]] ||
+  fail "omarchy-setup-hostname ends its invalid hostname error with a newline"
+pass "omarchy-setup-hostname ends its invalid hostname error with a newline"
+
 make_tmpdir FONT_TMPDIR
 mkdir -p "$FONT_TMPDIR/.config/foot" "$FONT_TMPDIR/.config/kitty" \
   "$FONT_TMPDIR/.config/alacritty" "$FONT_TMPDIR/.config/ghostty" \

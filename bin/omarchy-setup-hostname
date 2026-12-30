@@ -21,7 +21,7 @@ while true; do
 
   # The same rule the installer's setup form holds hostnames to.
   [[ $name =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$ ]] && break
-  omarchy-i18n setupForm.hostnameInvalid >&2
+  printf '%s\n' "$(omarchy-i18n setupForm.hostnameInvalid)" >&2
   (($#)) && exit 1
   name=""
 done
