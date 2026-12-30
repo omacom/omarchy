@@ -61,6 +61,9 @@ Item {
   // pam_fprintd starts the next try right after a mismatch and replaces the
   // supplementary message, so the reason is kept here for the whole flash.
   property string fingerprintErrorText: ""
+  // The private authentication store opens this only after lock discovery.
+  // Keep the agent registered so locked-session requests are rejected here.
+  property alias authenticationBlocked: authenticationGate.blocked
   // pam_fprintd appears in the polkit PAM stack (a sensor is enrolled).
   property bool fingerprintConfigured: false
   // Lid shut right now — the reader is physically unreachable, so we fall back
@@ -74,7 +77,7 @@ Item {
   // Drives waiting their turn, as { device, label }: one card at a time.
   property var driveQueue: []
 
-  readonly property bool dialogVisible: (polkitAgent.isActive && !dismissed) || driveDevice !== ""
+  readonly property bool dialogVisible: (polkitAgent.isActive && !authenticationBlocked && !dismissed) || driveDevice !== ""
 
   onSubmittedChanged: if (submitted) hideCancel()
 
@@ -160,7 +163,7 @@ Item {
 
   function syncFromFlow() {
     var flow = polkitAgent.flow
-    if (!flow) return
+    if (!flow || authenticationBlocked || driveDevice !== "") return
 
     currentMessage = String(flow.message || "")
     currentPrompt = String(flow.inputPrompt || "")
@@ -210,6 +213,7 @@ Item {
   }
 
   function beginFlow() {
+    if (rejectBlockedRequest()) return
     // Polkit's own request takes the card; a drive being asked for waits first in line.
     if (driveDevice !== "") {
       driveQueue = [{ device: driveDevice, label: driveLabel }].concat(driveQueue)
@@ -282,6 +286,7 @@ Item {
       keyCatcher.forceActiveFocus()
       return
     }
+    if (rejectBlockedRequest()) return
     var flow = polkitAgent.flow
     if (!flow || !flow.isResponseRequired) return
     submitted = true
@@ -299,6 +304,19 @@ Item {
     resetSnapshot()
     if (!hadDrive && flow) flow.cancelAuthenticationRequest()
     nextDrive()
+  }
+
+  function rejectBlockedRequest() {
+    return authenticationGate.rejectBlockedRequest()
+  }
+
+  AuthenticationGate {
+    id: authenticationGate
+    flow: polkitAgent.flow
+    onRejected: {
+      root.expected = null
+      root.dismissPolkit()
+    }
   }
 
   function triggerFailureFeedback() {
@@ -429,6 +447,7 @@ Item {
 
   Connections {
     target: polkitAgent.flow
+    enabled: !root.authenticationBlocked && root.driveDevice === ""
 
     function onIsResponseRequiredChanged() {
       root.syncFromFlow()
@@ -495,6 +514,7 @@ Item {
 
     BorderSurface {
       id: card
+      shadowSection: "polkit"
       width: root.cardWidth
       height: root.cardHeight
       radius: root.cornerRadius
@@ -502,6 +522,7 @@ Item {
       anchors.horizontalCenterOffset: root.shakeOffset
       color: root.background
       borderSpec: root.borderSpec
+      texture: Border.texture("polkit")
       padding: root.contentMargin
 
       MouseArea { anchors.fill: parent; onClicked: root.refocus() }
@@ -636,7 +657,7 @@ Item {
       }
     }
 
-    Rectangle {
+    CornerRectangle {
       // Waits for the agent with the mark when its line names it, unless a
       // label is already known.
       visible: !root.requesterPending || PolkitModel.singleLine(root.currentLabel) !== ""
@@ -699,7 +720,7 @@ Item {
       }
     }
 
-    Rectangle {
+    CornerRectangle {
       id: cancelPill
       property real shown: root.cancelRevealed ? 1 : 0
       Behavior on shown {
