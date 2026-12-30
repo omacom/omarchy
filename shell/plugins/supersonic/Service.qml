@@ -8,6 +8,25 @@ Item {
   id: root
   property int consumers: 0
   property bool active: consumers > 0
+  // Replacement bars need the labels and transport, not the player, raw
+  // metadata, IPC helper or write access to other widgets' subscriptions.
+  readonly property QtObject barApi: QtObject {
+    readonly property string state: root.state
+    readonly property bool track: root.track !== null
+    readonly property var playing: root.playing
+    readonly property string metadataLabel: root.metadataLabel
+    readonly property string timingLabel: root.timingLabel
+    function action(op) { return root.action(op) }
+    function subscribe() {
+      root.consumers++
+      let attached = true
+      return function() {
+        if (!attached) return
+        attached = false
+        root.consumers--
+      }
+    }
+  }
   readonly property string runtime: Quickshell.env("XDG_RUNTIME_DIR") || ""
   readonly property var player: active ? Mpris.players.values.find(p => p.dbusName === "org.mpris.MediaPlayer2.Supersonic") ?? null : null
   property bool refreshPending: false

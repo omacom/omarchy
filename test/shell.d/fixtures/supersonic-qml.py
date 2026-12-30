@@ -29,6 +29,15 @@ with tempfile.TemporaryDirectory(prefix='s-qml-') as td:
 ''', 1))
     for name in ('Ui', 'Commons'):
         (fixture/name).symlink_to((ROOT/'shell')/name, target_is_directory=True)
+    # Exercise the host's scoped lookup, not a second copy of the trusted bar.
+    for name in ('PluginShellApi.qml', 'PluginFirstPartyServiceApi.qml'):
+        shutil.copyfile(ROOT/'shell/services'/name, fixture/name)
+    host = (ROOT/'shell/shell.qml').read_text()
+    def host_function(name):
+        start = host.index('  function ' + name + '(')
+        return host[start:host.index('\n  }', start) + 4]
+    functions = ('createScopedPluginShell', 'pluginFirstPartyServiceFor', 'pluginShellCapabilityProfile',
+                 'manifestHasKind', 'pluginHasBarCapabilities', 'firstPartyServiceFor')
     (fixture/'bin').mkdir()
     (fixture/'bin/hyprctl').write_text('#!/bin/sh\nprintf \'int: 0\\n\'\n')
     (fixture/'bin/hyprctl').chmod(0o755)
@@ -133,12 +142,40 @@ ShellRoot {
     function showTooltip(owner, text) {}
     function hideTooltip(owner) {}
   }
+  QtObject {
+    id: shell
+    property var pluginRegistry: shell
+    property var installedPlugins: ({replacement: {id: "replacement", kinds: ["bar"]}})
+    property var _pluginShellApis: ({})
+    property var _pluginShellApiDescriptors: ({})
+    property var _pluginFirstPartyServiceApis: ({})
+    property bool sessionLocked: false
+    property Component shellComponent: Component { id: pluginShellApiComponent; PluginShellApi {} }
+    property Component serviceComponent: Component { id: pluginFirstPartyServiceApiComponent; PluginFirstPartyServiceApi {} }
+    function resolveEnabledId(id) { return id }
+    function serviceFor(id) { return fixtureBar.firstPartyServiceFor(id) }
+    function pluginBarStateFor() { return null }
+    function publicBarConfig() { return {} }
+    function publicConfigFor() { return {} }
+    HOST_FUNCTIONS
+  }
+  QtObject {
+    id: replacementBar
+    property var shell: null
+    property bool vertical: false
+    property int barSize: 32
+    property string position: "top"
+    property color barForeground: "white"
+    property string fontFamily: "sans-serif"
+    function showTooltip(owner, text) {}
+    function hideTooltip(owner) {}
+  }
   FloatingWindow {
     visible: true
     implicitWidth: 1600
     implicitHeight: 80
     Music.BarWidget { id: widget; bar: fixtureBar }
-    Music.BarWidget { id: peer; bar: fixtureBar }
+    Music.BarWidget { id: peer; bar: replacementBar }
   }
   Music.Service { id: service; active: false }
   Music.Service {
@@ -168,11 +205,22 @@ ShellRoot {
   Timer { interval: 3400; running: shared.state === "absent"; onTriggered: publish.running = true }
   Component.onCompleted: {
     const labels = EXPECTED_LABELS
-    if (widget.music !== service || peer.music !== service || service.consumers !== 2) {
+    replacementBar.shell = shell.createScopedPluginShell(shell.installedPlugins.replacement, "replacement", false, true)
+    if (!peer.music || peer.music === service || peer.music.helperPath !== undefined || peer.music.acceptStatus !== undefined) {
+      console.error("Replacement bar needs a narrow Supersonic proxy")
+      Qt.callLater(function() { Qt.quit() })
+      return
+    }
+    if (widget.music !== service || service.consumers !== 2) {
       console.error("Two bar instances did not attach to the same service")
       Qt.callLater(function() { Qt.quit() })
       return
     }
+    const plugins = shell.installedPlugins
+    shell.installedPlugins = ({})
+    if (peer.music || service.consumers !== 1) throw new Error("revoked bar kept its subscription")
+    shell.installedPlugins = plugins
+    if (!peer.music || service.consumers !== 2) throw new Error("replacement bar did not reattach")
     if (widget.visible || widget.implicitWidth !== 0 || widget.implicitHeight !== 0)
       throw new Error("closed/loading app still occupies the bar")
     widget.music.acceptStatus({state:"ready",track:{id:"presence",title:"Present",type:1}})
@@ -263,6 +311,7 @@ ShellRoot {
     if (service.track !== null || service.canControl) throw new Error("absent metadata retained")
     fixtureBar.backend = shared
     if (service.consumers !== 0 || shared.consumers !== 2) throw new Error("service replacement leaked consumers")
+    if (peer.music === shared || peer.music.action("search")) throw new Error("replacement bar has unrestricted access")
     console.log("SUPERSONIC_QML_DATA_PASS")
   }
   Timer {
@@ -312,7 +361,7 @@ ShellRoot {
     }
   }
 }
-'''.replace('EXPECTED_LABELS', json.dumps(labels)))
+'''.replace('EXPECTED_LABELS', json.dumps(labels)).replace('HOST_FUNCTIONS', '\n'.join(map(host_function, functions))))
     env = os.environ.copy()
     env['OMARCHY_LANGUAGE_FILE'] = str(fixture/'language.en')
     for k in ('DISPLAY', 'WAYLAND_DISPLAY', 'HYPRLAND_INSTANCE_SIGNATURE', 'DBUS_SESSION_BUS_ADDRESS', 'QS_CONFIG_PATH', 'QS_CONFIG_NAME', 'QS_MANIFEST'):
@@ -329,6 +378,7 @@ ShellRoot {
             output = (exc.stdout or b'').decode() + (exc.stderr or b'').decode()
             raise AssertionError(f'Supersonic QML fixture did not complete before deadline: {calls}\n' + output) from exc
         print(output)
+        assert 'Replacement bar needs a narrow Supersonic proxy' not in output, 'replacement bar service lookup failed'
         assert 'Two bar instances did not attach' not in output, 'bar instances did not share a service'
         assert 'SUPERSONIC_FORMAT_PASS' in output
         assert 'SUPERSONIC_LOCALIZED_NUMBERS_PASS' in output

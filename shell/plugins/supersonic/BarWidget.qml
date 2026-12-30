@@ -9,6 +9,7 @@ BarWidget {
   moduleName: "omarchy.supersonic"
   readonly property var music: bar?.shell?.firstPartyServiceFor(moduleName) ?? null
   property var service: null
+  property var unsubscribe: null
   readonly property bool tooltipHovered: visible && opacity > 0 && mouseArea.containsMouse
   readonly property string tooltipText: tooltipHovered ? musicLabel.text + "\n" + I18n.t("media.supersonicControls") : ""
   onTooltipTextChanged: {
@@ -19,11 +20,11 @@ BarWidget {
 
   // A service can register after the bar, or be replaced during a reload.
   onMusicChanged: {
-    if (service) service.consumers--
-    service = music
-    if (service) service.consumers++
+    if (service && unsubscribe) unsubscribe()
+    service = music?.barApi ?? music
+    unsubscribe = service ? service.subscribe() : null
   }
-  Component.onDestruction: if (service) service.consumers--
+  Component.onDestruction: if (service && unsubscribe) unsubscribe()
 
   readonly property color fg: bar ? bar.barForeground : Commons.Color.foreground
   readonly property string family: bar ? bar.fontFamily : Style.font.family

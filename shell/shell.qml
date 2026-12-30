@@ -698,7 +698,11 @@ ShellRoot {
       _firstPartyServiceLookup: function(requestedId) {
         if (allowOwnService && shell.pluginOwnsTarget(key, requestedId))
           return shell.pluginServiceFor(key, requestedId)
-        return hasCurrentBarCapabilities() ? (firstPartyServices[requestedId] || null) : null
+        if (!hasCurrentBarCapabilities()) return null
+        // The player owns its narrow view so a reload replaces the subscription too.
+        if (requestedId === "omarchy.supersonic")
+          return shell.firstPartyServiceFor(requestedId)?.barApi ?? null
+        return firstPartyServices[requestedId] || null
       },
       _barEntryShellLookup: function(ownerId, moduleName) {
         return hasCurrentBarCapabilities()
