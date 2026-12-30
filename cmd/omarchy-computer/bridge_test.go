@@ -243,12 +243,12 @@ func (b *bridge) do(a asked) (any, error) {
 		b.mu.Unlock()
 	}
 	switch a.Op {
-	case "hooks", "account", "parse", "pilot":
+	case "hooks", "parse", "pilot":
 	case "js", "asking":
 		// A queued writer blocks new readers, including callbacks the current command needs to finish.
 		b.pageMu.RLock()
 		defer b.pageMu.RUnlock()
-	case "wait", "page-script", "path", "instead", "computer":
+	case "wait", "page-script", "path", "account", "instead", "computer", "begin", "step", "listing":
 		b.stateMu.Lock()
 		defer b.stateMu.Unlock()
 		if a.Op == "page-script" || a.Op == "path" {
@@ -376,8 +376,10 @@ func TestBridgeConcurrentOps(t *testing.T) {
 	origWaitMail, origMailUsed, origAddress, origRequested := waitMail, mailUsed, webAddress, requested
 	origExpected, origWait, origScript := mailExpected, personWait, pageScriptOf
 	origForeground, origOwnDesktop, origShowActions := foreground, ownDesktop, showActions
-	origPath := os.Getenv("PATH")
-	t.Setenv("PATH", origPath)
+	dir := t.TempDir()
+	t.Setenv("XDG_RUNTIME_DIR", dir)
+	t.Setenv("XDG_STATE_HOME", dir)
+	t.Setenv("PATH", dir)
 	defer func() {
 		confirmed, savedCard, chosenWallet, theirMail = origConfirm, origCard, origWallet, origMail
 		waitMail, mailUsed, webAddress, requested = origWaitMail, origMailUsed, origAddress, origRequested
@@ -408,12 +410,14 @@ func TestBridgeConcurrentOps(t *testing.T) {
 				if _, err := b.do(asked{Op: "page-script", Text: "v"}); err != nil {
 					t.Errorf("page-script: %v", err)
 				}
-				if _, err := b.do(asked{Op: "path", Text: origPath}); err != nil {
+				if _, err := b.do(asked{Op: "path", Text: dir}); err != nil {
 					t.Errorf("path: %v", err)
 				}
 				if _, err := b.do(asked{Op: "instead", Pilot: pilotID, Text: "What is your name?"}); err != nil {
 					t.Errorf("instead: %v", err)
 				}
+				// No browser or desktop is running here, but the commands still update their state.
+				_, _ = b.do(asked{Op: "step", Pilot: pilotID, Text: "back"})
 				_, _ = b.do(asked{Op: "computer", Args: []string{"windows", "--foreground"}})
 				if _, err := b.do(asked{Op: "state", Pilot: pilotID}); err != nil {
 					t.Errorf("state: %v", err)
