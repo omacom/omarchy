@@ -277,6 +277,8 @@ blur = true
   execFileSync('magick', ['-size', '320x180', 'xc:black', wide]);
   const variantBar = await request('POST', '/api/theme/bar', { theme: 'full', mode: 'light', name: '2-both.jpg', picked: true });
   assert.equal(variantBar.json().text, '#fafafa', 'a light-mode variant overrides shared artwork when sampling the bar');
+  const preview = Buffer.from(variantBar.json().preview, 'base64');
+  assert.equal(execFileSync('magick', ['jpg:-', '-format', '%wx%h %[fx:mean]', 'info:'], { input: preview }).toString(), '1280x720 0', 'the preview shows the same black variant as the bar');
   fs.unlinkSync(wide);
   fs.writeFileSync(padding, '["2-both"] # shared\nfill = "fit"\n[1-day]\nfill = "tile"\n');
 

@@ -511,11 +511,12 @@ async function barText(slug, mode, name, picked) {
   const { palette } = readTheme(slug).modes[mode];
   const dir = wallpaperDir(slug, picked);
   let image = path.join(dir, name);
-  let stage;
+  const scratch = fs.mkdtempSync(path.join(CACHE_DIR, 'sample-'));
+  const preview = path.join(scratch, 'preview.jpg');
   try {
     // As in theme-unpack, the mode can supply just a variant or just the settings.
     if (picked && isContainedDir(dir, mode)) {
-      stage = fs.mkdtempSync(path.join(CACHE_DIR, 'sample-'));
+      const stage = path.join(scratch, 'backgrounds');
       const base = path.basename(name);
       const folders = [dir, path.join(dir, mode)];
       const variants = folders.flatMap(folder => listImages(folder, true)).map(i => i.name).filter(n => n.startsWith(stem(base) + '@'));
@@ -538,13 +539,14 @@ async function barText(slug, mode, name, picked) {
       }
       image = path.join(stage, base);
     }
-    return await new Promise(resolve => {
+    const text = await new Promise(resolve => {
       execFile(path.join(OMARCHY_BIN, 'omarchy-bar-text-color'), ['top', '26', palette.foreground, palette.background,
-        '--background', image, '--screen', '1280x720', '--spans', '0-0.12,0.42-0.58,0.88-1'],
+        '--background', image, '--screen', '1280x720', '--preview', preview, '--spans', '0-0.12,0.42-0.58,0.88-1'],
       { timeout: 10000, env: { ...process.env, OMARCHY_PREVIEW_PALETTE: JSON.stringify(palette) } }, (_err, stdout) => resolve(String(stdout).trim()));
     });
+    return { text, preview: fs.existsSync(preview) ? await fs.promises.readFile(preview, 'base64') : null };
   } finally {
-    if (stage) fs.rmSync(stage, { recursive: true, force: true });
+    fs.rmSync(scratch, { recursive: true, force: true });
   }
 }
 
@@ -617,7 +619,7 @@ async function themeRoute(req, res, url) {
   const mode = inMode(slug, body.mode);
   try {
     if (action === 'check') return sendJson(res, 200, { problems: await checkTheme(slug, mode) });
-    if (action === 'bar') return sendJson(res, 200, { text: await barText(slug, mode, body.name, Boolean(body.picked)) });
+    if (action === 'bar') return sendJson(res, 200, await barText(slug, mode, body.name, Boolean(body.picked)));
     if (activeTurns.has(slug)) throw new Error('The agent is still working on this theme');
     let name;
     if (action === 'apply') {

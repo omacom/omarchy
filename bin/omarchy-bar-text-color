@@ -13,10 +13,11 @@ background_path=""
 screen_size=""
 scale="1"
 widget_spans=""
+preview=()
 
 shift 4 2>/dev/null || true
 while (($# > 0)); do
-  if [[ $1 == "--background" || $1 == "--screen" || $1 == "--scale" || $1 == "--spans" ]] && (( $# < 2 )); then
+  if [[ $1 == "--background" || $1 == "--screen" || $1 == "--scale" || $1 == "--spans" || $1 == "--preview" ]] && (( $# < 2 )); then
     printf '%s\n' "$text_color"
     exit 0
   fi
@@ -35,6 +36,11 @@ while (($# > 0)); do
     ;;
   --spans)
     widget_spans=${2:-}
+    shift 2
+    ;;
+  --preview)
+    # Studio shows the same viewport we sample, before cropping it to the bar.
+    preview=(-write "jpeg:$2")
     shift 2
     ;;
   *)
@@ -264,7 +270,7 @@ samples=$(MAGICK_MEMORY_LIMIT=512MiB \
   MAGICK_DISK_LIMIT=0 \
   MAGICK_TIME_LIMIT=5 \
   MAGICK_THREAD_LIMIT=2 \
-  timeout --kill-after=1s 5s magick "${composition[@]}" -gravity NorthWest -crop "$crop" +repage \
+  timeout --kill-after=1s 5s magick "${composition[@]}" "${preview[@]}" -gravity NorthWest -crop "$crop" +repage \
   -background black -alpha remove -alpha off -colorspace sRGB -sample "$sample_geometry" -depth 8 -compress none ppm:- 2>/dev/null || true)
 [[ -n $samples ]] || fallback
 
