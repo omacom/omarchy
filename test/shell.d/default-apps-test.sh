@@ -620,8 +620,10 @@ pass "Snapdragon camera and video setup skip unreadable flags and configure the 
 rfeat_home="$test_tmp/rfeat-home"
 rfeat_config="$rfeat_home/xdg"
 mkdir -p "$rfeat_config"
+# A project virtualenv may supply a Python too old for the migration.
+ln -s /usr/bin/false "$rfeat_home/python3"
 remove_encoder() {
-  HOME="$rfeat_home" XDG_CONFIG_HOME="$rfeat_config" "$ROOT/bin/omarchy-chromium-remove-feature" AcceleratedVideoEncoder
+  PATH="$rfeat_home:$PATH" HOME="$rfeat_home" XDG_CONFIG_HOME="$rfeat_config" "$ROOT/bin/omarchy-chromium-remove-feature" AcceleratedVideoEncoder
 }
 rfeat_target="$rfeat_home/target.conf"
 cat >"$rfeat_target" <<'CONF'

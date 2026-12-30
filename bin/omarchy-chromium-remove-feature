@@ -12,7 +12,7 @@ if [[ ! $feature =~ ^[A-Za-z0-9]+$ ]]; then
   exit 1
 fi
 
-exec python3 -I - "$feature" "${XDG_CONFIG_HOME:-$HOME/.config}" <<'PY'
+exec /usr/bin/python3 -I - "$feature" "${XDG_CONFIG_HOME:-$HOME/.config}" <<'PY'
 import os
 from pathlib import Path
 import re
