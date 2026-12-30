@@ -936,19 +936,8 @@ func (w *Switcher) convertCmdline() error {
 	backupCmd := filepath.Join(w.Store, "backup/kernel-cmdline")
 	etcCmd := w.rootPath("etc/kernel/cmdline")
 	cmdPerm := os.FileMode(0o644)
-	etcBackupEligible := false
-	if etcInfo, err := os.Lstat(etcCmd); err == nil {
-		if etcInfo.Mode()&os.ModeSymlink != 0 {
-			etcBackupEligible = true
-			if st, statErr := os.Stat(etcCmd); statErr == nil && st.Mode().IsRegular() {
-				cmdPerm = (st.Mode().Perm() & 0o644) | 0o600
-			} else if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
-				return fmt.Errorf("could not inspect %s: %w", etcCmd, statErr)
-			}
-		} else if etcInfo.Mode().IsRegular() {
-			etcBackupEligible = true
-			cmdPerm = (etcInfo.Mode().Perm() & 0o644) | 0o600
-		}
+	if st, err := os.Stat(etcCmd); err == nil {
+		cmdPerm = (st.Mode().Perm() & 0o644) | 0o600
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("could not inspect %s: %w", etcCmd, err)
 	}
@@ -956,7 +945,7 @@ func (w *Switcher) convertCmdline() error {
 		if !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("could not inspect %s: %w", backupCmd, err)
 		}
-		if etcBackupEligible {
+		if IsRegularFile(etcCmd) || IsSymlink(etcCmd) {
 			if err := copyPreservingSymlink(etcCmd, backupCmd); err != nil {
 				return err
 			}
