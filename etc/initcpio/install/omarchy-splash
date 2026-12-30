@@ -24,6 +24,7 @@ build() {
   fi
 
   add_binary "$splashd"
+  add_binary /usr/bin/stty
 
   # The keyboard the unlock prompt types with (layouts), built from
   # vconsole.conf rather than carrying it: a layout that types no Latin
