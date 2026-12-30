@@ -774,7 +774,7 @@ function looseSpeller(fuzzyMatch, words) {
         meant = word; extra = 1
       }
     }
-    return meant ? { name: meant, gap: letter * (1 + extra) + text.depth + Math.abs(meant.length - term.length), slip: true } : null
+    return meant ? { name: meant, gap: letter * (1 + extra) + text.depth + (term.length > 1 && term[term.length - 1] === term[term.length - 2] ? 0 : Math.abs(meant.length - term.length)), slip: true } : null
   }
 }
 
