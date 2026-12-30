@@ -133,7 +133,9 @@ If sound or Bluetooth stops working altogether, see [troubleshooting](50-trouble
 
 ## Indicators
 
-The little cluster in the center is the indicators widget. These are status glyphs for modes you've turned on: do not disturb, night light, a queued [reminder](13-reminders.md), an active screen recording, and stay awake, plus red warnings while passwordless sudo or [passwordless login](49-security.md#passwordless-login) is on. They light up when the mode is active and otherwise stay out of the way. Hover just beside them, where the inactive ones would sit, and those fade in dimmed, so you can click one to turn it on without knowing its hotkey. Clicking an active one turns it back off. One more is status only: a remote session lights up red while someone is connected to this machine through gliff. The modes themselves are covered in [toggles](16-toggles-idle-screensaver.md).
+The little cluster in the center is the indicators widget. These are status glyphs for modes you've turned on: do not disturb, night light, a queued [reminder](13-reminders.md), an active screen recording, and stay awake, plus warnings, red in most themes, while passwordless sudo or [passwordless login](49-security.md#passwordless-login) is on. They light up when the mode is active and otherwise stay out of the way. Hover just beside them, where the inactive ones would sit, and those fade in dimmed, so you can click one to turn it on without knowing its hotkey. Clicking an active one turns it back off. One more is status only: a remote session lights up red while someone is connected to this machine through gliff. The modes themselves are covered in [toggles](16-toggles-idle-screensaver.md).
+
+While [Omarchy Dictation](15-text-extraction-dictation.md) is listening, a microphone appears in the bar. Click it to stop recording and paste the text.
 
 If you'd rather they were always visible, set `alwaysShow` to `true` on the `omarchy.indicators` entry in [the config file](#the-config-file). And if you only care about some of them, list the ones you want in `items`: `["Dnd", "Reminder", "NightLight"]`. You can have more than one indicators widget, so different sections can show different subsets.
 
@@ -167,6 +169,30 @@ To add or remove a widget entirely, use the plugin commands. `omarchy plugin lis
 ```bash
 omarchy plugin enable omarchy.media --section centerEnd
 omarchy plugin disable omarchy.weather
+```
+
+### A taskbar or a menu bar
+
+Three more widgets are built in and off by default, for a bar that works like the one on the computer you came from. They show on a bar along the top or bottom.
+
+| Widget | What it is | Turn it on |
+| --- | --- | --- |
+| Window list | The workspace's windows by icon and title. Click one to focus it, or to minimize the one you're in; middle-click closes it | `omarchy plugin enable omarchy.window-list` |
+| Menu bar | Menus for the app you're in and its windows, and one for the system when the Omarchy menu isn't on the bar | `omarchy plugin enable omarchy.menu-bar` |
+| Screen title | The Omarchy version and the memory that's free | `omarchy plugin enable omarchy.screen-title` |
+
+The window list and the menu bar also bring minimized windows back. Without either, a dock that's off comes out while a window is minimized.
+
+The Omarchy menu can carry a word beside its logo, such as Start:
+
+```bash
+omarchy bar set omarchy.menu label Start
+```
+
+The menu opens in the middle of the screen. To have it open against its button instead, as a start menu does:
+
+```bash
+omarchy bar set omarchy.menu attached true --json
 ```
 
 ## Hiding the bar

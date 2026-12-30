@@ -1,36 +1,38 @@
 # Temaer
 
-Et tema fastlægger farverne og baggrunden for hele systemet på én gang. Omarchy leveres med treogtyve smukke temaer. Du kan vælge mellem dem via _Udseende > Tema > Vælg_ i Omarchy-menuen (`Super + Space`) eller hoppe direkte til temavælgeren ved hjælp af `Super + Ctrl + T`.
+Et tema sætter farverne og baggrunden for hele systemet på én gang. Omarchy leveres med tredive smukke temaer. Du kan vælge mellem dem via _Udseende > Tema > Vælg_ i Omarchy-menuen (`Super + Space`) eller hoppe direkte til temavælgeren med `Super + Ctrl + T`.
 
-Hvert tema styler skrivebordet, terminalen, Neovim, Aktivitetsmonitor (btop), din browser (Chrome, Chromium, Edge eller Brave) og hele Omarchy-skallen: øverste bjælke, menu, notifikationer, pop op-vinduer for lydstyrke og lysstyrke samt låseskærmen. Til Obsidian skal du manuelt vælge Omarchy-temaet via _Udseende > Temaer_ inde i appen.
+Hvert tema styler skrivebordet, terminalen, Neovim, Activity Monitor (btop), din browser (Chrome, Chromium, Edge eller Brave) og hele Omarchy-skallen: øverste bjælke, menu, notifikationer, popupvinduer for lydstyrke og lysstyrke samt låseskærmen. Til Obsidian skal du manuelt vælge Omarchy-temaet via _Udseende > Temaer_ inde i appen.
 
-Temaer har et sæt baggrundsbilleder, som du kan vælge imellem ved hjælp af `Super + Ctrl + W`. Se [baggrunde](40-backgrounds.md) for at tilføje dine egne.
+Temaer har et sæt baggrundsbilleder, som du kan vælge mellem med `Super + Ctrl + W`. Se [baggrunde](40-backgrounds.md) for at tilføje dine egne.
 
-Du kan finde endnu flere temaer på [siden med ekstra temaer](https://omarchy.org/themes/) eller endda [lave dit eget tema](43-making-your-own-theme.md).
+_Vintage Machines_ er et kort for sig selv hen mod slutningen. Tryk på `Enter` for at åbne det, og vælg mellem _Omarchy 95_, _Omadore 64_, _Omiga Workbench_, _Omac OS 9_ og _Omac OS X_, som forvandler hele skrivebordet til en anden computer med deres egne ikoner, markører, titellinjer, bjælke, pauseskærm og låseskærm. `Escape` går tilbage.
+
+Det sidste kort, _More themes_, åbner de temaer, som fællesskabet har lavet, på [themes.omarchy.org](https://themes.omarchy.org). Skriv for at søge, og tryk på `Enter` for at installere det, du har valgt, og skifte til det. _Udseende > Tema > Opdater_ henter deres nyeste versioner. Du kan også [lave dit eget tema](43-making-your-own-theme.md).
 
 ### Musemarkører
 
-Åbn _Udseende > Markører > Vælg_ for at få vist sættene i dine aktuelle farver. **Kite**, som er standarden, har en foldet markør og en roterende ring. **Arcade** kombinerer trinvise kanter og et pixel-timeglas med Arcade-ikonerne. Begge følger dine farver, når du skifter tema. Vælg **Adwaita** for at vende tilbage til standardmarkøren.
+Åbn _Udseende > Markører > Vælg_ for at forhåndsvise sættene i dine nuværende farver. **Kite**, standarden, har en foldet markør og en snurrende ring. **Arcade** sætter trinvise kanter og et pixeltimeglas sammen med Arcade-ikonerne. **Monolith** er den afdæmpede: en kile uden hale, lige kanter og skarpe hjørner overalt og en ring af blokke, mens du venter. Alle tre følger dine farver, når du skifter tema. Vælg **Adwaita** for at gå tilbage til standardmarkøren.
 
-Markørtemaer, som du selv installerer, fra en pakke eller i `~/.local/share/icons`, vises i den samme vælger med deres egen forhåndsvisning. De beholder deres egne farver.
+Markørtemaer, du selv installerer, fra en pakke eller i `~/.local/share/icons`, vises i samme vælger med deres egen forhåndsvisning. De beholder deres egne farver.
 
-Du kan også køre `omarchy cursors list`, `omarchy cursors current` og `omarchy cursors set Kite`. Installér et sæt fra et Git-repositorium under _Udseende > Markører > Installér_ eller med `omarchy cursors install <git-url>`. For at fjerne et sæt skal du bruge _Udseende > Markører > Fjern_ eller `omarchy cursors remove <name>`. Hvis du fjerner det aktive sæt, vender Kite tilbage.
+Du kan også køre `omarchy cursors list`, `omarchy cursors current` og `omarchy cursors set Kite`. Installér et sæt fra et Git-repositorium under _Udseende > Markører > Installér_ eller med `omarchy cursors install <git-url>`. For at fjerne et skal du bruge _Udseende > Markører > Fjern_ eller `omarchy cursors remove <name>`. Hvis du fjerner det aktive sæt, kommer Kite tilbage.
 
-Skrivebordsmarkøren ændres med det samme. Hvis et vindue stadig viser den forrige markør, skal du lukke og genåbne appen fra startprogrammet. Qt-, Electron-, XWayland- og Flatpak-apps kan beholde den markør, de indlæste ved opstart. En terminal, du allerede havde åben, kan videregive det forrige valg til sine underprocesser.
+Skrivebordsmarkøren ændrer sig med det samme. Hvis et vindue stadig viser den forrige markør, skal du lukke og genåbne appen fra launcheren. Qt-, Electron-, XWayland- og Flatpak-apps kan beholde den markør, de indlæste ved opstart. En terminal, du allerede havde åben, kan give det forrige valg videre til sine børneprocesser.
 
 ### Appikoner
 
-Ikonerne i appstarteren og docken er tegnet i dit temas farver, så de ændrer sig sammen med det. De kommer fra et ikonsæt, som du vælger adskilt fra temaet under _Udseende > Ikoner > Vælg_, ud fra forhåndsvisninger af hvert sæt, på samme måde som du vælger et tema:
+Ikonerne i app-launcheren og docken tegnes i dit temas farver, så de ændrer sig sammen med det. De kommer fra et ikonsæt, som du vælger adskilt fra temaet under _Udseende > Ikoner > Vælg_, ud fra forhåndsvisninger af hvert sæt på samme måde, som du vælger et tema:
 
-- _Papercraft_ er standarden: alt, hvad der er installeret, tegnet i én stil. Apps, der kendes på deres logo, som Chrome, HEY eller YouTube, beholder deres form og antager temaets farver.
+- _Papercraft_ er standarden: alt, hvad der følger med installeret, tegnet i én stil. Apps, der kendes på deres logo, som Chrome, HEY eller YouTube, beholder formen og får temaets farver.
 - _Arcade_ tegner de samme apps som 8-bit pixelkunst, som en gammel spillekonsol ville gøre det.
-- _Original_ viser hver app med det ikon, som dens skaber gav den.
+- _Original_ viser hver app med det ikon, dens skaber gav den.
 
-#### Installation og fremstilling af ikonsæt
+#### Installation og oprettelse af ikonsæt
 
-Du kan installere et ikonsæt, som en anden har lavet, med _Udseende > Ikoner > Installér_ (eller `omarchy icons install <git url>`), og fjerne det igen under _Udseende > Ikoner > Fjern_. _Udseende > Ikoner > Opdatér_ henter den nyeste version af de sæt, du har installeret.
+Du kan installere et ikonsæt, som en anden har lavet, med _Udseende > Ikoner > Installér_ (eller `omarchy icons install <git url>`), og fjerne det igen under _Udseende > Ikoner > Fjern_. _Udseende > Ikoner > Opdater_ henter den nyeste version af de sæt, du har installeret.
 
-For at lave dit eget skal du lægge dine ikoner i `~/.config/omarchy/icons/<name>/`, én fil pr. app, opkaldt efter `Icon=`-linjen i appens `.desktop`-fil (dens startpost):
+For at lave dit eget skal du lægge dine ikoner i `~/.config/omarchy/icons/<name>/`, én fil pr. app, opkaldt efter `Icon=`-linjen i appens `.desktop`-fil (dens launcher-post):
 
 - En fil, der ender på `.svg`, vises, som den er.
 - En fil, der ender på `.svg.tpl`, tegnes i temaets farver: skriv `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` eller `{{ icon_orange }}`, hvor der skal være en farve.
@@ -40,9 +42,9 @@ Standardsættet i `/usr/share/omarchy/icons/papercraft/` er et godt sted at star
 
 ### Opstart og login
 
-Skærmen, der beder om adgangskoden til dit drev, når computeren starter, og loginskærmen følger også temaet. Hver gang du skifter tema, overtager de dets baggrunds-, tekst-, accent- og røde farver, så der ikke er noget separat oplåsningsdesign at vælge. På Apple Silicon Macs beholder skærmen til drevets adgangskode Omarchys standardudseende, uanset temaet.
+Skærmen, der beder om adgangskoden til dit drev, når computeren starter, og loginskærmen følger også temaet. Hver gang du skifter tema, får de temaets baggrund, tekst, accent og røde farver samt dets eget billede i stedet for Omarchy-logoet, hvis temaet har et, så der ikke findes et separat oplåsningsdesign, du skal vælge. Et tema kan også have et billede til nedlukningsskærmen. På Macs med Apple Silicon beholder skærmen til drevadgangskode Omarchys standardudseende, uanset temaet.
 
-![Skærmen til drevets adgangskode i tre temaer, hver med Omarchy-logoet og adgangskodefeltet i det pågældende temas farver](images/themes-login.webp)
+![Skærmen til drevadgangskode i tre temaer, hver med Omarchy-logoet og adgangskodefeltet i det pågældende temas farver](images/themes-login.webp)
 
 ### Temaerne
 
@@ -114,3 +116,9 @@ _Solitude_
 
  ![starship](../themes/starship/preview.png)
 _Starship_
+
+ ![bound](../themes/bound/preview.png)
+_Bound_
+
+ ![giants](../themes/giants/preview.png)
+_Giants_

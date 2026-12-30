@@ -13,4 +13,6 @@ QtObject {
     property color background: "#222222"
     property color border: "#88bbff"
   }
+
+  function controlFill(state) { return null }
 }
