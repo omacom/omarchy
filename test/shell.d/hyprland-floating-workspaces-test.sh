@@ -1231,6 +1231,16 @@ dispatched = {}
 emit("hyprbars.drag_end", carried, 3520, 32, false)
 assert(carried.fullscreen == 1, "the window dropped on the top edge of the other monitor did not maximize")
 assert(carried.monitor == side and carried.at.x == 3200 and carried.at.y == 200, "the window went back towards the monitor its drag began on before maximizing")
+
+-- The same after a config reload in the middle of the drag: the plugin says
+-- where it began, on the first monitor, and it still maximizes where it is.
+local reloaded = snap_window("0x4", 1)
+reloaded.monitor, reloaded.at = side, { x = 3200, y = 200 }
+emit("hyprbars.drag_move", reloaded, 3520, 32, false, 400, 300)
+dispatched = {}
+emit("hyprbars.drag_end", reloaded, 3520, 32, false)
+assert(reloaded.fullscreen == 1, "after a reload, the window dropped on the top edge of the other monitor did not maximize")
+assert(reloaded.monitor == side and reloaded.at.x == 3200 and reloaded.at.y == 200, "after a reload, the window was put back on the monitor its drag began on before maximizing: " .. reloaded.at.x .. "," .. reloaded.at.y)
 '; then
   fail "a drop on another monitor joins the workspace shown there"
 fi
@@ -1306,6 +1316,26 @@ assert(dragged.at.x == 12 and dragged.size.x == 1261, "a drag under way at a rel
   fail "a drag goes on through a config reload"
 fi
 pass "a drag goes on through a config reload"
+
+# A drag picked up after a reload maximizes where it began, as the plugin
+# tells every motion; without that, where the window was at the reload.
+if ! run_lua "$snap_on"'
+local dragged = snap_window("0x1", 1)
+dragged.at = { x = 900, y = 40 }
+emit("hyprbars.drag_move", dragged, 1400, 32, false, -300, 300)
+emit("hyprbars.drag_end", dragged, 1400, 32, false)
+assert(find("fullscreen"), "the top edge did not maximize after a reload")
+assert(dragged.at.x == -300 and dragged.at.y == 300, "a drag picked up after a reload lost where it began: " .. dragged.at.x .. "," .. dragged.at.y)
+dispatched = {}
+local older = snap_window("0x2", 1)
+older.at = { x = 900, y = 40 }
+emit("hyprbars.drag_move", older, 1400, 32, false)
+emit("hyprbars.drag_end", older, 1400, 32, false)
+assert(find("fullscreen") and older.at.x == 900 and older.at.y == 40, "without a start the window was not kept where it was at the reload")
+'; then
+  fail "a drag picked up after a reload keeps where it began"
+fi
+pass "a drag picked up after a reload keeps where it began"
 
 # The outline reads only an exact, bounded snap-preview message: any client on
 # Hyprland's socket can send a custom event.
