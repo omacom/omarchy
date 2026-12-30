@@ -170,9 +170,10 @@ stop_qml_fixture() {
     # period to finish teardown cleanly before terminating the process tree.
     for attempt in 1 2 3 4 5; do
       kill -0 "$QML_FIXTURE_PID" 2>/dev/null || break
-      if [[ -r /proc/$QML_FIXTURE_PID/stat ]]; then
-        stat=$(<"/proc/$QML_FIXTURE_PID/stat")
+      if stat=$(cat "/proc/$QML_FIXTURE_PID/stat" 2>/dev/null); then
         [[ $stat == *") Z "* ]] && break
+      elif [[ -d /proc ]]; then
+        break
       fi
       sleep 0.05
     done
