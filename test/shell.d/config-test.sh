@@ -67,6 +67,41 @@ require_command python3
     printf 'ok - restricted directory permission test requires a non-root user # SKIP\n'
   fi
 
+  # 1780057136 still edits terminal configs with sed --follow-symlinks -i, which
+  # stages a temp file beside the resolved target. A 0500 directory must not
+  # leave that migration pending, and a writable directory must still get the edit.
+  mkdir -p "$case_root/home/.config/alacritty" "$case_root/home/.config/ghostty"
+  printf '%s\n' '{ key = "Insert", mods = "Control", action = "Copy" },' >"$case_root/dotfiles/alacritty.toml"
+  printf '%s\n' 'keybind = control+insert=copy_to_clipboard' >"$case_root/dotfiles/ghostty"
+  ln -s "$case_root/dotfiles/alacritty.toml" "$case_root/home/.config/alacritty/alacritty.toml"
+  ln -s "$case_root/dotfiles/ghostty" "$case_root/home/.config/ghostty/config"
+  cp "$case_root/dotfiles/alacritty.toml" "$case_root/alacritty.before"
+  cp "$case_root/dotfiles/ghostty" "$case_root/ghostty.before"
+
+  if (( EUID != 0 )); then
+    chmod 500 "$case_root/dotfiles"
+    status=0
+    HOME="$case_root/home" OMARCHY_PATH="$ROOT" bash -euo pipefail "$ROOT/migrations/1780057136.sh" >"$case_root/output" 2>&1 || status=$?
+    chmod 700 "$case_root/dotfiles"
+    (( status == 0 )) || fail "read-only terminal config directory must not stop the Shift+Enter migration" "$(<"$case_root/output")"
+    cmp -s "$case_root/dotfiles/alacritty.toml" "$case_root/alacritty.before" || fail "read-only alacritty config keeps its content"
+    cmp -s "$case_root/dotfiles/ghostty" "$case_root/ghostty.before" || fail "read-only ghostty config keeps its content"
+    [[ -L $case_root/home/.config/alacritty/alacritty.toml && -L $case_root/home/.config/ghostty/config ]] ||
+      fail "read-only terminal configs keep their symlinks"
+    pass "Shift+Enter migration leaves terminal configs in a read-only directory alone"
+  else
+    printf 'ok - read-only terminal config directory test requires a non-root user # SKIP\n'
+  fi
+
+  HOME="$case_root/home" OMARCHY_PATH="$ROOT" bash -euo pipefail "$ROOT/migrations/1780057136.sh" >"$case_root/output" 2>&1
+  grep -Fq 'chars = "\u001B[13;2u"' "$case_root/dotfiles/alacritty.toml" ||
+    fail "writable alacritty config still gets the Shift+Return binding" "$(<"$case_root/dotfiles/alacritty.toml")"
+  grep -Fq 'keybind = shift+enter=csi:13;2u' "$case_root/dotfiles/ghostty" ||
+    fail "writable ghostty config still gets the Shift+Enter binding" "$(<"$case_root/dotfiles/ghostty")"
+  [[ -L $case_root/home/.config/alacritty/alacritty.toml && -L $case_root/home/.config/ghostty/config ]] ||
+    fail "writable terminal configs keep their symlinks"
+  pass "Shift+Enter migration still edits terminal configs in a writable directory"
+
   for failure in copy metadata rename; do
     printf 'original content\n' >"$TEST_TARGET"
     cp "$TEST_TARGET" "$case_root/before"
