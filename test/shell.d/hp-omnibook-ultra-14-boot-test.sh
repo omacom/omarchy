@@ -35,6 +35,7 @@ printf '%s\n' "$*" >>"$TEST_CMDLINE_LOG"
 SH
 cat >"$mock_bin/omarchy-boot-rebuild" <<'SH'
 #!/bin/bash
+[[ ${TEST_REBUILD_FAIL:-0} == 0 ]] || exit 1
 echo rebuild >>"$TEST_REBUILD_LOG"
 SH
 cat >"$mock_bin/omarchy-boot-sync" <<'SH'
@@ -70,6 +71,7 @@ run_boot_leaf() {
   OMARCHY_PSR_PROC_CMDLINE="${TEST_PROC_CMDLINE:-$test_tmp/proc-cmdline}" \
   OMARCHY_PSR_LIMINE_FUNCTIONS="${TEST_LIMINE_FUNCTIONS:-$test_tmp/no-limine-functions}" \
   OMARCHY_PSR_MODULES_DIR="${TEST_MODULES_DIR:-$test_tmp/empty-modules}" \
+  OMARCHY_HP_OMNIBOOK_ULTRA_14_PSR_PENDING_MARKER="${TEST_PENDING_MARKER:-$test_tmp/leaf-pending}" \
     PATH="$mock_bin:$ROOT/bin:$PATH" bash -c 'source "$1"' _ "$ROOT/install/hardware/hp/fix-hp-omnibook-ultra-14-boot.sh"
 }
 
@@ -100,10 +102,13 @@ pass "boot leaf skips duplicate rebuild during first install"
 
 : >"$cmdline_log"
 : >"$rebuild_log"
-OMARCHY_IMAGE_DEFERRED_HARDWARE=1 TEST_CMDLINE_LOG="$cmdline_log" TEST_REBUILD_LOG="$rebuild_log" run_boot_leaf
-[[ $(<"$cmdline_log") == "set hp-omnibook-ultra-14-psr msm.psr_enabled=1" && ! -s $rebuild_log ]] ||
-  fail "boot leaf skips duplicate rebuild during deferred hardware provisioning" "$(<"$cmdline_log") / $(<"$rebuild_log")"
-pass "boot leaf skips duplicate rebuild during deferred hardware provisioning"
+deferred_rebuild_flag="$test_tmp/deferred-rebuild"
+rm -f "$deferred_rebuild_flag"
+OMARCHY_IMAGE_DEFERRED_HARDWARE=1 OMARCHY_IMAGE_BOOT_REBUILD="$deferred_rebuild_flag" \
+  TEST_CMDLINE_LOG="$cmdline_log" TEST_REBUILD_LOG="$rebuild_log" run_boot_leaf
+[[ $(<"$cmdline_log") == "set hp-omnibook-ultra-14-psr msm.psr_enabled=1" && ! -s $rebuild_log && -e $deferred_rebuild_flag ]] ||
+  fail "boot leaf marks deferred rebuild without duplicate rebuild during deferred hardware provisioning" "$(<"$cmdline_log") / $(<"$rebuild_log")"
+pass "boot leaf marks deferred rebuild without duplicate rebuild during deferred hardware provisioning"
 
 : >"$cmdline_log"
 TEST_DT="lenovo,thinkpad-t14s-gen7" TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
@@ -202,3 +207,28 @@ action=$(TEST_BACKENDS="systemd-boot" TEST_EFFECTIVE_CMDLINE='quiet msm.psr_enab
 [[ $action == "rebuild" && ! -s $cmdline_log ]] ||
   fail "psr sync requests rebuild when PSR is configured but not yet active on running kernel" "$action"
 pass "psr sync requests rebuild when PSR is configured but not yet active on running kernel"
+
+: >"$cmdline_log"
+action=$(TEST_BACKENDS="none" TEST_PROC_CMDLINE="$test_tmp/proc-cmdline-optout" TEST_CMDLINE_LOG="$cmdline_log" \
+  run_psr_sync --allow-early-install hp-omnibook-ultra-14-psr)
+[[ $action == "unchanged" && ! -s $cmdline_log ]] ||
+  fail "psr sync preserves running-kernel opt-out during early install" "$action"
+pass "psr sync preserves running-kernel opt-out during early install"
+
+retry_dir="$test_tmp/retry-cmdline"
+mkdir -p "$retry_dir"
+printf 'msm.psr_enabled=1\n' >"$retry_dir/hp-omnibook-ultra-14-psr.conf"
+retry_pending="$test_tmp/retry-pending"
+: >"$cmdline_log"
+: >"$rebuild_log"
+if TEST_BACKENDS="systemd-boot" TEST_CMDLINE_DIR="$retry_dir" TEST_EFFECTIVE_CMDLINE='quiet msm.psr_enabled=0' \
+  TEST_PENDING_MARKER="$retry_pending" TEST_REBUILD_FAIL=1 TEST_CMDLINE_LOG="$cmdline_log" TEST_REBUILD_LOG="$rebuild_log" run_boot_leaf 2>/dev/null; then
+  fail "standalone boot leaf fails when rollback rebuild fails"
+fi
+[[ ! -e $retry_dir/hp-omnibook-ultra-14-psr.conf && -e $retry_pending ]] ||
+  fail "standalone boot leaf keeps pending marker after failed rollback rebuild"
+TEST_BACKENDS="systemd-boot" TEST_CMDLINE_DIR="$retry_dir" TEST_EFFECTIVE_CMDLINE='quiet msm.psr_enabled=0' \
+  TEST_PENDING_MARKER="$retry_pending" TEST_CMDLINE_LOG="$cmdline_log" TEST_REBUILD_LOG="$rebuild_log" run_boot_leaf
+[[ $(<"$rebuild_log") == "rebuild" && ! -e $retry_pending ]] ||
+  fail "standalone boot leaf retries rollback rebuild and clears pending marker"
+pass "standalone boot leaf retries failed rollback rebuild cleanly"

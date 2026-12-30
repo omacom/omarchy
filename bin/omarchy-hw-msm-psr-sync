@@ -120,7 +120,20 @@ if ((${#backends[@]} == 0)) || [[ -z ${backends[0]} ]]; then
 fi
 
 customized=0
+optout=0
+running_enabled=0
 managed_enablements=()
+
+cmdline_vals=$(extract_psr_values <"$proc_cmdline")
+if [[ -n $cmdline_vals ]]; then
+  while IFS= read -r v; do
+    if [[ -n $v && $v != "1" ]]; then
+      optout=1
+    elif [[ $v == "1" ]]; then
+      running_enabled=1
+    fi
+  done <<<"$cmdline_vals"
+fi
 
 if [[ ${backends[*]} == "none" ]]; then
   if ((!allow_early_install)); then
@@ -129,6 +142,13 @@ if [[ ${backends[*]} == "none" ]]; then
   fi
 
   inspect_dropin "$limine_config_dir/$group.conf"
+  if ((optout)); then
+    for f in "${managed_enablements[@]}"; do
+      rm -f "$f"
+    done
+    echo unchanged
+    exit 0
+  fi
   if ((customized)); then
     echo unchanged
     exit 0
@@ -141,19 +161,6 @@ if [[ ${backends[*]} == "none" ]]; then
 fi
 
 missing=0
-optout=0
-running_enabled=0
-
-cmdline_vals=$(extract_psr_values <"$proc_cmdline")
-if [[ -n $cmdline_vals ]]; then
-  while IFS= read -r v; do
-    if [[ -n $v && $v != "1" ]]; then
-      optout=1
-    elif [[ $v == "1" ]]; then
-      running_enabled=1
-    fi
-  done <<<"$cmdline_vals"
-fi
 
 for backend in "${backends[@]}"; do
   case $backend in

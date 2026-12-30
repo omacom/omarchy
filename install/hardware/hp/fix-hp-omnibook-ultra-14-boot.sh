@@ -6,9 +6,21 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree hp,omnibook-ultra
   # 120 Hz OLED panel (SDC 0x4215, DPCD 0x70 = 0x04, PSR2 + Early Transport)
   # so ae01000.display-controller runtime-suspends on static screens
   # (~1.1-1.7 W idle power savings).
-  action=$(omarchy-hw-msm-psr-sync --allow-early-install hp-omnibook-ultra-14-psr) && {
-    if [[ $action == "rebuild" && ${OMARCHY_FIRST_INSTALL:-0} != "1" && ${OMARCHY_IMAGE_DEFERRED_HARDWARE:-0} != "1" ]]; then
-      omarchy-boot-rebuild
+  if [[ ${OMARCHY_FIRST_INSTALL:-0} == "1" || ${OMARCHY_IMAGE_DEFERRED_HARDWARE:-0} == "1" ]]; then
+    action=$(omarchy-hw-msm-psr-sync --allow-early-install hp-omnibook-ultra-14-psr) && {
+      if [[ $action == "rebuild" && -n ${OMARCHY_IMAGE_BOOT_REBUILD:-} ]]; then
+        : >"$OMARCHY_IMAGE_BOOT_REBUILD"
+      fi
+    }
+  else
+    pending_marker=/var/lib/omarchy/hp-omnibook-ultra-14-psr-pending
+    if ((EUID != 0)); then
+      pending_marker=${OMARCHY_HP_OMNIBOOK_ULTRA_14_PSR_PENDING_MARKER:-$pending_marker}
     fi
-  }
+    action=$(omarchy-hw-msm-psr-sync --allow-early-install --pending-marker "$pending_marker" hp-omnibook-ultra-14-psr) && {
+      if [[ $action == "rebuild" ]]; then
+        omarchy-boot-rebuild && rm -f "$pending_marker"
+      fi
+    }
+  fi
 fi
