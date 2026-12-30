@@ -17,6 +17,8 @@ awk '
   copying { print }
   /^}/ { copying = 0 }
 ' "$ROOT/bin/omarchy-system-factory-reset" >"$test_tmp/functions"
+sed -i "s|/usr/bin/omarchy-hibernation-functions|$test_tmp/omarchy-hibernation-functions|g" "$test_tmp/functions"
+sed "s|/proc/meminfo|$test_tmp/meminfo|g" "$ROOT/bin/omarchy-hibernation-functions" >"$test_tmp/omarchy-hibernation-functions"
 
 PARTUUID=bd3f1a3e-749d-43f1-b47b-eb683c17b230
 mkdir -p "$test_tmp/bin"
@@ -269,10 +271,22 @@ split_reset() {
     esp_old_id=11111111111111111111111111111111
     mount() { echo "mount $*" >>"$T/mounts.log"; }
     umount() { :; }; mountpoint() { return 1; }; swapoff() { :; }
+    df() {
+      case ${!#} in
+        "$T/next") printf "Avail\n%s\n" "$FACTORY_BYTES" ;;
+        "$T/next/swap/swapfile") printf "Avail\n%s\n" "$FACTORY_REMAINING" ;;
+        *) return 1 ;;
+      esac
+    }
     btrfs() { [[ $2 == create ]] && mkdir -p "$3"; return 0; }
     cat() { [[ $1 == /etc/machine-id ]] && echo "$esp_old_id" || command cat "$@"; }
     chroot() {
       echo "chroot $*" >>"$T/mounts.log"
+      if [[ $4 == /usr/bin/omarchy-hibernation-setup ]]; then
+        mkdir -p "$1/swap"
+        touch "$1/swap/swapfile"
+        return
+      fi
       # What omarchy-boot-switch install writes through the binds.
       printf "new\n" >"$ESP_MNT/EFI/systemd/systemd-bootx64.efi"
       printf "new\n" >"$xbootldr_mnt/EFI/Linux/omarchy-22222222-linux-omarchy-def.efi"
@@ -281,6 +295,26 @@ split_reset() {
     rebuild_next_boot "$1/next"
     '"$1"
 }
+
+# The factory snapshot can contain an older setup with no free-space guard.
+new_split
+printf 'MemTotal:  41943040 kB\n' >"$test_tmp/meminfo"
+mkdir -p "$test_tmp/next/usr/bin" "$test_tmp/next/etc/mkinitcpio.conf.d"
+touch "$test_tmp/next/usr/bin/omarchy-hibernation-setup" "$test_tmp/next/etc/mkinitcpio.conf.d/omarchy_resume.conf"
+chmod +x "$test_tmp/next/usr/bin/omarchy-hibernation-setup"
+echo '/swap/swapfile none swap noauto 0 0' >>"$test_tmp/next/etc/fstab"
+status=0
+FACTORY_BYTES=$((50 * 1024 * 1024 * 1024 - 1)) split_reset ':' 2>"$test_tmp/err" || status=$?
+(( status != 0 )) && [[ -f $test_tmp/next/etc/mkinitcpio.conf.d/omarchy_resume.conf ]] &&
+  ! grep -q '^chroot ' "$test_tmp/mounts.log" || fail "the host refuses low space before changing the factory resume setup"
+enough=$((50 * 1024 * 1024 * 1024))
+FACTORY_BYTES=$enough FACTORY_REMAINING=$((10 * 1024 * 1024 * 1024 - 1)) split_reset ':' 2>"$test_tmp/err" &&
+  fail "the host refuses a factory swapfile that consumed the update reserve"
+[[ -f $test_tmp/next/swap/swapfile ]] || fail "the older setup ran before the reserve check"
+rm -r "$test_tmp/next/swap"
+FACTORY_BYTES=$enough FACTORY_REMAINING=$((10 * 1024 * 1024 * 1024)) split_reset ':' && [[ -f $test_tmp/next/swap/swapfile ]] ||
+  fail "the factory root can recreate its swapfile with 10 GiB to spare" "$(cat "$test_tmp/reset.log")"
+pass "the host checks swapfile space before running an older factory setup"
 
 new_split
 split_reset 'activate_next_default && commit_next_boot' || fail "the reset runs beside an XBOOTLDR partition"

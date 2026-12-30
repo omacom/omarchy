@@ -769,6 +769,14 @@ rebuild_next_boot() {
   # subvolume can be recreated.
   if [[ -x $next/usr/bin/omarchy-hibernation-setup ]] && grep -q "/swap/swapfile" "$next/etc/fstab"; then
     log "Recreating the hibernation swapfile in the factory system"
+    # The setup command in an older factory snapshot predates the space check.
+    # Check on the host before removing the placeholder or resume configuration.
+    local creating_swap=false
+    if [[ ! -f $next/swap/swapfile ]]; then
+      creating_swap=true
+      source /usr/bin/omarchy-hibernation-functions || fail "could not load the hibernation space check"
+      new_swapfile_size_kb "$next/swap" >/dev/null || fail "cannot create the hibernation swapfile in the factory root"
+    fi
     if [[ -d $next/swap ]] && ! btrfs subvolume show "$next/swap" >/dev/null 2>&1; then
       rmdir "$next/swap" 2>/dev/null || true
     fi
@@ -776,7 +784,7 @@ rebuild_next_boot() {
     # install, which make hibernation-setup conclude it has nothing to do.
     # Remove them so setup reconfigures from scratch and a failed lookup
     # cannot leave the old swapfile's offset behind in the rebuilt UKI.
-    if [[ ! -f $next/swap/swapfile ]]; then
+    if $creating_swap; then
       rm -f "$next/etc/mkinitcpio.conf.d/omarchy_resume.conf" \
         "$next/etc/limine-entry-tool.d/resume.conf" "$next/etc/cmdline.d/resume.conf"
     fi
@@ -789,6 +797,9 @@ rebuild_next_boot() {
     # Setup switched the new swapfile on, and an active swapfile keeps its
     # subvolume busy. The factory root turns it on only to hibernate.
     swapoff "$next/swap/swapfile" 2>/dev/null || true
+    if $creating_swap; then
+      check_swap_space "$next/swap/swapfile" 0 || fail "not enough space after creating the factory swapfile"
+    fi
   fi
 
   # The running system's identity is the one the reset replaces.

@@ -10,11 +10,13 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 # omarchy-boot-rebuild on a Limine machine, pointed at the scratch directory.
 rtmp=$(mktemp -d)
 trap 'rm -rf "$rtmp"' EXIT
+swap_file=$rtmp/storage/swapfile
 mkdir -p "$rtmp/bin" "$rtmp/sys" "$rtmp/sleep"
+sed "s|/proc/meminfo|$rtmp/meminfo|g" "$ROOT/bin/omarchy-hibernation-functions" >"$rtmp/omarchy-hibernation-functions"
 sed -e "s|/sys/power/|$rtmp/sys/|g" \
   -e "s|/etc/mkinitcpio.conf.d|$rtmp/mkinitcpio.conf.d|g" \
   -e "s|/etc/fstab|$rtmp/fstab|g" \
-  -e "s|/swap/swapfile|$rtmp/swapfile|g" \
+  -e "s|\"/swap|\"$rtmp/storage|g" \
   -e "s|/usr/lib/systemd/system-sleep|$rtmp/sleep|g" \
   -e "s|/etc/systemd/system|$rtmp/systemd|g" \
   -e "s|/var/lib/omarchy|$rtmp/var-lib|g" \
@@ -24,15 +26,69 @@ for command in omarchy-hw-aarch64-apple omarchy-hw-aarch64 omarchy-sleep-disable
   printf '#!/bin/bash\nexit 1\n' >"$rtmp/bin/$command"
 done
 printf '#!/bin/bash\necho limine\n' >"$rtmp/bin/omarchy-boot-backend"
-printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/swaplabel"
+printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/omarchy-boot-sync-initcpio"
+printf '#!/bin/bash\n[[ -f $1 && $(<"$1") == "swap" ]]\n' >"$rtmp/bin/swaplabel"
 printf '#!/bin/bash\necho "$*" >>"${SYSTEMCTL_LOG:-/dev/null}"\n' >"$rtmp/bin/systemctl"
-printf '#!/bin/bash\n[[ $1 == --show ]] && echo "$SWAP_FILE_PATH"\nexit 0\n' >"$rtmp/bin/swapon"
-printf '#!/bin/bash\nif [[ $1 == inspect-internal ]]; then [[ ${LOOKUP:-} == fail ]] && exit 1; echo 4242; fi\nexit 0\n' >"$rtmp/bin/btrfs"
-printf '#!/bin/bash\n[[ $2 == SOURCE ]] && echo "$SWAP_SOURCE"\n[[ $2 == UUID ]] && echo "$SWAP_UUID"\nexit 0\n' >"$rtmp/bin/findmnt"
+printf '#!/bin/bash\n[[ $SWAP_FAILURE != "chattr" ]]\n' >"$rtmp/bin/chattr"
+cat >"$rtmp/bin/df" <<'SH'
+#!/bin/bash
+echo "     Avail"
+case ${!#} in
+  "${SWAP_FILE_PATH%/*/*}") echo "  $ROOT_BYTES" ;;
+  "${SWAP_FILE_PATH%/*}") echo "  $SWAP_BYTES" ;;
+  "${SWAP_FILE_PATH%/*}"/*/swapfile) echo "  ${REMAINING_BYTES:-10737418240}" ;;
+  *) exit 1 ;;
+esac
+SH
+cat >"$rtmp/bin/swapon" <<'SH'
+#!/bin/bash
+if [[ $1 == --show* ]]; then
+  [[ $SWAP_FAILURE == "swapon" ]] || echo "$SWAP_FILE_PATH"
+else
+  echo swapon >>"$SWAP_LOG"
+  if [[ $SWAP_FAILURE == "replaced" ]]; then
+    mv "$SWAP_FILE_PATH" "$SWAP_FILE_PATH.old"
+    echo unrelated >"$SWAP_FILE_PATH"
+    exit 1
+  fi
+  [[ $SWAP_FAILURE != "swapon" ]]
+fi
+SH
+cat >"$rtmp/bin/btrfs" <<'SH'
+#!/bin/bash
+case "$1 $2" in
+  "subvolume show") [[ -d $3 ]] ;;
+  "subvolume create")
+    echo create >>"$SWAP_LOG"
+    [[ $SWAP_FAILURE != "create" ]] && mkdir "$3" ;;
+  "subvolume delete") rmdir "$3" ;;
+  "filesystem mkswapfile")
+    echo "$4" >>"$SWAP_LOG"
+    echo partial >"$5"
+    case $SWAP_FAILURE in
+      allocate) exit 1 ;;
+      interrupt) echo swap >"$5"; kill -TERM "$PPID"; exit 0 ;;
+      partial) exit 0 ;;
+      collision) echo unrelated >"$SWAP_FILE_PATH" ;;
+    esac
+    echo swap >"$5" ;;
+  "inspect-internal map-swapfile")
+    [[ $LOOKUP == "fail" ]] && exit 1
+    echo 4242 ;;
+  *) exit 1 ;;
+esac
+SH
+printf '#!/bin/bash\n[[ -f ${!#} ]] || exit 1\n[[ $2 == SOURCE ]] && echo "$SWAP_SOURCE"\n[[ $2 == UUID ]] && echo "$SWAP_UUID"\nexit 0\n' >"$rtmp/bin/findmnt"
 
 # Root ownership is not the test's to give.
 cat >"$rtmp/bin/sudo" <<'SH'
 #!/bin/bash
+if [[ $PRIVATE_SWAP == "yes" && ${!#} == "$SWAP_FILE_PATH" ]]; then
+  chmod 700 "${SWAP_FILE_PATH%/*}"
+  trap 'chmod 000 "${SWAP_FILE_PATH%/*}"' EXIT
+  "$@"
+  exit $?
+fi
 if [[ $1 == */install ]]; then
   args=()
   while (($#)); do
@@ -70,10 +126,13 @@ drop_in=$rtmp/limine-entry-tool.d/resume.conf
 
 # Fresh state; given a drop-in line, a machine hibernation was set up on before.
 machine() {
-  rm -rf "$rtmp/limine-entry-tool.d" "$rtmp/mkinitcpio.conf.d" "$rtmp/var-lib"
+  rm -rf "$rtmp/limine-entry-tool.d" "$rtmp/mkinitcpio.conf.d" "$rtmp/var-lib" "$rtmp/storage" "$rtmp/systemd" "$rtmp/sleep/keyboard-backlight"
   : >"$rtmp/sys/image_size"
   printf 'freeze mem disk\n' >"$rtmp/sys/state"
-  : >"$rtmp/swapfile"
+  printf 'MemTotal:  41943040 kB\n' >"$rtmp/meminfo"
+  mkdir "$rtmp/storage"
+  echo swap >"$swap_file"
+  : >"$rtmp/swap-log"
   : >"$rtmp/fstab"
   : >"$rtmp/rebuilds"
   if (($#)); then
@@ -84,11 +143,89 @@ machine() {
 }
 
 setup() {
-  env PATH="$rtmp/bin:$ROOT/bin:$PATH" SYSTEMCTL_LOG="$rtmp/systemctl" SWAP_FILE_PATH="$rtmp/swapfile" SWAP_SOURCE="$SWAP_SOURCE" SWAP_UUID="${SWAP_UUID-$uuid}" \
+  env PATH="$rtmp/bin:$ROOT/bin:$PATH" SYSTEMCTL_LOG="$rtmp/systemctl" SWAP_FILE_PATH="$swap_file" SWAP_LOG="$rtmp/swap-log" SWAP_SOURCE="$SWAP_SOURCE" SWAP_UUID="${SWAP_UUID-$uuid}" \
     OMARCHY_BOOT_LIMINE_DROPINS="$rtmp/limine-entry-tool.d" OMARCHY_BOOT_CMDLINE_DIR="$rtmp/cmdline.d" \
     DROP_IN="$drop_in" REBUILD_LOG="$rtmp/rebuilds" REBUILD_RESULT="${REBUILD_RESULT:-ok}" \
     bash "$rtmp/setup" "$@" >"$rtmp/out" 2>&1
 }
+
+expect_swap_failure() {
+  if SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup "$@"; then
+    fail "setup must report a swapfile failure" "$(<"$rtmp/out")"
+  fi
+  [[ ! -s $rtmp/fstab && ! -e $rtmp/systemd && ! -e $rtmp/sleep/keyboard-backlight &&
+    ! -e $drop_in && ! -e $rtmp/mkinitcpio.conf.d && ! -s $rtmp/rebuilds ]] ||
+    fail "swapfile failure stops before configuring hibernation" "$(<"$rtmp/out")"
+}
+
+# A 40 GiB machine needs 50 GiB free. Even unattended setup must stop a
+# byte below that boundary, before creating anything or asking for approval.
+enough=$((50 * 1024 * 1024 * 1024))
+machine
+rm -rf "$rtmp/storage"
+ROOT_BYTES=$((enough - 1)) expect_swap_failure --force --no-rebuild
+ROOT_BYTES=unknown expect_swap_failure
+printf 'MemTotal: unknown kB\n' >"$rtmp/meminfo"
+ROOT_BYTES=$enough expect_swap_failure --force
+[[ ! -s $rtmp/swap-log && ! -e $rtmp/storage ]] || fail "preflight runs before creating the swap subvolume"
+printf 'MemTotal:  41943040 kB\n' >"$rtmp/meminfo"
+ROOT_BYTES=$enough SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force --no-rebuild ||
+  fail "setup succeeds with exactly 10 GiB to spare" "$(<"$rtmp/out")"
+grep -Fxq "41943040k" "$rtmp/swap-log" && [[ -f $swap_file && $(<"$drop_in") == "$uuid_line" ]] ||
+  fail "setup allocates the full RAM size at the boundary" "$(<"$rtmp/out")"
+pass "a new swapfile must leave 10 GiB free even under --force --no-rebuild"
+
+machine
+rm "$swap_file"
+ROOT_BYTES=$enough SWAP_BYTES=0 expect_swap_failure --force
+[[ ! -s $rtmp/swap-log && -d $rtmp/storage ]] || fail "setup checks the filesystem holding an existing swap subvolume"
+SWAP_BYTES=$enough REMAINING_BYTES=$((10 * 1024 * 1024 * 1024 - 1)) expect_swap_failure --force
+[[ $(<"$rtmp/swap-log") == "41943040k" && -z $(ls -A "$rtmp/storage") ]] ||
+  fail "if allocation eats into the reserve, setup drops the staged file before activation"
+SWAP_BYTES=$enough SWAP_FAILURE=swapon expect_swap_failure --force
+[[ -d $rtmp/storage && -z $(ls -A "$rtmp/storage") ]] || fail "failed activation preserves an existing subvolume but not a new file"
+SWAP_BYTES=$enough SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force || fail "setup can retry after activation fails" "$(<"$rtmp/out")"
+[[ $(<"$rtmp/rebuilds") == "$uuid_line" ]] || fail "a retry rebuilds with the new swapfile"
+pass "setup checks free space on the swap volume and can retry after activation fails"
+
+for failure in create chattr allocate partial swapon; do
+  machine
+  rm -rf "$rtmp/storage"
+  ROOT_BYTES=$enough SWAP_FAILURE=$failure expect_swap_failure --force
+  [[ ! -e $rtmp/storage ]] || fail "setup cleans up its new swap subvolume after $failure fails" "$(<"$rtmp/out")"
+done
+pass "failed allocation or activation leaves no new swapfile or subvolume"
+
+machine
+rm "$swap_file"
+mkdir "$rtmp/storage/.swapfile.omarchy.abcdef"
+SWAP_BYTES=$enough SWAP_FAILURE=interrupt expect_swap_failure --force
+[[ $(ls -A "$rtmp/storage") == ".swapfile.omarchy.abcdef" && -s $rtmp/swap-log ]] ||
+  fail "interrupting allocation cleans only this run's private stage"
+pass "interrupting allocation cleans only this run's private stage"
+
+if (( EUID != 0 )); then
+  machine
+  # Only the sudo stub can see inside, like a root-owned 0700 /swap.
+  chmod 000 "$rtmp/storage"
+  status=0
+  PRIVATE_SWAP=yes SWAP_BYTES=0 SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force --no-rebuild || status=$?
+  chmod 700 "$rtmp/storage"
+  (( status == 0 )) && [[ ! -s $rtmp/swap-log && $(<"$drop_in") == "$uuid_line" ]] ||
+    fail "setup reuses a valid swapfile in a root-only subvolume" "$(<"$rtmp/out")"
+  pass "setup reuses a valid swapfile in a root-only subvolume"
+fi
+
+machine
+SWAP_BYTES=0 SWAP_FAILURE=swapon expect_swap_failure --force
+[[ $(<"$swap_file") == "swap" && $(<"$rtmp/swap-log") == "swapon" ]] ||
+  fail "an existing swapfile needs no extra space and survives failed activation"
+for failure in collision replaced; do
+  rm "$swap_file"
+  SWAP_BYTES=$enough SWAP_FAILURE=$failure expect_swap_failure --force
+  [[ $(<"$swap_file") == "unrelated" ]] || fail "setup leaves a file that appeared during allocation or activation alone"
+done
+pass "setup leaves existing files alone"
 
 # Lockdown leaves image_size present but removes disk from the sleep states.
 machine
@@ -133,22 +270,22 @@ pass "setup rewrites a drop-in left by an earlier setup"
 # A machine set up before the swapfile was kept for hibernation alone swaps to it
 # at every boot; a rerun stops that and installs what turns it on to hibernate.
 machine "$uuid_line"
-printf '# Btrfs swapfile for system hibernation\n%s\tnone\tswap\tdefaults,pri=0\t0 0\n' "$rtmp/swapfile" >"$rtmp/fstab"
+printf '# Btrfs swapfile for system hibernation\n%s\tnone\tswap\tdefaults,pri=0\t0 0\n' "$swap_file" >"$rtmp/fstab"
 rm -rf "$rtmp/systemd" && mkdir -p "$rtmp/systemd" && : >"$rtmp/systemctl"
 SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup || fail "setup converts an always-on swapfile" "$(<"$rtmp/out")"
-grep -Fqx "$rtmp/swapfile none swap noauto,pri=0 0 0" "$rtmp/fstab" &&
+grep -Fqx "$swap_file none swap noauto,pri=0 0 0" "$rtmp/fstab" &&
   [[ -f $rtmp/systemd/omarchy-hibernate-swap.service && -f $rtmp/systemd/systemd-logind.service.d/10-omarchy-hibernate-swap.conf ]] &&
   grep -Fqx "enable omarchy-hibernate-swap.service" "$rtmp/systemctl" ||
   fail "setup keeps an always-on swapfile for hibernation alone" "$(cat "$rtmp/fstab" "$rtmp/systemctl" "$rtmp/out")"
 pass "setup keeps an always-on swapfile for hibernation alone"
 
 machine "$uuid_line"
-printf '%s none swap defaults,pri=0 0 0\n' "$rtmp/swapfile" >"$rtmp/fstab"
+printf '%s none swap defaults,pri=0 0 0\n' "$swap_file" >"$rtmp/fstab"
 rm -rf "$rtmp/systemd" && mkdir -p "$rtmp/systemd"
 if OMARCHY_PATH="$rtmp/missing" SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup; then
   fail "setup reports a swapfile it could not set aside" "$(<"$rtmp/out")"
 fi
-grep -Fqx "$rtmp/swapfile none swap defaults,pri=0 0 0" "$rtmp/fstab" ||
+grep -Fqx "$swap_file none swap defaults,pri=0 0 0" "$rtmp/fstab" ||
   fail "a failed install leaves the swapfile in use at boot" "$(<"$rtmp/fstab")"
 pass "a failed install leaves the swapfile in use at boot"
 
@@ -216,7 +353,7 @@ machine
 SWAP_SOURCE="/dev/mapper/root[/@]" setup --force --no-rebuild || fail "setup on an ARM computer" "$(<"$rtmp/out")"
 [[ -f $drop_in && $(<"$drop_in") == 'KERNEL_CMDLINE[default]+=" resume=/dev/mapper/root resume_offset=4242"' ]] ||
   fail "setup sets hibernation up on an ARM computer" "$(<"$rtmp/out")"
-grep -Fqx "$rtmp/swapfile none swap noauto,pri=0 0 0" "$rtmp/fstab" &&
+grep -Fqx "$swap_file none swap noauto,pri=0 0 0" "$rtmp/fstab" &&
   [[ -f $rtmp/systemd/omarchy-hibernate-swap.service && -f $rtmp/systemd/systemd-logind.service.d/10-omarchy-hibernate-swap.conf ]] ||
   fail "fresh setup keeps the swapfile for hibernation alone" "$(cat "$rtmp/fstab" "$rtmp/out")"
 printf '#!/bin/bash\nexit 1\n' >"$rtmp/bin/omarchy-hw-aarch64"
@@ -228,6 +365,7 @@ sed -e "s|/etc/mkinitcpio.conf.d|$rtmp/mkinitcpio.conf.d|g" \
   -e "s|/etc/fstab|$rtmp/fstab|g" \
   -e "s|SWAP_SUBVOLUME=\"/swap\"|SWAP_SUBVOLUME=\"$rtmp/swap\"|g" \
   -e "s|/etc/systemd/system|$rtmp/systemd|g" \
+  -e "s|/run/omarchy-hibernate-swap|$rtmp/hibernate-swap|g" \
   -e "s|/var/lib/omarchy|$rtmp/var-lib|g" \
   "$ROOT/bin/omarchy-hibernation-remove" >"$rtmp/remove"
 printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/gum"

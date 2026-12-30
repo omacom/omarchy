@@ -1,0 +1,40 @@
+#!/bin/bash
+
+# omarchy:hidden=true
+# omarchy:summary=Check space for a hibernation swapfile
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  echo "omarchy-hibernation-functions is an internal function library." >&2
+  exit 64
+fi
+
+# Leave the same 10 GiB that Omarchy needs for updates. Check again after
+# allocation: Btrfs metadata and other writes can eat into that reserve.
+check_swap_space() {
+  local target=$1 additional_kb=$2 space available required
+  local -a measure=(df --output=avail --block-size=1 "$target")
+  # Only root can traverse the private staging directory.
+  [[ -e $target ]] || measure=(sudo "${measure[@]}")
+  if ! space=$("${measure[@]}") ||
+    ! read -r available <<<"${space##*$'\n'}" || [[ ! $available =~ ^[0-9]+$ ]]; then
+    echo "Could not check free space on $target" >&2
+    return 1
+  fi
+
+  required=$((additional_kb * 1024 + 10 * 1024 * 1024 * 1024))
+  if (( available < required )); then
+    echo "Free another $(numfmt --to=iec-i --suffix=B "$((required - available))") on $target to leave 10 GiB free after creating the swapfile" >&2
+    return 1
+  fi
+}
+
+new_swapfile_size_kb() {
+  local target=$1 mem_total_kb
+  [[ -d $target ]] || target=$(dirname "$target") || return 1
+  if ! mem_total_kb=$(awk '$1 == "MemTotal:" {print $2}' /proc/meminfo) || [[ ! $mem_total_kb =~ ^[1-9][0-9]*$ ]]; then
+    echo "Could not determine how much RAM you have" >&2
+    return 1
+  fi
+  check_swap_space "$target" "$mem_total_kb" || return 1
+  echo "$mem_total_kb"
+}
