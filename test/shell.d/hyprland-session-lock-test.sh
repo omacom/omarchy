@@ -5,6 +5,7 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 require_command jq
+require_command lua
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -117,3 +118,57 @@ assert_stranded 0 "$locked_monitors" "100" "the asking shell does not count as a
 assert_stranded 1 "$unlocked_monitors" "" "an unlocked session is not stranded"
 assert_stranded 2 '[]' "" "a compositor that cannot say leaves it undetermined" 1
 assert_stranded 2 "$locked_monitors" "100 200" "a lock another locker may hold is left undetermined, so it is never taken"
+
+# After an unlock the active window gets the keyboard back. This Hyprland lets
+# go of the lock at the third look, and ignores a focus until then.
+refocus_bin="$test_tmp/refocus-bin"
+mkdir -p "$refocus_bin"
+cat >"$refocus_bin/hyprctl" <<'SH'
+#!/bin/bash
+
+looks=$(cat "$TEST_TMP/looks")
+if [[ $1 == "-j" ]]; then
+  echo $(( looks + 1 )) >"$TEST_TMP/looks"
+  (( looks >= 2 )) && printf '%s\n' "$UNLOCKED_MONITORS" || printf '%s\n' "$LOCKED_MONITORS"
+elif (( looks >= 3 )); then
+  lua - "$2" <<'LUA'
+local monitor = { active_workspace = "1" }
+local window = { monitor = monitor, workspace = os.getenv("WINDOW_WORKSPACE") }
+local no_warps = false
+
+hl = {
+  get_active_window = function() return window end,
+  get_active_monitor = function() return monitor end,
+  get_layers = function() return { { mapped = true, keyboard_interactivity = tonumber(os.getenv("LAYER_KEYBOARD")) } } end,
+  get_config = function() return no_warps end,
+  config = function(options) no_warps = options.cursor.no_warps end,
+  dsp = { focus = function(target) return target end },
+  dispatch = function(target)
+    assert(target.window == window and no_warps)
+    io.open(os.getenv("TEST_TMP") .. "/focused", "w"):close()
+  end,
+}
+assert(load(arg[1]))()
+assert(not no_warps)
+LUA
+fi
+SH
+chmod +x "$refocus_bin/hyprctl"
+
+assert_refocus() {
+  local expected="$1" window_workspace="$2" layer_keyboard="$3" description="$4" actual="left alone"
+
+  rm -f "$test_tmp/focused"
+  echo 0 >"$test_tmp/looks"
+  PATH="$refocus_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" \
+  LOCKED_MONITORS="$locked_monitors" UNLOCKED_MONITORS="$unlocked_monitors" \
+  WINDOW_WORKSPACE="$window_workspace" LAYER_KEYBOARD="$layer_keyboard" \
+    "$ROOT/bin/omarchy-hyprland-window-refocus" || fail "$description"
+  [[ -f $test_tmp/focused ]] && actual="focused"
+  [[ $actual == "$expected" ]] || fail "$description" "expected the window $expected, got $actual"
+  pass "$description"
+}
+
+assert_refocus "focused" 1 0 "the active window gets the keyboard once the lock is gone"
+assert_refocus "left alone" 1 2 "a panel open under the lock keeps the keyboard"
+assert_refocus "left alone" 2 0 "a window that is off screen does not get the keyboard"

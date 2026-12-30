@@ -1,0 +1,38 @@
+#!/bin/bash
+
+# omarchy:summary=Give the active window the keyboard back after an unlock
+# omarchy:hidden=true
+
+# Hyprland won't focus a window until it has let go of the lock.
+for _ in {1..40}; do
+  omarchy-hyprland-session-locked || break
+  sleep 0.05
+done
+
+# An unlock gives the keyboard to whatever is under the pointer. Over the
+# wallpaper or the bar that is nothing, though the active window still looks
+# focused. A panel left open under the lock keeps the keyboard, a window that is
+# off screen or covered is left alone, and the pointer stays put. Focusing a
+# window with no active monitor crashes Hyprland.
+hyprctl eval "
+  local window = hl.get_active_window()
+  local monitor = window and window.monitor
+  if not monitor or not hl.get_active_monitor() then
+    return
+  end
+
+  if window.workspace ~= (monitor.active_special_workspace or monitor.active_workspace) then
+    return
+  end
+
+  for _, layer in ipairs(hl.get_layers()) do
+    if layer.mapped and layer.keyboard_interactivity ~= 0 then
+      return
+    end
+  end
+
+  local no_warps = hl.get_config('cursor.no_warps')
+  hl.config({ cursor = { no_warps = true } })
+  pcall(hl.dispatch, hl.dsp.focus({ window = window }))
+  hl.config({ cursor = { no_warps = no_warps } })
+" >/dev/null

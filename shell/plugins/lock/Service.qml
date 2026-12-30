@@ -287,6 +287,7 @@ Item {
     syncSessionLocked()
     logEvent("unlocked")
     runWake()
+    refocusProcess.running = true
   }
 
   function armBlankTimer(delayMs) {
@@ -975,6 +976,11 @@ Item {
   Process {
     id: wakeProcess
     command: ["bash", "-c", "omarchy-system-wake"]
+  }
+
+  Process {
+    id: refocusProcess
+    command: ["bash", "-c", "omarchy-hyprland-window-refocus"]
   }
 
   Process {
