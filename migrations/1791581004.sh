@@ -37,6 +37,10 @@ carries_param() {
   [[ $last == "$param" ]]
 }
 
+backends=$(omarchy-boot-backend --managed 2>/dev/null) || backends=""
+if [[ -n $backends ]]; then
+  grep -qx 'limine' <<<"$backends" || exit 0
+fi
 omarchy-cmd-present limine-mkinitcpio || exit 0
 [[ -f $defaults_conf && -r $running_cmdline ]] || exit 0
 

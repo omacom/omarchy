@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Omareel</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M3 0h4v2h-4zM11 0h4v2h-4zM2 1h1v5h-1zM7 1h1v5h-1zM10 1h1v5h-1zM15 1h1v6h-1zM1 2h1v4h-1zM8 2h2v4h-2zM16 2h1v4h-1zM3 5h4v1h-4zM11 5h4v1h-4zM0 6h1v9h-1zM13 6h2v2h-2zM17 6h1v9h-1zM13 13h2v1h-2zM13 14h1v1h-1zM15 14h1v1h-1zM1 15h12v1h-12zM16 15h1v1h-1z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M3 2h4v1h-4zM11 2h4v1h-4zM3 3h1v2h-1zM6 3h1v2h-1zM11 3h1v2h-1zM14 3h1v2h-1zM4 4h2v1h-2zM12 4h2v1h-2zM1 6h12v2h-12zM16 6h1v9h-1zM15 7h1v7h-1zM1 8h3v1h-3zM8 8h7v1h-7zM1 9h2v6h-2zM9 9h6v4h-6zM3 12h1v3h-1zM8 12h1v3h-1zM4 13h4v2h-4zM9 13h4v2h-4z"/>
+  <path fill="#d5df7c" stroke="#d5df7c" stroke-width=".06" d="M4 3h2v1h-2zM12 3h2v1h-2zM4 8h4v5h-4zM3 9h1v3h-1zM8 9h1v3h-1z"/>
+</svg>

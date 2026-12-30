@@ -1,7 +1,6 @@
 #!/bin/bash
 
 # omarchy:summary=Install the OpenClaw agent platform and its Control UI web app
-# omarchy:requires-sudo=true
 
 set -e
 
@@ -27,10 +26,10 @@ omarchy-webapp-install OpenClaw "http://127.0.0.1:18789" \
 # that is already onboarded goes straight to the app.
 if [[ -f $HOME/.openclaw/openclaw.json ]]; then
   echo "Opening OpenClaw..."
-  setsid uwsm-app -- gtk-launch OpenClaw >/dev/null 2>&1 &
+  setsid omarchy-launch-app -- gtk-launch OpenClaw >/dev/null 2>&1 &
 elif omarchy-openclaw-onboard && [[ -f $HOME/.openclaw/openclaw.json ]]; then
   echo "Opening OpenClaw..."
-  setsid uwsm-app -- gtk-launch OpenClaw >/dev/null 2>&1 &
+  setsid omarchy-launch-app -- gtk-launch OpenClaw >/dev/null 2>&1 &
 fi
 
 echo ""

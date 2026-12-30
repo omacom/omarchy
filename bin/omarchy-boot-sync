@@ -1,0 +1,19 @@
+#!/bin/bash
+
+# omarchy:summary=Build and publish the boot images systemd-boot starts, with a menu entry per snapshot
+# omarchy:args=sync | import PKGBASE KVER VMLINUZ INITRAMFS | pin NUMBER | prefer PKGBASE | preferred | windows | cmdline | verify | status | restore-stage SNAPSHOT|backup | restore-commit | restore-cancel
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# effective_secure_boot: provided by omarchy-boot-core
+
+script=$(/usr/bin/readlink -e -- "${BASH_SOURCE[0]}") || exit 1
+script_dir=${script%/*}
+if (( EUID == 0 )); then
+  export PATH="$script_dir:/usr/local/sbin:/usr/local/bin:/usr/bin"
+elif [[ -n ${OMARCHY_BOOT_CORE:-} && -x $OMARCHY_BOOT_CORE ]]; then
+  exec "$OMARCHY_BOOT_CORE" sync "$@"
+elif [[ -x $script_dir/omarchy-boot-core ]]; then
+  exec "$script_dir/omarchy-boot-core" sync "$@"
+fi
+exec omarchy-boot-core sync "$@"
