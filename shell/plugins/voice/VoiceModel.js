@@ -1,6 +1,9 @@
 var BUILTIN_EFFECTS = {
   halo: "effects/HaloEffect.qml",
-  ribbons: "effects/RibbonsEffect.qml"
+  ribbons: "effects/RibbonsEffect.qml",
+  bars: "effects/BarsEffect.qml",
+  blocks: "effects/BlocksEffect.qml",
+  orb: "effects/OrbEffect.qml"
 }
 
 function normalizePhase(raw) {
@@ -12,7 +15,7 @@ function normalizePhase(raw) {
 }
 
 function normalizeEffectName(raw) {
-  var name = String(raw || "halo").trim()
+  var name = String(raw || "auto").trim()
   if (/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(name)) {
     var lower = name.toLowerCase()
     if (Object.prototype.hasOwnProperty.call(BUILTIN_EFFECTS, lower)) {
@@ -20,12 +23,12 @@ function normalizeEffectName(raw) {
     }
     return name
   }
-  return "halo"
+  return "auto"
 }
 
 function effectFromConfig(configJson) {
   if (typeof configJson !== "string" || configJson.trim() === "") {
-    return "halo"
+    return "auto"
   }
   try {
     var decoded = JSON.parse(configJson)
@@ -33,13 +36,23 @@ function effectFromConfig(configJson) {
       return normalizeEffectName(decoded.effect)
     }
   } catch (e) {
-    return "halo"
+    return "auto"
   }
-  return "halo"
+  return "auto"
 }
 
-function effectSource(name, userEffectsDir) {
+function number(value, fallback, least, most) {
+  var n = parseFloat(value)
+  return isFinite(n) ? Math.max(least, Math.min(most, n)) : fallback
+}
+
+// `auto` is the theme's shape, from its [omi] section, which can only name a built-in one.
+function effectSource(name, userEffectsDir, themeShape) {
   var clean = normalizeEffectName(name)
+  if (clean === "auto") {
+    clean = normalizeEffectName(themeShape)
+    userEffectsDir = ""
+  }
   if (Object.prototype.hasOwnProperty.call(BUILTIN_EFFECTS, clean)) {
     return BUILTIN_EFFECTS[clean]
   }
@@ -92,6 +105,7 @@ if (typeof module !== "undefined") {
     normalizeEffectName: normalizeEffectName,
     effectFromConfig: effectFromConfig,
     effectSource: effectSource,
+    number: number,
     stateFromPayload: stateFromPayload
   }
 }
