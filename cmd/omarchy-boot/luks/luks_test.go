@@ -825,6 +825,16 @@ func TestTPM2EnrollVerifyRekeyDisableLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Interrupted disable retry must accept its own DISABLE_SLOT even if a stale
+	// enrollment journal happens to name that same slot.
+	if err := app.writeState(fl.uuid, "0", "3"); err != nil {
+		t.Fatal(err)
+	}
+	fl.slots["3"] = "new-pin"
+	if err := app.writePending(PendingEnrollment{DeviceUUID: fl.uuid, PreBareSlots: []string{"2"}, RecoveryInProgress: true, RecoverySlot: "3"}); err != nil {
+		t.Fatal(err)
+	}
+
 	// disable restores bare passphrase and removes Omarchy recovery + TPM2 slots + staged file.
 	app.stdin = strings.NewReader("new-pin\x00")
 	if rc := app.run([]string{"disable", "--clear-staged-for", "alice"}); rc != 0 {

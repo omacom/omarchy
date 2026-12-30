@@ -1953,11 +1953,76 @@ func TestMkinitcpioHooksPreflightAndFinalize(t *testing.T) {
 		t.Fatalf("expected missing omarchy-restore error, got %q", probs)
 	}
 
-	// Broken drop-in propagates read/source failure.
+	// Broken drop-in propagates read/source failure and forwards stderr.
 	w, _, confDir = setupHooks(t)
-	os.WriteFile(filepath.Join(confDir, "50-broken.conf"), []byte("return 1\n"), 0o644)
+	os.WriteFile(filepath.Join(confDir, "50-broken.conf"), []byte("if then\n"), 0o644)
 	if probs := strings.Join(w.checkMkinitcpioHooks(), "\n"); !strings.Contains(probs, "Could not read effective mkinitcpio HOOKS") {
 		t.Fatalf("expected broken drop-in error, got %q", probs)
+	}
+	if errOut := w.Stderr.(*bytes.Buffer).String(); !strings.Contains(errOut, "syntax error") {
+		t.Fatalf("expected parser stderr to be forwarded, got %q", errOut)
+	}
+
+	// Symlink /etc/kernel/cmdline is preserved across convertCmdline backup and Revert.
+	w, tmp := newTestSwitcher(t, &fakeRunner{
+		handler: func(_ []string, name string, args ...string) CmdResult {
+			switch name {
+			case "omarchy-boot-sync":
+				return CmdResult{Stdout: "root=UUID=1 rw\n"}
+			case "limine-entry-tool":
+				return CmdResult{Stdout: "root=UUID=1 rw\n"}
+			}
+			return CmdResult{}
+		},
+	})
+	os.MkdirAll(filepath.Join(w.RootDir, "etc/default"), 0o755)
+	os.MkdirAll(filepath.Join(w.RootDir, "etc/kernel"), 0o755)
+	os.WriteFile(filepath.Join(w.RootDir, "etc/default/limine"), []byte("KERNEL_CMDLINE[default]+=\"root=UUID=1 rw\"\n"), 0o644)
+	targetFile := filepath.Join(tmp, "cmdline-target")
+	os.WriteFile(targetFile, []byte("root=UUID=orig rw\n"), 0o644)
+	etcCmd := filepath.Join(w.RootDir, "etc/kernel/cmdline")
+	if err := os.Symlink(targetFile, etcCmd); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.convertCmdline(); err != nil {
+		t.Fatalf("convertCmdline failed: %v", err)
+	}
+	backupCmd := filepath.Join(w.Store, "backup/kernel-cmdline")
+	if gotTarget, err := os.Readlink(backupCmd); err != nil || gotTarget != targetFile {
+		t.Fatalf("backup should preserve symlink to %q, got %q err=%v", targetFile, gotTarget, err)
+	}
+	if err := copyPreservingSymlink(backupCmd, etcCmd); err != nil {
+		t.Fatalf("restore symlink failed: %v", err)
+	}
+	if gotTarget, err := os.Readlink(etcCmd); err != nil || gotTarget != targetFile {
+		t.Fatalf("restored cmdline should be symlink to %q, got %q err=%v", targetFile, gotTarget, err)
+	}
+
+	// Trial hook removal failure stops Finalize before recording final_step=packages.
+	if os.Geteuid() != 0 {
+		wHook, _ := newTestSwitcher(t, &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "omarchy-boot-mkinitcpio-hooks":
+					return CmdResult{Stdout: "base udev filesystems fsck omarchy-snapshot-overlay omarchy-restore\n"}
+				case "omarchy-pkg-present":
+					return CmdResult{ExitCode: 1}
+				}
+				return CmdResult{}
+			},
+		})
+		os.MkdirAll(wHook.PacmanHooksDir, 0o755)
+		os.WriteFile(filepath.Join(wHook.PacmanHooksDir, "95-omarchy-boot-trial.hook"), []byte("hook"), 0o644)
+		os.MkdirAll(filepath.Join(wHook.Store, "packages"), 0o755)
+		os.WriteFile(filepath.Join(wHook.Store, "packages/omarchy-boot-systemd-4.6.1-1-x86_64.pkg.tar.zst"), []byte("pkg\n"), 0o644)
+		os.Chmod(wHook.PacmanHooksDir, 0o555)
+		defer os.Chmod(wHook.PacmanHooksDir, 0o755)
+		if err := wHook.Finalize(); err == nil {
+			t.Fatal("expected Finalize to fail when removing 95-omarchy-boot-trial.hook fails")
+		}
+		if fs, _ := wHook.stateGet("final_step"); fs != "packages-started" {
+			t.Fatalf("expected final_step=packages-started to stay retryable, got %q", fs)
+		}
 	}
 
 	// Outdated 00-omarchy-hooks.conf keeps the update-first message.

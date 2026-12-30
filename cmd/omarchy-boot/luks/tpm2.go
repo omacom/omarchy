@@ -1225,12 +1225,17 @@ func (a *tpm2App) disableCore(clearUser string) int {
 	if err != nil {
 		return 1
 	}
+	passSlot := st.DisableSlot
+	if passSlot != "" && slices.Contains(pendingRecovery, passSlot) &&
+		metaBefore.HasKeyslot(passSlot) && slices.Contains(metaBefore.PassphraseSlots(), passSlot) &&
+		a.testPassphrase(dev, pin, passSlot) == 0 {
+		pendingRecovery = slices.DeleteFunc(pendingRecovery, func(s string) bool { return s == passSlot })
+	}
 	if len(pendingRecovery) != 0 {
 		fmt.Fprintf(a.stderr, "Cannot confirm ownership of unmarked recovery keyslot %s. Inspect the keyslots before disabling TPM2.\n", pendingRecovery[0])
 		return 1
 	}
 
-	passSlot := st.DisableSlot
 	if passSlot != "" && metaBefore.HasKeyslot(passSlot) {
 		if !slices.Contains(metaBefore.PassphraseSlots(), passSlot) {
 			return 1

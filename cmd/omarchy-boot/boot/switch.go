@@ -147,6 +147,7 @@ func (w *Switcher) checkMkinitcpioHooks() []string {
 
 	res := w.Runner.Run("omarchy-boot-mkinitcpio-hooks", conf, confDir)
 	if res.Err != nil || res.ExitCode != 0 {
+		w.forwardStderr(res)
 		return []string{fmt.Sprintf("Could not read effective mkinitcpio HOOKS from %s and %s/*.conf.", conf, confDir)}
 	}
 
@@ -913,11 +914,26 @@ func (w *Switcher) createStore() (mountedTop bool, mountedStore bool, err error)
 	return mountedTop, mountedStore, nil
 }
 
+func copyPreservingSymlink(src, dst string) error {
+	info, err := os.Lstat(src)
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		target, err := os.Readlink(src)
+		if err != nil {
+			return err
+		}
+		return AtomicSymlink(target, dst)
+	}
+	return CopyFile(src, dst, info.Mode().Perm()&0o644)
+}
+
 func (w *Switcher) convertCmdline() error {
 	backupCmd := filepath.Join(w.Store, "backup/kernel-cmdline")
 	etcCmd := w.rootPath("etc/kernel/cmdline")
-	if !IsRegularFile(backupCmd) && IsRegularFile(etcCmd) {
-		if err := CopyFile(etcCmd, backupCmd, filePermOrDefault(etcCmd, 0o600)&0o644); err != nil {
+	if _, err := os.Lstat(backupCmd); errors.Is(err, os.ErrNotExist) && IsRegularFile(etcCmd) {
+		if err := copyPreservingSymlink(etcCmd, backupCmd); err != nil {
 			return err
 		}
 	}
@@ -1618,8 +1634,11 @@ func (w *Switcher) Finalize() error {
 				}
 			}
 		}
-		_ = os.Remove(filepath.Join(w.PacmanHooksDir, "95-omarchy-boot-trial.hook"))
-		_ = os.Remove(filepath.Join(w.PacmanHooksDir, "99-omarchy-limine.hook"))
+		for _, hook := range []string{"95-omarchy-boot-trial.hook", "99-omarchy-limine.hook"} {
+			if err := os.Remove(filepath.Join(w.PacmanHooksDir, hook)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		}
 		if err := w.stateSet("backend", "systemd-boot"); err != nil {
 			return err
 		}
@@ -2032,8 +2051,9 @@ func (w *Switcher) Revert() error {
 			return err
 		}
 	}
-	if backupCmd := filepath.Join(w.Store, "backup/kernel-cmdline"); IsRegularFile(backupCmd) {
-		if err := CopyFile(backupCmd, w.rootPath("etc/kernel/cmdline"), filePermOrDefault(backupCmd, 0o600)&0o644); err != nil {
+	backupCmd := filepath.Join(w.Store, "backup/kernel-cmdline")
+	if _, err := os.Lstat(backupCmd); err == nil {
+		if err := copyPreservingSymlink(backupCmd, w.rootPath("etc/kernel/cmdline")); err != nil {
 			return fmt.Errorf("could not restore /etc/kernel/cmdline (keeping %s backups): %w", w.Store, err)
 		}
 	}
