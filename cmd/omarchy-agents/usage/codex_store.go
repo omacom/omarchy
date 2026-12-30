@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha1" //nolint:gosec // G505: non-cryptographic on-disk index resume digest compatibility
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -302,7 +303,7 @@ func codexRolloutSession(meta map[string]any, typed bool, path string) (string, 
 }
 
 func codexDigest(f *os.File, length int64) string {
-	h := sha256.New()
+	h := sha1.New() //nolint:gosec // G401: matches persisted Codex rollout index digests
 	headLen := length
 	if headLen > codexRolloutHeadBytes {
 		headLen = codexRolloutHeadBytes

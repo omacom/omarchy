@@ -3,7 +3,7 @@ package usage
 import (
 	"bufio"
 	"bytes"
-	"crypto/sha256"
+	"crypto/sha1" //nolint:gosec // G505: non-cryptographic on-disk index resume digest compatibility
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -158,7 +158,7 @@ func claudeCodeDigest(path string, length int64) string {
 		return ""
 	}
 	defer f.Close()
-	h := sha256.New()
+	h := sha1.New() //nolint:gosec // G401: matches persisted Claude index digests
 	headLen := length
 	if headLen > claudeCodeIndexHeadBytes {
 		headLen = claudeCodeIndexHeadBytes

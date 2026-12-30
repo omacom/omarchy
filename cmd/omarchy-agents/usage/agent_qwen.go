@@ -3,6 +3,7 @@ package usage
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha1" //nolint:gosec // G505: non-cryptographic on-disk index resume digest compatibility
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -313,14 +314,14 @@ func qwenReadDigests(path string, length int64) (head, tail string) {
 	}
 	defer f.Close()
 	if length <= 0 {
-		empty := hex.EncodeToString(sha256.New().Sum(nil))
+		empty := hex.EncodeToString(sha1.New().Sum(nil)) //nolint:gosec // G401: matches persisted Qwen index digests
 		return empty, empty
 	}
 	n := length
 	if n > qwenIndexHeadBytes {
 		n = qwenIndexHeadBytes
 	}
-	h := sha256.New()
+	h := sha1.New() //nolint:gosec // G401: matches persisted Qwen index digests
 	if _, err := io.CopyN(h, f, n); err != nil {
 		return "", ""
 	}
@@ -331,7 +332,7 @@ func qwenReadDigests(path string, length int64) (head, tail string) {
 	if _, err := f.Seek(length-qwenIndexHeadBytes, io.SeekStart); err != nil {
 		return "", ""
 	}
-	ht := sha256.New()
+	ht := sha1.New() //nolint:gosec // G401: matches persisted Qwen index digests
 	if _, err := io.CopyN(ht, f, qwenIndexHeadBytes); err != nil {
 		return "", ""
 	}
