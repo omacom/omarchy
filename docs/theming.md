@@ -673,7 +673,7 @@ colors = "#00c000 #ffe000 #ff3030"
 | `shape` | `halo`, the default, `ribbons`, `bars`, `blocks` (bars in squares, as on an old equalizer) or `orb` (a ball of colored glass) |
 | `colors` | One to three colors. `bars` run from the first in the middle to the last at the sides, `blocks` from the first at the bottom to the last at the top, and an `orb` from the first at the bottom to the last at the top. Without it, the accent and its neighbors |
 | `size` | How wide it is, 48 to 400 pixels. Every shape has its own default: 104 for `halo` and `orb`, 128 for `bars` and `blocks`, 220 for `ribbons` |
-| `speed` | How fast it moves on its own, from 0 to 3. 1 by default. How it follows the voice stays the same |
+| `speed` | How fast it moves on its own, from 0 to 3. 1 by default. At 0 it moves only with the user's voice, and stands still while Omi thinks and speaks |
 
 In a `theme.toml` the section is `[shell.omi]`, where `colors` can also name palette colors. A shape the user picked with `omarchy voice effect <name>` wins over the theme's, until they pick `auto`.
 
