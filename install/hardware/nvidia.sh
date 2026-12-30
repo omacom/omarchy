@@ -56,15 +56,64 @@ elif omarchy-hw-nvidia; then
 
   # Per-session Hyprland NVIDIA env vars are handled by default/hypr/nvidia.lua.
 
-  # Configure modprobe for early KMS
+  # Configure modprobe for early KMS. Never truncate an existing file: a
+  # retry with the driver already installed must keep any module options the
+  # user or another tool added, so the line is only appended when missing.
+  boot_config_changed=0
   mkdir -p /etc/modprobe.d
-  cat > /etc/modprobe.d/nvidia.conf <<'EOF'
+  if [[ ! -e /etc/modprobe.d/nvidia.conf ]]; then
+    cat > /etc/modprobe.d/nvidia.conf <<'EOF'
 options nvidia_drm modeset=1
 EOF
+    boot_config_changed=1
+  elif ! grep -qx 'options nvidia_drm modeset=1' /etc/modprobe.d/nvidia.conf; then
+    printf '%s\n' 'options nvidia_drm modeset=1' >> /etc/modprobe.d/nvidia.conf
+    boot_config_changed=1
+  fi
 
-  # Configure mkinitcpio for early loading
+  # Configure mkinitcpio for early loading, again without truncating a file
+  # that already carries early-load or other MODULES settings.
   mkdir -p /etc/mkinitcpio.conf.d
-  cat > /etc/mkinitcpio.conf.d/nvidia.conf <<'EOF'
+  if [[ ! -e /etc/mkinitcpio.conf.d/nvidia.conf ]]; then
+    cat > /etc/mkinitcpio.conf.d/nvidia.conf <<'EOF'
 MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)
 EOF
+    boot_config_changed=1
+  elif ! grep -q 'nvidia_drm' /etc/mkinitcpio.conf.d/nvidia.conf; then
+    printf '%s\n' 'MODULES+=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)' >> /etc/mkinitcpio.conf.d/nvidia.conf
+    boot_config_changed=1
+  fi
+
+  # First-boot provisioning rebuilds once after every hardware step. Asking
+  # for that rebuild keeps an interrupted NVIDIA step from publishing a
+  # half-finished image. A standalone retry still rebuilds when the drop-ins
+  # are already in place but the previous rebuild never landed.
+  pending=/var/lib/omarchy/nvidia-boot-rebuild-pending
+  if [[ -n ${OMARCHY_IMAGE_BOOT_REBUILD:-} ]]; then
+    # The provisioner rebuilds once at the end and clears only its own request.
+    if (( boot_config_changed )) || [[ -f $pending ]]; then
+      : >"$OMARCHY_IMAGE_BOOT_REBUILD"
+      rm -f "$pending"
+    fi
+  else
+    # A package queue skips packages that are already installed, so no pacman
+    # hook rebuilds the initramfs after these drop-ins change.
+    if (( boot_config_changed )); then
+      mkdir -p /var/lib/omarchy
+      : >"$pending"
+    fi
+    if [[ -f $pending ]]; then
+      # apply hardware queues the driver and flushes it after this script.
+      # Rebuilding before those modules exist makes mkinitcpio fail and stops
+      # the install. Leave the marker so the next run rebuilds.
+      if ! compgen -G "/usr/lib/modules/*/extramodules/nvidia*.ko*" >/dev/null &&
+        ! compgen -G "/usr/lib/modules/*/kernel/nvidia*.ko*" >/dev/null &&
+        ! compgen -G "/usr/lib/modules/*/updates/dkms/nvidia*.ko*" >/dev/null; then
+        :
+      else
+        omarchy-boot-rebuild || exit 1
+        rm -f "$pending"
+      fi
+    fi
+  fi
 fi

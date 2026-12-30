@@ -297,6 +297,14 @@ fi
 
 hint_count=$((${#hints[@]} / 3))
 
+# Omasnap supplies the exact saved image here. Copy-only captures and cancelled
+# overlays send no image notification, and indexing never delays capture. This
+# runs before the Tiny check below, so screenshots saved in a Tiny session still
+# reach the search index even though no notification is shown.
+if [[ $app_name == "omasnap" && -n $image && -f $image ]]; then
+  omarchy-ml-shot index --path "$image" >/dev/null 2>&1 &
+fi
+
 # Tiny runs no notification server, by design (omarchy-system-tiny), so
 # there a notification is dropped quietly rather than failing its caller.
 if [[ -f ${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-tiny ]]; then

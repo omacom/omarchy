@@ -97,4 +97,11 @@ else
   if [[ -s $OMARCHY_PKG_QUEUE_FILE || -s $OMARCHY_SERVICE_QUEUE_FILE ]]; then
     run_logged "$OMARCHY_INSTALL/helpers/flush-packages.sh"
   fi
+
+  # nvidia.sh leaves this marker when the driver was only queued. Rebuild after
+  # the flush so the new modules land in the boot image.
+  if [[ -f /var/lib/omarchy/nvidia-boot-rebuild-pending ]]; then
+    run_logged omarchy-boot-rebuild
+    rm -f /var/lib/omarchy/nvidia-boot-rebuild-pending
+  fi
 fi
