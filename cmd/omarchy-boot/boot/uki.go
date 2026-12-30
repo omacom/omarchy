@@ -625,32 +625,31 @@ func hasCompleteKernelModules(dir string) bool {
 		dirHasKernelModule(filepath.Join(dir, "kernel"))
 }
 
-func (s *Syncer) retainKernelModules(kver string) bool {
+func (s *Syncer) retainKernelModules(kver string) (bool, error) {
 	if !filepath.IsLocal(kver) || kver == "." || filepath.Base(kver) != kver {
-		return false
+		return false, nil
 	}
 	modules := filepath.Join(s.LiveRoot(), "usr/lib/modules")
 	stash := filepath.Join(modules, ".omarchy-previous", kver)
 	if hasCompleteKernelModules(filepath.Join(modules, kver)) || hasCompleteKernelModules(stash) {
-		return true
+		return true, nil
 	}
 
 	// tmpfiles can empty .old before the next boot runs linux-modules-cleanup.
 	old := filepath.Join(modules, ".old", kver)
 	if IsSymlink(old) || !hasCompleteKernelModules(old) {
-		return false
+		return false, nil
 	}
-	err := os.MkdirAll(filepath.Dir(stash), 0o755)
-	if err == nil {
-		err = os.RemoveAll(stash)
+	if err := os.MkdirAll(filepath.Dir(stash), 0o755); err != nil {
+		return false, fmt.Errorf("could not retain previous kernel modules for %s: %w", kver, err)
 	}
-	if err == nil {
-		err = os.Rename(old, stash)
+	if err := os.RemoveAll(stash); err != nil {
+		return false, fmt.Errorf("could not retain previous kernel modules for %s: %w", kver, err)
 	}
-	if err != nil {
-		s.warn("could not retain previous kernel modules for %s: %v", kver, err)
+	if err := os.Rename(old, stash); err != nil {
+		return false, fmt.Errorf("could not retain previous kernel modules for %s: %w", kver, err)
 	}
-	return hasCompleteKernelModules(stash)
+	return hasCompleteKernelModules(stash), nil
 }
 
 func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, profiles map[string][]Profile) error {
@@ -790,7 +789,10 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 		if kver == "" {
 			continue
 		}
-		hasMods := s.retainKernelModules(kver)
+		hasMods, err := s.retainKernelModules(kver)
+		if err != nil {
+			return err
+		}
 		if cand == previous && hasMods {
 			keepPreviousPin = true
 		}
