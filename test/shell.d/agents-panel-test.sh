@@ -817,12 +817,14 @@ const evalKeyNav = (opts) => {
     'function computeKeyRows() {' + keyRowsBody + '}',
     fn('lineStop'),
     fn('moveKey'),
-    fn('keepModelSelection'),
     fn('providerIndexOfKey'),
     fn('lineOf'),
     fn('deleteSelected'),
     fn('activateSelection'),
-    'return { computeKeyRows, moveKey, keepModelSelection, providerIndexOfKey, lineOf, deleteSelected, activateSelection }'
+    fn('offerAt'),
+    fn('followOffer'),
+    fn('pointerMoved'),
+    'return { computeKeyRows, moveKey, providerIndexOfKey, lineOf, deleteSelected, activateSelection, offerAt, followOffer, pointerMoved }'
   ].join('\n')
   Object.defineProperty(ctx, 'keyRows', { get() { return fns.computeKeyRows() } })
   Object.defineProperty(ctx, 'keyTarget', {
@@ -835,21 +837,6 @@ const evalKeyNav = (opts) => {
   const fns = new Function('with (this) { ' + navSrc + ' }').call(ctx)
   return Object.assign(ctx, fns)
 }
-
-const picker = evalKeyNav({
-  picking: true, addGroup: () => [], ownModelOffers: [{ target: 'glimmer' }], previousKeyRows: [],
-  chooseOwnModel: i => { picker.chosen = picker.ownModelOffers[i].target }
-})
-picker.keepModelSelection()
-picker.moveKey(0, 1)
-picker.moveKey(0, 1)
-picker.ownModelOffers.unshift({ target: 'ext-chat' })
-picker.keepModelSelection()
-picker.activateSelection()
-assertEqual(picker.chosen, 'glimmer', 'Enter still chooses the highlighted recipe after discovery inserts a server')
-picker.ownModelOffers.splice(1, 1, { target: 'ext-other' })
-picker.keepModelSelection()
-assertEqual(picker.keyTarget, null, 'a vanished model leaves no replacement armed for Enter')
 
 const localStopped = { providerId: 'local', providerName: 'Inkling 2 Mini', localModel: { target: 'inkling-2-mini-tensorfold', host: '' } }
 const nav = evalKeyNav({ providers: [localStopped] })
@@ -880,6 +867,40 @@ const makesNav = evalKeyNav({ providers: [localStopped], makesOpenIndex: 0 })
 assert(!makesNav.keyRows[1].some(stop => stop.kind === 'providerRemove'), 'providerRemove is hidden while makes are open')
 const lockedNav = evalKeyNav({ providers: [localStopped], removable: () => false })
 assert(!lockedNav.keyRows[1].some(stop => stop.kind === 'providerRemove'), 'providerRemove is omitted for non-removable rows')
+
+// Offers come and go while the add screen is open: Enter adds the model the
+// cursor was put on, wherever its row went, and nothing once it's gone.
+const offered = (...targets) => targets.map(target => ({ target }))
+const offerNav = evalKeyNav({
+  picking: true, addStage: 'pick', addColumns: 3, addGroup: () => [], cursorActive: true, keyRow: 2, chosen: '', refreshed: 0,
+  ownModelOffers: offered('recipe-a', 'recipe-b'),
+  chooseOwnModel(index) { offerNav.chosen = offerNav.ownModelOffers[index].target },
+  refreshNow() { offerNav.refreshed++ }
+})
+offerNav.keyOffer = offerNav.offerAt(offerNav.keyRow)
+const offersBecome = (...targets) => {
+  offerNav.chosen = ''
+  offerNav.ownModelOffers = offered(...targets)
+  offerNav.followOffer()
+}
+offersBecome('ext-found', 'recipe-a', 'recipe-b')
+offerNav.activateSelection()
+assertEqual(offerNav.chosen, 'recipe-b', 'Enter adds the highlighted model after another is found above it')
+offersBecome('recipe-b')
+offerNav.activateSelection()
+assertEqual(offerNav.chosen, 'recipe-b', 'the cursor follows its model up when those above it go')
+offersBecome('recipe-a')
+offerNav.pointerActive = true // the mouse moves, over none of them
+offerNav.activateSelection()
+assertEqual(offerNav.chosen, '', 'Enter adds nothing once the highlighted model is gone')
+
+// Models found later take the cursor, unless the mouse has moved since; the
+// panel opening under a still mouse isn't that.
+const awaitNav = evalKeyNav({ opened: true, awaitingFound: true, pointerSeen: false, pointerSpot: { x: 1, y: 1 } })
+awaitNav.pointerMoved({ x: 5, y: 5 })
+assert(awaitNav.awaitingFound, 'opening under a still mouse keeps the cursor for the models found')
+awaitNav.pointerMoved({ x: 6, y: 5 })
+assert(!awaitNav.awaitingFound, 'moving the mouse keeps the cursor from the models found later')
 
 const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)[0]
 assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')

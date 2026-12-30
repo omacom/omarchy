@@ -163,7 +163,7 @@ Panel {
       for (var b = 0; b < blocks.length; b++)
         for (var c = 0; c < blocks[b].length; c += addColumns)
           rows.push(blocks[b].slice(c, c + addColumns).map(function(choice) { return { kind: "choice", index: choice.providerId } }))
-      for (var o = 0; o < ownModelOffers.length; o++) rows.push([{ kind: "ownModel", index: o, target: ownModelOffers[o].target }])
+      for (var o = 0; o < ownModelOffers.length; o++) rows.push([{ kind: "ownModel", index: o, offer: ownModelOffers[o].target }])
     } else if (addStage === "more") {
       var more = moreChoices
       for (var r = 0; r < more.length; r++) rows.push([{ kind: "choice", index: more[r].providerId }])
@@ -209,21 +209,33 @@ Panel {
     }
     return rows
   }
-  // Discovery can insert an offer above the cursor while the picker is open.
-  property var previousKeyRows: []
-  onKeyRowsChanged: keepModelSelection()
-
-  function keepModelSelection() {
-    var row = previousKeyRows[keyRow]
-    previousKeyRows = keyRows
-    if (!picking || !cursorActive || !row || row[0].kind !== "ownModel") return
-    var index = keyRows.findIndex(function(next) { return next[0].kind === "ownModel" && next[0].target === row[0].target })
-    if (index < 0) cursorActive = false
-    else keyRow = index
-  }
-
   property int keyRow: 0
   property int keyColumn: 0
+  onKeyRowChanged: keyOffer = offerAt(keyRow)
+  onKeyRowsChanged: followOffer()
+
+  // The offered model the cursor is on, null off them. Offers come and go
+  // while the add screen is open, so the cursor goes where its model does,
+  // and lets go when that's gone: Enter never adds one that took its place.
+  property var keyOffer: null
+
+  function offerAt(r) {
+    var row = keyRows[r]
+    return row && row[0].kind === "ownModel" ? row[0].offer : null
+  }
+
+  function followOffer() {
+    if (picking && keyOffer !== null && offerAt(keyRow) !== keyOffer) {
+      for (var r = 0; r < keyRows.length; r++) {
+        if (offerAt(r) !== keyOffer) continue
+        keyRow = r
+        return
+      }
+      keyRow = -1
+    }
+    keyOffer = offerAt(keyRow)
+  }
+
   // What the keys act on: the cursor, shown or, while the mouse leads,
   // following it unseen, so Enter and Delete still work on what it's over.
   readonly property var keyTarget: {
@@ -1156,7 +1168,7 @@ Panel {
   // The add screen at the models found running here, once it has their rows,
   // unless the cursor has been moved meanwhile.
   property bool awaitingFound: false
-  onFoundOfferCountChanged: pointAtFound()
+  onFoundOfferCountChanged: Qt.callLater(root.pointAtFound)
 
   function showOwnModels() {
     addAccount()
@@ -1501,9 +1513,15 @@ Panel {
   // under a parked one, which reads as hovering whatever lands beneath it.
   property bool pointerActive: false
   property point pointerSpot: Qt.point(-1, -1)
+  // Whether the open panel has had the mouse on it: where it's first seen is
+  // where it already was, not a move.
+  property bool pointerSeen: false
   function pointerMoved(spot) {
+    var seen = pointerSeen
+    pointerSeen = opened // not as it fades out
     if (spot.x === pointerSpot.x && spot.y === pointerSpot.y) return
     pointerSpot = spot
+    if (seen) awaitingFound = false
     if (pointerActive) return
     pointerActive = true
     cursorActive = false
@@ -2126,6 +2144,7 @@ Panel {
   readonly property Item openFocusItem: addStage === "running" && addNeedsPaste && pasteFieldItem ? pasteFieldItem : panel.loadedContent
   onOpenedChanged: if (!opened) {
     awaitingFound = false
+    pointerSeen = false
     openRefresh.stop()
     resetProviderDrag()
     makesOpenIndex = -1
@@ -2777,6 +2796,11 @@ Panel {
           width: parent.width
           implicitHeight: ownModelText.implicitHeight + Style.space(16)
           onHasCursorChanged: if (hasCursor) root.revealItem(ownModel)
+          // Offers landing above it push it down, maybe out of sight.
+          Connections {
+            target: ownModel.hasCursor ? panelFlick : null
+            function onContentHeightChanged() { root.revealItem(ownModel) }
+          }
 
           CursorSurface {
             anchors.fill: parent
