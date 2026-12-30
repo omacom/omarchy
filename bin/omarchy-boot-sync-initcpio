@@ -96,6 +96,9 @@ case ${1:-} in
   compute_hash
   ;;
 --record | --pacman-hook | "")
+  if [[ ${1:-} == "--pacman-hook" ]]; then
+    trap 'if (( $? != 0 )); then echo "omarchy-boot-sync-initcpio: pacman hook failed" >&2; fi' EXIT
+  fi
   backends=$("$BACKEND_CMD" --managed)
   if [[ -z $backends || $backends == "none" ]] || ! has_installed_kernels; then
     exit 0

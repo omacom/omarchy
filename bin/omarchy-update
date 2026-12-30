@@ -228,7 +228,8 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   boot_verified=1
   omarchy-update-boot || boot_verified=0
   # A failed firmware or DKMS rebuild leaves the old image with a matching kernel version.
-  if [[ -f /tmp/omarchy-update.log ]] && tail -c "+$((update_log_start + 1))" /tmp/omarchy-update.log | grep -q '^omarchy-boot-rebuild: pacman install hook failed'; then
+  if [[ -f /tmp/omarchy-update.log ]] && tail -c "+$((update_log_start + 1))" /tmp/omarchy-update.log |
+    grep -Eq '^omarchy-boot-(rebuild: pacman install|sync-initcpio: pacman) hook failed'; then
     boot_verified=0
   fi
   resume_keyring_wkd_sync

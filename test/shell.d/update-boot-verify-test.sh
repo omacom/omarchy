@@ -127,11 +127,13 @@ rm -f "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
 cat >"$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" <<'STUB'
 #!/bin/bash
 [[ ${1:-} == "--pending" ]] && exit 0
-printf 'omarchy-boot-rebuild: pacman install hook failed\r\n' >>"$SUDO_TEST_ROOT/../update.log"
+printf '%s\r\n' "$HOOK_FAILURE" >>"$SUDO_TEST_ROOT/../update.log"
 STUB
 chmod +x "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
-run_update x86 "$tmp/failing" systemd-boot 0
-(( status == 1 )) && ! reboot_offered || fail "a failed rebuild must block reboot even when the existing images verify"
+for failure in "omarchy-boot-rebuild: pacman install hook failed" "omarchy-boot-sync-initcpio: pacman hook failed"; do
+  HOOK_FAILURE=$failure run_update x86 "$tmp/failing" systemd-boot 0
+  (( status == 1 )) && ! reboot_offered || fail "a failed rebuild must block reboot even when the existing images verify" "$failure"
+done
 pass "a failed rebuild during AUR blocks reboot despite a matching kernel version"
 
 # Expiring the sudo cache during AUR forces omarchy-update to re-authenticate
