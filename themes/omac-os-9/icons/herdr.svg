@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Herdr</title>
+  <path fill="#1b4458" stroke="#1b4458" stroke-width=".06" d="M4 3h24v1h-24zM3 4h1v1h-1zM28 4h1v1h-1zM2 5h1v22h-1zM29 5h1v22h-1zM3 27h1v1h-1zM28 27h1v1h-1zM4 28h24v1h-24z"/>
+  <path fill="#222233" stroke="#222233" stroke-width=".06" d="M4 4h24v5h-24zM3 5h1v22h-1zM28 5h1v7h-1zM4 9h10v2h-10zM15 9h1v1h-1zM20 9h8v1h-8zM14 10h1v1h-1zM21 10h7v2h-7zM4 11h8v1h-8zM15 11h4v1h-4zM4 12h7v1h-7zM19 12h1v2h-1zM21 12h1v3h-1zM26 12h1v1h-1zM4 13h6v1h-6zM17 13h1v1h-1zM4 14h5v14h-5zM16 14h1v1h-1zM17 15h1v1h-1zM20 15h1v1h-1zM9 18h4v10h-4zM13 19h1v9h-1zM14 21h1v7h-1zM15 25h1v3h-1zM16 26h1v2h-1z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#44aadd" stroke="#44aadd" stroke-width=".06" d="M14 9h1v1h-1zM16 9h4v2h-4zM15 10h1v1h-1zM20 10h1v5h-1zM12 11h3v2h-3zM19 11h1v1h-1zM11 12h1v6h-1zM15 12h4v1h-4zM22 12h4v16h-4zM27 12h2v15h-2zM10 13h1v5h-1zM13 13h4v1h-4zM18 13h1v15h-1zM26 13h1v15h-1zM9 14h1v4h-1zM13 14h3v5h-3zM17 14h1v1h-1zM19 14h1v14h-1zM12 15h1v3h-1zM16 15h1v11h-1zM21 15h1v13h-1zM17 16h1v12h-1zM20 16h1v12h-1zM14 19h2v2h-2zM15 21h1v4h-1zM27 27h1v1h-1z"/>
+  <path fill="#eebb22" stroke="#eebb22" stroke-width=".06" d="M12 13h1v2h-1z"/>
+</svg>

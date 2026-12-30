@@ -126,14 +126,25 @@ The apps button's menu, _Appearance_ in the Omarchy menu, and commands in a term
 
 | Setting | What it does | In the Omarchy menu | From a terminal |
 | --- | --- | --- | --- |
-| _Position_ | Picks the edge of the screen the dock sits on | _Appearance > Dock > Dock Position_ | `omarchy dock position left` |
+| _Position_ | Picks the edge of the screen the dock sits on | _Appearance > Dock > Position_ | `omarchy dock position left` |
 | _Layout_ | Sets [the default layout](#the-default-layout) | _Appearance > Workspace Layout_ | `omarchy hyprland workspace layout default scrolling` |
-| _Visibility_ | Keeps the dock always on, has the first app hide it, or keeps it always hidden | _Appearance > Dock > Dock Visibility_ | `omarchy dock visibility always` |
-| _Background_ | Keeps the icons _Glassy_ or _Clear_ always | _Appearance > Dock > Dock Background_ | `omarchy dock background glassy` |
+| _Visibility_ | Keeps the dock always on, has the first app hide it, or keeps it always hidden | _Appearance > Dock > Visibility_ | `omarchy dock visibility always` |
+| _Background_ | Keeps the icons _Glassy_ or _Clear_ always | _Appearance > Dock > Background_ | `omarchy dock background glassy` |
 
 Unless you set a background, the icons stand bare on an empty workspace, and on a glassy shelf that blurs whatever is behind them once the workspace has a window.
 
-To turn the dock off, use _Appearance > Dock > Dock Visibility > Disable Dock_ or `omarchy dock visibility off`.
+To turn the dock off, use _Appearance > Dock > Visibility > Disable_ or `omarchy dock visibility off`. It then only comes out while a window is minimized, so you can get that window back, unless the bar has a [window list or menu bar](09-the-top-bar.md#a-taskbar-or-a-menu-bar).
+
+### Desktop icons
+
+The desktop is bare as it comes. _Appearance > Desktop Icons_ puts icons down the left or right side of it, for your computer, home folder, documents, disk, network, browser, terminal, settings and trash. Double-click one to open it.
+
+To have only some of them, name the ones you want, in order:
+
+```bash
+omarchy desktop icons left home documents trash
+omarchy desktop icons off
+```
 
 ### Grouping windows
 
@@ -157,7 +168,9 @@ It works well for controls or a terminal you want to interact with quickly witho
 
 Finally, there's a half-height Quake console that drops down over whatever workspace you're currently on. Toggle it with `Super + the key above Tab` (grave on US layouts), and place a window there using `Super + Shift + the key above Tab`.
 
-The first time it opens, it starts your default [agent](32-ai.md), or asks you to pick one if you haven't chosen one yet. While the console holds a single window, it drops down as a centered panel rather than spanning the screen. Put a second app on it and it goes back to the full width, so the two have room to sit side by side.
+The first time it opens, it starts a terminal. If you'd rather have your default [agent](32-ai.md) there, pick it under _Setup > Keyboard > Qconsole_. Machines installed before this setting existed stay on the agent until you change it.
+
+While the console holds a single window, it drops down as a centered panel rather than spanning the screen. Put a second app on it and it goes back to the full width, so the two have room to sit side by side.
 
 To move a window off either the scratchpad or the console, send it directly to another workspace with something like `Super + Shift + 1`.
 

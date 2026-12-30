@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$SHELL_TEST_DIR/agents-core.sh"
 
 require_command jq
 require_command python3
@@ -27,6 +28,7 @@ printf '#!/bin/bash\necho "pkexec $*" >>"$OMARCHY_TEST_PKG_LOG"\n' >"$pkg_bin/pk
 printf '#!/bin/bash\necho "pkg-add $*" >>"$OMARCHY_TEST_PKG_LOG"\n' >"$pkg_bin/omarchy-pkg-add"
 printf '#!/bin/bash\nexit 1\n' >"$pkg_bin/omarchy-pkg-present"
 printf '#!/bin/bash\nexit 0\n' >"$pkg_bin/omarchy-region-global"
+printf '#!/bin/bash\n[[ $1 != -Si || -z ${OMARCHY_TEST_NOT_BUILT:-} ]]\n' >"$pkg_bin/pacman"
 chmod +x "$pkg_bin"/*
 
 # The CLIs report which home they were started in, and a login writes the
@@ -190,7 +192,7 @@ export XDG_STATE_HOME="$test_tmp/state"
 # No test reaches the running shell, whatever PATH it runs with.
 export XDG_RUNTIME_DIR="$test_tmp/runtime"
 mkdir -p "$XDG_RUNTIME_DIR"
-export PATH="$pkg_bin:$mock_bin:$ROOT/bin:$PATH"
+export PATH="$pkg_bin:$mock_bin:$ROOT/cmd/omarchy-agents/build:$ROOT/bin:$PATH"
 export OMARCHY_PATH="$ROOT"
 export OMARCHY_TEST_NOTIFICATIONS="$notifications"
 export OMARCHY_TEST_BROWSER_LOG="$test_tmp/browser"
@@ -386,7 +388,7 @@ system_bin="$test_tmp/system-bin"
 mkdir -p "$system_bin"
 ln -s /usr/bin/* "$system_bin/"
 rm -f "$system_bin/claude" "$system_bin/codex" "$system_bin/grok"
-cli_only_path="$mock_bin:$ROOT/bin:$system_bin"
+cli_only_path="$mock_bin:$ROOT/cmd/omarchy-agents/build:$ROOT/bin:$system_bin"
 mv "$mock_bin/grok" "$test_tmp/grok-aside"
 PATH=$cli_only_path omarchy-agent-account-dispatch
 [[ -x $dispatchers/claude && -x $dispatchers/codex && ! -e $dispatchers/grok ]] ||
@@ -574,6 +576,23 @@ OMARCHY_TEST_DEFAULT_AGENT=claude omarchy-agent-account-threshold 90 >/dev/null
 if omarchy-agent-account-threshold claude soon >/dev/null 2>&1; then
   fail "threshold refuses anything but a percentage"
 fi
+check_threshold_help() {
+  local default_agent=$1
+  shift
+  OMARCHY_TEST_DEFAULT_AGENT=$default_agent omarchy-agent-account-threshold "$@" >"$test_tmp/threshold.out" 2>"$test_tmp/threshold.err" ||
+    fail "threshold $* exits 0 (default=${default_agent:-none})" "exit $? stderr=$(cat "$test_tmp/threshold.err")"
+  [[ $(<"$test_tmp/threshold.out") == "Usage: omarchy-agent-account-threshold [claude|codex|grok|agy] [percent]" && ! -s $test_tmp/threshold.err ]] ||
+    fail "threshold $* prints usage to stdout (default=${default_agent:-none})" "out=$(cat "$test_tmp/threshold.out") err=$(cat "$test_tmp/threshold.err")"
+}
+check_threshold_help "" --help
+check_threshold_help "" -h
+check_threshold_help claude --help
+check_threshold_help claude claude --help
+check_threshold_help claude claude 80 --help
+[[ $(jq -r .threshold "$accounts/claude.json") == 90 ]] || fail "threshold help leaves the configured threshold unchanged"
+if omarchy-agent-account-threshold claude -- --help >/dev/null 2>&1; then
+  fail "threshold stops looking for help at --"
+fi
 pass "threshold sets when an account is announced"
 
 omarchy-agent-account-use claude main >/dev/null
@@ -592,50 +611,19 @@ pass "remove forgets an added account without touching shared files"
 
 # A registry that can't be saved leaves the new login pending for recovery,
 # rather than in a home nothing can manage.
-STATE="$ROOT/bin/omarchy-agent-account-state" python3 - <<'PY' || fail "a failed registration rolls the new home back to pending"
-import importlib.machinery, importlib.util, json, os, sys
-loader = importlib.machinery.SourceFileLoader("state", os.environ["STATE"])
-spec = importlib.util.spec_from_loader(loader.name, loader)
-state = importlib.util.module_from_spec(spec)
-loader.exec_module(state)
-
-pending = state.begin("claude")
-(pending / ".claude.json").write_text(json.dumps({"oauthAccount": {"accountUuid": "u-stranded", "emailAddress": "stranded@example.com"}}))
-(pending / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {"accessToken": "test-token"}}))
-
-def broken_save(provider, registry):
-  raise OSError("disk full")
-state.save = broken_save
-
-try:
-  state.register("claude", "Stranded", pending)
-except OSError:
-  pass
-else:
-  sys.exit("register should fail when the registry can't be saved")
-assert pending.is_dir(), "the login goes back to pending"
-assert not (state.accounts_root() / "claude" / "stranded").exists(), "no home is left outside the registry"
-# Remove the recoverable fixture before later tests.
-import shutil
-shutil.rmtree(pending)
-PY
-pass "a failed registration rolls the new home back to pending"
+run_agents_go_test ./accounts '^TestRegisterRollbackAndRecovery$' "a failed registration rolls the new home back to pending"
 
 # A settings cache whose settings aren't an object costs only the plan.
-STATE="$ROOT/bin/omarchy-agent-account-state" python3 - <<'PY' || fail "a Grok settings cache of the wrong shape reads as no plan"
-import importlib.machinery, importlib.util, json, os, tempfile
-from pathlib import Path
-loader = importlib.machinery.SourceFileLoader("state", os.environ["STATE"])
-spec = importlib.util.spec_from_loader(loader.name, loader)
-state = importlib.util.module_from_spec(spec)
-loader.exec_module(state)
-
-home = Path(tempfile.mkdtemp(dir=os.environ["HOME"]))
-(home / "auth.json").write_text(json.dumps({"https://auth.x.ai::client": {"user_id": "u-odd", "email": "odd@example.com"}}))
-(home / "settings_cache.json").write_text(json.dumps({"payload": json.dumps({"settings": "x"})}))
-found = state.grok_identity(home)
-assert found["plan"] == "" and found["email"] == "odd@example.com", found
-PY
+(
+  odd_home="$test_tmp/grok-odd-home"
+  odd_state="$test_tmp/grok-odd-state"
+  mkdir -p "$odd_home/.grok" "$odd_state"
+  printf '{"https://auth.x.ai::client":{"user_id":"u-odd","email":"odd@example.com"}}\n' >"$odd_home/.grok/auth.json"
+  printf '{"payload":"{\\"settings\\":\\"x\\"}"}\n' >"$odd_home/.grok/settings_cache.json"
+  found=$(HOME="$odd_home" XDG_STATE_HOME="$odd_state" omarchy-agent-account-state list grok)
+  [[ $(jq -r '.[0].accounts[0] | "\(.plan)|\(.email)"' <<<"$found") == "|odd@example.com" ]] ||
+    fail "a Grok settings cache of the wrong shape reads as no plan" "$found"
+)
 pass "a Grok settings cache of the wrong shape reads as no plan"
 
 # ------------------------------------------------------------ panel add flow
@@ -806,7 +794,7 @@ pass "an added account that can't be selected says so"
 lazy_data="$test_tmp/lazy-mise"
 lazy_bin="$test_tmp/lazy-bin"
 lazy_pkexec="$test_tmp/lazy-pkexec"
-lazy_path="$lazy_pkexec:$pkg_bin:$HOME/.local/state/omarchy/agent-accounts/bin:$lazy_bin:$ROOT/bin:$system_bin"
+lazy_path="$lazy_pkexec:$pkg_bin:$HOME/.local/state/omarchy/agent-accounts/bin:$lazy_bin:$ROOT/cmd/omarchy-agents/build:$ROOT/bin:$system_bin"
 mkdir -p "$lazy_bin" "$lazy_pkexec"
 for helper in omarchy-notification-send omarchy-agent-usage-update omarchy-default-agent omarchy-launch-browser; do
   ln -s "$mock_bin/$helper" "$lazy_bin/$helper"
@@ -870,62 +858,13 @@ grep -q "^run codex" "$test_tmp/lazy-log" && fail "a cancelled install never sta
 : >"$test_tmp/lazy-log"
 OMARCHY_TEST_LOGIN_UUID=u-lazy OMARCHY_TEST_LOGIN_EMAIL=lazy@example.com add_lazy Lazy >"$test_tmp/lazy-output" 2>&1 ||
   fail "adding an account installs its CLI first" "$(cat "$test_tmp/lazy-output")"
-[[ $(grep '^@@omarchy \(status\|progress\)' "$test_tmp/lazy-output" | head -3) == $'@@omarchy status Installing the Codex CLI…\n@@omarchy progress 0 0 0\n@@omarchy status Sign in as the account you\'re adding in the private window that opens.' ]] ||
+[[ $(grep '^@@omarchy \(status\|install\)' "$test_tmp/lazy-output" | head -2) == "@@omarchy install $(omarchy-i18n agents.installingCli Codex)"$'\n'"@@omarchy status $(omarchy-i18n agents.signInPrivate)" ]] ||
   fail "a CLI install is reported before the sign-in" "$(cat "$test_tmp/lazy-output")"
 # Through the packaged helper when it's installed, pacman itself until then.
 [[ $(cat "$test_tmp/lazy-log") == @($'pkexec /usr/bin/omarchy-pkg-add-curated openai-codex\nrun codex login'|$'pkexec /usr/bin/pacman -S --noconfirm --needed -- openai-codex\nrun codex login') ]] ||
   fail "the CLI's package is installed before its login runs" "$(cat "$test_tmp/lazy-log")"
 grep -qx "@@omarchy done Added Lazy (lazy@example.com)." "$test_tmp/lazy-output" ||
   fail "a sign-in after an install finishes as usual" "$(cat "$test_tmp/lazy-output")"
-
-# When pacman draws progress bars on the stdout PTY, install_cli translates
-# downloading, verification, extraction, and hooks into monotonic progress
-# events while keeping stdin off the terminal for graphical polkit.
-rm -f "$lazy_bin/codex"
-cat >"$lazy_pkexec/pkexec" <<SH
-#!/bin/bash
-if [[ -t 0 || ! -t 1 ]]; then
-  echo "expected stdin non-tty and stdout tty" >&2
-  exit 2
-fi
-printf ':: Retrieving packages...\r\n'
-printf ' openai-codex-0.172.0-1-x86_64.pkg.tar.zst.sig   119.0 B   1.2 KiB/s 00:00 [######] 100%%\r\n'
-printf ' openai-codex-0.172.0-1-x86_64   45.0 MiB  18.0 MiB/s 00:05 [---C      ]  25%%\r'
-sleep 0.1
-printf ' openai-codex-0.172.0-1-x86_64  180.0 MiB  20.0 MiB/s 00:00 [##########] 100%%\r\n'
-printf 'checking keys in keyring          [##########] 100%%\r\n'
-printf 'checking package integrity        [#####-----]  50%%\r'
-sleep 0.1
-printf 'checking package integrity        [##########] 100%%\r\n'
-printf ':: Processing package changes...\r\n'
-printf '(1/1) installing openai-codex     [#####-----]  50%%\r'
-sleep 0.1
-printf '(1/1) installing openai-codex     [##########] 100%%\r\n'
-printf ':: Running post-transaction hooks...\r\n'
-printf '(1/2) Updating desktop file MIME type database...\r\n'
-printf '(2/2) Updating icon theme caches...\r\n'
-ln -s "$lazy_bin/mise" "$lazy_bin/codex"
-SH
-chmod +x "$lazy_pkexec/pkexec"
-OMARCHY_TEST_LOGIN_UUID=u-prog OMARCHY_TEST_LOGIN_EMAIL=prog@example.com add_lazy Prog >"$test_tmp/lazy-progress" 2>&1 ||
-  fail "a CLI install streams pacman progress over a stdout PTY" "$(cat "$test_tmp/lazy-progress")"
-python3 - "$test_tmp/lazy-progress" <<'PY' || fail "pacman progress lines map to downloading, verifying, and installing events" "$(cat "$test_tmp/lazy-progress")"
-import sys
-events = []
-for line in open(sys.argv[1]):
-  if line.startswith("@@omarchy progress "):
-    parts = line.strip().split()
-    events.append((int(parts[2]), int(parts[3]), int(parts[4]), parts[5] if len(parts) > 5 else ""))
-dl = [e for e in events if e[3] == "downloading"]
-ver = [e for e in events if e[3] == "verifying"]
-inst = [e for e in events if e[3] == "installing"]
-assert len(dl) >= 2, f"expected download updates: {events}"
-assert dl[0][0] < dl[0][1] and dl[0][2] > 15_000_000, f"expected partial download with rate (ignoring .sig): {dl}"
-assert dl[-1][0] == dl[-1][1] and dl[-1][0] > dl[0][0], f"expected download completion: {dl}"
-assert ver and ver[-1][0] > ver[0][0] and ver[-1][2] == 0, f"expected verifying progress: {ver}"
-assert inst and inst[-1][0] > inst[0][0] and inst[-1][0] >= 95, f"expected extraction + hooks progress: {inst}"
-PY
-pass "a CLI install streams real download, verification, and install progress"
 
 # Installed, by Omarchy or some other way: it signs in directly.
 : >"$test_tmp/lazy-log"
@@ -939,7 +878,7 @@ OMARCHY_TEST_LOGIN_UUID=u-lazy-3 OMARCHY_TEST_LOGIN_EMAIL=lazy3@example.com \
   PATH="$lazy_path:$lazy_data/shims" MISE_DATA_DIR="$lazy_data" omarchy-agent-account-add --events codex Mised </dev/null >>"$test_tmp/lazy-again" 2>&1 ||
   fail "a CLI from the user's own mise signs in directly" "$(cat "$test_tmp/lazy-again")"
 rm "$lazy_data/shims/codex"
-grep -q "^@@omarchy progress" "$test_tmp/lazy-again" && fail "an installed CLI isn't installed again" "$(cat "$test_tmp/lazy-again")"
+grep -q "^@@omarchy install" "$test_tmp/lazy-again" && fail "an installed CLI isn't installed again" "$(cat "$test_tmp/lazy-again")"
 grep -q "^pkexec" "$test_tmp/lazy-log" && fail "an installed CLI isn't installed again" "$(cat "$test_tmp/lazy-log")"
 pass "a missing CLI is installed, with a way to cancel, before its sign-in"
 
@@ -1061,22 +1000,52 @@ omarchy-agent-account-state refresh claude
   fail "refresh saves who each home is signed in as now"
 pass "refresh saves who each home is signed in as now"
 
-# First sign-in for Claude, Codex, and Gemini installs the desktop app as part
-# of the setup progress bar before browser OAuth opens (outside China).
-: >"$OMARCHY_TEST_PKG_LOG"
-(
-  export HOME="$test_tmp/events-first-home" XDG_STATE_HOME="$test_tmp/events-first-state"
-  mkdir -p "$HOME/.codex"
-  OMARCHY_TEST_LOGIN_UUID=acct-fast OMARCHY_TEST_LOGIN_EMAIL=fast@example.com \
-    omarchy-agent-account-add --events codex </dev/null >"$test_tmp/events-first-output"
-  grep -qx "@@omarchy progress 0 0 0" "$test_tmp/events-first-output" ||
-    fail "a panel first sign-in drives the inline progress meter while installing the GUI" "$(cat "$test_tmp/events-first-output")"
-  grep -qx "@@omarchy done $(omarchy-i18n agents.signedIn Codex)" "$test_tmp/events-first-output" ||
-    fail "a panel first sign-in completes after installing the GUI" "$(cat "$test_tmp/events-first-output")"
-)
-grep -Fq "openai-codex-desktop" "$OMARCHY_TEST_PKG_LOG" ||
-  fail "first Codex sign-in installs openai-codex-desktop as part of setup" "$(cat "$OMARCHY_TEST_PKG_LOG" 2>/dev/null)"
-pass "first sign-in installs desktop app as part of the setup progress meter"
+# A first sign-in for Claude, Codex, and Gemini installs the desktop app along
+# with the CLI, in one transaction followed in the install notification, before
+# the browser opens. Where the app isn't built, the CLI installs by itself.
+for not_built in "" 1; do
+  : >"$test_tmp/lazy-log"
+  : >"$notifications"
+  rm -f "$lazy_bin/codex"
+  cat >"$lazy_pkexec/pkexec" <<SH
+#!/bin/bash
+echo "pkexec \$*" >>"$test_tmp/lazy-log"
+ln -s "$lazy_bin/mise" "$lazy_bin/codex"
+SH
+  (
+    export HOME="$test_tmp/first-home$not_built" XDG_STATE_HOME="$test_tmp/first-state$not_built" OMARCHY_TEST_NOT_BUILT=$not_built
+    export XDG_DATA_HOME="$HOME/.local/share" XDG_DATA_DIRS="$test_tmp/no-data"
+    mkdir -p "$HOME/.codex" "$XDG_DATA_HOME/applications"
+    [[ -n $not_built ]] || touch "$XDG_DATA_HOME/applications/chatgpt.desktop"
+    OMARCHY_TEST_LOGIN_UUID=acct-fast OMARCHY_TEST_LOGIN_EMAIL=fast@example.com add_lazy >"$test_tmp/first-output" 2>&1
+  ) || fail "a panel first sign-in installs and signs in" "$(cat "$test_tmp/first-output")"
+  packages="openai-codex openai-codex-desktop"
+  [[ -z $not_built ]] || packages="openai-codex"
+  grep '^pkexec' "$test_tmp/lazy-log" | grep -qE -- " $packages\$" && [[ $(grep -c '^pkexec' "$test_tmp/lazy-log") == 1 ]] ||
+    fail "a first sign-in installs $packages at once" "$(cat "$test_tmp/lazy-log")"
+  grep -qF -- "$(omarchy-i18n install.title Codex)" "$notifications" ||
+    fail "a panel install is followed in the install notification" "$(cat "$notifications")"
+  [[ $(grep -cF -- "$(omarchy-i18n install.ready Codex)" "$notifications") == 1 ]] || fail "only the sign-in says the agent is ready" "$(cat "$notifications")"
+  grep -qx "@@omarchy done $(omarchy-i18n agents.signedIn Codex)" "$test_tmp/first-output" ||
+    fail "a panel first sign-in completes after installing" "$(cat "$test_tmp/first-output")"
+  pinned=$(HOME="$test_tmp/first-home$not_built" omarchy-dock pinned)
+  if [[ -z $not_built ]]; then
+    grep -qx "chatgpt" <<<"$pinned" || fail "a first sign-in keeps the desktop app in the dock" "$pinned"
+    # Taken out of the dock, it stays out when another account is added.
+    (
+      export HOME="$test_tmp/first-home" XDG_STATE_HOME="$test_tmp/first-state"
+      export XDG_DATA_HOME="$HOME/.local/share" XDG_DATA_DIRS="$test_tmp/no-data"
+      omarchy-dock unpin chatgpt
+      OMARCHY_TEST_LOGIN_UUID=acct-second OMARCHY_TEST_LOGIN_EMAIL=second@example.com add_lazy Second >"$test_tmp/second-output" 2>&1 ||
+        fail "a second account signs in" "$(cat "$test_tmp/second-output")"
+      ! omarchy-dock pinned | grep -qx "chatgpt" || fail "a second account leaves the dock alone"
+    ) || exit 1
+  else
+    ! grep -qx "chatgpt" <<<"$pinned" || fail "an app that isn't installed isn't put in the dock" "$pinned"
+  fi
+done
+pass "a first sign-in keeps the desktop app in the dock, and only then"
+pass "a first sign-in installs the CLI and desktop app together, in the install notification"
 
 # ------------------------------------------------------------ removing the primary
 
@@ -1143,26 +1112,7 @@ pass "first sign-in installs desktop app as part of the setup progress meter"
 
   # A registry that can't be saved leaves the next primary's login in its own
   # home as well, so trying again still finds it.
-  STATE="$ROOT/bin/omarchy-agent-account-state" python3 - <<'PY' || fail "a failed save while promoting keeps the next primary's login"
-import importlib.machinery, importlib.util, json, os
-loader = importlib.machinery.SourceFileLoader("state", os.environ["STATE"])
-spec = importlib.util.spec_from_loader(loader.name, loader)
-state = importlib.util.module_from_spec(spec)
-loader.exec_module(state)
-
-def broken_save(provider, registry):
-  raise OSError("disk full")
-state.save = broken_save
-try:
-  state.remove("codex", "main")
-except OSError:
-  pass
-else:
-  raise SystemExit("remove should fail when the registry can't be saved")
-side = state.accounts_root() / "codex" / "side" / "auth.json"
-assert side.is_file(), "the next primary's own home keeps its login"
-assert json.loads(side.read_text())["tokens"]["account_id"] == "c-side"
-PY
+  run_agents_go_test ./accounts '^TestCodexPromoteSaveFailurePreservesLogin$' "a failed save while promoting keeps the next primary's login"
   omarchy-agent-account-remove codex main </dev/null >/dev/null
   [[ $(jq -r .tokens.account_id "$HOME/.codex/auth.json") == c-side && ! -e $accounts/codex/side ]] ||
     fail "removing the Codex primary moves the next account's login into ~/.codex"
@@ -1319,6 +1269,17 @@ pass "any account can be removed, the primary handing its role on"
   if omarchy-agent-account-remove claude work </dev/null >/dev/null 2>&1; then
     kill "$desktop_holder" 2>/dev/null || true
     fail "removing an account whose desktop profile is open is refused"
+  fi
+  kill "$desktop_holder" 2>/dev/null || true
+  wait "$desktop_holder" 2>/dev/null || true
+
+  # Claude's real process joins its command line into one string.
+  (exec -a "claude-desktop --user-data-dir=$accounts/claude/.desktop/work" sleep 30) &
+  desktop_holder=$!
+  sleep 0.2
+  if omarchy-agent-account-remove claude work </dev/null >/dev/null 2>&1; then
+    kill "$desktop_holder" 2>/dev/null || true
+    fail "removing an account is refused while its desktop app has a joined command line"
   fi
   kill "$desktop_holder" 2>/dev/null || true
   wait "$desktop_holder" 2>/dev/null || true

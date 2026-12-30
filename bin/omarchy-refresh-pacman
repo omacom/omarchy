@@ -59,21 +59,29 @@ rm -rf "$rendered"
 # transaction below.
 omarchy-hook pre-refresh-pacman
 
-# Stable and rc publish omarchy and omarchy-settings; the -dev pair is edge's.
-# A stable or rc repository can still list an old -dev build (stable's listed
-# 4.0.0.r1832 from August to October 2026), and -uu would move an edge machine
-# onto it here, before omarchy-channel-set swaps the pair, and leave the
-# machine on that old build. The -dev pair is left to the swap.
-ignore=()
+options=()
+targets=()
 if [[ $channel == "stable" || $channel == "rc" ]]; then
-  ignore=(--ignore omarchy-dev,omarchy-settings-dev)
+  # Ignore stale -dev builds in the destination repo. Replace installed ones in this
+  # transaction so their dependencies can't block the downgrade (#19955).
+  options=(--ignore omarchy-dev,omarchy-settings-dev)
+  for pkg in omarchy omarchy-settings; do
+    if pacman -Q "$pkg-dev" &>/dev/null; then
+      targets+=("$pkg")
+    fi
+  done
+
+  # Accept conflict removals only when swapping out a -dev package.
+  if (( ${#targets[@]} )); then
+    options+=(--ask 4)
+  fi
 fi
 
 # Arch split .NET 10 out of dotnet-runtime when 11 took the name, and pacman won't pull it in for Pinta by itself.
-also=()
 if pacman -Q pinta &>/dev/null; then
-  also=(--needed dotnet-runtime-10.0)
+  options+=(--needed)
+  targets+=(dotnet-runtime-10.0)
 fi
 
 # Reset all package DBs and then update
-omarchy-update-pacman -Syyuu --noconfirm "${ignore[@]}" "${also[@]}"
+omarchy-update-pacman -Syyuu --noconfirm "${options[@]}" "${targets[@]}"
