@@ -1,6 +1,6 @@
 echo "Install Capitaine cursors for existing Omarchy users"
 
-omarchy-pkg-add capitaine-cursors
+omarchy-pkg-add capitaine-cursors || true
 
 # GTK apps reading the GNOME preference keep the old theme until it is set, but do
 # not replace a cursor the user chose themselves.
