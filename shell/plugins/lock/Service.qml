@@ -362,6 +362,7 @@ Item {
   // then takes both away again if nothing else happens. The idle service
   // repeats the same request without sleeping, so the sleep has to be seen.
   function noteSleepRequested() {
+    enteredPassword = ""
     if (!lockRequested) return
     // logind holds a suspend for its inhibitor delay, at most 15 seconds here.
     fingerprintResumeTimer.ticksLeft = 20
@@ -419,7 +420,10 @@ Item {
     armFingerprintRetry(FingerprintModel.MATCH_RETRY_MS)
   }
 
+  // Whatever was typed goes too: left in the field, the next person at the
+  // machine could show it with the eye.
   function runBlank() {
+    enteredPassword = ""
     pauseFingerprint()
     wokeAtMs = 0
     if (!blankProcess.running) blankProcess.running = true

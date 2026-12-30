@@ -277,11 +277,10 @@ Item {
                 enabled: root.phase === "ask"
                 opacity: enabled ? 1 : 0.5
 
-                TextField {
+                PasswordField {
                   id: passwordField
                   width: parent.width - action.width - parent.spacing
                   height: action.height
-                  password: true
                   foreground: root.onScrim
                   focus: true
                   placeholderText: Commons.I18n.t("disklock.password")

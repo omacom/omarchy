@@ -35,10 +35,7 @@ ShellRoot {
 
   Item { id: host; width: 800; height: 600 }
 
-  TextMetrics {
-    id: probe
-    font.family: Style.font.family
-  }
+  TextMetrics { id: message }
 
   Timer {
     // The initial compositor query can otherwise overwrite the motion mode
@@ -67,15 +64,16 @@ ShellRoot {
         // Long passwords shrink the dots instead of clipping, and keep
         // shrinking as they grow; the fit itself is checked below against
         // the narrower width left beside the fingerprint icon.
+        var field = findByObjectName(view, "passwordInput")
         view.passwordText = "x".repeat(6)
-        root.assertTrue(view.passwordDotScale === 1, "short passwords keep full-size dots, got scale " + view.passwordDotScale)
+        root.assertTrue(field.fitScale === 1, "short passwords keep full-size dots, got scale " + field.fitScale)
 
         view.passwordText = "x".repeat(40)
-        var longScale = view.passwordDotScale
+        var longScale = field.fitScale
         root.assertTrue(longScale > 0 && longScale < 1, "overflowing passwords shrink the dots, got scale " + longScale)
 
         view.passwordText = "x".repeat(80)
-        root.assertTrue(view.passwordDotScale < longScale, "dots keep shrinking as the password grows, got " + view.passwordDotScale + " vs " + longScale)
+        root.assertTrue(field.fitScale < longScale, "dots keep shrinking as the password grows, got " + field.fitScale + " vs " + longScale)
 
         var indicator = view.children ? findByObjectName(view, "fingerprintIndicator") : null
         root.assertTrue(indicator !== null, "fingerprint indicator exists in the lock view")
@@ -99,12 +97,20 @@ ShellRoot {
             "reserved space exceeds the icon width, got reserve " + view.fingerprintReserve + " vs icon " + indicator.width)
 
           view.passwordText = "x".repeat(80)
-          var clearWidth = view.fieldWidth - 2 * view.fingerprintReserve
-          probe.font.pixelSize = Math.max(1, Math.floor(view.passwordDotFontSize * view.passwordDotScale))
-          probe.font.letterSpacing = view.passwordDotLetterSpacing * view.passwordDotScale
-          probe.text = "●".repeat(80)
-          root.assertTrue(probe.advanceWidth <= clearWidth,
-            "80 dots stay clear of the fingerprint icon, need " + probe.advanceWidth + "px of " + clearWidth)
+          root.assertTrue(field.contentWidth <= field.textWidth,
+            "80 dots fit the field, need " + field.contentWidth + "px of " + field.textWidth)
+          var eye = findByObjectName(view, "revealToggle")
+          var eyeStart = eye.mapToItem(field, 0, 0).x
+          root.assertTrue(field.leftPadding + field.textWidth <= eyeStart, "the dots stay clear of the eye")
+          root.assertTrue(eyeStart + eye.width <= indicator.mapToItem(field, 0, 0).x, "the eye stays clear of the fingerprint icon")
+
+          view.passwordText = ""
+          view.failureMessage = I18n.t("lock.authenticationFailed").arg(100)
+          message.font = field.font
+          message.text = field.placeholderText
+          root.assertTrue(message.advanceWidth <= field.textWidth,
+            "the failure message keeps its attempt count beside the icon, needs " + message.advanceWidth + "px of " + field.textWidth)
+          view.failureMessage = ""
 
           view.fingerprintConfigured = false
           root.assertTrue(view.fingerprintReserve === 0, "no space is reserved when no sensor is configured")
@@ -171,7 +177,7 @@ ShellRoot {
 
   function checkScan(component, view, indicator) {
     var pulse = findInData(indicator, "fingerprintPulse")
-    var placeholder = findByObjectName(view, "passwordPlaceholder")
+    var placeholder = findByObjectName(view, "passwordInput")
     root.assertTrue(pulse !== null && placeholder !== null, "the icon has its pulse and the field its prompt")
     if (!pulse || !placeholder) {
       view.destroy()
@@ -179,7 +185,7 @@ ShellRoot {
       return
     }
 
-    var prompt = placeholder.text
+    var prompt = placeholder.placeholderText
     var checking = I18n.t("lock.checking")
     root.assertTrue(prompt !== checking, "the field prompts for a password while nothing is checked")
 
@@ -192,11 +198,11 @@ ShellRoot {
     var coloredPalette = !Qt.colorEqual(Commons.Color.lock.text, Commons.Color.lock.placeholder)
 
     view.fingerprintScanning = true
-    root.assertTrue(placeholder.text === checking, "the field says it is checking while the reader matches")
+    root.assertTrue(placeholder.placeholderText === checking, "the field says it is checking while the reader matches")
     if (coloredPalette) root.assertTrue(Qt.colorEqual(indicator.color, Commons.Color.lock.text), "the icon brightens while the reader matches")
 
     view.fingerprintScanning = false
-    root.assertTrue(placeholder.text === prompt, "the field prompts for a password again once the scan ends")
+    root.assertTrue(placeholder.placeholderText === prompt, "the field prompts for a password again once the scan ends")
     if (coloredPalette) root.assertTrue(Qt.colorEqual(indicator.color, restingColor), "the icon rests again once the scan ends")
 
     view.fingerprintScanning = true
@@ -212,7 +218,7 @@ ShellRoot {
     scanMotionOverride = Style.reduceMotionOverride
     Style.reduceMotionOverride = true
     root.assertTrue(!pulse.running, "the pulse stays off with animations off")
-    root.assertTrue(placeholder.text === checking, "the field still says it is checking with animations off")
+    root.assertTrue(placeholder.placeholderText === checking, "the field still says it is checking with animations off")
 
     // A rejected finger: red, with one dip of the icon where animations run,
     // and the red alone where they don't. The red holds through the next scan.
@@ -226,7 +232,7 @@ ShellRoot {
       root.assertTrue(indicator.visible, "a rejection remains visible after the reader releases its claim")
       if (coloredPalette) root.assertTrue(Qt.colorEqual(indicator.color, Commons.Color.lock.textError), "the icon turns red for a rejected finger")
       root.assertTrue(!dip.running, "the dip stays off with animations off")
-      root.assertTrue(placeholder.text === prompt, "a rejection leaves the field's prompt alone")
+      root.assertTrue(placeholder.placeholderText === prompt, "a rejection leaves the field's prompt alone")
       view.fingerprintRejected = false
       root.assertTrue(!indicator.visible, "the lock waits for the next claim before inviting another touch")
       view.fingerprintReady = true
