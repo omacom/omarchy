@@ -1,7 +1,6 @@
 {
   "Activity": "פעילות",
   "Agent": "סוכן",
-  "Agent dialogue": "דו-שיח עם סוכן",
   "Agents": "סוכנים",
   "Amap": "Amap",
   "Apps": "יישומים",
@@ -113,6 +112,7 @@
   "Obsidian": "Obsidian",
   "Omarchy menu": "תפריט Omarchy",
   "Omawrite": "Omawrite",
+  "Omi": "Omi",
   "Open notification history": "פתיחת היסטוריית התראות",
   "Passwords": "סיסמאות",
   "Pause": "השהיה",
@@ -167,6 +167,7 @@
   "Tmux": "Tmux",
   "Tmux keybindings": "קיצורי מקשים של Tmux",
   "Toggle Quake console": "החלף מסוף Quake",
+  "Toggle agent workspace": "החלף מרחב עבודה של סוכן",
   "Toggle dictation": "הפעל/כבה הכתבה",
   "Toggle full screen desktop": "הפעל/כבה מסך מלא לשולחן העבודה",
   "Toggle laptop display": "הפעל/כבה צג מחשב נייד",

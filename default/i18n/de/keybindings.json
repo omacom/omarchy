@@ -1,7 +1,6 @@
 {
   "Activity": "Aktivität",
   "Agent": "Agent",
-  "Agent dialogue": "Agent-Dialog",
   "Agents": "Agenten",
   "Amap": "Amap",
   "Apps": "Apps",
@@ -113,6 +112,7 @@
   "Obsidian": "Obsidian",
   "Omarchy menu": "Omarchy-Menü",
   "Omawrite": "Omawrite",
+  "Omi": "Omi",
   "Open notification history": "Benachrichtigungsverlauf öffnen",
   "Passwords": "Passwörter",
   "Pause": "Pausieren",
@@ -167,6 +167,7 @@
   "Tmux": "Tmux",
   "Tmux keybindings": "Tmux-Tastenbelegung",
   "Toggle Quake console": "Quake-Konsole umschalten",
+  "Toggle agent workspace": "Agent-Arbeitsbereich umschalten",
   "Toggle dictation": "Diktat umschalten",
   "Toggle full screen desktop": "Vollbild-Desktop umschalten",
   "Toggle laptop display": "Laptop-Display umschalten",

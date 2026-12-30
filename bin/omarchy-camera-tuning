@@ -90,7 +90,7 @@ valid_override() {
     format)
       [[ $val =~ ^[A-Z0-9_]+$ ]] ;;
     card_label)
-      [[ -n $val && $val != *$'\n'* && $val != *\"* && $val != *\'* ]] ;;
+      [[ -n $val && $val != *$'\n'* && $val != *\"* && $val != *\'* && $val != *\#* ]] ;;
     *)
       return 1 ;;
   esac

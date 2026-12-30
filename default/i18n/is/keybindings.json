@@ -1,7 +1,6 @@
 {
   "Activity": "Virkni",
   "Agent": "Agent",
-  "Agent dialogue": "Samtal við agent",
   "Agents": "Agentar",
   "Amap": "Amap",
   "Apps": "Forrit",
@@ -113,6 +112,7 @@
   "Obsidian": "Obsidian",
   "Omarchy menu": "Omarchy valmynd",
   "Omawrite": "Omawrite",
+  "Omi": "Omi",
   "Open notification history": "Opna tilkynningarferil",
   "Passwords": "Lykilorð",
   "Pause": "Gera hlé",
@@ -167,6 +167,7 @@
   "Tmux": "Tmux",
   "Tmux keybindings": "Flýtilyklar Tmux",
   "Toggle Quake console": "Víxla Quake-útstöð",
+  "Toggle agent workspace": "Víxla agentvinnusvæði",
   "Toggle dictation": "Víxla innlestri",
   "Toggle full screen desktop": "Víxla fullum skjá skjáborðs",
   "Toggle laptop display": "Víxla fartölvuskjá",
