@@ -509,7 +509,7 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
 // signals, the deferred event loop and external effects are faked.
 const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
-  'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
+  'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForReplaceTag', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'parkable', 'pruneParked', 'unpark', 'replayHistory', 'currentHistory', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
@@ -1782,6 +1782,132 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(Store.isOrphanedProgress({ 'omarchy-progress': 0 }, ''), false, 'the first step makes the card')
   assert.equal(snap({ hints: step }).progress, 40)
   assert.equal(snap({ hints: {} }).progress, -1, 'the result takes the bar off')
+}
+
+{ // Legacy replacement hints (`x-canonical-private-synchronous`, `x-dunst-stack-tag`)
+  // coalesce updates from the same sender onto one card while keeping other
+  // senders, normal replaces_id semantics, and card lifetimes intact.
+  assert.equal(Store.replaceTagOf({ 'x-canonical-private-synchronous': 'demo' }), 'demo')
+  assert.equal(Store.replaceTagOf({ 'x-dunst-stack-tag': 'volume' }), 'volume')
+  assert.equal(Store.replaceTagOf({ 'x-canonical-private-synchronous': '   ', 'x-dunst-stack-tag': 'fallback' }), 'fallback')
+  for (const bad of [null, {}, { 'x-canonical-private-synchronous': '' }, { 'x-canonical-private-synchronous': '   ' },
+                     { 'x-canonical-private-synchronous': 42 }, { 'x-dunst-stack-tag': true }])
+    assert.equal(Store.replaceTagOf(bad), '', JSON.stringify(bad))
+
+  const s = newCapacityScope()
+  const tagged = (id, app, summary, body, hints, urgency = 1, expireTimeout = 0) =>
+    Object.assign(s.fakeNotification(id, summary, urgency), { appName: app, body, hints, expireTimeout })
+
+  // 1. Sequential notify-send calls with x-canonical-private-synchronous or
+  // x-dunst-stack-tag replace in place, closing superseded sender objects and
+  // updating originalId so normal ID operations follow the newest notification.
+  const n1 = tagged(1, 'notify-send', 'Progress', '1', { 'x-canonical-private-synchronous': 'demo' })
+  const n2 = tagged(2, 'notify-send', 'Progress', '2', { 'x-canonical-private-synchronous': 'demo' })
+  const n3 = tagged(3, 'notify-send', 'Progress', '3', { 'x-dunst-stack-tag': 'demo' }, 1, 22000)
+  // First two land before Qt.callLater drains; third updates the visible card.
+  s.handleNotification(n1)
+  s.handleNotification(n2)
+  s.drainCallLater()
+  eq([s.toasts.count, s.liveCount(), s.toasts.get(0).body, s.toasts.get(0).originalId], [1, 1, '2', 2])
+  const slotKey = s.toasts.get(0).key
+  s.admit(n3)
+  eq([s.toasts.count, s.liveCount(), s.toasts.get(0).key, s.toasts.get(0).body, s.toasts.get(0).originalId, s.toasts.get(0).duration],
+     [1, 1, slotKey, '3', 3, 22000])
+  eq([n1, n2, n3].map(n => [n.tracked, n.dismissals]), [[false, 1], [false, 1], [true, 0]])
+  assert.equal(s.keyForOriginal(3), slotKey, 'newest notification ID maps to the shared slot')
+  assert.equal(s.keyForOriginal(1), '', 'superseded notification ID no longer maps to the slot')
+  // Subsequent normal replaces_id on n3 still works even if the hint is dropped.
+  n3.replace({ summary: 'Done', body: 'Finished', hints: {}, expireTimeout: 0 })
+  s.drainCallLater()
+  eq([s.toasts.count, s.toasts.get(0).summary, s.toasts.get(0).duration], [1, 'Done', s.normalDuration])
+  // Because n3 dropped its tag, a later tagged card does not clobber it.
+  const n4 = tagged(4, 'notify-send', 'Progress', '1', { 'x-canonical-private-synchronous': 'demo' })
+  s.admit(n4)
+  assert.equal(s.toasts.count, 2, 'removing the replacement hint detaches the card from that tag')
+
+  // 2. Scoped to the same sender: another app, another browser site, or an
+  // anonymous sender cannot clobber a card carrying the same tag.
+  const chrono = tagged(10, 'chrono', 'Chrono', '00:01', { 'x-canonical-private-synchronous': 'shared' })
+  const backup = tagged(11, 'backup', 'Backup', '10%', { 'x-canonical-private-synchronous': 'shared' })
+  const chrono2 = tagged(12, 'chrono', 'Chrono', '00:02', { 'x-canonical-private-synchronous': 'shared' })
+  s.admit(chrono, backup, chrono2)
+  assert.equal(s.toasts.rows.filter(r => r.app === 'chrono').length, 1)
+  assert.equal(s.toasts.rows.filter(r => r.app === 'backup').length, 1)
+  assert.equal(s.toasts.rows.find(r => r.app === 'chrono').body, '00:02')
+  assert.equal(s.toasts.rows.find(r => r.app === 'backup').body, '10%')
+
+  const siteA = tagged(13, 'Chromium', 'Ping', '<a href="https://app.slack.com/">app.slack.com</a>One', { 'x-dunst-stack-tag': 'web' })
+  const siteB = tagged(14, 'Chromium', 'Ping', '<a href="https://mail.google.com/">mail.google.com</a>Two', { 'x-dunst-stack-tag': 'web' })
+  const siteA2 = tagged(15, 'Chromium', 'Ping', '<a href="https://app.slack.com/">app.slack.com</a>Three', { 'x-dunst-stack-tag': 'web' })
+  s.admit(siteA, siteB, siteA2)
+  assert.equal(s.toasts.rows.filter(r => r.source === 'app.slack.com').length, 1)
+  assert.equal(s.toasts.rows.filter(r => r.source === 'mail.google.com').length, 1)
+  assert.equal(s.toasts.rows.find(r => r.source === 'app.slack.com').body, 'Three')
+
+  const anon1 = tagged(16, '', 'Anon 1', 'One', { 'x-canonical-private-synchronous': 'anon' })
+  const anon2 = tagged(17, '', 'Anon 2', 'Two', { 'x-canonical-private-synchronous': 'anon' })
+  s.admit(anon1, anon2)
+  assert.equal(s.toasts.rows.filter(r => r.summary.startsWith('Anon ')).length, 2, 'completely unnamed senders do not clobber each other')
+
+  const ghost1 = Object.assign(tagged(18, '', 'Ghost 1', 'One', { 'x-dunst-stack-tag': 'term' }), { desktopEntry: 'com.mitchellh.ghostty' })
+  const ghost2 = Object.assign(tagged(19, '', 'Ghost 2', 'Two', { 'x-dunst-stack-tag': 'term' }), { desktopEntry: 'com.mitchellh.ghostty' })
+  const otherEntry = Object.assign(tagged(20, '', 'Other', 'Three', { 'x-dunst-stack-tag': 'term' }), { desktopEntry: 'org.other.app' })
+  s.admit(ghost1, ghost2, otherEntry)
+  assert.equal(s.toasts.rows.filter(r => r.summary.startsWith('Ghost ')).length, 1, 'desktop-entry scopes unnamed senders')
+  assert.equal(s.toasts.rows.find(r => r.summary === 'Other').body, 'Three')
+
+  // 3. Normal replaces_id takes precedence over replacement tags.
+  const t = newCapacityScope()
+  const slotA = Object.assign(t.fakeNotification(30, 'A1'), { appName: 'Tool', body: 'A1', hints: { 'x-dunst-stack-tag': 'a' } })
+  const slotB = Object.assign(t.fakeNotification(31, 'B1'), { appName: 'Tool', body: 'B1', hints: { 'x-dunst-stack-tag': 'b' } })
+  t.admit(slotA, slotB)
+  const keyA = t.keyForOriginal(30), keyB = t.keyForOriginal(31)
+  slotA.replace({ summary: 'A2', hints: { 'x-dunst-stack-tag': 'b' } })
+  t.drainCallLater()
+  assert.equal(t.toasts.count, 2, 'replaces_id updates its own card rather than hijacking another tag slot')
+  assert.equal(t.toasts.get(t.rowIndexFor(keyA)).summary, 'A2')
+  assert.equal(t.toasts.get(t.rowIndexFor(keyB)).summary, 'B1')
+
+  // 4. Lifetime: leaving (dismissed/expired) and closed cards are not resurrected,
+  // restored/replayed rows are not hijacked, and normal/critical durations hold.
+  const u = newCapacityScope()
+  const crit1 = Object.assign(u.fakeNotification(40, 'Touch your Nitrokey', 2), { appName: 'notify-send', body: 'Prompt 1', hints: { 'x-canonical-private-synchronous': 'askpass' } })
+  const crit2 = Object.assign(u.fakeNotification(41, 'Touch your Nitrokey', 2), { appName: 'notify-send', body: 'Prompt 2', hints: { 'x-canonical-private-synchronous': 'askpass' } })
+  u.doNotDisturb = true
+  u.admit(crit1, crit2)
+  eq([u.toasts.count, u.toasts.get(0).body, u.toasts.get(0).duration], [1, 'Prompt 2', 0])
+  // Replacing critical with normal urgency restores normal expiry duration.
+  u.doNotDisturb = false
+  const normalFollow = Object.assign(u.fakeNotification(42, 'Unlocked', 1), { appName: 'notify-send', body: 'Done', hints: { 'x-canonical-private-synchronous': 'askpass' } })
+  u.admit(normalFollow)
+  eq([u.toasts.count, u.toasts.get(0).summary, u.toasts.get(0).duration], [1, 'Unlocked', u.normalDuration])
+  // Once the card is leaving, a new notification with the same tag arrives fresh.
+  const leavingKey = u.toasts.get(0).key
+  u.closeToast(leavingKey, 'dismissed')
+  const freshAfterDismiss = Object.assign(u.fakeNotification(43, 'Touch again', 2), { appName: 'notify-send', body: 'Fresh', hints: { 'x-canonical-private-synchronous': 'askpass' } })
+  u.admit(freshAfterDismiss)
+  assert.equal(u.toasts.count, 2, 'a leaving card finishes departing while the new tagged notification arrives fresh')
+  assert.ok(u.leaving[leavingKey])
+  u.finishLeaving()
+  eq([u.toasts.count, u.toasts.get(0).summary], [1, 'Touch again'])
+  // Persistence does not store replacement tags, so restored/replayed rows stay isolated.
+  const persisted = Store.persistable(u.toasts.get(0))
+  assert.ok(!('replaceTag' in persisted) && !('replaceScope' in persisted), 'replacement hint metadata is not persisted')
+
+  // 5. Held while deck is open, and at 100-card capacity: updates still coalesce.
+  const v = newCapacityScope()
+  v.pointerHolding = true
+  const h1 = Object.assign(v.fakeNotification(1, 'Step 1'), { appName: 'Runner', body: '1', hints: { 'x-dunst-stack-tag': 'job' } })
+  v.handleNotification(h1)
+  for (let i = 2; i <= 100; i++) v.handleNotification(v.fakeNotification(i))
+  const h2 = Object.assign(v.fakeNotification(101, 'Step 2'), { appName: 'Runner', body: '2', hints: { 'x-dunst-stack-tag': 'job' } })
+  v.handleNotification(h2)
+  eq([v.liveCount(), v.held.length, h2.tracked, h1.tracked], [100, 100, true, false])
+  v.pointerHolding = false
+  v.releaseHeld()
+  v.drainCallLater()
+  eq([v.toasts.count, v.toasts.rows.filter(r => r.app === 'Runner').length, v.toasts.rows.find(r => r.app === 'Runner').summary],
+     [100, 1, 'Step 2'])
 }
 
 console.log('notification logic: passed')

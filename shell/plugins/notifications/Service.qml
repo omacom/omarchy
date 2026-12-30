@@ -661,6 +661,21 @@ Item {
     return ""
   }
 
+  // Legacy mako/dunst replacement hints (`x-canonical-private-synchronous`,
+  // `x-dunst-stack-tag`), scoped to the same sender. Leaving cards finish
+  // departing rather than being resurrected, and normal `replaces_id` wins
+  // ahead of this lookup.
+  function keyForReplaceTag(row) {
+    if (!row || !row.replaceTag || !row.replaceScope) return ""
+    for (var key in liveKeys) {
+      if (leaving[key]) continue
+      var at = rowIndexFor(key)
+      var shown = liveKeys[key].row || (at >= 0 ? toasts.get(at) : null)
+      if (Store.sameReplaceSlot(row, shown)) return key
+    }
+    return ""
+  }
+
   // The card a new notification repeats word for word (Store.isDuplicate),
   // shown or still waiting to be, offering the same buttons: Reply and Join
   // under the same words are two cards. One on its way out is left to go.
@@ -684,9 +699,10 @@ Item {
       return
     }
     var row = Store.snapshot(notification, known, NotificationUrgency)
-    // So does an identical copy under a new id: it takes over the card it
-    // repeats, and the copy it supersedes is closed at its sender.
-    var key = known || keyForDuplicate(row, notification) || nextKey()
+    // So do legacy replacement hints from the same sender, and identical
+    // copies under a new id: each takes over the card it supersedes, and the
+    // copy it supersedes is closed at its sender.
+    var key = known || keyForReplaceTag(row) || keyForDuplicate(row, notification) || nextKey()
     row.key = key
     // An unnamed sender's toast is grouped by its own key, known only now.
     row.groupKey = Markup.regroup(row)
