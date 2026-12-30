@@ -41,12 +41,15 @@ else
       log_file=""
     fi
   fi
+  # omarchy-agent-error rejects an empty log argument, so pass "-" when the
+  # transcript was dropped and still open the review with the command.
+  log_arg=${log_file:--}
   safe_cmd=$(printf "%s" "$cmd" | LC_ALL=C sed -E "s#([A-Za-z][A-Za-z0-9+.-]*://)[^/@[:space:]]+@#\\1[redacted]@#g")
   if [[ -z $(omarchy-default-agent 2>/dev/null || true) ]] || ! omarchy-notification-send \
     --urgency critical \
     "$(omarchy-i18n presentation.commandFailed "$code")" \
     "$(omarchy-i18n presentation.commandFailedBody "$safe_cmd")" \
-    --exec omarchy-agent-error "$code" "$log_file" "$safe_cmd"; then
+    --exec omarchy-agent-error "$code" "$log_arg" "$safe_cmd"; then
     rm -f "$log_file"
   fi
 fi

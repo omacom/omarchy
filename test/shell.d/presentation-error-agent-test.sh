@@ -226,8 +226,18 @@ notify_args=()
 while IFS= read -r -d '' arg; do
   notify_args+=("$arg")
 done <"$tmp/notify.log"
-[[ ${notify_args[7]} == "" ]] || fail "failed redaction must not pass the original transcript" "${notify_args[7]}"
+[[ ${notify_args[7]} == "-" ]] || fail "failed redaction must not pass the original transcript" "${notify_args[7]}"
 [[ -z $(find "$tmp/tmp" -name 'omarchy-presentation.*.log') ]] || fail "failed redaction deletes the unredacted transcript"
+PATH="$mock_bin:$ROOT/bin:$PATH" \
+  TEST_AGENT_LOG="$tmp/agent-nolog.log" \
+  "$ROOT/bin/omarchy-agent-error" 1 "-" "omarchy-theme-install $(printf '%q' "$token_url")"
+agent_args=()
+while IFS= read -r -d '' arg; do
+  agent_args+=("$arg")
+done <"$tmp/agent-nolog.log"
+[[ ${agent_args[0]} == "--pick" && ${agent_args[1]} == "--review" && ${agent_args[2]} == "--prompt" ]] || fail "missing transcript still opens the agent review"
+[[ ${agent_args[3]} != *"$token"* ]] || fail "agent prompt includes the theme install token after a dropped transcript"
+[[ ${agent_args[3]} == *"Exit code: 1"* ]] || fail "agent prompt keeps the exit code when the transcript is dropped"
 rm -f "$mock_bin/mktemp"
 pass "failed transcript redaction drops the unredacted log"
 

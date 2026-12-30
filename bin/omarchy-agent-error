@@ -18,8 +18,14 @@ if [[ ! $code =~ ^[0-9]+$ ]]; then
   exit 1
 fi
 
+# "-" means the presentation launcher dropped the transcript after a failed
+# redaction. Review the command without captured output.
+if [[ $log_file == "-" ]]; then
+  log_file=""
+fi
+
 output=""
-if [[ -f $log_file && -r $log_file ]]; then
+if [[ -n $log_file && -f $log_file && -r $log_file ]]; then
   # Strip carriage returns and ANSI escape sequences, keeping the tail bounded.
   esc=$'\033'
   output=$(tr -d '\r' <"$log_file" | LC_ALL=C sed -E "s|${esc}\\[[0-9;?]*[ -/]*[@-~]||g" | LC_ALL=C sed -E 's#([A-Za-z][A-Za-z0-9+.-]*://)[^/@[:space:]]+@#\1[redacted]@#g' | tail -n 200 | tail -c 16384) || true
