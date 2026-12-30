@@ -964,6 +964,53 @@ func TestFinalizeCheckpointWriteFailuresProtectLimine(t *testing.T) {
 	})
 }
 
+func TestRevertRemovesCreatedCmdlineUnderRootDir(t *testing.T) {
+	r := &fakeRunner{
+		handler: func(_ []string, name string, args ...string) CmdResult {
+			switch name {
+			case "mountpoint":
+				return CmdResult{ExitCode: 1}
+			case "findmnt":
+				return CmdResult{Stdout: "/dev/nvme0n1p2[/@]\n"}
+			}
+			return CmdResult{}
+		},
+	}
+	w, _ := newTestSwitcher(t, r)
+	names := []string{"custom.conf", "my file.conf"}
+	for _, name := range names {
+		if err := WriteFileAtomic(w.rootPath("etc/limine-entry-tool.d/"+name), []byte("KERNEL_CMDLINE=\"quiet\"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unrelated := w.rootPath("file.conf")
+	if err := os.WriteFile(unrelated, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.convertCmdline(); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if !FileExists(w.rootPath("etc/cmdline.d/" + name)) {
+			t.Fatalf("missing staged drop-in %s", name)
+		}
+	}
+	if err := w.stateSet("phase", "staged"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Revert(); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if FileExists(w.rootPath("etc/cmdline.d/" + name)) {
+			t.Errorf("Revert left %s under RootDir", name)
+		}
+	}
+	if !FileExists(unrelated) {
+		t.Error("Revert removed an unrelated file under RootDir")
+	}
+}
+
 func TestRevertTransactionRetainsStoreOnFailure(t *testing.T) {
 	setupRevert := func(t *testing.T, r *fakeRunner) *Switcher {
 		w, _ := newTestSwitcher(t, r)
@@ -2059,52 +2106,5 @@ func TestMkinitcpioHooksPreflightAndFinalize(t *testing.T) {
 	}
 	if nk, _ := w.stateGet("notice_key"); nk != "finishInvalidHooks" {
 		t.Fatalf("expected notice_key=finishInvalidHooks, got %q", nk)
-	}
-}
-
-func TestRevertRemovesCreatedCmdlineUnderRootDir(t *testing.T) {
-	r := &fakeRunner{
-		handler: func(_ []string, name string, args ...string) CmdResult {
-			switch name {
-			case "mountpoint":
-				return CmdResult{ExitCode: 1}
-			case "findmnt":
-				return CmdResult{Stdout: "/dev/nvme0n1p2[/@]\n"}
-			}
-			return CmdResult{}
-		},
-	}
-	w, _ := newTestSwitcher(t, r)
-	names := []string{"custom.conf", "my file.conf"}
-	for _, name := range names {
-		if err := WriteFileAtomic(w.rootPath("etc/limine-entry-tool.d/"+name), []byte("KERNEL_CMDLINE=\"quiet\"\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	unrelated := w.rootPath("file.conf")
-	if err := os.WriteFile(unrelated, []byte("keep"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.convertCmdline(); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range names {
-		if !FileExists(w.rootPath("etc/cmdline.d/" + name)) {
-			t.Fatalf("missing staged drop-in %s", name)
-		}
-	}
-	if err := w.stateSet("phase", "staged"); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.Revert(); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range names {
-		if FileExists(w.rootPath("etc/cmdline.d/" + name)) {
-			t.Errorf("Revert left %s under RootDir", name)
-		}
-	}
-	if !FileExists(unrelated) {
-		t.Error("Revert removed an unrelated file under RootDir")
 	}
 }
