@@ -583,6 +583,8 @@ STUB
     [[ $rows == *template-only.png$'\t'* ]] || fail "an unreadable first background hid a selectable theme" "$rows"
     rm "$theme/backgrounds/0-art.svg" "$theme/backgrounds/1-photo.png"
     pass "the picker skips an unreadable first background"
+  else
+    skip "the picker skips an unreadable first background (root can read mode 000)"
   fi
 
   # The switcher links finished SVG previews into its cache. Only a nested
