@@ -69,8 +69,6 @@ Panel {
   // convention. Clicking the grid's "W" heading writes the choice back to
   // shell.json.
   readonly property int weekStart: Model.normalizedWeekStart(setting("weekStartDay", null), labelLocale.firstDayOfWeek)
-  // Names and the default week start follow the Omarchy language rather than
-  // the system locale, which only catches up at the next login.
   readonly property var labelLocale: Qt.locale(Commons.I18n.formatLocale)
   // Qt's MMMM is the genitive form ("октября"), right beside a day but not
   // in a month heading, so the title takes the standalone name ("октябрь")

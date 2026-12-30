@@ -23,6 +23,7 @@ import time
 root = Path(os.environ['ROOT'])
 en_catalog = {
     'test.hello': 'Hello %1',
+    'test.date': 'ddd MMM d',
     'test.items': {'one': '%1 item', 'other': '%1 items'},
     'test.englishOnly': 'English fallback',
 }
@@ -37,7 +38,7 @@ registry = {
     'fr': {'formatLocale': 'fr-FR', 'decimal': ',', 'zeroDigit': '0', 'direction': 'ltr'},
 }
 english = {
-    'language': 'en', 'locale': 'en-US', 'number': '13.5', 'rtl': False,
+    'language': 'en', 'locale': 'en-US', 'datePattern': 'ddd MMM d', 'number': '13.5', 'rtl': False,
     'shellText': 'Hello Ada', 'shellPlural': '2 items', 'shellFallback': 'English fallback',
     'unknown': 'explicit fallback', 'unknownPlural': 'plural fallback',
     'pluginText': 'Hello Ada', 'pluginPlural': '2 items', 'pluginBase': 'English base',
@@ -162,9 +163,11 @@ try:
     startup('missing selected catalogs fall back to English', french_fallback, language='fr\n')
     startup('malformed selected catalogs fall back to English', french_fallback, language='fr\n', malformed=True)
     startup('a malformed English catalog does not hide valid selected translations',
-            dict(danish, shellFallback='missing English'), language='da\n', malformed_english=True)
+            dict(danish, shellFallback='missing English', datePattern='test.date'), language='da\n', malformed_english=True)
     startup('Region Formats set the date locale apart from the interface language',
             dict(english, locale='es-MX'), lc_time='es_MX.UTF-8')
+    startup('British Formats put the day first even with a Danish interface',
+            dict(danish, locale='en-GB', datePattern='ddd d MMM'), language='da', lc_time='en_GB.UTF-8')
 
     probe = Probe()
     try:
@@ -224,7 +227,7 @@ try:
         print('ok - recreated catalogs resume live translation', flush=True)
 
         (probe.catalogs / 'en/shell.json').unlink()
-        changed = dict(danish, shellFallback='missing English')
+        changed = dict(danish, shellFallback='missing English', datePattern='test.date')
         probe.wait(changed)
         print('ok - deleting English does not hide valid selected translations', flush=True)
 

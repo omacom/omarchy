@@ -20,16 +20,14 @@ QtObject {
   readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")
 
   readonly property string language: languageCode(languageFile.text)
-  readonly property var localeSettings: parseCatalog(registryFile.text)[root.language] || ({})
+  readonly property var registry: parseCatalog(registryFile.text)
+  readonly property var localeSettings: registry[root.language] || ({})
   readonly property string languageFormatLocale: localeSettings.formatLocale || "en-US"
   readonly property string formatLocale: regionFormatLocale() || languageFormatLocale
   readonly property string formatLanguage: languageForFormatLocale(formatLocale)
-  readonly property var formatLocaleSettings: parseCatalog(registryFile.text)[root.formatLanguage] || ({})
-  readonly property string formatZeroDigit: formatLocaleSettings.zeroDigit || "0"
+  readonly property string formatZeroDigit: (registry[formatLanguage] || {}).zeroDigit || "0"
 
-  // Setup > Region > Formats writes LC_TIME apart from the interface language.
-  // Dates follow that locale when it is set, so a Spanish format is not stuck
-  // on English day and month names.
+  // Setup > Region > Formats sets LC_TIME independently of the interface language.
   function regionFormatLocale() {
     var lc = String(Quickshell.env("LC_TIME") || "")
     lc = lc.replace(/\..*$/, "").replace("_", "-")
@@ -38,7 +36,6 @@ QtObject {
   }
 
   function languageForFormatLocale(locale) {
-    var registry = parseCatalog(registryFile.text)
     for (var code in registry) {
       if (registry[code] && registry[code].formatLocale === locale) return code
     }
@@ -48,8 +45,12 @@ QtObject {
 
   function formatDatePattern(key) {
     var value = root.formatStrings[key]
-    if (typeof value === "string" && value.length > 0) return value
-    return root.englishStrings[key] || key
+    if (typeof value !== "string" || !value) value = root.englishStrings[key] || key
+    // English regions share a month-first catalog. Match the day number,
+    // skipping the weekday (dddd) in the locale's long date.
+    if (root.formatLocale.startsWith("en-") && /\bd{1,2}\b.*M/.test(Qt.locale(root.formatLocale).dateFormat(Locale.LongFormat)))
+      return value.replace(/(M{3,4}) d\b/, "d $1")
+    return value
   }
 
   function formatDateNumber(value) {
