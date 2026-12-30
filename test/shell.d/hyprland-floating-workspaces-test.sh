@@ -743,7 +743,6 @@ for _, button in ipairs(s.buttons) do
   assert(button.shape and button.icon, "a titlebar button is not drawn as a shape")
 end
 assert(bar.col.text == "rgb(ddeeff)", "titlebar text does not follow the theme foreground")
-local self_framed_rule = false
 for _, rule in ipairs(s.rules) do
   if rule.match and rule.match.tag == "game" and rule["hyprbars:no_bar"] then
     error("game windows without their own frame lose the Omarchy titlebar")
@@ -753,15 +752,14 @@ for _, rule in ipairs(s.rules) do
   end
   if rule.match and rule.match.class == o.self_framed_apps then
     assert(rule["hyprbars:no_bar"] == "csd", "apps requesting a native frame lose the Omarchy titlebar")
-    self_framed_rule = true
     print(rule.match.class)
   end
 end
-assert(self_framed_rule, "self-framed apps did not get the csd titlebar rule")
 ' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1); then
   fail "titlebars load when a workspace floats and follow the theme"
 fi
 pass "titlebars load when a workspace floats and follow the theme"
+[[ md.obsidian.Obsidian =~ ^($self_framed)$ ]] || fail "Obsidian gets a second titlebar over its own controls"
 for class in steam steam_app_1151640 steam_app_230410; do
   [[ $class =~ ^($self_framed)$ ]] && fail "Steam window $class loses its only drag handle"
 done
