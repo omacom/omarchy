@@ -25,7 +25,9 @@ if git -C "$OMARCHY_PATH" config "remote.$remote.url" >/dev/null && ! git -C "$O
   git -C "$OMARCHY_PATH" fetch --filter=blob:none "$remote"
 fi
 before_head=$(git -C "$OMARCHY_PATH" rev-parse HEAD)
-git -C "$OMARCHY_PATH" pull --ff-only
+# Omarchy's pull.rebase can reject unrelated edits before a fast-forward.
+# An autostash can leave conflicts even when the pull reports success.
+git -C "$OMARCHY_PATH" pull --no-rebase --ff-only --no-autostash
 after_head=$(git -C "$OMARCHY_PATH" rev-parse HEAD)
 
 system_bin_dir="${OMARCHY_SYSTEM_BIN_DIR-/usr/bin}"
