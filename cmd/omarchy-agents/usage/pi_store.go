@@ -149,7 +149,7 @@ type piParsedLine struct {
 	entry     map[string]any
 }
 
-const piIndexVersion = 1
+const piIndexVersion = 2
 
 type piIndexLine struct {
 	LineNum   int            `json:"ln"`
@@ -218,6 +218,19 @@ func piTrimEntry(entry map[string]any) map[string]any {
 	return out
 }
 
+// piTrimReference keeps only the fields read by AcceptFuncs and piUnsent. omp
+// stores the raw provider response beside each reply, which would otherwise
+// dominate the index and the memory needed to load it.
+func piTrimReference(src map[string]any) map[string]any {
+	out := make(map[string]any, 6)
+	for _, k := range []string{"api", "stopReason", "errorId", "duration", "errorStatus", "responseId"} {
+		if v, ok := src[k]; ok {
+			out[k] = v
+		}
+	}
+	return out
+}
+
 func parsePiLine(lineNum int, entry map[string]any) *piParsedLine {
 	kind := Str(entry["type"])
 	switch kind {
@@ -227,18 +240,12 @@ func parsePiLine(lineNum int, entry map[string]any) *piParsedLine {
 		if role == "assistant" {
 			provider := Str(msg["provider"])
 			model := Str(msg["model"])
-			ref := make(map[string]any, len(msg))
-			for k, v := range msg {
-				if k != "content" {
-					ref[k] = v
-				}
-			}
 			return &piParsedLine{
 				lineNum:   lineNum,
 				kind:      "reply",
 				provider:  provider,
 				model:     model,
-				reference: ref,
+				reference: piTrimReference(msg),
 				usage:     Obj(msg["usage"]),
 				entry:     piTrimEntry(entry),
 			}
@@ -284,18 +291,12 @@ func parsePiLine(lineNum int, entry map[string]any) *piParsedLine {
 			reference: map[string]any{"provider": provider, "model": model},
 		}
 	case "usage":
-		ref := make(map[string]any, len(entry))
-		for k, v := range entry {
-			if k != "content" && k != "message" {
-				ref[k] = v
-			}
-		}
 		return &piParsedLine{
 			lineNum:   lineNum,
 			kind:      "spent",
 			provider:  Str(entry["provider"]),
 			model:     Str(entry["model"]),
-			reference: ref,
+			reference: piTrimReference(entry),
 			usage:     Obj(entry["usage"]),
 			entry:     piTrimEntry(entry),
 		}
