@@ -812,6 +812,9 @@ Path(sys.argv[2]).write_bytes(png[:33] + struct.pack(">I", len(chunk) - 4) + chu
 PY
   got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#000000' '#ffffff' --background "$color_tmp/mixed.png" --screen 1920x1080)
   [[ $got == "#ffffff" ]] || fail "Adobe RGB takes precedence over linear PNG gamma" "$got"
+  # White wins on raw pixels too. With this palette raw pixels favor gray and converted pixels favor black.
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#d4d4d4' '#000000' --background "$color_tmp/mixed.png" --screen 1920x1080)
+  [[ $got == "#000000" ]] || fail "bar contrast uses the converted Adobe RGB pixels" "$got"
   pass "bar-text-color uses PNG gamma only without an embedded profile"
 
   got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/split-h.png" --screen 1920x1080)
