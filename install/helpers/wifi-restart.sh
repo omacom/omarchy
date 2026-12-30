@@ -34,7 +34,8 @@ wifi_restore_on_interrupt() {
 # Shared restart implementation. The privileged entry point supplies the fixed
 # sysfs root; unprivileged tests source this with a fixture tree and stub tools.
 wifi_restart() {
-  local target="" iface driver module seen=" " reload_failed=0 nm_failed=0 other state helper holder
+  local target="" iface driver module seen=" " reload_failed=0 other state helper holder
+  local nm_timeout=${OMARCHY_RESTART_WIFI_NM_TIMEOUT:-20}
   local -a unload=()
   if (( $# != 0 )); then
     (( $# == 2 )) && [[ $1 == "--interface" && $2 =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$ ]] || return 64
@@ -61,7 +62,7 @@ wifi_restart() {
   echo -e "Restarting wifi...\n"
 
   if [[ -z $target ]]; then
-    rfkill unblock wifi
+    rfkill unblock wifi || return $?
   fi
 
   for iface in "$NET_ROOT"/*; do
@@ -84,7 +85,7 @@ wifi_restart() {
     if [[ $driver == "iwlwifi" ]]; then
       # iwlmld (BE200+), iwlmvm (AX210), iwldvm and iwlmei all hold iwlwifi.
       for helper in iwlmld iwlmvm iwldvm iwlmei; do
-        if lsmod | grep -q "^${helper}[[:space:]]"; then
+        if lsmod | grep "^${helper}[[:space:]]" >/dev/null; then
           unload+=("$helper")
         fi
       done
@@ -123,14 +124,13 @@ wifi_restart() {
     trap - HUP INT TERM
   done
 
-  nm_failed=0
   if [[ -n $target ]]; then
     # Automatic recovery never changes the global radio or networking switches.
-    timeout "${OMARCHY_RESTART_WIFI_NM_TIMEOUT:-20}" nmcli device wifi rescan ifname "$target" 2>/dev/null || true
+    timeout "$nm_timeout" nmcli device wifi rescan ifname "$target" 2>/dev/null || true
   else
-    if ! timeout "${OMARCHY_RESTART_WIFI_NM_TIMEOUT:-20}" nmcli networking on; then nm_failed=1; fi
-    if ! timeout "${OMARCHY_RESTART_WIFI_NM_TIMEOUT:-20}" nmcli radio wifi on; then nm_failed=1; fi
-    nmcli device wifi rescan 2>/dev/null || true
+    timeout "$nm_timeout" nmcli networking on || return $?
+    timeout "$nm_timeout" nmcli radio wifi on || return $?
+    timeout "$nm_timeout" nmcli device wifi rescan 2>/dev/null || true
   fi
   rfkill list wifi || return $?
   if [[ -z $target ]]; then
@@ -142,10 +142,5 @@ wifi_restart() {
     fi
   fi
 
-  # The watcher toasts on exit 0, so a run NetworkManager refused must not
-  # report success: the radio is no more back than a failed modprobe leaves it.
-  if ((reload_failed != 0 || nm_failed != 0)); then
-    return 1
-  fi
-  return 0
+  return "$reload_failed"
 }

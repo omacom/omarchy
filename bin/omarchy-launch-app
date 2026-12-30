@@ -90,6 +90,12 @@ if (( ${#app_id} > max_id_len )); then
   app_id="${trimmed:+${trimmed}_}${hash}"
 fi
 
+# A long-running launcher inherited the cursor at login.
+cursor_file="$HOME/.local/state/omarchy/current/cursors.theme"
+if [[ -r $cursor_file ]] && read -r cursor <"$cursor_file" && [[ $cursor =~ ^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}$ ]]; then
+  export XCURSOR_THEME="$cursor" HYPRCURSOR_THEME="$cursor"
+fi
+
 exec systemd-run --user --scope \
   --unit="app-${desktop}-${app_id:-app}-$$.scope" \
   --slice=app-graphical.slice \

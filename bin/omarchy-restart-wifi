@@ -10,6 +10,8 @@ if [[ $- != *p* ]]; then
   echo "Run omarchy-restart-wifi directly, with its protected interpreter." >&2
   exit 1
 fi
+
+set -euo pipefail
 if (( EUID != 0 )); then
   if [[ -t 0 || -t 2 ]]; then
     sudo /usr/bin/omarchy-restart-wifi "$@"

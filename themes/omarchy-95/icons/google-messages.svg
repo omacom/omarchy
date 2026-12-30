@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Google Messages</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M9 6h14v1h-14zM8 7h1v1h-1zM22 7h3v1h-3zM7 8h1v1h-1zM24 8h2v1h-2zM6 9h1v1h-1zM25 9h2v2h-2zM5 10h1v2h-1zM26 11h2v7h-2zM4 12h1v4h-1zM5 15h1v3h-1zM6 17h1v2h-1zM7 18h1v8h-1zM25 18h2v1h-2zM24 19h2v1h-2zM15 20h10v1h-10zM13 21h11v1h-11zM12 22h3v1h-3zM11 23h2v1h-2zM10 24h2v1h-2zM8 25h3v1h-3zM8 26h2v1h-2z"/>
+  <path fill="#008000" stroke="#008000" stroke-width=".06" d="M9 7h13v3h-13zM8 8h1v5h-1zM22 8h2v3h-2zM7 9h1v9h-1zM24 9h1v10h-1zM6 10h1v7h-1zM9 10h2v1h-2zM21 10h1v1h-1zM23 11h1v2h-1zM25 11h1v7h-1zM5 12h1v3h-1zM8 15h1v10h-1zM23 15h1v5h-1zM9 17h1v8h-1zM22 17h1v3h-1zM10 18h12v2h-12zM10 20h5v1h-5zM10 21h3v1h-3zM10 22h2v1h-2zM10 23h1v1h-1z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M11 10h10v8h-10zM9 11h2v6h-2zM21 11h2v6h-2zM8 13h1v2h-1zM23 13h1v2h-1zM10 17h1v1h-1zM21 17h1v1h-1z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M27 10h1v1h-1zM28 12h1v7h-1zM27 18h1v2h-1zM26 19h1v2h-1zM25 20h1v2h-1zM24 21h1v2h-1zM15 22h9v1h-9zM13 23h3v1h-3zM12 24h2v1h-2zM11 25h2v1h-2zM10 26h2v1h-2zM9 27h2v1h-2z"/>
+</svg>

@@ -2,10 +2,18 @@
 
 # omarchy:summary=Show the current time and date notification
 
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "Usage: omarchy-notification-time"
+  exit 0
+elif (( $# > 0 )); then
+  echo "Usage: omarchy-notification-time" >&2
+  exit 1
+fi
+
 # Day and month names follow the Omarchy language right away, rather than
 # LC_TIME, which only catches up with it at the next login. One timestamp feeds
 # every part, so a notification sent at midnight can't mix two days.
 locale=$(omarchy-language locale)
-IFS=$'\t' read -r day_time day_month_year week < <(LC_TIME=$locale date +"%A %H:%M%t%d %B %Y%t%V")
+IFS=$'\t' read -r day_time day_month_year week < <(LC_ALL=$locale date +"%A %H:%M%t%d %B %Y%t%V")
 
 omarchy-notification-send -g  -u low "$(omarchy-i18n time.now "$day_time" "$day_month_year" "$week")"
