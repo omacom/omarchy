@@ -212,6 +212,11 @@ TEST_OLD_SHELL=true set_background "$sky"
 grep -Fxq "shell: -q background set $sky" "$log" || fail "without the shell's switch the background is set directly"
 pass "background changes go to the shell, or straight to the link without it"
 
+cp "$sky" "$test_tmp/-sky.webp"
+(cd "$test_tmp" && set_background -sky.webp)
+grep -Fxq "shell: shell switchBackground $test_tmp/-sky.webp " "$log" || fail "the shell receives the resolved path of a dash-prefixed background" "$(cat "$log")"
+pass "background set accepts a filename starting with a dash"
+
 # Non-media files and audio-only files are refused before the link is touched
 # or the shell is notified.
 reject_background() {

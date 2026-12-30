@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Helix</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M5 3h2v1h-2zM4 4h1v1h-1zM7 4h2v1h-2zM11 4h2v1h-2zM5 5h1v1h-1zM9 5h2v1h-2zM13 5h1v1h-1zM6 6h1v2h-1zM12 6h1v2h-1zM5 8h1v1h-1zM13 8h1v1h-1zM4 9h1v1h-1zM12 9h1v1h-1zM5 10h1v2h-1zM11 10h1v2h-1zM4 12h1v1h-1zM7 12h2v1h-2zM12 12h1v1h-1zM5 13h2v1h-2zM9 13h2v1h-2zM13 13h1v1h-1zM11 14h2v1h-2z"/>
+  <path fill="#d5df7c" stroke="#d5df7c" stroke-width=".06" d="M5 4h2v1h-2zM6 5h3v1h-3zM11 5h2v1h-2zM7 6h5v2h-5zM6 8h3v1h-3zM10 8h3v1h-3zM5 9h3v1h-3zM9 9h3v1h-3zM6 10h5v2h-5zM5 12h2v1h-2zM9 12h3v1h-3zM11 13h2v1h-2z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M9 8h1v1h-1zM8 9h1v1h-1z"/>
+</svg>

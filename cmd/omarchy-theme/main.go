@@ -83,6 +83,7 @@ func init() {
 		"set-splash":            cmdSetSplash,
 		"set-splash-icon":       cmdSetSplashIcon,
 		"set-splash-colors":     cmdSetSplashColors,
+		"set-splash-picture":    cmdSetSplashPicture,
 		// Internal detached helpers spawned by omarchy-theme-set.
 		"_detached-retint":   cmdDetachedRetint,
 		"_cleanup-snapshots": cmdCleanupSnapshots,
@@ -92,7 +93,7 @@ func init() {
 func main() {
 	cmd, args := resolveDispatch(os.Args)
 	if cmd == "" {
-		fmt.Fprintln(os.Stderr, "Usage: omarchy-theme <color|icon-palette|templates|set|osc|logo-colors|colors-from-alacritty|set-glass|set-icons|set-browser|set-tmux|set-retroarch|set-tiny|set-foot|set-gnome|set-splash|set-splash-icon|set-splash-colors> [args...]")
+		fmt.Fprintln(os.Stderr, "Usage: omarchy-theme <color|icon-palette|templates|set|osc|logo-colors|colors-from-alacritty|set-glass|set-icons|set-browser|set-tmux|set-retroarch|set-tiny|set-foot|set-gnome|set-splash|set-splash-icon|set-splash-colors|set-splash-picture> [args...]")
 		os.Exit(1)
 	}
 

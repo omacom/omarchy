@@ -408,8 +408,12 @@ ShellRoot {
             fakeBar.secondaryWidget = null
             root.assertTrue(Qt.colorEqual(label ? label.color : item.ink, "white"), id + " follows the widget back to the primary screen")
           }
-          if (id === "omarchy.active-window")
+          if (id === "omarchy.active-window") {
             root.assertTrue("tooltipHovered" in item && item.tooltipHovered === false, id + " exposes tooltipHovered for bar tooltips")
+            item.settings = { label: "Finder" }
+            root.assertEqual(item.titleFor(null), "Finder", "the desktop label appears without focus")
+            root.assertEqual(item.titleFor({ title: "", appId: "" }), "", "an untitled window is not the desktop")
+          }
           if (id === "omarchy.tray") root.assertTrayChevronTogglesManage(item, id + " horizontal")
           if (id === "omarchy.media") mediaItem = item
         }

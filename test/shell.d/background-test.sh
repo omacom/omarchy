@@ -569,6 +569,12 @@ STUB
   grep -q 'fill="#556677"' "$preview" || fail "an edited theme.toml left a stale palette card"
   pass "the picker follows theme.toml palettes and mode-specific template backgrounds"
 
+  sed -i '/^\[theme\]/a group = "Night Shift"' "$theme/theme.toml"
+  rows=$(omarchy-theme-switcher --print-rows 3>&1)
+  [[ $rows == *"/groups/Night Shift/template-only.svg"$'\t'* ]] || fail "the grouped picker lost a generated preview" "$rows"
+  sed -i '/^group = /d' "$theme/theme.toml"
+  pass "the picker keeps generated previews in their theme group"
+
   if (( EUID != 0 )); then
     printf 'unreadable\n' >"$theme/backgrounds/0-art.svg"
     chmod 000 "$theme/backgrounds/0-art.svg"

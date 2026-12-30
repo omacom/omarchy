@@ -139,3 +139,17 @@ printf '[Autologin]\nUser=alice\n' >"$tree/usr/lib/sddm/sddm.conf.d/00-vendor.co
 printf 'User=bob\n' >"$tree/etc/sddm.conf.d/10-headerless.conf"
 login --from-sddm
 assert_login "vendor sddm.conf.d autologin carries over and section resets per file" alice alice
+
+source "$SHELL_TEST_DIR/fixtures/turkish-test-locale.sh"
+if prepare_turkish_test_locale "$test_tmp/locales"; then
+  new_tree
+  LC_ALL=tr_TR.UTF-8 login alice --autologin
+  assert_login "user with i in username logs in under Turkish locale" alice alice
+
+  new_tree
+  printf '[Autologin]\nUser=alice\nSession=omarchy.desktop\n' >"$tree/etc/sddm.conf.d/autologin.conf"
+  LC_ALL=tr_TR.UTF-8 login --from-sddm
+  assert_login "SDDM autologin user with i carries over under Turkish locale" alice alice
+else
+  skip "Turkish locale not available for system-login test"
+fi

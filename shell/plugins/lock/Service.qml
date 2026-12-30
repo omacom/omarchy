@@ -6,6 +6,7 @@ import Quickshell.Wayland
 import qs.Commons
 import qs.Ui
 import qs.Commons as Commons
+import "ClockFormat.js" as ClockFormat
 import "FingerprintModel.js" as FingerprintModel
 
 Item {
@@ -85,6 +86,13 @@ Item {
   property bool strandedLock: false
   property bool strandedLockResolved: false
 
+  // A clone of this plugin gets lockConfig in place of the whole shellConfig.
+  readonly property var lockConfig: {
+    var config = shell && (shell.shellConfig ? shell.shellConfig.lock : shell.lockConfig)
+    return Util.isPlainObject(config) ? config : ({})
+  }
+  readonly property string timeFormat: ClockFormat.timeFormat(shell && shell.barConfig)
+  readonly property date now: clockLoader.item ? clockLoader.item.date : new Date()
   readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
   readonly property bool sessionLocked: locked || strandedLock
   function syncSessionLocked() {
@@ -355,7 +363,7 @@ Item {
   // then takes both away again if nothing else happens. The idle service
   // repeats the same request without sleeping, so the sleep has to be seen.
   function noteSleepRequested() {
-    if (!lockRequested || !fingerprintPaused) return
+    if (!lockRequested) return
     // logind holds a suspend for its inhibitor delay, at most 15 seconds here.
     fingerprintResumeTimer.ticksLeft = 20
     fingerprintResumeTimer.lastTickMs = Date.now()
@@ -657,6 +665,10 @@ Item {
         failedAttempts: root.failedAttempts
         inputEnabled: root.lockRequested
         loadBackground: root.locked
+        now: root.now
+        config: root.lockConfig
+        shades: root.backgroundService?.shades ?? null
+        timeFormat: root.timeFormat
         passwordText: root.enteredPassword
         onPasswordTextEdited: function(password) { root.enteredPassword = password }
         onSubmitPassword: function(password) { root.submitPassword(password) }
@@ -698,6 +710,10 @@ Item {
       failedAttempts: 0
       inputEnabled: false
       loadBackground: root.previewVisible
+      now: root.now
+      config: root.lockConfig
+      shades: root.backgroundService?.shades ?? null
+      timeFormat: root.timeFormat
       passwordText: ""
     }
 
@@ -706,6 +722,13 @@ Item {
       acceptedButtons: Qt.LeftButton | Qt.RightButton
       onClicked: root.previewVisible = false
     }
+  }
+
+  // One clock for every output, and only while a lock screen shows it.
+  LazyLoader {
+    id: clockLoader
+    active: (root.locked || root.previewVisible) && ["clock", "corner", "theme"].includes(root.lockConfig.layout)
+    component: WallClock {}
   }
 
   PamContext {
@@ -909,7 +932,7 @@ Item {
         // A panel blanked before the sleep stays dark through the resume, and
         // opening the lid is no input that would light it.
         root.runWake(idleBlankTimer.resumeMs)
-      } else if (slept || !root.fingerprintPaused || --ticksLeft <= 0) {
+      } else if (slept || --ticksLeft <= 0) {
         stop()
       }
     }
@@ -1210,8 +1233,9 @@ Item {
     function lock(): string {
       if (!root.passwordPamConfigured) return "missing-pam"
       // omarchy-system-sleep-lock asks for the lock before every suspend.
-      if (root.currentlyLocked()) root.noteSleepRequested()
       if (!root.currentlyLocked() && !root.beginLock()) return "failed"
+      // The panel can still blank between this request and the suspend.
+      root.noteSleepRequested()
       return "ok"
     }
 
@@ -1247,6 +1271,12 @@ Item {
       root.refreshBackground()
       root.refreshFingerprintStatus()
       root.previewVisible = true
+      return "ok"
+    }
+
+    // The system clock jumped, as it does over a suspend.
+    function resync(): string {
+      if (clockLoader.item) clockLoader.item.resync()
       return "ok"
     }
 
