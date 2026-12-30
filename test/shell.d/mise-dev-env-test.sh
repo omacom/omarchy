@@ -104,3 +104,9 @@ pass ".NET install leaves the default root alone when mise uses a custom one"
 remove_stderr=$(bash "$ROOT/bin/omarchy-remove-dev-env" dotnet 2>&1 >/dev/null)
 [[ $remove_stderr == *"missing its dotnet binary"* ]] || fail ".NET removal warns when dotnet binary is missing"
 pass ".NET removal warns when dotnet binary is missing"
+
+cp "$ROOT/default/regions/cn/home/.gemrc" "$test_home/.gemrc"
+bash "$ROOT/bin/omarchy-remove-dev-env" ruby >/dev/null
+grep -Fx 'uninstall ruby --all' "$mise_log" >/dev/null || fail "Ruby removal uninstalls mise Ruby"
+cmp -s "$ROOT/default/regions/cn/home/.gemrc" "$test_home/.gemrc" || fail "Ruby removal lost the configured gem source"
+pass "Ruby removal preserves RubyGems settings"

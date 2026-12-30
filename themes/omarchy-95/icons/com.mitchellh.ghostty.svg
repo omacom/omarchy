@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Ghostty</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M4 3h24v3h-24zM3 4h1v24h-1zM28 4h1v24h-1zM4 6h10v1h-10zM18 6h10v1h-10zM4 7h8v1h-8zM20 7h8v1h-8zM4 8h7v1h-7zM21 8h7v1h-7zM4 9h6v1h-6zM22 9h6v1h-6zM4 10h5v2h-5zM23 10h5v2h-5zM4 12h4v17h-4zM24 12h4v17h-4zM8 24h1v5h-1zM23 24h1v5h-1zM9 25h1v4h-1zM12 25h3v4h-3zM17 25h3v4h-3zM22 25h1v4h-1zM10 26h2v3h-2zM15 26h2v3h-2zM20 26h2v3h-2z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M29 5h1v24h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#0000ff" stroke="#0000ff" stroke-width=".06" d="M14 6h4v7h-4zM12 7h2v5h-2zM18 7h2v6h-2zM11 8h1v4h-1zM20 8h1v5h-1zM10 9h1v3h-1zM21 9h1v5h-1zM9 10h1v15h-1zM22 10h1v15h-1zM8 12h1v12h-1zM13 12h1v1h-1zM23 12h1v12h-1zM10 13h2v2h-2zM15 13h2v13h-2zM10 15h1v11h-1zM13 15h2v10h-2zM17 15h5v10h-5zM11 16h2v9h-2zM11 25h1v1h-1zM20 25h2v1h-2z"/>
+  <path fill="#ffff00" stroke="#ffff00" stroke-width=".06" d="M10 12h3v1h-3zM12 13h3v2h-3zM17 13h4v2h-4zM21 14h1v1h-1zM11 15h2v1h-2z"/>
+</svg>

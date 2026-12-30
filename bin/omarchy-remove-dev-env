@@ -23,7 +23,6 @@ ruby)
   echo -e "Removing Ruby...\n"
   mise uninstall ruby --all
   mise rm -g ruby
-  rm -f ~/.gemrc
   ;;
 node)
   echo -e "Removing Node.js...\n"
