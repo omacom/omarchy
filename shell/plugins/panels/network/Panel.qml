@@ -18,7 +18,30 @@ Panel {
   manageIpc: false
 
   // Centralized close so callers can't forget to drop the passphrase prompt.
+  // Right-click menu, one shared instance created with the panel content.
+  property var rowMenu: null
+
+  function openRowMenu(net, item, x, y) {
+    if (!rowMenu) return
+    var point = item.mapToItem(rowMenu.parent, x, y)
+    rowMenu.close()
+    rowMenu.net = net
+    rowMenu.x = point.x
+    rowMenu.y = point.y
+    rowMenu.open()
+  }
+
+  function runRowMenu(kind, net) {
+    rowMenu.close()
+    if (busy) return
+    if (kind === "disconnect") disconnectRow(net.ssid)
+    else if (kind === "forget") forget(net)
+    else if (requiresCredentials(net.security) && !net.known) openPasswordPrompt(net.ssid)
+    else connectDirectly(net.ssid)
+  }
+
   function close() {
+    if (rowMenu) rowMenu.close()
     root.controller.hide()
     cancelPasswordPrompt()
   }
@@ -1495,6 +1518,77 @@ Panel {
       property alias heroMeta: heroMeta
       implicitHeight: column.implicitHeight
       anchors.fill: parent
+      Popup {
+        id: contextMenu
+        property var net: null
+        property int currentIndex: -1
+        readonly property var options: Model.networkMenuOptions(net, Commons.I18n.t)
+        readonly property var borderSpec: Border.localOrSurfaceSpec("popups", "border", Commons.Color.popups.border, Commons.Color.popups.border, Style.normalBorderWidth)
+
+        Component.onCompleted: root.rowMenu = contextMenu
+        width: Style.space(160)
+        // Keeps the menu inside the window when the click is near an edge.
+        margins: Style.space(4)
+        padding: Style.space(4)
+        focus: true
+        onOpened: { currentIndex = -1; menuColumn.forceActiveFocus() }
+        onClosed: if (root.passwordSsid === "") keyCatcher.forceActiveFocus()
+
+        background: BorderSurface {
+          color: Commons.Color.popups.background
+          borderSpec: contextMenu.borderSpec
+          radius: Style.cornerRadius
+        }
+
+        contentItem: Column {
+          id: menuColumn
+
+          Keys.onPressed: function(event) {
+            var count = contextMenu.options.length
+            if (event.key === Qt.Key_Down || event.text === "j")
+              contextMenu.currentIndex = (contextMenu.currentIndex + 1) % count
+            else if (event.key === Qt.Key_Up || event.text === "k")
+              contextMenu.currentIndex = (Math.max(0, contextMenu.currentIndex) + count - 1) % count
+            else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && contextMenu.currentIndex >= 0)
+              root.runRowMenu(contextMenu.options[contextMenu.currentIndex].kind, contextMenu.net)
+            else return
+            event.accepted = true
+          }
+
+          Repeater {
+            model: contextMenu.options
+            delegate: Rectangle {
+              required property var modelData
+              required property int index
+              width: menuColumn.width
+              height: Style.spacing.popupRowHeight
+              radius: Style.cornerRadius
+              color: index === contextMenu.currentIndex
+                ? Style.hoverFillFor(root.bar.foreground, Commons.Color.accent) : "transparent"
+
+              Text {
+                textFormat: Text.PlainText
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.leftMargin: Style.spacing.controlPaddingX
+                text: modelData.label
+                color: modelData.kind === "forget" ? root.bar.urgent : root.bar.foreground
+                font.family: root.bar.fontFamily
+                font.pixelSize: Style.font.body
+              }
+
+              MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onContainsMouseChanged: if (containsMouse) contextMenu.currentIndex = index
+                onClicked: root.runRowMenu(modelData.kind, contextMenu.net)
+              }
+            }
+          }
+        }
+      }
+
       // Freeze the cursor model while the inline password prompt is open;
       // the TextField inside owns input until Esc/Enter/Cancel.
       blocked: root.passwordSsid !== ""
@@ -2243,6 +2337,13 @@ Panel {
     clip: true
     Behavior on implicitHeight {
       NumberAnimation { duration: Style.duration(180); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+    }
+
+    TapHandler {
+      acceptedButtons: Qt.RightButton
+      onTapped: function(point) {
+        if (row.net && !row.isPasswordOpen && !root.busy) root.openRowMenu(row.net, row, point.position.x, point.position.y)
+      }
     }
 
     MouseArea {

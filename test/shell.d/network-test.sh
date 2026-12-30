@@ -1235,3 +1235,11 @@ assertEqual(result.bySsid.a, '7', 'a network reports its best access point')
 assertEqual(result.bySsid.b, '6E', 'HE on 6 GHz is 6E')
 assertEqual(result.bands.a.join(), '2.4,5', 'bands are collected across access points')
 JS
+
+run_node_test <<'JS'
+const model = requireFromRoot('shell/plugins/panels/network/Model.js')
+const kinds = net => model.networkMenuOptions(net).map(o => o.kind).join()
+assertEqual(kinds({ connected: true, known: true }), 'disconnect,forget', 'connected network menu')
+assertEqual(kinds({ connected: false, known: true }), 'connect,forget', 'saved network menu')
+assertEqual(kinds({ connected: false, known: false }), 'connect', 'unknown network menu')
+JS

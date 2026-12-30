@@ -463,6 +463,18 @@ function requiresCredentials(security, openSecurity, oweSecurity) {
   return security !== openSecurity && security !== oweSecurity
 }
 
+// Right-click entries for a network row. Unlike canForgetNetwork, the menu
+// offers Forget on the connected network too: it is an explicit choice there.
+function networkMenuOptions(net, tr) {
+  var t = typeof tr === "function" ? tr : function(key, english) { return english }
+  if (!net) return []
+  var options = [net.connected
+    ? { kind: "disconnect", label: t("network.disconnect", "Disconnect") }
+    : { kind: "connect", label: t("network.connect", "Connect") }]
+  if (net.known) options.push({ kind: "forget", label: t("network.forgetNetwork", "Forget network") })
+  return options
+}
+
 function canForgetNetwork(network) {
   return !!(network && network.known && !network.connected)
 }
@@ -553,6 +565,7 @@ if (typeof module !== "undefined") {
     wifiSectionTitle: wifiSectionTitle,
     requiresCredentials: requiresCredentials,
     canForgetNetwork: canForgetNetwork,
+    networkMenuOptions: networkMenuOptions,
     wifiCredentialValidationError: wifiCredentialValidationError,
     networkFailureReason: networkFailureReason,
     shouldRepromptPassphrase: shouldRepromptPassphrase,
