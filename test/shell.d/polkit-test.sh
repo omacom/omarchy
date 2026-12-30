@@ -6,6 +6,8 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 run_node_test <<'JS'
 const polkit = requireFromRoot('shell/plugins/polkit/PolkitModel.js')
+const fs = require('fs')
+const vm = require('vm')
 
 assert(polkit.promptLooksFingerprint('Swipe your finger'), 'polkit detects fingerprint prompts')
 assert(polkit.promptLooksFingerprint('fprintd verification'), 'polkit detects fprint prompts')
@@ -35,6 +37,21 @@ assertEqual(
   polkit.authorizationLabel('Authentication is required to change system settings'),
   'Authentication is required to change system settings',
   'polkit preserves custom authorization messages'
+)
+assertEqual(
+  polkit.authorizationLabel('Set up fingerprint authentication', key => key === 'fingerprint.authorize' ? 'Opsæt fingeraftryksgodkendelse' : key),
+  'Opsæt fingeraftryksgodkendelse',
+  'polkit translates the fingerprint setup policy message through the shell catalog'
+)
+assertEqual(
+  polkit.authorizationLabel('Change how your disk is locked', key => key === 'disklock.authorize' ? 'Skift disklås' : key),
+  'Skift disklås',
+  'polkit translates the disk lock policy message through the shell catalog'
+)
+assertEqual(
+  polkit.promptProgram('Set up fingerprint authentication'),
+  '',
+  'fingerprint setup policy message hides the command line'
 )
 const multilineSh = "Authentication is needed to run `/usr/bin/sh -c\nfor f in /sys/device ... [ -w \"$f\" ] && echo 1 > \"$f\"\ndone\n' as the super user"
 assertEqual(
@@ -73,6 +90,20 @@ assertEqual(polkit.expectedLabel(cutPrompt, { program: longLine, label: 'Claude 
 assertEqual(polkit.expectedLabel("Authentication is needed to run `/usr/bin/pacman -S valkey' as the super user", { program: 'pacman -S valkey', label: 'Install Valkey', until: 1000 }, 500), 'Install Valkey', 'a bare program name matches the resolved path in the prompt')
 assertEqual(polkit.expectedLabel("Authentication is needed to run `/usr/bin/unpacman -S valkey' as the super user", { program: 'pacman -S valkey', label: 'Install Valkey', until: 1000 }, 500), '', 'a bare program name does not match a different program suffix')
 assertEqual(polkit.expectedLabel("Authentication is needed to run `/usr/bin/echo /usr/bin/pacman -S valkey' as the super user", { program: 'pacman -S valkey', label: 'Install Valkey', until: 1000 }, 500), '', 'a bare program name does not match when appearing inside arguments')
+const longExe = '/usr/share/omarchy/bin/omarchy-setup-security-fingerprint-enroll enroll right-index-finger'
+const cutExePrompt = "Authentication is needed to run `" + longExe.slice(0, 38) + ' ... ' + longExe.slice(-37) + "' as the super user"
+assertEqual(
+  polkit.expectedLabel(cutExePrompt, { program: 'omarchy-setup-security-fingerprint-enroll enroll right-index-finger', label: 'Set up fingerprint authentication', until: 1000 }, 500),
+  'Set up fingerprint authentication',
+  'a bare program name matches even when pkexec cuts inside the executable name'
+)
+const badPrefixExe = '/usr/share/omarchy/bin/unomarchy-setup-security-fingerprint-enroll enroll right-index-finger'
+const cutBadPrefixPrompt = "Authentication is needed to run `" + badPrefixExe.slice(0, 38) + ' ... ' + badPrefixExe.slice(-37) + "' as the super user"
+assertEqual(
+  polkit.expectedLabel(cutBadPrefixPrompt, { program: 'omarchy-setup-security-fingerprint-enroll enroll right-index-finger', label: 'Set up fingerprint authentication', until: 1000 }, 500),
+  '',
+  'a bare program name cut inside the executable still rejects a different program prefix'
+)
 assertEqual(polkit.promptProgram(pacman), '/usr/bin/pacman', 'a pkexec prompt names the program it runs, which a label never hides')
 assertEqual(polkit.promptProgram("Authentication is needed to run `/usr/bin/sh -c echo it's' as the super user"), "/usr/bin/sh -c echo it's", 'a command line holding a quote is read up to the quote that closes it')
 assertEqual(JSON.stringify(polkit.parseRequester('claude\tClaude\t0\n')), JSON.stringify({ mark: 'claude', name: 'Claude', light: false }), 'parseRequester reads mark, display name, and light flag')
@@ -105,22 +136,73 @@ auth required pam_unix.so
   'polkit reports no fingerprint when pam_fprintd is absent'
 )
 
+// Exercise the production private store with observable lock-state producers.
+// A clone id must work too; this boundary cannot depend on the built-in id.
+const store = vm.createContext({})
+vm.runInContext(fs.readFileSync(path.join(root, 'shell/services/AuthServiceStore.js'), 'utf8'), store)
+function lockSource(blocked) {
+  const listeners = new Set()
+  const signal = { connect(fn) { listeners.add(fn) }, disconnect(fn) { listeners.delete(fn) } }
+  return {
+    lockRequested: false,
+    strandedLock: false,
+    strandedLockResolved: !blocked,
+    currentlyLocked() { return this.lockRequested },
+    lockRequestedChanged: signal,
+    lockedChanged: signal,
+    strandedLockChanged: signal,
+    strandedLockResolvedChanged: signal,
+    setBlocked(value) {
+      this.strandedLockResolved = true
+      this.lockRequested = value
+      for (const fn of listeners) fn()
+    },
+    destroy() {}
+  }
+}
+const agent = { authenticationBlocked: true, destroy() {} }
+const lock = lockSource(true)
+store.put('custom.polkit', agent)
+assert(agent.authenticationBlocked, 'Polkit fails closed before a lock service is available')
+store.put('custom.lock', lock)
+assert(agent.authenticationBlocked, 'Polkit stays blocked while startup lock discovery is unresolved')
+lock.setBlocked(false)
+assert(!agent.authenticationBlocked, 'Polkit opens after lock discovery confirms an unlocked session')
+lock.setBlocked(true)
+assert(agent.authenticationBlocked, 'locking immediately blocks an existing Polkit agent')
+const queuedAgent = { authenticationBlocked: true, destroy() {} }
+store.put('other.polkit', queuedAgent)
+assert(queuedAgent.authenticationBlocked, 'an agent loaded during locking starts blocked')
+lock.setBlocked(false)
+assert(!agent.authenticationBlocked && !queuedAgent.authenticationBlocked, 'unlock reopens all retained agents')
+const otherLock = lockSource(true)
+store.put('other.lock', otherLock)
+assert(agent.authenticationBlocked, 'any retained locked service keeps authorization blocked')
+store.destroy('other.lock')
+assert(!agent.authenticationBlocked, 'removing a second lock preserves the remaining unlocked state')
+store.destroy('custom.lock')
+assert(agent.authenticationBlocked && queuedAgent.authenticationBlocked, 'losing the lock service fails closed')
+lock.setBlocked(false)
+assert(agent.authenticationBlocked, 'a removed lock cannot reopen authorization through a stale signal')
+const replacement = lockSource(true)
+store.put('custom.lock', replacement)
+store.put('custom.lock', lockSource(false))
+replacement.setBlocked(true)
+assert(!agent.authenticationBlocked, 'replacing a lock disconnects the old state producer')
+
 // Auth completion, drive unlock completion, and Escape must drop the
 // exclusive-focus overlay immediately instead of holding it behind a timer.
-const fs = require('fs')
-const vm = require('vm')
+const gateSource = fs.readFileSync(path.join(root, 'shell/plugins/polkit/AuthenticationGate.qml'), 'utf8')
 const agentSource = fs.readFileSync(path.join(root, 'shell/plugins/polkit/PolkitAgent.qml'), 'utf8')
 const dialogExpr = agentSource.match(/readonly property bool dialogVisible:\s*([^\n]+)/)[1]
 const labelProgramExpr = agentSource.match(/readonly property string labelProgram:\s*([^\n]+)/)[1]
-const extractFn = (name, required = true) => {
-  const m = agentSource.match(new RegExp(`^( *)function ${name}\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\1\\}`, 'm'))
-  if (!m) {
-    if (required) throw new Error('missing function ' + name)
-    return ''
-  }
+const extractFn = (name, source = agentSource) => {
+  const m = source.match(new RegExp(`^( *)function ${name}\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\1\\}`, 'm'))
+  if (!m) throw new Error('missing function ' + name)
   return m[0]
 }
 const activeHandler = agentSource.match(/onIsActiveChanged:\s*\{([\s\S]*?)\n    \}/)[1]
+const rejectedHandler = agentSource.match(/onRejected:\s*\{([\s\S]*?)\n    \}/)[1]
 const succeededBody = agentSource.match(/function onAuthenticationSucceeded\(\)\s*\{([\s\S]*?)\n    \}/)[0]
 const cancelledBody = agentSource.match(/function onAuthenticationRequestCancelled\(\)\s*\{([\s\S]*?)\n    \}/)[0]
 
@@ -128,14 +210,18 @@ const makeScope = () => {
   let cancelled = 0
   const scope = {
     polkitAgent: { isActive: true, flow: { message: '', cancelAuthenticationRequest: () => { cancelled += 1 } } },
-    closing: false,
+    authenticationBlocked: false,
+    get blocked() { return this.authenticationBlocked },
+    get flow() { return this.polkitAgent.flow },
+    activeFlow: null,
     dismissed: false,
-    closeTimer: { stop: () => {}, restart: () => {} },
     requesterTimeout: { stop: () => {}, restart: () => {} },
     driveDevice: '',
     driveLabel: '',
     driveQueue: [],
     submitted: true,
+    cancelRevealed: false,
+    pointerGate: { reset: () => {} },
     currentMessage: 'auth',
     currentLabel: 'label',
     currentAgent: { mark: 'claude', name: 'Claude', light: false },
@@ -162,19 +248,23 @@ const makeScope = () => {
   vm.createContext(scope)
   vm.runInContext([
     extractFn('authorizationLabel'),
+    extractFn('hideCancel'),
     extractFn('clearRequester'),
     extractFn('resetSnapshot'),
     extractFn('syncFromFlow'),
     extractFn('nextDrive'),
     extractFn('beginDrive'),
     extractFn('driveChecked'),
-    extractFn('dismissPolkit', false),
+    extractFn('dismissPolkit'),
+    extractFn('pending', gateSource),
+    extractFn('rejectBlockedRequest', gateSource),
+    `function rejected() { ${rejectedHandler} }`,
     extractFn('beginFlow'),
     extractFn('cancelRequest'),
     succeededBody,
     cancelledBody,
     `function onAgentActiveChanged(isActive) { ${activeHandler} }`,
-  ].filter(Boolean).join('\n'), scope)
+  ].join('\n'), scope)
   scope.isDialogVisible = () => vm.runInContext(`(${dialogExpr})`, scope)
   scope.getLabelProgram = () => vm.runInContext(`(${labelProgramExpr})`, scope)
   return scope
@@ -188,6 +278,23 @@ const makeScope = () => {
   assertEqual(s.cancelledCount, 1, 'cancelling polkit forwards cancellation to the flow')
   s.beginFlow()
   assert(s.isDialogVisible(), 'a subsequent polkit request shows the dialog again')
+}
+{
+  const s = makeScope()
+  s.authenticationBlocked = true
+  s.beginFlow()
+  assertEqual(s.cancelledCount, 1, 'a blocked flow is cancelled before taking the card')
+  assertEqual(s.passwordInput.text, '', 'rejection clears credentials')
+  s.authenticationBlocked = false
+  assert(!s.isDialogVisible(), 'unlock cannot reveal a rejected request still tearing down')
+}
+{
+  const s = makeScope()
+  s.beginDrive('/dev/sdb1', 'Backup')
+  s.authenticationBlocked = true
+  s.beginFlow()
+  assertEqual(s.cancelledCount, 1, 'a drive prompt cannot admit a blocked Polkit request')
+  assertEqual(s.currentLabel, 'Unlock Backup', 'a rejected Polkit request leaves the independent drive prompt intact')
 }
 {
   // Quickshell sets isActive before emitting authenticationRequestStarted;
@@ -249,6 +356,18 @@ const makeScope = () => {
   assertEqual(s.getLabelProgram(), '', 'non-pkexec prompts leave the second line empty')
   s.currentLabel = '   \n  '
   assertEqual(s.authorizationLabel('  \n\t '), 'polkit.authenticationNeeded', 'whitespace-only label and message fall back to default authentication prompt')
+}
+{
+  // Revealing the Cancel pill on one prompt never leaks into the next prompt
+  // (whether advancing to a queued drive or preempting a drive with polkit).
+  const s = makeScope()
+  s.cancelRevealed = true
+  s.driveQueue = [{ device: '/dev/sdb1', label: 'Backup' }]
+  s.cancelRequest()
+  assertEqual(s.cancelRevealed, false, 'cancelling polkit resets cancelRevealed before advancing to a queued drive')
+  s.cancelRevealed = true
+  s.beginFlow()
+  assertEqual(s.cancelRevealed, false, 'preempting an active drive prompt with polkit resets cancelRevealed')
 }
 JS
 
@@ -344,3 +463,8 @@ multiline_raw="/usr/bin/sh -c $multiline_script"
 multiline_shown="${multiline_raw:0:38} ... ${multiline_raw: -37}"
 [[ $(requester "$multiline_shown") == $'agy\tAntigravity\t1' ]] || fail "polkit still recognizes the agent behind a multi-line pkexec command"
 pass "polkit still recognizes the agent behind a multi-line pkexec command"
+
+require_quickshell "Polkit cancellation lifecycle"
+(
+  run_qml_fixture polkit-authentication-gate "Polkit gate cancels active and newly arriving locked requests"
+)

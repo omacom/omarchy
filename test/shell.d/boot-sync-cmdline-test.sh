@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$SHELL_TEST_DIR/boot-core.sh"
 
 # omarchy-boot-sync's boot images take /etc/kernel/cmdline, Omarchy's defaults
 # and every /etc/cmdline.d drop-in. A machine with no drop-ins (no
@@ -11,23 +12,30 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
+sync_cmd=("$ROOT/bin/omarchy-boot-sync")
+if (( EUID == 0 )); then
+  # The root wrapper ignores the fixture's core override and PATH.
+  sync_cmd=("$OMARCHY_BOOT_CORE" sync)
+fi
+
 assemble() {
-  bash -c '
-    set -euo pipefail
-    source <(sed -n "/^assemble_cmdline() {/,/^}/p" "$1")
-    assemble_cmdline "$2"
-  ' _ "$ROOT/bin/omarchy-boot-sync" "$tmp/root"
+  OMARCHY_BOOT_ESP="$tmp" OMARCHY_BOOT_CMDLINE_ROOT="$tmp/root" \
+    OMARCHY_BOOT_CMDLINE_DEFAULTS="$tmp/defaults" \
+    "${sync_cmd[@]}" cmdline
 }
 
 mkdir -p "$tmp/root/etc/kernel"
 echo "root=/dev/mapper/root rw" >"$tmp/root/etc/kernel/cmdline"
-export OMARCHY_BOOT_CMDLINE_DEFAULTS=$tmp/defaults
-echo "quiet splash" >"$OMARCHY_BOOT_CMDLINE_DEFAULTS"
+echo "quiet splash" >"$tmp/defaults"
 
-# The exit status counts: the image build stops on a failed assembly.
 out=$(assemble) && [[ $out == "root=/dev/mapper/root rw quiet splash" ]] ||
   fail "a machine without drop-ins gets its command line" "$(assemble 2>&1; echo "exit $?")"
 pass "a machine without drop-ins gets its command line"
+
+printf '%s' "root=/dev/mapper/root rw" >"$tmp/root/etc/kernel/cmdline"
+out=$(assemble) && [[ $out == "root=/dev/mapper/root rw quiet splash" ]] ||
+  fail "defaults start a new argument when the base has no trailing newline" "$out"
+pass "defaults start a new argument when the base has no trailing newline"
 
 mkdir -p "$tmp/root/etc/cmdline.d"
 printf '# only a comment\n' >"$tmp/root/etc/cmdline.d/zz-empty.conf"
@@ -36,24 +44,8 @@ out=$(assemble) && [[ $out == "root=/dev/mapper/root rw quiet splash resume=/dev
   fail "drop-ins follow in name order, comments dropped" "$(assemble 2>&1; echo "exit $?")"
 pass "drop-ins follow in name order, and one of only comments is no failure"
 
-# A restored root's swapfile moved: its image is derived with the new
-# resume_offset. The command line goes into the manifest as it is, whatever
-# characters it holds.
-derive() {
-  bash -c '
-    set -euo pipefail
-    source <(sed -n "/^\(kv_get\|image_dir\|image_get\|derive_image\)() {/,/^}/p; /^\(image_dir\|image_get\)() {.*}$/p" "$1")
-    STORE=$2
-    derive_image source "$3"
-  ' _ "$ROOT/bin/omarchy-boot-sync" "$tmp/store" "$1"
-}
-
-mkdir -p "$tmp/store/images/source"
-printf 'k\n' >"$tmp/store/images/source/vmlinuz"
-printf 'i\n' >"$tmp/store/images/source/initramfs.img"
-printf 'PKGBASE=linux-omarchy\nKVER=7.2\nCMDLINE=root=1 resume_offset=1\nCREATED=now\n' >"$tmp/store/images/source/manifest"
-derived='root=1 resume_offset=2 acpi_osi=!Linux&x|y\z'
-image=$(derive "$derived") || fail "an image is derived"
-[[ $(sed -n 's/^CMDLINE=//p' "$tmp/store/images/$image/manifest") == "$derived" ]] ||
-  fail "the derived image carries the command line verbatim" "$(cat "$tmp/store/images/$image/manifest")"
-pass "a derived image's manifest carries its command line verbatim"
+# Internal image derivation and Secure Boot switch helpers live in omarchy-boot-core.
+run_boot_go_test '^TestDeriveImageVerbatimCmdline$' \
+  "a derived image's manifest carries its command line verbatim"
+run_boot_go_test '^TestCmdlineWithSecureBoot$' \
+  "cmdline_with_secure_boot inserts switches before -- without touching init args or expanding globs"

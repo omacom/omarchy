@@ -4,6 +4,7 @@ Name=Herdr
 Comment=Open or reattach to your persistent terminal workspace
 Exec=omarchy-launch-terminal-herdr
 Icon=herdr
+X-Omarchy-Titlebar-Icon=herdr-app
 Terminal=false
 Type=Application
 StartupWMClass=org.omarchy.herdr

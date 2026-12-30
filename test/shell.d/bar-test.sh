@@ -26,6 +26,46 @@ assertEqual(bar.pickDrawnSlot([undrawn]), undrawn, 'bar falls back to an undrawn
 assertEqual(bar.pickDrawnSlot([]), null, 'bar reports no slot when there are none')
 assertEqual(bar.pickDrawnSlot(null), null, 'bar tolerates a missing slot list')
 
+// A described cutoutWidth, or a calibrated [bar] notch-width, splits the center
+// sections around the notch instead of moving them beside the right one.
+const mode = (width, height) => ({ width, height })
+const wide = bar.parseCutouts(JSON.stringify({ panels: [
+  { connector: 'eDP', width: 3024, height: 1964, top: 64, cutoutWidth: 370 },
+  { connector: 'eDP', width: 2560, height: 1664, top: 56, cutoutWidth: 2560 }
+] }))
+assertEqual(wide.length, 2, 'an unusable cutoutWidth keeps its panel')
+assertEqual(wide[1].cutoutWidth, undefined, 'a cutoutWidth as wide as the panel is left out')
+assertEqual(bar.notchSpan(wide, 'top', 'eDP-1', 1512, 982, 2, mode(3024, 1964), 0), 185, 'the described width is in logical pixels')
+assertEqual(bar.notchSpan(wide, 'top', 'eDP-1', 1890, 1228, 2, mode(3024, 1964), 0), 232, 'a fractional scale rounds the width up')
+assertEqual(bar.centerBesideRight(wide, 'top', 'eDP-1', 1512, 982, 2, mode(3024, 1964), 0), false, 'a notch of known width splits the center sections')
+assertEqual(bar.centerBesideRight(wide, 'top', 'eDP-1', 1280, 832, 2, mode(2560, 1664), 0), true, 'one of unknown width still moves them beside the right one')
+assertEqual(bar.notchSpan(wide, 'top', 'eDP-1', 1280, 832, 2, mode(2560, 1664), 190), 190, 'a calibrated notch-width stands in for a missing one')
+assertEqual(bar.centerBesideRight(wide, 'top', 'eDP-1', 1280, 832, 2, mode(2560, 1664), 190), false, 'and splits the center sections too')
+assertEqual(bar.notchSpan(wide, 'top', 'DP-1', 2560, 1440, 1, mode(2560, 1440), 190), 0, 'a calibrated notch-width never reaches an external monitor')
+assertEqual(bar.notchSpan(wide, 'top', 'eDP-1', 1512, 982, 2, mode(3024, 1964), 2000), 185, 'an override wider than the screen falls back to the described width')
+assertEqual(bar.notchSpan(wide, 'bottom', 'eDP-1', 1512, 982, 2, mode(3024, 1964), 0), 0, 'a bottom bar has no notch to split around')
+
+assertDeepEqual(bar.notchFit(40, 100, 40, 80, 20), { begin: true, box: true, end: true }, 'an exact fit keeps all sections')
+assertDeepEqual(bar.notchFit(39, 99, 40, 80, 20), { begin: false, box: true, end: false }, 'the clock stays when only its neighbours overflow')
+assertDeepEqual(bar.notchFit(40, 79, 40, 80, 20), { begin: true, box: false, end: false }, 'a crowded right side leaves the left side alone')
+assertEqual(bar.pickDrawnSlot([{ ...drawn, enabled: false }, drawn]), drawn, 'a crowded copy cannot steal a panel from a visible one')
+assertEqual(
+  bar.pickPanelSlot([
+    { slot: { ...drawn, id: 'crowded', enabled: false }, screenName: 'eDP-1', opened: false },
+    { slot: { ...drawn, id: 'external' }, screenName: 'DP-1', opened: false }
+  ], 'eDP-1').id,
+  'external',
+  'pickPanelSlot skips a crowded disabled copy on the focused screen in favour of a drawn copy'
+)
+assertEqual(
+  bar.pickPanelSlot([
+    { slot: { ...drawn, id: 'crowded-open', enabled: false }, screenName: 'eDP-1', opened: true },
+    { slot: { ...drawn, id: 'external' }, screenName: 'DP-1', opened: false }
+  ], 'eDP-1').id,
+  'crowded-open',
+  'pickPanelSlot still reaches an already open panel even if crowding later disabled its slot'
+)
+
 // The bar drops its input under a real fullscreen window on its workspace, so
 // the window gets the clicks along the edge; a maximized one keeps the bar.
 const output = { x: 0, y: 0, width: 1280, height: 800 }
@@ -87,6 +127,39 @@ assertEqual(
 )
 assertEqual(bar.pickPanelSlot([], 'DP-1'), null, 'bar reports no panel slot when there are none')
 assertEqual(bar.pickPanelSlot(null, 'DP-1'), null, 'bar tolerates a missing panel slot list')
+
+// The menu's hardware rows ask the shell which panels would open.
+const vm = require('vm')
+const qmlFunction = (file, name) => fs.readFileSync(`${root}/${file}`, 'utf8').match(new RegExp(`  function ${name}\\([\\s\\S]*?\\n  \\}`))[0]
+const panelWidgets = {
+  'omarchy.audio': {},
+  'omarchy.bluetooth': { panelAvailable: false },
+  'omarchy.power': { panelAvailable: true },
+  'me.network': {}
+}
+const barCtx = { findPanelWidget: id => panelWidgets[id] || null }
+vm.runInNewContext(qmlFunction('shell/plugins/bar/Bar.qml', 'canSummonBarWidget'), barCtx)
+const panelCtx = {
+  bar: { summonBarWidget() {}, canSummonBarWidget: barCtx.canSummonBarWidget },
+  isBarWidgetPanelPlugin: id => id !== 'omarchy.osd',
+  pluginRegistry: {
+    installedPlugins: { 'omarchy.audio': 1, 'omarchy.bluetooth': 1, 'omarchy.monitor': 1, 'omarchy.network': 1, 'omarchy.osd': 1, 'omarchy.power': 1 },
+    resolveEnabledId: id => id === 'omarchy.network' ? 'me.network' : id,
+    isEnabled: () => true,
+    inBar: id => id === 'omarchy.monitor'
+  }
+}
+panelCtx.shell = panelCtx
+vm.runInNewContext(qmlFunction('shell/shell.qml', 'openablePanels'), panelCtx)
+assertDeepEqual(
+  Array.from(panelCtx.openablePanels()),
+  ['omarchy.audio', 'omarchy.network', 'omarchy.power'],
+  'shell lists panels on the bar with their hardware present, and a clone under the built-in id'
+)
+delete panelCtx.bar.canSummonBarWidget
+assertDeepEqual(Array.from(panelCtx.openablePanels()), ['omarchy.monitor'], 'shell goes by the widgets on a replacement bar that cannot say what opens')
+panelCtx.bar = null
+assertDeepEqual(Array.from(panelCtx.openablePanels()), [], 'shell lists no panels without a bar')
 
 const clockSlot = { id: 'clock' }
 const traySlot = { id: 'tray' }
@@ -191,7 +264,24 @@ assertDeepEqual(bar.centerDropTarget(full, box, { x: 395 }, false), { slot: boxC
 assertDeepEqual(bar.centerDropTarget(full, box, { x: 338 }, false), { slot: indicatorsSlot, after: true }, 'a drop just before the box lands at the end of centerBegin')
 assertDeepEqual(bar.centerDropTarget(full, box, { x: 402 }, false), { slot: weatherSlot, after: false }, 'a drop just after the box lands at the start of centerEnd')
 assertDeepEqual(bar.centerDropTarget([menu, clock], box, { x: 330 }, false), { region: 'centerBegin', after: true }, 'beside the box with centerBegin empty, a drop starts centerBegin')
+assertDeepEqual(bar.centerDropTarget([menu, clock], box, { x: 150 }, false, null, 150), { region: 'centerBegin', after: true }, 'across a notch, a drop at its left edge starts an empty centerBegin')
+assertDeepEqual(bar.centerDropTarget([menu, clock], box, { x: 326 }, false, null, 150), { slot: boxClock, after: false }, 'a notch drop near the start of the box lands before its clock')
 assertDeepEqual(bar.centerDropTarget([menu, clock], box, { x: 410 }, false), { region: 'centerEnd', after: false }, 'beside the box with centerEnd empty, a drop starts centerEnd')
+// Crowded center neighbours stay out of reach so drops cannot land in hidden sections.
+const trayRight = dropRow({ id: 'tray' }, 'right', 430, 40)
+const notchBegin = dropRow(indicatorsSlot, 'centerBegin', 110, 40)
+const notchEnd = dropRow(weatherSlot, 'centerEnd', 400, 25)
+assertDeepEqual(bar.centerDropTarget([menu, clock, trayRight], box, { x: 410 }, false, null, 150, true, false), { slot: trayRight.slot, after: false }, 'a drop past the box skips a crowded centerEnd and lands on the right section')
+assertDeepEqual(bar.centerDropTarget([menu, notchBegin, clock], box, { x: 410 }, false, null, 150, true, false), { slot: menuSlot, after: true }, 'a hidden centerEnd never bounces a drop across the notch into a visible centerBegin widget')
+assertDeepEqual(bar.centerDropTarget([menu, clock, notchEnd, trayRight], box, { x: 140 }, false, null, 150, false, true), { slot: menuSlot, after: true }, 'a drop left of the notch skips a crowded centerBegin and never jumps to a visible centerEnd widget')
+assertDeepEqual(bar.centerDropTarget([clock, notchEnd], box, { x: 140 }, false, null, 150, false, true), null, 'a hidden centerBegin with no left widgets does not jump across the notch to centerEnd')
+assertDeepEqual(bar.centerDropTarget([notchBegin, clock], box, { x: 410 }, false, null, 150, true, false), null, 'a hidden centerEnd with no right widgets does not jump across the notch to centerBegin')
+assertDeepEqual(bar.centerDropTarget([menu, clock, trayRight], box, { x: 320 }, false, null, 150, false, true), { slot: boxClock, after: false }, 'in the notch gap with centerBegin hidden, a drop near the box lands before its clock')
+assertEqual(bar.centerDropTarget([clock], box, { x: 410 }, false, null, 150, false, false), null, 'off the box with both neighbours hidden and no outer widgets, no drop lands')
+assertDeepEqual(bar.centerDropTarget([clock], box, { x: 350 }, false, null, 150, false, false), { slot: boxClock, after: false }, 'over the box with both neighbours hidden, a drop still lands in the box')
+assertDeepEqual(bar.centerDropTarget([menu, notchBegin, trayRight], box, { x: 360 }, false, null, 150, true, false, false), { slot: trayRight.slot, after: false }, 'when the center box is hidden, a drop over its span lands on the right section rather than in the hidden box')
+assertEqual(bar.centerDropTarget([notchBegin], box, { x: 420 }, false, null, 150, true, false, false), null, 'when the center box is hidden, a drop on the right side never crosses the notch into centerBegin')
+assertDeepEqual(bar.centerDropTarget([menu, notchBegin, trayRight], box, { x: 145 }, false, null, 150, true, false, false), { slot: indicatorsSlot, after: true }, 'when only the right side is crowded out, drops left of the notch still reach centerBegin')
 // The box grows to take in a widget dropped from outside; over the room it
 // has opened, the drop still lands in the box.
 const grown = { x: 320, y: 0, width: 100, height: 26 }
@@ -310,6 +400,15 @@ for (const region of ['centerBegin', 'center', 'centerEnd'])
   assertDeepEqual(bar.navigationRegions(region), ['centerBegin', 'center', 'centerEnd'], `panel navigation from ${region} walks all three center sections`)
 assertDeepEqual(bar.navigationRegions('left'), ['left'], 'panel navigation in the left section stays in it')
 assertDeepEqual(bar.navigationRegions('right'), ['right'], 'panel navigation in the right section stays in it')
+
+assertEqual(bar.popoutAlign('left'), 'start', 'left-section panels align to the start edge')
+assertEqual(bar.popoutAlign('right'), 'end', 'right-section panels align to the end edge')
+assertEqual(bar.popoutAlign('tray', 'right'), 'end', 'tray-section panels follow a right-side tray to the end edge')
+assertEqual(bar.popoutAlign('tray', 'left'), 'start', 'tray-section panels follow a left-side tray to the start edge')
+for (const region of ['centerBegin', 'center', 'centerEnd']) {
+  assertEqual(bar.popoutAlign('tray', region), '', `tray-section panels in a ${region} tray keep icon anchoring`)
+  assertEqual(bar.popoutAlign(region), '', `${region} panels keep icon anchoring`)
+}
 
 // The first and last of several widgets in the centered box grow away from
 // its middle, as centerBegin's and centerEnd's do; one alone grows both ways.
@@ -665,3 +764,97 @@ put_output=$(PATH="$put_tmp/bin:$ROOT/bin:$PATH" \
   fail "put places a widget through a ready shell" "$put_output"
 [[ $put_output == "omarchy.keyboard-layout is on the bar" ]] || fail "put reports the placed widget" "$put_output"
 pass "put places a widget through a ready shell"
+
+# Bar text color samples across the full bar strip and falls back to an opaque
+# bar when neither theme color can hold readable contrast across the strip.
+if command -v magick >/dev/null 2>&1; then
+  color_tmp=$(mktemp -d)
+  trap 'rm -rf "$put_tmp" "$color_tmp"' EXIT
+
+  magick -size 192x108 xc:'#101315' "$color_tmp/dark.png"
+  magick -size 192x108 xc:'#e8e2d5' "$color_tmp/light.png"
+  magick \( -size 96x108 xc:'#101315' \) \( -size 96x108 xc:'#e8e2d5' \) +append "$color_tmp/split-h.png"
+  magick \( -size 192x54 xc:'#101315' \) \( -size 192x54 xc:'#e8e2d5' \) -append "$color_tmp/split-v.png"
+  magick \( -size 184x108 xc:'#101315' \) \( -size 8x108 xc:'#e8e2d5' \) +append "$color_tmp/sliver.png"
+  magick -size 4x4 xc:'#101315' -fill '#e8e2d5' -draw 'rectangle 0,0 1,1 rectangle 2,2 3,3' "$color_tmp/tile.png"
+  magick -size 1440x900 tile:"$color_tmp/tile.png" "$color_tmp/stipple.png"
+  magick -size 2x2 xc:'#101315' -fill '#e8e2d5' -draw 'line 1,0 1,1' "$color_tmp/vstripe-tile.png"
+  magick -size 1920x1080 tile:"$color_tmp/vstripe-tile.png" "$color_tmp/vstripes.png"
+  magick -size 2x2 xc:'#101315' -fill '#e8e2d5' -draw 'line 0,1 1,1' "$color_tmp/hstripe-tile.png"
+  magick -size 1920x1080 tile:"$color_tmp/hstripe-tile.png" "$color_tmp/hstripes.png"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/dark.png" --screen 1920x1080)
+  [[ $got == "#cacccc" ]] || fail "dark strip picks light foreground" "$got"
+  pass "bar-text-color picks light foreground on dark strip"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/light.png" --screen 1920x1080)
+  [[ $got == "#101315" ]] || fail "light strip picks dark foreground" "$got"
+  pass "bar-text-color picks dark foreground on light strip"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/split-h.png" --screen 1920x1080)
+  [[ $got == "mist" ]] || fail "split light/dark horizontal strip falls back to mist" "$got"
+  pass "bar-text-color falls back to mist on split horizontal strip"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" left 26 '#cacccc' '#101315' --background "$color_tmp/split-v.png" --screen 1920x1080)
+  [[ $got == "mist" ]] || fail "split light/dark vertical strip falls back to mist" "$got"
+  pass "bar-text-color falls back to mist on split vertical strip"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/sliver.png" --screen 1920x1080)
+  [[ $got == "#cacccc" ]] || fail "tiny bright sliver leaves dark strip transparent" "$got"
+  pass "bar-text-color ignores tiny bright highlight under 10% of strip"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/stipple.png" --screen 1440x900)
+  [[ $got == "mist" ]] || fail "high-frequency dark/light stipple falls back to mist" "$got"
+  pass "bar-text-color falls back to mist on high-frequency stipple"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/vstripes.png" --screen 1920x1080)
+  [[ $got == "mist" ]] || fail "1px alternating vertical stripes fall back to mist" "$got"
+  pass "bar-text-color falls back to mist on 1px vertical stripes"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 28 '#cacccc' '#101315' --background "$color_tmp/hstripes.png" --screen 1920x1080)
+  [[ $got == "mist" ]] || fail "1px alternating horizontal stripes fall back to mist" "$got"
+  pass "bar-text-color falls back to mist on 1px horizontal stripes"
+
+  # A busy patch too small to count across the strip still gets the mist when
+  # it sits behind widgets; a flat block of the same size and place does not.
+  magick -size 6x6 xc:'#101315' -fill '#e8e2d5' -draw 'rectangle 0,0 1,1' "$color_tmp/speck-tile.png"
+  magick -size 1920x1080 xc:'#101315' \( -size 160x60 tile:"$color_tmp/speck-tile.png" \) -geometry +880+0 -composite "$color_tmp/specks.png"
+  magick -size 1920x1080 xc:'#101315' \( -size 160x60 xc:'#e8e2d5' \) -geometry +880+0 -composite "$color_tmp/block.png"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/specks.png" --screen 1920x1080)
+  [[ $got == "#cacccc" ]] || fail "small speckled patch leaves the strip clear without widget spans" "$got"
+  pass "bar-text-color ignores a small speckled patch without widget spans"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/specks.png" --screen 1920x1080 --spans 0.450-0.550)
+  [[ $got == "mist" ]] || fail "speckle behind widgets falls back to mist" "$got"
+  pass "bar-text-color falls back to mist on speckle behind widgets"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/specks.png" --screen 1920x1080 --spans 0.000-0.100,0.850-1.000)
+  [[ $got == "#cacccc" ]] || fail "speckle between widgets leaves the strip clear" "$got"
+  pass "bar-text-color ignores speckle between widgets"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/block.png" --screen 1920x1080 --spans 0.450-0.550)
+  [[ $got == "#cacccc" ]] || fail "flat block behind widgets leaves the strip clear" "$got"
+  pass "bar-text-color keeps a flat block behind widgets clear"
+fi
+
+require_quickshell "fallback bar widgets"
+(
+  setup_scratch_shell
+  mkdir -p "$SCRATCH_HOME/.config/omarchy"
+  printf '%s\n' '{"version":1,"dock":{"pinned":["omarchy-terminal"]}}' >"$SCRATCH_HOME/.config/omarchy/shell.json"
+  start_scratch_shell
+  wait_scratch_shell
+
+  geometry=""
+  for _ in {1..80}; do
+    geometry=$(scratch_ipc shell debugBarGeometry 2>/dev/null || true)
+    if jq -e 'any(.[]; .id == "omarchy.clock" and .visible)' <<<"$geometry" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 0.1
+  done
+  jq -e 'any(.[]; .id == "omarchy.clock" and .visible)' <<<"$geometry" >/dev/null ||
+    fail "the fallback bar draws its clock when shell.json has no bar section" "$geometry"
+  pass "the fallback bar draws its clock when shell.json has no bar section"
+)

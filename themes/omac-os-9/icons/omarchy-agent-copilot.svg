@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>GitHub Copilot</title>
+  <path fill="#51223d" stroke="#51223d" stroke-width=".06" d="M4 3h24v1h-24zM3 4h1v1h-1zM28 4h1v1h-1zM2 5h1v22h-1zM29 5h1v22h-1zM3 27h1v1h-1zM28 27h1v1h-1zM4 28h24v1h-24z"/>
+  <path fill="#222233" stroke="#222233" stroke-width=".06" d="M4 4h24v4h-24zM3 5h1v22h-1zM28 5h1v22h-1zM4 8h10v1h-10zM18 8h10v1h-10zM4 9h8v1h-8zM20 9h8v1h-8zM4 10h6v2h-6zM22 10h6v2h-6zM11 11h4v4h-4zM17 11h4v4h-4zM4 12h5v3h-5zM10 12h1v2h-1zM21 12h1v2h-1zM23 12h5v3h-5zM4 15h4v1h-4zM12 15h2v1h-2zM18 15h2v1h-2zM24 15h4v1h-4zM4 16h3v12h-3zM10 16h1v5h-1zM14 16h4v2h-4zM21 16h1v5h-1zM25 16h3v12h-3zM11 17h3v1h-3zM18 17h3v1h-3zM11 18h2v4h-2zM15 18h2v5h-2zM19 18h2v4h-2zM13 20h1v2h-1zM18 20h1v2h-1zM7 21h2v7h-2zM14 21h1v1h-1zM17 21h1v1h-1zM23 21h2v7h-2zM9 22h1v6h-1zM22 22h1v6h-1zM10 23h4v5h-4zM18 23h4v5h-4zM14 24h4v4h-4z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#cc5599" stroke="#cc5599" stroke-width=".06" d="M14 8h4v3h-4zM12 9h2v2h-2zM18 9h2v2h-2zM10 10h2v1h-2zM20 10h2v1h-2zM10 11h1v1h-1zM15 11h2v5h-2zM21 11h1v1h-1zM9 12h1v10h-1zM22 12h1v10h-1zM10 14h1v2h-1zM21 14h1v2h-1zM8 15h1v6h-1zM11 15h1v2h-1zM14 15h1v1h-1zM17 15h1v1h-1zM20 15h1v2h-1zM23 15h1v6h-1zM7 16h1v5h-1zM12 16h2v1h-2zM18 16h2v1h-2zM24 16h1v5h-1zM13 18h2v2h-2zM17 18h2v2h-2zM14 20h1v1h-1zM17 20h1v1h-1zM10 21h1v2h-1zM21 21h1v2h-1zM11 22h4v1h-4zM17 22h4v1h-4zM14 23h4v1h-4z"/>
+</svg>

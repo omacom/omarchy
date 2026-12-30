@@ -44,16 +44,37 @@ are centered as one group; `centerBegin` and `centerEnd` hang off its two
 edges. Put a widget beside the clock in `centerBegin` or `centerEnd`, not in
 `center`, or the clock moves off center.
 
+Built in but off: `omarchy.window-list` (a taskbar), `omarchy.menu-bar` and
+`omarchy.screen-title`, turned on with `omarchy plugin enable <id>`. The menu's
+`label` puts a word beside its logo (`omarchy bar set omarchy.menu label Start`), and
+`attached true --json` opens the menu against its button instead of mid-screen.
+
 ## Dock
 
-The dock shows on floating workspaces. Its pinned apps are desktop ids (`dock.pinned` in `shell.json`):
+The dock shows on every workspace. As it comes (`first-app`), it is out while the workspace is empty and hidden until the pointer reaches its edge once the workspace has a window; `always` keeps it out and `hidden` keeps it hidden. `off` turns it off, except while a window is minimized with no window list or menu bar on the bar to bring it back. Its pinned apps are desktop ids (`dock.pinned` in `shell.json`):
 
 ```bash
 omarchy dock position [top|bottom|left|right]
-omarchy dock autohide [on|off|toggle]
+omarchy dock visibility [always|first-app|hidden|off]
 omarchy dock pin folio
 omarchy dock unpin folio
+omarchy refresh dock                 # back to the default settings and pinned apps
 ```
+
+## Desktop Icons
+
+Off as it comes. `omarchy desktop icons left home documents trash` shows those down the left side, `right` the right, and `off` hides them; with no names it keeps the ones chosen before, or all: `computer`, `home`, `documents`, `disk`, `network`, `browser`, `terminal`, `settings`, `trash`. In `shell.json` they are `desktop.side` and `desktop.icons`, where `{ "id": "home", "label": "My Stuff" }` renames one.
+
+## Lock Screen
+
+```bash
+omarchy lock screen layout [field|clock|corner|splash|theme]   # the password alone, a large clock, a small one in the corner, the drive unlock screen, or back as the theme has it
+omarchy lock screen blur [on|off]
+omarchy lock screen defaults
+omarchy-shell lock preview                               # shows it without locking; a click closes it
+```
+
+They are `lock.layout` and `lock.blur` in `shell.json`. A theme can set its own while it is on; a change made then is kept for that theme alone.
 
 ## Customizing Built-In Plugins and Widgets
 

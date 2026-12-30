@@ -137,9 +137,10 @@ omarchy_keymap_xkb_extra() {
 
 # Prints the /etc/vconsole.conf XKB lines for a keymap that
 # omarchy_keymap_xkb_extra knows, or returns 1. systemd-firstboot and localectl
-# write XKB lines only for keymaps in kbd-model-map. Hyprland, the SDDM greeter
-# and the initramfs read the layout from these lines. The ISO and first-boot
-# setup add them when they write the keymap of the installed system.
+# write XKB lines only for keymaps in kbd-model-map. Hyprland, the login screen
+# and the boot splash read the layout from these lines. The ISO and first-boot
+# setup add them when they write the keymap of the installed system, and the
+# boot splash's migration on a machine set up before them.
 omarchy_keymap_xkb_settings() {
   local layout variant options
   read -r layout variant options < <(omarchy_keymap_xkb_extra "$1") || return 1
@@ -151,7 +152,7 @@ omarchy_keymap_xkb_settings() {
 }
 
 OMARCHY_USERNAME_PATTERN='^[a-z_][a-z0-9_-]*[$]?$'
-OMARCHY_RESERVED_USERNAMES='^(root|bin|daemon|mail|ftp|http|nobody|dbus|systemd-coredump|systemd-network|systemd-oom|systemd-journal-remote|systemd-resolve|systemd-timesync|tss|uuidd|alpm|git|avahi|cups|cups-browsed|lp|_talkd|polkitd|rtkit|qemu|brltty|gluster|rpc|libvirt-qemu|pcscd|nvidia-persistenced|sddm)$'
+OMARCHY_RESERVED_USERNAMES='^(root|bin|daemon|mail|ftp|http|nobody|dbus|systemd-coredump|systemd-network|systemd-oom|systemd-journal-remote|systemd-resolve|systemd-timesync|tss|uuidd|alpm|git|avahi|cups|cups-browsed|lp|_talkd|polkitd|rtkit|qemu|brltty|gluster|rpc|libvirt-qemu|pcscd|nvidia-persistenced|sddm|greeter)$'
 OMARCHY_HOSTNAME_PATTERN='^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$'
 OMARCHY_HOSTNAME_DEFAULT='omarchy'
 
@@ -188,6 +189,8 @@ omarchy_form_i18n=${OMARCHY_PATH:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." &&
 omarchy_form_text() {
   local language=${OMARCHY_FORM_LANGUAGE:-en} text key=$1 arg i=1
   local -a catalogs=("$omarchy_form_i18n/en/cli.json")
+  # Pin C locale so the ASCII language-code range check stays locale-independent.
+  local LC_ALL=C
   [[ $language =~ ^[a-z]{2,3}(-[A-Z]{2})?$ && -r $omarchy_form_i18n/$language/cli.json ]] &&
     catalogs=("$omarchy_form_i18n/$language/cli.json" "${catalogs[@]}")
   text=$(jq -rn --arg key "$1" 'first(inputs | .[$key] // empty) // empty' "${catalogs[@]}" 2>/dev/null) || text=""
@@ -285,6 +288,8 @@ omarchy_persist_input_selection() {
 
 omarchy_prompt_username() {
   local status
+  # Pin C locale so the ASCII username range check stays locale-independent.
+  local LC_ALL=C
   while true; do
     username=$(gum input --placeholder "$(omarchy_form_text setupForm.usernamePlaceholder)" --prompt.foreground="#845DF9" --prompt "$(omarchy_form_text setupForm.usernamePrompt)") && status=0 || status=$?
     ((status == 0)) || return $status
@@ -335,7 +340,9 @@ omarchy_prompt_identity() {
 # Lowercase letters and digits, every other run of characters one dash, none at
 # either end: "Dell Inc." is "dell-inc".
 omarchy_hostname_slug() {
-  sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//' <<<"${1,,}"
+  # Pin C locale so ${1,,} and sed ASCII ranges stay locale-independent.
+  local LC_ALL=C
+  LC_ALL=C sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//' <<<"${1,,}"
 }
 
 # The machine's maker and model, "dell xps14", from the firmware's DMI tables,
@@ -347,6 +354,8 @@ omarchy_hostname_slug() {
 omarchy_hardware_name() {
   local dmi=${OMARCHY_DMI_DIR:-/sys/class/dmi/id} tree=${OMARCHY_DEVICE_TREE_MODEL:-/proc/device-tree/model}
   local vendor="" model="" maker first words
+  # Pin C locale so ${vendor,,}/${model,,} match ASCII firmware placeholders.
+  local LC_ALL=C
 
   if [[ -r $dmi/sys_vendor ]]; then
     vendor=$(<"$dmi/sys_vendor")
@@ -393,6 +402,8 @@ omarchy_hardware_name() {
 # than asked for; Setup > Network > Hostname changes it after install.
 omarchy_generate_hostname() {
   local hardware
+  # Pin C locale so the ASCII hostname range check stays locale-independent.
+  local LC_ALL=C
   hardware=$(omarchy_hardware_name)
   [[ -n ${hardware// /} ]] || hardware=$OMARCHY_HOSTNAME_DEFAULT
   hostname=$(omarchy_hostname_slug "${username:0:30} $hardware")

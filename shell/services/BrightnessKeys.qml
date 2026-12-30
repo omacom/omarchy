@@ -1,8 +1,6 @@
 import QtQuick
-import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
-import qs.Commons
 import "BrightnessModel.js" as BrightnessModel
 
 // The display brightness keys, arriving as global shortcuts. On the internal
@@ -11,7 +9,8 @@ import "BrightnessModel.js" as BrightnessModel
 // device, reading, writing and reading back, then an IPC client for the OSD.
 // They step, clamp and read back the way that script does, so either path
 // lands on the same level and OSD. External and Apple displays go through the
-// script, which drives them over DDC or their own helper.
+// script, which drives them through their connector's kernel backlight when
+// they have one, else over DDC or their own helper.
 Item {
   id: root
 
@@ -87,7 +86,6 @@ Item {
       icon: "brightness",
       message: "",
       value: String(percent),
-      progressText: I18n.formatNumber(percent) + "%",
       max: "100",
       duration: ""
     }))

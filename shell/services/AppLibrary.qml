@@ -25,10 +25,12 @@ Item {
   // Used as a fallback for icons that Qt's themed lookup misses because they were
   // installed after this process started (its icon cache never re-scans). Refreshed
   // whenever the app list changes, so newly installed apps get their icon live.
-  property var iconIndex: ({})
+  property var iconIndex: null
   property var pendingIconIndex: ({})
   property bool iconRescanQueued: false
   property bool desktopEntryRescanQueued: false
+  property bool deferStartupScans: false
+  property bool startupScansStarted: false
 
   // Omarchy's own app icons are linked into the user's icon dir and redrawn in
   // place after each theme switch, which then writes icons.revision. The
@@ -78,23 +80,38 @@ Item {
   }
 
   function sortedEntries(query) {
+    startDeferredScans()
     var values = DesktopEntries.applications.values || []
     return AppSearch.sortedEntries(values, query, function(entry) { return root.isHiddenEntry(entry) })
   }
 
   function iconSource(icon) {
-    var value = String(icon || "")
-    if (value.length === 0) return Quickshell.iconPath("application-x-executable", true)
-    if (value.indexOf("file://") === 0 || value.indexOf("image://") === 0) return value
-    if (value.charAt(0) === "/") return Util.fileUrl(value)
-    // Prefer the context-limited app/device index. An unconstrained themed
-    // lookup can resolve an app name such as "zoom" to an action icon instead.
-    var found = root.iconIndex[value]
     var revision = root.themeRevision
-    if (found) return Util.fileUrl(found) + (found.indexOf(root.userIconsPath) === 0 ? "?theme=" + revision : "")
-    var themed = Quickshell.iconPath(value, true)
-    if (themed.length > 0) return themed
-    return Quickshell.iconPath("application-x-executable", true)
+    function indexedUrl(name) {
+      var path = root.iconIndex && Object.prototype.hasOwnProperty.call(root.iconIndex, name) ? root.iconIndex[name] : ""
+      return path ? Util.fileUrl(path) + (path.indexOf(root.userIconsPath) === 0 ? "?theme=" + revision : "") : ""
+    }
+    function lookup(name) {
+      var value = String(name || "")
+      if (value.length === 0) return ""
+      if (value.indexOf("file://") === 0 || value.indexOf("image://") === 0) return value
+      if (value.charAt(0) === "/") return Util.fileUrl(value)
+      // Prefer the context-limited app/device index. An unconstrained themed
+      // lookup can resolve an app name such as "zoom" to an action icon instead.
+      // Until the first scan is in there is no icon: every app would fall back
+      // to a themed lookup, and one on the image thread while another runs here
+      // crashes KIconLoader.
+      var found = indexedUrl(value)
+      if (found || !root.iconIndex) return found
+      return Quickshell.iconPath(value, true)
+    }
+    var candidates = Array.isArray(icon) ? icon : [icon]
+    for (var i = 0; i < candidates.length; i++) {
+      var resolved = lookup(candidates[i])
+      if (resolved.length > 0) return resolved
+    }
+    if (!root.iconIndex) return ""
+    return indexedUrl("application-x-executable") || Quickshell.iconPath("application-x-executable", true)
   }
 
   // The shell may start before first-install packages have finished placing
@@ -122,20 +139,21 @@ Item {
   function launch(desktopId, name) {
     var id = String(desktopId || "")
     if (!id) return
-    root.beginLaunchFeedback(name)
+    // An entry that installs something, such as Google Services, shows its own
+    // progress and opens no window to wait for.
+    var entry = DesktopEntries.byId(id)
+    if (!entry || (entry.command || [])[0] !== "omarchy-install-progress") root.beginLaunchFeedback(name)
     // A terminal app goes through Omarchy's TUI launcher, which names its
     // terminal window after the command (org.omarchy.nvim), so the dock and
     // titlebars can tell Neovim from the terminal it runs in.
-    var command = root.terminalCommand(DesktopEntries.byId(id))
+    var command = root.terminalCommand(entry)
     if (command.length > 0) {
       Util.execArgv(["omarchy-launch-tui"].concat(command))
       return
     }
-    // Start gtk-launch inside a scope under app-graphical.slice so apps do not
-    // inherit wayland-wm@.service. Keeping gtk-launch as the desktop-entry
-    // resolver supports IDs with spaces and entries that UWSM rejects.
-    // Keep the .desktop suffix or ids like org.telegram.desktop won't resolve.
-    Util.execArgv(["uwsm-app", "--", "gtk-launch", "--", id + ".desktop"])
+    // GTK resolves desktop IDs with spaces. Keep the .desktop suffix for IDs
+    // like org.telegram.desktop.
+    Util.execArgv(["omarchy-launch-app", "--", "gtk-launch", "--", id + ".desktop"])
   }
 
   // The command a terminal entry runs, without the field codes it leaves for a
@@ -206,17 +224,21 @@ Item {
   function iconIndexScanCommand() {
     // List one winning app/device icon per basename across the XDG icon dirs
     // and /usr/share/pixmaps as "<path>" lines. Some desktop entries, such as
-    // Print Settings, use device icons like "printer" instead of app icons.
+    // Print Settings, use device icons like "printer" instead of app icons,
+    // and the generic application-x-executable fallback PNG lives under
+    // mimetypes (where Qt's Adwaita lookup otherwise picks the 16x16 PNG, and
+    // Adwaita's scalable SVG uses nested clipPaths that QtSvg misrenders).
     // Deduplicating in awk keeps SVG ahead of PNG, preserves XDG directory
-    // precedence, picks the largest PNG size within a directory, and avoids
-    // streaming thousands of shadowed duplicates into QML.
+    // precedence, prefers Adwaita/AdwaitaLegacy/hicolor over unrelated themes
+    // within a directory, picks the largest PNG size, and avoids streaming
+    // thousands of shadowed duplicates into QML.
     return [
       'dirs=("$HOME/.icons" "${XDG_DATA_HOME:-$HOME/.local/share}/icons");',
       'IFS=":" read -ra xdg_dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}";',
       'for d in "${xdg_dirs[@]}"; do [[ -n $d ]] && dirs+=("$d/icons"); done;',
       '{',
       '  for base in "${dirs[@]}"; do',
-      '    [[ -d $base ]] && find "$base" \\( -path "*/apps/*" -o -path "*/devices/*" \\) \\( -name "*.svg" -o -name "*.png" \\) 2>/dev/null;',
+      '    [[ -d $base ]] && find "$base" \\( \\( -path "*/apps/*" -o -path "*/devices/*" \\) \\( -name "*.svg" -o -name "*.png" \\) -o \\( -path "*/mimetypes/*" -name "application-x-executable.png" \\) \\) 2>/dev/null;',
       '    echo;',
       '  done;',
       '  find /usr/share/pixmaps -maxdepth 1 \\( -name "*.svg" -o -name "*.png" \\) 2>/dev/null;',
@@ -226,14 +248,15 @@ Item {
       '  name = $0; sub(/^.*\\//, "", name); sub(/\\.[^.]+$/, "", name);',
       '  if (!length(name)) next;',
       '  is_png = !/\\.svg$/;',
+      '  tier = ($0 ~ /\\/(Adwaita|AdwaitaLegacy|hicolor)\\//) ? 0 : ($0 ~ /\\/HighContrast\\//) ? 2 : 1;',
       '  sz = is_png && match($0, /\\/[0-9]+x[0-9]+[@\\/]/) ? substr($0, RSTART + 1) + 0 : 0;',
       '  if (!(name in best)) {',
       '    order[++count] = name;',
-      '    best[name] = $0; best_png[name] = is_png; best_dir[name] = dir; best_sz[name] = sz;',
+      '    best[name] = $0; best_png[name] = is_png; best_dir[name] = dir; best_tier[name] = tier; best_sz[name] = sz;',
       '  } else if (!is_png) {',
-      '    if (best_png[name]) { best[name] = $0; best_png[name] = 0; best_dir[name] = dir; best_sz[name] = 0 }',
-      '  } else if (best_png[name] && (dir < best_dir[name] || (dir == best_dir[name] && sz > best_sz[name]))) {',
-      '    best[name] = $0; best_dir[name] = dir; best_sz[name] = sz;',
+      '    if (best_png[name] || (dir == best_dir[name] && tier < best_tier[name])) { best[name] = $0; best_png[name] = 0; best_dir[name] = dir; best_tier[name] = tier; best_sz[name] = 0 }',
+      '  } else if (best_png[name] && (dir < best_dir[name] || (dir == best_dir[name] && (tier < best_tier[name] || (tier == best_tier[name] && sz > best_sz[name]))))) {',
+      '    best[name] = $0; best_dir[name] = dir; best_tier[name] = tier; best_sz[name] = sz;',
       '  }',
       '}',
       'END {',
@@ -368,7 +391,7 @@ Item {
       // Theme switches redraw existing icon files in place; only rescan the
       // icon tree when the link-change revision advances (or if an older writer
       // omitted it, or the index has not been populated yet).
-      if (linksRev === "" || linksRev !== root.lastLinksRevision || Object.keys(root.iconIndex).length === 0) {
+      if (linksRev === "" || linksRev !== root.lastLinksRevision || Object.keys(root.iconIndex || {}).length === 0) {
         root.lastLinksRevision = linksRev
         root.refreshIcons()
       }
@@ -392,6 +415,16 @@ Item {
   Connections {
     target: ToplevelManager
     function onActiveToplevelChanged() { root.maybeFinishLaunchFeedback() }
+  }
+
+  // A launch can answer with a bar panel, as Agent does before an agent is set
+  // up, and the OSD has no business over an open panel either way.
+  Connections {
+    target: root.shell ? root.shell.bar : null
+    ignoreUnknownSignals: true
+    function onActivePopoutChanged() {
+      if (root.shell.bar.activePopout) root.closeLaunchFeedback(root.launchSerial)
+    }
   }
 
   Timer {
@@ -420,8 +453,18 @@ Item {
     }
   }
 
+  function startDeferredScans() {
+    if (startupScansStarted) return
+    startupScansStarted = true
+    if (!desktopEntryScan.running) desktopEntryScan.running = true
+    if (!iconIndexScan.running) iconIndexScan.running = true
+  }
+
+  onDeferStartupScansChanged: {
+    if (!deferStartupScans) startDeferredScans()
+  }
+
   Component.onCompleted: {
-    desktopEntryScan.running = true
-    iconIndexScan.running = true
+    if (!deferStartupScans) startDeferredScans()
   }
 }
