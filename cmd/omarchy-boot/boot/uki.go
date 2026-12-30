@@ -596,6 +596,62 @@ func (s *Syncer) publishType1Conf(ns, image, pid, title, kver, cmdline string) e
 	return nil
 }
 
+func dirHasKernelModule(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			if dirHasKernelModule(filepath.Join(dir, e.Name())) {
+				return true
+			}
+			continue
+		}
+		name := e.Name()
+		if e.Type().IsRegular() && (strings.HasSuffix(name, ".ko") || strings.Contains(name, ".ko.")) {
+			if info, err := e.Info(); err == nil && info.Size() > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasCompleteKernelModules(dir string) bool {
+	return IsRegularFile(filepath.Join(dir, "modules.builtin")) &&
+		FileNonEmpty(filepath.Join(dir, "modules.dep")) &&
+		FileNonEmpty(filepath.Join(dir, "modules.dep.bin")) &&
+		dirHasKernelModule(filepath.Join(dir, "kernel"))
+}
+
+func (s *Syncer) retainKernelModules(kver string) (bool, error) {
+	if !filepath.IsLocal(kver) || kver == "." || filepath.Base(kver) != kver {
+		return false, nil
+	}
+	modules := filepath.Join(s.LiveRoot(), "usr/lib/modules")
+	stash := filepath.Join(modules, ".omarchy-previous", kver)
+	if hasCompleteKernelModules(filepath.Join(modules, kver)) || hasCompleteKernelModules(stash) {
+		return true, nil
+	}
+
+	// tmpfiles can empty .old before the next boot runs linux-modules-cleanup.
+	old := filepath.Join(modules, ".old", kver)
+	if IsSymlink(old) || !hasCompleteKernelModules(old) {
+		return false, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(stash), 0o755); err != nil {
+		return false, fmt.Errorf("could not retain previous kernel modules for %s: %w", kver, err)
+	}
+	if err := os.RemoveAll(stash); err != nil {
+		return false, fmt.Errorf("could not retain previous kernel modules for %s: %w", kver, err)
+	}
+	if err := os.Rename(old, stash); err != nil {
+		return false, fmt.Errorf("could not retain previous kernel modules for %s: %w", kver, err)
+	}
+	return hasCompleteKernelModules(stash), nil
+}
+
 func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, profiles map[string][]Profile) error {
 	live := s.currentImage(preferred)
 	if live == "" || !IsDir(s.imageDir(live)) {
@@ -609,6 +665,19 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 	if !ok {
 		return fmt.Errorf("refusing to publish unsigned kernel %s while Secure Boot is enabled", liveVmlinuz)
 	}
+	verified := map[string]bool{live: true}
+	isSigned := func(image string) (bool, error) {
+		if v, seen := verified[image]; seen {
+			return v, nil
+		}
+		v, err := s.verifySignedEFI(s.imageSignedVmlinuz(image))
+		if err != nil {
+			return false, err
+		}
+		verified[image] = v
+		return v, nil
+	}
+
 	ok, err = s.verifySignedEFI(s.SignedLoader)
 	if err != nil {
 		return err
@@ -633,7 +702,7 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 	slices.Sort(imageNames)
 
 	for _, image := range imageNames {
-		signed, err := s.verifySignedEFI(s.imageSignedVmlinuz(image))
+		signed, err := isSigned(image)
 		if err != nil {
 			return err
 		}
@@ -674,42 +743,88 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 	}
 
 	// Determine fallback signed kernel and publish before rotating state.
+	// Prefer a distinct kernel version over an older build of the live version,
+	// and only offer a fallback whose kernel modules are still present on root.
 	lastPub, err := s.stateGet("last_signed_" + preferred)
 	if err != nil {
 		return err
 	}
-	nextPrev := s.previousImage(preferred)
-	if lastPub != "" && lastPub != live && IsDir(s.imageDir(lastPub)) {
-		if ok, err := s.verifySignedEFI(s.imageSignedVmlinuz(lastPub)); err != nil {
+	previous := s.previousImage(preferred)
+	liveKver, err := s.imageGet(live, "KVER")
+	if err != nil {
+		return err
+	}
+	readCandKver := func(img string) (string, error) {
+		if img == "" || img == live || !IsDir(s.imageDir(img)) {
+			return "", nil
+		}
+		kver, err := s.imageGet(img, "KVER")
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		return kver, nil
+	}
+	lastKver, err := readCandKver(lastPub)
+	if err != nil {
+		return err
+	}
+	prevKver, err := readCandKver(previous)
+	if err != nil {
+		return err
+	}
+	type prevCandidate struct {
+		img  string
+		kver string
+	}
+	candidates := []prevCandidate{{lastPub, lastKver}, {previous, prevKver}}
+	if lastKver != "" && lastKver == liveKver && prevKver != "" && prevKver != liveKver {
+		candidates = []prevCandidate{{previous, prevKver}, {lastPub, lastKver}}
+	}
+
+	nextPrev := ""
+	nextPrevKver := ""
+	keepPreviousPin := false
+	for _, c := range candidates {
+		cand, kver := c.img, c.kver
+		if kver == "" {
+			continue
+		}
+		hasMods, err := s.retainKernelModules(kver)
+		if err != nil {
 			return err
-		} else if ok {
-			nextPrev = lastPub
+		}
+		if cand == previous && hasMods {
+			keepPreviousPin = true
+		}
+		if !hasMods {
+			continue
+		}
+		signed, err := isSigned(cand)
+		if err != nil {
+			return err
+		}
+		if signed {
+			nextPrev = cand
+			nextPrevKver = kver
+			break
 		}
 	}
-	if nextPrev != "" && nextPrev != live && IsDir(s.imageDir(nextPrev)) {
-		if ok, err := s.verifySignedEFI(s.imageSignedVmlinuz(nextPrev)); err != nil {
+	if nextPrev != "" {
+		if err := s.publishType1Image(ns, nextPrev); err != nil {
 			return err
-		} else if ok {
-			if err := s.publishType1Image(ns, nextPrev); err != nil {
-				return err
-			}
-			wantedImg[nextPrev] = true
-			kver, err := s.imageGet(nextPrev, "KVER")
-			if err != nil {
-				return err
-			}
-			prevCmd, err := s.imageGet(nextPrev, "CMDLINE")
-			if err != nil {
-				return err
-			}
-			confName := type1ConfName(ns, nextPrev, "previous")
-			sbCmd := CmdlineWithSecureBoot(prevCmd, s.SecureBootSwitches)
-			if err := s.publishType1Conf(ns, nextPrev, "previous", "Omarchy (previous)", kver, sbCmd); err != nil {
-				return err
-			}
-			wantedConf[confName] = true
-			entries = append(entries, fmt.Sprintf("omarchy-previous\t%s\tOmarchy (previous — %s)", confName, kver))
 		}
+		wantedImg[nextPrev] = true
+		prevCmd, err := s.imageGet(nextPrev, "CMDLINE")
+		if err != nil {
+			return err
+		}
+		confName := type1ConfName(ns, nextPrev, "previous")
+		sbCmd := CmdlineWithSecureBoot(prevCmd, s.SecureBootSwitches)
+		if err := s.publishType1Conf(ns, nextPrev, "previous", "Omarchy (previous)", nextPrevKver, sbCmd); err != nil {
+			return err
+		}
+		wantedConf[confName] = true
+		entries = append(entries, fmt.Sprintf("omarchy-previous\t%s\tOmarchy (previous — %s)", confName, nextPrevKver))
 	}
 
 	if err := s.writeEntries(entries); err != nil {
@@ -726,16 +841,20 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 		}
 	}
 
+	liveConf := type1ConfName(ns, live, "omarchy")
+	if !wantedConf[liveConf] {
+		return fmt.Errorf("live boot entry %s was not published", liveConf)
+	}
 	if err := s.setLoaderEditorNo(); err != nil {
 		return err
 	}
-	if err := s.setLoaderDefault(type1ConfName(ns, live, "omarchy")); err != nil {
+	if err := s.setLoaderDefault(liveConf); err != nil {
 		return err
 	}
 
 	if s.ModeOverride == "" {
 		if !s.DeferDefault {
-			if nextPrev != "" && nextPrev != live && IsDir(s.imageDir(nextPrev)) {
+			if nextPrev != "" {
 				if err := AtomicSymlink("../images/"+nextPrev, filepath.Join(s.Store, "previous", preferred)); err != nil {
 					return err
 				}
@@ -763,6 +882,13 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 		s.cleanupType1Artifacts(ns, wantedConf, wantedImg,
 			[]string{fmt.Sprintf("omarchy-%s-*.conf", ns), fmt.Sprintf("omarchy-%s-*.conf.*", ns)},
 			true, false)
+
+		if !s.DeferDefault && nextPrev == "" && previous != "" && !keepPreviousPin {
+			prevConf := filepath.Join(s.Boot, "loader/entries", type1ConfName(ns, previous, "previous"))
+			if !FileExists(prevConf) {
+				_ = os.Remove(filepath.Join(s.Store, "previous", preferred))
+			}
+		}
 
 		oneshotBase, _, _ := strings.Cut(oneshot, "@")
 		curDefaultBase, _, _ := strings.Cut(curDefault, "@")
