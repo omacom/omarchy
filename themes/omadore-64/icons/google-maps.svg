@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Google Maps</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M6 0h6v2h-6zM5 1h1v2h-1zM12 1h1v2h-1zM4 2h1v2h-1zM13 2h1v2h-1zM3 3h1v8h-1zM14 3h1v8h-1zM2 4h1v5h-1zM15 4h1v5h-1zM4 9h1v4h-1zM13 9h1v4h-1zM5 11h1v3h-1zM12 11h1v3h-1zM6 13h1v3h-1zM11 13h1v3h-1zM7 14h1v3h-1zM10 14h1v3h-1zM8 16h2v2h-2z"/>
+  <path fill="#8cc8d8" stroke="#8cc8d8" stroke-width=".06" d="M6 2h6v2h-6zM5 3h1v8h-1zM12 3h1v8h-1zM4 4h1v5h-1zM6 4h2v1h-2zM10 4h2v1h-2zM13 4h1v5h-1zM6 5h1v8h-1zM11 5h1v8h-1zM7 7h1v7h-1zM10 7h1v7h-1zM8 8h2v8h-2z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M8 4h2v4h-2zM7 5h1v2h-1zM10 5h1v2h-1z"/>
+</svg>
