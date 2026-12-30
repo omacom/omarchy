@@ -474,11 +474,6 @@ Item {
       runInspect(true)
       return
     }
-    if (effectiveInspect && effectiveInspect.tmuxAvailable === false) {
-      dismiss()
-      Util.execArgv(["omarchy-launch-floating-terminal-with-presentation", "omarchy-update"])
-      return
-    }
     if (!startProc.running) startProc.running = true
   }
 
@@ -739,14 +734,7 @@ Item {
   Process {
     id: startProc
     command: ["omarchy-update-session", "start"]
-    stdout: StdioCollector { id: startOutput }
     onExited: {
-      var parsed = root.parseInspect(startOutput.text)
-      if (parsed && parsed.status === "no_tmux") {
-        root.dismiss()
-        Util.execArgv(["omarchy-launch-floating-terminal-with-presentation", "omarchy-update"])
-        return
-      }
       if (root.service && typeof root.service.reloadSessionFiles === "function")
         root.service.reloadSessionFiles()
     }

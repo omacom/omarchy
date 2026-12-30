@@ -1059,7 +1059,6 @@ def cmd_inspect(args: argparse.Namespace) -> int:
         "checkedAt": int(time.time()),
         "lockHeld": lock_held,
         "lockPid": lock_pid,
-        "tmuxAvailable": bool(shutil.which("tmux")),
         "activeRunId": current["runId"] if is_active(current) else "",
     }
     print(json.dumps(result))
@@ -1072,7 +1071,7 @@ def is_active(state: dict | None) -> bool:
 
 def launch_controller(run_id: str, *run_args: str) -> None:
     runner_cmd = [omarchy_bin("omarchy-update-session"), "run", run_id, *run_args]
-    if shutil.which("systemd-run") and os.environ.get("OMARCHY_UPDATE_NO_SYSTEMD") != "1":
+    if os.environ.get("OMARCHY_UPDATE_NO_SYSTEMD") != "1":
         sd_cmd = [
             "systemd-run",
             "--user",
@@ -1139,9 +1138,6 @@ def cmd_start(_args: argparse.Namespace) -> int:
             status = "external_running" if current.get("externalCli") else "already_running"
             print(json.dumps({"runId": current["runId"], "status": status}))
             return 0
-        if not shutil.which("tmux"):
-            print(json.dumps({"runId": "", "status": "no_tmux"}))
-            return 0
 
         if current and not current.get("externalCli") and is_unsafe_run(current):
             atomic_write_json(root / "saved-unsafe.json", current)
@@ -1177,8 +1173,6 @@ def wait_for_transcript_flush(transcript_path: Path, max_wait: float = 0.4) -> N
 
 def create_pane(run_dir: Path) -> str:
     """Start the updater in a private tmux, held at a barrier. Returns an error, or ""."""
-    if not shutil.which("tmux"):
-        return "tmux is required for GUI update sessions."
     updater_bin = omarchy_bin("omarchy-update")
     askpass_candidate = omarchy_bin("omarchy-update-askpass")
     askpass_bin = askpass_candidate if os.access(askpass_candidate, os.X_OK) else ""
