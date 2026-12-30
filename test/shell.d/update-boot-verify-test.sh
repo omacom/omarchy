@@ -111,6 +111,16 @@ for platform in x86 aarch64; do
 done
 pass "x86 and plain aarch64 systemd-boot updates verify boot images after AUR and block reboot on failure"
 
+# A machine on a dual-loader systemd-boot trial (omarchy-boot-backend --managed
+# prints limine + systemd-boot) still verifies systemd-boot before rebooting.
+run_update x86 "$tmp/failing" $'limine\nsystemd-boot' 0
+(( status == 0 )) && reboot_offered || fail "x86 dual-loader trial: passing verify offers reboot" "status $status: $(cat "$tmp/err")"
+grep -qx 'sudo omarchy-boot-sync verify' "$SUDO_TEST_LOG" ||
+  fail "x86 dual-loader trial: verify runs via sudo" "$(cat "$SUDO_TEST_LOG")"
+run_update x86 "$tmp/failing" $'limine\nsystemd-boot' 1
+(( status == 1 )) && ! reboot_offered || fail "x86 dual-loader trial: failing verify blocks reboot" "status $status: $(cat "$tmp/err")"
+pass "dual-loader systemd-boot trial verifies boot images before offering a reboot"
+
 # Expiring the sudo cache during AUR forces omarchy-update to re-authenticate
 # before omarchy-update-boot on systemd-boot, not just on platform lifecycle hooks.
 rm -f "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"

@@ -37,15 +37,26 @@ elif (( status != 0 )); then
 elif [[ -n $resolved ]]; then
   sudo omarchy-lifecycle-dispatch "$operation"
 else
-  backend=$(omarchy-boot-backend) || exit "$?"
-  case $backend in
-  systemd-boot)
-    sudo omarchy-boot-sync verify
-    ;;
-  limine | none) ;;
-  *)
-    echo "Error: unexpected boot backend '$backend'" >&2
+  backends=$(omarchy-boot-backend --managed) || exit "$?"
+  seen=0
+  verify_systemd_boot=0
+  while IFS= read -r backend; do
+    [[ -n $backend ]] || continue
+    seen=1
+    case $backend in
+    systemd-boot) verify_systemd_boot=1 ;;
+    limine | none) ;;
+    *)
+      echo "Error: unexpected boot backend '$backend'" >&2
+      exit 1
+      ;;
+    esac
+  done <<<"$backends"
+  if ((!seen)); then
+    echo "Error: unexpected boot backend ''" >&2
     exit 1
-    ;;
-  esac
+  fi
+  if ((verify_systemd_boot)); then
+    sudo omarchy-boot-sync verify
+  fi
 fi
