@@ -10,6 +10,7 @@ import "ClipboardHistory.js" as ClipboardHistory
 Item {
   id: root
 
+  property var shell: null
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
   property bool opened: false
   property string filterText: ""
@@ -534,6 +535,7 @@ Item {
     id: panel
     shown: root.opened
     respectsOskInset: true
+    barSource: root.shell ? root.shell.bar : null
     WlrLayershell.namespace: "omarchy-clipboard"
 
     Rectangle {

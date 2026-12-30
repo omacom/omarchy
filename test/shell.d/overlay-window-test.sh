@@ -419,7 +419,8 @@ assertEqual(computeLiveScreenCount({ screens: [screen, { name: 'DP-1', width: 19
 const bottomInsetBody = /readonly property int bottomInset: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
 const computeBottomInset = new Function('targetScreen', 'liveScreenCount', 'height', 'Commons', bottomInsetBody)
 const topInsetBody = /readonly property int topInset: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
-const computeTopInset = new Function('targetMonitor', topInsetBody)
+const computeTopInset = (targetMonitor, barSource = null, targetScreen = { name: 'DSI-1' }) =>
+  new Function('barSource', 'targetScreen', 'targetMonitor', topInsetBody)(barSource, targetScreen, targetMonitor)
 const usableHeightExpr = /readonly property int usableHeight: ([^\n]+)/.exec(overlay)[1]
 const computeUsableHeight = new Function('height', 'topInset', 'bottomInset', `return ${usableHeightExpr}`)
 const oskMock = (raw) => {
@@ -440,6 +441,12 @@ assertEqual(computeTopInset({ lastIpcObject: { reserved: [0, -5, 0, 0] } }), 0,
   'OverlayWindow clamps negative topInset to zero')
 assertEqual(computeTopInset(null), 0, 'OverlayWindow defaults topInset to zero without monitor info')
 assertEqual(computeTopInset({ lastIpcObject: {} }), 0, 'OverlayWindow defaults topInset to zero without reserved array')
+assertEqual(computeTopInset({ lastIpcObject: { reserved: [0, 0, 0, 0] } }, { barHidden: false, position: 'top', barSizeFor: () => 30 }), 30,
+  'OverlayWindow reads live topInset from barSource when a top bar is visible')
+assertEqual(computeTopInset({ lastIpcObject: { reserved: [0, 30, 0, 0] } }, { barHidden: true, position: 'top', barSizeFor: () => 30 }), 0,
+  'OverlayWindow clears topInset immediately when barSource reports the bar hidden')
+assertEqual(computeTopInset({ lastIpcObject: { reserved: [0, 0, 0, 0] } }, { barHidden: false, position: 'left', barSizeFor: () => 32 }), 0,
+  'OverlayWindow ignores vertical barSource thickness for topInset')
 assertEqual(computeUsableHeight(900, 30, 336), 534, 'usableHeight subtracts topInset and bottomInset from height')
 assertEqual(computeUsableHeight(900, 0, 336), 564, 'usableHeight subtracts bottomInset when no top bar is reserved')
 assertEqual(computeUsableHeight(300, 30, 400), 0, 'usableHeight never goes negative')
@@ -484,26 +491,34 @@ runSyncAttach(attachWin, attachCommons)
 runSyncAttach(attachWin, attachCommons)
 assertEqual(detaches, 1, 'closing overlay detaches OskState watcher once')
 
-const reservedTimerBlock = /Timer \{\s*id: reservedTimer\n([\s\S]*?)\n  \}/.exec(overlay)[1]
-const reservedRunningExpr = /^\s*running: ([^\n]+)/m.exec(reservedTimerBlock)[1]
-const evalReservedRunning = new Function('window', `return ${reservedRunningExpr}`)
-assertEqual(evalReservedRunning({ shown: false, respectsOskInset: true }), false,
-  'reservedTimer stays idle when overlay is hidden')
-assertEqual(evalReservedRunning({ shown: true, respectsOskInset: false }), false,
-  'reservedTimer stays idle on unadapted overlays')
-assertEqual(evalReservedRunning({ shown: true, respectsOskInset: true }), true,
-  'reservedTimer refreshes reserved edges while an opted-in overlay is open')
+const rawEventMatch = /Connections \{\s*target: Hyprland\n\s*function onRawEvent\(event\) \{([\s\S]*?)\n    \}\n  \}/.exec(overlay)
+assert(rawEventMatch, 'OverlayWindow refreshes reserved edges on Hyprland events')
+let rawRefreshes = 0
+const rawHypr = { refreshMonitors() { rawRefreshes++ } }
+const runRawEvent = (winState, ev) => new Function('window', 'Hyprland', 'event', rawEventMatch[1])(winState, rawHypr, ev)
+runRawEvent({ shown: false, respectsOskInset: true }, { name: 'openlayer' })
+runRawEvent({ shown: true, respectsOskInset: false }, { name: 'openlayer' })
+runRawEvent({ shown: true, respectsOskInset: true }, { name: 'activewindow' })
+assertEqual(rawRefreshes, 0, 'ignores Hyprland events when hidden, unadapted, or unrelated')
+runRawEvent({ shown: true, respectsOskInset: true }, { name: 'openlayer' })
+runRawEvent({ shown: true, respectsOskInset: true }, { name: 'configreloaded' })
+assertEqual(rawRefreshes, 2, 'refreshes monitors on layer/config compositor events while open')
 
-// Verify OskState watchTimer and refresh() re-arming for files created/recreated after overlay open.
-const watchTimerBlock = /Timer \{\n([\s\S]*?)\n  \}/.exec(oskQml)[1]
-const watchRunningExpr = /^\s*running: ([^\n]+)/m.exec(watchTimerBlock)[1]
-const evalWatchRunning = new Function('root', `return ${watchRunningExpr}`)
-assertEqual(evalWatchRunning({ activeOverlayCount: 0, insetFilePath: '/run/user/1000/omarchy-osk-height' }), false,
-  'OskState watchTimer stays idle when no opted-in overlay is open')
-assertEqual(evalWatchRunning({ activeOverlayCount: 1, insetFilePath: '/run/user/1000/omarchy-osk-height' }), true,
-  'OskState watchTimer runs while an opted-in overlay is open')
-assertEqual(evalWatchRunning({ activeOverlayCount: 1, insetFilePath: '' }), false,
-  'OskState watchTimer stays idle when XDG_RUNTIME_DIR is unset')
+// Verify OskState event-driven dirWatcher and refresh() re-arming with zero polling.
+const dirWatcherBlock = /Process \{\n([\s\S]*?)\n  \}/.exec(oskQml)[1]
+const dirRunningExpr = /^\s*running: ([^\n]+)/m.exec(dirWatcherBlock)[1]
+const evalDirRunning = new Function('root', `return ${dirRunningExpr}`)
+assertEqual(evalDirRunning({ activeOverlayCount: 0, runtimeDir: '/run/user/1000' }), false,
+  'OskState dirWatcher stays idle when no opted-in overlay is open')
+assertEqual(evalDirRunning({ activeOverlayCount: 1, runtimeDir: '/run/user/1000' }), true,
+  'OskState dirWatcher runs while an opted-in overlay is open')
+assertEqual(evalDirRunning({ activeOverlayCount: 1, runtimeDir: '' }), false,
+  'OskState dirWatcher stays idle when XDG_RUNTIME_DIR is unset')
+
+const handlesEventBody = /function handlesDirEvent\(fileName\) \{([\s\S]*?)\n  \}/.exec(oskQml)[1]
+const handlesDirEvent = (name) => new Function('root', 'fileName', handlesEventBody)({ insetFileName: 'omarchy-osk-height' }, name)
+assertEqual(handlesDirEvent('omarchy-osk-height\n'), true, 'OskState reacts to omarchy-osk-height directory events')
+assertEqual(handlesDirEvent('wayland-1'), false, 'OskState ignores unrelated runtime directory events')
 
 const rearmBody = /function _rearmWatcher\(\) \{([\s\S]*?)\n  \}/.exec(oskQml)[1]
 const oskRefreshBody = /function refresh\(\) \{([\s\S]*?)\n  \}/.exec(oskQml)[1]

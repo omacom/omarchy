@@ -194,6 +194,7 @@ Item {
     id: panel
     shown: root.opened
     respectsOskInset: true
+    barSource: root.dock && root.dock.shell ? root.dock.shell.bar : null
     WlrLayershell.namespace: "omarchy-dock-apps"
     Rectangle {
       anchors.fill: parent

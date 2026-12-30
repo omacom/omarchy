@@ -21,6 +21,10 @@ PanelWindow {
   // usableHeight so lower controls on unadapted overlays stay clickable.
   property bool respectsOskInset: false
 
+  // Optional bar API (shell.bar) so topInset stays live without polling when
+  // a top bar hides, shows, moves, or resizes without unmapping.
+  property var barSource: null
+
   // Bottom and top insets (logical pixels): the fullscreen scrim still covers
   // the entire output, while overlay cards size and position themselves within
   // [topInset, height - bottomInset] to stay clear of both a top bar and an
@@ -38,6 +42,12 @@ PanelWindow {
     return Math.min(raw, Math.max(0, Math.round(height * 0.75)))
   }
   readonly property int topInset: {
+    if (barSource && targetScreen) {
+      if (barSource.barHidden) return 0
+      if (barSource.position === "top" && typeof barSource.barSizeFor === "function") {
+        return Math.max(0, Math.round(barSource.barSizeFor(targetScreen.name) || 0))
+      }
+    }
     var reserved = targetMonitor && targetMonitor.lastIpcObject && targetMonitor.lastIpcObject.reserved ? targetMonitor.lastIpcObject.reserved : null
     return reserved ? Math.max(0, Math.round(reserved[1] || 0)) : 0
   }
@@ -167,14 +177,17 @@ PanelWindow {
     Commons.OskState.detach()
   }
 
-  // Refresh monitor reserved edges while an opted-in overlay is open so a
-  // top bar that toggles or resizes without unmapping updates topInset live.
-  Timer {
-    id: reservedTimer
-    interval: 250
-    repeat: true
-    running: window.shown && window.respectsOskInset
-    onTriggered: Hyprland.refreshMonitors()
+  // Refresh monitor reserved edges on compositor events when barSource is not
+  // bound, avoiding any polling timer while overlays are open.
+  Connections {
+    target: Hyprland
+    function onRawEvent(event) {
+      if (!window.shown || !window.respectsOskInset || !event || !event.name) return
+      var name = String(event.name)
+      if (name === "openlayer" || name === "closelayer" || name === "configreloaded" || name === "monitoradded" || name === "monitorremoved") {
+        Hyprland.refreshMonitors()
+      }
+    }
   }
 
   // Live monitor scaling does not emit a Hyprland monitor event, so its cached

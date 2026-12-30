@@ -168,6 +168,7 @@ Item {
     id: panel
     shown: root.opened
     respectsOskInset: true
+    barSource: root.shell ? root.shell.bar : null
     WlrLayershell.namespace: "omarchy-emojis"
 
     Rectangle {

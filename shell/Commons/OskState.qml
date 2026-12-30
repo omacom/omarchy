@@ -9,14 +9,15 @@ import Quickshell.Io
 // as `<height>` or `<height> <output>` (and write `0` when hidden).
 //
 // Splits watcher and synchronous reader FileViews (matching ShortcutList.qml)
-// and re-arms the watcher while an opted-in overlay is open so creation or
-// delete-and-recreate after opening is picked up immediately, with zero idle
-// timers or spawned processes when no overlay is open.
+// and watches $XDG_RUNTIME_DIR via inotifywait only while an opted-in overlay
+// is open, so creation, atomic replacement, and delete-and-recreate after
+// opening are picked up immediately with zero polling and zero idle processes.
 Singleton {
   id: root
 
   readonly property string runtimeDir: Quickshell.env("XDG_RUNTIME_DIR") || ""
-  readonly property string insetFilePath: runtimeDir ? runtimeDir + "/omarchy-osk-height" : ""
+  readonly property string insetFileName: "omarchy-osk-height"
+  readonly property string insetFilePath: runtimeDir ? runtimeDir + "/" + insetFileName : ""
 
   property int activeOverlayCount: 0
   property string insetText: ""
@@ -55,6 +56,10 @@ Singleton {
     return multiMonitor ? 0 : current.height
   }
 
+  function handlesDirEvent(fileName) {
+    return String(fileName || "").trim() === root.insetFileName
+  }
+
   readonly property var insetState: parseState(insetText)
   readonly property int bottomInset: insetState.height
   readonly property string output: insetState.output
@@ -79,12 +84,18 @@ Singleton {
   onInsetFilePathChanged: Qt.callLater(function() { root.refresh() })
 
   // Runs only while at least one opted-in overlay is open, catching file
-  // creation or delete-and-recreate that FileView's inotify watch misses.
-  readonly property Timer watchTimer: Timer {
-    interval: 250
-    repeat: true
-    running: root.activeOverlayCount > 0 && root.insetFilePath !== ""
-    onTriggered: root.refresh()
+  // creation, atomic move-over, or delete-and-recreate without polling.
+  readonly property Process dirWatcher: Process {
+    command: ["setpriv", "--pdeathsig", "TERM", "inotifywait", "-m", "-q",
+      "-e", "create,modify,close_write,delete,moved_to,moved_from",
+      "--format", "%f", root.runtimeDir]
+    running: root.activeOverlayCount > 0 && root.runtimeDir !== ""
+    onRunningChanged: if (running) root.refresh()
+    stdout: SplitParser {
+      onRead: function(line) {
+        if (root.handlesDirEvent(line)) root.refresh()
+      }
+    }
   }
 
   readonly property FileView reader: FileView {
@@ -102,4 +113,6 @@ Singleton {
     preload: false
     onFileChanged: root.refresh()
   }
+
+  Component.onDestruction: dirWatcher.running = false
 }

@@ -1495,6 +1495,7 @@ Item {
     id: panel
     shown: root.opened && root.rowsLoaded
     respectsOskInset: true
+    barSource: root.shell && root.shell.bar ? root.shell.bar : null
     WlrLayershell.namespace: "omarchy-menu"
 
     // The card opens centered exactly as always. The first search keystroke
