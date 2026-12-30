@@ -1,0 +1,170 @@
+#!/bin/bash
+
+# omarchy:summary=Point model and dataset caches at a second drive mounted on /data
+# omarchy:args=[--print|apply]
+
+set -euo pipefail
+
+root="${OMARCHY_ML_DATA_ROOT:-/data}"
+mode="${1:-apply}"
+
+print_plan() {
+  cat <<EOF
+HF_HOME=$root/huggingface
+HF_HUB_CACHE=$root/huggingface/hub
+TORCH_HOME=$root/torch
+PIP_CACHE_DIR=$root/pip
+UV_CACHE_DIR=$root/uv
+OLLAMA_MODELS=$root/models/ollama
+EOF
+}
+
+if [[ $mode != "--print" && $root == /data ]] && ! findmnt -n /data >/dev/null; then
+  print_plan
+  echo "Mount a second drive at /data, then run this again."
+  exit 1
+fi
+
+if [[ ! -d $root ]]; then
+  print_plan
+  echo "Mount a second drive at $root, then run this again."
+  echo "  sudo mkdir -p $root"
+  echo "  sudo mount /dev/disk/by-label/data $root"
+  exit 1
+fi
+
+print_plan
+if [[ $mode == "--print" ]]; then
+  exit 0
+fi
+if [[ -z ${OMARCHY_OLLAMA_DROPIN:-} && $root != "/data" ]]; then
+  echo "Mount the drive at /data to configure the Ollama system service." >&2
+  exit 1
+fi
+if [[ $root != /* || $root == *[!a-zA-Z0-9_./-]* ]]; then
+  echo "The dataset directory must be a plain absolute path." >&2
+  exit 1
+fi
+
+# When run under sudo, keep writing to the desktop user's home, not root's.
+target_user=$USER
+target_home=$HOME
+if [[ $(id -u) -eq 0 && -n ${SUDO_USER:-} && $SUDO_USER != root ]]; then
+  target_user=$SUDO_USER
+  target_home=$(getent passwd "$target_user" | cut -d: -f6)
+  if [[ -z $target_home ]]; then
+    echo "Cannot find the home directory for $target_user." >&2
+    exit 1
+  fi
+fi
+
+run_as_target() {
+  if [[ $target_user != "$USER" ]]; then
+    sudo -u "$target_user" -- "$@"
+  else
+    "$@"
+  fi
+}
+
+if [[ -L $root/models || -L $root/models/ollama ]]; then
+  echo "$root/models/ollama cannot be a symlink." >&2
+  exit 1
+fi
+
+data_dirs=(
+  "$root/huggingface/hub"
+  "$root/torch"
+  "$root/pip"
+  "$root/uv"
+  "$root/models/ollama"
+)
+if [[ $(id -u) -eq 0 ]]; then
+  mkdir -p "${data_dirs[@]}"
+  if [[ $target_user != "$USER" ]]; then
+    chown -h "$target_user" "$root/huggingface" "$root/huggingface/hub" \
+      "$root/torch" "$root/pip" "$root/uv"
+    # Keep the model parent root-owned so the desktop user cannot replace it
+    # with a symlink before the service starts.
+    chown -h root:root "$root/models"
+    chmod 755 "$root/models"
+  fi
+elif mkdir -p "${data_dirs[@]}" 2>/dev/null; then
+  :
+elif sudo -n true 2>/dev/null; then
+  sudo mkdir -p "${data_dirs[@]}"
+  sudo chown -h "$target_user" "$root/huggingface" "$root/huggingface/hub" \
+    "$root/torch" "$root/pip" "$root/uv"
+  sudo chown -h root:root "$root/models"
+  sudo chmod 755 "$root/models"
+else
+  echo "Cannot write $root. Mount it for $target_user, or run this with sudo." >&2
+  exit 1
+fi
+
+if [[ $target_user != "$USER" ]]; then
+  config_dir="$target_home/.config/environment.d"
+else
+  config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/environment.d"
+fi
+run_as_target mkdir -p "$config_dir"
+run_as_target tee "$config_dir/omarchy-ml-data.conf" >/dev/null <<EOF
+HF_HOME=$root/huggingface
+HF_HUB_CACHE=$root/huggingface/hub
+TORCH_HOME=$root/torch
+PIP_CACHE_DIR=$root/pip
+UV_CACHE_DIR=$root/uv
+OLLAMA_MODELS=$root/models/ollama
+EOF
+
+if id ollama >/dev/null 2>&1; then
+  if ! chown -h ollama:ollama "$root/models/ollama" 2>/dev/null && [[ -z ${OMARCHY_OLLAMA_DROPIN:-} ]]; then
+    sudo chown -h ollama:ollama "$root/models/ollama"
+  fi
+fi
+
+system_dropin() {
+  cat <<'EOF'
+[Unit]
+RequiresMountsFor=/data
+ConditionPathIsMountPoint=/data
+[Service]
+Environment=OLLAMA_MODELS=/data/models/ollama
+ExecStartPre=+/usr/bin/test ! -L /data/models
+ExecStartPre=+/usr/bin/test ! -L /data/models/ollama
+ExecStartPre=+/usr/bin/findmnt -n /data
+ExecStartPre=+/usr/bin/bash -c 'resolved=$(/usr/bin/realpath -m /data/models/ollama); [[ $resolved == /data/* ]]'
+ExecStartPre=+/usr/bin/install -d -o ollama -g ollama -m 0755 /data/models/ollama
+BindPaths=/data/models/ollama
+EOF
+}
+
+if [[ -n ${OMARCHY_OLLAMA_DROPIN:-} ]]; then
+  mkdir -p "$(dirname "$OMARCHY_OLLAMA_DROPIN")"
+  printf '[Service]\nEnvironment=OLLAMA_MODELS=%s/models/ollama\n' "$root" > "$OMARCHY_OLLAMA_DROPIN"
+else
+  dropin="/etc/systemd/system/ollama.service.d/omarchy-models.conf"
+  if [[ $(id -u) -eq 0 ]]; then
+    mkdir -p "$(dirname "$dropin")"
+    system_dropin > "$dropin"
+    systemctl daemon-reload
+    systemctl try-restart ollama || true
+  elif sudo -n true 2>/dev/null; then
+    sudo mkdir -p "$(dirname "$dropin")"
+    system_dropin | sudo tee "$dropin" >/dev/null
+    sudo systemctl daemon-reload
+    sudo systemctl try-restart ollama || true
+  else
+    echo "Run this with sudo so ollama.service uses $root/models/ollama." >&2
+    exit 1
+  fi
+fi
+
+echo "Caches will use $root. Ollama reads $root/models/ollama after its service restarts."
+if [[ $target_user != "$USER" ]]; then
+  state_dir="$target_home/.local/state"
+else
+  state_dir="${XDG_STATE_HOME:-$HOME/.local/state}"
+fi
+marker="$state_dir/omarchy/ml/data-disk-ready"
+run_as_target mkdir -p "${marker%/*}"
+printf '%s\n' "$root" | run_as_target tee "$marker" >/dev/null
