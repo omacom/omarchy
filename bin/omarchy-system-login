@@ -35,12 +35,12 @@ config=$root/etc/greetd/config.toml
 splash=/usr/share/omarchy/default/splash
 # Any account the system resolves, local or from a directory through NSS
 # (alice, first.last@example.com), as long as greetd's command line and this
-# file can carry it unquoted.
+# file can carry it unquoted. Not an all-digit name: getent takes it for a UID.
 username_pattern='^[[:alnum:]_][[:alnum:]_.@+-]*[$]?$'
 
 valid_username() {
   local LC_ALL=C
-  [[ $1 =~ $username_pattern ]]
+  [[ $1 =~ $username_pattern && $1 == *[!0-9]* ]]
 }
 
 usage() {
@@ -104,9 +104,7 @@ user_exists() {
   if [[ -n $root ]]; then
     awk -F: -v user="$1" '$1 "" == user { found = 1 } END { exit !found }' "$root/etc/passwd" 2>/dev/null
   else
-    # getent takes an all-digit name for a UID.
-    local entry
-    entry=$(getent passwd "$1") && [[ $1 == *[!0-9]* || ${entry%%:*} == "$1" ]]
+    getent passwd "$1" >/dev/null
   fi
 }
 
