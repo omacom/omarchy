@@ -29,9 +29,12 @@ cat >"$mock_bin/omarchy-boot-backend" <<'SH'
 [[ ${TEST_BACKEND_FAIL:-0} == 0 ]] || exit 1
 printf '%s\n' "${TEST_BACKENDS:-limine}"
 SH
-cat >"$mock_bin/omarchy-boot-cmdline" <<'SH'
+cat >"$mock_bin/omarchy-boot-cmdline" <<SH
 #!/bin/bash
-printf '%s\n' "$*" >>"$TEST_CMDLINE_LOG"
+printf '%s\n' "\$*" >>"\$TEST_CMDLINE_LOG"
+if [[ \${1:-} == "unset" && \${3:-} == "--if-exact" ]]; then
+  exec "$ROOT/bin/omarchy-boot-cmdline" "\$@"
+fi
 SH
 cat >"$mock_bin/omarchy-boot-rebuild" <<'SH'
 #!/bin/bash
@@ -162,9 +165,9 @@ pending_file="$test_tmp/pending-marker"
 action=$(TEST_BACKENDS="systemd-boot" TEST_LIMINE_DIR="$unmanaged_limine" TEST_CMDLINE_DIR="$managed_cmdline" \
   TEST_EFFECTIVE_CMDLINE='quiet msm.psr_enabled=0' TEST_CMDLINE_LOG="$cmdline_log" \
   run_psr_sync --pending-marker "$pending_file" hp-omnibook-ultra-14-psr)
-[[ $action == "rebuild" && -e $pending_file && -e $unmanaged_limine/hp-omnibook-ultra-14-psr.conf && ! -e $managed_cmdline/hp-omnibook-ultra-14-psr.conf && ! -s $cmdline_log ]] ||
-  fail "psr sync removes only verified managed drop-in, records pending marker, and keeps unmanaged custom file" "$action"
-pass "psr sync removes only verified managed drop-in, records pending marker, and keeps unmanaged custom file"
+[[ $action == "rebuild" && -e $pending_file && -e $unmanaged_limine/hp-omnibook-ultra-14-psr.conf && ! -e $managed_cmdline/hp-omnibook-ultra-14-psr.conf && $(<"$cmdline_log") == "unset hp-omnibook-ultra-14-psr --if-exact msm.psr_enabled=1" ]] ||
+  fail "psr sync removes only verified managed drop-in via boot helper, records pending marker, and keeps unmanaged custom file" "$action / $(<"$cmdline_log")"
+pass "psr sync removes only verified managed drop-in via boot helper, records pending marker, and keeps unmanaged custom file"
 
 printf 'quiet msm.psr_enabled=0\n' >"$test_tmp/proc-cmdline-optout"
 : >"$cmdline_log"
@@ -232,3 +235,14 @@ TEST_BACKENDS="systemd-boot" TEST_CMDLINE_DIR="$retry_dir" TEST_EFFECTIVE_CMDLIN
 [[ $(<"$rebuild_log") == "rebuild" && ! -e $retry_pending ]] ||
   fail "standalone boot leaf retries rollback rebuild and clears pending marker"
 pass "standalone boot leaf retries failed rollback rebuild cleanly"
+
+overridden_limine="$test_tmp/overridden-limine"
+mkdir -p "$overridden_limine"
+printf 'KERNEL_CMDLINE[default]+=" msm.psr_enabled=1"\n' >"$overridden_limine/hp-omnibook-ultra-14-psr.conf"
+: >"$cmdline_log"
+: >"$rebuild_log"
+TEST_LIMINE_DIR="$overridden_limine" TEST_EFFECTIVE_CMDLINE='quiet' \
+  TEST_CMDLINE_LOG="$cmdline_log" TEST_REBUILD_LOG="$rebuild_log" run_boot_leaf
+[[ ! -s $cmdline_log && ! -s $rebuild_log ]] ||
+  fail "boot leaf avoids repeated rebuilds when Limine overrides effective cmdline" "$(<"$cmdline_log") / $(<"$rebuild_log")"
+pass "boot leaf avoids repeated rebuilds when Limine overrides effective cmdline"

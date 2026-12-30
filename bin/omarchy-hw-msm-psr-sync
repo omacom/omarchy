@@ -143,9 +143,10 @@ if [[ ${backends[*]} == "none" ]]; then
 
   inspect_dropin "$limine_config_dir/$group.conf"
   if ((optout)); then
-    for f in "${managed_enablements[@]}"; do
-      rm -f "$f"
-    done
+    if ((${#managed_enablements[@]} > 0)); then
+      OMARCHY_BOOT_LIMINE_DROPINS=$limine_config_dir OMARCHY_BOOT_CMDLINE_DIR=$cmdline_dir \
+        omarchy-boot-cmdline unset "$group" --if-exact msm.psr_enabled=1
+    fi
     echo unchanged
     exit 0
   fi
@@ -213,9 +214,10 @@ if ((optout)); then
     if [[ -n $pending_marker ]]; then
       install -Dm644 /dev/null "$pending_marker"
     fi
-    for f in "${managed_enablements[@]}"; do
-      rm -f "$f"
-    done
+    if ((${#managed_enablements[@]} > 0)); then
+      OMARCHY_BOOT_LIMINE_DROPINS=$limine_config_dir OMARCHY_BOOT_CMDLINE_DIR=$cmdline_dir \
+        omarchy-boot-cmdline unset "$group" --if-exact msm.psr_enabled=1
+    fi
     echo rebuild
     exit 0
   fi
@@ -235,7 +237,7 @@ if ((!missing)); then
   exit 0
 fi
 
-if ((customized)); then
+if ((customized || ${#managed_enablements[@]} == ${#backends[@]})); then
   if ((has_pending)); then
     echo rebuild
     exit 0
