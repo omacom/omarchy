@@ -4,6 +4,7 @@
 import QtQuick
 import Quickshell
 import qs.Commons
+import qs.Commons as Commons
 import qs.plugins.voice.effects
 
 Item {
@@ -23,8 +24,8 @@ Item {
   readonly property Item stopHitArea: stop
 
   readonly property real presence: hud ? hud.presence : 0
-  readonly property color ink: hud ? hud.ink : Color.popups.text
-  readonly property color mist: hud ? hud.mist : Color.background
+  readonly property color ink: hud ? hud.ink : Commons.Color.popups.text
+  readonly property color mist: hud ? hud.mist : Commons.Color.background
   readonly property real stageScale: 0.96 + 0.04 * effect.presence
 
   readonly property real zoom: hud && hud.size > 0 ? hud.size / naturalWidth : 1
