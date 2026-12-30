@@ -457,9 +457,11 @@ Panel {
     property bool checked: false
 
     clickable: true
+    controlWidth: toggle.implicitWidth
 
     // The row owns the click and the cursor, so the switch is presentation only.
     ToggleSwitch {
+      id: toggle
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
       checked: switchRow.checked

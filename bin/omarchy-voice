@@ -7,10 +7,8 @@
 # omarchy:subcommand=stop — Stop an active voice session
 # omarchy:subcommand=once [--voice <name>] — Listen for one turn, speak the reply, and exit
 # omarchy:subcommand=voice [woman|man|<name>|--list] — Show or set the preferred voice (built-in, server, or ~/.config/omarchy/voice/voices/<name>)
-# omarchy:subcommand=brain [local|agent <cli> [model]|api <provider> <model>|key <provider>|--list] — Choose the model that answers Omavoice
-# omarchy:subcommand=effect [halo|ribbons|<name>|--list] — Show or set the Omavoice HUD visual effect
+# omarchy:subcommand=effect [auto|halo|ribbons|bars|blocks|orb|<name>|--list] — Show or set the Omi HUD visual effect
 # omarchy:subcommand=language [auto|<code>] — Show or set the spoken language
-# omarchy:subcommand=confirm-destructive-actions [on|off] — Show or change voice command confirmation
 # omarchy:subcommand=say [--voice <name>] [--language <code>] <text...> — Speak text aloud using the active local voice model
 # omarchy:subcommand=status [--json] — Show current voice session state
 # omarchy:subcommand=setup [recipe] — Set up the best voice model via omarchy models
@@ -83,7 +81,7 @@ stop_session() {
 
 start_session() {
   local foreground=0
-  local run_args=()
+  local run_args=() voice_args=()
 
   while (( $# > 0 )); do
     case "$1" in
@@ -100,7 +98,7 @@ start_session() {
         echo "omarchy-voice: --voice requires a value" >&2
         exit 2
       }
-      run_args+=("$1" "$2")
+      voice_args=("$1" "$2")
       shift 2
       ;;
     *)
@@ -111,14 +109,16 @@ start_session() {
   done
 
   if running_pid >/dev/null; then
-    echo "Omavoice is already running." >&2
+    echo "Omi is already running." >&2
     return 0
   fi
 
   mkdir -p -- "$VOICE_RUNTIME_DIR"
   chmod 0700 "$VOICE_RUNTIME_DIR"
 
-  if ! run_py doctor --for-start >&2; then
+  run_args+=("${voice_args[@]}")
+
+  if ! run_py doctor --for-start "${voice_args[@]}" >&2; then
     return 1
   fi
 
@@ -136,8 +136,11 @@ start_session() {
 
 show_status() {
   local as_json=0
-  if [[ ${1:-} == "--json" ]]; then
+  if (( $# == 1 )) && [[ $1 == "--json" ]]; then
     as_json=1
+  elif (( $# > 0 )); then
+    echo "Usage: omarchy voice status [--json]" >&2
+    exit 2
   fi
 
   local pid="" active="false"
@@ -163,9 +166,9 @@ show_status() {
       jq -r '[.phase // "idle", .mode // "live", .brain // "", (.aec // false | tostring)] | @tsv' <<<"$state_json"
     )
     if [[ $active == "true" ]]; then
-      echo "Omavoice: active ($phase, mode=$mode, brain=${brain:-auto}, aec=$aec, pid=$pid)"
+      echo "Omi: active ($phase, mode=$mode, brain=${brain:-auto}, aec=$aec, pid=$pid)"
     else
-      echo "Omavoice: idle"
+      echo "Omi: idle"
     fi
   fi
 }
@@ -210,9 +213,9 @@ effect)
   if [[ ${1:-} == "--current" ]]; then
     voice_cfg="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/voice.json"
     if [[ -f $voice_cfg ]]; then
-      jq -r '.effect // "halo"' "$voice_cfg" 2>/dev/null || echo "halo"
+      jq -r '.effect // "auto"' "$voice_cfg" 2>/dev/null || echo "auto"
     else
-      echo "halo"
+      echo "auto"
     fi
   elif (( $# == 0 )) || [[ ${1:-} == "--list" ]]; then
     run_py effect "$@"
@@ -220,9 +223,6 @@ effect)
     run_py effect "$@"
     omarchy-shell -q voice setEffect "$1" >/dev/null 2>&1 || true
   fi
-  ;;
-brain)
-  run_py brain "$@"
   ;;
 language)
   run_py language "$@"
@@ -239,7 +239,7 @@ say)
   run_py say "$@"
   ;;
 status)
-  show_status "${1:-}"
+  show_status "$@"
   ;;
 setup)
   if (( $# > 0 )); then
@@ -259,14 +259,11 @@ setup)
 doctor)
   run_py doctor "$@"
   ;;
-confirm-destructive-actions)
-  run_py confirm-destructive-actions "$@"
-  ;;
 -h | --help)
   exec omarchy voice --help
   ;;
 *)
-  echo "Usage: omarchy voice <toggle|start|stop|once|voice|brain|effect|language|say|status|setup|doctor|confirm-destructive-actions>" >&2
+  echo "Usage: omarchy voice <toggle|start|stop|once|voice|effect|language|say|status|setup|doctor>" >&2
   exit 2
   ;;
 esac
