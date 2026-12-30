@@ -371,12 +371,14 @@ hermes)
     command=(hermes)
     [[ -n $profile ]] && command+=(--profile "$profile")
     command+=(chat)
-    # A resumed session keeps its original approval policy. Hermes refuses
-    # creation flags that would change it, even when the prompt is new.
-    [[ -z $session && $continue_last != "true" ]] && command+=(--yolo)
+    # A resumed session owns its approval policy, provider and model.
+    # Hermes refuses conflicting creation flags, even with a new prompt.
+    if [[ -z $session && $continue_last != "true" ]]; then
+      command+=(--yolo)
+      [[ -n $provider ]] && command+=("--provider=$provider")
+      [[ -n $model ]] && command+=("--model=$model")
+    fi
     [[ -n ${prompt:-} ]] && command+=(--tui)
-    [[ -n $provider ]] && command+=("--provider=$provider")
-    [[ -n $model ]] && command+=("--model=$model")
     if [[ -n $session ]]; then
       command+=("--resume=$session")
     elif [[ $continue_last == "true" ]]; then

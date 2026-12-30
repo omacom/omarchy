@@ -27,9 +27,9 @@ Usage:
 Options for `set`:
   --agent <name>         Agent to resume (defaults to omarchy-default-agent)
   --local-model <recipe> Resume it on this local model (pi), started if it isn't running
-  --provider <id>        Use OpenCode, or a Hermes provider with --agent hermes
+  --provider <id>        Use OpenCode, or choose a provider for a new Hermes chat
   --profile <name>       Hermes profile (defaults to the one active when armed)
-  --model <id>           Override the Hermes model for this launch only
+  --model <id>           Choose a model for a new Hermes chat only
   --session <id>         Conversation or session ID to resume
   --continue             Continue the most recent session in the working directory
   --dir <path>           Working directory (defaults to current directory)
@@ -258,6 +258,11 @@ cmd_set() {
   if [[ $agent == "hermes" ]]; then
     # Resolve now: the next login may have a different active profile or root.
     profile=$(omarchy-agent-hermes-profile -- "$profile") || return 2
+    # Don't save or advertise overrides that a resumed chat cannot use.
+    if [[ -n $session || $continue_last == "true" ]]; then
+      provider=""
+      model=""
+    fi
     if [[ -n ${HERMES_HOME:-} ]]; then
       hermes_home=$(realpath -ms -- "$HERMES_HOME")
     fi

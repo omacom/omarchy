@@ -593,12 +593,12 @@ pass "Hermes receives prompted launches as one literal query argument"
 
 mkdir -p "$test_home/.hermes/profiles/work" "$test_home/Work/two words"
 touch "$test_home/.hermes/profiles/work/config.yaml"
-omarchy-agent --pick --agent hermes --session 'code review' --profile work --dir "$test_home/Work/two words" --prompt "$literal_hermes_prompt"
+omarchy-agent --pick --agent hermes --session 'code review' --profile work --provider custom --model lab/model --dir "$test_home/Work/two words" --prompt "$literal_hermes_prompt"
 assert_launched hermes "opens a named session rather than the desktop picker" env -u HERMES_SESSION_SOURCE \
   hermes --profile work chat --tui '--resume=code review' "--in=$test_home/Work/two words" "--query=$literal_hermes_prompt"
 omarchy-agent --agent hermes --provider custom --model lab/model --continue
-assert_launched hermes "continues the current workspace on its own provider" env -u HERMES_SESSION_SOURCE \
-  hermes chat --provider=custom --model=lab/model --resume=latest "--in=$PWD"
+assert_launched hermes "continues the current workspace with the session's original route" env -u HERMES_SESSION_SOURCE \
+  hermes chat --resume=latest "--in=$PWD"
 omarchy-agent --agent hermes --profile work --provider custom --model lab/model
 assert_launched hermes "uses overrides for a new session" env -u HERMES_SESSION_SOURCE \
   hermes --profile work chat --yolo --provider=custom --model=lab/model

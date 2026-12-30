@@ -284,21 +284,28 @@ run_resume run
 [[ $(<"$tui_log") == *"hermes --profile work chat --tui --resume=s\\ 1 --in=$work_dir --query=--profile\\ other "* ]] ||
   fail "Hermes resumes the pinned session in the saved workspace with one literal query" "$(<"$tui_log")"
 
-run_resume set --agent hermes --session existing >/dev/null
+run_resume set --agent hermes --session existing --provider custom --model lab/model >/dev/null
 run_resume run
 [[ $(<"$tui_log") == *"hermes --profile default chat --resume=existing " ]] ||
   fail "a named session keeps its own launch policy and directory unless specified" "$(<"$tui_log")"
 
-run_resume set --agent hermes --profile work --provider custom --model lab/model --continue --dir "$work_dir" --every-login >/dev/null
+run_resume set --agent hermes --profile work --provider custom --model lab/model --dir "$work_dir" >/dev/null
 [[ $(run_resume status) == *"profile:  work"*"model:    lab/model"*"provider: custom"* ]] || fail "status names the Hermes route"
 run_resume run
-[[ $(<"$tui_log") == *"hermes --profile work chat --provider=custom --model=lab/model --resume=latest --in=$work_dir "* ]] ||
+[[ $(<"$tui_log") == *"PWD=$work_dir"*"hermes --profile work chat --yolo --provider=custom --model=lab/model " ]] ||
+  fail "a fresh login chat uses the requested route" "$(<"$tui_log")"
+
+run_resume set --agent hermes --profile work --provider custom --model lab/model --continue --dir "$work_dir" --every-login >/dev/null
+run_resume status --json | jq -e '.profile == "work" and .provider == "" and .model == ""' >/dev/null ||
+  fail "a continued chat does not advertise new-session overrides"
+run_resume run
+[[ $(<"$tui_log") == *"hermes --profile work chat --resume=latest --in=$work_dir "* ]] ||
   fail "Hermes continues in the saved workspace without opening OpenCode" "$(<"$tui_log")"
 ! run_resume set --agent hermes --profile absent --continue 2>/dev/null || fail "does not arm a missing profile"
 ! run_resume set --agent pi --profile work 2>/dev/null || fail "does not drop a Hermes profile on another agent"
 run_resume --active || fail "invalid Hermes route leaves the previous arming intact"
 run_resume off >/dev/null
-pass "Hermes login resumes keep the selected profile, workspace, provider and model"
+pass "Hermes login resumes keep the profile and workspace and leave the route to the session"
 
 # Validation rejects bad agent/flags and preserves earlier arming if systemctl enable fails
 ! run_resume set --agent cluade --prompt "bad" 2>/dev/null || fail "rejects unknown agent name at set time"
