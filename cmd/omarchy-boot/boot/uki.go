@@ -11,9 +11,54 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 )
+
+// runParallel executes fn(0)..fn(n-1) across a bounded worker pool and returns
+// the first error in index order.
+func runParallel(n int, fn func(i int) error) error {
+	if n <= 0 {
+		return nil
+	}
+	workers := min(n, max(1, runtime.GOMAXPROCS(0)))
+	if workers == 1 {
+		for i := range n {
+			if err := fn(i); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	workCh := make(chan int, n)
+	for i := range n {
+		workCh <- i
+	}
+	close(workCh)
+
+	errs := make([]error, n)
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			for idx := range workCh {
+				errs[idx] = fn(idx)
+			}
+		}()
+	}
+	wg.Wait()
+
+	for _, err := range errs {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // Profile represents one boot profile inside a UKI or one Type 1 entry.
 type Profile struct {
@@ -85,6 +130,12 @@ func UKIInputs(ukiConfig, hwidsRoot, efiArch string) ([]byte, error) {
 	}
 	buf.Write(raw)
 
+	type ukiPathRef struct {
+		path  string
+		isDir bool
+	}
+	var refs []ukiPathRef
+	var fileRefIndices []int
 	for line := range strings.Lines(string(raw)) {
 		line = strings.TrimRight(line, "\r\n")
 		m := ukiAssignRe.FindStringSubmatch(line)
@@ -97,21 +148,44 @@ func UKIInputs(ukiConfig, hwidsRoot, efiArch string) ([]byte, error) {
 				continue
 			}
 			if info.Mode().IsRegular() {
-				sum, err := SHA256File(p)
-				if err != nil {
-					return nil, err
-				}
-				fmt.Fprintf(&buf, "%s  %s\n", sum, p)
+				fileRefIndices = append(fileRefIndices, len(refs))
+				refs = append(refs, ukiPathRef{path: p})
 			} else if info.IsDir() {
-				lines, err := hashDirFollowSymlinks(p)
-				if err != nil {
-					return nil, err
-				}
-				for _, l := range lines {
-					buf.WriteString(l)
-					buf.WriteByte('\n')
-				}
+				refs = append(refs, ukiPathRef{path: p, isDir: true})
 			}
+		}
+	}
+
+	results := make([][]string, len(refs))
+	refErrs := make([]error, len(refs))
+	_ = runParallel(len(fileRefIndices), func(i int) error {
+		idx := fileRefIndices[i]
+		sum, err := SHA256File(refs[idx].path)
+		if err != nil {
+			refErrs[idx] = err
+			return nil
+		}
+		results[idx] = []string{fmt.Sprintf("%s  %s", sum, refs[idx].path)}
+		return nil
+	})
+	for i, ref := range refs {
+		if !ref.isDir {
+			continue
+		}
+		lines, err := hashDirFollowSymlinks(ref.path)
+		if err != nil {
+			refErrs[i] = err
+			continue
+		}
+		results[i] = lines
+	}
+	for i, err := range refErrs {
+		if err != nil {
+			return nil, err
+		}
+		for _, l := range results[i] {
+			buf.WriteString(l)
+			buf.WriteByte('\n')
 		}
 	}
 	return buf.Bytes(), nil
@@ -120,7 +194,7 @@ func UKIInputs(ukiConfig, hwidsRoot, efiArch string) ([]byte, error) {
 // hashDirFollowSymlinks hashes all regular files reachable under root following
 // symlinks (matching `find -L root -type f -exec sha256sum {} + | sort`).
 func hashDirFollowSymlinks(root string) ([]string, error) {
-	var lines []string
+	var paths []string
 	var walk func(dir string, seen map[string]bool) error
 	walk = func(dir string, seen map[string]bool) error {
 		realDir, err := filepath.EvalSymlinks(dir)
@@ -154,16 +228,23 @@ func hashDirFollowSymlinks(root string) ([]string, error) {
 					return err
 				}
 			} else if info.Mode().IsRegular() {
-				sum, err := SHA256File(p)
-				if err != nil {
-					return err
-				}
-				lines = append(lines, fmt.Sprintf("%s  %s", sum, p))
+				paths = append(paths, p)
 			}
 		}
 		return nil
 	}
 	if err := walk(root, nil); err != nil {
+		return nil, err
+	}
+	lines := make([]string, len(paths))
+	if err := runParallel(len(paths), func(i int) error {
+		sum, err := SHA256File(paths[i])
+		if err != nil {
+			return err
+		}
+		lines[i] = fmt.Sprintf("%s  %s", sum, paths[i])
+		return nil
+	}); err != nil {
 		return nil, err
 	}
 	slices.Sort(lines)
@@ -302,6 +383,15 @@ func (s *Syncer) buildUKI(image string, sortedProfiles []Profile, out string, ns
 		return fmt.Errorf("could not read %s: %w", s.UKIConfig, err)
 	}
 
+	type profileStubJob struct {
+		profileID string
+		profFile  string
+		osrelFile string
+		cmdFile   string
+		outFile   string
+	}
+	var stubJobs []profileStubJob
+
 	n := 0
 	for _, p := range sortedProfiles {
 		if p.ID == "" {
@@ -329,14 +419,29 @@ func (s *Syncer) buildUKI(image string, sortedProfiles []Profile, out string, ns
 		if n == 1 {
 			args = append(args, "--profile=@"+profFile, "--os-release=@"+osrelFile, "--cmdline=@"+cmdFile)
 		} else {
-			profEFI := filepath.Join(work, fmt.Sprintf("profile-%d.efi", n))
-			res := s.Runner.Run("ukify", "build", "--config="+emptyConf,
-				"--profile=@"+profFile, "--os-release=@"+osrelFile, "--cmdline=@"+cmdFile, "--output="+profEFI)
-			if res.Err != nil {
-				return fmt.Errorf("ukify could not build profile %s for %s: %s", p.ID, image, strings.TrimSpace(res.Stderr))
-			}
-			args = append(args, "--join-profile="+profEFI)
+			stubJobs = append(stubJobs, profileStubJob{
+				profileID: p.ID,
+				profFile:  profFile,
+				osrelFile: osrelFile,
+				cmdFile:   cmdFile,
+				outFile:   filepath.Join(work, fmt.Sprintf("profile-%d.efi", n)),
+			})
 		}
+	}
+
+	if err := runParallel(len(stubJobs), func(i int) error {
+		job := stubJobs[i]
+		res := s.Runner.Run("ukify", "build", "--config="+emptyConf,
+			"--profile=@"+job.profFile, "--os-release=@"+job.osrelFile, "--cmdline=@"+job.cmdFile, "--output="+job.outFile)
+		if res.Err != nil {
+			return fmt.Errorf("ukify could not build profile %s for %s: %s", job.profileID, image, strings.TrimSpace(res.Stderr))
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, job := range stubJobs {
+		args = append(args, "--join-profile="+job.outFile)
 	}
 
 	signing, err := s.stateGet("signing")
