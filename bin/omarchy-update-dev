@@ -66,7 +66,7 @@ for manifest in "$OMARCHY_PATH"/cmd/*/Cargo.toml; do
   [[ -e $manifest ]] || continue
   dir=${manifest%/Cargo.toml}
   name=${dir##*/}
-  if command -v cargo >/dev/null && (cd "$dir" && cargo build --release --locked) && [[ -x $dir/target/release/${name}-core ]]; then
+  if command -v cargo >/dev/null && (cd "$dir" && cargo build --release --locked --target-dir "$PWD/target") && [[ -x $dir/target/release/${name}-core ]]; then
     mkdir -p "$OMARCHY_PATH/bin"
     cp -f -- "$dir/target/release/${name}-core" "$OMARCHY_PATH/bin/${name}-core"
     chmod +x "$OMARCHY_PATH/bin/${name}-core"

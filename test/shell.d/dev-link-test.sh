@@ -269,7 +269,7 @@ mkdir -p "$rust_checkout/cmd/omarchy-clipboard/build"
 printf '#!/bin/bash\nexit 0\n' >"$rust_checkout/cmd/omarchy-clipboard/build/omarchy-clipboard-core"
 chmod +x "$rust_checkout/cmd/omarchy-clipboard/build/omarchy-clipboard-core"
 touch "$rust_checkout/cmd/omarchy-clipboard/Cargo.toml"
-printf '#!/bin/bash\nif [[ $1 == "build" && $PWD == */cmd/omarchy-clipboard ]]; then mkdir -p target/release; printf "#!/bin/bash\\necho rust-core-ok\\n" >target/release/omarchy-clipboard-core; chmod +x target/release/omarchy-clipboard-core; fi\n' >"$stub_bin/cargo"
+printf '#!/bin/bash\nif [[ $1 == "build" && $PWD == */cmd/omarchy-clipboard && " $* " == *" --release --locked --target-dir $PWD/target "* ]]; then mkdir -p target/release; printf "#!/bin/bash\\necho rust-core-ok\\n" >target/release/omarchy-clipboard-core; chmod +x target/release/omarchy-clipboard-core; fi\n' >"$stub_bin/cargo"
 chmod +x "$stub_bin/cargo"
 run_dev link "$rust_checkout" --no-reboot >/dev/null
 [[ -x $rust_checkout/bin/omarchy-clipboard-core && $("$rust_checkout/bin/omarchy-clipboard-core") == "rust-core-ok" ]] ||
@@ -288,7 +288,7 @@ pass "dev link falls back gracefully and cleans stale Rust cores when Cargo fail
 
 mkdir -p "$git_work/cmd/omarchy-clipboard/build"
 touch "$git_work/cmd/omarchy-clipboard/Cargo.toml"
-printf '#!/bin/bash\nif [[ $1 == "build" && $PWD == */cmd/omarchy-clipboard ]]; then mkdir -p target/release; install -m 755 /dev/null target/release/omarchy-clipboard-core; fi\n' >"$stub_bin/cargo"
+printf '#!/bin/bash\nif [[ $1 == "build" && $PWD == */cmd/omarchy-clipboard && " $* " == *" --release --locked --target-dir $PWD/target "* ]]; then mkdir -p target/release; install -m 755 /dev/null target/release/omarchy-clipboard-core; fi\n' >"$stub_bin/cargo"
 chmod +x "$stub_bin/cargo"
 OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>&1
 [[ -x $git_work/bin/omarchy-clipboard-core ]] || fail "omarchy-update-dev rebuilds Rust cores"
