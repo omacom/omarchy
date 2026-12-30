@@ -743,14 +743,17 @@ for _, button in ipairs(s.buttons) do
   assert(button.shape and button.icon, "a titlebar button is not drawn as a shape")
 end
 assert(bar.col.text == "rgb(ddeeff)", "titlebar text does not follow the theme foreground")
-local game_rule = false
+local launcher_rule = false
 for _, rule in ipairs(s.rules) do
-  if rule.match and rule.match.tag == "game" and rule["hyprbars:no_bar"] == true then
-    assert(rule["hyprbars:no_frame"] == nil, "a game window loses its own theme frame")
-    game_rule = true
+  if rule.match and rule.match.tag == "game" and rule["hyprbars:no_bar"] then
+    fail "game windows without their own frame lose the Omarchy titlebar"
+  end
+  if rule.match and rule.match.class == "^steam_app_\\d+$" and rule["hyprbars:no_bar"] == true then
+    assert(rule["hyprbars:no_frame"] == nil, "a launcher window loses its own theme frame")
+    launcher_rule = true
   end
 end
-assert(game_rule, "a game window keeps the Omarchy titlebar over its own frame")
+assert(launcher_rule, "a Steam launcher window keeps a second titlebar over its own frame")
 ' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
   fail "titlebars load when a workspace floats and follow the theme"
 fi

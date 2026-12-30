@@ -543,10 +543,12 @@ function M.titlebars()
   -- alone gives only its empty end to drag the window by.
   hl.window_rule({ match = { class = o.self_framed_apps }, ["hyprbars:no_bar"] = true })
   hl.window_rule({ match = { class = o.chromium_browsers }, ["hyprbars:no_bar"] = "csd" })
-  -- A game or launcher draws its own frame, and the game tag already names
-  -- them, so Omarchy's titlebar stays out of the way of the one they have.
-  -- Games keep their theme frame, so they stay out of the overlay loop below.
-  hl.window_rule({ match = { tag = "game" }, ["hyprbars:no_bar"] = true })
+  -- Steam's Proton launcher windows draw their own header with a close button,
+  -- so Omarchy's titlebar would be a second one. Match them by class rather
+  -- than the "game" tag: games like Minecraft draw no frame of their own and
+  -- still need Omarchy's titlebar for its close button and drag handle.
+  -- They keep their theme frame, so they stay out of the overlay loop below.
+  hl.window_rule({ match = { class = "^steam_app_\\d+$" }, ["hyprbars:no_bar"] = true })
   for _, overlay in ipairs({
     { tag = "pip" },
     { class = "^WebcamOverlay-(small|medium|large)$" },
