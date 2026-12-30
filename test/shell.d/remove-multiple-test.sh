@@ -1,6 +1,8 @@
 #!/bin/bash
 
-source "$(dirname "$0")/base-test.sh"
+set -euo pipefail
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 require_command jq
 
@@ -27,7 +29,7 @@ printf '%s\n' "\$*" >"$tmp/action"
 STUB
 chmod +x "$tmp"/*
 OMARCHY_REMOVE_CATALOG="$tmp/catalog.json" OMARCHY_PATH="$ROOT" PATH="$tmp:$PATH" \
-  "$ROOT/bin/omarchy-remove-multiple"
+  "$ROOT/bin/omarchy-remove-multiple" || fail "omarchy-remove-multiple exits cleanly"
 if grep -qx 'First omarchy-remove-x first' "$tmp/action"; then
   pass "remove-multiple runs the selected removal action"
 else
