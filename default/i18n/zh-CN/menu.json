@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "听写",
-    "title": "默认听写"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "终端",
     "title": "默认终端"
@@ -1020,9 +1010,6 @@
   },
   "update.kernel": {
     "label": "内核"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
   },
   "remove.dictation.hex": {
     "label": "Hex"
@@ -1719,9 +1706,6 @@
   "appearance.sounds.startup.off": {
     "label": "关"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
@@ -1752,5 +1736,42 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "圆球"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "方块"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "柱状"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "主题"
+  },
+  "setup.dictation": {
+    "label": "听写"
+  },
+  "setup.dictation.words": {
+    "label": "词汇"
+  },
+  "setup.dictation.engine": {
+    "label": "引擎",
+    "title": "听写引擎"
+  },
+  "setup.dictation.live": {
+    "label": "实时"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }

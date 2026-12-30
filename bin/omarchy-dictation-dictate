@@ -3,8 +3,8 @@
 # omarchy:summary=Record dictation using Omarchy Dictation
 # omarchy:args=<start|stop|toggle>
 
-live=1
-if omarchy-toggle-enabled dictation-live-off; then live=0; fi
+live=0
+if omarchy-toggle-enabled dictation-live; then live=1; fi
 
 # Only the last piece ends with punctuation, so give that one a space, which keeps
 # the next dictation from running into it.

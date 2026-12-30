@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "การพูดพิมพ์",
-    "title": "การพูดพิมพ์เริ่มต้น"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "เทอร์มินัล",
     "title": "เทอร์มินัลเริ่มต้น"
@@ -1020,9 +1010,6 @@
   },
   "update.kernel": {
     "label": "เคอร์เนล"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
   },
   "remove.dictation.hex": {
     "label": "Hex"
@@ -1719,9 +1706,6 @@
   "appearance.sounds.startup.off": {
     "label": "ปิด"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
@@ -1752,5 +1736,42 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "ทรงกลม"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "บล็อก"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "แท่ง"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "ธีม"
+  },
+  "setup.dictation": {
+    "label": "พิมพ์ด้วยเสียง"
+  },
+  "setup.dictation.words": {
+    "label": "คำ"
+  },
+  "setup.dictation.engine": {
+    "label": "เอ็นจิน",
+    "title": "เอ็นจินพิมพ์ด้วยเสียง"
+  },
+  "setup.dictation.live": {
+    "label": "สด"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }

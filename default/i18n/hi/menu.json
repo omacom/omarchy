@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "डिक्टेशन",
-    "title": "डिफ़ॉल्ट डिक्टेशन"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "टर्मिनल",
     "title": "डिफ़ॉल्ट टर्मिनल"
@@ -1020,9 +1010,6 @@
   },
   "update.kernel": {
     "label": "कर्नेल"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
   },
   "remove.dictation.hex": {
     "label": "Hex"
@@ -1719,9 +1706,6 @@
   "appearance.sounds.startup.off": {
     "label": "बंद"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
@@ -1752,5 +1736,42 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "ऑर्ब"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "ब्लॉक्स"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "बार्स"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "थीम"
+  },
+  "setup.dictation": {
+    "label": "श्रुतलेख"
+  },
+  "setup.dictation.words": {
+    "label": "शब्द"
+  },
+  "setup.dictation.engine": {
+    "label": "इंजन",
+    "title": "श्रुतलेख इंजन"
+  },
+  "setup.dictation.live": {
+    "label": "लाइव"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }

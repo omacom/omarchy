@@ -328,11 +328,23 @@
   "appearance.voice-effect": {
     "label": "Omi Effect"
   },
+  "appearance.voice-effect.orb": {
+    "label": "Orb"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blocks"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Bars"
+  },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonic Ribbons"
   },
   "appearance.voice-effect.halo": {
     "label": "Eclipse Halo"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Theme"
   },
   "appearance.branding": {
     "label": "Branding"
@@ -721,20 +733,29 @@
   "setup.default.browser.ladybird": {
     "label": "Ladybird"
   },
-  "setup.default.dictation": {
-    "label": "Dictation",
-    "title": "Default Dictation"
+  "setup.dictation": {
+    "label": "Dictation"
   },
-  "setup.default.dictation.dictate": {
+  "setup.dictation.words": {
+    "label": "Words"
+  },
+  "setup.dictation.engine": {
+    "label": "Engine",
+    "title": "Dictation Engine"
+  },
+  "setup.dictation.live": {
+    "label": "Live"
+  },
+  "setup.dictation.engine.dictate": {
     "label": "Omarchy"
   },
-  "setup.default.dictation.hex": {
+  "setup.dictation.engine.hex": {
     "label": "Hex"
   },
-  "setup.default.dictation.superwhisper": {
+  "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.default.dictation.voxtype": {
+  "setup.dictation.engine.voxtype": {
     "label": "Voxtype"
   },
   "setup.default.voice": {

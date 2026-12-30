@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Диктовка",
-    "title": "Диктовка по подразбиране"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Терминал",
     "title": "Терминал по подразбиране"
@@ -1020,9 +1010,6 @@
   },
   "trigger.hardware.touchscreen-off": {
     "label": "Изключи сензорен екран"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
   },
   "remove.dictation.hex": {
     "label": "Hex"
@@ -1719,9 +1706,6 @@
   "appearance.sounds.startup.off": {
     "label": "Изкл."
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
@@ -1752,5 +1736,42 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Кълбо"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Блокове"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Ленти"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Тема"
+  },
+  "setup.dictation": {
+    "label": "Диктовка"
+  },
+  "setup.dictation.words": {
+    "label": "Думи"
+  },
+  "setup.dictation.engine": {
+    "label": "Двигател",
+    "title": "Двигател за диктовка"
+  },
+  "setup.dictation.live": {
+    "label": "На живо"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }

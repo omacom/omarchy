@@ -1987,20 +1987,28 @@ func TestSplashPictureQOIRoundTripAndValidation(t *testing.T) {
 	}
 
 	qoi := encodeQOI(w, h, rgb)
-	dw, dh, decoded, err := decodeQOI(qoi, splashUnlockWidth, splashUnlockHeight)
+	dw, dh, decoded, rest, err := decodeQOI(qoi, splashUnlockWidth, splashUnlockHeight)
 	if err != nil {
 		t.Fatalf("decodeQOI failed: %v", err)
 	}
-	if dw != w || dh != h || !bytes.Equal(decoded, rgb) {
+	if dw != w || dh != h || !bytes.Equal(decoded, rgb) || len(rest) != 0 {
 		t.Fatalf("QOI round-trip mismatch: got %dx%d equal=%v", dw, dh, bytes.Equal(decoded, rgb))
 	}
 
 	// PNG output from QOI succeeds for both unlock and shutdown.
-	if pngData, err := splashPicturePNG(qoi, false); err != nil || !bytes.HasPrefix(pngData, []byte("\x89PNG\r\n\x1a\n")) {
-		t.Fatalf("splashPicturePNG unlock QOI failed: err=%v len=%d", err, len(pngData))
+	if pngData, err := splashPicturePNGs(qoi, false); err != nil || !bytes.HasPrefix(pngData[0], []byte("\x89PNG\r\n\x1a\n")) {
+		t.Fatalf("splashPicturePNGs unlock QOI failed: err=%v len=%d", err, len(pngData))
 	}
-	if pngData, err := splashPicturePNG(qoi, true); err != nil || !bytes.HasPrefix(pngData, []byte("\x89PNG\r\n\x1a\n")) {
-		t.Fatalf("splashPicturePNG shutdown QOI failed: err=%v len=%d", err, len(pngData))
+	if pngData, err := splashPicturePNGs(qoi, true); err != nil || !bytes.HasPrefix(pngData[0], []byte("\x89PNG\r\n\x1a\n")) {
+		t.Fatalf("splashPicturePNGs shutdown QOI failed: err=%v len=%d", err, len(pngData))
+	}
+
+	// Frames of one size: all for the shutdown screen, the first for the login screen.
+	frames := bytes.Repeat(qoi, splashMaxFrames)
+	for shutdown, want := range map[bool]int{false: 1, true: splashMaxFrames} {
+		if pictures, err := splashPicturePNGs(frames, shutdown); err != nil || len(pictures) != want {
+			t.Errorf("shutdown=%v frames: got %d, want %d, err=%v", shutdown, len(pictures), want, err)
+		}
 	}
 
 	// Reject malformed QOI streams.
@@ -2010,20 +2018,23 @@ func TestSplashPictureQOIRoundTripAndValidation(t *testing.T) {
 		append([]byte("qoif\x00\x00\x00\x01\x00\x00\x00\x01\x04\x00\xfe\x01\x02\x03"), qoiEndMarker[:]...),     // 4 channels
 		append([]byte("qoif\x00\x00\x00\x01\x00\x00\x00\x01\x03\x00\xff\x01\x02\x03\xff"), qoiEndMarker[:]...), // RGBA op
 		append([]byte("qoif\x00\x00\x00\x02\x00\x00\x00\x01\x03\x00\xc5"), qoiEndMarker[:]...),                 // run overflow
-		append([]byte("qoif\x00\x00\x07\x81\x00\x00\x00\x01\x03\x00"), qoiEndMarker[:]...),                     // width 1921 > 1920
+		append(slices.Clone(frames), qoi...),                                               // too many frames
+		append(slices.Clone(qoi), encodeQOI(h, w, rgb)...),                                 // frames that differ in size
+		bytes.Repeat(encodeQOI(1920, 1200, make([]byte, 1920*1200*3)), 4),                  // too many pixels
+		append([]byte("qoif\x00\x00\x07\x81\x00\x00\x00\x01\x03\x00"), qoiEndMarker[:]...), // width 1921 > 1920
 	}
 	for i, b := range bad {
-		if _, err := splashPicturePNG(b, false); err == nil {
+		if _, err := splashPicturePNGs(b, false); err == nil {
 			t.Errorf("bad QOI case %d unexpectedly succeeded", i)
 		}
 	}
 
 	// Shutdown refuses dimensions larger than 960x540 while unlock accepts up to 1920x1200.
 	wide := encodeQOI(1000, 10, make([]byte, 1000*10*3))
-	if _, err := splashPicturePNG(wide, false); err != nil {
+	if _, err := splashPicturePNGs(wide, false); err != nil {
 		t.Fatalf("unlock should accept 1000x10 QOI: %v", err)
 	}
-	if _, err := splashPicturePNG(wide, true); err == nil {
+	if _, err := splashPicturePNGs(wide, true); err == nil {
 		t.Fatal("shutdown should reject 1000x10 QOI (>960)")
 	}
 }

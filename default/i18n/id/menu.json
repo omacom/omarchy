@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Dikte",
-    "title": "Dikte Bawaan"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Terminal Bawaan"
@@ -1020,9 +1010,6 @@
   },
   "trigger.toggle.crash-capture-on": {
     "label": "Tangkapan Crash Aktif"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
   },
   "remove.dictation.hex": {
     "label": "Hex"
@@ -1719,9 +1706,6 @@
   "appearance.sounds.startup.off": {
     "label": "Mati"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
@@ -1752,5 +1736,42 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Bola"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blok"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Batang"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Tema"
+  },
+  "setup.dictation": {
+    "label": "Dikte"
+  },
+  "setup.dictation.words": {
+    "label": "Kata"
+  },
+  "setup.dictation.engine": {
+    "label": "Mesin",
+    "title": "Mesin Dikte"
+  },
+  "setup.dictation.live": {
+    "label": "Langsung"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }

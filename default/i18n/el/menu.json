@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Υπαγόρευση",
-    "title": "Προεπιλεγμένη υπαγόρευση"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Τερματικό",
     "title": "Προεπιλεγμένο τερματικό"
@@ -1020,9 +1010,6 @@
   },
   "trigger.toggle.crash-capture-on": {
     "label": "Καταγραφή σφαλμάτων ενεργή"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
   },
   "remove.dictation.hex": {
     "label": "Hex"
@@ -1719,9 +1706,6 @@
   "appearance.sounds.startup.off": {
     "label": "Ανενεργό"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
@@ -1752,5 +1736,42 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Σφαίρα"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Μπλοκ"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Μπάρες"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Θέμα"
+  },
+  "setup.dictation": {
+    "label": "Υπαγόρευση"
+  },
+  "setup.dictation.words": {
+    "label": "Λέξεις"
+  },
+  "setup.dictation.engine": {
+    "label": "Μηχανή",
+    "title": "Μηχανή υπαγόρευσης"
+  },
+  "setup.dictation.live": {
+    "label": "Ζωντανή"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }

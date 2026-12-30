@@ -61,4 +61,18 @@ function split(next, own, theme, edits) {
   return { own: clone(mine), edits: clone(edits) }
 }
 
-if (typeof module !== "undefined") module.exports = { lay: lay, split: split }
+// The bar as it is drawn, with the theme's bar.widgets on the user's widgets.
+function styled(bar) {
+  if (!Array.isArray(bar.widgets)) return bar
+  bar = clone(bar)
+  for (var section in plain(bar.layout)) {
+    if (!Array.isArray(bar.layout[section])) continue
+    bar.layout[section] = bar.layout[section].map(function(widget) {
+      var style = bar.widgets.filter(function(style) { return widget && style.id === (widget.id || widget) })[0]
+      return style ? Object.assign({}, plain(widget), style) : widget
+    })
+  }
+  return bar
+}
+
+if (typeof module !== "undefined") module.exports = { lay: lay, split: split, styled: styled }

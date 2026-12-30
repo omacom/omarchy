@@ -17,11 +17,6 @@ const m = require(process.argv[1]);
 
 assert.strictEqual(m.normalizePhase("SPEAKING"), "speaking");
 assert.strictEqual(m.normalizePhase("bogus"), "idle");
-assert.strictEqual(m.labelForPhase("thinking"), "Thinking");
-assert.strictEqual(m.labelForPhase("listening", (key) => "TR:" + key), "TR:voice.listening");
-
-assert.strictEqual(m.truncateCaption("a".repeat(158) + "😀X", 160), "a".repeat(158) + "…");
-assert.strictEqual(m.truncateCaption("a".repeat(157) + "😀XY", 160), "a".repeat(157) + "😀…");
 
 const active = m.stateFromPayload(JSON.stringify({
   active: true,
@@ -35,7 +30,10 @@ const active = m.stateFromPayload(JSON.stringify({
 assert.strictEqual(active.opened, true);
 assert.strictEqual(active.phase, "speaking");
 assert.strictEqual(active.bgTasks, 2);
-assert.strictEqual(active.caption, "Switching theme to gruvbox.");
+assert.strictEqual(active.replyText, "", "what is spoken is not shown too");
+
+// Pi can ask with only a title: no command and no directory to show.
+assert.strictEqual(m.stateFromPayload(JSON.stringify({ active: true, phase: "listening", assistant_text: "Go on?", confirmation: "token" })).replyText, "Go on?");
 
 const closed = m.stateFromPayload(JSON.stringify({ active: false, phase: "speaking" }));
 assert.strictEqual(closed.opened, false);
@@ -51,7 +49,6 @@ const textReply = m.stateFromPayload(JSON.stringify({
   active: true, phase: "listening", user_text: "¿Qué hora es?", assistant_text: longReply, text_reply: true
 }));
 assert.strictEqual(textReply.replyText, longReply, "the complete recognition-only reply stays visible between turns");
-assert.strictEqual(textReply.caption, "");
 assert.strictEqual(textReply.rightToLeft, false);
 const arabicReply = m.stateFromPayload(JSON.stringify({
   active: true, phase: "listening", assistant_text: "هذه إجابة.", text_reply: true, right_to_left: true
@@ -62,9 +59,15 @@ assert.strictEqual(nullPayload.opened, false);
 assert.strictEqual(nullPayload.phase, "idle");
 
 assert.strictEqual(m.normalizeEffectName("HALO"), "halo");
-assert.strictEqual(m.normalizeEffectName("../evil"), "halo");
+assert.strictEqual(m.normalizeEffectName("../evil"), "auto");
 assert.strictEqual(m.effectFromConfig(JSON.stringify({ voice: "woman", effect: "ribbons" })), "ribbons");
-assert.strictEqual(m.effectFromConfig("{bad"), "halo");
+assert.strictEqual(m.effectFromConfig("{bad"), "auto");
+assert.strictEqual(m.effectSource("auto", "/tmp/effects", "Blocks"), "effects/BlocksEffect.qml");
+assert.strictEqual(m.effectSource("AUTO", "/tmp/effects", "blocks"), "effects/BlocksEffect.qml");
+assert.strictEqual(m.effectSource("auto", "/tmp/effects", "toString"), "effects/HaloEffect.qml", "a theme only gets the built-in ones");
+assert.strictEqual(m.effectSource("ribbons", "/tmp/effects", "blocks"), "effects/RibbonsEffect.qml", "what the user picked wins");
+assert.strictEqual(m.number("9", 1, 0, 3), 3);
+assert.strictEqual(m.number("fast", 1, 0, 3), 1);
 assert.strictEqual(m.effectSource("ribbons", "/tmp/effects"), "effects/RibbonsEffect.qml");
 assert.strictEqual(m.effectSource("halo", "/tmp/effects"), "effects/HaloEffect.qml");
 assert.strictEqual(m.effectSource("aurora", "/tmp/effects"), "file:///tmp/effects/aurora.qml");
@@ -1347,8 +1350,8 @@ try:
     save_voice_language("auto")
   save_voice_preference("man")
   assert load_voice_preference() == "man"
-  # Pluggable HUD effect persistence (halo default) + custom user effect discovery + rejection of invalid/unknown names
-  assert load_effect_preference() == "halo"
+  # Pluggable HUD effect persistence (the theme's by default) + custom user effect discovery + rejection of invalid/unknown names
+  assert load_effect_preference() == "auto"
   assert save_effect_preference("ribbons") == "ribbons"
   assert load_effect_preference() == "ribbons"
   assert load_voice_preference() == "man"
@@ -1528,8 +1531,24 @@ err_eng = VoiceEngine(
   once=True, allow_local_reflex=False,
   min_silence_secs=0.06, max_silence_secs=0.16, barge_in_frames=2, idle_timeout_secs=0,
 )
-err_eng.run_frames([loud] * 4 + [quiet] * 8)
+with patch("omarchy_voice.engine.notify"):
+  err_eng.run_frames([loud] * 4 + [quiet] * 8)
 assert err_eng.history == [], f"unsaid reply leaked into history: {err_eng.history!r}"
+
+# What goes wrong, in an answer or as Omi starts, is told in a notification.
+from omarchy_voice import __main__ as voice_cli
+err_eng._stop_event.clear()
+with patch("omarchy_voice.engine.notify") as told:
+  err_eng._start_turn(loud * 8)
+  err_eng._wait_active_turn(timeout=5.0)
+assert "tts boom" in told.call_args.args[1], told.call_args
+with patch.object(voice_cli, "notify") as told, patch.object(voice_cli, "run_live_session", side_effect=RuntimeError("no model")):
+  try:
+    voice_cli.main(["run"])
+    assert False, "the error must reach the log too"
+  except RuntimeError:
+    pass
+assert told.call_args.args[1] == "no model", told.call_args
 
 # --- Logprob confidence extraction + confidence gating refusing uncertain side-effects ---
 import math as _math

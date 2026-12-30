@@ -26,7 +26,7 @@ from .engine import (
   voice_language,
 )
 from .language import language_code, known_language, voice_phrase
-from .voice_setup import setup_with_notifications
+from .voice_setup import notify, setup_with_notifications
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -43,7 +43,7 @@ def main(argv: list[str] | None = None) -> int:
   p_voice.add_argument("--preview", action="store_true", help="Speak a short sample in the chosen voice")
 
   p_effect = sub.add_parser("effect", help="Show or set the Voice HUD visual effect")
-  p_effect.add_argument("name", nargs="?", default="", help="Effect name (halo, ribbons, or custom ~/.config/omarchy/voice/effects/<name>.qml)")
+  p_effect.add_argument("name", nargs="?", default="", help="Effect name (auto for the theme's own, halo, ribbons, bars, blocks, orb, or custom ~/.config/omarchy/voice/effects/<name>.qml)")
   p_effect.add_argument("--list", action="store_true", dest="list_all", help="List available built-in and user effects")
 
   p_language = sub.add_parser("language", help="Show or set the speech language")
@@ -169,7 +169,12 @@ def main(argv: list[str] | None = None) -> int:
       return 1
 
   if args.cmd == "run":
-    return run_live_session(once=args.once, voice=args.voice)
+    try:
+      return run_live_session(once=args.once, voice=args.voice)
+    except Exception as exc:
+      # Omi starts from a hotkey, where nobody sees the log.
+      notify(voice_phrase(voice_language(), "voice.setupFailed"), str(exc))
+      raise
 
   return 2
 

@@ -98,8 +98,8 @@ VOICE_ALIASES = {
 }
 DEFAULT_VOICE = "woman"
 DEFAULT_SPEED = 1.08
-DEFAULT_EFFECT = "halo"
-BUILTIN_EFFECTS = ("halo", "ribbons")
+DEFAULT_EFFECT = "auto"  # the theme's, or else the halo
+BUILTIN_EFFECTS = ("auto", "halo", "ribbons", "bars", "blocks", "orb")
 _PLUGIN_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
 MAX_UTTERANCE_SECS = 15.0
 IDLE_TIMEOUT_SECS = 45
@@ -912,7 +912,6 @@ class ShellOverlayBridge:
       "brain": "",
       "aec": False,
       "bg_tasks": 0,
-      "task_step": "",
       "pid": os.getpid(),
       "updated_at": time.time(),
     }
@@ -1043,7 +1042,7 @@ class VoiceEngine:
 
   def _task_news(self, kind: str, text: str) -> None:
     """What comes of the task Omi has going on the computer."""
-    self.overlay.update(bg_tasks=self._bg_task_count(), task_step=text if kind == "step" else "")
+    self.overlay.update(bg_tasks=self._bg_task_count())
     if kind == "approve":
       text = voice_phrase(self.language, "voice.taskApprove")
     if kind in ("approve", "end"):
@@ -1240,8 +1239,7 @@ class VoiceEngine:
                          filler_delay=None, record_history=isinstance(reply_text, str) and bool(user_text), language=language)
     except Exception as exc:
       if self._is_current_turn(turn_id, turn_cancel):
-        self.overlay.update(active=True, phase="error", assistant_text=voice_phrase(language, "voice.error", str(exc)),
-                            right_to_left=locale_settings(language).get("direction") == "rtl")
+        notify("Omi", voice_phrase(language, "voice.error", str(exc)))
     finally:
       if isinstance(reply_text, Confirmation):
         reply_text.done.set()
@@ -1549,8 +1547,7 @@ class VoiceEngine:
                              filler_delay=filler_delay, prepared=prepared, language=language)
     except Exception as exc:
       if self._is_current_turn(turn_id, turn_cancel):
-        self.overlay.update(active=True, phase="error", assistant_text=voice_phrase(language, "voice.error", str(exc)),
-                            right_to_left=locale_settings(language).get("direction") == "rtl")
+        notify("Omi", voice_phrase(language, "voice.error", str(exc)))
     finally:
       if prepared is not None:
         prepared.cancel()
