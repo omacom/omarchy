@@ -63,11 +63,16 @@ strict.deepEqual(styled(plainBar.bar).layout, {
 })
 strict.deepEqual(plainBar.bar.layout, own.bar.layout, 'what is saved has no styles')
 
-// A dock in the bar has its middle to itself until the user moves it out.
+// A dock in the bar has its middle to itself, on a bar that is saved as the user has it.
 const taskbar = { dock: { position: 'bar' } }
 const inBar = lay(own, taskbar)
 strict.deepEqual(inBar.bar.layout, { left: own.bar.layout.left, centerBegin: [], center: [], centerEnd: [], right: [...own.bar.layout.right, ...own.bar.layout.center] })
 strict.deepEqual(split(inBar, own, taskbar).own, own)
+const changed = copy(inBar)
+changed.bar.layout.right = [{ id: 'omarchy.audio' }, changed.bar.layout.right[0], { ...changed.bar.layout.right[2], format: 'h:mm' }]
+strict.deepEqual(split(changed, own, taskbar).own.bar.layout, {
+  left: own.bar.layout.left, center: [{ ...own.bar.layout.center[0], format: 'h:mm' }], right: [{ id: 'omarchy.audio' }, own.bar.layout.right[0]],
+}, 'widgets added, changed and removed are the user\'s own')
 const movedOut = copy(inBar)
 movedOut.dock.position = 'left'
 const out = split(movedOut, own, taskbar)

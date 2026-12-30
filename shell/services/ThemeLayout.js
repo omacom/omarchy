@@ -31,14 +31,33 @@ function over(config, theme, layer) {
   return shown
 }
 
-// A dock in the bar takes its middle. What the user has there goes to the right,
-// with the very center, such as the clock, last.
-function cleared(own, theme, edits) {
-  if (Object.assign({}, theme.dock, plain(edits).dock).position !== "bar" || plain(theme.bar).layout) return theme
-  var layout = Object.assign({}, plain(plain(own.bar).layout))
-  layout.right = [].concat(layout.centerBegin || [], layout.centerEnd || [], layout.right || [], layout.center || [])
-  layout.centerBegin = layout.center = layout.centerEnd = []
-  return Object.assign({}, theme, { bar: Object.assign({}, theme.bar, { layout: layout }) })
+// A dock the theme puts in the bar takes its middle. The user's widgets there are
+// shown on the right, the very center, such as the clock, last, and go back to
+// their own section before a change is saved.
+var ASIDE = ["centerBegin", "centerEnd", "right", "center"]
+
+function dockInBar(theme, edits) {
+  return Object.assign({}, theme.dock, plain(edits).dock).position === "bar" && !plain(theme.bar).layout
+}
+
+function setAside(layout) {
+  var right = ASIDE.reduce(function(all, section) { return all.concat(layout[section] || []) }, [])
+  return Object.assign({}, layout, { centerBegin: [], center: [], centerEnd: [], right: right })
+}
+
+function putBack(layout, own) {
+  var id = function(widget) { return widget && (widget.id || widget) }
+  var homes = ASIDE.reduce(function(all, section) {
+    return all.concat((own[section] || []).map(function(widget) { return { id: id(widget), section: section } }))
+  }, [])
+  var back = Object.assign({}, layout, { right: [] })
+  ;(layout.right || []).forEach(function(widget) {
+    var home = homes.findIndex(function(home) { return home.id === id(widget) })
+    var section = home < 0 ? "right" : homes.splice(home, 1)[0].section
+    back[section] = (back[section] || []).concat([widget])
+  })
+  ASIDE.forEach(function(section) { if (!own[section] && back[section] && !back[section].length) delete back[section] })
+  return back
 }
 
 // The config to show. A widget the theme lists keeps the settings the user gave
@@ -49,16 +68,17 @@ function lay(own, theme, edits) {
     var mine = widgets(own).filter(function(item) { return item && item.id === widget.id })[0]
     if (mine && !mine.type && !mine.exec && !mine.source) Object.assign(widget, Object.assign({}, mine, widget))
   })
-  theme = cleared(own, theme, edits)
-  return over(over(own, theme, theme), theme, plain(edits))
+  var shown = over(over(own, theme, theme), theme, plain(edits))
+  if (dockInBar(theme, edits) && plain(shown.bar).layout) shown.bar.layout = setAside(shown.bar.layout)
+  return shown
 }
 
 // The two parts of a changed config. The keys the theme sets are changed for
 // that theme alone, and the rest is the user's own. `edits` are those so far.
 function split(next, own, theme, edits) {
   var shown = lay(own, theme, edits)
-  theme = cleared(own, theme, edits)
   var mine = clone(next)
+  if (dockInBar(theme, edits) && plain(mine.bar).layout) mine.bar.layout = putBack(mine.bar.layout, plain(plain(own.bar).layout))
   edits = clone(plain(edits))
   for (var section in theme) {
     edits[section] = plain(edits[section])
