@@ -33,11 +33,11 @@
     'selecteditem:0075ff,selecteditemtext:ffffff,mark:ffff00,marktext:000000,graytext:808080,accentcolor:0075ff,' +
     'accentcolortext:ffffff';
 
-  const NAMED = new Map();
-  for (const pair of NAMED_HEX.split(',')) {
-    const [name, hex] = pair.split(':');
-    NAMED.set(name, hexToRgb(hex));
-  }
+  const NAMED = new Map(NAMED_HEX.split(',').map((pair) => pair.split(':')));
+  const named = (name) => {
+    const hex = NAMED.get(name.toLowerCase());
+    return hex ? hexToRgb(hex) : null;
+  };
 
   function hexToRgb(hex) {
     let h = hex.replace('#', '');
@@ -211,8 +211,8 @@
     const str = input.trim().toLowerCase();
     if (!str) return null;
     if (str[0] === '#') return /^#[0-9a-f]+$/.test(str) ? hexToRgb(str) : null;
-    const named = NAMED.get(str);
-    if (named) return { ...named };
+    const word = named(str);
+    if (word) return word;
     const m = FN_RE.exec(str);
     if (!m) return null;
     const fn = m[1];
@@ -294,8 +294,8 @@
     if (typeof input !== 'string') return null;
     let s = input.trim();
     if (!s || s.toLowerCase() === 'transparent') return null;
-    const named = NAMED.get(s.toLowerCase());
-    if (named) return { ...named };
+    const word = named(s);
+    if (word) return word;
     if (/^#[0-9a-f]{3}$/i.test(s)) return hexToRgb(s);
     s = Array.from(s, (ch) => (ch.codePointAt(0) > 0xffff ? '00' : ch)).join('').slice(0, 128);
     if (s[0] === '#') s = s.slice(1);
@@ -355,7 +355,7 @@
 
   root.OmashadeColor = {
     sampleStats,
-    NAMED,
+    named,
     parse,
     parseLegacy,
     format,

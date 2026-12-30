@@ -91,25 +91,19 @@
     '[bgcolor],font[color],body[text],body[link],body[vlink],body[alink],[fill],[stroke],[stop-color],[flood-color]';
   const OBSERVED_ATTRS = ['style', 'bgcolor', 'color', 'text', 'link', 'vlink', 'alink', 'fill', 'stroke', 'stop-color',
     'flood-color', 'contenteditable', 'rel', 'href', 'media', 'disabled', 'class'];
-  // These affect which background is visible even without a color declaration.
-  const BACKGROUND_STATE = new Set(['all', 'color-scheme', 'display', 'visibility', 'content-visibility', 'opacity', 'position', 'z-index']);
+  // Inline declarations players and animations rewrite every frame. They carry no color and
+  // reveal no other background, so a style that differs only in them has not changed.
+  const MOTION = new RegExp('(?<=^|;)\\s*(?:transform|translate|rotate|scale|(?:(?:min|max)-)?(?:width|height)|top|right|bottom|left|' +
+    '(?:inset|margin|padding|transition|animation|font|flex|stroke-dash)[\\w-]*|will-change|cursor)\\s*:[^;]*;?', 'g');
+  const INLINE_COLOR = /--|color|background|border|shadow|outline|fill|stroke|text-decoration|text-emphasis|column-rule/;
   // Built-in elements that can host a shadow root (custom elements can too).
   const HOST_TAGS = 'article,aside,blockquote,body,div,footer,h1,h2,h3,h4,h5,h6,header,main,nav,p,section,span';
-  const HOSTS = new Set(HOST_TAGS.split(','));
   // Typed copies of an element's inline custom properties live in a varsSheet rule matched
   // by this attribute (see placeVars). Inline declarations beat every normal author rule;
   // the rule gets an id-heavy specificity instead (an id no page uses), so it still beats
   // the mirrored page rules on the same element.
   const VARS_ATTR = 'data-omashade-vars';
   const VARS_SPEC = ':not(#--omashade)'.repeat(8);
-  const dom = (() => {
-    try {
-      return chrome.dom;
-    } catch {
-      return undefined;
-    }
-  })();
-
   let settings = null;
   let active = null;
   let palette = null;
@@ -130,6 +124,7 @@
   let remoteVersion = 0;
   let renderHadPending = false;
   let copying = null;
+  let inlineKeys = new WeakMap(); // element → inlineKey as this script left it
   let fullscreenIframeEl = null;
   let fullscreenNotified = false;
   let fullscreenRaf = 0;
@@ -142,15 +137,13 @@
   // Reachability includes imports and shadow roots, even when their overrides are cached.
   const remote = new Map();
   const remoteText = new WeakMap();
-  const rawIndex = new WeakMap();
-  const ordinals = new WeakMap();
+  const rawWanted = new Set();
+  const rawStyles = new WeakMap(); // rule → its style in the raw copy, null when not found
   const inline = new WeakMap();
-  const inlineSource = new WeakMap();
   const touched = new Set();
   const anonSlots = new WeakMap();
   const anonTouched = new Set();
   const presRules = new Map();
-  const presSeen = new Set();
   const propRules = new Map();
   const varRules = new Map();
 
@@ -172,89 +165,58 @@
 
   // ---- rendering --------------------------------------------------------
 
-  const canonSheet = new CSSStyleSheet();
-  function canonSelector(sel) {
-    try {
-      canonSheet.replaceSync(`${sel}{}`);
-      return canonSheet.cssRules[0] ? canonSheet.cssRules[0].selectorText : sel;
-    } catch {
-      return sel;
-    }
+  // The CSSOM drops a var() shorthand once one of its longhands is set again. Rules that miss
+  // one are collected while a sheet renders and looked up in a private sheet parsed from the
+  // same text (X.rawText), which has the same rules in the same places.
+  function rawStyle(rule) {
+    if (!rawStyles.has(rule)) rawWanted.add(rule);
+    return rawStyles.get(rule);
   }
 
-  // Source text lookup for the rare var() shorthands the CSSOM drops entirely.
-  function rawDecls(rule) {
-    const sheet = rule.parentStyleSheet;
-    if (!sheet) return [];
-    let index = rawIndex.get(sheet);
-    if (index === undefined) {
-      const owner = sheet.ownerNode;
-      let text = remoteText.get(sheet);
-      if (text === undefined && owner && owner.localName === 'style') text = owner.textContent;
-      if (text === undefined && sheet.href && owner && owner.localName === 'link') {
-        rawIndex.set(sheet, null);
+  // True when some of the collected rules have their source now and should render again.
+  function recoverRaw() {
+    const bySheet = Map.groupBy(rawWanted, (rule) => rule.parentStyleSheet);
+    rawWanted.clear();
+    let found = false;
+    for (const [sheet, rules] of bySheet) {
+      const owner = sheet && sheet.ownerNode;
+      const text = remoteText.get(sheet) ?? (owner && owner.localName === 'style' ? owner.textContent : null);
+      if (text !== null) {
+        matchRaw(sheet, text, rules);
+        found = true;
+      } else if (owner && sheet.href) {
         fetch(sheet.href, { credentials: 'same-origin', cache: 'force-cache' })
           .then((r) => (r.ok ? r.text() : ''))
           .then((t) => {
-            rawIndex.set(sheet, buildRawIndex(t));
+            if (!running) return;
+            matchRaw(sheet, t, rules);
             entries.delete(sheet);
-            // The first render may have cached a rule before its dropped var() shorthand
-            // could be recovered. Invalidate those rule results when the source arrives.
-            if (ctx) for (const rule of readRules(sheet) || []) forgetRule(rule);
             scheduleScan();
           })
           .catch(() => {});
-        return [];
       }
-      index = text === undefined ? null : buildRawIndex(text);
-      rawIndex.set(sheet, index);
     }
-    if (!index) return [];
-    const hits = index.get(rule.selectorText);
-    return (hits && hits[ordinalOf(rule, sheet)]) || [];
+    return found;
   }
 
-  // Source rules per canonical selector, by occurrence (only those with a var() are kept).
-  function buildRawIndex(text) {
-    const index = new Map();
-    const count = new Map();
-    for (const { selector, decls } of X.scanRawDecls(text)) {
-      const key = canonSelector(selector);
-      const n = count.get(key) || 0;
-      count.set(key, n + 1);
-      if (!decls.some((d) => d.value.includes('var('))) continue;
-      if (!index.has(key)) index.set(key, []);
-      index.get(key)[n] = decls;
+  function matchRaw(sheet, text, wanted) {
+    const raw = new CSSStyleSheet();
+    raw.replaceSync(X.rawText(text));
+    for (const rule of wanted) {
+      rawStyles.set(rule, null);
+      ctx.rules.delete(rule);
     }
-    return index;
-  }
-
-  // Occurrence of a style rule among same-selector rules of its sheet, counted the way
-  // scanRawDecls walks the source (into conditional/layer blocks, not into nested rules).
-  const GROUPS = ['CSSMediaRule', 'CSSSupportsRule', 'CSSLayerBlockRule', 'CSSContainerRule', 'CSSScopeRule',
-    'CSSStartingStyleRule'].map((n) => globalThis[n]).filter(Boolean);
-  function ordinalOf(rule, sheet) {
-    if (rule.parentRule instanceof CSSStyleRule) return -1;
-    const rules = readRules(sheet);
-    if (!rules) return -1;
-    let o = ordinals.get(sheet);
-    if (!o || o.length !== rules.length) {
-      o = { length: rules.length, map: new WeakMap() };
-      const count = new Map();
-      const walk = (list) => {
-        for (const r of list) {
-          if (r instanceof CSSStyleRule) {
-            const n = count.get(r.selectorText) || 0;
-            count.set(r.selectorText, n + 1);
-            o.map.set(r, n);
-          } else if (GROUPS.some((G) => r instanceof G)) walk(r.cssRules);
-        }
-      };
-      walk(rules);
-      ordinals.set(sheet, o);
-    }
-    const n = o.map.get(rule);
-    return n === undefined ? -1 : n;
+    const walk = (rules, copies) => {
+      let i = 0;
+      for (const rule of rules) {
+        if (rule instanceof CSSImportRule) continue; // constructed sheets drop these
+        const copy = i++;
+        // Edited through the CSSOM since, the two may no longer line up.
+        if (rawStyles.get(rule) === null && copies[copy]?.selectorText === rule.selectorText) rawStyles.set(rule, copies[copy].style);
+        if (rule.cssRules?.length && copies[copy]?.cssRules) walk(rule.cssRules, copies[copy].cssRules);
+      }
+    };
+    walk(readRules(sheet) || [], raw.cssRules);
   }
 
   function onProperty(rule) {
@@ -268,11 +230,11 @@
   function newCtx() {
     return {
       mapper,
-      values: new Map(),
+      values: {},
       rules: new WeakMap(),
       base: doc.baseURI,
       renderImport: renderImportText,
-      rawDecls,
+      rawStyle,
       onProperty,
       onAnonLayer,
       onImageRule,
@@ -402,9 +364,19 @@
     scheduleScan();
   }
 
+  // Imports are leading rules (possibly after @layer statements), so ordinary sheets cost
+  // just one rule lookup, not a walk over their CSS.
+  function importsOf(rules) {
+    const imports = [];
+    for (const rule of rules || []) {
+      if (rule instanceof CSSImportRule) imports.push(rule);
+      else if (!(rule instanceof CSSLayerStatementRule)) break;
+    }
+    return imports;
+  }
+
   // Walk the sources, not the render timestamps: an unchanged live override may never
-  // render again. Imports are leading rules (possibly after @layer statements), so
-  // ordinary readable sheets cost just one rule lookup, not a walk over their CSS.
+  // render again.
   function pruneRemote() {
     if (!remote.size) return;
     const live = new Set();
@@ -418,15 +390,10 @@
       if (!sheet || sheet.disabled || isOurs(sheet) || seen.has(sheet)) return;
       seen.add(sheet);
       const rules = readRules(sheet);
-      if (rules === null) {
-        keepUrl(sheet.href);
-        return;
-      }
-      for (const rule of rules) {
-        if (rule instanceof CSSImportRule) {
-          if (rule.styleSheet) keepSheet(rule.styleSheet);
-          else keepUrl(rule.href);
-        } else if (!globalThis.CSSLayerStatementRule || !(rule instanceof CSSLayerStatementRule)) break;
+      if (rules === null) keepUrl(sheet.href);
+      for (const rule of importsOf(rules)) {
+        if (rule.styleSheet) keepSheet(rule.styleSheet);
+        else keepUrl(rule.href);
       }
     }
     for (const [root] of scopes) {
@@ -458,31 +425,42 @@
   function fullRender(src, entry) {
     const rules = readRules(src);
     renderHadPending = false;
-    if (rules === null) {
-      entry.sheet.replaceSync(MARK + renderRemote(src.href, new Set()));
-      entry.rules = null;
-      entry.aligned = false;
-    } else {
-      const list = Array.from(rules);
-      const text = withBase(src.href || doc.baseURI, () => list.map(renderTop).join(''));
-      entry.sheet.replaceSync(MARK + text);
-      entry.rules = list;
-      entry.aligned = entry.sheet.cssRules.length === list.length + 1;
-    }
+    rawWanted.clear();
+    const list = rules && Array.from(rules);
+    const render = () => (list
+      ? withBase(src.href || doc.baseURI, () => list.map(renderTop).join(''))
+      : renderRemote(src.href, new Set()));
+    let text = render();
+    if (rawWanted.size && recoverRaw()) text = render();
+    entry.sheet.replaceSync(MARK + text);
+    entry.rules = list;
+    entry.aligned = !!list && entry.sheet.cssRules.length === list.length + 1;
     entry.version = version;
     entry.pending = renderHadPending;
     entry.remoteVersion = remoteVersion;
   }
 
-  // Patches the override by identity diff against the last mirrored rule list: CSS-in-JS
-  // appends turn into single insertRule calls instead of a full re-render.
-  function patch(src, entry, rules) {
-    const list = Array.from(rules);
+  function insertMirror(sheet, rule, i) {
+    try {
+      sheet.insertRule(renderTop(rule), i);
+    } catch {
+      sheet.insertRule(PLACEHOLDER, i);
+    }
+  }
+
+  // Patches the override by identity diff against the last mirrored rule list. `appended`
+  // says that rules were only added at the end (CSS-in-JS), which needs no diff.
+  function patch(src, entry, rules, appended = false) {
     const old = entry.rules;
-    let pre = 0;
-    while (pre < old.length && pre < list.length && old[pre] === list[pre]) pre++;
-    let suf = 0;
-    while (suf < old.length - pre && suf < list.length - pre && old[old.length - 1 - suf] === list[list.length - 1 - suf]) suf++;
+    let pre = 0, suf = 0, list;
+    if (appended && rules.length >= old.length && rules[old.length - 1] === old[old.length - 1]) {
+      list = old.slice();
+      for (pre = old.length; list.length < rules.length;) list.push(rules[list.length]);
+    } else {
+      list = Array.from(rules);
+      while (pre < old.length && pre < list.length && old[pre] === list[pre]) pre++;
+      while (suf < old.length - pre && suf < list.length - pre && old[old.length - 1 - suf] === list[list.length - 1 - suf]) suf++;
+    }
     const del = old.length - pre - suf;
     const ins = list.length - pre - suf;
     if (!del && !ins) return;
@@ -493,13 +471,7 @@
     const sheet = entry.sheet;
     withBase(src.href || doc.baseURI, () => {
       for (let k = 0; k < del; k++) sheet.deleteRule(1 + pre);
-      for (let k = 0; k < ins; k++) {
-        try {
-          sheet.insertRule(renderTop(list[pre + k]), 1 + pre + k);
-        } catch {
-          sheet.insertRule(PLACEHOLDER, 1 + pre + k);
-        }
-      }
+      for (let k = 0; k < ins; k++) insertMirror(sheet, list[pre + k], 1 + pre + k);
     });
     entry.rules = list;
     if (sheet.cssRules.length !== list.length + 1) fullRender(src, entry);
@@ -509,11 +481,14 @@
     if (src.disabled) return null;
     let entry = entries.get(src);
     if (!entry) {
-      entry = { sheet: newSheet(), version: -1, rules: null, aligned: false };
+      entry = { sheet: newSheet(), media: null, version: -1, rules: null, aligned: false };
       entries.set(src, entry);
     }
-    const media = screenMedia(src.media);
-    if (entry.sheet.media.mediaText !== media) entry.sheet.media.mediaText = media;
+    const media = src.media.mediaText;
+    if (entry.media !== media) {
+      entry.media = media;
+      entry.sheet.media.mediaText = screenMedia(src.media);
+    }
     const rules = readRules(src);
     if (entry.version !== version || (rules === null) !== (entry.rules === null)) fullRender(src, entry);
     else if (entry.pending && entry.remoteVersion !== remoteVersion) fullRender(src, entry);
@@ -528,104 +503,35 @@
     return entry.sheet;
   }
 
-  // Ops reported by the page hook. An in-place edit re-renders that top-level rule; inserts
-  // and deletes are replayed on the override at the reported index, so CSS-in-JS appends
-  // cost O(1) renders instead of a diff over the whole sheet.
-  function applyEdits(list) {
-    let full = false;
-    const moves = new Map();
-    for (const op of list) {
-      if (!op || op.k === 'x') {
-        full = true;
-        continue;
-      }
-      const src = op.k === 'd' ? doc.styleSheets[op.s] : doc.adoptedStyleSheets[op.s];
+  // Changes reported by the page hook, by sheet index ('d' document.styleSheets, 'a' adopted)
+  // as they stand now: sheets whose rule list changed, then rules edited in place. A sheet
+  // whose mirror cannot take the change is rendered again by the scan.
+  function applyEdits({ sheets, rules, all }) {
+    let missed = false;
+    const each = ([k, s], apply) => {
+      const src = (k === 'd' ? doc.styleSheets : doc.adoptedStyleSheets)[s];
       const entry = src && entries.get(src);
-      if (!entry || entry.version !== version || !entry.rules) continue;
-      if (op.t === 'i' || op.t === 'r') {
-        if (!moves.has(src)) moves.set(src, []);
-        moves.get(src).push(op);
-        continue;
-      }
-      if (moves.has(src)) {
-        // The index refers to a rule list the override has not caught up with yet.
-        entry.version = -1;
-        continue;
-      }
-      const rule = entry.rules[op.i];
-      const rules = readRules(src);
-      if (!entry.aligned || !rule || !rules || rules[op.i] !== rule) {
-        entry.version = -1;
-        continue;
-      }
-      forgetRule(rule);
-      withBase(src.href || doc.baseURI, () => {
-        entry.sheet.deleteRule(op.i + 1);
-        try {
-          entry.sheet.insertRule(renderTop(rule), op.i + 1);
-        } catch {
-          entry.sheet.insertRule(PLACEHOLDER, op.i + 1);
-        }
+      const list = entry && readRules(src);
+      if (list && entry.aligned && entry.version === version && apply(src, entry, list) !== false) return;
+      if (entry) entry.version = -1;
+      missed = true;
+    };
+    for (const at of sheets) each(at, (src, entry, list) => patch(src, entry, list, at[2]));
+    for (const at of rules) {
+      each(at, (src, entry, list) => {
+        const i = at[2];
+        const rule = entry.rules[i];
+        if (!rule || list[i] !== rule) return false;
+        forgetRule(rule);
+        withBase(src.href || doc.baseURI, () => {
+          entry.sheet.deleteRule(i + 1);
+          insertMirror(entry.sheet, rule, i + 1);
+        });
       });
     }
-    for (const [src, ops] of moves) {
-      const entry = entries.get(src);
-      if (entry.version !== version || replay(src, entry, ops)) continue;
-      const rules = readRules(src);
-      if (rules && entry.aligned) patch(src, entry, rules);
-      else entry.version = -1;
-    }
-    if (full) scheduleFullInvalidate();
-    scheduleScan();
-  }
-
-  // Applies reported inserts/deletes to the mirrored rule list, spot-checks the result
-  // against the live sheet (neighbours of every change, both ends) and only then touches
-  // the override. False means "use the identity diff".
-  function replay(src, entry, ops) {
-    const rules = readRules(src);
-    if (!rules || !entry.aligned || ops.length > 64) return false;
-    const next = entry.rules.slice();
-    const marks = [];
-    for (const op of ops) {
-      const i = op.i;
-      if (op.t === 'i') {
-        if (!(i >= 0 && i <= next.length)) return false;
-        next.splice(i, 0, null);
-        for (const m of marks) if (m.at >= i) m.at++;
-        marks.push({ at: i, fresh: true });
-      } else {
-        if (!(i >= 0 && i < next.length)) return false;
-        next.splice(i, 1);
-        for (let k = marks.length - 1; k >= 0; k--) if (marks[k].fresh && marks[k].at === i) marks.splice(k, 1);
-        for (const m of marks) if (m.at > i) m.at--;
-        marks.push({ at: i, fresh: false });
-      }
-    }
-    if (next.length !== rules.length) return false;
-    const same = (j) => j < 0 || j >= next.length || next[j] === null || next[j] === rules[j];
-    if (!same(0) || !same(next.length - 1)) return false;
-    for (const m of marks) if (!same(m.at - 1) || !same(m.at) || !same(m.at + 1)) return false;
-    const sheet = entry.sheet;
-    withBase(src.href || doc.baseURI, () => {
-      for (const op of ops) {
-        if (op.t === 'i') sheet.insertRule(PLACEHOLDER, 1 + op.i);
-        else sheet.deleteRule(1 + op.i);
-      }
-      for (const m of marks) {
-        if (!m.fresh) continue;
-        next[m.at] = rules[m.at];
-        sheet.deleteRule(1 + m.at);
-        try {
-          sheet.insertRule(renderTop(rules[m.at]), 1 + m.at);
-        } catch {
-          sheet.insertRule(PLACEHOLDER, 1 + m.at);
-        }
-      }
-    });
-    entry.rules = next;
-    if (sheet.cssRules.length !== next.length + 1) fullRender(src, entry);
-    return true;
+    if (all) scheduleFullInvalidate();
+    if (missed) scheduleScan();
+    else scheduleDetect();
   }
 
   let invalidateTimer = 0;
@@ -641,6 +547,8 @@
   }
 
   let sheetWriteQueued = false;
+  let presText = '';
+  let propText = '';
   function queueSheetWrite() {
     if (sheetWriteQueued) return;
     sheetWriteQueued = true;
@@ -650,8 +558,11 @@
       // Shared with every shadow root as well as the document. Multiply-blended product
       // pictures otherwise disappear into a recolored black background.
       const media = mapper.mode === 'dark' ? 'img,picture,video,canvas{mix-blend-mode:normal !important;}' : '';
-      presSheet.replaceSync(`${MARK}@layer omashade-base{${media}${fullscreenVideoCss()}${siteCss()}${scrimCss()}${[...presRules].map(([sel, css]) => `${sel}{${css}}`).join('')}}`);
-      propSheet.replaceSync(MARK + X.OWN_SHADOW_PROPERTY + FULLSCREEN_BG_PROPERTY + [...propRules.values()].join(''));
+      const pres = `${MARK}@layer omashade-base{${media}${fullscreenVideoCss()}${siteCss()}${scrimCss()}${[...presRules].map(([sel, css]) => `${sel}{${css}}`).join('')}}`;
+      const prop = MARK + X.OWN_PROPERTIES + FULLSCREEN_BG_PROPERTY + [...propRules.values()].join('');
+      // Replacing a sheet restyles the whole document, so an unchanged one is left alone.
+      if (pres !== presText) presSheet.replaceSync(presText = pres);
+      if (prop !== propText) propSheet.replaceSync(propText = prop);
     });
   }
 
@@ -717,31 +628,25 @@
   // Open roots are a property read; closed ones need chrome.dom, about 1.5 µs a call.
   function closedRoot(el) {
     try {
-      return dom ? dom.openOrClosedShadowRoot(el) : null;
+      return chrome.dom.openOrClosedShadowRoot(el);
     } catch {
       return null;
     }
   }
-  const shadowOf = (el) =>
-    el.shadowRoot || ((el.localName.includes('-') || HOSTS.has(el.localName)) && closedRoot(el));
 
-  // Walks ask custom elements right away. Built-in hosts get a closed root either from
-  // attachShadow (announced by the hook) or declaratively; those are swept in idle time.
-  function discoverShadows(node) {
-    if (node.nodeType === 1) {
-      const root = shadowOf(node);
-      if (root) addScope(root);
-    }
-    if (!node.firstElementChild && !(node instanceof ShadowRoot)) return;
+  // Walks ask custom elements right away. attachShadow on a built-in host is announced by the
+  // hook, except while the host is out of the document (`looseHosts`, from then on). Those
+  // and roots made by the parser are looked for in idle time, when `sweepToo` asks for it.
+  let looseHosts = false;
+  function discoverShadows(node, sweepToo = true) {
     const walker = doc.createTreeWalker(node, NodeFilter.SHOW_ELEMENT);
-    for (let el = walker.nextNode(); el; el = walker.nextNode()) {
-      const root = el.shadowRoot || (dom && el.localName.includes('-') ? closedRoot(el) : null);
+    for (let el = node.nodeType === 1 ? node : walker.nextNode(); el; el = walker.nextNode()) {
+      const root = el.shadowRoot || (el.localName.includes('-') ? closedRoot(el) : null);
       if (root) addScope(root);
     }
-    if (dom) {
-      sweepQueue.add(node);
-      if (!sweepId) sweepId = requestIdleCallback(sweep, { timeout: 1000 });
-    }
+    if (!sweepToo) return;
+    sweepQueue.add(node);
+    if (!sweepId) sweepId = requestIdleCallback(sweep, { timeout: 1000 });
   }
 
   const sweepQueue = new Set();
@@ -756,7 +661,7 @@
         const node = sweepQueue.values().next().value;
         if (!node) return;
         sweepQueue.delete(node);
-        sweepJob = { list: node.querySelectorAll(HOST_TAGS), i: 0 };
+        sweepJob = { list: [node, ...node.querySelectorAll(HOST_TAGS)], i: 0 };
       }
       const job = sweepJob;
       while (job.i < job.list.length) {
@@ -801,6 +706,7 @@
     dropDetachedScopes();
     for (const scope of scopes.values()) scope.scan(deep);
     pruneRemote();
+    scheduleDetect();
   }
 
   function dropDetachedScopes() {
@@ -836,6 +742,8 @@
     let removed = false;
     // Apps set inline properties one by one: map each element once per batch.
     const styled = new Set();
+    // The parser reports a subtree node by node; walking its root has covered the rest.
+    const covered = new Set();
     for (const m of mutations) {
       if (m.type === 'attributes') {
         const t = m.target;
@@ -855,9 +763,12 @@
         detect = true;
         if (n === doc.documentElement) onNewRoot();
         else if (n === doc.body) onNewBody();
+        const seen = covered.has(m.target);
+        covered.add(n);
+        if (seen) continue;
         if (isStyleNode(n) || (n.firstElementChild && n.querySelector('style,link[rel~="stylesheet" i]'))) scan = true;
         processTree(n);
-        discoverShadows(n);
+        discoverShadows(n, looseHosts);
       }
       for (const n of m.removedNodes) {
         if (n === baseEl) {
@@ -883,13 +794,12 @@
   }
 
   function onLoad(e) {
-    const t = e.target;
-    if (!t || (t.localName !== 'link' && t.localName !== 'style')) return;
-    // Fired once a sheet's @imports have arrived (re-render it fully), and by a <style>
-    // whenever its text is parsed again, including edits to its text node (goober).
-    if (t.sheet) entries.delete(t.sheet);
+    // Fired once a sheet's @imports have arrived (render it again), and by a <style> whenever
+    // its text is parsed again, which makes a new sheet (goober edits the text node).
+    const { sheet } = e.target;
+    if (!sheet || (entries.has(sheet) && !importsOf(readRules(sheet)).length)) return;
+    entries.delete(sheet);
     scheduleScan();
-    scheduleDetect();
   }
 
   // ---- in-place rewrites -------------------------------------------------
@@ -930,6 +840,11 @@
     for (const [prop, v, prio] of decls) {
       seen.add(prop);
       const rec = state.get(prop);
+      if (prop === 'background-color' || prop === 'background') {
+        // A literal inline color is read back from the slot instead (sourceBackground).
+        const source = rec && v === rec.mapped ? rec.orig : v;
+        if (ownVars || source.includes('var(')) vars.set(X.PAGE_BG, [X.backgroundColorOf(source), prio]);
+      }
       if (rec && v === rec.mapped) {
         rec.prio = prio;
         continue;
@@ -1004,6 +919,9 @@
     }
   }
 
+  const inlineKey = (el) => (el.getAttribute('style') || '').replace(MOTION, '').trim();
+
+  // Maps an element's inline colors. True when the page changed something that matters.
   function processInline(el) {
     if (!running || printing || el.nodeType !== 1 || el === baseEl) return false;
     if (copying) {
@@ -1016,21 +934,14 @@
       restoreInline(el);
       return false;
     }
+    // Our own writes come back as mutations with the key they left behind.
+    const key = inlineKey(el);
+    if (key === (inlineKeys.get(el) ?? '')) return false;
     let slot = inline.get(el);
-    // Compare the page's declarations, with our mapped values normalized back to their
-    // originals. Our own writes and temporary detection/copy swaps must not request
-    // another background check; real app updates (including removals) must do so.
-    // Player progress bars and other animations update transform/width every frame.
-    // Those cannot change the page's colors and must not trigger background sampling.
-    const source = JSON.stringify(Array.from(style).filter((prop) =>
-      !prop.startsWith('--omashade-') && (prop.startsWith('--') || X.roleOf(prop) || BACKGROUND_STATE.has(prop))).sort().map((prop) => {
-      const value = style.getPropertyValue(prop);
-      const rec = slot && slot.state.get(prop);
-      return [prop, rec && value === rec.mapped ? rec.orig : value, style.getPropertyPriority(prop)];
-    }));
-    const changed = (inlineSource.get(el) || '[]') !== source;
-    inlineSource.set(el, source);
-    if (!style.length && !slot) return changed;
+    if (!slot && !INLINE_COLOR.test(key)) {
+      inlineKeys.set(el, key);
+      return true;
+    }
     ctx.base = doc.baseURI;
     const fresh = !slot;
     if (fresh) slot = { state: new Map(), vars: new Map(), rule: null, id: '', varsText: '' };
@@ -1045,10 +956,12 @@
         touched.add(new WeakRef(el));
       }
     } else if (!fresh) inline.delete(el);
-    return changed;
+    inlineKeys.set(el, inlineKey(el));
+    return true;
   }
 
   function restoreInline(el) {
+    inlineKeys.delete(el);
     const slot = inline.get(el);
     if (!slot) return;
     inline.delete(el);
@@ -1062,6 +975,7 @@
       if (el) restoreInline(el);
     }
     touched.clear();
+    inlineKeys = new WeakMap();
     // Rules of collected elements.
     if (varsSheet && varRules.size) varsSheet.replaceSync(MARK);
     varRules.clear();
@@ -1096,6 +1010,7 @@
 
   function forgetVars(el, slot) {
     varRules.delete(slot.rule);
+    inlineKeys.delete(el);
     slot.rule = null;
     slot.varsText = '';
     if (el.getAttribute(VARS_ATTR) === slot.id) el.removeAttribute(VARS_ATTR);
@@ -1226,27 +1141,27 @@
 
   // ---- presentational attributes ----------------------------------------
 
-  const quote = (v) => `"${v.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\a ')}"`;
+  const quote = (v) => `"${v.replace(/[\\"]/g, '\\$&').replace(/[\n\r\f]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `)}"`;
 
-  function addPres(key, selector, css) {
-    if (presSeen.has(key)) return;
-    presSeen.add(key);
+  function addPres(selector, prop, color, role, source) {
+    if (presRules.has(selector)) return;
+    const css = `${prop}:${C.format(mapper.map(color, role))}${source ? `;${source}:${C.format(color)}` : ''}`;
     presRules.set(selector, css);
-    queueSheetWrite();
+    const layer = presSheet.cssRules[1];
+    if (layer) layer.insertRule(`${selector}{${css}}`, layer.cssRules.length);
+    else queueSheetWrite();
   }
 
   // bgcolor="#fff", <font color>, <body text/link>, SVG fill="#000": one rule per distinct
   // value in the lowest layer, so any page CSS (hover fills, highlight classes) still wins.
   function collectPres(el) {
     if (!running || el.nodeType !== 1 || slideArtwork(el)) return;
-    const map = (c, role) => C.format(mapper.map(c, role));
-    const legacy = (attr, sel, prop, role) => {
+    const legacy = (attr, sel, prop, role, source) => {
       const v = el.getAttribute(attr);
-      if (v === null) return;
-      const c = C.parseLegacy(v);
-      if (c) addPres(`${sel}|${attr}|${v}`, sel.replaceAll('$', `[${attr}=${quote(v)} i]`), `${prop}:${map(c, role)}`);
+      const c = v !== null && C.parseLegacy(v);
+      if (c) addPres(sel.replaceAll('$', `[${attr}=${quote(v)} i]`), prop, c, role, source);
     };
-    if (el.hasAttribute('bgcolor')) legacy('bgcolor', '$', 'background-color', 'bg');
+    if (el.hasAttribute('bgcolor')) legacy('bgcolor', '$', 'background-color', 'bg', X.PAGE_BG);
     const name = el.localName;
     if (name === 'font') legacy('color', 'font$', 'color', 'text');
     if (name === 'body') {
@@ -1260,7 +1175,7 @@
       for (const attr of ['fill', 'stroke', 'stop-color', 'flood-color']) {
         const v = el.getAttribute(attr);
         const c = v && C.parse(v);
-        if (c) addPres(`svg|${attr}|${v}`, `[${attr}=${quote(v)}]${scope}`, `${attr}:${map(c, 'text')}`);
+        if (c) addPres(`[${attr}=${quote(v)}]${scope}`, attr, c, 'text');
       }
     }
   }
@@ -1279,7 +1194,7 @@
   const scrims = new Map(); // element → { id, shadow }
   let scrimNext = 0;
   let scrimTimer = 0;
-  let scrimAt = -Infinity;
+  let scrimAfter = 0;
 
   // Called while rendering a rule whose background has a url(). Pseudo-elements and
   // nested relative selectors cannot be queried, so CSS.supports filters them out.
@@ -1294,18 +1209,21 @@
     requestScrims();
   }
 
-  // At most one pass a second: a carousel's DOM churn must not turn into steady work.
+  // At most one pass a second, and 5 % of the time: a carousel's DOM churn must not turn
+  // into steady work.
   function requestScrims(delay = 300) {
     if (!running || scrimTimer) return;
-    const wait = Math.max(delay, scrimAt + 1000 - performance.now());
+    const wait = Math.max(delay, scrimAfter - performance.now());
     scrimTimer = setTimeout(() => {
       scrimTimer = 0;
+      const from = performance.now();
       scrimPass();
+      const now = performance.now();
+      scrimAfter = now + Math.max(1000, 20 * (now - from));
     }, wait);
   }
 
   function scrimPass() {
-    scrimAt = performance.now();
     if (!running) return;
     if (mapper.mode !== 'dark') {
       clearScrims();
@@ -1533,6 +1451,8 @@
   }
 
   function fullscreenVideoCss() {
+    // :has() makes every DOM change on the page dearer, so these rules exist only while needed.
+    if (!doc.fullscreenElement && !ancestorFullscreen) return '';
     // Fullscreen video players (and embedded player iframes like Crunchyroll's Vilos)
     // paint letterboxing on the fullscreen element, its ::backdrop, wrapper ancestors of
     // <video>, and <video> itself. Keep those surfaces pitch black on every theme while
@@ -1700,15 +1620,17 @@ mark{background-color:${s.mark};color:${s.fg}}
 
   function onNewBody() {
     watchRootAttrs();
-    scheduleDetect(200, true);
+    scheduleDetect();
   }
 
   // ---- page background detection ----------------------------------------
 
-  const opaqueBg = (el) => {
-    const c = C.parse(getComputedStyle(el).backgroundColor);
+  // An element's own background under the theme (X.PAGE_BG); null when it has none.
+  function sourceBackground(el) {
+    const rec = inline.get(el)?.state.get('background-color');
+    const c = C.parse(rec ? rec.orig : el.style.backgroundColor || getComputedStyle(el).getPropertyValue(X.PAGE_BG));
     return c && c.a > 0.5 ? c : null;
-  };
+  }
 
   // Find full-page surfaces under sample points, ignoring fixed/sticky overlays.
   function pageCandidates() {
@@ -1735,15 +1657,14 @@ mark{background-color:${s.mark};color:${s.fg}}
   }
 
   // The innermost opaque full-page surface, then root/body, then the canvas default.
-  function pageBackground(candidates) {
-    for (const el of candidates) {
-      const c = opaqueBg(el);
+  function pageBackground() {
+    for (const el of [...pageCandidates(), doc.documentElement, doc.body]) {
+      const c = sourceBackground(el);
       if (c) return c;
     }
-    const c = opaqueBg(doc.documentElement) || (doc.body && opaqueBg(doc.body));
-    if (c) return c;
-    const scheme = getComputedStyle(doc.documentElement).colorScheme || '';
-    return /dark/.test(scheme) && !/light/.test(scheme) ? { r: 18, g: 18, b: 18, a: 1 } : { r: 255, g: 255, b: 255, a: 1 };
+    const scheme = doc.documentElement.style.colorScheme ||
+      getComputedStyle(doc.documentElement).getPropertyValue(X.PAGE_SCHEME);
+    return C.parse(/dark/.test(scheme) && !/light/.test(scheme) ? '#121212' : '#fff');
   }
 
   function ownSheets() {
@@ -1759,53 +1680,10 @@ mark{background-color:${s.mark};color:${s.fg}}
       scheduleDetect();
       return;
     }
-    // YouTube exposes its native color mode on <html dark>. Sampling its busy watch
-    // page instead disables every theme sheet, forces full-page layout, and briefly
-    // rewrites canvas inline colors under the player's own mutation observers. Player
-    // progress/controls can request this several times a second. Read the native mode
-    // directly; rootAttrObserver already follows changes to the dark attribute.
-    if (youtube) {
-      updateSiteBackground(C.parse(doc.documentElement.hasAttribute('dark') ? '#0f0f0f' : '#fff'));
-      return;
-    }
-    // Hit-test with the theme applied: it changes colors only, so the same surfaces are
-    // found without forcing a second, unthemed layout. Measuring the original colors
-    // means disabling every theme sheet (two full-page style recalcs), which on a busy
-    // shop cost 200–700 ms per run while the DOM changed several times a second. So it
-    // runs only when the themed surfaces changed, something forced it (root theme
-    // attributes, navigation, load), or the last measurement is DETECT_REFRESH_MS old.
-    const candidates = pageCandidates();
-    const measured = new Set([...candidates, doc.documentElement, doc.body]);
-    const surfaces = surfaceKey(measured);
-    const now = performance.now();
-    if (!detectForce && surfaces === detectedSurfaces && now - detectAt < DETECT_REFRESH_MS) return;
-    detectForce = false;
-    detectedSurfaces = surfaces;
-    detectAt = now;
-    const own = ownSheets();
-    for (const s of own) s.disabled = true;
-    // Only full-page surfaces need their original inline colors for this measurement.
-    // Restoring unrelated buttons can restart transitions or trigger page observers.
-    const originals = [];
-    for (const ref of touched) {
-      const el = ref.deref();
-      if (!el) touched.delete(ref);
-      const slot = el && el.isConnected && measured.has(el) && inline.get(el);
-      if (slot) {
-        originals.push([el.style, slot]);
-        swapStyle(el.style, slot, false);
-      }
-    }
-    swapAnon(false);
-    let col;
-    try {
-      col = pageBackground(candidates);
-    } finally {
-      swapAnon(true);
-      for (const [style, slot] of originals) swapStyle(style, slot, true);
-      for (const s of own) s.disabled = false;
-    }
-    updateSiteBackground(col);
+    // YouTube exposes its native color mode on <html dark>; its watch page paints the
+    // canvas on wrappers that come and go.
+    if (youtube) updateSiteBackground(C.parse(doc.documentElement.hasAttribute('dark') ? '#0f0f0f' : '#fff'));
+    else updateSiteBackground(pageBackground());
   }
 
   function updateSiteBackground(col) {
@@ -1814,31 +1692,14 @@ mark{background-color:${s.mark};color:${s.fg}}
       siteLMeasured = true;
       if (L !== siteL) {
         siteL = L;
+        if (topFrame) chrome.runtime.sendMessage({ type: 'site-lightness', L }).catch(() => {});
         rebuild();
       }
     }
   }
 
-  // The themed look of the candidate surfaces. Equal mapped colors come from originals
-  // the mapper treats alike, so a SPA swapping in an identical wrapper (or the page
-  // re-rendering one) needs no new measurement; a changed color or image does.
-  const DETECT_REFRESH_MS = 10000;
-  let detectedSurfaces = '';
-  let detectAt = 0;
-  let detectForce = true;
-  function surfaceKey(els) {
-    let sig = String(version);
-    for (const el of els) {
-      if (!el) continue;
-      const cs = getComputedStyle(el);
-      sig += `|${cs.backgroundColor}:${cs.backgroundImage === 'none' ? '' : cs.backgroundImage.length}`;
-    }
-    return `${sig}|${getComputedStyle(doc.documentElement).colorScheme}`;
-  }
-
   let detectTimer = 0;
-  function scheduleDetect(delay = 200, force = false) {
-    if (force) detectForce = true;
+  function scheduleDetect(delay = 200) {
     // Coalesce bursts without postponing detection indefinitely on a busy feed.
     if (detectTimer) return;
     detectTimer = setTimeout(() => {
@@ -1847,7 +1708,7 @@ mark{background-color:${s.mark};color:${s.fg}}
     }, delay);
   }
 
-  const rootAttrObserver = new MutationObserver(() => scheduleDetect(200, true));
+  const rootAttrObserver = new MutationObserver(() => scheduleDetect());
 
   function watchRootAttrs() {
     rootAttrObserver.disconnect();
@@ -1868,7 +1729,6 @@ mark{background-color:${s.mark};color:${s.fg}}
     version++;
     ctx = newCtx();
     presRules.clear();
-    presSeen.clear();
     propRules.clear();
     if (baseEl) baseEl.textContent = baseCss();
     for (const scope of scopes.values()) {
@@ -1883,30 +1743,22 @@ mark{background-color:${s.mark};color:${s.fg}}
     if (!running) return;
     insertBase();
     watchRootAttrs();
-    processTree(doc);
+    // Everything else was seen as it arrived; a parser-made shadow root announces nothing.
     discoverShadows(doc);
     scanAll();
     detectSite();
     requestScrims(0);
   }
 
-  const onCss = () => {
-    scheduleScan(true);
-    scheduleDetect();
-  };
+  const onCss = () => scheduleScan(true);
   const onEdit = (e) => {
-    let list;
+    let edits;
     try {
-      list = JSON.parse(e.detail);
-    } catch {
-      return;
-    }
-    if (Array.isArray(list)) {
-      applyEdits(list);
-      scheduleDetect();
-    }
+      edits = JSON.parse(e.detail);
+    } catch {}
+    if (edits && Array.isArray(edits.sheets) && Array.isArray(edits.rules)) applyEdits(edits);
   };
-  const onNav = () => scheduleDetect(300, true);
+  const onNav = () => scheduleDetect(300);
   const onVisibility = () => {
     if (doc.visibilityState === 'visible') orphaned();
   };
@@ -1967,6 +1819,13 @@ mark{background-color:${s.mark};color:${s.fg}}
     }
   }
 
+  function setAncestorFullscreen(on) {
+    if (on === ancestorFullscreen) return;
+    ancestorFullscreen = on;
+    syncAncestorFullscreen();
+    queueSheetWrite();
+  }
+
   function syncAncestorFullscreen() {
     const rootEl = doc.documentElement;
     if (!rootEl) return;
@@ -1977,7 +1836,11 @@ mark{background-color:${s.mark};color:${s.fg}}
     }
   }
 
-  const onFullscreenChange = () => syncFullscreen(true);
+  // Before the frame is painted: the event runs ahead of style and layout.
+  const onFullscreenChange = () => {
+    syncFullscreen(true);
+    queueSheetWrite();
+  };
   const onPageHide = () => setFullscreenNotified(false);
 
   function addListeners() {
@@ -2023,9 +1886,9 @@ mark{background-color:${s.mark};color:${s.fg}}
     version++;
     ctx = newCtx();
     presSheet = newSheet('screen');
-    presSheet.replaceSync(MARK);
+    presSheet.replaceSync(presText = MARK);
     propSheet = newSheet();
-    propSheet.replaceSync(MARK + X.OWN_SHADOW_PROPERTY + FULLSCREEN_BG_PROPERTY);
+    propSheet.replaceSync(propText = MARK + X.OWN_PROPERTIES + FULLSCREEN_BG_PROPERTY);
     varsSheet = newSheet('screen');
     varsSheet.replaceSync(MARK);
     insertBase();
@@ -2036,15 +1899,16 @@ mark{background-color:${s.mark};color:${s.fg}}
     syncAncestorFullscreen();
     if (!topFrame) {
       chrome.runtime.sendMessage({ type: 'get-fullscreen' }).then((on) => {
-        if (!running) return;
-        ancestorFullscreen = !!on;
-        syncAncestorFullscreen();
+        if (running) setAncestorFullscreen(!!on);
       }).catch(() => {});
     }
     if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', onReady, { once: true });
-    else onReady();
+    else {
+      detectSite();
+      requestScrims(0);
+    }
     addEventListener('load', () => {
-      scheduleDetect(0, true);
+      scheduleDetect(0);
       requestScrims(0);
     }, { once: true });
     watchRootAttrs();
@@ -2074,7 +1938,6 @@ mark{background-color:${s.mark};color:${s.fg}}
     if (rampEl) rampEl.remove();
     rampEl = null;
     presRules.clear();
-    presSeen.clear();
     propRules.clear();
     clearTimeout(scrimTimer);
     scrimTimer = 0;
@@ -2089,7 +1952,8 @@ mark{background-color:${s.mark};color:${s.fg}}
     if (shadowEvents.has(e)) return;
     shadowEvents.add(e);
     const hostEl = e.composedPath()[0];
-    const root = hostEl && hostEl.nodeType === 1 && shadowOf(hostEl);
+    if (hostEl === doc) looseHosts = true;
+    const root = hostEl.shadowRoot || closedRoot(hostEl);
     if (!root) return;
     const scope = scopes.get(root);
     if (scope) scope.scan(true);
@@ -2097,10 +1961,9 @@ mark{background-color:${s.mark};color:${s.fg}}
   }
 
   // `active` carries the Omarchy palette; Dark is fixed, so each site can use either.
-  const darkPalette = T.normalize(T.DARK);
   function evaluate() {
     const mode = T.siteModeOf(settings, site);
-    const next = mode === 'dark' ? darkPalette : active && active.palette;
+    const next = mode === 'dark' ? T.normalize(T.DARK) : active && active.palette;
     if (mode === 'normal' || !next) {
       stop();
       return;
@@ -2116,8 +1979,7 @@ mark{background-color:${s.mark};color:${s.fg}}
   try {
     chrome.runtime.onMessage.addListener((msg) => {
       if (!msg || msg.type !== 'ancestor-fullscreen' || topFrame) return;
-      ancestorFullscreen = !!msg.active;
-      syncAncestorFullscreen();
+      setAncestorFullscreen(!!msg.active);
     });
 
     chrome.storage.onChanged.addListener((changes, area) => {
@@ -2128,7 +1990,16 @@ mark{background-color:${s.mark};color:${s.fg}}
       evaluate();
     });
 
-    chrome.storage.local.get(['settings', 'active']).then(async (r) => {
+    Promise.all([
+      chrome.storage.local.get(['settings', 'active']),
+      // The siteL this origin had last, so a dark or off-white site renders once, not twice.
+      // A worker that still has to wake up must not hold back the first paint.
+      topFrame ? Promise.race([
+        chrome.runtime.sendMessage({ type: 'site-lightness' }).catch(() => null),
+        new Promise((done) => setTimeout(done, 30)),
+      ]) : null,
+    ]).then(async ([r, lastL]) => {
+      siteL = lastL ?? 1;
       settings = r.settings;
       active = r.active;
       if (!active) {

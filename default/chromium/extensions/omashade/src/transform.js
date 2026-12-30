@@ -23,20 +23,32 @@
     'border-inline-end', 'border-block-color', 'border-inline-color', 'outline', 'text-decoration',
     'column-rule', 'text-emphasis', '-webkit-text-stroke',
   ];
-  const COLOR_FNS = new Set(['rgb', 'rgba', 'hsl', 'hsla', 'hwb', 'lab', 'lch', 'oklab', 'oklch', 'color']);
-  const VAR_KEYWORDS = new Set(['transparent', 'currentcolor', 'inherit', 'initial', 'unset', 'revert', 'revert-layer', 'none']);
+  const CHANNEL_FNS = new Set(['rgb', 'rgba', 'hsl', 'hsla']);
+  const COLOR_FNS = new Set([...CHANNEL_FNS, 'hwb', 'lab', 'lch', 'oklab', 'oklch', 'color']);
+  const KEYWORDS = new Set(['transparent', 'currentcolor', 'inherit', 'initial', 'unset', 'revert', 'revert-layer', 'none']);
   // Every box-shadow is also kept as the element's own shadow for the picture scrim, which
   // paints its veil over it (content.js). Registered non-inherited, so an element never
   // sees an ancestor's. `none` and the other keywords become an empty shadow, which keeps
   // the scrim's shadow list valid; `inherit` takes the parent's, as box-shadow does.
   const OWN_SHADOW = '--omashade-own-shadow';
-  const OWN_SHADOW_PROPERTY = `@property ${OWN_SHADOW}{syntax:"*";inherits:false}`;
+  // Every background also carries its source color, so the page's own background can be read
+  // (content.js detectSite) without switching the theme off. Typed as a color, var() and
+  // color-mix() arrive resolved; anything else counts as transparent.
+  const PAGE_BG = '--omashade-page-bg';
+  const PAGE_SCHEME = '--omashade-page-scheme';
+  const OWN_PROPERTIES = `@property ${OWN_SHADOW}{syntax:"*";inherits:false}` +
+    `@property ${PAGE_BG}{syntax:"<color>";inherits:false;initial-value:transparent}`;
+  // The color in a background shorthand: a literal one, else its only var().
+  function backgroundColorOf(value) {
+    const tokens = splitTop(value, ' ');
+    const vars = tokens.filter((t) => t.startsWith('var('));
+    return tokens.find((t) => C.parse(t)) || (vars.length === 1 ? vars[0] : 'transparent');
+  }
   function ownShadow(value) {
     const v = value.trim().toLowerCase();
     if (v === 'inherit') return v;
-    return VAR_KEYWORDS.has(v) ? '0 0 #0000' : value;
+    return KEYWORDS.has(v) ? '0 0 #0000' : value;
   }
-  const KEEP = new Set(['transparent', 'currentcolor', 'inherit', 'initial', 'unset', 'revert', 'revert-layer', 'none']);
 
   function roleOf(prop) {
     if (prop === 'background-color' || prop === 'background-image' || prop === 'background') return 'bg';
@@ -48,31 +60,40 @@
     return null;
   }
 
-  const isIdentStart = (ch) => /[a-zA-Z_\u0080-\uffff]/.test(ch);
-  const isIdentChar = (ch) => /[\w\-\u0080-\uffff]/.test(ch);
+  // The index after a quoted string that starts at `i`.
+  function skipString(v, i) {
+    const quote = v[i++];
+    while (i < v.length && v[i] !== quote) i += v[i] === '\\' ? 2 : 1;
+    return i + 1;
+  }
 
   function matchParen(v, open) {
     let depth = 0;
     for (let i = open; i < v.length; i++) {
       const ch = v[i];
-      if (ch === '"' || ch === "'") {
-        i++;
-        while (i < v.length && v[i] !== ch) i += v[i] === '\\' ? 2 : 1;
-      } else if (ch === '(') depth++;
+      if (ch === '"' || ch === "'") i = skipString(v, i) - 1;
+      else if (ch === '(') depth++;
       else if (ch === ')' && --depth === 0) return i;
     }
     return v.length;
   }
 
-  function splitTopLevelComma(v) {
-    let depth = 0;
+  // Splits at a separator outside parentheses and strings; ' ' splits at any whitespace.
+  function splitTop(v, sep) {
+    const out = [];
+    let depth = 0, from = 0;
     for (let i = 0; i < v.length; i++) {
       const ch = v[i];
-      if (ch === '(') depth++;
+      if (ch === '"' || ch === "'") i = skipString(v, i) - 1;
+      else if (ch === '(') depth++;
       else if (ch === ')') depth--;
-      else if (ch === ',' && depth === 0) return [v.slice(0, i), v.slice(i + 1)];
+      else if (depth === 0 && (ch === sep || (sep === ' ' && /\s/.test(ch)))) {
+        out.push(v.slice(from, i));
+        from = i + 1;
+      }
     }
-    return [v, undefined];
+    out.push(v.slice(from));
+    return sep === ' ' ? out.filter(Boolean) : out;
   }
 
   const typedName = (role, name) => `--omashade-${role}--${name.slice(2)}`;
@@ -95,23 +116,12 @@
 
   // rgb(255 255 255 / var(--tw-bg-opacity)): literal channels, dynamic alpha.
   function legacyWithVarAlpha(fn, inner, role, ctx) {
-    if (!/^(rgba?|hsla?)$/.test(fn)) return null;
-    let parts, alpha;
-    const slash = inner.indexOf('/');
-    if (slash >= 0) {
-      parts = inner.slice(0, slash).trim().split(/[\s,]+/);
-      alpha = inner.slice(slash + 1);
-    } else {
-      const commas = [];
-      let rest = inner;
-      for (let k = 0; k < 3; k++) {
-        const [head, tail] = splitTopLevelComma(rest);
-        if (tail === undefined) return null;
-        commas.push(head.trim());
-        rest = tail;
-      }
-      parts = commas;
-      alpha = rest;
+    let [channels, alpha] = splitTop(inner, '/');
+    let parts = channels.trim().split(/[\s,]+/);
+    if (alpha === undefined) {
+      parts = splitTop(inner, ',').map((p) => p.trim());
+      if (parts.length !== 4) return null;
+      alpha = parts.pop();
     }
     if (parts.length !== 3 || parts.some((p) => p.includes('('))) return null;
     const c = C.parse(`${fn.replace('a', '')}(${parts.join(' ')})`);
@@ -120,26 +130,13 @@
     return `rgb(${Math.round(m.r)} ${Math.round(m.g)} ${Math.round(m.b)} / ${transformValue(alpha.trim(), role, ctx)})`;
   }
 
-  // Detects a literal low alpha (< 0.25) on rgb()/rgba()/hsl()/hsla() with var() channels,
-  // e.g. Material 3 state layers `rgba(var(--gm3-sys-color-on-surface-rgb, 31,31,31), 0.12)`.
+  // A literal low alpha (< 0.25) on rgb()/hsl() with var() channels, e.g. Material 3 state
+  // layers `rgba(var(--gm3-sys-color-on-surface-rgb, 31,31,31), 0.12)`.
   function literalLowAlpha(inner) {
-    let tok = null;
-    let depth = 0, slash = -1;
-    for (let i = 0; i < inner.length; i++) {
-      const ch = inner[i];
-      if (ch === '(') depth++;
-      else if (ch === ')') depth--;
-      else if (ch === '/' && depth === 0) slash = i;
-    }
-    if (slash >= 0) tok = inner.slice(slash + 1).trim();
-    else {
-      const parts = splitTopLevelCommas(inner);
-      if (parts.length >= 2) tok = parts[parts.length - 1].trim();
-    }
-    if (!tok) return false;
-    const m = /^(\d*\.?\d+)(%?)$/.exec(tok);
-    if (!m) return false;
-    const a = m[2] ? parseFloat(m[1]) / 100 : parseFloat(m[1]);
+    let parts = splitTop(inner, '/');
+    if (parts.length < 2) parts = splitTop(inner, ',');
+    const m = parts.length > 1 && /^(\d*\.?\d+)(%?)$/.exec(parts.at(-1).trim());
+    const a = m ? parseFloat(m[1]) / (m[2] ? 100 : 1) : 0;
     return a > 0 && a < 0.25;
   }
 
@@ -147,8 +144,9 @@
     const fn = name.toLowerCase();
     if (fn === 'url') return absolutize(inner, ctx.base);
     if (fn === 'var') {
-      const [first, fallback] = splitTopLevelComma(inner);
-      const varName = first.trim();
+      const comma = inner.indexOf(',');
+      const varName = (comma < 0 ? inner : inner.slice(0, comma)).trim();
+      const fallback = comma < 0 ? undefined : inner.slice(comma + 1);
       if (!varName.startsWith('--') || varName.startsWith('--omashade-')) return `${name}(${inner})`;
       // rgba(var(--on-surface-rgb, 31,31,31), .38): while the variable is undefined, the
       // channel triple in its fallback is the color that renders.
@@ -166,9 +164,9 @@
       const c = C.parse(`${fn}(${inner})`);
       if (c) return mapColor(c, role, ctx);
       if (inner.includes('var(') && !/\bfrom\b/.test(inner)) {
-        const lit = legacyWithVarAlpha(fn, inner, role, ctx);
-        if (lit) return lit;
-        if (/^(rgba?|hsla?)$/.test(fn)) {
+        if (CHANNEL_FNS.has(fn)) {
+          const lit = legacyWithVarAlpha(fn, inner, role, ctx);
+          if (lit) return lit;
           channelFn = fn;
           if (role === 'bg' && literalLowAlpha(inner)) innerRole = 'text';
         }
@@ -187,114 +185,49 @@
   const ZERO_LEN = /^[-+]?0*\.?0+([a-z]+)?$/i;
   const LENGTHISH = /^([-+]?[\d.]|calc\(|min\(|max\(|clamp\()/i;
 
-  // Splits on top-level whitespace, keeping function arguments together.
-  function topLevelTokens(v) {
-    const out = [];
-    let depth = 0, cur = '';
-    for (const ch of v) {
-      if (ch === '(') depth++;
-      else if (ch === ')') depth--;
-      if (/\s/.test(ch) && depth === 0) {
-        if (cur) out.push(cur);
-        cur = '';
-      } else cur += ch;
-    }
-    if (cur) out.push(cur);
-    return out;
-  }
-
   // "0 0 0 3px blue" (no blur, real spread) is a ring or a border drawn with box-shadow,
   // not a soft shadow, so it maps like a border.
   function shadowItemRole(item) {
-    const lengths = topLevelTokens(item).filter((t) => LENGTHISH.test(t));
+    const lengths = splitTop(item, ' ').filter((t) => LENGTHISH.test(t));
     return lengths.length >= 4 && ZERO_LEN.test(lengths[2]) && !ZERO_LEN.test(lengths[3]) ? 'border' : 'shadow';
   }
 
-  function splitTopLevelCommas(v) {
-    const out = [];
-    let rest = v;
-    for (;;) {
-      const [head, tail] = splitTopLevelComma(rest);
-      out.push(head);
-      if (tail === undefined) return out;
-      rest = tail;
+  function transformValue(v, role, ctx) {
+    // url() depends on the sheet's base URL and channel triples on the function around them.
+    const cache = ctx.channelFn || v.includes('url(') ? null : (ctx.values[role] ||= new Map());
+    let out = cache?.get(v);
+    if (out !== undefined) return out;
+    if (role === 'shadow') out = splitTop(v, ',').map((item) => rewrite(item, shadowItemRole(item), ctx)).join(',');
+    else if (role === 'scrollbar') {
+      const parts = splitTop(v, ' ');
+      out = parts.length === 2 ? `${rewrite(parts[0], 'border', ctx)} ${rewrite(parts[1], 'bg', ctx)}` : rewrite(v, 'border', ctx);
+    } else out = rewrite(v, role, ctx);
+    if (cache) {
+      if (cache.size > 20000) cache.clear();
+      cache.set(v, out);
     }
+    return out;
   }
 
-  function transformValue(v, role, ctx) {
-    if (role === 'shadow' && !ctx.inShadowItem) {
-      ctx.inShadowItem = true;
-      try {
-        return splitTopLevelCommas(v)
-          .map((item) => transformValue(item, shadowItemRole(item), ctx))
-          .join(',');
-      } finally {
-        ctx.inShadowItem = false;
-      }
-    }
-    if (role === 'scrollbar') {
-      const parts = v.trim().split(/\s+(?![^(]*\))/);
-      if (parts.length === 2) return `${transformValue(parts[0], 'border', ctx)} ${transformValue(parts[1], 'bg', ctx)}`;
-      role = 'border';
-    }
-    // url() output depends on the sheet's base URL, so those values are not cached.
-    const cacheKey = ctx.values && !v.includes('url(') ? (ctx.channelFn ? '#' : '') + role + '\u0000' + v : null;
-    const hit = cacheKey ? ctx.values.get(cacheKey) : undefined;
-    if (hit !== undefined) return hit;
+  // A string, a hex color, a word (with its opening parenthesis), a number with its unit,
+  // or any other single character.
+  const TOKEN = /(["'])(?:\\[^]|(?!\1)[^\\])*\1?|#[\da-f]+(?![\w\u0080-\uffff-])|-{0,2}[a-z_\u0080-\uffff][\w\u0080-\uffff-]*\(?|[\d.][\w.%\u0080-\uffff-]*|[^]/giy;
+
+  function rewrite(v, role, ctx) {
     let out = '';
-    let i = 0;
-    const n = v.length;
-    while (i < n) {
-      const ch = v[i];
-      if (ch === '"' || ch === "'") {
-        let j = i + 1;
-        while (j < n && v[j] !== ch) j += v[j] === '\\' ? 2 : 1;
-        out += v.slice(i, j + 1);
-        i = j + 1;
+    for (let i = 0; i < v.length;) {
+      TOKEN.lastIndex = i;
+      const word = TOKEN.exec(v)[0];
+      i += word.length;
+      if (word.endsWith('(') && word.length > 1) {
+        const end = matchParen(v, i - 1);
+        out += transformFn(word.slice(0, -1), v.slice(i, end), role, ctx);
+        i = end + 1;
         continue;
       }
-      if (ch === '#') {
-        let j = i + 1;
-        while (j < n && /[0-9a-fA-F]/.test(v[j])) j++;
-        const len = j - i - 1;
-        if ((len === 3 || len === 4 || len === 6 || len === 8) && !(j < n && isIdentChar(v[j]))) {
-          out += mapColor(C.hexToRgb(v.slice(i + 1, j)), role, ctx);
-          i = j;
-          continue;
-        }
-        out += ch;
-        i++;
-        continue;
-      }
-      if (isIdentStart(ch) || (ch === '-' && i + 1 < n && (isIdentStart(v[i + 1]) || v[i + 1] === '-'))) {
-        let j = i + 1;
-        while (j < n && isIdentChar(v[j])) j++;
-        const word = v.slice(i, j);
-        if (v[j] === '(') {
-          const end = matchParen(v, j);
-          out += transformFn(word, v.slice(j + 1, end), role, ctx);
-          i = end + 1;
-          continue;
-        }
-        const lw = word.toLowerCase();
-        const named = !KEEP.has(lw) && C.NAMED.get(lw);
-        out += named ? mapColor({ ...named }, role, ctx) : word;
-        i = j;
-        continue;
-      }
-      if (/[\d.]/.test(ch)) {
-        let j = i + 1;
-        while (j < n && (isIdentChar(v[j]) || v[j] === '.' || v[j] === '%')) j++;
-        out += v.slice(i, j);
-        i = j;
-        continue;
-      }
-      out += ch;
-      i++;
-    }
-    if (cacheKey) {
-      if (ctx.values.size > 50000) ctx.values.clear();
-      ctx.values.set(cacheKey, out);
+      const ch = word[0];
+      const c = ch === '#' ? C.hexToRgb(word) : /[a-z]/i.test(ch) ? C.named(word) : null;
+      out += c ? mapColor(c, role, ctx) : word;
     }
     return out;
   }
@@ -339,27 +272,11 @@
     if (triple) return ROLES.map((role) => [typedName(role, name), formatTriple(triple, ctx.mapper.map(triple.color, role))]);
     // A keyword redeclaration (.ghost { --btn: transparent }) must also shadow the
     // ancestor's typed copies, or the ancestor's mapped color leaks through.
-    if (VAR_KEYWORDS.has(raw.toLowerCase())) return ROLES.map((role) => [typedName(role, name), raw]);
+    if (KEYWORDS.has(raw.toLowerCase())) return ROLES.map((role) => [typedName(role, name), raw]);
     const first = transformValue(raw, ROLES[0], ctx);
     // Non-color values must shadow inherited mapped copies too. They also remain useful
     // unchanged when var() supplies a width or opacity in a color-bearing declaration.
     return ROLES.map((role, i) => [typedName(role, name), i === 0 ? first : transformValue(raw, role, ctx)]);
-  }
-
-  function typedVarDecls(name, value, ctx, important) {
-    const prio = important ? '!important' : '';
-    let out = '';
-    for (const [k, v] of typedVars(name, value, ctx)) out += `${k}:${v}${prio};`;
-    return out;
-  }
-
-  // Every color declaration is re-emitted, even unchanged keywords, so the override sheets
-  // cascade among themselves exactly like their sources.
-  function coveredBy(shorthands, longhand) {
-    return shorthands.some((sh) => {
-      const family = sh.split('-')[0] === 'border' ? 'border' : sh.split('-')[0];
-      return longhand === sh || longhand.startsWith(`${family}-`) || longhand.startsWith(`${sh}-`);
-    });
   }
 
   // The longhands a shorthand resets, as the browser expands them.
@@ -367,31 +284,26 @@
   function longhandsOf(sh) {
     let set = longhandSets.get(sh);
     if (!set) {
-      set = new Set();
-      try {
-        const sheet = new root.CSSStyleSheet();
-        sheet.replaceSync(`a{${sh}:initial}`);
-        const style = sheet.cssRules[0].style;
-        for (let i = 0; i < style.length; i++) set.add(style[i]);
-      } catch {}
-      longhandSets.set(sh, set);
+      const { style } = document.createElement('i');
+      style.setProperty(sh, 'initial');
+      longhandSets.set(sh, (set = new Set(style)));
     }
     return set;
   }
 
-  // The uncolored longhands a re-emitted var() shorthand resets (background-size,
-  // border-width ...). Every rule's own values for them are mirrored too, so a shorthand
-  // copied after the page's sheets cannot override a later rule's size or geometry: among
+  // What a property needs: 'color' (mapped), 'geometry' or '' (nothing, its value is never
+  // read). Geometry is the uncolored longhands a re-emitted var() shorthand resets
+  // (background-size, border-width ...). Every rule's own values for them are mirrored too,
+  // so a shorthand copied after the page's sheets cannot override a later rule's size: among
   // the mirrors they cascade exactly as among their sources.
-  let shorthandGeometry = null;
-  function resetByShorthand(prop) {
-    if (!shorthandGeometry) {
-      shorthandGeometry = new Set();
-      for (const sh of VAR_SHORTHANDS) {
-        for (const lh of longhandsOf(sh)) if (!roleOf(lh)) shorthandGeometry.add(lh);
-      }
+  const kinds = new Map([['all', 'all'], ['color-scheme', 'scheme']]);
+  function kindOf(prop) {
+    let kind = kinds.get(prop);
+    if (kind === undefined) {
+      kind = roleOf(prop) ? 'color' : VAR_SHORTHANDS.some((sh) => longhandsOf(sh).has(prop)) ? 'geometry' : '';
+      kinds.set(prop, kind);
     }
-    return shorthandGeometry.has(prop);
+    return kind;
   }
 
   // An element whose mask is an image paints its icon glyph via background-color, so
@@ -426,140 +338,126 @@
     return '';
   }
 
+  // Every color declaration is re-emitted, even unchanged keywords, so the override sheets
+  // cascade among themselves exactly like their sources. `all` (keyframes) repeats the
+  // uncolored declarations too.
   function renderDecls(style, ctx, all = false, rule = null) {
-    let out = '';
-    const masked = hasUrlMask(style);
-    const propRole = (p) => (masked && (p === 'background-color' || p === 'background') ? 'text' : roleOf(p));
+    let masked;
     let iconFilter = '';
+    const end = (s, prop) => (s.getPropertyPriority(prop) ? '!important;' : ';');
+    const paint = (prop, v, end) => {
+      const surface = prop === 'background-color' || prop === 'background';
+      const mapped = transformValue(v, surface && (masked ??= hasUrlMask(style)) ? 'text' : roleOf(prop), ctx);
+      let css = `${prop}:${mapped}${end}`;
+      if (surface && !all) css += `${PAGE_BG}:${prop === 'background' ? backgroundColorOf(v) : v}${end}`;
+      if (prop === 'box-shadow') css += `${OWN_SHADOW}:${ownShadow(mapped)}${end}`;
+      if (prop === 'background-image' || prop === 'background') iconFilter ||= iconFilterFor(v, style, ctx);
+      return css;
+    };
+    let out = '';
     const pending = [];
-    for (let i = 0; i < style.length; i++) {
-      if (!style.getPropertyValue(style[i])) pending.push(style[i]);
-    }
-    if (pending.length) {
-      const found = [];
-      for (const sh of VAR_SHORTHANDS) {
-        const v = style.getPropertyValue(sh);
-        if (v && v.includes('var(')) {
-          found.push(sh);
-          out += `${sh}:${transformValue(v, propRole(sh), ctx)}${style.getPropertyPriority(sh) ? '!important' : ''};`;
-          if (sh === 'background' && !iconFilter) iconFilter = iconFilterFor(v, style, ctx);
-        }
-      }
-      // background: var(--x) url(a.png); background-size: 10px  -> the CSSOM keeps no text
-      // for the shorthand at all, so it is recovered from the sheet's source text.
-      if (rule && ctx.rawDecls && pending.some((lh) => roleOf(lh) && !coveredBy(found, lh))) {
-        for (const d of ctx.rawDecls(rule)) {
-          if (!VAR_SHORTHANDS.includes(d.prop) || found.includes(d.prop) || !d.value.includes('var(')) continue;
-          out += `${d.prop}:${transformValue(d.value, propRole(d.prop), ctx)}${d.important ? '!important' : ''};`;
-          if (d.prop === 'background' && !iconFilter) iconFilter = iconFilterFor(d.value, style, ctx);
-        }
-      }
-      // The rule's own longhands (background-size after background) follow its shorthands
-      // below, as in the source.
-    }
-    for (let i = 0; i < style.length; i++) {
+    for (let i = 0, n = style.length; i < n; i++) {
       const prop = style[i];
-      const v = style.getPropertyValue(prop);
-      if (!v && !prop.startsWith('--')) continue;
-      const important = style.getPropertyPriority(prop) === 'important';
-      if (prop === 'all' && !all) {
-        for (const p of RESET_PROPS) out += `${p}:${v}${important ? '!important' : ''};`;
-        out += `${OWN_SHADOW}:${ownShadow(v)}${important ? '!important' : ''};`;
-        continue;
-      }
       if (prop.startsWith('--')) {
         if (prop.startsWith('--omashade-')) continue;
-        if (all) out += `${prop}:${v}${important ? '!important' : ''};`;
-        out += typedVarDecls(prop, v, ctx, important);
+        const v = style.getPropertyValue(prop);
+        const e = end(style, prop);
+        if (all) out += `${prop}:${v}${e}`;
+        for (const [k, tv] of typedVars(prop, v, ctx)) out += `${k}:${tv}${e}`;
         continue;
       }
-      const role = propRole(prop);
-      if (!role) {
-        if (all || resetByShorthand(prop)) out += `${prop}:${v}${important ? '!important' : ''};`;
+      const kind = kindOf(prop);
+      if (!kind && !all) continue;
+      const v = style.getPropertyValue(prop);
+      if (!v) {
+        pending.push(prop);
         continue;
       }
-      const mapped = transformValue(v, role, ctx);
-      out += `${prop}:${mapped}${important ? '!important' : ''};`;
-      if (prop === 'box-shadow') out += `${OWN_SHADOW}:${ownShadow(mapped)}${important ? '!important' : ''};`;
-      if ((prop === 'background-image' || prop === 'background') && !iconFilter) iconFilter = iconFilterFor(v, style, ctx);
+      const e = end(style, prop);
+      if (kind === 'color') {
+        out += paint(prop, v, e);
+        // Elements under such rules may hold text over a picture the theme cannot recolor.
+        if (prop === 'background-image' && rule && v.includes('url(')) ctx.onImageRule?.(rule.selectorText);
+      } else if (kind === 'all' && !all) {
+        for (const p of [...RESET_PROPS, PAGE_BG]) out += `${p}:${v}${e}`;
+        out += `${OWN_SHADOW}:${ownShadow(v)}${e}`;
+      } else {
+        if (kind === 'scheme') out += `${PAGE_SCHEME}:${v}${e}`;
+        if (kind === 'geometry' || all) out += `${prop}:${v}${e}`;
+      }
     }
-    if (iconFilter) out += iconFilter;
-    return out;
+    if (pending.length) {
+      // Longhands without a value were set by a var() shorthand. The rule's own longhands
+      // (background-size after background) follow it, as in the source.
+      const found = [];
+      let head = '';
+      const take = (from, prefix = '') => {
+        for (const sh of VAR_SHORTHANDS) {
+          if (found.includes(sh) || !pending.some((lh) => longhandsOf(sh).has(lh))) continue;
+          const v = from.getPropertyValue(prefix + sh);
+          if (!v.includes('var(')) continue;
+          found.push(sh);
+          head += paint(sh, v, end(from, prefix + sh));
+        }
+      };
+      take(style);
+      // background: var(--x) url(a.png); background-size: 10px -> the CSSOM keeps no text
+      // for the shorthand at all, so it is recovered from the sheet's source text.
+      if (rule && pending.some((lh) => roleOf(lh) && !found.some((sh) => longhandsOf(sh).has(lh)))) {
+        const raw = ctx.rawStyle?.(rule);
+        if (raw) take(raw, RAW);
+      }
+      out = head + out;
+    }
+    return out + iconFilter;
   }
 
-  function prelude(rule) {
-    const text = rule.cssText;
-    const brace = text.indexOf('{');
-    return brace > 0 ? text.slice(0, brace).trim() : null;
+  // The at-rule a block repeats around its mirrored rules.
+  function blockHead(rule) {
+    if (rule instanceof CSSMediaRule) return `@media ${rule.media.mediaText}`;
+    if (rule instanceof CSSSupportsRule) return `@supports ${rule.conditionText}`;
+    if (rule instanceof CSSLayerBlockRule) return `@layer ${rule.name}`;
+    const text = rule.cssText; // @container, @scope, @starting-style
+    return text.slice(0, text.indexOf('{')).trim();
   }
 
   // Each source rule renders to at most one top-level rule, so an override sheet can be
-  // kept index-aligned with its source and patched rule by rule.
+  // kept index-aligned with its source and patched rule by rule. Results are kept, except
+  // for blocks, whose inner rules can change on their own.
   function renderRule(rule, ctx) {
     const cached = ctx.rules.get(rule);
     if (cached !== undefined) return cached;
-    const W = root;
     let out = '';
-    let cacheable = true;
-    if (W.CSSStyleRule && rule instanceof W.CSSStyleRule) {
-      // Elements under such rules may hold text over a picture the theme cannot recolor.
-      if (ctx.onImageRule && rule.style.backgroundImage.includes('url(')) ctx.onImageRule(rule.selectorText);
+    if (rule instanceof CSSStyleRule) {
       const decls = renderDecls(rule.style, ctx, false, rule);
-      const nested = rule.cssRules && rule.cssRules.length ? renderRules(rule.cssRules, ctx) : '';
-      if (nested) cacheable = false;
+      const nested = rule.cssRules.length ? renderRules(rule.cssRules, ctx) : '';
       if (decls || nested) out = `${rule.selectorText}{${decls}${nested}}`;
-    } else if (W.CSSNestedDeclarations && rule instanceof W.CSSNestedDeclarations) {
+      if (nested) return out;
+    } else if (rule instanceof CSSNestedDeclarations) {
       out = renderDecls(rule.style, ctx);
-    } else if (W.CSSImportRule && rule instanceof W.CSSImportRule) {
-      cacheable = false;
-      const layer = rule.layerName;
-      let inner = '';
-      // `@import … layer` is an anonymous layer: see CSSLayerBlockRule below.
-      if (layer === '') {
-        if (ctx.onAnonLayer) ctx.onAnonLayer(rule);
-      } else if (rule.styleSheet) inner = ctx.renderImport(rule.styleSheet, rule.href);
-      if (inner) {
-        if (layer) inner = `@layer ${layer}{${inner}}`;
-        const supports = rule.supportsText;
-        if (inner && supports) inner = `@supports (${supports}){${inner}}`;
-        const media = (rule.media && rule.media.mediaText) || 'all';
-        if (inner) out = `@media ${media}{${inner}}`;
-      }
-    } else if (W.CSSKeyframesRule && rule instanceof W.CSSKeyframesRule) {
+    } else if ((rule instanceof CSSLayerBlockRule && !rule.name) || (rule instanceof CSSImportRule && rule.layerName === '')) {
+      // An anonymous layer cannot be re-entered (a copy would become a new, later layer),
+      // so the owner rewrites it in place.
+      ctx.onAnonLayer(rule);
+      return '';
+    } else if (rule instanceof CSSImportRule) {
+      let inner = rule.styleSheet ? ctx.renderImport(rule.styleSheet, rule.href) : '';
+      if (inner && rule.layerName) inner = `@layer ${rule.layerName}{${inner}}`;
+      if (inner && rule.supportsText) inner = `@supports (${rule.supportsText}){${inner}}`;
+      return inner && `@media ${rule.media.mediaText || 'all'}{${inner}}`;
+    } else if (rule instanceof CSSGroupingRule) {
+      const inner = renderRules(rule.cssRules, ctx);
+      return inner && `${blockHead(rule)}{${inner}}`;
+    } else if (rule instanceof CSSKeyframesRule) {
       // Always mirrored, colored or not: a later same-name @keyframes must keep winning.
-      let body = '';
-      for (const kf of rule.cssRules) body += `${kf.keyText}{${renderDecls(kf.style, ctx, true)}}`;
-      out = `@keyframes ${CSS.escape(rule.name)}{${body}}`;
-    } else if (W.CSSPropertyRule && rule instanceof W.CSSPropertyRule) {
-      if (ctx.onProperty) ctx.onProperty(rule);
-    } else if (W.CSSMediaRule && rule instanceof W.CSSMediaRule) {
-      cacheable = false;
-      const inner = renderRules(rule.cssRules, ctx);
-      if (inner) out = `@media ${rule.media.mediaText}{${inner}}`;
-    } else if (W.CSSSupportsRule && rule instanceof W.CSSSupportsRule) {
-      cacheable = false;
-      const inner = renderRules(rule.cssRules, ctx);
-      if (inner) out = `@supports ${rule.conditionText}{${inner}}`;
-    } else if (W.CSSLayerBlockRule && rule instanceof W.CSSLayerBlockRule) {
-      // Anonymous layers cannot be re-entered (a copy would become a new, later layer),
-      // so the owner rewrites them in place.
-      cacheable = false;
-      if (!rule.name) {
-        if (ctx.onAnonLayer) ctx.onAnonLayer(rule);
-      } else {
-        const inner = renderRules(rule.cssRules, ctx);
-        if (inner) out = `@layer ${rule.name}{${inner}}`;
-      }
-    } else if (W.CSSNamespaceRule && rule instanceof W.CSSNamespaceRule) {
+      for (const kf of rule.cssRules) out += `${kf.keyText}{${renderDecls(kf.style, ctx, true)}}`;
+      out = `@keyframes ${CSS.escape(rule.name)}{${out}}`;
+    } else if (rule instanceof CSSPropertyRule) {
+      ctx.onProperty(rule);
+    } else if (rule instanceof CSSNamespaceRule) {
       out = rule.cssText;
-    } else if (rule.cssRules && W.CSSGroupingRule && rule instanceof W.CSSGroupingRule) {
-      // @container, @scope, @starting-style, @document ...
-      cacheable = false;
-      const inner = renderRules(rule.cssRules, ctx);
-      const head = inner && prelude(rule);
-      if (head) out = `${head}{${inner}}`;
     }
-    if (cacheable) ctx.rules.set(rule, out);
+    ctx.rules.set(rule, out);
     return out;
   }
 
@@ -583,95 +481,12 @@
     return out;
   }
 
-  // Minimal source-text scan: selector -> declarations, used only to recover var()
-  // shorthands the CSSOM drops. Nested rules inside style rules are skipped.
-  function scanRawDecls(text) {
-    const res = [];
-    const src = text.replace(/\/\*[\s\S]*?\*\//g, '');
-    let i = 0;
-    function block(end) {
-      while (i < end) {
-        const open = findTop(src, i, end, '{', ';');
-        if (open < 0) return;
-        const head = src.slice(i, open).trim();
-        if (src[open] === ';') { i = open + 1; continue; }
-        const close = matchBrace(src, open);
-        if (head.startsWith('@')) {
-          if (/^@(media|supports|layer|container|scope|document|-moz-document|starting-style)\b/i.test(head)) {
-            i = open + 1;
-            block(close);
-          }
-        } else if (head) {
-          const body = src.slice(open + 1, close);
-          const decls = [];
-          for (const part of splitDecls(body)) {
-            const colon = part.indexOf(':');
-            if (colon < 0) continue;
-            let value = part.slice(colon + 1).trim();
-            const important = /!\s*important\s*$/i.test(value);
-            if (important) value = value.replace(/!\s*important\s*$/i, '').trim();
-            decls.push({ prop: part.slice(0, colon).trim().toLowerCase(), value, important });
-          }
-          res.push({ selector: head, decls });
-        }
-        i = close + 1;
-      }
-    }
-    block(src.length);
-    return res;
-  }
-
-  function findTop(src, from, end, a, b) {
-    let depth = 0;
-    for (let j = from; j < end; j++) {
-      const ch = src[j];
-      if (ch === '"' || ch === "'") {
-        j++;
-        while (j < end && src[j] !== ch) j += src[j] === '\\' ? 2 : 1;
-      } else if (ch === '(') depth++;
-      else if (ch === ')') depth--;
-      else if (depth === 0 && (ch === a || ch === b)) return j;
-    }
-    return -1;
-  }
-
-  function matchBrace(src, open) {
-    let depth = 0;
-    for (let j = open; j < src.length; j++) {
-      const ch = src[j];
-      if (ch === '"' || ch === "'") {
-        j++;
-        while (j < src.length && src[j] !== ch) j += src[j] === '\\' ? 2 : 1;
-      } else if (ch === '{') depth++;
-      else if (ch === '}' && --depth === 0) return j;
-    }
-    return src.length;
-  }
-
-  function splitDecls(body) {
-    const parts = [];
-    let depth = 0, brace = 0, cur = '';
-    for (let j = 0; j < body.length; j++) {
-      const ch = body[j];
-      if (ch === '"' || ch === "'") {
-        let k = j + 1;
-        while (k < body.length && body[k] !== ch) k += body[k] === '\\' ? 2 : 1;
-        cur += body.slice(j, k + 1);
-        j = k;
-        continue;
-      }
-      if (ch === '(') depth++;
-      else if (ch === ')') depth--;
-      else if (ch === '{') brace++;
-      else if (ch === '}') { brace--; if (!brace) cur = ''; continue; }
-      if (ch === ';' && depth === 0 && brace === 0) {
-        parts.push(cur);
-        cur = '';
-      } else if (!brace) cur += ch;
-    }
-    if (cur.trim()) parts.push(cur);
-    return parts;
-  }
+  // Source text whose shorthands are renamed to custom properties, which keep their value
+  // as written where the CSSOM would drop it (see renderDecls).
+  const RAW = '--omashade-raw-';
+  const RAW_SHORTHAND = new RegExp(`([{;]\\s*)(${VAR_SHORTHANDS.join('|')})(?=\\s*:)`, 'gi');
+  const rawText = (css) => css.replace(/\/\*[^]*?\*\//g, '')
+    .replace(RAW_SHORTHAND, (_, before, prop) => before + RAW + prop.toLowerCase());
 
   function renderRules(rules, ctx) {
     let out = '';
@@ -681,7 +496,10 @@
 
   root.OmashadeTransform = {
     OWN_SHADOW,
-    OWN_SHADOW_PROPERTY,
+    OWN_PROPERTIES,
+    PAGE_BG,
+    PAGE_SCHEME,
+    backgroundColorOf,
     ownShadow,
     ROLES,
     VAR_SHORTHANDS,
@@ -690,12 +508,11 @@
     transformValue,
     typedName,
     typedVars,
-    typedVarDecls,
     parseTriple,
     renderDecls,
     renderRule,
     renderRules,
     propertyRules,
-    scanRawDecls,
+    rawText,
   };
 })(globalThis);

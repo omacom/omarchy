@@ -2,6 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 
+// Shorthand expansion asks the browser; these rules use longhands only.
+globalThis.document = { createElement: () => ({ style: Object.assign([], { setProperty() {} }) }) };
 for (const f of ['color.js', 'theme.js', 'transform.js', 'net.js']) require(path.join(__dirname, '../../../default/chromium/extensions/omashade/src', f));
 const C = globalThis.OmashadeColor;
 const T = globalThis.OmashadeTheme;
@@ -13,7 +15,7 @@ function remoteCacheHarness() {
   const fs = require('node:fs');
   const vm = require('node:vm');
   const source = fs.readFileSync(path.join(__dirname, '../../../default/chromium/extensions/omashade/src/content.js'), 'utf8');
-  const names = ['readRules', 'splitImports', 'fetchRemote', 'pruneRemote'];
+  const names = ['readRules', 'splitImports', 'fetchRemote', 'importsOf', 'pruneRemote'];
   const functions = names.map((name) => {
     const match = source.match(new RegExp(`  (?:async )?function ${name}\\([^]*?\\n  \\}`));
     assert.ok(match, `${name} is available for the cache lifecycle check`);
@@ -365,11 +367,11 @@ test('@property typed copies mirror inheritance and map initial values', () => {
   assert.equal(X.propertyRules({ name: '--w', syntax: '<length>', inherits: true, initialValue: '1px' }, c), '');
 });
 
-test('raw declaration scan recovers var() shorthands', () => {
-  const r = X.scanRawDecls('/* x */ .hero { background: var(--h) url("a;b.png") no-repeat; background-size: 10px } @media (x) { .a { border: var(--w) solid var(--c) !important } }');
-  assert.equal(r[0].selector, '.hero');
-  assert.deepEqual(r[0].decls[0], { prop: 'background', value: 'var(--h) url("a;b.png") no-repeat', important: false });
-  assert.deepEqual(r[1].decls[0], { prop: 'border', value: 'var(--w) solid var(--c)', important: true });
+test('raw text keeps var() shorthands under a name the CSSOM does not drop', () => {
+  assert.equal(
+    X.rawText('/* ; border: 0 */ .hero { /* x */ BACKGROUND: var(--h) url("a.png"); background-size: 10px } @media (x) { .a:hover { color: red; border : var(--w) !important } }'),
+    ' .hero {  --omashade-raw-background: var(--h) url("a.png"); background-size: 10px } @media (x) { .a:hover { color: red; --omashade-raw-border : var(--w) !important } }',
+  );
 });
 
 test('text keeps its contrast class on every installed theme', () => {

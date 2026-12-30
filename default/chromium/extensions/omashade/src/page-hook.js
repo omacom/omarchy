@@ -23,81 +23,57 @@
   const notify = later(() => document.dispatchEvent(new Event('omashade:css')));
   const notifyNav = later(() => document.dispatchEvent(new Event('omashade:nav')));
 
-  // Ops are reported in order as {k: 'd'|'a'|'x', s: sheet index, t, i: top-level rule
-  // index}: t 'e' is an in-place edit, 'i'/'r' a top-level insert/delete. A burst beyond
-  // MAX_OPS drops the list ops and falls back to a rescan. Until the flush an op holds its
-  // sheet, not an index: a sheet inserted before it in the same task would shift the index.
-  const MAX_OPS = 256;
-  let ops = [];
-  let overflow = false;
-  const seen = new Map(); // sheet → top-level indices with an edit queued
-  let unlocated = false;
-  const flushOps = later(() => {
-    const list = [];
-    for (const op of ops) {
-      if (!op.sheet) {
-        list.push({ k: 'x' });
-        continue;
-      }
-      if (overflow && op.t !== 'e') continue;
-      // A sheet removed since needs no edit: the scan sees it go.
-      const loc = locate(op.sheet);
-      if (loc) list.push({ k: loc.k, s: loc.s, t: op.t, i: op.i });
+  // Rule changes, reported at the end of the task as {sheets: [[k, s, appended]], rules:
+  // [[k, s, i]], all}: sheets whose rule list changed (`appended`: only at the end), rules
+  // edited in place, and `all` when an edited rule's sheet is in neither document list
+  // (an @import, a shadow root). k is 'd' for document.styleSheets or 'a' for adopted ones,
+  // s the sheet's index there, i the top-level rule's.
+  const listed = new Map(); // sheet → only appended to
+  const editedRules = new Set();
+  const flush = later(() => {
+    const detail = { sheets: [], rules: [], all: false };
+    let unplaced = false;
+    for (const [sheet, appended] of listed) {
+      const at = locate(sheet);
+      if (at) detail.sheets.push([...at, appended]);
+      else unplaced = true;
     }
-    ops = [];
-    overflow = false;
-    seen.clear();
-    unlocated = false;
-    if (list.length) document.dispatchEvent(new CustomEvent('omashade:edit', { detail: JSON.stringify(list) }));
+    for (const rule of editedRules) {
+      const at = locate(rule.parentStyleSheet);
+      if (at) detail.rules.push([...at, indexOf.call(rule.parentStyleSheet.cssRules, rule)]);
+      // A sheet switched out of the page since then has nothing to update.
+      else if (rule.parentStyleSheet) detail.all = true;
+    }
+    listed.clear();
+    editedRules.clear();
+    if (unplaced) notify();
+    if (!detail.all && !detail.sheets.length && !detail.rules.length) return;
+    document.dispatchEvent(new CustomEvent('omashade:edit', { detail: JSON.stringify(detail) }));
   });
 
   const located = new WeakMap();
   function locate(sheet) {
+    if (!sheet) return null;
     const last = located.get(sheet);
-    if (last && (last.k === 'd' ? document.styleSheets[last.s] : document.adoptedStyleSheets[last.s]) === sheet) return last;
-    let k = 'd';
-    let s = indexOf.call(document.styleSheets, sheet);
-    if (s < 0) {
-      k = 'a';
-      s = document.adoptedStyleSheets.indexOf(sheet);
-    }
-    if (s < 0) return null;
-    const loc = { k, s };
-    located.set(sheet, loc);
-    return loc;
+    if (last && (last[0] === 'd' ? document.styleSheets : document.adoptedStyleSheets)[last[1]] === sheet) return last;
+    let at = ['d', indexOf.call(document.styleSheets, sheet)];
+    if (at[1] < 0) at = ['a', document.adoptedStyleSheets.indexOf(sheet)];
+    if (at[1] < 0) return null;
+    located.set(sheet, at);
+    return at;
   }
 
   function edited(rule) {
     let top = rule;
     while (top && top.parentRule) top = top.parentRule;
-    const sheet = top && top.parentStyleSheet;
-    if (!sheet) return;
-    if (!locate(sheet)) {
-      if (unlocated) return;
-      unlocated = true;
-      ops.push({ k: 'x' });
-    } else {
-      const i = indexOf.call(sheet.cssRules, top);
-      let queued = seen.get(sheet);
-      if (!queued) seen.set(sheet, (queued = new Set()));
-      if (queued.has(i)) return;
-      queued.add(i);
-      ops.push({ sheet, t: 'e', i });
-    }
-    flushOps();
+    if (!top || !top.parentStyleSheet) return;
+    editedRules.add(top);
+    flush();
   }
 
-  function listOp(sheet, t, i) {
-    const loc = locate(sheet);
-    if (!loc || ops.length >= MAX_OPS) {
-      if (loc) overflow = true;
-      notify();
-      return;
-    }
-    // Edit indices recorded before this op no longer line up with later ones.
-    seen.clear();
-    ops.push({ sheet, t, i });
-    flushOps();
+  function listChange(sheet, appended) {
+    listed.set(sheet, appended && listed.get(sheet) !== false);
+    flush();
   }
 
   const wrap = (proto, name, after) => {
@@ -129,8 +105,8 @@
     });
   };
 
-  wrap(CSSStyleSheet.prototype, 'insertRule', (sheet, index) => listOp(sheet, 'i', index));
-  wrap(CSSStyleSheet.prototype, 'deleteRule', (sheet, _, args) => listOp(sheet, 'r', args[0] >>> 0));
+  wrap(CSSStyleSheet.prototype, 'insertRule', (sheet, index) => listChange(sheet, index === sheet.cssRules.length - 1));
+  wrap(CSSStyleSheet.prototype, 'deleteRule', (sheet) => listChange(sheet, false));
   for (const name of ['addRule', 'removeRule', 'replaceSync']) wrap(CSSStyleSheet.prototype, name, notify);
   wrap(CSSStyleSheet.prototype, 'replace', (_, promise) => promise.then(notify, () => {}));
 
@@ -166,56 +142,79 @@
   // In-place edits of existing rules (inline element styles have no parentRule and are
   // left alone; the isolated script sees those through attribute mutations).
   const decl = CSSStyleDeclaration.prototype;
-  const setProperty = decl.setProperty;
-  const getPropertyValue = decl.getPropertyValue;
+  const { setProperty, getPropertyValue } = decl;
   const parentRule = Object.getOwnPropertyDescriptor(decl, 'parentRule').get;
   const ruleEdit = (style) => {
     const rule = parentRule.call(style);
     if (rule) edited(rule);
   };
-  wrap(decl, 'setProperty', ruleEdit);
-  wrap(decl, 'removeProperty', ruleEdit);
-  wrapSetter(decl, 'cssText', ruleEdit);
+  // Watching declarations costs milliseconds to set up and slows every inline style write,
+  // and most pages never touch a rule's style: it starts when one is first read.
+  let watching = false;
+  function watchDeclarations() {
+    if (watching) return;
+    watching = true;
+    wrap(decl, 'setProperty', ruleEdit);
+    wrap(decl, 'removeProperty', ruleEdit);
+    wrapSetter(decl, 'cssText', ruleEdit);
 
-  // Named setters (rule.style.color = …): Chrome serves them from a named-property
-  // handler that only runs when the prototype chain has no such property, so accessors
-  // defined here take over with the same semantics (setProperty without priority).
-  const SIDES = ['', '-top', '-right', '-bottom', '-left', '-block', '-inline', '-block-start', '-block-end', '-inline-start', '-inline-end'];
-  const COLOR_PROPS = [
-    'all', 'color', 'background', 'background-color', 'background-image', 'box-shadow', 'text-shadow', 'caret-color',
-    'accent-color', 'fill', 'stroke', 'stop-color', 'flood-color', 'lighting-color', 'scrollbar-color',
-    'text-decoration', 'text-decoration-color', 'text-emphasis', 'text-emphasis-color', '-webkit-text-fill-color',
-    '-webkit-text-stroke', '-webkit-text-stroke-color', 'outline', 'outline-color', 'column-rule', 'column-rule-color',
-    ...SIDES.flatMap((side) => [`border${side}`, `border${side}-color`]),
-  ];
-  // A mirrored var() shorthand also carries the geometry it resets (background-size,
-  // border widths), so the longhands of these shorthands report as well.
-  const watchedProps = new Set(COLOR_PROPS);
-  for (const prop of COLOR_PROPS) {
-    if (prop === 'all') continue;
-    const probe = document.createElementNS('http://www.w3.org/1999/xhtml', 'div').style;
-    setProperty.call(probe, prop, 'initial');
-    for (let i = 0; i < probe.length; i++) watchedProps.add(probe[i]);
-  }
-  for (const prop of watchedProps) {
-    if (!CSS.supports(prop, 'inherit')) continue;
-    const camel = prop.replace(/^-webkit-/, 'webkit-').replace(/-([a-z])/g, (_, c) => c.toUpperCase());
-    const names = [prop, camel];
-    if (prop.startsWith('-webkit-')) names.push(`W${camel.slice(1)}`);
-    for (const name of new Set(names)) {
-      if (name in decl) continue;
-      Object.defineProperty(decl, name, {
-        configurable: true,
-        get() {
-          return getPropertyValue.call(this, prop);
-        },
-        set(value) {
-          setProperty.call(this, prop, value);
-          const rule = parentRule.call(this);
-          if (rule) edited(rule);
-        },
-      });
+    // Named setters (rule.style.color = …): Chrome serves them from a named-property
+    // handler that only runs when the prototype chain has no such property, so accessors
+    // defined here take over with the same semantics (setProperty without priority).
+    const SIDES = ['', '-top', '-right', '-bottom', '-left', '-block', '-inline', '-block-start', '-block-end', '-inline-start', '-inline-end'];
+    const COLOR_PROPS = [
+      'all', 'color', 'background', 'background-color', 'background-image', 'box-shadow', 'text-shadow', 'caret-color',
+      'accent-color', 'fill', 'stroke', 'stop-color', 'flood-color', 'lighting-color', 'scrollbar-color',
+      'text-decoration', 'text-decoration-color', 'text-emphasis', 'text-emphasis-color', '-webkit-text-fill-color',
+      '-webkit-text-stroke', '-webkit-text-stroke-color', 'outline', 'outline-color', 'column-rule', 'column-rule-color',
+      ...SIDES.flatMap((side) => [`border${side}`, `border${side}-color`]),
+    ];
+    // A mirrored var() shorthand also carries the geometry it resets (background-size,
+    // border widths), so the longhands of these shorthands report as well.
+    const watchedProps = new Set(COLOR_PROPS);
+    for (const prop of COLOR_PROPS) {
+      if (prop === 'all') continue;
+      const probe = document.createElementNS('http://www.w3.org/1999/xhtml', 'div').style;
+      setProperty.call(probe, prop, 'initial');
+      for (let i = 0; i < probe.length; i++) watchedProps.add(probe[i]);
     }
+    for (const prop of watchedProps) {
+      if (!CSS.supports(prop, 'inherit')) continue;
+      const camel = prop.replace(/^-webkit-/, 'webkit-').replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+      const names = [prop, camel];
+      if (prop.startsWith('-webkit-')) names.push(`W${camel.slice(1)}`);
+      for (const name of new Set(names)) {
+        if (name in decl) continue;
+        Object.defineProperty(decl, name, {
+          configurable: true,
+          get() {
+            return getPropertyValue.call(this, prop);
+          },
+          set(value) {
+            setProperty.call(this, prop, value);
+            const rule = parentRule.call(this);
+            if (rule) edited(rule);
+          },
+        });
+      }
+    }
+  }
+  for (const Rule of [window.CSSStyleRule, window.CSSKeyframeRule, window.CSSNestedDeclarations]) {
+    const desc = Rule && Object.getOwnPropertyDescriptor(Rule.prototype, 'style');
+    if (!desc) continue;
+    Object.defineProperty(Rule.prototype, 'style', {
+      configurable: true,
+      enumerable: desc.enumerable,
+      get() {
+        watchDeclarations();
+        return desc.get.call(this);
+      },
+      // `rule.style = '…'` forwards to cssText.
+      set(value) {
+        desc.set.call(this, value);
+        edited(this);
+      },
+    });
   }
 
   wrapSetter(window.CSSStyleRule && CSSStyleRule.prototype, 'selectorText', edited);
@@ -224,10 +223,16 @@
 
   // Open and closed roots alike: the event goes to the host, which the page already
   // has; the root itself is never exposed (the isolated side reaches it via chrome.dom).
+  // A host outside the document cannot be heard from; the document says that there is one.
   const announceShadow = (host) => {
-    queueMicrotask(() => host.dispatchEvent(new Event('omashade:shadow', { bubbles: true, composed: true })));
+    queueMicrotask(() => (host.isConnected ? host : document)
+      .dispatchEvent(new Event('omashade:shadow', { bubbles: true, composed: true })));
   };
   wrap(Element.prototype, 'attachShadow', announceShadow);
+  // Markup parsed by these can bring its own roots, which nothing announces one by one.
+  const announceMarkup = () => document.dispatchEvent(new Event('omashade:shadow'));
+  for (const target of [Element.prototype, window.ShadowRoot && ShadowRoot.prototype]) wrap(target, 'setHTMLUnsafe', announceMarkup);
+  wrap(Document, 'parseHTMLUnsafe', announceMarkup);
 
   // adoptedStyleSheets is an observable array: push() and splice() change it without
   // going through the setter. Each list the page reads gets array methods of its own
