@@ -54,6 +54,31 @@ strict.deepEqual(split(lay(own, light, edits), own, light, edits), { own, edits:
 const same = { bar: { position: 'left' } }
 strict.deepEqual(split(lay(own, same, edits), own, same, edits).edits, edits, 'nor is one its other mode agrees with dropped')
 
+// A theme can style widgets where the user has them, on a bar that stays theirs.
+const styling = { bar: { position: 'bottom', widgets: [{ id: 'omarchy.clock', format: 'h:mm AP' }, { id: 'omarchy.menu', label: 'Start' }, { id: 'omarchy.weather', label: 'x' }, { id: 'omarchy.audio', label: 'y' }] } }
+const clocks = copy(own)
+clocks.bar.layout.right.push({ id: 'omarchy.clock' })
+const styled = lay(clocks, styling)
+strict.deepEqual(styled.bar.layout, {
+  left: [{ id: 'omarchy.menu', label: 'Start' }, { id: 'acme.vpn' }],
+  center: [{ id: 'omarchy.clock', format: 'h:mm AP', weekStartDay: 1 }],
+  right: [...own.bar.layout.right, { id: 'omarchy.clock', format: 'h:mm AP' }],
+})
+const moved = copy(styled)
+moved.bar.layout.left.push({ id: 'acme.mail' })
+moved.bar.layout.center[0].weekStartDay = 0
+const kept = split(moved, clocks, styling)
+strict.deepEqual(kept.own.bar, { ...clocks.bar, layout: {
+  left: [{ id: 'omarchy.menu' }, { id: 'acme.vpn' }, { id: 'acme.mail' }],
+  center: [{ id: 'omarchy.clock', format: 'HH:mm', weekStartDay: 0 }], right: clocks.bar.layout.right,
+} }, "a changed bar is the user's own, without the theme's styles")
+strict.deepEqual(kept.edits, { bar: {} })
+moved.bar.layout.center[0].format = 'HH'
+const restyled = split(moved, clocks, styling)
+strict.deepEqual(restyled.own, kept.own)
+strict.deepEqual(restyled.edits.bar.widgets[0], { id: 'omarchy.clock', format: 'HH' })
+strict.equal(lay(restyled.own, styling, restyled.edits).bar.layout.center[0].format, 'HH', "a changed style is for this theme")
+
 // A lock screen of the user's own, under a theme's, under a change made to that.
 const locked = { ...own, lock: { layout: 'clock', blur: false } }
 const lockTheme = { lock: { layout: 'splash' } }

@@ -17,6 +17,26 @@ function widgets(config) {
   }, [])
 }
 
+function custom(widget) {
+  return !!(widget.type || widget.exec || widget.source)
+}
+
+// Calls back with each widget on the bar that the theme styles where the user has
+// it, with bar.widgets, and with that style.
+function eachStyled(config, callback) {
+  var styles = plain(config.bar).widgets
+  if (!Array.isArray(styles)) return
+  var layout = plain(config.bar.layout)
+  for (var section in layout) {
+    if (!Array.isArray(layout[section])) continue
+    layout[section] = layout[section].map(function(item) {
+      var widget = typeof item === "string" ? { id: item } : item
+      var style = widget && !custom(widget) && styles.filter(function(entry) { return entry.id === widget.id })[0]
+      return style ? callback(widget, style) : item
+    })
+  }
+}
+
 // Only the keys the theme sets now: the user may have changed more in its other mode.
 function over(config, theme, layer) {
   var shown = clone(config)
@@ -37,15 +57,39 @@ function lay(own, theme, edits) {
   theme = clone(theme)
   widgets(theme).forEach(function(widget) {
     var mine = widgets(own).filter(function(item) { return item && item.id === widget.id })[0]
-    if (mine && !mine.type && !mine.exec && !mine.source) Object.assign(widget, Object.assign({}, mine, widget))
+    if (mine && !custom(mine)) Object.assign(widget, Object.assign({}, mine, widget))
   })
-  return over(over(own, theme, theme), theme, plain(edits))
+  var shown = over(over(own, theme, theme), theme, plain(edits))
+  eachStyled(shown, function(widget, style) { return Object.assign(widget, style) })
+  return shown
+}
+
+// Takes the theme's styles off the bar again, for what the user had there. One
+// they changed goes to bar.widgets, for this theme.
+function unstyle(config, own) {
+  var changed = clone(plain(config.bar).widgets || [])
+  var had = widgets(own).filter(function(item) { return item && !custom(item) })
+  eachStyled(config, function(widget, style) {
+    var at = had.findIndex(function(item) { return (item.id || item) === widget.id })
+    var mine = at < 0 ? {} : plain(had.splice(at, 1)[0])
+    for (var key in style) {
+      if (key === "id") continue
+      if (key in widget && JSON.stringify(widget[key]) !== JSON.stringify(style[key]))
+        changed.filter(function(entry) { return entry.id === widget.id })[0][key] = widget[key]
+      if (key in mine) widget[key] = mine[key]
+      else delete widget[key]
+    }
+    return widget
+  })
+  if (changed.length) config.bar.widgets = changed
 }
 
 // The two parts of a changed config. The keys the theme sets are changed for
 // that theme alone, and the rest is the user's own. `edits` are those so far.
 function split(next, own, theme, edits) {
   var shown = lay(own, theme, edits)
+  next = clone(next)
+  unstyle(next, own)
   var mine = clone(next)
   edits = clone(plain(edits))
   for (var section in theme) {
