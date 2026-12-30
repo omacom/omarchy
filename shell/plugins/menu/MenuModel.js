@@ -764,7 +764,9 @@ function looseSpeller(fuzzyMatch, words) {
       return fuzzyMatch.oneEdit(term, word) || fuzzyMatch.oneEdit(singular(term), word)
     })
     var meant = slips[term].find(function(word) {
-      return text.nameWords.indexOf(" " + word + " ") >= 0
+      return text.nameWords.split(" ").some(function(name) {
+        return name === word || name === word + "s" || name === word + "es"
+      })
     })
     return meant ? { name: meant, gap: letter, slip: true } : null
   }
