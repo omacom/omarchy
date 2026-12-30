@@ -151,6 +151,12 @@ run_update() {
   HOME="$test_home" PATH="$fixture/bin:$ROOT/bin:$PATH" omarchy-plugin-update acme.widget --yes
 }
 
+git -C "$installed" -c user.name=Test -c user.email=test@example.invalid commit -qm "local notes"
+run_update >"$fixture/ahead.log" 2>&1 || fail "plugin update accepts a checkout ahead of origin" "$(cat "$fixture/ahead.log")"
+[[ ! -e $test_home/shell-calls ]] || fail "plugin update reloaded a plugin with no incoming commits"
+pass "a plugin ahead of origin needs no update or reload"
+git -C "$installed" reset --soft "$base"
+
 printf 'broken manifest\n' >"$upstream/manifest.json"
 commit invalid
 if run_update >"$fixture/invalid.log" 2>&1; then
