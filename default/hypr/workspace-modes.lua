@@ -568,7 +568,7 @@ function M.titlebars()
   if not o.tiny() then
     actions.minimize = { icon = "−", action = "omarchy-hyprland-window-minimize %WINDOW%" }
   end
-  local shown = o.titlebar_buttons or { { action = "close" }, { action = "tile" }, { action = "maximize" }, { action = "minimize" } }
+  local shown = o.titlebar_buttons or { { action = "close" }, { action = "maximize" }, { action = "minimize" } }
   local text = o.titlebar.col and o.titlebar.col.text or colors.foreground
   for _, button in ipairs(shown) do
     local does = actions[button.action]
