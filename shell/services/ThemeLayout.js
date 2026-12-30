@@ -33,7 +33,7 @@ function over(config, theme, layer) {
 
 // A dock the theme puts in the bar takes its middle. The user's widgets there are
 // shown on the right, the very center, such as the clock, last, and go back to
-// their own section before a change is saved.
+// the middle before a change is saved.
 var ASIDE = ["centerBegin", "centerEnd", "right", "center"]
 
 function dockInBar(theme, edits) {
@@ -45,17 +45,24 @@ function setAside(layout) {
   return Object.assign({}, layout, { centerBegin: [], center: [], centerEnd: [], right: right })
 }
 
+// Cuts the right back into sections in the order shown, so that as few widgets as
+// can be leave the one they were in: a widget moved between others joins theirs.
 function putBack(layout, own) {
-  var id = function(widget) { return widget && (widget.id || widget) }
-  var homes = ASIDE.reduce(function(all, section) {
-    return all.concat((own[section] || []).map(function(widget) { return { id: id(widget), section: section } }))
-  }, [])
   var back = Object.assign({}, layout, { right: [] })
-  ;(layout.right || []).forEach(function(widget) {
-    var home = homes.findIndex(function(home) { return home.id === id(widget) })
-    var section = home < 0 ? "right" : homes.splice(home, 1)[0].section
-    back[section] = (back[section] || []).concat([widget])
+  var right = layout.right || []
+  var id = function(widget) { return widget && (widget.id || widget) }
+  var cuts = ASIDE.map(function() { return { moved: 0, sections: [] } })
+  right.forEach(function(widget) {
+    var best = null
+    var homes = ASIDE.filter(function(section) { return (own[section] || []).some(function(mine) { return id(mine) === id(widget) }) })
+    if (!homes.length) homes = ["right"]
+    cuts = ASIDE.map(function(section, i) {
+      if (!best || cuts[i].moved < best.moved) best = cuts[i]
+      return { moved: best.moved + (homes.indexOf(section) < 0 ? 1 : 0), sections: best.sections.concat(section) }
+    })
   })
+  var cut = cuts.reduce(function(best, cut) { return cut.moved < best.moved ? cut : best })
+  right.forEach(function(widget, i) { back[cut.sections[i]] = (back[cut.sections[i]] || []).concat([widget]) })
   ASIDE.forEach(function(section) { if (!own[section] && back[section] && !back[section].length) delete back[section] })
   return back
 }
@@ -78,7 +85,10 @@ function lay(own, theme, edits) {
 function split(next, own, theme, edits) {
   var shown = lay(own, theme, edits)
   var mine = clone(next)
-  if (dockInBar(theme, edits) && plain(mine.bar).layout) mine.bar.layout = putBack(mine.bar.layout, plain(plain(own.bar).layout))
+  if (dockInBar(theme, edits) && plain(mine.bar).layout) {
+    var layout = plain(plain(own.bar).layout)
+    mine.bar.layout = JSON.stringify(mine.bar.layout) === JSON.stringify(shown.bar.layout) ? layout : putBack(mine.bar.layout, layout)
+  }
   edits = clone(plain(edits))
   for (var section in theme) {
     edits[section] = plain(edits[section])

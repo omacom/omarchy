@@ -73,6 +73,16 @@ changed.bar.layout.right = [{ id: 'omarchy.audio' }, changed.bar.layout.right[0]
 strict.deepEqual(split(changed, own, taskbar).own.bar.layout, {
   left: own.bar.layout.left, center: [{ ...own.bar.layout.center[0], format: 'h:mm' }], right: [{ id: 'omarchy.audio' }, own.bar.layout.right[0]],
 }, 'widgets added, changed and removed are the user\'s own')
+const spaced = { bar: { layout: { left: [], centerBegin: ['a', { id: 'spacer', size: 10 }], center: ['clock'], centerEnd: ['weather'], right: ['tray', { id: 'spacer', size: 50 }, 'audio'] } } }
+const reorder = right => {
+  const next = lay(spaced, taskbar)
+  next.bar.layout.right = right
+  const saved = split(next, spaced, taskbar).own
+  strict.deepEqual(lay(saved, taskbar).bar.layout.right, right, 'the order shown is kept')
+  return saved.bar.layout
+}
+strict.deepEqual(reorder(['a', { id: 'spacer', size: 10 }, 'audio', 'weather', 'tray', { id: 'spacer', size: 50 }, 'clock']).right, ['tray', { id: 'spacer', size: 50 }])
+strict.deepEqual(reorder(['a', 'weather', 'tray', { id: 'spacer', size: 50 }, 'audio', 'clock']), { ...spaced.bar.layout, centerBegin: ['a'] })
 const movedOut = copy(inBar)
 movedOut.dock.position = 'left'
 const out = split(movedOut, own, taskbar)
