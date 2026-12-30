@@ -68,6 +68,9 @@ class DelayedImage(SimpleHTTPRequestHandler):
       deadline = time.monotonic() + 15
       while not (work / "release").exists() and time.monotonic() < deadline:
         time.sleep(0.02)
+    if request.path == "/new/wide.png" and not (images / "new/wide.png").exists():
+      # A broken file can take several frames to fail, as a large one does.
+      time.sleep(0.3)
     try:
       super().do_GET()
     except (BrokenPipeError, ConnectionResetError):
@@ -170,6 +173,8 @@ try:
                ("held", (b"\xff\xff\0", b"\0\xff\xff")),
                ("reloaded", (b"\xff\0\xff", b"\xff\0\0")),
                ("variant-fallback", (b"\0\x80\0", b"\xff\0\0")),
+               ("fallback-outgoing", (b"\0\x80\0", b"\xff\0\0")),
+               ("fallback-finished", (b"\xff\0\0", b"\0\0\xff")),
                ("recovered", (b"\xff\0\0", b"\0\0\xff")))
   else:
     stages += (("slow-incoming", (b"\xff\xff\0", b"\0\0\xff")),)

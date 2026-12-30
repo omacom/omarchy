@@ -641,7 +641,11 @@ Item {
         }
       }
 
+      // Files this output could not load, for the wallpaper on screen and for
+      // the one coming in. Apart, so a new selection retries its own files
+      // without sending the outgoing frame back to one that failed.
       property var failedVariants: []
+      property var failedIncomingVariants: []
       // ShellScreen's ratio is rounded up on Wayland; the window follows
       // wp_fractional_scale_v1 and reports the actual output scale.
       readonly property real pixelScale: panel.devicePixelRatio > 0 ? panel.devicePixelRatio
@@ -651,11 +655,15 @@ Item {
         root.displayedCandidates.filter(function(candidate) { return panel.failedVariants.indexOf(candidate.path) === -1 }),
         root.displayedBackground, effectiveWidth, effectiveHeight, pixelScale)
       readonly property string incomingPath: BackgroundVariants.choose(
-        variantCatalog.candidates.filter(function(candidate) { return panel.failedVariants.indexOf(candidate.path) === -1 }),
+        variantCatalog.candidates.filter(function(candidate) { return panel.failedIncomingVariants.indexOf(candidate.path) === -1 }),
         root.incomingBackground, effectiveWidth, effectiveHeight, pixelScale)
 
       function rejectVariant(path) {
         if (failedVariants.indexOf(path) === -1) failedVariants = failedVariants.concat([path])
+      }
+
+      function rejectIncomingVariant(path) {
+        if (failedIncomingVariants.indexOf(path) === -1) failedIncomingVariants = failedIncomingVariants.concat([path])
       }
 
       // Decode the wallpaper at the size this screen can show, not the size
@@ -769,7 +777,7 @@ Item {
           smooth: true
           mipmap: true
           onStatusChanged: {
-            if (status === Image.Error && root.incomingBackground) panel.rejectVariant(resolvedPath)
+            if (status === Image.Error && root.incomingBackground) panel.rejectIncomingVariant(resolvedPath)
             panel.maybeStartReveal()
           }
         }
@@ -808,7 +816,12 @@ Item {
         target: root
         function onCaptureBackground() {
           oldFrame.scheduleUpdate()
-          panel.failedVariants = []
+        }
+        function onCatalogVersionChanged() {
+          panel.failedIncomingVariants = []
+        }
+        function onDisplayedVersionChanged() {
+          panel.failedVariants = panel.failedIncomingVariants
         }
         function onIncomingBackgroundChanged() {
           panel.maskReady = false

@@ -199,6 +199,24 @@ ShellRoot {
           return
         }
         test.capture("variant-fallback", function() {
+          // Neither a video held behind this still nor the next change may
+          // send the output back to the variant that failed.
+          background.setBackground(test.images + "clip.mp4", false)
+          if (wide.displayedPath !== test.images + "new.png") {
+            test.fail("choosing a video brought the failed variant back")
+            return
+          }
+          background.setBackground(test.images + "old.png", false)
+          test.step = 101
+        })
+      } else if (test.step === 101 && wide.maskReady && portrait.maskReady) {
+        background.testPause()
+        test.capture("fallback-outgoing", function() {
+          background.testFinish()
+          test.step = 102
+        })
+      } else if (test.step === 102 && background.ready && !background.incomingBackground) {
+        test.capture("fallback-finished", function() {
           background.setBackground(test.images + "missing.png", true)
           test.step = 11
         })
