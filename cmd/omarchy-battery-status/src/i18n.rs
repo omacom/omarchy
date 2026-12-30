@@ -394,11 +394,14 @@ impl<'a> JsonParser<'a> {
                     _ => return None,
                 }
             } else {
-                // Advance one UTF-8 character safely from valid UTF-8 source slice.
-                let rest = std::str::from_utf8(&self.bytes[self.pos..]).ok()?;
-                let ch = rest.chars().next()?;
-                out.push(ch);
-                self.pos += ch.len_utf8();
+                // Quotes and backslashes are ASCII, so neither can split a UTF-8
+                // character. Validate each unescaped run once, not the entire
+                // remaining catalog for every character.
+                let start = self.pos;
+                while self.pos < self.bytes.len() && !matches!(self.bytes[self.pos], b'"' | b'\\') {
+                    self.pos += 1;
+                }
+                out.push_str(std::str::from_utf8(&self.bytes[start..self.pos]).ok()?);
             }
         }
         None

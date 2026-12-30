@@ -125,7 +125,39 @@ fn parse_config() -> Result<Config, i32> {
     })
 }
 
-fn find_battery_upower() -> Option<(String, String)> {
+// Use a single UPower snapshot for a laptop with one system battery. Keep
+// enumeration order for multiple devices and older versions without -b.
+fn single_battery(dump: &str) -> Option<(String, UpowerInfo)> {
+    let (path, body) = dump.strip_prefix("Device: ")?.split_once('\n')?;
+    let id = path.strip_prefix("/org/freedesktop/UPower/devices/battery_")?;
+    if id.is_empty()
+        || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        || body.lines().any(|line| line.starts_with("Device:"))
+        || !has_power_supply_yes(body)
+    {
+        return None;
+    }
+    let info = parse_upower_info(body);
+    if info.native_path.is_empty() || info.state.is_empty() || info.percentage.is_none() {
+        return None;
+    }
+    Some((path.to_owned(), info))
+}
+
+fn find_battery_upower() -> Option<(String, UpowerInfo)> {
+    if let Ok(output) = Command::new("upower")
+        .arg("-b")
+        .env("LC_ALL", "C")
+        .stderr(Stdio::null())
+        .output()
+    {
+        if output.status.success() {
+            if let Some(battery) = single_battery(&String::from_utf8_lossy(&output.stdout)) {
+                return Some(battery);
+            }
+        }
+    }
+
     let list_out = Command::new("upower")
         .arg("-e")
         .stderr(Stdio::null())
@@ -150,7 +182,7 @@ fn find_battery_upower() -> Option<(String, String)> {
         };
         let info_str = String::from_utf8_lossy(&info_out.stdout).into_owned();
         if has_power_supply_yes(&info_str) {
-            return Some((candidate.to_string(), info_str));
+            return Some((candidate.to_string(), parse_upower_info(&info_str)));
         }
     }
     None
@@ -891,11 +923,10 @@ fn main() {
         Err(code) => std::process::exit(code),
     };
 
-    let Some((battery_obj_path, battery_info_raw)) = find_battery_upower() else {
+    let Some((battery_obj_path, info)) = find_battery_upower() else {
         return;
     };
 
-    let info = parse_upower_info(&battery_info_raw);
     let i18n = I18n::load();
     let now_unix = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -971,6 +1002,47 @@ mod tests {
             }"#,
         );
         I18n::load_from(Some(root), &root.join("missing-language-file"))
+    }
+
+    #[test]
+    fn accepts_only_a_complete_single_system_battery() {
+        let path = "/org/freedesktop/UPower/devices/battery_BAT0";
+        let dump = format!(
+            "Device: {path}\n  native-path: BAT0\n  power supply: yes\n  state: discharging\n  percentage: 60%\n"
+        );
+        let (object, info) = single_battery(&dump).unwrap();
+        assert_eq!(object, path);
+        assert_eq!(info.percentage, Some(60));
+        assert!(single_battery(&dump.replace("supply: yes", "supply: no")).is_none());
+        assert!(single_battery(&dump.replace("percentage:", "other:")).is_none());
+        assert!(single_battery(&format!("{dump}\n{dump}")).is_none());
+        assert!(single_battery(&dump.replace("battery_BAT0", "DisplayDevice")).is_none());
+        assert!(single_battery("").is_none());
+    }
+
+    #[test]
+    fn parses_multibyte_utf8_catalog_with_escapes() {
+        let root = temp_dir("utf8-i18n");
+        write_file(
+            &root.join("default/i18n/locales.json"),
+            r#"{"en":{"decimal":".","zeroDigit":"0"},"ja":{"decimal":".","zeroDigit":"0"}}"#,
+        );
+        write_file(
+            &root.join("default/i18n/en/cli.json"),
+            r#"{"battery.statusLabel":"Battery %1%"}"#,
+        );
+        write_file(
+            &root.join("default/i18n/ja/cli.json"),
+            r#"{"battery.statusLabel":"バッテリー \"%1%\" \u26a1","battery.fullyCharged":"フル充電済み"}"#,
+        );
+        write_file(&root.join("lang"), "ja\n");
+        let i18n = I18n::load_from(Some(&root), &root.join("lang"));
+        assert_eq!(
+            i18n.get("battery.statusLabel", &["80"]),
+            "バッテリー \"80%\" ⚡"
+        );
+        assert_eq!(i18n.get("battery.fullyCharged", &[]), "フル充電済み");
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
