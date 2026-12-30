@@ -763,7 +763,9 @@ function looseSpeller(fuzzyMatch, words) {
     if (!slips[term]) slips[term] = term.length < 4 ? [] : words.filter(function(word) {
       return fuzzyMatch.oneEdit(term, word) || fuzzyMatch.oneEdit(singular(term), word)
     })
-    var meant = slips[term].find(function(word) { return termPrefixesWord(word, text.nameWords) })
+    var meant = slips[term].find(function(word) {
+      return text.nameWords.indexOf(" " + word + " ") >= 0
+    })
     return meant ? { name: meant, gap: letter, slip: true } : null
   }
 }

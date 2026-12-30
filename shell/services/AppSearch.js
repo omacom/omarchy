@@ -33,7 +33,7 @@ function entrySortKey(entry) {
 }
 
 function entryIdBase(entry) {
-  return String((entry && entry.id) || "").replace(/\.desktop$/i, "")
+  return String((entry && entry.id) || "")
 }
 
 function entryKeywords(entry) {
