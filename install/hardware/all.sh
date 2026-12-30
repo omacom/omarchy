@@ -1,4 +1,4 @@
-run_logged "$OMARCHY_INSTALL/helpers/apply-hardware-quirks.sh"
+run_logged "$OMARCHY_INSTALL/hardware/apply-hardware-quirks.sh"
 run_logged "$OMARCHY_INSTALL/hardware/razer.sh"
 run_logged "$OMARCHY_INSTALL/hardware/xbox-controllers.sh"
 run_logged "$OMARCHY_INSTALL/hardware/dell-xps-touchpad-haptics.sh"

@@ -175,7 +175,7 @@ omarchy_image_defer_hardware() {
   if [[ ${omarchy_image_profile:-desktop} != "cloud" ]]; then
     listing=$(
       run_logged() {
-        [[ ( $1 == "$OMARCHY_INSTALL"/hardware/*.sh || $1 == "$OMARCHY_INSTALL"/helpers/apply-hardware-quirks.sh ) && $1 != *..* ]] || {
+        [[ $1 == "$OMARCHY_INSTALL"/hardware/*.sh && $1 != *..* ]] || {
           echo "Error: cannot defer a step outside the hardware setup: $1" >&2
           exit 1
         }

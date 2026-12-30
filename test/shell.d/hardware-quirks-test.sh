@@ -8,7 +8,7 @@ test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
 quirks_tsv="$ROOT/default/hardware/quirks.tsv"
-apply_script="$ROOT/install/helpers/apply-hardware-quirks.sh"
+apply_script="$ROOT/install/hardware/apply-hardware-quirks.sh"
 
 # --- 1. Schema validation of default/hardware/quirks.tsv ----------------------
 
@@ -280,11 +280,11 @@ else
     source "$ROOT/install/helpers/image-target.sh"
     omarchy_image_init && omarchy_image_read_manifest && omarchy_image_defer_hardware >/dev/null
   ) || fail "omarchy_image_defer_hardware accepts apply-hardware-quirks.sh in hardware/all.sh"
-  grep -qx 'install/helpers/apply-hardware-quirks.sh' "$defer_root/var/lib/omarchy/image/deferred-steps" ||
-    fail "deferred-steps includes install/helpers/apply-hardware-quirks.sh"
+  grep -qx 'install/hardware/apply-hardware-quirks.sh' "$defer_root/var/lib/omarchy/image/deferred-steps" ||
+    fail "deferred-steps includes install/hardware/apply-hardware-quirks.sh"
   grep -qx 'install/hardware/intel/sof-firmware.sh' "$defer_root/var/lib/omarchy/image/deferred-steps" ||
     fail "deferred-steps keeps standalone install/hardware/intel/sof-firmware.sh for omarchy-iso"
-  pass "image build hardware deferral includes install/helpers/apply-hardware-quirks.sh and intel/sof-firmware.sh"
+  pass "image build hardware deferral includes install/hardware/apply-hardware-quirks.sh and intel/sof-firmware.sh"
 fi
 
 # --- 8. Read-only /etc fails loudly instead of reporting quirk applied --------

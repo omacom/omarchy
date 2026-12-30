@@ -1,5 +1,5 @@
 # Declarative hardware quirks applied in a single pass by
-# install/helpers/apply-hardware-quirks.sh.
+# install/hardware/apply-hardware-quirks.sh.
 #
 # Columns (TAB-separated):
 #   id<TAB>platform<TAB>match_type<TAB>match_pattern<TAB>action<TAB>target<TAB>value
