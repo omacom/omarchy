@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import ExitStack
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -24,6 +25,7 @@ from . import speech
 
 PATIENCE_SECS = 20  # before she asks again, and then before she does it herself
 LAUNCH_SECS = 15
+QUIET_PERCENT, HEARD_PERCENT = 10, 30
 CHARACTERS_A_SECOND = 14  # read, where she can't speak
 TAUGHT = {"Close window": "W"}  # of several hotkeys for one action, where the first listed isn't the one to learn
 ARROWS = {"LEFT": "←", "RIGHT": "→", "UP": "↑", "DOWN": "↓"}
@@ -295,6 +297,23 @@ def _speaking_client(language: str, cleanup: ExitStack) -> VoiceAPIClient | None
     return None
 
 
+def _pactl(*args: str) -> str:
+  env = {**os.environ, "LC_ALL": "C"}
+  return subprocess.run(["pactl", *args], env=env, capture_output=True, text=True, timeout=5).stdout
+
+
+def sound_on() -> bool:
+  """Makes sure that Omi is heard: off mute, and not turned all the way down. Without speakers, it can't."""
+  sink = subprocess.run(["omarchy-audio-output-sink"], capture_output=True, text=True, timeout=5).stdout.strip()
+  if sink in ("", "auto_null"):
+    return False
+  for each in {sink, "@DEFAULT_SINK@"}:  # a speaker tuning has a mute of its own
+    _pactl("set-sink-mute", each, "0")
+  if max(map(int, re.findall(r"(\d+)%", _pactl("get-sink-volume", sink))), default=100) < QUIET_PERCENT:
+    _pactl("set-sink-volume", sink, f"{HEARD_PERCENT}%")
+  return True
+
+
 def _listed_keys() -> str:
   env = {**os.environ, "OMARCHY_LANGUAGE_FILE": "/dev/null"}  # the actions by their English names
   return subprocess.run(["omarchy-menu-keybindings", "--print"], env=env, capture_output=True, text=True, timeout=30).stdout
@@ -321,6 +340,7 @@ def run_tour() -> int:
     client = None if _speaks_alone(voice, language) else _speaking_client(language, cleanup)
     overlay = ShellOverlayBridge(rdir, language=language)
     tour = Tour(Desktop(), overlay, AudioPlayer(), key_chords(_listed_keys()), voice, language, client)
+    tour.speaks = tour.speaks and sound_on()
     try:
       for number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(number, _stop)

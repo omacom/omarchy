@@ -2,7 +2,7 @@
 
 Omarchy is a tiling desktop: windows arrange themselves to fill the screen instead of overlapping, and you move between them, and between workspaces (virtual desktops), from the keyboard. Everything in Omarchy happens via the keyboard. _EVERYTHING!_
 
-The quickest way to learn it is to let Omi show you: pick _Learn > Tour with Omi_ in the Omarchy menu, or click the notification you get on a new install. She opens a few apps, moves them around, and then has you try the hotkeys yourself. It takes a couple of minutes, and `Super + D` stops it.
+The quickest way to learn it is to let Omi show you: pick _Learn > Tour with Omi_ in the Omarchy menu, or click the notification you get on a new install. She opens a few apps, moves them around, and then has you try the hotkeys yourself. It takes a couple of minutes, turns your sound on if it's muted, and stops with `Super + D`.
 
 When the system first starts, you get an empty workspace with the top bar and the dock, and you can click an app in the dock or the Omarchy logo in the top bar. But the fast way is to hit `Super + Space` to reveal the Omarchy menu, and from here you can do just about everything.
 
