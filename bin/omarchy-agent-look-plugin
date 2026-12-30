@@ -84,7 +84,7 @@ ShellRoot {
       anchors.centerIn: parent
       width: root.widget ? Math.min(600, Math.max(120, root.widget.width + 64)) : 600
       height: Commons.Style.bar.sizeHorizontal + 8
-      color: (Commons.Color.bar && Commons.Color.bar.background) ? Commons.Color.bar.background : "#16161e"
+      color: Commons.Color.bar.background
       Item { id: host; anchors.centerIn: parent; width: frame.width - 16; height: Commons.Style.bar.sizeHorizontal }
     }
   }
