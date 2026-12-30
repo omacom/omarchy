@@ -538,6 +538,56 @@ fi
 [[ ! -e $named_layouts/name-756e746f7563686564.lua ]] || fail "unapplied named layout is not persisted"
 pass "named workspace changes are verified and persisted by name"
 
+# The dock passes the layout the user picked. A named workspace already on
+# dwindle must stay there when Tiling is chosen, not flip to scrolling.
+named_dev_key=$(printf '%s' "dev" | od -An -v -tx1 | tr -d ' \n')
+named_dev_file="$named_layouts/name-$named_dev_key.lua"
+rm -f "$named_dev_file"
+: >"$log_file"
+HYPRCTL_WS_ID=-1350 HYPRCTL_WS_NAME=dev HYPRCTL_TILED_LAYOUT=dwindle HYPRCTL_APPLIED_LAYOUT=dwindle \
+  toggle_back dwindle
+if grep -q 'layout = "scrolling"' "$log_file"; then
+  fail "picking tiling on a named workspace already in dwindle switched it to scrolling" "$(cat "$log_file")"
+fi
+[[ ! -e $named_dev_file ]] ||
+  fail "picking the layout a named workspace already has saved a change" "$(cat "$named_dev_file")"
+HYPRCTL_WS_ID=-1350 HYPRCTL_WS_NAME=dev HYPRCTL_TILED_LAYOUT=dwindle HYPRCTL_APPLIED_LAYOUT=scrolling \
+  toggle_back scrolling
+grep -Fx 'hl.workspace_rule({ workspace = "name:dev", layout = "scrolling" })' \
+  "$named_dev_file" >/dev/null || fail "picking scrolling on a named workspace saves scrolling"
+HYPRCTL_WS_ID=-1350 HYPRCTL_WS_NAME=dev HYPRCTL_TILED_LAYOUT=scrolling HYPRCTL_APPLIED_LAYOUT=dwindle \
+  toggle_back dwindle
+grep -Fx 'hl.workspace_rule({ workspace = "name:dev", layout = "dwindle" })' \
+  "$named_dev_file" >/dev/null || fail "picking tiling on a named workspace saves dwindle"
+unset HYPRCTL_WS_ID HYPRCTL_WS_NAME HYPRCTL_TILED_LAYOUT HYPRCTL_APPLIED_LAYOUT
+pass "named workspaces honor the requested layout"
+
+# A named change made while a theme layout is on has to land in the user's
+# backup too, or restoring that backup after the theme drops the change.
+named_own_home="$tmpdir/named-own-home"
+named_own_layouts="$named_own_home/.local/state/omarchy/workspace-layouts"
+named_own_dir="$named_own_home/.local/state/omarchy/theme-layout/own"
+mkdir -p "$named_own_layouts" "$named_own_dir"
+: >"$log_file"
+HOME="$named_own_home" XDG_STATE_HOME="$named_own_home/.local/state" \
+  HYPRCTL_LOG="$log_file" NOTIFICATION_LOG="$notification_log" \
+  PATH="$stub_dir:$ROOT/bin:$PATH" \
+  HYPRCTL_WS_ID=-1351 HYPRCTL_WS_NAME=chat HYPRCTL_TILED_LAYOUT=dwindle HYPRCTL_APPLIED_LAYOUT=scrolling \
+  "$ROOT/bin/omarchy-hyprland-workspace-layout-toggle"
+named_chat_key=$(printf '%s' "chat" | od -An -v -tx1 | tr -d ' \n')
+grep -Fx 'hl.workspace_rule({ workspace = "name:chat", layout = "scrolling" })' \
+  "$named_own_layouts/name-$named_chat_key.lua" >/dev/null ||
+  fail "named workspace layout is saved in the live directory"
+grep -Fx 'hl.workspace_rule({ workspace = "name:chat", layout = "scrolling" })' \
+  "$named_own_dir/name-$named_chat_key.lua" >/dev/null ||
+  fail "named workspace layout is saved in the theme-layout backup"
+rm -rf "$named_own_layouts"
+mv "$named_own_dir" "$named_own_layouts"
+grep -Fx 'hl.workspace_rule({ workspace = "name:chat", layout = "scrolling" })' \
+  "$named_own_layouts/name-$named_chat_key.lua" >/dev/null ||
+  fail "restoring the theme-layout backup keeps the named workspace change"
+pass "named workspace layout changes survive a theme-layout restore"
+
 # od normally folds repeated blocks into '*'; both rules must survive a reload.
 short_name=$(printf 'a%.0s' {1..32})
 long_name=$(printf 'a%.0s' {1..48})

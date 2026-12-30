@@ -38,12 +38,32 @@ toggle_named_layout() {
   selector=${selector//$'\t'/\\t}
 
   local set_message unsaved_message
-  if [[ $current == dwindle ]]; then
-    layout=scrolling
+  # Named workspaces only have the two tiled layouts. Honor an explicit
+  # dwindle or scrolling request; next and back still swap those two.
+  case $TARGET in
+    dwindle | scrolling)
+      layout=$TARGET
+      ;;
+    next | back)
+      if [[ $current == dwindle ]]; then
+        layout=scrolling
+      else
+        layout=dwindle
+      fi
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+
+  if [[ $layout == $current ]]; then
+    return 0
+  fi
+
+  if [[ $layout == "scrolling" ]]; then
     set_message=$(omarchy-i18n layout.workspaceScrolling)
     unsaved_message=$(omarchy-i18n layout.workspaceScrollingUnsaved)
   else
-    layout=dwindle
     set_message=$(omarchy-i18n layout.workspaceTiling)
     unsaved_message=$(omarchy-i18n layout.workspaceTilingUnsaved)
   fi
@@ -55,10 +75,15 @@ toggle_named_layout() {
     return 1
   fi
   local layouts_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
-  if ! mkdir -p "$layouts_dir" || ! printf '%s\n' "$command" >"$layouts_dir/name-$key.lua"; then
+  local saved="$layouts_dir/name-$key.lua"
+  # Same backup the numeric path writes, so a later theme-layout restore
+  # still has the named workspace's change.
+  local own_dir="$HOME/.local/state/omarchy/theme-layout/own"
+  if ! mkdir -p "$layouts_dir" || ! printf '%s\n' "$command" >"$saved"; then
     notify_layout "$unsaved_message"
     return 1
   fi
+  cp "$saved" "$own_dir/" 2>/dev/null
   notify_layout "$set_message"
   omarchy-shell -q omarchy.workspaces refresh
 }
