@@ -27,6 +27,10 @@ hl.on("hyprland.start", function()
 
   hl.exec_cmd("omarchy-hyprland-software-rendering")
   hl.exec_cmd(o.launch("omarchy-hyprland-monitor-watch"))
+  -- A Nextcloud installed with pacman, outside Omarchy's package helpers,
+  -- still needs the GTK launcher and login-service drop-in before the tray
+  -- icon is used. The helper is a no-op without a Nextcloud launcher.
+  hl.exec_cmd("omarchy-nextcloud-desktop")
 
   if
     regular_file_exists("/sys/class/leds/asus::camera/brightness")

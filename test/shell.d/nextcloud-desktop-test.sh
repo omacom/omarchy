@@ -32,27 +32,45 @@ dest="$XDG_DATA_HOME/applications/com.nextcloud.desktopclient.nextcloud.desktop"
 [[ -f $dest ]] || fail "the Nextcloud desktop override is written under XDG_DATA_HOME"
 grep -Fx 'Exec=env QT_QPA_PLATFORMTHEME=gtk3 nextcloud' "$dest" >/dev/null ||
   fail "the Nextcloud launcher starts with the GTK platform theme"
+grep -Fx 'X-Omarchy-Managed=nextcloud-gtk3' "$dest" >/dev/null ||
+  fail "the Nextcloud overlay is marked as created by the helper"
 pass "Nextcloud starts with a platform theme that reports a dark colour scheme"
 
 "$helper"
 [[ $(grep -c 'QT_QPA_PLATFORMTHEME=gtk3' "$dest") -eq 1 ]] ||
   fail "rewriting the Nextcloud launcher does not stack the platform theme"
+[[ $(grep -c 'X-Omarchy-Managed=nextcloud-gtk3' "$dest") -eq 1 ]] ||
+  fail "rewriting the Nextcloud overlay does not stack the managed marker"
 pass "rewriting the Nextcloud launcher keeps a single GTK platform theme"
 
 printf '[Desktop Entry]\nExec=nextcloud --background\nHidden=true\n' >"$dest"
 "$helper"
-grep -Fx 'Exec=env QT_QPA_PLATFORMTHEME=gtk3 nextcloud --background' "$dest" >/dev/null &&
-  grep -Fx 'Hidden=true' "$dest" >/dev/null ||
-  fail "a customized launcher keeps its arguments and settings" "$(cat "$dest")"
-pass "a customized launcher keeps its arguments and settings"
+grep -Fx 'Exec=nextcloud --background' "$dest" >/dev/null &&
+  grep -Fx 'Hidden=true' "$dest" >/dev/null &&
+  ! grep -q 'QT_QPA_PLATFORMTHEME=gtk3' "$dest" ||
+  fail "a customized launcher is left as the user wrote it" "$(cat "$dest")"
+pass "a customized launcher is left as the user wrote it"
 
+printf '[Desktop Entry]\nExec=env QT_QPA_PLATFORMTHEME=gtk3 nextcloud --background\nHidden=true\nX-Omarchy-Managed=nextcloud-gtk3\n' >"$dest"
 cp "$dest" "$test_tmp/original"
 mkdir "$test_tmp/bin"
 printf '#!/bin/bash\necho partial\nexit 1\n' >"$test_tmp/bin/awk"
 chmod +x "$test_tmp/bin/awk"
 PATH="$test_tmp/bin:$PATH" "$helper" && fail "a failed rewrite must be reported"
 cmp "$test_tmp/original" "$dest" || fail "a failed rewrite damaged the launcher"
-pass "a failed rewrite leaves the customized launcher intact"
+pass "a failed rewrite leaves the managed overlay intact"
+
+mkdir -p "$test_tmp/systemd/user" "$HOME/.config"
+printf '[Service]\nExecStart=/usr/bin/nextcloud --background\n' >"$test_tmp/systemd/user/com.nextcloud.desktopclient.nextcloud.service"
+unit_helper="$test_tmp/omarchy-nextcloud-desktop-unit"
+sed "s|/usr/lib/systemd/user|$test_tmp/systemd/user|g; s|/etc/systemd/user|$test_tmp/systemd/user|g" \
+  "$helper" >"$unit_helper"
+chmod +x "$unit_helper"
+XDG_CONFIG_HOME="$HOME/.config" "$unit_helper"
+drop="$HOME/.config/systemd/user/com.nextcloud.desktopclient.nextcloud.service.d/omarchy-gtk3.conf"
+grep -Fx 'Environment=QT_QPA_PLATFORMTHEME=gtk3' "$drop" >/dev/null ||
+  fail "the Nextcloud login service gets the GTK platform theme" "$(cat "$drop" 2>/dev/null)"
+pass "the Nextcloud login service gets the GTK platform theme"
 
 # Installing Nextcloud after the migration already ran still applies the
 # platform theme: omarchy-pkg-add runs the helper once the package lands,
