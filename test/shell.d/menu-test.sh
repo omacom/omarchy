@@ -422,15 +422,8 @@ assert(
   ['install.browser.chrome', 'setup.default.browser.chrome', 'remove', ''].every(id => !menu.needsRemoveConfirm(id)),
   'menu asks nothing outside a Remove row'
 )
-const menuQml = fs.readFileSync(path.join(root, 'shell/plugins/menu/Menu.qml'), 'utf8')
-assert(
-  /function applySelected\(id, action\) \{[\s\S]*?MenuModel\.needsRemoveConfirm\(id\)[\s\S]*?root\.runAction\(action\)/.test(menuQml),
-  'menu gates a Remove row behind confirming it before running the action'
-)
-assert(
-  /id: deleteConfirm[\s\S]*?borderSpec: root\.borderSpec/.test(menuQml),
-  'menu gives the confirm dialog the same theme border as its card'
-)
+// What the menu does with that predicate, and the dialog's border, is covered
+// by the menu-remove-confirm QML fixture, which drives applySelected.
 
 // Exactly the bar's current background is checked. Ask bash, against a
 // shell.json in each state, which rows it checks.
