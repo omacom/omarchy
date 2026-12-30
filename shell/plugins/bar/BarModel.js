@@ -738,6 +738,10 @@ function barSizeFor(sizes, screenName, fallback) {
   return isFinite(size) && size >= 0 ? size : fallback
 }
 
+function mistDepthFor(sizes, screenName, fallback) {
+  return Math.round(barSizeFor(sizes, screenName, fallback) * 1.5)
+}
+
 // Only a real fullscreen window covering the output takes the bar's clicks.
 // Scrolling keeps fullscreen flags on columns outside the viewport.
 function fullscreenOn(toplevels, workspaceId, hasFullscreen, specialWorkspaceName, screen) {
@@ -763,6 +767,7 @@ if (typeof module !== "undefined") {
   module.exports = {
     screensForMonitors: screensForMonitors,
     barSizeFor: barSizeFor,
+    mistDepthFor: mistDepthFor,
     fullscreenOn: fullscreenOn,
     centerBesideRight: centerBesideRight,
     notchSpan: notchSpan,

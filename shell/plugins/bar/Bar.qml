@@ -1984,7 +1984,7 @@ Item {
   property real mistLevel: barMist && !barHidden ? 1 : 0
   Behavior on mistLevel { NumberAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
   function mistDepthFor(screen) {
-    return Math.round(thicknessFor(screen) * 1.5)
+    return BarModel.mistDepthFor(root.screenBarSizes, screen ? screen.name : "", root.barSize)
   }
 
   component BarMistPanel: PanelWindow {

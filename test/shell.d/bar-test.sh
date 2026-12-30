@@ -615,6 +615,10 @@ assertEqual(bar.barSizeFor(barSizes, 'eDP-1', 26), 40, 'barSizeFor returns a scr
 assertEqual(bar.barSizeFor(barSizes, 'DP-2', 26), 0, 'barSizeFor keeps 0 for a screen bar.monitors leaves out')
 assertEqual(bar.barSizeFor(barSizes, 'HDMI-A-1', 26), 26, 'barSizeFor falls back to configured barSize for an unlisted screen')
 assertEqual(bar.barSizeFor(barSizes, 'constructor', 26), 26, 'barSizeFor ignores inherited object keys')
+assertEqual(bar.mistDepthFor(barSizes, 'eDP-1', 26), 60, 'mistDepthFor scales a screen\'s published bar thickness')
+assertEqual(bar.mistDepthFor(barSizes, 'DP-3', 26), 39, 'mistDepthFor scales a normal bar screen\'s thickness')
+assertEqual(bar.mistDepthFor(barSizes, 'DP-2', 26), 0, 'mistDepthFor reports no mist depth on a screen bar.monitors leaves out')
+assertEqual(bar.mistDepthFor(barSizes, 'HDMI-A-1', 26), 39, 'mistDepthFor falls back to configured barSize for an unlisted screen')
 JS
 
 put_tmp=$(mktemp -d)
