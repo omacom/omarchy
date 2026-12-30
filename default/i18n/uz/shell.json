@@ -896,15 +896,6 @@
   },
   "vm.warming": "Isitilmoqda…",
   "voice.confirmDirectory": "%1 ichida",
-  "voice.error": "Ovoz xatosi",
-  "voice.idle": "Boʻsh",
-  "voice.listening": "Tinglayapti",
-  "voice.speaking": "Gapiryapti",
-  "voice.tasks": {
-    "one": "%1 vazifa",
-    "other": "%1 vazifa"
-  },
-  "voice.thinking": "Oʻylayapti",
   "weather.feels": "HIS QILINADI",
   "weather.fetching": "Prognoz olinmoqda…",
   "weather.humid": "NAMLIK",

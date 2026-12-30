@@ -448,14 +448,16 @@ func fetchCodexRPC(home string, primary bool) map[string]any {
 	cmd.Env = env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = 1 * time.Second
-	stdin, err := cmd.StdinPipe()
+	stdoutR, stdoutW, err := os.Pipe()
 	if err != nil {
 		res["usageStatusText"] = "Codex limits unavailable"
 		res["authHelpText"] = err.Error()
 		return res
 	}
-	stdoutR, stdoutW, err := os.Pipe()
+	stdin, err := cmd.StdinPipe()
 	if err != nil {
+		_ = stdoutR.Close()
+		_ = stdoutW.Close()
 		res["usageStatusText"] = "Codex limits unavailable"
 		res["authHelpText"] = err.Error()
 		return res
@@ -472,13 +474,24 @@ func fetchCodexRPC(home string, primary bool) map[string]any {
 	}
 	_ = stdoutW.Close()
 
-	// Exactly one goroutine owns cmd.Wait(); closing waitDone happens-after
-	// Wait() returns (and exec.Cmd's stderr copy goroutine finishes).
-	waitDone := make(chan struct{})
+	// Wait for leader exit without reaping so its PID/PGID stays pinned
+	// until we finish signaling -pid and reap via cmd.Wait().
+	pid := cmd.Process.Pid
+	exited := make(chan struct{})
 	go func() {
-		_ = cmd.Wait()
-		close(waitDone)
+		waitProcessNoReap(pid)
+		close(exited)
 	}()
+	reaped := false
+	reap := func() {
+		if reaped {
+			return
+		}
+		reaped = true
+		_ = syscall.Kill(-pid, syscall.SIGKILL)
+		<-exited
+		_ = cmd.Wait()
+	}
 
 	// Background goroutine reads stdout lines into a channel so we can select
 	// with timeout cleanly and stop promptly when fetchCodexRPC returns.
@@ -513,16 +526,17 @@ func fetchCodexRPC(home string, primary bool) map[string]any {
 		_ = stdin.Close()
 		close(stopReader)
 		_ = stdoutR.Close()
-		select {
-		case <-waitDone:
-		default:
-			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+		if !reaped {
 			select {
-			case <-waitDone:
-			case <-time.After(1 * time.Second):
-				_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-				<-waitDone
+			case <-exited:
+			default:
+				_ = syscall.Kill(-pid, syscall.SIGTERM)
+				select {
+				case <-exited:
+				case <-time.After(1 * time.Second):
+				}
 			}
+			reap()
 		}
 		<-readerDone
 	}()
@@ -570,13 +584,10 @@ func fetchCodexRPC(home string, primary bool) map[string]any {
 			return res
 		}
 		// Give process a brief moment to finish writing stderr.
-		exited := false
 		select {
-		case <-waitDone:
-			exited = true
+		case <-exited:
+			reap()
 		case <-time.After(1 * time.Second):
-		}
-		if !exited {
 			msg := strings.TrimSpace(err.Error())
 			if len(msg) > 300 {
 				msg = msg[:300]

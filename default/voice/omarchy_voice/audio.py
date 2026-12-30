@@ -523,7 +523,9 @@ class AudioCapture:
         while len(buf) < frame_bytes and not self._stop.is_set():
           chunk = proc.stdout.read(frame_bytes - len(buf))
           if not chunk:
-            return
+            if self._stop.is_set():
+              return
+            raise RuntimeError("The microphone stopped")
           buf.extend(chunk)
         if len(buf) == frame_bytes:
           yield bytes(buf)

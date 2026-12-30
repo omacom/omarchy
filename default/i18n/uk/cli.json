@@ -672,6 +672,7 @@
   "voice.installOffer": "Встановити голос %1?",
   "voice.installOfferSpeech": "Omi зможе чути й говорити мовою %1 після завантаження %2 ГБ.",
   "voice.installOfferText": "Omi зможе чути мову %1 після завантаження %2 ГБ. Відповіді відображатимуться як текст.",
+  "voice.installOfferVoice": "Omi зможе говорити мовою %1 після завантаження %2 ГБ. До того часу відповіді відображатимуться як текст.",
   "voice.machineUnsupported": "Цей комп'ютер не може запустити Omi",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Гаразд, починаємо спочатку.",

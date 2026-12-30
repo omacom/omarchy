@@ -896,15 +896,6 @@
   },
   "vm.warming": "Lämmitetään…",
   "voice.confirmDirectory": "Kansiossa %1",
-  "voice.error": "Äänivirhe",
-  "voice.idle": "Odottaa",
-  "voice.listening": "Kuuntelee",
-  "voice.speaking": "Puhuu",
-  "voice.tasks": {
-    "one": "%1 tehtävä",
-    "other": "%1 tehtävää"
-  },
-  "voice.thinking": "Ajattelee",
   "weather.feels": "TUNTUU",
   "weather.fetching": "Haetaan ennustetta…",
   "weather.humid": "KOSTEUS",

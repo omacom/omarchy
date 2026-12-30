@@ -228,6 +228,10 @@ selected_border_alpha = 1.0
 shape = "glow"
 colors = "#3b78d8 #6fb1ff #2563c4"
 
+[shell.omi]
+shape = "orb"
+colors = "#6fb1ff #3b78d8 #2563c4"
+
 [shell.polkit]
 background = "#f2f2f2"
 background_alpha = 0.96

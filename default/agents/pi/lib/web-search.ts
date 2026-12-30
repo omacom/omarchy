@@ -89,13 +89,15 @@ export function parseMcpResponse(raw: string, contentType: string): any {
       dataLines = [];
       if (!joined || joined === "[DONE]") return;
       try {
-        lastPayload = JSON.parse(joined);
+        // MCP can interleave progress notifications with the tool reply.
+        const payload = JSON.parse(joined);
+        if (payload?.result !== undefined || payload?.error !== undefined) lastPayload = payload;
       } catch {
         // Ignore non-JSON SSE control frames.
       }
     };
 
-    for (const line of trimmed.split(/\r?\n/)) {
+    for (const line of trimmed.split(/\r\n|[\r\n]/)) {
       if (line === "") {
         flush();
       } else if (line.startsWith("data:")) {

@@ -123,18 +123,22 @@ with tools_first():
           assert "order nothing more" in str(error), error
   # While one approval waits, another order takes that offer and a new search lists the same product again.
   (tools / "how").write_text("in")
-  (tools / "asked").write_text("")
   order = ("shop", "--order", "1", "--quantity", "2", "--confirm")
   def order_first(*args, **kwargs):
     with confirming():
       run(*order)
     run("shop", "AA batteries")
     return True
-  run("shop", "AA batteries")
-  with confirming(order_first):
-    try:
-      run(*order)
-    except ComputerError as error:
-      assert "search again" in str(error).lower(), error
-  assert (tools / "asked").read_text().count("checkout complete") == 1, "the old offer was bought twice"
+  pilot = WebPilot("Buy batteries")
+  pilot.begin()
+  for submit in (lambda: run(*order), lambda: step("order 1 x 2")):
+    (tools / "asked").write_text("")
+    run("shop", "AA batteries")
+    with confirming(order_first):
+      try:
+        submit()
+        raise AssertionError("accepted a replaced offer")
+      except ComputerError as error:
+        assert "search again" in str(error).lower(), error
+    assert (tools / "asked").read_text().count("checkout complete") == 1, "the old offer was bought twice"
 run("quit")
