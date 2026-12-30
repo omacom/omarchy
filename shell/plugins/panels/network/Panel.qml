@@ -1534,6 +1534,9 @@ Panel {
         // Keeps the menu inside the window when the click is near an edge.
         margins: Style.space(4)
         padding: Style.space(4)
+        // Modal so the click that closes the menu does not reach the row underneath.
+        modal: true
+        dim: false
         focus: true
         onOpened: { currentIndex = -1; menuColumn.forceActiveFocus() }
         onClosed: if (root.passwordSsid === "") keyCatcher.forceActiveFocus()
