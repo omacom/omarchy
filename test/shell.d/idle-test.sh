@@ -18,6 +18,31 @@ assertEqual(idle.firstIdleTimeout(0, 0), 0, 'idle has no first-idle timeout when
 assertEqual(idle.delayAfterFirstIdle(300, 150), 150, 'idle delays lock until its own timeout')
 assertEqual(idle.delayAfterFirstIdle(150, 150), 0, 'idle fires an action immediately when it is the first timeout')
 assertEqual(idle.delayAfterFirstIdle(0, 150), 0, 'idle does not schedule a disabled action')
+assertEqual(idle.shouldSuppressScreensaver(false, 'balanced'), false, 'idle allows the screensaver on AC in balanced mode')
+assertEqual(idle.shouldSuppressScreensaver(false, 'performance'), false, 'idle allows the screensaver on AC in performance mode')
+assertEqual(idle.shouldSuppressScreensaver(false, ''), false, 'idle allows the screensaver on AC when no power profile is reported')
+assertEqual(idle.shouldSuppressScreensaver(false, 'power-saver'), true, 'idle suppresses the screensaver in power-saver mode')
+assertEqual(idle.shouldSuppressScreensaver(true, 'balanced'), true, 'idle suppresses the screensaver on battery in balanced mode')
+assertEqual(idle.shouldSuppressScreensaver(true, 'performance'), true, 'idle suppresses the screensaver on battery in performance mode')
+assertEqual(idle.shouldSuppressScreensaver(true, ''), true, 'idle suppresses the screensaver on battery even without a power profile')
+assertEqual(idle.effectiveScreensaverTimeout(150, false), 150, 'idle keeps the configured screensaver timeout when allowed')
+assertEqual(idle.effectiveScreensaverTimeout(150, true), 0, 'idle disables the screensaver timeout when suppressed')
+assertEqual(idle.effectiveScreensaverTimeout(0, false), 0, 'idle keeps an explicitly disabled screensaver off when allowed')
+assertEqual(
+  idle.firstIdleTimeout(idle.effectiveScreensaverTimeout(150, true), 300),
+  300,
+  'idle waits directly for lock when the screensaver is suppressed'
+)
+assertEqual(
+  idle.delayAfterFirstIdle(300, idle.firstIdleTimeout(idle.effectiveScreensaverTimeout(150, true), 300)),
+  0,
+  'idle locks immediately at the lock timeout when the screensaver is suppressed'
+)
+assertEqual(
+  idle.firstIdleTimeout(idle.effectiveScreensaverTimeout(150, true), 0),
+  0,
+  'idle disables idle timers when lock is off and the screensaver is suppressed'
+)
 JS
 
 test_tmp=$(mktemp -d)

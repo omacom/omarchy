@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Services.UPower
 import Quickshell.Wayland
 import "IdleModel.js" as IdleModel
 import qs.Commons
@@ -18,7 +19,19 @@ Item {
   readonly property int defaultLockSeconds: 300
   readonly property var idleConfig: shell && shell.shellConfig && shell.shellConfig.idle
     ? shell.shellConfig.idle : (shell && shell.idleConfig ? shell.idleConfig : ({}))
-  readonly property int screensaverTimeoutSeconds: secondsFromConfig(idleConfig.screensaver, defaultScreensaverSeconds)
+  // Read shell.services first so this binding re-evaluates if omarchy.battery
+  // registers after omarchy.idle.
+  readonly property var batteryService: shell && shell.services && typeof shell.firstPartyServiceFor === "function"
+    ? shell.firstPartyServiceFor("omarchy.battery") : null
+  // UPower.onBattery stays false on an underpowered charger/dock even while the
+  // battery is draining; check the display battery's discharging state as well.
+  readonly property bool onBattery: UPower.onBattery === true
+    || (!!UPower.displayDevice && UPower.displayDevice.isPresent
+      && UPower.displayDevice.state === UPowerDeviceState.Discharging)
+  readonly property string activePowerProfile: batteryService ? String(batteryService.activePowerProfile || "") : ""
+  readonly property bool screensaverSuppressed: IdleModel.shouldSuppressScreensaver(onBattery, activePowerProfile)
+  readonly property int configuredScreensaverSeconds: secondsFromConfig(idleConfig.screensaver, defaultScreensaverSeconds)
+  readonly property int screensaverTimeoutSeconds: IdleModel.effectiveScreensaverTimeout(configuredScreensaverSeconds, screensaverSuppressed)
   readonly property int lockTimeoutSeconds: secondsFromConfig(idleConfig.lock, defaultLockSeconds)
   readonly property bool screensaverEnabled: screensaverTimeoutSeconds > 0
   readonly property bool lockEnabled: lockTimeoutSeconds > 0
@@ -35,7 +48,7 @@ Item {
     if (idleMonitor.isIdle || idleMonitor.timeout === timeout) return
 
     idleMonitor.timeout = timeout
-    if (root.idleEnabled) {
+    if (root.idleEnabled && root.idleTimersEnabled) {
       root.logEvent("idle-monitor-rearm", "timeout=" + timeout)
       idleMonitorRearmTimer.restart()
     }
@@ -158,6 +171,16 @@ Item {
     cancelIdleCycle("activity")
   }
 
+  function stopActiveScreensaver() {
+    screensaverTimer.stop()
+    screensaverLaunchGraceTimer.stop()
+    if (root.screensaverStartedThisCycle || screensaverProcess.running) {
+      root.screensaverStartedThisCycle = false
+      if (screensaverProcess.running) screensaverProcess.running = false
+      screensaverStopProcess.running = true
+    }
+  }
+
   function handleScreensaverExited() {
     // Closing while the user is active is a dismissal, even inside the launch grace.
     if (root.idleEnabled && root.idledThisCycle && root.screensaverStartedThisCycle && !idleMonitor.isIdle) {
@@ -184,6 +207,10 @@ Item {
       inIdleCycle: root.idledThisCycle,
       screensaverStarted: root.screensaverStartedThisCycle,
       screensaver: root.screensaverTimeoutSeconds,
+      screensaverConfigured: root.configuredScreensaverSeconds,
+      screensaverSuppressed: root.screensaverSuppressed,
+      onBattery: root.onBattery,
+      powerProfile: root.activePowerProfile,
       lock: root.lockTimeoutSeconds,
       screensaverDelay: root.screensaverDelaySeconds,
       lockDelay: root.lockDelaySeconds,
@@ -259,16 +286,31 @@ Item {
 
   onAppInhibitedChanged: {
     if (appInhibited) {
-      if (screensaverProcess.running) screensaverProcess.running = false
-      if (root.screensaverStartedThisCycle) screensaverStopProcess.running = true
+      stopActiveScreensaver()
       cancelIdleCycle("app-inhibit")
     } else {
       Qt.callLater(root.handleIdleChanged)
     }
   }
 
+  // Stop an active idle screensaver immediately if power drops to battery or
+  // power-saver mid-cycle, while keeping the pending lock deadline intact.
+  onScreensaverSuppressedChanged: {
+    if (!screensaverSuppressed) return
+    if (root.screensaverStartedThisCycle || screensaverProcess.running || screensaverTimer.running) {
+      logEvent("screensaver-suppressed", root.onBattery ? "battery" : "power-saver")
+    }
+    stopActiveScreensaver()
+    if (root.idledThisCycle && !idleMonitor.isIdle) {
+      cancelIdleCycle("screensaver-suppressed")
+    }
+  }
+
   // With both timeouts at 0 the monitor stops reporting, so nothing else would end a running cycle.
-  onIdleTimersEnabledChanged: if (!idleTimersEnabled) cancelIdleCycle("idle-timers-disabled")
+  onIdleTimersEnabledChanged: if (!idleTimersEnabled) {
+    stopActiveScreensaver()
+    cancelIdleCycle("idle-timers-disabled")
+  }
 
   IdleMonitor {
     id: idleMonitor

@@ -4,6 +4,17 @@ function secondsFromConfig(value, fallback) {
   return Math.floor(n)
 }
 
+// Skip the animated idle screensaver on battery or in power-saver so idle
+// periods wait straight for lock/DPMS-off instead of rendering an animation.
+function shouldSuppressScreensaver(onBattery, powerProfile) {
+  return !!onBattery || String(powerProfile || "").trim() === "power-saver"
+}
+
+function effectiveScreensaverTimeout(configuredSeconds, suppressed) {
+  if (suppressed) return 0
+  return configuredSeconds > 0 ? configuredSeconds : 0
+}
+
 // 0 means the action is disabled, not "fire immediately". min(0, 300) would
 // otherwise make IdleMonitor report idle as soon as an inhibitor is released.
 function firstIdleTimeout(screensaverSeconds, lockSeconds) {
@@ -27,6 +38,8 @@ function delayAfterFirstIdle(timeoutSeconds, firstIdleSeconds) {
 if (typeof module !== "undefined") {
   module.exports = {
     secondsFromConfig: secondsFromConfig,
+    shouldSuppressScreensaver: shouldSuppressScreensaver,
+    effectiveScreensaverTimeout: effectiveScreensaverTimeout,
     firstIdleTimeout: firstIdleTimeout,
     delayAfterFirstIdle: delayAfterFirstIdle
   }
