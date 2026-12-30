@@ -95,22 +95,20 @@ chmod +x "$mock_bin"/*
 # unless a case writes one, whatever the machine running the suite has
 # installed) and its DRM connectors from a fixture directory.
 platform_root="$test_tmp/platform"
-i2c_dev_dir="$test_tmp/dev"
-i2c_device="$i2c_dev_dir/i2c-7"
-mkdir -p "$platform_root" "$test_tmp/copy" "$i2c_dev_dir"
+i2c_device="$test_tmp/i2c-7"
+mkdir -p "$platform_root" "$test_tmp/copy"
 brightness_display="$test_tmp/copy/omarchy-brightness-display"
 platform_root_copy "$ROOT/bin/omarchy-brightness-display" "$brightness_display" "$platform_root"
 sed -i "s|/sys/class/drm|$drm_dir|g" "$brightness_display"
 grep -qF "$drm_dir/card" "$brightness_display" || fail "omarchy-brightness-display reads DRM connectors from the fixture"
-brightness_ddc="$test_tmp/copy/omarchy-brightness-display-ddc"
-sed "s|^i2c_dev_dir=/dev$|i2c_dev_dir=\"$i2c_dev_dir\"|" "$ROOT/bin/omarchy-brightness-display-ddc" >"$brightness_ddc"
+brightness_ddc="$mock_bin/omarchy-brightness-display-ddc"
+sed "s|/dev/i2c-|$test_tmp/i2c-|g" "$ROOT/bin/omarchy-brightness-display-ddc" >"$brightness_ddc"
 chmod +x "$brightness_ddc"
-grep -qxF "i2c_dev_dir=\"$i2c_dev_dir\"" "$brightness_ddc" || fail "omarchy-brightness-display-ddc reads I2C devices from the fixture"
-
+grep -qF "$test_tmp/i2c-" "$brightness_ddc" || fail "omarchy-brightness-display-ddc reads I2C devices from the fixture"
 
 run_brightness() {
   CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" \
-    PATH="$mock_bin:$test_tmp/copy:$ROOT/bin:$PATH" "$brightness_display" "$@"
+    PATH="$mock_bin:$ROOT/bin:$PATH" "$brightness_display" "$@"
 }
 
 if run_brightness --monitor DP-1 >/dev/null; then
@@ -121,7 +119,7 @@ pass "no accessible I2C bus means no ddcutil probe"
 
 if (( EUID != 0 )); then
   # A private PTY is a character device whose permissions a regular user can change.
-  CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" PATH="$mock_bin:$test_tmp/copy:$ROOT/bin:$PATH" \
+  CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" PATH="$mock_bin:$ROOT/bin:$PATH" \
     I2C_DEVICE="$i2c_device" BRIGHTNESS_DISPLAY="$brightness_display" SHELL=/bin/bash \
     script -qec '
       set -e
@@ -170,6 +168,7 @@ calls_before=$(wc -l <"$call_log")
 if run_brightness --monitor DP-1 >/dev/null; then
   fail "a cached bus cannot be read without an accessible I2C device"
 fi
+printf '7 80 %s\n' "$(date +%s)" >"$ddc_cache"
 if run_brightness --no-osd --monitor DP-1 30%; then
   fail "a cached bus cannot be written without an accessible I2C device"
 fi
@@ -179,6 +178,7 @@ pass "cached brightness calls skip ddcutil without I2C access"
 ln -s /dev/null "$i2c_device"
 brightness=$(run_brightness --monitor DP-1)
 [[ $brightness == "50" ]] || fail "brightness resumes on the same monitor when I2C access returns" "actual: $brightness"
+(( $(grep -c " detect --brief" "$call_log") == 1 )) || fail "a temporary loss of I2C access preserves the cached bus"
 pass "brightness resumes on the same monitor when I2C access returns"
 
 brightness=$(run_brightness --monitor eDP-1)
