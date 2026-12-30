@@ -20,9 +20,11 @@ o.chromium_browsers = "((google-)?[cC]hrom(e|ium)|[bB]rave-(browser|origin)|[mM]
 -- Their maximize requests stay suppressed: Hyprland reports every app as
 -- maximized and takes any maximize request as a toggle, so Chrome's request to
 -- return to "maximized" after leaving fullscreen would maximize a normal window.
+-- Steam is deliberately absent: floating XWayland Steam dialogs lose their
+-- drag handle when Omarchy's titlebar is hidden, until Hyprland honors their
+-- XWayland move requests (omacom/omarchy-pkgs#7185).
 o.self_framed_apps = "(" .. table.concat({
   o.chromium_browsers,
-  "steam",
   "discord",
   "vesktop",
   "spotify",

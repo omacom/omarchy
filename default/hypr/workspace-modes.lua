@@ -539,12 +539,6 @@ function M.titlebars()
   -- Obsidian's native frame and Chromium's system title bar ask the compositor
   -- for controls. Follow that request when the app stops drawing its own.
   hl.window_rule({ match = { class = o.self_framed_apps }, ["hyprbars:no_bar"] = "csd" })
-  -- Steam's Proton launcher windows draw their own header with a close button,
-  -- so Omarchy's titlebar would be a second one. Match them by class rather
-  -- than the "game" tag: games like Minecraft draw no frame of their own and
-  -- still need Omarchy's titlebar for its close button and drag handle.
-  -- They keep their theme frame, so they stay out of the overlay loop below.
-  hl.window_rule({ match = { class = "^steam_app_\\d+$" }, ["hyprbars:no_bar"] = true })
   for _, overlay in ipairs({
     { tag = "pip" },
     { class = "^WebcamOverlay-(small|medium|large)$" },
