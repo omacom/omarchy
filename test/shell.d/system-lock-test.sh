@@ -11,16 +11,42 @@ mock_bin="$tmpdir/bin"
 call_log="$tmpdir/calls"
 mkdir -p "$mock_bin"
 
-for command in omarchy-shell hyprctl pkill; do
+for command in hyprctl pkill omarchy-notification-send; do
   cat >"$mock_bin/$command" <<'SH'
 #!/bin/bash
 printf '%s %s\n' "$(basename "$0")" "$*" >>"$CALL_LOG"
 SH
 done
 
+cat >"$mock_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+printf 'omarchy-shell %s\n' "$*" >>"$CALL_LOG"
+case $* in
+"lock lock")
+  if [[ -n $FIRST_REFUSAL ]] && (( $(rg -c '^omarchy-shell lock lock$' "$CALL_LOG") == 1 )); then
+    if [[ $FIRST_REFUSAL == "missing-pam" ]]; then
+      echo missing-pam
+      exit 0
+    fi
+    echo "$FIRST_REFUSAL" >&2
+    exit 1
+  fi
+  echo "${LOCK_REPLY-ok}"
+  ;;
+"lock status")
+  [[ -z $STALL_STATUS ]] || sleep 8
+  if [[ ${LOCK_REPLY-ok} == "" ]]; then
+    echo '{"secure":false,"secured":true}'
+    exit
+  fi
+  echo "${LOCK_STATUS-{\"locked\":true,\"secure\":true\}}" ;;
+esac
+SH
+
 # A screensaver that does not exit within its second.
 cat >"$mock_bin/timeout" <<'SH'
 #!/bin/bash
+[[ $2 == "pidwait" ]] || exec /usr/bin/timeout "$@"
 printf '%s %s\n' "$(basename "$0")" "$*" >>"$CALL_LOG"
 exit 124
 SH
@@ -88,3 +114,34 @@ done
 [[ -f $fallback_lock && ! -L $fallback_lock ]] || fail "1Password lock is created in /tmp/omarchy-\$EUID"
 [[ $(stat -c %a "/tmp/omarchy-$EUID") == "700" ]] || fail "fallback lock directory is mode 700"
 pass "1Password lock uses the private per-UID directory when XDG_RUNTIME_DIR is unset"
+
+# A lock that never becomes secure is reported, and the screensaver stays up.
+run_lock() {
+  : >"$call_log"
+  env "$@" XDG_RUNTIME_DIR="$fifo_runtime" PATH="$mock_bin:$PATH" CALL_LOG="$call_log" "$ROOT/bin/omarchy-system-lock"
+}
+
+for reply in STALL_STATUS=1 LOCK_REPLY=missing-pam LOCK_REPLY= LOCK_STATUS= 'LOCK_STATUS={"locked":true,"secure":false}' \
+  'LOCK_STATUS={"locked":false,"secure":false,"secured":false}'; do
+  if run_lock "$reply"; then
+    fail "system lock fails when the session is not secure ($reply)"
+  fi
+  rg -q '^omarchy-notification-send -u critical' "$call_log" || fail "a failed lock is reported ($reply)" "$(<"$call_log")"
+  if [[ $reply == "LOCK_REPLY=" ]] && (( $(rg -c '^omarchy-shell lock lock$' "$call_log") != 1 )); then
+    fail "a lost reply never locks the session twice"
+  fi
+  if rg -q '^pkill ' "$call_log"; then
+    fail "a failed lock keeps the screensaver up ($reply)"
+  fi
+done
+pass "system lock reports a session that did not lock and keeps the screensaver up"
+
+run_lock 'LOCK_STATUS={"locked":false,"secure":false,"secured":true}' || fail "unlocking right away is not a failed lock"
+pass "unlocking right away is not a failed lock"
+
+for refusal in missing-pam "omarchy-shell is not running"; do
+  run_lock FIRST_REFUSAL="$refusal" || fail "system lock retries during shell startup ($refusal)"
+  (( $(rg -c '^omarchy-shell lock lock$' "$call_log") == 2 )) ||
+    fail "system lock reissues the request after a startup refusal ($refusal)"
+done
+pass "system lock retries during shell startup"

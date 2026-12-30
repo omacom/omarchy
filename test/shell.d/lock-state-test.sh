@@ -48,6 +48,21 @@ withoutScreens.sessionLockStabilizeTimer.running = false
 withoutScreens.requestSessionLock()
 assert(withoutScreens.sessionLock.locked, 'the session locks with no screen connected')
 
+// omarchy-system-lock trusts secured to tell a fast unlock from a lock that
+// never happened, so it follows the real handlers from request to secure.
+const noop = () => {}
+const lock = {
+  secure: true, secured: true, passwordPamConfigured: true, sessionLockStabilizeTimer: { stop: noop }, pendingSessionLockTimer: { stop: noop },
+  Qt: { callLater: noop }, logEvent: noop, resetAuthenticationState: noop, armBlankTimer: noop, queueSessionLock: noop, startFingerprint: noop
+}
+lock.root = lock
+const onSecure = serviceQml.match(/onSecureStateChanged: \{([\s\S]*?)\n    \}/)[1]
+require('vm').runInNewContext(`${serviceQml.match(/function beginLock\(\) \{[\s\S]*?\n  \}/)[0]}\nfunction secureChanged() {${onSecure}}`, lock)
+lock.beginLock()
+assertEqual(lock.secured, false, 'a new lock request starts out unsecured')
+lock.secureChanged()
+assertEqual(lock.secured, true, 'a lock the compositor confirmed is secured')
+
 // Exercise the real password failure settlement handlers: PAM can emit both
 // onError and onCompleted for a single attempt, which must count once and
 // always scrub pendingPassword.
