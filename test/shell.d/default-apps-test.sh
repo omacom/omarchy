@@ -623,7 +623,7 @@ mkdir -p "$rfeat_config"
 remove_encoder() {
   HOME="$rfeat_home" XDG_CONFIG_HOME="$rfeat_config" "$ROOT/bin/omarchy-chromium-remove-feature" AcceleratedVideoEncoder
 }
-rfeat_target="$test_tmp/rfeat-chromium-target.conf"
+rfeat_target="$rfeat_home/target.conf"
 cat >"$rfeat_target" <<'CONF'
 # --enable-features=AcceleratedVideoEncoder
 --enable-features=AcceleratedVideoEncoder --no-first-run # keep
@@ -673,4 +673,18 @@ remove_encoder
 [[ $(<"$rfeat_target") == "$expected_chromium" ]] || fail "removing an absent feature preserves Chromium flags"
 [[ $(<"$rfeat_config/microsoft-edge-stable-flags.conf") == "" ]] ||
   fail "omarchy-chromium-remove-feature clears Edge flags when only the removed feature was set" "$(<"$rfeat_config/microsoft-edge-stable-flags.conf")"
+printf -- '--enable-features=Keep,AcceleratedVideoEncoder\n' >"$rfeat_target"
+chmod 0555 "$rfeat_home"
+rfeat_status=0
+remove_encoder 2>/dev/null || rfeat_status=$?
+chmod 0755 "$rfeat_home"
+(( rfeat_status == 3 )) || fail "a protected symlink target directory must be skipped"
+[[ $(<"$rfeat_target") == "--enable-features=Keep,AcceleratedVideoEncoder" ]] ||
+  fail "a protected directory must keep its original flags"
+
+rfeat_status=0
+(ulimit -f 0 && remove_encoder) 2>/dev/null || rfeat_status=$?
+(( rfeat_status == 1 )) || fail "failed writes must request a retry"
+[[ $(<"$rfeat_target") == "--enable-features=Keep,AcceleratedVideoEncoder" ]] ||
+  fail "failed writes must preserve the original flags"
 pass "omarchy-chromium-remove-feature cleanly removes features across Chromium-based browsers"

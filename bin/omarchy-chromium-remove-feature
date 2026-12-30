@@ -25,6 +25,11 @@ feature, config = sys.argv[1:]
 switch = "--enable-features="
 
 
+def writable(path):
+    # Respect protected dotfiles and directories even under a privileged caller.
+    return path.stat().st_mode & 0o222 and os.access(path, os.W_OK)
+
+
 def arguments(browser, line):
     # Follow the packaged launchers. Only Chromium interprets quotes and escapes.
     if browser == "chromium":
@@ -76,19 +81,25 @@ for browser in ("chromium", "chrome", "microsoft-edge-stable", "brave", "brave-o
         continue
     try:
         target = path.resolve(strict=True)
-        original = os.fsdecode(target.read_bytes())
+        try:
+            original = os.fsdecode(target.read_bytes())
+        except PermissionError:
+            print(f"Skipping unreadable {path}", file=sys.stderr)
+            status = status or 3
+            continue
         updated = rewrite(browser, original)
         if updated == original:
             continue
-        mode = target.stat().st_mode & 0o777
-        if not mode & 0o222 or not os.access(target, os.W_OK):
-            raise PermissionError("read-only flags file")
+        if not writable(target) or not writable(target.parent):
+            print(f"Skipping protected flags file or directory: {path}", file=sys.stderr)
+            status = status or 3
+            continue
         with tempfile.NamedTemporaryFile(dir=target.parent, delete_on_close=False) as tmp:
             tmp.write(os.fsencode(updated))
             tmp.close()
-            os.chmod(tmp.name, mode)
+            os.chmod(tmp.name, target.stat().st_mode & 0o777)
             os.replace(tmp.name, target)
-    except (PermissionError, subprocess.CalledProcessError) as error:
+    except subprocess.CalledProcessError as error:
         print(f"Skipping {path}: {error}", file=sys.stderr)
         status = status or 3
     except OSError as error:
