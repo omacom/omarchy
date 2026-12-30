@@ -1617,18 +1617,8 @@ def reconcile_current(root: Path) -> dict | None:
         if not boot_bad and not initramfs_bad:
             forget_run(root)
             return None
-        changed = False
-        if current.get("bootUnverified") != boot_bad:
-            current["bootUnverified"] = boot_bad
-            changed = True
-        if initramfs_bad and not current.get("initramfsWarning"):
-            add_warning(current, "initramfs")
-            changed = True
-        elif not initramfs_bad and current.get("initramfsWarning"):
-            current["initramfsWarning"] = False
-            current["warnings"] = [w for w in current.get("warnings", []) if w != "initramfs"]
-            changed = True
-        if changed:
+        if current.get("bootUnverified") != boot_bad or current.get("initramfsWarning") != initramfs_bad:
+            current = build_persistent_unsafe_state(root, boot_bad, initramfs_bad)
             atomic_write_json(root / "current.json", current)
     elif current.get("status") == "complete":
         # Reflect boot warnings recorded or repaired by another account after
@@ -1642,6 +1632,9 @@ def reconcile_current(root: Path) -> dict | None:
         elif current.get("externalInitramfsWarning"):
             current["initramfsWarning"] = False
             current["warnings"] = [w for w in current.get("warnings", []) if w != "initramfs"]
+            packages = current.get("stages", {}).get("packages")
+            if packages and packages["status"] == "warning":
+                packages["status"] = "done"
             current.pop("externalInitramfsWarning", None)
             changed = True
         if boot_unverified_active():

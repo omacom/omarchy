@@ -1178,6 +1178,7 @@ def initramfs_warning():
     (shared / "initramfs-warning").unlink()
     status_repaired = json.loads(live.session("status").stdout)
     assert not status_repaired["initramfsWarning"], f"repairing external shared marker left completed run blocked: {status_repaired}"
+    assert status_repaired["stages"]["packages"]["status"] == "done", "Packages still warns after external repair"
     assert not json.loads((live.root / "current.json").read_text())["initramfsWarning"], "current.json stayed blocked after repair"
 
     # While another admin's pacman transaction holds db.lck, Reboot Now must refuse.
