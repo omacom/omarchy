@@ -15,11 +15,34 @@ printf 'blob\n' >"$test_tmp/root/var/lib/containerd/blob"
 cat >"$test_tmp/bin/btrfs" <<'SH'
 #!/bin/bash
 log="${BTRFS_LOG:?}"
+state="${BTRFS_SUBVOLS:?}"
 printf '%s\n' "$*" >>"$log"
+is_recorded() {
+  [[ -f $state ]] && grep -Fxq "$1" "$state"
+}
+forget() {
+  local path=$1
+  [[ -f $state ]] || return 0
+  grep -Fxv "$path" "$state" >"$state.tmp" || true
+  mv "$state.tmp" "$state"
+}
 case "$1 $2" in
   "filesystem show") exit 0 ;;
-  "subvolume show") exit 1 ;;
-  "subvolume create") mkdir -p "$3"; exit 0 ;;
+  "subvolume show")
+    is_recorded "$3" && exit 0
+    exit 1
+    ;;
+  "subvolume create")
+    mkdir -p "$3"
+    printf '%s\n' "$3" >>"$state"
+    exit 0
+    ;;
+  "subvolume delete")
+    is_recorded "$3" || exit 1
+    rm -rf "$3"
+    forget "$3"
+    exit 0
+    ;;
 esac
 exit 0
 SH
@@ -53,17 +76,24 @@ chmod +x "$test_tmp/bin/docker" "$test_tmp/bin/findmnt" "$test_tmp/bin/systemctl
 export SYSTEMCTL_LOG="$test_tmp/systemctl.log"
 export PATH="$test_tmp/bin:$PATH"
 export BTRFS_LOG="$test_tmp/btrfs.log"
+export BTRFS_SUBVOLS="$test_tmp/btrfs.subvols"
+: >"$BTRFS_SUBVOLS"
 export OMARCHY_DOCKER_ROOT="$test_tmp/root"
 export OMARCHY_DOCKER_DATA="$test_tmp/root/var/lib/docker"
 export OMARCHY_CONTAINERD_DATA="$test_tmp/root/var/lib/containerd"
 
 touch "$test_tmp/fail-copy"
 for attempt in 1 2; do
+  : >"$BTRFS_LOG"
   if "$helper" 2>/dev/null; then
     fail "a failed copy makes the helper fail"
   fi
   [[ -f $test_tmp/root/var/lib/docker/layer ]] ||
     fail "a failed copy leaves the Docker data in place"
+  grep -F "subvolume delete $test_tmp/root/var/lib/.omarchy-nest-docker" "$BTRFS_LOG" >/dev/null ||
+    fail "a failed copy deletes the temporary Docker subvolume" "$(cat "$BTRFS_LOG")"
+  [[ ! -e $test_tmp/root/var/lib/.omarchy-nest-docker ]] ||
+    fail "a failed copy leaves no temporary Docker subvolume"
 done
 grep -qx 'start docker.socket' "$SYSTEMCTL_LOG" ||
   fail "a failed run starts only what was running" "$(cat "$SYSTEMCTL_LOG")"
@@ -78,10 +108,14 @@ grep -F "subvolume create $test_tmp/root/var/lib/.omarchy-nest-docker" "$BTRFS_L
   fail "nesting Docker keeps the existing image data"
 [[ -f $test_tmp/root/var/lib/containerd/blob ]] ||
   fail "nesting containerd keeps the existing blob data"
+# The helper renamed the temporary subvolumes onto the live data paths.
+printf '%s\n' "$test_tmp/root/var/lib/docker" "$test_tmp/root/var/lib/containerd" >>"$BTRFS_SUBVOLS"
 pass "nesting Docker moves the existing data into the new subvolumes"
 
 data="$test_tmp/root/var/lib/docker"
 mv "$data" "$test_tmp/root/var/lib/.omarchy-old-docker"
+grep -Fxv "$data" "$BTRFS_SUBVOLS" >"$BTRFS_SUBVOLS.tmp" || true
+mv "$BTRFS_SUBVOLS.tmp" "$BTRFS_SUBVOLS"
 mkdir "$test_tmp/root/var/lib/.omarchy-nest-docker" "$data"
 : >"$data/recreated"
 "$helper" >/dev/null
@@ -89,15 +123,14 @@ mkdir "$test_tmp/root/var/lib/.omarchy-nest-docker" "$data"
   fail "a recreated directory does not strand the Docker data"
 compgen -G "$data.omarchy-recreated-*/recreated" >/dev/null ||
   fail "what the daemon made is kept aside"
+printf '%s\n' "$data" >>"$BTRFS_SUBVOLS"
 pass "an interrupted swap recovers after the daemon recreates the directory"
 
-sed -i.bak 's/"subvolume show") exit 1 ;;/"subvolume show") exit 0 ;;/' "$test_tmp/bin/btrfs"
 : >"$SYSTEMCTL_LOG"
 "$helper"
 [[ ! -s $SYSTEMCTL_LOG ]] || fail "a second run leaves Docker running" "$(cat "$SYSTEMCTL_LOG")"
 pass "a second run leaves Docker running"
 
-sed -i.bak 's/"subvolume show") exit 0 ;;/"subvolume show") exit 1 ;;/' "$test_tmp/bin/btrfs"
 dangling="$test_tmp/root/var/lib/docker-dangling"
 ln -s "$test_tmp/unmounted/docker" "$dangling"
 : >"$BTRFS_LOG"
