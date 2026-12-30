@@ -87,6 +87,9 @@ while (($#)); do
       launch_dir_arg_indices+=($(( ${#launch_args[@]} - $# + 1 )))
       shift 2
       ;;
+    -h | --help)
+      exec omarchy agent --help
+      ;;
     *)
       echo "Unexpected argument: $1" >&2
       echo "To pass a prompt: omarchy agent prompt \"$*\"" >&2

@@ -25,16 +25,15 @@ Item {
   // Auto unless set to glassy or none, or turned on or off as the
   // backdrop it used to be.
   readonly property string background: dockConfig.background || (dockConfig.backdrop === false ? "none" : dockConfig.backdrop === true ? "glassy" : "auto")
-  // Keep Hyprland's blur and titlebar buttons in sync with shell.json.
-  readonly property string hyprlandDockStyle: visibility === "off" ? "off" : (background === "none" ? "clear" : "blurred")
-  onHyprlandDockStyleChanged: Util.execDetached("omarchy-dock sync-glass")
+  // Keep Hyprland's blur in sync with shell.json.
+  readonly property bool blurred: background !== "none"
+  onBlurredChanged: Util.execDetached("omarchy-dock sync-glass")
 
   // A dock being dragged by its apps button: the screen it is on, the edge it
-  // would land on, and its size, for the outline that previews the move.
+  // would land on, and its full slot size, for the outline of the move.
   property var moveScreen: null
   property string moveEdge: ""
-  property real moveLength: 0
-  property real moveThickness: 0
+  property int moveSlotSize: 0
 
   // The dock's order for the session, as desktop ids, set when the user moves
   // an app: a drag moves it, and keeping it in the dock puts it at the end. An

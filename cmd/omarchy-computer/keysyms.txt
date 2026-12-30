@@ -1,0 +1,2638 @@
+0 30
+1 31
+2 32
+3 33
+3270_AltCursor fd10
+3270_Attn fd0e
+3270_BackTab fd05
+3270_ChangeScreen fd19
+3270_Copy fd15
+3270_CursorBlink fd0f
+3270_CursorSelect fd1c
+3270_DeleteWord fd1a
+3270_Duplicate fd01
+3270_Enter fd1e
+3270_EraseEOF fd06
+3270_EraseInput fd07
+3270_ExSelect fd1b
+3270_FieldMark fd02
+3270_Ident fd13
+3270_Jump fd12
+3270_KeyClick fd11
+3270_Left2 fd04
+3270_PA1 fd0a
+3270_PA2 fd0b
+3270_PA3 fd0c
+3270_Play fd16
+3270_PrintScreen fd1d
+3270_Quit fd09
+3270_Record fd18
+3270_Reset fd08
+3270_Right2 fd03
+3270_Rule fd14
+3270_Setup fd17
+3270_Test fd0d
+4 34
+5 35
+6 36
+7 37
+8 38
+9 39
+A 41
+AE c6
+Aacute c1
+Abelowdot 1001ea0
+Abreve 1c3 102
+Abreveacute 1001eae
+Abrevebelowdot 1001eb6
+Abrevegrave 1001eb0
+Abrevehook 1001eb2
+Abrevetilde 1001eb4
+AccessX_Enable fe70
+AccessX_Feedback_Enable fe71
+Acircumflex c2
+Acircumflexacute 1001ea4
+Acircumflexbelowdot 1001eac
+Acircumflexgrave 1001ea6
+Acircumflexhook 1001ea8
+Acircumflextilde 1001eaa
+Adiaeresis c4
+Agrave c0
+Ahook 1001ea2
+Alt_L ffe9
+Alt_R ffea
+Amacron 3c0 100
+Aogonek 1a1 104
+Arabic_0 1000660
+Arabic_1 1000661
+Arabic_2 1000662
+Arabic_3 1000663
+Arabic_4 1000664
+Arabic_5 1000665
+Arabic_6 1000666
+Arabic_7 1000667
+Arabic_8 1000668
+Arabic_9 1000669
+Arabic_ain 5d9 639
+Arabic_alef 5c7 627
+Arabic_alefmaksura 5e9 649
+Arabic_beh 5c8 628
+Arabic_comma 5ac 60c
+Arabic_dad 5d6 636
+Arabic_dal 5cf 62f
+Arabic_damma 5ef 64f
+Arabic_dammatan 5ec 64c
+Arabic_ddal 1000688
+Arabic_farsi_yeh 10006cc
+Arabic_fatha 5ee 64e
+Arabic_fathatan 5eb 64b
+Arabic_feh 5e1 641
+Arabic_fullstop 10006d4
+Arabic_gaf 10006af
+Arabic_ghain 5da 63a
+Arabic_ha 5e7 647
+Arabic_hah 5cd 62d
+Arabic_hamza 5c1 621
+Arabic_hamza_above 1000654
+Arabic_hamza_below 1000655
+Arabic_hamzaonalef 5c3 623
+Arabic_hamzaonwaw 5c4 624
+Arabic_hamzaonyeh 5c6 626
+Arabic_hamzaunderalef 5c5 625
+Arabic_heh 5e7 647
+Arabic_heh_doachashmee 10006be
+Arabic_heh_goal 10006c1
+Arabic_jeem 5cc 62c
+Arabic_jeh 1000698
+Arabic_kaf 5e3 643
+Arabic_kasra 5f0 650
+Arabic_kasratan 5ed 64d
+Arabic_keheh 10006a9
+Arabic_khah 5ce 62e
+Arabic_lam 5e4 644
+Arabic_madda_above 1000653
+Arabic_maddaonalef 5c2 622
+Arabic_meem 5e5 645
+Arabic_noon 5e6 646
+Arabic_noon_ghunna 10006ba
+Arabic_peh 100067e
+Arabic_percent 100066a
+Arabic_qaf 5e2 642
+Arabic_question_mark 5bf 61f
+Arabic_ra 5d1 631
+Arabic_rreh 1000691
+Arabic_sad 5d5 635
+Arabic_seen 5d3 633
+Arabic_semicolon 5bb 61b
+Arabic_shadda 5f1 651
+Arabic_sheen 5d4 634
+Arabic_sukun 5f2 652
+Arabic_superscript_alef 1000670
+Arabic_switch ff7e
+Arabic_tah 5d7 637
+Arabic_tatweel 5e0 640
+Arabic_tcheh 1000686
+Arabic_teh 5ca 62a
+Arabic_tehmarbuta 5c9 629
+Arabic_thal 5d0 630
+Arabic_theh 5cb 62b
+Arabic_tteh 1000679
+Arabic_veh 10006a4
+Arabic_waw 5e8 648
+Arabic_yeh 5ea 64a
+Arabic_yeh_baree 10006d2
+Arabic_zah 5d8 638
+Arabic_zain 5d2 632
+Aring c5
+Armenian_AT 1000538
+Armenian_AYB 1000531
+Armenian_BEN 1000532
+Armenian_CHA 1000549
+Armenian_DA 1000534
+Armenian_DZA 1000541
+Armenian_E 1000537
+Armenian_FE 1000556
+Armenian_GHAT 1000542
+Armenian_GIM 1000533
+Armenian_HI 1000545
+Armenian_HO 1000540
+Armenian_INI 100053b
+Armenian_JE 100054b
+Armenian_KE 1000554
+Armenian_KEN 100053f
+Armenian_KHE 100053d
+Armenian_LYUN 100053c
+Armenian_MEN 1000544
+Armenian_NU 1000546
+Armenian_O 1000555
+Armenian_PE 100054a
+Armenian_PYUR 1000553
+Armenian_RA 100054c
+Armenian_RE 1000550
+Armenian_SE 100054d
+Armenian_SHA 1000547
+Armenian_TCHE 1000543
+Armenian_TO 1000539
+Armenian_TSA 100053e
+Armenian_TSO 1000551
+Armenian_TYUN 100054f
+Armenian_VEV 100054e
+Armenian_VO 1000548
+Armenian_VYUN 1000552
+Armenian_YECH 1000535
+Armenian_ZA 1000536
+Armenian_ZHE 100053a
+Armenian_accent 100055b
+Armenian_amanak 100055c
+Armenian_apostrophe 100055a
+Armenian_at 1000568
+Armenian_ayb 1000561
+Armenian_ben 1000562
+Armenian_but 100055d
+Armenian_cha 1000579
+Armenian_da 1000564
+Armenian_dza 1000571
+Armenian_e 1000567
+Armenian_exclam 100055c
+Armenian_fe 1000586
+Armenian_full_stop 1000589
+Armenian_ghat 1000572
+Armenian_gim 1000563
+Armenian_hi 1000575
+Armenian_ho 1000570
+Armenian_hyphen 100058a
+Armenian_ini 100056b
+Armenian_je 100057b
+Armenian_ke 1000584
+Armenian_ken 100056f
+Armenian_khe 100056d
+Armenian_ligature_ew 1000587
+Armenian_lyun 100056c
+Armenian_men 1000574
+Armenian_nu 1000576
+Armenian_o 1000585
+Armenian_paruyk 100055e
+Armenian_pe 100057a
+Armenian_pyur 1000583
+Armenian_question 100055e
+Armenian_ra 100057c
+Armenian_re 1000580
+Armenian_se 100057d
+Armenian_separation_mark 100055d
+Armenian_sha 1000577
+Armenian_shesht 100055b
+Armenian_tche 1000573
+Armenian_to 1000569
+Armenian_tsa 100056e
+Armenian_tso 1000581
+Armenian_tyun 100057f
+Armenian_verjaket 1000589
+Armenian_vev 100057e
+Armenian_vo 1000578
+Armenian_vyun 1000582
+Armenian_yech 1000565
+Armenian_yentamna 100058a
+Armenian_za 1000566
+Armenian_zhe 100056a
+Atilde c3
+AudibleBell_Enable fe7a
+B 42
+Babovedot 1001e02
+BackSpace ff08 8
+BackTab 1000ff74
+Begin ff58
+BounceKeys_Enable fe74
+Break ff6b
+Byelorussian_SHORTU 6be 40e
+Byelorussian_shortu 6ae 45e
+C 43
+CH fea2
+C_H fea5
+C_h fea4
+Cabovedot 2c5 10a
+Cacute 1c6 106
+Cancel ff69
+Caps_Lock ffe5
+Ccaron 1c8 10c
+Ccedilla c7
+Ccircumflex 2c6 108
+Ch fea1
+Clear ff0b b
+ClearLine 1000ff6f
+Codeinput ff37
+ColonSign 10020a1
+Control_L ffe3
+Control_R ffe4
+CruzeiroSign 10020a2
+Cyrillic_A 6e1 410
+Cyrillic_BE 6e2 411
+Cyrillic_CHE 6fe 427
+Cyrillic_CHE_descender 10004b6
+Cyrillic_CHE_vertstroke 10004b8
+Cyrillic_DE 6e4 414
+Cyrillic_DZHE 6bf 40f
+Cyrillic_E 6fc 42d
+Cyrillic_EF 6e6 424
+Cyrillic_EL 6ec 41b
+Cyrillic_EM 6ed 41c
+Cyrillic_EN 6ee 41d
+Cyrillic_EN_descender 10004a2
+Cyrillic_ER 6f2 420
+Cyrillic_ES 6f3 421
+Cyrillic_GHE 6e7 413
+Cyrillic_GHE_bar 1000492
+Cyrillic_HA 6e8 425
+Cyrillic_HARDSIGN 6ff 42a
+Cyrillic_HA_descender 10004b2
+Cyrillic_I 6e9 418
+Cyrillic_IE 6e5 415
+Cyrillic_IO 6b3 401
+Cyrillic_I_macron 10004e2
+Cyrillic_JE 6b8 408
+Cyrillic_KA 6eb 41a
+Cyrillic_KA_descender 100049a
+Cyrillic_KA_vertstroke 100049c
+Cyrillic_LJE 6b9 409
+Cyrillic_NJE 6ba 40a
+Cyrillic_O 6ef 41e
+Cyrillic_O_bar 10004e8
+Cyrillic_PE 6f0 41f
+Cyrillic_SCHWA 10004d8
+Cyrillic_SHA 6fb 428
+Cyrillic_SHCHA 6fd 429
+Cyrillic_SHHA 10004ba
+Cyrillic_SHORTI 6ea 419
+Cyrillic_SOFTSIGN 6f8 42c
+Cyrillic_TE 6f4 422
+Cyrillic_TSE 6e3 426
+Cyrillic_U 6f5 423
+Cyrillic_U_macron 10004ee
+Cyrillic_U_straight 10004ae
+Cyrillic_U_straight_bar 10004b0
+Cyrillic_VE 6f7 412
+Cyrillic_YA 6f1 42f
+Cyrillic_YERU 6f9 42b
+Cyrillic_YU 6e0 42e
+Cyrillic_ZE 6fa 417
+Cyrillic_ZHE 6f6 416
+Cyrillic_ZHE_descender 1000496
+Cyrillic_a 6c1 430
+Cyrillic_be 6c2 431
+Cyrillic_che 6de 447
+Cyrillic_che_descender 10004b7
+Cyrillic_che_vertstroke 10004b9
+Cyrillic_de 6c4 434
+Cyrillic_dzhe 6af 45f
+Cyrillic_e 6dc 44d
+Cyrillic_ef 6c6 444
+Cyrillic_el 6cc 43b
+Cyrillic_em 6cd 43c
+Cyrillic_en 6ce 43d
+Cyrillic_en_descender 10004a3
+Cyrillic_er 6d2 440
+Cyrillic_es 6d3 441
+Cyrillic_ghe 6c7 433
+Cyrillic_ghe_bar 1000493
+Cyrillic_ha 6c8 445
+Cyrillic_ha_descender 10004b3
+Cyrillic_hardsign 6df 44a
+Cyrillic_i 6c9 438
+Cyrillic_i_macron 10004e3
+Cyrillic_ie 6c5 435
+Cyrillic_io 6a3 451
+Cyrillic_je 6a8 458
+Cyrillic_ka 6cb 43a
+Cyrillic_ka_descender 100049b
+Cyrillic_ka_vertstroke 100049d
+Cyrillic_lje 6a9 459
+Cyrillic_nje 6aa 45a
+Cyrillic_o 6cf 43e
+Cyrillic_o_bar 10004e9
+Cyrillic_pe 6d0 43f
+Cyrillic_schwa 10004d9
+Cyrillic_sha 6db 448
+Cyrillic_shcha 6dd 449
+Cyrillic_shha 10004bb
+Cyrillic_shorti 6ca 439
+Cyrillic_softsign 6d8 44c
+Cyrillic_te 6d4 442
+Cyrillic_tse 6c3 446
+Cyrillic_u 6d5 443
+Cyrillic_u_macron 10004ef
+Cyrillic_u_straight 10004af
+Cyrillic_u_straight_bar 10004b1
+Cyrillic_ve 6d7 432
+Cyrillic_ya 6d1 44f
+Cyrillic_yeru 6d9 44b
+Cyrillic_yu 6c0 44e
+Cyrillic_ze 6da 437
+Cyrillic_zhe 6d6 436
+Cyrillic_zhe_descender 1000497
+D 44
+DRemove 1000ff00
+Dabovedot 1001e0a
+Dacute_accent 1000fe27
+Dcaron 1cf 10e
+Dcedilla_accent 1000fe2c
+Dcircumflex_accent 1000fe5e
+Ddiaeresis 1000fe22
+Delete ffff 7f
+DeleteChar 1000ff73
+DeleteLine 1000ff71
+Dgrave_accent 1000fe60
+DongSign 10020ab
+Down ff54
+Dring_accent 1000feb0
+Dstroke 1d0 110
+Dtilde 1000fe7e
+E 45
+ENG 3bd 14a
+ETH d0
+EZH 10001b7
+Eabovedot 3cc 116
+Eacute c9
+Ebelowdot 1001eb8
+Ecaron 1cc 11a
+Ecircumflex ca
+Ecircumflexacute 1001ebe
+Ecircumflexbelowdot 1001ec6
+Ecircumflexgrave 1001ec0
+Ecircumflexhook 1001ec2
+Ecircumflextilde 1001ec4
+EcuSign 10020a0
+Ediaeresis cb
+Egrave c8
+Ehook 1001eba
+Eisu_Shift ff2f
+Eisu_toggle ff30
+Emacron 3aa 112
+End ff57
+Eogonek 1ca 118
+Escape ff1b 1b
+Eth d0
+Etilde 1001ebc
+EuroSign 20ac 20ac
+Execute ff62
+Ext16bit_L 1000ff76
+Ext16bit_R 1000ff77
+F 46
+F1 ffbe
+F10 ffc7
+F11 ffc8
+F12 ffc9
+F13 ffca
+F14 ffcb
+F15 ffcc
+F16 ffcd
+F17 ffce
+F18 ffcf
+F19 ffd0
+F2 ffbf
+F20 ffd1
+F21 ffd2
+F22 ffd3
+F23 ffd4
+F24 ffd5
+F25 ffd6
+F26 ffd7
+F27 ffd8
+F28 ffd9
+F29 ffda
+F3 ffc0
+F30 ffdb
+F31 ffdc
+F32 ffdd
+F33 ffde
+F34 ffdf
+F35 ffe0
+F4 ffc1
+F5 ffc2
+F6 ffc3
+F7 ffc4
+F8 ffc5
+F9 ffc6
+FFrancSign 10020a3
+Fabovedot 1001e1e
+Farsi_0 10006f0
+Farsi_1 10006f1
+Farsi_2 10006f2
+Farsi_3 10006f3
+Farsi_4 10006f4
+Farsi_5 10006f5
+Farsi_6 10006f6
+Farsi_7 10006f7
+Farsi_8 10006f8
+Farsi_9 10006f9
+Farsi_yeh 10006cc
+Find ff68
+First_Virtual_Screen fed0
+G 47
+Gabovedot 2d5 120
+Gbreve 2ab 11e
+Gcaron 10001e6
+Gcedilla 3ab 122
+Gcircumflex 2d8 11c
+Georgian_an 10010d0
+Georgian_ban 10010d1
+Georgian_can 10010ea
+Georgian_char 10010ed
+Georgian_chin 10010e9
+Georgian_cil 10010ec
+Georgian_don 10010d3
+Georgian_en 10010d4
+Georgian_fi 10010f6
+Georgian_gan 10010d2
+Georgian_ghan 10010e6
+Georgian_hae 10010f0
+Georgian_har 10010f4
+Georgian_he 10010f1
+Georgian_hie 10010f2
+Georgian_hoe 10010f5
+Georgian_in 10010d8
+Georgian_jhan 10010ef
+Georgian_jil 10010eb
+Georgian_kan 10010d9
+Georgian_khar 10010e5
+Georgian_las 10010da
+Georgian_man 10010db
+Georgian_nar 10010dc
+Georgian_on 10010dd
+Georgian_par 10010de
+Georgian_phar 10010e4
+Georgian_qar 10010e7
+Georgian_rae 10010e0
+Georgian_san 10010e1
+Georgian_shin 10010e8
+Georgian_tan 10010d7
+Georgian_tar 10010e2
+Georgian_un 10010e3
+Georgian_vin 10010d5
+Georgian_we 10010f3
+Georgian_xan 10010ee
+Georgian_zen 10010d6
+Georgian_zhar 10010df
+Greek_ALPHA 7c1 391
+Greek_ALPHAaccent 7a1 386
+Greek_BETA 7c2 392
+Greek_CHI 7d7 3a7
+Greek_DELTA 7c4 394
+Greek_EPSILON 7c5 395
+Greek_EPSILONaccent 7a2 388
+Greek_ETA 7c7 397
+Greek_ETAaccent 7a3 389
+Greek_GAMMA 7c3 393
+Greek_IOTA 7c9 399
+Greek_IOTAaccent 7a4 38a
+Greek_IOTAdiaeresis 7a5 3aa
+Greek_IOTAdieresis 7a5 3aa
+Greek_KAPPA 7ca 39a
+Greek_LAMBDA 7cb 39b
+Greek_LAMDA 7cb 39b
+Greek_MU 7cc 39c
+Greek_NU 7cd 39d
+Greek_OMEGA 7d9 3a9
+Greek_OMEGAaccent 7ab 38f
+Greek_OMICRON 7cf 39f
+Greek_OMICRONaccent 7a7 38c
+Greek_PHI 7d6 3a6
+Greek_PI 7d0 3a0
+Greek_PSI 7d8 3a8
+Greek_RHO 7d1 3a1
+Greek_SIGMA 7d2 3a3
+Greek_TAU 7d4 3a4
+Greek_THETA 7c8 398
+Greek_UPSILON 7d5 3a5
+Greek_UPSILONaccent 7a8 38e
+Greek_UPSILONdieresis 7a9 3ab
+Greek_XI 7ce 39e
+Greek_ZETA 7c6 396
+Greek_accentdieresis 7ae 385
+Greek_alpha 7e1 3b1
+Greek_alphaaccent 7b1 3ac
+Greek_beta 7e2 3b2
+Greek_chi 7f7 3c7
+Greek_delta 7e4 3b4
+Greek_epsilon 7e5 3b5
+Greek_epsilonaccent 7b2 3ad
+Greek_eta 7e7 3b7
+Greek_etaaccent 7b3 3ae
+Greek_finalsmallsigma 7f3 3c2
+Greek_gamma 7e3 3b3
+Greek_horizbar 7af 2015
+Greek_iota 7e9 3b9
+Greek_iotaaccent 7b4 3af
+Greek_iotaaccentdieresis 7b6 390
+Greek_iotadieresis 7b5 3ca
+Greek_kappa 7ea 3ba
+Greek_lambda 7eb 3bb
+Greek_lamda 7eb 3bb
+Greek_mu 7ec 3bc
+Greek_nu 7ed 3bd
+Greek_omega 7f9 3c9
+Greek_omegaaccent 7bb 3ce
+Greek_omicron 7ef 3bf
+Greek_omicronaccent 7b7 3cc
+Greek_phi 7f6 3c6
+Greek_pi 7f0 3c0
+Greek_psi 7f8 3c8
+Greek_rho 7f1 3c1
+Greek_sigma 7f2 3c3
+Greek_switch ff7e
+Greek_tau 7f4 3c4
+Greek_theta 7e8 3b8
+Greek_upsilon 7f5 3c5
+Greek_upsilonaccent 7b8 3cd
+Greek_upsilonaccentdieresis 7ba 3b0
+Greek_upsilondieresis 7b9 3cb
+Greek_xi 7ee 3be
+Greek_zeta 7e6 3b6
+H 48
+Hangul ff31
+Hangul_A ebf 314f
+Hangul_AE ec0 3150
+Hangul_AraeA ef6 318d
+Hangul_AraeAE ef7 318e
+Hangul_Banja ff39
+Hangul_Cieuc eba 314a
+Hangul_Codeinput ff37
+Hangul_Dikeud ea7 3137
+Hangul_E ec4 3154
+Hangul_EO ec3 3153
+Hangul_EU ed1 3161
+Hangul_End ff33
+Hangul_Hanja ff34
+Hangul_Hieuh ebe 314e
+Hangul_I ed3 3163
+Hangul_Ieung eb7 3147
+Hangul_J_Cieuc eea 11be
+Hangul_J_Dikeud eda 11ae
+Hangul_J_Hieuh eee 11c2
+Hangul_J_Ieung ee8 11bc
+Hangul_J_Jieuj ee9 11bd
+Hangul_J_Khieuq eeb 11bf
+Hangul_J_Kiyeog ed4 11a8
+Hangul_J_KiyeogSios ed6 11aa
+Hangul_J_KkogjiDalrinIeung ef9 11f0
+Hangul_J_Mieum ee3 11b7
+Hangul_J_Nieun ed7 11ab
+Hangul_J_NieunHieuh ed9 11ad
+Hangul_J_NieunJieuj ed8 11ac
+Hangul_J_PanSios ef8 11eb
+Hangul_J_Phieuf eed 11c1
+Hangul_J_Pieub ee4 11b8
+Hangul_J_PieubSios ee5 11b9
+Hangul_J_Rieul edb 11af
+Hangul_J_RieulHieuh ee2 11b6
+Hangul_J_RieulKiyeog edc 11b0
+Hangul_J_RieulMieum edd 11b1
+Hangul_J_RieulPhieuf ee1 11b5
+Hangul_J_RieulPieub ede 11b2
+Hangul_J_RieulSios edf 11b3
+Hangul_J_RieulTieut ee0 11b4
+Hangul_J_Sios ee6 11ba
+Hangul_J_SsangKiyeog ed5 11a9
+Hangul_J_SsangSios ee7 11bb
+Hangul_J_Tieut eec 11c0
+Hangul_J_YeorinHieuh efa 11f9
+Hangul_Jamo ff35
+Hangul_Jeonja ff38
+Hangul_Jieuj eb8 3148
+Hangul_Khieuq ebb 314b
+Hangul_Kiyeog ea1 3131
+Hangul_KiyeogSios ea3 3133
+Hangul_KkogjiDalrinIeung ef3 3181
+Hangul_Mieum eb1 3141
+Hangul_MultipleCandidate ff3d
+Hangul_Nieun ea4 3134
+Hangul_NieunHieuh ea6 3136
+Hangul_NieunJieuj ea5 3135
+Hangul_O ec7 3157
+Hangul_OE eca 315a
+Hangul_PanSios ef2 317f
+Hangul_Phieuf ebd 314d
+Hangul_Pieub eb2 3142
+Hangul_PieubSios eb4 3144
+Hangul_PostHanja ff3b
+Hangul_PreHanja ff3a
+Hangul_PreviousCandidate ff3e
+Hangul_Rieul ea9 3139
+Hangul_RieulHieuh eb0 3140
+Hangul_RieulKiyeog eaa 313a
+Hangul_RieulMieum eab 313b
+Hangul_RieulPhieuf eaf 313f
+Hangul_RieulPieub eac 313c
+Hangul_RieulSios ead 313d
+Hangul_RieulTieut eae 313e
+Hangul_RieulYeorinHieuh eef 316d
+Hangul_Romaja ff36
+Hangul_SingleCandidate ff3c
+Hangul_Sios eb5 3145
+Hangul_Special ff3f
+Hangul_SsangDikeud ea8 3138
+Hangul_SsangJieuj eb9 3149
+Hangul_SsangKiyeog ea2 3132
+Hangul_SsangPieub eb3 3143
+Hangul_SsangSios eb6 3146
+Hangul_Start ff32
+Hangul_SunkyeongeumMieum ef0 3171
+Hangul_SunkyeongeumPhieuf ef4 3184
+Hangul_SunkyeongeumPieub ef1 3178
+Hangul_Tieut ebc 314c
+Hangul_U ecc 315c
+Hangul_WA ec8 3158
+Hangul_WAE ec9 3159
+Hangul_WE ece 315e
+Hangul_WEO ecd 315d
+Hangul_WI ecf 315f
+Hangul_YA ec1 3151
+Hangul_YAE ec2 3152
+Hangul_YE ec6 3156
+Hangul_YEO ec5 3155
+Hangul_YI ed2 3162
+Hangul_YO ecb 315b
+Hangul_YU ed0 3160
+Hangul_YeorinHieuh ef5 3186
+Hangul_switch ff7e
+Hankaku ff29
+Hcircumflex 2a6 124
+Hebrew_switch ff7e
+Help ff6a
+Henkan ff23
+Henkan_Mode ff23
+Hiragana ff25
+Hiragana_Katakana ff27
+Home ff50
+Hstroke 2a1 126
+Hyper_L ffed
+Hyper_R ffee
+I 49
+IO 100000ee
+ISO_Center_Object fe33
+ISO_Continuous_Underline fe30
+ISO_Discontinuous_Underline fe31
+ISO_Emphasize fe32
+ISO_Enter fe34
+ISO_Fast_Cursor_Down fe2f
+ISO_Fast_Cursor_Left fe2c
+ISO_Fast_Cursor_Right fe2d
+ISO_Fast_Cursor_Up fe2e
+ISO_First_Group fe0c
+ISO_First_Group_Lock fe0d
+ISO_Group_Latch fe06
+ISO_Group_Lock fe07
+ISO_Group_Shift ff7e
+ISO_Last_Group fe0e
+ISO_Last_Group_Lock fe0f
+ISO_Left_Tab fe20
+ISO_Level2_Latch fe02
+ISO_Level3_Latch fe04
+ISO_Level3_Lock fe05
+ISO_Level3_Shift fe03
+ISO_Level5_Latch fe12
+ISO_Level5_Lock fe13
+ISO_Level5_Shift fe11
+ISO_Lock fe01
+ISO_Move_Line_Down fe22
+ISO_Move_Line_Up fe21
+ISO_Next_Group fe08
+ISO_Next_Group_Lock fe09
+ISO_Partial_Line_Down fe24
+ISO_Partial_Line_Up fe23
+ISO_Partial_Space_Left fe25
+ISO_Partial_Space_Right fe26
+ISO_Prev_Group fe0a
+ISO_Prev_Group_Lock fe0b
+ISO_Release_Both_Margins fe2b
+ISO_Release_Margin_Left fe29
+ISO_Release_Margin_Right fe2a
+ISO_Set_Margin_Left fe27
+ISO_Set_Margin_Right fe28
+Iabovedot 2a9 130
+Iacute cd
+Ibelowdot 1001eca
+Ibreve 100012c
+Icircumflex ce
+Idiaeresis cf
+Igrave cc
+Ihook 1001ec8
+Imacron 3cf 12a
+Insert ff63
+InsertChar 1000ff72
+InsertLine 1000ff70
+Iogonek 3c7 12e
+Itilde 3a5 128
+J 4a
+Jcircumflex 2ac 134
+K 4b
+KP_0 ffb0 ~30
+KP_1 ffb1 ~31
+KP_2 ffb2 ~32
+KP_3 ffb3 ~33
+KP_4 ffb4 ~34
+KP_5 ffb5 ~35
+KP_6 ffb6 ~36
+KP_7 ffb7 ~37
+KP_8 ffb8 ~38
+KP_9 ffb9 ~39
+KP_Add ffab ~2b
+KP_BackTab 1000ff75
+KP_Begin ff9d
+KP_Decimal ffae ~2e
+KP_Delete ff9f
+KP_Divide ffaf ~2f
+KP_Down ff99
+KP_End ff9c
+KP_Enter ff8d ~d
+KP_Equal ffbd ~3d
+KP_F1 ff91
+KP_F2 ff92
+KP_F3 ff93
+KP_F4 ff94
+KP_Home ff95
+KP_Insert ff9e
+KP_Left ff96
+KP_Multiply ffaa ~2a
+KP_Next ff9b
+KP_Page_Down ff9b
+KP_Page_Up ff9a
+KP_Prior ff9a
+KP_Right ff98
+KP_Separator ffac ~2c
+KP_Space ff80 ~20
+KP_Subtract ffad ~2d
+KP_Tab ff89 ~9
+KP_Up ff97
+Kana_Lock ff2d
+Kana_Shift ff2e
+Kanji ff21
+Kanji_Bangou ff37
+Katakana ff26
+Kcedilla 3d3 136
+Korean_Won eff ~20a9
+L 4c
+L1 ffc8
+L10 ffd1
+L2 ffc9
+L3 ffca
+L4 ffcb
+L5 ffcc
+L6 ffcd
+L7 ffce
+L8 ffcf
+L9 ffd0
+Lacute 1c5 139
+Last_Virtual_Screen fed4
+Lbelowdot 1001e36
+Lcaron 1a5 13d
+Lcedilla 3a6 13b
+Left ff51
+Linefeed ff0a a
+LiraSign 10020a4
+Lstroke 1a3 141
+M 4d
+Mabovedot 1001e40
+Macedonia_DSE 6b5 405
+Macedonia_GJE 6b2 403
+Macedonia_KJE 6bc 40c
+Macedonia_dse 6a5 455
+Macedonia_gje 6a2 453
+Macedonia_kje 6ac 45c
+Mae_Koho ff3e
+Massyo ff2c
+Menu ff67
+Meta_L ffe7
+Meta_R ffe8
+MillSign 10020a5
+Mode_switch ff7e
+MouseKeys_Accel_Enable fe77
+MouseKeys_Enable fe76
+Muhenkan ff22
+Multi_key ff20
+MultipleCandidate ff3d
+N 4e
+Nacute 1d1 143
+NairaSign 10020a6
+Ncaron 1d2 147
+Ncedilla 3d1 145
+NewSheqelSign 10020aa
+Next ff56
+Next_Virtual_Screen fed2
+NoSymbol 0
+Ntilde d1
+Num_Lock ff7f
+O 4f
+OE 13bc 152
+Oacute d3
+Obarred 100019f
+Obelowdot 1001ecc
+Ocaron 10001d1
+Ocircumflex d4
+Ocircumflexacute 1001ed0
+Ocircumflexbelowdot 1001ed8
+Ocircumflexgrave 1001ed2
+Ocircumflexhook 1001ed4
+Ocircumflextilde 1001ed6
+Odiaeresis d6
+Odoubleacute 1d5 150
+Ograve d2
+Ohook 1001ece
+Ohorn 10001a0
+Ohornacute 1001eda
+Ohornbelowdot 1001ee2
+Ohorngrave 1001edc
+Ohornhook 1001ede
+Ohorntilde 1001ee0
+Omacron 3d2 14c
+Ooblique d8
+Oslash d8
+Otilde d5
+Overlay1_Enable fe78
+Overlay2_Enable fe79
+P 50
+Pabovedot 1001e56
+Page_Down ff56
+Page_Up ff55
+Pause ff13
+PesetaSign 10020a7
+Pointer_Accelerate fefa
+Pointer_Button1 fee9
+Pointer_Button2 feea
+Pointer_Button3 feeb
+Pointer_Button4 feec
+Pointer_Button5 feed
+Pointer_Button_Dflt fee8
+Pointer_DblClick1 feef
+Pointer_DblClick2 fef0
+Pointer_DblClick3 fef1
+Pointer_DblClick4 fef2
+Pointer_DblClick5 fef3
+Pointer_DblClick_Dflt feee
+Pointer_DfltBtnNext fefb
+Pointer_DfltBtnPrev fefc
+Pointer_Down fee3
+Pointer_DownLeft fee6
+Pointer_DownRight fee7
+Pointer_Drag1 fef5
+Pointer_Drag2 fef6
+Pointer_Drag3 fef7
+Pointer_Drag4 fef8
+Pointer_Drag5 fefd
+Pointer_Drag_Dflt fef4
+Pointer_EnableKeys fef9
+Pointer_Left fee0
+Pointer_Right fee1
+Pointer_Up fee2
+Pointer_UpLeft fee4
+Pointer_UpRight fee5
+Prev_Virtual_Screen fed1
+PreviousCandidate ff3e
+Print ff61
+Prior ff55
+Q 51
+R 52
+R1 ffd2
+R10 ffdb
+R11 ffdc
+R12 ffdd
+R13 ffde
+R14 ffdf
+R15 ffe0
+R2 ffd3
+R3 ffd4
+R4 ffd5
+R5 ffd6
+R6 ffd7
+R7 ffd8
+R8 ffd9
+R9 ffda
+Racute 1c0 154
+Rcaron 1d8 158
+Rcedilla 3a3 156
+Redo ff66
+RepeatKeys_Enable fe72
+Reset 1000ff6c
+Return ff0d d
+Right ff53
+Romaji ff24
+RupeeSign 10020a8
+S 53
+SCHWA 100018f
+SSHARP 1001e9e
+Sabovedot 1001e60
+Sacute 1a6 15a
+Scaron 1a9 160
+Scedilla 1aa 15e
+Scircumflex 2de 15c
+Scroll_Lock ff14
+Select ff60
+Serbian_DJE 6b1 402
+Serbian_DZE 6bf 40f
+Serbian_JE 6b8 408
+Serbian_LJE 6b9 409
+Serbian_NJE 6ba 40a
+Serbian_TSHE 6bb 40b
+Serbian_dje 6a1 452
+Serbian_dze 6af 45f
+Serbian_je 6a8 458
+Serbian_lje 6a9 459
+Serbian_nje 6aa 45a
+Serbian_tshe 6ab 45b
+Shift_L ffe1
+Shift_Lock ffe6
+Shift_R ffe2
+SingleCandidate ff3c
+Sinh_a 1000d85
+Sinh_aa 1000d86
+Sinh_aa2 1000dcf
+Sinh_ae 1000d87
+Sinh_ae2 1000dd0
+Sinh_aee 1000d88
+Sinh_aee2 1000dd1
+Sinh_ai 1000d93
+Sinh_ai2 1000ddb
+Sinh_al 1000dca
+Sinh_au 1000d96
+Sinh_au2 1000dde
+Sinh_ba 1000db6
+Sinh_bha 1000db7
+Sinh_ca 1000da0
+Sinh_cha 1000da1
+Sinh_dda 1000da9
+Sinh_ddha 1000daa
+Sinh_dha 1000daf
+Sinh_dhha 1000db0
+Sinh_e 1000d91
+Sinh_e2 1000dd9
+Sinh_ee 1000d92
+Sinh_ee2 1000dda
+Sinh_fa 1000dc6
+Sinh_ga 1000d9c
+Sinh_gha 1000d9d
+Sinh_h2 1000d83
+Sinh_ha 1000dc4
+Sinh_i 1000d89
+Sinh_i2 1000dd2
+Sinh_ii 1000d8a
+Sinh_ii2 1000dd3
+Sinh_ja 1000da2
+Sinh_jha 1000da3
+Sinh_jnya 1000da5
+Sinh_ka 1000d9a
+Sinh_kha 1000d9b
+Sinh_kunddaliya 1000df4
+Sinh_la 1000dbd
+Sinh_lla 1000dc5
+Sinh_lu 1000d8f
+Sinh_lu2 1000ddf
+Sinh_luu 1000d90
+Sinh_luu2 1000df3
+Sinh_ma 1000db8
+Sinh_mba 1000db9
+Sinh_na 1000db1
+Sinh_ndda 1000dac
+Sinh_ndha 1000db3
+Sinh_ng 1000d82
+Sinh_ng2 1000d9e
+Sinh_nga 1000d9f
+Sinh_nja 1000da6
+Sinh_nna 1000dab
+Sinh_nya 1000da4
+Sinh_o 1000d94
+Sinh_o2 1000ddc
+Sinh_oo 1000d95
+Sinh_oo2 1000ddd
+Sinh_pa 1000db4
+Sinh_pha 1000db5
+Sinh_ra 1000dbb
+Sinh_ri 1000d8d
+Sinh_rii 1000d8e
+Sinh_ru2 1000dd8
+Sinh_ruu2 1000df2
+Sinh_sa 1000dc3
+Sinh_sha 1000dc1
+Sinh_ssha 1000dc2
+Sinh_tha 1000dad
+Sinh_thha 1000dae
+Sinh_tta 1000da7
+Sinh_ttha 1000da8
+Sinh_u 1000d8b
+Sinh_u2 1000dd4
+Sinh_uu 1000d8c
+Sinh_uu2 1000dd6
+Sinh_va 1000dc0
+Sinh_ya 1000dba
+SlowKeys_Enable fe73
+StickyKeys_Enable fe75
+SunAgain ff66
+SunAltGraph ff7e
+SunAudioLowerVolume 1005ff77
+SunAudioMute 1005ff78
+SunAudioRaiseVolume 1005ff79
+SunCompose ff20
+SunCopy 1005ff72
+SunCut 1005ff75
+SunF36 1005ff10
+SunF37 1005ff11
+SunFA_Acute 1005ff03
+SunFA_Cedilla 1005ff05
+SunFA_Circum 1005ff01
+SunFA_Diaeresis 1005ff04
+SunFA_Grave 1005ff00
+SunFA_Tilde 1005ff02
+SunFind ff68
+SunFront 1005ff71
+SunOpen 1005ff73
+SunPageDown ff56
+SunPageUp ff55
+SunPaste 1005ff74
+SunPowerSwitch 1005ff76
+SunPowerSwitchShift 1005ff7d
+SunPrint_Screen ff61
+SunProps 1005ff70
+SunStop ff69
+SunSys_Req 1005ff60
+SunUndo ff65
+SunVideoDegauss 1005ff7a
+SunVideoLowerBrightness 1005ff7b
+SunVideoRaiseBrightness 1005ff7c
+Super_L ffeb
+Super_R ffec
+Sys_Req ff15
+System 1000ff6d
+T 54
+THORN de
+Tab ff09 9
+Tabovedot 1001e6a
+Tcaron 1ab 164
+Tcedilla 1de 162
+Terminate_Server fed5
+Thai_baht ddf e3f
+Thai_bobaimai dba e1a
+Thai_chochan da8 e08
+Thai_chochang daa e0a
+Thai_choching da9 e09
+Thai_chochoe dac e0c
+Thai_dochada dae e0e
+Thai_dodek db4 e14
+Thai_fofa dbd e1d
+Thai_fofan dbf e1f
+Thai_hohip dcb e2b
+Thai_honokhuk dce e2e
+Thai_khokhai da2 e02
+Thai_khokhon da5 e05
+Thai_khokhuat da3 e03
+Thai_khokhwai da4 e04
+Thai_khorakhang da6 e06
+Thai_kokai da1 e01
+Thai_lakkhangyao de5 e45
+Thai_lekchet df7 e57
+Thai_lekha df5 e55
+Thai_lekhok df6 e56
+Thai_lekkao df9 e59
+Thai_leknung df1 e51
+Thai_lekpaet df8 e58
+Thai_leksam df3 e53
+Thai_leksi df4 e54
+Thai_leksong df2 e52
+Thai_leksun df0 e50
+Thai_lochula dcc e2c
+Thai_loling dc5 e25
+Thai_lu dc6 e26
+Thai_maichattawa deb e4b
+Thai_maiek de8 e48
+Thai_maihanakat dd1 e31
+Thai_maihanakat_maitho dde ~e3e
+Thai_maitaikhu de7 e47
+Thai_maitho de9 e49
+Thai_maitri dea e4a
+Thai_maiyamok de6 e46
+Thai_moma dc1 e21
+Thai_ngongu da7 e07
+Thai_nikhahit ded e4d
+Thai_nonen db3 e13
+Thai_nonu db9 e19
+Thai_oang dcd e2d
+Thai_paiyannoi dcf e2f
+Thai_phinthu dda e3a
+Thai_phophan dbe e1e
+Thai_phophung dbc e1c
+Thai_phosamphao dc0 e20
+Thai_popla dbb e1b
+Thai_rorua dc3 e23
+Thai_ru dc4 e24
+Thai_saraa dd0 e30
+Thai_saraaa dd2 e32
+Thai_saraae de1 e41
+Thai_saraaimaimalai de4 e44
+Thai_saraaimaimuan de3 e43
+Thai_saraam dd3 e33
+Thai_sarae de0 e40
+Thai_sarai dd4 e34
+Thai_saraii dd5 e35
+Thai_sarao de2 e42
+Thai_sarau dd8 e38
+Thai_saraue dd6 e36
+Thai_sarauee dd7 e37
+Thai_sarauu dd9 e39
+Thai_sorusi dc9 e29
+Thai_sosala dc8 e28
+Thai_soso dab e0b
+Thai_sosua dca e2a
+Thai_thanthakhat dec e4c
+Thai_thonangmontho db1 e11
+Thai_thophuthao db2 e12
+Thai_thothahan db7 e17
+Thai_thothan db0 e10
+Thai_thothong db8 e18
+Thai_thothung db6 e16
+Thai_topatak daf e0f
+Thai_totao db5 e15
+Thai_wowaen dc7 e27
+Thai_yoyak dc2 e22
+Thai_yoying dad e0d
+Thorn de
+Touroku ff2b
+Tslash 3ac 166
+U 55
+Uacute da
+Ubelowdot 1001ee4
+Ubreve 2dd 16c
+Ucircumflex db
+Udiaeresis dc
+Udoubleacute 1db 170
+Ugrave d9
+Uhook 1001ee6
+Uhorn 10001af
+Uhornacute 1001ee8
+Uhornbelowdot 1001ef0
+Uhorngrave 1001eea
+Uhornhook 1001eec
+Uhorntilde 1001eee
+Ukrainian_GHE_WITH_UPTURN 6bd 490
+Ukrainian_I 6b6 406
+Ukrainian_IE 6b4 404
+Ukrainian_YI 6b7 407
+Ukrainian_ghe_with_upturn 6ad 491
+Ukrainian_i 6a6 456
+Ukrainian_ie 6a4 454
+Ukrainian_yi 6a7 457
+Ukranian_I 6b6 406
+Ukranian_JE 6b4 404
+Ukranian_YI 6b7 407
+Ukranian_i 6a6 456
+Ukranian_je 6a4 454
+Ukranian_yi 6a7 457
+Umacron 3de 16a
+Undo ff65
+Uogonek 3d9 172
+Up ff52
+Uring 1d9 16e
+User 1000ff6e
+Utilde 3dd 168
+V 56
+VoidSymbol ffffff
+W 57
+Wacute 1001e82
+Wcircumflex 1000174
+Wdiaeresis 1001e84
+Wgrave 1001e80
+WonSign 10020a9
+X 58
+XF8610ChannelsDown 100811b9
+XF8610ChannelsUp 100811b8
+XF863DMode 1008126f
+XF86ALSToggle 10081230
+XF86Accessibility 1008124e
+XF86ActionOnSelection 10081254
+XF86AddFavorite 1008ff39
+XF86Addressbook 100811ad
+XF86AppSelect 10081244
+XF86ApplicationLeft 1008ff50
+XF86ApplicationRight 1008ff51
+XF86AspectRatio 10081177
+XF86Assistant 10081247
+XF86AttendantOff 1008121c
+XF86AttendantOn 1008121b
+XF86AttendantToggle 1008121d
+XF86Audio 10081188
+XF86AudioBassBoost 100810d1
+XF86AudioChannelMode 10081175
+XF86AudioCycleTrack 1008ff9b
+XF86AudioDesc 1008126e
+XF86AudioForward 1008ff97
+XF86AudioLowerVolume 1008ff11
+XF86AudioMedia 1008ff32
+XF86AudioMicMute 1008ffb2
+XF86AudioMute 1008ff12
+XF86AudioNext 1008ff17
+XF86AudioPause 1008ff31
+XF86AudioPlay 1008ff14
+XF86AudioPreset 1008ffb6
+XF86AudioPrev 1008ff16
+XF86AudioRaiseVolume 1008ff13
+XF86AudioRandomPlay 1008ff99
+XF86AudioRecord 1008ff1c
+XF86AudioRepeat 1008ff98
+XF86AudioRewind 1008ff3e
+XF86AudioStop 1008ff15
+XF86AutopilotEngageToggle 1008127d
+XF86Away 1008ff8d
+XF86Back 1008ff26
+XF86BackForward 1008ff3f
+XF86Battery 1008ff93
+XF86Blue 1008ffa6
+XF86Bluetooth 1008ff94
+XF86Book 1008ff52
+XF86Break 1008119b
+XF86BrightnessAdjust 1008ff3b
+XF86BrightnessAuto 100810f4
+XF86BrightnessMax 10081251
+XF86BrightnessMin 10081250
+XF86Buttonconfig 10081240
+XF86CD 1008ff53
+XF86Calculater 1008ff54
+XF86Calculator 1008ff1d
+XF86Calendar 1008ff20
+XF86CameraAccessDisable 1008124c
+XF86CameraAccessEnable 1008124b
+XF86CameraAccessToggle 1008124d
+XF86CameraDown 10081218
+XF86CameraFocus 10081210
+XF86CameraLeft 10081219
+XF86CameraRight 1008121a
+XF86CameraUp 10081217
+XF86CameraZoomIn 10081215
+XF86CameraZoomOut 10081216
+XF86ChannelDown 10081193
+XF86ChannelUp 10081192
+XF86Clear 1008ff55
+XF86ClearGrab 1008fe21
+XF86ClearvuSonar 10081286
+XF86Close 1008ff56
+XF86Community 1008ff3d
+XF86ContextMenu 100811b6
+XF86ContextualInsert 10081255
+XF86ContextualQuery 10081256
+XF86ContrastAdjust 1008ff22
+XF86ControlPanel 10081243
+XF86Copy 1008ff57
+XF86Cut 1008ff58
+XF86CycleAngle 1008ff9c
+XF86DOS 1008ff5a
+XF86DVD 10081185
+XF86Data 10081277
+XF86Database 100811aa
+XF86Dictate 1008124a
+XF86Display 1008ff59
+XF86DisplayOff 100810f5
+XF86DisplayToggle 100811af
+XF86DoNotDisturb 1008124f
+XF86Documents 1008ff5b
+XF86DualRangeRadar 10081283
+XF86Editor 100811a6
+XF86Eject 1008ff2c
+XF86ElectronicPrivacyScreenOff 10081253
+XF86ElectronicPrivacyScreenOn 10081252
+XF86EmojiPicker 10081249
+XF86Excel 1008ff5c
+XF86Exit 100810ae
+XF86Explorer 1008ff5d
+XF86FastReverse 10081275
+XF86Favorites 1008ff30
+XF86Finance 1008ff3c
+XF86FishingChart 10081281
+XF86Fn 100811d0
+XF86FnRightShift 100811e5
+XF86Fn_1 100811de
+XF86Fn_2 100811df
+XF86Fn_B 100811e4
+XF86Fn_D 100811e0
+XF86Fn_E 100811e1
+XF86Fn_Esc 100811d1
+XF86Fn_F 100811e2
+XF86Fn_F1 100811d2
+XF86Fn_F10 100811db
+XF86Fn_F11 100811dc
+XF86Fn_F12 100811dd
+XF86Fn_F2 100811d3
+XF86Fn_F3 100811d4
+XF86Fn_F4 100811d5
+XF86Fn_F5 100811d6
+XF86Fn_F6 100811d7
+XF86Fn_F7 100811d8
+XF86Fn_F8 100811d9
+XF86Fn_F9 100811da
+XF86Fn_S 100811e3
+XF86Forward 1008ff27
+XF86FrameBack 1008ff9d
+XF86FrameForward 1008ff9e
+XF86FullScreen 1008ffb8
+XF86Game 1008ff5e
+XF86Go 1008ff5f
+XF86GoTo 10081162
+XF86GraphicsEditor 100811a8
+XF86Green 1008ffa4
+XF86HangupPhone 100811be
+XF86Hibernate 1008ffa8
+XF86History 1008ff37
+XF86HomePage 1008ff18
+XF86HotLinks 1008ff3a
+XF86Images 100811ba
+XF86Info 10081166
+XF86Journal 10081242
+XF86KbdBrightnessDown 1008ff06
+XF86KbdBrightnessUp 1008ff05
+XF86KbdInputAssistAccept 10081264
+XF86KbdInputAssistCancel 10081265
+XF86KbdInputAssistNext 10081261
+XF86KbdInputAssistNextgroup 10081263
+XF86KbdInputAssistPrev 10081260
+XF86KbdInputAssistPrevgroup 10081262
+XF86KbdLcdMenu1 100812b8
+XF86KbdLcdMenu2 100812b9
+XF86KbdLcdMenu3 100812ba
+XF86KbdLcdMenu4 100812bb
+XF86KbdLcdMenu5 100812bc
+XF86KbdLightOnOff 1008ff04
+XF86Keyboard 1008ffb3
+XF86Launch0 1008ff40
+XF86Launch1 1008ff41
+XF86Launch2 1008ff42
+XF86Launch3 1008ff43
+XF86Launch4 1008ff44
+XF86Launch5 1008ff45
+XF86Launch6 1008ff46
+XF86Launch7 1008ff47
+XF86Launch8 1008ff48
+XF86Launch9 1008ff49
+XF86LaunchA 1008ff4a
+XF86LaunchB 1008ff4b
+XF86LaunchC 1008ff4c
+XF86LaunchD 1008ff4d
+XF86LaunchE 1008ff4e
+XF86LaunchF 1008ff4f
+XF86LeftDown 10081269
+XF86LeftUp 10081268
+XF86LightBulb 1008ff35
+XF86LightsToggle 1008121e
+XF86LinkPhone 100811bf
+XF86LogGrabInfo 1008fe25
+XF86LogOff 1008ff61
+XF86LogWindowTree 1008fe24
+XF86Macro1 10081290
+XF86Macro10 10081299
+XF86Macro11 1008129a
+XF86Macro12 1008129b
+XF86Macro13 1008129c
+XF86Macro14 1008129d
+XF86Macro15 1008129e
+XF86Macro16 1008129f
+XF86Macro17 100812a0
+XF86Macro18 100812a1
+XF86Macro19 100812a2
+XF86Macro2 10081291
+XF86Macro20 100812a3
+XF86Macro21 100812a4
+XF86Macro22 100812a5
+XF86Macro23 100812a6
+XF86Macro24 100812a7
+XF86Macro25 100812a8
+XF86Macro26 100812a9
+XF86Macro27 100812aa
+XF86Macro28 100812ab
+XF86Macro29 100812ac
+XF86Macro3 10081292
+XF86Macro30 100812ad
+XF86Macro4 10081293
+XF86Macro5 10081294
+XF86Macro6 10081295
+XF86Macro7 10081296
+XF86Macro8 10081297
+XF86Macro9 10081298
+XF86MacroPreset1 100812b3
+XF86MacroPreset2 100812b4
+XF86MacroPreset3 100812b5
+XF86MacroPresetCycle 100812b2
+XF86MacroRecordStart 100812b0
+XF86MacroRecordStop 100812b1
+XF86Mail 1008ff19
+XF86MailForward 1008ff90
+XF86MarkWaypoint 1008127e
+XF86Market 1008ff62
+XF86MediaLanguageMenu 10081170
+XF86MediaPlayPause 100810a4
+XF86MediaPlaySlow 10081199
+XF86MediaPlayer 10081183
+XF86MediaRepeat 100811b7
+XF86MediaSelectAuxiliary 10081186
+XF86MediaSelectCD 1008ff53
+XF86MediaSelectCable 1008117a
+XF86MediaSelectDVD 10081185
+XF86MediaSelectHome 1008116e
+XF86MediaSelectPC 10081178
+XF86MediaSelectProgramGuide 1008116a
+XF86MediaSelectRadio 10081181
+XF86MediaSelectSatellite 1008117d
+XF86MediaSelectTV 10081179
+XF86MediaSelectTape 10081180
+XF86MediaSelectTeletext 10081184
+XF86MediaSelectTuner 10081182
+XF86MediaSelectVCR 1008117b
+XF86MediaSelectVCRPlus 1008117c
+XF86MediaTitleMenu 10081171
+XF86MediaTopMenu 1008126b
+XF86Meeting 1008ff63
+XF86Memo 1008ff1e
+XF86MenuKB 1008ff65
+XF86MenuPB 1008ff66
+XF86Messenger 1008ff8e
+XF86ModeLock 1008ff01
+XF86MonBrightnessAuto 100810f4
+XF86MonBrightnessCycle 1008ff07
+XF86MonBrightnessDown 1008ff03
+XF86MonBrightnessUp 1008ff02
+XF86Music 1008ff92
+XF86MyComputer 1008ff33
+XF86MySites 1008ff67
+XF86NavChart 10081280
+XF86NavInfo 10081288
+XF86New 1008ff68
+XF86News 1008ff69
+XF86NextElement 1008127b
+XF86NextFavorite 10081270
+XF86Next_VMode 1008fe22
+XF86NotificationCenter 100811bc
+XF86NumberEntryMode 1008119d
+XF86Numeric0 10081200 ~30
+XF86Numeric1 10081201 ~31
+XF86Numeric11 1008126c
+XF86Numeric12 1008126d
+XF86Numeric2 10081202 ~32
+XF86Numeric3 10081203 ~33
+XF86Numeric4 10081204 ~34
+XF86Numeric5 10081205 ~35
+XF86Numeric6 10081206 ~36
+XF86Numeric7 10081207 ~37
+XF86Numeric8 10081208 ~38
+XF86Numeric9 10081209 ~39
+XF86NumericA 1008120c
+XF86NumericB 1008120d
+XF86NumericC 1008120e
+XF86NumericD 1008120f
+XF86NumericPound 1008120b ~23
+XF86NumericStar 1008120a ~2a
+XF86OK 10081160
+XF86OfficeHome 1008ff6a
+XF86OnScreenKeyboard 10081278
+XF86Open 1008ff6b
+XF86OpenURL 1008ff38
+XF86Option 1008ff6c
+XF86Paste 1008ff6d
+XF86PauseRecord 10081272
+XF86PerformanceMode 100812bd
+XF86Phone 1008ff6e
+XF86PickupPhone 100811bd
+XF86Pictures 1008ff91
+XF86PowerDown 1008ff21
+XF86PowerOff 1008ff2a
+XF86Presentation 100811a9
+XF86Prev_VMode 1008fe23
+XF86PreviousElement 1008127c
+XF86PrivacyScreenToggle 10081279
+XF86Q 1008ff70
+XF86RFKill 1008ffb5
+XF86RadarOverlay 10081284
+XF86Red 1008ffa3
+XF86Refresh 1008ff29
+XF86RefreshRateToggle 10081232
+XF86Reload 1008ff73
+XF86Reply 1008ff72
+XF86RightDown 10081267
+XF86RightUp 10081266
+XF86RockerDown 1008ff24
+XF86RockerEnter 1008ff25
+XF86RockerUp 1008ff23
+XF86RootMenu 1008126a
+XF86RotateWindows 1008ff74
+XF86RotationKB 1008ff76
+XF86RotationLockToggle 1008ffb7
+XF86RotationPB 1008ff75
+XF86Save 1008ff77
+XF86ScreenSaver 1008ff2d
+XF86Screensaver 10081245
+XF86ScrollClick 1008ff7a
+XF86ScrollDown 1008ff79
+XF86ScrollUp 1008ff78
+XF86Search 1008ff1b
+XF86Select 1008ffa0
+XF86SelectiveScreenshot 1008127a
+XF86Send 1008ff7b
+XF86Shop 1008ff36
+XF86SidevuSonar 10081287
+XF86SingleRangeRadar 10081282
+XF86Sleep 1008ff2f
+XF86SlowReverse 10081276
+XF86Sos 1008127f
+XF86Spell 1008ff7c
+XF86SpellCheck 100811b0
+XF86SplitScreen 1008ff7d
+XF86Sport 100810dc
+XF86Standby 1008ff10
+XF86Start 1008ff1a
+XF86Stop 1008ff28
+XF86StopRecord 10081271
+XF86Subtitle 1008ff9a
+XF86Support 1008ff7e
+XF86Suspend 1008ffa7
+XF86Switch_VT_1 1008fe01
+XF86Switch_VT_10 1008fe0a
+XF86Switch_VT_11 1008fe0b
+XF86Switch_VT_12 1008fe0c
+XF86Switch_VT_2 1008fe02
+XF86Switch_VT_3 1008fe03
+XF86Switch_VT_4 1008fe04
+XF86Switch_VT_5 1008fe05
+XF86Switch_VT_6 1008fe06
+XF86Switch_VT_7 1008fe07
+XF86Switch_VT_8 1008fe08
+XF86Switch_VT_9 1008fe09
+XF86TaskPane 1008ff7f
+XF86Taskmanager 10081241
+XF86Terminal 1008ff80
+XF86Time 1008ff9f
+XF86ToDoList 1008ff1f
+XF86Tools 1008ff81
+XF86TopMenu 1008ffa2
+XF86TouchpadOff 1008ffb1
+XF86TouchpadOn 1008ffb0
+XF86TouchpadToggle 1008ffa9
+XF86TraditionalSonar 10081285
+XF86Travel 1008ff82
+XF86UWB 1008ff96
+XF86Ungrab 1008fe20
+XF86Unmute 10081274
+XF86User1KB 1008ff85
+XF86User2KB 1008ff86
+XF86UserPB 1008ff84
+XF86VOD 10081273
+XF86VendorHome 1008ff34
+XF86VendorLogo 10081168
+XF86Video 1008ff87
+XF86VideoPhone 100811a0
+XF86View 1008ffa1
+XF86VoiceCommand 10081246
+XF86Voicemail 100811ac
+XF86WLAN 1008ff95
+XF86WPSButton 10081211
+XF86WWAN 1008ffb4
+XF86WWW 1008ff2e
+XF86WakeUp 1008ff2b
+XF86WebCam 1008ff8f
+XF86WheelButton 1008ff88
+XF86Word 1008ff89
+XF86Xfer 1008ff8a
+XF86Yellow 1008ffa5
+XF86ZoomIn 1008ff8b
+XF86ZoomOut 1008ff8c
+XF86ZoomReset 100811a4
+XF86iTouch 1008ff60
+Xabovedot 1001e8a
+Y 59
+Yacute dd
+Ybelowdot 1001ef4
+Ycircumflex 1000176
+Ydiaeresis 13be 178
+Ygrave 1001ef2
+Yhook 1001ef6
+Ytilde 1001ef8
+Z 5a
+Zabovedot 1af 17b
+Zacute 1ac 179
+Zcaron 1ae 17d
+Zen_Koho ff3d
+Zenkaku ff28
+Zenkaku_Hankaku ff2a
+Zstroke 10001b5
+a 61
+aacute e1
+abelowdot 1001ea1
+abovedot 1ff 2d9
+abreve 1e3 103
+abreveacute 1001eaf
+abrevebelowdot 1001eb7
+abrevegrave 1001eb1
+abrevehook 1001eb3
+abrevetilde 1001eb5
+acircumflex e2
+acircumflexacute 1001ea5
+acircumflexbelowdot 1001ead
+acircumflexgrave 1001ea7
+acircumflexhook 1001ea9
+acircumflextilde 1001eab
+acute b4
+adiaeresis e4
+ae e6
+agrave e0
+ahook 1001ea3
+amacron 3e0 101
+ampersand 26
+aogonek 1b1 105
+apostrophe 27
+approxeq 1002248
+approximate 8c8 223c
+aring e5
+asciicircum 5e
+asciitilde 7e
+asterisk 2a
+at 40
+atilde e3
+b 62
+babovedot 1001e03
+backslash 5c
+ballotcross af4 2717
+bar 7c
+because 1002235
+blank 9df
+block 100000fc
+botintegral 8a5 2321
+botleftparens 8ac 239d
+botleftsqbracket 8a8 23a3
+botleftsummation 8b2
+botrightparens 8ae 23a0
+botrightsqbracket 8aa 23a6
+botrightsummation 8b6
+bott 9f6 2534
+botvertsummationconnector 8b4
+braceleft 7b
+braceright 7d
+bracketleft 5b
+bracketright 5d
+braille_blank 1002800
+braille_dot_1 fff1
+braille_dot_10 fffa
+braille_dot_2 fff2
+braille_dot_3 fff3
+braille_dot_4 fff4
+braille_dot_5 fff5
+braille_dot_6 fff6
+braille_dot_7 fff7
+braille_dot_8 fff8
+braille_dot_9 fff9
+braille_dots_1 1002801
+braille_dots_12 1002803
+braille_dots_123 1002807
+braille_dots_1234 100280f
+braille_dots_12345 100281f
+braille_dots_123456 100283f
+braille_dots_1234567 100287f
+braille_dots_12345678 10028ff
+braille_dots_1234568 10028bf
+braille_dots_123457 100285f
+braille_dots_1234578 10028df
+braille_dots_123458 100289f
+braille_dots_12346 100282f
+braille_dots_123467 100286f
+braille_dots_1234678 10028ef
+braille_dots_123468 10028af
+braille_dots_12347 100284f
+braille_dots_123478 10028cf
+braille_dots_12348 100288f
+braille_dots_1235 1002817
+braille_dots_12356 1002837
+braille_dots_123567 1002877
+braille_dots_1235678 10028f7
+braille_dots_123568 10028b7
+braille_dots_12357 1002857
+braille_dots_123578 10028d7
+braille_dots_12358 1002897
+braille_dots_1236 1002827
+braille_dots_12367 1002867
+braille_dots_123678 10028e7
+braille_dots_12368 10028a7
+braille_dots_1237 1002847
+braille_dots_12378 10028c7
+braille_dots_1238 1002887
+braille_dots_124 100280b
+braille_dots_1245 100281b
+braille_dots_12456 100283b
+braille_dots_124567 100287b
+braille_dots_1245678 10028fb
+braille_dots_124568 10028bb
+braille_dots_12457 100285b
+braille_dots_124578 10028db
+braille_dots_12458 100289b
+braille_dots_1246 100282b
+braille_dots_12467 100286b
+braille_dots_124678 10028eb
+braille_dots_12468 10028ab
+braille_dots_1247 100284b
+braille_dots_12478 10028cb
+braille_dots_1248 100288b
+braille_dots_125 1002813
+braille_dots_1256 1002833
+braille_dots_12567 1002873
+braille_dots_125678 10028f3
+braille_dots_12568 10028b3
+braille_dots_1257 1002853
+braille_dots_12578 10028d3
+braille_dots_1258 1002893
+braille_dots_126 1002823
+braille_dots_1267 1002863
+braille_dots_12678 10028e3
+braille_dots_1268 10028a3
+braille_dots_127 1002843
+braille_dots_1278 10028c3
+braille_dots_128 1002883
+braille_dots_13 1002805
+braille_dots_134 100280d
+braille_dots_1345 100281d
+braille_dots_13456 100283d
+braille_dots_134567 100287d
+braille_dots_1345678 10028fd
+braille_dots_134568 10028bd
+braille_dots_13457 100285d
+braille_dots_134578 10028dd
+braille_dots_13458 100289d
+braille_dots_1346 100282d
+braille_dots_13467 100286d
+braille_dots_134678 10028ed
+braille_dots_13468 10028ad
+braille_dots_1347 100284d
+braille_dots_13478 10028cd
+braille_dots_1348 100288d
+braille_dots_135 1002815
+braille_dots_1356 1002835
+braille_dots_13567 1002875
+braille_dots_135678 10028f5
+braille_dots_13568 10028b5
+braille_dots_1357 1002855
+braille_dots_13578 10028d5
+braille_dots_1358 1002895
+braille_dots_136 1002825
+braille_dots_1367 1002865
+braille_dots_13678 10028e5
+braille_dots_1368 10028a5
+braille_dots_137 1002845
+braille_dots_1378 10028c5
+braille_dots_138 1002885
+braille_dots_14 1002809
+braille_dots_145 1002819
+braille_dots_1456 1002839
+braille_dots_14567 1002879
+braille_dots_145678 10028f9
+braille_dots_14568 10028b9
+braille_dots_1457 1002859
+braille_dots_14578 10028d9
+braille_dots_1458 1002899
+braille_dots_146 1002829
+braille_dots_1467 1002869
+braille_dots_14678 10028e9
+braille_dots_1468 10028a9
+braille_dots_147 1002849
+braille_dots_1478 10028c9
+braille_dots_148 1002889
+braille_dots_15 1002811
+braille_dots_156 1002831
+braille_dots_1567 1002871
+braille_dots_15678 10028f1
+braille_dots_1568 10028b1
+braille_dots_157 1002851
+braille_dots_1578 10028d1
+braille_dots_158 1002891
+braille_dots_16 1002821
+braille_dots_167 1002861
+braille_dots_1678 10028e1
+braille_dots_168 10028a1
+braille_dots_17 1002841
+braille_dots_178 10028c1
+braille_dots_18 1002881
+braille_dots_2 1002802
+braille_dots_23 1002806
+braille_dots_234 100280e
+braille_dots_2345 100281e
+braille_dots_23456 100283e
+braille_dots_234567 100287e
+braille_dots_2345678 10028fe
+braille_dots_234568 10028be
+braille_dots_23457 100285e
+braille_dots_234578 10028de
+braille_dots_23458 100289e
+braille_dots_2346 100282e
+braille_dots_23467 100286e
+braille_dots_234678 10028ee
+braille_dots_23468 10028ae
+braille_dots_2347 100284e
+braille_dots_23478 10028ce
+braille_dots_2348 100288e
+braille_dots_235 1002816
+braille_dots_2356 1002836
+braille_dots_23567 1002876
+braille_dots_235678 10028f6
+braille_dots_23568 10028b6
+braille_dots_2357 1002856
+braille_dots_23578 10028d6
+braille_dots_2358 1002896
+braille_dots_236 1002826
+braille_dots_2367 1002866
+braille_dots_23678 10028e6
+braille_dots_2368 10028a6
+braille_dots_237 1002846
+braille_dots_2378 10028c6
+braille_dots_238 1002886
+braille_dots_24 100280a
+braille_dots_245 100281a
+braille_dots_2456 100283a
+braille_dots_24567 100287a
+braille_dots_245678 10028fa
+braille_dots_24568 10028ba
+braille_dots_2457 100285a
+braille_dots_24578 10028da
+braille_dots_2458 100289a
+braille_dots_246 100282a
+braille_dots_2467 100286a
+braille_dots_24678 10028ea
+braille_dots_2468 10028aa
+braille_dots_247 100284a
+braille_dots_2478 10028ca
+braille_dots_248 100288a
+braille_dots_25 1002812
+braille_dots_256 1002832
+braille_dots_2567 1002872
+braille_dots_25678 10028f2
+braille_dots_2568 10028b2
+braille_dots_257 1002852
+braille_dots_2578 10028d2
+braille_dots_258 1002892
+braille_dots_26 1002822
+braille_dots_267 1002862
+braille_dots_2678 10028e2
+braille_dots_268 10028a2
+braille_dots_27 1002842
+braille_dots_278 10028c2
+braille_dots_28 1002882
+braille_dots_3 1002804
+braille_dots_34 100280c
+braille_dots_345 100281c
+braille_dots_3456 100283c
+braille_dots_34567 100287c
+braille_dots_345678 10028fc
+braille_dots_34568 10028bc
+braille_dots_3457 100285c
+braille_dots_34578 10028dc
+braille_dots_3458 100289c
+braille_dots_346 100282c
+braille_dots_3467 100286c
+braille_dots_34678 10028ec
+braille_dots_3468 10028ac
+braille_dots_347 100284c
+braille_dots_3478 10028cc
+braille_dots_348 100288c
+braille_dots_35 1002814
+braille_dots_356 1002834
+braille_dots_3567 1002874
+braille_dots_35678 10028f4
+braille_dots_3568 10028b4
+braille_dots_357 1002854
+braille_dots_3578 10028d4
+braille_dots_358 1002894
+braille_dots_36 1002824
+braille_dots_367 1002864
+braille_dots_3678 10028e4
+braille_dots_368 10028a4
+braille_dots_37 1002844
+braille_dots_378 10028c4
+braille_dots_38 1002884
+braille_dots_4 1002808
+braille_dots_45 1002818
+braille_dots_456 1002838
+braille_dots_4567 1002878
+braille_dots_45678 10028f8
+braille_dots_4568 10028b8
+braille_dots_457 1002858
+braille_dots_4578 10028d8
+braille_dots_458 1002898
+braille_dots_46 1002828
+braille_dots_467 1002868
+braille_dots_4678 10028e8
+braille_dots_468 10028a8
+braille_dots_47 1002848
+braille_dots_478 10028c8
+braille_dots_48 1002888
+braille_dots_5 1002810
+braille_dots_56 1002830
+braille_dots_567 1002870
+braille_dots_5678 10028f0
+braille_dots_568 10028b0
+braille_dots_57 1002850
+braille_dots_578 10028d0
+braille_dots_58 1002890
+braille_dots_6 1002820
+braille_dots_67 1002860
+braille_dots_678 10028e0
+braille_dots_68 10028a0
+braille_dots_7 1002840
+braille_dots_78 10028c0
+braille_dots_8 1002880
+breve 1a2 2d8
+brokenbar a6
+c 63
+c_h fea3
+cabovedot 2e5 10b
+cacute 1e6 107
+careof ab8 2105
+caret afc 2038
+caron 1b7 2c7
+ccaron 1e8 10d
+ccedilla e7
+ccircumflex 2e6 109
+cedilla b8
+cent a2
+ch fea0
+checkerboard 9e1 2592
+checkmark af3 2713
+circle bcf 25cb
+club aec 2663
+colon 3a
+combining_acute 1000301
+combining_belowdot 1000323
+combining_grave 1000300
+combining_hook 1000309
+combining_tilde 1000303
+comma 2c
+containsas 100220b
+copyright a9
+cr 9e4 240d
+crossinglines 9ee 253c
+cuberoot 100221b
+currency a4
+cursor aff
+d 64
+dabovedot 1001e0b
+dagger af1 2020
+dcaron 1ef 10f
+dead_A fe81
+dead_E fe83
+dead_I fe85
+dead_O fe87
+dead_SCHWA fe8b
+dead_U fe89
+dead_a fe80
+dead_abovecomma fe64
+dead_abovedot fe56
+dead_abovereversedcomma fe65
+dead_abovering fe58
+dead_aboveverticalline fe91
+dead_acute fe51
+dead_apostrophe fe8e
+dead_belowbreve fe6b
+dead_belowcircumflex fe69
+dead_belowcomma fe6e
+dead_belowdiaeresis fe6c
+dead_belowdot fe60
+dead_belowmacron fe68
+dead_belowring fe67
+dead_belowtilde fe6a
+dead_belowverticalline fe92
+dead_breve fe55
+dead_capital_schwa fe8b
+dead_caron fe5a
+dead_cedilla fe5b
+dead_circumflex fe52
+dead_currency fe6f
+dead_dasia fe65
+dead_diaeresis fe57
+dead_doubleacute fe59
+dead_doublegrave fe66
+dead_e fe82
+dead_grave fe50
+dead_greek fe8c
+dead_hamza fe8d
+dead_hook fe61
+dead_horn fe62
+dead_i fe84
+dead_invertedbreve fe6d
+dead_iota fe5d
+dead_longsolidusoverlay fe93
+dead_lowline fe90
+dead_macron fe54
+dead_o fe86
+dead_ogonek fe5c
+dead_perispomeni fe53
+dead_psili fe64
+dead_schwa fe8a
+dead_semivoiced_sound fe5f
+dead_small_schwa fe8a
+dead_stroke fe63
+dead_tilde fe53
+dead_u fe88
+dead_voiced_sound fe5e
+decimalpoint abd ~2e
+degree b0
+diaeresis a8
+diamond aed 2666
+digitspace aa5 2007
+dintegral 100222c
+division f7
+dollar 24
+doubbaselinedot aaf 2025
+doubleacute 1bd 2dd
+doubledagger af2 2021
+doublelowquotemark afe 201e
+downarrow 8fe 2193
+downcaret ba8 ~2228
+downshoe bd6 ~222a
+downstile bc4 230a
+downtack bc2 22a4
+dstroke 1f0 111
+e 65
+eabovedot 3ec 117
+eacute e9
+ebelowdot 1001eb9
+ecaron 1ec 11b
+ecircumflex ea
+ecircumflexacute 1001ebf
+ecircumflexbelowdot 1001ec7
+ecircumflexgrave 1001ec1
+ecircumflexhook 1001ec3
+ecircumflextilde 1001ec5
+ediaeresis eb
+egrave e8
+ehook 1001ebb
+eightsubscript 1002088
+eightsuperior 1002078
+elementof 1002208
+ellipsis aae 2026
+em3space aa3 2004
+em4space aa4 2005
+emacron 3ba 113
+emdash aa9 2014
+emfilledcircle ade ~25cf
+emfilledrect adf ~25ae
+emopencircle ace ~25cb
+emopenrectangle acf ~25af
+emptyset 1002205
+emspace aa1 2003
+endash aaa 2013
+enfilledcircbullet ae6 ~2022
+enfilledsqbullet ae7 ~25aa
+eng 3bf 14b
+enopencircbullet ae0 ~25e6
+enopensquarebullet ae1 ~25ab
+enspace aa2 2002
+eogonek 1ea 119
+equal 3d
+eth f0
+etilde 1001ebd
+exclam 21
+exclamdown a1
+ezh 1000292
+f 66
+fabovedot 1001e1f
+femalesymbol af8 2640
+ff 9e3 240c
+figdash abb 2012
+filledlefttribullet adc ~25c0
+filledrectbullet adb ~25ac
+filledrighttribullet add ~25b6
+filledtribulletdown ae9 ~25bc
+filledtribulletup ae8 ~25b2
+fiveeighths ac5 215d
+fivesixths ab7 215a
+fivesubscript 1002085
+fivesuperior 1002075
+fourfifths ab5 2158
+foursubscript 1002084
+foursuperior 1002074
+fourthroot 100221c
+function 8f6 192
+g 67
+gabovedot 2f5 121
+gbreve 2bb 11f
+gcaron 10001e7
+gcedilla 3bb 123
+gcircumflex 2f8 11d
+grave 60
+greater 3e
+greaterthanequal 8be 2265
+guilder 100000be
+guillemetleft ab
+guillemetright bb
+guillemotleft ab
+guillemotright bb
+h 68
+hairspace aa8 200a
+hcircumflex 2b6 125
+heart aee 2665
+hebrew_aleph ce0 5d0
+hebrew_ayin cf2 5e2
+hebrew_bet ce1 5d1
+hebrew_beth ce1 5d1
+hebrew_chet ce7 5d7
+hebrew_dalet ce3 5d3
+hebrew_daleth ce3 5d3
+hebrew_doublelowline cdf 2017
+hebrew_finalkaph cea 5da
+hebrew_finalmem ced 5dd
+hebrew_finalnun cef 5df
+hebrew_finalpe cf3 5e3
+hebrew_finalzade cf5 5e5
+hebrew_finalzadi cf5 5e5
+hebrew_gimel ce2 5d2
+hebrew_gimmel ce2 5d2
+hebrew_he ce4 5d4
+hebrew_het ce7 5d7
+hebrew_kaph ceb 5db
+hebrew_kuf cf7 5e7
+hebrew_lamed cec 5dc
+hebrew_mem cee 5de
+hebrew_nun cf0 5e0
+hebrew_pe cf4 5e4
+hebrew_qoph cf7 5e7
+hebrew_resh cf8 5e8
+hebrew_samech cf1 5e1
+hebrew_samekh cf1 5e1
+hebrew_shin cf9 5e9
+hebrew_taf cfa 5ea
+hebrew_taw cfa 5ea
+hebrew_tet ce8 5d8
+hebrew_teth ce8 5d8
+hebrew_waw ce5 5d5
+hebrew_yod ce9 5d9
+hebrew_zade cf6 5e6
+hebrew_zadi cf6 5e6
+hebrew_zain ce6 5d6
+hebrew_zayin ce6 5d6
+hexagram ada
+horizconnector 8a3 ~2500
+horizlinescan1 9ef 23ba
+horizlinescan3 9f0 23bb
+horizlinescan5 9f1 2500
+horizlinescan7 9f2 23bc
+horizlinescan9 9f3 23bd
+hpBackTab 1000ff74
+hpClearLine 1000ff6f
+hpDeleteChar 1000ff73
+hpDeleteLine 1000ff71
+hpIO 100000ee
+hpInsertChar 1000ff72
+hpInsertLine 1000ff70
+hpKP_BackTab 1000ff75
+hpModelock1 1000ff48
+hpModelock2 1000ff49
+hpReset 1000ff6c
+hpSystem 1000ff6d
+hpUser 1000ff6e
+hpYdiaeresis 100000ee
+hpblock 100000fc
+hpguilder 100000be
+hplira 100000af
+hplongminus 100000f6
+hpmute_acute 100000a8
+hpmute_asciicircum 100000aa
+hpmute_asciitilde 100000ac
+hpmute_diaeresis 100000ab
+hpmute_grave 100000a9
+hstroke 2b1 127
+ht 9e2 2409
+hyphen ad
+i 69
+iacute ed
+ibelowdot 1001ecb
+ibreve 100012d
+icircumflex ee
+identical 8cf 2261
+idiaeresis ef
+idotless 2b9 131
+ifonlyif 8cd 21d4
+igrave ec
+ihook 1001ec9
+imacron 3ef 12b
+implies 8ce 21d2
+includedin 8da 2282
+includes 8db 2283
+infinity 8c2 221e
+integral 8bf 222b
+intersection 8dc 2229
+iogonek 3e7 12f
+itilde 3b5 129
+j 6a
+jcircumflex 2bc 135
+jot bca 2218
+k 6b
+kana_A 4b1 30a2
+kana_CHI 4c1 30c1
+kana_E 4b4 30a8
+kana_FU 4cc 30d5
+kana_HA 4ca 30cf
+kana_HE 4cd 30d8
+kana_HI 4cb 30d2
+kana_HO 4ce 30db
+kana_HU 4cc 30d5
+kana_I 4b2 30a4
+kana_KA 4b6 30ab
+kana_KE 4b9 30b1
+kana_KI 4b7 30ad
+kana_KO 4ba 30b3
+kana_KU 4b8 30af
+kana_MA 4cf 30de
+kana_ME 4d2 30e1
+kana_MI 4d0 30df
+kana_MO 4d3 30e2
+kana_MU 4d1 30e0
+kana_N 4dd 30f3
+kana_NA 4c5 30ca
+kana_NE 4c8 30cd
+kana_NI 4c6 30cb
+kana_NO 4c9 30ce
+kana_NU 4c7 30cc
+kana_O 4b5 30aa
+kana_RA 4d7 30e9
+kana_RE 4da 30ec
+kana_RI 4d8 30ea
+kana_RO 4db 30ed
+kana_RU 4d9 30eb
+kana_SA 4bb 30b5
+kana_SE 4be 30bb
+kana_SHI 4bc 30b7
+kana_SO 4bf 30bd
+kana_SU 4bd 30b9
+kana_TA 4c0 30bf
+kana_TE 4c3 30c6
+kana_TI 4c1 30c1
+kana_TO 4c4 30c8
+kana_TSU 4c2 30c4
+kana_TU 4c2 30c4
+kana_U 4b3 30a6
+kana_WA 4dc 30ef
+kana_WO 4a6 30f2
+kana_YA 4d4 30e4
+kana_YO 4d6 30e8
+kana_YU 4d5 30e6
+kana_a 4a7 30a1
+kana_closingbracket 4a3 300d
+kana_comma 4a4 3001
+kana_conjunctive 4a5 30fb
+kana_e 4aa 30a7
+kana_fullstop 4a1 3002
+kana_i 4a8 30a3
+kana_middledot 4a5 30fb
+kana_o 4ab 30a9
+kana_openingbracket 4a2 300c
+kana_switch ff7e
+kana_tsu 4af 30c3
+kana_tu 4af 30c3
+kana_u 4a9 30a5
+kana_ya 4ac 30e3
+kana_yo 4ae 30e7
+kana_yu 4ad 30e5
+kappa 3a2 138
+kcedilla 3f3 137
+kra 3a2 138
+l 6c
+lacute 1e5 13a
+latincross ad9 271d
+lbelowdot 1001e37
+lcaron 1b5 13e
+lcedilla 3b6 13c
+leftanglebracket abc ~27e8
+leftarrow 8fb 2190
+leftcaret ba3 ~3c
+leftdoublequotemark ad2 201c
+leftmiddlecurlybrace 8af 23a8
+leftopentriangle acc ~25c1
+leftpointer aea ~261c
+leftradical 8a1 23b7
+leftshoe bda ~2282
+leftsingleanglequotemark 1002039
+leftsinglequotemark ad0 2018
+leftt 9f4 251c
+lefttack bdc 22a3
+less 3c
+lessthanequal 8bc 2264
+lf 9e5 240a
+lira 100000af
+logicaland 8de 2227
+logicalor 8df 2228
+longminus 100000f6
+lowleftcorner 9ed 2514
+lowrightcorner 9ea 2518
+lstroke 1b3 142
+m 6d
+mabovedot 1001e41
+macron af
+malesymbol af7 2642
+maltesecross af0 2720
+marker abf
+masculine ba
+minus 2d
+minutes ad6 2032
+mu b5
+multiply d7
+musicalflat af6 266d
+musicalsharp af5 266f
+mute_acute 100000a8
+mute_asciicircum 100000aa
+mute_asciitilde 100000ac
+mute_diaeresis 100000ab
+mute_grave 100000a9
+n 6e
+nabla 8c5 2207
+nacute 1f1 144
+ncaron 1f2 148
+ncedilla 3f1 146
+ninesubscript 1002089
+ninesuperior 1002079
+nl 9e8 2424
+nobreakspace a0
+notapproxeq 1002247
+notelementof 1002209
+notequal 8bd 2260
+notidentical 1002262
+notsign ac
+ntilde f1
+numbersign 23
+numerosign 6b0 2116
+o 6f
+oacute f3
+obarred 1000275
+obelowdot 1001ecd
+ocaron 10001d2
+ocircumflex f4
+ocircumflexacute 1001ed1
+ocircumflexbelowdot 1001ed9
+ocircumflexgrave 1001ed3
+ocircumflexhook 1001ed5
+ocircumflextilde 1001ed7
+odiaeresis f6
+odoubleacute 1f5 151
+oe 13bd 153
+ogonek 1b2 2db
+ograve f2
+ohook 1001ecf
+ohorn 10001a1
+ohornacute 1001edb
+ohornbelowdot 1001ee3
+ohorngrave 1001edd
+ohornhook 1001edf
+ohorntilde 1001ee1
+omacron 3f2 14d
+oneeighth ac3 215b
+onefifth ab2 2155
+onehalf bd
+onequarter bc
+onesixth ab6 2159
+onesubscript 1002081
+onesuperior b9
+onethird ab0 2153
+ooblique f8
+openrectbullet ae2 ~25ad
+openstar ae5 ~2606
+opentribulletdown ae4 ~25bd
+opentribulletup ae3 ~25b3
+ordfeminine aa
+ordmasculine ba
+osfActivate 1004ff44
+osfAddMode 1004ff31
+osfBackSpace 1004ff08
+osfBackTab 1004ff07
+osfBeginData 1004ff5a
+osfBeginLine 1004ff58
+osfCancel 1004ff69
+osfClear 1004ff0b
+osfCopy 1004ff02
+osfCut 1004ff03
+osfDelete 1004ffff
+osfDeselectAll 1004ff72
+osfDown 1004ff54
+osfEndData 1004ff59
+osfEndLine 1004ff57
+osfEscape 1004ff1b
+osfExtend 1004ff74
+osfHelp 1004ff6a
+osfInsert 1004ff63
+osfLeft 1004ff51
+osfMenu 1004ff67
+osfMenuBar 1004ff45
+osfNextField 1004ff5e
+osfNextMenu 1004ff5c
+osfPageDown 1004ff42
+osfPageLeft 1004ff40
+osfPageRight 1004ff43
+osfPageUp 1004ff41
+osfPaste 1004ff04
+osfPrevField 1004ff5d
+osfPrevMenu 1004ff5b
+osfPrimaryPaste 1004ff32
+osfQuickPaste 1004ff33
+osfReselect 1004ff73
+osfRestore 1004ff78
+osfRight 1004ff53
+osfSelect 1004ff60
+osfSelectAll 1004ff71
+osfUndo 1004ff65
+osfUp 1004ff52
+oslash f8
+otilde f5
+overbar bc0 ~af
+overline 47e 203e
+p 70
+pabovedot 1001e57
+paragraph b6
+parenleft 28
+parenright 29
+partdifferential 1002202
+partialderivative 8ef 2202
+percent 25
+period 2e
+periodcentered b7
+permille ad5 2030
+phonographcopyright afb 2117
+plus 2b
+plusminus b1
+prescription ad4 211e
+prolongedsound 4b0 30fc
+punctspace aa6 2008
+q 71
+quad bcc 2395
+question 3f
+questiondown bf
+quotedbl 22
+quoteleft 60
+quoteright 27
+r 72
+racute 1e0 155
+radical 8d6 221a
+rcaron 1f8 159
+rcedilla 3b3 157
+registered ae
+rightanglebracket abe ~27e9
+rightarrow 8fd 2192
+rightcaret ba6 ~3e
+rightdoublequotemark ad3 201d
+rightmiddlecurlybrace 8b0 23ac
+rightmiddlesummation 8b7
+rightopentriangle acd ~25b7
+rightpointer aeb ~261e
+rightshoe bd8 ~2283
+rightsingleanglequotemark 100203a
+rightsinglequotemark ad1 2019
+rightt 9f5 2524
+righttack bfc 22a2
+s 73
+sabovedot 1001e61
+sacute 1b6 15b
+scaron 1b9 161
+scedilla 1ba 15f
+schwa 1000259
+scircumflex 2fe 15d
+script_switch ff7e
+seconds ad7 2033
+section a7
+semicolon 3b
+semivoicedsound 4df 309c
+seveneighths ac6 215e
+sevensubscript 1002087
+sevensuperior 1002077
+signaturemark aca ~2613
+signifblank aac ~2423
+similarequal 8c9 2243
+singlelowquotemark afd 201a
+sixsubscript 1002086
+sixsuperior 1002076
+slash 2f
+soliddiamond 9e0 25c6
+space 20
+squareroot 100221a
+ssharp df
+sterling a3
+stricteq 1002263
+t 74
+tabovedot 1001e6b
+tcaron 1bb 165
+tcedilla 1fe 163
+telephone af9 260e
+telephonerecorder afa 2315
+therefore 8c0 2234
+thinspace aa7 2009
+thorn fe
+threeeighths ac4 215c
+threefifths ab4 2157
+threequarters be
+threesubscript 1002083
+threesuperior b3
+tintegral 100222d
+topintegral 8a4 2320
+topleftparens 8ab 239b
+topleftradical 8a2 ~250c
+topleftsqbracket 8a7 23a1
+topleftsummation 8b1
+toprightparens 8ad 239e
+toprightsqbracket 8a9 23a4
+toprightsummation 8b5
+topt 9f7 252c
+topvertsummationconnector 8b3
+trademark ac9 2122
+trademarkincircle acb
+tslash 3bc 167
+twofifths ab3 2156
+twosubscript 1002082
+twosuperior b2
+twothirds ab1 2154
+u 75
+uacute fa
+ubelowdot 1001ee5
+ubreve 2fd 16d
+ucircumflex fb
+udiaeresis fc
+udoubleacute 1fb 171
+ugrave f9
+uhook 1001ee7
+uhorn 10001b0
+uhornacute 1001ee9
+uhornbelowdot 1001ef1
+uhorngrave 1001eeb
+uhornhook 1001eed
+uhorntilde 1001eef
+umacron 3fe 16b
+underbar bc6 ~5f
+underscore 5f
+union 8dd 222a
+uogonek 3f9 173
+uparrow 8fc 2191
+upcaret ba9 ~2227
+upleftcorner 9ec 250c
+uprightcorner 9eb 2510
+upshoe bc3 ~2229
+upstile bd3 2308
+uptack bce 22a5
+uring 1f9 16f
+utilde 3fd 169
+v 76
+variation 8c1 221d
+vertbar 9f8 2502
+vertconnector 8a6 ~2502
+voicedsound 4de 309b
+vt 9e9 240b
+w 77
+wacute 1001e83
+wcircumflex 1000175
+wdiaeresis 1001e85
+wgrave 1001e81
+x 78
+xabovedot 1001e8b
+y 79
+yacute fd
+ybelowdot 1001ef5
+ycircumflex 1000177
+ydiaeresis ff
+yen a5
+ygrave 1001ef3
+yhook 1001ef7
+ytilde 1001ef9
+z 7a
+zabovedot 1bf 17c
+zacute 1bc 17a
+zcaron 1be 17e
+zerosubscript 1002080
+zerosuperior 1002070
+zstroke 10001b6
