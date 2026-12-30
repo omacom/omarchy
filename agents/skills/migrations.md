@@ -32,9 +32,10 @@ machine-wide repair, the same migration running for another user should detect
 that and no-op.
 
 An account outside `wheel` can't use sudo, so `omarchy-migrate` leaves every
-`sudo` step of its run out, reporting success, and runs the rest. A missing
-package keeps the migration pending (`omarchy-pkg-add` exits 75) until an
-administrator's run installs it. Keep a user's own changes out of `sudo` steps.
+`sudo` step of its run out, reporting success, and runs the rest. An
+administrator's run normally installed the packages already. Where one is
+missing, `omarchy-pkg-add` fails, which ends the migration for that account and
+counts as run. Keep a user's own changes out of `sudo` steps.
 
 ## When migrations run
 

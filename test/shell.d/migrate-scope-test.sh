@@ -230,5 +230,5 @@ PATH="$test_tmp/limited-bin:$sudo_bin:$stub_bin:$ROOT/bin:$PATH" TEST_SUDO_FAIL=
 [[ $(<"$test_tmp/limited-calls") == $'own\nafter' && ! -e $test_tmp/limited-calls.machine ]] ||
   fail "a standard user's migration runs its own part and leaves the machine's"
 [[ -f $limited_home/.local/state/omarchy/migrations/200-needs-output.sh ]] || fail "a standard user's migration that needs what sudo prints doesn't hold up the rest"
-[[ ! -f $limited_home/.local/state/omarchy/migrations/400-package.sh ]] || fail "a standard user's migration waits for the package an administrator installs"
+[[ -f $limited_home/.local/state/omarchy/migrations/400-package.sh ]] || fail "a standard user's migration doesn't wait for a package that may never come"
 pass "a standard user's migrations leave the machine-wide steps to an administrator"
