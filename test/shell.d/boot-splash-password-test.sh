@@ -94,6 +94,27 @@ TestCase {
     compare(password.actionForKey(Qt.Key_Tab, Qt.AltModifier, "\t", false, true, 2), "append")
   }
 
+  function test_the_latest_lines_that_fit_show_under_the_prompt() {
+    compare(password.latest("", "", 5, 20), "")
+    compare(password.latest("", "Number: 76\nWaiting", 2, 20), "Number: 76\nWaiting")
+    compare(password.latest("", "a\nb\nc", 2, 20), "b\nc")
+    compare(password.latest("Code:", "a\nb\nc", 2, 20), "Code:\nc")
+    compare(password.latest("", "a\nthis one takes two rows\nkey", 3, 20), "this one takes two rows\nkey")
+    compare(password.latest("Code:", "key", 1, 20), "Code:\nkey")
+  }
+
+  function test_enter_submits_once_however_long_it_is_held() {
+    for (const key of [Qt.Key_Return, Qt.Key_Enter]) {
+      compare(password.actionForKey(key, Qt.NoModifier, "\r", false, true, 1), "submit")
+      compare(password.actionForKey(key, Qt.NoModifier, "\r", true, true, 1), "ignore")
+      // Qt's repeat: a release and a press together, not marked as one.
+      password.noteRelease(key, 1000)
+      verify(password.isRepeat(key, false, 1001))
+      verify(!password.isRepeat(key, false, 1060), "a second press is not a repeat")
+    }
+    verify(!password.isRepeat(Qt.Key_A, false, 1001))
+  }
+
   function test_shift_tab_cycles_layout_only_with_multiple_layouts() {
     compare(password.actionForKey(Qt.Key_Backtab, Qt.ShiftModifier, "", false, true, 1), "ignore")
     compare(password.actionForKey(Qt.Key_Backtab, Qt.ShiftModifier, "", false, true, 2), "nextLayout")
