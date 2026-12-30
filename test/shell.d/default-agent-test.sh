@@ -411,9 +411,32 @@ grep -qF 'window = "address:0xc0ffee"' "$test_tmp/dispatch" ||
   fail "an install from a shared terminal process closes its own window"
 ! grep -qF 'address:0xdead' "$test_tmp/dispatch" ||
   fail "an install from a shared terminal process leaves the terminal's other windows alone"
+pass "an install from a terminal sharing one process across windows finds its own window"
+
+# An install outside the Quake console stays in the same terminal, so tile that
+# floating setup window before launching the agent inline; otherwise a tiled
+# browser login (such as Claude OAuth) opens underneath the floating dialog.
+cat >"$mock_bin/hyprctl" <<SH
+#!/bin/bash
+if [[ \$1 == "clients" ]]; then
+  echo '[{"pid": $$, "address": "0xface", "workspace": {"name": "1"}}]'
+else
+  printf '%s\n' "\$*" >>"$test_tmp/dispatch"
+fi
+SH
+: >"$test_tmp/dispatch"
+: >"$agent_open_log"
+omarchy-default-agent --install github-copilot >/dev/null
+grep -qF 'hl.dsp.window.float({ action = "off", window = "address:0xface" })' "$test_tmp/dispatch" ||
+  fail "an install on a normal workspace tiles its floating terminal before starting the agent" "$(<"$test_tmp/dispatch")"
+! grep -qF 'hl.dsp.window.close' "$test_tmp/dispatch" ||
+  fail "an install on a normal workspace keeps its tiled terminal open"
+mapfile -d '' -t agent_open_args <"$agent_open_log"
+[[ ${#agent_open_args[@]} == 2 && ${agent_open_args[0]} == "omarchy-agent" && ${agent_open_args[1]} == "--inline" ]] ||
+  fail "an install on a normal workspace still launches the agent inline after tiling"
 rm "$mock_bin/hyprctl"
 ln -s omarchy-test-noop "$mock_bin/hyprctl"
-pass "an install from a terminal sharing one process across windows finds its own window"
+pass "an install on a normal workspace tiles its setup window before starting the agent"
 
 : >"$notification_history"
 : >"$agent_open_log"
