@@ -28,21 +28,7 @@ assertEqual(idle.shouldSuppressScreensaver(true, ''), true, 'idle suppresses the
 assertEqual(idle.effectiveScreensaverTimeout(150, false), 150, 'idle keeps the configured screensaver timeout when allowed')
 assertEqual(idle.effectiveScreensaverTimeout(150, true), 0, 'idle disables the screensaver timeout when suppressed')
 assertEqual(idle.effectiveScreensaverTimeout(0, false), 0, 'idle keeps an explicitly disabled screensaver off when allowed')
-assertEqual(
-  idle.firstIdleTimeout(idle.effectiveScreensaverTimeout(150, true), 300),
-  300,
-  'idle waits directly for lock when the screensaver is suppressed'
-)
-assertEqual(
-  idle.delayAfterFirstIdle(300, idle.firstIdleTimeout(idle.effectiveScreensaverTimeout(150, true), 300)),
-  0,
-  'idle locks immediately at the lock timeout when the screensaver is suppressed'
-)
-assertEqual(
-  idle.firstIdleTimeout(idle.effectiveScreensaverTimeout(150, true), 0),
-  0,
-  'idle disables idle timers when lock is off and the screensaver is suppressed'
-)
+assertEqual(idle.effectiveScreensaverTimeout(0, true), 0, 'idle keeps an explicitly disabled screensaver off when suppressed')
 JS
 
 test_tmp=$(mktemp -d)
