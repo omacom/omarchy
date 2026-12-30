@@ -254,8 +254,18 @@ func claudeOAuthLogin(claudeDir string) (accessToken string, expiresAtMs, refres
 	return Str(login["accessToken"]), Number(login["expiresAt"]), Number(login["refreshTokenExpiresAt"]), plan
 }
 
-func claudeCurrentAccountID(home string) string {
-	return Str(Obj(ReadJSON(claudeProfilePath(home))["oauthAccount"])["accountUuid"])
+// claudeSubscriptionKey names the limits cache of a user in an organization:
+// one claude.ai user has separate limits in each.
+func claudeSubscriptionKey(accountID, orgID string) string {
+	if accountID != "" && orgID != "" {
+		accountID += "-" + orgID
+	}
+	return claudeKeyClean.ReplaceAllString(accountID, "")
+}
+
+func claudeCurrentSubscription(home string) string {
+	account := Obj(ReadJSON(claudeProfilePath(home))["oauthAccount"])
+	return claudeSubscriptionKey(Str(account["accountUuid"]), Str(account["organizationUuid"]))
 }
 
 func claudeCurrentAccountEmail(home string) string {
@@ -568,7 +578,7 @@ func collectClaude(opts CollectOptions) (map[string]any, error) {
 			tok, exp, rexp, pl := claudeOAuthLogin(h)
 			logins = append(logins, claudeAccLogin{
 				token: tok, expMs: exp, refreshExpMs: rexp, plan: pl,
-				identity: claudeCurrentAccountID(h),
+				identity: claudeCurrentSubscription(h),
 				email:    claudeCurrentAccountEmail(h),
 			})
 		}
@@ -578,8 +588,7 @@ func collectClaude(opts CollectOptions) (map[string]any, error) {
 
 	accounts, current := collectAccounts(registered, func(i int, acc map[string]any) map[string]any {
 		lg := logins[i]
-		rawKey := cmp.Or(lg.identity, Str(acc["accountId"]))
-		key := cmp.Or(claudeKeyClean.ReplaceAllString(rawKey, ""), Str(acc["id"]))
+		key := cmp.Or(lg.identity, claudeSubscriptionKey(Str(acc["accountId"]), Str(acc["orgId"])), Str(acc["id"]))
 		cacheName := "claude-limits-" + key + ".json"
 		if acc["primary"] == true && lg.identity == "" {
 			cacheName = "claude-limits.json"
@@ -611,7 +620,7 @@ func collectClaude(opts CollectOptions) (map[string]any, error) {
 	} else {
 		tok, exp, rexp, pl := claudeOAuthLogin(claudeDir)
 		plan = pl
-		id := claudeKeyClean.ReplaceAllString(claudeCurrentAccountID(claudeDir), "")
+		id := claudeCurrentSubscription(claudeDir)
 		cacheName := "claude-limits.json"
 		if id != "" {
 			cacheName = "claude-limits-" + id + ".json"
