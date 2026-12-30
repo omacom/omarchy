@@ -869,9 +869,14 @@ def apply_boot_markers(state: dict) -> None:
 def finish_run(root: Path, run_dir: Path, state: dict, pane: dict | None) -> int:
     """Finalize and publish a run whose pane is dead, or gone (None). Returns its exit code."""
     transcript_path = run_dir / "transcript.log"
-    wait_for_transcript_flush(transcript_path)
+    drained = wait_for_transcript_flush(run_dir)
     read_events(root, run_dir, state)
-    if transcript_path.is_file() and not transcript_path.is_symlink() and not state["initramfsWarning"]:
+    if not drained and not state.get("cancelled") and not state["initramfsWarning"]:
+        # Writer never confirmed it drained; fail closed so reboot stays blocked.
+        add_warning(state, "initramfs")
+        if not initramfs_warning_active():
+            touch_persistent_marker(initramfs_marker())
+    elif transcript_path.is_file() and not transcript_path.is_symlink() and not state["initramfsWarning"]:
         env = dict(os.environ)
         env["OMARCHY_UPDATE_LOG_PATH"] = str(transcript_path)
         env["OMARCHY_UPDATE_EVENTS_FILE"] = str(run_dir / "events.log")
@@ -1161,8 +1166,21 @@ def cmd_start(_args: argparse.Namespace) -> int:
         return 0
 
 
-def wait_for_transcript_flush(transcript_path: Path, max_wait: float = 0.4) -> None:
+def wait_for_transcript_flush(run_dir: Path, max_wait: float | None = None) -> bool:
+    if max_wait is None:
+        raw_timeout = os.environ.get("OMARCHY_UPDATE_FLUSH_TIMEOUT_MS", "5000")
+        max_wait = (int(raw_timeout) / 1000.0) if raw_timeout.isdigit() else 5.0
     deadline = time.monotonic() + max_wait
+    pipe_marker = run_dir / "transcript.pipe"
+    done_marker = run_dir / "transcript.done"
+    if pipe_marker.exists():
+        while time.monotonic() < deadline:
+            if done_marker.exists():
+                return True
+            time.sleep(0.02)
+        return done_marker.exists()
+
+    transcript_path = run_dir / "transcript.log"
     prev_size = -1
     stable_reads = 0
     while time.monotonic() < deadline:
@@ -1173,11 +1191,12 @@ def wait_for_transcript_flush(transcript_path: Path, max_wait: float = 0.4) -> N
         if cur_size == prev_size:
             stable_reads += 1
             if stable_reads >= 2:
-                return
+                return True
         else:
             prev_size = cur_size
             stable_reads = 0
         time.sleep(0.025)
+    return True
 
 
 def create_pane(run_dir: Path) -> str:
@@ -1218,7 +1237,10 @@ def create_pane(run_dir: Path) -> str:
 def release_pane(root: Path, run_dir: Path, state: dict) -> str:
     """Set the pane up and let the updater go. Returns an error, or ""."""
     sock = run_dir / "tmux.sock"
-    pipe_cmd = f"cat >> {shlex.quote(str(run_dir / 'transcript.log'))}"
+    pipe_cmd = (
+        f"umask 077; cat >> {shlex.quote(str(run_dir / 'transcript.log'))} && "
+        f": > {shlex.quote(str(run_dir / 'transcript.done'))}"
+    )
 
     # Batch required tmux setup into one round-trip to avoid startup fork latency.
     rc, _, err = tmux_cmd(
@@ -1230,6 +1252,7 @@ def release_pane(root: Path, run_dir: Path, state: dict) -> str:
     if rc != 0:
         tmux_cmd(sock, "kill-server")
         return f"Failed to configure update session: {err.strip()}"
+    atomic_write_bytes(run_dir / "transcript.pipe", b"", fsync=False)
 
     # Cosmetic/convenience tmux options in one best-effort round-trip.
     tmux_cmd(

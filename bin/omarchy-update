@@ -194,29 +194,33 @@ sync_shared_boot_unverified() {
 }
 
 wait_gui_log_flush() {
-  [[ ${OMARCHY_UPDATE_PIPE_LOG:-0} == "1" && -f $update_log_path ]] || return 0
-  local prev_size=-1 cur_size=0 stable=0 attempt=0
-  sleep 0.05
-  while (( attempt < 20 )); do
-    cur_size=$(stat -c %s -- "$update_log_path" 2>/dev/null || echo 0)
-    if (( cur_size == prev_size )); then
-      stable=$((stable + 1))
-      (( stable >= 2 )) && break
-    else
-      prev_size=$cur_size
-      stable=0
+  [[ ${OMARCHY_UPDATE_PIPE_LOG:-0} == "1" ]] || return 0
+  local flush_token="omarchy-flush-$$-${RANDOM}-$(date +%s%N)"
+  local timeout_ms="${OMARCHY_UPDATE_FLUSH_TIMEOUT_MS:-5000}"
+  [[ $timeout_ms =~ ^[0-9]+$ ]] || timeout_ms=5000
+  local max_attempts=$(( (timeout_ms + 19) / 20 ))
+  (( max_attempts > 0 )) || max_attempts=1
+  local attempt=0
+  printf '\033]1337;%s\007' "$flush_token" 2>/dev/null || true
+  while (( attempt < max_attempts )); do
+    if [[ -f $update_log_path ]] && tail -c 4096 -- "$update_log_path" 2>/dev/null | grep -Fq -- "$flush_token"; then
+      return 0
     fi
-    sleep 0.05
+    sleep 0.02
     attempt=$((attempt + 1))
   done
+  return 1
 }
 
 cleanup_update() {
   local status=$?
   trap - EXIT HUP INT TERM
   if [[ -n ${pending_log_start:-} ]]; then
-    wait_gui_log_flush
-    omarchy-update-analyze-logs "$pending_log_start" || true
+    if wait_gui_log_flush; then
+      omarchy-update-analyze-logs "$pending_log_start" || true
+    else
+      omarchy-update-analyze-logs --assume-failed "$pending_log_start" || true
+    fi
   fi
   [[ -z ${boot_skipped_file:-} ]] || rm -f "$boot_skipped_file" 2>/dev/null || true
   resume_keyring_wkd_sync
@@ -375,13 +379,16 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # packages' initramfs rebuilds included, must be shown to boot the updated
   # system. Until it passes, the update neither finishes nor offers a reboot.
   set_update_stage "verify"
-  wait_gui_log_flush
+  analyze_args=("$pending_log_start")
+  if ! wait_gui_log_flush; then
+    analyze_args=(--assume-failed "$pending_log_start")
+  fi
   # Only a pending shared warning change needs another password after AUR.
-  OMARCHY_UPDATE_CHECK_AUTH=1 omarchy-update-analyze-logs "$pending_log_start" || {
+  OMARCHY_UPDATE_CHECK_AUTH=1 omarchy-update-analyze-logs "${analyze_args[@]}" || {
     status=$?
     (( status == 75 )) || exit "$status"
     ensure_update_authorization || true
-    omarchy-update-analyze-logs "$pending_log_start"
+    omarchy-update-analyze-logs "${analyze_args[@]}"
   }
   pending_log_start=""
   boot_verify_skipped=0

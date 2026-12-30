@@ -273,6 +273,18 @@ printf '%s\n' "Omarchy initramfs inputs changed; rebuilding boot images..." "==>
 OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "rebuilding both loaders via omarchy-boot-sync-initcpio did not clear staged:linux during trial"
+# Rebuilding both loaders via hook 90 + omarchy-update-boot-splash (both lines together) must also clear staged:linux.
+grep -Fq 'Rebuilding the boot images for the updated boot splash...' "$ROOT/bin/omarchy-update-boot-splash" ||
+  fail "omarchy-update-boot-splash must emit the splash heading rather than resetting the loader scope"
+printf 'staged:linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+printf '%s\n' \
+  "(4/9) Rebuilding the boot images for the updated boot splash..." \
+  "Rebuilding the boot images for the updated boot splash..." \
+  "==> Starting build: '6.17.1-arch1-1'" \
+  "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "rebuilding both loaders via boot splash hook + helper did not clear staged:linux during trial"
 printf 'staged:linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 printf '%s\n' "(4/9) Updating linux initcpios..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
 rm -f "$trial_hook"

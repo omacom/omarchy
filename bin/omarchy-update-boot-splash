@@ -14,7 +14,7 @@ hooks=$(bash -c 'source <(cat -- /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d/*.c
 [[ $hooks == *" omarchy-splash "* ]] || exit 0
 
 # Migrations can run this directly, without pacman announcing the hook.
-echo "Updating Omarchy boot images..."
+echo "Rebuilding the boot images for the updated boot splash..."
 if [[ $(omarchy-boot-backend) == "none" ]]; then
   rebuild=(mkinitcpio -P)
 else

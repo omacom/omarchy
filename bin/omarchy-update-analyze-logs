@@ -1,13 +1,18 @@
 #!/bin/bash
 
 # omarchy:summary=Check the update log for known failure conditions
-# omarchy:args=[--fail-only] [start byte]
+# omarchy:args=[--fail-only|--assume-failed] [start byte]
 
 fail_only=0
-if [[ ${1:-} == "--fail-only" ]]; then
-  fail_only=1
-  shift
-fi
+assume_failed=0
+while [[ ${1:-} == --* ]]; do
+  case "$1" in
+    --fail-only) fail_only=1; shift ;;
+    --assume-failed) assume_failed=1; shift ;;
+    --) shift; break ;;
+    *) break ;;
+  esac
+done
 
 update_log="${OMARCHY_UPDATE_LOG_PATH:-/tmp/omarchy-update.log}"
 
@@ -167,6 +172,7 @@ mapfile -t scan_lines < <(
     }
     {
       gsub(/\r/, "")
+      gsub(/\033\][^\007\033]*(\007|\033\\)/, "")
       gsub(/\033\[[0-9;?]*[ -\/]*[@-~]/, "")
       if (index($0, hook_str) > 0 || index($0, boot_hook_str) > 0 || index($0, staged_hook_str) > 0 || index($0, sync_hook_str) > 0 || index($0, splash_hook_str) > 0) {
         close_hook()
@@ -293,6 +299,12 @@ initramfs_result="${scan_lines[0]:-none}"
 read -r -a failed_targets <<<"${scan_lines[1]:-}"
 read -r -a succeeded_targets <<<"${scan_lines[2]:-}"
 boot_rebuild_failed="${scan_lines[3]:-0}"
+
+if (( assume_failed )); then
+  initramfs_result="failed"
+  failed_targets=("*")
+  succeeded_targets=()
+fi
 
 if (( fail_only )) && [[ $initramfs_result != "failed" ]] && (( !boot_rebuild_failed )); then
   exit 0

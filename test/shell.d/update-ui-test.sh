@@ -1202,8 +1202,15 @@ def initramfs_warning():
     live.run(f"{ROOT}/bin/omarchy-update-analyze-logs", "0")
     assert not (shared / "initramfs-warning").exists(), "targeted linux rebuild could not clear scoped shared warning"
 
-    # An early exit where pipe-pane still holds the mkinitcpio failure lines (no warn=initramfs emitted)
-    # must still be caught in finish_run() after transcript flush.
+    # An early exit with a delayed transcript writer (450 ms) must wait for
+    # the writer to confirm it drained before analyzing or tearing down tmux.
+    delayed_bin = live.dir / "delayed-cat-bin"
+    delayed_bin.mkdir()
+    delayed_cat = delayed_bin / "cat"
+    delayed_cat.write_text("#!/bin/bash\nsleep 0.45\nexec /usr/bin/cat \"$@\"\n", encoding="utf-8")
+    delayed_cat.chmod(0o755)
+    orig_path = live.env["PATH"]
+    live.env["PATH"] = f"{delayed_bin}:{orig_path}"
     live.start(
         "event stage=packages; "
         "printf '(4/9) Updating Omarchy boot images...\\n==> Starting build: 6.17.2-arch1-1\\n"
@@ -1211,9 +1218,27 @@ def initramfs_warning():
         "exit 1"
     )
     state = live.wait("early exit initramfs failure", lambda s: s["status"] == "failed")
-    assert state["initramfsWarning"], f"finish_run missed initramfs failure after early exit: {state}"
-    assert (shared / "initramfs-warning").exists(), "finish_run did not persist initramfs-warning marker"
+    assert state["initramfsWarning"], f"finish_run missed initramfs failure with 450ms delayed writer: {state}"
+    assert (shared / "initramfs-warning").exists(), "finish_run did not persist initramfs-warning marker after delayed drain"
     (shared / "initramfs-warning").unlink()
+    private_initramfs.unlink(missing_ok=True)
+
+    # If the transcript writer fails to confirm drain at all, fail closed and keep reboot blocked.
+    broken_bin = live.dir / "broken-cat-bin"
+    broken_bin.mkdir()
+    broken_cat = broken_bin / "cat"
+    broken_cat.write_text("#!/bin/bash\nexit 1\n", encoding="utf-8")
+    broken_cat.chmod(0o755)
+    live.env["PATH"] = f"{broken_bin}:{orig_path}"
+    live.env["OMARCHY_UPDATE_FLUSH_TIMEOUT_MS"] = "200"
+    live.start("event stage=packages; event reboot=kernel; event done")
+    state = live.wait_done()
+    assert state["initramfsWarning"], f"unconfirmed transcript drain left reboot unblocked: {state}"
+    assert not reboots(), "reboot proceeded after transcript writer failed to confirm drain"
+    live.env["PATH"] = orig_path
+    live.env.pop("OMARCHY_UPDATE_FLUSH_TIMEOUT_MS", None)
+    private_initramfs.unlink(missing_ok=True)
+    (shared / "initramfs-warning").unlink(missing_ok=True)
 
 
 def terminal_preserves_unsafe():
