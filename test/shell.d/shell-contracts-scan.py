@@ -182,78 +182,26 @@ def find_blocks(masked, type_name):
     return results
 
 
-def extract_arg(clean, pos):
-    n = len(clean)
-    i = pos
-    paren = bracket = brace = 0
-    in_str = None
-    while i < n:
-        ch = clean[i]
-        if in_str:
-            if ch == "\\" and i + 1 < n:
-                i += 2
-                continue
-            if ch == in_str:
-                in_str = None
-        else:
-            if ch in ('"', "'", "`"):
-                in_str = ch
-            elif ch == "(":
-                paren += 1
-            elif ch == ")":
-                paren -= 1
-            elif ch == "[":
-                bracket += 1
-            elif ch == "]":
-                if paren == 0 and bracket == 0 and brace == 0:
-                    return clean[pos:i]
-                bracket -= 1
-            elif ch == "{":
-                brace += 1
-            elif ch == "}":
-                brace -= 1
-            elif ch == "," and paren == 0 and bracket == 0 and brace == 0:
-                return clean[pos:i]
-        i += 1
-    return clean[pos:]
-
-
-def split_top_plus(expr):
+def command_parts(clean, masked, start):
+    # The two views have matching offsets. Only delimiters outside literals count.
     parts = []
-    start = 0
-    paren = bracket = brace = 0
-    in_str = None
-    i = 0
-    n = len(expr)
-    while i < n:
-        ch = expr[i]
-        if in_str:
-            if ch == "\\" and i + 1 < n:
-                i += 2
-                continue
-            if ch == in_str:
-                in_str = None
-        else:
-            if ch in ('"', "'", "`"):
-                in_str = ch
-            elif ch == "(":
-                paren += 1
-            elif ch == ")":
-                paren -= 1
-            elif ch == "[":
-                bracket += 1
-            elif ch == "]":
-                bracket -= 1
-            elif ch == "{":
-                brace += 1
-            elif ch == "}":
-                brace -= 1
-            elif ch == "+" and paren == 0 and bracket == 0 and brace == 0:
-                parts.append(expr[start:i].strip())
-                start = i + 1
-        i += 1
-    parts.append(expr[start:].strip())
-    return parts
+    part = start
+    depth = 0
+    end = len(masked)
+    for i in range(start, end):
+        ch = masked[i]
+        if depth == 0 and ch in ",]":
+            end = i
+            break
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif depth == 0 and ch == "+":
+            parts.append(clean[part:i].strip())
+            part = i + 1
+    parts.append(clean[part:end].strip())
+    return clean[start:end].strip(), parts
 
 
 def has_template_interpolation(expr):
@@ -263,12 +211,12 @@ def has_template_interpolation(expr):
     return False
 
 
-def find_shell_concat_hits(clean):
+def find_shell_concat_hits(clean, masked):
     hits = []
     for match in SHELL_EXEC_RE.finditer(clean):
         flag = match.group(3)
         line_no = clean.count("\n", 0, match.start()) + 1
-        expr = extract_arg(clean, match.end()).strip()
+        expr, parts = command_parts(clean, masked, match.end())
         if not expr:
             continue
         if "shellQuote(" in expr:
@@ -281,7 +229,6 @@ def find_shell_concat_hits(clean):
                 (line_no, f"template interpolation in bash {flag} command; use positional args")
             )
             continue
-        parts = split_top_plus(expr)
         if len(parts) > 1 and any(not PURE_STRING_RE.match(p) for p in parts):
             hits.append(
                 (line_no, f"dynamic string concatenation in bash {flag} command; use positional args")
@@ -329,7 +276,7 @@ def collect_violations(root):
                     f"(found {len(sync_images)}, max allowed {allowed_images})"
                 )
 
-        concat_hits = find_shell_concat_hits(clean)
+        concat_hits = find_shell_concat_hits(clean, masked)
         allowed_concat = SHELL_CONCAT_ALLOWLIST.get(rel, 0)
         if len(concat_hits) > allowed_concat:
             for ln, reason in concat_hits:
