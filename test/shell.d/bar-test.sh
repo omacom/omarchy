@@ -791,6 +791,11 @@ if command -v magick >/dev/null 2>&1; then
   [[ $got == "#101315" ]] || fail "light strip picks dark foreground" "$got"
   pass "bar-text-color picks dark foreground on light strip"
 
+  magick -size 192x108 xc:'#666666' -profile /usr/share/ghostscript/iccprofiles/scrgb.icc "PNG24:$color_tmp/linear.png"
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#ffffff' '#000000' --background "$color_tmp/linear.png" --screen 1920x1080)
+  [[ $got == "#000000" ]] || fail "linear gray looks light on the desktop" "$got"
+  pass "bar-text-color applies the wallpaper profile before choosing text"
+
   got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/split-h.png" --screen 1920x1080)
   [[ $got == "mist" ]] || fail "split light/dark horizontal strip falls back to mist" "$got"
   pass "bar-text-color falls back to mist on split horizontal strip"
