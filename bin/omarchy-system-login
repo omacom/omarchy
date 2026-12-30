@@ -34,6 +34,11 @@ config=$root/etc/greetd/config.toml
 splash=/usr/share/omarchy/default/splash
 username_pattern='^[a-z_][a-z0-9_-]*[$]?$'
 
+valid_username() {
+  local LC_ALL=C
+  [[ $1 =~ $username_pattern ]]
+}
+
 usage() {
   echo "Usage: omarchy-system-login [--root <dir>] (<user> [--autologin] | --no-autologin | --from-sddm | --reset)" >&2
   exit 1
@@ -142,7 +147,7 @@ case ${1:-} in
     ;;
 esac
 
-if [[ -n $user ]] && { [[ ! $user =~ $username_pattern ]] || ! user_exists "$user"; }; then
+if [[ -n $user ]] && { ! valid_username "$user" || ! user_exists "$user"; }; then
   if $carried; then
     # A name carried over from an older configuration whose account is gone:
     # show the login screen for nobody in particular instead.

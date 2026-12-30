@@ -214,6 +214,7 @@ SH
   wait "$owner" 2>/dev/null || true
   waitpid --exited --timeout 10 "$leader" || fail "orphaned test session stopped with its runner"
   wait "$leader" 2>/dev/null || true
+  [[ ! -d $HEADLESS_DIR ]] || fail "the watcher removed the vanished runner's private directory"
   trap - EXIT
 )
 pass "the private compositor exits if its runner disappears"

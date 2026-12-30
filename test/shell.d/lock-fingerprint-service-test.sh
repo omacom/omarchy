@@ -136,6 +136,18 @@ state.wakeProcess.running = false
 input(false)
 assert(state.fingerprintPaused && !state.wakeProcess.running, 'input after unlocking cannot resume fingerprint')
 assert(!state.lockIdleMonitor.enabled, 'the input monitor is disabled outside the lock')
+
+// The lock a suspend asks for can blank before that suspend begins, so the
+// request that starts the lock watches for the sleep too.
+let locked = false, watches = 0
+const ipc = { root: {
+  passwordPamConfigured: true, currentlyLocked: () => locked,
+  beginLock() { locked = true; return true }, noteSleepRequested() { if (locked) watches++ } } }
+const lockIpc = () => vm.runInNewContext('(function() {' + bodyAfter(qml, 'function lock(): string') + '})()', ipc)
+assertEqual(lockIpc(), 'ok', 'a lock request locks')
+assertEqual(watches, 1, 'the request that starts the lock watches for a sleep')
+lockIpc()
+assertEqual(watches, 2, 'a request while locked watches for a sleep')
 JS
 
 # Exercise the real PAM message and idle-blank handlers from Service.qml:
@@ -278,7 +290,7 @@ while kill -0 "$PPID" 2>/dev/null; do sleep 0.2; done
 SH
 chmod +x "$QML_FIXTURE_TMP/bin/gdbus"
 
-run_qml_fixture lock-fingerprint-service "fingerprint service handles enrollment, failures and recovery" Ui Commons
+run_qml_fixture lock-fingerprint-service "fingerprint service handles enrollment, failures and recovery" Ui Commons services
 
 # A new lock service asks fprintd-list about enrolment, and the scan fixture's
 # wiring check waits for that answer before it sends its stand-in line. Where

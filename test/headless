@@ -66,6 +66,10 @@ headless_exec() {
     trap '' TERM
     kill -TERM -- "-$$" 2>/dev/null || true
     waitpid --exited --timeout 2 "$$" || true
+    # If the runner vanished, its EXIT trap never removed the private directory.
+    if ! kill -0 "$owner" 2>/dev/null; then
+      rm -r -- "${pid_file%/*}" 2>/dev/null || true
+    fi
     kill -KILL -- "-$$" 2>/dev/null || true
   ) &
   exec Hyprland -c "$config"
