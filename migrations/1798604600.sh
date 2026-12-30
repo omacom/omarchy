@@ -51,7 +51,7 @@ for backend in "$@"; do
     ;;
   esac
 
-  other_enabled=0
+  enabled=0
   for f in "${files[@]}"; do
     [[ -f $f ]] || continue
     file_optout=0
@@ -59,29 +59,37 @@ for backend in "$@"; do
       if [[ -n $v && $v != "1" ]]; then
         optout=1
         file_optout=1
-      elif [[ $v == "1" && ${f##*/} != "hp-omnibook-ultra-14-psr.conf" ]]; then
-        other_enabled=1
+      elif [[ $v == "1" ]]; then
+        enabled=1
       fi
-    done < <(grep -v '^[[:space:]]*#' "$f" | grep -Eo '(^|[[:space:]"'\''])msm\.psr[_-]enabled=["'\'']?[^[:space:]"'\'']*' | sed 's/^.*msm\.psr[_-]enabled=["'\'']\{0,1\}//' || true)
+    done < <(awk '{
+      out=""; q=""
+      for (i=1; i<=length($0); i++) {
+        c=substr($0, i, 1)
+        if (q != "") { if (c == q) q=""; out=out c }
+        else if (c == "\"" || c == "\047") { q=c; out=out c }
+        else if (c == "#") break
+        else out=out c
+      }
+      print out
+    }' "$f" | grep -Eo '(^|[[:space:]"'\''])msm\.psr[_-]enabled=["'\'']?[^[:space:]"'\'']*' | sed 's/^.*msm\.psr[_-]enabled=["'\'']\{0,1\}//' || true)
 
     if [[ ${f##*/} == "hp-omnibook-ultra-14-psr.conf" ]] && ((!file_optout)); then
       managed_enablements+=("$f")
     fi
   done
 
-  if ((!other_enabled)); then
+  if ((!enabled)); then
     missing=1
   fi
 done
 
 if ((optout)); then
-  removed=0
-  for f in "${managed_enablements[@]}"; do
-    rm -f "$f"
-    removed=1
-  done
-  if ((removed)) || [[ -e $pending_marker ]]; then
+  if ((${#managed_enablements[@]} > 0)) || [[ -e $pending_marker ]]; then
     install -Dm644 /dev/null "$pending_marker"
+    for f in "${managed_enablements[@]}"; do
+      rm -f "$f"
+    done
     exit 2
   fi
   exit 0

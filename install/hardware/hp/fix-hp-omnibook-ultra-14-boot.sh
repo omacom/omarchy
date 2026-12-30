@@ -16,7 +16,17 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree hp,omnibook-ultra
       if [[ -n $v && $v != "1" ]]; then
         return 0
       fi
-    done < <(grep -v '^[[:space:]]*#' | grep -Eo '(^|[[:space:]"'\''])msm\.psr[_-]enabled=["'\'']?[^[:space:]"'\'']*' | sed 's/^.*msm\.psr[_-]enabled=["'\'']\{0,1\}//' || true)
+    done < <(awk '{
+      out=""; q=""
+      for (i=1; i<=length($0); i++) {
+        c=substr($0, i, 1)
+        if (q != "") { if (c == q) q=""; out=out c }
+        else if (c == "\"" || c == "\047") { q=c; out=out c }
+        else if (c == "#") break
+        else out=out c
+      }
+      print out
+    }' | grep -Eo '(^|[[:space:]"'\''])msm\.psr[_-]enabled=["'\'']?[^[:space:]"'\'']*' | sed 's/^.*msm\.psr[_-]enabled=["'\'']\{0,1\}//' || true)
     return 1
   }
 

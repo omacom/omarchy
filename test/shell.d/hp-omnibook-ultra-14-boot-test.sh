@@ -96,3 +96,10 @@ TEST_LIMINE_DIR="$dual_limine" TEST_CMDLINE_DIR="$dual_cmdline" TEST_CMDLINE_LOG
 [[ -e $dual_limine/hp-omnibook-ultra-14-psr.conf && ! -e $dual_cmdline/hp-omnibook-ultra-14-psr.conf && ! -s $cmdline_log ]] ||
   fail "boot leaf removes stale enablement on other loader while keeping group opt-out"
 pass "boot leaf removes stale enablement on other loader while keeping group opt-out"
+
+printf 'KERNEL_CMDLINE[default]+=" quiet" # msm.psr_enabled=0\n' >"$test_tmp/limine-inline-comment"
+: >"$cmdline_log"
+TEST_LIMINE_DEFAULT="$test_tmp/limine-inline-comment" TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
+[[ $(<"$cmdline_log") == "set hp-omnibook-ultra-14-psr msm.psr_enabled=1" ]] ||
+  fail "boot leaf ignores inline Limine comment opt-out" "$(<"$cmdline_log")"
+pass "boot leaf ignores inline Limine comment opt-out"
