@@ -634,6 +634,12 @@ SVG
   [[ $(sample) == "#ffffff" ]] || fail "bottom focal samples the black crop"
   pass "bar sampling follows horizontal and vertical focal windows"
 
+  magick -size 100x100 'xc:rgba(255,255,255,0.2)' "$backgrounds/test.png"
+  [[ $(sample --preview "$test_tmp/preview.jpg") == "#ffffff" ]] || fail "the translucent crop needs light text"
+  [[ $(magick "$test_tmp/preview.jpg" -format '%[fx:abs(mean-0.2)<0.01]' info:) == 1 ]] ||
+    fail "the preview composites translucent artwork over black"
+  pass "the preview and bar sample share the compositor's black base"
+
   # The fit foreground leaves the top bar in a letterbox. A white cover at 35%
   # opacity lightens the configured gray enough to change the contrast winner.
   magick -size 200x20 xc:white "$backgrounds/test.png"

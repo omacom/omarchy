@@ -270,8 +270,8 @@ samples=$(MAGICK_MEMORY_LIMIT=512MiB \
   MAGICK_DISK_LIMIT=0 \
   MAGICK_TIME_LIMIT=5 \
   MAGICK_THREAD_LIMIT=2 \
-  timeout --kill-after=1s 5s magick "${composition[@]}" "${preview[@]}" -gravity NorthWest -crop "$crop" +repage \
-  -background black -alpha remove -alpha off -colorspace sRGB -sample "$sample_geometry" -depth 8 -compress none ppm:- 2>/dev/null || true)
+  timeout --kill-after=1s 5s magick "${composition[@]}" -background black -alpha remove -alpha off "${preview[@]}" \
+  -gravity NorthWest -crop "$crop" +repage -colorspace sRGB -sample "$sample_geometry" -depth 8 -compress none ppm:- 2>/dev/null || true)
 [[ -n $samples ]] || fallback
 
 [[ $widget_spans =~ ^[0-9.,-]*$ ]] || widget_spans=""
