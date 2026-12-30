@@ -96,6 +96,33 @@ layer_absent() {
   ! layer_present "$1"
 }
 
+# Bar panels share a persistent surface per output, so ask the shell which
+# panels are drawn. Validate the probe response so a crashed shell or failed
+# IPC call never passes a "gone" check.
+panel_drawn() {
+  local probe
+  probe=$(omarchy-shell panels probe) || return 1
+  jq -e --arg id "$1" '(.drawn | type == "array") and (.drawn | index($id) != null) and any(.surfaces[]?; .mapped == true)' <<<"$probe" >/dev/null
+}
+
+panel_gone() {
+  local probe
+  probe=$(omarchy-shell panels probe) || return 1
+  jq -e --arg id "$1" '(.drawn | type == "array") and (.drawn | index($id) == null)' <<<"$probe" >/dev/null
+}
+
+any_panel_drawn() {
+  local probe
+  probe=$(omarchy-shell panels probe) || return 1
+  jq -e '(.drawn | type == "array") and (.drawn | length > 0) and any(.surfaces[]?; .mapped == true)' <<<"$probe" >/dev/null
+}
+
+no_panel_drawn() {
+  local probe
+  probe=$(omarchy-shell panels probe) || return 1
+  jq -e '(.drawn | type == "array") and (.drawn | length == 0)' <<<"$probe" >/dev/null
+}
+
 # Fullscreen overlays map on the overlay layer and unmap when closed.
 layer_on_overlay() {
   hyprctl -j layers | jq -e --arg ns "$1" '[.[].levels["3"][]? | select(.namespace == $ns)] | length > 0'

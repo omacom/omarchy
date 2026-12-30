@@ -9,6 +9,7 @@ import QtQml.Models
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "../../Ui/PanelSurface"
 import "BarModel.js" as BarModel
 
 Item {
@@ -634,6 +635,43 @@ Item {
     if (!left || !right) return false
     if (left === right) return true
     return sameScreen(left.screen, right.screen)
+  }
+
+  property double lastWidgetClickMs: 0
+
+  function closePopoutOffWidget(window, item, point) {
+    if (Date.now() - lastWidgetClickMs < 50) return
+    var owner = activePopout
+    if (!owner) return
+    for (var i = 0; i < moduleSlots.length; i++) {
+      var slot = moduleSlots[i]
+      if (BarModel.isDrawnSlot(slot) && sameWindow(slotWindow(slot), window) && Util.itemContainsPoint(slot, item, point.x, point.y)) return
+    }
+    if ("close" in owner) owner.close()
+  }
+
+  // Called by PanelSurface only during the brief initial Exclusive focus
+  // prime if a fast click lands on the bar strip before OnDemand takes over.
+  function pressBarPoint(screen, screenX, screenY, button) {
+    if (!screen || barHidden) return false
+    if (button !== Qt.LeftButton && button !== Qt.RightButton && button !== Qt.MiddleButton) return false
+    var strip = barSizeFor(screen.name)
+    var inStrip = position === "bottom" ? screenY >= screen.height - strip
+      : (position === "left" ? screenX <= strip
+      : (position === "right" ? screenX >= screen.width - strip : screenY <= strip))
+    if (!inStrip) return false
+    for (var i = 0; i < moduleSlots.length; i++) {
+      var slot = moduleSlots[i]
+      if (!BarModel.isDrawnSlot(slot)) continue
+      var win = slotWindow(slot)
+      if (!win || !sameScreen(win.screen, screen) || !win.contentItem) continue
+      var bx = position === "right" ? screenX - (screen.width - win.width) : screenX
+      var by = position === "bottom" ? screenY - (screen.height - win.height) : screenY
+      if (!Util.itemContainsPoint(slot, win.contentItem, bx, by)) continue
+      var local = slot.mapFromItem(win.contentItem, bx, by)
+      if (pressModuleClickTarget(slot, button, local.x, local.y)) return true
+    }
+    return false
   }
 
   function targetTooltipHovered(target) {
@@ -1545,6 +1583,7 @@ Item {
     var target = moduleClickTargetAt(slot, localX, localY)
     if (!target) return false
 
+    lastWidgetClickMs = Date.now()
     target.triggerPress(button)
     return true
   }
@@ -2321,66 +2360,90 @@ Item {
         opacity: root.consoleBlend
       }
 
+      // A panel open over the bar leaves the bar strip out of its input mask
+      // (PanelSurface), so a click on the strip that no widget takes closes it.
+      TapHandler {
+        acceptedButtons: Qt.AllButtons
+        onTapped: function(eventPoint) { root.closePopoutOffWidget(barWindow, barStrip, eventPoint.position) }
+      }
+
       Loader {
         anchors.fill: parent
         sourceComponent: root.vertical ? verticalBar : horizontalBar
       }
     }
 
-    PopupWindow {
+    // Drawn on the output's shared PanelSurface rather than a PopupWindow of
+    // its own: Quickshell destroys a window when it hides, rebuilding a GL
+    // context, swapchain, and glyph atlas on every tooltip hover and causing
+    // Hyprland to fade-ghost old tooltips over new ones.
+    Item {
       id: tooltipWindow
 
-      visible: barWindow.visible && root.tooltipShown && root.tooltipTarget !== null && root.tooltipText !== "" && root.targetBelongsToWindow(root.tooltipTarget, barWindow)
-      color: "transparent"
-      readonly property var shadowSpec: Shadow.surfaceSpec("tooltip")
-      implicitWidth: Math.ceil(tooltipBubble.implicitWidth) + shadowSpec.left + shadowSpec.right
-      implicitHeight: Math.ceil(tooltipBubble.implicitHeight) + shadowSpec.top + shadowSpec.bottom
-      mask: Region { item: tooltipBubble }
-
-      // Each show maps a fresh surface at a whole-number scale before Qt receives
-      // the output's fractional one. Keep the bubble transparent until it matches the bar.
-      readonly property bool scaleReady: visible && Math.round(devicePixelRatio * 120) === Math.round(barWindow.devicePixelRatio * 120)
-      property bool revealed: false
-
-      // Only hiding resets it: at a whole-number scale the ratio dips to 1 after the first frame.
-      onVisibleChanged: if (!visible) revealed = false
-      onScaleReadyChanged: if (scaleReady) Qt.callLater(function() {
-        if (tooltipWindow.scaleReady) tooltipWindow.revealed = true
-      })
-
-      anchor {
-        window: barWindow
-        adjustment: PopupAdjustment.Slide
-        edges: Edges.Top | Edges.Left
-        gravity: Edges.Bottom | Edges.Right
-        rect.width: 1
-        rect.height: 1
-
-        onAnchoring: {
-          var target = root.tooltipTarget
-          if (!root.targetBelongsToWindow(target, barWindow)) return
-
-          var popupWidth = tooltipBubble.width
-          var popupHeight = tooltipBubble.height
-          var localX = target.width / 2 - popupWidth / 2
-          var localY = target.height + 6
-
-          if (root.position === "bottom") {
-            localY = -popupHeight - 6
-          } else if (root.position === "left") {
-            localX = target.width + 6
-            localY = target.height / 2 - popupHeight / 2
-          } else if (root.position === "right") {
-            localX = -popupWidth - 6
-            localY = target.height / 2 - popupHeight / 2
-          }
-
-          var point = barWindow.contentItem.mapFromItem(target, localX, localY)
-          // qmllint disable unresolved-type
-          tooltipWindow.anchor.rect.x = Math.round(point.x - tooltipWindow.shadowSpec.left)
-          tooltipWindow.anchor.rect.y = Math.round(point.y - tooltipWindow.shadowSpec.top)
-          // qmllint enable unresolved-type
+      readonly property string screenName: barWindow.screen ? barWindow.screen.name : ""
+      property string activeTooltipScreen: ""
+      readonly property bool wanted: barWindow.visible && root.tooltipShown && root.tooltipTarget !== null && root.tooltipText !== "" && root.targetBelongsToWindow(root.tooltipTarget, barWindow)
+      function syncTooltipSurface() {
+        var next = wanted ? screenName : ""
+        if (activeTooltipScreen && activeTooltipScreen !== next) PanelSurface.setTooltipActive(activeTooltipScreen, false)
+        activeTooltipScreen = next
+        if (next) {
+          PanelSurface.wanted = true
+          PanelSurface.setTooltipActive(next, true)
         }
+      }
+      onWantedChanged: syncTooltipSurface()
+      onScreenNameChanged: syncTooltipSurface()
+      Component.onDestruction: if (activeTooltipScreen) PanelSurface.setTooltipActive(activeTooltipScreen, false)
+
+      parent: screenName ? PanelSurface.layers[screenName] || null : null
+      visible: wanted && parent !== null
+      // Over any panel card, as the popup was.
+      z: 1000000
+      readonly property var shadowSpec: Shadow.surfaceSpec("tooltip")
+      width: Math.ceil(tooltipBubble.implicitWidth) + shadowSpec.left + shadowSpec.right
+      height: Math.ceil(tooltipBubble.implicitHeight) + shadowSpec.top + shadowSpec.bottom
+
+      // The bar window's top-left on its output: it hugs the bar's edge.
+      readonly property real windowX: root.position === "right" && barWindow.screen ? barWindow.screen.width - barWindow.width : 0
+      readonly property real windowY: root.position === "bottom" && barWindow.screen ? barWindow.screen.height - barWindow.height : 0
+
+      function place() {
+        var target = root.tooltipTarget
+        if (!visible || !root.targetBelongsToWindow(target, barWindow)) return
+        var bubbleW = Math.ceil(tooltipBubble.implicitWidth)
+        var bubbleH = Math.ceil(tooltipBubble.implicitHeight)
+        var localX = target.width / 2 - bubbleW / 2
+        var localY = target.height + 6
+        if (root.position === "bottom") {
+          localY = -bubbleH - 6
+        } else if (root.position === "left") {
+          localX = target.width + 6
+          localY = target.height / 2 - bubbleH / 2
+        } else if (root.position === "right") {
+          localX = -bubbleW - 6
+          localY = target.height / 2 - bubbleH / 2
+        }
+        var point = barWindow.contentItem.mapFromItem(target, localX, localY)
+        var screenW = barWindow.screen ? barWindow.screen.width : bubbleW
+        var screenH = barWindow.screen ? barWindow.screen.height : bubbleH
+        // Keep the bubble on screen (same as PopupAdjustment.Slide), then offset
+        // by the shadow pad so the bubble lands at that exact screen position.
+        var bx = Math.max(0, Math.min(windowX + point.x, screenW - bubbleW))
+        var by = Math.max(0, Math.min(windowY + point.y, screenH - bubbleH))
+        x = Math.round(bx - shadowSpec.left)
+        y = Math.round(by - shadowSpec.top)
+      }
+
+      onVisibleChanged: place()
+      onWidthChanged: place()
+      onHeightChanged: place()
+      onWindowXChanged: place()
+      onWindowYChanged: place()
+      Connections {
+        target: root
+        function onTooltipTargetChanged() { tooltipWindow.place() }
+        function onTooltipTextChanged() { tooltipWindow.place() }
       }
 
       BorderSurface {
@@ -2388,7 +2451,6 @@ Item {
         x: tooltipWindow.shadowSpec.left
         y: tooltipWindow.shadowSpec.top
         shadowSection: "tooltip"
-        opacity: tooltipWindow.revealed ? 1 : 0
         implicitWidth: tooltipLabel.implicitWidth + 20
         implicitHeight: tooltipLabel.implicitHeight + 14
         color: Commons.Color.tooltip.background
@@ -3079,7 +3141,9 @@ Item {
       if (suppressClick) {
         suppressClick = false
         mouse.accepted = true
+        return
       }
+      root.closePopoutOffWidget(root.targetWindow(gestureArea), gestureArea, Qt.point(mouse.x, mouse.y))
     }
 
     onDoubleClicked: function(mouse) {
@@ -3619,7 +3683,9 @@ Item {
       property var heldTarget: null
       property real pressedX: 0
       property real pressedY: 0
-      readonly property bool canReorder: root.shell && typeof root.shell.mutateShellConfig === "function"
+      // Don't hijack fast panel-switching clicks into a 4px bar-widget drag
+      // while a panel is open.
+      readonly property bool canReorder: !root.activePopout && root.shell && typeof root.shell.mutateShellConfig === "function"
       readonly property real dragThreshold: Style.space(4)
 
       anchors.fill: parent
