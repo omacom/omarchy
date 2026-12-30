@@ -31,10 +31,16 @@ case "$1" in
         [[ ${TEST_GIT_UPSTREAM:-origin/quattro} != "none" ]] || exit 1
         echo "${TEST_GIT_UPSTREAM:-origin/quattro}"
         ;;
+      HEAD)
+        echo 0123456789abcdef0123456789abcdef01234567
+        ;;
       *)
         exit 1
         ;;
     esac
+    ;;
+  status)
+    exit 0
     ;;
   symbolic-ref)
     echo refs/heads/quattro
