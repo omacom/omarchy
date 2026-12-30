@@ -672,6 +672,98 @@ check_wf_size portrait "5000,10 270x480" 481x641 640x360
 check_wf_size smaller monitor:DP-2 1920x1080 960x540
 pass "wf-recorder honors the resolution limit before rotation without upscaling"
 
+# Audio alone goes to ffmpeg, on the default device asked for, without opening
+# the region picker or trying a screen recorder first.
+audio_bin="$tmp_dir/audio-bin"
+mkdir -p "$audio_bin"
+cat >"$audio_bin/pactl" <<'SH'
+#!/bin/bash
+case $1 in
+get-default-sink) echo test-sink ;;
+get-default-source) echo "${OMARCHY_TEST_SOURCE:-test-mic}" ;;
+esac
+SH
+cat >"$audio_bin/ffmpeg" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >"$OMARCHY_TEST_FFMPEG_ARGS"
+: >"${@: -1}"
+sleep 5
+SH
+for command in omarchy-capture-region gpu-screen-recorder wf-recorder; do
+  printf '#!/bin/bash\necho %s >>"$OMARCHY_TEST_SCREEN_CALLS"\nexit 1\n' "$command" >"$audio_bin/$command"
+done
+chmod +x "$audio_bin"/*
+
+record_audio_only() {
+  local run="$tmp_dir/audio-only-$1"
+  shift
+  mkdir -p "$run/recordings"
+  rm -f "$OMARCHY_TEST_NOTIFICATION_ARGS"
+  audio_only_status=0
+  PATH="$audio_bin:$PATH" XDG_RUNTIME_DIR="$run" OMARCHY_SCREENRECORD_DIR="$run/recordings" \
+    OMARCHY_TEST_FFMPEG_ARGS="$run/args" OMARCHY_TEST_SCREEN_CALLS="$run/screen-calls" \
+    "$ROOT/bin/omarchy-capture-screenrecording" --audio-only "$@" >/dev/null 2>&1 || audio_only_status=$?
+  pkill -f "$audio_bin/ffmpeg" 2>/dev/null || true
+  [[ ! -e $run/screen-calls ]] || fail "audio-only recording leaves the screen alone" "$(<"$run/screen-calls")"
+}
+
+record_audio_only mic --with-microphone-audio
+(( audio_only_status == 0 )) || fail "audio-only recording starts" "$audio_only_status"
+grep -Fxq test-mic "$tmp_dir/audio-only-mic/args" || fail "audio-only recording takes the default microphone"
+[[ $(<"$tmp_dir/audio-only-mic/omarchy-screenrecord-filename") == *.m4a ]] || fail "audio-only recording saves an .m4a"
+record_audio_only desktop --with-desktop-audio
+grep -Fxq test-sink.monitor "$tmp_dir/audio-only-desktop/args" || fail "audio-only recording takes the default output"
+pass "audio-only recording takes the chosen device and leaves the screen alone"
+
+OMARCHY_TEST_SOURCE=@DEFAULT_SOURCE@ record_audio_only no-mic --with-microphone-audio
+(( audio_only_status == 1 )) || fail "audio-only recording fails without a microphone" "$audio_only_status"
+[[ ! -e $tmp_dir/audio-only-no-mic/args && ! -e $tmp_dir/audio-only-no-mic/omarchy-screenrecord-pid ]] ||
+  fail "audio-only recording does not start without a microphone"
+grep -Fxq "$(omarchy-i18n capture.audioRecordingFailed)" "$OMARCHY_TEST_NOTIFICATION_ARGS" ||
+  fail "audio-only recording reports a missing microphone"
+pass "audio-only recording reports a missing microphone instead of starting"
+
+# The webcam alone is a source of its own: no region picker, no overlay, and
+# wf-recorder, which has no webcam input, is not tried when it fails.
+cat >"$audio_bin/gpu-screen-recorder" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >"$OMARCHY_TEST_GSR_ARGS"
+[[ ${OMARCHY_TEST_WEBCAM_BUSY:-} == "true" ]] && exit 1
+for i in "$@"; do
+  [[ -n ${take_next:-} ]] && { : >"$i"; break; }
+  [[ $i == "-o" ]] && take_next=1
+done
+sleep 5
+SH
+
+record_webcam_only() {
+  local run="$tmp_dir/webcam-only-$1"
+  shift
+  mkdir -p "$run/recordings"
+  rm -f "$OMARCHY_TEST_NOTIFICATION_ARGS"
+  webcam_only_status=0
+  PATH="$audio_bin:$PATH" XDG_RUNTIME_DIR="$run" OMARCHY_SCREENRECORD_DIR="$run/recordings" \
+    OMARCHY_TEST_GSR_ARGS="$run/args" OMARCHY_TEST_SCREEN_CALLS="$run/screen-calls" \
+    "$ROOT/bin/omarchy-capture-screenrecording" --webcam-only "$@" >/dev/null 2>&1 || webcam_only_status=$?
+  pkill -f "$audio_bin/gpu-screen-recorder" 2>/dev/null || true
+  [[ ! -e $run/screen-calls ]] || fail "webcam-only recording leaves the screen alone" "$(<"$run/screen-calls")"
+}
+
+record_webcam_only start --with-microphone-audio
+webcam_args=$(<"$tmp_dir/webcam-only-start/args")
+[[ $webcam_args == *$'-w\n/dev/video42\n'* && $webcam_args == *default_input* ]] ||
+  fail "webcam-only recording takes the first webcam and the audio asked for" "$webcam_args"
+(( webcam_only_status == 0 )) || fail "webcam-only recording starts" "$webcam_only_status"
+record_webcam_only resolution --resolution=640x360
+[[ $(<"$tmp_dir/webcam-only-resolution/args") == *$'-s\n640x360\n'* ]] ||
+  fail "webcam-only recording keeps to the resolution asked for" "$(<"$tmp_dir/webcam-only-resolution/args")"
+(( webcam_only_status == 0 )) || fail "webcam-only recording starts at the resolution asked for" "$webcam_only_status"
+OMARCHY_TEST_WEBCAM_BUSY=true record_webcam_only busy
+(( webcam_only_status == 1 )) || fail "webcam-only recording fails when the webcam is in use" "$webcam_only_status"
+grep -Fxq "$(omarchy-i18n capture.webcamRecordingFailed)" "$OMARCHY_TEST_NOTIFICATION_ARGS" ||
+  fail "webcam-only recording reports a webcam in use"
+pass "webcam-only recording takes the webcam alone and reports one that is in use"
+
 # Without wf-recorder, a recorder that cannot start leaves nothing behind.
 rm "$stub_bin/wf-recorder"
 none_runtime="$tmp_dir/none-runtime"
@@ -875,3 +967,23 @@ if OMARCHY_PROC_ROOT="$fake_proc" "$ROOT/bin/omarchy-capture-screenrecording-pro
   fail "process helper rejects missing --pid"
 fi
 pass "process helper verifies recorders directly via OMARCHY_PROC_ROOT"
+
+# An audio-only recording is an ffmpeg under a name of its own. Any other
+# ffmpeg the user runs must never be found, or a stop would signal it.
+ffmpeg_proc="$tmp_dir/ffmpeg-proc"
+mkdir -p "$ffmpeg_proc/201" "$ffmpeg_proc/202"
+for pid in 201 202; do
+  printf 'ffmpeg\n' >"$ffmpeg_proc/$pid/comm"
+  ln -s /usr/bin/ffmpeg "$ffmpeg_proc/$pid/exe"
+done
+printf 'ffmpeg\0-i\0omarchy-audio-recorder\0' >"$ffmpeg_proc/201/cmdline"
+if OMARCHY_PROC_ROOT="$ffmpeg_proc" "$ROOT/bin/omarchy-capture-screenrecording-process"; then
+  fail "process helper leaves other ffmpeg processes alone"
+fi
+printf 'omarchy-audio-recorder\0-i\0mic\0' >"$ffmpeg_proc/202/cmdline"
+OMARCHY_PROC_ROOT="$ffmpeg_proc" "$ROOT/bin/omarchy-capture-screenrecording-process" --pid 202 ||
+  fail "process helper finds an audio-only recorder"
+if OMARCHY_PROC_ROOT="$ffmpeg_proc" "$ROOT/bin/omarchy-capture-screenrecording-process" --pid 201; then
+  fail "process helper rejects another ffmpeg by --pid"
+fi
+pass "process helper tells an audio-only recorder from any other ffmpeg"

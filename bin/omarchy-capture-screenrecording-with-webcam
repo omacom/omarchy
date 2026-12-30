@@ -1,6 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Pick a webcam and start a screen recording with it
+# omarchy:args=[recording flags]
 # omarchy:examples=omarchy capture screenrecording-with-webcam
 
 mapfile -t devices < <(omarchy-capture-webcam-list)
@@ -16,6 +17,9 @@ else
   device="${selection%%[[:space:]]*}"
 fi
 
-exec omarchy-capture-screenrecording \
-  --with-desktop-audio --with-microphone-audio \
-  --with-webcam --webcam-device="$device"
+# Flags given replace the default of everything on.
+if (( $# == 0 )); then
+  set -- --with-desktop-audio --with-microphone-audio --with-webcam
+fi
+
+exec omarchy-capture-screenrecording "$@" --webcam-device="$device"

@@ -27,6 +27,8 @@ omarchy screenrecord --stop-recording         # Stop; prints the saved path
 Optional flags: `--with-desktop-audio`, `--with-microphone-audio`,
 `--with-webcam` (plus `--webcam-device=` and `--webcam-size=`), and
 `--resolution=<size>`. Without `--fullscreen` a region picker opens first.
+Add `--audio-only` to the audio flags to record just the sound, to an `.m4a`,
+or `--webcam-only` to record the webcam in place of the screen.
 Recordings land in the configured Videos directory (override with
 `OMARCHY_SCREENRECORD_DIR`). Resize a live webcam overlay with
 `omarchy capture webcam resize <smaller|larger|reset|small|medium|large>`.

@@ -42,7 +42,9 @@ These bindings only exist while Omasnap is open, so they can't collide with anyt
 
 ## Screen recording
 
-`Alt + Print Screen` opens _Trigger > Capture > Screenrecord_, which asks what you want on the soundtrack: no audio, desktop audio, desktop plus microphone, or desktop plus microphone plus webcam. That last one only shows up if you actually have a camera plugged in. Pick one and Omarchy's recording picker lets you drag a region or click a window or monitor. To skip the menu and record with no audio right away, hit `Super + Shift + Ctrl + Alt + C`.
+`Alt + Print Screen` opens _Trigger > Capture > Screenrecord_, a row of buttons. Record is on the left, and on the right are switches for the screen, desktop audio, the microphone, and the webcam. Turn on what you want, in any mix, and the text in the middle says what the highlighted button does. The arrow keys move along the row, and `Return` or `Space` presses a button, so `Alt + Print Screen` then `Return` records what you recorded last time. With the screen on, Omarchy's recording picker then lets you drag a region or click a window or monitor. To skip the menu and record with no audio right away, hit `Super + Shift + Ctrl + Alt + C`.
+
+You can also type what you want, like `mic` or `webcam`, to pick a ready-made mix from a list.
 
 The result is an MP4 in `~/Videos`, named `screenrecording-2026-08-13_14-22-05.mp4`. Set `OMARCHY_SCREENRECORD_DIR` to change that, but note that unlike the screenshot directory, this one has to exist already, or the recording refuses to start.
 
@@ -51,6 +53,16 @@ Recording runs on gpu-screen-recorder, which encodes on the GPU at 60fps and fal
 While you're recording, a little indicator shows up in the top bar. Click it to stop. You can also stop with `Alt + Print Screen` again, or with the _Stop Screenrecording_ entry under _Trigger > Capture > Screenrecord_, which only appears while something is actually recording.
 
 Stopping does a bit of tidying before it hands you the file: the first frame gets trimmed, and if there's audio, its loudness is evened out (to -14 LUFS) and the pop at the very start is muted out. Then a notification appears with a thumbnail from the recording. Choose _Open_ to play the file in Omaview, or _Cut_ to trim it in Omacut.
+
+### Audio only
+
+With the screen and the webcam off, you record sound alone: the microphone makes a voice recorder, desktop audio takes whatever is playing, and both together are mixed. They use the same default input and output as a screen recording, and start right away, since there is no region to pick.
+
+You stop them the same way, and get an M4A named `audiorecording-2026-08-13_14-22-05.m4a` in the same directory as your screen recordings. From the terminal, that's `omarchy screenrecord --audio-only --with-microphone-audio`, with `--with-desktop-audio` instead or as well.
+
+### Webcam only
+
+With the webcam on and the screen off, you record the camera by itself, with whichever audio is on, as `webcamrecording-2026-08-13_14-22-05.mp4`. There's no preview while it records, since only one program can use the camera at a time. From the terminal, that's `omarchy screenrecord --webcam-only`. It needs gpu-screen-recorder, so it isn't available where Omarchy records with wf-recorder.
 
 ### The webcam overlay
 

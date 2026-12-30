@@ -49,7 +49,7 @@ BarIndicator {
 
   function isRecorder(node) {
     var binary = node.properties ? node.properties["application.process.binary"] : ""
-    return binary === "gpu-screen-recorder" || binary === "wf-recorder"
+    return binary === "gpu-screen-recorder" || binary === "wf-recorder" || binary === "omarchy-audio-recorder"
   }
 
   // Quickshell reports the peak on the cubic scale PipeWire volumes use, so

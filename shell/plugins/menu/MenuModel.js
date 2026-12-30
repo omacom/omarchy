@@ -44,6 +44,8 @@ function normalizeItem(id, raw) {
     ctrl: value.ctrl || "",
     important: value.important === true,
     localSearch: value.localSearch === true,
+    controls: value.controls || "",
+    searchOnly: value.searchOnly === true,
     belowList: value.belowList === true
   }
 }

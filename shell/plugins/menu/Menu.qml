@@ -121,6 +121,7 @@ Item {
   property bool deleteConfirmOpen: false
   property var deleteTarget: null
   onOpenedChanged: {
+    if (root.opened) controls.cursor = 0
     heldModifiers = 0
     if (!opened) { deleteConfirmOpen = false; deleteTarget = null }
   }
@@ -156,12 +157,20 @@ Item {
   property int dividerHeight: Style.space(17)
   property bool searchDivider: false
   property int layoutSerial: 0
-  readonly property var menuWidths: ({ "trigger.capture.screenrecord": 520, "appearance.font": 520, "update.kernel": 520, "setup.security.ssh": 360 })
+  readonly property var menuWidths: ({ "trigger.capture.screenrecord": 640, "appearance.font": 520, "update.kernel": 520, "setup.security.ssh": 360 })
   property int cardWidth: Math.min(Style.space(root.dmenuActive ? root.dmenuWidth : (root.menuWidths[root.activeMenu] || 300)), panel.roomAcross)
   property int visibleRowsHeight: root.dmenuActive ? dmenuRowListHeight(layoutSerial, filterText) : rowListHeight(layoutSerial, filterText, searchDivider)
   property int cardHeight: root.dmenuActive
     ? Math.min(cardChrome + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight), panel.room)
-    : Math.min(cardChrome + contentSpacing + visibleRowsHeight, panel.room)
+    : Math.min(cardChrome + contentSpacing + visibleRowsHeight + (controlsActive ? controls.implicitHeight + (visibleRowsHeight > 0 ? contentSpacing : 0) : 0), panel.room)
+
+  // A submenu with `controls:` opens on a row of buttons instead of its
+  // `searchOnly:` rows, which a search inside it still finds.
+  readonly property bool controlsActive: {
+    if (root.dmenuActive || root.filterText.trim()) return false
+    var active = root.items[root.activeMenu]
+    return !!active && active.controls === "screenrecord"
+  }
 
   function finishRequest(selection) {
     if (!root.requestActive || !root.doneFile) {
@@ -245,7 +254,7 @@ Item {
 
   function rowListHeight(_serial, _filter, _divider) {
     var rows = root.displayRows
-    if (rows.length === 0) return root.baseRowHeight
+    if (rows.length === 0) return root.controlsActive ? 0 : root.baseRowHeight
 
     var totals = []
     var total = 0
@@ -693,7 +702,7 @@ Item {
   function settleCursor() {
     var target = root.nextSelectable(root.selectedIndex, 1)
     root.selectedIndex = target >= 0 ? target : 0
-    root.cursorActive = target >= 0
+    root.cursorActive = target >= 0 && !(root.controlsActive && controls.cursor >= 0)
   }
 
   function rebuildDmenuDisplay() {
@@ -823,6 +832,7 @@ Item {
         var child = root.item(root.itemOrder[j])
         if (!child || child.parent !== active) continue
         if (altVariants[child.id]) continue
+        if (child.searchOnly && root.controlsActive) continue
         if (!root.isVisible(child)) continue
         rows.push(root.displayRow(child, child.description, child.order))
       }
@@ -876,6 +886,35 @@ Item {
       if (underhang > 0) resultList.contentY = Math.max(resultList.contentY - underhang, resultList.originY)
     }
   }
+
+  // Keys for the row of buttons. False leaves the key to the menu.
+  function controlsKey(event) {
+    if (event.modifiers & ~(Qt.KeypadModifier | Qt.ShiftModifier)) return false
+    var key = Util.readingKey(event)
+    if (controls.cursor < 0) {
+      // Up from the first row below returns to the buttons.
+      if (key !== Qt.Key_Up || root.selectedIndex > 0) return false
+      root.cursorActive = false
+      controls.cursor = 0
+      return true
+    }
+    if (key === Qt.Key_Left) return controls.move(-1)
+    if (key === Qt.Key_Right) return controls.move(1)
+    if (key === Qt.Key_Return || key === Qt.Key_Enter || key === Qt.Key_Space) {
+      controls.activate()
+      return true
+    }
+    if (key === Qt.Key_Down && displayModel.count > 0) {
+      controls.cursor = -1
+      root.selectedIndex = 0
+      root.settleCursor()
+      return true
+    }
+    return key === Qt.Key_Up || key === Qt.Key_Down || key === Qt.Key_PageUp || key === Qt.Key_PageDown
+  }
+
+  // The buttons hold the cursor when their menu opens.
+  onControlsActiveChanged: if (controlsActive) controls.cursor = 0
 
   function select(delta) {
     if (displayModel.count === 0) return
@@ -1199,6 +1238,7 @@ Item {
   function selectFromPointer(index, item, mouse) {
     if (!pointerGate.moved(item, mouse)) return
     if (!root.rowSelectable(index)) return
+    if (root.controlsActive) controls.cursor = -1
     root.cursorActive = true
     root.selectedIndex = index
   }
@@ -1510,7 +1550,8 @@ Item {
       if (root.mode === "keybindings" && !root.keybindingsLoaded) return
       if (shown && cardTop < 0) {
         cardTop = effectiveCardTop
-        maxRowsHeight = root.visibleRowsHeight
+        // The row of buttons is no measure for the rows a search in it lists.
+        maxRowsHeight = root.controlsActive ? -1 : root.visibleRowsHeight
       }
     }
     onShownChanged: if (!shown) { cardTop = -1; maxRowsHeight = -1 }
@@ -1607,6 +1648,8 @@ Item {
 
           if (event.key === Qt.Key_Delete) {
             root.requestDeleteSelected()
+            event.accepted = true
+          } else if (root.controlsActive && root.controlsKey(event)) {
             event.accepted = true
           } else if (event.key === Qt.Key_Escape) {
             if (root.filterText) root.setFilter("")
@@ -1728,8 +1771,23 @@ Item {
 
         }
 
+        ScreenrecordControls {
+          id: controls
+          visible: root.controlsActive
+          width: parent.width
+          height: implicitHeight
+          recording: root.whenResults["trigger.capture.screenrecord.stop"] === true
+          webcamAvailable: root.whenResults["trigger.capture.screenrecord.webcam"] !== false
+          foreground: root.foreground
+          selectedText: root.selectedText
+          fontFamily: root.fontFamily
+          onRun: function(command) { root.applySelected("trigger.capture.screenrecord", command) }
+          onCursorChanged: if (cursor >= 0 && root.controlsActive) root.cursorActive = false
+        }
+
         Item {
           width: parent.width
+          visible: height > 0
           height: root.visibleRowsHeight
 
           ListView {

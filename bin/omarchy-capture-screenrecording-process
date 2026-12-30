@@ -45,13 +45,18 @@ is_recorder() {
   # Linux appends this when an upgrade unlinks a still-running executable.
   exe=${exe% (deleted)}
   exe=${exe##*/}
-  [[ $exe == "gpu-screen-recorder" || $exe == "wf-recorder" ]]
+  [[ $exe == "gpu-screen-recorder" || $exe == "wf-recorder" ]] && return
+
+  # An audio-only recording is an ffmpeg started under a name of its own.
+  local name
+  [[ $exe == "ffmpeg" ]] && { IFS= read -r -d '' name <"$proc_root/$1/cmdline"; } 2>/dev/null &&
+    [[ $name == "omarchy-audio-recorder" ]]
 }
 
 comm_is_recorder() {
   local comm
   { IFS= read -r comm <"$proc_root/$1/comm"; } 2>/dev/null || return 1
-  [[ $comm == "gpu-screen-reco" || $comm == "gpu-screen-recorder" || $comm == "wf-recorder" ]]
+  [[ $comm == "gpu-screen-reco" || $comm == "gpu-screen-recorder" || $comm == "wf-recorder" || $comm == "ffmpeg" ]]
 }
 
 # Linux truncates a process name to 15 characters: gpu-screen-recorder runs as
@@ -75,7 +80,7 @@ else
       if [[ -O $proc_root/$pid ]] && is_recorder "$pid"; then
         matched+=("$pid")
       fi
-    done < <(grep -lE '^(gpu-screen-reco(rder)?|wf-recorder)$' "${comm_files[@]}" 2>/dev/null)
+    done < <(grep -lE '^(gpu-screen-reco(rder)?|wf-recorder|ffmpeg)$' "${comm_files[@]}" 2>/dev/null)
   fi
 fi
 

@@ -515,17 +515,26 @@
   "trigger.capture.color": {
     "label": "Color"
   },
+  "trigger.capture.screenrecord.only-microphone": {
+    "label": "Only microphone audio"
+  },
+  "trigger.capture.screenrecord.only-desktop": {
+    "label": "Only desktop audio"
+  },
+  "trigger.capture.screenrecord.only-desktop-microphone": {
+    "label": "Only desktop + microphone audio"
+  },
   "trigger.capture.screenrecord.no-audio": {
-    "label": "With no audio"
+    "label": "Desktop with no audio"
   },
   "trigger.capture.screenrecord.desktop-audio": {
-    "label": "With desktop audio"
+    "label": "Desktop with audio"
   },
   "trigger.capture.screenrecord.microphone": {
-    "label": "With desktop + microphone audio"
+    "label": "Desktop with audio + microphone audio"
   },
   "trigger.capture.screenrecord.webcam": {
-    "label": "With desktop + microphone audio + webcam"
+    "label": "Desktop with audio + microphone audio + webcam"
   },
   "trigger.transcode": {
     "label": "Transcode"

@@ -2,8 +2,8 @@
 
 # omarchy:summary=Start or stop screen recording
 # omarchy:group=capture
-# omarchy:args=[--fullscreen] [--with-desktop-audio] [--with-microphone-audio] [--with-webcam] [--webcam-device=<device>] [--webcam-size=<small|medium|large>] [--resolution=<size>] [--stop-recording] [--status]
-# omarchy:examples=omarchy screenrecord | omarchy capture screenrecording --with-desktop-audio
+# omarchy:args=[--fullscreen] [--with-desktop-audio] [--with-microphone-audio] [--audio-only] [--webcam-only] [--with-webcam] [--webcam-device=<device>] [--webcam-size=<small|medium|large>] [--resolution=<size>] [--stop-recording] [--status]
+# omarchy:examples=omarchy screenrecord | omarchy capture screenrecording --with-desktop-audio | omarchy capture screenrecording --audio-only --with-microphone-audio
 # omarchy:aliases=omarchy screenrecord
 #
 # Env: OMARCHY_SCREENRECORD_USE_PORTAL=true skips the built-in slurp picker and
@@ -25,9 +25,18 @@
 # device, so desktop and microphone audio together go through a temporary null
 # sink. Use --resolution=1280x720 to limit the output or --resolution=0x0
 # for native pixels. Portal capture requires gpu-screen-recorder.
+#
+# --audio-only records the chosen audio without the screen, to an .m4a. It uses
+# ffmpeg, since gpu-screen-recorder 6.2.0 crashes when given no video source,
+# and takes its one device from the same lookup and mix as wf-recorder.
+#
+# --webcam-only records the webcam in place of the screen, with whichever audio
+# is asked for. It needs gpu-screen-recorder, as wf-recorder has no webcam input.
 
 DESKTOP_AUDIO="false"
 MICROPHONE_AUDIO="false"
+AUDIO_ONLY="false"
+WEBCAM_ONLY="false"
 WEBCAM="false"
 WEBCAM_DEVICE=""
 WEBCAM_SIZE="medium"
@@ -63,6 +72,8 @@ for arg in "$@"; do
   case "$arg" in
   --with-desktop-audio) DESKTOP_AUDIO="true" ;;
   --with-microphone-audio) MICROPHONE_AUDIO="true" ;;
+  --audio-only) AUDIO_ONLY="true" ;;
+  --webcam-only) WEBCAM_ONLY="true" ;;
   --with-webcam) WEBCAM="true" ;;
   --webcam-device=*) WEBCAM_DEVICE="${arg#*=}" ;;
   --webcam-size=*) WEBCAM_SIZE="${arg#*=}" ;;
@@ -81,6 +92,16 @@ small | medium | large) ;;
   ;;
 esac
 
+if [[ $AUDIO_ONLY == "true" && $WEBCAM_ONLY == "true" ]]; then
+  echo "--audio-only and --webcam-only cannot be combined" >&2
+  exit 1
+fi
+
+if [[ $AUDIO_ONLY == "true" && $DESKTOP_AUDIO != "true" && $MICROPHONE_AUDIO != "true" ]]; then
+  echo "--audio-only needs --with-desktop-audio, --with-microphone-audio, or both" >&2
+  exit 1
+fi
+
 # --status only answers whether our recording runs, for the bar and the menu, so
 # it skips looking up the recordings directory. Only a start checks that the
 # directory exists (below), so a running recording stays stoppable.
@@ -89,10 +110,8 @@ if [[ $STATUS != "true" ]]; then
   OUTPUT_DIR="${OMARCHY_SCREENRECORD_DIR:-${XDG_VIDEOS_DIR:-$HOME/Videos}}"
 fi
 
-start_webcam_overlay() {
-  cleanup_webcam
-
-  # Auto-detect first available webcam if none specified
+# Auto-detect first available webcam if none specified
+find_webcam() {
   if [[ -z $WEBCAM_DEVICE ]]; then
     WEBCAM_DEVICE=$(omarchy-capture-webcam-list | sed -n '1s/[[:space:]].*//p')
     if [[ -z $WEBCAM_DEVICE ]]; then
@@ -100,6 +119,11 @@ start_webcam_overlay() {
       return 1
     fi
   fi
+}
+
+start_webcam_overlay() {
+  cleanup_webcam
+  find_webcam || return 1
 
   # Try preferred 16:9 resolutions in order, use first available
   local preferred_resolutions=("640x360" "1280x720" "1920x1080")
@@ -238,6 +262,11 @@ select_capture_target() {
 recorder_backends() {
   local backend found=false
 
+  if [[ $AUDIO_ONLY == "true" ]]; then
+    echo ffmpeg
+    return
+  fi
+
   for backend in gpu-screen-recorder wf-recorder; do
     if omarchy-cmd-present "$backend"; then
       echo "$backend"
@@ -249,7 +278,7 @@ recorder_backends() {
   $found || echo gpu-screen-recorder
 }
 
-# wf-recorder records a single audio device. Map the desktop/mic flags onto one:
+# wf-recorder and ffmpeg record a single audio device. Map the desktop/mic flags onto one:
 # desktop -> default sink monitor, mic -> default source. When both are requested,
 # route them through a throwaway null sink so a single track carries both; the
 # module ids are saved to PA_MODULES_FILE so stop can unload them. A requested
@@ -296,6 +325,8 @@ wf_audio_device() {
 }
 
 wf_audio_unavailable() {
+  # With no other source to carry on with, the failed start is what gets reported.
+  [[ $AUDIO_ONLY == "true" && $DESKTOP_AUDIO != "$MICROPHONE_AUDIO" ]] && return
   omarchy-notification-send -u critical "$(omarchy-i18n capture.recordingWithoutAudio "$1")" "$(omarchy-i18n capture.audioNotAdded "$1")" >/dev/null 2>&1
 }
 
@@ -368,6 +399,22 @@ launch_wf_recorder() {
   REC_PID=$!
 }
 
+# Launches ffmpeg on the chosen audio alone, backgrounded, with REC_PID set. The
+# name it runs under tells omarchy-capture-screenrecording-process and the bar
+# indicator this recorder from any other ffmpeg. One-second fragments keep the
+# file playable if ffmpeg has to be killed before it can finish it.
+launch_audio_recorder() {
+  local filename=$1 dev
+  dev=$(wf_audio_device)
+  [[ -n $dev ]] || return 1
+
+  PULSE_PROP="application.process.binary=omarchy-audio-recorder" \
+    bash -c 'exec -a omarchy-audio-recorder ffmpeg "$@"' bash \
+    -nostdin -loglevel error -f pulse -i "$dev" -c:a aac \
+    -movflags +empty_moov+default_base_moof -frag_duration 1000000 "$filename" 9>&- 2>>"$LOG_FILE" &
+  REC_PID=$!
+}
+
 start_cancelled() {
   [[ -e $CANCEL_FILE ]]
 }
@@ -391,13 +438,21 @@ start_screenrecording() {
   # this one from the toggle until it has started and saved its own.
   rm -f "$REC_PID_FILE"
   local capture_args=()
-  local target
+  local target fps=60
 
   # Opt-in path for HDR, external-GPU monitors, and window capture (all things
   # the portal backend supports and the kms backend doesn't). Default flow uses
   # slurp + the kms backend, which avoids the EGL DMA-BUF modifier import
   # failures the portal path can hit on some configurations.
-  if [[ ${OMARCHY_SCREENRECORD_USE_PORTAL:-false} == "true" ]]; then
+  if [[ $AUDIO_ONLY == "true" ]]; then
+    target="audio"
+  elif [[ $WEBCAM_ONLY == "true" ]]; then
+    find_webcam || return 1
+    target="webcam"
+    fps=30
+    capture_args=(-w "$WEBCAM_DEVICE")
+    [[ -n $RESOLUTION ]] && capture_args+=(-s "$RESOLUTION")
+  elif [[ ${OMARCHY_SCREENRECORD_USE_PORTAL:-false} == "true" ]]; then
     target="portal"
     capture_args=(-w portal -s "${RESOLUTION:-$(default_resolution)}")
   elif [[ $FULLSCREEN == "true" ]]; then
@@ -420,18 +475,29 @@ start_screenrecording() {
     esac
   fi
 
-  [[ $WEBCAM == "true" ]] && start_webcam_overlay "$target"
+  [[ $WEBCAM == "true" && $AUDIO_ONLY != "true" && $WEBCAM_ONLY != "true" ]] && start_webcam_overlay "$target"
   start_cancelled && return 1
 
-  local filename="$OUTPUT_DIR/screenrecording-$(date +'%Y-%m-%d_%H-%M-%S').mp4"
+  local stamp filename
+  stamp=$(date +'%Y-%m-%d_%H-%M-%S')
+  if [[ $AUDIO_ONLY == "true" ]]; then
+    filename="$OUTPUT_DIR/audiorecording-$stamp.m4a"
+  elif [[ $WEBCAM_ONLY == "true" ]]; then
+    filename="$OUTPUT_DIR/webcamrecording-$stamp.mp4"
+  else
+    filename="$OUTPUT_DIR/screenrecording-$stamp.mp4"
+  fi
   local backend pid=""
 
   for backend in $(recorder_backends); do
-    [[ $backend == "wf-recorder" && $target == "portal" ]] && continue
+    [[ $backend == "wf-recorder" && $target == @(portal|webcam) ]] && continue
     echo "===== $(date '+%F %T') args: $* backend: $backend target: $target =====" >>"$LOG_FILE"
 
     if [[ $backend == "wf-recorder" ]]; then
       launch_wf_recorder "$target" "$filename" || continue
+      pid=$REC_PID
+    elif [[ $backend == "ffmpeg" ]]; then
+      launch_audio_recorder "$filename" || continue
       pid=$REC_PID
     else
       local audio_devices=""
@@ -452,7 +518,7 @@ start_screenrecording() {
 
       [[ -n $audio_devices ]] && audio_args+=(-a "$audio_devices" -ac aac)
 
-      gpu-screen-recorder "${capture_args[@]}" "${encoder_args[@]}" -k auto -f 60 -fm cfr -fallback-cpu-encoding yes -o "$filename" "${audio_args[@]}" 9>&- 2>>"$LOG_FILE" &
+      gpu-screen-recorder "${capture_args[@]}" "${encoder_args[@]}" -k auto -f "$fps" -fm cfr -fallback-cpu-encoding yes -o "$filename" "${audio_args[@]}" 9>&- 2>>"$LOG_FILE" &
       pid=$!
     fi
 
@@ -485,6 +551,12 @@ start_screenrecording() {
     wf_audio_cleanup
     rm -f "$filename"
   done
+
+  if [[ $AUDIO_ONLY == "true" ]]; then
+    omarchy-notification-send -u critical "$(omarchy-i18n capture.audioRecordingFailed)" "$(omarchy-i18n capture.audioRecordingFailedHint)"
+  elif [[ $WEBCAM_ONLY == "true" ]]; then
+    omarchy-notification-send -u critical "$(omarchy-i18n capture.webcamRecordingFailed)" "$(omarchy-i18n capture.webcamRecordingFailedHint)"
+  fi
 
   return 1
 }
@@ -550,10 +622,23 @@ stop_screenrecording() {
     local image_args=()
     [[ -s $preview ]] && image_args=(--image "$preview")
 
-    omarchy-notification-send "$(omarchy-i18n capture.recordingSaved)" "$(recording_details "$filename")" \
+    # Omacut only trims videos.
+    local title cut_args=()
+    if [[ $filename == *.m4a ]]; then
+      title=$(omarchy-i18n capture.audioRecordingSaved)
+    else
+      if [[ ${filename##*/} == webcamrecording-* ]]; then
+        title=$(omarchy-i18n capture.webcamRecordingSaved)
+      else
+        title=$(omarchy-i18n capture.recordingSaved)
+      fi
+      cut_args=(--action "$(omarchy-i18n capture.recordingCut)" omacut)
+    fi
+
+    omarchy-notification-send "$title" "$(recording_details "$filename")" \
       "${image_args[@]}" \
       --action "$(omarchy-i18n capture.recordingOpen)" omaview open \
-      --action "$(omarchy-i18n capture.recordingCut)" omacut \
+      "${cut_args[@]}" \
       --with "$filename"
 
     # The shell loads the preview into memory when the toast appears and never
@@ -644,7 +729,7 @@ finalize_recording() {
     args+=(-ar 48000 -af "volume=enable='lt(t,0.4)':volume=0,afade=t=in:st=0.4:d=0.05,loudnorm=I=-14:TP=-1.5:LRA=11")
   fi
 
-  local processed="${latest%.mp4}-processed.mp4"
+  local processed="${latest%.*}-processed.${latest##*.}"
   if ffmpeg "${args[@]}" "$processed" -loglevel quiet 2>/dev/null; then
     mv "$processed" "$latest"
   else
@@ -715,6 +800,10 @@ fi
         rm -f "$STARTING_FILE"
         wf_audio_cleanup
         cleanup_webcam
+        # A start with no picker to back out of has failed unless it was cancelled.
+        if [[ $AUDIO_ONLY == "true" || $WEBCAM_ONLY == "true" ]] && ! start_cancelled; then
+          exit 1
+        fi
         rm -f "$CANCEL_FILE"
       fi
     fi
