@@ -147,8 +147,8 @@ from omarchy_voice.engine import (
 from omarchy_voice.preview import PreviewSpeechClient, VoiceTurnPreview
 from omarchy_voice.language import voice_phrase
 from omarchy_voice import computer
-from omarchy_voice import speech
-speech.SPEECH_DIR = Path("/nonexistent")  # what is installed here must not decide what is tested
+from omarchy_voice import hearing, speech
+speech.SPEECH_DIR = hearing.LIBRARY = Path("/nonexistent")  # what is installed here must not decide what is tested
 
 tmp = Path(sys.argv[1])
 
@@ -1148,17 +1148,22 @@ with patch("omarchy_voice.engine.is_session_locked", return_value=False), \
     assert str(exc) == "brain test"
   assert resolve.call_args.kwargs["allow_desktop_actions"] is False
 
-# --- English is heard without the voice server, unless one of the server's own voices speaks ---
-from omarchy_voice import hearing
+# --- What comes with Omarchy hears its languages, unless one of the voice server's own voices speaks them. In others it hears English, if they weren't asked for ---
 from omarchy_voice.engine import _session_voice
-for language, voice, shipped in (("en", "woman", True), ("en-GB", "man", True), ("en", "af_heart", False), ("da", "woman", False)):
+server = SimpleNamespace(recipe="server")
+for language, config, voice, installed, expected in (
+  ("en", {}, "woman", (), ("en", hearing.ENDPOINT)), ("en-GB", {}, "man", (), ("en-GB", hearing.ENDPOINT)), ("en", {}, "af_heart", (), ("en", None)),
+  ("de", {}, "woman", (), ("de", hearing.ENDPOINT)), ("de", {}, "woman", ("de",), ("de", server)),
+  ("de", {}, "woman", ("paired de",), ("de", hearing.ENDPOINT)), ("en", {"language": "de"}, "woman", ("paired de",), ("de", server)),
+  ("en", {"language": "pt-BR"}, "woman", (), ("pt-BR", hearing.ENDPOINT)),
+  ("da", {}, "woman", (), ("en", hearing.ENDPOINT)), ("da", {}, "woman", ("da",), ("da", server)), ("en", {"language": "da"}, "woman", (), ("da", None)),
+):
   with patch("omarchy_voice.engine.desktop_language", return_value=language), \
-       patch("omarchy_voice.engine._load_voice_config", return_value={}), \
+       patch("omarchy_voice.engine._load_voice_config", return_value=config), \
        patch("omarchy_voice.engine.speech.speaks", side_effect=lambda name, code: name in ("woman", "man") and code.startswith("en")), \
        patch("omarchy_voice.engine.hearing.available", return_value=True), \
-       patch("omarchy_voice.engine.discover_voice_model", return_value=None) as discover:
-    assert (_session_voice(voice)[1] is hearing.ENDPOINT) is shipped, (language, voice)
-    assert discover.called is not shipped
+       patch("omarchy_voice.engine.discover_voice_model", side_effect=lambda code, allow_remote=True: server if code in installed or allow_remote and f"paired {code}" in installed else None):
+    assert _session_voice(voice) == expected, (language, config, voice, installed)
 
 # Omi waits for the rest of a sentence that can't end there, and hears each silence out only once.
 ear = hearing.Hearing()
@@ -1167,6 +1172,11 @@ with patch.object(ear, "transcribe", side_effect=("Open the.", "Open the browser
     assert ear.turn_complete(b"") is complete and ear.turn_complete(b"") is complete
     ear._complete = None  # as when speech goes on
   assert heard.call_count == 4
+ear.language = "de"
+with patch.object(ear, "transcribe", side_effect=("Öffne den", "Mach das Licht an.")):
+  assert not ear.turn_complete(b"")
+  ear._complete = None
+  assert ear.turn_complete(b"")
 
 # --- Concurrent background LLM task while user keeps issuing local commands ---
 class ConcurrentBrain:
@@ -1278,6 +1288,18 @@ try:
     desktop_voice_language_changed("de")
     offer_voice_install()
     best.assert_not_called()
+    # Omi hears Japanese by itself: starting it offers a voice, but nothing that only hears too.
+    with patch("omarchy_voice.engine.hearing.available", return_value=True):
+      desktop_voice_language_changed("de")
+      best.assert_not_called()
+      with patch("omarchy_voice.engine._session_voice", return_value=("ja", server)):  # a paired machine's
+        offer_voice_install()
+      best.assert_not_called()
+      best.return_value = (0.6, False)
+      offer_voice_install()
+      best.assert_called_once()
+      best.return_value = (0.6, True)
+      best.reset_mock()
     send.assert_not_called()
     installed.return_value = [("de",)]
     offer_voice_install("de")
@@ -1389,6 +1411,13 @@ try:
       find_model.assert_called_once_with("ja", allow_remote=True)
     else:
       raise AssertionError("verbatim Japanese speech fell back to an English plugin")
+  # What only hears the language leaves saying it to a paired machine
+  with patch("omarchy_voice.engine.voice_language", return_value="de"), \
+       patch("omarchy_voice.engine._session_voice", return_value=("de", hearing.ENDPOINT)), \
+       patch("omarchy_voice.engine.offer_voice_install"), \
+       patch("omarchy_voice.engine.discover_voice_model", return_value=None) as find_model:
+    assert main(["say", "Hallo"]) == 1
+    find_model.assert_called_once_with("de", allow_remote=True)
   plug.with_name("custom_clone.languages").write_text("en ja\n", encoding="utf-8")
   assert synthesize_speech(None, "こんにちは", voice="custom_clone", language="ja") == (pcm_plug, sr_plug)
   # Installed plugin matching a built-in alias name stays selectable instead of rewriting to preset
