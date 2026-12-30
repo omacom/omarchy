@@ -13,10 +13,17 @@ conf="$OMARCHY_MODPROBE_DIR/google-pixelbook-eve-audio.conf"
 
 # Even with -C, modprobe reads the host's kernel command line. Supply the
 # normalized options directly so the host can't make the guard pass or fail.
-modprobe() { printf 'options snd_soc_avs %s\n' "$avs_test_options"; }
+modprobe() {
+  [[ ${fail_probe:-0} == "0" ]] || return 42
+  printf 'options snd_soc_avs %s\n' "$avs_test_options"
+}
 sudo() {
-  [[ ${no_sudo:-0} == 0 ]] || return 1
-  if [[ $1 == tee && ${fail_write:-0} == 1 ]]; then
+  [[ ${no_sudo:-0} == "0" ]] || return 1
+  if [[ $1 == "modprobe" ]]; then
+    avs_test_options="${root_options:-$avs_test_options}" "$@"
+    return
+  fi
+  if [[ $1 == "tee" && ${fail_write:-0} == "1" ]]; then
     echo 'partial' > "$2"
     return 1
   fi
@@ -41,6 +48,16 @@ for option in 'obsolete_card_names=0' '"obsolete_card_names=0"' 'obsolete-card-n
   [[ ! -e $conf ]] || fail "an explicit opt-out survives hardware setup" "$option"
 done
 pass "quoted and unquoted opt-outs survive hardware setup"
+
+root_options=obsolete_card_names=0 apply_audio Google Eve
+[[ ! -e $conf ]] || fail "a root-only opt-out survives hardware setup"
+pass "a root-only opt-out survives hardware setup"
+
+if fail_probe=1 apply_audio Google Eve; then
+  fail "setup must fail if modprobe cannot read the configuration"
+fi
+[[ ! -e $conf ]] || fail "a failed modprobe must leave the configuration alone"
+pass "setup stops on a failed modprobe even without caller pipefail"
 
 if fail_write=1 apply_audio Google Eve; then
   fail "a partial write must fail setup"

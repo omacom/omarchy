@@ -8,9 +8,24 @@ omarchy-hw-google-pixelbook-eve || return 0
 modprobe_dir="${OMARCHY_MODPROBE_DIR:-/etc/modprobe.d}"
 conf="$modprobe_dir/google-pixelbook-eve-audio.conf"
 [[ ! -e $conf && ! -L $conf ]] || return 0
-avs_options=$(modprobe --showconfig ${OMARCHY_MODPROBE_DIR:+-C "$modprobe_dir"} |
-  awk '$1 == "options" && $2 == "snd_soc_avs" { print }')
-[[ $avs_options =~ [[:space:]]\"?obsolete[-_]card[-_]names(=|\"|[[:space:]]|$) ]] && return 0
+
+# The installer runs with errexit alone. Propagate a failed modprobe even
+# when awk successfully reads an empty stream.
+read_avs_options() {
+  set -o pipefail
+  "$@" modprobe --showconfig ${OMARCHY_MODPROBE_DIR:+-C "$modprobe_dir"} |
+    awk '$1 == "options" && $2 == "snd_soc_avs" { print }'
+}
+
+# Skip authentication for a visible override. Before writing, check again
+# as root because modprobe silently skips files it cannot read.
+avs_option_pattern='[[:space:]]"?obsolete[-_]card[-_]names(=|"|[[:space:]]|$)'
+if (( EUID != 0 )); then
+  avs_options=$(read_avs_options)
+  [[ $avs_options =~ $avs_option_pattern ]] && return 0
+fi
+avs_options=$(read_avs_options sudo)
+[[ $avs_options =~ $avs_option_pattern ]] && return 0
 
 # Stage a complete file before requesting a reboot. Scope cleanup to this
 # subshell so it doesn't replace the caller's EXIT trap.
