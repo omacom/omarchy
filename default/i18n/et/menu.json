@@ -1434,7 +1434,7 @@
     "label": "Lülita gcr-agent välja"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice'i efekt"
+    "label": "Omi efekt"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoonilised paelad"
@@ -1443,7 +1443,7 @@
     "label": "Varjutuse halo"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Vaikehääl"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1455,6 @@
   "setup.security.tpm": {
     "label": "Kettalukk",
     "description": "Seo ketta avamine ainult selle arvutiga TPM-turvakiibi abil"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice'i aju"
   },
   "setup.default.voice.install": {
     "label": "Paigalda"
@@ -1721,5 +1718,39 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Väljas"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Veel"
+  },
+  "install.ai.service": {
+    "label": "Teenus"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Teenus",
+    "title": "Eemalda"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }

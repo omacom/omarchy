@@ -21,9 +21,7 @@ Item {
 
   property bool opened: false
   property string phase: "idle"
-  readonly property string label: VoiceModel.labelForPhase(root.phase, Commons.I18n.t)
   property int bgTasks: 0
-  property string caption: ""
   property string replyText: ""
   property bool rightToLeft: false
   property string confirmation: ""
@@ -58,11 +56,6 @@ Item {
   }
   readonly property bool live: root.phase === "listening" || root.phase === "thinking" || root.phase === "speaking"
 
-  readonly property string taskTag: root.bgTasks > 0
-    ? Commons.I18n.tn("voice.tasks", root.bgTasks).arg(Commons.I18n.formatNumber(root.bgTasks))
-    : ""
-  readonly property bool captionIsReply: root.phase === "speaking" || root.phase === "error"
-  readonly property bool hasCaption: root.caption !== ""
 
   // ── Voice Level ────────────────────────────────────────────────────────────
   // 0 to 1: how loudly the user speaks into the default microphone, so effects
@@ -147,7 +140,7 @@ Item {
   }
 
   // ── Shared Palette ─────────────────────────────────────────────────────────
-  readonly property color phaseColor: root.phase === "error" ? Commons.Color.urgent : Commons.Color.accent
+  readonly property color phaseColor: Commons.Color.accent
   readonly property color glowCool: root.shifted(root.phaseColor, -0.13, 0.02)
   readonly property color glowWarm: root.shifted(root.phaseColor, 0.14, 0.0)
   readonly property color ink: Commons.Color.popups.text
@@ -212,7 +205,6 @@ Item {
     if (next.opened) {
       phase = next.phase
       bgTasks = next.bgTasks
-      caption = next.caption
       replyText = next.replyText
       rightToLeft = next.rightToLeft
       overrideEffect = next.effect
@@ -315,6 +307,12 @@ Item {
       Region { item: replyPreview.visible ? replyPreview : null }
     }
 
+    // Nobody touches anything while Omi works or talks. Listening alone lets the screen rest.
+    IdleInhibitor {
+      window: panel
+      enabled: root.opened && (root.bgTasks > 0 || root.phase === "thinking" || root.phase === "speaking")
+    }
+
     Rectangle {
       id: commandPreview
       visible: root.confirmation !== ""
@@ -338,9 +336,9 @@ Item {
         Text {
           id: commandText
           width: parent.width
-          text: (root.replyText !== "" ? root.replyText + "\n\n" : "")
-            + Commons.I18n.t("voice.confirmDirectory").arg("\u2066" + root.directory + "\u2069")
-            + "\n\u2066" + root.command + "\u2069"
+          text: root.replyText
+            + (root.directory !== "" ? "\n\n" + Commons.I18n.t("voice.confirmDirectory").arg("\u2066" + root.directory + "\u2069") : "")
+            + (root.command !== "" ? "\n\u2066" + root.command + "\u2069" : "")
           textFormat: Text.PlainText
           LayoutMirroring.enabled: false
           horizontalAlignment: root.rightToLeft ? Text.AlignRight : Text.AlignLeft

@@ -52,7 +52,7 @@ Item {
   readonly property var backgroundService: host && host.services ? host.firstPartyServiceFor("omarchy.background") : null
   readonly property bool backgroundActive: !!backgroundService && !backgroundService.suspended
   readonly property bool backgroundReady: backgroundActive && backgroundService.ready !== false
-  readonly property bool startupBackgroundReady: backgroundReady || (backgroundActive && backgroundService.startupReady === true)
+  readonly property bool startupBackgroundReady: backgroundActive && (backgroundService.startupReady ?? backgroundReady)
 
   function finishStartup() {
     if (!cover || !startupSettled) return
@@ -309,14 +309,13 @@ Item {
             Loader {
               id: startupCoverLogo
               active: !root.startupSetupPicture
-              anchors.centerIn: parent
+              anchors.fill: parent
               opacity: startupCoverRoot.logoOpacity
-              layer.enabled: true
-              width: Math.min(810, Math.max(0, parent.width / startupCoverPanel.splashUnit - 80)) * startupCoverPanel.splashUnit
-              height: width * 19 / 81
-              source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Logo.qml")
+              source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Mark.qml")
               onLoaded: {
                 item.color = Qt.binding(() => Commons.Color.splashAccent)
+                item.unit = Qt.binding(() => startupCoverPanel.splashUnit)
+                item.dot = Qt.binding(() => 1 / Hyprland.monitorFor(startupCoverPanel.modelData).scale)
               }
             }
           }

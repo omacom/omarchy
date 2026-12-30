@@ -16,23 +16,14 @@ Item {
   property var hud: null
   readonly property Item stopHitArea: stopHitArea
 
-  readonly property bool opened: hud ? hud.opened : false
   readonly property real presence: hud ? hud.presence : 0
-  readonly property bool hasCaption: hud ? hud.hasCaption : false
-  readonly property bool captionIsReply: hud ? hud.captionIsReply : false
-  readonly property int bgTasks: hud ? hud.bgTasks : 0
-  readonly property string label: hud ? hud.label : ""
-  readonly property string taskTag: hud ? hud.taskTag : ""
-  readonly property string caption: hud ? hud.caption : ""
   readonly property color phaseColor: hud ? hud.phaseColor : Commons.Color.accent
   readonly property color ink: hud ? hud.ink : Commons.Color.popups.text
   readonly property color mist: hud ? hud.mist : Commons.Color.background
 
   readonly property int haloSize: Style.space(104)
   readonly property int ringRadius: Style.space(18)
-  readonly property int wordsWidth: Style.space(260)
   readonly property int stopSize: Style.space(20)
-  readonly property real tracking: Style.spaceReal(1.2)
   readonly property real stageScale: 0.96 + 0.04 * effect.presence
 
   Connections {
@@ -48,8 +39,8 @@ Item {
     anchors.bottom: parent.bottom
     anchors.rightMargin: Style.space(10)
     anchors.bottomMargin: Style.space(8)
-    width: Math.min(parent.width - Style.space(20), Style.space(410))
-    height: Style.space(148)
+    width: effect.haloSize
+    height: effect.haloSize
     // Subtle grow-and-fade from the ring center, driven by the HUD's presence.
     opacity: effect.presence
     transform: Scale {
@@ -66,19 +57,6 @@ Item {
       anchors.centerIn: glow
       width: glow.width * 1.15
       height: glow.height * 1.15
-    }
-
-    Mist {
-      id: wordsMist
-      tint: effect.mist
-      peak: 0.78
-      readonly property real wide: Math.max(kicker.width, effect.hasCaption ? captionText.contentWidth : 0)
-      readonly property real tall: kicker.height + (effect.hasCaption ? Style.space(6) + captionText.contentHeight : 0)
-      anchors.right: kicker.right
-      anchors.rightMargin: -Style.space(52)
-      anchors.verticalCenter: glow.verticalCenter
-      width: wide + Style.space(120)
-      height: tall + Style.space(80)
     }
 
     // ── Ring ───────────────────────────────────────────────────────────────
@@ -270,68 +248,10 @@ Item {
       }
     }
 
-    // ── Phase and background tasks ─────────────────────────────────────────
-    Row {
-      id: kicker
-      readonly property real pairHeight: height + Style.space(5) + captionText.contentHeight
-      anchors.right: glow.left
-      anchors.rightMargin: -Style.space(12)
-      y: Math.round(glow.y + (glow.height - (effect.hasCaption ? pairHeight : height)) / 2)
-      spacing: Style.space(8)
-
-      Behavior on y {
-        enabled: effect.opened
-        NumberAnimation {
-          duration: Style.duration(200)
-          easing.type: Easing.Bezier
-          easing.bezierCurve: Style.easeOut
-        }
-      }
-
-      Text {
-        id: phaseLabel
-        textFormat: Text.PlainText
-        anchors.verticalCenter: parent.verticalCenter
-        text: effect.label
-        font.family: Style.font.family
-        font.pixelSize: Style.font.caption
-        font.bold: true
-        font.capitalization: Font.AllUppercase
-        font.letterSpacing: effect.tracking
-        color: effect.ink
-        style: Text.Outline
-        styleColor: Util.alpha(effect.mist, 0.5)
-      }
-
-      Text {
-        id: taskText
-        textFormat: Text.PlainText
-        property string shown: ""
-        readonly property string wanted: effect.taskTag
-        onWantedChanged: if (wanted !== "") shown = wanted
-        Component.onCompleted: shown = wanted
-        anchors.verticalCenter: parent.verticalCenter
-        text: shown
-        font.family: Style.font.family
-        font.pixelSize: Style.font.caption
-        color: effect.hud ? effect.hud.blend(effect.phaseColor, effect.ink, 0.4) : effect.phaseColor
-        style: Text.Outline
-        styleColor: Util.alpha(effect.mist, 0.5)
-        opacity: effect.bgTasks > 0 ? 1 : 0
-        visible: opacity > 0
-
-        Behavior on opacity {
-          NumberAnimation {
-            duration: effect.bgTasks > 0 ? Style.duration(180) : Style.duration(90)
-            easing.type: Easing.OutCubic
-          }
-        }
-      }
-    }
-
-    // ── Stop ───────────────────────────────────────────────────────────────
+    // ── Stop, once pointed at ──────────────────────────────────────────────
     Item {
       id: stopHitArea
+      opacity: stopMouse.containsMouse ? 1 : 0
       anchors.horizontalCenter: glow.horizontalCenter
       anchors.verticalCenter: glow.verticalCenter
       anchors.horizontalCenterOffset: Math.round((effect.ringRadius + Style.space(18)) * 0.707)
@@ -343,7 +263,6 @@ Item {
         anchors.fill: parent
         radius: width / 2
         color: Util.alpha(effect.ink, 0.14)
-        opacity: stopMouse.containsMouse ? 1 : 0
       }
 
       Text {
@@ -352,7 +271,7 @@ Item {
         text: "×"
         font.family: Style.font.family
         font.pixelSize: Style.font.body
-        color: stopMouse.containsMouse ? effect.ink : Util.alpha(effect.ink, 0.6)
+        color: effect.ink
         style: Text.Outline
         styleColor: Util.alpha(effect.mist, 0.4)
       }
@@ -364,35 +283,6 @@ Item {
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: Quickshell.execDetached(["omarchy-voice", "stop"])
-      }
-    }
-
-    // ── Words ──────────────────────────────────────────────────────────────
-    Text {
-      id: captionText
-      textFormat: Text.PlainText
-      anchors.right: kicker.right
-      anchors.top: kicker.bottom
-      anchors.topMargin: Style.space(5)
-      width: Math.min(effect.wordsWidth, stage.width - glow.width)
-      horizontalAlignment: Text.AlignRight
-      wrapMode: Text.Wrap
-      maximumLineCount: 3
-      elide: Text.ElideRight
-      text: effect.caption
-      font.family: Style.font.family
-      font.pixelSize: Style.font.body
-      lineHeight: 1.25
-      color: effect.captionIsReply ? effect.ink : Util.alpha(effect.ink, 0.82)
-      style: Text.Outline
-      styleColor: Util.alpha(effect.mist, 0.55)
-      opacity: effect.hasCaption ? 1 : 0
-
-      Behavior on opacity {
-        NumberAnimation {
-          duration: effect.hasCaption ? Style.duration(200) : Style.duration(90)
-          easing.type: Easing.OutCubic
-        }
       }
     }
   }

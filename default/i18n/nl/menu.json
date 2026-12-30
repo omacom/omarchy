@@ -1434,7 +1434,7 @@
     "label": "gcr-agent uitschakelen"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice-effect"
+    "label": "Omi-effect"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonische linten"
@@ -1443,7 +1443,7 @@
     "label": "Eclipshalo"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Standaardstem"
   },
   "setup.default.voice.woman": {
@@ -1458,9 +1458,6 @@
   "setup.security.tpm": {
     "label": "Schijfvergrendeling",
     "description": "Laat de schijf alleen op deze computer openen, via de TPM-beveiligingschip"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice-brein"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-afstemming",
@@ -1721,5 +1718,39 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Uit"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Meer"
+  },
+  "install.ai.service": {
+    "label": "Dienst"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Dienst",
+    "title": "Verwijderen"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }
