@@ -154,9 +154,9 @@ printf '#!/bin/bash\nexit 0\n' > "$stub_bin/voxtype"
 chmod +x "$stub_bin/voxtype"
 
 # Include the Pixelbook's function keys even when CI runs in a VM.
-export OMARCHY_DMI_SYS_VENDOR="$tmpdir/vendor" OMARCHY_DMI_PRODUCT_NAME="$tmpdir/product"
-printf 'Google\n' >"$OMARCHY_DMI_SYS_VENDOR"
-printf 'Eve\n' >"$OMARCHY_DMI_PRODUCT_NAME"
+export OMARCHY_DMI_DIR="$tmpdir"
+printf 'Google\n' >"$tmpdir/sys_vendor"
+printf 'Eve\n' >"$tmpdir/product_name"
 
 bindings=$(PATH="$stub_bin:$PATH" list_bindings "$home")
 [[ -n $bindings ]] || fail "default bindings load for the conflict check"

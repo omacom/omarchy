@@ -148,9 +148,9 @@ pass "default application bindings load from package defaults"
 
 # The same media keys on other laptops must stay available to applications.
 pixelbook_bindings() {
-  printf '%s\n' "$1" >"$tmpdir/vendor"
-  printf '%s\n' "$2" >"$tmpdir/product"
-  OMARCHY_DMI_SYS_VENDOR="$tmpdir/vendor" OMARCHY_DMI_PRODUCT_NAME="$tmpdir/product" run_omarchy_bindings "$fresh_home"
+  printf '%s\n' "$1" >"$tmpdir/sys_vendor"
+  printf '%s\n' "$2" >"$tmpdir/product_name"
+  OMARCHY_DMI_DIR="$tmpdir" run_omarchy_bindings "$fresh_home"
 }
 eve=$(pixelbook_bindings Google Eve) || fail "Pixelbook bindings load"
 grep -Fq $'SUPER + XF86FullScreen\t' <<<"$eve" || fail "Search + Fullscreen is bound on the Pixelbook"
@@ -159,6 +159,15 @@ for other in "Google Atlas" "Acme Eve"; do
   if grep -Fq $'SUPER + XF86FullScreen\t' <<<"$bindings"; then fail "$other keeps Super + Fullscreen free"; fi
 done
 pass "only Google Eve binds Search + Fullscreen"
+
+OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "Pixelbook detection runs without waiting for a subprocess"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+require("default.hypr.helpers")
+hl = { bind = function() end }
+io.popen, os.execute = error, error
+require("default.hypr.bindings.pixelbook-eve")
+LUA
+pass "Pixelbook detection runs without waiting for a subprocess"
 
 removed_home="$tmpdir/removed-home"
 mkdir -p "$removed_home/.local/state/omarchy"

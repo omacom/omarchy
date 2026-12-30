@@ -1,6 +1,14 @@
-local paths = require("default.hypr.paths")
+-- Hyprland loads bindings on its main thread, so don't wait for a shell probe.
+local function dmi(field)
+  local dir = os.getenv("OMARCHY_DMI_DIR") or "/sys/class/dmi/id"
+  local file = io.open(dir .. "/" .. field, "r")
+  if not file then return end
+  local value = file:read("*l")
+  file:close()
+  return value
+end
 
-if not o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-google-pixelbook-eve")) then
+if dmi("sys_vendor") ~= "Google" or dmi("product_name") ~= "Eve" then
   return
 end
 
