@@ -1,0 +1,5 @@
+#!/bin/bash
+
+# omarchy:summary=Browse the themes on themes.omarchy.org and install one
+
+omarchy-shell shell summon omarchy.theme-browser '{}'
