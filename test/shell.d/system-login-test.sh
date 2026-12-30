@@ -150,7 +150,9 @@ assert_login "a directory account's name (a UPN) is accepted" first.last@example
 login --no-autologin
 assert_login "--no-autologin keeps a directory account" first.last@example.com ""
 
+# Accounts that exist, so only their names can be what is refused.
 for name in 'a b' 'a"b' '$(id)' 'a;b' '-x' '.hidden'; do
+  printf '%s:x:1003:1003::/home/odd:/bin/bash\n' "$name" >>"$tree/etc/passwd"
   if login "$name" 2>/dev/null; then
     fail "a name greetd's command line can't carry is refused: $name" "$(cat "$config")"
   fi
