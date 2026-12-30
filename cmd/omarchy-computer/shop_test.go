@@ -141,7 +141,7 @@ case "$1" in
     case "$body" in
       *fail-me*)
         : > "` + failStarted + `"
-        while [ ! -e "` + releaseFail + `" ]; do /usr/bin/sleep 0.01; done
+        while [[ ! -e "` + releaseFail + `" ]]; do /usr/bin/sleep 0.01; done
         exit 1
         ;;
       *)
