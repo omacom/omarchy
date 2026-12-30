@@ -50,11 +50,16 @@ const middle = adaptive('center')
 const crowded = [strip, middle, sibling('right', 520)]
 assertEqual(budget(middle, crowded), 0, 'a fixed section crossing the midpoint leaves no centered room')
 assertEqual(budget(strip, crowded), 456, 'the opposite strip stops short of a fixed section crossing the midpoint')
+const end = adaptive('centerEnd')
+assertEqual(budget(peer, [peer, sibling('right', 520)]), 0, 'a right section covering the centerBegin anchor leaves no room')
+assertEqual(budget(end, [end, sibling('left', 520)]), 0, 'a left section covering the centerEnd anchor leaves no room')
 const rightStrip = adaptive('right')
 const shared = [strip, middle, rightStrip, fixed, sibling('right', 8)]
 assertEqual(budget(middle, shared), 293, 'a centered widget grows equally into both sides and respects the tighter one')
 assertEqual(budget(rightStrip, shared), 333, 'the other side can still use the room left by the center')
 surface.notchSpan = 120
+assertEqual(budget(peer, [peer, sibling('right', 440)]) > 0, true, 'a right section reaching the notch does not cover the left notch edge')
+assertEqual(budget(peer, [peer, sibling('right', 580)]), 0, 'a right section extending across the entire notch covers the left anchor')
 assertEqual(budget(peer, layout), 188, 'left shares end before the notch clearance')
 assertEqual(budget(middle, shared), 208, 'the box joins the right side of a known notch')
 surface.notchSpan = 0

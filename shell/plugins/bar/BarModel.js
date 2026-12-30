@@ -126,6 +126,10 @@ function availableWidth(owner, slots, margin, gap) {
   var room = target === left ? Math.round(span / 2) : Math.floor(span / 2)
   // A fixed section can extend past the midpoint even with an empty box.
   var opposite = target === left ? right : left
+  // Unlike an outer strip, a widget anchored at the center can't shrink
+  // away from a neighbor that already covers its anchor.
+  var clearance = notch ? notch + 2 * gap : 0
+  if (!beside && centerSections.indexOf(owner.region) !== -1 && opposite.fixed > span - room + clearance) return 0
   return share(Math.min(room, span - opposite.fixed) - target.fixed, target.count)
 }
 
