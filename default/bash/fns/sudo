@@ -22,6 +22,10 @@ sudo() {
           case $arg in
             --stdin) has_s=1 ;;
             --askpass) command sudo "$@"; return $? ;;
+            --user|--group|--host|--prompt|--chdir|--close-from|--command-timeout|--preserve-env)
+              i=$((i+2)); continue ;;
+            --user=*|--group=*|--host=*|--prompt=*|--chdir=*|--close-from=*|--command-timeout=*|--preserve-env=*)
+              i=$((i+1)); continue ;;
           esac
           i=$((i+1))
           continue
