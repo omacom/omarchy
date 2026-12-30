@@ -539,18 +539,7 @@ func isManagedType1Conf(ns, base string) bool {
 		return false
 	}
 	suffix := rest[idx+len(".conf."):]
-	if suffix == "new" {
-		return true
-	}
-	if suffix == "" {
-		return false
-	}
-	for i := 0; i < len(suffix); i++ {
-		if suffix[i] < '0' || suffix[i] > '9' {
-			return false
-		}
-	}
-	return true
+	return suffix == "new" || digitsRe.MatchString(suffix)
 }
 
 // cleanupType1Artifacts removes Type 1 entry configs (and staging temp files)
