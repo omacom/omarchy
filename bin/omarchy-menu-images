@@ -121,12 +121,14 @@ index_file="$cache_dir/index.tsv"
 rows=""
 mkdir -p "$cache_dir"
 
-cache_key=$(printf '%s' "$image_dirs_env" | md5sum | cut -d ' ' -f 1)
+# A pool still draining jobs from before an upgrade must never write the new thumbnails.
+cache_version=v5
+cache_key=$cache_version-$(printf '%s' "$image_dirs_env" | md5sum | cut -d ' ' -f 1)
 rows_cache_file="$cache_dir/$cache_key.rows"
 rows_signature_file="$cache_dir/$cache_key.signature"
 rows_fast_signature_file="$cache_dir/$cache_key.fast-signature"
-rows_signature="v5"$'\n'
-rows_fast_signature="v5"$'\n'
+rows_signature="$cache_version"$'\n'
+rows_fast_signature=$rows_signature
 rows_cacheable=true
 rows_cache_hit=false
 image_files=()
@@ -260,7 +262,7 @@ thumbnail_for() {
   if is_video_path "$image"; then
     thumbnail="$cache_dir/$hash.jpg"
   else
-    thumbnail="$cache_dir/$hash.v5.jpg"
+    thumbnail="$cache_dir/$hash.$cache_version.jpg"
   fi
 
   if [[ ! -f $thumbnail ]]; then

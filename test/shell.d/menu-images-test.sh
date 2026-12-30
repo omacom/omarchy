@@ -105,7 +105,7 @@ for image in "$images"/*; do
 done
 printf 'partial' >"$stale_tmp"
 
-cache_key=$(printf '%s' "$images" | md5sum | cut -d ' ' -f 1)
+cache_key=v5-$(printf '%s' "$images" | md5sum | cut -d ' ' -f 1)
 printf '%s\t%s' "$images/one.png" "$cache_dir/missing.jpg" >"$cache_dir/$cache_key.rows"
 printf 'v2\n%s:%s\n' "$images" "$(stat -Lc '%Y' "$images")" >"$cache_dir/$cache_key.signature"
 printf 'v1\n%s:%s\n' "$images" "$(stat -Lc '%Y' "$images")" >"$cache_dir/$cache_key.fast-signature"
@@ -343,6 +343,12 @@ for cores in 1 2 8; do
   printf '0\n' >"$lazy_state/peak"
   expected_workers=1
   (( cores < 4 )) || expected_workers=2
+  # An old pool still running through an upgrade would encode new jobs at Q82.
+  legacy_cache="$tmp/lazy-cache-$cores/omarchy/image-selector"
+  mkdir -p "$legacy_cache"
+  legacy_key=$(printf '%s' "$lazy_images" | md5sum | cut -d ' ' -f 1)
+  exec {legacy_fd}>"$legacy_cache/$legacy_key.rows.thumbnails.lock"
+  flock "$legacy_fd"
   for run in 1 2; do
     lazy_rows
     (( $(wc -l <<<"$rows") == 40 )) || fail "lazy image menu returns all rows before conversion"
@@ -352,6 +358,7 @@ for cores in 1 2 8; do
     (( active == expected_workers )) && break
     sleep 0.02
   done
+  exec {legacy_fd}>&-
   read_lazy_counts
   (( active == expected_workers && peak == expected_workers )) ||
     fail "lazy image menu bounds repeated refreshes to $expected_workers workers on $cores cores"
