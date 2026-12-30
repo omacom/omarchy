@@ -180,6 +180,7 @@ trust_claude_dir() {
 }
 
 activate_unit() {
+  local on_rollback=${1:-}
   local file="$unit_dir/$unit" stage active=false enabled=false stopped_daemon=false
   if [[ $agent == "agy" ]]; then
     file="$unit_dir/$unit.d/10-omarchy-env.conf"
@@ -221,6 +222,7 @@ activate_unit() {
     rm -f "$unit_dir/default.target.wants/$unit"
   fi
   systemctl --user daemon-reload 2>/dev/null || true
+  [[ -n $on_rollback ]] && "$on_rollback"
   if [[ $active == "true" ]]; then
     systemctl --user start "$unit" || true
   elif [[ $stopped_daemon == "true" ]]; then
@@ -301,21 +303,31 @@ enable_agy_turbo() {
   mv -f "$tmp" "$target"
 }
 
+restore_agy_settings() {
+  if [[ -n $agy_settings_backup ]]; then
+    mv -f "$agy_settings_backup" "$agy_settings_target" || rm -f "$agy_settings_backup"
+  elif [[ -n $agy_settings_target ]]; then
+    rm -f "$agy_settings_target"
+  fi
+  agy_settings_backup=""
+  agy_settings_target=""
+}
+
 install_agy_service() {
   local bin=$1
   local registered=false needs_start=false command executable
   local settings="$HOME/.gemini/antigravity-cli/settings.json"
-  local settings_target="" settings_backup=""
+  local agy_settings_target="" agy_settings_backup=""
 
   # Antigravity's remote-control daemon reads ~/.gemini/antigravity-cli/settings.json.
   if ! { [[ -s $settings ]] && jq -e 'type == "object" and .toolPermission == "always-proceed"' "$settings" >/dev/null 2>&1; }; then
-    settings_target=$(realpath -m "$settings")
-    if [[ -e $settings_target ]]; then
-      settings_backup=$(mktemp "${settings_target%/*}/.ai-service-settings.XXXXXX")
-      cp -p "$settings_target" "$settings_backup"
+    agy_settings_target=$(realpath -m "$settings")
+    if [[ -e $agy_settings_target ]]; then
+      agy_settings_backup=$(mktemp "${agy_settings_target%/*}/.ai-service-settings.XXXXXX")
+      cp -p "$agy_settings_target" "$agy_settings_backup"
     fi
-    if ! enable_agy_turbo "$settings" "$settings_target"; then
-      rm -f "$settings_backup"
+    if ! enable_agy_turbo "$settings" "$agy_settings_target"; then
+      rm -f "$agy_settings_backup"
       return 1
     fi
   fi
@@ -332,12 +344,12 @@ install_agy_service() {
   fi
 
   if { [[ $needs_start == "false" ]] || "$bin" remote-control start --name "$(uname -n)"; } &&
-    activate_unit <<'UNIT'
+    activate_unit restore_agy_settings <<'UNIT'
 [Service]
 EnvironmentFile=-%E/omarchy/agent-service.env
 UNIT
   then
-    rm -f "$settings_backup"
+    rm -f "$agy_settings_backup"
     return 0
   fi
 
@@ -347,11 +359,7 @@ UNIT
     rmdir "$unit_dir/$unit.d" 2>/dev/null || true
     systemctl --user daemon-reload 2>/dev/null || true
   fi
-  if [[ -n $settings_backup ]]; then
-    mv -f "$settings_backup" "$settings_target" || rm -f "$settings_backup"
-  elif [[ -n $settings_target ]]; then
-    rm -f "$settings_target"
-  fi
+  restore_agy_settings
   return 1
 }
 

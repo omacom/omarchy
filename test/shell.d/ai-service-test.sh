@@ -95,6 +95,10 @@ elif [[ ${1:-} == "--user" && ${2:-} == "show" ]]; then
   echo "{ path=${OMARCHY_TEST_AGY_BIN:-${0%/*}/agy} ; argv[]=agy ; }"
 elif [[ ${1:-} == "--user" && ${2:-} == "is-active" ]]; then
   echo "${OMARCHY_TEST_UNIT_STATE:-inactive}"
+elif [[ ${1:-} == "--user" && ${2:-} == "start" && ${3:-} == "antigravity-cli-daemon.service" ]]; then
+  if [[ -f $HOME/.gemini/antigravity-cli/settings.json ]]; then
+    printf 'agy-settings-on-start %s\n' "$(jq -r '.toolPermission // "<unset>"' "$HOME/.gemini/antigravity-cli/settings.json")" >>"$OMARCHY_TEST_LOG"
+  fi
 fi
 SH
 
@@ -336,14 +340,17 @@ agy_wants="$unit_dir/default.target.wants/antigravity-cli-daemon.service"
 rm -f "$agy_wants"
 echo '# upstream unit' >>"$unit_dir/antigravity-cli-daemon.service"
 printf '{"altScreenMode":"always","toolPermission":"request-review"}\n' >"$dotfiles_agy"
-! OMARCHY_TEST_SYSTEMCTL_FAIL=restart run_cmd omarchy-install-ai-service agy >/dev/null 2>&1 ||
+: >"$log_file"
+! OMARCHY_TEST_UNIT_STATE=active OMARCHY_TEST_SYSTEMCTL_FAIL=restart run_cmd omarchy-install-ai-service agy >/dev/null 2>&1 ||
   fail "failed Antigravity reinstall must report failure"
 grep -qxF '# upstream unit' "$unit_dir/antigravity-cli-daemon.service" ||
   fail "reinstall must not replace an existing Antigravity registration"
 [[ ! -L $agy_wants ]] || fail "failed reinstall must keep a disabled service disabled"
 jq -e '.toolPermission == "request-review"' "$dotfiles_agy" >/dev/null ||
   fail "failed Antigravity reinstall must restore prior toolPermission"
-pass "Antigravity reinstall keeps the upstream unit and restores settings on failure"
+grep -qxF "agy-settings-on-start request-review" "$log_file" ||
+  fail "failed Antigravity reinstall must restore settings.json before restarting the prior service"
+pass "Antigravity reinstall keeps the upstream unit and restores settings before starting it back up"
 
 run_cmd omarchy-install-ai-service agy >/dev/null
 [[ -L $agy_wants ]] || fail "reinstall must enable Antigravity at boot"
