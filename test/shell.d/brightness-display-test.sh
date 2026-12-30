@@ -7,6 +7,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
+export HOME="$test_tmp/home"
 mock_bin="$test_tmp/bin"
 call_log="$test_tmp/calls"
 runtime_dir="$test_tmp/runtime"
@@ -128,11 +129,21 @@ grep -F 'ddcutil --bus 7 --skip-ddc-checks --noverify setvcp 10 24' "$call_log" 
   fail "absolute external brightness skips write verification"
 pass "absolute external brightness reuses the cached VCP range"
 
+# A scan for an uncached monitor can also knock another display offline.
+"$ROOT/bin/omarchy" toggle skip-ddc on
+calls_before=$(<"$call_log")
+if run_brightness --monitor DP-2 >/dev/null ||
+  run_brightness --monitor DP-1 >/dev/null ||
+  run_brightness --no-osd --monitor DP-1 25%; then
+  fail "disabled DDC offers no brightness control on DDC-only displays"
+fi
+[[ $(<"$call_log") == "$calls_before" ]] || fail "disabled DDC skips discovery and cached I/O"
 brightness=$(run_brightness --monitor eDP-1)
 [[ $brightness == "40" ]] || fail "internal monitor uses the kernel backlight" "actual: $brightness"
 grep -F 'brightnessctl -d mock_backlight -m' "$call_log" >/dev/null || \
   fail "internal monitor queries brightnessctl"
-pass "internal monitor uses the kernel backlight"
+"$ROOT/bin/omarchy" toggle skip-ddc off
+pass "disabled DDC skips discovery and cached I/O but leaves the internal backlight working"
 
 brightness=$(FOCUSED_MONITOR=DP-1 run_brightness)
 [[ $brightness == "50" ]] || fail "brightness follows the focused external monitor" "actual: $brightness"
