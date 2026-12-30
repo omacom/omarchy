@@ -21,8 +21,16 @@ fi
 
 # Write through a dotfiles symlink rather than replacing it.
 config=$(realpath "$CONFIG")
-if ! jq --arg icon_theme "$icon_theme" '.theme.iconTheme = $icon_theme' "$config" >"$config.omarchy-tmp"; then
-  rm -f "$config.omarchy-tmp"
-  exit 1
+tmp="$config.omarchy-tmp"
+
+# A config in a read-only store (such as a Home Manager /nix/store link) cannot
+# be rewritten; leave it alone instead of failing the theme switch.
+if ! jq --arg icon_theme "$icon_theme" '.theme.iconTheme = $icon_theme' "$config" >"$tmp" 2>/dev/null; then
+  rm -f "$tmp"
+  exit 0
 fi
-mv "$config.omarchy-tmp" "$config"
+
+if ! mv "$tmp" "$config" 2>/dev/null; then
+  rm -f "$tmp"
+  exit 0
+fi
