@@ -5,18 +5,45 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 test_tmp=$(mktemp -d)
-trap 'rm -rf "$test_tmp"' EXIT
+picker_pid=""
+cleanup() {
+  [[ -n $picker_pid ]] && kill -KILL "$picker_pid" 2>/dev/null || true
+  [[ -n $picker_pid ]] && wait "$picker_pid" 2>/dev/null || true
+  rm -rf "$test_tmp"
+}
+trap cleanup EXIT
 
 mock_bin="$test_tmp/bin"
 state_home="$test_tmp/state"
 runtime_dir="$test_tmp/runtime"
 mkdir -p "$mock_bin" "$state_home" "$runtime_dir"
 
-# The take binds only fire while slurp is up, so pgrep answers yes and pkill is
-# a no-op. slurp exits empty, optionally leaving the marker a bind would.
-cat >"$mock_bin/pgrep" <<'SH'
+# Start a live fake picker carrying OMARCHY_CAPTURE_REGION_PICKER=1 so --take-*
+# finds an owned /proc/<pid>/environ entry even after receiving SIGTERM.
+OMARCHY_CAPTURE_REGION_PICKER=1 bash -c 'trap "" TERM; exec sleep 30' &
+picker_pid=$!
+
+picker_ready=false
+for ((attempt = 0; attempt < 100; attempt++)); do
+  if [[ -r /proc/$picker_pid/environ ]]; then
+    {
+      while IFS= read -r -d '' variable; do
+        if [[ $variable == "OMARCHY_CAPTURE_REGION_PICKER=1" ]]; then
+          picker_ready=true
+          break 2
+        fi
+      done <"/proc/$picker_pid/environ"
+    } 2>/dev/null || true
+  fi
+  sleep 0.05
+done
+[[ $picker_ready == true ]] || fail "fake capture-region picker exposed its environment"
+
+# The take binds only fire while an owned slurp is up, so pgrep returns the
+# tagged background picker PID. slurp exits empty, optionally leaving the marker.
+cat >"$mock_bin/pgrep" <<SH
 #!/bin/bash
-exit 0
+printf '%s\n' "$picker_pid"
 SH
 
 cat >"$mock_bin/pkill" <<'SH'
