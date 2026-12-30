@@ -619,6 +619,9 @@ func (s *Syncer) retainKernelModules(kver string) bool {
 	}
 	err := os.MkdirAll(filepath.Dir(stash), 0o755)
 	if err == nil {
+		err = os.RemoveAll(stash)
+	}
+	if err == nil {
 		err = os.Rename(old, stash)
 	}
 	if err != nil {

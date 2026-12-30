@@ -2768,13 +2768,16 @@ func TestRenderSecureBootPreviousKernelModulesAndRebuilds(t *testing.T) {
 		}
 	}
 
-	// Modules already moved to .old/ before updating Omarchy still keep Omarchy (previous).
+	// Modules already moved to .old/ before updating Omarchy still keep Omarchy (previous),
+	// even if an incomplete .omarchy-previous/<kver> stub already exists.
 	stashed := filepath.Join(top, "@/usr/lib/modules/.omarchy-previous/7.2")
 	oldModDir := filepath.Join(top, "@/usr/lib/modules/.old/7.2")
 	os.MkdirAll(filepath.Dir(oldModDir), 0o755)
 	if err := os.Rename(stashed, oldModDir); err != nil {
 		t.Fatal(err)
 	}
+	os.MkdirAll(stashed, 0o755)
+	os.WriteFile(filepath.Join(stashed, "modules.builtin"), []byte("stale\n"), 0o644)
 	if err := s.CmdSync(); err != nil {
 		t.Fatalf("sync with .old 7.2 modules failed: %v", err)
 	}
