@@ -23,6 +23,11 @@ if omarchy-hw-amd-gfx6-8; then
   export HYPRLAND_EGL_NO_MODIFIERS=1
 fi
 
+# Check once at login so Hyprland never waits on model detection during a reload.
+if omarchy-hw-match "UX3607OA" || omarchy-hw-match-device-tree asus,zenbook-a16-ux3607oa; then
+  export OMARCHY_WIDE_GAMUT_PANEL=1
+fi
+
 # Bitwarden keeps its key in memfd_secret memory, which turns hibernation off while it runs.
 # When every swap a hibernation image can go to is encrypted, let it use locked memory instead.
 if omarchy-hibernation-encrypted; then

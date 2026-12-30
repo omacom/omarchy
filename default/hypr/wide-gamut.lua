@@ -30,16 +30,18 @@
 
 local paths = require("default.hypr.paths")
 
+local apple = o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64-apple"))
+
 -- libdisplay-info names Apple's EDID vendor "Apple Computer Inc"; "Apple Inc"
 -- covers a display that reports the newer name.
-local apple_displays = {
+local apple_displays = apple and {
   "Apple Computer Inc ProDisplayXDR",
   "Apple Computer Inc Studio XDR",
   "Apple Computer Inc StudioDisplay",
   "Apple Inc ProDisplayXDR",
   "Apple Inc Studio XDR",
   "Apple Inc StudioDisplay",
-}
+} or {}
 
 local function starts_with(text, prefix)
   return text:sub(1, #prefix) == prefix
@@ -54,45 +56,9 @@ local function desc_prefix(output)
   end
 end
 
-local function read_file(path)
-  local file = io.open(path, "r")
-  if not file then
-    return nil
-  end
-  local content = file:read("*a")
-  file:close()
-  return content
-end
-
-local function has_wide_gamut_panel()
-  local sys = os.getenv("OMARCHY_SYS_ROOT") or "/sys"
-  local board = read_file(sys .. "/class/dmi/id/board_name")
-  if board and board:match("^%s*(.-)%s*$") == "UX3607OA" then
-    return true
-  end
-
-  local compatible = read_file(sys .. "/firmware/devicetree/base/compatible")
-  if compatible then
-    for entry in compatible:gmatch("[^%z]+") do
-      if entry == "asus,zenbook-a16-ux3607oa" then
-        return true
-      end
-    end
-  end
-
-  return false
-end
-
-local apple = o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64-apple"))
-local panel_only = not apple and has_wide_gamut_panel()
-
 local function wide_gamut(output, description)
   if output:match("^eDP%-") then
     return true
-  end
-
-  if not apple then
-    return false
   end
 
   local desc = desc_prefix(output)
@@ -239,7 +205,7 @@ local function decided(output)
   return edid_default and "default" or cm
 end
 
-if apple or panel_only then
+if apple or os.getenv("OMARCHY_WIDE_GAMUT_PANEL") == "1" then
   local monitor = hl.monitor
 
   local function apply(rule)
@@ -290,10 +256,8 @@ if apple or panel_only then
     for _, output in ipairs(panel_outputs()) do
       send_copy(output)
     end
-    if apple then
-      for _, prefix in ipairs(apple_displays) do
-        send_copy(copy_output(prefix))
-      end
+    for _, prefix in ipairs(apple_displays) do
+      send_copy(copy_output(prefix))
     end
     for _, earlier in ipairs(named) do
       apply(earlier)
