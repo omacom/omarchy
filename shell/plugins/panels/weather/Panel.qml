@@ -77,7 +77,7 @@ Panel {
   readonly property bool autoLocation: Model.isAutoLocation(configuredLocationState)
   onAutoLocationChanged: {
     if (!autoLocation) return
-    if (sessionLocked) refreshDeferredWhileLocked = true
+    if (isRefreshPaused()) refreshDeferredWhileLocked = true
     else detectLocation()
   }
 
@@ -96,7 +96,7 @@ Panel {
     dailyForecastRetries = 0
     forecastProc.running = false
     dailyForecastProc.running = false
-    if (sessionLocked) {
+    if (isRefreshPaused()) {
       refreshDeferredWhileLocked = true
       return
     }
@@ -159,10 +159,19 @@ Panel {
   // Auto-refresh interval in minutes; clamped to a sane minimum.
   readonly property int refreshMinutes: Math.max(1, parseInt(setting("refreshMinutes", 15), 10) || 15)
   readonly property int refreshIntervalMs: refreshMinutes * 60 * 1000
+  property bool startupSettled: false
   readonly property bool sessionLocked: !!(root.bar && root.bar.sessionLocked)
+  // Stay paused until Loader.onLoaded finishes injecting bar/settings so
+  // initial online/location signals cannot spawn curl during a locked rebuild.
+  readonly property bool refreshPaused: !startupSettled || sessionLocked
   property double lastScheduledRefreshMs: 0
   property bool refreshDeferredWhileLocked: false
   property int resumeIntervalMs: 0
+
+  // Imperative handlers can run before derived QML bindings re-evaluate.
+  function isRefreshPaused() {
+    return !startupSettled || !!(root.bar && root.bar.sessionLocked)
+  }
 
   onRefreshIntervalMsChanged: resumeIntervalMs = 0
 
@@ -173,6 +182,7 @@ Panel {
       dailyForecastRetryTimer.stop()
       return
     }
+    if (!startupSettled) return
     var elapsed = Date.now() - lastScheduledRefreshMs
     var overdue = lastScheduledRefreshMs === 0 || elapsed < 0 || elapsed >= refreshIntervalMs
     if (refreshDeferredWhileLocked || overdue) {
@@ -186,7 +196,7 @@ Panel {
   }
 
   function runScheduledRefresh() {
-    if (sessionLocked) {
+    if (isRefreshPaused()) {
       refreshDeferredWhileLocked = true
       return
     }
@@ -214,7 +224,7 @@ Panel {
   }
 
   function refresh() {
-    if (sessionLocked) {
+    if (isRefreshPaused()) {
       refreshDeferredWhileLocked = true
       return
     }
@@ -235,7 +245,7 @@ Panel {
   }
 
   function detectLocation() {
-    if (sessionLocked) {
+    if (isRefreshPaused()) {
       refreshDeferredWhileLocked = true
       return
     }
@@ -245,7 +255,7 @@ Panel {
   }
 
   function refreshDailyForecast(sourceReport) {
-    if (sessionLocked) {
+    if (isRefreshPaused()) {
       refreshDeferredWhileLocked = true
       return
     }
@@ -434,7 +444,7 @@ Panel {
   }
 
   function startForecast() {
-    if (sessionLocked) {
+    if (isRefreshPaused()) {
       refreshDeferredWhileLocked = true
       return
     }
@@ -483,7 +493,7 @@ Panel {
   // wttr.in can be slow or flaky, especially for a location it hasn't
   // cached yet. Retry a few times before leaving it to the refresh timer.
   function scheduleForecastRetry() {
-    if (sessionLocked) {
+    if (isRefreshPaused()) {
       refreshDeferredWhileLocked = true
       return
     }
@@ -502,7 +512,7 @@ Panel {
   // bar icon, so a dropped response (e.g. waking before the network is back)
   // must retry rather than wait out the refresh timer with a stale icon.
   function scheduleDailyForecastRetry() {
-    if (sessionLocked) {
+    if (isRefreshPaused()) {
       refreshDeferredWhileLocked = true
       return
     }
@@ -604,11 +614,12 @@ Panel {
 
   // Refetch the moment NetworkManager reports full internet connectivity, so a
   // slow Wi-Fi join at boot or wake doesn't leave the bar empty until the next
-  // scheduled refresh. While locked, defer the fetch until unlock.
+  // scheduled refresh. While locked (or before bar injection settles), defer
+  // the fetch until unlock.
   readonly property bool online: Networking.connectivity === NetworkConnectivity.Full
   onOnlineChanged: {
     if (!online) return
-    if (sessionLocked) {
+    if (isRefreshPaused()) {
       refreshDeferredWhileLocked = true
       return
     }
@@ -620,13 +631,13 @@ Panel {
   Timer {
     id: refreshTimer
     interval: root.resumeIntervalMs > 0 ? root.resumeIntervalMs : root.refreshIntervalMs
-    running: !root.sessionLocked
+    running: !root.refreshPaused
     repeat: true
     triggeredOnStart: false
     onTriggered: {
       var resumedShort = root.resumeIntervalMs > 0
       root.runScheduledRefresh()
-      if (resumedShort && !root.sessionLocked) refreshTimer.restart()
+      if (resumedShort && !root.isRefreshPaused()) refreshTimer.restart()
     }
   }
 
@@ -635,6 +646,7 @@ Panel {
     // deciding whether the session starts locked.
     Qt.callLater(function() {
       if (!root) return
+      root.startupSettled = true
       if (root.sessionLocked) root.refreshDeferredWhileLocked = true
       else if (root.lastScheduledRefreshMs === 0) root.runScheduledRefresh()
     })

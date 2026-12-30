@@ -176,7 +176,14 @@ ShellRoot {
   function step() {
     ticks++
     if (ticks > 120) {
-      fail("timed out at stage " + stage)
+      fail("timed out at stage " + stage
+        + " calls=" + curlCallCount()
+        + " settled=" + (weatherLockedAtStart ? weatherLockedAtStart.startupSettled : "null")
+        + " locked=" + (weatherLockedAtStart ? weatherLockedAtStart.sessionLocked : "null")
+        + " det=" + (weatherLockedAtStart ? weatherLockedAtStart.detectingLocation : "null")
+        + " rep=" + (weatherLockedAtStart ? !!weatherLockedAtStart.report : "null")
+        + " daily=" + (weatherLockedAtStart ? !!weatherLockedAtStart.dailyForecastReport : "null")
+        + " locQ=" + (weatherLockedAtStart ? weatherLockedAtStart.locationQuery : "null"))
       finish()
       return
     }
@@ -270,7 +277,10 @@ ShellRoot {
     }
 
     if (stage === 2) {
-      if (curlCallCount() === 0) return
+      // Wait for the full unlock fetch chain (geo lookup + wttr + open-meteo)
+      // to settle before recording the baseline for the short lock/unlock check.
+      if (curlCallCount() === 0 || weatherLockedAtStart.detectingLocation
+          || !weatherLockedAtStart.report || !weatherLockedAtStart.dailyForecastReport) return
       assertTrue(curlCallCount() > 0, "weather panel fetches on unlock after starting locked")
       assertEqual(weatherLockedAtStart.refreshDeferredWhileLocked, false, "weather clears deferred flag after unlock fetch")
       // Lock again briefly, then unlock well before refreshIntervalMs elapses.
@@ -354,11 +364,16 @@ ShellRoot {
     var wpComp = Qt.createComponent("file://" + rootPath + "/shell/plugins/panels/weather/Panel.qml", Component.PreferSynchronous)
     assertEqual(wpComp.status, Component.Ready, "weather/Panel.qml compiles")
     if (wpComp.status === Component.Ready) {
+      // Match BarWidget.qml Loader ordering: create Panel before bar is
+      // injected, verify pre-injection refresh calls stay paused, then assign
+      // a locked bar synchronously as Loader.onLoaded does.
       weatherLockedAtStart = wpComp.createObject(windowHost, {
-        bar: lockedStartBar,
         anchorItem: anchorStub,
         settings: ({ refreshMinutes: 15 })
       })
+      assertEqual(weatherLockedAtStart.refreshPaused, true, "weather stays paused before bar is injected")
+      weatherLockedAtStart.runScheduledRefresh()
+      weatherLockedAtStart.bar = lockedStartBar
     }
 
     driverTimer.start()
