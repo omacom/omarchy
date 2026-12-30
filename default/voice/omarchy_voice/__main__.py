@@ -26,6 +26,7 @@ from .engine import (
   voice_language,
 )
 from .language import language_code, known_language, voice_phrase
+from .tour import run_tour
 from .voice_setup import notify, setup_with_notifications
 
 
@@ -36,6 +37,8 @@ def main(argv: list[str] | None = None) -> int:
   p_run = sub.add_parser("run", help="Run voice session")
   p_run.add_argument("--once", action="store_true", help="Listen for one turn, reply, and exit")
   p_run.add_argument("--voice", default="", help="Speaker voice preset (woman, man) or Kokoro ID")
+
+  sub.add_parser("tour", help="Show the desktop around")
 
   p_voice = sub.add_parser("voice", help="Show or set the preferred voice (woman, man, server voice, or custom plugin)")
   p_voice.add_argument("name", nargs="?", default="", help="Voice preset (woman, man), server voice ID, or ~/.config/omarchy/voice/voices/<name>. To use a plugin outside English, list its language codes in <name>.languages beside it.")
@@ -168,9 +171,9 @@ def main(argv: list[str] | None = None) -> int:
       print(f"omarchy-voice: {exc}", file=sys.stderr)
       return 1
 
-  if args.cmd == "run":
+  if args.cmd in ("run", "tour"):
     try:
-      return run_live_session(once=args.once, voice=args.voice)
+      return run_tour() if args.cmd == "tour" else run_live_session(once=args.once, voice=args.voice)
     except Exception as exc:
       # Omi starts from a hotkey, where nobody sees the log.
       notify(voice_phrase(voice_language(), "voice.setupFailed"), str(exc))
