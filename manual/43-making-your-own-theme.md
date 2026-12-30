@@ -13,7 +13,7 @@ There are three ways to make one:
 The main file you have to tweak is `colors.toml`. It defines the color set that's used to generate configurations for:
 
 - The entire Omarchy shell (top bar, menu, notifications, OSD, and lock screen) and Hyprland
-- The terminal (Foot/Alacritty/Ghostty/Kitty) and btop
+- The terminal (Foot/Alacritty/Ghostty/Kitty/Witty) and btop
 - Chrome and other Chromium browsers
 - Neovim, Helix, VSCode, and Obsidian
 - Qt apps, the app icons, the input method, and the screen-share picker

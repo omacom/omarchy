@@ -270,9 +270,9 @@ Hyprland draws the pictures itself, so `omarchy-theme-unpack` draws each once fi
 
 ### Terminals
 
-`[terminal]` applies to Alacritty, Foot, Ghostty and Kitty alike. What it leaves out is left to the user's own terminal config and Appearance > Window Transparency. An `opacity` it sets adds to the fade Glassy puts on the whole window. `blur = true` also turns on Hyprland's blur, unless `[hyprland.blur]` sets `enabled` itself, and the rest of `[hyprland.blur]` says how it looks. Foot reads blur only at launch, so a change to it shows in new windows.
+`[terminal]` applies to Alacritty, Foot, Ghostty, Kitty and Witty alike. What it leaves out is left to the user's own terminal config and Appearance > Window Transparency. An `opacity` it sets adds to the fade Glassy puts on the whole window. `blur = true` also turns on Hyprland's blur, unless `[hyprland.blur]` sets `enabled` itself, and the rest of `[hyprland.blur]` says how it looks. Foot reads blur only at launch, so a change to it shows in new windows.
 
-`font` is a font's own name, one on the system or in the theme's [`fonts/` folder](#a-themes-own-icons-screensaver-and-fonts). It shows in new windows, at the size the user has, and one that isn't found leaves the user's in use. Terminal configs aren't touched: `omarchy-theme-unpack` writes a fontconfig rule for the four terminals, which `50-omarchy.conf` includes, so theirs is back with the next theme. A font picked with `omarchy font set` while the theme is on takes the theme's place, and Kitty always keeps one named in its own config.
+`font` is a font's own name, one on the system or in the theme's [`fonts/` folder](#a-themes-own-icons-screensaver-and-fonts). It shows in new windows, at the size the user has, and one that isn't found leaves the user's in use. Terminal configs aren't touched: `omarchy-theme-unpack` writes a fontconfig rule for the five terminals, which `50-omarchy.conf` includes, so theirs is back with the next theme. A font picked with `omarchy font set` while the theme is on takes the theme's place, and Kitty always keeps one named in its own config.
 
 ### Checks
 

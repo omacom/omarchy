@@ -4,7 +4,7 @@ The terminal is where you type commands, and in Omarchy you'll use it a lot. You
 
 [Foot](https://codeberg.org/dnkl/foot) is the default terminal for Omarchy. It's fast, lightweight, and compatible with even old computers. It does not, however, support native tabs or splits.
 
-If you use [Tmux](#tmux), you may not mind, but if not, Omarchy fully supports _Alacritty_, _Ghostty_, and _Kitty_ as options as well. Pick your preference under _Install > Terminal_ in the Omarchy menu. `Super + Return` will automatically point to whichever terminal you've installed that way, and you can switch between installed terminals under _Setup > Defaults > Terminal_.
+If you use [Tmux](#tmux), you may not mind, but if not, Omarchy fully supports _Alacritty_, _Ghostty_, _Kitty_, and _Witty_ as options as well. Pick your preference under _Install > Terminal_ in the Omarchy menu. `Super + Return` will automatically point to whichever terminal you've installed that way, and you can switch between installed terminals under _Setup > Defaults > Terminal_.
 
 ## Tmux
 
