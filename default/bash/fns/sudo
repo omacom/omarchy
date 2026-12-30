@@ -24,6 +24,8 @@ sudo() {
             --askpass) command sudo "$@"; return $? ;;
             --user|--group|--host|--prompt|--chdir|--close-from|--command-timeout)
               i=$((i+2)); continue ;;
+            --D*|--R*|--chroot|--role|--type|--other-user)
+              i=$((i+2)); continue ;;
             --preserve-env)
               # --preserve-env without = should not consume following args; keep it for sudo.
               i=$((i+1)); continue ;;
