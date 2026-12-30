@@ -385,7 +385,12 @@ PanelWindow {
   // Keep the region empty while tucked so video wallpapers skip the blur pass.
   readonly property bool blurMenus: !!dock && dock.blurred
   BackgroundEffect.blurRegion: Region {
-    item: shelf.visible ? shelf : null
+    // Regions use whole pixels. Pad the sliding shelf so rounding can't leave
+    // a sharp edge. The dock's ignore_alpha clips blur to the painted shelf.
+    x: Math.floor(shelf.x) - 2
+    y: Math.floor(shelf.y) - 2
+    width: shelf.visible ? Math.ceil(shelf.width) + 5 : 0
+    height: shelf.visible ? Math.ceil(shelf.height) + 5 : 0
 
     Region { item: window.blurMenus && menu.visible ? menu : null }
     Region { item: window.blurMenus && submenu.visible ? submenu : null }
