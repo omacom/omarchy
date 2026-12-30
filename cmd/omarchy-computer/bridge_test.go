@@ -59,6 +59,12 @@ type asked struct {
 	Answer     json.RawMessage
 }
 
+type bridgePilot struct {
+	*webPilot
+	drive  sync.Mutex
+	manual sync.Mutex
+}
+
 type bridge struct {
 	mu      sync.Mutex
 	stateMu sync.Mutex
@@ -66,7 +72,7 @@ type bridge struct {
 	active  int
 	pageMu  sync.RWMutex
 	out     *json.Encoder
-	pilots  []*webPilot
+	pilots  []*bridgePilot
 	pending map[int]chan json.RawMessage
 	hooks   map[string]bool
 	asks    int
@@ -239,11 +245,20 @@ func (b *bridge) do(a asked) (any, error) {
 	if a.Most == 0 {
 		a.Most = 60
 	}
-	var w *webPilot
+	var w *bridgePilot
 	if a.Pilot > 0 {
 		b.mu.Lock()
 		w = b.pilots[a.Pilot-1]
 		b.mu.Unlock()
+		// The scripted model reads and updates the listing while go waits for its reply.
+		if a.Op != "state" && a.Op != "caught-up" {
+			w.drive.Lock()
+			defer w.drive.Unlock()
+		}
+		if a.Op != "go" {
+			w.manual.Lock()
+			defer w.manual.Unlock()
+		}
 	}
 	switch a.Op {
 	case "hooks", "parse", "pilot":
@@ -251,7 +266,7 @@ func (b *bridge) do(a asked) (any, error) {
 		// A person can inspect the page even while a step waits for their answer.
 		b.pageMu.RLock()
 		defer b.pageMu.RUnlock()
-	case "wait", "page-script", "path", "account", "instead", "computer", "begin", "step", "listing":
+	case "wait", "page-script", "path", "account", "instead", "computer":
 		b.stateMu.Lock()
 		defer b.stateMu.Unlock()
 		for b.active > 0 {
@@ -358,7 +373,7 @@ func (b *bridge) do(a asked) (any, error) {
 		}
 		b.mu.Lock()
 		defer b.mu.Unlock()
-		b.pilots = append(b.pilots, newWebPilot(m, a.Goal, a.Most))
+		b.pilots = append(b.pilots, &bridgePilot{webPilot: newWebPilot(m, a.Goal, a.Most)})
 		return len(b.pilots), nil
 	case "begin":
 		return nil, w.begin(a.Start)
