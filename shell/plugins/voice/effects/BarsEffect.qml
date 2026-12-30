@@ -5,7 +5,6 @@
 // along them while thinking, and they all dance to Omi's own words while
 // speaking.
 import QtQuick
-import qs.Commons
 import qs.plugins.voice.effects
 
 CornerEffect {
