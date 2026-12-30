@@ -35,7 +35,12 @@ BarWidget {
     spacing: Style.space(2)
 
     Repeater {
-      model: open.windows
+      // The list is made anew with every change. Keyed by window, its buttons
+      // stay, and so does what the pointer is on.
+      model: ScriptModel {
+        objectProp: "address"
+        values: open.windows
+      }
 
       BarChip {
         id: item

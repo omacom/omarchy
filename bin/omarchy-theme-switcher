@@ -99,7 +99,7 @@ for theme_dir in "${theme_dirs[@]}"; do
   fi
 done
 
-fast_signature="v8"$'\n'
+fast_signature="v9"$'\n'
 if (( ${#sig_dirs[@]} > 0 )); then
   fast_signature+="$(stat -Lc '%n:%s:%.9Y' "${sig_dirs[@]}" 2>/dev/null)"$'\n'
 fi
@@ -108,8 +108,22 @@ if [[ ! -f $fast_signature_file ]] || ! cmp -s "$fast_signature_file" <(printf '
   rm -rf "$preview_dir"
   mkdir -p "$preview_dir"
 
+  # Themes in a group have their previews in groups/<its name>, which the picker
+  # shows as one card.
+  declare -A groups=()
+  theme_files=("$OMARCHY_THEMES_PATH"/*/theme.toml "$USER_THEMES_PATH"/*/theme.toml)
+  if (( ${#theme_files[@]} > 0 )); then
+    while IFS=$'\t' read -r theme_name group; do
+      groups[$theme_name]="$group"
+    done < <(omarchy-theme-unpack --groups "${theme_files[@]}")
+  fi
+
   # A user's copy of a theme supplies the preview ahead of the built-in one.
   while IFS= read -r theme_name; do
+    [[ -n $theme_name ]] || continue
+    group=${groups[$theme_name]}
+    dest="$preview_dir${group:+/groups/$group}"
+    [[ -z $group ]] || mkdir -p "$dest"
     for theme_dir in "${theme_dirs[@]}"; do
       theme_path="$theme_dir/$theme_name"
       [[ -d $theme_path ]] || continue
@@ -126,13 +140,13 @@ if [[ ! -f $fast_signature_file ]] || ! cmp -s "$fast_signature_file" <(printf '
       fi
       preview=$(find_preview "$theme_path" "${backgrounds[@]}")
       if [[ -z $preview ]]; then
-        write_palette_preview "$palette" "$preview_dir/$theme_name.svg" "${backgrounds[@]}" && break
+        write_palette_preview "$palette" "$dest/$theme_name.svg" "${backgrounds[@]}" && break
         # Theme Studio can have artwork for just the other mode.
         preview=$(find_preview "$theme_path" "$theme_path"/backgrounds/{dark,light})
       fi
       if [[ -n $preview ]]; then
         extension="${preview##*.}"
-        ln -s "$preview" "$preview_dir/$theme_name.${extension,,}"
+        ln -s "$preview" "$dest/$theme_name.${extension,,}"
         break
       fi
     done
@@ -143,12 +157,14 @@ fi
 
 current_theme=$(cat "$HOME/.local/state/omarchy/current/theme.name" 2>/dev/null)
 selected_preview=""
-for extension in png jpg jpeg webp gif bmp svg mp4 m4v mov webm mkv avi; do
-  if [[ -e $preview_dir/$current_theme.$extension ]]; then
-    selected_preview="$preview_dir/$current_theme.$extension"
+for match in "$preview_dir"/{,groups/*/}"$current_theme".{png,jpg,jpeg,webp,svg,gif,bmp,mp4,m4v,mov,webm,mkv,avi}; do
+  if [[ -n $current_theme && -e $match ]]; then
+    selected_preview="$match"
     break
   fi
 done
+preview_dirs=("$preview_dir" "$preview_dir"/groups/*/)
+preview_dirs=("${preview_dirs[@]%/}")
 menu_args=(
   --print-name
   --show-labels
@@ -159,9 +175,9 @@ menu_args=(
 )
 
 if [[ $print_rows == true ]]; then
-  exec omarchy-menu-images "${menu_args[@]}" --print-rows "$preview_dir"
+  exec omarchy-menu-images "${menu_args[@]}" --print-rows "${preview_dirs[@]}"
 else
-  theme=$(omarchy-menu-images "${menu_args[@]}" "$preview_dir") || exit $?
+  theme=$(omarchy-menu-images "${menu_args[@]}" "${preview_dirs[@]}") || exit $?
   if [[ -n $theme ]]; then
     exec omarchy-theme-set "$theme"
   fi

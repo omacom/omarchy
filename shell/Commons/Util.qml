@@ -24,6 +24,47 @@ QtObject {
     return Math.max(min, Math.min(max, n))
   }
 
+  function widgetList(value) {
+    return Array.isArray(value) ? value.filter(isPlainObject) : []
+  }
+
+  // Where something goes in an area by its { position, offset }: a corner, a side
+  // or the center, the offset counted inward from the edges it hangs from.
+  function placed(spec, width, height, area) {
+    var at = String(spec.position || "center")
+    var across = (Number(spec.offset?.[0]) || 0) * Style.effectiveSpacingScale
+    var down = (Number(spec.offset?.[1]) || 0) * Style.effectiveSpacingScale
+    var x = at.endsWith("left") ? across : at.endsWith("right") ? area.width - width - across : (area.width - width) / 2 + across
+    var y = at.startsWith("top") ? down : at.startsWith("bottom") ? area.height - height - down : (area.height - height) / 2 + down
+    return Qt.point(Math.round(x), Math.round(y))
+  }
+
+  // Of several colors, the one that stands out most from the wallpaper behind an
+  // item. `shades` is a small picture of it, { columns, rows, light }, each
+  // light a luminance, and it covers the area as the wallpaper does. The first
+  // color holds until there is one.
+  function standout(colors, shades, item, area) {
+    if (colors.length < 2 || !shades || !(area.width > 0 && area.height > 0)) return colors[0]
+    var cell = Math.max(area.width / shades.columns, area.height / shades.rows)
+    function cells(start, length, extent, count) {
+      var edge = start + (count * cell - extent) / 2
+      var first = clamp(Math.floor(edge / cell), 0, count - 1)
+      return [first, clamp(Math.ceil((edge + length) / cell) - 1, first, count - 1)]
+    }
+    var across = cells(item.x, item.width, area.width, shades.columns)
+    var down = cells(item.y, item.height, area.height, shades.rows)
+    var sum = 0
+    for (var row = down[0]; row <= down[1]; row++)
+      for (var column = across[0]; column <= across[1]; column++) sum += shades.light[row * shades.columns + column]
+    var behind = sum / ((down[1] - down[0] + 1) * (across[1] - across[0] + 1)) + 0.05
+    function contrast(color) {
+      var ink = Qt.color(color)
+      var light = (luminance(ink) + 0.05) * ink.a + behind * (1 - ink.a)
+      return Math.max(light, behind) / Math.min(light, behind)
+    }
+    return colors.reduce(function(best, color) { return contrast(color) > contrast(best) ? color : best })
+  }
+
   function clampAlpha(value) {
     return clamp(value, 0, 1)
   }
