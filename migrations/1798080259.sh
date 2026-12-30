@@ -12,6 +12,10 @@ eligible=$(/usr/bin/python3 -B "$OMARCHY_PATH/install/helpers/luks_workqueue.py"
 if (( EUID == 0 )); then
   updated=$(/usr/bin/python3 -B "$OMARCHY_PATH/install/helpers/luks_workqueue.py")
 elif ! sudo -n true 2>/dev/null; then
+  if [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
+    echo "Skipping dm-crypt workqueue update without reusable sudo authorization."
+    exit 0
+  fi
   echo "Waiting for sudo authorization to update dm-crypt workqueues. Run omarchy update as a wheel user."
   exit 75
 else
