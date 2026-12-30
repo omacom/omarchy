@@ -239,6 +239,7 @@ const shell = {
   panelLoaders: {},
   pendingPayloads: {},
   pendingCalls: {},
+  openPanelIds: {},
   serviceFor: () => null
 }
 shell.shell = shell
@@ -252,12 +253,21 @@ assertEqual(JSON.stringify(shell.pendingCalls['acme.todos']), JSON.stringify([{ 
 
 shell.panelLoaders['acme.todos'] = {
   item: {
-    capture(arg) { calls.push(arg) }
+    opened: false,
+    capture(arg) { calls.push(arg) },
+    open() { this.opened = true }
   }
 }
 shell.deliverIfLoaded('acme.todos')
 assertEqual(JSON.stringify(calls), JSON.stringify(['{}']), 'queued panel call runs once the loader mounts')
 assertEqual(shell.pendingCalls['acme.todos'], undefined, 'delivered panel calls leave the queue')
+assertEqual(shell.callIfLoaded('acme.todos', 'open', '{}'), 'ok', 'call on a loaded panel runs the method')
+assertEqual(shell.panelLoaders['acme.todos'].item.opened, true, 'calling open marks the panel opened')
+shell.queuePanelCall('acme.todos', 'open', '{}')
+shell.panelLoaders['acme.todos'].item.opened = false
+shell.openPanelIds = {}
+shell.deliverIfLoaded('acme.todos')
+assertEqual(shell.openPanelIds['acme.todos'], true, 'a queued open keeps the host tracking the panel')
 assertEqual(shell.callIfLoaded('acme.todos', 'capture', '{}'), 'ok', 'call on a loaded panel runs the method')
 assertEqual(shell.callIfLoaded('acme.todos', 'ping', '{}'), 'unknown', 'missing method on a loaded panel stays unknown')
 assertEqual(shell.pendingCalls['acme.todos'], undefined, 'missing method on a loaded panel is not queued')

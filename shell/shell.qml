@@ -1603,6 +1603,15 @@ ShellRoot {
     var nextCalls = ({})
     for (var ck in pendingCalls) if (ck !== pluginId) nextCalls[ck] = pendingCalls[ck].slice()
     pendingCalls = nextCalls
+
+    // open() sets the panel's own opened flag. The host has to record that in
+    // openPanelIds, or clearing pendingCalls unloads the panel immediately.
+    if (loader.item.opened === true && openPanelIds[pluginId] !== true) {
+      var nextOpen = ({})
+      for (var openId in openPanelIds) nextOpen[openId] = openPanelIds[openId]
+      nextOpen[pluginId] = true
+      openPanelIds = nextOpen
+    }
   }
 
   function panelPluginCanLoad(pluginId) {
