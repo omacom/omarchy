@@ -2075,15 +2075,36 @@ func TestRevertRemovesCreatedCmdlineUnderRootDir(t *testing.T) {
 		},
 	}
 	w, _ := newTestSwitcher(t, r)
-	os.MkdirAll(w.rootPath("etc/cmdline.d"), 0o755)
-	dropin := w.rootPath("etc/cmdline.d/custom.conf")
-	os.WriteFile(dropin, []byte("quiet\n"), 0o644)
-	w.stateSet("phase", "staged")
-	w.stateSet("created_cmdline", "/etc/cmdline.d/custom.conf")
-	if err := w.Revert(); err != nil {
-		t.Fatalf("Revert failed: %v", err)
+	names := []string{"custom.conf", "my file.conf"}
+	for _, name := range names {
+		if err := WriteFileAtomic(w.rootPath("etc/limine-entry-tool.d/"+name), []byte("KERNEL_CMDLINE=\"quiet\"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if FileExists(dropin) {
-		t.Fatalf("Revert did not remove created_cmdline drop-in under RootDir: %s", dropin)
+	unrelated := w.rootPath("file.conf")
+	if err := os.WriteFile(unrelated, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.convertCmdline(); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if !FileExists(w.rootPath("etc/cmdline.d/" + name)) {
+			t.Fatalf("missing staged drop-in %s", name)
+		}
+	}
+	if err := w.stateSet("phase", "staged"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Revert(); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if FileExists(w.rootPath("etc/cmdline.d/" + name)) {
+			t.Errorf("Revert left %s under RootDir", name)
+		}
+	}
+	if !FileExists(unrelated) {
+		t.Error("Revert removed an unrelated file under RootDir")
 	}
 }

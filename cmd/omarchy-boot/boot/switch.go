@@ -2016,6 +2016,19 @@ func (w *Switcher) Revert() error {
 	if err != nil {
 		return err
 	}
+	// The Bash and Go writers join absolute paths with spaces. Only the next
+	// directory prefix distinguishes a separator from a space in a filename.
+	var dropins []string
+	if createdCmdline != "" {
+		const prefix = "/etc/cmdline.d/"
+		names, ok := strings.CutPrefix(createdCmdline, prefix)
+		dropins = strings.Split(names, " "+prefix)
+		for _, name := range dropins {
+			if !ok || filepath.Base(name) != name || !strings.HasSuffix(name, ".conf") {
+				return w.die("Invalid created_cmdline in switch state. Switch state was kept.")
+			}
+		}
+	}
 
 	created := ""
 	if entry != "" && entryCreated != "" {
@@ -2046,8 +2059,8 @@ func (w *Switcher) Revert() error {
 			}
 		}
 	}
-	for _, file := range strings.Fields(createdCmdline) {
-		if err := os.Remove(w.rootPath(strings.TrimPrefix(file, "/"))); err != nil && !errors.Is(err, os.ErrNotExist) {
+	for _, name := range dropins {
+		if err := os.Remove(w.rootPath("etc/cmdline.d/" + name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}
