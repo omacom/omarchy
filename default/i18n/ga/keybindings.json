@@ -1,7 +1,6 @@
 {
   "Activity": "Gníomhaíocht",
   "Agent": "Gníomhaire",
-  "Agent dialogue": "Comhrá gníomhaire",
   "Agents": "Gníomhairí",
   "Amap": "Amap",
   "Apps": "Aipeanna",
@@ -113,6 +112,7 @@
   "Obsidian": "Obsidian",
   "Omarchy menu": "Roghchlár Omarchy",
   "Omawrite": "Omawrite",
+  "Omi": "Omi",
   "Open notification history": "Oscail stair fógraí",
   "Passwords": "Pasfhocail",
   "Pause": "Sos",

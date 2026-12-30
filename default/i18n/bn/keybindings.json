@@ -1,7 +1,6 @@
 {
   "Activity": "কার্যকলাপ",
   "Agent": "এজেন্ট",
-  "Agent dialogue": "এজেন্ট সংলাপ",
   "Agents": "এজেন্টস",
   "Amap": "Amap",
   "Apps": "অ্যাপস",
@@ -113,6 +112,7 @@
   "Obsidian": "Obsidian",
   "Omarchy menu": "Omarchy মেনু",
   "Omawrite": "Omawrite",
+  "Omi": "Omi",
   "Open notification history": "বিজ্ঞপ্তির ইতিহাস খুলুন",
   "Passwords": "পাসওয়ার্ড",
   "Pause": "থামান",
