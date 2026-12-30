@@ -169,6 +169,10 @@ brightness=$(run_brightness --monitor DP-1)
 [[ $brightness == "50" ]] || fail "expired unreadable DDC brightness is retried" "actual: $brightness"
 pass "expired unreadable DDC brightness is retried"
 
+printf 'unavailable %s\n' "$(( $(date +%s) + 3600 ))" >"$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
+[[ $(run_brightness --monitor DP-1) == "50" ]] || fail "DDC retries after the clock moves backwards"
+pass "DDC retries after the clock moves backwards"
+
 detect_count=$(grep -c ' detect --brief' "$call_log")
 if DDC_READ_FAIL=1 run_brightness --monitor DP-1 >/dev/null 2>&1; then
   fail "transient DDC read failure is reported"

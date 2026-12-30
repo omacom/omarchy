@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Dictado",
-    "title": "Dictado predeterminado"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Terminal predeterminada"
@@ -1021,9 +1011,6 @@
   "update.kernel": {
     "label": "Kernel"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1459,9 +1446,6 @@
     "label": "Bloqueo de disco",
     "description": "Haz que el disco se abra solo en esta computadora, usando su chip de seguridad TPM"
   },
-  "setup.default.voice-brain": {
-    "label": "Cerebro de Omi"
-  },
   "update.hardware.ram-tuning": {
     "label": "Ajuste de RAM",
     "description": "Reajusta zram, la recuperación y la memoria GPU para la RAM instalada"
@@ -1722,13 +1706,72 @@
   "appearance.sounds.startup.off": {
     "label": "Desactivado"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
   "appearance.theme.more": {
     "label": "Más"
+  },
+  "install.ai.service": {
+    "label": "Servicio"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Servicio",
+    "title": "Eliminar"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Orbe"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Bloques"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Barras"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Tema"
+  },
+  "setup.dictation": {
+    "label": "Dictado"
+  },
+  "setup.dictation.words": {
+    "label": "Palabras"
+  },
+  "setup.dictation.engine": {
+    "label": "Motor",
+    "title": "Motor de dictado"
+  },
+  "setup.dictation.live": {
+    "label": "En vivo"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }

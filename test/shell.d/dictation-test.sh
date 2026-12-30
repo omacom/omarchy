@@ -191,6 +191,30 @@ types "是的。" "是的。 " "typing as you speak ends with a space in Chinese
 unset -f omarchy-clipboard-paste-text
 pass "Omarchy Dictation ends with a space, so the next one doesn't run into it"
 
+dictate() { echo "$DICTATE_LIVE" > "$DICTATION_LOG"; }
+export -f dictate
+live() { omarchy-dictation-dictate start; [[ $(cat "$DICTATION_LOG") == "$1" ]] || fail "$2"; }
+live 0 "Omarchy Dictation types when you stop"
+omarchy-dictation-live >/dev/null
+live 1 "live dictation can be toggled on"
+omarchy-dictation-live on >/dev/null
+live 1 "live dictation stays on when turned on twice"
+omarchy-dictation-live off >/dev/null
+live 0 "live dictation can be turned off again"
+unset -f dictate
+pass "live dictation can be toggled"
+
+omarchy-launch-editor() { echo "$1" > "$DICTATION_LOG"; }
+export -f omarchy-launch-editor
+words="$XDG_CONFIG_HOME/omarchy-dictation/words"
+omarchy-dictation-words
+[[ $(cat "$DICTATION_LOG") == "$words" && $(cat "$words") == "#"* ]] || fail "the word list opens in the editor with a comment saying what goes in it"
+echo Siobhan > "$words"
+omarchy-dictation-words
+[[ $(cat "$words") == "Siobhan" ]] || fail "opening the word list keeps its words"
+unset -f omarchy-launch-editor
+pass "the word list opens in the editor"
+
 : > "$DICTATION_LOG"
 DICTATION_STATUS=streaming omarchy-dictation-voxtype toggle
 grep -qx 'voxtype record stop' "$DICTATION_LOG" || fail "toggling a streaming Voxtype stops recording"
@@ -202,6 +226,10 @@ omarchy-dictation-hex toggle
 omarchy-dictation-hex start
 HEX_STATUS_LAG=1 omarchy-dictation-hex stop
 [[ $(cat "$DICTATION_LOG") == $'hex dictation start\nhex dictation stop --print\nomarchy-clipboard-paste-text --universal hello' ]] || fail "a quick push-to-talk tap stops Hex before its status reports the recording"
+omarchy-dictation-hex start
+paste_status=0
+SETUP_EXIT=7 omarchy-dictation-hex stop || paste_status=$?
+(( paste_status == 7 )) || fail "Hex reports a failed paste after stopping a recording"
 output=$(omarchy-dictation-hex stop 2>&1) && [[ -z $output ]] || fail "stopping an idle Hex succeeds quietly"
 if HEX_STATUS_EXIT=5 omarchy-dictation-hex stop 2>/dev/null; then
   fail "a failed stop is reported when Hex can't confirm nothing is recording"

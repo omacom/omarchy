@@ -896,15 +896,6 @@
   },
   "vm.warming": "প্রস্তুত হচ্ছে…",
   "voice.confirmDirectory": "%1-এর মধ্যে",
-  "voice.error": "ভয়েস ত্রুটি",
-  "voice.idle": "নিষ্ক্রিয়",
-  "voice.listening": "শুনছে",
-  "voice.speaking": "বলছে",
-  "voice.tasks": {
-    "one": "একটি কাজ",
-    "other": "%1টি কাজ"
-  },
-  "voice.thinking": "ভাবছে",
   "weather.feels": "অনুভূতি",
   "weather.fetching": "পূর্বাভাস আনা হচ্ছে…",
   "weather.humid": "আর্দ্রতা",

@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "הכתבה",
-    "title": "הכתבת ברירת מחדל"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "מסוף",
     "title": "מסוף ברירת מחדל"
@@ -1021,9 +1011,6 @@
   "update.kernel": {
     "label": "ליבה"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1456,9 +1443,6 @@
     "label": "נעילת דיסק",
     "description": "פתיחת הדיסק רק במחשב הזה, באמצעות שבב האבטחה TPM"
   },
-  "setup.default.voice-brain": {
-    "label": "מוח Omi"
-  },
   "setup.default.voice.install": {
     "label": "התקנה"
   },
@@ -1722,13 +1706,72 @@
   "appearance.sounds.startup.off": {
     "label": "כבוי"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
   "appearance.theme.more": {
     "label": "עוד"
+  },
+  "install.ai.service": {
+    "label": "שירות"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "שירות",
+    "title": "הסרה"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "כדור"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "בלוקים"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "פסים"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "ערכת נושא"
+  },
+  "setup.dictation": {
+    "label": "הכתבה"
+  },
+  "setup.dictation.words": {
+    "label": "מילים"
+  },
+  "setup.dictation.engine": {
+    "label": "מנוע",
+    "title": "מנוע הכתבה"
+  },
+  "setup.dictation.live": {
+    "label": "חי"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }
