@@ -499,7 +499,7 @@ func (s *Syncer) setLoaderDirective(key, directive string) error {
 	}
 	if err == nil {
 		for line := range strings.Lines(string(raw)) {
-			fields := strings.Fields(line)
+			fields := splitLoaderFields(line)
 			if len(fields) > 0 && !strings.HasPrefix(fields[0], "#") && fields[0] == key {
 				continue
 			}

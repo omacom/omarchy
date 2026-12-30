@@ -1976,6 +1976,14 @@ func (s *Syncer) CmdVerify() error {
 	return nil
 }
 
+// splitLoaderFields splits a loader.conf line on the ASCII whitespace
+// separators systemd-boot recognizes (space, tab, CR, LF).
+func splitLoaderFields(line string) []string {
+	return strings.FieldsFunc(line, func(r rune) bool {
+		return r == ' ' || r == '\t' || r == '\r' || r == '\n'
+	})
+}
+
 func hasCleanSingleDirective(confPath, key, want string) bool {
 	raw, err := os.ReadFile(confPath)
 	if err != nil {
@@ -1984,7 +1992,7 @@ func hasCleanSingleDirective(confPath, key, want string) bool {
 	count := 0
 	matched := false
 	for line := range strings.Lines(string(raw)) {
-		fields := strings.Fields(line)
+		fields := splitLoaderFields(line)
 		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
 			continue
 		}
