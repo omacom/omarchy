@@ -2712,6 +2712,7 @@ func TestUKICmdVerifyChecksLoaderDefault(t *testing.T) {
 	for _, content := range []string{
 		"default omarchy-01234567-old.efi\ndefault omarchy-01234567-live.efi\n",
 		"default omarchy-01234567-live.efi\ndefault\tomarchy-01234567-old.efi\n",
+		"default omarchy-01234567-live.efi\n# comment\rdefault auto-windows\n",
 	} {
 		os.WriteFile(loaderConf, []byte(content), 0o644)
 		s, errBuf = newSyncer(false)
@@ -2733,7 +2734,7 @@ func TestUKICmdVerifyChecksLoaderDefault(t *testing.T) {
 	}
 
 	// Clean single default passes verify, and setLoaderDefault replaces tab-separated/indented entries cleanly.
-	os.WriteFile(loaderConf, []byte("timeout 0\n\tdefault\tomarchy-01234567-old.efi\n"), 0o644)
+	os.WriteFile(loaderConf, []byte("timeout 0\r\tdefault\tomarchy-01234567-old.efi\n"), 0o644)
 	s, errBuf = newSyncer(false)
 	if err := s.setLoaderDefault("omarchy-01234567-live.efi"); err != nil {
 		t.Fatalf("setLoaderDefault failed: %v", err)
@@ -2741,6 +2742,18 @@ func TestUKICmdVerifyChecksLoaderDefault(t *testing.T) {
 	if err := s.CmdVerify(); err != nil {
 		t.Fatalf("expected setLoaderDefault to replace tab-separated default and pass verify: err=%v stderr=%q", err, errBuf.String())
 	}
+
+	t.Run("verify waits for prefer", func(t *testing.T) {
+		s.LockPath = filepath.Join(tmp, "lock")
+		lock, err := AcquireLock(s.LockPath, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer lock.Close()
+		if err := s.Dispatch([]string{"verify"}); err == nil || !strings.Contains(err.Error(), "another boot image update") {
+			t.Fatalf("verify ignored the boot lock: %v", err)
+		}
+	})
 }
 
 func TestSyncAuditFixes(t *testing.T) {

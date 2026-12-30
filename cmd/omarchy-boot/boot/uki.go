@@ -501,7 +501,7 @@ func (s *Syncer) setLoaderDirective(key, directive string) error {
 		return err
 	}
 	if err == nil {
-		for line := range strings.Lines(string(raw)) {
+		for line := range strings.Lines(loaderLineEndings.Replace(string(raw))) {
 			fields := splitLoaderFields(line)
 			if len(fields) > 0 && !strings.HasPrefix(fields[0], "#") && fields[0] == key {
 				continue

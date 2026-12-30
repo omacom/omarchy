@@ -224,7 +224,7 @@ func (s *Syncer) Dispatch(args []string) error {
 	case "secure-disable":
 		return withLock(s.CmdSecureDisable)
 	case "verify":
-		return s.CmdVerify()
+		return withLock(s.CmdVerify)
 	case "status":
 		return s.CmdStatus()
 	case "restore-stage":
@@ -1168,8 +1168,8 @@ func (s *Syncer) loaderDefault() string {
 		return ""
 	}
 	def := ""
-	for line := range strings.Lines(string(raw)) {
-		fields := strings.Fields(line)
+	for line := range strings.Lines(loaderLineEndings.Replace(string(raw))) {
+		fields := splitLoaderFields(line)
 		if len(fields) >= 2 && fields[0] == "default" {
 			def = fields[1]
 		}
@@ -1977,8 +1977,9 @@ func (s *Syncer) CmdVerify() error {
 	return nil
 }
 
-// splitLoaderFields splits a loader.conf line on spaces and tabs after trimming
-// the line ending, matching systemd-boot's line-oriented parser.
+// systemd-boot ends a directive on either CR or LF, including after comments.
+var loaderLineEndings = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+
 func splitLoaderFields(line string) []string {
 	line = strings.TrimRight(line, "\r\n")
 	return strings.FieldsFunc(line, func(r rune) bool {
@@ -1993,7 +1994,7 @@ func hasCleanSingleDirective(confPath, key, want string) bool {
 	}
 	count := 0
 	matched := false
-	for line := range strings.Lines(string(raw)) {
+	for line := range strings.Lines(loaderLineEndings.Replace(string(raw))) {
 		fields := splitLoaderFields(line)
 		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
 			continue
