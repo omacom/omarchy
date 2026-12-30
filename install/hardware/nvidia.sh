@@ -3,18 +3,30 @@
 # system firmware and on the DKMS build, and there are no 32-bit libraries.
 if omarchy-hw-aarch64-n1x; then
   echo "NVIDIA N1x platform detected; GPU driver policy is owned by hardware/n1x.sh"
-elif lspci | grep -qi 'nvidia'; then
-  # The 32-bit libraries come from multilib, which only x86_64 has.
+elif omarchy-hw-nvidia; then
+  # No 32-bit libraries here. Only Steam and the other game launchers run
+  # 32-bit code, and their installers add the driver's
+  # (omarchy-install-gaming-gpu-lib32). Installed with the driver, they and
+  # the multilib packages they pull in were 305 MB of the ISO's offline
+  # mirror, for every machine.
+  has_gsp=0
   if omarchy-hw-nvidia-gsp; then
-    PACKAGES=(linux-omarchy-nvidia-open nvidia-utils)
-    if omarchy-hw-x86; then
-      PACKAGES+=(lib32-nvidia-utils)
-    fi
-    PACKAGES+=(libva-nvidia-driver)
-  elif omarchy-hw-nvidia-without-gsp; then
-    PACKAGES=(nvidia-580xx-dkms nvidia-580xx-utils)
-    if omarchy-hw-x86; then
-      PACKAGES+=(lib32-nvidia-580xx-utils)
+    has_gsp=1
+    PACKAGES=(linux-omarchy-nvidia-open nvidia-utils libva-nvidia-driver)
+  elif omarchy-hw-nvidia-without-gsp && omarchy-hw-x86; then
+    installed_r580=()
+    for pkg in nvidia-580xx-dkms linux-omarchy-nvidia-580xx linux-omarchy-eevdf-nvidia-580xx linux-omarchy-muqss-nvidia-580xx; do
+      if omarchy-pkg-present "$pkg"; then
+        installed_r580+=("$pkg")
+      fi
+    done
+    if (( ${#installed_r580[@]} )); then
+      PACKAGES=("${installed_r580[@]}" nvidia-580xx-utils)
+    elif omarchy-pkg-present linux-omarchy &&
+      [[ $(cat /usr/lib/modules/*/pkgbase 2>/dev/null | sort -u) == "linux-omarchy" ]]; then
+      PACKAGES=(linux-omarchy-nvidia-580xx nvidia-580xx-utils)
+    else
+      PACKAGES=(nvidia-580xx-dkms nvidia-580xx-utils)
     fi
   fi
 
@@ -24,7 +36,23 @@ elif lspci | grep -qi 'nvidia'; then
     exit 0
   fi
 
-  omarchy-pkg-add "${PACKAGES[@]}"
+  # Local models run in Podman, which reaches the GPU through the CDI spec the
+  # container toolkit writes.
+  PACKAGES+=(nvidia-container-toolkit)
+
+  OMARCHY_PKG_DEFER=1 omarchy-pkg-add "${PACKAGES[@]}"
+
+  # Dynamic Boost raises mobile RTX power ceilings above the firmware fallback
+  # (e.g. 95 W -> 175 W); NVDA0820 is the ACPI NVPCF device it talks to, so
+  # gating on it keeps nvidia-powerd off desktops and unsupported laptops.
+  if (( has_gsp )) && omarchy-battery-present &&
+    compgen -G "/sys/bus/acpi/devices/NVDA0820:*" >/dev/null; then
+    if [[ -n ${OMARCHY_PKG_QUEUE_FILE:-} && -n ${OMARCHY_SERVICE_QUEUE_FILE:-} ]]; then
+      printf '%s\n' nvidia-powerd.service >>"$OMARCHY_SERVICE_QUEUE_FILE"
+    else
+      systemctl enable nvidia-powerd.service
+    fi
+  fi
 
   # Per-session Hyprland NVIDIA env vars are handled by default/hypr/nvidia.lua.
 

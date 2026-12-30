@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(dirname "$0")/base-test.sh"
+source "$(dirname "$0")/theme-core.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -13,9 +14,17 @@ current_state="$test_home/.local/state/omarchy/current"
 background_state="$test_home/.local/state/omarchy/theme-backgrounds"
 mkdir -p "$test_home" "$runtime_dir"
 
+# The stills ship from omarchy-themes-backgrounds, so the themes take theirs
+# from a packaged tree here, sharing one filename between them.
+packaged="$test_tmp/packaged"
+for still in tokyo-night/1-liftoff tokyo-night/2-shared catppuccin/1-totoro catppuccin/2-shared; do
+  mkdir -p "$packaged/${still%/*}/backgrounds"
+  printf '%s' "$still" >"$packaged/${still%/*}/backgrounds/${still#*/}.webp"
+done
+
 set_theme() {
-  HOME="$test_home" XDG_RUNTIME_DIR="$runtime_dir" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
-    OMARCHY_THEME_HEADLESS=1 "$ROOT/bin/omarchy-theme-set" "$1" >/dev/null
+  HOME="$test_home" XDG_RUNTIME_DIR="$runtime_dir" OMARCHY_PATH="$ROOT" \
+    OMARCHY_PACKAGED_THEMES_PATH="$packaged" OMARCHY_THEME_HEADLESS=1 "$ROOT/bin/omarchy-theme-set" "$1" >/dev/null
 }
 
 current_background_name() {
@@ -39,7 +48,7 @@ mapfile -t theme_b_backgrounds < <(find "$current_state/theme/backgrounds" -maxd
 theme_b_first=${theme_b_backgrounds[0]##*/}
 
 common_background=$(comm -12 \
-  <(find "$ROOT/themes/$theme_a/backgrounds" -maxdepth 1 -type f -printf '%f\n' | sort) \
+  <(find "$packaged/$theme_a/backgrounds" -maxdepth 1 -type f -printf '%f\n' | sort) \
   <(find "$current_state/theme/backgrounds" -maxdepth 1 -type f -printf '%f\n' | sort) | head -n 1)
 [[ -n $common_background ]] || fail "test themes share a background filename"
 theme_b_common_path=$(find "$current_state/theme/backgrounds" -maxdepth 1 -type f -name "$common_background" -print -quit)
@@ -95,36 +104,6 @@ set_theme "$theme_b"
 [[ ! -e $test_home/.local/state/omarchy/escaped ]] || fail "invalid theme names cannot escape the background state directory"
 pass "invalid theme names cannot escape the background state directory"
 
-# Interactive switches choose before swapping the staged theme into place.
-source <(awk '
-  /^(theme_background_state_file|choose_theme_background|choose_staged_theme_background)\(\) \{/ { copying=1 }
-  copying { print }
-  copying && /^}$/ { copying=0 }
-' "$ROOT/bin/omarchy-theme-set")
-
-HOME="$test_home"
-CURRENT_THEME_PATH="$current_state/theme"
-NEXT_THEME_PATH="$current_state/next-theme"
-CURRENT_BACKGROUND_LINK="$current_state/background"
-THEME_BACKGROUND_STATE_PATH="$background_state"
-THEME_NAME="staged-test"
-PREVIOUS_THEME_NAME="$theme_b"
-mkdir -p "$NEXT_THEME_PATH/backgrounds"
-printf 'first\n' >"$NEXT_THEME_PATH/backgrounds/first.png"
-printf 'selected\n' >"$NEXT_THEME_PATH/backgrounds/selected.mp4"
-printf '%s\n' "$CURRENT_THEME_PATH/backgrounds/selected.mp4" >"$background_state/$THEME_NAME"
-choose_staged_theme_background
-[[ $CHOSEN_THEME_BACKGROUND == "$CURRENT_THEME_PATH/backgrounds/selected.mp4" ]] || fail "staged selection restores a remembered file absent from the outgoing theme"
-pass "staged selection restores a remembered file absent from the outgoing theme"
-
-printf 'outgoing only\n' >"$CURRENT_THEME_PATH/backgrounds/outgoing-only.png"
-printf '%s\n' "$CURRENT_THEME_PATH/backgrounds/outgoing-only.png" >"$background_state/$THEME_NAME"
-choose_staged_theme_background
-[[ $CHOSEN_THEME_BACKGROUND == "$CURRENT_THEME_PATH/backgrounds/first.png" ]] || fail "staged selection rejects remembered files absent from the incoming theme"
-pass "staged selection rejects remembered files absent from the incoming theme"
-
-PREVIOUS_THEME_NAME="$THEME_NAME"
-ln -nsf "$CURRENT_THEME_PATH/backgrounds/first.png" "$CURRENT_BACKGROUND_LINK"
-choose_staged_theme_background
-[[ $CHOSEN_THEME_BACKGROUND == "$CURRENT_THEME_PATH/backgrounds/selected.mp4" ]] || fail "staged same-theme selection still cycles backgrounds"
-pass "staged same-theme selection still cycles backgrounds"
+# Staged background selection (remembered file restoration, outgoing-only
+# rejection, and same-theme cycling) now lives in cmd/omarchy-theme/set.go
+# and is unit-tested in cmd/omarchy-theme/theme_test.go.
