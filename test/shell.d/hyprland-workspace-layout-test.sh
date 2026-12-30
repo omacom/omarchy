@@ -28,9 +28,23 @@ elif [[ $1 == "clients" ]]; then
     printf '[]\n'
   fi
 elif [[ $1 == "activewindow" ]]; then
-  printf '{"address":"%s"}\n' "${HYPRCTL_ACTIVE_ADDRESS:-0x0}"
+  if [[ -n $HYPRCTL_ACTIVE_FILE && -f $HYPRCTL_ACTIVE_FILE ]]; then
+    printf '{"address":"%s"}\n' "$(cat "$HYPRCTL_ACTIVE_FILE")"
+  else
+    printf '{"address":"%s"}\n' "${HYPRCTL_ACTIVE_ADDRESS:-0x0}"
+  fi
 else
   printf '%s\n' "$*" >>"$HYPRCTL_LOG"
+
+  # A focus dispatch moves the stub's active window, unless the target is
+  # listed in HYPRCTL_UNFOCUSABLE: Hyprland accepts the dispatch but focus
+  # stays put, as with tray-bridge windows.
+  if [[ $1 == "dispatch" && -n $HYPRCTL_ACTIVE_FILE && $* =~ address:(0x[0-9a-fA-F]+) ]]; then
+    case ",${HYPRCTL_UNFOCUSABLE:-}," in
+      *",${BASH_REMATCH[1]},"*) ;;
+      *) printf '%s' "${BASH_REMATCH[1]}" >"$HYPRCTL_ACTIVE_FILE" ;;
+    esac
+  fi
 
   if [[ $1 == "eval" && -n $HYPRCTL_EVAL_FAILS ]]; then
     exit 7
@@ -610,24 +624,28 @@ cat >"$clients_file" <<'EOF'
 ]
 EOF
 : >"$log_file"
-cycle_window HYPRCTL_TILED_LAYOUT=monocle HYPRCTL_CLIENTS_FILE="$clients_file" HYPRCTL_ACTIVE_ADDRESS=0xc
+printf '0xc\n' >"$tmpdir/active-address"
+cycle_window HYPRCTL_TILED_LAYOUT=monocle HYPRCTL_CLIENTS_FILE="$clients_file" HYPRCTL_ACTIVE_FILE="$tmpdir/active-address"
 grep -Fxq 'dispatch hl.dsp.focus({ window = "address:0xd" })' "$log_file" ||
   fail "a monocle workspace with a floating window cycles onto it" "$(cat "$log_file")"
 dispatched_after 'dispatch hl.dsp.focus({ window = "address:0xd" })' 'dispatch hl.dsp.window.bring_to_top()' ||
   fail "the raise follows the cycle onto the floating window" "$(cat "$log_file")"
 : >"$log_file"
-cycle_window HYPRCTL_TILED_LAYOUT=monocle HYPRCTL_CLIENTS_FILE="$clients_file" HYPRCTL_ACTIVE_ADDRESS=0xd
+printf '0xd\n' >"$tmpdir/active-address"
+cycle_window HYPRCTL_TILED_LAYOUT=monocle HYPRCTL_CLIENTS_FILE="$clients_file" HYPRCTL_ACTIVE_FILE="$tmpdir/active-address"
 grep -Fxq 'dispatch hl.dsp.focus({ window = "address:0xa" })' "$log_file" ||
   fail "cycling forwards from the floating window wraps to the first tiled window" "$(cat "$log_file")"
 : >"$log_file"
-cycle_window HYPRCTL_TILED_LAYOUT=monocle HYPRCTL_CLIENTS_FILE="$clients_file" HYPRCTL_ACTIVE_ADDRESS=0xd back
+printf '0xd\n' >"$tmpdir/active-address"
+cycle_window HYPRCTL_TILED_LAYOUT=monocle HYPRCTL_CLIENTS_FILE="$clients_file" HYPRCTL_ACTIVE_FILE="$tmpdir/active-address" back
 grep -Fxq 'dispatch hl.dsp.focus({ window = "address:0xc" })' "$log_file" ||
   fail "cycling back from the floating window reaches the last tiled window" "$(cat "$log_file")"
 if grep -Fxq 'dispatch hl.dsp.window.bring_to_top()' "$log_file"; then
   fail "cycling back onto a tiled window does not raise" "$(cat "$log_file")"
 fi
 : >"$log_file"
-cycle_window HYPRCTL_TILED_LAYOUT=monocle HYPRCTL_CLIENTS_FILE="$clients_file" HYPRCTL_ACTIVE_ADDRESS=0xa back
+printf '0xa\n' >"$tmpdir/active-address"
+cycle_window HYPRCTL_TILED_LAYOUT=monocle HYPRCTL_CLIENTS_FILE="$clients_file" HYPRCTL_ACTIVE_FILE="$tmpdir/active-address" back
 grep -Fxq 'dispatch hl.dsp.focus({ window = "address:0xd" })' "$log_file" ||
   fail "cycling back from the first window wraps to the floating window, not another workspace" "$(cat "$log_file")"
 pass "window cycling includes floating windows in a monocle workspace"
@@ -643,14 +661,44 @@ cat >"$clients_file" <<'EOF'
 ]
 EOF
 : >"$log_file"
-cycle_window HYPRCTL_TILED_LAYOUT=monocle HYPRCTL_CLIENTS_FILE="$clients_file" HYPRCTL_ACTIVE_ADDRESS=0xa1
+printf '0xa1\n' >"$tmpdir/active-address"
+cycle_window HYPRCTL_TILED_LAYOUT=monocle HYPRCTL_CLIENTS_FILE="$clients_file" HYPRCTL_ACTIVE_FILE="$tmpdir/active-address"
 grep -Fxq 'dispatch hl.dsp.focus({ window = "address:0xb2" })' "$log_file" ||
   fail "shared-pid windows keep a stable ring order" "$(cat "$log_file")"
 : >"$log_file"
-cycle_window HYPRCTL_TILED_LAYOUT=monocle HYPRCTL_CLIENTS_FILE="$clients_file" HYPRCTL_ACTIVE_ADDRESS=0xd1
+printf '0xd1\n' >"$tmpdir/active-address"
+cycle_window HYPRCTL_TILED_LAYOUT=monocle HYPRCTL_CLIENTS_FILE="$clients_file" HYPRCTL_ACTIVE_FILE="$tmpdir/active-address"
 grep -Fxq 'dispatch hl.dsp.focus({ window = "address:0xa1" })' "$log_file" ||
   fail "cycling from the floating window wraps to the first shared-pid window" "$(cat "$log_file")"
 pass "window cycling keeps a stable order for shared-pid windows"
+
+# A listed window that cannot take focus (a tray bridge) must not park the
+# ring on the window being left: the cycle skips it in both directions.
+cat >"$clients_file" <<'EOF'
+[
+  {"address":"0xc","pid":103,"floating":false,"workspace":{"id":3}},
+  {"address":"0xa","pid":101,"floating":false,"workspace":{"id":3}},
+  {"address":"0xd","pid":104,"floating":true,"workspace":{"id":3}},
+  {"address":"0xb","pid":102,"floating":false,"workspace":{"id":3}}
+]
+EOF
+printf '0xc\n' >"$tmpdir/active-address"
+: >"$log_file"
+cycle_window HYPRCTL_TILED_LAYOUT=monocle HYPRCTL_CLIENTS_FILE="$clients_file" \
+  HYPRCTL_ACTIVE_FILE="$tmpdir/active-address" HYPRCTL_UNFOCUSABLE=0xd
+grep -Fxq 'dispatch hl.dsp.focus({ window = "address:0xd" })' "$log_file" ||
+  fail "the cycle tries the floating window first" "$(cat "$log_file")"
+grep -Fxq 'dispatch hl.dsp.focus({ window = "address:0xa" })' "$log_file" ||
+  fail "a window that cannot take focus is skipped forwards" "$(cat "$log_file")"
+dispatched_after 'dispatch hl.dsp.focus({ window = "address:0xa" })' 'dispatch hl.dsp.window.bring_to_top()' ||
+  fail "the raise follows the window the cycle lands on" "$(cat "$log_file")"
+printf '0xa\n' >"$tmpdir/active-address"
+: >"$log_file"
+cycle_window HYPRCTL_TILED_LAYOUT=monocle HYPRCTL_CLIENTS_FILE="$clients_file" \
+  HYPRCTL_ACTIVE_FILE="$tmpdir/active-address" HYPRCTL_UNFOCUSABLE=0xd back
+grep -Fxq 'dispatch hl.dsp.focus({ window = "address:0xc" })' "$log_file" ||
+  fail "a window that cannot take focus is skipped backwards" "$(cat "$log_file")"
+pass "window cycling skips windows that cannot take focus"
 
 : >"$log_file"
 cycle_window HYPRCTL_TILED_LAYOUT=dwindle

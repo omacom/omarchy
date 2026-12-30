@@ -45,12 +45,26 @@ cycle_monocle_with_floating() {
   done
   (( index >= 0 )) || return 1
 
-  if [[ $direction == "next" ]]; then
-    target=$(( (index + 1) % ${#addrs[@]} ))
-  else
-    target=$(( (index - 1 + ${#addrs[@]}) % ${#addrs[@]} ))
-  fi
-  hyprctl dispatch "hl.dsp.focus({ window = \"address:${addrs[$target]}\" })"
+  # Some clients on the workspace cannot take focus at all (tray bridges and
+  # other utility windows): the focus dispatch reports ok but focus stays
+  # where it was, which would park the ring on the window being left. Skip
+  # targets that do not take focus and continue to the next neighbour.
+  local tries=$(( ${#addrs[@]} - 1 )) offset now
+  for ((offset = 1; offset <= tries; offset++)); do
+    if [[ $direction == "next" ]]; then
+      target=$(( (index + offset) % ${#addrs[@]} ))
+    else
+      target=$(( (index - offset + ${#addrs[@]}) % ${#addrs[@]} ))
+    fi
+    hyprctl dispatch "hl.dsp.focus({ window = \"address:${addrs[$target]}\" })"
+    now=$(hyprctl activewindow -j | jq -r .address)
+    if [[ $now != "${addrs[$target]}" ]]; then
+      sleep 0.05
+      now=$(hyprctl activewindow -j | jq -r .address)
+    fi
+    [[ $now == "${addrs[$target]}" ]] && return 0
+  done
+  return 1
 }
 
 if [[ ${1:-} == "back" ]]; then
