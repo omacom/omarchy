@@ -525,7 +525,12 @@ namespace["subprocess"].run = run
 busy = [{"class": "other", "workspace": {"id": 1}}] * 3 + [{"class": "firefox", "workspace": {"id": 3}}]
 assert namespace["grouped"](busy) == (3, ["firefox"])
 assert namespace["launch_for"]("org.gnome.Nautilus")[-1].endswith("org.gnome.Nautilus.desktop")
-namespace["open_row"]({"workspace": 3, "apps": ["firefox", "firefox", "app; touch /tmp/injected #"]}, False)
+try:
+  namespace["open_row"]({"workspace": 3, "apps": ["firefox", "firefox", "app; touch /tmp/injected #"]}, False)
+except SystemExit as error:
+  assert error.code == 1, error.code
+else:
+  raise AssertionError("restore should refuse an app with no desktop launcher")
 sent = [c[2] for c in calls if c[:2] == ["hyprctl", "dispatch"]]
 assert [c for c in sent if c.startswith("hl.dsp.focus(")] == ['hl.dsp.focus({ workspace = "3" })'], sent
 assert len([c for c in sent if c.startswith("hl.dsp.exec_cmd(")]) == 1, sent
