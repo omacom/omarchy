@@ -326,6 +326,11 @@ for bad_name in . .. /; do
 done
 pass "the command refuses a name that is not a name"
 
+! crash_mute hyprland off --dry-run >/dev/null 2>&1 ||
+  fail "a trailing argument should be refused"
+[[ -f $(mute_flag hyprland) ]] || fail "an invalid invocation lifted an existing mute"
+pass "extra arguments leave the mute unchanged"
+
 ! crash_mute hyprland sideways >/dev/null 2>&1 ||
   fail "an action it does not know is treated as a mute, so a typo silences a program"
 pass "the command refuses an action it does not know"
@@ -488,3 +493,36 @@ FAKE_TERMINAL_ID=com.mitchellh.ghostty.desktop \
 grep -Fq "Closed Ghostty to free memory" "$NOTIFY_LOG" ||
   fail "an inactive OOMPolicy=continue scope reports the app closed" "$(cat "$NOTIFY_LOG")"
 pass "OOM notifications distinguish surviving OOMPolicy=continue terminal scopes and resolve xdg-terminal-exec"
+
+guard_bin="$TMPDIR/guard-bin"
+mkdir -p "$guard_bin"
+cat >"$guard_bin/journalctl" <<'SH'
+#!/bin/bash
+: >"$JOURNAL_CALLED"
+exit 124
+SH
+chmod +x "$guard_bin/journalctl"
+
+check_watch_args() {
+  local expected=$1 status=0
+  shift
+
+  OMARCHY_PATH="$ROOT" PATH="$guard_bin:$ROOT/bin:$PATH" JOURNAL_CALLED="$TMPDIR/journal-called" \
+    "$ROOT/bin/omarchy-crash-watch" "$@" >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?
+  [[ ! -e $TMPDIR/journal-called ]] || fail "crash watch $* does not run journalctl"
+  (( status == expected )) || fail "crash watch $* exits $expected" "exit $status"
+
+  if (( expected == 0 )); then
+    [[ $(<"$TMPDIR/out") == "Usage: omarchy-crash-watch" && ! -s $TMPDIR/err ]] ||
+      fail "crash watch $* prints usage only to stdout" "stdout=$(<"$TMPDIR/out") stderr=$(<"$TMPDIR/err")"
+  else
+    [[ $(<"$TMPDIR/err") == "Usage: omarchy-crash-watch" && ! -s $TMPDIR/out ]] ||
+      fail "crash watch $* prints usage only to stderr" "stdout=$(<"$TMPDIR/out") stderr=$(<"$TMPDIR/err")"
+  fi
+}
+
+check_watch_args 0 -h
+check_watch_args 0 --help
+check_watch_args 1 --bogus
+check_watch_args 1 --help bogus
+pass "crash watch handles help and rejects unsupported arguments before running journalctl"

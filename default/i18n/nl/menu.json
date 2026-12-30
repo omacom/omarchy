@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Dicteren",
-    "title": "Standaarddicteren"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Standaardterminal"
@@ -1021,9 +1011,6 @@
   "update.kernel": {
     "label": "Kernel"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1434,7 +1421,7 @@
     "label": "gcr-agent uitschakelen"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice-effect"
+    "label": "Omi-effect"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonische linten"
@@ -1443,7 +1430,7 @@
     "label": "Eclipshalo"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Standaardstem"
   },
   "setup.default.voice.woman": {
@@ -1458,9 +1445,6 @@
   "setup.security.tpm": {
     "label": "Schijfvergrendeling",
     "description": "Laat de schijf alleen op deze computer openen, via de TPM-beveiligingschip"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice-brein"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-afstemming",
@@ -1721,5 +1705,73 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Uit"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Meer"
+  },
+  "install.ai.service": {
+    "label": "Dienst"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Dienst",
+    "title": "Verwijderen"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Bol"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blokken"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Balken"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Thema"
+  },
+  "setup.dictation": {
+    "label": "Dicteren"
+  },
+  "setup.dictation.words": {
+    "label": "Woorden"
+  },
+  "setup.dictation.engine": {
+    "label": "Engine",
+    "title": "Dicteer-engine"
+  },
+  "setup.dictation.live": {
+    "label": "Live"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }

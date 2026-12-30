@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Ori</title>
+  <path fill="#5f4a0d" stroke="#5f4a0d" stroke-width=".06" d="M4 3h24v1h-24zM3 4h1v1h-1zM28 4h1v1h-1zM2 5h1v22h-1zM29 5h1v22h-1zM3 27h1v1h-1zM28 27h1v1h-1zM4 28h24v1h-24z"/>
+  <path fill="#222233" stroke="#222233" stroke-width=".06" d="M4 4h24v7h-24zM3 5h1v22h-1zM28 5h1v22h-1zM4 11h7v1h-7zM22 11h6v1h-6zM4 12h6v1h-6zM23 12h5v16h-5zM4 13h5v15h-5zM12 13h4v6h-4zM11 14h1v4h-1zM16 14h1v4h-1zM22 16h1v3h-1zM21 17h1v1h-1zM9 19h1v9h-1zM10 20h1v8h-1zM11 21h12v7h-12z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#eebb22" stroke="#eebb22" stroke-width=".06" d="M11 11h11v2h-11zM10 12h1v8h-1zM22 12h1v4h-1zM9 13h1v6h-1zM11 13h1v1h-1zM16 13h6v1h-6zM17 14h5v3h-5zM17 17h4v4h-4zM11 18h1v3h-1zM16 18h1v3h-1zM21 18h1v3h-1zM12 19h4v2h-4zM22 19h1v2h-1z"/>
+</svg>
