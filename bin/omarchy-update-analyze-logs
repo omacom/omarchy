@@ -33,17 +33,48 @@ else
   initcpio_hook="Updating linux initcpios..."
 fi
 boot_images_hook="Updating Omarchy boot images..."
+staged_boot_hook="Updating staged systemd-boot images..."
 initcpio_sync_hook="Omarchy initramfs inputs changed; rebuilding boot images..."
+splash_boot_hook="Rebuilding the boot images for the updated boot splash..."
 modules_dir="${OMARCHY_BOOT_MODULES:-/usr/lib/modules}"
 
 # Check for initramfs/boot-image generation failure across every hook invocation
 # and kernel/preset target so one successful build cannot hide a failed one.
 initramfs_state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/initramfs-warning"
+system_state_dir="${OMARCHY_SYSTEM_STATE_DIR:-/var/lib/omarchy}"
+system_initramfs_state="$system_state_dir/initramfs-warning"
+
+write_system_initramfs_state() {
+  local tmp
+  if [[ -n ${OMARCHY_SYSTEM_STATE_DIR:-} ]]; then
+    mkdir -p "$system_state_dir" 2>/dev/null || true
+    if [[ ! -L $system_initramfs_state ]]; then
+      printf '%s\n' "${!unresolved_targets[@]}" | sort >"$system_initramfs_state" 2>/dev/null || true
+    fi
+  elif [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
+    tmp=$(mktemp) || return 0
+    printf '%s\n' "${!unresolved_targets[@]}" | sort >"$tmp" 2>/dev/null || true
+    sudo -n install -D -m 0644 "$tmp" "$system_initramfs_state" 2>/dev/null || true
+    rm -f "$tmp" 2>/dev/null || true
+  fi
+}
+
+clear_system_initramfs_state() {
+  [[ -e $system_initramfs_state ]] || return 0
+  if [[ -n ${OMARCHY_SYSTEM_STATE_DIR:-} ]]; then
+    rm -f "$system_initramfs_state" 2>/dev/null || true
+  elif [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
+    sudo -n rm -f "$system_initramfs_state" 2>/dev/null || true
+  fi
+}
+
 mapfile -t scan_lines < <(
   update_output | awk \
     -v hook_str="$initcpio_hook" \
     -v boot_hook_str="$boot_images_hook" \
+    -v staged_hook_str="$staged_boot_hook" \
     -v sync_hook_str="$initcpio_sync_hook" \
+    -v splash_hook_str="$splash_boot_hook" \
     -v limine_skipped="$limine_skipped" \
     -v modules_dir="$modules_dir" '
     function kver_to_target(kver,    path, pkg) {
@@ -59,7 +90,7 @@ mapfile -t scan_lines < <(
     function close_hook(    t) {
       if (!in_hook) return
       in_hook = 0
-      if (skipped && builds == 0 && successes == 0 && !hook_failed && !boot_hook_failed) return
+      if ((skipped || optional_noop) && builds == 0 && successes == 0 && !hook_failed && !boot_hook_failed) return
       if (successes == 0 || successes < builds) {
         hook_failed = 1
         for (t in h_builds) {
@@ -90,9 +121,10 @@ mapfile -t scan_lines < <(
     {
       gsub(/\r/, "")
       gsub(/\033\[[0-9;?]*[ -\/]*[@-~]/, "")
-      if (index($0, hook_str) > 0 || index($0, boot_hook_str) > 0 || index($0, sync_hook_str) > 0) {
+      if (index($0, hook_str) > 0 || index($0, boot_hook_str) > 0 || index($0, staged_hook_str) > 0 || index($0, sync_hook_str) > 0 || index($0, splash_hook_str) > 0) {
         close_hook()
-        is_boot_images = (index($0, boot_hook_str) > 0 || index($0, sync_hook_str) > 0)
+        is_boot_images = (index($0, boot_hook_str) > 0 || index($0, staged_hook_str) > 0 || index($0, sync_hook_str) > 0 || index($0, splash_hook_str) > 0)
+        optional_noop = (index($0, splash_hook_str) > 0)
         skipped = !is_boot_images && limine_skipped && apple_hook && index($0, "Updating linux initcpios...")
         apple_hook = index($0, "Updating linux initcpios under /boot (Apple Silicon)")
         hooks++
@@ -109,7 +141,12 @@ mapfile -t scan_lines < <(
         delete h_fail
         next
       }
-      if (!in_hook) next
+      if (!in_hook) {
+        if ($0 ~ /^omarchy-boot-rebuild: pacman install hook failed/) {
+          failed_targets["*"] = 1
+        }
+        next
+      }
       if ($0 ~ /^(\([[:space:]]*[0-9]+\/[[:space:]]*[0-9]+\)|:: )/) {
         close_hook()
         next
@@ -205,15 +242,17 @@ read -r -a failed_targets <<<"${scan_lines[1]:-}"
 read -r -a succeeded_targets <<<"${scan_lines[2]:-}"
 
 declare -A unresolved_targets=()
-if [[ -f $initramfs_state && ! -L $initramfs_state ]]; then
-  has_named=0
-  while IFS= read -r target; do
-    [[ -n $target ]] || continue
-    unresolved_targets["$target"]=1
-    has_named=1
-  done <"$initramfs_state"
-  (( has_named )) || unresolved_targets["*"]=1
-fi
+for state_file in "$system_initramfs_state" "$initramfs_state"; do
+  if [[ -f $state_file && ! -L $state_file ]]; then
+    has_named=0
+    while IFS= read -r target; do
+      [[ -n $target ]] || continue
+      unresolved_targets["$target"]=1
+      has_named=1
+    done <"$state_file"
+    (( has_named )) || unresolved_targets["*"]=1
+  fi
+done
 
 declare -A succeeded_map=()
 for target in "${succeeded_targets[@]}"; do
@@ -235,6 +274,7 @@ if [[ $initramfs_result == "failed" ]] || (( boot_rebuild_failed )); then
   if [[ ! -L $initramfs_state ]]; then
     printf '%s\n' "${!unresolved_targets[@]}" | sort >"$initramfs_state" 2>/dev/null || true
   fi
+  write_system_initramfs_state
   [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "warn=initramfs" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
   if [[ $initramfs_result == "failed" ]]; then
     echo -e '\e[31mError: Initramfs generation may have failed. Review logs before restart.\e[0m'
@@ -277,8 +317,12 @@ elif [[ $initramfs_result == "ok" ]]; then
 
   if (( ${#unresolved_targets[@]} == 0 )); then
     rm -f "$initramfs_state" 2>/dev/null || true
-  elif [[ ! -L $initramfs_state ]]; then
-    mkdir -p -m 700 "${initramfs_state%/*}" 2>/dev/null || true
-    printf '%s\n' "${!unresolved_targets[@]}" | sort >"$initramfs_state" 2>/dev/null || true
+    clear_system_initramfs_state
+  else
+    if [[ ! -L $initramfs_state ]]; then
+      mkdir -p -m 700 "${initramfs_state%/*}" 2>/dev/null || true
+      printf '%s\n' "${!unresolved_targets[@]}" | sort >"$initramfs_state" 2>/dev/null || true
+    fi
+    write_system_initramfs_state
   fi
 fi

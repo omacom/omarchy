@@ -39,6 +39,7 @@ Item {
     }
     return stateHome ? (stateHome + "/omarchy") : ""
   }
+  readonly property string systemStateDir: Quickshell.env("OMARCHY_SYSTEM_STATE_DIR") || "/var/lib/omarchy"
 
   property var runState: null
   property var savedUiState: null
@@ -321,6 +322,22 @@ Item {
   FileView {
     path: root.stateDir ? (root.stateDir + "/initramfs-warning") : ""
     watchChanges: root.stateDir !== ""
+    printErrors: false
+    onLoaded: unsafeMarkerTimer.restart()
+    onFileChanged: unsafeMarkerTimer.restart()
+  }
+
+  FileView {
+    path: root.systemStateDir ? (root.systemStateDir + "/boot-unverified") : ""
+    watchChanges: root.systemStateDir !== ""
+    printErrors: false
+    onLoaded: unsafeMarkerTimer.restart()
+    onFileChanged: unsafeMarkerTimer.restart()
+  }
+
+  FileView {
+    path: root.systemStateDir ? (root.systemStateDir + "/initramfs-warning") : ""
+    watchChanges: root.systemStateDir !== ""
     printErrors: false
     onLoaded: unsafeMarkerTimer.restart()
     onFileChanged: unsafeMarkerTimer.restart()

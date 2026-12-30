@@ -800,24 +800,66 @@ Item {
       .arg(UpdateModel.formatGiB(root.effectiveInspect && root.effectiveInspect.diskFreeBytes >= 0 ? root.effectiveInspect.diskFreeBytes : 0, Commons.I18n.formatNumber))
   }
 
+  readonly property string tailTranscriptPath: root.opened && !root.isDemo && root.consoleShown && root.activeRun && root.activeRun.transcriptTailPath
+    ? String(root.activeRun.transcriptTailPath)
+    : ""
+  readonly property string externalTranscriptPath: root.opened && !root.isDemo && root.consoleShown && root.activeRun && !root.activeRun.transcriptTailPath && root.activeRun.transcriptPath
+    ? String(root.activeRun.transcriptPath)
+    : ""
+
+  onExternalTranscriptPathChanged: {
+    if (externalTranscriptPath !== "") {
+      externalTailDebounce.stop()
+      externalTailProc.running = true
+    } else {
+      externalTailDebounce.stop()
+    }
+  }
+
+  // Bounded 64 KiB tail files (GUI runs and recovered unsafe runs) load directly.
   FileView {
     id: transcriptFile
-    path: root.opened && !root.isDemo && root.consoleShown && root.activeRun && (root.activeRun.transcriptTailPath || root.activeRun.transcriptPath)
-      ? String(root.activeRun.transcriptTailPath || root.activeRun.transcriptPath)
-      : ""
+    path: root.tailTranscriptPath
     watchChanges: path !== ""
     printErrors: false
     onLoaded: root.transcriptLines = UpdateModel.parseTranscriptLines(text(), 800)
     onFileChanged: if (!transcriptReloadDebounce.running) transcriptReloadDebounce.start()
   }
 
-  // Coalesce bursts of in-place writes (e.g. verbose AUR builds on /tmp/omarchy-update.log)
-  // so FileView changes never saturate the QML thread.
   Timer {
     id: transcriptReloadDebounce
     interval: 150
     repeat: false
     onTriggered: if (transcriptFile.path !== "") transcriptFile.reload()
+  }
+
+  // Live terminal logs (/tmp/omarchy-update.log) can grow to many megabytes, so
+  // watch without loading into QML memory and read only the trailing 64 KiB.
+  FileView {
+    id: externalTranscriptWatch
+    path: root.externalTranscriptPath
+    preload: false
+    watchChanges: path !== ""
+    printErrors: false
+    onFileChanged: if (!externalTailDebounce.running) externalTailDebounce.start()
+  }
+
+  Timer {
+    id: externalTailDebounce
+    interval: 150
+    repeat: false
+    onTriggered: if (root.externalTranscriptPath !== "") externalTailProc.running = true
+  }
+
+  Process {
+    id: externalTailProc
+    command: ["tail", "-c", "65536", root.externalTranscriptPath]
+    stdout: StdioCollector { id: externalTailOut; waitForEnd: true }
+    onExited: function(exitCode) {
+      if (exitCode === 0 && root.externalTranscriptPath !== "") {
+        root.transcriptLines = UpdateModel.parseTranscriptLines(externalTailOut.text, 800)
+      }
+    }
   }
 
   OverlayWindow {

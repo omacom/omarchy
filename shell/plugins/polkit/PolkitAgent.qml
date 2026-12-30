@@ -273,6 +273,7 @@ Item {
   }
 
   function cancelBlockedAskpass() {
+    askpassDeliver.cancelled = true
     askpassDeliver.secret = ""
     askpassDeliver.runId = ""
     askpassDeliver.reqId = ""
@@ -408,6 +409,7 @@ Item {
       if (submitted) return
       submitted = true
       errorFlash = false
+      askpassDeliver.cancelled = false
       askpassDeliver.secret = passwordInput.text
       askpassDeliver.runId = askpassRunId
       askpassDeliver.reqId = askpassReqId
@@ -562,7 +564,7 @@ Item {
       }
       root.pendingAskpass = null
       if (exitCode === 0) root.activateVerifiedAskpass(verified)
-      else root.sendAskpassFail(verified.runId, verified.reqId, "failed")
+      else root.sendAskpassFail(verified.runId, verified.reqId, "fallback_terminal")
     }
   }
 
@@ -572,8 +574,9 @@ Item {
     property string secret: ""
     property string runId: ""
     property string reqId: ""
+    property bool cancelled: false
     onStarted: {
-      if (root.authenticationBlocked || secret === "" || runId === "" || reqId === "") {
+      if (root.authenticationBlocked || cancelled || runId === "" || reqId === "") {
         secret = ""
         stdinEnabled = false
         running = false
@@ -586,9 +589,11 @@ Item {
     onExited: function(exitCode) {
       var rid = runId
       var qid = reqId
+      var wasCancelled = cancelled
       runId = ""
       reqId = ""
-      if (exitCode !== 0 && rid !== "" && qid !== "") {
+      cancelled = false
+      if (!wasCancelled && exitCode !== 0 && rid !== "" && qid !== "") {
         root.sendAskpassFail(rid, qid, "deliver_failed")
         root.finishAskpass(rid)
       }

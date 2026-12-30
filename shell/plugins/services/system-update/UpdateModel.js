@@ -209,6 +209,7 @@ function warningMeta(code, t) {
   if (code === "aur") return { label: t("update.warnAur"), cmd: "omarchy update aur pkgs" }
   if (code === "snapshot") return { label: t("update.warnSnapshot"), cmd: "" }
   if (code === "initramfs") return { label: t("update.warnInitramfs"), cmd: "" }
+  if (code === "boot_unverified") return { label: t("update.warnBootUnverified"), cmd: "" }
   if (code === "migrations") return { label: t("update.warnMigrations"), cmd: "" }
   return { label: t("update.barWarnings"), cmd: "" }
 }

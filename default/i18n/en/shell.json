@@ -1014,6 +1014,7 @@
   "update.warnSnapshot": "Update ran without a Snapper snapshot",
   "update.warnMigrations": "Some migrations are still waiting and will run with the next update or login",
   "update.warnInitramfs": "Initramfs generation may have failed",
+  "update.warnBootUnverified": "Boot files were not verified because the platform boot package is not installed",
   "update.barRunning": "Updating Omarchy…",
   "update.barAttention": "Omarchy update needs your input",
   "update.barReboot": "Restart required to finish Omarchy update",

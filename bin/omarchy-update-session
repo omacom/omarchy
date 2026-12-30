@@ -48,7 +48,13 @@ NUMBERED_ITEM_RE = re.compile(r"(?:^|\s)(\d+)\)\s+([^\s]+)")
 GUM_BUTTONS_RE = re.compile(r"^Yes\s+No$")
 GUM_FOOTER_RE = re.compile(r"(?:^|\s)(?:enter|ctrl\+d) (?:submit|select|confirm)(?:\s|$)")
 ACTIVE_STATUSES = ("running", "needs_input")
-WARNING_STAGES = {"initramfs": "packages", "migrations": "migrate", "mise": "apps", "aur": "apps"}
+WARNING_STAGES = {
+    "initramfs": "packages",
+    "migrations": "migrate",
+    "mise": "apps",
+    "aur": "apps",
+    "boot_unverified": "verify",
+}
 TICK_SECONDS = 0.25
 IDLE_PANE_POLL_SECONDS = 10.0
 IDLE_BACKOFF_AFTER_SECONDS = 5.0
@@ -298,6 +304,20 @@ def update_lock_path() -> Path:
     return Path(base) / "omarchy-update.lock"
 
 
+def in_initial_pid_namespace() -> bool:
+    """In the initial PID namespace, /proc/locks lists every FLOCK even after
+    the short-lived flock(1) acquirer has exited. Inside a nested PID namespace,
+    Linux filters /proc/locks by the acquirer PID, so a miss is inconclusive."""
+    try:
+        with open("/proc/self/status", "r", encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if line.startswith("NSpid:"):
+                    return len(line.split()) == 2
+    except OSError:
+        pass
+    return False
+
+
 def flock_held_proc(fd: int) -> bool | None:
     """Check whether any process holds an exclusive FLOCK on fd via /proc/locks,
     without acquiring any lock that could race a concurrent omarchy-update-lock."""
@@ -309,7 +329,7 @@ def flock_held_proc(fd: int) -> bool | None:
                 parts = line.split()
                 if len(parts) >= 6 and parts[1] == "FLOCK" and parts[3] == "WRITE" and parts[5] == inode_key:
                     return True
-        return False
+        return False if in_initial_pid_namespace() else None
     except OSError:
         return None
 
@@ -783,6 +803,10 @@ def publish_state(root: Path, run_dir: Path, state: dict, fsync: bool = True) ->
     atomic_write_json(root / "current.json", state, fsync=fsync)
 
 
+def system_state_dir() -> Path:
+    return Path(os.environ.get("OMARCHY_SYSTEM_STATE_DIR") or "/var/lib/omarchy")
+
+
 def initramfs_marker() -> Path:
     """Persistent across logouts and terminal updates from an initramfs warning
     until omarchy-update-analyze-logs sees a clean build, so a retry that builds
@@ -793,6 +817,22 @@ def initramfs_marker() -> Path:
 def boot_unverified_marker() -> Path:
     """Persistent across terminal updates until omarchy-update-boot succeeds."""
     return state_dir() / "boot-unverified"
+
+
+def initramfs_markers() -> tuple[Path, Path]:
+    return initramfs_marker(), system_state_dir() / "initramfs-warning"
+
+
+def boot_unverified_markers() -> tuple[Path, Path]:
+    return boot_unverified_marker(), system_state_dir() / "boot-unverified"
+
+
+def initramfs_warning_active() -> bool:
+    return any(p.exists() for p in initramfs_markers())
+
+
+def boot_unverified_active() -> bool:
+    return any(p.exists() for p in boot_unverified_markers())
 
 
 def touch_persistent_marker(marker: Path) -> None:
@@ -837,9 +877,9 @@ def finish_run(root: Path, run_dir: Path, state: dict, pane: dict | None) -> int
     update_transcript_fields(state, transcript_path, run_dir / "transcript-tail.log")
     if not state["tailLines"]:
         state["tailLines"] = ["Update session exited unexpectedly."]
-    if initramfs_marker().exists():
+    if initramfs_warning_active():
         add_warning(state, "initramfs")
-    if boot_unverified_marker().exists():
+    if boot_unverified_active():
         state["bootUnverified"] = True
 
     if state.get("cancelled"):
@@ -1453,30 +1493,34 @@ def marker_mtime_ns(marker: Path) -> int | None:
         return None
 
 
+def markers_mtime_ns(paths: tuple[Path, ...]) -> list[int | None]:
+    return [marker_mtime_ns(p) for p in paths]
+
+
 def unsafe_markers_dismissed(root: Path) -> bool:
     dismissed = read_json(root / "unsafe-dismissed.json")
     if not dismissed:
         return False
-    boot_mtime = marker_mtime_ns(boot_unverified_marker())
-    initramfs_mtime = marker_mtime_ns(initramfs_marker())
-    if boot_mtime is None and initramfs_mtime is None:
+    boot_mtimes = markers_mtime_ns(boot_unverified_markers())
+    initramfs_mtimes = markers_mtime_ns(initramfs_markers())
+    if all(m is None for m in boot_mtimes) and all(m is None for m in initramfs_mtimes):
         return False
-    if boot_mtime is not None and dismissed.get("bootUnverifiedMtime") != boot_mtime:
+    if any(m is not None for m in boot_mtimes) and dismissed.get("bootUnverifiedMtimes") != boot_mtimes:
         return False
-    if initramfs_mtime is not None and dismissed.get("initramfsWarningMtime") != initramfs_mtime:
+    if any(m is not None for m in initramfs_mtimes) and dismissed.get("initramfsWarningMtimes") != initramfs_mtimes:
         return False
     return True
 
 
 def record_unsafe_dismissed(root: Path) -> None:
-    boot_mtime = marker_mtime_ns(boot_unverified_marker())
-    initramfs_mtime = marker_mtime_ns(initramfs_marker())
-    if boot_mtime is None and initramfs_mtime is None:
+    boot_mtimes = markers_mtime_ns(boot_unverified_markers())
+    initramfs_mtimes = markers_mtime_ns(initramfs_markers())
+    if all(m is None for m in boot_mtimes) and all(m is None for m in initramfs_mtimes):
         (root / "unsafe-dismissed.json").unlink(missing_ok=True)
         return
     atomic_write_json(root / "unsafe-dismissed.json", {
-        "bootUnverifiedMtime": boot_mtime,
-        "initramfsWarningMtime": initramfs_mtime,
+        "bootUnverifiedMtimes": boot_mtimes,
+        "initramfsWarningMtimes": initramfs_mtimes,
     })
 
 
@@ -1489,6 +1533,7 @@ def build_persistent_unsafe_state(root: Path, boot_bad: bool, initramfs_bad: boo
         stages["verify"]["status"] = "failed"
     log_path = Path("/tmp/omarchy-update.log")
     has_log = log_path.is_file() and not log_path.is_symlink()
+    tail_path = root / "unsafe-tail.log" if has_log else None
     state.update({
         "status": "failed" if boot_bad else "complete",
         "phase": "",
@@ -1504,18 +1549,18 @@ def build_persistent_unsafe_state(root: Path, boot_bad: bool, initramfs_bad: boo
         "exitCode": 1 if boot_bad else 0,
         "finishedAt": int(time.time()),
         "transcriptPath": str(log_path) if has_log else "",
-        "transcriptTailPath": "",
+        "transcriptTailPath": str(tail_path) if tail_path is not None else "",
     })
-    if has_log:
-        update_transcript_fields(state, log_path)
+    if has_log and tail_path is not None:
+        update_transcript_fields(state, log_path, tail_path)
     return state
 
 
 def restore_or_synthesize_unsafe(root: Path) -> dict | None:
     saved = read_json(root / "saved-unsafe.json")
     (root / "saved-unsafe.json").unlink(missing_ok=True)
-    boot_bad = boot_unverified_marker().exists()
-    initramfs_bad = initramfs_marker().exists()
+    boot_bad = boot_unverified_active()
+    initramfs_bad = initramfs_warning_active()
     if not boot_bad and not initramfs_bad:
         (root / "unsafe-dismissed.json").unlink(missing_ok=True)
         return None
@@ -1770,8 +1815,8 @@ def cmd_reboot(args: argparse.Namespace) -> int:
             current["status"] != "complete"
             or current["bootUnverified"]
             or current["initramfsWarning"]
-            or initramfs_marker().exists()
-            or boot_unverified_marker().exists()
+            or initramfs_warning_active()
+            or boot_unverified_active()
         ):
             print("Refusing to reboot: update is incomplete or boot verification is unsafe.", file=sys.stderr)
             return 1

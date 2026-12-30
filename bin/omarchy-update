@@ -316,11 +316,44 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   set_update_stage "verify"
   omarchy-update-analyze-logs "$pending_log_start"
   pending_log_start=""
-  if [[ -n $(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null || true) ]]; then
+  boot_verify_skipped=0
+  resolve_status=0
+  resolved_boot=$(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null) || resolve_status=$?
+  if [[ -n $resolved_boot ]]; then
     ensure_update_authorization
+  elif (( resolve_status == 3 )); then
+    boot_verify_skipped=1
   fi
   boot_verified=1
   omarchy-update-boot || boot_verified=0
+
+  # Sync persistent boot-unverified markers (per-user + machine-wide) before
+  # ending sudo authorization so other admin accounts also see failed boot checks.
+  user_boot_unverified="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/boot-unverified"
+  system_state_dir="${OMARCHY_SYSTEM_STATE_DIR:-/var/lib/omarchy}"
+  system_boot_unverified="$system_state_dir/boot-unverified"
+  if (( boot_verified )); then
+    if (( !boot_verify_skipped )); then
+      rm -f "$user_boot_unverified" 2>/dev/null || true
+      if [[ -e $system_boot_unverified ]]; then
+        if [[ -n ${OMARCHY_SYSTEM_STATE_DIR:-} ]]; then
+          rm -f "$system_boot_unverified" 2>/dev/null || true
+        elif [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
+          sudo -n rm -f "$system_boot_unverified" 2>/dev/null || true
+        fi
+      fi
+    fi
+  else
+    mkdir -p -m 700 "${user_boot_unverified%/*}" 2>/dev/null || true
+    : >"$user_boot_unverified" 2>/dev/null || true
+    if [[ -n ${OMARCHY_SYSTEM_STATE_DIR:-} ]]; then
+      mkdir -p "$system_state_dir" 2>/dev/null || true
+      : >"$system_boot_unverified" 2>/dev/null || true
+    elif [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
+      sudo -n install -D -m 0644 /dev/null "$system_boot_unverified" 2>/dev/null || true
+    fi
+  fi
+
   resume_keyring_wkd_sync
   end_update_authorization
 
@@ -342,12 +375,9 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   fi
 
   if (( boot_verified )); then
-    rm -f "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/boot-unverified" 2>/dev/null || true
     "$OMARCHY_PATH/bin/omarchy-update-restart" --reboot-only
     emit_update_event "done"
   else
-    mkdir -p -m 700 "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy" 2>/dev/null || true
-    : >"${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/boot-unverified" 2>/dev/null || true
     emit_update_event "fail=boot"
     echo -e "\e[31m\n$(omarchy-i18n update.bootUnverified "omarchy update")\e[0m" >&2
     exit 1

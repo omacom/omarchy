@@ -14,7 +14,13 @@ hooks=$(bash -c 'source <(cat -- /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d/*.c
 [[ $hooks == *" omarchy-splash "* ]] || exit 0
 
 if [[ $(omarchy-boot-backend) == none ]]; then
-  mkinitcpio -P
+  if ! mkinitcpio -P; then
+    echo "omarchy-boot-rebuild: pacman install hook failed" >&2
+    exit 1
+  fi
 else
-  omarchy-boot-rebuild
+  if ! omarchy-boot-rebuild; then
+    echo "omarchy-boot-rebuild: pacman install hook failed" >&2
+    exit 1
+  fi
 fi

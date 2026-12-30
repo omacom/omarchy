@@ -224,7 +224,7 @@ const makeScope = () => {
     pendingAskpass: null,
     parkedAskpass: null,
     askpassVerify: { running: false, runId: '', reqId: '', isRetry: false, command: [] },
-    askpassDeliver: { running: false, secret: '', runId: '', reqId: '', stdinEnabled: false, command: [] },
+    askpassDeliver: { running: false, secret: '', runId: '', reqId: '', cancelled: false, stdinEnabled: false, command: [] },
     execCalls: [],
     Util: { execArgv: argv => { scope.execCalls.push(argv) } },
     Quickshell: { env: () => '/usr/share/omarchy' },

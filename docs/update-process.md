@@ -182,7 +182,7 @@ The update's scripts append lines to `$OMARCHY_UPDATE_EVENTS_FILE`, which only a
 | Event | Meaning |
 | --- | --- |
 | `stage=prepare\|packages\|migrate\|apps\|verify` | A stage began, which ends the ones before it. |
-| `warn=snapshot\|initramfs\|migrations\|mise\|aur` | The update went on without this. `migrations` means some were left pending. |
+| `warn=snapshot\|initramfs\|migrations\|mise\|aur\|boot_unverified` | The update went on without this. `migrations` means some were left pending; `boot_unverified` means the machine predates its platform boot package so boot verification was skipped. |
 | `attention=auth_popup`, then `auth_ok` or `clear` | `sudo -A` is asking for a password through `omarchy-update-askpass` and the native `omarchy.polkit` dialog, and then succeeded or was cancelled/failed. |
 | `attention=auth`, then `auth_ok` or `clear` | Fallback terminal authorization when `SUDO_ASKPASS` is unavailable or an unexpected password prompt appears on the tty. |
 | `attention=conflict`, then `clear` | pacman is running again so the user can resolve a conflict. Only a hint: nothing is asked until a question is on screen. |
@@ -196,9 +196,9 @@ For sudo authorization in a panel run, `omarchy-update` and `omarchy-migrate` in
 
 ### How a run ends
 
-A run is complete when the update exits 0. If the terminal pane disappears before the controller can read its exit status, only a final `done` event without a failure counts as success. The panel offers a reboot only if an event gave a reason for one, and withholds it when the boot files were not verified or an initramfs warning is unresolved.
+A run is complete when the update exits 0. If the terminal pane disappears before the controller can read its exit status, only a final `done` event without a failure counts as success. The panel offers a reboot only if an event gave a reason for one, and withholds it when boot verification failed or an initramfs warning is unresolved. Machines that predate their platform boot package warn (`warn=boot_unverified`) that verification was skipped and still finish.
 
-Initramfs and boot-verification failures outlive both the run and the session (`~/.local/state/omarchy/initramfs-warning` and `~/.local/state/omarchy/boot-unverified`). A retry with nothing left to install builds no image, so its clean finish proves nothing about a broken one; both panel and terminal updates record these markers and clear them only when a later update succeeds across every initcpio hook/preset or passes `omarchy-update-boot`. Dismissing an unsafe run or starting and aborting a terminal update does not clear the warning.
+Initramfs and boot-verification failures outlive both the run and the session (`~/.local/state/omarchy/initramfs-warning`, `~/.local/state/omarchy/boot-unverified`, and machine-wide `/var/lib/omarchy/initramfs-warning` and `/var/lib/omarchy/boot-unverified` so other administrators on the same machine see them too). A retry with nothing left to install builds no image, so its clean finish proves nothing about a broken one; both panel and terminal updates record these markers and clear them only when a later update succeeds across every initcpio hook/preset or passes `omarchy-update-boot`. Dismissing an unsafe run or starting and aborting a terminal update does not clear the warning.
 
 The controller republishes `current.json` every few seconds even when nothing changes. When an active run goes silent for more than 20 seconds, a stale-controller watchdog runs `omarchy-update-session status`, which gives a live update a new controller, or finishes the run if the update ended in the meantime. The update itself is not interrupted. A tmux server that stops answering does not count as the end of a run while the update (or a child holding its inherited `flock`) still holds `omarchy-update.lock`.
 
