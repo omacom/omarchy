@@ -1,18 +1,15 @@
 #!/bin/bash
 
 # omarchy:summary=Install the NordVPN service with optional GUI.
-# omarchy:requires-sudo=true
+
+set -e
 
 echo "Installing NordVPN..."
-omarchy-pkg-add nordvpn-bin
+omarchy-pkg-add-curated nordvpn-bin
 
-echo "Enabling NordVPN daemon..."
-sudo systemctl enable --now nordvpnd
+echo "Enabling the NordVPN daemon and adding you to its group..."
+omarchy-apply-app-setup nordvpn
 
-echo "Adding user to nordvpn group..."
-sudo usermod -aG nordvpn "$USER"
-
-echo -e "\nNordVPN installed! After reboot, run 'nordvpn login' to authenticate."
-
-echo
-gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n nordvpn.rebootNow)" && omarchy-system reboot
+# A new group membership is only picked up after a reboot.
+omarchy-state set reboot-required
+omarchy-install-note "Reboot, then run 'nordvpn login' to sign in"
