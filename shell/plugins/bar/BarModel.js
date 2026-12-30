@@ -124,7 +124,9 @@ function availableWidth(owner, slots, margin, gap) {
     span -= width * box.count
   }
   var room = target === left ? Math.round(span / 2) : Math.floor(span / 2)
-  return share(room - target.fixed, target.count)
+  // A fixed section can extend past the midpoint even with an empty box.
+  var opposite = target === left ? right : left
+  return share(Math.min(room, span - opposite.fixed) - target.fixed, target.count)
 }
 
 function expandPath(value, home) {

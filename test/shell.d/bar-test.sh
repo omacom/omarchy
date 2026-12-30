@@ -47,6 +47,9 @@ fixed.widgetWidth = 500
 assertEqual(budget(peer, layout), 0, 'a crowded bar has a known, exhausted budget')
 fixed.widgetWidth = 48
 const middle = adaptive('center')
+const crowded = [strip, middle, sibling('right', 520)]
+assertEqual(budget(middle, crowded), 0, 'a fixed section crossing the midpoint leaves no centered room')
+assertEqual(budget(strip, crowded), 456, 'the opposite strip stops short of a fixed section crossing the midpoint')
 const rightStrip = adaptive('right')
 const shared = [strip, middle, rightStrip, fixed, sibling('right', 8)]
 assertEqual(budget(middle, shared), 293, 'a centered widget grows equally into both sides and respects the tighter one')
