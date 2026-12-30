@@ -163,7 +163,9 @@ ShellRoot {
     property string dir: Quickshell.env("XDG_RUNTIME_DIR")
     command: ["mv", dir + "/parked", dir + "/supersonic.sock"]
   }
-  Timer { interval: 3400; running: true; onTriggered: publish.running = true }
+  // Finish the initial probe before publishing the socket. Otherwise a
+  // slow helper and the socket watch can both read the first track.
+  Timer { interval: 3400; running: shared.state === "absent"; onTriggered: publish.running = true }
   Component.onCompleted: {
     const labels = EXPECTED_LABELS
     if (widget.music !== service || peer.music !== service || service.consumers !== 2) {
@@ -334,7 +336,7 @@ ShellRoot {
         assert 'SUPERSONIC_QML_FLOW_PASS' in output
         assert 'SUPERSONIC_QML_REAPPEAR_PASS' in output, 'socket arrival did not restore both widgets and advance time'
         assert 'SUPERSONIC_SONG_RETURN_PASS' in output, 'song metadata did not return after radio'
-        assert not (fixture/'absent').exists() or len((fixture/'absent').read_text().splitlines()) <= 1, 'polling while absent'
+        assert (fixture/'absent').read_text().splitlines() == ['probe'], 'expected one probe while absent'
         assert 'Failed to load' not in output and 'Error:' not in output
         assert 'Binding loop detected' not in output, 'widget geometry contains a binding loop'
         allowed = {'/current_track', '/transport/search-track', '/transport/search-album', '/transport/playpause', '/transport/next', '/transport/previous'}
