@@ -562,9 +562,18 @@ if (( EUID == 0 )) || unshare -Ur true 2>/dev/null; then
   authorize enable-sudo
   grep -q 'pam_fprintd.so' "$scratch/pam/sudo" || fail "the panel can explicitly re-enable fingerprint sudo"
   printf 'auth include system-auth\n' > "$scratch/pam/sudo"
+  mkdir -p "$scratch/vendor"
+  cp "$scratch/pam/sudo" "$scratch/vendor/polkit-1"
+  rm "$scratch/pam/polkit-1"
   "${as_root[@]}" bash "$scratch/apply-pam"
+  grep -q 'pam_fprintd.so' "$scratch/pam/polkit-1" && ! grep -q 'pam_fprintd.so' "$scratch/vendor/polkit-1" ||
+    fail "first enrollment uses the vendor policy without changing it"
   grep -q 'pam_fprintd.so' "$scratch/pam/sudo" || fail "first enrollment enables sudo on a fresh install"
   pass "first enrollment enables fingerprint sudo unless it was explicitly disabled"
+  printf 'auth required custom.so\nauth include system-auth\n' > "$scratch/custom"
+  cp "$scratch/custom" "$scratch/pam/polkit-1"
+  "${as_root[@]}" bash "$scratch/apply-pam"
+  cmp "$scratch/custom" "$scratch/pam/polkit-1" || fail "first enrollment preserves custom system prompt rules"
   printf 'import sys\nsys.exit(4)\n' > "$scratch/default/fingerprint/manage.py"
   mkfifo "$scratch/cancel"
   exec {panel}<>"$scratch/cancel"

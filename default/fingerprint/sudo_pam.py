@@ -80,7 +80,7 @@ def configure(path, enable, fallback=None, *, initial=False):
       source, info, original = read_stack(path, fallback)
       password, pair = rules(original)
     except ValueError:
-      # An administrator-managed sudo stack need not prevent screen unlock.
+      # An administrator-managed stack need not prevent screen unlock.
       if initial:
         return
       raise
@@ -130,9 +130,10 @@ if __name__ == "__main__":
   if len(sys.argv) != 2 or sys.argv[1] not in ("initial", "enable", "disable", "enable-system-prompts") or os.geteuid() != 0:
     sys.exit("Run as an administrator with initial, enable, disable or enable-system-prompts.")
   try:
-    if sys.argv[1] == "enable-system-prompts":
-      configure(POLKIT, True, VENDOR_POLKIT)
-    else:
-      configure(PAM, sys.argv[1] != "disable", initial=sys.argv[1] == "initial")
+    action = sys.argv[1]
+    if action != "enable-system-prompts":
+      configure(PAM, action != "disable", initial=action == "initial")
+    if action in ("initial", "enable-system-prompts"):
+      configure(POLKIT, True, VENDOR_POLKIT, initial=action == "initial")
   except (OSError, ValueError) as error:
     sys.exit(str(error))

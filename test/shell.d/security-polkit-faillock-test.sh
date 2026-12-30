@@ -4,20 +4,30 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-# The fingerprint setup's PAM step and the FIDO2 setup command each create
-# /etc/pam.d/polkit-1 from scratch when the file does not already exist -- which is the normal case on
-# Arch, where the polkit package ships its PAM stack in /usr/lib/pam.d/polkit-1
-# and /etc/pam.d/polkit-1 is absent. A hand-rolled stack that lists pam_unix
-# directly instead of `include system-auth` silently drops pam_faillock, so
-# polkit prompts would have no brute-force lockout and their failures would not
-# count toward the shared tally. Assert the created stack defers to system-auth.
+# Arch ships the Polkit policy under /usr/lib. Fingerprint setup should
+# retain its system-auth includes, which carry the shared faillock policy.
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+for phase in auth account password session; do
+  echo "$phase include system-auth"
+done > "$scratch/vendor"
 
 for setup in omarchy-apply-fingerprint-pam omarchy-security-fido2; do
-  script="$ROOT/bin/$setup"
+  if [[ $setup == "omarchy-apply-fingerprint-pam" ]]; then
+    python3 -I -B - "$ROOT/default/fingerprint" "$scratch" <<'PY'
+from pathlib import Path
+import sys
+sys.path.insert(0, sys.argv[1])
+import sudo_pam
 
-  # Pull the here-doc body the setup writes to /etc/pam.d/polkit-1.
-  body=$(sed -n "/tee \/etc\/pam.d\/polkit-1/,/^EOF\$/p" "$script")
-
+directory = Path(sys.argv[2])
+sudo_pam.configure(directory / "polkit-1", True, directory / "vendor", initial=True)
+PY
+    body=$(<"$scratch/polkit-1")
+    grep -q 'pam_fprintd.so' <<<"$body" || fail "$setup adds fingerprint authentication"
+  else
+    body=$(sed -n "/tee \/etc\/pam.d\/polkit-1/,/^EOF\$/p" "$ROOT/bin/$setup")
+  fi
   [[ -n $body ]] || fail "$setup writes a polkit-1 stack"
 
   for phase in auth account password session; do
