@@ -92,4 +92,4 @@ cat >~/.config/xdg-terminals.list <<EOF
 $desktop_id
 EOF
 
-omarchy-notification-send -g $glyph "$(omarchy-i18n default.terminalSet "$name")"
+omarchy-notification-send -u low -g $glyph "$(omarchy-i18n default.terminalSet "$name")"
