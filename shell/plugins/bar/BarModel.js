@@ -74,8 +74,8 @@ function availableWidth(owner, slots, margin, gap) {
   var window = owner && owner.window
   if (!window || !(window.width > 0) || window.surfaceVertical || owner.region === "tray") return -1
 
-  var left = { fixed: 0, count: 0 }
-  var right = { fixed: 0, count: 0 }
+  var left = { fixed: 0, outer: 0, count: 0 }
+  var right = { fixed: 0, outer: 0, count: 0 }
   var box = { fixed: 0, count: 0 }
   var notch = window.notchSpan || 0
   var beside = window.centerBesideRight
@@ -92,7 +92,9 @@ function availableWidth(owner, slots, margin, gap) {
       if (slot === owner) target = group
     } else {
       if (!(slot.widgetWidth > 0)) continue
-      group.fixed += Math.ceil(slot.widgetWidth)
+      var fixedWidth = Math.ceil(slot.widgetWidth)
+      group.fixed += fixedWidth
+      if (slot.region === "left" || slot.region === "right") group.outer += fixedWidth
     }
     if (centerSections.indexOf(slot.region) !== -1) hasCenter = true
   }
@@ -128,9 +130,11 @@ function availableWidth(owner, slots, margin, gap) {
   var opposite = target === left ? right : left
   // Unlike an outer strip, a widget anchored at the center can't shrink
   // away from a neighbor that already covers its anchor.
-  var clearance = notch ? notch + 2 * gap : 0
-  if (!beside && centerSections.indexOf(owner.region) !== -1 && opposite.fixed > span - room + clearance) return 0
-  return share(Math.min(room, span - opposite.fixed) - target.fixed, target.count)
+  // Around a notch, notchFit hides crowded center sections on their own
+  // side. Only an outer strip can reach across the cutout.
+  var limit = notch ? span + notch + 2 * gap - opposite.outer : span - opposite.fixed
+  if (!beside && centerSections.indexOf(owner.region) !== -1 && limit < room) return 0
+  return share(Math.min(room, limit) - target.fixed, target.count)
 }
 
 function expandPath(value, home) {

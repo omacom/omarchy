@@ -58,6 +58,8 @@ const shared = [strip, middle, rightStrip, fixed, sibling('right', 8)]
 assertEqual(budget(middle, shared), 293, 'a centered widget grows equally into both sides and respects the tighter one')
 assertEqual(budget(rightStrip, shared), 333, 'the other side can still use the room left by the center')
 surface.notchSpan = 120
+assertEqual(budget(peer, [peer, sibling('right', 400), sibling('center', 160)]), 424, 'a hidden clock cannot take space left of the notch')
+assertEqual(budget(end, [end, sibling('left', 400), sibling('centerBegin', 160)]), 424, 'a hidden centerBegin cannot take space right of the notch')
 assertEqual(budget(peer, [peer, sibling('right', 440)]) > 0, true, 'a right section reaching the notch does not cover the left notch edge')
 assertEqual(budget(peer, [peer, sibling('right', 580)]), 0, 'a right section extending across the entire notch covers the left anchor')
 assertEqual(budget(peer, layout), 188, 'left shares end before the notch clearance')
