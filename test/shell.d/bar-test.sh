@@ -26,6 +26,41 @@ assertEqual(bar.pickDrawnSlot([undrawn]), undrawn, 'bar falls back to an undrawn
 assertEqual(bar.pickDrawnSlot([]), null, 'bar reports no slot when there are none')
 assertEqual(bar.pickDrawnSlot(null), null, 'bar tolerates a missing slot list')
 
+// An adaptive widget can take its whole allowance, or disappear when it is
+// too small. Neither its own width nor that of a peer may feed back into it.
+const surface = { width: 1000 }
+const sibling = (region, widgetWidth, window = surface) => ({ region, window, widgetWidth, host: { adaptive: false } })
+const adaptive = (region, window = surface) => ({
+  region, window, host: { adaptive: true },
+  get widgetWidth() { throw new Error('measured an adaptive widget') }
+})
+const strip = adaptive('left')
+const peer = adaptive('centerBegin')
+const fixed = sibling('left', 48)
+const other = adaptive('left', { width: 600 })
+const budget = (owner, slots) => bar.availableWidth(owner, slots, 8, 4)
+const layout = [strip, peer, fixed, sibling('center', 80), other, sibling('tray', 200)]
+assertEqual(budget(strip, layout), 200, 'left and centerBegin share room up to the centered clock')
+assertEqual(budget(other, layout), 584, 'a bar without a center group has its full span between margins on its own surface')
+assertEqual(budget(other, [...layout, sibling('right', 80, other.window)]), 500, 'opposite ends without a center keep a gap between them')
+fixed.widgetWidth = 500
+assertEqual(budget(peer, layout), 0, 'a crowded bar has a known, exhausted budget')
+fixed.widgetWidth = 48
+const middle = adaptive('center')
+const rightStrip = adaptive('right')
+const shared = [strip, middle, rightStrip, fixed, sibling('right', 8)]
+assertEqual(budget(middle, shared), 293, 'a centered widget grows equally into both sides and respects the tighter one')
+assertEqual(budget(rightStrip, shared), 333, 'the other side can still use the room left by the center')
+surface.notchSpan = 120
+assertEqual(budget(peer, layout), 188, 'left shares end before the notch clearance')
+assertEqual(budget(middle, shared), 208, 'the box joins the right side of a known notch')
+surface.notchSpan = 0
+surface.centerBesideRight = true
+assertEqual(budget(peer, layout), 404, 'all center sections move beside the right section with a gap for an unknown notch')
+assertEqual(budget(null, []), -1, 'a widget between slots has no width budget')
+other.window.width = 0
+assertEqual(budget(other, layout), -1, 'a surface without a size has no width budget')
+
 // A described cutoutWidth, or a calibrated [bar] notch-width, splits the center
 // sections around the notch instead of moving them beside the right one.
 const mode = (width, height) => ({ width, height })
@@ -841,7 +876,8 @@ fi
 require_quickshell "fallback bar widgets"
 (
   setup_scratch_shell
-  mkdir -p "$SCRATCH_HOME/.config/omarchy"
+  mkdir -p "$SCRATCH_HOME/.config/omarchy/plugins"
+  cp -r "$SHELL_TEST_DIR/fixtures/acme.width" "$SCRATCH_HOME/.config/omarchy/plugins/"
   printf '%s\n' '{"version":1,"dock":{"pinned":["omarchy-terminal"]}}' >"$SCRATCH_HOME/.config/omarchy/shell.json"
   start_scratch_shell
   wait_scratch_shell
@@ -857,4 +893,33 @@ require_quickshell "fallback bar widgets"
   jq -e 'any(.[]; .id == "omarchy.clock" and .visible)' <<<"$geometry" >/dev/null ||
     fail "the fallback bar draws its clock when shell.json has no bar section" "$geometry"
   pass "the fallback bar draws its clock when shell.json has no bar section"
+
+  # Two instances of one installed plugin share a facade, not a budget.
+  # The right one has a 100 px neighbor. Use the bottom edge to avoid cutouts.
+  cat >"$SCRATCH_HOME/.config/omarchy/shell.json" <<'JSON'
+{
+  "version": 1,
+  "bar": {
+    "position": "bottom",
+    "background": "opaque",
+    "layout": {
+      "left": ["acme.width"],
+      "center": [{"id": "omarchy.spacer", "size": 60}],
+      "right": ["acme.width", {"id": "omarchy.spacer", "size": 100}]
+    }
+  }
+}
+JSON
+  scratch_ipc shell reloadConfig >/dev/null
+  widths='[.[] | select(.id == "acme.width" and .visible)] |
+    def widest($side): [.[] | select(.section == $side) | .width] | max;
+    widest("left") - widest("right") | . == 100 or . == 101'
+  for _ in {1..80}; do
+    geometry=$(scratch_ipc shell debugBarGeometry 2>/dev/null || true)
+    jq -e "$widths" <<<"$geometry" >/dev/null 2>&1 && break
+    sleep 0.1
+  done
+  jq -e "$widths" <<<"$geometry" >/dev/null ||
+    fail "installed widgets fit their own side of the same bar" "$geometry"
+  pass "installed widgets fit their own side of the same bar"
 )

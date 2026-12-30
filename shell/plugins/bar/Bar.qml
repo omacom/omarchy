@@ -795,6 +795,8 @@ Item {
   }
 
   readonly property bool vertical: position === "left" || position === "right"
+  readonly property int sectionMargin: Style.space(8)
+  readonly property int sectionGap: Style.space(4)
   readonly property int barSize: vertical ? Style.bar.sizeVertical : Style.bar.sizeHorizontal
 
   // Display cutouts (a camera notch) the platform's own package describes in
@@ -2423,8 +2425,8 @@ Item {
           pool: horizontalPool
           drawn: !barWindow.centerBesideRight
           notchSpan: barWindow.notchSpan
-          leftEnd: leftModules.x + leftModules.width + Style.space(4)
-          rightStart: rightModules.x - Style.space(4)
+          leftEnd: leftModules.x + leftModules.width + root.sectionGap
+          rightStart: rightModules.x - root.sectionGap
         }
 
         LeftModules {
@@ -2432,7 +2434,7 @@ Item {
           window: barWindow
           pool: horizontalPool
           anchors.left: parent.left
-          anchors.leftMargin: Style.space(8)
+          anchors.leftMargin: root.sectionMargin
           anchors.verticalCenter: parent.verticalCenter
         }
 
@@ -2441,7 +2443,7 @@ Item {
           pool: horizontalPool
           id: rightModules
           anchors.right: parent.right
-          anchors.rightMargin: Style.space(8)
+          anchors.rightMargin: root.sectionMargin
           anchors.verticalCenter: parent.verticalCenter
         }
 
@@ -2456,7 +2458,7 @@ Item {
           active: barWindow.centerBesideRight
           besideRight: true
           anchors.right: rightModules.left
-          anchors.rightMargin: Style.space(4)
+          anchors.rightMargin: root.sectionGap
           anchors.top: parent.top
           anchors.bottom: parent.bottom
         }
@@ -2810,8 +2812,8 @@ Item {
     property real rightStart: width
     // Around a notch, the room each side keeps clear of its edge.
     readonly property bool aroundNotch: !root.vertical && !besideRight && notchSpan > 0
-    readonly property real notchStart: Math.round((width - notchSpan) / 2) - Style.space(4)
-    readonly property real notchEnd: Math.round((width + notchSpan) / 2) + Style.space(4)
+    readonly property real notchStart: Math.round((width - notchSpan) / 2) - root.sectionGap
+    readonly property real notchEnd: Math.round((width + notchSpan) / 2) + root.sectionGap
     readonly property bool dragHere: active && !!root.barDragSource && root.sameWindow(root.barDragWindow, window)
 
     // Keep measuring crowded sections. Making a list invisible releases its
@@ -3264,7 +3266,7 @@ Item {
     readonly property var moduleSettings: root.entrySettings(entry)
     readonly property string customType: root.customModuleType(entry)
     readonly property var registryMetadata: root.barWidgetRegistry.metadataFor(root.canonicalWidgetId(moduleName))
-    readonly property bool firstParty: registryMetadata && registryMetadata.firstParty === true
+    readonly property bool firstParty: registered && registryMetadata && registryMetadata.firstParty === true
     readonly property string pluginApiId: registered ? root.canonicalWidgetId(moduleName) : "bar-entry:" + moduleName
     // Re-evaluate when the registry mutates (Component reference changes,
     // plugin enabled/disabled, etc.). Reading the `widgets` property creates
@@ -3285,6 +3287,19 @@ Item {
     }
     readonly property real widgetWidth: activeItem && activeItem.visible ? (root.vertical ? root.barSize : activeItem.implicitWidth) : 0
     readonly property real widgetHeight: activeItem && activeItem.visible ? activeItem.implicitHeight : 0
+    // The facade is shared by plugin id, but room belongs to one instance on
+    // one surface. Hold its last value while a drag moves room between slots.
+    readonly property bool adaptive: !firstParty && !!activeItem && activeItem.acceptsBarAvailableWidth === true && "barAvailableWidth" in activeItem
+    readonly property var availableWidth: {
+      if (!adaptive || root.vertical) return -1
+      if (owner && owner.window && owner.window.dragActive) return null
+      return BarModel.availableWidth(owner, root.moduleSlots, root.sectionMargin, root.sectionGap)
+    }
+    onAvailableWidthChanged: injectWidth()
+
+    function injectWidth() {
+      if (adaptive && availableWidth !== null) activeItem.barAvailableWidth = availableWidth
+    }
 
     parent: owner ? owner.widgetHolder : pool
     width: widgetWidth
@@ -3379,6 +3394,7 @@ Item {
       // a bar, as the indicators do by reporting which are already active.
       if ("fixedEdge" in target) target.fixedEdge = fixedEdge
       if ("inTraySection" in target) target.inTraySection = inTraySection
+      injectWidth()
       if ("bar" in target) target.bar = firstParty
         ? root : root.pluginBarApiFor(pluginApiId, moduleName, registered)
       if ("moduleName" in target) target.moduleName = moduleName

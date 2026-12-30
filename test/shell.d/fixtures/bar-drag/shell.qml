@@ -22,6 +22,7 @@ ShellRoot {
   property var firstTwin: null
   property var secondTwin: null
   property var shown: null
+  property int beforeDrag: -1
   // The slot the pointer is holding.
   property var held: null
   property string counts: ""
@@ -94,8 +95,9 @@ ShellRoot {
       property string moduleName: ""
       property var settings: ({})
       property string fixedEdge: "center"
+      property real barAvailableWidth: 30
 
-      implicitWidth: 30
+      implicitWidth: barAvailableWidth
       implicitHeight: 20
       color: "steelblue"
       onModuleNameChanged: if (moduleName) root.bump("made", moduleName)
@@ -133,7 +135,9 @@ ShellRoot {
 
     property int revision: 0
     property var widgets: ({
+      "acme.width": { component: Qt.createComponent("file://" + root.rootPath + "/test/shell.d/fixtures/acme.width/BarWidget.qml") },
       "test.a": { component: testWidget },
+      "test.alias": { component: testWidget },
       "test.b": { component: testWidget },
       "test.c": { component: testWidget },
       "test.clock": { component: testWidget },
@@ -143,7 +147,7 @@ ShellRoot {
     })
 
     function metadataFor(id) {
-      return widgets[id] ? { firstParty: true } : null
+      return widgets[id] ? { firstParty: id !== "acme.width" && id !== "test.c" } : null
     }
   }
 
@@ -157,6 +161,7 @@ ShellRoot {
         layout: {
           left: [{ id: "test.a" }],
           center: [{ id: "test.clock" }],
+          centerEnd: [{ id: "test.alias", source: root.rootPath + "/test/shell.d/fixtures/acme.width/BarWidget.qml", limit: 30 }],
           right: [{ id: "test.twin" }, { id: "test.b" }, { id: "test.twin" }, { id: "test.c" }]
         }
       }
@@ -234,25 +239,36 @@ ShellRoot {
 
         // A widget that shows itself mid-drag can be dropped beside.
         root.shown = root.slotOf("test.c", "right").activeItem
+        root.check(root.shown.width === 30, "a widget that didn't opt in keeps its own barAvailableWidth")
         root.shown.visible = false
       }, 180],
-      [function() { root.lift(root.slotOf("test.b", "right")) }, 150],
+      [function() {
+        var strip = root.slotOf("test.alias", "centerEnd").activeItem
+        root.check(strip.barAvailableWidth > 0 && strip.bar && !("moduleSlots" in strip.bar) && !("slotWindow" in strip.bar), "a custom widget sharing a built-in ID gets a width and a scoped bar")
+        root.beforeDrag = strip.barAvailableWidth
+        root.lift(root.slotOf("test.b", "right"))
+      }, 150],
       [function() { root.shown.visible = true }, 180],
-      [function() { root.pointAt(root.slotOf("test.c", "right"), 0.8) }, 180],
+      [function() {
+        root.check(root.slotOf("test.alias", "centerEnd").activeItem.barAvailableWidth === root.beforeDrag, "a neighbor appearing during a drag leaves the allowance alone")
+        root.pointAt(root.slotOf("test.c", "right"), 0.8)
+      }, 180],
       [function() { root.letGo(root.slotOf("test.c", "right"), 0.8) }, 400],
       [function() {
         root.check(JSON.stringify(root.ids("right")) === JSON.stringify(["test.twin", "test.twin", "test.c", "test.b"]), "a widget dropped beside one that showed itself mid-drag lands there: " + JSON.stringify(root.ids("right")))
         root.check(root.countsNow() === root.counts, "the drag builds nothing again: " + root.countsNow())
+        root.check(root.slotOf("test.alias", "centerEnd").activeItem.barAvailableWidth === root.beforeDrag - root.shown.implicitWidth, "after the drop the strip gives up the new neighbor's width")
 
         // The tray section's widgets grow from the edge the tray anchors the
         // section by, wherever the tray goes.
         host.mutateShellConfig(function(config) {
           config.bar.layout.right.push({ id: "test.tray" })
-          config.bar.layout.tray = [{ id: "test.inner" }]
+          config.bar.layout.tray = [{ id: "test.inner" }, { id: "acme.width" }]
         })
       }, 250],
       [function() {
         var inner = root.slotsOf("test.inner")[0]
+        root.check(root.slotOf("acme.width", "tray").activeItem.barAvailableWidth === -1, "the tray drawer does not receive a horizontal allowance")
         root.check(inner && inner.activeItem.fixedEdge === "end", "a tray in the right section has the widgets in its section grow from its end: " + (inner ? inner.activeItem.fixedEdge : "none shown"))
         host.mutateShellConfig(function(config) {
           config.bar.layout.right = config.bar.layout.right.filter(function(entry) { return entry.id !== "test.tray" })
@@ -273,6 +289,7 @@ ShellRoot {
         root.check(root.settles.join(",") === "clearing,revealing,", "moving to a side edge clears, then reveals: " + root.settles.join(","))
         root.settles = []
         root.check(root.surface.implicitWidth === root.surface.thickness && root.surface.width === root.surface.thickness, "a side bar's surface is only as wide as its strip: " + root.surface.width + " against " + root.surface.thickness)
+        root.check(root.slotOf("test.alias", "centerEnd").activeItem.barAvailableWidth === -1, "a vertical bar has no horizontal allowance")
 
         // A thicker bar on the same edge resizes the surface too, so it
         // settles the same way, holding its old thickness while it clears.

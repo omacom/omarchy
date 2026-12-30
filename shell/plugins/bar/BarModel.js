@@ -67,6 +67,66 @@ function slotEdge(count, index, fixedEdge, firstEdge, lastEdge) {
   return fixedEdge
 }
 
+// Measure only fixed widgets. An adaptive widget keeps its share even if it
+// shrinks to nothing, and a section hidden by notchFit still needs measuring
+// so it can come back when room opens up.
+function availableWidth(owner, slots, margin, gap) {
+  var window = owner && owner.window
+  if (!window || !(window.width > 0) || window.surfaceVertical || owner.region === "tray") return -1
+
+  var left = { fixed: 0, count: 0 }
+  var right = { fixed: 0, count: 0 }
+  var box = { fixed: 0, count: 0 }
+  var notch = window.notchSpan || 0
+  var beside = window.centerBesideRight
+  var hasCenter = false
+  var target = null
+  for (var i = 0; i < slots.length; i++) {
+    var slot = slots[i]
+    if (!slot || slot.window !== window || !slot.host || slot.region === "tray" || slot.removalPending) continue
+    var group = right
+    if (slot.region === "left" || (slot.region === "centerBegin" && !beside)) group = left
+    if (slot.region === "center" && !beside && !notch) group = box
+    if (slot.host.adaptive) {
+      group.count++
+      if (slot === owner) target = group
+    } else {
+      if (!(slot.widgetWidth > 0)) continue
+      group.fixed += Math.ceil(slot.widgetWidth)
+    }
+    if (centerSections.indexOf(slot.region) !== -1) hasCenter = true
+  }
+  if (!target) return -1
+
+  function share(room, count) {
+    return Math.max(0, Math.floor(room / count))
+  }
+
+  var span = window.width - 2 * margin
+  if (!hasCenter && !notch && !beside) {
+    if ((left.fixed || left.count) && (right.fixed || right.count)) span -= gap
+    return share(span - left.fixed - right.fixed, left.count + right.count)
+  }
+
+  // Each side stops a gap short of the center sections. A known notch
+  // also has clearance on both edges; an unknown one moves the whole
+  // center group beside the right section with a gap at their seam.
+  span -= 2 * gap + box.fixed
+  if (notch) span -= notch + 2 * gap
+  if (beside && hasCenter) right.fixed += gap
+
+  // The centered box costs half its width on each side. Split each side
+  // equally with its peers, then give the box the tighter of its two limits.
+  if (box.count) {
+    var width = Math.min(share(span - 2 * left.fixed, box.count + 2 * left.count),
+                         share(span - 2 * right.fixed, box.count + 2 * right.count))
+    if (target === box) return width
+    span -= width * box.count
+  }
+  var room = target === left ? Math.round(span / 2) : Math.floor(span / 2)
+  return share(room - target.fixed, target.count)
+}
+
 function expandPath(value, home) {
   var path = String(value || "")
   if (path === "") return ""
@@ -749,6 +809,7 @@ function fullscreenOn(toplevels, workspaceId, hasFullscreen, specialWorkspaceNam
 
 if (typeof module !== "undefined") {
   module.exports = {
+    availableWidth: availableWidth,
     barSizeFor: barSizeFor,
     fullscreenOn: fullscreenOn,
     centerBesideRight: centerBesideRight,
