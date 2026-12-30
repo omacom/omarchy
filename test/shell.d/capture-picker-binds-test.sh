@@ -51,8 +51,9 @@ hl = {
   unbind = unbind,
   dsp = { exec_cmd = function(command) return command end },
   on = function(event, handler) handlers[event] = handler end,
+  define_submap = function() end,
 }
-o = setmetatable({}, { __index = function() return function() end end })
+o = setmetatable({ bind_commands = {} }, { __index = function() return function() end end })
 
 dofile(os.getenv("ROOT") .. "/default/hypr/bindings/utilities.lua")
 

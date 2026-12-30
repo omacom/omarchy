@@ -26,6 +26,28 @@ o.bind("SUPER + SHIFT + BACKSPACE", "Toggle window gaps", "omarchy-hyprland-wind
 o.bind("SUPER + CTRL + BACKSPACE", "Toggle single-window square aspect", "omarchy-hyprland-window-single-square-aspect-toggle")
 o.bind_toggle("SUPER + CTRL + ALT + F", "Toggle full screen desktop", "fullscreen-desktop")
 
+-- Every key but the exit reaches the focused VM, remote desktop, or KVM window.
+local passthrough_on = 'omarchy-notification-send -u low "$(omarchy-i18n passthrough.on)" "$(omarchy-i18n passthrough.onBody)"'
+local passthrough_off = 'omarchy-notification-send -u low "$(omarchy-i18n passthrough.off)"'
+
+local function start_keyboard_passthrough()
+  hl.dispatch(hl.dsp.submap("passthrough"))
+  hl.exec_cmd(passthrough_on)
+end
+
+-- The keybindings menu can't replay a Lua function, so it runs this instead.
+o.bind_commands[start_keyboard_passthrough] = "hyprctl dispatch 'hl.dsp.submap(\"passthrough\")' && " .. passthrough_on
+
+o.bind("SUPER + CTRL + ESCAPE", "Start keyboard passthrough", start_keyboard_passthrough, { dont_inhibit = true })
+
+-- Without a description the menu, which never scans submaps, leaves the exit out.
+hl.define_submap("passthrough", function()
+  o.bind("SUPER + CTRL + ESCAPE", nil, function()
+    hl.dispatch(hl.dsp.submap("reset"))
+    hl.exec_cmd(passthrough_off)
+  end, { dont_inhibit = true, locked = true })
+end)
+
 -- xkbcommon names the comma keysym "comma"; the upper-case "COMMA" does not match.
 o.bind("SUPER + comma", "Dismiss, invoke, or focus last notification", { ipc = "notifications.act" })
 o.bind("SUPER + SHIFT + comma", "Dismiss all notifications", { ipc = "notifications.dismissAll" })
@@ -37,17 +59,19 @@ o.bind("SUPER + CTRL + ALT + comma", "Toggle silencing notifications", { ipc = "
 o.bind_toggle("SUPER + CTRL + I", "Toggle locking on idle", "idle")
 o.bind("SUPER + CTRL + Delete", "Toggle laptop display", "omarchy-hyprland-monitor-internal toggle")
 o.bind("SUPER + CTRL + ALT + Delete", "Toggle laptop display mirroring", "omarchy-hyprland-monitor-internal-mirror toggle")
-o.bind("switch:on:Lid Switch", nil, "omarchy-system-lid-close", { locked = true })
-o.bind("switch:off:Lid Switch", nil, "omarchy-system-lid-open", { locked = true })
+-- Closing the lid has to lock during passthrough and while a window inhibits shortcuts.
+local lid_options = { locked = true, submap_universal = true, dont_inhibit = true }
+o.bind("switch:on:Lid Switch", nil, "omarchy-system-lid-close", lid_options)
+o.bind("switch:off:Lid Switch", nil, "omarchy-system-lid-open", lid_options)
 -- Apple Silicon reports its lid through the SMC, under its own switch name.
-o.bind("switch:on:Apple SMC power/lid events", nil, "omarchy-system-lid-close", { locked = true })
-o.bind("switch:off:Apple SMC power/lid events", nil, "omarchy-system-lid-open", { locked = true })
+o.bind("switch:on:Apple SMC power/lid events", nil, "omarchy-system-lid-close", lid_options)
+o.bind("switch:off:Apple SMC power/lid events", nil, "omarchy-system-lid-open", lid_options)
 -- ChromeOS EC laptops (Googlebooks, Chromebooks) report their lid through cros_ec_buttons.
-o.bind("switch:on:cros_ec_buttons", nil, "omarchy-system-lid-close", { locked = true })
-o.bind("switch:off:cros_ec_buttons", nil, "omarchy-system-lid-open", { locked = true })
+o.bind("switch:on:cros_ec_buttons", nil, "omarchy-system-lid-close", lid_options)
+o.bind("switch:off:cros_ec_buttons", nil, "omarchy-system-lid-open", lid_options)
 -- Device-tree laptops (Snapdragon X Elite and kin) report their lid through gpio-keys.
-o.bind("switch:on:gpio-keys", nil, "omarchy-system-lid-close", { locked = true })
-o.bind("switch:off:gpio-keys", nil, "omarchy-system-lid-open", { locked = true })
+o.bind("switch:on:gpio-keys", nil, "omarchy-system-lid-close", lid_options)
+o.bind("switch:off:gpio-keys", nil, "omarchy-system-lid-open", lid_options)
 
 o.bind("PRINT", "Screenshot", "omarchy-capture-screenshot")
 o.bind("SUPER + CTRL + ALT + C", "Screenshot", "omarchy-capture-screenshot")
