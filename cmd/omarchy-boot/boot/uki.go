@@ -523,9 +523,10 @@ func (s *Syncer) setLoaderEditorNo() error {
 }
 
 // isManagedType1Conf reports whether base is a Type 1 boot entry config managed
-// by omarchy for ns, or a staging temp file created by WriteFileAtomic (.conf.<digits>)
-// or legacy Bash (.conf.new). Administrator-saved files like .conf.bak or
-// .conf.disabled return false.
+// by omarchy for ns, or a staging temp file created by WriteFileAtomic
+// (.conf.new.<random>) or legacy Bash (.conf.new). Administrator-saved files
+// like .conf.bak, .conf.disabled, or timestamped backups (.conf.20261230120000)
+// return false.
 func isManagedType1Conf(ns, base string) bool {
 	rest, ok := strings.CutPrefix(base, "omarchy-"+ns+"-")
 	if !ok {
@@ -534,12 +535,11 @@ func isManagedType1Conf(ns, base string) bool {
 	if strings.HasSuffix(rest, ".conf") {
 		return len(rest) > len(".conf")
 	}
-	idx := strings.LastIndex(rest, ".conf.")
-	if idx <= 0 {
-		return false
+	if strings.HasSuffix(rest, ".conf.new") {
+		return len(rest) > len(".conf.new")
 	}
-	suffix := rest[idx+len(".conf."):]
-	return suffix == "new" || digitsRe.MatchString(suffix)
+	idx := strings.LastIndex(rest, ".conf.new.")
+	return idx > 0 && idx+len(".conf.new.") < len(rest)
 }
 
 // cleanupType1Artifacts removes Type 1 entry configs (and staging temp files)

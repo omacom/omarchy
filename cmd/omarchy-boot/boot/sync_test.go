@@ -2714,11 +2714,12 @@ func TestSyncAuditFixes(t *testing.T) {
 		os.WriteFile(filepath.Join(store, "images/linux-omarchy-abc/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.4.0\nCMDLINE=root=/dev/root\n"), 0o644)
 		os.Symlink("../images/linux-omarchy-abc", filepath.Join(store, "current/linux-omarchy"))
 		os.WriteFile(filepath.Join(tmp, "machine-id"), []byte("0123456789abcdef\n"), 0o644)
-		orphanAtomic := filepath.Join(esp, "loader/entries/omarchy-01234567-old.conf.123456")
+		orphanAtomic := filepath.Join(esp, "loader/entries/omarchy-01234567-old.conf.new.123456")
 		orphanLegacy := filepath.Join(esp, "loader/entries/omarchy-01234567-old.conf.new")
 		adminBak := filepath.Join(esp, "loader/entries/omarchy-01234567-old.conf.bak")
 		adminDisabled := filepath.Join(esp, "loader/entries/omarchy-01234567-old.conf.disabled")
-		for _, p := range []string{orphanAtomic, orphanLegacy, adminBak, adminDisabled} {
+		adminTimestamped := filepath.Join(esp, "loader/entries/omarchy-01234567-old.conf.20261230120000")
+		for _, p := range []string{orphanAtomic, orphanLegacy, adminBak, adminDisabled, adminTimestamped} {
 			os.WriteFile(p, []byte("entry"), 0o644)
 		}
 		r := &fakeRunner{
@@ -2764,6 +2765,9 @@ func TestSyncAuditFixes(t *testing.T) {
 		}
 		if !FileExists(adminDisabled) {
 			t.Fatal("UKI-mode CmdSync deleted administrator .conf.disabled file")
+		}
+		if !FileExists(adminTimestamped) {
+			t.Fatal("UKI-mode CmdSync deleted timestamped administrator backup file")
 		}
 	})
 }
