@@ -124,7 +124,7 @@ BarWidget {
             ? Qt.rgba(0.85, 0.25, 0.25, 0.85)
             : (button.hovered ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.14) : "transparent")
 
-          Behavior on color { ColorAnimation { duration: Style.duration(100); easing.type: Easing.OutCubic } }
+          Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.InOutQuad } }
         }
 
         Text {
