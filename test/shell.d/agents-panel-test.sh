@@ -482,6 +482,7 @@ const runOpened = opened => {
     resetKeys() {},
     usage: { enabledProviders: [{}], reloadDefaults() {} },
     checkProcess: { running: false },
+    addProcess: { running: false },
     nowMs: 0,
     panelFlick: { contentY: 9 },
     localModels: {},
