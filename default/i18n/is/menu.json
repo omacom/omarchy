@@ -1752,5 +1752,17 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Hnöttur"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Kubbar"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Súlur"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Þema"
   }
 }

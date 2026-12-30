@@ -1752,5 +1752,17 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "ทรงกลม"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "บล็อก"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "แท่ง"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "ธีม"
   }
 }

@@ -1752,5 +1752,17 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "গোলক"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "ব্লক"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "বার"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "থিম"
   }
 }

@@ -1752,5 +1752,17 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Tufe"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Vitalu"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Mipau"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Mandhari"
   }
 }

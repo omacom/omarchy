@@ -1752,5 +1752,17 @@
   },
   "remove.ai.service.antigravity": {
     "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Gömb"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blokkok"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Sávok"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Téma"
   }
 }
