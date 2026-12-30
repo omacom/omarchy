@@ -2717,9 +2717,10 @@ func TestRenderSecureBootPreviousKernelModulesAndRebuilds(t *testing.T) {
 	}
 	installMod := func(kver string) {
 		dir := filepath.Join(top, "@/usr/lib/modules", kver)
-		os.MkdirAll(dir, 0o755)
+		os.MkdirAll(filepath.Join(dir, "kernel"), 0o755)
 		os.WriteFile(filepath.Join(dir, "pkgbase"), []byte("linux-omarchy\n"), 0o644)
 		os.WriteFile(filepath.Join(dir, "modules.builtin"), []byte("kernel/fs/fat/vfat.ko\n"), 0o644)
+		os.WriteFile(filepath.Join(dir, "modules.dep"), []byte("kernel/fs/btrfs/btrfs.ko.zst:\n"), 0o644)
 		os.WriteFile(filepath.Join(dir, ".owned"), []byte(""), 0o644)
 	}
 
@@ -2787,16 +2788,18 @@ func TestRenderSecureBootPreviousKernelModulesAndRebuilds(t *testing.T) {
 		t.Fatal("tmpfiles cleanup left the published 7.2 fallback without modules")
 	}
 
-	// Once 7.2's modules are gone from live, stashed, and .old paths, drop the entry and pin.
-	os.RemoveAll(stashed)
+	// An incomplete modules dir (modules.builtin without kernel/ and modules.dep)
+	// must not keep Omarchy (previous) published.
+	os.RemoveAll(filepath.Join(stashed, "kernel"))
+	os.Remove(filepath.Join(stashed, "modules.dep"))
 	if err := s.CmdSync(); err != nil {
-		t.Fatalf("sync after removing 7.2 modules failed: %v", err)
+		t.Fatalf("sync with incomplete 7.2 modules failed: %v", err)
 	}
 	if FileExists(prevConf) {
-		t.Fatalf("previous entry %s must be removed once its modules are gone", prevConf)
+		t.Fatalf("previous entry %s must be removed when kernel/ and modules.dep are missing", prevConf)
 	}
 	if IsSymlink(filepath.Join(store, "previous/linux-omarchy")) {
-		t.Fatal("Store/previous/linux-omarchy pin must be removed once its modules are gone")
+		t.Fatal("Store/previous/linux-omarchy pin must be removed when modules are incomplete")
 	}
 }
 
