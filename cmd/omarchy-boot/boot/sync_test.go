@@ -2721,6 +2721,7 @@ func TestRenderSecureBootPreviousKernelModulesAndRebuilds(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, "pkgbase"), []byte("linux-omarchy\n"), 0o644)
 		os.WriteFile(filepath.Join(dir, "modules.builtin"), []byte("kernel/fs/fat/vfat.ko\n"), 0o644)
 		os.WriteFile(filepath.Join(dir, "modules.dep"), []byte("kernel/fs/btrfs/btrfs.ko.zst:\n"), 0o644)
+		os.WriteFile(filepath.Join(dir, "modules.dep.bin"), []byte("bin"), 0o644)
 		os.WriteFile(filepath.Join(dir, ".owned"), []byte(""), 0o644)
 	}
 

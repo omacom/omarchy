@@ -51,6 +51,7 @@ install_kernel() {
   mkdir -p "$1/usr/lib/modules/$3/kernel"
   echo "$2" >"$1/usr/lib/modules/$3/pkgbase"
   printf 'kernel/fs/btrfs/btrfs.ko.zst:\n' >"$1/usr/lib/modules/$3/modules.dep"
+  printf 'bin' >"$1/usr/lib/modules/$3/modules.dep.bin"
   touch "$1/usr/lib/modules/$3/modules.builtin" "$1/usr/lib/modules/$3/.owned"
 }
 

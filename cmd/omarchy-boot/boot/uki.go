@@ -599,7 +599,8 @@ func (s *Syncer) publishType1Conf(ns, image, pid, title, kver, cmdline string) e
 func hasCompleteKernelModules(dir string) bool {
 	return IsRegularFile(filepath.Join(dir, "modules.builtin")) &&
 		IsDir(filepath.Join(dir, "kernel")) &&
-		FileNonEmpty(filepath.Join(dir, "modules.dep"))
+		FileNonEmpty(filepath.Join(dir, "modules.dep")) &&
+		FileNonEmpty(filepath.Join(dir, "modules.dep.bin"))
 }
 
 func (s *Syncer) retainKernelModules(kver string) bool {
