@@ -645,6 +645,29 @@ mkdir -p "$elsewhere"
   fail "agent launcher preserves a non-home working directory"
 pass "agent launch directory is configurable"
 
+! omarchy-default-agent-directory "$test_home" >/dev/null 2>&1 ||
+  fail "agent directory setter refuses the home directory"
+[[ $(<"$agent_directory_file") == "$custom_agent_directory" ]] ||
+  fail "refusing the home directory keeps the previous choice"
+
+mkdir -p "$test_home/src"
+printf '%s\n' "~/src" >"$agent_directory_file"
+[[ $(omarchy-default-agent-directory) == "$test_home/src" ]] ||
+  fail "a hand-edited agent directory may start with ~"
+
+(cd "$test_home" && omarchy-agent --cli --agent claude --dir "$elsewhere")
+[[ $(<"$launch_directory_log") == "$elsewhere" ]] ||
+  fail "--dir wins over the configured agent directory"
+
+for unusable in "$test_home/removed" "$test_home"; do
+  printf '%s\n' "$unusable" >"$agent_directory_file"
+  (cd "$test_home" && omarchy-agent)
+  [[ $(<"$launch_directory_log") == "$test_home/Work" ]] ||
+    fail "an unusable agent directory falls back to the work directory" "$unusable"
+done
+rm -f "$agent_directory_file"
+pass "agent directory never resolves to home or a missing directory"
+
 printf '%s\n' "opencode" >"$agent_file"
 omarchy-agent
 mapfile -d '' -t launch_args <"$launch_log"
