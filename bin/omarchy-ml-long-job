@@ -1,0 +1,86 @@
+#!/bin/bash
+
+# omarchy:summary=Keep a machine awake while a GPU process is running
+# omarchy:args=<busy|once|watch|limits|enable>
+
+set -euo pipefail
+
+busy() {
+  if omarchy-cmd-present nvidia-smi; then
+    local apps
+    apps=$(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null || true)
+    [[ -n ${apps//[[:space:]]/} ]]
+    return
+  fi
+  local rocm_smi=""
+  if omarchy-cmd-present rocm-smi; then
+    rocm_smi=rocm-smi
+  elif [[ -x /opt/rocm/bin/rocm-smi ]]; then
+    rocm_smi=/opt/rocm/bin/rocm-smi
+  fi
+  if [[ -n $rocm_smi ]]; then
+    local apps
+    apps=$("$rocm_smi" --showpids 2>/dev/null || true)
+    # An idle ROCm machine prints "No KFD PIDs currently running", which
+    # still matches *PID*. Only real process rows keep the machine awake.
+    [[ $apps == *PID* && $apps != *"No KFD Pids"* && $apps != *"No KFD PIDs"* ]]
+    return
+  fi
+  return 1
+}
+
+write_limits() {
+  # The systemd user manager reads user.conf.d drop-ins only from system
+  # directories, and PAM applies limits.d at login, so both files are written
+  # with sudo. A drop-in under ~/.config/systemd would never take effect.
+  local conf_dir=/etc/systemd/user.conf.d
+  local limits_dir=/etc/security/limits.d
+  sudo mkdir -p "$conf_dir" "$limits_dir"
+  printf '[Manager]\nDefaultLimitNOFILE=1048576\n' |
+    sudo tee "$conf_dir/omarchy-ml.conf" >/dev/null
+  printf '* soft nofile 1048576\n* hard nofile 1048576\n' |
+    sudo tee "$limits_dir/omarchy-ml.conf" >/dev/null
+  echo "Open files limit is 1048576 for this user. Log in again so it applies."
+  echo "Lid close and suspend stay blocked only while a GPU process is running."
+}
+
+enable_service() {
+  write_limits
+  local unit="$OMARCHY_PATH/default/systemd/user/omarchy-ml-long-job.service"
+  local dest="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/omarchy-ml-long-job.service"
+  install -Dm644 "$unit" "$dest"
+  systemctl --user daemon-reload
+  systemctl --user enable --now omarchy-ml-long-job.service
+}
+
+case "${1:-}" in
+  busy)
+    busy
+    ;;
+  once)
+    if busy; then
+      echo inhibit
+    else
+      echo idle
+    fi
+    ;;
+  watch)
+    while true; do
+      if busy; then
+        systemd-inhibit --what=sleep:idle:handle-lid-switch --who=omarchy-ml --why="GPU work is running" --mode=block \
+          bash -c 'while omarchy-ml-long-job busy; do sleep 15; done'
+      fi
+      sleep 15
+    done
+    ;;
+  limits)
+    write_limits
+    ;;
+  enable)
+    enable_service
+    ;;
+  *)
+    echo "Usage: omarchy ml long-job <busy|once|watch|limits|enable>" >&2
+    exit 1
+    ;;
+esac

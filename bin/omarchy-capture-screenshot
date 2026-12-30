@@ -24,4 +24,13 @@ for arg in "$@"; do
   esac
 done
 
-exec omasnap "${omasnap_args[@]}"
+# Sub-second precision, so a pre-existing PNG modified within the same second
+# is not attributed to this capture.
+started=$(date +%s.%N)
+omasnap "${omasnap_args[@]}"
+status=$?
+if ((status == 0)) && [[ -n ${OMARCHY_PATH:-} && -x $OMARCHY_PATH/bin/omarchy-ml-shot ]]; then
+  OMARCHY_ML_SHOT_SINCE="$started" "$OMARCHY_PATH/bin/omarchy-ml-shot" index-latest >/dev/null 2>&1 &
+  disown || true
+fi
+exit "$status"

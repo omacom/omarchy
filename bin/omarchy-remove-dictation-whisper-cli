@@ -1,0 +1,55 @@
+#!/bin/bash
+
+# omarchy:summary=Remove whisper.cpp dictation
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+if [[ -n ${XDG_RUNTIME_DIR:-} ]]; then
+  runtime="$XDG_RUNTIME_DIR/omarchy-whisper"
+else
+  runtime="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/omarchy-whisper"
+fi
+if [[ -f $runtime/record.pid && ! -L $runtime/record.pid ]]; then
+  kill "$(<"$runtime/record.pid")" 2>/dev/null || true
+fi
+rm -f "$runtime/record.pid" "$runtime/dictate.wav" "$runtime/dictate.wav.txt"
+
+if omarchy-cmd-present whisper-cli || omarchy-pkg-present whisper-cpp; then
+  omarchy-pkg-drop whisper-cpp
+  data_dir="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/whisper"
+  # Remove only the models this installer downloads. A custom model the user
+  # put beside them, selected with "omarchy dictation whisper-cli model",
+  # stays on disk.
+  installed_models=("$data_dir/ggml-base.bin" "$data_dir/ggml-base.en.bin")
+  rm -f "${installed_models[@]}" "$HOME/.local/bin/whisper-cli"
+  settings="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/ml/dictation.json"
+  if [[ -f $settings ]]; then
+    for gone in "${installed_models[@]}"; do
+      python3 - "$settings" "$gone" <<'PY'
+import json
+import os
+import sys
+
+path, gone = sys.argv[1:]
+try:
+    with open(path, encoding="utf-8") as handle:
+        data = json.load(handle)
+except (OSError, ValueError):
+    raise SystemExit(0)
+if os.path.realpath(str(data.get("model") or "")) == os.path.realpath(gone):
+    del data["model"]
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(data, handle, indent=2)
+        handle.write("\n")
+PY
+    done
+  fi
+  backend="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/defaults/dictation"
+  if [[ -f $backend && $(<"$backend") == "whisper-cli" ]]; then
+    rm -f "$backend"
+  fi
+  hyprctl reload >/dev/null || true
+else
+  echo "Whisper.cpp was not installed."
+fi

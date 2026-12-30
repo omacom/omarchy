@@ -1,0 +1,119 @@
+#!/bin/bash
+
+# omarchy:summary=Collapse repeated chat, mail, and CI notifications into one line
+# omarchy:args=[--notify] [history-file-or-dir]
+
+set -euo pipefail
+
+notify=0
+if [[ ${1:-} == "--notify" ]]; then
+  notify=1
+  shift
+fi
+
+dir="${1:-${OMARCHY_ML_NOTIFY_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/notifications/history.json}}"
+
+parts=$(python3 - "$dir" <<'PY'
+import json
+import os
+import re
+import sys
+
+def text_of(row):
+    return " ".join(str(row.get(key) or "") for key in ("app", "summary", "body"))
+
+def classify(text):
+    lowered = text.lower()
+    if re.search(r"\b(failed|failure|build|pipeline|workflow)\b", lowered) or "github actions" in lowered or re.search(r"\bci\b", lowered):
+        return "ci"
+    if re.search(r"\b(mail|email|inbox|gmail|thunderbird)\b", lowered):
+        return "mail"
+    if re.search(r"\b(slack|discord|signal|matrix|telegram)\b", lowered) or re.search(r"#[a-z0-9][a-z0-9_-]*", lowered):
+        return "chat"
+    return "other"
+
+def channels(text):
+    found = []
+    for name in re.findall(r"#([a-z0-9][a-z0-9_-]*)", text.lower()):
+        if name not in found:
+            found.append(name)
+    return found
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            raw = handle.read(2 * 1024 * 1024 + 1)
+        if len(raw) <= 2 * 1024 * 1024:
+            return json.loads(raw)
+    except (OSError, UnicodeError, ValueError):
+        pass
+    return None
+
+
+history = sys.argv[1]
+if os.path.isdir(history):
+    # Explicit legacy exports still contain one notification per file.
+    rows = [read_json(os.path.join(history, name)) for name in sorted(os.listdir(history)) if name.endswith(".json")]
+else:
+    data = read_json(history)
+    rows = data if isinstance(data, list) else []
+rows = [row for row in rows if isinstance(row, dict)]
+
+groups = {"ci": [], "mail": [], "chat": []}
+for row in rows:
+    if str(row.get("app") or "") == "omarchy-ml-digest":
+        continue
+    kind = classify(text_of(row))
+    if kind in groups:
+        groups[kind].append(row)
+
+# Each part is a catalog key, a count, and an optional detail, so the whole
+# sentence is translated rather than assembled from English words.
+if len(groups["ci"]) >= 2:
+    failed = [row for row in groups["ci"] if re.search(r"fail", text_of(row), re.I)]
+    if failed:
+        print("ml.digestFailedBuilds\t%d" % len(failed))
+    else:
+        print("ml.digestBuilds\t%d" % len(groups["ci"]))
+if len(groups["mail"]) >= 2:
+    print("ml.digestEmails\t%d" % len(groups["mail"]))
+if len(groups["chat"]) >= 2:
+    names = []
+    for row in groups["chat"]:
+        for name in channels(text_of(row)):
+            if name not in names:
+                names.append(name)
+    if names:
+        print("ml.digestMessagesFrom\t%d\t%s" % (len(groups["chat"]), ", ".join("#" + name for name in names)))
+    else:
+        print("ml.digestMessages\t%d" % len(groups["chat"]))
+PY
+)
+
+line=""
+while IFS=$'\t' read -r key count detail; do
+  [[ -n $key ]] || continue
+  # Literal keys so the catalog check can see each digest phrase.
+  case $key in
+    ml.digestFailedBuilds) part=$(omarchy-i18n --count "$count" ml.digestFailedBuilds "$count" "$detail") ;;
+    ml.digestBuilds) part=$(omarchy-i18n --count "$count" ml.digestBuilds "$count" "$detail") ;;
+    ml.digestEmails) part=$(omarchy-i18n --count "$count" ml.digestEmails "$count" "$detail") ;;
+    ml.digestMessagesFrom) part=$(omarchy-i18n --count "$count" ml.digestMessagesFrom "$count" "$detail") ;;
+    ml.digestMessages) part=$(omarchy-i18n --count "$count" ml.digestMessages "$count" "$detail") ;;
+    *) continue ;;
+  esac
+  if [[ -n $line ]]; then
+    line+=", "
+  fi
+  line+="$part"
+done <<<"$parts"
+
+if [[ -z $line ]]; then
+  exit 1
+fi
+
+if ((notify)); then
+  omarchy-notification-send --transient --app-name omarchy-ml-digest "$(omarchy-i18n ml.notifications)" "$line"
+else
+  printf '%s\n' "$line"
+fi

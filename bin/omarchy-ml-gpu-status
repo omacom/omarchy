@@ -1,0 +1,66 @@
+#!/bin/bash
+
+# omarchy:summary=Print GPU use, memory, and temperature
+
+set -euo pipefail
+
+# Querying a runtime-suspended NVIDIA GPU wakes it and resets its idle delay,
+# draining laptop batteries. When every NVIDIA card is suspended, stay quiet
+# instead; the widget hides until the GPU is back.
+nvidia_asleep() {
+  local any=0 device vendor status
+  for device in /sys/bus/pci/devices/*; do
+    [[ -r $device/vendor ]] || continue
+    vendor=$(<"$device/vendor")
+    [[ $vendor == "0x10de" ]] || continue
+    any=1
+    status=$(<"$device/power/runtime_status" 2>/dev/null || true)
+    [[ $status == "suspended" ]] || return 1
+  done
+  ((any == 1))
+}
+
+format_nvidia() {
+  awk -F',' '{
+    gsub(/ /, "", $1)
+    gsub(/ /, "", $2)
+    gsub(/ /, "", $3)
+    gsub(/ /, "", $4)
+    if ($1 == "" || $2 == "" || $3 == "") exit 1
+    printf "%s%% %.0f/%.0fG %s°\n", $1, $2 / 1024, $3 / 1024, $4
+  }'
+}
+
+if omarchy-cmd-present nvidia-smi; then
+  if nvidia_asleep; then
+    exit 1
+  fi
+  line=$(nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits | head -n 1)
+  printf '%s\n' "$line" | format_nvidia
+  exit 0
+fi
+
+rocm_smi=""
+if omarchy-cmd-present rocm-smi; then
+  rocm_smi=rocm-smi
+elif [[ -x /opt/rocm/bin/rocm-smi ]]; then
+  rocm_smi=/opt/rocm/bin/rocm-smi
+fi
+
+if [[ -n $rocm_smi ]]; then
+  raw=$("$rocm_smi" --showuse --showmeminfo vram --showtemp 2>/dev/null || true)
+  RAW="$raw" python3 -c '
+import os, re, sys
+text = os.environ.get("RAW", "")
+use = re.search(r"GPU use \(%\):\s*([0-9.]+)", text)
+temp = re.search(r"Temperature.*:\s*([0-9.]+)", text)
+used = re.search(r"VRAM Total Used Memory \(B\):\s*([0-9]+)", text)
+total = re.search(r"VRAM Total Memory \(B\):\s*([0-9]+)", text)
+if not use or not temp or not used or not total:
+    sys.exit(1)
+print("%s%% %.0f/%.0fG %s°" % (use.group(1).split(".")[0], int(used.group(1)) / 1024**3, int(total.group(1)) / 1024**3, temp.group(1).split(".")[0]))
+'
+  exit 0
+fi
+
+exit 1

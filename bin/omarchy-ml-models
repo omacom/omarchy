@@ -1,0 +1,61 @@
+#!/bin/bash
+
+# omarchy:summary=Create ~/models and optionally point Hugging Face and Ollama caches there
+# omarchy:args=[--link]
+
+set -euo pipefail
+
+models="${OMARCHY_ML_MODELS:-$HOME/models}"
+mkdir -p "$models"
+
+echo "Weights belong in $models."
+echo "An existing cache stays put until you move it. For Hugging Face:"
+echo "  mv ~/.cache/huggingface $models/huggingface && ln -s $models/huggingface ~/.cache/huggingface"
+echo "Same for Ollama: ~/.ollama/models -> $models/ollama."
+
+if [[ ${1:-} != "--link" ]]; then
+  exit 0
+fi
+
+link_cache() {
+  local source=$1
+  local dest=$2
+  mkdir -p "$(dirname "$source")" "$(dirname "$dest")"
+  if [[ -L $source ]]; then
+    return 0
+  fi
+  if [[ -e $source ]]; then
+    echo "Leave $source where it is, or move it yourself:"
+    echo "  mv $source $dest && ln -s $dest $source"
+    return 1
+  fi
+  mkdir -p "$dest"
+  ln -s "$dest" "$source"
+}
+
+failed=0
+link_cache "${XDG_CACHE_HOME:-$HOME/.cache}/huggingface" "$models/huggingface" || failed=1
+link_cache "$HOME/.ollama/models" "$models/ollama" || failed=1
+if omarchy-cmd-present systemctl && systemctl cat ollama.service >/dev/null 2>&1; then
+  sudo mkdir -p /etc/systemd/system/ollama.service.d
+  if [[ $models == "$HOME"/* || $models == /home/* ]]; then
+    printf '[Service]\nProtectHome=read-only\nReadWritePaths=%s\nEnvironment=OLLAMA_MODELS=%s\n' "$models/ollama" "$models/ollama" |
+      sudo tee /etc/systemd/system/ollama.service.d/omarchy-models.conf >/dev/null
+  else
+    printf '[Service]\nEnvironment=OLLAMA_MODELS=%s\n' "$models/ollama" |
+      sudo tee /etc/systemd/system/ollama.service.d/omarchy-models.conf >/dev/null
+  fi
+  if id ollama >/dev/null 2>&1; then
+    if [[ $models == "$HOME"/* ]] && omarchy-cmd-present setfacl; then
+      sudo setfacl -m u:ollama:x "$HOME"
+    fi
+    sudo chgrp ollama "$models" "$models/ollama"
+    # The service runs as ollama and must be able to create model files.
+    sudo chmod 775 "$models" "$models/ollama"
+  fi
+  # try-reload-or-restart reuses the system manager's cached unit settings,
+  # so a drop-in written after the service was first loaded never applies.
+  sudo systemctl daemon-reload || true
+  sudo systemctl restart ollama.service || true
+fi
+exit "$failed"

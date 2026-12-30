@@ -1,0 +1,14 @@
+[Unit]
+Description=Local llama.cpp chat server
+After=graphical-session.target
+PartOf=graphical-session.target
+ConditionPathExistsGlob=%h/models/*.gguf
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/omarchy-ml-chat-server
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target
