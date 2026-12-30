@@ -14,7 +14,6 @@ ShellRoot {
   property var failures: []
   property bool finished: false
   property var screenTitle: null
-  property var weatherPanel: null
   property var weatherLockedAtStart: null
   property var buttonItem: null
   property var multiSelectItem: null
@@ -84,7 +83,7 @@ ShellRoot {
   FileView {
     id: callsFile
     path: root.callsPath
-    blockLoading: true
+    blockAllReads: true
     printErrors: false
   }
 
@@ -94,8 +93,7 @@ ShellRoot {
     function firstPartyServiceFor(id) { return null }
   }
 
-  QtObject {
-    id: mockBar
+  component TestBar: QtObject {
     property bool vertical: false
     property string position: "top"
     property bool barHidden: false
@@ -119,30 +117,8 @@ ShellRoot {
     function switchPanelFrom(owner, dir) { return false }
   }
 
-  QtObject {
-    id: lockedStartBar
-    property bool vertical: false
-    property string position: "top"
-    property bool barHidden: false
-    property bool sessionLocked: true
-    property int barSize: 28
-    property string omarchyPath: root.rootPath
-    property string fontFamily: "monospace"
-    property color foreground: "white"
-    property color barForeground: "white"
-    property color background: "black"
-    property color urgent: "red"
-    property bool foregroundAnimationEnabled: false
-    property var shell: mockShell
-    function run(command) {}
-    function showTooltip(target, text) {}
-    function hideTooltip(target) {}
-    function requestPopout(owner) {}
-    function releasePopout(owner) {}
-    function registerClickTarget(target) {}
-    function unregisterClickTarget(target) {}
-    function switchPanelFrom(owner, dir) { return false }
-  }
+  TestBar { id: mockBar }
+  TestBar { id: lockedStartBar; sessionLocked: true }
 
   PanelWindow {
     id: testWindow
@@ -269,14 +245,22 @@ ShellRoot {
       assertEqual(retryRunning, null, "weather retry timers stay stopped while locked")
       assertEqual(weatherLockedAtStart.refreshDeferredWhileLocked, true, "weather marks refresh deferred while locked")
 
-      // Unlock: deferred startup refresh should now run curl.
-      lockedStartBar.sessionLocked = false
       stage = 2
       ticks = 0
       return
     }
 
     if (stage === 2) {
+      if (ticks < 4) return
+      assertEqual(curlCallCount(), 0, "manual refresh and location lookup stay deferred while locked")
+      // Unlock: deferred startup refresh should now run curl.
+      lockedStartBar.sessionLocked = false
+      stage = 3
+      ticks = 0
+      return
+    }
+
+    if (stage === 3) {
       // Wait for the full unlock fetch chain (geo lookup + wttr + open-meteo)
       // to settle before recording the baseline for the short lock/unlock check.
       if (curlCallCount() === 0 || weatherLockedAtStart.detectingLocation
@@ -290,31 +274,33 @@ ShellRoot {
         return ("repeat" in n) && n.repeat === true && ("running" in n) && ("interval" in n) && n.interval >= 1000
       })
       assertTrue(wTimer !== null && wTimer.running === false, "weather refreshTimer pauses when locked")
-      // Ensure no pending deferred flag from an earlier in-flight call.
-      weatherLockedAtStart.refreshDeferredWhileLocked = false
-      weatherLockedAtStart.lastScheduledRefreshMs = Date.now()
       lockedStartBar.sessionLocked = false
       assertTrue(weatherLockedAtStart.resumeIntervalMs > 0, "short unlock schedules remaining refresh interval instead of immediate refetch")
-      stage = 3
-      ticks = 0
-      return
-    }
-
-    if (stage === 3) {
-      if (ticks < 4) return
-      assertEqual(curlCallCount(), callsBeforeLock, "short lock/unlock within refresh interval does not spawn extra curl")
-
-      // Simulate an overdue lock (longer than refreshIntervalMs), then unlock.
-      lockedStartBar.sessionLocked = true
-      weatherLockedAtStart.lastScheduledRefreshMs = Date.now() - weatherLockedAtStart.refreshIntervalMs - 5000
-      callsBeforeLock = curlCallCount()
-      lockedStartBar.sessionLocked = false
       stage = 4
       ticks = 0
       return
     }
 
     if (stage === 4) {
+      if (ticks < 4) return
+      assertEqual(curlCallCount(), callsBeforeLock, "short lock/unlock within refresh interval does not spawn extra curl")
+
+      // Simulate an overdue lock (longer than refreshIntervalMs), then unlock.
+      lockedStartBar.sessionLocked = true
+      if (!("lastScheduledRefreshMs" in weatherLockedAtStart)) {
+        fail("weather cannot simulate an overdue refresh")
+        finish()
+        return
+      }
+      weatherLockedAtStart.lastScheduledRefreshMs = Date.now() - weatherLockedAtStart.refreshIntervalMs - 5000
+      callsBeforeLock = curlCallCount()
+      lockedStartBar.sessionLocked = false
+      stage = 5
+      ticks = 0
+      return
+    }
+
+    if (stage === 5) {
       if (curlCallCount() <= callsBeforeLock) return
       assertTrue(curlCallCount() > callsBeforeLock, "overdue unlock triggers weather refresh immediately")
       assertEqual(weatherLockedAtStart.resumeIntervalMs, 0, "overdue unlock resets resumeIntervalMs")
@@ -372,7 +358,8 @@ ShellRoot {
         settings: ({ refreshMinutes: 15 })
       })
       assertEqual(weatherLockedAtStart.refreshPaused, true, "weather stays paused before bar is injected")
-      weatherLockedAtStart.runScheduledRefresh()
+      weatherLockedAtStart.refresh()
+      if (weatherLockedAtStart.runScheduledRefresh) weatherLockedAtStart.runScheduledRefresh()
       weatherLockedAtStart.bar = lockedStartBar
     }
 
