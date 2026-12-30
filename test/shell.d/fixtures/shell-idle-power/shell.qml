@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 
 // Verifies that:
 // 1. Background polling services (agents, dropbox, tailscale) pause polling
@@ -181,11 +182,26 @@ ShellRoot {
       }
     })
     function summon() { return false }
+    function firstPartyServiceFor() { return null }
     function mutateShellConfig(mutator) {
       var copy = JSON.parse(JSON.stringify(config))
       mutator(copy)
       config = copy
     }
+  }
+
+  QtObject {
+    id: fakeBar
+    property bool sessionLocked: fakeShell.sessionLocked
+    property color foreground: Commons.Color.foreground
+    property color barForeground: Commons.Color.foreground
+    property color urgent: Commons.Color.urgent
+    property string fontFamily: Style.font.family
+    property bool vertical: false
+    property int barSize: Style.bar.sizeHorizontal
+    property bool foregroundAnimationEnabled: false
+    property string position: "top"
+    property var shell: fakeShell
   }
 
   Item { id: host }
@@ -316,6 +332,56 @@ ShellRoot {
       "Bond.qml FrameAnimation stops under reduceMotion (running=" + runningFrameAnimations(bondItem).length + ")")
     bondItem.working = false
     Style.reduceMotionOverride = prevReduceMotion
+  }
+
+  // Verify the real Panel.qml wrappers propagate bar.sessionLocked into their
+  // child service instances (without passing shell directly).
+  function verifyPanelLockWiring() {
+    var specs = [
+      {
+        label: "agents/Panel.qml",
+        path: "shell/plugins/agents/Panel.qml",
+        props: { bar: fakeBar, settings: { refreshIntervalSec: 30 } }
+      },
+      {
+        label: "dropbox/Panel.qml",
+        path: "shell/plugins/panels/dropbox/Panel.qml",
+        props: { bar: fakeBar, omarchyPath: dropboxRoot, settings: { refreshIntervalSec: 10 } }
+      },
+      {
+        label: "tailscale/Panel.qml",
+        path: "shell/plugins/panels/tailscale/Panel.qml",
+        props: { bar: fakeBar, settings: { refreshIntervalSec: 5 } }
+      }
+    ]
+    var panels = []
+    for (var i = 0; i < specs.length; i++) {
+      var spec = specs[i]
+      var panelObj = loadComponent(spec.path, spec.props)
+      if (!panelObj) continue
+      panels.push(panelObj)
+      var svcs = collectDescendants(panelObj, function(n) {
+        return n !== panelObj && ("effectiveSessionLocked" in n) && ("sessionLocked" in n)
+      }, [])
+      check(svcs.length >= 1, spec.label + " exposes a lock-aware child service (found=" + svcs.length + ")")
+      for (var j = 0; j < svcs.length; j++) {
+        var svc = svcs[j]
+        check(!svc.shell, spec.label + " child service shell is unset so lock relies on Panel.qml binding")
+        fakeShell.sessionLocked = false
+        check(svc.sessionLocked === false && svc.effectiveSessionLocked === false,
+          spec.label + " service unlocked when bar.sessionLocked is false (sessionLocked=" + svc.sessionLocked + ", effective=" + svc.effectiveSessionLocked + ")")
+        fakeShell.sessionLocked = true
+        check(svc.sessionLocked === true && svc.effectiveSessionLocked === true,
+          spec.label + " service locked when bar.sessionLocked is true (sessionLocked=" + svc.sessionLocked + ", effective=" + svc.effectiveSessionLocked + ")")
+        fakeShell.sessionLocked = false
+        check(svc.sessionLocked === false && svc.effectiveSessionLocked === false,
+          spec.label + " service unlocked again when bar.sessionLocked returns false (sessionLocked=" + svc.sessionLocked + ", effective=" + svc.effectiveSessionLocked + ")")
+      }
+    }
+    fakeShell.sessionLocked = false
+    for (var k = 0; k < panels.length; k++) {
+      panels[k].destroy()
+    }
   }
 
   Timer {
@@ -493,6 +559,9 @@ ShellRoot {
 
         // Exercise real FrameAnimations in Background, Dictation, ImagePicker, Bar, and Bond.
         root.verifyRealFrameAnimations()
+
+        // Verify real Panel.qml wrappers forward bar.sessionLocked to their services.
+        root.verifyPanelLockWiring()
 
         // Verify idle unlocked state also has zero running FrameAnimations.
         var idleFrameAnims = root.runningFrameAnimations(host).length

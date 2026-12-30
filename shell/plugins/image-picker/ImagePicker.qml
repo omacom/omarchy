@@ -12,7 +12,6 @@ import "ImagePickerModel.js" as ImagePickerModel
 Item {
   id: root
 
-  property var shell: null
   // Injected by omarchy-shell; defaults to the session OMARCHY_PATH.
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
   property var shell: null
