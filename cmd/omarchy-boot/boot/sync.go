@@ -1935,9 +1935,11 @@ func (s *Syncer) CmdVerify() error {
 	if len(kernels) == 0 {
 		failMsg("No installed kernels found in %s", vroot)
 	}
-	if pref, err := s.PreferredKernel(vroot); err != nil {
+	pref, err := s.PreferredKernel(vroot)
+	if err != nil {
 		return err
-	} else if pref != "" && !slices.ContainsFunc(kernels, func(k KernelInfo) bool { return k.Pkgbase == pref }) {
+	}
+	if pref != "" && !slices.ContainsFunc(kernels, func(k KernelInfo) bool { return k.Pkgbase == pref }) {
 		failMsg("Preferred kernel %s is not installed in %s", pref, vroot)
 	}
 	for _, k := range kernels {
@@ -1956,6 +1958,15 @@ func (s *Syncer) CmdVerify() error {
 				if !FileNonEmpty(file) {
 					failMsg("%s is missing", file)
 				}
+			}
+		}
+	}
+	if !s.DeferDefault && pref != "" {
+		if live := s.currentImage(pref); live != "" {
+			liveFile := fmt.Sprintf("omarchy-%s-%s.efi", ns, live)
+			loaderConf := filepath.Join(s.ESP, "loader/loader.conf")
+			if !hasCleanSingleDirective(loaderConf, "default ", "default "+liveFile) {
+				failMsg("%s does not cleanly default to %s", loaderConf, liveFile)
 			}
 		}
 	}
