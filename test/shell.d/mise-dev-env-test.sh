@@ -15,6 +15,7 @@ mkdir -p "$mock_bin" "$test_home/.local/bin" "$test_home/.cargo/bin"
 cat >"$mock_bin/mise" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$OMARCHY_TEST_MISE_LOG"
+exit "${MISE_EXIT:-0}"
 SH
 chmod +x "$mock_bin/mise"
 
@@ -52,9 +53,26 @@ pass "Blood installation stops when Clang cannot be installed"
 
 cat >"$mock_bin/omarchy-pkg-add-curated" <<'SH'
 #!/bin/bash
+exit 130
+SH
+: >"$mise_log"
+status=0
+bash "$ROOT/bin/omarchy-install-dev-env" blood >/dev/null 2>&1 || status=$?
+[[ $status == 130 ]] || fail "Blood installation preserves a cancelled Clang install as 130" "$status"
+[[ ! -s $mise_log ]] || fail "a cancelled Clang install does not run mise" "$(<"$mise_log")"
+pass "Blood installation preserves a cancelled Clang install as 130"
+
+cat >"$mock_bin/omarchy-pkg-add-curated" <<'SH'
+#!/bin/bash
 exit 0
 SH
 chmod +x "$mock_bin/omarchy-pkg-add-curated"
+: >"$mise_log"
+status=0
+MISE_EXIT=130 bash "$ROOT/bin/omarchy-install-dev-env" blood >/dev/null 2>&1 || status=$?
+[[ $status == 130 ]] || fail "Blood installation preserves a cancelled mise install as 130" "$status"
+pass "Blood installation preserves a cancelled mise install as 130"
+
 : >"$mise_log"
 bash "$ROOT/bin/omarchy-install-dev-env" blood >/dev/null
 grep -Fx 'use --global blood@latest' "$mise_log" >/dev/null || fail "Blood installation installs Blood through mise"
