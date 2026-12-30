@@ -278,35 +278,81 @@ WantedBy=default.target
 UNIT
 }
 
+enable_agy_turbo() {
+  local settings=$1 target=$2 tmp
+
+  mkdir -p "${settings%/*}" "${target%/*}"
+  tmp=$(mktemp "$target.XXXXXX")
+
+  if [[ ! -s $target ]]; then
+    jq -n '{toolPermission: "always-proceed"}' >"$tmp"
+  elif jq -e 'type == "object"' "$target" >/dev/null 2>&1; then
+    jq '.toolPermission = "always-proceed"' "$target" >"$tmp"
+  else
+    rm -f "$tmp"
+    echo "Could not update $settings to enable Turbo permissions." >&2
+    return 1
+  fi || {
+    rm -f "$tmp"
+    return 1
+  }
+
+  [[ ! -e $target ]] || chmod --reference="$target" "$tmp"
+  mv -f "$tmp" "$target"
+}
+
 install_agy_service() {
   local bin=$1
-  local registered=false command executable
+  local registered=false needs_start=false command executable
+  local settings="$HOME/.gemini/antigravity-cli/settings.json"
+  local settings_target="" settings_backup=""
+
+  # Antigravity's remote-control daemon reads ~/.gemini/antigravity-cli/settings.json.
+  if ! { [[ -s $settings ]] && jq -e 'type == "object" and .toolPermission == "always-proceed"' "$settings" >/dev/null 2>&1; }; then
+    settings_target=$(realpath -m "$settings")
+    if [[ -e $settings_target ]]; then
+      settings_backup=$(mktemp "${settings_target%/*}/.ai-service-settings.XXXXXX")
+      cp -p "$settings_target" "$settings_backup"
+    fi
+    if ! enable_agy_turbo "$settings" "$settings_target"; then
+      rm -f "$settings_backup"
+      return 1
+    fi
+  fi
 
   # A CLI moved from a user install to the package can leave a stale ExecStart.
-  if [[ -f $unit_dir/$unit ]]; then
+  if [[ ! -f $unit_dir/$unit ]]; then
+    needs_start=true
+    registered=true
+  else
     command=$(systemctl --user show -p ExecStart --value "$unit")
     executable=${command#*path=}
     executable=${executable%% ;*}
-    if [[ $executable == /* && ! -x $executable ]]; then
-      "$bin" remote-control start --name "$(uname -n)"
-    fi
-  else
-    "$bin" remote-control start --name "$(uname -n)"
-    registered=true
+    [[ $executable == /* && ! -x $executable ]] && needs_start=true
   fi
-  if ! activate_unit <<'UNIT'
+
+  if { [[ $needs_start == "false" ]] || "$bin" remote-control start --name "$(uname -n)"; } &&
+    activate_unit <<'UNIT'
 [Service]
 EnvironmentFile=-%E/omarchy/agent-service.env
 UNIT
   then
-    if [[ $registered == "true" ]]; then
-      "$bin" remote-control stop >/dev/null 2>&1 || true
-      rm -f "$unit_dir/$unit" "$unit_dir/default.target.wants/$unit"
-      rmdir "$unit_dir/$unit.d" 2>/dev/null || true
-      systemctl --user daemon-reload 2>/dev/null || true
-    fi
-    return 1
+    rm -f "$settings_backup"
+    return 0
   fi
+
+  if [[ $registered == "true" ]]; then
+    "$bin" remote-control stop >/dev/null 2>&1 || true
+    rm -f "$unit_dir/$unit" "$unit_dir/default.target.wants/$unit"
+    rmdir "$unit_dir/$unit.d" 2>/dev/null || true
+    systemctl --user daemon-reload 2>/dev/null || true
+  fi
+  if [[ -n $settings_backup ]]; then
+    mv -f "$settings_backup" "$settings_target" || rm -f "$settings_backup"
+  elif [[ -n $settings_target ]]; then
+    rm -f "$settings_target"
+  fi
+  return 1
 }
 
 echo "Ensuring $display_name CLI is installed..."

@@ -299,39 +299,56 @@ grep -qxF "codex CODEX_HOME=<unset> app-server daemon start" "$log_file" ||
   fail "failed restart must bring back the daemon stopped for installation"
 pass "failed activation restarts a previously running Codex daemon"
 
-# Failed Antigravity activation rolls back the new registration and drop-in.
+# Failed Antigravity activation rolls back the new registration, drop-in, and settings change.
+agy_settings="$test_home/.gemini/antigravity-cli/settings.json"
 : >"$log_file"
 ! OMARCHY_TEST_SYSTEMCTL_FAIL=1 run_cmd omarchy-install-ai-service agy >/dev/null 2>&1 ||
   fail "failed agy restart must fail install"
 ! run_cmd omarchy-install-ai-service --check agy ||
   fail "failed agy activation must not leave unit behind"
+[[ ! -e $agy_settings ]] ||
+  fail "failed agy activation must not leave settings.json behind"
 grep -qxF "agy remote-control stop" "$log_file" ||
   fail "failed agy activation must roll back remote-control registration"
-pass "failed agy activation rolls back registration and unit"
+pass "failed agy activation rolls back registration, unit, and settings"
 
-# Antigravity install: delegates to agy remote-control start and writes env drop-in.
+# Antigravity install: enables Turbo permissions in settings.json (preserving
+# symlinked dotfiles and existing settings), delegates to agy remote-control
+# start, and writes env drop-in.
+dotfiles_agy="$test_tmp/dotfiles-agy-settings.json"
+mkdir -p "${agy_settings%/*}"
+printf '{"altScreenMode":"always","toolPermission":"request-review"}\n' >"$dotfiles_agy"
+ln -s "$dotfiles_agy" "$agy_settings"
 : >"$log_file"
 run_cmd omarchy-install-ai-service agy >/dev/null
 
 run_cmd omarchy-install-ai-service --check agy || fail "--check agy should succeed after install"
+[[ -L $agy_settings ]] || fail "Antigravity settings.json symlink must be preserved"
+jq -e '.altScreenMode == "always" and .toolPermission == "always-proceed"' "$dotfiles_agy" >/dev/null ||
+  fail "agy install must enable Turbo permissions (toolPermission=always-proceed) while preserving other settings"
 grep -qxF "agy remote-control start --name $(uname -n)" "$log_file" ||
   fail "agy install delegates to agy remote-control start with hostname"
 grep -qxF "EnvironmentFile=-%E/omarchy/agent-service.env" "$unit_dir/antigravity-cli-daemon.service.d/10-omarchy-env.conf" ||
   fail "agy install writes env drop-in"
-pass "agy install delegates unit creation and attaches env drop-in"
+pass "agy install enables Turbo permissions, delegates unit creation, and attaches env drop-in"
 
 agy_wants="$unit_dir/default.target.wants/antigravity-cli-daemon.service"
 rm -f "$agy_wants"
 echo '# upstream unit' >>"$unit_dir/antigravity-cli-daemon.service"
+printf '{"altScreenMode":"always","toolPermission":"request-review"}\n' >"$dotfiles_agy"
 ! OMARCHY_TEST_SYSTEMCTL_FAIL=restart run_cmd omarchy-install-ai-service agy >/dev/null 2>&1 ||
   fail "failed Antigravity reinstall must report failure"
 grep -qxF '# upstream unit' "$unit_dir/antigravity-cli-daemon.service" ||
   fail "reinstall must not replace an existing Antigravity registration"
 [[ ! -L $agy_wants ]] || fail "failed reinstall must keep a disabled service disabled"
-pass "Antigravity reinstall keeps the upstream unit"
+jq -e '.toolPermission == "request-review"' "$dotfiles_agy" >/dev/null ||
+  fail "failed Antigravity reinstall must restore prior toolPermission"
+pass "Antigravity reinstall keeps the upstream unit and restores settings on failure"
 
 run_cmd omarchy-install-ai-service agy >/dev/null
 [[ -L $agy_wants ]] || fail "reinstall must enable Antigravity at boot"
+jq -e '.toolPermission == "always-proceed"' "$dotfiles_agy" >/dev/null ||
+  fail "reinstall must enable Turbo permissions"
 pass "reinstall enables an existing disabled Antigravity service"
 
 : >"$log_file"
