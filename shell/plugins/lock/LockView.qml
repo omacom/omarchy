@@ -386,8 +386,11 @@ Item {
         visible: root.fingerprintConfigured && (root.fingerprintReady || root.fingerprintRejected || root.fingerprintUnavailable || root.fingerprintPasswordRequired)
         text: root.fingerprintUnavailable || root.fingerprintPasswordRequired ? "󰺱" : "󰈷"
         // Red for a reader the shell can't reach, and for a moment after a
-        // finger it rejected; bright while it matches one.
-        color: root.fingerprintUnavailable || root.fingerprintRejected ? Commons.Color.lock.textError : (root.fingerprintScanning ? Commons.Color.lock.text : Commons.Color.lock.placeholder)
+        // finger it rejected; bright while it matches one. Waiting for the
+        // password is no fault, so it outranks a rejection still showing.
+        color: root.fingerprintPasswordRequired ? Commons.Color.lock.placeholder
+          : root.fingerprintUnavailable || root.fingerprintRejected ? Commons.Color.lock.textError
+          : root.fingerprintScanning ? Commons.Color.lock.text : Commons.Color.lock.placeholder
         font.family: Style.font.family
         font.pixelSize: Math.round(root.fieldFontSize * 1.1)
         horizontalAlignment: Text.AlignHCenter
@@ -400,7 +403,7 @@ Item {
         // reader and is matched again at once; the breath resumes after it.
         SequentialAnimation {
           objectName: "fingerprintPulse"
-          running: fingerprintIcon.visible && !root.fingerprintUnavailable && root.fingerprintScanning && !root.fingerprintRejected && !Style.reduceMotion
+          running: fingerprintIcon.visible && !root.fingerprintUnavailable && !root.fingerprintPasswordRequired && root.fingerprintScanning && !root.fingerprintRejected && !Style.reduceMotion
           loops: Animation.Infinite
           NumberAnimation { target: fingerprintIcon; property: "opacity"; to: 0.3; duration: Style.duration(420); easing.type: Easing.InOutQuad }
           NumberAnimation { target: fingerprintIcon; property: "opacity"; to: 1.0; duration: Style.duration(420); easing.type: Easing.InOutQuad }
@@ -425,9 +428,16 @@ Item {
           function onFingerprintRejectedChanged() {
             if (!root.fingerprintRejected && !fingerprintRejectDip.running) fingerprintIcon.opacity = 1
           }
+          // The lockout can follow a rejected finger within its moment.
+          function onFingerprintPasswordRequiredChanged() {
+            if (root.fingerprintPasswordRequired) {
+              fingerprintRejectDip.stop()
+              fingerprintIcon.opacity = 1
+            }
+          }
           function onFingerprintRejectCountChanged() {
             if (!root.viewReady) return
-            if (root.fingerprintRejectCount > 0 && root.fingerprintRejected && fingerprintIcon.visible && !root.fingerprintUnavailable && !Style.reduceMotion) {
+            if (root.fingerprintRejectCount > 0 && root.fingerprintRejected && fingerprintIcon.visible && !root.fingerprintUnavailable && !root.fingerprintPasswordRequired && !Style.reduceMotion) {
               fingerprintRejectDip.restart()
             } else {
               fingerprintRejectDip.stop()

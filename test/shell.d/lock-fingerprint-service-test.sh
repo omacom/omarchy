@@ -268,7 +268,20 @@ assertEqual(passwordState.fingerprintRetryTimer.running, false, 'no retry is arm
 passwordState.startFingerprint()
 assertEqual(passwordState.starts, 1, 'no attempt starts while the password is required')
 
+// A lockout right after a failed match leaves the rejection and its timer to
+// run out, so the display stays held for the rejection's whole moment.
+Object.assign(passwordState, { fingerprintPasswordRequired: false, fingerprintRejected: false })
+passwordState.startFingerprint()
+passwordState.firePamMessage('Failed to match fingerprint', true)
+passwordState.firePamMessage('Too many failed fingerprint attempts. Use your password.', true)
+passwordState.settleFingerprintAttempt(true)
+assertEqual(passwordState.fingerprintPasswordRequired, true, 'the lockout after a failed match asks for the password')
+assertEqual(passwordState.fingerprintRejected, true, 'the lockout keeps the rejection that holds the display')
+assertEqual(passwordState.fingerprintRejectTimer.running, true, 'the lockout leaves the rejection timer running')
+assertEqual(passwordState.fingerprintRejectCount, 1, 'the lockout itself counts no rejection')
+
 // Unlocking or locking anew resets it, and the reader is tried again.
+passwordState.starts = 1
 Object.assign(passwordState, {
   passwordPam: { active: false },
   fingerprintRecheckTimer: makeTimer(), fingerprintResumeTimer: makeTimer()

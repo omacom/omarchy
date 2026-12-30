@@ -387,6 +387,30 @@ ShellRoot {
     root.scanView.fingerprintScanning = false
     root.scanView.fingerprintRejected = false
     root.assertTrue(root.scanIndicator.opacity === 1, "the icon is drawn whole once it all ends, at opacity " + root.scanIndicator.opacity)
+
+    // A lockout landing right after a failed match, its red still up.
+    root.scanView.fingerprintRejected = true
+    root.scanView.fingerprintRejectCount += 1
+    scanWaitTimer.waitFor(
+      function() { return root.scanDip.running && root.scanIndicator.opacity < 1 },
+      1500,
+      function() { root.afterLockoutDipFade() }
+    )
+  }
+
+  function afterLockoutDipFade() {
+    root.assertTrue(root.scanDip.running && root.scanIndicator.opacity < 1, "the rejection dip is in flight before the lockout")
+    root.scanView.fingerprintPasswordRequired = true
+    root.assertTrue(!root.scanDip.running, "asking for the password stops the rejection dip")
+    root.assertTrue(root.scanIndicator.opacity === 1, "the crossed-out icon is drawn whole, at opacity " + root.scanIndicator.opacity)
+    root.assertTrue(!Qt.colorEqual(Commons.Color.lock.textError, Commons.Color.lock.placeholder), "the palette tells the error colour apart")
+    // As text: the property stores the placeholder's alpha in fewer bits.
+    root.assertTrue(String(root.scanIndicator.color) === String(Commons.Color.lock.placeholder), "the password prompt outranks the rejection's red")
+    root.assertTrue(root.scanView.fingerprintRejected, "the view leaves the rejection, and its display hold, alone")
+    root.scanView.fingerprintRejectCount += 1
+    root.assertTrue(!root.scanDip.running, "no dip starts while the password is required")
+    root.scanView.fingerprintPasswordRequired = false
+    root.scanView.fingerprintRejected = false
     root.finishScan()
   }
 
