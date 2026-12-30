@@ -83,7 +83,12 @@ ShellRoot {
       root.accepted = ""
     }
     onExited: function(exitCode, exitStatus) {
-      if (exitCode !== 0) Greetd.launch(root.session, [], true)
+      if (exitCode === 3) {
+        Greetd.cancelSession()
+        root.refuse()
+      } else if (exitCode !== 0) {
+        Greetd.launch(root.session, [], true)
+      }
     }
   }
 
