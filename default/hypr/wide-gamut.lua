@@ -1,20 +1,22 @@
--- On Apple Silicon, Apple's wide-gamut displays show sRGB oversaturated: the
--- built-in panel, the Pro Display XDR, the Studio Display and the Studio XDR.
--- macOS matches colors to them itself, so the Mac's display controller sends
--- their native gamut unless told otherwise. Have Hyprland map sRGB into the
--- gamut their EDID reports, and on kernels whose display driver exposes
--- Colorspace keep it from signalling a wide gamut (supports_wide_color = -1):
--- Hyprland labels the edid preset BT.2020, but the picture is already in the
--- display's own gamut, and asking for BT.2020 can be rejected by a display or
--- the kernel, leaving the screen black. That also turns off Hyprland's HDR
--- detection on those displays, which Asahi can't drive yet. Other monitors get
--- sRGB, Hyprland's default: they map the signal themselves, and mapping it
--- twice washes the colors out. A desc: rule of the user's that matches an
--- Apple display and another monitor is one rule with one cm, so that monitor
--- gets EDID color too, until a rule for its port or a narrower description
--- says otherwise.
+-- On Apple Silicon and on wide-gamut laptop panels whose kernel display driver
+-- does not expose DRM Colorspace (such as the ASUS Zenbook A16 UX3607OA's
+-- Samsung ATNA60HR07-0 OLED on Qualcomm msm_dpu), sending raw sRGB values to
+-- the panel renders them oversaturated in its native gamut. On Apple Silicon
+-- this covers the built-in panel plus Apple's external wide-gamut displays
+-- (Pro Display XDR, Studio Display, Studio XDR); on Zenbook A16 it covers only
+-- the built-in eDP panel. Have Hyprland map sRGB into the gamut the EDID
+-- reports, and on kernels whose display driver exposes Colorspace keep it from
+-- signalling a wide gamut (supports_wide_color = -1): Hyprland labels the edid
+-- preset BT.2020, but the picture is already in the display's own gamut, and
+-- asking for BT.2020 can be rejected by a display or the kernel, leaving the
+-- screen black. That also turns off Hyprland's HDR detection on those displays,
+-- which those drivers can't drive yet. Other monitors get sRGB, Hyprland's
+-- default: they map the signal themselves, and mapping it twice washes the
+-- colors out. A desc: rule of the user's that matches a wide-gamut display and
+-- another monitor is one rule with one cm, so that monitor gets EDID color too,
+-- until a rule for its port or a narrower description says otherwise.
 --
--- A workaround for the Asahi display driver: remove it once that handles color.
+-- A workaround until the display drivers handle color: remove it once they do.
 --
 -- Every monitor rule goes through hl.monitor, from the config and from the
 -- bin/ commands' hyprctl eval alike, so wrap it. The rule for every monitor
@@ -52,9 +54,45 @@ local function desc_prefix(output)
   end
 end
 
+local function read_file(path)
+  local file = io.open(path, "r")
+  if not file then
+    return nil
+  end
+  local content = file:read("*a")
+  file:close()
+  return content
+end
+
+local function has_wide_gamut_panel()
+  local sys = os.getenv("OMARCHY_SYS_ROOT") or "/sys"
+  local board = read_file(sys .. "/class/dmi/id/board_name")
+  if board and board:match("^%s*(.-)%s*$") == "UX3607OA" then
+    return true
+  end
+
+  local compatible = read_file(sys .. "/firmware/devicetree/base/compatible")
+  if compatible then
+    for entry in compatible:gmatch("[^%z]+") do
+      if entry == "asus,zenbook-a16-ux3607oa" then
+        return true
+      end
+    end
+  end
+
+  return false
+end
+
+local apple = o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64-apple"))
+local panel_only = not apple and has_wide_gamut_panel()
+
 local function wide_gamut(output, description)
   if output:match("^eDP%-") then
     return true
+  end
+
+  if not apple then
+    return false
   end
 
   local desc = desc_prefix(output)
@@ -201,7 +239,7 @@ local function decided(output)
   return edid_default and "default" or cm
 end
 
-if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64-apple")) then
+if apple or panel_only then
   local monitor = hl.monitor
 
   local function apply(rule)
@@ -252,8 +290,10 @@ if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64
     for _, output in ipairs(panel_outputs()) do
       send_copy(output)
     end
-    for _, prefix in ipairs(apple_displays) do
-      send_copy(copy_output(prefix))
+    if apple then
+      for _, prefix in ipairs(apple_displays) do
+        send_copy(copy_output(prefix))
+      end
     end
     for _, earlier in ipairs(named) do
       apply(earlier)
