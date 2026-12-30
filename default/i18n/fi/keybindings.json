@@ -1,7 +1,6 @@
 {
   "Activity": "Toiminnot",
   "Agent": "Agentti",
-  "Agent dialogue": "Agenttikeskustelu",
   "Agents": "Agentit",
   "Amap": "Amap",
   "Apps": "Sovellukset",
@@ -113,6 +112,7 @@
   "Obsidian": "Obsidian",
   "Omarchy menu": "Omarchy-valikko",
   "Omawrite": "Omawrite",
+  "Omi": "Omi",
   "Open notification history": "Avaa ilmoitushistoria",
   "Passwords": "Salasanat",
   "Pause": "Keskeytä",

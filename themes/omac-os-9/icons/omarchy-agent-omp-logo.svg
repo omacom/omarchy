@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Oh My Pi</title>
+  <path fill="#512f0d" stroke="#512f0d" stroke-width=".06" d="M6 3h20v1h-20zM5 4h1v1h-1zM26 4h1v1h-1zM4 5h1v4h-1zM27 5h1v4h-1zM5 9h3v1h-3zM13 9h3v1h-3zM21 9h6v1h-6zM7 10h1v12h-1zM13 10h1v11h-1zM15 10h1v18h-1zM21 10h1v17h-1zM12 21h1v1h-1zM8 22h4v1h-4zM20 27h1v1h-1zM16 28h4v1h-4z"/>
+  <path fill="#e2b485" stroke="#e2b485" stroke-width=".06" d="M6 4h19v1h-19zM5 5h1v3h-1zM8 9h1v12h-1zM16 9h1v18h-1z"/>
+  <path fill="#995919" stroke="#995919" stroke-width=".06" d="M25 4h1v1h-1zM26 5h1v4h-1zM5 8h3v1h-3zM13 8h3v1h-3zM21 8h5v1h-5zM12 9h1v12h-1zM20 9h1v18h-1zM8 21h4v1h-4zM16 27h4v1h-4z"/>
+  <path fill="#cc7722" stroke="#cc7722" stroke-width=".06" d="M6 5h20v3h-20zM8 8h5v1h-5zM16 8h5v1h-5zM9 9h3v12h-3zM17 9h3v18h-3z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M28 6h1v4h-1zM27 9h1v2h-1zM6 10h1v1h-1zM14 10h1v12h-1zM22 10h5v1h-5zM22 11h1v17h-1zM13 21h1v2h-1zM12 22h1v2h-1zM9 23h3v1h-3zM21 27h1v2h-1zM20 28h1v2h-1zM17 29h3v1h-3z"/>
+</svg>

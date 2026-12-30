@@ -79,3 +79,11 @@ grep -Fq '[omarchy-aarch64]' "$test_tmp/err" &&
   grep -Fq 'https://omarchy.org/manual/mac-support/#coming-from-omarchy-mac' "$test_tmp/err" ||
   fail "legacy omarchy-mac warning names every detected condition and links the published manual" "$(cat "$test_tmp/err")"
 pass "legacy omarchy-mac repo and Usage = Sync warnings fire non-fatally"
+
+for server in https://myarchlinuxarm.org/aur https://archlinuxarm.org.example.net/aur https://example.net/archlinuxarm.org/aur; do
+  TEST_APPLE=1 TEST_REPOS=aur TEST_AUR_SERVER=$server run_check
+  [[ ! -s $test_tmp/err ]] || fail "only the retired mirror host triggers a warning" "$server"
+done
+TEST_APPLE=1 TEST_REPOS=aur TEST_AUR_SERVER="https://example.net/aur https://mirror.archlinuxarm.org:443/aur" run_check
+grep -Fq '[aur]' "$test_tmp/err" || fail "a later mirror with an explicit port still warns"
+pass "legacy Mac detection matches the server host"

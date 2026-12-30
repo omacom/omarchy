@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Activity Monitor</title>
+  <path fill="#142851" stroke="#142851" stroke-width=".06" d="M12 5h2v1h-2zM11 6h1v1h-1zM14 6h1v1h-1zM10 7h1v2h-1zM15 7h1v4h-1zM9 9h1v3h-1zM16 11h1v4h-1zM8 12h1v2h-1zM25 13h1v1h-1zM4 14h4v1h-4zM12 14h1v3h-1zM19 14h4v1h-4zM24 14h1v1h-1zM26 14h2v1h-2zM3 15h1v2h-1zM17 15h2v1h-2zM23 15h1v3h-1zM28 15h1v2h-1zM11 16h1v2h-1zM17 16h1v2h-1zM4 17h1v1h-1zM13 17h1v4h-1zM22 17h1v1h-1zM27 17h1v1h-1zM5 18h6v1h-6zM21 18h1v2h-1zM24 18h3v1h-3zM20 20h1v3h-1zM14 21h1v4h-1zM19 23h1v2h-1zM15 25h1v1h-1zM18 25h1v1h-1zM16 26h2v1h-2z"/>
+  <path fill="#8eaae2" stroke="#8eaae2" stroke-width=".06" d="M12 6h1v1h-1zM11 7h1v2h-1zM10 9h1v3h-1zM9 12h1v2h-1zM8 14h1v1h-1zM13 14h1v2h-1zM4 15h4v1h-4zM19 15h3v1h-3zM18 16h1v2h-1zM14 17h1v3h-1zM17 18h1v1h-1zM15 21h1v3h-1z"/>
+  <path fill="#264c99" stroke="#264c99" stroke-width=".06" d="M13 6h1v1h-1zM14 7h1v4h-1zM15 11h1v4h-1zM12 13h1v1h-1zM11 14h1v2h-1zM16 15h1v3h-1zM22 15h1v2h-1zM4 16h1v1h-1zM10 16h1v2h-1zM13 16h1v1h-1zM5 17h5v1h-5zM21 17h1v1h-1zM20 18h1v2h-1zM14 20h1v1h-1zM19 20h1v3h-1zM18 23h1v2h-1zM15 24h1v1h-1zM16 25h2v1h-2z"/>
+  <path fill="#3366cc" stroke="#3366cc" stroke-width=".06" d="M12 7h2v6h-2zM11 9h1v5h-1zM14 11h1v6h-1zM10 12h1v4h-1zM13 13h1v1h-1zM9 14h1v3h-1zM8 15h1v2h-1zM15 15h1v6h-1zM5 16h3v1h-3zM19 16h3v1h-3zM19 17h2v1h-2zM16 18h1v7h-1zM18 18h2v2h-2zM17 19h1v6h-1zM18 20h1v3h-1z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M16 8h1v3h-1zM17 12h1v3h-1zM29 16h1v2h-1zM12 17h1v2h-1zM28 17h1v2h-1zM11 18h1v2h-1zM22 18h2v1h-2zM27 18h1v2h-1zM6 19h5v1h-5zM22 19h1v2h-1zM25 19h2v1h-2zM21 20h1v4h-1zM20 23h1v3h-1zM19 25h1v2h-1zM18 26h1v2h-1zM17 27h1v1h-1z"/>
+  <path fill="#eebb22" stroke="#eebb22" stroke-width=".06" d="M25 14h1v4h-1zM24 15h1v3h-1zM26 15h2v2h-2zM26 17h1v1h-1z"/>
+</svg>
