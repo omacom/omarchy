@@ -137,6 +137,7 @@ with tools_first():
     with confirming(order_first):
       try:
         submit()
+        raise AssertionError("accepted a replaced offer")
       except ComputerError as error:
         assert "search again" in str(error).lower(), error
     assert (tools / "asked").read_text().count("checkout complete") == 1, "the old offer was bought twice"
