@@ -488,7 +488,7 @@ func (a *tpm2App) pendingUnmarkedSlots(uuid string, meta *LUKSMetadata) ([]strin
 		return nil, nil
 	}
 	p := ParsePendingEnrollment(string(raw))
-	if p.DeviceUUID == "" || p.DeviceUUID != uuid {
+	if p.DeviceUUID == "" || p.DeviceUUID != uuid || p.PinRetired {
 		return nil, nil
 	}
 
@@ -1565,8 +1565,15 @@ func (a *tpm2App) rotate() int {
 			return
 		}
 		p := ParsePendingEnrollment(string(raw))
-		if p.DeviceUUID == uuid && (!p.RecoveryInProgress || len(meta.PassphraseSlots()) <= 1 || len(newBareSlots(meta, p.PreBareSlots)) == 0) {
+		if p.DeviceUUID != uuid {
+			return
+		}
+		if !p.RecoveryInProgress || len(meta.PassphraseSlots()) <= 1 || len(newBareSlots(meta, p.PreBareSlots)) == 0 {
 			_ = os.Remove(a.pendingFile)
+		} else if !p.PinRetired {
+			p.PinRetired = true
+			p.PrePinSlots = nil
+			_ = a.writePending(p)
 		}
 	}
 	if !stateActive && len(stale) == 0 {

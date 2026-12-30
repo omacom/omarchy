@@ -2091,5 +2091,21 @@ func TestTPM2PreservesUncertainReusedRecoverySlot(t *testing.T) {
 		if !pathExists(app.pendingFile) {
 			t.Fatal("__rotate must retain tpm2.pending while uncertain unmarked bare slot remains")
 		}
+
+		// A subsequently enrolled unrelated TPM2+PIN slot must not be claimed
+		// by the retained recovery-only pending journal on a later __rotate.
+		pinTrue := true
+		fl.slots["3"] = "admin-tpm2-pin"
+		fl.tokens["1"] = LUKSToken{Type: "systemd-tpm2", Keyslots: []string{"3"}, TPM2Pin: &pinTrue}
+		app.stdin = strings.NewReader("new-user-passphrase\x00")
+		if rc := app.run([]string{"__rotate"}); rc != 0 {
+			t.Fatalf("second __rotate failed: rc=%d", rc)
+		}
+		if fl.slots["3"] != "admin-tpm2-pin" {
+			t.Fatalf("second __rotate wiped subsequently enrolled unrelated TPM2+PIN slot 3: slots=%v", fl.slots)
+		}
+		if fl.slots["1"] != "admin-keyfile-secret" {
+			t.Fatalf("second __rotate wiped unrelated keyfile slot 1: slots=%v", fl.slots)
+		}
 	})
 }
