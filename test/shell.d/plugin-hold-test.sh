@@ -49,6 +49,17 @@ run omarchy-plugin-update --yes >/dev/null
 grep -q '^beta.two fetch' "$calls" || fail "unhold did not let the plugin update again"
 pass "plugin unhold lets it update again"
 
+# A plugin is held by the id in its manifest, which need not match its folder.
+mkdir -p "$home/.config/omarchy/plugins/different-folder/.git"
+printf '{"id":"acme.same"}\n' >"$home/.config/omarchy/plugins/different-folder/manifest.json"
+run omarchy-plugin-hold acme.same >/dev/null
+: >"$calls"
+out=$(run omarchy-plugin-update --yes)
+! grep -q '^different-folder' "$calls" || fail "update touched a plugin held by its manifest id"
+grep -Fq 'acme.same is held back; run: omarchy plugin unhold acme.same' <<<"$out" ||
+  fail "update did not name the held plugin by its manifest id" "$out"
+pass "plugin update skips a plugin held by its manifest id"
+
 if run omarchy-plugin-hold '../evil' >/dev/null 2>&1; then
   fail "hold accepted a path as a plugin id"
 fi
