@@ -181,7 +181,7 @@ journalctl -f -n 0 -o json \
                end;
              select(.MESSAGE_ID == $oomd or .MESSAGE_ID == $oom
                     or (._EXE == "/usr/lib/systemd/systemd-coredump"
-                        and (._SYSTEMD_UNIT // "" | test("^systemd-coredump@[^/]+\\.service$")))) |
+                        and (._SYSTEMD_UNIT // "" | test("^(systemd-coredumpd|systemd-coredump@[^/]+)\\.service$")))) |
              [(.MESSAGE_ID | field),
               (._UID | field),
               (.COREDUMP_COMM | field),

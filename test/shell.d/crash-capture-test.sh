@@ -249,6 +249,15 @@ announced nautilus ||
   fail "a forged entry stops the watcher announcing the real crash after it"
 pass "a forged entry does not hide the real crash after it"
 
+# systemd 262+ can run the handler as the long-lived systemd-coredumpd.service
+# manager instead of per-crash systemd-coredump@.service instances.
+reset_entries
+sender_entry /usr/lib/systemd/systemd-coredump "systemd-coredumpd.service" nautilus /usr/bin/nautilus
+run_watch
+announced nautilus ||
+  fail "a crash written by systemd-coredumpd.service is not announced"
+pass "a crash written by systemd-coredumpd.service is announced"
+
 # A process can set its own comm to anything prctl takes, slashes included, and
 # a crash with no recorded executable falls back to it. A name that climbed out
 # of crash-ignore/ would let a crashing program silence itself against an
