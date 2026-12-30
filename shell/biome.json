@@ -1,0 +1,23 @@
+{
+  "javascript": {
+    "globals": ["Qt"]
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "style": "off",
+      "complexity": "off",
+      "correctness": {
+        "noUndeclaredVariables": "error",
+        "noEmptyCharacterClassInRegex": "error",
+        "noInnerDeclarations": "off"
+      },
+      "suspicious": {
+        "noRedeclare": "error",
+        "noControlCharactersInRegex": "off",
+        "noAssignInExpressions": "off"
+      }
+    }
+  }
+}

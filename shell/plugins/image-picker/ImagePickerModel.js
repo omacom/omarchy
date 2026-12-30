@@ -46,7 +46,7 @@ function replacementSelectionPath(images, selectedIndex, filterText, group) {
   for (var i = selectedIndex - 1; i >= 0; i--) {
     if (itemMatches(values, i, filterText, group)) return values[i].filePath
   }
-  for (var i = selectedIndex + 1; i < values.length; i++) {
+  for (i = selectedIndex + 1; i < values.length; i++) {
     if (itemMatches(values, i, filterText, group)) return values[i].filePath
   }
   return ""
@@ -222,10 +222,10 @@ function scrubPosition(count, selectedPos, anchor, currX) {
 function syncWindow(model, items) {
   var wanted = {}
   for (var i = 0; i < items.length; i++) wanted[items[i].imageIndex] = true
-  for (var i = model.count - 1; i >= 0; i--) {
+  for (i = model.count - 1; i >= 0; i--) {
     if (!wanted[model.get(i).imageIndex]) model.remove(i)
   }
-  for (var i = 0; i < items.length; i++) {
+  for (i = 0; i < items.length; i++) {
     var existing = i
     while (existing < model.count && model.get(existing).imageIndex !== items[i].imageIndex) existing++
     if (existing === model.count) {
