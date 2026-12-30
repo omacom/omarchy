@@ -297,7 +297,7 @@ assertEqual(network.requiresCredentials(security.Open, security.Open, security.O
 const reasons = { NoSecrets: 1, WifiAuthTimeout: 2, WifiNetworkLost: 3, WifiClientDisconnected: 4, WifiClientFailed: 5 }
 assertEqual(network.networkFailureReason(reasons.NoSecrets, true, reasons), 'Passphrase required', 'network maps missing credential failures')
 assertEqual(network.networkFailureReason(reasons.WifiAuthTimeout, true, reasons), 'Wrong password', 'network maps credentialed auth timeouts')
-assertEqual(network.networkFailureReason(reasons.WifiAuthTimeout, true, reasons, undefined, true), 'Connection timed out', 'network does not call enterprise timeouts a wrong password')
+assertEqual(network.networkFailureReason(reasons.WifiAuthTimeout, true, reasons, undefined, true), requireFromRoot('default/i18n/en/shell.json')['network.connectionTimedOut'], 'network does not call enterprise timeouts a wrong password')
 assertEqual(network.networkFailureReason(reasons.NoSecrets, false, reasons), 'Failed to connect', 'network gives passwordless missing-secret failures generic copy')
 assertEqual(network.networkFailureReason(reasons.WifiAuthTimeout, false, reasons), 'Failed to connect', 'network gives passwordless auth timeouts generic copy')
 assertEqual(network.networkFailureReason(99, true, reasons), 'Failed to connect', 'network maps unknown failures')
@@ -728,21 +728,12 @@ if stripped[:2] == ["connection", "edit"]:
             sys.stderr.write("Saving the connection with 'autoconnect=yes' requires confirmation\n")
             raise SystemExit(1)
     if stripped[-1] == "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" and "save" in lines:
-        for line in data.splitlines():
-            for prop, name in (("802-1x.identity", "eap_identity"), ("802-1x.password", "eap_password")):
-                prefix = f"set {prop} "
-                if line.startswith(prefix):
-                    write_s(name, line[len(prefix):])
-        pending = None
-        for line in data.splitlines():
-            if pending:
-                write_s(pending, line)
-                pending = None
-                continue
+        commands = iter(data.splitlines())
+        for line in commands:
             if line == "set 802-1x.identity":
-                pending = "eap_identity"
+                write_s("eap_identity", next(commands))
             elif line == "set 802-1x.password":
-                pending = "eap_password"
+                write_s("eap_password", next(commands))
     raise SystemExit(0)
 
 if stripped[:2] == ["connection", "add"]:
@@ -1018,8 +1009,8 @@ grep -q "connection delete uuid" "$NET_STATE_DIR/nmcli.log" || fail "failed ente
 printf 'eap-secret\n' | TEST_SAVED_EAP=1 wifi_cli connect eduroam --identity alice --password-stdin --json >/dev/null
 grep -q "connection add" "$NET_STATE_DIR/nmcli.log" && fail "a saved enterprise profile must be reused"
 grep -q "connection up uuid aaaaaaaa-" "$NET_STATE_DIR/nmcli.log" || fail "the saved enterprise profile is activated"
-grep -Fqx "set 802-1x.identity" "$NET_STATE_DIR/nmcli_stdin.log" && grep -Fqx "alice" "$NET_STATE_DIR/nmcli_stdin.log" || fail "identity updated on the saved profile"
-grep -Fqx "set 802-1x.password" "$NET_STATE_DIR/nmcli_stdin.log" && grep -Fqx "eap-secret" "$NET_STATE_DIR/nmcli_stdin.log" || fail "secret updated on the saved profile"
+[[ $(<"$NET_STATE_DIR/eap_identity") == "alice" ]] || fail "identity updated on the saved profile"
+[[ $(<"$NET_STATE_DIR/eap_password") == "eap-secret" ]] || fail "secret updated on the saved profile"
 (( $(grep -cx save "$NET_STATE_DIR/nmcli_stdin.log") == 1 )) || fail "save the enterprise identity and password together"
 
 for credentials in stored missing-password missing-identity spaced-password spaced-identity; do
@@ -1044,6 +1035,8 @@ for credentials in stored missing-password missing-identity spaced-password spac
     if grep -qE 'connection (edit|up)' "$NET_STATE_DIR/nmcli.log"; then
       fail "$credentials: unrestorable credentials are rejected before editing or activation"
     fi
+  else
+    grep -q "connection up uuid aaaaaaaa-" "$NET_STATE_DIR/nmcli.log" || fail "$credentials: restorable credentials allow a retry"
   fi
 done
 pass "enterprise retry failures preserve both credentials, including missing and whitespace values"
