@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Диктування",
-    "title": "Типове диктування"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Термінал",
     "title": "Типовий термінал"
@@ -1021,9 +1011,6 @@
   "update.kernel": {
     "label": "Ядро"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1434,7 +1421,7 @@
     "label": "Вимкнути агент gcr"
   },
   "appearance.voice-effect": {
-    "label": "Ефект Omavoice"
+    "label": "Ефект Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Гармонійні стрічки"
@@ -1443,7 +1430,7 @@
     "label": "Ореол затемнення"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Типовий голос"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1442,6 @@
   "setup.security.tpm": {
     "label": "Блокування диска",
     "description": "Диск відкриватиметься лише на цьому комп'ютері завдяки чипу безпеки TPM"
-  },
-  "setup.default.voice-brain": {
-    "label": "Мозок Omavoice"
   },
   "setup.default.voice.install": {
     "label": "Встановити"
@@ -1721,5 +1705,73 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Вимкнено"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Ще"
+  },
+  "install.ai.service": {
+    "label": "Сервіс"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Сервіс",
+    "title": "Видалити"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Сфера"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Блоки"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Стовпчики"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Тема"
+  },
+  "setup.dictation": {
+    "label": "Диктування"
+  },
+  "setup.dictation.words": {
+    "label": "Слова"
+  },
+  "setup.dictation.engine": {
+    "label": "Рушій",
+    "title": "Рушій диктування"
+  },
+  "setup.dictation.live": {
+    "label": "Наживо"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }
