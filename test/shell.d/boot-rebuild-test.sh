@@ -142,22 +142,24 @@ SH
   cat >"$test_tmp/bin/limine-mkinitcpio" <<'SH'
 #!/bin/bash
 echo "limine $*" >>"$CALLS"
-[[ ! -f $CALLS.built || -n ${STILL_FAILS:-} ]] || exit 0
+status=0
 for kernel in ${SKIPPED:-6.12.9}; do
+  if [[ -z ${STILL_FAILS:-} ]] && modinfo -k "$kernel" nvidia; then continue; fi
   echo "==> ERROR: module not found: 'nvidia'" >&2
   echo "ERROR: mkinitcpio failed for kernel $kernel, skipping." >&2
+  status=${LIMINE_STATUS:-0}
 done
-exit "${LIMINE_STATUS:-0}"
+exit "$status"
 SH
   cat >"$test_tmp/bin/dkms" <<'SH'
 #!/bin/bash
 [[ -f $OMARCHY_PACMAN_LOCK ]] || exit 1
 echo "dkms $* jobs=$OMP_THREAD_LIMIT" >>"$CALLS"
 [[ -z ${DKMS_FAIL:-} ]] || exit 10
-touch "$CALLS.built"
+touch "$CALLS.built-$4"
 SH
+  printf '#!/bin/bash\n[[ -f $CALLS.built-$2 ]]\n' >"$test_tmp/bin/modinfo"
   chmod +x "$test_tmp/bin/"*
-  ln -s /bin/false "$test_tmp/bin/modinfo"
   ln -s /bin/true "$test_tmp/bin/omarchy-boot-sync-initcpio"
 
   touch "$test_tmp/pacman.lck"
@@ -172,11 +174,15 @@ SH
   [[ $(<"$test_tmp/calls") == $(printf '%s\n' "limine linux-lts" "dkms install nvidia/620.73.04 -k 6.12.9 -j 2 jobs=2" "limine linux-lts") ]] ||
     fail "only the skipped kernel is repaired and the original selection is rebuilt" "$(<"$test_tmp/calls")"
 
-  rm "$test_tmp/calls.built"
+  rm "$test_tmp/calls.built-6.12.9"
   SKIPPED="6.12.9 7.2.1" LIMINE_STATUS=1 rebuild || fail "repair both images when Limine exits nonzero"
   grep -q ' -k 6.12.9 ' "$test_tmp/calls" && grep -q ' -k 7.2.1 ' "$test_tmp/calls" ||
     fail "both skipped releases need a driver" "$(<"$test_tmp/calls")"
-  rm "$test_tmp/calls.built"
+  rm "$test_tmp"/calls.built-*
+  mkdir -p "$test_tmp/modules/6.12.8"
+  if SKIPPED="6.12.8 7.2.1" rebuild || [[ ! -f $test_tmp/calls.built-7.2.1 ]] || (( $(grep -c '^limine' "$test_tmp/calls") != 2 )); then
+    fail "a kernel without headers still fails but another kernel gets its image" "$(<"$test_tmp/calls")"
+  fi
   if STILL_FAILS=1 rebuild || (( $(grep -c '^limine' "$test_tmp/calls") != 2 )); then
     fail "a second skip fails the rebuild without retrying again"
   fi

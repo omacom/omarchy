@@ -89,9 +89,9 @@ retry_nvidia_dkms() (
     (( missing )) || return 1
     missing=0
     kver=${BASH_REMATCH[1]}
-    [[ -d $MODULES/$kver/build/include ]] || return 1
-    pacman -Qo -- "$MODULES/$kver/modules.builtin" &>/dev/null || return 1
-    modinfo -k "$kver" nvidia &>/dev/null && return 1
+    [[ -d $MODULES/$kver/build/include ]] || continue
+    pacman -Qo -- "$MODULES/$kver/modules.builtin" &>/dev/null || continue
+    modinfo -k "$kver" nvidia &>/dev/null && continue
 
     # Both NVIDIA packages use 'make -j$(nproc)' independently of dkms -j.
     [[ $lock -ef $PACMAN_LOCK ]] || return 1
