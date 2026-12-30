@@ -153,6 +153,12 @@ QtObject {
     var legacyGradientRaw = valueOr(section, token === "border" ? ["border-gradient"] : [token + "-gradient", "border-gradient"])
     var resolved = borderValue(resolveValueRef(value(section, token)), fallbackColor, opacity, legacyGradientRaw)
 
+    // A theme's picture frame takes the place of the card's border, in each of its states.
+    var frame = token.indexOf("border") === 0 ? String(value(section, "frame-image")) : ""
+    if (frame !== "") {
+      return Object.assign(flat(resolved.color, value(section, "frame-size")), { image: "file://" + Commons.Color.currentThemePath + "/" + frame })
+    }
+
     return {
       color: resolved.color,
       widths: surfaceWidths(section, token, fallbackWidth),

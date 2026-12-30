@@ -460,6 +460,8 @@ pass "the migration reads mimeapps.list the way GLib does"
 # A CRLF list with a spaced header: one defaults section, and the user's
 # choice in it kept.
 printf ' [Default Applications] \r\ntext/plain=code.desktop;\r\ntext/xml=nvim.desktop\r\n' >"$mimeapps"
+# Keep the header near the start of a list larger than a pipe buffer.
+printf '#%*s\r\n' 1048576 '' >>"$mimeapps"
 omarchy-cmd-editor-mimetypes --unless-chosen
 [[ $(grep -c "Default Applications" "$mimeapps") == 1 ]] || fail "a CRLF list keeps one defaults section"
 grep -q "^text/plain=code.desktop;" "$mimeapps" || fail "a CRLF list keeps the user's choice"

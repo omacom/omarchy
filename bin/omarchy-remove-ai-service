@@ -1,0 +1,101 @@
+#!/bin/bash
+
+# omarchy:summary=Remove a coding agent's background systemd service
+# omarchy:args=<claude|codex|agy>
+# omarchy:examples=omarchy remove ai service claude
+
+# Stops and removes the user systemd service installed by
+# omarchy-install-ai-service. Leaves the CLI package, sign-ins, and saved
+# sessions intact.
+
+set -euo pipefail
+
+agent=${1:-}
+case "$agent" in
+claude)
+  unit="omarchy-agent-claude.service"
+  display_name="Claude Code"
+  ;;
+codex)
+  unit="omarchy-agent-codex.service"
+  display_name="Codex"
+  ;;
+agy)
+  unit="antigravity-cli-daemon.service"
+  display_name="Antigravity"
+  ;;
+*)
+  echo "Usage: omarchy-remove-ai-service <claude|codex|agy>" >&2
+  exit 1
+  ;;
+esac
+
+config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+unit_dir="$config_home/systemd/user"
+env_file="$config_home/omarchy/agent-service.env"
+
+real_cli_bin() {
+  type -aP "$1" | grep -vFm1 /omarchy/agent-accounts/bin/
+}
+
+# Only systemd's own word counts as stopped: a non-zero exit from is-active
+# also covers an unreachable user manager, which says nothing about whether
+# the process is still running.
+unit_stopped() {
+  local state
+  state=$(systemctl --user is-active "$1" 2>/dev/null) || true
+  [[ $state == "inactive" || $state == "failed" ]]
+}
+
+stop_service() {
+  case "$agent" in
+  agy)
+    local cli_bin=""
+    if cli_bin=$(real_cli_bin agy 2>/dev/null) && "$cli_bin" remote-control stop >/dev/null 2>&1; then
+      systemctl --user disable --now "$unit" 2>/dev/null || true
+      return 0
+    fi
+    systemctl --user disable --now "$unit" 2>/dev/null || unit_stopped "$unit"
+    ;;
+  codex)
+    local cli_bin=""
+    if cli_bin=$(real_cli_bin codex 2>/dev/null); then
+      env -u CODEX_HOME -u CODEX_ACCESS_TOKEN -u OPENAI_API_KEY "$cli_bin" app-server daemon disable-remote-control >/dev/null 2>&1 || return 1
+    elif [[ -f $HOME/.codex/app-server-daemon/settings.json ]]; then
+      echo "Codex CLI is required to disable persistent remote control." >&2
+      return 1
+    fi
+    systemctl --user disable --now "$unit" 2>/dev/null ||
+      { [[ -n $cli_bin ]] && env -u CODEX_HOME -u CODEX_ACCESS_TOKEN -u OPENAI_API_KEY "$cli_bin" app-server daemon stop >/dev/null 2>&1; } ||
+      unit_stopped "$unit"
+    ;;
+  claude)
+    systemctl --user disable --now "$unit" 2>/dev/null || unit_stopped "$unit"
+    ;;
+  esac
+}
+
+echo "Removing $display_name service..."
+
+if [[ -f $unit_dir/$unit ]] && ! stop_service; then
+  echo "Could not stop $unit; $display_name service was not removed." >&2
+  exit 1
+fi
+
+rm -f "$unit_dir/$unit" "$unit_dir/default.target.wants/$unit"
+if [[ $agent == "agy" ]]; then
+  rm -f "$unit_dir/$unit.d/10-omarchy-env.conf"
+  rmdir "$unit_dir/$unit.d" 2>/dev/null || true
+fi
+
+systemctl --user daemon-reload 2>/dev/null || true
+systemctl --user reset-failed "$unit" 2>/dev/null || true
+
+if [[ ! -f $unit_dir/omarchy-agent-claude.service &&
+  ! -f $unit_dir/omarchy-agent-codex.service &&
+  ! -f $unit_dir/antigravity-cli-daemon.service ]]; then
+  rm -f "$env_file"
+fi
+
+echo ""
+echo "$display_name service has been removed."

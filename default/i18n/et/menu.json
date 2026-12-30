@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Dikteerimine",
-    "title": "Vaikedikteerimine"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Vaiketerminal"
@@ -1021,9 +1011,6 @@
   "update.kernel": {
     "label": "Tuum"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1434,7 +1421,7 @@
     "label": "Lülita gcr-agent välja"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice'i efekt"
+    "label": "Omi efekt"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoonilised paelad"
@@ -1443,7 +1430,7 @@
     "label": "Varjutuse halo"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Vaikehääl"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1442,6 @@
   "setup.security.tpm": {
     "label": "Kettalukk",
     "description": "Seo ketta avamine ainult selle arvutiga TPM-turvakiibi abil"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice'i aju"
   },
   "setup.default.voice.install": {
     "label": "Paigalda"
@@ -1722,10 +1706,72 @@
   "appearance.sounds.startup.off": {
     "label": "Väljas"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Veel"
+  },
+  "install.ai.service": {
+    "label": "Teenus"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Teenus",
+    "title": "Eemalda"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Kera"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Plokid"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Tulbad"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Teema"
+  },
+  "setup.dictation": {
+    "label": "Dikteerimine"
+  },
+  "setup.dictation.words": {
+    "label": "Sõnad"
+  },
+  "setup.dictation.engine": {
+    "label": "Mootor",
+    "title": "Dikteerimismootor"
+  },
+  "setup.dictation.live": {
+    "label": "Reaalajas"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }

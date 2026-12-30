@@ -22,6 +22,7 @@ set -euo pipefail
 queue_dir="$HOME/.local/state/omarchy/next-boot"
 
 valid_command() {
+  local LC_ALL=C
   [[ $1 =~ ^omarchy-[a-z0-9-]+$ && $1 != "omarchy-provision-next-boot" ]]
 }
 

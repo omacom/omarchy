@@ -189,6 +189,12 @@ The Omarchy menu can carry a word beside its logo, such as Start:
 omarchy bar set omarchy.menu label Start
 ```
 
+The menu opens in the middle of the screen. To have it open against its button instead, as a start menu does:
+
+```bash
+omarchy bar set omarchy.menu attached true --json
+```
+
 ## Hiding the bar
 
 `Super + Shift + Space` toggles the bar off and back on. Panels and hotkeys keep working, you just get the pixels back. It's also in the menu under _Appearance > Menu Bar > Hide_.
