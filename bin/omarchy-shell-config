@@ -90,13 +90,18 @@ commit() {
   refresh_shell_config
 }
 
-# Resets the bar or dock: the user's own, and the changes they made to the theme's.
-commit_defaults() {
-  local section="$1" state="$HOME/.local/state/omarchy" edits
-  shift
-  if edits=$(jq -c --arg section "$section" --rawfile theme "$state/current/theme.name" \
-    'del(.[$theme | rtrimstr("\n")][$section])' "$state/theme-layout-edits.json" 2>/dev/null); then
+# Drops the changes made over the theme's: a whole section, or one key of it.
+drop_theme_edits() {
+  local state="$HOME/.local/state/omarchy" edits
+  if edits=$(jq -c --rawfile theme "$state/current/theme.name" \
+    'delpaths([[$theme | rtrimstr("\n")] + $ARGS.positional])' "$state/theme-layout-edits.json" --args "$@" 2>/dev/null); then
     printf '%s\n' "$edits" >"$state/theme-layout-edits.json"
   fi
+}
+
+# Resets the bar or dock: the user's own, and the changes they made to the theme's.
+commit_defaults() {
+  drop_theme_edits "$1"
+  shift
   THEME_LAYOUT="" commit "$@"
 }

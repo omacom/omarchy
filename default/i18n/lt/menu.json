@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Diktavimas",
-    "title": "Numatytasis diktavimas"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminalas",
     "title": "Numatytasis terminalas"
@@ -1021,9 +1011,6 @@
   "trigger.hardware.touchscreen-off": {
     "label": "Išjungti jutiklinį ekraną"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1434,7 +1421,7 @@
     "label": "Išjungti gcr agentą"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice efektas"
+    "label": "Omi efektas"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoninės juostos"
@@ -1443,7 +1430,7 @@
     "label": "Užtemimo aureolė"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Numatytasis balsas"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1442,6 @@
   "setup.security.tpm": {
     "label": "Disko užraktas",
     "description": "Atrakinti diską tik šiame kompiuteryje naudojant TPM saugos lustą"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice smegenys"
   },
   "setup.default.voice.install": {
     "label": "Įdiegti"
@@ -1722,10 +1706,72 @@
   "appearance.sounds.startup.off": {
     "label": "Išjungta"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Daugiau"
+  },
+  "install.ai.service": {
+    "label": "Paslauga"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Paslauga",
+    "title": "Pašalinti"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Sfera"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blokai"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Juostos"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Tema"
+  },
+  "setup.dictation": {
+    "label": "Diktavimas"
+  },
+  "setup.dictation.words": {
+    "label": "Žodžiai"
+  },
+  "setup.dictation.engine": {
+    "label": "Variklis",
+    "title": "Diktavimo variklis"
+  },
+  "setup.dictation.live": {
+    "label": "Tiesiogiai"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }
