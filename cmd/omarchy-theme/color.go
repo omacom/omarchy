@@ -761,7 +761,7 @@ func cmdLogoColors(args []string, cio cmdIO) error {
 // --- omarchy-theme-colors-from-alacritty ---
 
 var (
-	reAlacrittySection = regexp.MustCompile(`^\[([^]]*)\][ \t]*$`)
+	reAlacrittySection = regexp.MustCompile(`^\[([^]]*)\][ \t]*(?:#.*)?$`)
 	reAlacrittyQuoted  = regexp.MustCompile(`^["'](0[xX]|#)?([0-9a-fA-F]{6})(?:["'](?:[ \t]*#.*)?)?$`)
 	reAlacrittyBare    = regexp.MustCompile(`^(?:0[xX])?([0-9a-fA-F]{6})(?:[ \t]*#.*)?$`)
 )

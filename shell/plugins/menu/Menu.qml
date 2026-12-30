@@ -142,6 +142,11 @@ Item {
   property int contentMargin: Style.spacing.panelPadding
   property int headerHeight: Math.max(Style.space(34), Style.font.title + Style.spacing.controlPaddingY * 2)
   property int contentSpacing: Style.spacing.md
+  // A theme's picture over the menu, from [menu] art.
+  readonly property string art: root.dmenuActive ? "" : String(Border.value("menu", "art"))
+  readonly property int artHeight: root.art === "" ? 0 : Style.space(Number(Border.value("menu", "art-height")))
+  // What the card holds besides its rows.
+  readonly property int cardChrome: contentMargin * 2 + Border.top(borderSpec) + Border.bottom(borderSpec) + headerHeight + (artHeight > 0 ? artHeight + contentSpacing : 0)
   property int baseRowHeight: Math.max(Style.space(50), Style.font.body + Style.spacing.rowPaddingX * 2)
   property int detailRowHeight: Math.max(Style.space(58), Style.font.body + Style.font.caption + Style.spacing.rowPaddingX * 2)
   // How much of the first hidden row stays visible at the fold — enough to
@@ -152,11 +157,11 @@ Item {
   property bool searchDivider: false
   property int layoutSerial: 0
   readonly property var menuWidths: ({ "trigger.capture.screenrecord": 520, "appearance.font": 520, "update.kernel": 520, "setup.security.ssh": 360 })
-  property int cardWidth: Math.min(Style.space(root.dmenuActive ? root.dmenuWidth : (root.menuWidths[root.activeMenu] || 300)), panel.width - Style.gapsOut * 2)
+  property int cardWidth: Math.min(Style.space(root.dmenuActive ? root.dmenuWidth : (root.menuWidths[root.activeMenu] || 300)), panel.roomAcross)
   property int visibleRowsHeight: root.dmenuActive ? dmenuRowListHeight(layoutSerial, filterText) : rowListHeight(layoutSerial, filterText, searchDivider)
   property int cardHeight: root.dmenuActive
-    ? Math.min(contentMargin * 2 + headerHeight + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight), panel.height - Style.gapsOut * 2)
-    : Math.min(contentMargin * 2 + headerHeight + contentSpacing + visibleRowsHeight, panel.height - Style.gapsOut * 2)
+    ? Math.min(cardChrome + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight), panel.room)
+    : Math.min(cardChrome + contentSpacing + visibleRowsHeight, panel.room)
 
   function finishRequest(selection) {
     if (!root.requestActive || !root.doneFile) {
@@ -212,8 +217,8 @@ Item {
   // Uses panel.cardTop rather than effectiveCardTop: the centered top is
   // derived from the card height, which this value feeds.
   function availableRowsHeight() {
-    var top = panel.cardTop >= 0 ? panel.cardTop : Style.gapsOut
-    var available = panel.height - top - Style.gapsOut - root.contentMargin * 2 - root.headerHeight - root.contentSpacing
+    var room = panel.cardTop >= 0 && !panel.button ? panel.height - panel.cardTop - Style.gapsOut : panel.room
+    var available = room - root.cardChrome - root.contentSpacing
     // The starting menu sets the ceiling along with the offset: drilling into
     // a longer submenu scrolls behind the fold instead of growing the card.
     if (panel.maxRowsHeight >= 0) available = Math.min(available, panel.maxRowsHeight)
@@ -1509,6 +1514,37 @@ Item {
       }
     }
     onShownChanged: if (!shown) { cardTop = -1; maxRowsHeight = -1 }
+
+    // The bar's menu button on this output, if its `attached` setting holds the
+    // menu against it. The card then keeps to the bar's edge as it changes size.
+    readonly property var bar: root.shell && root.shell.bar ? root.shell.bar : null
+    readonly property var button: {
+      if (!targetScreen || root.dmenuActive || !bar || bar.barHidden || typeof bar.moduleWidgets !== "function") return null
+      return bar.moduleWidgets("omarchy.menu").find(function(widget) {
+        var window = widget.QsWindow.window
+        return widget.visible && widget.setting("attached", false) === true && window && window.screen && window.screen.name === targetScreen.name
+      }) || null
+    }
+    readonly property int barThickness: button ? bar.barSizeFor(targetScreen.name) : 0
+    readonly property int roomAcross: width - Style.gapsOut * 2 - (button && button.vertical ? barThickness : 0)
+    readonly property int room: height - Style.gapsOut * 2 - (button && !button.vertical ? barThickness : 0)
+
+    // Lined up with the button's near end, or its far end past the middle.
+    function besideButton(start, size, cardSize, screenSize) {
+      var at = start + size / 2 > screenSize / 2 ? start + size - cardSize : start
+      return Math.round(Util.clamp(at, Style.gapsOut, screenSize - cardSize - Style.gapsOut))
+    }
+    function besideBar(edge, cardSize, screenSize) {
+      var inset = barThickness + Style.gapsOut
+      return bar.position === edge ? inset : screenSize - inset - cardSize
+    }
+    readonly property point cardPosition: {
+      if (!button) return Qt.point(Math.round((width - card.width) / 2), effectiveCardTop)
+      var at = button.mapToItem(null, 0, 0)
+      return button.vertical
+        ? Qt.point(besideBar("left", card.width, width), besideButton(at.y, button.height, card.height, height))
+        : Qt.point(besideButton(at.x, button.width, card.width, width), besideBar("top", card.height, height))
+    }
     onTargetScreenChanged: { cardTop = -1; maxRowsHeight = -1 }
 
     Rectangle {
@@ -1525,13 +1561,14 @@ Item {
       id: card
       shadowSection: "menu"
       width: root.cardWidth
-      height: Math.min(root.cardHeight, panel.height - Style.gapsOut - panel.effectiveCardTop)
+      height: Math.min(root.cardHeight, panel.button ? panel.room : panel.height - Style.gapsOut - panel.effectiveCardTop)
       radius: root.cornerRadius
-      anchors.horizontalCenter: parent.horizontalCenter
-      y: panel.effectiveCardTop
+      x: panel.cardPosition.x
+      y: panel.cardPosition.y
       color: root.background
       fillGradient: Commons.Color.menu.backgroundGradient
       borderSpec: root.borderSpec
+      texture: Border.texture("menu")
       padding: root.contentMargin
 
       MouseArea {
@@ -1630,6 +1667,15 @@ Item {
         anchors.bottomMargin: card.contentBottomInset
         anchors.leftMargin: card.contentLeftInset
         spacing: root.contentSpacing
+
+        Image {
+          visible: root.art !== ""
+          source: visible ? "file://" + Commons.Color.currentThemePath + "/" + root.art : ""
+          width: parent.width
+          height: root.artHeight
+          fillMode: Image.PreserveAspectFit
+          mipmap: true
+        }
 
         CornerRectangle {
           width: parent.width
@@ -1847,7 +1893,7 @@ Item {
                   // A parent path's separator points along the reading direction.
                   text: Commons.I18n.rightToLeft && row.kind !== "dmenu" ? row.detail.replace(/ › /g, " ‹ ") : row.detail
                   visible: root.showsDetail(row.itemId, row.detail)
-                  color: root.foreground
+                  color: row.hasCursor ? root.selectedText : root.foreground
                   opacity: root.isSnapshotRow(row.itemId) ? 0.85 : 0.52
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.bodySmall
@@ -1935,7 +1981,7 @@ Item {
           // themselves fade out instead of being covered.
           Rectangle {
             id: scrollMask
-            readonly property bool active: !!Commons.Color.menu.backgroundGradient && resultList.contentHeight > resultList.height
+            readonly property bool active: (!!Commons.Color.menu.backgroundGradient || !!Border.texture("menu")) && resultList.contentHeight > resultList.height
             readonly property real fade: height > 0 ? topFade.height / height : 0
             anchors.fill: parent
             visible: false

@@ -74,6 +74,7 @@ for command in \
   omarchy-update-dev \
   omarchy-update-pkg-prune \
   omarchy-update-legacy-mac-check \
+  omarchy-update-repo-priority \
   omarchy-update-keyring \
   omarchy-update-system-pkgs \
   omarchy-update-apple-graphics \
