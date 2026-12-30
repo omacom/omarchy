@@ -31,12 +31,27 @@ wifi_restore_on_interrupt() {
   exit 1
 }
 
+# Count physical radios per module. Interface names and phy numbers can change
+# across a reload, and several interfaces can share a single radio.
+wifi_radio_count() {
+  local iface phy
+  local -A radios=()
+  for iface in "$NET_ROOT"/*; do
+    [[ -d $iface/wireless || -d $iface/phy80211 ]] || continue
+    [[ $iface/device/driver/module -ef $1 ]] || continue
+    phy=$(readlink -e "$iface/phy80211" || readlink -e "$iface/device") || continue
+    radios[$phy]=1
+  done
+  echo "${#radios[@]}"
+}
+
 # Shared restart implementation. The privileged entry point supplies the fixed
 # sysfs root; unprivileged tests source this with a fixture tree and stub tools.
 wifi_restart() {
   local target="" iface driver module seen=" " reload_failed=0 other state helper holder
   local nm_timeout=${OMARCHY_RESTART_WIFI_NM_TIMEOUT:-20}
   local -a unload=()
+  local expected deadline
   if (( $# != 0 )); then
     (( $# == 2 )) && [[ $1 == "--interface" && $2 =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$ ]] || return 64
     target=$2
@@ -81,6 +96,9 @@ wifi_restart() {
     [[ $seen == *" $driver "* ]] && continue
     seen+="$driver "
 
+    if [[ -z $target ]]; then
+      expected=$(wifi_radio_count "$module")
+    fi
     unload=()
     if [[ $driver == "iwlwifi" ]]; then
       # iwlmld (BE200+), iwlmvm (AX210), iwldvm and iwlmei all hold iwlwifi.
@@ -120,6 +138,17 @@ wifi_restart() {
       reload_failed=1
       trap - HUP INT TERM
       if [[ -n $target ]]; then return 69; fi
+    elif [[ -z $target ]]; then
+      trap - HUP INT TERM
+      deadline=$((SECONDS + 5))
+      while (( $(wifi_radio_count "$module") < expected )); do
+        if (( SECONDS >= deadline )); then
+          echo "A Wi-Fi adapter is still missing after reloading $driver." >&2
+          reload_failed=1
+          break
+        fi
+        sleep 1
+      done
     fi
     trap - HUP INT TERM
   done

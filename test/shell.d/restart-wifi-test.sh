@@ -65,6 +65,7 @@ run_restart() {
     OMARCHY_WIFI_NET_ROOT="$tmp_dir/net" \
     PATH="$tmp_dir/bin:$PATH" \
     env --default-signal=TERM /bin/bash -pc '
+      set -euo pipefail
       source "$ROOT/install/helpers/wifi-restart.sh"
       NET_ROOT=$OMARCHY_WIFI_NET_ROOT
       export RESTART_PID=$BASHPID
@@ -217,6 +218,20 @@ pass "wifi skips the reload when no radio is bound"
 
 [[ $(<"$tmp_dir/rc") == "0" ]] ||
   fail "wifi still succeeds when there is no driver to reload" "$(cat "$tmp_dir/rc")"
+
+# A loaded module can leave one of two physical adapters missing.
+add_iface wlan0 iwlwifi
+add_iface wlan1 iwlwifi
+cat >"$tmp_dir/bin/modprobe" <<'EOF'
+#!/bin/bash
+if [[ $1 == "-r" ]]; then
+  mv "$OMARCHY_WIFI_NET_ROOT/wlan0" "$OMARCHY_WIFI_NET_ROOT/../missing"
+fi
+EOF
+run_restart
+[[ $(<"$tmp_dir/rc") == "1" ]] ||
+  fail "manual restart reported success with a missing adapter"
+pass "manual restart notices a missing adapter even when its sibling returns"
 
 # A failed unload must not look like success to the watcher.
 cat >"$tmp_dir/bin/modprobe" <<'EOF'
