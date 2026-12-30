@@ -144,3 +144,67 @@ fi
 ! grep -Fq "sd.agentcloud-todos" <<<"$stdout_after" \
   || fail "disabling/removing plugin removes its keybindings" "$stdout_after"
 pass "disabling/removing plugin removes its keybindings"
+
+# US International keeps the number row, so SUPER + 1 still collides with
+# workspace 1's SUPER + code:10.
+mkdir -p "$HOME_DIR/.config/omarchy"
+printf 'XKBLAYOUT=us\nXKBVARIANT=intl\n' >"$HOME_DIR/.config/omarchy/keyboard-layouts"
+cat >"$STATE_DIR/plugin-keybindings.tsv" <<'TSV'
+sd.agentcloud-todos	SUPER + 1	Steal workspace	toggle		
+TSV
+if ! stdout_intl=$(run_lua_bindings 2>"$stderr_file"); then
+  fail "loading plugin keybindings on US International failed" "$(cat "$stderr_file")"
+fi
+stderr_intl=$(cat "$stderr_file")
+! grep -Fq "Steal workspace" <<<"$stdout_intl" \
+  || fail "US International still treats SUPER + 1 as a workspace conflict" "$stdout_intl"
+grep -Fq "skipping conflicting binding SUPER + 1 (Steal workspace)" <<<"$stderr_intl" \
+  || fail "US International workspace conflict logs a warning" "$stderr_intl"
+pass "US International workspace shortcuts still conflict with SUPER + 1"
+
+# Documented hl.unbind frees the chord, so a plugin can take it afterwards.
+rm -f "$HOME_DIR/.config/omarchy/keyboard-layouts"
+cat >"$HOME_DIR/.config/hypr/bindings.lua" <<'LUA'
+hl.unbind("SUPER + SHIFT + B")
+LUA
+cat >"$STATE_DIR/plugin-keybindings.tsv" <<'TSV'
+sd.agentcloud-todos	SUPER + SHIFT + B	Plugin browser	toggle		
+TSV
+if ! stdout_unbind=$(run_lua_bindings 2>"$stderr_file"); then
+  fail "loading plugin keybindings after hl.unbind failed" "$(cat "$stderr_file")"
+fi
+grep -Fq $'SUPER + SHIFT + B\tPlugin browser\tomarchy-shell -q shell toggle '\''sd.agentcloud-todos'\''' <<<"$stdout_unbind" \
+  || fail "plugin binding claims a chord freed by hl.unbind" "$stdout_unbind"
+! grep -Fq "skipping conflicting binding SUPER + SHIFT + B" <<<"$(cat "$stderr_file")" \
+  || fail "hl.unbind leaves the freed chord blocked" "$(cat "$stderr_file")"
+pass "plugin binding claims a chord freed by hl.unbind"
+
+# Reload still runs hyprctl when a Hyprland session is present. Drive the
+# command PluginRegistry actually launches, with a stub hyprctl on PATH.
+require_command node
+reload_log="$TMPDIR/hyprctl.log"
+mkdir -p "$TMPDIR/bin"
+cat >"$TMPDIR/bin/hyprctl" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$*" >>"$HYPRCTL_LOG"
+STUB
+chmod +x "$TMPDIR/bin/hyprctl"
+sync_script=$(node -e '
+const fs = require("fs")
+const src = fs.readFileSync(process.argv[1], "utf8")
+const start = src.indexOf("keybindingsSyncProcess.command")
+const end = src.indexOf("\"--\"", start)
+if (start < 0 || end < 0) process.exit(1)
+const parts = [...src.slice(start, end).matchAll(/"((?:\\.|[^"\\])*)"/g)].map(m => JSON.parse("\"" + m[1] + "\""))
+const cIndex = parts.indexOf("-c")
+if (cIndex < 0 || cIndex + 1 >= parts.length) process.exit(1)
+process.stdout.write(parts.slice(cIndex + 1).join(""))
+' "$ROOT/shell/services/PluginRegistry.qml")
+[[ -n $sync_script ]] || fail "PluginRegistry exposes the keybinding sync command"
+sync_target="$STATE_DIR/plugin-keybindings-reload.tsv"
+sync_content=$'sd.agentcloud-todos\tSUPER + ALT + F11\tTodos\ttoggle\t\t\n'
+PATH="$TMPDIR/bin:$PATH" HYPRCTL_LOG="$reload_log" HYPRLAND_INSTANCE_SIGNATURE=test \
+  bash -c "$sync_script" -- "$sync_target" "$sync_content"
+grep -qx 'reload' "$reload_log" || fail "plugin keybinding sync reloads Hyprland" "$(cat "$reload_log" 2>/dev/null || true)"
+printf '%s' "$sync_content" | cmp -s - "$sync_target" || fail "plugin keybinding sync writes the state file" "$(cat "$sync_target" 2>/dev/null || true)"
+pass "plugin keybinding sync reloads Hyprland"

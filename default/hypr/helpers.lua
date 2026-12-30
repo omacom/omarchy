@@ -211,11 +211,23 @@ local fr_azerty_keycode_keysyms = {
 
 local fr_azerty_variants = " azerty latin9 oss "
 
+-- US variants that keep the number row and the punctuation Omarchy binds by
+-- keycode. intl is the common one; dvorak and colemak move those keys.
+local us_keycode_variants = " intl alt-intl altgr-intl mac "
+
 -- Layouts that can't type Latin letters; default/hypr/input.lua prepends us
 -- ahead of them so Hyprland resolves keysym bindings against US.
 local non_latin_layouts =
   " af am ara bd bg by et ge gr il in iq ir kg kh kz la lk mk mm mn mv np rs ru sy th tj ua "
 local non_latin_us_variants = " chr rus "
+
+local function us_layout_keycode_keysyms(variant)
+  local v = variant or ""
+  if v == "" or us_keycode_variants:find(" " .. v .. " ", 1, true) then
+    return us_keycode_keysyms
+  end
+  return nil
+end
 
 local function is_non_latin(layout, variant)
   local v = variant or ""
@@ -243,14 +255,14 @@ local function layout_keycode_keysyms()
     end
     for i, l in ipairs(layouts) do
       if l == "us" and not non_latin_us_variants:find(" " .. (variants[i] or "") .. " ", 1, true) then
-        return (variants[i] or "") == "" and us_keycode_keysyms or nil
+        return us_layout_keycode_keysyms(variants[i] or "")
       end
     end
     return us_keycode_keysyms
   end
 
-  if (layout == "" or layout == "us") and variant == "" then
-    return us_keycode_keysyms
+  if layout == "" or layout == "us" then
+    return us_layout_keycode_keysyms(variant)
   end
 
   if layout == "fr" and (variant == "" or fr_azerty_variants:find(" " .. variant .. " ", 1, true) ~= nil) then
@@ -307,6 +319,18 @@ end
 function o.rebind(keys, description, dispatcher, options)
   hl.unbind(keys)
   o.bind(keys, description, dispatcher, options)
+end
+
+-- config/hypr/bindings.lua documents hl.unbind to drop a default. Hyprland
+-- removes the bind, so drop the matching signature too or plugin-bindings.lua
+-- still treats the freed chord as taken.
+do
+  local hypr_unbind = hl.unbind
+  hl.unbind = function(keys, ...)
+    o.bound_signatures[o.binding_signature(keys, false)] = nil
+    o.bound_signatures[o.binding_signature(keys, true)] = nil
+    return hypr_unbind(keys, ...)
+  end
 end
 
 function o.launch(command)

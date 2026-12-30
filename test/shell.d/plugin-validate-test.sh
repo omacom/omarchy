@@ -205,6 +205,32 @@ grep -qF "warning: keybinding 'SUPER + RETURN' (Steal terminal) conflicts" <<<"$
   || fail "validate warns about conflicting keybinding" "$output"
 pass "validate warns on keybinding conflict without failing"
 
+# US International still types 1 on the workspace 1 key, so SUPER + 1 conflicts.
+intl_home="$TMPDIR/intl-home"
+mkdir -p "$intl_home/.config/omarchy"
+printf 'XKBLAYOUT=us\nXKBVARIANT=intl\n' >"$intl_home/.config/omarchy/keyboard-layouts"
+dir="$TMPDIR/kb-intl-conflict"
+mkdir -p "$dir"
+touch "$dir/Panel.qml"
+cat >"$dir/manifest.json" <<'JSON'
+{
+  "schemaVersion": 1,
+  "id": "acme.intlconflict",
+  "name": "Acme Intl Conflict",
+  "version": "1.0.0",
+  "kinds": ["panel"],
+  "entryPoints": { "panel": "Panel.qml" },
+  "keybindings": [
+    { "keys": "SUPER + 1", "label": "Steal workspace", "action": "toggle" }
+  ]
+}
+JSON
+output=$(HOME="$intl_home" validate "$dir") \
+  || fail "validate warns rather than failing on a US International workspace conflict" "$output"
+grep -qF "warning: keybinding 'SUPER + 1' (Steal workspace) conflicts" <<<"$output" \
+  || fail "validate warns when SUPER + 1 collides with workspace 1 on US International" "$output"
+pass "validate warns on US International workspace keybinding conflict"
+
 # Validate the effective plugin on disk before fast-forwarding.
 fixture=$(mktemp -d "$TMPDIR/update.XXXXXX")
 upstream="$fixture/upstream"
