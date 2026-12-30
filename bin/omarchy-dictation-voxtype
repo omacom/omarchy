@@ -10,12 +10,27 @@ start_recording() {
 }
 
 # The microphone never stays open for a model that is still starting.
+# Voxtype accepts --file on start and toggle, but rejects it on stop.
 stop_recording() {
+  local -a stop_args=()
+  while (($#)); do
+    case $1 in
+      --file=*) shift ;;
+      --file)
+        shift
+        (($#)) && shift
+        ;;
+      *)
+        stop_args+=("$1")
+        shift
+        ;;
+    esac
+  done
   if omarchy-voxtype-local starting; then
     voxtype record cancel
     omarchy-notification-send -g  "$(omarchy-i18n dictation.modelStarting)" "$(omarchy-i18n dictation.modelStartingBody)"
   else
-    voxtype record stop "$@"
+    voxtype record stop "${stop_args[@]}"
   fi
 }
 

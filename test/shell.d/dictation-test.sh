@@ -154,6 +154,18 @@ pass "dictation requires explicit configuration"
 
 python3 "$ROOT/test/shell.d/fixtures/voxtype-recording-options-test.py" "$ROOT"
 pass "Voxtype recording options retain argument boundaries and backend failures"
+
+: > "$DICTATION_LOG"
+omarchy-dictation-voxtype toggle --file=/tmp/note.txt
+[[ $(grep record "$DICTATION_LOG") == 'voxtype record start --file=/tmp/note.txt' ]] || fail "toggle starts a file recording with --file" "$(cat "$DICTATION_LOG")"
+: > "$DICTATION_LOG"
+DICTATION_STATUS=recording omarchy-dictation-voxtype toggle --file=/tmp/note.txt
+grep -qx 'voxtype record stop' "$DICTATION_LOG" || fail "a second toggle stops the file recording" "$(cat "$DICTATION_LOG")"
+if grep -q -- '--file' "$DICTATION_LOG"; then fail "stop does not receive --file" "$(cat "$DICTATION_LOG")"; fi
+: > "$DICTATION_LOG"
+DICTATION_STATUS=recording omarchy-dictation-voxtype stop --file /tmp/note.txt --wait
+grep -qx 'voxtype record stop --wait' "$DICTATION_LOG" || fail "stop keeps --wait and drops --file" "$(cat "$DICTATION_LOG")"
+pass "Voxtype stop drops --file so a file recording can finish"
 omarchy-default-dictation superwhisper
 [[ $(cat "$DICTATION_INSTALL_LOG") == "omarchy-install-dictation-superwhisper" ]] || fail "Defaults launches backend installer"
 [[ ! -e $config ]] || fail "Defaults does not select before setup succeeds"
