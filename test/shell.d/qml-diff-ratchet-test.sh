@@ -29,6 +29,7 @@ RATCHET="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/qml-diff-ratchet.py
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture/shell/Ui"
+cp "$ROOT/shell/.qmllint.ini" "$fixture/shell/"
 
 cat >"$fixture/shell/Ui/Legacy.qml" <<'QML'
 import QtQuick
@@ -172,6 +173,7 @@ fi
 if command -v git >/dev/null 2>&1; then
   git_repo="$fixture/repo"
   mkdir -p "$git_repo/shell/Ui"
+  cp "$ROOT/shell/.qmllint.ini" "$git_repo/shell/"
   git -C "$git_repo" init -q
   git -C "$git_repo" config user.name "Test"
   git -C "$git_repo" config user.email "test@example.com"
