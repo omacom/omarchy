@@ -7,30 +7,39 @@ omarchy-hw-google-pixelbook-eve || return 0
 # modprobe resolve configuration precedence, hyphens and continuations.
 modprobe_dir="${OMARCHY_MODPROBE_DIR:-/etc/modprobe.d}"
 conf="$modprobe_dir/google-pixelbook-eve-audio.conf"
-[[ ! -e $conf && ! -L $conf ]] || return 0
 
 # The installer runs with errexit alone. Propagate a failed modprobe even
 # when awk successfully reads an empty stream.
-read_avs_options() {
+read_avs_card_names() {
   set -o pipefail
   "$@" modprobe -c ${OMARCHY_MODPROBE_DIR:+-C "$modprobe_dir"} |
-    awk '$1 == "options" && $2 == "snd_soc_avs" { print }'
+    awk '$1 == "options" && $2 == "snd_soc_avs" {
+      # The last assignment wins, including a later administrator override.
+      for (i = 3; i <= NF && $i !~ /^#/; i++) {
+        gsub(/"/, "", $i)
+        if (sub(/^obsolete[-_]card[-_]names(=|$)/, "", $i))
+          setting = (tolower($i) ~ /^(1|y|yes|true|on)?$/) ? "enabled" : "disabled"
+      }
+    }
+    END { print setting }'
 }
+
+[[ ! -e $conf && ! -L $conf ]] || return 0
 
 # Skip authentication for a visible override. Before writing, check again
 # as root because modprobe silently skips files it cannot read.
-avs_option_pattern='[[:space:]]"?obsolete[-_]card[-_]names(=|"|[[:space:]]|$)'
-if [[ -d $modprobe_dir && ! -x $modprobe_dir ]]; then
-  # A private directory can hide a mask, including a link to /dev/null.
-  if sudo test -e "$conf" || sudo test -L "$conf"; then
-    return 0
-  fi
-elif (( EUID != 0 )); then
-  avs_options=$(read_avs_options)
-  [[ $avs_options =~ $avs_option_pattern ]] && return 0
+if (( EUID != 0 )); then
+  avs_options=$(read_avs_card_names)
+  [[ -n $avs_options ]] && return 0
 fi
-avs_options=$(read_avs_options sudo)
-[[ $avs_options =~ $avs_option_pattern ]] && return 0
+if [[ -d $modprobe_dir && ! -x $modprobe_dir ]]; then
+  # A private directory can hide a mask, even a dangling symlink.
+  # Keep authentication failures distinct from an absent file.
+  mask=$(sudo sh -c 'if [ -e "$1" ] || [ -L "$1" ]; then echo present; fi' sh "$conf")
+  [[ $mask == "present" ]] && return 0
+fi
+avs_options=$(read_avs_card_names sudo)
+[[ -n $avs_options ]] && return 0
 
 # Keep cleanup local to this leaf and never replace a concurrent admin edit.
 (

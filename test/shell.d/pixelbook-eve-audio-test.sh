@@ -5,7 +5,7 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 test_tmp=$(mktemp -d)
-trap 'rm -rf "$test_tmp"' EXIT
+trap 'chmod 700 "$test_tmp/modprobe.d" 2>/dev/null || true; rm -rf "$test_tmp"' EXIT
 export OMARCHY_DMI_SYS_VENDOR="$test_tmp/vendor" OMARCHY_DMI_PRODUCT_NAME="$test_tmp/product"
 export OMARCHY_MODPROBE_DIR="$test_tmp/modprobe.d"
 export PATH="$ROOT/bin:$PATH"
@@ -14,11 +14,21 @@ conf="$OMARCHY_MODPROBE_DIR/google-pixelbook-eve-audio.conf"
 # Even with -C, modprobe reads the host's kernel command line. Supply the
 # normalized options directly so the host can't make the guard pass or fail.
 modprobe() {
-  [[ ${fail_probe:-0} == "0" ]] || return 42
+  [[ $1 == "-c" && ${fail_probe:-0} == "0" ]] || return 42
   printf 'options snd_soc_avs %s\n' "$avs_test_options"
 }
 sudo() {
-  [[ ${no_sudo:-0} == "0" ]] || return 1
+  if [[ ${no_sudo:-0} == "1" ]]; then
+    echo "$1" >>"${OMARCHY_MODPROBE_DIR%/*}/sudo-attempts"
+    return 1
+  fi
+  if [[ $1 == "sh" ]]; then
+    # Only the privileged check can see inside the private directory.
+    chmod 700 "$OMARCHY_MODPROBE_DIR"
+    "$@"
+    chmod 000 "$OMARCHY_MODPROBE_DIR"
+    return
+  fi
   if [[ $1 == "modprobe" ]]; then
     avs_test_options="${root_options:-$avs_test_options}" "$@"
     return
@@ -56,6 +66,24 @@ root_options=obsolete_card_names=0 apply_audio Google Eve
 [[ ! -e $conf ]] || fail "a root-only opt-out survives hardware setup"
 pass "a root-only opt-out survives hardware setup"
 
+mkdir -p "$OMARCHY_MODPROBE_DIR"
+ln -s /dev/null "$conf"
+chmod 000 "$OMARCHY_MODPROBE_DIR"
+avs_test_options=obsolete_card_names=0 no_sudo=1 apply_audio Google Eve
+pass "a visible opt-out needs no privileges even with a private directory"
+if [[ ! -x $OMARCHY_MODPROBE_DIR ]]; then
+  if no_sudo=1 apply_audio Google Eve; then
+    fail "failed authentication must stop the private mask lookup"
+  fi
+  [[ $(<"$test_tmp/sudo-attempts") == "sh" ]] || fail "the private mask lookup must prompt only once"
+  pass "the private mask lookup stops after one failed authentication"
+fi
+apply_audio Google Eve
+chmod 700 "$OMARCHY_MODPROBE_DIR"
+[[ -L $conf && $(readlink "$conf") == "/dev/null" ]] || fail "setup replaced a private mask"
+rm "$conf"
+pass "setup respects a mask in a private modprobe directory"
+
 if fail_probe=1 apply_audio Google Eve; then
   fail "setup must fail if modprobe cannot read the configuration"
 fi
@@ -79,3 +107,14 @@ pass "a retry installs the Eve option alongside unrelated AVS settings"
 
 no_sudo=1 apply_audio Google Eve
 pass "a second run needs no privileges"
+
+# The existing file skips setup, but the caller still needs the effective
+# value when deciding whether a boot image rebuild is pending.
+(
+  source "$ROOT/install/hardware/google/fix-pixelbook-eve-audio.sh"
+  avs_test_options='obsolete_card_names=0 "obsolete-card-names=1"'
+  [[ $(read_avs_card_names) == "enabled" ]] || fail "a quoted opt-in takes precedence"
+  avs_test_options+=$'\noptions snd_soc_avs obsolete_card_names="0"'
+  [[ $(read_avs_card_names) == "disabled" ]] || fail "a later opt-out takes precedence"
+)
+pass "the last AVS card name setting wins across options and files"
