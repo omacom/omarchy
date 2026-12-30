@@ -2061,3 +2061,164 @@ func TestMkinitcpioHooksPreflightAndFinalize(t *testing.T) {
 		t.Fatalf("expected notice_key=finishInvalidHooks, got %q", nk)
 	}
 }
+
+func TestConvertCmdlineAndRevertRejectInvalidBackupState(t *testing.T) {
+	newCmdlineSwitcher := func(t *testing.T) *Switcher {
+		t.Helper()
+		w, _ := newTestSwitcher(t, &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "findmnt":
+					return CmdResult{Stdout: "/dev/root\n"}
+				case "mountpoint":
+					return CmdResult{ExitCode: 1}
+				case "omarchy-boot-sync", "limine-entry-tool":
+					return CmdResult{Stdout: "root=UUID=1 rw\n"}
+				}
+				return CmdResult{}
+			},
+		})
+		os.MkdirAll(filepath.Join(w.RootDir, "etc/default"), 0o755)
+		os.MkdirAll(filepath.Join(w.RootDir, "etc/kernel"), 0o755)
+		os.WriteFile(filepath.Join(w.RootDir, "etc/default/limine"), []byte("KERNEL_CMDLINE[default]+=\"root=UUID=1 rw\"\n"), 0o644)
+		return w
+	}
+
+	t.Run("convertCmdline stops on ENOTDIR backup lookup without overwriting cmdline", func(t *testing.T) {
+		w := newCmdlineSwitcher(t)
+		etcCmd := w.rootPath("etc/kernel/cmdline")
+		os.WriteFile(etcCmd, []byte("original=1\n"), 0o600)
+		// Replace $STORE/backup with a regular file so Lstat($STORE/backup/kernel-cmdline) returns ENOTDIR.
+		os.RemoveAll(filepath.Join(w.Store, "backup"))
+		os.WriteFile(filepath.Join(w.Store, "backup"), []byte("not-a-dir"), 0o644)
+
+		if err := w.convertCmdline(); err == nil {
+			t.Fatal("convertCmdline must fail when backup lookup returns ENOTDIR")
+		}
+		got, err := os.ReadFile(etcCmd)
+		if err != nil || string(got) != "original=1\n" {
+			t.Fatalf("cmdline was overwritten despite ENOTDIR backup failure: %q err=%v", string(got), err)
+		}
+	})
+
+	t.Run("convertCmdline rejects directory at backup path without overwriting cmdline", func(t *testing.T) {
+		w := newCmdlineSwitcher(t)
+		etcCmd := w.rootPath("etc/kernel/cmdline")
+		os.WriteFile(etcCmd, []byte("original=2\n"), 0o600)
+		os.MkdirAll(filepath.Join(w.Store, "backup/kernel-cmdline"), 0o755)
+
+		if err := w.convertCmdline(); err == nil {
+			t.Fatal("convertCmdline must fail when backup/kernel-cmdline is a directory")
+		}
+		got, err := os.ReadFile(etcCmd)
+		if err != nil || string(got) != "original=2\n" {
+			t.Fatalf("cmdline was overwritten despite directory backup path: %q err=%v", string(got), err)
+		}
+	})
+
+	t.Run("Revert stops on ENOTDIR backup lookup and keeps boot store", func(t *testing.T) {
+		deletedStore := false
+		w, _ := newTestSwitcher(t, &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "findmnt":
+					return CmdResult{Stdout: "/dev/root\n"}
+				case "mountpoint":
+					return CmdResult{ExitCode: 1}
+				case "btrfs":
+					if len(args) >= 3 && args[2] == "delete" {
+						deletedStore = true
+					}
+				}
+				return CmdResult{}
+			},
+		})
+		os.RemoveAll(filepath.Join(w.Store, "backup"))
+		os.WriteFile(filepath.Join(w.Store, "backup"), []byte("not-a-dir"), 0o644)
+		os.WriteFile(filepath.Join(w.Store, "state"), []byte("phase=staged\n"), 0o644)
+		os.MkdirAll(filepath.Join(w.Top, "@omarchy-boot"), 0o755)
+
+		if err := w.Revert(); err == nil {
+			t.Fatal("Revert must fail when cmdline backup lookup returns ENOTDIR")
+		}
+		if deletedStore {
+			t.Fatal("Revert deleted @omarchy-boot after ENOTDIR on cmdline backup")
+		}
+	})
+
+	t.Run("Revert rejects directory at backup path and keeps boot store", func(t *testing.T) {
+		deletedStore := false
+		w, _ := newTestSwitcher(t, &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "findmnt":
+					return CmdResult{Stdout: "/dev/root\n"}
+				case "mountpoint":
+					return CmdResult{ExitCode: 1}
+				case "btrfs":
+					if len(args) >= 3 && args[2] == "delete" {
+						deletedStore = true
+					}
+				}
+				return CmdResult{}
+			},
+		})
+		os.MkdirAll(filepath.Join(w.Store, "backup/kernel-cmdline"), 0o755)
+		os.WriteFile(filepath.Join(w.Store, "state"), []byte("phase=staged\n"), 0o644)
+		os.MkdirAll(filepath.Join(w.Top, "@omarchy-boot"), 0o755)
+
+		if err := w.Revert(); err == nil {
+			t.Fatal("Revert must fail when cmdline backup is a directory")
+		}
+		if deletedStore {
+			t.Fatal("Revert deleted @omarchy-boot when cmdline backup is a directory")
+		}
+	})
+
+	t.Run("convertCmdline keeps private 0600 permissions across both rewrites", func(t *testing.T) {
+		w := newCmdlineSwitcher(t)
+		w.Runner = &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				if name == "omarchy-boot-sync" || name == "limine-entry-tool" {
+					return CmdResult{Stdout: "root=UUID=1 splash rw splash\n"}
+				}
+				return CmdResult{}
+			},
+		}
+		os.MkdirAll(w.rootPath("etc/limine-entry-tool.d"), 0o755)
+		os.WriteFile(w.rootPath("etc/default/limine"), []byte("KERNEL_CMDLINE[default]+=\"root=UUID=1 splash rw\"\n"), 0o644)
+		os.WriteFile(w.rootPath("etc/limine-entry-tool.d/10-splash.conf"), []byte("KERNEL_CMDLINE[default]+=\"splash\"\n"), 0o644)
+		etcCmd := w.rootPath("etc/kernel/cmdline")
+		os.WriteFile(etcCmd, []byte("private=1\n"), 0o600)
+
+		if err := w.convertCmdline(); err != nil {
+			t.Fatalf("convertCmdline failed: %v", err)
+		}
+		got, err := os.ReadFile(etcCmd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != "root=UUID=1 rw\n" {
+			t.Fatalf("converted /etc/kernel/cmdline = %q, want %q", string(got), "root=UUID=1 rw\n")
+		}
+		if mode := filePermOrDefault(etcCmd, 0); mode != 0o600 {
+			t.Fatalf("converted /etc/kernel/cmdline permissions = %04o, want 0600", mode)
+		}
+	})
+
+	t.Run("convertCmdline backs up a dangling symlink /etc/kernel/cmdline", func(t *testing.T) {
+		w := newCmdlineSwitcher(t)
+		etcCmd := w.rootPath("etc/kernel/cmdline")
+		if err := os.Symlink("/nonexistent/custom-cmdline", etcCmd); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := w.convertCmdline(); err != nil {
+			t.Fatalf("convertCmdline failed: %v", err)
+		}
+		target, err := os.Readlink(filepath.Join(w.Store, "backup/kernel-cmdline"))
+		if err != nil || target != "/nonexistent/custom-cmdline" {
+			t.Fatalf("backup symlink target = %q, err=%v; want /nonexistent/custom-cmdline", target, err)
+		}
+	})
+}
