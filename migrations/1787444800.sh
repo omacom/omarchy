@@ -3,25 +3,8 @@ echo "Reload a wedged Wi-Fi radio without waiting for the user"
 # first-run only runs once, so existing installs need the unit enabled here.
 
 src="$OMARCHY_PATH/install/helpers/wifi-recover.service"
-sudoers_src="$OMARCHY_PATH/install/helpers/wifi-restart.sudoers"
-sudoers_dest=${OMARCHY_WIFI_SUDOERS_DEST:-/etc/sudoers.d/omarchy-restart-wifi}
 packaged_unit=${OMARCHY_WIFI_RECOVER_PACKAGED_UNIT:-/usr/lib/systemd/user/omarchy-wifi-recover.service}
 config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
-
-# The watcher is in the omarchy package; the grant lives in omarchy-settings.
-# During package skew the unit can be enabled with no sudoers file, and
-# every reload fails silently. Install the drop-in ourselves when missing.
-#
-# Nothing here may abort: migrations run under `bash -euo pipefail`, so a
-# cancelled password prompt or a user outside %wheel would take out every
-# migration queued behind this one. Say what went wrong and carry on.
-if [[ ! -f $sudoers_dest && -f $sudoers_src ]]; then
-  if ! visudo -cf "$sudoers_src" >/dev/null 2>&1; then
-    echo "  Skipping the Wi-Fi sudoers grant: $sudoers_src does not parse"
-  elif ! sudo install -Dm440 "$sudoers_src" "$sudoers_dest"; then
-    echo "  Could not install $sudoers_dest; automatic Wi-Fi recovery stays off until omarchy-settings ships it"
-  fi
-fi
 
 staged="$config_home/systemd/user/omarchy-wifi-recover.service"
 if [[ -f $packaged_unit ]]; then
