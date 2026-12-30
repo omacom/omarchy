@@ -63,6 +63,12 @@ assertDeepEqual(
 )
 
 assertDeepEqual(clipboard.removeEntryAt(history, 10), history, 'clipboard removeEntryAt ignores invalid indexes')
+assertDeepEqual(
+  clipboard.removeEntries(history, [clipboard.entryKey(history[0]), clipboard.entryKey(history[2])]),
+  [history[1]],
+  'clipboard removeEntries removes a selected group of entries'
+)
+assertDeepEqual(clipboard.removeEntries(history, []), history, 'clipboard removeEntries with no keys keeps history')
 assertDeepEqual(clipboard.clearHistory(), [], 'clipboard clearHistory returns an empty history')
 
 assertDeepEqual(

@@ -16,6 +16,7 @@ Item {
   property int selectedIndex: 0
   property bool cursorActive: false
   property bool clearConfirmOpen: false
+  property var markedKeys: []
   property var history: []
   property bool historyReady: false
   property bool historyLoaded: false
@@ -53,6 +54,7 @@ Item {
   function open(payloadJson) {
     root.opened = true
     root.filterText = ""
+    root.markedKeys = []
     root.selectedIndex = 0
     root.cursorActive = true
     root.disarmPointer()
@@ -62,6 +64,7 @@ Item {
 
   function close() {
     root.cancelClearHistory()
+    root.markedKeys = []
     root.opened = false
   }
 
@@ -248,12 +251,39 @@ Item {
     Qt.callLater(function() { keyCatcher.forceActiveFocus() })
   }
 
+  function toggleMarked(index) {
+    if (index < 0 || index >= displayModel.count) return
+    var key = String(displayModel.get(index).rowKey || "")
+    if (key === "") return
+    var next = root.markedKeys.slice()
+    var at = next.indexOf(key)
+    if (at === -1) next.push(key)
+    else next.splice(at, 1)
+    root.markedKeys = next
+  }
+
+  function removeMarkedEntries() {
+    if (root.markedKeys.length === 0) return false
+    var previous = root.history
+    root.history = ClipboardHistory.removeEntries(previous, root.markedKeys)
+    root.pruneRemovedImages(previous, root.history)
+    root.markedKeys = []
+    root.saveHistory()
+    if (root.history.length === 0) root.cursorActive = false
+    var remaining = ClipboardHistory.displayRows(root.history, root.filterText, 50, Commons.I18n.t, Commons.I18n.tn, Commons.I18n.formatNumber).length
+    root.selectedIndex = Math.min(root.selectedIndex, Math.max(0, remaining - 1))
+    root.disarmPointer()
+    root.rebuildDisplay(true)
+    return true
+  }
+
   function removeDisplayIndex(index) {
     if (index < 0 || index >= displayModel.count) return
 
     var row = displayModel.get(index)
     var previous = root.history
     root.history = ClipboardHistory.removeEntryAt(previous, row.historyIndex)
+    root.markedKeys = (root.markedKeys || []).filter(function(key) { return key !== String(row.rowKey || "") })
     root.pruneRemovedImages(previous, root.history)
     root.saveHistory()
 
@@ -266,6 +296,11 @@ Item {
 
     root.disarmPointer()
     root.rebuildDisplay(true)
+  }
+
+  function deleteAt(index) {
+    if ((root.markedKeys || []).length > 0) root.removeMarkedEntries()
+    else root.removeDisplayIndex(index)
   }
 
   function rebuildDisplay(preserveScroll) {
@@ -282,6 +317,7 @@ Item {
         previewImage: row.previewImage ? Util.fileUrl(row.previewImage) : "",
         path: row.path,
         mime: row.mime,
+        rowKey: ClipboardHistory.entryKey(root.history[row.index] || {}),
         historyIndex: row.index
       })
     }
@@ -326,6 +362,7 @@ Item {
 
   function setFilter(nextFilter) {
     root.filterText = nextFilter
+    root.markedKeys = []
     root.selectedIndex = 0
     root.cursorActive = true
     root.disarmPointer()
@@ -580,9 +617,12 @@ Item {
           } else if (Util.editsFilter(event, root.filterText)) {
             root.setFilter(Util.editedFilter(event, root.filterText))
             event.accepted = true
+          } else if (event.key === Qt.Key_Space && (event.modifiers & Qt.ControlModifier)) {
+            if (root.cursorActive && root.selectedIndex < displayModel.count) root.toggleMarked(root.selectedIndex)
+            event.accepted = true
           } else if (event.key === Qt.Key_Delete) {
             if (event.modifiers & Qt.ShiftModifier) root.requestClearHistory()
-            else root.removeDisplayIndex(root.selectedIndex)
+            else root.deleteAt(root.selectedIndex)
             event.accepted = true
           } else if (event.key === Qt.Key_Up) {
             root.select(-1)
@@ -714,20 +754,33 @@ Item {
                   required property string previewText
                   required property string fullText
                   required property string previewImage
+                  required property string rowKey
 
                   readonly property bool hasCursor: root.cursorActive && index === root.selectedIndex
+                  readonly property bool marked: root.markedKeys.indexOf(rowKey) !== -1
 
                   width: ListView.view.width
                   height: root.rowHeight
                   radius: root.cornerRadius
-                  color: hasCursor ? root.selectedBackground : "transparent"
-                  fillGradient: hasCursor ? Commons.Color.menu.selectedBackgroundGradient : null
+                  color: hasCursor || marked ? root.selectedBackground : "transparent"
+                  fillGradient: hasCursor || marked ? Commons.Color.menu.selectedBackgroundGradient : null
 
                   HoverHandler { id: rowHover }
 
+                  Text {
+                    visible: row.marked
+                    anchors.left: parent.left
+                    anchors.leftMargin: Style.space(10)
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "󰄬"
+                    color: root.selectedText
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.body
+                  }
+
                   Row {
                     anchors.fill: parent
-                    anchors.leftMargin: Style.space(12)
+                    anchors.leftMargin: row.marked ? Style.space(30) : Style.space(12)
                     anchors.rightMargin: deleteButton.width + Style.space(14)
                     anchors.topMargin: Style.space(8)
                     anchors.bottomMargin: Style.space(8)
@@ -764,10 +817,11 @@ Item {
                     onPositionChanged: function(mouse) {
                       root.selectFromPointer(row.index, row, mouse)
                     }
-                    onClicked: {
+                    onClicked: function(mouse) {
                       root.cursorActive = true
                       root.selectedIndex = row.index
-                      root.activateIndex(row.index)
+                      if (mouse.modifiers & Qt.ControlModifier) root.toggleMarked(row.index)
+                      else root.activateIndex(row.index)
                     }
                   }
 
@@ -783,7 +837,7 @@ Item {
                     hoverColor: Commons.Color.urgent
                     fontFamily: root.fontFamily
                     fontSize: Style.font.body
-                    onClicked: root.removeDisplayIndex(row.index)
+                    onClicked: root.deleteAt(row.index)
                   }
                 }
               }
@@ -867,6 +921,12 @@ Item {
                   iconText: "󰏌"
                   text: Commons.I18n.t("common.open")
                   onClicked: root.openIndex(root.selectedIndex)
+                }
+
+                PreviewAction {
+                  iconText: "󰆴"
+                  text: Commons.I18n.t("common.delete")
+                  onClicked: root.deleteAt(root.selectedIndex)
                 }
 
                 PreviewAction {

@@ -90,6 +90,15 @@ function removeEntryAt(history, index) {
   return next
 }
 
+function removeEntries(history, keys) {
+  var values = Array.isArray(history) ? history : []
+  var targets = Array.isArray(keys) ? keys : []
+  if (targets.length === 0) return values.slice()
+  var wanted = {}
+  for (var i = 0; i < targets.length; i++) wanted[String(targets[i])] = true
+  return values.filter(function(entry) { return !wanted[entryKey(entry)] })
+}
+
 function clearHistory() {
   return []
 }
@@ -260,6 +269,7 @@ if (typeof module !== "undefined") {
     parseHistory: parseHistory,
     addEntry: addEntry,
     removeEntryAt: removeEntryAt,
+    removeEntries: removeEntries,
     clearHistory: clearHistory,
     removedImageEntries: removedImageEntries,
     searchableText: searchableText,
