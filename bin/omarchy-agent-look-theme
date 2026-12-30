@@ -10,7 +10,7 @@
 # Prints the problems a person would notice: missing colors, text that is hard
 # to read, settings in theme.toml that don't work, and backgrounds that are too
 # small, too bright for a dark theme, or nearly empty. Exits 1 when it found any.
-import os, re, subprocess, sys, tempfile
+import os, re, shutil, subprocess, sys, tempfile
 
 args = sys.argv[1:]
 if not args or args[0].startswith("-") or args[-1] in ("--out", "--mode"):
@@ -113,7 +113,20 @@ if merge_svg or render_templates:
   stage = render_directory.name
   staged = os.path.join(stage, "backgrounds")
   for folder in folders:
-    subprocess.run(["cp", "-rHT", "--reflink=auto", "--remove-destination", "--", folder, staged], check=True)
+    for root, dirs, names in os.walk(folder):
+      if root == bgdir:
+        dirs[:] = [d for d in dirs if d not in ("light", "dark", "intros", "loops")]
+      target = os.path.join(staged, os.path.relpath(root, folder))
+      if os.path.islink(target):
+        os.unlink(target)
+      os.makedirs(target, exist_ok=True)
+      for name in names:
+        source = os.path.join(root, name)
+        if os.path.isfile(source) and os.access(source, os.R_OK):
+          destination = os.path.join(target, name)
+          if os.path.lexists(destination):
+            os.unlink(destination)
+          shutil.copyfile(source, destination, follow_symlinks=False)
   if merge_svg:
     for name in files:
       if name.lower().endswith(".svg"):

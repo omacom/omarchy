@@ -808,7 +808,10 @@ SVG
   [[ $output == *"backgrounds: 2 (other.svg, photo.svg)"* ]] || fail "preview misses a staged wallpaper" "$output"
   rm "$theme/backgrounds/dark/other.svg.tpl"
   mv "$theme/backgrounds/photo.svg" "$theme/backgrounds/dark/"
+  touch "$theme/backgrounds/private.txt"
+  chmod 000 "$theme/backgrounds/private.txt"
   preview_theme
+  rm "$theme/backgrounds/private.txt"
   mv "$theme/backgrounds/dark/photo.svg" "$theme/backgrounds/"
   mv "$theme/backgrounds/tiles" "$theme/backgrounds/dark/"
   preview_theme
