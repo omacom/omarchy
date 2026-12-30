@@ -127,10 +127,6 @@ else
   exit "${SERVICE_EXIT:-0}"
 fi
 SH
-cat > "$test_tmp/bin/omarchy-hw-vulkan" <<'SH'
-#!/bin/bash
-exit 1
-SH
 cat > "$test_tmp/bin/gum" <<'SH'
 #!/bin/bash
 exit "${CONFIRM_EXIT:-0}"
@@ -311,6 +307,7 @@ CONFIRM_EXIT=1 omarchy-install-dictation-voxtype
 [[ $(cat "$config") == "superwhisper" ]] || fail "cancelled installation preserves selection"
 omarchy-install-dictation-voxtype
 [[ $(omarchy-default-dictation) == "voxtype" ]] || fail "installer selects Voxtype"
+if grep -q 'voxtype setup gpu' "$DICTATION_LOG"; then fail "unified Voxtype 2.0 installer does not run legacy GPU switcher"; fi
 DICTATION_INSTALLED="voxtype superwhisper"
 : > "$DICTATION_LOG"
 omarchy-install-dictation-voxtype
