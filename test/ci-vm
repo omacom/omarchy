@@ -121,12 +121,13 @@ done
 echo "test/ci-vm: sources copied and desktop up after $(seconds) s"
 
 # The VM image predates the packaged clipboard helper; put the edge package's
-# binary in the checkout's bin/ (already first on the test PATH) so the
-# clipboard tests exercise omarchy-clipcap rather than an old capture script.
+# binary in ~/clipcap-bin (added to PATH below, outside the checkout bin
+# whose metadata test/cli checks) so the clipboard tests exercise
+# omarchy-clipcap rather than an old capture script.
 if ! ssh_vm 'command -v omarchy-clipcap >/dev/null 2>&1'; then
   version=$(ssh_vm "sed -n 's/^pkgver=//p' ~/src/omarchy-pkgs/pkgbuilds/omarchy-clipcap/PKGBUILD")
   release=$(ssh_vm "sed -n 's/^pkgrel=//p' ~/src/omarchy-pkgs/pkgbuilds/omarchy-clipcap/PKGBUILD")
-  ssh_vm "curl -fsSL 'https://pkgs.omarchy.org/edge/x86_64/omarchy-clipcap-${version}-${release}-x86_64.pkg.tar.zst' -o /tmp/omarchy-clipcap.pkg.tar.zst && mkdir -p /tmp/omarchy-clipcap-pkg && bsdtar -xf /tmp/omarchy-clipcap.pkg.tar.zst -C /tmp/omarchy-clipcap-pkg usr/bin/omarchy-clipcap && install -Dm755 /tmp/omarchy-clipcap-pkg/usr/bin/omarchy-clipcap ~/src/omarchy/bin/omarchy-clipcap"
+  ssh_vm "curl -fsSL 'https://pkgs.omarchy.org/edge/x86_64/omarchy-clipcap-${version}-${release}-x86_64.pkg.tar.zst' -o /tmp/omarchy-clipcap.pkg.tar.zst && mkdir -p /tmp/omarchy-clipcap-pkg && bsdtar -xf /tmp/omarchy-clipcap.pkg.tar.zst -C /tmp/omarchy-clipcap-pkg usr/bin/omarchy-clipcap && install -Dm755 /tmp/omarchy-clipcap-pkg/usr/bin/omarchy-clipcap ~/clipcap-bin/omarchy-clipcap"
 fi
 
 # Nobody touches this machine, and after a few minutes without input Omarchy
@@ -151,7 +152,7 @@ comp_jobs_env=""
 if [[ -n ${OMARCHY_TEST_COMP_JOBS:-} ]]; then
   printf -v comp_jobs_env ' OMARCHY_TEST_COMP_JOBS=%q' "$OMARCHY_TEST_COMP_JOBS"
 fi
-command="export OMARCHY_PATH=~/src/omarchy PATH=~/src/omarchy/bin:\$PATH OMARCHY_TEST_USE_LIVE_COMPOSITOR=1${comp_jobs_env}; cd ~/src/omarchy && date +%s.%N >~/started && ./test/all${args_quoted} >~/run.log 2>&1; echo \"\$?\" >~/rc.next && mv ~/rc.next ~/rc"
+command="export OMARCHY_PATH=~/src/omarchy PATH=~/src/omarchy/bin:\$HOME/clipcap-bin:\$PATH OMARCHY_TEST_USE_LIVE_COMPOSITOR=1${comp_jobs_env}; cd ~/src/omarchy && date +%s.%N >~/started && ./test/all${args_quoted} >~/run.log 2>&1; echo \"\$?\" >~/rc.next && mv ~/rc.next ~/rc"
 ssh_vm "systemd-run --user --quiet --collect --same-dir \
   -E OMARCHY_PKGS_PATH=\$HOME/src/omarchy-pkgs bash -c $(printf %q "$command")"
 last_report="" next_report=0
