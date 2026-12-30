@@ -131,6 +131,7 @@ from omarchy_voice.client import (
   VoiceEndpoint,
   discover_voice_model,
 )
+from omarchy_voice.tour import Desktop, Tour, key_chords
 from omarchy_voice.engine import (
   ShellOverlayBridge,
   VoiceEngine,
@@ -1857,7 +1858,29 @@ with patch.object(speech, "SPEECH_DIR", tmp / "omi-voice"):
     synthesize_speech(own_cli, "By the server.", voice="af_heart")
     assert own_cli.synthesized == ["By the server."]
   assert speech.speaks("woman", "en-GB") and not speech.speaks("woman", "da") and not speech.speaks("../voices/woman", "da")
+# The tour shows the hotkeys as this person has them.
+chords = key_chords("SUPER SHIFT + RETURN  → Browser\nSUPER SHIFT + B  → Browser\nSUPER + Q  → Close window\nSUPER + W  → Close window\nPRINT  → Screenshot\n")
+assert chords == {"Browser": ["SUPER", "SHIFT", "RETURN"], "Close window": ["SUPER", "W"], "Screenshot": ["PRINT"]}, chords
+
+# An unrelated terminal opens first while Omi waits for Files.
+desktop = Desktop.__new__(Desktop)
+desktop._seen, desktop._changed = [], threading.Condition()
+tour = Tour(desktop, MagicMock(), MagicMock(), {"File manager": ["SUPER", "SHIFT", "F"]}, "", "en", MagicMock())
+other = {"address": "0x12", "tags": ["terminal*"], "focusHistoryID": 0}
+def opened_first():
+  desktop._seen.append(("openwindow", "12,1,foot,Terminal"))
+
+with patch("omarchy_voice.tour.hyprland", side_effect=lambda what: [other] if what == "clients" else other), patch("omarchy_voice.tour.dispatch") as send:
+  with patch.object(tour, "say"), patch("time.sleep"):
+    tour.show("tour.files", "File manager", opened_first, "openwindow")
+  tour.with_own_window("hl.dsp.window.close()")
+  send.assert_not_called()
+  other["tags"].append(tour._tag + "*")
+  tour.with_own_window("hl.dsp.window.close()")
+  send.assert_called_once()
+
 assert speech.spelled_out("Omarchy 4.7.0 is 1.2 GB.") == "Omaachee 4 point 7 point 0 is 1.2 GB."
+assert speech.spelled_out("Press Super W to close this Window.") == "Press Super double you to close this Window."
 assert sanitize_spoken_text("It's in ~/Downloads, or `~/Work`.") == "It's in Downloads, or Work."
 with patch.dict(os.environ, {"PATH": f"{tmp / 'play'}:{os.environ['PATH']}"}):
   (tmp / "play").mkdir()

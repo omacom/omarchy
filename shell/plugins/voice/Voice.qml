@@ -25,6 +25,9 @@ Item {
   property string replyText: ""
   property bool rightToLeft: false
   property string confirmation: ""
+  // The hotkey the tour is at, and whether it is the person's to press.
+  property var keys: []
+  property bool yourTurn: false
   property string command: ""
   property string directory: ""
   property string configEffect: "auto"
@@ -221,6 +224,8 @@ Item {
       overrideEffect = next.effect
       command = next.command
       directory = next.directory
+      keys = next.keys
+      yourTurn = next.yourTurn
     }
     confirmation = next.confirmation
     opened = next.opened
@@ -395,6 +400,39 @@ Item {
           color: root.ink
           font.family: Commons.Style.fontFamily
           font.pixelSize: Style.font.body
+        }
+      }
+    }
+
+    Row {
+      id: keyCaps
+      visible: root.keys.length > 0 && root.confirmation === ""
+      opacity: root.presence
+      spacing: Style.space(10)
+      anchors { bottom: replyPreview.visible ? replyPreview.top : replyPreview.bottom; bottomMargin: replyPreview.visible ? Style.space(16) : 0; horizontalCenter: parent.horizontalCenter }
+
+      Repeater {
+        model: root.keys
+
+        Rectangle {
+          required property string modelData
+          width: Math.max(height, capText.implicitWidth + Style.space(36))
+          height: Style.space(64)
+          radius: Style.space(12)
+          color: root.yourTurn ? Commons.Color.accent : Commons.Color.background
+          border.color: Commons.Color.accent
+          border.width: Math.max(1, Style.space(2))
+
+          Text {
+            id: capText
+            anchors.centerIn: parent
+            text: modelData
+            textFormat: Text.PlainText
+            color: root.yourTurn ? Commons.Color.background : root.ink
+            font.family: Commons.Style.fontFamily
+            font.pixelSize: Style.font.body * 1.7
+            font.bold: true
+          }
         }
       }
     }
