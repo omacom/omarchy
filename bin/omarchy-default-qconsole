@@ -1,0 +1,21 @@
+#!/bin/bash
+
+# omarchy:summary=Set what the Quake console starts when it first opens
+# omarchy:args=[agent|terminal]
+# omarchy:examples=omarchy default qconsole | omarchy default qconsole agent
+
+qconsole_file="$HOME/.config/omarchy/defaults/qconsole"
+
+case "${1:-}" in
+"")
+  cat "$qconsole_file" 2>/dev/null || echo "terminal"
+  ;;
+agent | terminal)
+  mkdir -p "${qconsole_file%/*}"
+  echo "$1" >"$qconsole_file"
+  ;;
+*)
+  echo "Usage: omarchy-default-qconsole [agent|terminal]" >&2
+  exit 1
+  ;;
+esac

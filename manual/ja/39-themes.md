@@ -1,40 +1,52 @@
 # テーマ
 
-テーマは、システム全体の色と背景を一度に設定する。Omarchy には二十三の美しいテーマが付属している。Omarchy メニュー（`Super + Space`）の _Appearance > Theme_ から切り替えられるほか、`Super + Ctrl + T` でテーマセレクターに直接移動することもできる。
+テーマはシステム全体の色と背景を一度に設定します。Omarchy には美しいテーマが28種類付属しています。Omarchy メニュー（`Super + Space`）の _Appearance > Theme > Choose_ から選択できるほか、`Super + Ctrl + T` でテーマセレクターへ直接移動することもできます。
 
-各テーマは、デスクトップ、ターミナル、Neovim、Activity Monitor（btop）、ブラウザ（Chrome、Chromium、Edge、Brave）、そしてトップバー、メニュー、通知、音量と明るさのポップアップ、ロック画面を含む Omarchy シェル全体のスタイルを決める。Obsidian については、アプリ内の _Appearance > Themes_ から Omarchy テーマを手動で選択しなければならない。
+各テーマは、デスクトップ、ターミナル、Neovim、Activity Monitor (btop)、ブラウザ（Chrome、Chromium、Edge、Brave）、そして Omarchy シェル全体にスタイルを適用します。対象はトップバー、メニュー、通知、音量と明るさのポップアップ、ロック画面です。Obsidian については、アプリ内の _Appearance > Themes_ から Omarchy テーマを手動で選択する必要があります。
 
-テーマには背景画像のセットが用意されており、`Super + Ctrl + W` でその中から選べる。独自のものを追加する方法については[背景](40-backgrounds.md)を参照のこと。
+テーマには背景画像のセットがあり、`Super + Ctrl + W` で切り替えられます。独自の画像を追加する方法については[背景](40-backgrounds.md)を参照してください。
 
-[追加テーマのページ](https://omarchy.org/themes/)でさらに多くのテーマを見つけたり、[独自のテーマを作成](43-making-your-own-theme.md)したりすることもできる。
+_Vintage Machines_ は、末尾近くにある専用のカードです。`Enter` を押して開き、_Omarchy 95_、_Omadore 64_、_Omiga Workbench_、_Omac OS 9_、_Omac OS X_ から選べます。これらを選ぶと、デスクトップ全体が別のコンピューターへと姿を変え、専用のアイコン、ポインター、タイトルバー、バー、スクリーンセーバー、ロック画面が用意されています。`Escape` で戻ります。
+
+最後のカード _More themes_ を開くと、[themes.omarchy.org](https://themes.omarchy.org) にあるコミュニティ製のテーマが表示されます。入力して検索し、`Enter` を押すと、選んだテーマをインストールしてそれに切り替えます。_Appearance > Theme > Update_ で最新バージョンを取得できます。[独自のテーマを作る](43-making-your-own-theme.md)こともできます。
+
+### マウスカーソル
+
+_Appearance > Cursors > Choose_ を開くと、現在の色で各セットをプレビューできます。デフォルトの **Kite** は、折りたたまれたポインターと回転するリングを備えています。**Arcade** は、段状の縁とピクセル風の砂時計を Arcade アイコンと組み合わせます。**Monolith** は落ち着いたデザインです。尾のない楔形、真っすぐな縁と鋭い角を全体に用い、待機中はブロックのリングを表示します。3つとも、テーマを変更すると色がそれに合わせて変わります。標準のカーソルに戻すには **Adwaita** を選んでください。
+
+パッケージから、または `~/.local/share/icons` に入れて自分でインストールしたカーソルテーマも、同じピッカーに専用のプレビューとともに表示されます。それらは独自の色を保持します。
+
+`omarchy cursors list`、`omarchy cursors current`、`omarchy cursors set Kite` を実行することもできます。Git リポジトリからセットをインストールするには、_Appearance > Cursors > Install_ を使うか、`omarchy cursors install <git-url>` を実行します。削除するには、_Appearance > Cursors > Remove_ を使うか、`omarchy cursors remove <name>` を実行します。使用中のセットを削除すると Kite に戻ります。
+
+デスクトップのポインターはすぐに変わります。ウィンドウに以前のポインターが表示されたままの場合は、そのアプリを終了し、ランチャーから開き直してください。Qt、Electron、XWayland、Flatpak のアプリは、起動時に読み込んだカーソルを使い続けることがあります。すでに開いていたターミナルは、以前の選択をその子プロセスに引き継ぐことがあります。
 
 ### アプリアイコン
 
-アプリランチャーとドックのアイコンはテーマの色で描画されるため、テーマと一緒に変わる。これらはアイコンセットから来ており、テーマとは別に _Appearance > Icons_ から、各セットのプレビューを見ながら、テーマを選ぶのと同じ方法で選ぶ：
+アプリランチャーとドックのアイコンはテーマの色で描かれるため、テーマと一緒に変わります。これらはアイコンセットによるもので、テーマとは別に _Appearance > Icons > Choose_ から、各セットのプレビューを見ながら、テーマを選ぶのと同じ方法で選択します。
 
-- _Papercraft_ がデフォルトだ：インストールされているすべてのものが、1つのスタイルで描かれる。Chrome、HEY、YouTube のようにロゴで知られるアプリは、その形を保ち、テーマの色を取り入れる。
-- _Arcade_ は同じアプリを、昔のゲーム機のような8ビットのピクセルアートで描く。
-- _Original_ はすべてのアプリを、その製作者が用意したアイコンで表示する。
+- _Papercraft_ がデフォルトです。インストールされているすべてのものが、統一されたスタイルで描かれます。Chrome、HEY、YouTube のようにロゴで知られるアプリは、その形を保ちながらテーマの色を取り入れます。
+- _Arcade_ は、同じアプリを、昔のゲーム機のような8ビットのピクセルアートで描きます。
+- _Original_ は、すべてのアプリを、その制作者が用意したアイコンで表示します。
 
 #### アイコンセットのインストールと作成
 
-誰かが作ったアイコンセットは _Install > Style > Icons_（または `omarchy icons install <git url>`）でインストールでき、_Remove > Icons_ から再び削除できる。_Update > Extra Icons_ は、インストールしたセットの最新バージョンを取得する。
+他の人が作ったアイコンセットは、_Appearance > Icons > Install_（または `omarchy icons install <git url>`）でインストールでき、_Appearance > Icons > Remove_ で再び削除できます。_Appearance > Icons > Update_ は、インストール済みのセットの最新バージョンを取得します。
 
-独自のものを作るには、アイコンを `~/.config/omarchy/icons/<name>/` に入れ、アプリごとに1ファイルとし、アプリの `.desktop` ファイル（そのランチャーエントリー）の `Icon=` 行にちなんで名前を付ける：
+独自のセットを作るには、アイコンを `~/.config/omarchy/icons/<name>/` に置きます。アプリごとに1ファイルとし、アプリの `.desktop` ファイル（ランチャーのエントリ）の `Icon=` 行に合わせた名前を付けます。
 
-- `.svg` で終わるファイルは、そのまま表示される。
-- `.svg.tpl` で終わるファイルは、テーマの色で描画される：色が入る場所に `{{ icon_main }}`、`{{ icon_mark }}`、`{{ icon_paper }}`、`{{ icon_body }}`、`{{ icon_edge }}`、`{{ icon_ink }}`、`{{ icon_shadow }}`、`{{ icon_red }}` または `{{ icon_orange }}` と書く。
-- セットをピッカーに表示するには `preview.png` を追加する。それがない場合、Omarchy はアイコンからプレビューを描画する。
+- `.svg` で終わるファイルは、そのまま表示されます。
+- `.svg.tpl` で終わるファイルは、テーマの色で描かれます。色を指定する場所に `{{ icon_main }}`、`{{ icon_mark }}`、`{{ icon_paper }}`、`{{ icon_body }}`、`{{ icon_edge }}`、`{{ icon_ink }}`、`{{ icon_shadow }}`、`{{ icon_red }}`、`{{ icon_orange }}` のいずれかを書きます。
+- `preview.png` を追加すると、ピッカーに自分のセットが表示されます。ない場合は、Omarchy がアイコンからプレビューを描きます。
 
-デフォルトのセットである `/usr/share/omarchy/icons/papercraft/` は、始めるのに良い場所だ。デフォルトセットの1つのアイコンを変更するには、自分のバージョンを `~/.config/omarchy/icons/papercraft/` に置く。
+`/usr/share/omarchy/icons/papercraft/` にあるデフォルトのセットは、出発点として最適です。デフォルトセットのアイコンを1つだけ変更するには、自分のバージョンを `~/.config/omarchy/icons/papercraft/` に置きます。
 
 ### 起動とログイン
 
-コンピュータの起動時にドライブのパスワードを求める画面とログイン画面も、テーマに従う。テーマを切り替えるたびに、それらはテーマの背景、テキスト、アクセント、赤の色を取り入れるため、別途選ぶべきロック解除のデザインはない。Apple Silicon Mac では、ドライブパスワード画面はテーマにかかわらず Omarchy のデフォルトの見た目を保つ。
+コンピューターの起動時にドライブのパスワードを求める画面と、ログイン画面もテーマに従います。テーマを切り替えるたびに、それらはテーマの背景、文字、アクセント、赤の各色を取り入れ、テーマに独自の画像があれば Omarchy ロゴの代わりにそれを表示します。そのため、ロック解除用のデザインを別に選ぶ必要はありません。テーマにはシャットダウン画面用の画像を持たせることもできます。Apple Silicon Mac では、ドライブのパスワード画面はテーマにかかわらず Omarchy のデフォルトの見た目を保ちます。
 
-![3つのテーマにおけるドライブパスワード画面。それぞれのテーマの色で Omarchy ロゴとパスワードフィールドが表示されている](images/themes-login.webp)
+![3つのテーマにおけるドライブのパスワード画面。各テーマの色で表示された Omarchy ロゴとパスワードフィールド](images/themes-login.webp)
 
-### テーマ
+### テーマ一覧
 
  ![tokyo-night](../themes/tokyo-night/preview.png)
 _Tokyo Night_

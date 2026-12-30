@@ -65,7 +65,7 @@ chmod +x "$stub_bin/git"
 run_dev_update() {
   OMARCHY_PATH="$1" \
     TEST_GIT_LOG="$git_log" \
-    PATH="$stub_bin:$PATH" \
+    PATH="$stub_bin:$ROOT/bin:$PATH" \
     "$ROOT/bin/omarchy-update-dev"
 }
 
@@ -110,7 +110,7 @@ if ! /usr/bin/readlink -e / >/dev/null 2>&1; then
   skip "GNU readlink is unavailable; skipping the no-OMARCHY_PATH update test"
 else
   : >"$git_log"
-  env -u OMARCHY_PATH TEST_GIT_LOG="$git_log" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" ||
+  env -u OMARCHY_PATH TEST_GIT_LOG="$git_log" PATH="$stub_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-update-dev" ||
     fail "an update with no OMARCHY_PATH still runs"
   grep -F -- "-C $ROOT pull --ff-only" "$git_log" >/dev/null ||
     fail "an update with no OMARCHY_PATH uses the script's own checkout" "$(cat "$git_log")"

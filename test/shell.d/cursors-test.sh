@@ -2,10 +2,11 @@
 
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-export HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" OMARCHY_THEME_HEADLESS=1
+export HOME="$tmp/home" PATH="$tmp/bin:$PATH" OMARCHY_THEME_HEADLESS=1
 state="$HOME/.local/state/omarchy/current"
 stock="$ROOT/default/cursors/sets"
 user="$HOME/.config/omarchy/cursors"
@@ -27,6 +28,47 @@ cp "$ROOT/themes/tokyo-night/colors.toml" "$state/theme"
 omarchy-theme-set-cursors
 [[ $tmp/first -ef $icons/$(<"$state/cursors.theme")/cursors/default ]] || fail "returning to a palette reuses its render"
 pass "a cursor choice survives recoloring and returning to a cached theme"
+
+# A theme's own cursors stand in for the pick, which stays.
+cp -r "$stock/arcade" "$state/theme/cursors"
+omarchy-theme-set-cursors
+themed=$(<"$state/cursors.theme")
+[[ $themed != "$first" && $(omarchy-cursors current --id) == "kite" ]] || fail "a theme shows its own cursors"
+omarchy-cursors set monolith
+[[ $(<"$state/cursors.theme") == "$themed" && $(omarchy-cursors current --id) == "monolith" ]] || fail "a set picked under such a theme is kept for others"
+echo broken >"$state/theme/cursors/cursors.toml"
+omarchy-theme-set-cursors 2>/dev/null
+monolith=$(<"$state/cursors.theme")
+rm -r "$state/theme/cursors"
+omarchy-theme-set-cursors
+[[ $monolith != "$themed" && $(<"$state/cursors.theme") == "$monolith" ]] || fail "the picked cursors stand in for broken ones, and are back with the next theme"
+omarchy-cursors set Kite
+pass "a theme can bring its own cursors"
+
+# One that names a set shows that, and one that isn't installed leaves the pick.
+omarchy-cursors set arcade; arcade=$(<"$state/cursors.theme"); omarchy-cursors set Kite
+mkdir -p "$state/theme/unpacked"; echo Arcade >"$state/theme/unpacked/cursors"
+omarchy-theme-set-cursors
+[[ $(<"$state/cursors.theme") == "$arcade" && $(omarchy-cursors current --id) == "kite" ]] || fail "a theme shows the set it names"
+echo Nowhere >"$state/theme/unpacked/cursors"
+omarchy-theme-set-cursors 2>/dev/null
+[[ $(<"$state/cursors.theme") == "$first" ]] || fail "the pick stands in for a set that isn't installed"
+rm -r "$state/theme/unpacked"
+omarchy-theme-set-cursors
+pass "a theme can name a cursor set"
+
+# The account setup seeds the default for a new account only.
+seed_theme() {
+  HOME="$1" XDG_DATA_HOME="$1/.local/share" XDG_CONFIG_HOME="$1/.config" OMARCHY_SETUP_CONTEXT=provision-owner bash -eE "$ROOT/install/user/theme.sh" >"$tmp/seed.log" 2>&1
+}
+seed_theme "$tmp/new" || fail "the account setup finishes for a new account" "$(<"$tmp/seed.log")"
+new="$tmp/new/.local/state/omarchy/current"
+[[ $(<"$new/cursors.name") == "kite" && -s $tmp/new/.local/share/icons/$(<"$new/cursors.theme")/cursors/default ]] || fail "a new account starts on Kite" "$(<"$tmp/seed.log")"
+cp -a "$tmp/new" "$tmp/old"
+rm "$tmp/old/.local/state/omarchy/current/"cursors.{name,theme}
+seed_theme "$tmp/old" || fail "the account setup finishes for an existing account" "$(<"$tmp/seed.log")"
+[[ ! -e $tmp/old/.local/state/omarchy/current/cursors.name ]] || fail "the account setup leaves an existing account to the migration"
+pass "Kite is drawn for a new account only"
 
 # Compare the actual opaque pixels at 1x. A high-contrast palette alone
 # misses outlines lost to antialiasing at the smallest size.
@@ -84,7 +126,7 @@ echo '<svg' >"$user/test/default.svg.tpl"
 printf '#!/bin/bash\n[[ $2 == "Test" ]] && echo "$2"\n' >"$tmp/bin/omarchy-menu-select"
 chmod +x "$tmp/bin/omarchy-menu-select"
 omarchy-cursors remove
-[[ $(omarchy-cursors current) == "Adwaita" && ! -e $user/test ]] || fail "remove resets the selected set"
+[[ $(omarchy-cursors current) == "Kite" && ! -e $user/test ]] || fail "remove goes back to the default set"
 mkdir "$user/pixel" "$user/pixel-"
 printf '#!/bin/bash\necho "Pixel "\n' >"$tmp/bin/omarchy-menu-select"
 omarchy-cursors remove
