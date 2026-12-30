@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # omarchy:summary=Launch the default coding agent
-# omarchy:args=[--inline] [--pick] [--cli] [--local-model <recipe>] [--agent <id>] [--account <id>] [--provider <fireworks|openrouter|deepseek|minimax|synthetic|zai>] [--session <id>|--continue] [--dir <path>] [--app-id=<app-id>]
-# omarchy:examples=omarchy agent | omarchy agent --inline | omarchy agent --agent codex | omarchy agent --provider fireworks
+# omarchy:args=[--inline] [--pick] [--cli] [--local-model <recipe>] [--agent <id>] [--account <id>] [--provider <id>] [--profile <hermes-profile>] [--model <hermes-model>] [--session <id>|--continue] [--dir <path>] [--app-id=<app-id>]
+# omarchy:examples=omarchy agent | omarchy agent --inline | omarchy agent --agent codex | omarchy agent --provider fireworks | omarchy agent --agent hermes --profile work --continue
 
 inline=false
 pick=false
@@ -13,6 +13,8 @@ local_model=""
 agent_override=""
 account_override=""
 provider=""
+profile=""
+model=""
 session=""
 continue_last=false
 account_home_override=""
@@ -57,6 +59,14 @@ while (($#)); do
       ;;
     --provider)
       provider=${2:?--provider needs a provider id}
+      shift 2
+      ;;
+    --profile)
+      profile=${2:?--profile needs a Hermes profile name}
+      shift 2
+      ;;
+    --model)
+      model=${2:?--model needs a Hermes model id}
       shift 2
       ;;
     --session)
@@ -132,7 +142,30 @@ fi
 # --provider opens a pay-as-you-go provider with no harness of its own
 # (Fireworks, OpenRouter, and the agents panel's More list) in OpenCode, where
 # the panel's sign-in saves its key.
-[[ -n $provider ]] && agent=opencode
+# An explicit Hermes launch uses the profile's own provider names instead.
+if [[ -n $provider && $agent_override != "hermes" ]]; then
+  agent=opencode
+fi
+
+if [[ -n $provider && $use_local == "true" ]]; then
+  echo "Use either --local-model or --provider, not both." >&2
+  exit 2
+fi
+if [[ -n $profile$model && ( $agent != "hermes" || $use_local == "true" ) ]]; then
+  echo "--profile and --model require Hermes. Use --agent hermes, not --local-model." >&2
+  exit 2
+fi
+if [[ $agent == "hermes" ]]; then
+  if [[ -n $account_override ]]; then
+    echo "Hermes uses --profile, not --account." >&2
+    exit 2
+  fi
+  if [[ -n $profile ]]; then
+    profile=$(omarchy-agent-hermes-profile -- "$profile") || exit 2
+  fi
+  # Desktop can't take a per-launch profile or model override.
+  [[ -n $profile$model ]] && force_cli=true
+fi
 
 # A default of "local" is the local model. It opens in pi, as --local-model
 # does whatever the default agent is: the agents panel launches a model
@@ -230,16 +263,26 @@ if [[ $check_only != "true" ]] && omarchy-cmd-missing "$agent" && ! { [[ $agent 
   # An agent you still have a sign-in for can be missing its CLI: removed, or
   # signed in to on another machine and copied over. Launching it installs the
   # CLI first and then opens as asked, in this terminal or a floating one.
-  if omarchy-install-ai-cli --package "$agent" &>/dev/null; then
-    if [[ -t 0 ]]; then
-      omarchy-install-ai-cli "$agent" || exit 1
-    else
-      printf -v relaunch '%q ' omarchy-agent "${launch_args[@]}"
-      exec omarchy-launch-floating-terminal-with-presentation "omarchy-install-ai-cli $agent && ${relaunch% }"
-    fi
+  relaunch_env=()
+  if [[ $agent == "hermes" ]]; then
+    # The terminal doesn't inherit a custom home or the directory used by
+    # --continue. Keep both for the relaunch after installation.
+    hermes_home=$(realpath -ms -- "${HERMES_HOME:-$HOME/.hermes}") || exit 1
+    relaunch_env=(env "HERMES_HOME=$hermes_home")
+    installer=("${relaunch_env[@]}" omarchy-install-hermes-cli --now)
+    [[ $continue_last == "true" && -z $launch_dir ]] && launch_args+=(--dir "$PWD")
+  elif omarchy-install-ai-cli --package "$agent" &>/dev/null; then
+    installer=(omarchy-install-ai-cli "$agent")
   else
     echo "$agent is not installed. Choose an installed agent with: omarchy default agent <name>" >&2
     exit 1
+  fi
+  if [[ -t 0 ]]; then
+    "${installer[@]}" || exit 1
+  else
+    printf -v install_cmd '%q ' "${installer[@]}"
+    printf -v relaunch '%q ' "${relaunch_env[@]}" omarchy-agent "${launch_args[@]}"
+    exec omarchy-launch-floating-terminal-with-presentation "${install_cmd% } && ${relaunch% }"
   fi
 fi
 
@@ -322,10 +365,31 @@ cursor-agent)
   [[ -n ${prompt:-} ]] && command+=(agent -- "$prompt")
   ;;
 hermes)
-  if [[ -n ${prompt:-} ]]; then
-    command=(env -u HERMES_SESSION_SOURCE hermes chat --yolo --tui "--query=$prompt")
-  else
-    command=(hermes --yolo)
+  resume_supported=true
+  command=(hermes --yolo)
+  if [[ -n ${prompt:-}$profile$model$provider$session || $continue_last == "true" ]]; then
+    command=(hermes)
+    [[ -n $profile ]] && command+=(--profile "$profile")
+    command+=(chat)
+    # A resumed session keeps its original approval policy. Hermes refuses
+    # creation flags that would change it, even when the prompt is new.
+    [[ -z $session && $continue_last != "true" ]] && command+=(--yolo)
+    [[ -n ${prompt:-} ]] && command+=(--tui)
+    [[ -n $provider ]] && command+=("--provider=$provider")
+    [[ -n $model ]] && command+=("--model=$model")
+    if [[ -n $session ]]; then
+      command+=("--resume=$session")
+    elif [[ $continue_last == "true" ]]; then
+      # Unlike bare -c, latest skips a previous terminal's session breadcrumb.
+      command+=(--resume=latest)
+    fi
+    # --in scopes latest-session lookup and must match a named session's cwd.
+    [[ -n $launch_dir || $continue_last == "true" ]] && command+=("--in=$PWD")
+    [[ -n ${prompt:-} ]] && command+=("--query=$prompt")
+    command=(env -u HERMES_SESSION_SOURCE "${command[@]}")
+  fi
+  if [[ -n ${HERMES_HOME:-} && $inline != "true" ]]; then
+    command=(env "HERMES_HOME=$HERMES_HOME" "${command[@]}")
   fi
   ;;
 muse)
@@ -464,7 +528,7 @@ fi
 # short name ("deepseek-v4.1-flash"), so the agent's own list supplies the id
 # it knows it by ("accounts/fireworks/models/deepseek-v4p1-flash"). An agent
 # that lists no models for the provider opens as it was.
-if [[ -n $provider ]]; then
+if [[ -n $provider && $agent == "opencode" ]]; then
   provider_id=$provider
   [[ $provider == "fireworks" ]] && provider_id="fireworks-ai"
   provider_models=$(opencode models 2>/dev/null | sed -n "s|^$provider_id/||p")

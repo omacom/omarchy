@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+unset HERMES_HOME
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -68,7 +69,7 @@ SH
 chmod +x "$mock_bin"/*
 
 run_resume() {
-  env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME \
+  env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME -u HERMES_HOME \
     -u OMARCHY_AGENT_CLAUDE_HOME -u OMARCHY_AGENT_CODEX_HOME -u OMARCHY_AGENT_GROK_HOME \
     -u INVOCATION_ID \
     HOME="$test_home" \
@@ -247,7 +248,7 @@ tui_out=$(cat "$tui_log")
   fail "codex --continue passes --last and full prompt after --" "$tui_out"
 pass "codex --continue passes multi-line --prompt-file and off is idempotent"
 
-# Session/continue flags across pi, opencode, kilo, and fresh-session hermes
+# Session/continue flags across pi, opencode, kilo, and Hermes
 rm -f "$tui_log"
 run_resume set --agent pi --session pi-1 --dir "$work_dir" --prompt "Check GPU" >/dev/null
 run_resume run
@@ -269,15 +270,41 @@ run_resume run
 rm -f "$tui_log"
 run_resume set --agent hermes --dir "$work_dir" --prompt "Verify audio" >/dev/null
 run_resume run
-[[ $(cat "$tui_log") == *"ARGS=--app-id=org.omarchy.agent env -u HERMES_SESSION_SOURCE hermes chat --yolo --tui --query=Verify\\ audio "* ]] ||
+[[ $(cat "$tui_log") == *"ARGS=--app-id=org.omarchy.agent env -u HERMES_SESSION_SOURCE hermes --profile default chat --yolo --tui --query=Verify\\ audio "* ]] ||
   fail "hermes opens fresh session through omarchy-agent" "$(cat "$tui_log")"
 pass "pi, opencode, kilo, and hermes launch with exact flags through omarchy-agent"
+
+mkdir -p "$test_home/.hermes/profiles/work"
+touch "$test_home/.hermes/profiles/work/config.yaml"
+printf 'work\n' >"$test_home/.hermes/active_profile"
+run_resume set --agent hermes --session 's 1' --dir "$work_dir" --prompt '--profile other' >/dev/null
+printf 'default\n' >"$test_home/.hermes/active_profile"
+[[ $(run_resume status --json | jq -r '.profile') == "work" ]] || fail "pins the active Hermes profile when arming"
+run_resume run
+[[ $(<"$tui_log") == *"hermes --profile work chat --tui --resume=s\\ 1 --in=$work_dir --query=--profile\\ other "* ]] ||
+  fail "Hermes resumes the pinned session in the saved workspace with one literal query" "$(<"$tui_log")"
+
+run_resume set --agent hermes --session existing >/dev/null
+run_resume run
+[[ $(<"$tui_log") == *"hermes --profile default chat --resume=existing " ]] ||
+  fail "a named session keeps its own launch policy and directory unless specified" "$(<"$tui_log")"
+
+run_resume set --agent hermes --profile work --provider custom --model lab/model --continue --dir "$work_dir" --every-login >/dev/null
+[[ $(run_resume status) == *"profile:  work"*"model:    lab/model"*"provider: custom"* ]] || fail "status names the Hermes route"
+run_resume run
+[[ $(<"$tui_log") == *"hermes --profile work chat --provider=custom --model=lab/model --resume=latest --in=$work_dir "* ]] ||
+  fail "Hermes continues in the saved workspace without opening OpenCode" "$(<"$tui_log")"
+! run_resume set --agent hermes --profile absent --continue 2>/dev/null || fail "does not arm a missing profile"
+! run_resume set --agent pi --profile work 2>/dev/null || fail "does not drop a Hermes profile on another agent"
+run_resume --active || fail "invalid Hermes route leaves the previous arming intact"
+run_resume off >/dev/null
+pass "Hermes login resumes keep the selected profile, workspace, provider and model"
 
 # Validation rejects bad agent/flags and preserves earlier arming if systemctl enable fails
 ! run_resume set --agent cluade --prompt "bad" 2>/dev/null || fail "rejects unknown agent name at set time"
 ! run_resume set --session a --continue 2>/dev/null || fail "rejects --session with --continue"
 ! run_resume set --prompt "a" --prompt-file "$prompt_file" 2>/dev/null || fail "rejects --prompt with --prompt-file"
-! run_resume set --agent hermes --session s1 --prompt "bad" 2>/dev/null || fail "rejects --session for unsupported harness"
+! run_resume set --agent muse --session s1 --prompt "bad" 2>/dev/null || fail "rejects --session for unsupported harness"
 
 run_resume set --agent agy --session keep-me --dir "$work_dir" --prompt "Keep this" >/dev/null
 ! OMARCHY_TEST_SYSTEMCTL_FAIL=true run_resume set --agent claude --prompt "fail" 2>/dev/null || fail "fails when systemctl enable fails"

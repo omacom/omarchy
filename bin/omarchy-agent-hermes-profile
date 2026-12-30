@@ -1,0 +1,81 @@
+#!/bin/bash
+
+# omarchy:summary=Resolve a Hermes profile without launching the agent or switching profiles
+# omarchy:args=[--home] [--list|<name>]
+# omarchy:examples=omarchy agent hermes profile | omarchy agent hermes profile --list | omarchy agent hermes profile --home work
+
+set -euo pipefail
+
+LC_ALL=C
+show_home=false
+list=false
+if [[ ${1:-} == "--home" ]]; then
+  show_home=true
+  shift
+fi
+case ${1:-} in
+  --list) list=true; shift ;;
+  --) shift ;;
+esac
+if (( $# > 1 )) || [[ $list == "true" && -n ${1:-} ]]; then
+  echo "Usage: omarchy agent hermes profile [--home] [--list|<name>]" >&2
+  exit 2
+fi
+
+# An explicit name beats an inherited profile home, which beats the sticky
+# selection. Only read the selector: Hermes itself owns the profile contents.
+home=$(realpath -ms -- "${HERMES_HOME:-$HOME/.hermes}")
+root=$home
+profile=${1:-}
+if [[ ${home%/*} == */profiles ]]; then
+  root=${home%/profiles/*}
+  profile=${profile:-${home##*/}}
+elif [[ $list == "false" && -z $profile && -f $root/active_profile ]]; then
+  profile=$(<"$root/active_profile")
+  profile=${profile#$'\xef\xbb\xbf'}
+  profile=${profile#"${profile%%[![:space:]]*}"}
+  profile=${profile%"${profile##*[![:space:]]}"}
+fi
+
+# Match Hermes' named_profile_is_live. Logs and caches are left behind by
+# old processes and must not cause a removed profile to be provisioned again.
+live_profile() {
+  local name=$1 dir="$root/profiles/$1" marker
+  [[ $name =~ ^[a-z0-9][a-z0-9_-]{0,63}$ && -d $dir && ! -e $root/profiles/.deleted/$name ]] || return 1
+  case $name in default | hermes | test | tmp | root | sudo) return 1 ;; esac
+  for marker in config.yaml SOUL.md profile.yaml state.db .env auth.json; do
+    [[ -f $dir/$marker || -L $dir/$marker ]] && return 0
+  done
+  return 1
+}
+
+show_profile() {
+  if [[ $show_home == "false" ]]; then
+    printf '%s\n' "$1"
+  elif [[ $1 == "default" ]]; then
+    printf '%s\n' "$root"
+  else
+    printf '%s/profiles/%s\n' "$root" "$1"
+  fi
+}
+
+if [[ $list == "true" ]]; then
+  show_profile default
+  for dir in "$root"/profiles/*; do
+    name=${dir##*/}
+    if live_profile "$name"; then show_profile "$name"; fi
+  done
+  exit 0
+fi
+
+profile=${profile:-default}
+profile=${profile,,}
+if [[ ! $profile =~ ^[a-z0-9][a-z0-9_-]{0,63}$ ]]; then
+  echo "Invalid Hermes profile name." >&2
+  exit 2
+fi
+if [[ $profile != "default" ]] && ! live_profile "$profile"; then
+  echo "Hermes profile not found: $profile" >&2
+  exit 1
+fi
+show_profile "$profile"

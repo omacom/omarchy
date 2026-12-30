@@ -4,7 +4,7 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 source "$SHELL_TEST_DIR/agents-core.sh"
-unset PI_CODING_AGENT_DIR OPENCODE_CONFIG_DIR COPILOT_HOME QWEN_HOME MINIMAX_DATA_DIR
+unset PI_CODING_AGENT_DIR OPENCODE_CONFIG_DIR COPILOT_HOME QWEN_HOME MINIMAX_DATA_DIR HERMES_HOME
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -590,6 +590,37 @@ omarchy-agent-prompt "$literal_hermes_prompt"
 assert_launched hermes "binds its literal initial prompt" env -u HERMES_SESSION_SOURCE \
   hermes chat --yolo --tui "--query=$literal_hermes_prompt"
 pass "Hermes receives prompted launches as one literal query argument"
+
+mkdir -p "$test_home/.hermes/profiles/work" "$test_home/Work/two words"
+touch "$test_home/.hermes/profiles/work/config.yaml"
+omarchy-agent --pick --agent hermes --session 'code review' --profile work --dir "$test_home/Work/two words" --prompt "$literal_hermes_prompt"
+assert_launched hermes "opens a named session rather than the desktop picker" env -u HERMES_SESSION_SOURCE \
+  hermes --profile work chat --tui '--resume=code review' "--in=$test_home/Work/two words" "--query=$literal_hermes_prompt"
+omarchy-agent --agent hermes --provider custom --model lab/model --continue
+assert_launched hermes "continues the current workspace on its own provider" env -u HERMES_SESSION_SOURCE \
+  hermes chat --provider=custom --model=lab/model --resume=latest "--in=$PWD"
+omarchy-agent --agent hermes --profile work --provider custom --model lab/model
+assert_launched hermes "uses overrides for a new session" env -u HERMES_SESSION_SOURCE \
+  hermes --profile work chat --yolo --provider=custom --model=lab/model
+! omarchy-agent --check --agent hermes --provider custom --local-model big 2>/dev/null || fail "does not send a Hermes provider to Pi"
+! omarchy-agent --check --agent hermes --profile ../work 2>/dev/null || fail "rejects a profile path"
+! omarchy-agent --check --agent hermes --profile work --local-model big 2>/dev/null || fail "rejects profile on a Pi launch"
+! omarchy-agent --check --agent codex --model lab/model 2>/dev/null || fail "does not silently drop the model"
+pass "Hermes CLI options select the right profile, session and model without falling through to another agent"
+
+profiles="$test_home/.hermes/profiles"
+mkdir -p "$profiles/old" "$profiles/ghost/logs" "$profiles/.deleted" "$profiles/two"
+touch "$profiles/old/config.yaml" "$profiles/.deleted/old" "$profiles/two/SOUL.md"
+printf '\357\273\277Work\r\n' >"$test_home/.hermes/active_profile"
+[[ $(omarchy agent hermes profile) == "work" ]] || fail "reads the sticky profile"
+[[ $(omarchy agent hermes profile --list) == $'default\ntwo\nwork' ]] || fail "lists real Hermes profiles only"
+[[ $(HERMES_HOME="$profiles/two" omarchy agent hermes profile --home) == "$profiles/two" ]] || fail "the inherited home wins"
+[[ $(HERMES_HOME="$profiles/two" omarchy agent hermes profile --home work) == "$profiles/work" ]] || fail "an explicit profile wins"
+for invalid in old ghost --list; do
+  ! omarchy-agent --check --agent hermes --profile "$invalid" 2>/dev/null || fail "rejects a non-profile: $invalid"
+done
+rm "$test_home/.hermes/active_profile"
+pass "Hermes profile lookup ignores deleted profiles and leftover runtime directories"
 
 assert_bypass pi pi
 assert_bypass omp omp --auto-approve
@@ -1521,6 +1552,26 @@ printf -v quoted_dir '%q' "$make_dir"
   fail "the CLI install relaunch keeps the absolute launch directory" "$(tr '\0' ' ' <"$terminal_log")"
 [[ ! -s $launch_log ]] || fail "a claude that isn't installed opens no window before it is"
 pass "launching an agent whose CLI isn't installed installs it, then opens it"
+
+: >"$terminal_log"
+custom_home="$test_home/custom home"
+mkdir -p "$custom_home/profiles/work"
+touch "$custom_home/profiles/work/config.yaml"
+HERMES_HOME="$custom_home" OMARCHY_TEST_MISSING_COMMAND=hermes omarchy-agent --agent hermes --profile work --continue </dev/null || fail "a missing Hermes uses the desktop runtime installer"
+# The terminal can start in a different folder without the caller's environment.
+(
+  cd "$test_home"
+  cat >"$mock_bin/omarchy-install-hermes-cli" <<'SH'
+#!/bin/bash
+[[ $1 == --now && $HERMES_HOME == "$HOME/custom home" ]]
+SH
+  chmod +x "$mock_bin/omarchy-install-hermes-cli"
+  bash -c "$(tr '\0' ' ' <"$terminal_log")"
+) || fail "a Hermes install keeps the requested home and profile across the terminal handoff"
+rm "$mock_bin/omarchy-install-hermes-cli"
+assert_launched hermes "relaunches with the original home and working directory" env "HERMES_HOME=$custom_home" env -u HERMES_SESSION_SOURCE \
+  hermes --profile work chat --resume=latest "--in=$PWD"
+pass "launching a missing Hermes installs the managed runtime without changing the default"
 
 # Antigravity CLI's per-CLI installer runs via omarchy-install-ai-cli delegation
 # or directly, setting altScreenMode="always" without overwriting user choices
