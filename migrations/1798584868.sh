@@ -19,24 +19,14 @@ if [[ ! -e $pending ]]; then
     parent=$(dirname -- "$parent")
   done
   [[ ! -x $parent ]] || exit 0
+
+  marker=$(sudo sh -c 'if [ -e "$1" ]; then echo pending; fi' sh "$pending")
+  [[ $marker == "pending" ]] || exit 0
 fi
 
-# A pending marker can predate publication. A mask or new opt-out cancels
-# the rebuild, but comments and formatting changes should not.
-state=$(sudo sh -c '
-  if [ ! -e "$1" ]; then echo clear
-  elif [ -L "$2" ] || [ ! -f "$2" ]; then echo stale
-  else echo published
-  fi
-' sh "$pending" "$conf")
-case $state in
-  clear) exit 0 ;;
-  stale) sudo rm -f -- "$pending"; exit 0 ;;
-  published) avs_options=$(read_avs_card_names sudo) ;;
-  *) exit 1 ;;
-esac
-
-# AVS can load before the root filesystem when included in mkinitcpio's MODULES.
+# An administrator may have moved or disabled the option since the failed rebuild.
+# AVS can load from the initramfs before it sees the root filesystem.
+avs_options=$(read_avs_card_names sudo)
 if [[ $avs_options == "enabled" ]]; then
   if ! sudo omarchy-boot-rebuild; then
     echo "A boot image was not rebuilt. Fix the error above, then run omarchy-migrate again before rebooting." >&2
