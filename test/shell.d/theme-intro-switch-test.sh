@@ -255,6 +255,35 @@ TEST_OLD_SHELL=true next_background
 [[ $(readlink "$state/background") == "$sky" ]] || fail "without the shell, cycling moves on from the link"
 pass "background cycling moves on from a selection that is still being applied"
 
+# Help prints usage to stdout and invalid arguments fail to stderr without changing state.
+for help_arg in -h --help; do
+  : >"$log"
+  status=0
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
+    /bin/bash "$ROOT/bin/omarchy-theme-bg-next" "$help_arg" </dev/null >"$test_tmp/stdout" 2>"$test_tmp/stderr" || status=$?
+  (( status == 0 )) || fail "omarchy-theme-bg-next $help_arg exits 0" "status $status"
+  [[ $(<"$test_tmp/stdout") == "Usage: omarchy-theme-bg-next" && ! -s $test_tmp/stderr && ! -s $log && $(readlink "$state/background") == "$sky" ]] ||
+    fail "omarchy-theme-bg-next $help_arg prints usage without changing background" "$(cat "$test_tmp/stdout" "$test_tmp/stderr" "$log")"
+done
+for bad_args in "extra" "--bogus" "-- --help"; do
+  read -r -a argv <<<"$bad_args"
+  for mode in direct routed; do
+    if [[ $mode == "direct" ]]; then
+      cmd=("$ROOT/bin/omarchy-theme-bg-next")
+    else
+      cmd=("$ROOT/bin/omarchy" theme bg next)
+    fi
+    : >"$log"
+    status=0
+    HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
+      /bin/bash "${cmd[@]}" "${argv[@]}" </dev/null >"$test_tmp/stdout" 2>"$test_tmp/stderr" || status=$?
+    (( status == 1 )) || fail "${cmd[*]} $bad_args exits 1" "status $status"
+    [[ ! -s $test_tmp/stdout && $(<"$test_tmp/stderr") == "Usage: omarchy-theme-bg-next" && ! -s $log && $(readlink "$state/background") == "$sky" ]] ||
+      fail "${cmd[*]} $bad_args prints usage to stderr without changing background" "$(cat "$test_tmp/stdout" "$test_tmp/stderr" "$log")"
+  done
+done
+pass "background cycling handles help and rejects invalid arguments without changing state"
+
 # A playing intro hides the shell's background, so a theme switch to a still
 # without an intro hands the shell its cover to open with the ordinary cut.
 if [[ $(<"$state/theme.name") == alpha ]]; then next_theme=beta; else next_theme=alpha; fi
