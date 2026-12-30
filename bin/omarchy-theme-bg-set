@@ -4,7 +4,7 @@
 # omarchy:args=<path-to-media>
 # omarchy:examples=omarchy theme bg set ~/Pictures/background.png
 
-if [[ -z $1 ]]; then
+if (( $# != 1 )) || [[ -z $1 ]]; then
   echo "Usage: omarchy-theme-bg-set <path-to-media>" >&2
   exit 1
 fi

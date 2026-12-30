@@ -227,6 +227,28 @@ ffmpeg -v error -y -f lavfi -i anullsrc=r=8000:cl=mono -t 0.1 "$audio_only" </de
 reject_background "$audio_only" "audio-only media file"
 pass "non-media files and audio-only files are rejected as backgrounds"
 
+# Missing, empty, and surplus arguments are rejected before inspecting files,
+# touching the link, or notifying the shell.
+reject_background_usage() {
+  local previous status=0
+  previous=$(readlink "$state/background")
+  : >"$log"
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
+    /bin/bash "$ROOT/bin/omarchy-theme-bg-set" "$@" </dev/null >"$test_tmp/stdout" 2>"$test_tmp/stderr" || status=$?
+  (( status == 1 )) || fail "omarchy-theme-bg-set rejects $# arguments ($*) with exit 1" "status $status"
+  [[ ! -s $test_tmp/stdout ]] || fail "omarchy-theme-bg-set writes nothing to stdout for $# arguments ($*)" "$(cat "$test_tmp/stdout")"
+  [[ $(<"$test_tmp/stderr") == "Usage: omarchy-theme-bg-set <path-to-media>" ]] || fail "omarchy-theme-bg-set prints usage to stderr for $# arguments ($*)" "$(cat "$test_tmp/stderr")"
+  [[ $(readlink "$state/background") == "$previous" ]] || fail "omarchy-theme-bg-set leaves the background unchanged for $# arguments ($*)"
+  [[ ! -s $log ]] || fail "omarchy-theme-bg-set does not notify the shell for $# arguments ($*)" "$(cat "$log")"
+}
+reject_background_usage
+reject_background_usage ""
+reject_background_usage "$sky" extra
+reject_background_usage "$sky" --help
+reject_background_usage "$sky" -- --help
+reject_background_usage /etc/hosts extra
+pass "missing, empty, and surplus arguments are rejected before setting a background"
+
 # A theme switch repoints the background too, so a background change waits
 # for one still holding the theme selection lock.
 release="$test_tmp/theme-lock-release"
