@@ -12,4 +12,4 @@ omarchy-notification-send -u critical -g  "$(omarchy-i18n firstRun.keybinding
 
 omarchy-notification-send -u critical -g 󰍬 "$(omarchy-i18n firstRun.tourTitle)" \
   "$(omarchy-i18n firstRun.tourBody)" \
-  --exec omarchy-voice tour
+  --exec omarchy-tour

@@ -9,6 +9,7 @@ import re
 import signal
 import socket
 import subprocess
+import sys
 import threading
 import time
 from typing import Callable
@@ -27,6 +28,7 @@ PATIENCE_SECS = 20  # before she asks again, and then before she does it herself
 LAUNCH_SECS = 15
 QUIET_PERCENT, HEARD_PERCENT = 10, 30
 CHARACTERS_A_SECOND = 14  # read, where she can't speak
+ENDINGS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
 TAUGHT = {"Close window": "W"}  # of several hotkeys for one action, where the first listed isn't the one to learn
 ARROWS = {"LEFT": "←", "RIGHT": "→", "UP": "↑", "DOWN": "↓"}
 
@@ -323,7 +325,7 @@ def _listed_keys() -> str:
 
 
 def _stop(*_) -> None:
-  for number in (signal.SIGTERM, signal.SIGINT):  # one is enough, and the cleanup needs its peace
+  for number in ENDINGS:  # one is enough, and the cleanup needs its peace
     signal.signal(number, signal.SIG_IGN)
   raise Stopped
 
@@ -345,7 +347,7 @@ def run_tour() -> int:
     tour = Tour(Desktop(), overlay, AudioPlayer(), key_chords(_listed_keys()), voice, language, client)
     tour.speaks = tour.speaks and sound_on()
     try:
-      for number in (signal.SIGTERM, signal.SIGINT):
+      for number in ENDINGS:
         signal.signal(number, _stop)
       tour.run()
     except Stopped:
@@ -354,3 +356,7 @@ def run_tour() -> int:
       overlay.update(active=False, phase="idle", keys=[], your_turn=False)
       time.sleep(0.3)  # for the shell to hear of it
   return 0
+
+
+if __name__ == "__main__":
+  sys.exit(run_tour())

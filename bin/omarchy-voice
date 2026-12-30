@@ -6,7 +6,6 @@
 # omarchy:subcommand=start [--once] [--foreground] [--voice <name>] — Start voice mode
 # omarchy:subcommand=stop — Stop an active voice session
 # omarchy:subcommand=once [--voice <name>] — Listen for one turn, speak the reply, and exit
-# omarchy:subcommand=tour — Have Omi show you the basics of Omarchy
 # omarchy:subcommand=voice [woman|man|<name>|--list] — Show or set the preferred voice (built-in, server, or ~/.config/omarchy/voice/voices/<name>)
 # omarchy:subcommand=effect [auto|halo|ribbons|bars|blocks|orb|<name>|--list] — Show or set the Omi HUD visual effect
 # omarchy:subcommand=language [auto|<code>] — Show or set the spoken language
@@ -80,15 +79,6 @@ stop_session() {
   omarchy-shell -q voice close >/dev/null 2>&1 || true
 }
 
-run_in_background() {
-  nohup env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice "$@" \
-    </dev/null >"$VOICE_LOG_FILE" 2>&1 9>&- &
-  local child=$!
-  printf '%s\n' "$child" >"$VOICE_PID_FILE"
-  chmod 0600 "$VOICE_PID_FILE" 2>/dev/null || true
-  disown "$child" 2>/dev/null || true
-}
-
 start_session() {
   local foreground=0
   local run_args=() voice_args=()
@@ -135,14 +125,13 @@ start_session() {
   if (( foreground )); then
     exec env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice run "${run_args[@]}" 9>&-
   else
-    run_in_background run "${run_args[@]}"
+    nohup env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice run "${run_args[@]}" \
+      </dev/null >"$VOICE_LOG_FILE" 2>&1 9>&- &
+    local child=$!
+    printf '%s\n' "$child" >"$VOICE_PID_FILE"
+    chmod 0600 "$VOICE_PID_FILE" 2>/dev/null || true
+    disown "$child" 2>/dev/null || true
   fi
-}
-
-# A press of Super + D during the tour ends it, as it does a conversation.
-start_tour() {
-  stop_session
-  run_in_background tour
 }
 
 show_status() {
@@ -205,10 +194,6 @@ start)
 once)
   acquire_cli_lock
   start_session --once "$@"
-  ;;
-tour)
-  acquire_cli_lock
-  start_tour
   ;;
 voice)
   if [[ ${1:-} == "--current" ]]; then
@@ -278,7 +263,7 @@ doctor)
   exec omarchy voice --help
   ;;
 *)
-  echo "Usage: omarchy voice <toggle|start|stop|once|tour|voice|effect|language|say|status|setup|doctor>" >&2
+  echo "Usage: omarchy voice <toggle|start|stop|once|voice|effect|language|say|status|setup|doctor>" >&2
   exit 2
   ;;
 esac
