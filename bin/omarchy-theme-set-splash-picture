@@ -1,0 +1,12 @@
+#!/bin/bash
+
+# omarchy:summary=Show a theme's picture on the unlock or shutdown screen
+# omarchy:args=<unlock|shutdown> [<image> <background>]
+# omarchy:hidden=true
+
+# As root, never take omarchy-theme-core from a dev link's checkout.
+if (( EUID == 0 )); then
+  export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+fi
+
+exec omarchy-theme-core set-splash-picture "$@"

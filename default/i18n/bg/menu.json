@@ -1434,7 +1434,7 @@
     "label": "Изключи gcr агента"
   },
   "appearance.voice-effect": {
-    "label": "Ефект на Omavoice"
+    "label": "Omi ефект"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Хармонични ленти"
@@ -1443,7 +1443,7 @@
     "label": "Ореол на затъмнение"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Глас по подразбиране"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1455,6 @@
   "setup.security.tpm": {
     "label": "Дисково заключване",
     "description": "Дискът се отключва само на този компютър чрез неговия TPM чип за сигурност"
-  },
-  "setup.default.voice-brain": {
-    "label": "Мозък на Omavoice"
   },
   "setup.default.voice.install": {
     "label": "Инсталирай"
@@ -1687,5 +1684,85 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Дясно"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Скрий"
+  },
+  "appearance.desktop-icons": {
+    "label": "Икони на работния плот"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Вляво"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Агент"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Терминал"
+  },
+  "appearance.sounds": {
+    "label": "Звуци"
+  },
+  "appearance.sounds.startup": {
+    "label": "Стартиране",
+    "title": "Звук при стартиране"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Вкл."
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Изкл."
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Още"
+  },
+  "install.ai.service": {
+    "label": "Услуга"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Услуга",
+    "title": "Премахни"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Кълбо"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Блокове"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Ленти"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Тема"
   }
 }
