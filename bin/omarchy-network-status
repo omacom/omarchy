@@ -37,14 +37,14 @@ print_status() {
 
   nm=$(nmcli -t -f GENERAL.STATE,GENERAL.CONNECTION dev show "$device" 2>/dev/null)
   state=$(awk 'sub(/^GENERAL\.STATE:/, "") { print; exit }' <<<"$nm")
-  ssid=$(awk 'sub(/^GENERAL\.CONNECTION:/, "") { print; exit }' <<<"$nm")
-  signal=$(nmcli -t -f IN-USE,SIGNAL dev wifi list ifname "$device" --rescan no 2>/dev/null | awk -F: '$1 == "*" { print $2; exit }')
-  freq=$(iw dev "$device" link 2>/dev/null | awk '$1 == "freq:" { print $2; exit }')
-
   if [[ $state != 100* ]]; then
     printf 'disconnected\t\t\t\n'
     return
   fi
+
+  ssid=$(awk 'sub(/^GENERAL\.CONNECTION:/, "") { print; exit }' <<<"$nm")
+  signal=$(nmcli -t -f IN-USE,SIGNAL dev wifi list ifname "$device" --rescan no 2>/dev/null | awk -F: '$1 == "*" { print $2; exit }')
+  freq=$(iw dev "$device" link 2>/dev/null | awk '$1 == "freq:" { print $2; exit }')
 
   printf 'wifi\t%s\t%s\t%s\n' "${ssid:-$device}" "$signal" "$freq"
 }
