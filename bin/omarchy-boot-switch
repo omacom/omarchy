@@ -65,6 +65,8 @@ TOP=/run/omarchy-boot/top
 MACHINE_ID_FILE=${OMARCHY_BOOT_MACHINE_ID:-/etc/machine-id}
 BOOT_ID_FILE=${OMARCHY_BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}
 PACMAN_HOOKS_DIR=${OMARCHY_BOOT_PACMAN_HOOKS:-/etc/pacman.d/hooks}
+MKINITCPIO_CONF=${OMARCHY_MKINITCPIO_CONF:-/etc/mkinitcpio.conf}
+MKINITCPIO_CONF_DIR=${OMARCHY_MKINITCPIO_CONF_DIR:-/etc/mkinitcpio.conf.d}
 SNAPSHOTS=/.snapshots
 
 die() {
@@ -254,6 +256,40 @@ for k in {key(t) for t in a}:
 EOF
 }
 
+# Keep one source for known single-value options already supplied by a drop-in.
+# Leave conflicting values and options whose repetition might matter alone.
+cmdline_base_without_managed_duplicates() {
+  python3 -I - "$1" "$2" <<'EOF'
+import collections, sys
+
+base_line, assembled_line = sys.argv[1:]
+base, assembled = base_line.split(), assembled_line.split()
+if ("--" in assembled or any(quote in assembled_line for quote in ('"', "'"))
+        or assembled[:len(base)] != base):
+    print(base_line)
+    sys.exit(0)
+
+single_value = (
+    "quiet", "splash", "loglevel", "systemd.show_status", "rd.udev.log_level",
+    "vt.global_cursor_default", "initramfs_async", "systemd.tty.term.console",
+    "resume", "resume_offset", "rtc_cmos.use_acpi_alarm",
+)
+
+
+def key(token):
+    return token.split("=", 1)[0].replace("-", "_")
+
+
+values = collections.defaultdict(set)
+for token in assembled:
+    values[key(token)].add(token)
+managed = set(assembled[len(base):])
+kept = [token for token in base
+        if token not in managed or key(token) not in single_value or len(values[key(token)]) != 1]
+print(" ".join(kept) if kept != base else base_line)
+EOF
+}
+
 preferred_limine_kernel() {
   local pkgbase
   for pkgbase in /usr/lib/modules/*/pkgbase; do
@@ -293,6 +329,29 @@ machine_fits() {
   local fstype fsroot
   read -r fstype fsroot < <(findmnt -n -o FSTYPE,FSROOT --mountpoint /)
   [[ $fstype == "btrfs" ]] || snapshot_boot || problem "The root filesystem isn't the btrfs @ subvolume Omarchy installs."
+}
+
+check_mkinitcpio_hooks() {
+  if ! grep -q 'omarchy-restore' "$MKINITCPIO_CONF_DIR/00-omarchy-hooks.conf" 2>/dev/null; then
+    problem "This Omarchy version's initramfs hooks aren't installed yet. Run omarchy update first."
+    return 0
+  fi
+
+  local hooks pacnew_hint=""
+  if ! hooks=$(omarchy-boot-mkinitcpio-hooks "$MKINITCPIO_CONF" "$MKINITCPIO_CONF_DIR"); then
+    problem "Could not read effective mkinitcpio HOOKS from $MKINITCPIO_CONF and $MKINITCPIO_CONF_DIR/*.conf."
+    return 0
+  fi
+
+  if [[ -f $MKINITCPIO_CONF_DIR/omarchy_hooks.conf.pacnew ]]; then
+    pacnew_hint=" Replace or merge $MKINITCPIO_CONF_DIR/omarchy_hooks.conf with $MKINITCPIO_CONF_DIR/omarchy_hooks.conf.pacnew."
+  fi
+
+  if [[ " $hooks " == *" btrfs-overlayfs "* ]]; then
+    problem "Effective mkinitcpio HOOKS still include btrfs-overlayfs, which switching to systemd-boot removes with limine-mkinitcpio-hook.${pacnew_hint}"
+  elif [[ " $hooks " != *" omarchy-restore "* || " $hooks " != *" omarchy-snapshot-overlay "* ]]; then
+    problem "Effective mkinitcpio HOOKS are missing omarchy-snapshot-overlay or omarchy-restore.${pacnew_hint}"
+  fi
 }
 
 snapshot_boot() {
@@ -336,9 +395,7 @@ preflight() {
   [[ ! -e ${OMARCHY_PROVISIONING_KEY:-/etc/omarchy/provisioning.key} ]] || problem "Finish setting up the machine's owner first."
   [[ ! -e /var/lib/pacman/db.lck ]] || problem "A package transaction is running."
 
-  if ! grep -q 'omarchy-restore' /etc/mkinitcpio.conf.d/00-omarchy-hooks.conf 2>/dev/null; then
-    problem "This Omarchy version's initramfs hooks aren't installed yet. Run omarchy update first."
-  fi
+  check_mkinitcpio_hooks
 
   # Room for a boot image per kernel plus staging copies on the ESP, and the
   # stored images on the root.
@@ -450,7 +507,7 @@ create_store() {
 }
 
 convert_cmdline() {
-  local file stem values
+  local file stem values base
   if [[ ! -f $STORE/backup/kernel-cmdline && -f /etc/kernel/cmdline ]]; then
     cp -a /etc/kernel/cmdline "$STORE/backup/kernel-cmdline.new"
     sync "$STORE/backup/kernel-cmdline.new"
@@ -458,7 +515,8 @@ convert_cmdline() {
     sync "$STORE/backup"
   fi
 
-  cmdline_values /etc/default/limine | paste -sd' ' - | tr -s ' ' | sed 's/^ //; s/ $//' >/etc/kernel/cmdline.new
+  base=$(cmdline_values /etc/default/limine | paste -sd' ' - | tr -s ' ' | sed 's/^ //; s/ $//')
+  printf '%s\n' "$base" >/etc/kernel/cmdline.new
   mv -f /etc/kernel/cmdline.new /etc/kernel/cmdline
 
   mkdir -p /etc/cmdline.d
@@ -476,11 +534,16 @@ convert_cmdline() {
   done
   state_set created_cmdline "${created[*]}"
 
-  local assembled effective
+  local assembled effective cleaned
   assembled=$(omarchy-boot-sync cmdline)
   effective=$(limine-entry-tool --get-cmdline "$(preferred_limine_kernel)" | tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//')
   if ! cmdline_equivalent "$assembled" "$effective"; then
     die "The converted command line doesn't match Limine's:\n  Limine:    $effective\n  converted: $assembled\nNothing that boots has changed; run omarchy-boot-switch revert to clean up."
+  fi
+  cleaned=$(cmdline_base_without_managed_duplicates "$base" "$assembled")
+  if [[ $cleaned != "$base" ]]; then
+    printf '%s\n' "$cleaned" >/etc/kernel/cmdline.new
+    mv -f /etc/kernel/cmdline.new /etc/kernel/cmdline
   fi
 }
 
@@ -751,6 +814,13 @@ finalize() {
     local package
     package=$(cached_package)
     [[ -n $package ]] || { notice finishNoPackage; return 1; }
+    problems=()
+    check_mkinitcpio_hooks
+    if ((${#problems[@]})); then
+      printf '%s\n' "${problems[@]}" >&2
+      notice finishInvalidHooks
+      return 1
+    fi
     # Recorded before the transaction: once it has started, Limine may be
     # gone, and revert must not run.
     state_set final_step packages-started
