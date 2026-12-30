@@ -10,8 +10,8 @@
 --
 -- Applied while the config loads, after hypr/monitors.lua, so a choice made in
 -- the panel wins over a rule written there and a reload settles on it in one
--- go. Recheck after a reload or a monitor arrival, skipping monitors already
--- running as saved.
+-- go. Recheck after a reload or a monitor arrival, skipping a monitor whose
+-- saved rule has already been applied on that connector and still matches.
 --
 -- Setting omarchy_monitor_panel_settings = false in hypr/monitors.lua leaves
 -- that file alone in charge, GDK_SCALE included.
@@ -21,6 +21,14 @@ local paths = require("default.hypr.paths")
 local STATE_FILE = paths.state_home .. "/omarchy/monitors/settings"
 
 local M = {}
+
+-- Saved rule last applied to each connector in this config load, updated via
+-- hl.monitor so runtime panel edits and position = "auto" overrides stay in
+-- sync. A monitor arriving after config load (such as on cold boot, before
+-- Hyprland connects outputs) can land at its saved coordinates under
+-- position = "auto"; without applying its rule once, a later monitor with an
+-- explicit position pushes it aside.
+local applied = {}
 
 local explicit_gdk_scale = os.getenv("GDK_SCALE") or ""
 if explicit_gdk_scale == "" then
@@ -56,6 +64,39 @@ local function load()
   return settings
 end
 
+local function parse_position(position)
+  if type(position) ~= "string" then
+    return nil
+  end
+  local x, y = position:match("^(-?%d+)x(-?%d+)$")
+  if not x then
+    return nil
+  end
+  return tonumber(x), tonumber(y)
+end
+
+local function parse_mode(mode)
+  if type(mode) ~= "string" then
+    return nil
+  end
+  local width, height, rate = mode:match("^(%d+)x(%d+)@([%d.]+)[Hh][Zz]$")
+  if not width then
+    width, height, rate = mode:match("^(%d+)x(%d+)@([%d.]+)$")
+  end
+  if width then
+    local hz = tonumber(rate)
+    if not hz then
+      return nil
+    end
+    return tonumber(width), tonumber(height), hz
+  end
+  width, height = mode:match("^(%d+)x(%d+)$")
+  if width then
+    return tonumber(width), tonumber(height), nil
+  end
+  return nil
+end
+
 -- Whether a monitor already runs at its saved mode, position and scale.
 local function matches(monitor, saved)
   if saved.scale and math.abs((monitor.scale or 0) - saved.scale) > 0.001 then
@@ -63,18 +104,18 @@ local function matches(monitor, saved)
   end
 
   if saved.position then
-    local x, y = saved.position:match("^(-?%d+)x(-?%d+)$")
-    if tonumber(x) ~= monitor.x or tonumber(y) ~= monitor.y then
+    local x, y = parse_position(saved.position)
+    if not x or x ~= monitor.x or y ~= monitor.y then
       return false
     end
   end
 
   if saved.mode then
-    local width, height, rate = saved.mode:match("^(%d+)x(%d+)@?([%d.]*)$")
-    if tonumber(width) ~= monitor.width or tonumber(height) ~= monitor.height then
+    local width, height, rate = parse_mode(saved.mode)
+    if not width or width ~= monitor.width or height ~= monitor.height then
       return false
     end
-    if rate ~= "" and math.abs((monitor.refresh_rate or 0) - tonumber(rate)) > 0.5 then
+    if rate and math.abs((monitor.refresh_rate or 0) - rate) > 0.5 then
       return false
     end
   end
@@ -84,6 +125,87 @@ local function matches(monitor, saved)
   end
 
   return true
+end
+
+-- Whether the connector's last applied rule already satisfies every saved field.
+local function rule_matches(current, saved)
+  if not current then
+    return false
+  end
+
+  if saved.scale then
+    local scale = tonumber(current.scale)
+    if not scale or math.abs(scale - saved.scale) > 0.001 then
+      return false
+    end
+  end
+
+  if saved.position then
+    local sx, sy = parse_position(saved.position)
+    local cx, cy = parse_position(current.position)
+    if not sx or not cx or cx ~= sx or cy ~= sy then
+      return false
+    end
+  end
+
+  if saved.mode then
+    local sw, sh, sr = parse_mode(saved.mode)
+    local cw, ch, cr = parse_mode(current.mode)
+    if not sw or not cw or cw ~= sw or ch ~= sh then
+      return false
+    end
+    if sr and (not cr or math.abs(cr - sr) > 0.5) then
+      return false
+    end
+  end
+
+  if saved.transform and current.transform ~= saved.transform then
+    return false
+  end
+
+  return true
+end
+
+local function record(spec)
+  if type(spec) ~= "table" or type(spec.output) ~= "string" then
+    return
+  end
+  local output = spec.output
+  if output == "" or output:match("^desc:") then
+    return
+  end
+  if spec.disabled == true or (type(spec.mirror) == "string" and spec.mirror ~= "") then
+    applied[output] = nil
+    return
+  end
+
+  local entry = applied[output] or {}
+  if spec.mode ~= nil then
+    entry.mode = spec.mode
+  end
+  if spec.position ~= nil then
+    entry.position = spec.position
+  end
+  if spec.scale ~= nil then
+    entry.scale = spec.scale
+  end
+  if spec.transform ~= nil then
+    entry.transform = spec.transform
+  end
+  applied[output] = entry
+end
+
+local prev = o.monitor_settings
+local base_monitor = (prev and prev._wrapper == hl.monitor) and prev._base_monitor or hl.monitor
+if type(base_monitor) == "function" then
+  local function wrapped_monitor(spec)
+    local result = base_monitor(spec)
+    record(spec)
+    return result
+  end
+  M._base_monitor = base_monitor
+  M._wrapper = wrapped_monitor
+  hl.monitor = wrapped_monitor
 end
 
 -- Only what was chosen: hl.monitor updates the connector's existing rule, so
@@ -120,11 +242,14 @@ end
 
 -- Apply the saved settings of the connected monitors, or just of `only`. While
 -- the config loads every one is applied, since the rules just read from
--- hypr/monitors.lua would otherwise win; afterwards one already running as
--- saved is left alone.
+-- hypr/monitors.lua would otherwise win; afterwards one whose saved rule is
+-- already applied on its connector and that still runs as saved is left alone.
 function M.apply(loading, only)
   if _G.omarchy_monitor_panel_settings == false then
     return
+  end
+  if loading and not only then
+    applied = {}
   end
   local settings = load()
 
@@ -132,7 +257,7 @@ function M.apply(loading, only)
   for _, monitor in ipairs(hl.get_monitors()) do
     local saved = settings[identities[monitor.name]]
     if not monitor.is_mirror and saved and (not only or monitor.name == only)
-        and (loading or not matches(monitor, saved)) then
+        and (loading or not rule_matches(applied[monitor.name], saved) or not matches(monitor, saved)) then
       hl.monitor(rule(monitor.name, saved))
     end
   end

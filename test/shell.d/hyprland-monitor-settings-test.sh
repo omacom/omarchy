@@ -177,6 +177,177 @@ check(#applied == 0 and env.GDK_SCALE == "2", "applies only the default scale wi
 ' || fail "monitor settings stay out of the way when switched off in monitors.lua"
 pass "monitor settings stay out of the way when switched off in monitors.lua"
 
+# On cold boot Hyprland loads the config before connecting outputs, so the first
+# monitor to arrive can land at its saved position under position = "auto". Pin
+# its saved rule once on arrival so a later explicit-position monitor does not
+# push it aside, without touching other unapplied monitors or duplicating later
+# start, reload and same-port replug events.
+printf '%s\t%s\t%s\t%s\t%s\n' \
+  "" "0x0" "1" "" "LG Electronics LG FHD 607NTYTRW226" \
+  "" "1920x0" "1" "1" "Xiaomi Corporation Mi Monitor" >"$settings"
+run_lua '
+load_module()
+check(#applied == 0, "emits no rules while no outputs are connected yet")
+plug("HDMI-A-1", "LG Electronics LG FHD 607NTYTRW226", { width = 1920, height = 1080, refresh_rate = 144, scale = 1, x = 0, y = 0, transform = 0 })
+plug("HDMI-A-2", "Xiaomi Corporation Mi Monitor", { width = 1920, height = 1080, refresh_rate = 144, scale = 1, x = 1920, y = 0, transform = 0 })
+handlers["monitor.added"]({ name = "HDMI-A-1" })
+check(#applied == 1 and applied[1].output == "HDMI-A-1" and applied[1].position == "0x0" and applied[1].scale == 1
+  and applied[1].mode == nil and applied[1].transform == nil,
+  "pins only the arriving monitor'"'"'s saved position on cold boot even when auto-placement matches")
+handlers["monitor.added"]({ name = "HDMI-A-2" })
+check(#applied == 2 and applied[2].output == "HDMI-A-2" and applied[2].position == "1920x0" and applied[2].scale == 1
+  and applied[2].mode == nil and applied[2].transform == 1,
+  "applies the second monitor'"'"'s saved position and rotation")
+monitors[2].transform = 1
+applied = {}
+handlers["hyprland.start"]()
+handlers["config.reloaded"]()
+check(#applied == 0, "does not reapply once both monitors have their saved rules and match")
+handlers["monitor.removed"]({ name = "HDMI-A-1" })
+table.remove(monitors, 1)
+timers[1].callback()
+plug("HDMI-A-1", "LG Electronics LG FHD 607NTYTRW226", { width = 1920, height = 1080, refresh_rate = 144, scale = 1, x = 0, y = 0, transform = 0 })
+handlers["monitor.added"]({ name = "HDMI-A-1" })
+check(#applied == 0, "does not reapply when the same monitor replugs on the same connector")
+' || fail "monitor settings pin saved rules on cold boot without duplicating later events"
+pass "monitor settings pin saved rules on cold boot without duplicating later events"
+
+# A monitor arriving on a connector whose prior rule lacked any saved field
+# (position, mode, scale or transform), or on a new connector after a dock
+# replug, still gets its saved rule pinned even when auto-placement matches. A
+# sparser saved rule following a richer one on the same connector is left alone.
+printf '%s\t%s\t%s\t%s\t%s\n' \
+  "" "" "1" "" "Scale Only Display" \
+  "1920x1080@144" "0x0" "1" "0" "LG Electronics LG FHD 607NTYTRW226" >"$settings"
+run_lua '
+plug("DP-1", "Scale Only Display", { width = 1920, height = 1080, refresh_rate = 60, scale = 1, x = 0, y = 0 })
+load_module()
+check(#applied == 1 and applied[1].output == "DP-1" and applied[1].position == nil and applied[1].scale == 1,
+  "applies partial scale-only settings on load")
+applied = {}
+monitors, identities = {}, {}
+plug("DP-1", "LG Electronics LG FHD 607NTYTRW226", { width = 1920, height = 1080, refresh_rate = 144, scale = 1, x = 0, y = 0, transform = 0 })
+handlers["monitor.added"]({ name = "DP-1" })
+check(#applied == 1 and applied[1].output == "DP-1" and applied[1].mode == "1920x1080@144"
+  and applied[1].position == "0x0" and applied[1].scale == 1 and applied[1].transform == 0,
+  "pins a fuller saved rule on a connector that previously had only scale")
+handlers["monitor.added"]({ name = "DP-1" })
+check(#applied == 1, "updates the connector'"'"'s applied rule after swapping monitors")
+applied = {}
+monitors, identities = {}, {}
+plug("DP-1", "Scale Only Display", { width = 1920, height = 1080, refresh_rate = 60, scale = 1, x = 0, y = 0 })
+handlers["monitor.added"]({ name = "DP-1" })
+check(#applied == 0, "does not reapply when a sparser saved rule is already satisfied on the connector")
+monitors, identities = {}, {}
+plug("DP-2", "LG Electronics LG FHD 607NTYTRW226", { width = 1920, height = 1080, refresh_rate = 144, scale = 1, x = 0, y = 0, transform = 0 })
+handlers["monitor.added"]({ name = "DP-2" })
+check(#applied == 1 and applied[1].output == "DP-2" and applied[1].position == "0x0" and applied[1].scale == 1,
+  "pins saved settings when the monitor arrives on a new connector")
+handlers["monitor.added"]({ name = "DP-2" })
+check(#applied == 1, "does not reapply after the new connector already received the saved rule")
+-- Missing mode, scale = "auto", or missing transform each trigger a pin.
+hl.monitor({ output = "DP-3", position = "0x0", scale = 1, transform = 0 })
+hl.monitor({ output = "DP-4", mode = "1920x1080@144", position = "0x0", scale = "auto", transform = 0 })
+hl.monitor({ output = "DP-5", mode = "1920x1080@144", position = "0x0", scale = 1 })
+for _, port in ipairs({ "DP-3", "DP-4", "DP-5" }) do
+  applied = {}
+  monitors, identities = {}, {}
+  plug(port, "LG Electronics LG FHD 607NTYTRW226", { width = 1920, height = 1080, refresh_rate = 144, scale = 1, x = 0, y = 0, transform = 0 })
+  handlers["monitor.added"]({ name = port })
+  check(#applied == 1 and applied[1].output == port, "pins when " .. port .. " is missing a saved field")
+end
+' || fail "monitor settings pin saved rules across connector swaps and new ports"
+pass "monitor settings pin saved rules across connector swaps and new ports"
+
+# External hl.monitor calls (such as Display Panel layout/scale/rotate evals,
+# disable, or mirror) keep the tracked connector rules in sync: lone-monitor
+# position = "auto" overwrites and disable/mirror clear the pin, while panel
+# edits with matching values (including raw refresh rates) skip redundant rules.
+printf '%s\t%s\t%s\t%s\t%s\n' \
+  "1920x1080@59.95" "0x0" "1.5" "1" "LG Electronics LG FHD 607NTYTRW226" >"$settings"
+run_lua '
+local orig_monitor = hl.monitor
+load_module()
+load_module()
+check(o.monitor_settings._base_monitor == orig_monitor, "reloading the module in the same VM does not stack hl.monitor wrappers")
+plug("HDMI-A-1", "LG Electronics LG FHD 607NTYTRW226", { width = 1920, height = 1080, refresh_rate = 59.951, scale = 1.5, x = 0, y = 0, transform = 1 })
+-- Multi-monitor panel edit via hyprctl eval (raw refresh rate within 0.5 Hz).
+hl.monitor({ output = "HDMI-A-1", mode = "1920x1080@59.951", position = "0x0", scale = 1.5, transform = 1 })
+check(#applied == 1, "forwards external hl.monitor once after reloading the module")
+applied = {}
+handlers["monitor.added"]({ name = "HDMI-A-1" })
+check(#applied == 0, "skips redundant apply when an external hl.monitor call already satisfies the saved rule")
+-- Position-only layout drag merges without clearing tracked mode, scale or transform.
+hl.monitor({ output = "HDMI-A-1", position = "0x0" })
+applied = {}
+handlers["monitor.added"]({ name = "HDMI-A-1" })
+check(#applied == 0, "merges position-only hl.monitor updates without wiping other tracked fields")
+-- Lone-monitor scaling/resolution/rotate overwrites position to "auto".
+hl.monitor({ output = "HDMI-A-1", mode = "1920x1080@59.951", position = "auto", scale = 1.5, transform = 1 })
+applied = {}
+handlers["monitor.added"]({ name = "HDMI-A-1" })
+check(#applied == 1 and applied[1].position == "0x0", "re-pins after an external hl.monitor sets position = auto")
+handlers["monitor.added"]({ name = "HDMI-A-1" })
+check(#applied == 1, "does not reapply once re-pinned")
+-- Disabling or mirroring clears the tracked rule.
+hl.monitor({ output = "HDMI-A-1", disabled = true })
+applied = {}
+handlers["monitor.added"]({ name = "HDMI-A-1" })
+check(#applied == 1 and applied[1].position == "0x0", "re-pins after the connector was disabled")
+hl.monitor({ output = "HDMI-A-1", mirror = "eDP-1" })
+applied = {}
+handlers["monitor.added"]({ name = "HDMI-A-1" })
+check(#applied == 1 and applied[1].position == "0x0", "re-pins after the connector was mirrored")
+' || fail "monitor settings track external hl.monitor updates accurately"
+pass "monitor settings track external hl.monitor updates accurately"
+
+# Leaving Mirror, hyprland.start, and direct M.apply(true) reloads also pin
+# monitors whose saved rules were not applied during config load, even when
+# Hyprland auto-places them at the saved coordinates.
+printf '%s\t%s\t%s\t%s\t%s\n' \
+  "" "0x0" "1" "" "Laptop Panel" \
+  "" "1920x0" "1" "" "External Display" >"$settings"
+run_lua '
+plug("eDP-1", "Laptop Panel", { width = 1920, height = 1080, refresh_rate = 60, scale = 1, x = 0, y = 0 })
+plug("DP-2", "External Display", { is_mirror = true, width = 1920, height = 1080, refresh_rate = 60, scale = 1, x = 0, y = 0 })
+load_module()
+check(#applied == 1 and applied[1].output == "eDP-1", "skips the mirrored output while loading")
+applied = {}
+handlers["config.reloaded"]()
+check(#applied == 0, "keeps skipping an output that is still mirrored on config.reloaded")
+monitors[2].is_mirror = false
+monitors[2].x = 1920
+handlers["config.reloaded"]()
+check(#applied == 1 and applied[1].output == "DP-2" and applied[1].position == "1920x0" and applied[1].scale == 1,
+  "pins the un-mirrored output on config.reloaded even when auto-placed at its saved position")
+handlers["config.reloaded"]()
+check(#applied == 1, "leaves both outputs alone on a later config.reloaded")
+-- Direct M.apply(true, only) keeps other connectors'"'"' applied state; full M.apply(true) resets it.
+applied = {}
+o.monitor_settings.apply(true, "eDP-1")
+check(#applied == 1 and applied[1].output == "eDP-1", "reapplies only the named monitor on scoped loading")
+applied = {}
+handlers["monitor.added"]({ name = "DP-2" })
+check(#applied == 0, "preserves other connectors'"'"' applied state on scoped loading")
+table.remove(monitors, 2)
+o.monitor_settings.apply(true)
+plug("DP-2", "External Display", { width = 1920, height = 1080, refresh_rate = 60, scale = 1, x = 1920, y = 0 })
+applied = {}
+handlers["monitor.added"]({ name = "DP-2" })
+check(#applied == 1 and applied[1].output == "DP-2" and applied[1].position == "1920x0",
+  "clears disconnected connectors on a full M.apply(true) reload")
+' || fail "monitor settings pin an un-mirrored output and reset applied state on full reload"
+run_lua '
+load_module()
+plug("HDMI-A-1", "Laptop Panel", { width = 1920, height = 1080, refresh_rate = 60, scale = 1, x = 0, y = 0 })
+handlers["hyprland.start"]()
+check(#applied == 1 and applied[1].output == "HDMI-A-1" and applied[1].position == "0x0" and applied[1].scale == 1,
+  "pins a monitor present at hyprland.start whose rule was not applied during load")
+handlers["hyprland.start"]()
+check(#applied == 1, "does not reapply on a repeated hyprland.start")
+' || fail "monitor settings pin unapplied monitors at hyprland.start"
+pass "monitor settings pin unapplied monitors on mirror exit, reload, and startup"
+
 # Fresh installs follow the running scale without requiring a panel choice.
 rm -f "$settings"
 run_lua '
