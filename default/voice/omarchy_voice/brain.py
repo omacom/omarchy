@@ -2583,8 +2583,13 @@ def execute_desktop_tool(
     if _norm_key(theme) in ("nextbackground", "nextwallpaper"):
       launch(["omarchy-theme-bg-next"])
       return "Switching background."
-    proc = run(["omarchy-theme-list", "--all"])
-    match = _match_theme(theme, [line.strip() for line in proc.stdout.splitlines() if line.strip()])
+    # Prefer themes the user can actually see; only fall back to hidden themes
+    # when no visible theme matches the spoken name.
+    themes = [line.strip() for line in run(["omarchy-theme-list"]).stdout.splitlines() if line.strip()]
+    match = _match_theme(theme, themes)
+    if not match:
+      themes = [line.strip() for line in run(["omarchy-theme-list", "--all"]).stdout.splitlines() if line.strip()]
+      match = _match_theme(theme, themes)
     if match:
       launch(["omarchy-theme-set", match])
       return f"Switching theme to {match}."
