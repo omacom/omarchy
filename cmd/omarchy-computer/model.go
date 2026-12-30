@@ -103,12 +103,12 @@ func (m *model) post(path string, body object) (answer *http.Response, silence *
 	}
 	stop = func() {
 		silence.Stop()
-		if answer != nil {
-			answer.Body.Close() // part way, closing tells the server to stop writing
-		}
 		cancel()
 	}
 	if err != nil {
+		if answer != nil {
+			answer.Body.Close()
+		}
 		stop()
 		return nil, nil, nil, fail("The model at %s did not answer: %v", m.at.Host, err)
 	}

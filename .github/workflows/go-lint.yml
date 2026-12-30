@@ -51,12 +51,7 @@ jobs:
             (
               cd "$mod"
               go mod verify
-              fmt_diff=$(golangci-lint fmt --diff --config "$config" ./...)
-              if [[ -n $fmt_diff ]]; then
-                printf '%s\n' "$fmt_diff" >&2
-                echo "::error::$mod has unformatted Go files (run golangci-lint fmt)"
-                exit 1
-              fi
+              golangci-lint fmt --diff --config "$config" ./...
               golangci-lint run --config "$config" ./...
               go test -race ./...
             )
