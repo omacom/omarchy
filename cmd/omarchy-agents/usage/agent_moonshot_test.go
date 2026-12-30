@@ -417,13 +417,57 @@ func TestMoonshotCollectBalance(t *testing.T) {
 			t.Fatalf("zero help = %#v", rec["authHelpText"])
 		}
 
-		// The kept zero still reads Out of credits while the wallet is down.
+		// The kept zero balance is still shown, but a refresh failure keeps
+		// its own reason instead of being masked by the cached out-of-credits.
 		withMockHTTP(t, func(r *http.Request) (*http.Response, error) {
 			return nil, errors.New("down")
 		})
 		rec2 := collectMoonshot(CollectOptions{Force: true})
-		if rec2["usageStatusText"] != "Out of credits" || Finite(Obj(rec2["balance"])["remaining"]) != 0 || rec2["limitsStale"] != true {
+		if Finite(Obj(rec2["balance"])["remaining"]) != 0 || rec2["limitsStale"] != true || rec2["retryAdvised"] != true {
 			t.Fatalf("kept out-of-credits = %#v", rec2)
+		}
+		if rec2["usageStatusText"] != "" || rec2["authHelpText"] != "Couldn't reach the Moonshot API. Retrying shortly." {
+			t.Fatalf("kept out-of-credits error = %#v", rec2)
+		}
+	})
+
+	t.Run("refused-after-zero", func(t *testing.T) {
+		setupIsolatedHome(t)
+		t.Setenv("MOONSHOT_API_KEY", "key-123")
+		withMockHTTP(t, func(r *http.Request) (*http.Response, error) {
+			return jsonResponse(200, balanceBody(0)), nil
+		})
+		collectMoonshot(CollectOptions{Force: true})
+
+		withMockHTTP(t, func(r *http.Request) (*http.Response, error) {
+			return jsonResponse(401, map[string]any{}), nil
+		})
+		rec := collectMoonshot(CollectOptions{Force: true})
+		if Finite(Obj(rec["balance"])["remaining"]) != 0 || rec["limitsStale"] != true || rec["usageStatusText"] != "Sign-in expired" {
+			t.Fatalf("refused after zero = %#v", rec)
+		}
+		if rec["authHelpText"] != "Moonshot rejected the saved API key. Set a current one in MOONSHOT_API_KEY or the agent that holds it." {
+			t.Fatalf("refused after zero help = %#v", rec["authHelpText"])
+		}
+	})
+
+	t.Run("http-error-after-zero", func(t *testing.T) {
+		setupIsolatedHome(t)
+		t.Setenv("MOONSHOT_API_KEY", "key-123")
+		withMockHTTP(t, func(r *http.Request) (*http.Response, error) {
+			return jsonResponse(200, balanceBody(0)), nil
+		})
+		collectMoonshot(CollectOptions{Force: true})
+
+		withMockHTTP(t, func(r *http.Request) (*http.Response, error) {
+			return jsonResponse(500, map[string]any{}), nil
+		})
+		rec := collectMoonshot(CollectOptions{Force: true})
+		if Finite(Obj(rec["balance"])["remaining"]) != 0 || rec["limitsStale"] != true || rec["usageStatusText"] != "" {
+			t.Fatalf("500 after zero = %#v", rec)
+		}
+		if rec["authHelpText"] != "Moonshot's balance endpoint returned HTTP 500." {
+			t.Fatalf("500 after zero help = %#v", rec["authHelpText"])
 		}
 	})
 
@@ -507,6 +551,37 @@ func TestMoonshotSpendEstimate(t *testing.T) {
 	spend := Obj(rec["spend"])
 	if Finite(spend["amount"]) != 0.75 || Str(spend["currency"]) != "USD" || spend["estimated"] != true {
 		t.Fatalf("spend = %#v", spend)
+	}
+}
+
+func TestMoonshotRegionQualifiedModels(t *testing.T) {
+	home := setupIsolatedHome(t)
+	t.Setenv("MOONSHOT_API_KEY", "key-123")
+	now := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+
+	// The China and international wallets list the same short name
+	// (kimi-k2.5), so the record must keep the provider to tell them apart.
+	writeJSONL(t, filepath.Join(home, ".pi", "agent", "sessions", "project", "pi.jsonl"), []any{
+		map[string]any{"type": "session", "id": "s1", "timestamp": now},
+		map[string]any{"type": "message", "id": "u1", "timestamp": now, "message": map[string]any{"role": "user", "content": "hi"}},
+		map[string]any{"type": "message", "id": "a1", "timestamp": now, "message": map[string]any{
+			"role": "assistant", "provider": "moonshotai-cn", "model": "kimi-k2.5",
+			"usage": map[string]any{"input": 10, "output": 0, "cost": map[string]any{"total": 0.25}},
+		}},
+	})
+
+	withMockHTTP(t, func(r *http.Request) (*http.Response, error) {
+		return jsonResponse(200, map[string]any{"data": map[string]any{"available_balance": 19.81}}), nil
+	})
+	rec := collectMoonshot(CollectOptions{Force: true, Snapshot: NewSharedSnapshot(true)})
+
+	byModel := mapToInt64Map(rec["todayTokensByModel"])
+	if byModel["moonshotai-cn/kimi-k2.5"] != 10 {
+		t.Fatalf("todayTokensByModel = %#v, want moonshotai-cn/kimi-k2.5 = 10", byModel)
+	}
+	usage := mapToModelUsage(rec["modelUsage"])
+	if bucket := usage["moonshotai-cn/kimi-k2.5"]; bucket == nil || bucket["inputTokens"] != 10 {
+		t.Fatalf("modelUsage = %#v, want moonshotai-cn/kimi-k2.5 inputTokens 10", usage)
 	}
 }
 

@@ -140,6 +140,22 @@ func moonshotBalanceRecord(rem float64, currency string) map[string]any {
 	}
 }
 
+// moonshotModelName keeps the wallet region on a shared-store model. The
+// international and China wallets list the same short names ("kimi-k2.5") but
+// hold separate balances, so a model the launcher reopens must resolve to the
+// region that actually used it rather than whichever provider OpenCode lists
+// first.
+func moonshotModelName(provider, model string) string {
+	if provider == "" {
+		return model
+	}
+	m := strings.TrimRight(model, "/")
+	if m == "" {
+		return provider
+	}
+	return provider + "/" + m
+}
+
 func collectMoonshot(opts CollectOptions) map[string]any {
 	baseURL := cmp.Or(opts.APIBaseURL, os.Getenv("MOONSHOT_API_BASE_URL"))
 	maxAge := ScanMaxAge(opts.Force, opts.LimitsOnly)
@@ -153,13 +169,20 @@ func collectMoonshot(opts CollectOptions) map[string]any {
 		st := NewStats()
 		accept := func(provider, model string, entry map[string]any) bool { return moonshotProviders[provider] }
 		def := func(m string) string { return cmp.Or(m, "moonshot") }
-		seg := func(m string) string { return lastPathSegment(m, "moonshot") }
 		codeRows, codeOK := KimiHarnessRows(opts.Snapshot, "moonshot")
 		piRows, piOK := ScanPiSessions(opts.Snapshot, accept, nil)
 		dbRows, dbOK := ScanOpenCode(opts.Snapshot, accept)
 		routedRows, routedOK := ScanRouted(opts.Snapshot, "moonshot", maxAge > 0)
 		addRows(st, def, codeRows, routedRows)
-		addRows(st, seg, piRows, dbRows)
+		// pi and OpenCode list the same Moonshot models on both wallets, so a
+		// bare short name cannot say which region a session spent on. Keep the
+		// provider on the key ("moonshotai-cn/kimi-k2.5") so the launcher can
+		// reopen the wallet actually used, not the first OpenCode lists.
+		for _, rows := range [][]UsageRow{piRows, dbRows} {
+			for _, r := range rows {
+				st.AddRow(r, moonshotModelName(r.Provider, r.Model))
+			}
+		}
 		return st.SnapshotWithSpend(), codeOK && piOK && dbOK && routedOK
 	}, match)
 
@@ -216,7 +239,6 @@ func collectMoonshot(opts CollectOptions) map[string]any {
 			rec["balance"] = moonshotBalanceRecord(kRem, Str(kept["currency"]))
 			rec["limitsStale"] = true
 			rec["limitsFetchedAt"] = fetchedAt
-			applyOutOfCredits(kept["available"])
 		}
 		if merr.refused {
 			rec["usageStatusText"] = "Sign-in expired"

@@ -182,7 +182,7 @@ mkdir -p "$provider_bin" "$test_tmp/provider-state/omarchy/agents/usage" "$test_
 cat >"$provider_bin/opencode" <<'SH'
 #!/bin/bash
 if [[ $1 == "models" ]]; then
-  printf '%s\n' "openrouter/other" "fireworks-ai/accounts/fireworks/models/kimi-k3" "fireworks-ai/accounts/fireworks/models/deepseek-v4p1-flash" "moonshotai/kimi-k2.5" "moonshotai-cn/kimi-k2.5-cn"
+  printf '%s\n' "openrouter/other" "fireworks-ai/accounts/fireworks/models/kimi-k3" "fireworks-ai/accounts/fireworks/models/deepseek-v4p1-flash" "moonshotai/kimi-k2.5" "moonshotai-cn/kimi-k2.5"
 else
   printf '%s\0' opencode "$@" >"$OMARCHY_TEST_AGENT_INLINE_LOG"
 fi
@@ -199,7 +199,9 @@ pass "agent launcher opens a provider in OpenCode on its most-used model"
 
 # Moonshot is one of the providers with no harness of its own; its panel
 # button must open OpenCode on a Moonshot model, under the OpenCode provider
-# id the wallet's region names.
+# id the wallet's region names. Both wallets list the same short name
+# (kimi-k2.5), so a record that kept only the short name still resolves to the
+# first (international) wallet, as it always has.
 echo '{"modelUsage":{"kimi-k2.5":{"inputTokens":5}}}' >"$test_tmp/provider-state/omarchy/agents/usage/moonshot.json"
 : >"$launch_log"
 PATH="$provider_bin:$PATH" XDG_STATE_HOME="$test_tmp/provider-state" omarchy-agent --provider moonshot
@@ -208,11 +210,21 @@ mapfile -d '' -t launch_args <"$launch_log"
   fail "agent launcher opens Moonshot in OpenCode on its model: ${launch_args[*]}"
 pass "agent launcher maps Moonshot to the OpenCode moonshotai provider"
 
-echo '{"recent":[{"providerID":"moonshotai-cn","modelID":"kimi-k2.5-cn"}]}' >"$test_tmp/provider-state/opencode/model.json"
+# A record that names the region it spent on opens that region's wallet, not
+# the first provider that happens to list the same short name.
+echo '{"modelUsage":{"moonshotai-cn/kimi-k2.5":{"inputTokens":5}}}' >"$test_tmp/provider-state/omarchy/agents/usage/moonshot.json"
 : >"$launch_log"
 PATH="$provider_bin:$PATH" XDG_STATE_HOME="$test_tmp/provider-state" omarchy-agent --provider moonshot
 mapfile -d '' -t launch_args <"$launch_log"
-[[ ${launch_args[*]} == *'OPENCODE_CONFIG_CONTENT={"model":"moonshotai-cn/kimi-k2.5-cn"}'*"opencode --auto --standalone" ]] ||
+[[ ${launch_args[*]} == *'OPENCODE_CONFIG_CONTENT={"model":"moonshotai-cn/kimi-k2.5"}'*"opencode --auto --standalone" ]] ||
+  fail "agent launcher opens the China Moonshot wallet on its model: ${launch_args[*]}"
+pass "agent launcher keeps the second-region Moonshot wallet"
+
+echo '{"recent":[{"providerID":"moonshotai-cn","modelID":"kimi-k2.5"}]}' >"$test_tmp/provider-state/opencode/model.json"
+: >"$launch_log"
+PATH="$provider_bin:$PATH" XDG_STATE_HOME="$test_tmp/provider-state" omarchy-agent --provider moonshot
+mapfile -d '' -t launch_args <"$launch_log"
+[[ ${launch_args[*]} == *'OPENCODE_CONFIG_CONTENT={"model":"moonshotai-cn/kimi-k2.5"}'*"opencode --auto --standalone" ]] ||
   fail "agent launcher respects the recently used China Moonshot provider: ${launch_args[*]}"
 pass "agent launcher keeps the recently used Moonshot region/model"
 

@@ -491,6 +491,10 @@ if [[ -n $provider ]]; then
     {
       if (first == "") first = $0
       listed[$0] = 1
+      # Keep a region-qualified id ("moonshotai-cn/kimi-k2.5") so a record
+      # that names the wallet it used resolves to that wallet, not the first
+      # provider that happens to list the same short name.
+      id[$0] = $0
       short = $0
       sub(/.*\//, "", short)
       while (match(short, /[0-9]p[0-9]/)) short = substr(short, 1, RSTART) "." substr(short, RSTART + 2)
