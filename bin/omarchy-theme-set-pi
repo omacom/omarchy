@@ -48,12 +48,28 @@ if (( PI_ACTIVATE == 0 )) && [[ ! -d $PI_AGENT_DIR ]]; then
   exit 0
 fi
 
+# jq accepts NaN and Infinity. Pass on only the exact bytes we validated.
+json_object() {
+  /usr/bin/node -e '
+    const bytes = require("node:fs").readFileSync(0);
+    let value;
+    try {
+      value = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes));
+    } catch {}
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      console.error("Expected a single JSON object");
+      process.exit(1);
+    }
+    process.stdout.write(bytes);
+  '
+}
+
 write_setting_theme() {
   mkdir -p "$PI_AGENT_DIR"
 
   if [[ -f $PI_SETTINGS_PATH ]]; then
     tmp=$(mktemp "$PI_SETTINGS_PATH.XXXXXX")
-    jq -se 'select(length == 1) | .[0] | objects | .theme = "omarchy-system"' "$PI_SETTINGS_PATH" >"$tmp"
+    json_object <"$PI_SETTINGS_PATH" | jq -e '.theme = "omarchy-system"' >"$tmp"
     mv -T "$tmp" "$PI_SETTINGS_PATH"
   else
     cat >"$PI_SETTINGS_PATH" <<EOF
@@ -67,17 +83,7 @@ EOF
 mkdir -p "$PI_THEME_DIR"
 tmp=$(mktemp "$PI_THEME_PATH.XXXXXX")
 trap 'rm -f -- "$tmp"' EXIT
-cp "$PI_SOURCE_PATH" "$tmp"
-# jq accepts NaN and Infinity. Check the exact bytes the agent will read.
-/usr/bin/node -e '
-  const bytes = require("node:fs").readFileSync(0);
-  try {
-    const theme = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes));
-    if (theme && typeof theme === "object" && !Array.isArray(theme)) process.exit(0);
-  } catch {}
-  console.error("Expected a single JSON object in the theme file");
-  process.exit(1);
-' <"$tmp"
+json_object <"$PI_SOURCE_PATH" >"$tmp"
 mv -T "$tmp" "$PI_THEME_PATH"
 
 if (( PI_ACTIVATE == 1 )); then
