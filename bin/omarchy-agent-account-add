@@ -159,20 +159,27 @@ finish() {
   fi
   if [[ $events == "true" ]]; then
     printf '@@omarchy done %s\n' "$1"
+    # A key's provider runs in OpenCode, which only a terminal opens on it.
+    ready_launch=(omarchy-agent --app-id="org.omarchy.$harness")
+    if [[ -n $key_provider ]]; then
+      ready_launch+=(--provider "$provider")
+    else
+      ready_launch+=(--pick --agent "$harness")
+    fi
     if [[ ${2:-} == "ready" ]]; then
       omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
         "$(omarchy-i18n agents.readyToCode "$ready_name")" "$(omarchy-i18n agents.readyToCodeBody)" \
-        --exec omarchy-agent --pick --agent "$harness" --app-id="org.omarchy.$harness"
+        --exec "${ready_launch[@]}"
     elif [[ ${2:-} == "more" ]]; then
       omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
         "$(omarchy-i18n agents.readyForMore "$ready_name")" "$(omarchy-i18n agents.readyForMoreBody "$3")" \
-        --exec omarchy-agent --pick --agent "$harness" --app-id="org.omarchy.$harness"
+        --exec "${ready_launch[@]}"
     elif [[ ${2:-} == "again" ]]; then
       # A click starts the agent only when sessions use the renewed account;
       # otherwise it would start on another one.
       start=()
       if [[ $3 == "1" ]]; then
-        start=(--exec omarchy-agent --pick --agent "$harness" --app-id="org.omarchy.$harness")
+        start=(--exec "${ready_launch[@]}")
       fi
       omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
         "$(omarchy-i18n agents.readyAgain "$ready_name")" "$(omarchy-i18n agents.readyAgainBody)" "${start[@]}"
@@ -266,10 +273,12 @@ case "$provider" in
 claude) desktop_package=claude-desktop ;;
 codex) desktop_package=openai-codex-desktop ;;
 agy) desktop_package=antigravity ;;
+opencode) desktop_package=opencode-desktop ;;
 esac
 need_desktop=false
 # The desktop apps aren't built for every platform, and the CLI does without.
-if [[ -n $desktop_package && -z $reauth ]] && ! primary_signed_in "$provider" && omarchy-region-global &&
+if [[ -n $desktop_package && -z $reauth ]] && ! primary_signed_in "$provider" &&
+  { [[ $provider == "opencode" ]] || omarchy-region-global; } &&
   ! omarchy-pkg-present "$desktop_package" && pacman -Si -- "$desktop_package" &>/dev/null; then
   need_desktop=true
 fi

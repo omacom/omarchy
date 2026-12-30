@@ -233,3 +233,17 @@ rm "$tree/etc/sddm.conf.d/10-theme.conf"
 assert_sddm_configuration "temporary compatibility files still allow a stock login to migrate" stock
 login --restore-sddm
 assert_sddm_configuration "the choice to keep SDDM survives a later user's stock login" custom
+
+source "$SHELL_TEST_DIR/fixtures/turkish-test-locale.sh"
+if prepare_turkish_test_locale "$test_tmp/locales"; then
+  new_tree
+  LC_ALL=tr_TR.UTF-8 login alice --autologin
+  assert_login "user with i in username logs in under Turkish locale" alice alice
+
+  new_tree
+  printf '[Autologin]\nUser=alice\nSession=omarchy.desktop\n' >"$tree/etc/sddm.conf.d/autologin.conf"
+  LC_ALL=tr_TR.UTF-8 login --from-sddm
+  assert_login "SDDM autologin user with i carries over under Turkish locale" alice alice
+else
+  skip "Turkish locale not available for system-login test"
+fi

@@ -240,11 +240,6 @@ PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" OMARCHY_PKG_QUEUE_FILE="$qu
 pass "pkg-add batches deferred packages into a single pacman transaction"
 
 test_curated_package_routes() (
-  if (( EUID == 0 )); then
-    skip "curated package authorization requires an unprivileged caller"
-    return
-  fi
-
   test_tmp="$test_tmp/curated"
   mkdir -p "$test_tmp/bin"
 
@@ -254,6 +249,45 @@ test_curated_package_routes() (
     -e 's|-x $packaged|-x $CURATED_HELPER|' \
     -e 's|/usr/bin/pacman|"$TEST_TMP/bin/pacman"|g' \
     "$ROOT/bin/omarchy-pkg-add-curated" >"$command"
+  export TEST_TMP="$test_tmp" PATH="$test_tmp/bin:$PATH"
+  export CURATED_LIST="$ROOT/default/omarchy/curated.packages" CURATED_HELPER="$command"
+
+  # What the privileged half accepts, with the root check answered for it.
+  sed -e 's/EUID == 0/1/' "$command" >"$command-root"
+  printf '#!/bin/bash\necho "pacman $*"\n' >"$test_tmp/bin/pacman"
+  chmod +x "$test_tmp/bin/pacman"
+  as_root() { bash "$command-root" "$@" 2>/dev/null; }
+  [[ $(as_root steam steam-devices) == "pacman -S --noconfirm --needed -- steam steam-devices" ]] ||
+    fail "the privileged half installs what the list names"
+  for refused in "steam nmap" "#" "Installed" "" "nmap" "steam --root=/tmp" "steam -y"; do
+    # shellcheck disable=SC2086
+    ! as_root $refused >/dev/null || fail "the privileged half refuses what the list does not name" "$refused"
+  done
+  pass "the privileged half installs only what the list names"
+
+  (
+    source "$SHELL_TEST_DIR/fixtures/turkish-test-locale.sh"
+    for test_locale in C tr_TR.UTF-8; do
+      if [[ $test_locale == "tr_TR.UTF-8" ]] && ! prepare_turkish_test_locale "$test_tmp/locales"; then
+        skip "Turkish locale not available for curated package validation test"
+        continue
+      fi
+
+      for pkg in openai-codex antigravity github-cli perplexity; do
+        LC_ALL=$test_locale as_root "$pkg" >/dev/null || fail "curated package $pkg accepted under $test_locale"
+      done
+      for bad in "../evil" "bad;cmd" "not-in-list"; do
+        ! LC_ALL=$test_locale as_root "$bad" >/dev/null || fail "invalid package $bad rejected under $test_locale"
+      done
+      pass "curated package validation under $test_locale"
+    done
+  )
+
+  if (( EUID == 0 )); then
+    skip "curated package authorization requires an unprivileged caller"
+    return
+  fi
+
   printf '#!/bin/bash\nexit 99\n' >"$test_tmp/bin/pacman"
   chmod +x "$command"
 
@@ -264,9 +298,6 @@ test_curated_package_routes() (
   # pkcheck answers 2 when the session would have to authenticate.
   printf '#!/bin/bash\necho "$2" >"$TEST_TMP/action"\n[[ -e $TEST_TMP/local ]] || exit 2\n' >"$test_tmp/bin/pkcheck"
   chmod +x "$test_tmp/bin"/*
-
-  export TEST_TMP="$test_tmp" PATH="$test_tmp/bin:$PATH"
-  export CURATED_LIST="$ROOT/default/omarchy/curated.packages" CURATED_HELPER="$command"
 
   in_terminal() {
     rm -f "$test_tmp"/{log,installed}
@@ -308,18 +339,6 @@ test_curated_package_routes() (
   [[ $(<"$test_tmp/log") == "pkexec "*"/pacman -S --noconfirm --needed -- steam nmap" ]] ||
     fail "a package off the list takes the password for the lot" "$(<"$test_tmp/log")"
   pass "a package off the list takes the password for the lot"
-
-  # What the privileged half accepts, with the root check answered for it.
-  sed -e 's/EUID == 0/1/' "$command" >"$command-root"
-  printf '#!/bin/bash\necho "pacman $*"\n' >"$test_tmp/bin/pacman"
-  as_root() { bash "$command-root" "$@" 2>/dev/null; }
-  [[ $(as_root steam steam-devices) == "pacman -S --noconfirm --needed -- steam steam-devices" ]] ||
-    fail "the privileged half installs what the list names"
-  for refused in "steam nmap" "#" "Installed" "" "nmap" "steam --root=/tmp" "steam -y"; do
-    # shellcheck disable=SC2086
-    ! as_root $refused >/dev/null || fail "the privileged half refuses what the list does not name" "$refused"
-  done
-  pass "the privileged half installs only what the list names"
 )
 
 test_curated_package_routes
