@@ -72,7 +72,10 @@ func NewSyncerFromEnv(r Runner, subcmd string) (*Syncer, error) {
 			fmt.Fprint(os.Stderr, rawStderr)
 		}
 		if subcmd != "cmdline" && subcmd != "preferred" {
-			return nil, errors.New("")
+			if rawStderr != "" {
+				return nil, errors.New("")
+			}
+			return nil, errors.New(errMsg)
 		}
 	}
 
@@ -1588,9 +1591,7 @@ func (s *Syncer) CmdSync() error {
 				}
 			}
 		}
-		s.cleanupType1Artifacts(ns, wantedConf, wantedImg,
-			[]string{fmt.Sprintf("omarchy-%s-*.conf", ns), fmt.Sprintf("omarchy-%s-*.conf.new", ns)},
-			false, true)
+		s.cleanupType1Artifacts(ns, wantedConf, wantedImg, false, true)
 	}
 
 	s.syncBootFilesystems()
@@ -2880,9 +2881,7 @@ func (s *Syncer) CmdSecureDisable() error {
 			}
 		}
 	}
-	s.cleanupType1Artifacts(ns, wantedConf, wantedImg,
-		[]string{fmt.Sprintf("omarchy-%s-*.conf", ns), fmt.Sprintf("omarchy-%s-*.conf.*", ns)},
-		true, true)
+	s.cleanupType1Artifacts(ns, wantedConf, wantedImg, true, true)
 	s.gcImages()
 	return nil
 }

@@ -360,6 +360,9 @@ func (s *Syncer) buildUKI(image string, sortedProfiles []Profile, out string, ns
 	ukiOut := filepath.Join(work, "uki.efi")
 	args = append(args, "--output="+ukiOut)
 	if res := s.Runner.Run("ukify", args...); res.Err != nil {
+		if detail := strings.TrimSpace(res.Stderr); detail != "" {
+			return fmt.Errorf("ukify could not build %s: %s", image, detail)
+		}
 		return fmt.Errorf("ukify could not build %s", image)
 	}
 	ukiInfo, err := os.Stat(ukiOut)
@@ -519,16 +522,35 @@ func (s *Syncer) setLoaderEditorNo() error {
 	return s.setLoaderDirective("editor ", "editor no")
 }
 
-// cleanupType1Artifacts removes Type 1 entry configs and image directories for ns
-// that are not present in wantedConf / wantedImg.
-func (s *Syncer) cleanupType1Artifacts(ns string, wantedConf, wantedImg map[string]bool, confPatterns []string, logDirRemoval, removeEmptyRoot bool) {
+// isManagedType1Conf reports whether base is a Type 1 boot entry config managed
+// by omarchy for ns, or a staging temp file created by WriteFileAtomic
+// (.conf.new.<random>) or legacy Bash (.conf.new). Administrator-saved files
+// like .conf.bak, .conf.disabled, or timestamped backups (.conf.20261230120000)
+// return false.
+func isManagedType1Conf(ns, base string) bool {
+	rest, ok := strings.CutPrefix(base, "omarchy-"+ns+"-")
+	if !ok {
+		return false
+	}
+	if strings.HasSuffix(rest, ".conf") {
+		return len(rest) > len(".conf")
+	}
+	if strings.HasSuffix(rest, ".conf.new") {
+		return len(rest) > len(".conf.new")
+	}
+	idx := strings.LastIndex(rest, ".conf.new.")
+	return idx > 0 && digitsRe.MatchString(rest[idx+len(".conf.new."):])
+}
+
+// cleanupType1Artifacts removes Type 1 entry configs (and staging temp files)
+// and image directories for ns that are not present in wantedConf / wantedImg.
+func (s *Syncer) cleanupType1Artifacts(ns string, wantedConf, wantedImg map[string]bool, logDirRemoval, removeEmptyRoot bool) {
 	entriesDir := filepath.Join(s.Boot, "loader/entries")
-	for _, pat := range confPatterns {
-		matches, _ := filepath.Glob(filepath.Join(entriesDir, pat))
-		for _, f := range matches {
-			base := filepath.Base(f)
-			if !wantedConf[base] {
-				if err := os.Remove(f); err == nil {
+	if entries, err := os.ReadDir(entriesDir); err == nil {
+		for _, e := range entries {
+			base := e.Name()
+			if !wantedConf[base] && isManagedType1Conf(ns, base) {
+				if err := os.Remove(filepath.Join(entriesDir, base)); err == nil {
 					s.log("removed %s", base)
 				}
 			}
@@ -879,9 +901,7 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 			}
 		}
 
-		s.cleanupType1Artifacts(ns, wantedConf, wantedImg,
-			[]string{fmt.Sprintf("omarchy-%s-*.conf", ns), fmt.Sprintf("omarchy-%s-*.conf.*", ns)},
-			true, false)
+		s.cleanupType1Artifacts(ns, wantedConf, wantedImg, true, false)
 
 		if !s.DeferDefault && nextPrev == "" && previous != "" && !keepPreviousPin {
 			prevConf := filepath.Join(s.Boot, "loader/entries", type1ConfName(ns, previous, "previous"))
