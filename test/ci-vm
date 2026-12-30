@@ -120,6 +120,15 @@ until ssh_vm 'systemctl --user show-environment | grep -q ^HYPRLAND_INSTANCE_SIG
 done
 echo "test/ci-vm: sources copied and desktop up after $(seconds) s"
 
+# The VM image predates the packaged clipboard helper; put the edge package's
+# binary in the checkout's bin/ (already first on the test PATH) so the
+# clipboard tests exercise omarchy-clipcap rather than an old capture script.
+if ! ssh_vm 'command -v omarchy-clipcap >/dev/null 2>&1'; then
+  version=$(ssh_vm "sed -n 's/^pkgver=//p' ~/src/omarchy-pkgs/pkgbuilds/omarchy-clipcap/PKGBUILD")
+  release=$(ssh_vm "sed -n 's/^pkgrel=//p' ~/src/omarchy-pkgs/pkgbuilds/omarchy-clipcap/PKGBUILD")
+  ssh_vm "curl -fsSL 'https://pkgs.omarchy.org/edge/x86_64/omarchy-clipcap-${version}-${release}-x86_64.pkg.tar.zst' -o /tmp/omarchy-clipcap.pkg.tar.zst && mkdir -p /tmp/omarchy-clipcap-pkg && bsdtar -xf /tmp/omarchy-clipcap.pkg.tar.zst -C /tmp/omarchy-clipcap-pkg usr/bin/omarchy-clipcap && install -Dm755 /tmp/omarchy-clipcap-pkg/usr/bin/omarchy-clipcap ~/src/omarchy/bin/omarchy-clipcap"
+fi
+
 # Nobody touches this machine, and after a few minutes without input Omarchy
 # turns the screen off. The tests that read the screen then read black.
 if ! ssh_vm 'systemd-run --user --quiet --collect --wait omarchy-toggle-idle stay-awake' >/dev/null; then

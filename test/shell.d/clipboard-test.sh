@@ -464,11 +464,6 @@ JS
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 capture=${OMARCHY_CLIPCAP:-omarchy-clipcap}
-if ! command -v "$capture" >/dev/null 2>&1; then
-  for candidate in /usr/share/omarchy/shell/plugins/clipboard/capture.sh "$ROOT/shell/plugins/clipboard/capture.sh"; do
-    [[ -x $candidate ]] && { capture=$candidate; break; }
-  done
-fi
 command -v "$capture" >/dev/null 2>&1 || [[ -x $capture ]] || fail "clipboard helper omarchy-clipcap is not installed"
 
 mkdir -p "$TMPDIR/bin" "$TMPDIR/home/.local/state/omarchy"
