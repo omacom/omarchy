@@ -21,6 +21,11 @@ export OMARCHY_UPDATE_LOGGED=1
 
 tmp=$boundary_tmp/boot
 mkdir -p "$tmp"
+sed -i "s|/usr/lib/limine/limine-common-functions|$tmp/limine-functions|g" "$SUDO_TEST_ROOT/bin/omarchy-update"
+cat >"$tmp/limine-functions" <<'SH'
+load_config() { ESP_PATH=/efi; }
+check_boot_partition() { [[ $1 == "${TEST_MOUNTED_ESP:-/efi}" ]]; }
+SH
 for platform in aarch64-apple aarch64 x86; do
   fake_platform "$tmp/$platform" "$platform"
 done
@@ -120,3 +125,13 @@ run_update aarch64-apple "$tmp/older"
 grep -q 'which omarchy-mac-boot 20260921-10 does not provide; update omarchy-mac-boot' "$tmp/err" ||
   fail "apple: a boot package without update-verify is named with its version" "$(cat "$tmp/err")"
 pass "apple: a boot package without update-verify fails the update and asks for its update"
+
+# A failed Limine hook would leave the old kernel on disk after pacman succeeds.
+TEST_BOOT_BACKEND=$'limine\nsystemd-boot' TEST_MOUNTED_ESP=/boot run_update x86 "$tmp/none"
+auth=$(at 'sudo true') && probe=$(at 'sudo /usr/bin/bash ') && (( status == 1 && auth < probe )) &&
+  ! grep -qE '^step:omarchy-(snapshot|update-(pkg-prune|keyring|system-pkgs))' "$SUDO_TEST_LOG" && ! reboot_offered ||
+  fail "an unmounted Limine partition must stop the update before snapshot and package changes" "$(cat "$SUDO_TEST_LOG")"
+grep -qF -- "$(omarchy-i18n update.limineBootMount)" "$tmp/err" || fail "the update explains the missing boot mount" "$(cat "$tmp/err")"
+TEST_BOOT_BACKEND=limine TEST_MOUNTED_ESP=/efi run_update x86 "$tmp/none"
+(( status == 0 )) && reboot_offered || fail "a mounted Limine partition allows the update" "$(cat "$tmp/err")"
+pass "updates require the boot partition configured by Limine"
