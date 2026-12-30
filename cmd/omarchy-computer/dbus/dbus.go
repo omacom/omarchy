@@ -30,6 +30,7 @@ const (
 type Message struct {
 	Sender, Path, Face, Member string
 	Body                       Reader
+	kinds, refusal             string // of its body's values, and an error's name
 	kind                       byte
 	serial, answers            uint32
 }
@@ -189,7 +190,9 @@ func (c *Conn) Send(service, path, face, member string, body *Body) *Pending {
 	}
 	fields := newFields()
 	fields.add(1, "o", path)
-	fields.add(2, "s", face)
+	if face != "" { // which a call may leave out
+		fields.add(2, "s", face)
+	}
 	fields.add(3, "s", member)
 	fields.add(6, "s", service)
 	c.lock.Lock()
@@ -242,6 +245,11 @@ func (c *Conn) write(kind byte, fields, body *Body) error {
 
 var errGone = errors.New("the bus closed the connection")
 
+// Refused is a service's answer that it did not do what was asked: the error's name on the bus, and in words.
+type Refused struct{ Name, Reason string }
+
+func (r *Refused) Error() string { return r.Reason }
+
 // ErrLate is of a call that was not answered in time, which may have been carried out all the same.
 var ErrLate = errors.New("was not answered")
 
@@ -270,7 +278,7 @@ func (p *Pending) Wait(most time.Duration) (*Message, error) {
 		return nil, errGone
 	}
 	if m.kind == errorKind {
-		return nil, errors.New(m.Body.String())
+		return nil, &Refused{m.refusal, m.Body.String()}
 	}
 	return m, nil
 }
@@ -301,7 +309,9 @@ func read(in *bufio.Reader) (*Message, error) {
 				m.answers = value
 			}
 		case "g":
-			r.signature()
+			if value := r.signature(); code == 8 {
+				m.kinds = value
+			}
 		default:
 			switch value := r.String(); code {
 			case 1:
@@ -310,6 +320,8 @@ func read(in *bufio.Reader) (*Message, error) {
 				m.Face = value
 			case 3:
 				m.Member = value
+			case 4:
+				m.refusal = value
 			case 7:
 				m.Sender = value
 			}
