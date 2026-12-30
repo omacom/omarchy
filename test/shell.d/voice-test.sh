@@ -34,6 +34,9 @@ assert.strictEqual(active.replyText, "", "what is spoken is not shown too");
 
 // Pi can ask with only a title: no command and no directory to show.
 assert.strictEqual(m.stateFromPayload(JSON.stringify({ active: true, phase: "listening", assistant_text: "Go on?", confirmation: "token" })).replyText, "Go on?");
+assert.strictEqual(m.stateFromPayload(JSON.stringify({ active: true, confirmation: "id-123", user_text: "delete?" })).confirmation, "");
+assert.strictEqual(m.stateFromPayload(JSON.stringify({ active: true, confirmation: "id-456", assistant_text: "  ", command: "", directory: "" })).confirmation, "");
+assert.strictEqual(m.stateFromPayload(JSON.stringify({ active: true, confirmation: "   ", assistant_text: "Go on?" })).confirmation, "");
 
 const closed = m.stateFromPayload(JSON.stringify({ active: false, phase: "speaking" }));
 assert.strictEqual(closed.opened, false);
