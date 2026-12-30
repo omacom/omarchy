@@ -1811,7 +1811,7 @@ func (s *Syncer) CmdVerify() error {
 		for line := range strings.Lines(string(raw)) {
 			fields := strings.SplitN(line, "\t", 3)
 			if len(fields) >= 2 && strings.EqualFold(fields[1], selected) {
-				failMsg("Persistent boot default %s overrides %s", selected, want)
+				failMsg("Persistent boot default %s overrides %s. Clear the saved default in the boot menu.", selected, want)
 				return
 			}
 		}

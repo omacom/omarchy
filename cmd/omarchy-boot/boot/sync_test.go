@@ -2753,13 +2753,17 @@ func TestUKICmdVerifyChecksLoaderDefault(t *testing.T) {
 		if err := s.CmdVerify(); err != nil {
 			t.Fatalf("one-shot snapshot blocked verify: %v", err)
 		}
-		writeEFIVar(t, tmp, "LoaderEntryDefault", snapshot)
-		if err := s.CmdVerify(); err == nil || !strings.Contains(errBuf.String(), snapshot) {
-			t.Fatalf("persistent snapshot passed verify: err=%v stderr=%q", err, errBuf.String())
+		writeEFIVar(t, tmp, "LoaderEntryLastBooted", snapshot)
+		for _, selected := range []string{snapshot, "@saved"} {
+			errBuf.Reset()
+			writeEFIVar(t, tmp, "LoaderEntryDefault", selected)
+			if err := s.CmdVerify(); err == nil || !strings.Contains(errBuf.String(), snapshot) {
+				t.Fatalf("persistent default %s passed verify: err=%v stderr=%q", selected, err, errBuf.String())
+			}
 		}
 	})
 
-	t.Run("verify waits for prefer", func(t *testing.T) {
+	t.Run("verify respects the boot lock", func(t *testing.T) {
 		s.LockPath = filepath.Join(tmp, "lock")
 		lock, err := AcquireLock(s.LockPath, 0)
 		if err != nil {
