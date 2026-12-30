@@ -25,14 +25,39 @@ selection=$(omarchy-menu-select "$(omarchy-i18n remove.multipleTitle)" "${option
   -- --multiple --width 520 --maxheight 520) || exit $?
 
 status=0
+
+# Removals that other selected rows depend on must run first: an AI CLI refuses
+# to uninstall while its user service still exists, and Laravel needs PHP's
+# runtime to remove its Composer package.
+first_pass=()
+second_pass=()
 while IFS= read -r display; do
   [[ -n $display ]] || continue
   key=${key_for_display[$display]:-}
   [[ -n $key ]] || continue
-  action=$(jq -r --arg key "$key" '.[] | select(.key == $key) | .action' "$catalog")
-  [[ -n $action ]] || continue
-  action=${action#omarchy-launch-floating-terminal-with-presentation }
-  OMARCHY_SUDO=${OMARCHY_SUDO:-omarchy-sudo-prompt} bash -c "$action" || status=1
+  if [[ $key == *.service.* || $key == *.php.laravel ]]; then
+    first_pass+=("$display")
+  else
+    second_pass+=("$display")
+  fi
 done < <(jq -r '.[]' <<<"$selection")
+
+run_removal() {
+  local display=$1
+  local key action
+  key=${key_for_display[$display]:-}
+  [[ -n $key ]] || return 0
+  action=$(jq -r --arg key "$key" '.[] | select(.key == $key) | .action' "$catalog")
+  [[ -n $action ]] || return 0
+  action=${action#omarchy-launch-floating-terminal-with-presentation }
+  action=${action#\'}
+  action=${action%\'}
+  OMARCHY_SUDO=${OMARCHY_SUDO:-omarchy-sudo-prompt} bash -c "$action" || status=1
+}
+
+for display in "${first_pass[@]}" "${second_pass[@]}"; do
+  [[ -n $display ]] || continue
+  run_removal "$display"
+done
 
 exit $status
