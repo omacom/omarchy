@@ -115,7 +115,7 @@ SH_STUB
 chmod +x "$mock_bin/dbus-monitor"
 for mode in --consume --inhibited service; do
   args=()
-  [[ $mode == service ]] || args+=("$mode")
+  [[ $mode == "service" ]] || args+=("$mode")
   status=0
   OMARCHY_PATH="$mock_omarchy" PATH="$mock_bin:$PATH" \
     "$sleep_monitor" "${args[@]}" </dev/null >"$tmpdir/output" 2>&1 || status=$?
@@ -134,7 +134,7 @@ exit 17
 SH_STUB
 for mode in --consume --inhibited service; do
   args=()
-  [[ $mode == service ]] || args+=("$mode")
+  [[ $mode == "service" ]] || args+=("$mode")
   status=0
   OMARCHY_PATH="$mock_omarchy" PATH="$mock_bin:$PATH" \
     "$sleep_monitor" "${args[@]}" <<< '   boolean true' >"$tmpdir/output" 2>&1 || status=$?
