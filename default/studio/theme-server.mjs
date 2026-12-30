@@ -128,6 +128,7 @@ function sameFile(...files) {
 }
 
 const stem = name => path.parse(name).name;
+const isSvgVariant = name => name.includes('@') && name.toLowerCase().endsWith('.svg');
 
 // The suffix includes the framing, so road.mp4 and road@32x9.mp4 are
 // distinct companions of road.webp, not two choices in the picker.
@@ -366,6 +367,8 @@ function orderWallpapers(slug, names) {
     taken.add(stem(next));
     renamed.set(name, next);
   }
+  if (![...renamed].some(([name, next]) => name !== next)) return renamed;
+
   const moves = folders.flatMap(folder => {
     const images = listImages(folder).map(({ name }) => [name, renamed.get(name)]);
     // A companion belongs to the wallpaper beside it before any other, or to
@@ -376,8 +379,8 @@ function orderWallpapers(slug, names) {
       if (stems.has(base)) moves.push([path.join(folder, kind), base + suffix, stems.get(base) + suffix]);
     }
     return moves;
-  }).filter(([, name, next]) => name !== next);
-  if (!moves.length) return renamed;
+  // A panorama can keep its number while a texture it references changes names.
+  }).filter(([, name, next]) => name !== next || isSvgVariant(name));
   // Stage swaps together so a failed rename can be unwound in reverse order.
   const sources = new Set(moves.map(([folder, name]) => path.join(folder, name)));
   for (const [folder, , next] of moves) {
@@ -415,10 +418,14 @@ function portableSvg({ file, base, dirs }, next, renamed) {
   let remaining = MAX_VARIANT_BYTES - data.length;
   const svg = data.toString('utf8').replace(/(\s(?:xlink:)?href\s*=\s*["'])(?:\.\/)?([^:"'<>?#]+)(\.(?:webp|jpe?g|png|bmp|gif))(?=["'])/gi,
     (all, prefix, name, ext) => {
-      if (name === base) return prefix + next + ext;
+      // SVG stores a URI inside an XML attribute. Match disk names and
+      // escape the new name for either kind of attribute quote.
+      try { name = decodeURIComponent(name.replaceAll('&amp;', '&')); } catch { return all; }
       const relative = name + ext;
-      // Reordering within a folder doesn't move the image away from its assets.
-      if (renamed) return renamed.has(relative) ? prefix + renamed.get(relative) : all;
+      const target = name === base ? next + ext : renamed?.get(relative);
+      if (renamed && target === relative) return all;
+      if (target) return prefix + encodeURIComponent(target).replaceAll("'", '%27');
+      if (renamed) return all;
       if (relative.split('/').some(part => !part || part.startsWith('.'))) return all;
       for (let i = dirs.length - 1; i >= 0; i--) {
         if (!isContainedDir(dirs[i], path.dirname(relative))) continue;
@@ -457,7 +464,7 @@ function stageFiles(dir, files, action) {
     files.forEach((file, i) => move(file, saved(i)));
     action((i, target, renamed) => {
       const name = path.basename(files[i]);
-      if (name.includes('@') && name.toLowerCase().endsWith('.svg')) {
+      if (isSvgVariant(name)) {
         const item = { file: saved(i), base: name.split('@', 1)[0] };
         writeVariant(target, item, renamed);
         undo.push(() => fs.unlinkSync(target));

@@ -382,6 +382,17 @@ blur = true
   assert.equal(render(path.join(backgrounds, 'light/3-lake@32x9.svg')), '1', 'a picked panorama retains its local texture');
   assert.equal((await fullTheme()).modes.light.wallpapers.length, 3);
 
+  restart(['1-field.jpg', '2-road & sky.jpg', '3-blue tile.png']);
+  fs.copyFileSync(path.join(dropped, 'sky.jpg'), path.join(backgrounds, '2-road & sky.jpg'));
+  execFileSync('magick', ['-size', '16x9', 'xc:blue', path.join(backgrounds, '3-blue tile.png')]);
+  const road = panorama('2-road &amp; sky').replace('tiles/texture.png', '3-blue%20tile.png');
+  fs.writeFileSync(path.join(backgrounds, '2-road & sky@32x9.svg'), road);
+  const firstRoad = path.join(backgrounds, '1-road & sky@32x9.svg');
+  assert.equal((await wallpaper('first', '2-road & sky.jpg')).status, 200);
+  assert.equal(render(firstRoad), '1', 'renumbering preserves an XML-escaped image reference');
+  assert.equal((await wallpaper('drop', '2-field.jpg')).status, 200);
+  assert.equal(render(firstRoad), '1', 'an unmoved panorama follows a renumbered texture');
+
   // A shared still may have companions only in the selected mode. The
   // remaining still must be free to take its number without losing a clip.
   restart(['1-road.jpg', '2-road.jpg', 'light/1-road@32x9.png', 'light/2-road@32x9.png']);
