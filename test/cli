@@ -622,6 +622,22 @@ assert_output_contains "theme preview prefers an exact alacritty-only theme name
 [[ ! -e $legacy_alacritty_dir/colors.toml && -z $(ls -A "$legacy_preview_tmp") ]] || fail "theme preview leaves an alacritty-only theme and the temp directory as it found them"
 pass "theme preview leaves an alacritty-only theme and the temp directory as it found them"
 
+cp "$NEXT_THEME/colors.toml" "$CURRENT_THEME/colors.toml"
+for preview_spec in "empty" "empty-no-color" "empty-then-gruvbox" "double-empty"; do
+  case "$preview_spec" in
+    empty) preview_args=("") ;;
+    empty-no-color) preview_args=("" --no-color) ;;
+    empty-then-gruvbox) preview_args=("" gruvbox --no-color) ;;
+    double-empty) preview_args=("" "" --no-color) ;;
+  esac
+  status=0
+  OMARCHY_PATH="$ROOT" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-dev-theme-preview" "${preview_args[@]}" >"$PI_TMPDIR/preview.out" 2>"$PI_TMPDIR/preview.err" || status=$?
+  (( status == 1 )) && [[ ! -s $PI_TMPDIR/preview.out && $(<"$PI_TMPDIR/preview.err") == "Usage: omarchy-dev-theme-preview"* ]] ||
+    fail "theme preview rejects empty theme argument ($preview_spec)"
+done
+rm -f "$CURRENT_THEME/colors.toml"
+pass "theme preview rejects empty theme arguments"
+
 make_tmpdir THEME_DIR_TMPDIR
 mkdir -p "$THEME_DIR_TMPDIR/.config/omarchy/themes/My Theme"
 

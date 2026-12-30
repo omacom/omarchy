@@ -45,7 +45,7 @@ for arg in "$@"; do
       exit 0
       ;;
     *)
-      if [[ -n $THEME_REF ]]; then
+      if [[ -z $arg || -n $THEME_REF ]]; then
         usage >&2
         exit 1
       fi
