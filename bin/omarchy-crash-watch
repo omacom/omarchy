@@ -10,6 +10,14 @@
 
 set -uo pipefail
 
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "Usage: omarchy-crash-watch"
+  exit 0
+elif (( $# > 0 )); then
+  echo "Usage: omarchy-crash-watch" >&2
+  exit 1
+fi
+
 # See systemd.journal-fields(7) and systemd/sd-messages.h.
 readonly COREDUMP_MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1
 readonly OOMD_KILL_MESSAGE_ID=d989611b15e44c9dbf31e3c81256e4ed

@@ -209,6 +209,9 @@ def run(command: list[str], toast: Toast, title: str, log, note_path: str) -> tu
     except OSError as exc:
         print(exc, file=log)
         return 127, str(exc)
+    # subprocess reports a signal as -N. The log and shell callers expect 128 + N.
+    if status < 0:
+        status = 128 - status
     return status, error or last
 
 

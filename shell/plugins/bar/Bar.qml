@@ -81,7 +81,8 @@ Item {
   property color themeForeground: Commons.Color.bar.text
   property color themeContrastForeground: Commons.Color.background
   property color transparentForeground: Commons.Color.bar.text
-  property color foreground: themeForeground
+  // The text of the panels the bar opens. What sits on the bar is barForeground.
+  property color foreground: Commons.Color.popups.text
   // While the Quake console is down, a clear or glassy bar fills in with the
   // theme background so it reads as the top of the console panel rather than a
   // strip of dimmed wallpaper, and its text goes back to the theme color. Every
@@ -1977,8 +1978,11 @@ Item {
     id: mistWindow
 
     readonly property int depth: root.mistDepthFor(screen)
+    property string surfaceEdge: root.position
+    readonly property bool surfaceVertical: surfaceEdge === "left" || surfaceEdge === "right"
+    property bool reanchoring: false
 
-    visible: root.requestedTransparent && !root.barHidden
+    visible: !reanchoring && root.requestedTransparent && !root.barHidden
     color: "transparent"
     surfaceFormat.opaque: false
     exclusionMode: ExclusionMode.Ignore
@@ -1988,14 +1992,35 @@ Item {
     mask: Region {}
 
     anchors {
-      top: root.position === "top" || root.vertical
-      bottom: root.position === "bottom" || root.vertical
-      left: root.position === "left" || !root.vertical
-      right: root.position === "right" || !root.vertical
+      top: surfaceEdge === "top" || surfaceVertical
+      bottom: surfaceEdge === "bottom" || surfaceVertical
+      left: surfaceEdge === "left" || !surfaceVertical
+      right: surfaceEdge === "right" || !surfaceVertical
     }
 
-    implicitWidth: root.vertical ? depth : 0
-    implicitHeight: root.vertical ? 0 : depth
+    implicitWidth: surfaceVertical ? depth : 0
+    implicitHeight: surfaceVertical ? 0 : depth
+
+    function syncSurfaceEdge() {
+      var nextVertical = root.position === "left" || root.position === "right"
+      var remapping = surfaceVertical !== nextVertical && visible
+      if (remapping) reanchoring = true
+      surfaceEdge = root.position
+      if (remapping) reanchoring = false
+    }
+
+    onVisibleChanged: {
+      if (reanchoring) return
+      if (visible) syncSurfaceEdge()
+      else surfaceEdge = Qt.binding(function() { return root.position })
+    }
+
+    Component.onCompleted: if (visible) surfaceEdge = root.position
+
+    Connections {
+      target: root
+      function onPositionChanged() { if (mistWindow.visible) mistWindow.syncSurfaceEdge() }
+    }
 
     EdgeMist {
       visible: root.mistLevel > 0
@@ -2022,7 +2047,10 @@ Item {
     // before it maps (see BarModel.cutoutPending), so it maps at its floor
     // instead of growing once the windows are laid out. The wait ends once, for
     // good: when the mode settles it, or after two seconds without one.
-    visible: cutoutWaitOver || !cutoutPending
+    property string surfaceEdge: root.position
+    readonly property bool surfaceVertical: surfaceEdge === "left" || surfaceEdge === "right"
+    property bool reanchoring: false
+    visible: !reanchoring && (cutoutWaitOver || !cutoutPending)
     // An explicit zone instead of Auto, so it moves with the surface's
     // thickness in the same commit (settle below).
     exclusionMode: root.barHidden ? ExclusionMode.Ignore : ExclusionMode.Normal
@@ -2085,9 +2113,7 @@ Item {
     // buffer, and the strip comes back once a frame at the new size is up.
     // Until its first frame is up the surface follows the bar directly, so a
     // bar that waits for its notch floor maps at it.
-    property string surfaceEdge: root.position
     property int surfaceThickness: thickness
-    readonly property bool surfaceVertical: surfaceEdge === "left" || surfaceEdge === "right"
     implicitWidth: surfaceVertical ? surfaceThickness : 0
     implicitHeight: surfaceVertical ? 0 : surfaceThickness
 
@@ -2100,9 +2126,21 @@ Item {
     // position and thickness handlers run in.
     readonly property bool resizeDue: presented && (root.vertical !== surfaceVertical || thickness !== surfaceThickness)
 
+    // Flipping between horizontal and vertical edges switches which axis is
+    // doubly anchored (size 0 in zwlr_layer_surface_v1). Quickshell updates
+    // set_size before set_anchor on the GUI thread while the render thread can
+    // still commit a frame on the live surface, which Hyprland rejects with a
+    // protocol error. Unmapping across the orientation flip destroys the old
+    // layer surface so the new one commits its new size and anchors together
+    // before rendering resumes.
     function holdSurface() {
+      var nextVertical = root.position === "left" || root.position === "right"
+      var remapping = surfaceVertical !== nextVertical && visible
+      if (remapping) reanchoring = true
       surfaceEdge = root.position
       surfaceThickness = thickness
+      if (remapping) reanchoring = false
+      return remapping
     }
 
     function finishSettle() {
@@ -2132,11 +2170,29 @@ Item {
       }
     }
 
-    Component.onCompleted: if (!cutoutPending) cutoutWaitOver = true
+    Component.onCompleted: {
+      if (!cutoutPending) cutoutWaitOver = true
+      if (visible) surfaceEdge = root.position
+    }
+    onVisibleChanged: {
+      if (reanchoring) return
+      if (visible) {
+        if (surfaceEdge !== root.position) holdSurface()
+        else surfaceEdge = root.position
+      } else if (!presented) {
+        surfaceEdge = Qt.binding(function() { return root.position })
+      }
+    }
     onThicknessChanged: followLater.restart()
     Connections {
       target: root
-      function onPositionChanged() { followLater.restart() }
+      function onPositionChanged() {
+        if (!barWindow.presented) {
+          if (barWindow.visible && barWindow.surfaceEdge !== root.position) barWindow.holdSurface()
+        } else {
+          followLater.restart()
+        }
+      }
       function onBarHiddenChanged() { if (root.barHidden && barWindow.settle !== "") barWindow.finishSettle() }
     }
 
@@ -2171,7 +2227,7 @@ Item {
         barWindow.settleFrames++
         if (barWindow.settle === "clearing") {
           if (barWindow.settleFrames >= 2) {
-            barWindow.holdSurface()
+            if (barWindow.holdSurface()) settleWatchdog.restart()
             barWindow.settle = "revealing"
             barWindow.settleFrames = 0
           }
@@ -2194,6 +2250,13 @@ Item {
     surfaceFormat.opaque: false
     WlrLayershell.namespace: "omarchy-bar"
     WlrLayershell.layer: WlrLayer.Top
+
+    // Grab unclaimed right presses before Qt can dereference a null activeFocusItem
+    // at window (0,0). Remove once Qt ships qtdeclarative 4360d8e157 (QTBUG-146671).
+    MouseArea {
+      anchors.fill: parent
+      acceptedButtons: Qt.RightButton
+    }
 
     // Only drop input while fullscreen covers the screen. A special workspace
     // exposes the bar above the normal workspace beneath it.
@@ -2237,9 +2300,15 @@ Item {
       width: root.vertical ? barWindow.thickness : parent.width
       height: root.vertical ? parent.height : barWindow.thickness
 
-      Rectangle {
+      // A theme's edge and texture belong to a solid bar: over a clear one they
+      // would be lines across the wallpaper.
+      BorderSurface {
+        readonly property bool solid: !root.transparent && !root.glassy
+
         anchors.fill: parent
         color: root.transparent ? "transparent" : (root.glassy ? root.glassBackground : root.background)
+        borderSpec: solid ? Border.surfaceSpec("bar", "border", root.background, 0) : Border.none()
+        texture: solid ? Border.texture("bar") : null
       }
 
       // Fills a clear or glassy bar with the theme background while the Quake
@@ -2261,10 +2330,12 @@ Item {
     PopupWindow {
       id: tooltipWindow
 
-      visible: root.tooltipShown && root.tooltipTarget !== null && root.tooltipText !== "" && root.targetBelongsToWindow(root.tooltipTarget, barWindow)
+      visible: barWindow.visible && root.tooltipShown && root.tooltipTarget !== null && root.tooltipText !== "" && root.targetBelongsToWindow(root.tooltipTarget, barWindow)
       color: "transparent"
-      implicitWidth: Math.ceil(tooltipBubble.implicitWidth)
-      implicitHeight: Math.ceil(tooltipBubble.implicitHeight)
+      readonly property var shadowSpec: Shadow.surfaceSpec("tooltip")
+      implicitWidth: Math.ceil(tooltipBubble.implicitWidth) + shadowSpec.left + shadowSpec.right
+      implicitHeight: Math.ceil(tooltipBubble.implicitHeight) + shadowSpec.top + shadowSpec.bottom
+      mask: Region { item: tooltipBubble }
 
       // Each show maps a fresh surface at a whole-number scale before Qt receives
       // the output's fractional one. Keep the bubble transparent until it matches the bar.
@@ -2289,8 +2360,8 @@ Item {
           var target = root.tooltipTarget
           if (!root.targetBelongsToWindow(target, barWindow)) return
 
-          var popupWidth = tooltipWindow.implicitWidth
-          var popupHeight = tooltipWindow.implicitHeight
+          var popupWidth = tooltipBubble.width
+          var popupHeight = tooltipBubble.height
           var localX = target.width / 2 - popupWidth / 2
           var localY = target.height + 6
 
@@ -2306,14 +2377,17 @@ Item {
 
           var point = barWindow.contentItem.mapFromItem(target, localX, localY)
           // qmllint disable unresolved-type
-          tooltipWindow.anchor.rect.x = Math.round(point.x)
-          tooltipWindow.anchor.rect.y = Math.round(point.y)
+          tooltipWindow.anchor.rect.x = Math.round(point.x - tooltipWindow.shadowSpec.left)
+          tooltipWindow.anchor.rect.y = Math.round(point.y - tooltipWindow.shadowSpec.top)
           // qmllint enable unresolved-type
         }
       }
 
       BorderSurface {
         id: tooltipBubble
+        x: tooltipWindow.shadowSpec.left
+        y: tooltipWindow.shadowSpec.top
+        shadowSection: "tooltip"
         opacity: tooltipWindow.revealed ? 1 : 0
         implicitWidth: tooltipLabel.implicitWidth + 20
         implicitHeight: tooltipLabel.implicitHeight + 14
@@ -3492,7 +3566,8 @@ Item {
         readonly property int inset: Style.space(2)
 
         visible: opacity > 0
-        opacity: slot.panelOpen && !slot.dragSource ? 0.9 : 0
+        // A module that lights up what its panel hangs from needs no mark.
+        opacity: slot.panelOpen && !slot.dragSource && !(slot.activeItem && slot.activeItem.marksOwnPanel === true) ? 0.9 : 0
         color: Commons.Color.accent
         radius: Math.min(width, height) / 2
         width: root.vertical ? Style.space(2) : slot.panelIndicatorExtent
