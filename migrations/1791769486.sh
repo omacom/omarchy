@@ -73,7 +73,9 @@ ExecStart=
 ExecStart=/usr/bin/usbguard-daemon -f -s -c $usb_removal/daemon.conf
 EOF
   sudo systemctl daemon-reload
-  sudo systemctl reset-failed usbguard.service
+  if systemctl is-failed --quiet usbguard.service; then
+    sudo systemctl reset-failed usbguard.service
+  fi
   sudo systemctl enable usbguard.service
   sudo systemctl restart usbguard.service
 }
