@@ -191,7 +191,7 @@ Item {
 
   // Constant motion, like a spinner: each effect shapes its own easing. At speed 0 only the voice moves it.
   FrameAnimation {
-    running: root.animate && root.live
+    running: root.animate && root.live && (root.speed > 0 || root.hearing)
     onTriggered: {
       root.clock = (root.clock + frameTime * 1000 / Math.max(1, Style.duration(16000)) * root.speed) % 1
       if (root.hearing) root.sampleVoice()
