@@ -19,8 +19,9 @@ if [[ ${backends[*]} == "none" ]]; then
   exit 0
 fi
 
-# Inspect active managed boot-loader configs as root so 0600 files do not fail
-# under set -e, and remove conflicting generated enablements on opt-out.
+# Inspect running cmdline and active managed boot-loader configs as root so 0600
+# files do not fail under set -e, and remove conflicting generated enablements
+# on opt-out. Any read error aborts non-zero so the migration stays pending.
 # Return codes:
 #   0  - nothing to change or rebuild (mark done)
 #   2  - pending rebuild or opt-out cleanup needs omarchy-boot-rebuild
@@ -31,10 +32,46 @@ shopt -s nullglob
 pending_marker=$1
 shift
 
+extract_psr_values() {
+  awk -v strip_comments="$1" '{
+    out=$0
+    if (strip_comments) {
+      out=""; q=""
+      for (i=1; i<=length($0); i++) {
+        c=substr($0, i, 1)
+        if (q == "\"" && c == "\\" && i < length($0)) { out=out c substr($0, ++i, 1) }
+        else if (q != "") { if (c == q) q=""; out=out c }
+        else if (c == "\"" || c == "\047") { q=c; out=out c }
+        else if (c == "#") break
+        else out=out c
+      }
+    }
+    while (match(out, /(^|[[:space:]"'\''=])msm\.psr[_-]enabled=(\\?["'\''])?[^[:space:]"'\''\\]*/)) {
+      tok = substr(out, RSTART, RLENGTH)
+      out = substr(out, RSTART + RLENGTH)
+      sub(/^.*msm\.psr[_-]enabled=(\\?["'\''])?/, "", tok)
+      print tok
+    }
+  }' "$2"
+}
+
 missing=0
 optout=0
 customized=0
+running_enabled=0
 managed_enablements=()
+
+cmdline_vals=$(extract_psr_values 0 /proc/cmdline)
+if [[ -n $cmdline_vals ]]; then
+  while IFS= read -r v; do
+    if [[ -n $v && $v != "1" ]]; then
+      optout=1
+    elif [[ $v == "1" ]]; then
+      running_enabled=1
+    fi
+  done <<<"$cmdline_vals"
+fi
+
 for backend in "$@"; do
   files=()
   case $backend in
@@ -57,23 +94,16 @@ for backend in "$@"; do
   enabled=0
   for f in "${files[@]}"; do
     [[ -f $f ]] || continue
-    while IFS= read -r v; do
-      if [[ -n $v && $v != "1" ]]; then
-        optout=1
-      elif [[ $v == "1" ]]; then
-        enabled=1
-      fi
-    done < <(awk '{
-      out=""; q=""
-      for (i=1; i<=length($0); i++) {
-        c=substr($0, i, 1)
-        if (q != "") { if (c == q) q=""; out=out c }
-        else if (c == "\"" || c == "\047") { q=c; out=out c }
-        else if (c == "#") break
-        else out=out c
-      }
-      print out
-    }' "$f" | grep -Eo '(^|[[:space:]"'\''=])msm\.psr[_-]enabled=["'\'']?[^[:space:]"'\'']*' | sed 's/^.*msm\.psr[_-]enabled=["'\'']\{0,1\}//' || true)
+    vals=$(extract_psr_values 1 "$f")
+    if [[ -n $vals ]]; then
+      while IFS= read -r v; do
+        if [[ -n $v && $v != "1" ]]; then
+          optout=1
+        elif [[ $v == "1" ]]; then
+          enabled=1
+        fi
+      done <<<"$vals"
+    fi
 
     if [[ $f == "/etc/limine-entry-tool.d/hp-omnibook-ultra-14-psr.conf" || $f == "/etc/cmdline.d/hp-omnibook-ultra-14-psr.conf" ]]; then
       content=$(<"$f")
@@ -102,7 +132,7 @@ if ((optout)); then
 fi
 
 if ((!missing)); then
-  if [[ -e $pending_marker ]] || ! grep -Eq '(^|[[:space:]"'\''])msm\.psr[_-]enabled=["'\'']?1([[:space:]"'\'']|$)' /proc/cmdline; then
+  if [[ -e $pending_marker ]] || ((!running_enabled)); then
     install -Dm644 /dev/null "$pending_marker"
     exit 2
   fi
