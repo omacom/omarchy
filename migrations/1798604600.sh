@@ -19,37 +19,40 @@ if [[ ${backends[*]} == "none" ]]; then
   exit 0
 fi
 
-# Inspect running cmdline and active managed boot-loader configs as root so 0600
-# files do not fail under set -e, and remove conflicting generated enablements
-# on opt-out. Any read error exits non-zero so the migration stays pending.
-action=$(sudo bash -euo pipefail -s -- "$pending_marker" "${backends[@]}" <<'EOF'
+# Inspect the running kernel and each managed boot loader's effective command
+# line, and remove conflicting generated enablements on opt-out. Any inspection
+# failure exits non-zero so the migration stays pending.
+action=$(sudo env PATH="$PATH" OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail -s -- "$pending_marker" "${backends[@]}" <<'EOF'
 shopt -s nullglob
 pending_marker=$1
 shift
 
 extract_psr_values() {
-  awk -v mode="$1" '{
+  awk '{
     out=$0
-    if (mode == "dropin") {
-      if (out ~ /^[[:space:]]*#/) next
-    } else if (mode == "limine") {
-      out=""; q=""
-      for (i=1; i<=length($0); i++) {
-        c=substr($0, i, 1)
-        if (q == "\"" && c == "\\" && i < length($0)) { out=out c substr($0, ++i, 1) }
-        else if (q != "") { if (c == q) q=""; out=out c }
-        else if (c == "\"" || c == "\047") { q=c; out=out c }
-        else if (c == "#") break
-        else out=out c
-      }
-    }
-    while (match(out, /(^|[[:space:]"'\''=])msm\.psr[_-]enabled=(\\?["'\''])?[^[:space:]"'\''\\]*/)) {
+    while (match(out, /(^|[[:space:]])msm\.psr[_-]enabled=["'\'']?[^[:space:]"'\'']*/)) {
       tok = substr(out, RSTART, RLENGTH)
       out = substr(out, RSTART + RLENGTH)
-      sub(/^.*msm\.psr[_-]enabled=(\\?["'\''])?/, "", tok)
+      sub(/^.*msm\.psr[_-]enabled=["'\'']?/, "", tok)
       print tok
     }
-  }' "$2"
+  }'
+}
+
+limine_kernel() {
+  local first="" pkgbase k
+  for pkgbase in /usr/lib/modules/*/pkgbase; do
+    [[ -f $pkgbase ]] || continue
+    k=$(<"$pkgbase")
+    if [[ $k == "linux-omarchy" ]]; then
+      printf '%s\n' "$k"
+      return
+    fi
+    if [[ -z $first && -n $k ]]; then
+      first=$k
+    fi
+  done
+  printf '%s\n' "${first:-default}"
 }
 
 missing=0
@@ -58,7 +61,7 @@ customized=0
 running_enabled=0
 managed_enablements=()
 
-cmdline_vals=$(extract_psr_values raw /proc/cmdline)
+cmdline_vals=$(extract_psr_values </proc/cmdline)
 if [[ -n $cmdline_vals ]]; then
   while IFS= read -r v; do
     if [[ -n $v && $v != "1" ]]; then
@@ -70,53 +73,40 @@ if [[ -n $cmdline_vals ]]; then
 fi
 
 for backend in "$@"; do
-  entries=()
   case $backend in
   limine)
-    for f in /etc/default/limine /etc/limine-entry-tool.conf; do
-      if [[ -f $f ]]; then
-        entries+=("limine:$f")
-      fi
-    done
-    for f in /usr/share/limine-entry-tool.d/*.conf /etc/limine-entry-tool.d/*.conf; do
-      entries+=("limine:$f")
-    done
+    effective=$(limine-entry-tool --get-cmdline "$(limine_kernel)" | tail -n 1)
+    dropin=/etc/limine-entry-tool.d/hp-omnibook-ultra-14-psr.conf
     ;;
   systemd-boot)
-    if [[ -f /etc/kernel/cmdline ]]; then
-      entries+=("raw:/etc/kernel/cmdline")
-    fi
-    for f in /etc/cmdline.d/*.conf; do
-      entries+=("dropin:$f")
-    done
+    effective=$(omarchy-boot-sync cmdline)
+    dropin=/etc/cmdline.d/hp-omnibook-ultra-14-psr.conf
+    ;;
+  *)
+    continue
     ;;
   esac
 
   enabled=0
-  for entry in "${entries[@]}"; do
-    mode=${entry%%:*}
-    f=${entry#*:}
-    [[ -f $f ]] || continue
-    vals=$(extract_psr_values "$mode" "$f")
-    if [[ -n $vals ]]; then
-      while IFS= read -r v; do
-        if [[ -n $v && $v != "1" ]]; then
-          optout=1
-        elif [[ $v == "1" ]]; then
-          enabled=1
-        fi
-      done <<<"$vals"
-    fi
-
-    if [[ $f == "/etc/limine-entry-tool.d/hp-omnibook-ultra-14-psr.conf" || $f == "/etc/cmdline.d/hp-omnibook-ultra-14-psr.conf" ]]; then
-      content=$(<"$f")
-      if [[ $content == 'KERNEL_CMDLINE[default]+=" msm.psr_enabled=1"' || $content == "msm.psr_enabled=1" ]]; then
-        managed_enablements+=("$f")
-      else
-        customized=1
+  vals=$(printf '%s\n' "$effective" | extract_psr_values)
+  if [[ -n $vals ]]; then
+    while IFS= read -r v; do
+      if [[ -n $v && $v != "1" ]]; then
+        optout=1
+      elif [[ $v == "1" ]]; then
+        enabled=1
       fi
+    done <<<"$vals"
+  fi
+
+  if [[ -f $dropin ]]; then
+    content=$(<"$dropin")
+    if [[ $content == 'KERNEL_CMDLINE[default]+=" msm.psr_enabled=1"' || $content == "msm.psr_enabled=1" ]]; then
+      managed_enablements+=("$dropin")
+    else
+      customized=1
     fi
-  done
+  fi
 
   if ((!enabled)); then
     missing=1
