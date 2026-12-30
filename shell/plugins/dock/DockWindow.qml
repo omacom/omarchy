@@ -980,7 +980,7 @@ PanelWindow {
 
       PopupMenuRow {
         id: visibilityRow
-        visible: window.settingsMenu
+        visible: window.settingsMenu && !window.inBar
         text: Commons.I18n.t("dock.visibility")
         submenu: true
         submenuBefore: window.submenuBefore
@@ -991,7 +991,7 @@ PanelWindow {
 
       PopupMenuRow {
         id: backgroundRow
-        visible: window.settingsMenu
+        visible: window.settingsMenu && !window.inBar
         text: Commons.I18n.t("dock.background")
         submenu: true
         submenuBefore: window.submenuBefore

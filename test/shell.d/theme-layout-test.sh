@@ -63,6 +63,17 @@ strict.deepEqual(styled(plainBar.bar).layout, {
 })
 strict.deepEqual(plainBar.bar.layout, own.bar.layout, 'what is saved has no styles')
 
+// A dock in the bar has its middle to itself until the user moves it out.
+const taskbar = { dock: { position: 'bar' } }
+const inBar = lay(own, taskbar)
+strict.deepEqual(inBar.bar.layout, { left: own.bar.layout.left, centerBegin: [], center: [], centerEnd: [], right: [...own.bar.layout.right, ...own.bar.layout.center] })
+strict.deepEqual(split(inBar, own, taskbar).own, own)
+const movedOut = copy(inBar)
+movedOut.dock.position = 'left'
+const out = split(movedOut, own, taskbar)
+strict.deepEqual(out.own, own)
+strict.deepEqual(lay(out.own, taskbar, out.edits), own, 'the middle comes back')
+
 // A lock screen of the user's own, under a theme's, under a change made to that.
 const locked = { ...own, lock: { layout: 'clock', blur: false } }
 const lockTheme = { lock: { layout: 'splash' } }
