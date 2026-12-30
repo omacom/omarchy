@@ -75,11 +75,7 @@ Panel {
   property var detectedLocationState: ({ name: "", latitude: null, longitude: null, country: "" })
   property bool detectingLocation: false
   readonly property bool autoLocation: Model.isAutoLocation(configuredLocationState)
-  onAutoLocationChanged: {
-    if (!autoLocation) return
-    if (isRefreshPaused()) refreshDeferredWhileLocked = true
-    else detectLocation()
-  }
+  onAutoLocationChanged: if (autoLocation) detectLocation()
 
   // The query is the wttr.in path segment (coordinates when known, else the
   // encoded name); empty means wttr.in's own IP auto-detect, used only when
@@ -96,10 +92,7 @@ Panel {
     dailyForecastRetries = 0
     forecastProc.running = false
     dailyForecastProc.running = false
-    if (isRefreshPaused()) {
-      refreshDeferredWhileLocked = true
-      return
-    }
+    if (deferRefreshIfPaused()) return
     Qt.callLater(refresh)
   }
 
@@ -173,6 +166,12 @@ Panel {
     return !startupSettled || !!(root.bar && root.bar.sessionLocked)
   }
 
+  function deferRefreshIfPaused() {
+    if (!isRefreshPaused()) return false
+    refreshDeferredWhileLocked = true
+    return true
+  }
+
   onRefreshIntervalMsChanged: resumeIntervalMs = 0
 
   onSessionLockedChanged: {
@@ -196,10 +195,7 @@ Panel {
   }
 
   function runScheduledRefresh() {
-    if (isRefreshPaused()) {
-      refreshDeferredWhileLocked = true
-      return
-    }
+    if (deferRefreshIfPaused()) return
     lastScheduledRefreshMs = Date.now()
     refreshDeferredWhileLocked = false
     resumeIntervalMs = 0
@@ -224,10 +220,7 @@ Panel {
   }
 
   function refresh() {
-    if (isRefreshPaused()) {
-      refreshDeferredWhileLocked = true
-      return
-    }
+    if (deferRefreshIfPaused()) return
     // Each full refresh cycle gets a fresh retry budget, so an earlier
     // exhausted round (e.g. waking with the network still down) doesn't
     // starve retries for the rest of the session.
@@ -245,20 +238,14 @@ Panel {
   }
 
   function detectLocation() {
-    if (isRefreshPaused()) {
-      refreshDeferredWhileLocked = true
-      return
-    }
+    if (deferRefreshIfPaused()) return
     if (locationProc.running) return
     detectingLocation = true
     locationProc.running = true
   }
 
   function refreshDailyForecast(sourceReport) {
-    if (isRefreshPaused()) {
-      refreshDeferredWhileLocked = true
-      return
-    }
+    if (deferRefreshIfPaused()) return
     if (dailyForecastProc.running) return
 
     var lat = parseFloat(String(root.locationState.latitude))
@@ -444,10 +431,7 @@ Panel {
   }
 
   function startForecast() {
-    if (isRefreshPaused()) {
-      refreshDeferredWhileLocked = true
-      return
-    }
+    if (deferRefreshIfPaused()) return
     if (forecastProc.running) return
     forecastRequestQuery = locationQuery
     forecastProc.running = true
@@ -493,10 +477,7 @@ Panel {
   // wttr.in can be slow or flaky, especially for a location it hasn't
   // cached yet. Retry a few times before leaving it to the refresh timer.
   function scheduleForecastRetry() {
-    if (isRefreshPaused()) {
-      refreshDeferredWhileLocked = true
-      return
-    }
+    if (deferRefreshIfPaused()) return
     if (forecastRetries >= 3) return
     forecastRetries++
     forecastRetryTimer.restart()
@@ -512,10 +493,7 @@ Panel {
   // bar icon, so a dropped response (e.g. waking before the network is back)
   // must retry rather than wait out the refresh timer with a stale icon.
   function scheduleDailyForecastRetry() {
-    if (isRefreshPaused()) {
-      refreshDeferredWhileLocked = true
-      return
-    }
+    if (deferRefreshIfPaused()) return
     if (dailyForecastRetries >= 3) return
     dailyForecastRetries++
     dailyForecastRetryTimer.restart()
@@ -619,10 +597,7 @@ Panel {
   readonly property bool online: Networking.connectivity === NetworkConnectivity.Full
   onOnlineChanged: {
     if (!online) return
-    if (isRefreshPaused()) {
-      refreshDeferredWhileLocked = true
-      return
-    }
+    if (deferRefreshIfPaused()) return
     resumeIntervalMs = 0
     refreshTimer.restart()
     runScheduledRefresh()
@@ -633,7 +608,6 @@ Panel {
     interval: root.resumeIntervalMs > 0 ? root.resumeIntervalMs : root.refreshIntervalMs
     running: !root.refreshPaused
     repeat: true
-    triggeredOnStart: false
     onTriggered: {
       var resumedShort = root.resumeIntervalMs > 0
       root.runScheduledRefresh()
