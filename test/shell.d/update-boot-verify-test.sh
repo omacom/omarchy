@@ -105,7 +105,8 @@ for platform in x86 aarch64; do
   ! reboot_offered || fail "$platform systemd-boot: failing verify offers no reboot" "$(cat "$SUDO_TEST_LOG")"
   grep -q '^step:omarchy-update-stay-awake stop' "$SUDO_TEST_LOG" ||
     fail "$platform systemd-boot: Stay Awake is released after failed verify" "$(cat "$SUDO_TEST_LOG")"
-  grep -q 'The boot image for linux-omarchy is 7.3.10' "$tmp/err" && grep -q 'The update is not finished' "$tmp/err" ||
+  grep -q 'The boot image for linux-omarchy is 7.3.10' "$tmp/err" &&
+    grep -qF -- "$("$SUDO_TEST_ROOT/bin/omarchy-i18n" update.bootUnverified "omarchy update")" "$tmp/err" ||
     fail "$platform systemd-boot: failing verify explains why without offering a reboot" "$(cat "$tmp/err")"
 done
 pass "x86 and plain aarch64 systemd-boot updates verify boot images after AUR and block reboot on failure"
