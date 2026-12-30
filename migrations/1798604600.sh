@@ -14,18 +14,20 @@ mapfile -t backends < <(omarchy-boot-backend --managed 2>/dev/null || true)
 ((${#backends[@]} > 0)) && [[ ${backends[*]} != "none" ]] || exit 0
 
 # Inspect active managed boot-loader configs as root so 0600 files do not fail
-# under set -e.
+# under set -e, and clean up generated enablements during pending rollback.
 # Return codes:
-#   0  - already enabled outside our drop-in on every managed loader
+#   0  - nothing to change or rebuild (mark done)
+#   2  - pending rebuild or rollback recovery needs omarchy-boot-rebuild
 #   10 - enable hp-omnibook-ultra-14-psr and rebuild
-#   20 - explicit opt-out (msm.psr_enabled / msm.psr-enabled != 1) found;
-#        if our own drop-in still enables PSR it must be removed on pending recovery
-#   21 - explicit opt-out found in hp-omnibook-ultra-14-psr.conf itself
 status=0
-sudo bash -euo pipefail -s -- "${backends[@]}" <<'EOF' || status=$?
+sudo bash -euo pipefail -s -- "$pending_marker" "${backends[@]}" <<'EOF' || status=$?
 shopt -s nullglob
+pending_marker=$1
+shift
+
 missing=0
-external_optout=0
+optout=0
+managed_enablements=()
 for backend in "$@"; do
   files=()
   case $backend in
@@ -46,16 +48,19 @@ for backend in "$@"; do
   other_enabled=0
   for f in "${files[@]}"; do
     [[ -f $f ]] || continue
+    file_optout=0
     while IFS= read -r v; do
       if [[ -n $v && $v != "1" ]]; then
-        if [[ ${f##*/} == "hp-omnibook-ultra-14-psr.conf" ]]; then
-          exit 21
-        fi
-        external_optout=1
+        optout=1
+        file_optout=1
       elif [[ $v == "1" && ${f##*/} != "hp-omnibook-ultra-14-psr.conf" ]]; then
         other_enabled=1
       fi
     done < <(grep -v '^[[:space:]]*#' "$f" | grep -Eo '(^|[[:space:]"'\''])msm\.psr[_-]enabled=["'\'']?[^[:space:]"'\'']*' | sed 's/^.*msm\.psr[_-]enabled=["'\'']\{0,1\}//' || true)
+
+    if [[ ${f##*/} == "hp-omnibook-ultra-14-psr.conf" ]] && ((!file_optout)); then
+      managed_enablements+=("$f")
+    fi
   done
 
   if ((!other_enabled)); then
@@ -63,46 +68,35 @@ for backend in "$@"; do
   fi
 done
 
-if ((external_optout)); then
-  exit 20
-fi
-if ((!missing)); then
+if ((optout)); then
+  if [[ -e $pending_marker ]]; then
+    for f in "${managed_enablements[@]}"; do
+      rm -f "$f"
+    done
+    exit 2
+  fi
   exit 0
 fi
+
+if ((!missing)); then
+  if [[ -e $pending_marker ]]; then
+    exit 2
+  fi
+  exit 0
+fi
+
 exit 10
 EOF
 
-if ((status == 20 || status == 21)); then
-  if [[ -e $pending_marker ]]; then
-    if ((status == 20)); then
-      sudo omarchy-boot-cmdline unset hp-omnibook-ultra-14-psr
-    fi
-    if ! sudo omarchy-boot-rebuild; then
-      echo "A boot image was not rebuilt. Fix the error above, then run omarchy-migrate again before rebooting." >&2
-      exit 1
-    fi
-    omarchy-state set reboot-required
-    sudo rm -f "$pending_marker"
-  fi
+if ((status == 0)); then
   sudo install -Dm644 /dev/null "$done_marker"
   exit 0
-elif ((status == 0)); then
-  if [[ -e $pending_marker ]]; then
-    if ! sudo omarchy-boot-rebuild; then
-      echo "A boot image was not rebuilt. Fix the error above, then run omarchy-migrate again before rebooting." >&2
-      exit 1
-    fi
-    omarchy-state set reboot-required
-    sudo rm -f "$pending_marker"
-  fi
-  sudo install -Dm644 /dev/null "$done_marker"
-  exit 0
-elif ((status != 10)); then
+elif ((status == 10)); then
+  sudo install -Dm644 /dev/null "$pending_marker"
+  sudo omarchy-boot-cmdline set hp-omnibook-ultra-14-psr msm.psr_enabled=1
+elif ((status != 2)); then
   exit "$status"
 fi
-
-sudo install -Dm644 /dev/null "$pending_marker"
-sudo omarchy-boot-cmdline set hp-omnibook-ultra-14-psr msm.psr_enabled=1
 
 if ! sudo omarchy-boot-rebuild; then
   echo "A boot image was not rebuilt. Fix the error above, then run omarchy-migrate again before rebooting." >&2

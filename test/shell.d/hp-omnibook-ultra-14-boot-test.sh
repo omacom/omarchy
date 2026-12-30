@@ -79,3 +79,20 @@ printf 'quiet msm.psr-enabled=0\n' >"$test_tmp/kernel-cmdline-hyphen-optout"
 TEST_KERNEL_CMDLINE="$test_tmp/kernel-cmdline-hyphen-optout" TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
 [[ ! -s $cmdline_log ]] || fail "boot leaf preserves hyphenated PSR opt-out" "$(<"$cmdline_log")"
 pass "boot leaf preserves hyphenated PSR opt-out"
+
+: >"$cmdline_log"
+TEST_EXISTING_GROUP="msm.psr_enabled=1" TEST_KERNEL_CMDLINE="$test_tmp/kernel-cmdline-optout" TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
+[[ $(<"$cmdline_log") == "unset hp-omnibook-ultra-14-psr" ]] ||
+  fail "boot leaf removes managed PSR enablement on external opt-out" "$(<"$cmdline_log")"
+pass "boot leaf removes managed PSR enablement on external opt-out"
+
+dual_limine="$test_tmp/dual-limine"
+dual_cmdline="$test_tmp/dual-cmdline"
+mkdir -p "$dual_limine" "$dual_cmdline"
+printf 'KERNEL_CMDLINE[default]+=" msm.psr_enabled=0"\n' >"$dual_limine/hp-omnibook-ultra-14-psr.conf"
+printf 'msm.psr_enabled=1\n' >"$dual_cmdline/hp-omnibook-ultra-14-psr.conf"
+: >"$cmdline_log"
+TEST_LIMINE_DIR="$dual_limine" TEST_CMDLINE_DIR="$dual_cmdline" TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
+[[ -e $dual_limine/hp-omnibook-ultra-14-psr.conf && ! -e $dual_cmdline/hp-omnibook-ultra-14-psr.conf && ! -s $cmdline_log ]] ||
+  fail "boot leaf removes stale enablement on other loader while keeping group opt-out"
+pass "boot leaf removes stale enablement on other loader while keeping group opt-out"
