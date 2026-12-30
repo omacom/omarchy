@@ -353,11 +353,8 @@ Item {
     }
   }
 
-  // Releasing flock writes nothing, so wait in the kernel on omarchy-update.lock
-  // with zero polling until the terminal update (and any child holding it) exits.
-  // If a second terminal update acquires the lock before wait-lock reconciles
-  // (keeping externalCliActive true), or wait-lock exits with an error, restart
-  // the watcher instead of letting the binding stay satisfied with a stopped process.
+  // A second terminal update can acquire the lock before wait-lock exits.
+  // In that case externalCliActive stays true and a binding would never restart it.
   function syncExternalWait() {
     if (root.externalCliActive) {
       externalWaitRestartTimer.stop()

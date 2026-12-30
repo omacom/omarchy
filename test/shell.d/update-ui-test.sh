@@ -1381,6 +1381,15 @@ def terminal_only_unsafe_and_logout():
     assert session("wait-lock")["status"] == "idle"
     assert not (runtime_dir / "omarchy-update/current.json").exists()
 
+    # A read-only holder lets us release flock after the final write-close.
+    with lock_path.open("rb") as holder:
+        fcntl.flock(holder, fcntl.LOCK_EX)
+        assert session("status")["externalCli"]
+        waiter = subprocess.Popen([SESSION, "wait-lock"], env=env, stdout=subprocess.PIPE, text=True)
+        lock_path.write_text(f"{os.getpid()}\n")
+        time.sleep(0.5)
+    assert json.loads(waiter.communicate(timeout=15)[0])["status"] == "idle"
+
 
 globals()[sys.argv[1]]()
 PY

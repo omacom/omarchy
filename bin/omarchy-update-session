@@ -12,6 +12,7 @@ import json
 import os
 import re
 import secrets
+import select
 import shlex
 import shutil
 import signal
@@ -1676,22 +1677,18 @@ def wait_for_lock_release(lock_path: Path) -> None:
         ifd = -1
     if ifd >= 0:
         try:
+            poller = select.poll()
+            poller.register(ifd, select.POLLIN)
             while True:
                 wd = libc.inotify_add_watch(ifd, os.fsencode(str(lock_path)), mask)
                 if not update_lock_holder()[0]:
                     return
                 if wd < 0:
                     break
-                # Reuse the watch until close. Removing it queues IN_IGNORED
-                # and would wake our next read while the lock is still held.
-                os.read(ifd, 4096)
-                # Linux's __fput() fires fsnotify_close() before locks_remove_file().
-                # On multicore hosts, allow the exiting holder to finish releasing
-                # its flock before blocking again for another close event.
-                for _ in range(10):
-                    if not update_lock_holder()[0]:
-                        return
-                    time.sleep(0.005)
+                # Close can precede unlock, which sends no further event.
+                # Recheck a live lock even if this was the last close.
+                if poller.poll(2000):
+                    os.read(ifd, 4096)
         finally:
             os.close(ifd)
     if update_lock_holder()[0]:
