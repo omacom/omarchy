@@ -161,6 +161,7 @@ ShellRoot {
         layout: {
           left: [{ id: "test.a" }],
           center: [{ id: "test.clock" }],
+          centerBegin: [{ id: "test.alias" }],
           centerEnd: [{ id: "test.alias", source: root.rootPath + "/test/shell.d/fixtures/acme.width/BarWidget.qml", limit: 30 }],
           right: [{ id: "test.twin" }, { id: "test.b" }, { id: "test.twin" }, { id: "test.c" }]
         }
@@ -244,6 +245,9 @@ ShellRoot {
       }, 180],
       [function() {
         var strip = root.slotOf("test.alias", "centerEnd").activeItem
+        var builtin = root.slotOf("test.alias", "centerBegin").activeItem
+        var own = strip.bar.moduleWidgets("test.alias")
+        root.check(own.indexOf(strip) !== -1 && own.indexOf(builtin) === -1, "the scoped lookup only returns the custom widget's own instances")
         root.check(strip.barAvailableWidth > 0 && strip.bar && !("moduleSlots" in strip.bar) && !("slotWindow" in strip.bar), "a custom widget sharing a built-in ID gets a width and a scoped bar")
         root.beforeDrag = strip.barAvailableWidth
         root.lift(root.slotOf("test.b", "right"))

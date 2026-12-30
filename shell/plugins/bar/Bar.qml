@@ -437,7 +437,7 @@ Item {
       _targetBelongsToWindow: function(target, window) { return root.targetBelongsToWindow(target, window) },
       _moduleWidgets: function(requestedId) {
         return String(requestedId || "") === String(moduleName || "")
-          ? root.moduleWidgets(moduleName) : []
+          ? root.moduleWidgets(moduleName, key) : []
       },
       _run: function(command) { root.run(command) }
     })
@@ -999,13 +999,14 @@ Item {
 
   // Every live instance of a widget id. A bar surface is built per monitor, so
   // a widget that appears once in the layout is still live once per screen.
-  function moduleWidgets(pluginId) {
+  function moduleWidgets(pluginId, ownerKey) {
     var id = String(pluginId || "")
     var items = []
     if (!id) return items
     for (var i = 0; i < widgetHosts.length; i++) {
       var host = widgetHosts[i]
       if (!host || !host.activeItem || host.moduleName !== id) continue
+      if (ownerKey && host.pluginApiId !== ownerKey) continue
       items.push(host.activeItem)
     }
     return items
