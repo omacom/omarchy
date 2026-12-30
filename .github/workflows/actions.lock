@@ -5,6 +5,10 @@ version: 'v0.0.3'
 workflows:
     '.github/workflows/ci-qemu-image.yml':
         - 'actions/checkout@v7.0.1'
+    '.github/workflows/go-lint.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-go@v7.1.0'
+        - 'golangci/golangci-lint-action@v10.0.0'
     '.github/workflows/i18n-check.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
@@ -29,6 +33,11 @@ dependencies:
         commit: 'sha1-d3f86a106a0bac45b974a628896c90dbdf5c8093'
         owner_id: 44036562
         repo_id: 192626254
+    'actions/setup-go@v7.1.0':
+        ref: 'v7.1.0'
+        commit: 'sha1-d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
+        owner_id: 44036562
+        repo_id: 192624594
     'actions/setup-node@v7.2.0':
         ref: 'v7.2.0'
         commit: 'sha1-8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
@@ -49,3 +58,8 @@ dependencies:
         commit: 'sha1-5fa07d19c267d19e29f4341f10fdf7f516375038'
         owner_id: 9919
         repo_id: 1217640442
+    'golangci/golangci-lint-action@v10.0.0':
+        ref: 'v10.0.0'
+        commit: 'sha1-7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6'
+        owner_id: 35628013
+        repo_id: 232539879
