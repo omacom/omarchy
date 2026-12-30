@@ -21,7 +21,11 @@ if omarchy-cmd-missing snapper; then
 fi
 
 # Without the boot commands (an older install), snapshots work as on Limine.
-backend=$(omarchy-boot-backend 2>/dev/null || echo limine)
+if omarchy-cmd-missing omarchy-boot-backend; then
+  backend=limine
+else
+  backend=$(omarchy-boot-backend)
+fi
 
 # The snapshot the running system was booted from, if any.
 booted_snapshot() {
