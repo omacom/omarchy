@@ -251,26 +251,18 @@ func TestSiteConcurrent(t *testing.T) {
 	run := siteTestSeq.Add(1)
 	sharedHost := fmt.Sprintf("shared.race-%d.test", run)
 	sharedWant := fmt.Sprintf("race-%d.test", run)
-	const workers = 16
 	var wg sync.WaitGroup
-	errs := make(chan string, workers*2)
-	for i := range workers {
-		wg.Add(1)
-		go func(id int) {
-			defer wg.Done()
+	for id := range 16 {
+		wg.Go(func() {
 			if got := site(sharedHost); got != sharedWant {
-				errs <- fmt.Sprintf("shared: got %q, want %q", got, sharedWant)
+				t.Errorf("shared: got %q, want %q", got, sharedWant)
 			}
 			host := fmt.Sprintf("sub.race-%d-%d.test", run, id)
 			want := fmt.Sprintf("race-%d-%d.test", run, id)
 			if got := site(host); got != want {
-				errs <- fmt.Sprintf("%s: got %q, want %q", host, got, want)
+				t.Errorf("%s: got %q, want %q", host, got, want)
 			}
-		}(i)
+		})
 	}
 	wg.Wait()
-	close(errs)
-	for msg := range errs {
-		t.Error(msg)
-	}
 }

@@ -103,12 +103,6 @@ func (b *bridge) hooked(name string) bool {
 	return b.hooks[name]
 }
 
-func (b *bridge) hook(name string) {
-	b.mu.Lock()
-	b.hooks[name] = true
-	b.mu.Unlock()
-}
-
 func (b *bridge) installHooks() {
 	origConfirm, origCard, origWallet, origMail := confirmed, savedCard, chosenWallet, theirMail
 	origWaitMail, origMailUsed, origAddress, origRequested := waitMail, mailUsed, webAddress, requested
@@ -267,9 +261,11 @@ func (b *bridge) do(a asked) (any, error) {
 	}
 	switch a.Op {
 	case "hooks":
+		b.mu.Lock()
 		for _, name := range a.Hooks {
-			b.hook(name)
+			b.hooks[name] = true
 		}
+		b.mu.Unlock()
 		return nil, nil
 	case "wait":
 		personWait = time.Duration(a.Most) * time.Second
@@ -400,10 +396,8 @@ func TestBridgeConcurrentOps(t *testing.T) {
 	pilotID := p.(int)
 
 	var wg sync.WaitGroup
-	for i := range 8 {
-		wg.Add(1)
-		go func(id int) {
-			defer wg.Done()
+	for id := range 8 {
+		wg.Go(func() {
 			for range 10 {
 				if _, err := b.do(asked{Op: "hooks", Hooks: []string{"confirm", "card", "wallet", "mail", "waited", "used", "address", "person"}}); err != nil {
 					t.Errorf("hooks: %v", err)
@@ -425,7 +419,7 @@ func TestBridgeConcurrentOps(t *testing.T) {
 					t.Errorf("state: %v", err)
 				}
 			}
-		}(i)
+		})
 	}
 	wg.Wait()
 }
