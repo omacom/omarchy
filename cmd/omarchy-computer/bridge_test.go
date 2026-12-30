@@ -23,7 +23,12 @@ func TestMain(m *testing.M) {
 		launchHidden = func(words []string) error {
 			words[4] = chromium
 			words = append(words[:len(words)-1], "--headless=new", "--no-sandbox", "about:blank")
-			return exec.Command(words[0], words[1:]...).Start()
+			cmd := exec.Command(words[0], words[1:]...)
+			if err := cmd.Start(); err != nil {
+				return err
+			}
+			go cmd.Wait()
+			return nil
 		}
 	}
 	if len(os.Args) == 2 && os.Args[1] == "helper" {
@@ -56,14 +61,22 @@ type asked struct {
 
 type bridge struct {
 	mu      sync.Mutex
+	stateMu sync.RWMutex
 	out     *json.Encoder
 	pilots  []*webPilot
 	pending map[int]chan json.RawMessage
+	hooks   map[string]bool
 	asks    int
 }
 
 func newBridge() *bridge {
-	return &bridge{out: json.NewEncoder(os.Stdout), pending: map[int]chan json.RawMessage{}}
+	b := &bridge{
+		out:     json.NewEncoder(os.Stdout),
+		pending: map[int]chan json.RawMessage{},
+		hooks:   map[string]bool{},
+	}
+	b.installHooks()
+	return b
 }
 
 func (b *bridge) send(what object) {
@@ -83,59 +96,92 @@ func (b *bridge) ask(name string, args ...any) json.RawMessage {
 	return <-answer
 }
 
+func (b *bridge) hooked(name string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.hooks[name]
+}
+
 func (b *bridge) hook(name string) {
-	switch name {
-	case "confirm":
-		confirmed = func(label, loss string, o *order, w *wallet) (bool, error) {
-			said := object{"label": label, "loss": loss}
-			if o != nil {
-				shown := object{"site": o.Site, "shop": o.Shop, "total": o.Total, "about": o.about}
-				if o.summary != "" {
-					shown["summary"] = o.summary
-				}
-				if o.card != "" {
-					shown["card"], shown["hosts"] = o.card, o.hosts
-				}
-				said["order"] = shown
+	b.mu.Lock()
+	b.hooks[name] = true
+	b.mu.Unlock()
+}
+
+func (b *bridge) installHooks() {
+	origConfirm, origCard, origWallet, origMail := confirmed, savedCard, chosenWallet, theirMail
+	origWaitMail, origMailUsed, origAddress, origRequested := waitMail, mailUsed, webAddress, requested
+	confirmed = func(label, loss string, o *order, w *wallet) (bool, error) {
+		if !b.hooked("confirm") {
+			return origConfirm(label, loss, o, w)
+		}
+		said := object{"label": label, "loss": loss}
+		if o != nil {
+			shown := object{"site": o.Site, "shop": o.Shop, "total": o.Total, "about": o.about}
+			if o.summary != "" {
+				shown["summary"] = o.summary
 			}
-			if w != nil {
-				said["wallet"] = object{"url": w.url}
+			if o.card != "" {
+				shown["card"], shown["hosts"] = o.card, o.hosts
 			}
-			var yes bool
-			json.Unmarshal(b.ask("confirm", said), &yes)
-			if yes && w != nil {
-				in, err := w.approved()
-				return in != nil && *in, err
-			}
-			return yes, nil
+			said["order"] = shown
 		}
-	case "card":
-		savedCard = func() (c *card, err error) {
-			return c, json.Unmarshal(b.ask("card"), &c)
+		if w != nil {
+			said["wallet"] = object{"url": w.url}
 		}
-	case "wallet":
-		chosenWallet = func() (kind string) {
-			json.Unmarshal(b.ask("wallet"), &kind)
-			return kind
+		var yes bool
+		json.Unmarshal(b.ask("confirm", said), &yes)
+		if yes && w != nil {
+			in, err := w.approved()
+			return in != nil && *in, err
 		}
-	case "mail":
-		theirMail = func() (box, error) { return bridgedMail{b}, nil }
-	case "waited":
-		waitMail = func(string, time.Duration) (m *mailed, err error) {
-			return m, json.Unmarshal(b.ask("waited"), &m)
+		return yes, nil
+	}
+	savedCard = func() (c *card, err error) {
+		if !b.hooked("card") {
+			return origCard()
 		}
-	case "used":
-		mailUsed = func(host string) error { b.ask("used", host); return nil }
-	case "address":
-		webAddress = func(said string) (address string, err error) {
-			return address, json.Unmarshal(b.ask("address", said), &address)
+		return c, json.Unmarshal(b.ask("card"), &c)
+	}
+	chosenWallet = func() (kind string) {
+		if !b.hooked("wallet") {
+			return origWallet()
 		}
-	case "person":
-		requested = func(title, body, button string, meanwhile func() error) error {
-			b.ask("person", title, body, button)
-			defer b.ask("dismissed")
-			return meanwhile()
+		json.Unmarshal(b.ask("wallet"), &kind)
+		return kind
+	}
+	theirMail = func() (box, error) {
+		if !b.hooked("mail") {
+			return origMail()
 		}
+		return bridgedMail{b}, nil
+	}
+	waitMail = func(host string, wait time.Duration) (m *mailed, err error) {
+		if !b.hooked("waited") {
+			return origWaitMail(host, wait)
+		}
+		return m, json.Unmarshal(b.ask("waited"), &m)
+	}
+	mailUsed = func(host string) error {
+		if !b.hooked("used") {
+			return origMailUsed(host)
+		}
+		b.ask("used", host)
+		return nil
+	}
+	webAddress = func(said string) (address string, err error) {
+		if !b.hooked("address") {
+			return origAddress(said)
+		}
+		return address, json.Unmarshal(b.ask("address", said), &address)
+	}
+	requested = func(title, body, button string, meanwhile func() error) error {
+		if !b.hooked("person") {
+			return origRequested(title, body, button, meanwhile)
+		}
+		b.ask("person", title, body, button)
+		defer b.ask("dismissed")
+		return meanwhile()
 	}
 }
 
@@ -200,6 +246,15 @@ func (b *bridge) do(a asked) (any, error) {
 		b.mu.Lock()
 		w = b.pilots[a.Pilot-1]
 		b.mu.Unlock()
+	}
+	switch a.Op {
+	case "hooks", "account", "parse", "pilot":
+	case "wait", "page-script", "path", "instead", "computer":
+		b.stateMu.Lock()
+		defer b.stateMu.Unlock()
+	default:
+		b.stateMu.RLock()
+		defer b.stateMu.RUnlock()
 	}
 	switch a.Op {
 	case "hooks":
@@ -309,4 +364,59 @@ func (b *bridge) do(a asked) (any, error) {
 		return object{"messages": append([]said{}, w.messages...), "entries": all, "steps": append([]record{}, w.steps...), "url": w.url, "dialog": w.dialog, "drags": w.drags, "tab": w.tab, "unsure": w.unsure}, nil
 	}
 	return nil, errors.New("no such thing: " + a.Op)
+}
+
+func TestBridgeConcurrentOps(t *testing.T) {
+	origConfirm, origCard, origWallet, origMail := confirmed, savedCard, chosenWallet, theirMail
+	origWaitMail, origMailUsed, origAddress, origRequested := waitMail, mailUsed, webAddress, requested
+	origExpected, origWait, origScript := mailExpected, personWait, pageScriptOf
+	origForeground, origOwnDesktop, origShowActions := foreground, ownDesktop, showActions
+	origPath := os.Getenv("PATH")
+	t.Setenv("PATH", origPath)
+	defer func() {
+		confirmed, savedCard, chosenWallet, theirMail = origConfirm, origCard, origWallet, origMail
+		waitMail, mailUsed, webAddress, requested = origWaitMail, origMailUsed, origAddress, origRequested
+		mailExpected, personWait, pageScriptOf = origExpected, origWait, origScript
+		foreground, ownDesktop, showActions = origForeground, origOwnDesktop, origShowActions
+	}()
+
+	b := newBridge()
+	if got, err := webAddress("example.com"); err != nil || got != "https://example.com" {
+		t.Fatalf("unhooked webAddress: got %q, %v", got, err)
+	}
+	p, err := b.do(asked{Op: "pilot", Goal: "Sign up"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pilotID := p.(int)
+
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			for range 10 {
+				if _, err := b.do(asked{Op: "hooks", Hooks: []string{"confirm", "card", "wallet", "mail", "waited", "used", "address", "person"}}); err != nil {
+					t.Errorf("hooks: %v", err)
+				}
+				if _, err := b.do(asked{Op: "wait", Most: 5 + id}); err != nil {
+					t.Errorf("wait: %v", err)
+				}
+				if _, err := b.do(asked{Op: "page-script", Text: "v"}); err != nil {
+					t.Errorf("page-script: %v", err)
+				}
+				if _, err := b.do(asked{Op: "path", Text: origPath}); err != nil {
+					t.Errorf("path: %v", err)
+				}
+				if _, err := b.do(asked{Op: "instead", Pilot: pilotID, Text: "What is your name?"}); err != nil {
+					t.Errorf("instead: %v", err)
+				}
+				_, _ = b.do(asked{Op: "computer", Args: []string{"windows", "--foreground"}})
+				if _, err := b.do(asked{Op: "state", Pilot: pilotID}); err != nil {
+					t.Errorf("state: %v", err)
+				}
+			}
+		}(i)
+	}
+	wg.Wait()
 }
