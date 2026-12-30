@@ -55,6 +55,7 @@ omarchy_leaf_platform() {
       hardware/asus-rog.sh | \
       hardware/framework16.sh | \
       hardware/framework/qmk-hid.sh | \
+      hardware/google/fix-pixelbook-eve-audio.sh | \
       hardware/surface.sh | \
       hardware/asus/fix-asus-ptl-display-backlight.sh | \
       hardware/asus/fix-asus-ptl-b9406-display.sh | \

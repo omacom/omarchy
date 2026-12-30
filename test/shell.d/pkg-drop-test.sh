@@ -413,6 +413,8 @@ hw_enum=$(list_hw_enumerated "$hw_x86_bin")
 grep -qx 'hardware/nvidia.sh' <<<"$hw_x86" || fail "x86 execution must keep mixed nvidia.sh leaf"
 grep -qx 'hardware/amd/rocm.sh' <<<"$hw_x86" || fail "x86 execution must keep AMD ROCm leaf"
 grep -qx 'hardware/fix-fkeys.sh' <<<"$hw_x86" || fail "x86 execution must keep fix-fkeys.sh"
+grep -qx 'hardware/google/fix-pixelbook-eve-audio.sh' <<<"$hw_x86" || fail "x86 execution must keep Pixelbook audio setup"
+! grep -qx 'hardware/google/fix-pixelbook-eve-audio.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip Pixelbook audio setup"
 grep -qx 'hardware/apple/fix-brcmfmac-supplicant.sh' <<<"$hw_x86" || fail "x86 execution must keep Intel Apple Broadcom leaf"
 grep -qx 'hardware/qualcomm/firmware.sh' <<<"$hw_enum" || fail "image enumeration on x86 must include ARM leaves"
 grep -qx 'hardware/microsoft/surface-pro-12.sh' <<<"$hw_enum" || fail "image enumeration must include the Surface Pro 12in leaf"
