@@ -662,9 +662,11 @@ omarchy-dictation-voxtype start
 [[ ! -s $PACTL_LOG ]] || fail "an awake mic is left alone" "$(cat "$PACTL_LOG")"
 echo SUSPENDED >"$PACTL_STATE_FILE"
 : >"$PACTL_LOG"
+: > "$DICTATION_LOG"
 PACTL_REQUIRE_READY=1 omarchy-dictation-voxtype start
 [[ $(cat "$PACTL_LOG") == "suspend-source mic 0" ]] || fail "a suspended mic is woken before recording" "$(cat "$PACTL_LOG")"
 [[ $(cat "$PACTL_STATE_FILE") == "RUNNING" ]] || fail "recording waits until the mic is running"
+[[ $(grep -xcF 'voxtype record start' "$DICTATION_LOG") == 1 ]] || fail "recording starts exactly once after the mic is ready" "$(cat "$DICTATION_LOG")"
 # The voxtype stub reports DICTATION_STATUS. A recording already underway must
 # not unsuspend again on toggle.
 echo SUSPENDED >"$PACTL_STATE_FILE"
