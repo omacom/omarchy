@@ -50,6 +50,11 @@ if install_terminal_package "$package"; then
     cp -Rpf "$OMARCHY_PATH/config/$terminal" ~/.config/
   fi
 
+  # Ensure the theme config exists for users whose current theme predates this template
+  if [[ $terminal == "witty" && ! -e $HOME/.local/state/omarchy/current/theme/witty.conf ]]; then
+    omarchy-theme-refresh
+  fi
+
   # Update xdg-terminals.list to prioritize the proper terminal
   cat >~/.config/xdg-terminals.list <<EOF
 # Terminal emulator preference order for xdg-terminal-exec

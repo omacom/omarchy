@@ -6,7 +6,7 @@ Read this before changing which app opens something, adding a web app or TUI lau
 
 | Role | Default | Change it with |
 |------|---------|----------------|
-| Terminal | foot | `omarchy default terminal <alacritty\|foot\|ghostty\|kitty>` |
+| Terminal | foot | `omarchy default terminal <alacritty\|foot\|ghostty\|kitty\|witty>` |
 | Browser | Google Chrome | `omarchy default browser <chromium\|chrome\|brave\|brave-origin\|edge\|firefox\|zen\|ladybird>` |
 | Editor (GUI and `$EDITOR`) | Plain | `omarchy default editor <plain\|code\|cursor\|zed\|sublime_text\|helix\|vim\|emacs\|nvim>` |
 | Dictation | Omarchy Dictation, or Superwhisper in languages it doesn't understand | `omarchy default dictation <superwhisper\|voxtype\|hex\|dictate>` |

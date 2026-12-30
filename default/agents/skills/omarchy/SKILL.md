@@ -2,7 +2,7 @@
 name: omarchy
 description: >
   REQUIRED for end-user customization of an Omarchy desktop, and when editing ANY file in ~/.config/
-  (hypr, omarchy, alacritty, foot, kitty, ghostty). Triggers: Hyprland, keybindings, monitors, window
+  (hypr, omarchy, alacritty, foot, kitty, ghostty, witty). Triggers: Hyprland, keybindings, monitors, window
   rules, gaps, borders, blur, opacity, animations, workspaces, the bar, dock and widgets, themes, fonts,
   backgrounds, terminal config, default apps (browser, terminal, editor), web apps, installing software,
   environment variables, keyboard layouts, language, power profiles, night light, idle, lock screen,
@@ -182,6 +182,7 @@ The Omarchy shell (bar, notifications, plugins, idle) is configured in
 ~/.config/foot/foot.ini
 ~/.config/kitty/kitty.conf
 ~/.config/ghostty/config
+~/.config/witty/config.witty
 ```
 
 **Command:** `omarchy restart terminal`

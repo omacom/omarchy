@@ -74,7 +74,7 @@ What gets dropped from an installed theme, and why:
 | File | Why it's dropped |
 | --- | --- |
 | Any `.lua` file | A theme's `hyprland.lua` is Lua your compositor runs at login |
-| The terminal configs (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | A terminal config names the program your terminal starts |
+| The terminal configs (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`, `witty.conf`) | A terminal config names the program your terminal starts |
 | `vscode.json` | It names a VSCode extension to install |
 
 Unless the theme has a `theme.toml`, everything else still works exactly as the theme author wrote it: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, the backgrounds, the previews, and any icons, cursors, screensaver and fonts are all kept. Only what was dropped gets regenerated from `colors.toml` on your machine. So if you're distributing a theme, don't build it around those files. Put the same looks in a `theme.toml` instead, and they work for everyone who installs it.
