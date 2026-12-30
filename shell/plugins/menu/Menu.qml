@@ -2052,8 +2052,6 @@ Item {
               font.pixelSize: Style.font.title
               horizontalAlignment: Text.AlignHCenter
               width: parent.width
-              wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-              maximumLineCount: 5
               elide: Text.ElideRight
             }
           }
