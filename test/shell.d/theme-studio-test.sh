@@ -273,11 +273,13 @@ blur = true
   execFileSync('magick', ['-size', '320x90', 'xc:gray', path.join(backgrounds, '2-both.jpg')]);
   const bar = await request('POST', '/api/theme/bar', { theme: 'full', mode: 'light', name: '2-both.jpg', picked: true });
   assert.equal(bar.json().text, '#222222', 'bar text contrasts with the edited light padding while a dark theme is active');
-  fs.unlinkSync(padding);
+  fs.writeFileSync(padding, '["2-both"] # shared\nfill = "fit"\n[1-day]\nfill = "tile"\n');
 
   fs.writeFileSync(path.join(backgrounds, '2-both@wide.png'), 'wide');
   await request('POST', '/api/theme/wallpaper', { theme: 'full', mode: 'light', action: 'first', name: '2-both.jpg' });
   assert.equal(fs.readFileSync(path.join(backgrounds, '1-both@wide.png'), 'utf8'), 'wide', 'a variant follows its wallpaper');
+  assert.equal(fs.readFileSync(padding, 'utf8'), '["1-both"] # shared\nfill = "fit"\n[2-day]\nfill = "tile"\n', 'settings follow both renumbered wallpapers');
+  fs.unlinkSync(padding);
   assert.deepEqual((await fullTheme()).modes.light.wallpapers.map(i => i.name), ['1-both.jpg', 'light/2-day.jpg']);
   assert.ok((await request('POST', '/api/theme/check', { theme: 'full', mode: 'light' })).json().problems.some(p => p.includes('2-day.jpg')), 'the mode shown is checked');
   // Put back among the candidates, a wallpaper leaves others of its name alone.

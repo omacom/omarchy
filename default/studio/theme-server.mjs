@@ -348,12 +348,26 @@ function orderWallpapers(slug, names) {
     taken.add(stem(next));
     renamed.set(name, next);
   }
+  const settings = new Map();
   const moves = folders.flatMap(folder => {
     const images = listImages(folder).map(({ name }) => [name, renamed.get(name)]);
     // A companion belongs to the wallpaper it shares its name with, one beside
     // it before any other, or to the first of several.
     const stems = new Map([...[...renamed].reverse(), ...images.toSorted(([, a], [, b]) => parseInt(b, 10) - parseInt(a, 10))].map(([name, next]) => [stem(name), stem(next)]));
     const moves = images.map(move => [folder, ...move]);
+    // The resolver keys each section by the canonical stem, including its number.
+    const file = path.join(folder, 'backgrounds.toml');
+    const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (stat?.isFile()) {
+      const text = fs.readFileSync(file, 'utf8');
+      const edited = text.replace(/^([ \t]*\[[ \t]*)(["']?)([^\]\r\n]+?)\2([ \t]*\][ \t]*(?:#.*)?\r?)$/gm,
+        (line, open, quote, name, close) => {
+          if (name === 'defaults') return line;
+          if (!stems.has(name) && taken.has(name)) throw new Error('Cannot replace settings for ' + name);
+          return stems.has(name) ? open + quote + stems.get(name) + quote + close : line;
+        });
+      if (edited !== text) settings.set(file, { edited, mode: stat.mode });
+    }
     for (const { kind, name, base, ext } of companionFiles(folder)) {
       if (stems.has(base)) moves.push([path.join(folder, kind), name, stems.get(base) + ext]);
     }
@@ -366,7 +380,10 @@ function orderWallpapers(slug, names) {
     const target = path.join(folder, next);
     if (!sources.has(target) && fs.lstatSync(target, { throwIfNoEntry: false })) throw new Error(`Cannot replace ${next}`);
   }
-  stageFiles(dir, [...sources], put => moves.forEach(([folder, , next], i) => put(i, path.join(folder, next))));
+  stageFiles(dir, [...sources, ...settings.keys()], put => {
+    moves.forEach(([folder, , next], i) => put(i, path.join(folder, next)));
+    for (const [file, { edited, mode }] of settings) fs.writeFileSync(file, edited, { mode, flag: 'wx' });
+  });
   return renamed;
 }
 
