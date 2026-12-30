@@ -380,12 +380,12 @@ local function unmaximize_others(window)
   end
 end
 
-local function arrange(windows, target_id)
+local function arrange(windows)
   local floating = {}
   local mine = claimed()
 
   for _, window in ipairs(windows) do
-    local id = target_id or workspace_id(window)
+    local id = workspace_id(window)
 
     if id and id >= 1 then
       if floating_workspace(id) then
@@ -434,7 +434,7 @@ local function watch()
 
       reset_cascade_if_alone(window, id)
       local was_floating = window.floating
-      arrange({ window }, id)
+      arrange({ window })
       -- A window that was already floating keeps its place, skipping place(),
       -- so the destination steps on as if it had been placed there.
       if was_floating and floating_workspace(id) then

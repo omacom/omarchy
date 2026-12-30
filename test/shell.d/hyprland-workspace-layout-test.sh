@@ -450,6 +450,17 @@ assert(not has_tag(carried, CLAIMED), "a window the mode gave back is still clai
 moved(carried, { id = 3 })
 assert(not carried.floating, "a superseded move floated a window on its way to a tiled workspace")
 
+-- The move lands between the first check and its retry.
+local immediate, timers = hl.timer, {}
+hl.timer = function(callback) table.insert(timers, callback) end
+moved(carried, { id = 3 })
+timers[1]()
+assert(not carried.floating, "the mode floated a window before its move landed")
+carried.workspace = { id = 3 }
+if timers[2] then timers[2]() end
+hl.timer = immediate
+assert(carried.floating and has_tag(carried, CLAIMED), "a delayed move left the window tiled")
+
 -- A window floating on its own account keeps floating wherever it goes.
 move(own_rule, 5)
 assert(own_rule.floating == true, "a window floating on its own account was tiled by a move")
