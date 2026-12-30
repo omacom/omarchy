@@ -673,6 +673,14 @@ remove_encoder
 [[ $(<"$rfeat_target") == "$expected_chromium" ]] || fail "removing an absent feature preserves Chromium flags"
 [[ $(<"$rfeat_config/microsoft-edge-stable-flags.conf") == "" ]] ||
   fail "omarchy-chromium-remove-feature clears Edge flags when only the removed feature was set" "$(<"$rfeat_config/microsoft-edge-stable-flags.conf")"
+printf '%s\n' '# --enable-features=AcceleratedVideoEncoder' '  # --enable-features=AcceleratedVideoEncoder --no-first-run' >"$rfeat_config/chrome-flags.conf"
+printf '%s\n' '# --enable-features=AcceleratedVideoEncoder --no-first-run' >"$rfeat_config/microsoft-edge-stable-flags.conf"
+remove_encoder
+[[ $(grep -v '^#' "$rfeat_config/chrome-flags.conf") == " # --no-first-run" ]] ||
+  fail "Chrome skips only column-one comments and keeps neighboring flags live"
+[[ $(<"$rfeat_config/microsoft-edge-stable-flags.conf") == "# --no-first-run" ]] ||
+  fail "Edge passes switches even after a leading hash"
+
 printf -- '--enable-features=Keep,AcceleratedVideoEncoder\n' >"$rfeat_target"
 chmod 0555 "$rfeat_home"
 rfeat_status=0

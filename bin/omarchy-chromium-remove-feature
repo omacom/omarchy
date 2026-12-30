@@ -45,7 +45,9 @@ def rewrite(browser, text):
     lines = []
     seen_switch = False
     for line in text.split("\n"):
-        if not line.strip() or line.lstrip().startswith("#"):
+        # Chrome drops only column-one comments. Edge passes every word.
+        if ((browser == "chrome" and line.startswith("#")) or
+                (browser not in ("chrome", "microsoft-edge-stable") and line.lstrip().startswith("#"))):
             lines.append(line)
             continue
 
@@ -70,6 +72,8 @@ def rewrite(browser, text):
                            for arg in updated]
                 if updated[0].startswith("#"):
                     updated[0] = shlex.quote(updated[0])
+            elif browser == "chrome" and updated[0].startswith("#"):
+                updated[0] = " " + updated[0]
             lines.append(" ".join(updated))
     return "\n".join(lines)
 
