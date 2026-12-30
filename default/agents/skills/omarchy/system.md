@@ -17,6 +17,7 @@ omarchy toggle nightlight                            # Warm the screen now
 omarchy toggle screensaver                           # Screensaver on idle
 omarchy toggle suspend                               # Suspend in the system menu
 omarchy toggle crash-capture                         # "Process crashed" notifications
+omarchy toggle live-dictation [on|off]               # Omarchy Dictation types as you speak, or when you stop
 omarchy crash mute <program> [on|off]                # ...for one program only
 ```
 
