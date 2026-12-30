@@ -154,8 +154,6 @@ func mixColorInt(startHex, endHex, amountStr string) string {
 // mixColorFloat mixes two hex colors with float64 rounding, matching awk's
 // mix_color in omarchy-theme-set-templates.
 func mixColorFloat(startHex, endHex, amountStr string) string {
-	start := strings.TrimPrefix(startHex, "#")
-	end := strings.TrimPrefix(endHex, "#")
 	var amount float64
 	if strings.HasSuffix(amountStr, "%") {
 		amount, _ = strconv.ParseFloat(strings.TrimSuffix(amountStr, "%"), 64)
@@ -166,14 +164,51 @@ func mixColorFloat(startHex, endHex, amountStr string) string {
 			amount /= 100
 		}
 	}
-	amount = max(0.0, min(1.0, amount))
+	return mixHex(startHex, endHex, max(0.0, min(1.0, amount)))
+}
 
+func mixHex(start, end string, amount float64) string {
 	sr, sg, sb := parseHexRGB(start)
 	er, eg, eb := parseHexRGB(end)
 	r := int(float64(sr)*(1-amount) + float64(er)*amount + 0.5)
 	g := int(float64(sg)*(1-amount) + float64(eg)*amount + 0.5)
 	b := int(float64(sb)*(1-amount) + float64(eb)*amount + 0.5)
 	return fmt.Sprintf("#%02x%02x%02x", r, g, b)
+}
+
+func relativeLuminance(hex string) float64 {
+	linear := func(channel int) float64 {
+		c := float64(channel) / 255
+		if c <= 0.04045 {
+			return c / 12.92
+		}
+		return math.Pow((c+0.055)/1.055, 2.4)
+	}
+	r, g, b := parseHexRGB(hex)
+	return 0.2126*linear(r) + 0.7152*linear(g) + 0.0722*linear(b)
+}
+
+// Scale both mixes together. Near the threshold a whole percentage point
+// can skip the only shade that keeps the two colors distinct.
+func agentTextPair(fg, bg string, dimPercent, companionPercent int) (string, string) {
+	background := relativeLuminance(bg)
+	contrast := func(text string) float64 {
+		ink := relativeLuminance(text)
+		return (max(ink, background) + 0.05) / (min(ink, background) + 0.05)
+	}
+	normal := contrast(fg)
+	for p := dimPercent * 10; p > 0; p-- {
+		dim := mixHex(fg, bg, float64(p)/1000)
+		ratio := contrast(dim)
+		if ratio < 4.5 || ratio >= normal {
+			continue
+		}
+		companion := mixHex(fg, bg, float64(p*companionPercent)/float64(1000*dimPercent))
+		if stronger := contrast(companion); ratio < stronger && stronger <= normal {
+			return dim, companion
+		}
+	}
+	return fg, fg
 }
 
 func atoi0(s string) int {

@@ -391,6 +391,8 @@ percentage:
 {{ mix_rgb color0 color7 50 }}
 ```
 
+Pi uses `pi_dim_text` and `pi_muted_text` for secondary text. Claude Code uses `claude_inactive` and `claude_inactive_shimmer`. If the dimmer color falls below 4.5:1 contrast against `background`, Omarchy moves both colors closer to `foreground`. If `foreground` itself falls short, Omarchy uses it without dimming. Set any of the four keys in the palette to override that color.
+
 ### Gradient helpers
 
 Some theme keys can be either a solid color or a Hyprland-style gradient:
