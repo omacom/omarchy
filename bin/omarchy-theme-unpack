@@ -538,21 +538,30 @@ def layout_json(document, directory):
     })
     bar = checked(document.get("bar", {}), {
         "position": SIDE, "background": text("opaque|glassy|none", '"opaque", "glassy" or "none"'),
-        **dict.fromkeys(BAR_SECTIONS, widgets),
+        **dict.fromkeys((*BAR_SECTIONS, "widgets"), widgets),
     }, "bar")
     dock = checked(document.get("dock", {}), {
-        "position": SIDE, "background": text("auto|glassy|none", '"auto", "glassy" or "none"'),
+        "position": text("top|bottom|left|right|bar", '"top", "bottom", "left", "right" or "bar"'), "background": text("auto|glassy|none", '"auto", "glassy" or "none"'),
         "visibility": text("always|first-app|hidden|off", '"always", "first-app", "hidden" or "off"'),
     }, "dock")
     place = {
         "position": text("(top|bottom)-(left|right)|top|bottom|left|right|center", "a corner, a side or center"),
         "offset": integers(2, -4000, 4000),
     }
+    # The shell reads #aarrggbb.
+    def ink(value):
+        channels = re.search(r"\((\w+)\)", color(value))[1]
+        return "#" + (channels[6:] + channels[:6] if len(channels) == 8 else channels)
+
+    def inks(value):
+        check(not isinstance(value, list) or 1 <= len(value) <= 8, "must be a color or up to 8 of them")
+        return [ink(entry) for entry in value] if isinstance(value, list) else ink(value)
+
     widget = {
         **place,
         "format": WORDS,
         "font": text(r"[\w-][\w .-]*\.(?:ttf|otf|ttc)", "a file in the theme's fonts folder"),
-        "color": lambda value: "#" + (lambda c: c[6:] + c[:6] if len(c) == 8 else c)(re.search(r"\((\w+)\)", color(value))[1]),
+        "color": inks,
         "size": integer(8, 800),
         "image": drawn(directory, 1024),
     }
@@ -576,6 +585,8 @@ def layout_json(document, directory):
         lock.setdefault("layout", "theme")
     if any(section in bar for section in BAR_SECTIONS):
         bar["layout"] = {name: bar.pop(section, []) for section, name in BAR_SECTIONS.items()}
+        if bar.pop("widgets", None):
+            warn("bar.widgets is for the user's own bar, and this theme lists its own")
     # null takes away what the user's shell.json has for the same thing.
     for section, key, other in ((bar, "layout", "id"), (bar, "background", "transparent"), (dock, "background", "backdrop"),
                                 (dock, "visibility", "autohide"), (desktop, "icons", "list")):

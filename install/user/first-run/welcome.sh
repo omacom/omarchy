@@ -1,5 +1,5 @@
-# Toasts stack newest-on-top, so the theme invitation goes first to sit below
-# the keybindings one.
+# Toasts stack newest-on-top, so the theme invitation goes first and the tour
+# last, on top.
 if ! omarchy-done check welcome-theme; then
   omarchy-notification-send -u critical -g 󰸌 "$(omarchy-i18n firstRun.themeTitle)" \
     "$(omarchy-i18n firstRun.themeBody)" \
@@ -13,3 +13,7 @@ if ! omarchy-done check welcome-keybindings; then
     "$(omarchy-i18n firstRun.keybindingsBody)" \
     --exec omarchy-menu-keybindings
 fi
+
+omarchy-notification-send -u critical -g 󰍬 "$(omarchy-i18n firstRun.tourTitle)" \
+  "$(omarchy-i18n firstRun.tourBody)" \
+  --exec omarchy-tour

@@ -26,7 +26,7 @@ var STEPS = [
     value: /^omarchy-hyprland-workspace-layout-default (dwindle|scrolling|floating)$/,
     standard: "dwindle" },
   { id: "theme", kind: "theme" },
-  { id: "dictation", kind: "choice", menu: "setup.default.dictation", flag: "--dictation",
+  { id: "dictation", kind: "choice", menu: "setup.dictation.engine", flag: "--dictation",
     value: /^omarchy-default-dictation ([a-z0-9][a-z0-9-]*)$/ },
   { id: "tailscale", kind: "toggle", row: "install.service.tailscale", flag: "--tailscale",
     value: /^omarchy-launch-floating-terminal-with-presentation omarchy-install-service-tailscale$/ }
@@ -58,10 +58,10 @@ function optionSubtitle(id, entry, t) {
   case "appearance.workspace-layout.dwindle": return t("welcome.layoutTilingDetail", "Windows split the screen, nothing overlaps")
   case "appearance.workspace-layout.floating": return t("welcome.layoutFloatingDetail", "Free windows with a dock")
   case "appearance.workspace-layout.scrolling": return t("welcome.layoutScrollingDetail", "Columns on an endless strip")
-  case "setup.default.dictation.dictate": return t("welcome.dictationDictateDetail", "On-device \u{b7} Multilingual")
-  case "setup.default.dictation.superwhisper": return t("welcome.dictationSuperwhisperDetail", "Cloud or on-device")
-  case "setup.default.dictation.voxtype": return t("welcome.dictationVoxtypeDetail", "On-device · 150 MB English")
-  case "setup.default.dictation.hex": return t("welcome.dictationHexDetail", "On-device · Model download")
+  case "setup.dictation.engine.dictate": return t("welcome.dictationDictateDetail", "On-device \u{b7} Multilingual")
+  case "setup.dictation.engine.superwhisper": return t("welcome.dictationSuperwhisperDetail", "Cloud or on-device")
+  case "setup.dictation.engine.voxtype": return t("welcome.dictationVoxtypeDetail", "On-device · 150 MB English")
+  case "setup.dictation.engine.hex": return t("welcome.dictationHexDetail", "On-device · Model download")
   case "install.service.tailscale": return t("welcome.tailscaleDetail", "You’ll need a Tailscale account. A sign-in link appears after installation.")
   }
   return (entry && entry.description) || ""
@@ -69,7 +69,7 @@ function optionSubtitle(id, entry, t) {
 
 // Superwhisper's processing place belongs to the mode, not the backend.
 function dictationPlace(id) {
-  if (id === "setup.default.dictation.voxtype" || id === "setup.default.dictation.hex" || id === "setup.default.dictation.dictate") return "device"
+  if (id === "setup.dictation.engine.voxtype" || id === "setup.dictation.engine.hex" || id === "setup.dictation.engine.dictate") return "device"
   return ""
 }
 
@@ -262,7 +262,7 @@ function parseSuperwhisperMode(raw) {
 // ------------------------------------------------------------- tour steps
 
 function optionSubOptions(entryId, dictationMode, t) {
-  if (entryId === "setup.default.dictation.superwhisper") {
+  if (entryId === "setup.dictation.engine.superwhisper") {
     var needsDownload = dictationMode === "offline-missing"
     return [
       {

@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Sanelu",
-    "title": "Oletussanelu"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Pääte",
     "title": "Oletuspääte"
@@ -1021,9 +1011,6 @@
   "update.kernel": {
     "label": "Ydin"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1434,7 +1421,7 @@
     "label": "Sammuta gcr-agentti"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice-tehoste"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniset nauhat"
@@ -1443,7 +1430,7 @@
     "label": "Pimennyksen sädekehä"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Oletusääni"
   },
   "setup.default.voice.woman": {
@@ -1458,9 +1445,6 @@
   "setup.security.tpm": {
     "label": "Levylukitus",
     "description": "Avaa levy vain tässä tietokoneessa TPM-turvasirun avulla"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice-ääniaivo"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-viritys",
@@ -1722,13 +1706,72 @@
   "appearance.sounds.startup.off": {
     "label": "Pois"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
   "appearance.theme.more": {
     "label": "Lisää"
+  },
+  "install.ai.service": {
+    "label": "Palvelu"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Palvelu",
+    "title": "Poista"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Pallo"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Lohkot"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Palkit"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Teema"
+  },
+  "setup.dictation": {
+    "label": "Sanelu"
+  },
+  "setup.dictation.words": {
+    "label": "Sanat"
+  },
+  "setup.dictation.engine": {
+    "label": "Moottori",
+    "title": "Sanelumoottori"
+  },
+  "setup.dictation.live": {
+    "label": "Reaaliaikainen"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }

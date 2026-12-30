@@ -20,7 +20,7 @@ ShellRoot {
   readonly property var thirdLayout: layoutStep && layoutStep.options.length > 2 ? layoutStep.options[2] : null
   readonly property var guards: ({
     when: ({}),
-    checked: ({ "appearance.workspace-layout.dwindle": true, "setup.default.dictation.superwhisper": true }),
+    checked: ({ "appearance.workspace-layout.dwindle": true, "setup.dictation.engine.superwhisper": true }),
     disabled: ({})
   })
   readonly property var sampleThemes: [
@@ -156,7 +156,7 @@ ShellRoot {
     path: Quickshell.env("OMARCHY_PATH") + "/default/omarchy/omarchy-menu.jsonc"
     onLoaded: {
       var more = {}
-      for (var i = 10; i < 42; i++) more["setup.default.dictation.more" + i] = { label: "More " + i, action: "omarchy-default-dictation more" + i }
+      for (var i = 10; i < 42; i++) more["setup.dictation.engine.more" + i] = { label: "More " + i, action: "omarchy-default-dictation more" + i }
       root.menu = MenuModel.mergeMenuSources(MenuModel.parseMenuJsonc(text()), MenuModel.parseMenuJsonc(JSON.stringify(more)), "")
       stepper.start()
     }

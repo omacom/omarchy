@@ -9,6 +9,8 @@ Two Arch packages are built from this one repo (PKGBUILDs live in the
 separate `omarchy-pkgs` repository, under `pkgbuilds/`):
 
 - **`omarchy`** — runtime binaries (`bin/`, including `bin/omarchy-dev-*`),
+  compiled Go cores under `cmd/` (such as `cmd/omarchy-boot/` ->
+  `omarchy-boot-core`, built into the checkout's `bin/` by `omarchy dev link`),
   install/finalize scripts (`install/`), migrations, themes, and the
   Quickshell desktop (`shell/`). Also builds compiled Go cores under `cmd/`
   (such as `cmd/omarchy-theme/` -> `omarchy-theme-core`; `omarchy dev link`
@@ -365,8 +367,8 @@ and/or a working user systemd instance:
   `install/user/first-run/gtk-window-buttons.sh` — GNOME/GTK settings that
   need the dconf daemon.
 - `install/user/first-run/audio-tuning.sh` — apply speaker tuning.
-- `install/user/first-run/welcome-tour.sh` — the welcome tour ([welcome.md](welcome.md)), shown once. The toasts below wait until it is closed.
-- `install/user/first-run/welcome.sh` — theme and keybindings toasts that greet the first login. The caller runs `omarchy-notification-wait` once before the tour, this and the Wi-Fi step, so all three land on a live shell.
+- `install/user/first-run/welcome-tour.sh` — shows [Welcome](welcome.md) once and waits for it to close before sending notifications.
+- `install/user/first-run/welcome.sh` — offers the voice-guided tour with Omi and shows theme and keybinding tips for screens the user skipped in Welcome. The caller runs `omarchy-notification-wait` once before Welcome, these notifications and the Wi-Fi step.
 - `install/user/first-run/disk-recovery-key.sh` — sticky reminder to save the disk recovery key when TPM2 disk unlock staged `~/.local/state/omarchy/disk-recovery-key`, opening the recovery-key overlay on click.
 - `install/user/first-run/wifi.sh` — Wi-Fi toast, then (waiting detached on `nm-online` for the first connection, however long that takes) the default-agent and fingerprint invitations (`setup-agent.hook`, `setup-fingerprint.hook`). Each invitation is sent only once. A pending first update shows as the bar's update icon instead (see `docs/update-process.md`).
 

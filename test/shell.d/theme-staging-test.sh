@@ -144,7 +144,7 @@ program = "$marker"
 background = "#102030"
 foreground = "#a0b0c0"
 
-[colors.normal]
+[colors.normal] # Normal colors
 black = "#102030"
 red = "#ff0000"
 green = "#00ff00"
@@ -648,7 +648,7 @@ frame_slice = 1
 [shell.lock]
 frame_size = 40
 [desktop]
-widgets = [{ id = "clock", color = "#11223344" }, { id = "picture", image = "torn.svg" }]
+widgets = [{ id = "clock", color = "#11223344" }, { id = "date", color = ["#112233", "#11223344"] }, { id = "playing", color = [] }, { id = "picture", image = "torn.svg" }]
 [notifications]
 position = "middle"
 [lock]
@@ -657,7 +657,7 @@ widgets = [{ id = "date" }, { id = "playing" }]
 TOML
 marks=$(jq -r '.bar.layout.left[0] | .image, .imageActive' "$(staged unpacked/shell.json)")
 [[ $marks == unpacked/pictures/*.png$'\n'null ]] || fail "a workspace's picture is drawn for the shell, and a slow one left out" "$marks"
-[[ $(jq -c '.desktop.widgets' "$(staged unpacked/shell.json)") == '[{"id":"clock","color":"#44112233"},{"id":"picture"}]' ]] || fail "desktop widgets keep only what was checked" "$(cat "$(staged unpacked/shell.json)")"
+[[ $(jq -c '.desktop.widgets' "$(staged unpacked/shell.json)") == '[{"id":"clock","color":"#44112233"},{"id":"date","color":["#112233","#44112233"]},{"id":"playing"},{"id":"picture"}]' ]] || fail "desktop widgets keep only what was checked" "$(cat "$(staged unpacked/shell.json)")"
 frame=$(sed -n 's/^frame-image = "\(.*\)"/\1/p' "$(staged shell.toml)")
 [[ $frame == unpacked/pictures/*.png && $(magick identify -format %wx%h "$(staged "$frame")") == 60x60 ]] || fail "a card's frame is drawn at twice its size, and a bad one left out" "$frame"
 grep -q 'art = "unpacked/pictures/' "$(staged shell.toml)" && ! grep -q '\.svg' "$(staged shell.toml)" || fail "the menu's art is drawn too"
@@ -795,6 +795,7 @@ background = "opaque"
 left = [{ id = "omarchy.menu", label = "Start", attached = true }, "omarchy.window-list"]
 right = [{ id = "omarchy.clock", format = "h:mm AP", vertical_format = "HH\nmm" }]
 [dock]
+position = "bar"
 visibility = "off"
 [desktop]
 side = "left"
@@ -808,7 +809,7 @@ jq -e '. == {
   bar: { id: null, position: "bottom", background: "opaque", transparent: null, layout: {
     left: [{ id: "omarchy.menu", label: "Start", attached: true }, { id: "omarchy.window-list" }], centerBegin: [], center: [], centerEnd: [],
     right: [{ id: "omarchy.clock", format: "h:mm AP", verticalFormat: "HH\nmm" }], tray: [] } },
-  dock: { visibility: "off", autohide: null },
+  dock: { position: "bar", visibility: "off", autohide: null },
   desktop: { side: "left", icons: [{ id: "home" }, { id: "trash", label: "Regret Bin" }], list: null },
   lock: { layout: "clock", blur: false }
 }' "$(staged unpacked/shell.json)" >/dev/null || fail "a theme's bar, dock, desktop and lock screen are staged" "$(cat "$(staged unpacked/shell.json)" "$test_tmp/stderr")"
@@ -822,6 +823,10 @@ for widget in '{ id = "omarchy.clock", exec = "id" }' '{ id = "omarchy.clock", t
   grep -q 'bar' "$test_tmp/stderr" || fail "a refused widget is reported" "$widget"
   jq -e '[.bar.layout.right[]? | select(. != { id: "omarchy.clock" } and . != { id: "omarchy.menu" })] == []' "$(staged unpacked/shell.json)" >/dev/null || fail "a theme's bar runs nothing" "$widget: $(cat "$(staged unpacked/shell.json)")"
 done
+sed '/^left = /d; s|^right = |widgets = |' "$test_tmp/good.toml" >"$themes/own/theme.toml"
+set_theme own || fail "a theme that styles the user's widgets applies" "$(cat "$test_tmp/stderr")"
+jq -e '.bar == { position: "bottom", background: "opaque", transparent: null, widgets: [{ id: "omarchy.clock", format: "h:mm AP", verticalFormat: "HH\nmm" }] }' \
+  "$(staged unpacked/shell.json)" >/dev/null || fail "styled widgets leave the bar's layout alone" "$(cat "$(staged unpacked/shell.json)")"
 cp "$test_tmp/good.toml" "$themes/own/theme.toml"
 set_theme tokyo-night && [[ ! -e $(staged unpacked/shell.json) ]] || fail "a theme's bar goes with it"
 pass "a theme arranges the bar, dock, desktop and lock screen with Omarchy's own plugins alone"

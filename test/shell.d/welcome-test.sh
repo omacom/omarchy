@@ -45,15 +45,15 @@ assert(!stepsFor({ when: { 'install.service': false }, checked: {}, disabled: {}
   'a hidden ancestor submenu omits Tailscale')
 
 const altMenu = withRows({
-  'setup.default.dictation.quick': { label: 'Quick', alt: 'setup.default.dictation.slow', ctrl: 'setup.default.dictation.local', action: 'omarchy-default-dictation quick' },
-  'setup.default.dictation.local': { label: 'Local', action: 'omarchy-default-dictation local' },
-  'setup.default.dictation.slow': { label: 'Slow', action: 'omarchy-default-dictation slow' },
-  'setup.default.dictation.custom': { label: 'Custom', action: 'my-dictation --start; echo done' }
+  'setup.dictation.engine.quick': { label: 'Quick', alt: 'setup.dictation.engine.slow', ctrl: 'setup.dictation.engine.local', action: 'omarchy-default-dictation quick' },
+  'setup.dictation.engine.local': { label: 'Local', action: 'omarchy-default-dictation local' },
+  'setup.dictation.engine.slow': { label: 'Slow', action: 'omarchy-default-dictation slow' },
+  'setup.dictation.engine.custom': { label: 'Custom', action: 'my-dictation --start; echo done' }
 })
 const dictIds = stepsFor(nothing, twoThemes, altMenu).find((s) => s.id === 'dictation').options.map((o) => o.id)
-assert(dictIds.includes('setup.default.dictation.quick') && !dictIds.includes('setup.default.dictation.slow'), 'Alt stand-ins are excluded')
-assert(!dictIds.includes('setup.default.dictation.local'), 'Ctrl stand-ins are excluded')
-assert(!dictIds.includes('setup.default.dictation.custom'), 'menu rows whose action cannot be sequenced are excluded')
+assert(dictIds.includes('setup.dictation.engine.quick') && !dictIds.includes('setup.dictation.engine.slow'), 'Alt stand-ins are excluded')
+assert(!dictIds.includes('setup.dictation.engine.local'), 'Ctrl stand-ins are excluded')
+assert(!dictIds.includes('setup.dictation.engine.custom'), 'menu rows whose action cannot be sequenced are excluded')
 
 const partial = stepsFor({ when: {}, checked: {}, disabled: {}, partial: true }, twoThemes)
 assert(!partial.some((s) => s.id === 'tailscale'), 'unanswered disabled guard omits Tailscale on a partial batch')
@@ -69,10 +69,10 @@ assertDeepEqual(Welcome.parseGuards('setup.input:w:0\nsetup.a:b:c:1\ngarbage\nin
   'guard answers parse from the end of each line')
 
 // Pick semantics, unmatched current setting, Superwhisper sub-options, and plan.
-const current = { when: {}, checked: { 'appearance.workspace-layout.dwindle': true, 'setup.default.dictation.superwhisper': true }, disabled: {} }
+const current = { when: {}, checked: { 'appearance.workspace-layout.dwindle': true, 'setup.dictation.engine.superwhisper': true }, disabled: {} }
 const tour = stepsFor(current, twoThemes, shipped, Welcome.parseSuperwhisperMode('{"processing":"cloud"}'))
 assertDeepEqual(Welcome.tourPlan(tour, {}).argv, [], 'an untouched tour runs nothing')
-assertDeepEqual(Welcome.tourPlan(tour, { keys: 'keys.terminal', layout: 'appearance.workspace-layout.dwindle', dictation: 'setup.default.dictation.superwhisper', tailscale: false }).argv, [],
+assertDeepEqual(Welcome.tourPlan(tour, { keys: 'keys.terminal', layout: 'appearance.workspace-layout.dwindle', dictation: 'setup.dictation.engine.superwhisper', tailscale: false }).argv, [],
   'keys preview, current settings, and off toggles run nothing')
 
 const layoutStep = tour.find((s) => s.id === 'layout')
@@ -88,7 +88,7 @@ assertDeepEqual(Welcome.tourPlan(swUnknown, {}).argv, [], 'untouched unknown pro
 for (const mode of ['cloud', 'offline']) {
   assertDeepEqual(Welcome.tourPlan(swUnknown, {}, { dictation: mode }).argv, swArgs(mode), 'explicit ' + mode + ' stages on an unknown mode')
 }
-const chooseSw = { dictation: 'setup.default.dictation.superwhisper' }
+const chooseSw = { dictation: 'setup.dictation.engine.superwhisper' }
 assertDeepEqual(Welcome.tourPlan(stepsFor(nothing), chooseSw).argv, swArgs('cloud'), 'new Superwhisper selection still defaults to Cloud')
 
 const preparing = Welcome.parseSuperwhisperMode(JSON.stringify({
@@ -125,7 +125,7 @@ for (const processing of ['offline', 'offline_lite']) {
 // Distinct menu-entry icons on Ready summary rows across Layout, Dictation, Tailscale.
 const allThree = Welcome.tourPlan(tour, {
   layout: 'appearance.workspace-layout.scrolling',
-  dictation: 'setup.default.dictation.voxtype',
+  dictation: 'setup.dictation.engine.voxtype',
   tailscale: true
 })
 assertEqual(new Set(allThree.changes.map((c) => c.icon)).size, 3, 'summary rows carry distinct step icons')
@@ -558,6 +558,11 @@ tour() {
   run_env "$@" bash "$ROOT/install/user/first-run/welcome-tour.sh"
 }
 
+welcome_actions() {
+  run_env bash "$ROOT/install/user/first-run/welcome.sh" || fail "welcome.sh sends invitations"
+  sed -n 's/.* --exec \([^ ]*\).*/\1/p' "$calls"
+}
+
 tour env OMARCHY_TEST_TOUR_STATUS=1 OMARCHY_TEST_TOUR_PICKED="seen-keys seen-theme seen-agent" || fail "unshown tour does not fail first run" "$(<"$work/output")"
 [[ ! -e $marker/welcome-tour && ! -e $marker/welcome-keybindings && ! -e $marker/welcome-theme && ! -e $marker/agent-setup-invitation ]] || fail "unshown tour marks nothing"
 
@@ -565,6 +570,8 @@ tour env OMARCHY_TEST_TOUR_STATUS=1 OMARCHY_TEST_TOUR_PICKED="seen-keys seen-the
 tour env || fail "skipped tour passes"
 [[ -e $marker/welcome-tour && ! -e $marker/welcome-keybindings && ! -e $marker/welcome-theme && ! -e $marker/agent-setup-invitation ]] ||
   fail "skipping on Splash leaves fallback toasts eligible"
+[[ $(welcome_actions) == $'omarchy-shell\nomarchy-menu-keybindings\nomarchy-tour' ]] ||
+  fail "skipping Welcome leaves the Omi invitation above the keybindings and theme tips" "$(<"$calls")"
 tour env || fail "already-taken tour is a no-op"
 [[ ! -s $calls ]] || fail "first run shows the tour once" "$(<"$calls")"
 
@@ -574,9 +581,8 @@ tour env OMARCHY_TEST_TOUR_PICKED="seen-keys seen-theme seen-agent" || fail "com
 [[ -e $marker/welcome-keybindings && -e $marker/welcome-theme && -e $marker/agent-setup-invitation ]] ||
   fail "seeing Keys, Theme, and Ready suppresses duplicate toasts"
 
-stub omarchy-notification-send
-run_env bash "$ROOT/install/user/first-run/welcome.sh" || fail "welcome.sh succeeds when suppressed"
-[[ ! -s $calls ]] || fail "welcome.sh sends neither theme nor keybindings toast when both are marked" "$(<"$calls")"
+[[ $(welcome_actions) == "omarchy-tour" ]] ||
+  fail "seeing Keys and Theme leaves only the Omi invitation" "$(<"$calls")"
 pass "first run shows Welcome once and suppresses duplicate toasts only when seen"
 
 # --- Live shell check ---

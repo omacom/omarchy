@@ -275,6 +275,11 @@ func at(all []*window, address string) *window {
 	return nil
 }
 
+// same is whether two looks saw one window: Hyprland gives a closed window's address to another.
+func (w *window) same(as *window) bool {
+	return as != nil && w.Address == as.Address && w.Pid == as.Pid && w.StableID == as.StableID
+}
+
 // findWindow is the one --window names: an address, or a class or title, whole or in part. A whole match beats a partial
 // one, and more than one match lists the candidates. Without a name it is the agent's own, or the focused one.
 func findWindow(name string) (*window, error) {

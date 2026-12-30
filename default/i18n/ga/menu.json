@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Deachtú",
-    "title": "Deachtú réamhshocraithe"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Críochfort",
     "title": "Críochfort réamhshocraithe"
@@ -1021,9 +1011,6 @@
   "update.kernel": {
     "label": "Eithne"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1434,7 +1421,7 @@
     "label": "Múch Gníomhaire gcr"
   },
   "appearance.voice-effect": {
-    "label": "Éifeacht Omavoice"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Ribíní Armónacha"
@@ -1443,7 +1430,7 @@
     "label": "Hala Éiclipse"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Guth Réamhshocraithe"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1442,6 @@
   "setup.security.tpm": {
     "label": "Glas Diosca",
     "description": "Déan an diosca a oscailt sa ríomhaire seo amháin, ag úsáid a sceallóg slándála TPM"
-  },
-  "setup.default.voice-brain": {
-    "label": "Inchinn Omavoice"
   },
   "setup.default.voice.install": {
     "label": "Suiteáil"
@@ -1722,13 +1706,72 @@
   "appearance.sounds.startup.off": {
     "label": "As"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
   "appearance.theme.more": {
     "label": "Tuilleadh"
+  },
+  "install.ai.service": {
+    "label": "Seirbhís"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Seirbhís",
+    "title": "Bain"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Cruinne"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blocanna"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Barraí"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Téama"
+  },
+  "setup.dictation": {
+    "label": "Deachtú"
+  },
+  "setup.dictation.words": {
+    "label": "Focail"
+  },
+  "setup.dictation.engine": {
+    "label": "Inneall",
+    "title": "Inneall Deachtaithe"
+  },
+  "setup.dictation.live": {
+    "label": "Beo"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }
