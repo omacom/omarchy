@@ -155,6 +155,19 @@ mkdir -p "$sets/mine"
 printf '<svg>{{ icon_mark }}</svg>\n' >"$sets/mine/custom-app.svg.tpl"
 printf 'fixed\n' >"$sets/mine/mpv.svg"
 [[ $(icons icons-current) == "Papercraft" ]] || fail "the default icon set is in use until another is picked"
+for flag in -h --help; do
+  status=0
+  icons icons-current "$flag" >"$test_tmp/out" 2>"$test_tmp/err" || status=$?
+  (( status == 0 )) && [[ $(<"$test_tmp/out") == "Usage: omarchy-icons-current [--id]" && ! -s $test_tmp/err ]] ||
+    fail "omarchy-icons-current $flag prints usage on stdout and exits 0" "$(cat "$test_tmp/out")$(cat "$test_tmp/err")"
+done
+for bad in "extra" "--id extra" "--bogus" "--help extra" "-- --help"; do
+  read -r -a args <<<"$bad"
+  status=0
+  icons icons-current "${args[@]}" >"$test_tmp/out" 2>"$test_tmp/err" || status=$?
+  (( status == 2 )) && [[ ! -s $test_tmp/out && $(<"$test_tmp/err") == "Usage: omarchy-icons-current [--id]" ]] ||
+    fail "omarchy-icons-current $bad prints usage on stderr and exits 2" "$(cat "$test_tmp/out")$(cat "$test_tmp/err")"
+done
 for listed in Papercraft Mine Original; do
   icons icons-list | grep -Fxq "$listed" || fail "icon sets list the built-in ones, the user's and Original ($listed)"
 done

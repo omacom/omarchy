@@ -1,6 +1,13 @@
 #!/bin/bash
 
 # omarchy:summary=Show current icon set
+# omarchy:args=[--id]
+
+case "$#:${1:-}" in
+  0: | 1:--id) ;;
+  1:-h | 1:--help) echo "Usage: omarchy-icons-current [--id]"; exit 0 ;;
+  *) echo "Usage: omarchy-icons-current [--id]" >&2; exit 2 ;;
+esac
 
 # Papercraft, the default set, is in use until another is picked. --id prints the name the
 # set's directory has, for the commands that read it.
