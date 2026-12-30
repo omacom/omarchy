@@ -34,6 +34,7 @@ linters:
         - G306 # WriteFile 0644
         - G702 # command injection taint on execve argv without shell
         - G703 # path traversal taint on CLI paths
+        - G704 # SSRF taint on CLI HTTP clients and local Unix sockets
     nolintlint:
       require-explanation: true
       require-specific: true

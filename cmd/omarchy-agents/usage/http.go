@@ -79,7 +79,7 @@ func OpenJSON(method, rawURL string, headers map[string]string, body []byte, tim
 	if body != nil {
 		bodyReader = bytes.NewReader(body)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, rawURL, bodyReader) //nolint:gosec // G704: generic HTTP helper; callers validate configurable endpoints
+	req, err := http.NewRequestWithContext(ctx, method, rawURL, bodyReader)
 	if err != nil {
 		return nil, &HTTPError{}
 	}
@@ -117,7 +117,7 @@ func OpenJSON(method, rawURL string, headers map[string]string, body []byte, tim
 		},
 	}
 
-	resp, err := client.Do(req) //nolint:gosec // G704: generic HTTP helper; callers validate configurable endpoints
+	resp, err := client.Do(req)
 	if err != nil {
 		// Distinguish header/protocol corruption from transport failures.
 		var urlErr *url.Error
