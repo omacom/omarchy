@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Game Vibes</title>
+  <path fill="#1b4458" stroke="#1b4458" stroke-width=".06" d="M6 2h20v1h-20zM5 3h1v1h-1zM26 3h1v1h-1zM4 4h1v19h-1zM27 4h1v19h-1zM5 23h1v1h-1zM26 23h1v1h-1zM6 24h2v1h-2zM24 24h2v1h-2zM7 25h1v4h-1zM24 25h1v4h-1zM8 29h16v1h-16z"/>
+  <path fill="#222233" stroke="#222233" stroke-width=".06" d="M6 3h20v1h-20zM5 4h3v4h-3zM24 4h3v4h-3zM8 5h16v2h-16zM5 8h2v15h-2zM25 8h2v15h-2zM13 10h1v7h-1zM18 10h1v7h-1zM14 11h1v4h-1zM17 11h1v4h-1zM12 12h1v3h-1zM15 12h2v3h-2zM19 12h1v3h-1zM11 13h1v3h-1zM20 13h1v3h-1zM14 16h1v1h-1zM17 16h1v1h-1zM7 19h1v5h-1zM24 19h1v5h-1zM8 20h16v1h-16zM8 21h6v4h-6zM18 21h6v4h-6zM14 22h4v3h-4zM6 23h1v1h-1zM25 23h1v1h-1zM8 25h2v1h-2zM11 25h1v4h-1zM13 25h1v4h-1zM15 25h2v4h-2zM18 25h1v4h-1zM20 25h1v4h-1zM22 25h2v1h-2zM8 26h1v3h-1zM23 26h1v3h-1zM9 28h2v1h-2zM14 28h1v1h-1zM17 28h1v1h-1zM21 28h2v1h-2z"/>
+  <path fill="#010101" stroke="#010101" stroke-width=".06" d="M8 4h16v1h-16z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M28 5h1v19h-1zM27 23h1v2h-1zM26 24h1v2h-1zM25 25h1v5h-1zM24 29h1v2h-1zM9 30h15v1h-15z"/>
+  <path fill="#44aadd" stroke="#44aadd" stroke-width=".06" d="M8 7h16v3h-16zM7 8h1v11h-1zM24 8h1v11h-1zM8 10h5v2h-5zM14 10h4v1h-4zM19 10h5v2h-5zM15 11h2v1h-2zM8 12h4v1h-4zM20 12h4v1h-4zM8 13h3v7h-3zM21 13h3v7h-3zM12 15h1v5h-1zM14 15h4v1h-4zM19 15h1v5h-1zM11 16h1v4h-1zM15 16h2v4h-2zM20 16h1v4h-1zM13 17h2v3h-2zM17 17h2v3h-2z"/>
+  <path fill="#101018" stroke="#101018" stroke-width=".06" d="M14 21h4v1h-4z"/>
+  <path fill="#eebb22" stroke="#eebb22" stroke-width=".06" d="M10 25h1v3h-1zM12 25h1v4h-1zM14 25h1v3h-1zM17 25h1v3h-1zM19 25h1v4h-1zM21 25h1v3h-1zM9 26h1v2h-1zM22 26h1v2h-1z"/>
+</svg>

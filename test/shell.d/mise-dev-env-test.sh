@@ -89,3 +89,9 @@ for environment in rust ocaml; do
   done
 done
 pass "failed and interrupted installers fail setup and remove their files"
+
+cp "$ROOT/default/regions/cn/home/.gemrc" "$test_home/.gemrc"
+bash "$ROOT/bin/omarchy-remove-dev-env" ruby >/dev/null
+grep -Fx 'uninstall ruby --all' "$mise_log" >/dev/null || fail "Ruby removal uninstalls mise Ruby"
+cmp -s "$ROOT/default/regions/cn/home/.gemrc" "$test_home/.gemrc" || fail "Ruby removal lost the configured gem source"
+pass "Ruby removal preserves RubyGems settings"

@@ -50,7 +50,7 @@ find_bus() {
 
   if [[ $bus == "unavailable" ]]; then
     now=$(date +%s)
-    if [[ $cached_value =~ ^[0-9]+$ ]] && (( now - cached_value < unavailable_cache_seconds )); then
+    if [[ $cached_value =~ ^[0-9]+$ ]] && (( cached_value <= now && now - cached_value < unavailable_cache_seconds )); then
       return 1
     fi
     bus=""
