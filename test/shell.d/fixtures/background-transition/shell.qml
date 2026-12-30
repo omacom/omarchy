@@ -12,6 +12,7 @@ ShellRoot {
   property int step: 0
   property int ticks: 0
   property bool grabbing: false
+  property bool startupCleared: false
 
   function fail(message) {
     console.error("FAIL rendered transition: " + message)
@@ -39,6 +40,16 @@ ShellRoot {
     BackgroundUnderTest {
       id: background
       anchors.fill: parent
+      // The boot cover clears here, so the default image being drawn while the
+      // catalog still scans must not count for an output that gets a variant.
+      onStartupReadyChanged: {
+        if (!startupReady || test.startupCleared) return
+        test.startupCleared = true
+        for (var panel of testPanels.instances) {
+          if (!/(wide|portrait).png$/.test(panel.displayedPath) || !panel.testBase.ready || panel.drawnFrames < 2)
+            test.fail("startup cleared before " + panel.displayedPath + " was drawn")
+        }
+      }
     }
   }
 
@@ -84,7 +95,7 @@ ShellRoot {
       if (test.step === 0) {
         background.setBackground(test.images + "old.png", true)
         test.step = 1
-      } else if (test.step === 1 && background.ready &&
+      } else if (test.step === 1 && background.ready && test.startupCleared &&
                  /wide.png$/.test(wide.displayedPath) && /portrait.png$/.test(portrait.displayedPath)) {
         test.capture("initial", function() {
           background.transitionBackground("", test.images + "new.png", test.images + "new.png", false, false)

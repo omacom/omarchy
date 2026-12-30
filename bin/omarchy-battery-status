@@ -156,14 +156,29 @@ time_remaining=$(format_duration "$minutes_remaining")
 
 ac_online=false
 for supply in "$power_supply_path"/*; do
-  [[ -r $supply/type ]] || continue
-  [[ $(<"$supply/type") == "Mains" ]] || continue
-  [[ -r $supply/online ]] || continue
-
-  if [[ $(<"$supply/online") == "1" ]]; then
-    ac_online=true
-    break
-  fi
+  [[ -r $supply/type && -r $supply/online ]] || continue
+  supply_type=$(<"$supply/type")
+  supply_online=$(<"$supply/online")
+  case "$supply_type" in
+    Mains)
+      if [[ $supply_online == "1" ]]; then
+        ac_online=true
+        break
+      fi
+      ;;
+    USB | USB_*)
+      if [[ ( $supply_online == "1" || $supply_online == "2" ) && $state != "discharging" ]] && [[ ! -r $supply/scope || $(<"$supply/scope") != "Device" ]]; then
+        ac_online=true
+        break
+      fi
+      ;;
+    Wireless)
+      if [[ $supply_online == "1" && $state != "discharging" ]] && [[ ! -r $supply/scope || $(<"$supply/scope") != "Device" ]]; then
+        ac_online=true
+        break
+      fi
+      ;;
+  esac
 done
 
 charge_idle=false
@@ -251,7 +266,9 @@ if [[ $shell_output == "true" ]]; then
     fi
 
     limit_state="off"
-    if [[ $upower_threshold_enabled == "yes" ]] || { [[ -n $threshold_end ]] && (( threshold_end < 100 )); }; then
+    # UPower's flag only counts without a sysfs threshold: it stays "yes" when
+    # the driver refused the values UPower wrote and sysfs is still at 100%.
+    if [[ -z $sysfs_threshold_end && $upower_threshold_enabled == "yes" ]] || { [[ -n $threshold_end ]] && (( threshold_end < 100 )); }; then
       limit_state="on"
     elif [[ $limit_mode == "firmware" ]] && command -v busctl >/dev/null 2>&1; then
       if [[ $(busctl get-property org.freedesktop.UPower "$battery" org.freedesktop.UPower.Device ChargeThresholdEnabled 2>/dev/null || true) == "b true" ]]; then
@@ -276,11 +293,14 @@ if [[ $shell_output == "true" ]]; then
   fi
 
   # Last sleep drain telemetry written by /usr/lib/systemd/system-sleep/omarchy-sleep-stats.
-  # Fall back to the persistent history (within 7 days) after a reboot clears /run/omarchy/last-sleep.
+  # Prefer /run/omarchy/last-sleep when it is a qualifying battery sleep (>= 5m);
+  # otherwise fall back to the most recent qualifying battery sleep within 7 days
+  # in persistent history (e.g. after a reboot, a brief < 5m lid close, or an AC sleep).
   last_sleep_file="$sleep_run_dir/last-sleep"
   sleep_history_file="$sleep_state_dir/sleep-history.tsv"
   s_mode="" s_dur="" s_ac="0" s_dpct="" s_pct_hr="" s_w="" s_s0ix=""
   read_sleep_fields() {
+    s_mode="" s_dur="" s_ac="0" s_dpct="" s_pct_hr="" s_w="" s_s0ix=""
     while IFS=$'\t' read -r key val; do
       case "$key" in
         mode) s_mode=$val ;;
@@ -293,22 +313,29 @@ if [[ $shell_output == "true" ]]; then
       esac
     done
   }
+  is_qualifying_sleep() {
+    [[ $s_ac == "0" && $s_dur =~ ^[0-9]+$ ]] && (( s_dur >= 300 ))
+  }
   if [[ -r $last_sleep_file ]]; then
     read_sleep_fields <"$last_sleep_file"
-  elif [[ -r $sleep_history_file ]]; then
+  fi
+  if ! is_qualifying_sleep && [[ -r $sleep_history_file ]]; then
     # Column order from default/systemd/system-sleep/omarchy-sleep-stats:
     # 1:timestamp 2:mode 3:duration_s 4:ac_plugged 5:delta_pct 6:delta_wh 7:drain_pct_hr 8:drain_w 9:s0ix_pct
     history_cutoff=$(( $(date +%s) - 7 * 86400 ))
-    read_sleep_fields < <(awk -F'\t' -v cutoff="$history_cutoff" 'NF >= 4 && $1 ~ /^[0-9]+$/ { line = $0 } END {
-      if (line == "") exit
-      split(line, f, "\t")
-      if (f[1] + 0 < cutoff) exit
-      printf "mode\t%s\nduration_s\t%s\nac_plugged\t%s\ndelta_pct\t%s\ndrain_pct_hr\t%s\ndrain_w\t%s\ns0ix_pct\t%s\n",
-        f[2], f[3], f[4], f[5], f[7], f[8], f[9]
-    }' "$sleep_history_file")
+    read_sleep_fields < <(awk -F'\t' -v cutoff="$history_cutoff" '
+      NF >= 4 && $1 ~ /^[0-9]+$/ && $1 + 0 >= cutoff && $4 == "0" && $3 ~ /^[0-9]+$/ && $3 + 0 >= 300 {
+        line = $0
+      }
+      END {
+        if (line == "") exit
+        split(line, f, "\t")
+        printf "mode\t%s\nduration_s\t%s\nac_plugged\t%s\ndelta_pct\t%s\ndrain_pct_hr\t%s\ndrain_w\t%s\ns0ix_pct\t%s\n",
+          f[2], f[3], f[4], f[5], f[7], f[8], f[9]
+      }' "$sleep_history_file")
   fi
 
-  if [[ $s_ac == "0" && $s_dur =~ ^[0-9]+$ ]] && (( s_dur >= 300 )); then
+  if is_qualifying_sleep; then
     s_minutes=$(( (s_dur + 30) / 60 ))
     s_formatted=$(format_duration "$s_minutes")
     if [[ -n $s_formatted ]]; then

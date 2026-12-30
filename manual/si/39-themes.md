@@ -1,38 +1,50 @@
 # තේමා
 
-තේමාවක් මඟින් මුළු පද්ධතියේම වර්ණ සහ පසුබිම එකවර සකසයි. Omarchy සමඟ ලස්සන තේමා විසිතුනක් පැමිණේ. Omarchy මෙනුවේ (`Super + Space`) _Appearance > Theme_ හරහා ඔබට ඒවා අතරින් තෝරා ගත හැකිය, නැතහොත් `Super + Ctrl + T` භාවිතයෙන් කෙළින්ම තේමා තෝරකය වෙත යා හැකිය.
+තේමාවක් මුළු පද්ධතියේම වර්ණ සහ පසුබිම එකවර සකසයි. Omarchy සමඟ ලස්සන තේමා විසිඅටක් එනවා. Omarchy මෙනුවේ (`Super + Space`) _Appearance > Theme > Choose_ හරහා ඔබට ඒ අතරින් තෝරන්න පුළුවන්, නැත්නම් `Super + Ctrl + T` භාවිතයෙන් කෙලින්ම තේමා තේරීම වෙත පනින්න පුළුවන්.
 
-සෑම තේමාවක්ම ඩෙස්ක්ටොප් එක, ටර්මිනලය, Neovim, Activity Monitor (btop), ඔබේ බ්‍රවුසරය (Chrome, Chromium, Edge හෝ Brave), සහ සම්පූර්ණ Omarchy ශෙල් එකම හැඩගන්වයි: ඉහළ තීරුව, මෙනුව, දැනුම්දීම්, ශබ්දය සහ දීප්තිය පිළිබඳ උත්පතන, සහ අගුළු තිරය. Obsidian සඳහා, යෙදුම තුළ _Appearance > Themes_ හරහා ඔබට Omarchy තේමාව අතින් තෝරා ගත යුතුය.
+සෑම තේමාවක්ම desktop එක, terminal එක, Neovim, Activity Monitor (btop), ඔබේ browser එක (Chrome, Chromium, Edge හෝ Brave), සහ මුළු Omarchy shell එකම හැඩගන්වනවා: ඉහළ bar එක, මෙනුව, දැනුම්දීම්, ශබ්දය සහ දීප්තිය පිළිබඳ popups, සහ අගුළු තිරය. Obsidian සඳහා, app එක ඇතුළත _Appearance > Themes_ හරහා ඔබ අතින්ම Omarchy තේමාව තෝරන්න ඕනේ.
 
-තේමාවලට පසුබිම් රූප කට්ටලයක් ඇත, `Super + Ctrl + W` භාවිතයෙන් ඔබට ඒවා අතරින් තෝරා ගත හැකිය. ඔබේම ඒවා එක් කිරීම සඳහා [පසුබිම්](40-backgrounds.md) බලන්න.
+තේමාවලට පසුබිම් රූප කට්ටලයක් තියෙනවා, `Super + Ctrl + W` භාවිතයෙන් ඔබට ඒ අතරින් තෝරන්න පුළුවන්. ඔබේම ඒවා එකතු කිරීම සඳහා [පසුබිම්](40-backgrounds.md) බලන්න.
 
-ඔබට තවත් තේමා [අමතර තේමා පිටුවේ](https://omarchy.org/themes/) සොයා ගත හැකිය, නැතහොත් [ඔබේම තේමාවක් සාදා ගත](43-making-your-own-theme.md) හැකිය.
+_Vintage Machines_ කියන්නේ අග හරියේ තියෙන එයටම වෙන් වුණු card එකක්. එය විවෘත කරන්න `Enter` ඔබන්න, ඊට පස්සේ _Omarchy 95_, _Omadore 64_, _Omiga Workbench_, _Omac OS 9_ සහ _Omac OS X_ අතරින් තෝරන්න, ඒවා මුළු desktop එකම තවත් පරිගණකයක් බවට පත් කරනවා, ඒවාටම අයිති icons, pointers, titlebars, bar, screensaver සහ අගුළු තිරයත් එක්ක. `Escape` ඔබපුවම ආපසු යනවා.
 
-### යෙදුම් අයිකන
+අවසාන card එක, _More themes_, [themes.omarchy.org](https://themes.omarchy.org) හි ප්‍රජාව විසින් හදපු තේමා විවෘත කරනවා. සෙවීමට type කරන්න, ඔබ තෝරගත්තු එක install කර එයට මාරු වීමට `Enter` ඔබන්න. _Appearance > Theme > Update_ ඒවායේ අලුත්ම සංස්කරණ ගේනවා. ඔබට [ඔබේම තේමාවක් හදන්නත්](43-making-your-own-theme.md) පුළුවන්.
 
-යෙදුම් දියත්කරණයේ සහ ඩොක් එකේ ඇති අයිකන ඔබේ තේමාවේ වර්ණවලින් ඇඳ ඇත, එබැවින් ඒවා ඒ සමඟම වෙනස් වේ. ඒවා පැමිණෙන්නේ අයිකන කට්ටලයකිනි, එය ඔබ තේමාවක් තෝරන ආකාරයටම, සෑම කට්ටලයකම පෙරදසුන්වලින්, තේමාවෙන් වෙන්ව _Appearance > Icons_ යටතේ තෝරයි:
+### මවුස් කර්සර
 
-- _Papercraft_ යනු පෙරනිමියයි: ස්ථාපනය වී පැමිණෙන සියල්ල, එකම විලාසයකින් ඇඳ ඇත. Chrome, HEY, හෝ YouTube වැනි, ඒවායේ ලාංඡනයෙන් හඳුනාගන්නා යෙදුම්, එහි හැඩය රඳවා ගෙන තේමාවේ වර්ණ ගනියි.
-- _Arcade_ විසින් එම යෙදුම්ම 8-bit පික්සල් කලාවක් ලෙස අඳියි, පැරණි ක්‍රීඩා කොන්සෝලයක් කරන ආකාරයට.
-- _Original_ විසින් සෑම යෙදුමක්ම එහි නිෂ්පාදකයා එයට දුන් අයිකනය සමඟ පෙන්වයි.
+ඔබේ වත්මන් වර්ණවලින් කට්ටල preview කිරීමට _Appearance > Cursors > Choose_ විවෘත කරන්න. පෙරනිමිය වන **Kite**, හි නමපු pointer එකක් සහ කැරකෙන වළල්ලක් තියෙනවා. **Arcade** පියවර සහිත දාර සහ pixel hourglass එකක් Arcade icons සමඟ ගලපනවා. **Monolith** තමයි සන්සුන් එක: වලිගයක් නැති කුඤ්ඤයක්, සෑම තැනම කෙළින් දාර සහ තද කොන්, සහ රැඳී සිටීමට කොටු වලින් හැදුණු වළල්ලක්. ඔබ තේමා වෙනස් කරන විට තුනම ඔබේ වර්ණ අනුගමනය කරනවා. සම්මත කර්සරයට ආපසු යෑමට **Adwaita** තෝරන්න.
 
-#### අයිකන කට්ටල ස්ථාපනය කිරීම සහ සෑදීම
+ඔබම install කරන කර්සර තේමා, package එකකින් හෝ `~/.local/share/icons` තුළට, ඒවායේම preview එක සමඟ එම picker එකේම පෙන්වනවා. ඒවා ඒවායේම වර්ණ තියාගන්නවා.
 
-වෙනත් කෙනෙකු සාදන ලද අයිකන කට්ටලයක් _Install > Style > Icons_ සමඟ (හෝ `omarchy icons install <git url>`) ඔබට ස්ථාපනය කළ හැකිය, සහ _Remove > Icons_ යටතේ එය නැවත ඉවත් කළ හැකිය. _Update > Extra Icons_ මඟින් ඔබ ස්ථාපනය කර ඇති කට්ටලවල නවතම අනුවාදය ලබා ගනියි.
+ඔබට `omarchy cursors list`, `omarchy cursors current` සහ `omarchy cursors set Kite` ද ධාවනය කරන්න පුළුවන්. _Appearance > Cursors > Install_ යටතේ හෝ `omarchy cursors install <git-url>` සමඟ Git repository එකකින් කට්ටලයක් install කරන්න. එකක් ඉවත් කිරීමට, _Appearance > Cursors > Remove_ හෝ `omarchy cursors remove <name>` භාවිත කරන්න. සක්‍රිය කට්ටලය ඉවත් කළොත් Kite ආපසු එනවා.
 
-ඔබේම එකක් සෑදීමට, ඔබේ අයිකන `~/.config/omarchy/icons/<name>/` තුළ තබන්න, යෙදුමකට එක් ගොනුව බැගින්, යෙදුමේ `.desktop` ගොනුවේ (එහි දියත්කරණ ප්‍රවේශයේ) `Icon=` පේළිය අනුව නම් කර:
+Desktop pointer එක වහාම වෙනස් වෙනවා. කවුළුවක් තවමත් පරණ pointer එක පෙන්වනවා නම්, app එක වහලා launcher එකෙන් නැවත විවෘත කරන්න. Qt, Electron, XWayland සහ Flatpak apps වලට ඒවා ආරම්භයේදී load කරපු කර්සරයම තියාගන්න පුළුවන්. ඔබ දැනටමත් විවෘත කරලා තිබුණු terminal එකක් පරණ තේරීම එහි children ලාට දෙන්න පුළුවන්.
 
-- `.svg` වලින් අවසන් වන ගොනුවක් එය ඇති ආකාරයටම පෙන්වනු ලැබේ.
-- `.svg.tpl` වලින් අවසන් වන ගොනුවක් තේමාවේ වර්ණවලින් අඳිනු ලැබේ: වර්ණයක් යන තැන `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` හෝ `{{ icon_orange }}` ලියන්න.
-- ඔබේ කට්ටලය තෝරකයේ පෙන්වීමට `preview.png` ගොනුවක් එක් කරන්න. එකක් නොමැතිව, Omarchy ඔබේ අයිකනවලින් පෙරදසුනක් අඳියි.
+### App අයිකන
 
-`/usr/share/omarchy/icons/papercraft/` හි ඇති පෙරනිමි කට්ටලය ආරම්භ කිරීමට හොඳ ස්ථානයකි. පෙරනිමි කට්ටලයේ තනි අයිකනයක් වෙනස් කිරීමට, ඔබේ අනුවාදය `~/.config/omarchy/icons/papercraft/` තුළ තබන්න.
+App launcher එකේ සහ dock එකේ අයිකන ඔබේ තේමාවේ වර්ණවලින් ඇඳලා තියෙන්නේ, ඒ නිසා ඒවා එයත් සමඟ වෙනස් වෙනවා. ඒවා එන්නේ icon set එකකින්, ඔබ තේමාවක් තෝරන විදිහටම එක් එක් කට්ටලයේ previews වලින් _Appearance > Icons > Choose_ යටතේ තේමාවෙන් වෙන් ව ඔබ තෝරන එකක්:
 
-### ආරම්භය සහ පිවිසුම
+- _Papercraft_ තමයි පෙරනිමිය: install වෙලා එන හැමදේම එකම විලාසයකින් ඇඳලා. Chrome, HEY, හෝ YouTube වගේ ඒවායේ ලාංඡනයෙන් හඳුනාගන්නා apps, එහි හැඩය තියාගෙන තේමාවේ වර්ණ ගන්නවා.
+- _Arcade_ එම apps ම 8-bit pixel art ලෙස අඳිනවා, පරණ game console එකක් කරනවා වගේ.
+- _Original_ සෑම app එකක්ම එය හදපු කෙනා එයට දුන්නු අයිකනය සමඟ පෙන්වනවා.
 
-පරිගණකය ආරම්භ වන විට ඔබේ ධාවක මුරපදය ඉල්ලන තිරය, සහ පිවිසුම් තිරය, තේමාවද අනුගමනය කරයි. ඔබ තේමා මාරු කරන සෑම අවස්ථාවකම, ඒවා එහි පසුබිම, පෙළ, උච්චාරණ, සහ රතු වර්ණ ලබා ගනියි, එබැවින් තෝරා ගැනීමට වෙනම අගුළු ඇරීමේ සැලසුමක් නැත. Apple Silicon Macs වල, තේමාව කුමක් වුවද ධාවක මුරපද තිරය Omarchy හි පෙරනිමි පෙනුම රඳවා ගනියි.
+#### Icon sets install කිරීම සහ හැදීම
 
-![තේමා තුනක ධාවක මුරපද තිරය, ඒ සෑම එකකම එම තේමාවේ වර්ණවලින් Omarchy ලාංඡනය සහ මුරපද ක්ෂේත්‍රය ඇත](images/themes-login.webp)
+වෙන කෙනෙක් හදපු icon set එකක් _Appearance > Icons > Install_ සමඟ (හෝ `omarchy icons install <git url>`) install කරන්න පුළුවන්, _Appearance > Icons > Remove_ යටතේ නැවත එය ඉවත් කරන්නත් පුළුවන්. _Appearance > Icons > Update_ ඔබ install කර ඇති කට්ටලවල අලුත්ම සංස්කරණය ගේනවා.
+
+ඔබේම එක හදන්න, ඔබේ අයිකන `~/.config/omarchy/icons/<name>/` තුළ දාන්න, එක් app එකකට එක් file එක බැගින්, app එකේ `.desktop` file එකේ (එහි launcher entry එකේ) `Icon=` පේළිය අනුව නම් කරලා:
+
+- `.svg` වලින් අවසන් වන file එකක් ඒ විදිහටම පෙන්වනවා.
+- `.svg.tpl` වලින් අවසන් වන file එකක් තේමාවේ වර්ණවලින් අඳිනවා: වර්ණයක් යන තැන `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` හෝ `{{ icon_orange }}` ලියන්න.
+- ඔබේ කට්ටලය picker එකේ පෙන්වීමට `preview.png` එකක් එකතු කරන්න. එකක් නැත්නම්, Omarchy ඔබේ අයිකනවලින් preview එකක් අඳිනවා.
+
+`/usr/share/omarchy/icons/papercraft/` හි ඇති පෙරනිමි කට්ටලය පටන් ගැනීමට හොඳ තැනක්. පෙරනිමි කට්ටලයේ තනි අයිකනයක් වෙනස් කිරීමට, ඔබේ සංස්කරණය `~/.config/omarchy/icons/papercraft/` තුළ දාන්න.
+
+### Boot කිරීම සහ login වීම
+
+පරිගණකය පටන් ගන්න විට ඔබේ drive මුරපදය අහන තිරය, සහ login තිරය, තේමාවත් අනුගමනය කරනවා. ඔබ තේමා මාරු කරන හැම වතාවකම, ඒවා එහි පසුබිම, පෙළ, accent, සහ රතු වර්ණ ගන්නවා, තේමාවටම අයිති පින්තූරයක් තියෙනවා නම් Omarchy ලාංඡනය වෙනුවට ඒකත් ගන්නවා, ඒ නිසා තෝරන්න වෙනම unlock නිර්මාණයක් නෑ. තේමාවකට shutdown තිරය සඳහා පින්තූරයකුත් තියෙන්න පුළුවන්. Apple Silicon Macs වල, තේමාව මොක වුණත් drive මුරපද තිරය Omarchy හි පෙරනිමි පෙනුමම තියාගන්නවා.
+
+![තේමා තුනක drive මුරපද තිරය, එකිනෙකෙහි ඒ තේමාවේ වර්ණවලින් Omarchy ලාංඡනය සහ මුරපද ක්ෂේත්‍රය](images/themes-login.webp)
 
 ### තේමා
 
@@ -78,8 +90,8 @@ _Vantablack_
  ![ristretto](../themes/ristretto/preview.png)
 _Ristretto_
 
- ![retro-82](../themes/retro-82/preview.png)
-_Retro 82_
+ ![afterglow](../themes/afterglow/preview.png)
+_Afterglow_
 
  ![flexoki-light](../themes/flexoki-light/preview.png)
 _Flexoki Light_

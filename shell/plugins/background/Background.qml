@@ -47,20 +47,23 @@ Item {
   property string pendingColorsRaw: ""
   property string pendingShellRaw: ""
   property real revealProgress: 1
+  // A scan clears busy before onResolved installs its dimensions and paths.
+  // Keep startup covered until those candidates and every output settle.
+  readonly property bool variantsSettled: !variantCatalog.busy && resolvedVariantGeneration === variantCatalog.generation
   readonly property bool ready: {
     if (isVideo(displayedBackground)) return true
-    // A scan clears busy before onResolved installs its dimensions and paths.
-    // Keep startup covered until those candidates and every output settle.
-    if (variantCatalog.busy || resolvedVariantGeneration !== variantCatalog.generation || backgrounds.instances.length === 0) return false
+    if (!variantsSettled || backgrounds.instances.length === 0) return false
     for (var panel of backgrounds.instances) {
       if (!panel.backgroundReady) return false
     }
     return true
   }
-  // An unreadable wallpaper must not hold the boot cover after recovery fails.
-  readonly property bool startupReady: ready || (unreadableBackgroundVersion === backgroundVersion
-    && backgrounds.instances.length > 0
-    && backgrounds.instances.every(panel => panel.backgroundReady || panel.backgroundFailed))
+  // The boot cover waits until the wallpaper is drawn, as clearing over one that
+  // is only loaded shows black for a frame. An unreadable wallpaper must not hold
+  // it after recovery fails.
+  readonly property bool startupReady: isVideo(displayedBackground) || (variantsSettled && backgrounds.instances.length > 0
+    && backgrounds.instances.every(panel => panel.drawnFrames >= 2
+      || (panel.backgroundFailed && unreadableBackgroundVersion === backgroundVersion)))
   property var displayedCandidates: []
   // What the variant catalog scans. A video held behind the last still is
   // OWE's to draw, so it must not replace the candidates of the stills this
@@ -117,7 +120,7 @@ Item {
   // cannot satisfy the request yet.
   function stillCacheEntry(screen, path, signature) {
     if (!screen || !path || !signature || suspended || isVideo(path)) return null
-    if (displayedBackground !== path) return null
+    if (displayedBackground !== path || incomingBackground) return null
     var meta = nativeSizes[path]
     if (!meta || !meta.signature || meta.signature !== signature) return null
     var panel = panelForScreen(screen)
@@ -221,7 +224,8 @@ Item {
     // The incoming frame gates the reveal, so its size is read first.
     requestNativeSize(path)
     requestNativeSize(fromPath || displayedBackground)
-    requestNativeSize(finalPath)
+    // The next theme, or its other mode, can have another picture at this path.
+    requestNativeSize(finalPath, true)
     currentBackground = finalPath
     backgroundVersion += 1
     failedBackground = ""
@@ -367,8 +371,8 @@ Item {
     preparedBackgroundTimer.restart()
   }
 
-  function requestNativeSize(path) {
-    if (!path || String(path).charAt(0) !== "/" || isVideo(path) || nativeSizes[path] !== undefined || sizeQueue.indexOf(path) !== -1) return
+  function requestNativeSize(path, again) {
+    if (!path || String(path).charAt(0) !== "/" || isVideo(path) || (!again && nativeSizes[path] !== undefined) || sizeQueue.indexOf(path) !== -1) return
     sizeQueue = sizeQueue.concat([path])
     probeNextSize()
   }
@@ -412,6 +416,42 @@ Item {
     // the IPC route instead.
     if (!root.shell || !root.shell.summon("omarchy.image-picker", payload))
       Util.execArgv(["omarchy-shell", "shell", "summon", "omarchy.image-picker", payload])
+  }
+
+  // A small picture of how light the wallpaper is, for a theme's widgets that
+  // come in several colors. Kept here so the lock screen has it at once.
+  property var shades: null
+  readonly property string shadesKey: {
+    var sections = [shell?.shellConfig?.desktop, shell?.shellConfig?.lock]
+    var wanted = sections.some(function(section) {
+      return Util.widgetList(section?.widgets).some(function(widget) { return Array.isArray(widget.color) })
+    })
+    var signature = nativeSizes[currentBackground]?.signature
+    return wanted && signature ? currentBackground + "\n" + signature : ""
+  }
+  onShadesKeyChanged: readShades()
+
+  function readShades() {
+    if (isVideo(currentBackground)) shades = null
+    if (!shadesKey || shadesProc.running) return
+    shadesProc.key = shadesKey
+    shadesProc.command = ["timeout", "5s", "magick", "-define", "jpeg:size=64x64", currentBackground + "[0]",
+      "-auto-orient", "-strip", "-colorspace", "LinearGray", "-resize", "32x32", "-depth", "16", "-compress", "none", "pgm:-"]
+    shadesProc.running = true
+  }
+
+  Process {
+    id: shadesProc
+    property string key: ""
+    stdout: StdioCollector { id: shadesOut }
+    onExited: function(exitCode) {
+      var values = String(shadesOut.text || "").trim().split(/\s+/)
+      root.shades = exitCode !== 0 || values[0] !== "P2" ? null : {
+        columns: Number(values[1]), rows: Number(values[2]),
+        light: values.slice(4).map(function(value) { return value / 65535 })
+      }
+      if (root.shadesKey !== key) root.readShades()
+    }
   }
 
   Process {
@@ -589,6 +629,18 @@ Item {
         onTriggered: panel.readyFrames += 1
       }
 
+      // Frames this window has drawn with the wallpaper loaded. Two, as one
+      // without it can still be in flight. A variant that replaces the default
+      // starts the count again.
+      property int drawnFrames: 0
+      Connections {
+        target: base.ready && panel.drawnFrames < 2 ? base.Window.window : null
+        function onFrameSwapped() {
+          panel.drawnFrames += 1
+          base.Window.window.update()
+        }
+      }
+
       property var failedVariants: []
       // ShellScreen's ratio is rounded up on Wayland; the window follows
       // wp_fractional_scale_v1 and reports the actual output scale.
@@ -666,7 +718,10 @@ Item {
             else panel.rejectVariant(failedPath)
           })
         }
-        onReadyChanged: panel.readyFrames = 0
+        onReadyChanged: {
+          panel.readyFrames = 0
+          panel.drawnFrames = 0
+        }
       }
 
       ShaderEffectSource {
@@ -792,6 +847,7 @@ Item {
     }
   }
 
+  // What lies on every wallpaper, still or video.
   // Inline components do not see this file's ids, so each one is handed the service.
   component DesktopClicks: MouseArea {
     required property var service
@@ -801,6 +857,14 @@ Item {
       if (mouse.button === Qt.RightButton) service.openThemeSwitcher()
       else service.openSelector()
       mouse.accepted = true
+    }
+
+    // The bar's color, carried around the desktop by a theme's [bar] frame.
+    Rectangle {
+      anchors.fill: parent
+      visible: border.width > 0
+      color: "transparent"
+      border { width: Style.bar.frame; color: Commons.Color.bar.background }
     }
   }
 }

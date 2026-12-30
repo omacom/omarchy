@@ -24,6 +24,30 @@ assert(
   'lock, isLocked and status decide from the current lock state'
 )
 
+// With every output gone, waiting for one let the machine suspend unlocked.
+const requestSessionLockFn = serviceQml.match(/function requestSessionLock\(\) \{[\s\S]*?\n  \}/)[0]
+const withoutScreens = {
+  lockRequested: true,
+  pendingSessionLock: true,
+  lastEvent: '',
+  sessionLock: { locked: false, secure: false },
+  hasRealScreen: () => false,
+  realScreenCount: () => 0,
+  logEvent() {},
+  sessionLockStabilizeTimer: { running: false, start() { this.running = true } },
+  pendingSessionLockTimer: { running: true, start() {}, stop() {} }
+}
+require('vm').runInNewContext(requestSessionLockFn, withoutScreens)
+withoutScreens.sessionLock.secure = true
+withoutScreens.requestSessionLock()
+assert(!withoutScreens.sessionLock.locked && withoutScreens.sessionLockStabilizeTimer.running,
+  'a pending lock retries while another plugin holds the session lock')
+
+withoutScreens.sessionLock.secure = false
+withoutScreens.sessionLockStabilizeTimer.running = false
+withoutScreens.requestSessionLock()
+assert(withoutScreens.sessionLock.locked, 'the session locks with no screen connected')
+
 // Exercise the real password failure settlement handlers: PAM can emit both
 // onError and onCompleted for a single attempt, which must count once and
 // always scrub pendingPassword.
@@ -148,6 +172,7 @@ const hdmi1 = { name: 'HDMI-A-1' }
 const bgCtx = {
   displayedBackground: '/wall/a.webp',
   currentBackground: '/wall/a.webp',
+  incomingBackground: '',
   suspended: false,
   displayedVersion: 1,
   variantCatalog: { busy: false },
@@ -216,6 +241,11 @@ bgCtx.currentBackground = '/wall/a.webp'
 assertEqual(lockCtx.desktopStillEntry(dp1), null, 'animated transition does not claim desktop cache before displayedBackground switches')
 assertEqual(lockCtx.desktopStillPending(dp1), false, 'animated transition does not suppress lock preload')
 bgCtx.displayedBackground = '/wall/a.webp'
+
+// Same-path animated switch (e.g. light/dark mode replacing the displayed file): never share stale base cache mid-reveal.
+bgCtx.incomingBackground = '/tmp/next.jpg'
+assertEqual(lockCtx.desktopStillEntry(dp1), null, 'same-path animated transition does not claim stale desktop cache while incoming reveal is active')
+bgCtx.incomingBackground = ''
 
 // Unsized desktop panel (0x0 decodeSize, no probe running): preload stays active.
 const origDecodeSize = bgCtx.backgrounds.instances[0].decodeSize
@@ -290,20 +320,31 @@ bgCtx.backgrounds.instances[0].backgroundReady = true
 const sizeProbeBlock = backgroundQml.match(/Process \{\s*id: sizeProbe[\s\S]*?\n  \}/)[0]
 const sizeProbeExited = sizeProbeBlock.match(/onExited: function\(exitCode\) \{([\s\S]*?)\n    \}/)[1]
 const catalogResolved = backgroundQml.match(/id: variantCatalog[\s\S]*?onResolved: \{([\s\S]*?)\n    \}/)[1]
+const revealAnimBlock = backgroundQml.match(/NumberAnimation \{\s*id: revealAnimation[\s\S]*?\n  \}/)[0]
+const revealFinished = revealAnimBlock.match(/onFinished: \{([\s\S]*?)\n    \}/)[1]
 const probeCtx = {
   path: '/wall/a.webp',
-  nativeSizes: {},
-  sizeQueue: ['/wall/a.webp'],
-  sizeProbeOut: { text: '' },
+  displayedBackground: '/wall/a.webp',
+  currentBackground: '/wall/a.webp',
   incomingBackground: '',
+  finishingTransition: false,
+  nativeSizes: {},
+  backgroundVersion: 1,
+  displayedVersion: 1,
   displayedCandidates: [],
   resolvedVariantGeneration: -1,
-  probeNextSize() {}
+  revealProgress: 1,
+  sizeQueue: ['/wall/a.webp'],
+  sizeProbeOut: { text: '' },
+  isVideo: (p) => /\.mp4$/.test(p),
+  probeNextSize() {},
+  maybeFinishTransition() {},
+  Qt: { callLater(fn) { fn() } }
 }
 probeCtx.root = probeCtx
 probeCtx.sizeProbe = probeCtx
-probeCtx.variantCatalog = { generation: 1 }
-require('vm').runInNewContext(`function runExited(exitCode) {${sizeProbeExited}}\nfunction runResolved(candidates) {${catalogResolved}}`, probeCtx)
+probeCtx.variantCatalog = { generation: 1, candidates: [] }
+require('vm').runInNewContext(`function runExited(exitCode) {${sizeProbeExited}}\nfunction runResolved(candidates) {${catalogResolved}}\nfunction runRevealFinished() {${revealFinished}}`, probeCtx)
 probeCtx.sizeProbeOut.text = '1920 1080\nsig-1\n'
 probeCtx.runExited(0)
 assertEqual(probeCtx.nativeSizes['/wall/a.webp'].signature, 'sig-1', 'sizeProbe records the file signature')
@@ -313,6 +354,47 @@ probeCtx.runResolved([
 ])
 assertEqual(probeCtx.nativeSizes['/wall/a.webp'].signature, 'sig-1', 'variant catalog keeps the probed signature of the default')
 assertEqual(probeCtx.nativeSizes['/wall/a/ultrawide.webp'].width, 3440, 'variant catalog records variant dimensions')
+
+// Every switch of the base gets its own displayedVersion, so neither desktop nor lock
+// reuses a retained Qt pixmap of an overwritten file. The version must not move while
+// base still shows the outgoing wallpaper, or base flashes transparent mid-transition.
+probeCtx.path = '/wall/b.webp'
+probeCtx.currentBackground = '/wall/b.webp'
+probeCtx.incomingBackground = '/wall/b.webp'
+probeCtx.backgroundVersion = 2
+probeCtx.sizeProbeOut.text = '1920 1080\nsig-b-new\n'
+probeCtx.runExited(0)
+assertEqual(probeCtx.displayedVersion, 1, 'probing overwritten incoming B keeps displayedVersion while base still displays A')
+probeCtx.runRevealFinished()
+assertEqual(probeCtx.displayedBackground, '/wall/b.webp', 'reveal finish commits displayedBackground to B')
+assertEqual(probeCtx.displayedVersion, 2, 'reveal finish gives overwritten B a new displayedVersion')
+
+// The same path with a new file behind it also waits for the reveal, then reloads.
+probeCtx.incomingBackground = '/tmp/next.jpg'
+probeCtx.finishingTransition = false
+probeCtx.backgroundVersion = 3
+probeCtx.sizeProbeOut.text = '1920 1080\nsig-b-newer\n'
+probeCtx.runExited(0)
+assertEqual(probeCtx.displayedVersion, 2, 'probing overwritten same-path B mid-reveal keeps displayedVersion unchanged')
+probeCtx.runRevealFinished()
+assertEqual(probeCtx.displayedVersion, 3, 'reveal finish gives overwritten same-path B a new displayedVersion')
+
+// The other mode of a theme can have another picture at the path on screen, so a
+// switch looks at that file again.
+const switchCtx = {
+  nativeSizes: { '/wall/a.webp': {} }, sizeQueue: [], currentBackground: '/wall/a.webp', displayedBackground: '/wall/a.webp',
+  preparedBackground: '', backgroundVersion: 0, displayedVersion: 0, suspended: false, finishingTransition: false, queuedTransition: null,
+  isVideo: () => false, probeNextSize() {}, captureBackground() {}
+}
+for (const name of ['preparedBackgroundTimer', 'queuedTransitionTimer', 'revealAnimation', 'revealGraceTimer']) switchCtx[name] = { stop() {} }
+switchCtx.root = switchCtx
+for (const name of ['requestNativeSize', 'takeQueuedTransition', 'discardQueuedTransition', 'transitionBackground'])
+  require('vm').runInNewContext(backgroundQml.match(new RegExp(`  function ${name}\\([\\s\\S]*?\\n  \\}`))[0], switchCtx)
+switchCtx.transitionBackground('/tmp/previous', '/tmp/next', '/wall/a.webp', false, true)
+assertEqual(switchCtx.sizeQueue.includes('/wall/a.webp'), true, 'a theme switch looks again at the wallpaper path on screen')
+assertEqual(switchCtx.displayedVersion, 0, 'a theme switch keeps displayedVersion until its reveal finishes')
+switchCtx.transitionBackground('', '/wall/a.webp', '/wall/a.webp', true, true)
+assertEqual(switchCtx.displayedVersion, switchCtx.backgroundVersion, 'an instant switch to the same path reloads it')
 
 // While readlinkProc is refreshing after desktop switched A -> B, unlocked preload defers instead of decoding outgoing A.
 bgCtx.displayedBackground = '/wall/c.webp'

@@ -109,7 +109,7 @@ background = replace_once(background, "    PanelWindow {\n      id: panel", """ 
 for boundary in (
   "      screen: modelData\n",
   "      anchors { top: true; bottom: true; left: true; right: true }\n",
-  '      color: "transparent"\n',
+  '      color: "transparent"\n      // Keep render updates enabled. The background layer has been observed to\n',
   "      updatesEnabled: true\n",
   '      WlrLayershell.namespace: "omarchy-background"\n',
   "      WlrLayershell.layer: WlrLayer.Background\n",
@@ -131,6 +131,7 @@ shutil.copy(root / "shell/Commons/Util.qml", config / "Commons/Util.qml")
 import QtQuick
 import Quickshell
 QtObject {
+  readonly property var bar: ({ frame: 0 })
   function duration(ms) { return Quickshell.env("VARIANT_RENDER_SCENARIO") === "reduced-motion" ? 0 : 1000000 }
   function scheduleRefresh() {}
 }
@@ -139,6 +140,7 @@ QtObject {
 import QtQuick
 QtObject {
   property string loadedColors: ""
+  readonly property var bar: ({ background: "black" })
   function loadColors(raw) { loadedColors = raw }
   function loadShell(raw) {}
 }

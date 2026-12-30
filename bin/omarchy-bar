@@ -192,7 +192,7 @@ cmd_defaults() {
 
   # This remains one file mutation so it also works during the headless
   # Quattro upgrade and cannot race the shell's in-memory config.
-  commit "$NORMALIZE
+  commit_defaults bar "$NORMALIZE
     | .bar = \$defaults[0].bar
     | def entry_id: if type == \"object\" then (.id // \"\" | tostring) else tostring end;
       def anchor_for(\$section): { left: \"omarchy.workspaces\", centerEnd: \"omarchy.weather\", right: \"omarchy.tray\" }[\$section];
@@ -214,7 +214,7 @@ cmd_defaults() {
 
 cmd_position() {
   if (( $# == 0 )); then
-    jq -r '.bar.position // "top"' "$(source_file)"
+    jq -r '.bar.position // "top"' <(shown_config)
     return
   fi
 
@@ -228,7 +228,7 @@ cmd_position() {
 # had one says transparent instead, which is none when true and opaque when
 # false, and setting a background drops it.
 current_background() {
-  jq -r '.bar.background // (if .bar.transparent == false then "opaque" else "none" end)' "$(source_file)"
+  jq -r '.bar.background // (if .bar.transparent == false then "opaque" else "none" end)' <(shown_config)
 }
 
 cmd_background() {
@@ -469,7 +469,7 @@ cmd_get() {
   jq -e -r --arg id "$id" --arg key "$key" '
     first(.bar.layout[]?[]? | select(.id == $id) | .[$key] | select(. != null))
     | if type == "string" then . else tojson end
-  ' "$(source_file)" 2>/dev/null || exit 1
+  ' <(shown_config) 2>/dev/null || exit 1
 }
 
 # --------------------------------------------------------------------- dispatch
