@@ -216,6 +216,13 @@ done
   fail "a terminal update claims no progress it cannot see" "$status_json"
 [[ $(jq -r .runId "$XDG_RUNTIME_DIR/omarchy-update/current.json") == "cli-$$" ]] || fail "a terminal update is published for the shell"
 [[ $("$session" start 9>&- | jq -r .status) == "external_running" ]] || fail "start leaves a terminal update alone"
+if unshare -Urpf --mount-proc true 2>/dev/null; then
+  nested=$(unshare -Urpf --mount-proc "$session" status 9>&-)
+  [[ $(jq -r .externalCli <<<"$nested") == "true" ]] || fail "a nested procfs hid the terminal update" "$nested"
+  pass "a terminal update stays visible inside a PID namespace"
+else
+  skip "PID namespaces unavailable"
+fi
 exec 9>&-
 [[ $("$session" status | jq -r .status) == "idle" && ! -e $XDG_RUNTIME_DIR/omarchy-update/current.json ]] ||
   fail "a finished terminal update is cleared"

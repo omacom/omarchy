@@ -304,20 +304,6 @@ def update_lock_path() -> Path:
     return Path(base) / "omarchy-update.lock"
 
 
-def in_initial_pid_namespace() -> bool:
-    """In the initial PID namespace, /proc/locks lists every FLOCK even after
-    the short-lived flock(1) acquirer has exited. Inside a nested PID namespace,
-    Linux filters /proc/locks by the acquirer PID, so a miss is inconclusive."""
-    try:
-        with open("/proc/self/status", "r", encoding="utf-8", errors="replace") as fh:
-            for line in fh:
-                if line.startswith("NSpid:"):
-                    return len(line.split()) == 2
-    except OSError:
-        pass
-    return False
-
-
 def flock_held_proc(fd: int) -> bool | None:
     """Check whether any process holds an exclusive FLOCK on fd via /proc/locks,
     without acquiring any lock that could race a concurrent omarchy-update-lock."""
@@ -329,7 +315,9 @@ def flock_held_proc(fd: int) -> bool | None:
                 parts = line.split()
                 if len(parts) >= 6 and parts[1] == "FLOCK" and parts[3] == "WRITE" and parts[5] == inode_key:
                     return True
-        return False if in_initial_pid_namespace() else None
+        # A nested procfs can omit inherited locks and still show just one NSpid.
+        # Only Linux's initial PID namespace (PID_NS_INIT_INO) has the full list.
+        return False if os.stat("/proc/self/ns/pid").st_ino == 0xEFFFFFFC else None
     except OSError:
         return None
 
