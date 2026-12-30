@@ -246,6 +246,7 @@ local function place(window, spot)
   local step = cascade_offset()
   hl.dispatch(hl.dsp.window.move({ x = step, y = step, relative = true, window = window }))
   cascade = (cascade + 1) % CASCADE_SLOTS
+  keep_in_view_while_settling(window)
 end
 
 -- Super + T. Hyprland floats a tiled window around the middle of its tile, at

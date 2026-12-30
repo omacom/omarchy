@@ -633,6 +633,9 @@ end
 local base_dispatch = hl.dispatch
 hl.dispatch = function(action)
   if action.kind == "place" and action.geometry == "at" then moves = moves + 1 end
+  if action.kind == "place" and not action.geometry then
+    action.window.at.y = bar + (action.window.monitor.height - bar - action.window.size.y) / 2
+  end
   base_dispatch(action)
 end
 -- The app grows back around its middle to a height of its own.
@@ -704,6 +707,12 @@ assert(#queued == 2, "setup: the two windows were not still being looked at 200m
 answer(stubborn, 900)
 while #queued > 0 do step() end
 assert(stubborn.size.y == 900 and stubborn.at.y == bar + titlebar, "after a layout switch, an app that answered late has its titlebar out of view")
+
+local alone = window("0x9", 9)
+o.workspace_mode({ workspace = "9", mode = "floating" })
+answer(alone, 1390)
+while #queued > 0 do step() end
+assert(alone.at.y == bar + titlebar, "a centered window grew back behind the bar")
 ' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
   fail "a busy app that answers late is still brought back into view, and only then"
 fi
