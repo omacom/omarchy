@@ -596,3 +596,52 @@ HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/om
 [[ $(cat "$vdec_chromium_conf") == "$vdec_before" ]] ||
   fail "omarchy-install-video-decode must be idempotent" "$(cat "$vdec_chromium_conf")"
 pass "Snapdragon video-decode setup configures V4L2 features idempotently"
+
+# A video choice must leave the user's audio associations alone even when
+# the player advertises both kinds of file.
+mkdir -p "$XDG_DATA_HOME/applications"
+cat >"$XDG_DATA_HOME/applications/test-player.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Test Player
+Exec=/usr/bin/true %U
+MimeType=audio/mpeg;video/mp4;video/webm;
+DESKTOP
+desktop_list="$XDG_CONFIG_HOME/hyprland-mimeapps.list"
+printf '[Default Applications]\nvideo/mp4=old.desktop\naudio/mpeg=music.desktop\nimage/png=other.desktop\n' >"$desktop_list"
+omarchy-default-player video test-player.desktop
+if grep -q 'old.desktop' "$desktop_list"; then fail "desktop override still wins"; fi
+grep -q 'music.desktop' "$desktop_list" && grep -q 'other.desktop' "$desktop_list" ||
+  fail "video player preserves audio and image defaults"
+list="$XDG_CONFIG_HOME/mimeapps.list"
+grep -q '^video/mp4=test-player.desktop' "$list" && grep -q '^video/webm=test-player.desktop' "$list" ||
+  fail "default video player receives both video types"
+if grep -q '^audio/mpeg=test-player.desktop' "$list"; then fail "video choice changed audio"; fi
+omarchy-default-player audio test-player.desktop
+grep -q '^audio/mpeg=test-player.desktop' "$list" || fail "default audio player receives audio types"
+pass "audio and video defaults are independent"
+
+# Show the effective choice even when the two players have the same name.
+sed 's/^MimeType=.*/MimeType=audio\/mpeg;/' "$XDG_DATA_HOME/applications/test-player.desktop" >"$XDG_DATA_HOME/applications/music.desktop"
+omarchy-default-player audio music.desktop
+cat >"$mock_bin/omarchy-menu-select" <<'MENU'
+#!/bin/bash
+shift
+printf '%s\n' "$@" >"$HOME/player-options"
+MENU
+chmod +x "$mock_bin/omarchy-menu-select"
+omarchy-default-player audio
+grep -Fxq $'✓\tTest Player\tmusic.desktop' "$HOME/player-options" &&
+  grep -Fxq $'\tTest Player\ttest-player.desktop' "$HOME/player-options" ||
+  fail "the audio picker marks only the current desktop ID" "$(<"$HOME/player-options")"
+omarchy-default-player video
+grep -Fxq $'✓\tTest Player\ttest-player.desktop' "$HOME/player-options" ||
+  fail "the video picker marks its own default" "$(<"$HOME/player-options")"
+pass "audio and video pickers mark their current players"
+
+sed 's/^MimeType=.*/MimeType=video\/webm;/' "$XDG_DATA_HOME/applications/test-player.desktop" >"$XDG_DATA_HOME/applications/webm.desktop"
+omarchy-default-player video webm.desktop
+omarchy-default-player video
+[[ -s $HOME/player-options ]] && ! grep -q '^✓' "$HOME/player-options" ||
+  fail "split video defaults have no single current player" "$(<"$HOME/player-options")"
+pass "the picker leaves split video defaults unmarked"
