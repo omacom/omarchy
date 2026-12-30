@@ -51,6 +51,7 @@ source = source.replace('  id: root', `  id: root
   property alias testWifiHardware: wifiHardwareProc
   readonly property Item testNoAdapterHint: panel.loadedContent ? panel.loadedContent.testNoAdapterHint : null
   readonly property Item testTitle: panel.loadedContent ? panel.loadedContent.testTitle : null
+  property alias testScan: scanProc
   property alias testPoll: connectivityPoll
   property alias testLimitedSettle: limitedSettle
   property alias testApPoll: activeApSignalPoll
@@ -125,6 +126,22 @@ while IFS= read -r args; do
   [[ $args == "-t -f IN-USE,SIGNAL device wifi list ifname test-wifi --rescan no" ]] || fail "in-use access point read never rescans" "$args"
 done <"$stage/nmcli.log"
 pass "network keeps Wi-Fi through OWE transition scan churn, reads the in-use access point, and discards stale reads"
+
+stage_panel scan-state
+cat >"$stage/bin/nmcli" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >> "$NETWORK_TEST_NMCLI_LOG"
+if [[ $* == *"--rescan yes"* ]]; then
+  read -r -t 10 result && [[ $result == "done" ]]
+fi
+SH
+chmod +x "$stage/bin/nmcli"
+run_panel "network scan state"
+[[ $(grep -c -- "--rescan yes" "$stage/nmcli.log") == 2 ]] ||
+  fail "opening and the explicitly requested refresh are the only scans" "$(cat "$stage/nmcli.log")"
+grep -qx -- "-t -f SSID device wifi list ifname test-wifi --rescan yes" "$stage/nmcli.log" ||
+  fail "the scan is a rescan on the Wi-Fi device" "$(cat "$stage/nmcli.log")"
+pass "network panel tracks the scan process, skips an immediate rescan, and cancels scanning before the speed test"
 
 stage_panel live-rows
 run_panel "network live rows"
