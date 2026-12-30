@@ -19,10 +19,17 @@ fi
 
 if (( ! caps_present && hook_ready )); then
   if ! omarchy-cmd-present wf-recorder; then
+    # Caps can already be gone while wf-recorder is still missing. Exit 0 here
+    # marks the migration complete, so a later authenticated update never retries.
+    (( EUID == 0 )) || id -nG | grep -qw wheel || exit 0
+    if (( EUID != 0 )) && ! sudo -n true 2>/dev/null; then
+      echo "Waiting for sudo authorization to install wf-recorder. Run omarchy update as a wheel user."
+      exit 75
+    fi
     if (( EUID == 0 )); then
-      pacman -S --noconfirm --needed -- wf-recorder || true
-    elif sudo -n true 2>/dev/null; then
-      sudo -n pacman -S --noconfirm --needed -- wf-recorder || true
+      pacman -S --noconfirm --needed -- wf-recorder
+    else
+      sudo -n pacman -S --noconfirm --needed -- wf-recorder
     fi
   fi
   exit 0
