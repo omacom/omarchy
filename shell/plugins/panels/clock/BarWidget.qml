@@ -19,12 +19,6 @@ BarWidget {
   readonly property string configuredFormat: vertical
     ? setting("verticalFormat", "HH\n—\nmm")
     : setting("format", "dddd HH:mm")
-  readonly property string configuredAltFormat: vertical
-    ? setting("verticalFormatAlt", "dd\nMMM\n'W'ww\n''yy")
-    : setting("formatAlt", "d MMMM 'W'ww yyyy")
-  readonly property string configuredCustomFormat: vertical
-    ? setting("verticalCustomFormat", "")
-    : setting("customFormat", "")
 
   // What the bar shows is what shell.json stores, so a cycled format is the
   // format from then on rather than something that reverts on restart.
@@ -52,13 +46,9 @@ BarWidget {
   }
 
   function cycleFormat() {
-    var step = Model.nextClockFormatSettings(configuredFormat, configuredAltFormat, Model.clockFormats(vertical), configuredCustomFormat)
-    if (!step) return
-
-    var entry = { id: root.moduleName }
-    for (var key in root.settings) if (key !== "id") entry[key] = root.settings[key]
-    entry[vertical ? "verticalFormat" : "format"] = step.format
-    if (step.custom !== configuredCustomFormat) entry[vertical ? "verticalCustomFormat" : "customFormat"] = step.custom
+    var entry = Model.nextClockFormatSettings(root.settings, vertical)
+    if (!entry) return
+    entry.id = root.moduleName
 
     // Applied locally first so the label changes on the click itself; the
     // shell.json write comes back through the bar as the same value.

@@ -13,15 +13,15 @@ const customFormat = 'ddd HH:mm:ss'
 const defaultAlt = "d MMMM 'W'ww yyyy"
 
 function cycle(format, alt, custom, vertical, clicks) {
-  const presets = clock.clockFormats(vertical)
+  const key = vertical ? 'verticalFormat' : 'format'
+  const customKey = vertical ? 'verticalCustomFormat' : 'customFormat'
+  let entry = { [key]: format, [key + 'Alt']: alt, [customKey]: custom }
   const saved = []
   for (let i = 0; i < clicks; i++) {
-    const step = clock.nextClockFormatSettings(format, alt, presets, custom)
-    format = step.format
-    custom = step.custom
-    saved.push(format)
+    entry = clock.nextClockFormatSettings(entry, vertical)
+    saved.push(entry[key])
   }
-  return { saved, alt, custom }
+  return { saved, alt: entry[key + 'Alt'], custom: entry[customKey], entry }
 }
 
 // Starting on a preset walks every preset in order, wraps cleanly, and never
@@ -70,6 +70,15 @@ assertEqual(cycle(customFormat, '', '', false, 11).saved[10], customFormat, 'an 
   assertEqual(walk.saved[11], customFormat, 'the custom format follows formatAlt')
   assertEqual(walk.saved[12], horizontalPresets[0], 'the 12-entry ring wraps to the first preset')
   assertEqual(walk.alt, customAlt, 'custom formatAlt is never overwritten')
+}
+
+// Editing just the alternate while it is displayed must not promote its old value.
+{
+  const { entry } = cycle(customFormat, "hh 'h' mm", '', false, horizontalPresets.length + 1)
+  entry.formatAlt = 'HH:mm:ss'
+  const step = clock.nextClockFormatSettings(entry, false)
+  assertEqual(step.customFormat, customFormat, 'editing formatAlt preserves the saved pattern')
+  assertEqual(step.formatAlt, 'HH:mm:ss', 'the edited alternate survives the next click')
 }
 
 // Setting both format and formatAlt to the same custom pattern deduplicates cleanly.
