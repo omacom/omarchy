@@ -1224,3 +1224,14 @@ grep -qx $'ssid\t'"$tricky_ssid" <<<"$out" &&
   grep -qx $'bitrate\t866.7 MBit/s' <<<"$out" ||
   fail "omarchy-network-status --verbose keeps iw field labels inside the SSID" "$out"
 pass "omarchy-network-status --verbose keeps iw field labels inside the SSID"
+
+run_node_test <<'JS'
+const model = requireFromRoot('shell/plugins/panels/network/Model.js')
+const bss = (ssid, freq, caps) => `BSS aa:bb:cc:dd:ee:ff(on wlan0)\n\tfreq: ${freq}.0\n\tSSID: ${ssid}\n` + caps.map(c => `\t${c} capabilities:\n`).join('')
+const result = model.parseWifiGenerations('\tfreq: 5785.0\n\trx bitrate: 960 MBit/s 80MHz HE-MCS 9\n'
+  + bss('a', 5785, ['HT', 'VHT', 'HE', 'EHT']) + bss('a', 2412, ['HT']) + bss('b', 6115, ['HE']))
+assertEqual(result.link, '6', 'link reports the negotiated generation')
+assertEqual(result.bySsid.a, '7', 'a network reports its best access point')
+assertEqual(result.bySsid.b, '6E', 'HE on 6 GHz is 6E')
+assertEqual(result.bands.a.join(), '2.4,5', 'bands are collected across access points')
+JS

@@ -105,6 +105,7 @@ Panel {
   readonly property var connectedWifiNetwork: findConnectedWifiNetwork()
   property var wifiNetworks: []
   property bool scanning: false
+  property var generations: ({ link: "", bySsid: ({}), bands: ({}) })
   property bool wifiStationAvailable: false
   property string dnsProvider: ""
   property string pendingDnsProvider: ""
@@ -479,6 +480,7 @@ Panel {
   }
 
   onWifiNetworkObjectsChanged: syncWifiNetworks()
+  onConnectedWifiNetworkChanged: generationSettle.restart()
   onWifiStateKeyChanged: Qt.callLater(rebuildWifiRows)
 
   function selectByDelta(delta) {
@@ -836,6 +838,7 @@ Panel {
   }
 
   function syncWifiNetworks() {
+    if (wifiDevice && !generationProc.running) generationProc.running = true
     rebuildWifiRows()
     wifiStationAvailable = !!wifiDevice
     scanning = false
@@ -1228,6 +1231,38 @@ Panel {
     }
   }
 
+  // While open, scans keep landing. Closed, only a new connection changes the
+  // bar's number, so one read after it settles is enough.
+  Timer {
+    interval: 3000
+    repeat: true
+    running: root.opened && !!root.wifiDevice
+    onTriggered: if (!generationProc.running) generationProc.running = true
+  }
+
+  Timer {
+    id: generationSettle
+    interval: 2000
+    onTriggered: if (root.wifiDevice && !generationProc.running) generationProc.running = true
+  }
+
+  // Cached kernel scan results, so no root and no extra scan.
+  Process {
+    id: generationProc
+    command: ["sh", "-c", 'iw dev "$1" link; iw dev "$1" scan dump', "sh", root.wifiDevice ? root.wifiDevice.name : ""]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        // Keep earlier sightings: the kernel drops scan entries after ~30s.
+        var next = Model.parseWifiGenerations(text)
+        next.bySsid = Object.assign(Object.create(null), root.generations.bySsid, next.bySsid)
+        for (var ssid in root.generations.bands)
+          next.bands[ssid] = Model.unionBands(root.generations.bands[ssid], next.bands[ssid] || [])
+        root.generations = next
+      }
+    }
+  }
+
   // Reads the in-use access point's strength without triggering a scan, for
   // the connected network that has none of its own (see signalStrength).
   Process {
@@ -1422,6 +1457,17 @@ Panel {
       // that deferral and stalling the open on NetworkManager's AP flood.
       else root.open()
     }
+
+    GenerationBadge {
+      generation: root.kind === "wifi" ? root.generations.link : ""
+      color: button.foreground
+      // Sized from the glyph, so it keeps pace with any bar or text scale.
+      font.pixelSize: Math.max(7, Math.round(button.glyphPaintedHeight))
+      // Sit in the empty corner beside the fan's point, on the same bottom
+      // line as the glyph as painted, not the larger bar slot.
+      x: Math.round(button.width / 2 + button.glyphPaintedWidth * 0.4)
+      y: Math.round(button.height / 2 + button.glyphPaintedHeight / 2 - baselineOffset)
+    }
   }
 
   // Keyboard-driven popup anchored to the bar widget icon. The shared
@@ -1570,6 +1616,13 @@ Panel {
           opacity: root.networkManagerAvailable ? 1.0 : 0.5
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
+
+          GenerationBadge {
+            generation: root.kind === "wifi" ? root.generations.link : ""
+            anchors.left: parent.right
+            anchors.leftMargin: -Style.space(4)
+            anchors.bottom: parent.bottom
+          }
         }
 
         // Sharing belongs to the connected-network hero rather than the scan
@@ -2102,6 +2155,18 @@ Panel {
     }
   }
 
+  // The Wi-Fi generation number tucked beside a signal icon, as phones do.
+  component GenerationBadge: Text {
+    property string generation: ""
+    textFormat: Text.PlainText
+    text: generation
+    visible: generation !== ""
+    color: root.bar.foreground
+    font.family: root.bar.fontFamily
+    font.pixelSize: Math.round(Style.font.caption * 0.8)
+    font.bold: true
+  }
+
   // A single Wi-Fi network entry. Collapses to a one-line pill normally;
   // expands inline to a passphrase prompt when the user picks a network that
   // requires credentials we do not have. Clicking a connected row
@@ -2236,6 +2301,14 @@ Panel {
         font.pixelSize: Style.font.title
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
+
+        GenerationBadge {
+          generation: row.net ? (root.generations.bySsid[row.net.ssid] || "") : ""
+          color: row.statusColor
+          anchors.left: parent.right
+          anchors.leftMargin: -Style.space(3)
+          anchors.bottom: parent.bottom
+        }
       }
 
       // The right edge shows a lock for networks that require credentials and
@@ -2314,8 +2387,10 @@ Panel {
           // so the second line only carries action status (Connecting…,
           // Connected, Failed, etc.). Collapses to zero height when empty
           // so rows without status keep a tight one-line look.
-          text: row.statusText
-          visible: row.statusText !== ""
+          readonly property string detail: [((row.net && root.generations.bands[row.net.ssid]) || []).map(root.bandLabel).join(" + "), row.statusText]
+            .filter(function(part) { return part !== "" }).join(" · ")
+          text: detail
+          visible: detail !== ""
           height: visible ? implicitHeight : 0
           color: row.statusColor
           font.family: root.bar.fontFamily
