@@ -535,6 +535,41 @@ run_sb_sync sync >/dev/null
 [[ ! -e $test_tmp/esp/loader/credentials/omarchy-colors.cpio ]] || fail "splash initrd removed with the last Type 1 entry"
 pass "disabling secure_boot preserves deferred Type 1 entries and cleans up after default switches"
 
+# The splash initrd comes out of the 8 MB kept free beside a kernel, so it never
+# keeps out one that would fit without it: not when both are new, not when it is
+# there already, and not the UKI that replaces the entries.
+new_sb_machine
+printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
+mkdir -p "$test_tmp/esp/loader/credentials"
+head -c 300000 /dev/urandom >"$test_tmp/esp/loader/credentials/omarchy-splash-picture.cred"
+cat >"$test_tmp/bin/df" <<'SH'
+#!/bin/bash
+used=$(stat -c '%b * %B' "$SPLASH_INITRD" 2>/dev/null) || used=0
+printf 'Avail\n%s\n' "$((FREE_WITHOUT_SPLASH - (used)))"
+SH
+chmod +x "$test_tmp/bin/df"
+sync_nearly_full() {
+  SPLASH_INITRD=$splash_initrd FREE_WITHOUT_SPLASH=$((8 * 1024 * 1024 + $1)) run_sb_sync sync 2>&1
+}
+out=$(sync_nearly_full 4096) || fail "a first splash initrd leaves the kernel its room" "$out"
+[[ -s $splash_initrd ]] || fail "the splash initrd is packed on a nearly full partition"
+add_image live2 linux-omarchy 7.3
+mark_signed live2
+ln -sfn ../images/live2 "$test_tmp/store/current/linux-omarchy"
+install_kernel "$test_tmp/top/@" linux-omarchy 7.3
+rm -rf "$test_tmp/top/@/usr/lib/modules/7.2"
+! out=$(sync_nearly_full 0) || fail "a kernel that doesn't fit without the splash initrd is still refused"
+[[ $out == *"keeping the published images"* ]] || fail "the kernel is refused for its space" "$out"
+[[ ! -e $test_tmp/esp/omarchy-$ns/live2/vmlinuz ]] || fail "a refused kernel isn't published"
+out=$(sync_nearly_full 4096) || fail "a splash initrd already there leaves a new kernel its room" "$out"
+[[ -s $test_tmp/esp/omarchy-$ns/live2/initramfs.img ]] || fail "the new kernel is published"
+printf 'phase=active\npreferred=linux-omarchy\n' >"$test_tmp/store/state"
+! sync_nearly_full 0 >/dev/null || fail "a UKI that doesn't fit without the splash initrd is still refused"
+out=$(sync_nearly_full 4096) || fail "the splash initrd leaves a UKI its room when Secure Boot goes" "$out"
+[[ -s $test_tmp/esp/EFI/Linux/$(file_of live2) ]] || fail "the UKI is published on a nearly full partition"
+rm "$test_tmp/bin/df"
+pass "the splash initrd never keeps a kernel that would fit off the boot partition"
+
 # Missing sbverify fails with a clear sbsigntools message.
 new_sb_machine
 printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"

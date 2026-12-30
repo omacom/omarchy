@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 )
 
 // Profile represents one boot profile inside a UKI or one Type 1 entry.
@@ -375,7 +376,7 @@ func (s *Syncer) buildUKI(image string, sortedProfiles []Profile, out string, ns
 	if err != nil {
 		return fmt.Errorf("could not check free space on %s: %w", s.Boot, err)
 	}
-	need := ukiInfo.Size() + 8*1024*1024
+	need := ukiInfo.Size() + s.bootMargin(s.Boot)
 	if free <= need {
 		if err := s.reclaimUKISpace(need, ns, wanted, curDefaultFile); err != nil {
 			return err
@@ -450,7 +451,7 @@ func (s *Syncer) installESPFile(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	need := info.Size() + 8*1024*1024
+	need := info.Size() + s.bootMargin(dir)
 	if free <= need {
 		return fmt.Errorf("%s has %d MB free, %d MB needed; keeping the published images",
 			dir, free/(1024*1024), need/(1024*1024))
@@ -560,6 +561,20 @@ const (
 	splashInitrd     = "loader/credentials/omarchy-colors.cpio"
 	splashInitrdLine = "initrd  /" + splashInitrd
 )
+
+// bootMargin is the room kept free on dir's filesystem beside a new boot image:
+// 8 MB, less what the splash initrd takes there, so that a picture doesn't keep
+// out an image that would fit without it. 1 MB is about twice what the initrd can
+// take with the largest picture a theme may bring; anything beyond that counts.
+func (s *Syncer) bootMargin(dir string) int64 {
+	margin := int64(8 * 1024 * 1024)
+	var target, initrd syscall.Stat_t
+	if syscall.Stat(dir, &target) == nil && syscall.Stat(filepath.Join(s.Boot, splashInitrd), &initrd) == nil &&
+		target.Dev == initrd.Dev {
+		margin -= min(initrd.Blocks*512, 1024*1024)
+	}
+	return margin
+}
 
 // removeUnusedSplashInitrd removes the splash initrd once no entry names it.
 func (s *Syncer) removeUnusedSplashInitrd() {

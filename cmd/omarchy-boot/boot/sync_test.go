@@ -2,6 +2,7 @@ package boot
 
 import (
 	"bytes"
+	"crypto/rand"
 	"fmt"
 	"io"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -2652,5 +2654,45 @@ func TestResolveInRootFollowsLinksBeforeParent(t *testing.T) {
 	os.WriteFile(want, nil, 0o644)
 	if got, _, err := resolveInRoot(root, "etc/cmdline"); err != nil || got != want {
 		t.Fatalf("resolved cmdline to %q, want %q: %v", got, want, err)
+	}
+}
+
+func TestBootMarginPaysForSplashInitrd(t *testing.T) {
+	const mb = 1024 * 1024
+	s := &Syncer{Boot: t.TempDir()}
+	if got := s.bootMargin(s.Boot); got != 8*mb {
+		t.Fatalf("margin without a splash initrd = %d, want 8 MB", got)
+	}
+	// Returns what the file takes on disk, in whole blocks.
+	write := func(size int) int64 {
+		t.Helper()
+		data := make([]byte, size)
+		_, _ = rand.Read(data) // a compressing file system would store zeros in no blocks
+		path := filepath.Join(s.Boot, splashInitrd)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := syncPath(path); err != nil {
+			t.Fatal(err)
+		}
+		var st syscall.Stat_t
+		if err := syscall.Stat(path, &st); err != nil {
+			t.Fatal(err)
+		}
+		return st.Blocks * 512
+	}
+	taken := write(300_000)
+	if got := s.bootMargin(s.Boot); got != 8*mb-taken {
+		t.Errorf("margin with a splash initrd taking %d bytes = %d, want %d", taken, got, 8*mb-taken)
+	}
+	if got := s.bootMargin("/proc"); got != 8*mb {
+		t.Errorf("margin on another file system = %d, want 8 MB", got)
+	}
+	write(3 * mb)
+	if got := s.bootMargin(s.Boot); got != 7*mb {
+		t.Errorf("margin with an oversized splash initrd = %d, want 7 MB", got)
 	}
 }
