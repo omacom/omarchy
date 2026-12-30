@@ -676,7 +676,13 @@ JS
   cp "$ROOT/$default" "$default"
   cp "$default" copy.ttf
   echo "# Icons" >README.md
-  echo "<svg viewBox='0 0 10 10'><path d='M0 0H10V10ZL0 10L5 9Z'/></svg>" >mark.svg
+  cat >mark.svg <<'SVG'
+<svg xmlns="http://www.w3.org/2000/svg" viewBox = '0 0 10 10'>
+  <!-- <path d="M0 0H10V10Z"/> -->
+  <metadata><path xmlns="urn:example"/></metadata>
+  <g><path d = 'M0 0H10V10ZL0 10L5 9Z'/></g>
+</svg>
+SVG
   if "$font" --font "" add empty mark.svg; then
     fail "dev font treated an empty path as the default font"
   fi
@@ -685,12 +691,19 @@ JS
   "$font" list --font copy.ttf | grep -E '^U\+E001 .*fixture'
   grep -F 'U+E001' README.md
   cp copy.ttf saved.ttf
-  for path in 'L5 5L10 0Z' 'M0 0L10 10Z'; do
-    echo "<svg viewBox='0 0 10 10'><path d='$path'/></svg>" >invalid.svg
+  cp README.md saved.md
+  for svg in \
+    '<drawing viewBox="0 0 10 10"><path d="M0 0H10V10Z"/></drawing>' \
+    '<svg viewBox="0 0 10 10"><path xmlns="urn:example" d="M0 0H10V10Z"/></svg>' \
+    '<svg viewBox="0 0 -10 10"><path d="M0 0H10V10Z"/></svg>' \
+    '<svg viewBox="0 0 10 10"><path d="L5 5L10 0Z"/></svg>' \
+    '<svg viewBox="0 0 10 10"><path d="M0 0L10 10Z"/></svg>'; do
+    echo "$svg" >invalid.svg
     if "$font" add invalid invalid.svg --font copy.ttf; then
-      fail "dev font added a glyph for invalid outline $path"
+      fail "dev font added a glyph for invalid SVG $svg"
     fi
     cmp saved.ttf copy.ttf
+    cmp saved.md README.md
   done
   for slot in E001 0041 110000; do
     if "$font" add duplicate mark.svg --font copy.ttf --codepoint "$slot"; then
@@ -698,7 +711,6 @@ JS
     fi
     cmp saved.ttf copy.ttf
   done
-  cp README.md saved.md
   for target in copy.ttf README.md; do
     chmod a-w "$target"
     if "$font" add readonly mark.svg --font copy.ttf; then

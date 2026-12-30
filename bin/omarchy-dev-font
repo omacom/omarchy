@@ -590,11 +590,19 @@ def svg_contours(svg, location):
         root = ET.fromstring(svg)
     except ET.ParseError as e:
         sys.exit('%s: %s' % (location, e))
+    ns = '{http://www.w3.org/2000/svg}'
+    if root.tag not in ('svg', ns + 'svg'):
+        sys.exit('%s: expected an <svg> root element' % location)
     vb = root.get('viewBox')
     if not vb:
         sys.exit('%s: no viewBox; need an SVG with a viewBox' % location)
-    view = tuple(float(x) for x in vb.replace(',', ' ').split())
-    paths = root.findall('.//{*}path')
+    try:
+        view = tuple(float(x) for x in vb.replace(',', ' ').split())
+    except ValueError:
+        sys.exit('%s: invalid viewBox' % location)
+    if len(view) != 4 or not all(map(math.isfinite, view)) or min(view[2:]) <= 0:
+        sys.exit('%s: invalid viewBox' % location)
+    paths = [p for p in root.iter() if p.tag in ('path', ns + 'path')]
     if len(paths) != 1:
         sys.exit('%s: expected a single <path>, found %d — flatten the mark to '
                  'one monochrome path first' % (location, len(paths)))
