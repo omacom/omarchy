@@ -153,8 +153,8 @@ announce_steps() {
 
 close_steps() {
   [[ -n $steps_card ]] || return 0
-  busctl --user -- call org.freedesktop.Notifications /org/freedesktop/Notifications \
-    org.freedesktop.Notifications CloseNotification u "$steps_card" >/dev/null 2>&1 || true
+  # Closing it over D-Bus would leave it up: visible cards outlive their sender.
+  omarchy-shell -q notifications dismissId "$steps_card" || true
   steps_card=""
 }
 

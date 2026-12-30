@@ -978,7 +978,7 @@ two="$test_tmp/two"
 mkdir -p "$two/bin"
 printf '#!/bin/bash\nexit 0\n' >"$two/bin/omarchy-pkg-present"
 printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$OMARCHY_TEST_NOTIFICATIONS"\n[[ $1 != -p ]] || echo 7\n' >"$two/bin/omarchy-notification-send"
-printf '#!/bin/bash\nprintf "busctl %%s\\n" "$*" >>"$OMARCHY_TEST_NOTIFICATIONS"\n' >"$two/bin/busctl"
+printf '#!/bin/bash\nprintf "shell %%s\\n" "$*" >>"$OMARCHY_TEST_NOTIFICATIONS"\n' >"$two/bin/omarchy-shell"
 chmod +x "$two/bin/"*
 first_sign_in() {
   : >"$notifications"
@@ -995,7 +995,7 @@ if grep -qE -- "^-p |^-r 7 " "$notifications"; then
   fail "a desktop app that's signed in needs no second step" "$(cat "$notifications")"
 fi
 if first_sign_in failed ""; then fail "a sign-in that doesn't finish fails"; fi
-grep -q "^busctl .* CloseNotification u 7$" "$notifications" || fail "a failed sign-in takes its card down" "$(cat "$notifications")"
+grep -q "^shell -q notifications dismissId 7$" "$notifications" || fail "a failed sign-in takes its card down" "$(cat "$notifications")"
 pass "a first Claude sign-in leads on to the desktop app's"
 
 # ------------------------------------------------------------------ one account
