@@ -26,10 +26,16 @@ fi
 # != 1) anywhere in a managed loader, or an existing value of 1 outside our own
 # drop-in on every managed loader. Ignoring our own drop-in when set to 1
 # ensures a retry after a failed omarchy-boot-rebuild still rebuilds images.
+# Return codes:
+#   0  - nothing to enable (external opt-out or already enabled elsewhere)
+#   10 - enable hp-omnibook-ultra-14-psr and rebuild
+#   20 - external opt-out found while our own drop-in still enables PSR
 status=0
 sudo bash -euo pipefail -s -- "${backends[@]}" <<'EOF' || status=$?
 shopt -s nullglob
 missing=0
+external_optout=0
+own_enabled=0
 for backend in "$@"; do
   files=()
   case $backend in
@@ -52,10 +58,16 @@ for backend in "$@"; do
     [[ -f $f ]] || continue
     while IFS= read -r v; do
       if [[ -n $v && $v != "1" ]]; then
-        exit 0
-      fi
-      if [[ ${f##*/} != "hp-omnibook-ultra-14-psr.conf" && $v == "1" ]]; then
-        other_enabled=1
+        if [[ ${f##*/} == "hp-omnibook-ultra-14-psr.conf" ]]; then
+          exit 0
+        fi
+        external_optout=1
+      elif [[ $v == "1" ]]; then
+        if [[ ${f##*/} == "hp-omnibook-ultra-14-psr.conf" ]]; then
+          own_enabled=1
+        else
+          other_enabled=1
+        fi
       fi
     done < <(grep -v '^[[:space:]]*#' "$f" | grep -Eo '(^|[[:space:]"'\''])msm\.psr[_-]enabled=["'\'']?[^[:space:]"'\'']*' | sed 's/^.*msm\.psr[_-]enabled=["'\'']\{0,1\}//' || true)
   done
@@ -65,13 +77,30 @@ for backend in "$@"; do
   fi
 done
 
+if ((external_optout)); then
+  if ((own_enabled)); then
+    exit 20
+  fi
+  exit 0
+fi
+
 if ((!missing)); then
   exit 0
 fi
 exit 10
 EOF
 
-if ((status == 0)); then
+if ((status == 20)) && [[ -e $pending_marker ]]; then
+  sudo omarchy-boot-cmdline unset hp-omnibook-ultra-14-psr
+  if ! sudo omarchy-boot-rebuild; then
+    echo "A boot image was not rebuilt. Fix the error above, then run omarchy-migrate again before rebooting." >&2
+    exit 1
+  fi
+  omarchy-state set reboot-required
+  sudo rm -f "$pending_marker"
+  sudo install -Dm644 /dev/null "$done_marker"
+  exit 0
+elif ((status == 0 || status == 20)); then
   sudo rm -f "$pending_marker"
   sudo install -Dm644 /dev/null "$done_marker"
   exit 0
