@@ -30,7 +30,7 @@ shift
 extract_psr_values() {
   awk '{
     out=$0
-    while (match(out, /(^|[[:space:]])msm\.psr[_-]enabled=["'\'']?[^[:space:]"'\'']*/)) {
+    while (match(out, /(^|[[:space:]"'\''])msm\.psr[_-]enabled=["'\'']?[^[:space:]"'\'']*/)) {
       tok = substr(out, RSTART, RLENGTH)
       out = substr(out, RSTART + RLENGTH)
       sub(/^.*msm\.psr[_-]enabled=["'\'']?/, "", tok)

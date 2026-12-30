@@ -34,6 +34,14 @@ if [[ ${1:-} == "get" ]]; then
 fi
 printf '%s\n' "$*" >>"$TEST_CMDLINE_LOG"
 SH
+cat >"$mock_bin/omarchy-boot-sync" <<'SH'
+#!/bin/bash
+printf '%s\n' "${TEST_EFFECTIVE_CMDLINE:-quiet}"
+SH
+cat >"$mock_bin/limine-entry-tool" <<'SH'
+#!/bin/bash
+printf '%s\n' "${TEST_EFFECTIVE_CMDLINE:-quiet}"
+SH
 chmod +x "$mock_bin"/*
 
 run_boot_leaf() {
@@ -79,3 +87,14 @@ ln -s /dev/null "$masked_dir/hp-omnibook-ultra-14-psr.conf"
 TEST_BACKENDS="systemd-boot" TEST_CMDLINE_DIR="$masked_dir" TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
 [[ ! -s $cmdline_log ]] || fail "boot leaf preserves masked PSR drop-in on rerun" "$(<"$cmdline_log")"
 pass "boot leaf preserves masked PSR drop-in on rerun"
+
+: >"$cmdline_log"
+TEST_BACKENDS="systemd-boot" TEST_EFFECTIVE_CMDLINE='quiet "msm.psr_enabled=0"' TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
+[[ ! -s $cmdline_log ]] || fail "boot leaf preserves quoted effective cmdline PSR opt-out" "$(<"$cmdline_log")"
+pass "boot leaf preserves quoted effective cmdline PSR opt-out"
+
+: >"$cmdline_log"
+TEST_BACKENDS="systemd-boot" TEST_EXISTING_GROUP="msm.psr_enabled=1" TEST_EFFECTIVE_CMDLINE='quiet msm.psr_enabled=0' TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
+[[ $(<"$cmdline_log") == "unset hp-omnibook-ultra-14-psr" ]] ||
+  fail "boot leaf unsets generated PSR drop-in on effective cmdline opt-out" "$(<"$cmdline_log")"
+pass "boot leaf unsets generated PSR drop-in on effective cmdline opt-out"
