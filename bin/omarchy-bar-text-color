@@ -163,8 +163,8 @@ samples=$(MAGICK_MEMORY_LIMIT=512MiB \
   -scale "${screen_width}x${screen_height}^" \
   -gravity center -extent "${screen_width}x${screen_height}" \
   -gravity NorthWest -crop "$crop" +repage \
-  -alpha off -colorspace sRGB -sample "$sample_geometry" \
-  -profile /usr/share/ghostscript/iccprofiles/srgb.icc -depth 8 -compress none ppm:- 2>/dev/null || true)
+  -alpha off -sample "$sample_geometry" \
+  -profile /usr/share/ghostscript/iccprofiles/srgb.icc -colorspace sRGB -depth 8 -compress none ppm:- 2>/dev/null || true)
 [[ -n $samples ]] || fallback
 
 [[ $widget_spans =~ ^[0-9.,-]*$ ]] || widget_spans=""

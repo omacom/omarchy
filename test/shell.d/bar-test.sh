@@ -796,6 +796,24 @@ if command -v magick >/dev/null 2>&1; then
   [[ $got == "#000000" ]] || fail "linear gray looks light on the desktop" "$got"
   pass "bar-text-color applies the wallpaper profile before choosing text"
 
+  magick -size 192x108 xc:'#806040' -set gamma 1 -define png:exclude-chunk=all -define png:include-chunk=gAMA "PNG24:$color_tmp/gamma.png"
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#ffffff' '#000000' --background "$color_tmp/gamma.png" --screen 1920x1080)
+  [[ $got == "#000000" ]] || fail "linear PNG without a profile looks light" "$got"
+
+  # ImageMagick omits gAMA when writing a profile. Insert iCCP after the PNG header.
+  python3 - "$color_tmp/gamma.png" "$color_tmp/mixed.png" <<'PY'
+from pathlib import Path
+import struct, sys, zlib
+
+png = Path(sys.argv[1]).read_bytes()
+profile = Path("/usr/share/ghostscript/iccprofiles/a98.icc").read_bytes()
+chunk = b"iCCPAdobe RGB\0\0" + zlib.compress(profile)
+Path(sys.argv[2]).write_bytes(png[:33] + struct.pack(">I", len(chunk) - 4) + chunk + struct.pack(">I", zlib.crc32(chunk)) + png[33:])
+PY
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#000000' '#ffffff' --background "$color_tmp/mixed.png" --screen 1920x1080)
+  [[ $got == "#ffffff" ]] || fail "Adobe RGB takes precedence over linear PNG gamma" "$got"
+  pass "bar-text-color uses PNG gamma only without an embedded profile"
+
   got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/split-h.png" --screen 1920x1080)
   [[ $got == "mist" ]] || fail "split light/dark horizontal strip falls back to mist" "$got"
   pass "bar-text-color falls back to mist on split horizontal strip"
