@@ -129,7 +129,7 @@ scala)
   ;;
 blood)
   echo -e "Installing Blood...\n"
-  omarchy-pkg-add-curated clang
-  mise use --global blood@latest
+  omarchy-pkg-add-curated clang || exit 1
+  mise use --global blood@latest || exit 1
   ;;
 esac
