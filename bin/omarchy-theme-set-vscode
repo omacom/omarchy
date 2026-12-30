@@ -178,7 +178,8 @@ import json, re, shutil, sys, tempfile
 from pathlib import Path
 
 path = Path(sys.argv[1]).resolve()
-text = path.read_text(encoding="utf-8", newline="")
+with path.open(encoding="utf-8", newline="") as settings:
+  text = settings.read()
 theme = json.dumps(sys.argv[2], ensure_ascii=False)
 tokens = [m for m in re.finditer(r'"(?:[^"\\]|\\.)*"|//[^\r\n]*|/\*.*?\*/|\w+|[^\s\ufeff]', text, re.S)
           if not m[0].startswith('/')]
