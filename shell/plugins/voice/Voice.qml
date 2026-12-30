@@ -286,7 +286,7 @@ Item {
     printErrors: false
   }
 
-  ShellIpc {
+  Commons.ShellIpc {
     target: "voice"
     function refresh(): string {
       root.refreshFromFile()

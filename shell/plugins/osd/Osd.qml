@@ -120,7 +120,7 @@ Item {
     text: OsdModel.widestIcon
   }
 
-  ShellIpc {
+  Commons.ShellIpc {
     target: "osd"
     function show(payloadJson: string): string {
       return root.open(payloadJson) ? "ok" : "invalid payload: " + payloadJson

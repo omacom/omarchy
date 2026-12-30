@@ -1184,7 +1184,7 @@ Item {
     checkStrandedLock()
   }
 
-  ShellIpc {
+  Commons.ShellIpc {
     target: "lock"
 
     function lock(): string {

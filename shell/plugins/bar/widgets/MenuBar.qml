@@ -275,7 +275,7 @@ BarWidget {
                   required property var modelData
                   readonly property bool usable: !!modelData && modelData.enabled !== false
                   readonly property bool lit: usable && lineMouse.containsMouse
-                  readonly property real contentWidth: modelData ? text.implicitWidth + Style.space(40) : 0
+                  readonly property real contentWidth: modelData ? labelText.implicitWidth + Style.space(40) : 0
 
                   width: column.width
                   height: modelData ? Style.spacing.popupRowHeight - Style.space(2) : Style.space(9)
@@ -301,12 +301,12 @@ BarWidget {
                     visible: !!line.modelData && !!line.modelData.checked
                     textFormat: Text.PlainText
                     text: "✓"
-                    color: text.color
-                    font: text.font
+                    color: labelText.color
+                    font: labelText.font
                   }
 
                   Text {
-                    id: text
+                    id: labelText
                     anchors.verticalCenter: parent.verticalCenter
                     x: line.LayoutMirroring.enabled ? line.width - width - Style.space(20) : Style.space(20)
                     width: Math.min(implicitWidth, line.width - Style.space(28))

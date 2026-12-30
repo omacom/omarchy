@@ -414,15 +414,15 @@ QtObject {
   property bool fontResolvePending: false
 
   function refresh() {
-    if (hyprctlProc.running) {
+    if (hyprctlProcess.running) {
       refreshPending = true
       return
     }
-    hyprctlProc.running = true
+    hyprctlProcess.running = true
   }
 
   function scheduleRefresh() {
-    refreshTimer.restart()
+    refreshDelayTimer.restart()
   }
 
   function applyRoundingOption(json) {
@@ -551,7 +551,7 @@ QtObject {
   }
 
   property Process hyprctlProc: Process {
-    id: hyprctlProc
+    id: hyprctlProcess
     command: ["hyprctl", "-j", "--batch", "getoption decoration:rounding ; getoption decoration:rounding_power ; getoption general:gaps_out ; getoption animations:enabled"]
     stdout: StdioCollector {
       waitForEnd: true
@@ -579,15 +579,15 @@ QtObject {
   // set <name>` rewrites ~/.config/fontconfig/fonts.conf and restarts the
   // shell, but rerun on file change anyway so manual edits propagate too.
   function resolveFontFamily() {
-    if (fcMatchProc.running) {
+    if (fcMatchProcess.running) {
       fontResolvePending = true
       return
     }
-    fcMatchProc.running = true
+    fcMatchProcess.running = true
   }
 
   property Process fcMatchProc: Process {
-    id: fcMatchProc
+    id: fcMatchProcess
     command: ["fc-match", "-f", "%{family[0]}", "monospace"]
     stdout: StdioCollector {
       waitForEnd: true
@@ -620,7 +620,7 @@ QtObject {
   // so racing it with an immediate hyprctl gives the old value. 200ms is
   // generous enough for Hyprland to settle without being user-visible.
   property Timer refreshTimer: Timer {
-    id: refreshTimer
+    id: refreshDelayTimer
     interval: 200
     repeat: false
     onTriggered: root.refresh()
@@ -636,7 +636,7 @@ QtObject {
     printErrors: false
     onFileChanged: {
       reload()
-      refreshTimer.restart()
+      refreshDelayTimer.restart()
     }
   }
 

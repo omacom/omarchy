@@ -20,7 +20,7 @@ function safeHttpUrl(raw) {
   if (typeof raw !== 'string' || raw.length > MAX_URL || containsControlChars(raw)) return ''
   // Reject nested escapes and encoded controls; never decode and re-authorize.
   if (/%(?:0[0-9a-f]|1[0-9a-f]|7f|25|5c)/i.test(raw) || /[<>"']/.test(raw)) return ''
-  var m=raw.match(/^(https?):\/\/([^/?#]+)([^]*)$/i)
+  var m=raw.match(/^(https?):\/\/([^/?#]+)([\s\S]*)$/i)
   if (!m || urlHasUserInfo(raw)) return ''
   var a=m[2].match(/^([^:%@]+)(?::([0-9]{1,5}))?$/)
   if (!a) return ''

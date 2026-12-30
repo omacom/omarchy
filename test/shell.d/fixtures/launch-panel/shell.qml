@@ -44,7 +44,7 @@ ShellRoot {
 
   // The reported timing: the panel opens before the OSD's two-second delay.
   Component.onCompleted: {
-    library = load("/shell/services/AppLibrary.qml", { shell: fakeShell })
+    library = load("/shell/services/AppLibrary.qml", { host: fakeShell })
     fakeShell.appLibrary = library
     dock = library ? load("/shell/plugins/dock/Dock.qml", { shell: fakeShell }) : null
     if (!dock) { finish(); return }

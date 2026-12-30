@@ -5,8 +5,6 @@ set -euo pipefail
 # shellcheck source=test/shell.d/base-test.sh
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-require_command node
-
 # Guard against deprecated Qt.atob / Qt.btoa calls anywhere under shell/.
 rc=0
 deprecated=$(grep -rnE '\bQt\.(atob|btoa)\b' "$ROOT/shell") || rc=$?
@@ -17,58 +15,16 @@ elif (( rc != 1 )); then
 fi
 pass "shell QML avoids deprecated Qt.atob and Qt.btoa"
 
+require_command node
+
 node - "$ROOT" <<'JS'
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 
-const root = process.argv[2]
-const utilQml = fs.readFileSync(path.join(root, 'shell/Commons/Util.qml'), 'utf8')
-const fnMatch = utilQml.match(/function decodeBase64\(value\) \{[\s\S]*?\n  \}/)
-assert.ok(fnMatch, 'Util.qml defines decodeBase64(value)')
-
-// Evaluate without a Qt global to prove decodeBase64 does not call Qt.atob.
-const ctx = {}
-vm.runInNewContext(fnMatch[0], ctx)
-const decode = ctx.decodeBase64
-
-// Empty and nullish inputs.
-assert.equal(decode(''), '')
-assert.equal(decode(null), '')
-assert.equal(decode(undefined), '')
-assert.equal(decode('   \t\r\n  '), '')
-
-// RFC 4648 test vectors (0, 1, 2 padding bytes).
-assert.equal(decode('Zg=='), 'f')
-assert.equal(decode('Zm8='), 'fo')
-assert.equal(decode('Zm9v'), 'foo')
-assert.equal(decode('Zm9vYg=='), 'foob')
-assert.equal(decode('Zm9vYmE='), 'fooba')
-assert.equal(decode('Zm9vYmFy'), 'foobar')
-
-// Unpadded base64 and wrapped whitespace.
-assert.equal(decode('Zg'), 'f')
-assert.equal(decode('Zm8'), 'fo')
-assert.equal(decode(' Zm9v\n\tYmFy \r\n'), 'foobar')
-
-// Realistic theme TOML and multi-byte UTF-8 (accented, CJK, 4-byte emoji).
-const toml = 'background = "#1a1b26"\nforeground = "#c0caf5"\n'
-assert.equal(decode(Buffer.from(toml, 'utf8').toString('base64')), toml)
-
-const utf8 = 'Café / 日本語 / 🌅 wallpaper.webp\tlabel\n'
-assert.equal(decode(Buffer.from(utf8, 'utf8').toString('base64')), utf8)
-
-// Invalid UTF-8 bytes become U+FFFD like QString::fromUtf8.
-assert.equal(decode('/w=='), '\uFFFD')
-
-// Invalid base64 inputs return "" instead of throwing or returning garbage.
-for (const bad of ['A', 'A===', 'AA=', 'Zm9v=', 'A=AA', 'Zm=v', '====', '==', 'not!base64', 'Zm9v$bar']) {
-  assert.equal(decode(bad), '', `invalid base64 returns empty string: ${JSON.stringify(bad)}`)
-}
-
 // shell.qml applyTheme fallback decodes payloads via Commons.Util.decodeBase64 without Qt.atob.
-const shellQml = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
+const shellQml = fs.readFileSync(path.join(process.argv[2], 'shell/shell.qml'), 'utf8')
 const applyMatch = shellQml.match(/function applyTheme\(colorsB64: string, shellB64: string\): string \{[\s\S]*?\n    \}/)
 assert.ok(applyMatch, 'shell.qml defines applyTheme')
 const applyJs = applyMatch[0].replace(
@@ -79,7 +35,7 @@ let loadedColors = null, loadedShell = null, refreshed = false
 const shellCtx = {
   shell: { bootIntro: null, firstPartyServiceFor: () => null },
   Commons: {
-    Util: { decodeBase64: decode },
+    Util: { decodeBase64: v => Buffer.from(v, 'base64').toString('utf8') },
     Color: {
       loadColors: v => { loadedColors = v },
       loadShell: v => { loadedShell = v },
@@ -96,29 +52,54 @@ assert.equal(loadedColors, 'accent = "#7aa2f7"')
 assert.equal(loadedShell, 'scale = 1')
 assert.equal(refreshed, true)
 JS
-pass "Util.decodeBase64 and shell.qml applyTheme decode RFC 4648 UTF-8 without Qt.atob"
+pass "shell.qml applyTheme decodes payloads via Commons.Util.decodeBase64 without Qt.atob"
 
-node - "$ROOT" <<'JS'
-const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const vm = require('node:vm')
+# /usr/bin/qmltestrunner is the Qt 5 binary, which exits 0 having run nothing.
+qml_test_runner=""
+for candidate in /usr/lib/qt6/bin/qmltestrunner /usr/lib/qt6/qmltestrunner; do
+  if [[ -x $candidate ]]; then
+    qml_test_runner=$candidate
+    break
+  fi
+done
 
-const utilQml = fs.readFileSync(`${process.argv[2]}/shell/Commons/Util.qml`, 'utf8')
-const ctx = { Qt: { color: (hex) => {
-  const [a, r, g, b] = hex.slice(1).padStart(8, 'f').match(/../g).map((channel) => parseInt(channel, 16) / 255)
-  return { a, r, g, b }
-} } }
-for (const name of ['clamp', 'luminance', 'standout'])
-  vm.runInNewContext(utilQml.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n  \\}`))[0], ctx)
+if [[ -z $qml_test_runner ]]; then
+  skip "Qt6 qmltestrunner not found; skipping Util QML tests"
+  exit 0
+fi
 
-// Dark in the middle left, light elsewhere, and the outer columns cut off on a square screen.
-const shades = { columns: 4, rows: 2, light: [1, 0, 1, 0, 1, 0, 1, 0] }
-const square = { width: 100, height: 100 }
-const pick = (x, colors = ['#000000', '#ffffff']) => ctx.standout(colors, shades, { x, y: 10, width: 30, height: 20 }, square)
-assert.equal(pick(5), '#ffffff')
-assert.equal(pick(60), '#000000')
-assert.equal(pick(5, ['#000000']), '#000000')
-assert.equal(pick(5, ['#00ffffff', '#ffff00']), '#ffff00')
-assert.equal(ctx.standout(['#000000', '#ffffff'], null, { x: 5, y: 10, width: 30, height: 20 }, square), '#000000')
-JS
-pass "a widget takes the color that stands out from the wallpaper behind it"
+fixture=$(mktemp -d)
+trap 'rm -rf "$fixture"' EXIT
+mkdir -p "$fixture/qs/Commons" "$fixture/Quickshell" "$fixture/home"
+
+ln -s "$ROOT/shell/Commons/Util.qml" "$fixture/qs/Commons/Util.qml"
+cat >"$fixture/qs/Commons/qmldir" <<'QMLDIR'
+module qs.Commons
+singleton Util 1.0 Util.qml
+QMLDIR
+
+cat >"$fixture/Quickshell/qmldir" <<'QMLDIR'
+module Quickshell
+singleton Quickshell 1.0 Quickshell.qml
+QMLDIR
+
+cat >"$fixture/Quickshell/Quickshell.qml" <<'QML'
+pragma Singleton
+import QtQuick
+
+QtObject {
+  function env(name) { return "" }
+  function execDetached(cmd) {}
+}
+QML
+
+cp "$SHELL_TEST_DIR/util-base64/tst_util_base64.qml" "$fixture/"
+
+output=$(HOME="$fixture/home" XDG_CONFIG_HOME="$fixture/home/.config" XDG_STATE_HOME="$fixture/home/.local/state" \
+  QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME="" QT_QUICK_BACKEND=software QT_QUICK_CONTROLS_STYLE=Basic \
+  "$qml_test_runner" -import "$fixture" -input "$fixture" -o -,txt 2>&1) ||
+  fail "Util.decodeBase64 and Util.standout pass under Qt6 qmltestrunner" "$output"
+! grep -qE "ReferenceError|TypeError|Binding loop" <<<"$output" ||
+  fail "Util QML tests run without QML runtime errors" "$output"
+printf '%s\n' "$output" | sed -n '/^Totals:/p'
+pass "Util.decodeBase64 and Util.standout pass under Qt6 qmltestrunner"

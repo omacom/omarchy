@@ -963,7 +963,7 @@ Panel {
     onTriggered: root.refresh()
   }
 
-  ShellIpc {
+  Commons.ShellIpc {
     target: root.ipcTarget
     function open(): void { root.open() }
     function close(): void { root.close() }
@@ -1034,15 +1034,15 @@ Panel {
     content: PanelKeyCatcher {
       id: keyCatcher
       property alias scroller: scroller
-      property alias scrollContent: scrollContent
+      property alias scrollContent: scrollColumn
       property alias hero: hero
       property alias stage: stage
       property alias listWrap: listWrap
       property alias cityRows: cityRows
       property alias citySearch: citySearch
       property alias hereSearch: hereSearch
-      property alias globeLoader: globeLoader
-      implicitHeight: scrollContent.implicitHeight
+      property alias globeLoader: globeViewLoader
+      implicitHeight: scrollColumn.implicitHeight
       anchors.fill: parent
       blocked: root.adding || root.choosingHere || root.peopleEditIndex >= 0
       // Escape unwinds one layer: search (its own field), a shifted time, globe, then panel.
@@ -1079,7 +1079,7 @@ Panel {
         else if (key === "t" && (modifiers & Qt.AltModifier)) root.toggleUnits()
         else if (key === "t") root.toggleHour24()
         else if (root.globeMode && (key === "+" || key === "j")) {
-          if (globeLoader.item) globeLoader.item.startJump()
+          if (globeViewLoader.item) globeViewLoader.item.startJump()
         } else if (!root.globeMode && (key === "+" || key === "a")) {
           root.startAdding()
         } else if (!root.globeMode && key === "w") {
@@ -1097,7 +1097,7 @@ Panel {
         clip: true
         interactive: false
         contentWidth: width
-        contentHeight: scrollContent.implicitHeight
+        contentHeight: scrollColumn.implicitHeight
         boundsBehavior: Flickable.StopAtBounds
 
         readonly property real maxScroll: Math.max(0, contentHeight - height)
@@ -1137,7 +1137,7 @@ Panel {
         }
 
         Column {
-          id: scrollContent
+          id: scrollColumn
           width: scroller.width - Style.space(12)
           spacing: Style.spacing.panelGap
 
@@ -1264,7 +1264,7 @@ Panel {
             // Loaded early on hover and kept for the whole flight, so reading
             // its data never lands mid-animation.
             Loader {
-              id: globeLoader
+              id: globeViewLoader
               active: root.globeEnabled && (root.globeMode || root.zoom > 0 || (root.opened && hero.iconHovered))
               visible: root.zoom > 0 && panel.visible
               opacity: root.bigGlobeOpacity
@@ -1282,14 +1282,14 @@ Panel {
               // Scaled about the disc, then carried from the little globe.
               transform: [
                 Scale {
-                  origin.x: globeLoader.discCX
-                  origin.y: globeLoader.discCY
-                  xScale: globeLoader.zoomScale
-                  yScale: globeLoader.zoomScale
+                  origin.x: globeViewLoader.discCX
+                  origin.y: globeViewLoader.discCY
+                  xScale: globeViewLoader.zoomScale
+                  yScale: globeViewLoader.zoomScale
                 },
                 Translate {
-                  x: (root.heroCenterX - globeLoader.discCX) * (1 - root.zoom)
-                  y: (root.heroCenterY - globeLoader.discCY) * (1 - root.zoom)
+                  x: (root.heroCenterX - globeViewLoader.discCX) * (1 - root.zoom)
+                  y: (root.heroCenterY - globeViewLoader.discCY) * (1 - root.zoom)
                 }
               ]
 

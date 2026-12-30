@@ -25,7 +25,7 @@ Scope {
     return had
   }
 
-  ShellIpc {
+  Commons.ShellIpc {
     target: "agent-note"
 
     function show(payload: string): string {

@@ -608,15 +608,15 @@ PanelWindow {
 
     // Only the dragged icon is lifted while a drag is on; none of the others
     // pop as it passes over them.
-    property bool hovered: mouse.containsMouse && !window.hoverStale && !window.dragging
-    property bool pressed: mouse.pressed
-    property alias mouse: mouse
+    property bool hovered: mouseArea.containsMouse && !window.hoverStale && !window.dragging
+    property bool pressed: mouseArea.pressed
+    property alias mouse: mouseArea
 
     width: window.slotSize + (window.vertical ? window.gap : 0)
     height: window.slotSize + (window.vertical ? 0 : window.gap)
 
     MouseArea {
-      id: mouse
+      id: mouseArea
       anchors.fill: parent
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor

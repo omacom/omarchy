@@ -14,7 +14,7 @@ Item {
   id: effect
 
   property var hud: null
-  readonly property Item stopHitArea: stopHitArea
+  readonly property Item stopHitArea: stopHitAreaItem
 
   readonly property bool opened: hud ? hud.opened : false
   readonly property real presence: hud ? hud.presence : 0
@@ -274,7 +274,7 @@ Item {
       }
 
       Item {
-        id: stopHitArea
+        id: stopHitAreaItem
         anchors.verticalCenter: parent.verticalCenter
         width: effect.stopSize
         height: effect.stopSize

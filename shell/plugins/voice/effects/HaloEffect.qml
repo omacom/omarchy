@@ -14,7 +14,7 @@ Item {
   id: effect
 
   property var hud: null
-  readonly property Item stopHitArea: stopHitArea
+  readonly property Item stopHitArea: stopHitAreaItem
 
   readonly property bool opened: hud ? hud.opened : false
   readonly property real presence: hud ? hud.presence : 0
@@ -333,7 +333,7 @@ Item {
 
     // ── Stop ───────────────────────────────────────────────────────────────
     Item {
-      id: stopHitArea
+      id: stopHitAreaItem
       anchors.horizontalCenter: glow.horizontalCenter
       anchors.verticalCenter: glow.verticalCenter
       anchors.horizontalCenterOffset: Math.round((effect.ringRadius + Style.space(18)) * 0.707)

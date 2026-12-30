@@ -231,7 +231,7 @@ Panel {
     return String(labelLocale.dayName(weekday, Locale.ShortFormat)).toUpperCase()
   }
 
-  WallClock {
+  Commons.WallClock {
     id: clock
     onDateChanged: {
       if (Model.keyForDate(clock.date) === String(root.todayKey)) return

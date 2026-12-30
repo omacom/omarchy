@@ -29,7 +29,7 @@ ShellRoot {
     deferWatcher: shell.startupDeferring
   }
   property BarWidgetRegistry barWidgetRegistry: BarWidgetRegistry { }
-  property AppLibrary appLibrary: AppLibrary { shell: shell; deferStartupScans: shell.startupDeferring }
+  property AppLibrary appLibrary: AppLibrary { host: shell; deferStartupScans: shell.startupDeferring }
   property BrightnessKeys brightnessKeys: BrightnessKeys { host: shell }
   property BackgroundSwitch backgroundSwitch: BackgroundSwitch { intro: shell.bootIntro }
   property ShutdownCover shutdownCover: ShutdownCover { }
@@ -2103,7 +2103,7 @@ ShellRoot {
     return shell.summon("omarchy.image-picker", payload) ? "ok" : "unknown"
   }
 
-  ShellIpc {
+  Commons.ShellIpc {
     target: "image-selector"
 
     function open(imageDirs: string,
@@ -2158,7 +2158,7 @@ ShellRoot {
 
   // ---------------------------------------------------------- shell IPC
 
-  ShellIpc {
+  Commons.ShellIpc {
     target: "shell"
 
     function prepareThemeIntro(fromPath: string, token: string, colorsB64: string, shellB64: string): void {

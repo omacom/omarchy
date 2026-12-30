@@ -1,0 +1,91 @@
+name: Check QML and shell JS
+
+# Fast static and offscreen Qt 6 gate for shell QML and JS changes: runs
+# qmllint, Biome on shell/**/*.js, and the offscreen qmltestrunner and JS unit
+# suites in a fresh Arch container against the Omarchy edge package repo.
+# It runs only for pull requests that touch what it checks. A required status
+# check must not be path-filtered, since a PR that skips it waits on it
+# forever, so this needs a job-level condition instead if it is ever made one.
+on:
+  pull_request:
+    paths:
+      - 'shell/**'
+      - 'default/splash/**'
+      - 'test/shell.d/qmllint-test.sh'
+      - 'test/shell.d/qml-js-lint-test.sh'
+      - 'test/shell.d/dropdown-test.sh'
+      - 'test/shell.d/dropdown/**'
+      - 'test/shell.d/boot-splash-password-test.sh'
+      - 'test/shell.d/boot-splash-layouts-test.sh'
+      - 'test/shell.d/filter-input-test.sh'
+      - 'test/shell.d/filter-input/**'
+      - 'test/shell.d/panel-key-catcher-test.sh'
+      - 'test/shell.d/panel-key-catcher/**'
+      - 'test/shell.d/sized-image-test.sh'
+      - 'test/shell.d/sized-image/**'
+      - 'test/shell.d/base-test.sh'
+      - 'test/shell.d/util-base64-test.sh'
+      - 'test/shell.d/util-base64/**'
+      - 'test/shell.d/rounding-power-test.sh'
+      - 'test/shell.d/rounding-power/**'
+      - '.github/workflows/qml-lint.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qml-lint-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qml-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run QML lint, JS lint, and offscreen Qt 6 tests
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/work:ro" -w /work \
+            ghcr.io/archlinux/archlinux:latest bash -euo pipefail -c '
+              if ! grep -qw landlock /sys/kernel/security/lsm 2>/dev/null; then
+                printf "#!/bin/sh\nexec /usr/bin/pacman --disable-sandbox \"\$@\"\n" >/usr/local/bin/pacman
+                chmod 0755 /usr/local/bin/pacman
+              fi
+              cp default/pacman/mirrorlist-edge /etc/pacman.d/mirrorlist
+              printf "\n[omarchy]\nSigLevel = Optional TrustAll\nServer = https://pkgs.omarchy.org/edge/\$arch\n" >>/etc/pacman.conf
+              for attempt in 1 2 3; do
+                if pacman -Syu --noconfirm --needed \
+                  qt6-declarative \
+                  omarchy/quickshell \
+                  qt6-5compat \
+                  qt6-svg \
+                  biome \
+                  python \
+                  jq \
+                  nodejs >/dev/null; then
+                  break
+                elif (( attempt < 3 )); then
+                  echo "pacman failed, attempt $attempt of 3; trying again in 15 s"
+                  sleep 15
+                else
+                  echo "::error::could not install Qt 6 and lint packages"
+                  exit 1
+                fi
+              done
+
+              bash test/shell.d/qmllint-test.sh
+              OMARCHY_REQUIRE_BIOME=1 bash test/shell.d/qml-js-lint-test.sh
+              for suite in \
+                test/shell.d/dropdown-test.sh \
+                test/shell.d/boot-splash-password-test.sh \
+                test/shell.d/boot-splash-layouts-test.sh \
+                test/shell.d/filter-input-test.sh \
+                test/shell.d/panel-key-catcher-test.sh \
+                test/shell.d/sized-image-test.sh \
+                test/shell.d/util-base64-test.sh \
+                test/shell.d/rounding-power-test.sh; do
+                bash "$suite"
+              done
+            '

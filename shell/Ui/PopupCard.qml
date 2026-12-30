@@ -69,7 +69,7 @@ PopupWindow {
     else root.open = false
   }
 
-  default property alias contentItem: contentHolder.children
+  default property alias contentData: contentHolder.children
 
   visible: (!anchorWindow || anchorWindow.visible) && (open || card.opacity > 0)
   color: "transparent"

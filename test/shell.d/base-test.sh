@@ -162,17 +162,35 @@ qml_fixture_tree() {
   done
 }
 
-qml_fixture_cleanup() {
+stop_qml_fixture() {
   local -a tree=()
-  local attempt
-  if [[ -n $QML_FIXTURE_PID ]] && kill -0 "$QML_FIXTURE_PID" 2>/dev/null; then
-    # Processes a fixture started outlive Quickshell and can still be writing
-    # into its HOME while that is removed, so stop them with it.
-    mapfile -t tree < <(qml_fixture_tree "$QML_FIXTURE_PID")
-    kill "${tree[@]}" 2>/dev/null || true
+  local attempt stat=""
+  if [[ -n $QML_FIXTURE_PID ]]; then
+    # Give self-quitting fixtures (e.g. a 100ms Qt.quit() timer) a brief grace
+    # period to finish teardown cleanly before terminating the process tree.
+    for attempt in 1 2 3 4 5; do
+      kill -0 "$QML_FIXTURE_PID" 2>/dev/null || break
+      if stat=$(cat "/proc/$QML_FIXTURE_PID/stat" 2>/dev/null); then
+        [[ $stat == *") Z "* ]] && break
+      elif [[ -d /proc ]]; then
+        break
+      fi
+      sleep 0.05
+    done
+    if kill -0 "$QML_FIXTURE_PID" 2>/dev/null; then
+      # Processes a fixture started outlive Quickshell and can still be writing
+      # into its HOME while that is removed, so stop them with it.
+      mapfile -t tree < <(qml_fixture_tree "$QML_FIXTURE_PID")
+      kill "${tree[@]}" 2>/dev/null || true
+    fi
     wait "$QML_FIXTURE_PID" 2>/dev/null || true
   fi
   QML_FIXTURE_PID=""
+}
+
+qml_fixture_cleanup() {
+  local attempt
+  stop_qml_fixture
   if [[ -n $QML_FIXTURE_TMP && -d $QML_FIXTURE_TMP ]]; then
     # A child that was mid-write when it got the signal can still add a file.
     for attempt in {1..20}; do
@@ -195,12 +213,30 @@ qml_fixture_scratch() {
   trap qml_fixture_cleanup EXIT
 }
 
+# Fails when a Quickshell log records a QML binding loop, ReferenceError, or
+# TypeError. Callers emit their own pass() so run_qml_fixture stays one TAP line.
+assert_no_qml_runtime_errors() {
+  local log="$1"
+  local description="$2"
+  local matches=""
+  local rc=0
+
+  [[ -f $log ]] || fail "$description" "missing QML log: $log"
+  matches=$(grep -nE -m 20 'Binding loop detected|ReferenceError:|TypeError:' "$log") || rc=$?
+  if (( rc == 0 )); then
+    fail "$description" "$matches"
+  elif (( rc != 1 )); then
+    fail "$description" "grep exited $rc while reading $log"
+  fi
+}
+
 # Runs test/shell.d/fixtures/<fixture>/*.qml as a Quickshell config, with each
-# further argument (Ui, Commons, services) linked in from $ROOT/shell, and
-# passes when the fixture writes {"ok": true} to $OMARCHY_QML_TEST_RESULT.
-# Fails with the fixture's result and log otherwise. Extra environment for the
-# fixture goes before the call (FOO=bar run_qml_fixture ...). Quickshell keeps
-# running until exit, and its log stays at $QML_FIXTURE_LOG for later checks.
+# further argument (Ui, Commons, services) linked in from $ROOT/shell, stops
+# the fixture's Quickshell once a result lands, and passes only when the
+# fixture writes {"ok": true} to $OMARCHY_QML_TEST_RESULT and its completed log
+# at $QML_FIXTURE_LOG has no Binding loop detected, ReferenceError:, or
+# TypeError: lines. Fails with the fixture's result and log otherwise. Extra
+# environment for the fixture goes before the call (FOO=bar run_qml_fixture ...).
 run_qml_fixture() {
   local fixture="$1" description="$2"
   shift 2
@@ -208,10 +244,7 @@ run_qml_fixture() {
 
   qml_fixture_scratch
   # A second fixture in the same file must not read the first one's result.
-  if [[ -n $QML_FIXTURE_PID ]] && kill -0 "$QML_FIXTURE_PID" 2>/dev/null; then
-    kill "$QML_FIXTURE_PID" 2>/dev/null || true
-    wait "$QML_FIXTURE_PID" 2>/dev/null || true
-  fi
+  stop_qml_fixture
   config_dir="$QML_FIXTURE_TMP/$fixture"
   result="$QML_FIXTURE_TMP/result.json"
   QML_FIXTURE_LOG="$QML_FIXTURE_TMP/quickshell.log"
@@ -256,6 +289,8 @@ run_qml_fixture() {
     fail "$description"
   fi
 
+  stop_qml_fixture
+  assert_no_qml_runtime_errors "$QML_FIXTURE_LOG" "$description"
   pass "$description"
 }
 

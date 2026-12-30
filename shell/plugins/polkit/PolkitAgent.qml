@@ -104,7 +104,7 @@ Item {
   // The command a pkexec prompt runs, shown on the second line under the heading.
   readonly property string labelProgram: PolkitModel.singleLine(PolkitModel.promptProgram(currentMessage))
 
-  ShellIpc {
+  Commons.ShellIpc {
     target: "omarchy.polkit"
     function expect(program: string, label: string): string {
       root.expected = { program: program, label: label, until: Date.now() + 60000 }

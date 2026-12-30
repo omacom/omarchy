@@ -5,11 +5,11 @@
 function layout(widths, rise, smile) {
   var chars = []
   var total = 0
-  var i
+  var i, x
   for (i = 0; i < widths.length; i++) total += widths[i]
 
   if (total <= 0 || rise <= 0) {
-    var x = 0
+    x = 0
     for (i = 0; i < widths.length; i++) {
       chars.push({ x: x, y: 0, rotation: 0 })
       x += widths[i]
@@ -32,7 +32,7 @@ function layout(widths, rise, smile) {
     var w = widths[i]
     var a = (travelled + w / 2 - total / 2) / radius
     var drop = radius * (1 - Math.cos(a))
-    var x = chordWidth / 2 + radius * Math.sin(a) - w / 2
+    x = chordWidth / 2 + radius * Math.sin(a) - w / 2
     chars.push({
       x: x,
       y: smile ? maxDrop - drop : drop,

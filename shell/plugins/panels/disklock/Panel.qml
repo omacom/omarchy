@@ -150,7 +150,7 @@ Item {
     }
   }
 
-  ShellIpc {
+  Commons.ShellIpc {
     target: "omarchy.disklock"
 
     // The helper runs without the session's environment. With a custom state
