@@ -114,6 +114,7 @@ for raw in raw_paths:
   is_video = image.lower().endswith(VIDEO_EXTS)
   jpg_name = f"{h}.jpg"
   if not is_video and f"{h}.v5.jpg" in cached_jpgs:
+    matched_jpgs.add(jpg_name)
     jpg_name = f"{h}.v5.jpg"
   if jpg_name in cached_jpgs:
     matched_jpgs.add(jpg_name)
