@@ -56,7 +56,10 @@ local function load()
   return settings
 end
 
--- Whether a monitor already runs at its saved mode, position and scale.
+-- An auto-placed monitor can sit at its saved coordinates until the next
+-- output arrives. Trust them only once we've set the connector's position.
+local positioned = {}
+
 local function matches(monitor, saved)
   if saved.scale and math.abs((monitor.scale or 0) - saved.scale) > 0.001 then
     return false
@@ -64,7 +67,7 @@ local function matches(monitor, saved)
 
   if saved.position then
     local x, y = saved.position:match("^(-?%d+)x(-?%d+)$")
-    if tonumber(x) ~= monitor.x or tonumber(y) ~= monitor.y then
+    if positioned[monitor.name] ~= saved.position or tonumber(x) ~= monitor.x or tonumber(y) ~= monitor.y then
       return false
     end
   end
@@ -134,6 +137,7 @@ function M.apply(loading, only)
     if not monitor.is_mirror and saved and (not only or monitor.name == only)
         and (loading or not matches(monitor, saved)) then
       hl.monitor(rule(monitor.name, saved))
+      positioned[monitor.name] = saved.position
     end
   end
 
@@ -165,7 +169,10 @@ end)
 
 -- The removed monitor is still listed during teardown; read the remaining
 -- monitors once teardown has returned, without applying any monitor rules.
-hl.on("monitor.removed", function()
+hl.on("monitor.removed", function(monitor)
+  if monitor and monitor.name then
+    positioned[monitor.name] = nil
+  end
   hl.timer(M.update_gdk_scale, { type = "oneshot", timeout = 1 })
 end)
 
