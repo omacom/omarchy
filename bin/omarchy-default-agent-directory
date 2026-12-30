@@ -28,26 +28,25 @@ if (($# == 0)); then
   else
     echo "$HOME/Work"
   fi
-  exit 0
+else
+  if (($# != 1)) || [[ -z $1 || $1 == -* ]]; then
+    echo "Usage: omarchy-default-agent-directory [path]" >&2
+    exit 1
+  fi
+
+  if [[ $1 == *$'\n'* ]]; then
+    echo "The agent directory cannot contain newlines." >&2
+    exit 1
+  fi
+
+  directory=$(realpath -m -- "$(expand_home "$1")") || exit 1
+
+  if [[ $directory -ef $HOME ]]; then
+    echo "Agents don't remember trust for your home directory. Choose another directory." >&2
+    exit 1
+  fi
+
+  mkdir -p -- "$directory" "$(dirname "$directory_file")" || exit 1
+  printf '%s\n' "$directory" >"$directory_file" || exit 1
+  echo "$directory"
 fi
-
-if (($# != 1)) || [[ -z $1 || $1 == -* ]]; then
-  echo "Usage: omarchy-default-agent-directory [path]" >&2
-  exit 1
-fi
-
-if [[ $1 == *$'\n'* ]]; then
-  echo "The agent directory cannot contain newlines." >&2
-  exit 1
-fi
-
-directory=$(realpath -m -- "$(expand_home "$1")") || exit 1
-
-if [[ $directory -ef $HOME ]]; then
-  echo "Agents don't remember trust for your home directory. Choose another directory." >&2
-  exit 1
-fi
-
-mkdir -p -- "$directory" "$(dirname "$directory_file")" || exit 1
-printf '%s\n' "$directory" >"$directory_file" || exit 1
-echo "$directory"
