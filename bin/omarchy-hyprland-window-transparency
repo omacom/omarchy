@@ -36,7 +36,7 @@ if (( $# == 0 )); then
   exit 0
 fi
 
-if [[ ! $1 =~ ^(opaque|transparent|glassy)$ ]]; then
+if (( $# != 1 )) || [[ ! $1 =~ ^(opaque|transparent|glassy)$ ]]; then
   echo "Usage: omarchy-hyprland-window-transparency [opaque|transparent|glassy]" >&2
   exit 1
 fi

@@ -60,6 +60,20 @@ if run omarchy-hyprland-window-transparency frosted 2>/dev/null; then
 fi
 pass "unknown transparency is refused"
 
+: >"$tmpdir/commands.log"
+for mode in transparent opaque glassy; do
+  for extra in extra --bogus; do
+    if run omarchy-hyprland-window-transparency "$mode" "$extra" >"$tmpdir/out" 2>"$tmpdir/err"; then
+      fail "extra transparency argument is refused ($mode $extra)"
+    fi
+    [[ ! -s $tmpdir/out && $(<"$tmpdir/err") == "Usage: omarchy-hyprland-window-transparency [opaque|transparent|glassy]" ]] ||
+      fail "extra transparency argument prints usage to stderr ($mode $extra)" "$(cat "$tmpdir/err")"
+  done
+done
+[[ $(run omarchy-hyprland-window-transparency) == "transparent" ]] || fail "a refused transparency argument keeps the saved mode"
+[[ ! -s $tmpdir/commands.log ]] || fail "a refused transparency argument does not reload anything" "$(cat "$tmpdir/commands.log")"
+pass "extra transparency arguments are refused"
+
 # A failed save keeps the transparency already chosen.
 run omarchy-hyprland-window-transparency glassy
 chmod a-w "$toggles_dir"
