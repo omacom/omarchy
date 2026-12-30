@@ -115,4 +115,84 @@ function runLuaScenario(initialEnabled) {
 assertEqual(runLuaScenario(true), 'false,true,false:true', 'suppresses enabled titlebars and restores them to true')
 assertEqual(runLuaScenario(false), 'false,false,false:false', 'preserves user-disabled titlebars as false on restore')
 pass('titlebarsSyncDispatch preserves user hyprbars.enabled preference across suppress and restore')
+
+// Drive Bar.pressEdgeClickTarget itself: on a notched bar the Close control
+// is shorter than the surface and vertically centered, so a top-right corner
+// click has to clamp y as well as x.
+const barQml = fs.readFileSync(path.join(root, 'shell/plugins/bar/Bar.qml'), 'utf8')
+const clickableBody = barQml.split('  function moduleTargetClickable(target) {')[1].split('\n  function moduleClickTargetAt(')[0].replace(/\n  }\s*$/, '')
+const edgeBody = barQml.split('  function pressEdgeClickTarget(surface, button, localX, localY) {')[1].split('\n  function colorHex(')[0].replace(/\n  }\s*$/, '')
+assert(clickableBody && edgeBody, 'reads the bar click helpers from Bar.qml')
+
+function makeTarget(box) {
+  const target = {
+    x: box.x,
+    y: box.y,
+    width: box.width,
+    height: box.height,
+    visible: true,
+    opacity: 1,
+    edgeClickable: box.edgeClickable !== false,
+    pressed: null,
+    triggerPress(button) { this.pressed = button },
+    mapToItem(_surface, x, y) { return { x: this.x + x, y: this.y + y } },
+    mapFromItem(_surface, x, y) { return { x: x - this.x, y: y - this.y } },
+    contains(point) {
+      return point.x >= 0 && point.y >= 0 && point.x < this.width && point.y < this.height
+    }
+  }
+  return target
+}
+
+function itemContainsPoint(target, source, x, y) {
+  if (!target || !target.contains(target.mapFromItem(source, x, y))) return false
+  return target.visible !== false && target.opacity !== 0
+}
+
+function pressOnNotchedBar(localX, localY, extras) {
+  const close = makeTarget({ x: 1512 - 8 - 27, y: 3, width: 27, height: 26 })
+  const maximize = makeTarget({ x: 1512 - 8 - 54, y: 3, width: 27, height: 26 })
+  const clickTargets = extras && extras.targets ? extras.targets : [maximize, close]
+  const root = { vertical: extras && extras.vertical === true }
+  const Style = { space(px) { return px } }
+  const Util = { itemContainsPoint }
+  const moduleTargetClickable = new Function('target', clickableBody)
+  const pressEdgeClickTarget = new Function(
+    'root', 'Style', 'Util', 'clickTargets', 'moduleTargetClickable', 'surface', 'button', 'localX', 'localY',
+    edgeBody
+  )
+  const surface = { width: 1512, height: extras && extras.height ? extras.height : 32 }
+  const hit = pressEdgeClickTarget(root, Style, Util, clickTargets, moduleTargetClickable, surface, 1, localX, localY)
+  return { hit, close, maximize }
+}
+
+const corner = pressOnNotchedBar(1511, 0)
+assertEqual(corner.hit, true, 'top-right corner click on a notched bar reaches a window control')
+assertEqual(corner.close.pressed, 1, 'top-right corner click presses Close')
+assertEqual(corner.maximize.pressed, null, 'top-right corner click does not press Maximize')
+
+const padding = pressOnNotchedBar(1490, 0)
+assertEqual(padding.hit, true, 'click in the top padding above Close still reaches Close')
+assertEqual(padding.close.pressed, 1, 'padding click above Close presses Close')
+
+const bottomCorner = pressOnNotchedBar(1511, 31)
+assertEqual(bottomCorner.hit, true, 'bottom-right corner click on a notched bar reaches Close')
+assertEqual(bottomCorner.close.pressed, 1, 'bottom-right corner click presses Close')
+
+const leftClose = makeTarget({ x: 8, y: 3, width: 27, height: 26 })
+const leftCorner = pressOnNotchedBar(0, 0, { targets: [leftClose] })
+assertEqual(leftCorner.hit, true, 'top-left corner click on a notched bar reaches Close')
+assertEqual(leftClose.pressed, 1, 'top-left corner click presses Close')
+
+const midEdge = pressOnNotchedBar(1511, 16)
+assertEqual(midEdge.hit, true, 'right-edge click at the control midline still reaches Close')
+assertEqual(midEdge.close.pressed, 1, 'midline edge click presses Close')
+
+const empty = pressOnNotchedBar(800, 0)
+assertEqual(empty.hit, false, 'top-edge click away from the controls does not press Close')
+assertEqual(empty.close.pressed, null, 'unrelated top-edge click leaves Close unpressed')
+
+const vertical = pressOnNotchedBar(1511, 0, { vertical: true })
+assertEqual(vertical.hit, false, 'vertical bar does not remap edge clicks')
+pass('pressEdgeClickTarget clamps notched-bar corner and padding clicks onto Close')
 JS
