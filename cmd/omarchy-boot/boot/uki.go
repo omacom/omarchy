@@ -493,7 +493,7 @@ func (s *Syncer) syncSignedLoader() error {
 	return nil
 }
 
-func (s *Syncer) setLoaderDirective(prefix, directive string) error {
+func (s *Syncer) setLoaderDirective(key, directive string) error {
 	conf := filepath.Join(s.ESP, "loader/loader.conf")
 	var buf bytes.Buffer
 	raw, err := os.ReadFile(conf)
@@ -501,12 +501,13 @@ func (s *Syncer) setLoaderDirective(prefix, directive string) error {
 		return err
 	}
 	if err == nil {
-		for line := range strings.Lines(string(raw)) {
-			trimmed := strings.TrimSuffix(line, "\n")
-			if !strings.HasPrefix(trimmed, prefix) {
-				buf.WriteString(trimmed)
-				buf.WriteByte('\n')
+		for line := range strings.Lines(loaderLineEndings.Replace(string(raw))) {
+			fields := splitLoaderFields(line)
+			if len(fields) > 0 && !strings.HasPrefix(fields[0], "#") && fields[0] == key {
+				continue
 			}
+			buf.WriteString(strings.TrimSuffix(line, "\n"))
+			buf.WriteByte('\n')
 		}
 	}
 	buf.WriteString(directive)
@@ -519,7 +520,7 @@ func (s *Syncer) setLoaderEditorNo() error {
 	if s.DeferDefault {
 		return nil
 	}
-	return s.setLoaderDirective("editor ", "editor no")
+	return s.setLoaderDirective("editor", "editor no")
 }
 
 // isManagedType1Conf reports whether base is a Type 1 boot entry config managed
