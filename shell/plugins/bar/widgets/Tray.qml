@@ -12,6 +12,10 @@ BarWidget {
   id: root
   moduleName: "omarchy.tray"
 
+  readonly property bool clickToExpand: setting("revealMode", "hover") === "click"
+  readonly property int collapseDelay: Number(setting("collapseDelay", 0)) || 0
+  readonly property bool clickTogglesDrawer: clickToExpand || collapseDelay === -1
+  property bool drawerHovered: false
   property bool expanded: false
   property bool managePopupOpen: false
   property bool trayMenuOpen: false
@@ -58,6 +62,7 @@ BarWidget {
   // chevron out of the way, while the pointer that opened it stays over the
   // drawer. A centered tray keeps the end-fixed arrangement.
   readonly property bool fixedAtStart: fixedEdge === "start"
+  readonly property string chevron: fixedAtStart !== (clickTogglesDrawer && drawerOpen) ? "\uf054" : "\uf053"
   // The edge the tray section's widgets grow from: the one the pinned icons
   // keep to, beside which the section opens.
   readonly property string sectionEdge: fixedAtStart ? "start" : "end"
@@ -219,10 +224,28 @@ BarWidget {
     return result
   }
 
+  Timer {
+    interval: Math.max(0, root.collapseDelay)
+    running: root.expanded && !root.drawerHovered && !root.holdOpen && root.collapseDelay !== -1
+    onTriggered: root.expanded = false
+  }
+
+  onDrawerHoveredChanged: if (drawerHovered && !clickToExpand) expanded = true
+
+  function pressChevron(button) {
+    if (button === Qt.LeftButton && clickTogglesDrawer) {
+      var open = !drawerOpen
+      close()
+      expanded = open
+    } else if (button === Qt.LeftButton || button === Qt.RightButton) {
+      managePopupOpen = !managePopupOpen
+    }
+  }
+
   function persistTrayState(pinned, hidden) {
     if (!root.bar || !root.bar.shell || typeof root.bar.shell.updateEntryInline !== "function") return
     var id = root.moduleName || "omarchy.tray"
-    root.bar.shell.updateEntryInline(id, { id: id, pinned: pinned, hidden: hidden })
+    root.bar.shell.updateEntryInline(id, Object.assign({}, root.settings, { id: id, pinned: pinned, hidden: hidden }))
   }
 
   function togglePin(iid) {
@@ -314,7 +337,7 @@ BarWidget {
         visible: root.hasDrawer
 
         HoverHandler {
-          onHoveredChanged: root.expanded = hovered
+          onHoveredChanged: root.drawerHovered = hovered
         }
 
         BarIconButton {
@@ -323,10 +346,8 @@ BarWidget {
           width: implicitWidth
           height: implicitHeight
           x: root.fixedAtStart ? root.revealExtent : 0
-          text: root.fixedAtStart ? "\uf054" : "\uf053"
-          onPressed: function(button) {
-            if (button === Qt.LeftButton || button === Qt.RightButton) root.managePopupOpen = !root.managePopupOpen
-          }
+          text: root.chevron
+          onPressed: button => root.pressChevron(button)
         }
 
         // The icons and the tray section travel out with the chevron from
@@ -404,7 +425,7 @@ BarWidget {
         visible: root.hasDrawer
 
         HoverHandler {
-          onHoveredChanged: root.expanded = hovered
+          onHoveredChanged: root.drawerHovered = hovered
         }
 
         BarIconButton {
@@ -413,11 +434,9 @@ BarWidget {
           width: implicitWidth
           height: implicitHeight
           y: root.fixedAtStart ? root.revealExtent : 0
-          text: root.fixedAtStart ? "\uf054" : "\uf053"
+          text: root.chevron
           textRotation: 90
-          onPressed: function(button) {
-            if (button === Qt.LeftButton || button === Qt.RightButton) root.managePopupOpen = !root.managePopupOpen
-          }
+          onPressed: button => root.pressChevron(button)
         }
 
         // The icons and the tray section travel out with the chevron from

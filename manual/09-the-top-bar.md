@@ -164,6 +164,15 @@ omarchy bar set omarchy.clock format "HH:mm"
 omarchy bar defaults          # back to the shipped layout
 ```
 
+By default, the tray drawer opens on hover and closes when the pointer leaves. These commands make it open on click and close two seconds after the pointer leaves.
+
+```bash
+omarchy bar set omarchy.tray revealMode click
+omarchy bar set omarchy.tray collapseDelay 2000 --json
+```
+
+Set `revealMode` to `hover` to restore the default trigger. In either mode, `collapseDelay` takes milliseconds. Use `0` to close immediately or `-1` to keep the drawer open until you click the chevron.
+
 To add or remove a widget entirely, use the plugin commands. `omarchy plugin list` prints every widget the shell knows about with its id, and then:
 
 ```bash
