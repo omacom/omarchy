@@ -10,7 +10,7 @@ import qs.plugins.voice.effects
 CornerEffect {
   id: effect
 
-  stopAt: Qt.point(83, 19)
+  stopAt: Qt.point(83, 22)
 
   readonly property color white: "white"
 
@@ -19,19 +19,7 @@ CornerEffect {
     var syllable = 0.6 + 0.4 * Math.sin(h.turn * 23) * Math.sin(h.turn * 7 + 1)
     var r = effect.px(24) * (1 + 0.015 * Math.sin(h.turn * 4) + 0.04 * h.speaking * syllable)
     var c = w / 2
-    var m = ht / 2 - effect.px(3)
-
-    // The light it throws on the ground.
-    ctx.save()
-    ctx.translate(c, m + r * 1.06)
-    ctx.scale(1, 0.26)
-    var ground = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.15)
-    ground.addColorStop(0, Util.alpha(h.glowCool, 0.6))
-    ground.addColorStop(0.5, Util.alpha(h.phaseColor, 0.3))
-    ground.addColorStop(1, Util.alpha(h.phaseColor, 0))
-    ctx.fillStyle = ground
-    effect.dot(ctx, 0, 0, r * 1.15)
-    ctx.restore()
+    var m = ht / 2
 
     // Omi's words, ringing out of it. Whole laps of the clock, so it can start over unseen.
     if (h.speaking > 0.01) {
