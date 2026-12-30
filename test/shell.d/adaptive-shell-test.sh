@@ -779,11 +779,12 @@ if [[ -z $qmltest ]]; then
 fi
 
 work="$TMPDIR/qmltest"
-mkdir -p "$work/imports/qs" "$work/imports/Quickshell/Io" "$work/imports/Quickshell/Hyprland" "$work/imports/Quickshell/Services/Pipewire"
+mkdir -p "$work/imports/qs" "$work/imports/Quickshell/Io" "$work/imports/Quickshell/Hyprland" "$work/imports/Quickshell/Services/Pipewire" "$work/plugins"
 ln -s "$ROOT/shell/Commons" "$work/imports/qs/Commons"
+ln -s "$ROOT/shell/Commons" "$work/Commons"
 ln -s "$ROOT/shell/Ui" "$work/imports/qs/Ui"
 ln -s "$ROOT/shell/services" "$work/services"
-ln -s "$ROOT/shell/plugins/notifications" "$work/notifications"
+ln -s "$ROOT/shell/plugins/notifications" "$work/plugins/notifications"
 ln -s "$ROOT/shell/plugins/panels/fingerprint" "$work/fingerprint"
 
 cat >"$work/imports/Quickshell/qmldir" <<'EOF'
@@ -932,7 +933,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "services"
-import "notifications"
+import "plugins/notifications"
 import "fingerprint" as Fingerprint
 
 Item {
