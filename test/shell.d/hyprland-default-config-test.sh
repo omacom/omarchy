@@ -154,20 +154,23 @@ pixelbook_bindings() {
 }
 eve=$(pixelbook_bindings Google Eve) || fail "Pixelbook bindings load"
 grep -Fq $'SUPER + XF86FullScreen\t' <<<"$eve" || fail "Search + Fullscreen is bound on the Pixelbook"
+
+OMARCHY_DMI_DIR="$tmpdir" OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "Pixelbook bindings load without waiting for a subprocess"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+require("default.hypr.helpers")
+local bound = {}
+hl = { bind = function(keys) bound[keys] = true end }
+io.popen, os.execute = error, error
+require("default.hypr.bindings.pixelbook-eve")
+assert(bound["SUPER + XF86FullScreen"])
+LUA
+pass "Pixelbook bindings load without waiting for a subprocess"
+
 for other in "Google Atlas" "Acme Eve"; do
   bindings=$(pixelbook_bindings "${other% *}" "${other#* }") || fail "$other bindings load"
   if grep -Fq $'SUPER + XF86FullScreen\t' <<<"$bindings"; then fail "$other keeps Super + Fullscreen free"; fi
 done
 pass "only Google Eve binds Search + Fullscreen"
-
-OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "Pixelbook detection runs without waiting for a subprocess"
-package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
-require("default.hypr.helpers")
-hl = { bind = function() end }
-io.popen, os.execute = error, error
-require("default.hypr.bindings.pixelbook-eve")
-LUA
-pass "Pixelbook detection runs without waiting for a subprocess"
 
 removed_home="$tmpdir/removed-home"
 mkdir -p "$removed_home/.local/state/omarchy"
