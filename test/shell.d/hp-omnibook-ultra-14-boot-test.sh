@@ -118,3 +118,9 @@ TEST_CMDLINE_DIR="$custom_cmdline" TEST_KERNEL_CMDLINE="$test_tmp/kernel-cmdline
 [[ -e $custom_cmdline/hp-omnibook-ultra-14-psr.conf && ! -s $cmdline_log ]] ||
   fail "boot leaf preserves custom drop-in parameters on external opt-out"
 pass "boot leaf preserves custom drop-in parameters on external opt-out"
+
+: >"$cmdline_log"
+TEST_CMDLINE_DIR="$custom_cmdline" TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
+[[ $(<"$custom_cmdline/hp-omnibook-ultra-14-psr.conf") == "foo=bar" && ! -s $cmdline_log ]] ||
+  fail "boot leaf preserves custom drop-in parameters on rerun" "$(<"$cmdline_log")"
+pass "boot leaf preserves custom drop-in parameters on rerun"

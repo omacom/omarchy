@@ -33,6 +33,7 @@ shift
 
 missing=0
 optout=0
+customized=0
 managed_enablements=()
 for backend in "$@"; do
   files=()
@@ -76,6 +77,8 @@ for backend in "$@"; do
       content=$(<"$f")
       if [[ $content == 'KERNEL_CMDLINE[default]+=" msm.psr_enabled=1"' || $content == "msm.psr_enabled=1" ]]; then
         managed_enablements+=("$f")
+      else
+        customized=1
       fi
     fi
   done
@@ -97,6 +100,14 @@ if ((optout)); then
 fi
 
 if ((!missing)); then
+  if [[ -e $pending_marker ]] || ! grep -Eq '(^|[[:space:]"'\''])msm\.psr[_-]enabled=["'\'']?1([[:space:]"'\'']|$)' /proc/cmdline; then
+    install -Dm644 /dev/null "$pending_marker"
+    exit 2
+  fi
+  exit 0
+fi
+
+if ((customized)); then
   if [[ -e $pending_marker ]]; then
     exit 2
   fi

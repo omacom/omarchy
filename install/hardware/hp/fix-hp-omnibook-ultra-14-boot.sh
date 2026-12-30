@@ -65,12 +65,31 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree hp,omnibook-ultra
         omarchy-boot-cmdline unset hp-omnibook-ultra-14-psr
     fi
   else
-    # Enable Panel Self Refresh (msm.psr_enabled=1) on the Samsung 2880x1800
-    # 120 Hz OLED panel (SDC 0x4215, DPCD 0x70 = 0x04, PSR2 + Early Transport)
-    # so ae01000.display-controller runtime-suspends on static screens
-    # (~1.1-1.7 W idle power savings).
-    OMARCHY_BOOT_LIMINE_DROPINS=$limine_config_dir OMARCHY_BOOT_CMDLINE_DIR=$cmdline_dir \
-      omarchy-boot-cmdline set hp-omnibook-ultra-14-psr msm.psr_enabled=1
+    customized=0
+    if [[ -n $existing && $existing != "msm.psr_enabled=1" ]]; then
+      customized=1
+    fi
+    for f in "$limine_config_dir/hp-omnibook-ultra-14-psr.conf" "$cmdline_dir/hp-omnibook-ultra-14-psr.conf"; do
+      if [[ -e $f ]]; then
+        if [[ ! -r $f ]]; then
+          customized=1
+        else
+          content=$(<"$f")
+          if [[ $content != 'KERNEL_CMDLINE[default]+=" msm.psr_enabled=1"' && $content != "msm.psr_enabled=1" ]]; then
+            customized=1
+          fi
+        fi
+      fi
+    done
+
+    if ((!customized)); then
+      # Enable Panel Self Refresh (msm.psr_enabled=1) on the Samsung 2880x1800
+      # 120 Hz OLED panel (SDC 0x4215, DPCD 0x70 = 0x04, PSR2 + Early Transport)
+      # so ae01000.display-controller runtime-suspends on static screens
+      # (~1.1-1.7 W idle power savings).
+      OMARCHY_BOOT_LIMINE_DROPINS=$limine_config_dir OMARCHY_BOOT_CMDLINE_DIR=$cmdline_dir \
+        omarchy-boot-cmdline set hp-omnibook-ultra-14-psr msm.psr_enabled=1
+    fi
   fi
 
   unset -f psr_has_optout
