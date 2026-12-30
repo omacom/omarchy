@@ -4,10 +4,23 @@
 # omarchy:args=<command> [args...]
 # omarchy:hidden=true
 
+# pkexec would look a bare name up in the caller's PATH, where directories the
+# user can write to come first, so only the system's own programs are taken.
+program=${1:-}
+if [[ $program != */* ]] && ! program=$(PATH=/usr/bin:/usr/sbin type -P -- "$program"); then
+  echo "Not a system command: ${1:-}" >&2
+  exit 127
+fi
+command=("$program" "${@:2}")
+
 # Over SSH and in Omarchy Tiny there is no dialog, and pkexec's own terminal prompt fails even with
 # the right password (https://github.com/polkit-org/polkit/issues/686).
 if [[ -n ${WAYLAND_DISPLAY:-} && ! -e ${XDG_RUNTIME_DIR:-}/omarchy-tiny ]]; then
-  exec pkexec "$@"
+  # The dialog says OMARCHY_SUDO_REASON over the command it runs.
+  if [[ -n ${OMARCHY_SUDO_REASON:-} ]]; then
+    omarchy-shell -q omarchy.polkit expect "${command[*]}" "$OMARCHY_SUDO_REASON" &>/dev/null || true
+  fi
+  exec pkexec "${command[@]}"
 else
-  exec sudo "$@"
+  exec sudo "${command[@]}"
 fi

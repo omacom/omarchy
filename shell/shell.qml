@@ -11,6 +11,7 @@ import qs.Commons as Commons
 import "plugins/bar"
 import "services"
 import "services/AuthServiceStore.js" as AuthServiceStore
+import "services/ThemeLayout.js" as ThemeLayout
 
 ShellRoot {
   id: shell
@@ -33,6 +34,7 @@ ShellRoot {
   property BackgroundSwitch backgroundSwitch: BackgroundSwitch { intro: shell.bootIntro }
   property ShutdownCover shutdownCover: ShutdownCover { }
   AgentActionOverlay { }
+  AgentNote { }
 
   // Defer post-reveal service/panel/watcher startup by one tick after
   // startupPending clears so the reveal frame commits to Wayland before
@@ -69,6 +71,7 @@ ShellRoot {
   readonly property string firstPartyPluginsDir: shellPath + "/plugins"
   readonly property string defaultsPath: omarchyPath + "/config/omarchy/shell.json"
   readonly property string userConfigPath: home + "/.config/omarchy/shell.json"
+  readonly property string statePath: home + "/.local/state/omarchy"
 
   // Bundled fallback so the shell can start even when the default shell.json is
   // missing or unreadable. The bar config here mirrors the on-disk defaults
@@ -94,7 +97,14 @@ ShellRoot {
   })
 
   property var defaultsConfig: builtinShellConfig
+  // What is shown: ownShellConfig, under what the theme in use sets, under the
+  // user's changes to that theme.
   property var shellConfig: builtinShellConfig
+  property var ownShellConfig: builtinShellConfig
+  property var themeLayout: ({})
+  property var themeEdits: ({})
+  // A migration changes the user's own.
+  property bool themeAside: false
   // shell.json has text the shell could not use; persisting would replace it with defaults.
   property bool userConfigUnreadable: false
   property bool pluginReloading: false
@@ -125,6 +135,7 @@ ShellRoot {
   function applyShellConfig() {
     // Decide which source is canonical: a valid user shell.json overrides
     // defaults entirely; otherwise fall back to defaults. We do not deep-merge.
+    // What the theme sets then goes over it.
     var defaults = Util.isPlainObject(defaultsConfig) ? defaultsConfig : builtinShellConfig
     var user = null
     var userText = userConfigFile.text() || ""
@@ -138,7 +149,25 @@ ShellRoot {
       }
     }
     userConfigUnreadable = !!userText.trim() && !user
-    shellConfig = user || defaults
+    ownShellConfig = user || defaults
+    themeLayout = themeAside ? {} : parsedObject(themeLayoutFile.text())
+    themeEdits = parsedObject(themeEditsFile.text())
+    // A user's file without a bar shows the bundled one.
+    if (themeLayout.bar && !ownShellConfig.bar) ownShellConfig = Object.assign({ bar: builtinShellConfig.bar }, ownShellConfig)
+    showShellConfig()
+  }
+
+  function showShellConfig() {
+    shellConfig = ThemeLayout.lay(ownShellConfig, themeLayout, themeEdits[themeNameFile.text().trim()])
+  }
+
+  function parsedObject(text) {
+    try {
+      var value = JSON.parse(text)
+      return Util.isPlainObject(value) ? value : {}
+    } catch (e) {
+      return {}
+    }
   }
 
   function loadDefaults(raw) {
@@ -162,7 +191,15 @@ ShellRoot {
   function persistShellConfig(nextConfig) {
     var payload = JSON.parse(JSON.stringify(nextConfig))
     payload.version = 1
-    shellConfig = payload
+    if (Object.keys(themeLayout).length > 0) {
+      var name = themeNameFile.text().trim()
+      var parts = ThemeLayout.split(payload, ownShellConfig, themeLayout, themeEdits[name])
+      payload = parts.own
+      themeEdits[name] = parts.edits
+      themeEditsFile.setText(JSON.stringify(themeEdits) + "\n")
+    }
+    ownShellConfig = payload
+    showShellConfig()
     if (userConfigUnreadable) {
       console.warn("shell.json is unreadable, not overwriting it; fix it to save bar changes")
       return
@@ -172,7 +209,7 @@ ShellRoot {
 
   function effectiveBarConfig() {
     var config = shellConfig
-    return config && Util.isPlainObject(config.bar) ? config.bar : builtinShellConfig.bar
+    return config && Util.isPlainObject(config.bar) ? ThemeLayout.styled(config.bar) : builtinShellConfig.bar
   }
 
   readonly property var barConfig: effectiveBarConfig()
@@ -204,6 +241,34 @@ ShellRoot {
     onLoaded: shell.applyShellConfig()
     onLoadFailed: function(error) { shell.applyShellConfig() }
     onFileChanged: reload()
+  }
+
+  // A theme switch replaces the folder, so reloadConfig says when to look again.
+  FileView {
+    id: themeLayoutFile
+    path: shell.statePath + "/current/theme/unpacked/shell.json"
+    blockLoading: true
+    printErrors: false
+    onLoaded: shell.applyShellConfig()
+    onLoadFailed: function(error) { shell.applyShellConfig() }
+  }
+
+  FileView {
+    id: themeNameFile
+    path: shell.statePath + "/current/theme.name"
+    blockLoading: true
+    printErrors: false
+    onLoaded: shell.applyShellConfig()
+  }
+
+  // The user's changes to what a theme sets, by the theme's name.
+  FileView {
+    id: themeEditsFile
+    path: shell.statePath + "/theme-layout-edits.json"
+    blockLoading: true
+    atomicWrites: true
+    printErrors: false
+    onLoaded: shell.applyShellConfig()
   }
 
   Component.onCompleted: {
@@ -421,12 +486,13 @@ ShellRoot {
     return shell.manifestHasKind(manifest, "bar")
   }
 
-  function publicIdleConfigFor(manifest) {
+  // A clone of the idle or lock plugin sees that plugin's own settings.
+  function publicConfigFor(manifest, name) {
     var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
-    if (!metadata || String(metadata.clonedFrom || "") !== "omarchy.idle") return ({})
-    var idle = shell.shellConfig && Util.isPlainObject(shell.shellConfig.idle)
-      ? shell.shellConfig.idle : ({})
-    return JSON.parse(JSON.stringify(idle))
+    if (!metadata || String(metadata.clonedFrom || "") !== "omarchy." + name) return ({})
+    var config = shell.shellConfig && Util.isPlainObject(shell.shellConfig[name])
+      ? shell.shellConfig[name] : ({})
+    return JSON.parse(JSON.stringify(config))
   }
 
   function pluginCloneMaySummon(manifest, requestedId) {
@@ -692,7 +758,8 @@ ShellRoot {
         ? shell.pluginAppLibraryFor(cacheKey, key) : null,
       bar: shell.pluginBarStateFor(cacheKey, key),
       barConfig: shell.publicBarConfig(),
-      idleConfig: shell.publicIdleConfigFor(manifest),
+      idleConfig: shell.publicConfigFor(manifest, "idle"),
+      lockConfig: shell.publicConfigFor(manifest, "lock"),
       _serviceLookup: function(requestedId) {
         return allowOwnService ? shell.pluginServiceFor(key, requestedId) : null
       },
@@ -961,7 +1028,8 @@ ShellRoot {
       var descriptor = _pluginShellApiDescriptors[shellKey]
       var shellManifest = descriptor ? plugins[descriptor.pluginId] : null
       shellApi.barConfig = shell.publicBarConfig()
-      shellApi.idleConfig = shell.publicIdleConfigFor(shellManifest)
+      shellApi.idleConfig = shell.publicConfigFor(shellManifest, "idle")
+      shellApi.lockConfig = shell.publicConfigFor(shellManifest, "lock")
     }
     for (var entryKey in _pluginBarEntryShellApis)
       _pluginBarEntryShellApis[entryKey].barConfig = shell.publicBarConfig()
@@ -977,6 +1045,16 @@ ShellRoot {
 
   function firstPartyServiceFor(pluginId) {
     return serviceFor(shell.pluginRegistry.resolveEnabledId(pluginId))
+  }
+
+  // Minimized windows that need the dock turn a disabled one on again, set to
+  // off so it is only out while they wait. The wait lets a bar being laid out
+  // anew add its list of windows first.
+  Timer {
+    interval: 1000
+    running: MinimizedWindows.needDock && !!shell.pluginRegistry.installedPlugins["omarchy.dock"]
+      && !shell.pluginRegistry.isEnabled(shell.pluginRegistry.resolveEnabledId("omarchy.dock"))
+    onTriggered: Util.execDetached("omarchy-dock visibility off && omarchy-plugin-enable omarchy.dock")
   }
 
   function isAuthenticationService(manifest, pluginId) {
@@ -1258,6 +1336,8 @@ ShellRoot {
     if (!Util.isPlainObject(copy.bar.layout)) copy.bar.layout = {}
     if (!Array.isArray(copy.plugins)) copy.plugins = []
 
+    // A widget saves all its settings, the theme's styles too. Only what differs from those is the user's.
+    var style = (copy.bar.widgets || []).find(widget => widget.id === stripped) || {}
     var sections = Util.barSections
     var foundInLayout = false
     var dirty = false
@@ -1266,7 +1346,7 @@ ShellRoot {
       for (var i = 0; i < arr.length; i++) {
         if (arr[i] && Util.canonicalWidgetId(arr[i].id) === stripped) {
           var next = { id: stripped }
-          for (var k in settings) if (k !== "id") next[k] = settings[k]
+          for (var k in settings) if (k !== "id") next[k] = k in style && settings[k] === style[k] ? arr[i][k] : settings[k]
           if (JSON.stringify(arr[i]) !== JSON.stringify(next)) {
             arr[i] = next
             dirty = true
@@ -2145,10 +2225,8 @@ ShellRoot {
         background.applyPendingTheme()
         return "ok"
       }
-      var colorsRaw = ""
-      var shellRaw = ""
-      try { colorsRaw = Qt.atob(String(colorsB64 || "")) } catch (e) { colorsRaw = "" }
-      try { shellRaw = Qt.atob(String(shellB64 || "")) } catch (e2) { shellRaw = "" }
+      var colorsRaw = Commons.Util.decodeBase64(colorsB64)
+      var shellRaw = Commons.Util.decodeBase64(shellB64)
       Commons.Color.loadColors(colorsRaw)
       Commons.Color.loadShell(shellRaw)
       Style.scheduleRefresh()
@@ -2172,7 +2250,24 @@ ShellRoot {
     }
 
     function reloadConfig(): string {
+      themeNameFile.reload()
+      themeLayoutFile.reload()
+      themeEditsFile.reload()
       userConfigFile.reload()
+      return "ok"
+    }
+
+    function setThemeAside(aside: string): void {
+      shell.themeAside = aside === "true"
+      shell.applyShellConfig()
+    }
+
+    // For a command's change while a theme sets some of the config: only the
+    // shell tells the two apart. `from` is the config it changed.
+    function setShellConfig(from: string, config: string): string {
+      if (from !== listShellConfig()) return "changed"
+      if (shell.userConfigUnreadable) return "shell.json is unreadable"
+      shell.persistShellConfig(JSON.parse(config))
       return "ok"
     }
 

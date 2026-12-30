@@ -63,6 +63,7 @@ for command in \
   omarchy-update-pkg-prune \
   omarchy-update-dev \
   omarchy-update-legacy-mac-check \
+  omarchy-update-repo-priority \
   omarchy-update-keyring \
   omarchy-update-system-pkgs \
   omarchy-update-apple-graphics \
