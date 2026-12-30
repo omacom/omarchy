@@ -237,3 +237,25 @@ grep -q '// Runtime arguments' "$ARGV_PATH" || fail "Comment-only argv.json pres
 grep -q '"password-store": "gnome-libsecret"' "$ARGV_PATH" || fail "Comment-only argv.json receives password-store default"
 jq -e '.["update.mode"] == "none"' "$SETTINGS_PATH" >/dev/null || fail "Whitespace-only settings.json receives valid JSON default"
 pass "Whitespace-only and comment-only configs receive defaults"
+
+# Exercise both extension lookup paths through the locale-sensitive validation.
+if tr_locale=$(locale -a 2>/dev/null | grep -im1 -E '^tr_TR\.utf-?8$') && [[ -n $tr_locale ]]; then
+  printf '{"name":"Hackerman","extension":"IBM.hackerman-omarchy"}\n' >"$CURRENT_THEME/vscode.json"
+  mkdir -p "$EXTENSIONS/ibm.hackerman-omarchy-1.0.0"
+  printf '[{"identifier":{"id":"ibm.hackerman-omarchy"},"relativeLocation":"ibm.hackerman-omarchy-1.0.0"}]\n' >"$EXTENSIONS/extensions.json"
+  LC_ALL=$tr_locale run_vscode_sync
+  [[ -z $(editor_calls) ]] || fail "VS Code recognizes an installed registry extension in the Turkish locale" "$(editor_calls)"
+  pass "VS Code recognizes an installed registry extension in the Turkish locale"
+
+  printf '{"ibm.hackerman-omarchy-1.0.0":true}\n' >"$EXTENSIONS/.obsolete"
+  LC_ALL=$tr_locale run_vscode_sync
+  [[ $(editor_calls) == "--install-extension IBM.hackerman-omarchy" ]] || fail "VS Code reinstalls an obsolete registry extension in the Turkish locale" "$(editor_calls)"
+  pass "VS Code reinstalls an obsolete registry extension in the Turkish locale"
+
+  mv "$EXTENSIONS/extensions.json" "$EXTENSIONS/extensions.saved.json"
+  LC_ALL=$tr_locale LISTED_EXTENSIONS=ibm.hackerman-omarchy run_vscode_sync
+  [[ $(editor_calls) == "--list-extensions" ]] || fail "VS Code recognizes an installed listed extension in the Turkish locale" "$(editor_calls)"
+  pass "VS Code recognizes an installed listed extension in the Turkish locale"
+else
+  skip "Turkish locale not available for extension lookup tests"
+fi

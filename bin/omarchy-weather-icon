@@ -2,6 +2,14 @@
 
 # omarchy:summary=Returns a weather condition icon, adjusted for live sunrise and sunset.
 
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "Usage: omarchy-weather-icon"
+  exit 0
+elif (( $# > 0 )); then
+  echo "Usage: omarchy-weather-icon" >&2
+  exit 1
+fi
+
 # Only consult the helper when a location is stored. Its dynamic fallback would
 # cost an extra wttr.in request when nothing is set; the bare j1 fetch already
 # auto-detects by IP.
