@@ -77,6 +77,10 @@
   const RAMP_ID = 'omashade-ramp';
   const ICON_ID = 'omashade-icon';
   const YOUTUBE_CANVAS = 'html,body,ytd-app,#page-manager,ytd-watch-flexy,ytd-watch-grid,#full-bleed-container';
+  const FULLSCREEN_BG = '--omashade-fullscreen-bg';
+  const FULLSCREEN_BG_PROPERTY = `@property ${FULLSCREEN_BG}{syntax:"*";inherits:false}`;
+  const FULLSCREEN_IFRAME_ATTR = 'data-omashade-fullscreen-iframe';
+  const FULLSCREEN_ANCESTOR_ATTR = 'data-omashade-fullscreen';
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
   // A prefixed namespace is inert unless a selector uses it, and can precede the page's
@@ -126,6 +130,10 @@
   let remoteVersion = 0;
   let renderHadPending = false;
   let copying = null;
+  let fullscreenIframeEl = null;
+  let fullscreenNotified = false;
+  let fullscreenRaf = 0;
+  let ancestorFullscreen = false;
 
   const ours = new WeakSet();
   const scopes = new Map();
@@ -642,8 +650,8 @@
       // Shared with every shadow root as well as the document. Multiply-blended product
       // pictures otherwise disappear into a recolored black background.
       const media = mapper.mode === 'dark' ? 'img,picture,video,canvas{mix-blend-mode:normal !important;}' : '';
-      presSheet.replaceSync(`${MARK}@layer omashade-base{${media}${siteCss()}${scrimCss()}${[...presRules].map(([sel, css]) => `${sel}{${css}}`).join('')}}`);
-      propSheet.replaceSync(MARK + X.OWN_SHADOW_PROPERTY + [...propRules.values()].join(''));
+      presSheet.replaceSync(`${MARK}@layer omashade-base{${media}${fullscreenVideoCss()}${siteCss()}${scrimCss()}${[...presRules].map(([sel, css]) => `${sel}{${css}}`).join('')}}`);
+      propSheet.replaceSync(MARK + X.OWN_SHADOW_PROPERTY + FULLSCREEN_BG_PROPERTY + [...propRules.values()].join(''));
     });
   }
 
@@ -926,10 +934,13 @@
         rec.prio = prio;
         continue;
       }
-      const mapped = canvasBackground && prop === 'background-color' ? canvasBackground : X.transformValue(v, propRole(prop), ctx);
+      let mapped = canvasBackground && prop === 'background-color' ? canvasBackground : X.transformValue(v, propRole(prop), ctx);
       if (mapped === v) {
         state.delete(prop);
         continue;
+      }
+      if (!canvasBackground && !ownVars && prio === 'important' && prop === 'background-color') {
+        mapped = `var(${FULLSCREEN_BG}, ${mapped})`;
       }
       style.setProperty(prop, mapped, prio);
       state.set(prop, { orig: v, mapped: style.getPropertyValue(prop), prio });
@@ -1521,6 +1532,30 @@
     if (!rampEl.isConnected && doc.documentElement) doc.documentElement.appendChild(rampEl);
   }
 
+  function fullscreenVideoCss() {
+    // Fullscreen video players (and embedded player iframes like Crunchyroll's Vilos)
+    // paint letterboxing on the fullscreen element, its ::backdrop, wrapper ancestors of
+    // <video>, and <video> itself. Keep those surfaces pitch black on every theme while
+    // leaving sibling controls/menus and non-video fullscreen untouched.
+    const black = `${FULLSCREEN_BG}:#000 !important;background-color:#000 !important;`;
+    const fsTargets = [
+      'video:fullscreen',
+      'iframe:fullscreen',
+      ':fullscreen:has(video)',
+      `:fullscreen[${FULLSCREEN_IFRAME_ATTR}]`,
+    ];
+    const ancestors = [
+      ':fullscreen :is(:has(video),video)',
+      `:fullscreen[${FULLSCREEN_IFRAME_ATTR}] :is(:has(iframe),iframe)`,
+      ':host(:fullscreen) :is(:has(video),video)',
+      `:root[${FULLSCREEN_ANCESTOR_ATTR}]:has(video)`,
+      `:root[${FULLSCREEN_ANCESTOR_ATTR}] :is(:has(video),video)`,
+    ];
+    return `${fsTargets.join(',')}{${black}}` +
+      `${fsTargets.map((sel) => `${sel}::backdrop`).join(',')}{background-color:#000 !important;}` +
+      `${ancestors.join(',')}{${black}}`;
+  }
+
   function siteCss() {
     let css = '';
     const s = mapper.swatch;
@@ -1741,11 +1776,11 @@ mark{background-color:${s.mark};color:${s.fg}}
     // attributes, navigation, load), or the last measurement is DETECT_REFRESH_MS old.
     const candidates = pageCandidates();
     const measured = new Set([...candidates, doc.documentElement, doc.body]);
-    const sig = surfaceSignature(measured);
+    const surfaces = surfaceKey(measured);
     const now = performance.now();
-    if (!detectForce && sig === detectSig && now - detectAt < DETECT_REFRESH_MS) return;
+    if (!detectForce && surfaces === detectedSurfaces && now - detectAt < DETECT_REFRESH_MS) return;
     detectForce = false;
-    detectSig = sig;
+    detectedSurfaces = surfaces;
     detectAt = now;
     const own = ownSheets();
     for (const s of own) s.disabled = true;
@@ -1788,10 +1823,10 @@ mark{background-color:${s.mark};color:${s.fg}}
   // the mapper treats alike, so a SPA swapping in an identical wrapper (or the page
   // re-rendering one) needs no new measurement; a changed color or image does.
   const DETECT_REFRESH_MS = 10000;
-  let detectSig = '';
+  let detectedSurfaces = '';
   let detectAt = 0;
   let detectForce = true;
-  function surfaceSignature(els) {
+  function surfaceKey(els) {
     let sig = String(version);
     for (const el of els) {
       if (!el) continue;
@@ -1886,14 +1921,75 @@ mark{background-color:${s.mark};color:${s.fg}}
     for (const scope of scopes.values()) processTree(scope.root);
   };
 
+  function hasFullscreenIframe(fs) {
+    if (!fs || fs.nodeType !== 1) return false;
+    if (fs.localName === 'iframe') return true;
+    const iframes = fs.querySelectorAll('iframe');
+    if (!iframes.length) return false;
+    const fr = fs.getBoundingClientRect();
+    if (!fr.width || !fr.height) return false;
+    for (const frame of iframes) {
+      const r = frame.getBoundingClientRect();
+      if (r.width >= fr.width * 0.5 && r.height >= fr.height * 0.5) return true;
+    }
+    return false;
+  }
+
+  function setFullscreenNotified(active) {
+    if (fullscreenNotified === active) return;
+    fullscreenNotified = active;
+    try {
+      chrome.runtime.sendMessage({ type: 'fullscreen-frame', active }).catch(() => {});
+    } catch {}
+  }
+
+  function syncFullscreen(retry = false) {
+    if (fullscreenRaf) {
+      cancelAnimationFrame(fullscreenRaf);
+      fullscreenRaf = 0;
+    }
+    const fs = running ? doc.fullscreenElement : null;
+    const hasFrame = hasFullscreenIframe(fs);
+    const nextEl = hasFrame && fs.localName !== 'iframe' ? fs : null;
+    if (fullscreenIframeEl && fullscreenIframeEl !== nextEl) {
+      fullscreenIframeEl.removeAttribute(FULLSCREEN_IFRAME_ATTR);
+    }
+    fullscreenIframeEl = nextEl;
+    if (fullscreenIframeEl && !fullscreenIframeEl.hasAttribute(FULLSCREEN_IFRAME_ATTR)) {
+      fullscreenIframeEl.setAttribute(FULLSCREEN_IFRAME_ATTR, '');
+    }
+    setFullscreenNotified(hasFrame);
+    if (retry && fs && !hasFrame && fs.querySelector('iframe')) {
+      fullscreenRaf = requestAnimationFrame(() => {
+        fullscreenRaf = 0;
+        syncFullscreen(false);
+      });
+    }
+  }
+
+  function syncAncestorFullscreen() {
+    const rootEl = doc.documentElement;
+    if (!rootEl) return;
+    if (running && !topFrame && ancestorFullscreen) {
+      if (!rootEl.hasAttribute(FULLSCREEN_ANCESTOR_ATTR)) rootEl.setAttribute(FULLSCREEN_ANCESTOR_ATTR, '');
+    } else if (rootEl.hasAttribute(FULLSCREEN_ANCESTOR_ATTR)) {
+      rootEl.removeAttribute(FULLSCREEN_ANCESTOR_ATTR);
+    }
+  }
+
+  const onFullscreenChange = () => syncFullscreen(true);
+  const onPageHide = () => setFullscreenNotified(false);
+
   function addListeners() {
     doc.addEventListener('load', onLoad, true);
     doc.addEventListener('omashade:css', onCss);
     doc.addEventListener('omashade:edit', onEdit);
     doc.addEventListener('omashade:nav', onNav);
     doc.addEventListener('omashade:shadow', onShadowEvent);
+    doc.addEventListener('fullscreenchange', onFullscreenChange);
     doc.addEventListener('visibilitychange', onVisibility);
     addEventListener('popstate', onNav);
+    addEventListener('pagehide', onPageHide);
     addEventListener('beforeprint', onBeforePrint);
     addEventListener('afterprint', onAfterPrint);
     addEventListener('copy', onCopy, true);
@@ -1906,8 +2002,10 @@ mark{background-color:${s.mark};color:${s.fg}}
     doc.removeEventListener('omashade:edit', onEdit);
     doc.removeEventListener('omashade:nav', onNav);
     doc.removeEventListener('omashade:shadow', onShadowEvent);
+    doc.removeEventListener('fullscreenchange', onFullscreenChange);
     doc.removeEventListener('visibilitychange', onVisibility);
     removeEventListener('popstate', onNav);
+    removeEventListener('pagehide', onPageHide);
     removeEventListener('beforeprint', onBeforePrint);
     removeEventListener('afterprint', onAfterPrint);
     removeEventListener('copy', onCopy, true);
@@ -1927,13 +2025,22 @@ mark{background-color:${s.mark};color:${s.fg}}
     presSheet = newSheet('screen');
     presSheet.replaceSync(MARK);
     propSheet = newSheet();
-    propSheet.replaceSync(MARK + X.OWN_SHADOW_PROPERTY);
+    propSheet.replaceSync(MARK + X.OWN_SHADOW_PROPERTY + FULLSCREEN_BG_PROPERTY);
     varsSheet = newSheet('screen');
     varsSheet.replaceSync(MARK);
     insertBase();
     addScope(doc);
     queueSheetWrite();
     addListeners();
+    syncFullscreen(false);
+    syncAncestorFullscreen();
+    if (!topFrame) {
+      chrome.runtime.sendMessage({ type: 'get-fullscreen' }).then((on) => {
+        if (!running) return;
+        ancestorFullscreen = !!on;
+        syncAncestorFullscreen();
+      }).catch(() => {});
+    }
     if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', onReady, { once: true });
     else onReady();
     addEventListener('load', () => {
@@ -1953,6 +2060,8 @@ mark{background-color:${s.mark};color:${s.fg}}
     tidyTimer = 0;
     rootAttrObserver.disconnect();
     removeListeners();
+    syncFullscreen(false);
+    syncAncestorFullscreen();
     stopSweep();
     endCopy();
     restoreAllInline();
@@ -2005,6 +2114,12 @@ mark{background-color:${s.mark};color:${s.fg}}
   }
 
   try {
+    chrome.runtime.onMessage.addListener((msg) => {
+      if (!msg || msg.type !== 'ancestor-fullscreen' || topFrame) return;
+      ancestorFullscreen = !!msg.active;
+      syncAncestorFullscreen();
+    });
+
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
       if (!changes.settings && !changes.active) return;

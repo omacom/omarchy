@@ -58,6 +58,7 @@ function connect() {
 const CSS_TIMEOUT_MS = 10000;
 const CSS_MAX_BYTES = 5 * 1024 * 1024;
 const cssCache = new Map();
+const fullscreenTabs = new Set();
 
 const { isPrivateHost, isPrivateOrigin } = OmashadeNet;
 
@@ -208,6 +209,20 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     imageStats(String(msg.url), _sender).then(sendResponse);
     return true;
   }
+  if (msg.type === 'fullscreen-frame') {
+    if (_sender.id === chrome.runtime.id && _sender.tab) {
+      const active = !!msg.active;
+      if (active) fullscreenTabs.add(_sender.tab.id);
+      else fullscreenTabs.delete(_sender.tab.id);
+      chrome.tabs.sendMessage(_sender.tab.id, { type: 'ancestor-fullscreen', active }).catch(() => {});
+    }
+    sendResponse(true);
+    return false;
+  }
+  if (msg.type === 'get-fullscreen') {
+    sendResponse(!!(_sender.id === chrome.runtime.id && _sender.tab && fullscreenTabs.has(_sender.tab.id)));
+    return false;
+  }
   if (msg.type === 'reconnect') {
     if (port) port.disconnect();
     port = null;
@@ -232,6 +247,14 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
   try {
     await toggleSite(new URL(t.url).hostname);
   } catch {}
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  fullscreenTabs.delete(tabId);
+});
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  if (changeInfo.url) fullscreenTabs.delete(tabId);
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
