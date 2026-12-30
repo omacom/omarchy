@@ -43,7 +43,7 @@
   "agents.helpMoonshotOutOfCredits": "Moonshot's balance no longer covers API calls. Top up on the Moonshot platform.",
   "agents.helpMoonshotRejectedKey": "Moonshot rejected the saved API key. Set a current one in %1 or the agent that holds it.",
   "agents.helpMoonshotUnreachable": "Couldn't reach the Moonshot API. Retrying shortly.",
-  "agents.helpMoonshotHttps": "%1 must use HTTPS (plain HTTP only for loopback).",
+  "agents.helpMoonshotHttps": "The Moonshot endpoint must use HTTPS (plain HTTP only for loopback).",
   "agents.helpNotInPath": "%1 not found in PATH",
   "agents.helpRunToAuthenticate": "Run %1 to authenticate.",
   "agents.helpRunToRestoreUsage": "Run %1 to restore authoritative usage.",

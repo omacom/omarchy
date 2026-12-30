@@ -90,7 +90,7 @@ func moonshotParseMoney(v any) (float64, string, bool) {
 func moonshotFetchBalance(baseURL, key string) (remaining float64, remStr, currency string, available bool, merr *moonshotErr) {
 	u := strings.TrimRight(baseURL, "/") + "/v1/users/me/balance"
 	if !TrustedEndpoint(u) {
-		return 0, "", "", false, &moonshotErr{msg: "MOONSHOT_API_BASE_URL must use HTTPS (plain HTTP only for loopback)."}
+		return 0, "", "", false, &moonshotErr{msg: "The Moonshot endpoint must use HTTPS (plain HTTP only for loopback)."}
 	}
 	raw, err := OpenJSON("GET", u, map[string]string{
 		"Authorization": "Bearer " + key,
@@ -217,7 +217,6 @@ func collectMoonshot(opts CollectOptions) map[string]any {
 			rec["limitsStale"] = true
 			rec["limitsFetchedAt"] = fetchedAt
 			applyOutOfCredits(kept["available"])
-			rec["authHelpText"] = merr.Error()
 		}
 		if merr.refused {
 			rec["usageStatusText"] = "Sign-in expired"

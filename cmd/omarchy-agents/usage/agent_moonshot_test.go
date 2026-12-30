@@ -286,7 +286,7 @@ func TestMoonshotFetchBalance(t *testing.T) {
 	t.Run("untrusted", func(t *testing.T) {
 		setupIsolatedHome(t)
 		_, _, _, _, err := moonshotFetchBalance("http://evil.example", "key")
-		if err == nil || err.Error() != "MOONSHOT_API_BASE_URL must use HTTPS (plain HTTP only for loopback)." {
+		if err == nil || err.Error() != "The Moonshot endpoint must use HTTPS (plain HTTP only for loopback)." {
 			t.Fatalf("moonshotFetchBalance untrusted = %#v", err)
 		}
 	})

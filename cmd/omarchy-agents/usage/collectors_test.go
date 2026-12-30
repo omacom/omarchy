@@ -509,7 +509,7 @@ func TestRunUpdateConcurrentAllBuiltins(t *testing.T) {
 		}},
 	})
 
-	// Run all 23 built-in collectors concurrently under -race with empty OMARCHY_PATH.
+	// Run all 24 built-in collectors concurrently under -race with empty OMARCHY_PATH.
 	t.Setenv("OMARCHY_PATH", "")
 	withMockHTTP(t, func(r *http.Request) (*http.Response, error) {
 		return nil, errors.New("offline")

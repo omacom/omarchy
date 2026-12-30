@@ -1715,8 +1715,8 @@ Panel {
       return Commons.I18n.t("agents.helpMoonshotInvalidResponse")
     case "Moonshot's balance response carried no available_balance.":
       return Commons.I18n.t("agents.helpMoonshotMissingBalance")
-    case "MOONSHOT_API_BASE_URL must use HTTPS (plain HTTP only for loopback).":
-      return Commons.I18n.t("agents.helpMoonshotHttps").arg("MOONSHOT_API_BASE_URL")
+    case "The Moonshot endpoint must use HTTPS (plain HTTP only for loopback).":
+      return Commons.I18n.t("agents.helpMoonshotHttps")
     }
     return value
   }

@@ -88,7 +88,7 @@ assertEqual(display("Moonshot rejected the saved API key. Set a current one in M
 assertEqual(display("Couldn't reach the Moonshot API. Retrying shortly."), 'agents.helpMoonshotUnreachable', 'unreachable help is translated')
 assertEqual(display("Moonshot returned an invalid balance response."), 'agents.helpMoonshotInvalidResponse', 'invalid-response help is translated')
 assertEqual(display("Moonshot's balance response carried no available_balance."), 'agents.helpMoonshotMissingBalance', 'missing-balance help is translated')
-assertEqual(display("MOONSHOT_API_BASE_URL must use HTTPS (plain HTTP only for loopback)."), 'agents.helpMoonshotHttps MOONSHOT_API_BASE_URL', 'insecure-endpoint help is translated')
+assertEqual(display("The Moonshot endpoint must use HTTPS (plain HTTP only for loopback)."), 'agents.helpMoonshotHttps', 'insecure-endpoint help is translated')
 assertEqual(display('A raw provider error.'), 'A raw provider error.', 'unmapped error text passes through')
 JS
 
