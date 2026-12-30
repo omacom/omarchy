@@ -1,6 +1,7 @@
 -- Float Steam's secondary windows (Friends List, Settings, dialogs, etc.),
--- while tiling the main Steam client so it has no duplicate titlebar and
--- never sits on top of tiled games.
+-- while tiling the main Steam client so it never sits on top of tiled games.
+-- Steam itself is listed in o.self_framed_apps (helpers.lua) so its floating
+-- windows keep their own single header bar without a duplicate hyprbars bar.
 o.window("steam", { float = true, idle_inhibit = "fullscreen" })
 o.window({ class = "steam", title = "^Steam$" }, { tile = true })
 o.window({ class = "steam", title = "Friends List" }, { size = { 460, 800 } })

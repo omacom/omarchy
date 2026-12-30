@@ -743,6 +743,14 @@ for _, button in ipairs(s.buttons) do
   assert(button.shape and button.icon, "a titlebar button is not drawn as a shape")
 end
 assert(bar.col.text == "rgb(ddeeff)", "titlebar text does not follow the theme foreground")
+local self_framed_rule = nil
+for _, rule in ipairs(s.rules) do
+  if rule.match and rule.match.class == o.self_framed_apps and rule["hyprbars:no_bar"] == true then
+    self_framed_rule = rule
+  end
+end
+assert(self_framed_rule, "self-framed apps did not get hyprbars:no_bar = true")
+assert(o.self_framed_apps:find("steam", 1, true), "o.self_framed_apps does not cover steam")
 ' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
   fail "titlebars load when a workspace floats and follow the theme"
 fi
