@@ -13,6 +13,5 @@ local top_row = {
 }
 
 for index, key in ipairs(top_row) do
-  local fn = "F" .. index
-  o.bind("SUPER + " .. key, "Send " .. fn, send_shortcut_once("", fn))
+  o.bind("SUPER + " .. key, "Send F" .. index, send_shortcut_once("", "F" .. index))
 end
