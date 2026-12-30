@@ -217,15 +217,13 @@ legacy_pair_key=$(printf 'srgb\n%s' "$color_images" | md5sum | cut -d ' ' -f 1)
 exec {legacy_pair_lock}>"$color_thumbnail_dir/$legacy_pair_key.rows.thumbnails.lock"
 flock "$legacy_pair_lock"
 setsid env XDG_CACHE_HOME="$color_cache" timeout --foreground 10 \
-  "$ROOT/bin/omarchy-menu-images" --lazy-thumbnails --print-rows "$color_images" \
+  flock -F "$tmp/color-pool" "$ROOT/bin/omarchy-menu-images" --lazy-thumbnails --print-rows "$color_images" \
   {legacy_pool_lock}>&- {legacy_pair_lock}>&- >"$tmp/color-lazy-rows" &
 color_group=$!
 lazy_groups+=("$color_group")
 wait "$color_group" || fail "image menu opens while a legacy thumbnail pool is active"
-for attempt in {1..50}; do
-  [[ -s $color_thumbnail_dir/$hash-srgb.jpg ]] && break
-  sleep 0.1
-done
+# The detached pool inherits the lock until its last converter exits.
+flock -w 30 "$tmp/color-pool" true || fail "thumbnail pool did not exit"
 exec {legacy_pool_lock}>&- {legacy_pair_lock}>&-
 [[ -s $color_thumbnail_dir/$hash-srgb.jpg ]] ||
   fail "the legacy thumbnail pool does not hold back color-managed jobs"
@@ -238,6 +236,13 @@ awk -v error="$color_error" 'BEGIN { exit !(error <= 7) }' ||
 picker_rows=$(XDG_CACHE_HOME="$color_cache" "$ROOT/shell/plugins/image-picker/list.sh" "$color_images")
 [[ $picker_rows == "$rows" ]] || fail "direct picker reuses the color-correct thumbnail"
 pass "both pickers use sRGB thumbnails for tagged still images"
+
+mkdir "$tmp/linear"
+magick -size 100x100 xc:'#808080' -set gamma 1 -define png:exclude-chunk=all -define png:include-chunk=gAMA "PNG24:$tmp/linear/gray.png"
+rows=$(XDG_CACHE_HOME="$color_cache" "$ROOT/bin/omarchy-menu-images" --print-rows "$tmp/linear")
+gray=$(magick "${rows#*$'\t'}" -format '%[fx:round(255*r)]' info:)
+(( gray >= 186 && gray <= 190 )) || fail "linear PNG thumbnails match the displayed gray" "$gray"
+pass "image menu converts linear PNGs without an ICC profile"
 
 bg_home="$tmp/bg-home"
 bg_bin="$tmp/bg-bin"

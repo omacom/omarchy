@@ -173,7 +173,7 @@ generate_thumbnail() {
   local lock="$thumbnail.lock"
   local lock_fd
   local tmp="$thumbnail.$$.jpg"
-  local thumbnail_command
+  local thumbnail_command input_profile=()
 
   # Older releases used directories as locks, which could survive a killed
   # generator and block this thumbnail forever. Only reap aged ones, so a
@@ -198,7 +198,11 @@ generate_thumbnail() {
     # stalled file must not hold it shut. A failed run drops the row.
     thumbnail_command=(timeout -k 5 10 ffmpegthumbnailer -i "$image" -o "$tmp" -s 1536 -q 8)
   else
-    thumbnail_command=(env VIPS_CONCURRENCY=1 vipsthumbnail "$image" --size 1536x864 --smartcrop=centre --output-profile srgb --path "$tmp[Q=82,strip]")
+    # libvips ignores PNG gAMA. Qt treats gamma 1 as linear RGB.
+    if [[ ${image,,} == *.png && $(timeout -k 5 10 magick identify -ping -format '%[colorspace]' "png:$image[0]" {lock_fd}>&- 2>/dev/null) == "RGB" ]]; then
+      input_profile=(--input-profile /usr/share/ghostscript/iccprofiles/scrgb.icc)
+    fi
+    thumbnail_command=(env VIPS_CONCURRENCY=1 vipsthumbnail "$image" "${input_profile[@]}" --size 1536x864 --smartcrop=centre --output-profile srgb --path "$tmp[Q=82,strip]")
   fi
 
   # Close the lock fd for the converter: an orphaned or hung child must not
