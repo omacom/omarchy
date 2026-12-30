@@ -162,7 +162,7 @@ side_effects="$TMPDIR/guard-side-effects"
 mkdir -p "$guard_home" "$guard_bin"
 : >"$side_effects"
 
-for helper in systemctl omarchy-shell omarchy-notification-send omarchy-battery-status omarchy-language omarchy-weather-location curl; do
+for helper in systemctl pkill pgrep omarchy-shell omarchy-notification-send omarchy-battery-status omarchy-language omarchy-weather-location curl; do
   cat >"$guard_bin/$helper" <<'SH'
 #!/bin/bash
 printf '%s %s\n' "$(basename -- "$0")" "$*" >>"$GUARD_SIDE_EFFECTS"
@@ -210,6 +210,7 @@ for cmd in \
   omarchy-notification-battery \
   omarchy-notification-time \
   omarchy-notification-weather \
+  omarchy-restart-xcompose \
   omarchy-weather-icon \
   omarchy-weather-status \
   omarchy-toggle-crash-capture \

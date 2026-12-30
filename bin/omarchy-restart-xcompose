@@ -4,6 +4,14 @@
 
 set -euo pipefail
 
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "Usage: omarchy-restart-xcompose"
+  exit 0
+elif (( $# > 0 )); then
+  echo "Usage: omarchy-restart-xcompose" >&2
+  exit 1
+fi
+
 # A fcitx5 running outside the unit owns org.fcitx.Fcitx5, so the unit's
 # instance would exit on arrival and the stale process would keep serving the
 # old ~/.XCompose -- a restart that reports success and changes nothing.
