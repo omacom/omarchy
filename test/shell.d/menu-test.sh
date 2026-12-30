@@ -7,6 +7,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 run_node_test <<'JS'
 const fs = require('fs')
 const menu = requireFromRoot('shell/plugins/menu/MenuModel.js')
+const controls = requireFromRoot('shell/plugins/menu/ScreenrecordControls.js')
 const defaultMenuJsonc = fs.readFileSync(path.join(root, 'default/omarchy/omarchy-menu.jsonc'), 'utf8')
 
 const snapshotTitle = 'Snapshot 12 (4.0.5-1 (255bb001a) · Dec 2 00:07)'
@@ -86,6 +87,8 @@ assertDeepEqual(
     ctrl: '',
     important: false,
     localSearch: false,
+    controls: '',
+    searchOnly: false,
     belowList: false
   },
   'menu normalizes parsed items'
@@ -272,6 +275,26 @@ for (const query of ['th', 'them'])
 const topResult = query => ranked.itemOrder
   .filter(id => menu.matchesQuery(ranked.items, ranked.items[id], query, true, 'root'))
   .sort((a, b) => rankScore(a, query) - rankScore(b, query))[0]
+
+// Every mix of the Screenrecord switches: nothing on has no command, no two
+// mixes share one, and only the sources that are on are asked for.
+const recordCommands = new Map()
+for (let mix = 0; mix < 16; mix++) {
+  const state = { webcam: !!(mix & 8), speaker: !!(mix & 4), screen: !!(mix & 2), microphone: !!(mix & 1) }
+  const command = controls.recordCommand(state)
+  const asks = flag => command.split(' ').includes(flag)
+  const name = JSON.stringify(state)
+  assertEqual(command === '', mix === 0, `only an empty mix has nothing to record: ${name}`)
+  assertEqual(asks('--with-desktop-audio'), state.speaker, `desktop audio follows its switch: ${name}`)
+  assertEqual(asks('--with-microphone-audio'), state.microphone, `microphone follows its switch: ${name}`)
+  assertEqual(asks('--with-webcam'), state.webcam && state.screen, `the webcam overlays a recorded screen: ${name}`)
+  assertEqual(asks('--webcam-only'), state.webcam && !state.screen, `the webcam records alone without the screen: ${name}`)
+  assertEqual(asks('--audio-only'), mix !== 0 && !state.webcam && !state.screen, `audio records alone without a picture: ${name}`)
+  recordCommands.set(command, mix)
+}
+assertEqual(recordCommands.size, 16, 'every mix of the Screenrecord switches records something of its own')
+assertEqual(controls.recordCommand(controls.effective({ webcam: true }, { webcam: false })), '', 'a webcam that was unplugged is not recorded')
+
 const everyday = {
   fonts: 'appearance.font',
   cursor: 'appearance.cursors',

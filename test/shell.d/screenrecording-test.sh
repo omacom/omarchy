@@ -723,6 +723,43 @@ grep -Fxq "$(omarchy-i18n capture.audioRecordingFailed)" "$OMARCHY_TEST_NOTIFICA
   fail "audio-only recording reports a missing microphone"
 pass "audio-only recording reports a missing microphone instead of starting"
 
+# The webcam alone is a source of its own: no region picker, no overlay, and
+# wf-recorder, which has no webcam input, is not tried when it fails.
+cat >"$audio_bin/gpu-screen-recorder" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >"$OMARCHY_TEST_GSR_ARGS"
+[[ ${OMARCHY_TEST_WEBCAM_BUSY:-} == "true" ]] && exit 1
+for i in "$@"; do
+  [[ -n ${take_next:-} ]] && { : >"$i"; break; }
+  [[ $i == "-o" ]] && take_next=1
+done
+sleep 5
+SH
+
+record_webcam_only() {
+  local run="$tmp_dir/webcam-only-$1"
+  shift
+  mkdir -p "$run/recordings"
+  rm -f "$OMARCHY_TEST_NOTIFICATION_ARGS"
+  webcam_only_status=0
+  PATH="$audio_bin:$PATH" XDG_RUNTIME_DIR="$run" OMARCHY_SCREENRECORD_DIR="$run/recordings" \
+    OMARCHY_TEST_GSR_ARGS="$run/args" OMARCHY_TEST_SCREEN_CALLS="$run/screen-calls" \
+    "$ROOT/bin/omarchy-capture-screenrecording" --webcam-only "$@" >/dev/null 2>&1 || webcam_only_status=$?
+  pkill -f "$audio_bin/gpu-screen-recorder" 2>/dev/null || true
+  [[ ! -e $run/screen-calls ]] || fail "webcam-only recording leaves the screen alone" "$(<"$run/screen-calls")"
+}
+
+record_webcam_only start --with-microphone-audio
+webcam_args=$(<"$tmp_dir/webcam-only-start/args")
+[[ $webcam_args == *$'-w\n/dev/video42\n'* && $webcam_args == *default_input* ]] ||
+  fail "webcam-only recording takes the first webcam and the audio asked for" "$webcam_args"
+(( webcam_only_status == 0 )) || fail "webcam-only recording starts" "$webcam_only_status"
+OMARCHY_TEST_WEBCAM_BUSY=true record_webcam_only busy
+(( webcam_only_status == 1 )) || fail "webcam-only recording fails when the webcam is in use" "$webcam_only_status"
+grep -Fxq "$(omarchy-i18n capture.webcamRecordingFailed)" "$OMARCHY_TEST_NOTIFICATION_ARGS" ||
+  fail "webcam-only recording reports a webcam in use"
+pass "webcam-only recording takes the webcam alone and reports one that is in use"
+
 # Without wf-recorder, a recorder that cannot start leaves nothing behind.
 rm "$stub_bin/wf-recorder"
 none_runtime="$tmp_dir/none-runtime"
