@@ -270,7 +270,9 @@ split_reset() {
     TOP_MNT=$1/top NEXT_NAME=@omarchy-reset-next XBOOTLDR_MNT=$1/xbootldr RESET_BOOT=efi
     esp_old_id=11111111111111111111111111111111
     mount() { echo "mount $*" >>"$T/mounts.log"; }
-    umount() { :; }; mountpoint() { return 1; }; swapoff() { :; }
+    umount() { :; }; mountpoint() { return 1; }
+    swapoff() { [[ ${SWAP_FAILURE:-} != "deactivate" ]]; }
+    swaplabel() { [[ $(<"$1") == "swap" ]]; }
     df() {
       case ${!#} in
         "$T/next") printf "Avail\n%s\n" "$FACTORY_BYTES" ;;
@@ -284,7 +286,11 @@ split_reset() {
       echo "chroot $*" >>"$T/mounts.log"
       if [[ $4 == /usr/bin/omarchy-hibernation-setup ]]; then
         mkdir -p "$1/swap"
-        touch "$1/swap/swapfile"
+        if [[ ${SWAP_FAILURE:-} == "partial" ]]; then
+          touch "$1/swap/swapfile"
+        else
+          echo swap >"$1/swap/swapfile"
+        fi
         return
       fi
       # What omarchy-boot-switch install writes through the binds.
@@ -308,6 +314,12 @@ FACTORY_BYTES=$((50 * 1024 * 1024 * 1024 - 1)) split_reset ':' 2>"$test_tmp/err"
 (( status != 0 )) && [[ -f $test_tmp/next/etc/mkinitcpio.conf.d/omarchy_resume.conf ]] &&
   ! grep -q '^chroot ' "$test_tmp/mounts.log" || fail "the host refuses low space before changing the factory resume setup"
 enough=$((50 * 1024 * 1024 * 1024))
+for failure in partial deactivate; do
+  SWAP_FAILURE=$failure FACTORY_BYTES=$enough FACTORY_REMAINING=$enough split_reset ':' 2>"$test_tmp/err" &&
+    fail "the host refuses a broken factory swapfile: $failure"
+  [[ -f $test_tmp/next/swap/swapfile ]] || fail "the older setup ran before checking $failure"
+  rm -r "$test_tmp/next/swap"
+done
 FACTORY_BYTES=$enough FACTORY_REMAINING=$((10 * 1024 * 1024 * 1024 - 1)) split_reset ':' 2>"$test_tmp/err" &&
   fail "the host refuses a factory swapfile that consumed the update reserve"
 [[ -f $test_tmp/next/swap/swapfile ]] || fail "the older setup ran before the reserve check"

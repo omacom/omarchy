@@ -396,6 +396,9 @@ cleanup() {
     # Never delete the staged root while there is no @: after a root switch
     # that could not be undone, it is one of the two systems left to recover.
     if [[ -d $TOP_MNT/$NEXT_NAME && ${swap_done:-0} == 0 && -d $TOP_MNT/@ ]]; then
+      if [[ ${factory_swap_pending:-0} == "1" ]]; then
+        swapoff "$TOP_MNT/$NEXT_NAME/swap/swapfile" >>"$LOG_FILE" 2>&1 || true
+      fi
       btrfs subvolume delete --recursive "$TOP_MNT/$NEXT_NAME" >/dev/null 2>&1 || true
     fi
     umount -R "$TOP_MNT" 2>/dev/null || true
@@ -787,6 +790,7 @@ rebuild_next_boot() {
     if $creating_swap; then
       rm -f "$next/etc/mkinitcpio.conf.d/omarchy_resume.conf" \
         "$next/etc/limine-entry-tool.d/resume.conf" "$next/etc/cmdline.d/resume.conf"
+      factory_swap_pending=1
     fi
     if ! chroot "$next" env OMARCHY_PATH=/usr/share/omarchy \
       /usr/bin/omarchy-hibernation-setup --force --no-rebuild >>"$LOG_FILE" 2>&1; then
@@ -796,9 +800,13 @@ rebuild_next_boot() {
       fail "hibernation setup did not recreate $next/swap/swapfile (see $LOG_FILE)"
     # Setup switched the new swapfile on, and an active swapfile keeps its
     # subvolume busy. The factory root turns it on only to hibernate.
-    swapoff "$next/swap/swapfile" 2>/dev/null || true
     if $creating_swap; then
+      swapoff "$next/swap/swapfile" >>"$LOG_FILE" 2>&1 || fail "could not deactivate the new factory swapfile (see $LOG_FILE)"
+      factory_swap_pending=0
+      swaplabel "$next/swap/swapfile" >>"$LOG_FILE" 2>&1 || fail "invalid factory swapfile (see $LOG_FILE)"
       check_swap_space "$next/swap/swapfile" 0 || fail "not enough space after creating the factory swapfile"
+    else
+      swapoff "$next/swap/swapfile" 2>/dev/null || true
     fi
   fi
 
