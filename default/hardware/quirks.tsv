@@ -1,0 +1,32 @@
+# Declarative hardware quirks applied in a single pass by
+# install/hardware/apply-hardware-quirks.sh.
+#
+# Columns (TAB-separated):
+#   id<TAB>platform<TAB>match_type<TAB>match_pattern<TAB>action<TAB>target<TAB>value
+#
+# Columns:
+#   id            Unique quirk identifier (lowercase alphanumeric, ., _, -)
+#   platform      * | x86 | aarch64 | aarch64-apple | aarch64-qualcomm | aarch64-n1x | aarch64-gb10
+#   match_type    always | dmi | dt | pci
+#   match_pattern Pattern for match_type:
+#                   always: *
+#                   dmi:    case-insensitive regex against product_name/product_family,
+#                           or semicolon-separated vendor=<exact>;family=<substr>;match=<regex>
+#                   dt:     space-separated exact device-tree compatible strings (case-insensitive)
+#                   pci:    [--class <hex[,hex...]>] <vendor:device|vendor:*>...
+#   action        modprobe | sysctl | udev | cmdline | pkg
+#   target        Drop-in filename (modprobe/sysctl/udev), cmdline group name (cmdline), or - (pkg)
+#   value         File line content, kernel cmdline params, or space-separated package names
+
+asus-rog-asusctl	x86	dmi	vendor=ASUSTeK COMPUTER INC.;family=ROG	pkg	-	asusctl
+framework16-qmk-hid-pkg	x86	dmi	vendor=Framework;match=Laptop 16	pkg	-	qmk-hid
+framework16-qmk-hid-udev	x86	dmi	vendor=Framework;match=Laptop 16	udev-once	50-framework16-qmk-hid.rules	SUBSYSTEM=="hidraw", ATTRS{idVendor}=="32ac", ATTRS{idProduct}=="0012", MODE="0660", TAG+="uaccess"
+surface-x86-marvell-firmware	x86	dmi	vendor=Microsoft Corporation;match=Surface	pkg	-	linux-firmware-marvell
+asus-z13-touchpad-internal	x86	dmi	vendor=ASUSTeK COMPUTER INC.;family=ROG;match=GZ302	udev	99-omarchy-asus-z13-touchpad.rules	ACTION=="add|change", KERNEL=="event*", ATTRS{idVendor}=="0b05", ATTRS{idProduct}=="1a30", ENV{ID_INPUT_TOUCHPAD}=="1", ENV{ID_INPUT_TOUCHPAD_INTEGRATION}="internal"
+asus-zenbook-14-ux3480qa-audio	aarch64-qualcomm	dmi	UX3480QA	pkg	-	asus-zenbook-14-ux3480qa-audio
+lenovo-yoga-pro7-bass-speakers	x86	dmi	Yoga Pro 7 14IAH10	modprobe	lenovo-yoga-pro7-bass.conf	options snd-sof-intel-hda-generic hda_model=alc287-yoga9-bass-spk-pin
+intel-wifi7-disable-eht	x86	pci	8086:e440 8086:272b	modprobe	iwlwifi-disable-eht.conf	options iwlwifi disable_11be=Y
+# Note: install/hardware/intel/sof-firmware.sh stays standalone because
+# omarchy-iso checks for its path to suppress archinstall's sof-firmware install.
+broadcom-bcm43xx-wl	x86	pci	14e4:43a0 14e4:4331	pkg	-	broadcom-wl-dkms
+qualcomm-snapdragon-cmdline	aarch64-qualcomm	always	*	cmdline	qualcomm-snapdragon	clk_ignore_unused pd_ignore_unused arm64.nopauth systemd.tpm2_wait=0 iommu.passthrough=0

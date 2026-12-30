@@ -52,18 +52,11 @@ omarchy_leaf_platform() {
     hardware/amd/* | \
       hardware/intel/* | \
       hardware/apple/* | \
-      hardware/asus-rog.sh | \
-      hardware/framework16.sh | \
-      hardware/framework/qmk-hid.sh | \
-      hardware/surface.sh | \
       hardware/asus/fix-asus-ptl-display-backlight.sh | \
       hardware/asus/fix-asus-ptl-b9406-display.sh | \
       hardware/asus/fix-asus-ptl-b9406-touchpad.sh | \
-      hardware/asus/fix-z13-touchpad.sh | \
       hardware/hp/fix-hp-zbook-ultra-g3a-sleep.sh | \
       hardware/hp/fix-hp-zbook-ultra-g3a-display.sh | \
-      hardware/lenovo/fix-yoga-pro7-bass-speakers.sh | \
-      hardware/fix-bcm43xx.sh | \
       hardware/fix-surface-keyboard.sh | \
       user/hardware/asus/fix-audio-mixer.sh | \
       user/hardware/asus/fix-mic.sh | \
@@ -97,7 +90,6 @@ omarchy_leaf_platform() {
       hardware/asus/fix-asus-zenbook-a16-boot.sh | \
       hardware/asus/fix-asus-zenbook-a16-nvme.sh | \
       hardware/asus/fix-asus-zenbook-a16-firmware.sh | \
-      hardware/asus/fix-asus-zenbook-14-ux3480qa-audio.sh | \
       hardware/asus/fix-asus-zenbook-14-ux3480qa-boot.sh | \
       hardware/asus/fix-asus-zenbook-14-ux3480qa-power.sh | \
       hardware/asus/fix-asus-zenbook-a14-boot.sh | \
