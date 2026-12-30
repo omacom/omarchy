@@ -13,6 +13,7 @@ source "$SHELL_TEST_DIR/fixtures/sudo-boundary-test.sh"
 require_platform_fixtures "omarchy update's boot check on platform fixtures"
 
 copy_boundary_file bin/omarchy-update
+sed -i "s#/tmp/omarchy-update\.log#$boundary_tmp/update.log#g" "$SUDO_TEST_ROOT/bin/omarchy-update"
 rm "$SUDO_TEST_ROOT/bin/omarchy-update-boot"
 for command in omarchy-update-boot omarchy-lifecycle-dispatch omarchy-hw-platform; do
   ln -sfn "$ROOT/bin/$command" "$SUDO_TEST_ROOT/bin/$command"
@@ -120,6 +121,18 @@ grep -qx 'sudo omarchy-boot-sync verify' "$SUDO_TEST_LOG" ||
 run_update x86 "$tmp/failing" $'limine\nsystemd-boot' 1
 (( status == 1 )) && ! reboot_offered || fail "x86 dual-loader trial: failing verify blocks reboot" "status $status: $(cat "$tmp/err")"
 pass "dual-loader systemd-boot trial verifies boot images before offering a reboot"
+
+# A firmware update can leave the kernel version unchanged even when its rebuild failed.
+rm -f "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
+cat >"$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" <<'STUB'
+#!/bin/bash
+[[ ${1:-} == "--pending" ]] && exit 0
+printf 'omarchy-boot-rebuild: pacman install hook failed\r\n' >>"$SUDO_TEST_ROOT/../update.log"
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
+run_update x86 "$tmp/failing" systemd-boot 0
+(( status == 1 )) && ! reboot_offered || fail "a failed rebuild must block reboot even when the existing images verify"
+pass "a failed rebuild during AUR blocks reboot despite a matching kernel version"
 
 # Expiring the sudo cache during AUR forces omarchy-update to re-authenticate
 # before omarchy-update-boot on systemd-boot, not just on platform lifecycle hooks.
