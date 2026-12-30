@@ -163,6 +163,8 @@ for _ in {1..60}; do
 done
 scratch_ipc omarchy.vm open || fail "VM panel is available on a cloned bar" "$(<"$SCRATCH_LOG")"
 wait_scratch_layer omarchy-keyboard-panel mapped || fail "VM panel opens"
+scratch_ipc shell listPlugins | jq -e 'any(.[]; .id == "test.bar" and .active)' >/dev/null ||
+  fail "VM panel opened without the cloned bar" "$(<"$SCRATCH_LOG")"
 for _ in {1..60}; do
   status=$(scratch_ipc omarchy.vm status)
   [[ $status == "Idle" ]] && break
