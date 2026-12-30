@@ -1,0 +1,31 @@
+#!/bin/bash
+
+# omarchy:summary=Returns true when an ACPI device with the given HID is present and enabled
+# omarchy:hidden=true
+
+set -euo pipefail
+
+hid="${1:-}"
+[[ -n $hid ]] || exit 2
+
+acpi_dir="${OMARCHY_SYS_ROOT:-/sys}/bus/acpi/devices"
+[[ -d $acpi_dir ]] || exit 1
+
+shopt -s nullglob
+for dev in "$acpi_dir"/*; do
+  [[ -r $dev/hid ]] || continue
+  [[ $(<"$dev/hid") == "$hid" ]] || continue
+
+  # Per ACPI 6.3.7 (_STA), a device without a status object defaults to present
+  # and enabled (0x0F). When status is exposed, bits 0 (present) and 1 (enabled)
+  # must both be set so disabled firmware placeholder nodes (_STA = 0) do not match.
+  if [[ -r $dev/status ]]; then
+    status=$(<"$dev/status")
+    [[ $status =~ ^[0-9]+$ ]] || continue
+    (( (status & 3) == 3 )) || continue
+  fi
+
+  exit 0
+done
+
+exit 1
