@@ -3933,6 +3933,8 @@ Panel {
       color: root.foreground
       font.family: root.fontFamily
       font.pixelSize: Style.font.bodySmall
+      fontSizeMode: compact.window && compact.window.title.endsWith(" (est.)") ? Text.HorizontalFit : Text.FixedSize
+      minimumPixelSize: Style.font.caption
       elide: Text.ElideRight
     }
 
