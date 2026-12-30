@@ -1,0 +1,146 @@
+#!/bin/bash
+
+# omarchy:summary=Remove a feature from --enable-features in the user's Chromium-based browser flags files
+# omarchy:args=<feature>
+# omarchy:hidden=true
+
+set -euo pipefail
+
+feature=${1:-}
+if [[ ! $feature =~ ^[A-Za-z0-9]+$ ]]; then
+  echo "Usage: omarchy-chromium-remove-feature <feature>" >&2
+  exit 1
+fi
+
+remove_feature() {
+  local conf=$1 args target tmp
+  [[ -f $conf ]] || return 0
+
+  # Chromium's launcher splits each line into arguments, so a switch can share a
+  # line with others or end in a comment. Look for switches with comments removed.
+  args=$(sed -E 's/(^|[[:space:]])#.*$//' "$conf")
+  if ! grep -E -- "(^|[[:space:]])--enable-features=([^[:space:]]*,)?$feature([,:<[:space:]]|\$)" <<<"$args" >/dev/null; then
+    return 0
+  fi
+
+  target=$(realpath -- "$conf") || return 1
+  if [[ ! -w $target ]]; then
+    echo "omarchy-chromium-remove-feature: cannot write $conf" >&2
+    return 1
+  fi
+
+  tmp=$(mktemp "$(dirname -- "$target")/.omarchy-chromium-flags.XXXXXX") || return 1
+
+  if ! awk -v feature="$feature" '
+    function clean_list(raw,    n, i, items, out, item, name, sep) {
+      n = split(raw, items, ",")
+      out = ""
+      sep = ""
+      for (i = 1; i <= n; i++) {
+        item = items[i]
+        name = item
+        sub(/[:<].*$/, "", name)
+        if (name == feature) continue
+        out = out sep item
+        sep = ","
+      }
+      return out
+    }
+
+    {
+      line = $0
+      had_content = (line ~ /[^[:space:]]/)
+      orig_indent = ""
+      if (match(line, /^[[:space:]]+/)) {
+        orig_indent = substr(line, 1, RLENGTH)
+      }
+
+      if (match(line, /(^|[[:space:]])#/)) {
+        code = substr(line, 1, RSTART - 1)
+        if (substr(line, RSTART, 1) ~ /[[:space:]]/) {
+          comment_ws = substr(line, RSTART, 1)
+          comment = substr(line, RSTART + 1)
+        } else {
+          comment_ws = ""
+          comment = substr(line, RSTART)
+        }
+      } else {
+        code = line
+        comment_ws = ""
+        comment = ""
+      }
+
+      changed_line = 0
+      out = ""
+      rest = code
+      while (match(rest, /(^|[[:space:]])--enable-features=[^[:space:]]*/)) {
+        prefix = substr(rest, 1, RSTART - 1)
+        matched = substr(rest, RSTART, RLENGTH)
+        rest = substr(rest, RSTART + RLENGTH)
+
+        lead = ""
+        if (match(matched, /^[[:space:]]+/)) {
+          lead = substr(matched, 1, RLENGTH)
+          matched = substr(matched, RLENGTH + 1)
+        }
+
+        raw_list = substr(matched, length("--enable-features=") + 1)
+        new_list = clean_list(raw_list)
+
+        if (new_list != raw_list) {
+          changed_line = 1
+          if (new_list != "") {
+            out = out prefix lead "--enable-features=" new_list
+          } else {
+            out = out prefix
+          }
+        } else {
+          out = out prefix lead matched
+        }
+      }
+      out = out rest
+
+      if (!changed_line) {
+        print line
+        next
+      }
+
+      sub(/^[[:space:]]+/, "", out)
+      sub(/[[:space:]]+$/, "", out)
+
+      if (comment != "") {
+        if (out != "") {
+          print orig_indent out comment_ws comment
+        } else {
+          print orig_indent comment
+        }
+      } else if (out != "") {
+        print orig_indent out
+      } else if (!had_content) {
+        print ""
+      }
+    }
+  ' "$target" >"$tmp"; then
+    rm -f -- "$tmp"
+    return 1
+  fi
+
+  if cmp -s -- "$target" "$tmp"; then
+    rm -f -- "$tmp"
+    return 0
+  fi
+
+  if ! chmod --reference="$target" -- "$tmp" || ! mv -f -- "$tmp" "$target"; then
+    rm -f -- "$tmp"
+    return 1
+  fi
+}
+
+# Each Chromium-based browser reads its own flags file, and one that can't be
+# written doesn't hold back the others. Under ||, set -e is off inside, so each
+# write returns its own failure.
+status=0
+for conf in ~/.config/{chromium,chrome,microsoft-edge-stable,brave,brave-origin}-flags.conf; do
+  remove_feature "$conf" || status=$?
+done
+exit "$status"
