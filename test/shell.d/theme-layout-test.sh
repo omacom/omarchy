@@ -6,7 +6,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 run_node_test <<'JS'
 const strict = require('assert/strict')
-const { lay, split } = requireFromRoot('shell/services/ThemeLayout.js')
+const { lay, split, styled } = requireFromRoot('shell/services/ThemeLayout.js')
 const copy = value => JSON.parse(JSON.stringify(value))
 
 const own = {
@@ -54,6 +54,32 @@ strict.deepEqual(split(lay(own, light, edits), own, light, edits), { own, edits:
 const same = { bar: { position: 'left' } }
 strict.deepEqual(split(lay(own, same, edits), own, same, edits).edits, edits, 'nor is one its other mode agrees with dropped')
 
+// A theme can style widgets where the user has them, on a bar that is saved without it.
+const styling = { bar: { widgets: [{ id: 'omarchy.clock', format: 'h:mm AP' }, { id: 'omarchy.menu', label: 'x' }] } }
+const plainBar = lay(own, styling)
+strict.deepEqual(split(plainBar, own, styling), { own, edits: { bar: {} } })
+strict.deepEqual(styled(plainBar.bar).layout, {
+  ...own.bar.layout, left: [{ id: 'omarchy.menu', label: 'x' }, { id: 'acme.vpn' }], center: [{ id: 'omarchy.clock', format: 'h:mm AP', weekStartDay: 1 }],
+})
+strict.deepEqual(plainBar.bar.layout, own.bar.layout, 'what is saved has no styles')
+
+// A lock screen of the user's own, under a theme's, under a change made to that.
+const locked = { ...own, lock: { layout: 'clock', blur: false } }
+const lockTheme = { lock: { layout: 'splash' } }
+strict.deepEqual(lay(locked, lockTheme).lock, { layout: 'splash', blur: false })
+const relocked = split({ ...locked, lock: { layout: 'corner', blur: true } }, locked, lockTheme)
+strict.deepEqual([relocked.own.lock, relocked.edits.lock], [{ layout: 'clock', blur: true }, { layout: 'corner' }])
+
+// Its clock is as the bar's.
+const { timeFormat } = requireFromRoot('shell/plugins/lock/ClockFormat.js')
+const clock = (settings, position) => timeFormat({ position, layout: { left: ['omarchy.menu', null], center: [{ id: 'omarchy.clock', ...settings }] } })
+strict.equal(clock({ format: 'dddd h:mm AP' }), 'h:mm AP')
+strict.equal(clock({ format: "HH:mm 'at sea'" }), 'HH:mm')
+strict.equal(clock({}), 'HH:mm')
+strict.equal(clock({ format: 'h:mm AP', verticalFormat: 'HH\nmm' }, 'left'), 'HH:mm')
+strict.equal(clock({ format: "d MMMM 'W'ww yyyy" }), '', 'a bar with only the date leaves it to the region')
+strict.equal(timeFormat(undefined), '')
+
 // Any run of edits shows as made, and leaves what the theme covers alone.
 let seed = 7
 const pick = n => (seed = (seed * 48271) % 2147483647) % n
@@ -94,3 +120,8 @@ echo '{"mine":{"dock":{"visibility":"always"},"bar":{"position":"left"}},"other"
 env -u WAYLAND_DISPLAY XDG_RUNTIME_DIR="$HOME" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" omarchy-dock defaults >/dev/null 2>&1 || fail "dock defaults works without a shell"
 [[ $(<"$state/theme-layout-edits.json") == '{"mine":{"bar":{"position":"left"}},"other":{"dock":{"visibility":"always"}}}' ]] || fail "dock defaults drops the changes to this theme's dock" "$(<"$state/theme-layout-edits.json")"
 pass "dock defaults drops the changes to this theme's dock, with no shell running"
+
+echo '{"mine":{"lock":{"layout":"corner","blur":false}},"other":{"lock":{"layout":"corner"}}}' >"$state/theme-layout-edits.json"
+env -u WAYLAND_DISPLAY XDG_RUNTIME_DIR="$HOME" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" omarchy-lock-screen layout theme >/dev/null 2>&1 || fail "the theme's lock screen comes back without a shell"
+[[ $(<"$state/theme-layout-edits.json") == '{"mine":{"lock":{"blur":false}},"other":{"lock":{"layout":"corner"}}}' ]] || fail "only the layout picked over this theme's lock screen is dropped" "$(<"$state/theme-layout-edits.json")"
+pass "only the layout picked over this theme's lock screen is dropped"

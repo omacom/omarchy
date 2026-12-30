@@ -1,0 +1,12 @@
+#!/bin/bash
+
+# omarchy:summary=Edit the names and words Omarchy Dictation should spell your way
+
+words="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy-dictation/words"
+
+if [[ ! -e $words ]]; then
+  mkdir -p "${words%/*}"
+  echo "# Names and words dictation gets wrong, one per line, like: Siobhan" > "$words"
+fi
+
+omarchy-launch-editor "$words"
