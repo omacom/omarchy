@@ -39,7 +39,8 @@ ShellRoot {
   property string prompt: namedUser === "" ? "Username" : ""
   property bool echo: namedUser === ""
   // What PAM said without asking, under the field, until the next answer.
-  property string message: ""
+  // Starts as why it asks for a name when one was configured (greeter).
+  property string message: Quickshell.env("OMARCHY_GREETER_NOTICE") ?? ""
   property bool messageIsError: false
   // The part of it that PAM said was wrong.
   property string wrong: ""

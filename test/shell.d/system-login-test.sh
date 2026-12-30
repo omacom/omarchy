@@ -174,6 +174,12 @@ fi
 login 1.0
 assert_login "a name that reads as a number matches only itself" 1.0 ""
 
+sed -i '/^first.last@example.com:/d' "$tree/etc/passwd"
+login first.last@example.com 2>/dev/null && fail "a user that doesn't resolve is refused"
+sed -i "s|greeter 1.0\"|greeter first.last@example.com\"|" "$config"
+login --no-autologin
+assert_login "--no-autologin keeps a user whose directory is down" first.last@example.com ""
+
 # Asking for the user at the login screen, for machines several people (or
 # directory accounts) sign in to.
 ask_mode() {
@@ -200,6 +206,35 @@ printf '[Autologin]\nUser=carol\n' >"$tree/etc/sddm.conf.d/autologin.conf"
 warning=$(login --from-sddm 2>&1 >/dev/null)
 [[ $warning == *"no such user: carol"* ]] || fail "dropping a carried user that is gone says so" "$warning"
 pass "dropping a carried user that is gone says so"
+
+# Who default/splash/greeter hands the login screen for a name in greetd's
+# configuration, with alice the first person's account and carol in a
+# directory that may not be up.
+mkdir -p "$test_tmp/greeter-bin"
+cat >"$test_tmp/greeter-bin/getent" <<'SH'
+#!/bin/bash
+alice=alice:x:1000:1000::/home/alice:/bin/bash
+case ${2:-} in
+  "") printf '%s\n' root:x:0:0::/root:/bin/bash "$alice" ;;
+  alice) echo "$alice" ;;
+  carol@example.com) [[ -n ${DIRECTORY_UP:-} ]] && echo carol:x:70000:70000::/home/carol:/bin/bash ;;
+  *) exit 2 ;;
+esac
+SH
+printf '#!/bin/bash\necho "user=$OMARCHY_GREETER_USER${OMARCHY_GREETER_NOTICE:+ ($OMARCHY_GREETER_NOTICE)}"\n' >"$test_tmp/greeter-bin/systemd-cat"
+chmod +x "$test_tmp/greeter-bin/"*
+assert_greets() {
+  local description=$1 expected=$2 actual
+  shift 2
+  actual=$(PATH="$test_tmp/greeter-bin:$PATH" XDG_RUNTIME_DIR="$test_tmp" bash "$ROOT/default/splash/greeter" "$@" 2>/dev/null)
+  [[ $actual == "user=$expected" ]] || fail "$description" "$actual"
+  pass "$description"
+}
+assert_greets "the login screen signs in the named user" alice alice
+DIRECTORY_UP=1 assert_greets "the login screen signs in a directory account" carol@example.com carol@example.com
+assert_greets "the login screen asks when the named user doesn't resolve, and says why" " (No account named carol@example.com right now. Who is signing in?)" carol@example.com
+assert_greets "the login screen signs in the first person when none is named" alice
+assert_greets "the login screen asks for the user with --ask-user" "" --ask-user
 
 source "$SHELL_TEST_DIR/fixtures/turkish-test-locale.sh"
 if prepare_turkish_test_locale "$test_tmp/locales"; then

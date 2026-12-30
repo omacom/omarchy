@@ -108,7 +108,7 @@ user_exists() {
   fi
 }
 
-user="" autologin=false carried=false ask=false
+user="" autologin=false carried=false keep=false ask=false
 case ${1:-} in
   --ask-user)
     (( $# == 1 )) || usage
@@ -120,7 +120,9 @@ case ${1:-} in
     if [[ $user == "--ask-user" ]]; then
       user="" ask=true
     fi
-    carried=true
+    # Not dropped while its directory is down: the login screen asks for the
+    # user when the one it names doesn't resolve.
+    carried=true keep=true
     ;;
   --from-sddm)
     (( $# == 1 )) || usage
@@ -158,7 +160,7 @@ case ${1:-} in
     ;;
 esac
 
-if [[ -n $user ]] && { ! valid_username "$user" || ! user_exists "$user"; }; then
+if [[ -n $user ]] && { ! valid_username "$user" || { ! $keep && ! user_exists "$user"; }; }; then
   if $carried; then
     # A name carried over from an older configuration whose account is gone:
     # show the login screen for nobody in particular instead.

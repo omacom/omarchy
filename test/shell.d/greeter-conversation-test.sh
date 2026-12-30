@@ -35,10 +35,10 @@ const GreetdState = { Inactive: 0, Authenticating: 1, ReadyToLaunch: 2, Launchin
 
 // The login screen as it starts with OMARCHY_GREETER_USER set to namedUser,
 // or '' to ask for the user (omarchy-system-login --ask-user).
-function greeter(namedUser = 'alice') {
+function greeter(namedUser = 'alice', notice) {
   const s = {
     session: ['/usr/share/omarchy/default/splash/login-session'],
-    Quickshell: { env: name => name === 'OMARCHY_GREETER_USER' ? namedUser : undefined },
+    Quickshell: { env: name => ({ OMARCHY_GREETER_USER: namedUser, OMARCHY_GREETER_NOTICE: notice })[name] },
     GreetdState,
     console: { warn() {} },
     password: {
@@ -266,6 +266,11 @@ s.type('dummy-new-pin')
 assertEqual(s.Greetd.replies.join(), 'dummy-password,dummy-new-pin,dummy-new-pin', 'a first sign-in for a typed name runs through the field')
 s.Greetd.ready()
 assertEqual(s.Greetd.launches, 1, 'and launches the session')
+
+s = greeter('', 'No account named carol.')
+assertEqual(s.message, 'No account named carol.', 'the login screen says why it asks for a name')
+s.type('carol')
+assertEqual(s.message, '', 'and stops once one is typed')
 
 s = greeter('')
 s.type('carol@example.com')
