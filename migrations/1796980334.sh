@@ -23,9 +23,12 @@ else
 fi
 
 # Give the current theme foot's see-through background now, rather than at the
-# next theme switch, and pass it on to running terminals.
-omarchy-theme-set-glass
-omarchy-theme-set-foot
+# next theme switch, and pass it on to running terminals. Pass the theme dir so
+# set-glass skips the user's GTK stylesheet: a read-only gtk.css or dotfiles
+# symlink must not fail this migration and hold back every later one.
+theme_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/current/theme"
+omarchy-theme-set-glass "$theme_dir" || true
+omarchy-theme-set-foot || true
 
 if [[ $reload == true ]]; then
   OMARCHY_RELOAD_SKIP_REPLACED=1 omarchy-restart-hyprctl
