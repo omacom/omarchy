@@ -317,21 +317,33 @@ function setValue(slug, mode, name, value) {
   fs.writeFileSync(file, edited);
 }
 
-// Dropping a mode's last picture can uncover a shared variant. Keep its
-// name free so another wallpaper cannot inherit or overwrite that artwork.
+const WALLPAPER_SECTION = /^([ \t]*\[[ \t]*)(["']?)([^\]\r\n]+?)\2([ \t]*\][ \t]*(?:#.*)?\r?)$/gm;
+
+// Keep orphaned variants and settings free so the next wallpaper cannot inherit them.
 function wallpaperNames(dir) {
   const folders = ['', 'light', 'dark'].filter(sub => isContainedDir(dir, sub)).map(sub => path.join(dir, sub));
   const all = folders.flatMap(folder => listImages(folder).map(image => image.name));
   const reserved = new Set(folders.flatMap(folder => listImages(folder, true).map(({ name }) => name.split('@')[0])));
+  const metadata = new Map();
+  for (const folder of folders) {
+    const file = path.join(folder, 'backgrounds.toml');
+    const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (!stat?.isFile()) continue;
+    const text = fs.readFileSync(file, 'utf8');
+    metadata.set(folder, { file, text, mode: stat.mode });
+    for (const [, , , name] of text.matchAll(WALLPAPER_SECTION)) {
+      if (name !== 'defaults') reserved.add(name);
+    }
+  }
   for (const name of all) reserved.delete(stem(name));
-  return { folders, all, reserved };
+  return { folders, all, reserved, metadata };
 }
 
 // Backgrounds are shown in name order, so their numbers are their order. A mode's
 // own replaces the shared one of its name, so a name changes in every folder at once.
 function orderWallpapers(slug, names) {
   const dir = wallpaperDir(slug, true);
-  const { folders, all, reserved } = wallpaperNames(dir);
+  const { folders, all, reserved, metadata } = wallpaperNames(dir);
   const width = String(names.length + reserved.size).length;
   let number = 0;
   function numbered(name) {
@@ -356,17 +368,11 @@ function orderWallpapers(slug, names) {
     const stems = new Map([...[...renamed].reverse(), ...images.toSorted(([, a], [, b]) => parseInt(b, 10) - parseInt(a, 10))].map(([name, next]) => [stem(name), stem(next)]));
     const moves = images.map(move => [folder, ...move]);
     // The resolver keys each section by the canonical stem, including its number.
-    const file = path.join(folder, 'backgrounds.toml');
-    const stat = fs.lstatSync(file, { throwIfNoEntry: false });
-    if (stat?.isFile()) {
-      const text = fs.readFileSync(file, 'utf8');
-      const edited = text.replace(/^([ \t]*\[[ \t]*)(["']?)([^\]\r\n]+?)\2([ \t]*\][ \t]*(?:#.*)?\r?)$/gm,
-        (line, open, quote, name, close) => {
-          if (name === 'defaults') return line;
-          if (!stems.has(name) && taken.has(name)) throw new Error('Cannot replace settings for ' + name);
-          return stems.has(name) ? open + quote + stems.get(name) + quote + close : line;
-        });
-      if (edited !== text) settings.set(file, { edited, mode: stat.mode });
+    if (metadata.has(folder)) {
+      const { file, text, mode } = metadata.get(folder);
+      const edited = text.replace(WALLPAPER_SECTION, (line, open, quote, name, close) =>
+        name !== 'defaults' && stems.has(name) ? open + quote + stems.get(name) + quote + close : line);
+      if (edited !== text) settings.set(file, { edited, mode });
     }
     for (const { kind, name, base, ext } of companionFiles(folder)) {
       if (stems.has(base)) moves.push([path.join(folder, kind), name, stems.get(base) + ext]);

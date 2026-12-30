@@ -304,6 +304,11 @@ blur = true
   };
   const wallpaper = (action, name) => request('POST', '/api/theme/wallpaper', { theme: 'full', mode: 'light', action, name });
   const intro = name => path.join(backgrounds, 'intros', name + '.mp4');
+  restart(['1-bay.jpg', '2-bay.jpg']);
+  fs.writeFileSync(padding, '[1-bay]\nfill = "tile"\n');
+  assert.equal((await wallpaper('drop', '1-bay.jpg')).status, 200, 'an unused section does not block removal');
+  assert.deepEqual(images(), { '2-bay.jpg': '2-bay.jpg' }, 'the remaining picture does not inherit the removed one’s settings');
+  assert.equal(fs.readFileSync(padding, 'utf8'), '[1-bay]\nfill = "tile"\n');
   restart(['1-day.jpg', '2-hill.jpg']);
   fs.mkdirSync(path.join(backgrounds, 'intros'));
   for (const name of ['1-day', '1-hill', '2-hill']) fs.writeFileSync(intro(name), name);
