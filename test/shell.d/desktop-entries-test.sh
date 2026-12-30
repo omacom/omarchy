@@ -12,15 +12,28 @@ rust_core="$ROOT/cmd/omarchy-desktop-entries/build/omarchy-desktop-entries-core"
 has_rust_core=0
 if command -v cargo >/dev/null; then
   mkdir -p "$ROOT/cmd/omarchy-desktop-entries/build"
-  (cd "$ROOT/cmd/omarchy-desktop-entries" && cargo build --release --locked >/dev/null) ||
+  (cd "$ROOT/cmd/omarchy-desktop-entries" && cargo build --release --locked --target-dir "$ROOT/cmd/omarchy-desktop-entries/target" >/dev/null) ||
     fail "desktop-entries Rust core builds"
   tmp_core="$ROOT/cmd/omarchy-desktop-entries/build/.omarchy-desktop-entries-core.$$"
   cp -f "$ROOT/cmd/omarchy-desktop-entries/target/release/omarchy-desktop-entries-core" "$tmp_core"
   chmod 755 "$tmp_core"
   mv -f "$tmp_core" "$rust_core"
   has_rust_core=1
-elif [[ -x $rust_core ]]; then
-  has_rust_core=1
+else
+  for candidate in \
+    "$ROOT/bin/omarchy-desktop-entries-core" \
+    "$ROOT/cmd/omarchy-desktop-entries/build/omarchy-desktop-entries-core" \
+    "$ROOT/cmd/omarchy-desktop-entries/target/release/omarchy-desktop-entries-core"; do
+    if [[ -x $candidate ]]; then
+      rust_core="$candidate"
+      has_rust_core=1
+      break
+    fi
+  done
+  if (( ! has_rust_core )) && found=$(command -v omarchy-desktop-entries-core 2>/dev/null) && [[ -x $found ]]; then
+    rust_core="$found"
+    has_rust_core=1
+  fi
 fi
 
 orig_home=$HOME
