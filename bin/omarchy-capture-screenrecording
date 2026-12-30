@@ -773,6 +773,10 @@ fi
         rm -f "$STARTING_FILE"
         wf_audio_cleanup
         cleanup_webcam
+        # An audio-only start that wasn't cancelled has failed, so say so.
+        if [[ $AUDIO_ONLY == "true" ]] && ! start_cancelled; then
+          exit 1
+        fi
         rm -f "$CANCEL_FILE"
       fi
     fi
