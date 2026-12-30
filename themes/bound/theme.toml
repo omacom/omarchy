@@ -64,13 +64,17 @@ padding = 16
 button_padding = 8
 buttons = [{ action = "close", side = "right", size = 16, image = "titlebar/close.svg", image_hover = "titlebar/close-hover.svg" }]
 
-# The user's own bar, at the bottom, with Bound's workspace markers.
+# The user's own bar, at the bottom with the dock in it, with Bound's workspace markers and only the time on the clock.
 [bar]
 position = "bottom"
 background = "opaque"
-widgets = [{ id = "omarchy.workspaces", image = "marks/used.svg", image_active = "marks/active.svg", image_empty = "marks/empty.svg", image_size = 13 }]
+widgets = [
+  { id = "omarchy.workspaces", image = "marks/used.svg", image_active = "marks/active.svg", image_empty = "marks/empty.svg", image_size = 13 },
+  { id = "omarchy.clock", format = "HH:mm" },
+]
 
 [dock]
+position = "bar"
 visibility = "first-app"
 background = "none"
 
