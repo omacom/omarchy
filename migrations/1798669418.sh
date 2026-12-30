@@ -5,4 +5,5 @@ grep -qs '^ExecStart=.* --no-create-session-in-dir$' "$unit" || exit 0
 
 # Takes effect on the next start, so sessions running now aren't cut off.
 sed -i '/^ExecStart=/s/ --no-create-session-in-dir$//' "$unit"
-systemctl --user daemon-reload
+# Without a reachable user manager there's nothing to reload: it reads the unit when it starts.
+systemctl --user daemon-reload || true
