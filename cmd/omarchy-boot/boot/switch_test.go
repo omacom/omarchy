@@ -2147,7 +2147,7 @@ func TestConvertCmdlineAndRevertRejectInvalidBackupState(t *testing.T) {
 	})
 
 	t.Run("Revert rejects directory at backup path and keeps boot store", func(t *testing.T) {
-		deletedStore := false
+		deletedStore, touchedFirmware := false, false
 		w, _ := newTestSwitcher(t, &fakeRunner{
 			handler: func(_ []string, name string, args ...string) CmdResult {
 				switch name {
@@ -2155,6 +2155,8 @@ func TestConvertCmdlineAndRevertRejectInvalidBackupState(t *testing.T) {
 					return CmdResult{Stdout: "/dev/root\n"}
 				case "mountpoint":
 					return CmdResult{ExitCode: 1}
+				case "efibootmgr":
+					touchedFirmware = true
 				case "btrfs":
 					if len(args) >= 3 && args[2] == "delete" {
 						deletedStore = true
@@ -2172,6 +2174,9 @@ func TestConvertCmdlineAndRevertRejectInvalidBackupState(t *testing.T) {
 		}
 		if deletedStore {
 			t.Fatal("Revert deleted @omarchy-boot when cmdline backup is a directory")
+		}
+		if touchedFirmware {
+			t.Fatal("Revert touched the firmware before rejecting the backup")
 		}
 	})
 
