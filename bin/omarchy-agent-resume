@@ -428,6 +428,7 @@ cmd_run() {
   fi
 
   local agent_args=(--agent "$agent" --app-id="$app_id")
+  [[ $agent == "t3" && -n $dir ]] && agent_args+=(--dir "$dir")
   if [[ -n $local_model ]]; then
     agent_args+=(--local-model "$local_model")
   elif [[ -n $provider ]]; then

@@ -33,5 +33,10 @@ rm -rf \
   "$HOME/.t3"
 rm -f "$HOME/.config/t3code-flags.conf"
 
+agent_file="$HOME/.config/omarchy/defaults/agent"
+if [[ -f $agent_file ]] && grep -qx t3 "$agent_file"; then
+  rm -f "$agent_file"
+fi
+
 echo ""
 echo "T3 Code has been removed."

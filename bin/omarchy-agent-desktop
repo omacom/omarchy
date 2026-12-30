@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Open a coding agent's desktop app, on the account you name
-# omarchy:args=[agy|claude|codex|cursor-agent|grok|hermes|opencode] [--account <id>] [--prompt <text>] [--dir <path>]
+# omarchy:args=[agy|claude|codex|cursor-agent|grok|hermes|opencode|t3] [--account <id>] [--prompt <text>] [--dir <path>]
 # omarchy:examples=omarchy agent desktop | omarchy agent desktop claude --account work
 
 # Exits with 3 when there is no desktop app to open, which omarchy-agent --pick
@@ -187,13 +187,44 @@ desktop_prompt_url() {
   esac
 }
 
+# Opening the project registers it and confirms the desktop is ready. T3's
+# background server can run without the GUI. Never retry a prompt submission.
+t3_open() {
+  local home=${T3CODE_HOME:-$HOME/.t3} deadline=$((SECONDS + 30)) opened=false
+  local cli="$home/bin/t3" project=${launch_dir:-$home/scratch} environment thread
+
+  if [[ -z $launch_dir ]]; then
+    mkdir -p "$project" || return 1
+  fi
+
+  until [[ -x $cli ]] && timeout -k 2 20 "$cli" app "$project" >/dev/null 2>&1; do
+    if [[ $opened == "false" ]]; then
+      omarchy-launch-app -- gtk-launch "$desktop_id.desktop" >/dev/null || return 1
+      opened=true
+    fi
+    (( SECONDS < deadline )) || return 1
+    sleep 0.5
+  done
+
+  [[ -n $prompt ]] || return 0
+
+  environment=$(<"$home/userdata/environment-id") || return 1
+  [[ -n $environment ]] || return 1
+  thread=$(printf '%s' "$prompt" | timeout -k 2 30 "$cli" thread start "$project" -) || return 1
+  [[ -n $thread ]] || return 1
+  prompt_url="t3code://threads/$(uri_encode "$environment")/$(uri_encode "$thread")"
+}
+
 has_accounts=false
 case "$agent" in
   claude | codex | agy | grok) has_accounts=true ;;
 esac
 
 # An account that isn't there is refused before anything is installed or opened.
-if [[ -n $account && $has_accounts == "true" ]]; then
+if [[ $agent == "t3" && -n $account ]]; then
+  echo "Choose accounts in T3 Code." >&2
+  exit 2
+elif [[ -n $account && $has_accounts == "true" ]]; then
   omarchy-agent-account-state desktop "$agent" "$account" >/dev/null || exit 1
 fi
 
@@ -202,8 +233,7 @@ fi
 # with live progress. Claude and Codex isolate added accounts in per-account Electron
 # --user-data-dir profiles (plus CODEX_HOME for Codex); Antigravity reads the
 # seated keyring entry on startup, so switching to a different running account
-# restarts it gracefully. When a prompt is provided, supported GUIs receive it
-# via their native deep link (pre-filled composer).
+# restarts it gracefully.
 desktop_id=""
 case "$agent" in
   agy) desktop_id="antigravity" ;;
@@ -213,16 +243,25 @@ case "$agent" in
   grok) desktop_id="grok-bot" ;;
   hermes) desktop_id="hermes-desktop" ;;
   opencode) desktop_id="ai.opencode.desktop" ;;
+  t3) desktop_id="t3code" ;;
   *) no_desktop_app "$agent has no desktop app" ;;
 esac
 
+desktop_file=$(find_desktop_file "$desktop_id") || desktop_file=""
 prompt_url=""
-if [[ -n $prompt ]]; then
+if [[ $agent == "t3" && -n $prompt ]]; then
+  if [[ -z $desktop_file ]] || ! t3_open; then
+    printf '%s' "$prompt" | wl-copy || exit 1
+    omarchy-notification-send -g 󰅇 "T3 Code" "$(omarchy-i18n agents.promptOnClipboardBody)"
+  fi
+elif [[ -n $prompt ]]; then
   prompt_url=$(desktop_prompt_url "$agent" "$prompt") || no_desktop_app "$agent's desktop app can't be handed a prompt"
+elif [[ $agent == "t3" && -n $launch_dir && -n $desktop_file ]]; then
+  t3_open
+  exit
 fi
 
-desktop_file=""
-if ! desktop_file=$(find_desktop_file "$desktop_id"); then
+if [[ -z $desktop_file ]]; then
   # OpenCode is reachable from mainland China; the other three aren't.
   [[ $agent == "opencode" ]] || omarchy-region-global || no_desktop_app "$agent's desktop app isn't installed"
   case "$agent" in

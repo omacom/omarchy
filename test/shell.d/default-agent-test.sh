@@ -715,6 +715,78 @@ fi
 SH
 chmod +x "$gui_bin"/*
 
+(
+  export PATH="$gui_bin:$PATH" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" XDG_STATE_HOME="$gui_state"
+  export T3CODE_HOME="$test_tmp/T3 data" T3_TEST_LAUNCH="$gui_app_log"
+  : >"$gui_app_log"
+  : >"$launch_log"
+  printf '#!/bin/bash\n[[ $1 == --no-launch ]] || exit 1\nexit "${T3_INSTALL_STATUS:-0}"\n' >"$gui_bin/omarchy-install-ai-t3-code"
+  chmod +x "$gui_bin/omarchy-install-ai-t3-code"
+  previous=$(omarchy-default-agent)
+  status=0
+  T3_INSTALL_STATUS=130 omarchy-default-agent --install t3 >"$test_tmp/t3-install" 2>&1 || status=$?
+  [[ $status == 130 && ! -s $test_tmp/t3-install && $(omarchy-default-agent) == "$previous" ]] ||
+    fail "cancelling the channel picker quietly keeps the previous default"
+  printf '[Desktop Entry]\nName=T3 Code\nStartupWMClass=com.t3tools.T3Code\n' >"$gui_data/applications/t3code.desktop"
+  omarchy-default-agent --installed t3 && fail "a stale desktop entry cannot launch T3 Code"
+  mkdir -p "$HOME/.local/share/t3code"
+  ln -s "$mock_bin/omarchy-test-noop" "$HOME/.local/share/t3code/T3-Code.AppImage"
+  XDG_DATA_HOME="$test_tmp/empty" XDG_DATA_DIRS="$test_tmp/empty" omarchy-default-agent --install t3 2>/dev/null &&
+    fail "T3 Code needs a discoverable desktop entry after installation"
+  [[ $(omarchy-default-agent) == "$previous" ]] || fail "an incomplete install keeps the previous default"
+  prompt="unrelated text" omarchy-default-agent t3
+  [[ $(omarchy-default-agent) == "t3" && $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch t3code.desktop " ]] ||
+    fail "choosing T3 Code opens its desktop app"
+  : >"$gui_app_log"
+  OMARCHY_TEST_HYPR_CLIENTS='[{"class":"com.t3tools.T3Code","address":"0xt3"}]' omarchy-agent --pick
+  [[ $(<"$gui_focus_log") == *'address:0xt3'* && ! -s $gui_app_log && ! -s $launch_log ]] ||
+    fail "the agent shortcut focuses T3 Code without opening a terminal"
+
+  mkdir -p "$T3CODE_HOME"/{bin,userdata}
+  echo local-env >"$T3CODE_HOME/userdata/environment-id"
+  ln -s "$mock_bin/omarchy-test-noop" "$gui_bin/coredumpctl"
+  cat >"$T3CODE_HOME/bin/t3" <<'SH'
+#!/bin/bash
+if [[ $1 == "app" && -d $2 ]]; then
+  [[ -s $T3_TEST_LAUNCH ]] || exit 1
+  echo "$2" >"$T3CODE_HOME/project"
+  exit 0
+fi
+case "$1 $2" in
+  "mcp url") exit 0 ;;
+  "thread start")
+    [[ $3 == "$(<"$T3CODE_HOME/project")" && $4 == "-" ]] || exit 1
+    printf '%s\n' "$3" >>"$T3CODE_HOME/projects"
+    cat >"$T3CODE_HOME/prompt"
+    [[ -z ${FAIL_START:-} ]] || exit 1
+    echo mcp:thread-1
+    ;;
+  *) exit 1 ;;
+esac
+SH
+  chmod +x "$T3CODE_HOME/bin/t3"
+  omarchy-agent-desktop t3 --account work --prompt "Review" 2>/dev/null &&
+    fail "T3 Code must not substitute its default account for an explicit one"
+  [[ ! -s $gui_app_log && ! -e $T3CODE_HOME/projects ]] || fail "refusing an account does not open T3 Code"
+  omarchy agent crash 123 "Sample App" "/opt/Sample App" SIGSEGV
+  [[ $(<"$T3CODE_HOME/projects") == "$T3CODE_HOME/scratch" &&
+     $(<"$T3CODE_HOME/prompt") == "Process Sample App (PID 123)"*"SIGSEGV"*"omarchy-diagnose-crash"* ]] ||
+    fail "T3 Code receives the crash details and diagnosis skill once"
+  [[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch t3code.desktop t3code://threads/local-env/mcp%3Athread-1 " ]] ||
+    fail "a crash opens the T3 Code thread that started the investigation"
+
+  : >"$T3CODE_HOME/projects"
+  omarchy-agent --dir "$test_home" --prompt "Review these changes"
+  [[ $(<"$T3CODE_HOME/projects") == "$test_home" ]] || fail "T3 Code uses the requested project"
+
+  : >"$T3CODE_HOME/projects"
+  FAIL_START=1 omarchy agent prompt "Keep this prompt"
+  [[ $(<"$T3CODE_HOME/projects") == "$T3CODE_HOME/scratch" &&
+     $(<"$clipboard_log") == "Keep this prompt" && ! -s $launch_log ]] ||
+    fail "a failed T3 Code thread preserves the prompt without retrying or starting a terminal agent"
+)
+pass "T3 Code can be the default desktop agent"
+
 # New setup (no launch-mode file) with no desktop app installed yet installs
 # Claude, Codex, Antigravity, and OpenCode passwordlessly via omarchy-pkg-add-curated
 # while a notification follows the progress, then launches the newly installed app.
