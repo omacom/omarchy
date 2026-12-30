@@ -176,9 +176,9 @@ Item {
     root.doneFile = ""
 
     if (selection === null || selection === undefined) {
-      resultProc.command = ["bash", "-c", ": > " + Util.shellQuote(activeDoneFile)]
+      resultProc.command = ["bash", "-c", ': > "$1"', "_", activeDoneFile]
     } else {
-      resultProc.command = ["bash", "-c", "printf '%s\\n' " + Util.shellQuote(selection) + " > " + Util.shellQuote(activeSelectionFile) + "; : > " + Util.shellQuote(activeDoneFile)]
+      resultProc.command = ["bash", "-c", 'printf "%s\\n" "$1" > "$2"; : > "$3"', "_", selection, activeSelectionFile, activeDoneFile]
     }
     resultProc.running = true
   }
@@ -1674,6 +1674,7 @@ Item {
           width: parent.width
           height: root.artHeight
           fillMode: Image.PreserveAspectFit
+          asynchronous: true
           mipmap: true
         }
 

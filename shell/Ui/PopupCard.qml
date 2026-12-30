@@ -97,9 +97,12 @@ PopupWindow {
 
   anchor {
     window: anchorItem ? anchorItem.QsWindow.window : null
+    // Quickshell PopupAnchor flag enums omit enum-to-flags metadata in .qmltypes.
+    // qmllint disable incompatible-type
     adjustment: PopupAdjustment.Slide
     edges: Edges.Top | Edges.Left
     gravity: Edges.Bottom | Edges.Right
+    // qmllint enable incompatible-type
     rect.width: 1
     rect.height: 1
 

@@ -282,6 +282,7 @@ BarWidget {
           height: Style.space(root.setting("imageSize", 14))
           width: Style.space(20)
           fillMode: Image.PreserveAspectFit
+          asynchronous: true
           mipmap: true
           scale: parent.pressScale
         }

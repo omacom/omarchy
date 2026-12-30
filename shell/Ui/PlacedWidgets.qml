@@ -62,6 +62,7 @@ Repeater {
       source: visible && piece.modelData.image ? "file://" + Commons.Color.currentThemePath + "/" + piece.modelData.image : ""
       height: piece.size
       width: implicitHeight > 0 ? piece.size * implicitWidth / implicitHeight : 0
+      asynchronous: true
       mipmap: true
     }
   }

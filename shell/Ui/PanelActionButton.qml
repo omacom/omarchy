@@ -86,6 +86,7 @@ BorderSurface {
     sourceSize: Qt.size(width * 2, height * 2)
     source: root.iconSource
     fillMode: Image.PreserveAspectFit
+    asynchronous: true
     smooth: true
     opacity: root.enabled ? 1 : 0.5
   }

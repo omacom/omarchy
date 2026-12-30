@@ -176,7 +176,10 @@ Item {
 
   Process {
     id: applyProc
+    // Quickshell Process.environment is QVariantHash; QML object literals type as QVariantMap.
+    // qmllint disable incompatible-type
     environment: ({ GIT_TERMINAL_PROMPT: "0" })
+    // qmllint enable incompatible-type
     stdout: StdioCollector { id: applyOutput; waitForEnd: true }
     stderr: SplitParser {
       splitMarker: "\r"

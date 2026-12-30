@@ -833,6 +833,7 @@ BarWidget {
                 width: Style.space(16)
                 height: Style.space(16)
                 fillMode: Image.PreserveAspectFit
+                asynchronous: true
                 // Decode at physical pixels: IconImage uses the logical size,
                 // which leaves PNG icons upscaled and blurry on HiDPI displays.
                 sourceSize.width: width * Screen.devicePixelRatio
@@ -907,6 +908,7 @@ BarWidget {
       id: trayIconImage
       anchors.fill: parent
       fillMode: Image.PreserveAspectFit
+      asynchronous: true
       // Decode at physical pixels: IconImage uses the logical size,
       // which leaves PNG icons upscaled and blurry on HiDPI displays.
       sourceSize.width: Math.round(Math.min(width, height) * Screen.devicePixelRatio)

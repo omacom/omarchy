@@ -188,6 +188,7 @@ BarWidget {
               width: Style.space(15)
               height: width
               sourceSize: Qt.size(48, 48)
+              asynchronous: true
               mipmap: true
               opacity: row.modelData.minimized ? 0.45 : 1
               readonly property var names: [row.entry ? row.entry.icon : "", row.modelData.appId, "application-x-executable"]
