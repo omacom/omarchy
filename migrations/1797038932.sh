@@ -10,10 +10,22 @@ case "$current" in
   *) current="" ;;
 esac
 if [[ -n $current ]]; then
-  if [[ -f "$HOME/.config/omarchy/current/theme/light.mode" ]]; then
+  state_home="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
+  if [[ -f "$state_home/current/theme/light.mode" ]]; then
     cursor_theme="capitaine-cursors"
   else
-    cursor_theme="capitaine-cursors-light"
+    # Fall back to colors.toml mode, since Omarchy 4 stores the active theme
+    # under ~/.local/state and first-party light themes declare mode=light.
+    colors_file="$state_home/current/theme/colors.toml"
+    mode=""
+    if [[ -r $colors_file ]]; then
+      mode=$(sed -n 's/^mode[[:space:]]*=[[:space:]]*["''']\([^"''']*\)["'''].*/\1/p' "$colors_file" | head -n1)
+    fi
+    if [[ $mode == "light" ]]; then
+      cursor_theme="capitaine-cursors"
+    else
+      cursor_theme="capitaine-cursors-light"
+    fi
   fi
   gsettings set org.gnome.desktop.interface cursor-theme "$cursor_theme" 2>/dev/null || true
 fi
