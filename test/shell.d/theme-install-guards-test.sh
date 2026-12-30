@@ -119,6 +119,19 @@ done
 
 pass "a URL whose name would be shell syntax never reaches git"
 
+# A pasted HTTPS URL can carry an access token in the userinfo. The refusal
+# still has to name the repository, but the token must not be printed.
+token_url="https://x-access-token:ghp_TESTTOKENVALUE@example.com/a b.git"
+if install_theme "$token_url"; then
+  fail "omarchy-theme-install refuses the derived name from a URL with a space"
+fi
+grep -Fq "ghp_TESTTOKENVALUE" "$test_tmp/out" &&
+  fail "omarchy-theme-install prints an embedded access token" "$(cat "$test_tmp/out")"
+grep -Fq "https://[redacted]@example.com/a b.git" "$test_tmp/out" ||
+  fail "omarchy-theme-install still names the refused repository" "$(cat "$test_tmp/out")"
+[[ ! -s $git_calls ]] || fail "omarchy-theme-install refuses a token URL before running git" "$(cat "$git_calls")"
+pass "a refused theme URL does not print an embedded access token"
+
 # And the check is an allowlist, so the punctuation a real theme name uses has
 # to keep working.
 install_theme "https://github.com/example/omarchy-tokyo_night.2-theme.git" ||

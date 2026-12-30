@@ -10,6 +10,7 @@ code=${1:?usage: omarchy-agent-error <exit-code> <log-file> <command>}
 log_file=${2:?usage: omarchy-agent-error <exit-code> <log-file> <command>}
 shift 2
 cmd="$*"
+cmd=$(printf '%s' "$cmd" | LC_ALL=C sed -E 's#([A-Za-z][A-Za-z0-9+.-]*://)[^/@[:space:]]+@#\1[redacted]@#g')
 
 if [[ ! $code =~ ^[0-9]+$ ]]; then
   echo "Not an exit code: $code" >&2
@@ -21,7 +22,7 @@ output=""
 if [[ -f $log_file && -r $log_file ]]; then
   # Strip carriage returns and ANSI escape sequences, keeping the tail bounded.
   esc=$'\033'
-  output=$(tr -d '\r' <"$log_file" | LC_ALL=C sed -E "s|${esc}\\[[0-9;?]*[ -/]*[@-~]||g" | tail -n 200 | tail -c 16384) || true
+  output=$(tr -d '\r' <"$log_file" | LC_ALL=C sed -E "s|${esc}\\[[0-9;?]*[ -/]*[@-~]||g" | LC_ALL=C sed -E 's#([A-Za-z][A-Za-z0-9+.-]*://)[^/@[:space:]]+@#\1[redacted]@#g' | tail -n 200 | tail -c 16384) || true
 fi
 
 prompt=$(

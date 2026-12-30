@@ -26,11 +26,20 @@ fi
 if (( code == 0 )); then
   rm -f "$log_file"
 else
+  # Captured output and the command line can hold an HTTPS userinfo token,
+  # for example when Appearance > Theme > Install rejects a repository name.
+  # Strip that before the log is kept or handed to the agent.
+  if [[ -f $log_file ]]; then
+    redacted_log=$(mktemp "${log_file}.XXXXXX")
+    LC_ALL=C sed -E "s#([A-Za-z][A-Za-z0-9+.-]*://)[^/@[:space:]]+@#\\1[redacted]@#g" "$log_file" >"$redacted_log"
+    mv "$redacted_log" "$log_file"
+  fi
+  safe_cmd=$(printf "%s" "$cmd" | LC_ALL=C sed -E "s#([A-Za-z][A-Za-z0-9+.-]*://)[^/@[:space:]]+@#\\1[redacted]@#g")
   if [[ -z $(omarchy-default-agent 2>/dev/null || true) ]] || ! omarchy-notification-send \
     --urgency critical \
     "$(omarchy-i18n presentation.commandFailed "$code")" \
-    "$(omarchy-i18n presentation.commandFailedBody "$cmd")" \
-    --exec omarchy-agent-error "$code" "$log_file" "$cmd"; then
+    "$(omarchy-i18n presentation.commandFailedBody "$safe_cmd")" \
+    --exec omarchy-agent-error "$code" "$log_file" "$safe_cmd"; then
     rm -f "$log_file"
   fi
 fi
