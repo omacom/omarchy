@@ -195,11 +195,11 @@ dictate() { echo "$DICTATE_LIVE" > "$DICTATION_LOG"; }
 export -f dictate
 live() { omarchy-dictation-dictate start; [[ $(cat "$DICTATION_LOG") == "$1" ]] || fail "$2"; }
 live 1 "Omarchy Dictation types as you speak"
-omarchy-toggle-live-dictation >/dev/null
+omarchy-dictation-live >/dev/null
 live 0 "live dictation can be toggled off"
-omarchy-toggle-live-dictation off >/dev/null
+omarchy-dictation-live off >/dev/null
 live 0 "live dictation stays off when turned off twice"
-omarchy-toggle-live-dictation on >/dev/null
+omarchy-dictation-live on >/dev/null
 live 1 "live dictation can be turned on again"
 unset -f dictate
 pass "live dictation can be toggled"
