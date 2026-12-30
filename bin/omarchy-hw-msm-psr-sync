@@ -136,7 +136,7 @@ if [[ ${backends[*]} == "none" ]]; then
 
   OMARCHY_BOOT_LIMINE_DROPINS=$limine_config_dir OMARCHY_BOOT_CMDLINE_DIR=$cmdline_dir \
     omarchy-boot-cmdline set "$group" msm.psr_enabled=1
-  echo rebuild
+  echo early
   exit 0
 fi
 

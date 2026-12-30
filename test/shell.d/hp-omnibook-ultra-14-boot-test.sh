@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+require_platform_fixtures "hp-omnibook-ultra-14-boot-test.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -31,6 +32,10 @@ SH
 cat >"$mock_bin/omarchy-boot-cmdline" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$TEST_CMDLINE_LOG"
+SH
+cat >"$mock_bin/omarchy-boot-rebuild" <<'SH'
+#!/bin/bash
+echo rebuild >>"$TEST_REBUILD_LOG"
 SH
 cat >"$mock_bin/omarchy-boot-sync" <<'SH'
 #!/bin/bash
@@ -78,11 +83,27 @@ run_psr_sync() {
 }
 
 cmdline_log="$test_tmp/cmdline.log"
+rebuild_log="$test_tmp/rebuild.log"
 : >"$cmdline_log"
-TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf
-[[ $(<"$cmdline_log") == "set hp-omnibook-ultra-14-psr msm.psr_enabled=1" ]] ||
-  fail "boot leaf enables PSR on HP OmniBook Ultra 14" "$(<"$cmdline_log")"
-pass "boot leaf enables PSR on HP OmniBook Ultra 14"
+: >"$rebuild_log"
+TEST_CMDLINE_LOG="$cmdline_log" TEST_REBUILD_LOG="$rebuild_log" run_boot_leaf
+[[ $(<"$cmdline_log") == "set hp-omnibook-ultra-14-psr msm.psr_enabled=1" && $(<"$rebuild_log") == "rebuild" ]] ||
+  fail "boot leaf enables PSR and rebuilds on standalone rerun" "$(<"$cmdline_log") / $(<"$rebuild_log")"
+pass "boot leaf enables PSR and rebuilds on standalone rerun"
+
+: >"$cmdline_log"
+: >"$rebuild_log"
+OMARCHY_FIRST_INSTALL=1 TEST_CMDLINE_LOG="$cmdline_log" TEST_REBUILD_LOG="$rebuild_log" run_boot_leaf
+[[ $(<"$cmdline_log") == "set hp-omnibook-ultra-14-psr msm.psr_enabled=1" && ! -s $rebuild_log ]] ||
+  fail "boot leaf skips duplicate rebuild during first install" "$(<"$cmdline_log") / $(<"$rebuild_log")"
+pass "boot leaf skips duplicate rebuild during first install"
+
+: >"$cmdline_log"
+: >"$rebuild_log"
+OMARCHY_IMAGE_DEFERRED_HARDWARE=1 TEST_CMDLINE_LOG="$cmdline_log" TEST_REBUILD_LOG="$rebuild_log" run_boot_leaf
+[[ $(<"$cmdline_log") == "set hp-omnibook-ultra-14-psr msm.psr_enabled=1" && ! -s $rebuild_log ]] ||
+  fail "boot leaf skips duplicate rebuild during deferred hardware provisioning" "$(<"$cmdline_log") / $(<"$rebuild_log")"
+pass "boot leaf skips duplicate rebuild during deferred hardware provisioning"
 
 : >"$cmdline_log"
 TEST_DT="lenovo,thinkpad-t14s-gen7" TEST_CMDLINE_LOG="$cmdline_log" run_boot_leaf

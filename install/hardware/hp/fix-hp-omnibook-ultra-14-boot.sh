@@ -6,5 +6,9 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree hp,omnibook-ultra
   # 120 Hz OLED panel (SDC 0x4215, DPCD 0x70 = 0x04, PSR2 + Early Transport)
   # so ae01000.display-controller runtime-suspends on static screens
   # (~1.1-1.7 W idle power savings).
-  omarchy-hw-msm-psr-sync --allow-early-install hp-omnibook-ultra-14-psr >/dev/null
+  action=$(omarchy-hw-msm-psr-sync --allow-early-install hp-omnibook-ultra-14-psr) && {
+    if [[ $action == "rebuild" && ${OMARCHY_FIRST_INSTALL:-0} != "1" && ${OMARCHY_IMAGE_DEFERRED_HARDWARE:-0} != "1" ]]; then
+      omarchy-boot-rebuild
+    fi
+  }
 fi
