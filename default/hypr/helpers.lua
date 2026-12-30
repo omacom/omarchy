@@ -202,7 +202,7 @@ function o.bind(keys, description, dispatcher, options)
     dispatcher = hl.dsp.exec_cmd(dispatcher)
   end
 
-  hl.bind(keys, dispatcher, opts)
+  return hl.bind(keys, dispatcher, opts)
 end
 
 function o.rebind(keys, description, dispatcher, options)
@@ -346,8 +346,9 @@ function o.bind_hold(keys, press_description, press, release_description, releas
   release_options.release, release_options.transparent = true, true
   release_options.ignore_mods, release_options.non_consuming = true, true
 
-  o.bind(keys, press_description, on_press, press_options)
-  o.bind(keys, release_description, on_release, release_options)
+  local press_bind = o.bind(keys, press_description, on_press, press_options)
+  local release_bind = o.bind(keys, release_description, on_release, release_options)
+  return press_bind, release_bind
 end
 
 function o.notify(message)

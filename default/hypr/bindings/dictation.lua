@@ -32,22 +32,45 @@ end
 
 if o.dictation_installed() then
   o.bind("ALT + SPACE", "Toggle dictation", "omarchy-dictation toggle")
-  -- A modifier's mask changes between its press and release. Match the keysym
-  -- independently of that mask.
-  local hold = { ignore_mods = true }
-  local keys = { "ALT + Alt_R" }
+  local keyboard = require("default.hypr.keyboard")
+  local bindings = {}
+  local function bind_right_alt(altgr, reassigned)
+    local hold = { ignore_mods = true, long_press = altgr, non_consuming = altgr }
+    local function bind(key)
+      local press, release = o.bind_hold(key, "Start dictation (push-to-talk)", "omarchy-dictation start", "Stop dictation (push-to-talk)", "omarchy-dictation stop", hold)
+      bindings[#bindings + 1] = press
+      bindings[#bindings + 1] = release
+    end
 
-  -- Where Right Alt types characters as AltGr, it records only once held alone
-  -- past the repeat delay, which any other key cancels. Hyprland resolves binds
-  -- against the first layout, so Right Alt is ISO_Level3_Shift when an AltGr
-  -- layout leads and Alt_R when one sits behind US. The press half doesn't
-  -- consume the key, or AltGr + 2 would be a partial match that swallows the 2.
-  if require("default.hypr.keyboard").altgr() then
-    hold.long_press, hold.non_consuming = true, true
-    table.insert(keys, "ISO_Level3_Shift")
+    -- Hyprland 0.57 can miss the keysym while another key is held.
+    if reassigned then
+      bind("ALT + Alt_R")
+      if altgr then bind("ISO_Level3_Shift") end
+    else
+      bind("code:108")
+    end
   end
 
-  for _, key in ipairs(keys) do
-    o.bind_hold(key, "Start dictation (push-to-talk)", "omarchy-dictation start", "Stop dictation (push-to-talk)", "omarchy-dictation stop", hold)
-  end
+  bind_right_alt(keyboard.right_alt_roles())
+  if #bindings == 0 then return end
+
+  -- Personal input.lua loads later. Check its map off the compositor thread,
+  -- and ignore replies to a previous reload.
+  hl.on("config.reloaded", function()
+    if keyboard.uses_default_keymap() then return end
+    for _, binding in ipairs(bindings) do
+      if tostring(binding) == "HL.Keybind(expired)" then return end
+    end
+    for _, binding in ipairs(bindings) do binding:remove() end
+    local request = math.random(1, 0x7fffffff)
+    o.apply_right_alt = function(id, altgr, reassigned)
+      if id ~= request then return end
+      o.apply_right_alt = nil
+      bind_right_alt(altgr, reassigned)
+    end
+    hl.exec_cmd('/usr/bin/lua -E "$OMARCHY_PATH/default/hypr/right-alt.lua" ' .. request
+      .. " " .. o.shell_quote(hl.get_config("input.kb_layout"))
+      .. " " .. o.shell_quote(hl.get_config("input.kb_variant"))
+      .. " " .. o.shell_quote(hl.get_config("input.kb_options")))
+  end)
 end

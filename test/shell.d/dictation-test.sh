@@ -445,7 +445,7 @@ local function binds(keys, command)
 end
 assert(#bindings == 3, "any installed backend receives Alt + Space and Right Alt, and nothing else")
 assert(binds("ALT + SPACE", "omarchy-dictation toggle"), "Alt + Space toggles dictation")
-assert(binds("ALT + Alt_R", "omarchy-dictation start") and binds("ALT + Alt_R", "omarchy-dictation stop"),
+assert(binds("code:108", "omarchy-dictation start") and binds("code:108", "omarchy-dictation stop"),
   "Right Alt starts dictation on press and stops it on release")
 assert(o.dictation_installed(), "personal dictation keys see the installed backend")
 bindings, installed = {}, false
@@ -455,35 +455,67 @@ assert(not o.dictation_installed(), "personal dictation keys release their keys 
 LUA
 pass "Alt + Space toggles dictation and Right Alt records while held, once a backend is installed"
 
-# Hyprland resolves binds against the first layout, so Right Alt is Alt_R when
-# US leads and ISO_Level3_Shift when an AltGr layout does. Where any layout
-# types with AltGr, Right Alt records only once held alone, so AltGr + 2 still
-# types @. Prints each push-to-talk key, and "hold" when it waits like that.
+# An AltGr layout keeps its typing chords. A layout that assigns Right Alt
+# another role keeps keysym matching so the key can still reach applications.
 printf 'some-backend\n' > "$config"
 push_to_talk() {
   printf 'XKBLAYOUT=%s\nXKBVARIANT=%s\n' "$1" "${2:-}" > "$XDG_CONFIG_HOME/omarchy/keyboard-layouts"
-  lua - <<'LUA'
+  KB_OPTIONS="${3:-}" KB_LAYOUT="${4:-}" lua - <<'LUA'
 local root = os.getenv("ROOT")
 package.path = root .. "/?.lua;" .. package.path
-o = {
-  tiny = function() return false end,
-  cmd_missing = function() return false end,
-  bind = function() end,
-  bind_hold = function(keys, _, _, _, _, options)
-    local alone = options.long_press and options.non_consuming
-    print(keys .. (alone and " hold" or ""))
+local input, reload, holds = nil, nil, {}
+require("default.hypr.helpers")
+hl = {
+  config = function(config) input = config.input end,
+  get_config = function(key) return input[key:match("input%.(.+)")] end,
+  on = function(event, callback) if event == "config.reloaded" then reload = callback end end,
+  dsp = { exec_cmd = function(command) return command end },
+  window_rule = function() end,
+  bind = function(keys, _, options)
+    local binding = { key = keys, options = options, remove = function(self) self.removed = true end }
+    table.insert(holds, binding)
+    return binding
+  end,
+  exec_cmd = function(command)
+    local pipe = assert(io.popen(command))
+    local reply = pipe:read("a")
+    assert(pipe:close())
+    assert(load(reply))()
   end,
 }
+o.tiny = function() return false end
+o.cmd_missing = function() return false end
 dofile(root .. "/default/hypr/bindings/dictation.lua")
+require("default.hypr.input")
+if os.getenv("KB_OPTIONS") ~= "" then input.kb_options = os.getenv("KB_OPTIONS") end
+if os.getenv("KB_LAYOUT") ~= "" then input.kb_layout = os.getenv("KB_LAYOUT") end
+if reload then reload() end
+for _, binding in ipairs(holds) do
+  local options = binding.options
+  if not binding.removed and not options.release and binding.key ~= "ALT + SPACE" then
+    print(binding.key .. (options.long_press and options.non_consuming and " hold" or ""))
+  end
+end
 LUA
 }
-[[ $(push_to_talk us) == "ALT + Alt_R" ]] || fail "US keeps the instant Right Alt hold" "$(push_to_talk us)"
-[[ $(push_to_talk dk) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "a leading AltGr layout holds AltGr alone to dictate" "$(push_to_talk dk)"
-[[ $(push_to_talk us,se) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "AltGr behind US keeps typing @" "$(push_to_talk us,se)"
-[[ $(push_to_talk us intl) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "US International keeps AltGr for typing" "$(push_to_talk us intl)"
+# Return the helper's compositor callback to the test Lua state.
+cat > "$test_tmp/bin/hyprctl" <<'SH'
+#!/bin/bash
+[[ $1 == "eval" ]] && echo "$2"
+SH
+[[ $(push_to_talk us "" "" dk) == "code:108 hold" ]] || fail "personal Danish keeps AltGr chords and hold-to-talk"
+[[ $(push_to_talk us "" omarchy:shift_caps_compose,ctrl:nocaps) == "code:108" ]] || fail "remapping Caps Lock leaves Right Alt alone"
+[[ $(push_to_talk us) == "code:108" ]] || fail "US keeps the instant Right Alt hold" "$(push_to_talk us)"
+[[ $(push_to_talk us "" compose:ralt) == "ALT + Alt_R" ]] || fail "Right Alt as Compose stays available to applications"
+[[ $(push_to_talk us "" omarchy:shift_caps_compose,altwin:swap_alt_win) == "ALT + Alt_R" ]] || fail "dictation follows Alt when Super and Alt swap"
+[[ $(push_to_talk dk) == "code:108 hold" ]] || fail "a leading AltGr layout holds AltGr alone to dictate" "$(push_to_talk dk)"
+[[ $(push_to_talk us,se) == "code:108 hold" ]] || fail "AltGr behind US keeps typing @" "$(push_to_talk us,se)"
+[[ $(push_to_talk us intl) == "code:108 hold" ]] || fail "US International keeps AltGr for typing" "$(push_to_talk us intl)"
+[[ $(push_to_talk kr kr104) == "ALT + Alt_R" ]] || fail "Korean Hangul keeps its Right Alt key"
+[[ $(push_to_talk dk,kr ,kr104) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "mixed AltGr and Hangul layouts keep their keysyms"
 mkdir -p "$XDG_CONFIG_HOME/fcitx5"
 printf '[Groups/0/Items/0]\nName=keyboard-us\n[Groups/0/Items/1]\nName=keyboard-se\n' > "$XDG_CONFIG_HOME/fcitx5/profile"
-[[ $(push_to_talk us) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "Fcitx Swedish keeps AltGr for typing" "$(push_to_talk us)"
+[[ $(push_to_talk us) == "code:108 hold" ]] || fail "Fcitx Swedish keeps AltGr for typing" "$(push_to_talk us)"
 rm -r "$XDG_CONFIG_HOME/fcitx5" "$XDG_CONFIG_HOME/omarchy/keyboard-layouts"
 pass "Right Alt records at once on US and once held alone where it is AltGr"
 
