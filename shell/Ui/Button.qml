@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Window
 import qs.Commons
 import qs.Commons as Commons
 
@@ -43,6 +44,7 @@ BorderSurface {
   property real iconSize: Style.font.icon
   property real iconRotation: 0
   property bool iconSpinning: false
+  readonly property bool iconSpinRunning: iconSpinAnimation.running
   property real horizontalPadding: Style.spacing.controlPaddingX
   property real verticalPadding: Style.spacing.controlPaddingY
   property bool leftAlign: false
@@ -194,11 +196,12 @@ BorderSurface {
       anchors.verticalCenter: parent.verticalCenter
 
       RotationAnimation on rotation {
+        id: iconSpinAnimation
         from: 0
         to: 360
         duration: Style.duration(900)
         loops: Animation.Infinite
-        running: root.iconSpinning && !Style.reduceMotion
+        running: root.iconSpinning && iconGlyph.visible && !!iconGlyph.Window.window && iconGlyph.Window.window.visible && !Style.reduceMotion
       }
     }
 

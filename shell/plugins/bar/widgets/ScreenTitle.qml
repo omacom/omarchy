@@ -12,10 +12,14 @@ BarWidget {
 
   property string version: ""
   property real freeMemory: 0
+  property bool meminfoLoaded: false
+  readonly property bool pollingActive: root.visible && !(root.bar && (root.bar.barHidden || root.bar.sessionLocked))
 
   visible: !vertical && version !== ""
   implicitWidth: visible ? label.implicitWidth + Style.space(16) : 0
   implicitHeight: barSize
+
+  onPollingActiveChanged: if (pollingActive && meminfoLoaded) meminfo.reload()
 
   Process {
     running: true
@@ -29,15 +33,17 @@ BarWidget {
     id: meminfo
     path: "/proc/meminfo"
     onLoaded: {
+      root.meminfoLoaded = true
       var match = text().match(/^MemAvailable:\s+(\d+) kB/m)
       if (match) root.freeMemory = Number(match[1]) * 1024
     }
   }
 
   Timer {
+    id: refreshTimer
     interval: 5000
     repeat: true
-    running: root.visible && !(root.bar && root.bar.barHidden)
+    running: root.pollingActive
     onTriggered: meminfo.reload()
   }
 

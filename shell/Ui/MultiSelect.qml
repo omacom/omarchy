@@ -58,6 +58,7 @@ Item {
   // into the [{ value, label, description }] shape for delegate use.
   property var resolvedOptions: []
   property bool loadingOptions: false
+  readonly property bool loadingSpinnerRunning: refreshSpinAnimation.running
   property string optionsError: ""
 
   function normalizeOption(o) {
@@ -515,6 +516,7 @@ Item {
                   : Border.controlSpec("normal", root.foreground, root.accent)
 
                 Text {
+                  id: refreshGlyph
                   textFormat: Text.PlainText
                   anchors.centerIn: parent
                   text: root.loadingOptions ? "󰦖" : "󰑐"
@@ -523,7 +525,9 @@ Item {
                   font.pixelSize: Style.font.body
 
                   RotationAnimator on rotation {
-                    running: root.loadingOptions && !Style.reduceMotion
+                    id: refreshSpinAnimation
+                    running: root.loadingOptions && popup.visible && !!root.Window.window && root.Window.window.visible && !Style.reduceMotion
+                    onRunningChanged: if (!running) refreshGlyph.rotation = 0
                     from: 0; to: 360
                     duration: Style.duration(800)
                     loops: Animation.Infinite
