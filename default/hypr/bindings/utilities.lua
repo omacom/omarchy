@@ -105,29 +105,22 @@ local function is_capture_region_selection(layer)
     return false
   end
 
-  local values = environ:read("*a") or ""
+  local values = "\0" .. (environ:read("*a") or "")
   environ:close()
-  for value in values:gmatch("[^%z]+") do
-    if value == "OMARCHY_CAPTURE_REGION_PICKER=1" then
-      return true
-    end
-  end
-
-  return false
+  return values:find("\0OMARCHY_CAPTURE_REGION_PICKER=1\0", 1, true) ~= nil
 end
 
-local capture_region_selection_layers = {}
-local capture_region_selection_layer_count = 0
+-- Slurp opens one layer per monitor and can already be gone when the layers close.
+local selection_layers = {}
 
 hl.on("layer.opened", function(layer)
-  if not is_capture_region_selection(layer) or capture_region_selection_layers[layer.address] then
+  if not is_capture_region_selection(layer) then
     return
   end
 
-  capture_region_selection_layers[layer.address] = true
-  capture_region_selection_layer_count = capture_region_selection_layer_count + 1
-
-  if capture_region_selection_layer_count == 1 then
+  local first = next(selection_layers) == nil
+  selection_layers[layer.address] = true
+  if first then
     for keys, mode in pairs(selection_keys) do
       if not selection_bind_alive(selection_binds[keys]) then
         selection_binds[keys] = hl.bind(keys, hl.dsp.exec_cmd("omarchy-capture-region " .. mode))
@@ -138,14 +131,12 @@ hl.on("layer.opened", function(layer)
 end)
 
 hl.on("layer.closed", function(layer)
-  if not layer.address or not capture_region_selection_layers[layer.address] then
+  if not selection_layers[layer.address] then
     return
   end
 
-  capture_region_selection_layers[layer.address] = nil
-  capture_region_selection_layer_count = capture_region_selection_layer_count - 1
-
-  if capture_region_selection_layer_count == 0 then
+  selection_layers[layer.address] = nil
+  if not next(selection_layers) then
     for _, keybind in pairs(selection_binds) do
       if selection_bind_alive(keybind) then
         keybind:set_enabled(false)

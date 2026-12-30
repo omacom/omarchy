@@ -18,26 +18,14 @@ state_home="$test_tmp/state"
 runtime_dir="$test_tmp/runtime"
 mkdir -p "$mock_bin" "$state_home" "$runtime_dir"
 
-# Start a live fake picker carrying OMARCHY_CAPTURE_REGION_PICKER=1 so --take-*
-# finds an owned /proc/<pid>/environ entry even after receiving SIGTERM.
-OMARCHY_CAPTURE_REGION_PICKER=1 bash -c 'trap "" TERM; exec sleep 30' &
+# Reuse one picker for all marker checks. Ignore TERM before publishing the marker.
+env --ignore-signal=TERM OMARCHY_CAPTURE_REGION_PICKER=1 sleep 30 &
 picker_pid=$!
-
-picker_ready=false
-for ((attempt = 0; attempt < 100; attempt++)); do
-  if [[ -r /proc/$picker_pid/environ ]]; then
-    {
-      while IFS= read -r -d '' variable; do
-        if [[ $variable == "OMARCHY_CAPTURE_REGION_PICKER=1" ]]; then
-          picker_ready=true
-          break 2
-        fi
-      done <"/proc/$picker_pid/environ"
-    } 2>/dev/null || true
-  fi
+for _ in {1..100}; do
+  grep -zFxq OMARCHY_CAPTURE_REGION_PICKER=1 "/proc/$picker_pid/environ" && break
   sleep 0.05
 done
-[[ $picker_ready == true ]] || fail "fake capture-region picker exposed its environment"
+grep -zFxq OMARCHY_CAPTURE_REGION_PICKER=1 "/proc/$picker_pid/environ" || fail "fake capture-region picker exposed its environment"
 
 # The take binds only fire while an owned slurp is up, so pgrep returns the
 # tagged background picker PID. slurp exits empty, optionally leaving the marker.

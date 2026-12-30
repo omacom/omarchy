@@ -158,28 +158,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-process_has_env() {
-  local pid=$1 expected=$2 variable
-
-  [[ -r /proc/$pid/environ ]] || return 1
-  while IFS= read -r -d '' variable; do
-    [[ $variable == "$expected" ]] && return 0
-  done 2>/dev/null <"/proc/$pid/environ"
-
-  return 1
-}
-
-wait_for_process_env() {
-  local pid=$1 expected=$2 attempt
-
-  for ((attempt = 0; attempt < 100; attempt++)); do
-    process_has_env "$pid" "$expected" && return 0
-    sleep 0.05
-  done
-
-  return 1
-}
-
 cat >"$stub_bin/hyprctl" <<'STUB'
 #!/bin/bash
 case $1 in
@@ -238,19 +216,14 @@ tagged_selection=$(PATH="$stub_bin/tag-bin:$PATH" XDG_RUNTIME_DIR="$stub_bin/run
 pass "capture-region tags the slurp process it launches"
 
 cp "$(command -v sleep)" "$stub_bin/ctrl-bin/slurp"
-cat >"$stub_bin/ctrl-bin/pgrep" <<'SH'
+# Exercise real process matching, scoped to this test's children.
+export PICKER_TEST_PID=$$
+for cmd in pgrep pkill; do
+  cat >"$stub_bin/ctrl-bin/$cmd" <<'SH'
 #!/bin/bash
-for pid in $PGREP_PIDS; do
-  printf '%s\n' "$pid"
-done
+exec "/usr/bin/${0##*/}" -P "$PICKER_TEST_PID" "$@"
 SH
-cat >"$stub_bin/ctrl-bin/pkill" <<'SH'
-#!/bin/bash
-# Only unpatched code invokes pkill; forward to real kill on PGREP_PIDS so tests catch indiscriminate kills.
-for pid in $PGREP_PIDS; do
-  kill "$pid" 2>/dev/null || true
 done
-SH
 cat >"$stub_bin/ctrl-bin/hyprctl" <<'SH'
 #!/bin/bash
 case ${1:-} in
@@ -263,53 +236,46 @@ esac
 SH
 chmod +x "$stub_bin/ctrl-bin/pgrep" "$stub_bin/ctrl-bin/pkill" "$stub_bin/ctrl-bin/hyprctl"
 
-"$stub_bin/ctrl-bin/slurp" 30 &
-plain_pid=$!
-for ((attempt = 0; attempt < 100; attempt++)); do
-  [[ -r /proc/$plain_pid/environ ]] && break
-  sleep 0.05
-done
+wait_for_slurp() {
+  for _ in {1..100}; do
+    [[ $(cat "/proc/$1/comm" 2>/dev/null) == "slurp" ]] && return
+    sleep 0.05
+  done
+  fail "fake slurp did not start"
+}
 
-ctrl_log="$stub_bin/hyprctl.log"
-: >"$ctrl_log"
-PGREP_PIDS="$plain_pid" HYPRCTL_LOG="$ctrl_log" XDG_RUNTIME_DIR="$stub_bin/runtime" \
-  PATH="$stub_bin/ctrl-bin:$PATH" "$ROOT/bin/omarchy-capture-region" --select-window next
-[[ ! -s $ctrl_log ]] || fail "select-window ignores an untagged slurp process" "$(<"$ctrl_log")"
+export HYPRCTL_LOG="$stub_bin/hyprctl.log" XDG_RUNTIME_DIR="$stub_bin/runtime" PATH="$stub_bin/ctrl-bin:$PATH"
+: >"$HYPRCTL_LOG"
+slurp 30 &
+plain_pid=$!
+wait_for_slurp "$plain_pid"
+
+"$ROOT/bin/omarchy-capture-region" --select-window next
+[[ ! -s $HYPRCTL_LOG ]] || fail "select-window ignores an untagged slurp process" "$(<"$HYPRCTL_LOG")"
 
 for take_flag in --take-window --take-fullscreen; do
-  PGREP_PIDS="$plain_pid" HYPRCTL_LOG="$ctrl_log" XDG_RUNTIME_DIR="$stub_bin/runtime" \
-    PATH="$stub_bin/ctrl-bin:$PATH" "$ROOT/bin/omarchy-capture-region" "$take_flag"
+  "$ROOT/bin/omarchy-capture-region" "$take_flag"
   kill -0 "$plain_pid" 2>/dev/null || fail "$take_flag leaves an untagged slurp process running"
 done
-[[ ! -e "$stub_bin/runtime/omarchy-capture-region-window" && ! -e "$stub_bin/runtime/omarchy-capture-region-fullscreen" ]] ||
+[[ ! -e $XDG_RUNTIME_DIR/omarchy-capture-region-window && ! -e $XDG_RUNTIME_DIR/omarchy-capture-region-fullscreen ]] ||
   fail "take actions write no markers when only an untagged slurp is running"
 pass "picker keyboard controls ignore an untagged slurp process"
 
-OMARCHY_CAPTURE_REGION_PICKER=1 "$stub_bin/ctrl-bin/slurp" 30 &
-owned_pid=$!
-wait_for_process_env "$owned_pid" "OMARCHY_CAPTURE_REGION_PICKER=1" ||
-  fail "owned fake slurp never exposed its picker marker"
+for mode in window fullscreen; do
+  OMARCHY_CAPTURE_REGION_PICKER=1 slurp 30 &
+  owned_pid=$!
+  wait_for_slurp "$owned_pid"
 
-PGREP_PIDS="$owned_pid $plain_pid" HYPRCTL_LOG="$ctrl_log" XDG_RUNTIME_DIR="$stub_bin/runtime" \
-  PATH="$stub_bin/ctrl-bin:$PATH" "$ROOT/bin/omarchy-capture-region" --select-window next
-[[ -s $ctrl_log ]] || fail "select-window runs when an owned slurp picker is running"
+  : >"$HYPRCTL_LOG"
+  "$ROOT/bin/omarchy-capture-region" --select-window next
+  [[ -s $HYPRCTL_LOG ]] || fail "select-window runs when an owned slurp picker is running"
 
-PGREP_PIDS="$owned_pid $plain_pid" HYPRCTL_LOG="$ctrl_log" XDG_RUNTIME_DIR="$stub_bin/runtime" \
-  PATH="$stub_bin/ctrl-bin:$PATH" "$ROOT/bin/omarchy-capture-region" --take-window
-wait "$owned_pid" 2>/dev/null && fail "take-window dismisses the owned slurp picker"
-owned_pid=""
-[[ -e "$stub_bin/runtime/omarchy-capture-region-window" ]] || fail "take-window writes the window marker"
-kill -0 "$plain_pid" 2>/dev/null || fail "take-window leaves an untagged slurp process alive"
-
-OMARCHY_CAPTURE_REGION_PICKER=1 "$stub_bin/ctrl-bin/slurp" 30 &
-owned_pid=$!
-wait_for_process_env "$owned_pid" "OMARCHY_CAPTURE_REGION_PICKER=1" ||
-  fail "second owned fake slurp never exposed its picker marker"
-
-PGREP_PIDS="$owned_pid $plain_pid" HYPRCTL_LOG="$ctrl_log" XDG_RUNTIME_DIR="$stub_bin/runtime" \
-  PATH="$stub_bin/ctrl-bin:$PATH" "$ROOT/bin/omarchy-capture-region" --take-fullscreen
-wait "$owned_pid" 2>/dev/null && fail "take-fullscreen dismisses the owned slurp picker"
-owned_pid=""
-[[ -e "$stub_bin/runtime/omarchy-capture-region-fullscreen" ]] || fail "take-fullscreen writes the fullscreen marker"
-kill -0 "$plain_pid" 2>/dev/null || fail "take-fullscreen leaves an untagged slurp process alive"
+  "$ROOT/bin/omarchy-capture-region" "--take-$mode"
+  status=0
+  wait "$owned_pid" 2>/dev/null || status=$?
+  owned_pid=""
+  (( status == 143 )) || fail "take-$mode sends SIGTERM to the owned slurp picker" "status $status"
+  [[ -e $XDG_RUNTIME_DIR/omarchy-capture-region-$mode ]] || fail "take-$mode writes the $mode marker"
+  kill -0 "$plain_pid" 2>/dev/null || fail "take-$mode leaves an untagged slurp process alive"
+done
 pass "picker keyboard controls target only the owned slurp picker"
