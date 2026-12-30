@@ -792,6 +792,25 @@ pass "clipboard file paste helper copy-only copies file content"
 [[ ! -e "$TMPDIR/wtype" ]] || fail "clipboard file paste helper copy-only skips paste keystroke"
 pass "clipboard file paste helper copy-only skips paste keystroke"
 
+expected_paste_file_usage="Usage: omarchy-clipboard-paste-file [--copy-only] <mime-type> <path>"
+check_paste_file_help() {
+  local status=0
+  rm -f "$TMPDIR/copied" "$TMPDIR/wtype" "$TMPDIR/help.out" "$TMPDIR/help.err"
+  WL_COPY_OUT="$TMPDIR/copied" WTYPE_OUT="$TMPDIR/wtype" PATH="$TMPDIR/bin:$PATH" \
+    "$ROOT/bin/omarchy-clipboard-paste-file" "$@" >"$TMPDIR/help.out" 2>"$TMPDIR/help.err" || status=$?
+  (( status == 0 )) || fail "clipboard file paste helper $* exits 0" "status=$status err=$(<"$TMPDIR/help.err")"
+  [[ $(<"$TMPDIR/help.out") == "$expected_paste_file_usage" && ! -s $TMPDIR/help.err ]] ||
+    fail "clipboard file paste helper $* prints usage only to stdout" "out=$(<"$TMPDIR/help.out") err=$(<"$TMPDIR/help.err")"
+  [[ ! -e $TMPDIR/copied && ! -e $TMPDIR/wtype ]] ||
+    fail "clipboard file paste helper $* does not touch the clipboard"
+}
+check_paste_file_help --help
+check_paste_file_help -h
+check_paste_file_help --copy-only --help
+check_paste_file_help --copy-only --help "$TMPDIR/image.png"
+check_paste_file_help --copy-only image/png "$TMPDIR/image.png" --help
+pass "clipboard file paste helper prints usage to stdout and exits 0 for help flags"
+
 jq -n --arg url 'https://example.com/docs' --arg text "$(printf 'plain text\nsecond line')" --arg image "$TMPDIR/image.png" \
   '[{type:"text", text:$url}, {type:"text", text:$text}, {type:"image", mime:"image/png", path:$image}]' >"$TMPDIR/home/.local/state/omarchy/clipboard-history.json"
 

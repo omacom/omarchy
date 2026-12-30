@@ -6,6 +6,12 @@
 # omarchy:examples=omarchy clipboard paste file image/png /tmp/screenshot.png
 # omarchy:hidden=true
 
+usage="Usage: omarchy-clipboard-paste-file [--copy-only] <mime-type> <path>"
+for arg in "$@"; do
+  [[ $arg == "--" ]] && break
+  [[ $arg == "-h" || $arg == "--help" ]] && { echo "$usage"; exit 0; }
+done
+
 copy_only=false
 
 if [[ ${1:-} == "--copy-only" ]]; then
@@ -17,7 +23,7 @@ mime=${1:-}
 path=${2:-}
 
 if [[ -z $mime || -z $path ]]; then
-  echo "Usage: omarchy-clipboard-paste-file [--copy-only] <mime-type> <path>" >&2
+  echo "$usage" >&2
   exit 1
 fi
 
