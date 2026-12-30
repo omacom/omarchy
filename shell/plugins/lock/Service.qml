@@ -78,6 +78,8 @@ Item {
   property bool responseVisible: false
   property string conversationMessage: ""
   property bool conversationError: false
+  // The part of it that PAM said was wrong.
+  property string conversationErrors: ""
   property string failureMessage: ""
   property int failedAttempts: 0
   property string backgroundPath: ""
@@ -358,6 +360,8 @@ Item {
   // then takes both away again if nothing else happens. The idle service
   // repeats the same request without sleeping, so the sleep has to be seen.
   function noteSleepRequested() {
+    // As at a blank: whoever comes back may type a password first.
+    responseVisible = false
     if (!lockRequested || !fingerprintPaused) return
     // logind holds a suspend for its inhibitor delay, at most 15 seconds here.
     fingerprintResumeTimer.ticksLeft = 20
@@ -418,6 +422,8 @@ Item {
   function runBlank() {
     pauseFingerprint()
     wokeAtMs = 0
+    // Whoever comes back may type a password before the prompt is lit again.
+    responseVisible = false
     if (!blankProcess.running) blankProcess.running = true
   }
 
@@ -471,25 +477,38 @@ Item {
       // if no prompt follows at once, and then PAM has gone on to something
       // else, so the typed password answers nothing after it.
       if (pendingPassword.length > 0 && !passwordPam.messageIsError) {
-        heldMessage.message = passwordPam.message
-        heldMessage.restart()
+        heldMessage.message = heldMessage.running ? joinMessages(heldMessage.message, passwordPam.message) : passwordPam.message
+        if (!heldMessage.running) heldMessage.restart()
         return
       }
       // An error shows at once, and expires the typed password just the same.
       heldMessage.stop()
       pendingPassword = ""
-      conversationMessage = passwordPam.message
-      conversationError = passwordPam.messageIsError
+      showConversationMessage(passwordPam.message, passwordPam.messageIsError)
       runWake()
     }
+  }
+
+  // PAM can say several things in a row (why it refused, then what to enter),
+  // so each goes under the last, a repeated one once. What it says is wrong
+  // replaces what it said along the way.
+  function showConversationMessage(text, error) {
+    if (error) conversationErrors = joinMessages(conversationErrors, text)
+    conversationMessage = error ? conversationErrors : joinMessages(conversationMessage, text)
+    conversationError = error
+  }
+
+  function joinMessages(before, text) {
+    text = text.replace(/^\n+|\s+$/g, "")
+    if (text === "") return before
+    var kept = ("\n" + before + "\n").replace("\n" + text + "\n", "\n").replace(/^\n+|\n+$/g, "")
+    return (kept + "\n" + text).replace(/^\n/, "").split("\n").slice(-60).join("\n")
   }
 
   function answerPrompt(response) {
     if (!awaitingResponse || !passwordPam.active || !passwordPam.responseRequired) return
     wakeForInput()
-    awaitingResponse = false
-    promptMessage = ""
-    responseVisible = false
+    clearConversation()
     passwordPam.respond(response)
   }
 
@@ -500,6 +519,7 @@ Item {
     responseVisible = false
     conversationMessage = ""
     conversationError = false
+    conversationErrors = ""
   }
 
   // Escape while PAM waits: drop the attempt without counting it as a failure.
@@ -525,7 +545,8 @@ Item {
     awaitingResponse = false
     promptMessage = ""
     responseVisible = false
-    if (!conversationError) conversationMessage = ""
+    conversationMessage = conversationErrors
+    conversationError = conversationErrors !== ""
     if (!lockRequested) return
 
     enteredPassword = ""
@@ -1173,8 +1194,7 @@ Item {
     interval: 250
     onTriggered: {
       root.pendingPassword = ""
-      root.conversationMessage = message
-      root.conversationError = false
+      root.showConversationMessage(message, false)
       root.runWake()
     }
   }

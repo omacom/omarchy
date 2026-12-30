@@ -54,6 +54,9 @@ Item {
     : 1
   readonly property bool answering: !authenticatingPassword || awaitingResponse
   readonly property bool masked: !(awaitingResponse && responseVisible)
+  // A prompt the field can't fit shows whole under it.
+  readonly property bool promptCut: awaitingResponse && (promptMetrics.advanceWidth > passwordInput.width || promptLine !== promptMessage)
+  readonly property string promptLine: promptMessage.split("\n").pop()
   readonly property bool showPasswordCursor: inputEnabled && answering && failureMessage.length === 0
   // Either way of unlocking is being checked: the field says so in place of
   // its prompt, so a touch of the reader reads as taken, like a typed password.
@@ -86,6 +89,19 @@ Item {
   // typing a password; only holding Backspace/Delete to clear stays useful.
   function dropsAutoRepeat(key) {
     return key !== Qt.Key_Backspace && key !== Qt.Key_Delete
+  }
+
+  // Qt sends a text field its key repeats as fresh presses, each right after a
+  // release of its own. Enter is told apart by that, so holding it answers one
+  // prompt and not the next one too.
+  property double enterReleasedAtMs: 0
+
+  function isEnter(key) {
+    return key === Qt.Key_Return || key === Qt.Key_Enter
+  }
+
+  function enterHeld(key, atMs) {
+    return isEnter(key) && atMs - enterReleasedAtMs < 20
   }
 
   function syncPasswordText() {
@@ -137,6 +153,13 @@ Item {
     font.pixelSize: root.passwordDotFontSize
     font.letterSpacing: root.passwordDotLetterSpacing
     text: "●".repeat(passwordInput.text.length)
+  }
+
+  TextMetrics {
+    id: promptMetrics
+    font.family: Style.font.family
+    font.pixelSize: root.fieldFontSize
+    text: root.promptLine
   }
 
   Rectangle {
@@ -251,9 +274,18 @@ Item {
           if (submitted.length > 0 || root.awaitingResponse) root.submitPassword(submitted)
         }
 
+        Keys.onReleased: function(event) {
+          if (root.isEnter(event.key)) root.enterReleasedAtMs = Date.now()
+        }
         Keys.onPressed: function(event) {
           root.wakeRequested()
-          if (event.isAutoRepeat && root.dropsAutoRepeat(event.key)) {
+          if (root.enterHeld(event.key, Date.now()) || (event.isAutoRepeat && root.dropsAutoRepeat(event.key))) {
+            event.accepted = true
+            return
+          }
+          // Undo could bring back a secret erased at one prompt in the clear
+          // at the next.
+          if (event.matches(StandardKey.Undo) || event.matches(StandardKey.Redo)) {
             event.accepted = true
             return
           }
@@ -271,7 +303,7 @@ Item {
         objectName: "passwordPlaceholder"
         textFormat: Text.PlainText
         anchors.fill: passwordInput
-        text: root.checking ? Commons.I18n.t("lock.checking") : (root.awaitingResponse ? root.promptMessage : (root.failureMessage.length > 0 ? root.failureMessage : root.placeholderText))
+        text: root.checking ? Commons.I18n.t("lock.checking") : (root.awaitingResponse ? root.promptLine : (root.failureMessage.length > 0 ? root.failureMessage : root.placeholderText))
         visible: passwordInput.text.length === 0
         color: root.checking ? Commons.Color.lock.text : (root.failureMessage.length > 0 ? Commons.Color.lock.textError : Commons.Color.lock.placeholder)
         font.family: Style.font.family
@@ -376,14 +408,18 @@ Item {
       anchors.top: fingerprintUnavailableNotice.visible ? fingerprintUnavailableNotice.bottom : inputField.bottom
       anchors.topMargin: 18
       anchors.horizontalCenter: inputField.horizontalCenter
-      width: Math.min(implicitWidth, parent.width - 80, root.fieldWidth * 2)
-      visible: root.conversationMessage.length > 0
-      text: root.conversationMessage
+      width: Math.min(parent.width - 80, root.fieldWidth * 2)
+      visible: text.length > 0
+      // The prompt, then as many of the latest lines as fit under it, less one
+      // for a line that wraps.
+      readonly property int room: Math.max(1, Math.floor((parent.height - y - 20) / (font.pixelSize * 1.4)))
+      readonly property var asked: root.promptCut ? root.promptMessage.split("\n") : []
+      text: asked.concat(root.conversationMessage.split("\n").slice(-Math.max(1, room - asked.length - 1))).join("\n")
       color: root.conversationError ? Commons.Color.lock.textError : Commons.Color.lock.text
       font.family: Style.font.family
       font.pixelSize: Style.font.heading
       wrapMode: Text.Wrap
-      maximumLineCount: 6
+      maximumLineCount: room
       elide: Text.ElideRight
       horizontalAlignment: Text.AlignHCenter
     }

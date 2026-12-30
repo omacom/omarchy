@@ -62,6 +62,11 @@ ShellRoot {
           root.assertTrue(!view.dropsAutoRepeat(kept[j]), "auto-repeat of key " + kept[j] + " still edits the field")
         }
 
+        view.enterReleasedAtMs = 1000
+        root.assertTrue(view.enterHeld(Qt.Key_Return, 1001) && view.enterHeld(Qt.Key_Enter, 1001), "an Enter right after its own release is a held one")
+        root.assertTrue(!view.enterHeld(Qt.Key_Return, 1060), "a second Enter is not a held one")
+        root.assertTrue(!view.enterHeld(Qt.Key_A, 1001), "only Enter is told apart by its release")
+
         view.destroy()
       } catch (error) {
         root.fail("lock autorepeat fixture threw: " + error)
