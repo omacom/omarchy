@@ -194,6 +194,37 @@ current_stamp=$(stat -c '%y:%i' -- "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" OMARCHY_UPDATE_INITRAMFS_STAMP="$current_stamp" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning && ! -e $test_tmp/state/omarchy/initramfs-warning ]] ||
   fail "rebuilding only the failed systemd-boot kernel did not clear its warning"
+# Repairing linux while linux-lts fails in the same update must drop linux from shared state
+# so rebuilding only linux-lts next clears the warning completely.
+printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+current_stamp=$(stat -c '%y:%i' -- "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")
+printf '%s\n' \
+  "(4/9) Updating Omarchy boot images..." \
+  "==> Starting build: '6.17.1-arch1-1'" \
+  "==> Initcpio image generation successful" \
+  "==> Starting build: '6.12.1-lts'" \
+  "==> ERROR: module not found" \
+  "mkinitcpio failed for kernel linux-lts (6.12.1-lts)" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" OMARCHY_UPDATE_INITRAMFS_STAMP="$current_stamp" analyze >/dev/null
+[[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "linux-lts" && ! -e $test_tmp/state/omarchy/initramfs-warning ]] ||
+  fail "repairing linux while linux-lts failed left stale linux in shared state" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")"
+current_stamp=$(stat -c '%y:%i' -- "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")
+printf '%s\n' "(4/9) Updating Omarchy boot images..." "==> Starting build: '6.12.1-lts'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" OMARCHY_UPDATE_INITRAMFS_STAMP="$current_stamp" analyze >/dev/null
+[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "rebuilding only linux-lts after linux was already repaired left a stale warning" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")"
+# Promoting an unresolved private fallback warning must still merge into a shared marker
+# created after our pre-package stamp so neither admin's failed kernel is lost.
+mkdir -p "$test_tmp/state/omarchy" "$test_tmp/sb-mods/6.17.1-zen1-1"
+printf 'linux-zen\n' >"$test_tmp/sb-mods/6.17.1-zen1-1/pkgbase"
+printf 'linux\n' >"$test_tmp/state/omarchy/initramfs-warning"
+printf 'linux-lts\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+printf '%s\n' "(4/9) Updating Omarchy boot images..." "==> Starting build: '6.17.1-zen1-1'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" OMARCHY_UPDATE_INITRAMFS_STAMP="missing" analyze >/dev/null
+[[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == $'linux\nlinux-lts' && ! -e $test_tmp/state/omarchy/initramfs-warning ]] ||
+  fail "promoting private linux warning lost linux when shared marker changed concurrently" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning")"
+rm -rf "$test_tmp/sb-mods/6.17.1-zen1-1"
+rm -f "$test_tmp/state/omarchy/initramfs-warning" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 # During a Limine-to-systemd-boot trial, a failure in 95-omarchy-boot-trial.hook
 # alongside a Limine failure must not be cleared by rebuilding only one kernel.
 rm -f "$test_tmp/state/omarchy/initramfs-warning" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"

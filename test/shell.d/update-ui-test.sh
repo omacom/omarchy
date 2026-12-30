@@ -1171,6 +1171,19 @@ def initramfs_warning():
     assert status["initramfsWarning"], "a later failure on another account left Reboot Now available"
     assert json.loads((live.root / "current.json").read_text())["initramfsWarning"], "the panel missed the warning"
 
+    # A GUI run that already persisted a scoped shared initramfs-warning must NOT have
+    # read_events recreate an empty private marker (which analyze-logs treats as wildcard '*').
+    private_initramfs = live.dir / "state/omarchy/initramfs-warning"
+    private_initramfs.unlink(missing_ok=True)
+    (shared / "initramfs-warning").write_text("linux\n")
+    live.start("event stage=verify; event warn=initramfs; event done; exit 0")
+    state = live.wait_done()
+    assert state["initramfsWarning"], f"shared warning not reflected on finished run: {state}"
+    assert not private_initramfs.exists(), "read_events recreated an empty private marker alongside a scoped shared marker"
+    log.write_text("Updating Omarchy boot images...\n==> Starting build: 6.17.2-arch1-1\n==> Initcpio image generation successful\n")
+    live.run(f"{ROOT}/bin/omarchy-update-analyze-logs", "0")
+    assert not (shared / "initramfs-warning").exists(), "targeted linux rebuild could not clear scoped shared warning"
+
 
 def terminal_preserves_unsafe():
     live = Live("event stage=verify; event fail=boot; exit 1")

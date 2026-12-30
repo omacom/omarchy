@@ -43,54 +43,68 @@ initramfs_state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/initramfs-warning
 system_state_dir="${OMARCHY_SYSTEM_STATE_DIR:-/var/lib/omarchy}"
 system_initramfs_state="$system_state_dir/initramfs-warning"
 
-# Serialize updates to the machine-wide marker and require a matching pre-package
-# stamp before an older clean build can shrink or clear it.
+# Serialize updates to the machine-wide marker. Removals require a matching
+# pre-package stamp so an older clean build cannot clear a newer failure from
+# another admin; additions always merge and advance the marker inode so no
+# unresolved failure is dropped or erased by an overlapping clean run.
 run_shared_initramfs_op() {
-  local mode=$1 expected_stamp=${2:-}
+  local expected_stamp=${1:-}
   local helper='
     set -euo pipefail
-    state_dir=$1 state_path=$2 mode=$3 expected_stamp=$4
+    state_dir=$1 state_path=$2 expected_stamp=$3
     mkdir -p "$state_dir"
     exec 9>"$state_dir/.initramfs-warning.lock"
     flock 9
     cur_stamp="missing"
+    declare -A merged=()
     if [[ -f $state_path && ! -L $state_path ]]; then
       cur_stamp=$(stat -c "%y:%i" -- "$state_path" 2>/dev/null || echo "missing")
+      has_named=0
+      while IFS= read -r line; do
+        [[ -n $line ]] || continue
+        merged["$line"]=1
+        has_named=1
+      done <"$state_path"
+      (( has_named )) || merged["*"]=1
     fi
-    mapfile -t incoming
-    if [[ $mode == "fail" ]]; then
-      declare -A merged=()
-      if [[ -f $state_path && ! -L $state_path ]]; then
-        while IFS= read -r line; do
-          [[ -n $line ]] && merged["$line"]=1
-        done <"$state_path"
-      fi
-      for line in "${incoming[@]}"; do
-        [[ -n $line ]] && merged["$line"]=1
+    adds=()
+    removes=()
+    while IFS= read -r op; do
+      case "$op" in
+        +*) [[ -n ${op#+} ]] && adds+=("${op#+}") ;;
+        -*) [[ -n ${op#-} ]] && removes+=("${op#-}") ;;
+      esac
+    done
+    changed=0
+    if [[ -z $expected_stamp || $cur_stamp == "$expected_stamp" ]]; then
+      for target in "${removes[@]}"; do
+        if [[ -n ${merged["$target"]:-} ]]; then
+          unset '\''merged[$target]'\''
+          changed=1
+        fi
       done
-      (( ${#merged[@]} > 0 )) || merged["*"]=1
-      tmp=$(mktemp "$state_dir/.initramfs-warning.XXXXXX")
-      printf "%s\n" "${!merged[@]}" | sort >"$tmp"
-      chmod 0644 "$tmp"
-      mv -f "$tmp" "$state_path"
-    elif [[ $mode == "ok" ]]; then
-      if [[ -n $expected_stamp && $cur_stamp != "$expected_stamp" ]]; then
-        exit 0
+    fi
+    for target in "${adds[@]}"; do
+      if [[ -z ${merged["$target"]:-} ]]; then
+        merged["$target"]=1
+        changed=1
       fi
-      if (( ${#incoming[@]} == 0 )); then
+    done
+    if (( changed || ${#adds[@]} > 0 )); then
+      if (( ${#merged[@]} == 0 )); then
         rm -f "$state_path"
       else
         tmp=$(mktemp "$state_dir/.initramfs-warning.XXXXXX")
-        printf "%s\n" "${incoming[@]}" | sort >"$tmp"
+        printf "%s\n" "${!merged[@]}" | sort >"$tmp"
         chmod 0644 "$tmp"
         mv -f "$tmp" "$state_path"
       fi
     fi
   '
   if [[ -n ${OMARCHY_SYSTEM_STATE_DIR:-} ]]; then
-    bash -c "$helper" _ "$system_state_dir" "$system_initramfs_state" "$mode" "$expected_stamp" 2>/dev/null
+    bash -c "$helper" _ "$system_state_dir" "$system_initramfs_state" "$expected_stamp" 2>/dev/null
   elif [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
-    sudo -n bash -c "$helper" _ "$system_state_dir" "$system_initramfs_state" "$mode" "$expected_stamp" 2>/dev/null
+    sudo -n bash -c "$helper" _ "$system_state_dir" "$system_initramfs_state" "$expected_stamp" 2>/dev/null
   else
     return 1
   fi
@@ -269,105 +283,148 @@ initramfs_result="${scan_lines[0]:-none}"
 read -r -a failed_targets <<<"${scan_lines[1]:-}"
 read -r -a succeeded_targets <<<"${scan_lines[2]:-}"
 
-# Let the updater renew sudo once. Cleanup and a declined prompt still record a private warning.
-if [[ ${OMARCHY_UPDATE_CHECK_AUTH:-} == 1 && -z ${OMARCHY_SYSTEM_STATE_DIR:-} ]] &&
-  { (( boot_rebuild_failed )) || [[ $initramfs_result == failed || ( $initramfs_result == ok && ( -e $system_initramfs_state || -e $initramfs_state ) ) ]]; } &&
-  ! sudo -n true 2>/dev/null; then
-  exit 75
+declare -A shared_targets=()
+if [[ -f $system_initramfs_state && ! -L $system_initramfs_state ]]; then
+  has_named=0
+  while IFS= read -r target; do
+    [[ -n $target ]] || continue
+    shared_targets["$target"]=1
+    has_named=1
+  done <"$system_initramfs_state"
+  (( has_named )) || shared_targets["*"]=1
 fi
 
-if (( boot_rebuild_failed )); then
-  printf '\e[31m%s\e[0m\n\n' "$(omarchy-i18n update.bootImageRebuildFailed)"
+declare -A private_targets=()
+if [[ -f $initramfs_state && ! -L $initramfs_state ]]; then
+  has_named=0
+  while IFS= read -r target; do
+    [[ -n $target ]] || continue
+    private_targets["$target"]=1
+    has_named=1
+  done <"$initramfs_state"
+  (( has_named )) || private_targets["*"]=1
 fi
-
-declare -A unresolved_targets=()
-for state_file in "$system_initramfs_state" "$initramfs_state"; do
-  if [[ -f $state_file && ! -L $state_file ]]; then
-    has_named=0
-    while IFS= read -r target; do
-      [[ -n $target ]] || continue
-      unresolved_targets["$target"]=1
-      has_named=1
-    done <"$state_file"
-    (( has_named )) || unresolved_targets["*"]=1
-  fi
-done
 
 declare -A succeeded_map=()
+declare -A remove_map=()
 for target in "${succeeded_targets[@]}"; do
   [[ -n $target ]] || continue
   succeeded_map["$target"]=1
-  unset 'unresolved_targets[$target]'
+  remove_map["$target"]=1
 done
 
-if [[ $initramfs_result == "failed" ]] || (( boot_rebuild_failed )); then
-  for target in "${failed_targets[@]}"; do
-    [[ -n $target ]] || continue
-    unresolved_targets["$target"]=1
-  done
-  if (( boot_rebuild_failed && ${#failed_targets[@]} == 0 )); then
-    unresolved_targets["*"]=1
-  fi
-  (( ${#unresolved_targets[@]} > 0 )) || unresolved_targets["*"]=1
-  if printf '%s\n' "${!unresolved_targets[@]}" | sort | run_shared_initramfs_op fail ""; then
-    rm -f "$initramfs_state" 2>/dev/null || true
-  else
-    mkdir -p -m 700 "${initramfs_state%/*}" 2>/dev/null || true
-    if [[ ! -L $initramfs_state ]]; then
-      printf '%s\n' "${!unresolved_targets[@]}" | sort >"$initramfs_state" 2>/dev/null || true
-    fi
-  fi
-  [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "warn=initramfs" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
-  if [[ $initramfs_result == "failed" ]]; then
-    echo -e '\e[31mError: Initramfs generation may have failed. Review logs before restart.\e[0m'
-    echo
-  fi
-elif [[ $initramfs_result == "ok" ]]; then
+declare -A private_unresolved=()
+for target in "${!private_targets[@]}"; do
+  [[ -n ${succeeded_map["$target"]:-} ]] || private_unresolved["$target"]=1
+done
+
+declare -A all_unresolved=()
+for target in "${!shared_targets[@]}" "${!private_targets[@]}"; do
+  [[ -n ${succeeded_map["$target"]:-} ]] || all_unresolved["$target"]=1
+done
+
+if [[ $initramfs_result == "ok" ]] && (( !boot_rebuild_failed && ${#all_unresolved[@]} > 0 )); then
   # A full rebuild also covers an unknown failure or a kernel since removed.
   # Mirror installed_kernels() in omarchy-boot-rebuild so an unowned module tree
   # retained by kernel-modules-hook for a removed running kernel does not keep
   # the reboot warning alive once every installed kernel package has rebuilt.
-  if (( ${#unresolved_targets[@]} )); then
-    all_pkgs=()
-    owned_pkgs=()
-    for pkgbase_file in "$modules_dir"/*/pkgbase; do
-      [[ -f $pkgbase_file ]] || continue
-      dir=${pkgbase_file%/pkgbase}
-      pkg=$(<"$pkgbase_file")
-      pkg=${pkg%%[[:space:]]*}
-      [[ -n $pkg ]] || continue
-      all_pkgs+=("$pkg")
-      if pacman -Qo -- "$dir/modules.builtin" &>/dev/null; then
-        owned_pkgs+=("$pkg")
+  all_pkgs=()
+  owned_pkgs=()
+  for pkgbase_file in "$modules_dir"/*/pkgbase; do
+    [[ -f $pkgbase_file ]] || continue
+    dir=${pkgbase_file%/pkgbase}
+    pkg=$(<"$pkgbase_file")
+    pkg=${pkg%%[[:space:]]*}
+    [[ -n $pkg ]] || continue
+    all_pkgs+=("$pkg")
+    if pacman -Qo -- "$dir/modules.builtin" &>/dev/null; then
+      owned_pkgs+=("$pkg")
+    fi
+  done
+  (( ${#owned_pkgs[@]} )) || owned_pkgs=("${all_pkgs[@]}")
+  all_rebuilt=0
+  for pkg in "${owned_pkgs[@]}"; do
+    if [[ -z ${succeeded_map["$pkg"]:-} ]]; then
+      all_rebuilt=0
+      break
+    fi
+    all_rebuilt=1
+  done
+  if (( all_rebuilt )); then
+    for target in "${!all_unresolved[@]}"; do
+      if [[ $target == "*" || ! -f /etc/mkinitcpio.d/$target.preset ]]; then
+        remove_map["$target"]=1
+        unset 'private_unresolved[$target]'
+        unset 'all_unresolved[$target]'
       fi
     done
-    (( ${#owned_pkgs[@]} )) || owned_pkgs=("${all_pkgs[@]}")
-    all_rebuilt=0
-    for pkg in "${owned_pkgs[@]}"; do
-      if [[ -z ${succeeded_map["$pkg"]:-} ]]; then
-        all_rebuilt=0
-        break
-      fi
-      all_rebuilt=1
+  fi
+fi
+
+if [[ $initramfs_result == "failed" || $initramfs_result == "ok" ]] || (( boot_rebuild_failed )); then
+  declare -A add_map=()
+  for target in "${!private_unresolved[@]}"; do
+    add_map["$target"]=1
+  done
+  if [[ $initramfs_result == "failed" ]] || (( boot_rebuild_failed )); then
+    for target in "${failed_targets[@]}"; do
+      [[ -n $target ]] || continue
+      add_map["$target"]=1
     done
-    if (( all_rebuilt )); then
-      for target in "${!unresolved_targets[@]}"; do
-        [[ -f /etc/mkinitcpio.d/$target.preset ]] || unset 'unresolved_targets[$target]'
-      done
+    if (( ${#failed_targets[@]} == 0 )); then
+      add_map["*"]=1
     fi
   fi
+  for target in "${!add_map[@]}"; do
+    unset 'remove_map[$target]'
+  done
 
-  if (( ${#unresolved_targets[@]} == 0 )); then
-    rm -f "$initramfs_state" 2>/dev/null || true
-    if [[ -e $system_initramfs_state ]]; then
-      run_shared_initramfs_op ok "${OMARCHY_UPDATE_INITRAMFS_STAMP:-}" </dev/null || true
+  shared_needs_remove=0
+  for target in "${!remove_map[@]}"; do
+    if [[ -n ${shared_targets["$target"]:-} ]]; then
+      shared_needs_remove=1
+      break
+    fi
+  done
+
+  # Let the updater renew sudo once. Cleanup and a declined prompt still record a private warning.
+  if [[ ${OMARCHY_UPDATE_CHECK_AUTH:-} == "1" && -z ${OMARCHY_SYSTEM_STATE_DIR:-} ]] &&
+    (( ${#add_map[@]} > 0 || shared_needs_remove )) &&
+    ! sudo -n true </dev/null 2>/dev/null; then
+    exit 75
+  fi
+
+  if (( boot_rebuild_failed )); then
+    printf '\e[31m%s\e[0m\n\n' "$(omarchy-i18n update.bootImageRebuildFailed)"
+  fi
+
+  if (( ${#add_map[@]} > 0 || shared_needs_remove )); then
+    if {
+      for target in "${!add_map[@]}"; do
+        printf '+%s\n' "$target"
+      done
+      for target in "${!remove_map[@]}"; do
+        printf -- '-%s\n' "$target"
+      done
+    } | run_shared_initramfs_op "${OMARCHY_UPDATE_INITRAMFS_STAMP:-}"; then
+      rm -f "$initramfs_state" 2>/dev/null || true
+    elif (( ${#add_map[@]} > 0 )); then
+      mkdir -p -m 700 "${initramfs_state%/*}" 2>/dev/null || true
+      if [[ ! -L $initramfs_state ]]; then
+        printf '%s\n' "${!add_map[@]}" | sort >"$initramfs_state" 2>/dev/null || true
+      fi
+    else
+      rm -f "$initramfs_state" 2>/dev/null || true
     fi
   else
-    if printf '%s\n' "${!unresolved_targets[@]}" | sort | run_shared_initramfs_op ok "${OMARCHY_UPDATE_INITRAMFS_STAMP:-}"; then
-      rm -f "$initramfs_state" 2>/dev/null || true
-    elif [[ ! -L $initramfs_state ]]; then
-      mkdir -p -m 700 "${initramfs_state%/*}" 2>/dev/null || true
-      printf '%s\n' "${!unresolved_targets[@]}" | sort >"$initramfs_state" 2>/dev/null || true
+    rm -f "$initramfs_state" 2>/dev/null || true
+  fi
+
+  if [[ $initramfs_result == "failed" ]] || (( boot_rebuild_failed )); then
+    [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "warn=initramfs" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
+    if [[ $initramfs_result == "failed" ]]; then
+      echo -e '\e[31mError: Initramfs generation may have failed. Review logs before restart.\e[0m'
+      echo
     fi
   fi
 fi

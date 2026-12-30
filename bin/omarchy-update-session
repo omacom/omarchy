@@ -841,9 +841,9 @@ def read_events(root: Path, run_dir: Path, state: dict) -> None:
     warned = state["initramfsWarning"]
     boot_bad = state["bootUnverified"]
     state["eventOffset"] = apply_events_to_state(state, run_dir / "events.log", state["eventOffset"])
-    if state["initramfsWarning"] and not warned:
+    if state["initramfsWarning"] and not warned and not initramfs_warning_active():
         touch_persistent_marker(initramfs_marker())
-    if state["bootUnverified"] and not boot_bad:
+    if state["bootUnverified"] and not boot_bad and not boot_unverified_active():
         touch_persistent_marker(boot_unverified_marker())
 
 

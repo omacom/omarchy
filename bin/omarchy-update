@@ -161,6 +161,37 @@ end_update_authorization() {
   fi
 }
 
+sync_shared_boot_unverified() {
+  local mode=$1 expected_stamp=${2:-}
+  local helper='
+    set -euo pipefail
+    state_dir=$1 state_path=$2 mode=$3 expected_stamp=$4
+    mkdir -p "$state_dir"
+    exec 9>"$state_dir/.boot-unverified.lock"
+    flock 9
+    cur_stamp="missing"
+    if [[ -f $state_path && ! -L $state_path ]]; then
+      cur_stamp=$(stat -c "%y:%i" -- "$state_path" 2>/dev/null || echo "missing")
+    fi
+    if [[ $mode == "fail" ]]; then
+      tmp=$(mktemp "$state_dir/.boot-unverified.XXXXXX")
+      chmod 0644 "$tmp"
+      mv -f "$tmp" "$state_path"
+    elif [[ $mode == "clear" ]]; then
+      if [[ $cur_stamp == "$expected_stamp" ]]; then
+        rm -f "$state_path"
+      fi
+    fi
+  '
+  if [[ -n ${OMARCHY_SYSTEM_STATE_DIR:-} ]]; then
+    bash -c "$helper" _ "$system_state_dir" "$system_boot_unverified" "$mode" "$expected_stamp" 2>/dev/null
+  elif [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
+    sudo -n bash -c "$helper" _ "$system_state_dir" "$system_boot_unverified" "$mode" "$expected_stamp" 2>/dev/null
+  else
+    return 1
+  fi
+}
+
 cleanup_update() {
   local status=$?
   trap - EXIT HUP INT TERM
@@ -339,42 +370,37 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   elif (( resolve_status == 3 )); then
     boot_verify_skipped=1
   fi
+  # Snapshot the shared boot-unverified marker before verifying boot so an
+  # earlier passing verifier cannot erase a newer failure from another admin.
+  user_boot_unverified="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/boot-unverified"
+  system_state_dir="${OMARCHY_SYSTEM_STATE_DIR:-/var/lib/omarchy}"
+  system_boot_unverified="$system_state_dir/boot-unverified"
+  if [[ -f $system_boot_unverified && ! -L $system_boot_unverified ]]; then
+    boot_unverified_stamp=$(stat -c '%y:%i' -- "$system_boot_unverified" 2>/dev/null || echo "missing")
+  else
+    boot_unverified_stamp="missing"
+  fi
   boot_verified=1
   omarchy-update-boot || boot_verified=0
 
   # Sync persistent boot-unverified markers before ending sudo authorization.
   # Keep the shared marker authoritative when writable so a repair by another
   # admin clears the warning cleanly without leaving a stale per-user copy.
-  user_boot_unverified="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/boot-unverified"
-  system_state_dir="${OMARCHY_SYSTEM_STATE_DIR:-/var/lib/omarchy}"
-  system_boot_unverified="$system_state_dir/boot-unverified"
   if (( boot_verified )); then
     if (( !boot_verify_skipped )); then
       rm -f "$user_boot_unverified" 2>/dev/null || true
-      if [[ -e $system_boot_unverified ]]; then
-        if [[ -n ${OMARCHY_SYSTEM_STATE_DIR:-} ]]; then
-          rm -f "$system_boot_unverified" 2>/dev/null || true
-        elif [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
-          sudo -n rm -f "$system_boot_unverified" 2>/dev/null || true
-        fi
+      if [[ $boot_unverified_stamp != "missing" ]]; then
+        sync_shared_boot_unverified clear "$boot_unverified_stamp" || true
       fi
     fi
   else
-    shared_boot_written=0
-    if [[ -n ${OMARCHY_SYSTEM_STATE_DIR:-} ]]; then
-      if mkdir -p "$system_state_dir" 2>/dev/null && : >"$system_boot_unverified" 2>/dev/null; then
-        shared_boot_written=1
-      fi
-    elif [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
-      if sudo -n install -D -m 0644 /dev/null "$system_boot_unverified" 2>/dev/null; then
-        shared_boot_written=1
-      fi
-    fi
-    if (( shared_boot_written )); then
+    if sync_shared_boot_unverified fail ""; then
       rm -f "$user_boot_unverified" 2>/dev/null || true
     else
       mkdir -p -m 700 "${user_boot_unverified%/*}" 2>/dev/null || true
-      : >"$user_boot_unverified" 2>/dev/null || true
+      if [[ ! -L $user_boot_unverified ]]; then
+        : >"$user_boot_unverified" 2>/dev/null || true
+      fi
     fi
   fi
 
