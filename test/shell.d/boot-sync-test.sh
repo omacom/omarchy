@@ -403,14 +403,43 @@ run_sb_sync sync >/dev/null
 [[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live2.conf ]] || fail "new kernel Type 1 entry written"
 [[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live-previous.conf ]] || fail "previous kernel Type 1 entry kept"
 [[ -f $test_tmp/esp/omarchy-$ns/live/vmlinuz ]] || fail "previous signed kernel kept on ESP"
-mkdir -p "$test_tmp/top/@/usr/lib/modules/.omarchy-previous"
-mv "$test_tmp/top/@/usr/lib/modules/7.2" "$test_tmp/top/@/usr/lib/modules/.omarchy-previous/7.2"
+mkdir -p "$test_tmp/top/@/usr/lib/modules/7.2/build"
+printf 'hdr\n' >"$test_tmp/top/@/usr/lib/modules/7.2/build/Makefile"
+# Exercise the actual linux-modules-cleanup and systemd-remount-fs drop-in
+# commands against the isolated module tree (including a headers-owned build/).
+dropin_bin=$test_tmp/dropin-bin
+mkdir -p "$dropin_bin"
+cat >"$dropin_bin/pacman" <<SH
+#!/bin/bash
+p=\${@: -1}
+[[ \$p == "$test_tmp/top/@/usr/lib/modules/7.2" || \$p == "$test_tmp/top/@/usr/lib/modules/7.2/build" || \$p == "$test_tmp/top/@/usr/lib/modules/7.3"* ]]
+SH
+chmod +x "$dropin_bin/pacman"
+cleanup_cmd=$(sed -n "s|^ExecStart=/bin/bash -ec '\(.*\)'$|\1|p" "$ROOT/etc/systemd/system/linux-modules-cleanup.service.d/10-keep-previous-kernel.conf")
+cleanup_cmd=${cleanup_cmd//\$\$/\$}
+cleanup_cmd=${cleanup_cmd//%v/7.3}
+cleanup_cmd=${cleanup_cmd//\/usr\/lib\/modules/$test_tmp\/top\/@\/usr\/lib\/modules}
+cleanup_cmd=${cleanup_cmd//\/var\/lib\/omarchy\/boot/$test_tmp\/store}
+PATH="$dropin_bin:$PATH" bash -ec "$cleanup_cmd" || fail "linux-modules-cleanup drop-in failed"
+[[ -f $test_tmp/top/@/usr/lib/modules/.omarchy-previous/7.2/kernel/fs/btrfs/btrfs.ko.zst ]] ||
+  fail "cleanup drop-in stashed unowned previous kernel modules"
+[[ -f $test_tmp/top/@/usr/lib/modules/7.2/build/Makefile && ! -e $test_tmp/top/@/usr/lib/modules/7.2/modules.builtin ]] ||
+  fail "cleanup drop-in kept headers-owned build/ while stashing unowned kernel modules"
 add_image live2b linux-omarchy 7.3
 mark_signed live2b
 ln -sfn ../images/live2b "$test_tmp/store/current/linux-omarchy"
 run_sb_sync sync >/dev/null
 [[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live-previous.conf ]] || fail "stashed previous kernel kept across same-version rebuild"
-rm -rf "$test_tmp/top/@/usr/lib/modules/.omarchy-previous"
+# Simulate booting Omarchy (previous) 7.2 into the headers-only directory:
+# systemd-remount-fs drop-in must restore the modules while preserving build/.
+remount_cmd=$(sed -n "s|^ExecStartPost=/bin/bash -ec '\(.*\)'$|\1|p" "$ROOT/etc/systemd/system/systemd-remount-fs.service.d/10-omarchy-previous-modules.conf")
+remount_cmd=${remount_cmd//\$\$/\$}
+remount_cmd=${remount_cmd//%v/7.2}
+remount_cmd=${remount_cmd//\/usr\/lib\/modules/$test_tmp\/top\/@\/usr\/lib\/modules}
+bash -ec "$remount_cmd" || fail "systemd-remount-fs drop-in failed"
+[[ -f $test_tmp/top/@/usr/lib/modules/7.2/kernel/fs/btrfs/btrfs.ko.zst && -f $test_tmp/top/@/usr/lib/modules/7.2/modules.builtin && -f $test_tmp/top/@/usr/lib/modules/7.2/build/Makefile && ! -e $test_tmp/top/@/usr/lib/modules/.omarchy-previous/7.2 ]] ||
+  fail "remount drop-in restored stashed modules into headers-only dir and cleaned up stash"
+rm -rf "$test_tmp/top/@/usr/lib/modules/7.2" "$test_tmp/top/@/usr/lib/modules/.omarchy-previous"
 run_sb_sync sync >/dev/null
 [[ ! -e $test_tmp/esp/loader/entries/omarchy-$ns-live-previous.conf ]] || fail "previous entry removed when modules are gone"
 [[ ! -L $test_tmp/store/previous/linux-omarchy ]] || fail "previous store link released when modules are gone"

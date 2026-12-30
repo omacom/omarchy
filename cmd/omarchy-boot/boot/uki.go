@@ -608,8 +608,11 @@ func dirHasKernelModule(dir string) bool {
 			}
 			continue
 		}
-		if strings.Contains(e.Name(), ".ko") {
-			return true
+		name := e.Name()
+		if e.Type().IsRegular() && (strings.HasSuffix(name, ".ko") || strings.Contains(name, ".ko.")) {
+			if info, err := e.Info(); err == nil && info.Size() > 0 {
+				return true
+			}
 		}
 	}
 	return false
