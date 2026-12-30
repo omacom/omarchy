@@ -17,6 +17,7 @@ Item {
   property bool cursorActive: false
   property bool clearConfirmOpen: false
   property var markedKeys: []
+  property bool groupDeleteOnThisPress: false
   property var history: []
   property bool historyReady: false
   property bool historyLoaded: false
@@ -604,6 +605,9 @@ Item {
         focus: true
 
         Keys.priority: Keys.BeforeItem
+        Keys.onReleased: function(event) {
+          if (event.key === Qt.Key_Delete) root.groupDeleteOnThisPress = false
+        }
         Keys.onPressed: function(event) {
           if (root.clearConfirmOpen) {
             if (clearConfirm.handleKey(event)) event.accepted = true
@@ -622,7 +626,12 @@ Item {
             event.accepted = true
           } else if (event.key === Qt.Key_Delete) {
             if (event.modifiers & Qt.ShiftModifier) root.requestClearHistory()
-            else root.deleteAt(root.selectedIndex)
+            else if (event.isAutoRepeat && root.groupDeleteOnThisPress) {
+              // Ignore repeats once the marked group has been removed by this press.
+            } else {
+              root.groupDeleteOnThisPress = (root.markedKeys || []).length > 0
+              root.deleteAt(root.selectedIndex)
+            }
             event.accepted = true
           } else if (event.key === Qt.Key_Up) {
             root.select(-1)
@@ -837,7 +846,7 @@ Item {
                     hoverColor: Commons.Color.urgent
                     fontFamily: root.fontFamily
                     fontSize: Style.font.body
-                    onClicked: root.deleteAt(row.index)
+                    onClicked: root.removeDisplayIndex(row.index)
                   }
                 }
               }
@@ -926,7 +935,7 @@ Item {
                 PreviewAction {
                   iconText: "󰆴"
                   text: Commons.I18n.t("common.delete")
-                  onClicked: root.deleteAt(root.selectedIndex)
+                  onClicked: root.removeDisplayIndex(root.selectedIndex)
                 }
 
                 PreviewAction {

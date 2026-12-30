@@ -33,7 +33,9 @@ function normalizeEntry(value) {
 function entryKey(entry) {
   if (!entry) return ""
   if (entry.type === "image") return "image:" + String(entry.path || "")
-  return "text:" + String(entry.text || "")
+  var text = String(entry.text || "")
+  if (text.length > displayTextLimit) text = text.slice(0, displayTextLimit)
+  return "text:" + text
 }
 
 function parseHistory(raw) {
