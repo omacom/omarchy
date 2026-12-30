@@ -2,6 +2,12 @@
 
 # omarchy:summary=Print the active Omarchy mirror and package channel
 
+case "$#:${1:-}" in
+  0:) ;;
+  1:-h | 1:--help) echo "Usage: omarchy-version-channel"; exit 0 ;;
+  *) echo "Usage: omarchy-version-channel" >&2; exit 2 ;;
+esac
+
 # Arch Linux ARM's mirrors are the same hosts with an arm- prefix.
 if grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://(arm-)?stable-mirror\.omarchy\.org/' /etc/pacman.d/mirrorlist; then
   mirror="stable"

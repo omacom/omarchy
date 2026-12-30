@@ -400,3 +400,15 @@ sleep 0.35
 [[ $(<"$herdr_state_home/omarchy/herdr/tabs/w1:t1") == "project-beta" ]] ||
   fail "backgrounded _herdr_tab_name records the latest automatic tab name" "$(cat "$herdr_state_home/omarchy/herdr/tabs/w1:t1" 2>/dev/null)"
 pass "_herdr_tab_name runs asynchronously and serializes overlapping directory changes"
+
+HOME="$home" XDG_STATE_HOME="$herdr_state_home" HERDR_TAB_ID="w1:t1" \
+  OMARCHY_TEST_HERDR_LABEL_FILE="$herdr_label_file" PATH="$herdr_async_bin:/usr/bin" \
+  bash --norc -c '
+    set -o noclobber
+    source "$1/default/bash/fns/herdr"
+    _herdr_tab_rename project-alpha
+    [[ -o noclobber ]]
+  ' bash "$ROOT" || fail "_herdr_tab_rename preserves noclobber"
+[[ $(<"$herdr_label_file") == "project-alpha" && $(<"$herdr_state_home/omarchy/herdr/tabs/w1:t1") == "project-alpha" ]] ||
+  fail "_herdr_tab_rename updates the label and existing state with noclobber enabled"
+pass "_herdr_tab_rename updates the label and existing state with noclobber enabled"

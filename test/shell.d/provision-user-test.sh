@@ -47,6 +47,20 @@ grep -qxF "xdg-mime default google-chrome.desktop text/html x-scheme-handler/htt
   fail "omarchy-provision-user sets the default browser via xdg-mime" "$(cat "$TEST_COMMAND_LOG")"
 pass "omarchy-provision-user sets the default browser via xdg-mime"
 
+# Google's web apps are offered to a new user, never to a home that exists.
+offer=".local/share/applications/Google Services.desktop"
+[[ ! -e $test_tmp/home/$offer ]] || fail "provisioning an existing home adds no Google Services launcher"
+for region in global cn; do
+  mkdir -p "$test_tmp/first-$region"
+  echo "$region" >"$test_tmp/region"
+  HOME="$test_tmp/first-$region" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_REGION_FILE="$test_tmp/region" \
+    OMARCHY_INSTALL="$test_tmp/install" bash "$ROOT/bin/omarchy-provision-user" --first-install >/dev/null ||
+    fail "omarchy-provision-user --first-install finishes in $region"
+done
+[[ -f $test_tmp/first-global/$offer ]] || fail "a first install offers Google Services"
+[[ ! -e $test_tmp/first-cn/$offer ]] || fail "a first install in China offers no Google Services"
+pass "only a first install outside China offers Google Services"
+
 # Linking a checkout (omarchy dev link) moves the links out of the package,
 # drops one to a skill the checkout doesn't have, and keeps the user's own.
 mkdir -p "$test_tmp/relink/.claude/skills" "$test_tmp/package/default/agents/skills/omarchy" "$test_tmp/package/default/agents/skills/retired"

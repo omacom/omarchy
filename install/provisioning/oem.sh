@@ -1,13 +1,11 @@
-# What an OEM put on this machine for its first owner: its name, a logo, a
-# tagline and a colour for the screen setup opens on, and an agreement to
-# accept, under that logo again, as setup's last question. The ISO lays them down in /etc/omarchy/oem from the
-# bundle its build was given, checked there: the logo fits setup's column and
-# is drawn with characters the console font has, and no text carries control
-# characters. Sourced by first-boot owner setup (omarchy-provision-owner),
-# after setup-form.sh.
+# The agreement an OEM put on this machine for its first owner to accept, as
+# setup's last question. It is all an OEM adds to setup, which is Omarchy's
+# otherwise. The ISO lays it down in /etc/omarchy/oem from the bundle its build
+# was given, checked there: no text carries control characters. Sourced by
+# first-boot owner setup (omarchy-provision-owner), after setup-form.sh.
 #
-#   omarchy_oem_load   sets OMARCHY_OEM_NAME, _TAGLINE, _COLOR, _LOGO, _EULA and
-#                      _EULA_TITLE, each empty where the bundle has none
+#   omarchy_oem_load   sets OMARCHY_OEM_NAME, _EULA and _EULA_TITLE, each
+#                      empty where the bundle has none
 #   omarchy_oem_eula   shows the agreement: 0 accepted, OMARCHY_FORM_BACK on
 #                      Esc, OMARCHY_FORM_SIGNAL on Ctrl+C, OMARCHY_OEM_DECLINED
 #                      when it is declined
@@ -23,20 +21,15 @@ omarchy_oem_tty=${OMARCHY_OEM_TTY:-/dev/tty}
 
 omarchy_oem_load() {
   local dir=${OMARCHY_OEM_DIR:-/etc/omarchy/oem}
-  OMARCHY_OEM_NAME="" OMARCHY_OEM_TAGLINE="" OMARCHY_OEM_COLOR=""
-  OMARCHY_OEM_LOGO="" OMARCHY_OEM_EULA="" OMARCHY_OEM_EULA_TITLE=""
+  OMARCHY_OEM_NAME="" OMARCHY_OEM_EULA="" OMARCHY_OEM_EULA_TITLE=""
   [[ -r $dir/oem.json ]] || return 0
 
   {
     IFS= read -r OMARCHY_OEM_NAME
-    IFS= read -r OMARCHY_OEM_TAGLINE
-    IFS= read -r OMARCHY_OEM_COLOR
     IFS= read -r OMARCHY_OEM_EULA_TITLE
-  } < <(jq -r '[.name, .tagline, .color, .eula_title] | map(. // "" | tostring | gsub("[[:cntrl:]]"; " ")) | .[]' \
+  } < <(jq -r '[.name, .eula_title] | map(. // "" | tostring | gsub("[[:cntrl:]]"; " ")) | .[]' \
     "$dir/oem.json" 2>/dev/null) || true
 
-  [[ $OMARCHY_OEM_COLOR =~ ^#[0-9A-Fa-f]{6}$ ]] || OMARCHY_OEM_COLOR=""
-  [[ ! -s $dir/logo.txt ]] || OMARCHY_OEM_LOGO=$dir/logo.txt
   [[ ! -s $dir/eula.txt ]] || OMARCHY_OEM_EULA=$dir/eula.txt
 }
 
@@ -84,10 +77,11 @@ omarchy_oem_read_key() {
 }
 
 # The agreement on one screen: its title, the text in a frame that scrolls, and
-# the question under it. The arrows and the paging keys read, Tab and the side
-# arrows move between the answers, Return gives the one in focus. gum has no
-# widget that scrolls text above a question, so this draws its own in gum
-# confirm's look.
+# the question under it. The frame is as tall as the table of answers on the
+# review before it, however tall the console, so the question stays in place.
+# The arrows and the paging keys read, Tab and the side arrows move between the
+# answers, Return gives the one in focus. gum has no widget that scrolls text
+# above a question, so this draws its own in gum confirm's look.
 omarchy_oem_eula() {
   local title=${OMARCHY_OEM_EULA_TITLE:-} prompt accept decline hint rule
   local -a lines=()
@@ -123,7 +117,7 @@ omarchy_oem_eula() {
       [[ $rows =~ ^[0-9]+$ ]] && ((rows > 0)) || rows=${LINES:-24}
 
       # On a short console the logo gives way before the agreement does.
-      if ((rows - LOGO_HEIGHT - 12 >= 6)); then
+      if ((rows - LOGO_HEIGHT - 11 >= 6)); then
         clear_logo
         base=$((LOGO_HEIGHT + 3))
       else
@@ -131,7 +125,8 @@ omarchy_oem_eula() {
         printf '\033[H\033[2J'
         base=2
       fi
-      height=$((rows - base - 9))
+      height=$((rows - base - 8))
+      ((height <= 8)) || height=8
       ((height >= 3)) || height=3
       max=$((total > height ? total - height : 0))
       ((offset <= max)) || offset=$max
@@ -141,8 +136,8 @@ omarchy_oem_eula() {
       printf '\033[%d;%dH%s' "$base" "$left" "$title"
       printf '\033[%d;%dH\033[90m╭%s╮\033[0m' "$((base + 2))" "$left" "$rule"
       printf '\033[%d;%dH\033[90m╰%s╯\033[0m' "$((base + 3 + height))" "$left" "$rule"
-      ((max == 0)) || printf '\033[%d;%dH\033[90m%s\033[0m' "$((base + 4 + height))" "$left" "$hint"
-      printf '\033[%d;%dH\033[36m%s\033[0m' "$((base + 6 + height))" "$((left + 1))" "$prompt"
+      ((max == 0)) || printf '\033[%d;%dH %s ' "$((base + 3 + height))" "$((left + 2))" "$hint"
+      printf '\033[%d;%dH\033[36m%s\033[0m' "$((base + 5 + height))" "$((left + 1))" "$prompt"
     fi
 
     # The frame's right edge is the scroll bar: bright beside the part shown.
@@ -160,7 +155,7 @@ omarchy_oem_eula() {
         "$row" "$left" "${lines[offset + i]:-}" "$row" "$right" "$bar"
     done
 
-    printf '\033[%d;%dH' "$((base + 8 + height))" "$((left + 1))"
+    printf '\033[%d;%dH' "$((base + 7 + height))" "$((left + 1))"
     if [[ $focus == "accept" ]]; then
       printf '\033[30;42m   %s   \033[0m     %s   ' "$accept" "$decline"
     else

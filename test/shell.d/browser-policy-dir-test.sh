@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -253,13 +254,19 @@ for theme in "$ROOT"/themes/*/chromium.theme; do
 done
 pass "shipped chromium.theme files parse as RGB triples"
 
-grep -F 'browser_policy_theme_hex' "$ROOT/bin/omarchy-theme-set-browser" >/dev/null ||
-  fail "omarchy-theme-set-browser parses chromium.theme through browser_policy_theme_hex"
-grep -F 'omarchy-theme-set-browser-policy' "$ROOT/bin/omarchy-theme-set-browser" >/dev/null ||
-  fail "omarchy-theme-set-browser writes colour through omarchy-theme-set-browser-policy"
-if grep -E 'printf.*THEME_RGB_COLOR' "$ROOT/bin/omarchy-theme-set-browser" >/dev/null; then
-  fail "omarchy-theme-set-browser does not hand unvetted theme words to printf"
-fi
+browser_home=$test_tmp/browser-home
+browser_bin=$test_tmp/browser-bin
+browser_calls=$test_tmp/browser-policy.calls
+mkdir -p "$browser_home/.local/state/omarchy/current/theme" "$browser_bin"
+printf 'not,valid,rgb;rm -rf /\n' >"$browser_home/.local/state/omarchy/current/theme/chromium.theme"
+printf '#!/bin/bash\nexit 0\n' >"$browser_bin/ps"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"%s"\n' "$browser_calls" >"$browser_bin/omarchy-theme-set-browser-policy"
+chmod +x "$browser_bin/ps" "$browser_bin/omarchy-theme-set-browser-policy"
+HOME="$browser_home" PATH="$browser_bin:$PATH" OMARCHY_PATH="$ROOT" \
+  OMARCHY_BROWSER_POLICY_DIRS="$test_tmp/no-policy-dir" \
+  "$ROOT/bin/omarchy-theme-set-browser" >/dev/null
+[[ $(<"$browser_calls") == "1c2027" ]] ||
+  fail "omarchy-theme-set-browser sanitizes malformed chromium.theme to stock grey" "got: $(<"$browser_calls")"
 pass "omarchy-theme-set-browser validates the theme colour"
 
 fx_policy=$test_tmp/policies.json
@@ -297,8 +304,13 @@ fi
 [[ -d $dir_dist/policies.json ]] || fail "Firefox policy install leaves a planted policies.json directory in place"
 pass "Firefox policy install does not write into a planted policies.json directory"
 
-grep -F 'exit "$failed"' "$ROOT/bin/omarchy-theme-set-browser" >/dev/null ||
+printf '#!/bin/bash\nexit 1\n' >"$browser_bin/omarchy-theme-set-browser-policy"
+chmod +x "$browser_bin/omarchy-theme-set-browser-policy"
+if HOME="$browser_home" PATH="$browser_bin:$PATH" OMARCHY_PATH="$ROOT" \
+  OMARCHY_BROWSER_POLICY_DIRS="$test_tmp/no-policy-dir" \
+  "$ROOT/bin/omarchy-theme-set-browser" >/dev/null 2>&1; then
   fail "omarchy-theme-set-browser exits non-zero when a policy write fails"
+fi
 pass "omarchy-theme-set-browser exits non-zero when a policy write fails"
 
 # Bash 5.3 adopts the EXIT trap's last status as the script's exit status, so a
@@ -331,7 +343,7 @@ if grep -nE 'chmod a\+rwx\b|chmod a\+rw\b|chmod a\+w\b|chmod o\+w|chmod ugo\+w|c
 fi
 pass "browser policy setup is not world-writable"
 
-grep -F '/opt/zen-browser/distribution' "$ROOT/install/helpers/browser-policy.sh" >/dev/null ||
+grep -F '/opt/zen-browser-bin/distribution' "$ROOT/install/helpers/browser-policy.sh" >/dev/null ||
   fail "the shared helper names the Zen distribution directory"
 pass "the shared helper names the Zen distribution directory"
 

@@ -1,14 +1,14 @@
 # Klaviatuur, hiir, puuteplaat
 
-Klaviatuuripaigutused ja sisestuskeeled valitakse Omarchy menüüst (`Super + Space`), jaotisest _Setup > Keyboard_. Kõik peenem, nagu klahvivajutuse korduskiirus, kursori tundlikkus, loomulik kerimine ja puuteplaadi liigutused, määratakse jaotises _Setup > Input_, mis avab sinu sisestussätted sinu redaktoris. Kõik, mis sa seal määrad, asendab Omarchy vaikesätted.
+Klaviatuuripaigutused ja sisestuskeeled valitakse Omarchy menüüst (`Super + Space`), jaotisest _Seadistus > Klaviatuur_. Kõik peenem, nagu klahvivajutuse korduskiirus, kursori tundlikkus, loomulik kerimine ja puuteplaadi žestid, määratakse jaotises _Seadistus > Riistvara > Sisend_, mis avab sisendiseaded sinu redaktoris. Kõik, mis sa seal määrad, asendab Omarchy vaikeseaded.
 
 ## Klaviatuuripaigutused
 
-Vali paigutused, millega sa trükid, näiteks inglise ja prantsuse keel, jaotisest _Setup > Keyboard > Keyboard Inputs_. Valikud on samad, mida paigaldaja pakkus. Kui paigutusi on rohkem kui üks, vajuta nende vahel edasi liikumiseks `Super + I` ja tagasi liikumiseks `Super + Shift + I` või kasuta klaviatuuriindikaatorit, mis ilmub ülariba paremale küljele.
+Vali paigutused, millega kirjutad, näiteks inglise ja prantsuse keel, jaotisest _Seadistus > Klaviatuur > Paigutused_. Valikud on samad, mida paigaldaja pakkus. Kui paigutusi on rohkem kui üks, vajuta nende vahel edasi liikumiseks `Super + I` ja tagasi liikumiseks `Super + Shift + I` või kasuta klaviatuuriindikaatorit, mis ilmub ülariba paremasse serva.
 
 ## Klaviatuuri, hiire ja puuteplaadi häälestamine
 
-Hyprland võimaldab kõiki sisestusseadmeid väga üksikasjalikult seadistada. Saad muuta klaviatuuri korduse ülihelikiireks või panna puuteplaadi kasutama loomulikku kerimist. Siin on näide sellest, mida panna jaotise _Setup > Input_ alla:
+Hyprland võimaldab kõiki sisendeid väga üksikasjalikult seadistada. Saad muuta klahvivajutuse korduse ülehelikiiruseks või panna puuteplaadi kasutama loomulikku kerimist. Siin on näide sellest, mida panna jaotisse _Seadistus > Riistvara > Sisend_:
 
 ```lua
 hl.config({
@@ -41,11 +41,11 @@ hl.config({
 o.window("(Alacritty|kitty|foot)", { scroll_touchpad = 1.5 })
 ```
 
-Saad [vaadata kõiki sisestusvalikuid](https://wiki.hypr.land/Configuring/Basics/Variables/#input) Hyprlandi wikis.
+Hyprlandi vikis saad [vaadata kõiki sisendivalikuid](https://wiki.hypr.land/Configuring/Basics/Variables/#input).
 
 ### Koosteklahv
 
-CapsLock töötab tavalise Caps Lockina ja `Shift + CapsLock` on koosteklahv, klahv, mis käivitab [kiiremotikonid](10-hotkeys.md#quick-emojis) ja [muud täiendused](10-hotkeys.md#quick-completions). Kui eelistad koosteklahvi mujal, asenda `kb_options`-is `omarchy:shift_caps_compose`. Näiteks viib see koosteklahvi Right Altile:
+CapsLock töötab tavalise Caps Lockina ja `Shift + CapsLock` on koosteklahv, klahv, mis käivitab [kiiremotikonid](10-hotkeys.md#quick-emojis) ja [muud täiendused](10-hotkeys.md#quick-completions). Kui eelistad koosteklahvi mujale, asenda `kb_options`is `omarchy:shift_caps_compose`. Näiteks liigutab see koosteklahvi klahvile Right Alt:
 
 ```lua
 hl.config({
@@ -57,7 +57,7 @@ hl.config({
 
 ### Alti kasutamine Superina
 
-Mõnel klaviatuuril ei ole mugav kasutada Windowsi või Cmd klahvi Superina. Saad selle Altiga vahetada selle muudatusega:
+Mõnel klaviatuuril pole Windowsi või Cmd klahvi Superina kasutada mugav. Saad selle selle muudatusega Altiga vahetada:
 
 ```lua
 hl.config({
@@ -69,82 +69,82 @@ hl.config({
 
 ### Funktsiooniklahvid
 
-Sülearvuti klaviatuuri ülemine rida saadab vaikimisi meediaklahve (helitugevus, heledus ja nii edasi) ja `Fn` all hoidmine annab F1-F12. `Fn + Esc` lukustab selle teistpidi, kuni vajutad seda uuesti.
+Sülearvuti klaviatuuri ülemine rida saadab vaikimisi meediaklahve (helitugevus, heledus jne) ja `Fn` all hoidmine annab klahvid F1-F12. `Fn + Esc` lukustab selle teistpidi, kuni vajutad seda uuesti.
 
-Enamik klaviatuure jätab selle luku ise meelde. ASUSi sülearvutid ja Apple'i stiilis klaviatuurid jätavad selle Linuxi hooleks, mis käivitab need iga käivituse ajal meediaklahvidega. Et need käivituksid hoopis F1-F12-ga, käivita `omarchy device keyboard toprow fnkeys` (ja tagasi minemiseks `omarchy device keyboard toprow mediakeys`). Mõnel sülearvutil jõustub see pärast taaskäivitust. Apple Silicon Macid säilitavad oma sätte.
+Enamik klaviatuure jätab selle luku ise meelde. ASUSi sülearvutid ja Apple'i stiilis klaviatuurid jätavad selle Linuxi hooleks, mis käivitab need igal alglaadimisel meediaklahvidega. Et need käivituksid hoopis klahvidega F1-F12, käivita `omarchy device keyboard toprow fnkeys` (ja tagasiminemiseks `omarchy device keyboard toprow mediakeys`). Mõnel sülearvutil jõustub see pärast taaskäivitust. Apple Siliconiga Macid säilitavad oma seade.
 
-## Puuteplaadi liigutused
+## Puuteplaadi žestid
 
-Töölaual liikumiseks pühki puuteplaadil:
+Pühka puuteplaadil, et töölaual ringi liikuda:
 
-| Liigutus | Tegevus |
+| Žest | Toiming |
 | --- | --- |
-| Kolm sõrme vasakule / paremale | Eelmine / järgmine tööruum, sealhulgas tühjad |
-| Kolm sõrme üles | Lülita AI-konsool sisse/välja |
+| Kolm sõrme vasakule / paremale | Eelmine / järgmine tööala, sealhulgas tühjad |
+| Kolm sõrme üles | AI-konsooli sisse-/väljalülitamine |
 | Kolm sõrme alla | Ava Omarchy menüü |
-| Neli sõrme vasakule / paremale | Teisalda aktiivne aken eelmisele / järgmisele tööruumile |
-| Neli sõrme alla | Lülita täisekraan sisse/välja |
+| Neli sõrme vasakule / paremale | Liiguta aktiivne aken eelmisele / järgmisele tööalale |
+| Neli sõrme alla | Täisekraani sisse-/väljalülitamine |
 
-Ühe muutmiseks tühista see jaotises _Setup > Input_, enne kui lisad oma [puuteplaadi liigutuse](https://wiki.hypr.land/Configuring/Advanced-and-Cool/Gestures/), sest Hyprland ei võta vastu kahte liigutust sama sõrmede arvu ja suunaga:
+Ühe muutmiseks tühista see jaotises _Seadistus > Riistvara > Sisend_, enne kui lisad oma [puuteplaadi žesti](https://wiki.hypr.land/Configuring/Advanced-and-Cool/Gestures/), sest Hyprland ei võta vastu kahte žesti samade sõrmede ja suunaga:
 
 ```lua
 hl.gesture({ fingers = 3, direction = "up", action = "unset" })
 hl.gesture({ fingers = 3, direction = "up", action = "fullscreen" })
 ```
 
-Kõigi Omarchy liigutuste väljalülitamiseks määra `omarchy_default_gestures = false` faili `~/.config/hypr/hyprland.lua` ülaosa lähedale, enne Omarchy vaikesätete laadimist.
+Kõigi Omarchy žestide väljalülitamiseks määra `omarchy_default_gestures = false` faili `~/.config/hypr/hyprland.lua` ülaosa lähedale, enne kui Omarchy vaikeseaded laaditakse.
 
-Dell XPS sülearvutitel, millel on haptiline puuteplaat, saad määrata ka klõpsu tugevuseks madala, keskmise või kõrge jaotises _Trigger > Hardware > Touchpad Haptics_.
+Haptilise puuteplaadiga Dell XPS sülearvutitel saad klõpsu tugevuse määrata ka madalaks, keskmiseks või kõrgeks jaotises _Trigger > Hardware > Touchpad Haptics_.
 
-## Trükkimine hiina, jaapani ja korea keeles
+## Hiina, jaapani ja korea keeles kirjutamine
 
-Neid keeli trükitakse sisestusmeetodi kaudu: trükid tavalisel klaviatuuril häälikuid või tõmbeid ja sisestusmeetod muudab need märkideks. Omarchy seadistab selle sinu eest ja annab igale keelele samad vahetamise kiirklahvid.
+Neid keeli kirjutatakse sisestusmeetodi kaudu: kirjutad tavalisel klaviatuuril häälikuid või tõmbeid ja sisestusmeetod muudab need märkideks. Omarchy seadistab selle sinu eest ja annab igale keelele samad vahetamise kiirklahvid.
 
 ### Seadistamine
 
-Paigaldamisel vali jaapani, korea, hiina (lihtsustatud, Pinyin), Taiwani (Zhuyin) või Hongkongi (Cangjie), kui paigaldaja küsib sinu klaviatuuri kohta. Omarchy seadistab klaviatuuri ja sobiva sisestusmeetodi automaatselt, sealhulgas võrguühenduseta esmakäivituse seadistuse ajal.
+Paigaldamisel vali jaapani, korea, hiina (lihtsustatud, Pinyin), Taiwani (Zhuyin) või Hongkongi (Cangjie) keel, kui paigaldaja küsib sinu klaviatuuri kohta. Omarchy seadistab klaviatuuri ja sobiva sisestusmeetodi automaatselt, sealhulgas võrguühenduseta esmakäivituse seadistuse ajal.
 
 | Paigaldaja valik | Sisestusmeetod |
 | --- | --- |
-| Jaapani | Mozc |
-| Jaapani (USA klaviatuur) | Mozc koos USA klaviatuuripaigutusega |
-| Korea | Standardne kahekomplektiline Hangul |
-| Hiina (lihtsustatud, Pinyin) | Pinyin |
+| Jaapani keel | Mozc |
+| Jaapani keel (US keyboard) | Mozc koos US keyboard paigutusega |
+| Korea keel | Standardne kahese komplektiga Hangul |
+| Hiina keel (lihtsustatud, Pinyin) | Pinyin |
 | Taiwan (Zhuyin) | Chewing, selle standardses Zhuyini paigutuses |
 | Hongkong (Cangjie) | Cangjie, Hongkongi märgivormidega |
 
-Pärast paigaldamist lisa või eemalda sisestusmeetodeid jaotises _Setup > Keyboard > Input Methods_. Nagu _Keyboard Inputs_, avaneb valija Omarchy menüü sees nii, et sinu praegused valikud on märgistatud. Valiku lülitamiseks klõpsa või vajuta `Enter` ja iga muudatus rakendub kohe. Sisestusmeetodi valiku tühistamine eemaldab selle tsüklist ilma seda desinstallimata ja klaviatuuripaigutus jääb kättesaadavaks.
+Pärast paigaldamist lisa või eemalda sisestusmeetodeid jaotises _Seadistus > Klaviatuur > Sisestusmeetodid_. Nagu _Paigutused_, avaneb valija Omarchy menüüs ja sinu praegused valikud on märgitud. Klõpsa või vajuta valiku sisse-/väljalülitamiseks `Enter` ja iga muudatus rakendub kohe. Sisestusmeetodi valiku tühistamine eemaldab selle tsüklist ilma seda desinstallimata ja klaviatuuripaigutus jääb kättesaadavaks.
 
-Sisestuskeele valimine ei muuda töölaua keelt. Vastupidi, jaapani, korea või hiina keele valimine jaotises _Setup > Region > Language_ lisab selle sisestusmeetodi, kui sul seda veel ei ole.
+Sisestuskeele valimine ei muuda töölaua keelt. Vastupidi, jaapani, korea või hiina keele valimine jaotises _Seadistus > Piirkond > Keel_ lisab selle sisestusmeetodi, kui sul seda veel pole.
 
-### Vahetamine trükkimise ajal
+### Kirjutamise ajal vahetamine
 
-Trükkimine algab ladina režiimis.
+Kirjutamine algab ladina režiimis.
 
 | Klahv | Mida see teeb |
 | --- | --- |
-| `Super + I` | Liigub järgmisele sisestusmeetodile või klaviatuuripaigutusele |
+| `Super + I` | Liigub järgmise sisestusmeetodi või klaviatuuripaigutuse juurde |
 | `Super + Shift + I` | Liigub tagasi, nii et kolme seadistatu korral saad liikuda kahe naabri vahel |
-| Koputa `Shift` eraldi | Astub sisestusmeetodist nagu Pinyin välja ladina tähtedele ja järgmisel koputusel tagasi, nii nagu Sogou, Microsoft Pinyin ja macOS töötavad. `Shift` koos tähega trükib endiselt suurtähe. |
-| 全角/半角 (jaapani klaviatuurid) | Lülitab jaapani sisestust sisse/välja |
+| Vajuta üksi klahvi `Shift` | Astub sisestusmeetodist nagu Pinyin välja ladina tähtede juurde ja järgmisel vajutusel tagasi, nii nagu töötavad Sogou, Microsoft Pinyin ja macOS. `Shift` koos tähega kirjutab ikka suurtähe. |
+| 全角/半角 (jaapani klaviatuurid) | Lülitab jaapani sisestuse sisse või välja |
 | 変換 / 無変換 (jaapani klaviatuurid) | Lülitab jaapani sisestuse sisse / välja |
-| 한/영 (korea) | Lülitab Hanguli sisse ja välja |
-| 한자 (korea) | Muudab Hanjaks |
+| 한/영 (korea keel) | Lülitab Hanguli sisse ja välja |
+| 한자 (korea keel) | Teisendab Hanjaks |
 
-Korea keele puhul töötavad 한/영 ja 한자 olenemata sellest, kas sinu klaviatuuril on eraldi klahvid või saadab see nende jaoks Right Alt ja Right Ctrl, nagu paljud sülearvutid teevad. Nii ei ole Right Alt ja Right Ctrl seal tavalised modifikaatorid ja dikteerimine lülitub hoopis `Alt + Space`-iga.
+Korea keele puhul töötavad 한/영 ja 한자 olenemata sellest, kas sinu klaviatuuril on spetsiaalsed klahvid või saadab see nende asemel klahve Right Alt ja Right Ctrl, nagu paljud sülearvutid teevad. Nii et Right Alt ja Right Ctrl pole seal tavalised muuteklahvid ja dikteerimine lülitub hoopis klahvidega `Alt + Space`.
 
-Klaviatuuriindikaator ilmub ülariba paremale küljele, kui sul on rohkem kui üks klaviatuuripaigutus või sisestusmeetod. Sisestuskeelte vahetamiseks klõpsa seda; jaapani keel kuvab hiragana jaoks あ. Kui sul on ka mitu klaviatuuripaigutust, paremklõpsa indikaatorit nende vahel liikumiseks.
+Klaviatuuriindikaator ilmub ülariba paremasse serva, kui sul on rohkem kui üks klaviatuuripaigutus või sisestusmeetod. Klõpsa seda sisestuskeelte vahetamiseks; jaapani keel kuvab hiragana jaoks あ. Kui sul on ka mitu klaviatuuripaigutust, paremklõpsa indikaatorit nende vahel liikumiseks.
 
-Jaapani märgivalikute vahel valimiseks lülitu jaapani keelele, trüki sõna nagu `nihongo`, seejärel vajuta kaks korda `Space`. Valiku kinnitamiseks vajuta `Enter`.
+Jaapani märgivalikute vahel valimiseks lülitu jaapani keelele, kirjuta sõna, näiteks `nihongo`, ja vajuta siis kaks korda `Space`. Valiku kinnitamiseks vajuta `Enter`.
 
 ### Hea teada
 
-- Hanguli, Zhuyini ja Cangjie klahvid jäävad oma standardkohtadele isegi siis, kui trükid ladina tähti Dvoraki, Colemaki või AZERTYga. Kui sinu omad ei jää, sest lisasid Hanguli või Chewingu Omarchy vanemas versioonis, tühista selle valik ja vali see uuesti jaotises _Setup > Keyboard > Input Methods_, et selle klahvid sinna viia. Omarchy jätab mootori, millega sa juba trükid, rahule.
+- Hanguli, Zhuyini ja Cangjie klahvid püsivad oma standardsetel kohtadel ka siis, kui kirjutad ladina tähti paigutustega Dvorak, Colemak või AZERTY. Kui sinu omad ei püsi, sest lisasid Hanguli või Chewingu Omarchy vanemas versioonis, tühista selle valik ja vali see uuesti jaotises _Seadistus > Klaviatuur > Sisestusmeetodid_, et selle klahvid sinna liigutada. Omarchy jätab mootori, millega sa juba kirjutad, rahule.
 - `Ctrl + Space` jääb Tmuxi ja Herdri jaoks kättesaadavaks ja `Shift + CapsLock` jääb koosteklahviks.
-- `Super + I` töötab kõrvuti kõigi Fcitx vahetusklahvidega, mida juba kasutad, ja sinu kohandatud vahetusklahvid säilivad. Saad kiirklahvi alistada jaotises _Setup > Keyboard > Keybindings_.
-- Quick, Boshiamy ja Array on samas paketis nagu Cangjie ja ilmuvad _Input Methods_ valijas.
-- Sisestusmeetodid ja koosteklahv töötavad mõlemad [Fcitx5](https://fcitx-im.org/) teenusel, mis juba töötab igas seansis. Alternatiivsete mootoripaigutuste või klahvide jaoks paigalda selle sätete tööriist käsuga `omarchy pkg add fcitx5-configtool` ja käivita see terminalist.
+- `Super + I` töötab koos kõigi Fcitx vahetamisklahvidega, mida juba kasutad, ja sinu kohandatud vahetamisklahvid säilivad. Saad kiirklahvi alistada jaotises _Seadistus > Klaviatuur > Klahviseosed_.
+- Quick, Boshiamy ja Array on samas paketis kui Cangjie ja ilmuvad _Sisestusmeetodite_ valijas.
+- Nii sisestusmeetodid kui ka koosteklahv töötavad [Fcitx5](https://fcitx-im.org/) teenusel, mis juba töötab igas seansis. Alternatiivsete mootoripaigutuste või klahvide jaoks paigalda selle seadistustööriist käsuga `omarchy pkg add fcitx5-configtool` ja käivita see terminalist.
 
 ### Terminalist
 
-`omarchy setup keyboard` ja `omarchy setup input` avavad samad valijad nagu menüü. Ühe keele otse lisamiseks kasuta `omarchy setup input mozc`, `hangul`, `pinyin`, `chewing` või `cangjie5`.
+`omarchy setup keyboard` ja `omarchy setup input` avavad samad valijad mis menüü. Ühe keele otse lisamiseks kasuta käsku `omarchy setup input mozc`, `hangul`, `pinyin`, `chewing` või `cangjie5`.

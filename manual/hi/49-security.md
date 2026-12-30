@@ -1,188 +1,194 @@
 # सुरक्षा
 
-Omarchy सुरक्षा को अत्यंत गंभीरता से लेता है। यह एक ऐसा operating system बनना चाहता है जिसका उपयोग आप _असली काम_ को _असली दुनिया_ में करने के लिए कर सकें, जहाँ laptop के खो जाने से सुरक्षा आपात स्थिति पैदा न हो। बिना कुछ सेट अप किए, सीधे शुरुआत से:
+Omarchy सुरक्षा को बेहद गंभीरता से लेता है। यह एक ऐसा ऑपरेटिंग सिस्टम है जिसे आप _असली दुनिया_ में _असली काम_ करने के लिए इस्तेमाल कर सकें, जहाँ लैपटॉप खोने से सुरक्षा आपातकाल न बन जाए। बिना कुछ सेट अप किए, सीधे शुरुआत से:
 
-- **वर्तमान Omarchy ISO आपके system और आपकी files को encrypt करता है।** यह LUKS का उपयोग करता है, जो मानक Linux disk encryption है। यदि आपका computer खो जाता है या चोरी हो जाता है तो आपका disk password आपकी files की रक्षा करता है। पुराने installs शायद encryption के बिना सेट अप किए गए होंगे।
-- **फ़ायरवॉल चालू है।** घर के network को जितनी आवश्यकता होती है, उसके अलावा आने वाला सारा traffic रोका जाता है। [फ़ायरवॉल](#the-firewall) देखें।
-- **सुरक्षा सुधार तेज़ी से आते हैं।** Arch, वह distribution जिस पर Omarchy बना है, एक rolling distribution है, इसलिए किसी भी भेद्यता के लिए सुधार उसके package होते ही उपलब्ध हो जाता है। `omarchy update` चलाएँ और वह आपके पास आ जाएगा।
-- **आपका software स्रोतों की एक छोटी सूची से आता है।** [आपका software कहाँ से आता है](#where-your-software-comes-from) देखें।
+- **वर्तमान Omarchy ISO आपके सिस्टम और फ़ाइलों को एन्क्रिप्ट करता है।** यह LUKS का इस्तेमाल करता है, जो मानक Linux डिस्क एन्क्रिप्शन है। यदि आपका कंप्यूटर खो जाए या चोरी हो जाए तो आपका डिस्क पासवर्ड आपकी फ़ाइलों की रक्षा करता है। पुराने इंस्टॉल बिना एन्क्रिप्शन के सेट अप किए गए हो सकते हैं।
+- **फ़ायरवॉल चालू है।** घरेलू नेटवर्क को जिस थोड़ी सी चीज़ की ज़रूरत होती है उसे छोड़कर सभी आने वाला ट्रैफ़िक अवरुद्ध है। देखें [फ़ायरवॉल](#the-firewall)।
+- **सुरक्षा सुधार जल्दी आते हैं।** Arch, वह डिस्ट्रीब्यूशन जिस पर Omarchy बना है, एक रोलिंग डिस्ट्रीब्यूशन है, इसलिए किसी भी भेद्यता का सुधार पैकेज होते ही उपलब्ध हो जाता है। `omarchy update` चलाएँ और यह आपके पास है।
+- **आपका सॉफ़्टवेयर स्रोतों की एक छोटी सूची से आता है।** देखें [आपका सॉफ़्टवेयर कहाँ से आता है](#where-your-software-comes-from)।
 
-इस अध्याय का शेष भाग वह है जिसे आप बदल सकते हैं: आपके passwords, machine कब वे माँगता है, किसी machine को आगे कैसे सौंपें, और Secure Boot। fingerprint और FIDO2 login के लिए, [hardware authentication](38-hardware-authentication.md) देखें।
+इस अध्याय का बाकी हिस्सा वह है जो आप बदल सकते हैं: आपके पासवर्ड, मशीन कब वे माँगती है, मशीन को आगे कैसे सौंपें, और Secure Boot। फ़िंगरप्रिंट और FIDO2 लॉगिन के लिए, देखें [hardware authentication](38-hardware-authentication.md)।
 
-## अपने passwords बदलना
+## अपने पासवर्ड बदलना
 
-एक encrypted install में दो passwords होते हैं: एक boot पर drive को unlock करता है, दूसरा login और `sudo` के लिए होता है। Setup उन्हें एक समान बनाता है, और Omarchy menu (`Super + Space`) में _Update > Password_ उन दोनों को एक साथ बदलता है, ताकि वे एक समान बने रहें। यह वर्तमान drive password माँगता है, फिर नया password माँगता है, drive का password बदलता है, और फिर आपके login password को उसके अनुरूप सेट करता है।
+एन्क्रिप्टेड इंस्टॉल में दो पासवर्ड होते हैं: एक बूट के समय ड्राइव को अनलॉक करता है, दूसरा लॉगिन और `sudo` के लिए होता है। सेटअप दोनों को एक ही बनाता है, और Omarchy मेनू (`Super + Space`) में _Update > Password_ दोनों को एक साथ बदलता है, ताकि वे एक ही रहें। यह वर्तमान ड्राइव पासवर्ड पूछता है, फिर नया पासवर्ड, ड्राइव का पासवर्ड बदलता है, और फिर आपका लॉगिन पासवर्ड उसी के बराबर सेट करता है।
 
-- drive encryption रहित machine पर, यह केवल आपका login password बदलता है।
-- यदि कोई बदलाव बीच में रुक जाता है, तो _Update > Password_ फिर से चलाएँ। यह वह password माँगता है जो अब drive को unlock करता है, बदलाव को पूरा करता है, और आपके login password को उस पर सेट करता है।
-- किसी अन्य encrypted drive का password बदलने के लिए, terminal में `omarchy drive password` चलाएँ।
+- ड्राइव एन्क्रिप्शन के बिना वाली मशीन पर, यह सिर्फ़ आपका लॉगिन पासवर्ड बदलता है।
+- यदि बदलाव बीच में रुक जाए, तो _Update > Password_ फिर से चलाएँ। यह वह पासवर्ड पूछता है जो अब ड्राइव को अनलॉक करता है, बदलाव पूरा करता है, और आपका लॉगिन पासवर्ड उसी पर सेट करता है।
+- किसी दूसरी एन्क्रिप्टेड ड्राइव का पासवर्ड बदलने के लिए, टर्मिनल में `omarchy drive password` चलाएँ।
 
-## password रहित sudo
+## पासवर्ड-रहित sudo
 
-कभी-कभी आप चाहते हैं कि `sudo` पूछना बंद कर दे, सबसे अक्सर तब जब कोई AI agent आपके लिए system का लंबा काम कर रहा हो। _Setup > Security > Passwordless Sudo_ पूछता है कि कितनी देर तक पहुँच की अनुमति देनी है: **15 मिनट**, **1 घंटा**, **1 दिन**, या **स्थायी रूप से**। जब तक पहुँच सक्रिय रहती है, top bar में अन्य indicators के बगल में एक लाल चेतावनी icon दिखाई देता है। पहुँच बंद करने के लिए उस पर click करें या command फिर से चलाएँ। आप `omarchy security passwordless sudo 30` के साथ अपनी स्वयं की मिनटों की संख्या (1 से 1440 तक) भी दे सकते हैं, या `omarchy security passwordless sudo permanent` का उपयोग कर सकते हैं।
+कभी-कभी आप चाहते हैं कि `sudo` पूछना बंद कर दे, ख़ास तौर पर तब जब कोई AI एजेंट आपके लिए लंबे समय तक सिस्टम का काम कर रहा हो। _Setup > Security > Passwordless Sudo_ इसे चालू करता है, और यह चालू रहता है, रीबूट के बाद भी, जब तक आप इसे बंद न करें। एक चेतावनी आइकन, ज़्यादातर थीमों में लाल, पूरे समय ऊपर वाली बार में दूसरे इंडिकेटरों के बगल में रहता है। पासवर्ड-रहित sudo बंद करने के लिए उस पर क्लिक करें, या कमांड फिर से चलाएँ। टर्मिनल से, यह `omarchy security passwordless sudo` है।
 
-समयबद्ध पहुँच स्वचालित रूप से समाप्त हो जाती है, जिसमें वह स्थिति भी शामिल है जब समय सीमा पार करने वाले suspend से वापस आते ही ऐसा होता है। computer को restart करने से यह पहले ही समाप्त हो जाती है। स्थायी पहुँच reboots के बाद भी बनी रहती है और जब तक आप उसे बंद न करें, तब तक सक्षम रहती है।
+यदि कमांड कोई ऑथराइज़ेशन या क्लीनअप त्रुटि बताए, तो फिर से कोशिश करने से पहले उसे हल करें: त्रुटि का मतलब यह नहीं है कि पासवर्ड-रहित sudo बंद है।
 
-एक Omarchy update समयबद्ध पहुँच को पहले ही समाप्त कर सकता है। और यदि command कोई authorization या cleanup error बताता है, तो फिर से प्रयास करने से पहले उसे हल करें: error का अर्थ यह नहीं है कि password रहित पहुँच बंद है।
+इस बारे में आँखें खुली रखें: जब तक यह चालू है, आपके यूज़र के रूप में चलने वाली कोई भी चीज़ बिना पूछे root के रूप में कुछ भी कर सकती है। यही इसका पूरा मक़सद है, और यही इसका पूरा जोखिम भी है।
 
-इस बारे में स्पष्ट दृष्टि रखें: जब यह चालू होता है, तो आपके user के रूप में चल रही कोई भी चीज़ बिना पूछे root के रूप में कुछ भी कर सकती है। यही इसका पूरा उद्देश्य है, और यही इसका पूरा जोखिम भी है।
+## डिस्क लॉक
 
-## password रहित login
+TPM 2.0 सुरक्षा चिप वाले कंप्यूटर पर, _Setup > Security > Disk Lock_ आपकी एन्क्रिप्टेड डिस्क को इसी कंप्यूटर से बाँध देता है। आप स्टार्टअप पर वही डिस्क पासवर्ड टाइप करते रहते हैं, लेकिन यह सिर्फ़ चिप के साथ मिलकर काम करता है, इसलिए कोई व्यक्ति जो डिस्क निकाल ले, या उसकी कॉपी बना ले, सिर्फ़ पासवर्ड से उसे नहीं खोल सकता। नया इंस्टॉल आम तौर पर इसे अपने आप चालू कर देता है जब कंप्यूटर इसका समर्थन करता है, लेकिन आपके द्वारा ख़ुद तैयार की गई एन्क्रिप्टेड डिस्क पर इसे बंद छोड़ देता है।
 
-कुछ machines को तब शुरू होना पड़ता है जब disk password लिखने के लिए वहाँ कोई न हो: कोई remote machine, कोई home server, या कोई ऐसी machine जिसे आपने किसी agent को सौंप दिया हो। _Setup > Security > Passwordless Login_ boot image में disk को unlock करने वाली एक key डालता है, ताकि machine सीधे आपके desktop पर boot हो जाए, **अगले boot** के लिए, **अगले 3 boots** के लिए, या **हमेशा** के लिए। नींद से जागने पर भी यह आपका password पूछना बंद कर देता है। इसे बंद करने के लिए इसे फिर से चलाएँ, जिससे disk से key हट जाती है।
+इसे चालू करने पर आपको एक रिकवरी कुंजी मिलती है, जब तक कि डिस्क के पास पहले से एक न हो। इसे अपने पासवर्ड मैनेजर में सहेजें: यदि चिप कभी रीसेट या बदली जाए तो यह डिस्क खोलती है। इसे बंद करने के लिए Disk Lock फिर से चुनें, जो आपको डिस्क को दूसरे कंप्यूटर में ले जाने या मदरबोर्ड बदलने से पहले करना चाहिए। टर्मिनल में, `omarchy security tpm` यही करता है।
 
-जब यह चालू होता है, तो encryption उस व्यक्ति के विरुद्ध machine की रक्षा नहीं करता जो उसे ले जाता है: key उसके साथ चलती है। इसे केवल उतनी देर के लिए चालू करें जितनी देर आपको इसकी आवश्यकता हो। (ऐसी machines के अप्राप्य installs के लिए, [unattended installs](06-unattended-installs.md) देखें।)
+## पासवर्ड-रहित लॉगिन
 
-## SSH keys
+कुछ मशीनों को इस तरह शुरू होना पड़ता है कि डिस्क पासवर्ड टाइप करने के लिए वहाँ कोई न हो: कोई रिमोट मशीन, होम सर्वर, या वह जिसे आपने किसी एजेंट को सौंप दिया हो। _Setup > Security > Passwordless Login_ एक कुंजी जो डिस्क को अनलॉक करती है उसे बूट इमेज में डाल देता है, ताकि मशीन सीधे आपके डेस्कटॉप पर बूट हो जाए। नींद से जागने पर भी यह आपका पासवर्ड पूछना बंद कर देता है। यह चालू रहता है, ऊपर वाली बार में चेतावनी आइकन के साथ, जब तक आप उस आइकन पर क्लिक न करें या इसे बंद करने के लिए फिर से न चलाएँ, जिससे कुंजी डिस्क से हट जाती है।
 
-TPM वाले प्रत्येक computer, 2016 से अधिकांश laptops में अंतर्निहित सुरक्षा chip, की अपनी SSH key हो सकती है, जो उस chip से बंधी होती है। आपके computers के बीच कभी कोई गुप्त चीज़ copy नहीं होती, और laptop खोने का अर्थ एक key हटाना होता है। इस computer की public key देखने के लिए `omarchy security ssh key` चलाएँ। पहली बार, यह एक key बनाता है।
+जब तक यह चालू है, एन्क्रिप्शन अब मशीन को उसे ले जाने वाले किसी व्यक्ति से नहीं बचाता: कुंजी उसके साथ चलती है। इसे सिर्फ़ उतने समय के लिए चालू करें जितने समय आपको इसकी ज़रूरत हो। (ऐसी मशीनों के बिना निगरानी वाले इंस्टॉल के लिए, देखें [बिना निगरानी वाले इंस्टॉल](06-unattended-installs.md)।)
 
-यह key बिना किसी passphrase या prompt के काम करती है, और इसकी file किसी अन्य machine पर बेकार है, इसलिए इसे copy करके कहीं और उपयोग नहीं किया जा सकता। इस computer पर आपके रूप में चल रहा कोई program, जब तक वह चलता है, तब तक इसका उपयोग कर सकता है। TPM keys ECDSA होती हैं, Ed25519 नहीं, जिन्हें GitHub और OpenSSH दोनों स्वीकार करते हैं।
+## SSH कुंजियाँ
 
-TPM रहित computer, जैसे Apple Silicon Mac, को Omarchy से कोई key नहीं मिलती। passphrase के साथ अपनी स्वयं की key लाएँ।
+TPM, यानी 2016 से ज़्यादातर लैपटॉप में बनी सुरक्षा चिप, वाले हर कंप्यूटर के पास अपनी ख़ुद की SSH कुंजी हो सकती है, जो उसी चिप से बँधी हो। आपके कंप्यूटरों के बीच कभी कोई गुप्त चीज़ कॉपी नहीं होती, और लैपटॉप खोने का मतलब है एक कुंजी हटाना। इस कंप्यूटर की सार्वजनिक कुंजी देखने के लिए `omarchy security ssh key` चलाएँ। पहली बार, यह एक कुंजी बनाता है।
 
-अपने computers के बीच key का उपयोग करने के लिए, SSH menu में Publish और Revoke दिखाने के लिए `gh auth login` से sign in करें।
+कुंजी बिना पासफ़्रेज़ या प्रॉम्प्ट के काम करती है, और इसकी फ़ाइल किसी दूसरी मशीन पर बेकार है, इसलिए इसे कॉपी करके कहीं और इस्तेमाल नहीं किया जा सकता। इस कंप्यूटर पर आपके रूप में चलने वाला प्रोग्राम जब तक चलता है तब भी इसका इस्तेमाल कर सकता है। TPM कुंजियाँ ECDSA हैं, Ed25519 नहीं, जिन्हें GitHub और OpenSSH दोनों स्वीकार करते हैं।
 
-1. प्रत्येक computer पर _Setup > Security > SSH > Publish SSH Key to GitHub_ चुनें, या `omarchy security ssh publish` चलाएँ। यदि अभी तक कोई key नहीं है तो यह एक बनाता है, उसे copy करता है, और उसे जोड़ने के लिए GitHub का page खोलता है। उसे computer के नाम से शीर्षक दें, ताकि आप उन्हें अलग-अलग पहचान सकें। यही वह चीज़ है जो आपको SSH पर `git push` करने देती है।
-2. जिस computer में आप login करना चाहते हैं, उस पर _Setup > Security > SSH > Allow SSH Logins_ चुनें और GitHub से अपनी keys लेने का विकल्प चुनें।
-3. जब आप कोई computer जोड़ते या हटाते हैं, तो जिन computers में आप login करते हैं, उन पर _Setup > Security > SSH > Sync SSH Keys from GitHub_ चुनें (या `omarchy security ssh sync` चलाएँ)। यह तब से प्रकाशित keys जोड़ता है और GitHub से आपके द्वारा हटाई गई keys हटाता है। आपके द्वारा हाथ से जोड़ी गई keys को अकेला छोड़ दिया जाता है। प्रत्येक account उसकी GitHub account ID से बंधा होता है, इसलिए यदि कोई अन्य व्यक्ति कभी आपका username ले लेता है, तो sync उनकी keys को अंदर आने देने के बजाय मना कर देता है। अपने स्वयं के account का नाम बदलने के बाद, नए नाम को sync करें।
+TPM के बिना वाला कंप्यूटर, जैसे Apple Silicon Mac, को Omarchy से कोई कुंजी नहीं मिलती। पासफ़्रेज़ के साथ अपनी ख़ुद की कुंजी लाएँ।
 
-किसी computer को हटाने, या खोए हुए computer की पहुँच काटने के लिए, _Setup > Security > SSH > Revoke SSH Key on GitHub_ चुनें (या `omarchy security ssh revoke` चलाएँ)। यह आपकी keys का GitHub page खोलता है और इस computer का fingerprint दिखाता है, ताकि आप सही key हटा सकें, फिर चरण 3 के अनुसार sync करें। यदि आप अपने GitHub account की अंतिम key हटा देते हैं, तो sync आपको बाहर lock करने के बजाय मना कर देता है, इसलिए `~/.ssh/authorized_keys` से उसकी `github:` पंक्ति हाथ से हटाएँ।
+अपने कंप्यूटरों के बीच कुंजी का इस्तेमाल करने के लिए, SSH मेनू में Publish और Revoke दिखाने के लिए `gh auth login` से साइन इन करें।
 
-यदि synced account की प्रत्येक key पर पहले से स्थानीय SSH प्रतिबंध हैं, तो sync `~/.ssh/authorized_keys` में `# omarchy-ssh-sync` टिप्पणी में उसकी GitHub account ID दर्ज करता है। अपनी प्रतिबंधित keys रखते हुए sync रोकने के लिए वह टिप्पणी हटाएँ।
+1. हर कंप्यूटर पर _Setup > Security > SSH > Publish Key to GitHub_ चुनें, या `omarchy security ssh publish` चलाएँ। यदि पहले से कोई कुंजी नहीं है तो यह एक बनाता है, उसे कॉपी करता है, और उसे जोड़ने के लिए GitHub का पेज खोलता है। इसे कंप्यूटर के नाम से शीर्षक दें, ताकि आप उन्हें अलग-अलग पहचान सकें। यही आपको SSH पर `git push` करने भी देता है।
+2. जिस कंप्यूटर में आप लॉग इन करना चाहते हैं, उस पर _Setup > Security > SSH > Allow Logins_ चुनें और GitHub से अपनी कुंजियाँ लाने का विकल्प चुनें।
+3. जब आप कोई कंप्यूटर जोड़ें या हटाएँ, तो जिन कंप्यूटरों में आप लॉग इन करते हैं उन पर _Setup > Security > SSH > Sync Keys from GitHub_ चुनें (या `omarchy security ssh sync` चलाएँ)। यह तब से प्रकाशित कुंजियाँ जोड़ता है और जिन्हें आपने GitHub से हटाया है उन्हें हटाता है। हाथ से जोड़ी गई कुंजियाँ वैसी ही छोड़ी जाती हैं। हर अकाउंट उसके GitHub अकाउंट ID से पिन किया जाता है, इसलिए यदि कोई और कभी आपका यूज़रनेम ले ले, तो sync उनकी कुंजियों को अंदर आने देने के बजाय मना कर देता है। अपने ख़ुद के अकाउंट का नाम बदलने के बाद, नया नाम sync करें।
 
-GitHub उन keys को हटाता है जिनका उसके साथ एक वर्ष तक उपयोग नहीं किया गया है। कोई computer जो केवल आपके अन्य computers में ही login करता है, वह इस तरह हट जाएगा, और अगला sync उसकी पहुँच हटा देगा।
+कंप्यूटर को हटाने, या खोए हुए कंप्यूटर को काटने के लिए, _Setup > Security > SSH > Revoke Key on GitHub_ चुनें (या `omarchy security ssh revoke` चलाएँ)। यह आपकी कुंजियों का GitHub पेज खोलता है और इस कंप्यूटर का फ़िंगरप्रिंट दिखाता है, ताकि आप सही कुंजी हटा सकें, फिर चरण 3 की तरह sync करें। यदि आप अपने GitHub अकाउंट पर आख़िरी कुंजी हटाते हैं, तो sync आपको बाहर लॉक करने के बजाय मना कर देता है, इसलिए `~/.ssh/authorized_keys` से उसकी `github:` लाइन हाथ से हटाएँ।
 
-## SSH agent
+यदि synced अकाउंट की हर कुंजी पर पहले से स्थानीय SSH प्रतिबंध हैं, तो sync उसके GitHub अकाउंट ID को `~/.ssh/authorized_keys` में `# omarchy-ssh-sync` टिप्पणी में दर्ज करता है। अपनी प्रतिबंधित कुंजियाँ रखते हुए sync रोकने के लिए वह टिप्पणी हटाएँ।
 
-TPM वाले computer पर, Omarchy सीधे एक SSH agent चलाता है: TPM agent, जो इस computer की key रखता है। `ssh-add` से आपके द्वारा जोड़ी गई अन्य keys उसके पीछे OpenSSH के अपने agent के पास जाती हैं, इसलिए एक agent दोनों की सेवा करता है, और आप प्रति login एक बार key का passphrase लिखते हैं।
+GitHub उन कुंजियों को हटा देता है जिनका उसके साथ एक साल से इस्तेमाल नहीं हुआ है। जो कंप्यूटर सिर्फ़ आपके दूसरे कंप्यूटरों में लॉग इन करता है वह इस तरह हट जाएगा, और अगला sync उसकी पहुँच हटा देगा।
 
-यदि आपने पहले पुराना gcr agent सेट अप किया था, तो Omarchy ने उसे अकेला छोड़ दिया। स्थानांतरित होने के लिए _Setup > Security > SSH > Switch SSH to TPM_ चुनें, फिर log out करके वापस log in करें। यह इस computer की key बनाता है, और यदि `~/.ssh/config` ssh को gcr के पास भेजता है, तो यह उस पंक्ति को TPM agent की ओर इंगित करता है और पुरानी file को `~/.ssh/config.bak` के रूप में रखता है। प्रत्येक login के बाद उस key को unlock करने के लिए `ssh-add path/to/private-key` चलाएँ जिसे gcr आपकी keyring से unlock करता था।
+## SSH एजेंट
 
-यदि आप SSH के लिए 1Password का उपयोग करते हैं, तो `~/.ssh/config` में उसकी `IdentityAgent` पंक्ति ssh को इस computer की key से आगे भेजती है, और `omarchy security ssh key` ऐसा कहता है। TPM key का उपयोग करने के लिए उस पंक्ति को हटाएँ, या दोनों रखें: `~/.config/systemd/user/ssh-tpm-agent.service.d/10-omarchy.conf` दिखाता है कि TPM agent को 1Password की keys तक भी कैसे पहुँचने दें।
+TPM वाले कंप्यूटर पर, Omarchy शुरुआत से ही एक SSH एजेंट चलाता है: TPM एजेंट, जो इस कंप्यूटर की कुंजी रखता है। `ssh-add` से आप जो दूसरी कुंजियाँ जोड़ते हैं वे उसके पीछे OpenSSH के अपने एजेंट पर जाती हैं, इसलिए एक एजेंट दोनों को सेवा देता है, और आप हर लॉगिन पर कुंजी का पासफ़्रेज़ एक बार टाइप करते हैं।
+
+यदि आपने पहले पुराना gcr एजेंट सेट अप किया था, तो Omarchy ने उसे वैसे ही छोड़ दिया। आगे बढ़ने के लिए _Setup > Security > SSH > Switch to TPM_ चुनें, फिर लॉग आउट करके वापस लॉग इन करें। यह इस कंप्यूटर की कुंजी बनाता है, और यदि `~/.ssh/config` ssh को gcr की ओर भेजता है, तो यह उस लाइन को TPM एजेंट की ओर इशारा करता है और पुरानी फ़ाइल को `~/.ssh/config.bak` के रूप में रखता है। हर लॉगिन के बाद `ssh-add path/to/private-key` चलाकर वह कुंजी अनलॉक करें जिसे gcr आपकी कीरिंग से अनलॉक करता था।
+
+यदि आप SSH के लिए 1Password का इस्तेमाल करते हैं, तो `~/.ssh/config` में उसकी `IdentityAgent` लाइन ssh को इस कंप्यूटर की कुंजी से आगे भेजती है, और `omarchy security ssh key` ऐसा कहता है। TPM कुंजी का इस्तेमाल करने के लिए वह लाइन हटाएँ, या दोनों रखें: `~/.config/systemd/user/ssh-tpm-agent.service.d/10-omarchy.conf` दिखाता है कि TPM एजेंट को 1Password की कुंजियों तक भी कैसे पहुँचने दें।
 
 ## फ़ायरवॉल
 
-फ़ायरवॉल डिफ़ॉल्ट रूप से चालू है और कुछ अपवादों के साथ आने वाले सारे traffic को रोकता है:
+फ़ायरवॉल डिफ़ॉल्ट रूप से चालू रहता है और सभी आने वाले ट्रैफ़िक को रोकता है, कुछ अपवादों के साथ:
 
-| अंदर आने की अनुमति है | क्यों |
+| अंदर आने की अनुमति | क्यों |
 | --- | --- |
-| Port 53317 | [LocalSend](https://localsend.org/) file sharing |
-| Multicast DNS (port 5353) | printers और आपके network पर अन्य devices को एक-दूसरे को खोजने देता है। यह वहाँ आपके computer का नाम भी घोषित करता है। |
-| Ping, DHCP, और UPnP discovery | UFW की मानक अनुमतियाँ, जिसमें आपके router से address प्राप्त करना शामिल है |
-| Docker containers से DNS queries | केवल Docker bridge address (172.17.0.1), computer के अपने resolver पर, Docker द्वारा अपने containers को दिए गए private address ranges से स्वीकार की जाती हैं |
+| Port 53317 | [LocalSend](https://localsend.org/) फ़ाइल साझा करना |
+| Multicast DNS (port 5353) | प्रिंटरों और आपके नेटवर्क पर दूसरे डिवाइसों को एक-दूसरे को खोजने देता है। यह वहाँ आपके कंप्यूटर का नाम भी घोषित करता है। |
+| Ping, DHCP, और UPnP discovery | UFW की मानक अनुमतियाँ, जिसमें आपके राउटर से पता प्राप्त करना शामिल है |
+| Docker कंटेनरों से DNS क्वेरी | सिर्फ़ Docker ब्रिज पते (172.17.0.1) पर स्वीकार की जाती हैं, जो कंप्यूटर का अपना रिज़ॉल्वर है, Docker अपने कंटेनरों को देने वाली निजी पता श्रेणियों से |
 
-दो और चीज़ें बंद हैं जिनके खुले होने की आप अपेक्षा कर सकते हैं:
+दो और चीज़ें बंद हैं जिनके खुले होने की आप उम्मीद कर सकते हैं:
 
-- **SSH बंद है** जब तक आप इसे _Setup > Security > SSH > Allow SSH Logins_ के माध्यम से चालू न करें, जो आपकी SSH key को अधिकृत करता है, password logins बंद करता है, और केवल तभी port 22 खोलता है (brute force के विरुद्ध rate limited)। उसी menu में _Stop SSH Logins_ इसे फिर से बंद कर देता है।
-- **Docker गलती से दुनिया के लिए ports नहीं खोल सकता।** Omarchy आपके containers को उजागर होने से बचाने के लिए [ufw-docker](https://github.com/chaifeng/ufw-docker) setup का उपयोग करता है।
+- **SSH बंद है** जब तक आप इसे _Setup > Security > SSH > Allow Logins_ के माध्यम से चालू न करें, जो आपकी SSH कुंजी को अधिकृत करता है, पासवर्ड लॉगिन बंद करता है, और तभी पोर्ट 22 खोलता है (ब्रूट फ़ोर्स के विरुद्ध दर सीमित)। उसी मेनू में _Stop Logins_ इसे फिर से बंद कर देता है।
+- **Docker गलती से दुनिया के लिए पोर्ट नहीं खोल सकता।** Omarchy आपके कंटेनरों को उजागर होने से बचाने के लिए [ufw-docker](https://github.com/chaifeng/ufw-docker) सेटअप का इस्तेमाल करता है।
 
-## आपका software कहाँ से आता है
+## आपका सॉफ़्टवेयर कहाँ से आता है
 
-डिफ़ॉल्ट रूप से, Omarchy केवल Arch के अपने core/extra/multilib repositories (ARM machines पर Arch Linux ARM के) और अपने स्वयं के Omarchy Package Repository के packages पर निर्भर करता है। आप AUR से software install कर सकते हैं, लेकिन base install ऐसा नहीं करता। केवल कुछ वैकल्पिक installs, जैसे third-party browsers, AUR से लेते हैं।
+डिफ़ॉल्ट रूप से, Omarchy सिर्फ़ Arch के अपने core/extra/multilib रिपॉज़िटरी (ARM मशीनों पर Arch Linux ARM के) और अपने ख़ुद के Omarchy Package Repository के पैकेजों पर निर्भर करता है। आप AUR से सॉफ़्टवेयर इंस्टॉल कर सकते हैं, लेकिन बेस इंस्टॉल नहीं करता। सिर्फ़ कुछ वैकल्पिक इंस्टॉल, जैसे थर्ड-पार्टी ब्राउज़र, AUR से लेते हैं।
 
-Omarchy का distribution infrastructure (ISOs, Omarchy packages, Arch mirror) Cloudflare के CDN पर, उसके DDoS protection के पीछे hosted है, जो उसे उपलब्ध रखता है। सब कुछ signed है, [signing keys](#signing-keys) देखें।
+Omarchy का वितरण इंफ़्रास्ट्रक्चर (ISO, Omarchy पैकेज, Arch मिरर) Cloudflare के CDN पर होस्ट किया गया है, उसके DDoS सुरक्षा के पीछे, जो इसे उपलब्ध रखता है। सब कुछ साइन किया गया है, देखें [साइनिंग कुंजियाँ](#signing-keys)।
 
-## किसी ऐसी machine को आगे सौंपना जिसका आप पहले से उपयोग कर चुके हैं
+## पहले से इस्तेमाल की हुई मशीन आगे सौंपना
 
-यदि आप अपनी machine किसी अन्य व्यक्ति को सौंप रहे हैं, तो आपको उसे फिर से install नहीं करना पड़ता। Omarchy menu में _Remove > Factory Reset_ चलाएँ, पुष्टि करने के लिए `reset` लिखें, पूछे जाने पर अपना drive encryption password दर्ज करें, और reboot करें।
+यदि आप अपनी मशीन किसी और को सौंप रहे हैं, तो आपको इसे फिर से इंस्टॉल नहीं करना पड़ेगा। Omarchy मेनू में _Remove > Factory Reset_ चलाएँ, पुष्टि करने के लिए `reset` टाइप करें, पूछे जाने पर अपना ड्राइव एन्क्रिप्शन पासवर्ड दर्ज करें, और रीबूट करें।
 
-यह प्रत्येक user account और `/home` में सब कुछ मिटा देता है, installation के बाद से आपके द्वारा किए गए सभी packages और system परिवर्तनों को हटा देता है, और machine की पहचान साफ़ कर देता है: network connections, host keys, और सब कुछ। जो वापस आता है वह पहले boot का setup wizard है, जो अपने नए मालिक के लिए अपना स्वयं का नाम और password दर्ज करने के लिए तैयार है, जो drive के encrypted होने पर उसे भी unlock करता है।
+यह हर यूज़र अकाउंट और `/home` में सब कुछ मिटा देता है, इंस्टॉलेशन के बाद से आपने किए सभी पैकेज और सिस्टम बदलाव हटा देता है, और मशीन की पहचान साफ़ कर देता है: नेटवर्क कनेक्शन, होस्ट कुंजियाँ, और सब कुछ। जो वापस आता है वह पहले बूट का सेटअप विज़ार्ड है, जो अपने नए मालिक के लिए अपना नाम और पासवर्ड दर्ज करने के लिए तैयार है, जो ड्राइव एन्क्रिप्टेड होने पर उसे भी अनलॉक करता है।
 
-पहले जानने योग्य तीन बातें:
+पहले तीन बातें जानें:
 
-- यह installer द्वारा लिए गए baseline [snapshot](48-system-snapshots.md) को restore करके काम करता है, इसलिए यह केवल Omarchy ISO से installed machines पर उपलब्ध है।
-- Factory reset एक secure erase नहीं है। unencrypted drive पर यह आपकी files हटाता है, और encrypted drive पर यह वहाँ मौजूद चीज़ों को फिर से encrypt किए बिना password बदलता है। यदि data संवेदनशील था, तो फिर से install करने और machine सौंपने से पहले drive निर्माता की secure erase प्रक्रिया का उपयोग करें।
-- यदि आपने Secure Boot चालू किया था, तो reset से पहले [उसे बंद करें](#turn-off-secure-boot)। Secure Boot के लिए systemd-boot पर ले जाई गई machine अपने मूल bootloader पर वापस जाती है, इसलिए उसका अगला मालिक Secure Boot को शुरुआत से सेट अप करता है।
+- यह इंस्टॉलर द्वारा लिए गए बेसलाइन [स्नैपशॉट](48-system-snapshots.md) को पुनर्स्थापित करके काम करता है, इसलिए यह सिर्फ़ Omarchy ISO से इंस्टॉल की गई मशीनों पर उपलब्ध है।
+- फ़ैक्टरी रीसेट सुरक्षित मिटाना नहीं है। अनएन्क्रिप्टेड ड्राइव पर यह आपकी फ़ाइलें हटाता है, और एन्क्रिप्टेड ड्राइव पर यह बिना वहाँ जो था उसे फिर से एन्क्रिप्ट किए पासवर्ड बदलता है। यदि डेटा संवेदनशील था, तो फिर से इंस्टॉल करने और मशीन सौंपने से पहले ड्राइव निर्माता की सुरक्षित मिटाने की प्रक्रिया का इस्तेमाल करें।
+- यदि आपने Secure Boot चालू किया था, तो रीसेट से पहले [इसे बंद करें](#turn-off-secure-boot)। जो मशीन Secure Boot के लिए systemd-boot पर ले जाई गई थी वह अपने मूल बूटलोडर पर वापस जाती है, इसलिए उसका अगला मालिक Secure Boot को शुरुआत से सेट अप करता है।
 
-## signing keys
+## साइनिंग कुंजियाँ
 
-प्रत्येक Omarchy ISO और package signed है, ताकि आप जाँच सकें कि आपने जो download किया है वही है जो Omarchy ने प्रकाशित किया था। सभी ISO signatures और Omarchy repo packages के लिए public key `40DFB630FF42BCFFB047046CF0134EE680CAC571` है ([openpgp.org पर सत्यापित करें](https://keys.openpgp.org/search?q=pkgs%40omarchy.org))। `omarchy/omarchy-keyring` package में भी यह है, और इसी तरह भविष्य में key का कोई भी परिवर्तन आपकी machine तक पहुँचेगा।
+हर Omarchy ISO और पैकेज साइन किया गया है, ताकि आप जाँच सकें कि आपने जो डाउनलोड किया वह वही है जो Omarchy ने प्रकाशित किया। सभी ISO हस्ताक्षरों और Omarchy रेपो पैकेजों के लिए सार्वजनिक कुंजी `40DFB630FF42BCFFB047046CF0134EE680CAC571` है ([openpgp.org पर सत्यापित करें](https://keys.openpgp.org/search?q=pkgs%40omarchy.org))। `omarchy/omarchy-keyring` पैकेज में भी यह है, और यही वह तरीका है जिससे भविष्य में कोई कुंजी बदलाव आपकी मशीन तक पहुँचता है।
 
-आप किसी भी ISO release के लिए उसके URL में `.sig` जोड़कर signature पा सकते हैं, जैसे `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig`, `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig`, या `https://iso.omarchy.org/omarchy-x.x.x-snapdragon.iso.sig`। China edition के ISOs इसके बजाय `omarchy-cn` से शुरू होते हैं, जैसे `https://iso.omarchy.cn/omarchy-cn-x.x.x-x86.iso.sig`।
+आप किसी भी ISO रिलीज़ के हस्ताक्षर को उसके URL में `.sig` जोड़कर पा सकते हैं, जैसे `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig`, `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig`, या `https://iso.omarchy.org/omarchy-x.x.x-snapdragon.iso.sig`। चीन संस्करण के ISO इसके बजाय `omarchy-cn` से शुरू होते हैं, जैसे `https://iso.omarchy.cn/omarchy-cn-x.x.x-x86.iso.sig`।
 
 ## Secure Boot
 
-Secure Boot आपके computer को यह जाँचने देता है कि bootloader (Omarchy शुरू करने वाला छोटा program) और kernel उन्हें शुरू करने से पहले signed हैं, ताकि boot पर छेड़छाड़ की गई कोई चीज़ load न हो सके। आपको दैनिक उपयोग के लिए इसकी आवश्यकता नहीं है, लेकिन कुछ games को होती है, जैसे [Fortnite](23-gaming.md#fortnite)।
+Secure Boot आपके कंप्यूटर को यह जाँचने देता है कि बूटलोडर (वह छोटा प्रोग्राम जो Omarchy शुरू करता है) और कर्नेल शुरू होने से पहले साइन किए गए हैं, ताकि बूट के समय छेड़छाड़ की गई कोई चीज़ लोड न हो सके। आपको रोज़मर्रा के इस्तेमाल के लिए इसकी ज़रूरत नहीं है, लेकिन कुछ गेमों को है, जैसे [Fortnite](23-gaming.md#fortnite)।
 
-यह अधिकांश Intel और AMD PCs पर, और TPM 2.0, ARM SMMU, और signed ARM64 kernel (`linux-omarchy-efi-signed`, जैसे समर्थित Snapdragon laptops) वाले UEFI ARM64 machines पर काम करता है। यह Macs, Raspberry Pi, Steam Deck, HP ZBook Ultra G3a 16, या TPM 2.0 या UEFI Secure Boot key management रहित ARM machines पर उपलब्ध नहीं है। ZBook को एक sleep workaround की आवश्यकता है जो Secure Boot से टकराता है।
+यह ज़्यादातर Intel और AMD PC पर, और TPM 2.0, ARM SMMU, और साइन किए गए ARM64 कर्नेल (`linux-omarchy-efi-signed`, जैसे समर्थित Snapdragon लैपटॉप) वाले UEFI ARM64 मशीनों पर काम करता है। यह Mac, Raspberry Pi, Steam Deck, या TPM 2.0 या UEFI Secure Boot कुंजी प्रबंधन के बिना ARM मशीनों पर उपलब्ध नहीं है।
 
-इसे सेट अप करने का सबसे आसान तरीका Omarchy menu (`Super + Space`) में _Setup > Security > Secure Boot_ है, जो नीचे दी गई हर चीज़ में आपका मार्गदर्शन करता है और प्रत्येक reboot के बाद फिर से खुलता है। यदि वह menu item वहाँ नहीं है, तो इस install पर Secure Boot उपलब्ध नहीं है। नीचे दिए गए चरण हाथ से की गई वही चीज़ हैं।
+इसे सेट अप करने का सबसे आसान तरीका Omarchy मेनू (`Super + Space`) में _Setup > Security > Secure Boot_ है, जो आपको सेटअप के माध्यम से मार्गदर्शन करता है और हर रीबूट के बाद फिर से खुलता है। यदि वह मेनू आइटम वहाँ नहीं है, तो इस इंस्टॉल पर Secure Boot उपलब्ध नहीं है। नीचे दिए गए चरण हाथ से किए गए वही काम हैं। MSI बोर्डों पर, [Secure Boot चालू करें](#turn-on-secure-boot) के चरण 4 में फ़र्मवेयर प्रीसेट भी जाँचें।
 
-कई चरण आपकी UEFI settings में होते हैं, वह firmware setup screen जिसे पहले BIOS कहा जाता था। `systemctl reboot --firmware-setup` सीधे उसी में restart करता है।
+कई चरण आपकी UEFI सेटिंग्स में होते हैं, वह फ़र्मवेयर सेटअप स्क्रीन जिसे पहले BIOS कहा जाता था। `systemctl reboot --firmware-setup` सीधे उसी में रीस्टार्ट करता है।
 
 ### शुरू करने से पहले
 
 जानें कि आप क्या छोड़ते हैं:
 
-- Secure Boot चालू होने पर Hibernation काम नहीं करता।
-- कुछ पुराने snapshots restore नहीं किए जा सकते।
+- Secure Boot चालू होने पर हाइबरनेशन काम नहीं करता।
+- कुछ पुराने स्नैपशॉट पुनर्स्थापित नहीं किए जा सकते।
 
-फिर इनमें से प्रत्येक की जाँच करें:
+फिर इनमें से हर एक जाँचें:
 
-- **BitLocker के साथ Windows?** अपनी UEFI settings में कुछ भी बदलने से पहले [BitLocker को suspend करें](#windows-and-bitlocker)।
-- **अप टू डेट?** `omarchy update` चलाएँ और यदि यह कहे तो reboot करें।
-- **TPM 2.0 और IOMMU चालू?** अपनी UEFI settings में, **TPM 2.0**, आपके computer में सुरक्षा chip (अक्सर Intel PTT या AMD fTPM कहा जाता है), और **IOMMU** चालू करें, जो memory में devices की पहुँच को सीमित करता है (Intel VT-d या AMD-Vi)।
-- **क्या आप Secure Boot keys साफ़ कर सकते हैं?** आपकी UEFI settings को आपको इसकी अनुमति देनी चाहिए। कुछ laptops, जैसे कई Razer Blades, ऐसा नहीं करते, और अभी Secure Boot का उपयोग नहीं कर सकते।
-- **MBR disk के साथ अभी भी Limine पर?** Omarchy के Secure Boot के लिए systemd-boot पर switch करने से पहले, आपके EFI system partition वाली disk को GPT का उपयोग करना चाहिए। यदि उसे MBR (`dos`) मिलता है तो switch परिवर्तन करने से पहले रुक जाता है।
-- **कौन सा bootloader?** `omarchy boot backend` चलाएँ। यदि यह `limine` कहता है, तो आपको नीचे दिए गए चरणों के बजाय menu का उपयोग करना होगा, क्योंकि यह पहले आपके computer को systemd-boot पर ले जाता है, वह bootloader जिसकी Secure Boot को आवश्यकता होती है। इसमें दो reboots लगते हैं और इसे undo नहीं किया जा सकता। यह स्थानांतरण आपके पुराने snapshots हटाता है, और Windows boot menu से हट सकता है, इसलिए शुरू करने से पहले सुनिश्चित करें कि आपके computer का अपना boot menu Windows शुरू कर सकता है।
+- **BitLocker के साथ Windows?** अपनी UEFI सेटिंग्स में कुछ भी बदलने से पहले [BitLocker को निलंबित करें](#windows-and-bitlocker)।
+- **अप टू डेट?** `omarchy update` चलाएँ और यदि यह आपको कहे तो रीबूट करें।
+- **TPM 2.0 और IOMMU चालू?** अपनी UEFI सेटिंग्स में, **TPM 2.0**, आपके कंप्यूटर में सुरक्षा चिप (अक्सर Intel PTT या AMD fTPM कहा जाता है), और **IOMMU** चालू करें, जो मेमोरी में डिवाइस क्या पहुँच सकते हैं उसे बाड़ लगाता है (Intel VT-d या AMD-Vi)।
+- **क्या आप Secure Boot कुंजियाँ साफ़ कर सकते हैं?** आपकी UEFI सेटिंग्स को आपको ऐसा करने देना चाहिए। कुछ लैपटॉप, जैसे कई Razer Blade, नहीं करते, और अभी Secure Boot का इस्तेमाल नहीं कर सकते।
+- **क्या अभी भी MBR डिस्क के साथ Limine पर हैं?** Omarchy Secure Boot के लिए systemd-boot पर स्विच कर सके, इससे पहले आपकी EFI सिस्टम पार्टीशन वाली डिस्क को GPT का इस्तेमाल करना चाहिए। यदि इसे MBR (`dos`) मिलता है तो स्विच बदलाव करने से पहले रुक जाता है।
+- **कौन सा बूटलोडर?** `omarchy boot backend` चलाएँ। यदि यह `limine` कहता है, तो आपको नीचे दिए गए चरणों के बजाय मेनू का इस्तेमाल करना होगा, क्योंकि यह पहले आपके कंप्यूटर को systemd-boot पर ले जाता है, वह बूटलोडर जिसकी Secure Boot को ज़रूरत है। इसमें दो रीबूट लगते हैं और इसे पूर्ववत नहीं किया जा सकता। यह कदम आपके पुराने स्नैपशॉट हटा देता है, और Windows बूट मेनू से हट सकता है, इसलिए शुरू करने से पहले सुनिश्चित करें कि आपके कंप्यूटर का अपना बूट मेनू Windows शुरू कर सकता है।
 
 ### Secure Boot चालू करें
 
-1. जाँचें कि आपका computer तैयार है या नहीं।
+1. जाँचें कि आपका कंप्यूटर तैयार है या नहीं।
 
    ```bash
    sudo omarchy boot secure --check
    ```
 
-   यदि यह कुछ नहीं छापता है, तो आप तैयार हैं। यदि यह कोई समस्या बताता है, तो उसे ठीक करें ([Troubleshooting](#troubleshooting) देखें) और जाँच फिर से चलाएँ।
+   यदि यह कुछ भी नहीं छापता, तो आप तैयार हैं। यदि यह कोई समस्या बताए, तो उसे ठीक करें (देखें [समस्या निवारण](#troubleshooting)) और जाँच फिर से चलाएँ।
 
-2. यदि आपने पहले से Omarchy Secure Boot सेट अप किया है और उसकी keys रखी हैं, या आप अपनी keys को `sbctl` से प्रबंधित करते हैं, तो चरण 3 पर जाएँ। यदि आप अन्य custom Secure Boot keys पर निर्भर हैं, तो यहाँ रुकें और उन keys को प्रबंधित करने वाले व्यक्ति से जाँच करें। उन्हें साफ़ करने से कोई अन्य operating system boot होने से रुक सकता है। अन्यथा, `systemctl reboot --firmware-setup` के साथ अपनी UEFI settings में reboot करें, नीचे दी गई तालिका के अनुसार सभी Secure Boot keys साफ़ करें, फिर save करके exit करें।
+2. यदि आपने पहले ही Omarchy Secure Boot सेट अप किया है और उसकी कुंजियाँ रखी हैं, या आप अपनी कुंजियाँ `sbctl` से प्रबंधित करते हैं, तो चरण 3 पर जाएँ। यदि आप दूसरी कस्टम Secure Boot कुंजियों पर निर्भर करते हैं, तो यहाँ रुकें और उन कुंजियों को प्रबंधित करने वाले से जाँच करें। उन्हें बदलने से दूसरा ऑपरेटिंग सिस्टम बूट होना बंद हो सकता है। अन्यथा, `systemctl reboot --firmware-setup` से अपनी UEFI सेटिंग्स में रीबूट करें और Setup Mode में प्रवेश करने के लिए नीचे अपने फ़र्मवेयर के चरणों का पालन करें। अपने अंतिम बदलाव सहेजें और Omarchy बूट करें।
 
-3. Omarchy में वापस आकर, Secure Boot keys enroll करें:
+3. Omarchy में वापस आकर, Secure Boot कुंजियाँ नामांकित करें:
 
    ```bash
    sudo omarchy boot secure enable
    ```
 
-   Snapdragon X2 HP OmniBook Ultra 14 पर, `systemctl reboot --firmware-setup` के साथ सीधे UEFI settings में reboot करें और Omarchy boot करने से पहले **Secure Boot** को **Enabled** पर सेट करें। **Clear All Secure Boot Keys** के तुरंत बाद पहले boot पर, HP firmware नई enrolled keys को एक बार मिटा सकता है (यहाँ तक कि सीधे UEFI में प्रवेश करने पर भी); यदि UEFI अभी भी **Platform Key: Not Enrolled** दिखाता है, तो बिना save किए exit करें, एक बार फिर enroll करें, फिर UEFI में **Secure Boot** सक्षम करें। अन्य models पर, सामान्य रूप से reboot करें।
+   Snapdragon X2 HP OmniBook Ultra 14 पर, `systemctl reboot --firmware-setup` से सीधे UEFI सेटिंग्स में रीबूट करें और Omarchy बूट करने से पहले **Secure Boot** को **Enabled** पर सेट करें। **Clear All Secure Boot Keys** के तुरंत बाद पहले बूट पर, HP फ़र्मवेयर नई नामांकित कुंजियों को एक बार मिटा सकता है (सीधे UEFI में प्रवेश करने पर भी); यदि UEFI अभी भी **Platform Key: Not Enrolled** दिखाता है, तो बिना सहेजे बाहर निकलें, एक बार फिर नामांकित करें, फिर UEFI में **Secure Boot** सक्षम करें। दूसरे मॉडलों पर, सामान्य रूप से रीबूट करें।
 
-4. अधिकांश computers इसके बाद स्वयं Secure Boot चालू कर देते हैं। यदि आपका नहीं करता है, तो इसे अपनी UEFI settings में चालू करें। ASUS boards पर, **OS Type** को **Windows UEFI Mode** पर भी सेट करें।
+4. ज़्यादातर कंप्यूटर इसके बाद Secure Boot अपने आप चालू कर देते हैं। यदि आपका नहीं करता, तो इसे अपनी UEFI सेटिंग्स में चालू करें। ASUS बोर्डों पर, **OS Type** को **Windows UEFI Mode** पर भी सेट करें।
 
-5. जाँचें कि यह काम कर रहा है। प्रत्येक पंक्ति को `PASS` कहना चाहिए:
+   MSI बोर्डों पर, यदि आपकी UEFI सेटिंग्स में **Secure Boot Preset** विकल्प है, तो सुनिश्चित करें कि यह **Maximum Security** पर सेट है, भले ही Secure Boot अपने आप चालू हो गया हो। यदि आपने BitLocker निलंबित किया था तो उसे फिर से शुरू करने से पहले यह करें। **Hardware/OS Compatibility** प्रीसेट उन बूट कंपोनेंटों को अनुमति दे सकता है जो हस्ताक्षर जाँच में विफल होते हैं।
+
+5. जाँचें कि यह काम कर रहा है। हर लाइन को `PASS` कहना चाहिए:
 
    ```bash
    sudo omarchy boot secure status
    ```
 
-6. यदि आपने BitLocker suspend किया था, तो Windows में boot करें और [उसे फिर से चालू करें](#windows-and-bitlocker)।
+6. यदि आपने BitLocker निलंबित किया था, तो Windows में बूट करें और [इसे फिर से चालू करें](#windows-and-bitlocker)।
 
-### Secure Boot keys साफ़ करना
+### Secure Boot कुंजियाँ साफ़ करना
 
-वह विकल्प चुनें जो **सभी** keys साफ़ करता है। **Restore Factory Keys**, **Reset All Keys**, या **Reset BIOS Defaults** न चुनें। menu के नाम models के बीच भिन्न होते हैं, इसलिए यदि आपको यह नहीं मिलता है तो अपने computer के manual की जाँच करें।
+Setup Mode में प्रवेश करने के लिए अपने फ़र्मवेयर के चरणों का इस्तेमाल करें। दूसरे ब्रांडों पर, वह विकल्प चुनें जो **सभी** Secure Boot कुंजियाँ साफ़ करता है। **Restore Factory Keys** सिर्फ़ तभी चुनें जब वे चरण ऐसा कहें। **Reset All Keys** और **Reset BIOS Defaults** से बचें। मेनू नाम मॉडलों के बीच भिन्न होते हैं, इसलिए यदि आपको विकल्प न मिले तो अपने कंप्यूटर का मैनुअल जाँचें।
 
-| Brand | यह कहाँ मिलेगा |
+| ब्रांड | यह कहाँ मिलेगा |
 |---|---|
-| **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management_: **Custom Mode** सक्षम करें, फिर **Delete All Keys**। Custom Mode को चालू रखें। InsydeH2O _Security_ menu वाले models (जैसे XPS 13 DX13260) पर, **Secure Boot** को **Enabled** पर सेट करें, **Select Secure Mode** को **Audit Mode** पर सेट करें, फिर _Expert Key Management_ के अंतर्गत **Custom Mode** सक्षम करें और **Delete all Keys** को **YES** पर सेट करें; reboot पर दिखाया गया कोई भी पुष्टि code स्वीकार करें। [Troubleshooting](#troubleshooting) देखें। यदि बाद में graphics card वाले desktop पर startup पर screen काली रहती है, तो monitor को motherboard में लगाएँ। |
-| **Lenovo / ThinkPad** | _Security > Secure Boot_: **Clear All Secure Boot Keys**। कुछ models पर, **Reset to Setup Mode** उन सभी को साफ़ नहीं करता। |
+| **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management_: **Custom Mode** सक्षम करें, फिर **Delete All Keys**। Custom Mode चालू छोड़ें। InsydeH2O _Security_ मेनू वाले मॉडलों पर (जैसे XPS 13 DX13260), **Secure Boot** को **Enabled** पर सेट करें, **Select Secure Mode** को **Audit Mode** पर सेट करें, फिर _Expert Key Management_ के अंतर्गत **Custom Mode** सक्षम करें और **Delete all Keys** को **YES** पर सेट करें; रीबूट पर दिखाया गया कोई पुष्टि कोड स्वीकार करें। देखें [समस्या निवारण](#troubleshooting)। यदि बाद में ग्राफ़िक्स कार्ड वाले डेस्कटॉप पर स्टार्टअप पर स्क्रीन काली रहती है, तो मॉनिटर को इसके बजाय मदरबोर्ड में लगाएँ। |
+| **Lenovo / ThinkPad** | _Security > Secure Boot_: **Clear All Secure Boot Keys**। कुछ मॉडलों पर, **Reset to Setup Mode** उन सभी को साफ़ नहीं करता। |
 | **ASUS** | _Boot > Secure Boot_: **Secure Boot Mode** को **Custom** पर सेट करें, फिर _Key Management > Clear Secure Boot Keys_। |
 | **MSI** | _Settings > Security > Secure Boot_: **Secure Boot Mode** को **Custom** पर सेट करें, **Provision Factory Default Keys** बंद करें, फिर _Key Management > Delete All Secure Boot Variables_। |
-| **Gigabyte / AORUS** | _Boot > Secure Boot_: **Secure Boot Mode** को **Custom** पर सेट करें, फिर _Key Management > Reset to Setup Mode_। यदि यह **Reset without saving** का प्रस्ताव देता है तो नहीं कहें। |
+| **Gigabyte / AORUS** | _Boot > Secure Boot_: **Secure Boot Mode** को **Custom** पर सेट करें, फिर _Key Management > Reset to Setup Mode_। यदि यह **Reset without saving** का प्रस्ताव दे तो नहीं जवाब दें। |
 | **ASRock** | _Security > Secure Boot_: **Secure Boot Mode** को **Custom** पर सेट करें, फिर _Key Management > Clear Secure Boot Keys_। |
-| **HP / OMEN** | _Security > Secure Boot Configuration_ (या OmniBook पर _Boot Options_): **Clear All Secure Boot Keys**, फिर reboot करने पर पुष्टि करें। |
-| **Framework** | _Security > Secure Boot > Erase all Secure Boot Settings_। **Enforce Secure Boot** को चालू रखें। |
+| **HP / OMEN** | _Security > Secure Boot Configuration_ (या OmniBook पर _Boot Options_): **Clear All Secure Boot Keys**, फिर रीबूट करने पर पुष्टि करें। |
+| **Framework** | _Security > Secure Boot > PK Options_: सिर्फ़ **Platform Key (PK)** हटाएँ। PK हटाते समय **Enforce Secure Boot** को जैसा है वैसा छोड़ें। **Erase all Secure Boot Settings** से बचें, जो प्रभावित फ़र्मवेयर पर Linux से Secure Boot स्थिति छिपा सकता है। यदि आपने पहले ही कुंजियाँ मिटा दी हैं, तो **Enforce Secure Boot** बंद करें, **Restore Secure Boot to Factory Settings** चुनें, फिर सहेजें और Omarchy एक बार बूट करें। PK हटाने के लिए फ़र्मवेयर पर वापस जाएँ और Omarchy अपनी कुंजियाँ नामांकित करने तक **Enforce Secure Boot** बंद छोड़ें। नामांकन और रीबूट के बाद, यदि Secure Boot बंद रहता है तो UEFI में **Enforce Secure Boot** फिर से चालू करें। |
 
 ### Windows और BitLocker
 
-BitLocker Windows का disk encryption है, और boot setup बदलने पर यह अपनी recovery key माँग सकता है। इसलिए यदि आप BitLocker के साथ Windows का भी उपयोग करते हैं, तो Secure Boot सेट अप करते समय उसे suspend करें। (यहाँ suspend करना पर्याप्त है। Windows के बगल में Omarchy install करना अलग है: उसके लिए, BitLocker को [पूरी तरह बंद करना](04-dual-boot-install.md#bitlocker) पड़ता है।)
+BitLocker Windows का डिस्क एन्क्रिप्शन है, और बूट सेटअप बदलने पर यह अपनी रिकवरी कुंजी माँग सकता है। इसलिए यदि आप BitLocker के साथ Windows का भी इस्तेमाल करते हैं, तो Secure Boot सेट अप करते समय इसे निलंबित करें। (यहाँ निलंबित करना पर्याप्त है। Windows के बगल में Omarchy इंस्टॉल करना अलग है: उसके लिए, BitLocker को [पूरी तरह बंद](04-dual-boot-install.md#bitlocker) करना पड़ता है।)
 
-पहले, अपनी 48-अंकों की recovery key को इस computer के अलावा कहीं और save करें। फिर, कोई भी UEFI settings बदलने से पहले, Windows में administrator के रूप में terminal खोलें और चलाएँ:
+पहले, अपनी 48-अंकों की रिकवरी कुंजी इस कंप्यूटर के अलावा कहीं और सहेजें। फिर, कोई UEFI सेटिंग बदलने से पहले, Windows में व्यवस्थापक के रूप में टर्मिनल खोलें और चलाएँ:
 
 ```powershell
 manage-bde -protectors -disable C: -RebootCount 0
 ```
 
-जब आप BitLocker को फिर से चालू करने के लिए तैयार हों, तो अपने computer के अपने boot menu से Windows शुरू करें और administrator terminal में यह चलाएँ।
+जब आप BitLocker फिर से चालू करने के लिए तैयार हों, तो अपने कंप्यूटर के अपने बूट मेनू से Windows शुरू करें और व्यवस्थापक टर्मिनल में यह चलाएँ।
 
 ```powershell
 manage-bde -protectors -enable C:
@@ -190,26 +196,26 @@ manage-bde -protectors -enable C:
 
 ### Secure Boot बंद करें
 
-1. यदि आप BitLocker के साथ Windows का उपयोग करते हैं, तो पहले [उसे suspend करें](#windows-and-bitlocker)।
-2. `systemctl reboot --firmware-setup` के साथ अपनी UEFI settings में reboot करें और **Secure Boot** को **Disabled** पर सेट करें।
+1. यदि आप BitLocker के साथ Windows का इस्तेमाल करते हैं, तो पहले [इसे निलंबित करें](#windows-and-bitlocker)।
+2. `systemctl reboot --firmware-setup` से अपनी UEFI सेटिंग्स में रीबूट करें और **Secure Boot** को **Disabled** पर सेट करें।
 3. Omarchy में वापस आकर, चलाएँ:
 
    ```bash
    sudo omarchy boot secure disable
    ```
 
-4. यदि आपने BitLocker suspend किया था, तो Windows में boot करें और [उसे फिर से चालू करें](#windows-and-bitlocker)।
+4. यदि आपने BitLocker निलंबित किया था, तो Windows में बूट करें और [इसे फिर से चालू करें](#windows-and-bitlocker)।
 
 ### समस्या निवारण
 
 | समस्या | समाधान |
 |---|---|
-| जाँच DKMS modules का उल्लेख करती है | DKMS modules वे drivers हैं जिन्हें आपके computer ने स्वयं बनाया है, और Secure Boot उन्हें load नहीं कर सकता। उसके द्वारा नामित `-dkms` package और `/var/lib/dkms` में उसके बचे हुए folder को हटाएँ, या उसे Omarchy के signed संस्करण से बदलें, जैसे `nvidia-open-dkms` के लिए `linux-omarchy-nvidia-open`। Xbox controllers के लिए, `omarchy install gaming xbox-controllers` चलाएँ। signed drivers को `linux-omarchy` को आपकी एकमात्र kernel होना चाहिए, और updates से रोका गया नहीं होना चाहिए। |
-| TPM 2.0 अनुपस्थित है | अपनी UEFI settings में **TPM 2.0** (Intel PTT या AMD fTPM) चालू करें। यदि कोई PCR bank setting है, तो **SHA-256** चुनें। |
-| IOMMU उपलब्ध नहीं है | अपनी UEFI settings में **Intel VT-d** या **AMD-Vi** चालू करें। |
-| `iommu.passthrough=0 missing or overridden` | `sudo omarchy boot rebuild` चलाएँ और reboot करें। |
-| enrollment के दौरान `immutable` key error | आपके firmware ने शायद केवल एक key साफ़ की है। यदि आप नई keys के साथ सेट अप कर रहे हैं, तो वह विकल्प उपयोग करें जो **सभी** Secure Boot keys साफ़ करता है। |
-| Setup आपसे keys साफ़ करने के लिए कहता रहता है, या UEFI केवल **Audit Mode** प्रदान करता है | प्रभावित Dell firmware पर, सभी Secure Boot keys साफ़ करें और UEFI में **Audit Mode** चुनें। XPS 13 DX13260 InsydeH2O firmware (_Security_ tab) पर, **Secure Boot** को **Enabled** पर सेट करें, **Select Secure Mode** को **Audit Mode** पर सेट करें, फिर _Expert Key Management_ के अंतर्गत **Custom Mode** को **Enabled** और **Delete all Keys** को **YES** पर सेट करें, और reboot पर दिखाया गया पुष्टि code स्वीकार करें। जब तक firmware Audit Mode में रहता है, Secure Boot enforcement बंद रहता है। Omarchy boot करें और _Setup > Security > Secure Boot_ खोलें। यदि प्रस्ताव दिया जाए तो **Re-enroll Secure Boot keys** चुनें, फिर **Enable Secure Boot now?** की पुष्टि करें और wizard के reboot निर्देशों का पालन करें। |
-| reboot करने के बाद `SecureBoot=0` | अपनी UEFI settings में **Secure Boot** चालू करें। ASUS boards पर, **OS Type** को **Windows UEFI Mode** पर भी सेट करें। |
-| `extra signature` error | किसी अन्य tool, जैसे `sbctl sign`, ने Omarchy की boot files को फिर से sign किया है। `sudo omarchy boot secure status` चलाएँ और `sbctl tracking` पंक्ति पर सूचीबद्ध प्रत्येक path के लिए `sudo sbctl remove-file <path>` का उपयोग करें। यदि error kernel का नाम लेता है, तो उसे `sudo pacman -S linux-omarchy` से फिर से install करें। यदि यह loader का नाम लेता है, तो `sudo pacman -S systemd-boot-omarchy-signed` चलाएँ। फिर `sudo omarchy boot rebuild` चलाएँ। Omarchy की files पर `sbctl sign` का उपयोग न करें। |
-| Factory reset या snapshot restore चलने से मना करता है | पहले [Secure Boot बंद करें](#turn-off-secure-boot)। |
+| जाँच DKMS मॉड्यूल का उल्लेख करती है | DKMS मॉड्यूल वे ड्राइवर हैं जो आपके कंप्यूटर ने ख़ुद बनाए हैं, और Secure Boot उन्हें लोड नहीं कर सकता। यह जिस `-dkms` पैकेज का नाम देता है उसे और `/var/lib/dkms` में उसके बचे हुए फ़ोल्डर को हटाएँ, या इसे Omarchy के साइन किए गए संस्करण से बदलें, जैसे `nvidia-open-dkms` के लिए `linux-omarchy-nvidia-open`। Xbox कंट्रोलरों के लिए, `omarchy install gaming xbox-controllers` चलाएँ। साइन किए गए ड्राइवरों के लिए `linux-omarchy` आपका एकमात्र कर्नेल होना चाहिए, और अपडेट से रोका न गया हो। |
+| TPM 2.0 गायब है | अपनी UEFI सेटिंग्स में **TPM 2.0** (Intel PTT या AMD fTPM) चालू करें। यदि PCR बैंक सेटिंग है, तो **SHA-256** चुनें। |
+| IOMMU उपलब्ध नहीं है | अपनी UEFI सेटिंग्स में **Intel VT-d** या **AMD-Vi** चालू करें। |
+| `iommu.passthrough=0 missing or overridden` | `sudo omarchy boot rebuild` चलाएँ और रीबूट करें। |
+| नामांकन के दौरान `immutable` कुंजी त्रुटि | मौजूदा फ़र्मवेयर कुंजी नामांकन को रोक सकती है। यदि आप नई कुंजियों के साथ सेट अप कर रहे हैं, तो Setup Mode में प्रवेश करने के लिए [अपने फ़र्मवेयर के निर्देशों](#clearing-secure-boot-keys) का पालन करें। |
+| सेटअप आपसे कुंजियाँ साफ़ करने के लिए कहता रहता है, या UEFI सिर्फ़ **Audit Mode** देता है | प्रभावित Dell फ़र्मवेयर पर, सभी Secure Boot कुंजियाँ साफ़ करें और UEFI में **Audit Mode** चुनें। XPS 13 DX13260 InsydeH2O फ़र्मवेयर (_Security_ टैब) पर, **Secure Boot** को **Enabled** पर सेट करें, **Select Secure Mode** को **Audit Mode** पर सेट करें, फिर _Expert Key Management_ के अंतर्गत **Custom Mode** को **Enabled** पर और **Delete all Keys** को **YES** पर सेट करें, और रीबूट पर दिखाया गया पुष्टि कोड स्वीकार करें। जब फ़र्मवेयर Audit Mode में होता है तो Secure Boot प्रवर्तन बंद रहता है। Omarchy बूट करें और _Setup > Security > Secure Boot_ खोलें। यदि दिया जाए तो **Re-enroll Secure Boot keys** चुनें, फिर **Enable Secure Boot now?** की पुष्टि करें और विज़ार्ड के रीबूट निर्देशों का पालन करें। |
+| रीबूट के बाद `SecureBoot=0` | अपनी UEFI सेटिंग्स में **Secure Boot** चालू करें। ASUS बोर्डों पर, **OS Type** को **Windows UEFI Mode** पर भी सेट करें। |
+| `extra signature` त्रुटि | दूसरा टूल, जैसे `sbctl sign`, ने Omarchy की बूट फ़ाइलों को फिर से साइन किया है। `sudo omarchy boot secure status` चलाएँ और `sbctl tracking` लाइन पर सूचीबद्ध हर पथ के लिए `sudo sbctl remove-file <path>` का इस्तेमाल करें। यदि त्रुटि कर्नेल का नाम देती है, तो इसे `sudo pacman -S linux-omarchy` से फिर से इंस्टॉल करें। यदि यह लोडर का नाम देती है, तो `sudo pacman -S systemd-boot-omarchy-signed` चलाएँ। फिर `sudo omarchy boot rebuild` चलाएँ। Omarchy की फ़ाइलों पर `sbctl sign` का इस्तेमाल न करें। |
+| फ़ैक्टरी रीसेट या स्नैपशॉट पुनर्स्थापना चलने से मना करती है | पहले [Secure Boot बंद करें](#turn-off-secure-boot)। |
