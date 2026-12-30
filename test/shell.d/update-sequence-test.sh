@@ -244,34 +244,37 @@ chmod +x "$stub_bin/omarchy-hw-x86"
 rm "$stub_bin/pacman"
 cat >"$stub_bin/pacman" <<'SH'
 #!/bin/bash
+owner=${LIMINE_OWNER:-limine-mkinitcpio-hook}
 case ${1:-} in
-  -Qqo) printf '%s\n' "${LIMINE_OWNER:-limine-mkinitcpio-hook}" ;;
-  -Qu) [[ ${LIMINE_PENDING:-1} == 1 ]] && printf '%s 1.38.0-1.1 -> 1.41.0-2\n' "${LIMINE_OWNER:-limine-mkinitcpio-hook}" ;;
+  -Qqo) printf '%s\n' "$owner" ;;
+  -Qu)
+    [[ $2 == "$owner" && ${LIMINE_PENDING:-1} == 1 ]] || exit 1
+    ignored=""
+    [[ $owner == ${LIMINE_HELD:-} ]] && ignored=" [ignored]"
+    printf '%s 1.29.0-1 -> 1.41.0-2%s\n' "$owner" "$ignored"
+    ;;
   *) exec "$(dirname -- "$0")/test-step" "$@" ;;
 esac
 SH
 chmod +x "$stub_bin/pacman"
-cat >"$stub_bin/pacman-conf" <<'SH'
-#!/bin/bash
-[[ ${1:-} == IgnorePkg && -n ${LIMINE_HELD:-} ]] && printf '%s\n' "${LIMINE_HELD// /$'\n'}"
-exit 0
-SH
-chmod +x "$stub_bin/pacman-conf"
 
 if LIMINE_HELD=limine-mkinitcpio-hook OMARCHY_LIMINE_ENTRY_TOOL="$test_tmp/limine-tool-fail" run_update -y; then
   fail "a held owner with a boot tool that cannot run stops the update"
 fi
 grep -q '^omarchy-update-system-pkgs ' "$test_tmp/steps" &&
   fail "a held owner whose boot tool cannot run still reaches packages" "$(<"$test_tmp/steps")"
-grep -q "limine-entry-tool cannot run on this CPU" "$test_tmp/err" ||
+limine_error=$(jq -er '."update.limineIsa"' "$ROOT/default/i18n/en/cli.json")
+grep -Fxq "$limine_error" "$test_tmp/err" ||
   fail "the boot blocker names the tool and why" "$(<"$test_tmp/err")"
 grep -q "sudo pacman -S limine-mkinitcpio-hook" "$test_tmp/err" ||
   fail "the boot blocker names the held package" "$(<"$test_tmp/err")"
 pass "a held owner with a boot tool that cannot run stops the update before packages"
 
-LIMINE_HELD='limine-*' OMARCHY_LIMINE_ENTRY_TOOL="$test_tmp/limine-tool-fail" run_update -y &&
+LIMINE_OWNER=limine-mkinitcpio-hook-git LIMINE_HELD='limine-*' OMARCHY_LIMINE_ENTRY_TOOL="$test_tmp/limine-tool-fail" run_update -y &&
   fail "an IgnorePkg glob match must hold the owner"
-pass "an IgnorePkg glob holds the owner"
+grep -Fxq "  sudo pacman -S limine-mkinitcpio-hook-git" "$test_tmp/err" ||
+  fail "a held upgrade from a custom repo names the installed owner" "$(<"$test_tmp/err")"
+pass "an IgnorePkg glob holds the owner in a custom repo"
 
 LIMINE_HELD='linux*' OMARCHY_LIMINE_ENTRY_TOOL="$test_tmp/limine-tool-fail" run_update -y ||
   fail "a hook with an upgrade pending lets the update replace the boot tool"
@@ -283,13 +286,17 @@ LIMINE_PENDING=0 OMARCHY_LIMINE_ENTRY_TOOL="$test_tmp/limine-tool-fail" run_upda
   fail "an owner with no upgrade pending leaves the failing tool in place"
 grep -q '^omarchy-update-system-pkgs ' "$test_tmp/steps" &&
   fail "an owner with no upgrade pending still reached packages" "$(<"$test_tmp/steps")"
+grep -q 'sudo pacman -S' "$test_tmp/err" &&
+  fail "reinstalling the same build cannot fix a CPU mismatch"
 pass "an owner with no upgrade pending stops the update before packages"
 
-LIMINE_OWNER=limine-mkinitcpio-hook-git LIMINE_HELD=limine-mkinitcpio-hook-git OMARCHY_LIMINE_ENTRY_TOOL="$test_tmp/limine-tool-fail" run_update -y &&
-  fail "a held git owner stops the update"
-grep -q "sudo pacman -S limine-mkinitcpio-hook-git" "$test_tmp/err" ||
+LIMINE_OWNER=limine-mkinitcpio-hook-git LIMINE_PENDING=0 OMARCHY_LIMINE_ENTRY_TOOL="$test_tmp/limine-tool-fail" run_update -y &&
+  fail "a foreign git owner stops the update"
+grep -q 'sudo pacman -S' "$test_tmp/err" &&
+  fail "pacman cannot install a foreign package"
+grep -q "limine-mkinitcpio-hook-git" "$test_tmp/err" ||
   fail "the boot blocker names the installed owner" "$(<"$test_tmp/err")"
-pass "a held git owner stops the update and is named in the guidance"
+pass "a foreign git owner stops the update and is named in the guidance"
 
 LIMINE_HELD=limine-mkinitcpio-hook OMARCHY_LIMINE_ENTRY_TOOL="$test_tmp/limine-tool-ok" run_update -y ||
   fail "a working boot tool lets the update continue"

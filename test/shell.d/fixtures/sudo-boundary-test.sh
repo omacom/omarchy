@@ -72,6 +72,12 @@ echo "${SUDO_TEST_BOOT_BACKEND:-limine}"
 STUB
 chmod +x "$SUDO_TEST_ROOT/bin/omarchy-boot-backend"
 
+cat >"$SUDO_TEST_ROOT/bin/omarchy-hw-x86" <<'STUB'
+#!/bin/bash
+[[ ${SUDO_TEST_PLATFORM:-x86} == "x86" ]]
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-hw-x86"
+
 # The update probes its boot tool before packages; give every boundary test a
 # tool that can run, so the host's limine state never decides it. A per-test
 # OMARCHY_LIMINE_ENTRY_TOOL override still wins.
