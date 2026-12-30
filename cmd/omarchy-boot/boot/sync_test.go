@@ -2717,7 +2717,8 @@ func TestRenderSecureBootPreviousKernelModulesAndRebuilds(t *testing.T) {
 	}
 	installMod := func(kver string) {
 		dir := filepath.Join(top, "@/usr/lib/modules", kver)
-		os.MkdirAll(filepath.Join(dir, "kernel"), 0o755)
+		os.MkdirAll(filepath.Join(dir, "kernel/fs/btrfs"), 0o755)
+		os.WriteFile(filepath.Join(dir, "kernel/fs/btrfs/btrfs.ko.zst"), []byte("mod"), 0o644)
 		os.WriteFile(filepath.Join(dir, "pkgbase"), []byte("linux-omarchy\n"), 0o644)
 		os.WriteFile(filepath.Join(dir, "modules.builtin"), []byte("kernel/fs/fat/vfat.ko\n"), 0o644)
 		os.WriteFile(filepath.Join(dir, "modules.dep"), []byte("kernel/fs/btrfs/btrfs.ko.zst:\n"), 0o644)

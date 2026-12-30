@@ -596,11 +596,30 @@ func (s *Syncer) publishType1Conf(ns, image, pid, title, kver, cmdline string) e
 	return nil
 }
 
+func dirHasKernelModule(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			if dirHasKernelModule(filepath.Join(dir, e.Name())) {
+				return true
+			}
+			continue
+		}
+		if strings.Contains(e.Name(), ".ko") {
+			return true
+		}
+	}
+	return false
+}
+
 func hasCompleteKernelModules(dir string) bool {
 	return IsRegularFile(filepath.Join(dir, "modules.builtin")) &&
-		IsDir(filepath.Join(dir, "kernel")) &&
 		FileNonEmpty(filepath.Join(dir, "modules.dep")) &&
-		FileNonEmpty(filepath.Join(dir, "modules.dep.bin"))
+		FileNonEmpty(filepath.Join(dir, "modules.dep.bin")) &&
+		dirHasKernelModule(filepath.Join(dir, "kernel"))
 }
 
 func (s *Syncer) retainKernelModules(kver string) bool {
@@ -762,16 +781,24 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 
 	nextPrev := ""
 	nextPrevKver := ""
+	keepPreviousPin := false
 	for _, c := range candidates {
 		cand, kver := c.img, c.kver
 		if kver == "" {
+			continue
+		}
+		hasMods := s.retainKernelModules(kver)
+		if cand == previous && hasMods {
+			keepPreviousPin = true
+		}
+		if !hasMods {
 			continue
 		}
 		signed, err := isSigned(cand)
 		if err != nil {
 			return err
 		}
-		if signed && s.retainKernelModules(kver) {
+		if signed {
 			nextPrev = cand
 			nextPrevKver = kver
 			break
@@ -851,7 +878,7 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 			[]string{fmt.Sprintf("omarchy-%s-*.conf", ns), fmt.Sprintf("omarchy-%s-*.conf.*", ns)},
 			true, false)
 
-		if !s.DeferDefault && nextPrev == "" && previous != "" {
+		if !s.DeferDefault && nextPrev == "" && previous != "" && !keepPreviousPin {
 			prevConf := filepath.Join(s.Boot, "loader/entries", type1ConfName(ns, previous, "previous"))
 			if !FileExists(prevConf) {
 				_ = os.Remove(filepath.Join(s.Store, "previous", preferred))
