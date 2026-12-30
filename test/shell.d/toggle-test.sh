@@ -231,3 +231,54 @@ if HOME="$guard_home" GUARD_SIDE_EFFECTS="$side_effects" PATH="$guard_bin:$ROOT/
 fi
 [[ ! -s $side_effects ]] || fail "a failed theme sync toggle sent a notification"
 pass "theme sync only announces a successful toggle"
+
+bar_guard_home="$TMPDIR/bar-guard-home"
+bar_guard_flag="$bar_guard_home/.local/state/omarchy/toggles/bar-off"
+mkdir -p "${bar_guard_flag%/*}"
+: >"$side_effects"
+
+assert_extra_arg_rejected() {
+  local cmd=$1
+  local expected_usage=$2
+  shift 2
+  local status=0
+
+  HOME="$bar_guard_home" GUARD_SIDE_EFFECTS="$side_effects" PATH="$guard_bin:$ROOT/bin:$PATH" \
+    "$cmd" "$@" >"$TMPDIR/out" 2>"$TMPDIR/err" || status=$?
+  (( status == 1 )) || fail "$cmd $* exits 1" "exit $status"
+  [[ ! -s $TMPDIR/out ]] || fail "$cmd $* writes nothing to stdout" "$(<"$TMPDIR/out")"
+  [[ $(<"$TMPDIR/err") == "$expected_usage" ]] ||
+    fail "$cmd $* prints usage to stderr" "$(<"$TMPDIR/err")"
+}
+
+for args in "off extra" "on extra" "toggle extra" "bogus"; do
+  read -r -a argv <<<"$args"
+  if [[ ${argv[0]} == "on" ]]; then
+    rm -f "$bar_guard_flag"
+    before=absent
+  else
+    : >"$bar_guard_flag"
+    before=present
+  fi
+  assert_extra_arg_rejected omarchy-toggle-bar "Usage: omarchy-toggle-bar [toggle|on|off]" "${argv[@]}"
+  if [[ -f $bar_guard_flag ]]; then
+    after=present
+  else
+    after=absent
+  fi
+  [[ $after == "$before" && ! -s $side_effects ]] ||
+    fail "omarchy-toggle-bar $args leaves bar state and shell untouched" "before=$before after=$after effects=$(<"$side_effects")"
+done
+
+: >"$bar_guard_flag"
+assert_extra_arg_rejected omarchy-toggle "Usage: omarchy-toggle <flag-name> [toggle|on|off]" bar-off off extra
+[[ -f $bar_guard_flag ]] || fail "omarchy-toggle bar-off off extra leaves flag unchanged"
+[[ ! -s $side_effects ]] || fail "rejected toggle arguments produced side effects" "$(<"$side_effects")"
+pass "omarchy-toggle-bar and omarchy-toggle reject invalid and trailing arguments without changing state"
+
+if HOME="$guard_home" GUARD_SIDE_EFFECTS="$side_effects" PATH="$guard_bin:$ROOT/bin:$PATH" \
+  omarchy-toggle-bar on 2>"$TMPDIR/err"; then
+  fail "a failed bar toggle returned success"
+fi
+[[ ! -s $side_effects ]] || fail "a failed bar toggle still ran syncHidden"
+pass "omarchy-toggle-bar only syncs after a successful toggle"
