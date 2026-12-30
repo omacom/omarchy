@@ -882,6 +882,8 @@ assertEqual(answers.answer('123456789 * 987654321').detail, '123456789 × 987654
 assertEqual(value('0.1 + 0.2'), 0.3, 'answers drop floating-point noise')
 assertEqual(answers.pending('8 + 3 *') && answers.pending('8 + 3 *').hint, 'number', 'a calculation still being typed is pending')
 assertEqual(answers.pending('firefox'), null, 'a word being typed is not pending')
+assert(['1/0', 'sqrt(-1)', '5 % 0', '200!', '2.5!'].every(q => answers.answer(q) === null && answers.pending(q) === null), 'a finished calculation without an answer is not pending')
+assertEqual(answers.pending('1/0 +').hint, 'number', 'typing on after one is pending again')
 
 // The card must never claim a menu row or an app name as its question.
 const labels = menu.parseMenuJsonc(fs.readFileSync(path.join(root, 'default/omarchy/omarchy-menu.jsonc'), 'utf8'))
@@ -923,6 +925,7 @@ assertEqual(answers.fromProviders([web, dice], 'firefox', null, true).source, 'w
 const dates = { id: 'dates', object: { answer: () => null, pending: q => q === 'days until chr' ? 'A holiday…' : null } }
 assertEqual(answers.providerAnswer([web, dates], 'days until chr', null, true), null, 'a fallback waits while a provider\'s question is still being typed')
 assertEqual(answers.providerAnswer([web], '8 + 3 *', null, true), null, 'a fallback waits while a calculation is still being typed')
+assertEqual(answers.providerAnswer([web], '1/0', null, true).source, 'web', 'a fallback answers a calculation that has no answer')
 assertEqual(answers.providerAnswer([web, dates], 'how to center a div', null, true).fallback, true, 'a fallback answers once nothing is pending, marked as one')
 assertEqual(answers.providerAnswer([web, dice], 'roll d6', null, false).source, 'dice', 'a regular provider answer shows whether or not rows matched')
 JS

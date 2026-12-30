@@ -179,9 +179,9 @@ Parser.prototype.postfix = function() {
       pct = true
     } else if (this.isOp("!")) {
       this.i++
-      if (value < 0 || value > 170 || value !== Math.floor(value)) this.fail()
-      var f = 1
-      for (var k = 2; k <= value; k++) f *= k
+      // Past 170! is too big for a number, and a negative or a fraction has none.
+      var f = value >= 0 && value <= 170 && value === Math.floor(value) ? 1 : NaN
+      for (var k = 2; k <= value && !isNaN(f); k++) f *= k
       value = f
       pct = false
       this.operated = true
@@ -251,7 +251,8 @@ function rewriteModulo(tokens) {
 // 2026-05-03 is a date, not 2026 minus 5 minus 3.
 var ISO_DATE_SHAPE = /^(?:19|20)\d\d-(?:(?:0\d?|1[0-2]?)(?:-(?:[0-3]\d?)?)?)?$/
 
-function math(text) {
+// A whole calculation as { tokens, value }, or null. The value may not be finite ("1/0").
+function calculation(text) {
   if (ISO_DATE_SHAPE.test(text)) return null
   var tokens = tokenize(text)
   if (!tokens || tokens.length === 0 || (tokens.length === 1 && !tokens[0].hex)) return null
@@ -263,8 +264,15 @@ function math(text) {
   } catch (e) {
     return null
   }
-  if (parser.i !== tokens.length || !parser.operated || !isFinite(value)) return null
-  value = round(value, 12)
+  if (parser.i !== tokens.length || !parser.operated) return null
+  return { tokens: tokens, value: value }
+}
+
+function math(text) {
+  var whole = calculation(text)
+  if (!whole || !isFinite(whole.value)) return null
+  var tokens = whole.tokens
+  var value = round(whole.value, 12)
   var shown = ""
   for (var k = 0; k < tokens.length; k++) {
     var t = tokens[k], prev = tokens[k - 1]
@@ -305,6 +313,9 @@ function pendingAt(text, depth) {
   var s = clean(raw)
   // "what is 15": a number after a question lead is a calculation starting.
   if (s !== raw && /^-?[\d.,]+$/.test(s)) return { kind: "pending", hint: "number" }
+  // "1/0" and "sqrt(-1)" are finished, with no answer to wait for.
+  var whole = calculation(s)
+  if (whole && !isFinite(whole.value)) return null
   if (pendingMath(s)) return { kind: "pending", hint: "number" }
   // The next-word rule: "8 pl" (plus). If everything before the word being
   // typed is already a calculation, and that word can still become an
