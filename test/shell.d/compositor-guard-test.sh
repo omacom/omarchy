@@ -74,6 +74,114 @@ output=$(run_guard WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR="$test_dir/blocked"
 [[ $output == "$skipped" ]] || fail "guard skips when the socket is unreachable" "$output"
 pass "guard skips when the socket is unreachable"
 
+# Non-compositor test files scrub ambient desktop, compositor, and D-Bus
+# session variables so host session state cannot leak into commands under test.
+cat >"$test_dir/scrub-env-test.sh" <<SH
+#!/bin/bash
+set -euo pipefail
+source "$SHELL_TEST_DIR/base-test.sh"
+printf '%s\n' \
+  "\${HYPRLAND_INSTANCE_SIGNATURE-unset}" \
+  "\${WAYLAND_DISPLAY-unset}" \
+  "\${SWAYSOCK-unset}" \
+  "\${I3SOCK-unset}" \
+  "\${XDG_CURRENT_DESKTOP-unset}" \
+  "\${XDG_SESSION_DESKTOP-unset}" \
+  "\${XDG_SESSION_TYPE-unset}" \
+  "\${DBUS_SESSION_BUS_ADDRESS-unset}"
+SH
+scrub_output=$(
+  env \
+    HYPRLAND_INSTANCE_SIGNATURE=hostleak \
+    WAYLAND_DISPLAY=wayland-99 \
+    SWAYSOCK=/nonexistent/sway.sock \
+    I3SOCK=/nonexistent/i3.sock \
+    XDG_CURRENT_DESKTOP=Hyprland \
+    XDG_SESSION_DESKTOP=Hyprland \
+    XDG_SESSION_TYPE=wayland \
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/bus \
+    "$BASH" "$test_dir/scrub-env-test.sh" 2>&1
+)
+expected_scrub=$(printf 'unset\n%.0s' {1..8})
+[[ $scrub_output == "$expected_scrub" ]] ||
+  fail "base-test.sh scrubs ambient desktop and D-Bus session variables for non-compositor tests" "$scrub_output"
+pass "base-test.sh scrubs ambient desktop and D-Bus session variables for non-compositor tests"
+
+# A non-compositor test that embeds require_compositor inside a backslash-quoted
+# heredoc still scrubs all ambient desktop, compositor, and D-Bus variables.
+cat >"$test_dir/heredoc-backslash-test.sh" <<SH
+#!/bin/bash
+set -euo pipefail
+source "$SHELL_TEST_DIR/base-test.sh"
+cat >/dev/null <<\\EOF
+require_compositor "inside backslash-quoted heredoc"
+EOF
+printf '%s\n' \
+  "\${HYPRLAND_INSTANCE_SIGNATURE-unset}" \
+  "\${WAYLAND_DISPLAY-unset}" \
+  "\${SWAYSOCK-unset}" \
+  "\${I3SOCK-unset}" \
+  "\${XDG_CURRENT_DESKTOP-unset}" \
+  "\${XDG_SESSION_DESKTOP-unset}" \
+  "\${XDG_SESSION_TYPE-unset}" \
+  "\${DBUS_SESSION_BUS_ADDRESS-unset}"
+SH
+backslash_output=$(
+  env \
+    HYPRLAND_INSTANCE_SIGNATURE=hostleak \
+    WAYLAND_DISPLAY=wayland-99 \
+    SWAYSOCK=/nonexistent/sway.sock \
+    I3SOCK=/nonexistent/i3.sock \
+    XDG_CURRENT_DESKTOP=Hyprland \
+    XDG_SESSION_DESKTOP=Hyprland \
+    XDG_SESSION_TYPE=wayland \
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/bus \
+    "$BASH" "$test_dir/heredoc-backslash-test.sh" 2>&1
+)
+[[ $backslash_output == "$expected_scrub" ]] ||
+  fail "base-test.sh ignores require_compositor inside backslash-quoted heredocs" "$backslash_output"
+pass "base-test.sh ignores require_compositor inside backslash-quoted heredocs"
+
+# A compositor test with herestrings and arithmetic shifts before
+# require_compositor preserves compositor/D-Bus variables while scrubbing
+# ambient desktop-session identifiers.
+cat >"$test_dir/comp-after-shift-test.sh" <<SH
+#!/bin/bash
+set -euo pipefail
+source "$SHELL_TEST_DIR/base-test.sh"
+cat >/dev/null <<<"literal"
+shift_val=\$(( 1 << 4 ))
+(( shift_val == 16 )) || exit 1
+printf '%s\n' \
+  "\${HYPRLAND_INSTANCE_SIGNATURE-unset}" \
+  "\${WAYLAND_DISPLAY-unset}" \
+  "\${DBUS_SESSION_BUS_ADDRESS-unset}" \
+  "\${XDG_CURRENT_DESKTOP-unset}" \
+  "\${XDG_SESSION_DESKTOP-unset}" \
+  "\${XDG_SESSION_TYPE-unset}" \
+  "\${SWAYSOCK-unset}" \
+  "\${I3SOCK-unset}"
+exit 0
+require_compositor "after herestring and arithmetic shift"
+SH
+comp_shift_output=$(
+  env \
+    OMARCHY_TEST_HEADLESS_ACTIVE=1 \
+    HYPRLAND_INSTANCE_SIGNATURE=headless-sig \
+    WAYLAND_DISPLAY=wayland-7 \
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/headless-bus \
+    XDG_CURRENT_DESKTOP=Hyprland \
+    XDG_SESSION_DESKTOP=Hyprland \
+    XDG_SESSION_TYPE=wayland \
+    SWAYSOCK=/nonexistent/sway.sock \
+    I3SOCK=/nonexistent/i3.sock \
+    "$BASH" "$test_dir/comp-after-shift-test.sh" 2>&1
+)
+expected_comp_shift=$(printf '%s\n' headless-sig wayland-7 unix:path=/tmp/headless-bus unset unset unset unset unset)
+[[ $comp_shift_output == "$expected_comp_shift" ]] ||
+  fail "base-test.sh preserves compositor and D-Bus variables across herestrings and arithmetic shifts" "$comp_shift_output"
+pass "base-test.sh preserves compositor and D-Bus variables across herestrings and arithmetic shifts"
+
 # Everything below needs a socket to stand in for a live or abandoned compositor.
 if (( ! socket_bound )); then
   skip "cannot bind a Unix socket here; skipping the cases that need one"
