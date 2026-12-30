@@ -2108,4 +2108,25 @@ func TestTPM2PreservesUncertainReusedRecoverySlot(t *testing.T) {
 			t.Fatalf("second __rotate wiped unrelated keyfile slot 1: slots=%v", fl.slots)
 		}
 	})
+
+	t.Run("__rotate refuses to wipe unmarked TPM2 slot when RECOVERY_SLOT is missing", func(t *testing.T) {
+		fl := newFakeLUKS()
+		fl.slots["0"] = "user-passphrase"
+		fl.slots["1"] = "unmarked-bare-slot"
+		pinTrue := true
+		fl.slots["2"] = "admin-tpm2-pin"
+		fl.tokens["0"] = LUKSToken{Type: "systemd-tpm2", Keyslots: []string{"2"}, TPM2Pin: &pinTrue}
+		app, _, root := setupTPM2TestApp(t, fl)
+		pending := "DEVICE_UUID=" + fl.uuid + "\nPRE_PIN_SLOTS=\nPRE_BARE_SLOTS=0\nRECOVERY_IN_PROGRESS=1\n"
+		if err := os.WriteFile(filepath.Join(root, "var/lib/omarchy/tpm2.pending"), []byte(pending), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		app.stdin = strings.NewReader("user-passphrase\x00")
+		if rc := app.run([]string{"__rotate"}); rc == 0 {
+			t.Fatal("__rotate must refuse to wipe unmarked TPM2 slot when recovery ownership is unverified")
+		}
+		if fl.slots["2"] != "admin-tpm2-pin" {
+			t.Fatalf("__rotate wiped unrelated TPM2+PIN slot 2: slots=%v", fl.slots)
+		}
+	})
 }

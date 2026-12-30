@@ -1,6 +1,7 @@
 package luks
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -1554,33 +1555,48 @@ func (a *tpm2App) rotate() int {
 	if err != nil {
 		return 1
 	}
+	if len(pendingOut) > 0 {
+		if _, err := a.pendingUnmarkedRecoverySlots(uuid, meta); err != nil {
+			return 1
+		}
+	}
 	stale = appendUnique(stale, pendingOut...)
 	_, stateActive := a.readState()
-	clearSafePending := func() {
+	clearSafePending := func() error {
 		if uuid == "" || !isRegularNonSymlink(a.pendingFile) {
-			return
+			return nil
 		}
 		raw, err := os.ReadFile(a.pendingFile)
 		if err != nil {
-			return
+			if errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
+			return err
 		}
 		p := ParsePendingEnrollment(string(raw))
 		if p.DeviceUUID != uuid {
-			return
+			return nil
 		}
 		if !p.RecoveryInProgress || len(meta.PassphraseSlots()) <= 1 || len(newBareSlots(meta, p.PreBareSlots)) == 0 {
-			_ = os.Remove(a.pendingFile)
+			if err := os.Remove(a.pendingFile); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
 		} else if !p.PinRetired {
 			p.PinRetired = true
 			p.PrePinSlots = nil
-			_ = a.writePending(p)
+			if err := a.writePending(p); err != nil {
+				return err
+			}
 		}
+		return nil
 	}
 	if !stateActive && len(stale) == 0 {
 		if len(meta.OrphanOmarchyTokenIDs()) > 0 {
 			a.luksPruneOmarchyTokens(dev)
 		}
-		clearSafePending()
+		if err := clearSafePending(); err != nil {
+			return 1
+		}
 		return 0
 	}
 
@@ -1602,7 +1618,9 @@ func (a *tpm2App) rotate() int {
 		}
 	}
 	a.luksPruneOmarchyTokens(dev)
-	clearSafePending()
+	if err := clearSafePending(); err != nil {
+		return 1
+	}
 	os.Remove(a.stateFile)
 	return 0
 }
