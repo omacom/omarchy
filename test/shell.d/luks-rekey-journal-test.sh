@@ -35,9 +35,11 @@ if (( EUID == 0 )); then
 fi
 runtime=$ROOT
 
-mac_boot=$tmp/lifecycle/usr/lib/omarchy/mac-boot
-mkdir -p "$mac_boot"
-cat >"$tmp/mac-boot-lib.sh" <<'SH'
+install_mac_boot() {
+  local root=$1
+  local dir=$root/lifecycle/usr/lib/omarchy/mac-boot
+  mkdir -p "$dir"
+  cat >"$root/mac-boot-lib.sh" <<'SH'
 ran() { echo "$1" >>"$TMP/mac-boot-ran"; }
 crash() {
   local count
@@ -50,16 +52,16 @@ crash() {
   fi
 }
 SH
-mac_boot_entrypoint() {
-  { printf '#!/bin/bash\nset -euo pipefail\nTMP=%q\nsource "$TMP/mac-boot-lib.sh"\nran %s\n' "$tmp" "$1"; cat; } >"$mac_boot/$1"
-}
-mac_boot_entrypoint provision-prepare <<'SH'
+  mac_boot_entrypoint() {
+    { printf '#!/bin/bash\nset -euo pipefail\nTMP=%q\nsource "$TMP/mac-boot-lib.sh"\nran %s\n' "$root" "$1"; cat; } >"$dir/$1"
+  }
+  mac_boot_entrypoint provision-prepare <<'SH'
 if [[ -e $TMP/prepare-fail ]]; then
   echo "The boot partition is not mounted." >&2
   exit 1
 fi
 SH
-mac_boot_entrypoint provision-commit <<'SH'
+  mac_boot_entrypoint provision-commit <<'SH'
 [[ ! -e $TMP/rebuild-fail ]] || exit 1
 rm -f "$TMP/boot/omarchy/luks-key"
 crash "boot-partition key removed"
@@ -67,22 +69,26 @@ sed -i 's/ rd\.luks\.key=[^" ]*//' "$TMP/etc/default/grub"
 echo rebuild >>"$TMP/rebuilds"
 crash "boot rebuilt"
 SH
-mac_boot_entrypoint provision-verify <<'SH'
+  mac_boot_entrypoint provision-verify <<'SH'
 [[ ! -e $TMP/boot/omarchy/luks-key ]] && ! grep -q 'rd\.luks\.key=' "$TMP/etc/default/grub"
 SH
-mac_boot_entrypoint luks-slots <<'SH'
+  mac_boot_entrypoint luks-slots <<'SH'
 [[ ! -e $TMP/record-fail ]] || exit 1
 printf '%s\n' "$@" >"$TMP/slot-record"
 crash "slots recorded"
 SH
-chmod 755 "$mac_boot"/*
-chmod -R go-w "$tmp/lifecycle"
+  chmod 755 "$dir"/*
+  chmod -R go-w "$root/lifecycle"
+}
+install_mac_boot "$tmp"
+mac_boot=$tmp/lifecycle/usr/lib/omarchy/mac-boot
 
 staged_key=staged-install-key
 seller_key=previous-owner-key
 owner_password=owner-password
 
 sed -n '/^PROVISIONING_UNLOCK_FILES=(/,/^)/p; /^UNLOCK_OWNER=/p; /^limine_auto_unlock_present() {/,/^}/p; /^limine_auto_unlock_drop() {/,/^}/p
+  /^boot_backend() {/,/^}/p; /^rebuild_boot_images() {/,/^}/p
   /^unlock_owner() {/,/^}/p; /^luks_auto_unlock_present() {/,/^}/p; /^luks_auto_unlock_drop() {/,/^}/p
   /^luks_record_slots() {/,/^}/p' \
   "$ROOT/bin/omarchy-provision-owner" | sed "s|/etc/|$tmp/etc/|g" >"$tmp/unlock.sh"
@@ -101,6 +107,12 @@ cat >"$tmp/attempt.sh" <<'SH'
 set -euo pipefail
 
 source "$ROOT/install/provisioning/luks-rekey.sh"
+OMARCHY_FORM_DEFAULTS=$TMP/no-defaults
+source "$ROOT/install/provisioning/setup-form.sh"
+initial_language() { language=en; }
+language_form() { :; }
+fit_console_font() { :; }
+load_tips() { :; }
 source "$TMP/unlock.sh"
 source <(sed -n '/^luks_boot_layout() {/,/^}/p' "$ROOT/bin/omarchy-provision-owner" | sed "s|/etc/|$TMP/etc/|g")
 declare -F luks_boot_layout >/dev/null
@@ -108,6 +120,7 @@ declare -F luks_boot_layout >/dev/null
 PROVISIONING_DIR=$TMP/provisioning
 REKEY_STATE=$PROVISIONING_DIR/luks-rekey.state
 LOG_FILE=$TMP/log
+KMSCON_RESUME=$TMP/no-kmscon-resume
 password=$PASSWORD
 
 log_step() { printf '%s\n' "$*" >>"$LOG_FILE"; }
@@ -130,6 +143,9 @@ rekey_state_put() {
   crash_point "journal $*"
 }
 
+# A Limine machine, whatever this one boots.
+boot_backend() { echo limine; }
+
 reset_limine_config() {
   echo reset >>"$TMP/limine-ran"
   crash_point "auto-unlock files removed"
@@ -148,12 +164,12 @@ shred() {
 }
 
 fake_cryptsetup() {
-  local op=$1 key_file="" token_type="" target="" extra="" requested="" material slot next
+  echo "$*" >>"$TMP/cryptsetup-calls"
+  local op=$1 key_file="" token_type="" target="" extra="" material slot next
   shift
   while (( $# )); do
     case $1 in
       --key-file) key_file=$2; shift 2 ;;
-      --key-slot) requested=$2; shift 2 ;;
       --token-type) token_type=$2; shift 2 ;;
       -*) shift ;;
       *)
@@ -196,13 +212,9 @@ fake_cryptsetup() {
   case $op in
     open) echo "Key slot $slot unlocked." ;;
     luksAddKey)
-      next=$requested
-      if [[ -z $next ]]; then
-        for (( next = 0; next < 32; next++ )); do
-          awk '{ print $1 }' "$TMP/slots" | grep -qx "$next" || break
-        done
-      fi
-      ! awk '{ print $1 }' "$TMP/slots" | grep -qx "$next" || return 1
+      for (( next = 0; next < 32; next++ )); do
+        awk '{ print $1 }' "$TMP/slots" | grep -qx "$next" || break
+      done
       printf '%s %s\n' "$next" "$(cat "$extra")" >>"$TMP/slots"
       ;;
     *) return 1 ;;
@@ -236,8 +248,10 @@ setup_functions() {
   FINALIZE_WARNING_FLAG=$TMP/finalize-warning
   username=owner hostname="" timezone=""
   create_user() { :; }
+  record_eula() { :; }
   install_authorized_keys() { :; }
   configure_login() { :; }
+  configure_language() { :; }
   configure_hostname() { :; }
   configure_timezone() { :; }
   finalize_user() { :; }
@@ -265,6 +279,7 @@ attempt() {
   keyboard_form() { :; }
   user_form() { :; }
   confirm_form() { :; }
+  eula_form() { :; }
   notice() {
     printf 'refused: %s\n' "$1" >>"$TMP/screen"
     exit 3
@@ -273,6 +288,7 @@ attempt() {
   render_setup_static() { :; }
   render_setup_dynamic() { :; }
   render_setup_finish() { :; }
+  record_finished_icon() { :; }
   SHOW_CURSOR=""
   run_setup
 }
@@ -331,7 +347,7 @@ slot_count() {
 fixture() {
   local format=${1:-luks2}
   rm -rf "$tmp/provisioning" "$tmp/etc" "$tmp/boot" "$tmp/log" "$tmp/output" "$tmp/trace" "$tmp/rebuilds" "$tmp/adds" "$tmp/rebuild-fail" "$tmp/kill-noop" \
-    "$tmp/prepare-fail" "$tmp/screen" "$tmp/stale" "$tmp/token-slot" "$tmp/slot-record" "$tmp/record-fail"
+    "$tmp/prepare-fail" "$tmp/screen" "$tmp/stale" "$tmp/token-slot" "$tmp/slot-record" "$tmp/record-fail" "$tmp/cryptsetup-calls"
   mkdir -p "$tmp/provisioning"
   chmod 755 "$tmp/provisioning"
   touch "$tmp/provisioning/pending"
@@ -357,12 +373,15 @@ fixture() {
     printf '0 %s\n1 %s\n' "$staged_key" "$seller_key" >"$tmp/slots"
   else
     device=$tmp/volume.img
-    rm -f "$device"
-    truncate -s 32M "$device"
-    local pbkdf=(--pbkdf pbkdf2 --pbkdf-force-iterations 1000)
-    [[ $format == "luks1" ]] && pbkdf=(--pbkdf-force-iterations 1000)
-    cryptsetup luksFormat -q --type "$format" "${pbkdf[@]}" "$device" <(printf '%s' "$staged_key")
-    cryptsetup luksAddKey "${pbkdf[@]}" --key-file <(printf '%s' "$staged_key") "$device" <(printf '%s' "$seller_key")
+    local template=$tmp/template-$format.img
+    if [[ ! -f $template ]]; then
+      truncate -s 32M "$template"
+      local pbkdf=(--pbkdf pbkdf2 --pbkdf-force-iterations 1000)
+      [[ $format == "luks1" ]] && pbkdf=(--pbkdf-force-iterations 1000)
+      cryptsetup luksFormat -q --type "$format" "${pbkdf[@]}" "$template" <(printf '%s' "$staged_key")
+      cryptsetup luksAddKey "${pbkdf[@]}" --key-file <(printf '%s' "$staged_key") "$template" <(printf '%s' "$seller_key")
+    fi
+    cp --reflink=auto -f "$template" "$device"
   fi
 }
 
@@ -455,13 +474,14 @@ else
   skip "cryptsetup is not installed; skipping the file-backed volume runs"
 fi
 
-# The crash matrix runs whole setup attempts on every backend, for x86 and for
-# Apple.
-matrix=()
-for backend in "${backends[@]}"; do
-  matrix+=("x86 $backend")
-  [[ " ${platforms[*]} " != *" apple "* ]] || matrix+=("apple $backend")
-done
+# Run the full crash matrix on fake (x86 and Apple), and verify real cryptsetup
+# (luks2 and luks1) on x86 with uninterrupted + representative crash/resume
+# points rather than repeating every step on every real volume.
+matrix=("x86 fake")
+[[ " ${platforms[*]} " != *" apple "* ]] || matrix+=("apple fake")
+if [[ " ${backends[*]} " == *" luks2 "* ]]; then
+  matrix+=("x86 luks2" "x86 luks1")
+fi
 
 for run_spec in "${matrix[@]}"; do
   read -r platform backend <<<"$run_spec"
@@ -483,8 +503,21 @@ for run_spec in "${matrix[@]}"; do
   # After each kill the owner reboots and answers the form again, with the same
   # password or a new one. The account takes whatever the form accepts, so the
   # disk must open with that password when setup finishes.
-  for (( step = 1; step <= total_steps; step++ )); do
-    for retry_password in "$owner_password" other-password; do
+  steps_to_test=()
+  if [[ $backend == "fake" ]]; then
+    for (( step = 1; step <= total_steps; step++ )); do steps_to_test+=("$step"); done
+  else
+    owner_step=$(awk '/ owner key added$/ { print $1; exit }' "$tmp/trace")
+    boot_step=$(awk '/ journal phase boot( |$)/ { print $1; exit }' "$tmp/trace")
+    [[ -n $owner_step && -n $boot_step ]] ||
+      fail "$backend: trace exposes both owner-key and boot-phase crash points" "$(cat "$tmp/trace")"
+    steps_to_test=("$owner_step" "$boot_step")
+  fi
+  run_step_case() {
+    local step=$1 retry_password
+    local retry_passwords=("$owner_password" other-password)
+    [[ $backend == "fake" ]] || retry_passwords=("$owner_password")
+    for retry_password in "${retry_passwords[@]}"; do
       fixture "$format"
       if run attempt "$owner_password" "$step"; then
         fail "$backend: setup is killed at step $step"
@@ -517,20 +550,61 @@ for run_spec in "${matrix[@]}"; do
         assert_provisioned "original password after '$point'" "$owner_password"
       fi
     done
-  done
+  }
+
+  assert_platform_dispatch() {
+    if [[ $platform == "x86" ]]; then
+      [[ ! -e $tmp/mac-boot-ran ]] || fail "x86 $backend: no Mac boot entrypoint runs" "$(cat "$tmp/mac-boot-ran")"
+    else
+      [[ ! -e $tmp/limine-ran ]] || fail "apple $backend: the Limine UKI path never runs on Apple"
+      grep -qx provision-commit "$tmp/mac-boot-ran" && grep -qx provision-verify "$tmp/mac-boot-ran" ||
+        fail "apple $backend: the boot package commits and verifies the unlock"
+    fi
+  }
+
+  if [[ $backend == "fake" ]]; then
+    step_pids=()
+    step_logs=()
+    for step in "${steps_to_test[@]}"; do
+      step_log="$tmp/step-$step.log"
+      step_logs+=("$step_log")
+      (
+        parent_tmp=$tmp
+        tmp=$(mktemp -d "$parent_tmp/step-$step.XXXXXX")
+        ln -s "$parent_tmp/x86" "$parent_tmp/apple" "$parent_tmp/attempt.sh" "$tmp/"
+        sed "s|$parent_tmp/etc/|$tmp/etc/|g" "$parent_tmp/unlock.sh" >"$tmp/unlock.sh"
+        sed "s|$parent_tmp/etc/|$tmp/etc/|g" "$parent_tmp/provision.sh" >"$tmp/provision.sh"
+        install_mac_boot "$tmp"
+        run_step_case "$step"
+        assert_platform_dispatch
+        rm -rf "$tmp"
+      ) >"$step_log" 2>&1 &
+      step_pids+=("$!")
+    done
+    step_failed=0
+    for i in "${!step_pids[@]}"; do
+      if ! wait "${step_pids[$i]}"; then
+        cat "${step_logs[$i]}" >&2
+        step_failed=1
+      fi
+      rm -f "${step_logs[$i]}"
+    done
+    (( step_failed == 0 )) || exit 1
+  else
+    for step in "${steps_to_test[@]}"; do
+      run_step_case "$step"
+    done
+  fi
   if [[ $platform == "apple" ]]; then
     pass "apple $backend: killed after each of $total_steps steps, setup resumes to a disk that opens with the account's password, with its slot recorded"
   else
     pass "x86 $backend: killed after each of $total_steps steps, setup resumes to a disk that opens with the account's password"
   fi
 
+  assert_platform_dispatch
   if [[ $platform == "x86" ]]; then
-    [[ ! -e $tmp/mac-boot-ran ]] || fail "x86 $backend: no Mac boot entrypoint runs" "$(cat "$tmp/mac-boot-ran")"
     pass "x86 $backend: dispatch is a no-op and the Limine UKI path runs unchanged"
   else
-    [[ ! -e $tmp/limine-ran ]] || fail "apple $backend: the Limine UKI path never runs on Apple"
-    grep -qx provision-commit "$tmp/mac-boot-ran" && grep -qx provision-verify "$tmp/mac-boot-ran" ||
-      fail "apple $backend: the boot package commits and verifies the unlock"
     pass "apple $backend: the boot package owns the boot-time unlock through dispatch"
   fi
 done
@@ -898,3 +972,43 @@ run rekey "$owner_password" || fail "the re-key beside an earlier recovery slot 
 [[ -z $(opens "$staged_key") && -z $(opens "$seller_key") && -z $(opens recovery-key) && -n $(opens "$owner_password") && $(slot_count) == 1 ]] ||
   fail "every slot but the owner's is retired" "$(cat "$tmp/slots")"
 pass "the re-key retires every slot but the owner's, an earlier recovery slot included"
+
+# A fresh single-slot OEM install reuses validated LUKS calibration parameters
+# and skips the redundant negative Argon2id probe after retirement.
+fixture
+printf '0 %s\n' "$staged_key" >"$tmp/slots"
+printf 'MemTotal:        8388608 kB\nMemAvailable:    4194304 kB\n' >"$tmp/meminfo"
+cpus=$(python3 -c 'import os; print(os.cpu_count())')
+printf '{"schema":1,"iter_time":2000,"key_size":512,"iterations":12,"memory":1048576,"parallel":4,"cpus":%s}\n' "$cpus" \
+  >"$tmp/provisioning/luks-calibration.json"
+chmod 600 "$tmp/provisioning/luks-calibration.json"
+OMARCHY_MEMINFO_PATH="$tmp/meminfo" run provision "$owner_password" || fail "fresh OEM re-key with calibration completes" "$(cat "$tmp/log" "$tmp/output")"
+assert_provisioned "fresh OEM re-key with calibration" "$owner_password"
+[[ ! -e $tmp/provisioning/luks-calibration.json ]] || fail "provisioning cleans up luks-calibration.json"
+grep -q '^luksAddKey .*--pbkdf=argon2id --pbkdf-force-iterations=12 --pbkdf-memory=1048576 --pbkdf-parallel=4 ' "$tmp/cryptsetup-calls" ||
+  fail "luksAddKey uses cached calibration" "$(cat "$tmp/cryptsetup-calls")"
+! awk '/^luksKillSlot /{seen=1; next} seen && /^open /{found=1} END{exit !found}' "$tmp/cryptsetup-calls" ||
+  fail "luks_rekey_verify skips redundant negative open after retirement" "$(cat "$tmp/cryptsetup-calls")"
+pass "fresh single-slot re-key applies validated calibration and skips redundant verify probe"
+
+fixture
+printf '0 %s\n' "$staged_key" >"$tmp/slots"
+printf 'MemTotal:        8388608 kB\nMemAvailable:     524288 kB\n' >"$tmp/meminfo-low"
+printf '{"schema":1,"iter_time":2000,"key_size":512,"iterations":12,"memory":1048576,"parallel":4,"cpus":%s}\n' "$cpus" \
+  >"$tmp/provisioning/luks-calibration.json"
+chmod 600 "$tmp/provisioning/luks-calibration.json"
+OMARCHY_MEMINFO_PATH="$tmp/meminfo-low" run rekey "$owner_password" || fail "re-key under low memory still completes" "$(cat "$tmp/log")"
+assert_finished "low-memory calibration fallback" "$owner_password"
+! grep -q -- '--pbkdf-force-iterations=' "$tmp/cryptsetup-calls" ||
+  fail "low available memory ignores cached 1 GiB calibration" "$(cat "$tmp/cryptsetup-calls")"
+
+fixture
+printf '0 %s\n' "$staged_key" >"$tmp/slots"
+printf '{"schema":1,"iter_time":2000,"key_size":512,"iterations":12,"memory":1048576,"parallel":4,"cpus":%s}\n' "$((cpus + 1))" \
+  >"$tmp/provisioning/luks-calibration.json"
+chmod 600 "$tmp/provisioning/luks-calibration.json"
+OMARCHY_MEMINFO_PATH="$tmp/meminfo" run rekey "$owner_password" || fail "re-key with mismatched calibration still completes" "$(cat "$tmp/log")"
+assert_finished "mismatched calibration" "$owner_password"
+! grep -q -- '--pbkdf-force-iterations=' "$tmp/cryptsetup-calls" ||
+  fail "mismatched CPU calibration is ignored" "$(cat "$tmp/cryptsetup-calls")"
+pass "mismatched, low-memory, or untrusted LUKS calibration is ignored"

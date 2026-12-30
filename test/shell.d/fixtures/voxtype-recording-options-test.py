@@ -20,6 +20,8 @@ class RecordingOptionsTest(unittest.TestCase):
     stub.write_text('''#!/bin/bash
 if [[ $1 == "status" ]]; then
   printf '%s' "${VOXTYPE_STATE:-idle}"
+elif [[ $1 == "config" ]]; then
+  exit 0
 else
   printf '%s\\0' "$@" > "$TEST_LOG"
   exit "${VOXTYPE_EXIT:-0}"
@@ -42,7 +44,7 @@ fi
   def test_toggle_forwards_file_output(self):
     args = ["toggle", "--file=/Notes/a note.txt"]
     self.assertEqual(self.run_app(*args).returncode, 0)
-    self.assertEqual(self.recorded(), ["record", *args])
+    self.assertEqual(self.recorded(), ["record", "start", "--file=/Notes/a note.txt"])
 
   def test_plain_stop_unchanged(self):
     self.assertEqual(self.run_app("stop").returncode, 0)

@@ -4,11 +4,32 @@
 # omarchy:args=<start|stop|toggle> [options]
 # omarchy:examples=omarchy dictation voxtype start --model large-v3-turbo | omarchy dictation voxtype start --clipboard
 
+start_recording() {
+  omarchy-voxtype-local wake &>/dev/null &
+  voxtype record start "$@"
+}
+
+# The microphone never stays open for a model that is still starting.
+stop_recording() {
+  if omarchy-voxtype-local starting; then
+    voxtype record cancel
+    omarchy-notification-send -g  "$(omarchy-i18n dictation.modelStarting)" "$(omarchy-i18n dictation.modelStartingBody)"
+  else
+    voxtype record stop "$@"
+  fi
+}
+
 case "${1:-}" in
-  start|toggle)
-    action=$1
+  start)
     shift
-    voxtype record "$action" "$@"
+    start_recording "$@"
+    ;;
+  toggle)
+    shift
+    case "$(voxtype status)" in
+      recording|streaming) stop_recording "$@" ;;
+      *) start_recording "$@" ;;
+    esac
     ;;
   stop)
     shift
@@ -16,7 +37,7 @@ case "${1:-}" in
     if omarchy-cmd-missing voxtype || { (($# == 0)) && [[ $(voxtype status) == "stopped" ]]; }; then
       exit 0
     else
-      voxtype record stop "$@"
+      stop_recording "$@"
     fi
     ;;
   *) echo "Usage: omarchy dictation voxtype <start|stop|toggle> [options]" >&2; exit 1 ;;

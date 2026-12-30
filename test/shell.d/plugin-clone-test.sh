@@ -84,7 +84,9 @@ pass "clone updates identity without replacing the manifest"
 
 grep -qx 'omarchy-plugin-enable tester.clock' "$CALLS" ||
   fail "clone does not enable the editable copy"
-grep -qx 'omarchy-notification-send -g 󰐱 Editing Cloned Plugin Original plugin has been replace by clone.' "$CALLS" ||
+clone_title=$(jq -r '."plugin.editingClone"' "$ROOT/default/i18n/en/cli.json")
+clone_body=$(jq -r '."plugin.replacedByClone"' "$ROOT/default/i18n/en/cli.json")
+grep -qx "omarchy-notification-send -u low -g 󰐱 $clone_title $clone_body" "$CALLS" ||
   fail "clone does not notify that the editable clone is active"
 pass "clone enables bar widgets and confirms the editable clone"
 
@@ -118,8 +120,18 @@ grep -q 'Restored omarchy.menu.' <<<"$remove_output" ||
   fail "removing a clone does not report its restored source"
 pass "removing an enabled clone goes through plugin disable and reports its source"
 
+require_command script
+mkdir -p "$TMPDIR/empty-home/.config/omarchy/plugins"
+status=0
+remove_output=$(HOME="$TMPDIR/empty-home" OMARCHY_PATH="$ROOT" PATH="$TMPDIR/bin:$ROOT/bin:$PATH" \
+  script -qec omarchy-plugin-remove /dev/null 2>&1) || status=$?
+(( status == 1 )) && [[ $remove_output == *"no plugins installed"* ]] ||
+  fail "remove with no plugins left says so instead of opening an empty picker" "$remove_output"
+pass "remove with no plugins left says so instead of opening an empty picker"
+
 clone_plugin omarchy.active-window >/dev/null
-[[ -f $TMPDIR/home/.config/omarchy/plugins/tester.active-window/ActiveWindow.qml ]] ||
+active_window="$TMPDIR/home/.config/omarchy/plugins/tester.active-window"
+[[ -f $active_window/ActiveWindow.qml && -f $active_window/OpenWindows.qml ]] ||
   fail "flat bar plugin clone is incomplete"
 pass "flat bar plugins clone from adjacent manifests"
 

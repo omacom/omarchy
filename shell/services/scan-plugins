@@ -1,0 +1,104 @@
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+# Fast plugin manifest scanner for PluginRegistry.qml.
+# Preserves the exact line-counted framing protocol so untrusted third-party
+# manifests cannot spoof headers or truncate parsing:
+#   ===<kind>::<line-count>::<absolute-source-dir>===
+#   <exact manifest lines>
+#   === EOM ===
+
+my ($first_party_dir, $third_party_dir) = @ARGV;
+
+sub emit_manifest {
+  my ($kind, $manifest) = @_;
+  return unless -r $manifest && -f $manifest;
+
+  my $sub;
+  if ($manifest =~ m{/manifest\.json$}) {
+    ($sub = $manifest) =~ s{/manifest\.json$}{};
+  } else {
+    ($sub = $manifest) =~ s{/[^/]+$}{};
+  }
+  $sub =~ s{/+$}{};
+  return if $sub =~ /\n/;
+
+  open my $fh, '<:raw', $manifest or return;
+  local $/ = undef;
+  my $raw = <$fh>;
+  close $fh;
+  $raw = '' unless defined $raw;
+
+  # Match bash `mapfile -t`: empty file => 0 lines; trailing newline does not
+  # add an extra empty element; a non-empty final line without a newline counts
+  # as one line and is emitted with a trailing newline.
+  my @lines;
+  if (length $raw) {
+    $raw =~ s/\n\z//;
+    @lines = split /\n/, $raw, -1;
+  }
+
+  printf "===%s::%d::%s===\n", $kind, scalar(@lines), $sub;
+  for my $line (@lines) {
+    print "$line\n";
+  }
+  print "=== EOM ===\n";
+}
+
+sub collect_firstparty {
+  my ($root) = @_;
+  return () unless defined $root && length $root && -d $root;
+  $root =~ s{/+$}{};
+
+  my @found;
+  opendir my $d1, $root or return ();
+  my @l1 = grep { $_ ne '.' && $_ ne '..' } readdir $d1;
+  closedir $d1;
+
+  for my $e1 (@l1) {
+    my $p1 = "$root/$e1";
+    next if -l $p1 || !-d $p1;
+    opendir my $d2, $p1 or next;
+    my @l2 = grep { $_ ne '.' && $_ ne '..' } readdir $d2;
+    closedir $d2;
+
+    for my $e2 (@l2) {
+      my $p2 = "$p1/$e2";
+      if (-f $p2 && !-l $p2 && ($e2 eq 'manifest.json' || $e2 =~ /\.manifest\.json$/)) {
+        push @found, $p2;
+      } elsif (!-l $p2 && -d $p2) {
+        opendir my $d3, $p2 or next;
+        my @l3 = grep { $_ ne '.' && $_ ne '..' } readdir $d3;
+        closedir $d3;
+        for my $e3 (@l3) {
+          my $p3 = "$p2/$e3";
+          if (-f $p3 && !-l $p3 && ($e3 eq 'manifest.json' || $e3 =~ /\.manifest\.json$/)) {
+            push @found, $p3;
+          }
+        }
+      }
+    }
+  }
+
+  return sort @found;
+}
+
+for my $manifest (collect_firstparty($first_party_dir)) {
+  emit_manifest('firstparty', $manifest);
+}
+
+if (defined $third_party_dir && length $third_party_dir && -d $third_party_dir) {
+  (my $dir = $third_party_dir) =~ s{/+$}{};
+  if (opendir my $dh, $dir) {
+    my @entries = sort grep { $_ ne '.' && $_ ne '..' } readdir $dh;
+    closedir $dh;
+    for my $entry (@entries) {
+      next if substr($entry, 0, 1) eq '.';
+      my $sub = "$dir/$entry";
+      next unless -d $sub;
+      my $manifest = "$sub/manifest.json";
+      emit_manifest('thirdparty', $manifest) if -f $manifest;
+    }
+  }
+}

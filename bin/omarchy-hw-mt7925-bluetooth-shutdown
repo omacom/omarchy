@@ -1,0 +1,17 @@
+#!/bin/bash
+
+# omarchy:summary=Unload MediaTek MT7925 Bluetooth at shutdown when its controllers are initialized.
+# omarchy:hidden=true
+
+shopt -s nullglob
+controllers=(/sys/bus/usb/drivers/btusb/*/bluetooth/hci[0-9]*)
+(( ${#controllers[@]} )) || exit 0
+
+controller_info=$(timeout 2 btmgmt info) || exit 0
+
+# Module removal affects every btusb controller. Each must be initialized.
+for controller in "${controllers[@]}"; do
+  grep -qxE "${controller##*/}:[[:blank:]]+Primary controller" <<<"$controller_info" || exit 0
+done
+
+exec modprobe -r btusb btmtk
