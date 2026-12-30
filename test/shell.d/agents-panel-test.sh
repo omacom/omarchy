@@ -817,11 +817,12 @@ const evalKeyNav = (opts) => {
     'function computeKeyRows() {' + keyRowsBody + '}',
     fn('lineStop'),
     fn('moveKey'),
+    fn('keepModelSelection'),
     fn('providerIndexOfKey'),
     fn('lineOf'),
     fn('deleteSelected'),
     fn('activateSelection'),
-    'return { computeKeyRows, moveKey, providerIndexOfKey, lineOf, deleteSelected, activateSelection }'
+    'return { computeKeyRows, moveKey, keepModelSelection, providerIndexOfKey, lineOf, deleteSelected, activateSelection }'
   ].join('\n')
   Object.defineProperty(ctx, 'keyRows', { get() { return fns.computeKeyRows() } })
   Object.defineProperty(ctx, 'keyTarget', {
@@ -834,6 +835,21 @@ const evalKeyNav = (opts) => {
   const fns = new Function('with (this) { ' + navSrc + ' }').call(ctx)
   return Object.assign(ctx, fns)
 }
+
+const picker = evalKeyNav({
+  picking: true, addGroup: () => [], ownModelOffers: [{ target: 'glimmer' }], previousKeyRows: [],
+  chooseOwnModel: i => { picker.chosen = picker.ownModelOffers[i].target }
+})
+picker.keepModelSelection()
+picker.moveKey(0, 1)
+picker.moveKey(0, 1)
+picker.ownModelOffers.unshift({ target: 'ext-chat' })
+picker.keepModelSelection()
+picker.activateSelection()
+assertEqual(picker.chosen, 'glimmer', 'Enter still chooses the highlighted recipe after discovery inserts a server')
+picker.ownModelOffers.splice(1, 1, { target: 'ext-other' })
+picker.keepModelSelection()
+assertEqual(picker.keyTarget, null, 'a vanished model leaves no replacement armed for Enter')
 
 const localStopped = { providerId: 'local', providerName: 'Inkling 2 Mini', localModel: { target: 'inkling-2-mini-tensorfold', host: '' } }
 const nav = evalKeyNav({ providers: [localStopped] })

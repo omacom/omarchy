@@ -163,7 +163,7 @@ Panel {
       for (var b = 0; b < blocks.length; b++)
         for (var c = 0; c < blocks[b].length; c += addColumns)
           rows.push(blocks[b].slice(c, c + addColumns).map(function(choice) { return { kind: "choice", index: choice.providerId } }))
-      for (var o = 0; o < ownModelOffers.length; o++) rows.push([{ kind: "ownModel", index: o }])
+      for (var o = 0; o < ownModelOffers.length; o++) rows.push([{ kind: "ownModel", index: o, target: ownModelOffers[o].target }])
     } else if (addStage === "more") {
       var more = moreChoices
       for (var r = 0; r < more.length; r++) rows.push([{ kind: "choice", index: more[r].providerId }])
@@ -209,6 +209,19 @@ Panel {
     }
     return rows
   }
+  // Discovery can insert an offer above the cursor while the picker is open.
+  property var previousKeyRows: []
+  onKeyRowsChanged: keepModelSelection()
+
+  function keepModelSelection() {
+    var row = previousKeyRows[keyRow]
+    previousKeyRows = keyRows
+    if (!picking || !cursorActive || !row || row[0].kind !== "ownModel") return
+    var index = keyRows.findIndex(function(next) { return next[0].kind === "ownModel" && next[0].target === row[0].target })
+    if (index < 0) cursorActive = false
+    else keyRow = index
+  }
+
   property int keyRow: 0
   property int keyColumn: 0
   // What the keys act on: the cursor, shown or, while the mouse leads,
