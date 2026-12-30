@@ -1,14 +1,14 @@
 #!/bin/bash
 
 # omarchy:summary=Add a feature to --enable-features in the user's Chrome and Chromium flags files
-# omarchy:args=<feature>
+# omarchy:args=<feature> [--include-brave]
 # omarchy:hidden=true
 
 set -euo pipefail
 
 feature=${1:-}
 if [[ ! $feature =~ ^[A-Za-z0-9]+$ ]]; then
-  echo "Usage: omarchy-chromium-add-feature <feature>" >&2
+  echo "Usage: omarchy-chromium-add-feature <feature> [--include-brave]" >&2
   exit 1
 fi
 
@@ -41,8 +41,13 @@ add_feature() {
 # Chrome and Chromium each read their own flags file, and one that can't be
 # written doesn't hold back the other. Under ||, set -e is off inside, so each
 # write returns its own failure.
+files=(~/.config/chromium-flags.conf ~/.config/chrome-flags.conf)
+if [[ ${2:-} == "--include-brave" ]]; then
+  files+=(~/.config/brave-flags.conf)
+fi
+
 status=0
-for conf in ~/.config/chromium-flags.conf ~/.config/chrome-flags.conf; do
+for conf in "${files[@]}"; do
   add_feature "$conf" || status=$?
 done
 exit "$status"
