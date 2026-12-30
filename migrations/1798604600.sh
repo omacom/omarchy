@@ -4,12 +4,13 @@ echo "Enable Panel Self Refresh on the HP OmniBook Ultra 14 (X2 Elite)"
 # any failed omarchy-boot-rebuild (enable or rollback) stays retryable.
 done_marker=/var/lib/omarchy/migrations/1798604600-done
 pending_marker=/var/lib/omarchy/migrations/1798604600-pending
+synced_marker=/var/lib/omarchy/hp-omnibook-ultra-14-psr-synced
 
 if [[ -e $done_marker ]] || ! omarchy-hw-aarch64-qualcomm || ! omarchy-hw-match-device-tree hp,omnibook-ultra-kg0xxx; then
   exit 0
 fi
 
-action=$(sudo omarchy-hw-msm-psr-sync --pending-marker "$pending_marker" hp-omnibook-ultra-14-psr)
+action=$(sudo omarchy-hw-msm-psr-sync --pending-marker "$pending_marker" --synced-marker "$synced_marker" hp-omnibook-ultra-14-psr)
 
 case $action in
 unmanaged)
@@ -19,7 +20,7 @@ unchanged)
   sudo install -Dm644 /dev/null "$done_marker"
   exit 0
   ;;
-rebuild)
+rebuild | rebuild-rollback)
   ;;
 *)
   exit 1
@@ -33,4 +34,7 @@ fi
 
 omarchy-state set reboot-required
 sudo rm -f "$pending_marker"
+if [[ $action == "rebuild" ]]; then
+  sudo install -Dm644 /dev/null "$synced_marker"
+fi
 sudo install -Dm644 /dev/null "$done_marker"

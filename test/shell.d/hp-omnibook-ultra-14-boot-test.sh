@@ -75,6 +75,7 @@ run_boot_leaf() {
   OMARCHY_PSR_LIMINE_FUNCTIONS="${TEST_LIMINE_FUNCTIONS:-$test_tmp/no-limine-functions}" \
   OMARCHY_PSR_MODULES_DIR="${TEST_MODULES_DIR:-$test_tmp/empty-modules}" \
   OMARCHY_HP_OMNIBOOK_ULTRA_14_PSR_PENDING_MARKER="${TEST_PENDING_MARKER:-$test_tmp/leaf-pending}" \
+  OMARCHY_HP_OMNIBOOK_ULTRA_14_PSR_SYNCED_MARKER="${TEST_SYNCED_MARKER:-$test_tmp/leaf-synced}" \
     PATH="$mock_bin:$ROOT/bin:$PATH" bash -c 'source "$1"' _ "$ROOT/install/hardware/hp/fix-hp-omnibook-ultra-14-boot.sh"
 }
 
@@ -165,7 +166,7 @@ pending_file="$test_tmp/pending-marker"
 action=$(TEST_BACKENDS="systemd-boot" TEST_LIMINE_DIR="$unmanaged_limine" TEST_CMDLINE_DIR="$managed_cmdline" \
   TEST_EFFECTIVE_CMDLINE='quiet msm.psr_enabled=0' TEST_CMDLINE_LOG="$cmdline_log" \
   run_psr_sync --pending-marker "$pending_file" hp-omnibook-ultra-14-psr)
-[[ $action == "rebuild" && -e $pending_file && -e $unmanaged_limine/hp-omnibook-ultra-14-psr.conf && ! -e $managed_cmdline/hp-omnibook-ultra-14-psr.conf && $(<"$cmdline_log") == "unset hp-omnibook-ultra-14-psr --if-exact msm.psr_enabled=1" ]] ||
+[[ $action == "rebuild-rollback" && -e $pending_file && -e $unmanaged_limine/hp-omnibook-ultra-14-psr.conf && ! -e $managed_cmdline/hp-omnibook-ultra-14-psr.conf && $(<"$cmdline_log") == "unset hp-omnibook-ultra-14-psr --if-exact msm.psr_enabled=1" ]] ||
   fail "psr sync removes only verified managed drop-in via boot helper, records pending marker, and keeps unmanaged custom file" "$action / $(<"$cmdline_log")"
 pass "psr sync removes only verified managed drop-in via boot helper, records pending marker, and keeps unmanaged custom file"
 
@@ -246,3 +247,25 @@ TEST_LIMINE_DIR="$overridden_limine" TEST_EFFECTIVE_CMDLINE='quiet' \
 [[ ! -s $cmdline_log && ! -s $rebuild_log ]] ||
   fail "boot leaf avoids repeated rebuilds when Limine overrides effective cmdline" "$(<"$cmdline_log") / $(<"$rebuild_log")"
 pass "boot leaf avoids repeated rebuilds when Limine overrides effective cmdline"
+
+: >"$cmdline_log"
+: >"$rebuild_log"
+TEST_BACKENDS="none" TEST_CMDLINE_LOG="$cmdline_log" TEST_REBUILD_LOG="$rebuild_log" run_boot_leaf
+[[ ! -s $cmdline_log && ! -s $rebuild_log ]] ||
+  fail "standalone boot leaf does not touch unmanaged boot loaders" "$(<"$cmdline_log") / $(<"$rebuild_log")"
+pass "standalone boot leaf does not touch unmanaged boot loaders"
+
+idempotent_synced="$test_tmp/idempotent-synced"
+rm -f "$idempotent_synced"
+: >"$cmdline_log"
+: >"$rebuild_log"
+TEST_BACKENDS="systemd-boot" TEST_EFFECTIVE_CMDLINE='quiet msm.psr_enabled=1' \
+  TEST_SYNCED_MARKER="$idempotent_synced" TEST_CMDLINE_LOG="$cmdline_log" TEST_REBUILD_LOG="$rebuild_log" run_boot_leaf
+[[ $(<"$rebuild_log") == "rebuild" && -e $idempotent_synced ]] ||
+  fail "standalone boot leaf rebuilds once and records synced marker before reboot"
+: >"$rebuild_log"
+TEST_BACKENDS="systemd-boot" TEST_EFFECTIVE_CMDLINE='quiet msm.psr_enabled=1' \
+  TEST_SYNCED_MARKER="$idempotent_synced" TEST_CMDLINE_LOG="$cmdline_log" TEST_REBUILD_LOG="$rebuild_log" run_boot_leaf
+[[ ! -s $rebuild_log ]] ||
+  fail "standalone boot leaf skips repeated rebuilds before reboot once synced" "$(<"$rebuild_log")"
+pass "standalone boot leaf skips repeated rebuilds before reboot once synced"
