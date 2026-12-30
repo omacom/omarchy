@@ -1,7 +1,0 @@
-#!/bin/bash
-
-# omarchy:summary=Open an app on the phone by name or package, or a link, and list what it shows
-# omarchy:args=<app|package|link> [--no-changes] [--device serial] [--json]
-# omarchy:examples=omarchy phone open Uber | omarchy phone open https://maps.google.com | omarchy phone open tel:5551234
-
-PYTHONPATH="$OMARCHY_PATH/default/phone${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_phone open "$@"
