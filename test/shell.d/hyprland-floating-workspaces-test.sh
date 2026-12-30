@@ -746,12 +746,13 @@ assert(bar.col.text == "rgb(ddeeff)", "titlebar text does not follow the theme f
 local launcher_rule = false
 for _, rule in ipairs(s.rules) do
   if rule.match and rule.match.tag == "game" and rule["hyprbars:no_bar"] then
-    fail "game windows without their own frame lose the Omarchy titlebar"
+    error("game windows without their own frame lose the Omarchy titlebar")
   end
   if rule.match and rule.match.class == "^steam_app_\\d+$" and rule["hyprbars:no_bar"] == true then
     assert(rule["hyprbars:no_frame"] == nil, "a launcher window loses its own theme frame")
     launcher_rule = true
-  elseif rule.match and rule.match.class == o.self_framed_apps and rule["hyprbars:no_bar"] == true then
+  elseif rule.match and rule.match.class == o.self_framed_apps then
+    assert(rule["hyprbars:no_bar"] == "csd", "apps requesting a native frame lose the Omarchy titlebar")
     print(rule.match.class)
   end
 end

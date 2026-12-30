@@ -14,16 +14,8 @@ o.shell_quote = shell_quote
 -- (chrome-<host>_<path>-<profile>) aren't included.
 o.chromium_browsers = "((google-)?[cC]hrom(e|ium)|[bB]rave-(browser|origin)|[mM]icrosoft-edge|Vivaldi-stable|helium)"
 
--- Apps that draw their own header with a close button: those browsers, plus
--- the apps below, which frame themselves rather than leave it to the
--- compositor. Floating workspaces give them no titlebar, except a browser set
--- to use the system title bar, which then has no frame of its own. Web apps keep
--- theirs, having no tab strip to drag the window by. Games and launchers are
--- covered by the "game" tag instead (see workspace-modes.lua).
---
--- GTK apps with a header bar are not here: Omarchy's empty GTK button layout
--- leaves them no close button, so they take the titlebar like any other window.
--- Adding one means giving GTK its own buttons back first.
+-- These apps can draw their own close button. Web apps have no tab strip
+-- to drag by, and Omarchy's GTK button layout leaves header bars without a close button.
 --
 -- Their maximize requests stay suppressed: Hyprland reports every app as
 -- maximized and takes any maximize request as a toggle, so Chrome's request to
@@ -35,7 +27,7 @@ o.self_framed_apps = "(" .. table.concat({
   "vesktop",
   "spotify",
   "obsidian",
-  "md.obsidian.Obsidian",
+  "md\\.obsidian\\.Obsidian",
 }, "|") .. ")"
 
 local function file_exists(path)
