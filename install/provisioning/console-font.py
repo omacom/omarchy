@@ -152,10 +152,19 @@ def patch(width: int, height: int, glyphs: list[bytes], table: list[list[int]]) 
     for codepoint, glyph_of in ALIASES.items():
         if codepoint not in owner and glyph_of in owner:
             table[owner[glyph_of]].append(codepoint)
+    # The kernel rejects console fonts with more than 512 glyphs, so the Braille
+    # patterns cannot be appended as new slots. Reuse glyph slots that carry no
+    # codepoint instead, keeping the total count at the Terminus 512.
+    unused = [index for index, codepoints in enumerate(table) if not codepoints]
     for codepoint in range(0x2800, 0x2900):
-        if codepoint not in owner:
-            glyphs.append(braille_glyph(width, height, codepoint - 0x2800))
-            table.append([codepoint])
+        if codepoint in owner:
+            continue
+        if not unused:
+            break
+        index = unused.pop()
+        glyphs[index] = braille_glyph(width, height, codepoint - 0x2800)
+        table[index] = [codepoint]
+        owner[codepoint] = index
 
 
 def write_psf2(width: int, height: int, glyphs: list[bytes], table: list[list[int]]) -> bytes:

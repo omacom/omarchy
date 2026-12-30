@@ -5,6 +5,20 @@
 
 set -euo pipefail
 
+# On a Linux virtual terminal the stock console font has no Braille glyphs, so
+# load the patched Terminus that ships with Omarchy before drawing the logo.
+if [[ -t 1 ]]; then
+  tty_name=$(tty 2>/dev/null || true)
+  if [[ $tty_name == /dev/tty[0-9]* ]]; then
+    font_script="${OMARCHY_PATH:-/usr/share/omarchy}/install/provisioning/console-font.sh"
+    if [[ -r $font_script ]]; then
+      # shellcheck source=/dev/null
+      source "$font_script"
+      omarchy_console_font "$tty_name" 2>/dev/null || true
+    fi
+  fi
+fi
+
 WATCH=0
 CLEAR_SCREEN=1
 
@@ -150,6 +164,9 @@ on_winch() {
 }
 
 cleanup() {
+  if [[ -n ${tty_fd:-} ]]; then
+    stty sane <&"$tty_fd" 2>/dev/null || true
+  fi
   if [[ -n $reader_pid ]]; then
     kill "$reader_pid" 2>/dev/null || true
   fi
@@ -173,8 +190,6 @@ trap on_winch WINCH
 trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 trap cleanup EXIT
-
-render_logo
 
 if (( WATCH )); then
   # Open the terminal once, before the loop: /dev/tty can pass a -r test and
@@ -204,6 +219,8 @@ if (( WATCH )); then
     sleep 86400 &
     sleep_pid=$!
   fi
+
+  render_logo
 
   while true; do
     if (( RESIZE_PENDING )); then
@@ -245,5 +262,9 @@ if (( WATCH )); then
   done
 elif (( RESIZE_PENDING )); then
   RESIZE_PENDING=0
+  render_logo
+fi
+
+if (( ! WATCH )); then
   render_logo
 fi
