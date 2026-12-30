@@ -17,6 +17,9 @@ Item {
   property color selectedText: Commons.Color.accent
   property string fontFamily: Style.font.family
   property int cornerRadius: Style.cornerRadius
+  // The border the host surface gives its cards,
+  // so the dialog carries the same theme border as the surface behind it.
+  property var borderSpec: Border.flat(root.selectedText, Style.normalBorderWidth)
 
   signal canceled()
   signal confirmed()
@@ -56,7 +59,7 @@ Item {
       height: card.contentTopInset + card.contentBottomInset + messageText.implicitHeight + Style.space(20) + Style.space(34)
       anchors.centerIn: parent
       color: root.background
-      borderSpec: Border.flat(root.selectedText, Style.normalBorderWidth)
+      borderSpec: root.borderSpec
       padding: Style.space(18)
       radius: root.cornerRadius
 

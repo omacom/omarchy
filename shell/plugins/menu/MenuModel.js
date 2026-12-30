@@ -874,6 +874,24 @@ function parseKeybindingsRecords(raw) {
   return { entries: entries, options: options }
 }
 
+// Rows under the Remove group run a removal when they are activated. A row
+// whose picker or own prompt is the confirmation step is left out; the rest
+// change the system on one Enter, and a search can list them right beside the
+// app the user meant to open, so the menu asks first.
+var REMOVE_CONFIRM_EXEMPT = {
+  "remove.package": true,
+  "remove.webapp": true,
+  "remove.tui": true,
+  "remove.gaming.vibes": true,
+  "remove.preinstalls": true,
+  "remove.factory-reset": true
+}
+
+function needsRemoveConfirm(id) {
+  var value = String(id || "")
+  return value.indexOf("remove.") === 0 && !REMOVE_CONFIRM_EXEMPT[value]
+}
+
 // Returns a copy of items with label/title/description replaced from a
 // translation catalog ({id: {label, title, description}}), as shipped in
 // default/i18n/<code>/menu.json. The English label stays searchable by
@@ -945,6 +963,7 @@ if (typeof module !== "undefined") {
     descriptionTextMatches: descriptionTextMatches,
     matchesQuery: matchesQuery,
     searchScore: searchScore,
+    needsRemoveConfirm: needsRemoveConfirm,
     dmenuValue: dmenuValue,
     dmenuSelections: dmenuSelections,
     toggleDmenuSelection: toggleDmenuSelection,
