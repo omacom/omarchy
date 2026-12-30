@@ -20,6 +20,9 @@ assert.strictEqual(m.normalizePhase("bogus"), "idle");
 assert.strictEqual(m.labelForPhase("thinking"), "Thinking");
 assert.strictEqual(m.labelForPhase("listening", (key) => "TR:" + key), "TR:voice.listening");
 
+assert.strictEqual(m.truncateCaption("a".repeat(158) + "😀X", 160), "a".repeat(158) + "…");
+assert.strictEqual(m.truncateCaption("a".repeat(157) + "😀XY", 160), "a".repeat(157) + "😀…");
+
 const active = m.stateFromPayload(JSON.stringify({
   active: true,
   phase: "speaking",
