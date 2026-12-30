@@ -39,20 +39,24 @@ extract_psr_values() {
   }'
 }
 
-limine_kernel() {
-  local first="" pkgbase k
+limine_entries() {
+  local fallback="" pkgbase k entries=()
+  if [[ -r /usr/lib/limine/limine-common-functions ]]; then
+    fallback=$(bash -c 'source "$1" && load_config >/dev/null && printf "%s\n" "${MKINITCPIO_FALLBACK:-}"' _ /usr/lib/limine/limine-common-functions)
+  fi
   for pkgbase in /usr/lib/modules/*/pkgbase; do
     [[ -f $pkgbase ]] || continue
     k=$(<"$pkgbase")
-    if [[ $k == "linux-omarchy" ]]; then
-      printf '%s\n' "$k"
-      return
-    fi
-    if [[ -z $first && -n $k ]]; then
-      first=$k
+    [[ -n $k ]] || continue
+    entries+=("$k")
+    if [[ $fallback == "yes" || $fallback == "$k" ]]; then
+      entries+=("$k-fallback")
     fi
   done
-  printf '%s\n' "${first:-default}"
+  if ((${#entries[@]} == 0)); then
+    entries=(default)
+  fi
+  printf '%s\n' "${entries[@]}"
 }
 
 missing=0
@@ -75,29 +79,40 @@ fi
 for backend in "$@"; do
   case $backend in
   limine)
-    effective=$(limine-entry-tool --get-cmdline "$(limine_kernel)" | tail -n 1)
     dropin=/etc/limine-entry-tool.d/hp-omnibook-ultra-14-psr.conf
+    limine_entry_list=$(limine_entries)
+    cmdlines=()
+    while IFS= read -r entry; do
+      [[ -n $entry ]] || continue
+      line=$(limine-entry-tool --get-cmdline "$entry" | tail -n 1)
+      cmdlines+=("$line")
+    done <<<"$limine_entry_list"
     ;;
   systemd-boot)
-    effective=$(omarchy-boot-sync cmdline)
     dropin=/etc/cmdline.d/hp-omnibook-ultra-14-psr.conf
+    cmdlines=("$(omarchy-boot-sync cmdline)")
     ;;
   *)
     continue
     ;;
   esac
 
-  enabled=0
-  vals=$(printf '%s\n' "$effective" | extract_psr_values)
-  if [[ -n $vals ]]; then
-    while IFS= read -r v; do
-      if [[ -n $v && $v != "1" ]]; then
-        optout=1
-      elif [[ $v == "1" ]]; then
-        enabled=1
-      fi
-    done <<<"$vals"
-  fi
+  for effective in "${cmdlines[@]}"; do
+    entry_enabled=0
+    vals=$(printf '%s\n' "$effective" | extract_psr_values)
+    if [[ -n $vals ]]; then
+      while IFS= read -r v; do
+        if [[ -n $v && $v != "1" ]]; then
+          optout=1
+        elif [[ $v == "1" ]]; then
+          entry_enabled=1
+        fi
+      done <<<"$vals"
+    fi
+    if ((!entry_enabled)); then
+      missing=1
+    fi
+  done
 
   if [[ -L $dropin || -e $dropin ]]; then
     if [[ -f $dropin && ! -L $dropin ]]; then
@@ -110,10 +125,6 @@ for backend in "$@"; do
     else
       customized=1
     fi
-  fi
-
-  if ((!enabled)); then
-    missing=1
   fi
 done
 
