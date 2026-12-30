@@ -451,6 +451,7 @@ start_screenrecording() {
     target="webcam"
     fps=30
     capture_args=(-w "$WEBCAM_DEVICE")
+    [[ -n $RESOLUTION ]] && capture_args+=(-s "$RESOLUTION")
   elif [[ ${OMARCHY_SCREENRECORD_USE_PORTAL:-false} == "true" ]]; then
     target="portal"
     capture_args=(-w portal -s "${RESOLUTION:-$(default_resolution)}")
