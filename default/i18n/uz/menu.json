@@ -1434,7 +1434,7 @@
     "label": "gcr agentini o‘chirish"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice effekti"
+    "label": "Omi effekti"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Garmonik lentalar"
@@ -1443,7 +1443,7 @@
     "label": "Tutilish halqasi"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Standart ovoz"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1455,6 @@
   "setup.security.tpm": {
     "label": "Disk qulfi",
     "description": "Disk faqat shu kompyuterda, TPM xavfsizlik chipi orqali ochilsin"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice miyasi"
   },
   "setup.default.voice.install": {
     "label": "Oʻrnatish"
@@ -1687,5 +1684,73 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Ish stoli belgilari"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Chap"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "O'ng"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Yashirish"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Tovushlar"
+  },
+  "appearance.sounds.startup": {
+    "label": "Ishga tushirish",
+    "title": "Ishga tushish tovushi"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Yoqilgan"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "O‘chirilgan"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Yana"
+  },
+  "install.ai.service": {
+    "label": "Xizmat"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Xizmat",
+    "title": "Olib tashlash"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }

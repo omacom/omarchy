@@ -1434,7 +1434,7 @@
     "label": "ปิด gcr Agent"
   },
   "appearance.voice-effect": {
-    "label": "เอฟเฟกต์ Omavoice"
+    "label": "เอฟเฟกต์ Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "ริบบิ้นฮาร์มอนิก"
@@ -1443,7 +1443,7 @@
     "label": "รัศมีคราส"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "เสียงเริ่มต้น"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1455,6 @@
   "setup.security.tpm": {
     "label": "ล็อกดิสก์",
     "description": "ให้ดิสก์เปิดได้เฉพาะในคอมพิวเตอร์เครื่องนี้ โดยใช้ชิปรักษาความปลอดภัย TPM"
-  },
-  "setup.default.voice-brain": {
-    "label": "สมองเสียง Omavoice"
   },
   "setup.default.voice.install": {
     "label": "ติดตั้ง"
@@ -1687,5 +1684,73 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "ไอคอนเดสก์ท็อป"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "ซ้าย"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "ขวา"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "ซ่อน"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "เอเจนต์"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "เทอร์มินัล"
+  },
+  "appearance.sounds": {
+    "label": "เสียง"
+  },
+  "appearance.sounds.startup": {
+    "label": "เปิดเครื่อง",
+    "title": "เสียงตอนเปิดเครื่อง"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "เปิด"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "ปิด"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "เพิ่มเติม"
+  },
+  "install.ai.service": {
+    "label": "บริการ"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "บริการ",
+    "title": "ลบออก"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }

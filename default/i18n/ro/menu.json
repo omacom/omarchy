@@ -1434,7 +1434,7 @@
     "label": "Oprește agentul gcr"
   },
   "appearance.voice-effect": {
-    "label": "Efect Omavoice"
+    "label": "Efect Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Panglici armonice"
@@ -1443,7 +1443,7 @@
     "label": "Halo de eclipsă"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Voce implicită"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1455,6 @@
   "setup.security.tpm": {
     "label": "Blocare disc",
     "description": "Asigură deschiderea discului doar pe acest computer, folosind cipul său de securitate TPM"
-  },
-  "setup.default.voice-brain": {
-    "label": "Creier Omavoice"
   },
   "setup.default.voice.install": {
     "label": "Instalează"
@@ -1687,5 +1684,73 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Pictograme desktop"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Stânga"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Dreapta"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Ascunde"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Sunete"
+  },
+  "appearance.sounds.startup": {
+    "label": "Pornire",
+    "title": "Sunet la pornire"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Pornit"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Oprit"
+  },
+  "setup.default.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Mai multe"
+  },
+  "install.ai.service": {
+    "label": "Serviciu"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Serviciu",
+    "title": "Elimină"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }
