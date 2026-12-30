@@ -193,6 +193,9 @@ if ((json)); then
         {"name":"root","path":"/dev/mapper/root","type":"crypt","size":"898G","fstype":"btrfs","label":"omarchy-root","mountpoints":["/home","/var/log","/.snapshots","/"],"model":null,"rm":false,"hotplug":false,"tran":null}
       ]}
     ]},
+    {"path":"/dev/nvme1n1p1","type":"part","fstype":"crypto_LUKS","tran":"nvme","children":[
+      {"path":"/dev/mapper/vault","type":"crypt","size":"128G","fstype":"ext4","mountpoints":[null]}
+    ]},
     $usb_disk,
     $luks_disk
   ]
@@ -350,7 +353,8 @@ out=$(TEST_GUM_PICK="/dev/sda1" run_mount_cli "$mount_cmd")
 grep -Fq "Mounted /dev/sda1 at /run/media/user/My USB" <<<"$out" || fail "mount picker mounts selected USB drive" "$out"
 grep -q '^/dev/sda1 ' "$mount_state/gum_choices" || fail "mount picker offers USB partition" "$(cat "$mount_state/gum_choices")"
 grep -q '^/dev/sdb1 ' "$mount_state/gum_choices" || fail "mount picker offers locked LUKS partition" "$(cat "$mount_state/gum_choices")"
-! grep -qE '^/dev/(sda|sdb|zram0|nvme0n1p1|nvme0n1p2|nvme0n1p3|mapper/root) ' "$mount_state/gum_choices" ||
+grep -q '^/dev/mapper/vault ' "$mount_state/gum_choices" || fail "mount picker offers unlocked internal LUKS volume" "$(cat "$mount_state/gum_choices")"
+! grep -qE '^/dev/(sda|sdb|zram0|nvme0n1p1|nvme0n1p2|nvme0n1p3|nvme1n1p1|mapper/root) ' "$mount_state/gum_choices" ||
   fail "mount picker omits whole disks, internal NTFS, swap, and system devices" "$(cat "$mount_state/gum_choices")"
 pass "mount picker offers removable/LUKS partitions and omits internal/system devices"
 
