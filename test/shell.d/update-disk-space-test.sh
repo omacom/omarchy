@@ -19,6 +19,8 @@ runtime_dir="$test_tmp/runtime"
 snapshot_marker="$test_tmp/snapshot"
 gum_marker="$test_tmp/gum"
 limine_default="$test_tmp/limine-default"
+printf 'ESP_PATH="/boot"\n' >"$limine_default"
+export OMARCHY_TEST_LIMINE_DEFAULT="$limine_default"
 mkdir -p "$runtime_dir"
 for command in omarchy-update omarchy-update-requires-free-space omarchy-update-confirm; do
   rm -f "$stub_bin/$command"

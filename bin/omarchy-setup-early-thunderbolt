@@ -27,10 +27,20 @@ as_root() {
   fi
 }
 
+rebuild_boot() {
+  # GRUB and Apple Silicon before Limine opt-in report none, and
+  # omarchy-boot-rebuild then exits 0 without writing a new initramfs.
+  if [[ $(omarchy-boot-backend) == none ]]; then
+    as_root mkinitcpio -P
+  else
+    as_root omarchy-boot-rebuild
+  fi
+}
+
 case "$action" in
 enable)
   as_root rm -f -- "$opt_out"
-  as_root omarchy-boot-rebuild
+  rebuild_boot
   echo "Early thunderbolt module enabled"
   ;;
 disable)
@@ -58,7 +68,7 @@ CONF
   as_root mv -f -- "$tmp" "$opt_out"
   tmp=""
   trap - EXIT
-  as_root omarchy-boot-rebuild
+  rebuild_boot
   echo "Early thunderbolt module disabled ($opt_out)"
   ;;
 -h | --help | "")

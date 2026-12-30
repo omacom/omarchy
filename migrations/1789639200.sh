@@ -44,8 +44,18 @@ as_root() {
 # Only the overwrite itself counts: a comment, or a copy of the signed binary to
 # the fallback path, mentions the same file. pacman reads only *.hook, so the
 # renamed file keeps anything an administrator added without running it.
-if [[ -e $hook ]] && as_root grep -Eq '^[[:space:]]*Exec[[:space:]]*=.*cp[^;&|]*BOOTX64\.EFI[^;&|]*limine_x64\.efi' "$hook"; then
-  as_root mv -f -- "$hook" "$hook.omarchy-disabled"
+if [[ -e $hook ]]; then
+  grep_status=0
+  as_root grep -Eq '^[[:space:]]*Exec[[:space:]]*=.*cp[^;&|]*BOOTX64\.EFI[^;&|]*limine_x64\.efi' "$hook" || grep_status=$?
+  # grep exits 1 when the overwrite is absent. Any other failure is a denied
+  # or broken read, and treating that as "no match" would mark the migration
+  # complete with the ISO hook still active.
+  if (( grep_status == 0 )); then
+    as_root mv -f -- "$hook" "$hook.omarchy-disabled"
+  elif (( grep_status != 1 )); then
+    echo "Could not read $hook; will retry on the next update." >&2
+    exit 75
+  fi
 fi
 
 # Re-sign if sbctl is present. On a root-only ESP the invoking user cannot

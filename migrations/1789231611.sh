@@ -14,7 +14,9 @@ if [[ -d /boot ]] && [[ $(stat -c %a /boot 2>/dev/null || stat -f %OLp /boot) ==
     elif [[ -r /etc/fstab ]]; then
       fstab_needs_boot_masks "$(cat /etc/fstab)" || exit 0
     elif (( EUID == 0 )) || sudo -n true 2>/dev/null; then
-      fstab_needs_boot_masks "$(sudo -n cat /etc/fstab)" || exit 0
+      if fstab_text=$(sudo -n cat /etc/fstab); then
+        fstab_needs_boot_masks "$fstab_text" || exit 0
+      fi
     fi
   fi
 fi
