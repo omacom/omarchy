@@ -136,7 +136,9 @@ Before you reboot, try restarting the offending piece on its own. _Update > Hard
 
 Check for a controller firmware update before changing Bluetooth settings. After updating, open Bluetooth with `Super + Ctrl + B`, forget the controller, and pair it again. Turn the controller off and back on to check that it reconnects on its own.
 
-If you can't update or the controller still won't reconnect, follow the [Xbox Controllers setup instructions](23-gaming.md#xbox-controllers). Setup can turn on Bluetooth device privacy unless you've explicitly set `Privacy = off`. Device privacy can help some controllers running older firmware keep their pairing, but you may need to pair other Bluetooth LE devices again.
+If you can't update or the controller still won't reconnect, follow the [Xbox Controllers setup instructions](23-gaming.md#xbox-controllers). Setup can turn on Bluetooth device privacy, which helps some controllers with older firmware keep their pairing. You may need to pair other Bluetooth LE devices again.
+
+Setup leaves an explicit `Privacy = off` alone. If you want to try device privacy, run `sudoedit /etc/bluetooth/main.conf` and change that line under `[General]` to `Privacy = device`. Save the file, run `sudo systemctl restart bluetooth.service`, then forget the controller and pair it again.
 
 ### My external speakers aren't playing
 
