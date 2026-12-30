@@ -729,7 +729,7 @@ assert(state().plugin_loads == 0, "titlebars were asked for without being instal
   fail "a missing titlebar package leaves floating without titlebars"
 fi
 
-if ! run_lua '
+if ! self_framed=$(run_lua '
 window("0x1", 1)
 require("default.hypr.workspace-layouts")
 local s = state()
@@ -751,13 +751,17 @@ for _, rule in ipairs(s.rules) do
   if rule.match and rule.match.class == "^steam_app_\\d+$" and rule["hyprbars:no_bar"] == true then
     assert(rule["hyprbars:no_frame"] == nil, "a launcher window loses its own theme frame")
     launcher_rule = true
+  elseif rule.match and rule.match.class == o.self_framed_apps and rule["hyprbars:no_bar"] == true then
+    print(rule.match.class)
   end
 end
 assert(launcher_rule, "a Steam launcher window keeps a second titlebar over its own frame")
-' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1); then
   fail "titlebars load when a workspace floats and follow the theme"
 fi
 pass "titlebars load when a workspace floats and follow the theme"
+[[ steam =~ ^($self_framed)$ ]] || fail "floating Steam dialogs keep a second titlebar"
+pass "floating Steam dialogs use their own header"
 
 # A theme.toml's titlebars and frame, as omarchy-theme-unpack writes them.
 cat >"$state_home/omarchy/current/theme/hyprland.lua" <<'EOF'

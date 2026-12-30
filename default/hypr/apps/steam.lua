@@ -1,6 +1,5 @@
--- Float Steam's secondary windows (Friends List, Settings, dialogs, etc.),
--- while tiling the main Steam client so it has no duplicate titlebar and
--- never sits on top of tiled games.
+-- Tile the main client so it never covers tiled games. Floating Steam dialogs
+-- need Hyprland to honor XWayland move requests to drag by their own header.
 o.window("steam", { float = true, idle_inhibit = "fullscreen" })
 o.window({ class = "steam", title = "^Steam$" }, { tile = true })
 o.window({ class = "steam", title = "Friends List" }, { size = { 460, 800 } })
