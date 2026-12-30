@@ -317,7 +317,14 @@ QtObject {
   // still growing or morphing starts from what's on screen. Across sections
   // the new panel opens fresh.
   readonly property rect cardTarget: Qt.rect(cardOrigin.x, cardOrigin.y, contentWidth, drawnHeight)
-  onCardTargetChanged: publishCard()
+  property bool retargetPending: false
+  onCardTargetChanged: {
+    publishCard()
+    if (morphing && !retargetPending) {
+      retargetPending = true
+      Qt.callLater(applyRetargetMorph)
+    }
+  }
 
   function easeOutAt(t) {
     if (t <= 0) return 0
@@ -335,11 +342,14 @@ QtObject {
 
   function currentCardRect() {
     if (!morphing) return cardTarget
+    var elapsed = Date.now() - morphStarted
+    var p = easeOutAt(morphRun.length > 0 ? elapsed / morphRun.length : 1)
+    var f = morphSource, b = morphBase
     return Qt.rect(
-      morphed(morphFrom.x, cardOrigin.x),
-      morphed(morphFrom.y, cardOrigin.y),
-      morphed(morphFrom.width, contentWidth),
-      morphed(morphFrom.height, drawnHeight)
+      f.x + (b.x - f.x) * p,
+      f.y + (b.y - f.y) * p,
+      f.width + (b.width - f.width) * p,
+      f.height + (b.height - f.height) * p
     )
   }
 
@@ -360,29 +370,101 @@ QtObject {
                          width: cardTarget.width, height: cardTarget.height })
   }
 
-  property rect morphFrom: Qt.rect(0, 0, 0, 0)
-  property real morph: 1
-  readonly property bool morphing: morph < 1
+  // All card motion runs on Qt Quick Animators (QSGRenderThread), so any plugin
+  // work on the GUI thread as a panel opens (building content, spawning
+  // processes, painting a Canvas) never stalls the animation.
+  //
+  // MorphCard draws the morphing face, border, gradient, texture, bevel,
+  // squircle corners, and outer shadow in a single GPU SDF pass driven by one
+  // UniformAnimator; content clips cleanly to the same moving box on the
+  // render thread with two compact clip items sized to max(from, to).
+  property bool morphActive: false
+  property bool morphRestarting: false
+  readonly property bool morphing: morphActive || morphRun.running
+  property rect morphBase: Qt.rect(0, 0, 0, 0)
+  property rect morphSource: Qt.rect(0, 0, 0, 0)
+  property real morphStarted: 0
+  readonly property real clipSpanW: Math.max(morphSource.width, morphBase.width, contentWidth, 1)
+  readonly property real clipSpanH: Math.max(morphSource.height, morphBase.height, drawnHeight, 1)
 
   function resetMorph() {
+    morphRestarting = true
     morphRun.stop()
-    morph = 1
+    morphRestarting = false
+    morphActive = false
+    contentNear.x = 0
+    contentNear.y = 0
+    contentFar.x = 0
+    contentFar.y = 0
+    contentShift.x = 0
+    contentShift.y = 0
+    contentHolder.opacity = 1
   }
 
   function morphFromCard(last) {
     var duration = Style.duration(220)
-    if (duration <= 0) {
+    if (duration <= 0 || stage.parent === cardHome || !morphFace.supported) {
       resetMorph()
       return false
     }
-    morphFrom = Qt.rect(last.x, last.y, last.width, last.height)
-    morph = 0
+    return startMorph(Qt.rect(last.x, last.y, last.width, last.height), duration, 0)
+  }
+
+  function startMorph(from, duration, contentFrom) {
+    morphRestarting = true
+    morphRun.stop()
+    morphRestarting = false
+    if (duration <= 0 || stage.parent === cardHome || !morphFace.supported) {
+      resetMorph()
+      return false
+    }
+    morphBase = cardTarget
+    morphSource = from
+    morphStarted = Date.now()
+    var fx = from.x - cardOrigin.x
+    var fy = from.y - cardOrigin.y
+    var dw = contentWidth - from.width
+    var dh = drawnHeight - from.height
+    contentNear.x = fx
+    contentNear.y = fy
+    contentFar.x = -dw
+    contentFar.y = -dh
+    contentShift.x = dw
+    contentShift.y = dh
+    contentHolder.opacity = contentFrom
+    morphClipX.from = fx
+    morphClipY.from = fy
+    morphFarX.from = -dw
+    morphFarY.from = -dh
+    morphContentX.from = dw
+    morphContentY.from = dh
+    morphFade.from = contentFrom
+    morphFace.progress = 0
+    morphRun.length = duration
+    morphActive = true
     morphRun.restart()
     return true
   }
 
-  function morphed(from, to) {
-    return morph >= 1 ? to : from + (to - from) * morph
+  function applyRetargetMorph() {
+    retargetPending = false
+    if (!morphing) return
+    var b = morphBase
+    if (b.x === cardTarget.x && b.y === cardTarget.y && b.width === cardTarget.width && b.height === cardTarget.height) return
+    var length = morphRun.length
+    var elapsed = Date.now() - morphStarted
+    // Freshly loaded content settles its implicitHeight across the first frame
+    // or two; keep the original morphSource so we don't snap toward an empty
+    // placeholder height.
+    if (elapsed <= 16) {
+      startMorph(morphSource, length, morphFade.from)
+      return
+    }
+    var t = length > 0 ? elapsed / length : 1
+    var now = currentCardRect()
+    var shown = easeOutAt(t * 1.6)
+    var left = Math.max(Style.duration(80), length - elapsed)
+    startMorph(now, left, morphFade.from + (1 - morphFade.from) * shown)
   }
 
   // Open and close run on the render thread (Animators) so plugin work on the
@@ -469,14 +551,6 @@ QtObject {
       b: root.anchorItem
     },
 
-    NumberAnimation {
-      id: morphRun
-      target: root; property: "morph"; from: 0; to: 1
-      duration: Style.duration(220)
-      easing.type: Easing.Bezier
-      easing.bezierCurve: Style.easeOut
-    },
-
     Item {
       id: cardHome
 
@@ -517,40 +591,79 @@ QtObject {
         // their target's, so they live here, on the surface, rather than on
         // the panel.
         ParallelAnimation {
+          id: morphRun
+          property int length: Style.duration(220)
+          onStopped: if (!root.morphRestarting) root.resetMorph()
+
+          UniformAnimator { target: morphFace; uniform: "progress"; from: 0; to: 1; duration: morphRun.length; easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+          XAnimator { id: morphClipX; target: contentNear; to: 0; duration: morphRun.length; easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+          YAnimator { id: morphClipY; target: contentNear; to: 0; duration: morphRun.length; easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+          XAnimator { id: morphFarX; target: contentFar; to: 0; duration: morphRun.length; easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+          YAnimator { id: morphFarY; target: contentFar; to: 0; duration: morphRun.length; easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+          XAnimator { id: morphContentX; target: contentShift; to: 0; duration: morphRun.length; easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+          YAnimator { id: morphContentY; target: contentShift; to: 0; duration: morphRun.length; easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+          // The new content fades in, done by the time the card has mostly landed.
+          OpacityAnimator { id: morphFade; target: contentHolder; to: 1; duration: Math.round(morphRun.length / 1.6); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+        }
+
+        ParallelAnimation {
           id: showRun
           OpacityAnimator { id: showFade; target: stage; easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
           ScaleAnimator { id: showGrow; target: stage; easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
         }
 
-        // A sibling keeps the shadow outside the card's growth clip while
-        // matching its fade and scale animation.
+        MorphCard {
+          id: morphFace
+          visible: root.morphing
+          sourceRect: root.morphSource
+          targetRect: root.morphBase
+          stageX: stage.x
+          stageY: stage.y
+          fillColor: face.color
+          fillGradient: face.fillGradient
+          borderSpec: root.borderSpec
+          texture: face.texture
+          shadowSpec: cardShadow.spec
+          radius: face.radius
+          roundingPower: face.roundingPower
+        }
+
+        // A sibling keeps the shadow outside the card's growth clip at rest while
+        // matching its fade and scale animation. Hidden during morph (MorphCard
+        // draws the shadow analytically with zero FBO churn).
         Loader {
           id: cardShadow
           anchors.fill: card
+          visible: !root.morphing
           readonly property var spec: Shadow.surfaceSpec("popups")
           active: spec.enabled
           sourceComponent: SurfaceShadow {
             spec: cardShadow.spec
-            radius: card.radius
-            roundingPower: card.roundingPower
+            radius: face.radius
+            roundingPower: face.roundingPower
           }
         }
 
-        BorderSurface {
+        Item {
           id: card
-          x: root.morphed(root.morphFrom.x, root.cardOrigin.x) - stage.x
-          y: root.morphed(root.morphFrom.y, root.cardOrigin.y) - stage.y
-          width: root.morphed(root.morphFrom.width, root.contentWidth)
-          height: root.morphed(root.morphFrom.height, root.drawnHeight)
-          // While it morphs or grows, the content keeps its own size and the
-          // card crops it.
-          clip: root.morphing || root.drawnHeight < root.contentHeight - 0.5
-          color: Commons.Color.popups.background
-          fillGradient: Commons.Color.popups.backgroundGradient
-          borderSpec: root.borderSpec
-          texture: Border.texture("popups")
-          padding: root.padding
-          radius: Style.cornerRadius
+          x: -root.growOrigin.x
+          y: -root.growOrigin.y
+          width: root.contentWidth
+          height: root.drawnHeight
+          // The content keeps its own size and the card crops it while it grows.
+          clip: !root.morphing && root.drawnHeight < root.contentHeight - 0.5
+
+          BorderSurface {
+            id: face
+            anchors.fill: parent
+            visible: !root.morphing
+            color: Commons.Color.popups.background
+            fillGradient: Commons.Color.popups.backgroundGradient
+            borderSpec: root.borderSpec
+            texture: Border.texture("popups")
+            padding: root.padding
+            radius: Style.cornerRadius
+          }
 
           // Swallow clicks on the card so they don't bubble to PanelSurface's
           // dismissal backdrop. Disabled once closed so a fading card never blocks.
@@ -565,30 +678,60 @@ QtObject {
             }
           }
 
+          // During a morph, content rides with the morphing card's top-left corner
+          // and is cropped to its bounds on QSGRenderThread via two compact clips.
           Item {
-            id: contentHolder
-            anchors.top: parent.top
-            anchors.left: parent.left
-            width: root.contentWidth - card.contentLeftInset - card.contentRightInset
-            height: root.contentHeight - card.contentTopInset - card.contentBottomInset
-            // Right-to-left languages read the card mirrored; the card itself
-            // stays where the bar puts it.
-            LayoutMirroring.enabled: Commons.I18n.rightToLeft
-            LayoutMirroring.childrenInherit: true
-            anchors.topMargin: card.contentTopInset
-            anchors.leftMargin: card.contentLeftInset
-            // Fades in with the morph, done by the time the card has mostly landed.
-            opacity: Math.min(1, root.morph * 1.6)
+            id: contentNear
+            width: root.clipSpanW
+            height: root.clipSpanH
+            clip: root.morphing
 
-            Loader {
-              id: contentLoader
-              anchors.fill: parent
-              focus: true
-              asynchronous: !root.open && !root.syncContentRequested
-              active: !!root.content && (root.open || root.contentRequested)
-              onActiveFocusChanged: if (activeFocus && !root.open) Qt.callLater(root.yieldKeyboard)
-              Keys.onEscapePressed: if (root.open) root.close()
-              sourceComponent: root.content
+            Item {
+              id: contentFar
+
+              Item {
+                x: card.width - root.clipSpanW
+                y: card.height - root.clipSpanH
+                width: root.clipSpanW
+                height: root.clipSpanH
+                clip: root.morphing
+
+                Item {
+                  id: contentShift
+
+                  Item {
+                    x: root.clipSpanW - card.width
+                    y: root.clipSpanH - card.height
+                    width: card.width
+                    height: card.height
+
+                    Item {
+                      id: contentHolder
+                      anchors.top: parent.top
+                      anchors.left: parent.left
+                      width: root.contentWidth - face.contentLeftInset - face.contentRightInset
+                      height: root.contentHeight - face.contentTopInset - face.contentBottomInset
+                      // Right-to-left languages read the card mirrored; the card itself
+                      // stays where the bar puts it.
+                      LayoutMirroring.enabled: Commons.I18n.rightToLeft
+                      LayoutMirroring.childrenInherit: true
+                      anchors.topMargin: face.contentTopInset
+                      anchors.leftMargin: face.contentLeftInset
+
+                      Loader {
+                        id: contentLoader
+                        anchors.fill: parent
+                        focus: true
+                        asynchronous: !root.open && !root.syncContentRequested
+                        active: !!root.content && (root.open || root.contentRequested)
+                        onActiveFocusChanged: if (activeFocus && !root.open) Qt.callLater(root.yieldKeyboard)
+                        Keys.onEscapePressed: if (root.open) root.close()
+                        sourceComponent: root.content
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }
