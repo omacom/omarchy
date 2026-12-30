@@ -11,8 +11,8 @@ o.bind("SUPER + J", "Toggle window split", hl.dsp.layout("togglesplit"))
 -- child, so we check which side the focused window is on and flip the ratio
 -- when it is the second (right/bottom) one.
 local split_wide = false
-o.bind("SUPER + SHIFT + J", "Toggle wide window split", function()
-  local ratio = split_wide and 1.3333 or 1.0
+o.bind("SUPER + ALT + J", "Toggle wide window split", function()
+  local ratio = split_wide and 1.0 or 1.3333
   local aw = hl.get_active_window()
   if aw then
     for _, w in ipairs(hl.get_windows()) do
