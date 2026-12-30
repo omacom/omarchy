@@ -165,6 +165,10 @@ remaining_has_json_flag() {
   return 1
 }
 
+remaining_is_missing_args() {
+  (( $# == 0 )) || { (( $# == 1 )) && [[ $1 == "--" ]]; }
+}
+
 register_route() {
   local route="$1"
   local key="$2"
@@ -1417,12 +1421,12 @@ dispatch_fast_or_help() {
       return 0
     fi
 
-    if (( ${#remaining[@]} == 0 )); then
+    if remaining_is_missing_args "${remaining[@]}"; then
       load_command_by_binary "$DIRECT_RESOLVED_BINARY"
       key="${BINARY_TO_KEY[$DIRECT_RESOLVED_BINARY]}"
 
       if [[ -n $key ]] && command_requires_args "$key"; then
-        if (( DIRECT_RESOLVED_COUNT == 1 )) && group_has_child_commands "$1"; then
+        if (( ${#remaining[@]} == 0 && DIRECT_RESOLVED_COUNT == 1 )) && group_has_child_commands "$1"; then
           load_group_commands "$1"
           show_group_help "$1"
           return 0
@@ -1451,7 +1455,7 @@ dispatch_fast_or_help() {
   # Help lists related commands from the whole table, so only a route that runs
   # its command takes the candidates-only path.
   if ! remaining_has_help_flag "$@" && load_route_candidates "$1" && resolve_route "$#" "$@" &&
-    ! { (( RESOLVED_COUNT == $# )) && command_requires_args "$RESOLVED_KEY"; }; then
+    ! { remaining_is_missing_args "${@:RESOLVED_COUNT+1}" && command_requires_args "$RESOLVED_KEY"; }; then
     dispatch_or_help "$@"
     return
   fi
@@ -1488,8 +1492,8 @@ dispatch_or_help() {
     fi
     binary_path="$RESOLVED_BINARY_PATH"
 
-    if (( ${#remaining[@]} == 0 )) && command_requires_args "$key"; then
-      if (( RESOLVED_COUNT == 1 )) && group_exists "$1"; then
+    if remaining_is_missing_args "${remaining[@]}" && command_requires_args "$key"; then
+      if (( ${#remaining[@]} == 0 && RESOLVED_COUNT == 1 )) && group_exists "$1"; then
         show_group_help "$1"
         return 0
       else

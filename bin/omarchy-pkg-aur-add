@@ -8,6 +8,11 @@ for arg in "$@"; do
   [[ $arg == "-h" || $arg == "--help" ]] && exec omarchy pkg aur add --help
 done
 
+if [[ ${1:-} == "--" ]]; then
+  shift
+  (( $# == 0 )) && { omarchy pkg aur add --help >&2; exit 1; }
+fi
+
 if omarchy-pkg-missing "$@"; then
   # With no terminal to ask in, polkit asks instead.
   elevate=()

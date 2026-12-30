@@ -191,6 +191,17 @@ assert_output_contains "bare required-arg alias renders CLI help" "$output" "Usa
 assert_output_contains "bare share help uses canonical route" "$output" "omarchy share <clipboard|file|folder> [path...]"
 
 status=0
+output=$("$CLI" share --) || status=$?
+(( status == 1 )) || fail "required-arg alias with lone -- exits 1"
+assert_output_contains "required-arg alias with lone -- renders CLI help" "$output" "Usage:"
+assert_output_contains "share -- help uses canonical route" "$output" "omarchy share <clipboard|file|folder> [path...]"
+
+status=0
+output=$("$CLI" system --) || status=$?
+(( status == 1 )) || fail "group-named required-arg command with lone -- exits 1"
+assert_output_contains "group-named required-arg command with lone -- renders command help" "$output" "Usage:"
+
+status=0
 output=$("$CLI" menu share) || status=$?
 (( status == 1 )) || fail "bare required-arg filename route exits 1"
 pass "bare required-arg filename route exits 1"
@@ -1035,6 +1046,12 @@ output=$("$TMPDIR/omarchy" reqalt 2>&1) || status=$?
 (( status == 1 )) || fail "bare command where every alternative requires args exits 1"
 [[ $output != *"reqalt-ran"* ]] || fail "bare command where every alternative requires args does not run"
 assert_output_contains "bare command where every alternative requires args renders help" "$output" "Usage:"
+
+status=0
+output=$("$TMPDIR/omarchy" reqalt -- 2>&1) || status=$?
+(( status == 1 )) || fail "required-arg command with lone -- exits 1"
+[[ $output != *"reqalt-ran"* ]] || fail "required-arg command with lone -- does not run"
+assert_output_contains "required-arg command with lone -- renders help" "$output" "Usage:"
 
 status=0
 output=$("$TMPDIR/omarchy" reqgroup 2>&1) || status=$?

@@ -127,6 +127,15 @@ for cmd in omarchy-pkg-add omarchy-pkg-aur-add omarchy-pkg-add-curated; do
   done
   pass "$cmd prints usage for -h and --help"
 
+  : >"$package_calls"
+  status=0
+  usage_err=$(PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PACKAGE_CALLS="$package_calls" \
+    OMARCHY_PKG_DEFER=1 OMARCHY_PKG_QUEUE_FILE="$test_tmp/pkg-help-queue" \
+    "$ROOT/bin/$cmd" -- </dev/null 2>&1 >/dev/null) || status=$?
+  (( status == 1 )) && [[ $usage_err == *"Usage:"* && $usage_err == *"$cmd"* && ! -s $package_calls && ! -e $test_tmp/pkg-help-queue ]] ||
+    fail "$cmd -- prints usage to stderr and exits 1 without package calls or queuing" "status=$status err=$usage_err calls=$(<"$package_calls")"
+  pass "$cmd -- prints usage and exits 1"
+
   # The root-only curated path rejects option-shaped names before querying pacman.
   if (( EUID != 0 )) || [[ $cmd != "omarchy-pkg-add-curated" ]]; then
     : >"$package_calls"
@@ -136,6 +145,13 @@ for cmd in omarchy-pkg-add omarchy-pkg-aur-add omarchy-pkg-add-curated; do
     pass "$cmd treats --help after -- as a package name"
   fi
 done
+
+: >"$package_calls"
+PATH="$ROOT/bin:$mock_bin:$PATH" OMARCHY_TEST_PACKAGE_CALLS="$package_calls" \
+  "$ROOT/bin/omarchy-pkg-add" -- bash </dev/null
+[[ $(<"$package_calls") == "pacman <-Q> <--> <bash>" ]] ||
+  fail "pkg-add strips leading -- before checking packages" "$(<"$package_calls")"
+pass "pkg-add strips leading -- before checking packages"
 
 cat >"$mock_bin/grep" <<'STUB'
 #!/bin/bash

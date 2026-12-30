@@ -31,15 +31,17 @@ curated() {
   done
 }
 
-if (( $# == 0 )); then
-  echo "Usage: omarchy-pkg-add-curated <packages...>" >&2
-  exit 1
-fi
-
 for arg in "$@"; do
   [[ $arg == "--" ]] && break
   [[ $arg == "-h" || $arg == "--help" ]] && { echo "Usage: omarchy-pkg-add-curated <packages...>"; exit 0; }
 done
+
+[[ ${1:-} == "--" ]] && shift
+
+if (( $# == 0 )); then
+  echo "Usage: omarchy-pkg-add-curated <packages...>" >&2
+  exit 1
+fi
 
 if (( EUID == 0 )); then
   curated "$@" || exit 1
