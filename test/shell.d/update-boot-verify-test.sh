@@ -180,10 +180,10 @@ EOF
 chmod +x "$SUDO_TEST_ROOT/bin/omarchy-update-boot"
 run_update aarch64-apple "$tmp/vanishing"
 ln -sfn "$ROOT/bin/omarchy-update-boot" "$SUDO_TEST_ROOT/bin/omarchy-update-boot"
-(( status == 1 )) && ! reboot_offered && [[ -f $OMARCHY_SYSTEM_STATE_DIR/boot-unverified ]] ||
-  fail "apple: skipped check after package removal cleared boot-unverified or offered reboot" "status $status: $(cat "$tmp/err")"
+(( status == 0 )) && ! reboot_offered && [[ -f $OMARCHY_SYSTEM_STATE_DIR/boot-unverified ]] ||
+  fail "apple: skipped check after package removal cleared boot-unverified, failed, or offered reboot" "status $status: $(cat "$tmp/err")"
 rm -f "$OMARCHY_SYSTEM_STATE_DIR/boot-unverified"
-pass "apple: a verifier removed mid-update does not clear boot-unverified or offer a reboot"
+pass "apple: a verifier removed mid-update finishes without clearing boot-unverified or offering a reboot"
 
 # Exercise the sudo publication path against the fixture's shared directory.
 sed -i "s|/var/lib/omarchy|$OMARCHY_SYSTEM_STATE_DIR|g" "$SUDO_TEST_ROOT/bin/omarchy-update"
@@ -233,3 +233,23 @@ OMARCHY_SYSTEM_STATE_DIR="" run_update aarch64-apple "$tmp/passing"
   fail "apple: cancelled re-auth before boot verify left no persistent boot-unverified warning" "status $status: $(cat "$tmp/err")"
 rm -f "$XDG_STATE_HOME/omarchy/boot-unverified" "$SUDO_TEST_ROOT/fail-reauth"
 pass "apple: cancelled re-authorization before boot verify records a persistent boot-unverified warning"
+
+# If mktemp fails (e.g. full /tmp or invalid TMPDIR) during boot verification,
+# omarchy-update must still persist boot-unverified instead of exiting early.
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/boot-unverified" "$XDG_STATE_HOME/omarchy/boot-unverified"
+rm -f "$SUDO_TEST_ROOT/bin/omarchy-update-mise"
+ln -s test-step "$SUDO_TEST_ROOT/bin/omarchy-update-mise"
+cat >"$SUDO_TEST_ROOT/bin/mktemp" <<'STUB'
+#!/bin/bash
+if (( $# == 0 )); then
+  exit 1
+fi
+exec /usr/bin/mktemp "$@"
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/mktemp"
+run_update aarch64-apple "$tmp/passing"
+rm -f "$SUDO_TEST_ROOT/bin/mktemp"
+(( status == 1 )) && ! reboot_offered && [[ -f $OMARCHY_SYSTEM_STATE_DIR/boot-unverified ]] ||
+  fail "apple: mktemp failure during boot verify left no boot-unverified marker" "status $status: $(cat "$tmp/err")"
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/boot-unverified"
+pass "apple: mktemp failure during boot verify persists boot-unverified instead of aborting silently"

@@ -381,13 +381,17 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
     boot_unverified_stamp="missing"
   fi
   if (( boot_verified )); then
-    boot_skipped_file=$(mktemp)
-    OMARCHY_UPDATE_BOOT_SKIPPED_FILE="$boot_skipped_file" omarchy-update-boot || boot_verified=0
-    if [[ -s $boot_skipped_file ]]; then
-      boot_verify_skipped=1
+    if boot_skipped_file=$(mktemp 2>/dev/null); then
+      OMARCHY_UPDATE_BOOT_SKIPPED_FILE="$boot_skipped_file" omarchy-update-boot || boot_verified=0
+      if [[ -s $boot_skipped_file ]]; then
+        boot_verify_skipped=1
+      fi
+      rm -f "$boot_skipped_file"
+      boot_skipped_file=""
+    else
+      boot_skipped_file=""
+      boot_verified=0
     fi
-    rm -f "$boot_skipped_file"
-    boot_skipped_file=""
 
     # The verifier can outlive sudo. Renew only for a pending shared write,
     # never after cancelling authorization before verification.
@@ -440,6 +444,9 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
 
   if (( boot_verified )) && [[ ! -e $user_boot_unverified && ! -e $system_boot_unverified ]]; then
     "$OMARCHY_PATH/bin/omarchy-update-restart" --reboot-only
+    emit_update_event "done"
+  elif (( boot_verified && boot_verify_skipped )); then
+    echo -e "\e[31m\n$(omarchy-i18n update.bootUnverified "omarchy update")\e[0m" >&2
     emit_update_event "done"
   else
     emit_update_event "fail=boot"

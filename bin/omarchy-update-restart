@@ -28,7 +28,9 @@ confirm_reboot() {
   local prompt=$1 reason=${2:-marker}
   if [[ ${OMARCHY_UPDATE_GUI:-0} == "1" ]]; then
     [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf 'reboot=%s\n' "$reason" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
-    echo "$(omarchy-i18n update.rebootLater "$prompt" "omarchy-system reboot")"
+    if ! boot_warning_active; then
+      echo "$(omarchy-i18n update.rebootLater "$prompt" "omarchy-system reboot")"
+    fi
   elif boot_warning_active; then
     return
   elif [[ ${OMARCHY_UPDATE_UNATTENDED:-0} == "1" ]]; then

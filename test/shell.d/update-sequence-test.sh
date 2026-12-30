@@ -242,20 +242,41 @@ printf '%s\n' "(4/9) Updating linux initcpios..." "==> Starting build: '6.17.1-a
 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ -f $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "a linux-only rebuild cleared a staged systemd-boot trial failure"
-# Conversely, a clean staged systemd-boot trial rebuild (e.g. pcsclite) must NOT clear a failed Limine linux build.
+# Conversely, during an active trial, a clean staged systemd-boot trial rebuild (e.g. pcsclite)
+# must NOT clear a failed Limine linux build, and a Limine rebuild must NOT clear staged:linux;
+# once the trial hook is removed (revert or finalize), rebuilding linux clears staged:linux.
+trial_hook="$test_tmp/95-omarchy-boot-trial.hook"
+: >"$trial_hook"
 rm -f "$test_tmp/state/omarchy/initramfs-warning" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 printf '%s\n' "(4/9) Updating linux initcpios..." "==> Starting build: '6.17.1-arch1-1'" "==> ERROR: module not found" >"$test_tmp/analyze.log"
-OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "linux" ]] ||
   fail "Limine linux failure did not record linux"
 printf '%s\n' "(4/9) Updating staged systemd-boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
-OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "linux" ]] ||
   fail "a staged systemd-boot trial rebuild cleared a failed Limine linux warning"
 printf '%s\n' "(4/9) Updating linux initcpios..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
-OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "rebuilding Limine linux cleanly did not clear its warning"
+printf '%s\n' "(4/9) Updating staged systemd-boot images..." "==> Starting build: '6.17.1-arch1-1'" "==> ERROR: module not found" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "staged:linux" ]] ||
+  fail "staged systemd-boot trial failure did not record staged:linux"
+printf '%s\n' "(4/9) Updating linux initcpios..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ $(<"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning") == "staged:linux" ]] ||
+  fail "while trial hook exists, Limine rebuild cleared staged:linux"
+rm -f "$trial_hook"
+OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "after trial hook removal (revert/finalize), rebuilding linux did not clear staged:linux"
+# A CR/ANSI-prefixed omarchy-boot-rebuild failure must still warn and persist initramfs-warning.
+printf '\r\033[0Komarchy-boot-rebuild: pacman install hook failed\n' >"$test_tmp/analyze.log"
+[[ -n $(OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze) && -f $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "CR/ANSI-prefixed omarchy-boot-rebuild failure went unreported"
+rm -f "$test_tmp/state/omarchy/initramfs-warning" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 # A failing 90-omarchy-boot-splash.hook rebuild must warn, while a silent no-op splash hook must not.
 rm -f "$test_tmp/state/omarchy/initramfs-warning" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 printf '%s\n' "(4/9) Rebuilding the boot images for the updated boot splash..." >"$test_tmp/analyze.log"
@@ -415,6 +436,15 @@ RESTART_PROMPTS="$test_tmp/warn-steps" HOME="$restart_home" XDG_STATE_HOME="$tes
   PATH="$restart_bin:$PATH" "$ROOT/bin/omarchy-update-restart" --reboot-only >/dev/null 2>"$test_tmp/warn-restart.err"
 [[ ! -s $test_tmp/warn-steps ]] || fail "terminal restart prompted to reboot despite active initramfs-warning" "$(cat "$test_tmp/warn-steps")"
 [[ -s $test_tmp/warn-restart.err ]] || fail "terminal restart did not explain why reboot was withheld"
+: >"$test_tmp/gui-warn-events"
+OMARCHY_UPDATE_GUI=1 OMARCHY_UPDATE_EVENTS_FILE="$test_tmp/gui-warn-events" HOME="$restart_home" \
+  XDG_STATE_HOME="$test_tmp/warn-state" OMARCHY_SYSTEM_STATE_DIR="$test_tmp/warn-sys" \
+  OMARCHY_KERNEL_MODULES_PATH="$test_tmp/modules" PATH="$restart_bin:$PATH" \
+  "$ROOT/bin/omarchy-update-restart" --reboot-only >"$test_tmp/gui-warn.out" 2>"$test_tmp/gui-warn.err"
+grep -qx 'reboot=hyprland' "$test_tmp/gui-warn-events" ||
+  fail "GUI restart did not record reboot reason while boot warning active" "$(cat "$test_tmp/gui-warn-events")"
+! grep -q 'omarchy-system reboot' "$test_tmp/gui-warn.out" && [[ -s $test_tmp/gui-warn.err ]] ||
+  fail "GUI restart printed reboot instructions contradicting Do Not Reboot Yet" "$(cat "$test_tmp/gui-warn.out")"
 rm -f "$test_tmp/warn-sys/initramfs-warning"
 pass "terminal restart refuses to offer a reboot while a boot warning marker is active"
 

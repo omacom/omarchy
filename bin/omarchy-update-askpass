@@ -339,12 +339,16 @@ def prompt_via_polkit(prompt_text: str) -> int:
 
     try:
         shell_bin = omarchy_bin("omarchy-shell")
-        proc = subprocess.run(
-            [shell_bin, "omarchy.polkit", "askpass", run_id, req_id, retry_flag],
-            capture_output=True,
-            text=True,
-            timeout=5.0,
-        )
+        try:
+            proc = subprocess.run(
+                [shell_bin, "omarchy.polkit", "askpass", run_id, req_id, retry_flag],
+                capture_output=True,
+                text=True,
+                timeout=5.0,
+            )
+        except (OSError, subprocess.SubprocessError):
+            write_result(run_dir, "fallback_terminal")
+            return 2
         answer = proc.stdout.strip()
         if proc.returncode != 0 or answer != "ok":
             if answer == "blocked":

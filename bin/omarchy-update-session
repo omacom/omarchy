@@ -1685,6 +1685,13 @@ def wait_for_lock_release(lock_path: Path) -> None:
                 # Reuse the watch until close. Removing it queues IN_IGNORED
                 # and would wake our next read while the lock is still held.
                 os.read(ifd, 4096)
+                # Linux's __fput() fires fsnotify_close() before locks_remove_file().
+                # On multicore hosts, allow the exiting holder to finish releasing
+                # its flock before blocking again for another close event.
+                for _ in range(10):
+                    if not update_lock_holder()[0]:
+                        return
+                    time.sleep(0.005)
         finally:
             os.close(ifd)
     if update_lock_holder()[0]:
