@@ -724,10 +724,14 @@ for agent in pi claude; do
   fi
   helper="$ROOT/bin/omarchy-theme-set-$agent"
   cp "$target" "$PI_TMPDIR/saved"
-  echo '{' >"$CURRENT_THEME/$agent.json"
-  if HOME="$PI_TMPDIR" CLAUDE_CONFIG_DIR="$CLAUDE_TEST_CONFIG" "$helper"; then fail "$agent accepted a broken theme"; fi
-  cmp "$target" "$PI_TMPDIR/saved"
-  cp "$target" "$CURRENT_THEME/$agent.json"
+  for invalid in '{' '[]' '{}{}' '{"x":NaN}' '{"nested":[Infinity]}' '{"x":-Infinity}' '{"x":01}'; do
+    printf '%s' "$invalid" >"$CURRENT_THEME/$agent.json"
+    if HOME="$PI_TMPDIR" CLAUDE_CONFIG_DIR="$CLAUDE_TEST_CONFIG" "$helper"; then fail "$agent accepted invalid theme: $invalid"; fi
+    cmp "$target" "$PI_TMPDIR/saved"
+  done
+  echo '{"name":"NaN and Infinity"}' >"$CURRENT_THEME/$agent.json"
+  HOME="$PI_TMPDIR" CLAUDE_CONFIG_DIR="$CLAUDE_TEST_CONFIG" "$helper"
+  cmp "$target" "$CURRENT_THEME/$agent.json"
   for invalid in '' '{}{}'; do
     printf '%s' "$invalid" >"$dir/settings.json"
     if HOME="$PI_TMPDIR" CLAUDE_CONFIG_DIR="$CLAUDE_TEST_CONFIG" "$helper" --activate; then fail "$agent activated invalid settings"; fi

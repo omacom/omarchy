@@ -68,8 +68,16 @@ mkdir -p "$PI_THEME_DIR"
 tmp=$(mktemp "$PI_THEME_PATH.XXXXXX")
 trap 'rm -f -- "$tmp"' EXIT
 cp "$PI_SOURCE_PATH" "$tmp"
-# Validate the staged override before replacing the last working theme.
-jq -se 'length == 1 and (.[0] | type == "object")' "$tmp" >/dev/null
+# jq accepts NaN and Infinity. Check the exact bytes the agent will read.
+/usr/bin/node -e '
+  const bytes = require("node:fs").readFileSync(0);
+  try {
+    const theme = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes));
+    if (theme && typeof theme === "object" && !Array.isArray(theme)) process.exit(0);
+  } catch {}
+  console.error("Expected a single JSON object in the theme file");
+  process.exit(1);
+' <"$tmp"
 mv -T "$tmp" "$PI_THEME_PATH"
 
 if (( PI_ACTIVATE == 1 )); then
