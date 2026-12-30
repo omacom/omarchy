@@ -123,6 +123,8 @@ Item {
     return DockModel.orderItems(DockModel.buildItems(pinned, windows), root.order)
   }
 
+  readonly property int dividerIndex: DockModel.dividerIndex(root.items)
+
   readonly property var itemsByKey: {
     var byKey = {}
     for (var i = 0; i < root.items.length; i++) byKey[root.items[i].key] = root.items[i]
