@@ -5,7 +5,10 @@
 # omarchy:complete=omarchy-icons-list
 # omarchy:examples=omarchy icons list | omarchy icons set "Original"
 
-if (( $# != 1 )) || [[ -z $1 ]]; then
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "Usage: omarchy-icons-set <icon-set-name>"
+  exit 0
+elif (( $# != 1 )) || [[ -z $1 ]]; then
   echo "Usage: omarchy-icons-set <icon-set-name>" >&2
   exit 1
 fi

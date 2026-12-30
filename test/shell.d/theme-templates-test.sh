@@ -198,6 +198,10 @@ icons icons-set Original
 [[ $(<"$apps/omacut.svg") == "mine" ]] || fail "the Original icon set leaves an icon the user put there"
 ! icons icons-set "No Such Set" >/dev/null 2>&1 || fail "an icon set that isn't there is refused"
 ! icons icons-set "../themes" >/dev/null 2>&1 || fail "an icon set name can't climb out of the sets dir"
+for flag in -h --help; do
+  icons icons-set "$flag" >"$test_tmp/out" 2>"$test_tmp/err" || fail "omarchy-icons-set exits 0 for $flag" "$(cat "$test_tmp/err")"
+  [[ $(<"$test_tmp/out") == "Usage: omarchy-icons-set <icon-set-name>" && ! -s $test_tmp/err ]] || fail "omarchy-icons-set prints usage to stdout for $flag" "out=$(cat "$test_tmp/out") err=$(cat "$test_tmp/err")"
+done
 for extra in extra --help; do
   ! icons icons-set Papercraft "$extra" >"$test_tmp/out" 2>"$test_tmp/err" || fail "omarchy-icons-set refuses a surplus argument ($extra)"
   [[ ! -s $test_tmp/out && $(<"$test_tmp/err") == "Usage: omarchy-icons-set <icon-set-name>" ]] || fail "omarchy-icons-set prints usage to stderr on a surplus argument ($extra)" "$(cat "$test_tmp/err")"
