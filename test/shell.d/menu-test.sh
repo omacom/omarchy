@@ -667,11 +667,18 @@ const missingGlyphs = fontGlyphRows
 assertDeepEqual(missingGlyphs, [], 'every menu glyph drawn in the Omarchy font is one the font carries')
 
 // Minified SVGs run arc flags into the next number, in repeated arcs too.
-const arcTokens = JSON.parse(require('child_process').execFileSync('python3', ['-I', '-c', `
+const [arcTokens, contours] = JSON.parse(require('child_process').execFileSync('python3', ['-I', '-c', `
 import json, runpy, sys
-print(json.dumps(runpy.run_path(sys.argv[1])['tokenize']('a4.262 4.262 0 00.02.433 1 1 0 11.5.5')))
+font = runpy.run_path(sys.argv[1])
+arcs = font['tokenize']('a4.262 4.262 0 00.02.433 1 1 0 11.5.5')
+svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox = '0 0 1 1'>
+  <!-- <path d="M0 0H1V1H0Z"/> -->
+  <g><path d = 'M0 0H1V1Z'/></g>
+</svg>"""
+print(json.dumps([arcs, font['svg_contours'](svg, 'mark.svg')]))
 `, path.join(root, 'bin/omarchy-dev-font')], { encoding: 'utf8' }))
 assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1, 1, 0.5, 0.5], 'omarchy dev font reads compact arc flags, including in a repeated arc')
+assertDeepEqual(contours, [[[64, 960, true], [960, 960, true], [960, 64, true]]], 'omarchy dev font reads single-quoted SVG attributes and ignores commented paths')
 JS
 
 # Verify omarchy-menu-select and omarchy-menu-input serialize payloads faithfully

@@ -25,6 +25,7 @@ import re
 import struct
 import sys
 import urllib.request
+import xml.etree.ElementTree as ET
 
 UPEM = 1024
 ART_BOX = (64, 64, 960, 960)  # the box every existing mark is drawn in
@@ -574,15 +575,26 @@ def read_svg(location):
 
 
 def svg_contours(svg, location):
-    vb = re.search(r'viewBox="([^"]+)"', svg)
+    try:
+        root = ET.fromstring(svg)
+    except ET.ParseError as e:
+        sys.exit('%s: invalid SVG: %s' % (location, e))
+
+    ns = '{http://www.w3.org/2000/svg}'
+    if root.tag not in ('svg', ns + 'svg'):
+        sys.exit('%s: expected an <svg> root element' % location)
+    vb = root.get('viewBox')
     if not vb:
         sys.exit('%s: no viewBox; need an SVG with a viewBox' % location)
-    view = tuple(float(x) for x in vb.group(1).replace(',', ' ').split())
-    paths = re.findall(r'<path[^>]*\bd="([^"]+)"', svg)
+    view = tuple(float(x) for x in vb.replace(',', ' ').split())
+    paths = [p for p in root.iter() if p.tag in ('path', ns + 'path')]
     if len(paths) != 1:
         sys.exit('%s: expected a single <path>, found %d — flatten the mark to '
                  'one monochrome path first' % (location, len(paths)))
-    return contours_from_svg(paths[0], view)
+    d = paths[0].get('d', '').strip()
+    if not d:
+        sys.exit('%s: <path> has no path data' % location)
+    return contours_from_svg(d, view)
 
 
 def default_font():
