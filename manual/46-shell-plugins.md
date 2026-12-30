@@ -17,6 +17,8 @@ omarchy plugin list
 
 That prints every plugin with its id, whether it's enabled, whether it's built-in or third-party, its kinds, and its display name. Add `--json` if you're feeding it to something else.
 
+Use `omarchy plugin info omarchy.clock` to inspect one plugin by id. For a Git checkout, this also shows the origin URL and installed commit. Add `--json` for the full manifest and installation details.
+
 ## Turning them on and off
 
 Use _Setup > Plugins_ in the Omarchy menu (`Super + Space`), which has Enable, Disable, Add, Clone, and Remove, each with a picker that only offers the plugins that make sense for that action. Or from the terminal:

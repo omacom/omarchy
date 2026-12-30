@@ -233,3 +233,21 @@ for good in \
     fail "plugin add did not reach git clone for a legitimate URL: $good" "$output"
 done
 pass "plugin add lets legitimate git URLs reach git clone"
+
+info_home="$TMPDIR/info"
+checkout="$info_home/.config/omarchy/plugins/different-folder"
+git clone -q "$incoming" "$checkout"
+plugin_info() {
+  HOME="$info_home" OMARCHY_PATH="$ROOT" PATH="$stub_dir:$ROOT/bin:$PATH" \
+    omarchy-plugin-info "$@"
+}
+
+plugin_info acme.same --json | jq -e --arg url "$incoming" --arg rev "$(git -C "$incoming" rev-parse HEAD)" \
+  '.repository == $url and .commit == $rev and .version == "1.0.0"' >/dev/null ||
+  fail "plugin info did not resolve the checkout by manifest id"
+plugin_info omarchy.clock --json | jq -e '.firstParty and .repository == null' >/dev/null ||
+  fail "plugin info attributed the parent repository to a built-in plugin"
+if plugin_info acme.missing >/dev/null 2>&1; then
+  fail "plugin info accepted an unknown id"
+fi
+pass "plugin info reports Git details only for installed plugin checkouts"
