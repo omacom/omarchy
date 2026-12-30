@@ -10,14 +10,20 @@ if [[ -e $done_marker ]] || ! omarchy-hw-aarch64-qualcomm || ! omarchy-hw-match-
 fi
 
 # Only managed boot loaders can pick up the drop-in and rebuild.
-mapfile -t backends < <(omarchy-boot-backend --managed 2>/dev/null || true)
-((${#backends[@]} > 0)) && [[ ${backends[*]} != "none" ]] || exit 0
+backend_output=$(omarchy-boot-backend --managed)
+mapfile -t backends <<<"$backend_output"
+if ((${#backends[@]} == 0)) || [[ -z ${backends[0]} ]]; then
+  exit 1
+fi
+if [[ ${backends[*]} == "none" ]]; then
+  exit 0
+fi
 
 # Inspect active managed boot-loader configs as root so 0600 files do not fail
-# under set -e, and clean up generated enablements during pending rollback.
+# under set -e, and remove conflicting generated enablements on opt-out.
 # Return codes:
 #   0  - nothing to change or rebuild (mark done)
-#   2  - pending rebuild or rollback recovery needs omarchy-boot-rebuild
+#   2  - pending rebuild or opt-out cleanup needs omarchy-boot-rebuild
 #   10 - enable hp-omnibook-ultra-14-psr and rebuild
 status=0
 sudo bash -euo pipefail -s -- "$pending_marker" "${backends[@]}" <<'EOF' || status=$?
@@ -69,10 +75,13 @@ for backend in "$@"; do
 done
 
 if ((optout)); then
-  if [[ -e $pending_marker ]]; then
-    for f in "${managed_enablements[@]}"; do
-      rm -f "$f"
-    done
+  removed=0
+  for f in "${managed_enablements[@]}"; do
+    rm -f "$f"
+    removed=1
+  done
+  if ((removed)) || [[ -e $pending_marker ]]; then
+    install -Dm644 /dev/null "$pending_marker"
     exit 2
   fi
   exit 0
