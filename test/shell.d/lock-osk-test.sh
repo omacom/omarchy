@@ -159,11 +159,11 @@ for (const key of labelKeys) {
 }
 
 const keyLabelBody = /function keyLabel\(def\) \{([\s\S]*?)\n  \}/.exec(lockOsk)[1]
-const i18nMock = { I18n: { t: (k) => shellCatalog[k] || k } }
+const i18nMock = { I18n: { t: (k) => `t:${k}` } }
 const evalKeyLabel = (stateObj, def) => new Function('root', 'Commons', 'def', keyLabelBody)(stateObj, i18nMock, def)
-assertEqual(evalKeyLabel({ accentsMode: false, upper: false, shiftActive: false }, { labelKey: 'lock.oskClear' }), 'Clear',
+assertEqual(evalKeyLabel({ accentsMode: false, upper: false, shiftActive: false }, { labelKey: 'lock.oskClear' }), 't:lock.oskClear',
   'keyLabel resolves lock.oskClear via I18n.t')
-assertEqual(evalKeyLabel({ accentsMode: false, upper: false, shiftActive: false }, { labelKey: 'lock.oskShift', prefix: '⇧ ' }), '⇧ Shift',
+assertEqual(evalKeyLabel({ accentsMode: false, upper: false, shiftActive: false }, { labelKey: 'lock.oskShift', prefix: '⇧ ' }), '⇧ t:lock.oskShift',
   'keyLabel prepends prefix to translated lock.oskShift')
 assertEqual(evalKeyLabel({ accentsMode: false, upper: false, shiftActive: false }, { type: 'page' }), 'ÀÉ',
   'page toggle shows ÀÉ on main layout')
