@@ -190,6 +190,47 @@ store.put('custom.lock', lockSource(false))
 replacement.setBlocked(true)
 assert(!agent.authenticationBlocked, 'replacing a lock disconnects the old state producer')
 
+// Lock clones created before currentlyLocked() existed declare only the
+// locked/strandedLockResolved contract; the Polkit gate must still track
+// them instead of failing closed forever. A fresh store isolates the
+// legacy scenario from the modern locks retained above.
+const legacyStore = vm.createContext({})
+vm.runInContext(fs.readFileSync(path.join(root, 'shell/services/AuthServiceStore.js'), 'utf8'), legacyStore)
+function legacyLockSource() {
+  const listeners = new Set()
+  const signal = { connect(fn) { listeners.add(fn) }, disconnect(fn) { listeners.delete(fn) } }
+  const legacy = {
+    locked: false,
+    strandedLock: false,
+    strandedLockResolved: false,
+    lockRequestedChanged: signal,
+    lockedChanged: signal,
+    strandedLockChanged: signal,
+    strandedLockResolvedChanged: signal,
+    setLegacyBlocked(value) {
+      this.strandedLockResolved = true
+      this.locked = value
+      for (const fn of listeners) fn()
+    },
+    destroy() {}
+  }
+  return legacy
+}
+const legacyAgent = { authenticationBlocked: true, destroy() {} }
+const legacyLock = legacyLockSource()
+legacyStore.put('legacy.polkit', legacyAgent)
+assert(legacyAgent.authenticationBlocked, 'a legacy agent fails closed before its lock is resolved')
+legacyStore.put('legacy.lock', legacyLock)
+assert(legacyAgent.authenticationBlocked, 'a legacy lock clone with an unresolved stranded check keeps Polkit blocked')
+legacyLock.setLegacyBlocked(false)
+assert(!legacyAgent.authenticationBlocked, 'a legacy lock clone without currentlyLocked() still opens Polkit once unlocked')
+legacyLock.setLegacyBlocked(true)
+assert(legacyAgent.authenticationBlocked, 'a legacy lock clone reporting locked blocks Polkit')
+legacyLock.setLegacyBlocked(false)
+assert(!legacyAgent.authenticationBlocked, 'a legacy lock clone reopening also reopens Polkit')
+legacyStore.destroy('legacy.lock')
+assert(legacyAgent.authenticationBlocked, 'losing a legacy lock clone fails closed')
+
 // Auth completion, drive unlock completion, and Escape must drop the
 // exclusive-focus overlay immediately instead of holding it behind a timer.
 const gateSource = fs.readFileSync(path.join(root, 'shell/plugins/polkit/AuthenticationGate.qml'), 'utf8')
