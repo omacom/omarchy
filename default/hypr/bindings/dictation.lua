@@ -32,22 +32,20 @@ end
 
 if o.dictation_installed() then
   o.bind("ALT + SPACE", "Toggle dictation", "omarchy-dictation toggle")
-  -- A modifier's mask changes between its press and release. Match the keysym
-  -- independently of that mask.
-  local hold = { ignore_mods = true }
+  local hold = {}
   local keys = { "ALT + Alt_R" }
 
-  -- Where Right Alt types characters as AltGr, it records only once held alone
-  -- past the repeat delay, which any other key cancels. Hyprland resolves binds
-  -- against the first layout, so Right Alt is ISO_Level3_Shift when an AltGr
-  -- layout leads and Alt_R when one sits behind US. The press half doesn't
-  -- consume the key, or AltGr + 2 would be a partial match that swallows the 2.
-  if require("default.hypr.keyboard").altgr() then
+  -- Right Alt must stay available for typing and for switching layouts.
+  local keyboard = require("default.hypr.keyboard")
+  local alts_toggle = keyboard.alts_toggle(keyboard.selected())
+  if alts_toggle or keyboard.altgr() then
     hold.long_press, hold.non_consuming = true, true
     table.insert(keys, "ISO_Level3_Shift")
   end
 
   for _, key in ipairs(keys) do
+    -- A long press alone can't rule out Left Alt being held first.
+    hold.ignore_mods = key == "ALT + Alt_R" or not alts_toggle
     o.bind_hold(key, "Start dictation (push-to-talk)", "omarchy-dictation start", "Stop dictation (push-to-talk)", "omarchy-dictation stop", hold)
   end
 end

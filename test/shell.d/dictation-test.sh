@@ -455,10 +455,7 @@ assert(not o.dictation_installed(), "personal dictation keys release their keys 
 LUA
 pass "Alt + Space toggles dictation and Right Alt records while held, once a backend is installed"
 
-# Hyprland resolves binds against the first layout, so Right Alt is Alt_R when
-# US leads and ISO_Level3_Shift when an AltGr layout does. Where any layout
-# types with AltGr, Right Alt records only once held alone, so AltGr + 2 still
-# types @. Prints each push-to-talk key, and "hold" when it waits like that.
+# Even with US first, the layout shortcut can make Right Alt ISO_Level3_Shift.
 printf 'some-backend\n' > "$config"
 push_to_talk() {
   printf 'XKBLAYOUT=%s\nXKBVARIANT=%s\n' "$1" "${2:-}" > "$XDG_CONFIG_HOME/omarchy/keyboard-layouts"
@@ -471,13 +468,16 @@ o = {
   bind = function() end,
   bind_hold = function(keys, _, _, _, _, options)
     local alone = options.long_press and options.non_consuming
-    print(keys .. (alone and " hold" or ""))
+    print(keys .. (alone and " hold" or "") .. (options.ignore_mods and "" or " unmodified"))
   end,
 }
 dofile(root .. "/default/hypr/bindings/dictation.lua")
 LUA
 }
 [[ $(push_to_talk us) == "ALT + Alt_R" ]] || fail "US keeps the instant Right Alt hold" "$(push_to_talk us)"
+for layouts in us,ru ru; do
+  [[ $(push_to_talk "$layouts") == $'ALT + Alt_R hold\nISO_Level3_Shift hold unmodified' ]] || fail "$layouts waits for Right Alt alone so either Alt can start the layout switch" "$(push_to_talk "$layouts")"
+done
 [[ $(push_to_talk dk) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "a leading AltGr layout holds AltGr alone to dictate" "$(push_to_talk dk)"
 [[ $(push_to_talk us,se) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "AltGr behind US keeps typing @" "$(push_to_talk us,se)"
 [[ $(push_to_talk us intl) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "US International keeps AltGr for typing" "$(push_to_talk us intl)"
@@ -486,6 +486,34 @@ printf '[Groups/0/Items/0]\nName=keyboard-us\n[Groups/0/Items/1]\nName=keyboard-
 [[ $(push_to_talk us) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "Fcitx Swedish keeps AltGr for typing" "$(push_to_talk us)"
 rm -r "$XDG_CONFIG_HOME/fcitx5" "$XDG_CONFIG_HOME/omarchy/keyboard-layouts"
 pass "Right Alt records at once on US and once held alone where it is AltGr"
+
+# The keybindings menu learns what a Lua bind runs by scanning the config with
+# hl.get_config() answering nil. Its scan must still see the ISO_Level3_Shift
+# push-to-talk binds the compositor adds for US + Russian, or those menu rows
+# close the menu without starting or stopping dictation.
+printf 'voxtype\n' > "$config"
+scan=$(awk '/lua (-E - )?<<.LUA.$/ { capture = 1; next } /^LUA$/ { capture = 0 } capture' "$ROOT/bin/omarchy-menu-keybindings")
+[[ -n $scan ]] || fail "keybindings menu embeds the Lua bind scan"
+mkdir -p "$HOME/.config/hypr"
+cp "$ROOT/config/hypr/hyprland.lua" "$HOME/.config/hypr/hyprland.lua"
+menu_scan_dictation() {
+  local out
+  printf 'XKBLAYOUT=%s\n' "$1" > "$XDG_CONFIG_HOME/omarchy/keyboard-layouts"
+  out=$(HOME="$HOME" timeout 60 lua -E - <<<"$scan") || return $?
+  grep dictation <<<"$out"
+}
+us_ru_scan=$(menu_scan_dictation us,ru) || fail "keybindings menu Lua scan failed for us,ru"
+for row in $'0\tStart dictation (push-to-talk)\tISO_Level3_Shift\texec\tomarchy-dictation start' \
+  $'0\tStop dictation (push-to-talk)\tISO_Level3_Shift\texec\tomarchy-dictation stop'; do
+  grep -qF "$row" <<<"$us_ru_scan" ||
+    fail "the keybindings menu scan finds what the US + Russian ISO_Level3_Shift dictation binds run" "$us_ru_scan"
+done
+us_scan=$(menu_scan_dictation us) || fail "keybindings menu Lua scan failed for us"
+grep -qF $'8\tStart dictation (push-to-talk)\tAlt_R\texec\tomarchy-dictation start' <<<"$us_scan" ||
+  fail "plain US keeps the Alt_R dictation bind in the keybindings menu scan" "$us_scan"
+[[ $us_scan != *ISO_Level3_Shift* ]] || fail "plain US adds no ISO_Level3_Shift dictation bind" "$us_scan"
+rm -f "$XDG_CONFIG_HOME/omarchy/keyboard-layouts"
+pass "the keybindings menu scan knows the US + Russian ISO_Level3_Shift dictation binds"
 
 # Fresh users receive the backend choice through the settings package's skel.
 cp "$ROOT/config/omarchy/defaults/dictation" "$config"

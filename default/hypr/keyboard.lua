@@ -133,4 +133,33 @@ function keyboard.altgr()
   return keymaps:find("key <RALT>%s*{[^}]*ISO_Level3_Shift") ~= nil
 end
 
+-- Layouts that can't type Latin letters. Keep in sync with the list in
+-- etc/mkinitcpio.conf.d/omarchy_hooks.conf.
+local non_latin_layouts =
+  " af am ara bd bg by et ge gr il in iq ir kg kh kz la lk mk mm mn mv np rs ru sy th tj ua "
+
+function keyboard.is_non_latin(layout, variant)
+  local v = variant or ""
+  if layout == "rs" and v:match("^latin") and not v:match("^latinunicode") then
+    return false
+  end
+  return non_latin_layouts:find(" " .. (layout or "") .. " ", 1, true) ~= nil
+end
+
+-- A non-Latin layout gets US in front. A saved multi-layout selection
+-- keeps the switch even when Serbian is set to Latin.
+function keyboard.alts_toggle(selected)
+  local layouts = selected.XKBLAYOUT or "us"
+  if not layouts:find(",", 1, true) then
+    return keyboard.is_non_latin(layouts, selected.XKBVARIANT)
+  end
+
+  for layout in layouts:gmatch("[^,]+") do
+    if keyboard.is_non_latin(layout) then
+      return true
+    end
+  end
+  return false
+end
+
 return keyboard
