@@ -113,6 +113,8 @@ function collectKeys(dir, extensions, pattern) {
       const full = path.join(current, entry.name)
       if (entry.isDirectory()) { if (entry.name !== '__pycache__') walk(full) }
       else if (extensions.some((ext) => entry.name.endsWith(ext))) {
+        // Dev link builds these binaries in bin/. Read their Go sources under cmd/ instead.
+        if (current === path.join(root, 'bin') && /^omarchy-.*-core$/.test(entry.name)) continue
         for (const match of fs.readFileSync(full, 'utf8').matchAll(pattern)) found.add(match[1])
       }
     }

@@ -326,6 +326,11 @@ for bad_name in . .. /; do
 done
 pass "the command refuses a name that is not a name"
 
+! crash_mute hyprland off --dry-run >/dev/null 2>&1 ||
+  fail "a trailing argument should be refused"
+[[ -f $(mute_flag hyprland) ]] || fail "an invalid invocation lifted an existing mute"
+pass "extra arguments leave the mute unchanged"
+
 ! crash_mute hyprland sideways >/dev/null 2>&1 ||
   fail "an action it does not know is treated as a mute, so a typo silences a program"
 pass "the command refuses an action it does not know"

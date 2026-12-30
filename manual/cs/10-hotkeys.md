@@ -1,40 +1,40 @@
 # Klávesové zkratky
 
-Tohle je přehled každé klávesové zkratky, kterou Omarchy nastavuje. Nemusíš se je učit nazpaměť: `Super + K` zobrazí všechny hlavní zkratky na obrazovce (`Super + Alt + K` pro ty z Tmux a `Super + Ctrl + K` pro ty z Herdr). Pokud teprve začínáš, přečti si nejdřív [okna a pracovní plochy](08-navigation.md).
+Tohle je přehled všech klávesových zkratek, které Omarchy nastavuje. Nemusíte se je učit nazpaměť: `Super + K` zobrazí všechny hlavní zkratky na obrazovce (`Super + Alt + K` pro Tmux a `Super + Ctrl + K` pro Herdr). Pokud teprve začínáte, přečtěte si nejdřív [okna a pracovní plochy](08-navigation.md).
 
-Super je klávesa Windows na klávesnici PC a Command na klávesnici Macu.
+Super je klávesa Windows na PC klávesnici a Command na Macu.
 
 ## Jak jsou klávesové zkratky uspořádané
 
-Každá klávesová zkratka leží v jedné rovině, kterou určují její modifikátory, a každá rovina má jeden úkol. Díky tomu se zkratky nepletou do sebe a obvykle uhodneš, kam něco patří.
+Každá klávesová zkratka leží v jedné rovině dané jejími modifikátory a každá rovina má jeden úkol. Díky tomu se zkratky nepletou dohromady a většinou uhodnete, kde co najdete.
 
-| Rovina | Co tam najdeš | Příklady |
+| Rovina | Co tam patří | Příklady |
 | --- | --- | --- |
-| `Super + key` | Systém: okna, pracovní plochy, rozvržení a základní nabídky | `Super + Space` nabídka Omarchy, `Super + W` zavřít okno, `Super + F` celá obrazovka |
+| `Super + key` | Systém: okna, pracovní plochy, rozložení a základní nabídky | `Super + Space` nabídka Omarchy, `Super + W` zavřít okno, `Super + F` celá obrazovka |
 | `Super + Shift + key` | Aplikace | `Super + Shift + B` prohlížeč, `Super + Shift + E` e-mail, `Super + Shift + N` editor |
-| `Super + Ctrl + key` | Panely a systémové nabídky | `Super + Ctrl + A` zvuk, `Super + Ctrl + N` síť, `Super + Ctrl + C` nabídka zachytávání |
-| `Super + Ctrl + Alt + key` | Rychlé akce a upozornění | `Super + Ctrl + Alt + T` zobrazit čas, `Super + Ctrl + Alt + B` baterie, `Super + Ctrl + Alt + C` snímek obrazovky |
+| `Super + Ctrl + key` | Panely a systémové nabídky | `Super + Ctrl + A` zvuk, `Super + Ctrl + N` síť, `Super + Ctrl + C` nabídka zachycení |
+| `Super + Ctrl + Alt + key` | Rychlé akce a oznámení | `Super + Ctrl + Alt + T` zobrazit čas, `Super + Ctrl + Alt + B` baterie, `Super + Ctrl + Alt + C` snímek obrazovky |
 
-Přidání `Alt` ke zkratce ti dá variantu té samé věci, nikdy něco nesouvisejícího:
+Přidání `Alt` ke klávesové zkratce vám dá variantu téže věci, nikdy něco nesouvisejícího:
 
 - `Super + Shift + B` otevře prohlížeč; `Super + Shift + Alt + B` otevře soukromé okno
 - `Super + Shift + E` otevře e-mail; `Super + Shift + Alt + E` začne nový
-- `Super + F` přejde na celou obrazovku; `Super + Alt + F` přejde na celou šířku
-- `Super + Ctrl + C` otevře nabídku zachytávání; `Super + Ctrl + Alt + C` nabídku přeskočí a pořídí snímek obrazovky
+- `Super + F` přepne na celou obrazovku; `Super + Alt + F` přepne na celou šířku
+- `Super + Ctrl + C` otevře nabídku zachycení; `Super + Ctrl + Alt + C` nabídku přeskočí a pořídí snímek obrazovky
 
-Když přidáváš klávesovou zkratku:
+Když přidáváte klávesovou zkratku:
 
-1. Nejdřív podle toho, co dělá, vyber rovinu, pak vyber klávesu.
-2. Kvůli místu nepřesouvej existující zkratku. Najdi volnou klávesu ve správné rovině.
-3. `Alt` používej jen pro variantu zkratky bez něj.
+1. Vyberte rovinu podle toho, co zkratka dělá, a pak vyberte klávesu.
+2. Nepřesouvejte existující zkratku, abyste uvolnili místo. Najděte volnou klávesu ve správné rovině.
+3. `Alt` používejte jen pro variantu zkratky bez něj.
 
-Pár zkratek tato pravidla porušuje, protože jsou pohodlné. `Shift` se šipkou nebo `Tab` přesouvá nebo obrací místo otevírání aplikace a `Print`, multimediální klávesy, `Alt + Tab` a `Ctrl + Alt + Del` fungují stejně jako všude jinde. Jsou to výjimky, ne vzory ke kopírování.
+Pár zkratek tato pravidla porušuje, protože je to pohodlné. `Shift` se šipkou nebo `Tab` posouvá nebo obrací směr místo otevírání aplikace a `Print`, mediální klávesy, `Alt + Tab` a `Ctrl + Alt + Del` fungují stejně jako všude jinde. Jsou to výjimky, ne vzory ke kopírování.
 
-Pokud ti výchozí nastavení nevyhovuje (řekněme, že chceš `Super + Shift + S` pro snímky obrazovky jako ve Windows), převaž si ji v nabídce Omarchy pod _Setup > Keyboard > Keybindings_.
+Pokud vám výchozí nastavení nevyhovuje (třeba chcete `Super + Shift + S` pro snímky obrazovky jako ve Windows), přenastavte si ho v nabídce Omarchy pod _Setup > Keyboard > Keybindings_.
 
 ## Navigace
 
-Průchod těmito zkratkami najdeš v [okna a pracovní plochy](08-navigation.md).
+Průvodce těmito zkratkami najdete v části [okna a pracovní plochy](08-navigation.md).
 
 ### Nabídky a nápověda
 
@@ -42,16 +42,16 @@ Průchod těmito zkratkami najdeš v [okna a pracovní plochy](08-navigation.md)
 | --- | --- |
 | `Super + Space` | Nabídka Omarchy (aplikace a všechno ostatní) |
 | `Super + Alt + Space` | Mřížka aplikací |
-| `Super + D` | Začít nebo přestat mluvit s Omavoice (ukončíš vyřčením "stop") |
+| `Super + D` | Začít nebo ukončit hovor s Omi (ukončíte vyslovením "stop") |
 | `Super + Escape` | Systémová nabídka (uspání, restart atd.) |
 | `Super + Ctrl + L` | Zamknout počítač |
 | `Super + K` | Zobrazit všechny klávesové zkratky |
 | `Super + Alt + K` | Zobrazit klávesové zkratky tmux |
 | `Super + Ctrl + K` | Zobrazit klávesové zkratky herdr |
-| `Super + I` | Přepnout jazyk vstupu (při více než jednom rozvržení nebo metodě vstupu) |
+| `Super + I` | Přepnout jazyk vstupu (při více rozloženích nebo metodách vstupu) |
 | `Super + Shift + I` | Přepnout jazyk vstupu zpět |
 
-### Okna a fokus
+### Okna a zaměření
 
 | Klávesová zkratka | Funkce |
 | --- | --- |
@@ -59,43 +59,43 @@ Průchod těmito zkratkami najdeš v [okna a pracovní plochy](08-navigation.md)
 | `Ctrl + Alt + Del` | Zavřít všechna okna |
 | `Super + M` | Minimalizovat okno do docku |
 | `Super + T` | Přepnout okno mezi dlaždicovým/plovoucím režimem |
-| `Super + J` | Přepnout polohu okna (vodorovně/svisle) |
-| `Super + O` | Přepnout okno do sticky'n'floating |
-| `Super + F` | Přejít na celou obrazovku |
-| `Super + Alt + F` | Přejít na celou šířku |
-| `Super + Ctrl + F` | Přejít na celou obrazovku uvnitř okna |
-| `Super + Arrow` | Přesunout fokus na okno ve směru šipky, na okraji obrazovky přejít na monitor na té straně |
-| `Super + Shift + Arrow` | Prohodit okno s jiným ve směru šipky, včetně okna na monitoru na té straně |
-| `Super + Left Mouse` | Táhnout okno kolem |
+| `Super + J` | Přepnout polohu okna (horizontální/vertikální) |
+| `Super + O` | Přepnout vyskakovací okno do režimu sticky'n'floating |
+| `Super + F` | Přepnout na celou obrazovku |
+| `Super + Alt + F` | Přepnout na celou šířku |
+| `Super + Ctrl + F` | Celá obrazovka uvnitř okna |
+| `Super + Arrow` | Přesunout zaměření na okno ve směru šipky, na okraji obrazovky přejít na monitor na dané straně |
+| `Super + Shift + Arrow` | Prohodit okno s jiným ve směru šipky, včetně okna na monitoru na dané straně |
+| `Super + Left Mouse` | Táhnout okno |
 | `Super + Right Mouse` | Změnit velikost okna |
 | `Alt + Tab` | Procházet okna na aktivní pracovní ploše dopředu |
 | `Alt + Shift + Tab` | Procházet okna na aktivní pracovní ploše dozadu |
 
-### Rozvržení
+### Rozložení
 
 | Klávesová zkratka | Funkce |
 | --- | --- |
-| `Super + L` | Procházet rozvržení dwindle, floating a scrolling |
-| `Super + Alt + L` | Procházet rozvržení v opačném pořadí |
+| `Super + L` | Procházet rozložení dwindle, floating a scrolling |
+| `Super + Alt + L` | Procházet rozložení v opačném pořadí |
 
 ### Pracovní plochy
 
 | Klávesová zkratka | Funkce |
 | --- | --- |
-| `Super + 1…9/0` | Přejít na konkrétní pracovní plochu (0 je 10) na monitoru s fokusem |
-| `Super + Tab` | Přejít na další pracovní plochu na monitoru s fokusem |
-| `Super + Shift + Tab` | Přejít na předchozí pracovní plochu na monitoru s fokusem |
-| `Super + Ctrl + Tab` | Přejít na dřívější pracovní plochu na monitoru s fokusem |
-| `Super + Shift + 1…9/0` | Přesunout okno na pracovní plochu na monitoru s fokusem |
-| `Super + Shift + Alt + 1…9/0` | Přesunout okno na pracovní plochu na monitoru s fokusem bez následování |
-| `Super + Scroll Wheel` | Procházet pracovní plochy na monitoru s fokusem rolováním |
-| `Super + S` | Přepnout celý scratchpad |
-| `Super + Alt + S` | Přesunout okno do celého scratchpadu |
-| `Super + U` | Zobrazit nebo skrýt pracovní plochu agentů, kde ti agenti nepřekážejí při práci |
-| `Super + the key above Tab` (grave na rozvrženích US) | Přepnout konzoli Quake |
-| `Super + Shift + the key above Tab` (grave na rozvrženích US) | Přesunout okno do konzole Quake |
+| `Super + 1…9/0` | Přejít na konkrétní pracovní plochu (0 je 10) na zaměřeném monitoru |
+| `Super + Tab` | Přejít na další pracovní plochu na zaměřeném monitoru |
+| `Super + Shift + Tab` | Přejít na předchozí pracovní plochu na zaměřeném monitoru |
+| `Super + Ctrl + Tab` | Přejít na dřívější pracovní plochu na zaměřeném monitoru |
+| `Super + Shift + 1…9/0` | Přesunout okno na pracovní plochu na zaměřeném monitoru |
+| `Super + Shift + Alt + 1…9/0` | Přesunout okno na pracovní plochu na zaměřeném monitoru bez následování |
+| `Super + Scroll Wheel` | Procházet pracovní plochy posouváním na zaměřeném monitoru |
+| `Super + S` | Přepnout úplný scratchpad |
+| `Super + Alt + S` | Přesunout okno do úplného scratchpadu |
+| `Super + U` | Zobrazit nebo skrýt pracovní plochu agentů, kde vám agenti nepřekážejí |
+| `Super + the key above Tab` (grave on US layouts) | Přepnout konzoli Quake |
+| `Super + Shift + the key above Tab` (grave on US layouts) | Přesunout okno do konzole Quake |
 
-Na touchpadu přepínají pracovní plochy, přesouvají okna a otevírají nabídku a konzoli Quake přejetí třemi a čtyřmi prsty; gesta najdeš v [klávesnice, myš a trackpad](35-keyboard-mouse-trackpad.md).
+Na touchpadu přepínají gesta přejetí třemi a čtyřmi prsty pracovní plochy, přesouvají okna a otevírají nabídku a konzoli Quake; gesta najdete v části [klávesnice, myš a trackpad](35-keyboard-mouse-trackpad.md).
 
 ### Monitory a přiblížení
 
@@ -103,12 +103,12 @@ Na touchpadu přepínají pracovní plochy, přesouvají okna a otevírají nab�
 | --- | --- |
 | `Super + Shift + Ctrl + Arrows` | Přesunout okno na monitor v daném směru |
 | `Super + Shift + Alt + Arrows` | Přesunout pracovní plochu na monitor v daném směru |
-| `Ctrl + Alt + Tab`| Procházet fokus mezi monitory dopředu |
-| `Ctrl + Alt + Shift + Tab`| Procházet fokus mezi monitory dozadu |
-| `Super + /` | Krokovat dopředu možnostmi měřítka monitoru |
-| `Super + Alt + /` | Krokovat dozadu možnostmi měřítka monitoru |
-| `Super + Ctrl + Z` | Přiblížit obrazovku (opakováním přiblížíš víc) |
-| `Super + Ctrl + Alt + Z` | Zcela oddálit obrazovku |
+| `Ctrl + Alt + Tab`| Procházet zaměření mezi monitory dopředu |
+| `Ctrl + Alt + Shift + Tab`| Procházet zaměření mezi monitory dozadu |
+| `Super + /` | Procházet možnosti škálování monitoru dopředu |
+| `Super + Alt + /` | Procházet možnosti škálování monitoru dozadu |
+| `Super + Ctrl + Z` | Přiblížit obrazovku (opakováním přiblížíte víc) |
+| `Super + Ctrl + Alt + Z` | Úplně oddálit obrazovku |
 
 ### Změna velikosti oken
 
@@ -123,19 +123,19 @@ Na touchpadu přepínají pracovní plochy, přesouvají okna a otevírají nab�
 | `Super + Alt + Home` | Uložit šířku okna |
 | `Super + Home` | Obnovit uloženou šířku okna |
 
-Změna velikosti používá dvě klávesy vpravo od 0, ať už na nich tvá klávesnice tiskne cokoli: `-` a `=` na klávesnicích US, `+` a `´` na dánských a švédských, `+` a `\` na norských, `ß` a `´` na německých, `'` a `¡` na španělských a `-` a `^` na japonských (JIS). `Super + K` je vypíše tak, jak je tiskne tvá klávesnice. Na JIS je `Super + ^` totéž co `Super + Equal`, zatímco `Super + Shift + -` (které píše `=`) je `Super + Shift + Minus`. Měřítko monitoru a správce hesel používají `/`; na rozvrženích, která `/` píšou jen se Shift, jako většina evropských, místo toho používají klávesu vlevo od pravého Shift (`-` na dánských a německých).
+Změna velikosti používá dvě klávesy vpravo od 0, ať už na nich vaše klávesnice tiskne cokoli: `-` a `=` na amerických klávesnicích, `+` a `´` na dánských a švédských, `+` a `\` na norských, `ß` a `´` na německých, `'` a `¡` na španělských a `-` a `^` na japonských (JIS). `Super + K` je uvádí tak, jak je tiskne vaše klávesnice. Na JIS je `Super + ^` totéž co `Super + Equal`, zatímco `Super + Shift + -` (které píše `=`) je `Super + Shift + Minus`. Škálování monitoru a správce hesel používají `/`; na rozloženích, která píšou `/` jen se Shift, jako většina evropských, místo toho používají klávesu vlevo od pravého Shift (`-` na dánských a německých).
 
 ### Skupiny oken
 
 | Klávesová zkratka | Funkce |
 | --- | --- |
 | `Super + G` | Přepnout seskupování oken |
-| `Super + Alt + G` | Přesunout okno ven ze skupiny |
+| `Super + Alt + G` | Přesunout okno ze skupiny ven |
 | `Super + Alt + Tab` | Procházet okna ve skupině |
 | `Super + Alt + Shift + Tab` | Procházet okna ve skupině dozadu |
 | `Super + Alt + Scroll Wheel` | Procházet okna ve skupině |
 | `Super + Alt + 1/2/3/4/5` | Přejít na konkrétní okno ve skupině |
-| `Super + Alt + Arrow` | Přesunout okno do skupiny ve směru šipky, včetně okna na monitoru na té straně |
+| `Super + Alt + Arrow` | Přesunout okno do skupiny ve směru šipky, včetně okna na monitoru na dané straně |
 | `Super + Ctrl + Left/Right` | Přecházet mezi okny uvnitř dlaždicové skupiny |
 
 ## Systémové ovládání
@@ -152,12 +152,12 @@ Změna velikosti používá dvě klávesy vpravo od 0, ať už na nich tvá klá
 | `Super + Ctrl + Alt + E`           | Panel světového času    |
 | `Super + Ctrl + 1-9`           | Přepnout panel lišty podle pozice    |
 | `Super + Ctrl + S` | Nabídka sdílení (přes LocalSend) |
-| `Super + Ctrl + C` | Nabídka zachytávání (snímek obrazovky, nahrávání, výběr barvy) |
+| `Super + Ctrl + C` | Nabídka zachycení (snímek obrazovky, nahrávání, výběr barvy) |
 | `Super + Ctrl + O` | Nabídka přepínačů |
 | `Super + Ctrl + H` | Nabídka hardwaru |
 | `Super + Ctrl + E` | Výběr emoji |
-| `Super + Ctrl + .` | Převést média |
-| `Super + Shift + Ctrl + A` | Spustit svého výchozího agenta |
+| `Super + Ctrl + .` | Překódovat média |
+| `Super + Shift + Ctrl + A` | Spustit výchozího agenta |
 | `Power` key | Systémová nabídka |
 | `Super + Shift + Copilot` key | Nabídka Omarchy |
 
@@ -169,13 +169,13 @@ Změna velikosti používá dvě klávesy vpravo od 0, ať už na nich tvá klá
 | `Shift + Brightness Down` | Minimální jas obrazovky |
 | `Alt + Brightness Up/Down` | Přesné změny jasu po 1 % |
 | `Alt + Volume Up/Down` | Přesné změny hlasitosti po 1 % |
-| `Keyboard Brightness Up/Down` | Podsvícení klávesnice jasnější/tmavší |
+| `Keyboard Brightness Up/Down` | Jasnější/slabší podsvícení klávesnice |
 | `Keyboard Backlight` | Procházet úrovně podsvícení klávesnice |
-| `Ctrl + Brightness Up/Down` | Podsvícení klávesnice jasnější/tmavší, na klávesnicích bez vlastních kláves |
+| `Ctrl + Brightness Up/Down` | Jasnější/slabší podsvícení klávesnice na klávesnicích bez vlastních kláves |
 | `Mic Mute` | Ztlumit mikrofon |
 | `Shift + Mute` | Přepnout výstup zvuku |
 | `Touchpad Toggle` | Zapnout nebo vypnout touchpad |
-| `Display` key | Procházet rozvržení pracovní plochy |
+| `Display` key | Procházet rozložení pracovní plochy |
 | `Alt + Play` | Další skladba |
 | `Alt + Shift + Play` | Předchozí skladba |
 
@@ -187,16 +187,16 @@ Změna velikosti používá dvě klávesy vpravo od 0, ať už na nich tvá klá
 | `Super + Alt + Return` | Terminál Tmux |
 | `Super + Ctrl + Return` | Herdr (správce agentů) |
 | `Super + Shift + Return` or `Super + Shift + B`  | Prohlížeč    |
-| `Super + Shift + Alt + B`           | Prohlížeč (soukromý/inkognito)    |
+| `Super + Shift + Alt + B`           | Prohlížeč (soukromé/inkognito)    |
 | `Super + Shift + F`           | Správce souborů    |
 | `Super + Shift + Alt + F`           | Správce souborů v cwd terminálu    |
 | `Super + Shift + M`           | Hudba (Spotify)    |
 | `Super + Shift + Alt + M`           | Hudba (cliamp)    |
 | `Super + Shift + /`           | Správce hesel (1password)    |
 | `Super + Shift + Q` or `Calculator` key  | Kalkulačka (Omacalc)    |
-| `Super + Shift + D`           | Docker (lazydocker, po nainstalování)    |
+| `Super + Shift + D`           | Docker (lazydocker, po instalaci)    |
 | `Super + Shift + T`           | Aktivita (btop)    |
-| `Super + Shift + N`           | Editor (Plain, nebo tvůj zvolený výchozí)  |
+| `Super + Shift + N`           | Editor (Plain, nebo váš zvolený výchozí)  |
 | `Super + Shift + C`           | Kalendář ([HEY](https://hey.com/))  |
 | `Super + Shift + E`           | E-mail ([HEY](https://hey.com/))  |
 | `Super + Shift + Alt + E`           | Nový e-mail ([HEY](https://hey.com/))  |
@@ -213,9 +213,9 @@ Změna velikosti používá dvě klávesy vpravo od 0, ať už na nich tvá klá
 | `Super + Shift + Alt + X`           | X (nový příspěvek) |
 | `Super + Shift + Y`           | YouTube |
 
-Klávesové zkratky změň nebo přidej pod _Setup > Keyboard > Keybindings_.
+Klávesové zkratky můžete změnit nebo přidat pod _Setup > Keyboard > Keybindings_.
 
-V edici pro Čínu vedou zkratky pro služby, které v pevninské Číně nefungují, na jejich místní náhrady: `Super + Shift + A` otevírá DeepSeek, `Super + Shift + Alt + A` Qwen, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amap a `Super + Shift + X` Weibo. Zkratky pro Spotify, Signal, HEY, WhatsApp, Google Messages a Google Photos tam nejsou přiřazené.
+V čínské edici vedou zkratky pro služby, které v pevninské Číně nefungují, na jejich místní náhrady: `Super + Shift + A` otevře DeepSeek, `Super + Shift + Alt + A` Qwen, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amap a `Super + Shift + X` Weibo. Zkratky pro Spotify, Signal, HEY, WhatsApp, Google Messages a Google Photos tam zůstávají nepřiřazené.
 
 ## Univerzální schránka
 
@@ -227,38 +227,38 @@ V edici pro Čínu vedou zkratky pro služby, které v pevninské Číně nefung
 | `Super + V`           | Vložit    |
 | `Super + Ctrl + V`           | Správce schránky    |
 
-Fungují všude, včetně terminálu. Viz [schránka](11-unified-clipboard-history.md).
+Tyto zkratky fungují všude, včetně terminálu. Viz [schránka](11-unified-clipboard-history.md).
 
-## Zachytávání
+## Zachycení
 
 | Klávesová zkratka              | Funkce                       |
 | ------------------- | ------------------------------ |
 | `Print Screen`            | Snímek obrazovky                      |
-| `Super + Ctrl + Alt + C`            | Snímek obrazovky (stejný snímek, pro klávesnice bez klávesy Print Screen) |
-| `Super + Ctrl + C` | Nabídka zachytávání |
+| `Super + Ctrl + Alt + C`            | Snímek obrazovky (tentýž snímek, pro klávesnice bez klávesy Print Screen) |
+| `Super + Ctrl + C` | Nabídka zachycení |
 | `Alt + Print Screen`            | Nahrávání obrazovky                     |
-| `Super + Shift + Ctrl + Alt + C` | Nahrávání obrazovky bez zvuku, s přeskočením nabídky (dalším stisknutím zastavíš) |
+| `Super + Shift + Ctrl + Alt + C` | Nahrávání obrazovky bez zvuku, bez nabídky (dalším stisknutím zastavíte) |
 | `Super + Print Screen` | Výběr barvy |
 | `Super + Ctrl + Print Screen` | Extrakce textu do schránky |
 | `Super + Alt + [` | Zmenšit překryv webkamery během nahrávání |
 | `Super + Alt + ]` | Zvětšit překryv webkamery během nahrávání |
-| `Alt + Shift + L` | Zkopírovat aktuální URL z webové aplikace nebo prohlížeče |
+| `Alt + Shift + L` | Kopírovat aktuální URL z webové aplikace nebo prohlížeče |
 | `Alt + Shift + D` | Stáhnout video na aktuální stránce do `~/Videos` |
-| `Alt + Space` | Spustit/zastavit diktování (vyžaduje _Setup > Defaults > Dictation_) |
-| `Right Alt` | Podržením diktovat (vyžaduje _Setup > Defaults > Dictation_) |
+| `Alt + Space` | Spustit/zastavit diktování (vyžaduje _Setup > Dictation > Engine_) |
+| `Right Alt` | Podržením diktovat (vyžaduje _Setup > Dictation > Engine_) |
 
-U nahrávání obrazovky se zkratka nejdřív zeptá, jaký zvuk chceš, a pak začne nahrávat. Dalším stisknutím ji zastavíš. Podrobnosti najdeš v [snímky obrazovky a nahrávání](14-screenshots-recording.md).
+U nahrávání obrazovky se zkratka nejdřív zeptá, jaký zvuk chcete, a pak začne nahrávat. Dalším stisknutím nahrávání zastavíte. Podrobnosti najdete v části [snímky obrazovky a nahrávání](14-screenshots-recording.md).
 
-Všechny možnosti zachytávání jsou dostupné taky v nabídce Omarchy (`Super + Space`) pod _Trigger > Capture_.
+Všechny možnosti zachycení jsou dostupné také pod _Trigger > Capture_ v nabídce Omarchy (`Super + Space`).
 
 ## Oznámení
 
 | Klávesová zkratka                  | Funkce              |
 | ----------------------- | --------------------- |
-| `Super + ,` | Provést akci u nejnovějšího oznámení: otevřít je nebo stisknout jeho jediné tlačítko, vybrat z jeho možností, nebo je zavřít, když žádné nemá  |
-| `Super + Shift + ,` | Zavřít všechna oznámení |
+| `Super + ,` | Provést akci u nejnovějšího oznámení: otevřít ho nebo stisknout jeho jediné tlačítko, vybrat z jeho možností, nebo ho zrušit, když žádné nemá  |
+| `Super + Shift + ,` | Zrušit všechna oznámení |
 | `Super + Ctrl + ,` | Ovládat oznámení klávesnicí  |
-| `Super + Alt + ,` | Zavřít nejnovější oznámení  |
+| `Super + Alt + ,` | Zrušit nejnovější oznámení  |
 | `Super + Shift + Alt + ,` | Otevřít historii oznámení  |
 | `Super + Ctrl + Alt + ,` | Přepnout ztišení oznámení  |
 
@@ -266,21 +266,21 @@ Všechny možnosti zachytávání jsou dostupné taky v nabídce Omarchy (`Super
 
 | Klávesová zkratka                  | Funkce              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + T` | Vybrat nové téma (taky `Super + Ctrl + Shift + Space`) |
-| `Super + Ctrl + W` | Vybrat pozadí tématu (taky `Super + Ctrl + Space`) |
+| `Super + Ctrl + T` | Vybrat nový motiv (také `Super + Ctrl + Shift + Space`) |
+| `Super + Ctrl + W` | Vybrat pozadí motivu (také `Super + Ctrl + Space`) |
 | `Super + Backspace` | Přepnout průhlednost okna |
 | `Super + Ctrl + Backspace` | Přepnout čtvercový poměr stran jednoho okna |
 
-Vlastní obrázky na pozadí přidáš v nabídce Omarchy přes _Appearance > Background > Install_.
+Vlastní obrázky pozadí přidáte pomocí _Appearance > Background > Install_ v nabídce Omarchy.
 
-Všechny možnosti stylu jsou dostupné taky v nabídce Omarchy (`Super + Space`) pod _Appearance_.
+Všechny možnosti stylu jsou dostupné také pod _Appearance_ v nabídce Omarchy (`Super + Space`).
 
 ## Přepínače
 
 | Klávesová zkratka                  | Funkce              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + I` | Přepnout zamykání při nečinnosti |
-| `Super + Ctrl + Delete` | Přepnout displej notebooku zap/vyp |
+| `Super + Ctrl + Delete` | Zapnout/vypnout displej notebooku |
 | `Super + Ctrl + Alt + Delete` | Přepnout zrcadlení displeje notebooku |
 | `Super + Shift + Space` | Přepnout horní lištu  |
 | `Shift + Play` | Přepnout na další zdroj médií |
@@ -305,21 +305,21 @@ Všechny možnosti stylu jsou dostupné taky v nabídce Omarchy (`Super + Space`
 
 ## Tmux
 
-Většina klávesových zkratek Tmux začíná prefixovou klávesou: stiskni ji, pusť ji a pak stiskni další klávesu. Prefix je `Ctrl + Space` (funguje taky `Ctrl + B`). Tyto zkratky můžeš změnit v `~/.config/tmux/tmux.conf`. Co je Tmux, najdeš v [terminál](25-terminal.md#tmux).
+Většina klávesových zkratek Tmux začíná prefixovou klávesou: stiskněte ji, pusťte a pak stiskněte další klávesu. Prefix je `Ctrl + Space` (funguje i `Ctrl + B`). Tyto zkratky můžete změnit v `~/.config/tmux/tmux.conf`. Co je Tmux, najdete v části [terminál](25-terminal.md#tmux).
 
-### Panely
+### Podokna
 
 | Klávesová zkratka                  | Funkce              |
 | ----------------------- | --------------------- |
-| `Prefix + v` | Rozdělit panel vedle (svisle) |
-| `Prefix + h` | Rozdělit panel pod (vodorovně) |
-| `Prefix + x` | Ukončit panel |
-| `Prefix + z` | Přepnout přiblížení panelu (celá obrazovka) |
-| `Alt + Return` | Rozdělit panel pod (bez prefixu) |
-| `Alt + Shift + Return` | Rozdělit panel vedle (bez prefixu) |
-| `Alt + Escape` | Ukončit panel (bez prefixu) |
-| `Ctrl + Alt + Arrows` | Přecházet mezi panely |
-| `Ctrl + Alt + Shift + Arrows` | Měnit velikost panelů |
+| `Prefix + v` | Rozdělit podokno vedle (vertikálně) |
+| `Prefix + h` | Rozdělit podokno pod (horizontálně) |
+| `Prefix + x` | Ukončit podokno |
+| `Prefix + z` | Přepnout přiblížení podokna (celá obrazovka) |
+| `Alt + Return` | Rozdělit podokno pod (bez prefixu) |
+| `Alt + Shift + Return` | Rozdělit podokno vedle (bez prefixu) |
+| `Alt + Escape` | Ukončit podokno (bez prefixu) |
+| `Ctrl + Alt + Arrows` | Přecházet mezi podokny |
+| `Ctrl + Alt + Shift + Arrows` | Měnit velikost podoken |
 
 ### Okna
 
@@ -330,7 +330,7 @@ Většina klávesových zkratek Tmux začíná prefixovou klávesou: stiskni ji,
 | `Prefix + r` | Přejmenovat okno |
 | `Alt + 1-9` | Přejít na konkrétní okno |
 | `Alt + Arrow Left/Right` | Přecházet mezi okny |
-| `Alt + Shift + Arrow Left/Right` | Přesunout okno vlevo/vpravo |
+| `Alt + Shift + Arrow Left/Right` | Přesunout okno doleva/doprava |
 
 ### Relace
 
@@ -342,7 +342,7 @@ Většina klávesových zkratek Tmux začíná prefixovou klávesou: stiskni ji,
 | `Prefix + N` | Další relace |
 | `Prefix + P` | Předchozí relace |
 | `Alt + Arrow Up/Down` | Přecházet mezi relacemi |
-| `Prefix + s` | Vypsat relace |
+| `Prefix + s` | Seznam relací |
 | `Prefix + d` | Odpojit se od relace |
 
 ### Režim kopírování (ve stylu vi)
@@ -351,7 +351,7 @@ Většina klávesových zkratek Tmux začíná prefixovou klávesou: stiskni ji,
 | ----------------------- | --------------------- |
 | `Prefix + [` | Vstoupit do režimu kopírování |
 | `v` | Začít výběr (v režimu kopírování) |
-| `y` | Zkopírovat výběr (v režimu kopírování) |
+| `y` | Kopírovat výběr (v režimu kopírování) |
 
 ### Obecné
 
@@ -361,20 +361,20 @@ Většina klávesových zkratek Tmux začíná prefixovou klávesou: stiskni ji,
 | `Prefix + ?` | Zobrazit klávesové zkratky Tmux |
 | `Prefix + :` | Příkazový řádek |
 
-### Funkce rozvržení Tmux
+### Funkce rozložení Tmux
 
-Tyto funkce musíš spustit uvnitř relace Tmux. Jak každá z nich vypadá, najdeš v [funkce rozvržení Tmux](25-terminal.md#tmux-layout-functions).
+Tyto funkce musíte spustit uvnitř relace Tmux. Jak každá z nich vypadá, najdete v části [funkce rozložení Tmux](25-terminal.md#tmux-layout-functions).
 
 | Příkaz | Funkce |
 | ------- | -------- |
-| `tdl <ai> [<second_ai>]` | Vytvořit vývojové rozvržení s editorem, AI a terminálem |
-| `tdlm <ai> [<second_ai>]` | Vytvořit vývojové rozvržení pro každý podadresář |
+| `tdl <ai> [<second_ai>]` | Vytvořit vývojové rozložení s editorem, AI a terminálem |
+| `tdlm <ai> [<second_ai>]` | Vytvořit vývojové rozložení pro každý podadresář |
 | `tds` | Vytvořit vývojový čtverec s editorem, sledováním diffu, terminálem a opencode |
-| `tsl <count> <command>` | Vytvořit rozvržení roje s více panely |
+| `tsl <count> <command>` | Vytvořit rozložení roje s více podokny |
 
 ## Terminál Ghostty
 
-Ghostty je jeden z [terminálů](25-terminal.md), které můžeš nainstalovat v nabídce Omarchy přes _Install > Terminal_.
+Ghostty je jeden z [terminálů](25-terminal.md), které můžete nainstalovat pomocí _Install > Terminal_ v nabídce Omarchy.
 
 | Klávesová zkratka                  | Funkce              |
 | ----------------------- | --------------------- |
@@ -386,7 +386,7 @@ Ghostty je jeden z [terminálů](25-terminal.md), které můžeš nainstalovat v
 | `Ctrl + Shift + T` | Nová karta  |
 | `Ctrl + Shift + Arrows` | Přecházet mezi kartami |
 | `Alt + Numbers` | Přejít na konkrétní kartu |
-| `Shift + Pg Up/Down` | Procházet historii rolováním |
+| `Shift + Pg Up/Down` | Posouvat historii |
 | `Ctrl + Left mouse` | Otevřít odkaz v prohlížeči |
 
 ## Správce souborů
@@ -394,10 +394,10 @@ Ghostty je jeden z [terminálů](25-terminal.md), které můžeš nainstalovat v
 | Klávesová zkratka              | Funkce                       |
 | ------------------- | ------------------------------ |
 | `Ctrl + L`            | Přejít na cestu                     |
-| `Space`               | Náhled souboru (šipky navigují) |
+| `Space`               | Náhled souboru (navigace šipkami) |
 | `Alt + Up`       | Přejít nahoru do nadřazené složky        |
 
-## Neovim (s lazyvim)
+## Neovim (w/ lazyvim)
 
 ### Navigace
 
@@ -406,8 +406,8 @@ Ghostty je jeden z [terminálů](25-terminal.md), které můžeš nainstalovat v
 | `Space`                    | Zobrazit možnosti příkazů            |
 | `Space Space`              | Otevřít soubor přes fuzzy vyhledávání      |
 | `Space E`                  | Přepnout postranní panel                  |
-| `Space G G`                | Zobrazit ovládání git               |
-| `Space S G`                | Hledat v obsahu souboru             |
+| `Space G G`                | Zobrazit ovládání gitu               |
+| `Space S G`                | Hledat obsah souboru             |
 | `Ctrl + W W`               | Přeskakovat mezi postranním panelem a editorem |
 | `Ctrl + Left/right arrow`  | Změnit velikost postranního panelu          |
 | `Shift + H`                      | Přejít na levou kartu souboru             |
@@ -425,11 +425,11 @@ Ghostty je jeden z [terminálů](25-terminal.md), které můžeš nainstalovat v
 | `R`                        | Přejmenovat zvýrazněný soubor/adresář     |
 | `?`                        | Zobrazit nápovědu pro všechny příkazy      |
 
-[Viz všechny klávesové zkratky Neovim nakonfigurované přes LazyVim](https://www.lazyvim.org/keymaps).
+[Zobrazit všechny klávesové zkratky Neovimu nakonfigurované LazyVim](https://www.lazyvim.org/keymaps).
 
 ## Rychlé emoji
 
-Pomocí `Super + Ctrl + E` zobrazíš kompletní výběr emoji, který tvůj výběr napíše rovnou do aplikace, ve které právě jsi, nebo můžeš použít tyto možnosti rychlého přístupu. Stiskni `Shift + CapsLock`, pusť ho a pak napiš dvě klávesy, které následují.
+Pomocí `Super + Ctrl + E` můžete zobrazit kompletní výběr emoji, který váš výběr napíše rovnou do aplikace, ve které jste, nebo můžete použít tyto možnosti rychlého přístupu. Stiskněte `Shift + CapsLock`, pusťte a pak napište dvě následující klávesy.
 
 | Klávesová zkratka       | EM | Nápověda       |
 | ------------ | -- | ---------- |
@@ -444,12 +444,12 @@ Pomocí `Super + Ctrl + E` zobrazíš kompletní výběr emoji, který tvůj vý
 | `Shift + CapsLock M W` | 🤞 | přání       |
 | `Shift + CapsLock M R` | 🤘 | rock       |
 | `Shift + CapsLock M K` | 😘 | polibek       |
-| `Shift + CapsLock M E` | 🙄 | oči v sloup    |
+| `Shift + CapsLock M E` | 🙄 | protočení očí    |
 | `Shift + CapsLock M I` | 😉 | mrknutí       |
 | `Shift + CapsLock M P` | 🙏 | modlitba |
 | `Shift + CapsLock M D` | 🤤 | slintání      |
 | `Shift + CapsLock M M` | 💰 | peníze      |
-| `Shift + CapsLock M X` | 🎉 | oslava |
+| `Shift + CapsLock M X` | 🎉 | xellebrate |
 | `Shift + CapsLock M 1` | 💯 | 100%       |
 | `Shift + CapsLock M T` | 🥂 | přípitek      |
 | `Shift + CapsLock M O` |👌 | ok |
@@ -462,7 +462,7 @@ Pomocí `Super + Ctrl + E` zobrazíš kompletní výběr emoji, který tvůj vý
 | Klávesová zkratka       | Doplnění       |
 | ------------ |  ---------- |
 | `Shift + CapsLock Space Space` | — (dlouhá pomlčka)   |
-| `Shift + CapsLock Space N` | Tvé jméno (jak jsi ho zadal při nastavení)  |
-| `Shift + CapsLock Space E` | Tvůj e-mail (jak jsi ho zadal při nastavení)  |
+| `Shift + CapsLock Space N` | Vaše jméno (jak jste zadali při nastavení)  |
+| `Shift + CapsLock Space E` | Váš e-mail (jak jste zadali při nastavení)  |
 
-Další vlastní můžeš přidat úpravou `~/.XCompose` a pak spuštěním `omarchy restart xcompose` v terminálu, aby se změny načetly.
+Další vlastní můžete přidat úpravou `~/.XCompose` a pak spuštěním `omarchy restart xcompose` v terminálu, aby se změny načetly.

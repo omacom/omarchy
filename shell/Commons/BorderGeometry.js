@@ -169,7 +169,7 @@ function maxWidth(widths) {
 function needsOverlay(spec) {
   if (!spec) return false
   if (maxWidth(spec.widths) <= 0) return false
-  return !!(spec.bevel && spec.bevel.length > 0) || !!(spec.gradient && spec.gradient.enabled) || !isUniform(spec.widths)
+  return !!spec.image || !!(spec.bevel && spec.bevel.length > 0) || !!(spec.gradient && spec.gradient.enabled) || !isUniform(spec.widths)
 }
 
 function canUseNative(spec) {
