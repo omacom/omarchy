@@ -181,7 +181,7 @@ if run_check >/dev/null; then
 fi
 pass "wifi recover leaves an rfkill-blocked radio alone"
 
-# A dongle the user blocked must not hold the wedged adapter beside it down.
+# When NetworkManager still reports enabled, check each adapter separately.
 rm -rf "$tmp_dir/net"; mkdir -p "$tmp_dir/net"
 add_phy wlp9s0 0
 add_phy wlx1 1
@@ -190,6 +190,14 @@ if ! run_check >/dev/null; then
   fail "wifi recover still recovers a wedged radio beside a blocked one"
 fi
 pass "wifi recover still recovers a wedged radio beside a blocked one"
+# NetworkManager can also report disabled for this same mix of rfkill states.
+# An explicit radio-off request leaves that snapshot unchanged.
+NM_STATUS=$'wlp9s0:wifi:unavailable\nwlx1:wifi:unavailable\n' RADIO=disabled IW_FAIL=wlp9s0
+if run_check >/dev/null; then
+  fail "wifi recover overrides disabled Wi-Fi when a sibling is blocked"
+fi
+IW_FAIL=0
+pass "wifi recover respects disabled Wi-Fi even with one unblocked adapter"
 rm -rf "$tmp_dir/net"; mkdir -p "$tmp_dir/net"; add_phy
 
 # Sitting disconnected on purpose is not a wedge.
