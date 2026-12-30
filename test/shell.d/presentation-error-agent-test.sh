@@ -4,6 +4,8 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+require_command script
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -37,29 +39,6 @@ while (( $# > 0 )); do
   shift
 done
 exec "$@"
-SH
-
-# Stub script(1) so the test works identically on Linux (util-linux) and macOS (BSD).
-cat >"$mock_bin/script" <<'SH'
-#!/bin/bash
-cmd=""
-log=""
-while (( $# > 0 )); do
-  case "$1" in
-    -qefc)
-      cmd="$2"
-      log="$3"
-      shift 3
-      ;;
-    *)
-      shift
-      ;;
-  esac
-done
-set +e
-bash -c "$cmd" >"$log" 2>&1
-rc=$?
-exit "$rc"
 SH
 
 cat >"$mock_bin/omarchy-show-logo" <<'SH'
@@ -191,7 +170,9 @@ huge_args=()
 while IFS= read -r -d '' arg; do
   huge_args+=("$arg")
 done <"$tmp/agent-huge.log"
-(( ${#huge_args[2]} < 17000 )) || fail "prompt is bounded by bytes" "${#huge_args[2]}"
+[[ ${huge_args[2]} == "--prompt" ]] || fail "huge launch still passes --prompt"
+(( ${#huge_args[3]} > 16000 )) || fail "bounded prompt still carries the captured tail" "${#huge_args[3]}"
+(( ${#huge_args[3]} < 17000 )) || fail "prompt is bounded by bytes" "${#huge_args[3]}"
 pass "omarchy-agent-error bounds huge output by bytes"
 
 # 8. omarchy-agent-error rejects non-numeric exit code.
@@ -199,3 +180,67 @@ if PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-agent-error" nope "$ansi_
   fail "omarchy-agent-error must reject non-numeric exit code"
 fi
 pass "omarchy-agent-error validates exit code"
+
+# 9. A theme-install URL with an embedded token must not land in the saved log
+# or the agent prompt when the repository name is refused.
+token="ghp_TESTTOKENVALUE"
+token_url="https://x-access-token:${token}@example.com/a b.git"
+mkdir -p "$tmp/home"
+HOME="$tmp/home" run_presentation "grok" "omarchy-theme-install $(printf '%q' "$token_url")"
+[[ -s $tmp/notify.log ]] || fail "failed theme install notifies the default agent"
+notify_args=()
+while IFS= read -r -d '' arg; do
+  notify_args+=("$arg")
+done <"$tmp/notify.log"
+captured_log="${notify_args[7]}"
+[[ -f $captured_log ]] || fail "failed theme install keeps a presentation log"
+grep -Fq "$token" "$captured_log" && fail "presentation log stores the theme install token"
+grep -Fq "[redacted]@example.com/a b.git" "$captured_log" || fail "presentation log keeps the redacted theme URL"
+[[ ${notify_args[3]} != *"$token"* ]] || fail "notification body includes the theme install token"
+[[ ${notify_args[8]} != *"$token"* ]] || fail "notification exec command includes the theme install token"
+
+PATH="$mock_bin:$ROOT/bin:$PATH" \
+  TEST_AGENT_LOG="$tmp/agent-token.log" \
+  "$ROOT/bin/omarchy-agent-error" 1 "$captured_log" "omarchy-theme-install $token_url"
+agent_args=()
+while IFS= read -r -d '' arg; do
+  agent_args+=("$arg")
+done <"$tmp/agent-token.log"
+[[ ${agent_args[3]} != *"$token"* ]] || fail "agent prompt includes the theme install token"
+[[ ${agent_args[3]} == *"[redacted]@example.com/a b.git"* ]] || fail "agent prompt keeps the redacted theme URL"
+pass "theme install errors redact embedded HTTPS tokens before agent review"
+
+# 10. OpenCode review in CLI mode must ask before tools run.
+rm -f "$mock_bin/omarchy-agent"
+hash -r
+mkdir -p "$tmp/home/.config/omarchy/defaults" "$tmp/state/omarchy/agents"
+printf '%s\n' opencode >"$tmp/home/.config/omarchy/defaults/agent"
+printf '%s\n' '{"opencode":"cli"}' >"$tmp/state/omarchy/agents/launch-modes.json"
+
+cat >"$mock_bin/opencode" <<'SH'
+#!/bin/bash
+printf '%s\0' opencode "$@" >"$TEST_OPENCODE_LOG"
+SH
+cat >"$mock_bin/omarchy-launch-tui" <<'SH'
+#!/bin/bash
+printf '%s\0' "$@" >"$TEST_OPENCODE_LOG"
+SH
+chmod +x "$mock_bin/opencode" "$mock_bin/omarchy-launch-tui"
+
+review_log="$tmp/opencode-review.log"
+printf 'remote: permission denied\n' >"$review_log"
+HOME="$tmp/home" \
+  XDG_STATE_HOME="$tmp/state" \
+  PATH="$mock_bin:$ROOT/bin:$PATH" \
+  TEST_DEFAULT_AGENT="opencode" \
+  TEST_OPENCODE_LOG="$tmp/opencode-launch.log" \
+  "$ROOT/bin/omarchy-agent-error" 1 "$review_log" "omarchy-theme-install"
+
+opencode_args=()
+while IFS= read -r -d '' arg; do
+  opencode_args+=("$arg")
+done <"$tmp/opencode-launch.log"
+[[ ${opencode_args[*]} == *opencode* ]] || fail "review launch starts OpenCode" "${opencode_args[*]}"
+[[ ${opencode_args[*]} != *"--auto"* ]] || fail "OpenCode review still auto-approves tools" "${opencode_args[*]}"
+[[ ${opencode_args[*]} == *"--prompt"* ]] || fail "OpenCode review still receives the prompt" "${opencode_args[*]}"
+pass "OpenCode review asks before running tools"
