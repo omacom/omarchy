@@ -38,9 +38,11 @@ ShellRoot {
   property string step: namedUser === "" ? "user" : "password"
   property string prompt: namedUser === "" ? "Username" : ""
   property bool echo: namedUser === ""
-  // What PAM said without asking, under the field, until the next attempt.
+  // What PAM said without asking, under the field, until the next answer.
   property string message: ""
   property bool messageIsError: false
+  // The part of it that PAM said was wrong.
+  property string wrong: ""
 
   // The layouts default/splash/greeter exported, which Hyprland switches
   // between on a click or Shift+Tab (Splash.qml).
@@ -78,6 +80,7 @@ ShellRoot {
     if (phase !== "password") return
     const typed = password.take()
     if (step === "prompt") {
+      message = wrong = ""
       phase = "progress"
       fakeProgress.restart()
       Greetd.respond(typed)
@@ -89,7 +92,7 @@ ShellRoot {
     } else {
       pending = typed
     }
-    message = ""
+    message = wrong = ""
     phase = "progress"
     fakeProgress.restart()
     Greetd.createSession(user)
@@ -124,14 +127,30 @@ ShellRoot {
   function cancel() {
     if (Greetd.state === GreetdState.Launching || Greetd.state === GreetdState.Launched) return
     if (Greetd.state !== GreetdState.Inactive) Greetd.cancelSession()
-    message = ""
+    message = wrong = ""
     restart()
+  }
+
+  // PAM can say several things in a row (why it refused, then what to enter),
+  // so each goes under the last, one said twice running once. What it says is wrong
+  // replaces what it said along the way.
+  function say(text, error) {
+    if (error) wrong = joined(wrong, text)
+    message = error ? wrong : joined(message, text)
+    messageIsError = error
+  }
+
+  function joined(before, text) {
+    text = text.replace(/^\n+|\s+$/g, "")
+    if (text === "" || `\n${before}`.endsWith(`\n${text}`)) return before
+    return (before === "" ? text : `${before}\n${text}`).split("\n").slice(-60).join("\n")
   }
 
   // A failed sign-in keeps what PAM said was wrong, but not what it said
   // along the way.
   function refuse() {
-    if (!messageIsError) message = ""
+    message = wrong
+    messageIsError = wrong !== ""
     restart()
     password.failed = true
   }
@@ -147,15 +166,14 @@ ShellRoot {
         // then PAM has gone on to something else (a second factor, setting
         // up a PIN), so what was typed answers nothing after it.
         if (root.pending !== "" && !error) {
-          held.message = message
-          held.restart()
+          held.message = held.running ? root.joined(held.message, message) : message
+          if (!held.running) held.restart()
           return
         }
         // An error shows at once, and expires what was typed just the same.
         held.stop()
         root.pending = ""
-        root.message = message
-        root.messageIsError = error
+        root.say(message, error)
         return
       }
       // The password typed before the sign-in started answers PAM's first
@@ -202,8 +220,7 @@ ShellRoot {
     interval: 250
     onTriggered: {
       root.pending = ""
-      root.message = message
-      root.messageIsError = false
+      root.say(message, false)
     }
   }
 

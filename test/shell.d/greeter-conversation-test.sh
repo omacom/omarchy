@@ -26,7 +26,7 @@ function qmlFunction(source, name) {
 }
 
 const heldTriggeredBody = greeterQml.match(/id: held\b[\s\S]*?onTriggered: \{([\s\S]*?)\n    \}/)[1]
-const functions = ['dismiss', 'submit', 'restart', 'cancel', 'refuse', 'onAuthMessage', 'onReadyToLaunch',
+const functions = ['dismiss', 'submit', 'restart', 'cancel', 'say', 'joined', 'refuse', 'onAuthMessage', 'onReadyToLaunch',
   'onAuthFailure', 'onError'].map(name => qmlFunction(greeterQml, name)).join('\n')
 // The login screen's own starting values: every one-line string, real and
 // bool property greeter.qml declares.
@@ -80,6 +80,7 @@ function greeter(namedUser = 'alice') {
 }
 
 let s = greeter()
+assertEqual(`${s.step} ${s.echo}`, 'password false', 'the password for the named user is typed masked')
 s.type('secret')
 assertEqual(s.Greetd.sessions.join(), 'alice', 'the typed password starts a sign-in for the named user')
 s.Greetd.ask('Password: ')
@@ -105,8 +106,9 @@ s.Greetd.say('Set up a PIN')
 s.Greetd.ask('New PIN: ')
 assertEqual(s.Greetd.replies.length, 0, 'a new PIN after a second factor is never the typed password')
 assertEqual(s.step === 'prompt' && s.phase === 'password' && s.prompt, 'New PIN:', 'the new PIN is asked in the field')
-assertEqual(s.message, 'Set up a PIN', 'what PAM says before asking it shows')
+assertEqual(s.message, 'Open your Authenticator app, and enter the number 76.\nSet up a PIN', 'messages in a row all show')
 s.type('dummy-new-pin')
+assertEqual(s.message, '', 'an answer clears what PAM said before it')
 assertEqual(s.phase, 'progress', 'the field closes while PAM works on the answer')
 assertEqual(s.fakeProgress.running, true, 'the bar moves while PAM works on the answer')
 s.type('must-not-send')
@@ -131,6 +133,66 @@ s.type('dummy-password')
 s.Greetd.ask('One-time code: ', true)
 s.type('424242')
 assertEqual(s.Greetd.replies.join(), '424242', 'the code typed for a visible prompt goes to PAM')
+s.Greetd.fail()
+assertEqual(s.echo, false, 'after a visible prompt, a failure asks for the password masked')
+
+s = greeter()
+s.type('dummy-password')
+s.Greetd.ask('One-time code: ', true)
+s.dismiss()
+assertEqual(s.echo, false, 'after a visible prompt, Escape asks for the password masked')
+
+// pam_himmelblau after a wrong Hello PIN: why, then the PIN again.
+s = greeter()
+s.type('dummy-pin')
+s.Greetd.say('Use the Linux Hello PIN for this device.')
+s.Greetd.ask('PIN: ')
+s.Greetd.say('Failed to authenticate with Hello PIN.')
+s.Greetd.say('Use the Linux Hello PIN for this device.')
+s.Greetd.ask('PIN: ')
+assertEqual(s.message, 'Failed to authenticate with Hello PIN.\nUse the Linux Hello PIN for this device.', 'why PAM refused stays up while it asks again')
+assertEqual(s.Greetd.replies.join(), 'dummy-pin', 'a repeated prompt is asked in the field')
+
+s = greeter()
+s.type('dummy-password')
+s.Greetd.say('Challenge: 1234')
+s.Greetd.say('Pass it to your token.')
+s.Greetd.ask('Response: ', true)
+assertEqual(s.message, 'Challenge: 1234\nPass it to your token.', 'messages held together all show')
+
+s = greeter()
+s.type('dummy-password')
+s.Greetd.say('Number: 76')
+let restarts = 0
+s.held.restart = () => { restarts++ }
+for (let i = 0; i < 9; i++) s.Greetd.say('Waiting for your phone.')
+assertEqual(restarts, 0, 'later messages hold the typed password no longer')
+s.held.triggered()
+assertEqual(s.message, 'Number: 76\nWaiting for your phone.', 'a repeated message pushes nothing out, held ones too')
+s.Greetd.say('That took too long.', true)
+s.Greetd.say('Approve on your phone: 81')
+assertEqual(s.message, 'That took too long.\nApprove on your phone: 81', 'what PAM says after an error shows under it')
+assertEqual(s.messageIsError, false, 'and not as an error')
+s.Greetd.fail()
+assertEqual(s.message === 'That took too long.' && s.messageIsError, true, 'a failure keeps only what PAM said was wrong')
+
+s = greeter()
+s.type('dummy-password')
+s.Greetd.ask('Password: ')
+for (let i = 0; i < 3; i++) {
+  s.Greetd.say('Place your finger on the reader.')
+  s.Greetd.say('Failed to match.', true)
+}
+assertEqual(s.message, 'Failed to match.', 'a repeated error shows once')
+// Himmelblau's authenticator setup: a QR code, whose rows can repeat, then
+// the key to type instead.
+s = greeter()
+s.type('dummy-password')
+s.Greetd.ask('Password: ')
+const enrolment = 'Scan this code.\n█▀█ ▄\n█ █ ▀\n█▀█ ▄\nOr enter the key ABCD'
+s.Greetd.say('Set up your authenticator.')
+s.Greetd.say(enrolment)
+assertEqual(s.message, `Set up your authenticator.\n${enrolment}`, 'a message of several lines shows as PAM sent it')
 
 s = greeter()
 s.type('dummy-pin')

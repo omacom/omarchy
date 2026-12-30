@@ -150,11 +150,15 @@ PanelWindow {
 
     // The prompt, until something is typed.
     Text {
+      id: prompt
+      // One the field can't fit is under it too, whole.
+      readonly property string whole: window.shell.prompt ?? ""
+      readonly property bool cut: field.visible && (implicitWidth > width || whole !== text)
       x: 18
       width: field.contentEnd - x
       anchors.verticalCenter: parent.verticalCenter
       visible: window.password.text === ""
-      text: window.shell.prompt ?? ""
+      text: whole.split("\n").pop()
       textFormat: Text.PlainText
       elide: Text.ElideRight
       font.family: mono.name
@@ -259,11 +263,13 @@ PanelWindow {
   Text {
     x: (parent.width - width) / 2
     y: field.y + field.height + 24
-    width: Math.min(implicitWidth, parent.width - 80, 640)
-    text: window.shell.message ?? ""
+    width: Math.min(parent.width - 80, 640)
+    // The prompt, then as many of the latest 22px lines as fit under it.
+    readonly property int room: Math.max(1, Math.floor((parent.height - y - 20) / 22))
+    text: window.password.latest(prompt.cut ? prompt.whole : "", window.shell.message || "", room, width / 10)
     textFormat: Text.PlainText
     wrapMode: Text.Wrap
-    maximumLineCount: 6
+    maximumLineCount: room
     elide: Text.ElideRight
     horizontalAlignment: Text.AlignHCenter
     font.family: mono.name
@@ -295,6 +301,7 @@ PanelWindow {
     // when more than one is configured. Escape (or Ctrl+[) is the shell's to
     // handle.
     Keys.onReleased: event => {
+      window.password.noteRelease(event.key, Date.now())
       if (event.key === Qt.Key_F8 && !event.isAutoRepeat && window.password.revealHeld) {
         window.reveal(false)
       }
@@ -302,7 +309,8 @@ PanelWindow {
     Keys.onPressed: event => {
       event.accepted = true
       const action = window.password.actionForKey(
-        event.key, event.modifiers, event.text, event.isAutoRepeat,
+        event.key, event.modifiers, event.text,
+        window.password.isRepeat(event.key, event.isAutoRepeat, Date.now()),
         field.visible, window.layouts.count
       )
       if (action === "toggleReveal") {
