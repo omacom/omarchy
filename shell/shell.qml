@@ -1386,6 +1386,10 @@ ShellRoot {
   // the second clobbering the first.
   property var pendingPayloads: ({})
 
+  // Method calls waiting for a panel/overlay/menu Loader that is not mounted
+  // yet. A call shortcut can arrive before the plugin has ever been opened.
+  property var pendingCalls: ({})
+
   // Bar-widget panels (audio, bluetooth, network, power, monitor, etc.)
   // are mounted inside the bar, not via the panel loader below. Route
   // summon/hide/toggle to the live bar instance so panel hotkeys survive
@@ -1462,6 +1466,11 @@ ShellRoot {
       return hidden === true
     }
     delete pendingPayloads[id]
+    if (pendingCalls[id]) {
+      var remainingCalls = ({})
+      for (var callId in pendingCalls) if (callId !== id) remainingCalls[callId] = pendingCalls[callId]
+      pendingCalls = remainingCalls
+    }
     invokeIfLoaded(id, "close", null)
     if (!openPanelIds[id]) return true
     var next = ({})
@@ -1561,6 +1570,7 @@ ShellRoot {
     panelEntryModel.clear()
     panelLoaders = ({})
     pendingPayloads = ({})
+    pendingCalls = ({})
     openPanelIds = ({})
   }
 
@@ -1568,17 +1578,51 @@ ShellRoot {
     var loader = panelLoaders[pluginId]
     if (!loader || !loader.item) return
     var queue = pendingPayloads[pluginId]
-    if (!Array.isArray(queue) || queue.length === 0) return
-    if (typeof loader.item.open === "function") {
-      for (var i = 0; i < queue.length; i++) {
-        try { loader.item.open(queue[i]) } catch (e) {
-          console.warn("plugin " + pluginId + " open() threw:", e)
+    if (Array.isArray(queue) && queue.length > 0) {
+      if (typeof loader.item.open === "function") {
+        for (var i = 0; i < queue.length; i++) {
+          try { loader.item.open(queue[i]) } catch (e) {
+            console.warn("plugin " + pluginId + " open() threw:", e)
+          }
         }
       }
+      var next = ({})
+      for (var k in pendingPayloads) if (k !== pluginId) next[k] = pendingPayloads[k].slice()
+      pendingPayloads = next
     }
+
+    var calls = pendingCalls[pluginId]
+    if (!Array.isArray(calls) || calls.length === 0) return
+    for (var c = 0; c < calls.length; c++) {
+      var call = calls[c]
+      if (typeof loader.item[call.method] !== "function") continue
+      try { loader.item[call.method](call.arg) } catch (e) {
+        console.warn("plugin " + pluginId + " " + call.method + "() threw:", e)
+      }
+    }
+    var nextCalls = ({})
+    for (var ck in pendingCalls) if (ck !== pluginId) nextCalls[ck] = pendingCalls[ck].slice()
+    pendingCalls = nextCalls
+  }
+
+  function panelPluginCanLoad(pluginId) {
+    var plugins = shell.pluginRegistry.installedPlugins
+    var manifest = plugins[String(pluginId || "")]
+    if (!manifest || !shell.pluginRegistry.isEnabled(pluginId) || !Array.isArray(manifest.kinds)) return false
+    var panelKinds = ["panel", "overlay", "menu"]
+    for (var i = 0; i < panelKinds.length; i++) {
+      if (manifest.kinds.indexOf(panelKinds[i]) !== -1) return true
+    }
+    return false
+  }
+
+  function queuePanelCall(pluginId, method, arg) {
     var next = ({})
-    for (var k in pendingPayloads) if (k !== pluginId) next[k] = pendingPayloads[k].slice()
-    pendingPayloads = next
+    for (var k in pendingCalls) next[k] = pendingCalls[k].slice()
+    var queue = next[pluginId] || []
+    queue.push({ method: method, arg: arg })
+    next[pluginId] = queue
+    pendingCalls = next
   }
 
   function invokeIfLoaded(pluginId, method, arg) {
@@ -1596,14 +1640,23 @@ ShellRoot {
     var target = (loader && loader.item && typeof loader.item[method] === "function")
       ? loader.item
       : serviceFor(id)
-    if (!target || typeof target[method] !== "function") return "unknown"
-    try {
-      var result = target[method](arg)
-      return result === undefined || result === null ? "ok" : String(result)
-    } catch (e) {
-      console.warn("plugin " + id + " " + method + "() threw:", e)
-      return "error"
+    if (target && typeof target[method] === "function") {
+      try {
+        var result = target[method](arg)
+        return result === undefined || result === null ? "ok" : String(result)
+      } catch (e) {
+        console.warn("plugin " + id + " " + method + "() threw:", e)
+        return "error"
+      }
     }
+    // panelLoaders is filled in onLoaded, and a panel without keepLoaded stays
+    // inactive until it is opened. Queue the call so the shortcut still runs
+    // the first time it is pressed.
+    if (id && shell.panelPluginCanLoad(id)) {
+      shell.queuePanelCall(id, method, arg)
+      return "ok"
+    }
+    return "unknown"
   }
 
   // One Loader per discoverable panel/overlay/menu plugin. Active when the
@@ -1687,7 +1740,7 @@ ShellRoot {
 
       property Loader panelLoader: Loader {
         source: panelEntry.sourceUrl
-        active: panelEntry.sourceUrl !== "" && ((panelEntry.keepLoaded && !shell.startupDeferring) || shell.openPanelIds[panelEntry.pluginId] === true)
+        active: panelEntry.sourceUrl !== "" && ((panelEntry.keepLoaded && !shell.startupDeferring) || shell.openPanelIds[panelEntry.pluginId] === true || (shell.pendingCalls[panelEntry.pluginId] && shell.pendingCalls[panelEntry.pluginId].length > 0))
         asynchronous: true
         onLoaded: {
           if (!item) return
