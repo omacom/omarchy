@@ -8,7 +8,6 @@ from pathlib import Path
 import sqlite3
 import subprocess
 import tempfile
-import time
 
 ROOT = Path(__file__).resolve().parents[3]
 with tempfile.TemporaryDirectory(prefix='ls-') as directory:
@@ -23,14 +22,17 @@ with tempfile.TemporaryDirectory(prefix='ls-') as directory:
   db.executescript('''CREATE TABLE snapshots (model TEXT PRIMARY KEY, epoch TEXT NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL, sampled REAL NOT NULL);
 CREATE TABLE daily (day TEXT NOT NULL, model TEXT NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL, PRIMARY KEY(day,model));
 CREATE TABLE coverage (day TEXT PRIMARY KEY, first REAL NOT NULL, last REAL NOT NULL);''')
-  now = time.time()
+  # The ledger and isolated renderer must use the same calendar week.
+  now = dt.datetime(2026, 10, 7, 12, tzinfo=dt.timezone.utc).timestamp()
   day = str(dt.datetime.fromtimestamp(now, dt.timezone.utc).date())
   db.execute('INSERT INTO snapshots VALUES (?,?,?,?,?)', ('legacy', 'worker', 1000, 100, now))
   db.execute('INSERT INTO daily VALUES (?,?,?,?)', (day, 'legacy', 295, 19))
   db.execute('INSERT INTO coverage VALUES (?,?,?)', (day, now-5, now))
   db.commit()
   db.close()
-  argv = ['bwrap', '--unshare-all', '--die-with-parent', '--ro-bind', '/usr', '/usr', '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib', '/lib64', '--proc', '/proc', '--dev', '/dev', '--bind', str(fixture), '/f', '--chdir', '/f', '--clearenv', '--setenv', 'HOME', '/f/home', '--setenv', 'XDG_STATE_HOME', '/f/xdg', '--setenv', 'TZ', 'UTC', '/usr/bin/python3', '-I', '/f/installed/local-stats.py', '--render-only', '--publish', '--state-dir', '/f/state']
+  render = (f'import runpy, time; time.time = lambda: {now!r}; '
+            'runpy.run_path("/f/installed/local-stats.py", run_name="__main__")')
+  argv = ['bwrap', '--unshare-all', '--die-with-parent', '--ro-bind', '/usr', '/usr', '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib', '/lib64', '--proc', '/proc', '--dev', '/dev', '--bind', str(fixture), '/f', '--chdir', '/f', '--clearenv', '--setenv', 'HOME', '/f/home', '--setenv', 'XDG_STATE_HOME', '/f/xdg', '--setenv', 'TZ', 'UTC', '/usr/bin/python3', '-I', '-c', render, '--render-only', '--publish', '--state-dir', '/f/state']
   run = subprocess.run(argv, capture_output=True, text=True, timeout=10)
   print(json.dumps({'argv': argv, 'exit': run.returncode, 'helper_sha256': hashlib.sha256(source).hexdigest(), 'repository_mounted': False}))
   assert run.returncode == 0, run.stderr
