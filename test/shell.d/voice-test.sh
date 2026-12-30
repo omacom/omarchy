@@ -1154,6 +1154,7 @@ server = SimpleNamespace(recipe="server")
 for language, config, voice, installed, expected in (
   ("en", {}, "woman", (), ("en", hearing.ENDPOINT)), ("en-GB", {}, "man", (), ("en-GB", hearing.ENDPOINT)), ("en", {}, "af_heart", (), ("en", None)),
   ("de", {}, "woman", (), ("de", hearing.ENDPOINT)), ("de", {}, "woman", ("de",), ("de", server)),
+  ("de", {}, "woman", ("paired de",), ("de", hearing.ENDPOINT)), ("en", {"language": "de"}, "woman", ("paired de",), ("de", server)),
   ("en", {"language": "pt-BR"}, "woman", (), ("pt-BR", hearing.ENDPOINT)),
   ("da", {}, "woman", (), ("en", hearing.ENDPOINT)), ("da", {}, "woman", ("da",), ("da", server)), ("en", {"language": "da"}, "woman", (), ("da", None)),
 ):
@@ -1161,7 +1162,7 @@ for language, config, voice, installed, expected in (
        patch("omarchy_voice.engine._load_voice_config", return_value=config), \
        patch("omarchy_voice.engine.speech.speaks", side_effect=lambda name, code: name in ("woman", "man") and code.startswith("en")), \
        patch("omarchy_voice.engine.hearing.available", return_value=True), \
-       patch("omarchy_voice.engine.discover_voice_model", side_effect=lambda code, **_: server if code in installed else None):
+       patch("omarchy_voice.engine.discover_voice_model", side_effect=lambda code, allow_remote=True: server if code in installed or allow_remote and f"paired {code}" in installed else None):
     assert _session_voice(voice) == expected, (language, config, voice, installed)
 
 # Omi waits for the rest of a sentence that can't end there, and hears each silence out only once.

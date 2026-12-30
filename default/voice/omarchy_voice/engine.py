@@ -388,11 +388,9 @@ def _session_voice(voice: str = "") -> tuple[str, VoiceEndpoint | None]:
     return language, discover_voice_model(language)
   # Without a voice for the language, Omi hears it all the same and answers in text.
   heard = hearing.ENDPOINT if hearing.hears(language) else None
-  if configured:
-    return language, discover_voice_model(language) or heard
-  preferred_local = discover_voice_model(language, allow_remote=False) or heard
-  if preferred_local is not None:
-    return language, preferred_local
+  found = discover_voice_model(language, allow_remote=bool(configured)) or heard
+  if configured or found is not None:
+    return language, found
   if _needs_no_server("en", voice):
     return "en", hearing.ENDPOINT
   # A desktop locale change must not move microphone processing off this machine.
