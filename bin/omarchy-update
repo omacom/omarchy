@@ -323,8 +323,13 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # packages' initramfs rebuilds included, must be shown to boot the updated
   # system. Until it passes, the update neither finishes nor offers a reboot.
   set_update_stage "verify"
-  ensure_update_authorization || true
-  omarchy-update-analyze-logs "$pending_log_start"
+  # Only a pending shared warning change needs another password after AUR.
+  OMARCHY_UPDATE_CHECK_AUTH=1 omarchy-update-analyze-logs "$pending_log_start" || {
+    status=$?
+    (( status == 75 )) || exit "$status"
+    ensure_update_authorization || true
+    omarchy-update-analyze-logs "$pending_log_start"
+  }
   pending_log_start=""
   boot_verify_skipped=0
   resolve_status=0
