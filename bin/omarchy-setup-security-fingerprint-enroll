@@ -199,10 +199,9 @@ setup() {
     esac
   fi
 
-  # Only a touch that didn't match is worth another try; a reader that went
-  # away, or any other error, ends it there.
   emit "step verify"
-  for attempt in 1 2 3; do
+  local busy=0 mismatches=0
+  while true; do
     fprintd-verify -f "$finger" "$user" </dev/null 2>&1 | tee "$tool_output" | verify_events
     status=${PIPESTATUS[0]}
     grep -v '^Verify result: ' "$tool_output" >&2
@@ -210,9 +209,15 @@ setup() {
       emit "matched"
       break
     fi
+    # Fingerprint authorization can still be releasing the reader.
+    if (( busy < 14 )) && grep -Fq 'net.reactivated.Fprint.Error.AlreadyInUse' "$tool_output"; then
+      (( busy++ ))
+      sleep 1
+      continue
+    fi
     grep -q '^Verify result: verify-disconnected' "$tool_output" && fail disconnected
     grep -q '^Verify result: verify-no-match' "$tool_output" || fail verify
-    (( attempt < 3 )) || fail no-match
+    (( ++mismatches < 3 )) || fail no-match
     emit "retry nomatch"
   done
 

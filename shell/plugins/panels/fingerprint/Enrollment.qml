@@ -151,13 +151,13 @@ Item {
   function resumeAfterFailure() {
     // A failed verifying touch may follow a successful enrollment. List the
     // same reader again so its newly saved print is available to verify.
-    if (managedReader) {
+    if (run.running) {
+      pendingResume = true
+    } else if (managedReader) {
       phase = "idle"
       managementRequested()
-    } else if (savedDuringSetup) {
-      if (run.running) pendingResume = true
-      else start("", finger, true)
-    } else begin()
+    } else if (savedDuringSetup) start("", finger, true)
+    else begin()
   }
 
   function fail(code) {

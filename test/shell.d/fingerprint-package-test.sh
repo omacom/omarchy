@@ -102,6 +102,11 @@ exit "${ENROLL_STATUS:-1}"
 STUB
 cat > "$scratch/bin/fprintd-verify" <<'STUB'
 #!/bin/bash
+if [[ ${BUSY_ONCE:-} && ! -s $CALL_LOG ]]; then
+  echo busy >> "$CALL_LOG"
+  echo "failed to claim device: GDBus.Error:net.reactivated.Fprint.Error.AlreadyInUse: Device was already claimed" >&2
+  exit 1
+fi
 echo verify >> "$CALL_LOG"
 printf '%s\n' "${VERIFY_OUTPUT-Verify result: verify-match (done)}"
 exit "${VERIFY_STATUS:-1}"
@@ -600,6 +605,8 @@ if (( EUID == 0 )) || unshare -Ur true 2>/dev/null; then
     PKEXEC_UID=0 SCAN_TYPE=press INSTALLED=$'libfprint-git\nfprintd\nusbutils' \
       "${as_root[@]}" bash "$helper" enroll right-index-finger --resume <&"$panel" > "$scratch/resume" 2>&1
   }
+  BUSY_ONCE=1 VERIFY_STATUS=0 run_resume && [[ $(<"$CALL_LOG") == $'busy\nverify\npam apply\napply-lock' ]] ||
+    fail "a reader still claimed after authorization can verify once it becomes available" "$(cat "$scratch/resume")"
   if VERIFY_OUTPUT='Verify result: verify-no-match (done)' VERIFY_STATUS=1 run_resume; then
     fail "an unmatched saved finger cannot finish setup"
   fi
