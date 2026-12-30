@@ -93,7 +93,15 @@ PY
 line=""
 while IFS=$'\t' read -r key count detail; do
   [[ -n $key ]] || continue
-  part=$(omarchy-i18n --count "$count" "$key" "$count" "$detail")
+  # Literal keys so the catalog check can see each digest phrase.
+  case $key in
+    ml.digestFailedBuilds) part=$(omarchy-i18n --count "$count" ml.digestFailedBuilds "$count" "$detail") ;;
+    ml.digestBuilds) part=$(omarchy-i18n --count "$count" ml.digestBuilds "$count" "$detail") ;;
+    ml.digestEmails) part=$(omarchy-i18n --count "$count" ml.digestEmails "$count" "$detail") ;;
+    ml.digestMessagesFrom) part=$(omarchy-i18n --count "$count" ml.digestMessagesFrom "$count" "$detail") ;;
+    ml.digestMessages) part=$(omarchy-i18n --count "$count" ml.digestMessages "$count" "$detail") ;;
+    *) continue ;;
+  esac
   if [[ -n $line ]]; then
     line+=", "
   fi
