@@ -616,13 +616,67 @@ cat >"$stub_bin/wf-recorder" <<'SH'
 #!/bin/bash
 printf '%s\n' "$@" >"$OMARCHY_TEST_WF_ARGS"
 echo "$$" >"$OMARCHY_TEST_WF_PID"
+[[ -n ${OMARCHY_TEST_ATTEMPTS:-} ]] && echo "$*" >>"$OMARCHY_TEST_ATTEMPTS"
 for i in "$@"; do
   [[ -n ${take_next:-} ]] && { : >"$i"; break; }
   [[ $i == "-f" ]] && take_next=1
 done
+if [[ $* == *h264_v4l2m2m* && ${OMARCHY_TEST_AVE:-} == "busy" ]]; then
+  sleep 0.25
+  exit 1
+fi
 sleep 5
 SH
 chmod +x "$stub_bin/gpu-screen-recorder" "$stub_bin/wf-recorder"
+
+cat >"$stub_bin/ffmpeg" <<'SH'
+#!/bin/bash
+echo "$*" >"$XDG_RUNTIME_DIR/probe"
+case $OMARCHY_TEST_AVE in
+  fail) exit 1 ;;
+  corrupt) score=0.25 ;;
+  incomplete) echo "n:1 Y:1 U:1 V:1 All:1.00 (inf)"; exit 0 ;;
+  *) score=0.985 ;;
+esac
+for n in {1..6}; do
+  echo "n:$n Y:0.99 U:0.99 V:0.99 All:$score (18.239)"
+done
+SH
+chmod +x "$stub_bin/ffmpeg"
+
+check_screenrecording_ave() {
+  local run="$tmp_dir/ave-$1" name=apple-ave enabled=true
+  mkdir -p "$run/videos" "$run/class/video20" "$run/dev"
+  [[ $1 == "camera" ]] && name=apple-isp
+  [[ $1 == "off" ]] && enabled=false
+  echo "$name" >"$run/class/video20/name"
+  [[ $1 == "missing" ]] || ln -s /dev/null "$run/dev/video20"
+  PATH="$multi_bin:$PATH" OMARCHY_V4L_CLASS_PATH="$run/class" OMARCHY_DEV_PATH="$run/dev" OMARCHY_SCREENRECORD_USE_AVE="$enabled" \
+    XDG_RUNTIME_DIR="$run" OMARCHY_SCREENRECORD_DIR="$run/videos" OMARCHY_TEST_AVE="$1" \
+    OMARCHY_TEST_ATTEMPTS="$run/attempts" OMARCHY_TEST_WF_ARGS="$run/args" OMARCHY_TEST_WF_PID="$run/pid" \
+    "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen --resolution=1280x720 >/dev/null 2>&1
+  pkill -f "$stub_bin/wf-recorder" 2>/dev/null || true
+
+  [[ $(<"$run/omarchy-screenrecord-pid") == "$(<"$run/pid")" ]] || fail "save the live recorder for $1"
+  [[ $(wc -l <"$run/attempts") == "$2" ]] || fail "attempt count for $1" "$(<"$run/attempts")"
+  case $1 in
+  off | camera | missing) [[ ! -e $run/probe ]] || fail "skip the encoder probe for $1" ;;
+  *) grep -q 'h264_v4l2m2m' "$run/probe" || fail "exercise H.264 before recording" ;;
+  esac
+  if [[ $1 == "working" ]]; then
+    grep -Fq -- '-c h264_v4l2m2m -x nv12 -b 0 -p g=120' "$run/attempts" || fail "select low-delay AVE"
+  elif grep -Fxq h264_v4l2m2m "$run/args"; then
+    fail "keep software encoding for $1"
+  fi
+  grep -Fxq 48000 "$run/args" && grep -Fxq DP-1 "$run/args" && grep -Fxq 60 "$run/args" ||
+    fail "preserve monitor, frame rate and sample rate for $1"
+}
+for scenario in off camera missing fail corrupt incomplete working; do
+  check_screenrecording_ave "$scenario" 1
+done
+check_screenrecording_ave busy 2
+rm "$stub_bin/ffmpeg"
+pass "opt-in Apple encoding checks the output and retries on CPU if startup fails"
 
 # Fresh directories: a recording named for the same second must not exist yet.
 wf_runtime="$tmp_dir/wf-runtime"

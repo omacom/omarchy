@@ -14,6 +14,9 @@
 # DMA-BUF modifier import on some configurations, leaving recording unable to
 # start.
 #
+# Env: OMARCHY_SCREENRECORD_USE_AVE=true lets wf-recorder try Apple's video
+# encoder first. Check a synthetic clip before starting desktop capture.
+#
 # Env: OMARCHY_SCREENRECORD_DEBUG=true appends the recorder's stderr (and the
 # picker target it was launched with) to $XDG_RUNTIME_DIR/omarchy-screenrecord.log
 # so users can attach a log when reporting capture failures.
@@ -21,7 +24,7 @@
 # Backend: gpu-screen-recorder. Where it is not installed, or it exits before
 # the recording starts (it knows only NVIDIA, AMD, Intel and Broadcom GPUs, and
 # aborts on others such as Apple Silicon's), wf-recorder records instead when
-# it is installed. wf-recorder encodes on the CPU and captures one audio
+# it is installed. wf-recorder defaults to the CPU and captures one audio
 # device, so desktop and microphone audio together go through a temporary null
 # sink. Portal capture and --resolution are gpu-screen-recorder only.
 
@@ -239,6 +242,9 @@ recorder_backends() {
 
   for backend in gpu-screen-recorder wf-recorder; do
     if omarchy-cmd-present "$backend"; then
+      if [[ $backend == "wf-recorder" && ${OMARCHY_SCREENRECORD_USE_AVE:-false} == "true" ]]; then
+        echo wf-recorder-ave
+      fi
       echo "$backend"
       found=true
     fi
@@ -246,6 +252,29 @@ recorder_backends() {
 
   # Neither installed: fail the way a missing gpu-screen-recorder always has.
   $found || echo gpu-screen-recorder
+}
+
+# A registered AVE node can be busy. Older FFmpeg builds can also encode
+# shifted rows when the NV12 stride differs from the input. Round-trip six
+# pictures at a width that needs padding and check each decoded picture.
+wf_ave_works() {
+  local node name device scores
+  for node in "${OMARCHY_V4L_CLASS_PATH:-/sys/class/video4linux}"/video*; do
+    [[ -r $node/name ]] && read -r name <"$node/name" && [[ $name == "apple-ave" ]] || continue
+    device="${OMARCHY_DEV_PATH:-/dev}/${node##*/}"
+    [[ -c $device && -r $device && -w $device ]] || continue
+
+    scores=$(LC_ALL=C timeout -k 1 5 ffmpeg -nostdin -loglevel error -xerror \
+      -f lavfi -i 'testsrc2=size=646x362:rate=60:duration=0.1,format=bgr0' \
+      -map 0:v -pix_fmt nv12 -c:v h264_v4l2m2m -bf 0 -g 120 -f null - -dec 0:0 \
+      -filter_complex '[dec:0]setpts=PTS-STARTPTS[enc];[0:v]format=yuv420p[ref];[enc][ref]ssim=stats_file=-:shortest=1[out]' \
+      -map '[out]' -f null - 2>>"$LOG_FILE") || return 1
+
+    LC_ALL=C awk '$5 ~ /^All:[01]\.[0-9]+$/ && substr($5, 5) + 0 >= 0.90 { good++ }
+      END { exit !(NR == 6 && good == 6) }' <<<"$scores"
+    return
+  done
+  return 1
 }
 
 # wf-recorder records a single audio device. Map the desktop/mic flags onto one:
@@ -327,6 +356,13 @@ launch_wf_recorder() {
   esac
 
   local audio_args=() dev
+  local encoder_args=()
+  if [[ $3 == "wf-recorder-ave" ]]; then
+    wf_ave_works || return 1
+    start_cancelled && return 1
+    encoder_args=(-c h264_v4l2m2m -x nv12 -b 0 -p g=120)
+  fi
+
   dev=$(wf_audio_device)
   [[ -n $dev ]] && audio_args=(--audio="$dev")
 
@@ -336,7 +372,7 @@ launch_wf_recorder() {
   # speaker DSPs, play as silence. -D captures every frame, not only changed
   # ones: wf-recorder reads a stop signal only when a frame arrives, so on a
   # still screen it would never exit and the stop would have to kill it.
-  wf-recorder "${geom_args[@]}" -D -r 60 -R 48000 "${audio_args[@]}" -f "$filename" 9>&- 2>>"$LOG_FILE" &
+  wf-recorder "${geom_args[@]}" "${encoder_args[@]}" -D -r 60 -R 48000 "${audio_args[@]}" -f "$filename" 9>&- 2>>"$LOG_FILE" &
   REC_PID=$!
 }
 
@@ -399,11 +435,12 @@ start_screenrecording() {
   local backend pid=""
 
   for backend in $(recorder_backends); do
-    [[ $backend == "wf-recorder" && $target == "portal" ]] && continue
+    start_cancelled && return 1
+    [[ $backend == wf-recorder* && $target == "portal" ]] && continue
     echo "===== $(date '+%F %T') args: $* backend: $backend target: $target =====" >>"$LOG_FILE"
 
-    if [[ $backend == "wf-recorder" ]]; then
-      launch_wf_recorder "$target" "$filename" || continue
+    if [[ $backend == wf-recorder* ]]; then
+      launch_wf_recorder "$target" "$filename" "$backend" || continue
       pid=$REC_PID
     else
       local audio_devices=""
@@ -439,6 +476,12 @@ start_screenrecording() {
       fi
       sleep 0.2
     done
+
+    # A V4L2 encoder starts streaming on its first frame, after the MP4
+    # header is written. Give an early failure time to reach the caller.
+    if [[ $backend == "wf-recorder-ave" ]] && kill -0 "$pid" 2>/dev/null; then
+      sleep 0.4
+    fi
 
     if start_cancelled; then
       end_launched_recorder "$pid"
