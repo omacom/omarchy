@@ -73,16 +73,6 @@ compute_hash() {
   } | sha256sum | awk '{print $1}'
 }
 
-has_managed_backend() {
-  local backend
-  while IFS= read -r backend; do
-    if [[ -n $backend && $backend != "none" ]]; then
-      return 0
-    fi
-  done < <("$BACKEND_CMD" --managed 2>/dev/null || true)
-  return 1
-}
-
 has_installed_kernels() {
   local pkgbase
   for pkgbase in "$MODULES"/*/pkgbase; do
@@ -105,18 +95,18 @@ case ${1:-} in
 --print-hash)
   compute_hash
   ;;
---record)
-  if ! has_managed_backend || ! has_installed_kernels; then
-    exit 0
-  fi
-  write_state "$(compute_hash)"
-  ;;
---pacman-hook | "")
-  if ! has_managed_backend || ! has_installed_kernels; then
+--record | --pacman-hook | "")
+  backends=$("$BACKEND_CMD" --managed)
+  if [[ -z $backends || $backends == "none" ]] || ! has_installed_kernels; then
     exit 0
   fi
 
   current_hash=$(compute_hash)
+  if [[ ${1:-} == "--record" ]]; then
+    write_state "$current_hash"
+    exit 0
+  fi
+
   previous_hash=""
   if [[ -f $STATE ]]; then
     previous_hash=$(tr -d '[:space:]' <"$STATE" 2>/dev/null || true)
