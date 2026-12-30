@@ -241,6 +241,10 @@ accent = "#3366cc" # the lake
 [dark.bar]
 position = "bottom"
 
+[dark.shell]
+font.base_size = 24
+bar.size_horizontal = 80
+
 [light.colors]
 background = "#fafafa"
 foreground = "#222222"
@@ -258,6 +262,7 @@ opacity = 0.9
   assert.equal(mode, 'dark');
   assert.deepEqual(modes.light.wallpapers.map(i => i.name), ['light/1-day.jpg', '2-both.jpg'], 'a mode shows its own wallpapers and the shared ones');
   assert.deepEqual([modes.dark.palette.background, modes.light.palette.background], ['#101010', '#fafafa']);
+  assert.equal(modes.dark.bar.size, 160, 'the bottom bar scales with the font');
   // The shared wallpaper is white at the top and black at the bottom.
   const barText = async mode => (await change('bar', { theme: 'full', mode, name: '2-both.jpg', picked: true })).json().text;
   assert.equal(await barText('dark'), '#eeeeee', 'the bottom bar samples the bottom of the wallpaper');

@@ -464,7 +464,7 @@ function previewBar(settings, palette) {
   const size = vertical ? positive(style.size_vertical, 28) : positive(style.size_horizontal, 26);
   const color = typeof style.text === 'string' ? palette[style.text] ?? style.text : '';
   const hex = String(color).match(/^(?:#|rgba?\()([0-9a-f]{6}(?:[0-9a-f]{2})?)\)?$/i)?.[1];
-  return { position, size: Math.min(128, Math.max(1, Math.round(size * scale))), text: hex ? '#' + hex : palette.foreground };
+  return { position, size: Math.min(vertical ? 1280 : 720, Math.max(1, Math.round(size * scale))), text: hex ? '#' + hex : palette.foreground };
 }
 
 // The shell's own choice of bar text over a wallpaper: a color, or "mist" for
