@@ -62,6 +62,12 @@ echo "${SUDO_TEST_PLATFORM:-x86}"
 STUB
 chmod +x "$SUDO_TEST_ROOT/bin/omarchy-hw-platform"
 
+cat >"$SUDO_TEST_ROOT/bin/omarchy-boot-backend" <<'STUB'
+#!/bin/bash
+echo "${SUDO_TEST_BOOT_BACKEND:-limine}"
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-boot-backend"
+
 cat >"$SUDO_TEST_ROOT/mock/sudo" <<'STUB'
 #!/bin/bash
 set -euo pipefail
@@ -161,5 +167,5 @@ chmod +x "$SUDO_TEST_ROOT/bin/systemctl"
 reset_boundary() {
   : >"$SUDO_TEST_LOG"
   /usr/bin/rm -f "$SUDO_TEST_CACHE"
-  unset SUDO_TEST_FAIL_STEP SUDO_TEST_SIGNAL_STEP SUDO_TEST_SUDO_FAIL SUDO_TEST_PLATFORM SUDO_TEST_PACKAGES
+  unset SUDO_TEST_FAIL_STEP SUDO_TEST_SIGNAL_STEP SUDO_TEST_SUDO_FAIL SUDO_TEST_PLATFORM SUDO_TEST_BOOT_BACKEND SUDO_TEST_PACKAGES
 }

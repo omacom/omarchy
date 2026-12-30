@@ -43,12 +43,13 @@ mkdir -p "$tmp/none" "$tmp/older/usr/lib/omarchy/mac-boot" "$tmp/older/var/lib/p
 # omarchy update -y on platform $1 with the boot package in lifecycle root $2.
 # The platform's uname goes beside the stubbed steps, first on the PATH.
 run_update() {
-  local platform=$1 lifecycle=$2
+  local platform=$1 lifecycle=$2 backend=${3:-limine} sync_fail=${4:-0}
   reset_boundary
   rm -f "$tmp/boot-ran"
   /usr/bin/cp "$tmp/$platform/bin/uname" "$SUDO_TEST_ROOT/bin/uname"
   status=0
-  OMARCHY_PROC_ROOT="$tmp/$platform/proc" OMARCHY_LIFECYCLE_ROOT="$lifecycle" \
+  SUDO_TEST_BOOT_BACKEND="$backend" SUDO_TEST_BOOT_SYNC_FAIL="$sync_fail" \
+    OMARCHY_PROC_ROOT="$tmp/$platform/proc" OMARCHY_LIFECYCLE_ROOT="$lifecycle" \
     "$SUDO_TEST_ROOT/bin/omarchy-update" -y >"$tmp/out" 2>"$tmp/err" || status=$?
 }
 
@@ -61,17 +62,53 @@ reboot_offered() {
   grep -q '^step:omarchy-update-restart --reboot-only' "$SUDO_TEST_LOG"
 }
 
-# x86 and plain aarch64: the boot check is a no-op, even with a
+# x86 and plain aarch64 on Limine: the boot check is a no-op, even with a
 # failing boot-package entrypoint on disk, and nothing asks for root.
 for platform in x86 aarch64; do
   run_update "$platform" "$tmp/failing"
   (( status == 0 )) || fail "$platform: an update reports success" "status $status: $(cat "$tmp/err")"
   [[ ! -e $tmp/boot-ran ]] || fail "$platform: no boot-package entrypoint runs" "$(cat "$tmp/boot-ran")"
   ! grep -q 'omarchy-lifecycle-dispatch' "$SUDO_TEST_LOG" || fail "$platform: the boot check asks for no root" "$(cat "$SUDO_TEST_LOG")"
+  ! grep -q 'omarchy-boot-sync' "$SUDO_TEST_LOG" || fail "$platform: Limine does not run omarchy-boot-sync verify" "$(cat "$SUDO_TEST_LOG")"
   [[ ! -s $tmp/err ]] || fail "$platform: the boot check prints nothing" "$(cat "$tmp/err")"
   reboot_offered || fail "$platform: the reboot is offered" "$(cat "$SUDO_TEST_LOG")"
 done
-pass "x86 and plain aarch64 updates are unchanged: no boot check runs, nothing asks for root and the reboot is offered"
+pass "x86 and plain aarch64 Limine updates are unchanged: no boot check runs, nothing asks for root and the reboot is offered"
+
+# x86 and plain aarch64 on systemd-boot: omarchy-update-boot verifies the boot
+# images as root after AUR under the update's single authorization, and blocks
+# the reboot prompt when verification fails.
+cat >"$SUDO_TEST_ROOT/bin/omarchy-boot-sync" <<'STUB'
+#!/bin/bash
+printf 'boot-sync:%s\n' "$*" >>"$SUDO_TEST_LOG"
+if [[ ${SUDO_TEST_BOOT_SYNC_FAIL:-0} == "1" ]]; then
+  echo "The boot image for linux-omarchy is 7.3.10, but 7.4.0 is installed" >&2
+  exit 1
+fi
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-boot-sync"
+
+for platform in x86 aarch64; do
+  run_update "$platform" "$tmp/failing" systemd-boot 0
+  (( status == 0 )) || fail "$platform systemd-boot: passing verify reports success" "status $status: $(cat "$tmp/err")"
+  grep -qx 'sudo omarchy-boot-sync verify' "$SUDO_TEST_LOG" ||
+    fail "$platform systemd-boot: verify runs via sudo" "$(cat "$SUDO_TEST_LOG")"
+  aur=$(at 'step:omarchy-update-aur-pkgs') verify=$(at 'sudo omarchy-boot-sync verify') hook=$(at 'step:omarchy-hook post-update')
+  [[ -n $aur && -n $verify && -n $hook ]] && (( hook < aur && aur < verify )) ||
+    fail "$platform systemd-boot: verify follows AUR" "$(cat "$SUDO_TEST_LOG")"
+  ! grep -q '^sudo -k$' "$SUDO_TEST_LOG" ||
+    fail "$platform systemd-boot: verify shares the update's authorization" "$(cat "$SUDO_TEST_LOG")"
+  reboot_offered || fail "$platform systemd-boot: passing verify offers the reboot" "$(cat "$SUDO_TEST_LOG")"
+
+  run_update "$platform" "$tmp/failing" systemd-boot 1
+  (( status == 1 )) || fail "$platform systemd-boot: failing verify fails the update" "status $status: $(cat "$tmp/err")"
+  ! reboot_offered || fail "$platform systemd-boot: failing verify offers no reboot" "$(cat "$SUDO_TEST_LOG")"
+  grep -q '^step:omarchy-update-stay-awake stop' "$SUDO_TEST_LOG" ||
+    fail "$platform systemd-boot: Stay Awake is released after failed verify" "$(cat "$SUDO_TEST_LOG")"
+  grep -q 'The boot image for linux-omarchy is 7.3.10' "$tmp/err" && grep -q 'The update is not finished' "$tmp/err" ||
+    fail "$platform systemd-boot: failing verify explains why without offering a reboot" "$(cat "$tmp/err")"
+done
+pass "x86 and plain aarch64 systemd-boot updates verify boot images after AUR and block reboot on failure"
 
 # Apple: verify runs once the last package step, AUR, is done, under the
 # update's one authorization, before the reboot offer.
