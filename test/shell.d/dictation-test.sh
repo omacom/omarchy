@@ -194,13 +194,13 @@ pass "Omarchy Dictation ends with a space, so the next one doesn't run into it"
 dictate() { echo "$DICTATE_LIVE" > "$DICTATION_LOG"; }
 export -f dictate
 live() { omarchy-dictation-dictate start; [[ $(cat "$DICTATION_LOG") == "$1" ]] || fail "$2"; }
-live 1 "Omarchy Dictation types as you speak"
+live 0 "Omarchy Dictation types when you stop"
 omarchy-dictation-live >/dev/null
-live 0 "live dictation can be toggled off"
-omarchy-dictation-live off >/dev/null
-live 0 "live dictation stays off when turned off twice"
+live 1 "live dictation can be toggled on"
 omarchy-dictation-live on >/dev/null
-live 1 "live dictation can be turned on again"
+live 1 "live dictation stays on when turned on twice"
+omarchy-dictation-live off >/dev/null
+live 0 "live dictation can be turned off again"
 unset -f dictate
 pass "live dictation can be toggled"
 
