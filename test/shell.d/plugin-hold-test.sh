@@ -60,6 +60,15 @@ grep -Fq 'acme.same is held back; run: omarchy plugin unhold acme.same' <<<"$out
   fail "update did not name the held plugin by its manifest id" "$out"
 pass "plugin update skips a plugin held by its manifest id"
 
+blocked_home="$TMPDIR/blocked-home"
+mkdir -p "$blocked_home/.local/state/omarchy/plugins"
+: >"$blocked_home/.local/state/omarchy/plugins/held"
+if out=$(HOME="$blocked_home" PATH="$TMPDIR/bin:$ROOT/bin:$PATH" omarchy-plugin-hold alpha.one 2>&1); then
+  fail "hold succeeded when it could not record the plugin" "$out"
+fi
+! grep -q '^Held' <<<"$out" || fail "hold reported success when it could not record the plugin" "$out"
+pass "plugin hold fails when it cannot record the plugin"
+
 if run omarchy-plugin-hold '../evil' >/dev/null 2>&1; then
   fail "hold accepted a path as a plugin id"
 fi

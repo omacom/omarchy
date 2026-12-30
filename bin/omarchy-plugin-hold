@@ -21,6 +21,7 @@ id="${1:-}"
 [[ $id =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && $id != *..* ]] || fail "invalid plugin id '$id'"
 
 held_dir="$HOME/.local/state/omarchy/plugins/held"
-mkdir -p "$held_dir" && : >"$held_dir/$id"
+mkdir -p "$held_dir"
+: >"$held_dir/$id"
 
 echo "Held $id: plugin updates skip it until: omarchy plugin unhold $id"
