@@ -1,7 +1,9 @@
 /* GTK asks the compositor to blur behind a see-through window only where a
    backdrop-filter blur covers it, so Glassy windows load this into GTK apps,
    such as Ghostty and Nautilus. The compositor's own blur settings decide
-   how it looks. */
+   how it looks, while GTK still pays GPU cost proportional to this radius;
+   10px is the smallest radius GTK 4.24 accepts before dropping the blur
+   region. */
 window {
-  backdrop-filter: blur(20px);
+  backdrop-filter: blur(10px);
 }
