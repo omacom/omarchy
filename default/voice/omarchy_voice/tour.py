@@ -55,10 +55,6 @@ def dispatch(action: str) -> None:
   subprocess.run(["hyprctl", "dispatch", action], stdout=subprocess.DEVNULL, timeout=5)
 
 
-def launch(command: str) -> None:
-  dispatch(f"hl.dsp.exec_cmd({json.dumps(command)})")
-
-
 class Desktop:
   """What Hyprland reports as it happens."""
 
@@ -83,11 +79,6 @@ class Desktop:
   def happened(self, since: int, event: str, about: Callable[[str], bool] = lambda data: True) -> bool:
     return any(name == event and about(data) for name, data in self._seen[since:])
 
-  def opened(self, since: int) -> list[tuple[str, str]]:
-    """The address and app of each new window."""
-    windows = [data.split(",") for name, data in self._seen[since:] if name == "openwindow"]
-    return [(f"0x{window[0]}", window[2]) for window in windows]
-
   def wait(self, done: Callable[[], bool], seconds: float) -> bool:
     with self._changed:
       return self._changed.wait_for(done, seconds)
@@ -103,7 +94,7 @@ class Tour:
     self.voice, self.language, self.client = voice, language, client
     self.speaks = client is not None or _speaks_alone(voice, language)
     self._praised = 0
-    self._windows: list[tuple[str, str]] = []  # the ones she opened
+    self._tag = f"omi-tour-{time.monotonic_ns()}"
 
   def keys(self, action: str) -> str:
     return " ".join(key.capitalize() for key in self.chords[action])
@@ -165,7 +156,6 @@ class Tour:
     do()
     if event:
       self.desktop.wait(lambda: self.desktop.happened(since, event), LAUNCH_SECS)
-      self._windows += self.desktop.opened(since)[:1]
     time.sleep(1.2)
 
   def ask(self, phrase: str, action: str, do: Callable[[], None], event: str, about: Callable[[str], bool] = lambda data: True, key: str = "") -> None:
@@ -205,14 +195,22 @@ class Tour:
         menu("close")
       time.sleep(0.5)
 
+  def launch(self, command: str) -> None:
+    # A different app can open first, and Hyprland reuses closed windows' addresses.
+    dispatch(f'hl.dsp.exec_cmd({json.dumps(command)}, {{ tag = "+{self._tag}" }})')
+
+  def own_windows(self) -> list[dict]:
+    return [w for w in hyprland("clients") if f"{self._tag}*" in w["tags"]]
+
   def with_own_window(self, action: str) -> None:
-    """Never with a window of theirs, whichever is in front."""
-    still = {window["address"] for window in hyprland("clients")}
-    ours = [address for address, _ in self._windows if address in still]
-    if ours:
-      if hyprland("activewindow").get("address") not in ours:
-        dispatch(f'hl.dsp.focus({{ window = "address:{ours[-1]}" }})')
-      dispatch(action)
+    windows = self.own_windows()
+    if windows:
+      address = min(windows, key=lambda w: w["focusHistoryID"])["address"]
+      dispatch(f"""o.in_window("{address}", function()
+        for _, tag in ipairs(hl.get_active_window().tags) do
+          if tag == "{self._tag}*" then hl.dispatch({action}) end
+        end
+      end)""")
 
   def run(self) -> None:
     here = hyprland("activeworkspace")["id"]
@@ -234,12 +232,12 @@ class Tour:
       self.clear_keys()
     self.say("tour.super")
     self.say("tour.watch")
-    self.show("tour.terminal", "Terminal", lambda: launch("omarchy-launch-terminal"), "openwindow")
-    terminal = self._windows[0][1] if self._windows else ""
-    self.show("tour.browser", "Browser", lambda: launch("omarchy-launch-browser"), "openwindow")
-    self.show("tour.files", "File manager", lambda: launch("omarchy-launch-files"), "openwindow")
-    self.show("tour.swap", "Swap window to the left", lambda: dispatch('hl.dsp.window.swap({ direction = "l" })'))
-    fullscreen = lambda: dispatch('hl.dsp.window.fullscreen({ mode = "fullscreen" })')
+    self.show("tour.terminal", "Terminal", lambda: self.launch("omarchy-launch-terminal"), "openwindow")
+    terminal = next((w["initialClass"] for w in self.own_windows()), None)
+    self.show("tour.browser", "Browser", lambda: self.launch("omarchy-launch-browser"), "openwindow")
+    self.show("tour.files", "File manager", lambda: self.launch("omarchy-launch-files"), "openwindow")
+    self.show("tour.swap", "Swap window to the left", lambda: self.with_own_window('hl.dsp.window.swap({ direction = "l" })'))
+    fullscreen = lambda: self.with_own_window('hl.dsp.window.fullscreen({ mode = "fullscreen" })')
     self.show("tour.fullscreen", "Full screen", fullscreen)
     self.show("tour.fullscreenBack", "Full screen", fullscreen)
     self.clear_keys()
@@ -249,8 +247,8 @@ class Tour:
     closable = {window["address"] for window in hyprland("clients") if window["workspace"]["id"] == workspace}
     self.ask("tour.close", "Close window", lambda: self.with_own_window("hl.dsp.window.close()"), "closewindow",
              lambda data: f"0x{data}" in closable)
-    self.ask("tour.open", "Terminal", lambda: launch("omarchy-launch-terminal"), "openwindow",
-             lambda data: terminal in ("", data.split(",")[2]))
+    self.ask("tour.open", "Terminal", lambda: self.launch("omarchy-launch-terminal"), "openwindow",
+             lambda data: data.split(",")[2] == terminal if terminal else is_terminal(data))
     if self.chords.get("Focus on left window") == ["SUPER", "LEFT"]:  # the lesson is about the arrow keys
       self.ask("tour.focus", "Focus on left window", lambda: dispatch("hl.dsp.window.cycle_next()"), "activewindowv2", key="← ↑ ↓ →")
     move, back = f"Move window to workspace {away}", f"Switch to workspace {home}"
@@ -267,6 +265,11 @@ class Tour:
     if "Omi" in self.chords:
       self.show_keys("Omi")
       self.say("tour.goodbye", "Omi")
+
+
+def is_terminal(data: str) -> bool:
+  address = "0x" + data.partition(",")[0]
+  return any(w["address"] == address and "terminal*" in w["tags"] for w in hyprland("clients"))
 
 
 def menu(verb: str) -> None:
