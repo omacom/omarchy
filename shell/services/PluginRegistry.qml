@@ -912,7 +912,7 @@ QtObject {
       "  rm -f \"$tmp\"; " +
       "else " +
       "  mv \"$tmp\" \"$target\" && " +
-      "  if [ -n \"${HYPRLAND_INSTANCE_SIGNATURE:-}\" ] && command -v hyprctl >/dev/null 2>&1; then " +
+      "  if [ -n \"${HYPRLAND_INSTANCE_SIGNATURE:-}\" ]; then " +
       "    hyprctl reload >/dev/null 2>&1 || true; " +
       "  fi; " +
       "fi",
