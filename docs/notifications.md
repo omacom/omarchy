@@ -1,6 +1,6 @@
 # Notifications
 
-The shell is the notification daemon: `shell/plugins/notifications/Service.qml` hosts a Quickshell `NotificationServer` that claims `org.freedesktop.Notifications` on the session bus, so anything that speaks the freedesktop protocol (notify-send, libnotify apps, Chromium web apps) is drawn as a card in a deck at the top-right corner. The end-user view is in `manual/12-notices.md`.
+The shell is the notification daemon: `shell/plugins/notifications/Service.qml` hosts a Quickshell `NotificationServer` that claims `org.freedesktop.Notifications` on the session bus, so anything that speaks the freedesktop protocol (notify-send, libnotify apps, Chromium web apps) is drawn as a card in a deck at the top-right corner, or the corner `notifications.position` in `shell.json` names, which a [theme](theming.md) can set. The end-user view is in `manual/12-notices.md`.
 
 ## Files
 
@@ -26,7 +26,7 @@ A collapsed deck draws its cards at the front card's height; hovering opens it. 
 
 Live `Notification` objects are kept in a plain JS map (`refs`), never a ListModel role, which would dangle once the server destroys the object. At most 100 are live.
 
-The surface is one fixed-width `WlrLayer.Overlay` window per output (namespace `omarchy-notifications`), input-masked to the deck. It stays mapped while idle, because a layer surface coming and going makes Hyprland re-evaluate focus and drags a scrolling layout's viewport. The exception is a fullscreen window: the surface unmaps over it when nothing is showing so the window can be scanned out directly.
+The surface is one `WlrLayer.Overlay` window per output (namespace `omarchy-notifications`), input-masked to the deck. Each idle surface stays mapped at `1×1` so remapping never disturbs focus or a scrolling layout's viewport while keeping Hyprland's Glassy blur rule from processing an empty full-height strip every frame (without using `BackgroundEffect.blurRegion`, so Hyprland layer rules such as a user's `blur = false` remain authoritative). While any card remains in `toasts` (including during dismissal), the active output expands to a fixed width and full monitor height so visible toast buffers never rescale. The exception is a fullscreen window: the surface unmaps over it when nothing is showing so the window can be scanned out directly.
 
 ## Toast lifecycle
 
@@ -40,7 +40,7 @@ Urgency decides how long a card stays:
 
 Pick by meaning rather than passing a timeout. The 5s applies only to Omarchy's own toasts (`app_name` `omarchy-action`): other apps send news as low too, so theirs stay 16s. A longer `expire_timeout` stretches a card up to 30s. Its time pauses while the deck is open; a content update restarts it. Left-click activates; right-click, middle-click, or the close mark on hover dismisses.
 
-A click tries, in order: the card's `omarchy-exec-argv` command; the sender's `default` action; the sender's window by pid; a window showing the source (exact class, then for a site a browser window whose title names it); the site itself; the first link in the text; `omarchy-hyprland-focus-app` by app name. A sender answers its action by raising a window, which Hyprland only marks urgent, since the click landed on the shell and the sender has no input of its own to show for it; a window of the sender's (by pid, source or app name) that goes urgent within three seconds of an action is focused.
+A click tries, in order: the card's `omarchy-exec-argv` command; the sender's `default` action; the sender's window by pid; a window showing the source (exact class, then for a site a browser window whose title names it); the site itself; the first link in the text; `omarchy-hyprland-focus-app` by app name. A sender answers its action by raising a window, which Hyprland only marks urgent, since the click landed on the shell and the sender has no input of its own to show for it; a window of the sender's (by pid or, if no window has that pid, by source, app name or an exact match between the window class and `desktop-entry`) that goes urgent within three seconds of an action is focused.
 
 ## Persistence
 
@@ -85,7 +85,7 @@ Three kinds of notification get through Do Not Disturb and fullscreen silencing:
 - urgency critical *and* `app_name` = `notify-send`: bare-CLI emergency alerts. Critical alone is not enough, because chat apps use it to force visibility under their own app name.
 - a detected verification code: it was asked for a moment ago and expires in minutes.
 
-Silenced notifications are recorded in history, so `showHistory` can put them back on screen. Ephemeral ones (the `transient` hint, or `app_name` `notify-send`/`omarchy-action`) are dropped.
+Silenced notifications are recorded in history, so `showHistory` can put them back on screen. One with a default action that expired or was held back stays open at its sender while it is among the six a replay shows, so clicking the replayed card still runs that action. Resident and progress notifications are not kept open. After a shell restart that link is gone, and the click only finds a window. Ephemeral ones (the `transient` hint, or `app_name` `notify-send`/`omarchy-action`) are dropped.
 
 ## Appearance
 

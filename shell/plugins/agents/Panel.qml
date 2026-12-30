@@ -753,7 +753,7 @@ Panel {
       return { title: String(model.error || "") || Commons.I18n.t("localModels.setupFailed"), value: -1, rate: "", failed: true, logs: true }
     // Stopped, and too big for the memory free now.
     if ((model.unit === "inactive" || model.unit === "failed") && model.fits === false)
-      return { title: Commons.I18n.t("localModels.notEnoughMemory"), value: -1, rate: "", failed: true }
+      return { title: String(model.fit_reason || "") || Commons.I18n.t("localModels.notEnoughMemory"), value: -1, rate: "", failed: true }
     if (model.unit === "installing" && install.phase === "dependencies") return timed(Commons.I18n.t("localModels.installingMeter"), 30)
     if (model.unit === "installing") {
       var total = Number(install.total_bytes) || 0
@@ -1232,9 +1232,9 @@ Panel {
   }
 
   // The desktop app a subscription has: the terminal button starts the coding
-  // agent, this opens the app. Claude, Codex, and Antigravity are offered even
-  // before their package is installed (outside China) and install passwordlessly
-  // on first launch; the rest show once installed.
+  // agent, this opens the app. Claude, Codex, and Antigravity (outside China) and
+  // OpenCode (everywhere) are offered even before their package is installed and
+  // install passwordlessly on first launch; the rest show once installed.
   readonly property var desktopApps: ({
     agy: { id: "antigravity", name: "Antigravity", installable: true },
     claude: { id: "com.anthropic.Claude", name: "Claude", installable: true },
@@ -1243,7 +1243,7 @@ Panel {
     grok: { id: "grok-bot" },
     grokbot: { id: "grok-bot" },
     hermes: { id: "hermes-desktop" },
-    opencode: { id: "ai.opencode.desktop" }
+    opencode: { id: "ai.opencode.desktop", name: "OpenCode", installable: true, everywhere: true }
   })
 
   function desktopFor(provider) {
@@ -1251,7 +1251,7 @@ Panel {
     if (!spec) return null
     var entry = DesktopEntries.applications.values.length ? DesktopEntries.byId(spec.id) : null
     if (entry) return { entry: entry, name: entry.name }
-    if (spec.installable && !isChinaRegion) return { entry: null, name: spec.name, installable: true }
+    if (spec.installable && (spec.everywhere || !isChinaRegion)) return { entry: null, name: spec.name, installable: true }
     return null
   }
 
@@ -2625,7 +2625,7 @@ Panel {
                 elide: Text.ElideRight
               }
 
-              Rectangle {
+              CornerRectangle {
                 id: ownModelRecommended
                 visible: ownModel.recommended
                 opacity: ownModel.shortfall ? 0.5 : 1
@@ -3326,7 +3326,7 @@ Panel {
           readonly property bool stops: !!section.localState && ["active", "activating"].indexOf(section.localState.unit) >= 0
           readonly property bool blocked: root.localStartBlocked(section.localState)
           iconText: stops ? "󰏤" : "󰐊"
-          tooltipText: blocked ? Commons.I18n.t("localModels.notEnoughMemory")
+          tooltipText: blocked ? String(section.localState.fit_reason || "") || Commons.I18n.t("localModels.notEnoughMemory")
             : stops ? Commons.I18n.t("localModels.stop") : Commons.I18n.t("localModels.start")
           foreground: blocked ? root.dim : root.foreground
           opacity: blocked ? 0.5 : 1
@@ -3709,7 +3709,7 @@ Panel {
 
   // A starter: its glyph and what it makes, on a soft tile that warms to the
   // accent on hover.
-  component StarterTile: Rectangle {
+  component StarterTile: CornerRectangle {
     id: tile
     signal clicked()
     signal hovered()

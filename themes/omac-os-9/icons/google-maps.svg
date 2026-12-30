@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Google Maps</title>
+  <path fill="#581414" stroke="#581414" stroke-width=".06" d="M13 4h6v1h-6zM11 5h2v1h-2zM19 5h2v1h-2zM10 6h1v1h-1zM21 6h1v1h-1zM9 7h1v1h-1zM22 7h1v1h-1zM8 8h1v2h-1zM23 8h1v2h-1zM7 10h1v4h-1zM24 10h1v4h-1zM8 14h1v3h-1zM23 14h1v3h-1zM9 17h1v1h-1zM22 17h1v1h-1zM10 18h1v2h-1zM21 18h1v2h-1zM11 20h1v1h-1zM20 20h1v1h-1zM12 21h1v1h-1zM19 21h1v1h-1zM13 22h1v2h-1zM18 22h1v2h-1zM14 24h1v2h-1zM17 24h1v2h-1zM15 26h2v1h-2z"/>
+  <path fill="#ec8e8e" stroke="#ec8e8e" stroke-width=".06" d="M13 5h5v1h-5zM11 6h2v1h-2zM19 6h1v1h-1zM10 7h1v1h-1zM9 8h1v2h-1zM8 10h1v3h-1zM9 14h1v2h-1zM11 18h1v1h-1zM14 22h1v1h-1zM15 24h1v1h-1z"/>
+  <path fill="#a52626" stroke="#a52626" stroke-width=".06" d="M18 5h1v1h-1zM20 6h1v1h-1zM21 7h1v1h-1zM22 8h1v2h-1zM23 10h1v4h-1zM8 13h1v1h-1zM22 14h1v3h-1zM9 16h1v1h-1zM10 17h1v1h-1zM21 17h1v1h-1zM20 18h1v2h-1zM11 19h1v1h-1zM12 20h1v1h-1zM19 20h1v1h-1zM13 21h1v1h-1zM18 21h1v1h-1zM17 22h1v2h-1zM14 23h1v1h-1zM16 24h1v2h-1zM15 25h1v1h-1z"/>
+  <path fill="#dd3333" stroke="#dd3333" stroke-width=".06" d="M13 6h6v3h-6zM11 7h2v11h-2zM19 7h2v11h-2zM10 8h1v9h-1zM21 8h1v9h-1zM13 9h2v1h-2zM17 9h2v1h-2zM9 10h1v4h-1zM13 10h1v1h-1zM18 10h1v1h-1zM22 10h1v4h-1zM13 14h1v7h-1zM18 14h1v7h-1zM14 15h4v7h-4zM12 18h1v2h-1zM19 18h1v2h-1zM15 22h2v2h-2z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M15 9h2v6h-2zM14 10h1v5h-1zM17 10h1v5h-1zM13 11h1v3h-1zM18 11h1v3h-1z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M24 9h1v1h-1zM25 11h1v4h-1zM24 14h1v4h-1zM23 17h1v2h-1zM22 18h1v3h-1zM21 20h1v2h-1zM20 21h1v2h-1zM19 22h1v3h-1zM18 24h1v3h-1zM17 26h1v2h-1zM16 27h1v1h-1z"/>
+</svg>

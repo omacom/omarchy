@@ -1,0 +1,242 @@
+[theme]
+name = "Bound"
+description = "A hare in one leap, cut from dark ink"
+mode = "dark"
+
+[colors]
+accent = "#ffce00"
+selection = "#005457"
+muted = "#7da3a3"
+background = "#002731"
+dark_background = "#001d25"
+darker_background = "#001317"
+lighter_background = "#0a3a44"
+foreground = "#fff6e4"
+dark_foreground = "#b9cdc8"
+red = "#ff7a59"
+yellow = "#ffce00"
+orange = "#ff9f43"
+green = "#a5d65a"
+cyan = "#00e8d4"
+blue = "#4fd0e0"
+magenta = "#ff9eb5"
+brown = "#c9975a"
+bright_red = "#ff9a80"
+bright_yellow = "#ffe066"
+bright_green = "#c0e882"
+bright_cyan = "#6ff5e8"
+bright_blue = "#8ae3ee"
+bright_magenta = "#ffbccb"
+light_foreground = "#fff6e4"
+bright_foreground = "#fff6e4"
+
+[hyprland]
+gaps_in = 6
+gaps_out = 16
+border_size = 2
+rounding = 12
+active_border = "#fff6e4"
+inactive_border = "#001317"
+active_opacity = 1.0
+inactive_opacity = 1.0
+
+[hyprland.shadow]
+enabled = true
+range = 1
+render_power = 4
+offset = [6, 6]
+color = "#001317"
+
+[windows.titlebar]
+height = 36
+color = "#005457"
+image = "titlebar/bar.svg"
+image_inactive = "titlebar/bar-inactive.svg"
+icon = false
+title = true
+font = "Bound Sans"
+font_size = 15
+font_weight = "bold"
+align = "left"
+text_color = "#fff6e4"
+text_color_inactive = "#b9cdc8"
+padding = 16
+button_padding = 8
+buttons = [{ action = "close", side = "right", size = 16, image = "titlebar/close.svg", image_hover = "titlebar/close-hover.svg" }]
+
+# The user's own bar, at the bottom with the dock in it, with Bound's workspace markers and only the time on the clock.
+[bar]
+position = "bottom"
+background = "opaque"
+widgets = [
+  { id = "omarchy.workspaces", image = "marks/used.svg", image_active = "marks/active.svg", image_empty = "marks/empty.svg", image_size = 13 },
+  { id = "omarchy.clock", format = "HH:mm" },
+]
+
+[dock]
+position = "bar"
+visibility = "first-app"
+background = "none"
+
+[desktop]
+side = "off"
+widgets = [
+  { id = "clock", position = "right", offset = [84, 130], size = 168, format = "HH:mm", font = "BoundBlack.ttf", color = ["background", "accent"] },
+  { id = "date", position = "right", offset = [92, 236], size = 24, font = "BoundBlack.ttf", color = ["selection", "foreground"] },
+  { id = "playing", position = "right", offset = [92, 306], size = 18, color = ["background", "foreground"] },
+]
+
+[lock]
+blur = false
+position = "right"
+offset = [84, 306]
+widgets = [
+  { id = "clock", position = "right", offset = [84, 70], size = 220, format = "HH:mm", font = "BoundBlack.ttf", color = ["background", "accent"] },
+  { id = "date", position = "right", offset = [94, 212], size = 28, font = "BoundBlack.ttf", color = ["selection", "foreground"] },
+]
+
+[terminal]
+font = "Space Mono"
+
+[shell.font]
+family = "Bound Sans"
+file = "BoundSans.ttf"
+base_size = 13
+
+[shell.bar]
+icon_file = "bound-icons.ttf"
+background = "#002731"
+background_alpha = 1.0
+text = "#fff6e4"
+active = "#ff7a59"
+scale_with_font = false
+size_horizontal = 36
+size_vertical = 34
+
+[shell.dock]
+apps_icon = "apps"
+
+[shell.hyprland]
+active_border = "#001317"
+active_border_foreground = "#001317"
+
+[shell.controls]
+normal_color = "#002731"
+normal_fill_alpha = 0
+normal_border = "#002731"
+normal_border_width = 1
+normal_border_alpha = 0.35
+hover_cursor_color = "#002731"
+hover_cursor_fill_alpha = 0.1
+hover_cursor_border = "#002731"
+hover_cursor_border_width = 1
+hover_cursor_border_alpha = 0.6
+focus_color = "#002731"
+focus_fill_alpha = 0.1
+focus_border = "#002731"
+focus_border_width = 1
+focus_border_alpha = 1.0
+selected_color = "#005457"
+selected_fill_alpha = 0.3
+selected_border = "#005457"
+selected_border_width = 1
+selected_border_alpha = 1.0
+pressed_fill_alpha = 0.2
+field_border = "#002731"
+field_focus_border = "#ffce00"
+selection_color = "#ffce00"
+selection_fill_alpha = 0.35
+
+[shell.popups]
+frame_image = "art/frame.svg"
+frame_size = 14
+frame_slice = 28
+frame_repeat = 56
+background = "#fff6e4"
+background_alpha = 1.0
+text = "#002731"
+border = "#001317"
+border_width = 2
+border_alpha = 1.0
+shadow_color = "#001317"
+shadow_alpha = 1.0
+shadow_blur = 0
+shadow_offset_x = 6
+shadow_offset_y = 6
+
+[shell.tooltip]
+background = "#fff6e4"
+background_alpha = 1.0
+text = "#002731"
+border = "#001317"
+border_width = 1
+border_alpha = 1.0
+
+[shell.notifications]
+frame_image = "art/frame.svg"
+frame_size = 14
+frame_slice = 28
+frame_repeat = 56
+background = "#fff6e4"
+background_alpha = 1.0
+text = "#002731"
+border = "#001317"
+border_width = 2
+border_alpha = 1.0
+shadow_color = "#001317"
+shadow_alpha = 1.0
+shadow_blur = 0
+shadow_offset_x = 6
+shadow_offset_y = 6
+countdown = "#002731"
+
+[shell.dictation]
+shape = "wave"
+colors = "#ffce00 #00e8d4 #fff6e4"
+
+[shell.polkit]
+frame_image = "art/frame.svg"
+frame_size = 14
+frame_slice = 28
+frame_repeat = 56
+background = "#fff6e4"
+background_alpha = 1.0
+text = "#002731"
+border = "#001317"
+border_width = 2
+border_alpha = 1.0
+shadow_color = "#001317"
+shadow_alpha = 1.0
+shadow_blur = 0
+shadow_offset_x = 6
+shadow_offset_y = 6
+border_error = "#c23a14"
+text_error = "#c23a14"
+scrim = "#000000"
+scrim_alpha = 0.3
+accent = "#ffce00"
+
+[shell.lock]
+frame_image = "art/frame.svg"
+frame_size = 14
+frame_slice = 28
+frame_repeat = 56
+background = "#fff6e4"
+background_alpha = 1.0
+text = "#002731"
+placeholder = "#23474a"
+text_error = "#c23a14"
+border = "#001317"
+border_active = "#ffce00"
+border_error = "#c23a14"
+border_width = 2
+border_alpha = 1.0
+selection = "#ffce00"
+selection_alpha = 0.45
+
+[shell.image_picker]
+text = "#fff6e4"
+selected_border = "#ffce00"
+selected_border_alpha = 1.0
+unselected_border = "#001317"
+unselected_border_alpha = 0.4

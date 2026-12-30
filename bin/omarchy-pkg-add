@@ -5,6 +5,11 @@
 # omarchy:examples=omarchy pkg add jq ripgrep
 # omarchy:requires-sudo=true
 
+for arg in "$@"; do
+  [[ $arg == "--" ]] && break
+  [[ $arg == "-h" || $arg == "--help" ]] && exec omarchy pkg add --help
+done
+
 if [[ ${OMARCHY_PKG_DEFER:-} == "1" && -n ${OMARCHY_PKG_QUEUE_FILE:-} ]]; then
   (( $# == 0 )) && exit 0
   printf '%s\n' "$@" >>"$OMARCHY_PKG_QUEUE_FILE" || exit 1
