@@ -1748,5 +1748,30 @@
   },
   "appearance.voice-effect.auto": {
     "label": "السمة"
+  },
+  "setup.dictation": {
+    "label": "إملاء صوتي"
+  },
+  "setup.dictation.words": {
+    "label": "كلمات"
+  },
+  "setup.dictation.engine": {
+    "label": "المحرك",
+    "title": "محرك الإملاء الصوتي"
+  },
+  "setup.dictation.live": {
+    "label": "مباشر"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }

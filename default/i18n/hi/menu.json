@@ -1748,5 +1748,30 @@
   },
   "appearance.voice-effect.auto": {
     "label": "थीम"
+  },
+  "setup.dictation": {
+    "label": "श्रुतलेख"
+  },
+  "setup.dictation.words": {
+    "label": "शब्द"
+  },
+  "setup.dictation.engine": {
+    "label": "इंजन",
+    "title": "श्रुतलेख इंजन"
+  },
+  "setup.dictation.live": {
+    "label": "लाइव"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
   }
 }
