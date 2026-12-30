@@ -204,6 +204,17 @@ live 0 "live dictation can be turned off again"
 unset -f dictate
 pass "live dictation can be toggled"
 
+hyprctl() { echo '{"at": [10, 20], "size": [300, 400]}'; }
+grim() { echo "$*" > "$DICTATION_LOG"; echo picture; }
+tesseract() { [[ $(cat) == "picture" ]] && echo "From: Siobhan"; }
+nice() { "$@"; }
+export -f hyprctl grim tesseract nice
+[[ $(omarchy-dictation-window) == "From: Siobhan" && $(cat "$DICTATION_LOG") == *"-g 10,20 300x400 -" ]] || fail "dictation reads the focused window"
+hyprctl() { echo '{}'; }
+if omarchy-dictation-window 2>/dev/null; then fail "without a focused window there is nothing to read"; fi
+unset -f hyprctl grim tesseract nice
+pass "dictation reads the names in the focused window"
+
 omarchy-launch-editor() { echo "$1" > "$DICTATION_LOG"; }
 export -f omarchy-launch-editor
 words="$XDG_CONFIG_HOME/omarchy-dictation/words"
