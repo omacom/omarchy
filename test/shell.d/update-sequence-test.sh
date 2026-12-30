@@ -443,7 +443,7 @@ OMARCHY_UPDATE_GUI=1 OMARCHY_UPDATE_EVENTS_FILE="$test_tmp/gui-warn-events" HOME
   "$ROOT/bin/omarchy-update-restart" --reboot-only >"$test_tmp/gui-warn.out" 2>"$test_tmp/gui-warn.err"
 grep -qx 'reboot=hyprland' "$test_tmp/gui-warn-events" ||
   fail "GUI restart did not record reboot reason while boot warning active" "$(cat "$test_tmp/gui-warn-events")"
-! grep -q 'omarchy-system reboot' "$test_tmp/gui-warn.out" && [[ -s $test_tmp/gui-warn.err ]] ||
+! grep -q 'update.rebootLater' "$test_tmp/gui-warn.out" && grep -q 'update.bootUnverified' "$test_tmp/gui-warn.err" ||
   fail "GUI restart printed reboot instructions contradicting Do Not Reboot Yet" "$(cat "$test_tmp/gui-warn.out")"
 rm -f "$test_tmp/warn-sys/initramfs-warning"
 pass "terminal restart refuses to offer a reboot while a boot warning marker is active"
