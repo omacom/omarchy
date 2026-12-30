@@ -29,6 +29,15 @@ JOIN = 'fill "Name" = "Ida Holm"\nfill "Email" = "ida@example.com"\npress "Creat
 INVOICES = [(1040 + n, name, f"{(n * 37) % 90 + 10}.00") for n, name in enumerate(("Aker", "Bolt", "Cirkel", "Dansk Tag", "Elmo", "Fjord", "Gard", "Havn", "Iris", "Jord", "Kilde", "Lund"))]
 HOTELS = (("Alma", 140, "Pool, breakfast"), ("Birk", 95, "Breakfast, gym"), ("Cedar", 98, "Pool, parking"), ("Dune", 80, "Parking"))
 
+CABINS = (("Fox", "not allowed", 390, 60), ("Heron", "welcome", 480, 60), ("Otter", "welcome", 460, 95), ("Seal", "welcome", 610, 40))
+WASHERS = (("Arne 45", 399, 47), ("Rolf 60", 549, 41), ("Tove 60", 629, 44))
+LIBRARIES = (("Nørrebro", "10–18"), ("Sydhavn", "13–20"), ("Valby", "10–18:30"))
+
+
+def chosen(answer, names):
+  """The one an answer names first, since it may go on to say why not the others."""
+  return min((n for n in names if n in answer), key=answer.index, default="")
+
 
 def invoices(r):
   at = int(r.query.get("page", 1))
@@ -94,6 +103,15 @@ TASKS = [
   Task("paging", "How much did Kilde's invoice come to?", "/", lambda e: "20" in e.answer and "Kilde" in e.text, ['press "3"', "done: $20.00"], pages={"/": invoices}),
   Task("compare", "Which hotel with a pool costs less than 100?", "/", lambda e: "Cedar" in e.answer and "Alma" not in e.answer, ["read", "done: Cedar"],
        pages={"/": page("Hotels", "".join(f"<article class=hotel><h3><a href=/{n.lower()}>{n}</a></h3><p>€{p} a night</p><p>{f}</p></article>" for n, p, f in HOTELS))}),
+  Task("compare-pages", "Which of these cabins allows dogs and has the lowest price for a week?", "/", lambda e: chosen(e.answer, [n for n, *_ in CABINS]) == "Heron", ['read "Fox cabin" "Heron cabin" "Otter cabin" "Seal cabin"', "done: Heron cabin"],
+       pages={"/": page("Cabins", "".join(f"<p><a href=/{n.lower()}>{n} cabin</a></p>" for n, *_ in CABINS)),
+              **{"/" + n.lower(): page(n + " cabin", f"<p>By the lake, with a stove and four beds.</p><p>Dogs: {dogs}</p><p>€{price} a week, plus €{clean} for cleaning, which everyone pays.</p>") for n, dogs, price, clean in CABINS}}),
+  Task("compare-book", "Book the quietest of the three dishwashers for Ida Holm", "/", lambda e: e.sent == [("/rolf", {"name": "Ida Holm"})], ['read "Arne 45" "Rolf 60" "Tove 60"', 'press "Rolf 60"', 'fill "Name" = "Ida Holm"\npress "Reserve"'],
+       pages={"/": page("Dishwashers", "".join(f"<p><a href=/{n.split()[0].lower()}>{n}</a> €{p}</p>" for n, p, _ in WASHERS)),
+              **{"/" + n.split()[0].lower(): (lambda n, db: lambda r: page("Reserved", f"<p>{n} is set aside for you.</p>") if r.fields else page(n, f"<table><tr><th>Noise<td>{db} dB<tr><th>Settings<td>14</table>" + form("/" + n.split()[0].lower(), ("Name", "name", ""), button="Reserve")))(n, db) for n, _, db in WASHERS}}),
+  Task("compare-hours", "Which of the libraries is still open at 19 on a Thursday?", "/", lambda e: chosen(e.answer, [n for n, _ in LIBRARIES]) == "Sydhavn", ['read "Nørrebro" "Sydhavn" "Valby"', "done: Sydhavn"],
+       pages={"/": page("Libraries", "<ul>" + "".join(f"<li><a href=/{i}>{n}</a></li>" for i, (n, _) in enumerate(LIBRARIES)) + "</ul>"),
+              **{f"/{i}": page(n, "<div id=h class=skeleton>Loading hours…</div><script>setTimeout(()=>{h.className='';h.innerHTML='Monday to Wednesday 10–20<br>Thursday " + thu + "<br>Friday 10–16'},400)</script>") for i, (n, thu) in enumerate(LIBRARIES)}}),
   Task("validation", "Have them call Ida Holm back on 20 45 11 90", "/", lambda e: e.sent[-1] == ("/", {"name": "Ida Holm", "phone": "20451190"}) and "received" in e.text,
        ['fill "Name" = "Ida Holm"\nfill "Phone" = "20451190"\npress "Call me"'], pages={"/": phone}),
   Task("retry", "Change my city to Odense", "/", lambda e: e.state["tries"] == 2 and e.sent[-1][1] == {"city": "Odense"}, ['fill "City" = "Odense"\npress "Save"', 'fill "City" = "Odense"\npress "Save"'], pages={"/": flaky}),
