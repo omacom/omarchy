@@ -186,7 +186,7 @@ set_theme() {
     escaped=${escaped//|/\\|}
 
     if ! grep -v '^[[:space:]]*//' "$settings_path" | grep -q '"workbench.colorTheme"'; then
-      sed -i --follow-symlinks -E '0,/^([[:space:]]|\/\*.*\*\/)*\{/{s/^(([[:space:]]|\/\*.*\*\/)*)\{/\1{\ "workbench.colorTheme": "",/}' "$settings_path"
+      sed -i --follow-symlinks -E '0,/^([[:space:]]|\/\*([^*]|\*+[^*/])*\*+\/)*\{/{s/^(([[:space:]]|\/\*([^*]|\*+[^*/])*\*+\/)*)\{/\1{\ "workbench.colorTheme": "",/}' "$settings_path"
     fi
 
     sed -i --follow-symlinks -E \

@@ -129,6 +129,9 @@ set_theme_in '// My settings {work}\n{\n  "editor.fontSize": 14\n}\n' \
 set_theme_in '/* My settings */ {\n  "editor.fontSize": 14\n}\n' \
   '/* My settings */ { "workbench.colorTheme": "Hackerman",\n  "editor.fontSize": 14\n}\n' \
   "VS Code theme sync adds the setting after a comment on the same line"
+set_theme_in '/** Settings **/ { "files.exclude": /* Build output */ {"**/dist": true} }\n' \
+  '/** Settings **/ { "workbench.colorTheme": "Hackerman", "files.exclude": /* Build output */ {"**/dist": true} }\n' \
+  "VS Code theme sync adds the setting to the outer braces when a later one follows a comment"
 set_theme_in '{"files.exclude": {"a//b": true}, "workbench.colorTheme": "Mine"}\n' \
   '{"files.exclude": {"a//b": true}, "workbench.colorTheme": "Hackerman"}\n' \
   "VS Code theme sync finds the setting after slashes on the same line"
