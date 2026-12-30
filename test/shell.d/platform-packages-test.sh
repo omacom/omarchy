@@ -145,6 +145,12 @@ for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-g
 done
 pass "base packages only x86_64 builds stay out of every aarch64 set, and omarchy-boot-secure stays off Apple Silicon"
 
+mv "$tree/install/omarchy-x86_64-only.packages" "$work/exclusions"
+if OMARCHY_PATH="$tree" omarchy-pkg-defaults aarch64-apple >"$work/defaults" 2>/dev/null || [[ -s $work/defaults ]]; then
+  fail "a missing exclusion list must not publish an unfiltered ARM package set"
+fi
+pass "ARM package selection stops when the exclusion list is missing"
+
 ! omarchy-pkg-defaults riscv 2>/dev/null || fail "an unknown platform is refused"
 failing_bin="$work/failing-bin"
 mkdir -p "$failing_bin"
