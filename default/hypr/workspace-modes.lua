@@ -380,12 +380,12 @@ local function unmaximize_others(window)
   end
 end
 
-local function arrange(windows)
+local function arrange(windows, target_id)
   local floating = {}
   local mine = claimed()
 
   for _, window in ipairs(windows) do
-    local id = workspace_id(window)
+    local id = target_id or workspace_id(window)
 
     if id and id >= 1 then
       if floating_workspace(id) then
@@ -417,22 +417,38 @@ local function watch()
   end)
 
   -- A move is still being committed when this fires, and changing the window's
-  -- floating state underneath it loses the move. Let it land first.
+  -- floating state underneath it loses the move. Let it land first. The window
+  -- may still report its old workspace, so retry once before giving up on a
+  -- superseded move.
   hl.on("window.move_to_workspace", function(window, workspace)
     local id = tonumber(workspace.id)
-    hl.timer(function()
-      if workspace_id(window) ~= id then
-        return
+
+    local function settle()
+      local current = workspace_id(window)
+      if current == nil then
+        return true
+      end
+      if current ~= id then
+        return false
       end
 
       reset_cascade_if_alone(window, id)
       local was_floating = window.floating
-      arrange({ window })
+      arrange({ window }, id)
       -- A window that was already floating keeps its place, skipping place(),
       -- so the destination steps on as if it had been placed there.
       if was_floating and floating_workspace(id) then
         advance_cascade(id)
       end
+      return true
+    end
+
+    hl.timer(function()
+      if settle() then
+        return
+      end
+
+      hl.timer(settle, { type = "oneshot", timeout = 10 })
     end, { type = "oneshot", timeout = 1 })
   end)
 
