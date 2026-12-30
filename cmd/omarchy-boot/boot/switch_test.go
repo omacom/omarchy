@@ -2061,3 +2061,29 @@ func TestMkinitcpioHooksPreflightAndFinalize(t *testing.T) {
 		t.Fatalf("expected notice_key=finishInvalidHooks, got %q", nk)
 	}
 }
+
+func TestRevertRemovesCreatedCmdlineUnderRootDir(t *testing.T) {
+	r := &fakeRunner{
+		handler: func(_ []string, name string, args ...string) CmdResult {
+			switch name {
+			case "mountpoint":
+				return CmdResult{ExitCode: 1}
+			case "findmnt":
+				return CmdResult{Stdout: "/dev/nvme0n1p2[/@]\n"}
+			}
+			return CmdResult{}
+		},
+	}
+	w, _ := newTestSwitcher(t, r)
+	os.MkdirAll(w.rootPath("etc/cmdline.d"), 0o755)
+	dropin := w.rootPath("etc/cmdline.d/custom.conf")
+	os.WriteFile(dropin, []byte("quiet\n"), 0o644)
+	w.stateSet("phase", "staged")
+	w.stateSet("created_cmdline", "/etc/cmdline.d/custom.conf")
+	if err := w.Revert(); err != nil {
+		t.Fatalf("Revert failed: %v", err)
+	}
+	if FileExists(dropin) {
+		t.Fatalf("Revert did not remove created_cmdline drop-in under RootDir: %s", dropin)
+	}
+}

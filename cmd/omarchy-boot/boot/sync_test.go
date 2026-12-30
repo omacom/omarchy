@@ -2,6 +2,7 @@ package boot
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -2653,4 +2654,148 @@ func TestResolveInRootFollowsLinksBeforeParent(t *testing.T) {
 	if got, _, err := resolveInRoot(root, "etc/cmdline"); err != nil || got != want {
 		t.Fatalf("resolved cmdline to %q, want %q: %v", got, want, err)
 	}
+}
+
+func TestDispatchUnmountsOwnedTopAndForwardsErrors(t *testing.T) {
+	t.Run("Dispatch unmounts owned Top after locked command", func(t *testing.T) {
+		tmp := t.TempDir()
+		top := filepath.Join(tmp, "top")
+		unmounted := false
+		r := &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "findmnt":
+					if slices.Contains(args, "FSTYPE,FSROOT") {
+						return CmdResult{Stdout: "btrfs /@omarchy-boot\n"}
+					}
+					return CmdResult{Stdout: "/dev/nvme0n1p2[/@omarchy-boot]\n"}
+				case "mountpoint":
+					return CmdResult{ExitCode: 1}
+				case "mount":
+					return CmdResult{}
+				case "umount":
+					if slices.Contains(args, top) {
+						unmounted = true
+					}
+					return CmdResult{}
+				}
+				return CmdResult{}
+			},
+		}
+		s := &Syncer{
+			Store:    filepath.Join(tmp, "store"),
+			Top:      top,
+			LockPath: filepath.Join(tmp, "boot.lock"),
+			LockWait: time.Second,
+			Runner:   r,
+			Stdout:   io.Discard,
+			Stderr:   io.Discard,
+		}
+		// pin fails on missing snapshot, but Dispatch must still unmount Top it created.
+		if err := s.Dispatch([]string{"pin", "99"}); err == nil {
+			t.Fatal("expected pin to fail for missing snapshot")
+		}
+		if !unmounted {
+			t.Fatal("Dispatch did not unmount owned Top mount on exit")
+		}
+		if s.mountedTop {
+			t.Fatal("mountedTop flag not cleared after UnmountTop")
+		}
+	})
+
+	t.Run("NewSyncerFromEnv surfaces partition error when stderr is empty", func(t *testing.T) {
+		t.Setenv("OMARCHY_BOOT_ESP", "")
+		r := &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				if name == "omarchy-boot-partitions" {
+					return CmdResult{ExitCode: 127, Err: errors.New("executable file not found")}
+				}
+				return CmdResult{}
+			},
+		}
+		_, err := NewSyncerFromEnv(r, "sync")
+		if err == nil || err.Error() == "" {
+			t.Fatalf("expected non-empty error when omarchy-boot-partitions fails without stderr, got %v", err)
+		}
+	})
+
+	t.Run("buildUKI includes ukify stderr in error", func(t *testing.T) {
+		tmp := t.TempDir()
+		store := filepath.Join(tmp, "store")
+		imgDir := filepath.Join(store, "images/linux-omarchy-abc")
+		os.MkdirAll(imgDir, 0o755)
+		os.WriteFile(filepath.Join(imgDir, "vmlinuz"), []byte("k"), 0o644)
+		os.WriteFile(filepath.Join(imgDir, "initramfs.img"), []byte("i"), 0o644)
+		os.WriteFile(filepath.Join(imgDir, "manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.4.0\nCMDLINE=root=/dev/root\n"), 0o644)
+		r := &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "df":
+					return CmdResult{Stdout: "Avail\n1073741824\n"}
+				case "ukify":
+					return CmdResult{ExitCode: 1, Stderr: "stub /usr/lib/systemd/boot/efi/linuxx64.efi.stub not found\n", Err: errors.New("exit 1")}
+				}
+				return CmdResult{}
+			},
+		}
+		s := &Syncer{Store: store, Boot: filepath.Join(tmp, "esp"), UKIConfig: filepath.Join(tmp, "none"), Runner: r, Stdout: io.Discard, Stderr: io.Discard}
+		err := s.buildUKI("linux-omarchy-abc", []Profile{{ID: "omarchy", Pretty: "Omarchy", Order: 1, Cmdline: "root=/dev/root"}}, filepath.Join(tmp, "esp/EFI/Linux/out.efi"), "01234567", nil, "")
+		if err == nil || !strings.Contains(err.Error(), "linuxx64.efi.stub not found") {
+			t.Fatalf("expected ukify stderr in error, got %v", err)
+		}
+	})
+
+	t.Run("UKI-mode sync removes orphaned atomic Type 1 temp files", func(t *testing.T) {
+		tmp := t.TempDir()
+		store := filepath.Join(tmp, "store")
+		esp := filepath.Join(tmp, "esp")
+		live := filepath.Join(tmp, "live")
+		os.MkdirAll(filepath.Join(store, "images/linux-omarchy-abc"), 0o755)
+		os.MkdirAll(filepath.Join(store, "current"), 0o755)
+		os.MkdirAll(filepath.Join(esp, "loader/entries"), 0o755)
+		os.MkdirAll(filepath.Join(live, "usr/lib/modules/7.4.0"), 0o755)
+		os.WriteFile(filepath.Join(live, "usr/lib/modules/7.4.0/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/linux-omarchy-abc/vmlinuz"), []byte("k"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/linux-omarchy-abc/initramfs.img"), []byte("i"), 0o644)
+		os.WriteFile(filepath.Join(store, "images/linux-omarchy-abc/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.4.0\nCMDLINE=root=/dev/root\n"), 0o644)
+		os.Symlink("../images/linux-omarchy-abc", filepath.Join(store, "current/linux-omarchy"))
+		os.WriteFile(filepath.Join(tmp, "machine-id"), []byte("0123456789abcdef\n"), 0o644)
+		orphan := filepath.Join(esp, "loader/entries/omarchy-01234567-old.conf.123456")
+		os.WriteFile(orphan, []byte("partial"), 0o644)
+		r := &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "df":
+					return CmdResult{Stdout: "Avail\n1073741824\n"}
+				case "ukify":
+					for _, a := range args {
+						if out, ok := strings.CutPrefix(a, "--output="); ok {
+							os.WriteFile(out, []byte("uki"), 0o644)
+						}
+					}
+					return CmdResult{}
+				case "pacman":
+					return CmdResult{ExitCode: 0}
+				}
+				return CmdResult{}
+			},
+		}
+		s := &Syncer{
+			Store: store, ESP: esp, Boot: esp, LiveRootOverride: live,
+			MachineIDFile: filepath.Join(tmp, "machine-id"),
+			UKIConfig:     filepath.Join(tmp, "none"),
+			HWIDs:         filepath.Join(tmp, "none"),
+			EFIVarsDir:    filepath.Join(tmp, "none"),
+			TestMode:      true,
+			Runner:        r,
+			Stdout:        io.Discard,
+			Stderr:        io.Discard,
+		}
+		if err := s.CmdSync(); err != nil {
+			t.Fatalf("CmdSync failed: %v", err)
+		}
+		if FileExists(orphan) {
+			t.Fatal("UKI-mode CmdSync left orphaned atomic Type 1 temp file behind")
+		}
+	})
 }

@@ -360,6 +360,9 @@ func (s *Syncer) buildUKI(image string, sortedProfiles []Profile, out string, ns
 	ukiOut := filepath.Join(work, "uki.efi")
 	args = append(args, "--output="+ukiOut)
 	if res := s.Runner.Run("ukify", args...); res.Err != nil {
+		if detail := strings.TrimSpace(res.Stderr); detail != "" {
+			return fmt.Errorf("ukify could not build %s: %s", image, detail)
+		}
 		return fmt.Errorf("ukify could not build %s", image)
 	}
 	ukiInfo, err := os.Stat(ukiOut)

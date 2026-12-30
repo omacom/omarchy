@@ -72,7 +72,10 @@ func NewSyncerFromEnv(r Runner, subcmd string) (*Syncer, error) {
 			fmt.Fprint(os.Stderr, rawStderr)
 		}
 		if subcmd != "cmdline" && subcmd != "preferred" {
-			return nil, errors.New("")
+			if rawStderr != "" {
+				return nil, errors.New("")
+			}
+			return nil, errors.New(errMsg)
 		}
 	}
 
@@ -162,6 +165,7 @@ func (s *Syncer) Dispatch(args []string) error {
 			return err
 		}
 		defer lock.Close()
+		defer s.UnmountTop()
 		return fn()
 	}
 
@@ -525,6 +529,15 @@ func (s *Syncer) MountTop() error {
 		s.mountedTop = true
 	}
 	return nil
+}
+
+// UnmountTop unmounts s.Top if this Syncer created the mount.
+func (s *Syncer) UnmountTop() {
+	if !s.mountedTop || s.TestMode {
+		return
+	}
+	_ = s.Runner.Run("umount", s.Top)
+	s.mountedTop = false
 }
 
 // --- Kernels & Images ---------------------------------------------------------
@@ -1589,7 +1602,7 @@ func (s *Syncer) CmdSync() error {
 			}
 		}
 		s.cleanupType1Artifacts(ns, wantedConf, wantedImg,
-			[]string{fmt.Sprintf("omarchy-%s-*.conf", ns), fmt.Sprintf("omarchy-%s-*.conf.new", ns)},
+			[]string{fmt.Sprintf("omarchy-%s-*.conf", ns), fmt.Sprintf("omarchy-%s-*.conf.*", ns)},
 			false, true)
 	}
 

@@ -14,6 +14,7 @@ trap 'rm -f -- "$config"' EXIT
 
 # mkinitcpio sources the base and drop-ins as one script.
 cat -- "$conf_file" >"$config"
+printf '\n' >>"$config"
 if [[ -d $conf_dir ]]; then
   LC_ALL=C.UTF-8 find "$conf_dir" -maxdepth 1 -xtype f -name '*.conf' -printf '%f\0' |
     LC_ALL=C.UTF-8 sort -zVu |
@@ -24,6 +25,7 @@ if [[ -d $conf_dir ]]; then
       fi
       # An unprivileged preview must account for every drop-in.
       cat -- "$drop_in" >>"$config"
+      printf '\n' >>"$config"
     done
 fi
 

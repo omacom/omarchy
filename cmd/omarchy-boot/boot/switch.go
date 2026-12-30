@@ -2047,7 +2047,7 @@ func (w *Switcher) Revert() error {
 		}
 	}
 	for _, file := range strings.Fields(createdCmdline) {
-		if err := os.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := os.Remove(w.rootPath(strings.TrimPrefix(file, "/"))); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}
