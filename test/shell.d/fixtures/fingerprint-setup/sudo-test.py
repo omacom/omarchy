@@ -23,7 +23,9 @@ class SetupTest(unittest.TestCase):
       sudo_pam.configure(path, True)
       self.assertEqual(path.read_bytes(), active)
       sudo_pam.configure(path, False)
-      self.assertEqual(path.read_bytes(), original)
+      self.assertEqual(path.read_bytes(), original.replace(b"auth\tinclude", sudo_pam.POSITION + b"\nauth\tinclude"))
+      sudo_pam.configure(path, True)
+      self.assertEqual(path.read_bytes(), active)
 
       # Older Omarchy puts the same two rules ahead of the PAM header.
       fingerprint_first = sudo_pam.GATE + b"\n" + sudo_pam.FINGERPRINT + b"\n" + original
@@ -39,6 +41,7 @@ class SetupTest(unittest.TestCase):
       self.assertIsNone(sudo_pam.enabled(path))
       with self.assertRaises(ValueError):
         sudo_pam.configure(path, True)
+      sudo_pam.configure(path, True, initial=True)
       self.assertEqual(path.read_bytes(), custom)
 
   def test_system_prompt_recovery_checks_vendor_and_local_policy(self):
@@ -75,7 +78,7 @@ class SetupTest(unittest.TestCase):
       sudo_pam.configure(path, True)
       self.assertIs(sudo_pam.enabled(path), True)
       sudo_pam.configure(path, False)
-      self.assertEqual(path.read_bytes(), original)
+      self.assertEqual(path.read_bytes(), sudo_pam.POSITION + b"\n" + original)
       for custom in (block + password, password + module, password + block * 2,
                      password + marker + module.replace(b"optional", b"required")):
         with self.subTest(custom=custom):

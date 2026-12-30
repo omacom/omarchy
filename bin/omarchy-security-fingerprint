@@ -307,9 +307,9 @@ setup_fingerprint() {
   rm -f -- "$pending"
   echo -e "\e[32m\nPerfect! Fingerprint authentication is now configured.\e[0m"
   if omarchy-toggle-enabled lock-fingerprint-off; then
-    echo "You can use your fingerprint for sudo and polkit. Fingerprint screen unlock is off."
+    echo "Fingerprint screen unlock is off."
   else
-    echo "You can use your fingerprint for sudo, polkit, and lock screen (Super + Ctrl + L)."
+    echo "You can unlock the screen with your fingerprint (Super + Ctrl + L)."
   fi
 }
 

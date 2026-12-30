@@ -42,10 +42,10 @@ def rules(contents):
   methods = [fields for _, fields in auth]
   fingerprint = [GATE.split(), FINGERPRINT.split()]
   if methods in ([PASSWORD], [FIDO, PASSWORD]):
-    return auth[-1][0], (), False
+    return auth[-1][0], ()
   if methods in (fingerprint + [PASSWORD], fingerprint + [FIDO, PASSWORD], [FIDO] + fingerprint + [PASSWORD]):
     first = methods.index(fingerprint[0])
-    return auth[-1][0], (auth[first][0], auth[first + 1][0]), methods[first + 2] == FIDO
+    return auth[-1][0], (auth[first][0], auth[first + 1][0])
   raise ValueError("Custom PAM configuration")
 
 
@@ -65,33 +65,41 @@ def read_stack(path, fallback):
 def enabled(path=PAM, fallback=None):
   try:
     _, _, original = read_stack(path, fallback)
-    _, pair, _ = rules(original)
+    _, pair = rules(original)
     return bool(pair)
   except (OSError, ValueError):
     return None
 
 
-def configure(path, enable, fallback=None):
+def configure(path, enable, fallback=None, *, initial=False):
   # Lock the directory, since this operation replaces the target inode.
   directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
   try:
     fcntl.flock(directory, fcntl.LOCK_EX)
-    source, info, original = read_stack(path, fallback)
-    password, pair, before_key = rules(original)
+    try:
+      source, info, original = read_stack(path, fallback)
+      password, pair = rules(original)
+    except ValueError:
+      # An administrator-managed sudo stack need not prevent screen unlock.
+      if initial:
+        return
+      raise
     if bool(pair) == enable:
       return
     lines = original.splitlines(keepends=True)
-    position = password
+    position = 0 if initial else password
     for index, line in enumerate(lines):
       if line.rstrip(b"\r\n") == POSITION:
-        # Full setup may have reinstalled the pair since the last disable.
+        # An account's first enrollment must respect a machine-wide opt-out.
+        if initial:
+          return
         position = min(position, index)
         lines[index] = b""
     if enable:
       lines[position:position] = [GATE + b"\n", FINGERPRINT + b"\n"]
     else:
       del lines[pair[1]]
-      lines[pair[0]:pair[0] + 1] = [POSITION + b"\n"] if before_key else []
+      lines[pair[0]:pair[0] + 1] = [POSITION + b"\n"]
     fd, name = tempfile.mkstemp(dir=path.parent, prefix=".omarchy-pam-")
     try:
       with os.fdopen(fd, "wb") as staged:
@@ -119,12 +127,12 @@ if __name__ == "__main__":
   if sys.argv[1:] == ["status"]:
     print({True: "enabled", False: "disabled", None: "custom"}[enabled()])
     sys.exit(0)
-  if len(sys.argv) != 2 or sys.argv[1] not in ("enable", "disable", "enable-system-prompts") or os.geteuid() != 0:
-    sys.exit("Run as an administrator with enable, disable or enable-system-prompts.")
+  if len(sys.argv) != 2 or sys.argv[1] not in ("initial", "enable", "disable", "enable-system-prompts") or os.geteuid() != 0:
+    sys.exit("Run as an administrator with initial, enable, disable or enable-system-prompts.")
   try:
     if sys.argv[1] == "enable-system-prompts":
       configure(POLKIT, True, VENDOR_POLKIT)
     else:
-      configure(PAM, sys.argv[1] == "enable")
+      configure(PAM, sys.argv[1] != "disable", initial=sys.argv[1] == "initial")
   except (OSError, ValueError) as error:
     sys.exit(str(error))

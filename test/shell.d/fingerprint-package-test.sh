@@ -554,6 +554,17 @@ if (( EUID == 0 )) || unshare -Ur true 2>/dev/null; then
   authorize enable-lock
   [[ $(<"$CALL_LOG") == apply-lock ]] || fail "screen authorization runs only the fingerprint installer"
   pass "individual authorizations stay on the packaged entrypoint and change only their own service"
+  # Both enrollment paths run this PAM step after the next account verifies its first print.
+  sed "s|/etc/pam.d/|$scratch/pam/|g; s|/usr/share/omarchy/default/fingerprint/|$scratch/default/fingerprint/|g" \
+    "$ROOT/bin/omarchy-apply-fingerprint-pam" > "$scratch/apply-pam"
+  "${as_root[@]}" bash "$scratch/apply-pam"
+  ! grep -q 'pam_fprintd.so' "$scratch/pam/sudo" || fail "first enrollment respects the system-wide sudo opt-out"
+  authorize enable-sudo
+  grep -q 'pam_fprintd.so' "$scratch/pam/sudo" || fail "the panel can explicitly re-enable fingerprint sudo"
+  printf 'auth include system-auth\n' > "$scratch/pam/sudo"
+  "${as_root[@]}" bash "$scratch/apply-pam"
+  grep -q 'pam_fprintd.so' "$scratch/pam/sudo" || fail "first enrollment enables sudo on a fresh install"
+  pass "first enrollment enables fingerprint sudo unless it was explicitly disabled"
   printf 'import sys\nsys.exit(4)\n' > "$scratch/default/fingerprint/manage.py"
   mkfifo "$scratch/cancel"
   exec {panel}<>"$scratch/cancel"
