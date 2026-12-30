@@ -22,12 +22,9 @@ function put(id, service) {
 }
 
 function isLock(service) {
-  if (!service) return false
-  if (typeof service.currentlyLocked === "function") return "strandedLockResolved" in service
-  // Lock clones created before currentlyLocked() existed still declare the
-  // same locked/strandedLockResolved contract shell.qml's legacy publisher
-  // reads; recognizing them keeps their Polkit gate working.
-  return "locked" in service && "strandedLockResolved" in service
+  // Older lock clones publish locked without a currentlyLocked() method.
+  return service && "strandedLockResolved" in service
+    && (typeof service.currentlyLocked === "function" || "locked" in service)
 }
 
 function watchLock(service, watching) {
@@ -52,10 +49,8 @@ function syncPolkitLock() {
     var service = services[keys[i]]
     if (!isLock(service)) continue
     hasLock = true
-    var lockedNow = typeof service.currentlyLocked === "function"
-      ? service.currentlyLocked()
-      : !!service.locked
-    blocked = blocked || !service.strandedLockResolved || service.strandedLock || lockedNow
+    blocked = blocked || !service.strandedLockResolved || service.strandedLock
+      || (typeof service.currentlyLocked === "function" ? service.currentlyLocked() : !!service.locked)
   }
   for (var j = 0; j < keys.length; j++) {
     var agent = services[keys[j]]
