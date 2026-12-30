@@ -1112,6 +1112,9 @@
   "install.ai.desktop.claude": {
     "label": "Claude"
   },
+  "install.ai.desktop.granola": {
+    "label": "Granola"
+  },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
@@ -1464,6 +1467,9 @@
   },
   "remove.dictation.voxtype": {
     "label": "Voxtype"
+  },
+  "remove.ai.desktop.granola": {
+    "label": "Granola"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"

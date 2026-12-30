@@ -1,0 +1,64 @@
+#!/bin/bash
+
+# omarchy:summary=Remove the Granola desktop app along with its runtime caches.
+# omarchy:requires-sudo=true
+
+# -u so an unset HOME is an error rather than a set of rm -rf paths rooted at /.
+set -euo pipefail
+: "${HOME:?}"
+
+# The app rewrites ~/.config/Granola for as long as it runs, so a removal that
+# leaves it running deletes the directory and watches it come straight back.
+pkill -x granola 2>/dev/null || true
+
+echo "Removing Granola..."
+omarchy-pkg-drop granola
+
+rm -rf "$HOME/.cache/Granola"
+
+# What is left is the user's: logins, local meeting cache, and settings in
+# ~/.config/Granola, along with any launcher flags in ~/.config/granola-flags.conf.
+# Keeping them stays the default -- finding your session intact after a
+# reinstall is the better surprise -- while interactive removal asks with
+# default no so a complete removal does not leave credentials behind. Without
+# a terminal to ask in, keeping it is the answer -- and gum draws the prompt
+# on stderr, so a redirected stderr would block on a question nobody can see.
+had_config=false
+had_flags=false
+[[ -d $HOME/.config/Granola ]] && had_config=true
+[[ -f $HOME/.config/granola-flags.conf ]] && had_flags=true
+
+data_removed=false
+if [[ $had_config == "true" || $had_flags == "true" ]] && [[ -t 0 && -t 2 ]]; then
+  # du answers non-zero when a path is missing, and pipefail would turn that
+  # into an aborted removal; the size is worth no such thing.
+  size=$(du -shc "$HOME/.config/Granola" "$HOME/.config/granola-flags.conf" 2>/dev/null | tail -1 | cut -f1 || true)
+  # du glues the unit to the number ("1.2G"); write the number with the
+  # language's decimal separator and digits.
+  if [[ $size =~ ^([0-9]+([.,][0-9]+)?)([A-Za-z]*)$ ]] && number=$(omarchy-i18n --number "${BASH_REMATCH[1]/,/.}"); then
+    size="$number${BASH_REMATCH[3]}"
+  fi
+  if gum confirm --default=false --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n granola.deleteData "$size")"; then
+    rm -rf "$HOME/.config/Granola"
+    rm -f "$HOME/.config/granola-flags.conf"
+    data_removed=true
+  fi
+fi
+
+echo ""
+echo "Granola has been removed."
+if [[ $data_removed == "true" ]]; then
+  if [[ $had_config == "true" && $had_flags == "true" ]]; then
+    echo "Its logins, settings, local meeting cache in ~/.config/Granola, and ~/.config/granola-flags.conf are gone too."
+  elif [[ $had_config == "true" ]]; then
+    echo "Its logins, settings, and local meeting cache in ~/.config/Granola are gone too."
+  else
+    echo "Your launcher flags in ~/.config/granola-flags.conf are gone too."
+  fi
+elif [[ $had_config == "true" && $had_flags == "true" ]]; then
+  echo "Nothing of yours was touched: your logins and settings remain in ~/.config/Granola, and your flags in ~/.config/granola-flags.conf."
+elif [[ $had_config == "true" ]]; then
+  echo "Nothing of yours was touched: your logins and settings remain in ~/.config/Granola."
+elif [[ $had_flags == "true" ]]; then
+  echo "Nothing of yours was touched: your launcher flags remain in ~/.config/granola-flags.conf."
+fi
