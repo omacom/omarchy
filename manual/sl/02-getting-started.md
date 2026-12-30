@@ -1,49 +1,76 @@
-# Prvi koraki
+# Namestitev sistema Omarchy
 
-Omarchy se namesti z ISO-jem. Izberete lahko med namestitvijo na celoten disk, ki prevzame celoten pogon, ali namestitvijo v prosti prostor, ki Omarchy namesti v nedodeljeni prostor na pogonu — tako izvedete dvojni zagon poleg Windows ali drugega OS (glejte [namestitev z dvojnim zagonom](50-dual-boot-install.md) — upoštevajte, da boste morali v Windows najprej izklopiti BitLocker). V obeh primerih je namestitev privzeto nastavljena na polno šifriranje, možnost za celoten disk pa bo izbrisala izbrani pogon, zato pred uporabo obstoječega pogona obvezno naredite varnostno kopijo!
+Na računalniku Apple Silicon Mac namestite iz sistema macOS, brez slike ISO ali ključka USB. Glejte [Omarchy za Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon).
 
-Na Macu z Apple Silicon namestitev namesto tega izvedete iz macOS, brez ISO-ja ali USB ključka. Glejte [Omarchy za Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon).
+Na drugih podprtih napravah se Omarchy namesti s ključka USB v manj kot minuti na najhitrejših sodobnih napravah in v največ 5 minutah tudi na starejšem računalniku. Namestitev je vedno v celoti šifrirana, namestitev na celoten disk pa izbriše izbrani pogon, zato pred uporabo obstoječega pogona obvezno naredite varnostno kopijo!
 
-Najprej [prenesite ISO Omarchy](https://omarchy.org/), ga namestite na USB ključek (v Windows uporabite [Rufus](https://rufus.ie/), na Macu [balenaEtcher](https://etcher.balena.io/), v Linuxu pa [caligula](https://github.com/ifd3f/caligula)) in zaženite računalnik s ključka.
+1. [Prenesite sliko ISO sistema Omarchy](https://omarchy.org/) za svojo napravo (glejte [katero sliko ISO](#which-iso) spodaj).
+2. Zapišite jo na ključek USB. V sistemu Windows uporabite [Rufus](https://rufus.ie/), na računalniku Mac [balenaEtcher](https://etcher.balena.io/), v sistemu Linux pa [caligula](https://github.com/ifd3f/caligula).
+3. Izklopite **Secure Boot** v nastavitvah UEFI (zaslon vdelane programske opreme, ki ga starejši osebni računalniki imenujejo BIOS), vendar pustite **TPM 2.0** vklopljen. Omarchy podpira Secure Boot, vendar se ključek USB z vklopljeno možnostjo še ne more zagnati, zato ga [nastavite](49-security.md#secure-boot), ko je Omarchy nameščen.
+4. Zaženite se s ključka.
+5. Odgovorite na vprašanja o konfiguraciji in jih potrdite takole:
 
-_V BIOS-u morate izklopiti Secure Boot in/ali TPM. Za namestitev Omarchy ju morate izklopiti. Gre za Microsoftova varnostna mehanizma, namenjena Windows in z Microsoftom povezanim distribucijam Linuxa._
+![Pregledna tabela namestitvenega programa z vašimi odgovori ter možnostma Da in »Ne, spremeni« spodaj](images/install-config.webp)
 
-Nato odgovorite na vprašanja o konfiguraciji in jih potrdite takole:
+6. Izberite pogon za namestitev, se usedite nazaj in uživajte v predstavi namestitve.
 
- ![install-config](images/install-config.webp)
-
-Nato izberite pogon za namestitev ter se usedite in opazujte predstavo namestitve. Na najhitrejših sodobnih računalnikih je lahko končana v manj kot minuti, a tudi na starejšem računalniku ne bi smela trajati več kot 5 minut.
-
- ![install-done](images/install-done.webp)
+![Namestitveni program sporoča, da je bil Omarchy nameščen v 2,51 sekunde, z gumbom Ponovno zaženi zdaj](images/install-done.webp)
 
 Zdaj ste pripravljeni na Omarchy!
 
+Niste pripravljeni na namestitev? Na pozdravnem zaslonu namestitvenega programa pritisnite `Space`, da preizkusite celotno namizje Omarchy, ne da bi se dotaknili svojih diskov. Strojna oprema in gonilniki vaše naprave so nastavljeni za sejo, zato lahko zares preizkusite Wi-Fi, zvok, teme in aplikacije.
+
+### Katero sliko ISO
+
+Na voljo so tri slike ISO, zato izberite tisto za svojo napravo:
+
+- **x86** za osebne računalnike s procesorjem Intel ali AMD.
+- **ARM** za NVIDIA DGX Spark, prenosnike RTX Spark podjetij ASUS in Dell ter Raspberry Pi 4.
+- **Snapdragon** za prenosnike s procesorjem Qualcomm Snapdragon.
+
+V celinski Kitajski namesto tega prenesite slike ISO kitajske izdaje z [omarchy.cn](https://omarchy.cn/).
+
+### Namestitev na celoten disk ali dvojni zagon
+
+Namestitveni program ponuja dve vrsti namestitve:
+
+- **Namestitev na celoten disk** prevzame celoten pogon in ga izbriše.
+- **Namestitev v prosti prostor** namesti Omarchy v nedodeljeni prostor na pogonu. Tako lahko uporabljate dvojni zagon poleg sistema Windows ali drugega operacijskega sistema. Najprej boste morali v sistemu Windows izklopiti BitLocker. Glejte [namestitev z dvojnim zagonom](04-dual-boot-install.md).
+
 ### Uporabite žično tipkovnico ali tipkovnico 2.4ghz!
 
-Šifriranje celotnega diska vam ob zagonu ne bo omogočilo vnosa gesla s tipkovnico Bluetooth. Tako kot tipkovnice Bluetooth ne morete uporabiti za vstop v BIOS na PC-ju. Potrebovali boste tipkovnico, ki uporablja sprejemnik 2.4ghz ali kabel (kar je zaradi zakasnitve tako ali tako veliko bolj prijetno!). Osebno obožujem [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
+Šifriranje celotnega diska vam ob zagonu ne bo omogočilo vnosa gesla s tipkovnico Bluetooth, tako kot tipkovnice Bluetooth ne morete uporabiti za vstop v BIOS na osebnem računalniku. Potrebovali boste tipkovnico, ki uporablja ključek 2.4ghz ali kabel (kar je tako ali tako veliko lepše zaradi zakasnitve!). Osebno obožujem [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
 
 ### Namestitev za drugega lastnika
 
-Če računalnik nastavljate za nekoga drugega — družinskega člana, novega zaposlenega, kupca — na osebna vprašanja ne bi smeli odgovarjati v njihovem imenu. Na čisto prvem zaslonu namestitvenega programa (izbira tipkovnice) pritisnite `Ctrl + C` in Omarchy vam bo namesto tega ponudil, da računalnik pripravite za drugega lastnika. Sistem se namesti takoj, vsa osebna nastavitev — razporeditev tipkovnice, uporabniško ime, geslo — pa je odložena do prvega zagona računalnika. Pogon je še vedno šifriran, geslo, ki ga novi lastnik izbere ob tem prvem zagonu, pa postane tudi geslo za šifriranje. (Računalnik, ki ste ga že uporabljali, lahko predate tudi brez ponovne namestitve — glejte [ponastavitev računalnika](48-security.md).)
+Če napravo nastavljate za nekoga drugega (družinskega člana, novega zaposlenega, kupca), ne bi smeli namesto njega odgovarjati na osebna vprašanja. Na čisto prvem zaslonu namestitvenega programa (izbira tipkovnice) pritisnite `Ctrl + C` in Omarchy bo namesto tega ponudil pripravo naprave za drugega lastnika.
+
+Sistem se namesti takoj, vendar se vsa osebna nastavitev (razporeditev tipkovnice, uporabniško ime, geslo) odloži do prvega zagona naprave. Pogon je še vedno šifriran, geslo, ki ga novi lastnik izbere ob tem prvem zagonu, pa postane tudi geslo za šifriranje.
+
+Napravo, ki ste jo že uporabljali, lahko predate tudi brez ponovne namestitve. Glejte [ponastavitev računalnika](49-security.md).
 
 ### Nenadzorovane namestitve
 
-ISO lahko namestitev izvede tudi povsem sam — brez tipkovnice, brez čarovnika — ko mu konfiguracijo predate na drugem pogonu. Tako Omarchy obravnavate kot osnovno sliko za VM in flote računalnikov. Glejte [nenadzorovane namestitve](51-unattended-installs.md).
+Slika ISO se lahko namesti tudi popolnoma samostojno, brez tipkovnice in brez čarovnika, ko dobi svojo konfiguracijo na drugem pogonu. Tako lahko Omarchy obravnavate kot osnovno sliko za VM in skupine naprav. Glejte [nenadzorovane namestitve](06-unattended-installs.md).
 
 ### Šifriranje
 
-Omarchy je vedno nameščen s šifriranjem. To je varna in odgovorna izbira za vsak računalnik, ki ga je mogoče izgubiti ali ukrasti. Ne želite, da bi kdorkoli z dostopom do vaše strojne opreme lahko prišel do vaših podatkov!
+Namestitve brez šifriranja ni mogoče izbrati. To je varna in odgovorna izbira za vsak računalnik, ki ga je mogoče izgubiti ali ukrasti. Ne želite, da bi lahko kdorkoli z dostopom do vaše strojne opreme prišel do vaših podatkov!
 
-Za računalnik, ki se mora zagnati, ne da bi bil kdo tam in vtipkal geslo za disk, kot je oddaljeni računalnik ali računalnik, ki ste ga predali agentu, namesto tega vklopite [prijava brez gesla](48-security.md#passwordless-login).
+Za napravo, ki se mora zagnati, ne da bi bil kdo zraven in vtipkal geslo za disk, na primer oddaljena naprava ali naprava, ki ste jo predali agentu, namesto tega vklopite [Prijava brez gesla](49-security.md#passwordless-login).
 
 ### Jezik
 
-Omarchy govori 50 jezikov — isti nabor kot omarchy.org — in angleščina je privzeti jezik. Za preklop odprite meni Omarchy in pojdite na _Nastavitev > Regija > Jezik_ ali v terminalu zaženite `omarchy language <code>` (`omarchy language list` pokaže kode). Meni, namizje in obvestila Omarchy takoj spremenijo jezik, vsaka aplikacija, ki jo odprete pozneje, pa prav tako. Aplikacije, ki so že odprte, preklopijo, ko jih znova zaženete.
+Omarchy govori 50 jezikov, enak nabor kot omarchy.org, privzeti jezik pa je angleščina. Za preklop odprite meni Omarchy in pojdite na _Nastavitve > Regija > Jezik_ ali v terminalu zaženite `omarchy language <code>` (`omarchy language list` prikaže kode). Meni, namizje in lastna obvestila sistema Omarchy takoj spremenijo jezik, vsaka aplikacija, ki jo odprete pozneje, pa jim sledi. Aplikacije, ki so že odprte, se preklopijo, ko jih znova zaženete.
 
-Če želite obdržati jezik, a datume, čase, številke, denar, enote in velikosti papirja pisati tako, kot to počne druga regija (recimo angleščina z evropskimi datumi in 24-urno uro), izberite regijo pod _Nastavitev > Regija > Oblike_, kjer vsaka izbira pokaže vzorec, ali zaženite `omarchy region formats <code>` (`omarchy region formats list` pokaže kode). _Enako kot jezik_ vas vrne na oblike samega jezika. Tako kot preklop jezika tudi to doseže aplikacije, ki jih odprete pozneje.
+![Meni Omarchy preklaplja med angleščino, katalonščino, grščino, poljščino in singalščino](images/language-menu.webp)
 
-Omarchy je na voljo v dveh izdajah. Kitajska izdaja ima kitajska zrcala Omarchy ter aplikacije, ki delujejo na celinski Kitajski, namesto blokiranih, skupaj z njihovimi bližnjicami; globalna izdaja je vse ostalo. Namestitveni program kitajsko izdajo izbere na podlagi časovnega pasu celinske Kitajske. Za preklop izberite _Kitajska_ ali _Globalna_ pod _Nastavitev > Regija > Izdaja_ ali zaženite `omarchy region set cn` ali `omarchy region set global`. Takoj doda aplikacije in bližnjice izdaje ter posodobi sistem iz njenih zrcal; razvojna orodja, kot so npm, pip in Go, sledijo po naslednjem ponovnem zagonu.
+Če želite obdržati jezik, vendar datume, čase, številke, denar, enote in velikosti papirja zapisovati tako, kot to počne druga regija (na primer angleščina z evropskimi datumi in 24-urno uro), izberite regijo pod _Nastavitve > Regija > Oblike_, kjer vsaka izbira prikaže vzorec, ali zaženite `omarchy region formats <code>` (`omarchy region formats list` prikaže kode). _Enako kot jezik_ se vrne na oblike samega jezika. Tako kot preklop jezika tudi ta sprememba doseže aplikacije, ki jih odprete pozneje.
+
+Omarchy je na voljo v dveh izdajah. Kitajska izdaja ima kitajska zrcala sistema Omarchy (strežnike, s katerih se prenašajo posodobitve) in aplikacije, ki delujejo v celinski Kitajski, namesto blokiranih, skupaj z njihovimi bližnjicami na tipkovnici. Globalna izdaja je vse ostalo. Namestitveni program izbere kitajsko izdajo na podlagi časovnega pasu celinske Kitajske.
+
+Za preklop izberite _Kitajska_ ali _Globalna_ pod _Nastavitve > Regija > Izdaja_ ali zaženite `omarchy region set cn` ali `omarchy region set global`. Takoj doda aplikacije in bližnjice na tipkovnici izdaje ter posodobi sistem z njenih zrcal; razvojna orodja, kot so npm, pip in Go, sledijo po naslednjem ponovnem zagonu.
 
 ### Pomoč, če obtičite
 
-Če obtičite, lahko v kanalu _#omarchy-help_ na [Discordu skupnosti](https://omarchy.org/discord) običajno najdete nekoga, ki vam je pripravljen pomagati.
+Če obtičite, lahko običajno najdete nekoga, ki vam je pripravljen pomagati, v kanalu _#omarchy-help_ na [skupnostnem Discordu](https://omarchy.org/discord).

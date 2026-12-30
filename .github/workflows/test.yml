@@ -40,11 +40,11 @@ jobs:
       SITE: https://nightly.omarchy.org
       PREBUILT_QEMU_IMAGE: ghcr.io/omacom/omarchy-ci-qemu:latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           path: src/omarchy
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           repository: omacom/omarchy-pkgs
           path: src/omarchy-pkgs
@@ -127,6 +127,33 @@ jobs:
           fi
           echo "IMAGE_DIR=$image_dir" >>"$GITHUB_ENV"
 
+      # The VM has the last release, which can be from before a Go core changed.
+      - name: Test and build Go cores
+        run: |
+          uid=$(id -u)
+          gid=$(id -g)
+          docker run --rm -e HOME=/tmp \
+            -v "$PWD/src/omarchy:/omarchy" -w /omarchy docker.io/library/golang:1.27 \
+            sh -euc '
+              apt-get update -qq
+              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends sqlite3 zstd >/dev/null
+              exec setpriv --reuid="'"$uid"'" --regid="'"$gid"'" --clear-groups sh -euc '\''
+                for mod in cmd/*/go.mod; do
+                  [ -e "$mod" ] || continue
+                  dir=${mod%/go.mod}
+                  name=${dir##*/}
+                  (
+                    cd "$dir"
+                    test -z "$(gofmt -l .)"
+                    go vet ./...
+                    go test -race ./...
+                    CGO_ENABLED=0 go build -trimpath -o "build/${name}-core" .
+                    go test -c -o "build/${name}.test" .
+                  )
+                done
+              '\''
+            '
+
       # QEMU runs in an Arch container on the runner's KVM: Arch's current QEMU
       # (11) instead of Ubuntu's older one, sized to the runner's CPUs and RAM,
       # with its throwaway overlay in a RAM tmpfs and cache=unsafe.
@@ -206,7 +233,7 @@ jobs:
       # the failing files' output into the job log. GitHub's artifact service
       # can fail on its own, so the upload never changes the verdict and
       # never holds the job for long.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@v7.0.2
         if: failure()
         continue-on-error: true
         timeout-minutes: 2
@@ -215,3 +242,13 @@ jobs:
           path: out/
           if-no-files-found: ignore
           retention-days: 14
+
+  verify-lockfile:
+    name: verify-lockfile
+    runs-on: ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && 'namespace-profile-default' || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/gh-actions-lock@verify/v0.5.1
