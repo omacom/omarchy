@@ -763,16 +763,18 @@ function looseSpeller(fuzzyMatch, words) {
     if (!slips[term]) slips[term] = term.length < 4 ? [] : words.filter(function(word) {
       return fuzzyMatch.oneEdit(term, word) || fuzzyMatch.oneEdit(singular(term), word)
     })
-    var meant = null, plural = false
+    var meant = null, extra = 0
     for (var s2 = 0; s2 < slips[term].length && !meant; s2++) {
       var word = slips[term][s2]
       var names = text.nameWords.split(" ")
-      if (names.indexOf(word) >= 0) meant = word
-      else if (names.indexOf(word + "s") >= 0 || names.indexOf(word + "es") >= 0) {
-        meant = word; plural = true
+      if (names.indexOf(word) >= 0) {
+        meant = word
+        if (!fuzzyMatch.oneEdit(term, word)) extra = 1
+      } else if (names.indexOf(word + "s") >= 0 || names.indexOf(word + "es") >= 0) {
+        meant = word; extra = 1
       }
     }
-    return meant ? { name: meant, gap: letter * (plural ? 2 : 1), slip: true } : null
+    return meant ? { name: meant, gap: letter * (1 + extra), slip: true } : null
   }
 }
 
