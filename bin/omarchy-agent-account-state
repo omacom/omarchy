@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:summary=Read and change the registry of Claude, Codex, Grok, and Gemini subscription accounts
+# omarchy:args=<registry|home|homes|desktop|list|refresh|begin|register|relogin|recover|use|rename|remove|threshold|link|alert> [provider] [args...]
+# omarchy:hidden=true
+
+exec omarchy-agents-core account state "$@"
