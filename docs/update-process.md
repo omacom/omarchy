@@ -118,6 +118,7 @@ omarchy-update
   ├─ omarchy-update-requires-free-space
   │    └─ abort below the configured free-space threshold on /
   ├─ confirm unless -y
+  ├─ stop if running from a Limine snapshot, before requesting sudo
   ├─ authorize sudo once, then keep the timestamp fresh in the background
   ├─ omarchy-update-pkg-prune
   │    └─ trim the pacman cache to two versions per package, deliberately
@@ -138,17 +139,18 @@ omarchy-update
   │  warns and the update continues)
   ├─ update AUR packages (a failed AUR update warns and the update continues)
   ├─ omarchy-update-boot, then stop the keepalive
-  │    └─ the platform's boot package proves the boot files boot the updated system
+  │    ├─ on x86 with Limine, check for interrupted kernel work and repair it
+  │    └─ run the platform's update-verify entrypoint when present
   ├─ omarchy-update-stay-awake stop
   │    └─ release the sleep inhibitor and restore shell idle state, if changed
-  └─ offer the unprivileged reboot prompt, only when the boot files were verified
+  └─ offer the unprivileged reboot prompt unless the boot check failed
 ```
 
 Important behavior:
 
 - `omarchy update`, `omarchy-refresh-pacman` and `omarchy-channel-set` are ordinary scripts that run with the caller's environment, so hooks and mise see the user's own PATH. They gain no privilege of their own beyond the `sudo` calls they make.
 - In dev-link mode, `omarchy update` fast-forwards the active checkout from its configured upstream before changing system packages or running migrations.
-- Sudo behaves as it does everywhere else: one password is good for 10 minutes in the same terminal (`etc/sudoers.d/omarchy-sudo-timeout`), and no Omarchy command invalidates it. The update asks once right after confirmation (it runs inside `script`'s own pseudo-terminal, so a password typed in the calling terminal does not carry in), then a background keepalive refreshes the timestamp every minute so long downloads, migrations, hooks, AUR builds, and mise never outlast it. If the keepalive cannot refresh (for example after an NTP clock step or a revoked temporary passwordless sudo grant invalidates sudo's timestamp), it warns, sends a critical sticky desktop notification, and records the loss so the next privileged step boundary re-authenticates before starting work, clearing the notification once re-authenticated or when the update exits. Failed re-authentication stops a required step. If authorization fails for AUR updates, the updater skips them and continues to boot verification. Every step shares that authorization, and the keepalive stops after the boot check. The authorization runs a command rather than `sudo -v`, so passwordless sudo still needs no prompt. Stay-awake reuses a cached authorization non-interactively when it has no terminal, rather than asking through polkit.
+- Sudo behaves as it does everywhere else: one password is good for 10 minutes in the same terminal (`etc/sudoers.d/omarchy-sudo-timeout`), and no Omarchy command invalidates it. The update requests sudo authorization after confirmation and the Limine snapshot check (it runs inside `script`'s own pseudo-terminal, so a password typed in the calling terminal does not carry in), then a background keepalive refreshes the timestamp every minute so long downloads, migrations, hooks, AUR builds, and mise never outlast it. If the keepalive cannot refresh (for example after an NTP clock step or a revoked temporary passwordless sudo grant invalidates sudo's timestamp), it warns, sends a critical sticky desktop notification, and records the loss so the next privileged step boundary re-authenticates before starting work, clearing the notification once re-authenticated or when the update exits. Failed re-authentication stops a required step. If authorization fails for AUR updates, the updater skips them and continues to boot verification. Every step shares that authorization, and the keepalive stops after the boot check. The authorization runs a command rather than `sudo -v`, so passwordless sudo still needs no prompt. Stay-awake reuses a cached authorization non-interactively when it has no terminal, rather than asking through polkit.
 - AUR packages build against the upgraded system, so they run after it, under the same authorization as everything else.
 - Sleep inhibition authenticates before detaching, drops the held command back to the caller, and closes both update lock descriptors before the persistent process starts. Cleanup accepts only caller-owned, mode-0600, single-link state and revalidates the recorded PID, process start time, owner, and random token immediately before every signal.
 - Channel switching finishes with `pacman -S --needed` for the destination packages, in a system scope on booted systems. The switch sets up the scope itself because the preceding refresh can install an older release without the helper. If the terminal session survives, the switch hands off to the destination's own `omarchy update`.
@@ -161,7 +163,20 @@ Important behavior:
   `omarchy-migrate` after pacman finishes.
 - A failure should leave enough output in `/tmp/omarchy-update.log` and the
   terminal transcript to debug.
-- The boot check is the [lifecycle dispatch](lifecycle-dispatch.md) operation `update-verify`, a no-op on platforms with no registered boot package. On x86 with Limine, this step also resumes kernel work skipped by an interrupted package update when installed kernels lack module indexes or the Limine menu still names an older kernel version. It retries DKMS builds, repairs the indexes and rebuilds the Limine images. A failed driver build keeps the retry marker even after image repair. The updater refuses to start package work from a Limine snapshot on any architecture because its package hooks would write to the live EFI system partition. The boot check is the last sudo-capable step, after AUR packages, so it also covers the initramfs rebuilds they trigger. When it fails, the update finishes its remaining steps, then exits non-zero without the reboot prompt: the update is not finished. A machine without its platform's boot package at all predates it: the update warns that its boot files were not verified and finishes. There is no check before the packages change: where `omarchy-hw-platform` can't tell the platform, the update installs its packages, and the update then fails verification, without the reboot prompt.
+- After confirmation, the updater checks for a Limine snapshot on every
+  architecture. It stops before sudo authorization or package changes because
+  package hooks would write to the live EFI system partition.
+- After AUR packages, `omarchy-update-boot` runs the last checks that can use
+  sudo. On x86 with Limine it first runs `sudo omarchy-boot-rebuild --recover-limine`.
+  A pending retry marker, missing module indexes or missing entries for installed
+  kernels in the live Limine menu trigger recovery. It retries DKMS builds, repairs the indexes and rebuilds the images.
+  A failed driver build keeps the retry marker even after image repair.
+- The helper then resolves the [lifecycle dispatch](lifecycle-dispatch.md)
+  operation `update-verify` as the user. Only a registered entrypoint runs
+  under sudo. A machine that predates its platform's boot package receives a
+  warning if the package is absent. If platform detection, recovery or
+  verification fails, the updater releases Stay Awake and exits non-zero
+  without offering a reboot.
 
 ## Path 2: direct `sudo pacman -Syu` attempt
 

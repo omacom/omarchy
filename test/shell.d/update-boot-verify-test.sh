@@ -97,7 +97,8 @@ for platform in x86 aarch64; do
   TEST_BOOT_BACKEND=limine TEST_ROOT_FSTYPE=overlay run_update "$platform" "$tmp/failing"
   (( status == 1 )) && ! grep -q 'step:omarchy-update-\(keyring\|system-pkgs\)' "$SUDO_TEST_LOG" && ! reboot_offered ||
     fail "$platform: a Limine snapshot update stops before package steps or reboot" "$(cat "$SUDO_TEST_LOG")"
-  grep -q 'Cannot update from a Limine snapshot' "$tmp/err" || fail "the snapshot guard explains how to proceed" "$(cat "$tmp/err")"
+  ! grep -q '^sudo ' "$SUDO_TEST_LOG" || fail "$platform: the snapshot guard runs before authorization" "$(cat "$SUDO_TEST_LOG")"
+  grep -qF -- "$(omarchy-i18n update.limineSnapshot)" "$tmp/err" || fail "the snapshot guard explains how to proceed" "$(cat "$tmp/err")"
   pass "$platform: Limine snapshot updates stop before touching packages and the shared ESP"
 done
 
