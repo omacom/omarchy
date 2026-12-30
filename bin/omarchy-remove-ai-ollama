@@ -13,6 +13,51 @@ echo "Removing Ollama..."
 omarchy-pkg-drop ollama ollama-cuda ollama-rocm ollama-vulkan
 rm -rf /var/lib/ollama"
 
+# The store may have been moved to another folder or drive by the ML tools.
+dropin="${OMARCHY_OLLAMA_DROPIN:-/etc/systemd/system/ollama.service.d/omarchy-models.conf}"
+if [[ -f $dropin ]]; then
+  store=$(python3 - "$dropin" <<'PY'
+import json, re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+def parse_val(raw):
+  raw = raw.strip()
+  if raw.startswith('"') and raw.endswith('"'):
+    try:
+      return json.loads(raw)
+    except ValueError:
+      return raw[1:-1]
+  return raw
+m = re.search(r'^BindPaths=(.+)$', text, re.M)
+if m:
+  val = parse_val(m.group(1)).replace("%%", "%")
+  src = val.split(":", 1)[0]
+  if src:
+    print(src)
+    sys.exit(0)
+m = re.search(r'^Environment=(.+)$', text, re.M)
+if m:
+  val = parse_val(m.group(1)).replace("%%", "%")
+  if val.startswith("OLLAMA_MODELS="):
+    print(val.split("=", 1)[1])
+PY
+)
+  if [[ $store == /* ]]; then
+    if [[ -d $store ]]; then
+      # Only Ollama's own folders: a chosen store can also hold Modelfiles or GGUFs.
+      "${OMARCHY_SUDO:-sudo}" rm -rf -- "$store/blobs" "$store/manifests"
+      "${OMARCHY_SUDO:-sudo}" rmdir -- "$store" 2>/dev/null || echo "Kept the other files in $store."
+    else
+      echo "Models in $store were not found. If that drive is unplugged, delete them when it is back."
+    fi
+  fi
+  "${OMARCHY_SUDO:-sudo}" rm -f "$dropin"
+  "${OMARCHY_SUDO:-sudo}" systemctl daemon-reload
+fi
+env_file="${XDG_CONFIG_HOME:-$HOME/.config}/environment.d/omarchy-ml-data.conf"
+if [[ -f $env_file ]]; then
+  sed -i '/^OLLAMA_MODELS=/d' "$env_file"
+fi
+
 rm -rf "$HOME/.ollama"
 
 echo ""

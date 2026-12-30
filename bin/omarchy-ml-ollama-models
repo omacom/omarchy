@@ -1,0 +1,126 @@
+#!/bin/bash
+
+# omarchy:summary=Move the system Ollama model store and update its service
+# omarchy:args=<directory>
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+target=$(realpath -m -- "${1:?A model directory is required}")
+[[ $target != *$'\n'* && $target != *$'\r'* && $target != *":"* ]] || { echo "The model directory cannot contain a newline or colon." >&2; exit 1; }
+
+[[ $target != "/" && "$HOME/" != "$target/"* ]] ||
+  { echo "Choose a folder just for models, not your home directory or one above it." >&2; exit 1; }
+# Without the service account the store could not be made writable for it.
+if ! id ollama >/dev/null 2>&1; then
+  echo "Ollama is not installed yet. Install it, then run this again to move its models to $target."
+  exit 0
+fi
+
+# One move at a time, from reading the current store to the restart, so two
+# runs cannot leave the service and its settings pointing at different places.
+lock_dir="${XDG_RUNTIME_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/ml}"
+mkdir -p "$lock_dir"
+exec 9>"$lock_dir/omarchy-ml-ollama-models.lock"
+flock 9
+
+dropin="${OMARCHY_OLLAMA_DROPIN:-/etc/systemd/system/ollama.service.d/omarchy-models.conf}"
+environment=$(systemctl show --property=Environment --value ollama.service 2>/dev/null || true)
+store=$(python3 - "$dropin" "$environment" <<'PY'
+import json, os, re, shlex, sys
+dropin, env = sys.argv[1], sys.argv[2]
+def parse_val(raw):
+  raw = raw.strip()
+  if raw.startswith('"') and raw.endswith('"'):
+    try:
+      return json.loads(raw)
+    except ValueError:
+      return raw[1:-1]
+  return raw
+if os.path.isfile(dropin):
+  text = open(dropin, encoding="utf-8").read()
+  m = re.search(r'^BindPaths=(.+)$', text, re.M)
+  if m:
+    src = parse_val(m.group(1)).replace("%%", "%").split(":", 1)[0]
+    if src:
+      print(src)
+      sys.exit(0)
+for item in shlex.split(env):
+  if item.startswith("OLLAMA_MODELS="):
+    val = item.split("=", 1)[1]
+    if val != "/var/lib/ollama/omarchy-models":
+      print(val)
+    break
+PY
+)
+if [[ -z $store ]] && id ollama >/dev/null 2>&1; then
+  service_home=$(getent passwd ollama | cut -d: -f6)
+  [[ -n $service_home ]] || { echo "Cannot identify Ollama's current model store." >&2; exit 1; }
+  store="$service_home/.ollama/models"
+fi
+if [[ -n $store ]]; then
+  [[ $store == /* ]] || { echo "The current Ollama model store is not an absolute path." >&2; exit 1; }
+  store=$(realpath -m -- "$store")
+  if [[ $store != "$target" && ( $store == "$target"/* || $target == "$store"/* ) ]]; then
+    echo "The new model store cannot contain, or be inside, the current store." >&2
+    exit 1
+  fi
+fi
+
+restart=0
+dropin_stage=""
+finish() {
+  if [[ -n $dropin_stage ]]; then sudo rm -f "$dropin_stage"; fi
+  if (( restart )); then sudo systemctl start ollama.service; fi
+}
+trap finish EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+if systemctl is-active --quiet ollama.service; then
+  sudo systemctl stop ollama.service
+  restart=1
+fi
+sudo mkdir -p "$target"
+if [[ -n $store && $store != "$target" ]] && sudo test -d "$store"; then
+  # Keep the old store intact and preserve any models already at the target.
+  # Only model data belongs in the shared store. A Modelfile or other private
+  # file stays behind even when the old parent directory was mode 0700.
+  for name in blobs manifests; do
+    if sudo test -d "$store/$name"; then
+      sudo mkdir -p "$target/$name"
+      sudo cp -a -n -- "$store/$name/." "$target/$name/"
+    fi
+  done
+fi
+if id ollama >/dev/null 2>&1; then
+  # Hand over only Ollama's folders; other files in the store stay the user's.
+  sudo mkdir -p "$target/blobs" "$target/manifests"
+  sudo chown -R ollama:ollama "$target/blobs" "$target/manifests"
+  # The service reaches the store through a bind mount at a neutral path (see
+  # the drop-in below), so only the store itself needs an entry for the
+  # service account. setfacl recalculates the ACL mask, which would restore
+  # effective access for named groups that a chmod had masked off, so never
+  # touch the store's ancestors such as ~/Private.
+  sudo setfacl -m u:ollama:rwx "$target"
+fi
+sudo mkdir -p /etc/systemd/system/ollama.service.d
+dropin_stage=$(sudo mktemp /etc/systemd/system/ollama.service.d/omarchy-models.XXXXXX)
+python3 - "$target" <<'PY' | sudo tee "$dropin_stage" >/dev/null
+import json, sys
+path = sys.argv[1].replace("%", "%%")
+# Bind the store at a neutral path instead of granting the service account
+# traversal through the user's home, so no ancestor ACLs are ever needed.
+remap = "/var/lib/ollama/omarchy-models".replace("%", "%%")
+print("[Unit]")
+print("RequiresMountsFor=" + json.dumps(path, ensure_ascii=False))
+print("[Service]")
+print("Environment=" + json.dumps("OLLAMA_MODELS=" + remap, ensure_ascii=False))
+print("ProtectHome=tmpfs")
+print("BindPaths=" + json.dumps(path + ":" + remap, ensure_ascii=False))
+PY
+sudo chmod 644 "$dropin_stage"
+sudo mv -f "$dropin_stage" /etc/systemd/system/ollama.service.d/omarchy-models.conf
+dropin_stage=""
+sudo systemctl daemon-reload

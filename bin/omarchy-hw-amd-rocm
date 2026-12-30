@@ -1,0 +1,23 @@
+#!/bin/bash
+
+# omarchy:summary=Detect whether an AMD GPU with a ROCm-supported graphics arch is present.
+# omarchy:hidden=true
+
+# rocminfo names the arch of every AMD GPU it finds, such as gfx1103 on a
+# Radeon 780M iGPU. Only chips ROCm ships a runtime for may pick a HIP backend
+# or ROCm wheels; every other AMD card falls back to Vulkan or CPU. The mere
+# presence of rocminfo or rocm-smi proves nothing, because AMD setup installs
+# them for monitoring on all AMD machines.
+supported="gfx900 gfx906 gfx908 gfx90a gfx940 gfx941 gfx942 gfx1010 gfx1011 gfx1012 gfx1030 gfx1031 gfx1032 gfx1100 gfx1101 gfx1102 gfx1200 gfx1201"
+
+if ! command -v rocminfo >/dev/null 2>&1; then
+  exit 1
+fi
+
+while read -r arch; do
+  for ok in $supported; do
+    [[ $arch == "$ok" ]] && exit 0
+  done
+done < <(rocminfo 2>/dev/null | grep -o 'gfx[0-9a-f]*')
+
+exit 1

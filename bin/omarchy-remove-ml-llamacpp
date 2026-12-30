@@ -1,0 +1,20 @@
+#!/bin/bash
+
+# omarchy:summary=Remove llama.cpp and its chat service
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+systemctl --user disable --now omarchy-ml-chat.service 2>/dev/null || true
+rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/omarchy-ml-chat.service"
+systemctl --user daemon-reload || true
+omarchy-pkg-drop llama-cpp
+# Remove only the GPU backend this setup installed. A recorded backend was
+# missing before the install, so dropping it cannot take a library the user
+# had already installed for a local build; anything unrecorded stays.
+record="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/ml/llamacpp-backend"
+if [[ -s $record ]]; then
+  omarchy-pkg-drop "$(cat "$record")" 2>/dev/null || echo "Kept $(cat "$record") because something else uses it."
+  rm -f "$record"
+fi
+echo "Models in $HOME/models were left in place."
