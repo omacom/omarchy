@@ -176,7 +176,7 @@ log_end=$(stat -c %s "$test_tmp/analyze.log")
 [[ -z $(analyze "$log_end") ]] || fail "a failed systemd-boot rebuild before the update triggers a warning"
 # Targeted mkinitcpio failure for one kernel on systemd-boot should record only that kernel,
 # not '*', so rebuilding just that kernel clears the warning when another kernel is installed.
-rm -f "$test_tmp/state/omarchy/initramfs-warning"
+rm -f "$test_tmp/state/omarchy/initramfs-warning" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 mkdir -p "$test_tmp/sb-mods/6.17.1-arch1-1" "$test_tmp/sb-mods/6.12.1-lts"
 printf 'linux\n' >"$test_tmp/sb-mods/6.17.1-arch1-1/pkgbase"
 printf 'linux-lts\n' >"$test_tmp/sb-mods/6.12.1-lts/pkgbase"
@@ -190,7 +190,7 @@ OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
   fail "rebuilding only the failed systemd-boot kernel did not clear its warning"
 # During a Limine-to-systemd-boot trial, a failure in 95-omarchy-boot-trial.hook
 # alongside a Limine failure must not be cleared by rebuilding only one kernel.
-rm -f "$test_tmp/state/omarchy/initramfs-warning" "$test_tmp/sys-state/initramfs-warning"
+rm -f "$test_tmp/state/omarchy/initramfs-warning" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 printf '%s\n' \
   "(4/9) Updating linux initcpios..." \
   "==> Starting build: '6.17.1-arch1-1'" \
@@ -199,20 +199,20 @@ printf '%s\n' \
   "==> Starting build: '6.12.1-lts'" \
   "==> Initcpio image generation successful" \
   "omarchy-boot-rebuild: pacman install hook failed" >"$test_tmp/analyze.log"
-OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" OMARCHY_SYSTEM_STATE_DIR="$test_tmp/sys-state" analyze >/dev/null
-[[ -f $test_tmp/sys-state/initramfs-warning ]] || fail "boot failure did not persist shared machine-wide warning"
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ -f $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] || fail "boot failure did not persist shared machine-wide warning"
 printf '%s\n' "(4/9) Updating linux initcpios..." "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
-OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" OMARCHY_SYSTEM_STATE_DIR="$test_tmp/sys-state" analyze >/dev/null
-[[ -f $test_tmp/state/omarchy/initramfs-warning && -f $test_tmp/sys-state/initramfs-warning ]] ||
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ -f $test_tmp/state/omarchy/initramfs-warning && -f $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "a linux-only rebuild cleared a staged systemd-boot trial failure"
 # A failing 90-omarchy-boot-splash.hook rebuild must warn, while a silent no-op splash hook must not.
-rm -f "$test_tmp/state/omarchy/initramfs-warning" "$test_tmp/sys-state/initramfs-warning"
+rm -f "$test_tmp/state/omarchy/initramfs-warning" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 printf '%s\n' "(4/9) Rebuilding the boot images for the updated boot splash..." >"$test_tmp/analyze.log"
-[[ -z $(OMARCHY_SYSTEM_STATE_DIR="$test_tmp/sys-state" analyze) ]] || fail "a no-op splash hook warned"
+[[ -z $(analyze) ]] || fail "a no-op splash hook warned"
 printf '%s\n' "(4/9) Rebuilding the boot images for the updated boot splash..." "==> Building image from preset: /etc/mkinitcpio.d/linux.preset: 'default'" "==> ERROR: hook failed" >"$test_tmp/analyze.log"
-[[ $(OMARCHY_SYSTEM_STATE_DIR="$test_tmp/sys-state" analyze) == *"may have failed"* ]] ||
+[[ $(analyze) == *"may have failed"* ]] ||
   fail "a failed splash rebuild hook did not warn"
-rm -f "$test_tmp/state/omarchy/initramfs-warning" "$test_tmp/sys-state/initramfs-warning"
+rm -f "$test_tmp/state/omarchy/initramfs-warning" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 pass "the log check warns for a failed systemd-boot rebuild in the current update"
 
 printf '#!/bin/bash\nexit 0\n' >"$analyzer_bin/omarchy-hw-aarch64-apple"

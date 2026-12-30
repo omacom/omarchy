@@ -32,6 +32,7 @@ trap cleanup EXIT
 
 # Nothing here may reach the real system: no user units, no root, no reboot.
 export OMARCHY_UPDATE_NO_SYSTEMD=1
+export OMARCHY_SYSTEM_STATE_DIR="$test_tmp/system"
 export XDG_RUNTIME_DIR="$test_tmp/run" XDG_CACHE_HOME="$test_tmp/cache" XDG_STATE_HOME="$test_tmp/state"
 export STUB_LOG="$test_tmp/stub-calls"
 mkdir -m 700 "$XDG_RUNTIME_DIR" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
@@ -785,7 +786,7 @@ printf 'linux\n' >"$boot_mods/6.17.2-arch1-1/pkgbase"
 printf 'linux-lts\n' >"$boot_mods/6.12.10-lts/pkgbase"
 export OMARCHY_BOOT_MODULES="$boot_mods"
 : >"$events"
-rm -f "$marker"
+rm -f "$marker" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 printf 'Updating linux initcpios...\nERROR: mkinitcpio failed\n' >"$custom_log"
 OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarchy-update-analyze-logs 0 >/dev/null
 [[ $(<"$events") == "warn=initramfs" && -e $marker ]] || fail "analyze-logs reports a failed initramfs build and persists marker" "$(cat "$events")"
@@ -857,7 +858,7 @@ OMARCHY_UPDATE_LOG_PATH="$custom_log" omarchy-update-analyze-logs 0 >/dev/null
 printf 'Omarchy initramfs inputs changed; rebuilding boot images...\n==> ERROR: failed\n' >>"$custom_log"
 OMARCHY_UPDATE_LOG_PATH="$custom_log" omarchy-update-analyze-logs 0 >/dev/null
 [[ -e $marker ]] || fail "an initcpio input rebuild failure left reboot available"
-rm -f "$marker"
+rm -f "$marker" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 pass "omarchy-update-analyze-logs tracks every preset and persists initramfs warnings across logouts"
 
 restart_bin="$test_tmp/restart-bin"
