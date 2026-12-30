@@ -32,6 +32,7 @@ QtObject {
   property string _pendingShrinkRaw: ""
   property int _retryAttempts: 0
   property bool _readFailed: false
+  property bool _reregisterPending: false
 
   function parse(raw) {
     var entries = []
@@ -141,6 +142,23 @@ QtObject {
 
   function _syncPath() {
     root._sync(true, "watch")
+  }
+
+  // Drops and recreates every published shortcut so Quickshell's Variants
+  // rebuilds its GlobalShortcut registrations after a compositor drop.
+  function reregister() {
+    if (!root.path || root._reregisterPending) return
+    root._reregisterPending = true
+    root._clearConfirm()
+    var current = root.shortcuts
+    if (current.length > 0) root.shortcuts = []
+    // Republish the last good list even if the file can't be read right now.
+    Qt.callLater(function() {
+      root._reregisterPending = false
+      if (!root.path) return
+      root.shortcuts = current
+      root._syncPath()
+    })
   }
 
   onPathChanged: {

@@ -18,6 +18,9 @@ lid_closed() {
 # if the shell cannot answer. Both wake paths reconcile clamshell state.
 if lid_closed; then
   omarchy-hyprland-monitor-clamshell
-elif ! wake_reply=$(omarchy-shell lock wake 2>/dev/null) || [[ $wake_reply != "ok" ]]; then
-  omarchy-system-wake >/dev/null 2>&1 || true
+else
+  if ! wake_reply=$(omarchy-shell lock wake 2>/dev/null) || [[ $wake_reply != "ok" ]]; then
+    omarchy-system-wake >/dev/null 2>&1 || true
+  fi
+  omarchy-shell -q shell reregisterShortcuts >/dev/null 2>&1 || true
 fi

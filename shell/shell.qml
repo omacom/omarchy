@@ -2257,6 +2257,13 @@ ShellRoot {
       return "ok"
     }
 
+    // Rebuilds GlobalShortcut registrations if the compositor dropped them
+    // (for example after an s2idle suspend/resume cycle).
+    function reregisterShortcuts(): string {
+      shortcutList.reregister()
+      return "ok"
+    }
+
     function setThemeAside(aside: string): void {
       shell.themeAside = aside === "true"
       shell.applyShellConfig()
