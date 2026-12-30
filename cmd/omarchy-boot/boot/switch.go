@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,31 +17,33 @@ import (
 
 // Switcher holds configuration and dependencies for omarchy-boot-switch.
 type Switcher struct {
-	Store           string
-	ESP             string
-	Boot            string
-	PartitionsError string
-	EFIArch         string
-	LoaderSource    string
-	LoaderPath      string
-	Fallback        string
-	LoaderLabel     string
-	BootDefaults    string
-	Top             string
-	LockPath        string
-	LockWait        time.Duration
-	MachineIDFile   string
-	BootIDFile      string
-	PacmanHooksDir  string
-	SnapshotsDir    string
-	RootDir         string
-	SysFirmwareEFI  string
-	DMISysVendor    string
-	ProcCmdline     string
-	EFIVarsDir      string
-	ProvisioningKey string
-	SystemdPackage  string
-	SelfCmd         []string
+	Store             string
+	ESP               string
+	Boot              string
+	PartitionsError   string
+	EFIArch           string
+	LoaderSource      string
+	LoaderPath        string
+	Fallback          string
+	LoaderLabel       string
+	BootDefaults      string
+	Top               string
+	LockPath          string
+	LockWait          time.Duration
+	MachineIDFile     string
+	BootIDFile        string
+	PacmanHooksDir    string
+	MkinitcpioConf    string
+	MkinitcpioConfDir string
+	SnapshotsDir      string
+	RootDir           string
+	SysFirmwareEFI    string
+	DMISysVendor      string
+	ProcCmdline       string
+	EFIVarsDir        string
+	ProvisioningKey   string
+	SystemdPackage    string
+	SelfCmd           []string
 
 	Runner Runner
 	Stdin  io.Reader
@@ -72,35 +75,37 @@ func NewSwitcherFromEnv(r Runner, selfCmd []string) *Switcher {
 	}
 
 	return &Switcher{
-		Store:           envOr("OMARCHY_BOOT_STORE", "/var/lib/omarchy/boot"),
-		ESP:             esp,
-		Boot:            bootPart,
-		PartitionsError: partErr,
-		EFIArch:         efiArch,
-		LoaderSource:    "/usr/lib/systemd/boot/efi/systemd-boot" + efiArch + ".efi",
-		LoaderPath:      `\EFI\systemd\systemd-boot` + efiArch + ".efi",
-		Fallback:        fallback,
-		LoaderLabel:     "Omarchy Boot",
-		BootDefaults:    filepath.Join(omarchyPath, "default/boot"),
-		Top:             envOr("OMARCHY_BOOT_TOP", "/run/omarchy-boot/top"),
-		LockPath:        envOr("OMARCHY_BOOT_SWITCH_LOCK", "/run/omarchy-boot-switch.lock"),
-		LockWait:        lockWait,
-		MachineIDFile:   envOr("OMARCHY_BOOT_MACHINE_ID", "/etc/machine-id"),
-		BootIDFile:      envOr("OMARCHY_BOOT_ID_FILE", "/proc/sys/kernel/random/boot_id"),
-		PacmanHooksDir:  envOr("OMARCHY_BOOT_PACMAN_HOOKS", "/etc/pacman.d/hooks"),
-		SnapshotsDir:    "/.snapshots",
-		RootDir:         "/",
-		SysFirmwareEFI:  "/sys/firmware/efi",
-		DMISysVendor:    "/sys/class/dmi/id/sys_vendor",
-		ProcCmdline:     "/proc/cmdline",
-		EFIVarsDir:      envOr("OMARCHY_BOOT_EFIVARS", "/sys/firmware/efi/efivars"),
-		ProvisioningKey: envOr("OMARCHY_PROVISIONING_KEY", "/etc/omarchy/provisioning.key"),
-		SystemdPackage:  os.Getenv("OMARCHY_BOOT_SYSTEMD_PACKAGE"),
-		SelfCmd:         selfCmd,
-		Runner:          r,
-		Stdin:           os.Stdin,
-		Stdout:          os.Stdout,
-		Stderr:          os.Stderr,
+		Store:             envOr("OMARCHY_BOOT_STORE", "/var/lib/omarchy/boot"),
+		ESP:               esp,
+		Boot:              bootPart,
+		PartitionsError:   partErr,
+		EFIArch:           efiArch,
+		LoaderSource:      "/usr/lib/systemd/boot/efi/systemd-boot" + efiArch + ".efi",
+		LoaderPath:        `\EFI\systemd\systemd-boot` + efiArch + ".efi",
+		Fallback:          fallback,
+		LoaderLabel:       "Omarchy Boot",
+		BootDefaults:      filepath.Join(omarchyPath, "default/boot"),
+		Top:               envOr("OMARCHY_BOOT_TOP", "/run/omarchy-boot/top"),
+		LockPath:          envOr("OMARCHY_BOOT_SWITCH_LOCK", "/run/omarchy-boot-switch.lock"),
+		LockWait:          lockWait,
+		MachineIDFile:     envOr("OMARCHY_BOOT_MACHINE_ID", "/etc/machine-id"),
+		BootIDFile:        envOr("OMARCHY_BOOT_ID_FILE", "/proc/sys/kernel/random/boot_id"),
+		PacmanHooksDir:    envOr("OMARCHY_BOOT_PACMAN_HOOKS", "/etc/pacman.d/hooks"),
+		MkinitcpioConf:    envOr("OMARCHY_MKINITCPIO_CONF", "/etc/mkinitcpio.conf"),
+		MkinitcpioConfDir: envOr("OMARCHY_MKINITCPIO_CONF_DIR", "/etc/mkinitcpio.conf.d"),
+		SnapshotsDir:      "/.snapshots",
+		RootDir:           "/",
+		SysFirmwareEFI:    "/sys/firmware/efi",
+		DMISysVendor:      "/sys/class/dmi/id/sys_vendor",
+		ProcCmdline:       "/proc/cmdline",
+		EFIVarsDir:        envOr("OMARCHY_BOOT_EFIVARS", "/sys/firmware/efi/efivars"),
+		ProvisioningKey:   envOr("OMARCHY_PROVISIONING_KEY", "/etc/omarchy/provisioning.key"),
+		SystemdPackage:    os.Getenv("OMARCHY_BOOT_SYSTEMD_PACKAGE"),
+		SelfCmd:           selfCmd,
+		Runner:            r,
+		Stdin:             os.Stdin,
+		Stdout:            os.Stdout,
+		Stderr:            os.Stderr,
 	}
 }
 
@@ -116,6 +121,48 @@ func RunSwitch(args []string, selfCmd []string) int {
 
 func (w *Switcher) rootPath(rel string) string {
 	return filepath.Join(w.RootDir, rel)
+}
+
+func (w *Switcher) mkinitcpioConf() string {
+	if w.MkinitcpioConf != "" {
+		return w.MkinitcpioConf
+	}
+	return w.rootPath("etc/mkinitcpio.conf")
+}
+
+func (w *Switcher) mkinitcpioConfDir() string {
+	if w.MkinitcpioConfDir != "" {
+		return w.MkinitcpioConfDir
+	}
+	return w.rootPath("etc/mkinitcpio.conf.d")
+}
+
+func (w *Switcher) checkMkinitcpioHooks() []string {
+	conf := w.mkinitcpioConf()
+	confDir := w.mkinitcpioConfDir()
+	baseline, err := os.ReadFile(filepath.Join(confDir, "00-omarchy-hooks.conf"))
+	if err != nil || !strings.Contains(string(baseline), "omarchy-restore") {
+		return []string{"This Omarchy version's initramfs hooks aren't installed yet. Run omarchy update first."}
+	}
+
+	res := w.Runner.Run("omarchy-boot-mkinitcpio-hooks", conf, confDir)
+	if res.Err != nil || res.ExitCode != 0 {
+		return []string{fmt.Sprintf("Could not read effective mkinitcpio HOOKS from %s and %s/*.conf.", conf, confDir)}
+	}
+
+	pacnewHint := ""
+	if IsRegularFile(filepath.Join(confDir, "omarchy_hooks.conf.pacnew")) {
+		pacnewHint = fmt.Sprintf(" Replace or merge %s/omarchy_hooks.conf with %s/omarchy_hooks.conf.pacnew.", confDir, confDir)
+	}
+
+	hooks := strings.Fields(res.Stdout)
+	if slices.Contains(hooks, "btrfs-overlayfs") {
+		return []string{"Effective mkinitcpio HOOKS still include btrfs-overlayfs, which switching to systemd-boot removes with limine-mkinitcpio-hook." + pacnewHint}
+	}
+	if !slices.Contains(hooks, "omarchy-restore") || !slices.Contains(hooks, "omarchy-snapshot-overlay") {
+		return []string{"Effective mkinitcpio HOOKS are missing omarchy-snapshot-overlay or omarchy-restore." + pacnewHint}
+	}
+	return nil
 }
 
 func (w *Switcher) die(format string, args ...any) error {
@@ -676,10 +723,7 @@ func (w *Switcher) Preflight(skipMachineFits, skipCmdline bool) (problems, notes
 	if FileExists(w.rootPath("var/lib/pacman/db.lck")) {
 		problems = append(problems, "A package transaction is running.")
 	}
-	hooksRaw, _ := os.ReadFile(w.rootPath("etc/mkinitcpio.conf.d/00-omarchy-hooks.conf"))
-	if !strings.Contains(string(hooksRaw), "omarchy-restore") {
-		problems = append(problems, "This Omarchy version's initramfs hooks aren't installed yet. Run omarchy update first.")
-	}
+	problems = append(problems, w.checkMkinitcpioHooks()...)
 
 	var ukiSize int64
 	if efiFiles, err := globVisible(filepath.Join(w.ESP, "EFI/Linux/*.efi")); err == nil {
@@ -939,6 +983,11 @@ func (w *Switcher) convertCmdline() error {
 	effective := normalizeSpaces(limineRes.Stdout)
 	if !CmdlineEquivalent(assembled, effective) {
 		return w.die("The converted command line doesn't match Limine's:\n  Limine:    %s\n  converted: %s\nNothing that boots has changed; run omarchy-boot-switch revert to clean up.", effective, assembled)
+	}
+	if cleaned := CmdlineBaseWithoutManagedDuplicates(baseVals, assembled); cleaned != baseVals {
+		if err := WriteFileAtomic(etcCmd, []byte(cleaned+"\n"), 0o644); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -1545,6 +1594,13 @@ func (w *Switcher) Finalize() error {
 		if pkg == "" {
 			w.notice("finishNoPackage", "")
 			return errors.New("no cached omarchy-boot-systemd package")
+		}
+		if hookProblems := w.checkMkinitcpioHooks(); len(hookProblems) > 0 {
+			for _, p := range hookProblems {
+				fmt.Fprintln(w.Stderr, p)
+			}
+			w.notice("finishInvalidHooks", "")
+			return errors.New("invalid mkinitcpio hooks")
 		}
 		if err := w.stateSet("final_step", "packages-started"); err != nil {
 			return err

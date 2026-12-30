@@ -27,6 +27,11 @@ func newTestSwitcher(t *testing.T, r *fakeRunner) (*Switcher, string) {
 	os.MkdirAll(rootDir, 0o755)
 	os.MkdirAll(efivars, 0o755)
 
+	os.MkdirAll(filepath.Join(rootDir, "etc/mkinitcpio.conf.d"), 0o755)
+	os.WriteFile(filepath.Join(rootDir, "etc/mkinitcpio.conf"), []byte("HOOKS=(base udev autodetect block filesystems fsck)\n"), 0o644)
+	os.WriteFile(filepath.Join(rootDir, "etc/mkinitcpio.conf.d/00-omarchy-hooks.conf"),
+		[]byte("HOOKS=(base udev omarchy-slim-hwdb keyboard autodetect omarchy-splash microcode modconf kms keymap consolefont block encrypt filesystems fsck omarchy-snapshot-overlay omarchy-restore)\n"), 0o644)
+
 	mid := filepath.Join(tmp, "machine-id")
 	bid := filepath.Join(tmp, "boot-id")
 	loaderSrc := filepath.Join(tmp, "systemd-bootx64.efi")
@@ -544,6 +549,8 @@ func TestFinalizeStepsAndRecoverySnapshotReuse(t *testing.T) {
 					hookPresentDuringPacman = IsRegularFile(filepath.Join(w.PacmanHooksDir, "95-omarchy-boot-trial.hook"))
 				}
 				return CmdResult{}
+			case "omarchy-boot-mkinitcpio-hooks":
+				return CmdResult{Stdout: "base udev filesystems fsck omarchy-snapshot-overlay omarchy-restore\n"}
 			case "omarchy-pkg-present":
 				return CmdResult{ExitCode: 1}
 			case "snapper":
@@ -786,6 +793,8 @@ func TestFinalizeCheckpointWriteFailuresProtectLimine(t *testing.T) {
 					onHook(w, name, args)
 				}
 				switch name {
+				case "omarchy-boot-mkinitcpio-hooks":
+					return CmdResult{Stdout: "base udev filesystems fsck omarchy-snapshot-overlay omarchy-restore\n"}
 				case "pacman":
 					if len(args) > 0 && args[0] == "-U" {
 						pacmanRan = true
@@ -1461,6 +1470,8 @@ func TestSwitchForwardsSubprocessStderr(t *testing.T) {
 							return CmdResult{ExitCode: 1, Err: io.EOF, Stderr: tc.wantText}
 						}
 						switch name {
+						case "omarchy-boot-mkinitcpio-hooks":
+							return CmdResult{Stdout: "base udev filesystems fsck omarchy-snapshot-overlay omarchy-restore\n"}
 						case "snapper":
 							os.MkdirAll(filepath.Join(w.SnapshotsDir, "42/snapshot"), 0o755)
 							return CmdResult{Stdout: "42\n"}
@@ -1878,5 +1889,110 @@ func TestConfirmLimineRecoveryWhenEfibootmgrFails(t *testing.T) {
 	}
 	if p, _ := wNoEFIProm.phase(); p != "promoted" {
 		t.Fatalf("empty efivarfs must keep phase=promoted, got %s", p)
+	}
+}
+
+func TestMkinitcpioHooksPreflightAndFinalize(t *testing.T) {
+	binDir, err := filepath.Abs(filepath.Join("..", "..", "..", "bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
+
+	setupHooks := func(t *testing.T) (*Switcher, string, string) {
+		t.Helper()
+		w, tmp := newTestSwitcher(t, &fakeRunner{
+			handler: func(env []string, name string, args ...string) CmdResult {
+				if name == "omarchy-boot-mkinitcpio-hooks" {
+					return (OSRunner{}).RunWithEnv(env, name, args...)
+				}
+				if name == "pacman" {
+					t.Errorf("pacman must not run when mkinitcpio hooks are invalid: %v", args)
+					return CmdResult{ExitCode: 1, Err: errors.New("pacman must not run")}
+				}
+				return CmdResult{}
+			},
+		})
+		conf := filepath.Join(tmp, "mkinitcpio/mkinitcpio.conf")
+		confDir := filepath.Join(tmp, "mkinitcpio/mkinitcpio.conf.d")
+		os.MkdirAll(confDir, 0o755)
+		os.WriteFile(conf, []byte("HOOKS=(base udev autodetect block filesystems fsck)\n"), 0o644)
+		os.WriteFile(filepath.Join(confDir, "00-omarchy-hooks.conf"),
+			[]byte("HOOKS=(base udev omarchy-slim-hwdb keyboard autodetect omarchy-splash microcode modconf kms keymap consolefont block encrypt filesystems fsck omarchy-snapshot-overlay omarchy-restore)\n"), 0o644)
+		w.MkinitcpioConf = conf
+		w.MkinitcpioConfDir = confDir
+		return w, conf, confDir
+	}
+
+	// Clean 4.6 baseline passes.
+	w, _, confDir := setupHooks(t)
+	os.WriteFile(filepath.Join(confDir, "omarchy_hooks.conf"), []byte("FILES+=(/etc/vconsole.conf)\n"), 0o644)
+	if probs := w.checkMkinitcpioHooks(); len(probs) != 0 {
+		t.Fatalf("clean 4.6 hooks failed: %v", probs)
+	}
+
+	// Inactive conditional drop-in passes with mkinitcpio's combined file semantics.
+	os.WriteFile(filepath.Join(confDir, "50-resume.conf"), []byte("[[ -e /dev/null/disabled ]] && HOOKS+=(resume)\n"), 0o644)
+	if probs := w.checkMkinitcpioHooks(); len(probs) != 0 {
+		t.Fatalf("inactive conditional drop-in failed: %v", probs)
+	}
+
+	// Pre-package omarchy_hooks.conf naming btrfs-overlayfs is rejected and points to .pacnew.
+	w, _, confDir = setupHooks(t)
+	os.WriteFile(filepath.Join(confDir, "omarchy_hooks.conf"),
+		[]byte("HOOKS=(base udev plymouth keyboard autodetect microcode modconf kms keymap consolefont block encrypt filesystems fsck btrfs-overlayfs)\nFILES+=(/etc/vconsole.conf)\n"), 0o644)
+	os.WriteFile(filepath.Join(confDir, "omarchy_hooks.conf.pacnew"), []byte("# packaged adjuster\n"), 0o644)
+	if probs := strings.Join(w.checkMkinitcpioHooks(), "\n"); !strings.Contains(probs, "btrfs-overlayfs") || !strings.Contains(probs, "omarchy_hooks.conf.pacnew") {
+		t.Fatalf("expected btrfs-overlayfs + pacnew hint, got %q", probs)
+	}
+
+	// Later drop-in overriding HOOKS without omarchy-restore is rejected.
+	w, _, confDir = setupHooks(t)
+	os.WriteFile(filepath.Join(confDir, "99-custom.conf"), []byte("HOOKS=(base udev keyboard autodetect block encrypt filesystems fsck)\n"), 0o644)
+	if probs := strings.Join(w.checkMkinitcpioHooks(), "\n"); !strings.Contains(probs, "omarchy-restore") {
+		t.Fatalf("expected missing omarchy-restore error, got %q", probs)
+	}
+
+	// Broken drop-in propagates read/source failure.
+	w, _, confDir = setupHooks(t)
+	os.WriteFile(filepath.Join(confDir, "50-broken.conf"), []byte("return 1\n"), 0o644)
+	if probs := strings.Join(w.checkMkinitcpioHooks(), "\n"); !strings.Contains(probs, "Could not read effective mkinitcpio HOOKS") {
+		t.Fatalf("expected broken drop-in error, got %q", probs)
+	}
+
+	// Outdated 00-omarchy-hooks.conf keeps the update-first message.
+	w, _, confDir = setupHooks(t)
+	os.WriteFile(filepath.Join(confDir, "00-omarchy-hooks.conf"), []byte("HOOKS=(base udev block encrypt filesystems fsck)\n"), 0o644)
+	if probs := strings.Join(w.checkMkinitcpioHooks(), "\n"); !strings.Contains(probs, "Run omarchy update first.") {
+		t.Fatalf("expected update-first message, got %q", probs)
+	}
+
+	// Finalize stops before packages-started when effective HOOKS still name btrfs-overlayfs.
+	w, _, confDir = setupHooks(t)
+	os.WriteFile(filepath.Join(confDir, "omarchy_hooks.conf"),
+		[]byte("HOOKS=(base udev plymouth keyboard autodetect microcode modconf kms keymap consolefont block encrypt filesystems fsck btrfs-overlayfs)\n"), 0o644)
+	os.MkdirAll(filepath.Join(w.Store, "packages"), 0o755)
+	os.WriteFile(filepath.Join(w.Store, "packages/omarchy-boot-systemd-4.6.1-1-x86_64.pkg.tar.zst"), []byte("pkg\n"), 0o644)
+	w.stateSet("phase", "promoted")
+	if err := w.Finalize(); err == nil {
+		t.Fatal("expected Finalize to refuse stale btrfs-overlayfs hooks")
+	}
+	if fs, _ := w.stateGet("final_step"); fs != "" {
+		t.Fatalf("expected empty final_step so switch stays revertible, got %q", fs)
+	}
+	if nk, _ := w.stateGet("notice_key"); nk != "finishInvalidHooks" {
+		t.Fatalf("expected notice_key=finishInvalidHooks, got %q", nk)
+	}
+
+	// Retrying Finalize after packages-started also rechecks effective HOOKS without resetting final_step.
+	w.stateSet("final_step", "packages-started")
+	if err := w.Finalize(); err == nil {
+		t.Fatal("expected Finalize retry to refuse stale btrfs-overlayfs hooks")
+	}
+	if fs, _ := w.stateGet("final_step"); fs != "packages-started" {
+		t.Fatalf("expected final_step=packages-started preserved, got %q", fs)
+	}
+	if nk, _ := w.stateGet("notice_key"); nk != "finishInvalidHooks" {
+		t.Fatalf("expected notice_key=finishInvalidHooks, got %q", nk)
 	}
 }

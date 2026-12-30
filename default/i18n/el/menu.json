@@ -1456,9 +1456,6 @@
     "label": "Κλείδωμα δίσκου",
     "description": "Ο δίσκος ανοίγει μόνο σε αυτόν τον υπολογιστή, με το τσιπ ασφαλείας TPM"
   },
-  "setup.default.voice-brain": {
-    "label": "Εγκέφαλος Omi"
-  },
   "setup.default.voice.install": {
     "label": "Εγκατάσταση"
   },
@@ -1730,5 +1727,30 @@
   },
   "appearance.theme.more": {
     "label": "Περισσότερα"
+  },
+  "install.ai.service": {
+    "label": "Υπηρεσία"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Υπηρεσία",
+    "title": "Κατάργηση"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }

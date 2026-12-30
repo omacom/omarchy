@@ -1456,9 +1456,6 @@
     "label": "Zaključavanje diska",
     "description": "Disk se otvara samo na ovom računalu pomoću TPM sigurnosnog čipa"
   },
-  "setup.default.voice-brain": {
-    "label": "Omi mozak"
-  },
   "setup.default.voice.install": {
     "label": "Instaliraj"
   },
@@ -1730,5 +1727,30 @@
   },
   "appearance.theme.more": {
     "label": "Više"
+  },
+  "install.ai.service": {
+    "label": "Usluga"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Usluga",
+    "title": "Ukloni"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }

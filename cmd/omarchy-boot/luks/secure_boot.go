@@ -144,7 +144,12 @@ func VendorBIOSGuidance(vendors ...string) string {
 		case strings.Contains(low, "hewlett"), low == "hp", strings.HasPrefix(low, "hp "):
 			return "HP: Security > Secure Boot Configuration > Clear Secure Boot Keys"
 		case strings.Contains(low, "framework"):
-			return "Framework: Security > Secure Boot > Erase all Secure Boot Settings\nKeep Enforce Secure Boot enabled."
+			return strings.Join([]string{
+				"Framework: Security > Secure Boot > PK Options > delete only the Platform Key (PK).",
+				"Leave Enforce Secure Boot as it is when deleting the PK.",
+				"Avoid Erase all Secure Boot Settings. It can hide Secure Boot state from Linux.",
+				"If you already erased the keys, turn Enforce Secure Boot off, choose Restore Secure Boot to Factory Settings, then save and boot Omarchy once. Return to firmware to delete the PK and leave Enforce Secure Boot off until Omarchy enrolls its keys. After enrolling and rebooting, turn Enforce Secure Boot back on in UEFI if Secure Boot stays off.",
+			}, "\n")
 		}
 	}
 	return "UEFI: Secure Boot > Key Management > Clear all Secure Boot keys (Setup Mode)"
@@ -839,14 +844,14 @@ func (a *secureBootApp) handleSetup() error {
 	}
 
 	if readyReason == "" {
-		fmt.Fprint(a.stdout, "\033[1mEnter UEFI Setup Mode\033[0m\nClear Secure Boot keys in firmware so Omarchy can enroll its Root CA.\n\n")
+		fmt.Fprint(a.stdout, "\033[1mEnter UEFI Setup Mode\033[0m\nFollow the firmware steps below so Omarchy can enroll its Root CA.\n\n")
 		if err := a.requireBitlockerReady(win); err != nil {
 			return err
 		}
 		if err := a.mustRunIO("gum", "style", "--border", "normal", "--padding", "0 2", "--width", "80", VendorBIOSGuidance(a.dmiVendors()...)); err != nil {
 			return err
 		}
-		fmt.Fprint(a.stdout, "\nKeep TPM 2.0 and IOMMU enabled. Do not choose Restore Factory Keys.\n")
+		fmt.Fprint(a.stdout, "\nKeep TPM 2.0 and IOMMU enabled. Restore factory keys only if the steps above call for it.\n")
 		fmt.Fprint(a.stdout, "After saving and rebooting, this setup reopens to continue.\n\n")
 		if ok, err := a.confirm("Reboot into UEFI settings now?"); err != nil {
 			return err
@@ -896,7 +901,7 @@ func (a *secureBootApp) handleSetup() error {
 		}
 	}
 	if win {
-		fmt.Fprintln(a.stdout, "To re-enable BitLocker, boot Windows directly and run: manage-bde -protectors -enable C:")
+		fmt.Fprintln(a.stdout, "Once Secure Boot is active, boot Windows directly and run: manage-bde -protectors -enable C:")
 	}
 	fmt.Fprintln(a.stdout)
 	if ok, err := a.confirm(rebootPrompt); err != nil {
@@ -1042,6 +1047,8 @@ func (a *secureBootApp) runOnce() (restart bool, err error) {
 			return false, a.offerReboot()
 		case "finishNoPackage":
 			fmt.Fprintln(a.stdout, "The omarchy-boot-systemd package wasn't in the boot store.")
+		case "finishInvalidHooks":
+			fmt.Fprintln(a.stdout, "The mkinitcpio hook configuration blocked the switch. See journalctl -u omarchy-boot-confirm for what to fix.")
 		case "finishInstallFailed":
 			fmt.Fprintln(a.stdout, "Installing omarchy-boot-systemd failed. See journalctl -u omarchy-boot-confirm.")
 			if pathExists(a.testRoot + "/var/lib/pacman/db.lck") {

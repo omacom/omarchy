@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"omarchy-computer/rx"
@@ -62,7 +63,10 @@ func mailWaits() map[string]float64 {
 
 func seconds(at time.Time) float64 { return float64(at.UnixNano()) / 1e9 }
 
-var sites = map[string]string{}
+var (
+	sitesMu sync.Mutex
+	sites   = map[string]string{}
+)
 
 // site is what a host's site registered, as example.co.uk of mail.example.co.uk. Each has its own where many share a host,
 // as on github.io.
@@ -71,14 +75,24 @@ func site(host string) string {
 	if host == "" || net.ParseIP(host) != nil {
 		return host
 	}
-	if sites[host] == "" {
-		sites[host] = host
-		said, _ := output(5*time.Second, "", "psl", "--use-builtin-data", "--print-reg-domain", "--batch", host)
-		if said != "" && said != "(null)" {
-			sites[host] = said
-		}
+	sitesMu.Lock()
+	if got := sites[host]; got != "" {
+		sitesMu.Unlock()
+		return got
 	}
-	return sites[host]
+	sitesMu.Unlock()
+	got := host
+	if said, _ := output(5*time.Second, "", "psl", "--use-builtin-data", "--print-reg-domain", "--batch", host); said != "" && said != "(null)" {
+		got = said
+	}
+	sitesMu.Lock()
+	if kept := sites[host]; kept != "" {
+		got = kept
+	} else {
+		sites[host] = got
+	}
+	sitesMu.Unlock()
+	return got
 }
 
 // hushed is an address without what may be a secret in it, as anywhere in a link from a mail.

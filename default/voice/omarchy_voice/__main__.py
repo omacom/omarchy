@@ -7,7 +7,6 @@ import json
 import subprocess
 import sys
 
-from .brain_settings import BrainPreference, brain_choices, choose_brain, store_api_key
 from .engine import (
   collect_doctor_report,
   desktop_voice_language_changed,
@@ -15,13 +14,11 @@ from .engine import (
   finish_voice_setup,
   list_available_effects,
   list_available_voices,
-  load_brain_preference,
   load_effect_preference,
   load_voice_preference,
   respond_to_voice_offer,
   run_live_session,
   run_say,
-  save_brain_preference,
   save_effect_preference,
   save_voice_language,
   save_voice_preference,
@@ -57,12 +54,6 @@ def main(argv: list[str] | None = None) -> int:
   language_mode.add_argument("--clean-up", action="store_true", help=argparse.SUPPRESS)
   language_mode.add_argument("--install", action="store_true", help=argparse.SUPPRESS)
   language_mode.add_argument("--decline", action="store_true", help=argparse.SUPPRESS)
-
-  p_brain = sub.add_parser("brain", help="Show or set the preferred brain for replies")
-  p_brain.add_argument("choice", nargs="*", help="default, local, agent <cli> [model], api <provider> <model>, or key <provider>")
-  brain_mode = p_brain.add_mutually_exclusive_group()
-  brain_mode.add_argument("--list", action="store_true", help="List the subscription and API routes set up on this machine")
-  brain_mode.add_argument("--menu", action="store_true", help=argparse.SUPPRESS)
 
   p_say = sub.add_parser("say", help="Speak text aloud via the active local voice model")
   p_say.add_argument("--voice", default="", help="Speaker voice preset (woman, man) or Kokoro ID")
@@ -128,7 +119,7 @@ def main(argv: list[str] | None = None) -> int:
         f"pw-play={'ok' if a['pw_play'] else 'missing'} "
         f"webrtc-aec={'ok' if a['webrtc_aec'] else 'missing'}"
       )
-      print(f"  Brain:       preferred={b['preferred']} local={b['local_model_active'] or 'none'} agent={b['default_agent'] or 'none'}")
+      print(f"  Brain:       agent={b['default_agent']} local={b['local_model_active'] or 'none'}")
     return 0 if report["ready"] else 1
 
   if args.cmd == "voice":
@@ -179,32 +170,6 @@ def main(argv: list[str] | None = None) -> int:
 
   if args.cmd == "run":
     return run_live_session(once=args.once, voice=args.voice)
-
-  if args.cmd == "brain":
-    current = load_brain_preference()
-    try:
-      if args.list:
-        for label, choice in brain_choices().items():
-          print(f"{choice}\t{label}")
-        return 0
-      if args.menu:
-        chosen = choose_brain(current)
-        if chosen is None:
-          return 0
-      elif len(args.choice) == 2 and args.choice[0] == "key":
-        store_api_key(args.choice[1])
-        return 0
-      elif args.choice:
-        chosen = BrainPreference.parse(args.choice)
-      else:
-        print(current)
-        return 0
-      save_brain_preference(chosen)
-      print(f"Voice brain set to {chosen}.")
-    except (OSError, ValueError) as exc:
-      print(f"omarchy-voice: {exc}", file=sys.stderr)
-      return 2
-    return 0
 
   return 2
 

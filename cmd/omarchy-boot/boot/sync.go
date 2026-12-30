@@ -1450,7 +1450,11 @@ func (s *Syncer) CmdSync() error {
 		return err
 	}
 	if sbMode == "enabled" {
-		return s.renderSecureBootEntries(ns, preferred, restoring, profiles)
+		if err := s.renderSecureBootEntries(ns, preferred, restoring, profiles); err != nil {
+			return err
+		}
+		s.syncBootFilesystems()
+		return nil
 	}
 
 	oneshot := ReadEFIVarString(s.EFIVarsDir, "LoaderEntryOneShot")
@@ -1589,8 +1593,34 @@ func (s *Syncer) CmdSync() error {
 			false, true)
 	}
 
+	s.syncBootFilesystems()
 	s.gcImages()
 	return nil
+}
+
+// syncBootFilesystems flushes the FAT boot filesystem(s) after publishing.
+// FAT can still have the old directory entry after file and directory fsyncs.
+// Keep any sync -f writeback error visible on stderr even if plain sync works.
+func (s *Syncer) syncBootFilesystems() {
+	printErr := func(stderr string) {
+		if stderr == "" {
+			return
+		}
+		fmt.Fprint(s.Stderr, stderr)
+		if !strings.HasSuffix(stderr, "\n") {
+			fmt.Fprintln(s.Stderr)
+		}
+	}
+	flush := func(path string) {
+		if res := s.Runner.Run("sync", "-f", path); res.Err != nil || res.ExitCode != 0 {
+			printErr(res.Stderr)
+			printErr(s.Runner.Run("sync", path).Stderr)
+		}
+	}
+	flush(s.Boot)
+	if s.ESP != s.Boot {
+		flush(s.ESP)
+	}
 }
 
 func (s *Syncer) retentionSet() (map[string]bool, error) {

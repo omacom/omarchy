@@ -1456,9 +1456,6 @@
     "label": "வட்டு பூட்டு",
     "description": "TPM பாதுகாப்பு சிப்பைப் பயன்படுத்தி, இந்த வட்டு இந்த கணினியில் மட்டுமே திறக்கும்படி செய்யவும்"
   },
-  "setup.default.voice-brain": {
-    "label": "Omi Brain"
-  },
   "setup.default.voice.install": {
     "label": "நிறுவு"
   },
@@ -1730,5 +1727,30 @@
   },
   "appearance.theme.more": {
     "label": "மேலும்"
+  },
+  "install.ai.service": {
+    "label": "சேவை"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "சேவை",
+    "title": "நீக்கு"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }

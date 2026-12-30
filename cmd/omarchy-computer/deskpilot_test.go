@@ -129,3 +129,29 @@ func TestTold(t *testing.T) {
 		}
 	}
 }
+
+// Of a second app, a task works in the window it was given and what that opens, and not in the others that were open.
+func TestInReach(t *testing.T) {
+	of := func(address string, pid int) *window {
+		o := &window{Address: address}
+		o.Pid = pid
+		return o
+	}
+	w := workingWith()
+	w.pid, w.also = 1, []string{"0x2"}
+	open := func() []*window { return []*window{of("0xf", 1), of("0xe", 1), of("0x2", 2), of("0x3", 2)} }
+	w.bar(open())
+	reach := func(all []*window) (addresses string) {
+		for _, o := range w.inReach(all) {
+			addresses += o.Address + " "
+		}
+		return addresses
+	}
+	if got := reach(open()); got != "0xf 0xe 0x2 " {
+		t.Errorf("from its first app it reaches %s", got)
+	}
+	w.pid, w.also = 2, append(w.also, "0xf")
+	if got := reach(append(open(), of("0x4", 2))); got != "0xf 0x2 0x4 " {
+		t.Errorf("from the second it reaches %s", got)
+	}
+}

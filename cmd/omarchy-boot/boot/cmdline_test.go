@@ -155,6 +155,28 @@ KERNEL_CMDLINE[fallback]+=" nomodeset"
 	}
 }
 
+func TestCmdlineBaseWithoutManagedDuplicates(t *testing.T) {
+	base := "root=UUID=test rw quiet resume=/dev/mapper/root resume_offset=123 rtc_cmos.use_acpi_alarm=1 console=ttyS0"
+	assembled := base + " quiet resume=/dev/mapper/root resume_offset=123 rtc_cmos.use_acpi_alarm=1 console=ttyS0"
+	if got := CmdlineBaseWithoutManagedDuplicates(base, assembled); got != "root=UUID=test rw console=ttyS0" {
+		t.Fatalf("identical managed duplicates: got %q", got)
+	}
+	if got := CmdlineBaseWithoutManagedDuplicates(base, assembled+" resume_offset=456"); got != "root=UUID=test rw resume_offset=123 console=ttyS0" {
+		t.Fatalf("conflicting value must stay: got %q", got)
+	}
+	if got := CmdlineBaseWithoutManagedDuplicates(base, assembled+" -- resume_offset=456"); got != base {
+		t.Fatalf("-- separator must leave base unchanged: got %q", got)
+	}
+	if got := CmdlineBaseWithoutManagedDuplicates(base, assembled+" custom='a quiet b'"); got != base {
+		t.Fatalf("quoted value must leave base unchanged: got %q", got)
+	}
+	// Hyphen/underscore equivalence in kernel param names.
+	baseHyphen := "root=UUID=test rw resume-offset=123"
+	if got := CmdlineBaseWithoutManagedDuplicates(baseHyphen, baseHyphen+" resume-offset=123"); got != "root=UUID=test rw" {
+		t.Fatalf("hyphenated single-value key: got %q", got)
+	}
+}
+
 func TestDedupeWords(t *testing.T) {
 	if got := DedupeWords("a b a c b d"); got != "a b c d" {
 		t.Fatalf("got %q", got)

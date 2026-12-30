@@ -1459,9 +1459,6 @@
     "label": "디스크 잠금",
     "description": "TPM 보안 칩을 이용해 이 컴퓨터에서만 디스크를 열 수 있도록 합니다"
   },
-  "setup.default.voice-brain": {
-    "label": "Omi 브레인"
-  },
   "update.hardware.ram-tuning": {
     "label": "RAM 튜닝",
     "description": "설치된 RAM에 맞게 zram, 메모리 회수 및 GPU 메모리 재조정"
@@ -1730,5 +1727,30 @@
   },
   "appearance.theme.more": {
     "label": "더보기"
+  },
+  "install.ai.service": {
+    "label": "서비스"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "서비스",
+    "title": "제거"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }

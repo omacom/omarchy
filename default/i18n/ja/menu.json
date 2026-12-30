@@ -1459,9 +1459,6 @@
     "label": "ディスクロック",
     "description": "TPMセキュリティチップを使い、このコンピューターでのみディスクを開けるようにします"
   },
-  "setup.default.voice-brain": {
-    "label": "Omi ブレイン"
-  },
   "update.hardware.ram-tuning": {
     "label": "RAMチューニング",
     "description": "搭載RAM向けにzram、回収、GPUメモリを再調整"
@@ -1730,5 +1727,30 @@
   },
   "appearance.theme.more": {
     "label": "もっと見る"
+  },
+  "install.ai.service": {
+    "label": "サービス"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "サービス",
+    "title": "削除"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }

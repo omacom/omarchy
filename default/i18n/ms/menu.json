@@ -1456,9 +1456,6 @@
     "label": "Kunci Cakera",
     "description": "Jadikan cakera hanya boleh dibuka pada komputer ini melalui cip keselamatan TPM"
   },
-  "setup.default.voice-brain": {
-    "label": "Otak Omi"
-  },
   "setup.default.voice.install": {
     "label": "Pasang"
   },
@@ -1730,5 +1727,30 @@
   },
   "appearance.theme.more": {
     "label": "Lagi"
+  },
+  "install.ai.service": {
+    "label": "Perkhidmatan"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Perkhidmatan",
+    "title": "Buang"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }

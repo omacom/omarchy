@@ -28,6 +28,7 @@ steps=(
   omarchy-update-dev
   omarchy-update-legacy-mac-check
   omarchy-update-boot
+  omarchy-update-repo-priority
   omarchy-update-keyring
   omarchy-update-system-pkgs
   omarchy-update-apple-graphics
@@ -98,6 +99,7 @@ expected_steps() {
     omarchy-update-stay-awake \
     omarchy-update-dev \
     omarchy-update-legacy-mac-check \
+    omarchy-update-repo-priority \
     omarchy-update-keyring \
     omarchy-update-system-pkgs \
     omarchy-update-apple-graphics \
@@ -147,6 +149,7 @@ grep -qF "$test_tmp/analyze.log" "$analyzer_bin/omarchy-update-analyze-logs" && 
   fail "the log check under test reads the test's log"
 printf '#!/bin/bash\nexit 1\n' >"$analyzer_bin/omarchy-hw-aarch64-apple"
 chmod +x "$analyzer_bin/"*
+ln -s "$ROOT/bin/omarchy-i18n" "$analyzer_bin/omarchy-i18n"
 analyze() { PATH="$analyzer_bin:$PATH" omarchy-update-analyze-logs "$@"; }
 build="(4/9) Updating linux initcpios..."
 printf '%s\n' "$build" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
@@ -158,6 +161,18 @@ for start in "" 999999 "a[0]"; do
   [[ $(analyze "$start") == *"may have failed"* ]] || fail "an unusable offset (${start:-none}) does not read the whole log"
 done
 pass "the log check reads only the update's own output, or all of it without a usable offset"
+
+printf '%s\r\n' "(4/9) Updating Omarchy boot images..." "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+[[ -z $(analyze) ]] || fail "a successful boot-image rebuild warns"
+printf '%s\r\n' "omarchy-boot-rebuild: pacman install hook failed" >>"$test_tmp/analyze.log"
+mkdir -p "$test_tmp/catalog/default/i18n/da"
+printf 'da\n' >"$test_tmp/language"
+printf '%s\n' '{' '  "update.bootImageRebuildFailed": "Localized boot warning"' '}' >"$test_tmp/catalog/default/i18n/da/cli.json"
+warning=$(OMARCHY_PATH="$test_tmp/catalog" OMARCHY_LANGUAGE_FILE="$test_tmp/language" analyze)
+[[ $warning == *"Localized boot warning"* ]] || fail "the failed systemd-boot rebuild does not warn in the selected language"
+log_end=$(stat -c %s "$test_tmp/analyze.log")
+[[ -z $(analyze "$log_end") ]] || fail "a failed systemd-boot rebuild before the update triggers a warning"
+pass "the log check warns for a failed systemd-boot rebuild in the current update"
 
 grep -q '^omarchy-update-system-pkgs unattended=1$' "$test_tmp/steps" ||
   fail "-y does not mark the update unattended"
@@ -187,6 +202,25 @@ for step in omarchy-migrate omarchy-restart-shell omarchy-hook omarchy-update-au
   fi
 done
 pass "a blocked package upgrade stops the update before it migrates"
+
+# Repository priority has to be in place before pacman runs. A later migration
+# cannot repair it in time, and a failed earlier migration must not skip it.
+if FAILING_STEP=omarchy-update-repo-priority run_update -y; then
+  fail "an update whose repository priority was not applied passes for a whole one"
+fi
+for step in omarchy-update-keyring omarchy-update-system-pkgs omarchy-migrate; do
+  if grep -q "^$step " "$test_tmp/steps"; then
+    fail "a blocked repository-priority repair still runs $step"
+  fi
+done
+pass "a blocked repository-priority repair stops the update before pacman runs"
+
+if FAILING_STEP=omarchy-migrate run_update -y; then
+  fail "an update whose migrations failed passes for a whole one"
+fi
+diff <(expected_steps | sed '/^omarchy-migrate$/q') <(steps_run | sed '/^omarchy-migrate$/q') >"$test_tmp/order" ||
+  fail "a failed migration changed the steps before it" "$(cat "$test_tmp/order")"
+pass "repository priority is applied before the package upgrade even when a migration fails"
 
 # Optional tools may fail after system packages have already changed. Finish
 # AUR work, verify boot files and release Stay Awake before offering a reboot.

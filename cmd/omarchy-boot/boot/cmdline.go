@@ -270,6 +270,63 @@ func CmdlineEquivalent(aStr, bStr string) bool {
 	return cmdlineSideEquivalent(aKernel, bKernel) && cmdlineSideEquivalent(aInit, bInit)
 }
 
+var singleValueManagedCmdlineKeys = map[string]bool{
+	"quiet":                    true,
+	"splash":                   true,
+	"loglevel":                 true,
+	"systemd.show_status":      true,
+	"rd.udev.log_level":        true,
+	"vt.global_cursor_default": true,
+	"initramfs_async":          true,
+	"systemd.tty.term.console": true,
+	"resume":                   true,
+	"resume_offset":            true,
+	"rtc_cmos.use_acpi_alarm":  true,
+}
+
+func normalizedCmdlineKey(token string) string {
+	k, _, _ := strings.Cut(token, "=")
+	return strings.ReplaceAll(k, "-", "_")
+}
+
+// CmdlineBaseWithoutManagedDuplicates keeps one source for known single-value
+// options already supplied with the same value by defaults or a drop-in.
+// Conflicting values, quoted values, "--" separators, and other options are left alone.
+func CmdlineBaseWithoutManagedDuplicates(baseLine, assembledLine string) string {
+	base := strings.Fields(baseLine)
+	assembled := strings.Fields(assembledLine)
+	if slices.Contains(assembled, "--") ||
+		strings.ContainsAny(assembledLine, `"'`) ||
+		len(assembled) < len(base) ||
+		!slices.Equal(assembled[:len(base)], base) {
+		return baseLine
+	}
+	values := make(map[string]map[string]bool, len(assembled))
+	for _, tok := range assembled {
+		k := normalizedCmdlineKey(tok)
+		if values[k] == nil {
+			values[k] = map[string]bool{}
+		}
+		values[k][tok] = true
+	}
+	managed := make(map[string]bool, len(assembled)-len(base))
+	for _, tok := range assembled[len(base):] {
+		managed[tok] = true
+	}
+	kept := make([]string, 0, len(base))
+	for _, tok := range base {
+		k := normalizedCmdlineKey(tok)
+		if managed[tok] && singleValueManagedCmdlineKeys[k] && len(values[k]) == 1 {
+			continue
+		}
+		kept = append(kept, tok)
+	}
+	if slices.Equal(kept, base) {
+		return baseLine
+	}
+	return strings.Join(kept, " ")
+}
+
 // DedupeWords keeps only the first occurrence of each whitespace-separated word.
 func DedupeWords(s string) string {
 	seen := make(map[string]bool)

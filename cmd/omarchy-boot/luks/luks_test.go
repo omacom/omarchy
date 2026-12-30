@@ -248,13 +248,16 @@ func TestVendorBIOSGuidance(t *testing.T) {
 		{"ASRock", "Clear Secure Boot Keys"},
 		{"HP\n", "Secure Boot Configuration"},
 		{"Hewlett-Packard", "Secure Boot Configuration"},
-		{"Framework", "Enforce Secure Boot"},
+		{"Framework", "PK Options"},
 		{"Unknown Corp", "Clear all Secure Boot keys (Setup Mode)"},
 	}
 	for _, tc := range cases {
 		if got := VendorBIOSGuidance(tc.vendor); !strings.Contains(got, tc.want) {
 			t.Errorf("VendorBIOSGuidance(%q) = %q, missing %q", tc.vendor, got, tc.want)
 		}
+	}
+	if got := VendorBIOSGuidance("Framework"); !strings.Contains(got, "Restore Secure Boot to Factory Settings") || strings.Contains(got, "Keep Enforce Secure Boot enabled") {
+		t.Errorf("Framework guidance mismatch: %q", got)
 	}
 }
 

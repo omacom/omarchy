@@ -1459,9 +1459,6 @@
     "label": "磁盘锁",
     "description": "使用 TPM 安全芯片，使磁盘仅能在此电脑上解锁"
   },
-  "setup.default.voice-brain": {
-    "label": "Omi 大脑"
-  },
   "update.hardware.ram-tuning": {
     "label": "RAM 调优",
     "description": "根据已安装 RAM 重新调优 zram、内存回收和 GPU 内存"
@@ -1730,5 +1727,30 @@
   },
   "appearance.theme.more": {
     "label": "更多"
+  },
+  "install.ai.service": {
+    "label": "服务"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "服务",
+    "title": "移除"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
   }
 }
