@@ -60,6 +60,7 @@ desired_state() {
     [[ $scope != "Device" ]] || continue
 
     if [[ $type == "Battery" ]]; then
+      [[ -r $ps/present && $(<"$ps/present") == "0" ]] && continue
       has_battery=1
     elif [[ $type == "Mains" || $type == USB* ]]; then
       if [[ -r $ps/online && $(<"$ps/online") == "1" ]]; then
@@ -146,6 +147,15 @@ radio_is_verified() {
     # QCC2072 (17cb:1112, ath12k_wifi7) silently stalls TX on Wi-Fi 7 (EHT)
     # links with power save enabled, so both stay off.
     ath11k_pci:0x17cb:0x1103)
+      return 0
+      ;;
+
+    # Apple Silicon Broadcom BCM4388 (14e4:4434) verified with
+    # aurora-silicon/linux's 20 ms pm2_sleep_ret nap for ~0.26 W whole-system
+    # idle savings (0.36 W on the Wi-Fi rail) and ~10-16 ms gateway RTT (0%
+    # packet loss). Unverified Broadcom parts (BCM4378 14e4:4425, BCM4387
+    # 14e4:4433) remain excluded.
+    brcmfmac:0x14e4:0x4434)
       return 0
       ;;
   esac
