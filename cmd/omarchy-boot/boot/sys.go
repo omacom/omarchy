@@ -413,10 +413,10 @@ func AcquireLock(lockPath string, timeout time.Duration) (*os.File, error) {
 		if err == nil {
 			return f, nil
 		}
-		if err == syscall.EINTR {
+		if errors.Is(err, syscall.EINTR) {
 			continue
 		}
-		if err != syscall.EWOULDBLOCK {
+		if !errors.Is(err, syscall.EWOULDBLOCK) {
 			f.Close()
 			return nil, err
 		}
@@ -598,7 +598,7 @@ func IsSymlink(path string) bool {
 	return err == nil && info.Mode()&os.ModeSymlink != 0
 }
 
-// FileContainsAny checks if a file's raw bytes match any of the given regexes.
+// FileContainsPattern reports whether a file's raw bytes match re.
 func FileContainsPattern(path string, re *regexp.Regexp) bool {
 	raw, err := os.ReadFile(path)
 	if err != nil {
