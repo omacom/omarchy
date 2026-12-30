@@ -2583,7 +2583,7 @@ def execute_desktop_tool(
     if _norm_key(theme) in ("nextbackground", "nextwallpaper"):
       launch(["omarchy-theme-bg-next"])
       return "Switching background."
-    proc = run(["omarchy-theme-list"])
+    proc = run(["omarchy-theme-list", "--all"])
     match = _match_theme(theme, [line.strip() for line in proc.stdout.splitlines() if line.strip()])
     if match:
       launch(["omarchy-theme-set", match])

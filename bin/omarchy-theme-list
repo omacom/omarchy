@@ -7,6 +7,14 @@
 # --folders prints each theme's folder name (tokyo-night) instead of the name
 # shown to the user (Tokyo Night), for the pickers that go on to read the folder.
 
+# --all keeps hidden themes in the list (used by voice matching and similar
+# callers that need every installed theme, not just the visible picker entries).
+show_all=0
+if [[ ${1:-} == "--all" ]]; then
+  show_all=1
+  shift
+fi
+
 themes=$({
   find ~/.config/omarchy/themes/ -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -printf '%f\n' 2>/dev/null
   for theme in "$OMARCHY_PATH"/themes/*/; do
@@ -19,7 +27,9 @@ themes=$({
     fi
   done
 } | sort -u | while IFS= read -r name; do
-  [[ -f $HOME/.config/omarchy/hidden-themes/$name ]] || printf '%s\n' "$name"
+  if (( show_all )) || [[ ! -f $HOME/.config/omarchy/hidden-themes/$name ]]; then
+    printf '%s\n' "$name"
+  fi
 done)
 
 if [[ ${1:-} == "--folders" ]]; then
