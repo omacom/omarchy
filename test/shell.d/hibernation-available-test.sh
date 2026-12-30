@@ -28,6 +28,7 @@ hibernation_available() {
   OMARCHY_SYS_POWER_PATH="$sys_power" \
     OMARCHY_SWAPS_PATH="$swaps" \
     OMARCHY_RESUME_CONF_PATH="$resume_conf" \
+    OMARCHY_RESUME_REBUILD_PENDING="$tmp_dir/rebuild" \
     OMARCHY_HIBERNATION_SWAP_FILE="$tmp_dir/swapfile" \
     "$ROOT/bin/omarchy-hibernation-available"
 }
@@ -40,6 +41,14 @@ write_swaps '/swap/swapfile                          file            62914556   
 
 hibernation_available || fail "hibernation is available with a resume config and swap the kernel will accept"
 pass "hibernation is available with a resume config and swap the kernel will accept"
+
+: >"$tmp_dir/rebuild"
+if hibernation_available; then
+  fail "a resume hook on disk does not mean the boot image was rebuilt"
+fi
+rm "$tmp_dir/rebuild"
+hibernation_available || fail "the completed rebuild makes hibernation available again"
+pass "hibernation waits for the resume boot image rebuild"
 
 # The kernel lists "disk" only while it will accept a hibernation request, so a
 # probe that ignores it offers a Hibernate entry that does nothing (#7730).
