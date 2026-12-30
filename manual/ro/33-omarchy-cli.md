@@ -1,6 +1,6 @@
 # Comanda omarchy
 
-Omarchy este de obicei controlat prin tastele rapide și meniul Omarchy (`Super + Space`). Dar tot ce fac acestea este și o comandă pe care o poți tasta în terminal: `omarchy`, CLI-ul (command-line interface) al Omarchy. Acest lucru este deosebit de util pentru scripturi, pentru propriile tale taste rapide și atunci când ai un agent AI care lucrează cu tine la personalizare sau configurare.
+Omarchy este de obicei controlat prin tastele rapide și prin meniul Omarchy (`Super + Space`). Dar tot ce fac acestea este și o comandă pe care o poți tasta în terminal: `omarchy`, CLI-ul (command-line interface) al Omarchy. Acest lucru este deosebit de util pentru scripturi, pentru propriile tale taste rapide și atunci când ai un agent AI care lucrează cu tine la personalizare sau configurare.
 
 Poți vedea tot ce este disponibil rulând `omarchy` în terminal.
 
@@ -56,14 +56,14 @@ Capture commands — Screenshots and screen recording:
   ...
 ```
 
-Ieșirea reală listează și opțiunile pe care le acceptă fiecare comandă.
+Rezultatul real listează și opțiunile pe care le acceptă fiecare comandă.
 
 Fiecare comandă acceptă și `--help`, indiferent dacă întrebi un grup întreg (`omarchy capture --help`) sau o singură comandă (`omarchy capture screenshot --help`).
 
 ### Deschiderea meniului din terminal
 
-Meniul Omarchy poate fi folosit și în scripturi, ceea ce este util pentru propriile tale taste rapide. `omarchy menu` îl deschide la rădăcină și poți sări direct în orice punct al arborelui numindu-l: `omarchy menu summon appearance.theme` merge direct la selectorul de teme, `omarchy menu toggle system` deschide meniul de sistem și îl închide din nou dacă este deja deschis, iar `omarchy menu close` îl închide.
+Meniul Omarchy poate fi folosit și în scripturi, ceea ce este util pentru propriile tale taste rapide. `omarchy menu` îl deschide la rădăcină și poți sări direct la orice punct din arbore numindu-l: `omarchy menu summon theme` merge direct la selectorul de teme, `omarchy menu toggle system` deschide meniul de sistem și îl închide din nou dacă este deja deschis, iar `omarchy menu close` îl ascunde.
 
 ### Diagnosticare
 
-Rulează `omarchy debug --no-sudo --print` pentru a afișa informațiile de diagnosticare și a scrie `/tmp/omarchy-debug.log` fără o solicitare sudo. Vezi [depanare](50-troubleshooting.md) pentru mai multe detalii.
+Rulează `omarchy debug --no-sudo --print` pentru a afișa diagnosticarea și a scrie `/tmp/omarchy-debug.log` fără o solicitare sudo. Vezi [depanare](50-troubleshooting.md) pentru mai multe detalii.

@@ -36,7 +36,7 @@ const state = {
   fingerprintAuthenticating: false, fingerprintPaused: false, fingerprintSleptWhilePaused: false,
   fingerprintScanning: false, fingerprintRejected: false, fingerprintHoldsDisplay: false,
   fingerprintRetryDueMs: Date.now() - 1000, fingerprintRetryBackoffMs: 250,
-  fingerprintLastNudgeMs: 0, fingerprintLastSettleMs: 0, sleepRequestedAtMs: 0,
+  fingerprintLastNudgeMs: 0, fingerprintLastSettleMs: 0, wokeAtMs: 0,
   fingerprintRetryTimer: timer(), fingerprintResumeTimer: timer(),
   fingerprintScanTimer: timer(), fingerprintRejectTimer: timer(), idleBlankTimer: timer(),
   wakeProcess: { running: false }, blankProcess: { running: false }, fingerprintPam: { active: false },
@@ -51,7 +51,7 @@ state.idleBlankTimer.idleMs = Number(blankTimer.match(/idleMs: (\d+)/)[1])
 state.idleBlankTimer.resumeMs = Number(blankTimer.match(/resumeMs: (\d+)/)[1])
 state.resumeMs = state.idleBlankTimer.resumeMs
 const context = vm.createContext(state)
-for (const name of ['armBlankTimer', 'armFingerprintRetry', 'clearFingerprintScan', 'clearFingerprintReject', 'pauseFingerprint', 'resumeFingerprint', 'nudgeFingerprint', 'runWake', 'runBlank']) {
+for (const name of ['armBlankTimer', 'armFingerprintRetry', 'clearFingerprintScan', 'clearFingerprintReject', 'pauseFingerprint', 'resumeFingerprint', 'nudgeFingerprint', 'runWake', 'wakeForInput', 'runBlank']) {
   const marker = 'function ' + name + '('
   const start = qml.indexOf(marker)
   const signature = qml.slice(start, qml.indexOf('{', start))
@@ -98,6 +98,36 @@ input(false)
 assert(state.wakeProcess.running, 'input during the post-resume window wakes the reader')
 assertEqual(state.idleBlankTimer.interval, state.idleBlankTimer.idleMs, 'input near the end of the post-resume window does not restart the longer window')
 
+// A wake starts some forty processes, and typing a password asks for one per
+// key. Drive the lock surface's own handler, on a clock of the test's own.
+const surfaceInput = qml.match(/onWakeRequested: ([^\n]+)/)[1]
+const idleMs = state.idleBlankTimer.idleMs
+let nowMs = Date.now()
+state.Date = { now: () => nowMs }
+function keyAfter(ms) {
+  nowMs += ms
+  state.wakeProcess.running = false
+  vm.runInContext(surfaceInput, context)
+  return state.wakeProcess.running
+}
+state.blankProcess.running = false
+state.runWake()
+assert(keyAfter(100), 'the first key wakes even right after a wake it did not ask for, such as a resume')
+state.armFingerprintRetry(4000)
+assert(!keyAfter(idleMs / 2), 'the keys after it start no further wakes')
+assertEqual(state.idleBlankTimer.armedAt, nowMs, 'a key that starts no wake still postpones the blank')
+assertEqual(state.fingerprintRetryTimer.interval, 250, 'and still hurries the reader on')
+assert(keyAfter(idleMs / 2), 'typing on wakes again every few seconds')
+assert(keyAfter(-3600000), 'a clock stepped back does not hold the wakes off')
+state.runBlank()
+assert(keyAfter(100) && keyAfter(100), 'keys wake for as long as the blank is still running')
+state.blankProcess.running = false
+keyAfter(100)
+state.runBlank()
+state.blankProcess.running = false
+assert(keyAfter(100) && !state.fingerprintPaused, 'a key right after a blank wakes the displays and the reader')
+state.Date = Date
+
 state.idleBlankTimer.stop()
 input(true)
 state.lockRequested = false
@@ -106,6 +136,28 @@ state.wakeProcess.running = false
 input(false)
 assert(state.fingerprintPaused && !state.wakeProcess.running, 'input after unlocking cannot resume fingerprint')
 assert(!state.lockIdleMonitor.enabled, 'the input monitor is disabled outside the lock')
+
+// The lock a suspend asks for can blank before that suspend begins, so the
+// request that starts the lock watches for the sleep too.
+let starts = 0, watches = 0
+state.passwordPamConfigured = true
+state.currentlyLocked = () => state.lockRequested
+state.beginLock = () => { starts++; state.lockRequested = true; return true }
+state.noteSleepRequested = () => { if (state.lockRequested) watches++ }
+const lockIpc = () => vm.runInContext('(function() {' + bodyAfter(qml, 'function lock(): string') + '})()', context)
+assertEqual(lockIpc(), 'ok', 'a lock request locks')
+assertEqual(starts, 1, 'the first request begins the session lock')
+assert(!state.idleBlankTimer.running, 'the first request leaves blanking to beginLock')
+assertEqual(watches, 1, 'the request that starts the lock watches for a sleep')
+assertEqual(lockIpc(), 'ok', 'a repeated lock request succeeds')
+assertEqual(starts, 1, 'a repeated request keeps the existing lock')
+assert(state.idleBlankTimer.running, 'a repeated request re-arms the display blank')
+assertEqual(watches, 2, 'a request while locked watches for a sleep')
+state.idleBlankTimer.stop()
+state.authenticatingPassword = true
+assertEqual(lockIpc(), 'ok', 'a lock request during a password check succeeds')
+assert(!state.idleBlankTimer.running, 'a repeated request leaves a password check lit')
+assertEqual(watches, 3, 'a request during a password check still watches for a sleep')
 JS
 
 # Exercise the real PAM message and idle-blank handlers from Service.qml:
@@ -248,7 +300,7 @@ while kill -0 "$PPID" 2>/dev/null; do sleep 0.2; done
 SH
 chmod +x "$QML_FIXTURE_TMP/bin/gdbus"
 
-run_qml_fixture lock-fingerprint-service "fingerprint service handles enrollment, failures and recovery" Ui Commons
+run_qml_fixture lock-fingerprint-service "fingerprint service handles enrollment, failures and recovery" Ui Commons services
 
 # A new lock service asks fprintd-list about enrolment, and the scan fixture's
 # wiring check waits for that answer before it sends its stand-in line. Where
