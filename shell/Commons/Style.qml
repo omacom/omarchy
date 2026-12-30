@@ -279,9 +279,20 @@ QtObject {
   //
   // `fontFamily` defaults to "monospace" so the bar and every qs.Ui
   // component follows the fontconfig alias `omarchy-font-set` writes.
-  // Themes can override per-token via [font] in shell.toml, but the
-  // family stays system-wide.
+  // Themes can override per-token via [font] in shell.toml. `family` there
+  // sets the shell's own lettering, and leaves the terminal's font alone.
   property string fontFamily: "monospace"
+
+  // Fonts a theme brings in its fonts folder: `file` in [font], which `family`
+  // names, and `icon-file` in [bar], with drawings of its own for the bar's icons.
+  property FontLoader themeFont: FontLoader {}
+  property FontLoader themeIcons: FontLoader {}
+
+  // omarchy-theme-set names the folder. Only a file in it is loaded.
+  function themeFontUrl(folder, file) {
+    if (!/^fonts-[0-9a-f]+$/.test(String(folder)) || !/^[^\/]+\.(ttf|otf|ttc)$/i.test(String(file))) return ""
+    return "file://" + Quickshell.env("HOME") + "/.local/state/omarchy/theme-fonts/" + folder + "/" + encodeURIComponent(file)
+  }
 
   // The concrete family `monospace` resolves to right now, e.g.
   // "JetBrainsMono Nerd Font". Bind `font.family` to `fontFamily` (so the
@@ -337,6 +348,8 @@ QtObject {
     readonly property string family: root.fontFamily
     readonly property string resolvedFamily: root.resolvedFontFamily
     readonly property string menuFamily: root.menuFontFamily
+    // Notifications read as prose, in a theme with no lettering of its own.
+    readonly property string proseFamily: root.fontFamily === "monospace" ? "Liberation Sans" : root.fontFamily
     readonly property int baseSize: root.fontBaseSize
 
     readonly property int caption:      root.fontToken("caption",       root.fontPx(0.833))   // 10
@@ -356,6 +369,8 @@ QtObject {
   readonly property QtObject bar: QtObject {
     readonly property int sizeHorizontal: root.barToken("size-horizontal", 26)
     readonly property int sizeVertical:   root.barToken("size-vertical",   28)
+    // How far the bar's color is carried on around the desktop.
+    readonly property int frame: Math.max(0, Math.min(128, root.barOverrides["frame"] || 0))
     // Calibrated notch cutout height in logical px, for panels whose real
     // cutout differs from the derived default (see BarModel.notchHeight).
     // 0 means derive it. Physical alignment, so it never scales with font.
@@ -373,6 +388,7 @@ QtObject {
     readonly property int iconSlot:       root.barToken("icon-slot",       27)
     readonly property int iconCanvas:     root.barToken("icon-canvas",     16)
     readonly property int iconFont:       root.barToken("icon-font",       13)
+    readonly property string iconFamily:  root.themeIcons.status === FontLoader.Ready ? root.themeIcons.name : ""
     readonly property int iconSize:       Math.min(iconCanvas, root.barToken("icon-size", 12))
     readonly property int statusSlot:     root.barToken("status-slot",     21)
   }
@@ -468,6 +484,9 @@ QtObject {
     var styleOut = {}
     var spacingOut = {}
     var nextBase = 12
+    var nextFamily = "monospace"
+    var nextFontFile = ""
+    var nextIconFile = ""
     var nextSpacingScale = 1.0
     var nextSpacingScaleWithFont = true
     var nextBarScaleWithFont = true
@@ -478,17 +497,23 @@ QtObject {
       var section = fullKey.substr(0, dot)
       var key = fullKey.substr(dot + 1)
       var raw = v[fullKey]
-      if (section === "font") {
+      if (section === "font" && key === "family") {
+        nextFamily = String(raw)
+      } else if (section === "font" && key === "file") {
+        nextFontFile = themeFontUrl(v["fonts.folder"], raw)
+      } else if (section === "font") {
         var ival = parseInt(raw, 10)
         if (!isFinite(ival)) continue
         if (key === "base-size") nextBase = ival
         else fontOut[key] = ival
       } else if (section === "bar") {
-        if (key === "scale-with-font") {
+        if (key === "icon-file") {
+          nextIconFile = themeFontUrl(v["fonts.folder"], raw)
+        } else if (key === "scale-with-font") {
           nextBarScaleWithFont = boolToken(raw, nextBarScaleWithFont)
         } else if (key === "size-horizontal" || key === "size-vertical" || key === "notch-height" || key === "notch-width"
           || key === "icon-slot" || key === "icon-canvas" || key === "icon-font"
-          || key === "icon-size" || key === "status-slot") {
+          || key === "icon-size" || key === "status-slot" || key === "frame") {
           var b = parseInt(raw, 10)
           if (isFinite(b)) barOut[key] = b
         }
@@ -515,6 +540,9 @@ QtObject {
     spacingScale = nextSpacingScale
     spacingScaleWithFont = nextSpacingScaleWithFont
     fontBaseSize = nextBase
+    themeFont.source = nextFontFile
+    themeIcons.source = nextIconFile
+    fontFamily = nextFamily
     fontOverrides = fontOut
     barOverrides = barOut
     barScaleWithFont = nextBarScaleWithFont

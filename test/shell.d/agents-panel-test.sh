@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$SHELL_TEST_DIR/agents-core.sh"
 
 run_node_test <<'JS'
 const fs = require('fs')
@@ -45,8 +46,8 @@ assertEqual(subscribed({ ...historyOnly, spend: { amount: 1.25, days: [] } }), t
 // A reworded collector line would silently fall back to English, so every
 // fixed help line the collectors cache must still be one the panel maps.
 for (const name of ['claude', 'codex', 'grok', 'fireworks']) {
-  const collector = fs.readFileSync(root + '/bin/omarchy-agent-usage-' + name, 'utf8')
-  const help = collector.match(/^AUTH_HELP = "([^"]+)"$/m)
+  const collector = fs.readFileSync(root + '/cmd/omarchy-agents/usage/agent_' + name + '.go', 'utf8')
+  const help = collector.match(new RegExp('^\\s*' + name + 'AuthHelp\\s*=\\s*"([^"]+)"$', 'm'))
   assert(help && panelSource.includes('case ' + JSON.stringify(help[1]) + ':'), name + ' auth help is translated in the panel')
 }
 JS
@@ -607,6 +608,14 @@ assertEqual(agentRoot.parsedText, '', 'malformed JSON clears parsedText cache')
 // and dataRevision does not bump), finishing an update run must still schedule
 // sync (to pull remote snapshots) and re-arm any advised limits retry.
 const mainSourceForUpdate = fs.readFileSync(root + '/shell/plugins/agents/Main.qml', 'utf8')
+{
+  const enabled = mainSourceForUpdate.match(/function providerEnabled\(id\) \{[^]*?\n  \}/)[0]
+  const body = mainSourceForUpdate.match(/readonly property bool nearLimit: \{([^]*?)\n  \}/)[1]
+  const check = new Function('agents', 'settings', 'dataRevision', enabled + '\n' + body)
+  const cached = [{record: {id: 'a', accounts: [{}, {}], limits: [{percent: 0.88}]}}]
+  assertEqual(check(cached, {providers: {a: {enabled: false}}}, 1), false, 'disabled stale limits leave normal cadence')
+  assertEqual(check(cached, {}, 2), true, 'enabled providers still trigger an early refresh')
+}
 const finishUpdateSrc = mainSourceForUpdate.match(/function finishUpdate\(\) \{[\s\S]*?\n  \}/)[0]
 const calls = []
 const deferred = []

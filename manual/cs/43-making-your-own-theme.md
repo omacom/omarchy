@@ -1,80 +1,89 @@
 # Vytvoření vlastního motivu
 
-Motiv je složka v `~/.config/omarchy/themes`. Jeho srdcem je jeden soubor barev, `colors.toml`, který Omarchy promění v odpovídající konfigurace pro každou aplikaci, kterou tematicky upravuje. Dokud je váš motiv uvnitř této složky, je zahrnutý v nabídce pro výběr motivu.
+Motiv je složka v `~/.config/omarchy/themes`. Jeho srdcem je jeden soubor barev, `colors.toml`, ze kterého Omarchy vytvoří odpovídající konfigurace pro každou aplikaci, kterou tematizuje. Dokud je váš motiv v této složce, je zahrnut v nabídce výběru motivů.
 
-Existují tři způsoby, jak jeden vytvořit:
+Existují tři způsoby, jak jej vytvořit:
 
-- **S agentem.** V panelu agentů zvolte _Vibe Studios > Theme_, otevřete Theme Studio ze spouštěče aplikací, nebo spusťte `omarchy studio theme` a popište vzhled, náladu nebo místo. Theme Studio vykresluje motiv jako plochu, zatímco na něm váš agent pracuje. Kliknutím na plochu uvidíte tapetu bez oken, sami si změňte libovolnou barvu nebo tapetu a stiskněte _Použít motiv_, až se vám bude líbit.
-- **Ručně.** Zkopírujte si některý z existujících motivů jako základ (podívejte se do `/usr/share/omarchy/themes`) a pak si ho upravte podle libosti.
-- **Pomocí Aether.** Přiložená aplikace Aether vám umožňuje vytvořit nový motiv pomocí příjemného GUI, ve kterém si můžete hrát s barvami a vyhledávat pozadí. Spustíte ji z mřížky aplikací pomocí `Super + Alt + Space`.
+- **S agentem.** Vyberte _Vibe Studios > Theme_ v panelu agentů, otevřete Theme Studio ze spouštěče aplikací nebo spusťte `omarchy studio theme` a popište vzhled, náladu nebo místo. Theme Studio vykresluje motiv jako plochu, zatímco na něm váš agent pracuje. Kliknutím na plochu zobrazíte nabídku a panely a dalším kliknutím jen tapetu, sami změníte libovolnou barvu nebo tapetu a stisknete _Apply theme_, když se vám líbí. Zaškrtněte _A full theme_, abyste získali motiv se vším, co motiv může obsahovat: světlý a tmavý režim, rohy oken, mezery a okraje, animace, průhledné terminály, nabídky, kurzory a loga. _In this theme_ ukazuje, co motiv má, a přidává, co mu chybí, takže jednoduchý motiv může později vyrůst.
+- **Ručně.** Zkopírujte jeden ze stávajících motivů jako základ (hledejte v `/usr/share/omarchy/themes`) a pak si jej upravte podle libosti.
+- **S Aether.** Přiložená aplikace Aether vám umožní vytvořit nový motiv pomocí příjemného GUI, ve kterém si můžete hrát s barvami a vyhledávat pozadí. Spusťte ji z mřížky aplikací pomocí `Super + Alt + Space`.
 
-### Co colors.toml upravuje
+### Co `colors.toml` tematizuje
 
 Hlavní soubor, který musíte upravit, je `colors.toml`. Definuje sadu barev, která se používá ke generování konfigurací pro:
 
-- Celý shell Omarchy (horní lišta, nabídka, oznámení, OSD a zamykací obrazovka) a Hyprland
+- Celé prostředí Omarchy (horní lišta, nabídka, oznámení, OSD a zamykací obrazovka) a Hyprland
 - Terminál (Foot/Alacritty/Ghostty/Kitty) a btop
 - Chrome a další prohlížeče Chromium
 - Neovim, Helix, VSCode a Obsidian
-- Aplikace Qt, ikony aplikací, vstupní metodu a výběr sdílení obrazovky
+- Aplikace Qt, ikony aplikací, metodu zadávání a výběr sdílení obrazovky
 - Podsvícení klávesnice
 - Několik nástrojů AI (Claude, Pi, Hermes, T3 Code, Herdr)
 
 ### Světlý režim
 
-Pokud vytváříte motiv se světlým režimem, nastavte na začátek svého `colors.toml` `mode = "light"`. Poté se automaticky spáruje se světlým režimem pro všechny aplikace. (Funguje také, když do kořene svého motivu vložíte prázdný soubor s názvem `light.mode`.)
+Pokud vytváříte motiv světlého režimu, nastavte `mode = "light"` na začátek svého `colors.toml`. Pak bude automaticky spárován se světlým režimem pro všechny aplikace. (Funguje také vložení prázdného souboru s názvem `light.mode` do kořene vašeho motivu.)
 
-### Obrazovky při spuštění a přihlášení
+### Obrazovky spouštění a přihlášení
 
-Obrazovka, která při spuštění požaduje heslo k disku, a přihlašovací obrazovka kreslí logo Omarchy v barvě `accent` vašeho motivu na jeho `background`, přičemž pole pro heslo je v jeho `foreground` a `red` pro špatné heslo. Není pro ně třeba dodávat nic navíc a soubory `unlock.png` nebo `preview-unlock.png` motivu se nepoužívají. Na počítačích Mac s Apple Silicon si obrazovka pro heslo k disku zachovává výchozí vzhled Omarchy bez ohledu na motiv.
+Obrazovka, která při spouštění žádá heslo k disku, a přihlašovací obrazovka vykreslují logo Omarchy v barvě `accent` vašeho motivu na jeho `background`, s polem pro heslo v jeho `foreground` a `red` pro špatné heslo. Nemusíte pro ně dodávat nic navíc, ale motiv může: `splash/unlock.png` nahradí logo a `splash/shutdown.png` ikonu obrazovky vypnutí. Malé obrázky do 320 na 200 pixelů jsou považovány za pixel art a zvětšovány v celých krocích; větší obrázky se vykreslují plynule v plném rozlišení (až 1920 na 1200 pro odemknutí a 960 na 540 pro vypnutí). Chcete-li některý rozpohybovat, přidejte vedle něj jeho další snímky jako `unlock-2.png`, `unlock-3.png` a tak dále (nebo `shutdown-2.png`), až 16 snímků stejné velikosti: obrázek odemknutí se přehrává, zatímco se disk odemyká, a obrázek vypnutí, dokud se počítač nevypne. Soubor `unlock.png` nebo `preview-unlock.png` vedle `colors.toml` se nepoužije. Na počítačích Mac s Apple Silicon si obrazovka hesla k disku zachovává výchozí vzhled Omarchy bez ohledu na motiv.
 
 ### Zvuk při spuštění
 
-Motiv vás může při přihlášení pozdravit zvukem. Přidejte do kořene svého motivu soubor `startup.mp3`, `startup.ogg` nebo `startup.wav` o délce přibližně dvou sekund; cokoli přes dvě a půl sekundy se ořízne. Zvuky při spuštění jsou vypnuté, dokud je nezapnete v části _Vzhled > Zvuky > Zvuk při spuštění_, která také přehraje zvuk aktuálního motivu, abyste si ho mohli poslechnout. Chcete-li si ho poslechnout znovu, spusťte `omarchy theme startup sound play`.
+Motiv vás může při přihlášení pozdravit zvukem. Přidejte do kořene svého motivu soubor `startup.mp3`, `startup.ogg` nebo `startup.wav` o délce přibližně dvou sekund; cokoli přes dvě a půl sekundy bude oříznuto. Zvuky při spuštění jsou vypnuté, dokud je nezapnete v _Appearance > Sounds > Startup_, kde se také přehraje zvuk aktuálního motivu, abyste si jej mohli poslechnout. Chcete-li si jej poslechnout znovu, spusťte `omarchy theme startup sound play`.
 
-### Tematická úprava aplikací, které Omarchy nepokrývá
+### Ikony, kurzory, spořič obrazovky a písma
 
-Pokud používáte aplikaci, která není ve výše uvedeném seznamu, můžete Omarchy naučit upravovat ji sami pomocí šablony. Vložte soubor do `~/.config/omarchy/themed/` pojmenovaný podle konfigurace, kterou generuje, plus příponu `.tpl`, a napište konfiguraci s `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` až `{{ color15 }}` a zbytkem palety jako zástupnými symboly. Pokaždé, když přepnete motivy, soubor se znovu vygeneruje s barvami daného motivu.
+Motiv může jít nad rámec barev a přinést si vlastní od každého z nich. Zobrazují se, dokud je váš motiv zapnutý, a to, co si lidé vybrali sami, se vrátí s dalším motivem:
 
-V té složce je plně komentovaný soubor `alacritty.toml.tpl.sample`, ze kterého můžete kopírovat. Uvádí každou proměnnou, kterou můžete použít, plus modifikátory `_strip` a `_rgb` pro aplikace, které chtějí své barvy bez `#` nebo jako desetinné RGB. Vaše šablony mají přednost před vlastními šablonami Omarchy, takže to můžete použít také k přepsání způsobu, jakým se upravuje vestavěná aplikace.
+- `icons/` obsahuje ikony aplikací, uspořádané jako [sada ikon](39-themes.md).
+- `cursors/` obsahuje kurzory myši, uspořádané jako sada kurzorů.
+- `screensaver/` obsahuje soubor `screensaver.mp4`, který se přehrává ve smyčce, nebo shader `screensaver.frag`, který má vykreslit grafická karta.
+- `fonts/` obsahuje písma pro lištu, nabídky a oznámení. `family`, název písma, a `file`, jeho soubor ve složce, vybírají jedno písmo: v `[font]` v `shell.toml` pro motiv s `colors.toml`, nebo v `[shell.font]` pro motiv s `theme.toml`, který obsahuje celý motiv a nahrazuje `colors.toml`. Terminál si zachovává písmo, které si lidé vybrali, pokud nemá `theme.toml` písmo `font` v `[terminal]`.
+
+### Tematizace aplikací, které Omarchy nepokrývá
+
+Pokud používáte aplikaci, která není ve výše uvedeném seznamu, můžete Omarchy naučit, aby ji tematizovala, sami pomocí šablony. Vložte soubor do `~/.config/omarchy/themed/` pojmenovaný podle konfigurace, kterou generuje, plus příponu `.tpl`, a napište konfiguraci s `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` až `{{ color15 }}` a zbytkem palety jako zástupnými symboly. Při každém přepnutí motivů se soubor znovu vygeneruje s barvami daného motivu.
+
+V této složce je plně okomentovaný soubor `alacritty.toml.tpl.sample`, ze kterého můžete kopírovat. Uvádí každou proměnnou, kterou můžete použít, plus modifikátory `_strip` a `_rgb` pro aplikace, které chtějí své barvy bez `#` nebo jako decimální RGB. Vaše šablony mají přednost před vlastními šablonami Omarchy, takže je můžete použít také k přepsání způsobu, jakým se tematizuje vestavěná aplikace.
 
 ### Distribuce vašeho motivu
 
-Chcete-li svůj motiv sdílet, umístěte ho na veřejný gitový server, jako je GitHub. Pak si ho lidé mohou nainstalovat pomocí _Vzhled > Motiv > Instalovat_ v nabídce Omarchy (`Super + Space`) s danou URL.
+Chcete-li sdílet svůj motiv, umístěte jej na veřejný git server, jako je GitHub. Pak si jej lidé mohou nainstalovat pomocí _Appearance > Theme > Install_ v nabídce Omarchy (`Super + Space`) s danou URL.
 
-Pojmenujte repozitář `omarchy-[themename]-theme` a motiv se po instalaci v nabídce pro výběr motivu správně zobrazí jen jako `[themename]`. Toto `[themename]` se stane názvem adresáře motivu, takže pro něj platí pravidla:
+Pojmenujte repozitář `omarchy-[themename]-theme` a motiv se po instalaci v nabídce výběru motivů správně zobrazí jen jako `[themename]`. Toto `[themename]` se stane názvem adresáře motivu, takže pro něj platí pravidla:
 
 - Musí začínat písmenem, číslicí nebo podtržítkem.
 - Zbytek může obsahovat písmena, číslice, `.`, `_`, `+` a `-`.
 - Velká písmena se pro vás převedou na malá.
-- Cokoli jiného, jako mezera, uvozovka nebo neanglický znak, se při instalaci odmítne.
+- Cokoli jiného, jako je mezera, uvozovka nebo znak mimo angličtinu, bude při instalaci odmítnuto.
 
-Takže `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` i `omarchy-c++-theme` se nainstalují bez problémů.
+Takže `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` a `omarchy-c++-theme` se všechny nainstalují bez problémů.
 
-Svůj motiv můžete nechat přidat na [stránku s dalšími motivy](https://omarchy.org/themes/) odesláním pull requestu do [repozitáře omarchy-site](https://github.com/omacom-io/omarchy-site).
+Svůj motiv můžete nechat přidat na [stránku s dalšími motivy](https://omarchy.org/themes/) zasláním pull requestu do [repozitáře omarchy-site](https://github.com/omacom-io/omarchy-site).
 
-### Co může nainstalovaný motiv obsahovat
+### Co může obsahovat nainstalovaný motiv
 
-Instalace cizího motivu by měla změnit vzhled vaší plochy, nikdy to, co spouští. Omarchy proto zachází s oběma druhy motivů odlišně:
+Instalace cizího motivu by měla změnit to, jak vaše plocha vypadá, nikdy to, co spouští. Omarchy proto zachází s oběma druhy motivů odlišně:
 
-- **Motiv, který si sami napíšete** v `~/.config/omarchy/themes`, může obsahovat cokoli chcete. Je to váš počítač a váš soubor a Omarchy použije všechno z něj.
-- **Motiv nainstalovaný z cizího repozitáře** příkazem `omarchy theme install` si ponechá vše, co je barvou, a ztratí hrstku souborů, které by na vašem počítači spustily kód.
+- **Motiv, který si sami napíšete** v `~/.config/omarchy/themes`, může obsahovat cokoli chcete. Je to váš počítač a váš soubor a Omarchy použije vše.
+- **Motiv nainstalovaný z repozitáře někoho jiného** pomocí `omarchy theme install` si zachová vše, co se týká barev, a ztratí hrstku souborů, které by na vašem počítači spouštěly kód.
 
 Co se z nainstalovaného motivu zahodí a proč:
 
 | Soubor | Proč se zahazuje |
 | --- | --- |
-| Libovolný soubor `.lua` | Soubor `hyprland.lua` motivu je Lua, kterou váš compositor spouští při přihlášení |
-| Konfigurace terminálu (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | Konfigurace terminálu určuje program, který váš terminál spouští |
-| `vscode.json` | Určuje rozšíření VSCode, které se má nainstalovat |
+| Jakýkoli soubor `.lua` | `hyprland.lua` motivu je Lua, kterou váš compositor spouští při přihlášení |
+| Konfigurace terminálu (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | Konfigurace terminálu pojmenovává program, který váš terminál spouští |
+| `vscode.json` | Pojmenovává rozšíření VSCode, které se má nainstalovat |
 
-Pokud motiv nemá soubor `theme.toml`, vše ostatní stále funguje přesně tak, jak autor motivu napsal: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, pozadí a náhledy zůstanou zachovány. Pouze to, co bylo zahozeno, se na vašem počítači znovu vygeneruje z `colors.toml`. Pokud tedy distribuujete motiv, nestavte ho na těchto souborech. Místo toho vložte stejný vzhled do souboru `theme.toml` a bude fungovat pro každého, kdo si ho nainstaluje.
+Pokud motiv nemá `theme.toml`, vše ostatní stále funguje přesně tak, jak to autor motivu napsal: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, pozadí, náhledy a veškeré ikony, kurzory, spořič obrazovky a písma se zachovají. Znovu se z `colors.toml` na vašem počítači vygeneruje jen to, co bylo zahozeno. Pokud tedy distribuujete motiv, nestavte jej na těchto souborech. Místo toho vložte stejný vzhled do `theme.toml` a bude fungovat pro každého, kdo si jej nainstaluje.
 
-Omarchy oba druhy odlišuje podle toho, zda má motiv uvnitř vlastní repozitář git, což je to, co za sebou zanechá `omarchy theme install`, když klonuje.
+Omarchy oba druhy rozlišuje podle toho, zda má motiv uvnitř vlastní git repozitář, což je to, co `omarchy theme install` zanechá po klonování.
 
 ## Jeden soubor pro celý motiv
 
-Soubor `theme.toml` může obsahovat vše: barvy, průhlednost terminálů, rozložení oken, mezery, rohy, stíny a animace, lištu, nabídku a panely, kurzory myši a logo v části About. Pak vedle něj sedí jen obrázky a starší soubory se ignorují. Může obsahovat také světlou a tmavou verzi motivu:
+Soubor `theme.toml` může obsahovat vše: barvy, průhlednost terminálů, rozložení oken, mezery, rohy, stíny, animace, titulkové pruhy a rámy obrázků, lištu, nabídku a panely, kurzory myši a logo v About. Může také uspořádat lištu, dock a ikony na ploše, a vaše se vrátí, když přepnete na jiný motiv. Pak vedle něj sedí jen obrázky a starší soubory se ignorují. Může obsahovat také světlou a tmavou verzi motivu:
 
 ```toml
 [theme]
@@ -99,4 +108,4 @@ accent = "#2e7de9"
 # and the rest of the palette
 ```
 
-Přepínejte mezi nimi pomocí `omarchy theme mode light` a `omarchy theme mode dark`. [Každé nastavení je uvedené zde](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md#themetoml).
+Přepínejte mezi nimi pomocí `omarchy theme mode light` a `omarchy theme mode dark`. [Každé nastavení je uvedeno zde](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md#themetoml).

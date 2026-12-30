@@ -47,7 +47,7 @@ PINNED='(.dock.pinned // $defaults[0].dock.pinned // [])'
 
 cmd_position() {
   if (( $# == 0 )); then
-    jq -r '.dock.position // "bottom"' "$(source_file)"
+    jq -r '.dock.position // "bottom"' <(shown_config)
     return
   fi
 
@@ -67,7 +67,7 @@ cmd_visibility() {
       | if ($visibility | IN("always", "first-app", "hidden", "off")) then $visibility
         elif $dock.autohide == true then "hidden"
         else "first-app" end
-    ' "$(source_file)"
+    ' <(shown_config)
     return
   fi
 
@@ -79,7 +79,7 @@ cmd_visibility() {
 
 cmd_pinned() {
   if (( $# == 0 )); then
-    jq -r --slurpfile defaults "$DEFAULTS_FILE" "$PINNED | .[]" "$(source_file)"
+    jq -r --slurpfile defaults "$DEFAULTS_FILE" "$PINNED | .[]" <(shown_config)
     return
   fi
 
@@ -165,7 +165,7 @@ sync_hyprland() {
 # instead, which is glassy or none, and setting a background drops it.
 cmd_background() {
   if (( $# == 0 )); then
-    jq -r '.dock.background // (if .dock.backdrop == false then "none" elif .dock.backdrop == true then "glassy" else "auto" end)' "$(source_file)"
+    jq -r '.dock.background // (if .dock.backdrop == false then "none" elif .dock.backdrop == true then "glassy" else "auto" end)' <(shown_config)
     return
   fi
 
@@ -178,7 +178,7 @@ cmd_background() {
 
 cmd_defaults() {
   (( $# == 0 )) || fail "defaults does not take arguments"
-  commit "$NORMALIZE | .dock = \$defaults[0].dock" --slurpfile defaults "$DEFAULTS_FILE"
+  commit_defaults dock "$NORMALIZE | .dock = \$defaults[0].dock" --slurpfile defaults "$DEFAULTS_FILE"
   sync_hyprland
 }
 

@@ -23,5 +23,9 @@ next=$(mktemp ~/.local/state/omarchy/current/.screensaver.name.XXXXXX)
 echo "$name" >"$next"
 mv -f "$next" ~/.local/state/omarchy/current/screensaver.name
 
-# Shown at once, and left running: it stays up until it is dismissed.
-setsid omarchy-launch-screensaver force >/dev/null 2>&1 &
+if [[ -d ~/.local/state/omarchy/current/theme/screensaver ]]; then
+  omarchy-notification-send -u low -g 󱄄 "$(omarchy-i18n screensaver.themed)" "$(omarchy-i18n screensaver.themedBody)"
+else
+  # Shown at once, and left running: it stays up until it is dismissed.
+  setsid omarchy-launch-screensaver force >/dev/null 2>&1 &
+fi

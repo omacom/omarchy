@@ -183,6 +183,7 @@ const hdmi1 = { name: 'HDMI-A-1' }
 const bgCtx = {
   displayedBackground: '/wall/a.webp',
   currentBackground: '/wall/a.webp',
+  incomingBackground: '',
   suspended: false,
   reloadVersion: 1,
   nativeSizes: { '/wall/a.webp': { width: 5120, height: 2880, signature: 'sig-a-1' } },
@@ -236,6 +237,11 @@ bgCtx.currentBackground = '/wall/a.webp'
 assertEqual(lockCtx.desktopStillEntry(dp1), null, 'animated transition does not claim desktop cache before displayedBackground switches')
 assertEqual(lockCtx.desktopStillPending(dp1), false, 'animated transition does not suppress lock preload')
 bgCtx.displayedBackground = '/wall/a.webp'
+
+// Same-path animated switch (e.g. light/dark mode replacing the displayed file): never share stale base cache mid-reveal.
+bgCtx.incomingBackground = '/tmp/next.jpg'
+assertEqual(lockCtx.desktopStillEntry(dp1), null, 'same-path animated transition does not claim stale desktop cache while incoming reveal is active')
+bgCtx.incomingBackground = ''
 
 // Unsized desktop panel (0x0 decodeSize, no probe running): preload stays active.
 const origDecodeSize = bgCtx.backgrounds.instances[0].decodeSize
@@ -306,28 +312,82 @@ bgCtx.backgrounds.instances[0].backgroundFailed = false
 bgCtx.backgrounds.instances[0].backgroundReady = true
 
 // Returning to an overwritten path after switching away bumps desktop reloadVersion so
-// neither desktop nor lock reuses a retained Qt pixmap with stale pixels.
+// neither desktop nor lock reuses a retained Qt pixmap with stale pixels — but defers
+// the bump while base still shows the outgoing wallpaper so base never flashes transparent.
 const sizeProbeBlock = backgroundQml.match(/Process \{\s*id: sizeProbe[\s\S]*?\n  \}/)[0]
 const sizeProbeExited = sizeProbeBlock.match(/onExited: function\(exitCode\) \{([\s\S]*?)\n    \}/)[1]
+const revealAnimBlock = backgroundQml.match(/NumberAnimation \{\s*id: revealAnimation[\s\S]*?\n  \}/)[0]
+const revealFinished = revealAnimBlock.match(/onFinished: \{([\s\S]*?)\n    \}/)[1]
 const probeCtx = {
   path: '/wall/a.webp',
+  displayedBackground: '/wall/a.webp',
+  currentBackground: '/wall/a.webp',
+  incomingBackground: '',
+  finishingTransition: false,
   nativeSizes: {},
   seenPathSignatures: {},
   reloadVersion: 0,
+  reloadVersionPending: false,
+  revealProgress: 1,
   sizeQueue: ['/wall/a.webp'],
   sizeProbeOut: { text: '' },
-  probeNextSize() {}
+  isVideo: (p) => /\.mp4$/.test(p),
+  probeNextSize() {},
+  maybeFinishTransition() {},
+  Qt: { callLater(fn) { fn() } }
 }
 probeCtx.root = probeCtx
 probeCtx.sizeProbe = probeCtx
-require('vm').runInNewContext(`function runExited(exitCode) {${sizeProbeExited}}`, probeCtx)
+require('vm').runInNewContext(`function runExited(exitCode) {${sizeProbeExited}}\nfunction runRevealFinished() {${revealFinished}}`, probeCtx)
 probeCtx.sizeProbeOut.text = '1920 1080\nsig-1\n'
 probeCtx.runExited(0)
 assertEqual(probeCtx.reloadVersion, 0, 'first sizeProbe of A keeps reloadVersion 0')
 probeCtx.nativeSizes = {} // pruned after switching away to B
 probeCtx.sizeProbeOut.text = '1920 1080\nsig-2\n'
 probeCtx.runExited(0)
-assertEqual(probeCtx.reloadVersion, 1, 're-probing overwritten A after switch-away bumps desktop reloadVersion')
+assertEqual(probeCtx.reloadVersion, 1, 're-probing overwritten displayed A when idle bumps desktop reloadVersion immediately')
+
+// Probing an updated incoming wallpaper B while base displays outgoing A defers reloadVersion until reveal finishes.
+probeCtx.path = '/wall/b.webp'
+probeCtx.displayedBackground = '/wall/a.webp'
+probeCtx.currentBackground = '/wall/b.webp'
+probeCtx.incomingBackground = '/wall/b.webp'
+probeCtx.finishingTransition = false
+probeCtx.seenPathSignatures['/wall/b.webp'] = 'sig-b-old'
+probeCtx.sizeProbeOut.text = '1920 1080\nsig-b-new\n'
+probeCtx.runExited(0)
+assertEqual(probeCtx.reloadVersion, 1, 'probing overwritten incoming B does not bump reloadVersion while base still displays A')
+assertEqual(probeCtx.reloadVersionPending, true, 'probing overwritten incoming B marks reloadVersionPending')
+probeCtx.runRevealFinished()
+assertEqual(probeCtx.displayedBackground, '/wall/b.webp', 'reveal finish commits displayedBackground to B')
+assertEqual(probeCtx.reloadVersion, 2, 'reveal finish applies deferred reloadVersion bump for overwritten B')
+assertEqual(probeCtx.reloadVersionPending, false, 'reveal finish clears reloadVersionPending')
+
+// Probing an overwritten same-path wallpaper mid-transition also defers until reveal finishes.
+probeCtx.path = '/wall/b.webp'
+probeCtx.displayedBackground = '/wall/b.webp'
+probeCtx.currentBackground = '/wall/b.webp'
+probeCtx.incomingBackground = '/tmp/next.jpg'
+probeCtx.finishingTransition = false
+probeCtx.sizeProbeOut.text = '1920 1080\nsig-b-newer\n'
+probeCtx.runExited(0)
+assertEqual(probeCtx.reloadVersion, 2, 'probing overwritten same-path B mid-reveal keeps base reloadVersion unchanged')
+assertEqual(probeCtx.reloadVersionPending, true, 'probing overwritten same-path B mid-reveal defers bump')
+probeCtx.runRevealFinished()
+assertEqual(probeCtx.reloadVersion, 3, 'reveal finish applies deferred reloadVersion bump for overwritten same-path B')
+assertEqual(probeCtx.reloadVersionPending, false, 'reveal finish clears reloadVersionPending after same-path reveal')
+
+// Slow sizeProbe finishing after revealAnimation commits (finishingTransition=true) bumps reloadVersion immediately.
+probeCtx.path = '/wall/b.webp'
+probeCtx.displayedBackground = '/wall/b.webp'
+probeCtx.incomingBackground = '/tmp/next.jpg'
+probeCtx.finishingTransition = true
+probeCtx.sizeProbeOut.text = '1920 1080\nsig-b-slow\n'
+probeCtx.runExited(0)
+assertEqual(probeCtx.reloadVersion, 4, 'late sizeProbe during finishingTransition bumps reloadVersion before base decodes')
+assertEqual(probeCtx.reloadVersionPending, false, 'late sizeProbe during finishingTransition clears reloadVersionPending')
+probeCtx.incomingBackground = ''
+probeCtx.finishingTransition = false
 
 // The other mode of a theme can have another picture at the path on screen, so a
 // switch looks at that file again.

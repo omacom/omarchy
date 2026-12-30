@@ -108,7 +108,7 @@ The lower-level IPC methods remain available through `omarchy-shell shell ...`.
 
 The clock's `WallClock` moves only on its next whole-minute tick (whole-second with a seconds format), and its Qt timer counts on `CLOCK_MONOTONIC`. So after a resume, a stepped clock or a new timezone the label keeps the old time until that tick, up to a minute later. `omarchy-clock-resync.timer` closes that gap without a process or a poll. `omarchy-settings` ships it and `omarchy-clock-resync.service` in `/usr/lib/systemd/user`; first-run enables the timer on new installs and a migration enables it on existing ones.
 
-`OnClockChange=yes` makes the user manager wait on a `timerfd` created with `TFD_TIMER_CANCEL_ON_SET`. The kernel cancels that timerfd when `CLOCK_REALTIME` jumps against `CLOCK_MONOTONIC`, which a resume from suspend, an NTP step, `settimeofday` and `timedatectl set-time` all do. `OnTimezoneChange=yes` fires when `/etc/localtime` is replaced or relinked, which `timedatectl set-timezone` and `ln -sf` both do. The timer starts the service, which runs `omarchy-shell -q omarchy.clock resync`.
+`OnClockChange=yes` makes the user manager wait on a `timerfd` created with `TFD_TIMER_CANCEL_ON_SET`. The kernel cancels that timerfd when `CLOCK_REALTIME` jumps against `CLOCK_MONOTONIC`, which a resume from suspend, an NTP step, `settimeofday` and `timedatectl set-time` all do. `OnTimezoneChange=yes` fires when `/etc/localtime` is replaced or relinked, which `timedatectl set-timezone` and `ln -sf` both do. The timer starts the service, which runs `omarchy-shell -q omarchy.clock resync`, and the same for `lock`, whose clock a theme can turn on.
 
 `resync` makes the label's `WallClock` and the calendar's re-read the time and arm their next tick from now. Unlike `refresh`, it leaves a month the user is browsing in the calendar where it is. A plugin with a clock of its own can register an IPC method that does the same and have a user unit call it.
 
@@ -134,7 +134,7 @@ or `omarchy.power`. There is no `bar` target.
 | `togglePanelAt <section> <index>`     | toggle the panel at a bar position; any center section counts `centerBegin`, `center` and `centerEnd` as one |
 | `call <id> <method> <arg>`            | call an already-loaded plugin   |
 | `rescanPlugins`                       | re-walk plugin dirs and hot-reload plugin code |
-| `reloadConfig`                        | reload shell.json               |
+| `reloadConfig`                        | reload shell.json and the theme's layout |
 | `applyTheme <colorsB64> <shellB64>`   | push theme colors + shell.toml  |
 | `toggleBarTransparency`               | cycle the bar background from clear to glassy to opaque |
 | `cycleInput <next\|back>`             | switch to the next or previous input method or layout (Super+I, Super+Shift+I); `not running` without the input reader |
@@ -145,7 +145,9 @@ or `omarchy.power`. There is no `bar` target.
 | `setBarWidget <id> <key> <valueJson> <selectorJson>` | set an inline widget option |
 | `listPlugins`                         | JSON of every discovered plugin |
 | `listOpenablePanels`                  | ids of the bar panels `summon` would open now, space separated |
-| `listShellConfig`                     | effective shell.json as JSON    |
+| `listShellConfig`                     | shell.json as shown, with the theme's layout, as JSON |
+| `setShellConfig <from> <config>`      | save a changed `listShellConfig`, or answer `changed` when it is no longer `from` |
+| `setThemeAside <true\|false>`         | leave the theme's layout out, so a migration changes the user's own |
 | `debugBarGeometry`                    | bar geometry dump for debugging |
 | `debugBarWidgetSpans`                 | stretches of the bar that hold widgets |
 
@@ -205,6 +207,11 @@ The bar's sections run along it in the order `left`, `centerBegin`, `center`, `c
 `config/omarchy/shell.json` describes the fresh-install state. When no
 user `shell.json` exists, defaults are used verbatim. Once the user
 customizes, `shell.json` is canonical — there is no deep-merge.
+
+A theme can set keys of `bar`, `dock`, `desktop`, `notifications`, `osd` and `lock`, which the shell lays over
+the user's without writing them to `shell.json`. Changes to those keys are kept
+per theme in `~/.local/state/omarchy/theme-layout-edits.json`. See
+[theming](theming.md#bar-dock-and-desktop).
 
 `shell.json` is shell configuration; theme tokens live in `shell.toml`
 (next section). Both are current — they answer different questions. A
@@ -407,14 +414,16 @@ heading       = 20
 display-large = 36
 ```
 
-Recognized override keys: `base-size`, `caption`, `body-small`,
+Recognized override keys: `family`, `file`, `base-size`, `caption`, `body-small`,
 `body`, `subtitle`, `title`, `heading`, `display`, `display-large`,
 `icon-small`, `icon`, `icon-large`.
 
 `base-size` has no upper clamp; the shell only floors it at **1px** to
 avoid nonsensical zero/negative sizes. Per-token overrides aren't clamped
-either. The shell font family is the fontconfig `monospace` alias —
-themes don't set it, the user does via `omarchy font set <name>`.
+either. The shell font family is the fontconfig `monospace` alias, which the
+user sets with `omarchy font set <name>`, unless the theme names another
+with `family`, and `file` for one [in its `fonts/`
+folder](theming.md#a-themes-own-icons-screensaver-and-fonts).
 
 ### Bar size
 

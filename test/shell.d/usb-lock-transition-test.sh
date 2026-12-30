@@ -161,10 +161,11 @@ fi
 pass "the session monitor reports VT and logout events and detects stream loss"
 
 tiny_login() {
-  OMARCHY_TINY=1 OMARCHY_TINY_BATTERY= lua - <<'LUA' | while read -r command action; do
+  OMARCHY_TINY=1 OMARCHY_TINY_BATTERY= OMARCHY_CLOUD= lua - <<'LUA' | while read -r command action; do
 o = {launch = function(command) return command end}
 hl = {config = function() end, exec_cmd = print,
       on = function(event, handler) if event == "hyprland.start" then handler() end end}
+dofile(os.getenv("ROOT") .. "/default/hypr/cloud.lua")
 dofile(os.getenv("ROOT") .. "/default/hypr/tiny.lua")
 LUA
     if [[ $command == "omarchy-usb-lock-session" ]]; then
@@ -193,14 +194,14 @@ mkdir "$scratch/runtime"
 printf '# unlocked\nallow\n' >"$scratch/runtime/rules.conf"
 touch "$scratch/approval"
 echo '1: allow id 1111:1111 name "Boot keyboard"' >"$scratch/devices"
-[[ $(tiny_login) == "unlocked" ]] && grep -qx '# approval' "$scratch/runtime/rules.conf" &&
+login_result=$(tiny_login) && [[ $login_result == "unlocked" ]] && grep -qx '# approval' "$scratch/runtime/rules.conf" &&
   grep -q 'Boot keyboard' "$scratch/runtime/rules.conf" && [[ $(<"$scratch/applied-bolt") == "unlock" ]] ||
   fail "Tiny login must activate approval without removing boot input"
 pass "Tiny's shell-less startup activates approval through the same privileged transition"
 
 "$scratch/state" lock >/dev/null
 sessions "$a,$b"
-[[ $(PKEXEC_UID=1001 tiny_login) == "held" ]] || fail "Tiny must respect another session's lock"
+login_result=$(PKEXEC_UID=1001 tiny_login) && [[ $login_result == "held" ]] || fail "Tiny must respect another session's lock"
 echo '2: block id 2222:2222 name "Late child"' >"$scratch/child"
 touch "$scratch/fail-usb"
 if "$scratch/state" unlock; then fail "an unreadable unlock inventory must not be acknowledged"; fi

@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$SHELL_TEST_DIR/theme-core.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -28,6 +29,7 @@ local dsp = proxy()
 rawset(dsp, "exec_cmd", function(c) return { exec = c } end)
 hl = setmetatable({
   dsp = dsp,
+  plugin = { load = function() end },
   monitor = function(t) table.insert(monitors, t) end,
   env = function(k, v) envs[k] = v end,
   on = function(ev, fn) if ev == "hyprland.start" then table.insert(start_fns, fn) end end,
@@ -148,7 +150,7 @@ run_headless() (
   export HOME="$headless_home" XDG_CONFIG_HOME="$headless_home/.config" XDG_RUNTIME_DIR="$headless_run"
   export XDG_STATE_HOME="$headless_home/.local/state"
   export OMARCHY_PATH="$ROOT" OMARCHY_DRI_DIR="$headless_dri" OMARCHY_SYS_ROOT="$headless_sys"
-  export OMARCHY_VKMS_CONF="$vkms_conf" PATH="$headless_bin:$ROOT/bin:$PATH"
+  export OMARCHY_VKMS_CONF="$vkms_conf" PATH="$headless_bin:$PATH"
   exec env "$@" "$ROOT/bin/omarchy-system-session" start-cloud
 )
 
@@ -222,7 +224,7 @@ pass "omarchy-cloud-headless defaults to Tiny, honors state files over env overr
 
 # Cloud background renders cloud.pam (logo in accent bands, CLOUD in foreground),
 # launches via systemd --user env lookup in Cloud+Tiny, and stays off in Cloud+Full.
-PATH="$ROOT/bin:$PATH" python3 -I - "$ROOT/bin/omarchy-theme-set-cloud" "$ROOT/default/hypr/cloud.pam" <<'PY' || fail "Cloud's background renders cloud.pam in theme colors"
+python3 -I - "$ROOT/bin/omarchy-theme-set-cloud" "$ROOT/default/hypr/cloud.pam" <<'PY' || fail "Cloud's background renders cloud.pam in theme colors"
 import importlib.machinery, importlib.util, subprocess, sys
 
 loader = importlib.machinery.SourceFileLoader("cloud_bg", sys.argv[1])
@@ -265,19 +267,22 @@ chmod +x "$bg_bin"/*
 rm -f "$headless_run/omarchy-tiny"
 BG_OUT="$bg_out" MOCK_SYSTEMCTL_ENV="WAYLAND_DISPLAY=wayland-1" env -u OMARCHY_CLOUD -u OMARCHY_TINY -u WAYLAND_DISPLAY \
   HOME="$headless_home" XDG_RUNTIME_DIR="$headless_run" OMARCHY_PATH="$ROOT" \
-  PATH="$bg_bin:$ROOT/bin:/usr/bin:/bin" "$ROOT/bin/omarchy-theme-set-cloud"
+  PATH="$bg_bin:$PATH" "$ROOT/bin/omarchy-theme-set-cloud"
 [[ ! -e $bg_out ]] || fail "omarchy-theme-set-cloud must not run in Cloud+Full mode"
 
 # In Cloud+Tiny, omarchy-theme-set-cloud resolves WAYLAND_DISPLAY and launches the CLOUD background.
 touch "$headless_run/omarchy-tiny"
+BG_OUT="$bg_out" OMARCHY_TINY=1 HOME="$headless_home" XDG_RUNTIME_DIR="$headless_run" \
+  PATH="$bg_bin:$PATH" "$ROOT/bin/omarchy-theme-set-tiny"
+[[ ! -e $headless_home/.cache/omarchy/tiny-background.pam ]] || fail "Tiny leaves the Cloud background alone"
 BG_OUT="$bg_out" MOCK_SYSTEMCTL_ENV="" env -u OMARCHY_CLOUD -u OMARCHY_TINY -u WAYLAND_DISPLAY \
   HOME="$headless_home" XDG_RUNTIME_DIR="$headless_run" OMARCHY_PATH="$ROOT" \
-  PATH="$bg_bin:$ROOT/bin:/usr/bin:/bin" "$ROOT/bin/omarchy-theme-set-cloud"
+  PATH="$bg_bin:$PATH" "$ROOT/bin/omarchy-theme-set-cloud"
 [[ ! -e $bg_out ]] || fail "omarchy-theme-set-cloud skips launching without WAYLAND_DISPLAY"
 
 BG_OUT="$bg_out" MOCK_SYSTEMCTL_ENV="WAYLAND_DISPLAY=wayland-1" env -u OMARCHY_CLOUD -u OMARCHY_TINY -u WAYLAND_DISPLAY \
   HOME="$headless_home" XDG_RUNTIME_DIR="$headless_run" OMARCHY_PATH="$ROOT" \
-  PATH="$bg_bin:$ROOT/bin:/usr/bin:/bin" "$ROOT/bin/omarchy-theme-set-cloud"
+  PATH="$bg_bin:$PATH" "$ROOT/bin/omarchy-theme-set-cloud"
 for _ in {1..20}; do
   [[ -s $bg_out ]] && break
   sleep 0.05
@@ -296,18 +301,18 @@ for cmd in busctl omarchy-shell omarchy-system systemctl; do
 done
 chmod +x "$session_bin"/*
 : >"$session_log"
-SESSION_LOG="$session_log" XDG_RUNTIME_DIR="$headless_run" PATH="$session_bin:$ROOT/bin:$PATH" \
+SESSION_LOG="$session_log" XDG_RUNTIME_DIR="$headless_run" PATH="$session_bin:$PATH" \
   "$ROOT/bin/omarchy-notification-send" "Title" "Body"
-! SESSION_LOG="$session_log" XDG_RUNTIME_DIR="$headless_run" PATH="$session_bin:$ROOT/bin:$PATH" \
+! SESSION_LOG="$session_log" XDG_RUNTIME_DIR="$headless_run" PATH="$session_bin:$PATH" \
   "$ROOT/bin/omarchy-notification-wait" 1 || fail "omarchy-notification-wait fails immediately in Cloud+Tiny"
-SESSION_LOG="$session_log" XDG_RUNTIME_DIR="$headless_run" OMARCHY_PATH="$ROOT" PATH="$session_bin:$ROOT/bin:$PATH" \
+SESSION_LOG="$session_log" XDG_RUNTIME_DIR="$headless_run" OMARCHY_PATH="$ROOT" PATH="$session_bin:$PATH" \
   "$ROOT/bin/omarchy-restart-shell"
-SESSION_LOG="$session_log" OMARCHY_CLOUD=1 PATH="$session_bin:$ROOT/bin:$PATH" \
+SESSION_LOG="$session_log" OMARCHY_CLOUD=1 PATH="$session_bin:$PATH" \
   "$ROOT/bin/omarchy-system-lock"
 ! grep -Eq '^(busctl|omarchy-shell|omarchy-system) ' "$session_log" ||
   fail "Cloud+Tiny drops notifications, skips shell restart, and makes lock a no-op" "$(cat "$session_log")"
 
-SESSION_LOG="$session_log" XDG_RUNTIME_DIR="$headless_run" PATH="$session_bin:$ROOT/bin:$PATH" \
+SESSION_LOG="$session_log" XDG_RUNTIME_DIR="$headless_run" PATH="$session_bin:$PATH" \
   "$ROOT/bin/omarchy-system-session" stop
 grep -qx "systemctl --user restart omarchy-cloud-headless.service" "$session_log" ||
   fail "omarchy-system-session stop restarts omarchy-cloud-headless.service in Cloud" "$(cat "$session_log")"
@@ -320,7 +325,7 @@ grep -Fq "This session is Tiny" <<<"$tiny_status" && grep -Fq "Every login is Ti
   fail "omarchy-system-tiny status reports Cloud Tiny default" "$tiny_status"
 
 SESSION_LOG="$session_log" HOME="$headless_home" XDG_STATE_HOME="$headless_home/.local/state" XDG_RUNTIME_DIR="$headless_run" \
-  PATH="$session_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-tiny" off
+  PATH="$session_bin:$PATH" "$ROOT/bin/omarchy-system-tiny" off
 [[ -f $headless_home/.local/state/omarchy/cloud-full && ! -e $headless_run/omarchy-tiny ]] ||
   fail "omarchy-system-tiny off arms cloud-full and clears runtime marker on Cloud"
 grep -qx "systemctl --user restart omarchy-cloud-headless.service" "$session_log" ||
@@ -328,7 +333,7 @@ grep -qx "systemctl --user restart omarchy-cloud-headless.service" "$session_log
 
 : >"$session_log"
 SESSION_LOG="$session_log" HOME="$headless_home" XDG_STATE_HOME="$headless_home/.local/state" XDG_RUNTIME_DIR="$headless_run" \
-  PATH="$session_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-tiny" on
+  PATH="$session_bin:$PATH" "$ROOT/bin/omarchy-system-tiny" on
 [[ ! -e $headless_home/.local/state/omarchy/cloud-full && -f $headless_home/.local/state/omarchy/tiny ]] ||
   fail "omarchy-system-tiny on clears cloud-full and arms tiny on Cloud"
 grep -qx "systemctl --user restart omarchy-cloud-headless.service" "$session_log" ||
@@ -341,9 +346,9 @@ mkdir -p "$stopped_run"
 printf 'cloud\n' >"$cloud_prof"
 : >"$session_log"
 SESSION_LOG="$session_log" HOME="$headless_home" XDG_STATE_HOME="$headless_home/.local/state" XDG_RUNTIME_DIR="$stopped_run" \
-  OMARCHY_CLOUD_PROFILE="$cloud_prof" PATH="$session_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-tiny" on
+  OMARCHY_CLOUD_PROFILE="$cloud_prof" PATH="$session_bin:$PATH" "$ROOT/bin/omarchy-system-tiny" on
 SESSION_LOG="$session_log" HOME="$headless_home" XDG_STATE_HOME="$headless_home/.local/state" XDG_RUNTIME_DIR="$stopped_run" \
-  OMARCHY_CLOUD_PROFILE="$cloud_prof" PATH="$session_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-tiny" off
+  OMARCHY_CLOUD_PROFILE="$cloud_prof" PATH="$session_bin:$PATH" "$ROOT/bin/omarchy-system-tiny" off
 ! grep -q 'omarchy-system reboot' "$session_log" ||
   fail "omarchy-system-tiny on/off must not reboot a Cloud VM when headless service is stopped" "$(cat "$session_log")"
 pass "Cloud Tiny/Full switching, notifications, lock, and logout restart work cleanly"

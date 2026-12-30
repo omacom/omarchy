@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.vm",
+  "name": "Omamox",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "license": "MIT",
+  "description": "Virtual Omarchy VM status, 1-click Scratch Tiny launches, and quick Screen / Terminal access in the Omarchy bar.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Omamox",
+    "description": "Launch disposable Omarchy Tiny VMs, open Screen or Terminal in Virtual Omarchy, and manage running instances.",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "refreshIntervalSec": 5
+    },
+    "schema": [
+      {
+        "key": "refreshIntervalSec",
+        "type": "integer",
+        "label": "Refresh interval (seconds)",
+        "min": 2,
+        "max": 3600,
+        "step": 1,
+        "defaultValue": 5
+      }
+    ]
+  }
+}
