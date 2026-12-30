@@ -596,17 +596,29 @@ func (s *Syncer) publishType1Conf(ns, image, pid, title, kver, cmdline string) e
 	return nil
 }
 
-func (s *Syncer) hasKernelModules(kver string) bool {
-	if kver == "" {
+func (s *Syncer) retainKernelModules(kver string) bool {
+	if !filepath.IsLocal(kver) || kver == "." || filepath.Base(kver) != kver {
 		return false
 	}
-	root := s.LiveRoot()
-	for _, base := range []string{"usr/lib/modules", "usr/lib/modules/.omarchy-previous", "usr/lib/modules/.old"} {
-		if IsRegularFile(filepath.Join(root, base, kver, "modules.builtin")) {
-			return true
-		}
+	modules := filepath.Join(s.LiveRoot(), "usr/lib/modules")
+	stash := filepath.Join(modules, ".omarchy-previous", kver)
+	if IsRegularFile(filepath.Join(modules, kver, "modules.builtin")) || IsRegularFile(filepath.Join(stash, "modules.builtin")) {
+		return true
 	}
-	return false
+
+	// tmpfiles can empty .old before the next boot runs linux-modules-cleanup.
+	old := filepath.Join(modules, ".old", kver)
+	if IsSymlink(old) || !IsRegularFile(filepath.Join(old, "modules.builtin")) {
+		return false
+	}
+	err := os.MkdirAll(filepath.Dir(stash), 0o755)
+	if err == nil {
+		err = os.Rename(old, stash)
+	}
+	if err != nil {
+		s.warn("could not retain previous kernel modules for %s: %v", kver, err)
+	}
+	return IsRegularFile(filepath.Join(stash, "modules.builtin"))
 }
 
 func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, profiles map[string][]Profile) error {
@@ -742,14 +754,14 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 	nextPrevKver := ""
 	for _, c := range candidates {
 		cand, kver := c.img, c.kver
-		if cand == "" || cand == live || kver == "" || !s.hasKernelModules(kver) {
+		if kver == "" {
 			continue
 		}
 		signed, err := isSigned(cand)
 		if err != nil {
 			return err
 		}
-		if signed {
+		if signed && s.retainKernelModules(kver) {
 			nextPrev = cand
 			nextPrevKver = kver
 			break
