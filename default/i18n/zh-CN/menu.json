@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "字体"
   },
-  "appearance.font.install": {
-    "label": "安装",
-    "title": "安装字体"
-  },
   "appearance.top-bar": {
     "label": "菜单栏"
   },
@@ -455,24 +451,6 @@
   "install.editor": {
     "label": "编辑器"
   },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
-  },
   "install.gaming": {
     "label": "游戏"
   },
@@ -752,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1010,9 +985,6 @@
   },
   "update.kernel": {
     "label": "内核"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "键盘"
@@ -1368,9 +1340,6 @@
   },
   "setup.region.edition.cn": {
     "label": "中国版"
-  },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
     "label": "Epic Games"
@@ -1765,16 +1734,22 @@
   "setup.dictation.engine.dictate": {
     "label": "Omarchy"
   },
-  "setup.dictation.engine.hex": {
-    "label": "Hex"
-  },
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
-  },
   "learn.tour": {
     "label": "Omi 导览"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "开启可见快捷键"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "关闭可见快捷键"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
   }
 }

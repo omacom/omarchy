@@ -2137,3 +2137,22 @@ func TestTPM2PreservesUncertainReusedRecoverySlot(t *testing.T) {
 		}
 	})
 }
+
+func TestMakeCredDirUsesDevShm(t *testing.T) {
+	dir, err := makeCredDir()
+	if err != nil {
+		t.Fatalf("makeCredDir() error = %v", err)
+	}
+	defer os.RemoveAll(dir)
+
+	if filepath.Dir(dir) != "/dev/shm" {
+		t.Fatalf("makeCredDir() = %q, want directory under /dev/shm", dir)
+	}
+	info, err := os.Stat(dir)
+	if err != nil {
+		t.Fatalf("stat %q: %v", dir, err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o700 {
+		t.Fatalf("makeCredDir() mode = %o, want 700", perm)
+	}
+}

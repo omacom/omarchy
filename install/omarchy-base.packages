@@ -108,6 +108,8 @@ omarchy-dictation
 omarchy-nvim
 # Omarchy's English voice, which Omi speaks with. Brings omarchy-speech, to hear with.
 omarchy-voice
+# The small model that lets Omi do quick desktop commands by itself, without an agent.
+omarchy-voice-commands
 omarchy-hyprland-titlebars
 # Local model recipes and their engine.
 omarchy-local-ai

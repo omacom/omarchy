@@ -656,19 +656,30 @@ def mode_of(colors):
     return "light" if value and sum(bytes.fromhex(value[0])) > 382 else "dark"
 
 
+# Leaves the palette with the names it gives, which the other settings may use.
 def colors_toml(document, mode):
-    lines = [f'mode = "{mode}"'] if mode else []
+    global palette
+    colors = {"mode": mode} if mode else {}
     for key, value in table(document.get("colors", {}), "colors").items():
         if key == "mode" or not re.fullmatch(KEY, key):
             warn(f"unknown setting colors.{key}")
         elif key.startswith("hyprland_") and isinstance(value, str) and re.fullmatch(r"[\w #(),.+/%-]*", value, re.ASCII):
-            lines.append(f'{key} = "{value}"')
+            colors[key] = value
         elif isinstance(value, str) and re.fullmatch(COLOR, value):
             # Some apps take nothing but #rrggbb.
-            lines.append(f'{key} = "#{re.search("[0-9A-Fa-f]{6}", value)[0]}"')
+            colors[key] = f'#{re.search("[0-9A-Fa-f]{6}", value)[0]}'
         else:
             warn(f"colors.{key} must be a color")
-    return "\n".join(lines) + "\n"
+
+    def written():
+        return "".join(f'{key} = "{value}"\n' for key, value in colors.items())
+    with tempfile.TemporaryDirectory() as scratch:
+        write(f"{scratch}/colors.toml", written())
+        palette = read_colors(f"{scratch}/colors.toml", "--all")
+    icons = table(document.get("icons", {}), "icons")
+    for role, value in checked({key: icons[key] for key in icons if key != "name"}, dict.fromkeys(ICON_COLORS, color), "icons").items():
+        colors[f"icon_{role}"] = f'#{re.search("[0-9A-Fa-f]{6}", value)[0]}'
+    return written()
 
 
 # A theme may be kept elsewhere and linked in, and a link is replaced, never
@@ -741,13 +752,11 @@ def neovim(section):
 
 
 def unpack(directory, untrusted, chosen=None):
-    global palette
     document, mode, _ = load(f"{directory}/theme.toml", chosen)
     remove_older_files(directory)
 
     colors = f"{directory}/colors.toml"
     write(colors, colors_toml(document, mode))
-    palette = read_colors(colors, "--all")
     missing = [name for name in HUES if not palette.get(name)]
     if "background" in missing or "foreground" in missing:
         sys.exit("theme.toml: has no [colors] with a background and a foreground")
@@ -800,10 +809,9 @@ def unpack(directory, untrusted, chosen=None):
 
     # What stands in for the user's own pick while the theme is on.
     cursors = checked(document.get("cursors", {}), {"name": text(r"[\w][\w .+-]{0,99}", "a cursor set's name")}, "cursors")
-    icons = checked(document.get("icons", {}), {"name": text(r"[\w][\w .+-]{0,99}", "an icon set's name"),
-                                                **dict.fromkeys(ICON_COLORS, color)}, "icons")
-    with open(colors, "a", encoding="utf-8") as file:
-        file.writelines(f'icon_{role} = "#{re.search("[0-9A-Fa-f]{6}", icons[role])[0]}"\n' for role in ICON_COLORS if role in icons)
+    # The colors in [icons] are in colors.toml.
+    icons = checked({key: value for key, value in table(document.get("icons", {}), "icons").items() if key == "name"},
+                    {"name": text(r"[\w][\w .+-]{0,99}", "an icon set's name")}, "icons")
     for file, value in (("cursors", cursors.get("name")), ("icons", icons.get("name")), ("layout", layout.get("layout")),
                         ("fontconfig.conf", theme_fonts(font, titlebar_font))):
         if value:
