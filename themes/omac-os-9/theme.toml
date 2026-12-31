@@ -222,6 +222,10 @@ colors = "#333399 #6666cc #9999ff"
 height = 64
 size = 6
 
+[shell.omi]
+shape = "bars"
+colors = "#333399 #6666cc #9999ff"
+
 [shell.polkit]
 background = "#dddddd"
 background_alpha = 1.0
