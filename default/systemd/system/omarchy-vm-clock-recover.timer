@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Omarchy guest clock for VM host sleep drift
+
+[Timer]
+OnBootSec=5s
+OnUnitInactiveSec=10s
+AccuracySec=1s
+Unit=omarchy-vm-clock-recover.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,87 @@
+#!/usr/bin/python3 -I
+# omarchy:summary=Recover guest system time from the virtual RTC after a VM host sleep
+# omarchy:hidden=true
+"""Recover guest wall-clock time lost while the VM host paused QEMU.
+
+Generic-Omarchy variant of Try Omarchy's guest-clock-recover: no host-app
+markers, VM detected from firmware/device-tree/virtio evidence instead.
+"""
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+RTC = Path("/sys/class/rtc/rtc0")
+MAX_SAMPLE_SECONDS = 2      # try-omarchy: reject slow RTC samples
+FORWARD_GAP_SECONDS = 5     # try-omarchy: act only when RTC is 5+ s ahead
+
+
+def looks_like_vm() -> bool:
+    # DMI (x86 hypervisors, Parallels/VMware/KVM) OR device-tree (aarch64 QEMU
+    # virt, incl. UTM: model/compatible contain "virt"/"qemu") OR virtio
+    # devices behind the machine. systemd-detect-virt reports "none" under
+    # TCG and aarch64 virt has no /sys/class/dmi, so check all three.
+    dmi = Path("/sys/class/dmi/id")
+    if dmi.is_dir():
+        for f in ("sys_vendor", "product_name", "product_sys_vendor"):
+            try:
+                v = (dmi / f).read_text().strip().lower()
+                if any(k in v for k in ("qemu", "vmware", "parallels",
+                                        "microsoft corporation", "kvm",
+                                        "virtualbox", "xen", "utm")):
+                    return True
+            except OSError:
+                pass
+    if Path("/proc/device-tree").is_dir():
+        try:
+            text = (Path("/proc/device-tree/model").read_bytes().decode(
+                "utf-8", "replace").lower())
+            text += (Path("/proc/device-tree/compatible").read_bytes()
+                     .decode("utf-8", "replace").lower())
+            if "virt" in text or "qemu" in text:
+                return True
+        except OSError:
+            pass
+    return any(Path("/sys/bus/virtio/devices").iterdir()) \
+        if Path("/sys/bus/virtio/devices").is_dir() else False
+
+
+def recover() -> bool:
+    # QEMU's PL031 tracks host time across a pause (QEMU_CLOCK_HOST keeps
+    # running while the VM is suspended). UEFI boots may reach it as rtc-efi.
+    if not (RTC / "name").read_text().startswith(("rtc-pl031 ", "rtc-efi ")):
+        return False
+    if not looks_like_vm():
+        return False
+    start = time.monotonic()
+    rtc_seconds = int((RTC / "since_epoch").read_text().strip())
+    wall_seconds = time.time()
+    elapsed = time.monotonic() - start
+    if rtc_seconds <= 0 or not 0 <= elapsed <= MAX_SAMPLE_SECONDS:
+        raise ValueError("unusable virtual RTC sample")
+    gap = rtc_seconds - wall_seconds
+    if gap <= FORWARD_GAP_SECONDS:
+        return False
+    # Whole-second RTC precision: add the read latency. Never write the RTC;
+    # never move system time backward (that is NTP's job).
+    time.clock_settime(time.CLOCK_REALTIME, rtc_seconds + elapsed)
+    print(f"Recovered guest clock forward by approximately {gap:.0f} seconds.",
+          flush=True)
+    # A fresh sync attempt on the next reachable source (may be a no-op
+    # offline). try-restart so chrony-timesyncd-style alternates survive.
+    subprocess.run(["/usr/bin/systemctl", "--no-block", "try-restart",
+                    "systemd-timesyncd.service"], check=True, timeout=5)
+    return True
+
+
+def main() -> int:
+    try:
+        recover()
+        return 0
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print(f"VM clock recovery failed: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
