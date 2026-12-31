@@ -68,7 +68,7 @@ exit 0
 SH
 cat >"$mock_bin/systemd-run" <<'SH'
 #!/bin/bash
-printf '%s\n' "$*" >"$OMARCHY_TEST_BROWSER_LAUNCH"
+printf '%s\n' "$@" >"$OMARCHY_TEST_BROWSER_LAUNCH"
 SH
 cp "$mock_bin/systemd-run" "$mock_bin/omarchy-launch-app"
 cat >"$mock_bin/omarchy-hyprland-focus-app" <<'SH'
@@ -159,12 +159,144 @@ pass "an ordinary launch doesn't probe the browser's flags"
 
 launch --private
 [[ -s $help_log ]] || fail "a private launch probes the browser's private flag"
-grep -F -- 'chromium --incognito' "$launch_log" >/dev/null || fail "a private launch passes the browser's private flag"
+[[ $(sed '1,/^--$/d' "$launch_log") == $'chromium\n--incognito' ]] || fail "a private launch passes the browser's private flag"
 pass "a private launch passes the browser's private flag"
 
+printf '[Desktop Entry]\r\nName=Work Chromium\r\nExec=chromium --name %%c %%U\r\nStartupWMClass=chromium-crlf\r\n' >"$test_home/.local/share/applications/chromium.desktop"
+rm -f "$focus_log"
+HYPRLAND_INSTANCE_SIGNATURE=test launch "https://example.test/crlf"
+expected=$(printf '%s\n' chromium --name "Work Chromium" https://example.test/crlf)
+[[ $(sed '1,/^--$/d' "$launch_log") == "$expected" ]] ||
+  fail "a CRLF entry passes its decoded name and URL without carriage returns" "$(cat "$launch_log")"
+grep -Fx '^chromium-crlf$' "$focus_log" >/dev/null ||
+  fail "a CRLF entry focuses its declared window class" "$(cat "$focus_log")"
+pass "browser launcher reads CRLF Exec, Name and StartupWMClass values"
+
+cat >"$test_home/.local/share/applications/chromium.desktop" <<'EOF'
+[Desktop Entry]
+Exec=/usr/bin/env LIBVA_DRIVER_NAME=iHD chromium "--profile-directory=Work Profile" --class=100%% %U
+EOF
+
+rm -f "$focus_log"
+HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" HYPRLAND_INSTANCE_SIGNATURE=test \
+  OMARCHY_TEST_BROWSER_LAUNCH="$launch_log" OMARCHY_TEST_BROWSER_FOCUS="$focus_log" \
+  bash "$ROOT/bin/omarchy-launch-browser" "https://example.test/wrapped"
+
+expected=$(printf '%s\n' /usr/bin/env LIBVA_DRIVER_NAME=iHD chromium "--profile-directory=Work Profile" --class=100% https://example.test/wrapped)
+[[ $(sed '1,/^--$/d' "$launch_log") == "$expected" ]] ||
+  fail "wrapped Exec launcher runs the whole unquoted Exec line, then the URL"
+grep -Fx '^chromium.*$' "$focus_log" >/dev/null ||
+  fail "wrapped Exec launcher focuses the real browser, not env"
+pass "browser launcher resolves env-wrapped desktop Exec lines"
+
+rm -f "$help_log"
+launch --private
+[[ -s $help_log ]] || fail "a wrapped private launch probes the real browser, not env"
+expected=$(printf '%s\n' /usr/bin/env LIBVA_DRIVER_NAME=iHD chromium "--profile-directory=Work Profile" --class=100% --incognito)
+[[ $(sed '1,/^--$/d' "$launch_log") == "$expected" ]] ||
+  fail "a wrapped private launch passes the real browser's private flag"
+pass "a wrapped private launch passes the real browser's private flag"
+
+cat >"$test_home/.local/share/applications/chromium.desktop" <<'EOF'
+[Desktop Entry]
+Name=Work\sChromium
+Exec=/usr/bin/env -u BROWSER chromium --name %c -- https://start.example.test/ %U
+EOF
+
+rm -f "$help_log"
+launch --private
+[[ -s $help_log ]] || fail "a private launch probes the browser behind env -u, not the name it unsets"
+expected=$(printf '%s\n' /usr/bin/env -u BROWSER chromium --name "Work Chromium" https://start.example.test/ --incognito)
+[[ $(sed '1,/^--$/d' "$launch_log") == "$expected" ]] ||
+  fail "a private launch expands %c and keeps its flag an option despite the Exec line's --"
+pass "a private launch finds the browser behind env options and keeps its flag an option"
+
+cat >"$mock_bin/firefox" <<'SH'
+#!/bin/bash
+[[ $1 != "--help" ]] || { printf 'probed\n' >>"$OMARCHY_TEST_BROWSER_HELP"; echo MOZ_LOG; }
+SH
+chmod +x "$mock_bin/firefox"
+cat >"$test_home/.local/share/applications/chromium.desktop" <<'EOF'
+[Desktop Entry]
+Exec=/usr/bin/env -S "LABEL='Work Browser' MOZ_ENABLE_WAYLAND=1 firefox" %u
+EOF
+
+rm -f "$help_log"
+launch --private
+[[ -s $help_log ]] || fail "a private launch probes the browser inside env -S, not env"
+expected=$(printf '%s\n' /usr/bin/env -S "LABEL='Work Browser' MOZ_ENABLE_WAYLAND=1 firefox" --private-window)
+[[ $(sed '1,/^--$/d' "$launch_log") == "$expected" ]] ||
+  fail "a private launch passes the private flag of the browser inside env -S"
+pass "a private launch finds the browser inside env -S"
+
+printf '[Desktop Entry]\nExec=/usr/bin/env -C "%s" ./firefox %%u\n' "$mock_bin" >"$test_home/.local/share/applications/chromium.desktop"
+launch --private
+expected=$(printf '%s\n' /usr/bin/env -C "$mock_bin" ./firefox --private-window)
+[[ $(sed '1,/^--$/d' "$launch_log") == "$expected" ]] ||
+  fail "a private launch probes Firefox from the directory set by env -C" "$(cat "$launch_log")"
+pass "a private launch preserves the env wrapper for the browser probe"
+
+split_command='-C ${OMARCHY_TEST_BROWSER_DIR} ./firefox'
+printf '[Desktop Entry]\nExec=/usr/bin/env -S "%s" %%u\n' "$split_command" >"$test_home/.local/share/applications/chromium.desktop"
+OMARCHY_TEST_BROWSER_DIR="$mock_bin" launch --private
+expected=$(printf '%s\n' /usr/bin/env -S "$split_command" --private-window)
+[[ $(sed '1,/^--$/d' "$launch_log") == "$expected" ]] ||
+  fail "a private launch recognizes the working directory expanded by env -S" "$(cat "$launch_log")"
+pass "a private launch preserves the env -S wrapper for the browser probe"
+
+cp "$mock_bin/chromium" "$mock_bin/flatpak"
+cat >"$test_home/.local/share/applications/chromium.desktop" <<'EOF'
+[Desktop Entry]
+Exec=/usr/bin/env GDK_BACKEND=wayland flatpak run --branch=stable --arch=x86_64 --command=firefox --file-forwarding org.mozilla.firefox @@u %u @@
+EOF
+
+launch --private
+expected=$(printf '%s\n' /usr/bin/env GDK_BACKEND=wayland flatpak run --branch=stable --arch=x86_64 --command=firefox --file-forwarding org.mozilla.firefox @@u @@ --private-window)
+[[ $(sed '1,/^--$/d' "$launch_log") == "$expected" ]] ||
+  fail "a private launch of a Flatpak Firefox passes --private-window from its app id"
+pass "a private launch names a Flatpak browser's flag from its app id"
+
+cat >"$mock_bin/setsid" <<'SH'
+#!/bin/bash
+exec "$@"
+SH
+chmod +x "$mock_bin/setsid"
+launch_webapp() {
+  HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_BROWSER_LAUNCH="$launch_log" \
+    bash "$ROOT/bin/omarchy-launch-webapp" "$@"
+}
+
+cat >"$test_home/.local/share/applications/chromium.desktop" <<'EOF'
+[Desktop Entry]
+Exec=/usr/bin/env LIBVA_DRIVER_NAME=iHD chromium "--profile-directory=Work Profile" %U
+EOF
+
+launch_webapp "https://discord.com/channels/@me" --start-maximized
+expected=$(printf '%s\n' -- /usr/bin/env LIBVA_DRIVER_NAME=iHD chromium "--profile-directory=Work Profile" \
+  --app=https://discord.com/channels/@me --start-maximized)
+[[ $(<"$launch_log") == "$expected" ]] ||
+  fail "web app launcher runs the whole Exec line, then --app and the caller's arguments" "$(cat "$launch_log")"
+pass "web app launcher resolves env-wrapped desktop Exec lines"
+
+cat >"$test_home/.local/share/applications/chromium.desktop" <<'EOF'
+[Desktop Entry]
+Name=Chromium
+Exec=chromium --class=%c --desktop=%k -- %U
+EOF
+
+launch_webapp "https://example.test/app"
+expected=$(printf '%s\n' -- chromium --class=Chromium "--desktop=$test_home/.local/share/applications/chromium.desktop" \
+  --app=https://example.test/app)
+[[ $(<"$launch_log") == "$expected" ]] ||
+  fail "web app launcher expands %c and %k and keeps --app ahead of the Exec line's --" "$(cat "$launch_log")"
+pass "web app launcher expands %c and %k and keeps --app an option"
+cat >"$test_home/.local/share/applications/chromium.desktop" <<'EOF'
+[Desktop Entry]
+Exec=chromium %U
+EOF
 rm -f "$launch_log"
 launch --private "https://example.test/path/--private-doc"
-grep -F -- 'chromium --incognito https://example.test/path/--private-doc' "$launch_log" >/dev/null ||
+[[ $(sed '1,/^--$/d' "$launch_log") == $'chromium\n--incognito\nhttps://example.test/path/--private-doc' ]] ||
   fail "a private launch only replaces exact --private tokens and preserves URLs containing --private" "$(cat "$launch_log")"
 pass "a private launch preserves URLs containing --private"
 
@@ -177,7 +309,7 @@ Exec=$test_tmp/opt/ladybird/bin/Ladybird %U
 EOF
 rm -f "$launch_log"
 OMARCHY_TEST_DEFAULT_BROWSER=org.ladybird.Ladybird.desktop launch --private
-grep -F -- '/Ladybird --temporary-profile' "$launch_log" >/dev/null ||
+[[ $(sed '1,/^--$/d' "$launch_log") == *$'/Ladybird\n--temporary-profile' ]] ||
   fail "a private Ladybird launch uses a temporary profile" "$(cat "$launch_log")"
 pass "a private Ladybird launch uses a temporary profile"
 
@@ -201,7 +333,7 @@ EOF
 
 rm -f "$launch_log"
 launch "https://example.test/vivaldi"
-grep -F -- ' -- vivaldi https://example.test/vivaldi' "$launch_log" >/dev/null ||
+[[ $(sed '1,/^--$/d' "$launch_log") == $'vivaldi\nhttps://example.test/vivaldi' ]] ||
   fail "a browser in XDG_DATA_DIRS launches from its desktop entry" "$(cat "$launch_log")"
 pass "browser launcher reads Exec= from the data dirs the resolver searched"
 
@@ -276,7 +408,7 @@ cat >"$XDG_DATA_DIRS/applications/chromium.desktop" <<'EOF'
 Exec=chromium %U
 EOF
 launch_webapp
-grep -F -- '-- chromium --app=https://example.test/app' "$launch_log" >/dev/null ||
+[[ $(<"$launch_log") == $'--\nchromium\n--app=https://example.test/app' ]] ||
   fail "a web app falls back to Chromium without Chrome" "$(cat "$launch_log" 2>/dev/null)"
 
 cat >"$XDG_DATA_DIRS/applications/google-chrome.desktop" <<'EOF'
@@ -285,7 +417,7 @@ Exec=google-chrome-stable %U
 EOF
 cp "$mock_bin/chromium" "$mock_bin/google-chrome-stable"
 launch_webapp
-grep -F -- '-- google-chrome-stable --app=https://example.test/app' "$launch_log" >/dev/null ||
+[[ $(<"$launch_log") == $'--\ngoogle-chrome-stable\n--app=https://example.test/app' ]] ||
   fail "a web app falls back to Chrome over Chromium" "$(cat "$launch_log" 2>/dev/null)"
 pass "web app launcher falls back to Chrome, then Chromium, when the default is not Chromium-based"
 
