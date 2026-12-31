@@ -269,8 +269,8 @@ func (c *link) pages() ([]target, error) {
 	return found, err
 }
 
-func (c *link) newTab() (target, error) {
-	raw, err := c.call("Target.createTarget", object{"url": "about:blank"}, way{})
+func (c *link) newTab(behind bool) (target, error) {
+	raw, err := c.call("Target.createTarget", object{"url": "about:blank", "background": behind}, way{})
 	if err != nil {
 		return target{}, err
 	}

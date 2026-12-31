@@ -7,7 +7,8 @@ import json
 import subprocess
 import sys
 
-from .brain_settings import BrainPreference, brain_choices, choose_brain, store_api_key
+from .brain import agent_arguments, default_agent
+from .conversation import kept
 from .engine import (
   collect_doctor_report,
   desktop_voice_language_changed,
@@ -15,13 +16,12 @@ from .engine import (
   finish_voice_setup,
   list_available_effects,
   list_available_voices,
-  load_brain_preference,
   load_effect_preference,
   load_voice_preference,
   respond_to_voice_offer,
   run_live_session,
   run_say,
-  save_brain_preference,
+  runtime_dir,
   save_effect_preference,
   save_voice_language,
   save_voice_preference,
@@ -29,7 +29,7 @@ from .engine import (
   voice_language,
 )
 from .language import language_code, known_language, voice_phrase
-from .voice_setup import setup_with_notifications
+from .voice_setup import notify, setup_with_notifications
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -46,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
   p_voice.add_argument("--preview", action="store_true", help="Speak a short sample in the chosen voice")
 
   p_effect = sub.add_parser("effect", help="Show or set the Voice HUD visual effect")
-  p_effect.add_argument("name", nargs="?", default="", help="Effect name (halo, ribbons, or custom ~/.config/omarchy/voice/effects/<name>.qml)")
+  p_effect.add_argument("name", nargs="?", default="", help="Effect name (auto for the theme's own, halo, ribbons, bars, blocks, orb, clippy, omi, or custom ~/.config/omarchy/voice/effects/<name>.qml)")
   p_effect.add_argument("--list", action="store_true", dest="list_all", help="List available built-in and user effects")
 
   p_language = sub.add_parser("language", help="Show or set the speech language")
@@ -58,12 +58,6 @@ def main(argv: list[str] | None = None) -> int:
   language_mode.add_argument("--install", action="store_true", help=argparse.SUPPRESS)
   language_mode.add_argument("--decline", action="store_true", help=argparse.SUPPRESS)
 
-  p_brain = sub.add_parser("brain", help="Show or set the preferred brain for replies")
-  p_brain.add_argument("choice", nargs="*", help="default, local, agent <cli> [model], api <provider> <model>, or key <provider>")
-  brain_mode = p_brain.add_mutually_exclusive_group()
-  brain_mode.add_argument("--list", action="store_true", help="List the subscription and API routes set up on this machine")
-  brain_mode.add_argument("--menu", action="store_true", help=argparse.SUPPRESS)
-
   p_say = sub.add_parser("say", help="Speak text aloud via the active local voice model")
   p_say.add_argument("--voice", default="", help="Speaker voice preset (woman, man) or Kokoro ID")
   p_say.add_argument("--language", default="", help="Speak in this language instead of the current Voice language")
@@ -74,7 +68,14 @@ def main(argv: list[str] | None = None) -> int:
   p_doc.add_argument("--for-start", action="store_true", help=argparse.SUPPRESS)
   p_doc.add_argument("--voice", default="", help=argparse.SUPPRESS)
 
+  sub.add_parser("agent-arguments", help=argparse.SUPPRESS)
+
   args = parser.parse_args(argv)
+
+  if args.cmd == "agent-arguments":
+    agent = default_agent()
+    print("\0".join(agent_arguments(agent, kept(runtime_dir(), agent, screen=False))), end="\0")
+    return 0
 
   if args.cmd == "language":
     try:
@@ -128,7 +129,7 @@ def main(argv: list[str] | None = None) -> int:
         f"pw-play={'ok' if a['pw_play'] else 'missing'} "
         f"webrtc-aec={'ok' if a['webrtc_aec'] else 'missing'}"
       )
-      print(f"  Brain:       preferred={b['preferred']} local={b['local_model_active'] or 'none'} agent={b['default_agent'] or 'none'}")
+      print(f"  Brain:       agent={b['default_agent']} local={b['local_model_active'] or 'none'}")
     return 0 if report["ready"] else 1
 
   if args.cmd == "voice":
@@ -178,33 +179,12 @@ def main(argv: list[str] | None = None) -> int:
       return 1
 
   if args.cmd == "run":
-    return run_live_session(once=args.once, voice=args.voice)
-
-  if args.cmd == "brain":
-    current = load_brain_preference()
     try:
-      if args.list:
-        for label, choice in brain_choices().items():
-          print(f"{choice}\t{label}")
-        return 0
-      if args.menu:
-        chosen = choose_brain(current)
-        if chosen is None:
-          return 0
-      elif len(args.choice) == 2 and args.choice[0] == "key":
-        store_api_key(args.choice[1])
-        return 0
-      elif args.choice:
-        chosen = BrainPreference.parse(args.choice)
-      else:
-        print(current)
-        return 0
-      save_brain_preference(chosen)
-      print(f"Voice brain set to {chosen}.")
-    except (OSError, ValueError) as exc:
-      print(f"omarchy-voice: {exc}", file=sys.stderr)
-      return 2
-    return 0
+      return run_live_session(once=args.once, voice=args.voice)
+    except Exception as exc:
+      # Omi starts from a hotkey, where nobody sees the log.
+      notify(voice_phrase(voice_language(), "voice.setupFailed"), str(exc))
+      raise
 
   return 2
 

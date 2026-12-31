@@ -63,21 +63,35 @@ func (w *watch) fetching() (waiting, answered bool) {
 	return len(open) > 0, answered
 }
 
-// waitFetching waits for what the page fetches. Many a page fetches what comes next and only then shows it. Once it was
-// answered and shows it, what it goes on to fetch, such as recommendations, is not waited for.
-func (w *watch) waitFetching(leaves func() bool) error {
+// held is whether the page put a control off since the action, or has one say that it is at it, as one does until it is done. A field that says "Search…" waits for the person.
+func (w *watch) held(all []control) bool {
 	was := map[int]control{}
 	for _, c := range w.before.Controls {
 		was[c.N] = c
 	}
-	held := func(all []control) bool {
-		for _, c := range all {
-			if c.is("disabled") && !was[c.N].is("disabled") {
-				return true
-			}
-		}
-		return false
+	return slices.ContainsFunc(all, func(c control) bool {
+		return c.is("disabled") && !was[c.N].is("disabled") || !c.is("editable") && c.Name != was[c.N].Name && (strings.HasSuffix(c.Name, "…") || strings.HasSuffix(c.Name, "..."))
+	})
+}
+
+// answered is whether the page shows something else since the action, and is done with that.
+func (w *watch) answered() bool {
+	now, err := ask[*view](w.tab, on("list", object{"shown": false}), way{wait: 2 * time.Second, acts: true})
+	return err == nil && !w.scrolled && !same(shown(now), shown(w.before)) && !w.held(now.Controls)
+}
+
+// shown is a page's controls but for where the focus is, which a press itself moves.
+func shown(v *view) (all []control) {
+	for _, c := range v.Controls {
+		c.States = append([]string{}, slices.DeleteFunc(slices.Clone(c.States), func(s string) bool { return s == "focused" })...)
+		all = append(all, c)
 	}
+	return all
+}
+
+// waitFetching waits for what the page fetches. Many a page fetches what comes next and only then shows it. Once it was
+// answered and shows it, what it goes on to fetch, such as recommendations, is not waited for.
+func (w *watch) waitFetching(leaves func() bool) error {
 	var last []control
 	for longest := time.Now().Add(4 * time.Second); time.Now().Before(longest) && w.asking() == nil && !leaves(); {
 		waiting, answered := w.fetching()
@@ -91,7 +105,7 @@ func (w *watch) waitFetching(leaves func() bool) error {
 			if err != nil {
 				now = &view{Listing: &Listing{}}
 			}
-			if last != nil && now.Controls != nil && same(now.Controls, last) && !same(now.Controls, w.before.Controls) && !held(now.Controls) {
+			if last != nil && now.Controls != nil && same(now.Controls, last) && !same(now.Controls, w.before.Controls) && !w.held(now.Controls) {
 				return nil
 			}
 			last = now.Controls
@@ -106,13 +120,6 @@ func (w *watch) waitFetching(leaves func() bool) error {
 // waitRedrawn waits for a page that gave itself another address, and is about to show what is there.
 func (w *watch) waitRedrawn() error {
 	navigated := func() bool { return w.moved(w.mark, "Page.frameNavigated") }
-	shown := func(v *view) (all []control) { // the press itself moves the focus
-		for _, c := range v.Controls {
-			c.States = append([]string{}, slices.DeleteFunc(slices.Clone(c.States), func(s string) bool { return s == "focused" })...)
-			all = append(all, c)
-		}
-		return all
-	}
 	if err := w.waitFetching(navigated); err != nil {
 		return err
 	}
@@ -177,7 +184,7 @@ func (w *watch) changed() (*changes, error) {
 		return &changes{view: *there}, nil
 	}
 	if !leaves() {
-		w.pump(100*time.Millisecond, func(e event) bool { return w.its(e, away...) || e.dialogOf(w.session) })
+		w.pump(30*time.Millisecond, func(e event) bool { return w.its(e, away...) || e.dialogOf(w.session) })
 	}
 	if err := w.waitFetching(leaves); err != nil {
 		return nil, err
@@ -185,9 +192,15 @@ func (w *watch) changed() (*changes, error) {
 	if there, err := left(); there != nil || err != nil {
 		return there, err
 	}
-	w.settle(150, 1200, 5*time.Second)
-	if there, err := left(); there != nil || err != nil {
-		return there, err
+	// One that shows its answer has only to stand still for a moment. One that does not is given time to.
+	for _, quiet := range []int{50, 170} {
+		w.settle(quiet, 1200, 5*time.Second)
+		if there, err := left(); there != nil || err != nil {
+			return there, err
+		}
+		if w.answered() {
+			break
+		}
 	}
 	// Compared with both the controls before and the labels last shown, and only what is printed counts as shown: so a button
 	// renamed in silence is never approved behind the agent's back.

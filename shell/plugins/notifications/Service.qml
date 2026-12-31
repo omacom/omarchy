@@ -217,14 +217,14 @@ Item {
   }
 
   // One clock the cards' relative times hang off, rather than a timer per card.
-  // It stops with no cards on screen, so it catches up as soon as one shows:
-  // replayed history would otherwise read against the hour it last ticked.
+  // It stops with no cards on screen or while the session is locked, and
+  // catches up as soon as cards are visible again.
   property double nowTick: Date.now()
   Timer {
     interval: 20000
     repeat: true
     triggeredOnStart: true
-    running: toasts.count > 0
+    running: toasts.count > 0 && !(service.shell && service.shell.sessionLocked)
     onTriggered: service.nowTick = Date.now()
   }
 

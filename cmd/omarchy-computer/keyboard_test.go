@@ -321,7 +321,7 @@ func TestPointer(t *testing.T) {
 	if _, err := pointerClick(point{-50, 20}, "left", true, nil); err != nil {
 		t.Error(err)
 	}
-	expect("move -50,20", "button 110 1", "button 110 0", "button 110 1", "button 110 0", "gone")
+	expect("move -51,20", "move -50,20", "button 110 1", "button 110 0", "button 110 1", "button 110 0", "gone")
 	_, err := pointerClick(point{5000, 0}, "left", false, nil)
 	refused(t, err, 2, "5000,0 is outside the desktop (-100,0 1300x800)")
 	expect("gone")
@@ -330,7 +330,7 @@ func TestPointer(t *testing.T) {
 
 	_, err = pointerScroll(-5, &point{10, 20}, false, until(3))
 	refused(t, err, 1, "took the screen back")
-	expect("move 10,20", "wheel -1", "wheel -1", "gone")
+	expect("move 9,20", "move 10,20", "wheel -1", "wheel -1", "gone")
 
 	// A drag that cannot end where it should is refused before the button goes down.
 	_, err = pointerDrag(point{0, 0}, point{5000, 0}, "left", 4, nil)
@@ -341,7 +341,7 @@ func TestPointer(t *testing.T) {
 
 	_, err = pointerDrag(point{0, 0}, point{100, 0}, "left", 4, until(3))
 	refused(t, err, 1, "took the screen back")
-	expect("move 0,0", "button 110 1", "move 25,0", "button 110 0", "gone")
+	expect("move -1,0", "move 0,0", "button 110 1", "move 25,0", "button 110 0", "gone")
 
 	// It crosses the gap between the monitors, where the pointer stops at an edge.
 	d.moved = func(p *point) {
@@ -352,7 +352,7 @@ func TestPointer(t *testing.T) {
 	if _, err = pointerDrag(point{100, 0}, point{480, 0}, "left", 2, nil); err != nil {
 		t.Error(err)
 	}
-	expect("move 100,0", "button 110 1", "move 290,0", "move 480,0", "button 110 0", "gone")
+	expect("move 99,0", "move 100,0", "button 110 1", "move 290,0", "move 480,0", "button 110 0", "gone")
 
 	// The person moving the pointer ends the drag, and lets go of the button.
 	d.moved = func(p *point) {
@@ -362,5 +362,5 @@ func TestPointer(t *testing.T) {
 	}
 	_, err = pointerDrag(point{0, 0}, point{100, 0}, "left", 4, nil)
 	refused(t, err, 1, "The pointer left the target")
-	expect("move 0,0", "button 110 1", "move 25,0", "button 110 0", "gone")
+	expect("move -1,0", "move 0,0", "button 110 1", "move 25,0", "button 110 0", "gone")
 }
