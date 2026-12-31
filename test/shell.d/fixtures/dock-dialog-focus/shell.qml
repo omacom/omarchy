@@ -92,6 +92,10 @@ ShellRoot {
     property bool inBar: false
     property bool externalDragging: false
     property bool appGridOpen: false
+    property var modes: ({})
+    property string moveEdge: ""
+    property var moveScreen: null
+    property int moveSlotSize: 0
     property var itemModel: fakeItemModel
     property var mockItem: ({
       key: "app.test",
@@ -105,6 +109,7 @@ ShellRoot {
     })
     function isFloating() { return true }
     function isLaunching() { return false }
+    function readMode() {}
     function itemFor(k) { return k === "app.test" ? mockItem : null }
     function iconFor() { return "" }
     function nameFor() { return "Test App" }
@@ -114,8 +119,12 @@ ShellRoot {
     function openApps() {}
     function closeApps() {}
     function moveOrder() {}
+    function moveItem() {}
     function pin() {}
+    function pinAt() {}
+    function setPinned() {}
     function unpin() {}
+    function quit() {}
   }
 
   FileView { id: result; path: Quickshell.env("OMARCHY_QML_TEST_RESULT"); atomicWrites: true }
