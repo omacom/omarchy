@@ -616,7 +616,7 @@ chmod +x "$tmpdir/theme-bin"/*
 theme_layout() {
   rm -f "$theme_state/current/theme/unpacked/layout"
   [[ -z $1 ]] || echo "$1" >"$theme_state/current/theme/unpacked/layout"
-  HOME="$theme_home" XDG_STATE_HOME="$theme_home/.local/state" PATH="$tmpdir/theme-bin:$PATH" bash "$ROOT/bin/omarchy-theme-set-layout"
+  HOME="$theme_home" XDG_STATE_HOME="$theme_home/.local/state" PATH="$tmpdir/theme-bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-theme-set-layout"
 }
 default_is() { [[ $(sed -n 's/.*default = "\([a-z]*\)".*/\1/p' "$default_file" 2>/dev/null) == "$1" ]]; }
 pick() { printf 'o.workspace_mode({ default = "%s" })\n' "$1" >"$default_file"; }
@@ -640,5 +640,11 @@ theme_layout floating && echo held >"$layouts/5.lua" && theme_layout "" && [[ ! 
 rm "$layouts/1.lua"
 pick scrolling && theme_layout tiling && default_is dwindle && theme_layout floating && default_is floating && theme_layout "" && default_is scrolling || fail "the user's default comes back after several themes"
 theme_layout floating && pick dwindle && theme_layout floating && default_is dwindle && theme_layout "" && default_is dwindle || fail "a default picked under a theme stays"
+
+printf 'scrolling\n' >"$theme_state/workspace-layout-cycle"
+pick scrolling
+before=$(wc -l <"$theme_home/calls")
+theme_layout floating && default_is scrolling && [[ $(wc -l <"$theme_home/calls") == "$before" ]] || fail "a theme layout disabled by the user is ignored"
+rm "$theme_state/workspace-layout-cycle"
 
 pass "a theme's default layout stands in for the user's"
