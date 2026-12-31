@@ -29,9 +29,9 @@ A theme installed from a git repo is held to a much shorter list; see [What an i
 `omarchy-theme-set <name>` builds a clean staging directory at
 `~/.local/state/omarchy/current/next-theme`:
 
-1. Copy the first-party theme from `themes/<name>/`.
-2. Overlay `~/.config/omarchy/themes/<name>/`. If a symlink in the user's own theme would replace a real directory already staged, such as `backgrounds/`, keep the directory and continue with the rest of the theme. For themes installed from a git repo, filter the files as described below and report omissions on stderr.
-3. With a `theme.toml`, let `omarchy-theme-unpack` write `colors.toml` and the rest from it. When only the first-party theme has one, this comes before step 2, so files of the user's own, such as a `colors.toml`, win over it. Otherwise, if needed, generate `colors.toml` from `alacritty.toml`.
+1. Copy the first-party theme from `themes/<name>/`, then add packaged wallpapers without overwriting existing files.
+2. Overlay `~/.config/omarchy/themes/<name>/`, skipping `unpacked/`. If a symlink in the user's own theme would replace a real directory already staged, such as `backgrounds/`, keep the directory and continue with the rest of the theme. For themes installed from a git repo, filter the files as described below and report omissions on stderr.
+3. With a `theme.toml`, let `omarchy-theme-unpack` write `colors.toml` and pick wallpapers for the current mode. When only the first-party theme has a `theme.toml`, repeat step 2 without `backgrounds/`. This lets the user's `colors.toml` take precedence while keeping the selected wallpapers. If `colors.toml` is still missing, generate it from `alacritty.toml` when available.
 4. Run `omarchy-theme-set-templates` to render templates into the staging
    theme.
 5. Move the staging theme into `~/.local/state/omarchy/current/theme`, write
