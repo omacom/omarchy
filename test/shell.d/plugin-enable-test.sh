@@ -65,3 +65,12 @@ warn_out=$(run_enable acme.needs-pkg 2>&1) || fail "plugin enable succeeds while
 grep -qF "definitely-missing-repo-pkg" <<<"$warn_out" && grep -qF "definitely-missing-aur-pkg" <<<"$warn_out" ||
   fail "plugin enable warns about missing declared repo and AUR packages" "$warn_out"
 pass "plugin enable warns about missing declared packages without blocking"
+
+# --install-packages without --yes non-interactively must refuse BEFORE enabling the plugin.
+: >"$calls"
+if run_enable acme.needs-pkg --install-packages >/dev/null 2>&1; then
+  fail "non-interactive plugin enable --install-packages without --yes must fail"
+fi
+! grep -qF "shell enablePlugin acme.needs-pkg" "$calls" ||
+  fail "plugin enable --install-packages must not enable the plugin when package installation is refused" "$(cat "$calls")"
+pass "plugin enable --install-packages refuses before enabling when package installation cannot proceed"

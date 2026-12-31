@@ -106,6 +106,41 @@ write_ledger() {
   mv -f "$tmp_file" "$LEDGER"
 }
 
+cmd_unclaim() {
+  if [[ ${1:-} == "--" ]]; then
+    shift
+  fi
+  (( $# > 0 )) || return 0
+  [[ ! -L $STATE_DIR && -f $LEDGER && ! -L $LEDGER ]] || return 0
+  # Never rewrite or unlink a non-root user's ledger when invoked as root
+  # with preserved HOME/XDG_STATE_HOME (e.g. sudo -E omarchy-pkg-add).
+  (( EUID != 0 )) || [[ -O $STATE_DIR && -O $LEDGER ]] || return 0
+
+  local -A remove=()
+  local pkg changed=0
+  for pkg in "$@"; do
+    [[ $pkg == "--" ]] && continue
+    pkg=${pkg#aur/}
+    valid_pkg_name "$pkg" || continue
+    remove[$pkg]=1
+  done
+  (( ${#remove[@]} > 0 )) || return 0
+
+  local -a remaining=()
+  while IFS= read -r pkg; do
+    [[ -n $pkg ]] || continue
+    if [[ -n ${remove[$pkg]+x} ]]; then
+      changed=1
+      continue
+    fi
+    remaining+=("$pkg")
+  done <"$LEDGER"
+
+  if (( changed )); then
+    write_ledger "${remaining[@]}"
+  fi
+}
+
 cmd_check() {
   local id=$1 manifest=$2 warn_only=0
   shift 2
@@ -215,16 +250,16 @@ cmd_install() {
 }
 
 cmd_release() {
-  [[ -f $LEDGER && ! -L $LEDGER ]] || return 0
+  [[ ! -L $STATE_DIR && -f $LEDGER && ! -L $LEDGER ]] || return 0
 
-  local -A kept=() explicit_pkgs=()
+  local -A plugin_kept=() default_kept=() explicit_pkgs=()
   local manifest pkg
 
   # Protect packages still declared by any remaining installed user plugin.
   shopt -s nullglob
   for manifest in "$PLUGINS_DIR"/*/manifest.json; do
     while IFS= read -r pkg; do
-      [[ -n $pkg ]] && kept[$pkg]=1
+      [[ -n $pkg ]] && plugin_kept[$pkg]=1
     done < <(jq -r '((.packages.pacman // [])[], (.packages.aur // [])[]) | strings' "$manifest" 2>/dev/null || true)
   done
   shopt -u nullglob
@@ -238,13 +273,23 @@ cmd_release() {
     return 1
   fi
   while IFS= read -r pkg; do
-    [[ -n $pkg ]] && kept[$pkg]=1
+    [[ -n $pkg ]] && default_kept[$pkg]=1
   done <<<"$default_pkgs"
 
-  # Only demote packages currently installed explicitly.
+  # Only demote packages currently installed explicitly. Abort without
+  # rewriting the ledger if pacman fails to query the database.
+  local explicit_out explicit_err explicit_status=0
+  explicit_err=$(mktemp)
+  explicit_out=$(pacman -Qeq 2>"$explicit_err") || explicit_status=$?
+  if (( explicit_status > 1 )) || [[ -s $explicit_err ]]; then
+    rm -f "$explicit_err"
+    echo "omarchy-plugin-packages: could not query installed packages; leaving plugin packages unchanged" >&2
+    return 1
+  fi
+  rm -f "$explicit_err"
   while IFS= read -r pkg; do
     [[ -n $pkg ]] && explicit_pkgs[$pkg]=1
-  done < <(pacman -Qeq 2>/dev/null || true)
+  done <<<"$explicit_out"
 
   local -a demote=() still_tracked=()
   local -A seen=()
@@ -252,10 +297,13 @@ cmd_release() {
     valid_pkg_name "$pkg" || continue
     [[ -z ${seen[$pkg]+x} ]] || continue
     seen[$pkg]=1
-    if [[ -n ${kept[$pkg]+x} ]]; then
+    if [[ -n ${plugin_kept[$pkg]+x} ]]; then
       if omarchy-pkg-present "$pkg"; then
         still_tracked+=("$pkg")
       fi
+    elif [[ -n ${default_kept[$pkg]+x} ]]; then
+      # Default Omarchy packages are protected without remaining claimed by plugins.
+      continue
     elif [[ -n ${explicit_pkgs[$pkg]+x} ]]; then
       demote+=("$pkg")
     fi
@@ -300,7 +348,10 @@ case "$action" in
   release)
     cmd_release "$@"
     ;;
+  unclaim)
+    cmd_unclaim "$@"
+    ;;
   *)
-    fail "Usage: omarchy-plugin-packages <check|install|release> ..."
+    fail "Usage: omarchy-plugin-packages <check|install|release|unclaim> ..."
     ;;
 esac

@@ -98,6 +98,23 @@ placement=$(jq -cn \
     + (if $after == "" then {} else {after: $after} end)
   ')
 
+manifest_path=""
+if [[ ${OMARCHY_PLUGIN_PACKAGES_CHECKED:-0} != "1" ]]; then
+  manifest_path=$(omarchy-plugin-catalog 2>/dev/null | jq -r --arg id "$id" 'map(select(.id == $id))[0].manifestPath // empty' 2>/dev/null || true)
+  if [[ -z $manifest_path && -f "$HOME/.config/omarchy/plugins/$id/manifest.json" ]]; then
+    manifest_path="$HOME/.config/omarchy/plugins/$id/manifest.json"
+  fi
+fi
+
+# When the caller explicitly asked to install declared packages, install them
+# before enabling the plugin so a refusal or package failure never leaves a
+# broken plugin enabled in the running shell.
+if (( install_packages )) && [[ -n $manifest_path && -f $manifest_path ]]; then
+  pkg_flags=(--explicit)
+  (( assume_yes )) && pkg_flags+=(--yes)
+  omarchy-plugin-packages install "$id" "$manifest_path" "${pkg_flags[@]}"
+fi
+
 result=$(omarchy-shell shell enablePlugin "$id" "$placement")
 if [[ $result == "unknown" ]]; then
   fail "plugin '$id' is not known; run: omarchy-shell shell rescanPlugins"
@@ -105,19 +122,12 @@ elif [[ $result != "ok" ]]; then
   fail "$result"
 fi
 
-if [[ ${OMARCHY_PLUGIN_PACKAGES_CHECKED:-0} != "1" ]]; then
-  manifest_path=$(omarchy-plugin-catalog 2>/dev/null | jq -r --arg id "$id" 'map(select(.id == $id))[0].manifestPath // empty' 2>/dev/null || true)
-  if [[ -z $manifest_path && -f "$HOME/.config/omarchy/plugins/$id/manifest.json" ]]; then
-    manifest_path="$HOME/.config/omarchy/plugins/$id/manifest.json"
-  fi
-  if [[ -n $manifest_path && -f $manifest_path ]]; then
-    if (( install_packages )) || [[ -t 0 && -t 1 ]]; then
-      pkg_flags=()
-      (( install_packages )) && pkg_flags+=(--explicit)
-      (( assume_yes )) && pkg_flags+=(--yes)
-      omarchy-plugin-packages install "$id" "$manifest_path" "${pkg_flags[@]}"
-    else
-      omarchy-plugin-packages check "$id" "$manifest_path" --warn
-    fi
+if (( ! install_packages )) && [[ -n $manifest_path && -f $manifest_path ]]; then
+  if [[ -t 0 && -t 1 ]]; then
+    pkg_flags=()
+    (( assume_yes )) && pkg_flags+=(--yes)
+    omarchy-plugin-packages install "$id" "$manifest_path" "${pkg_flags[@]}"
+  else
+    omarchy-plugin-packages check "$id" "$manifest_path" --warn
   fi
 fi

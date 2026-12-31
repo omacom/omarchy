@@ -372,7 +372,36 @@ grep -qE '(^|(sudo-prompt|sudo) .*)pacman -D --asdeps -- repo-only aur-only$' "$
   fail "plugin remove marks only unshared non-base plugin-owned packages as --asdeps" "$(cat "$pkg_calls")"
 grep -qxF "shared-pkg" "$ledger" ||
   fail "ledger retains shared-pkg until the last plugin declaring it is removed" "$(cat "$ledger")"
+! grep -qxF "base-omarchy-pkg" "$ledger" ||
+  fail "default Omarchy packages are dropped from the plugin ledger once no plugin declares them" "$(cat "$ledger")"
 pass "plugin remove protects shared, pre-existing, and base Omarchy packages"
+
+# A pacman -Qeq error must abort release without wiping tracked ledger entries.
+cat >"$pkg_stubs/pacman" <<'STUB'
+#!/bin/bash
+if [[ $1 == "-Qeq" ]]; then
+  echo "error: failed to initialize alpm library" >&2
+  exit 1
+fi
+exit 0
+STUB
+chmod +x "$pkg_stubs/pacman"
+if HOME="$pkg_home" XDG_STATE_HOME="$pkg_home/.local/state" OMARCHY_PATH="$ROOT" \
+  PATH="$pkg_stubs:$ROOT/bin:$PATH" omarchy-plugin-packages release >/dev/null 2>&1; then
+  fail "release must abort when pacman -Qeq fails"
+fi
+grep -qxF "shared-pkg" "$ledger" ||
+  fail "aborted release on pacman -Qeq failure must preserve ledger intact" "$(cat "$ledger" 2>/dev/null || true)"
+cat >"$pkg_stubs/pacman" <<STUB
+#!/bin/bash
+if [[ \$1 == "-Qeq" ]]; then
+  cat "$pkg_explicit" 2>/dev/null || true
+  exit 0
+fi
+printf 'pacman %s\n' "\$*" >>"$pkg_calls"
+STUB
+chmod +x "$pkg_stubs/pacman"
+pass "release preserves ledger if pacman -Qeq fails"
 
 # Removing the second plugin (acme.other) now demotes shared-pkg too.
 rm -f "$pkg_calls"
@@ -382,3 +411,241 @@ output=$(HOME="$pkg_home" XDG_STATE_HOME="$pkg_home/.local/state" OMARCHY_PATH="
 grep -qE '(^|(sudo-prompt|sudo) .*)pacman -D --asdeps -- shared-pkg$' "$pkg_calls" ||
   fail "removing last plugin demotes shared-pkg as --asdeps" "$(cat "$pkg_calls")"
 pass "removing the last plugin declaring a shared package demotes that package too"
+
+# Explicitly requesting a plugin-tracked package through Omarchy package helpers
+# (omarchy-pkg-add, omarchy-pkg-aur-add, omarchy-pkg-install, omarchy-pkg-aur-install,
+# and omarchy-pkg-add-curated) unclaims it from the ledger so removing the plugin
+# later does not demote it, while plugin-driven installs through the real helpers
+# still record newly installed packages in the ledger.
+real_pkg_stubs="$TMPDIR/real-pkg-stubs"
+mkdir -p "$real_pkg_stubs"
+real_pkg_db="$TMPDIR/real-pkg-db"
+real_pkg_calls="$TMPDIR/real-pkg-calls"
+real_show_done="$TMPDIR/real-show-done"
+
+cat >"$real_pkg_stubs/omarchy-shell" <<'STUB'
+#!/bin/bash
+exit 0
+STUB
+cat >"$real_pkg_stubs/omarchy-plugin-list" <<'STUB'
+#!/bin/bash
+echo '[{"id":"acme.obs"}]'
+STUB
+cat >"$real_pkg_stubs/omarchy-plugin-enable" <<'STUB'
+#!/bin/bash
+exit 0
+STUB
+cat >"$real_pkg_stubs/omarchy-pkg-defaults" <<'STUB'
+#!/bin/bash
+printf 'base-omarchy-pkg\n'
+STUB
+cat >"$real_pkg_stubs/pacman" <<STUB
+#!/bin/bash
+if [[ \$1 == "-Qeq" ]]; then
+  cat "$real_pkg_db" 2>/dev/null || true
+  exit 0
+fi
+if [[ \$1 == "-Q" ]]; then
+  pkg="\${!#}"
+  grep -qxF "\$pkg" "$real_pkg_db" 2>/dev/null
+  exit \$?
+fi
+if [[ \$1 == "-Slq" ]]; then
+  printf 'repo-kept-tui\nrepo-kept-tui-2\nfailed-tui\n'
+  exit 0
+fi
+if [[ \$1 == "-S" ]]; then
+  printf 'pacman %s\n' "\$*" >>"$real_pkg_calls"
+  if [[ \${FAIL_PACMAN:-0} == "1" ]]; then
+    exit 1
+  fi
+  for arg in "\$@"; do
+    [[ \$arg == -* ]] && continue
+    printf '%s\n' "\$arg" >>"$real_pkg_db"
+  done
+  exit 0
+fi
+printf 'pacman %s\n' "\$*" >>"$real_pkg_calls"
+STUB
+cat >"$real_pkg_stubs/sudo" <<'STUB'
+#!/bin/bash
+if [[ $1 == "/usr/bin/pacman" ]]; then
+  shift
+  exec pacman "$@"
+fi
+exec "$@"
+STUB
+cat >"$real_pkg_stubs/yay" <<STUB
+#!/bin/bash
+if [[ \$1 == "-Slqa" ]]; then
+  printf 'aur-kept-tui\naur-kept-tui-2\nfailed-aur-tui\n'
+  exit 0
+fi
+printf 'yay %s\n' "\$*" >>"$real_pkg_calls"
+if [[ \${FAIL_YAY:-0} == "1" ]]; then
+  exit 1
+fi
+for arg in "\$@"; do
+  [[ \$arg == -* || \$arg == "omarchy-sudo-prompt" || \$arg == "pkexec" || -z \$arg ]] && continue
+  pkg="\${arg#aur/}"
+  printf '%s\n' "\$pkg" >>"$real_pkg_db"
+done
+exit 0
+STUB
+cat >"$real_pkg_stubs/omarchy-sudo-prompt" <<STUB
+#!/bin/bash
+printf 'sudo-prompt %s\n' "\$*" >>"$real_pkg_calls"
+if [[ \${FAIL_SUDO_PROMPT:-0} == "1" ]]; then
+  exit 1
+fi
+if [[ \$1 == "/usr/bin/pacman" ]]; then
+  shift
+  exec pacman "\$@"
+fi
+exit 0
+STUB
+cat >"$real_pkg_stubs/fzf" <<'STUB'
+#!/bin/bash
+printf '%s\n' "${FZF_PICK:?}"
+STUB
+cat >"$real_pkg_stubs/omarchy-show-done" <<STUB
+#!/bin/bash
+printf '%s\n' "\$*" >"$real_show_done"
+STUB
+chmod +x "$real_pkg_stubs"/*
+
+unclaim_repo="$TMPDIR/unclaim-repo"
+write_plugin "$unclaim_repo" "acme.obs" "OBS Plugin"
+jq '.packages = { "pacman": ["repo-only", "repo-kept-cli", "repo-kept-tui", "repo-kept-tui-2", "queued-already", "queued-mixed", "failed-cli", "failed-tui"], "aur": ["aur-only", "aur-kept-cli", "aur-kept-tui", "aur-kept-tui-2", "failed-aur-cli", "failed-aur-tui"] }' \
+  "$unclaim_repo/manifest.json" >"$unclaim_repo/manifest.json.tmp"
+mv "$unclaim_repo/manifest.json.tmp" "$unclaim_repo/manifest.json"
+git -C "$unclaim_repo" init -q
+git -C "$unclaim_repo" add .
+git -C "$unclaim_repo" -c user.name=Test -c user.email=test@example.com commit -qm "Initial"
+
+unclaim_home="$TMPDIR/unclaim-home"
+unclaim_ledger="$unclaim_home/.local/state/omarchy/plugin-packages"
+rm -rf "$unclaim_home" "$real_pkg_calls" "$real_show_done"
+: >"$real_pkg_db"
+
+# 1. Plugin-driven install through the REAL omarchy-pkg-add and omarchy-pkg-aur-add
+# still records newly installed packages in the ledger.
+output=$(HOME="$unclaim_home" XDG_STATE_HOME="$unclaim_home/.local/state" OMARCHY_PATH="$ROOT" \
+  PATH="$real_pkg_stubs:$ROOT/bin:$PATH" omarchy-plugin-add "$unclaim_repo" --enable --install-packages --yes </dev/null 2>&1) ||
+  fail "plugin add through real pkg-add/pkg-aur-add succeeds" "$output"
+for pkg in repo-only repo-kept-cli repo-kept-tui repo-kept-tui-2 queued-already queued-mixed failed-cli failed-tui \
+  aur-only aur-kept-cli aur-kept-tui aur-kept-tui-2 failed-aur-cli failed-aur-tui; do
+  grep -qxF "$pkg" "$unclaim_ledger" ||
+    fail "plugin-driven install through real pkg helpers must record $pkg in ledger" "$(cat "$unclaim_ledger" 2>/dev/null || true)"
+done
+pass "plugin-driven installs through real omarchy-pkg-add and omarchy-pkg-aur-add stay tracked in ledger"
+
+# 2. Explicitly asking to install already-installed packages via CLI, multi-select TUI, and deferred queue unclaims them.
+rm -f "$real_pkg_calls"
+HOME="$unclaim_home" XDG_STATE_HOME="$unclaim_home/.local/state" OMARCHY_PATH="$ROOT" \
+  PATH="$real_pkg_stubs:$ROOT/bin:$PATH" omarchy-pkg-add repo-kept-cli
+HOME="$unclaim_home" XDG_STATE_HOME="$unclaim_home/.local/state" OMARCHY_PATH="$ROOT" \
+  PATH="$real_pkg_stubs:$ROOT/bin:$PATH" omarchy-pkg-aur-add aur-kept-cli </dev/null
+HOME="$unclaim_home" XDG_STATE_HOME="$unclaim_home/.local/state" OMARCHY_PATH="$ROOT" \
+  FZF_PICK=$'repo-kept-tui\nrepo-kept-tui-2' PATH="$real_pkg_stubs:$ROOT/bin:$PATH" omarchy-pkg-install
+[[ $(cat "$real_show_done") == "0" ]] || fail "omarchy-pkg-install forwards exit 0 to omarchy-show-done"
+grep -qxF "pacman -S --noconfirm -- repo-kept-tui repo-kept-tui-2" "$real_pkg_calls" ||
+  fail "multi-select omarchy-pkg-install passes all packages after -- to pacman" "$(cat "$real_pkg_calls")"
+HOME="$unclaim_home" XDG_STATE_HOME="$unclaim_home/.local/state" OMARCHY_PATH="$ROOT" \
+  FZF_PICK=$'aur-kept-tui\naur-kept-tui-2' PATH="$real_pkg_stubs:$ROOT/bin:$PATH" omarchy-pkg-aur-install
+[[ $(cat "$real_show_done") == "0" ]] || fail "omarchy-pkg-aur-install forwards exit 0 to omarchy-show-done"
+grep -qxF "yay --sudo omarchy-sudo-prompt --sudoflags  -S --noconfirm -- aur/aur-kept-tui aur/aur-kept-tui-2" "$real_pkg_calls" ||
+  fail "multi-select omarchy-pkg-aur-install prefixes every package with aur/ after --" "$(cat "$real_pkg_calls")"
+
+# Deferred queue flush: all-already-installed flush and mixed-missing flush both unclaim queued packages.
+defer_queue="$TMPDIR/defer-queue"
+printf 'queued-already\n' >"$defer_queue"
+HOME="$unclaim_home" XDG_STATE_HOME="$unclaim_home/.local/state" OMARCHY_PATH="$ROOT" \
+  OMARCHY_PKG_QUEUE_FILE="$defer_queue" PATH="$real_pkg_stubs:$ROOT/bin:$PATH" omarchy-pkg-add
+[[ ! -s $defer_queue ]] || fail "all-installed deferred queue flush empties queue"
+printf 'queued-mixed\nqueued-new-pkg\n' >"$defer_queue"
+HOME="$unclaim_home" XDG_STATE_HOME="$unclaim_home/.local/state" OMARCHY_PATH="$ROOT" \
+  OMARCHY_PKG_QUEUE_FILE="$defer_queue" PATH="$real_pkg_stubs:$ROOT/bin:$PATH" omarchy-pkg-add
+[[ ! -s $defer_queue ]] || fail "mixed deferred queue flush empties queue"
+
+# 3. Failed CLI and TUI installs must NOT unclaim tracked packages.
+if HOME="$unclaim_home" XDG_STATE_HOME="$unclaim_home/.local/state" OMARCHY_PATH="$ROOT" \
+  FAIL_PACMAN=1 PATH="$real_pkg_stubs:$ROOT/bin:$PATH" omarchy-pkg-add failed-cli missing-repo-pkg >/dev/null 2>&1; then
+  fail "failed omarchy-pkg-add must exit non-zero"
+fi
+if HOME="$unclaim_home" XDG_STATE_HOME="$unclaim_home/.local/state" OMARCHY_PATH="$ROOT" \
+  FAIL_YAY=1 PATH="$real_pkg_stubs:$ROOT/bin:$PATH" omarchy-pkg-aur-add failed-aur-cli missing-aur-pkg </dev/null >/dev/null 2>&1; then
+  fail "failed omarchy-pkg-aur-add must exit non-zero"
+fi
+HOME="$unclaim_home" XDG_STATE_HOME="$unclaim_home/.local/state" OMARCHY_PATH="$ROOT" \
+  FAIL_SUDO_PROMPT=1 FZF_PICK="failed-tui" PATH="$real_pkg_stubs:$ROOT/bin:$PATH" omarchy-pkg-install
+[[ $(cat "$real_show_done") == "1" ]] || fail "failed omarchy-pkg-install forwards exit 1 to omarchy-show-done"
+HOME="$unclaim_home" XDG_STATE_HOME="$unclaim_home/.local/state" OMARCHY_PATH="$ROOT" \
+  FAIL_YAY=1 FZF_PICK="failed-aur-tui" PATH="$real_pkg_stubs:$ROOT/bin:$PATH" omarchy-pkg-aur-install
+[[ $(cat "$real_show_done") == "1" ]] || fail "failed omarchy-pkg-aur-install forwards exit 1 to omarchy-show-done"
+
+for kept_pkg in repo-kept-cli repo-kept-tui repo-kept-tui-2 queued-already queued-mixed aur-kept-cli aur-kept-tui aur-kept-tui-2; do
+  ! grep -qxF "$kept_pkg" "$unclaim_ledger" ||
+    fail "explicitly installed $kept_pkg must be removed from plugin ledger" "$(cat "$unclaim_ledger")"
+done
+for still_tracked in repo-only failed-cli failed-tui aur-only failed-aur-cli failed-aur-tui; do
+  grep -qxF "$still_tracked" "$unclaim_ledger" ||
+    fail "failed or untouched install must keep $still_tracked in plugin ledger" "$(cat "$unclaim_ledger")"
+done
+
+# 4. Symlinked STATE_DIR is ignored safely without mutating the target.
+symlink_target="$TMPDIR/symlink-state-target"
+symlink_home="$TMPDIR/symlink-home"
+mkdir -p "$symlink_target" "$symlink_home/.local/state"
+printf 'keep-me\n' >"$symlink_target/plugin-packages"
+ln -s "$symlink_target" "$symlink_home/.local/state/omarchy"
+HOME="$symlink_home" XDG_STATE_HOME="$symlink_home/.local/state" OMARCHY_PATH="$ROOT" \
+  PATH="$real_pkg_stubs:$ROOT/bin:$PATH" omarchy-plugin-packages unclaim -- keep-me
+grep -qxF "keep-me" "$symlink_target/plugin-packages" ||
+  fail "unclaim must never follow a symlinked state directory"
+
+# 5. Curated package helper unclaims both already-installed and post-install packages (and not on failure).
+if (( EUID != 0 )); then
+  cat >"$real_pkg_stubs/pkexec" <<STUB
+#!/bin/bash
+if [[ \${FAIL_PKEXEC:-0} == "1" ]]; then
+  exit 1
+fi
+for arg in "\$@"; do
+  [[ \$arg == -* || \$arg == "/usr/bin/pacman" ]] && continue
+  printf '%s\n' "\$arg" >>"$real_pkg_db"
+done
+exit 0
+STUB
+  chmod +x "$real_pkg_stubs/pkexec"
+
+  printf 'curated-kept\n' >>"$real_pkg_db"
+  printf 'curated-kept\ncurated-post\ncurated-fail\n' >>"$unclaim_ledger"
+  HOME="$unclaim_home" XDG_STATE_HOME="$unclaim_home/.local/state" OMARCHY_PATH="$ROOT" \
+    PATH="$real_pkg_stubs:$ROOT/bin:$PATH" omarchy-pkg-add-curated curated-kept </dev/null
+  HOME="$unclaim_home" XDG_STATE_HOME="$unclaim_home/.local/state" OMARCHY_PATH="$ROOT" \
+    PATH="$real_pkg_stubs:$ROOT/bin:$PATH" omarchy-pkg-add-curated curated-post </dev/null
+  if HOME="$unclaim_home" XDG_STATE_HOME="$unclaim_home/.local/state" OMARCHY_PATH="$ROOT" \
+    FAIL_PKEXEC=1 PATH="$real_pkg_stubs:$ROOT/bin:$PATH" omarchy-pkg-add-curated curated-fail </dev/null >/dev/null 2>&1; then
+    fail "failed omarchy-pkg-add-curated must exit non-zero"
+  fi
+  ! grep -qxF "curated-kept" "$unclaim_ledger" && ! grep -qxF "curated-post" "$unclaim_ledger" ||
+    fail "omarchy-pkg-add-curated must unclaim already-installed and newly installed packages" "$(cat "$unclaim_ledger")"
+  grep -qxF "curated-fail" "$unclaim_ledger" ||
+    fail "failed omarchy-pkg-add-curated must keep package in plugin ledger" "$(cat "$unclaim_ledger")"
+  # Remove synthetic curated-fail entry before checking plugin removal below.
+  HOME="$unclaim_home" XDG_STATE_HOME="$unclaim_home/.local/state" OMARCHY_PATH="$ROOT" \
+    PATH="$real_pkg_stubs:$ROOT/bin:$PATH" omarchy-plugin-packages unclaim -- curated-fail
+else
+  skip "omarchy-pkg-add-curated unclaim path requires an unprivileged caller"
+fi
+
+# 6. Removing the plugin demotes only the still-tracked packages, never user-claimed ones.
+rm -f "$real_pkg_calls"
+output=$(HOME="$unclaim_home" XDG_STATE_HOME="$unclaim_home/.local/state" OMARCHY_PATH="$ROOT" \
+  PATH="$real_pkg_stubs:$ROOT/bin:$PATH" omarchy-plugin-remove acme.obs --yes 2>&1) ||
+  fail "plugin remove after explicit user installs succeeds" "$output"
+grep -qE '(^|(sudo-prompt|sudo) .*)pacman -D --asdeps -- repo-only failed-cli failed-tui aur-only failed-aur-cli failed-aur-tui$' "$real_pkg_calls" ||
+  fail "plugin remove must demote only remaining plugin-only packages, never user-claimed ones" "$(cat "$real_pkg_calls")"
+[[ ! -e $unclaim_ledger ]] || fail "ledger is removed once all tracked packages are released" "$(cat "$unclaim_ledger")"
+pass "explicitly installing plugin-tracked packages via Omarchy helpers protects them from plugin removal"

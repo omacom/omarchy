@@ -20,6 +20,8 @@ pass "cmd-present still finds an ordinary command"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
+mkdir -p "$test_tmp/home"
+export HOME="$test_tmp/home"
 
 mock_bin="$test_tmp/bin"
 mkdir -p "$mock_bin"

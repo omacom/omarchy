@@ -59,7 +59,7 @@ With no id it updates every plugin you added from git. It shows you the diff bef
 omarchy plugin remove acme.weather
 ```
 
-Removal disables the plugin first, then deletes it if it came from git (the repo is still online), or unlinks it if it's a symlink. A hand-made plugin folder with no git repo is moved to a timestamped backup inside the plugins directory instead of being deleted outright. Any system packages that Omarchy installed solely for that plugin (and not declared by another installed plugin) are marked as dependencies (`pacman -D --asdeps`), so `omarchy update` cleans them up instead of continuing to rebuild them.
+Removal disables the plugin first, then deletes it if it came from git (the repo is still online), or unlinks it if it's a symlink. A hand-made plugin folder with no git repo is moved to a timestamped backup inside the plugins directory instead of being deleted outright. Any system packages that Omarchy installed solely for that plugin (and not declared by another installed plugin) are marked as dependencies (`pacman -D --asdeps`), so `omarchy update` cleans them up instead of continuing to rebuild them. If you later install a plugin-tracked package explicitly through Omarchy (`omarchy pkg add`, `omarchy pkg aur add`, or the Install menu), Omarchy drops it from the plugin ledger so removing the plugin keeps it; if you installed or want to keep one directly via `pacman -S` or `yay -S` (which bypasses Omarchy's package helpers), run `omarchy pkg add <package>` (or `omarchy pkg aur add <package>`) beforehand so it leaves the ledger, or `sudo pacman -D --asexplicit <package>` after removing the plugin.
 
 ## Cloning a built-in to modify it
 

@@ -47,6 +47,7 @@ if (( EUID == 0 )); then
 fi
 
 if omarchy-pkg-present "$@"; then
+  omarchy-plugin-packages unclaim -- "$@" 2>/dev/null || true
   exit 0
 fi
 
@@ -65,4 +66,5 @@ else
   pkexec "${install[@]}" || exit
 fi
 
-omarchy-pkg-present "$@"
+omarchy-pkg-present "$@" || exit 1
+omarchy-plugin-packages unclaim -- "$@" 2>/dev/null || true

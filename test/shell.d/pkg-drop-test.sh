@@ -6,6 +6,8 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
+mkdir -p "$test_tmp/home"
+export HOME="$test_tmp/home"
 
 mock_path="$test_tmp/pkg-drop-bin"
 mkdir -p "$mock_path"

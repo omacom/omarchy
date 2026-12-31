@@ -24,4 +24,8 @@ if omarchy-pkg-missing "$@"; then
   done
 fi
 
+if (( $# > 0 )); then
+  omarchy-plugin-packages unclaim -- "$@" 2>/dev/null || true
+fi
+
 exit 0
