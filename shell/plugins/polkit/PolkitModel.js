@@ -4,15 +4,16 @@ function promptLooksFingerprint(text) {
 }
 
 function fingerprintConfiguredFromPamConfig(raw) {
-  // Fingerprint is available whenever pam_fprintd appears anywhere in the auth
-  // stack — it need not be the first module. A clamshell gate (pam_exec) may
-  // legitimately precede it to skip fingerprint while the lid is closed.
-  var lines = String(raw || "").split("\n")
+  // Fingerprint is available whenever pam_fprintd appears as an auth module —
+  // it need not be first (a clamshell gate may precede it) and may carry the
+  // optional "-" PAM type prefix (e.g. "-auth sufficient pam_fprintd.so").
+  var text = String(raw || "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/^([^#\n]*)\\[ \t]*\n/gm, "$1 ")
+    .replace(/#[^\n]*/g, "")
+  var lines = text.split("\n")
   for (var i = 0; i < lines.length; i++) {
-    var line = lines[i].replace(/^\s+|\s+$/g, "")
-    if (!line || line.charAt(0) === "#") continue
-    if (!line.match(/^auth\s+/)) continue
-    if (line.indexOf("pam_fprintd.so") !== -1) return true
+    if (/^\s*-?[Aa][Uu][Tt][Hh]\s+(?:\[[^\]]+\]|\S+)\s+(?:\S*\/)?pam_fprintd\.so(?:\s|$)/.test(lines[i])) return true
   }
   return false
 }
