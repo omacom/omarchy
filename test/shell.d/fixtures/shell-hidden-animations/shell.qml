@@ -12,6 +12,7 @@ ShellRoot {
   readonly property string rootPath: Quickshell.env("OMARCHY_PATH")
   readonly property string batteryCallsPath: Quickshell.env("OMARCHY_QML_TEST_BATTERY_CALLS")
   readonly property string dpmsStatePath: Quickshell.env("OMARCHY_QML_TEST_DPMS_STATE")
+  readonly property string dpmsCallsPath: Quickshell.env("OMARCHY_QML_TEST_DPMS_CALLS")
 
   property var failures: []
   property bool finished: false
@@ -23,6 +24,7 @@ ShellRoot {
   property int stage: 0
   property int ticks: 0
   property int callsBeforeHidden: 0
+  property int dpmsCallsBeforeOff: 0
 
   function fail(message) {
     failures.push(String(message))
@@ -63,6 +65,12 @@ ShellRoot {
     return raw ? raw.split(/\r?\n/).length : 0
   }
 
+  function dpmsCallCount() {
+    dpmsCallsFile.reload()
+    var raw = (dpmsCallsFile.text() || "").trim()
+    return raw ? raw.split(/\r?\n/).length : 0
+  }
+
   function finish() {
     if (finished) return
     finished = true
@@ -99,6 +107,13 @@ ShellRoot {
     path: root.dpmsStatePath
     blockAllReads: true
     atomicWrites: true
+    printErrors: false
+  }
+
+  FileView {
+    id: dpmsCallsFile
+    path: root.dpmsCallsPath
+    blockAllReads: true
     printErrors: false
   }
 
@@ -509,6 +524,7 @@ ShellRoot {
     if (stage === 7) {
       dpmsStateFile.reload()
       if ((dpmsStateFile.text() || "").trim() !== "false") return
+      dpmsCallsBeforeOff = dpmsCallCount()
       batterySvc.setScreenOn(false)
       assertEqual(batterySvc.screenOn, false, "battery service records screen off")
       stage = 8
@@ -517,12 +533,13 @@ ShellRoot {
     }
 
     if (stage === 8) {
-      // Wait for screenWakeMonitor (1s) to go idle and screenOffVerifyTimer
-      // (1.2s) to complete its one-shot check and stop cleanly.
-      if (!batterySvc.screenWakeIdle || batterySvc.screenOffVerifyRunning) {
+      // Wait for screenWakeMonitor (1s) to go idle AND for the one-shot
+      // screenOffVerifyTimer + hyprctl probe to run and finish cleanly.
+      if (!batterySvc.screenWakeIdle || batterySvc.screenOffVerifyRunning || dpmsCallCount() < dpmsCallsBeforeOff + 1) {
         if (ticks >= 40) {
-          fail("battery service did not reach quiet idle state after screen off (idle="
-            + batterySvc.screenWakeIdle + ", verifyRunning=" + batterySvc.screenOffVerifyRunning + ")")
+          fail("battery service did not complete settle probe after screen off (idle="
+            + batterySvc.screenWakeIdle + ", verifyRunning=" + batterySvc.screenOffVerifyRunning
+            + ", dpmsCalls=" + dpmsCallCount() + ", before=" + dpmsCallsBeforeOff + ")")
           finish()
         }
         return

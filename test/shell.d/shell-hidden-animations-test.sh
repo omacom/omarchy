@@ -15,13 +15,20 @@ qml_fixture_scratch
 
 calls_file="$QML_FIXTURE_TMP/battery-status-calls.log"
 dpms_state_file="$QML_FIXTURE_TMP/dpms-state"
+dpms_calls_file="$QML_FIXTURE_TMP/dpms-calls.log"
 : >"$calls_file"
+: >"$dpms_calls_file"
 printf 'false\n' >"$dpms_state_file"
 
 cat >"$QML_FIXTURE_TMP/bin/hyprctl" <<'STUB'
 #!/bin/bash
+set -euo pipefail
 if [[ ${1:-} == "monitors" && ${2:-} == "-j" ]]; then
   dpms=$(cat "$OMARCHY_QML_TEST_DPMS_STATE" 2>/dev/null || echo "false")
+  exec 9>>"$OMARCHY_QML_TEST_DPMS_CALLS"
+  flock 9
+  printf '%s\n' "$dpms" >&9
+  flock -u 9
   printf '[{"name":"eDP-1","disabled":false,"dpmsStatus":%s}]\n' "$dpms"
   exit 0
 fi
@@ -93,4 +100,5 @@ chmod +x \
 
 OMARCHY_QML_TEST_BATTERY_CALLS="$calls_file" \
   OMARCHY_QML_TEST_DPMS_STATE="$dpms_state_file" \
+  OMARCHY_QML_TEST_DPMS_CALLS="$dpms_calls_file" \
   run_qml_fixture shell-hidden-animations "hidden, tucked, locked, and screen-off shell animations stay paused" Ui Commons
