@@ -32,7 +32,7 @@ from .client import (
   local_ai_config_dir,
   local_ai_state_dir,
 )
-from . import computer
+from . import commands, computer
 from .confirmation import Confirmation
 from .language import reply_language_instruction, voice_phrase
 
@@ -276,7 +276,7 @@ def _hypr_dispatch(
 
 
 _POLITE_PREFIX_RE = re.compile(
-  r"^(?:(?:no|actually|wait|hey|hi|ok|okay)(?:[\s,]+|$)|(?:omi|omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
+  r"^(?:(?:no|so|but|and|uh|um|well|actually|wait|hey|hi|ok|okay)(?:[\s,]+|$)|(?:omi|omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
   re.IGNORECASE,
 )
 _DOMAIN_RE = re.compile(r"^(?:https?://)?([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/\S*)?)$", re.IGNORECASE)
@@ -706,6 +706,15 @@ def try_local_reflex(
   # Explicit dictation runs before loose reflexes so phrases like "Dictate: no full screen" type literally.
   if (dictated := _extract_reflex_dictation(user_text)) is not None:
     return _dispatch("dictate_text", {"text": dictated})
+
+  if found := commands.find(lower):
+    if match_only:
+      return ""
+    cmd, reply = found
+    proc = runner(cmd) if runner else _run_quiet(cmd, timeout=15.0)
+    if proc.returncode == 0:
+      return reply[:1].upper() + reply[1:]
+    return f"That didn't work. {(proc.stderr or proc.stdout).strip()[-200:]}".strip()
 
   # Strip wake/polite prefixes without stripping "no", so "No full screen" and "Hey Omarchy, no full screen" stay exit.
   fs_text = _FULLSCREEN_PREFIX_RE.sub("", re.sub(r"[.!?,]+$", "", user_text.strip()).strip().lower()).strip()

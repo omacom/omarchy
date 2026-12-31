@@ -305,6 +305,27 @@ assert try_local_reflex("go to workspace for", runner=fake_run, spawn=spawned.ap
 assert calls[-1] == ["hyprctl", "dispatch", "o.workspaces.focus(4)"]
 assert try_local_reflex("Hey amarkey, open the browser!", runner=fake_run, spawn=spawned.append) == "Opening browser."
 assert spawned[-1] == ["omarchy-launch-browser"]
+# The user's own commands match whole requests, and a broken file doesn't take the others down.
+with tempfile.TemporaryDirectory() as config_home, patch.dict(os.environ, {"XDG_CONFIG_HOME": config_home}):
+  own = Path(config_home) / "omarchy/voice/commands"
+  own.mkdir(parents=True)
+  (own / "a-broken.toml").write_text('[[command]]\nsay = ["{nowhere}"]\n')
+  (own / "home.toml").write_text("""
+[words.room]
+"living room" = "living-room"
+[[command]]
+say = ["(set|dim) (the )?{room} lights? to {number}"]
+run = ["lights", "{room}", "{number}"]
+reply = "{room} lights at {number} percent."
+""")
+  assert try_local_reflex("So, uh, set the living room lights to 30%.", runner=fake_run) == "Living room lights at 30 percent."
+  assert calls[-1] == ["lights", "living-room", "30"]
+  ran = len(calls)
+  assert try_local_reflex("Dim the living room lights to 30", runner=fake_run, match_only=True) == ""
+  assert try_local_reflex("Set the living room lights to 30% in an hour", runner=fake_run) is None
+  assert len(calls) == ran
+  failed = lambda cmd: subprocess.CompletedProcess(cmd, 1, "", "hub offline")
+  assert try_local_reflex("Dim the living room lights to 30", runner=failed) == "That didn't work. hub offline"
 # Full screen leaves or enters only in the direction asked, and only for the window named.
 def fullscreen_run(win_class, state):
   def run(cmd):
