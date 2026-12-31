@@ -58,6 +58,10 @@
     "label": "Reboot into Tiny",
     "description": "Hyprland alone, for little memory or as a way back in. Nothing locks on sleep. Until omarchy system tiny off"
   },
+  "system.reboot-to": {
+    "label": "Reboot to",
+    "description": "Restart once into another OS or boot entry"
+  },
   "system.shutdown": {
     "label": "Shutdown"
   },

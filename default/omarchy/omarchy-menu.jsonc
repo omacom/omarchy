@@ -49,6 +49,7 @@
   // Stand in for Reboot while Alt or Ctrl is held.
   "system.firmware": {"icon":"󰘚","label":"Reboot to BIOS","description":"Restart into the UEFI firmware setup","when":"[[ -d /sys/firmware/efi ]]","action":"omarchy-system firmware"},
   "system.tiny": {"icon":"󰍛","label":"Reboot into Tiny","description":"Hyprland alone, for little memory or as a way back in. Nothing locks on sleep. Until omarchy system tiny off","action":"omarchy-system-tiny on"},
+  "system.reboot-to": {"icon":"󰜉","label":"Reboot to","description":"Restart once into another OS or boot entry","when":"omarchy-system-reboot-to has-targets","provider":"reboot-targets"},
   "system.shutdown": {"icon":"󰐥","label":"Shutdown","searchTerms":["power-off"],"action":"omarchy-system shutdown"},
 
   // Learn
