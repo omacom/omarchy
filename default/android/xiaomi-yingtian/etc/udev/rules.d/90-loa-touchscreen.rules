@@ -3,3 +3,8 @@
 # Hyprland owns orientation transforms via input.touchdevice.transform and input.tablet.transform
 # so double-rotation is avoided and loa-autorotate can rotate display, touch, and stylus together.
 ACTION=="add|change", KERNEL=="event*", ATTRS{name}=="Xiaomi_Touch_Input_0", ENV{LIBINPUT_CALIBRATION_MATRIX}=""
+
+# The owner's processes can read raw touches on this panel, even without an active seat.
+ACTION=="add|change", SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_TOUCHSCREEN}=="1", \
+  ENV{ID_INPUT_KEYBOARD}!="1", ENV{ID_INPUT_TABLET}!="1", ATTRS{name}=="Xiaomi_Touch_Input_0", \
+  ATTRS{modalias}=="input:b0000v06C2p0050*", GROUP="omarchy-touch", MODE="0640"
