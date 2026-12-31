@@ -17,6 +17,7 @@ const scannerHelper = panelSource.match(/function setScannerEnabled\(enabled\) \
 assert(scannerHelper, 'network has a scanner ownership helper')
 
 var opened = false
+var sessionLocked = false
 var wifiDevice = { scannerEnabled: false }
 var scannerDevice = null
 eval(scannerHelper[0])
@@ -71,6 +72,7 @@ const peerTest = new Function(
   `
   var moduleName = 'omarchy.network'
   var opened = false
+  var sessionLocked = false
   var wifiDevice = trackedDevice
   var scannerDevice = trackedDevice
   var root = {}
@@ -83,11 +85,20 @@ const peerTest = new Function(
   scannerDevice = trackedDevice
   releaseScanner()
   const soloReleased = trackedDevice.scannerEnabled === false && scannerDevice === null
-  return { peerKept, soloReleased }
+  opened = true
+  sessionLocked = true
+  peerPanel.opened = true
+  peerPanel.sessionLocked = true
+  scannerDevice = trackedDevice
+  trackedDevice.scannerEnabled = true
+  releaseScanner()
+  const lockedReleased = !trackedDevice.scannerEnabled && scannerDevice === null
+  return { peerKept, soloReleased, lockedReleased }
   `
 )(trackedDevice, scannerHelper[0], peerHelper[0], releaseHelper[0])
 assert(peerTest.peerKept, 'deferred release on a closed panel does not stop a peer panel scan')
 assert(peerTest.soloReleased, 'deferred release stops the scanner when no peer panel is open')
+assert(peerTest.lockedReleased, 'a locked peer does not keep the shared scanner running')
 
 // Launching the speed test from the network panel must release the periodic
 // scanner before summoning omarchy.speedtest so Quickshell cannot start a new

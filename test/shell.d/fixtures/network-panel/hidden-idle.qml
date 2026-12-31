@@ -78,14 +78,13 @@ ShellRoot {
     // 2. connectivityPoll pauses while locked and runs one deferred check on unlock.
     NetworkMock.connectivity = NetworkConnectivity.Portal
     check(panel.testPoll.running, "connectivityPoll runs when restricted and unlocked")
+    checksBefore = NetworkMock.checks
     mockBar.sessionLocked = true
     check(!panel.testPoll.running, "connectivityPoll pauses when session locks")
-    check(panel.connectivityCheckDeferred, "connectivity check marks deferred while locked")
-    checksBefore = NetworkMock.checks
+    check(NetworkMock.checks === checksBefore, "locking does not recheck connectivity")
     mockBar.sessionLocked = false
     check(panel.testPoll.running, "connectivityPoll resumes on unlock")
-    check(!panel.connectivityCheckDeferred, "deferred connectivity flag clears on unlock")
-    check(NetworkMock.checks === checksBefore + 1, "unlock triggers one immediate deferred connectivity check (before=" + checksBefore + ", after=" + NetworkMock.checks + ")")
+    check(NetworkMock.checks === checksBefore + 1, "unlock triggers one immediate connectivity check")
     NetworkMock.connectivity = NetworkConnectivity.Full
     check(!panel.testPoll.running, "connectivityPoll stops when Full connectivity returns")
 
@@ -109,16 +108,14 @@ ShellRoot {
       mockBar.barHidden = true
       test.check(panel.testApPoll.running, "activeApSignalPoll stays active while panel is open over hidden bar")
 
-      // Lock pauses all timers synchronously and defers the D-Bus scanner release
-      // via Qt.callLater so beginLock() reaches queueSessionLock() immediately
-      // while scanning still stops before the lock surface accepts input.
+      test.checksBefore = NetworkMock.checks
       mockBar.sessionLocked = true
       test.check(!panel.testApPoll.running, "activeApSignalPoll stops on lock even when panel is open")
       test.check(!panel.testBandPoll.running, "bandPoll stops on lock")
       test.check(!panel.testDetailsPoll.running, "detailsPoll stops on lock")
       test.check(!panel.testPhraseTimer.running, "connectionPhraseTimer stops on lock")
       test.check(NetworkMock.wifi.scannerEnabled, "lock does not write scannerEnabled synchronously inside beginLock")
-      test.check(panel.refreshDeferredWhileLocked, "open panel defers refresh while locked")
+      test.check(NetworkMock.checks === test.checksBefore, "open panel defers refresh while locked")
 
       // A same-turn lock -> unlock must leave the queued releaseScannerIfLocked
       // callback a no-op once Qt.callLater flushes.
@@ -146,8 +143,9 @@ ShellRoot {
       // Unlock resumes open panel timers and deferred refresh.
       mockBar.barHidden = false
       NetworkMock.wifi.networks = test.listed
+      test.checksBefore = NetworkMock.checks
       mockBar.sessionLocked = false
-      test.check(!panel.refreshDeferredWhileLocked, "deferred open refresh clears on unlock")
+      test.check(NetworkMock.checks === test.checksBefore + 1, "open panel refreshes once on unlock")
       test.check(panel.testBandPoll.running, "bandPoll resumes on unlock")
       test.check(panel.testDetailsPoll.running, "detailsPoll resumes on unlock")
       test.check(panel.testPhraseTimer.running, "connectionPhraseTimer resumes on unlock")
@@ -162,13 +160,14 @@ ShellRoot {
       test.check(NetworkMock.wifi.scannerEnabled, "Wi-Fi scanner re-enables after unlock while panel stays open")
       panel.close()
       mockBar.sessionLocked = true
+      test.checksBefore = NetworkMock.checks
       panel.open()
-      test.check(panel.refreshDeferredWhileLocked, "opening panel while locked defers refresh")
+      test.check(NetworkMock.checks === test.checksBefore, "opening panel while locked defers refresh")
       test.check(!panel.testBandPoll.running && !panel.testDetailsPoll.running, "panel opened while locked does not start polling timers")
       test.check(!NetworkMock.wifi.scannerEnabled, "panel opened while locked does not enable Wi-Fi scanner")
       panel.close()
-      test.check(!panel.refreshDeferredWhileLocked, "closing while locked clears deferred refresh")
       mockBar.sessionLocked = false
+      test.check(NetworkMock.checks === test.checksBefore, "closing while locked cancels the unlock refresh")
       test.check(!NetworkMock.wifi.scannerEnabled, "unlocking after closing does not re-enable Wi-Fi scanner")
       if (!test.failed) console.log("RESULT pass")
       done.start()

@@ -370,31 +370,18 @@ Panel {
   readonly property color selectedFill: bar ? Style.selectedFillFor(bar.foreground, Commons.Color.accent) : "transparent"
   readonly property bool sessionLocked: !!(bar && bar.sessionLocked)
   readonly property bool panelVisibleActive: root.opened && panel.visible && !root.sessionLocked
-  property bool refreshDeferredWhileLocked: false
-  property bool connectivityCheckDeferred: false
 
   onSessionLockedChanged: {
     if (sessionLocked) {
       if (opened) {
-        refreshDeferredWhileLocked = true
         scanRestart.stop()
-        // Defer past lock/Service.qml's synchronous beginLock() so
-        // queueSessionLock() starts the 500 ms settle timer immediately while
-        // still releasing the scanner before the lock surface accepts input.
+        // Let beginLock() start its settle timer before the synchronous D-Bus write.
         Qt.callLater(releaseScannerIfLocked)
       }
-      if (restricted && connectivityChecksEnabled) connectivityCheckDeferred = true
-      return
-    }
-    var refreshed = false
-    if (opened && refreshDeferredWhileLocked) {
-      refreshDeferredWhileLocked = false
+    } else if (opened) {
       refresh(!(wifiDevice && wifiDevice.scannerEnabled))
-      refreshed = true
-    }
-    if (connectivityCheckDeferred) {
-      connectivityCheckDeferred = false
-      if (!refreshed && restricted && connectivityChecksEnabled) checkConnectivity()
+    } else if (restricted) {
+      checkConnectivity()
     }
   }
 
@@ -410,8 +397,7 @@ Panel {
   property var scannerDevice: null
 
   function setScannerEnabled(enabled) {
-    var locked = typeof sessionLocked !== "undefined" && sessionLocked
-    var nextDevice = opened && !locked ? wifiDevice : null
+    var nextDevice = opened && !sessionLocked ? wifiDevice : null
 
     if (scannerDevice && scannerDevice !== nextDevice)
       scannerDevice.scannerEnabled = false
@@ -444,9 +430,7 @@ Panel {
   // what makes the SUPER+CTRL+W keybind land here with navigation ready.
   onOpenedChanged: {
     if (opened) {
-      refreshDeferredWhileLocked = false
       if (!sessionLocked) refresh(!(wifiDevice && wifiDevice.scannerEnabled))
-      else refreshDeferredWhileLocked = true
       selectedIndex = wifiNetworks.length > 0 ? 0 : -1
       wifiActionFocused = false
       focusSection = hasCaptivePortal ? "portal" : (wifiNetworks.length > 0 ? "wifi" : "dns")
@@ -455,7 +439,6 @@ Panel {
       syncBandIndex()
       cursorActive = hasCaptivePortal
     } else {
-      refreshDeferredWhileLocked = false
       // Drop a restart armed by this open: without it a close/reopen inside
       // the 100ms window reuses the running timer and re-enables the scanner
       // almost immediately, undoing the deferral #6605 restored.
@@ -716,10 +699,7 @@ Panel {
     Qt.callLater(checkConnectivity)
   }
   onConnectivityChecksEnabledChanged: {
-    if (!connectivityChecksEnabled) {
-      connectivityCheckDeferred = false
-      resetPortalIface()
-    }
+    if (!connectivityChecksEnabled) resetPortalIface()
     Qt.callLater(checkConnectivity)
   }
   onHasCaptivePortalChanged: {
@@ -730,12 +710,6 @@ Panel {
       focusSection = headerActionCount > 0 ? "header" : "dns"
       headerIndex = 0
     }
-  }
-  onRestrictedChanged: {
-    if (!restricted) connectivityCheckDeferred = false
-    else if (sessionLocked && connectivityChecksEnabled) connectivityCheckDeferred = true
-    connectionPhraseSwap.stop()
-    if (panel.loadedContent) panel.loadedContent.heroMeta.opacity = 1.0
   }
 
   function checkConnectivity() {
@@ -752,8 +726,6 @@ Panel {
     close()
   }
 
-  readonly property bool connectivityPollActive: root.restricted && root.connectivityChecksEnabled && !root.sessionLocked
-
   // Keep checking while login is needed, even with the panel closed in favour
   // of the browser, but pause while the session is locked. Normal connected
   // operation relies on NM's own schedule.
@@ -761,7 +733,7 @@ Panel {
     id: connectivityPoll
     interval: 10000
     repeat: true
-    running: root.connectivityPollActive
+    running: root.restricted && root.connectivityChecksEnabled && !root.sessionLocked
     onTriggered: root.checkConnectivity()
   }
 
@@ -1453,16 +1425,6 @@ Panel {
     PropertyAnimation {
       target: panel.loadedContent ? panel.loadedContent.heroMeta : null; property: "opacity"
       to: 1.0; duration: Style.duration(200); easing.type: Easing.OutCubic
-    }
-  }
-
-  Connections {
-    target: root
-    function onInfoChanged() {
-      if (!(root.info.type === "ethernet" || (root.info.type === "wifi" && root.canDisconnect))) {
-        connectionPhraseSwap.stop()
-        if (panel.loadedContent) panel.loadedContent.heroMeta.opacity = 1.0
-      }
     }
   }
 
