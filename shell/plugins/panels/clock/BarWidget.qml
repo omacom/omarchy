@@ -171,9 +171,12 @@ BarWidget {
     id: clockIpc
     target: "omarchy.clock"
 
-    function refresh(): void { root.broadcast("refresh") }
+    function refresh(): void {
+      ClockSync.resync()
+      root.broadcast("refresh")
+    }
     function resync(): void {
-      root.broadcast("resync")
+      ClockSync.resync()
       timezoneDelay.restart()
     }
     function cycleFormat(): void { root.cycleFormat() }

@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Diktovanie",
-    "title": "Predvolené diktovanie"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminál",
     "title": "Predvolený terminál"
@@ -762,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,9 +1007,6 @@
   },
   "trigger.hardware.touchscreen-off": {
     "label": "Vypnúť dotykovú obrazovku"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
   },
   "remove.dictation.hex": {
     "label": "Hex"
@@ -1434,7 +1418,7 @@
     "label": "Vypnúť agenta gcr"
   },
   "appearance.voice-effect": {
-    "label": "Efekt Omi"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonické stuhy"
@@ -1455,9 +1439,6 @@
   "setup.security.tpm": {
     "label": "Zámok disku",
     "description": "Umožní otvoriť disk len v tomto počítači pomocou bezpečnostného čipu TPM"
-  },
-  "setup.default.voice-brain": {
-    "label": "Mozog Omi"
   },
   "setup.default.voice.install": {
     "label": "Inštalovať"
@@ -1722,13 +1703,78 @@
   "appearance.sounds.startup.off": {
     "label": "Vypnuté"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
   "appearance.theme.more": {
     "label": "Viac"
+  },
+  "install.ai.service": {
+    "label": "Služba"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Služba",
+    "title": "Odstrániť"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Guľa"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Bloky"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Pásy"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Téma"
+  },
+  "setup.dictation": {
+    "label": "Diktovanie"
+  },
+  "setup.dictation.words": {
+    "label": "Slová"
+  },
+  "setup.dictation.engine": {
+    "label": "Nástroj",
+    "title": "Nástroj diktovania"
+  },
+  "setup.dictation.live": {
+    "label": "Naživo"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Prehliadka s Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Viditeľné skratky zapnuté"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Viditeľné skratky vypnuté"
   }
 }

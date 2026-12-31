@@ -148,21 +148,36 @@ func cmdSet(args []string, cio cmdIO) error {
 	}
 
 	userDir := filepath.Join(userThemesPath, themeName)
-	if themeCameFromARepo(userDir) {
-		ignored, err := stageInstalledTheme(userDir, nextTheme, cio)
-		if err != nil {
-			return err
+	fromRepo := themeCameFromARepo(userDir)
+	stageUserDir := func(skip ...string) ([]string, error) {
+		if fromRepo {
+			return stageInstalledTheme(userDir, nextTheme, skip, cio)
 		}
-		if len(ignored) > 0 {
-			fmt.Fprintf(cio.stderr, "Ignored in %s: %s\n", userDir, strings.Join(ignored, " "))
-			fmt.Fprintln(cio.stderr, "A theme installed from a git repo cannot supply Lua, a terminal config, or vscode.json. It can set those looks in theme.toml.")
-		}
-	} else if err := copyOptionalDir(userDir, nextTheme, copyPolicy{skipTopDots: true}); err != nil {
-		return err
+		return nil, copyOptionalDir(userDir, nextTheme, copyPolicy{skipTopDots: true, skip: skip})
 	}
 
-	if err := unpackThemeToml(nextTheme, themeCameFromARepo(userDir), cio); err != nil {
+	// omarchy-theme-unpack writes what it checked to unpacked/, so no theme brings its own.
+	ignored, err := stageUserDir("unpacked")
+	if err != nil {
 		return err
+	}
+	if len(ignored) > 0 {
+		fmt.Fprintf(cio.stderr, "Ignored in %s: %s\n", userDir, strings.Join(ignored, " "))
+		fmt.Fprintln(cio.stderr, "A theme installed from a git repo cannot supply Lua, a terminal config, or vscode.json. It can set those looks in theme.toml.")
+	}
+
+	if isRegularFile(filepath.Join(nextTheme, "theme.toml")) {
+		ownToml := isRegularFile(filepath.Join(userDir, "theme.toml"))
+		if err := unpackThemeToml(fromRepo && ownToml, cio); err != nil {
+			return err
+		}
+		// What the user lays over an official theme.toml goes over what it says
+		// too, except wallpapers, which are now picked for the mode.
+		if !ownToml {
+			if _, err := stageUserDir("unpacked", "backgrounds"); err != nil {
+				return err
+			}
+		}
 	}
 
 	// Generate colors.toml from alacritty.toml if theme is missing colors.toml.
@@ -188,6 +203,12 @@ func cmdSet(args []string, cio cmdIO) error {
 		bgCachePath:       bgCachePath,
 		bgTransitionSnaps: true,
 	}
+	bgHandedOff := false
+	defer func() {
+		if !bgHandedOff {
+			bg.abort()
+		}
+	}()
 	if !headless && !skipBG {
 		if cbg, sbg, ok := chooseStagedThemeBackground(themeName, previousTheme, nextTheme, currentTheme, currentBGLink, bgStatePath); ok {
 			bg.chosenBG = cbg
@@ -214,7 +235,7 @@ func cmdSet(args []string, cio cmdIO) error {
 				bg.preparedBG = cbg
 				bg.preparedBGSnapshot = snapshotBackgroundPath(sbg, "next", bgCachePath)
 				if bg.preparedBGSnapshot != "" {
-					go shellIPC("background", "prepare", bg.preparedBGSnapshot)
+					bg.bgPrepare = startBGPrepare(bg.preparedBGSnapshot)
 				}
 			} else {
 				bg.bgTransitionSnaps = false
@@ -271,6 +292,7 @@ func cmdSet(args []string, cio cmdIO) error {
 	} else if skipBG {
 		shellIPC("shell", "applyTheme", bg.colorsPayload, bg.shellPayload)
 	} else {
+		bgHandedOff = true
 		themeIntroToken = setThemeBackground(bg, cio)
 	}
 	if !headless {
@@ -349,15 +371,8 @@ func keepThemeFonts(dir string) error {
 }
 
 // unpackThemeToml turns a staged theme.toml, which is the whole theme, into the
-// files it takes the place of. What omarchy-theme-unpack writes has been
-// checked, so a theme can't bring that folder itself.
-func unpackThemeToml(nextTheme string, fromRepo bool, cio cmdIO) error {
-	if err := os.RemoveAll(filepath.Join(nextTheme, "unpacked")); err != nil {
-		return err
-	}
-	if !isRegularFile(filepath.Join(nextTheme, "theme.toml")) {
-		return nil
-	}
+// files it takes the place of.
+func unpackThemeToml(fromRepo bool, cio cmdIO) error {
 	var args []string
 	if fromRepo {
 		args = []string{"--untrusted"}
@@ -468,11 +483,12 @@ func swapDirWith(nextDir, currentDir string, exchangeFn, renameFn func(string, s
 // --- Unified staging traversal and git-installed theme guards ---
 
 type copyPolicy struct {
-	skipTopDots    bool // skip dot-entries at depth 0
-	skipNestedDots bool // skip dot-entries at depth > 0
-	noClobber      bool // do not overwrite existing destination entries
-	rejectSymlinks bool // skip symlinks at every depth (git-installed themes)
-	denyInstalled  bool // skip Lua, terminal configs, and vscode.json recursively
+	skipTopDots    bool     // skip dot-entries at depth 0
+	skipNestedDots bool     // skip dot-entries at depth > 0
+	noClobber      bool     // do not overwrite existing destination entries
+	rejectSymlinks bool     // skip symlinks at every depth (git-installed themes)
+	denyInstalled  bool     // skip Lua, terminal configs, and vscode.json recursively
+	skip           []string // names to skip at depth 0
 }
 
 func themeCameFromARepo(source string) bool {
@@ -574,6 +590,9 @@ func copyTree(srcDir, dstDir string, policy copyPolicy) ([]string, error) {
 					continue
 				}
 			}
+			if depth == 0 && slices.Contains(policy.skip, name) {
+				continue
+			}
 
 			srcPath := filepath.Join(src, name)
 			dstPath := filepath.Join(dst, name)
@@ -657,10 +676,11 @@ func copyTree(srcDir, dstDir string, policy copyPolicy) ([]string, error) {
 	return ignored, nil
 }
 
-func stageInstalledTheme(source, dest string, cio cmdIO) ([]string, error) {
+func stageInstalledTheme(source, dest string, skip []string, cio cmdIO) ([]string, error) {
 	ignored, err := copyTree(source, dest, copyPolicy{
 		skipTopDots:    true,
 		skipNestedDots: true,
+		skip:           skip,
 		rejectSymlinks: true,
 		denyInstalled:  true,
 	})
@@ -831,7 +851,11 @@ func snapshotCurrentBackground(currentBGLink, cacheDir string) string {
 }
 
 func shellIPC(args ...string) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	return shellIPCContext(context.Background(), args...)
+}
+
+func shellIPCContext(ctx context.Context, args ...string) bool {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "omarchy-shell", args...)
 	cmd.WaitDelay = 500 * time.Millisecond
@@ -852,13 +876,6 @@ func waitForThemeIntroTimeout(timeout time.Duration, pending string, args ...str
 	for ctx.Err() == nil {
 		cmd := exec.CommandContext(ctx, "omarchy-shell", callArgs...)
 		cmd.WaitDelay = 500 * time.Millisecond
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-		cmd.Cancel = func() error {
-			if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
-				return cmd.Process.Kill()
-			}
-			return nil
-		}
 		out, err := cmd.Output()
 		if err != nil || strings.TrimSpace(string(out)) != pending {
 			return
@@ -901,6 +918,48 @@ func devInode(path string) string {
 	return fmt.Sprintf("%d:%d", st.Dev, st.Ino)
 }
 
+type bgPrepareTask struct {
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
+}
+
+func startBGPrepare(path string) *bgPrepareTask {
+	ctx, cancel := context.WithCancel(context.Background())
+	t := &bgPrepareTask{cancel: cancel}
+	t.wg.Go(func() {
+		shellIPCContext(ctx, "background", "prepare", path)
+	})
+	return t
+}
+
+func (t *bgPrepareTask) wait() {
+	if t == nil {
+		return
+	}
+	t.wg.Wait()
+	t.cancel()
+}
+
+func (t *bgPrepareTask) cancelAndWait() {
+	if t == nil {
+		return
+	}
+	t.cancel()
+	t.wg.Wait()
+}
+
+func abortIntroPrepare(cmd **exec.Cmd) {
+	if *cmd == nil {
+		return
+	}
+	c := *cmd
+	*cmd = nil
+	if c.Process != nil {
+		_ = c.Process.Kill()
+	}
+	_ = c.Wait()
+}
+
 type bgTransitionParams struct {
 	themeName          string
 	previousTheme      string
@@ -913,6 +972,7 @@ type bgTransitionParams struct {
 	oldBGSnapshot      string
 	preparedBG         string
 	preparedBGSnapshot string
+	bgPrepare          *bgPrepareTask
 	bgTransitionSnaps  bool
 	themeBGIntro       string
 	themeBGCover       bool
@@ -921,11 +981,23 @@ type bgTransitionParams struct {
 	shellPayload       string
 }
 
+func (p *bgTransitionParams) abort() {
+	p.bgPrepare.cancelAndWait()
+	abortIntroPrepare(&p.introPrepareCmd)
+	if p.oldBGSnapshot != "" {
+		_ = os.Remove(p.oldBGSnapshot)
+	}
+	if p.preparedBGSnapshot != "" {
+		_ = os.Remove(p.preparedBGSnapshot)
+	}
+}
+
 func setThemeBackground(p bgTransitionParams, cio cmdIO) string {
 	chosen := p.chosenBG
 	if chosen == "" || !isRegularFile(chosen) {
 		bg, ok := chooseThemeBackground(p.themeName, p.previousTheme, p.currentTheme, p.currentTheme, p.currentBGLink, p.bgStatePath)
 		if !ok {
+			p.abort()
 			msg := i18n("theme.noBackground")
 			_ = exec.Command("omarchy-notification-send", "-u", "low", msg).Run()
 			shellIPC("shell", "applyTheme", p.colorsPayload, p.shellPayload)
@@ -936,8 +1008,11 @@ func setThemeBackground(p bgTransitionParams, cio cmdIO) string {
 
 	if p.themeBGCover {
 		introPrepared := "false"
-		if p.introPrepareCmd != nil && p.introPrepareCmd.Wait() == nil {
-			introPrepared = "true"
+		if cmd := p.introPrepareCmd; cmd != nil {
+			p.introPrepareCmd = nil
+			if cmd.Wait() == nil {
+				introPrepared = "true"
+			}
 		}
 		themeID := devInode(p.currentTheme)
 		if shellIPC("shell", "prepareThemeIntro", p.oldBGSnapshot, themeID, p.colorsPayload, p.shellPayload) {
@@ -957,8 +1032,10 @@ func setThemeBackground(p bgTransitionParams, cio cmdIO) string {
 
 	newSnapshot := ""
 	if p.preparedBGSnapshot != "" && p.preparedBG == chosen {
+		p.bgPrepare.wait()
 		newSnapshot = p.preparedBGSnapshot
 	} else {
+		p.bgPrepare.cancelAndWait()
 		if p.preparedBGSnapshot != "" {
 			_ = os.Remove(p.preparedBGSnapshot)
 		}
@@ -1031,6 +1108,7 @@ func cmdCleanupSnapshots(args []string, _ cmdIO) error {
 
 func runParallelCommands(commandsList []string, cio cmdIO) []string {
 	cio = cio.withDefaults()
+	stdinFile := cio.stdinFile()
 	results := make([]bool, len(commandsList))
 	lockedOut := &lockedWriter{w: cio.stdout}
 	lockedErr := &lockedWriter{w: cio.stderr}
@@ -1041,8 +1119,14 @@ func runParallelCommands(commandsList []string, cio cmdIO) []string {
 			if fn := foldedCommandFunc(name); fn != nil {
 				extPath, useSelf := resolveSelfOrExternal(name, os.Getenv("PATH"))
 				if useSelf {
+					var stdin io.Reader
+					if stdinFile != nil {
+						stdin = stdinFile
+					} else {
+						stdin = strings.NewReader("")
+					}
 					err := fn(nil, cmdIO{
-						stdin:  cio.stdin,
+						stdin:  stdin,
 						stdout: lockedOut,
 						stderr: lockedErr,
 					})
@@ -1056,7 +1140,9 @@ func runParallelCommands(commandsList []string, cio cmdIO) []string {
 				name = extPath
 			}
 			cmd := exec.Command(name)
-			cmd.Stdin = cio.stdin
+			if stdinFile != nil {
+				cmd.Stdin = stdinFile
+			}
 			cmd.Stdout = lockedOut
 			cmd.Stderr = lockedErr
 			if err := cmd.Run(); err == nil {

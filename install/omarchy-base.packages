@@ -106,8 +106,8 @@ omawrite
 omarchy-boot-secure
 omarchy-dictation
 omarchy-nvim
-# Omi's English voice.
-omarchy-omi-voice
+# Omarchy's English voice, which Omi speaks with. Brings omarchy-speech, to hear with.
+omarchy-voice
 omarchy-hyprland-titlebars
 # Local model recipes and their engine.
 omarchy-local-ai
@@ -160,7 +160,6 @@ slurp
 socat
 ssh-tpm-agent
 starship
-superwhisper-bin
 sway
 system-config-printer
 terminus-font

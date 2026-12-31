@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Диктовка",
-    "title": "Диктовка по подразбиране"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Терминал",
     "title": "Терминал по подразбиране"
@@ -762,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,9 +1007,6 @@
   },
   "trigger.hardware.touchscreen-off": {
     "label": "Изключи сензорен екран"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
   },
   "remove.dictation.hex": {
     "label": "Hex"
@@ -1434,7 +1418,7 @@
     "label": "Изключи gcr агента"
   },
   "appearance.voice-effect": {
-    "label": "Omi ефект"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Хармонични ленти"
@@ -1455,9 +1439,6 @@
   "setup.security.tpm": {
     "label": "Дисково заключване",
     "description": "Дискът се отключва само на този компютър чрез неговия TPM чип за сигурност"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omi мозък"
   },
   "setup.default.voice.install": {
     "label": "Инсталирай"
@@ -1722,13 +1703,78 @@
   "appearance.sounds.startup.off": {
     "label": "Изкл."
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
   "appearance.theme.more": {
     "label": "Още"
+  },
+  "install.ai.service": {
+    "label": "Услуга"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Услуга",
+    "title": "Премахни"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Кълбо"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Блокове"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Ленти"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Тема"
+  },
+  "setup.dictation": {
+    "label": "Диктовка"
+  },
+  "setup.dictation.words": {
+    "label": "Думи"
+  },
+  "setup.dictation.engine": {
+    "label": "Двигател",
+    "title": "Двигател за диктовка"
+  },
+  "setup.dictation.live": {
+    "label": "На живо"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Обиколка с Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Видими бързи клавиши: вкл."
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Видими бързи клавиши: изкл."
   }
 }

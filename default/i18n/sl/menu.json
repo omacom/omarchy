@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Narekovanje",
-    "title": "Privzeto narekovanje"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Privzeti terminal"
@@ -762,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,9 +1007,6 @@
   },
   "update.kernel": {
     "label": "Jedro"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
   },
   "remove.dictation.hex": {
     "label": "Hex"
@@ -1434,7 +1418,7 @@
     "label": "Izklopi agenta gcr"
   },
   "appearance.voice-effect": {
-    "label": "Učinek Omija"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonični trakovi"
@@ -1455,9 +1439,6 @@
   "setup.security.tpm": {
     "label": "Zaklep diska",
     "description": "Omogoči odklepanje diska samo v tem računalniku prek varnostnega čipa TPM"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omijevi možgani"
   },
   "setup.default.voice.install": {
     "label": "Namesti"
@@ -1722,13 +1703,78 @@
   "appearance.sounds.startup.off": {
     "label": "Izklopljeno"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
   "appearance.theme.more": {
     "label": "Več"
+  },
+  "install.ai.service": {
+    "label": "Storitev"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Storitev",
+    "title": "Odstrani"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Krogla"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Bloki"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Stolpci"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Tema"
+  },
+  "setup.dictation": {
+    "label": "Narekovanje"
+  },
+  "setup.dictation.words": {
+    "label": "Besede"
+  },
+  "setup.dictation.engine": {
+    "label": "Motor",
+    "title": "Motor za narekovanje"
+  },
+  "setup.dictation.live": {
+    "label": "V živo"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Ogled z Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Vidne bližnjice vklopljene"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Vidne bližnjice izklopljene"
   }
 }

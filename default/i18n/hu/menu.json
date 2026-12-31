@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Diktálás",
-    "title": "Alapértelmezett diktálás"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminál",
     "title": "Alapértelmezett terminál"
@@ -762,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,9 +1007,6 @@
   },
   "update.kernel": {
     "label": "Kernel"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
   },
   "remove.dictation.hex": {
     "label": "Hex"
@@ -1434,7 +1418,7 @@
     "label": "gcr-ügynök kikapcsolása"
   },
   "appearance.voice-effect": {
-    "label": "Omi-effektus"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonikus szalagok"
@@ -1455,9 +1439,6 @@
   "setup.security.tpm": {
     "label": "Lemezzár",
     "description": "A lemez csak ezen a számítógépen nyíljon, a TPM biztonsági chip segítségével"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omi-agy"
   },
   "setup.default.voice.install": {
     "label": "Telepítés"
@@ -1722,13 +1703,78 @@
   "appearance.sounds.startup.off": {
     "label": "Ki"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
   "appearance.theme.more": {
     "label": "Továbbiak"
+  },
+  "install.ai.service": {
+    "label": "Szolgáltatás"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Szolgáltatás",
+    "title": "Eltávolítás"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Gömb"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blokkok"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Sávok"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Téma"
+  },
+  "setup.dictation": {
+    "label": "Diktálás"
+  },
+  "setup.dictation.words": {
+    "label": "Szavak"
+  },
+  "setup.dictation.engine": {
+    "label": "Motor",
+    "title": "Diktálómotor"
+  },
+  "setup.dictation.live": {
+    "label": "Élő"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Bemutató Omival"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Látható gyorsbillentyűk be"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Látható gyorsbillentyűk ki"
   }
 }
