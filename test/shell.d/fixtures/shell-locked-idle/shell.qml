@@ -421,6 +421,10 @@ ShellRoot {
       for (var proc of weatherLockedAtStart.resources) {
         if (proc instanceof Process) watchProcess(proc)
       }
+      weatherLockedAtStart.connectivityRefreshPendingChanged.connect(function() {
+        if (!weatherLockedAtStart.connectivityRefreshPending)
+          assertTrue(!weatherLockedAtStart.refreshInFlight(), "reconnect waits for the last weather request")
+      })
       assertEqual(weatherLockedAtStart.refreshPaused, true, "weather stays paused before bar is injected")
       weatherLockedAtStart.refresh()
       if (weatherLockedAtStart.runScheduledRefresh) weatherLockedAtStart.runScheduledRefresh()
