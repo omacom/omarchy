@@ -20,6 +20,40 @@ import { spawn } from 'node:child_process';
 
 const root = process.argv[2];
 
+// New chat drops a manual Persistent choice but keeps the usual level for this model.
+const fields = {};
+const field = id => fields[id] ??= {
+  addEventListener(event, handler) { this[event] = handler; },
+  classList: { toggle() {} }, replaceChildren() {},
+};
+const storage = new Map();
+const model = { id: 'demo', defaultEffort: 'medium', efforts: ['medium', 'high', 'persistent'] };
+const studioJs = fs.readFileSync(path.join(root, 'default/studio/studio.js'), 'utf8');
+const effort = await vm.runInNewContext(`(async () => {
+  ${studioJs}
+  activeItem = 'demo-test';
+  await loadModelsForAgent(selectedAgent);
+  updateDeck();
+  return () => selectedEffort;
+})()`, {
+  BOOT: { token: 'test', agents: [{ id: 'codex' }] },
+  studio: { kind: 'game', find() {}, emptyChat() {} },
+  document: { getElementById: field, querySelectorAll: () => [] },
+  window: { addEventListener() {} }, setInterval() {}, matchMedia() {}, Option: class {},
+  sessionStorage: {
+    getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key),
+  },
+  fetch: async () => ({ ok: true, json: async () => ({ models: [model] }) }),
+});
+const picker = field('effort-select');
+for (const level of ['high', 'persistent']) {
+  picker.value = level;
+  picker.onchange();
+}
+assert.equal(effort(), 'persistent');
+await field('btn-reset-chat').click();
+assert.equal(effort(), 'high', 'New chat clears Persistent');
+
 // Colemak N is on physical KeyJ. Old physical KeyN now types K.
 const cardsHtml = fs.readFileSync(path.join(root, 'default/games/vibes/cards/index.html'), 'utf8');
 const cardsKeys = cardsHtml.slice(cardsHtml.indexOf('const ACTIONS = {'), cardsHtml.indexOf('// The mouse,'));

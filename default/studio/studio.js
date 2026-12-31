@@ -32,6 +32,8 @@
   const modelsByAgent = new Map();
   let selectedModel = '';
   let selectedEffort = '';
+  let effortChat = null;
+  const persistentModels = new Set();
   let preferredModel = BOOT.initialModel
     ? { agent: BOOT.initialAgent || '', model: BOOT.initialModel }
     : null;
@@ -47,11 +49,13 @@
     selectedEffort = '';
     if (!levels.length) return;
 
-    // Only an explicit override belongs in storage and on the command line.
+    // Choosing Persistent lasts for this chat. Leave the tab's usual level for the next one.
     const key = `vibes-effort:${selectedAgent}:${model.id}`;
     const inherited = model.defaultEffort || '';
     let saved;
     try { saved = sessionStorage.getItem(key); } catch {}
+    if (saved === 'persistent') saved = '';
+    if (persistentModels.has(key)) saved = 'persistent';
     if (levels.includes(saved) && saved !== inherited) selectedEffort = saved;
 
     sel.replaceChildren(...levels.map(level => {
@@ -67,6 +71,11 @@
     sel.disabled = $('model-select').disabled;
     sel.onchange = () => {
       selectedEffort = sel.value === inherited ? '' : sel.value;
+      if (selectedEffort === 'persistent') {
+        persistentModels.add(key);
+        return;
+      }
+      persistentModels.delete(key);
       try {
         if (selectedEffort) sessionStorage.setItem(key, selectedEffort);
         else sessionStorage.removeItem(key);
@@ -576,6 +585,11 @@
     if (hasAgent) $('agent-select').value = selectedAgent;
     const cachedEntry = modelsByAgent.get(selectedAgent);
     $('model-select').disabled = !hasAgent || !(cachedEntry?.models?.length) || Boolean(chat?.running);
+    if (chat !== effortChat) {
+      effortChat = chat;
+      persistentModels.clear();
+      if (selectedEffort === 'persistent') renderEffortSelect(cachedEntry?.models.find(m => m.id === selectedModel));
+    }
     $('effort-select').disabled = $('model-select').disabled;
     $('btn-stop').classList.toggle('hidden', !chat?.running);
     const undoDepth = item?.undoDepth || 0;
@@ -752,10 +766,12 @@
   $('btn-stop').addEventListener('click', stopAgent);
   $('btn-reset-chat').addEventListener('click', async () => {
     if (!activeItem) return;
-    await api('POST', '/api/vibe/reset', target(activeItem)).catch(() => {});
-    chats.set(activeItem, { messages: [], queue: [], running: false, currentTurn: null });
+    const key = activeItem;
+    await api('POST', '/api/vibe/reset', target(key)).catch(() => {});
+    chats.delete(key);
+    if (key !== activeItem) return;
+    updateDeck();
     renderChat();
-    renderQueue();
   });
   $('queue-list').addEventListener('click', e => {
     if (!activeItem) return;
