@@ -618,9 +618,9 @@ Panel {
             text: root.label || "—"
             color: root.bar.foreground
             font.family: root.bar.fontFamily
-            // Decorative condition emoji; intentionally larger than the
-            // Style.font.* scale's displayLarge (28).
-            font.pixelSize: 64
+            // Condition glyph follows the shell's type scale so it fits the
+            // popup at any text-size setting.
+            font.pixelSize: Style.font.displayLarge
           }
 
           Row {
@@ -636,9 +636,8 @@ Panel {
               text: root.reportTempNum || "—"
               color: root.bar.foreground
               font.family: root.bar.fontFamily
-              // Hero temperature read-out; deliberately oversized, outside
-              // the Style.font.* scale.
-              font.pixelSize: 56
+              // Hero temperature read-out, kept inside the shell's type scale.
+              font.pixelSize: Style.font.display
               font.bold: true
             }
             Text {
@@ -647,8 +646,7 @@ Panel {
               color: root.bar.foreground
               font.family: root.bar.fontFamily
               font.pixelSize: Style.font.display
-              anchors.top: tempBig.top
-              anchors.topMargin: Style.space(10)
+              anchors.baseline: tempBig.baseline
             }
           }
         }
