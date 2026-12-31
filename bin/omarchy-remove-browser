@@ -29,9 +29,9 @@ drop_brave_package() {
   # Remove only Omarchy-owned files so administrator settings under /etc/brave survive.
   "${OMARCHY_SUDO:-sudo}" bash -ec '
     omarchy-pkg-drop "$1"
-    pacman -Q -- "$2" &>/dev/null && exit 0
+    omarchy-pkg-present "$2" && exit 0
     policies=/etc/brave/policies
-    [[ -d /etc/brave && ! -L /etc/brave && -d $policies && ! -L $policies ]] || exit 0
+    [[ -L /etc/brave || -L $policies ]] && exit 0
     if [[ -d $policies/managed && ! -L $policies/managed ]]; then
       rm -f "$policies/managed/"{color.json,omarchy.json,omarchy-low-memory.json}
     fi

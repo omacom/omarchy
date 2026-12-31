@@ -27,7 +27,7 @@ seed() {
   touch "${owned[@]}" "${admin[@]}"
 }
 run_remove() {
-  HOME="$home" OMARCHY_SUDO="$bin/sudo" PATH="$bin:$PATH" "$copy" "$1" >"$tmp/out" 2>&1
+  HOME="$home" OMARCHY_SUDO="$bin/sudo" PATH="$bin:$ROOT/bin:$PATH" "$copy" "$1" >"$tmp/out" 2>&1
 }
 
 for spec in "brave:brave-origin-bin" "brave-origin:brave-bin"; do
