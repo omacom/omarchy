@@ -4,6 +4,10 @@ This is the reference for every hotkey Omarchy sets up. You don't need to learn 
 
 Super is the Windows key on a PC keyboard and Command on a Mac one.
 
+If you plug a PC keyboard into a Mac, you can have `Super + K` show `WIN` and `ALT`. Add `"menu": { "modifierLabels": "pc" }` to the top level of your existing `~/.config/omarchy/shell.json`. For an Apple keyboard, use `"mac"` to see `CMD` and `OPT`. Use `"super"` for `SUPER` and `ALT`, or `"auto"` to restore the default labels.
+
+You can search the cheatsheet by either the original names or the ones you chose. The shortcuts themselves stay the same.
+
 ## How hotkeys are laid out
 
 Every hotkey sits on a plane, set by its modifiers, and each plane has one job. That's what keeps the hotkeys from blurring together, and it means you can usually guess where something lives.

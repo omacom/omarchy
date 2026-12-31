@@ -848,6 +848,23 @@ function toggleDmenuSelection(selected, value) {
     : selected.filter(function(item) { return item !== value })
 }
 
+// A keyboard override belongs to the displayed chords. The cached records
+// keep their original order, search text, dispatchers and arguments.
+function keybindingLabel(label, style) {
+  if (style !== "mac" && style !== "pc" && style !== "super") return label
+  var column = label.indexOf(" → ")
+  if (column < 0) return label
+
+  var main = style === "mac" ? "CMD" : style === "pc" ? "WIN" : "SUPER"
+  var alt = style === "mac" ? "OPT" : "ALT"
+  // Only the tokens before a chord's " + " are modifiers. The key can
+  // itself be a plus, a slash, or a word like ALT.
+  var chords = label.slice(0, column).trim().replace(/(^| \/ )([A-Z0-9_ ]+) \+ /g, function(_, start, mods) {
+    return start + mods.replace(/\b(SUPER|WIN|CMD)\b/g, main).replace(/\b(ALT|OPT)\b/g, alt) + " + "
+  })
+  return chords.padEnd(column) + label.slice(column)
+}
+
 // Parses tab-separated records from `omarchy-menu-keybindings --records`:
 // "<display>\t<dispatcher>\t<arg>". Keeps any literal tabs inside <arg>.
 function parseKeybindingsRecords(raw) {
@@ -948,6 +965,7 @@ if (typeof module !== "undefined") {
     dmenuValue: dmenuValue,
     dmenuSelections: dmenuSelections,
     toggleDmenuSelection: toggleDmenuSelection,
+    keybindingLabel: keybindingLabel,
     parseKeybindingsRecords: parseKeybindingsRecords,
     displayRow: displayRow,
     applyTranslations: applyTranslations

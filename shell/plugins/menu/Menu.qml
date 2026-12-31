@@ -83,6 +83,10 @@ Item {
   property string keybindingsRaw: ""
   property var keybindingsEntries: []
   property var keybindingsOptions: []
+  readonly property var modifierLabels: shell?.shellConfig?.menu?.modifierLabels
+  onModifierLabelsChanged: {
+    if (root.opened && root.mode === "keybindings") root.rebuildDisplay()
+  }
   property bool keybindingsLoaded: false
   property bool keybindingsRefreshPending: false
   property var displayRows: []
@@ -737,9 +741,11 @@ Item {
       // and returns with the selection as a stable key for same-named rows.
       var parts = String(root.dmenuOptions[i] || "").split("\t")
       var icon = parts.length > 1 ? parts.shift() : ""
-      var label = parts.shift() || ""
+      var original = parts.shift() || ""
+      var label = root.mode === "keybindings" ? MenuModel.keybindingLabel(original, root.modifierLabels) : original
       var detail = parts.join("\t")
       if (query && label.toLowerCase().indexOf(query) < 0
+          && (label === original || original.toLowerCase().indexOf(query) < 0)
           && detail.toLowerCase().indexOf(query) < 0) continue
       rows.push({
         itemId: "dmenu." + i,

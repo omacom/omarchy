@@ -653,6 +653,21 @@ assertDeepEqual(
   'keybindings record parser keeps tabs inside command arguments and skips blank lines'
 )
 
+const shortcut = (keys, action = 'Close window') => keys.padEnd(35) + ' → ' + action
+const alternatives = shortcut('SUPER + W / SUPER + Q')
+assertEqual(menu.keybindingLabel(alternatives, 'mac'), shortcut('CMD + W / CMD + Q'),
+  'Mac labels apply to both chords without moving the action column')
+assertEqual(menu.keybindingLabel(shortcut('SUPER SHIFT CTRL ALT + +', 'SUPER + ALT'), 'mac'),
+  shortcut('CMD SHIFT CTRL OPT + +', 'SUPER + ALT'), 'only modifier positions change, even with a plus key')
+assertEqual(menu.keybindingLabel(shortcut('SUPER OPT + F'), 'pc'), shortcut('WIN ALT + F'),
+  'a PC keyboard can override platform Option labels')
+assertEqual(menu.keybindingLabel(shortcut('CMD OPT + ALT'), 'super'), shortcut('SUPER ALT + ALT'),
+  'Super labels preserve the bound key even when its name is also a modifier')
+for (const mode of ['auto', undefined, 'unknown']) {
+  const platform = shortcut('OPT + F2')
+  assertEqual(menu.keybindingLabel(platform, mode), platform, 'without an override the platform label survives')
+}
+
 // Every glyph the menu draws in the Omarchy font is one the font carries. The
 // ranges come from the font itself, so a new glyph needs no edit here.
 const fontRanges = require('child_process')
