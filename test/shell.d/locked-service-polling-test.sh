@@ -12,10 +12,10 @@ qml_fixture_scratch
 stub_login_shell "$QML_FIXTURE_TMP/bin"
 
 mkdir -p "$QML_FIXTURE_TMP/input-root/dev/input" "$QML_FIXTURE_TMP/input-root/run/udev/data"
-if ! command -v inotifywait >/dev/null 2>&1; then
-  printf '#!/bin/bash\nexec sleep 60\n' >"$QML_FIXTURE_TMP/bin/inotifywait"
-  chmod +x "$QML_FIXTURE_TMP/bin/inotifywait"
-fi
+# A failed watch makes the widget query on every unlock. Give the settled
+# keyboard a healthy, quiet watch even when the host is out of inotify slots.
+printf '#!/bin/bash\nexec sleep 60\n' >"$QML_FIXTURE_TMP/bin/inotifywait"
+chmod +x "$QML_FIXTURE_TMP/bin/inotifywait"
 
 update_calls="$QML_FIXTURE_TMP/update-calls.log"
 update_gate="$QML_FIXTURE_TMP/update-gate"
@@ -125,6 +125,9 @@ if command -v dbus-run-session >/dev/null 2>&1; then
   quickshell() { exec dbus-run-session -- quickshell "$@"; }
 fi
 
+# Keep the Wayland display, but don't let another test's layout changes or
+# config reloads request extra keyboard queries over Hyprland's event socket.
+HYPRLAND_INSTANCE_SIGNATURE="" \
 OMARCHY_INPUT_ROOT="$QML_FIXTURE_TMP/input-root" \
 OMARCHY_QML_TEST_UPDATE_CALLS="$update_calls" \
 OMARCHY_QML_TEST_UPDATE_EXIT_SEQ="0,2,1,0" \
