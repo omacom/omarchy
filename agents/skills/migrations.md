@@ -25,7 +25,9 @@ Completion state is per-user:
 ~/.local/state/omarchy/migrations/<migration filename>
 ```
 
-That means every user gets a chance to run every migration. Migrations run as the
+A marker means the migration is complete unless a snapshot restore rolled it back: its receipt for this machine is there while its root record is gone (see below), and then it is pending again.
+
+Because markers are per-user, every user gets a chance to run every migration. Migrations run as the
 user; privileged operations should invoke the appropriate helper or privilege
 prompt themselves. Migrations must be idempotent: if one user already applied a
 machine-wide repair, the same migration running for another user should detect
@@ -35,7 +37,7 @@ An account outside `wheel` can't use sudo, so `omarchy-migrate` leaves every
 `sudo` step of its run out, reporting success, and runs the rest. An
 administrator's run normally installed the packages already. Where one is
 missing, `omarchy-pkg-add` fails, which ends the migration for that account and
-counts as run. Keep a user's own changes out of `sudo` steps.
+counts as run: it gets a marker, and a receipt only when its root record is written. Keep a user's own changes out of `sudo` steps.
 
 The marker is in the home directory, which a snapshot restore of the root filesystem leaves alone, while much of what migrations change goes back with the root. So the runner keeps two more empty files for each migration it completes:
 
