@@ -788,7 +788,7 @@ Item {
 
   function watchNotification(notification, key) {
     var reservation = liveKeys[key]
-    notification.closed.connect(function() {
+    function closed() {
       if (service.parked[key] === notification) delete service.parked[key]
       if (service.refs[key] !== notification) return
       delete service.refs[key]
@@ -798,17 +798,26 @@ Item {
       // One that stays for an answer goes with it: nobody hears its buttons now.
       if (service.rowIndexFor(key) < 0) service.finishClose(key, "closed")
       else if (notification.hints && notification.hints.resident === true) service.closeToast(key, "closed")
-    })
+    }
+    notification.closed.connect(closed)
     // NotificationServer emits onNotification only for new objects. A
     // replaces_id update mutates this QObject and emits its property signals,
     // so snapshot once after the whole update rather than once per field.
+    var signals = [notification.summaryChanged, notification.bodyChanged,
+                   notification.appNameChanged, notification.appIconChanged,
+                   notification.imageChanged, notification.urgencyChanged,
+                   notification.expireTimeoutChanged, notification.hintsChanged,
+                   notification.actionsChanged]
     var queued = false
-    var refresh = function() {
+    function refresh() {
       if (!queued) return
       queued = false
       if (reservation.refresh === refresh) reservation.refresh = null
       // An update to a parked notification is news: it arrives as a new card.
       if (service.parked[key] === notification) {
+        // Admission reconnects this object, even when its tag reuses the same slot.
+        notification.closed.disconnect(closed)
+        for (var i = 0; i < signals.length; i++) signals[i].disconnect(schedule)
         delete service.parked[key]
         service.handleNotification(notification)
         return
@@ -816,7 +825,7 @@ Item {
       if (service.liveKeys[key] !== reservation || service.refs[key] !== notification) return
       service.handleNotification(notification)
     }
-    var schedule = function() {
+    function schedule() {
       if (queued) return
       if (service.parked[key] !== notification
           && (service.liveKeys[key] !== reservation || service.refs[key] !== notification)) return
@@ -824,11 +833,6 @@ Item {
       reservation.refresh = refresh
       Qt.callLater(refresh)
     }
-    var signals = [notification.summaryChanged, notification.bodyChanged,
-                   notification.appNameChanged, notification.appIconChanged,
-                   notification.imageChanged, notification.urgencyChanged,
-                   notification.expireTimeoutChanged, notification.hintsChanged,
-                   notification.actionsChanged]
     for (var i = 0; i < signals.length; i++) signals[i].connect(schedule)
   }
 

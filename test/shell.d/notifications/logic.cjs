@@ -561,8 +561,12 @@ function newCapacityScope() {
   s.fakeNotification = (id = 0, summary = 'Synthetic', urgency = 1) => {
     let tracked = false, destroyed = false
     const signal = () => {
-      const listeners = []
-      return { connect: f => listeners.push(f), emit: () => listeners.slice().forEach(f => f()) }
+      let listeners = []
+      return {
+        connect: f => listeners.push(f),
+        disconnect: f => { listeners = listeners.filter(fn => fn !== f) },
+        emit: () => listeners.slice().forEach(f => f()),
+      }
     }
     const close = reason => {
       n.closeAttempts++
@@ -1966,9 +1970,21 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
     eq([e.expiries, f.expiries], [1, 1])
 
     // Same-object replacement preserves the parked sender instead of expiring it.
-    const g = makeTagged(56, 'Status G', 'Parked for self-update')
+    setQuiet(false)
+    const g = makeTagged(56, 'Status G', 'Visible before self-update')
     q.admit(g)
-    assert.equal(q.parked[key], g)
+    setQuiet(true)
+    // History collapses repeated writes to the same slot. Count the writes themselves.
+    const record = q.storeRecord
+    let writes = 0
+    q.storeRecord = (row, reason) => { writes++; record(row, reason) }
+    for (let i = 1; i <= 4; i++) {
+      g.replace({ summary: 'Status G ' + i, body: 'Muted update ' + i })
+      q.drainCallLater()
+      assert.equal(q.parked[key], g)
+      assert.equal(writes, i, mode + ': each muted replacement records history once')
+    }
+    q.storeRecord = record
     setQuiet(false)
     g.replace({ summary: 'Status G updated', body: 'Same object via signal' })
     q.drainCallLater()
