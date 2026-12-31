@@ -1,4 +1,4 @@
-echo "Restore the last session in Chromium-family browsers by default"
+echo "Start Chromium-family browsers on the New Tab page by default"
 
 source "$OMARCHY_PATH/install/helpers/browser-policy.sh"
 
