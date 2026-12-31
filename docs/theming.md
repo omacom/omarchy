@@ -110,6 +110,9 @@ about = "logo.svg"
 [cursors]
 name = "Monolith"
 
+[icons]
+name = "Cutout"
+
 [dark.colors]
 background = "#1a1b26"
 foreground = "#a9b1d6"
@@ -149,6 +152,7 @@ opacity = 0.98
 | `[keyboard]`, `[browser]` | `color`, for the keyboard's lights and the browser's toolbar |
 | `[branding]` | `about` and `screensaver`, each a text file, PNG or SVG in the theme |
 | `[cursors]` | `name`, a cursor set to use |
+| `[icons]` | `name`, an [icon set](#app-icons) to use |
 | `[neovim]` | `plugin`, `colorscheme` and `options`, for a theme of your own |
 | `[vscode]` | `theme` and `extension`, for a theme of your own |
 
@@ -807,7 +811,7 @@ Hyprland reads the rendered name at login. Live application uses `hyprctl setcur
 
 ## App icons
 
-The launcher and dock show an **icon set**: a directory of app icons, picked on its own with `omarchy icons set <name>` or _Appearance > Icons > Choose_, which opens the picker the theme switcher uses over one large preview per set (`omarchy-icons-switcher`). A set and a theme are separate choices. The set says what each icon looks like, and the theme says which colors it is drawn in. A theme that [brings its own icons](#a-themes-own-icons-screensaver-and-fonts) shows those in the set's place.
+The launcher and dock show an **icon set**: a directory of app icons, picked on its own with `omarchy icons set <name>` or _Appearance > Icons > Choose_, which opens the picker the theme switcher uses over one large preview per set (`omarchy-icons-switcher`). A set and a theme are separate choices. The set says what each icon looks like, and the theme says which colors it is drawn in. A theme that names a set in [`[icons]`](#themetoml), or [brings its own icons](#a-themes-own-icons-screensaver-and-fonts), shows those in the picked set's place, and the pick comes back with the next theme. A named set that isn't installed leaves the pick in use.
 
 Each file in a set is named after the `Icon=` of the desktop entry it is for, so a set may draw any app:
 
@@ -822,6 +826,7 @@ A titlebar shows the icon its window's desktop entry names in `X-Omarchy-Titleba
 |-----|-------|---------------|
 | `papercraft` (the default) | `icons/papercraft/` | Omarchy's own apps (Files, Omacut, Omasnap, Hype, Omawrite, Omacalc, Gliff, Plain, Monologue, Signed, Fantasi, Flowtunes and Game Vibes), the launcher's Terminal, Browser, Agent and Activity Monitor (btop), the launchers signing in to an agent, installing a harness, or setting up a local model adds (Claude Code, Codex, Grok Build, every other harness, and every local model vendor, each with a `-logo` drawing for its floating titlebar), the desktop AI apps (Amp Desktop, Antigravity, ChatGPT, Claude Desktop, Grok Build, Grok Bot, Herdr's desktop app, Hermes, LM Studio, Muse, OpenClaw, OpenCode Desktop, Perplexity and T3 Code), the other apps a fresh install puts in the launcher (Image Viewer, Media Player, Media Viewer, Document Viewer, Disks, Print Settings, CUPS, Fcitx, Limine Snapper Restore, Foot, Neovim, the full LibreOffice suite, Aether, LocalSend, Obsidian, Herdr, cliamp, disktree and Google Services), and the apps known by their logos: Google Chrome, Chromium, Signal, Slack, 1Password, Tailscale, Vim, the default web apps (Basecamp, HEY, Discord, WhatsApp, X, YouTube, Spotify, Netflix, Zoom, Google Maps, and China's Bilibili, Weibo and Amap, with Qwen and DeepSeek drawn by their harnesses' icons), and the optional installs Omarchy offers (Firefox, Brave, Brave Origin, Microsoft Edge, Zen Browser, Ladybird, VS Code, Zed, Sublime Text, Helix, Emacs, Alacritty, Ghostty, Kitty, Dropbox, Bitwarden, Notion, Superwhisper, Docker, DingTalk, the other Google web apps, Microsoft 365 web apps, Kdenlive, Moonlight, OBS Studio, RAWmakase, the Spotify app, WeChat, Steam, RetroArch, Minecraft, Battle.net, Lutris, Heroic, GeForce NOW, Xbox Cloud Gaming and Windows). Herdr's desktop app and the other GUI AI apps are their marks on their own, as the terminal window is for the CLI harnesses and local models. A logo keeps its own shape and takes the theme's colors: the logo in the main color, and its details and what it leaves open pale, as the white in the logos themselves; the highlight is left to the rest of the set. The intent is that everything Omarchy launches with or offers to install has an icon in the set. |
 | `arcade` | `icons/arcade/` | The same apps as Papercraft, as 8-bit pixel art on a 16 by 16 grid, in the theme's colors. An example of a second look to switch to. |
+| `cutout` | `icons/cutout/` | The same apps as Papercraft, as hand-cut prints with a paper edge, in four of the theme's colors: `icon_paper`, `icon_contrast`, `icon_main` and `icon_mark`. Bound uses it. |
 | `original` | nowhere; it is the set with nothing in it | Nothing, so every app shows the icon its package installed. |
 | the user's own | `~/.config/omarchy/icons/<name>/` | Whatever it holds. Written by hand, or cloned by `omarchy icons install <git url>`, which names the set after the repo without a leading `omarchy-` and a trailing `-icons`. |
 
