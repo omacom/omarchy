@@ -131,7 +131,7 @@ from omarchy_voice.client import (
   VoiceEndpoint,
   discover_voice_model,
 )
-from omarchy_voice.tour import Desktop, Tour, key_chords
+from omarchy_voice.tour import Desktop, Tour, key_chords, slot_in
 from omarchy_voice.engine import (
   ShellOverlayBridge,
   VoiceEngine,
@@ -1878,6 +1878,14 @@ with patch("omarchy_voice.tour.hyprland", side_effect=lambda what: [other] if wh
   other["tags"].append(tour._tag + "*")
   tour.with_own_window("hl.dsp.window.close()")
   send.assert_called_once()
+
+# Hyprland 0.57 gives a special workspace no id, so the tour looks past the hidden Quake console.
+full = [{"id": number, "windows": 1} for number in range(2, 11)] + [{"name": "special:qconsole", "windows": 1}]
+with patch("omarchy_voice.tour.hyprland", side_effect=lambda what: {"activeworkspace": {"id": 1}, "workspaces": full}[what]):
+  with patch.object(tour, "say") as said:
+    tour.run()
+said.assert_called_once_with("tour.noRoom")
+assert slot_in("12") == 2 and slot_in("special:qconsole") is None and slot_in("B") is None
 
 assert speech.spelled_out("Omarchy 4.7.0 is 1.2 GB.") == "Omaachee 4 point 7 point 0 is 1.2 GB."
 assert speech.spelled_out("Press Super W to close this Window.") == "Press Super double you to close this Window."
