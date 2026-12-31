@@ -313,6 +313,8 @@ Item {
     var payload = {};
     try { payload = payloadJson ? JSON.parse(payloadJson) : {}; } catch (e) { payload = {}; }
     if (!payload || typeof payload !== "object") payload = {};
+    // Asked again while still opening, as a slow start invites: it's coming.
+    if (opened && pendingPayload) return "ok";
 
     error = "";
     pausing = false;
@@ -1137,6 +1139,7 @@ Item {
   }
 
   function fault(message) {
+    pendingPayload = null;
     error = message;
     log("error: " + message);
   }

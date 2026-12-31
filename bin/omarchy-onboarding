@@ -163,10 +163,11 @@ log_line() {
   printf '%s %s\n' "$(date +%s)" "$2" >>"$log"
 }
 
+# A starting shell answers before it has loaded its plugins, so wait for ours.
 wait_for_shell() {
   local i
-  for i in $(seq 1 60); do
-    omarchy-shell shell ping >/dev/null 2>&1 && return 0
+  for i in {1..60}; do
+    [[ $(omarchy-shell shell listPlugins 2>/dev/null) == *"\"$PLUGIN\""* ]] && return 0
     sleep 0.5
   done
   return 1
@@ -188,6 +189,8 @@ cmd_login() {
     start | resume*)
       log_line "$path" "login: $decision"
       wait_for_shell || die "the Omarchy shell did not start"
+      # Asked once, with time to answer: it is busy starting everything else.
+      export OMARCHY_SHELL_IPC_TIMEOUT=20s
       cmd_run
       ;;
   esac

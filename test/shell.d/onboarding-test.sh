@@ -32,7 +32,10 @@ pass "an argument the command doesn't know is refused"
 pass "login decides from the state file, wherever --state stands"
 
 # Opened by hand or at login, a damaged state file goes aside.
-printf '#!/bin/bash\necho ok\n' >"$tmp/omarchy-shell"
+cat >"$tmp/omarchy-shell" <<'SH'
+#!/bin/bash
+if [[ $2 == "listPlugins" ]]; then echo '[{"id":"omarchy.onboarding"}]'; else echo ok; fi
+SH
 chmod +x "$tmp/omarchy-shell"
 for open in run login; do
   echo '{not json' >"$tmp/damaged.json"
@@ -41,6 +44,20 @@ for open in run login; do
   rm "$tmp"/damaged.json.corrupt-*
 done
 pass "a damaged state file goes aside, by hand and at login"
+
+# A starting shell answers before it knows its plugins.
+cat >"$tmp/omarchy-shell" <<'SH'
+#!/bin/bash
+echo "$2" >>"$CALLS"
+ready=$(( $(wc -l <"$CALLS") > 2 ))
+case $2 in
+  listPlugins) if (( ready )); then echo '[{"id":"omarchy.onboarding"}]'; else echo '[]'; fi ;;
+  summon) if (( ready )); then echo ok; else echo unknown; fi ;;
+esac
+SH
+CALLS="$tmp/calls" PATH="$tmp:$PATH" cli login --state "$tmp/none.json" >"$tmp/out" 2>&1 ||
+  fail "login waits for the shell to load onboarding" "$(cat "$tmp/out")"
+pass "login waits for the shell to load onboarding"
 
 [[ $(cli steps | head -n1) == "welcome" && $(cli steps | tail -n1) == "card" ]] || fail "steps lists the flow" "$(cli steps)"
 pass "steps lists the flow from welcome to the card"
