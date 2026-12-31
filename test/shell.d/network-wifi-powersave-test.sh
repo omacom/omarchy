@@ -10,7 +10,15 @@ if (( EUID == 0 )); then
 fi
 
 test_tmp=$(mktemp -d)
-trap 'rm -rf "$test_tmp"' EXIT
+bg_pids=()
+cleanup() {
+  if ((${#bg_pids[@]} > 0)); then
+    kill "${bg_pids[@]}" 2>/dev/null || true
+    wait "${bg_pids[@]}" 2>/dev/null || true
+  fi
+  rm -rf "$test_tmp"
+}
+trap cleanup EXIT
 
 mock_bin="$test_tmp/bin"
 mkdir -p "$mock_bin"
@@ -352,7 +360,9 @@ fi
 printf '%s\n' "$*" >>"$TEST_IW_LOG"
 if [[ -n ${TEST_IW_PAUSE_FILE:-} && ! -e $TEST_IW_PAUSE_FILE.done ]]; then
   : >"$TEST_IW_PAUSE_FILE.entered"
-  while [[ ! -e $TEST_IW_PAUSE_FILE.release ]]; do
+  pause_dir=$(dirname "$TEST_IW_PAUSE_FILE")
+  for _ in $(seq 1 500); do
+    [[ -e $TEST_IW_PAUSE_FILE.release || ! -d $pause_dir ]] && break
     sleep 0.02
   done
   : >"$TEST_IW_PAUSE_FILE.done"
@@ -362,6 +372,7 @@ chmod +x "$mock_bin/iw"
 
 TEST_IW_PAUSE_FILE="$case_dir/pause" run_wifi_trigger "$case_dir" auto &
 worker_pid=$!
+bg_pids+=("$worker_pid")
 for _ in $(seq 1 100); do
   [[ -e $case_dir/pause.entered ]] && break
   sleep 0.02
@@ -378,6 +389,7 @@ TEST_SYSTEMD_RUN_DEFER=1 run_wifi_trigger "$case_dir" trigger
   fail "mid-flight triggers must coalesce into the running worker instead of spawning systemd-run" "$(<"$systemd_run_log")"
 : >"$case_dir/pause.release"
 wait "$worker_pid"
+bg_pids=()
 expected_midflight=$'dev wlp0 set power_save on\ndev wlp0 set power_save off'
 [[ $(<"$iw_log") == "$expected_midflight" && $(<"$case_dir/state") == "off" && ! -e $case_dir/dirty ]] ||
   fail "running worker drains mid-flight flip to final state" "iw=$(<"$iw_log") state=$(cat "$case_dir/state" 2>/dev/null)"
@@ -392,6 +404,7 @@ printf '1\n' >"$case_dir/ps/AC0/online"
 
 TEST_IW_PAUSE_FILE="$case_dir/pause" run_wifi_trigger "$case_dir" auto wlp0 &
 nm_worker_pid=$!
+bg_pids+=("$nm_worker_pid")
 for _ in $(seq 1 100); do
   [[ -e $case_dir/pause.entered ]] && break
   sleep 0.02
@@ -404,6 +417,7 @@ TEST_SYSTEMD_RUN_DEFER=1 run_wifi_trigger "$case_dir" trigger
   fail "trigger during single-interface auto coalesces without extra systemd-run" "$(<"$systemd_run_log")"
 : >"$case_dir/pause.release"
 wait "$nm_worker_pid"
+bg_pids=()
 expected_nm_flip=$'dev wlp0 set power_save off\ndev wlp0 set power_save on'
 [[ $(<"$iw_log") == "$expected_nm_flip" && $(<"$case_dir/state") == "on" && ! -e $case_dir/dirty ]] ||
   fail "single-interface auto drains mid-flight unplug to battery power_save on" "iw=$(<"$iw_log") state=$(cat "$case_dir/state" 2>/dev/null)"
