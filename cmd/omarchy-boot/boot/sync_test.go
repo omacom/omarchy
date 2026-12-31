@@ -3325,6 +3325,9 @@ func TestRestoreCommitMultiKernel(t *testing.T) {
 		if !strings.Contains(errBuf.String(), "Rebuilt secondary kernels") {
 			t.Fatalf("expected rebuild output on stderr, got: %q", errBuf.String())
 		}
+		if got, err := s.stateGet("restore_rebuild"); err != nil || got != "" {
+			t.Fatalf("restore_rebuild should be cleared after rebuild, got %q err=%v", got, err)
+		}
 		if err := s.CmdVerify(); err != nil {
 			t.Fatalf("CmdVerify failed after secondary kernel rebuild: %v", err)
 		}
@@ -3381,6 +3384,109 @@ func TestRestoreCommitMultiKernel(t *testing.T) {
 		}
 		if !strings.Contains(errBuf.String(), "linux-lts") {
 			t.Fatalf("expected warning mentioning linux-lts on stderr, got: %q", errBuf.String())
+		}
+		if got, err := s.stateGet("restore_rebuild"); err != nil || got != "linux-lts" {
+			t.Fatalf("restore_rebuild should remain pending after failed rebuild, got %q err=%v", got, err)
+		}
+	})
+
+	t.Run("retries interrupted secondary kernel rebuild after power loss", func(t *testing.T) {
+		s, outBuf, errBuf, store := setupMultiKernelRestore(t,
+			[]KernelInfo{{Pkgbase: "linux-lts", Kver: "6.12.20-lts"}},
+			"",
+			nil,
+		)
+		// Simulate power loss after restore/journal was renamed to done-1 but before
+		// omarchy-boot-rebuild finished rebuilding linux-lts.
+		os.Remove(filepath.Join(store, "restore/journal"))
+		os.WriteFile(filepath.Join(store, "state"), []byte("preferred=linux-omarchy\nrestore_rebuild=linux-lts\n"), 0o644)
+
+		liveUUID := "snapshot-uuid"
+		rebuildCalls := 0
+		lockFreeDuringRebuild := false
+		s.Runner = &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "btrfs":
+					if slices.Contains(args, "show") {
+						if strings.HasSuffix(args[len(args)-1], "/@") {
+							return CmdResult{Stdout: "\tUUID: live-root-uuid\n"}
+						}
+						return CmdResult{Stdout: "\tUUID: " + liveUUID + "\n"}
+					}
+				case "pacman":
+					return CmdResult{ExitCode: 0}
+				case "ukify":
+					for _, a := range args {
+						if out, ok := strings.CutPrefix(a, "--output="); ok {
+							os.WriteFile(out, []byte("uki"), 0o644)
+						}
+					}
+				case "df":
+					return CmdResult{Stdout: "Avail\n1073741824\n"}
+				case "omarchy-boot-rebuild":
+					rebuildCalls++
+					if !slices.Equal(args, []string{"linux-lts"}) {
+						return CmdResult{ExitCode: 1, Stderr: fmt.Sprintf("unexpected args: %v", args)}
+					}
+					if lock, err := AcquireLock(s.LockPath, 0); err == nil {
+						lockFreeDuringRebuild = true
+						lock.Close()
+					}
+					d := filepath.Join(store, "images/linux-lts-retried")
+					os.MkdirAll(d, 0o755)
+					os.WriteFile(filepath.Join(d, "vmlinuz"), []byte("k"), 0o644)
+					os.WriteFile(filepath.Join(d, "initramfs.img"), []byte("i"), 0o644)
+					os.WriteFile(filepath.Join(d, "manifest"), []byte("PKGBASE=linux-lts\nKVER=6.12.20-lts\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+					AtomicSymlink("../images/linux-lts-retried", filepath.Join(store, "current/linux-lts"))
+					sub := *s
+					sub.Stdout = errBuf
+					if err := sub.Dispatch([]string{"sync"}); err != nil {
+						return CmdResult{ExitCode: 1, Stderr: err.Error()}
+					}
+				}
+				return CmdResult{}
+			},
+		}
+
+		// Snapshot boot must leave restore_rebuild pending without rebuilding.
+		if err := s.Dispatch([]string{"restore-commit"}); err != nil {
+			t.Fatalf("snapshot-boot restore-commit failed: %v", err)
+		}
+		if rebuildCalls != 0 {
+			t.Fatalf("snapshot boot should not rebuild, got %d calls", rebuildCalls)
+		}
+		if got, err := s.stateGet("restore_rebuild"); err != nil || got != "linux-lts" {
+			t.Fatalf("snapshot boot cleared restore_rebuild: got %q err=%v", got, err)
+		}
+
+		// Next live boot retries the interrupted rebuild, clears state, and passes verify.
+		liveUUID = "live-root-uuid"
+		if err := s.Dispatch([]string{"restore-commit"}); err != nil {
+			t.Fatalf("retry restore-commit failed: %v", err)
+		}
+		if rebuildCalls != 1 {
+			t.Fatalf("expected 1 retry rebuild call, got %d", rebuildCalls)
+		}
+		if !lockFreeDuringRebuild {
+			t.Fatal("boot.lock was still held during retry rebuild")
+		}
+		if outBuf.String() != "" {
+			t.Fatalf("retry should not emit restored notice on stdout, got %q", outBuf.String())
+		}
+		if got, err := s.stateGet("restore_rebuild"); err != nil || got != "" {
+			t.Fatalf("restore_rebuild should be cleared after retry, got %q err=%v", got, err)
+		}
+		if err := s.CmdVerify(); err != nil {
+			t.Fatalf("CmdVerify failed after retry rebuild: %v", err)
+		}
+
+		// Subsequent boot is a clean no-op.
+		if err := s.Dispatch([]string{"restore-commit"}); err != nil {
+			t.Fatalf("subsequent restore-commit failed: %v", err)
+		}
+		if rebuildCalls != 1 {
+			t.Fatalf("subsequent boot should be a no-op, got %d rebuild calls", rebuildCalls)
 		}
 	})
 }

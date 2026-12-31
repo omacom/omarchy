@@ -240,7 +240,9 @@ func (s *Syncer) Dispatch(args []string) error {
 		}); err != nil {
 			return err
 		}
-		s.rebuildRestoredKernels(missing)
+		if s.rebuildRestoredKernels(missing) {
+			_ = withLock(func() error { return s.clearPendingRestoreRebuild(missing) })
+		}
 		return nil
 	default:
 		return errors.New("usage: omarchy-boot-sync sync | import PKGBASE KVER VMLINUZ INITRAMFS [SIGNED_VMLINUZ] | pin NUMBER | windows | verify | status | restore-stage SNAPSHOT|backup | restore-cancel | restore-commit")
@@ -2577,17 +2579,51 @@ func (s *Syncer) CmdRestoreCommit() error {
 	if err != nil {
 		return err
 	}
-	s.rebuildRestoredKernels(missing)
+	if s.rebuildRestoredKernels(missing) {
+		_ = s.clearPendingRestoreRebuild(missing)
+	}
 	return nil
 }
 
-func (s *Syncer) rebuildRestoredKernels(missing []string) {
+func (s *Syncer) missingSecondaryKernels(kernels []KernelInfo, skipPkgbase string, only []string) []string {
+	var missing []string
+	for _, k := range kernels {
+		if k.Pkgbase == skipPkgbase {
+			continue
+		}
+		if len(only) > 0 && !slices.Contains(only, k.Pkgbase) {
+			continue
+		}
+		if cur := s.currentImage(k.Pkgbase); cur != "" {
+			if curKver, err := s.imageGet(cur, "KVER"); err == nil && curKver == k.Kver {
+				continue
+			}
+		}
+		if !slices.Contains(missing, k.Pkgbase) {
+			missing = append(missing, k.Pkgbase)
+		}
+	}
+	return missing
+}
+
+func (s *Syncer) rebuildRestoredKernels(missing []string) bool {
 	if len(missing) == 0 {
-		return
+		return false
 	}
 	if s.Runner.RunAttached(nil, s.Stderr, s.Stderr, "omarchy-boot-rebuild", missing...) != 0 {
 		s.warn("could not rebuild boot image for %s; run omarchy-boot-rebuild", strings.Join(missing, ", "))
+		return false
 	}
+	return true
+}
+
+func (s *Syncer) clearPendingRestoreRebuild(rebuilt []string) error {
+	kernels, _, err := s.RootKernels(s.CommitRoot)
+	if err != nil {
+		return err
+	}
+	remaining := s.missingSecondaryKernels(kernels, "", rebuilt)
+	return s.stateSet("restore_rebuild", strings.Join(remaining, ","))
 }
 
 func (s *Syncer) restoreCommitLocked() ([]string, error) {
@@ -2599,7 +2635,27 @@ func (s *Syncer) restoreCommitLocked() ([]string, error) {
 	}
 	journal := filepath.Join(s.Store, "restore/journal")
 	if !IsRegularFile(journal) {
-		return nil, nil
+		pending, err := s.stateGet("restore_rebuild")
+		if err != nil || pending == "" {
+			return nil, err
+		}
+		atUUID, err := s.subvolUUID(filepath.Join(s.Top, "@"))
+		if err != nil || atUUID == "" {
+			return nil, nil
+		}
+		commitUUID, err := s.subvolUUID(s.CommitRoot)
+		if err != nil || commitUUID != atUUID {
+			return nil, nil
+		}
+		kernels, _, err := s.RootKernels(s.CommitRoot)
+		if err != nil {
+			return nil, err
+		}
+		remaining := s.missingSecondaryKernels(kernels, "", strings.Split(pending, ","))
+		if len(remaining) == 0 {
+			return nil, s.stateSet("restore_rebuild", "")
+		}
+		return remaining, nil
 	}
 	state, err := KVGet(journal, "STATE")
 	if err != nil {
@@ -2735,20 +2791,7 @@ func (s *Syncer) restoreCommitLocked() ([]string, error) {
 			_ = os.Remove(link)
 		}
 	}
-	var missing []string
-	for _, k := range kernels {
-		if k.Pkgbase == pkgbase {
-			continue
-		}
-		if cur := s.currentImage(k.Pkgbase); cur != "" {
-			if curKver, err := s.imageGet(cur, "KVER"); err == nil && curKver == k.Kver {
-				continue
-			}
-		}
-		if !slices.Contains(missing, k.Pkgbase) {
-			missing = append(missing, k.Pkgbase)
-		}
-	}
+	missing := s.missingSecondaryKernels(kernels, pkgbase, nil)
 	pref, err := s.stateGet("preferred")
 	if err != nil {
 		return nil, err
@@ -2790,6 +2833,9 @@ func (s *Syncer) restoreCommitLocked() ([]string, error) {
 	}
 
 	if err := s.syncToStderr(); err != nil {
+		return nil, err
+	}
+	if err := s.stateSet("restore_rebuild", strings.Join(missing, ",")); err != nil {
 		return nil, err
 	}
 	if err := KVSet(journal, "STATE", "done"); err != nil {
