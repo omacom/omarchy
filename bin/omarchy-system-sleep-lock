@@ -35,11 +35,6 @@ derive_budget_ms() {
   (( window < budget_cap_ms )) && echo "$window" || echo "$budget_cap_ms"
 }
 
-budget_ms=${1:-$(derive_budget_ms)}
-if [[ ! $budget_ms =~ ^[0-9]+$ ]] || (( budget_ms < 1 || budget_ms > budget_cap_ms )); then
-  budget_ms=$(derive_budget_ms)
-fi
-
 # /proc/uptime ticks on CLOCK_BOOTTIME (10ms resolution) with an ASCII dot in
 # every locale, so NTP wall-clock steps cannot cut the wait short or overrun
 # logind's window.
@@ -48,9 +43,6 @@ read_uptime_ms() {
   read -r up _ </proc/uptime
   REPLY=$((10#${up/./} * 10))
 }
-
-read_uptime_ms
-deadline_ms=$((REPLY + budget_ms))
 
 remaining_ms() {
   read_uptime_ms
@@ -148,13 +140,29 @@ sign_out_before_sleep() {
   report_unsecured "the session did not sign out within ${budget_ms}ms" "$(omarchy-i18n lock.unlockedTimeout "$budget_ms")"
 }
 
-# When passwordless login is active, waking from sleep should also stay
-# passwordless: skip locking, still reconcile clamshell state, and release the
-# sleep inhibitor immediately.
-if omarchy-security-passwordless-login --active; then
+skip_sleep_lock_active() {
+  local pam_file="/etc/pam.d/omarchy-lock-password"
+  local marker="/etc/omarchy/skip-sleep-lock"
+
+  [[ ! -e $pam_file && ! -L $pam_file && -f $marker && ! -L $marker ]] || return 1
+  [[ $(stat -c %u -- "$marker" 2>/dev/null) == "0" ]]
+}
+
+# When passwordless login or an explicit root-owned opt-out without configured
+# lock PAM is active, skip locking, still reconcile clamshell state, and
+# release the sleep inhibitor immediately.
+if omarchy-security-passwordless-login --active || skip_sleep_lock_active; then
   sync_clamshell
   exit 0
 fi
+
+budget_ms=${1:-$(derive_budget_ms)}
+if [[ ! $budget_ms =~ ^[0-9]+$ ]] || (( budget_ms < 1 || budget_ms > budget_cap_ms )); then
+  budget_ms=$(derive_budget_ms)
+fi
+
+read_uptime_ms
+deadline_ms=$((REPLY + budget_ms))
 
 if [[ ${OMARCHY_TINY:-} == "1" ]]; then
   sign_out_before_sleep
