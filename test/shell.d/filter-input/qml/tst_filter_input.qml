@@ -7,11 +7,19 @@ Item {
   id: root
   width: 200
   height: 100
+  property var shellConfig: ({})
+  FilterNavigation { id: navigation; shell: root }
 
   Item {
     id: handler
     property var handled: []
     Keys.onPressed: function(event) {
+      if (navigation.handleModeKey(event)) return
+      if (navigation.navigating(event) && event.key === Qt.Key_J) {
+        handler.handled = handler.handled.concat([Qt.Key_Down])
+        event.accepted = true
+        return
+      }
       if (event.key === Qt.Key_Up || event.key === Qt.Key_Return) {
         handler.handled = handler.handled.concat([event.key])
         event.accepted = true
@@ -30,10 +38,47 @@ Item {
     when: windowShown
 
     function init() {
+      root.shellConfig = {}
+      navigation.filterable = true
       input.readOnly = false
       input.text = ""
       handler.handled = []
       input.forceActiveFocus()
+    }
+
+    function test_vimNavigationKeepsQuery() {
+      input.readOnly = Qt.binding(() => !navigation.editing)
+      keyClick("j")
+      keyClick("/")
+      compare(input.text, "j/")
+      input.clear()
+      root.shellConfig = {navigation: {vimMode: true}}
+      keyClick("x")
+      keyClick(Qt.Key_J, Qt.ControlModifier)
+      keyClick("j")
+      compare(input.text, "")
+      compare(handler.handled, [Qt.Key_Down])
+      keyClick("/")
+      keyClick("j")
+      keyClick("/")
+      keyClick(Qt.Key_Escape)
+      keyClick("j")
+      compare(handler.handled, [Qt.Key_Down, Qt.Key_Down])
+      compare(input.text, "j/")
+      keyClick("/")
+      keyClick("k")
+      compare(input.text, "j/k")
+      root.shellConfig = {navigation: {vimMode: false}}
+      keyClick("j")
+      compare(input.text, "j/kj")
+    }
+
+    function test_unfilterablePickerStaysInNavigation() {
+      root.shellConfig = {navigation: {vimMode: true}}
+      navigation.filterable = false
+      keyClick("/")
+      keyClick("j")
+      compare(handler.handled, [Qt.Key_Down])
     }
 
     function test_typesPrintableKeys() {

@@ -15,6 +15,7 @@ Item {
   // Injected by omarchy-shell; defaults to the session OMARCHY_PATH.
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
   property var shell: null
+  FilterNavigation { id: navigation; shell: root.shell; filterable: root.filterable }
   property string stateHome: Quickshell.env("HOME") + "/.local/state"
   property string userThemesPath: Quickshell.env("HOME") + "/.config/omarchy/themes"
   property string imageDirs: Quickshell.env("OMARCHY_IMAGE_SELECTOR_DIRS") || Quickshell.env("OMARCHY_IMAGE_SELECTOR_DIR") || Quickshell.env("OMARCHY_STOCK_BACKGROUNDS_DIR") || (stateHome + "/omarchy/current/theme/backgrounds")
@@ -231,6 +232,7 @@ Item {
   // Opens a group, or leaves it with "", and selects path if it's there.
   function showGroup(name, path) {
     disarmPointer()
+    navigation.searching = false
     filterText = ""
     group = name
     selectedIndex = ImagePickerModel.nextSelectedIndexForFilter(imageArray, ImagePickerModel.indexForSelectedImage(imageArray, path), "", name)
@@ -361,6 +363,7 @@ Item {
     requestSerial += 1
     themeMode = false
     themeDeleteMode = false
+    navigation.searching = false
     themeOpenPending = false
     backgroundMode = false
     backgroundOpenPending = false
@@ -936,6 +939,8 @@ Item {
               }
               return
             }
+            if (navigation.handleModeKey(event)) return
+            const direction = Util.readingKey(event, navigation.navigating(event))
             if (event.key === Qt.Key_Escape) {
               if (root.filterText) {
                 root.updateFilter("")
@@ -951,16 +956,16 @@ Item {
             } else if (event.key === Qt.Key_Delete && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
               root.requestDeleteSelectedTheme()
               event.accepted = true
-            } else if (root.filterable && Util.editsFilter(event, root.filterText)) {
+            } else if (navigation.editing && Util.editsFilter(event, root.filterText)) {
               root.updateFilter(Util.editedFilter(event, root.filterText))
               event.accepted = true
-            } else if (Util.readingKey(event) === Qt.Key_Left || (event.key === Qt.Key_Tab && event.modifiers & Qt.ShiftModifier) || event.key === Qt.Key_Backtab) {
+            } else if (direction === Qt.Key_Left || (event.key === Qt.Key_Tab && event.modifiers & Qt.ShiftModifier) || event.key === Qt.Key_Backtab) {
               root.selectFromKeyboard(-1)
               event.accepted = true
-            } else if (Util.readingKey(event) === Qt.Key_Right || event.key === Qt.Key_Tab) {
+            } else if (direction === Qt.Key_Right || event.key === Qt.Key_Tab) {
               root.selectFromKeyboard(1)
               event.accepted = true
-            } else if (root.filterable && event.text && event.text.length === 1 && event.text.charCodeAt(0) >= 32 && event.text.charCodeAt(0) !== 127 && (event.modifiers === Qt.NoModifier || event.modifiers === Qt.ShiftModifier)) {
+            } else if (navigation.editing && event.text && event.text.length === 1 && event.text.charCodeAt(0) >= 32 && event.text.charCodeAt(0) !== 127 && (event.modifiers === Qt.NoModifier || event.modifiers === Qt.ShiftModifier)) {
               root.updateFilter(root.filterText + event.text)
               event.accepted = true
             }
@@ -1205,7 +1210,9 @@ Item {
           anchors.topMargin: Style.space(8)
           anchors.horizontalCenter: carousel.horizontalCenter
           width: root.expandedWidth
-          text: root.filterText || root.group
+          text: navigation.vimMode && (navigation.searching || !root.group)
+            ? navigation.label(root.filterText, Commons.I18n.t("common.search"))
+            : root.filterText || root.group
           color: root.foreground
           opacity: 0.85
           style: Text.Outline

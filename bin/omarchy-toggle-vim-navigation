@@ -1,0 +1,19 @@
+#!/bin/bash
+
+# omarchy:summary=Toggle Vim navigation in the menu, clipboard, emoji and image pickers
+# omarchy:args=[toggle|on|off|--status]
+# omarchy:examples=omarchy toggle vim-navigation on | omarchy toggle vim-navigation off
+
+set -euo pipefail
+source "$OMARCHY_PATH/bin/omarchy-shell-config"
+
+usage="Usage: omarchy-toggle-vim-navigation [toggle|on|off|--status]"
+(( $# <= 1 )) || fail "$usage"
+case ${1:-toggle} in
+  -h | --help) echo "$usage" ;;
+  toggle) commit '.navigation.vimMode = (.navigation.vimMode != true)' ;;
+  on) commit '.navigation.vimMode = true' ;;
+  off) commit '.navigation.vimMode = false' ;;
+  --status) jq -r '.navigation.vimMode == true' "$(source_file)" ;;
+  *) fail "$usage" ;;
+esac
