@@ -460,7 +460,8 @@ Item {
     stdout: StdioCollector {
       onStreamFinished: {
         var mode = String(text || "").trim();
-        if (mode && root.flow) {
+        // One that tiles already is only at stake in the layouts lesson.
+        if (mode && root.flow && (mode !== "dwindle" || (root.step && root.step.id === "layouts"))) {
           root.flow = Engine.noteLayout(root.flow, layoutCheck.workspace, mode);
           root.save();
         }
@@ -1002,13 +1003,18 @@ Item {
     if (!step || step.id === preparedStep) return;
     // The clipboard step is over: its terminal goes.
     if (preparedStep === "clipboard") closeSample();
-    // A layouts step skipped halfway leaves its workspace floating or
-    // scrolling; the lessons after it go on in tiling.
-    if (preparedStep === "layouts") setLayout(lessonWorkspace, "dwindle");
     // The workspaces step is the last to use the tiling drill's windows.
     if (preparedStep === "workspaces") closeTutorialWindows();
+    var before = preparedStep;
     preparedStep = step.id;
     cheering = "";
+    // A layouts step skipped halfway leaves its workspace floating or
+    // scrolling; the lessons after it go on in tiling.
+    if (before === "layouts") {
+      setLayout(lessonWorkspace, "dwindle");
+      flow = Engine.settleLayout(flow, lessonWorkspace);
+      save();
+    }
     if (!tutorialHome && step.id !== "welcome")
       tutorialHome = Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : 0;
     if (step.id === "welcome") {

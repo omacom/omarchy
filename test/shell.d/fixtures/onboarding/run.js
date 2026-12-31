@@ -284,6 +284,13 @@ test("the layout a workspace had first survives a restart mid-lesson", () => {
   eq(E.forgetLayouts(s).layouts, undefined);
 });
 
+test("after the layouts lesson only a workspace that didn't tile is put back", () => {
+  let s = E.noteLayout(started(ONLINE).s, 1, "dwindle");
+  s = E.noteLayout(s, 2, "scrolling");
+  s = E.settleLayout(E.settleLayout(s, 1), 2);
+  eq(s.layouts, { 2: "scrolling" });
+});
+
 test("a missing command auto-skips its step and names it", () => {
   const r = started({ online: true, missing: ["omarchy theme set"] });
   const shown = r.walk();

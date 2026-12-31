@@ -169,6 +169,15 @@ function noteLayout(s, workspace, mode) {
   if (next.layouts[workspace] === undefined) next.layouts[workspace] = mode;
   return next;
 }
+// The layouts lesson is over and its workspace tiles again. One that tiled
+// before it too needs nothing more, so a layout the user picks later stays.
+function settleLayout(s, workspace) {
+  if (!s.layouts || s.layouts[workspace] !== "dwindle") return s;
+  var next = clone(s);
+  delete next.layouts[workspace];
+  if (!Object.keys(next.layouts).length) delete next.layouts;
+  return next;
+}
 function forgetLayouts(s) {
   var next = clone(s);
   delete next.layouts;
