@@ -70,8 +70,13 @@ for argument in "$@"; do
 done
 
 if ! omarchy-cmd-browser-handoff "$browser_exec" "${launch_args[@]}"; then
+  env_args=()
+  for var in CHROME_USER_DATA_DIR CHROME_CONFIG_HOME CHROMIUM_USER_FLAGS; do
+    [[ -n ${!var:-} ]] && env_args+=("--setenv=$var")
+  done
   systemd-run --user --quiet --collect --unit="omarchy-browser-$(date +%s%N)" \
     --property=StandardOutput=null --property=StandardError=null \
+    "${env_args[@]}" \
     omarchy-launch-app -- "$browser_exec" "${launch_args[@]}"
 fi
 
