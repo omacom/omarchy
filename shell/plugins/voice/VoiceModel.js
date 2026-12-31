@@ -4,7 +4,8 @@ var BUILTIN_EFFECTS = {
   bars: "effects/BarsEffect.qml",
   blocks: "effects/BlocksEffect.qml",
   orb: "effects/OrbEffect.qml",
-  clippy: "effects/ClippyEffect.qml"
+  clippy: "effects/ClippyEffect.qml",
+  omi: "effects/OmiEffect.qml"
 }
 
 function normalizePhase(raw) {
