@@ -89,10 +89,12 @@ if [[ -n $print_url ]]; then
   url="$page#palette=$(omarchy-theme-color --all | jq -Rrn '[inputs | split("\t") | {(.[0]): .[1]}] | add | tojson | @uri')"
   [[ -z $game ]] || url+="&open=$game"
   printf '%s\n' "$url"
-elif omarchy-cmd-missing games; then
-  # It goes with the other preinstalls, so offer it back.
-  exec omarchy-install-and-launch Games games games
 else
+  # A desktop-id launch after installation would lose the game and agent.
+  if omarchy-cmd-missing games; then
+    omarchy-install-progress --foreground --quiet -- Games omarchy-pkg-add-curated games
+  fi
+
   args=()
   if [[ $new_game == "true" ]]; then
     args+=(--new --web)

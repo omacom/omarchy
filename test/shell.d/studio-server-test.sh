@@ -702,5 +702,16 @@ touch "$make_tmp/home/Games/vibes/checkmate/index.html"
 opens "games --open $make_tmp/home/Games/vibes/checkmate" game checkmate
 pass "the user's copy of a shipped game is the one that opens"
 
+# A reinstall must finish before opening the requested game or editor.
+printf '#!/bin/bash\n[[ $1 == games ]]\n' >"$make_tmp/bin/omarchy-cmd-missing"
+printf '#!/bin/bash\nexit "${INSTALL_STATUS:-0}"\n' >"$make_tmp/bin/omarchy-install-progress"
+chmod +x "$make_tmp/bin/omarchy-cmd-missing" "$make_tmp/bin/omarchy-install-progress"
+opens "games --new --web --agent local --model demo" --new --local-model demo game
+opens "games --open $make_tmp/home/Games/vibes/checkmate" game checkmate
+if INSTALL_STATUS=1 studio game checkmate; then
+  fail "a failed Games install must stop the launch"
+fi
+pass "reinstalling Games keeps the game or editor selected"
+
 [[ $(studio --new --provider fireworks game) == *"agent --provider fireworks"* ]] || fail "omarchy studio --provider fireworks game"
 pass "an agent Games can't run gets the prompt"
