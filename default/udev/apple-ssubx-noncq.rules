@@ -1,0 +1,4 @@
+# Disable NCQ (queue_depth=1) only on Apple-slot Samsung S4LN058A01 (SSUBX)
+# AHCI PCIe SSDs (144d:a801) to avoid queued-write stalls and drive disconnects
+# without affecting any other SATA drives in the machine.
+ACTION=="add|change", SUBSYSTEM=="block", KERNEL=="sd[a-z]", SUBSYSTEMS=="pci", ATTRS{vendor}=="0x144d", ATTRS{device}=="0xa801", ATTR{device/queue_depth}="1"
