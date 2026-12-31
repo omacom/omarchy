@@ -1,6 +1,7 @@
 #!/bin/bash
 
-# omarchy:summary=Display Hyprland keybindings defined in your configuration using an interactive search menu.
+# omarchy:summary=Search Hyprland keybindings or print them as text or JSON
+# omarchy:args=[--print|-p|--json]
 
 # `hyprctl binds` cannot say what a Lua bind runs: Hyprland 0.56 reports it as
 # dispatcher __lua, 0.57 as HL.Dispatcher(<name>) or function: 0x... with a
@@ -424,13 +425,16 @@ dynamic_bindings() {
   # bindsRequest), and older versions broke on quotes in bind args.
   hyprctl binds | awk '
     function emit() {
-      if (!seen) return
+      if (!seen || !("modmask" in f)) return
+      parsed = 1
       seen = 0
       printf "%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\n", f["modmask"], f["key"], f["keycode"], f["description"], f["dispatcher"], f["arg"]
     }
+    /[^[:space:]]/ { nonempty = 1 }
     /^bind/ { emit(); seen = 1; delete f; next }
     seen && match($0, /^\t[a-z]+: /) { f[substr($0, 2, RLENGTH - 3)] = substr($0, RLENGTH + 1) }
-    END { emit() }
+    # hyprctl can print an error such as "unknown request" and exit zero.
+    END { emit(); if (nonempty && !parsed) exit 1 }
   ' |
     while IFS=$'\x1f' read -r modmask key keycode description dispatcher arg; do
       # Lua binds report their full display key ("SUPER + code:20"); the
@@ -503,7 +507,7 @@ ACTIONS
 # - Puts an action's alternative chord on the row with the first one.
 # - Prints display text and dispatch metadata as tab-separated fields.
 parse_binding_records() {
-  awk -F $'\x1f' -v alternatives="$(alternative_chord_actions)" '
+  awk -F $'\x1f' -v alternatives="$(alternative_chord_actions)" -v format="$1" '
 BEGIN {
     # The column every row pads its chords to. Nothing is allowed past it: the
     # menu renders in monospace, and a row that overruns pushes its arrow out
@@ -564,14 +568,20 @@ BEGIN {
             chords[entries] = key_combo;
             actions[entries] = action;
             dispatchers[entries] = dispatcher;
-            args[entries] = arg;
+            # Keep the full display for sorting. JSON needs the source of
+            # the label in place of the private dispatch argument.
+            if (format == "--json") {
+                metadata[entries] = $3 == "" ? "command" : "description";
+            } else {
+                metadata[entries] = arg;
+            }
             leads[action_key] = entries;
         }
     }
 }
 END {
     for (entry = 1; entry <= entries; entry++) {
-        printf "%-*s → %s\t%s\t%s\n", column, chords[entry], actions[entry], dispatchers[entry], args[entry];
+        printf "%-*s → %s\t%s\t%s\n", column, chords[entry], actions[entry], dispatchers[entry], metadata[entry];
     }
 }'
 }
@@ -689,7 +699,10 @@ output_binding_records_uncached() {
   local dynamic
 
   build_lua_bind_cache
-  dynamic=$(dynamic_bindings)
+  dynamic=$(dynamic_bindings) || return 1
+  if [[ $1 == "--json" && -z $dynamic ]]; then
+    return 0
+  fi
 
   {
     [[ -n $dynamic ]] && printf '%s\n' "$dynamic"
@@ -697,9 +710,9 @@ output_binding_records_uncached() {
   } |
     dedupe_binding_records |
     parse_keycodes |
-    parse_binding_records |
+    parse_binding_records "$1" |
     prioritize_entries |
-    translate_binding_records
+    translate_binding_records || return 1
 
   # Fail when Hyprland reported no binds so the fallout of a broken hyprctl
   # is never cached.
@@ -778,6 +791,25 @@ output_binding_records() {
 output_keybindings() {
   output_binding_records | cut -f1
 }
+
+# The picker cache holds dispatch arguments and loses the label source. Use
+# the same resolver before caching, and only publish a complete lookup.
+output_keybindings_json() (
+  set -o pipefail
+  local records
+  records=$(output_binding_records_uncached --json) || return 1
+
+  jq -Rn '
+    [inputs | select(length > 0) | split("\t")
+      | .[-2] as $dispatcher
+      | (.[:-2] | join("\t") | split(" → ")) as $display
+      | {
+          keys: ($display[0] | rtrim),
+          label: (if .[-1] == "description" then $display[1:] | join(" → ") else $dispatcher end),
+          action: $dispatcher
+        }]
+  ' <<<"$records"
+)
 
 trim() {
   local value="$1"
@@ -858,12 +890,17 @@ dispatch_binding() {
   esac
 }
 
-if [[ ${1:-} == "--print" || ${1:-} == "-p" ]]; then
+if (( $# == 1 )) && [[ $1 == "--print" || $1 == "-p" ]]; then
   output_keybindings
-elif [[ ${1:-} == "--records" ]]; then
+elif (( $# == 1 )) && [[ $1 == "--json" ]]; then
+  output_keybindings_json
+elif (( $# == 1 )) && [[ $1 == "--records" ]]; then
   output_binding_records
-elif [[ ${1:-} == "--dispatch" ]]; then
+elif (( $# <= 3 )) && [[ ${1:-} == "--dispatch" ]]; then
   dispatch_binding "${2:-}" "${3:-}"
+elif (( $# )); then
+  echo "Usage: omarchy menu keybindings [--print|-p|--json]" >&2
+  exit 2
 elif omarchy-shell shell toggle omarchy.menu '{"mode":"keybindings"}' >/dev/null 2>&1; then
   :
 else

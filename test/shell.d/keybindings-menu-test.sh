@@ -38,6 +38,7 @@ stub_hyprctl() {
     cat
     echo 'BINDS'
     echo '  ;;'
+    echo '  dispatch) touch "$HOME/dispatched" ;;'
     echo '  devices) echo "active keymap: English (US)" ;;'
     echo '  -j) [[ $2 == getoption ]] && cat "'"$stub_bin"'/option-${3#input:}" 2>/dev/null ;;'
     echo 'esac'
@@ -539,6 +540,55 @@ tr -s ' ' <<<"$output" | grep -qF 'SHIFT + XF86MonBrightnessUp → Keyboard brig
   fail "without key names the brightness key keeps its own name" "$output"
 grep -qF 'SHIFT + F2' <<<"$output" && fail "without key names nothing is renamed F2" "$output"
 pass "keybindings menu keeps keysym names without a platform package"
+
+# Exercise the public route with the same layout, language and platform as the
+# printed menu. A command can appear in the display too, when it has no label.
+ln -s "$ROOT/bin/omarchy" "$stub_bin/omarchy"
+ln -s "$platform/with-names" "$stub_bin/omarchy-menu-keybindings"
+printf '#!/bin/bash\ntouch "$HOME/picker"\n' >"$stub_bin/omarchy-shell"
+chmod +x "$stub_bin/omarchy-shell"
+ln -s omarchy-shell "$stub_bin/omarchy-menu-select"
+menu_cli() {
+  env -i PATH="$stub_bin:$ROOT/bin:$PATH" HOME="$home" OMARCHY_PATH="$ROOT" \
+    OMARCHY_SYSTEM_BIN_DIR="" OMARCHY_LANGUAGE_FILE="$tmpdir/translate-language" \
+    "$stub_bin/omarchy" menu keybindings "$@"
+}
+
+stub_hyprctl <<BINDS
+$(exec_bind 1 "XF86MonBrightnessUp" $'My "custom" key, A → B\tC' "run --private")
+$(exec_bind 64 "X" "" "omarchy-launch-app -- custom --private")
+$(lua_bind 64 "W" "Close window")
+$(lua_bind 64 "Q" "Close window")
+$(reported_bind 64 "code:12" "Switch to workspace 3" "workspace" "3")
+BINDS
+printed=$(menu_cli --print)
+json=$(menu_cli --json) || fail "the keybindings JSON lookup succeeds"
+[[ $(jq -r '.[].keys' <<<"$json") == "$(sed 's/  *→ .*//' <<<"$printed")" ]] ||
+  fail "JSON lists the same chords in the same order as --print" "$json"
+jq -e --slurpfile da "$ROOT/default/i18n/da/keybindings.json" '
+  any(.[]; . == {keys: "SUPER + W / SUPER + Q", label: $da[0]["Close window"], action: "lua"}) and
+  any(.[]; . == {keys: "SHIFT + F2", label: "My \"custom\" key, A → B\tC", action: "exec"}) and
+  any(.[]; .keys == "SUPER + 3" and .action == "workspace") and
+  any(.[]; .keys == "SUPER + X" and .action == "exec")
+' <<<"$json" >/dev/null && [[ $json != *"--private"* ]] ||
+  fail "JSON keeps labels and dispatchers without exposing command arguments" "$json"
+pass "keybindings JSON follows the ordered, localized menu and omits command arguments"
+
+menu_cli --json extra >/dev/null 2>&1 && fail "--json rejects extra arguments"
+menu_cli --print --json >/dev/null 2>&1 && fail "--json rejects conflicting output modes"
+# Even a lookup that prints some bindings before failing must not publish them.
+echo 'exit 1' >>"$stub_bin/hyprctl"
+if json=$(menu_cli --json) || [[ -n $json ]]; then
+  fail "a failed bindings lookup does not report a successful list" "$json"
+fi
+stub_hyprctl <<<"unknown request"
+if json=$(menu_cli --json) || [[ -n $json ]]; then
+  fail "an unrecognized reply is not an empty bindings list" "$json"
+fi
+stub_hyprctl </dev/null
+json=$(menu_cli --json) && [[ $json == "[]" ]] || fail "an empty bindings lookup returns an empty array" "$json"
+[[ ! -e $home/picker && ! -e $home/dispatched ]] || fail "--json never opens the picker or dispatches a binding"
+pass "keybindings JSON distinguishes empty and failed lookups without opening the picker"
 
 # The menu learns about Lua-only binds by running the user's hyprland.lua under
 # a stub `hl`. That stub has to survive whatever a config does at load time, or
