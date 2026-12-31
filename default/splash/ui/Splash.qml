@@ -66,12 +66,9 @@ PanelWindow {
     password.revealed = shown && field.visible
   }
 
-  Logo {
-    id: logo
-    anchors.centerIn: parent
-    // Narrower than the logo on a portrait screen at scale 2.
-    width: Math.min(810, parent.width - 80)
-    height: width * 19 / 81
+  Mark {
+    id: mark
+    anchors.fill: parent
     color: window.colors.accent
   }
 
@@ -85,7 +82,7 @@ PanelWindow {
     width: 286
     height: 48
     x: (parent.width - width) / 2
-    y: logo.y + logo.height + 40
+    y: mark.markBottom + 40
 
     readonly property color color: window.password.failed ? window.colors.error : window.colors.foreground
     // Where the dots or the shown password stop, 8px before the eye.

@@ -5,6 +5,7 @@ import re
 import time
 import urllib.parse
 
+from agent_browser import run
 from web import Task
 
 STUB = ("<p class=lead>We have been doing this for a long time and we would like to tell you about it.</p><p>Our team works from three "
@@ -63,6 +64,16 @@ def holds(fields, **wanted):
   return all((fields.get(k) or "").strip() == v for k, v in wanted.items())
 
 
+def row_of(control):
+  """What the pilot calls the row that a control is in."""
+  for part in reversed(control.get("trail") or []):
+    role, _, label = part.partition(":")
+    label = next((bit.strip() for bit in label.split("|") if any(ch.isalnum() for ch in bit)), "")
+    if label and label != control["name"] and role not in ("dialog", "alert"):
+      return label
+  return ""
+
+
 class Step(str):
   """A step of a solution that is made ready only when it is asked for: after wait 1, a second later, as a model's thinking takes,
   and with #3 as the third control of that name on the page then, which a model tells by its number and row. "Ebook…" #1 is the first
@@ -73,19 +84,18 @@ class Step(str):
   def split(self, *_):
     return [self]
 
-  def __radd__(self, before):
+  def __call__(self, _pilot):
     time.sleep(self.wait)
     if not (one := re.match(r'(\w+) ("(?:[^"\\]|\\.)*") #(\d+)(.*)', self)):
-      return before + str(self)
-    from omarchy_computer import browser, pilot
-    found = browser.run("controls", ["--all", "--limit", "5000"])[0]["controls"]
+      return str(self)
+    found = run("controls", "--all", "--limit", "5000")["controls"]
     name = one[2][1:-1]
     alike = [c for c in found if (c["name"].startswith(name[:-1]) if name.endswith("…") else c["name"] == name)]
     if len(alike) < int(one[3]):
-      return f"{before}{one[1]} {one[2]}{one[4]}"
+      return f"{one[1]} {one[2]}{one[4]}"
     chosen = alike[int(one[3]) - 1]
-    row = pilot.Pilot._row(chosen) if len(alike) > 1 else ""
-    return f'{before}{one[1]} {chosen["n"]} {json.dumps(chosen["name"], ensure_ascii=False)}' + (f" in {json.dumps(row, ensure_ascii=False)}" if row else "") + one[4]
+    row = row_of(chosen) if len(alike) > 1 else ""
+    return f'{one[1]} {chosen["n"]} {json.dumps(chosen["name"], ensure_ascii=False)}' + (f" in {json.dumps(row, ensure_ascii=False)}" if row else "") + one[4]
 
 
 def steps(text):
@@ -101,8 +111,7 @@ def steps(text):
 
 def marked(*names):
   """Whether these are the check boxes and radio buttons that are on in the browser, on a real page that says so nowhere else."""
-  from omarchy_computer import browser
-  found = browser.run("controls", ["--all", "--limit", "5000"])[0]["controls"]
+  found = run("controls", "--all", "--limit", "5000")["controls"]
   return sorted(c["name"] for c in found if "checked" in c.get("states", [])) == sorted(names)
 
 

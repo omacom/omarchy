@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "الإملاء الصوتي",
-    "title": "الإملاء الصوتي الافتراضي"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "الطرفية",
     "title": "الطرفية الافتراضية"
@@ -1021,9 +1011,6 @@
   "update.kernel": {
     "label": "النواة"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1434,7 +1421,7 @@
     "label": "إيقاف وكيل gcr"
   },
   "appearance.voice-effect": {
-    "label": "تأثير Omavoice"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "شرائط متناغمة"
@@ -1443,7 +1430,7 @@
     "label": "هالة الكسوف"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "الصوت الافتراضي"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1442,6 @@
   "setup.security.tpm": {
     "label": "قفل القرص",
     "description": "لا يُفتح القرص إلا على هذا الكمبيوتر، باستخدام شريحة أمان TPM"
-  },
-  "setup.default.voice-brain": {
-    "label": "عقل Omavoice"
   },
   "setup.default.voice.install": {
     "label": "تثبيت"
@@ -1721,5 +1705,82 @@
   },
   "appearance.sounds.startup.off": {
     "label": "إيقاف"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "المزيد"
+  },
+  "install.ai.service": {
+    "label": "خدمة"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "خدمة",
+    "title": "إزالة"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "كرة"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "كتل"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "أشرطة"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "السمة"
+  },
+  "setup.dictation": {
+    "label": "إملاء صوتي"
+  },
+  "setup.dictation.words": {
+    "label": "كلمات"
+  },
+  "setup.dictation.engine": {
+    "label": "المحرك",
+    "title": "محرك الإملاء الصوتي"
+  },
+  "setup.dictation.live": {
+    "label": "مباشر"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
+  },
+  "learn.tour": {
+    "label": "جولة مع Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "تفعيل مفاتيح الاختصار المرئية"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "تعطيل مفاتيح الاختصار المرئية"
   }
 }

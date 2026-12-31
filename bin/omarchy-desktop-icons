@@ -9,7 +9,7 @@ set -euo pipefail
 source omarchy-shell-config
 
 if (( $# == 0 )); then
-  jq -r '.desktop.side // "off"' "$(source_file)"
+  jq -r '.desktop.side // "off"' <(shown_config)
   exit
 fi
 

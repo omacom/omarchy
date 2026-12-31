@@ -591,6 +591,8 @@
     ['Menu', (_theme, has) => has('shell.menu'), 'a look of its own for the menu'],
     ['Panels and notifications', (_theme, has) => has('shell.popups') || has('shell.notifications'), 'a look of its own for panels, notifications and tooltips'],
     ['Lock screen', (_theme, has) => has('shell.lock') || has('shell.polkit'), 'a look of its own for the lock screen and password prompt'],
+    ['Bar', (_theme, has) => has('bar'), 'a bar arranged to suit it'],
+    ['Desktop icons', (_theme, has) => has('desktop'), 'icons on the desktop'],
     ['Cursors', (theme, has) => theme.cursors || has('cursors'), 'a mouse cursor set'],
     ['Logo in About', (_theme, has) => has('branding.about'), 'a logo for About'],
     ['Screensaver', (_theme, has) => has('branding.screensaver'), 'a logo for the screensaver'],

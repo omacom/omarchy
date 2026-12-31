@@ -192,12 +192,28 @@ set_icons
 [[ ! -e $state/icons/folio.svg && $(<"$apps/mpv.svg") == "fixed" ]] || fail "the picked icons are back with the next theme"
 pass "a theme can bring its own icons"
 
+# A theme may name a set instead, which stands in for the picked one if it is there.
+mkdir -p "$state/theme/unpacked"
+echo "Cutout" >"$state/theme/unpacked/icons"
+set_icons
+[[ $(<"$state/icons/folio.svg") != *"{{"* && $(icons icons-current --id) == "mine" ]] || fail "a theme shows the icon set it names, and the pick is kept"
+cmp -s <(ls "$state/icons") <(cd "$ROOT/icons/cutout" && ls -- *.tpl | sed 's/\.tpl$//') || fail "a theme shows the whole set it names and nothing else"
+echo "No Such Set" >"$state/theme/unpacked/icons"
+set_icons
+[[ $(<"$apps/mpv.svg") == "fixed" && ! -e $state/icons/folio.svg ]] || fail "a set that isn't there leaves the picked one in use"
+rm "$state/theme/unpacked/icons"
+pass "a theme can name an icon set"
+
 # Original is the set with nothing in it, so every app shows its own icon.
 icons icons-set Original
 [[ -z $(ls "$state/icons") && ! -e $apps/custom-app.svg && ! -e $apps/mpv.svg ]] || fail "the Original icon set brings every app's own icon back"
 [[ $(<"$apps/omacut.svg") == "mine" ]] || fail "the Original icon set leaves an icon the user put there"
 ! icons icons-set "No Such Set" >/dev/null 2>&1 || fail "an icon set that isn't there is refused"
 ! icons icons-set "../themes" >/dev/null 2>&1 || fail "an icon set name can't climb out of the sets dir"
+for extra in extra --help; do
+  ! icons icons-set Papercraft "$extra" >"$test_tmp/out" 2>"$test_tmp/err" || fail "omarchy-icons-set refuses a surplus argument ($extra)"
+  [[ ! -s $test_tmp/out && $(<"$test_tmp/err") == "Usage: omarchy-icons-set <icon-set-name>" ]] || fail "omarchy-icons-set prints usage to stderr on a surplus argument ($extra)" "$(cat "$test_tmp/err")"
+done
 [[ $(icons icons-current --id) == "original" ]] || fail "a refused icon set leaves the current one in use"
 pass "the Original icon set shows every app's own icon"
 

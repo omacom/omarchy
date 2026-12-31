@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Media Player</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M1 1h16v1h-16zM0 2h1v14h-1zM17 2h1v14h-1zM2 3h14v1h-14zM2 4h5v9h-5zM8 4h8v1h-8zM9 5h7v1h-7zM10 6h6v1h-6zM11 7h5v8h-5zM10 8h1v7h-1zM9 9h1v6h-1zM8 10h1v5h-1zM7 11h1v1h-1zM2 13h1v2h-1zM3 14h4v1h-4zM1 16h16v1h-16z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M1 2h16v1h-16zM1 3h1v13h-1zM16 3h1v13h-1zM7 12h1v4h-1zM3 13h4v1h-4zM2 15h5v1h-5zM8 15h8v1h-8z"/>
+  <path fill="#dd9083" stroke="#dd9083" stroke-width=".06" d="M7 4h1v7h-1zM8 5h1v5h-1zM9 6h1v3h-1zM10 7h1v1h-1z"/>
+</svg>

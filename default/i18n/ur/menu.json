@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "ڈکٹیشن",
-    "title": "طے شدہ ڈکٹیشن"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "ٹرمینل",
     "title": "طے شدہ ٹرمینل"
@@ -1021,9 +1011,6 @@
   "trigger.hardware.mirror-display-on": {
     "label": "مرر ڈسپلے آن"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1434,7 +1421,7 @@
     "label": "gcr ایجنٹ بند کریں"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice ایفیکٹ"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "ہم آہنگ ربن"
@@ -1443,7 +1430,7 @@
     "label": "گرہن ہالہ"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "طے شدہ آواز"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1442,6 @@
   "setup.security.tpm": {
     "label": "ڈسک لاک",
     "description": "اس کمپیوٹر کی TPM سیکیورٹی چپ استعمال کر کے ڈسک کو صرف اسی کمپیوٹر پر کھلنے کے قابل بنائیں"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice برین"
   },
   "setup.default.voice.install": {
     "label": "انسٹال کریں"
@@ -1721,5 +1705,82 @@
   },
   "appearance.sounds.startup.off": {
     "label": "بند"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "مزید"
+  },
+  "install.ai.service": {
+    "label": "سروس"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "سروس",
+    "title": "ہٹائیں"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "دائرہ"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "بلاکس"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "سلاخیں"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "تھیم"
+  },
+  "setup.dictation": {
+    "label": "ڈکٹیشن"
+  },
+  "setup.dictation.words": {
+    "label": "الفاظ"
+  },
+  "setup.dictation.engine": {
+    "label": "انجن",
+    "title": "ڈکٹیشن انجن"
+  },
+  "setup.dictation.live": {
+    "label": "لائیو"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
+  },
+  "learn.tour": {
+    "label": "Omi کے ساتھ ٹور"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "نمایاں شارٹ کٹ آن"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "نمایاں شارٹ کٹ بند"
   }
 }
