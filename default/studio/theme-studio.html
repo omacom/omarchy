@@ -731,6 +731,11 @@
     replay.classList.toggle('hidden', !effects);
   }
 
+  // Restore the original desktop before a new preview reads the current view.
+  $('theme-stage').addEventListener('click', e => {
+    if (playing && e.target !== replay && e.target.closest('.wall, #pin button')) stopReplay();
+  }, true);
+
   replay.addEventListener('click', async () => {
     if (playing) return stopReplay();
     if (!effects || replay.disabled) return;
