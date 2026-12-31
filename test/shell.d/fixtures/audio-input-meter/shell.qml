@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Services.Pipewire
 import qs.Commons
 import "plugins/panels/audio" as Audio
 
@@ -27,33 +28,32 @@ ShellRoot {
       function requestPopout(owner) { activePopout = owner }
       function releasePopout(owner) { activePopout = null }
     }
-    Component.onCompleted: open()
+    Component.onCompleted: {
+      open()
+      Qt.callLater(root.advance)
+    }
+    onInputPeakNodeChanged: Qt.callLater(root.advance)
     onInputLevelShownChanged: Qt.callLater(root.advance)
   }
 
   onMeteringChanged: Qt.callLater(advance)
 
   function advance() {
-    if (phase === "recording" && panel.inputLevelShown && metering) {
+    if (phase === "idle" && panel.opened && panel.inputPeakNode?.name === "test_mic") {
+      // Check the panel before starting capture, even if PipeWire has yet to publish a stream.
+      const monitor = panel.data.find(child => child instanceof PwNodePeakMonitor)
+      if (!monitor || monitor.enabled || monitor.node || panel.inputLevelShown || metering) {
+        result.setText('{"ok":false,"reason":"expected a disconnected idle monitor"}')
+        return
+      }
+      phase = "recording"
+      start.running = true
+    } else if (phase === "recording" && panel.inputLevelShown && metering) {
       phase = "stopping"
       stop.running = true
     } else if (phase === "stopping" && !panel.inputLevelShown && !metering) {
       phase = "done"
       result.setText(JSON.stringify({ ok: panel.opened && panel.inputPeakNode?.name === "test_mic" }))
-    }
-  }
-
-  // Allow an unconditional monitor time to publish its stream before linking the recorder.
-  Timer {
-    interval: 400
-    running: panel.opened && panel.inputPeakNode?.name === "test_mic" && root.phase === "idle"
-    onTriggered: {
-      if (root.metering || panel.inputLevelShown) {
-        result.setText('{"ok":false,"reason":"idle microphone enabled meter"}')
-        return
-      }
-      root.phase = "recording"
-      start.running = true
     }
   }
 
