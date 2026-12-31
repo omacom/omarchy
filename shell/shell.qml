@@ -518,7 +518,7 @@ ShellRoot {
   function pluginCloneMayReadSessionLock(manifest) {
     var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
     var sourceId = metadata ? String(metadata.clonedFrom || "") : ""
-    return ["omarchy.dock", "omarchy.voice"].indexOf(sourceId) !== -1
+    return ["omarchy.dock", "omarchy.voice", "omarchy.power", "omarchy.tailscale"].indexOf(sourceId) !== -1
   }
 
   function pluginOwnsTarget(pluginId, requestedId) {
@@ -923,6 +923,9 @@ ShellRoot {
       }
     })
     if (!api) return null
+    api.sessionLocked = Qt.binding(function() {
+      return !!shell.barEntryConfigured(target) && shell.sessionLocked
+    })
     var next = ({})
     for (var id in _pluginBarEntryShellApis) next[id] = _pluginBarEntryShellApis[id]
     next[cacheKey] = api

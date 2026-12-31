@@ -25,7 +25,9 @@ Panel {
   readonly property var batteryService: bar && bar.shell && typeof bar.shell.firstPartyServiceFor === "function"
     ? bar.shell.firstPartyServiceFor("omarchy.battery") : null
   readonly property bool screenOn: !batteryService || batteryService.screenOn !== false
-  readonly property bool displayActive: root.opened && panel.visible && root.screenOn && !(root.bar && root.bar.sessionLocked)
+  readonly property bool sessionLocked: !!(root.bar
+    && (root.bar.sessionLocked || (root.bar.shell && root.bar.shell.sessionLocked)))
+  readonly property bool displayActive: root.opened && panel.visible && root.screenOn && !root.sessionLocked
   readonly property bool chargingPulseRunning: !!(panel.loadedContent && panel.loadedContent.chargingPulseRunning)
   readonly property bool refreshTimerRunning: refreshTimer.running
   readonly property bool phraseTimerRunning: phraseTimer.running
@@ -342,7 +344,7 @@ Panel {
         syncActiveProfile(batteryService.activePowerProfile)
       chargeLimitError = ""
       refreshDeferredWhileHidden = false
-      if (root.screenOn && !(root.bar && root.bar.sessionLocked)) refresh()
+      if (root.screenOn && !root.sessionLocked) refresh()
       else refreshDeferredWhileHidden = true
       var idx = profiles.indexOf(activeProfile)
       profileIndex = idx >= 0 ? idx : 0

@@ -196,9 +196,75 @@ ShellRoot {
   PluginShellApi {
     id: scopedPowerShell
     pluginId: "user.power"
+    sessionLocked: mockShell.sessionLocked
     _firstPartyServiceLookup: function(id) {
       return id === "omarchy.battery" ? scopedBatteryProxy : null
     }
+  }
+
+  PluginShellApi {
+    id: scopedTailscaleShell
+    pluginId: "user.tailscale"
+    sessionLocked: mockShell.sessionLocked
+    _firstPartyServiceLookup: function(id) {
+      return id === "omarchy.battery" ? scopedBatteryProxy : null
+    }
+  }
+
+  PluginShellApi {
+    id: scopedBatteryOnlyShell
+    pluginId: "user.power.legacy"
+    _firstPartyServiceLookup: function(id) {
+      return id === "omarchy.battery" ? scopedBatteryProxy : null
+    }
+  }
+
+  PluginBarApi {
+    id: clonedPowerBarApi
+    pluginId: "user.power"
+    moduleName: "user.power"
+    shell: scopedBatteryOnlyShell
+    foreground: "white"
+    barForeground: "white"
+    background: "black"
+    urgent: "red"
+    fontFamily: "monospace"
+    position: "top"
+    vertical: false
+    barHidden: false
+    sessionLocked: mockShell.sessionLocked
+    barSize: 28
+    foregroundAnimationEnabled: false
+    _requestPopout: function(owner) { activePopout = owner }
+    _releasePopout: function(owner) { if (activePopout === owner) activePopout = null }
+  }
+
+  QtObject {
+    id: scopedBarWithoutLock
+    property bool vertical: false
+    property string position: "top"
+    property bool barHidden: false
+    property int barSize: 28
+    property string omarchyPath: root.rootPath
+    property string fontFamily: "monospace"
+    property color foreground: "white"
+    property color barForeground: "white"
+    property color background: "black"
+    property color urgent: "red"
+    property bool foregroundAnimationEnabled: false
+    property var activePopout: null
+    property var layoutConfig: null
+    property var shell: scopedPowerShell
+    function barSizeFor(name) { return barSize }
+    function popoutAlignOf(key) { return "" }
+    function run(command) {}
+    function showTooltip(target, text) {}
+    function hideTooltip(target) {}
+    function requestPopout(owner) { activePopout = owner }
+    function releasePopout(owner) { if (activePopout === owner) activePopout = null }
+    function registerClickTarget(target) {}
+    function unregisterClickTarget(target) {}
+    function switchPanelFrom(owner, dir) { return false }
   }
 
   PluginBarStateApi {
@@ -510,6 +576,75 @@ ShellRoot {
       assertEqual(powerPanel.chargingPulseRunning, true, "cloned power panel resumes charging pulse on screen on via proxy")
       assertEqual(powerPanel.refreshDeferredWhileHidden, false, "cloned power panel clears deferred refresh once screen returns")
 
+      // Verify session lock pauses cloned power panel under PluginBarApi (built-in bar,
+      // testing bar.sessionLocked even when bar.shell.sessionLocked is false) and under
+      // a bar facade without bar.sessionLocked (testing bar.shell.sessionLocked).
+      powerPanel.bar = clonedPowerBarApi
+      assertEqual(clonedPowerBarApi.shell.sessionLocked, false, "legacy shell facade keeps sessionLocked=false")
+      mockShell.sessionLocked = true
+      assertEqual(powerPanel.displayActive, false, "cloned power panel displayActive stops on lock via PluginBarApi")
+      assertEqual(powerPanel.chargingPulseRunning, false, "cloned power panel pauses charging pulse on lock via PluginBarApi")
+      assertEqual(powerPanel.refreshTimerRunning, false, "cloned power panel pauses 5s refresh timer on lock via PluginBarApi")
+      assertEqual(powerPanel.phraseTimerRunning, false, "cloned power panel pauses phrase timer on lock via PluginBarApi")
+      mockShell.sessionLocked = false
+      assertEqual(powerPanel.displayActive, true, "cloned power panel displayActive resumes on unlock via PluginBarApi")
+      assertEqual(powerPanel.chargingPulseRunning, true, "cloned power panel resumes charging pulse on unlock via PluginBarApi")
+
+      assertEqual("sessionLocked" in scopedBarWithoutLock, false, "scopedBarWithoutLock omits bar.sessionLocked")
+      scopedBarWithoutLock.shell = scopedPowerShell
+      powerPanel.bar = scopedBarWithoutLock
+      mockShell.sessionLocked = true
+      assertEqual(powerPanel.displayActive, false, "cloned power panel pauses displayActive on lock via bar.shell.sessionLocked")
+      assertEqual(powerPanel.chargingPulseRunning, false, "cloned power panel pauses charging pulse on lock without bar.sessionLocked")
+      assertEqual(powerPanel.refreshTimerRunning, false, "cloned power panel pauses 5s refresh timer on lock without bar.sessionLocked")
+      assertEqual(powerPanel.phraseTimerRunning, false, "cloned power panel pauses phrase timer on lock without bar.sessionLocked")
+      assertEqual(powerPanel.refreshDeferredWhileHidden, true, "cloned power panel defers refresh on lock without bar.sessionLocked")
+      powerPanel.close()
+      stage = 6
+      ticks = 0
+      return
+    }
+
+    if (stage === 6) {
+      // Wait for any in-flight batteryProc from stage 5 to settle, then open
+      // the cloned power panel while locked without bar.sessionLocked.
+      if (ticks < 3) return
+      callsBeforeHidden = batteryCallCount()
+      powerPanel.open()
+      assertEqual(powerPanel.displayActive, false, "cloned power panel stays inactive when opened locked without bar.sessionLocked")
+      assertEqual(powerPanel.chargingPulseRunning, false, "cloned power panel keeps charging pulse stopped when opened locked without bar.sessionLocked")
+      assertEqual(powerPanel.refreshTimerRunning, false, "cloned power panel keeps 5s refresh timer stopped when opened locked without bar.sessionLocked")
+      assertEqual(powerPanel.refreshDeferredWhileHidden, true, "cloned power panel defers refresh when opened locked without bar.sessionLocked")
+      stage = 7
+      ticks = 0
+      return
+    }
+
+    if (stage === 7) {
+      if (ticks < 3) return
+      assertEqual(batteryCallCount(), callsBeforeHidden, "cloned power panel spawns no omarchy-battery-status while locked without bar.sessionLocked")
+      mockShell.sessionLocked = false
+      assertEqual(powerPanel.displayActive, true, "cloned power panel becomes active on unlock without bar.sessionLocked")
+      assertEqual(powerPanel.chargingPulseRunning, true, "cloned power panel starts charging pulse on unlock without bar.sessionLocked")
+      assertEqual(powerPanel.refreshTimerRunning, true, "cloned power panel starts 5s refresh timer on unlock without bar.sessionLocked")
+      assertEqual(powerPanel.refreshDeferredWhileHidden, false, "cloned power panel clears deferred refresh on unlock without bar.sessionLocked")
+      stage = 8
+      ticks = 0
+      return
+    }
+
+    if (stage === 8) {
+      if (batteryCallCount() < callsBeforeHidden + 1) {
+        if (ticks >= 15) {
+          fail("cloned power panel did not run deferred battery refresh after unlock (calls="
+            + batteryCallCount() + ", before=" + callsBeforeHidden + ")")
+          finish()
+        }
+        return
+      }
+      assertEqual(batteryCallCount(), callsBeforeHidden + 1, "cloned power panel runs one deferred battery refresh after unlock")
+
+      powerPanel.bar = mockBar
       mockBar.shell = mockShell
       mockBatteryService.activePowerProfile = "balanced"
       powerPanel.close()
@@ -518,12 +653,12 @@ ShellRoot {
       assertTrue(tailscalePanel !== null, "tailscale/Panel.qml mounts")
       if (!tailscalePanel) { finish(); return }
       tailscalePanel.open()
-      stage = 6
+      stage = 9
       ticks = 0
       return
     }
 
-    if (stage === 6) {
+    if (stage === 9) {
       var tsService = findDescendant(tailscalePanel, function(n) {
         return ("switchingAccountId" in n) && ("settingExitNodeId" in n) && ("accounts" in n)
       })
@@ -565,6 +700,21 @@ ShellRoot {
       assertEqual(accountRow.pulseRunning, true, "tailscale account pulse resumes on unlock")
       assertEqual(exitRow.spinRunning, true, "tailscale exit node spinner resumes on unlock")
 
+      // Cloned tailscale panel on a bar facade without bar.sessionLocked reads bar.shell.sessionLocked
+      scopedBarWithoutLock.shell = scopedTailscaleShell
+      tailscalePanel.bar = scopedBarWithoutLock
+      assertEqual(tailscalePanel.displayActive, true, "cloned tailscale panel is active while unlocked without bar.sessionLocked")
+      mockShell.sessionLocked = true
+      assertEqual(tailscalePanel.displayActive, false, "cloned tailscale panel pauses displayActive on lock via bar.shell.sessionLocked")
+      assertEqual(tailscalePanel.phraseTimerRunning, false, "cloned tailscale phrase timer stops on lock without bar.sessionLocked")
+      assertEqual(accountRow.pulseRunning, false, "cloned tailscale account pulse stops on lock without bar.sessionLocked")
+      assertEqual(exitRow.spinRunning, false, "cloned tailscale exit node spinner stops on lock without bar.sessionLocked")
+      mockShell.sessionLocked = false
+      assertEqual(tailscalePanel.displayActive, true, "cloned tailscale panel resumes displayActive on unlock without bar.sessionLocked")
+      assertEqual(accountRow.pulseRunning, true, "cloned tailscale account pulse resumes on unlock without bar.sessionLocked")
+      assertEqual(exitRow.spinRunning, true, "cloned tailscale exit node spinner resumes on unlock without bar.sessionLocked")
+      tailscalePanel.bar = mockBar
+
       // Closing panel while async switch/exit-node actions are still in flight
       tailscalePanel.close()
       assertEqual(tailscalePanel.phraseTimerRunning, false, "tailscale phrase timer stops on close")
@@ -579,12 +729,12 @@ ShellRoot {
 
       // 4. DockWindow: launch pulse pauses when tucked, hidden, screen off, or locked
       assertTrue(dockWindow !== null, "DockWindow.qml mounts")
-      stage = 7
+      stage = 10
       ticks = 0
       return
     }
 
-    if (stage === 7) {
+    if (stage === 10) {
       var appSlot = findDescendant(dockWindow, function(n) {
         return ("launching" in n) && ("pulseRunning" in n) && ("pulse" in n)
       })
@@ -647,23 +797,23 @@ ShellRoot {
       assertTrue(batterySvc !== null, "battery/Service.qml mounts")
       if (!batterySvc) { finish(); return }
       dpmsStateFile.setText("false\n")
-      stage = 8
+      stage = 11
       ticks = 0
       return
     }
 
-    if (stage === 8) {
+    if (stage === 11) {
       dpmsStateFile.reload()
       if ((dpmsStateFile.text() || "").trim() !== "false") return
       dpmsCallsBeforeOff = dpmsCallCount()
       batterySvc.setScreenOn(false)
       assertEqual(batterySvc.screenOn, false, "battery service records screen off")
-      stage = 9
+      stage = 12
       ticks = 0
       return
     }
 
-    if (stage === 9) {
+    if (stage === 12) {
       // Wait for screenWakeMonitor (1s) to go idle AND for the one-shot
       // screenOffVerifyTimer + hyprctl probe to run and finish cleanly.
       if (!batterySvc.screenWakeIdle || batterySvc.screenOffVerifyRunning || dpmsCallCount() < dpmsCallsBeforeOff + 1) {
@@ -678,12 +828,12 @@ ShellRoot {
       assertEqual(batterySvc.screenOn, false, "battery service keeps screenOn false while compositor reports DPMS off")
       // Flip stub DPMS to true while still idle and confirm no timer wakes it.
       dpmsStateFile.setText("true\n")
-      stage = 10
+      stage = 13
       ticks = 0
       return
     }
 
-    if (stage === 10) {
+    if (stage === 13) {
       dpmsStateFile.reload()
       if ((dpmsStateFile.text() || "").trim() !== "true") return
       if (ticks < 4) return
@@ -691,12 +841,12 @@ ShellRoot {
       assertEqual(batterySvc.screenOffVerifyRunning, false, "screenOffVerifyTimer remains stopped while idle")
       assertEqual(batterySvc.screenWakeIdle, true, "screenWakeMonitor remains idle before compositor input")
       wakeInputProc.running = true
-      stage = 11
+      stage = 14
       ticks = 0
       return
     }
 
-    if (stage === 11) {
+    if (stage === 14) {
       if (!batterySvc.screenOn) {
         if (ticks >= 25) {
           fail("battery service did not restore screenOn after late compositor input woke screenWakeMonitor (idle="

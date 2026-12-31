@@ -39,9 +39,12 @@ const installedPlugins = {
   'user.voice': { id: 'user.voice', omarchy: { clonedFrom: 'omarchy.voice' } },
   'user.dock': { id: 'user.dock', omarchy: { clonedFrom: 'omarchy.dock' } },
   'user.power': { id: 'user.power', omarchy: { clonedFrom: 'omarchy.power' } },
+  'user.tailscale': { id: 'user.tailscale', omarchy: { clonedFrom: 'omarchy.tailscale' } },
+  'user.service': { id: 'user.service', kinds: ['service'] },
   'user.other': { id: 'user.other' },
   'user.bar': { id: 'user.bar', kinds: ['bar'] },
 }
+const configuredBarEntries = new Set(['user.power', 'user.tailscale'])
 
 const makeBindable = (initial) => {
   const bindings = {}
@@ -114,7 +117,7 @@ const ctx = {
     pluginShellForBarEntry: () => null,
     barPluginMayControl: () => false,
     pluginCloneMaySummon: () => false,
-    barEntryConfigured: () => false,
+    barEntryConfigured: (id) => configuredBarEntries.has(String(id || '')),
     mutatePluginBarConfig: () => false,
   },
 }
@@ -129,6 +132,7 @@ vm.runInContext([
   extractFn('cacheWithoutPrefix'),
   extractFn('revokePluginShellApi'),
   extractFn('createScopedPluginShell'),
+  extractFn('pluginShellForBarEntry'),
 ].join('\n'), ctx)
 
 for (const name of [
@@ -140,6 +144,7 @@ for (const name of [
   'cacheWithoutPrefix',
   'revokePluginShellApi',
   'createScopedPluginShell',
+  'pluginShellForBarEntry',
 ]) {
   ctx.shell[name] = ctx[name]
 }
@@ -188,13 +193,47 @@ batteryService.chargeLimitSignals = 0
 powerBattery.refreshPowerProfile()
 strict.equal(refreshPowerProfileCalls, 1, 'cloned power battery proxy forwards refreshPowerProfile()')
 ctx.shell.sessionLocked = true
-strict.equal(powerApi.sessionLocked, false, 'bar panel clone reads lock state from PluginBarApi, not PluginShellApi')
-ctx.shell.sessionLocked = false
+strict.equal(powerApi.sessionLocked, true, 'cloned omarchy.power tracks sessionLocked=true')
 const powerProfileBefore = ctx.pluginShellCapabilityProfile(installedPlugins['user.power'], true, false)
 installedPlugins['user.power'] = { id: 'user.power' }
+strict.equal(powerApi.sessionLocked, false, 'removing clone metadata revokes power sessionLocked')
 strict.equal(powerApi.firstPartyServiceFor('omarchy.battery'), null, 'removing clone metadata revokes power battery proxy')
 const powerProfileAfter = ctx.pluginShellCapabilityProfile(installedPlugins['user.power'], true, false)
 strict.notEqual(powerProfileBefore, powerProfileAfter, 'capability profile changes when power clone access is revoked')
+ctx.shell.sessionLocked = false
+
+const tailscaleApi = ctx.createScopedPluginShell(installedPlugins['user.tailscale'], 'user.tailscale', true, false)
+const tailscaleBattery = tailscaleApi.firstPartyServiceFor('omarchy.battery')
+strict.ok(tailscaleBattery !== null, 'cloned omarchy.tailscale receives narrow battery proxy')
+ctx.shell.sessionLocked = true
+strict.equal(tailscaleApi.sessionLocked, true, 'cloned omarchy.tailscale tracks sessionLocked=true')
+const tailscaleProfileBefore = ctx.pluginShellCapabilityProfile(installedPlugins['user.tailscale'], true, false)
+installedPlugins['user.tailscale'] = { id: 'user.tailscale' }
+strict.equal(tailscaleApi.sessionLocked, false, 'removing clone metadata revokes tailscale sessionLocked')
+strict.equal(tailscaleApi.firstPartyServiceFor('omarchy.battery'), null, 'removing clone metadata revokes tailscale battery proxy')
+const tailscaleProfileAfter = ctx.pluginShellCapabilityProfile(installedPlugins['user.tailscale'], true, false)
+strict.notEqual(tailscaleProfileBefore, tailscaleProfileAfter, 'capability profile changes when tailscale clone access is revoked')
+ctx.shell.sessionLocked = false
+
+const serviceApi = ctx.createScopedPluginShell(installedPlugins['user.service'], 'user.service', true, false)
+strict.equal(serviceApi.firstPartyServiceFor('omarchy.battery'), null, 'ordinary service plugin receives no battery proxy')
+ctx.shell.sessionLocked = true
+strict.equal(serviceApi.sessionLocked, true, 'service plugin tracks sessionLocked=true')
+const serviceProfileBefore = ctx.pluginShellCapabilityProfile(installedPlugins['user.service'], true, false)
+installedPlugins['user.service'] = { id: 'user.service', kinds: ['bar-widget'] }
+strict.equal(serviceApi.sessionLocked, false, 'removing service kind revokes service sessionLocked')
+const serviceProfileAfter = ctx.pluginShellCapabilityProfile(installedPlugins['user.service'], true, false)
+strict.notEqual(serviceProfileBefore, serviceProfileAfter, 'capability profile changes when service sessionLocked access is revoked')
+ctx.shell.sessionLocked = false
+
+const barEntryApi = ctx.pluginShellForBarEntry('user.bar:slot', 'user.power')
+strict.ok(barEntryApi !== null, 'configured bar entry receives replacement-bar entry facade')
+strict.equal(barEntryApi.firstPartyServiceFor('omarchy.battery'), null, 'replacement-bar entry facade remains service-less')
+ctx.shell.sessionLocked = true
+strict.equal(barEntryApi.sessionLocked, true, 'replacement-bar entry facade tracks sessionLocked=true while configured')
+configuredBarEntries.delete('user.power')
+strict.equal(barEntryApi.sessionLocked, false, 'removing bar entry from config revokes entry facade sessionLocked')
+ctx.shell.sessionLocked = false
 
 const profileBefore = ctx.pluginShellCapabilityProfile(installedPlugins['user.voice'], true, false)
 installedPlugins['user.voice'] = { id: 'user.voice' }
