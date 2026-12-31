@@ -182,7 +182,10 @@ JS
   printf '[dark.colors]\naccent = "rgb(123456)"\n' >>"$user/single/theme.toml"
   cp "$user/single/theme.toml" "$user/both/theme.toml"
   echo '[' >"$user/broken/theme.toml"
-  for id in both broken overlay legacy; do
+  mkdir -p "$user/linked/.git" "$stock/linked"
+  cp "$stock/overlay/theme.toml" "$stock/linked/theme.toml"
+  ln -s ../single/theme.toml "$user/linked/theme.toml"
+  for id in both broken overlay legacy linked; do
     printf 'background = "#111111"\nforeground = "#eeeeee"\naccent = "#aaaaaa"\n' >"$user/$id/colors.toml"
   done
 
@@ -190,7 +193,7 @@ JS
   THEMES="$themes" run_node_test <<'JS'
 const themes = requireFromRoot('shell/plugins/welcome/WelcomeModel.js').parseThemes(process.env.THEMES)
 assertDeepEqual(themes.map(t => [t.id, t.accent]), [
-  ['both', '#123456'], ['bundled', '#abcdef'], ['legacy', '#aaaaaa'], ['overlay', '#aaaaaa'], ['single', '#123456']
+  ['both', '#123456'], ['bundled', '#abcdef'], ['legacy', '#aaaaaa'], ['linked', '#abcdef'], ['overlay', '#aaaaaa'], ['single', '#123456']
 ], 'Welcome respects user palettes over bundled themes, honors the selected mode and skips broken themes')
 JS
 )
