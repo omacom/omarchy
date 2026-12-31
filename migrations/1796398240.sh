@@ -35,7 +35,10 @@ for user_mimeapps in "${user_mimeapps_lists[@]}"; do
   fi
 done
 
-omarchy-pkg-drop gnome-disk-utility papers gnome-keyring
+omarchy-pkg-drop gnome-disk-utility papers
+# GNOME Keyring may still be required by a package-backed Omarchy runtime or
+# by Chromium's gnome-libsecret password store, so removing it is best-effort.
+omarchy-pkg-drop gnome-keyring || true
 
 # Older SDDM installs may still have the optional GNOME Keyring PAM hooks.
 if [[ -f /etc/pam.d/sddm ]]; then

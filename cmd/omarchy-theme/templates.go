@@ -20,6 +20,7 @@ var (
 
 func cmdTemplates(args []string, cio cmdIO) error {
 	iconsOnly := false
+	qt6ctOnly := false
 	nextDir := nextThemeDir()
 	colorsFile := filepath.Join(nextDir, "colors.toml")
 	iconSetDir := ""
@@ -32,6 +33,18 @@ func cmdTemplates(args []string, cio cmdIO) error {
 		colorsFile = filepath.Join(args[1], "colors.toml")
 		nextDir = args[2]
 		iconSetDir = args[3]
+	}
+
+	if len(args) > 0 && args[0] == "--qt6ct" {
+		if len(args) < 2 {
+			return usageError("Usage: omarchy-theme-set-templates --qt6ct <theme-dir> [out-dir]")
+		}
+		qt6ctOnly = true
+		colorsFile = filepath.Join(args[1], "colors.toml")
+		nextDir = args[1]
+		if len(args) >= 3 {
+			nextDir = args[2]
+		}
 	}
 
 	if isRegularFile(colorsFile) {
@@ -58,6 +71,15 @@ func cmdTemplates(args []string, cio cmdIO) error {
 				}
 				templateFiles, _ = filepath.Glob(filepath.Join(iconSetDir, "*.svg.tpl"))
 			}
+		} else if qt6ctOnly {
+			userTpl := filepath.Join(homeDir(), ".config/omarchy/themed", "qt6ct.colors.tpl")
+			builtinTpl := filepath.Join(omarchyPath(), "default/themed", "qt6ct.colors.tpl")
+			if isRegularFile(userTpl) {
+				templateFiles = append(templateFiles, userTpl)
+			}
+			if isRegularFile(builtinTpl) {
+				templateFiles = append(templateFiles, builtinTpl)
+			}
 		} else {
 			userTpls, _ := filepath.Glob(filepath.Join(homeDir(), ".config/omarchy/themed", "*.tpl"))
 			builtinTpls, _ := filepath.Glob(filepath.Join(omarchyPath(), "default/themed", "*.tpl"))
@@ -69,7 +91,7 @@ func cmdTemplates(args []string, cio cmdIO) error {
 		}
 	}
 
-	if !iconsOnly {
+	if !iconsOnly && !qt6ctOnly {
 		if err := applyThemeToml(nextDir); err != nil {
 			return err
 		}

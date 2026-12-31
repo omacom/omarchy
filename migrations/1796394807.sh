@@ -1,6 +1,8 @@
 echo "Use qt6ct for Qt apps without KDE Frameworks"
 
-omarchy-pkg-add qt6ct
+if ! pacman -Q qt6ct &>/dev/null && ! pacman -Q qt6ct-kde &>/dev/null; then
+  omarchy-pkg-add qt6ct
+fi
 
 config="${XDG_CONFIG_HOME:-$HOME/.config}/qt6ct/qt6ct.conf"
 if [[ ! -e $config && ! -L $config ]]; then
