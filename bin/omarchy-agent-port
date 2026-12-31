@@ -1,0 +1,57 @@
+#!/bin/bash
+
+# omarchy:summary=Print a free port for a server you start, one no other agent is given
+# omarchy:args=[name]
+# omarchy:examples=PORT=$(omarchy agent port) npm run dev | omarchy agent port api
+
+# The same agent gets the same port for the same name, so it can ask again
+# instead of remembering it. Agents left to pick one avoid the same busy port
+# and then choose the same other one.
+
+set -euo pipefail
+
+usage="Usage: omarchy agent port [name]"
+
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "$usage"
+  exit 0
+fi
+
+if (( $# > 1 )); then
+  echo "$usage" >&2
+  exit 2
+fi
+
+name="${1:-server}"
+if [[ $name == -* || $name =~ [[:space:]] || -z $name ]]; then
+  echo "$usage" >&2
+  exit 2
+fi
+
+session="${OMARCHY_AGENT_SESSION:-${CLAUDE_CODE_SESSION_ID:-${CODEX_THREAD_ID:-${OPENCODE_SESSION_ID:-${PI_SESSION_ID:-person}}}}}"
+session=${session//[[:space:]]/_}
+mine="$session $name"
+ports="${XDG_RUNTIME_DIR:-/tmp}/omarchy-agent-ports"
+
+mkdir -p "$(dirname "$ports")"
+touch "$ports"
+chmod 600 "$ports" 2>/dev/null || true
+
+exec 9<"$ports"
+flock 9
+
+port=$(awk -v mine="$mine" '{ p = $1; sub(/^[0-9]+ /, "") } $0 == mine { print p; exit }' "$ports")
+attempts=0
+while [[ -z $port ]]; do
+  (( ++attempts <= 200 )) || {
+    echo "Could not find a free port" >&2
+    exit 1
+  }
+  candidate=$((RANDOM % 10000 + 20000))
+  if ! grep -q "^$candidate " "$ports" && [[ -z $(ss -ltnH "sport = :$candidate") ]]; then
+    port=$candidate
+    echo "$port $mine" >>"$ports"
+  fi
+done
+
+echo "$port"
