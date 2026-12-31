@@ -77,6 +77,8 @@ if [[ ${OMARCHY_WINDOWS_TEST_NAMESPACE:-0} != 1 ]]; then
       ' _ "$ROOT/bin/omarchy-windows-vm" >/dev/null 2>&1 ||
         fail "Windows VM does not block other Apple Silicon boards"
       pass "Windows VM fails fast on apple,j714s KVM dead-loop unless overridden"
+    else
+      skip "/dev/kvm unavailable; skipping apple,j714s KVM guard checks"
     fi
   )
   pass "Windows VM writes architecture-specific RTC arguments for native guests"
