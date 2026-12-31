@@ -12,6 +12,15 @@
 # a root snapshot rollback from reverting or desynchronizing container state.
 # Skips machines whose root isn't Omarchy's btrfs @ layout, or whose target
 # paths were already customized or isolated.
+#
+# Root runs this during install, migrations, and manual recovery to mount
+# subvolumes and rewrite /etc/fstab. -p keeps a caller's environment from
+# running code in this shell before the first line (bash then ignores BASH_ENV
+# and exported functions), so an ordinary Bash launch without it is refused.
+if [[ $- != *p* ]]; then
+  echo "Refusing an unsafe Bash startup." >&2
+  exit 126
+fi
 
 set -euo pipefail
 

@@ -4,14 +4,26 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-# Verify non-root execution never elevates a user-writable checkout via sudo "$0".
+# Verify non-root self-elevation pins PACKAGED_PATH, rejects absent/untrusted
+# packaged targets, and never elevates a user-writable checkout via sudo "$0".
 if [[ -z ${APPLY_DOCKER_SANDBOX:-} && $EUID -ne 0 &&
   ! -L /var/lib/containerd && ! -L /var/lib/docker &&
   ! -e /etc/systemd/system/var-lib-containerd.mount && ! -e /etc/systemd/system/var-lib-docker.mount ]]; then
+  grep -Fxq 'PACKAGED_PATH=/usr/bin/omarchy-apply-docker' "$ROOT/bin/omarchy-apply-docker" ||
+    fail "omarchy-apply-docker must pin PACKAGED_PATH=/usr/bin/omarchy-apply-docker"
   (
     elev_tmp=$(mktemp -d)
     trap 'rm -rf "$elev_tmp"' EXIT
-    mkdir -p "$elev_tmp/bin"
+    mkdir -p "$elev_tmp/bin" "$elev_tmp/checkout"
+
+    # Build a non-destructive copy whose PACKAGED_PATH, stat, and sudo point to
+    # our temporary harness so this runs identically before and after packaging.
+    sed -e "s|^PACKAGED_PATH=.*|PACKAGED_PATH=\"$elev_tmp/packaged\"|" \
+      -e "s|/usr/bin/stat|$elev_tmp/bin/stat|g" \
+      -e "s|/usr/bin/sudo|$elev_tmp/bin/sudo|g" \
+      "$ROOT/bin/omarchy-apply-docker" >"$elev_tmp/checkout/omarchy-apply-docker"
+    chmod +x "$elev_tmp/checkout/omarchy-apply-docker"
+
     cat >"$elev_tmp/bin/findmnt" <<'SH'
 #!/bin/bash
 if [[ $* == *"-t btrfs -o SOURCE --mountpoint /"* ]]; then
@@ -24,13 +36,17 @@ if [[ $* == *"-n -o SOURCE --target"* ]]; then
 fi
 exit 1
 SH
-    cat >"$elev_tmp/bin/stat" <<'SH'
+    cat >"$elev_tmp/bin/stat" <<SH
 #!/bin/bash
-if [[ $1 == "-c" && $2 == "%i" ]]; then
+if [[ \$1 == "-c" && \$2 == "%i" ]]; then
   echo "9999"
   exit 0
 fi
-exec /usr/bin/stat "$@"
+if [[ \$3 == "$elev_tmp/packaged" && \$1 == "-c" && \$2 == "%u" ]]; then
+  echo "\${TEST_PACKAGED_UID:-0}"
+  exit 0
+fi
+exec /usr/bin/stat "\$@"
 SH
     cat >"$elev_tmp/bin/realpath" <<'SH'
 #!/bin/bash
@@ -44,16 +60,47 @@ if [[ ${@: -1} == "/etc/fstab" ]]; then
 fi
 exec /usr/bin/awk "$@"
 SH
+    cat >"$elev_tmp/bin/sudo" <<SH
+#!/bin/bash
+if [[ \$1 == "-n" && \$2 == "true" ]]; then exit 0; fi
+printf '%s\n' "\$*" >"$elev_tmp/sudo-args"
+exit 0
+SH
     chmod +x "$elev_tmp"/bin/*
     echo 'UUID=abc / btrfs rw,noatime,subvol=/@ 0 0' >"$elev_tmp/fstab"
-    if [[ ! -e /usr/bin/omarchy-apply-docker && ! -L /usr/bin/omarchy-apply-docker ]]; then
-      st=0
-      ELEV_FSTAB="$elev_tmp/fstab" PATH="$elev_tmp/bin:$PATH" \
-        "$ROOT/bin/omarchy-apply-docker" --migrate >/dev/null 2>&1 || st=$?
-      (( st == 75 )) || fail "non-root checkout must exit 75 when /usr/bin/omarchy-apply-docker is not installed yet" "exit=$st"
-    fi
+
+    # 1. Absent packaged copy exits 75 and never invokes sudo.
+    st=0
+    ELEV_FSTAB="$elev_tmp/fstab" PATH="$elev_tmp/bin:$PATH" \
+      "$elev_tmp/checkout/omarchy-apply-docker" --migrate >/dev/null 2>&1 || st=$?
+    (( st == 75 )) && [[ ! -e $elev_tmp/sudo-args ]] ||
+      fail "missing packaged copy must exit 75 without invoking sudo" "exit=$st"
+
+    # 2. Symlinked or group-writable packaged copy is refused with exit 1.
+    ln -s "$elev_tmp/checkout/omarchy-apply-docker" "$elev_tmp/packaged"
+    st=0
+    ELEV_FSTAB="$elev_tmp/fstab" PATH="$elev_tmp/bin:$PATH" \
+      "$elev_tmp/checkout/omarchy-apply-docker" --migrate >/dev/null 2>&1 || st=$?
+    (( st == 1 )) && [[ ! -e $elev_tmp/sudo-args ]] ||
+      fail "symlinked packaged copy must be refused with exit 1" "exit=$st"
+    rm -f "$elev_tmp/packaged"
+
+    cp "$elev_tmp/checkout/omarchy-apply-docker" "$elev_tmp/packaged"
+    chmod 775 "$elev_tmp/packaged"
+    st=0
+    ELEV_FSTAB="$elev_tmp/fstab" PATH="$elev_tmp/bin:$PATH" \
+      "$elev_tmp/checkout/omarchy-apply-docker" --migrate >/dev/null 2>&1 || st=$?
+    (( st == 1 )) && [[ ! -e $elev_tmp/sudo-args ]] ||
+      fail "group-writable packaged copy must be refused with exit 1" "exit=$st"
+
+    # 3. Trusted root-owned 0755 packaged copy elevates PACKAGED_PATH (never checkout $0).
+    chmod 755 "$elev_tmp/packaged"
+    ELEV_FSTAB="$elev_tmp/fstab" PATH="$elev_tmp/bin:$PATH" \
+      "$elev_tmp/checkout/omarchy-apply-docker" --migrate >/dev/null
+    [[ $(cat "$elev_tmp/sudo-args" 2>/dev/null || true) == "$elev_tmp/packaged --migrate" ]] ||
+      fail "non-root elevation must invoke PACKAGED_PATH, never the checkout copy" "$(cat "$elev_tmp/sudo-args" 2>/dev/null || true)"
   )
-  pass "non-root checkout refuses to elevate user-writable script when packaged copy is absent"
+  pass "non-root elevation enforces trusted PACKAGED_PATH and never elevates checkout scripts"
 fi
 
 if [[ -z ${APPLY_DOCKER_SANDBOX:-} ]]; then
@@ -64,11 +111,6 @@ if [[ -z ${APPLY_DOCKER_SANDBOX:-} ]]; then
   exit 0
 fi
 
-# Verify root entrypoint runs with bash -p (privileged mode).
-[[ $(head -n1 "$ROOT/bin/omarchy-apply-docker") == "#!/bin/bash -p" ]] ||
-  fail "bin/omarchy-apply-docker must use #!/bin/bash -p"
-pass "omarchy-apply-docker uses #!/bin/bash -p"
-
 test_tmp=$(mktemp -d)
 cleanup_test() {
   /usr/bin/umount -l /var/lib/docker 2>/dev/null || true
@@ -78,6 +120,19 @@ cleanup_test() {
   rm -rf "$test_tmp"
 }
 trap cleanup_test EXIT
+
+# -p in the shebang keeps exported functions and BASH_ENV out; an ordinary Bash
+# launch with a decoy -p argument must be refused with exit 126, while direct
+# execution via the shebang must suppress BASH_ENV.
+printf ': >"%s/bash-env-ran"\n' "$test_tmp" >"$test_tmp/env-inject"
+BASH_ENV="$test_tmp/env-inject" "$ROOT/bin/omarchy-apply-docker" --help >/dev/null
+[[ ! -e $test_tmp/bash-env-ran ]] ||
+  fail "direct execution via #!/bin/bash -p must suppress BASH_ENV"
+status=0
+/usr/bin/bash "$ROOT/bin/omarchy-apply-docker" -p >/dev/null 2>"$test_tmp/bash-p.err" || status=$?
+(( status == 126 )) && grep -Fq "Refusing an unsafe Bash startup." "$test_tmp/bash-p.err" ||
+  fail "ordinary Bash launch with decoy -p must exit 126" "exit=$status err=$(cat "$test_tmp/bash-p.err" 2>/dev/null || true)"
+pass "omarchy-apply-docker suppresses BASH_ENV and refuses ordinary Bash launches with decoy -p"
 mkdir -p "$test_tmp"/{bin,poison,etc/systemd/system,var/lib,top/@/var/lib}
 [[ ! -d /etc/alternatives ]] || cp -rP /etc/alternatives "$test_tmp/etc/"
 touch "$test_tmp/etc/fstab"
