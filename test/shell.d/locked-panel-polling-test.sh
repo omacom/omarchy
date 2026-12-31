@@ -69,8 +69,10 @@ qml_fixture_scratch
 
 monitor_calls="$QML_FIXTURE_TMP/monitor-state-calls.log"
 audio_calls="$QML_FIXTURE_TMP/audio-avail-calls.log"
+airpods_starts="$QML_FIXTURE_TMP/airpods-starts.log"
 : >"$monitor_calls"
 : >"$audio_calls"
+: >"$airpods_starts"
 
 cat >"$QML_FIXTURE_TMP/bin/omarchy-monitor-state" <<'STUB'
 #!/bin/bash
@@ -89,6 +91,17 @@ exec 9>>"$OMARCHY_QML_TEST_AUDIO_CALLS"
 flock 9
 printf '%s\n' "${1:-sinks}" >&9
 flock -u 9
+STUB
+
+cat >"$QML_FIXTURE_TMP/bin/omarchy-audio-airpods" <<'STUB'
+#!/bin/bash
+set -euo pipefail
+exec 9>>"$OMARCHY_QML_TEST_AIRPODS_STARTS"
+flock 9
+printf '%s\n' "${1:-}" >&9
+flock -u 9
+printf '{"mode":"anc","battery":{"left":80,"right":80}}\n'
+exec sleep 30
 STUB
 
 cat >"$QML_FIXTURE_TMP/bin/omarchy-audio-output-sink" <<'STUB'
@@ -114,6 +127,7 @@ STUB
 chmod +x \
   "$QML_FIXTURE_TMP/bin/omarchy-monitor-state" \
   "$QML_FIXTURE_TMP/bin/omarchy-audio-sink-availability" \
+  "$QML_FIXTURE_TMP/bin/omarchy-audio-airpods" \
   "$QML_FIXTURE_TMP/bin/omarchy-audio-output-sink" \
   "$QML_FIXTURE_TMP/bin/pactl" \
   "$QML_FIXTURE_TMP/bin/curl" \
@@ -121,6 +135,7 @@ chmod +x \
 
 OMARCHY_QML_TEST_MONITOR_CALLS="$monitor_calls" \
   OMARCHY_QML_TEST_AUDIO_CALLS="$audio_calls" \
+  OMARCHY_QML_TEST_AIRPODS_STARTS="$airpods_starts" \
   run_qml_fixture locked-panel-polling \
   "bluetooth, monitor, audio, and elsewhen panels pause discovery and polling while locked" \
   Ui Commons

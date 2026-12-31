@@ -639,8 +639,11 @@ Panel {
 
   // ---- AirPods: listening modes and battery on the selected output's row ----
 
+  property string airpodsAddressOverride: ""
   readonly property var airpods: PulseAudio.defaultPort?.airpods ?? null
-  readonly property string airpodsAddress: airpods ? String(nodeProps(sink)["api.bluez5.address"] || "") : ""
+  readonly property string airpodsAddress: airpodsAddressOverride !== ""
+    ? airpodsAddressOverride
+    : (airpods ? String(nodeProps(sink)["api.bluez5.address"] || "") : "")
   // What the AirPods last reported; empty while the panel is closed.
   property var airpodsState: ({})
   // Only models with listening modes report one. These two are plain booleans so

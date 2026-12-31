@@ -11,6 +11,7 @@ ShellRoot {
   readonly property string rootPath: Quickshell.env("OMARCHY_PATH")
   readonly property string monitorCallsPath: Quickshell.env("OMARCHY_QML_TEST_MONITOR_CALLS")
   readonly property string audioCallsPath: Quickshell.env("OMARCHY_QML_TEST_AUDIO_CALLS")
+  readonly property string airpodsStartsPath: Quickshell.env("OMARCHY_QML_TEST_AIRPODS_STARTS")
 
   property var failures: []
   property bool finished: false
@@ -22,6 +23,7 @@ ShellRoot {
   property int ticks: 0
   property int monitorCallsBefore: 0
   property int audioCallsBefore: 0
+  property int airpodsStartsBefore: 0
 
   function fail(message) {
     failures.push(String(message))
@@ -58,6 +60,13 @@ ShellRoot {
   FileView {
     id: audioCallsFile
     path: root.audioCallsPath
+    blockAllReads: true
+    printErrors: false
+  }
+
+  FileView {
+    id: airpodsStartsFile
+    path: root.airpodsStartsPath
     blockAllReads: true
     printErrors: false
   }
@@ -326,9 +335,10 @@ ShellRoot {
     }
 
     if (stage === 5) {
-      if (!audioPanel.availabilityPollRunning || lineCount(audioCallsFile) < 2) {
+      if (!audioPanel.availabilityPollRunning || lineCount(audioCallsFile) < 2
+          || lineCount(airpodsStartsFile) < 1 || audioPanel.airpodsState.mode !== "anc") {
         if (ticks >= 20) {
-          fail("audio panel did not start availability polling when opened unlocked")
+          fail("audio panel did not start availability polling and AirPods link when opened unlocked")
           finish()
         }
         return
@@ -336,9 +346,11 @@ ShellRoot {
       mockBar.sessionLocked = true
       assertEqual(audioPanel.panelVisibleActive, false, "audio panelVisibleActive is false while locked")
       assertEqual(audioPanel.availabilityPollRunning, false, "audio availabilityPoll stops on lock")
+      assertEqual(audioPanel.airpodsState.mode, undefined, "audio airpodsLink clears state and stops on lock")
       audioCallsBefore = lineCount(audioCallsFile)
+      airpodsStartsBefore = lineCount(airpodsStartsFile)
 
-      // Unlock restarts triggeredOnStart availabilityPoll well before 5s.
+      // Unlock restarts triggeredOnStart availabilityPoll and respawns omarchy-audio-airpods.
       mockBar.sessionLocked = false
       assertEqual(audioPanel.availabilityPollRunning, true, "audio availabilityPoll resumes on unlock")
       stage = 6
@@ -347,9 +359,11 @@ ShellRoot {
     }
 
     if (stage === 6) {
-      if (lineCount(audioCallsFile) < audioCallsBefore + 2) {
+      if (lineCount(audioCallsFile) < audioCallsBefore + 2
+          || lineCount(airpodsStartsFile) <= airpodsStartsBefore
+          || audioPanel.airpodsState.mode !== "anc") {
         if (ticks >= 15) {
-          fail("audio panel did not refresh sink/source availability within 1.5s of unlock")
+          fail("audio panel did not refresh availability and restart omarchy-audio-airpods within 1.5s of unlock")
           finish()
         }
         return
@@ -357,6 +371,7 @@ ShellRoot {
       audioPanel.close()
       mockBar.sessionLocked = true
       audioCallsBefore = lineCount(audioCallsFile)
+      airpodsStartsBefore = lineCount(airpodsStartsFile)
       audioPanel.open()
       assertEqual(audioPanel.availabilityPollRunning, false, "audio opened while locked does not start availabilityPoll")
       stage = 65
@@ -365,10 +380,11 @@ ShellRoot {
     }
 
     if (stage === 65) {
-      // Wait past any async child-process launch so a stray availability probe
-      // while open and locked would be recorded in the call log.
+      // Wait past any async child-process launch so a stray availability or
+      // AirPods spawn while open and locked would be recorded in the call logs.
       if (ticks < 4) return
       assertEqual(lineCount(audioCallsFile), audioCallsBefore, "audio opened while locked spawns no availability probes")
+      assertEqual(lineCount(airpodsStartsFile), airpodsStartsBefore, "audio opened while locked spawns no AirPods link")
       audioPanel.close()
       mockBar.sessionLocked = false
       stage = 66
@@ -379,6 +395,7 @@ ShellRoot {
     if (stage === 66) {
       if (ticks < 3) return
       assertEqual(lineCount(audioCallsFile), audioCallsBefore, "unlocking after closing audio spawns no availability probes")
+      assertEqual(lineCount(airpodsStartsFile), airpodsStartsBefore, "unlocking after closing audio spawns no AirPods link")
 
       // 4. Elsewhen panel: pauses 1s clock, 5m refresh, 15m facts, and globe visibility on lock.
       assertTrue(elsewhenPanel !== null, "elsewhen/Panel.qml mounts")
@@ -459,7 +476,7 @@ ShellRoot {
     var audioComp = Qt.createComponent("file://" + rootPath + "/shell/plugins/panels/audio/Panel.qml", Component.PreferSynchronous)
     assertEqual(audioComp.status, Component.Ready, "audio/Panel.qml compiles: " + audioComp.errorString())
     if (audioComp.status === Component.Ready) {
-      audioPanel = audioComp.createObject(barHost, { bar: mockBar })
+      audioPanel = audioComp.createObject(barHost, { bar: mockBar, airpodsAddressOverride: "AA:BB:CC:DD:EE:FF" })
     }
 
     var elseComp = Qt.createComponent("file://" + rootPath + "/shell/plugins/panels/elsewhen/Panel.qml", Component.PreferSynchronous)
