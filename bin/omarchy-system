@@ -72,6 +72,15 @@ notify_failure() {
   omarchy-notification-send -u critical "$title" "$body"
 }
 
+# Whether pacman is writing packages or running the hooks after them. Stopping
+# it there can leave the machine unable to boot. A pacman that is downloading or
+# waiting for an answer has not logged the start of its transaction yet.
+packages_changing() {
+  local lock=${OMARCHY_PACMAN_LOCK:-/var/lib/pacman/db.lck} log=${OMARCHY_PACMAN_LOG:-/var/log/pacman.log}
+  [[ -e $lock ]] && pgrep -x pacman >/dev/null &&
+    [[ $(grep -E "Running '([^ ]*/)?pacman |transaction started" "$log" 2>/dev/null | grep -v "pacman -F" | tail -n 1) == *"transaction started" ]]
+}
+
 exit_session() {
   # systemctl only finds out the firmware can't do it after the apps are gone.
   if [[ $action == "firmware" ]]; then
@@ -147,6 +156,14 @@ elif [[ ${2:-} == "--execute" ]]; then
     exit "$status"
   fi
 elif [[ -z ${2:-} ]]; then
+  # Signing out is how Tiny locks, also before sleep, so there it goes ahead.
+  if [[ $action != "logout" || ${OMARCHY_TINY:-} != "1" ]] && packages_changing; then
+    title=$(omarchy-i18n system.packagesChanging)
+    body=$(omarchy-i18n system.packagesChangingRetry)
+    echo "$title. $body" >&2
+    omarchy-notification-send -u critical "$title" "$body"
+    exit 1
+  fi
   # Survive closing the terminal that requested the session exit.
   systemd-run --user --collect --quiet --property=Type=exec --property=RuntimeMaxSec=30s \
     --setenv=PATH --setenv=HYPRLAND_INSTANCE_SIGNATURE --setenv=OMARCHY_PATH \

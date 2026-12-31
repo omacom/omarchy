@@ -468,6 +468,8 @@
   "system.logoutFailed": "Logout failed",
   "system.logoutRetry": "Could not complete logout. Please try again.",
   "system.rebootFailed": "Reboot failed",
+  "system.packagesChanging": "Packages are still being installed",
+  "system.packagesChangingRetry": "Stopping now could leave this computer unable to start. Try again when it's done.",
   "system.rebootRetry": "Could not complete reboot. Please try again.",
   "system.rebooting": "Rebooting",
   "system.rebootingToFirmware": "Rebooting to BIOS",

@@ -189,6 +189,35 @@ for action in reboot shutdown logout; do
   pass "$action leaves state and windows alone when scheduling fails"
 done
 
+# Closing the windows would end the update running in one of them.
+cat >"$mock_bin/pgrep" <<'SH'
+#!/bin/bash
+[[ ${PACMAN_RUNNING:-false} == "true" ]]
+SH
+chmod +x "$mock_bin/pgrep"
+export OMARCHY_PACMAN_LOCK="$test_tmp/db.lck" OMARCHY_PACMAN_LOG="$test_tmp/pacman.log"
+touch "$OMARCHY_PACMAN_LOCK"
+cat >"$OMARCHY_PACMAN_LOG" <<'LOG'
+[2026-12-29T02:00:00+0000] [PACMAN] Running 'pacman -S foot'
+[2026-12-29T02:00:01+0000] [ALPM] transaction started
+[2026-12-29T02:00:02+0000] [ALPM] transaction completed
+[2026-12-29T02:53:51+0000] [PACMAN] Running '/usr/bin/pacman -Syu'
+LOG
+PACMAN_RUNNING=true run_power_command reboot 2>/dev/null || fail "reboot goes ahead while pacman waits for an answer"
+printf '%s\n' "[2026-12-29T02:53:52+0000] [ALPM] transaction started" \
+  "[2026-12-29T02:53:54+0000] [ALPM] transaction completed" >>"$OMARCHY_PACMAN_LOG"
+for action in reboot firmware shutdown logout; do
+  if PACMAN_RUNNING=true run_power_command "$action" 2>/dev/null; then
+    fail "$action waits for the packages and their hooks"
+  fi
+  [[ $(<"$call_log") == "omarchy-notification-send -u critical "* ]] || fail "$action says why it didn't happen and leaves windows alone" "$(<"$call_log")"
+  run_power_command "$action" || fail "a lock left behind doesn't stop $action"
+done
+PACMAN_RUNNING=true OMARCHY_TINY=1 run_power_command logout || fail "Tiny can still lock, which signs out"
+pass "no action stops pacman halfway"
+unset OMARCHY_PACMAN_LOCK OMARCHY_PACMAN_LOG
+
+run_power_command shutdown
 for failure in FAIL_INHIBIT FAIL_POWEROFF; do
   : >"$call_log"
   rm -f "$CALL_LOG.grace"
