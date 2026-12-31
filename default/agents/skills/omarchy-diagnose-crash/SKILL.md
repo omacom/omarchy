@@ -113,10 +113,15 @@ that page appear on omacom/omarchy as "Kernel panic: ..." issues; search them
 for the same faulting function before treating a panic as new.
 
 **Rule out the boring causes.** Read the minutes before the stop for OOM kills,
-`nvme`, `I/O error` or `BTRFS` errors, `mce` or `Hardware Error`, GPU ring
-timeouts or resets, and thermal messages. A failing disk can stop the journal
-itself, so check the drive while you are there: `sudo smartctl -a /dev/nvme0`
-for its critical warning and media error count.
+`nvme`, `ata`, `scsi`, `I/O error` or `BTRFS` errors, `mce` or `Hardware Error`,
+GPU ring timeouts or resets, and thermal messages. A failing disk can stop the
+journal itself, so check the system drive while you are there: list drives with
+`smartctl --scan` (or `lsblk -dno NAME,TYPE,MODEL,TRAN`), then inspect the root
+drive with `smartctl -a <device>` for overall SMART health, NVMe critical
+warning and media errors, or SATA reallocated, pending and uncorrectable
+sectors. `smartctl` needs root, so follow the Privilege Escalation rules in the
+`omarchy` skill (`pkexec` with a reason when you have no password terminal, or
+give the user the `sudo` command to run in their terminal).
 
 **Say what the silence means.** A journal that stops on ordinary lines, with no
 pstore record and no panic screen, leaves a short list: a hard lockup (Omarchy
@@ -126,7 +131,11 @@ storage, or the firmware cutting power over heat or power delivery. Say so
 plainly; do not promote one of them to the cause without evidence.
 
 **Offer to catch the next one.** When the evidence runs out, offer the settings
-that would record the next crash, and apply them only when the user agrees:
+that would record the next crash, and apply them only when the user agrees.
+Do not run `sudo` directly from an agent without a password terminal: give these
+commands for the user to run in their terminal, or run each privileged step
+through `pkexec` with an `omarchy-shell -q omarchy.polkit expect` reason as
+described in the `omarchy` skill's Privilege Escalation section:
 
 ```bash
 sudo omarchy-boot-cmdline set pstore efi_pstore.pstore_disable=0
@@ -145,8 +154,9 @@ CPU stuck for about 20 seconds into a panic, so a machine that would have
 recovered from a long stall restarts instead. Catching hard lockups too means
 `kernel.nmi_watchdog = 1` and `kernel.hardlockup_panic = 1` in a file that sorts
 after `99-omarchy-nmi-watchdog.conf`, at a small battery cost. To undo, run
-`sudo omarchy-boot-cmdline unset pstore`, `sudo omarchy-boot-rebuild`,
-`sudo systemctl disable systemd-pstore`, and delete the sysctl files.
+`omarchy-boot-cmdline unset pstore`, `omarchy-boot-rebuild`, and
+`systemctl disable systemd-pstore` (with `sudo` in a terminal or `pkexec` with
+a reason), delete the sysctl files, and reboot.
 
 ## Report
 
