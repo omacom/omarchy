@@ -108,6 +108,7 @@ async function until(check) {
 try {
   assert.equal((await change('set', { key: 'colors.accent', value: '#000000' })).status, 403, 'changes need the page session');
   assert.equal((await request('GET', '/wallpaper?theme=tea-house&name=1-lantern.jpg&picked=1')).status, 403);
+  assert.equal((await request('GET', '/theme-saver?theme=tea-house')).status, 403);
 
   const page = await request('GET', ready.bootUrl.slice(ready.shellOrigin.length));
   assert.equal(page.status, 200);
@@ -164,6 +165,32 @@ try {
   assert.equal(intros(), '2-garden.mp4');
   assert.equal(colors(), before);
   assert.equal(fs.readFileSync(path.join(theme, '.git/HEAD'), 'utf8'), 'kept');
+
+  // A movie wins, and only an unchanged copy of a shipped shader may reach WebGL.
+  const saver = path.join(theme, 'screensaver');
+  fs.cpSync(path.join(root, 'themes/omac-os-9/screensaver'), saver, { recursive: true });
+  const saverUrl = async () => '/theme-saver?theme=tea-house&v=' + (await state())[0].saver.v;
+  assert.ok((await request('GET', await saverUrl())).json().source);
+  fs.unlinkSync(path.join(saver, 'image2.png'));
+  fs.symlinkSync(path.join(saver, 'image1.png'), path.join(saver, 'image2.png'));
+  assert.deepEqual((await request('GET', await saverUrl())).json(), { missingImage: 2 });
+  fs.appendFileSync(path.join(saver, 'screensaver.frag'), '\n// changed');
+  assert.deepEqual((await request('GET', await saverUrl())).json(), { unsupported: true });
+  fs.writeFileSync(path.join(saver, 'screensaver.webm'), 'a movie');
+  const movie = await saverUrl();
+  headers.Range = 'bytes=-5';
+  const part = await request('GET', movie);
+  delete headers.Range;
+  assert.equal(part.status, 206);
+  assert.equal(part.text, 'movie');
+  headers.Range = 'bytes=99-';
+  assert.equal((await request('GET', movie)).status, 416);
+  delete headers.Range;
+  fs.renameSync(saver, saver + '-old');
+  fs.symlinkSync(saver + '-old', saver);
+  assert.equal((await request('GET', movie)).status, 404);
+  fs.unlinkSync(saver);
+  fs.rmSync(saver + '-old', { recursive: true });
 
   // A theme from a git repo may not lead to pictures elsewhere.
   const elsewhere = path.join(process.env.HOME, 'Pictures');

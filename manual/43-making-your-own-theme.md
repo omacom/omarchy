@@ -38,7 +38,7 @@ A theme can go beyond colors and bring its own of each. They show while your the
 
 - `icons/` holds app icons, laid out like [an icon set](39-themes.md). To use a set Omarchy already has, name it in `theme.toml` instead: `name = "Cutout"` under `[icons]`. With both, your icons go over that set.
 - `cursors/` holds mouse cursors, laid out like a cursor set.
-- `screensaver/` holds a `screensaver.mp4` that loops, or a `screensaver.frag` shader for the graphics card to draw.
+- `screensaver/` holds a looping movie (`screensaver.mp4` or `screensaver.webm`) or a `screensaver.frag` shader for the graphics card to draw. Open _Preview screensaver_ in Theme Studio to watch it without applying the theme. Movies play silently. Studio can only preview shaders that ship with Omarchy.
 - `fonts/` holds fonts for the bar, menus and notifications. `family`, the font's name, and `file`, its file in the folder, pick one: under `[font]` in `shell.toml` for a theme with a `colors.toml`, or under `[shell.font]` for one with a `theme.toml`, which holds the whole theme and takes the place of `colors.toml`. The terminal keeps the font people picked, unless a `theme.toml` has a `font` under `[terminal]`.
 
 ### Theming apps Omarchy doesn't cover

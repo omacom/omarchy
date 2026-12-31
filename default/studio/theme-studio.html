@@ -134,6 +134,14 @@
 #looks input[type="range"] { grid-column: 1 / 3; width: 100%; accent-color: var(--accent); }
 #looks output { color: var(--ink); }
 #looks select { font: inherit; color: var(--ink); background: var(--surface-hi); border: 0; padding: 2px 4px; }
+#theme-saver summary { color: var(--ink); font-size: 12px; font-weight: 700; cursor: pointer; }
+#theme-saver summary:hover { color: var(--accent); }
+#stage:has(#theme-saver[open]) { container-type: size; }
+#saver-preview {
+  width: min(100%, 640px, (100cqh - 54px) * 16 / 9); aspect-ratio: 16 / 9; margin: 8px auto 0; display: grid; place-items: center;
+  background: black; color: white; font-size: 13px; text-align: center;
+}
+#saver-preview :is(canvas, video) { width: 100%; height: 100%; object-fit: cover; }
 #elements { display: flex; flex-wrap: wrap; gap: 6px; }
 #elements > * { padding: 3px 9px; font-size: 11.5px; border: 1px solid var(--border); color: var(--ink); }
 #elements button { color: var(--dim); background: none; border-style: dashed; border-color: var(--border-hi); }
@@ -209,6 +217,10 @@
           <div class="strip-head"><strong>In this theme</strong><span id="elements-hint"></span></div>
           <div id="elements"></div>
         </section>
+        <details id="theme-saver" class="hidden">
+          <summary>Preview screensaver</summary>
+          <div id="saver-preview" role="status"></div>
+        </details>
         <section>
           <div class="strip-head"><strong>Wallpapers</strong><span>Click to preview; the first is shown when the theme is applied</span></div>
           <div class="walls" id="wallpapers"></div>
@@ -595,7 +607,7 @@
     ['Desktop icons', (_theme, has) => has('desktop'), 'icons on the desktop'],
     ['Cursors', (theme, has) => theme.cursors || has('cursors'), 'a mouse cursor set'],
     ['Logo in About', (_theme, has) => has('branding.about'), 'a logo for About'],
-    ['Screensaver', (_theme, has) => has('branding.screensaver'), 'a logo for the screensaver'],
+    ['Screensaver logo', (_theme, has) => has('branding.screensaver'), 'a logo for the screensaver'],
     ['Keyboard lights', (_theme, has) => has('keyboard'), 'a color for the keyboard lights'],
   ];
 
@@ -610,6 +622,69 @@
     if (html !== elementsHtml) $('elements').innerHTML = elementsHtml = html;
     $('elements-hint').textContent = missing.length ? 'Click one to have the agent add it' : 'It has everything a theme can hold';
   }
+
+  // Keep a movie or a GPU context only while someone is looking at it.
+  const saver = $('theme-saver');
+  const preview = $('saver-preview');
+  let visibleSaver = false, showingSaver, saverController;
+  async function renderSaver() {
+    const scene = findTheme(activeItem)?.saver;
+    saver.classList.toggle('hidden', !scene);
+    if (!scene) saver.open = false;
+    const url = scene && saver.open && visibleSaver && !document.hidden
+      ? `/theme-saver?${new URLSearchParams({ theme: activeItem, v: scene.v })}` : '';
+    if (showingSaver === url) return;
+    showingSaver = url;
+    saverController?.abort();
+    preview.replaceChildren();
+    if (!url) return;
+    saverController = new AbortController();
+    const { signal } = saverController;
+    const failed = message => {
+      if (signal.aborted) return;
+      saverController.abort();
+      preview.textContent = message;
+    };
+    try {
+      if (scene.kind !== 'frag') {
+        const video = document.createElement('video');
+        video.playsInline = video.loop = video.muted = true;
+        video.onerror = () => failed('This video could not be played in Studio.');
+        signal.addEventListener('abort', () => {
+          video.pause();
+          video.removeAttribute('src');
+          video.load();
+        }, { once: true });
+        video.src = url;
+        preview.append(video);
+        await video.play();
+      } else {
+        const response = await fetch(url, { signal });
+        if (!response.ok) throw new Error('Missing screensaver');
+        const shader = await response.json();
+        if (shader.unsupported) return failed('Studio can preview only shaders shipped with Omarchy.');
+        const missingImage = index => failed(`Screensaver image${index} is missing or unreadable.`);
+        if (shader.missingImage) return missingImage(shader.missingImage);
+        const { drawShader } = await import('/theme-shader.js');
+        if (signal.aborted) return;
+        const canvas = document.createElement('canvas');
+        canvas.addEventListener('webglcontextlost', () => failed('WebGL is unavailable.'), { signal });
+        preview.append(canvas);
+        await drawShader(canvas, shader, signal, missingImage);
+      }
+    } catch {
+      failed(scene.kind === 'frag' ? 'This preview needs WebGL 2 and a supported shader.' : 'This video could not be played in Studio.');
+    }
+  }
+  new IntersectionObserver(entries => {
+    visibleSaver = entries.at(-1).isIntersecting;
+    renderSaver();
+  }).observe(preview);
+  saver.addEventListener('toggle', () => {
+    if (saver.open) saver.scrollIntoView({ block: 'nearest' });
+    renderSaver();
+  });
+  document.addEventListener('visibilitychange', renderSaver);
 
   function renderModes(theme) {
     $('modes').classList.toggle('hidden', Object.keys(theme.modes).length < 2);
@@ -651,6 +726,7 @@
     $('new-wait').classList.toggle('hidden', !running);
     $('theme-stage').classList.toggle('hidden', !theme);
     $('theme-stage').classList.toggle('locked', running);
+    renderSaver();
     $('colors-hint').textContent = running ? 'The agent is working on them' : 'Click a color to change it';
     $('composer-path').textContent = `~/.config/omarchy/themes/${theme ? activeItem : '<new>'}`;
     if (theme) {
@@ -667,6 +743,7 @@
   }
 
   function openTheme(key) {
+    saver.open = false;
     activeItem = findTheme(key) ? key : '__new__';
     shownMode = '';
     shownWallpaper = null;
