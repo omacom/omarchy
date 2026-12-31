@@ -193,39 +193,43 @@ func codexProvidersPath() string {
 
 func CodexProviderURLs() map[string]string {
 	path := codexProvidersPath()
-	homes := Obj(ReadJSON(path)["homes"])
 	key := CodexHome()
-	known := map[string]string{}
-	if rawKnown, ok := homes[key].(map[string]any); ok {
-		for pid, rawURL := range rawKnown {
-			if u, ok := rawURL.(string); ok && u != "" && !CodexNativeKey(pid) {
-				known[pid] = u
+	var urls map[string]string
+	_ = os.MkdirAll(filepath.Dir(path), 0o755)
+	WithExclusiveLock(path+".lock", func() {
+		homes := Obj(ReadJSON(path)["homes"])
+		known := map[string]string{}
+		if rawKnown, ok := homes[key].(map[string]any); ok {
+			for pid, rawURL := range rawKnown {
+				if u, ok := rawURL.(string); ok && u != "" && !CodexNativeKey(pid) {
+					known[pid] = u
+				}
 			}
 		}
-	}
-	urls := make(map[string]string, len(known))
-	for pid, u := range known {
-		urls[pid] = u
-	}
-	for pid, u := range CodexConfigURLs() {
-		urls[pid] = u
-	}
-	remembered := map[string]string{}
-	for pid, u := range urls {
-		if u != "" && !CodexNativeKey(pid) {
-			remembered[pid] = u
+		urls = make(map[string]string, len(known))
+		for pid, u := range known {
+			urls[pid] = u
 		}
-	}
-	if !matchEqual(remembered, known) {
-		newHomes := make(map[string]any, len(homes)+1)
-		for k, v := range homes {
-			newHomes[k] = v
+		for pid, u := range CodexConfigURLs() {
+			urls[pid] = u
 		}
-		newHomes[key] = remembered
-		if err := WriteJSON(path, map[string]any{"homes": newHomes}); err != nil {
-			Warn("could not remember Codex providers (" + err.Error() + ")")
+		remembered := map[string]string{}
+		for pid, u := range urls {
+			if u != "" && !CodexNativeKey(pid) {
+				remembered[pid] = u
+			}
 		}
-	}
+		if !matchEqual(remembered, known) {
+			newHomes := make(map[string]any, len(homes)+1)
+			for k, v := range homes {
+				newHomes[k] = v
+			}
+			newHomes[key] = remembered
+			if err := WriteJSON(path, map[string]any{"homes": newHomes}); err != nil {
+				Warn("could not remember Codex providers (" + err.Error() + ")")
+			}
+		}
+	})
 	return urls
 }
 

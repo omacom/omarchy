@@ -52,6 +52,10 @@ While you're recording, a little indicator shows up in the top bar. Click it to 
 
 Stopping does a bit of tidying before it hands you the file: the first frame gets trimmed, and if there's audio, its loudness is evened out (to -14 LUFS) and the pop at the very start is muted out. Then a notification appears with a thumbnail from the recording. Choose _Open_ to play the file in Omaview, or _Cut_ to trim it in Omacut.
 
+### Visible hotkeys
+
+Making a screencast? Turn on _Trigger > Toggle > Visible Hotkeys On_ (or run `omarchy toggle visible-hotkeys`), and every hotkey you press shows up on screen as a row of keys. Only combinations with `Super`, `Ctrl` or `Alt` are shown, never what you type, so a password won't end up in the recording. _Visible Hotkeys Off_ in the same place turns it off again.
+
 ### The webcam overlay
 
 When you record with a webcam, the camera appears as a pinned, cropped portrait window in the bottom-right corner of whatever you're recording. If it's sitting on top of something you need, resize it on the fly:

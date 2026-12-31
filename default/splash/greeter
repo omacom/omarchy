@@ -28,6 +28,14 @@ if [[ -e /run/omarchy-splash-hold/adopt ]]; then
   export AQ_SPLASH_ADOPT=1
 fi
 
+# When a desktop ends behind someone else's, its console gets this login screen
+# while theirs is showing. Hyprland would bring its console up, so it waits.
+if [[ -e /etc/omarchy/people && -n ${XDG_VTNR:-} ]]; then
+  until [[ $(</sys/class/tty/tty0/active) == "tty$XDG_VTNR" ]]; do
+    sleep 1
+  done
+fi
+
 # Hyprland itself, not start-hyprland: after a crash that restarts it in safe
 # mode, which ignores --config and so has no greeter. greetd starts a new
 # greeter when this one ends, however it ends. Its output goes to the journal,

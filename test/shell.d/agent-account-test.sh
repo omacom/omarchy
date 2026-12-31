@@ -969,6 +969,35 @@ fi
 [[ -z $(ls -A "$accounts/claude/.pending") ]] || fail "cancelling leaves no half-made account"
 pass "cancelling a sign-in stops the login and cleans up"
 
+# ------------------------------------------------------- Claude's two sign-ins
+
+# The desktop app needs a sign-in of its own, so a first one says so up front
+# and its card becomes the way on to the app. An app that's already signed in
+# leaves the usual card, and a sign-in that fails takes its own down.
+two="$test_tmp/two"
+mkdir -p "$two/bin"
+printf '#!/bin/bash\nexit 0\n' >"$two/bin/omarchy-pkg-present"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$OMARCHY_TEST_NOTIFICATIONS"\n[[ $1 != -p ]] || echo 7\n' >"$two/bin/omarchy-notification-send"
+printf '#!/bin/bash\nprintf "shell %%s\\n" "$*" >>"$OMARCHY_TEST_NOTIFICATIONS"\n' >"$two/bin/omarchy-shell"
+chmod +x "$two/bin/"*
+first_sign_in() {
+  : >"$notifications"
+  mkdir -p "$two/$1/.claude" "$two/$1/.config/Claude"
+  [[ -z ${3:-} ]] || sqlite3 "$two/$1/.config/Claude/Cookies" "CREATE TABLE cookies (name TEXT); INSERT INTO cookies VALUES ('$3')"
+  env -u XDG_CONFIG_HOME HOME="$two/$1" XDG_STATE_HOME="$two/$1/state" PATH="$two/bin:$PATH" OMARCHY_TEST_LOGIN_UUID="$2" \
+    OMARCHY_TEST_LOGIN_EMAIL=two@example.com omarchy-agent-account-add --events claude </dev/null >/dev/null 2>&1
+}
+first_sign_in out u-two ajs_anonymous_id || fail "a first Claude sign-in with the app signed out finishes"
+[[ $(head -1 "$notifications") == "-p "* ]] && grep -q -- "^-r 7 .*--action .* omarchy-agent-desktop claude --action .* --cli$" "$notifications" ||
+  fail "the first sign-in's card becomes the way on to the desktop app" "$(cat "$notifications")"
+first_sign_in in u-two sessionKey || fail "a first Claude sign-in with the app signed in finishes"
+if grep -qE -- "^-p |^-r 7 " "$notifications"; then
+  fail "a desktop app that's signed in needs no second step" "$(cat "$notifications")"
+fi
+if first_sign_in failed ""; then fail "a sign-in that doesn't finish fails"; fi
+grep -q "^shell -q notifications dismissId 7$" "$notifications" || fail "a failed sign-in takes its card down" "$(cat "$notifications")"
+pass "a first Claude sign-in leads on to the desktop app's"
+
 # ------------------------------------------------------------------ one account
 
 # With one account, the usage record keeps its limits at the top level, and
