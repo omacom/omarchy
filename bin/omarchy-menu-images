@@ -211,8 +211,8 @@ generate_thumbnail() {
     if ! is_video_path "$image" && (( $(stat -c %s "$tmp") <= 128 * 1024 )); then
       local dithered="$tmp.dithered.jpg"
       if timeout -k 5 10 magick -limit thread 1 -define jpeg:size=3072x1728 "${image}[0]" -auto-orient \
-        -filter Lanczos -resize '1536x864^' -gravity center -extent 1536x864 \
-        -background black -alpha remove -alpha off -attenuate 0.25 +noise Uniform \
+        -filter Lanczos -resize '1536x864^' -background black -gravity center -extent 1536x864 \
+        -alpha remove -alpha off -attenuate 0.25 +noise Uniform \
         -depth 8 -strip -sampling-factor 4:2:0 -quality 100 "$dithered" {lock_fd}>&-; then
         mv -f "$dithered" "$tmp"
       else
