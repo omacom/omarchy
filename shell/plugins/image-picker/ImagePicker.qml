@@ -1206,7 +1206,7 @@ Item {
         Text {
           textFormat: Text.PlainText
           visible: root.filterable && text !== ""
-          anchors.top: selectedLabel.bottom
+          anchors.top: root.showLabels ? selectedLabel.bottom : carousel.bottom
           anchors.topMargin: Style.space(8)
           anchors.horizontalCenter: carousel.horizontalCenter
           width: root.expandedWidth
