@@ -1183,10 +1183,8 @@ if (( EUID != 0 )); then
   rm -f "$TMPDIR/omarchy-aa-unreadable" "$TMPDIR/omarchy-zz-readable" "$TMPDIR/unreadable.err"
 fi
 
-# The same guarantee against the real command table, timed: an alias dispatch
-# that loads every header costs what help on it costs (about 47ms either way
-# without the candidates-only path, against 11ms with it). Timing both in the
-# same run keeps the check independent of how fast the machine is.
+# If alias dispatch reads every header, it costs as much as help. Comparing
+# the two on the real command table keeps the budget relative to this machine.
 make_tmpdir ROUTER_BIN
 cp -a "$ROOT/bin/." "$ROUTER_BIN/"
 # The real header, so the alias resolves as shipped, over a body that takes no
