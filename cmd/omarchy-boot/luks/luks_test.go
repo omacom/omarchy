@@ -16,6 +16,22 @@ import (
 
 // --- Pure unit tests: LUKS metadata, recovery key, state & parsing ---
 
+func TestSeveralPeople(t *testing.T) {
+	for raw, want := range map[string]bool{
+		`{"keyslots": {"0": {}}, "tokens": {"0": {"type": "omarchy-user", "keyslots": ["0"]}}}`: true,
+		// A factory reset leaves the label without its slot.
+		`{"keyslots": {"0": {}}, "tokens": {"0": {"type": "omarchy-user", "keyslots": []}}}`: false,
+	} {
+		meta, err := ParseLUKSMetadata(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := meta.SeveralPeople(); got != want {
+			t.Errorf("SeveralPeople() = %v for %s", got, raw)
+		}
+	}
+}
+
 func TestParseLUKSMetadata(t *testing.T) {
 	raw := `{
 		"keyslots": {

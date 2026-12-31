@@ -29,6 +29,8 @@ recovery_key=recovery-passphrase
 data_password=data-password
 journal=$tmp/state/omarchy/drive-password.state
 
+export OMARCHY_USER_LOCK=$tmp/omarchy-user.lock
+
 mkdir -p "$tmp/bin" "$tmp/real" "$tmp/dev"
 
 cat >"$tmp/crash.sh" <<'SH'
@@ -769,6 +771,23 @@ exec {held}>&-
 grep -Fq 'Another drive password change is running.' "$tmp/output" && ! grep -q 'luksChangeKey' "$tmp/sudo-calls" ||
   fail "a second run changes nothing while another holds the lock"
 pass "two runs never interleave"
+
+fixture
+exec {held}>"$OMARCHY_USER_LOCK"
+flock "$held"
+attempt 0 "$old_password" "$new_password" "$new_password" {held}>&- &
+waiting=$!
+for (( tries = 0; tries < 100; tries++ )); do
+  ! grep -qF "flock $OMARCHY_USER_LOCK" "$tmp/sudo-calls" || break
+  sleep 0.1
+done
+(( tries < 100 )) || fail "the system disk's change takes the lock of account changes" "$(cat "$tmp/output")"
+sleep 0.5
+! grep -q 'luksChangeKey' "$tmp/sudo-calls" || fail "the system disk's change waits while someone is being added"
+exec {held}>&-
+wait "$waiting" || fail "the change goes on once they are added" "$(cat "$tmp/output")"
+consistent "after an account change" "$new_password"
+pass "the system disk's change takes turns with account changes"
 
 fixture
 export TEST_TRACE=1
