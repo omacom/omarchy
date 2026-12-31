@@ -10,53 +10,107 @@
 # single source of truth used by bar selection and plugin enable/clone, so
 # those commands never re-implement manifest walking.
 
-set -o pipefail
+set -euo pipefail
 
-paths=()
-
-while IFS= read -r manifest; do
-  paths+=("$manifest")
-done < <(find "$OMARCHY_PATH/shell/plugins" -mindepth 2 -maxdepth 4 -type f \( -name manifest.json -o -name '*.manifest.json' \) | sort)
-
-user_dir="$HOME/.config/omarchy/plugins"
-if [[ -d $user_dir ]]; then
-  while IFS= read -r manifest; do
-    paths+=("$manifest")
-  done < <(find -L "$user_dir" -mindepth 2 -maxdepth 2 -type f -name manifest.json \
-    ! -path "$user_dir/.*/*" 2>/dev/null | sort)
+first_party_paths=()
+first_party_dir="$OMARCHY_PATH/shell/plugins"
+if [[ -d $first_party_dir ]]; then
+  while IFS= read -r -d '' manifest; do
+    first_party_paths+=("$manifest")
+  done < <(find "$first_party_dir" -mindepth 2 -maxdepth 4 -type f \( -name manifest.json -o -name '*.manifest.json' \) -print0 | sort -z)
 fi
 
-if (( ${#paths[@]} == 0 )); then
+user_paths=()
+user_dir="${HOME%/}/.config/omarchy/plugins"
+if [[ -d $user_dir ]]; then
+  shopt -s nullglob
+  for dir in "$user_dir"/*; do
+    [[ $dir != *$'\n'* && -d $dir && -f $dir/manifest.json ]] || continue
+    user_paths+=("$dir/manifest.json")
+  done
+  shopt -u nullglob
+fi
+
+if (( ${#first_party_paths[@]} == 0 && ${#user_paths[@]} == 0 )); then
   echo "[]"
   exit 0
 fi
 
-jq -n '
-  [ inputs
-    | . as $manifest
-    | input_filename as $manifestPath
-    | ($manifestPath | sub("/manifest.json$"; "") | sub("/[^/]+\\.manifest\\.json$"; "")) as $sourceDir
-    | {
-        id: ($manifest.id // ""),
-        name: ($manifest.name // $manifest.id // ""),
-        description: ($manifest.description // ""),
-        kinds: ($manifest.kinds // []),
-        firstParty: (($manifest.id // "") | startswith("omarchy.")),
-        manifestPath: $manifestPath,
-        sourceDir: $sourceDir,
-        entryPoints: ($manifest.entryPoints // {}),
-        barWidget: ($manifest.barWidget // null),
-        bar: ($manifest.bar // null)
-      }
-    | .barWidgetPath = (
-        if (.entryPoints.barWidget // null) != null
-        then (.sourceDir + "/" + .entryPoints.barWidget)
-        else null end)
-    | .barPath = (
-        if (.entryPoints.bar // null) != null
-        then (.sourceDir + "/" + .entryPoints.bar)
-        else null end)
-    | select(.id != "")
-  ]
+JQ_EXTRACT='
+  def safe_ep:
+    (type == "string")
+    and length > 0
+    and (startswith("/") | not)
+    and (contains("..") | not)
+    and (contains("\\") | not)
+    and (test("[\\x00-\\x1f]") | not);
+
+  [ inputs | { path: input_filename, manifest: . } ]
+  | group_by(.path)
+  | map(select(length == 1) | .[0])
+  | map(
+      select(.manifest | type == "object")
+      | .manifest as $manifest
+      | .path as $manifestPath
+      | ($manifestPath | sub("/([^/]+\\.)?manifest\\.json$"; "")) as $sourceDir
+      | ($manifest.id | if type == "string" then . else "" end) as $id
+      | select($id != "")
+      | select($firstParty or ($id | startswith("omarchy.") | not))
+      | ($manifest.entryPoints | if type == "object" then . else {} end) as $entryPoints
+      | {
+          id: $id,
+          name: ($manifest.name | if type == "string" and . != "" then . else $id end),
+          description: ($manifest.description | if type == "string" then . else "" end),
+          kinds: ($manifest.kinds | if type == "array" then map(select(type == "string")) else [] end),
+          firstParty: $firstParty,
+          manifestPath: $manifestPath,
+          sourceDir: $sourceDir,
+          entryPoints: $entryPoints,
+          barWidget: ($manifest.barWidget | if type == "object" then . else null end),
+          bar: ($manifest.bar | if type == "object" then . else null end)
+        }
+      | .barWidgetPath = (
+          if (.entryPoints.barWidget | safe_ep)
+          then (.sourceDir + "/" + .entryPoints.barWidget)
+          else null end)
+      | .barPath = (
+          if (.entryPoints.bar | safe_ep)
+          then (.sourceDir + "/" + .entryPoints.bar)
+          else null end)
+    )
+'
+
+# Read a group in one jq pass when every file parses; fall back per-file if a
+# single manifest has a syntax error so one broken user plugin cannot break
+# built-ins or unrelated plugins. Emit compact JSON over stdout (never argv) so
+# large manifests cannot hit MAX_ARG_STRLEN (E2BIG).
+read_group() {
+  local is_first_party=$1
+  shift
+  if (( $# == 0 )); then
+    echo "[]"
+    return 0
+  fi
+
+  local out
+  if out=$(jq -cn --argjson firstParty "$is_first_party" "$JQ_EXTRACT" -- "$@" 2>/dev/null); then
+    printf '%s\n' "$out"
+    return 0
+  fi
+
+  local file
+  for file in "$@"; do
+    jq -cn --argjson firstParty "$is_first_party" "$JQ_EXTRACT" -- "$file" 2>/dev/null || true
+  done | jq -cs 'add // []'
+}
+
+{
+  read_group true "${first_party_paths[@]}"
+  read_group false "${user_paths[@]}"
+} | jq -s '
+  (.[0] // []) as $first
+  | (.[1] // []) as $user
+  | ($first | map({(.id): true}) | add // {}) as $reserved
+  | ($first + ($user | map(select($reserved[.id] | not))))
   | unique_by(.id)
-' "${paths[@]}"
+'
