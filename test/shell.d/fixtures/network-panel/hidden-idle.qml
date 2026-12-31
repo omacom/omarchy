@@ -120,8 +120,18 @@ ShellRoot {
       test.check(NetworkMock.wifi.scannerEnabled, "lock does not write scannerEnabled synchronously inside beginLock")
       test.check(panel.refreshDeferredWhileLocked, "open panel defers refresh while locked")
 
-      // A same-turn lock -> unlock cancels the deferred release.
+      // A same-turn lock -> unlock must leave the queued releaseScannerIfLocked
+      // callback a no-op once Qt.callLater flushes.
       mockBar.sessionLocked = false
+      briefUnlockSettled.start()
+    }
+  }
+
+  Timer {
+    id: briefUnlockSettled
+    interval: 50
+    onTriggered: {
+      test.check(NetworkMock.wifi.scannerEnabled, "unlocking before Qt.callLater flushes keeps Wi-Fi scanner running")
       mockBar.sessionLocked = true
       lockSettled.start()
     }
