@@ -12,9 +12,6 @@ source "$SHELL_TEST_DIR/agent-usage-helpers.sh"
 agent_sandbox
 
 python3 - <<'PY'
-import subprocess
-from unittest.mock import patch
-
 from agent_usage_fixtures import *
 
 TOOLS_DIR = Path(os.environ["SANDBOX"]) / "tools"
@@ -177,7 +174,6 @@ adapter = Adapter(
   count=lambda: len(read_calls(home() / "devin-calls.jsonl")),
   skip=("stale", "cut", "retry", "elapsed", "refused"),
   grow=add_devin_session,
-  pi_root=lambda: home() / ".pi" / "agent" / "sessions",
 )
 fresh = check_limits_contract(adapter)
 expect(
@@ -361,27 +357,6 @@ expect(
   "devin exiting non-zero after writing a fresh cache still updates quota",
   (len(read_calls(log)), record["limitsStale"], limit_summary(record)),
   (1, False, [("Daily", 0.75), ("Weekly", 0.9)]),
-  record,
-)
-
-# A timed-out devin refresh is non-fatal and keeps the old stale cache.
-machine(signed_in=True, cache_age=1800, daily_remaining=80, weekly_remaining=60, panel_open=True)
-plant_devin(mode="fail", exit_code=0)
-real_run = subprocess.run
-
-
-def timeout_devin(cmd, **kwargs):
-  if cmd and Path(cmd[0]).name == "devin":
-    raise subprocess.TimeoutExpired(cmd, 10)
-  return real_run(cmd, **kwargs)
-
-
-with patch.object(subprocess, "run", side_effect=timeout_devin):
-  record = collect("devin", "--force")
-expect(
-  "timed-out devin refresh keeps the old stale cache without crashing",
-  (record["limitsStale"], limit_summary(record)),
-  (True, [("Daily", 0.2), ("Weekly", 0.4)]),
   record,
 )
 

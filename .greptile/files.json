@@ -110,6 +110,17 @@
       ]
     },
     {
+      "path": "docs/polkit-lock-boundary.md",
+      "description": "Polkit cancellation during session locking, authentication service boundaries and fingerprint reader readiness",
+      "scope": [
+        "shell/plugins/lock/**",
+        "shell/plugins/polkit/**",
+        "shell/services/AuthServiceStore.js",
+        "test/shell.d/polkit*",
+        "test/shell.d/lock-*"
+      ]
+    },
+    {
       "path": "docs/menu.md",
       "description": "Menu schema, guards, providers and select/input modes",
       "scope": [
@@ -206,6 +217,17 @@
       "description": "The Elsewhen world clock plugin",
       "scope": [
         "shell/plugins/panels/elsewhen/**"
+      ]
+    },
+    {
+      "path": "docs/screensavers.md",
+      "description": "How a screensaver is launched, stopped and checked, and what the host gives it",
+      "scope": [
+        "bin/omarchy-screensaver-*",
+        "bin/omarchy-launch-screensaver",
+        "bin/omarchy-agent-look-screensaver",
+        "default/screensavers.qml",
+        "default/screensavers/**"
       ]
     },
     {

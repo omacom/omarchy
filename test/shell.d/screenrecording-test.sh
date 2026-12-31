@@ -563,7 +563,8 @@ if [[ $1 == "monitors" ]]; then
   cat <<'JSON'
 [
   {"id":1,"name":"DP-1","x":0,"y":0,"width":1920,"height":1080,"scale":1,"transform":0,"focused":true},
-  {"id":2,"name":"DP-2","x":1920,"y":0,"width":6016,"height":3384,"scale":2,"transform":0,"focused":false}
+  {"id":2,"name":"DP-2","x":1920,"y":0,"width":6016,"height":3384,"scale":2,"transform":0,"focused":false},
+  {"id":3,"name":"DP-3","x":4928,"y":0,"width":3840,"height":2400,"scale":2,"transform":1,"focused":false}
 ]
 JSON
 fi
@@ -645,6 +646,32 @@ grep -Fxq -- '-o' "$wf_args" && grep -Fxq DP-1 "$wf_args" && grep -Fxq 48000 "$w
   fail "the wf-recorder recording is the one recorded as started"
 pass "wf-recorder records when gpu-screen-recorder cannot start"
 
+if grep -Fxq -- '-F' "$wf_args"; then
+  fail "wf-recorder leaves the default resolution alone"
+fi
+
+# wf-recorder applies the filter before rotating a quarter-turned output.
+# Exercise the actual filter on a synthetic frame without using a display.
+check_wf_size() {
+  local run="$tmp_dir/wf-$1" target=$2 size=$3 expected=$4 filter
+  mkdir -p "$run/videos"
+  PATH="$multi_bin:$PATH" XDG_RUNTIME_DIR="$run" OMARCHY_SCREENRECORD_DIR="$run/videos" \
+    OMARCHY_TEST_CAPTURE_TARGET="$target" OMARCHY_TEST_WF_ARGS="$run/args" OMARCHY_TEST_WF_PID="$run/pid" \
+    "$ROOT/bin/omarchy-capture-screenrecording" --resolution="$size" >/dev/null 2>&1
+  pkill -f "$stub_bin/wf-recorder" 2>/dev/null || true
+
+  filter=$(awk '$0 == "-F" { getline; print }' "$run/args")
+  [[ -n $filter ]] || fail "wf-recorder receives a resolution filter for $target"
+  local actual
+  actual=$(ffprobe -v error -f lavfi -i "color=s=960x540,$filter" -show_entries stream=width,height -of csv=p=0:s=x)
+  [[ $actual == "$expected" ]] || fail "wf-recorder fits $target into $size" "$actual"
+}
+
+check_wf_size monitor monitor:DP-1 640x480 640x360
+check_wf_size portrait "5000,10 270x480" 481x641 640x360
+check_wf_size smaller monitor:DP-2 1920x1080 960x540
+pass "wf-recorder honors the resolution limit before rotation without upscaling"
+
 # Without wf-recorder, a recorder that cannot start leaves nothing behind.
 rm "$stub_bin/wf-recorder"
 none_runtime="$tmp_dir/none-runtime"
@@ -664,13 +691,14 @@ recording_flag="$tmp_dir/recording"
 cat >"$stub_bin/omarchy-capture-screenrecording-process" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$OMARCHY_TEST_HELPER_CALLS"
-if [[ $1 == "--pid" ]]; then
-  [[ $2 == "${OMARCHY_TEST_LIVE_PID:-}" ]]
-  exit
-fi
 if [[ $* == *"--signal INT" ]]; then
   rm -f "$OMARCHY_TEST_RECORDING"
   exit 0
+fi
+if [[ $1 == "--pid" ]]; then
+  [[ $2 == "${OMARCHY_TEST_LIVE_PID:-}" ]] || exit 1
+  ! grep -Fq -- "--pid $2 --signal INT" "$OMARCHY_TEST_HELPER_CALLS"
+  exit
 fi
 [[ -e $OMARCHY_TEST_RECORDING ]]
 SH
@@ -712,6 +740,45 @@ grep -Fxq -- '--signal INT' "$helper_calls" ||
 [[ ! -e $OMARCHY_TEST_NOTIFICATION_ARGS ]] ||
   fail "stop announces no saved recording when none was recorded as started" "$(<"$OMARCHY_TEST_NOTIFICATION_ARGS")"
 pass "without a saved pid, status and stop select the user's recorders"
+
+# A missing directory must leave both saved-pid and legacy recordings stoppable.
+stop_runtime="$tmp_dir/stop-missing-dir-runtime"
+mkdir -p "$stop_runtime"
+for runtime in "$legacy_runtime" "$stop_runtime"; do
+  for args in --stop-recording --fullscreen; do
+    if [[ $runtime == "$stop_runtime" ]]; then
+      echo 424242 >"$runtime/omarchy-screenrecord-pid"
+      echo "$tmp_dir/nonexistent.mp4" >"$runtime/omarchy-screenrecord-filename"
+      expected_signal='--pid 424242 --signal INT'
+    else
+      expected_signal='--signal INT'
+    fi
+    touch "$recording_flag"
+    : >"$helper_calls"
+    rm -f "$OMARCHY_TEST_NOTIFICATION_ARGS"
+    XDG_RUNTIME_DIR="$runtime" OMARCHY_TEST_HELPER_CALLS="$helper_calls" OMARCHY_TEST_RECORDING="$recording_flag" \
+      OMARCHY_TEST_LIVE_PID=424242 OMARCHY_SCREENRECORD_DIR="$tmp_dir/no-such-recordings" \
+      "$ROOT/bin/omarchy-capture-screenrecording" "$args" >/dev/null 2>&1 ||
+      fail "$args ends a recording whose directory is gone" "$(<"$helper_calls")"
+    grep -Fxq -- "$expected_signal" "$helper_calls" ||
+      fail "$args signals a recorder whose directory is gone" "$(<"$helper_calls")"
+    [[ ! -e $recording_flag ]] || fail "$args ends the recording without its directory"
+    ! grep -q -- '--signal KILL' "$helper_calls" || fail "$args does not kill a recorder that stops on INT"
+    [[ ! -e $OMARCHY_TEST_NOTIFICATION_ARGS ]] ||
+      fail "$args does not report a missing directory while it has a recorder to end" "$(<"$OMARCHY_TEST_NOTIFICATION_ARGS")"
+    [[ ! -e $runtime/omarchy-screenrecord-filename && ! -e $runtime/omarchy-screenrecord-pid ]] ||
+      fail "$args clears recording state without its directory"
+  done
+done
+: >"$helper_calls"
+if XDG_RUNTIME_DIR="$legacy_runtime" OMARCHY_TEST_HELPER_CALLS="$helper_calls" OMARCHY_TEST_RECORDING="$recording_flag" \
+  OMARCHY_SCREENRECORD_DIR="$tmp_dir/no-such-recordings" \
+  "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>&1; then
+  fail "a start without a recordings directory fails"
+fi
+[[ -s $OMARCHY_TEST_NOTIFICATION_ARGS ]] || fail "a start reports a missing recordings directory"
+! grep -q -- '--signal' "$helper_calls" || fail "a refused start signals no recorder" "$(<"$helper_calls")"
+pass "a missing recordings directory stops only a new recording"
 
 # The bar indicator and the menu's Stop row ask --status, so they show a stop
 # exactly when the toggle has a recording of ours to end. It needs no

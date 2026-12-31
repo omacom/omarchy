@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>disktree</title>
+  <path fill="#142851" stroke="#142851" stroke-width=".06" d="M4 3h24v1h-24zM3 4h1v1h-1zM28 4h1v1h-1zM2 5h1v22h-1zM29 5h1v22h-1zM3 27h1v1h-1zM28 27h1v1h-1zM4 28h24v1h-24z"/>
+  <path fill="#222233" stroke="#222233" stroke-width=".06" d="M4 4h24v2h-24zM3 5h1v22h-1zM28 5h1v22h-1zM4 6h1v22h-1zM16 6h1v22h-1zM27 6h1v22h-1zM17 14h1v2h-1zM26 14h1v2h-1zM21 15h2v1h-2zM22 19h1v3h-1zM23 20h4v1h-4zM21 25h2v3h-2zM5 26h11v2h-11zM17 26h4v2h-4zM23 26h4v2h-4z"/>
+  <path fill="#3366cc" stroke="#3366cc" stroke-width=".06" d="M5 6h11v20h-11z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M17 6h10v8h-10zM18 14h8v1h-8z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#dddddd" stroke="#dddddd" stroke-width=".06" d="M18 15h3v11h-3zM17 16h1v10h-1zM21 16h1v9h-1z"/>
+  <path fill="#eebb22" stroke="#eebb22" stroke-width=".06" d="M23 15h3v5h-3zM22 16h1v3h-1zM26 16h1v4h-1z"/>
+  <path fill="#010101" stroke="#010101" stroke-width=".06" d="M23 21h4v5h-4zM22 22h1v3h-1z"/>
+</svg>

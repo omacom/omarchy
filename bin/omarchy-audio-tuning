@@ -74,6 +74,7 @@ wait_for_sink() {
 # case-insensitively against an exact SKU, never a substring, so a tuning cannot
 # accidentally widen to a whole product line.
 sku_matches() {
+  local LC_ALL=C
   local sku want
   sku="$(cat /sys/class/dmi/id/product_sku 2>/dev/null)"
   [[ -n $sku ]] || return 1

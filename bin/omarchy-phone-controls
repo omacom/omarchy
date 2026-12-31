@@ -1,7 +1,0 @@
-#!/bin/bash
-
-# omarchy:summary=List the buttons, fields, switches and lists on the phone's screen, numbered
-# omarchy:args=[--find text] [--role role] [--limit n] [--boxes] [--device serial] [--json]
-# omarchy:examples=omarchy phone controls | omarchy phone controls --find search
-
-PYTHONPATH="$OMARCHY_PATH/default/phone${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_phone controls "$@"
