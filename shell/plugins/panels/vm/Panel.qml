@@ -13,6 +13,7 @@ Panel {
   ipcTarget: "omarchy.vm"
   manageIpc: false
 
+  readonly property var omamox: Service
   readonly property Item panelFlick: panel.loadedContent ? panel.loadedContent.panelFlick : null
   readonly property var vmRepeater: panel.loadedContent ? panel.loadedContent.vmRepeater : null
 
@@ -196,18 +197,13 @@ Panel {
   implicitHeight: button.implicitHeight
 
   onOpenedChanged: if (opened) {
+    omamox.panel = root
     cursorActive = false
     focusSection = "scratch"
     keyStopName = "screen"
     if (panelFlick) panelFlick.contentY = 0
     omamox.refresh(true)
     Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
-  }
-
-  Service {
-    id: omamox
-    panelOpen: root.opened
-    settings: root.settings
   }
 
   Connections {
@@ -472,7 +468,7 @@ Panel {
           Label {
             visible: text !== ""
             width: parent.width
-            text: omamox.actionStatus || omamox.lastError
+            text: omamox.actionStatus || omamox.actionError || omamox.lastError
             color: omamox.actionStatus === "" ? root.urgent : root.dim
             font.pixelSize: Style.font.bodySmall
             wrapMode: Text.WordWrap

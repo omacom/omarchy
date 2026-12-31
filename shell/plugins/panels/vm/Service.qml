@@ -1,14 +1,16 @@
+pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
 import "Model.js" as Model
 
-Item {
+Singleton {
   id: root
 
-  property var settings: ({})
-  property bool panelOpen: false
+  // Share pending commands across screens. Only polling follows the open panel.
+  property QtObject panel: null
+  readonly property bool panelOpen: panel?.opened ?? false
 
   property bool installed: false
   property bool checkedInstall: false
@@ -23,6 +25,7 @@ Item {
   property var host: ({ memUsedBytes: 0, memTotalBytes: 0 })
   property string pendingVmName: ""
   property string actionStatus: ""
+  property string actionError: ""
   property string lastError: ""
 
   readonly property int refreshIntervalSec: intSetting("refreshIntervalSec", 5, 2, 3600)
@@ -44,6 +47,7 @@ Item {
   property var _pendingOpenArgs: null
 
   function setting(name, fallback) {
+    var settings = panel?.settings
     var value = settings ? settings[name] : undefined
     return value === undefined || value === null ? fallback : value
   }
@@ -62,6 +66,7 @@ Item {
   }
 
   function showActionStatus(text) {
+    actionError = ""
     actionStatus = String(text || "")
     if (actionStatus !== "") actionStatusTimer.restart()
   }
@@ -180,6 +185,7 @@ Item {
     var name = String(vmName || "").trim()
     if (!installed || !daemonRunning || name === "" || actionProcess.running) return
     pendingVmName = name
+    actionError = ""
     lastError = ""
     actionStatus = message
     actionStatusTimer.stop()
@@ -250,6 +256,8 @@ Item {
   }
 
   onPanelOpenChanged: if (!panelOpen) {
+    // A failure that arrives while hidden must survive the next status refresh.
+    actionError = ""
     delayedRefresh.stop()
     settleTimer.stop()
     settleTimer.ticks = 0
@@ -385,13 +393,8 @@ Item {
       var stdout = String(actionStdout.text || root._actionOutput || "")
       var stderr = String(actionStderr.text || root._actionError || "")
       root.pendingVmName = ""
-      if (exitCode !== 0) {
-        root.actionStatus = ""
-        root.lastError = root.elideStatus(stderr || stdout || I18n.t("vm.commandFailed"))
-      } else {
-        root.lastError = ""
-        root.actionStatus = ""
-      }
+      root.actionStatus = ""
+      root.actionError = exitCode === 0 ? "" : root.elideStatus(stderr || stdout || I18n.t("vm.commandFailed"))
       root.kickSettle()
     }
   }
