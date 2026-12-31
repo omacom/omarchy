@@ -212,6 +212,18 @@ wait_gui_log_flush() {
   return 1
 }
 
+# Renew authorization only when the analyzer needs to write a shared warning.
+analyze_update_log() {
+  local status
+  local -x OMARCHY_UPDATE_LOG_PATH="$update_log_path"
+  OMARCHY_UPDATE_CHECK_AUTH=1 omarchy-update-analyze-logs "$@" || {
+    status=$?
+    (( status == 75 )) || return "$status"
+    ensure_update_authorization || true
+    omarchy-update-analyze-logs "$@"
+  }
+}
+
 cleanup_update() {
   local status=$?
   trap - EXIT HUP INT TERM
@@ -287,19 +299,10 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
     authorize_update
   fi
 
-  # If a channel or region switch logged a failed boot-image or initramfs hook
-  # before handing off to us, persist initramfs-warning before snapshotting the
-  # pre-package stamp so a later same-version retry cannot clear boot-unverified
-  # and offer a reboot without rebuilding, while a clean rebuild below can still
-  # clear it.
-  if (( update_log_start > 0 )) && [[ -f $update_log_path ]] &&
-    head -c "$update_log_start" "$update_log_path" | grep -Eq 'omarchy-boot-(rebuild: pacman install|sync-initcpio: pacman) hook failed|mkinitcpio failed for kernel |Image generation FAILED|ERROR:.*mkinitcpio|==> ERROR:|Boot hook .* failed'; then
-    OMARCHY_UPDATE_LOG_PATH="$update_log_path" OMARCHY_UPDATE_CHECK_AUTH=1 omarchy-update-analyze-logs --fail-only 0 || {
-      status=$?
-      (( status == 75 )) || exit "$status"
-      ensure_update_authorization || true
-      OMARCHY_UPDATE_LOG_PATH="$update_log_path" omarchy-update-analyze-logs --fail-only 0
-    }
+  # Keep failures from a channel or region switch across retries. Only a
+  # rebuild after the marker snapshot below can clear an earlier warning.
+  if (( update_log_start > 0 )); then
+    analyze_update_log --fail-only 0
   fi
 
   # Before the snapshot: the cache is on the snapshotted subvolume, so pruning
@@ -399,13 +402,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   if ! wait_gui_log_flush; then
     analyze_args=(--assume-failed "$pending_log_start")
   fi
-  # Only a pending shared warning change needs another password after AUR.
-  OMARCHY_UPDATE_LOG_PATH="$update_log_path" OMARCHY_UPDATE_CHECK_AUTH=1 omarchy-update-analyze-logs "${analyze_args[@]}" || {
-    status=$?
-    (( status == 75 )) || exit "$status"
-    ensure_update_authorization || true
-    OMARCHY_UPDATE_LOG_PATH="$update_log_path" omarchy-update-analyze-logs "${analyze_args[@]}"
-  }
+  analyze_update_log "${analyze_args[@]}"
   pending_log_start=""
   boot_verify_skipped=0
   boot_verified=1

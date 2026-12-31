@@ -166,6 +166,14 @@ OMARCHY_KERNEL_MODULES_PATH="$tmp/no-mods" run_update x86 "$tmp/failing" systemd
   fail "retry offered a reboot despite unresolved channel-switch rebuild failure" "$(cat "$SUDO_TEST_LOG" "$tmp/out")"
 grep -qF -- "$("$SUDO_TEST_ROOT/bin/omarchy-i18n" update.bootUnverified "omarchy update")" "$tmp/err" ||
   fail "retry did not warn that boot images are still unverified" "$(cat "$tmp/err")"
+
+# If the hook dies before its EXIT trap, only pacman reports the failure.
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+printf '%s\n' '(4/9) Updating Omarchy boot images...' 'error: command failed to execute correctly' >"$boundary_tmp/update.log"
+OMARCHY_KERNEL_MODULES_PATH="$tmp/no-mods" run_update x86 "$tmp/failing" systemd-boot 0
+[[ -s $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] &&
+  grep -qF -- "$("$SUDO_TEST_ROOT/bin/omarchy-i18n" update.bootUnverified "omarchy update")" "$tmp/err" ||
+  fail "the channel switch lost a failed boot hook reported only by pacman" "$(cat "$tmp/out" "$tmp/err")"
 rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" "$XDG_STATE_HOME/omarchy/initramfs-warning" \
   "$SUDO_TEST_ROOT/bin/omarchy-hw-aarch64-apple" "$SUDO_TEST_ROOT/bin/gum" "$SUDO_TEST_ROOT/bin/omarchy-system"
 ln -sfn test-step "$SUDO_TEST_ROOT/bin/omarchy-update-analyze-logs"
