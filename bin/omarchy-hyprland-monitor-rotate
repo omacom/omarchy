@@ -77,7 +77,7 @@ omarchy-hyprland-monitor-persist "$active_monitor" "$scale" "" "" "$transform"
 # reads the size through the current transform, so the new size goes in swapped
 # when the turn changes which way the monitor stands. Beside other monitors it
 # keeps its place and the layout closes up around it in the same step; alone,
-# Hyprland places it.
+# it stays where it is.
 if (( old_transform % 2 != transform % 2 )); then
   new_size="${height}x${width}"
 else
@@ -88,5 +88,5 @@ others=$(hyprctl monitors -j | jq --arg name "$active_monitor" '[.[] | select(.n
 if (( others > 0 )); then
   omarchy-hyprland-monitor-layout --resized "$active_monitor" "${width}x${height}" "$scale" "$new_size" "$scale" "$mode" "$transform"
 else
-  hyprctl eval "hl.monitor({ output = \"$active_monitor\", mode = \"$mode\", position = \"auto\", scale = $scale, transform = $transform })" >/dev/null
+  hyprctl eval "hl.monitor({ output = \"$active_monitor\", mode = \"$mode\", scale = $scale, transform = $transform })" >/dev/null
 fi

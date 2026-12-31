@@ -207,6 +207,224 @@ check(#applied == 0, "leaves a monitor already turned as saved alone")
 ' || fail "monitor settings apply a saved rotation"
 pass "monitor settings apply a saved rotation"
 
+# Monitors coming and going on a stand-in for Hyprland, which lays them out with
+# its next frame: at the position in the rule for their port, or else to the
+# right of the others, at the top. It tells only when that changed anything. A
+# port's first rule starts from Hyprland's defaults, so one without a scale gives
+# the monitor another scale.
+arrangements="$tmpdir/state/omarchy/monitors/arrangements"
+desk='
+size = { Laptop = { 2880, 1800, 2 }, Dell = { 2560, 1440, 1 }, LG = { 1920, 1080, 1 }, Projector = { 1280, 720, 1 }, TV = { 1920, 1080, 1 } }
+rules = {}
+
+function frame(passes)
+  for _, rule in ipairs(applied) do
+    rules[rule.output] = rules[rule.output] or { scale = 3 }
+    for key, value in pairs(rule) do rules[rule.output][key] = value end
+  end
+  applied = {}
+
+  local edge, changed = 0, false
+  for _, explicit in ipairs({ true, false }) do
+    for _, monitor in ipairs(monitors) do
+      local rule = rules[monitor.name] or {}
+      if (rule.position ~= nil) == explicit then
+        local was = ("%sx%s %s"):format(monitor.x, monitor.y, monitor.scale)
+        local x, y = (rule.position or edge .. "x0"):match("(.+)x(.+)")
+        monitor.x, monitor.y, monitor.scale = tonumber(x), tonumber(y), rule.scale or monitor.scale
+        edge = math.max(edge, monitor.x + monitor.width // monitor.scale)
+        changed = changed or was ~= ("%sx%s %s"):format(monitor.x, monitor.y, monitor.scale)
+      end
+    end
+  end
+  if changed then
+    passes = (passes or 0) + 1
+    check(passes < 20, "the monitors never come to rest")
+    handlers["monitor.layout_changed"]()
+    frame(passes)
+  end
+end
+
+function settle()
+  frame()
+  while #timers > 0 do
+    table.remove(timers, 1).callback()
+    frame()
+  end
+end
+
+function arrive(name, identity)
+  plug(name, identity, { width = size[identity][1], height = size[identity][2], scale = size[identity][3] })
+  frame()
+  handlers["monitor.added"]({ name = name })
+  settle()
+end
+
+function leave(name)
+  handlers["monitor.removed"]({ name = name })
+  for index, monitor in ipairs(monitors) do
+    if monitor.name == name then table.remove(monitors, index) break end
+  end
+  identities[name] = nil
+  settle()
+end
+
+-- As the display panel does it: move them, save each, then the arrangement.
+function arrange(positions, scale)
+  for name, position in pairs(positions) do
+    local identity = identities[name]
+    size[identity][3] = scale or size[identity][3]
+    hl.monitor({ output = name, position = position, scale = size[identity][3] })
+  end
+  settle()
+
+  local file = io.open(os.getenv("XDG_STATE_HOME") .. "/omarchy/monitors/settings", "a")
+  for name, position in pairs(positions) do
+    file:write(("\t%s\t%s\t\t%s\n"):format(position, size[identities[name]][3], identities[name]))
+  end
+  file:close()
+  o.monitor_settings.remember(positions)
+end
+
+function reload()
+  rules = {}
+  load_module()
+  settle()
+end
+
+function expect(wanted, message)
+  local layout = {}
+  for _, monitor in ipairs(monitors) do
+    layout[#layout + 1] = ("%s %dx%d"):format(identities[monitor.name], monitor.x, monitor.y)
+  end
+  table.sort(layout)
+  layout = table.concat(layout, ", ")
+  check(layout == wanted, message .. ": wanted " .. wanted .. ", got " .. layout)
+end
+'
+
+# Two desks: one with the Dell above the laptop, one with the LG to its right.
+rm -f "$settings"
+run_lua "$desk"'
+load_module()
+arrive("eDP-1", "Laptop")
+arrive("DP-1", "Dell")
+arrange({ ["DP-1"] = "0x0", ["eDP-1"] = "560x1440" })
+leave("DP-1")
+arrive("DP-2", "LG")
+arrange({ ["eDP-1"] = "0x0", ["DP-2"] = "1440x0" })
+leave("DP-2")
+
+arrive("DP-5", "Dell")
+expect("Dell 0x0, Laptop 560x1440", "the first desk comes back, on another port")
+reload()
+expect("Dell 0x0, Laptop 560x1440", "a reload changes nothing")
+arrive("DP-2", "LG")
+expect("Dell 0x0, LG 2560x0, Laptop 560x1440", "a third monitor moves none of the two in place")
+arrange({ ["DP-5"] = "0x0", ["DP-2"] = "0x1440", ["eDP-1"] = "1920x1440" })
+leave("DP-5")
+expect("LG 1440x0, Laptop 0x0", "two of three go back to their own arrangement")
+arrive("DP-5", "Dell")
+expect("Dell 0x0, LG 0x1440, Laptop 1920x1440", "and the three to theirs")
+
+leave("eDP-1")
+arrange({ ["DP-2"] = "0x1440" }, 1.5)
+arrive("eDP-1", "Laptop")
+expect("Dell 0x0, LG 0x1440, Laptop 1280x1440", "the laptop moves over to the LG, scaled up while its lid was closed")
+leave("DP-2")
+
+leave("eDP-1")
+arrange({ ["DP-5"] = "0x0" }, 1.25)
+arrive("eDP-1", "Laptop")
+expect("Dell 0x0, Laptop 560x1152", "and up to the Dell")
+
+arrange({ ["DP-5"] = "0x0", ["eDP-1"] = "3000x0" })
+reload()
+expect("Dell 0x0, Laptop 3000x0", "a gap left between two monitors stays")
+' || fail "each set of monitors goes back to its own arrangement"
+[[ $(wc -l <"$arrangements") == 4 ]] || fail "each set of monitors keeps one arrangement" "$(<"$arrangements")"
+pass "each set of monitors goes back to its own arrangement"
+
+# Without an arrangement of their own, no monitor covers another or ends up where
+# the pointer can't get to it.
+rm -f "$arrangements"
+printf '\t%s\t%s\t\t%s\n' 0x0 2 Laptop 1440x0 1 Dell 1440x0 1 LG >"$settings"
+run_lua "$desk"'
+load_module()
+arrive("eDP-1", "Laptop")
+arrive("DP-1", "Dell")
+arrive("DP-2", "LG")
+expect("Dell 1440x0, LG 4000x0, Laptop 0x0", "saved in one spot at two desks, two monitors stand side by side")
+
+arrange({ ["DP-1"] = "0x0", ["eDP-1"] = "2560x540", ["DP-2"] = "4000x360" })
+leave("eDP-1")
+expect("Dell 0x0, LG 2560x360", "two monitors close up around the laptop, its lid closed")
+arrive("eDP-1", "Laptop")
+expect("Dell 0x0, LG 4000x360, Laptop 2560x540", "and make room for it again")
+leave("DP-1")
+leave("DP-2")
+
+arrange({ ["eDP-1"] = "560x1440" })
+arrive("HDMI-A-1", "Projector")
+expect("Laptop 560x0, Projector 2000x0", "the laptop, saved below a monitor at home, meets a new projector")
+reload()
+expect("Laptop 560x0, Projector 2000x0", "a reload changes nothing")
+leave("eDP-1")
+reload()
+arrive("eDP-1", "Laptop")
+expect("Laptop 560x0, Projector 2000x0", "they meet when the lid opens too")
+leave("HDMI-A-1")
+expect("Laptop 560x0", "on its own, the laptop stays where it is")
+
+arrange({ ["eDP-1"] = "-2000x-900" })
+arrive("HDMI-A-1", "Projector")
+expect("Laptop -1440x0, Projector 0x0", "the laptop, saved above and left of one, meets it as well")
+
+arrive("DP-1", "TV")
+arrange({ ["eDP-1"] = "0x500" })
+leave("DP-1")
+arrange({ ["eDP-1"] = "0x1200" })
+expect("Laptop 0x1200, Projector 1440x0", "the laptop goes where it is moved, even out of reach")
+reload()
+expect("Laptop 0x1200, Projector 1440x0", "and stays there")
+' || fail "monitors never arranged together stay apart and within reach"
+pass "monitors never arranged together stay apart and within reach"
+
+# The laptop and the LG were arranged with the Dell and with the TV, so with a
+# projector both arrangements fit equally well. The monitors settle on one.
+rm -f "$settings" "$arrangements"
+run_lua "$desk"'
+load_module()
+arrive("eDP-1", "Laptop")
+arrive("DP-1", "LG")
+arrive("DP-2", "Dell")
+arrange({ ["eDP-1"] = "0x0", ["DP-1"] = "0x900", ["DP-2"] = "1920x900" })
+leave("DP-2")
+arrive("DP-2", "TV")
+arrange({ ["DP-2"] = "0x0", ["eDP-1"] = "0x1080", ["DP-1"] = "1440x1080" })
+leave("DP-2")
+arrive("HDMI-A-1", "Projector")
+expect("LG 1440x0, Laptop 0x0, Projector 3360x0", "they stay beside each other as at the TV")
+reload()
+expect("LG 1440x0, Laptop 0x0, Projector 3360x0", "a reload changes nothing")
+' || fail "monitors come to rest between two arrangements"
+pass "monitors come to rest between two arrangements"
+
+# Hyprland can place an arriving monitor right where it belongs. It still gets
+# its position, since the next one would move it, and its other settings.
+rm -f "$arrangements"
+printf '\t%s\t%s\t\t%s\n' 0x0 2 Laptop 1440x0 1.25 Dell 1440x-1080 1 LG >"$settings"
+run_lua "$desk"'
+size.Dell[3] = 1.25
+load_module()
+arrive("eDP-1", "Laptop")
+arrive("DP-1", "Dell")
+arrive("DP-2", "LG")
+expect("Dell 1440x0, LG 1440x-1080, Laptop 0x0", "monitors that arrived in place stay there")
+check(monitors[2].scale == 1.25, "keeps its scale, got " .. monitors[2].scale)
+' || fail "a monitor that arrives in place keeps its position and scale"
+pass "a monitor that arrives in place keeps its position and scale"
+
 # Switched off in monitors.lua, the saved settings are left alone entirely.
 printf '%s\t%s\t%s\t%s\n' "1920x1200@60" "0x0" "1" "LG Display 0x0804" >"$settings"
 run_lua '

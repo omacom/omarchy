@@ -276,6 +276,10 @@ printf '%s\t%s\t%s\t%s\n' "2560x1600@60" "640x1440" "1.6" "eDP-1" >"$settings_fi
 expect_sync "clamshell recovery keeps the scale chosen in the display panel" 1.6 - '!scale = ' <<<"$internal_config"
 expect_sync "clamshell recovery brings the panel back as chosen in the display panel" off - \
   'mode = "2560x1600@60", position = "640x1440", scale = 1.6' <<<"$internal_config"
+# That position can be from another desk, so the same step moves the panel to
+# its place among the monitors connected here.
+expect_sync "clamshell recovery leaves the panel's place to the arrangement" 1.25 - \
+  'scale = 1.6 }) if o.monitor_settings then o.monitor_settings.apply(false, "eDP-1") end' <<<"$internal_config"
 
 # With the panel's choices switched off, monitors.lua alone decides when the
 # panel comes back, but a scale changed from the panel since lasts until reload

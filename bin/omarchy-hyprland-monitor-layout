@@ -7,7 +7,8 @@
 
 # Positions are in Hyprland's layout space: logical pixels, after each
 # monitor's scale. Every position is applied in one eval, so the monitors never
-# pass through a half-moved arrangement, and then saved for each monitor.
+# pass through a half-moved arrangement, and then saved for each monitor and as
+# the arrangement to bring back when these monitors are connected again.
 
 usage() {
   echo "Usage: omarchy-hyprland-monitor-layout NAME=XxY [NAME=XxY...]"
@@ -94,6 +95,7 @@ fi
 names=()
 positions=()
 expr=""
+moved=""
 
 for arg in "$@"; do
   # The name is written into the Lua string eval'd below, so only a plain
@@ -112,6 +114,7 @@ for arg in "$@"; do
 
   names+=("$name")
   positions+=("$position")
+  moved+="[\"$name\"] = \"$position\", "
   if [[ $name == "$resized_name" && -n $resized_mode ]]; then
     turn=""
     [[ -n $resized_transform ]] && turn=", transform = $resized_transform"
@@ -133,3 +136,5 @@ for i in "${!names[@]}"; do
   fi
   omarchy-hyprland-monitor-persist "${names[i]}" "$scale" "" "${positions[i]}"
 done
+
+hyprctl eval "if o.monitor_settings and o.monitor_settings.remember then o.monitor_settings.remember({ $moved}) end" >/dev/null 2>&1 || true

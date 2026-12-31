@@ -244,7 +244,9 @@ enable_internal_output() {
   # this recovers from (#16307). Otherwise the choice to run elsewhere stands,
   # and this is reached every two seconds by the docked poll.
   omarchy-hw-external-monitors || other_output_enabled || enable="disabled = false, "
-  hyprctl eval "hl.monitor({ output = \"$INTERNAL\", ${enable}mode = \"$mode\", position = \"$position\", scale = $scale })" >/dev/null 2>&1 || true
+  # The position is the last one saved, at whichever desk, so let
+  # monitor-settings.lua move the panel to its place among the monitors here.
+  hyprctl eval "hl.monitor({ output = \"$INTERNAL\", ${enable}mode = \"$mode\", position = \"$position\", scale = $scale }) if o.monitor_settings then o.monitor_settings.apply(false, \"$INTERNAL\") end" >/dev/null 2>&1 || true
 }
 
 sync_internal_scale() {

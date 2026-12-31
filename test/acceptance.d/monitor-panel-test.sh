@@ -16,12 +16,13 @@ virtual_monitor=""
 
 # The layout and rotate commands save what they set for the next config load,
 # so put the saved settings back too, not just the live arrangement.
-settings="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/monitors/settings"
-settings_backup=""
-if [[ -f $settings ]]; then
-  settings_backup=$(mktemp)
-  cp "$settings" "$settings_backup"
-fi
+saved="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/monitors"
+saved_backup=$(mktemp -d)
+for file in settings arrangements; do
+  if [[ -f $saved/$file ]]; then
+    cp "$saved/$file" "$saved_backup/$file"
+  fi
+done
 
 cleanup() {
   omarchy-shell shell hide omarchy.monitor >/dev/null 2>&1 || true
@@ -31,12 +32,14 @@ cleanup() {
   omarchy-hyprland-monitor-rotate --monitor "$primary" "$primary_degrees" >/dev/null 2>&1 || true
   hyprctl eval "hl.monitor({ output = \"$primary\", position = \"$primary_position\" })" >/dev/null 2>&1 || true
   # Last, since the rotate above saves settings of its own.
-  if [[ -n $settings_backup ]]; then
-    cp "$settings_backup" "$settings"
-    rm -f "$settings_backup"
-  else
-    rm -f "$settings"
-  fi
+  for file in settings arrangements; do
+    if [[ -f $saved_backup/$file ]]; then
+      cp "$saved_backup/$file" "$saved/$file"
+    else
+      rm -f "$saved/$file"
+    fi
+  done
+  rm -rf "$saved_backup"
   hyprctl dispatch "hl.dsp.focus({ monitor = \"$primary\" })" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
