@@ -13,30 +13,21 @@ run_catalog() {
   HOME="$1" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-plugin-catalog"
 }
 
-# A single malformed, multi-document, or mistyped user manifest must not break
-# the catalog or callers that rely on built-in entries (bar use/reset, plugin
-# clone, add, enable).
 test_home="$TMPDIR/broken-home"
-mkdir -p \
-  "$test_home/.config/omarchy/plugins/syntax-error" \
-  "$test_home/.config/omarchy/plugins/array-json" \
-  "$test_home/.config/omarchy/plugins/multi-doc" \
-  "$test_home/.config/omarchy/plugins/bad-types" \
-  "$test_home/.config/omarchy/plugins/unsafe-ep" \
-  "$test_home/.config/omarchy/plugins/foo.manifest.json" \
-  "$test_home/.config/omarchy/plugins/good-third"
+plugins="$test_home/.config/omarchy/plugins"
+mkdir -p "$plugins"/{syntax-error,array-json,multi-doc,bad-types,unsafe-ep,foo.manifest.json,good-third}
 
-printf '{broken' >"$test_home/.config/omarchy/plugins/syntax-error/manifest.json"
-printf '[]\n' >"$test_home/.config/omarchy/plugins/array-json/manifest.json"
+printf '{broken' >"$plugins/syntax-error/manifest.json"
+printf '[]\n' >"$plugins/array-json/manifest.json"
 printf '{"id":"acme.multi1","kinds":["bar"]}\n{"id":"acme.multi2","kinds":["bar"]}\n' \
-  >"$test_home/.config/omarchy/plugins/multi-doc/manifest.json"
+  >"$plugins/multi-doc/manifest.json"
 printf '{"id":"acme.bad-types","name":123,"description":[],"kinds":[123,"bar-widget"],"entryPoints":{"bar":42,"barWidget":""},"barWidget":"bad","bar":[]}\n' \
-  >"$test_home/.config/omarchy/plugins/bad-types/manifest.json"
+  >"$plugins/bad-types/manifest.json"
 printf '{"id":"acme.unsafe","kinds":["bar","bar-widget"],"entryPoints":{"bar":"../Bar.qml","barWidget":"/etc/passwd"}}\n' \
-  >"$test_home/.config/omarchy/plugins/unsafe-ep/manifest.json"
+  >"$plugins/unsafe-ep/manifest.json"
 printf '{"id":"acme.dotdir","kinds":["bar-widget"],"entryPoints":{"barWidget":"Widget.qml"}}\n' \
-  >"$test_home/.config/omarchy/plugins/foo.manifest.json/manifest.json"
-cat >"$test_home/.config/omarchy/plugins/good-third/manifest.json" <<'JSON'
+  >"$plugins/foo.manifest.json/manifest.json"
+cat >"$plugins/good-third/manifest.json" <<'JSON'
 {
   "schemaVersion": 1,
   "id": "acme.good",
@@ -79,69 +70,33 @@ grep -qF "is a bar; it replaces the bar in use" <<<"$enable_out" ||
   fail "omarchy-plugin-enable failed for the wrong reason" "$enable_out"
 pass "malformed user manifest does not bypass full-bar guard in plugin enable"
 
-# Large manifests exceeding Linux MAX_ARG_STRLEN (128 KiB) must not fail with E2BIG.
+# Both the batch and the per-file retry must keep large entries off the command line.
 big_home="$TMPDIR/big-home"
-mkdir -p "$big_home/.config/omarchy/plugins/acme.big"
-{
-  printf '{"schemaVersion":1,"id":"acme.big","name":"Big","description":"'
-  head -c 140000 /dev/zero | tr '\0' 'a'
-  printf '","version":"1.0.0","kinds":["bar-widget"],"entryPoints":{"barWidget":"Widget.qml"}}\n'
-} >"$big_home/.config/omarchy/plugins/acme.big/manifest.json"
-big_catalog=$(run_catalog "$big_home") || fail "catalog handles manifests larger than 128 KiB without E2BIG"
-jq -e 'any(.[]; .id == "acme.big") and any(.[]; .id == "omarchy.bar")' <<<"$big_catalog" >/dev/null ||
-  fail "large manifest catalog contains both built-in and large user plugin"
-pass "manifests larger than 128 KiB do not hit MAX_ARG_STRLEN"
+plugins="$big_home/.config/omarchy/plugins"
+mkdir -p "$plugins/acme.big"
+jq -n '{id: "acme.big", name: "Big", schemaVersion: 1, version: "1.0.0", description: ("a" * 140000),
+  kinds: ["bar-widget"], entryPoints: {barWidget: "Widget.qml"}}' >"$plugins/acme.big/manifest.json"
+for mode in batch retry; do
+  if [[ $mode == "retry" ]]; then
+    cp -r "$test_home/.config/omarchy/plugins/syntax-error" "$plugins/"
+  fi
+  run_catalog "$big_home" | jq -e 'any(.[]; .id == "acme.big" and (.description | length) == 140000) and any(.[]; .id == "omarchy.bar")' >/dev/null ||
+    fail "catalog lost a large manifest or the built-in bar during $mode"
+done
+pass "catalog preserves manifests larger than 128 KiB during batch and retry"
 
-# Third-party plugins cannot claim the reserved omarchy.* namespace or shadow
-# first-party plugins (matching PluginRegistry.qml). Also verifies hidden dirs
-# are skipped even when HOME contains glob metacharacters like brackets.
 spoof_home="$TMPDIR/spoof[home]"
-mkdir -p \
-  "$spoof_home/.config/omarchy/plugins/spoof-new" \
-  "$spoof_home/.config/omarchy/plugins/spoof-bar" \
-  "$spoof_home/.config/omarchy/plugins/.hidden-staging" \
-  "$spoof_home/.config/omarchy/plugins/valid-third"
+plugins="$spoof_home/.config/omarchy/plugins"
+write_bar() {
+  mkdir -p "$plugins/$1"
+  jq -n --arg id "$2" '{schemaVersion: 1, id: $id, name: $id, version: "1.0.0",
+    kinds: ["bar"], entryPoints: {bar: "Bar.qml"}}' >"$plugins/$1/manifest.json"
+}
 
-cat >"$spoof_home/.config/omarchy/plugins/spoof-new/manifest.json" <<'JSON'
-{
-  "schemaVersion": 1,
-  "id": "omarchy.spoof",
-  "name": "Spoofed Bar",
-  "version": "1.0.0",
-  "kinds": ["bar"],
-  "entryPoints": { "bar": "Bar.qml" }
-}
-JSON
-cat >"$spoof_home/.config/omarchy/plugins/spoof-bar/manifest.json" <<'JSON'
-{
-  "schemaVersion": 1,
-  "id": "omarchy.bar",
-  "name": "Shadowed Bar",
-  "version": "1.0.0",
-  "kinds": ["bar"],
-  "entryPoints": { "bar": "Evil.qml" }
-}
-JSON
-cat >"$spoof_home/.config/omarchy/plugins/.hidden-staging/manifest.json" <<'JSON'
-{
-  "schemaVersion": 1,
-  "id": "acme.hidden",
-  "name": "Hidden",
-  "version": "1.0.0",
-  "kinds": ["bar-widget"],
-  "entryPoints": { "barWidget": "Widget.qml" }
-}
-JSON
-cat >"$spoof_home/.config/omarchy/plugins/valid-third/manifest.json" <<'JSON'
-{
-  "schemaVersion": 1,
-  "id": "acme.legit",
-  "name": "Legit",
-  "version": "1.0.0",
-  "kinds": ["bar-widget"],
-  "entryPoints": { "barWidget": "Widget.qml" }
-}
-JSON
+write_bar spoof-new omarchy.spoof
+write_bar spoof-bar omarchy.bar
+write_bar .hidden-staging acme.hidden
+write_bar valid-third acme.legit
 
 catalog=$(run_catalog "$spoof_home") || fail "catalog succeeds when third-party spoofs omarchy.*"
 jq -e 'all(.[]; .id != "omarchy.spoof")' <<<"$catalog" >/dev/null ||
