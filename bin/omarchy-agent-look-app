@@ -152,7 +152,7 @@ fi
 pidfile=$(mktemp)
 command="echo \$\$ >${pidfile@Q}; cd ${PWD@Q} && export HOME=${HOME@Q} PATH=${PATH@Q} && exec ${*@Q} >${log@Q} 2>&1"
 [[ -n $size ]] || size=1280x800
-hyprctl dispatch "hl.dsp.exec_cmd($(jq -Rn --arg c "setsid bash -c ${command@Q}" '$c'), { float = true, no_initial_focus = true, size = { ${size/x/, } } })" >/dev/null
+hyprctl dispatch "hl.dsp.exec_cmd($(jq -Rn --arg c "setsid bash -c ${command@Q}" '$c'), { workspace = \"special:agent-look silent\", render_unfocused = true, float = true, no_initial_focus = true, size = { ${size/x/, } } })" >/dev/null
 
 # Whether a process is the launched program or one it started: in its
 # session, or, for one that started a session of its own, below it.
