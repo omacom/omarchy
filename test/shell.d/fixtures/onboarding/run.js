@@ -266,6 +266,13 @@ test("dismiss works before starting and while paused, not after completing", () 
   throws(() => E.dismiss(r.s, NOW), "while onboarding is completed");
 });
 
+test("the layout a workspace had first survives a restart mid-lesson", () => {
+  let s = E.noteLayout(started(ONLINE).s, 1, "dwindle");
+  s = E.noteLayout(E.parseState(E.serialize(s), NOW), 1, "floating");
+  eq(s.layouts, { 1: "dwindle" });
+  eq(E.forgetLayouts(s).layouts, undefined);
+});
+
 test("a missing command auto-skips its step and names it", () => {
   const r = started({ online: true, missing: ["omarchy theme set"] });
   const shown = r.walk();

@@ -20,6 +20,11 @@ if [[ -z $mode ]]; then
 fi
 [[ $mode =~ ^(dwindle|scrolling|floating)$ ]] || { echo "workspace-layout.sh: unknown layout '$mode'" >&2; exit 2; }
 
+# Already so, as it is after a lesson finished the way it asks.
+if [[ $(omarchy-hyprland-workspace-layout-current "$workspace") == "$mode" ]]; then
+  exit 0
+fi
+
 apply="o.workspace_mode({ workspace = \"$workspace\", mode = \"$mode\" })"
 hyprctl eval "$apply" >/dev/null 2>&1 || exit 1
 

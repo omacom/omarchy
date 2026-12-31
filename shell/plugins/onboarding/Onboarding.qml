@@ -85,13 +85,11 @@ Item {
   property int tutorialHome: 0
   // The workspace a drill began on: "Do it for me" comes back to it.
   property int drillHome: 1
-  // The tiling lessons need a tiling workspace (a workspace can also scroll
-  // or float). When the user's isn't, onboarding sets it to tiling and
-  // keeps {workspace, mode} here to put it back when it closes.
-  property var layoutRestore: null
   // Whether that check is done, so the layouts drill's first reading is
   // the layout it really begins in.
   property bool layoutReady: false
+  // The workspace that check was for.
+  property int lessonWorkspace: 0
   property string lastLayout: ""
   property double startedAt: 0
 
@@ -322,7 +320,6 @@ Item {
     drillWindows = {};
     tutorialWindows = [];
     tutorialHome = 0;
-    layoutRestore = null;
     statePath = payload.state ? String(payload.state) : defaultStatePath;
     recordPath = payload.record ? String(payload.record) : "";
     dryRun = !!payload.dryRun;
@@ -411,7 +408,7 @@ Item {
   function cleanUp() {
     closeSample();
     closeTutorialWindows();
-    restoreLayout();
+    restoreLayouts();
     if (tutorialHome && Hyprland.focusedWorkspace && Hyprland.focusedWorkspace.id !== tutorialHome)
       Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.focus({ workspace = '" + tutorialHome + "' })"]);
     tutorialHome = 0;
@@ -428,7 +425,8 @@ Item {
   }
 
   // Before the tiling and layouts lessons: the focused workspace becomes a
-  // tiling one if it isn't (workspace-layout.sh).
+  // tiling one if it isn't (workspace-layout.sh). The layout it had is noted in
+  // the state (Engine.noteLayout), to put back when onboarding closes.
   function ensureTiling() {
     layoutReady = false;
     lastLayout = "";
@@ -437,17 +435,22 @@ Item {
       layoutReady = true;
       return;
     }
+    lessonWorkspace = ws;
     layoutCheck.workspace = ws;
     layoutCheck.command = [pluginDir + "/workspace-layout.sh", String(ws)];
     layoutCheck.running = true;
   }
 
-  function restoreLayout() {
-    if (!layoutRestore) return;
-    log("workspace " + layoutRestore.workspace + " back to " + layoutRestore.mode);
-    Quickshell.execDetached([pluginDir + "/workspace-layout.sh",
-                String(layoutRestore.workspace), layoutRestore.mode]);
-    layoutRestore = null;
+  function setLayout(workspace, mode) {
+    log("workspace " + workspace + " back to " + mode);
+    Quickshell.execDetached([pluginDir + "/workspace-layout.sh", String(workspace), mode]);
+  }
+
+  function restoreLayouts() {
+    if (!flow || !flow.layouts) return;
+    Object.keys(flow.layouts).forEach(function (ws) { setLayout(ws, flow.layouts[ws]); });
+    flow = Engine.forgetLayouts(flow);
+    save();
   }
 
   Process {
@@ -456,11 +459,14 @@ Item {
     stdout: StdioCollector {
       onStreamFinished: {
         var mode = String(text || "").trim();
+        if (mode && root.flow) {
+          root.flow = Engine.noteLayout(root.flow, layoutCheck.workspace, mode);
+          root.save();
+        }
         if (!mode || mode === "dwindle") {
           root.layoutReady = true;
           return;
         }
-        if (!root.layoutRestore) root.layoutRestore = { workspace: layoutCheck.workspace, mode: mode };
         root.log("workspace " + layoutCheck.workspace + " is " + mode + "; tiling it for the lesson");
         layoutSetter.command = [root.pluginDir + "/workspace-layout.sh", String(layoutCheck.workspace), "dwindle"];
         layoutSetter.running = true;
@@ -605,7 +611,7 @@ Item {
       agentBusy: agentBusy,
       themeBaseline: themeBaseline,
       layout: lastLayout,
-      layoutRestore: layoutRestore,
+      layouts: flow && flow.layouts ? flow.layouts : {},
       monitors: monitors,
       openSteps: openSteps.map(function (s) { return s.id; }),
       facts: facts,
@@ -987,6 +993,9 @@ Item {
     if (!step || step.id === preparedStep) return;
     // The clipboard step is over: its terminal goes.
     if (preparedStep === "clipboard") closeSample();
+    // A layouts step skipped halfway leaves its workspace floating or
+    // scrolling; the lessons after it go on in tiling.
+    if (preparedStep === "layouts") setLayout(lessonWorkspace, "dwindle");
     // The workspaces step is the last to use the tiling drill's windows.
     if (preparedStep === "workspaces") closeTutorialWindows();
     preparedStep = step.id;

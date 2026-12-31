@@ -160,6 +160,21 @@ function clone(s) {
   return JSON.parse(JSON.stringify(s));
 }
 
+// The layout each workspace had before a lesson changed it, {id: mode}. Kept in
+// the state, so a run resumed after a restart still knows what to put back.
+// The first one noted for a workspace is the user's own.
+function noteLayout(s, workspace, mode) {
+  var next = clone(s);
+  next.layouts = next.layouts || {};
+  if (next.layouts[workspace] === undefined) next.layouts[workspace] = mode;
+  return next;
+}
+function forgetLayouts(s) {
+  var next = clone(s);
+  delete next.layouts;
+  return next;
+}
+
 function outcome(s, id) {
   return s.steps[id] ? s.steps[id].outcome : null;
 }
@@ -275,8 +290,8 @@ function finishNow(s, now) {
 
 // Quit for good. Reachable from any step, and before starting.
 function dismiss(s, now) {
-  if (s.status === "completed") fail("cannot dismiss while onboarding is completed");
   var next = clone(s);
+  if (s.status === "completed") fail("cannot dismiss while onboarding is completed");
   next.status = "dismissed";
   next.current = null;
   next.replay = null;
