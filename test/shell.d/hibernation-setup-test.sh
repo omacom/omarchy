@@ -54,10 +54,20 @@ else
   [[ $SWAP_FAILURE != "swapon" ]]
 fi
 SH
+cat >"$rtmp/bin/stat" <<'SH'
+#!/bin/bash
+if [[ ${!#} == "${SWAP_FILE_PATH%/*}" ]]; then
+  case $* in
+    *%T*) echo "${SWAP_FS:-btrfs}"; exit ;;
+    *%i*) echo "${SWAP_INODE:-256}"; exit ;;
+  esac
+fi
+exec /usr/bin/stat "$@"
+SH
 cat >"$rtmp/bin/btrfs" <<'SH'
 #!/bin/bash
 case "$1 $2" in
-  "subvolume show") [[ -d $3 ]] ;;
+  "subvolume show") [[ -d $3 && ${SWAP_INODE:-256} == "256" && $SWAP_FAILURE != "show" ]] ;;
   "subvolume create")
     echo create >>"$SWAP_LOG"
     [[ $SWAP_FAILURE != "create" ]] && mkdir "$3" ;;
@@ -174,6 +184,30 @@ ROOT_BYTES=$enough SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force --no-rebuild |
 grep -Fxq "41943040k" "$rtmp/swap-log" && [[ -f $swap_file && $(<"$drop_in") == "$uuid_line" ]] ||
   fail "setup allocates the full RAM size at the boundary" "$(<"$rtmp/out")"
 pass "a new swapfile must leave 10 GiB free even under --force --no-rebuild"
+
+machine
+rm "$swap_file"
+SWAP_INODE=2 SWAP_BYTES=0 expect_swap_failure --force
+[[ -d $rtmp/storage && ! -s $rtmp/swap-log ]] || fail "low space leaves the snapshot placeholder in place"
+SWAP_INODE=2 SWAP_BYTES=$enough SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force --no-rebuild ||
+  fail "setup replaces an empty snapshot placeholder" "$(<"$rtmp/out")"
+grep -Fxq create "$rtmp/swap-log" && [[ -f $swap_file && $(<"$drop_in") == "$uuid_line" ]] ||
+  fail "the restored swapfile is created in a new subvolume"
+pass "setup recovers an empty swap directory after snapshot restore"
+
+machine
+rm "$swap_file"
+SWAP_FAILURE=show SWAP_BYTES=$enough expect_swap_failure --force
+[[ -s $rtmp/out ]] || fail "setup explains why it cannot verify the swap subvolume"
+SWAP_FS=ext4 SWAP_INODE=300 SWAP_BYTES=$enough expect_swap_failure --force
+echo keep >"$rtmp/storage/.keep"
+SWAP_INODE=300 SWAP_BYTES=$enough expect_swap_failure --force
+[[ $(<"$rtmp/storage/.keep") == "keep" && ! -s $rtmp/swap-log ]] || fail "setup preserves unrelated files and unverified subvolumes"
+mv "$rtmp/storage" "$rtmp/other"
+ln -s "$rtmp/other" "$rtmp/storage"
+SWAP_BYTES=$enough expect_swap_failure --force
+[[ -L $rtmp/storage && ! -s $rtmp/swap-log && -s $rtmp/out ]] || fail "setup reports and refuses a symlink"
+pass "setup refuses unsafe swap directories without changing them"
 
 machine
 rm "$swap_file"

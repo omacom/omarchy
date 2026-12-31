@@ -241,9 +241,22 @@ fi
 
 if $NEW_SWAP_FILE; then
   NEW_SUBVOLUME=false
-  if [[ -e $SWAP_SUBVOLUME || -L $SWAP_SUBVOLUME ]]; then
-    sudo btrfs subvolume show "$SWAP_SUBVOLUME" >/dev/null || exit 1
-  else
+  if [[ -L $SWAP_SUBVOLUME ]]; then
+    echo "Cannot create a swapfile through the symlink at $SWAP_SUBVOLUME" >&2
+    exit 1
+  fi
+  if ! sudo btrfs subvolume show "$SWAP_SUBVOLUME" &>/dev/null; then
+    if [[ -e $SWAP_SUBVOLUME ]]; then
+      # Snapshots leave an empty directory in place of a nested subvolume.
+      # Never try rmdir on a subvolume root (inode 256), even if show fails.
+      if [[ ! -d $SWAP_SUBVOLUME || $(stat -f -c %T "$SWAP_SUBVOLUME") != "btrfs" ]] ||
+        ! DIR_INODE=$(stat -c %i "$SWAP_SUBVOLUME") || [[ ! $DIR_INODE =~ ^[0-9]+$ ]] || (( DIR_INODE == 256 )); then
+        echo "Could not verify $SWAP_SUBVOLUME as a Btrfs directory safe to replace. Leaving it in place." >&2
+        exit 1
+      fi
+      sudo rmdir "$SWAP_SUBVOLUME" || exit 1
+    fi
+
     echo "Creating Btrfs subvolume"
     sudo btrfs subvolume create "$SWAP_SUBVOLUME" || exit 1
     NEW_SUBVOLUME=true
