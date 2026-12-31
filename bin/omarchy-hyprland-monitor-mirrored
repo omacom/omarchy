@@ -1,0 +1,10 @@
+#!/bin/bash
+
+# omarchy:summary=Print the name of the monitor that OUTPUT mirrors, if any
+# omarchy:args=OUTPUT
+# omarchy:hidden=true
+
+# Hyprland reports mirrorOf as the mirrored monitor's id.
+hyprctl monitors all -j | jq -r --arg name "${1:-}" '
+  (map({key: (.id | tostring), value: .name}) | from_entries) as $names
+  | .[] | select(.name == $name) | $names[.mirrorOf // "none" | tostring] // empty'

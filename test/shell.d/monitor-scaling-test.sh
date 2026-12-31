@@ -276,21 +276,24 @@ run_rotate() {
     "$ROOT/bin/omarchy-hyprland-monitor-rotate" "$@"
 }
 
-# Only monitors all lists the mirror. Its extended settings are for when
-# Extend puts it back alongside the laptop.
+# Only monitors all lists the mirror, and its extended settings are for when
+# Extend puts it back alongside the laptop. A rule for its port replaces one in
+# monitors.lua that mirrors it by description or with every other monitor, so
+# each change names all the mirror runs with.
 fresh
-all='[{"name":"eDP-1"},{"name":"DP-1","mirrorOf":"0","scale":1,"width":1920,"height":1080,"availableModes":["1920x1080@60.00Hz"]},{"name":"DP-2","disabled":true}]'
+all='[{"id":0,"name":"eDP-1"},{"id":1,"name":"DP-1","mirrorOf":"0","scale":1,"width":1920,"height":1080,"refreshRate":60.0,"transform":2,"availableModes":["1920x1080@60.00Hz","1280x720@60.00Hz"]},{"id":2,"name":"DP-2","disabled":true}]'
 OMARCHY_TEST_ALL_MONITORS_JSON="$all" run_rotate --monitor DP-1 90
-OMARCHY_TEST_ALL_MONITORS_JSON="$all" run_resolution --monitor DP-1 1920x1080@60
+OMARCHY_TEST_ALL_MONITORS_JSON="$all" run_resolution --monitor DP-1 1280x720@60
 OMARCHY_TEST_ALL_MONITORS_JSON="$all" run_scaling --monitor DP-1 1.25
 if OMARCHY_TEST_ALL_MONITORS_JSON="$all" run_rotate --monitor DP-2 90 2>/dev/null; then
   fail "a disabled monitor stays unavailable"
 fi
-grep -F 'output = "DP-1", transform = 1' "$eval_out" >/dev/null &&
-  grep -F 'output = "DP-1", mode = "1920x1080@60"' "$eval_out" >/dev/null &&
-  grep -F 'output = "DP-1", scale = 1.25' "$eval_out" >/dev/null &&
-  [[ ! -e $settings_file ]] || fail "a mirror changes without saving over the extended layout" "$(<"$eval_out")"
-pass "a mirror changes without saving over the extended layout"
+expected='hl.monitor({ output = "DP-1", mode = "1920x1080@60.0", scale = 1, transform = 1, mirror = "eDP-1" })
+hl.monitor({ output = "DP-1", mode = "1280x720@60", scale = 1, transform = 2, mirror = "eDP-1" })
+hl.monitor({ output = "DP-1", mode = "1920x1080@60.0", scale = 1.25, transform = 2, mirror = "eDP-1" })'
+[[ $(<"$eval_out") == "$expected" ]] || fail "a mirror keeps mirroring through a change" "actual: $(<"$eval_out")"
+[[ ! -e $settings_file ]] || fail "a mirror changes without saving over the extended layout" "$(<"$settings_file")"
+pass "a mirror takes a change, keeps mirroring and leaves the extended layout saved"
 
 # A quarter turn stands the monitor on its side, and its neighbour closes in on
 # the narrower monitor in the same eval: 2880x1800 at 2x spans 1440 across,
