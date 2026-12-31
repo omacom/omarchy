@@ -31,6 +31,22 @@ ShellRoot {
 
   function pictured(entries) { return entries.filter(function(entry) { return entry.pictured }).length }
 
+  // The keeper reads the .src file. Only the replayed card loads the saved PNG.
+  function showsPicture(item) {
+    if (item instanceof Image && item.status === Image.Ready && String(item.source) === "file://" + stashedPicture) return true
+    for (var child of item.children || []) if (showsPicture(child)) return true
+    return false
+  }
+
+  function replayHasPicture() {
+    for (var part of svc.data) {
+      if (!(part instanceof Variants)) continue
+      for (var surface of part.instances)
+        if (surface.visible && showsPicture(surface.contentItem)) return true
+    }
+    return false
+  }
+
   function start() {
     var comp = Qt.createComponent("file://" + rootPath + "/shell/plugins/notifications/Service.qml")
     if (comp.status !== Component.Ready) { finish(comp.errorString()); return }
@@ -162,7 +178,8 @@ ShellRoot {
         // Opening history brings the surface back while the game is still fullscreen.
         root.step = 12
         svc.replayHistory()
-      } else if (root.step === 12 && root.pictured(svc.historyEntries) === 5 && svc.pictureHolds.length === 0 && !/\.src /.test(root.listing)) {
+      } else if (root.step === 12 && root.pictured(svc.historyEntries) === 5 && svc.pictureHolds.length === 0
+                 && !/\.src /.test(root.listing) && root.replayHasPicture()) {
         root.step = 13
         checkPicture.running = true
       } else if (root.step === 14 && root.listing === "") {
