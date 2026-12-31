@@ -40,7 +40,7 @@ cp -r "$OMARCHY_PATH/default/agents/skills/omarchy-make-screensaver/examples/spr
 - **`sprites`**: many things crossing the screen, each drawn once and then only moved. This is flying toasters, falling leaves, drifting logos. Swap the `Shape` for an `Image` to fly a picture.
 - **`shader`**: one fragment shader over the whole screen. This is plasma, fire, tunnels, starfields, rain, fractals, anything where every pixel is computed.
 
-For a mesh, read `medusa`, the one Omarchy ships, in `$OMARCHY_PATH/default/screensavers/`: jellyfish that are each a still picture on a mesh its vertex shader bends, water whose light is worked out at the corners of a coarse mesh, and hundreds of specks in a single one. To change `medusa` itself, copy it under its own name: the copy takes its place in the list.
+For examples in `$OMARCHY_PATH/default/screensavers/`, see `bounce` for a single moving glyph and `medusa` for meshes. In `medusa`, a vertex shader bends a still picture of each jellyfish, a coarse mesh carries the light in the water, and a single mesh holds hundreds of specks. To customize either one, copy its folder under its own name into `~/.config/omarchy/screensavers/`. The copy takes its place in the list.
 
 ## What a screensaver is given
 
