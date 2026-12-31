@@ -1905,7 +1905,7 @@ def opened_first():
 
 with patch("omarchy_voice.tour.hyprland", side_effect=lambda what: [other] if what == "clients" else other), patch("omarchy_voice.tour.dispatch") as send:
   with patch.object(tour, "say"), patch("time.sleep"):
-    tour.show("tour.files", "File manager", opened_first, "openwindow")
+    tour.show("tour.files", "File manager", opened_first, opens=True)
   tour.with_own_window("hl.dsp.window.close()")
   send.assert_not_called()
   other["tags"].append(tour._tag + "*")

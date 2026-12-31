@@ -148,17 +148,20 @@ class Tour:
   def clear_keys(self) -> None:
     self.overlay.update(keys=[], your_turn=False)
 
-  def show(self, phrase: str, action: str, do: Callable[[], None], event: str = "") -> None:
-    """Omi says which keys do it, and does it."""
+  def show(self, phrase: str, action: str, do: Callable[[], None], opens: bool = False) -> None:
+    """Omi says which keys do it, and does it. An app takes a while to open, so she starts it as she speaks."""
     if action not in self.chords:  # they took it off their keyboard
       return
     self.show_keys(action)
-    self.say(phrase, action)
     since = self.desktop.now()
-    do()
-    if event:
-      self.desktop.wait(lambda: self.desktop.happened(since, event), LAUNCH_SECS)
-    time.sleep(1.2)
+    if opens:
+      do()
+    self.say(phrase, action)
+    if opens:
+      self.desktop.wait(lambda: self.desktop.happened(since, "openwindow"), LAUNCH_SECS)
+    else:
+      do()
+    time.sleep(0.5 if opens else 1.2)
 
   def ask(self, phrase: str, action: str, do: Callable[[], None], event: str, about: Callable[[str], bool] = lambda data: True, key: str = "") -> None:
     """The person does it. Without them, Omi asks once more and then does it herself."""
@@ -234,10 +237,12 @@ class Tour:
       self.clear_keys()
     self.say("tour.super")
     self.say("tour.watch")
-    self.show("tour.terminal", "Terminal", lambda: self.launch("omarchy-launch-terminal"), "openwindow")
+    self.show("tour.terminal", "Terminal", lambda: self.launch("omarchy-launch-terminal"), opens=True)
     terminal = next((w["initialClass"] for w in self.own_windows()), None)
-    self.show("tour.browser", "Browser", lambda: self.launch("omarchy-launch-browser"), "openwindow")
-    self.show("tour.files", "File manager", lambda: self.launch("omarchy-launch-files"), "openwindow")
+    self.show("tour.browser", "Browser", lambda: self.launch("omarchy-launch-browser"), opens=True)
+    if "Browser" in self.chords:
+      self.say("tour.makeRoom")
+    self.show("tour.files", "File manager", lambda: self.launch("omarchy-launch-files"), opens=True)
     self.show("tour.swap", "Swap window to the left", lambda: self.with_own_window('hl.dsp.window.swap({ direction = "l" })'))
     fullscreen = lambda: self.with_own_window('hl.dsp.window.fullscreen({ mode = "fullscreen" })')
     self.show("tour.fullscreen", "Full screen", fullscreen)
