@@ -230,3 +230,177 @@ pass "single-interface targeting and argument validation work"
 bash -n "$ROOT/etc/NetworkManager/dispatcher.d/90-omarchy-wifi-powersave" ||
   fail "NM dispatcher script must parse cleanly"
 pass "NetworkManager dispatcher script is executable and parses cleanly"
+
+# 9. Udev trigger coalesces rapid USB-C PD / multi-supply bursts into one
+# systemd-run call per AC/battery transition and skips unchanged events.
+systemd_run_log="$test_tmp/systemd-run.log"
+cat >"$mock_bin/systemd-run" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$TEST_SYSTEMD_RUN_LOG"
+[[ ${TEST_SYSTEMD_RUN_FAIL:-0} == "0" ]] || exit 1
+while (($#)); do
+  case "$1" in
+    --no-block | --collect) shift ;;
+    *) break ;;
+  esac
+done
+if [[ ${TEST_SYSTEMD_RUN_DEFER:-0} == "1" ]]; then
+  exit 0
+fi
+"$@"
+SH
+chmod +x "$mock_bin/systemd-run"
+
+run_wifi_trigger() {
+  local root=$1
+  shift
+  PATH="$mock_bin:$PATH" \
+    TEST_IW_LOG="$iw_log" \
+    TEST_SYSTEMD_RUN_LOG="$systemd_run_log" \
+    TEST_PHY_INFO_DIR="$root/phy" \
+    TEST_NM_DIR="$root/nm" \
+    OMARCHY_NET_PATH="$root/net" \
+    OMARCHY_POWER_SUPPLY_PATH="$root/ps" \
+    OMARCHY_SYS_MODULE_PATH="$root/modules" \
+    OMARCHY_WIFI_POWERSAVE_LOCK="$root/lock" \
+    OMARCHY_WIFI_POWERSAVE_STATE="$root/state" \
+    OMARCHY_WIFI_POWERSAVE_DIRTY="$root/dirty" \
+    "$ROOT/bin/omarchy-network-wifi-powersave" "$@"
+}
+
+case_dir="$test_tmp/udev-coalesce"
+mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules"
+add_wifi_iface "$case_dir" wlp0 iwlwifi 0x8086 0x7e40
+add_power_supply "$case_dir" BAT0 Battery
+add_power_supply "$case_dir" AC0 Mains 1
+add_power_supply "$case_dir" usbc0 USB 1
+: >"$iw_log"
+: >"$systemd_run_log"
+
+# Simulate 14 consecutive plug-in / USB-C PD negotiation events on AC.
+for _ in $(seq 1 14); do
+  run_wifi_trigger "$case_dir" trigger
+done
+[[ $(wc -l <"$systemd_run_log") == "1" ]] ||
+  fail "14 unchanged AC udev events must schedule only 1 systemd-run worker" "$(<"$systemd_run_log")"
+[[ $(<"$iw_log") == "dev wlp0 set power_save off" ]] ||
+  fail "AC burst applies power_save off once" "$(<"$iw_log")"
+
+# Unplug both AC and USB-C supplies: 6 events collapse into 1 battery transition.
+: >"$iw_log"
+: >"$systemd_run_log"
+printf '0\n' >"$case_dir/ps/AC0/online"
+printf '0\n' >"$case_dir/ps/usbc0/online"
+for _ in $(seq 1 6); do
+  run_wifi_trigger "$case_dir" trigger
+done
+[[ $(wc -l <"$systemd_run_log") == "1" ]] ||
+  fail "6 battery udev events must schedule only 1 systemd-run worker" "$(<"$systemd_run_log")"
+[[ $(<"$iw_log") == "dev wlp0 set power_save on" ]] ||
+  fail "battery burst applies power_save on once" "$(<"$iw_log")"
+pass "udev trigger coalesces unchanged AC and battery uevent bursts into one run"
+
+# 10. Pre-worker fresh dirty stamp coalesces without duplicate systemd-run;
+# stale dirty stamp (>5s) and failed systemd-run both self-heal cleanly.
+case_dir="$test_tmp/udev-dirty"
+mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules"
+add_wifi_iface "$case_dir" wlp0 iwlwifi 0x8086 0x7e40
+add_power_supply "$case_dir" BAT0 Battery
+add_power_supply "$case_dir" AC0 Mains 0
+: >"$iw_log"
+: >"$systemd_run_log"
+
+TEST_SYSTEMD_RUN_DEFER=1 run_wifi_trigger "$case_dir" trigger
+TEST_SYSTEMD_RUN_DEFER=1 run_wifi_trigger "$case_dir" trigger
+TEST_SYSTEMD_RUN_DEFER=1 run_wifi_trigger "$case_dir" trigger
+[[ $(wc -l <"$systemd_run_log") == "1" && -e $case_dir/dirty ]] ||
+  fail "burst arriving before worker starts schedules only 1 systemd-run" "$(<"$systemd_run_log")"
+
+touch -d '10 seconds ago' "$case_dir/dirty"
+TEST_SYSTEMD_RUN_DEFER=1 run_wifi_trigger "$case_dir" trigger
+[[ $(wc -l <"$systemd_run_log") == "2" ]] ||
+  fail "stale dirty marker (>5s) allows a replacement worker to be scheduled" "$(<"$systemd_run_log")"
+
+rm -f "$case_dir/dirty" "$case_dir/state"
+: >"$systemd_run_log"
+if TEST_SYSTEMD_RUN_FAIL=1 run_wifi_trigger "$case_dir" trigger; then
+  fail "failed systemd-run must return non-zero"
+fi
+[[ ! -e $case_dir/dirty ]] || fail "failed systemd-run clears dirty marker for immediate retry"
+run_wifi_trigger "$case_dir" trigger
+[[ $(wc -l <"$systemd_run_log") == "2" && $(<"$iw_log") == "dev wlp0 set power_save on" ]] ||
+  fail "next trigger succeeds immediately after a failed systemd-run" "$(<"$iw_log")"
+pass "fresh dirty stamps coalesce, stale stamps recover, and failed schedules retry"
+
+# 11. Mid-flight power flip while a worker holds the lock: trigger sets dirty
+# without spawning a second systemd-run, and the active worker drains the new state.
+case_dir="$test_tmp/udev-midflight"
+mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules"
+add_wifi_iface "$case_dir" wlp0 iwlwifi 0x8086 0x7e40
+add_power_supply "$case_dir" BAT0 Battery
+add_power_supply "$case_dir" AC0 Mains 0
+: >"$iw_log"
+: >"$systemd_run_log"
+
+cat >"$mock_bin/iw" <<'SH'
+#!/bin/bash
+if [[ $1 == "phy" && $3 == "info" ]]; then
+  phy=$2
+  [[ -f "$TEST_PHY_INFO_DIR/$phy" ]] && { cat "$TEST_PHY_INFO_DIR/$phy"; exit 0; }
+  exit 1
+fi
+printf '%s\n' "$*" >>"$TEST_IW_LOG"
+if [[ -n ${TEST_IW_PAUSE_FILE:-} && ! -e $TEST_IW_PAUSE_FILE.done ]]; then
+  : >"$TEST_IW_PAUSE_FILE.entered"
+  while [[ ! -e $TEST_IW_PAUSE_FILE.release ]]; do
+    sleep 0.02
+  done
+  : >"$TEST_IW_PAUSE_FILE.done"
+fi
+SH
+chmod +x "$mock_bin/iw"
+
+TEST_IW_PAUSE_FILE="$case_dir/pause" run_wifi_trigger "$case_dir" auto &
+worker_pid=$!
+for _ in $(seq 1 100); do
+  [[ -e $case_dir/pause.entered ]] && break
+  sleep 0.02
+done
+[[ -e $case_dir/pause.entered ]] || fail "mid-flight worker entered iw under lock"
+
+# Plug AC back in while the worker is still applying battery power_save on.
+printf '1\n' >"$case_dir/ps/AC0/online"
+run_wifi_trigger "$case_dir" trigger
+run_wifi_trigger "$case_dir" trigger
+[[ ! -s $systemd_run_log ]] ||
+  fail "mid-flight triggers must coalesce into the running worker instead of spawning systemd-run" "$(<"$systemd_run_log")"
+: >"$case_dir/pause.release"
+wait "$worker_pid"
+expected_midflight=$'dev wlp0 set power_save on\ndev wlp0 set power_save off'
+[[ $(<"$iw_log") == "$expected_midflight" && $(<"$case_dir/state") == "off" && ! -e $case_dir/dirty ]] ||
+  fail "running worker drains mid-flight flip to final state" "iw=$(<"$iw_log") state=$(cat "$case_dir/state" 2>/dev/null)"
+pass "mid-flight power flips coalesce into the running worker without dropping the final state"
+
+# 12. Manual on/off (global or per-interface) clears cached auto state;
+# trigger rejects interface arguments; udev rule excludes Device-scoped
+# supplies and invokes trigger.
+: >"$iw_log"
+: >"$systemd_run_log"
+run_wifi_trigger "$case_dir" on
+[[ ! -e $case_dir/state ]] || fail "manual override clears cached auto state"
+run_wifi_trigger "$case_dir" trigger
+[[ $(wc -l <"$systemd_run_log") == "1" && $(<"$case_dir/state") == "off" ]] ||
+  fail "trigger reconciles after a manual override" "sr=$(wc -l <"$systemd_run_log") state=$(cat "$case_dir/state" 2>/dev/null)"
+run_wifi_trigger "$case_dir" on wlp0
+[[ ! -e $case_dir/state ]] || fail "per-interface manual override clears cached auto state"
+run_wifi_trigger "$case_dir" trigger
+[[ $(wc -l <"$systemd_run_log") == "2" && $(<"$case_dir/state") == "off" ]] ||
+  fail "trigger reconciles after a per-interface manual override" "sr=$(wc -l <"$systemd_run_log") state=$(cat "$case_dir/state" 2>/dev/null)"
+if run_wifi_trigger "$case_dir" trigger wlp0 2>/dev/null; then
+  fail "trigger must reject an interface argument"
+fi
+grep -q 'ENV{POWER_SUPPLY_SCOPE}!="Device"' "$ROOT/etc/udev/rules.d/99-omarchy-wifi-powersave.rules" ||
+  fail "udev rule skips Device-scoped supplies"
+grep -q 'RUN+="/usr/bin/omarchy-network-wifi-powersave trigger"' "$ROOT/etc/udev/rules.d/99-omarchy-wifi-powersave.rules" ||
+  fail "udev rule invokes coalescing trigger entrypoint"
+pass "manual overrides reset cached state and udev rule uses coalescing trigger"

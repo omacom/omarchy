@@ -3,7 +3,7 @@
 # omarchy:summary=Manage Wi-Fi power save on verified radios based on AC/battery power
 # omarchy:group=network
 # omarchy:hidden=true
-# omarchy:args=[auto|on|off] [iface]
+# omarchy:args=[auto|on|off|trigger] [iface]
 
 set -euo pipefail
 
@@ -15,18 +15,22 @@ if (( EUID == 0 )); then
   power_supply_path=/sys/class/power_supply
   sys_module_path=/sys/module
   lock_file=/run/omarchy-wifi-powersave.lock
+  state_file=/run/omarchy-wifi-powersave.state
+  dirty_file=/run/omarchy-wifi-powersave.dirty
 else
   net_path=${OMARCHY_NET_PATH:-/sys/class/net}
   power_supply_path=${OMARCHY_POWER_SUPPLY_PATH:-/sys/class/power_supply}
   sys_module_path=${OMARCHY_SYS_MODULE_PATH:-/sys/module}
   lock_file=${OMARCHY_WIFI_POWERSAVE_LOCK:-}
+  state_file=${OMARCHY_WIFI_POWERSAVE_STATE:-}
+  dirty_file=${OMARCHY_WIFI_POWERSAVE_DIRTY:-}
 fi
 
 mode="${1:-auto}"
 target_iface="${2:-}"
 
 usage() {
-  echo "Usage: omarchy-network-wifi-powersave [auto|on|off] [iface]" >&2
+  echo "Usage: omarchy-network-wifi-powersave [auto|on|off|trigger] [iface]" >&2
   exit 1
 }
 
@@ -34,18 +38,12 @@ usage() {
 
 case "$mode" in
   auto | on | off) ;;
+  trigger) [[ -z $target_iface ]] || usage ;;
   *) usage ;;
 esac
 
 if [[ -n $target_iface && ($target_iface == */* || $target_iface == "." || $target_iface == "..") ]]; then
   usage
-fi
-
-# Serialize concurrent udev / NetworkManager triggers so an earlier run can
-# never proceed unlocked and overwrite a newer state change.
-if [[ -n $lock_file ]]; then
-  exec 9>"$lock_file"
-  flock 9
 fi
 
 desired_state() {
@@ -183,18 +181,140 @@ apply_iface() {
   iw dev "$iface" set power_save "$target" 2>/dev/null || true
 }
 
-if [[ $mode == "auto" ]]; then
-  target=$(desired_state)
-else
-  target=$mode
-fi
-
-if [[ -n $target_iface ]]; then
-  apply_iface "$target_iface" "$target"
-else
+apply_all() {
+  local target=$1 wireless
   shopt -s nullglob
   for wireless in "$net_path"/*/wireless; do
     apply_iface "$(basename "$(dirname "$wireless")")" "$target"
   done
   shopt -u nullglob
+}
+
+read_last_state() {
+  local value=""
+  if [[ -r $state_file ]]; then
+    read -r value <"$state_file" 2>/dev/null || value=""
+  fi
+  printf '%s\n' "$value"
+}
+
+dirty_is_queued_fresh() {
+  local marker="" mtime now
+  [[ -n $dirty_file && -r $dirty_file ]] || return 1
+  read -r marker <"$dirty_file" 2>/dev/null || return 1
+  [[ $marker == "queued" ]] || return 1
+  mtime=$(stat -c %Y "$dirty_file" 2>/dev/null) || return 1
+  now=${EPOCHSECONDS:-$(date +%s)}
+  (( now >= mtime && now - mtime < 5 ))
+}
+
+prepare_auto_locked() {
+  local target last_state
+
+  if dirty_is_queued_fresh; then
+    return 1
+  fi
+
+  target=$(desired_state)
+  last_state=$(read_last_state)
+  if [[ $last_state == "$target" ]]; then
+    rm -f "$dirty_file"
+    return 1
+  fi
+
+  printf 'queued\n' >"$dirty_file"
+  return 0
+}
+
+# Fast udev entrypoint: skip events that leave the aggregate AC/battery target
+# unchanged, and coalesce bursts into a single transient systemd-run worker via
+# a non-blocking lock + dirty stamp handshake so final transitions are never lost.
+trigger_auto() {
+  local launch=0 self
+
+  if [[ -z $lock_file || -z $state_file || -z $dirty_file ]]; then
+    mode=auto
+    apply_all "$(desired_state)"
+    return 0
+  fi
+
+  exec 9>"$lock_file"
+  if flock -n 9; then
+    if prepare_auto_locked; then
+      launch=1
+    fi
+  else
+    # A worker currently holds the lock. Mark dirty without truncating an
+    # existing "queued" stamp, then re-check the lock so we cannot miss a
+    # worker that already passed its trailing dirty check.
+    : >>"$dirty_file"
+    if flock -n 9 && prepare_auto_locked; then
+      launch=1
+    fi
+  fi
+  exec 9>&-
+
+  if (( launch )); then
+    if (( EUID == 0 )); then
+      self=/usr/bin/omarchy-network-wifi-powersave
+    else
+      self=$0
+    fi
+    if ! systemd-run --no-block --collect "$self" auto >/dev/null 2>&1; then
+      exec 9>"$lock_file"
+      if flock -n 9; then
+        rm -f "$dirty_file"
+      fi
+      exec 9>&-
+      return 1
+    fi
+  fi
+}
+
+if [[ $mode == "trigger" ]]; then
+  trigger_auto
+  exit 0
+fi
+
+# Serialize concurrent udev / NetworkManager triggers so an earlier run can
+# never proceed unlocked and overwrite a newer state change.
+if [[ -n $lock_file ]]; then
+  exec 9>"$lock_file"
+  flock 9
+fi
+
+if [[ $mode == "auto" && -z $target_iface && -n $dirty_file ]]; then
+  applied_target=""
+  while true; do
+    rm -f "$dirty_file"
+    target=$(desired_state)
+    if [[ $target != "$applied_target" ]]; then
+      apply_all "$target"
+      applied_target=$target
+      [[ -z $state_file ]] || printf '%s\n' "$applied_target" >"$state_file"
+    fi
+    [[ -e $dirty_file ]] || break
+  done
+else
+  if [[ $mode == "auto" ]]; then
+    target=$(desired_state)
+  else
+    target=$mode
+  fi
+
+  if [[ -n $target_iface ]]; then
+    apply_iface "$target_iface" "$target"
+    if [[ $mode != "auto" && -n $state_file ]]; then
+      rm -f "$state_file"
+    fi
+  else
+    apply_all "$target"
+    if [[ -n $state_file ]]; then
+      if [[ $mode == "auto" ]]; then
+        printf '%s\n' "$target" >"$state_file"
+      else
+        rm -f "$state_file"
+      fi
+    fi
+  fi
 fi

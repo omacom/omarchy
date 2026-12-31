@@ -1,6 +1,7 @@
 # Toggle Wi-Fi power save on verified low-latency radios when switching between
-# AC and battery power. Invokes auto so multi-port USB-C supplies and desktops
-# evaluate all power supplies together rather than trusting a single event.
-ACTION=="change", SUBSYSTEM=="power_supply", ATTR{type}=="Mains|USB*", \
+# AC and battery power. Calls trigger to ignore unchanged supply events (such
+# as USB-C PD negotiation bursts) and coalesce concurrent events into one
+# background auto run that evaluates all power supplies together.
+ACTION=="change", SUBSYSTEM=="power_supply", ATTR{type}=="Mains|USB*", ENV{POWER_SUPPLY_SCOPE}!="Device", \
   TEST=="/usr/bin/omarchy-network-wifi-powersave", \
-  RUN+="/usr/bin/systemd-run --no-block --collect /usr/bin/omarchy-network-wifi-powersave auto"
+  RUN+="/usr/bin/omarchy-network-wifi-powersave trigger"
