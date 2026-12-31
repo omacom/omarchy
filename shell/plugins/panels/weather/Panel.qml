@@ -284,8 +284,7 @@ Panel {
   }
 
   function refreshDailyForecast(sourceReport) {
-    if (deferRefreshIfPaused()) return
-    if (dailyForecastProc.running) return
+    if (dailyForecastProc.running || deferRefreshIfPaused()) return
 
     var lat = parseFloat(String(root.locationState.latitude))
     var lon = parseFloat(String(root.locationState.longitude))
