@@ -47,9 +47,14 @@ Item {
   readonly property string userEffectsDir: configHome !== "" ? (configHome + "/omarchy/voice/effects") : ""
   readonly property string effectSource: VoiceModel.effectSource(root.effect, root.userEffectsDir, Commons.Color.pick("omi.shape", ""))
 
-  // The light is redrawn only while the HUD is open and motion is allowed, so
-  // a hidden or reduced-motion HUD costs nothing.
-  readonly property bool animate: !Commons.Style.reduceMotion && root.opened
+  readonly property var batteryService: shell && typeof shell.firstPartyServiceFor === "function"
+    ? shell.firstPartyServiceFor("omarchy.battery") : null
+  readonly property bool screenOn: !batteryService || batteryService.screenOn !== false
+  // The light is redrawn only while the HUD is open, the display is on, and
+  // motion is allowed, so a hidden, screen-off, or reduced-motion HUD costs nothing.
+  readonly property bool animate: !Commons.Style.reduceMotion && root.opened && root.screenOn
+  readonly property bool hudFrameRunning: hudFrameAnimation.running
+  readonly property bool keyCapsPulseRunning: keyCapsPulse.running
 
   // 0 to 1 as the HUD zooms in, once its window has revealed so the opening
   // frames aren't swallowed, and back to 0 as it zooms out. The window stays
@@ -196,6 +201,7 @@ Item {
 
   // Constant motion, like a spinner: each effect shapes its own easing. At speed 0 only the voice moves it.
   FrameAnimation {
+    id: hudFrameAnimation
     running: root.animate && root.live && (root.speed > 0 || root.hearing)
     onTriggered: {
       root.clock = (root.clock + frameTime * 1000 / Math.max(1, Style.duration(16000)) * root.speed) % 1
@@ -414,7 +420,8 @@ Item {
 
       // Shows what to do, until it is done.
       SequentialAnimation {
-        running: keyCaps.visible && keyCaps.highlighted && !Style.reduceMotion
+        id: keyCapsPulse
+        running: keyCaps.visible && keyCaps.highlighted && root.animate
         loops: Animation.Infinite
         onStopped: keyCaps.pressed = false
         PauseAnimation { duration: Style.duration(1400) }

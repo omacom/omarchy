@@ -1,0 +1,511 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.Services.UPower
+import qs.Commons
+import qs.Ui
+
+ShellRoot {
+  id: root
+
+  readonly property string resultPath: Quickshell.env("OMARCHY_QML_TEST_RESULT")
+  readonly property string rootPath: Quickshell.env("OMARCHY_PATH")
+  readonly property string batteryCallsPath: Quickshell.env("OMARCHY_QML_TEST_BATTERY_CALLS")
+
+  property var failures: []
+  property bool finished: false
+  property var voiceItem: null
+  property var powerPanel: null
+  property var tailscalePanel: null
+  property var dockWindow: null
+  property int stage: 0
+  property int ticks: 0
+  property int callsBeforeHidden: 0
+
+  function fail(message) {
+    failures.push(String(message))
+  }
+
+  function assertTrue(condition, message) {
+    if (!condition) fail(message)
+  }
+
+  function assertEqual(actual, expected, message) {
+    if (actual !== expected) fail(message + " (expected " + expected + ", got " + actual + ")")
+  }
+
+  function findDescendant(node, predicate, seen) {
+    if (!node) return null
+    if (!seen) seen = []
+    if (seen.indexOf(node) !== -1) return null
+    seen.push(node)
+    if (predicate(node)) return node
+    var lists = []
+    if (node.children) lists.push(node.children)
+    if (node.resources) lists.push(node.resources)
+    if (node.data) lists.push(node.data)
+    if (node.contentItem && node.contentItem.length !== undefined) lists.push(node.contentItem)
+    else if (node.contentItem) lists.push([node.contentItem])
+    for (var i = 0; i < lists.length; i++) {
+      for (var j = 0; j < lists[i].length; j++) {
+        var hit = findDescendant(lists[i][j], predicate, seen)
+        if (hit) return hit
+      }
+    }
+    return null
+  }
+
+  function batteryCallCount() {
+    batteryCallsFile.reload()
+    var raw = (batteryCallsFile.text() || "").trim()
+    return raw ? raw.split(/\r?\n/).length : 0
+  }
+
+  function finish() {
+    if (finished) return
+    finished = true
+    driverTimer.stop()
+    if (powerPanel) powerPanel.close()
+    if (tailscalePanel) tailscalePanel.close()
+    if (voiceItem) voiceItem.close()
+    if (dockWindow) dockWindow.visible = false
+    barWindow.visible = false
+    Style.reduceMotionOverride = null
+    var payload = JSON.stringify({
+      ok: failures.length === 0,
+      failures: failures
+    })
+    if (resultPath) resultFile.setText(payload)
+  }
+
+  FileView {
+    id: resultFile
+    path: root.resultPath
+    atomicWrites: true
+    printErrors: false
+  }
+
+  FileView {
+    id: batteryCallsFile
+    path: root.batteryCallsPath
+    blockAllReads: true
+    printErrors: false
+  }
+
+  QtObject {
+    id: mockBatteryService
+    property bool screenOn: true
+    property bool lastOnBattery: false
+    property string activePowerProfile: "balanced"
+    property var usage: ({})
+    signal chargeLimitSignalsChanged()
+    function isDischarging() { return false }
+    function refreshPowerProfile() {}
+  }
+
+  QtObject {
+    id: mockPowerDevice
+    property bool isPresent: true
+    property int state: UPowerDeviceState.Charging
+    property real percentage: 0.6
+    property real changeRate: 15.0
+    property int timeToFull: 1800
+    property int timeToEmpty: 0
+  }
+
+  QtObject {
+    id: mockPowerSource
+    property var displayDevice: mockPowerDevice
+    property bool onBattery: false
+  }
+
+  QtObject {
+    id: mockShell
+    property bool sessionLocked: false
+    property bool startupDeferring: true
+    property var bar: mockBar
+    function firstPartyServiceFor(id) {
+      if (id === "omarchy.battery") return mockBatteryService
+      return null
+    }
+    function updateEntryInline(moduleName, settings) {}
+  }
+
+  QtObject {
+    id: mockBar
+    property bool vertical: false
+    property string position: "top"
+    property bool barHidden: false
+    property bool sessionLocked: false
+    property int barSize: 28
+    property string omarchyPath: root.rootPath
+    property string fontFamily: "monospace"
+    property color foreground: "white"
+    property color barForeground: "white"
+    property color background: "black"
+    property color urgent: "red"
+    property bool foregroundAnimationEnabled: false
+    property var activePopout: null
+    property var layoutConfig: null
+    property var shell: mockShell
+    function barSizeFor(name) { return barSize }
+    function popoutAlignOf(key) { return "" }
+    function run(command) {}
+    function showTooltip(target, text) {}
+    function hideTooltip(target) {}
+    function requestPopout(owner) { activePopout = owner }
+    function releasePopout(owner) { if (activePopout === owner) activePopout = null }
+    function registerClickTarget(target) {}
+    function unregisterClickTarget(target) {}
+    function switchPanelFrom(owner, dir) { return false }
+  }
+
+  ListModel {
+    id: dockItemsModel
+    ListElement { key: "test-app" }
+  }
+
+  QtObject {
+    id: mockDock
+    property var shell: mockShell
+    property var appLibrary: null
+    property string position: "bottom"
+    property bool vertical: false
+    property bool inBar: false
+    property string visibility: "always"
+    property string background: "glassy"
+    property var itemModel: dockItemsModel
+    property bool appLaunching: true
+    property var moveScreen: null
+    property string moveEdge: ""
+    property int moveSlotSize: 0
+    property string layout: "tiling"
+    readonly property var modes: []
+    function isFloating(wsId) { return true }
+    function itemFor(key) { return { key: key, pinned: true, windows: [] } }
+    function isLaunching(key) { return appLaunching && key === "test-app" }
+    function iconFor(item) { return "" }
+    function entryFor(item) { return null }
+    function activate(item) {}
+    function launch(item) {}
+    function newWindow(item) {}
+    function quit(item) {}
+    function keepInDock(item) {}
+    function removeFromDock(item) {}
+    function setPinned(key, pinned) {}
+    function pinAt(key, index) {}
+    function moveItem(from, to) {}
+    function openApps() {}
+    function readMode(key) { return "" }
+    function positionBottom() {}
+    function positionLeft() {}
+    function positionRight() {}
+    function positionTop() {}
+    function visibilityAlways() {}
+    function visibilityFirstApp() {}
+    function visibilityHidden() {}
+    function backgroundAuto() {}
+    function backgroundClear() {}
+    function backgroundGlassy() {}
+    function layoutFloating() {}
+    function layoutScrolling() {}
+    function layoutTiling() {}
+  }
+
+  PanelWindow {
+    id: barWindow
+    visible: true
+    implicitWidth: 400
+    implicitHeight: 40
+    color: "black"
+
+    Item {
+      id: barHost
+      anchors.fill: parent
+    }
+  }
+
+  Timer {
+    id: driverTimer
+    interval: 100
+    repeat: true
+    onTriggered: root.step()
+  }
+
+  function step() {
+    ticks++
+    if (ticks > 120) {
+      fail("timed out at stage " + stage)
+      finish()
+      return
+    }
+
+    if (stage === 0) {
+      // 1. Voice HUD: FrameAnimation and keyCaps infinite pulse must pause on
+      // screen off and stop permanently on close even though close keeps keys.
+      assertTrue(voiceItem !== null, "Voice.qml mounts")
+      if (!voiceItem) { finish(); return }
+
+      voiceItem.applyState(JSON.stringify({
+        active: true,
+        phase: "listening",
+        keys: ["Super", "V"],
+        your_turn: true
+      }))
+      assertEqual(voiceItem.opened, true, "Voice HUD opens")
+      assertEqual(voiceItem.hudFrameRunning, true, "Voice HUD FrameAnimation runs while open and screen on")
+      assertEqual(voiceItem.keyCapsPulseRunning, true, "Voice keyCaps pulse runs while open and screen on")
+
+      mockBatteryService.screenOn = false
+      assertEqual(voiceItem.hudFrameRunning, false, "Voice HUD FrameAnimation pauses when screen is off")
+      assertEqual(voiceItem.keyCapsPulseRunning, false, "Voice keyCaps pulse pauses when screen is off")
+
+      mockBatteryService.screenOn = true
+      assertEqual(voiceItem.hudFrameRunning, true, "Voice HUD FrameAnimation resumes when screen returns")
+      assertEqual(voiceItem.keyCapsPulseRunning, true, "Voice keyCaps pulse resumes when screen returns")
+
+      voiceItem.close()
+      assertEqual(voiceItem.opened, false, "Voice HUD closes")
+      assertTrue(voiceItem.keys.length > 0 && voiceItem.yourTurn, "Voice close preserves keys and yourTurn for zoom-out")
+      assertEqual(voiceItem.hudFrameRunning, false, "Voice HUD FrameAnimation stops on close")
+      assertEqual(voiceItem.keyCapsPulseRunning, false, "Voice keyCaps pulse stops on close even with preserved keys")
+
+      // 2. Power panel: charging pulse, 5s refresh timer, and phrase timer must
+      // stop on screen off, lock, and close, and defer refreshes while hidden.
+      assertTrue(powerPanel !== null, "power/Panel.qml mounts")
+      if (!powerPanel) { finish(); return }
+      powerPanel.open()
+      stage = 1
+      ticks = 0
+      return
+    }
+
+    if (stage === 1) {
+      if (!powerPanel.chargingPulseRunning) return
+      assertEqual(powerPanel.chargingPulseRunning, true, "power charging pulse runs while charging, open, and screen on")
+      assertEqual(powerPanel.refreshTimerRunning, true, "power 5s refresh timer runs while open and screen on")
+      assertEqual(powerPanel.phraseTimerRunning, true, "power phrase timer runs while open and screen on")
+
+      var barFill = findDescendant(powerPanel, function(n) { return ("chargingPulseRunning" in n) && ("batteryBarFill" in n) })
+      assertTrue(barFill !== null && barFill.batteryBarFill !== null, "power panel exposes batteryBarFill")
+
+      // Screen off while panel remains open
+      mockBatteryService.screenOn = false
+      assertEqual(powerPanel.chargingPulseRunning, false, "power charging pulse stops immediately on screen off")
+      assertEqual(powerPanel.refreshTimerRunning, false, "power refresh timer stops on screen off")
+      assertEqual(powerPanel.phraseTimerRunning, false, "power phrase timer stops on screen off")
+      assertEqual(powerPanel.refreshDeferredWhileHidden, true, "power marks refresh deferred when display turns off while open")
+      if (barFill && barFill.batteryBarFill) {
+        assertEqual(barFill.batteryBarFill.opacity, 1.0, "power barFill opacity resets to 1.0 on stop")
+      }
+      callsBeforeHidden = batteryCallCount()
+
+      // Screen back on triggers one deferred refresh and resumes animations
+      mockBatteryService.screenOn = true
+      assertEqual(powerPanel.chargingPulseRunning, true, "power charging pulse resumes when screen returns")
+      assertEqual(powerPanel.refreshTimerRunning, true, "power refresh timer resumes when screen returns")
+      assertEqual(powerPanel.phraseTimerRunning, true, "power phrase timer resumes when screen returns")
+      assertEqual(powerPanel.refreshDeferredWhileHidden, false, "power clears deferred refresh once display returns")
+
+      // Session lock stops animations and timers
+      mockBar.sessionLocked = true
+      assertEqual(powerPanel.chargingPulseRunning, false, "power charging pulse stops when session locks")
+      assertEqual(powerPanel.refreshTimerRunning, false, "power refresh timer stops when session locks")
+      assertEqual(powerPanel.phraseTimerRunning, false, "power phrase timer stops when session locks")
+      mockBar.sessionLocked = false
+      assertEqual(powerPanel.chargingPulseRunning, true, "power charging pulse resumes on unlock")
+
+      // Closing stops pulse immediately (no alwaysRunToEnd tail)
+      powerPanel.close()
+      assertEqual(powerPanel.chargingPulseRunning, false, "power charging pulse stops immediately on close")
+      assertEqual(powerPanel.refreshTimerRunning, false, "power refresh timer stops on close")
+      assertEqual(powerPanel.phraseTimerRunning, false, "power phrase timer stops on close")
+      assertEqual(powerPanel.refreshDeferredWhileHidden, false, "power clears deferred refresh on close")
+      if (barFill && barFill.batteryBarFill) {
+        assertEqual(barFill.batteryBarFill.opacity, 1.0, "power barFill opacity resets to 1.0 on close")
+      }
+
+      // Opening while locked defers refresh without spawning until unlock
+      mockBar.sessionLocked = true
+      stage = 2
+      ticks = 0
+      return
+    }
+
+    if (stage === 2) {
+      // Wait for any in-flight batteryProc from stage 1 to finish before checking locked open.
+      if (ticks < 3) return
+      callsBeforeHidden = batteryCallCount()
+      powerPanel.open()
+      assertEqual(powerPanel.chargingPulseRunning, false, "power charging pulse stays stopped when opened while locked")
+      assertEqual(powerPanel.refreshDeferredWhileHidden, true, "power defers refresh when opened while locked")
+      stage = 3
+      ticks = 0
+      return
+    }
+
+    if (stage === 3) {
+      if (ticks < 3) return
+      assertEqual(batteryCallCount(), callsBeforeHidden, "power spawns no battery status refresh while opened under lock")
+      mockBar.sessionLocked = false
+      assertEqual(powerPanel.chargingPulseRunning, true, "power charging pulse starts when locked-open panel unlocks")
+      assertEqual(powerPanel.refreshDeferredWhileHidden, false, "power clears deferred refresh on unlock")
+      stage = 4
+      ticks = 0
+      return
+    }
+
+    if (stage === 4) {
+      if (batteryCallCount() < callsBeforeHidden + 1) return
+      assertEqual(batteryCallCount(), callsBeforeHidden + 1, "power runs one deferred battery refresh after unlock")
+      powerPanel.close()
+
+      // 3. Tailscale panel: account pulse, exit-node spinner, and phrase timer
+      assertTrue(tailscalePanel !== null, "tailscale/Panel.qml mounts")
+      if (!tailscalePanel) { finish(); return }
+      tailscalePanel.open()
+      stage = 5
+      ticks = 0
+      return
+    }
+
+    if (stage === 5) {
+      var tsService = findDescendant(tailscalePanel, function(n) {
+        return ("switchingAccountId" in n) && ("settingExitNodeId" in n) && ("accounts" in n)
+      })
+      if (!tsService || !tsService.active || tsService.accounts.length === 0 || tsService.tailnetExitNodes.length === 0) return
+
+      tsService.switchingAccountId = "acc-1"
+      tsService.settingExitNodeId = "exit-1"
+
+      var accountRow = findDescendant(tailscalePanel, function(n) {
+        return ("switchingAccount" in n) && ("pulseRunning" in n) && ("glyphOpacity" in n)
+      })
+      var exitRow = findDescendant(tailscalePanel, function(n) {
+        return ("settingExitNode" in n) && ("spinRunning" in n) && ("glyphRotation" in n)
+      })
+      if (!accountRow || !exitRow) return
+
+      assertEqual(tailscalePanel.phraseTimerRunning, true, "tailscale phrase timer runs while open and active")
+      assertEqual(accountRow.pulseRunning, true, "tailscale account switch pulse runs while open and screen on")
+      assertEqual(exitRow.spinRunning, true, "tailscale exit node spinner runs while open and screen on")
+
+      // Screen off stops all three and resets static state
+      mockBatteryService.screenOn = false
+      assertEqual(tailscalePanel.phraseTimerRunning, false, "tailscale phrase timer stops on screen off")
+      assertEqual(accountRow.pulseRunning, false, "tailscale account pulse stops on screen off")
+      assertEqual(exitRow.spinRunning, false, "tailscale exit node spinner stops on screen off")
+      assertEqual(accountRow.glyphOpacity, 0.45, "tailscale account glyph holds dimmed opacity while switching off-screen")
+      assertEqual(exitRow.glyphRotation, 0, "tailscale exit node glyph rotation resets to 0 on screen off")
+
+      mockBatteryService.screenOn = true
+      assertEqual(accountRow.pulseRunning, true, "tailscale account pulse resumes on screen on")
+      assertEqual(exitRow.spinRunning, true, "tailscale exit node spinner resumes on screen on")
+
+      // Session lock stops all three
+      mockBar.sessionLocked = true
+      assertEqual(tailscalePanel.phraseTimerRunning, false, "tailscale phrase timer stops on session lock")
+      assertEqual(accountRow.pulseRunning, false, "tailscale account pulse stops on session lock")
+      assertEqual(exitRow.spinRunning, false, "tailscale exit node spinner stops on session lock")
+      mockBar.sessionLocked = false
+      assertEqual(accountRow.pulseRunning, true, "tailscale account pulse resumes on unlock")
+      assertEqual(exitRow.spinRunning, true, "tailscale exit node spinner resumes on unlock")
+
+      // Closing panel while async switch/exit-node actions are still in flight
+      tailscalePanel.close()
+      assertEqual(tailscalePanel.phraseTimerRunning, false, "tailscale phrase timer stops on close")
+      assertEqual(accountRow.pulseRunning, false, "tailscale account pulse stops on close with switch in flight")
+      assertEqual(exitRow.spinRunning, false, "tailscale exit node spinner stops on close with exit node in flight")
+      assertEqual(exitRow.glyphRotation, 0, "tailscale exit node glyph rotation resets to 0 on close")
+
+      // Completing switch while closed restores opacity binding to 1.0
+      tsService.switchingAccountId = ""
+      tsService.settingExitNodeId = ""
+      assertEqual(accountRow.glyphOpacity, 1.0, "tailscale account glyph opacity returns to 1.0 after switch finishes closed")
+
+      // 4. DockWindow: launch pulse pauses when tucked, hidden, screen off, or locked
+      assertTrue(dockWindow !== null, "DockWindow.qml mounts")
+      stage = 6
+      ticks = 0
+      return
+    }
+
+    if (stage === 6) {
+      var appSlot = findDescendant(dockWindow, function(n) {
+        return ("launching" in n) && ("pulseRunning" in n) && ("pulse" in n)
+      })
+      if (!appSlot) return
+
+      assertEqual(dockWindow.visible, true, "dock window is visible in always mode")
+      assertEqual(dockWindow.contentShown, true, "dock content is shown in always mode")
+      assertEqual(appSlot.launching, true, "dock app slot is in launching state")
+      assertEqual(appSlot.pulseRunning, true, "dock launch pulse runs while visible and screen on")
+
+      // Auto-hide / tucked dock stops launch pulse
+      mockDock.visibility = "hidden"
+      assertEqual(dockWindow.tucked, true, "dock becomes tucked in hidden visibility")
+      assertEqual(appSlot.pulseRunning, false, "dock launch pulse stops while tucked off-screen")
+      assertEqual(appSlot.pulse, 1, "dock app slot pulse opacity resets to 1 while tucked")
+
+      // Hover-revealing a hidden dock resumes launch pulse
+      dockWindow.revealed = true
+      assertEqual(dockWindow.tucked, false, "dock untucks when revealed")
+      assertEqual(appSlot.pulseRunning, true, "dock launch pulse resumes when hidden dock is revealed")
+      dockWindow.revealed = false
+      assertEqual(appSlot.pulseRunning, false, "dock launch pulse stops again when dock re-tucks")
+
+      // Visible dock pauses on screen off and session lock
+      mockDock.visibility = "always"
+      assertEqual(appSlot.pulseRunning, true, "dock launch pulse runs again in always mode")
+      mockBatteryService.screenOn = false
+      assertEqual(appSlot.pulseRunning, false, "dock launch pulse stops when screen is off")
+      assertEqual(appSlot.pulse, 1, "dock app slot pulse resets to 1 when screen is off")
+      mockBatteryService.screenOn = true
+      assertEqual(appSlot.pulseRunning, true, "dock launch pulse resumes when screen returns")
+
+      mockBar.sessionLocked = true
+      assertEqual(appSlot.pulseRunning, false, "dock launch pulse stops when session is locked")
+      mockBar.sessionLocked = false
+      assertEqual(appSlot.pulseRunning, true, "dock launch pulse resumes when session unlocks")
+
+      // Dock visibility off stops launch pulse
+      mockDock.visibility = "off"
+      assertEqual(dockWindow.visible, false, "dock unmaps when visibility is off")
+      assertEqual(appSlot.pulseRunning, false, "dock launch pulse stops when dock is off")
+
+      finish()
+    }
+  }
+
+  Component.onCompleted: {
+    Style.reduceMotionOverride = false
+
+    var voiceComp = Qt.createComponent("file://" + rootPath + "/shell/plugins/voice/Voice.qml", Component.PreferSynchronous)
+    assertEqual(voiceComp.status, Component.Ready, "Voice.qml compiles: " + voiceComp.errorString())
+    if (voiceComp.status === Component.Ready) {
+      voiceItem = voiceComp.createObject(root, { shell: mockShell })
+    }
+
+    var powerComp = Qt.createComponent("file://" + rootPath + "/shell/plugins/panels/power/Panel.qml", Component.PreferSynchronous)
+    assertEqual(powerComp.status, Component.Ready, "power/Panel.qml compiles: " + powerComp.errorString())
+    if (powerComp.status === Component.Ready) {
+      powerPanel = powerComp.createObject(barHost, { bar: mockBar, powerSource: mockPowerSource })
+    }
+
+    var tsComp = Qt.createComponent("file://" + rootPath + "/shell/plugins/panels/tailscale/Panel.qml", Component.PreferSynchronous)
+    assertEqual(tsComp.status, Component.Ready, "tailscale/Panel.qml compiles: " + tsComp.errorString())
+    if (tsComp.status === Component.Ready) {
+      tailscalePanel = tsComp.createObject(barHost, { bar: mockBar })
+    }
+
+    var dockComp = Qt.createComponent("file://" + rootPath + "/shell/plugins/dock/DockWindow.qml", Component.PreferSynchronous)
+    assertEqual(dockComp.status, Component.Ready, "DockWindow.qml compiles: " + dockComp.errorString())
+    if (dockComp.status === Component.Ready) {
+      var props = { dock: mockDock }
+      if (Quickshell.screens.length > 0) props.screen = Quickshell.screens[0]
+      dockWindow = dockComp.createObject(root, props)
+    }
+
+    driverTimer.start()
+  }
+}
