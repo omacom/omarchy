@@ -3161,7 +3161,6 @@ func TestRenderSecureBootType1SpaceReclamationAndPartialCleanup(t *testing.T) {
 		os.WriteFile(signedLoader, []byte("SIGNED-LOADER"), 0o644)
 		// Pre-install identical loader so syncSignedLoader is a no-op unless changed.
 		os.WriteFile(filepath.Join(esp, "EFI/systemd/systemd-bootx64.efi"), []byte("SIGNED-LOADER"), 0o644)
-		os.WriteFile(filepath.Join(esp, "EFI/BOOT/BOOTX64.EFI"), []byte("systemd-boot-placeholder"), 0o644)
 		os.WriteFile(filepath.Join(esp, "EFI/BOOT/BOOTX64.EFI"), []byte("SIGNED-LOADER"), 0o644)
 
 		s := &Syncer{

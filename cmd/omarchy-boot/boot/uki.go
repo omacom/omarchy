@@ -1154,9 +1154,6 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 	if !wantedConf[liveConf] {
 		return fmt.Errorf("live boot entry %s was not published", liveConf)
 	}
-	if err := s.setLoaderEditorNo(); err != nil {
-		return err
-	}
 	if err := s.setLoaderDefault(liveConf); err != nil {
 		return err
 	}
