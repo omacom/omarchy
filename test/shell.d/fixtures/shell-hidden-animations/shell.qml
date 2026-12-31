@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Services.UPower
 import qs.Commons
 import qs.Ui
+import "services"
 
 ShellRoot {
   id: root
@@ -147,6 +148,22 @@ ShellRoot {
     id: mockPowerSource
     property var displayDevice: mockPowerDevice
     property bool onBattery: false
+  }
+
+  PluginFirstPartyServiceApi {
+    id: scopedBatteryProxy
+    ownerPluginId: "omarchy.voice"
+    serviceId: "omarchy.battery"
+    screenOn: mockBatteryService.screenOn !== false
+  }
+
+  PluginShellApi {
+    id: scopedVoiceShell
+    pluginId: "omarchy.voice"
+    sessionLocked: mockShell.sessionLocked
+    _firstPartyServiceLookup: function(id) {
+      return id === "omarchy.battery" ? scopedBatteryProxy : null
+    }
   }
 
   QtObject {
@@ -599,7 +616,7 @@ ShellRoot {
     var voiceComp = Qt.createComponent("file://" + rootPath + "/shell/plugins/voice/Voice.qml", Component.PreferSynchronous)
     assertEqual(voiceComp.status, Component.Ready, "Voice.qml compiles: " + voiceComp.errorString())
     if (voiceComp.status === Component.Ready) {
-      voiceItem = voiceComp.createObject(root, { shell: mockShell })
+      voiceItem = voiceComp.createObject(root, { shell: scopedVoiceShell })
     }
 
     var powerComp = Qt.createComponent("file://" + rootPath + "/shell/plugins/panels/power/Panel.qml", Component.PreferSynchronous)

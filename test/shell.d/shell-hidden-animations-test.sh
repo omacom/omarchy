@@ -7,6 +7,23 @@ set -euo pipefail
 # shellcheck source=test/shell.d/base-test.sh
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+qml_matches() {
+  local file=$1
+  local pattern=$2
+
+  grep -Eq "$pattern" < <(tr '\n\r\t' '   ' < "$file")
+}
+
+qml_matches "$ROOT/shell/services/PluginFirstPartyServiceApi.qml" 'property +bool +screenOn: *true' ||
+  fail "PluginFirstPartyServiceApi exposes read-only battery screenOn state"
+qml_matches "$ROOT/shell/shell.qml" 'var allowed = \[[^]]*"omarchy\.battery"' ||
+  fail "pluginFirstPartyServiceFor allows omarchy.battery proxy"
+qml_matches "$ROOT/shell/shell.qml" 'api\.screenOn *= *Qt\.binding\(' ||
+  fail "pluginFirstPartyServiceFor binds screenOn on the battery proxy"
+qml_matches "$ROOT/shell/shell.qml" 'if *\( *requestedId *=== *"omarchy\.battery" *\) *return *firstPartyServices\[requestedId\] *\|\| *null' ||
+  fail "createScopedPluginShell exposes omarchy.battery screen state to non-bar plugins"
+pass "scoped plugin shell facade exposes battery screenOn state"
+
 require_quickshell "shell hidden animations and timers test"
 require_command flock
 require_command wtype
@@ -101,4 +118,4 @@ chmod +x \
 OMARCHY_QML_TEST_BATTERY_CALLS="$calls_file" \
   OMARCHY_QML_TEST_DPMS_STATE="$dpms_state_file" \
   OMARCHY_QML_TEST_DPMS_CALLS="$dpms_calls_file" \
-  run_qml_fixture shell-hidden-animations "hidden, tucked, locked, and screen-off shell animations stay paused" Ui Commons
+  run_qml_fixture shell-hidden-animations "hidden, tucked, locked, and screen-off shell animations stay paused" Ui Commons services

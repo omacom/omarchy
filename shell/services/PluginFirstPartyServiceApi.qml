@@ -7,6 +7,7 @@ QtObject {
   required property string serviceId
 
   property bool stayAwake: false
+  property bool screenOn: true
   property bool enabled: false
   property bool updateAvailable: false
   property bool doNotDisturb: false
