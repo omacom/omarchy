@@ -44,37 +44,24 @@ if [[ ${OMARCHY_WINDOWS_TEST_NAMESPACE:-0} != 1 ]]; then
     [[ $(read_compose_value ARGUMENTS "$COMPOSE_FILE") == "-rtc base=localtime,clock=host,driftfix=slew" ]] ||
       fail "Windows VM on x86_64 keeps RTC drift correction"
 
-    mkdir -p "$architecture_tmp/proc-j714s/device-tree" "$architecture_tmp/proc-other/device-tree"
-    printf 'apple,j714s\0apple,t6050\0apple,arm-platform\0' >"$architecture_tmp/proc-j714s/device-tree/compatible"
-    printf 'apple,j614s\0apple,t6040\0apple,arm-platform\0' >"$architecture_tmp/proc-other/device-tree/compatible"
     if [[ -e /dev/kvm ]]; then
-      output=$(OMARCHY_PROC_ROOT="$architecture_tmp/proc-j714s" bash -c '
-        vm=$1
-        set -- help
-        source "$vm" >/dev/null
-        available_storage_gb() { echo 100; }
-        check_prerequisites 64
-      ' _ "$ROOT/bin/omarchy-windows-vm" 2>&1) &&
+      export TEST_MACHINE=aarch64
+      export OMARCHY_PROC_ROOT="$architecture_tmp/proc"
+      unset OMARCHY_WINDOWS_ALLOW_J714S
+      available_storage_gb() { echo 100; }
+      mkdir -p "$OMARCHY_PROC_ROOT/device-tree"
+      compatible="$OMARCHY_PROC_ROOT/device-tree/compatible"
+      printf 'apple,j714s\0apple,t6050\0apple,arm-platform\0' >"$compatible"
+
+      output=$(check_prerequisites 64 2>&1) &&
         fail "Windows VM blocks broken KVM boot on apple,j714s"
       [[ $output == *"OMARCHY_WINDOWS_ALLOW_J714S=1"* ]] ||
         fail "Windows VM explains how to bypass the apple,j714s guard" "$output"
-
-      OMARCHY_PROC_ROOT="$architecture_tmp/proc-j714s" OMARCHY_WINDOWS_ALLOW_J714S=1 bash -c '
-        vm=$1
-        set -- help
-        source "$vm" >/dev/null
-        available_storage_gb() { echo 100; }
-        check_prerequisites 64
-      ' _ "$ROOT/bin/omarchy-windows-vm" >/dev/null 2>&1 ||
+      (OMARCHY_WINDOWS_ALLOW_J714S=1 check_prerequisites 64) ||
         fail "Windows VM allows opting back in on apple,j714s for re-testing"
 
-      OMARCHY_PROC_ROOT="$architecture_tmp/proc-other" bash -c '
-        vm=$1
-        set -- help
-        source "$vm" >/dev/null
-        available_storage_gb() { echo 100; }
-        check_prerequisites 64
-      ' _ "$ROOT/bin/omarchy-windows-vm" >/dev/null 2>&1 ||
+      printf 'apple,j614s\0apple,t6040\0apple,arm-platform\0' >"$compatible"
+      (check_prerequisites 64) ||
         fail "Windows VM does not block other Apple Silicon boards"
       pass "Windows VM fails fast on apple,j714s KVM dead-loop unless overridden"
     else
