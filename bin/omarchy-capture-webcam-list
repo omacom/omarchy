@@ -10,12 +10,27 @@ sys=${OMARCHY_SYS_ROOT:-/sys}
 v4l=${OMARCHY_V4L_CLASS_PATH:-$sys/class/video4linux}
 declare -A codecs=()
 platform_nodes=()
-count=0
 for node in "$v4l"/video*; do
   [[ -e $node ]] || continue
-  (( ++count ))
   [[ $node/device/subsystem -ef $sys/bus/platform ]] && platform_nodes+=("$node")
 done
+
+# A camera can take a codec's device number between discovery and the scan.
+known_codec() {
+  local device="$1"
+  [[ -n ${codecs[$device]:-} && $v4l/${device##*/} -ef ${codecs[$device]} ]]
+}
+
+# A camera can also arrive while udev answers. Recheck the current nodes
+# before skipping the live list entirely.
+only_codecs() {
+  local node
+  for node in "$v4l"/video*; do
+    [[ -e $node ]] || continue
+    known_codec "/dev/${node##*/}" || return 1
+  done
+  return 0
+}
 
 if (( ${#platform_nodes[@]} )) && info=$(udevadm info --json=short "${platform_nodes[@]}" 2>/dev/null); then
   while IFS= read -r path; do
@@ -26,14 +41,13 @@ if (( ${#platform_nodes[@]} )) && info=$(udevadm info --json=short "${platform_n
     .[] | select((.ID_V4L_CAPABILITIES // "") | contains(":video_m2m:") and (contains(":capture:") | not))
     | .DEVPATH // empty
   ' <<<"$info" 2>/dev/null)
-  (( ${#codecs[@]} == count )) && exit 0
+  only_codecs && exit 0
 fi
 
 capture_capable() {
   local device="$1"
 
-  # A camera can take a codec's device number between discovery and the scan.
-  [[ -n ${codecs[$device]:-} && $v4l/${device##*/} -ef ${codecs[$device]} ]] && return 1
+  known_codec "$device" && return 1
 
   # A node with the I/O MC capability (a Snapdragon's qcom-camss, an ISP's raw
   # stream) is one stage of a media-controller pipeline: it has no picture of its

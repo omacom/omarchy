@@ -102,6 +102,9 @@ mkdir -p "$OMARCHY_V4L_CLASS_PATH/video0/device" "$codec_sys/bus/platform"
 ln -s "$codec_sys/bus/platform" "$OMARCHY_V4L_CLASS_PATH/video0/device/subsystem"
 cat >"$stub_bin/udevadm" <<'SH'
 #!/bin/bash
+if [[ ${OMARCHY_TEST_ATTACH_CAMERA:-} == "true" ]]; then
+  mkdir -p "$OMARCHY_V4L_CLASS_PATH/video42"
+fi
 echo '{"DEVPATH":"/devices/platform/encoder/video4linux/video0","ID_V4L_CAPABILITIES":":video_m2m:mplane:ext_pix_format:streaming:"}'
 SH
 chmod +x "$stub_bin/udevadm"
@@ -111,8 +114,10 @@ if OMARCHY_SYS_ROOT="$codec_sys" OMARCHY_TEST_NO_WEBCAM=true OMARCHY_TEST_V4L2_L
 fi
 [[ ! -s $codec_log ]] || fail "the webcam guard probes a machine with only video codecs" "$(<"$codec_log")"
 
-mkdir -p "$OMARCHY_V4L_CLASS_PATH/video42"
-mapfile -t capture_devices < <(OMARCHY_SYS_ROOT="$codec_sys" OMARCHY_TEST_V4L2_LOG="$codec_log" omarchy-capture-webcam-list)
+# A webcam arriving while udev answers must still get a live query.
+mapfile -t capture_devices < <(OMARCHY_SYS_ROOT="$codec_sys" OMARCHY_TEST_ATTACH_CAMERA=true \
+  OMARCHY_TEST_V4L2_LOG="$codec_log" omarchy-capture-webcam-list)
+[[ -s $codec_log ]] || fail "the picker misses a webcam attached during the udev query"
 if grep -Fq -- '--device /dev/video0 --info' "$codec_log"; then
   fail "the picker probes a known video codec alongside a webcam" "$(<"$codec_log")"
 fi
