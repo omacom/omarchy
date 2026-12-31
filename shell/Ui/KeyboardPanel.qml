@@ -687,6 +687,7 @@ PanelWindow {
       boundsBehavior: Flickable.StopAtBounds
       flickableDirection: Flickable.VerticalFlick
       interactive: contentHeight > height
+      onMovementStarted: root.scrollCursorItem = null
       Controls.ScrollBar.vertical: Controls.ScrollBar { policy: Controls.ScrollBar.AsNeeded }
       function revealItem(item) {
         if (!interactive) {

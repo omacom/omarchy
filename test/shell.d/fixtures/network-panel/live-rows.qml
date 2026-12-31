@@ -283,6 +283,22 @@ ShellRoot {
       var row = list.itemAtIndex(panel.selectedIndex)
       check(panel.selectedIndex === test.wifiIndexBeforeScan && row
         && test.visibleInScrollViewport(row), "a scan with unchanged ordering keeps the active Wi-Fi row in view")
+      var viewport = test.scrollViewport(list)
+      viewport.flick(0, 1000)
+      viewport.cancelFlick()
+      viewport.contentY = 0
+      NetworkMock.wifi.networks = { values: [home, cafe] }
+    },
+    function() {
+      var list = panel.testNetworkList
+      check(list.count === 2 && test.scrollViewport(list).contentY === 0,
+        "a scan that removes a row respects a manual scroll away from the cursor")
+      NetworkMock.wifi.networks = { values: [home, cafe, guest] }
+    },
+    function() {
+      var list = panel.testNetworkList
+      check(list.count === 3 && test.scrollViewport(list).contentY === 0,
+        "a scan that adds a row respects the manual scroll")
       panel.cursorActive = false
       test.wifiIndexBeforeScan = panel.selectedIndex
       test.scrollViewport(list).contentY = 0

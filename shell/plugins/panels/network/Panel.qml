@@ -2201,7 +2201,7 @@ Panel {
     readonly property bool forgetVisible: canForget && (!requiresCredentials || forgetFocused || rightMouse.containsMouse)
 
     hasCursor: root.cursorActive && isSelected && !root.wifiActionFocused
-    onHasCursorChanged: if (hasCursor) Qt.callLater(panel.ensureItemVisible, this)
+    onHasCursorChanged: if (hasCursor && (!root.wifiRowsUpdating || panel.scrollCursorItem === this)) Qt.callLater(panel.ensureItemVisible, this)
     current: isConnected
     foreground: root.bar.foreground
     fill: root.hoverFill
