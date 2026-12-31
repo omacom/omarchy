@@ -654,8 +654,21 @@ QtObject {
         manifest.__isFirstParty = (kind === "firstparty")
         var validated = validateManifest(manifest, source + "/manifest.json")
         if (validated) {
-          if (kind === "firstparty") firstParty[validated.id] = validated
-          else thirdParty[validated.id] = validated
+          if (kind === "firstparty") {
+            firstParty[validated.id] = validated
+            continue
+          }
+          var used = validated
+          var ignored = thirdParty[validated.id]
+          if (ignored && ignored.__sourceDir) {
+            if (ignored.__sourceDir.endsWith("/" + validated.id)) {
+              used = ignored
+              ignored = validated
+            }
+            console.warn("PluginRegistry: duplicate plugin id '" + validated.id + "': using "
+              + used.__sourceDir + ", ignoring " + ignored.__sourceDir)
+          }
+          thirdParty[validated.id] = used
         }
       } catch (e) {
         console.warn("PluginRegistry: bad manifest at " + source + ": " + e)

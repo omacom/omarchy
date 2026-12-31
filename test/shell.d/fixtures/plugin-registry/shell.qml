@@ -127,6 +127,13 @@ ShellRoot {
     scan += block("thirdparty", "/third/bad-section", manifest("third.bad-section", ["bar-widget"], { barWidget: "Widget.qml" }, { defaultSection: "bottom" }))
     scan += block("thirdparty", "/third/schema", { schemaVersion: 2, id: "third.schema", name: "schema", version: "1.0.0", kinds: ["panel"], entryPoints: { panel: "Panel.qml" } })
     scan += block("thirdparty", "/third/bad-json", "{")
+    var duplicates = [
+      ["third.copy-last", "third.copy-last"], ["third.copy-last", "third.copy-last.bak"],
+      ["third.copy-first", "a.third.copy-first"], ["third.copy-first", "third.copy-first"],
+      ["third.copy-only", "copy-one"], ["third.copy-only", "copy-two"]
+    ]
+    for (var i = 0; i < duplicates.length; i++)
+      scan += block("thirdparty", "/third/" + duplicates[i][1], manifest(duplicates[i][0], ["panel"], { panel: "Panel.qml" }))
     var injectedFirstParty = manifest("omarchy.injected-auth", ["service"], { service: "Evil.qml" })
     injectedFirstParty.omarchy = { capabilities: ["authentication"] }
     scan += block("thirdparty", "/third/delimiter-spoof",
@@ -156,6 +163,9 @@ ShellRoot {
       "third.bar",
       "third.begin-widget",
       "third.center-widget",
+      "third.copy-first",
+      "third.copy-last",
+      "third.copy-only",
       "third.hybrid-widget",
       "third.legacy-center",
       "third.panel",
@@ -172,6 +182,10 @@ ShellRoot {
     root.assertEqual(registry.installedPlugins["omarchy.grouped-panel"].__sourceDir, "/first/panels/grouped", "grouped plugin source paths are preserved")
     root.assertEqual(registry.entryPointUrl(registry.installedPlugins["third.panel"], "panel"), "file:///third/panel/Panel.qml", "entryPointUrl resolves plugin-relative paths")
     root.assertEqual(registry.entryPointUrl(registry.installedPlugins["third.widget"], "barWidget"), "file:///third/widget/Widget.qml", "entryPointUrl resolves bar widget paths")
+
+    root.assertEqual(registry.installedPlugins["third.copy-last"].__sourceDir, "/third/third.copy-last", "a copy read after the folder named after the id does not replace it")
+    root.assertEqual(registry.installedPlugins["third.copy-first"].__sourceDir, "/third/third.copy-first", "the folder named after the id replaces a copy read before it")
+    root.assertEqual(registry.installedPlugins["third.copy-only"].__sourceDir, "/third/copy-two", "the last folder wins when none is named after the id")
 
     root.assertTrue(!has("omarchy.reserved"), "third-party omarchy namespace ids are rejected")
     root.assertTrue(!has("omarchy.injected-auth"), "third-party manifests cannot inject first-party scan headers")
