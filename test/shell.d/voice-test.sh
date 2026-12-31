@@ -2275,6 +2275,10 @@ try:
     return [{"role": "user", "content": question}, {"role": "assistant", "content": answer, "at": time.time()}]
 
   # Codex stays open too, asks aloud what it can't settle itself, and says so when it breaks off.
+  account = tmp / "codex-account"
+  account.write_text("main")
+  (agent_bin / "omarchy-agent-account-home").write_text(f"#!/bin/bash\ncat {account}\n")
+  (agent_bin / "omarchy-agent-account-home").chmod(0o755)
   open_codex = DefaultAgentBrain("codex")
   open_codex.open()
   talk = []
@@ -2288,8 +2292,12 @@ try:
       part.approved = True
   talk += exchange("Install it.", "Codex says hello.")
   assert "".join(open_codex.stream_reply("Fail.", talk)) == "Codex says hello. " + voice_phrase("en", "voice.replyInterrupted")
-  open_codex.close()
   kept_codex = json.loads(codex_args_file.read_text(encoding="utf-8"))
+  # One that waits on an account no longer in use isn't asked.
+  waiting = open_codex._kept.proc
+  account.write_text("other")
+  assert "".join(open_codex.stream_reply("Now?", [])) == "Codex says hello." and waiting.poll() is not None
+  open_codex.close()
   assert kept_codex["prompts"][1:3] == ["User: Two?", "User: Install it."], kept_codex
   assert asked == [("make install", "/srv")] and kept_codex["answers"][0]["result"]["decision"] == "accept" and "error" in kept_codex["answers"][1], kept_codex
 

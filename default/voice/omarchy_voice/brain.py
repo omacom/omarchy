@@ -1679,6 +1679,7 @@ class _AgentProcess:
   asked: str = ""
   last: float | None = None  # when the last reply before that was given
   session: dict | None = None  # the saved one it goes on with
+  account: str = ""  # the one it was started with
   thread: str = ""  # what Codex calls the conversation, once it has started
 
   def missed(self, history: list[dict[str, str]]) -> list[dict[str, str]] | None:
@@ -1787,7 +1788,11 @@ class DefaultAgentBrain:
 
   def _agent(self, cmd: list[str], session: dict | None, busy: bool = False) -> _AgentProcess:
     heard = {"asked": session["asked"], "last": session.get("last")} if session else {}
-    return _AgentProcess(self._start(cmd), busy, **heard, session=session)
+    account = self._account()
+    return _AgentProcess(self._start(cmd), busy, **heard, session=session, account=account)
+
+  def _account(self) -> str:
+    return _run_quiet(["omarchy-agent-account-home", self.agent_id]).stdout
 
   def _start(self, cmd: list[str]) -> subprocess.Popen:
     proc = subprocess.Popen(
@@ -1808,12 +1813,12 @@ class DefaultAgentBrain:
     return proc
 
   def _take(self, history: list[dict[str, str]]) -> _AgentProcess | None:
-    """The kept agent if it is free and knows this conversation, or a new one."""
+    """The kept agent if it is free, knows this conversation and has the active account, or a new one."""
     with self._kept_lock:
       kept = self._kept
       free = kept is None or not kept.busy
       if kept is not None and free:
-        if kept.proc.poll() is None and kept.missed(history) is not None:
+        if kept.proc.poll() is None and kept.account == self._account() and kept.missed(history) is not None:
           kept.busy = True
           return kept
         _end_process_group(kept.proc)
