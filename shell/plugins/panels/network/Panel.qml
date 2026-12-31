@@ -377,13 +377,13 @@ Panel {
     if (sessionLocked) {
       if (opened) {
         refreshDeferredWhileLocked = true
+        // Cancel any pending scan enable without issuing a synchronous D-Bus
+        // scannerEnabled write that could stall session locking or unlock input.
         scanRestart.stop()
-        if (scannerDevice) lockScannerRelease.restart()
       }
       if (restricted && connectivityChecksEnabled) connectivityCheckDeferred = true
       return
     }
-    lockScannerRelease.stop()
     var refreshed = false
     if (opened && refreshDeferredWhileLocked) {
       refreshDeferredWhileLocked = false
@@ -470,10 +470,7 @@ Panel {
       // (~80-100ms), so wait for KeyboardPanel's close fade to finish
       // (panel.onVisibleChanged) before releasing it; release now only if the
       // panel is already hidden.
-      if (!panel.visible) {
-        lockScannerRelease.stop()
-        releaseScanner()
-      }
+      if (!panel.visible) releaseScanner()
     }
   }
 
@@ -521,7 +518,7 @@ Panel {
   onWifiRadioOnChanged: if (!wifiRadioOn && passwordSsid !== "") cancelPasswordPrompt()
 
   onWifiDeviceChanged: {
-    setScannerEnabled(true)
+    if (!sessionLocked) setScannerEnabled(true)
     syncWifiNetworks()
     resetActiveApSignal()
   }
@@ -1328,16 +1325,6 @@ Panel {
     triggeredOnStart: true
     running: root.activeApPollActive
     onTriggered: root.pollActiveApSignal()
-  }
-
-  // Defer the synchronous WifiDevice.scannerEnabled D-Bus write past
-  // omarchy.lock's 500 ms session-lock settle window so a slow NetworkManager
-  // reply cannot stall locking or lock-surface presentation.
-  Timer {
-    id: lockScannerRelease
-    interval: 650
-    repeat: false
-    onTriggered: if (root.sessionLocked) root.releaseScanner()
   }
 
   Timer {
