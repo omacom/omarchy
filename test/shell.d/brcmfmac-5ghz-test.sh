@@ -560,6 +560,17 @@ grep -qx 'already-there' "$(generic)" ||
 [[ ! -s $calls ]] || fail "the shared installer escalates nothing when the file already exists" "$(cat "$calls")"
 pass "the shared installer never overwrites an existing NVRAM"
 
+if (( EUID != 0 )); then
+  chmod 000 "$fwdir"
+  result=0
+  run_apply "Apple Inc." "MacBookPro14,3" 43ba || result=$?
+  chmod 755 "$fwdir"
+  (( result == 0 )) || fail "private calibration must not block later migrations"
+  [[ ! -s $calls ]] && grep -qx 'already-there' "$(generic)" ||
+    fail "setup must leave a private firmware directory alone"
+  pass "private calibration leaves the migration queue free to continue"
+fi
+
 rm -rf "$fwdir" "$packaged"
 run_apply "Apple Inc." "MacBookPro13,3" 43ba
 [[ ! -e "$(generic)" ]] || fail "the shared installer skips MacBookPro13,3"

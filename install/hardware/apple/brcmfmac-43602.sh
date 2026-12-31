@@ -192,9 +192,18 @@ brcmfmac43602_install() {
 }
 
 brcmfmac43602_apply() (
-  local fwdir packaged lock_fd
+  local fwdir packaged dir lock_fd
   fwdir=$(brcmfmac43602_fwdir)
   packaged=$(brcmfmac43602_packaged_fwdir)
+
+  # Private firmware is locally managed. Without search access we cannot
+  # rule out an existing board file, and opening the lock also needs read access.
+  for dir in "${packaged%/*}" "$packaged" "${fwdir%/*}" "$fwdir"; do
+    if [[ -d $dir && ( ! -x $dir || ( $dir == "$fwdir" && ! -r $dir ) ) ]]; then
+      echo "Leaving private BCM43602 firmware directory alone ($dir)" >&2
+      return 0
+    fi
+  done
 
   if [[ ! -d $fwdir ]]; then
     brcmfmac43602_installed "$packaged" && return 0
