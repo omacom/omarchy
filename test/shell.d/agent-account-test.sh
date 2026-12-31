@@ -802,6 +802,10 @@ done
 ln -s /usr/bin/true "$lazy_bin/herdr"
 cat >"$lazy_bin/mise" <<SH
 #!/bin/bash
+if [[ \$1 == "which" ]]; then
+  [[ \$2 == "codex" && -n \$OMARCHY_TEST_MISE_ACTIVE ]]
+  exit
+fi
 echo "run codex \$1" >>"$test_tmp/lazy-log"
 exec "$mock_bin/codex" "\$@"
 SH
@@ -813,7 +817,7 @@ if [[ -n \${OMARCHY_TEST_INSTALL_HANGS:-} ]]; then
   exec sleep 30
 fi
 [[ -z \${OMARCHY_TEST_INSTALL_FAILS:-} ]] || exit 1
-ln -s "$lazy_bin/mise" "$lazy_bin/codex"
+cp "$lazy_bin/mise" "$lazy_bin/codex"
 SH
 # The package is there once the mock install has put Codex on PATH.
 cat >"$lazy_pkexec/omarchy-pkg-present" <<SH
@@ -874,13 +878,23 @@ rm "$lazy_bin/codex"
 # One the user's own mise config asks for counts too.
 mkdir -p "$lazy_data/shims"
 ln -s "$lazy_bin/mise" "$lazy_data/shims/codex"
-OMARCHY_TEST_LOGIN_UUID=u-lazy-3 OMARCHY_TEST_LOGIN_EMAIL=lazy3@example.com \
-  PATH="$lazy_path:$lazy_data/shims" MISE_DATA_DIR="$lazy_data" omarchy-agent-account-add --events codex Mised </dev/null >>"$test_tmp/lazy-again" 2>&1 ||
+shim_path="$lazy_data/shims:$lazy_path"
+OMARCHY_TEST_LOGIN_UUID=u-lazy-3 OMARCHY_TEST_LOGIN_EMAIL=lazy3@example.com OMARCHY_TEST_MISE_ACTIVE=1 \
+  PATH="$shim_path" MISE_DATA_DIR="$lazy_data" omarchy-agent-account-add --events codex Mised </dev/null >>"$test_tmp/lazy-again" 2>&1 ||
   fail "a CLI from the user's own mise signs in directly" "$(cat "$test_tmp/lazy-again")"
-rm "$lazy_data/shims/codex"
 grep -q "^@@omarchy install" "$test_tmp/lazy-again" && fail "an installed CLI isn't installed again" "$(cat "$test_tmp/lazy-again")"
 grep -q "^pkexec" "$test_tmp/lazy-log" && fail "an installed CLI isn't installed again" "$(cat "$test_tmp/lazy-log")"
 pass "a missing CLI is installed, with a way to cancel, before its sign-in"
+
+# A shim left by an inactive version must not block an explicit install.
+if PATH="$shim_path" omarchy-install-ai-cli --check codex; then
+  fail "an inactive mise shim alone is not an installed CLI"
+fi
+PATH="$shim_path" omarchy-install-ai-cli codex </dev/null || fail "a package can be installed behind an inactive mise shim"
+[[ -x $lazy_bin/codex && -L $lazy_data/shims/codex ]] || fail "installing the package keeps the user's shim"
+PATH="$shim_path" omarchy-install-ai-cli --check codex || fail "the package behind the shim counts as installed"
+rm "$lazy_bin/codex" "$lazy_data/shims/codex"
+pass "an inactive mise shim does not block installing a missing CLI"
 
 # ------------------------------------------------------------------- reauth
 
@@ -1039,7 +1053,7 @@ for not_built in "" 1; do
   cat >"$lazy_pkexec/pkexec" <<SH
 #!/bin/bash
 echo "pkexec \$*" >>"$test_tmp/lazy-log"
-ln -s "$lazy_bin/mise" "$lazy_bin/codex"
+cp "$lazy_bin/mise" "$lazy_bin/codex"
 SH
   (
     export HOME="$test_tmp/first-home$not_built" XDG_STATE_HOME="$test_tmp/first-state$not_built" OMARCHY_TEST_NOT_BUILT=$not_built

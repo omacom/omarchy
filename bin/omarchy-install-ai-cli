@@ -63,7 +63,19 @@ fi
 # agent the user's own mise config asks for. An account dispatcher isn't the CLI
 # itself, this home's or not.
 installed() {
-  type -aP "$agent" | grep -vFm1 /omarchy/agent-accounts/bin/
+  local candidate mise_path
+  mise_path=$(type -P mise)
+  while IFS= read -r candidate; do
+    [[ $candidate == */omarchy/agent-accounts/bin/* ]] && continue
+    # mise reshims inactive versions too. Only count the shim if mise can
+    # resolve this command here, otherwise keep looking for a package.
+    if [[ $candidate -ef $mise_path ]] && ! MISE_OFFLINE=1 mise which "$agent" &>/dev/null; then
+      continue
+    fi
+    echo "$candidate"
+    return 0
+  done < <(type -aP "$agent")
+  return 1
 }
 
 if location=$(installed); then

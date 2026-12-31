@@ -122,7 +122,7 @@ if (( ${#agent_candidates[@]} > 0 )); then
     ! omarchy-mise-default-tools opted-out &&
     [[ ${OMARCHY_UPDATE_UNATTENDED:-0} != "1" && -t 0 && -t 2 ]]; then
     echo "Legacy Omarchy mise installs were found for coding agents: ${agent_candidates[*]}." >&2
-    echo "Omarchy no longer declares these tools in mise; unselected agents will lose their mise shims after reshimming and will no longer be on PATH." >&2
+    echo "Omarchy no longer declares these tools in mise. Unselected agents may stop working even if their mise shims remain on PATH." >&2
     echo "Existing settings and sign-ins are preserved; restore any skipped agent later via Install > AI > CLI (omarchy install ai cli <agent>) or your own mise config." >&2
     selected=$(gum choose --no-limit --label-delimiter $'\t' \
       --header "Select coding agents to install as packages (Tab or x to toggle, Enter to confirm):" \
@@ -211,5 +211,5 @@ fi
 omarchy-agent-account-dispatch
 
 if (( ${#skipped_agents[@]} > 0 )); then
-  echo "Skipped coding agent packages: ${skipped_agents[*]}. Omarchy's default mise declarations were removed and mise reshim dropped their shims, so these commands are no longer on PATH (unless installed separately). Existing settings and sign-ins are preserved; restore any later via Install > AI > CLI (omarchy install ai cli <agent>) or your own mise config." >&2
+  echo "Skipped coding agent packages: ${skipped_agents[*]}. Their commands may stop working even if mise keeps their shims on PATH. Existing settings and sign-ins are preserved. Restore them via Install > AI > CLI (omarchy install ai cli <agent>) or your own mise config." >&2
 fi
