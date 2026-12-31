@@ -352,12 +352,7 @@ function inputCaptureLinks(source, links, ignoreTarget) {
 }
 
 function hasActiveLink(links, activeState) {
-  if (!links || !links.length) return false
-  for (var i = 0; i < links.length; i++) {
-    var link = links[i]
-    if (link && link.state === activeState) return true
-  }
-  return false
+  return (links || []).some(link => link && link.state === activeState)
 }
 
 if (typeof module !== "undefined") {

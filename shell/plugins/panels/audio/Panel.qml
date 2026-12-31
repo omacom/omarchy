@@ -17,7 +17,6 @@ Panel {
   readonly property var sink: Pipewire.defaultAudioSink
   readonly property var source: Pipewire.defaultAudioSource
   readonly property var nodes: Pipewire.nodes ? Pipewire.nodes.values : []
-  readonly property var links: Pipewire.links ? Pipewire.links.values : []
   readonly property var mprisPlayers: Mpris.players ? Mpris.players.values : []
   readonly property var mediaService: bar?.shell?.firstPartyServiceFor("omarchy.media")
   readonly property var activeMediaPlayer: mediaService ? mediaService.activePlayer : null
@@ -194,12 +193,11 @@ Panel {
   readonly property var inputCaptureLinks: root.opened && !!inputPeakNode
     ? Model.inputCaptureLinks(
         inputPeakNode,
-        links,
+        Pipewire.links?.values,
         function(node) { return AudioNodes.isShellLevelMeter(node.name) || root.platformHides(node) }
       )
     : []
-  readonly property bool inputBeingCaptured: Model.hasActiveLink(inputCaptureLinks, PwLinkState.Active)
-  readonly property bool inputLevelShown: !!inputPeakNode && inputBeingCaptured
+  readonly property bool inputLevelShown: Model.hasActiveLink(inputCaptureLinks, PwLinkState.Active)
 
   onRawAudioSinksChanged: if (rawAudioSinks.length > 0) cachedAudioSinks = rawAudioSinks
   onRawAudioSourcesChanged: if (rawAudioSources.length > 0) cachedAudioSources = rawAudioSources
@@ -712,8 +710,8 @@ Panel {
 
   PwNodePeakMonitor {
     id: inputPeakMonitor
-    node: root.opened && root.inputLevelShown ? root.inputPeakNode : null
-    enabled: root.opened && root.inputLevelShown
+    node: root.inputLevelShown ? root.inputPeakNode : null
+    enabled: root.inputLevelShown
   }
 
   Process {
