@@ -2340,18 +2340,31 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 	}
 	stagedOK := false
 	syncAttempted := false
-	sleepConfPath := filepath.Join(s.SleepConfDir, "90-omarchy-restore-pending.conf")
+	var sleepConfPath string
 	defer func() {
 		if stagedOK {
 			return
 		}
-		if curTX, txErr := KVGet(journal, "TX"); txErr == nil && curTX == tx {
-			_ = os.Remove(journal)
-			_ = os.Remove(sleepConfPath)
+		curTX, journalErr := KVGet(journal, "TX")
+		if journalErr != nil {
+			s.warn("could not check the restore journal: %v", journalErr)
+		} else if curTX == tx {
+			if journalErr = os.Remove(journal); journalErr != nil {
+				s.warn("could not cancel the pending restore: %v", journalErr)
+			} else if sleepConfPath != "" {
+				if err := os.Remove(sleepConfPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+					s.warn("could not unblock hibernation: %v", err)
+				}
+			}
 		}
-		_ = s.Runner.Run("btrfs", "-q", "subvolume", "delete", stagedPath)
-		if syncAttempted {
-			_ = s.syncToStderr()
+		if res := s.Runner.Run("btrfs", "-q", "subvolume", "delete", stagedPath); res.Err != nil || res.ExitCode != 0 {
+			s.warn("could not delete staged root %s", stagedPath)
+		}
+		// Syncing with a pending journal would publish the restore again.
+		if syncAttempted && curTX == tx && journalErr == nil {
+			if err := s.syncToStderr(); err != nil {
+				s.warn("could not refresh boot entries after restore failure: %v", err)
+			}
 		}
 	}()
 
@@ -2446,6 +2459,7 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 		return err
 	}
 	sleepConf := "[Sleep]\nAllowHibernation=no\nAllowHybridSleep=no\nAllowSuspendThenHibernate=no\n"
+	sleepConfPath = filepath.Join(s.SleepConfDir, "90-omarchy-restore-pending.conf")
 	if err := os.WriteFile(sleepConfPath, []byte(sleepConf), 0o644); err != nil {
 		return err
 	}

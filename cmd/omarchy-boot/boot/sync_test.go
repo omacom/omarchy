@@ -3136,7 +3136,17 @@ func TestRenderSecureBootDoesNotPruneLiveOnSecondVerifyFailure(t *testing.T) {
 }
 
 func TestRestoreStageRollbackOnFailure(t *testing.T) {
-	setup := func(t *testing.T) (*Syncer, *int64, *bool, *int, *[]string) {
+	type fixture struct {
+		*Syncer
+		freeBytes       int64
+		failOneshot     bool
+		failCleanup     bool
+		deleted         bool
+		ukifyBuilds     int
+		buildsAtBootctl int
+		published       bool
+	}
+	setup := func(t *testing.T) *fixture {
 		t.Helper()
 		tmp := t.TempDir()
 		store := filepath.Join(tmp, "store")
@@ -3172,11 +3182,6 @@ func TestRestoreStageRollbackOnFailure(t *testing.T) {
 		KVSet(filepath.Join(store, "state"), "phase", "active")
 		KVSet(filepath.Join(store, "state"), "preferred", "linux-omarchy")
 
-		freeBytes := int64(512 * 1024 * 1024)
-		failOneshot := false
-		ukifyBuilds := 0
-		var deletedSubvols []string
-
 		s := &Syncer{
 			Store:         store,
 			ESP:           esp,
@@ -3197,6 +3202,7 @@ func TestRestoreStageRollbackOnFailure(t *testing.T) {
 			Stdout:        &bytes.Buffer{},
 			Stderr:        &bytes.Buffer{},
 		}
+		f := &fixture{Syncer: s, freeBytes: 512 * 1024 * 1024}
 		s.Runner = &fakeRunner{
 			handler: func(_ []string, name string, args ...string) CmdResult {
 				switch name {
@@ -3214,13 +3220,14 @@ func TestRestoreStageRollbackOnFailure(t *testing.T) {
 						return CmdResult{}
 					}
 					if slices.Contains(args, "delete") {
-						target := args[len(args)-1]
-						deletedSubvols = append(deletedSubvols, target)
-						os.RemoveAll(target)
-						return CmdResult{}
+						if f.failCleanup {
+							return CmdResult{ExitCode: 1, Err: errors.New("subvolume busy")}
+						}
+						f.deleted = true
+						return CmdResult{Err: os.RemoveAll(args[len(args)-1])}
 					}
 				case "ukify":
-					ukifyBuilds++
+					f.ukifyBuilds++
 					for _, a := range args {
 						if out, ok := strings.CutPrefix(a, "--output="); ok {
 							os.WriteFile(out, []byte("fake-uki"), 0o644)
@@ -3228,9 +3235,14 @@ func TestRestoreStageRollbackOnFailure(t *testing.T) {
 					}
 					return CmdResult{}
 				case "df":
-					return CmdResult{Stdout: fmt.Sprintf("Avail\n%d\n", freeBytes)}
+					return CmdResult{Stdout: fmt.Sprintf("Avail\n%d\n", f.freeBytes)}
 				case "bootctl":
-					if failOneshot && len(args) >= 1 && args[0] == "set-oneshot" {
+					if f.failOneshot && len(args) >= 1 && args[0] == "set-oneshot" {
+						f.published = s.entryID("omarchy-restore") != "" && s.entryID("omarchy-restored") != ""
+						f.buildsAtBootctl = f.ukifyBuilds
+						if f.failCleanup {
+							f.freeBytes = 0
+						}
 						return CmdResult{
 							ExitCode: 1,
 							Err:      errors.New("exit status 1"),
@@ -3248,35 +3260,40 @@ func TestRestoreStageRollbackOnFailure(t *testing.T) {
 		if err := s.CmdSync(); err != nil {
 			t.Fatalf("initial CmdSync failed: %v", err)
 		}
-		return s, &freeBytes, &failOneshot, &ukifyBuilds, &deletedSubvols
+		return f
+	}
+
+	assertRolledBack := func(t *testing.T, s *fixture) {
+		t.Helper()
+		if FileExists(filepath.Join(s.Store, "restore/journal")) {
+			t.Fatal("restore/journal was left behind")
+		}
+		if FileExists(filepath.Join(s.SleepConfDir, "90-omarchy-restore-pending.conf")) {
+			t.Fatal("90-omarchy-restore-pending.conf was left behind")
+		}
+		if leftover, _ := filepath.Glob(filepath.Join(s.Top, "@restore-*")); len(leftover) > 0 {
+			t.Fatalf("@restore-* subvolumes left behind: %v", leftover)
+		}
+		if !s.deleted {
+			t.Fatal("expected btrfs subvolume delete to be called during rollback")
+		}
+		if s.entryID("omarchy-restore") != "" || s.entryID("omarchy-restored") != "" {
+			t.Fatal("restore entries remained in Store/entries")
+		}
 	}
 
 	t.Run("rolls back all state when CmdSync fails on tight ESP", func(t *testing.T) {
-		s, freeBytes, _, _, deletedSubvols := setup(t)
-		*freeBytes = 1 * 1024 * 1024 // 1 MB free: below UKI size + 8 MB headroom
+		s := setup(t)
+		s.freeBytes = 1 * 1024 * 1024 // 1 MB free: below UKI size + 8 MB headroom
 
 		err := s.CmdRestoreStage([]string{"5"})
 		if err == nil || !strings.Contains(err.Error(), "MB free") {
 			t.Fatalf("expected ESP space error from CmdRestoreStage, got: %v", err)
 		}
-		if FileExists(filepath.Join(s.Store, "restore/journal")) {
-			t.Fatal("restore/journal was left behind after CmdSync failure")
-		}
-		if FileExists(filepath.Join(s.SleepConfDir, "90-omarchy-restore-pending.conf")) {
-			t.Fatal("90-omarchy-restore-pending.conf was left behind after CmdSync failure")
-		}
-		if leftover, _ := filepath.Glob(filepath.Join(s.Top, "@restore-*")); len(leftover) > 0 {
-			t.Fatalf("@restore-* subvolumes left behind after CmdSync failure: %v", leftover)
-		}
-		if len(*deletedSubvols) == 0 {
-			t.Fatal("expected btrfs subvolume delete to be called during rollback")
-		}
-		if s.entryID("omarchy-restore") != "" || s.entryID("omarchy-restored") != "" {
-			t.Fatal("restore entries remained in Store/entries after CmdSync failure")
-		}
+		assertRolledBack(t, s)
 
 		// Freeing ESP must allow immediate secure-check and restore-stage retry.
-		*freeBytes = 512 * 1024 * 1024
+		s.freeBytes = 512 * 1024 * 1024
 		if err := s.CmdSecureCheck(); err != nil {
 			t.Fatalf("CmdSecureCheck failed after rolled-back restore-stage: %v", err)
 		}
@@ -3289,48 +3306,33 @@ func TestRestoreStageRollbackOnFailure(t *testing.T) {
 	})
 
 	t.Run("rolls back state and unpublishes restore entries when bootctl set-oneshot fails", func(t *testing.T) {
-		s, _, failOneshot, ukifyBuilds, deletedSubvols := setup(t)
-		*failOneshot = true
-
-		// Observe that CmdSync published restore entries before bootctl failed.
-		origHandler := s.Runner.(*fakeRunner).handler
-		sawPublishedAtBootctl := false
-		buildsAtBootctl := 0
-		s.Runner.(*fakeRunner).handler = func(env []string, name string, args ...string) CmdResult {
-			if name == "bootctl" && len(args) >= 1 && args[0] == "set-oneshot" {
-				sawPublishedAtBootctl = s.entryID("omarchy-restore") != "" && s.entryID("omarchy-restored") != ""
-				buildsAtBootctl = *ukifyBuilds
-			}
-			return origHandler(env, name, args...)
-		}
+		s := setup(t)
+		s.failOneshot = true
 		err := s.CmdRestoreStage([]string{"5"})
 		if err == nil || !strings.Contains(err.Error(), "bootctl set-oneshot") {
 			t.Fatalf("expected bootctl set-oneshot error, got: %v", err)
 		}
-		if !sawPublishedAtBootctl {
+		if !s.published {
 			t.Fatal("expected restore entries to be published before bootctl set-oneshot failed")
 		}
-		if FileExists(filepath.Join(s.Store, "restore/journal")) {
-			t.Fatal("restore/journal was left behind after bootctl set-oneshot failure")
-		}
-		if FileExists(filepath.Join(s.SleepConfDir, "90-omarchy-restore-pending.conf")) {
-			t.Fatal("90-omarchy-restore-pending.conf was left behind after bootctl set-oneshot failure")
-		}
-		if leftover, _ := filepath.Glob(filepath.Join(s.Top, "@restore-*")); len(leftover) > 0 {
-			t.Fatalf("@restore-* subvolumes left behind after bootctl set-oneshot failure: %v", leftover)
-		}
-		if len(*deletedSubvols) == 0 {
-			t.Fatal("expected btrfs subvolume delete to be called during rollback")
-		}
-		if s.entryID("omarchy-restore") != "" || s.entryID("omarchy-restored") != "" {
-			t.Fatalf("restore entries were not unpublished after bootctl set-oneshot failure (omarchy-restore=%q omarchy-restored=%q)",
-				s.entryID("omarchy-restore"), s.entryID("omarchy-restored"))
-		}
-		if *ukifyBuilds <= buildsAtBootctl {
-			t.Fatalf("expected rollback CmdSync to rebuild UKIs after bootctl failure (at bootctl=%d, after=%d)", buildsAtBootctl, *ukifyBuilds)
+		assertRolledBack(t, s)
+		if s.ukifyBuilds <= s.buildsAtBootctl {
+			t.Fatalf("expected rollback CmdSync to rebuild UKIs after bootctl failure (at bootctl=%d, after=%d)", s.buildsAtBootctl, s.ukifyBuilds)
 		}
 		if err := s.CmdSecureCheck(); err != nil {
 			t.Fatalf("CmdSecureCheck failed after rolled-back bootctl failure: %v", err)
+		}
+	})
+
+	t.Run("reports incomplete cleanup without masking the staging failure", func(t *testing.T) {
+		s := setup(t)
+		s.failOneshot, s.failCleanup = true, true
+		if err := s.CmdRestoreStage([]string{"5"}); err == nil || !strings.Contains(err.Error(), "bootctl set-oneshot") {
+			t.Fatalf("lost the staging error: %v", err)
+		}
+		warnings := s.Stderr.(*bytes.Buffer).String()
+		if !strings.Contains(warnings, "@restore-") || !strings.Contains(warnings, "MB free") {
+			t.Fatalf("missing failed subvolume deletion or boot sync warning: %q", warnings)
 		}
 	})
 }
