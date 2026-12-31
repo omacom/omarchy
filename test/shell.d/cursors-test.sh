@@ -2,10 +2,11 @@
 
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-export HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" OMARCHY_THEME_HEADLESS=1
+export HOME="$tmp/home" PATH="$tmp/bin:$PATH" OMARCHY_THEME_HEADLESS=1
 state="$HOME/.local/state/omarchy/current"
 stock="$ROOT/default/cursors/sets"
 user="$HOME/.config/omarchy/cursors"
@@ -27,6 +28,34 @@ cp "$ROOT/themes/tokyo-night/colors.toml" "$state/theme"
 omarchy-theme-set-cursors
 [[ $tmp/first -ef $icons/$(<"$state/cursors.theme")/cursors/default ]] || fail "returning to a palette reuses its render"
 pass "a cursor choice survives recoloring and returning to a cached theme"
+
+# A theme's own cursors stand in for the pick, which stays.
+cp -r "$stock/arcade" "$state/theme/cursors"
+omarchy-theme-set-cursors
+themed=$(<"$state/cursors.theme")
+[[ $themed != "$first" && $(omarchy-cursors current --id) == "kite" ]] || fail "a theme shows its own cursors"
+omarchy-cursors set monolith
+[[ $(<"$state/cursors.theme") == "$themed" && $(omarchy-cursors current --id) == "monolith" ]] || fail "a set picked under such a theme is kept for others"
+echo broken >"$state/theme/cursors/cursors.toml"
+omarchy-theme-set-cursors 2>/dev/null
+monolith=$(<"$state/cursors.theme")
+rm -r "$state/theme/cursors"
+omarchy-theme-set-cursors
+[[ $monolith != "$themed" && $(<"$state/cursors.theme") == "$monolith" ]] || fail "the picked cursors stand in for broken ones, and are back with the next theme"
+omarchy-cursors set Kite
+pass "a theme can bring its own cursors"
+
+# One that names a set shows that, and one that isn't installed leaves the pick.
+omarchy-cursors set arcade; arcade=$(<"$state/cursors.theme"); omarchy-cursors set Kite
+mkdir -p "$state/theme/unpacked"; echo Arcade >"$state/theme/unpacked/cursors"
+omarchy-theme-set-cursors
+[[ $(<"$state/cursors.theme") == "$arcade" && $(omarchy-cursors current --id) == "kite" ]] || fail "a theme shows the set it names"
+echo Nowhere >"$state/theme/unpacked/cursors"
+omarchy-theme-set-cursors 2>/dev/null
+[[ $(<"$state/cursors.theme") == "$first" ]] || fail "the pick stands in for a set that isn't installed"
+rm -r "$state/theme/unpacked"
+omarchy-theme-set-cursors
+pass "a theme can name a cursor set"
 
 # The account setup seeds the default for a new account only.
 seed_theme() {

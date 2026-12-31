@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Diktálás",
-    "title": "Alapértelmezett diktálás"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminál",
     "title": "Alapértelmezett terminál"
@@ -1021,9 +1011,6 @@
   "update.kernel": {
     "label": "Kernel"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1434,7 +1421,7 @@
     "label": "gcr-ügynök kikapcsolása"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice-effektus"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonikus szalagok"
@@ -1443,7 +1430,7 @@
     "label": "Fogyatkozási fénykör"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Alapértelmezett hang"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1442,6 @@
   "setup.security.tpm": {
     "label": "Lemezzár",
     "description": "A lemez csak ezen a számítógépen nyíljon, a TPM biztonsági chip segítségével"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice hangagy"
   },
   "setup.default.voice.install": {
     "label": "Telepítés"
@@ -1681,5 +1665,122 @@
   },
   "appearance.screensaver.remove": {
     "label": "Eltávolítás"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Asztali ikonok"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Bal"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Jobb"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Elrejtés"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Ügynök"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminál"
+  },
+  "appearance.sounds": {
+    "label": "Hangok"
+  },
+  "appearance.sounds.startup": {
+    "label": "Indítás",
+    "title": "Indítási hang"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Be"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Ki"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Továbbiak"
+  },
+  "install.ai.service": {
+    "label": "Szolgáltatás"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Szolgáltatás",
+    "title": "Eltávolítás"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Gömb"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blokkok"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Sávok"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Téma"
+  },
+  "setup.dictation": {
+    "label": "Diktálás"
+  },
+  "setup.dictation.words": {
+    "label": "Szavak"
+  },
+  "setup.dictation.engine": {
+    "label": "Motor",
+    "title": "Diktálómotor"
+  },
+  "setup.dictation.live": {
+    "label": "Élő"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
+  },
+  "learn.tour": {
+    "label": "Bemutató Omival"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Látható gyorsbillentyűk be"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Látható gyorsbillentyűk ki"
   }
 }

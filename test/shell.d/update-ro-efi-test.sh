@@ -3,6 +3,11 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+if (( EUID == 0 )); then
+  skip "running as root, where boot wrappers ignore test fixtures; skipping"
+  exit 0
+fi
+source "$SHELL_TEST_DIR/boot-core.sh"
 source "$SHELL_TEST_DIR/fixtures/sudo-boundary-test.sh"
 
 # omarchy update on systemd-boot: refuses to upgrade packages when the ESP or
@@ -10,6 +15,7 @@ source "$SHELL_TEST_DIR/fixtures/sudo-boundary-test.sh"
 # omarchy-boot-sync verify through omarchy-update-boot before offering a reboot.
 
 copy_boundary_file bin/omarchy-update
+sed -i "s#/tmp/omarchy-update\.log#$boundary_tmp/update.log#g" "$SUDO_TEST_ROOT/bin/omarchy-update"
 rm "$SUDO_TEST_ROOT/bin/omarchy-update-boot"
 for command in omarchy-update-boot omarchy-lifecycle-dispatch omarchy-boot-sync; do
   ln -sfn "$ROOT/bin/$command" "$SUDO_TEST_ROOT/bin/$command"
@@ -21,14 +27,18 @@ export OMARCHY_UPDATE_LOGGED=1
 
 tmp=$boundary_tmp/ro-efi
 ns=01234567
-mkdir -p "$tmp/efi/loader" "$tmp/boot/EFI/Linux" "$tmp/store/current" "$tmp/store/images/live" "$tmp/top/@/usr/lib/modules/7.2"
+mkdir -p "$tmp/efi/loader" "$tmp/boot/EFI/Linux" "$tmp/store/current" "$tmp/store/images/live" "$tmp/top/@/usr/lib/modules/7.2/kernel/fs/btrfs"
 echo "${ns}89abcdef0123456789abcdef" >"$tmp/machine-id"
 : >"$tmp/store/state"
 printf 'k\n' >"$tmp/store/images/live/vmlinuz"
 printf 'i\n' >"$tmp/store/images/live/initramfs.img"
 printf 'PKGBASE=linux-omarchy\nKVER=7.2\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n' >"$tmp/store/images/live/manifest"
 ln -sfn ../images/live "$tmp/store/current/linux-omarchy"
+printf 'mod' >"$tmp/top/@/usr/lib/modules/7.2/kernel/fs/btrfs/btrfs.ko.zst"
 echo "linux-omarchy" >"$tmp/top/@/usr/lib/modules/7.2/pkgbase"
+printf 'kernel/fs/btrfs/btrfs.ko.zst:\n' >"$tmp/top/@/usr/lib/modules/7.2/modules.dep"
+printf 'bin' >"$tmp/top/@/usr/lib/modules/7.2/modules.dep.bin"
+touch "$tmp/top/@/usr/lib/modules/7.2/modules.builtin"
 printf 'uki\n' >"$tmp/boot/EFI/Linux/omarchy-$ns-live.efi"
 printf 'default omarchy-%s-live.efi\n' "$ns" >"$tmp/efi/loader/loader.conf"
 

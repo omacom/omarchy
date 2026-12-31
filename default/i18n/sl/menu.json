@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Narekovanje",
-    "title": "Privzeto narekovanje"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Privzeti terminal"
@@ -1021,9 +1011,6 @@
   "update.kernel": {
     "label": "Jedro"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1434,7 +1421,7 @@
     "label": "Izklopi agenta gcr"
   },
   "appearance.voice-effect": {
-    "label": "Učinek Omavoice"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonični trakovi"
@@ -1443,7 +1430,7 @@
     "label": "Halo mrka"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Privzeti glas"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1442,6 @@
   "setup.security.tpm": {
     "label": "Zaklep diska",
     "description": "Omogoči odklepanje diska samo v tem računalniku prek varnostnega čipa TPM"
-  },
-  "setup.default.voice-brain": {
-    "label": "Možgani Omavoice"
   },
   "setup.default.voice.install": {
     "label": "Namesti"
@@ -1681,5 +1665,122 @@
   },
   "appearance.screensaver.remove": {
     "label": "Odstrani"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Ikone namizja"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Levo"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Desno"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Skrij"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Zvoki"
+  },
+  "appearance.sounds.startup": {
+    "label": "Zagon",
+    "title": "Zvok ob zagonu"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Vklopljeno"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Izklopljeno"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Več"
+  },
+  "install.ai.service": {
+    "label": "Storitev"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Storitev",
+    "title": "Odstrani"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Krogla"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Bloki"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Stolpci"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Tema"
+  },
+  "setup.dictation": {
+    "label": "Narekovanje"
+  },
+  "setup.dictation.words": {
+    "label": "Besede"
+  },
+  "setup.dictation.engine": {
+    "label": "Motor",
+    "title": "Motor za narekovanje"
+  },
+  "setup.dictation.live": {
+    "label": "V živo"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
+  },
+  "learn.tour": {
+    "label": "Ogled z Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Vidne bližnjice vklopljene"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Vidne bližnjice izklopljene"
   }
 }

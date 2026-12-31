@@ -97,6 +97,12 @@ grep -Fxq 'error: no space left' "$log" || fail "the log has the output"
 grep -Fxq 'error: no space left' "$log" || fail "a retry leaves the failed run's log alone"
 pass "a failed install says why, and links its log and a terminal"
 
+status=0
+"$ROOT/bin/omarchy-install-progress" --foreground Killed bash -c 'kill -TERM $$' || status=$?
+(( status == 143 )) || fail "an installer killed by SIGTERM returns 128 plus the signal number" "$status"
+grep -Fxq 'Exit code 143' "$tmp"/state/omarchy/installs/killed-*.log || fail "the log keeps the same status"
+pass "a signalled installer reports its shell status to both caller and log"
+
 : >"$TEST_LOG"
 "$ROOT/bin/omarchy-install-progress" --foreground -- --open true pkg false
 [[ $(tail -n 1 "$TEST_LOG") == *'install.ready --open|'* ]] || fail "a name that looks like an option stays a name" "$(<"$TEST_LOG")"
@@ -110,6 +116,12 @@ kill "$(<"$TEST_LOG.pid")"
 [[ $(tail -n 1 "$TEST_LOG") == *'install.ready App|--body-text|Look in the tray|' ]] ||
   fail "an installer's note ends up in the notification" "$(tail -n 1 "$TEST_LOG")"
 pass "an install ends with its command and shows its note"
+
+: >"$TEST_LOG"
+"$ROOT/bin/omarchy-install-progress" --foreground --apps google --icon google-services "Google Services" true
+[[ $(tail -n 1 "$TEST_LOG") == *'|-i|google-services|install.readyApps Google Services|--body-text|install.launchFromApps|--exec|omarchy-shell|omarchy.dock|searchApps|google|' ]] ||
+  fail "a set of apps opens the apps menu searched for them" "$(tail -n 1 "$TEST_LOG")"
+pass "a set of apps opens the apps menu searched for them"
 
 : >"$TEST_LOG"
 "$ROOT/bin/omarchy-install-progress" --foreground One bash -c 'echo running >"$TEST_LOG.running"; wait-for-log install.waiting; echo one >>"$TEST_LOG.order"' &

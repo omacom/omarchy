@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Diktat",
-    "title": "Standard-Diktat"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Standard-Terminal"
@@ -1021,9 +1011,6 @@
   "trigger.toggle.crash-capture-on": {
     "label": "Absturzerfassung an"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1434,7 +1421,7 @@
     "label": "gcr-Agent ausschalten"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice-Effekt"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonische Bänder"
@@ -1443,7 +1430,7 @@
     "label": "Finsternis-Halo"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Standardstimme"
   },
   "setup.default.voice.woman": {
@@ -1458,9 +1445,6 @@
   "setup.security.tpm": {
     "label": "Festplattensperre",
     "description": "Festplatte nur auf diesem Computer über dessen TPM-Sicherheitschip entsperren"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice-Sprachgehirn"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-Tuning",
@@ -1681,5 +1665,122 @@
   },
   "appearance.screensaver.remove": {
     "label": "Entfernen"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Desktop-Symbole"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Links"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Rechts"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Ausblenden"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Agent"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminal"
+  },
+  "appearance.sounds": {
+    "label": "Töne"
+  },
+  "appearance.sounds.startup": {
+    "label": "Start",
+    "title": "Startton"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Ein"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Aus"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Mehr"
+  },
+  "install.ai.service": {
+    "label": "Service"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Service",
+    "title": "Entfernen"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Kugel"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blöcke"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Balken"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Design"
+  },
+  "setup.dictation": {
+    "label": "Diktieren"
+  },
+  "setup.dictation.words": {
+    "label": "Wörter"
+  },
+  "setup.dictation.engine": {
+    "label": "Engine",
+    "title": "Diktier-Engine"
+  },
+  "setup.dictation.live": {
+    "label": "Live"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
+  },
+  "learn.tour": {
+    "label": "Tour mit Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Sichtbare Tastenkürzel ein"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Sichtbare Tastenkürzel aus"
   }
 }

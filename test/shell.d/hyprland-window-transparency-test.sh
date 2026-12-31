@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/theme-core.sh"
 
 # Reload this session's Hyprland, as a desktop does, even when run over ssh.
 export HYPRLAND_INSTANCE_SIGNATURE=test
@@ -30,7 +31,7 @@ done
 chmod +x "$stub_dir"/*
 
 run() {
-  HOME="$home_dir" XDG_RUNTIME_DIR="$tmpdir" XDG_STATE_HOME="$state_home" XDG_CONFIG_HOME="$home_dir/.config" OMARCHY_PATH="$ROOT" PATH="$stub_dir:$ROOT/bin:$PATH" "$@"
+  HOME="$home_dir" XDG_RUNTIME_DIR="$tmpdir" XDG_STATE_HOME="$state_home" XDG_CONFIG_HOME="$home_dir/.config" OMARCHY_PATH="$ROOT" PATH="$stub_dir:$PATH" "$@"
 }
 
 [[ $(run omarchy-hyprland-window-transparency) == "transparent" ]] || fail "windows start out transparent"
@@ -187,7 +188,7 @@ if command -v script >/dev/null; then
 
   set_foot() {
     : >"$tmpdir/pgrep.log"
-    HOME="$foot_home" PATH="$tmpdir/foot-bin:$ROOT/bin:$PATH" omarchy-theme-set-foot
+    HOME="$foot_home" PATH="$tmpdir/foot-bin:$PATH" omarchy-theme-set-foot
     sleep 0.3
     # Reading tty-index from foot's own fdinfo needs only the initial pgrep;
     # a kernel without tty-index or CONFIG_PROC_CHILDREN needs a second scan.
@@ -223,7 +224,7 @@ if command -v script >/dev/null; then
       "$fdinfo_pid" "$real_pgrep" >"$tmpdir/fdinfo-bin/pgrep"
     chmod +x "$tmpdir/fdinfo-bin/pgrep"
     printf 'background = "#304050"\nforeground = "#ffffff"\n' >"$foot_theme/colors.toml"
-    HOME="$foot_home" PATH="$tmpdir/fdinfo-bin:$ROOT/bin:$PATH" omarchy-theme-set-foot
+    HOME="$foot_home" PATH="$tmpdir/fdinfo-bin:$PATH" omarchy-theme-set-foot
     sleep 0.3
     grep -qF '#304050' "$tmpdir/typescript-fdinfo" || fail "foot terminals retint via /proc fdinfo even when the child redirects stdin/stdout/stderr"
     pass "foot terminals retint via /proc fdinfo when the child redirects all stdio"
@@ -250,7 +251,7 @@ if command -v script >/dev/null; then
       "$missing_pid" "$missing_pid" "$shell_pid" >"$tmpdir/no-children-bin/pgrep"
     chmod +x "$tmpdir/no-children-bin/pgrep"
     printf 'background = "#203040"\nforeground = "#ffffff"\n' >"$foot_theme/colors.toml"
-    HOME="$foot_home" PATH="$tmpdir/no-children-bin:$ROOT/bin:$PATH" omarchy-theme-set-foot
+    HOME="$foot_home" PATH="$tmpdir/no-children-bin:$PATH" omarchy-theme-set-foot
     sleep 0.3
     grep -qF '#203040' "$tmpdir/typescript-redirected" || fail "foot terminals retint via child-fd fallback when stdout/stderr are redirected"
     pass "foot terminals retint via child-fd fallback with redirected stdout/stderr"
@@ -283,7 +284,7 @@ FAKE
 chmod +x "$sig_bin/pgrep" "$sig_bin/killall" "$sig_bin/pkill"
 for cmd in omarchy-restart-helix omarchy-restart-opencode omarchy-restart-terminal; do
   : >"$sig_log"
-  HOME="$home_dir" SIG_LOG="$sig_log" PATH="$sig_bin:$ROOT/bin:$PATH" "$ROOT/bin/$cmd" ||
+  HOME="$home_dir" SIG_LOG="$sig_log" PATH="$sig_bin:$PATH" "$ROOT/bin/$cmd" ||
     fail "$cmd succeeds when no matching process is running or exits mid-signal"
   [[ -s $sig_log ]] || fail "$cmd invokes pkill directly"
   while IFS= read -r args; do
