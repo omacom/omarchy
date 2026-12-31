@@ -97,6 +97,8 @@ function stateFromPayload(payloadJson) {
     replyText: replyText,
     rightToLeft: parsed.right_to_left === true,
     effect: effect,
+    keys: active && Array.isArray(parsed.keys) ? parsed.keys.map(String) : [],
+    yourTurn: parsed.your_turn === true,
     confirmation: confirmation,
     command: command,
     directory: directory

@@ -67,6 +67,9 @@
   "system.snapshots.restore": {
     "label": "Restore This Snapshot"
   },
+  "learn.tour": {
+    "label": "Tour with Omi"
+  },
   "learn.keybindings": {
     "label": "Keybindings"
   },
@@ -478,6 +481,12 @@
   },
   "trigger.toggle.screensaver-off": {
     "label": "Screensaver Off"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Visible Hotkeys On"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Visible Hotkeys Off"
   },
   "trigger.toggle.crash-capture-on": {
     "label": "Crash Capture On"
