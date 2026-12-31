@@ -159,6 +159,16 @@ for name in "${fallback_cores[@]}"; do
   rm -f -- "$target/bin/${name}-core"
 done
 
+# The checkout no longer carries capture.sh; clipboard capture needs the
+# packaged helper. Install it when the stable base predates it.
+if ! command -v omarchy-clipcap >/dev/null 2>&1; then
+  echo "Installing omarchy-clipcap for clipboard capture..."
+  sudo pacman -S --noconfirm omarchy-clipcap || sudo pacman -Sy --noconfirm omarchy-clipcap || {
+    echo "Error: omarchy-clipcap is required for clipboard capture and could not be installed." >&2
+    exit 1
+  }
+fi
+
 {
   printf 'export OMARCHY_PATH='
   omarchy_conf_quote "$target"

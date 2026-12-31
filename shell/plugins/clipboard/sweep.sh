@@ -2,7 +2,7 @@
 
 # Sweeps orphaned files in clipboard-images/ that are no longer referenced by
 # clipboard-history.json (pre-existing leaks, legacy entries without inodes, or
-# captures orphaned by a crash). Runs under the same .lock as capture.sh and
+# captures orphaned by a crash). Runs under the same .lock as omarchy-clipcap and
 # fails safe on missing or malformed history.
 
 set -o pipefail

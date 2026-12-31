@@ -271,9 +271,9 @@ add_allowances() {
   screens=$(hyprctl -j monitors 2>/dev/null | jq 'length' 2>/dev/null || true)
   [[ $screens =~ ^[0-9]+$ ]] && (( screens > 0 )) || screens=1
 
-  # wl-paste runs the capture script for each clipboard change, which another
+  # wl-paste runs omarchy-clipcap for each clipboard change, which another
   # program on the desktop can make at any moment.
-  allow '/shell/plugins/clipboard/capture\.sh ' "" "runs on each clipboard change"
+  allow '(^|/)omarchy-clipcap ' "" "runs on each clipboard change"
 
   # The keyboard layout widget, one per screen, asks every 10s while the seat
   # has more than one keyboard: Hyprland raises no event when a keyboard

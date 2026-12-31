@@ -100,6 +100,12 @@ grep -F "sudo now resolves omarchy-* from $checkout/bin" "$test_tmp/link.out" >/
   fail "dev link reports the sudo change" "$(cat "$test_tmp/link.out")"
 pass "dev link reports the sudo change"
 
+if ! command -v omarchy-clipcap >/dev/null 2>&1; then
+  grep -Eq $'^sudo\tpacman\t-S\t--noconfirm\tomarchy-clipcap$' "$log_file" ||
+    fail "dev link installs the missing clipboard helper" "$(cat "$log_file")"
+  pass "dev link installs the missing clipboard helper"
+fi
+
 if grep -Eq '^(gum|reboot)' "$log_file"; then
   fail "dev link --no-reboot skips the reboot prompt" "$(cat "$log_file")"
 fi
