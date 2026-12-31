@@ -12,15 +12,17 @@
 #      default is being set, else empty
 #   7. the dock's visibility (always, first-app, hidden or off), or empty
 #   8. "updating" while the checklist's update terminal is open, else empty
+# `facts.sh live` leaves 2, 4 and 7 empty: they are only read as onboarding opens.
 exec </dev/null
+live=${1:-}
 
 # Every fact keeps its line, empty or not: a wired machine has no network name,
 # and a line that went missing would shift all the ones after it.
 echo "$(nmcli networking connectivity 2>/dev/null)"
-echo "$(omarchy default browser 2>/dev/null)"
+if [[ $live == "live" ]]; then echo; else echo "$(omarchy default browser 2>/dev/null)"; fi
 # Terse output escapes colons in names as "\:"; the active row starts "yes:".
 echo "$(nmcli -t -f active,ssid device wifi 2>/dev/null | sed -n 's/^yes://p' | sed 's/\\:/:/g' | head -n1)"
-jq -r '.bar.position // "top"' "$HOME/.config/omarchy/shell.json" 2>/dev/null || echo top
+if [[ $live == "live" ]]; then echo; else jq -r '.bar.position // "top"' "$HOME/.config/omarchy/shell.json" 2>/dev/null || echo top; fi
 
 if command -v omarchy-default-agent >/dev/null 2>&1; then
   agent=$(omarchy-default-agent 2>/dev/null) || agent=""
@@ -42,7 +44,7 @@ else
   echo
 fi
 # Super + M has nowhere to put a window when the dock is off.
-echo "$(omarchy-dock visibility 2>/dev/null)"
+if [[ $live == "live" ]]; then echo; else echo "$(omarchy-dock visibility 2>/dev/null)"; fi
 # An update restarts the shell before its terminal is done, so onboarding can
 # come back to one it no longer has a process for.
 if pgrep -f "^bash -c omarchy-show-logo; omarchy-update; " >/dev/null 2>&1; then

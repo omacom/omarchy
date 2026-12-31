@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
+import Quickshell.Networking
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui as OmarchyUi
@@ -751,8 +752,8 @@ Item {
     versionsProbe.running = true;
   }
 
-  // The facts' agent lines, read every 2 s on the welcome screen and faster
-  // once the panel has closed.
+  // The facts' agent lines, read when the default agent changes, and again and
+  // again once the panel has closed.
   function agentRead(idLine, doingLine) {
     var doing = String(doingLine || "").trim();
     if (factsOverride.agent === undefined) {
@@ -1276,19 +1277,49 @@ Item {
     }
   }
 
-  // The checklist's Wi-Fi and agent rows, live: every 2 s on the welcome
-  // screen, and faster once the agent picker has closed, to see what came
-  // of it.
+  // The checklist's Wi-Fi and agent rows, live on the welcome screen: read
+  // again when the connection or the default agent changes.
+  readonly property bool welcoming: opened && step !== null && step.id === "welcome"
+  property bool probeAgain: false
+  function readLive() {
+    if (!welcoming) return;
+    if (connectionProbe.running) probeAgain = true;
+    else connectionProbe.running = true;
+  }
+
+  // One may have changed while onboarding was opening, or on another step.
+  onWelcomingChanged: readLive()
+
+  Connections {
+    target: Networking
+    function onConnectivityChanged() { root.readLive(); }
+  }
+
+  FileView {
+    path: root.welcoming ? Quickshell.env("HOME") + "/.config/omarchy/defaults/agent" : ""
+    watchChanges: true
+    printErrors: false
+    // Reloading moves the watch to the new file when it was replaced.
+    onFileChanged: { reload(); root.readLive(); }
+  }
+
+  // Nothing signals the end of an update's terminal or an agent's sign-in, so
+  // those are polled, while one is going on.
   Timer {
-    interval: root.away === "agent" && !root.agentMenuOpen ? 700 : 2000
+    interval: root.away === "agent" ? 700 : 2000
     repeat: true
-    running: root.opened && root.step !== null && root.step.id === "welcome"
+    running: root.welcoming && (root.updating || (root.away === "agent" && !root.agentMenuOpen))
     onTriggered: if (!connectionProbe.running) connectionProbe.running = true
   }
 
   Process {
     id: connectionProbe
-    command: [root.pluginDir + "/facts.sh"]
+    command: [root.pluginDir + "/facts.sh", "live"]
+    onExited: {
+      if (!root.probeAgain) return;
+      root.probeAgain = false;
+      Qt.callLater(root.readLive);
+    }
     stdout: StdioCollector {
       onStreamFinished: {
         var lines = String(text || "").split("\n");

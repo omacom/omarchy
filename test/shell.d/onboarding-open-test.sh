@@ -11,8 +11,13 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 require_quickshell "onboarding opens in a shell"
 
 setup_scratch_shell
+mkdir -p "$SCRATCH_HOME/.config/omarchy/defaults"
 start_scratch_shell
 wait_scratch_shell
+
+# Each reading of the facts looks for an update's terminal once.
+printf '#!/bin/bash\n[[ $* != *omarchy-update* ]] || echo read >>"%s"\nexit 1\n' "$SCRATCH_DIR/reads" >"$SCRATCH_BIN/pgrep"
+chmod +x "$SCRATCH_BIN/pgrep"
 
 state="$SCRATCH_DIR/onboarding.json"
 # A dry run, pinned offline: nothing checks for an update or changes the system.
@@ -40,6 +45,19 @@ done
 [[ $(info | jq -c '[.dryRun, .centered, .error]') == '[true,true,""]' ]] || fail "the welcome step is a centered dry run without an error" "$(info)"
 [[ $(info | jq -c '.checklist') == '["wifi:Connect","keys:-"]' ]] || fail "offline, the checklist offers to connect and shows the shortcuts" "$(info)"
 pass "onboarding opens on the welcome checklist"
+
+# Waiting on the welcome page runs nothing, and a change still shows.
+sleep 1
+reads=$(wc -l <"$SCRATCH_DIR/reads")
+sleep 4.5
+[[ $(wc -l <"$SCRATCH_DIR/reads") == "$reads" ]] || fail "the welcome page polls while nothing is going on"
+echo codex >"$SCRATCH_HOME/.config/omarchy/defaults/agent"
+for _ in {1..50}; do
+  [[ $(info | jq -r '.agent // ""') == "codex" ]] && break
+  sleep 0.1
+done
+[[ $(info | jq -r '.agent // ""') == "codex" ]] || fail "the welcome page follows the default agent" "$(info)"
+pass "the welcome page follows changes without polling"
 
 [[ $(scratch_ipc shell call omarchy.onboarding startTutorial "") == "ok" ]] || fail "the tutorial starts"
 [[ $(info | jq -r '.step') == "super-key" ]] || fail "the tutorial begins with the Super key" "$(info)"
