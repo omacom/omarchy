@@ -136,6 +136,7 @@ Panel {
   property bool wifiOrderSettled: false
   readonly property bool wifiOrderHeld: wifiOrderSettled || passwordSsid !== ""
   property bool wifiRowsUpdating: false
+  property var generations: ({ link: "", bySsid: ({}), bands: ({}) })
   property bool wifiStationAvailable: false
   property string dnsProvider: ""
   property string pendingDnsProvider: ""
@@ -523,6 +524,12 @@ Panel {
   onWifiStateKeyChanged: {
     Qt.callLater(checkWifiActions)
     wifiRowsUpdate.start()
+  }
+
+  // The link badge belongs to the previous connection until iw is read again.
+  onConnectedWifiNetworkChanged: {
+    generations = Object.assign({}, generations, { link: "" })
+    generationSettle.restart()
   }
 
   function hoverWifiRow(index, actionFocused) {
@@ -1291,9 +1298,10 @@ Panel {
   }
 
   // The kernel says when a scan lands or the link roams, which NetworkManager
-  // only surfaces when the access point list itself changes.
+  // only surfaces when the access point list itself changes. Runs with the panel
+  // closed too: a roam within one SSID must still update the bar badge.
   Process {
-    running: root.opened
+    running: true
     command: ["iw", "event"]
     stdout: SplitParser {
       onRead: function(line) {
@@ -1306,7 +1314,11 @@ Panel {
   Timer {
     id: generationSettle
     interval: 500
-    onTriggered: if (root.wifiDevice && !generationProc.running) generationProc.running = true
+    onTriggered: {
+      // A read already in flight may predate this change, so go again after it.
+      if (generationProc.running) restart()
+      else if (root.wifiDevice) generationProc.running = true
+    }
   }
 
   // Cached kernel scan results, so no root and no extra scan.
@@ -2557,13 +2569,12 @@ Panel {
           // Signal strength is conveyed by the wifi-bars icon and the
           // right-edge glyph/buttons carry protection or forget affordances,
           // so the second line only carries action status (Connecting…,
-          // Connected, Failed, etc.). Collapses to zero height when empty
-          // so rows without status keep a tight one-line look.
+          // Connected, Failed, etc.). The column skips it when empty, so
+          // rows without status keep a tight one-line look.
           readonly property string detail: [((row.net && root.generations.bands[row.net.ssid]) || []).map(root.bandLabel).join(" + "), row.statusText]
             .filter(function(part) { return part !== "" }).join(" · ")
           text: detail
           visible: detail !== ""
-          height: visible ? implicitHeight : 0
           color: row.statusColor
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.caption
