@@ -661,6 +661,7 @@ Item {
         failureMessage: root.failureMessage
         failedAttempts: root.failedAttempts
         inputEnabled: root.lockRequested
+        secure: sessionLock.secure
         loadBackground: root.locked
         now: root.now
         config: root.lockConfig
