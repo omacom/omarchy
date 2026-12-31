@@ -1638,6 +1638,22 @@ def _claude_has(session_id: str) -> bool:
   return any((Path(home) if home else Path.home() / ".claude").glob(f"projects/*/{session_id}.jsonl"))
 
 
+def agent_arguments(agent_id: str, history: list[dict[str, str]]) -> list[str]:
+  """What omarchy-agent goes on with the conversation with, in a terminal: Claude's own session, or for the others, what was said."""
+  work_dir = str(DefaultAgentBrain(agent_id)._work_dir())
+  session = (_load_json(_sessions_file()) or {}).get(work_dir)
+  # Omi doesn't save every conversation, and an older one is not the one to go on with.
+  if agent_id == "claude" and session and _claude_has(session["id"]) and (
+    not history or any(turn["role"] == "user" and turn["content"] == session["asked"] for turn in history)
+  ):
+    return ["--agent", "claude", "--session", session["id"], "--dir", work_dir]
+  if not history:
+    return ["--pick", "--cli"]
+  said = "\n".join(f"{'User' if turn['role'] == 'user' else 'Assistant'}: {turn['content']}" for turn in history)
+  return ["--agent", agent_id, "--prompt",
+          f"This is what we have said out loud so far. Don't act on it, just say that you're ready to go on.\n\n{said}"]
+
+
 @dataclass
 class _AgentProcess:
   """An agent that is running, and what it was told so far."""
