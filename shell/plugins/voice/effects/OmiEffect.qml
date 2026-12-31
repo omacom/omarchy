@@ -10,10 +10,10 @@ import qs.plugins.voice.effects
 CornerEffect {
   id: effect
 
-  naturalWidth: 116
+  naturalWidth: 118
   naturalHeight: 96
   mistPeak: 0
-  stopAt: Qt.point(107, 8)
+  stopAt: Qt.point(109, 8)
 
   // The logo is 15 cells square. Its two rings, a cell at a time and clockwise,
   // each with its gap: the outer one is a square of 15, the inner of 11.
@@ -34,7 +34,8 @@ CornerEffect {
   }
 
   draw: function(ctx, h, w, ht) {
-    var cell = Math.floor(Math.min(w / 22, ht / 18))
+    // Room for its ears, and for the top of a hop.
+    var cell = Math.floor(Math.min(w / 23.4, ht / 18.4))
     var syllable = Math.sin(h.turn * 23) * Math.sin(h.turn * 7 + 1)
     var voice = h.listening * h.voiceAt(0)
     var beat = (h.clock * 5) % 1
