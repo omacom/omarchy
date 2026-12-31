@@ -172,6 +172,10 @@ assertEqual(model.classifyProbe('found 1 devices\nUser bob has no fingers enroll
 assertEqual(model.classifyProbe('Impossible to get devices: GDBus.Error:org.freedesktop.DBus.Error.NameHasNoOwner: Could not activate remote peer'), 'unknown', 'an activation failure reads unknown, not unconfigured')
 assertEqual(model.classifyProbe('ListEnrolledFingers failed: Timeout was reached'), 'unknown', 'a D-Bus timeout reads unknown')
 assertEqual(model.classifyProbe(''), 'unknown', 'empty output reads unknown')
+assert(model.isNoDevicesProbe('No devices available'), 'explicit no-devices output is distinguished from transient errors')
+assert(!model.isNoDevicesProbe('Impossible to get devices: GDBus.Error:org.freedesktop.DBus.Error.NameHasNoOwner: Could not activate remote peer'), 'a D-Bus activation error is not treated as no-devices')
+assert(!model.isNoDevicesProbe('ListEnrolledFingers failed: Timeout was reached'), 'a D-Bus timeout is not treated as no-devices')
+assert(!model.isNoDevicesProbe(''), 'empty output is not treated as no-devices')
 
 assert(model.REACH_TIMEOUT_MS < model.ERROR_RETRY_CAP_MS,
   'the reach bound is shorter than the backoff cap, so a stuck attempt is caught well before the cap')

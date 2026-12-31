@@ -17,7 +17,7 @@ From then on, you can use your fingerprint to unlock from the lock screen (which
 A few things to know:
 
 - Once the lock screen has turned the display off, the sensor rests to save power, so wake the screen with any key or the touchpad before touching it.
-- When your laptop lid is closed, the fingerprint prompt is skipped automatically, so you go straight to the password prompt instead of waiting on a sensor you can't reach.
+- With the lid closed, sudo and system prompts go straight to your password. The lock screen hides the fingerprint warning if the reader is unavailable. You can still unlock with a working external reader.
 - If you otherwise need to work on an external keyboard that doesn't have a sensor, hit `Ctrl + C` when `sudo` prompts for your fingerprint.
 
 Remove fingerprint authentication with _Remove > Security > Fingerprint_.

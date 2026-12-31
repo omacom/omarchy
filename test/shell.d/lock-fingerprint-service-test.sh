@@ -33,6 +33,9 @@ const blank = bodyAfter(blankTimer, 'onTriggered:')
 const state = {
   Date, Math, FingerprintModel: requireFromRoot('shell/plugins/lock/FingerprintModel.js'),
   lockRequested: true, authenticatingPassword: false, fingerprintConfigured: true,
+  laptopClosed: false, fingerprintLidHidden: false, lidChecks: 0, probeChecks: 0,
+  refreshLaptopClosed() { state.lidChecks += 1 },
+  refreshFingerprintStatus() { state.probeChecks += 1 },
   fingerprintAuthenticating: false, fingerprintPaused: false, fingerprintSleptWhilePaused: false,
   fingerprintScanning: false, fingerprintRejected: false, fingerprintHoldsDisplay: false,
   fingerprintRetryDueMs: Date.now() - 1000, fingerprintRetryBackoffMs: 250,
@@ -136,6 +139,25 @@ state.wakeProcess.running = false
 input(false)
 assert(state.fingerprintPaused && !state.wakeProcess.running, 'input after unlocking cannot resume fingerprint')
 assert(!state.lockIdleMonitor.enabled, 'the input monitor is disabled outside the lock')
+
+// While the lid is open, waking does not re-check lid state. Once hidden by a
+// closed lid, waking re-checks both the lid state and fprintd (so a newly
+// available external reader can be picked up) without restarting retries early.
+assertEqual(state.lidChecks, 0, 'waking with an open lid does not spawn lid checks')
+assertEqual(state.probeChecks, 0, 'waking with an open lid does not spawn extra probe checks')
+state.lockRequested = true
+state.laptopClosed = true
+state.fingerprintLidHidden = true
+state.fingerprintPaused = true
+state.fingerprintRetryTimer.running = false
+state.wakeProcess.running = false
+state.runWake()
+assertEqual(state.lidChecks, 1, 'waking while lid-hidden re-checks the lid state')
+assertEqual(state.probeChecks, 1, 'waking while lid-hidden re-probes fprintd for an external reader')
+assert(!state.fingerprintPaused && !state.fingerprintRetryTimer.running, 'waking while lid-hidden does not restart fingerprint retries before a reader or open lid is confirmed')
+state.lockRequested = false
+state.laptopClosed = false
+state.fingerprintLidHidden = false
 
 // The lock a suspend asks for can blank before that suspend begins, so the
 // request that starts the lock watches for the sleep too.
@@ -289,6 +311,13 @@ echo "Monitoring signals from all objects owned by net.reactivated.Fprint"
 while kill -0 "$PPID" 2>/dev/null; do sleep 0.2; done
 SH
 chmod +x "$QML_FIXTURE_TMP/bin/gdbus"
+
+# Keep the fixtures independent of the host laptop's lid switch.
+cat >"$QML_FIXTURE_TMP/bin/omarchy-hw-laptop-closed" <<'SH'
+#!/bin/bash
+exit 1
+SH
+chmod +x "$QML_FIXTURE_TMP/bin/omarchy-hw-laptop-closed"
 
 run_qml_fixture lock-fingerprint-service "fingerprint service handles enrollment, failures and recovery" Ui Commons services
 
