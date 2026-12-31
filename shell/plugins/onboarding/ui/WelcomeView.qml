@@ -245,11 +245,11 @@ FocusScope {
               onClicked: view.host.checklistAction(row.modelData.id)
             }
             // Done, as a lesson's sub-task is.
-            Rectangle {
+            LineIcon {
               anchors.verticalCenter: parent.verticalCenter
               visible: row.modelData.done
-              width: Style.space(9)
-              height: width
+              width: Style.space(14)
+              name: "check"
               color: shades.accent
             }
           }

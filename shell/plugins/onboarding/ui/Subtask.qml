@@ -1,8 +1,8 @@
 import QtQuick
 import qs.Commons
 
-// One line of a card: what to do and its keys, with a small square that fills
-// once it's done. Without `ticks` it is only something to remember.
+// One line of a card: what to do and its keys, with a small square that
+// becomes a check once it's done. Without `ticks` it is only something to remember.
 Item {
   id: row
 
@@ -25,10 +25,20 @@ Item {
     y: Math.round((row.first - height) / 2)
     width: Style.space(9)
     height: width
-    color: row.done ? row.tones.accent : "transparent"
+    color: "transparent"
     border.width: 1
-    border.color: row.done ? row.tones.accent : row.tones.over(row.tones.foreground, 0.5)
-    Behavior on color { ColorAnimation { duration: Style.duration(160) } }
+    border.color: row.tones.over(row.tones.foreground, 0.5)
+    opacity: row.done ? 0 : 1
+    Behavior on opacity { NumberAnimation { duration: Style.duration(160) } }
+  }
+  LineIcon {
+    visible: row.ticks
+    anchors.centerIn: mark
+    width: Style.space(14)
+    name: "check"
+    color: row.tones.accent
+    opacity: row.done ? 1 : 0
+    Behavior on opacity { NumberAnimation { duration: Style.duration(160) } }
   }
 
   Words {
