@@ -302,16 +302,20 @@ pass "a failed retry puts the files back, without re-invoking the handler"
 
 # A partial transaction can remove a parent directory before the retry fails.
 fresh_work
-mkdir "$work/old"
+mkdir "$work/old" "$test_tmp/reports"
 echo first >"$work/old/first"
 echo second >"$work/second"
 write_raw_report "omarchy: $work/old/first exists in filesystem" "omarchy: $work/second exists in filesystem"
-if RETRY_FAILS=remove-parent run_update >"$test_tmp/out" 2>"$test_tmp/err"; then
-  fail "a failed restore reports success"
-fi
-[[ -f $replaced$work/old/first && -f $work/second ]] ||
+rc=0
+TMPDIR="$test_tmp/reports" RETRY_FAILS=remove-parent run_update >"$test_tmp/out" 2>"$test_tmp/err" || rc=$?
+(( rc == 1 )) || fail "expected failed retry exit status 1, got $rc"
+grep -qx "first" "$replaced$work/old/first" || fail "the failed restore lost the backup"
+grep -qx "second" "$work/second" ||
   fail "one failed restore strands another file" "$(cat "$test_tmp/err")"
-pass "a failed restore keeps that file in quarantine and puts the rest back"
+grep -Fq "failed to restore $work/old/first (check backup at $replaced$work/old/first)" "$test_tmp/err" ||
+  fail "the failed restore did not report the backup location" "$(cat "$test_tmp/err")"
+rmdir "$test_tmp/reports" || fail "a failed restore leaves the temporary pacman report behind"
+pass "a failed restore reports the backup, restores later files and cleans up the report"
 
 # A retry that failed after committing the files has nothing to restore, and
 # should not announce a restore it is not doing.
