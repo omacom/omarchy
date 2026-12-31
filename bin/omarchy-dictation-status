@@ -15,6 +15,32 @@ probe() {
   timeout --kill-after=0.1s 1s "$@" </dev/null
 }
 
+# A second capture or state field could hide a recording. Check for duplicates
+# before the JSON decoder keeps only the last value.
+hex_state() {
+  /usr/bin/python3 -I -c '
+import json
+import sys
+
+def unique_object(pairs):
+  obj = dict(pairs)
+  if len(obj) != len(pairs):
+    sys.exit(1)
+  return obj
+
+reply = json.load(sys.stdin.buffer, object_pairs_hook=unique_object, parse_constant=sys.exit)
+match reply:
+  case {"status": tag} if tag != "status":
+    sys.exit(1)
+  case {"capture": {"state": "recording", "recording": "dictation"}}:
+    print("recording")
+  case {"capture": {"state": "idle" | "transcribing" as state, "recording": None}}:
+    print(state)
+  case _:
+    sys.exit(1)
+'
+}
+
 # A snapshot can lag a recording. It cannot grant permission to use the microphone.
 dictation_state() {
   case "$backend" in
@@ -27,13 +53,7 @@ dictation_state() {
         else empty end'
       ;;
     hex)
-      probe hex status --json | jq -ser '
-        select(length == 1) | .[0] |
-        select((has("status") | not) or .status == "status") |
-        .capture | select(has("recording")) |
-        if .state == "recording" and .recording == "dictation" then "recording"
-        elif .recording == null and (.state == "idle" or .state == "transcribing") then .state
-        else empty end'
+      probe hex status --json | hex_state
       ;;
     # Superwhisper's launcher can write configuration even for status.
     # Other adapters only promise start, stop and toggle.
