@@ -42,6 +42,7 @@ cat >"$test_tmp/bin/btrfs" <<'SH'
 #!/bin/bash
 case "$1 $2" in
   "subvolume show") [[ -e ${@: -1}/.subvol ]] ;;
+  "subvolume delete") rm -r "${@: -1}" ;;
   *) mkdir -p "${@: -1}" && : >"${@: -1}/.subvol" ;;
 esac
 SH
@@ -112,8 +113,15 @@ pass "cleanup detaches the mount even with an open working directory"
 
 echo "$root_line" >/etc/fstab
 printf '#!/bin/bash\nexit 32\n' >"$test_tmp/bin/umount"
-chmod +x "$test_tmp/bin/umount"
+printf '#!/bin/bash\nexit 28\n' >"$test_tmp/bin/setfattr"
+chmod +x "$test_tmp/bin/"{umount,setfattr}
+if apply; then fail "a failed ownership tag must stop the move"; fi
+[[ ! -e $top/@tmp && $(</etc/fstab) == "$root_line" ]] || fail "a failed tag must leave the name free for retry"
+rm "$test_tmp/bin/setfattr"
+
 out=$(apply) || fail "cleanup failure must not fail a completed move"
+[[ $(getfattr --only-values -n user.omarchy.tmp "$top/@tmp" 2>/dev/null) == "1" ]] || fail "retry installs a tagged subvolume"
+pass "a failed ownership tag can be retried"
 [[ -n $out ]] || fail "the caller still needs the reboot notice"
 pass "a failed unmount preserves the reboot notice and exit status"
 

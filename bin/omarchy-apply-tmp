@@ -67,8 +67,16 @@ if [[ -e $TOP/@tmp ]]; then
   [[ $(getfattr --only-values -n user.omarchy.tmp "$TOP/@tmp" 2>/dev/null) == "1" ]] || exit 0
   btrfs subvolume show "$TOP/@tmp" >/dev/null 2>&1 || exit 0
 else
-  btrfs -q subvolume create "$TOP/@tmp"
-  setfattr -n user.omarchy.tmp -v 1 "$TOP/@tmp"
+  # Publish only a tagged subvolume. An interrupted setup must leave @tmp free for retry.
+  stage=$(mktemp -d "$TOP/.omarchy-tmp.XXXXXXXX")
+  if ! btrfs -q subvolume create "$stage/@tmp" ||
+    ! setfattr -n user.omarchy.tmp -v 1 "$stage/@tmp" ||
+    ! mv -T --update=none-fail "$stage/@tmp" "$TOP/@tmp"; then
+    [[ ! -d $stage/@tmp ]] || btrfs subvolume delete "$stage/@tmp" >&2
+    rmdir "$stage"
+    exit 1
+  fi
+  rmdir "$stage"
 fi
 chmod 1777 "$TOP/@tmp"
 
