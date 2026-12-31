@@ -2,11 +2,11 @@
 
 # omarchy:summary=Install a supported development environment
 # omarchy:name=dev-env
-# omarchy:args=<ruby|node|bun|deno|go|laravel|symfony|php|python|elixir|phoenix|rust|java|zig|ocaml|dotnet|clojure|scala>
+# omarchy:args=<ruby|node|bun|deno|go|laravel|symfony|php|python|elixir|phoenix|rust|java|zig|ocaml|dotnet|powershell|clojure|scala>
 # omarchy:examples=omarchy install dev-env ruby | omarchy install dev-env node
 
 if [[ -z $1 ]]; then
-  echo "Usage: omarchy-install-dev-env <ruby|node|bun|deno|go|laravel|symfony|php|python|elixir|phoenix|rust|java|zig|ocaml|dotnet|clojure|scala>" >&2
+  echo "Usage: omarchy-install-dev-env <ruby|node|bun|deno|go|laravel|symfony|php|python|elixir|phoenix|rust|java|zig|ocaml|dotnet|powershell|clojure|scala>" >&2
   exit 1
 fi
 
@@ -115,6 +115,15 @@ ocaml)
 dotnet)
   echo -e "Installing .NET...\n"
   mise use --global dotnet@latest
+  ;;
+powershell)
+  echo -e "Installing PowerShell...\n"
+  if omarchy-cmd-present pwsh; then
+    echo "PowerShell is already installed."
+  else
+    omarchy-pkg-aur-add powershell-bin
+    echo -e "\nYou can now run: pwsh"
+  fi
   ;;
 clojure)
   echo -e "Installing Clojure...\n"
