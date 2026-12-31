@@ -675,6 +675,7 @@
   "voice.ready": "Omi is ready",
   "voice.readyBody": "Say something cool in %1",
   "voice.setupFailed": "Couldn't get Omi ready",
+  "voice.greetings": "Hey there.|Hi! What can I do for you?|What's up?|I'm all ears.|What are we doing today?|Hello! What's on your mind?|Ready when you are.|How can I help?|Hey, what do you need?|At your service.|Good to see you. What'll it be?|Where should we start?|Yes? I'm listening.|What's the plan?|Hi! Where to?|Well, hello.",
   "voice.fillerWait": "Give me a second.",
   "voice.fillerWorking": "On it.",
   "voice.taskHeard": "Okay.",
