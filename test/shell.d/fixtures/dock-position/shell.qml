@@ -6,7 +6,8 @@ import qs.Commons
 // Moves the real dock across horizontal and vertical edges while its own
 // movingDock opacity fade is animating, verifying that layer-shell reanchoring
 // avoids zero-size protocol errors, preserves full-edge span on every edge,
-// syncs cleanly from hidden state, and keeps an open settings menu open.
+// syncs cleanly from hidden state, and keeps an open settings menu open. The
+// real desktop icons stand beside a dock on their side.
 ShellRoot {
   id: root
 
@@ -14,6 +15,7 @@ ShellRoot {
   property var library: null
   property var dock: null
   property var dockWindow: null
+  property var icons: null
   property bool stressActive: false
   property int flipCount: 0
   property double stressStart: 0
@@ -31,7 +33,16 @@ ShellRoot {
   }
 
   function setDock(edge, visibility) {
-    fakeShell.shellConfig = { dock: { position: edge, visibility: visibility || "always", background: "glassy" } }
+    fakeShell.shellConfig = { dock: { position: edge, visibility: visibility || "always", background: "glassy" }, desktop: { side: "left" } }
+  }
+
+  // How far in from the left the icons start on the primary screen.
+  function iconsMargin() {
+    for (var i = 0; i < icons.resources.length; i++) {
+      var windows = icons.resources[i].instances
+      if (windows && windows.length > 0) return windows[0].margins.left
+    }
+    return -1
   }
 
   function checkEdge(edge) {
@@ -48,6 +59,7 @@ ShellRoot {
     property var activePopout: null
     property string position: "top"
     property bool barHidden: false
+    function barSizeFor(screenName) { return Style.bar.sizeVertical }
   }
 
   QtObject {
@@ -58,6 +70,7 @@ ShellRoot {
     property var defaultsConfig: ({ dock: { pinned: [] } })
     function summon() { return true }
     function hide() { return true }
+    function firstPartyServiceFor(id) { return id === "omarchy.dock" ? root.dock : null }
   }
 
   FileView { id: result; path: Quickshell.env("OMARCHY_QML_TEST_RESULT"); atomicWrites: true }
@@ -112,6 +125,29 @@ ShellRoot {
           // Changing visibility and edge together from hidden maps on the new edge.
           setDock("bottom", "off")
         }
+      }, 300],
+      [function() {
+        icons = load("/shell/plugins/desktop-icons/DesktopIcons.qml", { shell: fakeShell })
+        setDock("left")
+      }, 300],
+      [function() {
+        var depth = dockWindow.gap + dockWindow.slotSize
+        check(iconsMargin() >= depth, "icons start after a dock on their side: " + iconsMargin() + " of " + depth)
+        setDock("left", "hidden")
+      }, 100],
+      [function() {
+        check(iconsMargin() === Style.bar.frame, "a dock that hides leaves the icons at the edge: " + iconsMargin())
+        fakeBar.position = "left"
+        setDock("bar")
+      }, 100],
+      [function() {
+        check(dockWindow.inBar && iconsMargin() === Style.bar.frame, "a dock in the bar leaves the icons at the edge: " + iconsMargin())
+        fakeBar.position = "top"
+        setDock("right")
+      }, 100],
+      [function() {
+        check(iconsMargin() === Style.bar.frame, "a dock on the other side leaves the icons at the edge: " + iconsMargin())
+        setDock("bottom", "off")
       }, 300],
       [function() {
         if (!dockWindow) return

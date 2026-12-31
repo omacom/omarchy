@@ -27,8 +27,10 @@ Item {
   // Off, it still comes out for minimized windows nothing else brings back.
   readonly property bool inUse: visibility !== "off" || MinimizedWindows.needDock
   // How much of its edge a dock that stays out on an empty workspace takes,
-  // for the desktop icons to stand beside. One that comes and goes takes none.
-  readonly property int standingDepth: inUse && visibility !== "hidden" && docks.instances.length > 0 ? docks.instances[0].gap + docks.instances[0].slotSize : 0
+  // for the desktop icons to stand beside. One that comes and goes takes none,
+  // and neither does one in the bar, which reserves its own room. It counts
+  // full slots, so the icons hold still as a crowded dock shrinks.
+  readonly property int standingDepth: inUse && visibility !== "hidden" && docks.instances.length > 0 && !docks.instances[0].inBar ? docks.instances[0].gap + docks.instances[0].fullSlotSize : 0
   // Auto unless set to glassy or none, or turned on or off as the
   // backdrop it used to be.
   readonly property string background: dockConfig.background || (dockConfig.backdrop === false ? "none" : dockConfig.backdrop === true ? "glassy" : "auto")
