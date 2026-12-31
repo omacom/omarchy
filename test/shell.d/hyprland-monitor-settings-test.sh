@@ -19,7 +19,7 @@ settings="$tmpdir/state/omarchy/monitors/settings"
 cat >"$tmpdir/fake.lua" <<'LUA'
 package.path = os.getenv("ROOT") .. "/?.lua;" .. package.path
 
-applied, env, handlers, monitors, identities, timers = {}, {}, {}, {}, {}, {}
+applied, commands, env, handlers, monitors, identities, timers = {}, {}, {}, {}, {}, {}, {}
 
 local getenv = os.getenv
 os.getenv = function(name)
@@ -35,6 +35,7 @@ hl = {
     if export and name == "GDK_SCALE" then activation_scale = value end
   end,
   on = function(name, handler) handlers[name] = handler end,
+  exec_cmd = function(command) commands[#commands + 1] = command end,
   timer = function(callback, options)
     timers[#timers + 1] = { callback = callback, options = options }
   end,
@@ -108,6 +109,47 @@ timers[1].callback()
 check(env.GDK_SCALE == "3" and activation_scale == "3", "restores the explicit scale for new apps")
 ' || fail "monitor settings restore the explicit GTK scale after unplugging the saved display"
 pass "monitor settings restore the explicit GTK scale after unplugging the saved display"
+
+# Hyprland keeps a port's rule after its monitor is gone, so a different one
+# plugged in there would come up turned and scaled like the first. Only a reload
+# drops the rule, and one is enough however many monitors changed ports.
+run_lua '
+plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { width = 5120, height = 2880, refresh_rate = 60, scale = 2, x = 0, y = 0 })
+plug("DP-3", "LG Display 0x0804", { scale = 1.6 })
+plug("DP-4", "Unsaved", { scale = 1 })
+load_module()
+handlers["monitor.added"]({ name = "DP-2" })
+identities["DP-2"] = "DP-2"
+handlers["monitor.added"]({ name = "DP-2" })
+identities["DP-4"] = "Other"
+handlers["monitor.added"]({ name = "DP-4" })
+check(#commands == 0, "keeps the rule for the same monitor, one that cannot say what it is, and an unsaved one")
+identities["DP-2"] = "Projector"
+handlers["monitor.added"]({ name = "DP-2" })
+check(#commands == 1, "remembers the saved monitor through a missing description")
+identities["DP-3"] = "TV"
+handlers["monitor.added"]({ name = "DP-3" })
+check(#commands == 1 and commands[1]:find("omarchy-restart-hyprctl", 1, true), "reloads once for a different monitor, got " .. #commands)
+load_module()
+check(#applied == 0 and #commands == 1, "neither restores the old rules nor reloads again")
+identities["DP-3"] = "LG Display 0x0804"
+handlers["monitor.added"]({ name = "DP-3" })
+identities["DP-3"] = "TV"
+handlers["monitor.added"]({ name = "DP-3" })
+check(#commands == 2, "a later swap can reload again")
+' || fail "monitor replacements request one reload per group of swaps"
+pass "monitor replacements request one reload per group of swaps"
+
+printf '\t\t1.25\t1\tDP-5\n' >>"$settings"
+run_lua '
+plug("DP-5", "DP-5", { scale = 1 })
+load_module()
+check(#applied == 1 and #commands == 0, "applies the anonymous monitor settings without reloading")
+identities["DP-5"] = "Projector"
+handlers["monitor.added"]({ name = "DP-5" })
+check(#commands == 1, "drops the rule saved under the connector name")
+' || fail "a projector replaces a monitor with no description"
+pass "a projector replaces a monitor with no description"
 
 # The external output still reports itself as mirrored during the reload that
 # removes its mirror rule. Restore its saved layout when Extend takes effect.
