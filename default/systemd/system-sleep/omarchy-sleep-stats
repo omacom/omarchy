@@ -6,7 +6,7 @@
 set -u
 
 action="${1:-}"
-sleep_type="${2:-suspend}"
+sleep_type="${SYSTEMD_SLEEP_ACTION:-${2:-suspend}}"
 
 power_supply_path="${OMARCHY_POWER_SUPPLY_PATH:-/sys/class/power_supply}"
 run_dir="${OMARCHY_SLEEP_RUN_DIR:-/run/omarchy}"

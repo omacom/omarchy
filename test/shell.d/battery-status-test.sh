@@ -428,6 +428,15 @@ env "${sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" p
 short_fallback_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$hwdb_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
 grep -Fx $'sleep_duration\t1h' <<<"$short_fallback_out" >/dev/null || fail "brief (<5m) sleep falls back to the last qualifying battery sleep in history" "$short_fallback_out"
 
+# Both phases get the same second argument, and last_hw_sleep still describes the suspend.
+sleep_hook="$ROOT/default/systemd/system-sleep/omarchy-sleep-stats"
+env "${sleep_env[@]}" SYSTEMD_SLEEP_ACTION=hibernate "$sleep_hook" pre suspend-then-hibernate
+printf '19120.00 0.00\n' >"$hwdb_dir/uptime"
+printf '1008000000\n' >"$hwdb_dir/suspend_stats/last_hw_sleep"
+env "${sleep_env[@]}" SYSTEMD_SLEEP_ACTION=hibernate "$sleep_hook" post suspend-then-hibernate
+grep -Fxq $'mode\thibernate' "$hwdb_dir/sleep-run/last-sleep" || fail "suspend-then-hibernate records the hibernation phase"
+grep -Fxq $'s0ix_pct\t' "$hwdb_dir/sleep-run/last-sleep" || fail "hibernation has no S0ix percentage"
+
 # USB-C external power (e.g. Qualcomm qcom-battmgr-usb where Mains stays offline)
 # counts as external power for both omarchy-sleep-stats and charge holding.
 usbc_dir=$(mktemp -d)
