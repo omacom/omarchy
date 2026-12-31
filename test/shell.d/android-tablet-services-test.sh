@@ -215,6 +215,7 @@ trap 'rm -rf -- "$test_tmp"' EXIT
   omarchy-hw-match-device-tree() { return 0; }
   groupadd() { created_group=$*; }
   usermod() { membership=$*; }
+  systemd-detect-virt() { [[ ${in_chroot:-0} == "1" ]]; }
   systemd-hwdb() {
     [[ ${hwdb_fails:-0} == "0" ]] || return 2
     touch "$test_tmp/hwdb-updated"
@@ -268,12 +269,21 @@ trap 'rm -rf -- "$test_tmp"' EXIT
   pass "Yingtian hardware setup fails for retry when hwdb compilation fails"
 
   hwdb_fails=0
+  trigger_times_out=0
   OMARCHY_INSTALL_USER=alice
   OMARCHY_IMAGE_DEFERRED_HARDWARE=0
   source "$test_tmp/yingtian.sh"
   [[ ${membership:-} == "-aG omarchy-touch alice" ]] ||
     fail "Yingtian setup did not add the existing owner to the touchscreen group"
   pass "Yingtian grants the touchscreen group to both new and existing owners"
+
+  [[ -f $test_tmp/input-refreshed && ! -e $test_tmp/yingtian-started ]] ||
+    fail "Live Yingtian setup must refresh existing input devices without starting first-boot services"
+  rm "$test_tmp/input-refreshed"
+  in_chroot=1
+  source "$test_tmp/yingtian.sh"
+  [[ ! -e $test_tmp/input-refreshed ]] || fail "Yingtian setup refreshed the installer's input devices"
+  pass "Yingtian refreshes input on a live system and skips the install chroot"
 )
 
 importer="$test_tmp/import-vendor.sh"
