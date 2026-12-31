@@ -15,6 +15,10 @@ printf '%s\n' '-10800000' >"$tmp_dir/power/macsmc-battery/power_now"
 printf '75\n' >"$tmp_dir/power/macsmc-battery/charge_control_start_threshold"
 printf '80\n' >"$tmp_dir/power/macsmc-battery/charge_control_end_threshold"
 printf '212\n' >"$tmp_dir/power/macsmc-battery/cycle_count"
+# A missing energy_full_design leaves charge as the only complete pair.
+printf '56700000\n' >"$tmp_dir/power/macsmc-battery/energy_full"
+printf '4500000\n' >"$tmp_dir/power/macsmc-battery/charge_full"
+printf '5000000\n' >"$tmp_dir/power/macsmc-battery/charge_full_design"
 cat >"$tmp_dir/bin/upower" <<'STUB'
 #!/bin/bash
 
@@ -64,6 +68,7 @@ grep -Fx $'rate\t10.8W' <<<"$shell_output" >/dev/null || fail "battery status re
 grep -Fx $'size\t56Wh' <<<"$shell_output" >/dev/null || fail "battery status reports full capacity"
 grep -Fx $'time\t2h 37m' <<<"$shell_output" >/dev/null || fail "battery status works the time left out from the draw it shows"
 grep -Fx $'cycles\t212' <<<"$shell_output" >/dev/null || fail "battery status reports native-path cycle count"
+grep -Fx $'health\t90%' <<<"$shell_output" >/dev/null || fail "battery health compares charge with design charge when energy is incomplete" "$shell_output"
 grep -Fx $'threshold\t75-80%' <<<"$shell_output" >/dev/null || fail "battery status reports native-path charge thresholds"
 line_output=$(OMARCHY_TEST_NATIVE_PATH=macsmc-battery OMARCHY_POWER_SUPPLY_PATH="$tmp_dir/power" PATH="$tmp_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status")
 [[ $line_output == *$' '"10.8W"$' / '"56Wh" ]] || fail "a draw signed negative still shows in the status line" "$line_output"
