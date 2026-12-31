@@ -37,7 +37,6 @@ const COLOR_RE = /^#[0-9a-f]{6}$/i;
 process.env.PATH = `${OMARCHY_BIN}${path.delimiter}${process.env.PATH}`;
 for (const dir of [CANDIDATES_DIR, THUMBS_DIR]) fs.mkdirSync(dir, { recursive: true });
 const undoStacks = new Map();     // slug -> [snapshot dir]
-let applying = '';                // One desktop, even when editing several themes.
 
 // A theme.toml holds everything, and takes the place of a colors.toml.
 const MAIN_FILES = ['theme.toml', 'colors.toml'];
@@ -466,6 +465,8 @@ function barText(slug, mode, name, picked) {
     { timeout: 10000 }, (_err, stdout) => resolve(String(stdout).trim()));
   });
 }
+
+let applying = '';  // One desktop, even when editing several themes.
 
 async function applyTheme(slug, mode) {
   // omarchy theme set succeeds without the shell, leaving the old bar and wallpaper up.
