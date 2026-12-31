@@ -1557,6 +1557,12 @@ class VoiceEngine:
         prepared.cancel()
       self._finish_turn(turn_id, turn_cancel)
 
+  def _greeting(self) -> str:
+    """Something to open with, where it can be talked over and is in the language she speaks."""
+    greetings = voice_phrase(self.language, "voice.greetings")
+    translated = language_matches(("en",), self.language) or greetings != voice_phrase("en", "voice.greetings")
+    return random.choice(greetings.split("|")) if translated and self.allow_barge_in and self._can_speak(self.language) else ""
+
   def _next_filler(self, language: str) -> str:
     fillers = (
       voice_phrase(language, "voice.fillerWait"),
@@ -1930,7 +1936,7 @@ class VoiceEngine:
     was_gated = False
     was_active_turn = False
     last_activity = opened_at = time.monotonic()
-    greeted = self.greet_after_secs is None or not self._can_speak(self.language)
+    greeted = self.greet_after_secs is None
     frames = iter(frame_iter)
 
     self.overlay.update(
@@ -2108,8 +2114,8 @@ class VoiceEngine:
             last_activity = now
           if not greeted and now - opened_at >= self.greet_after_secs:
             greeted = True
-            if self._active_turn_id == 0:  # nobody has said anything yet
-              self._bg_completed.put(("", random.choice(voice_phrase(self.language, "voice.greetings").split("|")), self.language))
+            if self._active_turn_id == 0 and (greeting := self._greeting()):  # nobody has said anything yet
+              self._bg_completed.put(("", greeting, self.language))
           # Speak background replies and confirmation questions only when the session is idle.
           if (
             not self._bg_completed.empty()
@@ -2218,7 +2224,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
             mic_preamp_gain=MIC_PREAMP_GAIN,
             language=language,
             requested_language=requested_language,
-            greet_after_secs=GREET_AFTER_SECS,
+            greet_after_secs=None if once else GREET_AFTER_SECS,
             allow_local_reflex=allow_desktop_actions,
           )
           active_engine = engine

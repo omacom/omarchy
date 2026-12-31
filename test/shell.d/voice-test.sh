@@ -2201,22 +2201,27 @@ barge_gate.run_frames(confirmation_barge_frames())
 assert not gate_request.approved
 
 # --- Omi greets whoever says nothing, once, and nobody who is already talking ---
-def greeted(*frames):
+def greeted(*frames, barge_in=True):
   client, said = FakeClient(), []
   client.synthesize = lambda text, **options: said.append(text) or (b"\0\1" * 200, 24000)
   greeter = VoiceEngine(client=client, brain=FakeBrain(), player=FakePlayer(), overlay=overlay, allow_local_reflex=False,
-                        min_silence_secs=0.06, max_silence_secs=0.16, idle_timeout_secs=0, greet_after_secs=0.05)
+                        min_silence_secs=0.06, max_silence_secs=0.16, idle_timeout_secs=0, greet_after_secs=0.05,
+                        allow_barge_in=barge_in, post_speech_guard_secs=0)
   def paced():
     for frame in frames:
       time.sleep(0.01)
       yield frame
+    for frame in [quiet] * 4:
+      greeter._wait_active_turn(timeout=5)
+      yield frame
     greeter._wait_active_turn(timeout=5)
-    yield from [quiet] * 20
   greeter.run_frames(paced())
   return " ".join(said)
 greetings = voice_phrase("en", "voice.greetings").split("|")
 assert greeted(*[quiet] * 12) in greetings
-assert not any(greeting in greeted(*[loud] * 10, *[quiet] * 12) for greeting in greetings)
+assert greeted(*[quiet] * 12, barge_in=False) == "", "she would be deaf while she greets"
+answered = greeted(*[loud] * 10, *[quiet] * 12)
+assert answered and not any(greeting in answered for greeting in greetings), answered
 
 # --- Regression: DefaultAgentBrain enforces read-only mode when allow_desktop_actions=False and preserves cwd ---
 agent_bin = tmp / "agent-bin"
