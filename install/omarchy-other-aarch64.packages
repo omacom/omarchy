@@ -4,6 +4,9 @@
 # Qualcomm Snapdragon X2 shared power and sleep support
 qualcomm-glymur-power
 
+# Qualcomm Snapdragon shared userland camera relay plumbing
+qualcomm-camera-relay
+
 # GPU drivers
 vulkan-panfrost
 
