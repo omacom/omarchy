@@ -47,10 +47,6 @@ brcmfmac43602_dmi_product() {
   cat "${OMARCHY_BRCMFMAC_DMI_PRODUCT:-/sys/class/dmi/id/product_name}" 2>/dev/null || true
 }
 
-brcmfmac43602_pci_devices() {
-  printf '%s\n' "${OMARCHY_BRCMFMAC_PCI_DEVICES:-/sys/bus/pci/devices}"
-}
-
 # Dual-band BCM43602 (14e4:43ba) on the 2017 Touch Bar MacBook Pros. The 2 GHz
 # only (43bb) and 5 GHz-only (43bc) variants are left alone, as are T2-era
 # chips that already get board files from apple-bcm-firmware.
@@ -60,7 +56,7 @@ brcmfmac43602_needed() {
   product=$(brcmfmac43602_dmi_product)
   [[ $sys_vendor == Apple* ]] || return 1
   [[ $product =~ ^MacBookPro14,[23]$ ]] || return 1
-  lspci -nn | grep "14e4:43ba" >/dev/null
+  omarchy-hw-pci 14e4:43ba
 }
 
 brcmfmac43602_dmi_name() {
@@ -96,18 +92,20 @@ brcmfmac43602_installed() {
 # donor. The macaddr= key still has to exist in the file: without it, BCM43602
 # firmware times out on cur_etheraddr and crashes the dongle (MacBookPro14,3).
 brcmfmac43602_wifi_mac() {
-  local bdf pci_devices candidate mac
-  pci_devices=$(brcmfmac43602_pci_devices)
-  bdf=$(lspci -Dnn | awk '/14e4:43ba/ { if (!found) { print $1; found=1 } }')
-  [[ -n $bdf ]] || return 1
-  for candidate in "$pci_devices/$bdf"/ieee80211/phy*/macaddress "$pci_devices/$bdf"/net/*/address; do
-    mac=$(cat "$candidate" 2>/dev/null || true)
-    [[ $mac =~ ^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$ ]] || continue
-    if [[ ${mac,,} == 00:90:4c:* ]]; then
-      return 1
-    fi
-    printf '%s\n' "$mac"
-    return 0
+  local device candidate mac
+  for device in "${OMARCHY_PCI_DEVICES_PATH:-/sys/bus/pci/devices}"/*; do
+    [[ -r $device/vendor && -r $device/device ]] || continue
+    [[ $(<"$device/vendor") == "0x14e4" && $(<"$device/device") == "0x43ba" ]] || continue
+    for candidate in "$device"/ieee80211/phy*/macaddress "$device"/net/*/address; do
+      mac=$(cat "$candidate" 2>/dev/null || true)
+      [[ $mac =~ ^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$ ]] || continue
+      if [[ ${mac,,} == 00:90:4c:* ]]; then
+        return 1
+      fi
+      printf '%s\n' "$mac"
+      return 0
+    done
+    break
   done
   return 1
 }

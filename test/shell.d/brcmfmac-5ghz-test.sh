@@ -19,33 +19,17 @@ printf '%s\n' '0123456789abcdef0123456789abcdef' >"$machine_id_file"
 cat >"$stub_bin/lspci" <<'SH'
 #!/bin/bash
 
-# Real lspci prints the domain in the BDF only when -D is passed, and /sys uses
-# the domain form, so a consumer that parses plain lspci -nn finds no MAC.
-domain=0
-for arg in "$@"; do
-  if [[ $arg == -*D* ]]; then
-    domain=1
-  fi
-done
-
-if (( domain == 1 )); then
-  wifi_bdf=0000:03:00.0
-  filler_bdf=0000:02:00.0
-else
-  wifi_bdf=03:00.0
-  filler_bdf=02:00.0
-fi
-
-# Chatty like real lspci: keep writing well past the pipe buffer after the
-# match, so a grep -q consumer would kill this stub with SIGPIPE and pipefail
-# would read that as "no such hardware" (#6608).
-if [[ -n ${WIFI_ID:-} ]]; then
-  echo "$wifi_bdf Network controller [0280]: Broadcom Inc. Wireless [14e4:$WIFI_ID]"
-fi
-for _ in {1..4096}; do
-  echo "$filler_bdf Host bridge [0600]: Filler Device [ffff:0000]"
-done
+touch "$TEST_LOG.lspci"
+exit 1
 SH
+
+provide_wifi() {
+  local device="$pci_devices/0000:03:00.0"
+  [[ -n $1 && ! -e $device/device ]] || return 0
+  mkdir -p "$device"
+  printf '0x14e4\n' >"$device/vendor"
+  printf '0x%s\n' "$1" >"$device/device"
+}
 
 cat >"$stub_bin/sudo" <<'SH'
 #!/bin/bash
@@ -100,14 +84,15 @@ expected_stable_macaddr() {
 # Production run_logged uses bash -eE with no pipefail.
 invoke_leaf() {
   local wifi_id="${1:-}"
-  WIFI_ID="$wifi_id" PATH="$stub_bin:$PATH" TEST_LOG="$calls" \
+  provide_wifi "$wifi_id"
+  PATH="$stub_bin:$ROOT/bin:$PATH" TEST_LOG="$calls" \
     OMARCHY_PATH="$ROOT" \
     OMARCHY_INSTALL="$ROOT/install" \
     OMARCHY_BRCMFMAC_FWDIR="$fwdir" \
     OMARCHY_BRCMFMAC_PACKAGED_FWDIR="$packaged" \
     OMARCHY_BRCMFMAC_DMI_VENDOR="$test_tmp/dmi/sys_vendor" \
     OMARCHY_BRCMFMAC_DMI_PRODUCT="$test_tmp/dmi/product_name" \
-    OMARCHY_BRCMFMAC_PCI_DEVICES="$pci_devices" \
+    OMARCHY_PCI_DEVICES_PATH="$pci_devices" \
     OMARCHY_BRCMFMAC_MACHINE_ID="$machine_id_file" \
     bash -eE -c '
       run_logged() {
@@ -135,14 +120,15 @@ run_apply() {
   printf '%s' "$product" >"$test_tmp/dmi/product_name"
   : >"$calls"
 
-  WIFI_ID="$wifi_id" PATH="$stub_bin:$PATH" TEST_LOG="$calls" \
+  provide_wifi "$wifi_id"
+  PATH="$stub_bin:$ROOT/bin:$PATH" TEST_LOG="$calls" \
     OMARCHY_PATH="$ROOT" \
     OMARCHY_INSTALL="$ROOT/install" \
     OMARCHY_BRCMFMAC_FWDIR="$fwdir" \
     OMARCHY_BRCMFMAC_PACKAGED_FWDIR="$packaged" \
     OMARCHY_BRCMFMAC_DMI_VENDOR="$test_tmp/dmi/sys_vendor" \
     OMARCHY_BRCMFMAC_DMI_PRODUCT="$test_tmp/dmi/product_name" \
-    OMARCHY_BRCMFMAC_PCI_DEVICES="$pci_devices" \
+    OMARCHY_PCI_DEVICES_PATH="$pci_devices" \
     OMARCHY_BRCMFMAC_MACHINE_ID="$machine_id_file" \
     bash -euo pipefail -c '
       source "$OMARCHY_INSTALL/hardware/apple/brcmfmac-43602.sh"
@@ -157,7 +143,13 @@ mkdir -p "$fwdir" "$packaged"
 provide_mac
 printf '%s' "Apple Inc." >"$test_tmp/dmi/sys_vendor"
 printf '%s' "MacBookPro14,3" >"$test_tmp/dmi/product_name"
+other="$pci_devices/0000:01:00.0"
+mkdir -p "$other/net/wlan0"
+printf '0x14e4\n' >"$other/vendor"
+printf '0x43bb\n' >"$other/device"
+printf '02:00:00:00:00:01\n' >"$other/net/wlan0/address"
 invoke_leaf 43ba >/dev/null
+[[ ! -e $calls.lspci ]] || fail "setup probed PCI configuration space"
 [[ -f "$(generic)" ]] || fail "a MacBookPro14,3 gets the generic NVRAM"
 [[ -f "$(dmi_file "Apple Inc." "MacBookPro14,3")" ]] ||
   fail "a MacBookPro14,3 gets the DMI-specific NVRAM"
