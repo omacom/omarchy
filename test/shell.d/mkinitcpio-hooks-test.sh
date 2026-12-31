@@ -285,10 +285,13 @@ KERNEL_MODULES="" KERNEL_BUILTINS=thunderbolt assert_composed "a kernel with thu
 mac_plymouth_hook="$test_tmp/plymouth-hook"
 touch "$mac_plymouth_hook"
 
+# The 94-omarchy-mac-vconsole.conf fixture was updated separately from
+# omacom/omarchy-mac-pkgs 45e3afc to match the Serbian Latin guard.
 mac_etc() {
   new_etc
   cp "$ROOT"/test/shell.d/fixtures/omarchy-mac-boot-mkinitcpio/*.conf "$etc/mkinitcpio.conf.d/"
-  sed -i "s|/usr/lib/initcpio/install/plymouth|$mac_plymouth_hook|g" \
+  sed -i -e "s|/usr/lib/initcpio/install/plymouth|$mac_plymouth_hook|g" \
+    -e "s|/usr/share/kbd/keymaps/i386|$test_tmp/keymaps|g" \
     "$etc/mkinitcpio.conf.d"/*.conf
   sed -i "s/^HOOKS=.*/HOOKS=($1)/" "$etc/mkinitcpio.conf"
 }
@@ -315,6 +318,18 @@ mac_etc "$alarm_systemd"
 KERNEL_MODULES="" assert_hooks "a non-Latin layout keeps the Mac prompt on the US map" aarch64-apple "${mac_hooks/ sd-vconsole / }"
 [[ $(mac_files) != *vconsole* ]] || fail "a non-Latin layout stays out of the Mac image" "FILES=$(mac_files)"
 pass "a non-Latin layout stays out of the Mac image"
+
+mkdir -p "$test_tmp/keymaps/qwertz" "$test_tmp/keymaps/include"
+touch "$test_tmp/keymaps/qwertz/slovene.map.gz" "$test_tmp/keymaps/include/qwertz-layout.inc"
+ln -s slovene.map.gz "$test_tmp/keymaps/qwertz/sr-latin.map.gz"
+printf 'KEYMAP=sr-latin\nXKBLAYOUT=rs\nXKBVARIANT=latin\n' >"$vconsole"
+mac_etc "$alarm_systemd"
+KERNEL_MODULES="" assert_hooks "a Mac keeps sd-vconsole for Serbian Latin" aarch64-apple "$mac_hooks"
+[[ $(mac_files) == *"$test_tmp/keymaps/qwertz/sr-latin.map.gz"* ]] ||
+  fail "the Serbian Latin console keymap reaches the Mac image" "FILES=$(mac_files)"
+pass "the Serbian Latin keymap alias reaches the Mac image"
+printf 'KEYMAP=sr-latin\nXKBLAYOUT=rs\nXKBVARIANT=latinunicode\n' >"$vconsole"
+KERNEL_MODULES="" assert_hooks "a Mac keeps the US fallback for Serbian Latin Unicode" aarch64-apple "${mac_hooks/ sd-vconsole / }"
 
 # A Mac that unlocks through cryptdevice= keeps its busybox line, drop-ins and all.
 printf 'KEYMAP=us\nXKBLAYOUT=us\n' >"$vconsole"
