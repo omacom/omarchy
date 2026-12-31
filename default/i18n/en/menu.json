@@ -754,9 +754,6 @@
   "setup.dictation.engine.dictate": {
     "label": "Omarchy"
   },
-  "setup.dictation.engine.hex": {
-    "label": "Hex"
-  },
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
@@ -1436,9 +1433,6 @@
   },
   "remove.dictation.dictate": {
     "label": "Omarchy"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
