@@ -360,7 +360,7 @@ case "${1:-}" in
         printf 'ActiveState=activating\nSubState=auto-restart\nJob=\n'
         ;;
       stalled-lookup)
-        if grep -Fq $'systemctl\tstop\tdirmngr@etc-pacman.d-gnupg.service' "$KEYRING_TEST_LOG"; then
+        if grep -Fq $'systemctl\tstop\t--no-block\tdirmngr@etc-pacman.d-gnupg.service' "$KEYRING_TEST_LOG"; then
           printf 'ActiveState=inactive\nSubState=dead\nJob=\n'
         else
           printf 'ActiveState=activating\nSubState=start\nJob=\n'

@@ -61,9 +61,11 @@ pause_keyring_wkd_sync() {
     # The unit has no start timeout and dirmngr none on a connection that goes
     # silent, so one stalled lookup would hold every update back. Stop dirmngr
     # alone: gpg is waiting on it, not writing, and moves on by itself, and the
-    # next lookup starts dirmngr again through its socket.
+    # next lookup starts dirmngr again through its socket. Don't wait for the
+    # stop: a wedged dirmngr only dies at systemd's stop timeout, and that wait
+    # would not count toward the 180 seconds.
     if (( waited > 0 && waited % 60 == 0 )); then
-      sudo systemctl stop "$wkd_sync_dirmngr" 2>/dev/null || true
+      sudo systemctl stop --no-block "$wkd_sync_dirmngr" 2>/dev/null || true
     fi
 
     sleep 1
