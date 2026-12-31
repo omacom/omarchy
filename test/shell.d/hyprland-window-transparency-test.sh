@@ -178,7 +178,10 @@ if command -v script >/dev/null; then
   script -qfc "sleep 30" "$tmpdir/typescript" >/dev/null 2>&1 &
   script_pid=$!
   bg_pids+=("$script_pid")
-  for _ in {1..50}; do pgrep -P "$script_pid" >/dev/null && break; sleep 0.1; done
+  for _ in {1..50}; do
+    [[ -f $tmpdir/typescript ]] && pgrep -P "$script_pid" >/dev/null && break
+    sleep 0.1
+  done
 
   # Only the foot lookup is faked; anything else goes to the real pgrep. Every
   # call is logged, since each one scans the whole process table.
