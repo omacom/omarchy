@@ -109,6 +109,7 @@ try {
   assert.equal((await change('set', { key: 'colors.accent', value: '#000000' })).status, 403, 'changes need the page session');
   assert.equal((await request('GET', '/wallpaper?theme=tea-house&name=1-lantern.jpg&picked=1')).status, 403);
 
+  assert.equal((await request('GET', '/widget-font')).status, 403);
   const page = await request('GET', ready.bootUrl.slice(ready.shellOrigin.length));
   assert.equal(page.status, 200);
   assert.ok(!page.text.includes('/*STUDIO_'), 'the shared style and script are filled in');
@@ -270,6 +271,29 @@ blur = true
   await request('POST', '/api/theme/wallpaper', { theme: 'full', mode: 'light', action: 'first', name: '2-both.jpg' });
   assert.deepEqual((await fullTheme()).modes.light.wallpapers.map(i => i.name), ['1-both.jpg', 'light/2-day.jpg']);
   assert.ok((await request('POST', '/api/theme/check', { theme: 'full', mode: 'light' })).json().problems.some(p => p.includes('2-day.jpg')), 'the mode shown is checked');
+
+  // A font belongs to one mode's widgets, and a theme can replace it while Studio is open.
+  const fonts = path.join(full, 'fonts');
+  fs.mkdirSync(fonts);
+  const face = path.join(fonts, 'Clock.ttf');
+  fs.writeFileSync(face, 'clock face');
+  fs.writeFileSync(path.join(full, 'theme.toml'), unchanged + '\n[dark.desktop]\nwidgets = [{ id = "clock", font = "Clock.ttf" }, { id = "date", font = "Clock.ttf" }]\n');
+  const { widgetFonts } = await fullTheme();
+  assert.equal(widgetFonts.light, undefined);
+  const fontUrl = widgetFonts.dark[0];
+  assert.equal(widgetFonts.dark[1], fontUrl);
+  assert.equal((await request('GET', fontUrl)).text, 'clock face');
+  assert.equal((await request('GET', fontUrl.replace('mode=dark', 'mode=light'))).status, 404);
+  fs.renameSync(fonts, fonts + '.old');
+  fs.symlinkSync(fonts + '.old', fonts);
+  assert.equal((await request('GET', fontUrl)).status, 404, 'a linked fonts folder cannot serve files');
+  fs.unlinkSync(fonts);
+  fs.renameSync(fonts + '.old', fonts);
+  fs.writeFileSync(face, 'new clock face');
+  assert.equal((await request('GET', fontUrl)).status, 404, 'old URLs never return a replacement font');
+  assert.equal((await request('GET', (await fullTheme()).widgetFonts.dark[0])).text, 'new clock face');
+  fs.writeFileSync(path.join(full, 'theme.toml'), unchanged);
+
   // Put back among the candidates, a wallpaper leaves others of its name alone.
   const dropped = path.join(process.env.HOME, '.cache/omarchy/theme-studio/candidates/full');
   fs.mkdirSync(dropped, { recursive: true });

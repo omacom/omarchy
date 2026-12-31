@@ -148,6 +148,69 @@ function samePicture(slug, candidate, image) {
     picked.has(key) && sameFile(video.file, picked.get(key).file));
 }
 
+// The browser asks for the font of a desktop widget, never a path into a theme.
+function widgetFontName({ desktop, shell }, index) {
+  const widgets = desktop?.widgets;
+  if (!Array.isArray(widgets) || widgets.length > 64) return;
+  const widget = widgets[index];
+  if (!['clock', 'date', 'playing'].includes(widget?.id || widget)) return;
+  const name = widget?.font || shell?.font?.file;
+  if (typeof name === 'string' && /^[\p{L}\p{N}_-][\p{L}\p{N}_ .-]*\.(ttf|otf|ttc)$/iu.test(name)) return name;
+}
+
+function fontVersion(stat) {
+  if (stat.isFile() && stat.size > 0 && stat.size <= 16 * 1024 * 1024) return `${stat.ino}-${stat.ctimeMs}`;
+}
+
+function widgetFonts(slug, mode, settings) {
+  const widgets = settings.desktop?.widgets;
+  if (!Array.isArray(widgets) || !widgets.length || widgets.length > 64) return;
+  const dir = isContainedDir(path.join(THEMES_DIR, slug), 'fonts');
+  if (!dir) return;
+  const urls = {};
+  const seen = new Map();
+  for (const i of widgets.keys()) {
+    const name = widgetFontName(settings, i);
+    if (!name) continue;
+    try {
+      if (!seen.has(name)) {
+        const v = fontVersion(fs.lstatSync(path.join(dir, name)));
+        if (!v) continue;
+        seen.set(name, `/widget-font?${new URLSearchParams({ theme: slug, mode, i, v })}`);
+      }
+      urls[i] = seen.get(name);
+    } catch {}
+  }
+  return urls;
+}
+
+function sendWidgetFont(req, res, url) {
+  const err = verifyShellSecurity(req, { requireToken: false });
+  if (err) return sendJson(res, 403, { error: err });
+  const missing = () => sendJson(res, 404, { error: 'No such widget font' });
+  const { theme, mode, i, v } = Object.fromEntries(url.searchParams);
+  const dir = isKnownItem(theme) && isContainedDir(THEMES_DIR, theme);
+  const view = dir && ['light', 'dark'].includes(mode) && readTheme(theme).modes[mode];
+  const name = view && widgetFontName(view.settings, i);
+  if (!name || !v) return missing();
+  const file = path.join(dir, 'fonts', name);
+  let fd, data;
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    const stat = fs.fstatSync(fd);
+    if (fontVersion(stat) !== v || fs.readlinkSync(`/proc/self/fd/${fd}`) !== file) return missing();
+    data = Buffer.alloc(stat.size);
+    if (fs.readSync(fd, data) !== stat.size) return missing();
+  } catch {
+    return missing();
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+  const type = { '.ttf': 'font/ttf', '.otf': 'font/otf', '.ttc': 'font/collection' }[path.extname(name).toLowerCase()];
+  res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' });
+  res.end(data);
+}
+
 // The wallpapers a mode shows: its own, from backgrounds/light or dark, and the
 // shared ones, whose names it can take over. Named by their path in backgrounds/.
 function listWallpapers(slug, mode) {
@@ -191,6 +254,7 @@ function listThemes() {
       return {
         name: slug,
         title: slug.split(/[-_]/).map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' '),
+        widgetFonts: Object.fromEntries(Object.entries(modes).map(([name, { settings }]) => [name, widgetFonts(slug, name, settings)])),
         full: path.basename(file) === 'theme.toml',
         cursors: Boolean(isContainedDir(path.join(THEMES_DIR, slug), 'cursors')),
         mode,
@@ -524,6 +588,7 @@ async function sendWallpaper(req, res, url) {
 }
 
 async function themeRoute(req, res, url) {
+  if (req.method === 'GET' && url.pathname === '/widget-font') return sendWidgetFont(req, res, url);
   if (req.method === 'GET' && url.pathname === '/wallpaper') return sendWallpaper(req, res, url);
   const action = url.pathname.match(/^\/api\/theme\/(check|bar|set|wallpaper|apply)$/)?.[1];
   if (req.method !== 'POST' || !action) return;
