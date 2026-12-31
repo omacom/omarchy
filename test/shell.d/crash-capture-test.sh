@@ -59,6 +59,7 @@ mkdir -p "$watch_bin" "$watch_home"
 
 cat >"$watch_bin/journalctl" <<'SH'
 #!/bin/bash
+printf '%s\n' "$*" >"${JOURNAL_ARGS_LOG:-/dev/null}"
 cat "$JOURNAL_ENTRIES"
 SH
 
@@ -118,6 +119,7 @@ run_watch() {
   OMARCHY_PATH="$ROOT" \
   PATH="$watch_bin:$ROOT/bin:$PATH" \
   JOURNAL_ENTRIES="$JOURNAL_ENTRIES" \
+  JOURNAL_ARGS_LOG="$TMPDIR/journal-args" \
   NOTIFY_LOG="$NOTIFY_LOG" \
   HOME="$watch_home" \
     "$ROOT/bin/omarchy-crash-watch" || status=$?
@@ -177,6 +179,36 @@ run_watch
 grep -Fq "/usr/local/bin/cmTC_ec671" "$NOTIFY_LOG" ||
   fail "a binary with the same name outside CMake's probe directories still announces"
 pass "only CMake probe paths suppress crash notifications"
+
+# Coding agents frequently crash programs under test. Suppress their coredumps
+# whether identified by environment (string or non-UTF-8 byte array) or cgroup
+# slice, while passing --all to journalctl so large environments are not dropped.
+reset_entries
+jq -cn --arg uid "$UID" \
+  '{_UID: $uid, COREDUMP_COMM: "agent-env", COREDUMP_PID: "4301",
+    COREDUMP_EXE: "/tmp/agent-env", COREDUMP_SIGNAL_NAME: "SIGABRT",
+    COREDUMP_ENVIRON: "HOME=/home/user\nCLAUDECODE=1\nPATH=/usr/bin"}' >>"$JOURNAL_ENTRIES"
+jq -cn --arg uid "$UID" --argjson env "$(printf 'BAD=\xff\nCODEX_THREAD_ID=thread-1\n' | od -An -tu1 | jq -s '.')" \
+  '{_UID: $uid, COREDUMP_COMM: "agent-bytes", COREDUMP_PID: "4302",
+    COREDUMP_EXE: "/tmp/agent-bytes", COREDUMP_SIGNAL_NAME: "SIGSEGV",
+    COREDUMP_ENVIRON: $env}' >>"$JOURNAL_ENTRIES"
+jq -cn --arg uid "$UID" \
+  '{_UID: $uid, COREDUMP_COMM: "agent-cgroup", COREDUMP_PID: "4303",
+    COREDUMP_EXE: "/tmp/agent-cgroup", COREDUMP_SIGNAL_NAME: "SIGSEGV",
+    COREDUMP_CGROUP: "/user.slice/user-1000.slice/user@1000.service/app.slice/app-t3code-agents.slice/agent-1.scope"}' >>"$JOURNAL_ENTRIES"
+jq -cn --arg uid "$UID" \
+  '{_UID: $uid, COREDUMP_COMM: "agent-desktop", COREDUMP_PID: "4304",
+    COREDUMP_EXE: "/tmp/agent-desktop", COREDUMP_SIGNAL_NAME: "SIGSEGV",
+    COREDUMP_CGROUP: "/user.slice/user-1000.slice/user@1000.service/app.slice/app-omarchyagents.slice/omarchy-agent-1.scope"}' >>"$JOURNAL_ENTRIES"
+crash_entry normal-app /usr/bin/normal-app
+run_watch
+grep -Fq -- "--all" "$TMPDIR/journal-args" ||
+  fail "crash watch passes --all to journalctl so large COREDUMP_ENVIRON fields are not omitted"
+! announced agent-env && ! announced agent-bytes && ! announced agent-cgroup && ! announced agent-desktop ||
+  fail "crashes from coding agents and agent slices should not raise desktop notifications" "$(cat "$NOTIFY_LOG")"
+announced normal-app ||
+  fail "ordinary user crashes still announce after agent crashes are skipped"
+pass "crashes from coding agents and agent slices do not raise desktop notifications"
 
 # The diagnosis tells the user to mute the name the toast showed them, so the
 # toast has to show the name the watcher checks. COMM is truncated to 15

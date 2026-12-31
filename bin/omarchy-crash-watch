@@ -162,7 +162,8 @@ announce_oom() {
 
 # -n 0 so a restart does not re-announce events already dealt with. Passing
 # multiple MESSAGE_ID= matches tells journalctl to OR them into one stream.
-journalctl -f -n 0 -o json \
+# --all, since journalctl leaves out fields over 4 KB, as an environment often is.
+journalctl -f -n 0 -o json --all \
   "MESSAGE_ID=$COREDUMP_MESSAGE_ID" \
   "MESSAGE_ID=$OOMD_KILL_MESSAGE_ID" \
   "MESSAGE_ID=$OOM_KILL_MESSAGE_ID" 2>/dev/null |
@@ -170,7 +171,7 @@ journalctl -f -n 0 -o json \
     # A dash for a field that is empty, missing, or non-string (journalctl
     # emits non-UTF-8 values as byte arrays): tab is IFS whitespace, so an
     # empty field collapses into the next delimiter and shifts fields along.
-    IFS=$'\t' read -r msg_id uid comm pid exe signal user_unit rt_us cd_us < <(
+    IFS=$'\t' read -r msg_id uid comm pid exe signal user_unit rt_us cd_us by_agent < <(
       jq -r 'def field:
                if type == "string" and . != "" then
                  gsub("[\t\r\n]"; "") | if . == "" then "-" else . end
@@ -184,7 +185,10 @@ journalctl -f -n 0 -o json \
               (.COREDUMP_SIGNAL_NAME | field),
               (.USER_UNIT | field),
               (.__REALTIME_TIMESTAMP | field),
-              (.COREDUMP_TIMESTAMP | field)] | join("\t")' <<<"$entry" 2>/dev/null
+              (.COREDUMP_TIMESTAMP | field),
+              ((.COREDUMP_ENVIRON | if type == "array" then implode else tostring end |
+                 test("(^|[\n\u0000])(CLAUDECODE|CLAUDE_CODE_SESSION_ID|CODEX_THREAD_ID|OPENCODE_SESSION_ID|PI_SESSION_ID|ANTIGRAVITY_AGENT|CURSOR_AGENT|OMARCHY_AGENT_SESSION)=.")) or
+               (.COREDUMP_CGROUP | tostring | test("/app-(t3code-agents|omarchyagents)\\.slice/")) | tostring)] | join("\t")' <<<"$entry" 2>/dev/null
     )
 
     # Only this user's events; a daemon dying is a sysadmin's problem.
@@ -217,6 +221,12 @@ journalctl -f -n 0 -o json \
 
     # CMake handles failed try_run probes itself and continues configuring.
     [[ $exe =~ ^/(.*/)?CMakeFiles/(CMakeScratch/TryCompile-[^/]+|CMakeTmp)/([^/]+/)?cmTC_[[:xdigit:]]{5}$ ]] && continue
+
+    # Something a coding agent ran, usually while building or testing, as its
+    # environment or dedicated cgroup slice shows (D-Bus-activated helpers carry
+    # no agent env vars). The agent already sees it fail; a toast here only
+    # interrupts the person.
+    [[ $by_agent == "true" ]] && continue
 
     # The toast only offers a diagnosis, so it has nothing to offer until an
     # agent is chosen. Checked per crash, not at startup, so picking one takes
