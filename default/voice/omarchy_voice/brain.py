@@ -275,10 +275,12 @@ def _hypr_dispatch(
   return runner(["hyprctl", "dispatch", *fallback])
 
 
-_POLITE_PREFIX_RE = re.compile(
-  r"^(?:(?:no|so|but|and|uh|um|well|actually|wait|hey|hi|ok|okay)(?:[\s,]+|$)|(?:omi|omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
-  re.IGNORECASE,
+_POLITE_PREFIX = (
+  r"(?:so|but|and|uh|um|well|actually|wait|hey|hi|ok|okay"
+  r"|omi|omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey"
+  r"|please|can you|could you|would you|just)(?:[\s,]+|$)"
 )
+_POLITE_PREFIX_RE = re.compile(rf"^(?:no(?:[\s,]+|$)|{_POLITE_PREFIX})+", re.IGNORECASE)
 _DOMAIN_RE = re.compile(r"^(?:https?://)?([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/\S*)?)$", re.IGNORECASE)
 
 _SPOKEN_WORKSPACE_NUMBERS = {
@@ -572,10 +574,7 @@ _NON_FULLSCREEN_START_RE = re.compile(
 _GENERIC_WINDOW_NOUNS = frozenset({"it", "this", "that", "window", "app", "application", "here", "one"})
 
 
-_FULLSCREEN_PREFIX_RE = re.compile(
-  r"^(?:(?:actually|wait|hey|hi|ok|okay)(?:[\s,]+|$)|(?:omi|omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
-  re.IGNORECASE,
-)
+_FULLSCREEN_PREFIX_RE = re.compile(rf"^(?:{_POLITE_PREFIX})+", re.IGNORECASE)
 _FULLSCREEN_LOOSE_TARGET_RES = (
   re.compile(
     r"\b(?:want|have|keep|make|leave|put|take|get|bring|move|pull|use|check)\s+"

@@ -310,6 +310,8 @@ with tempfile.TemporaryDirectory() as config_home, patch.dict(os.environ, {"XDG_
   own = Path(config_home) / "omarchy/voice/commands"
   own.mkdir(parents=True)
   (own / "a-broken.toml").write_text('[[command]]\nsay = ["{nowhere}"]\n')
+  (own / "b-empty.toml").write_text('[[command]]\nsay = [".*"]\nrun = []\nreply = "Empty."\n')
+  (own / "c-string.toml").write_text('[[command]]\nsay = [".*"]\nrun = "lights"\nreply = "String."\n')
   (own / "home.toml").write_text("""
 [words.room]
 "living room" = "living-room"
@@ -351,6 +353,8 @@ assert try_local_reflex("That Firefox shouldn't be full screen.", runner=fullscr
 assert try_local_reflex("That Firefox shouldn't be full screen.", runner=fullscreen_run("firefox", 2)) == "Left full screen."
 assert try_local_reflex("That shouldn't be full screen.", runner=fullscreen_run("firefox", 2)) == "Left full screen."
 assert try_local_reflex("No full screen.", runner=fullscreen_run("firefox", 0)) == "That window isn't full screen."
+assert try_local_reflex("So, go full screen.", runner=fullscreen_run("firefox", 0)) is not None
+assert calls[-1][:2] == ["hyprctl", "dispatch"]
 assert try_local_reflex("Hey Omarchy, no full screen.", runner=fullscreen_run("firefox", 0)) == "That window isn't full screen."
 assert try_local_reflex("Type do not use full screen.", runner=fullscreen_run("firefox", 2)) is None
 assert try_local_reflex("Dictate: do not use full screen.", runner=fullscreen_run("firefox", 2)) == "Typed."

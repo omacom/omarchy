@@ -36,6 +36,8 @@ def _match(config: dict, text: str) -> tuple[list[str], str] | None:
   for command in config.get("command", []):
     for say in command["say"]:
       if m := re.fullmatch(_SLOT_RE.sub(slot, say), text):
+        if not command["run"] or not isinstance(command["run"], list):
+          raise ValueError("run must be a list with the command and its arguments")
         said = m.groupdict()
         meant = {name: words[name][word] if name in words else word for name, word in said.items() if word}
         return [_SLOT_RE.sub(lambda s: meant[s.group(1)], arg) for arg in command["run"]], \
