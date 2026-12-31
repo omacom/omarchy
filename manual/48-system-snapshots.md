@@ -45,10 +45,11 @@ A Limine install moves to systemd-boot when you run _Setup > Security > Secure B
 
 ## What a restore doesn't touch
 
-Because `/home` isn't rolled back, two things can surprise you after a restore:
+Because `/home` and Docker's data subvolumes aren't rolled back, a few things behave differently after a restore:
 
 - **Your `~/.config` directory is kept as-is.** If you're rolling back to an earlier version of a library or application that stores its configuration files in a newer format, you'll have to sort that out manually.
 - **Omarchy's record of which migrations have run is kept too.** It lives in your home directory, so migrations that ran after the snapshot was taken stay marked as done, even though the changes they made to the root filesystem have been rolled back, and the next `omarchy update` won't run them again. So if you update again after a restore and something an earlier update had set up is still missing, that's the likely reason.
+- **Docker images, containers, and volumes stay untouched.** `/var/lib/docker` and `/var/lib/containerd` live in their own Btrfs subvolumes (`@docker` and `@containerd`), so root snapshots don't pin pruned image layers and rolling back a broken update won't revert database volumes or container state.
 
 ## Snapshots are not backups
 

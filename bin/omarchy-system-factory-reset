@@ -43,7 +43,8 @@ TOP_MNT=/run/omarchy-system-factory-reset/top
 ESP_MNT=/run/omarchy-system-factory-reset/esp
 XBOOTLDR_MNT=/run/omarchy-system-factory-reset/xbootldr
 NEXT_NAME=@omarchy-reset-next
-retired_tmp=""
+retired_subvolumes=""
+created_subvolumes=""
 LOG_FILE=/var/log/omarchy-system-factory-reset.log
 
 # Let sole --yes reach the Secure Boot guard (omarchy-iso SB-4).
@@ -274,23 +275,43 @@ drop_stale_limine_entries() {
 
 # Exchange directly into the finish worker's deletion list, even if power fails
 # before the next command. Never take over a subvolume just because of its name.
-retire_tmp() {
-  local tmp=$TOP_MNT/@tmp fresh=$TOP_MNT/@tmp
-  if [[ ! -L $tmp && $(getfattr --only-values -n user.omarchy.tmp "$tmp" 2>/dev/null) == "1" ]]; then
-    fresh=$TOP_MNT/@omarchy-old-tmp-$(date +%s)
-  elif awk '$2 == "/tmp" && $3 == "btrfs" && $4 ~ /(^|,)subvol=\/?@tmp(,|$)/ { found = 1 } END { exit !found }' "$1/etc/fstab"; then
-    [[ ! -e $tmp && ! -L $tmp ]] || fail "the factory system needs @tmp but it belongs to another installation"
+retire_managed_subvolume() {
+  local factory_root=$1 name=$2 mountpoint=$3 attr=$4 mode=$5
+  local target=$TOP_MNT/@$name fresh=$TOP_MNT/@$name
+  if [[ ! -L $target && $(getfattr --only-values -n "$attr" "$target" 2>/dev/null) == "1" ]]; then
+    fresh=$TOP_MNT/@omarchy-old-$name-$(date +%s)
+  elif awk -v mp="$mountpoint" -v subvol="@$name" '
+    $1 !~ /^#/ && $2 == mp && $3 == "btrfs" && $4 ~ ("(^|,)subvol=/?" subvol "(,|$)") { found = 1 }
+    END { exit !found }
+  ' "$factory_root/etc/fstab"; then
+    [[ ! -e $target && ! -L $target ]] || fail "the factory system needs @$name but it belongs to another installation"
   else
     return 0
   fi
 
-  btrfs subvolume create "$fresh" >>"$LOG_FILE" 2>&1
-  setfattr -n user.omarchy.tmp -v 1 "$fresh"
-  chmod 1777 "$fresh"
-  if [[ $fresh != "$tmp" ]]; then
-    mv -T --exchange "$fresh" "$tmp"
-    retired_tmp=$fresh
+  if ! btrfs subvolume create "$fresh" >>"$LOG_FILE" 2>&1; then
+    fail "could not create fresh @$name subvolume"
   fi
+  if ! setfattr -n "$attr" -v 1 "$fresh" || ! chmod "$mode" "$fresh"; then
+    btrfs subvolume delete "$fresh" >/dev/null 2>&1 || true
+    fail "could not initialize fresh @$name subvolume"
+  fi
+  if [[ $fresh != "$target" ]]; then
+    if ! mv -T --exchange "$fresh" "$target"; then
+      btrfs subvolume delete "$fresh" >/dev/null 2>&1 || true
+      fail "could not exchange @$name subvolume"
+    fi
+    retired_subvolumes="${retired_subvolumes:+${retired_subvolumes}$'\n'}${fresh}:${target}"
+  else
+    created_subvolumes="${created_subvolumes:+${created_subvolumes}$'\n'}${fresh}"
+  fi
+}
+
+retire_managed_subvolumes() {
+  local factory_root=$1
+  retire_managed_subvolume "$factory_root" tmp /tmp user.omarchy.tmp 1777
+  retire_managed_subvolume "$factory_root" containerd /var/lib/containerd user.omarchy.containerd 700
+  retire_managed_subvolume "$factory_root" docker /var/lib/docker user.omarchy.docker 710
 }
 
 # The boot store and the roots snapshot restores replaced hold the old system:
@@ -418,8 +439,26 @@ cleanup() {
     # Never delete the staged root while there is no @: after a root switch
     # that could not be undone, it is one of the two systems left to recover.
     if [[ -d $TOP_MNT/$NEXT_NAME && ${swap_done:-0} == 0 && -d $TOP_MNT/@ ]]; then
-      if [[ -n ${retired_tmp:-} ]] && mv -T --exchange "$retired_tmp" "$TOP_MNT/@tmp"; then
-        btrfs subvolume delete "$retired_tmp" >/dev/null 2>&1 || true
+      if [[ -n ${retired_subvolumes:-} ]]; then
+        local -a retired_list=()
+        local retired_idx retired_pair retired_src retired_dst
+        mapfile -t retired_list <<<"$retired_subvolumes"
+        for (( retired_idx = ${#retired_list[@]} - 1; retired_idx >= 0; retired_idx-- )); do
+          retired_pair=${retired_list[$retired_idx]}
+          retired_src=${retired_pair%%:*}
+          retired_dst=${retired_pair#*:}
+          if [[ -n $retired_src ]] && mv -T --exchange "$retired_src" "$retired_dst"; then
+            btrfs subvolume delete "$retired_src" >/dev/null 2>&1 || true
+          fi
+        done
+      fi
+      if [[ -n ${created_subvolumes:-} ]]; then
+        local -a created_list=()
+        local created_sub
+        mapfile -t created_list <<<"$created_subvolumes"
+        for created_sub in "${created_list[@]}"; do
+          [[ -n $created_sub && -d $created_sub ]] && btrfs subvolume delete "$created_sub" >/dev/null 2>&1 || true
+        done
       fi
       btrfs subvolume delete --recursive "$TOP_MNT/$NEXT_NAME" >/dev/null 2>&1 || true
     fi
@@ -1037,7 +1076,7 @@ stage_full_reset() {
   fi
 
   rebuild_next_boot "$next"
-  retire_tmp "$next"
+  retire_managed_subvolumes "$next"
 
   log "Activating the factory system"
   local old="@omarchy-old-$(date +%s)"

@@ -11,6 +11,7 @@
 #
 #   omarchy-security-sudoless-docker   (Setup > Security > Sudoless Docker)
 #
-# Nothing to do here now that the group is no longer granted, but the file stays
-# as the recorded home of this decision and a hook for future daemon config.
-:
+# Keep container images and volumes outside root Snapper snapshots so system
+# rollbacks do not revert or desynchronize container state. Skips non-btrfs
+# layouts, already-customized mounts, and existing non-empty trees on upgrade.
+omarchy-apply-docker --if-empty
