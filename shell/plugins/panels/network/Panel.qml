@@ -377,9 +377,11 @@ Panel {
     if (sessionLocked) {
       if (opened) {
         refreshDeferredWhileLocked = true
-        // Cancel any pending scan enable without issuing a synchronous D-Bus
-        // scannerEnabled write that could stall session locking or unlock input.
         scanRestart.stop()
+        // Defer past lock/Service.qml's synchronous beginLock() so
+        // queueSessionLock() starts the 500 ms settle timer immediately while
+        // still releasing the scanner before the lock surface accepts input.
+        Qt.callLater(releaseScannerIfLocked)
       }
       if (restricted && connectivityChecksEnabled) connectivityCheckDeferred = true
       return
@@ -394,6 +396,10 @@ Panel {
       connectivityCheckDeferred = false
       if (!refreshed && restricted && connectivityChecksEnabled) checkConnectivity()
     }
+  }
+
+  function releaseScannerIfLocked() {
+    if (sessionLocked) releaseScanner()
   }
 
   // scannerEnabled lives on the shared WifiDevice, which has no reference

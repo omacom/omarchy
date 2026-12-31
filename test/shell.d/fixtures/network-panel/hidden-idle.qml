@@ -109,15 +109,29 @@ ShellRoot {
       mockBar.barHidden = true
       test.check(panel.testApPoll.running, "activeApSignalPoll stays active while panel is open over hidden bar")
 
-      // Lock pauses all timers without issuing a synchronous D-Bus scanner write
-      // that could stall session locking or unlock input.
+      // Lock pauses all timers synchronously and defers the D-Bus scanner release
+      // via Qt.callLater so beginLock() reaches queueSessionLock() immediately
+      // while scanning still stops before the lock surface accepts input.
       mockBar.sessionLocked = true
       test.check(!panel.testApPoll.running, "activeApSignalPoll stops on lock even when panel is open")
       test.check(!panel.testBandPoll.running, "bandPoll stops on lock")
       test.check(!panel.testDetailsPoll.running, "detailsPoll stops on lock")
       test.check(!panel.testPhraseTimer.running, "connectionPhraseTimer stops on lock")
-      test.check(NetworkMock.wifi.scannerEnabled, "lock avoids synchronous scannerEnabled D-Bus write")
+      test.check(NetworkMock.wifi.scannerEnabled, "lock does not write scannerEnabled synchronously inside beginLock")
       test.check(panel.refreshDeferredWhileLocked, "open panel defers refresh while locked")
+
+      // A same-turn lock -> unlock cancels the deferred release.
+      mockBar.sessionLocked = false
+      mockBar.sessionLocked = true
+      lockSettled.start()
+    }
+  }
+
+  Timer {
+    id: lockSettled
+    interval: 100
+    onTriggered: {
+      test.check(!NetworkMock.wifi.scannerEnabled, "Wi-Fi scanner stops on the deferred turn while locked")
 
       // Unlock resumes open panel timers and deferred refresh.
       mockBar.barHidden = false
