@@ -2239,7 +2239,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
             engine.run_frames(capture.frames())
           finally:
             capture.stop()
-            conversation.keep(rdir, heard_by, {"history": []} if brain.switched else engine.said())
+            conversation.keep(rdir, heard_by, {"history": []} if brain.switched else {**engine.said(), "session": brain.session})
       finally:
         if brain is not None:
           brain.close()

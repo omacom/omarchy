@@ -220,7 +220,7 @@ class Tour:
   def run(self) -> None:
     here = hyprland("activeworkspace")["id"]
     first = here - slot_of(here)  # each monitor has ten of its own
-    taken = {workspace["id"] for workspace in hyprland("workspaces") if workspace["windows"]}
+    taken = {workspace.get("id") for workspace in hyprland("workspaces") if workspace["windows"]}
     free = [slot for slot in range(1, 11) if first + slot not in taken]
     if len(free) < 2:  # what they have open stays as it is
       self.say("tour.noRoom")
@@ -251,7 +251,7 @@ class Tour:
 
     self.say("tour.yourTurn")
     workspace = hyprland("activeworkspace")["id"]
-    closable = {window["address"] for window in hyprland("clients") if window["workspace"]["id"] == workspace}
+    closable = {window["address"] for window in hyprland("clients") if window["workspace"].get("id") == workspace}
     self.ask("tour.close", "Close window", lambda: self.with_own_window("hl.dsp.window.close()"), "closewindow",
              lambda data: f"0x{data}" in closable)
     self.ask("tour.open", "Terminal", lambda: self.launch("omarchy-launch-terminal"), "openwindow",
@@ -262,9 +262,9 @@ class Tour:
     if move in self.chords and back in self.chords:
       # By number, as an arrow key may have taken them to another monitor.
       self.ask("tour.move", move, lambda: self.with_own_window(f"o.workspaces.move_window({away})"), "movewindowv2",
-               lambda data: slot_of(int(data.split(",")[1])) == away)
+               lambda data: in_slot(data.split(",")[1], away))
       self.ask("tour.back", back, lambda: dispatch(f"o.workspaces.focus({home})"), "workspacev2",
-               lambda data: slot_of(int(data.split(",")[0])) == home)
+               lambda data: in_slot(data.split(",")[0], home))
     self.menu()
     if "Keybindings" in self.chords:
       self.show_keys("Keybindings")
@@ -285,6 +285,11 @@ def menu(verb: str) -> None:
 
 def slot_of(workspace: int) -> int:
   return (workspace - 1) % 10 + 1
+
+
+def in_slot(workspace: str, slot: int) -> bool:
+  """Whether an event is about this workspace. A hidden one has a name for a number."""
+  return workspace.isdecimal() and slot_of(int(workspace)) == slot
 
 
 def _speaks_alone(voice: str, language: str) -> bool:
