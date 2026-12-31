@@ -311,6 +311,31 @@ assert try_local_reflex("go to workspace for", runner=fake_run, spawn=spawned.ap
 assert calls[-1] == ["hyprctl", "dispatch", "o.workspaces.focus(4)"]
 assert try_local_reflex("Hey amarkey, open the browser!", runner=fake_run, spawn=spawned.append) == "Opening browser."
 assert spawned[-1] == ["omarchy-launch-browser"]
+# The user's own commands match whole requests, and a broken file doesn't take the others down.
+with tempfile.TemporaryDirectory() as config_home, patch.dict(os.environ, {"XDG_CONFIG_HOME": config_home}):
+  own = Path(config_home) / "omarchy/voice/commands"
+  own.mkdir(parents=True)
+  (own / "a-broken.toml").write_text('[[command]]\nsay = ["{nowhere}"]\n')
+  (own / "b-empty.toml").write_text('[[command]]\nsay = [".*"]\nrun = []\nreply = "Empty."\n')
+  (own / "c-string.toml").write_text('[[command]]\nsay = [".*"]\nrun = "lights"\nreply = "String."\n')
+  (own / "d-string.toml").write_text('[[command]]\nsay = "alarm"\nrun = ["alarm"]\nreply = "Alarm."\n')
+  (own / "home.toml").write_text("""
+[words.room]
+"living room" = "living-room"
+[[command]]
+say = ["(set|dim) (the )?{room} lights? to {number}"]
+run = ["lights", "{room}", "{number}"]
+reply = "{room} lights at {number} percent."
+""")
+  assert try_local_reflex("So, uh, set the living room lights to 30%.", runner=fake_run) == "Living room lights at 30 percent."
+  assert calls[-1] == ["lights", "living-room", "30"]
+  ran = len(calls)
+  assert try_local_reflex("A", runner=fake_run) is None
+  assert try_local_reflex("Dim the living room lights to 30", runner=fake_run, match_only=True) == ""
+  assert try_local_reflex("Set the living room lights to 30% in an hour", runner=fake_run) is None
+  assert len(calls) == ran
+  failed = lambda cmd: subprocess.CompletedProcess(cmd, 1, "", "hub offline")
+  assert try_local_reflex("Dim the living room lights to 30", runner=failed) == "That didn't work. hub offline"
 # Full screen leaves or enters only in the direction asked, and only for the window named.
 def fullscreen_run(win_class, state):
   def run(cmd):
@@ -336,6 +361,8 @@ assert try_local_reflex("That Firefox shouldn't be full screen.", runner=fullscr
 assert try_local_reflex("That Firefox shouldn't be full screen.", runner=fullscreen_run("firefox", 2)) == "Left full screen."
 assert try_local_reflex("That shouldn't be full screen.", runner=fullscreen_run("firefox", 2)) == "Left full screen."
 assert try_local_reflex("No full screen.", runner=fullscreen_run("firefox", 0)) == "That window isn't full screen."
+assert try_local_reflex("So, go full screen.", runner=fullscreen_run("firefox", 0)) is not None
+assert calls[-1][:2] == ["hyprctl", "dispatch"]
 assert try_local_reflex("Hey Omarchy, no full screen.", runner=fullscreen_run("firefox", 0)) == "That window isn't full screen."
 assert try_local_reflex("Type do not use full screen.", runner=fullscreen_run("firefox", 2)) is None
 assert try_local_reflex("Dictate: do not use full screen.", runner=fullscreen_run("firefox", 2)) == "Typed."
