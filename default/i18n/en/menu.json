@@ -633,6 +633,9 @@
   "setup.keyboard.input-methods": {
     "label": "Input Methods"
   },
+  "setup.keyboard.vim-navigation": {
+    "label": "Vim Navigation"
+  },
   "setup.keyboard.qconsole": {
     "label": "Qconsole"
   },
