@@ -625,9 +625,12 @@
   $('modes').append(replay);
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let effects, replayKey, playing = null;
-  function stopReplay() {
-    playing?.forEach(animation => animation.cancel());
-    playing = null;
+  function stopReplay(restoreView = true) {
+    if (playing) {
+      playing.animations.forEach(animation => animation.cancel());
+      if (restoreView) $('desk').dataset.shows = playing.view;
+      playing = null;
+    }
     replay.classList.remove('on');
     replay.textContent = '▶ Windows';
     replay.disabled = reducedMotion.matches;
@@ -704,7 +707,8 @@
   replay.addEventListener('click', async () => {
     if (playing) return stopReplay();
     if (!effects || replay.disabled) return;
-    const run = playing = [];
+    const desk = $('desk');
+    const run = playing = { view: desk.dataset.shows, animations: [] };
     replay.classList.add('on');
     replay.textContent = '■ Stop';
     replay.title = replay.ariaLabel = 'Stop window preview';
@@ -714,7 +718,6 @@
       showToast(status ? 'Animations are turned off' : 'Could not check the animation setting');
       return stopReplay();
     }
-    const desk = $('desk');
     desk.dataset.shows = 'windows';
     const el = desk.querySelector(desk.dataset.layout === 'scrolling' ? '.d-btop' : '.d-folio');
     const { windowsIn, windowsOut, fadeIn, fadeOut } = effects;
@@ -723,17 +726,18 @@
     // when it has faded out. Leave a beat, then open it.
     const endDelay = Math.min(0, fadeOut.duration - windowsOut.duration);
     const delay = fadeOut.duration + 120;
-    run.push(
+    run.animations.push(
       el.animate({ transform: ['none', closedWindow(el, windowsOut)] }, { ...windowsOut, endDelay, fill: 'forwards' }),
       el.animate({ opacity: [opacity, 0] }, { ...fadeOut, fill: 'forwards' }),
       el.animate({ transform: [closedWindow(el, windowsIn), 'none'] }, { ...windowsIn, delay, fill: 'forwards' }),
       el.animate({ opacity: [0, opacity] }, { ...fadeIn, delay, fill: 'forwards' }),
     );
     const done = () => { if (playing === run) stopReplay(); };
-    Promise.all(run.map(animation => animation.finished)).then(done, done);
+    Promise.all(run.animations.map(animation => animation.finished)).then(done, done);
   });
   reducedMotion.addEventListener('change', stopReplay);
-  $('desk').addEventListener('click', stopReplay);
+  // A click on the desktop itself cycles from the view on screen.
+  $('desk').addEventListener('click', () => stopReplay(false));
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopReplay(); });
   window.addEventListener('pagehide', stopReplay);
 
