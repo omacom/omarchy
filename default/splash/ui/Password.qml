@@ -49,7 +49,7 @@ QtObject {
       return "dismiss"
     }
     if (key === Qt.Key_Return || key === Qt.Key_Enter || text === "\n" || text === "\r") {
-      return "submit"
+      return !isAutoRepeat && fieldVisible ? "submit" : "ignore"
     }
     if (key === Qt.Key_Backspace || key === Qt.Key_Delete || text === "\x7f") {
       return "removeLast"

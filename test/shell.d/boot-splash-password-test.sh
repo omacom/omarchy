@@ -9,15 +9,11 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 # /usr/bin/qmltestrunner is the Qt 5 binary, which exits 0 having run nothing.
 qml_test_runner=/usr/lib/qt6/bin/qmltestrunner
-if [[ ! -x $qml_test_runner ]]; then
-  skip "qt6 qmltestrunner not found; skipping the splash's password editing"
-  exit 0
-fi
+if [[ -x $qml_test_runner ]]; then
+  test_tmp=$(mktemp -d)
+  trap 'rm -rf "$test_tmp"' EXIT
 
-test_tmp=$(mktemp -d)
-trap 'rm -rf "$test_tmp"' EXIT
-
-cat >"$test_tmp/tst_password.qml" <<QML
+  cat >"$test_tmp/tst_password.qml" <<QML
 import QtQuick
 import QtTest
 import "file://$ROOT/default/splash/ui"
@@ -122,6 +118,15 @@ TestCase {
     password.revealed = false
   }
 
+  function test_return_ignores_repeats_and_hidden_field() {
+    compare(password.actionForKey(Qt.Key_Return, Qt.NoModifier, "\r", false, true, 1), "submit")
+    compare(password.actionForKey(Qt.Key_Enter, Qt.NoModifier, "\r", false, true, 1), "submit")
+    compare(password.actionForKey(Qt.Key_M, Qt.ControlModifier, "\n", false, true, 1), "submit")
+    compare(password.actionForKey(Qt.Key_Return, Qt.NoModifier, "\r", true, true, 1), "ignore")
+    compare(password.actionForKey(Qt.Key_Enter, Qt.NoModifier, "\r", true, true, 1), "ignore")
+    compare(password.actionForKey(Qt.Key_Return, Qt.NoModifier, "\r", false, false, 1), "ignore")
+  }
+
   function test_text_input_keeps_focus_on_tab_and_shift_tab() {
     verify(input.activeFocus)
     keyClick(Qt.Key_Tab)
@@ -141,6 +146,85 @@ TestCase {
 }
 QML
 
-output=$(QT_QPA_PLATFORM=offscreen "$qml_test_runner" -input "$test_tmp/tst_password.qml" -o -,txt 2>&1) ||
-  fail "the password edits text and routes Tab and Shift+Tab shortcuts" "$output"
-pass "the password edits text and routes Tab and Shift+Tab shortcuts"
+  output=$(QT_QPA_PLATFORM=offscreen "$qml_test_runner" -input "$test_tmp/tst_password.qml" -o -,txt 2>&1) ||
+    fail "the password edits text and routes Tab, Shift+Tab, and Return shortcuts" "$output"
+  pass "the password edits text and routes Tab, Shift+Tab, and Return shortcuts"
+else
+  skip "qt6 qmltestrunner not found; skipping the splash's password editing"
+fi
+
+# greeter.qml must not start a greetd/PAM session on an empty submit (which
+# fails pam_unix's conversation and counts against pam_faillock).
+run_node_test <<'JS'
+const fs = require('fs')
+const vm = require('vm')
+const greeterQml = fs.readFileSync(path.join(root, 'default/splash/ui/greeter.qml'), 'utf8')
+
+function qmlFunction(source, name) {
+  const start = source.indexOf(`function ${name}(`)
+  if (start < 0) fail(`greeter.qml defines ${name}`)
+  let end = source.indexOf('{', start) + 1
+  let depth = 1
+  while (depth && end < source.length) {
+    if (source[end] === '{') depth++
+    if (source[end] === '}') depth--
+    end++
+  }
+  return source.slice(start, end)
+}
+
+const functions = ['submit', 'refuse', 'onAuthMessage', 'onAuthFailure']
+  .map(name => qmlFunction(greeterQml, name))
+  .join('\n')
+
+const s = {
+  user: 'alice',
+  phase: 'password',
+  progress: 0,
+  pending: '',
+  password: {
+    text: '',
+    failed: false,
+    take() { const t = this.text; this.text = ''; this.failed = false; return t }
+  },
+  fakeProgress: { running: false, restart() { this.running = true }, stop() { this.running = false } },
+  Greetd: {
+    sessions: [],
+    replies: [],
+    cancels: 0,
+    createSession(user) { this.sessions.push(user) },
+    respond(response) { this.replies.push(response) },
+    cancelSession() { this.cancels++ }
+  }
+}
+s.root = s
+vm.runInNewContext(functions, s)
+
+// Empty Enter does nothing: no PAM session, no progress bar, no red error state.
+s.submit()
+if (s.Greetd.sessions.length !== 0 || s.phase !== 'password' || s.password.failed) {
+  fail(`blank submit must not start a greetd session (sessions=${s.Greetd.sessions.length}, phase=${s.phase}, failed=${s.password.failed})`)
+}
+
+// Non-empty password still submits normally and handles refusal.
+s.password.text = 'wrong'
+s.submit()
+if (s.Greetd.sessions.length !== 1 || s.phase !== 'progress' || s.password.text !== '') {
+  fail('non-empty submit should start a greetd session')
+}
+s.onAuthMessage('Password:', false, true, false)
+if (s.Greetd.replies.length !== 1 || s.Greetd.replies[0] !== 'wrong' || s.Greetd.cancels !== 0) {
+  fail('greeter should pass the typed password to PAM')
+}
+s.onAuthFailure('')
+if (s.phase !== 'password' || !s.password.failed) {
+  fail('auth failure should return to the password field in failed state')
+}
+
+// Another Enter on the now-empty field still starts no PAM session.
+s.submit()
+if (s.Greetd.sessions.length !== 1) {
+  fail(`empty submit after failure must not start another greetd session (sessions=${s.Greetd.sessions.length})`)
+}
+pass('greeter ignores empty password submits and still submits typed passwords')
+JS
