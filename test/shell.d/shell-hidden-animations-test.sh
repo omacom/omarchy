@@ -11,7 +11,24 @@ require_command flock
 qml_fixture_scratch
 
 calls_file="$QML_FIXTURE_TMP/battery-status-calls.log"
+dpms_state_file="$QML_FIXTURE_TMP/dpms-state"
 : >"$calls_file"
+printf 'false\n' >"$dpms_state_file"
+
+cat >"$QML_FIXTURE_TMP/bin/hyprctl" <<'STUB'
+#!/bin/bash
+if [[ ${1:-} == "monitors" && ${2:-} == "-j" ]]; then
+  dpms=$(cat "$OMARCHY_QML_TEST_DPMS_STATE" 2>/dev/null || echo "false")
+  printf '[{"name":"eDP-1","disabled":false,"dpmsStatus":%s}]\n' "$dpms"
+  exit 0
+fi
+exit 0
+STUB
+
+cat >"$QML_FIXTURE_TMP/bin/busctl" <<'STUB'
+#!/bin/bash
+printf '{"type":"s","data":"balanced"}\n'
+STUB
 
 cat >"$QML_FIXTURE_TMP/bin/omarchy-battery-status" <<'STUB'
 #!/bin/bash
@@ -62,6 +79,8 @@ exit 0
 STUB
 
 chmod +x \
+  "$QML_FIXTURE_TMP/bin/hyprctl" \
+  "$QML_FIXTURE_TMP/bin/busctl" \
   "$QML_FIXTURE_TMP/bin/omarchy-battery-status" \
   "$QML_FIXTURE_TMP/bin/omarchy-powerprofiles-list" \
   "$QML_FIXTURE_TMP/bin/tailscale" \
@@ -70,4 +89,5 @@ chmod +x \
   "$QML_FIXTURE_TMP/bin/omarchy-voice"
 
 OMARCHY_QML_TEST_BATTERY_CALLS="$calls_file" \
+  OMARCHY_QML_TEST_DPMS_STATE="$dpms_state_file" \
   run_qml_fixture shell-hidden-animations "hidden, tucked, locked, and screen-off shell animations stay paused" Ui Commons

@@ -11,9 +11,11 @@ ShellRoot {
   readonly property string resultPath: Quickshell.env("OMARCHY_QML_TEST_RESULT")
   readonly property string rootPath: Quickshell.env("OMARCHY_PATH")
   readonly property string batteryCallsPath: Quickshell.env("OMARCHY_QML_TEST_BATTERY_CALLS")
+  readonly property string dpmsStatePath: Quickshell.env("OMARCHY_QML_TEST_DPMS_STATE")
 
   property var failures: []
   property bool finished: false
+  property var batterySvc: null
   property var voiceItem: null
   property var powerPanel: null
   property var tailscalePanel: null
@@ -89,6 +91,14 @@ ShellRoot {
     id: batteryCallsFile
     path: root.batteryCallsPath
     blockAllReads: true
+    printErrors: false
+  }
+
+  FileView {
+    id: dpmsStateFile
+    path: root.dpmsStatePath
+    blockAllReads: true
+    atomicWrites: true
     printErrors: false
   }
 
@@ -356,8 +366,15 @@ ShellRoot {
     }
 
     if (stage === 4) {
-      if (batteryCallCount() < callsBeforeHidden + 1) return
-      assertEqual(batteryCallCount(), callsBeforeHidden + 1, "power runs one deferred battery refresh after unlock")
+      // Must observe the immediate deferred refresh well before the 5s refreshTimer can fire.
+      if (batteryCallCount() < callsBeforeHidden + 1) {
+        if (ticks >= 15) {
+          fail("power did not run immediate deferred battery refresh after unlock (calls=" + batteryCallCount() + ", before=" + callsBeforeHidden + ")")
+          finish()
+        }
+        return
+      }
+      assertEqual(batteryCallCount(), callsBeforeHidden + 1, "power runs one immediate deferred battery refresh after unlock")
       powerPanel.close()
 
       // 3. Tailscale panel: account pulse, exit-node spinner, and phrase timer
@@ -473,12 +490,79 @@ ShellRoot {
       assertEqual(dockWindow.visible, false, "dock unmaps when visibility is off")
       assertEqual(appSlot.pulseRunning, false, "dock launch pulse stops when dock is off")
 
+      // 5. Real battery/Service.qml: screenOn reconciles back to true when
+      // Hyprland wakes DPMS directly without sending `battery screen on`.
+      assertTrue(batterySvc !== null, "battery/Service.qml mounts")
+      if (!batterySvc) { finish(); return }
+      dpmsStateFile.setText("false\n")
+      stage = 7
+      ticks = 0
+      return
+    }
+
+    if (stage === 7) {
+      dpmsStateFile.reload()
+      if ((dpmsStateFile.text() || "").trim() !== "false") return
+      batterySvc.setScreenOn(false)
+      assertEqual(batterySvc.screenOn, false, "battery service records screen off")
+      batterySvc.syncScreenOnFromCompositor()
+      stage = 8
+      ticks = 0
+      return
+    }
+
+    if (stage === 8) {
+      if (ticks < 4) return
+      assertEqual(batterySvc.screenOn, false, "battery service keeps screenOn false while compositor reports DPMS off")
+      // Simulate Hyprland waking DPMS via key press or mouse move without IPC:
+      // re-arm screen-off settle timer against DPMS=true and verify batterySvc
+      // reconciles screenOn back to true automatically without manual IPC.
+      batterySvc.setScreenOn(true)
+      dpmsStateFile.setText("true\n")
+      stage = 9
+      ticks = 0
+      return
+    }
+
+    if (stage === 9) {
+      dpmsStateFile.reload()
+      if ((dpmsStateFile.text() || "").trim() !== "true") return
+      batterySvc.setScreenOn(false)
+      assertEqual(batterySvc.screenOn, false, "battery service starts screen-off settle check")
+      stage = 10
+      ticks = 0
+      return
+    }
+
+    if (stage === 10) {
+      if (!batterySvc.screenOn) {
+        if (ticks >= 25) {
+          fail("battery service did not automatically restore screenOn when compositor reported DPMS on")
+          finish()
+        }
+        return
+      }
+      assertEqual(batterySvc.screenOn, true, "battery service restores screenOn automatically when compositor reports DPMS on")
+
+      // Verify stale generation guard: screen off arriving mid-read is not undone.
+      var staleGen = batterySvc.screenStateGeneration
+      batterySvc.setScreenOn(false)
+      batterySvc.displayStateRequest = staleGen
+      batterySvc.handleDisplayStateOutput('[{"name":"eDP-1","disabled":false,"dpmsStatus":true}]')
+      assertEqual(batterySvc.screenOn, false, "stale DPMS-on reply cannot override a newer screen-off transition")
+
       finish()
     }
   }
 
   Component.onCompleted: {
     Style.reduceMotionOverride = false
+
+    var battComp = Qt.createComponent("file://" + rootPath + "/shell/plugins/services/battery/Service.qml", Component.PreferSynchronous)
+    assertEqual(battComp.status, Component.Ready, "battery/Service.qml compiles: " + battComp.errorString())
+    if (battComp.status === Component.Ready) {
+      batterySvc = battComp.createObject(root, { shell: mockShell })
+    }
 
     var voiceComp = Qt.createComponent("file://" + rootPath + "/shell/plugins/voice/Voice.qml", Component.PreferSynchronous)
     assertEqual(voiceComp.status, Component.Ready, "Voice.qml compiles: " + voiceComp.errorString())

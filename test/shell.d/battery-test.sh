@@ -174,4 +174,12 @@ assertEqual(afterSleep.history[at(1, 0)].level, 80, 'usage keeps prior history a
 assertEqual(afterSleep.history[at(2, 0)].screen, 0, 'usage keeps screen-off accounting during a real suspend with boot time')
 assertEqual(afterSleep.history[at(2, 0)].plugged, H, 'usage keeps plugged-in accounting during a real suspend with boot time')
 
+assertEqual(battery.parseDisplaysOn('[{"name":"eDP-1","disabled":false,"dpmsStatus":true}]'), true, 'parseDisplaysOn detects an enabled display with DPMS on')
+assertEqual(battery.parseDisplaysOn('[{"name":"eDP-1","disabled":false,"dpmsStatus":false}]'), false, 'parseDisplaysOn detects all enabled displays with DPMS off')
+assertEqual(battery.parseDisplaysOn('[{"name":"eDP-1","disabled":true,"dpmsStatus":true},{"name":"DP-1","disabled":false,"dpmsStatus":false}]'), false, 'parseDisplaysOn ignores disabled clamshell displays')
+assertEqual(battery.parseDisplaysOn('[{"name":"eDP-1","disabled":true,"dpmsStatus":false},{"name":"DP-1","disabled":false,"dpmsStatus":true}]'), true, 'parseDisplaysOn reports lit when any enabled monitor has DPMS on')
+assertEqual(battery.parseDisplaysOn('[{"name":"eDP-1","disabled":true,"dpmsStatus":true}]'), null, 'parseDisplaysOn returns null when no enabled monitors are present')
+assertEqual(battery.parseDisplaysOn(''), null, 'parseDisplaysOn returns null on empty hyprctl output')
+assertEqual(battery.parseDisplaysOn('{bad'), null, 'parseDisplaysOn returns null on malformed output')
+
 JS
