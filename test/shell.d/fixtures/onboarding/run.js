@@ -187,9 +187,16 @@ test("Close on the welcome checklist finishes without the tutorial", () => {
   eq(E.login(r.s).action, "nothing");
 });
 
-test("only the welcome checklist can be closed that way", () => {
+test("closing the finish screen finishes without the card", () => {
   const r = started(ONLINE);
-  throws(() => E.finishNow(r.s, NOW), "only the welcome screen");
+  while (r.current() !== "finish") r.skip();
+  r.s = E.finishNow(r.s, NOW);
+  eq([r.s.status, r.s.current, r.s.steps.finish.outcome, r.s.steps.card], ["completed", null, "done", undefined]);
+});
+
+test("a tutorial step can't be closed that way", () => {
+  const r = started(ONLINE);
+  throws(() => E.finishNow(r.s, NOW), "only the welcome and finish screens");
   throws(() => E.finishNow(E.newState(NOW), NOW), "while onboarding is not-started");
 });
 
@@ -594,7 +601,7 @@ test("a plus between keys, but not between arrows", () => {
   eq(U.keyCapItems("← + → then Enter").map(c => (c.then ? "then " : c.plus ? "+ " : "") + c.label), ["←", "→", "then Enter"],
    "a sequence, not Enter held with the arrows");
   eq(U.keyCapItems("Super + K").some(c => c.then), false);
-  eq([U.tutorialChord("/"), U.tutorialChord(""), U.tutorialChord(undefined)], ["Ctrl + /", "", ""]);
+  eq([U.tutorialChord("→"), U.tutorialChord(""), U.tutorialChord(undefined)], ["Ctrl + →", "", ""]);
 });
 
 test("every drill sub-task names its keys", () => {

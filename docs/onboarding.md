@@ -26,6 +26,7 @@ The run is saved after every change in `~/.local/state/omarchy/onboarding.json` 
 
 ## Contracts worth knowing
 
+- The keys mean the same on every card: Enter presses the highlighted button, Esc leaves what's on screen (from a lesson it asks first, and Esc again quits), and the arrows are Back and Skip. The lessons take them with Ctrl, as Hyprland binds (`binds.sh`), because the apps have the keyboard. Keep to this when adding a card or a button.
 - Binds are matched by description in `hyprctl binds -j`, because a Lua bind doesn't say what it runs. Renaming the "Keybindings" bind breaks the shortcuts step.
 - Super + K and the menu both open the `omarchy-menu` layer. `binds.sh` adds a second, non-consuming bind on the Keybindings keys while onboarding is open, to tell the two apart, and removes only its own binds afterwards.
 - `togglesplit` and workspace layout changes send no Hyprland event, so the drills that need them poll, and only while they are showing.

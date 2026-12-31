@@ -2,7 +2,7 @@ import QtQuick
 import qs.Commons
 
 // A button's label and its key, above it while it's pointed at. Beside a label
-// the key is in brackets: "Back [Ctrl + ,]".
+// the key is in brackets: "Back [Ctrl + ←]".
 Rectangle {
   id: tip
 

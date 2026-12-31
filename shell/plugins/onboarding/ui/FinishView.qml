@@ -13,11 +13,11 @@ Panel {
   title: step ? step.title : ""
   says: Ui.omiLine(step, "ask")
   crossKey: "Esc"
-  onClosed: host.next()
+  onClosed: host.closeFinish()
 
   Component.onCompleted: Qt.callLater(function () { primary.forceActiveFocus(); })
-  // Esc is the same as Next.
-  Keys.onEscapePressed: view.host.next()
+  // Esc leaves without the card, which is next.
+  Keys.onEscapePressed: view.host.closeFinish()
   // M opens the step's link (the manual) and D does the steps still to
   // do, as shown on their buttons.
   Keys.onPressed: function (event) {

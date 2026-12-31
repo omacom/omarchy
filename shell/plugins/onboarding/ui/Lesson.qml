@@ -15,7 +15,7 @@ Panel {
   title: step ? step.title : ""
   note: step ? step.note || "" : ""
   says: !host || !step ? "" : host.cheering || host.omiHint || Ui.omiLine(step, "ask")
-  crossKey: host && step ? Ui.isCentered(step.id) ? "Esc" : chord("pause") : ""
+  crossKey: host ? chord("pause") : ""
   onClosed: host.askPause()
 
   function chord(action) { return Ui.tutorialChord(host.tutorialKeys[action]); }
@@ -46,7 +46,8 @@ Panel {
       visible: lesson.host.canDoIt
       tones: lesson.tones
       text: I18n.t("onboarding.doItForMe")
-      key: lesson.chord("doit")
+      // Enter is the highlighted button's.
+      key: lesson.chord(filled ? "primary" : "doit")
       filled: lesson.host.primaryText === ""
       onClicked: lesson.host.doIt()
     },

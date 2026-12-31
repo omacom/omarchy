@@ -58,21 +58,16 @@ FocusScope {
 
   Component.onCompleted: Qt.callLater(function () { yesButton.forceActiveFocus(); })
   // On the welcome page Esc is the same as "Exit": no confirmation.
-  // Y is "Start tour" and U the update row. The
-  // buttons only take Return, Enter and Space, so these reach here whichever
+  // Enter is "Start tour", which has the focus, and U the update row. The
+  // buttons only take Return, Enter and Space, so U reaches here whichever
   // button has focus.
   Keys.onEscapePressed: view.host.closeWelcome()
   Keys.onPressed: function (event) {
     if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) return;
-    if (event.key === Qt.Key_Y) {
-      event.accepted = true;
-      view.host.startTutorial();
-    } else {
-      const row = view.rowForKey(event.key);
-      if (!row) return;
-      event.accepted = true;
-      view.host.checklistAction(row.id);
-    }
+    const row = view.rowForKey(event.key);
+    if (!row) return;
+    event.accepted = true;
+    view.host.checklistAction(row.id);
   }
 
   Rectangle {
@@ -292,7 +287,7 @@ FocusScope {
         anchors { right: parent.right; verticalCenter: omi.verticalCenter }
         spacing: Style.space(8)
         TextButton { keyed: true; tones: shades; text: I18n.t("onboarding.exit"); key: "Esc"; onClicked: view.host.closeWelcome() }
-        TextButton { id: yesButton; keyed: true; tones: shades; text: I18n.t("onboarding.teachMe"); key: "Y"; filled: true; onClicked: view.host.startTutorial() }
+        TextButton { id: yesButton; keyed: true; tones: shades; text: I18n.t("onboarding.teachMe"); key: "\u21b5"; filled: true; onClicked: view.host.startTutorial() }
       }
     }
   }

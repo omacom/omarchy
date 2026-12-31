@@ -218,9 +218,11 @@ Item {
   // tutorialKeys has the label of each one bound: none for a combo the user
   // has bound to something else.
   // Each is Ctrl + the key, and a button's chip says the whole chord
-  // (Ui.tutorialChord). Where the layout types / or . only with Shift, the
-  // bind is on the key in that place and the script names what it types.
-  readonly property var tutorialKeyLabels: ({ skip: "/", primary: "\u21b5", doit: ".", pause: "Esc", back: "," })
+  // (Ui.tutorialChord). Where the layout types . only with Shift, the bind
+  // is on the key in that place and the script names what it types.
+  // Enter is the highlighted button on every card, Esc leaves it, and the
+  // arrows go back and skip.
+  readonly property var tutorialKeyLabels: ({ skip: "\u2192", primary: "\u21b5", doit: ".", pause: "Esc", back: "\u2190" })
   readonly property bool tutorialKeysWanted: opened && flow !== null && step !== null
                        && (away === "manual" || (away === "" && step.id !== "welcome"
                                     && step.id !== "finish" && step.id !== "card"))
@@ -259,7 +261,8 @@ Item {
     switch (String(action)) {
     case "skip": return skip();
     case "primary":
-      if (primaryText === "") return "no button";
+      // "Do it for me" is the highlighted one where it's the only one.
+      if (primaryText === "") return canDoIt ? doIt() : "no button";
       primaryAction();
       return "ok";
     case "doit": return canDoIt ? doIt() : "not offered yet";
@@ -562,6 +565,11 @@ Item {
   // The welcome checklist's two ways out.
   function startTutorial() { return change(function () { return Engine.complete(steps, flow, facts, now()); }, "start tutorial"); }
   function closeWelcome() { return change(function () { return Engine.finishNow(flow, now()); }, "close welcome"); }
+  // Esc on the finish screen: done, without the card.
+  function closeFinish() {
+    if (flow && flow.replay) return next();
+    return change(function () { return Engine.finishNow(flow, now()); }, "close finish");
+  }
 
   function askPause() {
     pausing = true;

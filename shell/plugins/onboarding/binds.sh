@@ -65,11 +65,9 @@ if [[ ${1:-} == "watch" ]]; then
 fi
 
 # Hyprland matches a key name against what the key types without Shift, so a
-# bind on / never fires on the layouts that type / with Shift, nor one on . on
-# the French-derived ones. Omarchy binds the key in that place instead
-# (default/hypr/keyboard.lua), and so do these: the card then shows what that
-# key types.
-SLASH_LAYOUTS=" at az ba be cd ch cz de dk dz ee es fi fo fr hr hu it latam me ml no pt rs se si sk sn tg tr "
+# bind on . never fires on the French-derived layouts, which type it with Shift.
+# Omarchy binds the key in that place instead (default/hypr/keyboard.lua), and
+# so does this: the card then shows what that key types.
 PERIOD_LAYOUTS=" be cd dz fr ml sn tg "
 
 option() {
@@ -101,15 +99,12 @@ typed_by() {
 # action, Hyprland keys, modmask, key name as `hyprctl binds -j` reports it,
 # keycode (0 for a named key), label when it isn't the usual one
 BINDS=(
-  "skip|CTRL + SLASH|4|SLASH|0|"
+  "skip|CTRL + RIGHT|4|RIGHT|0|"
   "primary|CTRL + RETURN|4|RETURN|0|"
   "doit|CTRL + PERIOD|4|PERIOD|0|"
   "pause|CTRL + ESCAPE|4|ESCAPE|0|"
-  "back|CTRL + COMMA|4|COMMA|0|"
+  "back|CTRL + LEFT|4|LEFT|0|"
 )
-if [[ $by_position == "true" && $SLASH_LAYOUTS == *" $layout "* ]]; then
-  BINDS[0]="skip|CTRL + code:61|4||61|$(typed_by AB10)"
-fi
 if [[ $by_position == "true" && $PERIOD_LAYOUTS == *" $layout "* ]]; then
   BINDS[2]="doit|CTRL + code:60|4||60|$(typed_by AB09)"
 fi
@@ -135,7 +130,7 @@ esac
 
 # An earlier run may have bound the other form of a key (the layout changed).
 if [[ $1 == "off" ]]; then
-  for keys in "CTRL + SLASH|SLASH|0" "CTRL + code:61||61" "CTRL + PERIOD|PERIOD|0" "CTRL + code:60||60"; do
+  for keys in "CTRL + PERIOD|PERIOD|0" "CTRL + code:60||60"; do
     IFS='|' read -r combo key code <<<"$keys"
     [[ $(bound_to 4 "$key" "$code") == "ours" ]] && hyprctl eval "hl.unbind(\"$combo\")" >/dev/null
   done

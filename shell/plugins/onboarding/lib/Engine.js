@@ -259,13 +259,13 @@ function start(m, s, facts, now) {
 function complete(m, s, facts, now) { return finishCurrent(m, s, facts, now, "done", null); }
 function skip(m, s, facts, now) { return finishCurrent(m, s, facts, now, "skipped", null); }
 
-// "Close" on the welcome checklist: onboarding is finished without the
-// tutorial, which stays available to re-run.
+// Closing the welcome checklist or the finish screen: onboarding is finished
+// without what comes after it, which stays available to re-run.
 function finishNow(s, now) {
-  requireRunning(s, "close the welcome screen");
-  if (s.current !== WELCOME || s.replay) fail("only the welcome screen can be closed this way");
+  requireRunning(s, "close onboarding");
+  if ((s.current !== WELCOME && s.current !== FINISH) || s.replay) fail("only the welcome and finish screens can be closed this way");
   var next = clone(s);
-  record(next, WELCOME, "done", null, now);
+  record(next, s.current, "done", null, now);
   next.status = "completed";
   next.current = null;
   next.mode = "full";
