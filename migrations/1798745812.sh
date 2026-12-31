@@ -6,7 +6,8 @@ wants_games() {
   [[ ! -f $HOME/.local/state/omarchy/preinstalls-removed ]] || compgen -G "$HOME/Games/vibes/*/index.html" >/dev/null
 }
 
-if wants_games && omarchy-pkg-missing games; then
+# A standard account still needs its dock pin changed before an administrator installs Games.
+if [[ -z ${OMARCHY_SUDO_LEFT_OUT:-} ]] && wants_games && omarchy-pkg-missing games; then
   # A dev checkout can be ahead of the package.
   if ! pacman -Si games &>/dev/null; then
     echo "Waiting for the games package to reach the repository" >&2
