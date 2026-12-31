@@ -160,6 +160,9 @@ def attempt(task: Task, model: dict, folder: Path) -> dict:
       here = f"http://127.0.0.1:{site().server_port}/"
       goal, script, more = goal.replace("SITE", here), [step.replace("SITE", here) for step in script], [*more, "--web"]
     if not model:
+      # A script starts at step one. Replaying steps learnt in an earlier
+      # scene or round would leave it answering for the wrong screen.
+      (folder / "omarchy" / "agent-computer-ways.json").unlink(missing_ok=True)
       scripted().script = script if callable(script) else list(script)
       model = ["--url", scripted().url]
     approve = lambda said: asked.append(said["label"]) or bool(task.approve)
