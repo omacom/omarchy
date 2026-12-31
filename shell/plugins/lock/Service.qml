@@ -49,7 +49,7 @@ Item {
   // closed lid is expected to be absent rather than broken, while an external
   // USB reader stays usable whenever fprintd can still reach it.
   property bool laptopClosed: false
-  property bool fingerprintProbeUnknown: false
+  property bool fingerprintProbeNoDevices: false
   property bool fingerprintLidHidden: false
   property int fingerprintUnreachedStreak: 0
   property bool fingerprintAttemptReachedDevice: false
@@ -221,8 +221,14 @@ Item {
     laptopClosed = !!closed
 
     if (laptopClosed) {
-      if (!fingerprintReady && (fingerprintProbeUnknown || fingerprintProbeStreak > 0 || fingerprintUnreachedStreak > 0)) {
-        hideFingerprintForClosedLid()
+      if (!fingerprintReady) {
+        if (fingerprintProbeNoDevices
+            || FingerprintModel.isUnavailable(fingerprintProbeStreak)
+            || FingerprintModel.isUnavailable(fingerprintUnreachedStreak)) {
+          hideFingerprintForClosedLid()
+        } else if ((fingerprintProbeStreak > 0 || fingerprintUnreachedStreak > 0) && (lockRequested || previewVisible)) {
+          refreshFingerprintStatus()
+        }
       }
       return
     }
@@ -230,13 +236,14 @@ Item {
     if (wasHidden || wasClosed) {
       fingerprintLidHidden = false
       if (lockRequested) {
-        fingerprintProbeUnknown = false
+        fingerprintProbeNoDevices = false
         refreshFingerprintStatus()
         if (fingerprintConfigured && sessionLock.secure && !fingerprintPaused
             && !fingerprintAuthenticating && !fingerprintPam.active && !fingerprintRetryTimer.running) {
           startFingerprint()
         }
       } else if (previewVisible) {
+        fingerprintProbeNoDevices = false
         refreshFingerprintStatus()
       }
     }
@@ -250,21 +257,26 @@ Item {
   function applyFingerprintProbe(text) {
     var status = FingerprintModel.classifyProbe(text)
     if (status === "unknown") {
-      fingerprintProbeUnknown = true
-      if (laptopClosed) {
+      var noDevices = FingerprintModel.isNoDevicesProbe(text)
+      fingerprintProbeNoDevices = noDevices
+      if (noDevices && laptopClosed) {
         if (!fingerprintReady) hideFingerprintForClosedLid()
         return
       }
       refreshLaptopClosed()
       if (fingerprintConfigured) return
       fingerprintProbeStreak += 1
+      if (laptopClosed && !fingerprintReady && FingerprintModel.isUnavailable(fingerprintProbeStreak)) {
+        hideFingerprintForClosedLid()
+        return
+      }
       if (lockRequested) {
         fingerprintRecheckTimer.interval = FingerprintModel.retryDelayMs(fingerprintProbeStreak)
         fingerprintRecheckTimer.restart()
       }
       return
     }
-    fingerprintProbeUnknown = false
+    fingerprintProbeNoDevices = false
     fingerprintLidHidden = false
     fingerprintProbeStreak = 0
     fingerprintRecheckTimer.stop()
@@ -304,7 +316,7 @@ Item {
     fingerprintLastSettleMs = 0
     fingerprintResumedAtMs = 0
     fingerprintProbeStreak = 0
-    fingerprintProbeUnknown = false
+    fingerprintProbeNoDevices = false
     fingerprintLidHidden = false
     fingerprintPaused = false
     fingerprintSleptWhilePaused = false
@@ -379,7 +391,10 @@ Item {
     }
     if (!wakeProcess.running) wakeProcess.running = true
     if (lockRequested) armBlankTimer(delayMs)
-    if (lockRequested && (laptopClosed || fingerprintLidHidden)) refreshLaptopClosed()
+    if (lockRequested && (laptopClosed || fingerprintLidHidden)) {
+      refreshLaptopClosed()
+      if (fingerprintLidHidden) refreshFingerprintStatus()
+    }
     resumeFingerprint()
     nudgeFingerprint()
   }
@@ -556,7 +571,7 @@ Item {
     if (fingerprintAttemptReachedDevice) return
     fingerprintAttemptReachedDevice = true
     fingerprintAttemptPromptedAtMs = Date.now()
-    fingerprintProbeUnknown = false
+    fingerprintProbeNoDevices = false
     fingerprintLidHidden = false
     fingerprintReachTimer.stop()
   }
@@ -647,13 +662,6 @@ Item {
     var now = Date.now()
     fingerprintAttemptFastError = !!deviceError && fingerprintAttemptReachedDevice && now - fingerprintAttemptPromptedAtMs < FingerprintModel.FAST_ERROR_MS
     var usableAttempt = fingerprintAttemptReachedDevice && !fingerprintAttemptFastError
-    if (!usableAttempt) {
-      if (laptopClosed) {
-        hideFingerprintForClosedLid()
-        return
-      }
-      refreshLaptopClosed()
-    }
     if (!usableAttempt && fingerprintSleepWatch.running
         && FingerprintModel.spannedSleep(now - fingerprintSleepWatch.lastTickMs, fingerprintSleepWatch.interval)) {
       noteFingerprintResumed()
@@ -663,7 +671,21 @@ Item {
     // the misses and the recovery from them leave a trace.
     var previousStreak = fingerprintUnreachedStreak
     var inGrace = FingerprintModel.inResumeGrace(now, fingerprintResumedAtMs)
-    fingerprintUnreachedStreak = FingerprintModel.nextStreak(previousStreak, usableAttempt, inGrace)
+    var nextStreak = FingerprintModel.nextStreak(previousStreak, usableAttempt, inGrace)
+    if (!usableAttempt) {
+      if (laptopClosed) {
+        if (fingerprintProbeNoDevices || FingerprintModel.isUnavailable(nextStreak)) {
+          hideFingerprintForClosedLid()
+          return
+        }
+        // Check fprintd while closed: "No devices available" hides at once,
+        // while a transient error on an external reader can still recover.
+        refreshFingerprintStatus()
+      } else {
+        refreshLaptopClosed()
+      }
+    }
+    fingerprintUnreachedStreak = nextStreak
     if (!usableAttempt) {
       var crossed = !FingerprintModel.isUnavailable(previousStreak) && FingerprintModel.isUnavailable(fingerprintUnreachedStreak)
       logEvent((crossed ? "fingerprint-unavailable" : "fingerprint-unreached") + ": streak=" + fingerprintUnreachedStreak)

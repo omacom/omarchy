@@ -63,6 +63,13 @@ function classifyProbe(text) {
   return "unknown"
 }
 
+// fprintd answered cleanly that zero devices are currently exposed (such as a
+// built-in reader withdrawn while the laptop lid is shut), distinct from a
+// transient D-Bus activation failure or timeout.
+function isNoDevicesProbe(text) {
+  return /\bno devices available\b/i.test(String(text || ""))
+}
+
 // Resume-time misses stay at the first tier while fprintd restarts.
 function nextStreak(streak, usableAttempt, inResumeGrace) {
   if (usableAttempt) return 0
@@ -123,6 +130,7 @@ if (typeof module !== "undefined") {
     parseFingerPresent: parseFingerPresent,
     spannedSleep: spannedSleep,
     classifyProbe: classifyProbe,
+    isNoDevicesProbe: isNoDevicesProbe,
     inResumeGrace: inResumeGrace,
     retryDelayMs: retryDelayMs,
     nextStreak: nextStreak,

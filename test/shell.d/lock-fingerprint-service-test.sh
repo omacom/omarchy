@@ -33,8 +33,9 @@ const blank = bodyAfter(blankTimer, 'onTriggered:')
 const state = {
   Date, Math, FingerprintModel: requireFromRoot('shell/plugins/lock/FingerprintModel.js'),
   lockRequested: true, authenticatingPassword: false, fingerprintConfigured: true,
-  laptopClosed: false, fingerprintLidHidden: false, lidChecks: 0,
+  laptopClosed: false, fingerprintLidHidden: false, lidChecks: 0, probeChecks: 0,
   refreshLaptopClosed() { state.lidChecks += 1 },
+  refreshFingerprintStatus() { state.probeChecks += 1 },
   fingerprintAuthenticating: false, fingerprintPaused: false, fingerprintSleptWhilePaused: false,
   fingerprintScanning: false, fingerprintRejected: false, fingerprintHoldsDisplay: false,
   fingerprintRetryDueMs: Date.now() - 1000, fingerprintRetryBackoffMs: 250,
@@ -140,8 +141,10 @@ assert(state.fingerprintPaused && !state.wakeProcess.running, 'input after unloc
 assert(!state.lockIdleMonitor.enabled, 'the input monitor is disabled outside the lock')
 
 // While the lid is open, waking does not re-check lid state. Once hidden by a
-// closed lid, waking re-checks the lid without restarting retries prematurely.
+// closed lid, waking re-checks both the lid state and fprintd (so a newly
+// available external reader can be picked up) without restarting retries early.
 assertEqual(state.lidChecks, 0, 'waking with an open lid does not spawn lid checks')
+assertEqual(state.probeChecks, 0, 'waking with an open lid does not spawn extra probe checks')
 state.lockRequested = true
 state.laptopClosed = true
 state.fingerprintLidHidden = true
@@ -150,7 +153,8 @@ state.fingerprintRetryTimer.running = false
 state.wakeProcess.running = false
 state.runWake()
 assertEqual(state.lidChecks, 1, 'waking while lid-hidden re-checks the lid state')
-assert(!state.fingerprintPaused && !state.fingerprintRetryTimer.running, 'waking while lid-hidden does not restart fingerprint retries before the lid opens')
+assertEqual(state.probeChecks, 1, 'waking while lid-hidden re-probes fprintd for an external reader')
+assert(!state.fingerprintPaused && !state.fingerprintRetryTimer.running, 'waking while lid-hidden does not restart fingerprint retries before a reader or open lid is confirmed')
 state.lockRequested = false
 state.laptopClosed = false
 state.fingerprintLidHidden = false
