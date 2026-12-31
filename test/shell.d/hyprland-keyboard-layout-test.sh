@@ -216,21 +216,32 @@ LUA
 [[ $altgr_calls == "1" ]] || fail "keyboard.altgr deduplicates identical layouts across Hyprland and Fcitx" "got $altgr_calls calls"
 pass "keyboard.altgr deduplicates identical layouts across Hyprland and Fcitx"
 
-OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "Only hotkeys are shown on screen, by what is on the key"
+OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "Only hotkeys are shown on screen, never typing"
 package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
-local hotkeys = require("default.hypr.visible-hotkeys")
-local keys = hotkeys.parse(io.popen("xkbcli compile-keymap --layout us,dk"):read("a"))
-assert(keys[25][1] == "w" and keys[36][1] == "Return" and keys[133][1] == "Super_L" and keys[67][1] == "F1")
-assert(keys[47][1] == "semicolon" and keys[47][2] == "ae", "each layout has its own")
+local on_key, shown, down = nil, nil, {}
+hl = {
+  on = function(_, handler) on_key = handler end,
+  is_key_down = function(key) return down[key] == true end,
+  timer = function(run) hl.later = run end,
+  dispatch = function(event) shown = event end,
+  dsp = { event = function(data) return data end },
+}
+require("default.hypr.visible-hotkeys")
 
-local function pressing(symbol, ...)
-  local down = {}
-  for _, name in ipairs({ ... }) do down[name] = true end
-  return hotkeys.chord(symbol, function(name) return down[name] end)
+local function press(...)
+  shown, down = nil, {}
+  for _, key in ipairs({ ... }) do
+    hl.later = nil
+    on_key(0, 0, 1)
+    down[key] = true
+    if hl.later then hl.later() end
+  end
+  return shown
 end
-assert(pressing("Left", "Shift_L", "Super_L") == "Super Shift Left")
-assert(pressing("c", "Control_R") == "Ctrl c")
-assert(pressing("p") == nil and pressing("p", "Shift_L") == nil and pressing("2", "Alt_R") == nil, "what is typed stays off the screen")
-assert(pressing("Super_L", "Super_L") == nil)
+assert(press("Shift_L", "Super_L", "Left") == "omarchy-visible-hotkey Super Shift Left")
+assert(press("p", "Control_R", "c") == "omarchy-visible-hotkey Ctrl c")
+on_key(0, 0, 0)
+assert(shown == "omarchy-visible-hotkey", "letting go is told")
+assert(not press("p") and not press("Shift_L", "p") and not press("Alt_R", "2") and not press("Super_L"))
 LUA
-pass "Only hotkeys are shown on screen, by what is on the key"
+pass "Only hotkeys are shown on screen, never typing"

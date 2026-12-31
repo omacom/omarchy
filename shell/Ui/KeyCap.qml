@@ -13,16 +13,16 @@ Item {
 
   // Symbols from the Nerd Font, and the logo from Omarchy's own.
   readonly property var icons: ({
-    Super: "\ue900", Shift: "\u{f0636}", Return: "\u{f0311}", Tab: "\u{f0312}", BackSpace: "\u{f006e}", Space: "\u{f1050}"
+    Super: "\ue900", Shift: "\u{f0636}", Return: "\u{f0311}", Tab: "\u{f0312}", Backspace: "\u{f006e}", Space: "\u{f1050}"
   })
   // XKB's names for the keys that are known by something else.
   readonly property var names: ({
-    left: "←", right: "→", up: "↑", down: "↓", escape: "Esc", prior: "Page Up", next: "Page Down",
+    left: "←", right: "→", up: "↑", down: "↓", escape: "Esc", backspace: "Backspace", prior: "Page Up", next: "Page Down",
     minus: "-", equal: "=", comma: ",", period: ".", slash: "/", backslash: "\\", semicolon: ";", apostrophe: "'",
     grave: "`", bracketleft: "[", bracketright: "]", less: "<", plus: "+", numbersign: "#",
     ae: "Æ", oslash: "Ø", aring: "Å", adiaeresis: "Ä", odiaeresis: "Ö", udiaeresis: "Ü", ssharp: "ß", eacute: "É", egrave: "È", agrave: "À", ccedilla: "Ç", ntilde: "Ñ"
   })
-  readonly property string label: names[key.toLowerCase()] || key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, " ")
+  readonly property string label: names[key.toLowerCase()] || key.charAt(0).toUpperCase() + key.slice(1)
   readonly property string icon: icons[label] || ""
   readonly property bool named: label.length > 1
   readonly property color face: Qt.alpha(highlighted ? Commons.Color.accent : Commons.Color.popups.background, 1)
