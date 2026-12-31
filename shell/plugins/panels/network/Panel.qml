@@ -427,6 +427,7 @@ Panel {
   }
 
   Component.onDestruction: {
+    WifiLink.users--
     if (scannerDevice && !otherPanelOpen()) scannerDevice.scannerEnabled = false
   }
 
@@ -1273,7 +1274,10 @@ Panel {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
-  Component.onCompleted: refresh()
+  Component.onCompleted: {
+    WifiLink.users++
+    refresh()
+  }
 
   // Pulls everything we want about the active route's interface in one shot.
   Process {

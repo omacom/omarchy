@@ -9,11 +9,14 @@ Singleton {
 
   // Wi-Fi interface name, "" without an adapter.
   property string device: ""
+  // Network widgets currently loaded. Nothing to update without one.
+  property int users: 0
+  readonly property bool active: users > 0 && device !== ""
 
   signal dumped(string text)
 
   function read() {
-    if (device !== "" && !dump.running) dump.running = true
+    if (active && !dump.running) dump.running = true
   }
 
   // Coalesces a burst of events into one read, after the link has settled.
@@ -25,7 +28,7 @@ Singleton {
   // only surfaces when the access point list itself changes. A roam within one
   // SSID must update the bar badge, so this listens with the panel closed too.
   Process {
-    running: root.device !== ""
+    running: root.active
     command: ["setpriv", "--pdeathsig", "TERM", "iw", "event"]
     stdout: SplitParser {
       onRead: function(line) {
