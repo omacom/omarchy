@@ -1041,7 +1041,15 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 	}
 
 	oneshot := ReadEFIVarString(s.EFIVarsDir, "LoaderEntryOneShot")
+	lastBooted := ReadEFIVarString(s.EFIVarsDir, "LoaderEntryLastBooted")
 	curDefault := s.loaderDefault()
+	if strings.EqualFold(curDefault, "@saved") {
+		curDefault = lastBooted
+	}
+	efiDefault := ReadEFIVarString(s.EFIVarsDir, "LoaderEntryDefault")
+	if strings.EqualFold(efiDefault, "@saved") {
+		efiDefault = lastBooted
+	}
 	curDefaultDir := s.type1ProtectedDir(ns, curDefault)
 
 	keepImgs := map[string]bool{}
@@ -1051,8 +1059,10 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 	if nextPrev != "" {
 		keepImgs[nextPrev] = true
 	}
-	if oneshotDir := s.type1ProtectedDir(ns, oneshot); oneshotDir != "" {
-		keepImgs[oneshotDir] = true
+	for _, keepConf := range []string{oneshot, efiDefault} {
+		if keepDir := s.type1ProtectedDir(ns, keepConf); keepDir != "" {
+			keepImgs[keepDir] = true
+		}
 	}
 
 	if !s.DeferDefault {

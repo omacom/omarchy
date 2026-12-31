@@ -3493,4 +3493,66 @@ func TestRenderSecureBootType1SpaceReclamationAndPartialCleanup(t *testing.T) {
 			t.Fatal("superseded dir was deleted even though its referencing .conf could not be removed")
 		}
 	})
+
+	t.Run("never reclaims LoaderEntryDefault or @saved dir on tight ESP", func(t *testing.T) {
+		cases := []struct {
+			name       string
+			loaderDef  string
+			efiDef     string
+			lastBooted string
+			protected  string
+		}{
+			{
+				name:      "LoaderEntryDefault",
+				loaderDef: "omarchy-" + ns + "-linux-omarchy-other.conf",
+				efiDef:    "omarchy-" + ns + "-linux-omarchy-efidef.conf",
+				protected: "linux-omarchy-efidef",
+			},
+			{
+				name:       "loader.conf @saved",
+				loaderDef:  "@saved",
+				lastBooted: "omarchy-" + ns + "-linux-omarchy-saved.conf",
+				protected:  "linux-omarchy-saved",
+			},
+			{
+				name:       "LoaderEntryDefault @saved",
+				loaderDef:  "omarchy-" + ns + "-linux-omarchy-other.conf",
+				efiDef:     "@saved",
+				lastBooted: "omarchy-" + ns + "-linux-omarchy-saved.conf",
+				protected:  "linux-omarchy-saved",
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				var espCap int64
+				s, store, esp, top := setupSB(t, func(e string) int64 {
+					return espCap - espBytes(e)
+				})
+				writeModules(top, "7.4", "linux-omarchy")
+				writeImage(store, "linux-omarchy-new", "linux-omarchy", "7.4", 4*mb, 4*mb)
+				os.Symlink("../images/linux-omarchy-new", filepath.Join(store, "current/linux-omarchy"))
+
+				protConf := "omarchy-" + ns + "-" + tc.protected + ".conf"
+				plantType1(esp, tc.protected, bytes.Repeat([]byte("P"), int(10*mb)), bytes.Repeat([]byte("P"), int(10*mb)), protConf)
+				os.WriteFile(filepath.Join(esp, "loader/loader.conf"), []byte("default "+tc.loaderDef+"\n"), 0o644)
+				if tc.efiDef != "" {
+					writeEFIVar(t, s.EFIVarsDir, "LoaderEntryDefault", tc.efiDef)
+				}
+				if tc.lastBooted != "" {
+					writeEFIVar(t, s.EFIVarsDir, "LoaderEntryLastBooted", tc.lastBooted)
+				}
+
+				// 10 MiB free + 20 MiB protected dir would satisfy 16 MiB need if wrongly reclaimed.
+				espCap = espBytes(esp) + 10*mb
+
+				if err := s.CmdSync(); err == nil {
+					t.Fatalf("expected sync to fail instead of reclaiming %s", tc.protected)
+				}
+				if !FileExists(filepath.Join(esp, "omarchy-"+ns, tc.protected, "vmlinuz")) ||
+					!FileExists(filepath.Join(esp, "loader/entries", protConf)) {
+					t.Fatalf("protected %s entry or directory was wrongly reclaimed", tc.protected)
+				}
+			})
+		}
+	})
 }
