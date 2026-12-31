@@ -4,7 +4,7 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 run_node_test <<'JS'
-const model = requireFromRoot('shell/plugins/services/remote-session/RemoteSessionModel.js')
+const model = requireFromRoot('shell/plugins/services/remote_session/RemoteSessionModel.js')
 
 assert(model.isCaptureEvent('screencast'), 'the screencast event triggers a probe')
 assert(!model.isCaptureEvent('screencastv2'), 'the paired screencastv2 event does not double the probe')
@@ -21,7 +21,7 @@ TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 mkdir -p "$TMPDIR/bin" "$TMPDIR/proc/100" "$TMPDIR/proc/200"
 
-probe_script="$ROOT/shell/plugins/services/remote-session/probe.sh"
+probe_script="$ROOT/shell/plugins/services/remote_session/probe.sh"
 bash -n "$probe_script" || fail "remote session probe is valid bash"
 pass "remote session probe is valid bash"
 

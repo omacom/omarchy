@@ -38,13 +38,13 @@ PATH="$test_tmp/bin:$PATH" XDG_CACHE_HOME="$test_tmp/generator-cache" MD5_FILE_C
 generator_thumbnail=$(find "$test_tmp/generator-cache/omarchy/image-selector" -maxdepth 1 -type f -name '*.jpg' -print -quit)
 [[ -s $generator_thumbnail ]] || fail "menu image generator creates a video thumbnail"
 
-generator_row=$(XDG_CACHE_HOME="$test_tmp/generator-cache" "$ROOT/shell/plugins/image-picker/list.sh" "$test_tmp/backgrounds")
+generator_row=$(XDG_CACHE_HOME="$test_tmp/generator-cache" "$ROOT/shell/plugins/image_picker/list.sh" "$test_tmp/backgrounds")
 IFS=$'\t' read -r generator_row_path generator_row_thumbnail <<<"$generator_row"
 [[ $generator_row_path == "$test_tmp/backgrounds/sample.mp4" && $generator_row_thumbnail == "$generator_thumbnail" ]] || \
   fail "direct picker consumes the menu image generator thumbnail" "$generator_row"
 
 row=$(PATH="$test_tmp/bin:$PATH" XDG_CACHE_HOME="$test_tmp/direct-cache" MD5_FILE_CALLS="$md5_file_calls" \
-  "$ROOT/shell/plugins/image-picker/list.sh" "$test_tmp/backgrounds")
+  "$ROOT/shell/plugins/image_picker/list.sh" "$test_tmp/backgrounds")
 
 IFS=$'\t' read -r row_path row_thumbnail <<<"$row"
 [[ $row_path == "$test_tmp/backgrounds/sample.mp4" && $row_thumbnail == *.jpg && -s $row_thumbnail ]] || \
@@ -61,11 +61,11 @@ exit 1
 SH
 
 cached_row=$(PATH="$test_tmp/bin:$PATH" XDG_CACHE_HOME="$test_tmp/direct-cache" MD5_FILE_CALLS="$md5_file_calls" \
-  "$ROOT/shell/plugins/image-picker/list.sh" "$test_tmp/backgrounds")
+  "$ROOT/shell/plugins/image_picker/list.sh" "$test_tmp/backgrounds")
 [[ $cached_row == "$row" ]] || fail "direct picker reuses its cached video thumbnail" "$cached_row"
 
 failed_rows=$(PATH="$test_tmp/bin:$PATH" XDG_CACHE_HOME="$failed_cache" MD5_FILE_CALLS="$md5_file_calls" \
-  "$ROOT/shell/plugins/image-picker/list.sh" "$failed_backgrounds")
+  "$ROOT/shell/plugins/image_picker/list.sh" "$failed_backgrounds")
 [[ -z $failed_rows ]] || fail "direct picker omits a video whose thumbnail fails" "$failed_rows"
 
 failed_marker=$(find "$failed_cache/omarchy/image-selector" -maxdepth 1 -type f -name '*.failed' -print -quit)
@@ -79,7 +79,7 @@ exit 1
 SH
 
 failed_rows=$(PATH="$test_tmp/bin:$PATH" XDG_CACHE_HOME="$failed_cache" THUMBNAILER_CALLS="$thumbnailer_calls" \
-  "$ROOT/shell/plugins/image-picker/list.sh" "$failed_backgrounds")
+  "$ROOT/shell/plugins/image_picker/list.sh" "$failed_backgrounds")
 [[ -z $failed_rows && ! -e $thumbnailer_calls ]] || fail "direct picker skips a rejected video on the next scan" "$(cat "$thumbnailer_calls" 2>/dev/null)"
 
 generator_failed_cache="$test_tmp/generator-failed-cache"
@@ -110,7 +110,7 @@ cat >"$test_tmp/bin/ffmpegthumbnailer" <<'SH'
 exit 124
 SH
 timeout_rows=$(PATH="$test_tmp/bin:$PATH" XDG_CACHE_HOME="$timeout_cache" \
-  "$ROOT/shell/plugins/image-picker/list.sh" "$timeout_backgrounds")
+  "$ROOT/shell/plugins/image_picker/list.sh" "$timeout_backgrounds")
 [[ -z $timeout_rows ]] || fail "direct picker omits a video whose thumbnail timed out" "$timeout_rows"
 timeout_marker=$(find "$timeout_cache/omarchy/image-selector" -maxdepth 1 -type f -name '*.failed' -print -quit)
 [[ -z $timeout_marker ]] || fail "a timed out video is left to retry rather than remembered as failed"
@@ -131,7 +131,7 @@ bs_sig=$(stat -Lc '%s:%Y' "$still_backgrounds/back\\slash.png")
 printf '%s\t%s\t%s\n' "$still_backgrounds/back\\slash.png" "$bs_sig" "bsindexed" >"$still_cache/omarchy/image-selector/index.tsv"
 printf 'indexed thumb\n' >"$still_cache/omarchy/image-selector/bsindexed.jpg"
 
-still_rows=$(XDG_CACHE_HOME="$still_cache" "$ROOT/shell/plugins/image-picker/list.sh" "$still_backgrounds")
+still_rows=$(XDG_CACHE_HOME="$still_cache" "$ROOT/shell/plugins/image_picker/list.sh" "$still_backgrounds")
 grep -Fqx "$still_backgrounds/plain.png"$'\t'"$still_cache/omarchy/image-selector/$legacy_hash.jpg" <<<"$still_rows" ||
   fail "direct picker resolves legacy content-hash thumbnails when present" "$still_rows"
 grep -Fqx "$still_backgrounds/back\\slash.png"$'\t'"$still_cache/omarchy/image-selector/bsindexed.jpg" <<<"$still_rows" ||
@@ -139,7 +139,7 @@ grep -Fqx "$still_backgrounds/back\\slash.png"$'\t'"$still_cache/omarchy/image-s
 
 empty_still_cache="$test_tmp/empty-still-cache"
 mkdir -p "$empty_still_cache"
-empty_still_rows=$(XDG_CACHE_HOME="$empty_still_cache" "$ROOT/shell/plugins/image-picker/list.sh" "$still_backgrounds")
+empty_still_rows=$(XDG_CACHE_HOME="$empty_still_cache" "$ROOT/shell/plugins/image_picker/list.sh" "$still_backgrounds")
 grep -Fqx "$still_backgrounds/plain.png"$'\t'"$still_backgrounds/plain.png" <<<"$empty_still_rows" ||
   fail "direct picker falls back to original still image when cache is empty" "$empty_still_rows"
 pass "direct picker handles legacy thumbnails, backslash paths, and empty caches"
