@@ -676,7 +676,7 @@ colors = "#00c000 #ffe000 #ff3030"
 | Key | What it sets |
 | --- | --- |
 | `shape` | `halo`, the default, `ribbons`, `bars` (glossy tubes), `blocks` (squares, as on an old equalizer) or `orb` (a glass ball of colored water) |
-| `colors` | One to three colors. `bars` run from the first in the middle to the last at the sides, `blocks` from the first at the bottom to the last at the top, and the water in an `orb` from the first at the bottom to the last at the top. Without it, the accent and its neighbors |
+| `colors` | One to three colors. `bars` run from the first in the middle to the last at the sides, `blocks` from the first at the bottom to the last at the top, and the water in an `orb` from the first at the bottom to the last at the top. Without it, the accent in the middle and, on each side, the theme's red, green, yellow, blue, magenta or cyan that is nearest in hue to the accent's neighbor on the color wheel |
 | `size` | How wide it is, 48 to 400 pixels. Every shape has its own default: 104 for `halo` and `orb`, 128 for `bars` and `blocks`, 220 for `ribbons` |
 | `speed` | How fast it moves on its own, from 0 to 3. 1 by default. At 0 it moves only with the user's voice, and stands still while Omi thinks and speaks |
 
