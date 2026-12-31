@@ -154,32 +154,32 @@ func RunSync(args []string) int {
 	return 0
 }
 
+func (s *Syncer) withLock(fn func() error) error {
+	lock, err := AcquireLock(s.LockPath, s.LockWait)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	return fn()
+}
+
 // Dispatch executes the given omarchy-boot-sync subcommand and arguments.
 func (s *Syncer) Dispatch(args []string) error {
 	if len(args) == 0 {
 		return errors.New("usage: omarchy-boot-sync sync | import PKGBASE KVER VMLINUZ INITRAMFS [SIGNED_VMLINUZ] | pin NUMBER | windows | verify | status | restore-stage SNAPSHOT|backup | restore-cancel | restore-commit")
 	}
-	withLock := func(fn func() error) error {
-		lock, err := AcquireLock(s.LockPath, s.LockWait)
-		if err != nil {
-			return err
-		}
-		defer lock.Close()
-		return fn()
-	}
-
 	switch args[0] {
 	case "sync":
-		return withLock(s.CmdSync)
+		return s.withLock(s.CmdSync)
 	case "import":
-		return withLock(func() error {
+		return s.withLock(func() error {
 			if err := s.CheckStore(); err != nil {
 				return err
 			}
 			return s.CmdImport(args[1:])
 		})
 	case "pin":
-		return withLock(func() error {
+		return s.withLock(func() error {
 			if err := s.CheckStore(); err != nil {
 				return err
 			}
@@ -196,14 +196,14 @@ func (s *Syncer) Dispatch(args []string) error {
 		fmt.Fprintln(s.Stdout, cmdline)
 		return nil
 	case "prefer":
-		return withLock(func() error {
+		return s.withLock(func() error {
 			if err := s.CheckStore(); err != nil {
 				return err
 			}
 			return s.CmdPrefer(args[1:])
 		})
 	case "windows":
-		return withLock(s.CmdWindows)
+		return s.withLock(s.CmdWindows)
 	case "preferred":
 		root := "/"
 		if s.TestMode {
@@ -218,32 +218,21 @@ func (s *Syncer) Dispatch(args []string) error {
 		}
 		return nil
 	case "secure-check":
-		return withLock(s.CmdSecureCheck)
+		return s.withLock(s.CmdSecureCheck)
 	case "secure-enable":
-		return withLock(s.CmdSecureEnable)
+		return s.withLock(s.CmdSecureEnable)
 	case "secure-disable":
-		return withLock(s.CmdSecureDisable)
+		return s.withLock(s.CmdSecureDisable)
 	case "verify":
-		return withLock(s.CmdVerify)
+		return s.withLock(s.CmdVerify)
 	case "status":
 		return s.CmdStatus()
 	case "restore-stage":
-		return withLock(func() error { return s.CmdRestoreStage(args[1:]) })
+		return s.withLock(func() error { return s.CmdRestoreStage(args[1:]) })
 	case "restore-cancel":
-		return withLock(s.CmdRestoreCancel)
+		return s.withLock(s.CmdRestoreCancel)
 	case "restore-commit":
-		var missing []string
-		if err := withLock(func() error {
-			var err error
-			missing, err = s.restoreCommitLocked()
-			return err
-		}); err != nil {
-			return err
-		}
-		if s.rebuildRestoredKernels(missing) {
-			_ = withLock(func() error { return s.clearPendingRestoreRebuild(missing) })
-		}
-		return nil
+		return s.CmdRestoreCommit()
 	default:
 		return errors.New("usage: omarchy-boot-sync sync | import PKGBASE KVER VMLINUZ INITRAMFS [SIGNED_VMLINUZ] | pin NUMBER | windows | verify | status | restore-stage SNAPSHOT|backup | restore-cancel | restore-commit")
 	}
@@ -2575,12 +2564,22 @@ func (s *Syncer) syncToStderr() error {
 }
 
 func (s *Syncer) CmdRestoreCommit() error {
-	missing, err := s.restoreCommitLocked()
-	if err != nil {
+	var missing []string
+	if err := s.withLock(func() error {
+		var err error
+		missing, err = s.restoreCommitLocked()
+		return err
+	}); err != nil || len(missing) == 0 {
 		return err
 	}
-	if s.rebuildRestoredKernels(missing) {
-		_ = s.clearPendingRestoreRebuild(missing)
+
+	// Rebuild calls back into import and sync, which both take boot.lock.
+	if s.Runner.RunAttached(nil, s.Stderr, s.Stderr, "omarchy-boot-rebuild", missing...) != 0 {
+		s.warn("could not rebuild boot image for %s; run omarchy-boot-rebuild", strings.Join(missing, ", "))
+		return nil
+	}
+	if err := s.withLock(func() error { return s.clearPendingRestoreRebuild(missing) }); err != nil {
+		s.warn("could not update pending kernel rebuilds: %v", err)
 	}
 	return nil
 }
@@ -2606,17 +2605,6 @@ func (s *Syncer) missingSecondaryKernels(kernels []KernelInfo, skipPkgbase strin
 	return missing
 }
 
-func (s *Syncer) rebuildRestoredKernels(missing []string) bool {
-	if len(missing) == 0 {
-		return false
-	}
-	if s.Runner.RunAttached(nil, s.Stderr, s.Stderr, "omarchy-boot-rebuild", missing...) != 0 {
-		s.warn("could not rebuild boot image for %s; run omarchy-boot-rebuild", strings.Join(missing, ", "))
-		return false
-	}
-	return true
-}
-
 func (s *Syncer) clearPendingRestoreRebuild(rebuilt []string) error {
 	kernels, _, err := s.RootKernels(s.CommitRoot)
 	if err != nil {
@@ -2624,6 +2612,34 @@ func (s *Syncer) clearPendingRestoreRebuild(rebuilt []string) error {
 	}
 	remaining := s.missingSecondaryKernels(kernels, "", rebuilt)
 	return s.stateSet("restore_rebuild", strings.Join(remaining, ","))
+}
+
+func (s *Syncer) retryRestoreRebuild() ([]string, error) {
+	pending, err := s.stateGet("restore_rebuild")
+	if err != nil || pending == "" {
+		return nil, err
+	}
+	atUUID, err := s.subvolUUID(filepath.Join(s.Top, "@"))
+	if err != nil || atUUID == "" {
+		return nil, nil
+	}
+	commitUUID, err := s.subvolUUID(s.CommitRoot)
+	if err != nil || commitUUID != atUUID {
+		return nil, nil
+	}
+	kernels, _, err := s.RootKernels(s.CommitRoot)
+	if err != nil {
+		return nil, err
+	}
+	remaining := s.missingSecondaryKernels(kernels, "", strings.Split(pending, ","))
+	if len(remaining) == 0 {
+		// Import updates current before sync publishes the image on the ESP.
+		if err := s.syncToStderr(); err != nil {
+			return nil, err
+		}
+		return nil, s.stateSet("restore_rebuild", "")
+	}
+	return remaining, nil
 }
 
 func (s *Syncer) restoreCommitLocked() ([]string, error) {
@@ -2635,27 +2651,7 @@ func (s *Syncer) restoreCommitLocked() ([]string, error) {
 	}
 	journal := filepath.Join(s.Store, "restore/journal")
 	if !IsRegularFile(journal) {
-		pending, err := s.stateGet("restore_rebuild")
-		if err != nil || pending == "" {
-			return nil, err
-		}
-		atUUID, err := s.subvolUUID(filepath.Join(s.Top, "@"))
-		if err != nil || atUUID == "" {
-			return nil, nil
-		}
-		commitUUID, err := s.subvolUUID(s.CommitRoot)
-		if err != nil || commitUUID != atUUID {
-			return nil, nil
-		}
-		kernels, _, err := s.RootKernels(s.CommitRoot)
-		if err != nil {
-			return nil, err
-		}
-		remaining := s.missingSecondaryKernels(kernels, "", strings.Split(pending, ","))
-		if len(remaining) == 0 {
-			return nil, s.stateSet("restore_rebuild", "")
-		}
-		return remaining, nil
+		return s.retryRestoreRebuild()
 	}
 	state, err := KVGet(journal, "STATE")
 	if err != nil {
@@ -2666,6 +2662,13 @@ func (s *Syncer) restoreCommitLocked() ([]string, error) {
 		return nil, err
 	}
 
+	// A power loss can leave the completed journal in place before the rename.
+	if state == "done" {
+		if err := os.Rename(journal, filepath.Join(s.Store, "restore", "done-"+tx)); err != nil {
+			return nil, err
+		}
+		return s.retryRestoreRebuild()
+	}
 	if state == "failed" {
 		staged, err := KVGet(journal, "STAGED")
 		if err != nil {
