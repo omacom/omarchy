@@ -180,6 +180,36 @@ EOF
   fail "terminal without X-TerminalArgDir changes directory before launching" "$(cat "$launch_out")"
 pass "plain terminal launch resolves xdg-terminals.list directly, falls back for complex entries, and sets OOMPolicy=continue"
 
+# Ghostty's entry: Exec= carries an argument and DBusActivatable=true, which
+# xdg-terminal-exec ignores, so both launch directly with that argument kept.
+printf '#!/bin/bash\nexit 0\n' >"$launch_bin/ghostty"
+chmod +x "$launch_bin/ghostty"
+printf 'ghostty.desktop\n' >"$launch_cfg/xdg-terminals.list"
+write_ghostty_entry() {
+  cat >"$launch_data/applications/ghostty.desktop" <<EOF
+[Desktop Entry]
+TryExec=ghostty
+Exec=$1
+DBusActivatable=true
+X-TerminalArgDir=--working-directory=
+X-TerminalArgAppId=--class=
+X-TerminalArgExec=-e
+EOF
+}
+write_ghostty_entry "ghostty --gtk-single-instance=true"
+[[ $(run_launch) == *"OPTS=-p OOMPolicy=continue ARGS=ghostty --gtk-single-instance=true --working-directory=$work_dir" ]] ||
+  fail "an Exec= with arguments launches directly and keeps them" "$(cat "$launch_out")"
+[[ $(run_launch --app-id=org.omarchy.btop -e btop) == *"ARGS=ghostty --gtk-single-instance=true --working-directory=$work_dir --class=org.omarchy.btop -e btop" ]] ||
+  fail "an Exec= with arguments takes --app-id and a command" "$(cat "$launch_out")"
+for exec_line in 'ghostty --title="My Terminal"' 'ghostty %U' 'ghostty --title=a\sb' 'ghostty $HOME'; do
+  write_ghostty_entry "$exec_line"
+  [[ $(run_launch) == *"ARGS=xdg-terminal-exec --dir=$work_dir" ]] ||
+    fail "an Exec= that needs real parsing falls back to xdg-terminal-exec" "$exec_line: $(cat "$launch_out")"
+done
+pass "an Exec= of plain words launches directly with its arguments, and one that needs parsing falls back"
+
+printf 'foot.desktop\n' >"$launch_cfg/xdg-terminals.list"
+
 [[ $(OMARCHY_TEST_TINY=1 run_launch) == "PWD=$work_dir OPTS=-p OOMPolicy=continue ARGS=foot" ]] ||
   fail "Tiny terminal launch also uses omarchy-launch-app with OOMPolicy=continue" "$(cat "$launch_out")"
 pass "Tiny terminal launch uses omarchy-launch-app with OOMPolicy=continue"

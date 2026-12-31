@@ -69,7 +69,7 @@ executable_present() {
 resolve_plain_terminal() {
   local list_dir desktop list line desktop_id data_dir desktop_file
   local in_entry try_exec exec_line dir_arg app_id_arg exec_arg
-  local -a config_dirs data_dirs desktops list_dirs
+  local -a config_dirs data_dirs desktops list_dirs exec_words
   local -A excluded=()
 
   IFS=: read -ra config_dirs <<<"${XDG_CONFIG_HOME:-$HOME/.config}:${XDG_CONFIG_DIRS:-/etc/xdg}"
@@ -118,7 +118,7 @@ resolve_plain_terminal() {
               (( in_entry )) && break
             elif (( in_entry )); then
               case "$line" in
-                Hidden=true | DBusActivatable=true | OnlyShowIn=* | NotShowIn=*) return 1 ;;
+                Hidden=true | OnlyShowIn=* | NotShowIn=*) return 1 ;;
                 TryExec=*) try_exec=${line#TryExec=} ;;
                 Exec=*) exec_line=${line#Exec=} ;;
                 X-TerminalArgDir=*) dir_arg=${line#X-TerminalArgDir=} ;;
@@ -131,18 +131,21 @@ resolve_plain_terminal() {
             fi
           done <"$desktop_file"
 
-          # Only fast-path simple single-token Exec= and simple arg specs (no
-          # spaces, quotes, escapes, or field codes)
-          [[ -n $exec_line && $exec_line != *[[:space:]\"\'\\\%]* ]] || return 1
+          # Only fast-path an Exec= of plain words (no quotes, escapes, field
+          # codes, or other characters the spec reserves) and simple arg specs.
+          # DBusActivatable is ignored, as xdg-terminal-exec does.
+          [[ $exec_line != *[\"\'\\\%\`\$\<\>\~\|\&\;\*\?\#\(\)]* ]] || return 1
+          read -ra exec_words <<<"$exec_line"
+          (( ${#exec_words[@]} )) || return 1
           [[ $dir_arg != *[[:space:]\"\'\\]* ]] || return 1
           [[ $app_id_arg != *[[:space:]\"\'\\]* ]] || return 1
           [[ $exec_arg != *[[:space:]\"\'\\]* ]] || return 1
           if [[ -n $try_exec ]] && ! executable_present "$try_exec"; then
             break
           fi
-          executable_present "$exec_line" || break
+          executable_present "${exec_words[0]}" || break
 
-          TERMINAL_EXEC=$exec_line
+          TERMINAL_EXEC=("${exec_words[@]}")
           TERMINAL_DIR_ARG=$dir_arg
           TERMINAL_APP_ID_ARG=$app_id_arg
           TERMINAL_EXEC_ARG=$exec_arg
@@ -184,7 +187,7 @@ if (( can_fast_path )) && resolve_plain_terminal &&
   # OOMPolicy=continue keeps the terminal, shell, and coding agent alive when
   # the kernel cgroup OOM killer stops a single runaway child process; systemd
   # scopes otherwise default to OOMPolicy=stop and SIGTERM the whole scope.
-  exec setsid omarchy-launch-app -p OOMPolicy=continue -- "$TERMINAL_EXEC" "${term_args[@]}"
+  exec setsid omarchy-launch-app -p OOMPolicy=continue -- "${TERMINAL_EXEC[@]}" "${term_args[@]}"
 else
   exec setsid omarchy-launch-app -p OOMPolicy=continue -- xdg-terminal-exec --dir="$cwd" "${fallback_args[@]}"
 fi
