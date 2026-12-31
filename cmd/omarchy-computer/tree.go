@@ -615,9 +615,6 @@ func (p *pane) place(all ...*element) {
 	}
 	boxes := p.bus.Extents(refs)
 	for i, e := range all {
-		if i >= len(boxes) {
-			break
-		}
 		box := boxes[i]
 		if box == nil || box.Width <= 0 || box.Height <= 0 {
 			continue
