@@ -152,9 +152,12 @@ mkdir -p "$add_bin"
 cat >"$add_bin/pacman" <<'EOF'
 #!/bin/bash
 if [[ $1 == "-Q" ]]; then
-  pkg="${!#}"
-  grep -qxF "$pkg" "$TEST_TMP/installed" 2>/dev/null
-  exit $?
+  shift
+  [[ ${1:-} == "--" ]] && shift
+  for pkg in "$@"; do
+    grep -qxF "$pkg" "$TEST_TMP/installed" 2>/dev/null || exit 1
+  done
+  exit 0
 fi
 if [[ $1 == "-S" ]]; then
   printf '%s\n' "$*" >>"$TEST_TMP/pkg-add-calls"
@@ -303,9 +306,12 @@ test_curated_package_routes
 cat >"$add_bin/pacman" <<'EOF'
 #!/bin/bash
 if [[ $1 == "-Q" ]]; then
-  pkg="${!#}"
-  grep -qxF "$pkg" "$TEST_TMP/installed" 2>/dev/null
-  exit $?
+  shift
+  [[ ${1:-} == "--" ]] && shift
+  for pkg in "$@"; do
+    grep -qxF "$pkg" "$TEST_TMP/installed" 2>/dev/null || exit 1
+  done
+  exit 0
 fi
 if [[ $1 == "-S" ]]; then
   printf '%s\n' "$*" >>"$TEST_TMP/pkg-add-calls"
