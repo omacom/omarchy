@@ -1023,10 +1023,13 @@ Item {
       checkForUpdate();
     } else if (step.id === "theme") {
       themeBaseline = "";
-      themeProbe.running = true;
+      themeProbe.read();
     } else if (step.id === "display") {
       lastScales = null;
       nightLight = null;
+      monitorsProbe.read();
+      sunsetProbe.running = true;
+      if (nightLightService) nightLightService.refresh();
     } else if (step.id === "tiling" || step.id === "layouts") {
       ensureTiling();
     } else if (step.id === "clipboard") {
@@ -1357,16 +1360,21 @@ Item {
   }
 
   // Theme: Omarchy's picker applies the theme itself; the step sees it in
-  // `omarchy theme current`.
-  Timer {
-    interval: 1000
-    repeat: true
-    running: root.opened && root.step !== null && root.step.id === "theme" && !root.ticked.apply
-    onTriggered: if (!themeProbe.running) themeProbe.running = true
+  // `omarchy theme current`, read again when the theme's name is written.
+  FileView {
+    path: root.opened && root.step !== null && root.step.id === "theme" && !root.ticked.apply
+      ? Quickshell.env("HOME") + "/.local/state/omarchy/current/theme.name" : ""
+    watchChanges: true
+    printErrors: false
+    // Reloading moves the watch to the new file when it was replaced.
+    onFileChanged: { reload(); themeProbe.read(); }
   }
 
   Process {
     id: themeProbe
+    property bool again: false
+    function read() { if (running) again = true; else running = true; }
+    onExited: if (again) { again = false; Qt.callLater(read); }
     command: ["omarchy", "theme", "current"]
     stdout: StdioCollector {
       onStreamFinished: {
@@ -1404,20 +1412,18 @@ Item {
     }
   }
 
-  // Display: the scale and night light, as Hyprland reports them.
-  Timer {
-    interval: 1000
-    repeat: true
-    running: root.opened && root.step !== null && root.step.id === "display"
-    triggeredOnStart: true
-    onTriggered: {
-      if (!monitorsProbe.running) monitorsProbe.running = true;
-      if (!sunsetProbe.running) sunsetProbe.running = true;
-    }
-  }
+  // Display: the scale, as Hyprland reports it, and the night light. A new
+  // scale changes the size a screen has for windows.
+  readonly property bool displaying: opened && step !== null && step.id === "display"
+  readonly property string screenSizes: displaying
+    ? Quickshell.screens.map(function (s) { return s.name + " " + s.width + "x" + s.height; }).join(", ") : ""
+  onScreenSizesChanged: if (displaying) monitorsProbe.read()
 
   Process {
     id: monitorsProbe
+    property bool again: false
+    function read() { if (running) again = true; else running = true; }
+    onExited: if (again) { again = false; Qt.callLater(read); }
     command: ["hyprctl", "-j", "monitors"]
     stdout: StdioCollector {
       onStreamFinished: {
@@ -1433,17 +1439,29 @@ Item {
     }
   }
 
-  // hyprsunset only runs once the night light has been used, so "can't
-  // connect" is a reading too; any change from the first reading counts.
+  function nightLightRead(on) {
+    if (!displaying) return;
+    nightLight = Ui.nightLightStep(nightLight, on);
+    if (nightLight.done) tick("nightlight");
+  }
+
+  // Every way to switch the night light tells this service. It has no
+  // temperature when hyprsunset can't be asked, which says nothing new.
+  readonly property var nightLightService: shell ? shell.firstPartyServiceFor("omarchy.nightlight") : null
+  Connections {
+    target: root.displaying ? root.nightLightService : null
+    function onEnabledChanged() {
+      if (root.nightLightService.temperature !== null) root.nightLightRead(root.nightLightService.enabled);
+    }
+  }
+
+  // How the light is when the step begins. hyprsunset only runs once it has
+  // been used, so "can't connect" is a reading too.
   Process {
     id: sunsetProbe
     command: ["hyprctl", "hyprsunset", "temperature"]
     stdout: StdioCollector {
-      onStreamFinished: {
-        var t = Ui.nightLightStep(root.nightLight, Ui.nightLightOn(text));
-        root.nightLight = t;
-        if (t.done) root.tick("nightlight");
-      }
+      onStreamFinished: if (root.nightLight === null) root.nightLightRead(Ui.nightLightOn(text))
     }
   }
 
@@ -1493,19 +1511,11 @@ Item {
   }
 
   // Clipboard: the copy is seen when the sample line reaches the clipboard.
-  Timer {
-    interval: 800
-    repeat: true
-    running: root.opened && root.step !== null && root.step.id === "clipboard" && !root.ticked.copy
-    onTriggered: if (!clipboardProbe.running) clipboardProbe.running = true
-  }
-
   Process {
-    id: clipboardProbe
-    command: ["wl-paste", "--no-newline"]
-    stdout: StdioCollector {
-      onStreamFinished: if (String(text).indexOf(root.clipboardSample) >= 0) root.tick("copy")
-    }
+    running: root.opened && root.step !== null && root.step.id === "clipboard" && !root.ticked.copy
+    command: ["setpriv", "--pdeathsig", "TERM", "wl-paste", "--type", "text", "--watch",
+      "sh", "-c", 'grep -qF -- "$1" && echo copied', "sh", root.clipboardSample]
+    stdout: SplitParser { onRead: root.tick("copy") }
   }
 
   Timer {

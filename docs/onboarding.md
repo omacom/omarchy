@@ -19,7 +19,7 @@ The run is saved after every change in `~/.local/state/omarchy/onboarding.json` 
 
 - `Onboarding.qml` does the wiring: it loads the state, listens to Hyprland, runs probes and actions, and owns the two windows (centered and corner card).
 - `lib/` holds the logic in plain JS that Node can load without a shell: `Engine.js` is the state machine, `Drills.js` the trackers that tick sub-tasks, `Ui.js` the view helpers, `Copy.js` the text. Put logic there, not in QML.
-- `steps.json` lists the steps, their sub-tasks, key names and required commands. Its text comes from `Copy.js`, through the `onboarding.*` keys in `default/i18n/en/shell.json`.
+- `steps.json` lists the steps, their sub-tasks and key names. Its text comes from `Copy.js`, through the `onboarding.*` keys in `default/i18n/en/shell.json`.
 - `ui/` holds the views. Text goes through `ui/Words.qml` at one of its levels, never at a size of its own.
 - `omi/` is a copy of the Omi mascot from [Meet Omi](https://github.com/tahayvr/meet-omi); `omi/SOURCE` names the commit. Fix it there, not here.
 - The `*.sh` scripts are the probes and helpers the overlay runs.
