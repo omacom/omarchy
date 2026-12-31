@@ -328,6 +328,7 @@ if command -v pipewire >/dev/null 2>&1 && command -v pw-link >/dev/null 2>&1; th
   mkdir -p "$pw_tmp/home" "$pw_tmp/rt" "$pw_tmp/cfg/pipewire/pipewire.conf.d"
   cat >"$pw_tmp/cfg/pipewire/pipewire.conf.d/99-test-mic.conf" <<'PWCONF'
 context.objects = [
+  { factory = metadata args = { metadata.name = default } }
   { factory = adapter
     args = {
       factory.name     = support.null-audio-sink
@@ -363,16 +364,13 @@ PWCONF
     pipewire >"$pw_tmp/pw.log" 2>&1 &
   pw_pid=$!
   for _ in {1..50}; do
-    [[ -S "$pw_tmp/rt/pipewire-0" ]] && break
-    sleep 0.1
-  done
-  for _ in {1..50}; do
     PIPEWIRE_RUNTIME_DIR="$pw_tmp/rt" pw-link -o 2>/dev/null | grep -qx 'test_mic:monitor_MONO' && break
     sleep 0.1
   done
+  PIPEWIRE_RUNTIME_DIR="$pw_tmp/rt" pw-metadata 0 default.audio.source '{"name":"test_mic"}' Spa:String:JSON
   PIPEWIRE_RUNTIME_DIR="$pw_tmp/rt" run_qml_fixture audio-input-meter \
     "input peak monitor skips idle mic, tracks active recordings, and ignores its own link" \
-    Commons plugins
+    Commons Ui plugins
   kill "$pw_pid" 2>/dev/null || true
   wait "$pw_pid" 2>/dev/null || true
   pw_pid=""
