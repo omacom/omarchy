@@ -1,0 +1,9 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Google Services
+Comment=Install Gmail, Calendar, Drive, Docs, Meet, and more
+Exec=omarchy-install-progress --apps google --icon google-services "Google Services" omarchy-install-service-google
+Icon=google-services
+Terminal=false
+StartupNotify=false

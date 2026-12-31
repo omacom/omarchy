@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Omacut</title>
+  <path fill="#333344" stroke="#333344" stroke-width=".06" d="M13 1h5v1h-5zM12 2h1v3h-1zM18 2h1v3h-1zM13 5h1v3h-1zM17 5h1v3h-1zM2 6h11v2h-11zM14 6h1v23h-1zM16 6h1v2h-1zM18 6h11v2h-11zM1 7h1v18h-1zM29 7h1v1h-1zM2 8h2v18h-2zM6 8h2v4h-2zM10 8h2v4h-2zM18 8h2v4h-2zM22 8h2v4h-2zM26 8h2v4h-2zM30 8h1v2h-1zM4 10h2v2h-2zM8 10h2v2h-2zM12 10h2v2h-2zM16 10h2v2h-2zM20 10h2v2h-2zM24 10h2v2h-2zM28 10h2v12h-2zM16 12h1v10h-1zM27 12h1v14h-1zM4 20h10v2h-10zM17 20h10v2h-10zM6 22h2v4h-2zM10 22h2v4h-2zM18 22h2v4h-2zM22 22h2v4h-2zM26 22h1v4h-1zM30 22h1v2h-1zM4 24h2v2h-2zM8 24h2v2h-2zM12 24h2v2h-2zM16 24h2v2h-2zM20 24h2v2h-2zM24 24h2v2h-2zM28 24h2v1h-2zM28 25h1v1h-1zM16 26h1v3h-1zM15 29h1v1h-1z"/>
+  <path fill="#dd5544" stroke="#dd5544" stroke-width=".06" d="M13 2h5v3h-5zM14 5h3v1h-3zM15 6h1v23h-1z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M19 3h1v3h-1zM18 5h1v1h-1zM31 9h1v2h-1zM30 10h1v12h-1zM31 23h1v2h-1zM30 24h1v2h-1zM29 25h1v2h-1zM3 26h11v1h-11zM17 26h12v1h-12zM17 27h1v3h-1zM16 29h1v2h-1z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M4 8h2v2h-2zM8 8h2v2h-2zM12 8h2v2h-2zM16 8h2v2h-2zM20 8h2v2h-2zM24 8h2v2h-2zM28 8h2v2h-2zM4 22h2v2h-2zM8 22h2v2h-2zM12 22h2v2h-2zM16 22h2v2h-2zM20 22h2v2h-2zM24 22h2v2h-2zM28 22h2v2h-2z"/>
+  <path fill="#9999dd" stroke="#9999dd" stroke-width=".06" d="M4 12h10v4h-10zM17 12h10v4h-10z"/>
+  <path fill="#338844" stroke="#338844" stroke-width=".06" d="M4 16h10v4h-10zM17 16h10v4h-10z"/>
+</svg>

@@ -1,29 +1,29 @@
-# Aparatinės įrangos tapatumo patvirtinimas
+# Aparatinės įrangos autentifikavimas
 
-Neturite kaskart vesti slaptažodžio. Omarchy gali patvirtinti jūsų tapatybę naudodama jūsų nešiojamojo kompiuterio piršto antspaudo jutiklį arba FIDO2 saugos raktą. Abu nustatomi Omarchy meniu (`Super + Space`).
+Jums nereikia kiekvieną kartą įvesti slaptažodžio. Omarchy gali jus autentifikuoti naudodama jūsų nešiojamojo kompiuterio piršto atspaudų jutiklį arba FIDO2 saugos raktą. Abu nustatomi iš Omarchy meniu (`Super + Space`).
 
-| | Piršto antspaudas | FIDO2 raktas |
+| | Piršto atspaudas | FIDO2 raktas |
 | --- | --- | --- |
 | Atrakinimas iš užrakinimo ekrano | Taip | Ne |
 | `sudo` terminale | Taip | Taip |
 | Sistemos autorizavimo užklausos | Taip | Taip |
 
-### Piršto antspaudo tapatumo patvirtinimas
+### Autentifikavimas piršto atspaudu
 
-Omarchy meniu paleiskite _Setup > Security > Fingerprint_. Atsidarys viso ekrano piršto antspaudas, kuris užsipildys jums liečiant jutiklį. Fone Omarchy įdiegs piršto antspaudų paketą, nuskaitys jūsų antspaudą ir jį patikrins.
+Omarchy meniu paleiskite _Nustatymas > Sauga > Piršto atspaudas_. Atsidarys viso ekrano piršto atspaudo vaizdas, kuris užsipildys jums liečiant jutiklį. Fone Omarchy įdiegia piršto atspaudų paketą, surenka jūsų atspaudą ir jį patvirtina.
 
-Nuo tada piršto antspaudu galėsite atrakinti kompiuterį iš užrakinimo ekrano (kurį galite įjungti paspaudę `Super + Ctrl + L`), įjungti sudo režimą ir patvirtinti sistemos užklausas.
+Nuo tada piršto atspaudu galėsite atrakinti kompiuterį iš užrakinimo ekrano (kurį galite įjungti paspaudę `Super + Ctrl + L`), įjungti sudo režimą ir autorizuoti sistemos užklausas.
 
-Keletas dalykų, kuriuos verta žinoti:
+Keli dalykai, kuriuos verta žinoti:
 
-- Kai užrakinimo ekranas išjungs ekraną, jutiklis ims ilsėtis, kad taupytų energiją, todėl prieš liesdami jį pažadinkite ekraną bet kuriuo klavišu arba jutikliniu kilimėliu.
-- Kai nešiojamojo kompiuterio dangtis uždarytas, piršto antspaudo užklausa automatiškai praleidžiama, todėl iškart pereisite prie slaptažodžio užklausos, užuot laukę jutiklio, kurio negalite pasiekti.
-- Jei tenka dirbti su išorine klaviatūra, kurioje jutiklio nėra, paspauskite `Ctrl + C`, kai `sudo` paprašys jūsų piršto antspaudo.
+- Kai užrakinimo ekranas išjungia ekraną, jutiklis ilsisi, kad taupytų energiją, todėl prieš jį liesdami pažadinkite ekraną bet kuriuo klavišu arba jutikliniu kilimėliu.
+- Kai jūsų nešiojamojo kompiuterio dangtis uždarytas, piršto atspaudo užklausa automatiškai praleidžiama, todėl iškart pereinate prie slaptažodžio užklausos, užuot laukę jutiklio, kurio negalite pasiekti.
+- Jei jums tenka dirbti su išorine klaviatūra, kurioje nėra jutiklio, paspauskite `Ctrl + C`, kai `sudo` paprašys jūsų piršto atspaudo.
 
-Pašalinkite piršto antspaudo tapatumo patvirtinimą pasirinkę _Remove > Security > Fingerprint_.
+Autentifikavimą piršto atspaudu pašalinkite naudodami _Šalinimas > Sauga > Piršto atspaudas_.
 
-### FIDO2 tapatumo patvirtinimas
+### Autentifikavimas naudojant FIDO2
 
-Jei naudojate FIDO2 įrenginį, nustatykite jį pasirinkę _Setup > Security > Fido2_. Jis veikia su `sudo` ir sistemos autorizavimo užklausomis, bet ne su kompiuterio atrakinimu.
+Jei naudojate FIDO2 įrenginį, nustatykite jį naudodami _Nustatymas > Sauga > Saugos raktas_. Jis veikia su `sudo` ir sistemos autorizavimo užklausomis, bet ne su kompiuterio atrakinimu.
 
-Pašalinkite jį pasirinkę _Remove > Security > Fido2_.
+Pašalinkite jį naudodami _Šalinimas > Sauga > Saugos raktas_.

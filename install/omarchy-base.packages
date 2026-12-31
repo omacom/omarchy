@@ -27,7 +27,6 @@ docker
 docker-buildx
 docker-compose
 dosfstools
-dotnet-runtime
 exfatprogs
 expac
 eza
@@ -105,7 +104,10 @@ omacut
 omaview
 omawrite
 omarchy-boot-secure
+omarchy-dictation
 omarchy-nvim
+# Omarchy's English voice, which Omi speaks with. Brings omarchy-speech, to hear with.
+omarchy-voice
 omarchy-hyprland-titlebars
 # Local model recipes and their engine.
 omarchy-local-ai
@@ -126,7 +128,6 @@ pacman-contrib
 pamixer
 papers
 pi-coding-agent
-pinta
 plain
 playwright-cli
 plocate
@@ -135,11 +136,13 @@ plocate
 plymouth
 podman
 postgresql-libs
+python-cairo
 python-gobject
 python-poetry-core
 qt6-base
 qt6-declarative
 qt6-multimedia
+qt6-shadertools
 qt6-svg
 qt6-wayland
 qtengine
@@ -155,8 +158,8 @@ seatd
 signed
 slurp
 socat
+ssh-tpm-agent
 starship
-superwhisper-bin
 sway
 system-config-printer
 terminus-font
@@ -174,7 +177,6 @@ ufw-docker
 unzip
 usage
 uv
-uwsm
 vi
 whois
 wireless-regdb

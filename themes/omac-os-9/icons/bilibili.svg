@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Bilibili</title>
+  <path fill="#0d363d" stroke="#0d363d" stroke-width=".06" d="M9 5h3v1h-3zM20 5h3v1h-3zM8 6h1v3h-1zM12 6h1v1h-1zM19 6h1v1h-1zM23 6h1v3h-1zM13 7h1v1h-1zM18 7h1v1h-1zM7 8h1v1h-1zM9 8h1v1h-1zM14 8h4v1h-4zM22 8h1v1h-1zM24 8h1v1h-1zM5 9h2v1h-2zM25 9h2v1h-2zM4 10h1v2h-1zM27 10h1v2h-1zM3 12h1v11h-1zM28 12h1v11h-1zM4 23h1v2h-1zM27 23h1v2h-1zM5 25h1v1h-1zM26 25h1v1h-1zM6 26h3v1h-3zM23 26h3v1h-3zM9 27h14v1h-14z"/>
+  <path fill="#85bdc6" stroke="#85bdc6" stroke-width=".06" d="M9 6h2v1h-2zM20 6h2v1h-2zM19 7h1v1h-1zM10 8h1v1h-1zM18 8h1v1h-1zM7 9h3v1h-3zM14 9h4v1h-4zM22 9h2v1h-2zM5 10h2v1h-2zM25 10h1v1h-1zM5 11h1v1h-1zM4 12h1v10h-1zM5 23h1v1h-1z"/>
+  <path fill="#196672" stroke="#196672" stroke-width=".06" d="M11 6h1v1h-1zM22 6h1v2h-1zM9 7h1v1h-1zM12 7h1v1h-1zM13 8h1v1h-1zM21 8h1v1h-1zM24 9h1v1h-1zM26 10h1v2h-1zM27 12h1v11h-1zM4 22h1v1h-1zM26 23h1v2h-1zM5 24h1v1h-1zM6 25h3v1h-3zM23 25h3v1h-3zM9 26h14v1h-14z"/>
+  <path fill="#228899" stroke="#228899" stroke-width=".06" d="M10 7h2v1h-2zM20 7h2v1h-2zM11 8h2v3h-2zM19 8h2v3h-2zM10 9h1v2h-1zM13 9h1v2h-1zM18 9h1v2h-1zM21 9h1v2h-1zM7 10h3v1h-3zM14 10h4v1h-4zM22 10h3v1h-3zM6 11h3v1h-3zM23 11h3v1h-3zM5 12h2v11h-2zM25 12h2v11h-2zM11 15h2v4h-2zM19 15h2v4h-2zM6 23h2v2h-2zM24 23h2v2h-2zM8 24h16v1h-16zM9 25h14v1h-14z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M24 7h1v1h-1zM28 11h1v1h-1zM29 13h1v11h-1zM28 23h1v3h-1zM27 25h1v2h-1zM26 26h1v2h-1zM7 27h2v1h-2zM23 27h3v1h-3zM10 28h14v1h-14z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M9 11h14v4h-14zM7 12h2v11h-2zM23 12h2v11h-2zM9 15h2v9h-2zM13 15h6v9h-6zM21 15h2v9h-2zM11 19h2v5h-2zM19 19h2v5h-2zM8 23h1v1h-1zM23 23h1v1h-1z"/>
+</svg>

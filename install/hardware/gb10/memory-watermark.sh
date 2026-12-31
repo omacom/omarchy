@@ -1,3 +1,8 @@
+# Superseded for new installs by install/hardware/low-memory.sh, which scales
+# vm.watermark_scale_factor inversely with RAM for all >16 GiB machines (10 on
+# >68 GiB, including GB10). Kept on disk for migrations/1795081497.sh and older
+# queued image manifests.
+#
 # Omarchy keeps ~1.25% of memory free (vm.watermark_scale_factor=125 in
 # 99-omarchy-sysctl.conf) so kswapd reclaims ahead of allocations. On a GB10's
 # 128 GB that's ~3 GiB the kernel keeps evicting to hold free, out of memory
