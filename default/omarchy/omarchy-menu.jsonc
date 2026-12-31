@@ -163,6 +163,7 @@
   "appearance.voice-effect.bars": {"icon":"󰍬","label":"Bars","localSearch":true,"checked":"[[ \"$(omarchy-voice effect --current)\" == \"bars\" ]]","action":"omarchy-voice effect bars"},
   "appearance.voice-effect.blocks": {"icon":"󰍬","label":"Blocks","localSearch":true,"checked":"[[ \"$(omarchy-voice effect --current)\" == \"blocks\" ]]","action":"omarchy-voice effect blocks"},
   "appearance.voice-effect.orb": {"icon":"󰍬","label":"Orb","localSearch":true,"checked":"[[ \"$(omarchy-voice effect --current)\" == \"orb\" ]]","action":"omarchy-voice effect orb"},
+  "appearance.voice-effect.clippy": {"icon":"󰍬","label":"Clippy","localSearch":true,"checked":"[[ \"$(omarchy-voice effect --current)\" == \"clippy\" ]]","action":"omarchy-voice effect clippy"},
   "appearance.branding": {"icon":"","iconFont":"omarchy","label":"Branding"},
   "appearance.branding.screensaver": {"icon":"󱄄","label":"Screensaver"},
   "appearance.branding.about": {"icon":"","label":"About"},

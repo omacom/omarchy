@@ -3,7 +3,8 @@ var BUILTIN_EFFECTS = {
   ribbons: "effects/RibbonsEffect.qml",
   bars: "effects/BarsEffect.qml",
   blocks: "effects/BlocksEffect.qml",
-  orb: "effects/OrbEffect.qml"
+  orb: "effects/OrbEffect.qml",
+  clippy: "effects/ClippyEffect.qml"
 }
 
 function normalizePhase(raw) {
