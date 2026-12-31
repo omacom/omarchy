@@ -327,6 +327,9 @@
   "appearance.voice-effect": {
     "label": "Omi"
   },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
   "appearance.voice-effect.clippy": {
     "label": "Clippy"
   },

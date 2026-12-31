@@ -675,9 +675,9 @@ colors = "#00c000 #ffe000 #ff3030"
 
 | Key | What it sets |
 | --- | --- |
-| `shape` | `halo`, the default, `ribbons`, `bars` (glossy tubes), `blocks` (squares, as on an old equalizer), `orb` (a glass ball of colored water) or `clippy` (a paper clip with eyes) |
-| `colors` | One to three colors. `bars` run from the first in the middle to the last at the sides, `blocks` from the first at the bottom to the last at the top, and the water in an `orb` from the first at the bottom to the last at the top. A `clippy` is made of the first and holds paper of the last. Without it, the accent and its neighbors |
-| `size` | How wide it is, 48 to 400 pixels. Every shape has its own default: 104 for `halo`, `orb` and `clippy`, 128 for `bars` and `blocks`, 220 for `ribbons` |
+| `shape` | `halo`, the default, `ribbons`, `bars` (glossy tubes), `blocks` (squares, as on an old equalizer), `orb` (a glass ball of colored water), `clippy` (a paper clip with eyes) or `omi` (the Omarchy logo with a face) |
+| `colors` | One to three colors. `bars` run from the first in the middle to the last at the sides, `blocks` from the first at the bottom to the last at the top, and the water in an `orb` from the first at the bottom to the last at the top. A `clippy` is made of the first and holds paper of the last. `omi` is drawn in the middle one, with its mouth and the voice in its ears in the last. Without it, the accent and its neighbors |
+| `size` | How wide it is, 48 to 400 pixels. Every shape has its own default: 104 for `halo`, `orb` and `clippy`, 118 for `omi`, 128 for `bars` and `blocks`, 220 for `ribbons` |
 | `speed` | How fast it moves on its own, from 0 to 3. 1 by default. At 0 it moves only with the user's voice, and stands still while Omi thinks and speaks |
 
 In a `theme.toml` the section is `[shell.omi]`, where `colors` can also name palette colors. A shape the user picked with `omarchy voice effect <name>` wins over the theme's, until they pick `auto`.
