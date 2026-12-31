@@ -3,9 +3,14 @@
 `bin/omarchy` maps spaced commands onto the flat `bin/omarchy-*` namespace:
 `omarchy theme set foo` becomes `exec bin/omarchy-theme-set foo`. There is no
 registry to maintain — every executable `bin/omarchy-*` file is a command
-(except compiled Go cores named `omarchy-*-core`, which are invoked by thin
-`bin/` wrappers and excluded from routing), and its filename is its default
-route. Metadata comments in the file header refine how it presents and routes;
+(except compiled Go and Rust cores placed in `bin/` named `omarchy-*-core`,
+such as the optional Rust `omarchy-cli-core` built from `cmd/omarchy-cli/`,
+which are invoked by thin `bin/` wrappers and excluded from routing), and its
+filename is its default route. When `omarchy-cli-core` (built from
+`cmd/omarchy-cli/`) is present and `OMARCHY_CLI_DISABLE_RUST` is not `1`,
+`bin/omarchy` delegates routing to `omarchy-cli-core router`; otherwise it
+runs the Bash implementation directly.
+Metadata comments in the file header refine how it presents and routes;
 the keys are documented in
 [`agents/skills/command-metadata.md`](../agents/skills/command-metadata.md).
 This document covers what that guide does not: how resolution and dispatch
@@ -94,12 +99,14 @@ only that group's filename-prefixed binaries rather than everything.
 
 The top-level `omarchy` listing is driven entirely by the hand-curated
 `GROUP_DESCRIPTIONS` table in `bin/omarchy`, which also titles each group's
-help. An entry there advertises the group even when every command in it is
-hidden — which is exactly why `apply` and `provision` have none: they route,
-but a listing entry would put install-time plumbing back in front of users
-(see the Command Naming section of `AGENTS.md`). Adding a browsable command
-group means adding its `GROUP_DESCRIPTIONS` entry; adding hidden plumbing
-means deliberately not doing so.
+help (the Rust `omarchy-cli-core` reads the same table from `bin/omarchy` at
+runtime so there is a single source of truth). An entry there advertises the
+group even when every command in it is hidden — which is exactly why `apply`
+and `provision` have none: they route, but a listing entry would put
+install-time plumbing back in front of users (see the Command Naming section
+of `AGENTS.md`). Adding a browsable command group means adding its
+`GROUP_DESCRIPTIONS` entry; adding hidden plumbing means deliberately not
+doing so.
 
 ## Introspection
 

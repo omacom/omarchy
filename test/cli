@@ -1155,38 +1155,59 @@ pass "a colliding alias runs the command help names"
 
 # The fast path only reads candidate headers: an unrelated command that can't
 # be read goes unnoticed by an alias dispatch, while help, which loads the
-# whole table, trips over it.
+# whole table, trips over it. Exercise both the Bash fallback and the Rust core
+# so a candidate-scan regression on either path is caught deterministically.
 # Root reads through the permission, so this check only means something for
 # an ordinary user.
 if (( EUID != 0 )); then
-  printf '#!/bin/bash\n\n# omarchy:summary=Unreadable unrelated command\necho unrelated\n' >"$TMPDIR/omarchy-zz-unreadable"
-  chmod 111 "$TMPDIR/omarchy-zz-unreadable"
-  stderr=$("$TMPDIR/omarchy" fastalias one 2>&1 >/dev/null)
-  [[ $stderr != *"Permission denied"* ]] || fail "an alias dispatch reads only the commands that can own its route"
-  stderr=$("$TMPDIR/omarchy" fastalias --help 2>&1 >/dev/null)
-  [[ $stderr == *"Permission denied"* ]] || fail "alias help still loads the whole table"
-  chmod 755 "$TMPDIR/omarchy-zz-unreadable"
-  rm -f "$TMPDIR/omarchy-zz-unreadable"
-  pass "an alias dispatch reads only the commands that can own its route"
+  assert_unreadable_header_isolation() {
+    local label="$1"
+    shift
 
-  # An unreadable executable earlier in the sorted glob must not abort the
-  # batch header scan and hide subsequent readable commands.
-  printf '#!/bin/bash\n\n# omarchy:summary=Unreadable first command\necho unreadable\n' >"$TMPDIR/omarchy-aa-unreadable"
-  printf '#!/bin/bash\n\n# omarchy:summary=Readable later command\necho readable\n' >"$TMPDIR/omarchy-zz-readable"
-  chmod 111 "$TMPDIR/omarchy-aa-unreadable"
-  chmod 755 "$TMPDIR/omarchy-zz-readable"
-  output=$("$TMPDIR/omarchy" commands 2>"$TMPDIR/unreadable.err")
-  [[ $(<"$TMPDIR/unreadable.err") == *"Permission denied"* ]] ||
-    fail "an unreadable command still reports permission denied" "$(<"$TMPDIR/unreadable.err")"
-  assert_output_contains "an unreadable command does not hide later commands" "$output" "omarchy zz readable"
-  chmod 755 "$TMPDIR/omarchy-aa-unreadable"
-  rm -f "$TMPDIR/omarchy-aa-unreadable" "$TMPDIR/omarchy-zz-readable" "$TMPDIR/unreadable.err"
+    printf '#!/bin/bash\n\n# omarchy:summary=Unreadable unrelated command\necho unrelated\n' >"$TMPDIR/omarchy-zz-unreadable"
+    chmod 111 "$TMPDIR/omarchy-zz-unreadable"
+    stderr=$(LC_ALL=C "$@" "$TMPDIR/omarchy" fastalias one 2>&1 >/dev/null)
+    [[ $stderr != *"Permission denied"* ]] ||
+      fail "an alias dispatch reads only the commands that can own its route ($label)"
+    stderr=$(LC_ALL=C "$@" "$TMPDIR/omarchy" fastalias --help 2>&1 >/dev/null)
+    [[ $stderr == *"Permission denied"* ]] ||
+      fail "alias help still loads the whole table ($label)"
+    chmod 755 "$TMPDIR/omarchy-zz-unreadable"
+    rm -f "$TMPDIR/omarchy-zz-unreadable"
+    pass "an alias dispatch reads only the commands that can own its route ($label)"
+
+    # An unreadable executable earlier in the sorted glob must not abort the
+    # batch header scan and hide subsequent readable commands.
+    printf '#!/bin/bash\n\n# omarchy:summary=Unreadable first command\necho unreadable\n' >"$TMPDIR/omarchy-aa-unreadable"
+    printf '#!/bin/bash\n\n# omarchy:summary=Readable later command\necho readable\n' >"$TMPDIR/omarchy-zz-readable"
+    chmod 111 "$TMPDIR/omarchy-aa-unreadable"
+    chmod 755 "$TMPDIR/omarchy-zz-readable"
+    output=$(LC_ALL=C "$@" "$TMPDIR/omarchy" commands 2>"$TMPDIR/unreadable.err")
+    [[ $(<"$TMPDIR/unreadable.err") == *"Permission denied"* ]] ||
+      fail "an unreadable command still reports permission denied ($label)" "$(<"$TMPDIR/unreadable.err")"
+    assert_output_contains "an unreadable command does not hide later commands ($label)" "$output" "omarchy zz readable"
+    chmod 755 "$TMPDIR/omarchy-aa-unreadable"
+    rm -f "$TMPDIR/omarchy-aa-unreadable" "$TMPDIR/omarchy-zz-readable" "$TMPDIR/unreadable.err"
+  }
+
+  assert_unreadable_header_isolation "bash" env OMARCHY_CLI_DISABLE_RUST=1
+  if [[ ${OMARCHY_CLI_DISABLE_RUST:-0} != "1" ]] &&
+    { [[ -x $ROOT/cmd/omarchy-cli/build/omarchy-cli-core ]] ||
+      command -v omarchy-cli-core >/dev/null 2>&1; }; then
+    assert_unreadable_header_isolation "rust" env OMARCHY_PATH="$ROOT"
+  fi
 fi
 
-# The same guarantee against the real command table, timed: an alias dispatch
-# that loads every header costs what help on it costs (about 47ms either way
-# without the candidates-only path, against 11ms with it). Timing both in the
-# same run keeps the check independent of how fast the machine is.
+# The same guarantee against the real command table, timed:
+# - In the Bash fallback (OMARCHY_CLI_DISABLE_RUST=1), an alias dispatch that
+#   loads every header costs what help on it costs (about 47ms either way
+#   without the candidates-only path, against 11ms with it). Timing both in the
+#   same run keeps the ratio check independent of how fast the machine is.
+# - When the Rust core is active, both alias dispatch and full-table help are
+#   dominated by wrapper/process startup (~9ms each), so the unreadable-command
+#   check above catches candidate-scan regressions deterministically while this
+#   timing check verifies both Rust paths stay under half of Bash's full-table
+#   load in the same run.
 make_tmpdir ROUTER_BIN
 cp -a "$ROOT/bin/." "$ROUTER_BIN/"
 # The real header, so the alias resolves as shipped, over a body that takes no
@@ -1215,16 +1236,37 @@ print(best)
 PY
 }
 
-[[ $("$ROUTER_BIN/omarchy" screenshot) == "screenshot-stub-ran" ]] || fail "omarchy screenshot dispatches to the capture command"
-alias_us=$(fastest_us "$ROUTER_BIN/omarchy" screenshot) || fail "timing alias dispatch failed"
-full_us=$(fastest_us "$ROUTER_BIN/omarchy" screenshot --help) || fail "timing full command table load failed"
+[[ $(OMARCHY_CLI_DISABLE_RUST=1 "$ROUTER_BIN/omarchy" screenshot) == "screenshot-stub-ran" ]] ||
+  fail "omarchy screenshot dispatches to the capture command (bash)"
+alias_us=$(OMARCHY_CLI_DISABLE_RUST=1 fastest_us "$ROUTER_BIN/omarchy" screenshot) ||
+  fail "timing bash alias dispatch failed"
+full_us=$(OMARCHY_CLI_DISABLE_RUST=1 fastest_us "$ROUTER_BIN/omarchy" screenshot --help) ||
+  fail "timing bash full command table load failed"
 alias_ms=$(printf '%d.%d' "$(( alias_us / 1000 ))" "$(( (alias_us % 1000) / 100 ))")
 full_ms=$(printf '%d.%d' "$(( full_us / 1000 ))" "$(( (full_us % 1000) / 100 ))")
 if (( alias_us * 2 > full_us )); then
-  printf 'omarchy screenshot took %sms; loading the whole table for its help took %sms.\n' "$alias_ms" "$full_ms" >&2
+  printf 'bash omarchy screenshot took %sms; loading the whole table for its help took %sms.\n' "$alias_ms" "$full_ms" >&2
   fail "an alias dispatch costs a fraction of loading the whole command table"
 fi
 pass "an alias dispatch costs a fraction of loading the whole command table (${alias_ms}ms vs ${full_ms}ms)"
+
+if [[ ${OMARCHY_CLI_DISABLE_RUST:-0} != "1" ]] &&
+  { [[ -x $ROOT/cmd/omarchy-cli/build/omarchy-cli-core ]] ||
+    command -v omarchy-cli-core >/dev/null 2>&1; }; then
+  [[ $(OMARCHY_PATH="$ROOT" "$ROUTER_BIN/omarchy" screenshot) == "screenshot-stub-ran" ]] ||
+    fail "omarchy screenshot dispatches to the capture command (rust)"
+  rust_alias_us=$(OMARCHY_PATH="$ROOT" fastest_us "$ROUTER_BIN/omarchy" screenshot) ||
+    fail "timing rust alias dispatch failed"
+  rust_full_us=$(OMARCHY_PATH="$ROOT" fastest_us "$ROUTER_BIN/omarchy" screenshot --help) ||
+    fail "timing rust full command table load failed"
+  rust_alias_ms=$(printf '%d.%d' "$(( rust_alias_us / 1000 ))" "$(( (rust_alias_us % 1000) / 100 ))")
+  rust_full_ms=$(printf '%d.%d' "$(( rust_full_us / 1000 ))" "$(( (rust_full_us % 1000) / 100 ))")
+  if (( rust_full_us * 2 > full_us || rust_alias_us * 2 > full_us )); then
+    printf 'rust omarchy screenshot took %sms; rust full-table help took %sms (bash full-table help took %sms).\n' "$rust_alias_ms" "$rust_full_ms" "$full_ms" >&2
+    fail "rust alias dispatch and full-table help stay faster than bash full-table load"
+  fi
+  pass "rust alias dispatch and full-table help stay faster than bash full-table load (${rust_alias_ms}ms / ${rust_full_ms}ms vs ${full_ms}ms)"
+fi
 
 # Routing and prefix help must not glob against filenames in the current
 # working directory or treat glob metacharacters in arguments as wildcards.

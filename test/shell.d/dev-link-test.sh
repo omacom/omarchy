@@ -170,6 +170,49 @@ grep -q 'sudo' "$log_file" || fail "dev link completes when packaged fallback co
   fail "checkout wrapper resolves and runs the packaged fallback core"
 pass "dev link drops a stale Go core and falls back to the packaged core on PATH"
 
+# Optional Rust cores (like cmd/omarchy-cli) are built when Cargo is available,
+# and fall back cleanly to Bash (removing any stale binary) when Cargo and a
+# packaged core are both absent so linking never aborts.
+mkdir -p "$checkout/cmd/omarchy-cli/build" "$checkout/cmd/omarchy-cli/target/release"
+touch "$checkout/cmd/omarchy-cli/Cargo.toml" "$checkout/cmd/omarchy-cli/build/omarchy-cli-core"
+printf '#!/bin/bash\nif [[ $1 == "build" && " $* " == *" --release "* && " $* " == *" --locked "* && " $* " == *" --target-dir $PWD/target "* && $PWD == */cmd/omarchy-cli ]]; then mkdir -p target/release; printf "#!/bin/bash\\necho rust-core-ok\\n" >target/release/omarchy-cli-core; chmod +x target/release/omarchy-cli-core; else exit 1; fi\n' >"$stub_bin/cargo"
+chmod +x "$stub_bin/cargo"
+install -m755 "$test_tmp/working-go" "$stub_bin/go"
+: >"$log_file"
+run_dev link "$checkout" --no-reboot >/dev/null
+[[ -x $checkout/bin/omarchy-cli-core ]] || fail "dev link builds optional Rust cores when cargo is available"
+[[ $("$checkout/bin/omarchy-cli-core") == "rust-core-ok" ]] || fail "newly built Rust core runs from checkout bin"
+[[ ! -e $checkout/cmd/omarchy-cli/build/omarchy-cli-core ]] || fail "dev link clears stale cmd/*/build Rust core after installing rebuilt binary"
+pass "dev link builds optional Rust cores when cargo is available"
+
+mkdir -p "$checkout/cmd/omarchy-cli/build" "$checkout/cmd/omarchy-cli/target/release"
+touch "$checkout/cmd/omarchy-cli/build/omarchy-cli-core" "$checkout/cmd/omarchy-cli/target/release/omarchy-cli-core"
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/cargo"
+: >"$log_file"
+: >"$conf_file"
+: >"$sudoers_file"
+OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" \
+  run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/rust-nofallback.err"
+[[ ! -e $checkout/bin/omarchy-cli-core && ! -e $checkout/cmd/omarchy-cli/build/omarchy-cli-core && ! -e $checkout/cmd/omarchy-cli/target/release/omarchy-cli-core ]] || fail "failed Rust core build removes stale checkout binaries"
+grep -F "falling back to Bash" "$test_tmp/rust-nofallback.err" >/dev/null ||
+  fail "dev link warns that missing Rust core falls back to Bash" "$(cat "$test_tmp/rust-nofallback.err")"
+[[ $(<"$conf_file") == "export OMARCHY_PATH=\"$checkout\"" ]] ||
+  fail "dev link still writes /etc/omarchy.conf without Cargo or packaged Rust core" "$(<"$conf_file")"
+grep -q 'sudo' "$log_file" ||
+  fail "dev link still installs sudoers without Cargo or packaged Rust core" "$(cat "$log_file")"
+pass "dev link succeeds with Bash fallback when Cargo and packaged Rust core are absent"
+
+printf '#!/bin/bash\necho packaged-rust-ok\n' >"$test_tmp/sys-bin-with-core/omarchy-cli-core"
+chmod +x "$test_tmp/sys-bin-with-core/omarchy-cli-core"
+touch "$checkout/bin/omarchy-cli-core"
+: >"$log_file"
+PATH="$test_tmp/sys-bin-with-core:$PATH" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" \
+  run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/rust-fallback.err"
+[[ ! -e $checkout/bin/omarchy-cli-core ]] || fail "failed Rust core build drops stale binary ahead of packaged core"
+grep -F "Falling back to $test_tmp/sys-bin-with-core/omarchy-cli-core" "$test_tmp/rust-fallback.err" >/dev/null ||
+  fail "dev link warns when falling back to packaged Rust core" "$(cat "$test_tmp/rust-fallback.err")"
+pass "dev link falls back to packaged Rust core on PATH when Cargo fails"
+
 # omarchy-update-dev rebuilds Go cores after fast-forwarding a dev checkout.
 printf '#!/bin/bash\necho "$*"\n' >"$stub_bin/omarchy-i18n"
 chmod +x "$stub_bin/omarchy-i18n"
@@ -261,6 +304,43 @@ if grep -F "mise ERROR" "$test_tmp/module-go.err" >/dev/null; then
   fail "dev link does not print mise shim errors when the module directory has Go" "$(cat "$test_tmp/module-go.err")"
 fi
 pass "dev link rebuilds when Go works in the module directory"
+
+# omarchy-update-dev rebuilds optional Rust cores after fast-forwarding and drops stale cores on Cargo failure.
+mkdir -p "$test_tmp/other-checkout/cmd/omarchy-cli"
+touch "$test_tmp/other-checkout/cmd/omarchy-cli/Cargo.toml"
+git -C "$test_tmp/other-checkout" add -A
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q -m "add rust core"
+git -C "$test_tmp/other-checkout" push -q
+
+mkdir -p "$git_work/cmd/omarchy-cli/build"
+printf '#!/bin/bash\necho stale-build-core\n' >"$git_work/cmd/omarchy-cli/build/omarchy-cli-core"
+chmod +x "$git_work/cmd/omarchy-cli/build/omarchy-cli-core"
+printf '#!/bin/bash\nif [[ $1 == "build" && " $* " == *" --release "* && " $* " == *" --locked "* && $PWD == */cmd/omarchy-cli ]]; then mkdir -p target/release; printf "#!/bin/bash\\necho rust-update-ok\\n" >target/release/omarchy-cli-core; chmod +x target/release/omarchy-cli-core; else exit 1; fi\n' >"$stub_bin/cargo"
+chmod +x "$stub_bin/cargo"
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>&1
+[[ -x $git_work/bin/omarchy-cli-core && $("$git_work/bin/omarchy-cli-core") == "rust-update-ok" ]] ||
+  fail "omarchy-update-dev rebuilds Rust cores after fast-forward"
+[[ ! -e $git_work/cmd/omarchy-cli/build/omarchy-cli-core ]] ||
+  fail "omarchy-update-dev clears stale cmd/*/build core after installing rebuilt Rust core"
+pass "omarchy-update-dev rebuilds Rust cores after fast-forward"
+
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/cargo"
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>&1
+[[ -x $git_work/bin/omarchy-cli-core ]] || fail "omarchy-update-dev keeps a Rust core the pull didn't change"
+pass "omarchy-update-dev keeps a Rust core the pull didn't change"
+
+mkdir -p "$git_work/cmd/omarchy-cli/build" "$git_work/cmd/omarchy-cli/target/release"
+printf '#!/bin/bash\necho stale\n' >"$git_work/cmd/omarchy-cli/build/omarchy-cli-core"
+printf '#!/bin/bash\necho stale\n' >"$git_work/cmd/omarchy-cli/target/release/omarchy-cli-core"
+chmod +x "$git_work/cmd/omarchy-cli/build/omarchy-cli-core" "$git_work/cmd/omarchy-cli/target/release/omarchy-cli-core"
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m "bump rust core"
+git -C "$test_tmp/other-checkout" push -q
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-rust-fail.err"
+[[ ! -e $git_work/bin/omarchy-cli-core && ! -e $git_work/cmd/omarchy-cli/build/omarchy-cli-core && ! -e $git_work/cmd/omarchy-cli/target/release/omarchy-cli-core ]] ||
+  fail "omarchy-update-dev drops stale Rust cores on Cargo failure"
+grep -F "falling back to Bash" "$test_tmp/update-rust-fail.err" >/dev/null ||
+  fail "omarchy-update-dev warns about Bash fallback when Rust core rebuild fails" "$(cat "$test_tmp/update-rust-fail.err")"
+pass "omarchy-update-dev drops stale Rust cores and falls back to Bash on Cargo failure"
 
 # A path sudoers would have to escape, not one the shell alone handles.
 quoted_checkout=$(make_checkout 'check "out"')

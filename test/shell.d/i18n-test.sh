@@ -304,6 +304,57 @@ assertDeepEqual(shellNumbers, JSON.parse(process.env.JQ_NUMBERS), 'shell and CLI
 assertEqual(Numbers.format(13.14, 1, ',', '0'), '13,1', 'formatNumber rounds and uses the decimal separator')
 assertEqual(Numbers.format(13.5, 1, '٫', '۰'), '۱۳٫۵', 'formatNumber writes native digits')
 assertEqual(Object.values(registry).filter((r) => typeof r.decimal !== 'string' || typeof r.zeroDigit !== 'string').length, 0, 'every registry entry says how it writes numbers')
+
+// When the optional Rust omarchy-cli-core binary is built, verify its plural
+// rules and number formatting agree with Plural.js and plural.jq for every language.
+const rustCoreCandidates = [
+  path.join(root, 'cmd/omarchy-cli/build/omarchy-cli-core'),
+  path.join(root, 'cmd/omarchy-cli/target/release/omarchy-cli-core'),
+  path.join(root, 'bin/omarchy-cli-core'),
+]
+const rustCore = rustCoreCandidates.find((p) => {
+  try { fs.accessSync(p, fs.constants.X_OK); return true } catch { return false }
+})
+if (rustCore) {
+  const os = require('os')
+  const { execFileSync } = require('child_process')
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'omarchy-i18n-rust-parity-'))
+  try {
+    const i18nDir = path.join(tmpDir, 'default/i18n')
+    fs.mkdirSync(i18nDir, { recursive: true })
+    fs.copyFileSync(path.join(root, 'default/i18n/locales.json'), path.join(i18nDir, 'locales.json'))
+    const allForms = JSON.stringify({ cat: { zero: 'zero', one: 'one', two: 'two', few: 'few', many: 'many', other: 'other' } })
+    for (const code of codes) {
+      fs.mkdirSync(path.join(i18nDir, code), { recursive: true })
+      fs.writeFileSync(path.join(i18nDir, code, 'cli.json'), allForms)
+    }
+    const langFile = path.join(tmpDir, 'language')
+    const rustDisagree = []
+    const rustNumbers = []
+    for (const code of codes) {
+      fs.writeFileSync(langFile, code + '\n')
+      const env = { ...process.env, OMARCHY_PATH: tmpDir, OMARCHY_LANGUAGE_FILE: langFile }
+      for (const n of counts) {
+        const expected = Plural.category(code, n)
+        const actual = execFileSync(rustCore, ['i18n', '--count', String(n), 'cat'], { env, encoding: 'utf8' })
+        if (actual !== expected) rustDisagree.push(`${code}:${n} ${expected}/${actual}`)
+      }
+    }
+    for (const code of Object.keys(registry)) {
+      fs.writeFileSync(langFile, code + '\n')
+      const env = { ...process.env, OMARCHY_PATH: tmpDir, OMARCHY_LANGUAGE_FILE: langFile }
+      for (const v of ['13.1', '2026', '-0.5']) {
+        rustNumbers.push(execFileSync(rustCore, ['i18n', '--number', v], { env, encoding: 'utf8' }))
+      }
+    }
+    assert(rustDisagree.length === 0, 'Rust omarchy-cli-core plural rules agree with shell and jq for every language', JSON.stringify(rustDisagree.slice(0, 5)))
+    assertDeepEqual(rustNumbers, shellNumbers, 'Rust omarchy-cli-core writes numbers the same way in every language')
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+} else {
+  console.log('ok - Rust omarchy-cli-core not built; skipping plural and number parity checks # SKIP')
+}
 JS
 
 # --- omarchy-language and omarchy-i18n behavior ---
