@@ -1648,7 +1648,7 @@ Item {
       if (visible) settleTimer.restart();
     }
     Timer { id: settleTimer; interval: 150; onTriggered: cornerWindow.settled = true }
-    Timer { id: moveDone; interval: 520; onTriggered: cornerWindow.moving = false }
+    Timer { id: moveDone; interval: 320; onTriggered: cornerWindow.moving = false }
 
     Loader {
       id: coach
@@ -1660,8 +1660,8 @@ Item {
       y: cornerWindow.place.indexOf("top") === 0 ? 0
        : cornerWindow.place.indexOf("bottom") === 0 ? cornerWindow.height - height
        : (cornerWindow.height - height) / 2
-      Behavior on x { enabled: cornerWindow.moving; NumberAnimation { duration: Style.duration(480); easing.type: Easing.InOutCubic } }
-      Behavior on y { enabled: cornerWindow.moving; NumberAnimation { duration: Style.duration(480); easing.type: Easing.InOutCubic } }
+      Behavior on x { enabled: cornerWindow.moving; NumberAnimation { duration: Style.duration(280); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
+      Behavior on y { enabled: cornerWindow.moving; NumberAnimation { duration: Style.duration(280); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
       sourceComponent: root.away !== "" ? awayCard : coachCard
     }
   }

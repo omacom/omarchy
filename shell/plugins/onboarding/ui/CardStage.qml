@@ -117,7 +117,7 @@ Item {
       }
     }
   }
-  NumberAnimation { id: leaving; target: stage; property: "gone"; to: 1; duration: Style.duration(420); easing.type: Easing.OutCubic }
+  NumberAnimation { id: leaving; target: stage; property: "gone"; to: 1; duration: Style.duration(420); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
 
   // The name as it is typed; the pattern follows once the typing stops.
   readonly property string name: editing ? field.text : host.cardName
