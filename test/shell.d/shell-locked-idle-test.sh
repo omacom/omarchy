@@ -10,6 +10,14 @@ require_command flock
 
 qml_fixture_scratch
 
+# Drive the real online binding without depending on the worker's network.
+stage="$QML_FIXTURE_TMP/shell-locked-idle"
+weather="$ROOT/shell/plugins/panels/weather"
+mkdir -p "$stage/weather"
+cp -r "$SHELL_TEST_DIR/fixtures/network-panel/mocks" "$stage/mocks"
+cp "$weather/Model.js" "$stage/weather/"
+sed -e '/^import Quickshell.Networking$/a import "../mocks"' -e 's/Networking\.connectivity/NetworkMock.connectivity/g' "$weather/Panel.qml" >"$stage/weather/Panel.qml"
+
 calls_file="$QML_FIXTURE_TMP/curl-calls.log"
 : >"$calls_file"
 

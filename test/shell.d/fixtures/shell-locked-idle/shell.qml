@@ -1,6 +1,8 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Networking
+import "mocks"
 import qs.Commons
 import qs.Ui
 
@@ -20,6 +22,23 @@ ShellRoot {
   property int stage: 0
   property int ticks: 0
   property int callsBeforeLock: 0
+  property int curlStarts: 0
+
+  function reconnect() {
+    NetworkMock.connectivity = NetworkConnectivity.Limited
+    assertEqual(weatherLockedAtStart.online, false, "limited connectivity marks weather offline")
+    NetworkMock.connectivity = NetworkConnectivity.Full
+    assertEqual(weatherLockedAtStart.online, true, "full connectivity reaches weather")
+  }
+
+  // A process can start long before its curl stub gets scheduled to log the call.
+  function watchProcess(proc) {
+    function countStart() {
+      if (proc.running && proc.command[0] === "curl") root.curlStarts++
+    }
+    countStart()
+    proc.runningChanged.connect(countStart)
+  }
 
   function fail(message) {
     failures.push(String(message))
@@ -224,8 +243,7 @@ ShellRoot {
     }
 
     if (stage === 1) {
-      // Wait briefly to confirm locked-at-startup weather panel spawns zero curl calls.
-      if (ticks < 4) return
+      assertEqual(curlStarts, 0, "locked startup starts no curl process")
       assertEqual(curlCallCount(), 0, "weather panel started while locked spawns zero curl calls")
       var lockedTimer = findDescendant(weatherLockedAtStart, function(n) {
         return ("repeat" in n) && n.repeat === true && ("running" in n) && ("interval" in n) && n.interval >= 60000
@@ -251,7 +269,7 @@ ShellRoot {
     }
 
     if (stage === 2) {
-      if (ticks < 4) return
+      assertEqual(curlStarts, 0, "locked refresh attempts start no curl process")
       assertEqual(curlCallCount(), 0, "manual refresh and location lookup stay deferred while locked")
       // Unlock: deferred startup refresh should now run curl.
       lockedStartBar.sessionLocked = false
@@ -263,21 +281,22 @@ ShellRoot {
     if (stage === 3) {
       // Wait for the full unlock fetch chain (geo lookup + wttr + open-meteo)
       // to settle before recording the baseline for the short lock/unlock check.
-      if (curlCallCount() === 0 || weatherLockedAtStart.detectingLocation
+      if (curlCallCount() === 0 || weatherLockedAtStart.refreshInFlight() || weatherLockedAtStart.detectingLocation
           || !weatherLockedAtStart.report || !weatherLockedAtStart.dailyForecastReport) return
       assertTrue(curlCallCount() > 0, "weather panel fetches on unlock after starting locked")
       assertEqual(weatherLockedAtStart.refreshDeferredWhileLocked, false, "weather clears deferred flag after unlock fetch")
       // Reconnecting while forecasts are fresh must neither refetch nor mark deferred.
       callsBeforeLock = curlCallCount()
+      assertEqual(curlStarts, callsBeforeLock, "each started request reached the stub")
       var refreshBeforeReconnect = weatherLockedAtStart.lastScheduledRefreshMs
-      weatherLockedAtStart.handleConnectivityRestored()
+      reconnect()
       assertEqual(curlCallCount(), callsBeforeLock, "reconnecting with fresh forecasts does not spawn extra curl")
       assertEqual(weatherLockedAtStart.lastScheduledRefreshMs, refreshBeforeReconnect, "reconnecting with fresh forecasts preserves lastScheduledRefreshMs")
 
       // Lock again briefly, reconnect with fresh forecasts while locked, then
       // unlock well before refreshIntervalMs elapses.
       lockedStartBar.sessionLocked = true
-      weatherLockedAtStart.handleConnectivityRestored()
+      reconnect()
       assertEqual(weatherLockedAtStart.refreshDeferredWhileLocked, false, "reconnecting with fresh forecasts while locked does not defer a refresh")
       var wTimer = findDescendant(weatherLockedAtStart, function(n) {
         return ("repeat" in n) && n.repeat === true && ("running" in n) && ("interval" in n) && n.interval >= 1000
@@ -291,20 +310,22 @@ ShellRoot {
     }
 
     if (stage === 4) {
-      if (ticks < 4) return
+      assertEqual(curlStarts, callsBeforeLock, "short unlock starts no curl process")
       assertEqual(curlCallCount(), callsBeforeLock, "short lock/unlock within refresh interval does not spawn extra curl")
 
       // Reconnecting while locked with a missing/failed forecast must defer until unlock.
       lockedStartBar.sessionLocked = true
       weatherLockedAtStart.dailyForecastReport = null
-      weatherLockedAtStart.handleConnectivityRestored()
+      reconnect()
       assertEqual(weatherLockedAtStart.refreshDeferredWhileLocked, true, "reconnecting while locked with a missing forecast defers until unlock")
+      assertEqual(curlStarts, callsBeforeLock, "deferred reconnect starts no curl process")
       assertEqual(curlCallCount(), callsBeforeLock, "deferred reconnect refresh does not spawn curl while locked")
       lockedStartBar.sessionLocked = false
 
       // Reconnect again before the in-flight requests finish under lock.
       lockedStartBar.sessionLocked = true
-      weatherLockedAtStart.handleConnectivityRestored()
+      reconnect()
+      assertTrue(weatherLockedAtStart.connectivityRefreshPending, "reconnect waits for the active requests")
       stage = 5
       ticks = 0
       return
@@ -328,13 +349,20 @@ ShellRoot {
       weatherLockedAtStart.lastScheduledRefreshMs = Date.now() - weatherLockedAtStart.refreshIntervalMs - 5000
       callsBeforeLock = curlCallCount()
       lockedStartBar.sessionLocked = false
+      // If the clock changes mid-fetch, the pending reconnect must actually recheck.
+      weatherLockedAtStart.lastScheduledRefreshMs = Date.now() + weatherLockedAtStart.refreshIntervalMs
+      lockedStartBar.sessionLocked = true
+      reconnect()
+      assertTrue(weatherLockedAtStart.connectivityRefreshPending, "overdue refresh is still in flight")
+      assertEqual(weatherLockedAtStart.refreshDeferredWhileLocked, false, "recheck waits for completion")
       stage = 6
       ticks = 0
       return
     }
 
     if (stage === 6) {
-      if (curlCallCount() <= callsBeforeLock) return
+      if (weatherLockedAtStart.connectivityRefreshPending || curlCallCount() <= callsBeforeLock) return
+      assertTrue(weatherLockedAtStart.refreshDeferredWhileLocked, "pending reconnect rechecks freshness after completion")
       assertTrue(curlCallCount() > callsBeforeLock, "overdue unlock triggers weather refresh immediately")
       assertEqual(weatherLockedAtStart.resumeIntervalMs, 0, "overdue unlock resets resumeIntervalMs")
 
@@ -380,7 +408,7 @@ ShellRoot {
       })
     }
 
-    var wpComp = Qt.createComponent("file://" + rootPath + "/shell/plugins/panels/weather/Panel.qml", Component.PreferSynchronous)
+    var wpComp = Qt.createComponent(Qt.resolvedUrl("weather/Panel.qml"), Component.PreferSynchronous)
     assertEqual(wpComp.status, Component.Ready, "weather/Panel.qml compiles")
     if (wpComp.status === Component.Ready) {
       // Match BarWidget.qml Loader ordering: create Panel before bar is
@@ -390,6 +418,9 @@ ShellRoot {
         anchorItem: anchorStub,
         settings: ({ refreshMinutes: 15 })
       })
+      for (var proc of weatherLockedAtStart.resources) {
+        if (proc instanceof Process) watchProcess(proc)
+      }
       assertEqual(weatherLockedAtStart.refreshPaused, true, "weather stays paused before bar is injected")
       weatherLockedAtStart.refresh()
       if (weatherLockedAtStart.runScheduledRefresh) weatherLockedAtStart.runScheduledRefresh()
