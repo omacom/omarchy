@@ -12,6 +12,7 @@ ShellRoot {
   readonly property string resultPath: Quickshell.env("OMARCHY_QML_TEST_RESULT")
   readonly property string rootPath: Quickshell.env("OMARCHY_PATH")
   readonly property string batteryCallsPath: Quickshell.env("OMARCHY_QML_TEST_BATTERY_CALLS")
+  readonly property string profileSetCallsPath: Quickshell.env("OMARCHY_QML_TEST_PROFILE_SET_CALLS")
   readonly property string dpmsStatePath: Quickshell.env("OMARCHY_QML_TEST_DPMS_STATE")
   readonly property string dpmsCallsPath: Quickshell.env("OMARCHY_QML_TEST_DPMS_CALLS")
 
@@ -25,6 +26,8 @@ ShellRoot {
   property int stage: 0
   property int ticks: 0
   property int callsBeforeHidden: 0
+  property int profileSetBeforeSwitch: 0
+  property int refreshCallsBeforeSwitch: 0
   property int dpmsCallsBeforeOff: 0
 
   function fail(message) {
@@ -66,6 +69,12 @@ ShellRoot {
     return raw ? raw.split(/\r?\n/).length : 0
   }
 
+  function profileSetCallCount() {
+    profileSetCallsFile.reload()
+    var raw = (profileSetCallsFile.text() || "").trim()
+    return raw ? raw.split(/\r?\n/).length : 0
+  }
+
   function dpmsCallCount() {
     dpmsCallsFile.reload()
     var raw = (dpmsCallsFile.text() || "").trim()
@@ -104,6 +113,13 @@ ShellRoot {
   }
 
   FileView {
+    id: profileSetCallsFile
+    path: root.profileSetCallsPath
+    blockAllReads: true
+    printErrors: false
+  }
+
+  FileView {
     id: dpmsStateFile
     path: root.dpmsStatePath
     blockAllReads: true
@@ -128,10 +144,11 @@ ShellRoot {
     property bool screenOn: true
     property bool lastOnBattery: false
     property string activePowerProfile: "balanced"
+    property int chargeLimitSignals: 0
+    property int refreshPowerProfileCalls: 0
     property var usage: ({})
-    signal chargeLimitSignalsChanged()
     function isDischarging() { return false }
-    function refreshPowerProfile() {}
+    function refreshPowerProfile() { refreshPowerProfileCalls++ }
   }
 
   QtObject {
@@ -155,12 +172,30 @@ ShellRoot {
     ownerPluginId: "omarchy.voice"
     serviceId: "omarchy.battery"
     screenOn: mockBatteryService.screenOn !== false
+    activePowerProfile: String(mockBatteryService.activePowerProfile || "")
+    chargeLimitSignals: mockBatteryService.chargeLimitSignals
+    _refreshPowerProfile: function() { mockBatteryService.refreshPowerProfile() }
+  }
+
+  PluginFirstPartyServiceApi {
+    id: scopedMediaProxy
+    ownerPluginId: "user.bar"
+    serviceId: "omarchy.media"
+    _refreshPowerProfile: function() { mockBatteryService.refreshPowerProfile() }
   }
 
   PluginShellApi {
     id: scopedVoiceShell
     pluginId: "omarchy.voice"
     sessionLocked: mockShell.sessionLocked
+    _firstPartyServiceLookup: function(id) {
+      return id === "omarchy.battery" ? scopedBatteryProxy : null
+    }
+  }
+
+  PluginShellApi {
+    id: scopedPowerShell
+    pluginId: "user.power"
     _firstPartyServiceLookup: function(id) {
       return id === "omarchy.battery" ? scopedBatteryProxy : null
     }
@@ -429,18 +464,66 @@ ShellRoot {
         return
       }
       assertEqual(batteryCallCount(), callsBeforeHidden + 1, "power runs one immediate deferred battery refresh after unlock")
-      powerPanel.close()
 
-      // 3. Tailscale panel: account pulse, exit-node spinner, and phrase timer
-      assertTrue(tailscalePanel !== null, "tailscale/Panel.qml mounts")
-      if (!tailscalePanel) { finish(); return }
-      tailscalePanel.open()
+      // Cloned power panel facade (PluginShellApi + PluginFirstPartyServiceApi):
+      // activePowerProfile, chargeLimitSignals, screenOn, and refreshPowerProfile()
+      // must all work without TypeError or missing-signal warnings.
+      mockBar.shell = scopedPowerShell
+      assertEqual(powerPanel.batteryService, scopedBatteryProxy, "cloned power panel receives PluginFirstPartyServiceApi battery proxy")
+      assertEqual(typeof powerPanel.batteryService.refreshPowerProfile, "function", "battery proxy exposes refreshPowerProfile()")
+
+      var callsBeforeNoop = mockBatteryService.refreshPowerProfileCalls
+      scopedMediaProxy.refreshPowerProfile()
+      assertEqual(mockBatteryService.refreshPowerProfileCalls, callsBeforeNoop, "non-battery proxy refreshPowerProfile() is a no-op")
+
+      mockBatteryService.activePowerProfile = "power-saver"
+      assertEqual(powerPanel.activeProfile, "power-saver", "cloned power panel tracks activePowerProfile through battery proxy")
+
+      refreshCallsBeforeSwitch = mockBatteryService.refreshPowerProfileCalls
+      profileSetBeforeSwitch = profileSetCallCount()
+      powerPanel.setProfile("performance")
       stage = 5
       ticks = 0
       return
     }
 
     if (stage === 5) {
+      if (mockBatteryService.refreshPowerProfileCalls < refreshCallsBeforeSwitch + 1) {
+        if (ticks >= 20) {
+          fail("cloned power panel profile switch did not invoke battery proxy refreshPowerProfile() (calls="
+            + mockBatteryService.refreshPowerProfileCalls + ", before=" + refreshCallsBeforeSwitch
+            + ", profileSetCalls=" + profileSetCallCount() + ")")
+          finish()
+        }
+        return
+      }
+      assertEqual(profileSetCallCount(), profileSetBeforeSwitch + 1, "cloned power panel ran omarchy-powerprofiles-set")
+      assertEqual(mockBatteryService.refreshPowerProfileCalls, refreshCallsBeforeSwitch + 1, "cloned power panel invoked battery proxy refreshPowerProfile() after profile switch")
+
+      // Verify chargeLimitSignals and screenOn through PluginFirstPartyServiceApi
+      mockBatteryService.screenOn = false
+      assertEqual(powerPanel.chargingPulseRunning, false, "cloned power panel pauses charging pulse on screen off via proxy")
+      powerPanel.refreshDeferredWhileHidden = false
+      mockBatteryService.chargeLimitSignals++
+      assertEqual(powerPanel.refreshDeferredWhileHidden, true, "cloned power panel receives chargeLimitSignalsChanged via battery proxy")
+      mockBatteryService.screenOn = true
+      assertEqual(powerPanel.chargingPulseRunning, true, "cloned power panel resumes charging pulse on screen on via proxy")
+      assertEqual(powerPanel.refreshDeferredWhileHidden, false, "cloned power panel clears deferred refresh once screen returns")
+
+      mockBar.shell = mockShell
+      mockBatteryService.activePowerProfile = "balanced"
+      powerPanel.close()
+
+      // 3. Tailscale panel: account pulse, exit-node spinner, and phrase timer
+      assertTrue(tailscalePanel !== null, "tailscale/Panel.qml mounts")
+      if (!tailscalePanel) { finish(); return }
+      tailscalePanel.open()
+      stage = 6
+      ticks = 0
+      return
+    }
+
+    if (stage === 6) {
       var tsService = findDescendant(tailscalePanel, function(n) {
         return ("switchingAccountId" in n) && ("settingExitNodeId" in n) && ("accounts" in n)
       })
@@ -496,12 +579,12 @@ ShellRoot {
 
       // 4. DockWindow: launch pulse pauses when tucked, hidden, screen off, or locked
       assertTrue(dockWindow !== null, "DockWindow.qml mounts")
-      stage = 6
+      stage = 7
       ticks = 0
       return
     }
 
-    if (stage === 6) {
+    if (stage === 7) {
       var appSlot = findDescendant(dockWindow, function(n) {
         return ("launching" in n) && ("pulseRunning" in n) && ("pulse" in n)
       })
@@ -564,23 +647,23 @@ ShellRoot {
       assertTrue(batterySvc !== null, "battery/Service.qml mounts")
       if (!batterySvc) { finish(); return }
       dpmsStateFile.setText("false\n")
-      stage = 7
-      ticks = 0
-      return
-    }
-
-    if (stage === 7) {
-      dpmsStateFile.reload()
-      if ((dpmsStateFile.text() || "").trim() !== "false") return
-      dpmsCallsBeforeOff = dpmsCallCount()
-      batterySvc.setScreenOn(false)
-      assertEqual(batterySvc.screenOn, false, "battery service records screen off")
       stage = 8
       ticks = 0
       return
     }
 
     if (stage === 8) {
+      dpmsStateFile.reload()
+      if ((dpmsStateFile.text() || "").trim() !== "false") return
+      dpmsCallsBeforeOff = dpmsCallCount()
+      batterySvc.setScreenOn(false)
+      assertEqual(batterySvc.screenOn, false, "battery service records screen off")
+      stage = 9
+      ticks = 0
+      return
+    }
+
+    if (stage === 9) {
       // Wait for screenWakeMonitor (1s) to go idle AND for the one-shot
       // screenOffVerifyTimer + hyprctl probe to run and finish cleanly.
       if (!batterySvc.screenWakeIdle || batterySvc.screenOffVerifyRunning || dpmsCallCount() < dpmsCallsBeforeOff + 1) {
@@ -595,12 +678,12 @@ ShellRoot {
       assertEqual(batterySvc.screenOn, false, "battery service keeps screenOn false while compositor reports DPMS off")
       // Flip stub DPMS to true while still idle and confirm no timer wakes it.
       dpmsStateFile.setText("true\n")
-      stage = 9
+      stage = 10
       ticks = 0
       return
     }
 
-    if (stage === 9) {
+    if (stage === 10) {
       dpmsStateFile.reload()
       if ((dpmsStateFile.text() || "").trim() !== "true") return
       if (ticks < 4) return
@@ -608,12 +691,12 @@ ShellRoot {
       assertEqual(batterySvc.screenOffVerifyRunning, false, "screenOffVerifyTimer remains stopped while idle")
       assertEqual(batterySvc.screenWakeIdle, true, "screenWakeMonitor remains idle before compositor input")
       wakeInputProc.running = true
-      stage = 10
+      stage = 11
       ticks = 0
       return
     }
 
-    if (stage === 10) {
+    if (stage === 11) {
       if (!batterySvc.screenOn) {
         if (ticks >= 25) {
           fail("battery service did not restore screenOn after late compositor input woke screenWakeMonitor (idle="

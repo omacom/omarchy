@@ -13,13 +13,28 @@ const vm = require('vm')
 const strict = require('assert/strict')
 
 const shellSource = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
+const serviceApiSource = fs.readFileSync(path.join(root, 'shell/services/PluginFirstPartyServiceApi.qml'), 'utf8')
 const extractFn = (name) => {
   const m = shellSource.match(new RegExp(`^  function ${name}\\([^]*?^  \\}`, 'm'))
   if (!m) throw new Error(`missing function ${name} in shell/shell.qml`)
   return m[0]
 }
+const refreshPowerProfileMatch = serviceApiSource.match(/^  function refreshPowerProfile\([^]*?^  \}/m)
+if (!refreshPowerProfileMatch) throw new Error('missing function refreshPowerProfile in PluginFirstPartyServiceApi.qml')
 
-const batteryService = { screenOn: true }
+let refreshPowerProfileCalls = 0
+const batteryService = {
+  screenOn: true,
+  activePowerProfile: 'balanced',
+  chargeLimitSignals: 0,
+  refreshPowerProfile() { refreshPowerProfileCalls++ },
+}
+const mediaService = {
+  screenOn: false,
+  activePowerProfile: 'leak',
+  chargeLimitSignals: 99,
+  refreshPowerProfile() { throw new Error('non-battery proxy must not invoke refreshPowerProfile') },
+}
 const installedPlugins = {
   'user.voice': { id: 'user.voice', omarchy: { clonedFrom: 'omarchy.voice' } },
   'user.dock': { id: 'user.dock', omarchy: { clonedFrom: 'omarchy.dock' } },
@@ -56,7 +71,23 @@ const ctx = {
   _pluginShellApiDescriptors: {},
   _pluginAppLibraryApis: {},
   _pluginBarEntryShellApis: {},
-  pluginFirstPartyServiceApiComponent: { createObject: (_, props) => makeBindable(props) },
+  pluginFirstPartyServiceApiComponent: {
+    createObject: (_, props) => {
+      const proxy = makeBindable(Object.assign({
+        screenOn: true,
+        activePowerProfile: '',
+        chargeLimitSignals: 0,
+        _refreshPowerProfile: null,
+      }, props))
+      const methodCtx = vm.createContext({
+        get serviceId() { return proxy.serviceId },
+        get _refreshPowerProfile() { return proxy._refreshPowerProfile },
+      })
+      vm.runInContext(refreshPowerProfileMatch[0], methodCtx)
+      proxy.refreshPowerProfile = methodCtx.refreshPowerProfile
+      return proxy
+    },
+  },
   pluginShellApiComponent: {
     createObject: (_, props) => {
       const api = makeBindable(Object.assign({ sessionLocked: false }, props))
@@ -71,7 +102,7 @@ const ctx = {
       installedPlugins,
       resolveEnabledId: (id) => id,
     },
-    serviceFor: (id) => (id === 'omarchy.battery' ? batteryService : null),
+    serviceFor: (id) => (id === 'omarchy.battery' ? batteryService : (id === 'omarchy.media' ? mediaService : null)),
     manifestHasKind: (m, kind) => !!(m && Array.isArray(m.kinds) && m.kinds.includes(kind)),
     pluginHasBarCapabilities: (m) => !!(m && Array.isArray(m.kinds) && m.kinds.includes('bar')),
     pluginAppLibraryFor: () => null,
@@ -143,10 +174,27 @@ strict.notEqual(dockProfileBefore, dockProfileAfter, 'capability profile changes
 ctx.shell.sessionLocked = false
 
 const powerApi = ctx.createScopedPluginShell(installedPlugins['user.power'], 'user.power', true, false)
-strict.ok(powerApi.firstPartyServiceFor('omarchy.battery') !== null, 'cloned omarchy.power receives narrow battery proxy')
+const powerBattery = powerApi.firstPartyServiceFor('omarchy.battery')
+strict.ok(powerBattery !== null, 'cloned omarchy.power receives narrow battery proxy')
+strict.equal(powerBattery.screenOn, true, 'cloned power battery proxy reads screenOn')
+strict.equal(powerBattery.activePowerProfile, 'balanced', 'cloned power battery proxy reads activePowerProfile')
+batteryService.activePowerProfile = 'performance'
+strict.equal(powerBattery.activePowerProfile, 'performance', 'cloned power battery proxy tracks activePowerProfile updates')
+batteryService.activePowerProfile = 'balanced'
+strict.equal(powerBattery.chargeLimitSignals, 0, 'cloned power battery proxy reads chargeLimitSignals')
+batteryService.chargeLimitSignals = 2
+strict.equal(powerBattery.chargeLimitSignals, 2, 'cloned power battery proxy tracks chargeLimitSignals updates')
+batteryService.chargeLimitSignals = 0
+powerBattery.refreshPowerProfile()
+strict.equal(refreshPowerProfileCalls, 1, 'cloned power battery proxy forwards refreshPowerProfile()')
 ctx.shell.sessionLocked = true
 strict.equal(powerApi.sessionLocked, false, 'bar panel clone reads lock state from PluginBarApi, not PluginShellApi')
 ctx.shell.sessionLocked = false
+const powerProfileBefore = ctx.pluginShellCapabilityProfile(installedPlugins['user.power'], true, false)
+installedPlugins['user.power'] = { id: 'user.power' }
+strict.equal(powerApi.firstPartyServiceFor('omarchy.battery'), null, 'removing clone metadata revokes power battery proxy')
+const powerProfileAfter = ctx.pluginShellCapabilityProfile(installedPlugins['user.power'], true, false)
+strict.notEqual(powerProfileBefore, powerProfileAfter, 'capability profile changes when power clone access is revoked')
 
 const profileBefore = ctx.pluginShellCapabilityProfile(installedPlugins['user.voice'], true, false)
 installedPlugins['user.voice'] = { id: 'user.voice' }
@@ -169,12 +217,23 @@ strict.ok(barBattery !== null, 'full-bar plugin receives narrow battery proxy')
 batteryService.screenOn = false
 strict.equal(barBattery.screenOn, false, 'full-bar battery proxy tracks screenOn')
 batteryService.screenOn = true
+strict.equal(barBattery.activePowerProfile, 'balanced', 'full-bar battery proxy reads activePowerProfile')
+barBattery.refreshPowerProfile()
+strict.equal(refreshPowerProfileCalls, 2, 'full-bar battery proxy forwards refreshPowerProfile()')
+const barMedia = barApi.firstPartyServiceFor('omarchy.media')
+strict.ok(barMedia !== null, 'full-bar plugin receives media proxy')
+strict.equal(barMedia.screenOn, true, 'non-battery proxy does not bind screenOn from another service')
+strict.equal(barMedia.activePowerProfile, '', 'non-battery proxy does not bind activePowerProfile from another service')
+strict.equal(barMedia.chargeLimitSignals, 0, 'non-battery proxy does not bind chargeLimitSignals from another service')
+strict.equal(barMedia._refreshPowerProfile, null, 'non-battery proxy omits _refreshPowerProfile callback')
+barMedia.refreshPowerProfile()
+strict.equal(refreshPowerProfileCalls, 2, 'non-battery proxy refreshPowerProfile() is a no-op')
 ctx.shell.sessionLocked = true
 strict.equal(barApi.sessionLocked, true, 'full-bar plugin tracks sessionLocked=true')
 ctx.shell.sessionLocked = false
 strict.equal(barApi.sessionLocked, false, 'full-bar plugin tracks sessionLocked=false')
 
-pass('createScopedPluginShell scopes battery screenOn proxy and sessionLocked to authorized facades')
+pass('createScopedPluginShell scopes battery proxy and sessionLocked to authorized facades')
 JS
 
 require_quickshell "shell hidden animations and timers test"
@@ -184,9 +243,11 @@ require_command wtype
 qml_fixture_scratch
 
 calls_file="$QML_FIXTURE_TMP/battery-status-calls.log"
+profile_set_calls_file="$QML_FIXTURE_TMP/profile-set-calls.log"
 dpms_state_file="$QML_FIXTURE_TMP/dpms-state"
 dpms_calls_file="$QML_FIXTURE_TMP/dpms-calls.log"
 : >"$calls_file"
+: >"$profile_set_calls_file"
 : >"$dpms_calls_file"
 printf 'false\n' >"$dpms_state_file"
 
@@ -223,6 +284,16 @@ STUB
 cat >"$QML_FIXTURE_TMP/bin/omarchy-powerprofiles-list" <<'STUB'
 #!/bin/bash
 printf 'power-saver\t0\nbalanced\t1\nperformance\t0\n'
+STUB
+
+cat >"$QML_FIXTURE_TMP/bin/omarchy-powerprofiles-set" <<'STUB'
+#!/bin/bash
+set -euo pipefail
+exec 9>>"$OMARCHY_QML_TEST_PROFILE_SET_CALLS"
+flock 9
+printf '%s\n' "$*" >&9
+flock -u 9
+exit 0
 STUB
 
 cat >"$QML_FIXTURE_TMP/bin/tailscale" <<'STUB'
@@ -263,12 +334,20 @@ chmod +x \
   "$QML_FIXTURE_TMP/bin/busctl" \
   "$QML_FIXTURE_TMP/bin/omarchy-battery-status" \
   "$QML_FIXTURE_TMP/bin/omarchy-powerprofiles-list" \
+  "$QML_FIXTURE_TMP/bin/omarchy-powerprofiles-set" \
   "$QML_FIXTURE_TMP/bin/tailscale" \
   "$QML_FIXTURE_TMP/bin/omarchy-tailscale-bridge" \
   "$QML_FIXTURE_TMP/bin/omarchy-dock" \
   "$QML_FIXTURE_TMP/bin/omarchy-voice"
 
 OMARCHY_QML_TEST_BATTERY_CALLS="$calls_file" \
+  OMARCHY_QML_TEST_PROFILE_SET_CALLS="$profile_set_calls_file" \
   OMARCHY_QML_TEST_DPMS_STATE="$dpms_state_file" \
   OMARCHY_QML_TEST_DPMS_CALLS="$dpms_calls_file" \
   run_qml_fixture shell-hidden-animations "hidden, tucked, locked, and screen-off shell animations stay paused" Ui Commons services
+
+if grep -Eq 'TypeError|onActivePowerProfileChanged|onChargeLimitSignalsChanged' "$QML_FIXTURE_LOG"; then
+  grep -En 'TypeError|onActivePowerProfileChanged|onChargeLimitSignalsChanged' "$QML_FIXTURE_LOG" >&2
+  fail "cloned power panel logged TypeError or missing battery proxy signal warnings"
+fi
+pass "cloned power panel produces no TypeError or missing battery signal warnings"

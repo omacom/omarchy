@@ -647,17 +647,32 @@ ShellRoot {
       _refresh: function() {
         var target = service()
         if (target && typeof target.refresh === "function") target.refresh()
-      }
+      },
+      _refreshPowerProfile: id === "omarchy.battery" ? function() {
+        var target = service()
+        if (target && typeof target.refreshPowerProfile === "function") target.refreshPowerProfile()
+      } : null
     })
     if (!api) return null
     api.stayAwake = Qt.binding(function() {
       var target = service()
       return target ? target.stayAwake === true : false
     })
-    api.screenOn = Qt.binding(function() {
-      var target = service()
-      return target ? target.screenOn !== false : true
-    })
+    if (id === "omarchy.battery") {
+      api.screenOn = Qt.binding(function() {
+        var target = service()
+        return target ? target.screenOn !== false : true
+      })
+      api.activePowerProfile = Qt.binding(function() {
+        var target = service()
+        return target ? String(target.activePowerProfile || "") : ""
+      })
+      api.chargeLimitSignals = Qt.binding(function() {
+        var target = service()
+        return target && typeof target.chargeLimitSignals === "number" && isFinite(target.chargeLimitSignals)
+          ? target.chargeLimitSignals : 0
+      })
+    }
     api.enabled = Qt.binding(function() {
       var target = service()
       return target ? target.enabled === true : false

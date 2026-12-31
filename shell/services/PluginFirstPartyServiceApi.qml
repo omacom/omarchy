@@ -8,6 +8,8 @@ QtObject {
 
   property bool stayAwake: false
   property bool screenOn: true
+  property string activePowerProfile: ""
+  property int chargeLimitSignals: 0
   property bool enabled: false
   property bool updateAvailable: false
   property bool doNotDisturb: false
@@ -23,6 +25,7 @@ QtObject {
   property var _playerKey: null
   property var _selectPlayer: null
   property var _refresh: null
+  property var _refreshPowerProfile: null
 
   function setIdleEnabled(value) {
     if (serviceId === "omarchy.idle" && _setIdleEnabled) _setIdleEnabled(!!value)
@@ -51,5 +54,9 @@ QtObject {
 
   function refresh() {
     if (serviceId === "omarchy.remote-session" && _refresh) _refresh()
+  }
+
+  function refreshPowerProfile() {
+    if (serviceId === "omarchy.battery" && _refreshPowerProfile) _refreshPowerProfile()
   }
 }
