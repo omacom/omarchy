@@ -1,89 +1,89 @@
-# Membuat Tema Sendiri
+# Membuat Tema Anda Sendiri
 
-Tema adalah folder di `~/.config/omarchy/themes`. Jantungnya adalah satu file warna, `colors.toml`, yang Omarchy ubah menjadi config yang cocok untuk setiap app yang ditemakan. Selama tema Anda ada di dalam folder itu, tema itu disertakan dalam menu pemilihan tema.
+Tema adalah sebuah folder di `~/.config/omarchy/themes`. Jantungnya adalah satu file warna, `colors.toml`, yang diubah Omarchy menjadi konfigurasi yang cocok untuk setiap aplikasi yang ditemainya. Selama tema Anda berada di dalam folder itu, tema tersebut akan disertakan dalam menu pemilihan tema.
 
 Ada tiga cara untuk membuatnya:
 
-- **Dengan agent.** Pilih _Vibe Studios > Theme_ di panel agents, buka Theme Studio dari app launcher, atau jalankan `omarchy studio theme`, dan jelaskan sebuah tampilan, suasana, atau tempat. Theme Studio menggambar tema sebagai desktop saat agent Anda mengerjakannya. Klik desktop untuk melihat menu dan panel, dan klik lagi untuk melihat hanya wallpaper, ubah sendiri warna atau wallpaper apa pun, dan tekan _Apply theme_ jika Anda menyukainya. Centang _A full theme_ untuk mendapatkan tema dengan segala yang bisa dimiliki sebuah tema: light dan dark, sudut jendela, gaps dan borders, animasi, terminal tembus pandang, menu, cursors, dan logo. _In this theme_ menunjukkan apa yang dimiliki sebuah tema dan menambahkan apa yang belum ada, jadi tema sederhana bisa berkembang nanti.
-- **Dengan tangan.** Salin salah satu tema yang ada sebagai dasar (lihat di `/usr/share/omarchy/themes`), lalu utak-atik sampai puas.
-- **Dengan Aether.** Aplikasi Aether yang disertakan memungkinkan Anda membuat tema baru menggunakan GUI yang menyenangkan untuk bermain dengan warna dan mencari background. Mulai dari apps grid pada `Super + Alt + Space`.
+- **Dengan agent.** Pilih _Vibe Studios > Theme_ di panel agent, buka Theme Studio dari peluncur aplikasi, atau jalankan `omarchy studio theme`, dan jelaskan sebuah tampilan, suasana, atau tempat. Theme Studio menggambar tema tersebut sebagai desktop sementara agent Anda mengerjakannya. Klik desktop untuk melihat menu dan panel, dan klik lagi untuk hanya melihat wallpaper, ubah warna atau wallpaper apa pun sendiri, dan tekan _Apply theme_ saat Anda menyukainya. Centang _A full theme_ untuk mendapatkan tema dengan semua yang bisa dimiliki sebuah tema: terang dan gelap, sudut jendela, celah dan bingkai, animasi, terminal tembus pandang, menu, kursor, dan logo. _In this theme_ menunjukkan apa yang dimiliki sebuah tema dan menambahkan apa yang belum dimilikinya, jadi tema yang sederhana bisa berkembang nanti.
+- **Secara manual.** Salin salah satu tema yang sudah ada sebagai dasar (lihat di `/usr/share/omarchy/themes`), lalu ubah sesuka hati Anda.
+- **Dengan Aether.** Aplikasi Aether yang disertakan memungkinkan Anda membuat tema baru menggunakan GUI yang menyenangkan untuk bermain-main dengan warna dan mencari latar belakang. Mulailah dari grid aplikasi dengan `Super + Alt + Space`.
 
-### Apa yang ditemakan colors.toml
+### Apa yang ditemai oleh colors.toml
 
-File utama yang harus Anda utak-atik adalah `colors.toml`. File ini menentukan set warna yang digunakan untuk menghasilkan konfigurasi untuk:
+File utama yang harus Anda ubah adalah `colors.toml`. File ini mendefinisikan set warna yang digunakan untuk menghasilkan konfigurasi untuk:
 
-- Seluruh shell Omarchy (top bar, menu, notifications, OSD, dan lock screen) dan Hyprland
+- Seluruh shell Omarchy (bilah atas, menu, notifikasi, OSD, dan layar kunci) dan Hyprland
 - Terminal (Foot/Alacritty/Ghostty/Kitty) dan btop
 - Chrome dan browser Chromium lainnya
 - Neovim, Helix, VSCode, dan Obsidian
-- App Qt, ikon app, input method, dan screen-share picker
-- Backlight keyboard
-- Beberapa tool AI (Claude, Pi, Hermes, T3 Code, Herdr)
+- Aplikasi Qt, ikon aplikasi, metode input, dan pemilih berbagi layar
+- Lampu latar keyboard
+- Beberapa alat AI (Claude, Pi, Hermes, T3 Code, Herdr)
 
-### Mode light
+### Mode terang
 
-Jika Anda membuat tema light mode, atur `mode = "light"` di bagian atas `colors.toml` Anda. Lalu tema itu akan otomatis dipasangkan dengan light mode untuk semua app. (Menaruh file kosong bernama `light.mode` di root tema Anda juga bisa.)
+Jika Anda membuat tema mode terang, atur `mode = "light"` di bagian atas `colors.toml` Anda. Kemudian tema itu akan secara otomatis dipasangkan dengan mode terang untuk semua aplikasi. (Menaruh file kosong bernama `light.mode` di root tema Anda juga bisa.)
 
 ### Layar boot dan login
 
-Layar yang meminta password drive saat boot, dan layar login, menggambar logo Omarchy dalam warna `accent` tema Anda pada `background`-nya, dengan field password dalam `foreground`-nya dan `red` untuk password yang salah. Tidak ada yang ekstra untuk disertakan untuk mereka, tapi sebuah tema bisa: `splash/unlock.png` menggantikan logo, dan `splash/shutdown.png` menggantikan ikon layar shutdown. Gambar mereka sebagai pixel art hingga 320 kali 200 pixels dan 16 warna. Yang lebih besar diperkecil ke ukuran itu. `unlock.png` atau `preview-unlock.png` di samping `colors.toml` tidak digunakan. Pada Mac Apple Silicon, layar password drive tetap menggunakan tampilan default Omarchy apa pun temanya.
+Layar yang meminta kata sandi drive saat boot, dan layar login, menggambar logo Omarchy dalam warna `accent` tema Anda pada `background`-nya, dengan bidang kata sandi dalam `foreground`-nya dan `red` untuk kata sandi yang salah. Tidak ada hal tambahan yang perlu disertakan untuk mereka, tetapi sebuah tema bisa: `splash/unlock.png` menggantikan posisi logo, dan `splash/shutdown.png` menggantikan ikon layar shutdown. Gambar kecil hingga 320 kali 200 piksel diperlakukan sebagai pixel art dan diperbesar dalam langkah-langkah utuh; gambar yang lebih besar dirender dengan mulus pada resolusi penuh (hingga 1920 kali 1200 untuk unlock dan 960 kali 540 untuk shutdown). Untuk membuat salah satunya bergerak, tambahkan frame-frame berikutnya di sampingnya sebagai `unlock-2.png`, `unlock-3.png` dan seterusnya (atau `shutdown-2.png`), hingga 16 frame dengan ukuran yang sama: gambar unlock diputar selama drive dibuka kuncinya, dan gambar shutdown hingga mesin mati. `unlock.png` atau `preview-unlock.png` di samping `colors.toml` tidak digunakan. Di Mac Apple Silicon, layar kata sandi drive tetap menggunakan tampilan bawaan Omarchy apa pun temanya.
 
 ### Suara startup
 
-Sebuah tema bisa menyambut Anda dengan suara saat Anda login. Tambahkan `startup.mp3`, `startup.ogg` atau `startup.wav` sekitar dua detik ke root tema Anda; apa pun yang melewati dua setengah detik akan dipotong. Suara startup mati sampai Anda menyalakannya di bawah _Appearance > Sounds > Startup_, yang juga memutar suara tema saat ini agar Anda bisa mendengarnya. Untuk mendengarnya lagi, jalankan `omarchy theme startup sound play`.
+Sebuah tema dapat menyambut Anda dengan suara saat Anda login. Tambahkan `startup.mp3`, `startup.ogg` atau `startup.wav` berdurasi sekitar dua detik ke root tema Anda; apa pun yang melewati dua setengah detik akan terpotong. Suara startup dalam keadaan mati hingga Anda mengaktifkannya di _Appearance > Sounds > Startup_, yang juga memutar suara tema saat ini agar Anda bisa mendengarnya. Untuk mendengarnya lagi, jalankan `omarchy theme startup sound play`.
 
-### Icons, cursors, screensaver dan fonts
+### Ikon, kursor, screensaver dan font
 
-Sebuah tema bisa melampaui warna dan membawa miliknya sendiri untuk masing-masing. Mereka tampil saat tema Anda aktif, dan apa yang telah dipilih orang sendiri akan kembali dengan tema berikutnya:
+Sebuah tema bisa melampaui warna dan membawa miliknya sendiri untuk masing-masing hal tersebut. Mereka tampil selagi tema Anda aktif, dan apa yang telah dipilih sendiri oleh orang-orang akan kembali bersama tema berikutnya:
 
-- `icons/` menyimpan ikon app, disusun seperti [sebuah set ikon](39-themes.md).
-- `cursors/` menyimpan mouse cursors, disusun seperti sebuah set cursor.
-- `screensaver/` menyimpan `screensaver.mp4` yang berputar terus, atau shader `screensaver.frag` untuk digambar oleh graphics card.
-- `fonts/` menyimpan fonts untuk bar, menu dan notifications. `family`, nama font, dan `file`, file-nya di folder, memilih satu: di bawah `[font]` dalam `shell.toml` untuk tema dengan `colors.toml`, atau di bawah `[shell.font]` untuk tema dengan `theme.toml`, yang menyimpan seluruh tema dan menggantikan `colors.toml`. Terminal tetap menggunakan font yang dipilih orang, kecuali `theme.toml` memiliki `font` di bawah `[terminal]`.
+- `icons/` menyimpan ikon aplikasi, ditata seperti [sebuah set ikon](39-themes.md). Untuk menggunakan set yang sudah dimiliki Omarchy, sebutkan namanya di `theme.toml` sebagai gantinya: `name = "Cutout"` di bawah `[icons]`. Dengan keduanya, ikon Anda menimpa set tersebut.
+- `cursors/` menyimpan kursor mouse, ditata seperti sebuah set kursor.
+- `screensaver/` menyimpan `screensaver.mp4` yang diputar berulang, atau shader `screensaver.frag` untuk digambar oleh kartu grafis.
+- `fonts/` menyimpan font untuk bilah, menu dan notifikasi. `family`, nama font, dan `file`, file font tersebut di dalam folder, memilih satu: di bawah `[font]` dalam `shell.toml` untuk tema dengan `colors.toml`, atau di bawah `[shell.font]` untuk tema dengan `theme.toml`, yang menyimpan seluruh tema dan menggantikan posisi `colors.toml`. Terminal tetap menggunakan font yang dipilih orang-orang, kecuali sebuah `theme.toml` memiliki `font` di bawah `[terminal]`.
 
-### Menemakan app yang tidak dicakup Omarchy
+### Menemai aplikasi yang tidak dicakup Omarchy
 
-Jika Anda menggunakan app yang tidak ada dalam daftar di atas, Anda bisa mengajari Omarchy untuk menemakannya sendiri dengan template. Taruh file di `~/.config/omarchy/themed/` yang dinamai sesuai config yang dihasilkannya ditambah ekstensi `.tpl`, dan tulis config dengan `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` hingga `{{ color15 }}`, dan sisa palette sebagai placeholders. Setiap kali Anda berganti tema, file dibuat ulang dengan warna tema itu.
+Jika Anda menggunakan aplikasi yang tidak ada dalam daftar di atas, Anda bisa mengajari Omarchy untuk menemainya sendiri dengan sebuah template. Taruh sebuah file di `~/.config/omarchy/themed/` yang dinamai menurut konfigurasi yang dihasilkannya ditambah ekstensi `.tpl`, dan tulis konfigurasinya dengan `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` hingga `{{ color15 }}`, dan sisa paletnya sebagai placeholder. Setiap kali Anda beralih tema, file tersebut dibuat ulang dengan warna tema itu.
 
-Ada `alacritty.toml.tpl.sample` yang sepenuhnya dikomentari di folder itu untuk disalin. File itu mencantumkan setiap variabel yang bisa Anda gunakan, plus modifier `_strip` dan `_rgb` untuk app yang menginginkan warnanya tanpa `#` atau sebagai RGB desimal. Template Anda mengambil prioritas di atas milik Omarchy sendiri, jadi Anda juga bisa menggunakan ini untuk menimpa cara app bawaan ditemakan.
+Ada `alacritty.toml.tpl.sample` yang sepenuhnya diberi komentar di folder itu untuk disalin. File itu mencantumkan setiap variabel yang bisa Anda gunakan, ditambah pengubah `_strip` dan `_rgb` untuk aplikasi yang menginginkan warnanya tanpa `#` atau sebagai RGB desimal. Template Anda mengambil prioritas di atas milik Omarchy sendiri, jadi Anda juga bisa menggunakan ini untuk menimpa cara aplikasi bawaan ditemai.
 
 ### Mendistribusikan tema Anda
 
-Untuk membagikan tema Anda, taruh di server git publik, seperti GitHub. Lalu orang bisa menginstalnya menggunakan _Appearance > Theme > Install_ di menu Omarchy (`Super + Space`) dengan URL itu.
+Untuk berbagi tema Anda, taruh tema itu di server git publik, seperti GitHub. Kemudian orang-orang bisa menginstalnya menggunakan _Appearance > Theme > Install_ di menu Omarchy (`Super + Space`) dengan URL tersebut.
 
-Beri nama repo `omarchy-[themename]-theme`, dan tema tampil dengan benar sebagai hanya `[themename]` di menu pemilihan tema setelah instalasi. `[themename]` itu menjadi nama direktori tema, jadi ada aturan untuknya:
+Beri nama repo `omarchy-[themename]-theme`, dan tema itu akan tampil dengan benar hanya sebagai `[themename]` di menu pemilihan tema setelah instalasi. `[themename]` itu menjadi nama direktori tema, jadi ada aturan untuknya:
 
-- Ia harus diawali dengan huruf, digit, atau underscore.
+- Harus diawali dengan huruf, digit, atau garis bawah.
 - Sisanya boleh berisi huruf, digit, `.`, `_`, `+`, dan `-`.
 - Huruf kapital diubah menjadi huruf kecil untuk Anda.
-- Apa pun lainnya, seperti spasi, tanda kutip, atau karakter non-Inggris, ditolak pada waktu instalasi.
+- Apa pun selain itu, seperti spasi, tanda kutip, atau karakter non-Inggris, ditolak saat instalasi.
 
-Jadi `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme`, dan `omarchy-c++-theme` semuanya bisa diinstal dengan baik.
+Jadi `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme`, dan `omarchy-c++-theme` semuanya terinstal dengan baik.
 
 Anda bisa menambahkan tema Anda ke [halaman tema ekstra](https://omarchy.org/themes/) dengan mengirim pull request ke [repo omarchy-site](https://github.com/omacom-io/omarchy-site).
 
-### Apa yang bisa berisi tema yang terinstal
+### Apa yang bisa dimuat oleh tema yang terinstal
 
-Menginstal tema orang harus mengubah tampilan desktop Anda, tidak pernah apa yang dijalankannya. Jadi Omarchy memperlakukan kedua jenis tema itu secara berbeda:
+Menginstal tema milik orang lain seharusnya mengubah tampilan desktop Anda, bukan apa yang dijalankannya. Jadi Omarchy memperlakukan kedua jenis tema ini secara berbeda:
 
 - **Tema yang Anda tulis sendiri** di `~/.config/omarchy/themes` bisa berisi apa pun yang Anda suka. Ini mesin Anda dan file Anda, dan Omarchy menerapkan semuanya.
-- **Tema yang diinstal dari repo orang lain** dengan `omarchy theme install` mempertahankan segala yang berupa warna, dan kehilangan segelintir file yang akan menjalankan kode di mesin Anda.
+- **Tema yang diinstal dari repo orang lain** dengan `omarchy theme install` mempertahankan semua yang berupa warna, dan kehilangan segelintir file yang akan menjalankan kode di mesin Anda.
 
 Apa yang dibuang dari tema yang terinstal, dan mengapa:
 
-| File | Mengapa dibuang |
+| File | Mengapa file ini dibuang |
 | --- | --- |
 | File `.lua` apa pun | `hyprland.lua` sebuah tema adalah Lua yang dijalankan compositor Anda saat login |
-| Config terminal (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | Config terminal menamai program yang dijalankan terminal Anda |
-| `vscode.json` | Ia menamai ekstensi VSCode untuk diinstal |
+| Konfigurasi terminal (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | Konfigurasi terminal menyebutkan program yang dijalankan terminal Anda |
+| `vscode.json` | File ini menyebutkan ekstensi VSCode yang akan diinstal |
 
-Kecuali tema memiliki `theme.toml`, segala lainnya tetap bekerja persis seperti yang ditulis penulis tema: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, background, preview, dan ikon, cursors, screensaver dan fonts apa pun semuanya dipertahankan. Hanya yang dibuang yang dibuat ulang dari `colors.toml` di mesin Anda. Jadi jika Anda mendistribusikan tema, jangan bangun tema di sekitar file-file itu. Taruh tampilan yang sama dalam `theme.toml` sebagai gantinya, dan mereka bekerja untuk semua orang yang menginstalnya.
+Kecuali tema tersebut memiliki `theme.toml`, semua hal lain tetap berfungsi persis seperti yang ditulis penulis temanya: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, latar belakang, pratinjau, dan ikon, kursor, screensaver dan font apa pun semuanya dipertahankan. Hanya yang dibuang yang dibuat ulang dari `colors.toml` di mesin Anda. Jadi jika Anda mendistribusikan sebuah tema, jangan bangun tema Anda berdasarkan file-file tersebut. Taruh tampilan yang sama di `theme.toml` sebagai gantinya, dan tampilan itu akan berfungsi untuk semua orang yang menginstalnya.
 
-Omarchy membedakan kedua jenis itu dari apakah tema memiliki repo git sendiri di dalamnya, yang merupakan apa yang ditinggalkan `omarchy theme install` saat melakukan clone.
+Omarchy membedakan kedua jenis ini berdasarkan apakah tema itu memiliki repo git-nya sendiri di dalamnya, yang merupakan apa yang ditinggalkan oleh `omarchy theme install` saat ia mengkloning.
 
 ## Satu file untuk seluruh tema
 
-`theme.toml` bisa menyimpan semuanya: warna, seberapa tembus pandang terminal, layout jendela, gaps, sudut, shadows, animasi, titlebars dan picture frames, bar, menu dan panel, mouse cursors, dan logo di About. Ia juga bisa mengatur bar, dock dan ikon di desktop, dan milik Anda kembali saat Anda berganti ke tema lain. Lalu hanya gambar yang berada di sampingnya, dan file yang lebih lama diabaikan. Ia juga bisa menyimpan versi light dan dark dari tema:
+Sebuah `theme.toml` dapat menyimpan semuanya: warna, seberapa tembus pandang terminal, tata letak jendela, celah, sudut, bayangan, animasi, titlebar dan bingkai gambar, bilah, menu dan panel, kursor mouse, dan logo di About. File ini juga dapat mengatur bilah, dock dan ikon di desktop, dan milik Anda akan kembali saat Anda beralih ke tema lain. Kemudian hanya gambar yang berada di sampingnya, dan file-file yang lebih lama diabaikan. File ini juga bisa menyimpan versi terang dan gelap dari tema tersebut:
 
 ```toml
 [theme]
@@ -108,4 +108,4 @@ accent = "#2e7de9"
 # and the rest of the palette
 ```
 
-Beralih di antara mereka dengan `omarchy theme mode light` dan `omarchy theme mode dark`. [Setiap pengaturan dicantumkan di sini](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md#themetoml).
+Beralih di antara keduanya dengan `omarchy theme mode light` dan `omarchy theme mode dark`. [Setiap pengaturan tercantum di sini](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md#themetoml).

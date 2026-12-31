@@ -27,6 +27,7 @@ Item {
 
   readonly property int refreshIntervalSec: intSetting("refreshIntervalSec", 5, 2, 3600)
   readonly property bool canLaunchScratch: installed && daemonRunning && hasBaseImage
+  readonly property bool needsBaseImage: installed && daemonRunning && !hasBaseImage
   readonly property bool canOpenApp: appInstalled || installed
   readonly property bool actionBusy: actionProcess.running
   readonly property string statusText: Model.headerBadge(installed, daemonRunning, runningCount, pool)
@@ -36,6 +37,7 @@ Item {
   property string _statusError: ""
   property bool _statusFallback: false
   property bool _refreshQueued: false
+  property bool _autoStartAttempted: false
   property string _actionOutput: ""
   property string _actionError: ""
   property string _vmsSig: "[]"
@@ -204,6 +206,14 @@ Item {
 
     if (!installed) return false
 
+    if (extra.indexOf("--templates") >= 0) {
+      lastError = ""
+      execInTerminal([omamoxBin, "image", "pull", "omarchy-cloud"])
+      showActionStatus(I18n.t("vm.pullingCloud"))
+      kickSettle()
+      return true
+    }
+
     var vmIdx = extra.indexOf("--vm")
     var vmName = vmIdx >= 0 && vmIdx + 1 < extra.length ? extra[vmIdx + 1] : ""
     var tabIdx = extra.indexOf("--tab")
@@ -222,6 +232,21 @@ Item {
     Util.execArgv([omamoxBin, "open"].concat(extra))
     if (!daemonRunning) kickSettle()
     return true
+  }
+
+  function openTemplates() {
+    if (!canOpenApp) return false
+    return openApp(["--templates"])
+  }
+
+  function maybeAutoStartDaemon() {
+    if (!panelOpen || !installed || daemonRunning || _autoStartAttempted || daemonStartProcess.running) return
+    _autoStartAttempted = true
+    daemonStartProcess.command = [
+      "bash", "-c",
+      'command -v systemctl >/dev/null 2>&1 && [ "$(systemctl --user show -p LoadState --value omamox.service 2>/dev/null)" = "loaded" ] && (systemctl --user enable --now omamox.service 2>/dev/null || systemctl --user start omamox.service 2>/dev/null)'
+    ]
+    daemonStartProcess.running = true
   }
 
   onPanelOpenChanged: if (!panelOpen) {
@@ -332,7 +357,21 @@ Item {
           root.lastError = ""
         }
       }
+      if (root.panelOpen && root.installed && !root.daemonRunning) {
+        root.maybeAutoStartDaemon()
+      }
       if (root._refreshQueued) root.refresh()
+    }
+  }
+
+  Process {
+    id: daemonStartProcess
+    running: false
+    command: []
+    onExited: function(exitCode) {
+      if (exitCode === 0 && root.panelOpen) {
+        root.kickSettle()
+      }
     }
   }
 

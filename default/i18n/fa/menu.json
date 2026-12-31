@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "دیکته",
-    "title": "دیکته پیش‌فرض"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "ترمینال",
     "title": "ترمینال پیش‌فرض"
@@ -762,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,9 +1007,6 @@
   },
   "update.kernel": {
     "label": "کرنل"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
   },
   "remove.dictation.hex": {
     "label": "Hex"
@@ -1434,7 +1418,7 @@
     "label": "خاموش کردن عامل gcr"
   },
   "appearance.voice-effect": {
-    "label": "جلوهٔ Omavoice"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "روبان‌های هارمونیک"
@@ -1443,7 +1427,7 @@
     "label": "هالهٔ کسوف"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "صدای پیش‌فرض"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1439,6 @@
   "setup.security.tpm": {
     "label": "قفل دیسک",
     "description": "با تراشهٔ امنیتی TPM، دیسک را فقط در همین رایانه قابل‌بازشدن کنید"
-  },
-  "setup.default.voice-brain": {
-    "label": "مغز Omavoice"
   },
   "setup.default.voice.install": {
     "label": "نصب"
@@ -1722,10 +1703,78 @@
   "appearance.sounds.startup.off": {
     "label": "خاموش"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "بیشتر"
+  },
+  "install.ai.service": {
+    "label": "سرویس"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "سرویس",
+    "title": "حذف"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "گوی"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "بلوک‌ها"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "میله‌ها"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "تم"
+  },
+  "setup.dictation": {
+    "label": "دیکته"
+  },
+  "setup.dictation.words": {
+    "label": "واژه‌ها"
+  },
+  "setup.dictation.engine": {
+    "label": "موتور",
+    "title": "موتور دیکته"
+  },
+  "setup.dictation.live": {
+    "label": "زنده"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "تور با Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "میانبرهای نمایان روشن"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "میانبرهای نمایان خاموش"
   }
 }

@@ -19,7 +19,9 @@ Item {
   readonly property var appLibrary: shell ? shell.appLibrary : null
   readonly property var dockConfig: shell && shell.shellConfig && shell.shellConfig.dock ? shell.shellConfig.dock : ({})
   readonly property var defaultDockConfig: shell && shell.defaultsConfig && shell.defaultsConfig.dock ? shell.defaultsConfig.dock : ({})
-  readonly property string position: DockModel.normalizePosition(dockConfig.position)
+  // In the middle of the bar, on whichever edge that is.
+  readonly property bool inBar: dockConfig.position === "bar"
+  readonly property string position: DockModel.normalizePosition(inBar && shell && shell.bar ? shell.bar.position : dockConfig.position)
   readonly property bool vertical: DockModel.isVertical(position)
   readonly property string visibility: DockModel.normalizeVisibility(dockConfig.visibility, dockConfig.autohide)
   // Off, it still comes out for minimized windows nothing else brings back.
@@ -35,11 +37,10 @@ Item {
   onBlurredChanged: Util.execDetached("omarchy-dock sync-glass")
 
   // A dock being dragged by its apps button: the screen it is on, the edge it
-  // would land on, and its size, for the outline that previews the move.
+  // would land on, and its full slot size, for the outline of the move.
   property var moveScreen: null
   property string moveEdge: ""
-  property real moveLength: 0
-  property real moveThickness: 0
+  property int moveSlotSize: 0
 
   // The dock's order for the session, as desktop ids, set when the user moves
   // an app: a drag moves it, and keeping it in the dock puts it at the end. An

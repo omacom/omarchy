@@ -1,45 +1,44 @@
 # Szövegkinyerés és diktálás
 
-Kétféleképpen is hozzájuthatsz szöveghez gépelés nélkül: kinyerheted bármiből, ami a képernyőn van, vagy egyszerűen kimondhatod.
+Kétféleképpen juthatsz szöveghez gépelés nélkül: kinyerheted bármiből, ami a képernyőn van, vagy kimondhatod.
 
 ### Szövegkinyerés
 
-Nyomd meg a `Super + Ctrl + Print Screen` billentyűkombinációt, és jelölj ki egy területet a képernyőn a szövegkinyeréshez. A Tesseract, egy nyílt forráskódú OCR (szövegfelismerő) motor, ezután villámgyorsan szöveggé alakítja a kijelölést, és a vágólapra helyezi. Ezután már csak meg kell nyomnod a `Super + V` billentyűkombinációt a beillesztéshez. Ez a funkció az Omarchy menüben a _Trigger > Capture_ alatt is megtalálható, a többi [rögzítőeszközzel](14-screenshots-recording.md) együtt.
+Nyomd meg a `Super + Ctrl + Print Screen` billentyűkombinációt egy képernyőterület kijelöléséhez szövegkinyeréshez. A Tesseract, egy nyílt forráskódú OCR (szövegfelismerő) motor ezután gyorsan szöveggé alakítja a kijelölést, és a vágólapra helyezi. Ezután csak meg kell nyomnod a `Super + V` billentyűkombinációt a beillesztéshez. Az Omarchy menüben a _Trigger > Capture_ alatt is megtalálod, a többi [rögzítőeszközzel](14-screenshots-recording.md) együtt.
 
-Ez nagyon hasznos, ha címeket szeretnél kinyerni képek láblécéből, vagy telefonszámokat szeretnél kimásolni weboldalak címsoraiba ágyazva.
+Ez nagyon hasznos címek képek láblécéből vagy weboldalak címsoraiba ágyazott telefonszámok kinyerésére.
 
-![Egy értesítés, amely megerősíti, hogy a kijelölésből származó szöveget a vágólapra másolta a rendszer](images/text-extraction.webp)
+![Értesítés, amely megerősíti, hogy a kijelölésből származó szöveg a vágólapra került](images/text-extraction.webp)
 
 ### Diktálás
 
-Tartsd lenyomva a `Right Alt` billentyűt, és beszélj: amikor elengeded, a diktált szöveg megjelenik a fókuszban lévő beviteli mezőben. Vagy nyomd meg az `Alt + Space` billentyűkombinációt a diktálás elindításához, majd újra ugyanazt a leállításhoz.
+Tartsd lenyomva a `Right Alt` billentyűt, és beszélj, a diktált szöveg pedig megjelenik a fókuszban lévő beviteli mezőben. Vagy nyomd meg az `Alt + Space` billentyűkombinációt a diktálás indításához, majd újra a leállításához.
 
-Négy diktálási backend (az átírást végző program) támogatott, és mindegyikkel ugyanazok a gyorsbillentyűk működnek. Az Omarchy menüben a _Setup > Defaults > Dictation_ alatt választhatsz közülük. Egy backend kiválasztása szükség esetén telepíti azt, és beállítja alapértelmezettként a diktáláshoz.
+Három diktálási háttérrendszer (a leírást végző programok) támogatott, és ugyanazok a gyorsbillentyűk működnek mindegyikkel. Válassz egyet az Omarchy menü _Setup > Dictation > Engine_ pontján keresztül. Egy háttérrendszer kiválasztása szükség esetén telepíti azt, és alapértelmezetté teszi a diktáláshoz.
 
-| Backend | Hogyan működik | Beállítások |
+| Háttérrendszer | Hogyan működik | Beállítások |
 | --- | --- | --- |
-| [Superwhisper](https://superwhisper.com/) | Friss telepítéseken ez az alapértelmezett; felhőalapú feldolgozást használ, offline modellek letöltése nélkül | Saját beállításablaka van, ahol választhatsz a felhőalapú vagy a helyi feldolgozás között. Az `omarchy update` tartja naprakészen |
-| [Omarchy](https://github.com/omacom/omarchy-dictation) | Teljesen a saját gépeden fut, fiók és háttérszolgáltatás nélkül. 420MB-os letöltés. Kiszűri az „um”-öket és a félbehagyott mondatkezdéseket is, csak angol nyelven | Nincs mit beállítani. Amíg hallgat, egy mikrofonikon jelenik meg a felső sávban, és egy fényjelzés követi a hangodat az ablak alján |
-| [Voxtype](https://voxtype.io/) | A saját gépeden fut. Egy alap angol modellt tölt be, amely 150MB helyet foglal | A modellt a `voxtype setup model` paranccsal, a többi beállítást pedig a `~/.config/voxtype/config.toml` fájlban módosíthatod |
-| [Hex](https://anoma.ly/hex/) | A saját gépeden fut. A beállítás során letölti a beszédmodelljét, és a `hex.service` felhasználói szolgáltatásként fut | A modell és más beállítások módosításához nyisd meg az ablakát a felső sávban lévő tálcaikonról, vagy futtasd a `hex` parancsot |
+| [Superwhisper](https://superwhisper.com/) | Minden más nyelvnél ez az alapértelmezett friss telepítéseknél, ahol az `Alt + Space` első megnyomása telepíti (egy 65MB-os letöltés). Felhős feldolgozást használ, offline modell-letöltések nélkül | Saját beállítóablaka van, ahol választhatsz a felhős vagy a helyi feldolgozás között. Az `omarchy update` tartja naprakészen |
+| [Omarchy](https://github.com/omacom/omarchy-dictation) | Friss telepítéseknél ez az alapértelmezett arab, kínai, holland, angol, francia, német, görög, olasz, japán, koreai, lengyel, portugál, spanyol és vietnámi nyelv esetén, és magától felismeri, melyikükön beszélsz. Teljes egészében a saját gépeden fut, fiók és háttérszolgáltatás nélkül. Egy 430MB-os letöltés, plusz körülbelül 440MB Intel Panther Lake esetén, ahol az NPU-n fut. Az „öö”-ket és a félbehagyott mondatkezdéseket is kiszedi | Nincs mit beállítani. Egyszerre gépeli be az egészet, amikor abbahagyod, vagy beszéd közben, a _Setup > Dictation > Live_ bekapcsolásával. Az ablakban szereplő nevek, amelybe diktálsz, helyesen jönnek ki, mert beszéd közben olvassa az ablakot, anélkül hogy bármit tárolna vagy elküldene. Sorolj fel más neveket és kifejezéseket, amelyeket elront, a _Setup > Dictation > Words_ alatt, soronként egyet. Amíg figyel, a zene és a videók szünetelnek, egy mikrofonikon jelenik meg a felső sávban, és egy fényjel követi a hangodat az ablak alján |
+| [Hex](https://anoma.ly/hex/) | A saját gépeden fut. A beállítás során letölti a beszédmodelljét, és a `hex.service` felhasználói szolgáltatásként fut | A modell és más beállítások módosításához nyisd meg az ablakát a felső sávban lévő tálcaikonról, vagy a `hex` futtatásával |
 
-Futtasd az `omarchy default dictation` parancsot, ha szeretnéd megtudni, melyik van kiválasztva.
+Futtasd az `omarchy default dictation` parancsot, hogy lásd, melyik van kiválasztva.
 
-Néhány dolog, amit érdemes tudni a billentyűkről:
+Néhány tudnivaló a billentyűkről:
 
-- A `Right Alt` akkor is elindítja a diktálást, ha egy másik módosítóbillentyűvel együtt használod, ezért az Alt billentyűt igénylő gyorsbillentyűkhöz a `Left Alt` billentyűt használd.
-- Azokon a billentyűzetkiosztásokon, ahol a `Right Alt` az AltGr, beleértve azt is, amikor egy ilyen kiosztás az egyik, amelyre át szoktál váltani, tartsd önmagában lenyomva egy pillanatig a diktáláshoz. Az AltGr egy másik billentyűvel együtt lenyomva továbbra is beírja a saját karakterét.
-- A Superwhisper kiválasztása letiltja a saját nyomva tartós gyorsbillentyűjét, a saját kapcsolóbillentyűjét pedig `Ctrl + Alt + Space` értékre állítja, így az elkülönül az Omarchy rögzítési billentyűitől. A Superwhispernek szüksége van legalább egy saját rögzítési gyorsbillentyűre, és a megszakítási gyorsbillentyűje továbbra is elérhető marad. Semmilyen Superwhisper-konfigurációra nincs szükség a `~/.config/hypr/` könyvtárban.
-- Ha még azelőtt állítottad be a diktálást, hogy az `Alt + Space` lett volna az alapértelmezett, előfordulhat, hogy nálad még az `F9` szolgál nyomva tartós beszédbevitelre, vagy a `Super + Ctrl + X` a diktálás kapcsolására. Az agents panel is a `Super + Ctrl + X` billentyűkombinációt használja. Ha fel szeretnéd szabadítani ezeket a billentyűket az alkalmazások és a panel számára, távolíts el minden régi diktálási hozzárendelést a _Setup > Keyboard > Keybindings_ alatt.
+- A `Right Alt` más módosítóval együtt használva is elindítja a diktálást, ezért az Alt billentyűt igénylő gyorsbillentyűkhöz használd a `Left Alt` billentyűt.
+- Azokon a billentyűzetkiosztásokon, ahol a `Right Alt` AltGr, beleértve azt is, amikor egy ilyen kiosztás az egyik, amelyre átváltasz, tartsd önmagában lenyomva egy pillanatig a diktáláshoz. Az AltGr egy másik billentyűvel együtt lenyomva továbbra is beírja a karakterét.
+- A Superwhisper kiválasztása letiltja a saját nyomva tartós gyorsbillentyűjét, és a saját kapcsolóját `Ctrl + Alt + Space` billentyűkombinációra állítja, elkülönítve azt az Omarchy felvételi billentyűitől. A Superwhisper legalább egy saját felvételi gyorsbillentyűt igényel, a megszakítási gyorsbillentyűje pedig elérhető marad. Nincs szükség Superwhisper-konfigurációra a `~/.config/hypr/` könyvtárban.
+- Ha a diktálást még azelőtt állítottad be, hogy az `Alt + Space` lett volna az alapértelmezett, még mindig lehet `F9` billentyűd push-to-talkhoz, vagy `Super + Ctrl + X` a diktálás kapcsolásához. Az ügynökök panelje is a `Super + Ctrl + X` billentyűkombinációt használja. Hogy felszabadítsd ezeket a billentyűket az alkalmazások és a panel számára, távolíts el minden régi diktálási hozzárendelést a _Setup > Keyboard > Keybindings_ alatt.
 
-Saját gyorsbillentyűidhez és szkriptjeidhez használd az `omarchy dictation start`, az `omarchy dictation stop` és az `omarchy dictation toggle` parancsokat. A rögzítést és az átírást a kiválasztott backend végzi.
+Saját gyorsbillentyűidhez és szkriptjeidhez használd az `omarchy dictation start`, az `omarchy dictation stop` és az `omarchy dictation toggle` parancsokat. A kiválasztott háttérrendszer végzi a felvételt és a leírást.
 
-### Újabb backend hozzáadása
+### Újabb háttérrendszer hozzáadása
 
-További backendek az Omarchy módosítása nélkül is integrálhatók:
+További háttérrendszerek az Omarchy módosítása nélkül integrálhatók:
 
-- Biztosíts egy `omarchy-dictation-<backend>` nevű végrehajtható fájlt a `PATH` elérési úton, amely elfogadja a `start`, a `stop` és a `toggle` argumentumokat, azonnal visszatér, hiba esetén pedig nullától eltérő állapotkóddal lép ki. A `stop` parancsnak akkor is sikeresnek kell lennie, ha a szolgáltató tétlen vagy nem elérhető.
-- Biztosíts egy `omarchy-install-dictation-<backend>` programot a beállításhoz; az `omarchy default dictation <backend>` parancs indítja el. Ez konfigurálja a szolgáltatót, és sikeres beállítás után meghívja az `omarchy-dictation-use <backend>` parancsot, amely leállítja az előző backendet, és elmenti a kiválasztást.
-- A backendnevek kisbetűket, számjegyeket és kötőjeleket használnak.
-- Adj hozzá egy Defaults menübejegyzést egy Omarchy menübővítményen keresztül, amely meghívja az adott választót.
-- Az opcionális asztali integráció a `${XDG_CONFIG_HOME:-$HOME/.config}/<backend>/shortcuts.lua` fájlban kaphat helyet.
+- Adj egy `omarchy-dictation-<backend>` nevű, `PATH`-on elérhető végrehajtható fájlt, amely elfogadja a `start`, `stop` és `toggle` argumentumokat, azonnal visszatér, hiba esetén pedig nem nulla állapotkóddal. A `stop` parancsnak sikeresnek kell lennie, amikor a szolgáltató tétlen vagy nem érhető el.
+- Adj egy `omarchy-install-dictation-<backend>` fájlt a beállításhoz; az `omarchy default dictation <backend>` indítja el. Ez konfigurálja a szolgáltatót, sikeres beállítás után pedig meghívja az `omarchy-dictation-use <backend>` parancsot, amely leállítja az előző háttérrendszert és elmenti a kiválasztást.
+- A háttérrendszerek nevei kisbetűket, számjegyeket és kötőjeleket használnak.
+- Adj hozzá egy menüpontot a `setup.dictation.engine` alatt egy Omarchy menübővítményen keresztül, amely meghívja azt a választót.
+- Az opcionális asztali integráció a `${XDG_CONFIG_HOME:-$HOME/.config}/<backend>/shortcuts.lua` fájlban élhet.
