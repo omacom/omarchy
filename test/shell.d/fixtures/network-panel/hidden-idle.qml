@@ -109,14 +109,29 @@ ShellRoot {
       mockBar.barHidden = true
       test.check(panel.testApPoll.running, "activeApSignalPoll stays active while panel is open over hidden bar")
 
-      // Lock pauses all timers and releases the Wi-Fi scanner immediately.
+      // Lock pauses all timers synchronously and defers the D-Bus scanner release
+      // past the session-lock settle window so locking cannot stall.
       mockBar.sessionLocked = true
       test.check(!panel.testApPoll.running, "activeApSignalPoll stops on lock even when panel is open")
       test.check(!panel.testBandPoll.running, "bandPoll stops on lock")
       test.check(!panel.testDetailsPoll.running, "detailsPoll stops on lock")
       test.check(!panel.testPhraseTimer.running, "connectionPhraseTimer stops on lock")
-      test.check(!NetworkMock.wifi.scannerEnabled, "Wi-Fi scanner releases immediately on lock")
+      test.check(NetworkMock.wifi.scannerEnabled, "Wi-Fi scanner release does not run synchronously on lock")
       test.check(panel.refreshDeferredWhileLocked, "open panel defers refresh while locked")
+
+      // Brief lock -> unlock before the deferred release fires cancels it.
+      mockBar.sessionLocked = false
+      test.check(NetworkMock.wifi.scannerEnabled, "Wi-Fi scanner stays active after brief lock/unlock")
+      mockBar.sessionLocked = true
+      lockSettled.start()
+    }
+  }
+
+  Timer {
+    id: lockSettled
+    interval: 750
+    onTriggered: {
+      test.check(!NetworkMock.wifi.scannerEnabled, "Wi-Fi scanner releases after the lock settle delay")
 
       // Unlock resumes open panel timers and scanner.
       mockBar.barHidden = false
