@@ -26,6 +26,8 @@ The design goal is:
 | `/tmp/omarchy-update.log` | user | Transcript of `omarchy update`, used by `omarchy-update-analyze-logs`. |
 | `~/.local/state/omarchy/current/` | user | Generated active theme, selected theme name, and current background symlink. |
 | `~/.local/state/omarchy/migrations/` | user | Per-user migration markers. |
+| `~/.local/state/omarchy/migrations.baseline` | user | Optional per-user manifest listing exact migration filenames already present at fresh install (one per line), avoiding per-file marker bloat without hiding later-shipped migrations with older timestamps. |
+| `/var/lib/omarchy/migrations/` | system | Machine-wide markers for migrations tagged `# omarchy:scope=system`; once applied by one user, other accounts skip them without needing `sudo`. |
 | `~/.local/state/omarchy/reboot-required` | user | Optional reboot marker checked by `omarchy-update-restart`. |
 | `~/.local/state/omarchy/restart-*-required` | user | Optional service/app restart markers checked by `omarchy-update-restart`. The shell needs no marker: it is restarted unconditionally after every update. |
 
@@ -50,12 +52,12 @@ Completion state is per-user:
 
 ```text
 ~/.local/state/omarchy/migrations/<migration filename>
+~/.local/state/omarchy/migrations.baseline
 ```
 
-Every user gets a chance to run every migration. Migrations run as the user;
-privileged work should invoke the appropriate helper or privilege prompt.
-Migrations must be idempotent; if one user already applied a machine-wide repair,
-the migration should no-op for other users.
+Fresh installs record the exact list of shipped migration filenames in `migrations.baseline` rather than touching a marker per migration; any migration listed there is treated as applied alongside per-user marker files, while any migration shipped later—even with an older timestamp—still runs.
+
+Migrations that only perform machine-wide changes can declare `# omarchy:scope=system` in their leading comment header. When a `scope=system` migration succeeds and `/var/lib/omarchy/migrations/` is writable (or `sudo` is already authorized / running as root), `omarchy-migrate` records `/var/lib/omarchy/migrations/<filename>`. Other users then skip that migration in both `--pending` checks and execution so non-admin accounts are not blocked on already-applied `sudo` migrations. Other migrations remain per-user and must be idempotent if they also touch machine-wide state.
 
 When invoked by the update, migrations share its single sudo authorization. The standalone migration runner has its own security changes in the migration-boundary PR; this update change does not establish that standalone boundary. Historical migrations remain strictly ordered.
 

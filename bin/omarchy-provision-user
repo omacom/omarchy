@@ -132,12 +132,25 @@ XDG_CURRENT_DESKTOP= xdg-mime default google-chrome.desktop \
 
 if (( first_install )); then
   mkdir -p "$state_dir/migrations"
-  # One touch for all of them: a basename and a touch per migration were over
-  # 500 processes, 1.4s on an N1x.
-  migrations=("$OMARCHY_PATH"/migrations/*.sh)
-  if [[ -f ${migrations[0]} ]]; then
-    migrations=("${migrations[@]##*/}")
-    touch "${migrations[@]/#/$state_dir/migrations/}"
+  # Record the exact set of shipped migration filenames in a single baseline
+  # manifest instead of touching one marker file per migration (which scales
+  # toward ARG_MAX as migrations accumulate) or using a timestamp cutoff
+  # (which would hide later-shipped migrations with older commit timestamps).
+  baseline_file="$state_dir/migrations.baseline"
+  baseline_tmp="${baseline_file}.tmp.$$"
+  : >"$baseline_tmp"
+  baseline_count=0
+  for migration_file in "$OMARCHY_PATH"/migrations/*.sh; do
+    [[ -f $migration_file ]] || continue
+    printf '%s\n' "${migration_file##*/}" >>"$baseline_tmp"
+    (( ++baseline_count ))
+  done
+
+  if (( baseline_count > 0 )); then
+    mv -f "$baseline_tmp" "$baseline_file"
+    echo "Recorded $baseline_count shipped migration(s) in $baseline_file."
+  else
+    rm -f "$baseline_tmp"
   fi
 fi
 

@@ -19,17 +19,17 @@ They run as the current Omarchy user through `omarchy-migrate`, normally during
 `~/.local`, user systemd, browser/editor prefs, DBus/session state), and may also
 perform machine-wide repairs when needed.
 
-Completion state is per-user:
+Completion state is per-user, with an optional baseline manifest for fresh installs and machine-wide markers for system-scoped migrations:
 
 ```text
 ~/.local/state/omarchy/migrations/<migration filename>
+~/.local/state/omarchy/migrations.baseline
+/var/lib/omarchy/migrations/<migration filename>
 ```
 
-That means every user gets a chance to run every migration. Migrations run as the
-user; privileged operations should invoke the appropriate helper or privilege
-prompt themselves. Migrations must be idempotent: if one user already applied a
-machine-wide repair, the same migration running for another user should detect
-that and no-op.
+Fresh installs record the exact list of shipped migration filenames (one per line) in `migrations.baseline` instead of creating one empty marker file per migration. Exact filenames are matched so any migration shipped later—even with an older timestamp from a parallel branch or backport—still runs. Per-user marker files under `~/.local/state/omarchy/migrations/` remain supported alongside `migrations.baseline`.
+
+Migrations that only perform machine-wide changes may declare `# omarchy:scope=system` within their first 5 lines (either in leading comments or immediately after the opening `echo`). Once one user completes a `scope=system` migration and `/var/lib/omarchy/migrations/<filename>` is recorded, other accounts skip it in both `--pending` and execution so non-admin users are never blocked on already-applied `sudo` migrations. Otherwise every user gets a chance to run every migration, and migrations must be idempotent if they also touch machine-wide state.
 
 ## When migrations run
 
@@ -158,10 +158,24 @@ Run a migration against a temporary home when possible:
 HOME=$(mktemp -d) bash -euo pipefail migrations/<timestamp>.sh
 ```
 
-To rerun a migration locally, remove its marker and run the migrator:
+To rerun a migration locally, clear every completion marker that covers it and run the migrator:
 
 ```bash
-rm ~/.local/state/omarchy/migrations/<migration>.sh
+rm -f ~/.local/state/omarchy/migrations/<migration>.sh
+# If the migration was part of a fresh-install baseline, remove its entry:
+if [[ -f ~/.local/state/omarchy/migrations.baseline ]]; then
+  tmp=$(mktemp ~/.local/state/omarchy/migrations.baseline.XXXXXX)
+  status=0
+  grep -vxF '<migration>.sh' ~/.local/state/omarchy/migrations.baseline >"$tmp" || status=$?
+  if (( status == 0 || status == 1 )); then
+    mv "$tmp" ~/.local/state/omarchy/migrations.baseline
+  else
+    rm -f "$tmp"
+    echo "Failed to update migrations.baseline (grep exited $status)" >&2
+  fi
+fi
+# If the migration declares `# omarchy:scope=system`, also remove the shared system marker:
+sudo rm -f /var/lib/omarchy/migrations/<migration>.sh
 omarchy-migrate
 ```
 

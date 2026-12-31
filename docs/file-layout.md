@@ -324,10 +324,14 @@ guidelines, and troubleshooting notes.
 
 Omarchy migrations live in `migrations/*.sh` and run per-user through
 `omarchy-migrate`. Completion state lives in
-`~/.local/state/omarchy/migrations/`, so every user gets a chance to run every
-migration. Migrations run as the user; privileged work should invoke the
-appropriate helper or privilege prompt. Migrations must be idempotent;
-machine-wide repairs should no-op when another user already applied them.
+`~/.local/state/omarchy/migrations/` (plus `~/.local/state/omarchy/migrations.baseline`
+on fresh installs), and migrations declaring `# omarchy:scope=system` also
+record machine-wide markers under `/var/lib/omarchy/migrations/` so other
+accounts skip already-applied system migrations. Otherwise every user gets a
+chance to run every migration. Migrations run as the user; privileged work
+should invoke the appropriate helper or privilege prompt. Migrations must be
+idempotent; machine-wide repairs should no-op when another user already
+applied them.
 
 Each graphical user has `omarchy-migrate-notify.service`, started once per login
 through `WantedBy=graphical-session.target` and ordered after that target so

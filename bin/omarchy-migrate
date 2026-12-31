@@ -29,8 +29,94 @@ while (($#)); do
 done
 
 OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
-STATE_DIR="${OMARCHY_MIGRATION_STATE:-$HOME/.local/state/omarchy/migrations}"
+STATE_DIR="${OMARCHY_MIGRATIONS_STATE_DIR:-${OMARCHY_MIGRATION_STATE:-$HOME/.local/state/omarchy/migrations}}"
+BASELINE_FILE="${OMARCHY_MIGRATIONS_BASELINE_FILE:-${STATE_DIR%/}.baseline}"
+SYSTEM_STATE_DIR="${OMARCHY_MIGRATIONS_SYSTEM_STATE_DIR:-/var/lib/omarchy/migrations}"
 MIGRATIONS_DIR="$OMARCHY_PATH/migrations"
+
+log_info() {
+  printf '[omarchy-migrate] %s\n' "$*" >&2
+}
+
+log_warn() {
+  printf '[omarchy-migrate] warning: %s\n' "$*" >&2
+}
+
+log_error() {
+  printf '[omarchy-migrate] error: %s\n' "$*" >&2
+}
+
+declare -A BASELINE_APPLIED=()
+
+load_migration_baseline() {
+  [[ -f $BASELINE_FILE ]] || return 0
+
+  if [[ ! -r $BASELINE_FILE ]]; then
+    log_warn "unable to read migration baseline file '$BASELINE_FILE'; ignoring baseline"
+    return 0
+  fi
+
+  local line trimmed invalid=0
+  while IFS= read -r line || [[ -n $line ]]; do
+    trimmed="${line#"${line%%[![:space:]]*}"}"
+    trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+    [[ -z $trimmed || $trimmed == \#* ]] && continue
+
+    if [[ $trimmed == */* || $trimmed != *.sh ]]; then
+      (( ++invalid ))
+      continue
+    fi
+
+    BASELINE_APPLIED["$trimmed"]=1
+  done <"$BASELINE_FILE"
+
+  if (( invalid > 0 )); then
+    log_warn "ignored $invalid invalid entry(ies) in migration baseline '$BASELINE_FILE'"
+  fi
+}
+
+load_migration_baseline
+
+is_baseline_applied() {
+  local name="$1"
+  [[ -n ${BASELINE_APPLIED[$name]+x} ]]
+}
+
+migration_is_system_scoped() {
+  local file="$1" line line_no=0
+  while (( line_no < 5 )) && { IFS= read -r line || [[ -n $line ]]; }; do
+    (( ++line_no ))
+    if [[ $line =~ ^[[:space:]]*#[[:space:]]*omarchy:scope=system[[:space:]]*$ ]]; then
+      return 0
+    fi
+  done <"$file"
+  return 1
+}
+
+is_system_applied() {
+  local name="$1" file="$2"
+  [[ -f $SYSTEM_STATE_DIR/$name ]] && migration_is_system_scoped "$file"
+}
+
+record_system_marker() {
+  local name="$1"
+  local sys_marker="$SYSTEM_STATE_DIR/$name"
+
+  if (mkdir -p "$SYSTEM_STATE_DIR" && touch "$sys_marker") 2>/dev/null; then
+    chmod a+r "$sys_marker" 2>/dev/null || true
+    return 0
+  fi
+
+  if (( EUID != 0 )) && sudo -n true 2>/dev/null; then
+    if sudo -n mkdir -p "$SYSTEM_STATE_DIR" 2>/dev/null && sudo -n touch "$sys_marker" 2>/dev/null; then
+      sudo -n chmod a+r "$sys_marker" 2>/dev/null || true
+      return 0
+    fi
+  fi
+
+  log_warn "could not record system-wide marker '$sys_marker' for $name (insufficient permissions)"
+  return 0
+}
 
 migration_entries() {
   [[ -d $MIGRATIONS_DIR ]] || return 0
@@ -49,9 +135,10 @@ pending_migrations() {
 
   while IFS=$'\t' read -r name file marker; do
     [[ -n $name ]] || continue
-    if [[ ! -f $marker ]]; then
-      printf '%s\n' "$name"
+    if [[ -f $marker ]] || is_baseline_applied "$name" || is_system_applied "$name" "$file"; then
+      continue
     fi
+    printf '%s\n' "$name"
   done < <(migration_entries)
 }
 
@@ -99,29 +186,54 @@ if [[ -n $(pending_migrations) ]]; then
 fi
 
 deferred=0
+baseline_skipped=0
 while IFS=$'\t' read -r name file marker <&3; do
   [[ -n $name ]] || continue
 
-  if [[ ! -f $marker ]]; then
-    echo -e "\e[32m\n$(omarchy-i18n update.migration "${name%.sh}")\e[0m"
-    status=0
-    OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail "$file" 3<&- || status=$?
+  if [[ -f $marker ]]; then
+    continue
+  fi
 
-    # 75 (EX_TEMPFAIL) means the migration is waiting on a package that has not
-    # landed yet, such as a dev checkout ahead of its settings package. It stays
-    # pending and holds back the rest of the queue, but the update goes on.
-    if (( status == 75 )); then
-      echo "$(omarchy-i18n update.migrationDeferred "${name%.sh}")"
-      deferred=1
-      break
-    elif (( status != 0 )); then
-      exit $status
-    fi
+  if is_baseline_applied "$name"; then
+    (( ++baseline_skipped ))
+    continue
+  fi
 
+  if is_system_applied "$name" "$file"; then
+    log_info "skipping $name: already applied system-wide ($SYSTEM_STATE_DIR/$name)"
     mkdir -p "$(dirname "$marker")"
     touch "$marker"
+    continue
+  fi
+
+  echo -e "\e[32m\n$(omarchy-i18n update.migration "${name%.sh}")\e[0m"
+  status=0
+  OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail "$file" 3<&- || status=$?
+
+  # 75 (EX_TEMPFAIL) means the migration is waiting on a package that has not
+  # landed yet, such as a dev checkout ahead of its settings package. It stays
+  # pending and holds back the rest of the queue, but the update goes on.
+  if (( status == 75 )); then
+    echo "$(omarchy-i18n update.migrationDeferred "${name%.sh}")"
+    log_warn "migration $name deferred (exit 75); holding remaining migrations"
+    deferred=1
+    break
+  elif (( status != 0 )); then
+    log_error "migration $name failed with exit status $status"
+    exit $status
+  fi
+
+  mkdir -p "$(dirname "$marker")"
+  touch "$marker"
+
+  if migration_is_system_scoped "$file"; then
+    record_system_marker "$name"
   fi
 done 3< <(migration_entries)
+
+if (( baseline_skipped > 0 )); then
+  log_info "skipped $baseline_skipped migration(s) recorded in baseline ($BASELINE_FILE)"
+fi
 
 # Clear a login-time notification the user left sitting there and then resolved
 # by running migrations some other way. The substring matches both the current

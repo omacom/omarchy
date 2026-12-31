@@ -61,6 +61,25 @@ done
 [[ ! -e $test_tmp/first-cn/$offer ]] || fail "a first install in China offers no Google Services"
 pass "only a first install outside China offers Google Services"
 
+# --first-install writes the exact list of shipped migration filenames into
+# migrations.baseline instead of touching one marker file per migration.
+expected_baseline=$(printf '%s\n' "$ROOT"/migrations/*.sh | sed 's#.*/##')
+baseline_file="$test_tmp/first-global/.local/state/omarchy/migrations.baseline"
+[[ -f $baseline_file ]] || fail "first-install writes migrations.baseline"
+[[ $(<"$baseline_file") == "$expected_baseline" ]] ||
+  fail "first-install records the exact shipped migration filenames in migrations.baseline"
+marker_count=$(find "$test_tmp/first-global/.local/state/omarchy/migrations" -maxdepth 1 -type f | wc -l)
+(( marker_count == 0 )) ||
+  fail "first-install does not touch per-migration marker files" "found $marker_count marker(s)"
+if HOME="$test_tmp/first-global" XDG_STATE_HOME="$test_tmp/first-global/.alt-state" \
+  OMARCHY_PATH="$ROOT" \
+  OMARCHY_MIGRATIONS_SYSTEM_STATE_DIR="$test_tmp/empty-sys-state" \
+  PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-migrate" --pending >"$test_tmp/first-pending.out" 2>"$test_tmp/first-pending.err"; then
+  fail "omarchy-migrate --pending reports no pending migrations after --first-install" "$(cat "$test_tmp/first-pending.out")"
+fi
+[[ ! -s $test_tmp/first-pending.out ]] || fail "omarchy-migrate --pending stdout is empty after --first-install"
+pass "first-install writes migrations.baseline and satisfies omarchy-migrate --pending without per-file markers"
+
 # Linking a checkout (omarchy dev link) moves the links out of the package,
 # drops one to a skill the checkout doesn't have, and keeps the user's own.
 mkdir -p "$test_tmp/relink/.claude/skills" "$test_tmp/package/default/agents/skills/omarchy" "$test_tmp/package/default/agents/skills/retired"
