@@ -1179,7 +1179,7 @@ for language, config, voice, installed, expected in (
   ("da", {}, "woman", (), ("en", hearing.ENDPOINT)), ("da", {}, "woman", ("da",), ("da", server)), ("en", {"language": "da"}, "woman", (), ("da", None)),
 ):
   with patch("omarchy_voice.engine.desktop_language", return_value=language), \
-       patch("omarchy_voice.engine._load_voice_config", return_value=config), \
+       patch("omarchy_voice.engine.load_voice_config", return_value=config), \
        patch("omarchy_voice.engine.speech.speaks", side_effect=lambda name, code: name in ("woman", "man") and code.startswith("en")), \
        patch("omarchy_voice.engine.hearing.available", return_value=True), \
        patch("omarchy_voice.engine.discover_voice_model", side_effect=lambda code, allow_remote=True: server if code in installed or allow_remote and f"paired {code}" in installed else None):
@@ -1303,7 +1303,9 @@ try:
     clean_up_voices, desktop_voice_language_changed, offer_voice_install, respond_to_voice_offer,
     save_voice_language, voice_language,
   )
-  with patch("omarchy_voice.engine.desktop_language", return_value="ja") as desktop, \
+  desktop = tmp / "voice-desktop-language"
+  desktop.write_text("ja")
+  with patch.dict(os.environ, {"OMARCHY_LANGUAGE_FILE": str(desktop)}), \
        patch("omarchy_voice.engine.installed_voice_languages", return_value=[]) as installed, \
        patch("omarchy_voice.engine.recommended_voice", return_value=(0.6, True)) as best, \
        patch("omarchy_voice.engine.send_offer", return_value=True) as send, \
@@ -1355,9 +1357,10 @@ try:
     offer_voice_install()
     assert send.call_count == 3
     remove.assert_not_called()
-    desktop.return_value = "de"
+    desktop.write_text("de")
     save_voice_language("auto")
-  with patch("omarchy_voice.engine.desktop_language", return_value="ja") as desktop, \
+  desktop.write_text("ja")
+  with patch.dict(os.environ, {"OMARCHY_LANGUAGE_FILE": str(desktop)}), \
        patch("omarchy_voice.engine.installed_voice_languages", return_value=[("de",), ("fr",), ("ja",)]) as installed, \
        patch("omarchy_voice.engine.recommended_voice", return_value=None), \
        patch("omarchy_voice.engine.subprocess.run") as remove:
@@ -1366,7 +1369,7 @@ try:
       ["omarchy-models", "remove", "--switch-voice-language", "de", "ja"],
       stdin=subprocess.DEVNULL, check=True,
     )
-    desktop.return_value = "de"
+    desktop.write_text("de")
     remove.reset_mock()
     remove.side_effect = subprocess.CalledProcessError(1, "remove")
     try:
@@ -1579,7 +1582,7 @@ with patch("omarchy_voice.engine.notify") as told:
   err_eng._start_turn(loud * 8)
   err_eng._wait_active_turn(timeout=5.0)
 assert "tts boom" in told.call_args.args[1], told.call_args
-with patch.object(voice_cli, "notify") as told, patch.object(voice_cli, "run_live_session", side_effect=RuntimeError("no model")):
+with patch("omarchy_voice.voice_setup.notify") as told, patch("omarchy_voice.engine.run_live_session", side_effect=RuntimeError("no model")):
   try:
     voice_cli.main(["run"])
     assert False, "the error must reach the log too"

@@ -7,32 +7,38 @@ import json
 import subprocess
 import sys
 
-from .brain import agent_arguments, default_agent
-from .conversation import kept
-from .engine import (
-  collect_doctor_report,
-  desktop_voice_language_changed,
-  explain_not_ready,
-  finish_voice_setup,
-  list_available_effects,
-  list_available_voices,
-  load_effect_preference,
-  load_voice_preference,
-  respond_to_voice_offer,
-  run_live_session,
-  run_say,
-  runtime_dir,
-  save_effect_preference,
-  save_voice_language,
-  save_voice_preference,
-  session_language,
-  voice_language,
-)
-from .language import language_code, known_language, voice_phrase
-from .voice_setup import notify, setup_with_notifications
+from .preferences import voice_language
 
 
 def main(argv: list[str] | None = None) -> int:
+  # The menu asks for the current language on every guard refresh.
+  if (sys.argv[1:] if argv is None else argv) == ["language"]:
+    print(voice_language())
+    return 0
+
+  from .brain import agent_arguments, default_agent
+  from .conversation import kept
+  from .engine import (
+    collect_doctor_report,
+    desktop_voice_language_changed,
+    explain_not_ready,
+    finish_voice_setup,
+    list_available_effects,
+    list_available_voices,
+    load_effect_preference,
+    load_voice_preference,
+    respond_to_voice_offer,
+    run_live_session,
+    run_say,
+    runtime_dir,
+    save_effect_preference,
+    save_voice_language,
+    save_voice_preference,
+    session_language,
+  )
+  from .language import language_code, known_language, voice_phrase
+  from .voice_setup import notify, setup_with_notifications
+
   parser = argparse.ArgumentParser(prog="omarchy-voice")
   sub = parser.add_subparsers(dest="cmd", required=True)
 
