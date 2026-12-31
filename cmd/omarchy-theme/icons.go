@@ -349,14 +349,19 @@ func cmdSetIcons(_ []string, cio cmdIO) error {
 		return err
 	}
 
-	// A theme's own icons, or the set it names, are drawn instead of the picked set.
-	if own := filepath.Join(themeDir, "icons"); isDir(own) {
-		sources = []string{own}
-	} else if named, err := os.ReadFile(filepath.Join(themeDir, "unpacked/icons")); err == nil {
+	// The set a theme names, with its own icons over it, is drawn instead of the picked set.
+	var themed []string
+	if named, err := os.ReadFile(filepath.Join(themeDir, "unpacked/icons")); err == nil {
 		name := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(string(named))), " ", "-")
 		if dirs := iconSetDirs(name); name == "original" || slices.ContainsFunc(dirs, isDir) {
-			sources = dirs
+			themed = dirs
 		}
+	}
+	if own := filepath.Join(themeDir, "icons"); isDir(own) {
+		themed = append(themed, own)
+	}
+	if len(themed) > 0 {
+		sources = themed
 	}
 
 	selected := map[string]string{}

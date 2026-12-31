@@ -316,6 +316,15 @@
       ]
     },
     {
+      "path": "agents/skills/snapdragon-compatibility.md",
+      "description": "Qualcomm Snapdragon (aarch64-qualcomm) laptop bring-up guide: firmware extraction, DTBs/CHIDs, PWM backlight/LUKS, GPU ACD clocks, AudioReach/UCM, provided.d retirement, USB/CAMSS cameras, and cross-repo merge order",
+      "scope": [
+        "install/hardware/**",
+        "migrations/**",
+        "manual/03-omarchy-on.md"
+      ]
+    },
+    {
       "path": "agents/skills/snapdragon-power-tuning.md",
       "description": "Qualcomm Snapdragon (aarch64-qualcomm) active/idle wattage and deep sleep tuning rules",
       "scope": [

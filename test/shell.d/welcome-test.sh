@@ -125,7 +125,7 @@ for (const processing of ['offline', 'offline_lite']) {
 // Distinct menu-entry icons on Ready summary rows across Layout, Dictation, Tailscale.
 const allThree = Welcome.tourPlan(tour, {
   layout: 'appearance.workspace-layout.scrolling',
-  dictation: 'setup.dictation.engine.voxtype',
+  dictation: 'setup.dictation.engine.dictate',
   tailscale: true
 })
 assertEqual(new Set(allThree.changes.map((c) => c.icon)).size, 3, 'summary rows carry distinct step icons')
@@ -251,7 +251,7 @@ stub() {
   chmod +x "$stubs/$1"
 }
 
-for name in omarchy-done omarchy-notification-dismiss omarchy-notification-send omarchy-install-dictation-voxtype omarchy-dictation-use omarchy-show-logo; do
+for name in omarchy-done omarchy-notification-dismiss omarchy-notification-send omarchy-install-dictation-dictate omarchy-dictation-use omarchy-show-logo; do
   stub "$name"
 done
 stub omarchy-install-dictation-superwhisper OMARCHY_TEST_SW_INSTALL_STATUS
@@ -266,7 +266,7 @@ cat >"$stubs/omarchy-default-dictation" <<'SH'
 if grep -q '^omarchy-install-dictation-superwhisper ' "$OMARCHY_TEST_CALLS"; then
   echo superwhisper
 else
-  echo "${OMARCHY_TEST_DICTATION:-voxtype}"
+  echo "${OMARCHY_TEST_DICTATION:-dictate}"
 fi
 SH
 
@@ -367,7 +367,7 @@ unready=$(jq -c '.selectionModels = [{"id":"vocabulary","ready":false}]' <<<"$re
 offline=(omarchy-welcome-apply --install --dictation superwhisper --dictation-mode offline)
 
 OMARCHY_TEST_SW_INSTALL_STATUS=130 run_env "${offline[@]}" || fail "interrupted installer skips dictation" "$(<"$work/output")"
-grep -Fxq 'omarchy-dictation-use voxtype' "$calls" || fail "restore the previous backend after an interrupted reload" "$(<"$calls")"
+grep -Fxq 'omarchy-dictation-use dictate' "$calls" || fail "restore the previous backend after an interrupted reload" "$(<"$calls")"
 if grep -q '^superwhisper models' "$calls"; then
   fail "an interrupted installer never starts model setup" "$(<"$calls")"
 fi
@@ -457,7 +457,7 @@ OMARCHY_TEST_CONNECTIVITY=portal run_env omarchy-welcome-apply --install --tails
 pass "only network work waits for full connectivity and Ctrl+C skips it"
 
 # Tailscale exiting 130 after a completed dictation step: exit 0, dictation not failed, Agents still opens.
-OMARCHY_TEST_DICTATION=voxtype OMARCHY_TEST_TAILSCALE_STATUS=130 run_env omarchy-welcome-apply --dictation voxtype --tailscale --agent ||
+OMARCHY_TEST_DICTATION=dictate OMARCHY_TEST_TAILSCALE_STATUS=130 run_env omarchy-welcome-apply --dictation dictate --tailscale --agent ||
   fail "Ctrl-C on Tailscale after completed dictation still exits 0" "$(<"$work/output")"
 wait_for_call 'omarchy-shell omarchy.agents open' || fail "Agents still opens when Tailscale is skipped via Ctrl-C" "$(<"$calls")"
 grep -Fq 'Skipped: Tailscale' "$work/output" || fail "skipped Tailscale is reported" "$(<"$work/output")"
@@ -480,7 +480,7 @@ run_env omarchy-welcome-apply --agent || fail "agent alone succeeds" "$(<"$work/
 grep -Fxq 'omarchy-shell omarchy.agents open' "$calls" || fail "agent alone opens Agents directly" "$(<"$calls")"
 grep -Fxq 'omarchy-done mark agent-setup-invitation' "$calls" || fail "agent open marks invitation" "$(<"$calls")"
 
-OMARCHY_TEST_DICTATION=superwhisper run_env omarchy-welcome-apply --dictation voxtype ||
+OMARCHY_TEST_DICTATION=superwhisper run_env omarchy-welcome-apply --dictation dictate ||
   fail "declined dictation is not an error" "$(<"$work/output")"
 grep -Fq 'Left as it was: dictation' "$work/output" || fail "declined dictation is reported" "$(<"$work/output")"
 
@@ -490,9 +490,9 @@ refused() {
   fi
   [[ ! -s $calls ]] || fail "refused value runs nothing: $*" "$(<"$calls")"
 }
-refused --dictation 'voxtype; touch owned'
+refused --dictation 'dictate; touch owned'
 refused --dictation superwhisper --dictation-mode offline_lite
-refused --dictation voxtype --dictation-mode offline
+refused --dictation dictate --dictation-mode offline
 refused --dictation-mode offline
 refused --layout sideways
 pass "omarchy-welcome-apply refuses invalid arguments and handles direct paths"
@@ -582,8 +582,8 @@ tour env OMARCHY_TEST_TOUR_STATUS=1 OMARCHY_TEST_TOUR_PICKED="seen-keys seen-the
 tour env || fail "skipped tour passes"
 [[ -e $marker/welcome-tour && ! -e $marker/welcome-keybindings && ! -e $marker/welcome-theme && ! -e $marker/agent-setup-invitation ]] ||
   fail "skipping on Splash leaves fallback toasts eligible"
-[[ $(welcome_actions) == $'omarchy-shell\nomarchy-menu-keybindings\nomarchy-tour' ]] ||
-  fail "skipping Welcome leaves the Omi invitation above the keybindings and theme tips" "$(<"$calls")"
+[[ $(welcome_actions) == $'omarchy-tour\nomarchy-menu-keybindings\nomarchy-shell' ]] ||
+  fail "skipping Welcome leaves the Omi invitation below the keybindings and theme tips" "$(<"$calls")"
 tour env || fail "already-taken tour is a no-op"
 [[ ! -s $calls ]] || fail "first run shows the tour once" "$(<"$calls")"
 

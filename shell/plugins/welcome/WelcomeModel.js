@@ -60,8 +60,6 @@ function optionSubtitle(id, entry, t) {
   case "appearance.workspace-layout.scrolling": return t("welcome.layoutScrollingDetail", "Columns on an endless strip")
   case "setup.dictation.engine.dictate": return t("welcome.dictationDictateDetail", "On-device \u{b7} Multilingual")
   case "setup.dictation.engine.superwhisper": return t("welcome.dictationSuperwhisperDetail", "Cloud or on-device")
-  case "setup.dictation.engine.voxtype": return t("welcome.dictationVoxtypeDetail", "On-device · 150 MB English")
-  case "setup.dictation.engine.hex": return t("welcome.dictationHexDetail", "On-device · Model download")
   case "install.service.tailscale": return t("welcome.tailscaleDetail", "You’ll need a Tailscale account. A sign-in link appears after installation.")
   }
   return (entry && entry.description) || ""
@@ -69,11 +67,10 @@ function optionSubtitle(id, entry, t) {
 
 // Superwhisper's processing place belongs to the mode, not the backend.
 function dictationPlace(id) {
-  if (id === "setup.dictation.engine.voxtype" || id === "setup.dictation.engine.hex" || id === "setup.dictation.engine.dictate") return "device"
-  return ""
+  return id === "setup.dictation.engine.dictate" ? "device" : ""
 }
 
-// Layout cards draw a pictogram. Local-only dictation backends share a chip.
+// Layout cards draw a pictogram. Omarchy Dictation uses a chip.
 function optionIcon(stepId, id, entry) {
   if (stepId === "layout") return { icon: "\u{f10ac}", iconFont: "" }
   if (dictationPlace(id) === "device") return { icon: "\u{f035b}", iconFont: "" }

@@ -107,9 +107,7 @@ run_first_run_step "show the welcome tour" \
 # order is enough to stack them newest-on-top.
 run_first_run_step "show welcome notification" \
   bash "$OMARCHY_PATH/install/user/first-run/welcome.sh"
-run_first_run_step "show disk recovery key notification" \
-  bash "$OMARCHY_PATH/install/user/first-run/disk-recovery-key.sh"
-run_first_run_step "schedule Wi-Fi, agent and fingerprint notifications" \
+run_first_run_step "schedule agent, fingerprint, Wi-Fi and disk recovery key notifications" \
   bash "$OMARCHY_PATH/install/user/first-run/wifi.sh"
 
 if (( first_run_failed == 0 )); then

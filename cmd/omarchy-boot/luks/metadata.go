@@ -131,6 +131,12 @@ func (m *LUKSMetadata) OtherRecoverySlots() []string {
 	return m.slotsByTokenTypes("systemd-recovery")
 }
 
+// SeveralPeople reports whether people have password slots of their own
+// (omarchy-user-helper). The lock keeps one password and would shut the others out.
+func (m *LUKSMetadata) SeveralPeople() bool {
+	return len(m.slotsByTokenTypes("omarchy-user")) > 0
+}
+
 func (m *LUKSMetadata) slotsByTokenTypes(types ...string) []string {
 	if m == nil {
 		return nil
