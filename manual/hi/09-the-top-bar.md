@@ -1,159 +1,159 @@
-# शीर्ष पट्टी
+# ऊपरी बार
 
-आपकी स्क्रीन के ऊपर की पट्टी ही शीर्ष पट्टी है। यह आपके workspaces, घड़ी, और ध्वनि, नेटवर्क, बैटरी व बाकी चीज़ों की स्थिति दिखाती है, और इस पर मौजूद हर आइकन एक पैनल खोलता है जहाँ आप वे चीज़ें बदल सकते हैं। यह डेस्कटॉप का एकमात्र हिस्सा है जो हमेशा स्क्रीन पर रहता है, इसलिए यह जानना फ़ायदेमंद है कि वे सभी छोटे-छोटे चिन्ह क्या करते हैं।
+आपकी स्क्रीन के ऊपर वाली पट्टी ही ऊपरी बार है। यह आपके workspaces, घड़ी, और ध्वनि, network, battery व बाकी सबकी स्थिति दिखाती है, और इस पर मौजूद हर icon एक panel खोलता है जहाँ आप वे चीज़ें बदलते हैं। यह desktop का इकलौता हिस्सा है जो हमेशा स्क्रीन पर रहता है, इसलिए यह जानना फ़ायदेमंद है कि वे सभी छोटे-छोटे glyphs क्या करते हैं।
 
-शीर्ष पट्टी Omarchy shell का हिस्सा है, वही एकल प्रोग्राम जो मेनू, सूचनाएँ, वॉल्यूम और ब्राइटनेस पॉपअप, और लॉक स्क्रीन भी बनाता है। इसीलिए यह बाकी सभी चीज़ों के साथ बिल्कुल मेल खाती है और इसीलिए कोई पैनल नया ऐप शुरू करने के बजाय तुरंत खुल जाता है।
+ऊपरी बार Omarchy shell का हिस्सा है, वही इकलौता program जो menu, notifications, volume और brightness popups, और lock screen भी बनाता है। इसीलिए यह बाकी सब चीज़ों के साथ बिल्कुल सही theme होती है और इसीलिए कोई panel किसी नए app को शुरू करने के बजाय तुरंत खुलता है।
 
-## डिफ़ॉल्ट रूप से इस पर क्या होता है
+## डिफ़ॉल्ट रूप से इस पर क्या-क्या होता है
 
-शीर्ष पट्टी के तीन अनुभाग हैं:
+ऊपरी बार के तीन खंड हैं:
 
-- **बायाँ:** Omarchy लोगो (जो Omarchy मेनू खोलता है) और workspace संकेतक।
-- **मध्य:** स्थिति [संकेतक](#indicators), घड़ी, Elsewhen (एक विश्व घड़ी), मौसम, और एक Omarchy अपडेट बैज।
-- **दायाँ:** system tray (चल रहे ऐप्स के आइकन), कीबोर्ड लेआउट, agents, bluetooth, audio, network, display, और power।
+- **बायाँ:** Omarchy logo (जो Omarchy menu खोलता है) और workspace संकेतक।
+- **मध्य:** स्थिति [संकेतक](#indicators), घड़ी, Elsewhen (एक विश्व घड़ी), मौसम, और एक Omarchy update badge।
+- **दायाँ:** system tray (चल रहे apps के icons), keyboard layout, agents, bluetooth, audio, network, display, और power। जब कई लोग [कंप्यूटर साझा करते हैं](49-security.md#sharing-a-computer), तो अंत में उनके बीच स्विच करने के लिए एक icon होता है।
 
-![शीर्ष पट्टी का बायाँ भाग: Omarchy लोगो और workspace संख्याएँ](images/top-bar-left.webp)
-![शीर्ष पट्टी का मध्य भाग: स्थिति संकेतक, घड़ी, विश्व घड़ी, और मौसम](images/top-bar-center.webp)
+![ऊपरी बार का बायाँ हिस्सा: Omarchy logo और workspace संख्याएँ](images/top-bar-left.webp)
+![ऊपरी बार का मध्य हिस्सा: स्थिति संकेतक, घड़ी, विश्व घड़ी, और मौसम](images/top-bar-center.webp)
 
-![शीर्ष पट्टी का दायाँ भाग: tray, फिर agents, bluetooth, audio, display, network, और power](images/top-bar-right.webp)
+![ऊपरी बार का दायाँ हिस्सा: tray, फिर agents, bluetooth, audio, display, network, और power](images/top-bar-right.webp)
 
-इनमें से कुछ केवल तभी दिखाई देते हैं जब उनके पास कहने को कुछ होता है:
+इनमें से कुछ तभी दिखते हैं जब उनके पास कहने को कुछ हो:
 
-- कीबोर्ड लेआउट केवल तभी दिखाई देता है जब आपने एक से अधिक लेआउट या इनपुट विधि कॉन्फ़िगर की हो।
-- अपडेट बैज केवल तभी दिखाई देता है जब कोई Omarchy अपडेट प्रतीक्षा में हो।
-- जब आपका वेबकैम उपयोग में होता है तो दाईं ओर एक कैमरा विजेट दिखाई देता है, जिसमें उसकी तस्वीर के लिए gamma, contrast, और saturation होते हैं।
-- जब वह माइक्रोफ़ोन प्लग इन होता है तो दाईं ओर एक Shure MV7+ विजेट दिखाई देता है।
+- keyboard layout तभी दिखता है जब आपने एक से ज़्यादा layout या input method configure किया हो।
+- update badge तभी दिखता है जब कोई Omarchy update इंतज़ार कर रहा हो।
+- जब आपका webcam उपयोग में होता है, तो दाईं ओर एक camera widget दिखता है, जिसमें उसके picture के लिए gamma, contrast, और saturation होते हैं।
+- जब वह microphone plugged in होता है, तो दाईं ओर एक Shure MV7+ widget दिखता है।
 
-## इधर-उधर क्लिक करना
+## यहाँ-वहाँ click करना
 
-लगभग हर विजेट बाएँ, दाएँ और मध्य क्लिक पर कुछ करता है, और कई स्क्रॉल करने पर भी प्रतिक्रिया देते हैं। यही वह हिस्सा है जो लोगों से छूट जाता है: दाएँ और मध्य बटनों में ही बहुत-सी अच्छी चीज़ें छिपी होती हैं।
+लगभग हर widget बाएँ, दाएँ, और मध्य click पर कुछ करता है, और कई scrolling पर भी प्रतिक्रिया देते हैं। यही वह हिस्सा है जो लोगों से छूट जाता है: दाएँ और मध्य buttons में ही बहुत-सी अच्छी चीज़ें छिपी होती हैं।
 
-| विजेट | बायाँ | दायाँ | मध्य / स्क्रॉल |
+| Widget | बायाँ | दायाँ | मध्य / scroll |
 | --- | --- | --- | --- |
-| मेनू | Omarchy मेनू | नया टर्मिनल | — |
-| Workspaces | इस मॉनिटर पर उस workspace पर फ़ोकस करें | — | स्क्रॉल: अगला/पिछला workspace |
-| घड़ी | कैलेंडर पॉपअप | लेबल प्रारूप बदलें | मध्य: समय क्षेत्र चयनकर्ता |
-| विश्व घड़ी | विश्व घड़ी पैनल | ताज़ा करें | मध्य: ताज़ा करें |
-| मौसम | पूर्वानुमान पॉपअप | सूचना के रूप में पूरा मौसम | मध्य: ताज़ा करें |
-| Audio | Audio पैनल | म्यूट करें | मध्य: पैनल · स्क्रॉल: वॉल्यूम |
-| माइक्रोफ़ोन | माइक को म्यूट करें | — | मध्य: audio पैनल · स्क्रॉल: इनपुट वॉल्यूम |
-| Network | Network पैनल | — | — |
-| Bluetooth | Bluetooth पैनल | radio टॉगल करें | — |
-| Display | Display पैनल | — | स्क्रॉल: ब्राइटनेस |
-| Power | Power पैनल | बैटरी प्रतिशत टॉगल करें | — |
-| Media | चलाएँ/रोकें | कवर-आर्ट पॉपअप | मध्य: अगला · स्क्रॉल: पिछला/अगला |
-| Agents | Agents पैनल | अपना agent लॉन्च करें | मध्य: उपयोग ताज़ा करें |
-| Tray | drawer दिखाने के लिए होवर करें | प्रबंधित करने के लिए chevron पर दायाँ क्लिक करें | — |
-| Omarchy अपडेट | अपडेट चलाएँ | — | — |
+| Menu | Omarchy menu | नया terminal | — |
+| Workspaces | इस monitor पर उस workspace पर focus करें | — | Scroll: अगला/पिछला workspace |
+| Clock | Calendar popup | label format को cycle करें | मध्य: timezone picker |
+| World clock | World clock panel | Refresh | मध्य: refresh |
+| Weather | Forecast popup | पूर्ण मौसम एक notification के रूप में | मध्य: refresh |
+| Audio | Audio panel | Mute | मध्य: panel · scroll: volume |
+| Microphone | mic को mute करें | — | मध्य: audio panel · scroll: input volume |
+| Network | Network panel | — | — |
+| Bluetooth | Bluetooth panel | radio को toggle करें | — |
+| Display | Display panel | — | Scroll: brightness |
+| Power | Power panel | battery प्रतिशत को toggle करें | — |
+| Media | Play/pause | Cover-art popup | मध्य: next · scroll: prev/next |
+| Agents | Agents panel | अपना agent launch करें | मध्य: usage refresh करें |
+| Tray | drawer दिखाने के लिए hover करें | manage करने के लिए chevron पर right click करें | — |
+| Omarchy update | update चलाएँ | — | — |
 
-उस तालिका में सब कुछ आपकी शीर्ष पट्टी पर शुरू से मौजूद नहीं है। media विजेट (जो अभी चल रहा है, स्क्रॉल होते ट्रैक और कलाकार के साथ) और माइक्रोफ़ोन विजेट दोनों पहले से बने हैं लेकिन डिफ़ॉल्ट रूप से बंद हैं। यदि आप उन्हें चाहते हैं तो उन्हें जोड़ें, जैसा [बार को पुनर्व्यवस्थित करना](#rearranging-the-bar) के अंतर्गत बताया गया है।
+उस table में सब कुछ आपकी ऊपरी बार पर शुरुआत से नहीं होता। media widget (अभी क्या चल रहा है, scrolling track और artist के साथ) और microphone widget दोनों built in हैं लेकिन डिफ़ॉल्ट रूप से बंद हैं। अगर आप उन्हें चाहते हैं तो उन्हें जोड़ें, जैसा [बार को फिर से व्यवस्थित करना](#rearranging-the-bar) के तहत बताया गया है।
 
-## पैनल
+## panels
 
-शीर्ष पट्टी पर किसी आइकन पर क्लिक करने से एक पैनल खुलता है, जो टूलटिप के बजाय स्लाइडर, सूचियों और कीबोर्ड नेविगेशन वाला एक proper पॉपअप होता है। प्रत्येक के पास एक hotkey भी है, इसलिए आपको कभी 16-पिक्सेल चिन्ह पर निशाना नहीं लगाना पड़ता:
+ऊपरी बार पर किसी icon पर click करने से एक panel खुलता है, जो tooltip के बजाय sliders, lists, और keyboard navigation वाला एक सही popup होता है। हर एक के पास एक hotkey भी है, ताकि आपको कभी 16-pixel glyph पर निशाना न लगाना पड़े:
 
-| Hotkey | पैनल |
+| Hotkey | Panel |
 | --- | --- |
 | `Super + Ctrl + A` | Audio |
 | `Super + Ctrl + N` | Network |
 | `Super + Ctrl + B` | Bluetooth |
 | `Super + Ctrl + D` | Display |
 | `Super + Ctrl + P` | Power |
-| `Super + Ctrl + Alt + D` | कैलेंडर |
-| `Super + Ctrl + Alt + E` | विश्व घड़ी |
+| `Super + Ctrl + Alt + D` | Calendar |
+| `Super + Ctrl + Alt + E` | World clock |
 | `Super + Ctrl + X` | Agents |
-| `Super + Ctrl + 1-9` | दाएँ अनुभाग में nवाँ पैनल टॉगल करें |
+| `Super + Ctrl + 1-9` | दाएँ खंड में nth panel को toggle करें |
 
-Bluetooth, Audio, Display, और Power Omarchy मेनू में _Setup > Hardware_ के अंतर्गत भी हैं, और Wi-Fi _Setup > Network_ के अंतर्गत है, प्रत्येक तब तक जब तक उसका आइकन बार पर है।
+Bluetooth, Audio, Display, और Power Omarchy menu में _Setup > Hardware_ के तहत भी हैं, और Wi-Fi _Setup > Network_ के तहत है, हर एक तब तक जब तक उसका icon बार पर है।
 
-पैनल केवल जानकारी दिखाने के लिए नहीं हैं। वहीं आप असल में काम करते हैं:
+panels सिर्फ़ read-outs नहीं हैं। यही वह जगह है जहाँ आप असल में वह काम करते हैं:
 
-- **Audio** में एक master वॉल्यूम स्लाइडर, एक आउटपुट-डिवाइस चयनकर्ता, और प्रति-ऐप मिक्सर है, ताकि आप बाकी सब कुछ छुए बिना उस एक browser टैब की आवाज़ कम कर सकें।
-- **Network** Wi-Fi के लिए स्कैन करता है, सिग्नल की मज़बूती दिखाता है, कनेक्ट करता है, और आपको DNS प्रदाता चुनने देता है।
-- **Bluetooth** आपके डिवाइसों को connect/disconnect और बैटरी स्तरों के साथ सूचीबद्ध करता है। नया डिवाइस जोड़ना [ध्वनि और Bluetooth](#sound-and-bluetooth) के अंतर्गत बताया गया है।
-- **Power** आपकी बैटरी का चार्ज, आकार, और स्वास्थ्य दिखाता है, और पिछली नींद में बैटरी कितनी खर्च हुई, यह भी दिखाता है। यह पिछले 24 घंटों के बैटरी स्तर और power पर बिताए समय का चार्ट बनाता है (किसी घंटे पर होवर करके देखें कि उसने क्या इस्तेमाल किया), आपके screen-on समय के साथ-साथ। यह बैटरी बचाने के लिए चार्जिंग को सीमित भी करता है (यात्रा के समय के लिए एक बार 100% तक टॉप-अप के साथ), और power profiles बदलता है (यह बैटरी और AC के लिए अलग-अलग पसंद याद रखता है)।
-- **Display** एक समय में एक display दिखाता है, उसकी ब्राइटनेस, टेक्स्ट आकार, scale, resolution, और refresh rate के साथ। एक से अधिक स्क्रीन होने पर, नीचे एक नक्शा उन सभी को उनके सापेक्ष आकारों में दिखाता है: उन्हें व्यवस्थित करने के लिए एक को दूसरे के बगल में खींचें, उसे घुमाने के लिए उस पर दायाँ-क्लिक करें, या पूरे सेटअप को Extend और Mirror के बीच बदलें। अधिक जानकारी के लिए [मॉनिटर](34-monitors.md) देखें।
-- **Clock** ISO सप्ताह संख्याओं और महीने-दर-महीने आगे बढ़ने की सुविधा के साथ एक महीने का ग्रिड खोलता है।
-- **World clock** प्रत्येक शहर के लिए एक पंक्ति रखता है, उसके मौसम और उसके दिन की प्रगति के साथ। Search शहरों के साथ-साथ समय क्षेत्रों को भी खोजता है, इसलिए Fort Lauderdale, Fort Lauderdale ही है, New York नहीं। यदि ऊपर की पंक्ति गलत शहर का नाम बताती है, तो उस पर क्लिक करें और बताएँ कि आप कहाँ हैं। किसी दूसरे समय क्षेत्र की जगह चुनें और system clock भी वहीं चला जाता है, जो यात्रा के समय काम आता है। किसी शहर पर होवर करें और व्यक्ति वाले बटन पर क्लिक करके बताएँ कि वहाँ कौन रहता है: साधारण नाम, या `@` GitHub handles ताकि उनके चेहरे भी साथ आ जाएँ।
+- **Audio** में एक master volume slider, एक output-device picker, और एक per-app mixer है, ताकि आप बाकी सब कुछ छुए बिना उस एक browser tab को धीमा कर सकें।
+- **Network** Wi-Fi के लिए scan करता है, signal strength दिखाता है, connect करता है, और आपको एक DNS provider चुनने देता है।
+- **Bluetooth** आपके devices को connect/disconnect और battery levels के साथ list करता है। किसी नए को pair करना [ध्वनि और Bluetooth](#sound-and-bluetooth) के तहत बताया गया है।
+- **Power** आपकी battery की charge, size, और health दिखाता है, और पिछली sleep ने कितनी battery इस्तेमाल की। यह पिछले 24 घंटों के battery level और power पर बिताए समय को chart करता है (किसी घंटे पर hover करके देखें कि उसने क्या इस्तेमाल किया) आपके screen-on time के साथ-साथ। यह battery को बचाने के लिए charging को सीमित भी करता है (यात्रा के समय के लिए 100% तक एक बार top-up के साथ), और power profiles स्विच करता है (यह battery और AC के लिए अलग-अलग पसंद याद रखता है)।
+- **Display** एक समय में एक display दिखाता है, उसकी brightness, text size, scale, resolution, और refresh rate के साथ। एक से ज़्यादा स्क्रीन के साथ, नीचे एक map उन सभी को उनके सापेक्ष आकारों में दिखाता है: किसी एक को दूसरे के बगल में drag करके उन्हें व्यवस्थित करें, किसी एक पर right-click करके उसे rotate करें, या पूरे setup को Extend और Mirror के बीच स्विच करें। अधिक जानकारी के लिए [monitors](34-monitors.md) देखें।
+- **Clock** ISO week numbers और month stepping के साथ एक month grid खोलता है।
+- **World clock** हर शहर के लिए एक row रखता है, उसके मौसम और उसका दिन कैसा चल रहा है, इसके साथ। Search towns के साथ-साथ time zones भी ढूँढता है, ताकि Fort Lauderdale, Fort Lauderdale ही हो, New York नहीं। अगर ऊपर वाली line गलत शहर का नाम देती है, तो उस पर click करें और बताएँ कि आप कहाँ हैं। किसी दूसरे time zone पर कोई जगह चुनें और system clock भी वहीं चली जाती है, जो यात्रा के समय काम आता है। किसी शहर पर hover करें और person button पर click करके बताएँ कि वहाँ कौन रहता है: साधारण नाम, या `@` GitHub handles ताकि उनके चेहरे भी साथ आ जाएँ।
 
-हर पैनल माउस के साथ-साथ कीबोर्ड भी स्वीकार करता है: तीर चलते हैं, `Return` सक्रिय करता है, `Tab` पड़ोसी पैनल पर जाता है, और `Esc` बंद करता है।
+हर panel mouse के साथ-साथ keyboard भी लेता है: arrows चलते हैं, `Return` activate करता है, `Tab` पड़ोसी panel पर जाता है, और `Esc` बंद करता है।
 
-`Super + Ctrl + 1-9` दाएँ अनुभाग में पैनलों को बाएँ से दाएँ गिनता है, tray को छोड़कर क्योंकि उसका अपना कोई पैनल नहीं है। इसलिए संख्या उस आइकन से मेल खाती है जिसकी ओर आप इशारा करेंगे।
+`Super + Ctrl + 1-9` दाएँ खंड में panels को बाएँ से दाएँ गिनता है, tray को छोड़कर क्योंकि उसका अपना कोई panel नहीं है। इसलिए संख्या उसी icon से मेल खाती है जिसकी ओर आप इशारा करेंगे।
 
 ### Tailscale और Dropbox
 
-दो और विजेट शीर्ष पट्टी पर केवल तभी दिखाई देते हैं जब आप _Install > Service_ से मेल खाती सेवा इंस्टॉल करते हैं, और दोनों स्थिति बताने से कहीं अधिक करते हैं। सेवाओं के बारे में स्वयं जानने के लिए [वाणिज्यिक ऐप्स और सेवाएँ](22-commercial-apps-services.md) देखें।
+दो और widgets ऊपरी बार पर तभी दिखते हैं जब आप _Install > Service_ से मिलती-जुलती service install करते हैं, और दोनों स्थिति बताने से ज़्यादा करते हैं। services के बारे में खुद [commercial apps & services](22-commercial-apps-services.md) देखें।
 
-**Tailscale** पैनल आपके tailnet (वह निजी नेटवर्क जो Tailscale आपकी मशीनों से बनाता है) को कनेक्ट और डिस्कनेक्ट करता है, खातों के बीच बदलता है, और एक exit node चुनता है, वह मशीन जिसके ज़रिए आपका इंटरनेट ट्रैफ़िक बाहर निकलता है (आपकी अपनी मशीनें और Mullvad क्षेत्र दोनों उस सूची में दिखाई देते हैं)।
+**Tailscale** panel आपके tailnet (Tailscale आपकी machines से बनाता निजी network) को connect और disconnect करता है, accounts के बीच स्विच करता है, और एक exit node चुनता है, एक machine जिससे आपका internet traffic बाहर निकलता है (उस list में आपकी अपनी machines और Mullvad regions दोनों दिखते हैं)।
 
-यह आपकी मशीनों को भी ब्राउज़ करता है। एक मशीन चयनित होने पर, `s` उसे Taildrop, Tailscale के फ़ाइल स्थानांतरण, के ज़रिए फ़ाइलें भेजता है, जो किसी फ़ाइल को आपके फ़ोन या दूसरे लैपटॉप पर ले जाने का सबसे तेज़ तरीका है। `c` मशीन का IP कॉपी करता है, `n` उसका नाम, और `d` उसका पूरा DNS नाम। यदि आप क्लिक करना पसंद करते हैं तो प्रत्येक मशीन पंक्ति पर एक भेजें बटन भी है। टर्मिनल से यही काम `omarchy tailscale send <machine> [file...]` है। अधिक जानकारी के लिए [नेटवर्किंग](36-networking.md) देखें।
+यह आपकी machines को browse भी करता है। एक selected होने पर, `s` Taildrop, Tailscale के file transfer, के ज़रिए उस पर files भेजता है, जो आपके phone या दूसरे laptop पर file पहुँचाने का सबसे तेज़ तरीका है। `c` machine का IP copy करता है, `n` उसका नाम, और `d` उसका पूरा DNS नाम। हर machine row पर एक send button भी है, अगर आप click करना पसंद करते हैं। terminal से वही चीज़ `omarchy tailscale send <machine> [file...]` है। अधिक जानकारी के लिए [networking](36-networking.md) देखें।
 
-**Dropbox** पैनल लॉगिन संभालता है, दिखाता है कि आपने कितना storage उपयोग किया है, और हाल में सिंक हुई फ़ाइलों को सूचीबद्ध करता है।
+**Dropbox** panel login संभालता है, दिखाता है कि आपने कितना storage इस्तेमाल किया है, और हाल ही में sync हुई files को list करता है।
 
-किसी भी सेवा को हटाने से उसका विजेट शीर्ष पट्टी से वापस हट जाता है।
+किसी भी service को हटाने से उसका widget ऊपरी बार से वापस हट जाता है।
 
 ## ध्वनि और Bluetooth
 
-आप जो सुनते हैं और जो आपको सुनता है, उसके बारे में सब कुछ दो पैनल संभालते हैं: `Super + Ctrl + A` पर Audio और `Super + Ctrl + B` पर Bluetooth। दोनों शीर्ष पट्टी में उनके आइकनों से भी खुलते हैं।
+दो panels आप जो सुनते हैं और जो आपको सुनता है, उसके बारे में सब कुछ संभालते हैं: `Super + Ctrl + A` पर Audio और `Super + Ctrl + B` पर Bluetooth। दोनों ऊपरी बार में अपने icons से भी खुलते हैं।
 
-### Bluetooth हेडफ़ोन, स्पीकर, माउस, और कीबोर्ड कनेक्ट करना
+### Bluetooth headphones, speakers, mice, और keyboards को connect करना
 
-1. डिवाइस को pairing mode में डालें। यह आमतौर पर उसके power या Bluetooth बटन को तब तक देर तक दबाए रखना होता है जब तक कोई रोशनी न झपकने लगे।
-2. `Super + Ctrl + B` से Bluetooth पैनल खोलें। खुलते ही यह स्कैन करता है। यदि Bluetooth बंद है, तो पहले पैनल में उसे चालू करें।
-3. _AVAILABLE_ के अंतर्गत डिवाइस खोजें और _Pair_ दबाएँ।
+1. device को pairing mode में डालें। यह आमतौर पर उसके power या Bluetooth button को लंबा दबाना होता है जब तक कि एक light न झपके।
+2. `Super + Ctrl + B` से Bluetooth panel खोलें। खुलते ही यह scan करता है। अगर Bluetooth बंद है, तो पहले panel में उसे चालू करें।
+3. _AVAILABLE_ के तहत device ढूँढें और _Pair_ दबाएँ।
 
-बस इतना ही। डिवाइस ऊपर _CONNECTED_ में चला जाता है, और उसके बाद जब भी यह पास में चालू होता है तो स्वयं फिर से कनेक्ट हो जाता है। जब यह दूर होता है तो यह पैनल में _PAIRED_ के अंतर्गत रहता है, जहाँ आप इसे हाथ से _Connect_ कर सकते हैं, _Disconnect_ कर सकते हैं, या फिर से शुरू करने के लिए _Forget_ कर सकते हैं।
+बस इतना ही। device ऊपर _CONNECTED_ पर चला जाता है, और तब से जब भी यह पास में चालू होता है, अपने आप फिर connect हो जाता है। जब यह दूर होता है तो यह panel में _PAIRED_ के तहत रहता है, जहाँ आप उसे हाथ से _Connect_ कर सकते हैं, _Disconnect_ कर सकते हैं, या फिर से शुरू करने के लिए _Forget_ कर सकते हैं।
 
-यदि हेडफ़ोन कनेक्ट होने के बाद भी ध्वनि लैपटॉप से आती रहे, तो Audio पैनल में उन्हें आउटपुट के रूप में चुनें।
+अगर headphones connect होने के बाद भी ध्वनि laptop से आती रहे, तो Audio panel में उन्हें output के रूप में चुनें।
 
-### ध्वनि कहाँ से आएगी और कहाँ जाएगी, यह चुनना
+### यह चुनना कि ध्वनि कहाँ से बाहर आएगी और कहाँ जाएगी
 
-Audio पैनल के तीन भाग हैं:
+Audio panel के तीन हिस्से हैं:
 
-- _OUTPUT_ में वॉल्यूम है, और हर वह जगह है जहाँ ध्वनि जा सकती है: लैपटॉप स्पीकर, हेडफ़ोन, HDMI के ज़रिए कोई मॉनिटर, कोई Bluetooth स्पीकर। सब कुछ वहाँ भेजने के लिए किसी एक पर क्लिक करें, जिसमें वह भी शामिल है जो पहले से चल रहा है। noise cancelling वाले AirPods यहाँ अपनी बैटरी और तीन सुनने के मोड भी दिखाते हैं: _Noiseless_ दुनिया को बाहर रोक देता है, _Adaptive_ उसके अनुसार समायोजित होता है, और _Transparent_ उसे अंदर आने देता है।
-- _INPUT_ माइक्रोफ़ोनों के लिए यही काम करता है।
-- _SOURCES_ प्रत्येक उस ऐप को सूचीबद्ध करता है जो अभी ध्वनि बना रहा है, उसके अपने वॉल्यूम के साथ, ताकि आप बाकी को छुए बिना एक browser टैब या किसी गेम की आवाज़ कम कर सकें। यह केवल तभी दिखाई देता है जब कुछ चल रहा होता है।
+- _OUTPUT_ में volume है, और हर वह जगह जहाँ ध्वनि जा सकती है: laptop speakers, headphones, HDMI के ज़रिए एक monitor, एक Bluetooth speaker। किसी एक पर click करके सब कुछ वहाँ भेजें, जिसमें वह भी शामिल है जो पहले से चल रहा है। noise cancelling वाले AirPods यहाँ अपनी battery और तीन listening modes भी दिखाते हैं: _Noiseless_ दुनिया को बाहर रोक देता है, _Adaptive_ उसके अनुसार adjust होता है, और _Transparent_ उसे अंदर आने देता है।
+- _INPUT_ microphones के लिए वही करता है।
+- _SOURCES_ हर उस app को list करता है जो अभी ध्वनि बना रहा है, उसके अपने volume के साथ, ताकि आप बाकी को छुए बिना एक browser tab या एक game को धीमा कर सकें। यह तभी दिखता है जब कुछ चल रहा हो।
 
-कीबोर्ड पर, वॉल्यूम और म्यूट कुंजियाँ वही करती हैं जिनकी आप अपेक्षा करते हैं, और वॉल्यूम ऊपर या नीचे के साथ `Alt` दबाने से छोटे-छोटे चरणों में बदलाव होता है। `Shift + Mute` अगले आउटपुट पर चला जाता है, जो स्पीकर और हेडफ़ोन के बीच बदलने का तेज़ तरीका है। माइक्रोफ़ोन म्यूट कुंजी माइक को म्यूट करती है।
+keyboard पर, volume और mute keys वह करते हैं जिसकी आप अपेक्षा करते हैं, और volume up या down के साथ `Alt` बारीक कदमों में चलता है। `Shift + Mute` अगले output पर कूद जाता है, जो speakers और headphones के बीच flip करने का तेज़ तरीका है। microphone mute key mic को mute करती है।
 
-### टर्मिनल से
+### terminal से
 
-| कमांड | यह क्या करता है |
+| Command | यह क्या करता है |
 | --- | --- |
-| `omarchy bluetooth status` | Bluetooth चालू है या नहीं, और क्या कनेक्ट है |
-| `omarchy bluetooth on`, `off`, `toggle` | Bluetooth radio, जो रीबूट के बाद भी याद रहता है |
-| `omarchy bluetooth scan` | आस-पास के डिवाइस खोजें |
-| `omarchy bluetooth pair "AirPods Pro"` | नाम या पते से किसी डिवाइस को pair, trust, और connect करें |
-| `omarchy bluetooth connect`, `disconnect`, `forget` | पैनल के बटनों जैसा ही |
-| `omarchy audio output switch` | अगले आउटपुट पर जाएँ |
-| `omarchy audio output volume raise`, `lower`, `mute-toggle` | वॉल्यूम, या महीन चरणों के लिए `+1` और `-1` |
-| `omarchy audio input mute` | माइक्रोफ़ोन को म्यूट या अनम्यूट करें |
+| `omarchy bluetooth status` | Bluetooth चालू है या नहीं, और क्या connected है |
+| `omarchy bluetooth on`, `off`, `toggle` | Bluetooth radio, reboots के बाद भी याद रखा जाता है |
+| `omarchy bluetooth scan` | आस-पास के devices खोजें |
+| `omarchy bluetooth pair "AirPods Pro"` | नाम या address से एक device को pair, trust, और connect करें |
+| `omarchy bluetooth connect`, `disconnect`, `forget` | panel के buttons जैसा ही |
+| `omarchy audio output switch` | अगले output पर जाएँ |
+| `omarchy audio output volume raise`, `lower`, `mute-toggle` | Volume, या बारीक कदमों के लिए `+1` और `-1` |
+| `omarchy audio input mute` | microphone को mute या unmute करें |
 
-यदि ध्वनि या Bluetooth पूरी तरह काम करना बंद कर दे, तो [समस्या निवारण](50-troubleshooting.md) देखें।
+अगर ध्वनि या Bluetooth पूरी तरह काम करना बंद कर दे, तो [troubleshooting](50-troubleshooting.md) देखें।
 
 ## संकेतक
 
-मध्य में छोटा-सा समूह ही indicators विजेट है। ये उन मोडों के लिए स्थिति चिन्ह हैं जिन्हें आपने चालू किया है: do not disturb, night light, कतार में लगा [रिमाइंडर](13-reminders.md), सक्रिय स्क्रीन रिकॉर्डिंग, और जागते रहना, साथ ही चेतावनियाँ, अधिकांश थीमों में लाल, जब passwordless sudo या [पासवर्ड-रहित लॉगिन](49-security.md#passwordless-login) चालू हो। जब मोड सक्रिय होता है तो ये जगमगाते हैं और अन्यथा रास्ते से हटे रहते हैं। उनके ठीक बगल में होवर करें, जहाँ निष्क्रिय वाले बैठते, और वे धुंधले होकर दिखाई देने लगते हैं, ताकि आप उसकी hotkey जाने बिना किसी एक को चालू करने के लिए उस पर क्लिक कर सकें। किसी सक्रिय वाले पर क्लिक करने से वह फिर बंद हो जाता है। एक और केवल स्थिति के लिए है: जब कोई gliff के ज़रिए इस मशीन से जुड़ा होता है तो एक remote session लाल होकर जगमगाता है। मोड स्वयं [टॉगल](16-toggles-idle-screensaver.md) में बताए गए हैं।
+मध्य में छोटा-सा समूह ही indicators widget है। ये उन modes के लिए status glyphs हैं जिन्हें आपने चालू किया है: do not disturb, night light, एक queue में रखा [reminder](13-reminders.md), एक सक्रिय screen recording, और stay awake, साथ ही चेतावनियाँ, अधिकांश themes में लाल, जब passwordless sudo या [passwordless login](49-security.md#passwordless-login) चालू हो। ये तब चमकते हैं जब mode सक्रिय होता है और अन्यथा रास्ते से दूर रहते हैं। उनके ठीक बगल में hover करें, जहाँ inactive वाले बैठेंगे, और वे धुंधले होकर fade in होते हैं, ताकि आप उसके hotkey को जाने बिना किसी एक पर click करके उसे चालू कर सकें। किसी सक्रिय वाले पर click करने से वह फिर बंद हो जाता है। एक और सिर्फ़ status के लिए है: एक remote session लाल चमकता है जब कोई gliff के ज़रिए इस machine से connected होता है। modes खुद [toggles](16-toggles-idle-screensaver.md) में बताए गए हैं।
 
-जब [Omarchy Dictation](15-text-extraction-dictation.md) सुन रहा होता है, तो बार में एक माइक्रोफ़ोन दिखाई देता है। रिकॉर्डिंग रोकने और टेक्स्ट पेस्ट करने के लिए उस पर क्लिक करें।
+जब [Omarchy Dictation](15-text-extraction-dictation.md) सुन रहा होता है, तो बार में एक microphone दिखता है। recording रोकने और text paste करने के लिए उस पर click करें।
 
-यदि आप चाहते हैं कि वे हमेशा दिखाई दें, तो [कॉन्फ़िग फ़ाइल](#the-config-file) में `omarchy.indicators` प्रविष्टि पर `alwaysShow` को `true` पर सेट करें। और यदि आपको उनमें से केवल कुछ की ही परवाह है, तो जिन्हें आप चाहते हैं उन्हें `items` में सूचीबद्ध करें: `["Dnd", "Reminder", "NightLight"]`। आपके पास एक से अधिक indicators विजेट हो सकते हैं, ताकि अलग-अलग अनुभाग अलग-अलग उपसमूह दिखा सकें।
+अगर आप चाहते हैं कि वे हमेशा दिखते रहें, तो [config file](#the-config-file) में `omarchy.indicators` entry पर `alwaysShow` को `true` set करें। और अगर आपको उनमें से कुछ की ही परवाह है, तो जिन्हें आप चाहते हैं उन्हें `items` में list करें: `["Dnd", "Reminder", "NightLight"]`। आपके पास एक से ज़्यादा indicators widget हो सकते हैं, ताकि अलग-अलग खंड अलग-अलग subsets दिखा सकें।
 
-## बार को पुनर्व्यवस्थित करना
+## बार को फिर से व्यवस्थित करना
 
-चीज़ों को इधर-उधर करने के लिए आपको कोई कॉन्फ़िग फ़ाइल खोलने की ज़रूरत नहीं है। आप यह माउस से करते हैं:
+चीज़ों को हटाने के लिए आपको config file खोलने की ज़रूरत नहीं है। आप यह mouse से करते हैं:
 
-- **बार को हटाएँ।** मध्य के आस-पास बार के किसी खाली हिस्से को पकड़ें और उसे किसी दूसरी स्क्रीन किनारे की ओर खींचें, और बार वहाँ चला जाता है। बायाँ, दायाँ, ऊपर, या नीचे सभी काम करते हैं, और हर विजेट उसी के अनुसार ढल जाता है (ऊर्ध्वाधर बार संक्षिप्त केवल-आइकन रूपों पर वापस आ जाते हैं)। क्लिक करके पकड़े रखना भी वही खींचना शुरू करता है।
-- **इसकी पृष्ठभूमि बदलें।** उसी खाली जगह पर डबल-बायाँ-क्लिक करके बार की पृष्ठभूमि को clear से glassy से opaque में बदलें।
-- **किसी विजेट को हटाएँ।** किसी भी विजेट को खींचकर उसे पुनः क्रम में लगाएँ या किसी दूसरे अनुभाग में फेंक दें। दूसरे विजेट जहाँ वह उतरेगा वहाँ जगह बनाने के लिए अलग-अलग खिसक जाते हैं।
+- **बार को हटाएँ।** मध्य के आस-पास बार के खाली हिस्से को पकड़ें और उसे किसी दूसरी स्क्रीन edge की ओर drag करें, और बार वहाँ चला जाता है। बायाँ, दायाँ, ऊपर, या नीचे सब काम करते हैं, और हर widget अनुकूल हो जाता है (vertical bars compact icon-only forms पर वापस चले जाते हैं)। click-and-hold वही drag शुरू करता है।
+- **उसका background बदलें।** उसी खाली जगह पर double-left-click करके बार background को clear से glassy से opaque तक cycle करें।
+- **एक widget हटाएँ।** किसी भी widget को drag करके उसे फिर से क्रमबद्ध करें या उसे दूसरे खंड में फेंक दें। अन्य widgets अलग-अलग खिसककर वहाँ जगह बनाते हैं जहाँ यह उतरेगा।
 
-बार का मध्य एक box है: जो कुछ भी इसमें होता है वह एक समूह के रूप में केंद्रित रहता है, और उसके दोनों ओर के विजेट उसके किनारों से लटके रहते हैं। जब आप किसी विजेट को खींचते हैं तो box एक रूपरेखा के रूप में दिखाई देता है, या जब यह खाली होता है तो बार के आर-पार एक रेखा के रूप में, और आप इसमें या इसके बगल में छोड़ सकते हैं। जब कोई छोड़ना box में उतरने वाला होता है, तो box विजेट को अपने अंदर लेने के लिए बढ़ जाता है।
+बार का मध्य एक box है: जो कुछ भी उसमें है वह एक group के रूप में centered रहता है, और उसके दोनों ओर के widgets उसके edges से लटके रहते हैं। जब आप किसी widget को drag करते हैं तो box एक outline के रूप में दिखता है, या जब यह खाली होता है तो बार के आर-पार एक line के रूप में, और आप उसमें या उसके बगल में drop कर सकते हैं। जब कोई drop box में उतरने वाला होता है, तो box widget को अंदर लेने के लिए बढ़ जाता है।
 
-जिस विजेट को आप आस-पास चाहते हैं लेकिन हमेशा सामने नहीं, वह tray के drawer में जा सकता है: उसे tray पर खींचें, और drawer उसे लेने के लिए खुल जाता है। यह वहाँ ऐप आइकनों के बाद बैठता है, जब भी drawer दिखाई देता है तब दिखाई देता है, और जब उसका पैनल खुला होता है तो अपने drawer को खुला रखता है। उसे वापस बार पर खींचकर बाहर निकालें और वापस रख दें।
+एक widget जिसे आप आस-पास रखना चाहते हैं लेकिन हमेशा नज़र में नहीं, वह tray के drawer में जा सकता है: उसे tray पर drag करें, और drawer उसे लेने के लिए खुल जाता है। यह वहाँ app icons के बाद बैठता है, जब भी drawer दिखता है तब दिखता है, और जब उसका panel ऊपर होता है तो अपने drawer को खुला रखता है। उसे वापस बार पर drag करके वापस रख दें।
 
-यदि आप मेनू से चुनना पसंद करते हैं, तो _Appearance > Menu Bar_ में स्थिति है, और _Background_ चुनता है कि बार कैसे बनाया जाएगा: _Opaque_, _Glassy_ (पारदर्शी, जिसके पीछे जो है वह धुंधला होता है), या _Clear_।
+अगर आप menu से चुनना पसंद करते हैं, तो _Appearance > Menu Bar_ में position है, और _Background_ चुनता है कि बार कैसे बनाया जाता है: _Opaque_, _Glassy_ (see-through, उसके पीछे जो है वह blurred), या _Clear_।
 
-उन्हीं चीज़ों के कमांड भी हैं, जो [dotfiles](44-dotfiles.md) सेटअप के लिए आपको चाहिए:
+उन्हीं चीज़ों के commands भी हैं, जो आपको [dotfiles](44-dotfiles.md) setup के लिए चाहिए:
 
 ```bash
 omarchy bar position bottom
@@ -164,32 +164,32 @@ omarchy bar set omarchy.clock format "HH:mm"
 omarchy bar defaults          # back to the shipped layout
 ```
 
-किसी विजेट को पूरी तरह जोड़ने या हटाने के लिए, plugin कमांडों का उपयोग करें। `omarchy plugin list` shell को ज्ञात हर विजेट को उसकी id के साथ छापता है, और फिर:
+किसी widget को पूरी तरह जोड़ने या हटाने के लिए, plugin commands का उपयोग करें। `omarchy plugin list` shell को ज्ञात हर widget को उसके id के साथ print करता है, और फिर:
 
 ```bash
 omarchy plugin enable omarchy.media --section centerEnd
 omarchy plugin disable omarchy.weather
 ```
 
-### taskbar या menu bar
+### एक taskbar या एक menu bar
 
-तीन और विजेट पहले से बने हैं और डिफ़ॉल्ट रूप से बंद हैं, ऐसी बार के लिए जो उस कंप्यूटर जैसी काम करे जिससे आप आए हैं। ये ऊपर या नीचे की बार पर दिखाई देते हैं।
+तीन और widgets built in हैं और डिफ़ॉल्ट रूप से बंद हैं, एक ऐसे बार के लिए जो उस कंप्यूटर वाले बार की तरह काम करता है जहाँ से आप आए थे। वे ऊपर या नीचे वाली बार पर दिखते हैं।
 
-| विजेट | यह क्या है | इसे चालू करें |
+| Widget | यह क्या है | इसे चालू करें |
 | --- | --- | --- |
-| Window list | workspace की विंडो आइकन और शीर्षक के अनुसार। किसी एक पर फ़ोकस करने के लिए, या जिसमें आप हैं उसे minimize करने के लिए, उस पर क्लिक करें; मध्य-क्लिक उसे बंद करता है | `omarchy plugin enable omarchy.window-list` |
-| Menu bar | जिस ऐप में आप हैं और उसकी विंडों के लिए मेनू, और जब Omarchy मेनू बार पर न हो तो system के लिए एक मेनू | `omarchy plugin enable omarchy.menu-bar` |
-| Screen title | Omarchy संस्करण और खाली memory | `omarchy plugin enable omarchy.screen-title` |
+| Window list | workspace की windows icon और title के अनुसार। किसी एक पर click करके उस पर focus करें, या जिसमें आप हैं उसे minimize करें; middle-click उसे बंद करता है | `omarchy plugin enable omarchy.window-list` |
+| Menu bar | जिस app में आप हैं उसके और उसकी windows के menus, और जब Omarchy menu बार पर न हो तो system के लिए एक | `omarchy plugin enable omarchy.menu-bar` |
+| Screen title | Omarchy version और खाली memory | `omarchy plugin enable omarchy.screen-title` |
 
-window list और menu bar minimized विंडों को भी वापस लाते हैं। इनमें से कोई भी न होने पर, बंद dock तब बाहर आता है जब कोई विंडो minimized होती है।
+window list और menu bar minimized windows को भी वापस लाते हैं। दोनों के बिना, एक dock जो बंद है वह तब बाहर आता है जब कोई window minimized होती है।
 
-Omarchy मेनू अपने लोगो के बगल में कोई शब्द रख सकता है, जैसे Start:
+Omarchy menu अपने logo के बगल में एक शब्द रख सकता है, जैसे Start:
 
 ```bash
 omarchy bar set omarchy.menu label Start
 ```
 
-मेनू स्क्रीन के मध्य में खुलता है। इसके बजाय उसे उसके बटन के सामने खुलवाने के लिए, जैसे start menu खुलता है:
+menu स्क्रीन के मध्य में खुलता है। इसके बजाय इसे अपने button के सामने खुलवाने के लिए, जैसा एक start menu करता है:
 
 ```bash
 omarchy bar set omarchy.menu attached true --json
@@ -197,11 +197,11 @@ omarchy bar set omarchy.menu attached true --json
 
 ## बार को छिपाना
 
-`Super + Shift + Space` बार को बंद और वापस चालू करता है। पैनल और hotkeys काम करते रहते हैं, आपको बस पिक्सेल वापस मिल जाते हैं। यह मेनू में _Appearance > Menu Bar > Hide_ के अंतर्गत भी है।
+`Super + Shift + Space` बार को बंद और फिर चालू toggle करता है। Panels और hotkeys काम करते रहते हैं, आपको बस pixels वापस मिल जाते हैं। यह menu में _Appearance > Menu Bar > Hide_ के तहत भी है।
 
-## कॉन्फ़िग फ़ाइल
+## config file
 
-यह सब `~/.config/omarchy/shell.json` में, `bar` कुंजी के अंतर्गत संग्रहीत है। यहाँ एक छोटा किया हुआ संस्करण है:
+यह सब `~/.config/omarchy/shell.json` में, `bar` key के तहत stored है। यहाँ एक trimmed version है:
 
 ```json
 {
@@ -220,10 +220,10 @@ omarchy bar set omarchy.menu attached true --json
 }
 ```
 
-हर विजेट पाँच layout arrays में से किसी एक में एक प्रविष्टि है, और उसकी सेटिंग्स उसी प्रविष्टि पर inline बैठती हैं। कोई अलग सेटिंग्स फ़ाइल नहीं है और कोई `config` उप-ऑब्जेक्ट नहीं है। घड़ी का `format`, `formatAlt` (जिस पर दायाँ-क्लिक बदलता है), और `verticalFormat` सभी ठीक वहीं `{ "id": "omarchy.clock" }` पर रहते हैं।
+हर widget पाँच layout arrays में से किसी एक में एक entry है, और उसकी settings उसी entry पर inline बैठती हैं। कोई अलग settings file नहीं है और कोई `config` sub-object नहीं है। clock का `format`, `formatAlt` (right-click जिस पर cycle करता है), और `verticalFormat` सब वहीं `{ "id": "omarchy.clock" }` पर रहते हैं।
 
-`center` बार के मध्य का box है: इसमें सब कुछ स्क्रीन पर एक समूह के रूप में केंद्रित होता है। `centerBegin` और `centerEnd` box के दोनों ओर लटके रहते हैं, इसी तरह घड़ी बिल्कुल मध्य में रहती है, भले ही मौसम और अपडेट बैज आते-जाते रहें। `center` में एक से अधिक विजेट डालें और वे साथ में केंद्रित होते हैं; इसे खाली छोड़ दें और `centerBegin` और `centerEnd` बार के मध्य में मिल जाते हैं।
+`center` बार के मध्य का box है: उसमें सब कुछ स्क्रीन पर एक group के रूप में centered होता है। `centerBegin` और `centerEnd` box के दोनों ओर लटके रहते हैं, जिससे clock बिल्कुल मध्य में रहती है, भले ही weather और update badge आते-जाते रहें। `center` में एक से ज़्यादा widget डालें और वे साथ centered होते हैं; उसे खाली छोड़ दें और `centerBegin` और `centerEnd` बार के मध्य में मिल जाते हैं।
 
-आत्मसात करने लायक एक नियम: **एक बार जब आपके पास अपनी `shell.json` हो जाती है, तो वही मायने रखती है**। जब तक आप कुछ भी अनुकूलित नहीं करते, shell Omarchy की डिफ़ॉल्ट फ़ाइल पढ़ता है। जिस क्षण आप कोई विजेट खींचते हैं, `omarchy bar` चलाते हैं, या फ़ाइल स्वयं संपादित करते हैं, वह आपकी हो जाती है। Omarchy अपने डिफ़ॉल्ट को आपकी फ़ाइल में नहीं मिलाता, इसलिए भविष्य के Omarchy रिलीज़ों में नए डिफ़ॉल्ट विजेट आपकी बार पर अपने आप दिखाई नहीं देंगे। जब भी आप साफ़ शुरुआत चाहते हैं, `omarchy bar defaults` भेजी गई layout को वापस रख देता है।
+एक नियम जो मन में बैठाने लायक है: **एक बार आपकी अपनी `shell.json` हो गई, तो वही मायने रखती है**। जब तक आप कुछ customize नहीं करते, shell Omarchy की default file पढ़ती है। जिस क्षण आप किसी widget को drag करते हैं, `omarchy bar` चलाते हैं, या file को खुद edit करते हैं, आप उसके मालिक बन जाते हैं। Omarchy अपने defaults को आपकी file में merge नहीं करता, इसलिए भविष्य के Omarchy releases में नए default widgets आपकी बार पर अपने आप नहीं दिखेंगे। `omarchy bar defaults` जब भी आप एक साफ़ शुरुआत चाहते हैं, shipped layout को वापस रख देता है।
 
-वही फ़ाइल शीर्ष स्तर पर, `bar` कुंजी के बाहर, आपके idle समय भी रखती है। [idle](16-toggles-idle-screensaver.md#idle) देखें।
+वही file शीर्ष स्तर पर, `bar` key के बाहर, आपकी idle timings भी रखती है। [idle](16-toggles-idle-screensaver.md#idle) देखें।
