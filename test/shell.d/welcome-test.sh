@@ -294,10 +294,17 @@ if [[ -n $OMARCHY_TEST_CONNECTIVITY ]]; then
     echo "$OMARCHY_TEST_CONNECTIVITY"
     exit 0
   fi
-  [[ $OMARCHY_TEST_CONNECTIVITY == "none" ]] && exit 130
+  [[ $OMARCHY_TEST_CONNECTIVITY == "none" || $OMARCHY_TEST_CONNECTIVITY == "limited" ]] && exit 130
 fi
 echo "nmcli full" >>"$OMARCHY_TEST_CALLS"
 echo full
+SH
+
+cat >"$stubs/curl" <<'SH'
+#!/bin/bash
+[[ ${!#} == https://* ]] || exit 1
+echo "https $OMARCHY_TEST_HTTPS" >>"$OMARCHY_TEST_CALLS"
+echo "$OMARCHY_TEST_HTTPS"
 SH
 
 # Each show consumes one snapshot of the asynchronous model queue.
@@ -437,7 +444,7 @@ for mode in offline cloud; do
   fi
   OMARCHY_TEST_DICTATION=superwhisper run_env omarchy-welcome-apply --install --dictation superwhisper --dictation-mode "$mode" ||
     fail "local mode switch succeeds" "$(<"$work/output")"
-  if grep -q '^nmcli' "$calls"; then
+  if grep -Eq '^(nmcli|https) ' "$calls"; then
     fail "local mode switch never waits for a connection" "$(<"$calls")"
   fi
 done
@@ -450,11 +457,15 @@ grep -Fq 'Ctrl+C' "$work/output" || fail "network wait explains how to skip" "$(
 if grep -Eq 'models prepare|omarchy-install-service-tailscale' "$calls"; then
   fail "skipping the connection wait skips remaining installs" "$(<"$calls")"
 fi
-OMARCHY_TEST_CONNECTIVITY=portal run_env omarchy-welcome-apply --install --tailscale ||
+OMARCHY_TEST_CONNECTIVITY=limited OMARCHY_TEST_HTTPS=204 run_env omarchy-welcome-apply --install --tailscale ||
+  fail "Tailscale installs on an HTTPS-only connection" "$(<"$work/output")"
+[[ $(<"$calls") == *$'nmcli limited\nhttps 204\nomarchy-install-service-tailscale'* ]] ||
+  fail "a working HTTPS connection lets the install proceed" "$(<"$calls")"
+OMARCHY_TEST_CONNECTIVITY=portal OMARCHY_TEST_HTTPS=302 run_env omarchy-welcome-apply --install --tailscale ||
   fail "Tailscale resumes after portal sign-in" "$(<"$work/output")"
-[[ $(<"$calls") == *$'nmcli portal\nnmcli full\nomarchy-install-service-tailscale'* ]] ||
-  fail "Tailscale waits for full internet access even with a working local link" "$(<"$calls")"
-pass "only network work waits for full connectivity and Ctrl+C skips it"
+[[ $(<"$calls") == *$'nmcli portal\nhttps 302\nnmcli full\nomarchy-install-service-tailscale'* ]] ||
+  fail "a redirect to sign-in keeps Tailscale waiting until the connection is ready" "$(<"$calls")"
+pass "only network work waits for internet access, accepts HTTPS and honors Ctrl+C"
 
 # Tailscale exiting 130 after a completed dictation step: exit 0, dictation not failed, Agents still opens.
 OMARCHY_TEST_DICTATION=dictate OMARCHY_TEST_TAILSCALE_STATUS=130 run_env omarchy-welcome-apply --dictation dictate --tailscale --agent ||

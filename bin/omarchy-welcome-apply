@@ -150,7 +150,7 @@ install_all() {
   }
 
   wait_for_connection() {
-    local connectivity status prompted=0 fast_until=$((SECONDS + 300))
+    local connectivity status code prompted=0 delay=2 fast_until=$((SECONDS + 300))
     interrupted=0
     # A link can be up behind a captive portal. As in omarchy-network-captive-portal,
     # ask NetworkManager to recheck after sign-in even if the link never changes.
@@ -161,15 +161,28 @@ install_all() {
       if (( status == 0 )) && [[ $connectivity == "full" ]]; then
         return 0
       fi
+      # NetworkManager uses plain HTTP so a portal can intercept it. Some
+      # networks block HTTP entirely. Only accept the probe's own HTTPS 204.
+      status=0
+      code=$(curl -q -s --max-time 5 --output /dev/null --write-out '%{http_code}' https://ping.omacom.io/nm-check.txt) || status=$?
+      (( interrupted || status == 130 )) && break
+      if (( status == 0 )) && [[ $code == "204" ]]; then
+        return 0
+      fi
       if (( ! prompted )); then
         heading "Waiting for an internet connection"
-        echo "Connect or sign in from the network panel in the bar, or press Ctrl+C to skip remaining installs."
+        echo "Connect or sign in from the network panel in the bar."
+        [[ -t 0 ]] && echo "Press Enter to try anyway."
+        echo "Press Ctrl+C to skip remaining installs."
         prompted=1
       fi
-      if (( SECONDS < fast_until )); then
-        sleep 2
+      (( SECONDS >= fast_until )) && delay=15
+      if [[ -t 0 ]]; then
+        if read -rs -t "$delay" _ && (( ! interrupted )); then
+          return 0
+        fi
       else
-        sleep 15
+        sleep "$delay"
       fi
     done
     skipped+=("remaining installs")
