@@ -260,6 +260,8 @@
   "bar.stayAwake": "Stay Awake",
   "bar.stopDictation": "Stop dictation",
   "bar.stopRecording": "Stop recording",
+  "bar.switchToDarkMode": "Switch to dark mode",
+  "bar.switchToLightMode": "Switch to light mode",
   "bluetooth.available": "AVAILABLE",
   "bluetooth.connect": "Connect",
   "bluetooth.connected": "CONNECTED",

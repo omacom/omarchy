@@ -476,6 +476,12 @@
   "trigger.toggle.nightlight-off": {
     "label": "Nightlight Off"
   },
+  "trigger.toggle.light-mode": {
+    "label": "Light Mode"
+  },
+  "trigger.toggle.dark-mode": {
+    "label": "Dark Mode"
+  },
   "trigger.toggle.screensaver-on": {
     "label": "Screensaver On"
   },

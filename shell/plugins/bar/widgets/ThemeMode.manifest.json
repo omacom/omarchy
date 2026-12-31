@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.theme-mode",
+  "name": "Theme mode",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "Switch between a theme's light and dark modes",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "ThemeMode.qml"
+  },
+  "barWidget": {
+    "displayName": "Theme mode",
+    "description": "Switch between a theme's light and dark modes",
+    "category": "Compositor",
+    "defaultSection": "right",
+    "allowMultiple": false
+  }
+}

@@ -472,8 +472,10 @@ mode_of() {
     omarchy-theme-mode "$@" 2>"$test_tmp/stderr"
 }
 
+[[ $(<"$(staged unpacked/other-mode)") == "light" ]] || fail "the menu can offer the light palette over the shared dark one"
 mode_of toggle || fail "omarchy-theme-mode switches to the other mode" "$(cat "$test_tmp/stderr")"
 [[ $(mode_of) == "light" ]] || fail "omarchy-theme-mode shows the mode in use"
+[[ $(<"$(staged unpacked/other-mode)") == "dark" ]] || fail "switching modes offers the way back"
 grep -qx 'background = "#fafafa"' "$(staged colors.toml)" && grep -qx 'accent = "#7aa2f7"' "$(staged colors.toml)" || fail "a mode's colors go over the shared ones"
 grep -q '\["rounding"\] = 4,' "$(staged hyprland.lua)" && grep -q '\["gaps_out"\] = { \["top"\] = 56' "$(staged hyprland.lua)" || fail "any section can differ by mode"
 [[ -f $(staged backgrounds/day.png) && ! -e $(staged backgrounds/night.png) && $(readlink "$state/background") == */theme/backgrounds/day.png ]] || fail "wallpapers follow the mode" "$(readlink "$state/background")"
@@ -487,6 +489,7 @@ mode_of dark && rm -r "$whole/backgrounds/light" && ln -sfn "$state/theme/backgr
 mode_of light || fail "a mode without wallpapers of its own applies"
 [[ -f $(readlink "$state/background") ]] || fail "a mode without wallpapers of its own takes a shared one" "$(readlink "$state/background")"
 set_theme tokyo-night && ! mode_of light || fail "a theme with one mode refuses the other"
+assert_not_staged unpacked/other-mode "a theme without theme.toml clears the previous switch"
 grep -q "Tokyo Night has no light mode" "$test_tmp/stderr" || fail "a missing mode is named" "$(cat "$test_tmp/stderr")"
 set_theme whole && [[ $(mode_of) == "light" ]] || fail "the chosen mode is remembered"
 mode_of dark || fail "omarchy-theme-mode goes back"
@@ -747,6 +750,7 @@ ln -s ../../assets/day.png "$themes/own/backgrounds/light/day.png"
 hues='red = "#f52a65"\ngreen = "#587539"\nyellow = "#8c6c3e"\nblue = "#2e7de9"\nmagenta = "#9854f1"\ncyan = "#007197"\n'
 printf '[colors]\nbackground = "rgb(e1e2e7)"\nforeground = "#3760bfff"\naccent = "#2e7de9"\n'"$hues"'[light.terminal]\nopacity = 0.9\n[shell.menu]\nbackground = "accent white 45deg"\n' >"$themes/own/theme.toml"
 set_theme own || fail "a light palette without a mode applies" "$(cat "$test_tmp/stderr")"
+assert_not_staged unpacked/other-mode "mode-specific settings alone do not add a second palette"
 [[ ! -s $test_tmp/stderr ]] || fail "a whole palette is no mistake" "$(cat "$test_tmp/stderr")"
 grep -qx 'background=e1e2e7' "$(staged foot.ini)" && grep -qx 'foreground = "#3760bf"' "$(staged colors.toml)" || fail "palette colors reach every app as #rrggbb" "$(cat "$(staged colors.toml)")"
 grep -qx 'background_opacity 0.9' "$(staged kitty.conf)" || fail "a mode told by the background has its own settings"

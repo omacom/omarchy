@@ -742,8 +742,12 @@ def neovim(section):
 
 def unpack(directory, untrusted, chosen=None):
     global palette
-    document, mode, _ = load(f"{directory}/theme.toml", chosen)
+    document, mode, others = load(f"{directory}/theme.toml", chosen)
     remove_older_files(directory)
+
+    # The menu can offer the other mode without parsing theme.toml on every open.
+    if others:
+        write(f"{directory}/unpacked/other-mode", others[0] + "\n")
 
     colors = f"{directory}/colors.toml"
     write(colors, colors_toml(document, mode))
