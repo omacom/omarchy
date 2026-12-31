@@ -1,151 +1,166 @@
 # Ferestre și spații de lucru
 
-Omarchy este un desktop cu placare: ferestrele se aranjează singure pentru a umple ecranul în loc să se suprapună, iar tu te deplasezi între ele și între spațiile de lucru (desktopuri virtuale) de la tastatură. Totul în Omarchy se întâmplă prin tastatură. _TOTUL!_
+Omarchy este un desktop cu aranjare în mozaic: ferestrele se aranjează singure ca să umple ecranul în loc să se suprapună, iar tu te muți între ele și între spațiile de lucru (desktopuri virtuale) de la tastatură. Totul în Omarchy se întâmplă de la tastatură. _TOTUL!_
 
-Când sistemul pornește prima dată, primești un spațiu de lucru gol, cu bara de sus și dockul, și poți face clic pe o aplicație din dock sau pe logo-ul Omarchy din bara de sus. Dar calea rapidă este să apeși `Super + Space` pentru a afișa meniul Omarchy, iar de aici poți face aproape orice.
+Cea mai rapidă cale să înveți este s-o lași pe Omi să-ți arate: alege _Learn > Tour with Omi_ în meniul Omarchy sau dă clic pe notificarea pe care o primești la o instalare nouă. Ea deschide câteva aplicații, le mută de colo colo și apoi te pune să încerci tu însuți tastele rapide. Durează câteva minute, îți pornește sunetul dacă este pe mut și se oprește cu `Super + D`.
 
-![Un spațiu de lucru gol, cu bara de sus deasupra și dockul cu aplicații fixate dedesubt](images/navigation-dock.webp)
+Când sistemul pornește prima dată, primești un spațiu de lucru gol, cu bara de sus și dock-ul, și poți da clic pe o aplicație din dock sau pe logo-ul Omarchy din bara de sus. Dar calea rapidă este să apeși `Super + Space` ca să afișezi meniul Omarchy, iar de aici poți face cam tot.
 
-Dar meniul Omarchy nici măcar nu este gândit să fie modul principal de operare a sistemului în cea mai mare parte a timpului. Poți ajunge și mai rapid decât atât! Toate aplicațiile cele mai importante sunt legate direct de combinații de taste individuale. Pornești terminalul cu `Super + Return` și un browser cu `Super + Shift + Return`. Încearcă să le faci una după alta și vei vedea magia placării din Hyprland în acțiune:
+![Un spațiu de lucru gol, cu bara de sus deasupra și dock-ul cu aplicații fixate dedesubt](images/navigation-dock.webp)
 
-![Un browser și un terminal placate unul lângă altul](images/navigation-browser-terminal.webp)
+Dar meniul Omarchy nici măcar nu este gândit să fie modul principal de operare a sistemului în cea mai mare parte a timpului. Poți ajunge mai rapid decât atât! Toate aplicațiile cele mai importante sunt legate direct de taste rapide individuale. Pornești terminalul cu `Super + Return` și un browser cu `Super + Shift + Return`. Încearcă să le faci una după alta și o să vezi magia aranjării în mozaic din Hyprland în acțiune:
 
-Apoi poți apăsa `Super + J` ca să le stivuiești unul peste altul în loc de unul lângă altul:
+![Un browser și un terminal așezate în mozaic unul lângă altul](images/navigation-browser-terminal.webp)
+
+Apoi poți apăsa `Super + J` ca să le stivuiești una peste alta în loc de una lângă alta:
 
 ![Browserul stivuit peste terminal](images/navigation-stacked.webp)
 
-Apasă `Super + J` din nou ca să le readuci în pozițiile unul lângă altul. Apoi încearcă `Super + Shift + Arrow Right` cât timp ești în browser, ca să schimbi ferestrele între ele.
+Apasă din nou `Super + J` ca să le readuci în pozițiile una lângă alta. Apoi încearcă `Super + Shift + Arrow Right` cât timp ești în browser, ca să schimbi ferestrele între ele.
 
-Acum încearcă `Super + Shift + T` ca să pornești Activity Monitor. Acesta va apărea ca o fereastră plutitoare, cu o bară de titlu de care o poți trage și cu butoane pentru minimizare, maximizare, placare și închidere. Fiecare fereastră plutitoare primește una, oriunde s-ar afla. O poți placa folosind butonul ei de placare sau `Super + T` (și apasă din nou ca să o faci din nou plutitoare, deoarece o fereastră placată nu are bară de titlu). Acum apasă `Super + Shift + F` ca să deschizi managerul de fișiere. Vei avea o aranjare ordonată în patru direcții:
+Acum încearcă `Super + Shift + T` ca să pornești Activity Monitor. Acesta o să apară ca o fereastră plutitoare, cu o bară de titlu de care o poți trage și cu butoane ca s-o minimizezi, maximizezi, așezi în mozaic și închizi. Fiecare fereastră plutitoare primește una, oriunde s-ar afla. O poți așeza în mozaic folosind butonul ei de aranjare în mozaic sau `Super + T` (și apasă din nou ca s-o faci la loc plutitoare, fiindcă o fereastră așezată în mozaic nu are bară de titlu). Acum apasă `Super + Shift + F` ca să deschizi managerul de fișiere. O să ai o configurație îngrijită în patru direcții:
 
-![Patru ferestre placate: browser, terminal, monitor de activitate și manager de fișiere](images/navigation-fourway-tiling.webp)
+![Patru ferestre așezate în mozaic: browser, terminal, activity monitor și manager de fișiere](images/navigation-fourway-tiling.webp)
 
 ### Deplasarea
 
-Acestea sunt combinațiile de taste pe care le vei folosi toată ziua. Lista completă este în [combinații de taste](10-hotkeys.md), iar `Super + K` o afișează pe ecran.
+Acestea sunt tastele rapide pe care le vei folosi toată ziua. Lista completă se află în [taste rapide](10-hotkeys.md), iar `Super + K` o afișează pe ecran.
 
-| Combinație de taste | Funcție |
+| Tastă rapidă | Funcție |
 | --- | --- |
-| `Super + Arrow` | Mută focalizarea la fereastra în direcția respectivă. Cursorul se mută în centrul ei, iar la marginea unui ecran, focalizarea continuă spre monitorul din acea parte |
-| `Super + Shift + Arrow` | Schimbă fereastra cu cea din direcția respectivă |
-| `Super + 2` | Mergi la al doilea spațiu de lucru |
-| `Super + Shift + 2` | Mută fereastra focalizată în al doilea spațiu de lucru (`Super + Shift + 1` o mută înapoi) |
-| `Super + Shift + Alt + 2` | Mută fereastra focalizată în al doilea spațiu de lucru fără să comuți la el |
+| `Super + Arrow` | Mută focalizarea la fereastra din acea direcție. Cursorul se mută în centrul ei, iar la marginea unui ecran, focalizarea continuă pe monitorul din acea parte |
+| `Super + Shift + Arrow` | Schimbă fereastra cu cea din acea direcție |
+| `Super + 2` | Merge la al doilea spațiu de lucru |
+| `Super + Shift + 2` | Mută fereastra focalizată pe al doilea spațiu de lucru (`Super + Shift + 1` o mută înapoi) |
+| `Super + Shift + Alt + 2` | Mută fereastra focalizată pe al doilea spațiu de lucru fără să comuți la el |
 | `Super + W` sau `Super + Q` | Închide fereastra |
 | `Ctrl + Alt + Delete` | Închide toate ferestrele |
 | `Super + F` | Ecran complet |
 | `Super + Alt + F` | Lățime completă, păstrând bara de sus |
 | `Super + Ctrl + F` | Ecran complet în interiorul ferestrei (bun pentru YouTube!) |
 
-Dacă ții apăsat `Super` și folosești mouse-ul pentru a face clic pe o fereastră, vei putea rearanja unde stă. Dacă ții apăsat `Super` și folosești butonul din dreapta al mouse-ului, poți redimensiona liber fereastra.
+Dacă ții apăsat `Super` și folosești mouse-ul ca să dai clic pe o fereastră, o să poți rearanja unde stă. Dacă ții apăsat `Super` și folosești butonul din dreapta al mouse-ului, poți redimensiona liber fereastra.
 
 ### Mai mult de un monitor
 
-Cu mai mult de un monitor, fiecare monitor are propriile spații de lucru de la 1 la 10, iar bara de sus a fiecărui monitor arată propriile spații de lucru și pe cel pe care îl afișează.
+Cu mai mult de un monitor, fiecare monitor are propriile spații de lucru de la 1 la 10, iar bara de sus a fiecărui monitor afișează spațiile lui de lucru și pe cel pe care îl arată.
 
 - `Super + 2` merge la al doilea spațiu de lucru al monitorului pe care te afli.
-- `Super + Tab` parcurge ciclic spațiile de lucru de pe monitorul pe care te afli.
-- `Super + Shift + Ctrl + Arrows` mută fereastra pe care te afli pe monitorul din direcția respectivă, pe spațiul de lucru pe care îl afișează acesta.
-- `Super + Shift + Alt + Arrows` mută spațiul de lucru pe care te afli pe monitorul din direcția respectivă, unde primește același număr dacă este liber.
+- `Super + Tab` trece pe rând prin spațiile de lucru de pe monitorul pe care te afli.
+- `Super + Shift + Ctrl + Arrows` mută fereastra pe care te afli pe monitorul din acea direcție, pe spațiul de lucru pe care îl arată acesta.
+- `Super + Shift + Alt + Arrows` mută spațiul de lucru pe care te afli pe monitorul din acea direcție, unde ia același număr dacă este liber.
 
-Un monitor își păstrează spațiile de lucru când îl deconectezi: acestea se alătură celor ale altui ecran, numerotate după cele pe care le are deja, și revin la numerele lor vechi când monitorul se întoarce.
+Un monitor își păstrează spațiile de lucru când îl deconectezi: ele se alătură altui ecran, numerotate după cele pe care le are deja, și revin sub numerele lor vechi când monitorul se întoarce.
 
-### Aspectul dwindle vs. aspectul scrolling
+### Layout dwindle vs. derulant
 
-Aspectul implicit al Omarchy se numește dwindle. El păstrează toate ferestrele pe care le deschizi pe un singur spațiu de lucru vizibile în permanență, chiar dacă trebuie să le micșoreze.
+Layoutul implicit din Omarchy se numește dwindle. El ține toate ferestrele pe care le deschizi pe un singur spațiu de lucru vizibile în permanență, chiar dacă trebuie să le micșoreze.
 
-![Aspectul dwindle cu trei ferestre care împart un spațiu de lucru](images/navigation-dwindle-layout.webp)
+![Layoutul dwindle, cu trei ferestre care împart un singur spațiu de lucru](images/navigation-dwindle-layout.webp)
 
-Dar poți alege și să transformi un spațiu de lucru în aspectul scrolling, unde ferestrele sunt aliniate una lângă alta, dincolo de marginea vizibilă a ecranului. Sau îl poți face floating, unde ferestrele se suprapun liber și le plasezi tu însuți.
+Dar poți alege și să transformi un spațiu de lucru în layoutul derulant, unde ferestrele sunt aliniate una lângă alta, dincolo de marginea vizibilă a ecranului. Sau îl poți face plutitor, unde ferestrele se suprapun liber și le așezi tu însuți.
 
-![Aspectul scrolling cu două ferestre pe toată înălțimea și o notificare care spune că aspectul spațiului de lucru este setat la scrolling](images/navigation-scrolling-layout.webp)
+![Layoutul derulant, cu două ferestre pe înălțime completă și un anunț că layoutul spațiului de lucru este setat la derulant](images/navigation-scrolling-layout.webp)
 
-Apăsarea `Super + L` transformă un singur spațiu de lucru în floating, apăsarea din nou îl transformă în scrolling, iar a treia apăsare îl readuce la dwindle. `Super + Alt + L` le parcurge în sens invers.
+Apăsarea lui `Super + L` face un singur spațiu de lucru plutitor, apăsarea din nou îl face derulant, iar a treia apăsare îl readuce la dwindle. `Super + Alt + L` le parcurge în sens invers.
 
-Bara de sus marchează spațiul de lucru pe care te afli cu aspectul său: un pătrat pentru dwindle, un triunghi pentru floating și un cerc pentru scrolling. Și clicul pe acel semn parcurge ciclic aspectul, la fel și tasta de afișare de pe laptopurile care au una.
+Bara de sus marchează spațiul de lucru pe care te afli cu layoutul lui: un pătrat pentru dwindle, un triunghi pentru plutitor și un cerc pentru derulant. Și dacă dai clic pe acel semn schimbi layoutul, la fel și tasta de afișaj de pe laptopurile care au una.
 
-Alegerea este per spațiu de lucru și rămâne. Așa că poți păstra spațiul de lucru 1 pe dwindle pentru navigare și spațiul de lucru 2 pe scrolling pentru cod, iar ele vor reveni așa după o repornire.
+Alegerea este per spațiu de lucru și rămâne. Așa poți ține spațiul de lucru 1 pe dwindle pentru navigare și spațiul de lucru 2 pe derulant pentru cod, și o să revină așa după o repornire.
 
-O fereastră care oricum plutește (una pe care ai scos-o cu `Super + T` sau o aplicație care se deschide întotdeauna plutitoare) continuă să plutească atunci când spațiul de lucru revine la placare.
+O fereastră care oricum plutește (una pe care ai scos-o cu `Super + T` sau o aplicație care se deschide mereu plutitoare) rămâne plutitoare când spațiul de lucru revine la aranjarea în mozaic.
 
-### Aspectul implicit
+### Layoutul implicit
 
-Spațiile de lucru noi și oricare cărora nu le-ai dat un aspect propriu cu `Super + L` folosesc aspectul implicit. Alege-l din _Appearance > Workspace Layout_: Tiling, Floating sau Scrolling. `omarchy hyprland workspace layout default scrolling` îl setează dintr-un terminal.
+Spațiile de lucru noi și oricare cărora nu le-ai dat un layout propriu cu `Super + L` folosesc layoutul implicit. Îl alegi din _Appearance > Workspace Layout_: Tiling, Floating sau Scrolling. `omarchy hyprland workspace layout default scrolling` îl setează dintr-un terminal.
 
-Schimbarea aspectului implicit resetează la el fiecare spațiu de lucru fără ferestre, în timp ce unul cu ferestre pe el păstrează aspectul pe care îl are. O fereastră minimizată în dock contează în continuare ca o fereastră pe spațiul de lucru pe care l-a părăsit.
+Schimbarea valorii implicite resetează la ea fiecare spațiu de lucru fără ferestre, în timp ce unul cu ferestre pe el își păstrează layoutul pe care îl are. O fereastră minimizată în dock contează în continuare ca o fereastră pe spațiul de lucru pe care l-a părăsit.
 
 ### Spații de lucru plutitoare
 
-Un spațiu de lucru plutitor funcționează ca un desktop tradițional: ferestrele se suprapun, iar tu le muți și le dimensionezi singur. Fiecare fereastră primește o bară de titlu în culorile temei tale, cu butoane pentru minimizare, maximizare, placare și închidere.
+Un spațiu de lucru plutitor funcționează ca un desktop tradițional: ferestrele se suprapun, iar tu le muți și le dimensionezi singur. Fiecare fereastră primește o bară de titlu în culorile temei tale, cu butoane pentru minimizare, maximizare, aranjare în mozaic și închidere.
 
-![Un spațiu de lucru plutitor cu ferestre suprapuse, fiecare cu bară de titlu și butoane de minimizare, maximizare, placare și închidere](images/navigation-floating-workspace.webp)
+![Un spațiu de lucru plutitor, cu ferestre suprapuse, fiecare cu bară de titlu și butoane de minimizare, maximizare, aranjare în mozaic și închidere](images/navigation-floating-workspace.webp)
 
-- Fă clic pe o fereastră ca să o aduci în față.
-- Redimensioneaz-o din orice margine sau colț.
-- Fă dublu clic pe o bară de titlu ca să maximizezi fereastra păstrând bara de sus vizibilă și din nou ca să-i redai dimensiunea veche.
-- `Super + M` minimizează și fereastra focalizată. O fereastră minimizată așteaptă în dock; fă clic pe aplicația ei ca să o aduci înapoi.
+- Dă clic pe o fereastră ca s-o aduci în față.
+- Redimensioneaz-o de pe orice margine sau colț.
+- Dă dublu clic pe o bară de titlu ca să maximizezi fereastra păstrând bara de sus la vedere și din nou ca să-i redai dimensiunea veche.
+- `Super + M` minimizează și fereastra focalizată. O fereastră minimizată așteaptă în dock; dă clic pe aplicația ei ca s-o aduci înapoi.
 
-Chrome și alte browsere bazate pe Chromium primesc aceeași bară de titlu, deoarece Omarchy le setează să folosească bara de titlu a sistemului. Un browser pe care l-ai comutat înapoi la cadrul său propriu sare peste bara de titlu și folosește în schimb propriul antet; `Super + Alt + F` îl maximizează, iar `Super + M` îl minimizează.
+Chrome și alte browsere bazate pe Chromium primesc aceeași bară de titlu, pentru că Omarchy le setează să folosească bara de titlu a sistemului. Un browser pe care l-ai trecut înapoi la cadrul propriu sare peste bara de titlu și folosește în schimb propriul antet; `Super + Alt + F` îl maximizează, iar `Super + M` îl minimizează.
 
-### Dockul
+### Dock-ul
 
-Fiecare spațiu de lucru are un dock, cu aplicațiile tale fixate, tot ce rulează și un buton de aplicații care deschide o grilă cu fiecare aplicație. `Super + Alt + Space` și _Apps_ din meniul Omarchy deschid și ele acea grilă. Dockul rămâne vizibil cât timp un spațiu de lucru este gol, iar odată ce spațiul de lucru are o fereastră, el se ascunde până când pointerul ajunge la marginea lui. O fereastră pe ecran complet îl ascunde cu totul.
+Fiecare spațiu de lucru are un dock, cu aplicațiile tale fixate, cu tot ce rulează și cu un buton de aplicații care deschide o grilă cu fiecare aplicație. `Super + Alt + Space` și _Apps_ din meniul Omarchy deschid și ele grila aceea. Dock-ul rămâne la vedere cât timp un spațiu de lucru este gol, iar odată ce spațiul de lucru are o fereastră, se ascunde până când indicatorul ajunge la marginea lui. O fereastră pe tot ecranul îl ascunde de tot.
 
-![Dockul afișat peste două ferestre placate, managerul de fișiere și Neovim](images/navigation-dock-windows.webp)
+![Dock-ul afișat peste două ferestre așezate în mozaic, managerul de fișiere și Neovim](images/navigation-dock-windows.webp)
 
-![Grila de aplicații cu un câmp de căutare și o pictogramă pentru fiecare aplicație instalată](images/navigation-apps-grid.webp)
+![Grila de aplicații, cu un câmp de căutare și o pictogramă pentru fiecare aplicație instalată](images/navigation-apps-grid.webp)
 
 | Fă asta | Ca să |
 | --- | --- |
-| Fă clic pe o aplicație | Deschide-o sau adu-i fereastra în față. Fă clic din nou ca să parcurgi ciclic ferestrele ei |
-| Clic de mijloc pe o aplicație | Deschide o fereastră nouă |
-| Clic dreapta pe o aplicație | Păstreaz-o în dock, scoate-o sau închide-o |
-| Trage o pictogramă de-a lungul dockului | Mut-o. Tragerea unei aplicații care rulează printre celelalte o păstrează acolo |
-| Trage butonul de aplicații spre altă margine a ecranului | Mută dockul acolo |
-| Clic dreapta pe butonul de aplicații | Setează _Position_, _Layout_, _Visibility_ și _Background_ |
-| Clic dreapta pe o aplicație din grilă sau apasă `Delete` | Dezinstaleaz-o |
+| Dă clic pe o aplicație | O deschizi sau îi aduci fereastra în față. Dă clic din nou ca să treci pe rând prin ferestrele ei |
+| Dă clic mijlociu pe o aplicație | Deschizi o fereastră nouă |
+| Dă clic dreapta pe o aplicație | O păstrezi în dock, o scoți sau o închizi |
+| Trage o pictogramă de-a lungul dock-ului | O muți. Dacă tragi o aplicație care rulează printre celelalte, o păstrezi acolo |
+| Trage butonul de aplicații spre altă margine a ecranului | Muți dock-ul acolo |
+| Dă clic dreapta pe butonul de aplicații | Setezi _Position_, _Layout_, _Visibility_ și _Background_ |
+| Dă clic dreapta pe o aplicație din grilă sau apasă `Delete` | O dezinstalezi |
 
-Câteva aplicații răspund diferit la un clic. Files aduce înapoi doar o fereastră din spațiul de lucru pe care te afli și în rest deschide una nouă. Terminal și Agent pornesc întotdeauna altă fereastră, deși o fereastră minimizată revine prima. Aplicațiile pe care le păstrezi în dock sunt estompate cât timp nu rulează.
+Câteva aplicații răspund diferit la un clic. Files aduce înapoi o fereastră doar din spațiul de lucru pe care te afli și, în rest, deschide una nouă. Terminal și Agent pornesc întotdeauna altă fereastră, deși o fereastră minimizată revine prima. Aplicațiile pe care le păstrezi în dock sunt estompate cât timp nu rulează.
 
-Meniul butonului de aplicații, _Appearance_ în meniul Omarchy și comenzile dintr-un terminal schimbă toate aceleași setări:
+Meniul butonului de aplicații, _Appearance_ din meniul Omarchy și comenzile dintr-un terminal schimbă toate aceleași setări:
 
 | Setare | Ce face | În meniul Omarchy | Dintr-un terminal |
 | --- | --- | --- | --- |
-| _Position_ | Alege marginea ecranului pe care stă dockul | _Appearance > Dock > Position_ | `omarchy dock position left` |
-| _Layout_ | Setează [aspectul implicit](#the-default-layout) | _Appearance > Workspace Layout_ | `omarchy hyprland workspace layout default scrolling` |
-| _Visibility_ | Păstrează dockul mereu vizibil, face ca prima aplicație să-l ascundă sau îl păstrează mereu ascuns | _Appearance > Dock > Visibility_ | `omarchy dock visibility always` |
-| _Background_ | Păstrează pictogramele _Glassy_ sau _Clear_ întotdeauna | _Appearance > Dock > Background_ | `omarchy dock background glassy` |
+| _Position_ | Alege marginea ecranului pe care stă dock-ul | _Appearance > Dock > Position_ | `omarchy dock position left` |
+| _Layout_ | Setează [layoutul implicit](#the-default-layout) | _Appearance > Workspace Layout_ | `omarchy hyprland workspace layout default scrolling` |
+| _Visibility_ | Ține dock-ul mereu afișat, face ca prima aplicație să-l ascundă sau îl ține mereu ascuns | _Appearance > Dock > Visibility_ | `omarchy dock visibility always` |
+| _Background_ | Ține pictogramele mereu _Glassy_ sau _Clear_ | _Appearance > Dock > Background_ | `omarchy dock background glassy` |
 
-Dacă nu setezi un fundal, pictogramele stau goale pe un spațiu de lucru gol și pe un raft sticlos care face neclar tot ce se află în spatele lor odată ce spațiul de lucru are o fereastră.
+Dacă nu setezi un fundal, pictogramele stau goale pe un spațiu de lucru gol, iar pe un raft cu aspect de sticlă care estompează tot ce se află în spatele lor odată ce spațiul de lucru are o fereastră.
 
-Ca să oprești dockul, folosește _Appearance > Dock > Visibility > Disable_ sau `omarchy dock visibility off`.
+Ca să oprești dock-ul, folosește _Appearance > Dock > Visibility > Disable_ sau `omarchy dock visibility off`. Atunci iese la vedere doar cât timp o fereastră este minimizată, ca să poți aduce fereastra aceea înapoi, cu excepția cazului în care bara are o [listă de ferestre sau o bară de meniu](09-the-top-bar.md#a-taskbar-or-a-menu-bar).
+
+### Pictograme pe desktop
+
+Desktopul este gol, așa cum vine. _Appearance > Desktop Icons_ pune pictograme pe partea stângă sau dreaptă a lui, pentru computerul tău, folderul personal, documente, disc, rețea, browser, terminal, setări și coș de gunoi. Dă dublu clic pe una ca s-o deschizi.
+
+Ca să ai doar unele dintre ele, numește-le pe cele pe care le vrei, în ordine:
+
+```bash
+omarchy desktop icons left home documents trash
+omarchy desktop icons off
+```
 
 ### Gruparea ferestrelor
 
-Un grup reprezintă mai multe ferestre care împart o singură placă, ca niște file. Grupezi ferestrele folosind `Super + G`. Odată ce ești într-un grup, fiecare fereastră pe care o pornești cât timp acesta este activ va aparține grupului. Te poți deplasa între aceste ferestre grupate folosind `Super + Ctrl + Arrow Left/Right` sau `Super + Alt + 1/2/3/4` ca să mergi direct la ferestrele grupate, în ordine.
+Un grup înseamnă mai multe ferestre care împart o singură piesă din mozaic, ca niște file. Grupezi ferestrele folosind `Super + G`. Odată ce ești într-un grup, fiecare fereastră pe care o pornești cât timp acela este activ o să aparțină grupului. Te poți muta între aceste ferestre grupate folosind `Super + Ctrl + Arrow Left/Right` sau `Super + Alt + 1/2/3/4` ca să mergi direct la ferestrele grupate, în ordine.
 
-Poți muta o fereastră în afara grupării cu `Super + Alt + G` sau poți desface întregul grup apăsând din nou `Super + G`. În cele din urmă, poți muta ferestre din afara grupului în el cu `Super + Alt + Arrows`.
+Poți scoate o fereastră din grupare cu `Super + Alt + G` sau poți desface întregul grup apăsând din nou `Super + G`. În fine, poți muta ferestre din afara grupului în el cu `Super + Alt + Arrows`.
 
-### Detașarea ferestrelor
+### Desprinderea ferestrelor
 
-Poți detașa o fereastră din alocarea spațiului ei de lucru cu `Super + O`. Asta o va fixa ca fereastră plutitoare care te urmărește pe orice spațiu de lucru mergi. Excelent pentru playere video și altele asemenea.
+Poți desprinde o fereastră din alocarea ei în spațiul de lucru cu `Super + O`. Asta o fixează ca fereastră plutitoare care te urmează pe orice spațiu de lucru mergi. Perfect pentru playere video și altele de felul acesta.
 
-![Monitorul de activitate detașat și plutind deasupra a două ferestre placate](images/navigation-popped-window.webp)
+![Activity monitor-ul desprins și plutind deasupra a două ferestre așezate în mozaic](images/navigation-popped-window.webp)
 
 ### Spațiul de lucru scratchpad
 
-Există un spațiu de lucru scratchpad special, pe tot ecranul, care se suprapune peste spațiul de lucru pe care te afli în prezent. Accesezi ce este pe el folosind `Super + S` și plasezi ferestre acolo folosind `Super + Alt + S`.
+Există un spațiu de lucru scratchpad special, la dimensiune completă, care se suprapune peste spațiul de lucru pe care te afli în prezent. Accesezi ce se află pe el folosind `Super + S` și pui ferestre acolo folosind `Super + Alt + S`.
 
-Funcționează bine pentru controale sau un terminal cu care vrei să interacționezi rapid fără să părăsești spațiul de lucru curent.
+Funcționează bine pentru comenzi sau un terminal cu care vrei să interacționezi rapid, fără să părăsești spațiul de lucru actual.
 
 ### Consola Quake
 
-În cele din urmă, există o consolă Quake pe jumătate de înălțime care coboară peste spațiul de lucru pe care te afli în prezent. Comut-o cu `Super + the key above Tab` (grave pe layouturile US) și plasează o fereastră acolo folosind `Super + Shift + the key above Tab`.
+În fine, există o consolă Quake la jumătate de înălțime, care coboară peste spațiul de lucru pe care te afli în prezent. O comuți cu `Super + the key above Tab` (grave pe layouturile US) și pui o fereastră acolo folosind `Super + Shift + the key above Tab`.
 
-Prima dată când se deschide, pornește [agentul](32-ai.md) tău implicit sau îți cere să alegi unul dacă nu ai ales încă unul. Cât timp consola ține o singură fereastră, ea coboară ca un panou centrat în loc să acopere ecranul. Pune o a doua aplicație pe ea și revine la lățimea completă, astfel încât cele două să aibă loc să stea una lângă alta.
+Prima dată când se deschide, pornește un terminal. Dacă preferi să ai acolo [agent](32-ai.md)-ul tău implicit, alege-l din _Setup > Keyboard > Qconsole_. Mașinile instalate înainte să existe această setare rămân pe agent până o schimbi tu.
 
-Ca să muți o fereastră de pe scratchpad sau de pe consolă, trimite-o direct în alt spațiu de lucru cu ceva de genul `Super + Shift + 1`.
+Cât timp consola ține o singură fereastră, coboară ca un panou centrat, în loc să se întindă pe tot ecranul. Pune o a doua aplicație pe ea și revine la lățimea completă, ca cele două să aibă loc să stea una lângă alta.
 
-### Îți ia ceva timp să te obișnuiești!
+Ca să muți o fereastră de pe scratchpad sau de pe consolă, trimite-o direct pe alt spațiu de lucru cu ceva de genul `Super + Shift + 1`.
 
-Îți ia puțin timp să te obișnuiești să navighezi pe desktopul tău în acest fel, dar odată ce o faci, îți va fi greu să te întorci la o experiență tradițională de desktop condusă cu mouse-ul!
+### Durează puțin până te obișnuiești!
+
+Durează puțin până te obișnuiești să navighezi pe desktopul tău așa, dar odată ce o faci, o să-ți fie greu să te întorci la o experiență tradițională de desktop, condusă cu mouse-ul!

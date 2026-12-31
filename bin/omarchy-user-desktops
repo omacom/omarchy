@@ -1,0 +1,13 @@
+#!/bin/bash
+
+# omarchy:summary=List the desktops open on this computer: session, uid and name
+# omarchy:hidden=true
+
+set -euo pipefail
+
+while read -r session uid name; do
+  # Not a text console, nor a desktop that is closing.
+  details=$(loginctl show-session "$session" -p Type -p State 2>/dev/null) || continue
+  [[ $details != *Type=wayland* || $details == *State=closing* ]] || echo "$session $uid $name"
+done < <(loginctl list-sessions --json=short |
+  jq -r '.[] | select(.seat == "seat0" and .class == "user") | "\(.session) \(.uid) \(.user)"')

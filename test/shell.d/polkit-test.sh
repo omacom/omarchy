@@ -6,6 +6,8 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 run_node_test <<'JS'
 const polkit = requireFromRoot('shell/plugins/polkit/PolkitModel.js')
+const fs = require('fs')
+const vm = require('vm')
 
 assert(polkit.promptLooksFingerprint('Swipe your finger'), 'polkit detects fingerprint prompts')
 assert(polkit.promptLooksFingerprint('fprintd verification'), 'polkit detects fprint prompts')
@@ -134,22 +136,73 @@ auth required pam_unix.so
   'polkit reports no fingerprint when pam_fprintd is absent'
 )
 
+// Exercise the production private store with observable lock-state producers.
+// A clone id must work too; this boundary cannot depend on the built-in id.
+const store = vm.createContext({})
+vm.runInContext(fs.readFileSync(path.join(root, 'shell/services/AuthServiceStore.js'), 'utf8'), store)
+function lockSource(blocked) {
+  const listeners = new Set()
+  const signal = { connect(fn) { listeners.add(fn) }, disconnect(fn) { listeners.delete(fn) } }
+  return {
+    lockRequested: false,
+    strandedLock: false,
+    strandedLockResolved: !blocked,
+    currentlyLocked() { return this.lockRequested },
+    lockRequestedChanged: signal,
+    lockedChanged: signal,
+    strandedLockChanged: signal,
+    strandedLockResolvedChanged: signal,
+    setBlocked(value) {
+      this.strandedLockResolved = true
+      this.lockRequested = value
+      for (const fn of listeners) fn()
+    },
+    destroy() {}
+  }
+}
+const agent = { authenticationBlocked: true, destroy() {} }
+const lock = lockSource(true)
+store.put('custom.polkit', agent)
+assert(agent.authenticationBlocked, 'Polkit fails closed before a lock service is available')
+store.put('custom.lock', lock)
+assert(agent.authenticationBlocked, 'Polkit stays blocked while startup lock discovery is unresolved')
+lock.setBlocked(false)
+assert(!agent.authenticationBlocked, 'Polkit opens after lock discovery confirms an unlocked session')
+lock.setBlocked(true)
+assert(agent.authenticationBlocked, 'locking immediately blocks an existing Polkit agent')
+const queuedAgent = { authenticationBlocked: true, destroy() {} }
+store.put('other.polkit', queuedAgent)
+assert(queuedAgent.authenticationBlocked, 'an agent loaded during locking starts blocked')
+lock.setBlocked(false)
+assert(!agent.authenticationBlocked && !queuedAgent.authenticationBlocked, 'unlock reopens all retained agents')
+const otherLock = lockSource(true)
+store.put('other.lock', otherLock)
+assert(agent.authenticationBlocked, 'any retained locked service keeps authorization blocked')
+store.destroy('other.lock')
+assert(!agent.authenticationBlocked, 'removing a second lock preserves the remaining unlocked state')
+store.destroy('custom.lock')
+assert(agent.authenticationBlocked && queuedAgent.authenticationBlocked, 'losing the lock service fails closed')
+lock.setBlocked(false)
+assert(agent.authenticationBlocked, 'a removed lock cannot reopen authorization through a stale signal')
+const replacement = lockSource(true)
+store.put('custom.lock', replacement)
+store.put('custom.lock', lockSource(false))
+replacement.setBlocked(true)
+assert(!agent.authenticationBlocked, 'replacing a lock disconnects the old state producer')
+
 // Auth completion, drive unlock completion, and Escape must drop the
 // exclusive-focus overlay immediately instead of holding it behind a timer.
-const fs = require('fs')
-const vm = require('vm')
+const gateSource = fs.readFileSync(path.join(root, 'shell/plugins/polkit/AuthenticationGate.qml'), 'utf8')
 const agentSource = fs.readFileSync(path.join(root, 'shell/plugins/polkit/PolkitAgent.qml'), 'utf8')
 const dialogExpr = agentSource.match(/readonly property bool dialogVisible:\s*([^\n]+)/)[1]
 const labelProgramExpr = agentSource.match(/readonly property string labelProgram:\s*([^\n]+)/)[1]
-const extractFn = (name, required = true) => {
-  const m = agentSource.match(new RegExp(`^( *)function ${name}\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\1\\}`, 'm'))
-  if (!m) {
-    if (required) throw new Error('missing function ' + name)
-    return ''
-  }
+const extractFn = (name, source = agentSource) => {
+  const m = source.match(new RegExp(`^( *)function ${name}\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\1\\}`, 'm'))
+  if (!m) throw new Error('missing function ' + name)
   return m[0]
 }
 const activeHandler = agentSource.match(/onIsActiveChanged:\s*\{([\s\S]*?)\n    \}/)[1]
+const rejectedHandler = agentSource.match(/onRejected:\s*\{([\s\S]*?)\n    \}/)[1]
 const succeededBody = agentSource.match(/function onAuthenticationSucceeded\(\)\s*\{([\s\S]*?)\n    \}/)[0]
 const cancelledBody = agentSource.match(/function onAuthenticationRequestCancelled\(\)\s*\{([\s\S]*?)\n    \}/)[0]
 
@@ -157,9 +210,11 @@ const makeScope = () => {
   let cancelled = 0
   const scope = {
     polkitAgent: { isActive: true, flow: { message: '', cancelAuthenticationRequest: () => { cancelled += 1 } } },
-    closing: false,
+    authenticationBlocked: false,
+    get blocked() { return this.authenticationBlocked },
+    get flow() { return this.polkitAgent.flow },
+    activeFlow: null,
     dismissed: false,
-    closeTimer: { stop: () => {}, restart: () => {} },
     requesterTimeout: { stop: () => {}, restart: () => {} },
     driveDevice: '',
     driveLabel: '',
@@ -200,13 +255,16 @@ const makeScope = () => {
     extractFn('nextDrive'),
     extractFn('beginDrive'),
     extractFn('driveChecked'),
-    extractFn('dismissPolkit', false),
+    extractFn('dismissPolkit'),
+    extractFn('pending', gateSource),
+    extractFn('rejectBlockedRequest', gateSource),
+    `function rejected() { ${rejectedHandler} }`,
     extractFn('beginFlow'),
     extractFn('cancelRequest'),
     succeededBody,
     cancelledBody,
     `function onAgentActiveChanged(isActive) { ${activeHandler} }`,
-  ].filter(Boolean).join('\n'), scope)
+  ].join('\n'), scope)
   scope.isDialogVisible = () => vm.runInContext(`(${dialogExpr})`, scope)
   scope.getLabelProgram = () => vm.runInContext(`(${labelProgramExpr})`, scope)
   return scope
@@ -220,6 +278,23 @@ const makeScope = () => {
   assertEqual(s.cancelledCount, 1, 'cancelling polkit forwards cancellation to the flow')
   s.beginFlow()
   assert(s.isDialogVisible(), 'a subsequent polkit request shows the dialog again')
+}
+{
+  const s = makeScope()
+  s.authenticationBlocked = true
+  s.beginFlow()
+  assertEqual(s.cancelledCount, 1, 'a blocked flow is cancelled before taking the card')
+  assertEqual(s.passwordInput.text, '', 'rejection clears credentials')
+  s.authenticationBlocked = false
+  assert(!s.isDialogVisible(), 'unlock cannot reveal a rejected request still tearing down')
+}
+{
+  const s = makeScope()
+  s.beginDrive('/dev/sdb1', 'Backup')
+  s.authenticationBlocked = true
+  s.beginFlow()
+  assertEqual(s.cancelledCount, 1, 'a drive prompt cannot admit a blocked Polkit request')
+  assertEqual(s.currentLabel, 'Unlock Backup', 'a rejected Polkit request leaves the independent drive prompt intact')
 }
 {
   // Quickshell sets isActive before emitting authenticationRequestStarted;
@@ -388,3 +463,8 @@ multiline_raw="/usr/bin/sh -c $multiline_script"
 multiline_shown="${multiline_raw:0:38} ... ${multiline_raw: -37}"
 [[ $(requester "$multiline_shown") == $'agy\tAntigravity\t1' ]] || fail "polkit still recognizes the agent behind a multi-line pkexec command"
 pass "polkit still recognizes the agent behind a multi-line pkexec command"
+
+require_quickshell "Polkit cancellation lifecycle"
+(
+  run_qml_fixture polkit-authentication-gate "Polkit gate cancels active and newly arriving locked requests"
+)
