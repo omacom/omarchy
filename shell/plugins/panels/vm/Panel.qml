@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Quickshell
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -12,6 +13,7 @@ Panel {
   ipcTarget: "omarchy.vm"
   manageIpc: false
 
+  readonly property var omamox: Service
   readonly property Item panelFlick: panel.loadedContent ? panel.loadedContent.panelFlick : null
   readonly property var vmRepeater: panel.loadedContent ? panel.loadedContent.vmRepeater : null
 
@@ -195,18 +197,12 @@ Panel {
   implicitHeight: button.implicitHeight
 
   onOpenedChanged: if (opened) {
+    omamox.panel = root
     cursorActive = false
     focusSection = "scratch"
     keyStopName = "screen"
     if (panelFlick) panelFlick.contentY = 0
-    omamox.refresh(true)
     Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
-  }
-
-  Service {
-    id: omamox
-    panelOpen: root.opened
-    settings: root.settings
   }
 
   Connections {
@@ -423,7 +419,12 @@ Panel {
 
             Repeater {
               id: vmRepeater
-              model: omamox.vms
+              // Memory use makes the list anew with every poll. Keyed by name,
+              // its rows stay, and so does the cursor.
+              model: ScriptModel {
+                objectProp: "name"
+                values: omamox.vms
+              }
 
               PanelRow {
                 id: vmRow
@@ -444,7 +445,7 @@ Panel {
                 onTriggered: root.activateVm(modelData, "")
 
                 Repeater {
-                  model: root.lineStops("vms", vmRow.index)
+                  model: ScriptModel { values: root.lineStops("vms", vmRow.index) }
 
                   PanelActionButton {
                     required property string modelData
@@ -466,7 +467,7 @@ Panel {
           Label {
             visible: text !== ""
             width: parent.width
-            text: omamox.actionStatus || omamox.lastError
+            text: omamox.actionStatus || omamox.actionError || omamox.lastError
             color: omamox.actionStatus === "" ? root.urgent : root.dim
             font.pixelSize: Style.font.bodySmall
             wrapMode: Text.WordWrap

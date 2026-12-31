@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Font"
   },
-  "appearance.font.install": {
-    "label": "Instaliraj",
-    "title": "Instaliraj font"
-  },
   "appearance.top-bar": {
     "label": "Traka izbornika"
   },
@@ -359,16 +355,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Diktiranje",
-    "title": "Zadano diktiranje"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Zadani terminal"
@@ -464,24 +450,6 @@
   },
   "install.editor": {
     "label": "Uređivač"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "Igre"
@@ -762,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,12 +985,6 @@
   },
   "trigger.hardware.touchscreen-off": {
     "label": "Onemogući dodirni zaslon"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "Tipkovnica"
@@ -1382,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "Kina"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1434,7 +1390,7 @@
     "label": "Isključi gcr-ov agent"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice efekt"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonijske vrpce"
@@ -1443,7 +1399,7 @@
     "label": "Halo pomrčine"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Zadani glas"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1411,6 @@
   "setup.security.tpm": {
     "label": "Zaključavanje diska",
     "description": "Disk se otvara samo na ovom računalu pomoću TPM sigurnosnog čipa"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice mozak"
   },
   "setup.default.voice.install": {
     "label": "Instaliraj"
@@ -1722,13 +1675,81 @@
   "appearance.sounds.startup.off": {
     "label": "Isključeno"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
   "appearance.theme.more": {
     "label": "Više"
+  },
+  "install.ai.service": {
+    "label": "Usluga"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Usluga",
+    "title": "Ukloni"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Kugla"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blokovi"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Trake"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Tema"
+  },
+  "setup.dictation": {
+    "label": "Diktiranje"
+  },
+  "setup.dictation.words": {
+    "label": "Riječi"
+  },
+  "setup.dictation.engine": {
+    "label": "Mehanizam",
+    "title": "Mehanizam diktiranja"
+  },
+  "setup.dictation.live": {
+    "label": "Uživo"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Obilazak s Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Uključi vidljive prečace"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Isključi vidljive prečace"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
   }
 }

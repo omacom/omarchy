@@ -7,7 +7,7 @@
 background       = "{{ background }}"
 background-alpha = 1.0
 text             = "{{ foreground }}"
-# Modules calling attention to themselves (recording, voxtype, alerts, updates)
+# Modules calling attention to themselves (recording, dictation, alerts, updates)
 active           = "{{ red }}"
 # An edge around a solid bar, and lines over its background. Both are off
 # unless set, and are written as under [controls] and [popups].

@@ -9,7 +9,8 @@ bar_widget_stats() {
     FILENAME == "/proc/stat" && FNR == 1 {
       idle = $5
       total = 0
-      for (i = 2; i <= NF; i++) total += $i
+      # Sum through steal. The user and nice fields already include guest and guest_nice.
+      for (i = 2; i <= 9; i++) total += $i
       printf "cpu\t%s\t%s\n", idle, total
       nextfile
     }

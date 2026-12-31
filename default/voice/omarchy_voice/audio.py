@@ -174,6 +174,8 @@ class PipeWireAEC:
     conf_dir = self.state_dir or Path(f"/tmp/omarchy-voice-{os.getuid()}")
     conf_dir.mkdir(parents=True, exist_ok=True)
     conf_path = conf_dir / "aec.conf"
+    # Noise suppression keeps steady room noise (fans, heating, traffic) from
+    # reading as speech: without it the VAD hears a sentence that never ends.
     conf_path.write_text(
       f"""context.properties = {{ log.level = 0 }}
 context.spa-libs = {{
@@ -195,7 +197,7 @@ context.modules = [
       aec.args = {{
         webrtc.gain_control = false
         webrtc.high_pass_filter = true
-        webrtc.noise_suppression = false
+        webrtc.noise_suppression = true
         webrtc.voice_detection = false
       }}
       capture.props = {{
@@ -203,7 +205,7 @@ context.modules = [
       }}
       source.props = {{
         node.name = "{AEC_SOURCE_NAME}"
-        node.description = "Omavoice AEC Mic"
+        node.description = "Omi AEC Mic"
         media.class = Audio/Source
       }}
       sink.props = {{
@@ -307,7 +309,7 @@ def _is_duckable_stream(stream: dict) -> bool:
   if not app:
     return False
   low_app = app.lower()
-  if any(tok in low_app for tok in ("omavoice", "pw-play", "paplay")):
+  if low_app == "omi" or any(tok in low_app for tok in ("pw-play", "paplay")):
     return False
   if node.startswith(("omarchy_speaker_tuning", "omarchy_voice_")):
     return False
@@ -523,7 +525,9 @@ class AudioCapture:
         while len(buf) < frame_bytes and not self._stop.is_set():
           chunk = proc.stdout.read(frame_bytes - len(buf))
           if not chunk:
-            return
+            if self._stop.is_set():
+              return
+            raise RuntimeError("The microphone stopped")
           buf.extend(chunk)
         if len(buf) == frame_bytes:
           yield bytes(buf)
@@ -606,7 +610,7 @@ class AudioPlayer:
       if self._interrupted.is_set():
         return False
       env = os.environ.copy()
-      env["PIPEWIRE_PROPS"] = 'application.name="Omavoice"'
+      env["PIPEWIRE_PROPS"] = 'application.name="Omi"'
       proc = subprocess.Popen(
         cmd,
         stdin=subprocess.PIPE,
