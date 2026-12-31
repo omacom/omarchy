@@ -101,8 +101,18 @@ unchanged "an unrelated @tmp subvolume is left alone"
 pass "/tmp moves to disk with relatime and the root's other options"
 unchanged "a second run changes nothing"
 
+top=/run/omarchy-apply-tmp
+mkdir -p "$top"
+mount -t tmpfs tmpfs "$top"
+rm "$test_tmp/bin/umount"
+echo "$root_line" >/etc/fstab
+(cd "$top" && apply) >/dev/null
+[[ ! -d $top ]] || fail "a busy top-level mount must be detached"
+pass "cleanup detaches the mount even with an open working directory"
+
 echo "$root_line" >/etc/fstab
 printf '#!/bin/bash\nexit 32\n' >"$test_tmp/bin/umount"
+chmod +x "$test_tmp/bin/umount"
 out=$(apply) || fail "cleanup failure must not fail a completed move"
 [[ -n $out ]] || fail "the caller still needs the reboot notice"
 pass "a failed unmount preserves the reboot notice and exit status"
