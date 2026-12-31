@@ -665,6 +665,8 @@
   "update.systemPackages": "පද්ධති පැකේජ යාවත්කාලීන කරන්න",
   "update.waitingKeyringSync": "යාවත්කාලීනයට පෙර %1 අවසන් වන තෙක් රැඳී සිටියි...",
   "update.whatsNew": "අලුත්ම දේ: %1",
+  "visibleHotkeys.off": "දෘශ්‍ය කෙටිමං යතුරු අක්‍රියයි",
+  "visibleHotkeys.on": "දෘශ්‍ය කෙටිමං යතුරු සක්‍රියයි",
   "voice.agentNotReady": "ඔබේ පෙරනිමි නියෝජිතයා %1 තවම හඬ පිළිතුරු සඳහා සූදානම් නැත.",
   "voice.agentUnavailable": "සමාවන්න, %1 ට දැනට එයට පිළිතුරු දීමට නොහැකි විය.",
   "voice.agentUnsupported": "ඔබේ පෙරනිමි නියෝජිතයා %1 තවම හඬ පිළිතුරු සඳහා සහාය නොදක්වයි.",

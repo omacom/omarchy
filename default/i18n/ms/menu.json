@@ -1776,5 +1776,11 @@
   },
   "learn.tour": {
     "label": "Lawatan bersama Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Kekunci Pintas Hidup"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Kekunci Pintas Mati"
   }
 }

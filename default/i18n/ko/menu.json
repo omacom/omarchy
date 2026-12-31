@@ -1776,5 +1776,11 @@
   },
   "learn.tour": {
     "label": "Omi 투어"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "단축키 표시 켜기"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "단축키 표시 끄기"
   }
 }

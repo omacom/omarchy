@@ -674,6 +674,8 @@
   "update.systemPackages": "Atnaujinti sistemos paketus",
   "update.waitingKeyringSync": "Laukiama, kol baigsis %1, prieš atnaujinant...",
   "update.whatsNew": "Kas naujo: %1",
+  "visibleHotkeys.off": "Matomi spartieji klavišai išjungti",
+  "visibleHotkeys.on": "Matomi spartieji klavišai įjungti",
   "voice.agentNotReady": "Jūsų numatytasis agentas %1 dar nepasiekiamas atsakymams balsu.",
   "voice.agentUnavailable": "Atsiprašau, %1 šiuo metu negalėjo į tai atsakyti.",
   "voice.agentUnsupported": "Jūsų numatytasis agentas %1 dar nepalaiko atsakymų balsu.",

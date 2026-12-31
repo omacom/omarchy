@@ -656,6 +656,8 @@
   "update.systemPackages": "시스템 패키지 업데이트",
   "update.waitingKeyringSync": "업데이트하기 전에 %1이 끝나기를 기다리는 중...",
   "update.whatsNew": "새로운 소식: %1",
+  "visibleHotkeys.off": "단축키 표시 꺼짐",
+  "visibleHotkeys.on": "단축키 표시 켜짐",
   "voice.agentNotReady": "기본 에이전트인 %1에서는 아직 음성 답변을 사용할 수 없어요.",
   "voice.agentUnavailable": "죄송해요, 지금은 %1에서 답변을 받을 수 없어요.",
   "voice.agentUnsupported": "기본 에이전트인 %1에서는 아직 음성 답변을 지원하지 않아요.",

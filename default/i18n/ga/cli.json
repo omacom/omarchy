@@ -692,6 +692,8 @@
   "update.systemPackages": "Nuashonraigh pacáistí an chórais",
   "update.waitingKeyringSync": "Ag fanacht go gcríochnóidh %1 roimh nuashonrú...",
   "update.whatsNew": "Cad atá nua: %1",
+  "visibleHotkeys.off": "Aicearraí infheicthe as",
+  "visibleHotkeys.on": "Aicearraí infheicthe ar",
   "voice.agentNotReady": "Níl do ghníomhaire réamhshocraithe %1 ar fáil le haghaidh freagraí gutha fós.",
   "voice.agentUnavailable": "Tá brón orm, níorbh fhéidir le %1 é sin a fhreagairt faoi láthair.",
   "voice.agentUnsupported": "Ní thacaíonn do ghníomhaire réamhshocraithe %1 le freagraí gutha fós.",

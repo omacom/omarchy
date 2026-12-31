@@ -1776,5 +1776,11 @@
   },
   "learn.tour": {
     "label": "Wycieczka z Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Widoczne skróty włączone"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Widoczne skróty wyłączone"
   }
 }

@@ -665,6 +665,8 @@
   "update.systemPackages": "সিস্টেম প্যাকেজ আপডেট করুন",
   "update.waitingKeyringSync": "আপডেটের আগে %1 শেষ হওয়ার জন্য অপেক্ষা করা হচ্ছে...",
   "update.whatsNew": "নতুন যা আছে: %1",
+  "visibleHotkeys.off": "দৃশ্যমান হটকি বন্ধ",
+  "visibleHotkeys.on": "দৃশ্যমান হটকি চালু",
   "voice.agentNotReady": "আপনার ডিফল্ট এজেন্ট %1 এখনো ভয়েস উত্তরের জন্য পাওয়া যাচ্ছে না।",
   "voice.agentUnavailable": "দুঃখিত, %1 এখন এর উত্তর দিতে পারেনি।",
   "voice.agentUnsupported": "আপনার ডিফল্ট এজেন্ট %1 এখনো ভয়েস উত্তর সাপোর্ট করে না।",

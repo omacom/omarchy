@@ -1776,5 +1776,11 @@
   },
   "learn.tour": {
     "label": "Omi-kierros"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Pikanäppäimet näkyviin"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Pikanäppäimet piiloon"
   }
 }

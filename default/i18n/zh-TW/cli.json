@@ -656,6 +656,8 @@
   "update.systemPackages": "更新系統套件",
   "update.waitingKeyringSync": "正在等待 %1 完成，之後才進行更新...",
   "update.whatsNew": "更新內容：%1",
+  "visibleHotkeys.off": "快捷鍵提示已關閉",
+  "visibleHotkeys.on": "快捷鍵提示已開啟",
   "voice.agentNotReady": "你的預設代理程式 %1 暫時還不能用於語音回覆。",
   "voice.agentUnavailable": "抱歉，%1 現在無法回答這個問題。",
   "voice.agentUnsupported": "你的預設代理程式 %1 還不支援語音回覆。",

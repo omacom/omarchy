@@ -665,6 +665,8 @@
   "update.systemPackages": "Systeempakketten bijwerken",
   "update.waitingKeyringSync": "Wachten tot %1 klaar is voordat er wordt bijgewerkt...",
   "update.whatsNew": "Wat is er nieuw: %1",
+  "visibleHotkeys.off": "Zichtbare sneltoetsen uit",
+  "visibleHotkeys.on": "Zichtbare sneltoetsen aan",
   "voice.agentNotReady": "Je standaardagent %1 is nog niet beschikbaar voor gesproken antwoorden.",
   "voice.agentUnavailable": "Sorry, %1 kan daar nu geen antwoord op geven.",
   "voice.agentUnsupported": "Je standaardagent %1 ondersteunt nog geen gesproken antwoorden.",

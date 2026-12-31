@@ -665,6 +665,8 @@
   "update.systemPackages": "سسٹم پیکیجز اپ ڈیٹ کریں",
   "update.waitingKeyringSync": "اپ ڈیٹ کرنے سے پہلے %1 کے ختم ہونے کا انتظار...",
   "update.whatsNew": "نیا کیا ہے: %1",
+  "visibleHotkeys.off": "نمایاں شارٹ کٹ بند",
+  "visibleHotkeys.on": "نمایاں شارٹ کٹ آن",
   "voice.agentNotReady": "آپ کا ڈیفالٹ ایجنٹ %1 ابھی صوتی جوابات کے لیے دستیاب نہیں ہے۔",
   "voice.agentUnavailable": "معذرت، %1 اس وقت اس کا جواب نہیں دے سکا۔",
   "voice.agentUnsupported": "آپ کا ڈیفالٹ ایجنٹ %1 ابھی صوتی جوابات کی حمایت نہیں کرتا۔",

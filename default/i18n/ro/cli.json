@@ -674,6 +674,8 @@
   "update.systemPackages": "Actualizează pachetele de sistem",
   "update.waitingKeyringSync": "Se așteaptă finalizarea %1 înainte de actualizare...",
   "update.whatsNew": "Noutăți: %1",
+  "visibleHotkeys.off": "Taste rapide vizibile dezactivate",
+  "visibleHotkeys.on": "Taste rapide vizibile activate",
   "voice.agentNotReady": "Agentul dvs. implicit %1 nu este încă disponibil pentru răspunsuri vocale.",
   "voice.agentUnavailable": "Scuze, %1 nu a putut răspunde la asta acum.",
   "voice.agentUnsupported": "Agentul dvs. implicit %1 nu acceptă încă răspunsuri vocale.",

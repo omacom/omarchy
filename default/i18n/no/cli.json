@@ -665,6 +665,8 @@
   "update.systemPackages": "Oppdater systempakker",
   "update.waitingKeyringSync": "Venter på at %1 skal fullføre før oppdatering...",
   "update.whatsNew": "Hva er nytt: %1",
+  "visibleHotkeys.off": "Synlige hurtigtaster av",
+  "visibleHotkeys.on": "Synlige hurtigtaster på",
   "voice.agentNotReady": "Standardagenten din %1 er ikke tilgjengelig for stemmesvar ennå.",
   "voice.agentUnavailable": "Beklager, %1 kunne ikke svare på det akkurat nå.",
   "voice.agentUnsupported": "Standardagenten din %1 støtter ikke stemmesvar ennå.",

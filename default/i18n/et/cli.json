@@ -665,6 +665,8 @@
   "update.systemPackages": "Uuenda süsteemipakette",
   "update.waitingKeyringSync": "Ootan, kuni %1 lõpeb, enne uuendamist...",
   "update.whatsNew": "Mis on uut: %1",
+  "visibleHotkeys.off": "Nähtavad kiirklahvid väljas",
+  "visibleHotkeys.on": "Nähtavad kiirklahvid sees",
   "voice.agentNotReady": "Sinu vaikeagent %1 pole häälvastusteks veel valmis.",
   "voice.agentUnavailable": "Vabandust, %1 ei saanud praegu sellele vastata.",
   "voice.agentUnsupported": "Sinu vaikeagent %1 ei toeta veel häälvastuseid.",

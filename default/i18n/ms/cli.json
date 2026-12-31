@@ -656,6 +656,8 @@
   "update.systemPackages": "Kemas kini pakej sistem",
   "update.waitingKeyringSync": "Menunggu %1 selesai sebelum mengemas kini...",
   "update.whatsNew": "Apa yang baharu: %1",
+  "visibleHotkeys.off": "Kekunci pintas kelihatan mati",
+  "visibleHotkeys.on": "Kekunci pintas kelihatan hidup",
   "voice.agentNotReady": "Ejen lalai anda %1 belum tersedia untuk jawapan suara lagi.",
   "voice.agentUnavailable": "Maaf, %1 tidak dapat menjawab itu sekarang.",
   "voice.agentUnsupported": "Ejen lalai anda %1 belum menyokong jawapan suara lagi.",

@@ -1776,5 +1776,11 @@
   },
   "learn.tour": {
     "label": "Tour mit Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Sichtbare Tastenkürzel ein"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Sichtbare Tastenkürzel aus"
   }
 }

@@ -1776,5 +1776,11 @@
   },
   "learn.tour": {
     "label": "ทัวร์กับ Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "เปิดแสดงคีย์ลัด"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "ปิดแสดงคีย์ลัด"
   }
 }

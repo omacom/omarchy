@@ -1776,5 +1776,11 @@
   },
   "learn.tour": {
     "label": "Omi உடன் சுற்றுலா"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "தெரியும் ஹாட்கீகள் இயக்கு"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "தெரியும் ஹாட்கீகள் நிறுத்து"
   }
 }

@@ -674,6 +674,8 @@
   "update.systemPackages": "Atjaunināt sistēmas pakotnes",
   "update.waitingKeyringSync": "Gaidām, līdz %1 beigsies, pirms atjaunināt...",
   "update.whatsNew": "Jaunumi: %1",
+  "visibleHotkeys.off": "Redzamie īsinājumtaustiņi izslēgti",
+  "visibleHotkeys.on": "Redzamie īsinājumtaustiņi ieslēgti",
   "voice.agentNotReady": "Jūsu noklusējuma aģents %1 vēl nav pieejams balss atbildēm.",
   "voice.agentUnavailable": "Atvainojiet, %1 pašlaik nevarēja uz to atbildēt.",
   "voice.agentUnsupported": "Jūsu noklusējuma aģents %1 vēl neatbalsta balss atbildes.",

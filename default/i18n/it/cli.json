@@ -674,6 +674,8 @@
   "update.systemPackages": "Aggiorna pacchetti di sistema",
   "update.waitingKeyringSync": "In attesa che %1 termini prima di aggiornare...",
   "update.whatsNew": "Novità: %1",
+  "visibleHotkeys.off": "Scorciatoie visibili disattivate",
+  "visibleHotkeys.on": "Scorciatoie visibili attivate",
   "voice.agentNotReady": "Il tuo agente predefinito %1 non è ancora disponibile per le risposte vocali.",
   "voice.agentUnavailable": "Mi dispiace, %1 al momento non può rispondere.",
   "voice.agentUnsupported": "Il tuo agente predefinito %1 non supporta ancora le risposte vocali.",

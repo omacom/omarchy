@@ -665,6 +665,8 @@
   "update.systemPackages": "Sasisha vifurushi vya mfumo",
   "update.waitingKeyringSync": "Inasubiri %1 ikamilike kabla ya kusasisha...",
   "update.whatsNew": "Nini kipya: %1",
+  "visibleHotkeys.off": "Vitufe vya mkato vinavyoonekana vimezimwa",
+  "visibleHotkeys.on": "Vitufe vya mkato vinavyoonekana vimewashwa",
   "voice.agentNotReady": "Wakala wako chaguomsingi %1 bado haupatikani kwa majibu ya sauti.",
   "voice.agentUnavailable": "Samahani, %1 hakuweza kujibu hilo sasa hivi.",
   "voice.agentUnsupported": "Wakala wako chaguomsingi %1 bado haungi mkono majibu ya sauti.",

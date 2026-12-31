@@ -674,6 +674,8 @@
   "update.systemPackages": "Aktualizace systémových balíčků",
   "update.waitingKeyringSync": "Čekání na dokončení %1 před aktualizací...",
   "update.whatsNew": "Co je nového: %1",
+  "visibleHotkeys.off": "Klávesové zkratky vypnuty",
+  "visibleHotkeys.on": "Klávesové zkratky zapnuty",
   "voice.agentNotReady": "Váš výchozí agent %1 zatím není pro hlasové odpovědi k dispozici.",
   "voice.agentUnavailable": "Promiňte, %1 teď na to nemohl odpovědět.",
   "voice.agentUnsupported": "Váš výchozí agent %1 zatím nepodporuje hlasové odpovědi.",

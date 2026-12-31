@@ -656,6 +656,8 @@
   "update.systemPackages": "อัปเดตแพ็กเกจระบบ",
   "update.waitingKeyringSync": "กำลังรอให้ %1 เสร็จสิ้นก่อนอัปเดต...",
   "update.whatsNew": "มีอะไรใหม่: %1",
+  "visibleHotkeys.off": "ปิดแสดงคีย์ลัด",
+  "visibleHotkeys.on": "เปิดแสดงคีย์ลัด",
   "voice.agentNotReady": "เอเจนต์เริ่มต้น %1 ของคุณยังไม่พร้อมสำหรับการตอบด้วยเสียง",
   "voice.agentUnavailable": "ขออภัย %1 ตอบคำถามนั้นไม่ได้ในตอนนี้",
   "voice.agentUnsupported": "เอเจนต์เริ่มต้น %1 ของคุณยังไม่รองรับการตอบด้วยเสียง",

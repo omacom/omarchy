@@ -665,6 +665,8 @@
   "update.systemPackages": "Uppdatera systempaket",
   "update.waitingKeyringSync": "Väntar på att %1 ska slutföras innan uppdatering...",
   "update.whatsNew": "Vad är nytt: %1",
+  "visibleHotkeys.off": "Synliga kortkommandon av",
+  "visibleHotkeys.on": "Synliga kortkommandon på",
   "voice.agentNotReady": "Din standardagent %1 är inte tillgänglig för röstsvar än.",
   "voice.agentUnavailable": "Tyvärr kunde %1 inte svara på det just nu.",
   "voice.agentUnsupported": "Din standardagent %1 stöder inte röstsvar än.",
