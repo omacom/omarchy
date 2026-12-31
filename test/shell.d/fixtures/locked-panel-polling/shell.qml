@@ -71,6 +71,16 @@ ShellRoot {
     printErrors: false
   }
 
+  // The reader holds this lock for its entire lifetime, including the sleep.
+  Process {
+    id: readerStopped
+    command: ["flock", "-w", "1", root.airpodsStartsPath, "true"]
+    onExited: function(code) {
+      root.assertEqual(code, 0, "the original AirPods reader exits while locked")
+      root.stage = 55
+    }
+  }
+
   function finish() {
     if (finished) return
     finished = true
@@ -277,13 +287,11 @@ ShellRoot {
       }
       mockBar.sessionLocked = true
       assertEqual(monitorPanel.pollTimerRunning, false, "monitor pollTimer stops on lock")
-      assertEqual(monitorPanel.refreshDeferredWhileLocked, true, "monitor defers refresh while locked")
       monitorCallsBefore = lineCount(monitorCallsFile)
 
       // Unlock must trigger an immediate deferred refresh well before the 5s poll interval.
       mockBar.sessionLocked = false
       assertEqual(monitorPanel.pollTimerRunning, true, "monitor pollTimer resumes on unlock")
-      assertEqual(monitorPanel.refreshDeferredWhileLocked, false, "monitor clears deferred refresh on unlock")
       stage = 4
       ticks = 0
       return
@@ -302,7 +310,6 @@ ShellRoot {
       monitorCallsBefore = lineCount(monitorCallsFile)
       monitorPanel.open()
       assertEqual(monitorPanel.pollTimerRunning, false, "monitor opened while locked does not start pollTimer")
-      assertEqual(monitorPanel.refreshDeferredWhileLocked, true, "monitor opened while locked defers refresh")
       stage = 45
       ticks = 0
       return
@@ -314,7 +321,6 @@ ShellRoot {
       if (ticks < 4) return
       assertEqual(lineCount(monitorCallsFile), monitorCallsBefore, "monitor opened while locked spawns no state reads")
       monitorPanel.close()
-      assertEqual(monitorPanel.refreshDeferredWhileLocked, false, "closing monitor while locked clears deferred refresh")
       mockBar.sessionLocked = false
       stage = 46
       ticks = 0
@@ -328,6 +334,8 @@ ShellRoot {
       // 3. Audio panel: pauses availability polling on lock and resumes on unlock.
       assertTrue(audioPanel !== null, "audio/Panel.qml mounts")
       if (!audioPanel) { finish(); return }
+      // A VM without a microphone still has a typed PipeWire dummy output.
+      if (!audioPanel.inputPeakNode) audioPanel.inputPeakNode = audioPanel.sink
       audioPanel.open()
       stage = 5
       ticks = 0
@@ -343,15 +351,22 @@ ShellRoot {
         }
         return
       }
+      assertEqual(audioPanel.inputPeakEnabled, true, "audio monitors a live PipeWire node before lock")
       mockBar.sessionLocked = true
-      assertEqual(audioPanel.panelVisibleActive, false, "audio panelVisibleActive is false while locked")
+      assertEqual(audioPanel.inputPeakEnabled, false, "audio stops monitoring on lock")
       assertEqual(audioPanel.availabilityPollRunning, false, "audio availabilityPoll stops on lock")
       assertEqual(audioPanel.airpodsState.mode, undefined, "audio airpodsLink clears state and stops on lock")
       audioCallsBefore = lineCount(audioCallsFile)
       airpodsStartsBefore = lineCount(airpodsStartsFile)
 
-      // Unlock restarts triggeredOnStart availabilityPoll and respawns omarchy-audio-airpods.
+      stage = 54
+      readerStopped.running = true
+      return
+    }
+
+    if (stage === 55) {
       mockBar.sessionLocked = false
+      assertEqual(audioPanel.inputPeakEnabled, true, "audio resumes monitoring after unlock")
       assertEqual(audioPanel.availabilityPollRunning, true, "audio availabilityPoll resumes on unlock")
       stage = 6
       ticks = 0
@@ -369,10 +384,12 @@ ShellRoot {
         return
       }
       audioPanel.close()
+      assertEqual(audioPanel.inputPeakEnabled, false, "audio stops monitoring on close")
       mockBar.sessionLocked = true
       audioCallsBefore = lineCount(audioCallsFile)
       airpodsStartsBefore = lineCount(airpodsStartsFile)
       audioPanel.open()
+      assertEqual(audioPanel.inputPeakEnabled, false, "opening audio while locked leaves monitoring off")
       assertEqual(audioPanel.availabilityPollRunning, false, "audio opened while locked does not start availabilityPoll")
       stage = 65
       ticks = 0
@@ -423,7 +440,7 @@ ShellRoot {
     }
 
     if (stage === 8) {
-      if (!elsewhenPanel.globeLoader || !elsewhenPanel.globeLoader.visible) {
+      if (!elsewhenPanel.globeLoader || !elsewhenPanel.globeLoader.item?.visible) {
         if (ticks >= 20) {
           fail("elsewhen globeLoader did not become visible in globe mode")
           finish()
@@ -434,15 +451,15 @@ ShellRoot {
       assertEqual(elsewhenPanel.clockTimerRunning, false, "elsewhen clockTimer stops on lock")
       assertEqual(elsewhenPanel.refreshTimerRunning, false, "elsewhen refreshTimer stops on lock")
       assertEqual(elsewhenPanel.factsTimerRunning, false, "elsewhen factsTimer stops on lock")
-      assertEqual(elsewhenPanel.globeLoader.visible, false, "elsewhen globeLoader hides on lock to pause globe timers")
-      assertEqual(elsewhenPanel.refreshDeferredWhileLocked, true, "elsewhen defers refresh while locked")
+      assertEqual(elsewhenPanel.globeLoader.item.visible, false, "the loaded globe hides on lock")
+      elsewhenPanel.nowMs = 0
 
       mockBar.sessionLocked = false
       assertEqual(elsewhenPanel.clockTimerRunning, true, "elsewhen clockTimer resumes on unlock")
       assertEqual(elsewhenPanel.refreshTimerRunning, true, "elsewhen refreshTimer resumes on unlock")
       assertEqual(elsewhenPanel.factsTimerRunning, true, "elsewhen factsTimer resumes on unlock")
-      assertEqual(elsewhenPanel.globeLoader.visible, true, "elsewhen globeLoader restores on unlock")
-      assertEqual(elsewhenPanel.refreshDeferredWhileLocked, false, "elsewhen clears deferred refresh on unlock")
+      assertEqual(elsewhenPanel.globeLoader.item.visible, true, "the loaded globe returns on unlock")
+      assertTrue(elsewhenPanel.nowMs > 0, "unlock immediately resyncs the clock")
 
       elsewhenPanel.close()
       mockBar.sessionLocked = true
@@ -450,9 +467,7 @@ ShellRoot {
       assertEqual(elsewhenPanel.clockTimerRunning, false, "elsewhen opened while locked does not start clockTimer")
       assertEqual(elsewhenPanel.refreshTimerRunning, false, "elsewhen opened while locked does not start refreshTimer")
       assertEqual(elsewhenPanel.factsTimerRunning, false, "elsewhen opened while locked does not start factsTimer")
-      assertEqual(elsewhenPanel.refreshDeferredWhileLocked, true, "elsewhen opened while locked defers refresh")
       elsewhenPanel.close()
-      assertEqual(elsewhenPanel.refreshDeferredWhileLocked, false, "closing elsewhen while locked clears deferred refresh")
       mockBar.sessionLocked = false
       finish()
     }

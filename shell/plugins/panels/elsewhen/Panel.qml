@@ -738,21 +738,18 @@ Panel {
   readonly property bool clockTimerRunning: clockTimer.running
   readonly property bool refreshTimerRunning: refreshTimer.running
   readonly property bool factsTimerRunning: factsTimer.running
-  property bool refreshDeferredWhileLocked: false
+
+  function refreshPanel() {
+    tick(); refresh(); refreshFacts(); loadCatalog(); fetchProfiles()
+  }
 
   onSessionLockedChanged: {
     if (sessionLocked) {
       stopMoonShow()
-      if (opened) {
-        refreshDeferredWhileLocked = true
-        spinPending = false
-        spinFallback.stop()
-      }
-      return
-    }
-    if (opened && refreshDeferredWhileLocked) {
-      refreshDeferredWhileLocked = false
-      tick(); refresh(); refreshFacts(); loadCatalog(); fetchProfiles()
+      spinPending = false
+      spinFallback.stop()
+    } else if (opened) {
+      refreshPanel()
     }
   }
 
@@ -763,14 +760,10 @@ Panel {
       focusKey = ""
       addSelected = false
       if (!sessionLocked) {
-        refreshDeferredWhileLocked = false
-        tick(); refresh(); refreshFacts(); loadCatalog(); fetchProfiles()
+        refreshPanel()
         startOpeningSpin()
-      } else {
-        refreshDeferredWhileLocked = true
       }
     } else {
-      refreshDeferredWhileLocked = false
       stopMoonShow()
       if (citySearch) citySearch.stop()
       if (hereSearch) hereSearch.stop()

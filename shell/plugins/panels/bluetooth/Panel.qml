@@ -25,7 +25,7 @@ Panel {
   readonly property var adapter: adapterSource ? adapterSource.defaultAdapter : null
   readonly property bool sessionLocked: !!(bar && bar.sessionLocked)
   readonly property bool scanActive: root.opened && !root.sessionLocked
-  readonly property bool phraseActive: root.opened && panel.visible && !root.sessionLocked && root.rotatingPhrases
+  readonly property bool phraseActive: root.scanActive && panel.visible && root.rotatingPhrases
   readonly property bool discoveryRetryRunning: discoveryRetry.running
   readonly property bool discoveryStopRunning: discoveryStop.running
   readonly property bool phraseTimerRunning: phraseTimer.running
@@ -434,10 +434,6 @@ Panel {
 
   onOpenedChanged: {
     if (opened) {
-      // Adopt a discovery session that is already running — a popout handoff
-      // from another monitor, or one leaked by an instance that could not
-      // finish its own stop — so this close settles it either way.
-      if (!sessionLocked && adapter !== null && adapter.discovering) owesDiscoveryStop = true
       expandedDiscoveryGroups = ({})
       lastPointerPosition = Qt.point(-1, -1)
       selectCursor(visibleSections[0] || "header", 0, false)
@@ -445,8 +441,9 @@ Panel {
     }
   }
 
-  onSessionLockedChanged: {
-    if (!sessionLocked && opened && adapter !== null && adapter.discovering)
+  // Adopt an existing scan on open or unlock so this panel can stop it later.
+  onScanActiveChanged: {
+    if (scanActive && adapter !== null && adapter.discovering)
       owesDiscoveryStop = true
   }
 
@@ -458,7 +455,7 @@ Panel {
     if (!bar || typeof bar.moduleWidgets !== "function") return null
     var items = bar.moduleWidgets(moduleName)
     for (var i = 0; i < items.length; i++) {
-      if (items[i] && items[i] !== root && items[i].opened === true && !items[i].sessionLocked) return items[i]
+      if (items[i] && items[i] !== root && items[i].scanActive === true) return items[i]
     }
     return null
   }

@@ -186,7 +186,7 @@ Panel {
   readonly property bool inputLevelKnown: !inputViaWpctl || UntypedInput.known
   readonly property real inputVolume: inputViaWpctl ? UntypedInput.volume : (source && source.audio ? source.audio.volume : 0)
   readonly property bool inputMuted: inputViaWpctl ? UntypedInput.muted : (source && source.audio ? source.audio.muted : false)
-  readonly property var inputPeakNode: inputViaWpctl ? null : source
+  property var inputPeakNode: inputViaWpctl ? null : source
   readonly property bool inputLevelShown: !!inputPeakNode
 
   onRawAudioSinksChanged: if (rawAudioSinks.length > 0) cachedAudioSinks = rawAudioSinks
@@ -698,6 +698,7 @@ Panel {
 
   readonly property bool sessionLocked: !!(bar && bar.sessionLocked)
   readonly property bool panelVisibleActive: root.opened && panel.visible && !root.sessionLocked
+  readonly property bool inputPeakEnabled: inputPeakMonitor.enabled
   readonly property bool availabilityPollRunning: availabilityPoll.running
 
   PwObjectTracker { objects: root.candidateSinks }

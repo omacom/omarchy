@@ -664,20 +664,9 @@ Panel {
   readonly property bool sessionLocked: !!(bar && bar.sessionLocked)
   readonly property bool panelVisibleActive: root.opened && panel.visible && !root.sessionLocked
   readonly property bool pollTimerRunning: pollTimer.running
-  property bool refreshDeferredWhileLocked: false
 
   Component.onCompleted: refresh()
-
-  onSessionLockedChanged: {
-    if (sessionLocked) {
-      if (opened) refreshDeferredWhileLocked = true
-      return
-    }
-    if (opened && refreshDeferredWhileLocked) {
-      refreshDeferredWhileLocked = false
-      refresh()
-    }
-  }
+  onSessionLockedChanged: if (!sessionLocked && opened) refresh()
 
   // KeyboardPanel primes focus at open-time, so SUPER-bound IPC summons land
   // with j/k ready to navigate. Keep a default landing point, but don't paint
@@ -685,19 +674,13 @@ Panel {
   onOpenedChanged: {
     closeRotateMenu()
     if (opened) {
-      if (!sessionLocked) {
-        refreshDeferredWhileLocked = false
-        refresh()
-      } else {
-        refreshDeferredWhileLocked = true
-      }
+      if (!sessionLocked) refresh()
       selectedName = ""
       focusSection = landingSection()
       selectedIndex = sectionFirstIndex(focusSection)
       cursorActive = false
-    } else {
-      refreshDeferredWhileLocked = false
-      if (!textScaleProc.running) textSizePreviewIndex = -1
+    } else if (!textScaleProc.running) {
+      textSizePreviewIndex = -1
     }
   }
 
