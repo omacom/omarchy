@@ -448,14 +448,14 @@ cat >"$mock_bin/omarchy-shell" <<'SH'
 printf 'ok\n'
 SH
 
-cat >"$mock_bin/omarchy-installed-service-dropbox" <<'SH'
+cat >"$mock_bin/omarchy-runs-dropbox" <<'SH'
 #!/bin/bash
 set -euo pipefail
 
 [[ ${OMARCHY_TEST_DROPBOX:-0} == "1" ]]
 SH
 
-cat >"$mock_bin/omarchy-installed-service-tailscale" <<'SH'
+cat >"$mock_bin/omarchy-runs-tailscale" <<'SH'
 #!/bin/bash
 set -euo pipefail
 

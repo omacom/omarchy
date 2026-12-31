@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 # omarchy-theme-set-splash hands the theme's boot splash, login screen, and
 # shutdown icon colors to omarchy-theme-set-splash-colors, letting splash_* keys
@@ -37,7 +38,7 @@ run_set_splash() {
   : >"$call_log"
   rm -f "$system_copy"
   HOME="$test_tmp/home" \
-    PATH="$test_tmp/bin:$ROOT/bin:$PATH" \
+    PATH="$test_tmp/bin:$PATH" \
     OMARCHY_SPLASH_COLORS_PATH="$system_copy" \
     TEST_CALL_LOG="$call_log" \
     "$ROOT/bin/omarchy-theme-set-splash"
@@ -162,7 +163,7 @@ printf 'background=#1a1b26\nforeground=#c0caf5\naccent=#a8cd76\nerror=#f7768e\n'
 rm -f "$test_tmp/shutdown.png"
 : >"$call_log"
 HOME="$test_tmp/home" \
-  PATH="$test_tmp/bin:$ROOT/bin:$PATH" \
+  PATH="$test_tmp/bin:$PATH" \
   OMARCHY_SPLASH_COLORS_PATH="$system_copy" \
   TEST_CALL_LOG="$call_log" \
   "$ROOT/bin/omarchy-theme-set-splash"
@@ -172,7 +173,7 @@ assert_args "matching system colors without shutdown.png still call omarchy-them
 touch "$test_tmp/shutdown.png"
 : >"$call_log"
 HOME="$test_tmp/home" \
-  PATH="$test_tmp/bin:$ROOT/bin:$PATH" \
+  PATH="$test_tmp/bin:$PATH" \
   OMARCHY_SPLASH_COLORS_PATH="$system_copy" \
   TEST_CALL_LOG="$call_log" \
   "$ROOT/bin/omarchy-theme-set-splash"
@@ -295,17 +296,38 @@ if (( EUID == 0 )) || unshare --user --map-root-user --mount true 2>/dev/null; t
   ns_dir="$test_tmp/ns-login"
   ns_boot="$test_tmp/ns-boot"
   ns_bin="$test_tmp/ns-local-bin"
+  ns_untrusted="$test_tmp/ns-untrusted-bin"
   ns_decoy="$test_tmp/decoy-target"
-  mkdir -p "$ns_dir" "$ns_boot" "$ns_bin"
+  mkdir -p "$ns_dir" "$ns_boot" "$ns_bin" "$ns_untrusted"
+  ln -s "$ROOT/cmd/omarchy-theme/build/omarchy-theme-core" "$ns_bin/omarchy-theme-core"
   ln -s "$ROOT/bin/omarchy-theme-set-splash-icon" "$ns_bin/omarchy-theme-set-splash-icon"
+  printf '#!/bin/bash\nexit 99\n' >"$ns_untrusted/omarchy-theme-core"
+  chmod +x "$ns_untrusted/omarchy-theme-core"
   printf 'untouched' >"$ns_decoy"
   ln -s "$ns_decoy" "$ns_dir/shutdown.png"
 
   ns_esp=/boot
   if [[ -f /etc/default/limine ]]; then
-    configured_esp=$(sed -n 's/^ESP_PATH=["'\'']\?\([^"'\'']*\).*/\1/p' /etc/default/limine | tail -n 1)
+    configured_esp=$(sed -n \
+      -e 's/^ESP_PATH="\([^"]*\)".*/\1/p' \
+      -e "s/^ESP_PATH='\([^']*\)'.*/\1/p" \
+      -e 's/^ESP_PATH=\([^"'\''#[:space:]]*\).*/\1/p' \
+      /etc/default/limine | tail -n 1)
     ns_esp=${configured_esp:-$ns_esp}
   fi
+
+  # Keep the namespace isolated from any host systemd-boot /efi mount and let
+  # the bind-mounted scratch ESP satisfy the msdos filesystem check.
+  printf '#!/bin/bash\necho limine\n' >"$ns_bin/omarchy-boot-backend"
+  cat >"$ns_bin/stat" <<EOF
+#!/bin/bash
+if [[ "\$*" == "-f -c %T $ns_esp" ]]; then
+  echo msdos
+  exit 0
+fi
+exec /usr/bin/stat "\$@"
+EOF
+  chmod +x "$ns_bin/omarchy-boot-backend" "$ns_bin/stat"
 
   run_in_ns() {
     local bg=$1 fg=$2 accent=$3 err=$4
@@ -313,7 +335,7 @@ if (( EUID == 0 )) || unshare --user --map-root-user --mount true 2>/dev/null; t
     if (( EUID != 0 )); then
       unshare_cmd=(unshare --user --map-root-user --mount)
     fi
-    "${unshare_cmd[@]}" bash -euo pipefail -c '
+    PATH="$ns_untrusted:$PATH" "${unshare_cmd[@]}" bash -euo pipefail -c '
       mount --bind "$1" /var/lib/omarchy/login
       mount --bind "$2" "$3"
       mount --bind "$4" /usr/local/bin
@@ -347,3 +369,7 @@ if (( EUID == 0 )) || unshare --user --map-root-user --mount true 2>/dev/null; t
 else
   skip "unshare mount namespace unavailable; skipping real shutdown.png publishing test"
 fi
+
+# ESP resolution (resolveESPWith) and multi-backend credential publishing
+# (writeESPCredentials) now live in cmd/omarchy-theme/apps.go and are
+# unit-tested in cmd/omarchy-theme/theme_test.go.

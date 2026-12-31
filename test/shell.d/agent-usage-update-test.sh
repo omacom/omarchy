@@ -1,6 +1,7 @@
 #!/bin/bash
 
 source "$(dirname "$0")/base-test.sh"
+source "$(dirname "$0")/agents-core.sh"
 
 require_command jq
 
@@ -104,3 +105,67 @@ HOME="$TEST_HOME" OMARCHY_PATH="$POOL" XDG_STATE_HOME="" \
   "$ROOT/bin/omarchy-agent-usage-update" --except slow1 2>/dev/null ||
   fail "update succeeds when every collector that waited its turn passed"
 pass "update succeeds when every collector that waited its turn passed"
+
+# The refresh gives way to whatever is in the foreground, and the collectors
+# do the scanning, so they have to inherit that.
+IDLE="$TEST_HOME/idle"
+mkdir -p "$IDLE/bin"
+cat >"$IDLE/bin/omarchy-agent-usage-idle" <<COLLECTOR
+#!/bin/bash
+chrt -p \$\$ >"$IDLE/cpu"
+ionice -p \$\$ >"$IDLE/io"
+echo '{"id":"idle"}'
+COLLECTOR
+# The alert after them holds the lock account commands wait on, so it must not.
+cat >"$IDLE/bin/omarchy-agent-account-state" <<STATE
+#!/bin/bash
+chrt -p \$\$ >"$IDLE/\$1"
+STATE
+chmod +x "$IDLE/bin/"*
+mkdir -p "$TEST_HOME/.local/state/omarchy/agents/accounts"
+touch "$TEST_HOME/.local/state/omarchy/agents/accounts/claude.json"
+
+HOME="$TEST_HOME" OMARCHY_PATH="$IDLE" XDG_STATE_HOME="" \
+  "$ROOT/bin/omarchy-agent-usage-update" 2>/dev/null ||
+  fail "update runs a collector at idle priority"
+[[ $(<"$IDLE/cpu") == *SCHED_IDLE* && $(<"$IDLE/io") == idle* ]] ||
+  fail "update runs its collectors at idle CPU and I/O priority" "$(<"$IDLE/cpu") / $(<"$IDLE/io")"
+pass "update runs its collectors at idle CPU and I/O priority"
+
+[[ $(<"$IDLE/alert") == *SCHED_OTHER* ]] ||
+  fail "update leaves the limit alert at normal priority" "$(<"$IDLE/alert")"
+pass "update leaves the limit alert at normal priority"
+
+
+# Built-in Go collectors must also run at SCHED_IDLE and idle I/O priority
+# (including their child processes) while keeping alert at SCHED_OTHER.
+BUILTIN_IDLE="$TEST_HOME/builtin-idle"
+mkdir -p "$BUILTIN_IDLE/bin" "$BUILTIN_IDLE/fakebin" "$TEST_HOME/.copilot"
+cat >"$BUILTIN_IDLE/bin/omarchy-agent-usage-copilot" <<'WRAP'
+#!/bin/bash
+exec omarchy-agents-core usage collect copilot "$@"
+WRAP
+cat >"$BUILTIN_IDLE/bin/omarchy-agent-account-state" <<'STATE'
+#!/bin/bash
+chrt -p $$ >"$BUILTIN_IDLE/$1"
+STATE
+cat >"$BUILTIN_IDLE/fakebin/gh" <<'FAKE'
+#!/bin/bash
+chrt -p $$ >"$BUILTIN_IDLE/builtin-cpu"
+ionice -p $$ >"$BUILTIN_IDLE/builtin-io"
+exit 1
+FAKE
+chmod +x "$BUILTIN_IDLE/bin/"* "$BUILTIN_IDLE/fakebin/gh"
+
+HOME="$TEST_HOME" OMARCHY_PATH="$BUILTIN_IDLE" XDG_STATE_HOME="" \
+  XDG_CONFIG_HOME="" XDG_CACHE_HOME="" COPILOT_HOME="" \
+  GH_TOKEN="" GITHUB_TOKEN="" COPILOT_QUOTA_TOKEN="" \
+  BUILTIN_IDLE="$BUILTIN_IDLE" PATH="$BUILTIN_IDLE/fakebin:$PATH" \
+  "$ROOT/bin/omarchy-agent-usage-update" --force copilot claude 2>/dev/null ||
+  fail "update runs built-in Go collector at idle priority"
+[[ -s $BUILTIN_IDLE/builtin-cpu && $(<"$BUILTIN_IDLE/builtin-cpu") == *SCHED_IDLE* && $(<"$BUILTIN_IDLE/builtin-io") == idle* ]] ||
+  fail "update runs built-in Go collectors at idle CPU and I/O priority" "$(cat "$BUILTIN_IDLE/builtin-cpu" 2>/dev/null) / $(cat "$BUILTIN_IDLE/builtin-io" 2>/dev/null)"
+pass "update runs built-in Go collectors at idle CPU and I/O priority"
+[[ $(<"$BUILTIN_IDLE/alert") == *SCHED_OTHER* ]] ||
+  fail "update leaves limit alert at normal priority after built-in Go collectors" "$(<"$BUILTIN_IDLE/alert")"
+pass "update leaves limit alert at normal priority after built-in Go collectors"
