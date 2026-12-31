@@ -20,7 +20,7 @@ import { spawn } from 'node:child_process';
 
 const root = process.argv[2];
 
-// New chat drops a manual Persistent choice but keeps the usual level for this model.
+// A manual Persistent choice follows one chat and ends with New chat.
 const fields = {};
 const field = id => fields[id] ??= {
   addEventListener(event, handler) { this[event] = handler; },
@@ -34,7 +34,13 @@ const effort = await vm.runInNewContext(`(async () => {
   activeItem = 'demo-test';
   await loadModelsForAgent(selectedAgent);
   updateDeck();
-  return () => selectedEffort;
+  return key => {
+    if (key) {
+      activeItem = key;
+      updateDeck();
+    }
+    return selectedEffort;
+  };
 })()`, {
   BOOT: { token: 'test', agents: [{ id: 'codex' }] },
   studio: { kind: 'game', find() {}, emptyChat() {} },
@@ -51,6 +57,8 @@ for (const level of ['high', 'persistent']) {
   picker.onchange();
 }
 assert.equal(effort(), 'persistent');
+assert.equal(effort('other'), 'high', 'a different project uses the usual level');
+assert.equal(effort('demo-test'), 'persistent', 'returning resumes the same chat');
 await field('btn-reset-chat').click();
 assert.equal(effort(), 'high', 'New chat clears Persistent');
 

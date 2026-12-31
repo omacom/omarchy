@@ -33,7 +33,6 @@
   let selectedModel = '';
   let selectedEffort = '';
   let effortChat = null;
-  const persistentModels = new Set();
   let preferredModel = BOOT.initialModel
     ? { agent: BOOT.initialAgent || '', model: BOOT.initialModel }
     : null;
@@ -55,7 +54,7 @@
     let saved;
     try { saved = sessionStorage.getItem(key); } catch {}
     if (saved === 'persistent') saved = '';
-    if (persistentModels.has(key)) saved = 'persistent';
+    if (effortChat?.persistentModels.has(key)) saved = 'persistent';
     if (levels.includes(saved) && saved !== inherited) selectedEffort = saved;
 
     sel.replaceChildren(...levels.map(level => {
@@ -72,10 +71,10 @@
     sel.onchange = () => {
       selectedEffort = sel.value === inherited ? '' : sel.value;
       if (selectedEffort === 'persistent') {
-        persistentModels.add(key);
+        effortChat?.persistentModels.add(key);
         return;
       }
-      persistentModels.delete(key);
+      effortChat?.persistentModels.delete(key);
       try {
         if (selectedEffort) sessionStorage.setItem(key, selectedEffort);
         else sessionStorage.removeItem(key);
@@ -227,10 +226,10 @@
 
   const target = key => ({ [studio.kind]: key, [`new${studio.kind[0].toUpperCase()}${studio.kind.slice(1)}`]: key === '__new__' });
 
-  // Per-item chat state: key -> { messages: [], queue: [], running: false, currentTurn: null }
+  // Per-item chat state follows a new project when it gets its name.
   const chats = new Map();
   const chatOf = key => {
-    if (!chats.has(key)) chats.set(key, { messages: [], queue: [], running: false, currentTurn: null });
+    if (!chats.has(key)) chats.set(key, { messages: [], queue: [], running: false, currentTurn: null, persistentModels: new Set() });
     return chats.get(key);
   };
 
@@ -587,8 +586,7 @@
     $('model-select').disabled = !hasAgent || !(cachedEntry?.models?.length) || Boolean(chat?.running);
     if (chat !== effortChat) {
       effortChat = chat;
-      persistentModels.clear();
-      if (selectedEffort === 'persistent') renderEffortSelect(cachedEntry?.models.find(m => m.id === selectedModel));
+      renderEffortSelect(cachedEntry?.models.find(m => m.id === selectedModel));
     }
     $('effort-select').disabled = $('model-select').disabled;
     $('btn-stop').classList.toggle('hidden', !chat?.running);
