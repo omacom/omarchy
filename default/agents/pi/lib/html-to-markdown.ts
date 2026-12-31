@@ -111,7 +111,7 @@ export function htmlToMarkdown(html: string, baseUrl?: string): string {
 function trimEndBlanks(text: string): string {
   let end = text.length;
   while (end > 0 && (text[end - 1] === " " || text[end - 1] === "\t")) end--;
-  return end === text.length ? text : text.slice(0, end);
+  return text.slice(0, end);
 }
 
 function trimEndNewlines(text: string): string {
@@ -196,7 +196,6 @@ function convert(source: string, baseUrl: string | undefined): string {
       collapsed = collapsed.slice(1);
     }
     if (["", "\n", " ", "("].includes(out.slice(-1))) collapsed = collapsed.replace(/^ /, "");
-    if (out.endsWith("\n") && collapsed.startsWith(" ")) collapsed = collapsed.trimStart();
     out += collapsed;
   };
 
