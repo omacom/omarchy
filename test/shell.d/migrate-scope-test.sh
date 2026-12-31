@@ -221,13 +221,15 @@ cat >"$limited_root/migrations/400-package.sh" <<'SH'
 omarchy-pkg-add omarchy-not-a-package
 echo without-package >>"$TEST_CALLS"
 SH
+echo '[[ $(sudo cat /boot/x) == "absent" ]] || exit 75' >"$limited_root/migrations/500-waits.sh"
+echo 'echo last >>"$TEST_CALLS"' >"$limited_root/migrations/600-last.sh"
 printf '#!/bin/bash\necho people\n' >"$test_tmp/limited-bin/id"
 printf '#!/bin/bash\necho wheel:x:998:owner\n' >"$test_tmp/limited-bin/getent"
 chmod +x "$test_tmp/limited-bin/"*
 PATH="$test_tmp/limited-bin:$sudo_bin:$stub_bin:$ROOT/bin:$PATH" TEST_SUDO_FAIL=1 TEST_SUDO_LOG="$sudo_log" \
   HOME="$limited_home" OMARCHY_PATH="$limited_root" TEST_CALLS="$test_tmp/limited-calls" TEST_DISMISSALS="$dismissals" \
   "$ROOT/bin/omarchy-migrate" >"$test_tmp/limited.out" 2>&1 || fail "a standard user's migrations finish" "$(cat "$test_tmp/limited.out")"
-[[ $(<"$test_tmp/limited-calls") == $'own\nafter' && ! -e $test_tmp/limited-calls.machine ]] ||
+[[ $(<"$test_tmp/limited-calls") == $'own\nafter\nlast' && ! -e $test_tmp/limited-calls.machine ]] ||
   fail "a standard user's migration runs its own part and leaves the machine's"
 [[ -f $limited_home/.local/state/omarchy/migrations/200-needs-output.sh ]] || fail "a standard user's migration that needs what sudo prints doesn't hold up the rest"
 [[ -f $limited_home/.local/state/omarchy/migrations/400-package.sh ]] || fail "a standard user's migration doesn't wait for a package that may never come"
