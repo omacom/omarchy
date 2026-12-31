@@ -61,6 +61,14 @@ acquire_cli_lock() {
   flock -w 5 9 || exit 1
 }
 
+close_session() {
+  rm -f -- "$VOICE_PID_FILE"
+  if [[ -d $VOICE_RUNTIME_DIR ]]; then
+    printf '{"active":false,"phase":"idle"}\n' >"$VOICE_STATE_FILE" 2>/dev/null || true
+  fi
+  omarchy-shell -q voice close >/dev/null 2>&1 || true
+}
+
 stop_session() {
   local pid=""
   if pid=$(running_pid); then
@@ -74,11 +82,7 @@ stop_session() {
       kill -KILL "$pid" 2>/dev/null || true
     fi
   fi
-  rm -f -- "$VOICE_PID_FILE"
-  if [[ -d $VOICE_RUNTIME_DIR ]]; then
-    printf '{"active":false,"phase":"idle"}\n' >"$VOICE_STATE_FILE" 2>/dev/null || true
-  fi
-  omarchy-shell -q voice close >/dev/null 2>&1 || true
+  close_session
 }
 
 # As omarchy-agent does: agents refuse to remember trust for $HOME.
@@ -146,12 +150,22 @@ start_session() {
   if (( foreground )); then
     exec env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice run "${run_args[@]}" 9>&-
   else
-    nohup env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice run "${run_args[@]}" \
-      </dev/null >"$VOICE_LOG_FILE" 2>&1 9>&- &
-    local child=$!
-    printf '%s\n' "$child" >"$VOICE_PID_FILE"
-    chmod 0600 "$VOICE_PID_FILE" 2>/dev/null || true
-    disown "$child" 2>/dev/null || true
+    # As an app, so that it is not kept in memory with the desktop, or the desktop stopped with it.
+    read -r < <(
+      exec 9>&-
+      trap '' HUP
+      omarchy-launch-app --id Omi -p OOMPolicy=continue -- env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" \
+        python3 -m omarchy_voice run "${run_args[@]}" </dev/null >"$VOICE_LOG_FILE" 2>&1 &
+      printf '%s\n' "$!" >"$VOICE_PID_FILE"
+      echo started
+      exec >&-
+      wait $! && exit
+      # Killed, say to free memory, it leaves its helpers running and its effect on the screen.
+      if [[ -f $VOICE_PID_FILE && $(<"$VOICE_PID_FILE") == "$!" ]]; then
+        systemctl --user stop "app-*-Omi-$!.scope" || true
+        close_session
+      fi
+    )
   fi
 }
 
