@@ -5,6 +5,7 @@
 
 wkd_sync_timer=archlinux-keyring-wkd-sync.timer
 wkd_sync_service=archlinux-keyring-wkd-sync.service
+wkd_sync_dirmngr=dirmngr@etc-pacman.d-gnupg.service
 wkd_sync_timer_paused=0
 
 # archlinux-keyring-wkd-sync runs gpg --locate-external-keys against
@@ -55,6 +56,14 @@ pause_keyring_wkd_sync() {
     if (( waited >= 180 )); then
       printf '%s\n' "$(omarchy-i18n update.keyringSyncTimeout "$wkd_sync_service")" >&2
       return 1
+    fi
+
+    # The unit has no start timeout and dirmngr none on a connection that goes
+    # silent, so one stalled lookup would hold every update back. Stop dirmngr
+    # alone: gpg is waiting on it, not writing, and moves on by itself, and the
+    # next lookup starts dirmngr again through its socket.
+    if (( waited > 0 && waited % 60 == 0 )); then
+      sudo systemctl stop "$wkd_sync_dirmngr" 2>/dev/null || true
     fi
 
     sleep 1
