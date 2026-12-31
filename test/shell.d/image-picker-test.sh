@@ -10,6 +10,8 @@ const picker = requireFromRoot('shell/plugins/image-picker/ImagePickerModel.js')
 
 assertEqual(picker.nameForPath('/themes/nord-river.png'), 'nord-river', 'image picker strips directory and extension')
 assertEqual(picker.labelForPath('/themes/nord_river.png'), 'Nord River', 'image picker builds display labels')
+assertEqual(picker.labelForPath('/themes/forêt-d\'été.png'), 'Forêt D\'été', 'image picker capitalizes only the start of a word')
+assertEqual(picker.labelForPath('/themes/nord-(river).png'), 'Nord (River)', 'image picker capitalizes a word in brackets')
 assertEqual(picker.labelForPath('/themes/omac-os-x.png'), 'Omac OS X', 'image picker writes OS in capitals')
 
 const rows = [
@@ -357,7 +359,6 @@ function applyContext(awaiting, path = '/p/fjord.jpg') {
     currentPath() { return path },
     nameForPath: picker.nameForPath,
     ImagePickerModel: picker,
-    filterText: 'dune',
     cancel() { ctx.opened = false },
     shell: { summon(...call) { ctx.summoned = call } },
     Util: { execArgv(argv) { ctx.applied = argv } }
@@ -375,7 +376,7 @@ assertDeepEqual(application.applied, ['omarchy-theme-set', 'fjord'], 'Enter appl
 application = applyContext(false, 'more:')
 application.applySelected()
 assertDeepEqual([application.opened, application.applied, application.summoned],
-  [false, undefined, ['omarchy.theme-browser', '{"search":"dune"}']], 'Enter on the last card opens the theme browser on what was typed')
+  [false, undefined, ['omarchy.theme-browser', '{}']], 'Enter on the last card opens the theme browser with an empty search')
 const withMore = picker.loadRows('/p/nord.png\nmore:')
 assertDeepEqual([picker.matchingIndices(withMore, 'nord'), picker.matchingIndices(withMore, 'dune')], [[0, 1], [1]],
   'the last card stays whatever is typed')

@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "எழுத்துரு"
   },
-  "appearance.font.install": {
-    "label": "நிறுவு",
-    "title": "எழுத்துரு நிறுவு"
-  },
   "appearance.top-bar": {
     "label": "மெனு பட்டை"
   },
@@ -359,16 +355,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "சொல்வதெழுதுதல்",
-    "title": "இயல்புநிலை சொல்வதெழுதுதல்"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "முனையம்",
     "title": "இயல்புநிலை முனையம்"
@@ -464,24 +450,6 @@
   },
   "install.editor": {
     "label": "திருத்தி"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "விளையாட்டு"
@@ -762,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,12 +985,6 @@
   },
   "appearance.windows": {
     "label": "சாளரங்கள்"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "விசைப்பலகை"
@@ -1382,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "சீனா"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1434,7 +1390,7 @@
     "label": "gcr agent-ஐ அணை"
   },
   "appearance.voice-effect": {
-    "label": "Omi Effect"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "ஒத்திசை நாடாக்கள்"
@@ -1455,9 +1411,6 @@
   "setup.security.tpm": {
     "label": "வட்டு பூட்டு",
     "description": "TPM பாதுகாப்பு சிப்பைப் பயன்படுத்தி, இந்த வட்டு இந்த கணினியில் மட்டுமே திறக்கும்படி செய்யவும்"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omi Brain"
   },
   "setup.default.voice.install": {
     "label": "நிறுவு"
@@ -1722,13 +1675,87 @@
   "appearance.sounds.startup.off": {
     "label": "அணை"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
   "appearance.theme.more": {
     "label": "மேலும்"
+  },
+  "install.ai.service": {
+    "label": "சேவை"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "சேவை",
+    "title": "நீக்கு"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "கோளம்"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "கட்டங்கள்"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "பட்டைகள்"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "தீம்"
+  },
+  "setup.dictation": {
+    "label": "உரைகூறல்"
+  },
+  "setup.dictation.words": {
+    "label": "சொற்கள்"
+  },
+  "setup.dictation.engine": {
+    "label": "எஞ்சின்",
+    "title": "உரைகூறல் எஞ்சின்"
+  },
+  "setup.dictation.live": {
+    "label": "நேரலை"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Omi உடன் சுற்றுலா"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "தெரியும் ஹாட்கீகள் இயக்கு"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "தெரியும் ஹாட்கீகள் நிறுத்து"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "பயனர்கள்"
+  },
+  "setup.users.add": {
+    "label": "சேர்"
   }
 }

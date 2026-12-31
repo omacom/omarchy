@@ -10,7 +10,8 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/bin" "$tmp/sys" "$tmp/store"
+mkdir -p "$tmp/bin" "$tmp/sys" "$tmp/store" "$tmp/hooks"
+export OMARCHY_BOOT_PACMAN_HOOKS="$tmp/hooks"
 # Only the tools the script uses, so this machine's own boot loader stays out.
 for tool in bash cat sed tail; do
   ln -s "$(command -v "$tool")" "$tmp/sys/$tool"
@@ -22,6 +23,7 @@ chmod +x "$tmp/bin/omarchy-hw-aarch64-apple"
 
 backend() {
   env PATH="$tmp/bin:$tmp/sys" OMARCHY_BOOT_STORE="$tmp/store" \
+    OMARCHY_BOOT_PACMAN_HOOKS="$tmp/hooks" \
     OMARCHY_BOOT_SYSTEMD_MARKER="$tmp/marker" "$ROOT/bin/omarchy-boot-backend" "$@" | paste -sd' ' -
 }
 
@@ -40,9 +42,39 @@ echo 'phase=promoted' >"$tmp/store/state"
   fail "a promoted switch boots systemd-boot and keeps Limine, its fallback, current" "$(backend) / $(backend --managed)"
 echo 'phase=active' >"$tmp/store/state"
 [[ $(backend) == systemd-boot && $(backend --managed) == systemd-boot ]] || fail "a finished switch boots systemd-boot"
+if (( EUID != 0 )); then
+  chmod 000 "$tmp/store/state"
+  if env PATH="$tmp/bin:$tmp/sys" OMARCHY_BOOT_STORE="$tmp/store" \
+    OMARCHY_BOOT_SYSTEMD_MARKER="$tmp/marker" "$ROOT/bin/omarchy-boot-backend" --managed >/dev/null 2>&1; then
+    chmod 644 "$tmp/store/state"
+    fail "an unreadable switch state file must fail closed instead of falling back to limine"
+  fi
+  chmod 644 "$tmp/store/state"
+  mkdir -p "$tmp/locked/boot"
+  echo 'phase=trial' >"$tmp/locked/boot/state"
+  chmod 000 "$tmp/locked"
+  if env PATH="$tmp/bin:$tmp/sys" OMARCHY_BOOT_STORE="$tmp/locked/boot" \
+    OMARCHY_BOOT_SYSTEMD_MARKER="$tmp/marker" "$ROOT/bin/omarchy-boot-backend" --managed >/dev/null 2>&1; then
+    chmod 755 "$tmp/locked"
+    fail "an inaccessible ancestor of the boot store must fail closed"
+  fi
+  chmod 755 "$tmp/locked"
+  rm -rf "$tmp/locked"
+fi
 pass "the switch's phase decides while there is one"
 
 rm "$tmp/store/state"
+touch "$tmp/hooks/95-omarchy-boot-trial.hook"
+if env PATH="$tmp/bin:$tmp/sys" OMARCHY_BOOT_STORE="$tmp/store" \
+  OMARCHY_BOOT_SYSTEMD_MARKER="$tmp/marker" "$ROOT/bin/omarchy-boot-backend" --managed >/dev/null 2>&1; then
+  fail "missing boot state while 95-omarchy-boot-trial.hook is present must fail closed"
+fi
+echo 'phase=tria' >"$tmp/store/state"
+if env PATH="$tmp/bin:$tmp/sys" OMARCHY_BOOT_STORE="$tmp/store" \
+  OMARCHY_BOOT_SYSTEMD_MARKER="$tmp/marker" "$ROOT/bin/omarchy-boot-backend" --managed >/dev/null 2>&1; then
+  fail "truncated switch phase while 95-omarchy-boot-trial.hook is present must fail closed"
+fi
+rm -f "$tmp/store/state" "$tmp/hooks/95-omarchy-boot-trial.hook"
 
 # An Apple Silicon Mac has Limine's tools from its boot package, and boots
 # Limine only once it carries the gate marker.

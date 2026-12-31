@@ -56,10 +56,12 @@ Item {
     }
     return true
   }
-  // An unreadable wallpaper must not hold the boot cover after recovery fails.
-  readonly property bool startupReady: ready || (unreadableBackgroundVersion === backgroundVersion
-    && backgrounds.instances.length > 0
-    && backgrounds.instances.every(panel => panel.backgroundReady || panel.backgroundFailed))
+  // The boot cover waits until the wallpaper is drawn, as clearing over one that
+  // is only loaded shows black for a frame. An unreadable wallpaper must not hold
+  // it after recovery fails.
+  readonly property bool startupReady: isVideo(displayedBackground) || (backgrounds.instances.length > 0
+    && backgrounds.instances.every(panel => panel.drawnFrames >= 2
+      || (panel.backgroundFailed && unreadableBackgroundVersion === backgroundVersion)))
 
   function isVideo(path) {
     return Util.isVideoPath(path)
@@ -548,6 +550,17 @@ Item {
       FrameAnimation {
         running: base.ready && panel.readyFrames < 2
         onTriggered: panel.readyFrames += 1
+      }
+
+      // Frames this window has drawn with the wallpaper loaded. Two, as one
+      // without it can still be in flight.
+      property int drawnFrames: 0
+      Connections {
+        target: base.ready && panel.drawnFrames < 2 ? base.Window.window : null
+        function onFrameSwapped() {
+          panel.drawnFrames += 1
+          base.Window.window.update()
+        }
       }
 
       // Decode the wallpaper at the size this screen can show, not the size

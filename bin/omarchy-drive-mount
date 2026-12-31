@@ -26,7 +26,7 @@ list_mountable() {
         if (.fstype // "" | IN("", "swap", "LVM2_member", "linux_raid_member", "BitLocker") | not)
            and ((.mountpoints // []) | map(select(. != null and . != "")) | length == 0)
            and (.fstype != "crypto_LUKS" or ((.children // []) | length == 0))
-           and ($any_device == 1 or $ext or .fstype == "crypto_LUKS") then
+           and ($any_device == 1 or $ext or .fstype == "crypto_LUKS" or .type == "crypt") then
           [.path, .size, .fstype, .label, (if $m != "" then "(\($m))" else null end)] | map(select(. != null and . != "")) | join("  ")
         else empty end
       ),
