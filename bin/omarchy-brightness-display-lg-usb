@@ -23,6 +23,13 @@ from operator import xor
 from pathlib import Path
 
 
+# NXP 2.03 vendor page 0xff00, 64-byte input and output, 8-byte feature.
+REPORT_DESCRIPTOR = bytes.fromhex(
+    "06 00 ff 09 01 a1 01 15 00 26 ff 00 75 08 95 40 09 01 81 02 "
+    "95 40 09 01 91 02 95 08 09 01 b1 02 c0"
+)
+
+
 def find_controller(name, monitors, hid=Path("/sys/bus/hid/devices")):
     displays = [m for m in monitors if m.get("make") in ("LG Electronics", "GSM")]
     selected = [m for m in displays if m.get("name") == name and not m.get("disabled")]
@@ -44,7 +51,25 @@ def find_controller(name, monitors, hid=Path("/sys/bus/hid/devices")):
     if len(controllers) != 1:
         return None
     node, usb = controllers[0]
-    return node if (usb / "bcdDevice").read_text().strip() == "0203" else None
+    if (usb / "bcdDevice").read_text().strip() != "0203":
+        return None
+    return node if (node.parent.parent / "report_descriptor").read_bytes() == REPORT_DESCRIPTOR else None
+
+
+def open_controller(path):
+    # A panel refresh can overlap a key press. Reopen after contention so
+    # this reader never queues the other transaction's replies while waiting.
+    deadline = time.monotonic() + 1
+    while True:
+        fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fd
+        except OSError as error:
+            os.close(fd)
+            if not isinstance(error, BlockingIOError) or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.02)
 
 
 class Controller:
@@ -136,9 +161,8 @@ def main():
     node = find_controller(sys.argv[1], monitors)
     if node is None:
         sys.exit(1)
-    fd = os.open("/dev/" + node.name, os.O_RDWR | os.O_NONBLOCK)
+    fd = open_controller("/dev/" + node.name)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         # A reconnect may have assigned this hidraw number to another device.
         if not node.samefile("/sys/class/hidraw/" + node.name):
             sys.exit(1)

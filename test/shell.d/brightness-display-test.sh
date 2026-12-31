@@ -408,7 +408,7 @@ rm -f "$platform_root/displays.conf"
 pass "every external monitor is probed without the directive"
 
 python3 - "$ROOT/bin/omarchy-brightness-display-lg-usb" "$test_tmp/usb-fixture" <<'PY'
-import runpy, socket, sys
+import fcntl, os, runpy, socket, sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -423,6 +423,8 @@ for index, serial in enumerate(("ABC", "XYZ"), 1):
     (device / "hidraw" / f"hidraw{index}").mkdir(parents=True)
     (usb / "serial").write_text(serial)
     (usb / "bcdDevice").write_text("0203")
+    (device / "report_descriptor").write_bytes(bytes.fromhex(
+        "06 00 ff 09 01 a1 01 15 00 26 ff 00 75 08 95 40 09 01 81 02 95 40 09 01 91 02 95 08 09 01 b1 02 c0"))
     (hid / f"0003:043E:9A39.000{index}").symlink_to(device)
     if index == 1:
         assert find("DP-2", [right], hid).name == "hidraw1"  # Single LG with a different USB serial
@@ -433,6 +435,23 @@ assert find("DP-1", [left, dict(right, serial="ABC")], hid) is None
 assert find("DP-3", [left, right], hid) is None
 (hid / "XYZ/bcdDevice").write_text("0101")
 assert find("DP-2", [left, right], hid) is None
+(hid / "ABC/interface/hid/report_descriptor").write_bytes(b"\x06\x00\xff")
+assert find("DP-1", [left, right], hid) is None
+
+# The panel can be reading while a brightness key is pressed. Wait for a
+# short transaction, but give up if another client will not release the lock.
+with (hid / "busy").open("wb") as owner:
+    fcntl.flock(owner, fcntl.LOCK_EX)
+    with patch("time.sleep", side_effect=lambda _: fcntl.flock(owner, fcntl.LOCK_UN)):
+        os.close(lg["open_controller"](owner.name))
+    fcntl.flock(owner, fcntl.LOCK_EX)
+    with patch("time.monotonic", side_effect=[0, 2]):
+        try:
+            lg["open_controller"](owner.name)
+        except BlockingIOError:
+            pass
+        else:
+            raise AssertionError("a busy controller must time out")
 
 # Feed synthetic hidraw reports through a packet socket. The first write is
 # acknowledged but dropped. A retry must set the same absolute target.
@@ -444,14 +463,14 @@ def run(replies, step, expected):
     with client, panel, patch("time.sleep"):
         for seq, payload in enumerate(replies, 1):
             data = bytes.fromhex(payload)
-            panel.send(bytes([4 + len(data), seq, 0x55, 0]) + data)
+            os.write(panel.fileno(), bytes([4 + len(data), seq, 0x55, 0]) + data)
         try:
             level = lg["adjust"](client.fileno(), step)
         except OSError:
             level = None
         assert level == expected, level
         client.close()
-        packets = list(iter(lambda: panel.recv(65), b""))
+        packets = list(iter(lambda: os.read(panel.fileno(), 65), b""))
         assert all(len(p) == 65 and p[0] == 0 for p in packets)
         assert packets[0][1:13] == bytes.fromhex("0c 01 55 01 80 1a 06 00 01 00 00 00")
         assert packets[-1][4] == 2
