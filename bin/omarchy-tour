@@ -4,4 +4,4 @@
 
 omarchy-voice available --notify || exit
 omarchy-voice stop
-PYTHONPATH="$OMARCHY_PATH/default/voice" exec python3 -m omarchy_voice.tour
+exec omarchy-launch-app --id Omi -- env PYTHONPATH="$OMARCHY_PATH/default/voice" python3 -m omarchy_voice.tour
