@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "글꼴"
   },
-  "appearance.font.install": {
-    "label": "설치",
-    "title": "글꼴 설치"
-  },
   "appearance.top-bar": {
     "label": "메뉴 막대"
   },
@@ -454,24 +450,6 @@
   },
   "install.editor": {
     "label": "편집기"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "게임"
@@ -1008,9 +986,6 @@
   "update.kernel": {
     "label": "커널"
   },
-  "remove.dictation.hex": {
-    "label": "Hex"
-  },
   "setup.keyboard": {
     "label": "키보드"
   },
@@ -1365,9 +1340,6 @@
   },
   "setup.region.edition.cn": {
     "label": "중국"
-  },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
     "label": "Epic Games"
@@ -1761,9 +1733,6 @@
   },
   "setup.dictation.engine.dictate": {
     "label": "Omarchy"
-  },
-  "setup.dictation.engine.hex": {
-    "label": "Hex"
   },
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"

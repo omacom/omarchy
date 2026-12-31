@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Phông chữ"
   },
-  "appearance.font.install": {
-    "label": "Cài đặt",
-    "title": "Cài phông chữ"
-  },
   "appearance.top-bar": {
     "label": "Thanh menu"
   },
@@ -454,24 +450,6 @@
   },
   "install.editor": {
     "label": "Trình soạn thảo"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "Trò chơi"
@@ -1008,9 +986,6 @@
   "update.kernel": {
     "label": "Kernel"
   },
-  "remove.dictation.hex": {
-    "label": "Hex"
-  },
   "setup.keyboard": {
     "label": "Bàn phím"
   },
@@ -1365,9 +1340,6 @@
   },
   "setup.region.edition.cn": {
     "label": "Trung Quốc"
-  },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
     "label": "Epic Games"
@@ -1761,9 +1733,6 @@
   },
   "setup.dictation.engine.dictate": {
     "label": "Omarchy"
-  },
-  "setup.dictation.engine.hex": {
-    "label": "Hex"
   },
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"

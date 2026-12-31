@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "எழுத்துரு"
   },
-  "appearance.font.install": {
-    "label": "நிறுவு",
-    "title": "எழுத்துரு நிறுவு"
-  },
   "appearance.top-bar": {
     "label": "மெனு பட்டை"
   },
@@ -454,24 +450,6 @@
   },
   "install.editor": {
     "label": "திருத்தி"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "விளையாட்டு"
@@ -1008,9 +986,6 @@
   "appearance.windows": {
     "label": "சாளரங்கள்"
   },
-  "remove.dictation.hex": {
-    "label": "Hex"
-  },
   "setup.keyboard": {
     "label": "விசைப்பலகை"
   },
@@ -1365,9 +1340,6 @@
   },
   "setup.region.edition.cn": {
     "label": "சீனா"
-  },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
     "label": "Epic Games"
@@ -1761,9 +1733,6 @@
   },
   "setup.dictation.engine.dictate": {
     "label": "Omarchy"
-  },
-  "setup.dictation.engine.hex": {
-    "label": "Hex"
   },
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"

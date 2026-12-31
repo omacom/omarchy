@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "ෆොන්ටය"
   },
-  "appearance.font.install": {
-    "label": "ස්ථාපනය",
-    "title": "අකුරු ස්ථාපනය"
-  },
   "appearance.top-bar": {
     "label": "මෙනු තීරුව"
   },
@@ -454,24 +450,6 @@
   },
   "install.editor": {
     "label": "සංස්කාරකය"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "ක්‍රීඩා"
@@ -1008,9 +986,6 @@
   "update.kernel": {
     "label": "කර්නලය"
   },
-  "remove.dictation.hex": {
-    "label": "Hex"
-  },
   "setup.keyboard": {
     "label": "යතුරු පුවරුව"
   },
@@ -1365,9 +1340,6 @@
   },
   "setup.region.edition.cn": {
     "label": "චීනය"
-  },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
     "label": "Epic Games"
@@ -1761,9 +1733,6 @@
   },
   "setup.dictation.engine.dictate": {
     "label": "Omarchy"
-  },
-  "setup.dictation.engine.hex": {
-    "label": "Hex"
   },
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"

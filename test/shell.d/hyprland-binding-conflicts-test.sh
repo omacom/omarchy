@@ -143,15 +143,15 @@ is_allowed_duplicate() {
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
 
-# A fresh home keeps the preinstalled app bindings on, and a stub Hex adds
+# A fresh home keeps the preinstalled app bindings on, and a stub `dictate` adds
 # its conditional ones, so the check covers the largest set a user can get.
 home="$tmpdir/home"
 stub_bin="$tmpdir/bin"
 mkdir -p "$home/.config/omarchy/defaults" "$stub_bin"
-printf 'hex\n' > "$home/.config/omarchy/defaults/dictation"
+printf 'dictate\n' > "$home/.config/omarchy/defaults/dictation"
 # The dictation keys are bound only once the selected backend is installed.
-printf '#!/bin/bash\nexit 0\n' > "$stub_bin/hex"
-chmod +x "$stub_bin/hex"
+printf '#!/bin/bash\nexit 0\n' > "$stub_bin/dictate"
+chmod +x "$stub_bin/dictate"
 
 bindings=$(PATH="$stub_bin:$PATH" list_bindings "$home")
 [[ -n $bindings ]] || fail "default bindings load for the conflict check"
