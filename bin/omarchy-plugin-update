@@ -108,6 +108,7 @@ update_one() {
   fi
 
   echo "Updated $id."
+  omarchy-plugin-packages check "$id" "$dir/manifest.json" --warn
   UPDATED_ANY=1
 }
 

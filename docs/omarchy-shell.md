@@ -35,9 +35,15 @@ wait).
     "schema": [
       { "key": "format", "type": "string", "label": "Format" }
     ]
+  },
+  "packages": {
+    "pacman": ["jq"],
+    "aur": ["example-cli"]
   }
 }
 ```
+
+`packages` is optional and may include `pacman` and/or `aur` arrays of valid Arch package names (`^[a-z0-9@_+][a-z0-9@._+-]*$`). `omarchy plugin add` / `omarchy plugin enable` can install missing declared packages (interactively after confirmation, or non-interactively with `--install-packages --yes`) and record newly installed packages in `$XDG_STATE_HOME/omarchy/plugin-packages` so `omarchy plugin remove` marks plugin-only ones as `--asdeps` when no remaining plugin or Omarchy base package needs them.
 
 `kinds` (a manifest may declare more than one):
 

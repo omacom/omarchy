@@ -43,3 +43,25 @@ if run_enable omarchy.bar --section right >/dev/null 2>&1; then
   fail "plugin enable accepted placement for a full bar"
 fi
 pass "plugin enable rejects placement for full bars"
+
+mkdir -p "$TMPDIR/home/.config/omarchy/plugins/acme.needs-pkg"
+cat >"$TMPDIR/home/.config/omarchy/plugins/acme.needs-pkg/manifest.json" <<'JSON'
+{
+  "schemaVersion": 1,
+  "id": "acme.needs-pkg",
+  "name": "Needs Pkg",
+  "version": "1.0.0",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "Widget.qml" },
+  "packages": { "pacman": ["definitely-missing-repo-pkg"], "aur": ["definitely-missing-aur-pkg"] }
+}
+JSON
+cat >"$TMPDIR/bin/omarchy-pkg-missing" <<'SH'
+#!/bin/bash
+exit 0
+SH
+chmod +x "$TMPDIR/bin/omarchy-pkg-missing"
+warn_out=$(run_enable acme.needs-pkg 2>&1) || fail "plugin enable succeeds while warning about missing packages" "$warn_out"
+grep -qF "definitely-missing-repo-pkg" <<<"$warn_out" && grep -qF "definitely-missing-aur-pkg" <<<"$warn_out" ||
+  fail "plugin enable warns about missing declared repo and AUR packages" "$warn_out"
+pass "plugin enable warns about missing declared packages without blocking"

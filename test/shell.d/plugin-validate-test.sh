@@ -116,6 +116,57 @@ grep -qF "entry point file not found" <<<"$output" \
   || fail "validate reports a missing file as a missing file" "$output"
 pass "validate refuses an entry point file that is not there"
 
+# Optional packages block: valid pacman/aur arrays pass, bad shapes and unsafe names fail.
+dir="$TMPDIR/pkg-valid"
+mkdir -p "$dir"
+cat >"$dir/manifest.json" <<'JSON'
+{
+  "schemaVersion": 1,
+  "id": "acme.pkg-valid",
+  "name": "Acme Pkg",
+  "version": "1.0.0",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "Widget.qml" },
+  "packages": { "pacman": ["jq", "ripgrep"], "aur": ["ai-usagebar"] }
+}
+JSON
+touch "$dir/Widget.qml"
+validate "$dir" >/dev/null || fail "validate accepts valid pacman and aur packages"
+pass "validate accepts valid pacman and aur packages"
+
+for bad_pkg_json in \
+  '["jq"]' \
+  'null' \
+  '{"arch":["jq"]}' \
+  '{"pacman":"jq"}' \
+  '{"pacman":[""]}' \
+  '{"pacman":["."]}' \
+  '{"pacman":[".."]}' \
+  '{"pacman":[".hidden"]}' \
+  '{"aur":["--needed"]}' \
+  '{"pacman":["BadUpper"]}' \
+  '{"pacman":["jq\n--evil"]}' \
+  '{"aur":["pkg with space"]}'; do
+  dir="$TMPDIR/pkg-bad-$RANDOM"
+  mkdir -p "$dir"
+  cat >"$dir/manifest.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "acme.pkg-bad",
+  "name": "Acme Bad Pkg",
+  "version": "1.0.0",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "Widget.qml" },
+  "packages": $bad_pkg_json
+}
+JSON
+  touch "$dir/Widget.qml"
+  output=$(validate "$dir") && fail "validate refuses invalid packages: $bad_pkg_json" "$output"
+  grep -qF "'packages' must be an object" <<<"$output" \
+    || fail "validate names packages error for $bad_pkg_json" "$output"
+done
+pass "validate rejects invalid packages objects, unknown keys, and unsafe package names"
+
 # Validate the effective plugin on disk before fast-forwarding.
 fixture=$(mktemp -d "$TMPDIR/update.XXXXXX")
 upstream="$fixture/upstream"

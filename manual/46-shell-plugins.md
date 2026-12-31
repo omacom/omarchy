@@ -40,9 +40,9 @@ omarchy plugin add https://github.com/acme/omarchy-weather.git --enable
 
 Before it does anything, it shows you the URL and asks you to confirm. Take that seriously: a plugin is unsandboxed code running inside your desktop, with everything your user account can reach. Omarchy keeps its authentication services out of a third-party plugin's reach, but that's the only wall. Only add repos you're willing to run, and read them before you enable them.
 
-Adding a plugin only copies files. It downloads the repo, checks that it's a valid plugin, refuses if another plugin already claims the same id, and moves it into `~/.config/omarchy/plugins/<id>/`. It never runs anything from the plugin, never executes an install hook, and never asks for sudo. Without `--enable` it asks whether you want it on now, and you can say no and go read the code first.
+Adding a plugin only copies files. It downloads the repo, checks that it's a valid plugin, refuses if another plugin already claims the same id, and moves it into `~/.config/omarchy/plugins/<id>/`. It never runs anything from the plugin, never executes an install hook, and never asks for sudo on its own. Without `--enable` it prints any missing system packages declared in the manifest before asking whether you want it on now, so you can say no and read the code first.
 
-To say where a bar widget goes, give it a placement: `--section tray`, `--index 2`, or `--before`/`--after` another widget. That turns it on right there, without asking.
+To say where a bar widget goes, give it a placement: `--section tray`, `--index 2`, or `--before`/`--after` another widget. That turns it on right there, without asking. If the plugin's `manifest.json` declares system packages under `packages`, enabling interactively offers to install any missing ones (defaulting to No, with a warning for AUR packages); non-interactive runs skip package installation unless you explicitly pass `--install-packages --yes`. Omarchy tracks only the packages it installed for plugins in a single state ledger so pre-existing packages and packages shared across plugins are left alone until the last plugin that needs them is removed.
 
 ### Updating
 
@@ -59,7 +59,7 @@ With no id it updates every plugin you added from git. It shows you the diff bef
 omarchy plugin remove acme.weather
 ```
 
-Removal disables the plugin first, then deletes it if it came from git (the repo is still online), or unlinks it if it's a symlink. A hand-made plugin folder with no git repo is moved to a timestamped backup inside the plugins directory instead of being deleted outright.
+Removal disables the plugin first, then deletes it if it came from git (the repo is still online), or unlinks it if it's a symlink. A hand-made plugin folder with no git repo is moved to a timestamped backup inside the plugins directory instead of being deleted outright. Any system packages that Omarchy installed solely for that plugin (and not declared by another installed plugin) are marked as dependencies (`pacman -D --asdeps`), so `omarchy update` cleans them up instead of continuing to rebuild them.
 
 ## Cloning a built-in to modify it
 
@@ -88,7 +88,7 @@ A plugin is a directory with a `manifest.json` and some QML, the language Quicks
 | `service` | A headless singleton with no UI |
 | `bar` | A full bar that replaces the built-in one |
 
-A plugin can declare several kinds at once: the media plugin is both a `service` and a `bar-widget`. Bar widgets get an extra `barWidget` block with a display name, a category, an optional `defaultSection`, and `allowMultiple`, which says whether it makes sense to have more than one on the bar. Most widgets set it to `false`; spacers and indicators set it to `true`.
+A plugin can declare several kinds at once: the media plugin is both a `service` and a `bar-widget`. Bar widgets get an extra `barWidget` block with a display name, a category, an optional `defaultSection`, and `allowMultiple`, which says whether it makes sense to have more than one on the bar. Most widgets set it to `false`; spacers and indicators set it to `true`. If your plugin relies on Arch repo or AUR packages, declare them in an optional `packages` object (`"packages": { "pacman": ["..."], "aur": ["..."] }`) so Omarchy can offer to install missing ones and clean up plugin-only ones on removal.
 
 Before you publish anything, check it:
 

@@ -233,3 +233,164 @@ for good in \
     fail "plugin add did not reach git clone for a legitimate URL: $good" "$output"
 done
 pass "plugin add lets legitimate git URLs reach git clone"
+
+# --- Declared system packages ------------------------------------------------
+
+pkg_stubs="$TMPDIR/pkg-stubs"
+pkg_db="$TMPDIR/pkg-installed"
+pkg_explicit="$TMPDIR/pkg-explicit"
+pkg_calls="$TMPDIR/pkg-calls"
+mkdir -p "$pkg_stubs"
+cp "$stub_dir/omarchy-shell" "$pkg_stubs/omarchy-shell"
+cat >"$pkg_stubs/omarchy-plugin-list" <<'STUB'
+#!/bin/bash
+echo '[{"id":"acme.deps"},{"id":"acme.other"},{"id":"acme.traversal"}]'
+STUB
+cat >"$pkg_stubs/omarchy-plugin-enable" <<'STUB'
+#!/bin/bash
+exit 0
+STUB
+cat >"$pkg_stubs/omarchy-pkg-missing" <<STUB
+#!/bin/bash
+for pkg in "\$@"; do
+  if ! grep -qxF "\$pkg" "$pkg_db" 2>/dev/null; then
+    exit 0
+  fi
+done
+exit 1
+STUB
+cat >"$pkg_stubs/omarchy-pkg-present" <<STUB
+#!/bin/bash
+for pkg in "\$@"; do
+  if ! grep -qxF "\$pkg" "$pkg_db" 2>/dev/null; then
+    exit 1
+  fi
+done
+exit 0
+STUB
+cat >"$pkg_stubs/omarchy-pkg-defaults" <<'STUB'
+#!/bin/bash
+printf 'base-omarchy-pkg\n'
+STUB
+cat >"$pkg_stubs/omarchy-pkg-add" <<STUB
+#!/bin/bash
+printf 'pkg-add %s\n' "\$*" >>"$pkg_calls"
+printf '%s\n' "\$@" >>"$pkg_db"
+printf '%s\n' "\$@" >>"$pkg_explicit"
+STUB
+cat >"$pkg_stubs/omarchy-pkg-aur-add" <<STUB
+#!/bin/bash
+printf 'aur-add %s\n' "\$*" >>"$pkg_calls"
+printf '%s\n' "\$@" >>"$pkg_db"
+printf '%s\n' "\$@" >>"$pkg_explicit"
+STUB
+cat >"$pkg_stubs/pacman" <<STUB
+#!/bin/bash
+if [[ \$1 == "-Qeq" ]]; then
+  cat "$pkg_explicit" 2>/dev/null || true
+  exit 0
+fi
+printf 'pacman %s\n' "\$*" >>"$pkg_calls"
+STUB
+cat >"$pkg_stubs/omarchy-sudo-prompt" <<STUB
+#!/bin/bash
+printf 'sudo-prompt %s\n' "\$*" >>"$pkg_calls"
+STUB
+cat >"$pkg_stubs/sudo" <<STUB
+#!/bin/bash
+printf 'sudo %s\n' "\$*" >>"$pkg_calls"
+STUB
+chmod +x "$pkg_stubs"/*
+
+pkg_repo="$TMPDIR/pkg-repo"
+write_plugin "$pkg_repo" "acme.deps" "Deps"
+jq '.packages = { "pacman": ["already-there", "repo-only", "shared-pkg", "base-omarchy-pkg"], "aur": ["aur-only"] }' \
+  "$pkg_repo/manifest.json" >"$pkg_repo/manifest.json.tmp"
+mv "$pkg_repo/manifest.json.tmp" "$pkg_repo/manifest.json"
+git -C "$pkg_repo" init -q
+git -C "$pkg_repo" add .
+git -C "$pkg_repo" -c user.name=Test -c user.email=test@example.com commit -qm "Initial"
+
+pkg_home="$TMPDIR/pkg-home"
+ledger="$pkg_home/.local/state/omarchy/plugin-packages"
+
+# Without --enable, add never installs packages and reports missing ones.
+rm -rf "$pkg_home" "$pkg_calls"
+printf 'already-there\n' >"$pkg_db"
+printf 'already-there\n' >"$pkg_explicit"
+output=$(HOME="$pkg_home" XDG_STATE_HOME="$pkg_home/.local/state" OMARCHY_PATH="$ROOT" \
+  PATH="$pkg_stubs:$ROOT/bin:$PATH" omarchy-plugin-add "$pkg_repo" --yes 2>&1) ||
+  fail "plugin add without --enable succeeds with declared packages" "$output"
+[[ ! -e $pkg_calls ]] || fail "plugin add without --enable must not install packages" "$(cat "$pkg_calls")"
+grep -qF "repo-only" <<<"$output" && grep -qF "aur-only" <<<"$output" ||
+  fail "plugin add without --enable lists missing declared packages" "$output"
+pass "plugin add without --enable skips installation and reports missing declared packages"
+
+# Generic --enable --yes (without --install-packages) NEVER silently runs root/AUR installs.
+rm -rf "$pkg_home" "$pkg_calls"
+printf 'already-there\n' >"$pkg_db"
+printf 'already-there\n' >"$pkg_explicit"
+output=$(HOME="$pkg_home" XDG_STATE_HOME="$pkg_home/.local/state" OMARCHY_PATH="$ROOT" \
+  PATH="$pkg_stubs:$ROOT/bin:$PATH" omarchy-plugin-add "$pkg_repo" --enable --yes 2>&1) ||
+  fail "plugin add --enable --yes succeeds without installing packages" "$output"
+[[ ! -e $pkg_calls ]] || fail "--enable --yes without --install-packages must not install AUR/repo packages" "$(cat "$pkg_calls")"
+grep -qF -- "--install-packages" <<<"$output" ||
+  fail "--enable --yes tells caller how to opt into declared package installation" "$output"
+pass "plugin add --enable --yes does not silently execute AUR/pacman installs without --install-packages"
+
+# Explicit --enable --install-packages --yes installs only missing packages and records only newly installed ones in the flat ledger.
+rm -rf "$pkg_home" "$pkg_calls"
+printf 'already-there\n' >"$pkg_db"
+printf 'already-there\n' >"$pkg_explicit"
+output=$(HOME="$pkg_home" XDG_STATE_HOME="$pkg_home/.local/state" OMARCHY_PATH="$ROOT" \
+  PATH="$pkg_stubs:$ROOT/bin:$PATH" omarchy-plugin-add "$pkg_repo" --enable --install-packages --yes 2>&1) ||
+  fail "plugin add --enable --install-packages --yes installs missing declared packages" "$output"
+grep -qxF "pkg-add repo-only shared-pkg base-omarchy-pkg" "$pkg_calls" ||
+  fail "plugin add installs only missing pacman packages" "$(cat "$pkg_calls")"
+grep -qxF "aur-add aur-only" "$pkg_calls" ||
+  fail "plugin add installs missing AUR packages" "$(cat "$pkg_calls")"
+[[ -f $ledger ]] || fail "plugin add records newly installed packages in the flat ledger"
+! grep -qxF "already-there" "$ledger" ||
+  fail "plugin add must not record packages that were already installed" "$(cat "$ledger")"
+grep -qxF "repo-only" "$ledger" && grep -qxF "shared-pkg" "$ledger" && grep -qxF "aur-only" "$ledger" ||
+  fail "plugin add records all newly installed packages" "$(cat "$ledger")"
+pass "plugin add --enable --install-packages installs only missing packages and tracks only newly installed ones"
+
+# Removing the first plugin demotes only unshared non-base plugin-owned packages,
+# keeps shared-pkg in the ledger while acme.other still declares it, and protects
+# Omarchy base packages (base-omarchy-pkg).
+write_plugin "$pkg_home/.config/omarchy/plugins/acme.other" "acme.other" "Other"
+jq '.packages = { "pacman": ["shared-pkg"] }' \
+  "$pkg_home/.config/omarchy/plugins/acme.other/manifest.json" >"$pkg_home/.config/omarchy/plugins/acme.other/manifest.json.tmp"
+mv "$pkg_home/.config/omarchy/plugins/acme.other/manifest.json.tmp" \
+  "$pkg_home/.config/omarchy/plugins/acme.other/manifest.json"
+rm -f "$pkg_calls"
+output=$(HOME="$pkg_home" XDG_STATE_HOME="$pkg_home/.local/state" OMARCHY_PATH="$ROOT" \
+  PATH="$pkg_stubs:$ROOT/bin:$PATH" omarchy-plugin-remove acme.deps --yes 2>&1) ||
+  fail "plugin remove demotes unused plugin-only packages" "$output"
+grep -qE '(sudo-prompt|sudo) .*pacman -D --asdeps -- repo-only aur-only' "$pkg_calls" ||
+  fail "plugin remove marks only unshared non-base plugin-owned packages as --asdeps" "$(cat "$pkg_calls")"
+grep -qxF "shared-pkg" "$ledger" ||
+  fail "ledger retains shared-pkg until the last plugin declaring it is removed" "$(cat "$ledger")"
+pass "plugin remove protects shared, pre-existing, and base Omarchy packages"
+
+# Removing the second plugin (acme.other) now demotes shared-pkg too.
+rm -f "$pkg_calls"
+output=$(HOME="$pkg_home" XDG_STATE_HOME="$pkg_home/.local/state" OMARCHY_PATH="$ROOT" \
+  PATH="$pkg_stubs:$ROOT/bin:$PATH" omarchy-plugin-remove acme.other --yes 2>&1) ||
+  fail "removing last plugin sharing a package succeeds" "$output"
+grep -qE '(sudo-prompt|sudo) .*pacman -D --asdeps -- shared-pkg' "$pkg_calls" ||
+  fail "removing last plugin demotes shared-pkg as --asdeps" "$(cat "$pkg_calls")"
+pass "removing the last plugin declaring a shared package demotes that package too"
+
+# Path traversal inside manifest.json id cannot delete arbitrary files on remove.
+sentinel="$pkg_home/do-not-delete"
+printf 'keep\n' >"$sentinel"
+mkdir -p "$pkg_home/.config/omarchy/plugins/acme.traversal"
+printf '{"id":"../../../do-not-delete"}\n' >"$pkg_home/.config/omarchy/plugins/acme.traversal/manifest.json"
+rm -f "$pkg_calls"
+output=$(HOME="$pkg_home" XDG_STATE_HOME="$pkg_home/.local/state" OMARCHY_PATH="$ROOT" \
+  PATH="$pkg_stubs:$ROOT/bin:$PATH" omarchy-plugin-remove acme.traversal --yes 2>&1) ||
+  fail "plugin remove handles traversal id safely" "$output"
+[[ -f $sentinel ]] || fail "manifest id path traversal must never delete files outside state dir"
+pass "plugin remove ignores path-traversal manifest ids and leaves unrelated files untouched"

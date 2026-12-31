@@ -85,7 +85,7 @@ fi
 
 cloned_from=""
 if [[ -f $target/manifest.json ]]; then
-  cloned_from=$(jq -r '.omarchy.clonedFrom // empty' "$target/manifest.json")
+  cloned_from=$(jq -r 'if (.omarchy.clonedFrom | type) == "string" then .omarchy.clonedFrom else empty end' "$target/manifest.json" 2>/dev/null || true)
 fi
 
 if [[ -L $target ]]; then
@@ -119,6 +119,8 @@ else
 fi
 
 omarchy-shell shell rescanPlugins >/dev/null
+
+omarchy-plugin-packages release
 
 if [[ -n $cloned_from && $was_enabled == "true" ]]; then
   echo "Restored $cloned_from."
