@@ -345,6 +345,46 @@ expect("Dell 0x0, Laptop 3000x0", "a gap left between two monitors stays")
 [[ $(wc -l <"$arrangements") == 4 ]] || fail "each set of monitors keeps one arrangement" "$(<"$arrangements")"
 pass "each set of monitors goes back to its own arrangement"
 
+# Another scale for the laptop, chosen while it was alone, moves the monitors past
+# its edges along. Where that would tear them apart, they go only one way or stay.
+rm -f "$settings" "$arrangements"
+run_lua "$desk"'
+size.Laptop = { 1920, 1080, 1 }
+load_module()
+arrive("eDP-1", "Laptop")
+arrive("DP-1", "TV")
+arrive("DP-2", "LG")
+arrive("DP-3", "Dell")
+
+function rescale(scale, ...)
+  local others = { ... }
+  for _, name in ipairs(others) do
+    others[name] = identities[name]
+    leave(name)
+  end
+  arrange({ ["eDP-1"] = "0x0" }, scale)
+  for _, name in ipairs(others) do arrive(name, others[name]) end
+end
+
+arrange({ ["eDP-1"] = "0x0", ["DP-1"] = "1920x0", ["DP-2"] = "0x1080", ["DP-3"] = "1920x1080" })
+rescale(1.25, "DP-1", "DP-2", "DP-3")
+expect("Dell 1920x1080, LG 0x864, Laptop 0x0, TV 1920x0", "a grid of four keeps its shape around a smaller one")
+rescale(0.75, "DP-3", "DP-2", "DP-1")
+expect("Dell 2560x1080, LG 0x1440, Laptop 0x0, TV 2560x0", "and around a larger one")
+reload()
+expect("Dell 2560x1080, LG 0x1440, Laptop 0x0, TV 2560x0", "a reload changes nothing")
+
+leave("DP-3")
+arrange({ ["eDP-1"] = "0x0", ["DP-1"] = "0x1080", ["DP-2"] = "1920x1080" }, 1)
+rescale(1.25, "DP-1", "DP-2")
+expect("LG 1920x864, Laptop 0x0, TV 0x864", "a row of two below the laptop stays level")
+
+arrange({ ["eDP-1"] = "0x0", ["DP-1"] = "-1920x400", ["DP-2"] = "-2400x1480" })
+rescale(0.5, "DP-1", "DP-2")
+expect("LG -2400x1480, Laptop 0x0, TV -1920x400", "one below the TV stays there, though the laptop now reaches further down")
+' || fail "an arrangement keeps its shape around a monitor with a new size"
+pass "an arrangement keeps its shape around a monitor with a new size"
+
 # Without an arrangement of their own, no monitor covers another or ends up where
 # the pointer can't get to it.
 rm -f "$arrangements"

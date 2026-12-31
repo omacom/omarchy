@@ -104,6 +104,20 @@ local function rightmost(monitors)
   return right
 end
 
+-- The first of the monitors waiting that touches those already placed. One moved
+-- along with another's new size can miss or cover its neighbour that way, so it
+-- also tries going only across, only down, and staying where it was.
+local function next_beside(placed, waiting)
+  for spot = 1, 4 do
+    for index, monitor in ipairs(waiting) do
+      monitor.x, monitor.y = monitor.spots[spot].x, monitor.spots[spot].y
+      if joins(monitor, placed) then
+        return index
+      end
+    end
+  end
+end
+
 -- Where the monitors go by an arrangement: to their places in it, and those it
 -- doesn't have to their own last position. One that changed size since moves
 -- those past its right and bottom edges by as much, as
@@ -114,9 +128,9 @@ local function arrange(monitors, arrangement)
 
   for _, monitor in ipairs(monitors) do
     local place = arrangement.places[monitor.identity]
-    local x, y = monitor.x, monitor.y
+    local from = place or monitor
+    local x, y = from.x, from.y
     if place then
-      x, y = place.x, place.y
       for _, other in ipairs(monitors) do
         local was = arrangement.places[other.identity]
         if was and other ~= monitor then
@@ -129,8 +143,10 @@ local function arrange(monitors, arrangement)
     unchanged = unchanged and place and place.width == monitor.width and place.height == monitor.height
     if monitor.x then
       waiting[#waiting + 1] = {
-        identity = monitor.identity, now = monitor.now, order = monitor.order, rank = place and 0 or 1,
+        identity = monitor.identity, now = monitor.now, order = monitor.order,
+        rank = not place and 2 or (x ~= from.x or y ~= from.y) and 1 or 0,
         x = x, y = y, width = monitor.width, height = monitor.height,
+        spots = { { x = x, y = y }, { x = x, y = from.y }, { x = from.x, y = y }, from },
       }
     end
   end
@@ -143,15 +159,12 @@ local function arrange(monitors, arrangement)
     return a.order < b.order
   end)
 
-  -- From the left, each stays where it touches those already placed. When none
-  -- does, the next one goes to their right, at its own height if it can.
+  -- First those that weren't moved along, from the left, each stays where it
+  -- touches those already placed. When none does, the next one goes to their
+  -- right, at its own height if it can.
   local placed = {}
   while #waiting > 0 do
-    local index = unchanged and 1 or nil
-    for candidate, monitor in ipairs(waiting) do
-      index = index or (joins(monitor, placed) and candidate)
-    end
-
+    local index = unchanged and 1 or next_beside(placed, waiting)
     local monitor = table.remove(waiting, index or 1)
     if not index then
       local right = rightmost(placed)
