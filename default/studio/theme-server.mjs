@@ -526,6 +526,11 @@ async function sendWallpaper(req, res, url) {
 async function themeRoute(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/wallpaper') return sendWallpaper(req, res, url);
   const action = url.pathname.match(/^\/api\/theme\/(check|bar|set|wallpaper|apply)$/)?.[1];
+  if (req.method === 'GET' && url.pathname === '/api/animations') {
+    const enabled = await new Promise(resolve => execFile(path.join(OMARCHY_BIN, 'omarchy-hyprland-animations-off'), { timeout: 1000 },
+      err => resolve(err?.code === 1)));
+    return sendJson(res, 200, { enabled });
+  }
   if (req.method !== 'POST' || !action) return;
 
   const body = await readJsonBody(req).catch(() => ({}));

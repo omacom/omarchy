@@ -18,6 +18,9 @@
 .new-card h2 { color: var(--ink); background: none; filter: none; letter-spacing: 0.06em; }
 .idea-chip:nth-child(n), .quick-prompt:nth-child(n) { --k: var(--accent); }
 
+#modes #replay-windows { margin-left: auto; min-width: 16ch; color: var(--foreground); }
+#modes #replay-windows:hover:enabled:not(.on) { color: var(--ink); border-color: var(--border-hi); }
+#modes #replay-windows:disabled { cursor: default; opacity: 0.5; }
 #theme-select {
   font: inherit; font-size: 13px; font-weight: 700; color: var(--ink); background: var(--surface-hi);
   border: 0; border-radius: 2px; padding: 3px 8px; min-width: 0; outline-offset: 2px;
@@ -559,6 +562,73 @@
     $('candidates-section').classList.toggle('hidden', !view.candidates.length);
   }
 
+  // Omarchy sets these four leaves explicitly in default/hypr/looknfeel.lua.
+  // Changing their parents (windows or fade) doesn't override them.
+  function windowEffects(animations) {
+    if (!animations) return;
+    const defaults = {
+      windowsIn: { speed: 3.28, curve: 'easeOutQuint', style: 'popin 87%' },
+      windowsOut: { speed: 1.19, curve: 'linear', style: 'popin 87%' },
+      fadeIn: { speed: 1.38, curve: 'almostLinear' },
+      fadeOut: { speed: 1.17, curve: 'almostLinear' },
+    };
+    if (!Object.keys(defaults).some(name => Object.hasOwn(animations, name))) return;
+    const curves = {
+      default: [0, 0.75, 0.15, 1], easeOutQuint: [0.23, 1, 0.32, 1], easeInOutCubic: [0.65, 0.05, 0.36, 1],
+      linear: [0, 0, 1, 1], almostLinear: [0.5, 0.5, 0.75, 1], quick: [0.15, 0, 0.1, 1],
+    };
+    const effects = {};
+    for (const [name, fallback] of Object.entries(defaults)) {
+      const value = animations[name] ?? fallback;
+      if (value === false) {
+        effects[name] = { duration: 0 };
+        continue;
+      }
+      // The agent may be halfway through an edit. Never pass unchecked CSS to animate().
+      const { speed, curve, style } = value;
+      const points = typeof curve === 'string' ? curves[curve] : curve;
+      if (!Number.isFinite(speed) || speed < 0.1 || speed > 100) return;
+      if (style !== undefined && (typeof style !== 'string' || !name.startsWith('windows') || !/^(?:slide(?:vert|fade)?(?: (?:left|right|top|bottom))?|popin(?: \d{1,3}%)?)$/.test(style))) return;
+      if (!Array.isArray(points) || points.length !== 4 || !points.every(n => Number.isFinite(n) && Math.abs(n) <= 2)) return;
+      // CSS requires both x coordinates to be between 0 and 1.
+      if ([points[0], points[2]].some(n => n < 0 || n > 1)) return;
+      effects[name] = { duration: speed * 100, easing: `cubic-bezier(${points})`, style };
+    }
+    if (Object.values(effects).some(effect => effect.duration)) return effects;
+  }
+
+  function closedWindow(el, { duration, style = '' }) {
+    if (!duration) return 'none';
+    const [kind, arg] = style.split(' ');
+    const { offsetTop: y, offsetLeft: x, offsetWidth: w, offsetHeight: h } = el;
+    // Hyprland only slides windows for "slide". A pop-in starts at least five
+    // logical pixels wide and tall, at the same scale as the desktop's gaps.
+    if (kind !== 'slide') {
+      const min = el.offsetParent.clientWidth * 0.003;
+      const size = Math.min(100, parseInt(arg) || 0) / 100;
+      return `scale(${Math.max(min / w, size)}, ${Math.max(min / h, size)})`;
+    }
+    const bottom = el.offsetParent.clientHeight - y;
+    const edges = { bottom: bottom - h / 2, left: x + w / 2, right: el.offsetParent.clientWidth - x - w / 2, top: y + h / 2 };
+    const side = arg || Object.keys(edges).sort((a, b) => edges[a] - edges[b])[0];
+    if (side === 'left' || side === 'right') return `translateX(${side === 'left' ? -100 : 100}%)`;
+    return `translateY(${side === 'bottom' ? bottom : -y - h}px)`;
+  }
+
+  const replay = document.createElement('button');
+  replay.id = 'replay-windows';
+  $('modes').append(replay);
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let effects, replayKey, playing = null;
+  function stopReplay() {
+    playing?.forEach(animation => animation.cancel());
+    playing = null;
+    replay.classList.remove('on');
+    replay.textContent = '▶ Windows';
+    replay.disabled = reducedMotion.matches;
+    replay.title = replay.ariaLabel = replay.disabled ? 'Animations are turned off' : 'Preview a window closing and opening';
+  }
+
   function renderLooks(theme, view) {
     $('looks-section').classList.toggle('hidden', !theme.full);
     const box = $('looks');
@@ -612,9 +682,55 @@
   }
 
   function renderModes(theme) {
-    $('modes').classList.toggle('hidden', Object.keys(theme.modes).length < 2);
-    for (const button of $('modes').children) button.classList.toggle('on', button.dataset.view === shownMode);
+    const multiple = Object.keys(theme.modes).length > 1;
+    const { hyprland } = theme.modes[shownMode].settings;
+    effects = windowEffects(hyprland?.animations);
+    const key = JSON.stringify([activeItem, shownMode, shownWallpaper, hyprland?.layout, effects]);
+    if (key !== replayKey) stopReplay();
+    replayKey = key;
+    $('modes').classList.toggle('hidden', !multiple && !effects);
+    for (const button of $('modes').querySelectorAll('[data-view]')) {
+      button.classList.toggle('hidden', !multiple);
+      button.classList.toggle('on', button.dataset.view === shownMode);
+    }
+    replay.classList.toggle('hidden', !effects);
   }
+
+  replay.addEventListener('click', async () => {
+    if (playing) return stopReplay();
+    if (!effects || replay.disabled) return;
+    const run = playing = [];
+    replay.classList.add('on');
+    replay.textContent = '■ Stop';
+    replay.title = replay.ariaLabel = 'Stop window preview';
+    const status = await api('GET', '/api/animations').catch(() => null);
+    if (playing !== run) return;
+    if (!status?.enabled) {
+      showToast(status ? 'Animations are turned off' : 'Could not check the animation setting');
+      return stopReplay();
+    }
+    const desk = $('desk');
+    desk.dataset.shows = 'windows';
+    const el = desk.querySelector(desk.dataset.layout === 'scrolling' ? '.d-btop' : '.d-folio');
+    const { windowsIn, windowsOut, fadeIn, fadeOut } = effects;
+    const opacity = getComputedStyle(el).opacity;
+    // Hold a short move through a longer fade. Hyprland removes the window
+    // when it has faded out. Leave a beat, then open it.
+    const endDelay = Math.min(0, fadeOut.duration - windowsOut.duration);
+    const delay = fadeOut.duration + 120;
+    run.push(
+      el.animate({ transform: ['none', closedWindow(el, windowsOut)] }, { ...windowsOut, endDelay, fill: 'forwards' }),
+      el.animate({ opacity: [opacity, 0] }, { ...fadeOut, fill: 'forwards' }),
+      el.animate({ transform: [closedWindow(el, windowsIn), 'none'] }, { ...windowsIn, delay, fill: 'forwards' }),
+      el.animate({ opacity: [0, opacity] }, { ...fadeIn, delay, fill: 'forwards' }),
+    );
+    const done = () => { if (playing === run) stopReplay(); };
+    Promise.all(run.map(animation => animation.finished)).then(done, done);
+  });
+  reducedMotion.addEventListener('change', stopReplay);
+  $('desk').addEventListener('click', stopReplay);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopReplay(); });
+  window.addEventListener('pagehide', stopReplay);
 
   function renderProblems() {
     const running = chatOf(activeItem).running;
@@ -637,6 +753,7 @@
 
   function update() {
     const theme = findTheme(activeItem);
+    if (!theme) stopReplay();
     const running = Boolean(activeItem && chatOf(activeItem).running);
     if (theme && !theme.modes[shownMode]) shownMode = theme.mode;
     const applied = theme?.applied === shownMode;

@@ -74,6 +74,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
+import vm from 'node:vm';
 
 const [, , root, themes, candidates] = process.argv;
 const theme = path.join(themes, 'tea-house');
@@ -191,6 +192,26 @@ try {
 
   assert.equal((await change('apply')).status, 200);
   assert.equal((await state())[0].applied, 'dark');
+
+  // A disabled direction must not inherit the stock window movement.
+  const replay = page.text.slice(page.text.indexOf('function windowEffects('), page.text.indexOf('  const replay ='));
+  const { windowEffects, closedWindow } = vm.runInNewContext(replay + '\n({ windowEffects, closedWindow })');
+  const opening = { speed: 2.5, curve: [0.15, 0, 0.1, 1], style: 'slide top' };
+  const effects = windowEffects({ windowsIn: opening, windowsOut: false });
+  assert.equal(effects.windowsIn.duration, 250);
+  assert.equal(windowEffects({ windowsIn: false }).windowsIn.duration, 0);
+  assert.equal(windowEffects({ windowsIn: { ...opening, curve: [-1, 0, 0.2, 1] } }), undefined);
+  assert.equal(effects.windowsOut.duration, 0);
+  assert.equal(closedWindow({}, effects.windowsOut), 'none');
+  assert.equal(closedWindow({ offsetTop: 80, offsetHeight: 250, offsetParent: { clientHeight: 600 } }, effects.windowsIn), 'translateY(-330px)');
+  assert.equal(windowEffects({ windows: opening }), undefined, 'only an explicit opening or closing overrides the defaults');
+
+  const off = path.join(process.env.HOME, '.local/state/omarchy/toggles/hypr/no-animations.lua');
+  assert.equal((await request('GET', '/api/animations')).json().enabled, true);
+  fs.mkdirSync(path.dirname(off), { recursive: true });
+  fs.writeFileSync(off, '');
+  assert.equal((await request('GET', '/api/animations')).json().enabled, false, 'the preview respects animation changes while Studio is open');
+  fs.unlinkSync(off);
 
   // Themes are named as installed ones can be, and drawn in the colors the desktop
   // gives them; videos and animations show as their first frame.

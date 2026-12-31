@@ -109,3 +109,5 @@ accent = "#2e7de9"
 ```
 
 Switch between them with `omarchy theme mode light` and `omarchy theme mode dark`. [Every setting is listed here](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md#themetoml).
+
+If the theme customizes how windows open, close or fade, click _▶ Windows_ above the desktop in Theme Studio. One window closes and reopens so you can judge the timing before applying the theme. The preview approximates Hyprland’s animation.
