@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import ExitStack
 import json
 import os
+from pathlib import Path
 import re
 import signal
 import socket
@@ -215,16 +216,17 @@ class Tour:
       end)""")
 
   def run(self) -> None:
-    here = hyprland("activeworkspace")["id"]
-    first = here - slot_of(here)  # each monitor has ten of its own
-    taken = {workspace["id"] for workspace in hyprland("workspaces") if workspace["windows"]}
+    active = hyprland("activeworkspace")
+    here = slot_of(active.get("id"))
+    first = active["id"] - here if here else first_on(active["monitor"])  # each monitor has ten of its own
+    taken = {workspace.get("id") for workspace in hyprland("workspaces") if workspace["windows"]}
     free = [slot for slot in range(1, 11) if first + slot not in taken]
     if len(free) < 2:  # what they have open stays as it is
       self.say("tour.noRoom")
       return
-    home = slot_of(here) if slot_of(here) in free else free[0]
+    home = here if here in free else free[0]
     away = next((slot for slot in free if slot > home), free[0])
-    if home != slot_of(here):
+    if home != here:
       dispatch(f"o.workspaces.focus({home})")
 
     self.say("tour.welcome")
@@ -245,8 +247,8 @@ class Tour:
     self.clear_keys()
 
     self.say("tour.yourTurn")
-    workspace = hyprland("activeworkspace")["id"]
-    closable = {window["address"] for window in hyprland("clients") if window["workspace"]["id"] == workspace}
+    workspace = hyprland("activeworkspace")["name"]
+    closable = {window["address"] for window in hyprland("clients") if window["workspace"]["name"] == workspace}
     self.ask("tour.close", "Close window", lambda: self.with_own_window("hl.dsp.window.close()"), "closewindow",
              lambda data: f"0x{data}" in closable)
     self.ask("tour.open", "Terminal", lambda: self.launch("omarchy-launch-terminal"), "openwindow",
@@ -257,9 +259,9 @@ class Tour:
     if move in self.chords and back in self.chords:
       # By number, as an arrow key may have taken them to another monitor.
       self.ask("tour.move", move, lambda: self.with_own_window(f"o.workspaces.move_window({away})"), "movewindowv2",
-               lambda data: slot_of(int(data.split(",")[1])) == away)
+               lambda data: slot_of(data.split(",")[1]) == away)
       self.ask("tour.back", back, lambda: dispatch(f"o.workspaces.focus({home})"), "workspacev2",
-               lambda data: slot_of(int(data.split(",")[0])) == home)
+               lambda data: slot_of(data.split(",")[0]) == home)
     self.menu()
     if "Keybindings" in self.chords:
       self.show_keys("Keybindings")
@@ -278,8 +280,19 @@ def menu(verb: str) -> None:
   subprocess.run(["omarchy-menu", verb], timeout=5)
 
 
-def slot_of(workspace: int) -> int:
-  return (workspace - 1) % 10 + 1
+def slot_of(workspace) -> int:
+  """The slot of a numbered workspace, or 0 for a special or named one: Hyprland gives those no number."""
+  return (int(workspace) - 1) % 10 + 1 if re.fullmatch("[0-9]+", str(workspace)) else 0
+
+
+def first_on(monitor: str) -> int:
+  """Where this monitor's ten begin, from the file `o.workspaces` keeps them in."""
+  state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "omarchy/monitors/workspaces"
+  try:
+    found = re.search(rf"^([0-9]+)\t{re.escape(monitor)}\t", state.read_text(errors="replace"), re.M)
+  except OSError:
+    return 0
+  return int(found[1]) * 10 if found else 0
 
 
 def _speaks_alone(voice: str, language: str) -> bool:

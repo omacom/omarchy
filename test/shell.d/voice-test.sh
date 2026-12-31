@@ -1879,6 +1879,25 @@ with patch("omarchy_voice.tour.hyprland", side_effect=lambda what: [other] if wh
   tour.with_own_window("hl.dsp.window.close()")
   send.assert_called_once()
 
+# Special and named workspaces have no id, and the tour passes them by.
+(tmp / "tour-state/omarchy/monitors").mkdir(parents=True)
+(tmp / "tour-state/omarchy/monitors/workspaces").write_text("0\teDP-1\tPanel\n1\tDP-1\tScreen\n")
+named, console = {"name": "mail"}, {"name": "special:qconsole"}
+seen = {
+  "activeworkspace": {**named, "monitor": "DP-1"},
+  "workspaces": [{**named, "windows": 1}, {**console, "windows": 1}, {"id": 11, "name": "11", "windows": 1}],
+  "clients": [{"address": "0x1", "tags": [], "workspace": console}, {"address": "0x2", "tags": [], "workspace": named}],
+}
+tour.chords = {"Move window to workspace 3": ["SUPER", "SHIFT", "3"], "Switch to workspace 2": ["SUPER", "2"]}
+with patch.dict(os.environ, {"XDG_STATE_HOME": str(tmp / "tour-state")}), patch("omarchy_voice.tour.hyprland", side_effect=seen.get), \
+     patch("omarchy_voice.tour.dispatch") as send, patch.object(tour, "say"), patch.object(tour, "menu"), patch.object(tour, "ask") as asked:
+  tour.run()
+send.assert_called_once_with("o.workspaces.focus(2)")
+heard = {call.args[0]: call.args[4] for call in asked.call_args_list}
+assert heard["tour.close"]("2") and not heard["tour.close"]("1")
+assert heard["tour.move"]("2,13,13") and not heard["tour.move"]("2,special:minimized,special:minimized")
+assert heard["tour.back"]("12,12") and not heard["tour.back"]("mail,mail")
+
 assert speech.spelled_out("Omarchy 4.7.0 is 1.2 GB.") == "Omaachee 4 point 7 point 0 is 1.2 GB."
 assert speech.spelled_out("Press Super W to close this Window.") == "Press Super double you to close this Window."
 assert sanitize_spoken_text("It's in ~/Downloads, or `~/Work`.") == "It's in Downloads, or Work."
