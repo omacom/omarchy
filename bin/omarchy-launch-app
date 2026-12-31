@@ -1,19 +1,25 @@
 #!/bin/bash
 
 # omarchy:summary=Launch an application in a managed systemd scope under app-graphical.slice
-# omarchy:args=[-p PROPERTY=VALUE]... [--] <command> [args...]
+# omarchy:args=[--id NAME] [-p PROPERTY=VALUE]... [--] <command> [args...]
 
 set -euo pipefail
 
 usage() {
-  echo "Usage: omarchy-launch-app [-p PROPERTY=VALUE]... [--] <command> [args...]" >&2
+  echo "Usage: omarchy-launch-app [--id NAME] [-p PROPERTY=VALUE]... [--] <command> [args...]" >&2
   exit 2
 }
 
 declare -a properties=()
+app_id=""
 
 while (( $# > 0 )); do
   case "$1" in
+    --id)
+      (( $# >= 2 )) || usage
+      app_id=$2
+      shift 2
+      ;;
     -p)
       (( $# >= 2 )) || usage
       properties+=("--property=$2")
@@ -56,7 +62,7 @@ escape_unit() {
   printf '%s' "$out"
 }
 
-app_id=${1##*/}
+app_id=${app_id:-${1##*/}}
 if [[ $app_id == "gtk-launch" ]]; then
   for arg in "${@:2}"; do
     [[ $arg == "--" || $arg == -* ]] && continue
@@ -88,6 +94,12 @@ if (( ${#app_id} > max_id_len )); then
     trimmed=${trimmed%\\*}
   done
   app_id="${trimmed:+${trimmed}_}${hash}"
+fi
+
+# A long-running launcher inherited the cursor at login.
+cursor_file="$HOME/.local/state/omarchy/current/cursors.theme"
+if [[ -r $cursor_file ]] && read -r cursor <"$cursor_file" && [[ $cursor =~ ^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}$ ]]; then
+  export XCURSOR_THEME="$cursor" HYPRCURSOR_THEME="$cursor"
 fi
 
 exec systemd-run --user --scope \

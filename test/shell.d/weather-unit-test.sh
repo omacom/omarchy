@@ -116,3 +116,13 @@ if weather_location --set "" "34.02577,-118.7804" 2>/dev/null; then
   fail "weather location rejects an empty name even when coordinates follow"
 fi
 pass "weather location rejects an empty name even when coordinates follow"
+
+for help_arg in -h --help; do
+  status=0
+  weather_location "$help_arg" >"$test_tmp/out" 2>"$test_tmp/err" || status=$?
+  (( status == 0 )) || fail "weather location $help_arg exits 0" "exit $status"
+  [[ $(<"$test_tmp/out") == "Usage: omarchy-weather-location [--set <name> [lat,lon] [--country <code>]|--clear]" ]] ||
+    fail "weather location $help_arg prints usage to stdout" "$(<"$test_tmp/out")"
+  [[ ! -s $test_tmp/err ]] || fail "weather location $help_arg writes nothing to stderr" "$(<"$test_tmp/err")"
+done
+pass "weather location prints usage to stdout and exits 0 for -h and --help"
