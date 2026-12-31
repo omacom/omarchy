@@ -7,7 +7,7 @@
 # omarchy:subcommand=stop — Stop an active voice session
 # omarchy:subcommand=once [--voice <name>] — Listen for one turn, speak the reply, and exit
 # omarchy:subcommand=voice [woman|man|<name>|--list] — Show or set the preferred voice (built-in, server, or ~/.config/omarchy/voice/voices/<name>)
-# omarchy:subcommand=effect [auto|halo|ribbons|bars|blocks|orb|<name>|--list] — Show or set the Omi HUD visual effect
+# omarchy:subcommand=effect [auto|halo|ribbons|bars|blocks|orb|clippy|<name>|--list] — Show or set the Omi HUD visual effect
 # omarchy:subcommand=language [auto|<code>] — Show or set the spoken language
 # omarchy:subcommand=say [--voice <name>] [--language <code>] <text...> — Speak text aloud using the active local voice model
 # omarchy:subcommand=status [--json] — Show current voice session state
