@@ -26,3 +26,5 @@
 [rerere]
 	enabled = true           # Record and reuse conflict resolutions
 	autoupdate = true        # Apply stored conflict resolutions automatically
+[core]
+	fsync = loose-object     # Keep repositories readable when the power goes right after a commit
