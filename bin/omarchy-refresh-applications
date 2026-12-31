@@ -1,12 +1,24 @@
 #!/bin/bash
 
 # omarchy:summary=Ensure default application launchers are installed.
+# omarchy:args=[--with-preinstalls]
+
+# Remove Preinstalls deletes the web apps and records that at this marker, so a
+# refresh holds them back until Install Preinstalls asks for them by name.
+include_web_apps=true
+if [[ -f $HOME/.local/state/omarchy/preinstalls-removed && ${1:-} != "--with-preinstalls" ]]; then
+  include_web_apps=false
+fi
 
 # The region's list names the launchers it installs (docs/regions.md).
 mkdir -p ~/.local/share/applications
 launchers=()
 while read -r name; do
-  launchers+=("$OMARCHY_PATH/applications/$name.desktop")
+  launcher="$OMARCHY_PATH/applications/$name.desktop"
+  # The same test as omarchy-webapp-remove-all.
+  if [[ $include_web_apps == "true" ]] || ! grep -q "Exec=omarchy-launch-webapp\|Exec=omarchy-webapp-handler" "$launcher"; then
+    launchers+=("$launcher")
+  fi
 done < <(sed -e 's/[[:space:]]*#.*//' -e '/^[[:space:]]*$/d' "$OMARCHY_PATH/default/regions/$(omarchy-region)/applications")
 
 if omarchy-cmd-present alacritty; then

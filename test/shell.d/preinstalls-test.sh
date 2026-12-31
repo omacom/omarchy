@@ -168,6 +168,29 @@ done
 [[ -f "$launchers/YouTube.desktop" ]] || fail "a region refresh keeps launchers an existing home already has"
 pass "a region installs exactly the launchers on its list"
 
+# What the real removal leaves of a full set is all a refresh may lay down while
+# the opt-out is recorded.
+rm "$test_tmp/region"
+region_home="$test_tmp/opt-out-home"
+launchers="$region_home/.local/share/applications"
+refresh_region
+full=$(ls "$launchers")
+for removal in omarchy-webapp-remove-all omarchy-tui-remove-all; do
+  PATH="$refresh_bin:$PATH" "$ROOT/bin/$removal" "$launchers" >/dev/null
+done
+kept=$(ls "$launchers")
+[[ $kept != "$full" ]] || fail "removing the preinstalls takes launchers away"
+mkdir -p "$region_home/.local/state/omarchy"
+touch "$region_home/.local/state/omarchy/preinstalls-removed"
+rm "$launchers/foot.desktop" # The refresh must still put back a non-web launcher.
+refresh_region
+[[ $(ls "$launchers") == "$kept" ]] || fail "a refresh keeps removed preinstalls removed" "$(ls "$launchers")"
+pass "a refresh keeps removed preinstalls removed"
+rm "$mock_bin/omarchy-refresh-applications"
+HOME="$region_home" PATH="$refresh_bin:$PATH" OMARCHY_REGION_FILE="$test_tmp/region" "$ROOT/bin/omarchy-install-preinstalls" >/dev/null
+[[ $(ls "$launchers") == "$full" ]] || fail "Install Preinstalls restores the removed launchers" "$(ls "$launchers")"
+pass "Install Preinstalls restores the removed launchers"
+
 # Every shipped launcher is on some region's list, and every list names only
 # shipped launchers, so a new launcher can't silently never install.
 shipped=$(cd "$ROOT/applications" && ls -- *.desktop | sed 's/\.desktop$//' | sort)
