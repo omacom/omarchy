@@ -5,6 +5,7 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 require_command node
+source "$SHELL_TEST_DIR/theme-core.sh"
 
 # The server every studio runs on (default/studio/server.mjs), as Theme Studio
 # starts it: its security isolation (one-time boot nonce, HttpOnly cookie,
