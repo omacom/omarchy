@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "Вимкнути агент gcr"
   },
   "appearance.voice-effect": {
-    "label": "Ефект Omi"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Гармонійні стрічки"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Тур з Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Увімкнути видимі гарячі клавіші"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Вимкнути видимі гарячі клавіші"
   }
 }

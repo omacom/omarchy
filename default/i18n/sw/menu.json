@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "Zima Wakala wa gcr"
   },
   "appearance.voice-effect": {
-    "label": "Athari ya Omi"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Riboni za Harmoniki"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Ziara na Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Washa vitufe vya mkato vinavyoonekana"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Zima vitufe vya mkato vinavyoonekana"
   }
 }

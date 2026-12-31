@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "ปิด gcr Agent"
   },
   "appearance.voice-effect": {
-    "label": "เอฟเฟกต์ Omi"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "ริบบิ้นฮาร์มอนิก"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "ทัวร์กับ Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "เปิดแสดงคีย์ลัด"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "ปิดแสดงคีย์ลัด"
   }
 }

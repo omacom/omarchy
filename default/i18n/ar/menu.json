@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "إيقاف وكيل gcr"
   },
   "appearance.voice-effect": {
-    "label": "تأثير Omi"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "شرائط متناغمة"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "جولة مع Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "تفعيل مفاتيح الاختصار المرئية"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "تعطيل مفاتيح الاختصار المرئية"
   }
 }

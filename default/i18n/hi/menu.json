@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "gcr एजेंट बंद करें"
   },
   "appearance.voice-effect": {
-    "label": "Omi प्रभाव"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "हार्मोनिक रिबन"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Omi के साथ टूर"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "दृश्य हॉटकी चालू"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "दृश्य हॉटकी बंद"
   }
 }

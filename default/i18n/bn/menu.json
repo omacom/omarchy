@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "gcr এজেন্ট বন্ধ করুন"
   },
   "appearance.voice-effect": {
-    "label": "Omi এফেক্ট"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "হারমোনিক রিবন"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Omi-র সঙ্গে ট্যুর"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "দৃশ্যমান হটকি চালু"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "দৃশ্যমান হটকি বন্ধ"
   }
 }

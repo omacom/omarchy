@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "gcrエージェントを停止"
   },
   "appearance.voice-effect": {
-    "label": "Omi エフェクト"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "ハーモニックリボン"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Omiとツアー"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "ホットキー表示オン"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "ホットキー表示オフ"
   }
 }

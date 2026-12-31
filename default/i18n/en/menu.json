@@ -67,6 +67,9 @@
   "system.snapshots.restore": {
     "label": "Restore This Snapshot"
   },
+  "learn.tour": {
+    "label": "Tour with Omi"
+  },
   "learn.keybindings": {
     "label": "Keybindings"
   },
@@ -326,7 +329,7 @@
     "label": "1-Window Ratio Off"
   },
   "appearance.voice-effect": {
-    "label": "Omi Effect"
+    "label": "Omi"
   },
   "appearance.voice-effect.orb": {
     "label": "Orb"
@@ -478,6 +481,12 @@
   },
   "trigger.toggle.screensaver-off": {
     "label": "Screensaver Off"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Visible Hotkeys On"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Visible Hotkeys Off"
   },
   "trigger.toggle.crash-capture-on": {
     "label": "Crash Capture On"
@@ -754,9 +763,6 @@
   },
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
-  },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
   },
   "setup.default.voice": {
     "label": "Omi",
@@ -1461,9 +1467,6 @@
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
-  },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"

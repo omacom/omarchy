@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "Sammuta gcr-agentti"
   },
   "appearance.voice-effect": {
-    "label": "Omi-tehoste"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniset nauhat"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Omi-kierros"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Pikanäppäimet näkyviin"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Pikanäppäimet piiloon"
   }
 }

@@ -78,9 +78,14 @@ function stateFromPayload(payloadJson) {
 
   var active = parsed.active === true
   var phase = active ? normalizePhase(parsed.phase || "listening") : "idle"
-  var confirmation = active && typeof parsed.confirmation === "string" ? parsed.confirmation : ""
+  var assistantText = String(parsed.assistant_text || "")
+  var command = String(parsed.command || "")
+  var directory = String(parsed.directory || "")
+  var confirmation = active && typeof parsed.confirmation === "string" && (assistantText + command + directory).trim() !== ""
+    ? parsed.confirmation.trim()
+    : ""
   // What Omi says is heard, not shown, unless it can't be spoken or asks for approval.
-  var replyText = active && (parsed.text_reply === true || confirmation !== "") ? String(parsed.assistant_text || "") : ""
+  var replyText = active && (parsed.text_reply === true || confirmation !== "") ? assistantText : ""
   var effect = typeof parsed.effect === "string" && parsed.effect.trim() !== ""
     ? normalizeEffectName(parsed.effect)
     : ""
@@ -92,9 +97,11 @@ function stateFromPayload(payloadJson) {
     replyText: replyText,
     rightToLeft: parsed.right_to_left === true,
     effect: effect,
+    keys: active && Array.isArray(parsed.keys) ? parsed.keys.map(String) : [],
+    yourTurn: parsed.your_turn === true,
     confirmation: confirmation,
-    command: String(parsed.command || ""),
-    directory: String(parsed.directory || "")
+    command: command,
+    directory: directory
   }
 }
 

@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "خاموش کردن عامل gcr"
   },
   "appearance.voice-effect": {
-    "label": "جلوه Omi"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "روبان‌های هارمونیک"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "تور با Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "میانبرهای نمایان روشن"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "میانبرهای نمایان خاموش"
   }
 }

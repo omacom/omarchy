@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "כיבוי סוכן gcr"
   },
   "appearance.voice-effect": {
-    "label": "אפקט Omi"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "סרטים הרמוניים"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "סיור עם Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "מקשי קיצור גלויים מופעלים"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "מקשי קיצור גלויים כבויים"
   }
 }

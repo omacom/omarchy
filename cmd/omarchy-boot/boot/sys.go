@@ -212,7 +212,7 @@ func WriteFileAtomic(path string, data []byte, mode os.FileMode) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, filepath.Base(path)+".*")
+	tmp, err := os.CreateTemp(dir, filepath.Base(path)+".new.*")
 	if err != nil {
 		return err
 	}

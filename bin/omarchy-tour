@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# omarchy:summary=Take a tour of the Omarchy basics with Omi
+
+omarchy-voice stop
+PYTHONPATH="$OMARCHY_PATH/default/voice" exec python3 -m omarchy_voice.tour

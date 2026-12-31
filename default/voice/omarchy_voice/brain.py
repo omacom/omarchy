@@ -7,6 +7,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
 import difflib
+import fcntl
 import http.client
 import json
 import math
@@ -23,6 +24,7 @@ from typing import Callable, Iterator
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 import xml.etree.ElementTree as ET
 
 from .client import (
@@ -32,7 +34,7 @@ from .client import (
   local_ai_config_dir,
   local_ai_state_dir,
 )
-from . import computer
+from . import commands, computer
 from .confirmation import Confirmation
 from .language import reply_language_instruction, voice_phrase
 
@@ -275,10 +277,12 @@ def _hypr_dispatch(
   return runner(["hyprctl", "dispatch", *fallback])
 
 
-_POLITE_PREFIX_RE = re.compile(
-  r"^(?:(?:no|actually|wait|hey|hi|ok|okay)(?:[\s,]+|$)|(?:omi|omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
-  re.IGNORECASE,
+_POLITE_PREFIX = (
+  r"(?:so|but|and|uh|um|well|actually|wait|hey|hi|ok|okay"
+  r"|omi|omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey"
+  r"|please|can you|could you|would you|just)(?:[\s,]+|$)"
 )
+_POLITE_PREFIX_RE = re.compile(rf"^(?:no(?:[\s,]+|$)|{_POLITE_PREFIX})+", re.IGNORECASE)
 _DOMAIN_RE = re.compile(r"^(?:https?://)?([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/\S*)?)$", re.IGNORECASE)
 
 _SPOKEN_WORKSPACE_NUMBERS = {
@@ -572,10 +576,7 @@ _NON_FULLSCREEN_START_RE = re.compile(
 _GENERIC_WINDOW_NOUNS = frozenset({"it", "this", "that", "window", "app", "application", "here", "one"})
 
 
-_FULLSCREEN_PREFIX_RE = re.compile(
-  r"^(?:(?:actually|wait|hey|hi|ok|okay)(?:[\s,]+|$)|(?:omi|omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
-  re.IGNORECASE,
-)
+_FULLSCREEN_PREFIX_RE = re.compile(rf"^(?:{_POLITE_PREFIX})+", re.IGNORECASE)
 _FULLSCREEN_LOOSE_TARGET_RES = (
   re.compile(
     r"\b(?:want|have|keep|make|leave|put|take|get|bring|move|pull|use|check)\s+"
@@ -706,6 +707,15 @@ def try_local_reflex(
   # Explicit dictation runs before loose reflexes so phrases like "Dictate: no full screen" type literally.
   if (dictated := _extract_reflex_dictation(user_text)) is not None:
     return _dispatch("dictate_text", {"text": dictated})
+
+  if found := commands.find(lower):
+    if match_only:
+      return ""
+    cmd, reply = found
+    proc = runner(cmd) if runner else _run_quiet(cmd, timeout=15.0)
+    if proc.returncode == 0:
+      return reply[:1].upper() + reply[1:]
+    return f"That didn't work. {(proc.stderr or proc.stdout).strip()[-200:]}".strip()
 
   # Strip wake/polite prefixes without stripping "no", so "No full screen" and "Hey Omarchy, no full screen" stay exit.
   fs_text = _FULLSCREEN_PREFIX_RE.sub("", re.sub(r"[.!?,]+$", "", user_text.strip()).strip().lower()).strip()
@@ -856,12 +866,13 @@ def discover_local_model() -> tuple[str, str, str] | None:
   return next(active_local_models(data), None)
 
 
-def _launch_detached(cmd: list[str]) -> None:
+def _launch_detached(cmd: list[str], cwd: Path | None = None) -> None:
   subprocess.Popen(
     cmd,
     stdin=subprocess.DEVNULL,
     stdout=subprocess.DEVNULL,
     stderr=subprocess.DEVNULL,
+    cwd=cwd,
     start_new_session=True,
   )
 
@@ -1261,7 +1272,7 @@ class LocalModelBrain:
     style = TEXT_REPLY_STYLE if text_reply else SPOKEN_REPLY_STYLE
     messages: list[dict] = [
       {"role": "system", "content": f"{VOICE_SYSTEM_PROMPT}{style} Today is {today}.{reply_language_instruction(language, text_reply)}"},
-      *history,
+      *({"role": said["role"], "content": said["content"]} for said in history),
       user_msg,
     ]
     use_tools = self.MAX_TOOL_ROUNDS > 1
@@ -1546,11 +1557,13 @@ def _agent_event(agent_id: str, event: dict, streamed: bool) -> tuple[str, bool]
     if event.get("type") == "result" and not streamed and not event.get("is_error"):
       return event.get("result", ""), False
   elif agent_id == "codex":
-    item = event.get("item") or {}
-    kind = item.get("type")
-    if event.get("type") == "item.completed" and kind == "agent_message":
-      return item.get("text", "") + "\n", False
-    return "", kind in ("command_execution", "file_change", "mcp_tool_call", "web_search", "dynamic_tool_call")
+    params = event.get("params") or {}
+    if event.get("method") == "item/agentMessage/delta":
+      return params.get("delta", ""), False
+    kind = (params.get("item") or {}).get("type")
+    if event.get("method") == "item/completed" and kind == "agentMessage":
+      return "\n" if streamed else "", False
+    return "", kind in ("commandExecution", "fileChange", "mcpToolCall", "webSearch", "dynamicToolCall")
   elif agent_id in ("pi", "local"):
     update = event.get("assistantMessageEvent") or {}
     if update.get("type") == "text_start" and streamed:
@@ -1643,6 +1656,20 @@ def agent_ready(agent_id: str) -> bool:
   return agent_id in VOICE_AGENTS and shutil.which(agent_id) is not None
 
 
+COMPACT_TOKENS = 100_000  # Claude starts at some 30,000, and answers later the more there is
+
+
+def _sessions_file() -> Path:
+  """The Claude session Omi goes on with, for each directory it is started in."""
+  return Path.home() / ".local" / "state" / "omarchy" / "voice-sessions.json"
+
+
+def _claude_has(session_id: str) -> bool:
+  """Whether the active account has this session. One nothing was said in isn't saved, and Claude clears out old ones."""
+  home = os.environ.get("CLAUDE_CONFIG_DIR") or _run_quiet(["omarchy-agent-account-home", "claude"]).stdout.strip()
+  return any((Path(home) if home else Path.home() / ".claude").glob(f"projects/*/{session_id}.jsonl"))
+
+
 @dataclass
 class _AgentProcess:
   """An agent that is running, and what it was told so far."""
@@ -1650,18 +1677,19 @@ class _AgentProcess:
   busy: bool = False
   instructions: str = ""
   asked: str = ""
-  last: dict | None = None  # of the conversation, when it was asked
+  last: float | None = None  # when the last reply before that was given
+  session: dict | None = None  # the saved one it goes on with
+  account: str = ""  # the one it was started with
+  thread: str = ""  # what Codex calls the conversation, once it has started
 
   def missed(self, history: list[dict[str, str]]) -> list[dict[str, str]] | None:
     """What was said since without it, or None if this is another conversation."""
-    if not self.instructions:
-      return history
-    start = next((index + 1 for index, message in enumerate(history) if message is self.last), 0)
+    start = next((index + 1 for index, message in enumerate(history) if self.last and message.get("at") == self.last), 0)
     since = history[start:]
     own = next((index for index, message in enumerate(since)
                 if message.get("role") == "user" and message.get("content") == self.asked), None)
     if not start and (self.last is not None or own is None):
-      return None
+      return None if self.instructions else history  # one just started can be told all of it
     if own is not None:
       del since[own:own + 2]
     return since
@@ -1683,19 +1711,63 @@ class DefaultAgentBrain:
     self._stays_open = False
     self._kept: _AgentProcess | None = None  # the one that goes on with the conversation; one asked meanwhile is for that question only
     self._kept_lock = threading.Lock()
+    self._session: dict | None = None  # the saved one the kept agent goes on with
 
   def open(self) -> None:
-    """Have the agent started before it is asked, and keep it between questions. Only Claude can yet."""
-    self._stays_open = self.agent_id == "claude"
+    """Have the agent started before it is asked, and keep it between questions. Pi can't yet."""
+    self._stays_open = self.agent_id in ("claude", "codex", "agy")
+    if self._saves() and not self._compacting():
+      self._session = (_load_json(_sessions_file()) or {}).get(str(self._work_dir())) or self._new_session()
     self._start_ahead()
 
   def close(self) -> None:
     self._stays_open = False
     self._let_go(busy=True)
+    if self._session is not None and self._session["tokens"] > COMPACT_TOKENS:
+      self._compact()
 
   def start_over(self) -> None:
+    if self._saves():
+      self._session = self._new_session()
+      self._save_session()
     self._let_go()
     self._start_ahead()
+
+  def _saves(self) -> bool:
+    """Whether the conversation goes on when Omi is called again. Only Claude's can yet."""
+    return self._stays_open and self.agent_id == "claude" and self.allow_desktop_actions
+
+  @staticmethod
+  def _new_session() -> dict:
+    return {"id": str(uuid.uuid4()), "asked": "", "last": None, "tokens": 0}
+
+  def _save_session(self) -> None:
+    path = _sessions_file()
+    with suppress(OSError):
+      path.parent.mkdir(parents=True, exist_ok=True)
+      new = path.with_suffix(".new")
+      with open(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as file:
+        json.dump({**(_load_json(path) or {}), str(self._work_dir()): self._session}, file)
+      new.replace(path)
+
+  def _compact(self) -> None:
+    """Have Claude sum the session up now that nobody waits for it. Omi called meanwhile does without the session."""
+    self._session["tokens"] = 0
+    self._save_session()
+    with suppress(OSError):
+      _launch_detached(["flock", "--nonblock", "--close", str(_sessions_file().with_suffix(".lock")),
+                        "claude", "--print", "--resume", self._session["id"], "/compact"], cwd=self._work_dir())
+
+  @staticmethod
+  def _compacting() -> bool:
+    try:
+      with open(_sessions_file().with_suffix(".lock")) as lock:
+        fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+      return True
+    except OSError:
+      pass
+    return False
 
   def retire(self) -> None:
     """Finish what it is at, and nothing after that."""
@@ -1710,31 +1782,52 @@ class DefaultAgentBrain:
 
   def _start_ahead(self) -> None:
     with self._kept_lock:
-      if self._stays_open and self._kept is None and (cmd := self._build_command()) is not None:
+      if self._stays_open and self._kept is None and (cmd := self._build_command(session=self._session)) is not None:
         with suppress(OSError):  # the question itself will tell
-          self._kept = _AgentProcess(self._start(cmd))
+          self._kept = self._agent(cmd, self._session)
+
+  def _agent(self, cmd: list[str], session: dict | None, busy: bool = False) -> _AgentProcess:
+    heard = {"asked": session["asked"], "last": session.get("last")} if session else {}
+    account = self._account()
+    return _AgentProcess(self._start(cmd), busy, **heard, session=session, account=account)
+
+  def _account(self) -> str:
+    return _run_quiet(["omarchy-agent-account-home", self.agent_id]).stdout
 
   def _start(self, cmd: list[str]) -> subprocess.Popen:
-    return subprocess.Popen(
+    proc = subprocess.Popen(
       cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
       text=True, bufsize=1, cwd=self._work_dir(), start_new_session=True,
     )
+    if self.agent_id == "codex":
+      limits = {"approvalPolicy": "on-request", "approvalsReviewer": "auto_review", "sandbox": "workspace-write"} if (
+        self.allow_desktop_actions) else {"approvalPolicy": "never", "sandbox": "read-only"}
+      with suppress(BrokenPipeError):
+        for message in (
+          {"id": "hello", "method": "initialize", "params": {"clientInfo": {"name": "omarchy-voice", "title": "Omi", "version": "1"}}},
+          {"method": "initialized"},
+          {"id": "thread", "method": "thread/start", "params": {"cwd": str(self._work_dir()), "ephemeral": True, **limits}},
+        ):
+          proc.stdin.write(json.dumps(message) + "\n")
+        proc.stdin.flush()
+    return proc
 
-  def _take(self, history: list[dict[str, str]], temp_img: Path | None) -> _AgentProcess | None:
-    """The kept agent if it is free and knows this conversation, or a new one."""
+  def _take(self, history: list[dict[str, str]]) -> _AgentProcess | None:
+    """The kept agent if it is free, knows this conversation and has the active account, or a new one."""
     with self._kept_lock:
       kept = self._kept
       free = kept is None or not kept.busy
       if kept is not None and free:
-        if kept.proc.poll() is None and kept.missed(history) is not None:
+        if kept.proc.poll() is None and kept.account == self._account() and kept.missed(history) is not None:
           kept.busy = True
           return kept
         _end_process_group(kept.proc)
         self._kept = None
-      cmd = self._build_command(temp_img)
+      session = self._session if self._stays_open and free else None
+      cmd = self._build_command(session)
       if cmd is None:
         return None
-      agent = _AgentProcess(self._start(cmd), busy=True)
+      agent = self._agent(cmd, session, busy=True)
       if self._stays_open and free:
         self._kept = agent
       return agent
@@ -1742,29 +1835,36 @@ class DefaultAgentBrain:
   def _give_back(self, agent: _AgentProcess, usable: bool) -> None:
     with self._kept_lock:
       kept = self._kept is agent
+      if usable and agent.session is not None:
+        agent.session.update(asked=agent.asked, last=agent.last)
+        self._save_session()
       if kept and usable and agent.proc.poll() is None:
         agent.busy = False
         return
       if kept:
         self._kept = None
-    _end_process_group(agent.proc)
+      _end_process_group(agent.proc)  # before another goes on with its session
     self._start_ahead()
 
-  def _build_command(self, temp_img: Path | None = None) -> list[str] | None:
+  def _build_command(self, session: dict | None = None) -> list[str] | None:
     program = "pi" if self.agent_id == "local" else self.agent_id
     if self.agent_id not in VOICE_AGENTS or not shutil.which(program):
       return None
     act = self.allow_desktop_actions
     if program == "claude":
       cmd = ["claude", "--print", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose",
-             "--include-partial-messages", "--no-session-persistence", "--replay-user-messages"]
+             "--include-partial-messages", "--replay-user-messages"]
+      if session is None:
+        cmd.append("--no-session-persistence")
+      elif _claude_has(session["id"]):
+        cmd += ["--resume", session["id"]]
+      else:
+        session.update(asked="", last=None)
+        cmd += ["--session-id", session["id"], "--name", "Omi"]
       cmd += ["--permission-mode", "auto", "--permission-prompt-tool", "stdio"] if act else [
         "--permission-mode", "plan", "--tools", "Read,Glob,Grep", "--strict-mcp-config"]
     elif program == "codex":
-      cmd = ["codex", "exec", "--skip-git-repo-check", "--json", "--ephemeral"]
-      cmd += ["--approve-for-me"] if act else ["--sandbox", "read-only", "-c", 'approval_policy="never"']
-      if temp_img is not None:
-        cmd.extend(["-i", str(temp_img)])
+      cmd = ["codex", "app-server"]  # told what it may do as its conversation starts
     elif program == "agy":
       cmd = ["agy", "--input-format", "stream-json", "--output-format", "stream-json"]
       if act:
@@ -1781,8 +1881,6 @@ class DefaultAgentBrain:
       if not overlay:
         return None
       cmd.extend(overlay)
-    if program == "codex":
-      cmd.extend(["--", "-"])
     return cmd
 
   def stream_reply(
@@ -1808,7 +1906,7 @@ class DefaultAgentBrain:
         with os.fdopen(fd, "wb") as image:
           image.write(image_jpeg)
         user_text += f" (A current screenshot of the user's screen is at {temp_img}.)"
-      agent = self._take(history, temp_img)
+      agent = self._take(history)
       if agent is None:
         if on_answer:
           raise BrainUnavailable("The agent is unavailable.")
@@ -1820,16 +1918,16 @@ class DefaultAgentBrain:
         lines.append(f"{role}: {turn.get('content', '')}")
       prompt = "\n".join([*lines, f"User: {user_text}"])
       talked = bool(agent.instructions)
-      agent.instructions, agent.asked, agent.last = instructions, asked, history[-1] if history else None
-      yield from self._stream_answer(agent, talked, cancel_check, prompt, on_answer, language)
+      agent.instructions, agent.asked, agent.last = instructions, asked, history[-1].get("at") if history else None
+      yield from self._stream_answer(agent, talked, cancel_check, prompt, on_answer, language, temp_img)
     finally:
       if temp_img is not None:
         temp_img.unlink(missing_ok=True)
 
   def _pass_on(self, event: dict, cancelled: Callable[[], bool], language: str) -> Iterator[Confirmation]:
     """Ask the user what the agent asks, and return the answer in the agent's own terms."""
-    def ask(question: str, command: str = "") -> Iterator[Confirmation]:
-      confirmation = Confirmation(question, command, str(self._work_dir()) if command else "", cancelled)
+    def ask(question: str, command: str = "", directory: str = "") -> Iterator[Confirmation]:
+      confirmation = Confirmation(question, command, directory or str(self._work_dir()) if command else "", cancelled)
       yield confirmation
       return confirmation.approved and not confirmation.cancelled()
 
@@ -1847,6 +1945,15 @@ class DefaultAgentBrain:
         "subtype": "success", "request_id": event.get("request_id"), "response": answer}}
 
     method = event.get("method")
+    if self.agent_id == "codex":
+      params = event.get("params") or {}
+      if method not in ("item/commandExecution/requestApproval", "item/fileChange/requestApproval"):
+        return {"id": event["id"], "error": {"code": -32601, "message": "Omi can't answer this. Ask any question in your spoken reply instead."}}
+      edit = method == "item/fileChange/requestApproval"
+      action = voice_phrase(language, "voice.confirmTool", "Edit") if edit else voice_phrase(language, "voice.confirmUnknown")
+      approved = yield from ask(voice_phrase(language, "voice.confirmQuestion", action),
+                                params.get("command") or params.get("reason") or json.dumps(params), params.get("cwd") or "")
+      return {"id": event["id"], "result": {"decision": "accept" if approved else "decline"}}
     if event.get("type") != "extension_ui_request" or method not in _PI_QUESTIONS:
       return None
     options = event.get("options") or []
@@ -1862,7 +1969,7 @@ class DefaultAgentBrain:
 
   def _stream_answer(
     self, agent: _AgentProcess, talked: bool, cancel_check: Callable[[], bool] | None, prompt: str,
-    on_answer: Callable[[], None] | None, language: str,
+    on_answer: Callable[[], None] | None, language: str, image: Path | None,
   ) -> Iterator[str | Confirmation]:
     proc = agent.proc
     assert proc.stdout is not None
@@ -1872,8 +1979,7 @@ class DefaultAgentBrain:
     started = time.monotonic()
     yielded_any = False
     used_tool = False
-    answers = self.agent_id in ("claude", "pi", "local")  # these keep listening, for answers to what they ask
-    finished, failed = not answers, False
+    finished = failed = False
     cancelled = cancel_check or (lambda: False)
 
     def mark_tool() -> None:
@@ -1896,17 +2002,21 @@ class DefaultAgentBrain:
     watchdog = threading.Thread(target=_cancel_watchdog, daemon=True)
     watchdog.start()
     try:
-      opening = {
-        "claude": {"type": "user", "message": {"role": "user", "content": prompt}},
-        "agy": {"event": "user", "message": {"content": prompt}},
-        "pi": {"type": "prompt", "message": prompt},
-        "local": {"type": "prompt", "message": prompt},
-      }.get(self.agent_id)
-      with suppress(BrokenPipeError):
-        proc.stdin.write(json.dumps(opening) + "\n" if opening else prompt)
+      def send(message: dict) -> None:
+        proc.stdin.write(json.dumps(message) + "\n")
         proc.stdin.flush()
-        if not answers:
-          proc.stdin.close()
+
+      def ask() -> None:
+        send({
+          "claude": {"type": "user", "message": {"role": "user", "content": prompt}},
+          "codex": {"id": "turn", "method": "turn/start", "params": {"threadId": agent.thread, "input": [
+            {"type": "text", "text": prompt}, *([{"type": "localImage", "path": str(image)}] if image else [])]}},
+          "agy": {"event": "user", "message": {"content": prompt}},
+        }.get(self.agent_id, {"type": "prompt", "message": prompt}))
+
+      with suppress(BrokenPipeError):
+        if self.agent_id != "codex" or agent.thread:
+          ask()
         for line in proc.stdout:
           if cancelled():
             break
@@ -1916,27 +2026,42 @@ class DefaultAgentBrain:
             continue
           if not isinstance(event, dict):
             continue
-          if answers:
-            kind = event.get("type")
-            if kind in ("control_request", "extension_ui_request"):
-              if kind == "control_request" or event.get("method") in _PI_QUESTIONS:
-                mark_tool()
-              answer = yield from self._pass_on(event, lambda: cancelled() or proc.poll() is not None, language)
-              if answer:
-                proc.stdin.write(json.dumps(answer) + "\n")
-                proc.stdin.flush()
-              continue
-            if talked:  # until it gets to this question, it may still speak of work it left running
-              talked = not (kind == "user" and event.get("isReplay"))
-              if kind == "result" and event.get("is_error"):
-                break
-              continue
-            if kind == "message_end":
-              failed = (event.get("message") or {}).get("stopReason") == "error"
-            elif kind == "result":
-              failed = bool(event.get("is_error"))
-            elif kind == "response" and event.get("success") is False:
+          kind = event.get("type") or event.get("event") or event.get("method")
+          if event.get("subtype") == "compact_boundary":
+            agent.instructions = "compacted"  # and to be told again
+          usage = (event.get("message") or {}).get("usage") if kind == "assistant" and not event.get("parent_tool_use_id") else None
+          if usage and agent.session is not None:
+            agent.session["tokens"] = sum(usage.get(f"{part}input_tokens") or 0 for part in ("", "cache_read_", "cache_creation_"))
+          if kind in ("control_request", "extension_ui_request") or (self.agent_id == "codex" and event.get("method") and "id" in event):
+            if kind != "extension_ui_request" or event.get("method") in _PI_QUESTIONS:
+              mark_tool()
+            answer = yield from self._pass_on(event, lambda: cancelled() or proc.poll() is not None, language)
+            if answer:
+              send(answer)
+            continue
+          if self.agent_id == "codex" and "id" in event:
+            if event.get("error"):
               break
+            if event["id"] == "thread":
+              agent.thread = event["result"]["thread"]["id"]
+              ask()
+            continue
+          if self.agent_id == "codex" and (event.get("params") or {}).get("threadId") != agent.thread:
+            continue  # a helper Codex started has a conversation of its own
+          if kind == "result":
+            failed = event["result"].get("status") != "SUCCESS" if self.agent_id == "agy" else bool(event.get("is_error"))
+          if talked:  # until it gets to this question, it may still speak of work it left running
+            talked = not ((kind == "user" and event.get("isReplay")) or kind == "turn/started"
+                          or (event.get("step_update") or {}).get("step_type") == "user_input")
+            if failed:
+              break
+            continue
+          if kind == "message_end":
+            failed = (event.get("message") or {}).get("stopReason") == "error"
+          elif kind == "turn/completed":
+            failed = event["params"]["turn"].get("status") != "completed"
+          elif kind == "response" and event.get("success") is False:
+            break
           speech, tool = _agent_event(self.agent_id, event, yielded_any)
           if tool:
             mark_tool()
@@ -1945,7 +2070,7 @@ class DefaultAgentBrain:
               on_answer()
             yielded_any = True
             yield speech
-          if answers and kind in ("result", "agent_settled"):
+          if kind in ("result", "agent_settled", "turn/completed"):
             finished = not failed
             break
     finally:

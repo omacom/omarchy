@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "gcr agent-ஐ அணை"
   },
   "appearance.voice-effect": {
-    "label": "Omi Effect"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "ஒத்திசை நாடாக்கள்"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Omi உடன் சுற்றுலா"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "தெரியும் ஹாட்கீகள் இயக்கு"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "தெரியும் ஹாட்கீகள் நிறுத்து"
   }
 }

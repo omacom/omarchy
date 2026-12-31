@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "Отключить агент gcr"
   },
   "appearance.voice-effect": {
-    "label": "Эффект Omi"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Гармонические ленты"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Экскурсия с Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Включить подсказки клавиш"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Выключить подсказки клавиш"
   }
 }

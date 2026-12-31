@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "Lülita gcr-agent välja"
   },
   "appearance.voice-effect": {
-    "label": "Omi efekt"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoonilised paelad"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Omi tuur"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Nähtavad kiirklahvid sees"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Nähtavad kiirklahvid väljas"
   }
 }

@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "Stäng av gcr-agenten"
   },
   "appearance.voice-effect": {
-    "label": "Omi-effekt"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniska band"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Rundtur med Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Synliga kortkommandon på"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Synliga kortkommandon av"
   }
 }
