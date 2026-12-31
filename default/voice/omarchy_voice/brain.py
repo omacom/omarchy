@@ -1557,11 +1557,13 @@ def _agent_event(agent_id: str, event: dict, streamed: bool) -> tuple[str, bool]
     if event.get("type") == "result" and not streamed and not event.get("is_error"):
       return event.get("result", ""), False
   elif agent_id == "codex":
-    item = event.get("item") or {}
-    kind = item.get("type")
-    if event.get("type") == "item.completed" and kind == "agent_message":
-      return item.get("text", "") + "\n", False
-    return "", kind in ("command_execution", "file_change", "mcp_tool_call", "web_search", "dynamic_tool_call")
+    params = event.get("params") or {}
+    if event.get("method") == "item/agentMessage/delta":
+      return params.get("delta", ""), False
+    kind = (params.get("item") or {}).get("type")
+    if event.get("method") == "item/completed" and kind == "agentMessage":
+      return "\n" if streamed else "", False
+    return "", kind in ("commandExecution", "fileChange", "mcpToolCall", "webSearch", "dynamicToolCall")
   elif agent_id in ("pi", "local"):
     update = event.get("assistantMessageEvent") or {}
     if update.get("type") == "text_start" and streamed:
@@ -1677,6 +1679,7 @@ class _AgentProcess:
   asked: str = ""
   last: float | None = None  # when the last reply before that was given
   session: dict | None = None  # the saved one it goes on with
+  thread: str = ""  # what Codex calls the conversation, once it has started
 
   def missed(self, history: list[dict[str, str]]) -> list[dict[str, str]] | None:
     """What was said since without it, or None if this is another conversation."""
@@ -1710,9 +1713,9 @@ class DefaultAgentBrain:
     self._session: dict | None = None  # the saved one the kept agent goes on with
 
   def open(self) -> None:
-    """Have the agent started before it is asked, and keep it between questions. Only Claude can yet."""
-    self._stays_open = self.agent_id == "claude"
-    if self._stays_open and self.allow_desktop_actions and not self._compacting():
+    """Have the agent started before it is asked, and keep it between questions. Pi can't yet."""
+    self._stays_open = self.agent_id in ("claude", "codex", "agy")
+    if self._saves() and not self._compacting():
       self._session = (_load_json(_sessions_file()) or {}).get(str(self._work_dir())) or self._new_session()
     self._start_ahead()
 
@@ -1723,11 +1726,15 @@ class DefaultAgentBrain:
       self._compact()
 
   def start_over(self) -> None:
-    if self._stays_open and self.allow_desktop_actions:
+    if self._saves():
       self._session = self._new_session()
       self._save_session()
     self._let_go()
     self._start_ahead()
+
+  def _saves(self) -> bool:
+    """Whether the conversation goes on when Omi is called again. Only Claude's can yet."""
+    return self._stays_open and self.agent_id == "claude" and self.allow_desktop_actions
 
   @staticmethod
   def _new_session() -> dict:
@@ -1783,12 +1790,24 @@ class DefaultAgentBrain:
     return _AgentProcess(self._start(cmd), busy, **heard, session=session)
 
   def _start(self, cmd: list[str]) -> subprocess.Popen:
-    return subprocess.Popen(
+    proc = subprocess.Popen(
       cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
       text=True, bufsize=1, cwd=self._work_dir(), start_new_session=True,
     )
+    if self.agent_id == "codex":
+      limits = {"approvalPolicy": "on-request", "approvalsReviewer": "auto_review", "sandbox": "workspace-write"} if (
+        self.allow_desktop_actions) else {"approvalPolicy": "never", "sandbox": "read-only"}
+      with suppress(BrokenPipeError):
+        for message in (
+          {"id": "hello", "method": "initialize", "params": {"clientInfo": {"name": "omarchy-voice", "title": "Omi", "version": "1"}}},
+          {"method": "initialized"},
+          {"id": "thread", "method": "thread/start", "params": {"cwd": str(self._work_dir()), "ephemeral": True, **limits}},
+        ):
+          proc.stdin.write(json.dumps(message) + "\n")
+        proc.stdin.flush()
+    return proc
 
-  def _take(self, history: list[dict[str, str]], temp_img: Path | None) -> _AgentProcess | None:
+  def _take(self, history: list[dict[str, str]]) -> _AgentProcess | None:
     """The kept agent if it is free and knows this conversation, or a new one."""
     with self._kept_lock:
       kept = self._kept
@@ -1800,7 +1819,7 @@ class DefaultAgentBrain:
         _end_process_group(kept.proc)
         self._kept = None
       session = self._session if self._stays_open and free else None
-      cmd = self._build_command(temp_img, session)
+      cmd = self._build_command(session)
       if cmd is None:
         return None
       agent = self._agent(cmd, session, busy=True)
@@ -1822,7 +1841,7 @@ class DefaultAgentBrain:
       _end_process_group(agent.proc)  # before another goes on with its session
     self._start_ahead()
 
-  def _build_command(self, temp_img: Path | None = None, session: dict | None = None) -> list[str] | None:
+  def _build_command(self, session: dict | None = None) -> list[str] | None:
     program = "pi" if self.agent_id == "local" else self.agent_id
     if self.agent_id not in VOICE_AGENTS or not shutil.which(program):
       return None
@@ -1840,10 +1859,7 @@ class DefaultAgentBrain:
       cmd += ["--permission-mode", "auto", "--permission-prompt-tool", "stdio"] if act else [
         "--permission-mode", "plan", "--tools", "Read,Glob,Grep", "--strict-mcp-config"]
     elif program == "codex":
-      cmd = ["codex", "exec", "--skip-git-repo-check", "--json", "--ephemeral"]
-      cmd += ["--approve-for-me"] if act else ["--sandbox", "read-only", "-c", 'approval_policy="never"']
-      if temp_img is not None:
-        cmd.extend(["-i", str(temp_img)])
+      cmd = ["codex", "app-server"]  # told what it may do as its conversation starts
     elif program == "agy":
       cmd = ["agy", "--input-format", "stream-json", "--output-format", "stream-json"]
       if act:
@@ -1860,8 +1876,6 @@ class DefaultAgentBrain:
       if not overlay:
         return None
       cmd.extend(overlay)
-    if program == "codex":
-      cmd.extend(["--", "-"])
     return cmd
 
   def stream_reply(
@@ -1887,7 +1901,7 @@ class DefaultAgentBrain:
         with os.fdopen(fd, "wb") as image:
           image.write(image_jpeg)
         user_text += f" (A current screenshot of the user's screen is at {temp_img}.)"
-      agent = self._take(history, temp_img)
+      agent = self._take(history)
       if agent is None:
         if on_answer:
           raise BrainUnavailable("The agent is unavailable.")
@@ -1900,15 +1914,15 @@ class DefaultAgentBrain:
       prompt = "\n".join([*lines, f"User: {user_text}"])
       talked = bool(agent.instructions)
       agent.instructions, agent.asked, agent.last = instructions, asked, history[-1].get("at") if history else None
-      yield from self._stream_answer(agent, talked, cancel_check, prompt, on_answer, language)
+      yield from self._stream_answer(agent, talked, cancel_check, prompt, on_answer, language, temp_img)
     finally:
       if temp_img is not None:
         temp_img.unlink(missing_ok=True)
 
   def _pass_on(self, event: dict, cancelled: Callable[[], bool], language: str) -> Iterator[Confirmation]:
     """Ask the user what the agent asks, and return the answer in the agent's own terms."""
-    def ask(question: str, command: str = "") -> Iterator[Confirmation]:
-      confirmation = Confirmation(question, command, str(self._work_dir()) if command else "", cancelled)
+    def ask(question: str, command: str = "", directory: str = "") -> Iterator[Confirmation]:
+      confirmation = Confirmation(question, command, directory or str(self._work_dir()) if command else "", cancelled)
       yield confirmation
       return confirmation.approved and not confirmation.cancelled()
 
@@ -1926,6 +1940,15 @@ class DefaultAgentBrain:
         "subtype": "success", "request_id": event.get("request_id"), "response": answer}}
 
     method = event.get("method")
+    if self.agent_id == "codex":
+      params = event.get("params") or {}
+      if method not in ("item/commandExecution/requestApproval", "item/fileChange/requestApproval"):
+        return {"id": event["id"], "error": {"code": -32601, "message": "Omi can't answer this. Ask any question in your spoken reply instead."}}
+      edit = method == "item/fileChange/requestApproval"
+      action = voice_phrase(language, "voice.confirmTool", "Edit") if edit else voice_phrase(language, "voice.confirmUnknown")
+      approved = yield from ask(voice_phrase(language, "voice.confirmQuestion", action),
+                                params.get("command") or params.get("reason") or json.dumps(params), params.get("cwd") or "")
+      return {"id": event["id"], "result": {"decision": "accept" if approved else "decline"}}
     if event.get("type") != "extension_ui_request" or method not in _PI_QUESTIONS:
       return None
     options = event.get("options") or []
@@ -1941,7 +1964,7 @@ class DefaultAgentBrain:
 
   def _stream_answer(
     self, agent: _AgentProcess, talked: bool, cancel_check: Callable[[], bool] | None, prompt: str,
-    on_answer: Callable[[], None] | None, language: str,
+    on_answer: Callable[[], None] | None, language: str, image: Path | None,
   ) -> Iterator[str | Confirmation]:
     proc = agent.proc
     assert proc.stdout is not None
@@ -1951,8 +1974,7 @@ class DefaultAgentBrain:
     started = time.monotonic()
     yielded_any = False
     used_tool = False
-    answers = self.agent_id in ("claude", "pi", "local")  # these keep listening, for answers to what they ask
-    finished, failed = not answers, False
+    finished = failed = False
     cancelled = cancel_check or (lambda: False)
 
     def mark_tool() -> None:
@@ -1975,17 +1997,21 @@ class DefaultAgentBrain:
     watchdog = threading.Thread(target=_cancel_watchdog, daemon=True)
     watchdog.start()
     try:
-      opening = {
-        "claude": {"type": "user", "message": {"role": "user", "content": prompt}},
-        "agy": {"event": "user", "message": {"content": prompt}},
-        "pi": {"type": "prompt", "message": prompt},
-        "local": {"type": "prompt", "message": prompt},
-      }.get(self.agent_id)
-      with suppress(BrokenPipeError):
-        proc.stdin.write(json.dumps(opening) + "\n" if opening else prompt)
+      def send(message: dict) -> None:
+        proc.stdin.write(json.dumps(message) + "\n")
         proc.stdin.flush()
-        if not answers:
-          proc.stdin.close()
+
+      def ask() -> None:
+        send({
+          "claude": {"type": "user", "message": {"role": "user", "content": prompt}},
+          "codex": {"id": "turn", "method": "turn/start", "params": {"threadId": agent.thread, "input": [
+            {"type": "text", "text": prompt}, *([{"type": "localImage", "path": str(image)}] if image else [])]}},
+          "agy": {"event": "user", "message": {"content": prompt}},
+        }.get(self.agent_id, {"type": "prompt", "message": prompt}))
+
+      with suppress(BrokenPipeError):
+        if self.agent_id != "codex" or agent.thread:
+          ask()
         for line in proc.stdout:
           if cancelled():
             break
@@ -1995,32 +2021,42 @@ class DefaultAgentBrain:
             continue
           if not isinstance(event, dict):
             continue
-          if answers:
-            kind = event.get("type")
-            if event.get("subtype") == "compact_boundary":
-              agent.instructions = "compacted"  # and to be told again
-            usage = (event.get("message") or {}).get("usage") if kind == "assistant" and not event.get("parent_tool_use_id") else None
-            if usage and agent.session is not None:
-              agent.session["tokens"] = sum(usage.get(f"{part}input_tokens") or 0 for part in ("", "cache_read_", "cache_creation_"))
-            if kind in ("control_request", "extension_ui_request"):
-              if kind == "control_request" or event.get("method") in _PI_QUESTIONS:
-                mark_tool()
-              answer = yield from self._pass_on(event, lambda: cancelled() or proc.poll() is not None, language)
-              if answer:
-                proc.stdin.write(json.dumps(answer) + "\n")
-                proc.stdin.flush()
-              continue
-            if talked:  # until it gets to this question, it may still speak of work it left running
-              talked = not (kind == "user" and event.get("isReplay"))
-              if kind == "result" and event.get("is_error"):
-                break
-              continue
-            if kind == "message_end":
-              failed = (event.get("message") or {}).get("stopReason") == "error"
-            elif kind == "result":
-              failed = bool(event.get("is_error"))
-            elif kind == "response" and event.get("success") is False:
+          kind = event.get("type") or event.get("event") or event.get("method")
+          if event.get("subtype") == "compact_boundary":
+            agent.instructions = "compacted"  # and to be told again
+          usage = (event.get("message") or {}).get("usage") if kind == "assistant" and not event.get("parent_tool_use_id") else None
+          if usage and agent.session is not None:
+            agent.session["tokens"] = sum(usage.get(f"{part}input_tokens") or 0 for part in ("", "cache_read_", "cache_creation_"))
+          if kind in ("control_request", "extension_ui_request") or (self.agent_id == "codex" and event.get("method") and "id" in event):
+            if kind != "extension_ui_request" or event.get("method") in _PI_QUESTIONS:
+              mark_tool()
+            answer = yield from self._pass_on(event, lambda: cancelled() or proc.poll() is not None, language)
+            if answer:
+              send(answer)
+            continue
+          if self.agent_id == "codex" and "id" in event:
+            if event.get("error"):
               break
+            if event["id"] == "thread":
+              agent.thread = event["result"]["thread"]["id"]
+              ask()
+            continue
+          if self.agent_id == "codex" and (event.get("params") or {}).get("threadId") != agent.thread:
+            continue  # a helper Codex started has a conversation of its own
+          if kind == "result":
+            failed = event["result"].get("status") != "SUCCESS" if self.agent_id == "agy" else bool(event.get("is_error"))
+          if talked:  # until it gets to this question, it may still speak of work it left running
+            talked = not ((kind == "user" and event.get("isReplay")) or kind == "turn/started"
+                          or (event.get("step_update") or {}).get("step_type") == "user_input")
+            if failed:
+              break
+            continue
+          if kind == "message_end":
+            failed = (event.get("message") or {}).get("stopReason") == "error"
+          elif kind == "turn/completed":
+            failed = event["params"]["turn"].get("status") != "completed"
+          elif kind == "response" and event.get("success") is False:
+            break
           speech, tool = _agent_event(self.agent_id, event, yielded_any)
           if tool:
             mark_tool()
@@ -2029,7 +2065,7 @@ class DefaultAgentBrain:
               on_answer()
             yielded_any = True
             yield speech
-          if answers and kind in ("result", "agent_settled"):
+          if kind in ("result", "agent_settled", "turn/completed"):
             finished = not failed
             break
     finally:

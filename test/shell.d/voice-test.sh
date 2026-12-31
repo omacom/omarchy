@@ -2204,17 +2204,40 @@ assert not gate_request.approved
 agent_bin = tmp / "agent-bin"
 agent_bin.mkdir()
 codex_args_file = tmp / "codex-args.json"
-(agent_bin / "codex").write_text(
-  f"""#!/usr/bin/env python3
+codex_server = """#!/usr/bin/env python3
 import json, os, sys
-prompt = sys.stdin.read()
-with open({str(codex_args_file)!r}, "w") as record:
-  json.dump({{"argv": sys.argv[1:], "cwd": os.getcwd(), "prompt": prompt}}, record)
-print(json.dumps({{"type": "item.started", "item": {{"type": "command_execution"}}}}))
-print(json.dumps({{"type": "item.completed", "item": {{"type": "agent_message", "text": "Codex says hello."}}}}))
-""",
-  encoding="utf-8",
-)
+def say(**message):
+  if "method" in message:
+    message["params"] = {{"threadId": "talk"}} | message["params"]
+  print(json.dumps(message), flush=True)
+heard = {{"argv": sys.argv[1:], "cwd": os.getcwd(), "pid": os.getpid(), "prompts": [], "answers": []}}
+for line in sys.stdin:
+  message = json.loads(line)
+  if message.get("method") == "thread/start":
+    heard["thread"] = message["params"]
+    say(id=message["id"], result={{"thread": {{"id": "talk"}}}})
+  elif message.get("method") == "turn/start":
+    assert message["params"]["threadId"] == "talk"
+    prompt = message["params"]["input"][0]["text"]
+    heard["prompts"].append(prompt)
+    say(id=message["id"], result={{}})
+    say(method="turn/started", params={{}})
+    if "Install it." in prompt:
+      for question, request in enumerate(("commandExecution/requestApproval", "tool/requestUserInput")):
+        say(id=question, method="item/" + request, params={{"command": "make install", "cwd": "/srv"}})
+        heard["answers"].append(json.loads(sys.stdin.readline()))
+    say(method="item/started", params={{"item": {{"type": "commandExecution"}}}})
+    say(method="item/agentMessage/delta", params={{"threadId": "helper", "delta": "Aside."}})
+    say(method="turn/completed", params={{"threadId": "helper", "turn": {{"status": "completed"}}}})
+    failed = "Fail." in prompt
+    for text in ("Codex says ", "hello."):
+      say(method="item/agentMessage/delta", params={{"delta": text}})
+    with open({record!r}, "w") as record:
+      json.dump(heard, record)
+    say(method="turn/completed", params={{"turn": {{"status": "failed" if failed else "completed"}}}})
+    say(method="item/agentMessage/delta", params={{"delta": "By the way."}})
+"""
+(agent_bin / "codex").write_text(codex_server.format(record=str(codex_args_file)), encoding="utf-8")
 (agent_bin / "codex").chmod(0o755)
 proj_dir = tmp / "proj"
 proj_dir.mkdir()
@@ -2238,16 +2261,37 @@ try:
     "review this repo", [], on_answer=lambda: codex_commits.append(True),
   ))
   rec_remote = json.loads(codex_args_file.read_text(encoding="utf-8"))
-  assert "--sandbox" in rec_remote["argv"] and "read-only" in rec_remote["argv"], rec_remote
-  assert "--dangerously-bypass-approvals-and-sandbox" not in rec_remote["argv"], rec_remote
+  assert rec_remote["thread"]["sandbox"] == "read-only" and rec_remote["thread"]["approvalPolicy"] == "never", rec_remote
   assert Path(rec_remote["cwd"]).resolve() == proj_dir.resolve(), rec_remote
-  assert "review this repo" in rec_remote["prompt"] and "review this repo" not in rec_remote["argv"], rec_remote
+  assert "review this repo" in rec_remote["prompts"][0] and "review this repo" not in rec_remote["argv"], rec_remote
   assert codex_reply.strip() == "Codex says hello." and len(codex_commits) == 2
-  # Local session (allow_desktop_actions=True): full access + preserved caller project directory
+  # Local session (allow_desktop_actions=True): Codex reviews its own commands + preserved caller project directory
   "".join(DefaultAgentBrain("codex").stream_reply("review this repo", []))
   rec_local = json.loads(codex_args_file.read_text(encoding="utf-8"))
-  assert "--approve-for-me" in rec_local["argv"], rec_local
+  assert rec_local["thread"]["sandbox"] == "workspace-write" and rec_local["thread"]["approvalsReviewer"] == "auto_review", rec_local
   assert Path(rec_local["cwd"]).resolve() == proj_dir.resolve(), rec_local
+
+  def exchange(question, answer):
+    return [{"role": "user", "content": question}, {"role": "assistant", "content": answer, "at": time.time()}]
+
+  # Codex stays open too, asks aloud what it can't settle itself, and says so when it breaks off.
+  open_codex = DefaultAgentBrain("codex")
+  open_codex.open()
+  talk = []
+  for question in ("One?", "Two?"):
+    assert "".join(open_codex.stream_reply(question, talk)) == "Codex says hello."
+    talk += exchange(question, "Codex says hello.")
+  asked = []
+  for part in open_codex.stream_reply("Install it.", talk):
+    if isinstance(part, Confirmation):
+      asked.append((part.command, part.directory))
+      part.approved = True
+  talk += exchange("Install it.", "Codex says hello.")
+  assert "".join(open_codex.stream_reply("Fail.", talk)) == "Codex says hello. " + voice_phrase("en", "voice.replyInterrupted")
+  open_codex.close()
+  kept_codex = json.loads(codex_args_file.read_text(encoding="utf-8"))
+  assert kept_codex["prompts"][1:3] == ["User: Two?", "User: Install it."], kept_codex
+  assert asked == [("make install", "/srv")] and kept_codex["answers"][0]["result"]["decision"] == "accept" and "error" in kept_codex["answers"][1], kept_codex
 
   cli_events = {
     "claude": [
@@ -2393,8 +2437,6 @@ for line in sys.stdin:
     print(json.dumps({{"type": "result", "is_error": False}}), flush=True)
 '""")
   open_claude, talk = DefaultAgentBrain("claude"), []
-  def exchange(question, answer):
-    return [{"role": "user", "content": question}, {"role": "assistant", "content": answer, "at": time.time()}]
   def ask_claude(question, history, **options):
     said = "".join(open_claude.stream_reply(question, history, **options))
     history += exchange(question, said)
@@ -2482,6 +2524,22 @@ for line in sys.stdin:
     assert f"--print --resume {second} /compact" in started.read_text()
     assert call(talk=[]) is None, "a session was used while it was summed up"
     summing_up.unlink()
+
+  # So does agy.
+  agent_command("agy", """exec python3 -c '
+import json, os, sys
+for line in sys.stdin:
+  for step in ({"step_type": "user_input"}, {"step_type": "agent_response", "text_delta": json.loads(line)["message"]["content"].splitlines()[-1] + str(os.getpid())}):
+    print(json.dumps({"event": "step_update", "step_update": step}))
+  print(json.dumps({"event": "result", "result": {"status": "SUCCESS"}}))
+  print(json.dumps({"event": "step_update", "step_update": {"step_type": "agent_response", "text_delta": "By the way."}}), flush=True)
+'""")
+  open_agy = DefaultAgentBrain("agy")
+  open_agy.open()
+  first = "".join(open_agy.stream_reply("One?", []))
+  second = "".join(open_agy.stream_reply("Two?", exchange("One?", first)))
+  open_agy.close()
+  assert first.startswith("User: One?") and second == first.replace("One?", "Two?"), (first, second)
 
   read_only = DefaultAgentBrain("pi", allow_desktop_actions=False)._build_command()
   assert read_only[read_only.index("--tools") + 1] == "read,grep,find,ls" and "--no-extensions" in read_only and "--no-mcp" in read_only
