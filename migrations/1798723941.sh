@@ -3,10 +3,12 @@ echo "Keep Hex working for those who use it, as Omarchy no longer ships it"
 omarchy-cmd-present hex || exit 0
 
 adapter="$HOME/.local/bin/omarchy-dictation-hex"
-[[ ! -e $adapter ]] || exit 0
+[[ ! -e $adapter && ! -L $adapter ]] || exit 0
 
 mkdir -p "${adapter%/*}"
-cat > "$adapter" <<'SH'
+temporary=$(mktemp "$adapter.XXXXXX")
+trap 'rm -f "$temporary"' EXIT
+cat > "$temporary" <<'SH'
 #!/bin/bash
 
 # Lets `omarchy dictation` and its hotkeys record with Hex. This file is
@@ -82,4 +84,5 @@ case "${1:-}" in
   *) echo "Usage: omarchy dictation <start|stop|toggle>" >&2; exit 1 ;;
 esac
 SH
-chmod +x "$adapter"
+chmod u+x "$temporary"
+mv -nT "$temporary" "$adapter"
