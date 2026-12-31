@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "gcr Aracısını Kapat"
   },
   "appearance.voice-effect": {
-    "label": "Omi Efekti"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonik Şeritler"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Omi'yle Tur"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Görünür Kısayolları Aç"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Görünür Kısayolları Kapat"
   }
 }

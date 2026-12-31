@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "gcr-ügynök kikapcsolása"
   },
   "appearance.voice-effect": {
-    "label": "Omi-effektus"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonikus szalagok"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Bemutató Omival"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Látható gyorsbillentyűk be"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Látható gyorsbillentyűk ki"
   }
 }

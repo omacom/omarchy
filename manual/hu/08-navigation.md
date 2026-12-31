@@ -1,130 +1,132 @@
-# Ablakok és munkaterek
+# Ablakok és munkaterületek
 
-Az Omarchy egy csempéző asztali környezet: az ablakok úgy rendezik el magukat, hogy kitöltsék a képernyőt, ahelyett hogy átfednék egymást, te pedig a billentyűzetről mozogsz közöttük, és ugyanígy a munkaterek (virtuális asztalok) között is. Az Omarchyban minden a billentyűzetről történik. _MINDEN!_
+Az Omarchy egy csempéző asztali környezet: az ablakok úgy rendeződnek el, hogy kitöltsék a képernyőt, ahelyett hogy átfednék egymást, és a billentyűzetről mozogsz közöttük, valamint a munkaterületek (virtuális asztalok) között. Az Omarchyban minden a billentyűzeten keresztül történik. _MINDEN!_
 
-Amikor a rendszer először elindul, egy üres munkateret kapsz a felső sávval és a dockkal, és rákattinthatsz egy alkalmazásra a dockban vagy az Omarchy logóra a felső sávban. De a gyors megoldás az, ha lenyomod a `Super + Space` billentyűkombinációt az Omarchy menü előhívásához, és innen szinte mindent el tudsz intézni.
+A leggyorsabb módja, hogy megtanuld, ha hagyod, hogy Omi megmutassa neked: válaszd a _Learn > Tour with Omi_ lehetőséget az Omarchy menüben, vagy kattints arra az értesítésre, amelyet új telepítéskor kapsz. Megnyit néhány alkalmazást, ide-oda mozgatja őket, majd hagyja, hogy te magad próbáld ki a gyorsbillentyűket. Néhány percet vesz igénybe, bekapcsolja a hangot, ha némítva van, és a `Super + D` billentyűkombinációval áll le.
 
-![Egy üres munkatér a felső sávval fent és a rögzített alkalmazások dockjával lent](images/navigation-dock.webp)
+Amikor a rendszer először elindul, egy üres munkaterületet kapsz a felső sávval és a dockkal, és kattinthatsz egy alkalmazásra a dockban vagy az Omarchy logóra a felső sávban. De a gyors mód az, ha megnyomod a `Super + Space` billentyűkombinációt az Omarchy menü előhívásához, és innen szinte mindent megtehetsz.
 
-De az Omarchy menünek még csak nem is az a rendeltetése, hogy a legtöbb esetben ez legyen a rendszer kezelésének fő módja. Ennél gyorsabb is lehetsz! Az összes legfontosabb alkalmazás közvetlenül külön gyorsbillentyűkhöz van rendelve. A terminált a `Super + Return`, a böngészőt pedig a `Super + Shift + Return` billentyűkombinációval indítod. Próbáld ki az egyiket a másik után, és meglátod működés közben a Hyprland csempézésének varázsát:
+![Egy üres munkaterület a felső sávval felül és a rögzített alkalmazások dockjával alul](images/navigation-dock.webp)
 
-![Egy böngésző és egy terminál egymás mellett csempézve](images/navigation-browser-terminal.webp)
+De az Omarchy menünek még csak nem is az a rendeltetése, hogy az esetek többségében ez legyen a rendszer kezelésének fő módja. Ennél gyorsabb is lehetsz! Az összes legfontosabb alkalmazás közvetlenül egyedi gyorsbillentyűkhöz van kötve. A terminált a `Super + Return` billentyűkombinációval, a böngészőt pedig a `Super + Shift + Return` billentyűkombinációval indítod. Próbáld meg az egyiket a másik után megtenni, és látni fogod a Hyprland csempézésének varázsát működés közben:
 
-Ezután lenyomhatod a `Super + J` billentyűkombinációt, hogy egymás mellé helyett egymásra rakd őket:
+![Egy böngésző és egy terminál egymás mellé csempézve](images/navigation-browser-terminal.webp)
+
+Ezután megnyomhatod a `Super + J` billentyűkombinációt, hogy egymás mellé helyett egymás fölé rakd őket:
 
 ![A böngésző a terminál fölé rakva](images/navigation-stacked.webp)
 
-Nyomd le újra a `Super + J` billentyűkombinációt, hogy visszaálljanak az egymás melletti helyzetükbe. Ezután próbáld ki a `Super + Shift + Arrow Right` billentyűkombinációt, miközben a böngészőben vagy, hogy felcseréld az ablakokat.
+Nyomd meg ismét a `Super + J` billentyűkombinációt, hogy visszaállítsd őket egymás melletti helyzetükbe. Ezután próbáld ki a `Super + Shift + Arrow Right` billentyűkombinációt a böngészőben az ablakok felcseréléséhez.
 
-Most próbáld ki a `Super + Shift + T` billentyűkombinációt az Activity Monitor elindításához. Ez lebegő ablakként jelenik meg, egy címsorral, amelynél fogva húzhatod, valamint gombokkal a minimalizálásához, maximalizálásához, csempézéséhez és bezárásához. Minden lebegő ablak kap ilyet, bárhol is legyen. A csempézés gombjával vagy a `Super + T` billentyűkombinációval csempézheted (és ha újra lenyomod, ismét lebegő lesz, mivel egy csempézett ablaknak nincs címsora). Most nyomd le a `Super + Shift + F` billentyűkombinációt a fájlkezelő megnyitásához. Szép négyes elrendezést kapsz:
+Most próbáld ki a `Super + Shift + T` billentyűkombinációt az Activity Monitor elindításához. Ez lebegő ablakként jelenik meg, címsorral, amelynél fogva húzhatod, valamint gombokkal a minimalizálásához, maximalizálásához, csempézéséhez és bezárásához. Minden lebegő ablak kap egyet, bárhol is legyen. Csempézheted a csempézés gombjával vagy a `Super + T` billentyűkombinációval (és nyomd meg ismét, hogy újra lebegő legyen, mivel a csempézett ablaknak nincs címsora). Most nyomd meg a `Super + Shift + F` billentyűkombinációt a fájlkezelő megnyitásához. Szép négyes elrendezésed lesz:
 
-![Négy csempézett ablak: böngésző, terminál, Activity Monitor és fájlkezelő](images/navigation-fourway-tiling.webp)
+![Négy csempézett ablak: böngésző, terminál, tevékenységfigyelő és fájlkezelő](images/navigation-fourway-tiling.webp)
 
-### Mozgás
+### Közlekedés
 
-Ezeket a gyorsbillentyűket fogod egész nap használni. A teljes lista a [gyorsbillentyűk](10-hotkeys.md) oldalon található, a `Super + K` pedig megjeleníti a képernyőn.
+Ezek azok a gyorsbillentyűk, amelyeket egész nap használni fogsz. A teljes lista a [gyorsbillentyűk](10-hotkeys.md) között található, és a `Super + K` megjeleníti a képernyőn.
 
 | Gyorsbillentyű | Funkció |
 | --- | --- |
-| `Super + Arrow` | A fókusz áthelyezése az adott irányban lévő ablakra. A kurzor annak közepére ugrik, és a képernyő szélén a fókusz átkerül az azon az oldalon lévő monitorra |
-| `Super + Shift + Arrow` | Az ablak felcserélése az adott irányban lévő ablakkal |
-| `Super + 2` | Ugrás a második munkatérre |
-| `Super + Shift + 2` | A fókuszban lévő ablak áthelyezése a második munkatérre (a `Super + Shift + 1` visszateszi) |
-| `Super + Shift + Alt + 2` | A fókuszban lévő ablak áthelyezése a második munkatérre anélkül, hogy átváltanál rá |
+| `Super + Arrow` | A fókusz áthelyezése az abban az irányban lévő ablakra. A kurzor annak közepére mozog, és a képernyő szélén a fókusz átkerül az azon az oldalon lévő monitorra |
+| `Super + Shift + Arrow` | Az ablak felcserélése az abban az irányban lévővel |
+| `Super + 2` | Ugrás a második munkaterületre |
+| `Super + Shift + 2` | A fókuszban lévő ablak áthelyezése a második munkaterületre (a `Super + Shift + 1` visszateszi) |
+| `Super + Shift + Alt + 2` | A fókuszban lévő ablak áthelyezése a második munkaterületre anélkül, hogy átváltanál rá |
 | `Super + W` vagy `Super + Q` | Az ablak bezárása |
 | `Ctrl + Alt + Delete` | Az összes ablak bezárása |
 | `Super + F` | Teljes képernyő |
 | `Super + Alt + F` | Teljes szélesség, a felső sáv megtartásával |
-| `Super + Ctrl + F` | Teljes képernyő az ablakon belül (YouTube-hoz jó!) |
+| `Super + Ctrl + F` | Teljes képernyő az ablakon belül (jó a YouTube-hoz!) |
 
 Ha lenyomva tartod a `Super` billentyűt, és az egérrel egy ablakra kattintasz, át tudod rendezni, hol helyezkedjen el. Ha lenyomva tartod a `Super` billentyűt, és az egér jobb gombját használod, szabadon átméretezheted az ablakot.
 
-### Több monitor
+### Több monitor esetén
 
-Több monitor esetén minden monitornak saját 1-től 10-ig terjedő munkaterei vannak, és minden monitor felső sávja a saját munkatereit mutatja, valamint azt, amelyiket éppen megjeleníti.
+Több monitor esetén minden monitornak saját 1-től 10-ig terjedő munkaterületei vannak, és minden monitor felső sávja a saját munkaterületeit és azt mutatja, amelyet éppen megjelenít.
 
-- `Super + 2` az éppen használt monitor második munkaterére visz.
-- `Super + Tab` végigléptet az éppen használt monitor munkaterein.
-- `Super + Shift + Ctrl + Arrows` az éppen használt ablakot az adott irányban lévő monitorra helyezi át, annak éppen megjelenített munkaterére.
-- `Super + Shift + Alt + Arrows` az éppen használt munkateret áthelyezi az adott irányban lévő monitorra, ahol ugyanazt a számot kapja, ha az szabad.
+- A `Super + 2` annak a monitornak a második munkaterületére visz, amelyen éppen vagy.
+- A `Super + Tab` végigléptet annak a monitornak a munkaterületein, amelyen éppen vagy.
+- A `Super + Shift + Ctrl + Arrows` áthelyezi azt az ablakot, amelyen éppen vagy, az abban az irányban lévő monitorra, az általa megjelenített munkaterületre.
+- A `Super + Shift + Alt + Arrows` áthelyezi azt a munkaterületet, amelyen éppen vagy, az abban az irányban lévő monitorra, ahol ugyanazt a számot veszi fel, ha szabad.
 
-Egy monitor kihúzásakor is megtartja a munkatereit: azok csatlakoznak egy másik képernyő munkatereihez, annak már meglévő munkaterei után számozva, és visszakapják régi számaikat, amikor a monitor visszatér.
+A monitor megtartja a munkaterületeit, amikor kihúzod: azok csatlakoznak egy másik képernyő munkaterületeihez, az ott már meglévők után számozva, és visszakerülnek régi számaik alá, amikor a monitor visszatér.
 
-### Dwindle kontra görgető elrendezés
+### Dwindle és görgető elrendezés
 
-Az Omarchy alapértelmezett elrendezését dwindle-nek hívják. Egyetlen munkatér összes megnyitott ablakát folyamatosan láthatóan tartja, még akkor is, ha ehhez össze kell zsugorítania őket.
+Az Omarchy alapértelmezett elrendezését dwindle-nek hívják. Egyetlen munkaterületen megnyitott összes ablakodat folyamatosan láthatóan tartja, még akkor is, ha ehhez le kell kicsinyítenie őket.
 
-![A dwindle elrendezés három ablakkal, amelyek egy munkatéren osztoznak](images/navigation-dwindle-layout.webp)
+![A dwindle elrendezés három ablakkal, amelyek egy munkaterületen osztoznak](images/navigation-dwindle-layout.webp)
 
-De azt is választhatod, hogy egy munkateret görgető elrendezéssé alakítasz, ahol az ablakok egymás mellett sorakoznak, a kijelző látható szélén túl is. Vagy lebegővé is teheted, ahol az ablakok szabadon átfedik egymást, és te helyezed el őket.
+De azt is választhatod, hogy egy munkaterületet görgető elrendezéssé alakítasz, ahol az ablakok egymás mellett sorakoznak, a kijelző látható szélén túl. Vagy lebegővé teheted, ahol az ablakok szabadon átfedik egymást, és te magad helyezed el őket.
 
-![A görgető elrendezés két teljes magasságú ablakkal és egy értesítéssel, amely szerint a munkatér elrendezése görgetőre van állítva](images/navigation-scrolling-layout.webp)
+![A görgető elrendezés két teljes magasságú ablakkal és egy értesítéssel, amely szerint a munkaterület elrendezése görgetőre van állítva](images/navigation-scrolling-layout.webp)
 
-A `Super + L` lenyomása egyetlen munkateret lebegővé alakít, újbóli lenyomása görgetővé alakítja, egy harmadik lenyomás pedig visszaállítja dwindle elrendezésre. A `Super + Alt + L` fordított irányban halad végig rajtuk.
+A `Super + L` megnyomása egyetlen munkaterületet lebegővé alakít, ismételt megnyomása görgetővé teszi, harmadik megnyomása pedig visszaviszi dwindle elrendezésbe. A `Super + Alt + L` a másik irányban halad végig rajtuk.
 
-A felső sáv az éppen használt munkateret az elrendezésével jelöli: egy négyzet a dwindle, egy háromszög a lebegő, és egy kör a görgető elrendezéshez. A jelölésre kattintás is lépteti az elrendezést, akárcsak a kijelzőgomb azokon a laptopokon, amelyeken van ilyen.
+A felső sáv az elrendezésével jelöli azt a munkaterületet, amelyen éppen vagy: négyzettel a dwindle, háromszöggel a lebegő és körrel a görgető elrendezést. Erre a jelre kattintva szintén végigléptetheted az elrendezést, akárcsak a kijelző gombjával azokon a laptopokon, amelyeken van ilyen.
 
-A választás munkaterenként érvényes, és megmarad. Így az 1. munkateret dwindle elrendezésen tarthatod böngészéshez, a 2. munkateret görgetőn kódoláshoz, és újraindítás után is így térnek vissza.
+A választás munkaterületenként történik, és megmarad. Így az 1. munkaterületet dwindle elrendezésen tarthatod böngészéshez, a 2. munkaterületet pedig görgetőn kódoláshoz, és újraindítás után is így térnek vissza.
 
-Egy olyan ablak, amely amúgy is lebeg (amelyet a `Super + T` billentyűkombinációval pattintottál ki, vagy egy olyan alkalmazás, amely mindig lebegve nyílik meg), lebegő marad, amikor a munkatér visszavált csempézésre.
+Az az ablak, amely egyébként is lebeg (amelyet a `Super + T` billentyűkombinációval emeltél ki, vagy egy olyan alkalmazás, amely mindig lebegve nyílik meg), lebegve marad, amikor a munkaterület visszavált csempézésre.
 
 ### Az alapértelmezett elrendezés
 
-Az új munkaterek, és minden olyan munkatér, amelynek nem adtál saját elrendezést a `Super + L` billentyűkombinációval, az alapértelmezett elrendezést használják. A _Megjelenés > Munkatér-elrendezés_ alatt választhatod ki: Csempézés, Lebegő vagy Görgető. Az `omarchy hyprland workspace layout default scrolling` parancs terminálból állítja be.
+Az új munkaterületek, és minden olyan, amelynek nem adtál saját elrendezést a `Super + L` billentyűkombinációval, az alapértelmezett elrendezést használják. Válaszd ki az _Appearance > Workspace Layout_ alatt: Tiling, Floating vagy Scrolling. A `omarchy hyprland workspace layout default scrolling` terminálból állítja be.
 
-Az alapértelmezett elrendezés megváltoztatása minden ablak nélküli munkateret visszaállít arra, míg egy olyan munkatér, amelyen ablakok vannak, megtartja a meglévő elrendezését. Egy dockba minimalizált ablak továbbra is az elhagyott munkatéren lévő ablaknak számít.
+Az alapértelmezés megváltoztatása minden ablak nélküli munkaterületet visszaállít arra, míg az, amelyiken ablakok vannak, megtartja a meglévő elrendezését. A dockba minimalizált ablak továbbra is annak a munkaterületnek az ablakaként számít, amelyet elhagyott.
 
-### Lebegő munkaterek
+### Lebegő munkaterületek
 
-Egy lebegő munkatér hagyományos asztalként működik: az ablakok átfedik egymást, és te mozgatod és méretezed őket. Minden ablak a témád színeit használó címsort kap, minimalizáló, maximalizáló, csempéző és bezáró gombokkal.
+A lebegő munkaterület úgy működik, mint egy hagyományos asztal: az ablakok átfedik egymást, és te magad mozgatod és méretezed őket. Minden ablak a témád színeiben pompázó címsort kap, minimalizálás, maximalizálás, csempézés és bezárás gombokkal.
 
-![Egy lebegő munkatér átfedő ablakokkal, mindegyik címsorral és minimalizáló, maximalizáló, csempéző és bezáró gombokkal](images/navigation-floating-workspace.webp)
+![Egy lebegő munkaterület átfedő ablakokkal, mindegyik címsorral, valamint minimalizálás, maximalizálás, csempézés és bezárás gombokkal](images/navigation-floating-workspace.webp)
 
 - Kattints egy ablakra, hogy előtérbe hozd.
-- Méretezd át bármelyik széléről vagy sarkáról.
-- Kattints duplán egy címsorra az ablak maximalizálásához úgy, hogy a felső sáv látható maradjon, és kattints duplán újra a régi méret visszaállításához.
-- A `Super + M` a fókuszban lévő ablakot is minimalizálja. Egy minimalizált ablak a dockban várakozik; kattints az alkalmazására, hogy visszahozd.
+- Méretezd át bármelyik éléről vagy sarkáról.
+- Kattints duplán egy címsorra az ablak maximalizálásához, miközben a felső sáv látható marad, és ismét a régi méretének visszaállításához.
+- A `Super + M` szintén minimalizálja a fókuszban lévő ablakot. A minimalizált ablak a dockban várakozik; kattints az alkalmazására, hogy visszahozd.
 
-A Chrome és más Chromium-alapú böngészők ugyanezt a címsort kapják, mert az Omarchy úgy állítja be őket, hogy a rendszer címsorát használják. Egy olyan böngésző, amelyet visszaállítottál a saját keretére, kihagyja a címsort, és helyette a saját fejlécét használja; a `Super + Alt + F` maximalizálja, a `Super + M` pedig minimalizálja.
+A Chrome és más Chromium-alapú böngészők ugyanezt a címsort kapják, mert az Omarchy úgy állítja be őket, hogy a rendszer címsorát használják. Az a böngésző, amelyet visszaállítottál a saját keretére, kihagyja a címsort, és helyette a saját fejlécét használja; a `Super + Alt + F` maximalizálja, a `Super + M` pedig minimalizálja.
 
 ### A dock
 
-Minden munkatérnek van dockja a rögzített alkalmazásaiddal, mindennel, ami fut, és egy alkalmazások gombbal, amely minden alkalmazás rácsát nyitja meg. A `Super + Alt + Space` billentyűkombináció és az Omarchy menüben az _Alkalmazások_ menüpont is megnyitja ezt a rácsot. A dock kívül marad, amíg egy munkatér üres, és amint a munkatéren ablak van, elrejtőzik, amíg a mutató el nem éri a szélét. Egy teljes képernyős ablak teljesen elrejti.
+Minden munkaterületnek van egy dockja a rögzített alkalmazásaiddal, mindennel, ami fut, és egy alkalmazások gombbal, amely minden alkalmazás rácsát megnyitja. A `Super + Alt + Space` és az Omarchy menüben az _Apps_ szintén megnyitja ezt a rácsot. A dock kint marad, amíg a munkaterület üres, és amint a munkaterületen ablak van, elrejtőzik, amíg a mutató el nem éri a szélét. A teljes képernyős ablak teljesen elrejti.
 
 ![A dock két csempézett ablak, a fájlkezelő és a Neovim fölött megjelenítve](images/navigation-dock-windows.webp)
 
-![Az alkalmazásrács egy keresőmezővel és minden telepített alkalmazás ikonjával](images/navigation-apps-grid.webp)
+![Az alkalmazások rácsa keresőmezővel és minden telepített alkalmazás ikonjával](images/navigation-apps-grid.webp)
 
-| Ezt tedd | Ehhez |
+| Tedd ezt | Ehhez |
 | --- | --- |
-| Kattints egy alkalmazásra | Megnyitása, vagy az ablakának előtérbe hozása. Kattints újra az ablakai közötti léptetéshez |
-| Középső kattintás egy alkalmazásra | Új ablak megnyitása |
-| Jobb kattintás egy alkalmazásra | A dockban tartása, kivétele a dockból, vagy kilépés belőle |
-| Egy ikon húzása a dock mentén | Áthelyezése. Ha egy futó alkalmazást a többi közé húzol, ott marad |
-| Az alkalmazások gomb húzása a képernyő egy másik széle felé | A dock áthelyezése oda |
-| Jobb kattintás az alkalmazások gombra | A _Pozíció_, az _Elrendezés_, a _Láthatóság_ és a _Háttér_ beállítása |
-| Jobb kattintás egy alkalmazásra a rácson, vagy a `Delete` lenyomása | Az alkalmazás eltávolítása |
+| Kattints egy alkalmazásra | Nyisd meg, vagy hozd előtérbe az ablakát. Kattints ismét az ablakai közötti léptetéshez |
+| Középső kattintás egy alkalmazásra | Nyiss meg egy új ablakot |
+| Jobb kattintás egy alkalmazásra | Tartsd a dockban, vedd ki belőle, vagy lépj ki belőle |
+| Húzz egy ikont a dock mentén | Mozgasd. Ha egy futó alkalmazást a többi közé húzol, ott marad |
+| Húzd az alkalmazások gombot a képernyő egy másik széle felé | Mozgasd oda a dockot |
+| Jobb kattintás az alkalmazások gombra | Állítsd be a _Position_, _Layout_, _Visibility_ és _Background_ értékeket |
+| Jobb kattintás egy alkalmazásra a rácson, vagy nyomd meg a `Delete` billentyűt | Távolítsd el |
 
-Néhány alkalmazás máshogy válaszol egy kattintásra. A Files csak az éppen használt munkatérről hoz vissza egy ablakot, egyébként újat nyit. A Terminal és az Agent mindig újabb ablakot indít, bár egy minimalizált ablak tér vissza először. Azok az alkalmazások, amelyeket a dockban tartasz, halványan jelennek meg, amíg nem futnak.
+Néhány alkalmazás máshogy válaszol egy kattintásra. A Files csak arról a munkaterületről hoz vissza egy ablakot, amelyen éppen vagy, egyébként újat nyit. A Terminal és az Agent mindig újabb ablakot indít, bár egy minimalizált ablak jön vissza előbb. Azok az alkalmazások, amelyeket a dockban tartasz, elhalványulnak, amíg nem futnak.
 
-Az alkalmazások gomb menüje, az Omarchy menüben a _Megjelenés_ menüpont és a terminálban kiadott parancsok mind ugyanazokat a beállításokat módosítják:
+Az alkalmazások gomb menüje, az Omarchy menüben az _Appearance_, és a terminálban kiadott parancsok mind ugyanazokat a beállításokat módosítják:
 
 | Beállítás | Mit csinál | Az Omarchy menüben | Terminálból |
 | --- | --- | --- | --- |
-| _Pozíció_ | Kiválasztja, a képernyő melyik szélén helyezkedjen el a dock | _Megjelenés > Dock > Pozíció_ | `omarchy dock position left` |
-| _Elrendezés_ | Beállítja [az alapértelmezett elrendezést](#the-default-layout) | _Megjelenés > Munkatér-elrendezés_ | `omarchy hyprland workspace layout default scrolling` |
-| _Láthatóság_ | A dockot mindig bekapcsolva tartja, az első alkalmazás elrejti, vagy mindig rejtve tartja | _Megjelenés > Dock > Láthatóság_ | `omarchy dock visibility always` |
-| _Háttér_ | Az ikonokat mindig _Glassy_ vagy _Clear_ módban tartja | _Megjelenés > Dock > Háttér_ | `omarchy dock background glassy` |
+| _Position_ | Kiválasztja, a képernyő melyik szélén üljön a dock | _Appearance > Dock > Position_ | `omarchy dock position left` |
+| _Layout_ | Beállítja [az alapértelmezett elrendezést](#the-default-layout) | _Appearance > Workspace Layout_ | `omarchy hyprland workspace layout default scrolling` |
+| _Visibility_ | A dockot mindig bekapcsolva tartja, az első alkalmazással elrejti, vagy mindig rejtve tartja | _Appearance > Dock > Visibility_ | `omarchy dock visibility always` |
+| _Background_ | Az ikonokat mindig _Glassy_ vagy _Clear_ állapotban tartja | _Appearance > Dock > Background_ | `omarchy dock background glassy` |
 
-Hacsak nem állítasz be hátteret, az ikonok egy üres munkatéren csupaszon állnak, egy ablakkal rendelkező munkatéren pedig egy üveges polcon, amely elhomályosítja, ami mögöttük van.
+Hacsak nem állítasz be hátteret, az ikonok csupaszon állnak egy üres munkaterületen, és egy üveges polcon, amely elhomályosítja, ami mögöttük van, amint a munkaterületen ablak van.
 
-A dock kikapcsolásához használd a _Megjelenés > Dock > Láthatóság > Letiltás_ lehetőséget vagy az `omarchy dock visibility off` parancsot. Ezután csak akkor jön elő, miközben egy ablak minimalizálva van, hogy visszahozhasd azt az ablakot, kivéve, ha a sáv [ablaklistával vagy menüsorral](09-the-top-bar.md#a-taskbar-or-a-menu-bar) rendelkezik.
+A dock kikapcsolásához használd az _Appearance > Dock > Visibility > Disable_ lehetőséget vagy a `omarchy dock visibility off` parancsot. Ezután csak akkor jön elő, amíg egy ablak minimalizálva van, hogy visszahozhasd azt az ablakot, hacsak a sávnak nincs [ablaklistája vagy menüsora](09-the-top-bar.md#a-taskbar-or-a-menu-bar).
 
 ### Asztali ikonok
 
-Az asztal úgy, ahogy kapod, csupasz. A _Megjelenés > Asztali ikonok_ ikonokat helyez el a bal vagy jobb oldalán a számítógépedhez, a saját mappádhoz, a dokumentumokhoz, a lemezhez, a hálózathoz, a böngészőhöz, a terminálhoz, a beállításokhoz és a kukához. Kattints duplán az egyikre a megnyitásához.
+Az asztal alapból csupasz. Az _Appearance > Desktop Icons_ ikonokat helyez le annak bal vagy jobb oldalára a számítógépedhez, a saját mappádhoz, a dokumentumokhoz, a lemezhez, a hálózathoz, a böngészőhöz, a terminálhoz, a beállításokhoz és a kukához. Kattints duplán egyre a megnyitásához.
 
-Ha csak néhányat szeretnél közülük, nevezd meg a kívántakat, sorrendben:
+Ha csak néhányat szeretnél közülük, nevezd meg sorrendben azokat, amelyeket szeretnél:
 
 ```bash
 omarchy desktop icons left home documents trash
@@ -133,32 +135,32 @@ omarchy desktop icons off
 
 ### Ablakok csoportosítása
 
-Egy csoport több ablak, amelyek egy csempén osztoznak, mint a lapok. Az ablakokat a `Super + G` billentyűkombinációval csoportosítod. Amint egy csoportban vagy, minden ablak, amelyet eközben indítasz, a csoporthoz fog tartozni. A csoportosított ablakok között a `Super + Ctrl + Arrow Left/Right` billentyűkombinációval mozoghatsz, vagy a `Super + Alt + 1/2/3/4` billentyűkombinációval közvetlenül, sorrendben léphetsz a csoportosított ablakokra.
+A csoport több ablak, amelyek egyetlen csempén osztoznak, mint a fülek. Az ablakokat a `Super + G` billentyűkombinációval csoportosítod. Amint egy csoportban vagy, minden ablak, amelyet ennek aktív állapota alatt indítasz, a csoporthoz fog tartozni. E csoportosított ablakok között a `Super + Ctrl + Arrow Left/Right` billentyűkombinációval mozoghatsz, vagy a `Super + Alt + 1/2/3/4` billentyűkombinációval közvetlenül sorrendben léphetsz a csoportosított ablakokra.
 
-Egy ablakot a `Super + Alt + G` billentyűkombinációval vehetsz ki a csoportosításból, vagy a `Super + G` újbóli lenyomásával az egész csoportot felbonthatod. Végül a csoporton kívüli ablakokat a `Super + Alt + Arrows` billentyűkombinációval helyezheted át a csoportba.
+Egy ablakot a `Super + Alt + G` billentyűkombinációval mozgathatsz ki a csoportosításból, vagy a `Super + G` ismételt megnyomásával az egész csoportot szétbonthatod. Végül a csoporton kívüli ablakokat a `Super + Alt + Arrows` billentyűkombinációval mozgathatod be a csoportba.
 
-### Ablakok kipattintása
+### Ablakok kiemelése
 
-Egy ablakot a `Super + O` billentyűkombinációval pattinthatsz ki a munkatérhez rendelt helyéről. Ez lebegő ablakként rögzíti, amely követ téged, bármelyik munkatérre is mész. Nagyszerű videolejátszókhoz és hasonlókhoz.
+Egy ablakot a `Super + O` billentyűkombinációval emelhetsz ki a munkaterület-kiosztásából. Ez rögzíti lebegő ablakként, amely követ téged bármelyik munkaterületre is mész. Nagyszerű videolejátszókhoz és hasonlókhoz.
 
-![Az Activity Monitor kipattintva és két csempézett ablak fölött lebegve](images/navigation-popped-window.webp)
+![A tevékenységfigyelő kiemelve és két csempézett ablak fölött lebegve](images/navigation-popped-window.webp)
 
-### Scratchpad-munkatér
+### Scratchpad munkaterület
 
-Van egy speciális, teljes méretű scratchpad-munkatér, amely rárakódik arra a munkatérre, amelyen éppen vagy. A rajta lévő tartalmat a `Super + S` billentyűkombinációval érheted el, és a `Super + Alt + S` billentyűkombinációval helyezhetsz oda ablakokat.
+Van egy speciális, teljes méretű scratchpad munkaterület, amely rárakódik bármelyik munkaterületre, amelyen éppen vagy. Azon, ami rajta van, a `Super + S` billentyűkombinációval férsz hozzá, és a `Super + Alt + S` billentyűkombinációval helyezel oda ablakokat.
 
-Jól működik olyan vezérlőkhöz vagy egy terminálhoz, amelyet gyorsan szeretnél használni anélkül, hogy elhagynád az aktuális munkateret.
+Jól működik vezérlőkhöz vagy egy terminálhoz, amellyel gyorsan szeretnél interakcióba lépni anélkül, hogy elhagynád az aktuális munkaterületet.
 
-### Quake-konzol
+### Quake konzol
 
-Végül van egy félmagasságú Quake-konzol, amely legördül arra a munkatérre, amelyen éppen vagy. A `Super + the key above Tab` (az US kiosztásokon a grave) billentyűkombinációval kapcsolhatod be és ki, és a `Super + Shift + the key above Tab` billentyűkombinációval helyezhetsz oda egy ablakot.
+Végül van egy félmagasságú Quake konzol, amely legördül bármelyik munkaterület fölé, amelyen éppen vagy. A `Super + the key above Tab` billentyűkombinációval kapcsolhatod be és ki (US kiosztásokon a grave), és a `Super + Shift + the key above Tab` billentyűkombinációval helyezhetsz oda egy ablakot.
 
-Első megnyitásakor egy terminált indít. Ha inkább az alapértelmezett [agent](32-ai.md) lenne ott, válaszd ki a _Beállítás > Billentyűzet > Qconsole_ alatt. Azok a gépek, amelyeket e beállítás létezése előtt telepítettek, az agenten maradnak, amíg meg nem változtatod.
+Amikor először megnyílik, egy terminált indít. Ha inkább az alapértelmezett [agent](32-ai.md) lenne ott, válaszd ki a _Setup > Keyboard > Qconsole_ alatt. Azok a gépek, amelyeket azelőtt telepítettek, hogy ez a beállítás létezett volna, az agenten maradnak, amíg meg nem változtatod.
 
-Amíg a konzol egyetlen ablakot tartalmaz, középre igazított panelként gördül le, ahelyett hogy átívelné a képernyőt. Tegyél rá egy második alkalmazást, és visszavált teljes szélességre, így a kettőnek van helye egymás mellett elhelyezkedni.
+Amíg a konzol egyetlen ablakot tartalmaz, középre igazított panelként gördül le, ahelyett hogy átívelne a képernyőn. Tégy rá egy második alkalmazást, és visszamegy teljes szélességre, hogy a kettőnek legyen helye egymás mellett ülni.
 
-Ahhoz, hogy egy ablakot lemozgass akár a scratchpadről, akár a konzolról, küldd közvetlenül egy másik munkatérre például a `Super + Shift + 1` billentyűkombinációval.
+Ha egy ablakot le szeretnél mozgatni akár a scratchpadről, akár a konzolról, küldd közvetlenül egy másik munkaterületre valami olyasmivel, mint a `Super + Shift + 1`.
 
-### Kell egy kis idő, mire megszokod!
+### Kell egy kis megszokás!
 
-Eltart egy kis ideig, mire megszokod, hogy így navigálj az asztalodon, de ha egyszer megszokod, nehéz lesz visszatérni egy hagyományos, egérvezérelt asztali élményhez!
+Kell egy kis idő, amíg megszokod, hogy így navigálj az asztalodon, de amint megszokod, nehéz lesz visszatérni a hagyományos, egérvezérelt asztali élményhez!

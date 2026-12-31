@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "Matikan Ejen gcr"
   },
   "appearance.voice-effect": {
-    "label": "Kesan Omi"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Reben Harmonik"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Lawatan bersama Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Kekunci Pintas Hidup"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Kekunci Pintas Mati"
   }
 }

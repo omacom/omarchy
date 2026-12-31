@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "Απενεργοποίηση agent gcr"
   },
   "appearance.voice-effect": {
-    "label": "Εφέ Omi"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Αρμονικές κορδέλες"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Ξενάγηση με την Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Ενεργοποίηση ορατών συντομεύσεων"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Απενεργοποίηση ορατών συντομεύσεων"
   }
 }

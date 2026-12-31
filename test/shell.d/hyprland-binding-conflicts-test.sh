@@ -143,22 +143,22 @@ is_allowed_duplicate() {
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
 
-# A fresh home keeps the preinstalled app bindings on, and a stub Voxtype adds
+# A fresh home keeps the preinstalled app bindings on, and a stub Hex adds
 # its conditional ones, so the check covers the largest set a user can get.
 home="$tmpdir/home"
 stub_bin="$tmpdir/bin"
 mkdir -p "$home/.config/omarchy/defaults" "$stub_bin"
-printf 'voxtype\n' > "$home/.config/omarchy/defaults/dictation"
+printf 'hex\n' > "$home/.config/omarchy/defaults/dictation"
 # The dictation keys are bound only once the selected backend is installed.
-printf '#!/bin/bash\nexit 0\n' > "$stub_bin/voxtype"
-chmod +x "$stub_bin/voxtype"
+printf '#!/bin/bash\nexit 0\n' > "$stub_bin/hex"
+chmod +x "$stub_bin/hex"
 
 bindings=$(PATH="$stub_bin:$PATH" list_bindings "$home")
 [[ -n $bindings ]] || fail "default bindings load for the conflict check"
 
 grep -Fq $'SUPER + RETURN\tTerminal' <<<"$bindings" || fail "conflict check sees the essential bindings"
 grep -Fq $'SUPER + SHIFT + ALT + A\tGrok' <<<"$bindings" || fail "conflict check sees the preinstalled bindings"
-grep -Fq $'ALT + SPACE\tToggle dictation' <<<"$bindings" || fail "conflict check sees the Voxtype bindings"
+grep -Fq $'ALT + SPACE\tToggle dictation' <<<"$bindings" || fail "conflict check sees the dictation bindings"
 pass "conflict check covers the full default binding set"
 
 duplicates=$(duplicate_signatures <<<"$bindings")
@@ -207,7 +207,7 @@ rebound=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
 pass "rebinding replaces the default file manager without stacking actions"
 
 rebound=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
-  'o.rebind("ALT + SPACE", "Dictation on release", "voxtype record toggle", { release = true })' | \
+  'o.rebind("ALT + SPACE", "Dictation on release", "omarchy dictation toggle", { release = true })' | \
   awk -F'\t' '$2 == "ALT + SPACE"')
 [[ $rebound == $'ALT+SPACE (release)\tALT + SPACE\tDictation on release' ]] ||
   fail "rebinding replaces all bindings for a key and preserves binding options" "$rebound"

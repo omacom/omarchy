@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "Wyłącz agenta gcr"
   },
   "appearance.voice-effect": {
-    "label": "Efekt Omi"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniczne wstęgi"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Wycieczka z Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Widoczne skróty włączone"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Widoczne skróty wyłączone"
   }
 }
