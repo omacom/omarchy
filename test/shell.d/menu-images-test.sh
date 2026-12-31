@@ -180,6 +180,15 @@ while IFS=$'\t' read -r row_image row_thumbnail; do
 done <<<"$rows"
 pass "image menu prints its rows for the shell to hold"
 
+thumbnails=("$cache_dir"/*.jpg)
+: >"${thumbnails[0]}"
+rm "${thumbnails[1]}"
+PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
+  "$ROOT/bin/omarchy-menu-images" --cache-only "$images"
+[[ -s ${thumbnails[0]} && -s ${thumbnails[1]} ]] ||
+  fail "image menu repairs empty and missing thumbnails behind cached rows"
+pass "image menu repairs empty and missing thumbnails behind cached rows"
+
 # An editor saving in place changes the file but not its directory's mtime.
 [[ -f $cache_dir/$cache_key.rows && -f $cache_dir/$cache_key.fast-signature ]] ||
   fail "image menu caches the rows it prints"
