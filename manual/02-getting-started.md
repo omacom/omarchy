@@ -59,6 +59,26 @@ There's no option to install without encryption. It's the safe, responsible choi
 
 For a machine that has to boot with nobody there to type the disk password, like a remote machine or one you've handed to an agent, turn on [Passwordless login](49-security.md#passwordless-login) instead.
 
+### Run Omarchy without starting the desktop
+
+After finishing first-run setup, you can boot an Omarchy machine to a text console and use it over SSH. Enable SSH from _Setup > Security > SSHD_ and verify you can log in from another machine before changing the boot target. See [Security](48-security.md) for how Omarchy configures SSH.
+
+Set the boot target and reboot when ready.
+
+```sh
+sudo systemctl set-default multi-user.target
+```
+
+On the next boot, system services such as SSH can start without the graphical login. The encrypted disk still needs to unlock before those services can run. See [Passwordless login](48-security.md#passwordless-login) if the machine needs to restart unattended.
+
+If a user service needs to start before you log in, enable lingering for that account with `sudo loginctl enable-linger "$USER"` while signed in as that user. Enable the service separately with `systemctl --user enable <service>`. Use this for services that can run without a graphical session. Services tied to `graphical-session.target` still need a desktop session.
+
+To restore the graphical login on the next boot, run the following command and reboot when ready.
+
+```sh
+sudo systemctl set-default graphical.target
+```
+
 ### Language
 
 Omarchy speaks 50 languages, the same set as omarchy.org, and English is the default. To switch, open the Omarchy menu and go to _Setup > Region > Language_, or run `omarchy language <code>` in a terminal (`omarchy language list` shows the codes). The menu, desktop, and Omarchy's own notifications change language immediately, and every app you open afterwards follows too. Apps that were already open switch once you restart them.
