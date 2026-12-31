@@ -128,6 +128,50 @@ run_update x86 "$tmp/failing" systemd-boot 0
 (( status == 1 )) && ! reboot_offered || fail "a failed rebuild before the channel handoff must block reboot" "$(cat "$tmp/err")"
 pass "a failed rebuild during the channel switch blocks reboot"
 
+# After a channel switch fails a same-version rebuild, a retry with a fresh log
+# and no kernel rebuild must keep initramfs-warning and still refuse reboot even
+# when omarchy-boot-sync verify passes on the unchanged kernel version.
+ln -sfn "$ROOT/bin/omarchy-update-analyze-logs" "$SUDO_TEST_ROOT/bin/omarchy-update-analyze-logs"
+ln -sfn "$ROOT/bin/omarchy-update-restart" "$SUDO_TEST_ROOT/bin/omarchy-update-restart"
+cat >"$SUDO_TEST_ROOT/bin/omarchy-hw-aarch64-apple" <<'STUB'
+#!/bin/bash
+exit 1
+STUB
+cat >"$SUDO_TEST_ROOT/bin/gum" <<'STUB'
+#!/bin/bash
+printf 'step:gum %s\n' "$*" >>"$SUDO_TEST_LOG"
+exit 1
+STUB
+cat >"$SUDO_TEST_ROOT/bin/omarchy-system" <<'STUB'
+#!/bin/bash
+printf 'step:omarchy-system %s\n' "$*" >>"$SUDO_TEST_LOG"
+exit 0
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-hw-aarch64-apple" "$SUDO_TEST_ROOT/bin/gum" "$SUDO_TEST_ROOT/bin/omarchy-system"
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" "$XDG_STATE_HOME/omarchy/initramfs-warning" \
+  "$OMARCHY_SYSTEM_STATE_DIR/boot-unverified" "$XDG_STATE_HOME/omarchy/boot-unverified"
+echo "omarchy-boot-rebuild: pacman install hook failed" >"$boundary_tmp/update.log"
+OMARCHY_KERNEL_MODULES_PATH="$tmp/no-mods" run_update x86 "$tmp/failing" systemd-boot 0
+(( status == 1 )) || fail "channel switch rebuild failure must fail first pass" "status $status"
+[[ -f $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "channel switch rebuild failure did not persist initramfs-warning"
+: >"$boundary_tmp/update.log"
+OMARCHY_KERNEL_MODULES_PATH="$tmp/no-mods" run_update x86 "$tmp/failing" systemd-boot 0
+(( status == 0 )) || fail "retry update after channel switch failed unexpectedly" "status $status: $(cat "$tmp/err")"
+[[ -f $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "retry without a rebuild cleared initramfs-warning from the failed channel switch"
+[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/boot-unverified && ! -e $XDG_STATE_HOME/omarchy/boot-unverified ]] ||
+  fail "retry with passing verify did not clear boot-unverified"
+! grep -qE '^step:(gum|omarchy-system)' "$SUDO_TEST_LOG" && ! grep -q 'reboot' "$tmp/out" ||
+  fail "retry offered a reboot despite unresolved channel-switch rebuild failure" "$(cat "$SUDO_TEST_LOG" "$tmp/out")"
+grep -qF -- "$("$SUDO_TEST_ROOT/bin/omarchy-i18n" update.bootUnverified "omarchy update")" "$tmp/err" ||
+  fail "retry did not warn that boot images are still unverified" "$(cat "$tmp/err")"
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" "$XDG_STATE_HOME/omarchy/initramfs-warning" \
+  "$SUDO_TEST_ROOT/bin/omarchy-hw-aarch64-apple" "$SUDO_TEST_ROOT/bin/gum" "$SUDO_TEST_ROOT/bin/omarchy-system"
+ln -sfn test-step "$SUDO_TEST_ROOT/bin/omarchy-update-analyze-logs"
+ln -sfn test-step "$SUDO_TEST_ROOT/bin/omarchy-update-restart"
+pass "a failed rebuild during a channel switch persists initramfs-warning across retries without a rebuild"
+
 # A firmware update can leave the kernel version unchanged even when its rebuild failed.
 rm -f "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
 cat >"$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" <<'STUB'
