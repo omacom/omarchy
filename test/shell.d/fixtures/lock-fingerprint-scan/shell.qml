@@ -271,24 +271,15 @@ ShellRoot {
   property var wiringService: null
   property bool wiringDone: false
 
-  function probeProcess(service) {
-    var objects = service.data || []
-    for (var i = 0; i < objects.length; i++) {
-      var command = objects[i].command
-      if (command && String(command).indexOf("fprintd-list") !== -1) return objects[i]
-    }
-    return null
-  }
-
   function startWiring() {
     var service = load("/shell/plugins/lock/Service.qml").createObject(host, { omarchyPath: rootPath })
     if (!service) throw new Error("Service failed to instantiate for the wiring check")
     wiringService = service
     wiringTimeout.start()
-    var probe = probeProcess(service)
-    check(probe !== null, "the service has its enrolment probe")
-    if (probe && probe.running) probe.exited.connect(function() { Qt.callLater(root.armWiring) })
-    else Qt.callLater(root.armWiring)
+    if (service.fingerprintChoiceChecked) Qt.callLater(root.armWiring)
+    else service.fingerprintChoiceCheckedChanged.connect(function() {
+      if (service.fingerprintChoiceChecked) Qt.callLater(root.armWiring)
+    })
   }
 
   function armWiring() {
