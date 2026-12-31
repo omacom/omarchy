@@ -469,7 +469,7 @@ hidden_pipewire_nodes() {
 # it. Every laptop has speakers and a microphone, so on a laptop their absence
 # is a failure whatever bus the audio sits on.
 check_audio() {
-  local direction=$1 node_kind=$2 prefix=$3 noun=$4 device drivers count cards hidden="" pactl_json
+  local direction=$1 node_kind=$2 prefix=$3 noun=$4 device drivers count cards pcm hidden="" pactl_json
   local -a pcms=() nodes=() controllers=()
 
   cards=$(counted_cards)
@@ -513,6 +513,15 @@ check_audio() {
   # read cleanly, so unreadable JSON fails closed.
   if pactl_json=$(timeout 5s pactl -f json list "$node_kind" 2>/dev/null) &&
     jq -e 'type == "array"' >/dev/null 2>&1 <<<"$pactl_json"; then
+    # A laptop's display controllers are built in too. Their Pro Audio nodes
+    # need not say HDMI or DisplayPort, so require a card with an analog PCM
+    # in this direction, just as for hidden ports.
+    if [[ $cards != "all" ]]; then
+      cards=""
+      for pcm in "${pcms[@]}"; do
+        cards+=" $((10#${pcm%%-*}))"
+      done
+    fi
     mapfile -t nodes < <(pipewire_nodes "$prefix" "$cards" <<<"$pactl_json")
     if (( ${#nodes[@]} == 0 )); then
       mapfile -t nodes < <(hidden_pipewire_nodes "$direction" "${pcms[@]}")

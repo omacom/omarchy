@@ -378,6 +378,12 @@ expect "a microphone array only a DSP filter may use passes" "pass: 1 in PipeWir
 expect "the speakers' ports and their capture PCM do not stand in for the microphone" "fail: PipeWire has not opened the built-in microphone (aop_audio,macaudio)" \
   "$(PA_SOURCES=$dsp_source PW_DUMP=$(pw_graph "$mic_filter_node" "$mic_filter_port" "$raw_speaker_0" "$raw_speaker_mon") outcome audio-input)"
 
+# A Pro Audio node names the platform controller, not the HDMI port it drives.
+mkdir -p "$fake/sys/class/sound/card8"
+printf '08-00: Apple HDMI : Apple HDMI : playback 1\n' >>"$fake/proc/asound/pcm"
+expect "a display-only card in Pro Audio mode cannot stand in for laptop speakers" "fail: PipeWire has not opened the built-in speaker or headphone output (aop_audio,macaudio)" \
+  "$(PA_SINKS='81\talsa_output.platform-39b540000.audio-controller.pro-output-0\t8\n' outcome audio-output)"
+
 # Every laptop has speakers and a microphone, whatever bus they are on, and
 # no jack to wait on.
 new_root
