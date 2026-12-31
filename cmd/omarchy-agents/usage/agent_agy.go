@@ -6,7 +6,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -429,33 +428,38 @@ func agyRunUsage(agyBin, signIn string, isolated bool) ([]map[string]any, string
 		env = append(env, k+"="+v)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), agyProbeTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, agyBin, args...)
+	cmd := exec.Command(agyBin, args...)
 	cmd.Env = env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error {
-		if cmd.Process == nil {
-			return nil
-		}
-		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		if errors.Is(err, syscall.ESRCH) {
-			return os.ErrProcessDone
-		}
-		return err
-	}
 	cmd.WaitDelay = 500 * time.Millisecond
 	var stdout, stderr strings.Builder
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	runErr := cmd.Run()
-	if cmd.Process != nil {
-		// Reap any MCP server children left behind by `agy -p /usage` after agy exits.
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	if err := cmd.Start(); err != nil {
+		return nil, "error"
 	}
+	pid := cmd.Process.Pid
+	exited := make(chan struct{})
+	go func() {
+		waitProcessNoReap(pid)
+		close(exited)
+	}()
+	timer := time.NewTimer(agyProbeTimeout)
+	timedOut := false
+	select {
+	case <-exited:
+	case <-timer.C:
+		timedOut = true
+	}
+	timer.Stop()
+	// Kill the process group while the leader PID is still un-reaped so
+	// lingering MCP children die without racing PID reuse after cmd.Wait().
+	_ = syscall.Kill(-pid, syscall.SIGKILL)
+	<-exited
+	runErr := cmd.Wait()
 
 	combinedLower := strings.ToLower(stdout.String() + stderr.String())
-	if ctx.Err() == context.DeadlineExceeded {
+	if timedOut {
 		if strings.Contains(combinedLower, authPrompt) {
 			return nil, "auth"
 		}

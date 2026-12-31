@@ -26,6 +26,10 @@ const sse = [
   "",
 ].join("\n");
 assert.equal(parseMcpResponse(sse, "text/event-stream").result.content[0].text, "Title: A\nURL: https://a.example");
+const progress = 'data: {"jsonrpc":"2.0","method":"notifications/progress","params":{"progress":1,"progressToken":"a"}}';
+assert.equal(parseMcpResponse(sse.replaceAll("\n", "\r"), "text/event-stream").id, 1);
+assert.equal(parseMcpResponse(sse + "\n" + progress, "text/event-stream").result.content[0].text, "Title: A\nURL: https://a.example");
+assert.throws(() => parseMcpResponse(progress, "text/event-stream"), /unreadable event stream/i);
 assert.equal(parseMcpResponse('{"ok":true}', "application/json").ok, true);
 assert.throws(() => parseMcpResponse("", "application/json"), /empty response/i);
 console.log("ok - parseMcpResponse handles SSE, JSON, and empty responses");
