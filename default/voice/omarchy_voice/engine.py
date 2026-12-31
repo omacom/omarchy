@@ -1059,7 +1059,7 @@ class VoiceEngine:
 
   def _remember(self, user_text: str, reply: str) -> None:
     self._saying = None
-    history = [*self.history, {"role": "user", "content": user_text}, {"role": "assistant", "content": reply}]
+    history = [*self.history, {"role": "user", "content": user_text}, {"role": "assistant", "content": reply, "at": time.time()}]
     self.history = history[-MAX_HISTORY_TURNS * 2:]
     if not getattr(self.brain, "saw_screen", False):
       self._before_screen = len(self.history)

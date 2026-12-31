@@ -7,6 +7,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
 import difflib
+import fcntl
 import http.client
 import json
 import math
@@ -23,6 +24,7 @@ from typing import Callable, Iterator
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 import xml.etree.ElementTree as ET
 
 from .client import (
@@ -864,12 +866,13 @@ def discover_local_model() -> tuple[str, str, str] | None:
   return next(active_local_models(data), None)
 
 
-def _launch_detached(cmd: list[str]) -> None:
+def _launch_detached(cmd: list[str], cwd: Path | None = None) -> None:
   subprocess.Popen(
     cmd,
     stdin=subprocess.DEVNULL,
     stdout=subprocess.DEVNULL,
     stderr=subprocess.DEVNULL,
+    cwd=cwd,
     start_new_session=True,
   )
 
@@ -1269,7 +1272,7 @@ class LocalModelBrain:
     style = TEXT_REPLY_STYLE if text_reply else SPOKEN_REPLY_STYLE
     messages: list[dict] = [
       {"role": "system", "content": f"{VOICE_SYSTEM_PROMPT}{style} Today is {today}.{reply_language_instruction(language, text_reply)}"},
-      *history,
+      *({"role": said["role"], "content": said["content"]} for said in history),
       user_msg,
     ]
     use_tools = self.MAX_TOOL_ROUNDS > 1
@@ -1651,6 +1654,20 @@ def agent_ready(agent_id: str) -> bool:
   return agent_id in VOICE_AGENTS and shutil.which(agent_id) is not None
 
 
+COMPACT_TOKENS = 100_000  # Claude starts at some 30,000, and answers later the more there is
+
+
+def _sessions_file() -> Path:
+  """The Claude session Omi goes on with, for each directory it is started in."""
+  return Path.home() / ".local" / "state" / "omarchy" / "voice-sessions.json"
+
+
+def _claude_has(session_id: str) -> bool:
+  """Whether the active account has this session. One nothing was said in isn't saved, and Claude clears out old ones."""
+  home = os.environ.get("CLAUDE_CONFIG_DIR") or _run_quiet(["omarchy-agent-account-home", "claude"]).stdout.strip()
+  return any((Path(home) if home else Path.home() / ".claude").glob(f"projects/*/{session_id}.jsonl"))
+
+
 @dataclass
 class _AgentProcess:
   """An agent that is running, and what it was told so far."""
@@ -1658,18 +1675,17 @@ class _AgentProcess:
   busy: bool = False
   instructions: str = ""
   asked: str = ""
-  last: dict | None = None  # of the conversation, when it was asked
+  last: float | None = None  # when the last reply before that was given
+  session: dict | None = None  # the saved one it goes on with
 
   def missed(self, history: list[dict[str, str]]) -> list[dict[str, str]] | None:
     """What was said since without it, or None if this is another conversation."""
-    if not self.instructions:
-      return history
-    start = next((index + 1 for index, message in enumerate(history) if message is self.last), 0)
+    start = next((index + 1 for index, message in enumerate(history) if self.last and message.get("at") == self.last), 0)
     since = history[start:]
     own = next((index for index, message in enumerate(since)
                 if message.get("role") == "user" and message.get("content") == self.asked), None)
     if not start and (self.last is not None or own is None):
-      return None
+      return None if self.instructions else history  # one just started can be told all of it
     if own is not None:
       del since[own:own + 2]
     return since
@@ -1691,19 +1707,59 @@ class DefaultAgentBrain:
     self._stays_open = False
     self._kept: _AgentProcess | None = None  # the one that goes on with the conversation; one asked meanwhile is for that question only
     self._kept_lock = threading.Lock()
+    self._session: dict | None = None  # the saved one the kept agent goes on with
 
   def open(self) -> None:
     """Have the agent started before it is asked, and keep it between questions. Only Claude can yet."""
     self._stays_open = self.agent_id == "claude"
+    if self._stays_open and self.allow_desktop_actions and not self._compacting():
+      self._session = (_load_json(_sessions_file()) or {}).get(str(self._work_dir())) or self._new_session()
     self._start_ahead()
 
   def close(self) -> None:
     self._stays_open = False
     self._let_go(busy=True)
+    if self._session is not None and self._session["tokens"] > COMPACT_TOKENS:
+      self._compact()
 
   def start_over(self) -> None:
+    if self._stays_open and self.allow_desktop_actions:
+      self._session = self._new_session()
+      self._save_session()
     self._let_go()
     self._start_ahead()
+
+  @staticmethod
+  def _new_session() -> dict:
+    return {"id": str(uuid.uuid4()), "asked": "", "last": None, "tokens": 0}
+
+  def _save_session(self) -> None:
+    path = _sessions_file()
+    with suppress(OSError):
+      path.parent.mkdir(parents=True, exist_ok=True)
+      new = path.with_suffix(".new")
+      with open(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as file:
+        json.dump({**(_load_json(path) or {}), str(self._work_dir()): self._session}, file)
+      new.replace(path)
+
+  def _compact(self) -> None:
+    """Have Claude sum the session up now that nobody waits for it. Omi called meanwhile does without the session."""
+    self._session["tokens"] = 0
+    self._save_session()
+    with suppress(OSError):
+      _launch_detached(["flock", "--nonblock", "--close", str(_sessions_file().with_suffix(".lock")),
+                        "claude", "--print", "--resume", self._session["id"], "/compact"], cwd=self._work_dir())
+
+  @staticmethod
+  def _compacting() -> bool:
+    try:
+      with open(_sessions_file().with_suffix(".lock")) as lock:
+        fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+      return True
+    except OSError:
+      pass
+    return False
 
   def retire(self) -> None:
     """Finish what it is at, and nothing after that."""
@@ -1718,9 +1774,13 @@ class DefaultAgentBrain:
 
   def _start_ahead(self) -> None:
     with self._kept_lock:
-      if self._stays_open and self._kept is None and (cmd := self._build_command()) is not None:
+      if self._stays_open and self._kept is None and (cmd := self._build_command(session=self._session)) is not None:
         with suppress(OSError):  # the question itself will tell
-          self._kept = _AgentProcess(self._start(cmd))
+          self._kept = self._agent(cmd, self._session)
+
+  def _agent(self, cmd: list[str], session: dict | None, busy: bool = False) -> _AgentProcess:
+    heard = {"asked": session["asked"], "last": session.get("last")} if session else {}
+    return _AgentProcess(self._start(cmd), busy, **heard, session=session)
 
   def _start(self, cmd: list[str]) -> subprocess.Popen:
     return subprocess.Popen(
@@ -1739,10 +1799,11 @@ class DefaultAgentBrain:
           return kept
         _end_process_group(kept.proc)
         self._kept = None
-      cmd = self._build_command(temp_img)
+      session = self._session if self._stays_open and free else None
+      cmd = self._build_command(temp_img, session)
       if cmd is None:
         return None
-      agent = _AgentProcess(self._start(cmd), busy=True)
+      agent = self._agent(cmd, session, busy=True)
       if self._stays_open and free:
         self._kept = agent
       return agent
@@ -1750,22 +1811,32 @@ class DefaultAgentBrain:
   def _give_back(self, agent: _AgentProcess, usable: bool) -> None:
     with self._kept_lock:
       kept = self._kept is agent
+      if usable and agent.session is not None:
+        agent.session.update(asked=agent.asked, last=agent.last)
+        self._save_session()
       if kept and usable and agent.proc.poll() is None:
         agent.busy = False
         return
       if kept:
         self._kept = None
-    _end_process_group(agent.proc)
+      _end_process_group(agent.proc)  # before another goes on with its session
     self._start_ahead()
 
-  def _build_command(self, temp_img: Path | None = None) -> list[str] | None:
+  def _build_command(self, temp_img: Path | None = None, session: dict | None = None) -> list[str] | None:
     program = "pi" if self.agent_id == "local" else self.agent_id
     if self.agent_id not in VOICE_AGENTS or not shutil.which(program):
       return None
     act = self.allow_desktop_actions
     if program == "claude":
       cmd = ["claude", "--print", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose",
-             "--include-partial-messages", "--no-session-persistence", "--replay-user-messages"]
+             "--include-partial-messages", "--replay-user-messages"]
+      if session is None:
+        cmd.append("--no-session-persistence")
+      elif _claude_has(session["id"]):
+        cmd += ["--resume", session["id"]]
+      else:
+        session.update(asked="", last=None)
+        cmd += ["--session-id", session["id"], "--name", "Omi"]
       cmd += ["--permission-mode", "auto", "--permission-prompt-tool", "stdio"] if act else [
         "--permission-mode", "plan", "--tools", "Read,Glob,Grep", "--strict-mcp-config"]
     elif program == "codex":
@@ -1828,7 +1899,7 @@ class DefaultAgentBrain:
         lines.append(f"{role}: {turn.get('content', '')}")
       prompt = "\n".join([*lines, f"User: {user_text}"])
       talked = bool(agent.instructions)
-      agent.instructions, agent.asked, agent.last = instructions, asked, history[-1] if history else None
+      agent.instructions, agent.asked, agent.last = instructions, asked, history[-1].get("at") if history else None
       yield from self._stream_answer(agent, talked, cancel_check, prompt, on_answer, language)
     finally:
       if temp_img is not None:
@@ -1926,6 +1997,11 @@ class DefaultAgentBrain:
             continue
           if answers:
             kind = event.get("type")
+            if event.get("subtype") == "compact_boundary":
+              agent.instructions = "compacted"  # and to be told again
+            usage = (event.get("message") or {}).get("usage") if kind == "assistant" and not event.get("parent_tool_use_id") else None
+            if usage and agent.session is not None:
+              agent.session["tokens"] = sum(usage.get(f"{part}input_tokens") or 0 for part in ("", "cache_read_", "cache_creation_"))
             if kind in ("control_request", "extension_ui_request"):
               if kind == "control_request" or event.get("method") in _PI_QUESTIONS:
                 mark_tool()
