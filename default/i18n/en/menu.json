@@ -764,9 +764,6 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.voice": {
     "label": "Omi",
     "title": "Default Voice"
@@ -1470,9 +1467,6 @@
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
-  },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
