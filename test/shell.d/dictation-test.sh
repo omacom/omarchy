@@ -554,6 +554,9 @@ omarchy-remove-dictation-hex
 [[ $(cat "$config") == "dictate" ]] || fail "removing Hex preserves another selected backend"
 pass "Hex installer selects Hex only after setup succeeds, and removal clears only its own selection"
 
+python3 "$ROOT/test/shell.d/fixtures/dictation-cancel-test.py" "$ROOT"
+pass "dictation cancellation discards Voxtype input and shares the backend-selection lock"
+
 : > "$DICTATION_LOG"
 printf '#!/bin/bash\nexit "${PANTHER_LAKE:-1}"\n' > "$test_tmp/bin/omarchy-hw-intel-ptl"
 chmod +x "$test_tmp/bin/omarchy-hw-intel-ptl"
