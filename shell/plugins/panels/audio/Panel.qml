@@ -693,6 +693,11 @@ Panel {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
+  readonly property bool sessionLocked: !!(bar && bar.sessionLocked)
+  readonly property bool panelVisibleActive: root.opened && panel.visible && !root.sessionLocked
+  readonly property bool availabilityPollRunning: availabilityPoll.running
+  readonly property bool inputPeakMonitorEnabled: inputPeakMonitor.enabled
+
   PwObjectTracker { objects: root.candidateSinks }
   PwObjectTracker { objects: root.candidateSources }
   PwObjectTracker { objects: root.audioStreams }
@@ -700,7 +705,7 @@ Panel {
   PwNodePeakMonitor {
     id: inputPeakMonitor
     node: root.inputPeakNode
-    enabled: root.opened && !!root.inputPeakNode
+    enabled: root.panelVisibleActive && !!root.inputPeakNode
   }
 
   Process {
@@ -743,8 +748,9 @@ Panel {
   }
 
   Timer {
+    id: availabilityPoll
     interval: 5000
-    running: root.opened
+    running: root.panelVisibleActive
     repeat: true
     triggeredOnStart: true
     onTriggered: {
