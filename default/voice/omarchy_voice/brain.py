@@ -14,8 +14,10 @@ import math
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import signal
+import socket
 import subprocess
 import tempfile
 import threading
@@ -40,32 +42,15 @@ from .language import reply_language_instruction, voice_phrase
 
 VOICE_AGENTS = ("claude", "codex", "agy", "pi", "local")  # local is Pi on the local model
 
-ROUTER_SYSTEM_PROMPT = (
-  "Omarchy Voice Router. Call exactly one tool. "
-  "Use local desktop tools ONLY for explicit OS/app/panel/media/window/workspace/theme/search/timer commands, "
-  "dictate_text ONLY when explicitly asked to dictate or type literal text into the focused window, "
-  "see_screen for visual screen inspection, quick_reply ONLY for trivial greetings/thanks/checks/tiny math, "
-  "escalate(target='local') for all questions/explanations/writing/opinions/conversational statements/follow-ups, "
-  "and escalate(target='agent') for coding/repo-search/git/PRs/CI/deployments/files/browser-login/emails/todos/debugging."
-)
+COMMAND_MODEL = Path("/usr/share/omarchy-voice-commands/commands.gguf")
 
-ROUTER_TOOLS = [
-  {"type": "function", "function": {"name": "open_app", "description": "Open app/webapp/browser/terminal/editor/files", "parameters": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}}},
-  {"type": "function", "function": {"name": "open_panel", "description": "Open Omarchy desktop panel", "parameters": {"type": "object", "properties": {"panel": {"type": "string", "enum": ["audio", "bluetooth", "network", "monitor", "clipboard", "emojis", "menu", "apps", "weather", "speedtest", "power", "agents", "local-models", "reminders"]}}, "required": ["panel"]}}},
-  {"type": "function", "function": {"name": "open_url", "description": "Open website URL in browser (optional private)", "parameters": {"type": "object", "properties": {"url": {"type": "string"}, "private": {"type": "boolean"}}, "required": ["url"]}}},
-  {"type": "function", "function": {"name": "web_search", "description": "Search Google, YouTube, or public GitHub in browser", "parameters": {"type": "object", "properties": {"query": {"type": "string"}, "engine": {"type": "string", "enum": ["google", "youtube", "github"]}}, "required": ["query"]}}},
-  {"type": "function", "function": {"name": "set_theme", "description": "Switch theme by name or next_background for wallpaper", "parameters": {"type": "object", "properties": {"theme": {"type": "string"}}, "required": ["theme"]}}},
-  {"type": "function", "function": {"name": "adjust_audio", "description": "Audio mute/unmute/up/down/set (0-100)", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["mute", "unmute", "up", "down", "set"]}, "value": {"type": "integer"}}, "required": ["action"]}}},
-  {"type": "function", "function": {"name": "adjust_display", "description": "Display brightness up/down/set (1-100) or nightlight", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["up", "down", "set", "nightlight"]}, "value": {"type": "integer"}}, "required": ["action"]}}},
-  {"type": "function", "function": {"name": "media_control", "description": "Media play_pause/next/previous/stop/status", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["play_pause", "next", "previous", "stop", "status"]}}, "required": ["action"]}}},
-  {"type": "function", "function": {"name": "window_action", "description": "Active window close/fullscreen/float/toggle_split/center/focus/swap/move_workspace", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["close", "fullscreen", "float", "toggle_split", "center", "focus_left", "focus_right", "focus_up", "focus_down", "swap_left", "swap_right", "move_workspace"]}, "workspace": {"type": "integer"}}, "required": ["action"]}}},
-  {"type": "function", "function": {"name": "switch_workspace", "description": "Switch workspace 1-10, next, or previous", "parameters": {"type": "object", "properties": {"target": {"type": "string"}}, "required": ["target"]}}},
-  {"type": "function", "function": {"name": "desktop_action", "description": "OS capture/toggle/status/timer/cancel_tasks", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["screenshot", "screenrecord", "color_picker", "lock", "screensaver", "battery", "time", "date", "power_performance", "power_balanced", "power_saver", "toggle_idle", "toggle_dnd", "toggle_bar", "toggle_animations", "clear_notifications", "set_timer", "cancel_tasks"]}, "minutes": {"type": "integer"}, "label": {"type": "string"}}, "required": ["action"]}}},
-  {"type": "function", "function": {"name": "dictate_text", "description": "Type or dictate spoken text directly into the currently focused app", "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}},
-  {"type": "function", "function": {"name": "see_screen", "description": "Inspect screen via silent screenshot", "parameters": {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]}}},
-  {"type": "function", "function": {"name": "quick_reply", "description": "1-sentence reply for trivial greetings/thanks/checks/math", "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}},
-  {"type": "function", "function": {"name": "escalate", "description": "Escalate to local LLM for knowledge/chat/writing or coding agent for repo/git/shell/email/login tasks", "parameters": {"type": "object", "properties": {"target": {"type": "string", "enum": ["local", "agent"]}}, "required": ["target"]}}},
-]
+# What the command model can answer: an action and its values in this order, as in window_action|move_workspace|3.
+ROUTER_ACTIONS = {
+  "open_app": ("name",), "open_panel": ("panel",), "open_url": ("url", "private"), "web_search": ("engine", "query"),
+  "set_theme": ("theme",), "adjust_audio": ("action", "value"), "adjust_display": ("action", "value"), "media_control": ("action",),
+  "window_action": ("action", "workspace"), "switch_workspace": ("target",), "desktop_action": ("action", "minutes", "label"),
+  "dictate_text": ("text",), "see_screen": (), "quick_reply": ("text",), "escalate": ("target",),
+}
 
 SPOKEN_REPLY_STYLE = "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
 TEXT_REPLY_STYLE = "Reply concisely for a text panel. Include complete links, paths and code blocks when useful."
@@ -786,36 +771,20 @@ def try_local_reflex(
   return None
 
 
-def _is_router_recipe(recipe: str, entry: dict) -> bool:
-  kind = str(entry.get("kind") or "")
-  return kind == "voice-router" or "voice-router" in recipe.lower()
-
-
-def discover_router_model() -> tuple[str, str, str] | None:
-  """Return (endpoint_v1_url, model_recipe, api_key) for an active local voice router model."""
-  api_key = _read_text(local_ai_config_dir() / "key")
-  env_url = os.environ.get("OMARCHY_VOICE_ROUTER_URL", "").strip().rstrip("/")
-  if env_url and _is_safe_local_endpoint(env_url):
-    return env_url, os.environ.get("OMARCHY_VOICE_ROUTER_MODEL", "omarchy-voice-router"), api_key
-
-  status = _load_json(local_ai_state_dir() / "status.json")
-  models = status.get("models") if status else None
-  if isinstance(models, dict):
-    for recipe, entry in models.items():
-      if not isinstance(entry, dict) or entry.get("unit") != "active" or not _is_router_recipe(recipe, entry):
-        continue
-      endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
-      if _is_safe_local_endpoint(endpoint):
-        return endpoint, recipe, api_key
-
-  # Fallback local state descriptor when running a standalone trained router container alongside omarchy-local-ai.
-  entry = _load_json(Path.home() / ".local" / "state" / "omarchy" / "voice-router.json")
-  if entry and entry.get("unit", "active") == "active":
-    endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
-    recipe = str(entry.get("recipe") or "omarchy-voice-router-0.6b").strip()
-    if _is_safe_local_endpoint(endpoint):
-      return endpoint, recipe, api_key
-  return None
+def _start_command_model() -> tuple[subprocess.Popen, tuple[str, str, str]]:
+  """The small model that does quick desktop commands, and where it answers, for as long as Omi is open."""
+  with socket.socket() as free:
+    free.bind(("127.0.0.1", 0))
+    port = free.getsockname()[1]
+  key = secrets.token_hex(16)
+  proc = subprocess.Popen(
+    ["setpriv", "--pdeathsig", "TERM", "llama-server", "--model", str(COMMAND_MODEL), "--host", "127.0.0.1", "--port", str(port),
+     "--ctx-size", "2048", "--parallel", "1", "--threads", str(max(1, min(8, (os.cpu_count() or 2) // 2))),
+     "--device", "none", "--cache-ram", "0", "--jinja"],  # the processor is fast enough, and leaves the graphics card alone
+    stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+    env=os.environ | {"LLAMA_API_KEY": key},
+  )
+  return proc, (f"http://127.0.0.1:{port}/v1", "commands", key)
 
 
 def active_local_models(data: dict) -> Iterator[tuple[str, str, str]]:
@@ -836,7 +805,6 @@ def active_local_models(data: dict) -> Iterator[tuple[str, str, str]]:
       not isinstance(entry, dict)
       or entry.get("kind", "text") != "text"
       or entry.get("unit") != "active"
-      or _is_router_recipe(recipe, entry)
     ):
       continue
     endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
@@ -2347,64 +2315,6 @@ def _type_dictated_text(
   return fallback.returncode == 0
 
 
-def _extract_tool_confidence(choice: dict) -> tuple[float | None, float]:
-  """Return (tool_name_probability, escalate_alt_probability) from llama-server logprobs."""
-  lp_obj = choice.get("logprobs")
-  if not isinstance(lp_obj, dict):
-    return None, 0.0
-  content = lp_obj.get("content")
-  if not isinstance(content, list) or not content:
-    return None, 0.0
-
-  # Scan sequentially through `"name"` -> `:` -> `"` -> tool-name tokens in Qwen's tool_call JSON.
-  stage = 0  # 0=seeking "name", 1=seeking ":", 2=seeking opening '"', 3=recording tool name
-  logp_sum = 0.0
-  token_count = 0
-  escalate_alt = 0.0
-
-  for item in content[:24]:
-    if not isinstance(item, dict):
-      continue
-    piece = str(item.get("token") or "")
-    for marker in ("name", ":", '"'):
-      if stage == 0 and marker == "name":
-        if "name" not in piece:
-          break
-        piece = piece.split("name", 1)[1]
-        stage = 1
-      elif stage == 1 and marker == ":":
-        if ":" not in piece:
-          break
-        piece = piece.split(":", 1)[1]
-        stage = 2
-      elif stage == 2 and marker == '"':
-        if '"' not in piece:
-          break
-        piece = piece.split('"', 1)[1]
-        stage = 3
-    if stage < 3 or not piece:
-      continue
-    lp = item.get("logprob")
-    has_delim = any(ch in piece for ch in ('"', ",", "}"))
-    prefix = re.split(r'[",}]', piece, maxsplit=1)[0] if has_delim else piece
-    if prefix.strip() and isinstance(lp, (int, float)):
-      logp_sum += float(lp)
-      token_count += 1
-      if token_count == 1:
-        for alt in item.get("top_logprobs") or []:
-          if not isinstance(alt, dict):
-            continue
-          alt_tok = re.sub(r'^[\s":]+', "", str(alt.get("token") or "")).lower()
-          alt_lp = alt.get("logprob")
-          if alt_tok.startswith("esc") and isinstance(alt_lp, (int, float)):
-            escalate_alt = max(escalate_alt, math.exp(float(alt_lp)))
-    if has_delim:
-      break
-
-  if token_count == 0:
-    return None, 0.0
-  return min(1.0, math.exp(logp_sum)), escalate_alt
-
 _MULTI_CLOSE_COUNTS = {"two": 2, "both": 2, "2": 2, "three": 3, "3": 3, "four": 4, "4": 4, "all": 99}
 _TERMINAL_CLASS_HINTS = ("alacritty", "foot", "ghostty", "kitty", "wezterm", "terminal")
 _BROWSER_CLASS_HINTS = ("chromium", "chrome", "brave", "firefox", "zen", "vivaldi", "helium")
@@ -2778,9 +2688,10 @@ class RoutedVoiceBrain:
 
   def _route_with_confidence(
     self, user_text: str, history: list[dict[str, str]] | None = None
-  ) -> tuple[str, dict, tuple[float | None, float]] | None:
+  ) -> tuple[str, dict, float] | None:
+    """The action the command model answers with, and how sure it is of it."""
     url = self.router_url if self.router_url.endswith("/chat/completions") else f"{self.router_url}/chat/completions"
-    messages: list[dict[str, str]] = [{"role": "system", "content": ROUTER_SYSTEM_PROMPT}]
+    messages: list[dict[str, str]] = []
     for h in (history or [])[-4:]:
       role = h.get("role")
       content = str(h.get("content") or "").strip()
@@ -2790,13 +2701,9 @@ class RoutedVoiceBrain:
     payload = {
       "model": self.router_model,
       "messages": messages,
-      "tools": ROUTER_TOOLS,
-      "tool_choice": "required",
       "temperature": 0.0,
       "max_tokens": 64,
-      "cache_prompt": True,
       "logprobs": True,
-      "top_logprobs": 3,
       "chat_template_kwargs": {"enable_thinking": False},
     }
     headers = {"Content-Type": "application/json"}
@@ -2804,24 +2711,22 @@ class RoutedVoiceBrain:
       headers["Authorization"] = f"Bearer {self.router_key}"
     req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    with opener.open(req, timeout=10) as resp:
-      data = json.loads(resp.read().decode("utf-8"))
-    choice = (data.get("choices") or [{}])[0]
-    conf = _extract_tool_confidence(choice)
-    msg = choice.get("message") or {}
-    tcs = msg.get("tool_calls") or []
-    if not tcs:
+    give_up = time.monotonic() + 2
+    while True:
+      try:
+        with opener.open(req, timeout=10) as resp:
+          choice = json.loads(resp.read().decode("utf-8"))["choices"][0]
+        break
+      except urllib.error.URLError:  # it may still be loading, right after Omi opens
+        if time.monotonic() > give_up:
+          raise
+        time.sleep(0.05)
+    name, *values = choice["message"]["content"].strip().split("|")
+    keys = ROUTER_ACTIONS.get(name)
+    tokens = choice["logprobs"]["content"]
+    if keys is None or len(values) > len(keys) or not tokens or (name == "open_url" and values[1:] not in ([], ["private"])):
       return None
-    fn = tcs[0].get("function") or {}
-    name = str(fn.get("name") or "").strip()
-    raw_args = fn.get("arguments") or "{}"
-    try:
-      parsed_args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
-    except json.JSONDecodeError:
-      return None
-    if not isinstance(parsed_args, dict):
-      return None
-    return (name, parsed_args, conf) if name else None
+    return name, dict(zip(keys, values)), math.exp(sum(token["logprob"] for token in tokens))
 
   def _execute_local(
     self,
@@ -2853,7 +2758,7 @@ class RoutedVoiceBrain:
     - 'stream': the brain's answer, spoken clause by clause as it comes.
     - 'background': long-running coding agent task with immediate spoken filler so desktop commands stay live.
     """
-    decision_full: tuple[str, dict, tuple[float | None, float]] | None = None
+    decision_full: tuple[str, dict, float] | None = None
     try:
       decision_full = self._route_with_confidence(user_text, history=history)
     except Exception:
@@ -2867,23 +2772,20 @@ class RoutedVoiceBrain:
       return ("stream", "", lambda cancel_check: self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check))
 
     if decision_full is not None:
-      tool_name, args, (tool_prob, esc_alt) = decision_full
+      tool_name, args, sure = decision_full
       if not self.allow_desktop_actions and (tool_name in _SIDE_EFFECT_TOOLS or tool_name == "see_screen"):
         return _escalate()
-      if tool_name in _SIDE_EFFECT_TOOLS and tool_prob is not None:
-        min_conf = 0.92 if _is_high_risk_tool(tool_name, args) else 0.85
-        if tool_prob < min_conf or esc_alt >= 0.18:
-          # Never hand an uncertain command to the agent, which can do anything.
-          return ("local", "Sorry, could you say that again?", None)
+      if tool_name in _SIDE_EFFECT_TOOLS and sure < (0.92 if _is_high_risk_tool(tool_name, args) else 0.85):
+        # Never hand an uncertain command to the agent, which can do anything.
+        return ("local", "Sorry, could you say that again?", None)
       if tool_name == "see_screen":
-        if tool_prob is not None and (tool_prob < 0.78 or esc_alt >= 0.22):
+        if sure < 0.78:
           return _escalate()
         jpg = self.screen_capturer()
-        question = str(args.get("question") or user_text)
         return (
           "background",
           "Let me take a look.",
-          lambda cancel_check: self.agent_brain.stream_reply(question, history, cancel_check=cancel_check, image_jpeg=jpg),
+          lambda cancel_check: self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check, image_jpeg=jpg),
         )
 
       if tool_name == "quick_reply" and not _TRIVIAL_QUICK_REPLY_RE.match(user_text.strip()):
@@ -2963,6 +2865,7 @@ class PreferredVoiceBrain:
     self._following = threading.RLock()
     self.allow_desktop_actions = allow_desktop_actions
     self.router = router
+    self._command_model: subprocess.Popen | None = None
     self._follow_default()
     self.name = self.agent_brain.name
     self.worker = computer.Worker(lambda name: _match_desktop_app(name, _list_desktop_apps()))
@@ -2984,15 +2887,21 @@ class PreferredVoiceBrain:
     self.worker.past.extend((goal, answer) for goal, answer in tasks)
     self.worker.where, self.worker.window = where, window
 
-  def open(self) -> None:
+  def open(self, quick_commands: bool = True) -> None:
     with self._following:
       self._stays_open = True
       self.agent_brain.open()
+    if quick_commands and COMMAND_MODEL.exists():
+      with suppress(OSError):  # the agent does without it
+        self._command_model, self.router = _start_command_model()
 
   def close(self) -> None:
     with self._following:
       self._stays_open = False
       self.agent_brain.close()
+    if self._command_model is not None:
+      _end_process_group(self._command_model)
+      self._command_model = self.router = None
 
   def start_over(self) -> None:
     self.agent_brain.start_over()
@@ -3036,7 +2945,8 @@ class PreferredVoiceBrain:
     return self._local_brain
 
   def for_turn(self, user_text: str) -> PreferredVoiceBrain | RoutedVoiceBrain:
-    if self.router is None or self.is_task(user_text):
+    ended = self._command_model is not None and self._command_model.poll() is not None  # and its port may be another's
+    if self.router is None or ended or self.is_task(user_text):
       return self
     return RoutedVoiceBrain(
       *self.router, agent_brain=self, allow_desktop_actions=self.allow_desktop_actions,
@@ -3132,4 +3042,4 @@ class PreferredVoiceBrain:
 
 
 def resolve_brain(allow_desktop_actions: bool = True, agent: str = "") -> PreferredVoiceBrain:
-  return PreferredVoiceBrain(agent, allow_desktop_actions, router=discover_router_model())
+  return PreferredVoiceBrain(agent, allow_desktop_actions)
