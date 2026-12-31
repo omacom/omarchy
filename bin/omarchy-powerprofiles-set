@@ -64,7 +64,6 @@ fi
 
 sync_browser_prewarm() {
   [[ -n ${WAYLAND_DISPLAY:-} && -n ${XDG_RUNTIME_DIR:-} && -d $XDG_RUNTIME_DIR ]] || return 0
-  command -v systemctl >/dev/null 2>&1 || return 0
 
   local pause_marker="$XDG_RUNTIME_DIR/omarchy-browser-prewarm-paused"
 

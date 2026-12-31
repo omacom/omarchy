@@ -181,4 +181,6 @@ EOF
     bash "$ROOT/bin/omarchy-launch-browser-prewarm"
   [[ -f $pause_marker ]] || fail "omarchy-launch-browser-prewarm skips launch and records pause marker in power-saver"
   pass "omarchy-launch-browser-prewarm skips launch and records pause marker in power-saver"
+else
+  skip "no supported /usr/bin Chromium browser installed; skipping omarchy-launch-browser-prewarm power-saver check"
 fi

@@ -41,8 +41,7 @@ fi
 
 # Skip keeping a hidden browser resident in power-saver; record a runtime
 # marker so omarchy-powerprofiles-set resumes prewarming when leaving it.
-if command -v powerprofilesctl >/dev/null 2>&1 &&
-  [[ $(powerprofilesctl get 2>/dev/null) == "power-saver" ]]; then
+if [[ $(powerprofilesctl get 2>/dev/null) == "power-saver" ]]; then
   if [[ -n $pause_marker && ! -L $pause_marker ]]; then
     : >"$pause_marker" 2>/dev/null || true
   fi
