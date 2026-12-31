@@ -20,6 +20,16 @@ hl.on("hyprland.start", function()
   if not home or not regular_file_exists(home .. "/.local/state/omarchy/done/first-run-user") then
     hl.exec_cmd("omarchy-provision-first-run")
   end
+  -- An onboarding the last session ended in the middle of comes back. Without a
+  -- state file it was never started here, and until first run is done that opens
+  -- it. The done marker is empty, so only look that it's there.
+  local first_run_done = home and io.open(home .. "/.local/state/omarchy/done/first-run-user", "r")
+  if first_run_done then
+    first_run_done:close()
+    if regular_file_exists(home .. "/.local/state/omarchy/onboarding.json") then
+      hl.exec_cmd("omarchy-onboarding login")
+    end
+  end
 
   if home and regular_file_exists(home .. "/.local/state/omarchy/current/cursors.name") then
     hl.exec_cmd("omarchy-theme-set-cursors")

@@ -5,7 +5,7 @@ Onboarding is the first thing a new user sees: a welcome page (get online, updat
 ## When it starts
 
 - **First login:** `omarchy-provision-first-run` runs `omarchy-onboarding login`. If it opens, the theme, keybindings, Wi-Fi and agent notifications are not sent, because the welcome page covers them. If it can't open, they are sent as before. The disk recovery key and fingerprint notifications are sent either way.
-- **Later logins:** `omarchy-provision-first-run` runs at these too, and once first run is done it runs `omarchy-onboarding login` only when a state file exists, which resumes an unfinished run and does nothing for a finished or dismissed one. Someone who had Omarchy before onboarding shipped has no state file, so an update never springs it on them.
+- **Later logins:** once first run is done, `default/hypr/autostart.lua` runs `omarchy-onboarding login` when a state file exists, which resumes an unfinished run and does nothing for a finished or dismissed one. Someone who had Omarchy before onboarding shipped has no state file, so an update never springs it on them.
 - **Shell restarts:** `omarchy-restart-shell` does the same, so a run survives the restart at the end of the update that the welcome page offers.
 - **On demand:** `omarchy onboarding`, or Learn > Onboarding in the menu. A finished run starts over from the welcome page.
 

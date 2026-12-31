@@ -45,3 +45,25 @@ mapfile -t facts < <(HOME="$tmp" PATH="$tmp/bin:$PATH" bash "$ROOT/shell/plugins
 [[ ${facts[0]} == "full" && -z ${facts[2]} && ${facts[3]} == "top" && ${facts[4]} == "none" && ${facts[6]} == "first-app" ]] ||
   fail "a wired machine's facts keep their lines" "$(printf '%s\n' "${facts[@]}")"
 pass "a wired machine's facts keep their lines"
+
+# Hyprland's autostart brings an unfinished run back, once first run is done,
+# and starts one for nobody who never had it.
+logins() {
+  ROOT="$ROOT" HOME="$tmp/login" lua -e '
+    local quiet = setmetatable({}, { __index = function() return function() end end })
+    o = setmetatable({ launch = function(command) return command end }, getmetatable(quiet))
+    hl = setmetatable({
+      on = function(event, run) if event == "hyprland.start" then run() end end,
+      exec_cmd = function(command) if command:find("^omarchy%-onboarding") then print(command) end end,
+    }, getmetatable(quiet))
+    dofile(os.getenv("ROOT") .. "/default/hypr/autostart.lua")'
+}
+login_state="$tmp/login/.local/state/omarchy"
+mkdir -p "$login_state/done"
+echo '{}' >"$login_state/onboarding.json"
+[[ -z $(logins) ]] || fail "a login before first run is done leaves onboarding to first run"
+HOME="$tmp/login" "$ROOT/bin/omarchy-done" mark first-run-user
+[[ $(logins) == "omarchy-onboarding login" ]] || fail "a later login resumes onboarding" "$(logins)"
+rm "$login_state/onboarding.json"
+[[ -z $(logins) ]] || fail "a later login starts no onboarding for a user who never had it"
+pass "a later login resumes onboarding, and starts it for no one"
