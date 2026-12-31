@@ -1,0 +1,31 @@
+#!/bin/bash
+
+# omarchy:summary=Refresh the home-local compose table and repair packaged includes
+# omarchy:hidden=true
+
+set -euo pipefail
+
+# Sandboxes can see HOME without the host's /usr. A failed include rejects the
+# whole compose table, so mirror Omarchy's table in the home they can read.
+packaged_xcompose="$OMARCHY_PATH/default/xcompose"
+home_xcompose="$HOME/.XCompose.omarchy"
+
+# Publish a complete copy without writing through a link to another file.
+if [[ -L $home_xcompose || ! -f $home_xcompose ]] || ! cmp -s "$packaged_xcompose" "$home_xcompose"; then
+  tmp=$(mktemp "$home_xcompose.XXXXXX")
+  trap 'rm -f -- "$tmp"' EXIT
+  cp "$packaged_xcompose" "$tmp"
+  chmod 644 "$tmp"
+  mv -fT "$tmp" "$home_xcompose"
+fi
+
+# Respect read-only dotfiles. sed -i also needs to write in the target directory.
+[[ -f $HOME/.XCompose && -w $HOME/.XCompose ]] || exit 0
+xcompose=$(readlink -f "$HOME/.XCompose")
+[[ -w ${xcompose%/*} ]] || exit 0
+
+home_pattern=$(sed 's/[][\\.^$*+?(){}|]/\\&/g' <<<"$HOME")
+legacy_pattern='^([[:space:]]*include[[:space:]]+")(/usr/share|(%H|'"$home_pattern"')/\.local/share)/omarchy/default/xcompose("[[:space:]]*)$'
+if grep -Eq "$legacy_pattern" "$xcompose"; then
+  sed -i -E "s@${legacy_pattern//@/\\@}@\\1%H/.XCompose.omarchy\\4@" "$xcompose"
+fi
