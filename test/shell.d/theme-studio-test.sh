@@ -200,6 +200,10 @@ try {
   const effects = windowEffects({ windowsIn: opening, windowsOut: false });
   assert.equal(effects.windowsIn.duration, 250);
   assert.equal(windowEffects({ windowsIn: false }).windowsIn.duration, 0);
+  const noFade = { fadeIn: false, fadeOut: false };
+  assert.equal(windowEffects({ ...noFade, windowsIn: false }), undefined, 'closing alone is invisible without a fade');
+  assert.equal(windowEffects({ ...noFade, windowsIn: { ...opening, style: 'popin 100%' } }), undefined);
+  assert.ok(windowEffects({ ...noFade, windowsIn: opening }), 'an opening slide needs no fade');
   assert.equal(windowEffects({ windowsIn: { ...opening, curve: [-1, 0, 0.2, 1] } }), undefined);
   assert.equal(effects.windowsOut.duration, 0);
   assert.equal(closedWindow({}, effects.windowsOut), 'none');

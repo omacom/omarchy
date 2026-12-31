@@ -594,7 +594,12 @@
       if ([points[0], points[2]].some(n => n < 0 || n > 1)) return;
       effects[name] = { duration: speed * 100, easing: `cubic-bezier(${points})`, style };
     }
-    if (Object.values(effects).some(effect => effect.duration)) return effects;
+    // Closing motion lasts only until the fade ends. Without either fade,
+    // the opening must actually move the window to have anything to show.
+    const { windowsIn, fadeIn, fadeOut } = effects;
+    if (fadeIn.duration || fadeOut.duration) return effects;
+    const fullSize = windowsIn.style?.startsWith('popin ') && parseInt(windowsIn.style.split(' ')[1]) >= 100;
+    if (windowsIn.duration && !fullSize) return effects;
   }
 
   function closedWindow(el, { duration, style = '' }) {
