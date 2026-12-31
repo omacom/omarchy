@@ -30,8 +30,13 @@ function o.dictation_installed()
   return backend ~= nil and not o.cmd_missing(backend)
 end
 
-if o.dictation_installed() then
+-- Superwhisper isn't there until someone dictates, so Alt + Space installs it.
+-- Right Alt waits until it is, as a held AltGr shouldn't start a download.
+if o.dictation_installed() or (not o.tiny() and default_dictation() == "superwhisper") then
   o.bind("ALT + SPACE", "Toggle dictation", "omarchy-dictation toggle")
+end
+
+if o.dictation_installed() then
   -- A modifier's mask changes between its press and release. Match the keysym
   -- independently of that mask.
   local hold = { ignore_mods = true }

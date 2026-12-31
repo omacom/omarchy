@@ -452,3 +452,61 @@ pass "review uses tab-separated cells and propagates confirmation status"
   [[ $(field language) == "de" ]] || fail "language prompt resolves choice after early picker exit"
 )
 pass "keyboard and language prompts survive early picker exit under pipefail"
+
+# Under Turkish collation/case-folding, I/i breaks ASCII ranges and ${var,,}.
+(
+  # An inherited LOCPATH hides the system archive even when locale -a lists it.
+  unset LOCPATH LC_ALL LC_CTYPE LC_COLLATE
+  if ! LC_ALL=C locale -a | grep -ixE 'tr_TR\.utf-?8' >/dev/null; then
+    export LOCPATH="$tmp_dir/locales"
+    mkdir -p "$LOCPATH"
+    loc_rc=0
+    localedef -i tr_TR -f UTF-8 "$LOCPATH/tr_TR.UTF-8" || loc_rc=$?
+    if (( loc_rc > 1 )); then
+      skip "Turkish locale not available for setup-form locale tests"
+      exit 0
+    fi
+  fi
+  export LANG=tr_TR.UTF-8
+
+  # Exec a child bash so glibc reads an exported LOCPATH from C environ.
+  bash -euo pipefail -c '
+    s=I
+    [[ ${s,,} != "i" && ! "i" =~ ^[a-z]$ ]] || { printf "Turkish locale not active in bash\n" >&2; exit 1; }
+    source "$1"
+
+    [[ $(omarchy_hostname_slug "Lenovo IdeaPad 320-15IKB") == "lenovo-ideapad-320-15ikb" ]] ||
+      { printf "hostname slug dropped i\n" >&2; exit 1; }
+
+    dmi_tr="$2/dmi-tr"
+    mkdir -p "$dmi_tr"
+    printf "LENOVO\n" >"$dmi_tr/sys_vendor"
+    printf "Lenovo ideapad 320-15IKB\n" >"$dmi_tr/product_version"
+    [[ $(OMARCHY_DMI_DIR=$dmi_tr omarchy_hardware_name) == "lenovo ideapad320" ]] ||
+      { printf "hardware name dropped i\n" >&2; exit 1; }
+
+    username=dhh
+    OMARCHY_DMI_DIR=$dmi_tr omarchy_generate_hostname
+    [[ $hostname == "dhh-lenovo-ideapad320" ]] ||
+      { printf "generated hostname failed validation: %s\n" "$hostname" >&2; exit 1; }
+
+    dmi_oem="$2/dmi-oem"
+    mkdir -p "$dmi_oem"
+    printf "TO BE FILLED BY O.E.M.\n" >"$dmi_oem/sys_vendor"
+    printf "DEFAULT STRING\n" >"$dmi_oem/product_name"
+    oem_hw=$(OMARCHY_DMI_DIR=$dmi_oem omarchy_hardware_name)
+    [[ -z ${oem_hw// /} ]] ||
+      { printf "uppercase firmware placeholder leaked: %s\n" "$oem_hw" >&2; exit 1; }
+
+    en_prompt=$(OMARCHY_FORM_LANGUAGE=en omarchy_form_text setupForm.usernamePrompt)
+    id_prompt=$(OMARCHY_FORM_LANGUAGE=id omarchy_form_text setupForm.usernamePrompt)
+    [[ $id_prompt != "$en_prompt" ]] ||
+      { printf "language code id fell back to English\n" >&2; exit 1; }
+  ' _ "${SETUP_FORM_SOURCE:-$ROOT/install/provisioning/setup-form.sh}" "$tmp_dir" ||
+    fail "setup form functions stay locale-independent under Turkish locale"
+
+  run_prompt omarchy_prompt_username "0:alice"
+  assert_status 0 "username containing i is accepted under Turkish locale"
+  [[ $(field username) == "alice" ]] || fail "username containing i is preserved under Turkish locale"
+  pass "setup form ASCII ranges and case folding stay locale-independent under Turkish locale"
+)

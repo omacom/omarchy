@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Diktering",
-    "title": "Standarddiktering"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Standardterminal"
@@ -1021,9 +1011,6 @@
   "trigger.toggle.crash-capture-on": {
     "label": "Kraschinsamling på"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1434,7 +1421,7 @@
     "label": "Stäng av gcr-agenten"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice-effekt"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniska band"
@@ -1443,7 +1430,7 @@
     "label": "Förmörkelsehalo"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Standardröst"
   },
   "setup.default.voice.woman": {
@@ -1458,9 +1445,6 @@
   "setup.security.tpm": {
     "label": "Disklås",
     "description": "Se till att disken bara öppnas i den här datorn via dess TPM-säkerhetschip"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice-hjärna"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-justering",
@@ -1722,10 +1706,81 @@
   "appearance.sounds.startup.off": {
     "label": "Av"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Mer"
+  },
+  "install.ai.service": {
+    "label": "Tjänst"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Tjänst",
+    "title": "Ta bort"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Klot"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Block"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Staplar"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Tema"
+  },
+  "setup.dictation": {
+    "label": "Diktering"
+  },
+  "setup.dictation.words": {
+    "label": "Ord"
+  },
+  "setup.dictation.engine": {
+    "label": "Motor",
+    "title": "Dikteringsmotor"
+  },
+  "setup.dictation.live": {
+    "label": "Realtid"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
+  },
+  "learn.tour": {
+    "label": "Rundtur med Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Synliga kortkommandon på"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Synliga kortkommandon av"
   }
 }
