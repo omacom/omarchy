@@ -1,7 +1,7 @@
 echo "Restore Caps Lock in legacy personal keyboard options"
 
 # #14939 changed the defaults, but a copied personal kb_options still wins.
-# Only migrate the old default pair; a standalone Compose remap is intentional.
+# The alpha used both_capslock before both_capslock_cancel. Keep standalone remaps.
 python3 - <<'PYTHON'
 import os
 import re
@@ -19,9 +19,10 @@ original = original_bytes.decode(errors="surrogateescape")
 
 def migrate(match):
   options = [option.strip() for option in match[3].split(",")]
-  if "compose:caps" not in options or "shift:both_capslock_cancel" not in options:
+  legacy_shifts = {"shift:both_capslock", "shift:both_capslock_cancel"}
+  if "compose:caps" not in options or legacy_shifts.isdisjoint(options):
     return match[0]
-  options = [option for option in options if option != "shift:both_capslock_cancel"]
+  options = [option for option in options if option not in legacy_shifts]
   options = ["omarchy:shift_caps_compose" if option == "compose:caps" else option for option in options]
   return match[1] + match[2] + ",".join(options) + match[2]
 
