@@ -8,8 +8,7 @@
 
 set -euo pipefail
 
-PACKS_DIR="$HOME/.config/omarchy/packs"
-STATE_FILE="$HOME/.local/state/omarchy/packs.json"
+source "$OMARCHY_PATH/default/pack/lib.sh"
 
 ASSUME_YES=0
 
@@ -32,10 +31,6 @@ confirm() {
   else
     fail "refusing to continue without confirmation; pass --yes"
   fi
-}
-
-valid_pack_id() {
-  [[ $1 =~ ^[a-z0-9][a-z0-9._-]*$ && $1 != *..* ]]
 }
 
 id=""
@@ -62,22 +57,26 @@ while (( $# > 0 )); do
 done
 
 [[ -n $id ]] || fail "a pack id is required"
-valid_pack_id "$id" || fail "invalid pack id '$id'"
+pack_valid_id "$id" || fail "invalid pack id '$id'"
+
+pack_acquire_lock
 
 target="$PACKS_DIR/$id"
 [[ -e $target || -L $target ]] || fail "pack '$id' is not installed"
 
-if [[ -d $target/.git ]]; then
-  if ! changes=$(git -C "$target" status --porcelain) || [[ -n $changes ]] ||
-    ! unpushed=$(git -C "$target" log HEAD --branches --not --remotes --oneline) || [[ -n $unpushed ]] ||
-    [[ -n $(git -C "$target" stash list) ]]; then
+if [[ ! -L $target && -d $target/.git ]]; then
+  if ! changes=$(pack_run_external git -C "$target" status --porcelain) || [[ -n $changes ]] ||
+    ! unpushed=$(pack_run_external git -C "$target" log HEAD --branches --not --remotes --oneline) || [[ -n $unpushed ]] ||
+    [[ -n $(pack_run_external git -C "$target" stash list) ]]; then
     fail "pack '$id' has local git changes. Commit, push, or move them before removing."
   fi
 fi
 
+state=$(pack_read_state) || exit 1
+
 confirm "Remove community pack '$id'?" || fail "aborted"
 
-if [[ -f $STATE_FILE ]] && jq -e --arg id "$id" '.packs[$id] != null' "$STATE_FILE" >/dev/null 2>&1; then
+if jq -e --arg id "$id" '.packs[$id] != null' <<<"$state" >/dev/null; then
   omarchy-pack-disable "$id"
 fi
 

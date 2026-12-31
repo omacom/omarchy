@@ -373,7 +373,7 @@ func cmdSetIcons(_ []string, cio cmdIO) error {
 			}
 			return err
 		}
-		isGitRepo := fileExists(filepath.Join(dir, ".git"))
+		isGitRepo := fileExists(filepath.Join(dir, ".git")) || packCameFromARepo(dir)
 		for _, ent := range entries {
 			name := ent.Name()
 			if !strings.HasSuffix(name, ".svg") && !strings.HasSuffix(name, ".svg.tpl") {

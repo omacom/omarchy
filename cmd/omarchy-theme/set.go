@@ -491,8 +491,31 @@ type copyPolicy struct {
 	skip           []string // names to skip at depth 0
 }
 
+func packCameFromARepo(source string) bool {
+	if !isSymlink(source) {
+		return false
+	}
+	resolved, err := filepath.EvalSymlinks(source)
+	if err != nil {
+		return false
+	}
+	packsRoot := filepath.Join(homeDir(), ".config/omarchy/packs")
+	if resolvedRoot, err := filepath.EvalSymlinks(packsRoot); err == nil {
+		packsRoot = resolvedRoot
+	}
+	rel, err := filepath.Rel(packsRoot, resolved)
+	if err != nil || rel == "." || strings.HasPrefix(rel, "..") || filepath.IsAbs(rel) {
+		return false
+	}
+	packName := strings.SplitN(rel, string(filepath.Separator), 2)[0]
+	if packName == "" || packName == "." || packName == ".." {
+		return false
+	}
+	return fileExists(filepath.Join(packsRoot, packName, ".git"))
+}
+
 func themeCameFromARepo(source string) bool {
-	return !isSymlink(source) && isDir(filepath.Join(source, ".git"))
+	return (!isSymlink(source) && isDir(filepath.Join(source, ".git"))) || packCameFromARepo(source)
 }
 
 func isDeniedInstalledFile(name string) bool {

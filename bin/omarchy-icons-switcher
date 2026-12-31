@@ -43,7 +43,12 @@ drawn_stamp() {
     for icon in "$set_path"/*.svg "$set_path"/*.svg.tpl; do
       stat -Lc '%n %s %Y' "$icon" 2>/dev/null
     done
-    [[ -e $set_path/.git ]] && echo cloned
+    if [[ -e $set_path/.git ]]; then
+      echo cloned
+    elif [[ -L $set_path && -f $OMARCHY_PATH/default/pack/lib.sh ]]; then
+      source "$OMARCHY_PATH/default/pack/lib.sh"
+      pack_path_is_cloned_pack_member "$set_path" && echo cloned
+    fi
   } | sha256sum | cut -d' ' -f1
 }
 

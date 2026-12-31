@@ -8,8 +8,7 @@
 
 set -euo pipefail
 
-PACKS_DIR="$HOME/.config/omarchy/packs"
-STATE_FILE="$HOME/.local/state/omarchy/packs.json"
+source "$OMARCHY_PATH/default/pack/lib.sh"
 
 ASSUME_YES=0
 ALLOW_HOOKS=0
@@ -33,18 +32,6 @@ confirm() {
     gum confirm "$prompt"
   else
     fail "refusing to activate code-bearing pack without confirmation; pass --yes"
-  fi
-}
-
-valid_pack_id() {
-  [[ $1 =~ ^[a-z0-9][a-z0-9._-]*$ && $1 != *..* ]]
-}
-
-read_state() {
-  if [[ -f $STATE_FILE ]]; then
-    jq -e '.' "$STATE_FILE" 2>/dev/null || echo '{"activePack":null,"previousTheme":null,"packs":{}}'
-  else
-    echo '{"activePack":null,"previousTheme":null,"packs":{}}'
   fi
 }
 
@@ -79,7 +66,9 @@ while (( $# > 0 )); do
   esac
 done
 
-state=$(read_state)
+pack_acquire_lock
+
+state=$(pack_read_state) || exit 1
 current_active=$(jq -r '.activePack // empty' <<<"$state")
 
 if (( CLEAR_ACTIVE )); then
@@ -93,22 +82,33 @@ if (( CLEAR_ACTIVE )); then
 fi
 
 [[ -n $id ]] || fail "a pack id or --none is required"
-valid_pack_id "$id" || fail "invalid pack id '$id'"
+pack_valid_id "$id" || fail "invalid pack id '$id'"
 
 pack_dir="$PACKS_DIR/$id"
 [[ -d $pack_dir ]] || fail "pack '$id' is not installed in $PACKS_DIR"
 
-# Validate and confirm the incoming pack before deactivating the current one.
-if ! metadata=$(omarchy-pack-validate --json "$pack_dir"); then
+# Validate, pre-flight collision checks, and confirm BEFORE deactivating the current pack.
+if ! metadata=$(pack_run_external omarchy-pack-validate --json "$pack_dir"); then
   fail "pack '$id' failed validation"
 fi
 
-trust=$(jq -r '.trust' <<<"$metadata")
-if [[ $trust == "code" ]] && (( ! ASSUME_YES )); then
+check_flags=(--check)
+if (( ALLOW_HOOKS )); then
+  check_flags+=(--allow-hooks)
+fi
+if ! OMARCHY_PACK_REPLACING="$current_active" omarchy-pack-enable "$id" "${check_flags[@]}"; then
+  fail "cannot activate pack '$id' due to pre-flight collision or validation error"
+fi
+
+effective_unsafe=$(jq -c --argjson allow_hooks "$ALLOW_HOOKS" '
+  [.unsafeComponents[] | select($allow_hooks == 1 or .kind != "hook")]
+' <<<"$metadata")
+unsafe_count=$(jq 'length' <<<"$effective_unsafe")
+if (( unsafe_count > 0 && ! ASSUME_YES )); then
   {
     echo ""
-    echo "Warning: Activating pack '$id' links executable components:"
-    jq -r '.unsafeComponents[] | "  - [\(.kind)] \(.path): \(.reason)"' <<<"$metadata"
+    echo "Warning: Activating pack '$id' activates executable or override components:"
+    jq -r '.[] | "  - [\(.kind)] \(.path): \(.reason)"' <<<"$effective_unsafe"
     echo ""
   } >&2
   confirm "Activate code-bearing pack '$id'?" || fail "aborted"
@@ -116,10 +116,14 @@ fi
 
 saved_previous_theme=$(jq -r '.previousTheme // empty' <<<"$state")
 prev_activated_theme="false"
+prev_allow_hooks="false"
+disabled_previous=0
 
 if [[ -n $current_active && $current_active != "$id" ]]; then
   prev_activated_theme=$(jq -r --arg id "$current_active" '(.packs[$id].activatedTheme // false)' <<<"$state")
+  prev_allow_hooks=$(jq -r --arg id "$current_active" '(.packs[$id].allowHooks // false)' <<<"$state")
   omarchy-pack-disable "$current_active" --keep-theme
+  disabled_previous=1
 fi
 
 enable_flags=(--active --apply --yes)
@@ -127,9 +131,31 @@ if (( ALLOW_HOOKS )); then
   enable_flags+=(--allow-hooks)
 fi
 
-OMARCHY_PACK_PREVIOUS_THEME="$saved_previous_theme" omarchy-pack-enable "$id" "${enable_flags[@]}"
+if ! OMARCHY_PACK_PREVIOUS_THEME="$saved_previous_theme" omarchy-pack-enable "$id" "${enable_flags[@]}"; then
+  if (( disabled_previous )); then
+    echo "Switch to '$id' failed; restoring previous pack '$current_active'." >&2
+    restore_flags=(--active --apply --yes)
+    if [[ $prev_allow_hooks == "true" ]]; then
+      restore_flags+=(--allow-hooks)
+    fi
+    if ! OMARCHY_PACK_PREVIOUS_THEME="$saved_previous_theme" omarchy-pack-enable "$current_active" "${restore_flags[@]}"; then
+      if [[ $prev_activated_theme == "true" && -n $saved_previous_theme && $saved_previous_theme != "$current_active" ]]; then
+        pack_run_external omarchy-theme-set "$saved_previous_theme" >/dev/null 2>&1 || true
+      fi
+      recovery_state=$(pack_read_state 2>/dev/null || echo '{"activePack":null,"previousTheme":null,"packs":{}}')
+      recovery_state=$(jq '.activePack = null | .previousTheme = null' <<<"$recovery_state")
+      pack_write_state "$recovery_state" >/dev/null 2>&1 || true
+    fi
+  fi
+  exit 1
+fi
 
 new_activates_theme=$(jq -r '.preset.activateTheme' <<<"$metadata")
-if [[ $prev_activated_theme == "true" && $new_activates_theme != "true" && -n $saved_previous_theme && $saved_previous_theme != "$current_active" ]]; then
-  omarchy-theme-set "$saved_previous_theme" || echo "Warning: failed to restore theme '$saved_previous_theme'" >&2
+if [[ $prev_activated_theme == "true" && $new_activates_theme != "true" ]]; then
+  if [[ -n $saved_previous_theme && $saved_previous_theme != "$current_active" ]]; then
+    pack_run_external omarchy-theme-set "$saved_previous_theme" || echo "Warning: failed to restore theme '$saved_previous_theme'" >&2
+  fi
+  after_state=$(pack_read_state) || exit 1
+  after_state=$(jq '.previousTheme = null' <<<"$after_state")
+  pack_write_state "$after_state"
 fi

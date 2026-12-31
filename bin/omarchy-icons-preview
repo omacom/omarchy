@@ -36,9 +36,19 @@ mkdir "$work/set" "$work/svg" "$work/png"
 # As omarchy-theme-set-icons reads a set: its drawings as they are and its
 # templates in the theme's colors, with the symlinks of a set cloned from a git
 # repo left out and those of a set the user wrote kept.
+is_cloned_set=false
+if [[ -e $SET_DIR/.git ]]; then
+  is_cloned_set=true
+elif [[ -L $SET_DIR && -f $OMARCHY_PATH/default/pack/lib.sh ]]; then
+  source "$OMARCHY_PATH/default/pack/lib.sh"
+  if pack_path_is_cloned_pack_member "$SET_DIR"; then
+    is_cloned_set=true
+  fi
+fi
+
 for icon in "$SET_DIR"/*.svg "$SET_DIR"/*.svg.tpl; do
   [[ -f $icon ]] || continue
-  [[ -L $icon && -e $SET_DIR/.git ]] && continue
+  [[ -L $icon && $is_cloned_set == "true" ]] && continue
   cp "$icon" "$work/set/"
 done
 

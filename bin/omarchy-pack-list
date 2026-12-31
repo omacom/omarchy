@@ -7,8 +7,7 @@
 
 set -euo pipefail
 
-PACKS_DIR="$HOME/.config/omarchy/packs"
-STATE_FILE="$HOME/.local/state/omarchy/packs.json"
+source "$OMARCHY_PATH/default/pack/lib.sh"
 
 AS_JSON=0
 
@@ -29,11 +28,7 @@ while (( $# > 0 )); do
   esac
 done
 
-state='{"activePack":null,"previousTheme":null,"packs":{}}'
-if [[ -f $STATE_FILE ]]; then
-  state=$(jq -e '.' "$STATE_FILE" 2>/dev/null || echo "$state")
-fi
-
+state=$(pack_read_state) || exit 1
 active_pack=$(jq -r '.activePack // empty' <<<"$state")
 rows="[]"
 
@@ -42,6 +37,7 @@ if [[ -d $PACKS_DIR ]]; then
     [[ -n $dir ]] || continue
     folder=$(basename "$dir")
     [[ $folder == .* ]] && continue
+    [[ -d $dir ]] || continue
 
     pack_status="disabled"
     if [[ $active_pack == "$folder" ]]; then
@@ -50,7 +46,8 @@ if [[ -d $PACKS_DIR ]]; then
       pack_status="enabled"
     fi
 
-    if metadata=$(omarchy-pack-validate --json "$dir" 2>/dev/null); then
+    if metadata=$(omarchy-pack-validate --json "$dir" 2>/dev/null) &&
+      [[ $(jq -r '.id' <<<"$metadata") == "$folder" ]]; then
       entry=$(jq -c --arg status "$pack_status" --arg path "$dir" '
         {
           id: .id,
@@ -79,7 +76,7 @@ if [[ -d $PACKS_DIR ]]; then
     fi
 
     rows=$(jq -c --argjson entry "$entry" '. + [$entry]' <<<"$rows")
-  done < <(find "$PACKS_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
+  done < <(find "$PACKS_DIR" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) | sort)
 fi
 
 if (( AS_JSON )); then

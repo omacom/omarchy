@@ -8,10 +8,11 @@
 
 set -euo pipefail
 
+source "$OMARCHY_PATH/default/pack/lib.sh"
+
 export GIT_TERMINAL_PROMPT=0
 export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -oBatchMode=yes}"
 
-PACKS_DIR="$HOME/.config/omarchy/packs"
 ASSUME_YES=0
 ENABLE_AFTER=""
 USE_AFTER=""
@@ -77,6 +78,10 @@ if [[ -n $ENABLE_AFTER && -n $USE_AFTER ]]; then
   fail "use either --enable or --use, not both"
 fi
 
+if (( ALLOW_HOOKS )) && [[ -z $ENABLE_AFTER && -z $USE_AFTER ]]; then
+  fail "--allow-hooks requires --enable or --use"
+fi
+
 if [[ -z $url ]]; then
   if interactive; then
     url=$(gum input --placeholder="https://github.com/user/omarchy-pack.git" --header="Community pack git URL") || fail "cancelled"
@@ -89,15 +94,22 @@ fi
 
 omarchy-git-url-check "$url" || exit 1
 
+pack_acquire_lock
 mkdir -p "$PACKS_DIR"
-stage="$PACKS_DIR/.add.tmp.$$"
+
+stage=$(mktemp -d "$PACKS_DIR/.add.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 
-if ! git clone -- "$url" "$stage"; then
+if ! pack_run_external git \
+  -c core.hooksPath=/dev/null \
+  -c filter.lfs.smudge= \
+  -c filter.lfs.process= \
+  -c filter.lfs.required=false \
+  clone --no-recurse-submodules -- "$url" "$stage"; then
   fail "failed to clone $url"
 fi
 
-if ! metadata=$(omarchy-pack-validate --json "$stage"); then
+if ! metadata=$(pack_run_external omarchy-pack-validate --json "$stage"); then
   fail "refusing to add: pack validation failed"
 fi
 
@@ -112,7 +124,7 @@ fi
 if [[ $trust == "code" ]] && (( ! ASSUME_YES )); then
   {
     echo ""
-    echo "Warning: Pack '$id' contains executable code."
+    echo "Warning: Pack '$id' contains executable or override components."
     echo "Review every listed component before enabling this pack:"
     jq -r '.unsafeComponents[] | "  - [\(.kind)] \(.path): \(.reason)"' <<<"$metadata"
     echo ""
@@ -120,7 +132,7 @@ if [[ $trust == "code" ]] && (( ! ASSUME_YES )); then
   confirm "Add code-bearing pack '$id' from $url?" || fail "aborted"
 fi
 
-mv "$stage" "$target"
+mv -T "$stage" "$target"
 trap - EXIT
 echo "Added pack '$id' ($trust) into $target"
 
