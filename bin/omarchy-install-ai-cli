@@ -34,6 +34,7 @@ qwen) package=qwen-code ;;
 dsh) package=deepseek-dsh ;;
 mcode) package=minimax-code ;;
 freebuff) package=freebuff ;;
+freehand) package=freehand-ai ;;
 kilo) package=kilocode-cli ;;
 devin) package=devin-cli ;;
 amp) package=amp-cli ;;

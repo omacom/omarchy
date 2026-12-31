@@ -385,6 +385,17 @@ freebuff)
   command=(freebuff)
   prompt_via_clipboard="Freebuff"
   ;;
+freehand)
+  # -p runs without the interactive UI. Leave the first message for pasting.
+  resume_supported=true
+  command=(freehand)
+  if [[ -n $session ]]; then
+    command+=("--resume=$session")
+  elif [[ $continue_last == "true" ]]; then
+    command+=(--continue)
+  fi
+  prompt_via_clipboard="Freehand"
+  ;;
 kilo)
   # Kilo is built on OpenCode and shares its flags. Bind the prompt so one
   # starting with a dash stays literal.

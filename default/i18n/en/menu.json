@@ -1196,6 +1196,9 @@
   "install.ai.cli.freebuff": {
     "label": "Freebuff"
   },
+  "install.ai.cli.freehand": {
+    "label": "Freehand"
+  },
   "install.ai.cli.grok": {
     "label": "Grok Build"
   },
@@ -1542,6 +1545,9 @@
   },
   "remove.ai.cli.freebuff": {
     "label": "Freebuff"
+  },
+  "remove.ai.cli.freehand": {
+    "label": "Freehand"
   },
   "remove.ai.cli.grok": {
     "label": "Grok Build"

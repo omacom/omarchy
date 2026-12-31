@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Name=Freehand
+Comment=Start Freehand in a terminal
+Exec=omarchy-agent --agent freehand --app-id=org.omarchy.freehand
+Icon=omarchy-agent
+StartupWMClass=org.omarchy.freehand
+Terminal=false
+Type=Application
+Categories=Development;
+X-Omarchy-Dock-Click=new
