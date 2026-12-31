@@ -735,7 +735,7 @@ Panel {
                 textFormat: Text.PlainText
                 text: root.micMuted ? "" : ""
                 color: root.micMuted ? root.urgent : root.foreground
-                font.family: root.fontFamily
+                font.family: Style.font.iconFamily
                 font.pixelSize: Style.font.display
               }
             }

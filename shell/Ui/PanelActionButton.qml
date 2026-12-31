@@ -35,6 +35,7 @@ BorderSurface {
   property color foreground: Commons.Color.foreground
   property color hoverColor: foreground
   property string fontFamily: Style.font.family
+  property string iconFontFamily: Style.font.iconFamily
   property real fontSize: Style.font.icon
   // Whole and odd, so an icon glyph (usually an odd number of pixels wide)
   // has the same space on both sides instead of one pixel more on one side.
@@ -100,7 +101,7 @@ BorderSurface {
     color: root.enabled
       ? (root._hot ? (root.outlined ? Commons.Color.accent : root.hoverColor) : root.foreground)
       : Qt.darker(root.foreground, 2.0)
-    font.family: root.fontFamily
+    font.family: root.iconFontFamily
     font.pixelSize: root.fontSize
   }
 

@@ -366,6 +366,12 @@ Item {
       volatile: true,
       actionFor: function(value) { return "omarchy-font-set " + Util.shellQuote(value) }
     },
+    "shell-fonts": {
+      script: "current=$(omarchy-font-current --role shell 2>/dev/null); omarchy-font-list --role shell 2>/dev/null | while read -r f; do [[ -z $f ]] && continue; printf '%s\\t%s\\t%s\\n' \"$f\" \"$f\" \"$current\"; done",
+      icon: "",
+      volatile: true,
+      actionFor: function(value) { return "omarchy-font-set --role shell " + Util.shellQuote(value) }
+    },
     "power-profiles": {
       script: "current=$(powerprofilesctl get 2>/dev/null); omarchy-powerprofiles-list 2>/dev/null | while read -r p; do [[ -z $p ]] && continue; printf '%s\\t%s\\t%s\\n' \"$p\" \"$p\" \"$current\"; done",
       icon: "\udb81\udc0b",
@@ -1825,7 +1831,7 @@ Item {
                 readonly property string glyphFont: row.altVariant ? row.altVariant.iconFont : row.iconFont
                 text: row.altVariant ? row.altVariant.icon : row.icon
                 color: row.hasCursor ? root.selectedText : root.foreground
-                font.family: glyphFont.length > 0 ? glyphFont : root.fontFamily
+                font.family: glyphFont.length > 0 ? glyphFont : Style.font.iconFamily
                 font.pixelSize: Style.font.iconLarge
                 width: Style.space(36)
                 horizontalAlignment: Text.AlignHCenter

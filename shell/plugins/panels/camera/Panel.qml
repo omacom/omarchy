@@ -604,7 +604,7 @@ Panel {
                 textFormat: Text.PlainText
                 text: "󰄀"
                 color: root.foreground
-                font.family: root.fontFamily
+                font.family: Style.font.iconFamily
                 font.pixelSize: Style.font.display
               }
             }

@@ -6,7 +6,7 @@ Item {
   id: root
 
   property string text: ""
-  property string fontFamily: Style.font.family
+  property string fontFamily: Style.font.iconFamily
   property real fontSize: Style.font.body
   property real paintedSize: 0
   property color color: Commons.Color.foreground

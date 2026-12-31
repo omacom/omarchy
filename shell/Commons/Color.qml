@@ -262,6 +262,13 @@ QtObject {
     var merged = {}
     for (var tk in themeShellValues) merged[tk] = themeShellValues[tk]
     for (var uk in userShellValues) merged[uk] = userShellValues[uk]
+    // A user font family replaces the theme's font choice as a whole: the
+    // theme's font file belongs to its family and must not be loaded beside
+    // the user's installed family. A user who brings a file names both keys.
+    if (userShellValues["font.family"] !== undefined
+      && userShellValues["font.file"] === undefined) {
+      delete merged["font.file"]
+    }
     shellValues = merged
     Style.applyShellValues(merged)
   }

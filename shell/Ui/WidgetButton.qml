@@ -8,8 +8,14 @@ Item {
   property var bar: null
   property string text: ""
   property string fontFamily: bar ? bar.fontFamily : Style.font.family
-  // A widget that names its own font keeps it.
-  readonly property string iconFontFamily: Style.bar.iconFamily && bar && fontFamily === bar.fontFamily ? Style.bar.iconFamily : fontFamily
+  // A widget that names its own font keeps it. Otherwise glyphs stay in the
+  // icon font (a theme's icon font, or the Nerd Font behind monospace) while
+  // the bar's text follows the shell's selected family.
+  readonly property string iconFontFamily: {
+    if (bar && fontFamily === bar.fontFamily)
+      return Style.bar.iconFamily || Style.font.iconFamily
+    return fontFamily === Style.font.family ? Style.font.iconFamily : fontFamily
+  }
   property real fontSize: Style.font.body
   property color foreground: bar ? bar.barForeground : Commons.Color.foreground
   property color activeColor: bar ? bar.urgent : Commons.Color.urgent

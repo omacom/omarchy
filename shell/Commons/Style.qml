@@ -348,6 +348,9 @@ QtObject {
     readonly property string family: root.fontFamily
     readonly property string resolvedFamily: root.resolvedFontFamily
     readonly property string menuFamily: root.menuFontFamily
+    // Glyphs stay in the Nerd Font, or the theme's icon font, so choosing a
+    // proportional family for the shell's lettering leaves icons alone.
+    readonly property string iconFamily: root.themeIcons.status === FontLoader.Ready ? root.themeIcons.name : "monospace"
     // Notifications read as prose, in a theme with no lettering of its own.
     readonly property string proseFamily: root.fontFamily === "monospace" ? "Liberation Sans" : root.fontFamily
     readonly property int baseSize: root.fontBaseSize
@@ -575,9 +578,10 @@ QtObject {
     }
   }
 
-  // Resolve the fontconfig alias to a concrete family name. `omarchy font
-  // set <name>` rewrites ~/.config/fontconfig/fonts.conf and restarts the
-  // shell, but rerun on file change anyway so manual edits propagate too.
+  // Resolve the shell's font family (or the fontconfig monospace alias) to
+  // the concrete family name it draws with. `omarchy font set <name>` rewrites
+  // ~/.config/fontconfig/fonts.conf and restarts the shell, but rerun on file
+  // change or a family change anyway so manual edits propagate too.
   function resolveFontFamily() {
     if (fcMatchProc.running) {
       fontResolvePending = true
@@ -586,9 +590,11 @@ QtObject {
     fcMatchProc.running = true
   }
 
+  onFontFamilyChanged: resolveFontFamily()
+
   property Process fcMatchProc: Process {
     id: fcMatchProc
-    command: ["fc-match", "-f", "%{family[0]}", "monospace"]
+    command: ["fc-match", "-f", "%{family[0]}", root.fontFamily]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {

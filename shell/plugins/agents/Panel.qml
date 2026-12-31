@@ -2255,7 +2255,7 @@ Panel {
                   textFormat: Text.PlainText
                   text: button.text
                   color: root.foreground
-                  font.family: root.fontFamily
+                  font.family: Style.font.iconFamily
                   font.pixelSize: Style.font.display
                 }
 

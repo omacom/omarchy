@@ -39,6 +39,7 @@ BorderSurface {
 
   // Sizing.
   property string fontFamily: Style.font.family
+  property string iconFontFamily: Style.font.iconFamily
   property real fontSize: Style.font.body
   property real iconSize: Style.font.icon
   property real iconRotation: 0
@@ -187,7 +188,7 @@ BorderSurface {
       visible: root.iconText !== ""
       text: root.iconText
       color: root.selected ? root._selectedColor : root.foreground
-      font.family: root.fontFamily
+      font.family: root.iconFontFamily
       font.pixelSize: root.iconSize
       rotation: root.iconSpinning ? 0 : root.iconRotation
       transformOrigin: Item.Center

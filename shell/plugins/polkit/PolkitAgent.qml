@@ -507,7 +507,7 @@ Item {
         height: width
         visible: root.fingerprintMode
         text: "\udb80\ude37"
-        fontFamily: root.fontFamily
+        fontFamily: Style.font.iconFamily
         fontSize: Math.round(root.fieldHeight * 0.7)
         color: root.errorFlash ? Commons.Color.polkit.textError : root.accent
       }
