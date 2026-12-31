@@ -1,4 +1,7 @@
 #!/bin/bash
+# omarchy:exclusive
+# Opens real KeyboardPanel popups (WlrKeyboardFocus.Exclusive overlay),
+# which steal compositor focus from parallel tests such as computer-test.sh.
 
 set -euo pipefail
 
