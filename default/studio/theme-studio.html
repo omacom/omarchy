@@ -583,6 +583,7 @@
     }
   }
 
+  let restoringWallpaperFocus = false;
   function renderWallpapers(view) {
     const images = shownWallpaper?.picked ? view.wallpapers : view.candidates;
     const shown = images.find(i => i.name === shownWallpaper?.name) || view.wallpapers[0];
@@ -603,7 +604,12 @@
     $('candidates').innerHTML = draw(view.candidates, false);
     if (group) {
       const name = CSS.escape(focused.dataset.name);
-      group.querySelector(`[data-name="${name}"] .preview`)?.focus({ preventScroll: true });
+      restoringWallpaperFocus = true;
+      try {
+        group.querySelector(`[data-name="${name}"] .preview`)?.focus({ preventScroll: true });
+      } finally {
+        restoringWallpaperFocus = false;
+      }
     }
   }
 
@@ -800,7 +806,7 @@
   $('swatches').addEventListener('pointerover', e => { if (e.target.dataset.color) $('colors-hint').textContent = `${e.target.dataset.color.replaceAll('_', ' ')} ${e.target.value}`; });
   $('swatches').addEventListener('pointerleave', colorsHint);
   $('theme-stage').addEventListener('focusin', e => {
-    if (!e.target.matches('.wall :focus-visible')) return;
+    if (restoringWallpaperFocus || !e.target.matches('.wall :focus-visible')) return;
     const wall = e.target.closest('.wall');
     const pin = $('pin');
     wall.style.scrollMarginTop = getComputedStyle(pin).position === 'sticky' ? `${pin.offsetHeight}px` : '';
