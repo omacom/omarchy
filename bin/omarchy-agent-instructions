@@ -16,7 +16,7 @@
 # for both. Devin and Muse also read ~/.claude/CLAUDE.md, so a link of their
 # own would load the rules twice. OpenClaw's and Hermes' global files are the
 # agent's persona rather than coding rules, Cursor keeps user rules in its
-# cloud dashboard, and Ori has no global file.
+# cloud dashboard, and Ori and Alter Zero have no global file.
 
 set -euo pipefail
 
@@ -93,7 +93,7 @@ if (($#)); then
   failed=0
   for harness in "$@"; do
     case "$harness" in
-    omp | kimi | dsh | devin | muse | openclaw | hermes | cursor-agent | ori | local) ;;
+    omp | kimi | dsh | devin | muse | openclaw | hermes | cursor-agent | ori | alter-zero | local) ;;
     crush | amp) targets+=("${links[config]}") ;;
     *)
       if [[ -n $harness && $harness != "config" && -n ${links[$harness]:-} ]]; then

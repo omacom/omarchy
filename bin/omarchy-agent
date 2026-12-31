@@ -412,6 +412,18 @@ amp)
     command=(amp --dangerously-allow-all)
   fi
   ;;
+alter-zero)
+  # Auto mode has a reviewer check what isn't read-only instead of stopping to
+  # ask, as Claude's does.
+  resume_supported=true
+  command=(alter-zero --permission-mode auto)
+  if [[ -n $session ]]; then
+    command+=(--resume "$session")
+  elif [[ $continue_last == "true" ]]; then
+    command+=(--continue)
+  fi
+  [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
+  ;;
 *)
   echo "Unsupported default agent: $agent" >&2
   exit 1

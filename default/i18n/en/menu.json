@@ -1163,6 +1163,9 @@
   "install.ai.cli.opencode": {
     "label": "OpenCode"
   },
+  "install.ai.cli.alter-zero": {
+    "label": "Alter Zero"
+  },
   "install.ai.cli.amp": {
     "label": "Amp"
   },
@@ -1509,6 +1512,9 @@
   },
   "remove.ai.cli.opencode": {
     "label": "OpenCode"
+  },
+  "remove.ai.cli.alter-zero": {
+    "label": "Alter Zero"
   },
   "remove.ai.cli.amp": {
     "label": "Amp"
