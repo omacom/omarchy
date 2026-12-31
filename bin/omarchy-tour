@@ -4,9 +4,10 @@
 # omarchy:args=[--available]
 # omarchy:examples=omarchy tour
 
-# --available only answers whether Omi can run on this machine, with its exit status.
+# --available only answers whether this machine has the memory for Omi, with its exit status.
+# Omi takes 1.5 GB beside the desktop. A 4 GB machine reports less than that, after firmware and graphics.
 available() {
-  omarchy-voice doctor --json | jq -e '.speech_ready and .voice_model.fit_reason == ""' >/dev/null
+  (( $(awk '$1 == "MemTotal:" { print $2 }' "${OMARCHY_MEMINFO:-/proc/meminfo}") >= 3 * 1024 * 1024 ))
 }
 
 if [[ ${1:-} == "--available" ]]; then
@@ -15,7 +16,7 @@ if [[ ${1:-} == "--available" ]]; then
 fi
 
 if ! available; then
-  exec omarchy-notification-send -g  "$(omarchy-i18n voice.machineUnsupported)"
+  exec omarchy-notification-send -g  "$(omarchy-i18n voice.machineUnsupported)" "$(omarchy-i18n voice.memoryNeeded)"
 fi
 
 omarchy-voice stop
