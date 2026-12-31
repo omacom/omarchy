@@ -511,6 +511,7 @@ Panel {
   onWifiRadioOnChanged: if (!wifiRadioOn && passwordSsid !== "") cancelPasswordPrompt()
 
   onWifiDeviceChanged: {
+    WifiLink.device = wifiDevice ? wifiDevice.name : ""
     setScannerEnabled(true)
     syncWifiNetworks()
     resetActiveApSignal()
@@ -529,7 +530,7 @@ Panel {
   // The link badge belongs to the previous connection until iw is read again.
   onConnectedWifiNetworkChanged: {
     generations = Object.assign({}, generations, { link: "" })
-    generationSettle.restart()
+    WifiLink.refresh()
   }
 
   function hoverWifiRow(index, actionFocused) {
@@ -896,7 +897,7 @@ Panel {
   }
 
   function syncWifiNetworks() {
-    if (opened && wifiDevice && !generationProc.running) generationProc.running = true
+    if (opened) WifiLink.read()
     rebuildWifiRows()
     wifiStationAvailable = !!wifiDevice
     scanning = false
@@ -1297,44 +1298,15 @@ Panel {
     }
   }
 
-  // The kernel says when a scan lands or the link roams, which NetworkManager
-  // only surfaces when the access point list itself changes. Runs with the panel
-  // closed too: a roam within one SSID must still update the bar badge.
-  Process {
-    running: true
-    command: ["iw", "event"]
-    stdout: SplitParser {
-      onRead: function(line) {
-        if (/: (scan finished|connected|roamed)/.test(line)) generationSettle.restart()
-      }
-    }
-  }
-
-  // Coalesces a burst of events into one read, after the link has settled.
-  Timer {
-    id: generationSettle
-    interval: 500
-    onTriggered: {
-      // A read already in flight may predate this change, so go again after it.
-      if (generationProc.running) restart()
-      else if (root.wifiDevice) generationProc.running = true
-    }
-  }
-
-  // Cached kernel scan results, so no root and no extra scan.
-  Process {
-    id: generationProc
-    command: ["sh", "-c", 'iw dev "$1" link; iw dev "$1" scan dump', "sh", root.wifiDevice ? root.wifiDevice.name : ""]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: {
-        // The kernel drops scan entries after ~30s, so keep networks this dump
-        // no longer lists. A listed network replaces what was seen before.
-        var next = Model.parseWifiGenerations(text)
-        next.bySsid = Object.assign(Object.create(null), root.generations.bySsid, next.bySsid)
-        next.bands = Object.assign(Object.create(null), root.generations.bands, next.bands)
-        root.generations = next
-      }
+  Connections {
+    target: WifiLink
+    function onDumped(text) {
+      // The kernel drops scan entries after ~30s, so keep networks this dump
+      // no longer lists. A listed network replaces what was seen before.
+      var next = Model.parseWifiGenerations(text)
+      next.bySsid = Object.assign(Object.create(null), root.generations.bySsid, next.bySsid)
+      next.bands = Object.assign(Object.create(null), root.generations.bands, next.bands)
+      root.generations = next
     }
   }
 
