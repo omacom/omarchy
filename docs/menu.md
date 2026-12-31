@@ -44,7 +44,7 @@ submenu. The fields:
 | `description` | Subtitle shown while searching, and extra search text matched by whole word |
 | `important` | `true` ranks the entry above others that match a search equally well, so `omar` finds Update > Omarchy before Learn > Omarchy. A better match still wins |
 | `localSearch` | `true` keeps the entry out of search results unless you are searching inside its own parent submenu — for generic labels like On, Off, and Auto. Naming its path (`loops off`) finds it from anywhere |
-| `belowList` | `true` puts the entry after the rows its submenu's provider lists, so Font opens on your fonts with Install below them. Without it the entry comes first, as Restore This Snapshot does |
+| `belowList` | `true` puts the entry after the rows its submenu's provider lists, so Screensaver opens on your screensavers with Install below them. Without it the entry comes first, as Restore This Snapshot does |
 | `when` / `checked` / `disabled` | Shell conditions (see Guards) |
 | `alt` | Id of another action entry that stands in for this row while Alt is held |
 | `ctrl` | Id of another action entry that stands in for this row while Ctrl is held |

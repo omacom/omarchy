@@ -1,18 +1,18 @@
 # Fonti
 
-Omarchy visam izmanto vienu vienplatuma fontu: terminālim, augšējai joslai un visam pārējam, kam tāds nepieciešams. Pēc noklusējuma tas ir JetBrainsMono Nerd Font, izņemot instalāciju vienkāršotajā ķīniešu valodā, kas sāk ar Maple Mono CN (skatīt zemāk).
+Omarchy visam izmanto vienu monospace fontu: terminālim, augšējai joslai un visam pārējam, kam tāds ir vajadzīgs. Pēc noklusējuma tas ir JetBrainsMono Nerd Font, izņemot instalāciju vienkāršotajā ķīniešu valodā, kas sāk ar Maple Mono CN (skatīt zemāk).
 
 ![Neovim, kurā redzams Ruby kods ar JetBrainsMono Nerd Font](images/fonts-jetbrainsmono.webp)
 
-Maini to sadaļā _Izskats > Fonts_ Omarchy izvēlnē (`Super + Space`).
+Mainiet to Omarchy izvēlnē sadaļā _Izskats > Fonts_ (`Super + Space`).
 
-Instalē citus populārus programmēšanas fontus sadaļā _Izskats > Fonts > Instalēt_: Cascadia Mono, Meslo LG Mono, Fira Code, Victor Code, Bitstream Vera Mono, Iosevka un Maple Mono CN ir pieejami ar vienu klikšķi. Tie pieejami savās Nerd Font versijās, kas pievieno ikonu glifus, uz kuriem paļaujas augšējā josla un terminālis. Kāda no tiem instalēšana arī pārslēdz visu sistēmu uz to, un tu jebkurā laikā vari pārslēgties atpakaļ sadaļā _Izskats > Fonts_.
+Sarakstā ir arī citi populāri programmēšanas fonti: Cascadia Mono (kā CaskaydiaMono), Meslo LG Mono, Fira Code, Victor Mono, Bitstream Vera Mono (kā BitstromWera), Iosevka un Maple Mono CN. Izvēlieties kādu, kura jums vēl nav, un Omarchy to lejupielādēs, pirms pārslēgsies uz to. Tie ir pieejami Nerd Font versijās, kas pievieno ikonu glifus, uz kuriem paļaujas augšējā josla un terminālis.
 
-## Ķīniešu, japāņu un korejiešu valoda
+## Ķīniešu, japāņu un korejiešu
 
-Ķīniešu, japāņu un korejiešu valodām ir daudz kopīgu rakstzīmju, bet dažas no tām tās zīmē atšķirīgi, tāpēc viena un tā pati rakstzīme vienam lasītājam izskatās pareizi, bet citam — sveši. Izvēloties kādu no šīm valodām sadaļā _Iestatīšana > Reģions > Valoda_ vai tās ievades metodi, atbilstošās formas tiks iestatītas tavā vietā.
+Ķīniešu, japāņu un korejiešu valodām ir daudz kopīgu rakstzīmju, taču dažas no tām tās zīmē atšķirīgi, tāpēc viena un tā pati rakstzīme vienam lasītājam izskatās pareiza, bet citam sveša. Izvēloties kādu no šīm valodām sadaļā _Iestatīšana > Reģions > Valoda_ vai tās ievades metodi, atbilstošās formas tiks iestatītas jūsu vietā.
 
-Lai izvēlētos tās pats, terminālī palaid `omarchy font cjk` ar vienu no šiem argumentiem:
+Lai izvēlētos tās pats, terminālī palaidiet `omarchy font cjk` ar vienu no šiem argumentiem:
 
 | Arguments | Formas |
 | --- | --- |
@@ -23,8 +23,8 @@ Lai izvēlētos tās pats, terminālī palaid `omarchy font cjk` ar vienu no ši
 | `hk` | Tradicionālā ķīniešu (Honkonga) |
 | `default` | Sistēmas izvēle, kas ir japāņu formas |
 
-Divi gadījumi saglabā savas formas neatkarīgi no tā, ko iestati: teksts, ko tīmekļa lapa vai dokuments atzīmē ar savu valodu, un visa darbvirsma, kamēr tās valoda ir viena no šīm trim.
+Divas lietas saglabā savas formas neatkarīgi no jūsu iestatījuma: teksts, kam tīmekļa lapa vai dokuments piešķir savu valodu, un visa darbvirsma, kamēr tās valoda ir viena no šīm trim.
 
-Terminālim, kas rāda ķīniešu valodu, izmanto Maple Mono CN. Tas pats zīmē Han rakstzīmes, katru tieši divu šūnu platumā, tādā pašā stilā kā tā latīņu burtus un ikonas. Omarchy, kas instalēta vienkāršotajā ķīniešu valodā, sāk ar to, un valodas maiņa vēlāk fontu nemaina.
+Terminālim, kurā tiek rādīta ķīniešu valoda, izmantojiet Maple Mono CN. Tas pats zīmē Han rakstzīmes, katru tieši divu šūnu platumā, tajā pašā stilā kā tā latīņu burtus un ikonas. Omarchy, kas instalēta vienkāršotajā ķīniešu valodā, sāk ar to, un valodas maiņa vēlāk fontu nemaina.
 
-Maple Mono CN Han rakstzīmes vienmēr zīmē kontinentālās Ķīnas formās. Tāpēc visur, kur tas ir tavs vienplatuma fonts, vienplatuma Han teksts izskatās pēc tā, un to nemaina ne iepriekš minētais formu iestatījums, ne lapas pašas valodas atzīme. Tie ietekmē tikai pārējos fontus.
+Maple Mono CN Han rakstzīmes vienmēr zīmē kontinentālās Ķīnas formās. Tāpēc visur, kur tas ir jūsu monospace fonts, monospace Han teksts izskatās tā, kā to zīmē tas, un to nemaina ne iepriekš minētais formu iestatījums, ne lapas pašas valodas tags. Tie attiecas tikai uz pārējiem fontiem.

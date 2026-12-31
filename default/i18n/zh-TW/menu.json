@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "字型"
   },
-  "appearance.font.install": {
-    "label": "安裝",
-    "title": "安裝字型"
-  },
   "appearance.top-bar": {
     "label": "選單列"
   },
@@ -359,16 +355,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "聽寫",
-    "title": "預設聽寫"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "終端機",
     "title": "預設終端機"
@@ -464,24 +450,6 @@
   },
   "install.editor": {
     "label": "編輯器"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "遊戲"
@@ -762,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,12 +985,6 @@
   },
   "update.kernel": {
     "label": "核心"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "鍵盤"
@@ -1382,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "中國"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1434,7 +1390,7 @@
     "label": "關閉 gcr agent"
   },
   "appearance.voice-effect": {
-    "label": "Omi 特效"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "和諧絲帶"
@@ -1719,9 +1675,6 @@
   "appearance.sounds.startup.off": {
     "label": "關閉"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
@@ -1764,5 +1717,39 @@
   },
   "appearance.voice-effect.auto": {
     "label": "主題"
+  },
+  "setup.dictation": {
+    "label": "聽寫"
+  },
+  "setup.dictation.words": {
+    "label": "詞彙"
+  },
+  "setup.dictation.engine": {
+    "label": "引擎",
+    "title": "聽寫引擎"
+  },
+  "setup.dictation.live": {
+    "label": "即時"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Omi 導覽"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "開啟快捷鍵提示"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "關閉快捷鍵提示"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
   }
 }

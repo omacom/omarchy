@@ -7,14 +7,17 @@ from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
 import difflib
+import fcntl
 import http.client
 import json
 import math
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import signal
+import socket
 import subprocess
 import tempfile
 import threading
@@ -23,6 +26,7 @@ from typing import Callable, Iterator
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 import xml.etree.ElementTree as ET
 
 from .client import (
@@ -32,38 +36,21 @@ from .client import (
   local_ai_config_dir,
   local_ai_state_dir,
 )
-from . import computer
+from . import commands, computer
 from .confirmation import Confirmation
 from .language import reply_language_instruction, voice_phrase
 
 VOICE_AGENTS = ("claude", "codex", "agy", "pi", "local")  # local is Pi on the local model
 
-ROUTER_SYSTEM_PROMPT = (
-  "Omarchy Voice Router. Call exactly one tool. "
-  "Use local desktop tools ONLY for explicit OS/app/panel/media/window/workspace/theme/search/timer commands, "
-  "dictate_text ONLY when explicitly asked to dictate or type literal text into the focused window, "
-  "see_screen for visual screen inspection, quick_reply ONLY for trivial greetings/thanks/checks/tiny math, "
-  "escalate(target='local') for all questions/explanations/writing/opinions/conversational statements/follow-ups, "
-  "and escalate(target='agent') for coding/repo-search/git/PRs/CI/deployments/files/browser-login/emails/todos/debugging."
-)
+COMMAND_MODEL = Path("/usr/share/omarchy-voice-commands/commands.gguf")
 
-ROUTER_TOOLS = [
-  {"type": "function", "function": {"name": "open_app", "description": "Open app/webapp/browser/terminal/editor/files", "parameters": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}}},
-  {"type": "function", "function": {"name": "open_panel", "description": "Open Omarchy desktop panel", "parameters": {"type": "object", "properties": {"panel": {"type": "string", "enum": ["audio", "bluetooth", "network", "monitor", "clipboard", "emojis", "menu", "apps", "weather", "speedtest", "power", "agents", "local-models", "reminders"]}}, "required": ["panel"]}}},
-  {"type": "function", "function": {"name": "open_url", "description": "Open website URL in browser (optional private)", "parameters": {"type": "object", "properties": {"url": {"type": "string"}, "private": {"type": "boolean"}}, "required": ["url"]}}},
-  {"type": "function", "function": {"name": "web_search", "description": "Search Google, YouTube, or public GitHub in browser", "parameters": {"type": "object", "properties": {"query": {"type": "string"}, "engine": {"type": "string", "enum": ["google", "youtube", "github"]}}, "required": ["query"]}}},
-  {"type": "function", "function": {"name": "set_theme", "description": "Switch theme by name or next_background for wallpaper", "parameters": {"type": "object", "properties": {"theme": {"type": "string"}}, "required": ["theme"]}}},
-  {"type": "function", "function": {"name": "adjust_audio", "description": "Audio mute/unmute/up/down/set (0-100)", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["mute", "unmute", "up", "down", "set"]}, "value": {"type": "integer"}}, "required": ["action"]}}},
-  {"type": "function", "function": {"name": "adjust_display", "description": "Display brightness up/down/set (1-100) or nightlight", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["up", "down", "set", "nightlight"]}, "value": {"type": "integer"}}, "required": ["action"]}}},
-  {"type": "function", "function": {"name": "media_control", "description": "Media play_pause/next/previous/stop/status", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["play_pause", "next", "previous", "stop", "status"]}}, "required": ["action"]}}},
-  {"type": "function", "function": {"name": "window_action", "description": "Active window close/fullscreen/float/toggle_split/center/focus/swap/move_workspace", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["close", "fullscreen", "float", "toggle_split", "center", "focus_left", "focus_right", "focus_up", "focus_down", "swap_left", "swap_right", "move_workspace"]}, "workspace": {"type": "integer"}}, "required": ["action"]}}},
-  {"type": "function", "function": {"name": "switch_workspace", "description": "Switch workspace 1-10, next, or previous", "parameters": {"type": "object", "properties": {"target": {"type": "string"}}, "required": ["target"]}}},
-  {"type": "function", "function": {"name": "desktop_action", "description": "OS capture/toggle/status/timer/cancel_tasks", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["screenshot", "screenrecord", "color_picker", "lock", "screensaver", "battery", "time", "date", "power_performance", "power_balanced", "power_saver", "toggle_idle", "toggle_dnd", "toggle_bar", "toggle_animations", "clear_notifications", "set_timer", "cancel_tasks"]}, "minutes": {"type": "integer"}, "label": {"type": "string"}}, "required": ["action"]}}},
-  {"type": "function", "function": {"name": "dictate_text", "description": "Type or dictate spoken text directly into the currently focused app", "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}},
-  {"type": "function", "function": {"name": "see_screen", "description": "Inspect screen via silent screenshot", "parameters": {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]}}},
-  {"type": "function", "function": {"name": "quick_reply", "description": "1-sentence reply for trivial greetings/thanks/checks/math", "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}},
-  {"type": "function", "function": {"name": "escalate", "description": "Escalate to local LLM for knowledge/chat/writing or coding agent for repo/git/shell/email/login tasks", "parameters": {"type": "object", "properties": {"target": {"type": "string", "enum": ["local", "agent"]}}, "required": ["target"]}}},
-]
+# What the command model can answer: an action and its values in this order, as in window_action|move_workspace|3.
+ROUTER_ACTIONS = {
+  "open_app": ("name",), "open_panel": ("panel",), "open_url": ("url", "private"), "web_search": ("engine", "query"),
+  "set_theme": ("theme",), "adjust_audio": ("action", "value"), "adjust_display": ("action", "value"), "media_control": ("action",),
+  "window_action": ("action", "workspace"), "switch_workspace": ("target",), "desktop_action": ("action", "minutes", "label"),
+  "dictate_text": ("text",), "see_screen": (), "quick_reply": ("text",), "escalate": ("target",),
+}
 
 SPOKEN_REPLY_STYLE = "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
 TEXT_REPLY_STYLE = "Reply concisely for a text panel. Include complete links, paths and code blocks when useful."
@@ -275,10 +262,12 @@ def _hypr_dispatch(
   return runner(["hyprctl", "dispatch", *fallback])
 
 
-_POLITE_PREFIX_RE = re.compile(
-  r"^(?:(?:no|actually|wait|hey|hi|ok|okay)(?:[\s,]+|$)|(?:omi|omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
-  re.IGNORECASE,
+_POLITE_PREFIX = (
+  r"(?:so|but|and|uh|um|well|actually|wait|hey|hi|ok|okay"
+  r"|omi|omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey"
+  r"|please|can you|could you|would you|just)(?:[\s,]+|$)"
 )
+_POLITE_PREFIX_RE = re.compile(rf"^(?:no(?:[\s,]+|$)|{_POLITE_PREFIX})+", re.IGNORECASE)
 _DOMAIN_RE = re.compile(r"^(?:https?://)?([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/\S*)?)$", re.IGNORECASE)
 
 _SPOKEN_WORKSPACE_NUMBERS = {
@@ -572,10 +561,7 @@ _NON_FULLSCREEN_START_RE = re.compile(
 _GENERIC_WINDOW_NOUNS = frozenset({"it", "this", "that", "window", "app", "application", "here", "one"})
 
 
-_FULLSCREEN_PREFIX_RE = re.compile(
-  r"^(?:(?:actually|wait|hey|hi|ok|okay)(?:[\s,]+|$)|(?:omi|omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
-  re.IGNORECASE,
-)
+_FULLSCREEN_PREFIX_RE = re.compile(rf"^(?:{_POLITE_PREFIX})+", re.IGNORECASE)
 _FULLSCREEN_LOOSE_TARGET_RES = (
   re.compile(
     r"\b(?:want|have|keep|make|leave|put|take|get|bring|move|pull|use|check)\s+"
@@ -707,6 +693,15 @@ def try_local_reflex(
   if (dictated := _extract_reflex_dictation(user_text)) is not None:
     return _dispatch("dictate_text", {"text": dictated})
 
+  if found := commands.find(lower):
+    if match_only:
+      return ""
+    cmd, reply = found
+    proc = runner(cmd) if runner else _run_quiet(cmd, timeout=15.0)
+    if proc.returncode == 0:
+      return reply[:1].upper() + reply[1:]
+    return f"That didn't work. {(proc.stderr or proc.stdout).strip()[-200:]}".strip()
+
   # Strip wake/polite prefixes without stripping "no", so "No full screen" and "Hey Omarchy, no full screen" stay exit.
   fs_text = _FULLSCREEN_PREFIX_RE.sub("", re.sub(r"[.!?,]+$", "", user_text.strip()).strip().lower()).strip()
   if (fullscreen := _fullscreen_request(fs_text)) is not None:
@@ -776,36 +771,20 @@ def try_local_reflex(
   return None
 
 
-def _is_router_recipe(recipe: str, entry: dict) -> bool:
-  kind = str(entry.get("kind") or "")
-  return kind == "voice-router" or "voice-router" in recipe.lower()
-
-
-def discover_router_model() -> tuple[str, str, str] | None:
-  """Return (endpoint_v1_url, model_recipe, api_key) for an active local voice router model."""
-  api_key = _read_text(local_ai_config_dir() / "key")
-  env_url = os.environ.get("OMARCHY_VOICE_ROUTER_URL", "").strip().rstrip("/")
-  if env_url and _is_safe_local_endpoint(env_url):
-    return env_url, os.environ.get("OMARCHY_VOICE_ROUTER_MODEL", "omarchy-voice-router"), api_key
-
-  status = _load_json(local_ai_state_dir() / "status.json")
-  models = status.get("models") if status else None
-  if isinstance(models, dict):
-    for recipe, entry in models.items():
-      if not isinstance(entry, dict) or entry.get("unit") != "active" or not _is_router_recipe(recipe, entry):
-        continue
-      endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
-      if _is_safe_local_endpoint(endpoint):
-        return endpoint, recipe, api_key
-
-  # Fallback local state descriptor when running a standalone trained router container alongside omarchy-local-ai.
-  entry = _load_json(Path.home() / ".local" / "state" / "omarchy" / "voice-router.json")
-  if entry and entry.get("unit", "active") == "active":
-    endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
-    recipe = str(entry.get("recipe") or "omarchy-voice-router-0.6b").strip()
-    if _is_safe_local_endpoint(endpoint):
-      return endpoint, recipe, api_key
-  return None
+def _start_command_model() -> tuple[subprocess.Popen, tuple[str, str, str]]:
+  """The small model that does quick desktop commands, and where it answers, for as long as Omi is open."""
+  with socket.socket() as free:
+    free.bind(("127.0.0.1", 0))
+    port = free.getsockname()[1]
+  key = secrets.token_hex(16)
+  proc = subprocess.Popen(
+    ["setpriv", "--pdeathsig", "TERM", "llama-server", "--model", str(COMMAND_MODEL), "--host", "127.0.0.1", "--port", str(port),
+     "--ctx-size", "2048", "--parallel", "1", "--threads", str(max(1, min(8, (os.cpu_count() or 2) // 2))),
+     "--device", "none", "--cache-ram", "0", "--jinja"],  # the processor is fast enough, and leaves the graphics card alone
+    stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+    env=os.environ | {"LLAMA_API_KEY": key},
+  )
+  return proc, (f"http://127.0.0.1:{port}/v1", "commands", key)
 
 
 def active_local_models(data: dict) -> Iterator[tuple[str, str, str]]:
@@ -826,7 +805,6 @@ def active_local_models(data: dict) -> Iterator[tuple[str, str, str]]:
       not isinstance(entry, dict)
       or entry.get("kind", "text") != "text"
       or entry.get("unit") != "active"
-      or _is_router_recipe(recipe, entry)
     ):
       continue
     endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
@@ -856,12 +834,13 @@ def discover_local_model() -> tuple[str, str, str] | None:
   return next(active_local_models(data), None)
 
 
-def _launch_detached(cmd: list[str]) -> None:
+def _launch_detached(cmd: list[str], cwd: Path | None = None) -> None:
   subprocess.Popen(
     cmd,
     stdin=subprocess.DEVNULL,
     stdout=subprocess.DEVNULL,
     stderr=subprocess.DEVNULL,
+    cwd=cwd,
     start_new_session=True,
   )
 
@@ -1261,7 +1240,7 @@ class LocalModelBrain:
     style = TEXT_REPLY_STYLE if text_reply else SPOKEN_REPLY_STYLE
     messages: list[dict] = [
       {"role": "system", "content": f"{VOICE_SYSTEM_PROMPT}{style} Today is {today}.{reply_language_instruction(language, text_reply)}"},
-      *history,
+      *({"role": said["role"], "content": said["content"]} for said in history),
       user_msg,
     ]
     use_tools = self.MAX_TOOL_ROUNDS > 1
@@ -1546,11 +1525,13 @@ def _agent_event(agent_id: str, event: dict, streamed: bool) -> tuple[str, bool]
     if event.get("type") == "result" and not streamed and not event.get("is_error"):
       return event.get("result", ""), False
   elif agent_id == "codex":
-    item = event.get("item") or {}
-    kind = item.get("type")
-    if event.get("type") == "item.completed" and kind == "agent_message":
-      return item.get("text", "") + "\n", False
-    return "", kind in ("command_execution", "file_change", "mcp_tool_call", "web_search", "dynamic_tool_call")
+    params = event.get("params") or {}
+    if event.get("method") == "item/agentMessage/delta":
+      return params.get("delta", ""), False
+    kind = (params.get("item") or {}).get("type")
+    if event.get("method") == "item/completed" and kind == "agentMessage":
+      return "\n" if streamed else "", False
+    return "", kind in ("commandExecution", "fileChange", "mcpToolCall", "webSearch", "dynamicToolCall")
   elif agent_id in ("pi", "local"):
     update = event.get("assistantMessageEvent") or {}
     if update.get("type") == "text_start" and streamed:
@@ -1643,6 +1624,20 @@ def agent_ready(agent_id: str) -> bool:
   return agent_id in VOICE_AGENTS and shutil.which(agent_id) is not None
 
 
+COMPACT_TOKENS = 100_000  # Claude starts at some 30,000, and answers later the more there is
+
+
+def _sessions_file() -> Path:
+  """The Claude session Omi goes on with, for each directory it is started in."""
+  return Path.home() / ".local" / "state" / "omarchy" / "voice-sessions.json"
+
+
+def _claude_has(session_id: str) -> bool:
+  """Whether the active account has this session. One nothing was said in isn't saved, and Claude clears out old ones."""
+  home = os.environ.get("CLAUDE_CONFIG_DIR") or _run_quiet(["omarchy-agent-account-home", "claude"]).stdout.strip()
+  return any((Path(home) if home else Path.home() / ".claude").glob(f"projects/*/{session_id}.jsonl"))
+
+
 @dataclass
 class _AgentProcess:
   """An agent that is running, and what it was told so far."""
@@ -1650,18 +1645,19 @@ class _AgentProcess:
   busy: bool = False
   instructions: str = ""
   asked: str = ""
-  last: dict | None = None  # of the conversation, when it was asked
+  last: float | None = None  # when the last reply before that was given
+  session: dict | None = None  # the saved one it goes on with
+  account: str = ""  # the one it was started with
+  thread: str = ""  # what Codex calls the conversation, once it has started
 
   def missed(self, history: list[dict[str, str]]) -> list[dict[str, str]] | None:
     """What was said since without it, or None if this is another conversation."""
-    if not self.instructions:
-      return history
-    start = next((index + 1 for index, message in enumerate(history) if message is self.last), 0)
+    start = next((index + 1 for index, message in enumerate(history) if self.last and message.get("at") == self.last), 0)
     since = history[start:]
     own = next((index for index, message in enumerate(since)
                 if message.get("role") == "user" and message.get("content") == self.asked), None)
     if not start and (self.last is not None or own is None):
-      return None
+      return None if self.instructions else history  # one just started can be told all of it
     if own is not None:
       del since[own:own + 2]
     return since
@@ -1683,19 +1679,63 @@ class DefaultAgentBrain:
     self._stays_open = False
     self._kept: _AgentProcess | None = None  # the one that goes on with the conversation; one asked meanwhile is for that question only
     self._kept_lock = threading.Lock()
+    self._session: dict | None = None  # the saved one the kept agent goes on with
 
   def open(self) -> None:
-    """Have the agent started before it is asked, and keep it between questions. Only Claude can yet."""
-    self._stays_open = self.agent_id == "claude"
+    """Have the agent started before it is asked, and keep it between questions. Pi can't yet."""
+    self._stays_open = self.agent_id in ("claude", "codex", "agy")
+    if self._saves() and not self._compacting():
+      self._session = (_load_json(_sessions_file()) or {}).get(str(self._work_dir())) or self._new_session()
     self._start_ahead()
 
   def close(self) -> None:
     self._stays_open = False
     self._let_go(busy=True)
+    if self._session is not None and self._session["tokens"] > COMPACT_TOKENS:
+      self._compact()
 
   def start_over(self) -> None:
+    if self._saves():
+      self._session = self._new_session()
+      self._save_session()
     self._let_go()
     self._start_ahead()
+
+  def _saves(self) -> bool:
+    """Whether the conversation goes on when Omi is called again. Only Claude's can yet."""
+    return self._stays_open and self.agent_id == "claude" and self.allow_desktop_actions
+
+  @staticmethod
+  def _new_session() -> dict:
+    return {"id": str(uuid.uuid4()), "asked": "", "last": None, "tokens": 0}
+
+  def _save_session(self) -> None:
+    path = _sessions_file()
+    with suppress(OSError):
+      path.parent.mkdir(parents=True, exist_ok=True)
+      new = path.with_suffix(".new")
+      with open(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as file:
+        json.dump({**(_load_json(path) or {}), str(self._work_dir()): self._session}, file)
+      new.replace(path)
+
+  def _compact(self) -> None:
+    """Have Claude sum the session up now that nobody waits for it. Omi called meanwhile does without the session."""
+    self._session["tokens"] = 0
+    self._save_session()
+    with suppress(OSError):
+      _launch_detached(["flock", "--nonblock", "--close", str(_sessions_file().with_suffix(".lock")),
+                        "claude", "--print", "--resume", self._session["id"], "/compact"], cwd=self._work_dir())
+
+  @staticmethod
+  def _compacting() -> bool:
+    try:
+      with open(_sessions_file().with_suffix(".lock")) as lock:
+        fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+      return True
+    except OSError:
+      pass
+    return False
 
   def retire(self) -> None:
     """Finish what it is at, and nothing after that."""
@@ -1710,31 +1750,52 @@ class DefaultAgentBrain:
 
   def _start_ahead(self) -> None:
     with self._kept_lock:
-      if self._stays_open and self._kept is None and (cmd := self._build_command()) is not None:
+      if self._stays_open and self._kept is None and (cmd := self._build_command(session=self._session)) is not None:
         with suppress(OSError):  # the question itself will tell
-          self._kept = _AgentProcess(self._start(cmd))
+          self._kept = self._agent(cmd, self._session)
+
+  def _agent(self, cmd: list[str], session: dict | None, busy: bool = False) -> _AgentProcess:
+    heard = {"asked": session["asked"], "last": session.get("last")} if session else {}
+    account = self._account()
+    return _AgentProcess(self._start(cmd), busy, **heard, session=session, account=account)
+
+  def _account(self) -> str:
+    return _run_quiet(["omarchy-agent-account-home", self.agent_id]).stdout
 
   def _start(self, cmd: list[str]) -> subprocess.Popen:
-    return subprocess.Popen(
+    proc = subprocess.Popen(
       cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
       text=True, bufsize=1, cwd=self._work_dir(), start_new_session=True,
     )
+    if self.agent_id == "codex":
+      limits = {"approvalPolicy": "on-request", "approvalsReviewer": "auto_review", "sandbox": "workspace-write"} if (
+        self.allow_desktop_actions) else {"approvalPolicy": "never", "sandbox": "read-only"}
+      with suppress(BrokenPipeError):
+        for message in (
+          {"id": "hello", "method": "initialize", "params": {"clientInfo": {"name": "omarchy-voice", "title": "Omi", "version": "1"}}},
+          {"method": "initialized"},
+          {"id": "thread", "method": "thread/start", "params": {"cwd": str(self._work_dir()), "ephemeral": True, **limits}},
+        ):
+          proc.stdin.write(json.dumps(message) + "\n")
+        proc.stdin.flush()
+    return proc
 
-  def _take(self, history: list[dict[str, str]], temp_img: Path | None) -> _AgentProcess | None:
-    """The kept agent if it is free and knows this conversation, or a new one."""
+  def _take(self, history: list[dict[str, str]]) -> _AgentProcess | None:
+    """The kept agent if it is free, knows this conversation and has the active account, or a new one."""
     with self._kept_lock:
       kept = self._kept
       free = kept is None or not kept.busy
       if kept is not None and free:
-        if kept.proc.poll() is None and kept.missed(history) is not None:
+        if kept.proc.poll() is None and kept.account == self._account() and kept.missed(history) is not None:
           kept.busy = True
           return kept
         _end_process_group(kept.proc)
         self._kept = None
-      cmd = self._build_command(temp_img)
+      session = self._session if self._stays_open and free else None
+      cmd = self._build_command(session)
       if cmd is None:
         return None
-      agent = _AgentProcess(self._start(cmd), busy=True)
+      agent = self._agent(cmd, session, busy=True)
       if self._stays_open and free:
         self._kept = agent
       return agent
@@ -1742,29 +1803,36 @@ class DefaultAgentBrain:
   def _give_back(self, agent: _AgentProcess, usable: bool) -> None:
     with self._kept_lock:
       kept = self._kept is agent
+      if usable and agent.session is not None:
+        agent.session.update(asked=agent.asked, last=agent.last)
+        self._save_session()
       if kept and usable and agent.proc.poll() is None:
         agent.busy = False
         return
       if kept:
         self._kept = None
-    _end_process_group(agent.proc)
+      _end_process_group(agent.proc)  # before another goes on with its session
     self._start_ahead()
 
-  def _build_command(self, temp_img: Path | None = None) -> list[str] | None:
+  def _build_command(self, session: dict | None = None) -> list[str] | None:
     program = "pi" if self.agent_id == "local" else self.agent_id
     if self.agent_id not in VOICE_AGENTS or not shutil.which(program):
       return None
     act = self.allow_desktop_actions
     if program == "claude":
       cmd = ["claude", "--print", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose",
-             "--include-partial-messages", "--no-session-persistence", "--replay-user-messages"]
+             "--include-partial-messages", "--replay-user-messages"]
+      if session is None:
+        cmd.append("--no-session-persistence")
+      elif _claude_has(session["id"]):
+        cmd += ["--resume", session["id"]]
+      else:
+        session.update(asked="", last=None)
+        cmd += ["--session-id", session["id"], "--name", "Omi"]
       cmd += ["--permission-mode", "auto", "--permission-prompt-tool", "stdio"] if act else [
         "--permission-mode", "plan", "--tools", "Read,Glob,Grep", "--strict-mcp-config"]
     elif program == "codex":
-      cmd = ["codex", "exec", "--skip-git-repo-check", "--json", "--ephemeral"]
-      cmd += ["--approve-for-me"] if act else ["--sandbox", "read-only", "-c", 'approval_policy="never"']
-      if temp_img is not None:
-        cmd.extend(["-i", str(temp_img)])
+      cmd = ["codex", "app-server"]  # told what it may do as its conversation starts
     elif program == "agy":
       cmd = ["agy", "--input-format", "stream-json", "--output-format", "stream-json"]
       if act:
@@ -1781,8 +1849,6 @@ class DefaultAgentBrain:
       if not overlay:
         return None
       cmd.extend(overlay)
-    if program == "codex":
-      cmd.extend(["--", "-"])
     return cmd
 
   def stream_reply(
@@ -1808,7 +1874,7 @@ class DefaultAgentBrain:
         with os.fdopen(fd, "wb") as image:
           image.write(image_jpeg)
         user_text += f" (A current screenshot of the user's screen is at {temp_img}.)"
-      agent = self._take(history, temp_img)
+      agent = self._take(history)
       if agent is None:
         if on_answer:
           raise BrainUnavailable("The agent is unavailable.")
@@ -1820,16 +1886,16 @@ class DefaultAgentBrain:
         lines.append(f"{role}: {turn.get('content', '')}")
       prompt = "\n".join([*lines, f"User: {user_text}"])
       talked = bool(agent.instructions)
-      agent.instructions, agent.asked, agent.last = instructions, asked, history[-1] if history else None
-      yield from self._stream_answer(agent, talked, cancel_check, prompt, on_answer, language)
+      agent.instructions, agent.asked, agent.last = instructions, asked, history[-1].get("at") if history else None
+      yield from self._stream_answer(agent, talked, cancel_check, prompt, on_answer, language, temp_img)
     finally:
       if temp_img is not None:
         temp_img.unlink(missing_ok=True)
 
   def _pass_on(self, event: dict, cancelled: Callable[[], bool], language: str) -> Iterator[Confirmation]:
     """Ask the user what the agent asks, and return the answer in the agent's own terms."""
-    def ask(question: str, command: str = "") -> Iterator[Confirmation]:
-      confirmation = Confirmation(question, command, str(self._work_dir()) if command else "", cancelled)
+    def ask(question: str, command: str = "", directory: str = "") -> Iterator[Confirmation]:
+      confirmation = Confirmation(question, command, directory or str(self._work_dir()) if command else "", cancelled)
       yield confirmation
       return confirmation.approved and not confirmation.cancelled()
 
@@ -1847,6 +1913,15 @@ class DefaultAgentBrain:
         "subtype": "success", "request_id": event.get("request_id"), "response": answer}}
 
     method = event.get("method")
+    if self.agent_id == "codex":
+      params = event.get("params") or {}
+      if method not in ("item/commandExecution/requestApproval", "item/fileChange/requestApproval"):
+        return {"id": event["id"], "error": {"code": -32601, "message": "Omi can't answer this. Ask any question in your spoken reply instead."}}
+      edit = method == "item/fileChange/requestApproval"
+      action = voice_phrase(language, "voice.confirmTool", "Edit") if edit else voice_phrase(language, "voice.confirmUnknown")
+      approved = yield from ask(voice_phrase(language, "voice.confirmQuestion", action),
+                                params.get("command") or params.get("reason") or json.dumps(params), params.get("cwd") or "")
+      return {"id": event["id"], "result": {"decision": "accept" if approved else "decline"}}
     if event.get("type") != "extension_ui_request" or method not in _PI_QUESTIONS:
       return None
     options = event.get("options") or []
@@ -1862,7 +1937,7 @@ class DefaultAgentBrain:
 
   def _stream_answer(
     self, agent: _AgentProcess, talked: bool, cancel_check: Callable[[], bool] | None, prompt: str,
-    on_answer: Callable[[], None] | None, language: str,
+    on_answer: Callable[[], None] | None, language: str, image: Path | None,
   ) -> Iterator[str | Confirmation]:
     proc = agent.proc
     assert proc.stdout is not None
@@ -1872,8 +1947,7 @@ class DefaultAgentBrain:
     started = time.monotonic()
     yielded_any = False
     used_tool = False
-    answers = self.agent_id in ("claude", "pi", "local")  # these keep listening, for answers to what they ask
-    finished, failed = not answers, False
+    finished = failed = False
     cancelled = cancel_check or (lambda: False)
 
     def mark_tool() -> None:
@@ -1896,17 +1970,21 @@ class DefaultAgentBrain:
     watchdog = threading.Thread(target=_cancel_watchdog, daemon=True)
     watchdog.start()
     try:
-      opening = {
-        "claude": {"type": "user", "message": {"role": "user", "content": prompt}},
-        "agy": {"event": "user", "message": {"content": prompt}},
-        "pi": {"type": "prompt", "message": prompt},
-        "local": {"type": "prompt", "message": prompt},
-      }.get(self.agent_id)
-      with suppress(BrokenPipeError):
-        proc.stdin.write(json.dumps(opening) + "\n" if opening else prompt)
+      def send(message: dict) -> None:
+        proc.stdin.write(json.dumps(message) + "\n")
         proc.stdin.flush()
-        if not answers:
-          proc.stdin.close()
+
+      def ask() -> None:
+        send({
+          "claude": {"type": "user", "message": {"role": "user", "content": prompt}},
+          "codex": {"id": "turn", "method": "turn/start", "params": {"threadId": agent.thread, "input": [
+            {"type": "text", "text": prompt}, *([{"type": "localImage", "path": str(image)}] if image else [])]}},
+          "agy": {"event": "user", "message": {"content": prompt}},
+        }.get(self.agent_id, {"type": "prompt", "message": prompt}))
+
+      with suppress(BrokenPipeError):
+        if self.agent_id != "codex" or agent.thread:
+          ask()
         for line in proc.stdout:
           if cancelled():
             break
@@ -1916,27 +1994,42 @@ class DefaultAgentBrain:
             continue
           if not isinstance(event, dict):
             continue
-          if answers:
-            kind = event.get("type")
-            if kind in ("control_request", "extension_ui_request"):
-              if kind == "control_request" or event.get("method") in _PI_QUESTIONS:
-                mark_tool()
-              answer = yield from self._pass_on(event, lambda: cancelled() or proc.poll() is not None, language)
-              if answer:
-                proc.stdin.write(json.dumps(answer) + "\n")
-                proc.stdin.flush()
-              continue
-            if talked:  # until it gets to this question, it may still speak of work it left running
-              talked = not (kind == "user" and event.get("isReplay"))
-              if kind == "result" and event.get("is_error"):
-                break
-              continue
-            if kind == "message_end":
-              failed = (event.get("message") or {}).get("stopReason") == "error"
-            elif kind == "result":
-              failed = bool(event.get("is_error"))
-            elif kind == "response" and event.get("success") is False:
+          kind = event.get("type") or event.get("event") or event.get("method")
+          if event.get("subtype") == "compact_boundary":
+            agent.instructions = "compacted"  # and to be told again
+          usage = (event.get("message") or {}).get("usage") if kind == "assistant" and not event.get("parent_tool_use_id") else None
+          if usage and agent.session is not None:
+            agent.session["tokens"] = sum(usage.get(f"{part}input_tokens") or 0 for part in ("", "cache_read_", "cache_creation_"))
+          if kind in ("control_request", "extension_ui_request") or (self.agent_id == "codex" and event.get("method") and "id" in event):
+            if kind != "extension_ui_request" or event.get("method") in _PI_QUESTIONS:
+              mark_tool()
+            answer = yield from self._pass_on(event, lambda: cancelled() or proc.poll() is not None, language)
+            if answer:
+              send(answer)
+            continue
+          if self.agent_id == "codex" and "id" in event:
+            if event.get("error"):
               break
+            if event["id"] == "thread":
+              agent.thread = event["result"]["thread"]["id"]
+              ask()
+            continue
+          if self.agent_id == "codex" and (event.get("params") or {}).get("threadId") != agent.thread:
+            continue  # a helper Codex started has a conversation of its own
+          if kind == "result":
+            failed = event["result"].get("status") != "SUCCESS" if self.agent_id == "agy" else bool(event.get("is_error"))
+          if talked:  # until it gets to this question, it may still speak of work it left running
+            talked = not ((kind == "user" and event.get("isReplay")) or kind == "turn/started"
+                          or (event.get("step_update") or {}).get("step_type") == "user_input")
+            if failed:
+              break
+            continue
+          if kind == "message_end":
+            failed = (event.get("message") or {}).get("stopReason") == "error"
+          elif kind == "turn/completed":
+            failed = event["params"]["turn"].get("status") != "completed"
+          elif kind == "response" and event.get("success") is False:
+            break
           speech, tool = _agent_event(self.agent_id, event, yielded_any)
           if tool:
             mark_tool()
@@ -1945,7 +2038,7 @@ class DefaultAgentBrain:
               on_answer()
             yielded_any = True
             yield speech
-          if answers and kind in ("result", "agent_settled"):
+          if kind in ("result", "agent_settled", "turn/completed"):
             finished = not failed
             break
     finally:
@@ -2221,64 +2314,6 @@ def _type_dictated_text(
   fallback = runner(["omarchy-clipboard-paste-text", "--universal", cleaned])
   return fallback.returncode == 0
 
-
-def _extract_tool_confidence(choice: dict) -> tuple[float | None, float]:
-  """Return (tool_name_probability, escalate_alt_probability) from llama-server logprobs."""
-  lp_obj = choice.get("logprobs")
-  if not isinstance(lp_obj, dict):
-    return None, 0.0
-  content = lp_obj.get("content")
-  if not isinstance(content, list) or not content:
-    return None, 0.0
-
-  # Scan sequentially through `"name"` -> `:` -> `"` -> tool-name tokens in Qwen's tool_call JSON.
-  stage = 0  # 0=seeking "name", 1=seeking ":", 2=seeking opening '"', 3=recording tool name
-  logp_sum = 0.0
-  token_count = 0
-  escalate_alt = 0.0
-
-  for item in content[:24]:
-    if not isinstance(item, dict):
-      continue
-    piece = str(item.get("token") or "")
-    for marker in ("name", ":", '"'):
-      if stage == 0 and marker == "name":
-        if "name" not in piece:
-          break
-        piece = piece.split("name", 1)[1]
-        stage = 1
-      elif stage == 1 and marker == ":":
-        if ":" not in piece:
-          break
-        piece = piece.split(":", 1)[1]
-        stage = 2
-      elif stage == 2 and marker == '"':
-        if '"' not in piece:
-          break
-        piece = piece.split('"', 1)[1]
-        stage = 3
-    if stage < 3 or not piece:
-      continue
-    lp = item.get("logprob")
-    has_delim = any(ch in piece for ch in ('"', ",", "}"))
-    prefix = re.split(r'[",}]', piece, maxsplit=1)[0] if has_delim else piece
-    if prefix.strip() and isinstance(lp, (int, float)):
-      logp_sum += float(lp)
-      token_count += 1
-      if token_count == 1:
-        for alt in item.get("top_logprobs") or []:
-          if not isinstance(alt, dict):
-            continue
-          alt_tok = re.sub(r'^[\s":]+', "", str(alt.get("token") or "")).lower()
-          alt_lp = alt.get("logprob")
-          if alt_tok.startswith("esc") and isinstance(alt_lp, (int, float)):
-            escalate_alt = max(escalate_alt, math.exp(float(alt_lp)))
-    if has_delim:
-      break
-
-  if token_count == 0:
-    return None, 0.0
-  return min(1.0, math.exp(logp_sum)), escalate_alt
 
 _MULTI_CLOSE_COUNTS = {"two": 2, "both": 2, "2": 2, "three": 3, "3": 3, "four": 4, "4": 4, "all": 99}
 _TERMINAL_CLASS_HINTS = ("alacritty", "foot", "ghostty", "kitty", "wezterm", "terminal")
@@ -2653,9 +2688,10 @@ class RoutedVoiceBrain:
 
   def _route_with_confidence(
     self, user_text: str, history: list[dict[str, str]] | None = None
-  ) -> tuple[str, dict, tuple[float | None, float]] | None:
+  ) -> tuple[str, dict, float] | None:
+    """The action the command model answers with, and how sure it is of it."""
     url = self.router_url if self.router_url.endswith("/chat/completions") else f"{self.router_url}/chat/completions"
-    messages: list[dict[str, str]] = [{"role": "system", "content": ROUTER_SYSTEM_PROMPT}]
+    messages: list[dict[str, str]] = []
     for h in (history or [])[-4:]:
       role = h.get("role")
       content = str(h.get("content") or "").strip()
@@ -2665,13 +2701,9 @@ class RoutedVoiceBrain:
     payload = {
       "model": self.router_model,
       "messages": messages,
-      "tools": ROUTER_TOOLS,
-      "tool_choice": "required",
       "temperature": 0.0,
       "max_tokens": 64,
-      "cache_prompt": True,
       "logprobs": True,
-      "top_logprobs": 3,
       "chat_template_kwargs": {"enable_thinking": False},
     }
     headers = {"Content-Type": "application/json"}
@@ -2679,24 +2711,22 @@ class RoutedVoiceBrain:
       headers["Authorization"] = f"Bearer {self.router_key}"
     req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    with opener.open(req, timeout=10) as resp:
-      data = json.loads(resp.read().decode("utf-8"))
-    choice = (data.get("choices") or [{}])[0]
-    conf = _extract_tool_confidence(choice)
-    msg = choice.get("message") or {}
-    tcs = msg.get("tool_calls") or []
-    if not tcs:
+    give_up = time.monotonic() + 2
+    while True:
+      try:
+        with opener.open(req, timeout=10) as resp:
+          choice = json.loads(resp.read().decode("utf-8"))["choices"][0]
+        break
+      except urllib.error.URLError:  # it may still be loading, right after Omi opens
+        if time.monotonic() > give_up:
+          raise
+        time.sleep(0.05)
+    name, *values = choice["message"]["content"].strip().split("|")
+    keys = ROUTER_ACTIONS.get(name)
+    tokens = choice["logprobs"]["content"]
+    if keys is None or len(values) > len(keys) or not tokens or (name == "open_url" and values[1:] not in ([], ["private"])):
       return None
-    fn = tcs[0].get("function") or {}
-    name = str(fn.get("name") or "").strip()
-    raw_args = fn.get("arguments") or "{}"
-    try:
-      parsed_args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
-    except json.JSONDecodeError:
-      return None
-    if not isinstance(parsed_args, dict):
-      return None
-    return (name, parsed_args, conf) if name else None
+    return name, dict(zip(keys, values)), math.exp(sum(token["logprob"] for token in tokens))
 
   def _execute_local(
     self,
@@ -2728,7 +2758,7 @@ class RoutedVoiceBrain:
     - 'stream': the brain's answer, spoken clause by clause as it comes.
     - 'background': long-running coding agent task with immediate spoken filler so desktop commands stay live.
     """
-    decision_full: tuple[str, dict, tuple[float | None, float]] | None = None
+    decision_full: tuple[str, dict, float] | None = None
     try:
       decision_full = self._route_with_confidence(user_text, history=history)
     except Exception:
@@ -2742,23 +2772,20 @@ class RoutedVoiceBrain:
       return ("stream", "", lambda cancel_check: self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check))
 
     if decision_full is not None:
-      tool_name, args, (tool_prob, esc_alt) = decision_full
+      tool_name, args, sure = decision_full
       if not self.allow_desktop_actions and (tool_name in _SIDE_EFFECT_TOOLS or tool_name == "see_screen"):
         return _escalate()
-      if tool_name in _SIDE_EFFECT_TOOLS and tool_prob is not None:
-        min_conf = 0.92 if _is_high_risk_tool(tool_name, args) else 0.85
-        if tool_prob < min_conf or esc_alt >= 0.18:
-          # Never hand an uncertain command to the agent, which can do anything.
-          return ("local", "Sorry, could you say that again?", None)
+      if tool_name in _SIDE_EFFECT_TOOLS and sure < (0.92 if _is_high_risk_tool(tool_name, args) else 0.85):
+        # Never hand an uncertain command to the agent, which can do anything.
+        return ("local", "Sorry, could you say that again?", None)
       if tool_name == "see_screen":
-        if tool_prob is not None and (tool_prob < 0.78 or esc_alt >= 0.22):
+        if sure < 0.78:
           return _escalate()
         jpg = self.screen_capturer()
-        question = str(args.get("question") or user_text)
         return (
           "background",
           "Let me take a look.",
-          lambda cancel_check: self.agent_brain.stream_reply(question, history, cancel_check=cancel_check, image_jpeg=jpg),
+          lambda cancel_check: self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check, image_jpeg=jpg),
         )
 
       if tool_name == "quick_reply" and not _TRIVIAL_QUICK_REPLY_RE.match(user_text.strip()):
@@ -2838,6 +2865,7 @@ class PreferredVoiceBrain:
     self._following = threading.RLock()
     self.allow_desktop_actions = allow_desktop_actions
     self.router = router
+    self._command_model: subprocess.Popen | None = None
     self._follow_default()
     self.name = self.agent_brain.name
     self.worker = computer.Worker(lambda name: _match_desktop_app(name, _list_desktop_apps()))
@@ -2859,15 +2887,21 @@ class PreferredVoiceBrain:
     self.worker.past.extend((goal, answer) for goal, answer in tasks)
     self.worker.where, self.worker.window = where, window
 
-  def open(self) -> None:
+  def open(self, quick_commands: bool = True) -> None:
     with self._following:
       self._stays_open = True
       self.agent_brain.open()
+    if quick_commands and COMMAND_MODEL.exists():
+      with suppress(OSError):  # the agent does without it
+        self._command_model, self.router = _start_command_model()
 
   def close(self) -> None:
     with self._following:
       self._stays_open = False
       self.agent_brain.close()
+    if self._command_model is not None:
+      _end_process_group(self._command_model)
+      self._command_model = self.router = None
 
   def start_over(self) -> None:
     self.agent_brain.start_over()
@@ -2911,7 +2945,8 @@ class PreferredVoiceBrain:
     return self._local_brain
 
   def for_turn(self, user_text: str) -> PreferredVoiceBrain | RoutedVoiceBrain:
-    if self.router is None or self.is_task(user_text):
+    ended = self._command_model is not None and self._command_model.poll() is not None  # and its port may be another's
+    if self.router is None or ended or self.is_task(user_text):
       return self
     return RoutedVoiceBrain(
       *self.router, agent_brain=self, allow_desktop_actions=self.allow_desktop_actions,
@@ -3007,4 +3042,4 @@ class PreferredVoiceBrain:
 
 
 def resolve_brain(allow_desktop_actions: bool = True, agent: str = "") -> PreferredVoiceBrain:
-  return PreferredVoiceBrain(agent, allow_desktop_actions, router=discover_router_model())
+  return PreferredVoiceBrain(agent, allow_desktop_actions)

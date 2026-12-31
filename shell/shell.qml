@@ -111,6 +111,7 @@ ShellRoot {
   property bool pluginReloadPending: false
   property bool localPluginNeedsReload: false
   property bool sessionLocked: false
+  onSessionLockedChanged: if (!sessionLocked) ClockSync.resync()
   property string _sessionLockPublisherId: ""
 
   Timer {
@@ -209,7 +210,7 @@ ShellRoot {
 
   function effectiveBarConfig() {
     var config = shellConfig
-    return config && Util.isPlainObject(config.bar) ? config.bar : builtinShellConfig.bar
+    return config && Util.isPlainObject(config.bar) ? ThemeLayout.styled(config.bar) : builtinShellConfig.bar
   }
 
   readonly property var barConfig: effectiveBarConfig()
@@ -805,7 +806,7 @@ ShellRoot {
       }
     })
     if (!api) return null
-    if (barCapabilities)
+    if (barCapabilities || shell.manifestHasKind(manifest, "service"))
       api.sessionLocked = Qt.binding(function() { return shell.sessionLocked })
 
     var next = ({})
@@ -1336,6 +1337,8 @@ ShellRoot {
     if (!Util.isPlainObject(copy.bar.layout)) copy.bar.layout = {}
     if (!Array.isArray(copy.plugins)) copy.plugins = []
 
+    // A widget saves all its settings, the theme's styles too. Only what differs from those is the user's.
+    var style = (copy.bar.widgets || []).find(widget => widget.id === stripped) || {}
     var sections = Util.barSections
     var foundInLayout = false
     var dirty = false
@@ -1344,7 +1347,7 @@ ShellRoot {
       for (var i = 0; i < arr.length; i++) {
         if (arr[i] && Util.canonicalWidgetId(arr[i].id) === stripped) {
           var next = { id: stripped }
-          for (var k in settings) if (k !== "id") next[k] = settings[k]
+          for (var k in settings) if (k !== "id") next[k] = k in style && settings[k] === style[k] ? arr[i][k] : settings[k]
           if (JSON.stringify(arr[i]) !== JSON.stringify(next)) {
             arr[i] = next
             dirty = true

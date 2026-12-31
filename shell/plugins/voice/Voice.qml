@@ -25,6 +25,9 @@ Item {
   property string replyText: ""
   property bool rightToLeft: false
   property string confirmation: ""
+  // The hotkey the tour is at, and whether it is the person's to press.
+  property var keys: []
+  property bool yourTurn: false
   property string command: ""
   property string directory: ""
   property string configEffect: "auto"
@@ -129,11 +132,13 @@ Item {
   }
 
   onMicrophoneChanged: {
-    if (!root.microphone) {
+    if (root.microphone) {
       root.voiceLevel = 0
       root.voiceTrail = []
       root.noiseFloorKnown = false
-    }
+    } else if (root.hearing) {
+      root.voiceLevel = 0
+    } // otherwise the last of the voice fades out with the listening
   }
 
   // Bound, because a node's audio stays empty until it is.
@@ -219,6 +224,8 @@ Item {
       overrideEffect = next.effect
       command = next.command
       directory = next.directory
+      keys = next.keys
+      yourTurn = next.yourTurn
     }
     confirmation = next.confirmation
     opened = next.opened
@@ -394,6 +401,26 @@ Item {
           font.family: Commons.Style.fontFamily
           font.pixelSize: Style.font.body
         }
+      }
+    }
+
+    KeyCaps {
+      id: keyCaps
+      visible: root.keys.length > 0 && root.confirmation === ""
+      opacity: root.presence
+      keys: root.keys
+      highlighted: root.yourTurn
+      anchors { bottom: replyPreview.visible ? replyPreview.top : replyPreview.bottom; bottomMargin: replyPreview.visible ? Style.space(16) : 0; horizontalCenter: parent.horizontalCenter }
+
+      // Shows what to do, until it is done.
+      SequentialAnimation {
+        running: keyCaps.visible && keyCaps.highlighted && !Style.reduceMotion
+        loops: Animation.Infinite
+        onStopped: keyCaps.pressed = false
+        PauseAnimation { duration: Style.duration(1400) }
+        PropertyAction { target: keyCaps; property: "pressed"; value: true }
+        PauseAnimation { duration: Style.duration(220) }
+        PropertyAction { target: keyCaps; property: "pressed"; value: false }
       }
     }
 
