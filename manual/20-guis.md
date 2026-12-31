@@ -183,27 +183,33 @@ You start Omacalc with `Super + Shift + Q` (or the calculator key, if your keybo
 
 You start Aether via the Omarchy menu (`Super + Space`).
 
-### Game Vibes
+### Games
 
-Game Vibes, in the Omarchy menu (`Super + Space`), is where Omarchy's little games live. Each is a single web page that follows your theme:
+Games, in the Omarchy menu (`Super + Space`), is the library of everything you play: native games that come with it, Omarchy's little web games, the games you make, and the ROMs in `~/Games/roms`. It follows your theme.
 
-![The Game Vibes launcher with Cards selected and more games to the right](images/guis-game-vibes.webp)
+![Games with the list of preinstalled games, and a picture of the chosen one beside it](images/guis-game-vibes.webp)
+
+Omarchy's own web games are among the preinstalled ones:
 
 - **Checkmate** is a 3D chess game against a friend or the built-in opponent.
 - **Cards** is Klondike solitaire.
 - **Death Wish** is a pixel-precise platformer of ten rooms full of spikes and saws.
 - **Neon Swarm** is an arcade shooter.
 
-Game Vibes opens full screen: `Super + F` makes it a window, and `Super + W` closes it.
-
 | Key | Function |
 | --- | --- |
-| Arrows and `Return` | Pick a game |
-| `Esc` from a game's title screen, or `Q` while it's paused | Come back to the list |
-| `N` in the list | Start a new game with your [agent](32-ai.md) |
-| `T` in the list | Switch the launcher's theme: Cracktro, Synthwave, Arcade, or Terminal |
-| `V` on a game | Open it with the agent chat beside it and keep working on it live |
+| `Up` and `Down` | Move through a list |
+| `Left` and `Right` | Go to another list |
+| Any letter | Search all games |
+| `Return` | Open a game |
+| `Ctrl + Return` | Play it straight away |
+| `Ctrl + N` | Make a new game with your [agent](32-ai.md) |
+| `F1` | Show the keys of the page you're on |
 
-The games you make with an agent show up here too: choose _Vibe Studios > Game_ in the agents panel and describe one, or name a game already in Game Vibes to keep working on it. The agent copies it into `~/Games/vibes`, where it's yours to change, and opens it when it's done. You can make that copy yourself with `omarchy games vibes copy <game>`.
+Everything works with a gamepad too.
 
-A game someone else shares installs like a theme: choose _Install > Gaming > Game Vibes_ and paste its git address, or run `omarchy games vibes install <git-repo-url>`. _Remove > Gaming_ takes one out again, and _Update > Game Vibes Games_ fetches new versions. Games use the copy of three.js that comes with Omarchy, so they play without a connection.
+You change a game by asking for it: open it, choose _Change_, and write something like "make it snow". Your agent works on a copy while the game stays as it was, and every change is a version you can go back to. The first change to a game you didn't make gives you a copy of your own.
+
+For a new game, press `Ctrl + N` or choose _Vibe Studios > Game_ in the agents panel. _Web_ makes a web game in `~/Games/vibes`. _App_ makes a native one in `~/Games/b2d`. For both you can pick a look first and see it move. Native games are compiled on your machine, and Games offers to install what that needs.
+
+A web game someone else shares installs like a theme: choose _Install > Gaming > Web Game_ and paste its git address, or run `omarchy games vibes install <git-repo-url>`. _Remove > Gaming_ takes one out again, and _Update > Web Games_ fetches new versions. Web games use the copy of three.js that comes with Omarchy, so they play without a connection.

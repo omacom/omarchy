@@ -694,7 +694,7 @@ opens "games --new --web" --new game
 opens "games --new --web --agent claude" --new --agent claude game
 opens "games --new --web --agent local --model qwen4-35b-a3b-gufo" --new --local-model qwen4-35b-a3b-gufo game
 opens "games --open $ROOT/default/games/vibes/checkmate" game checkmate
-[[ $(studio game nope) == "No game called nope in Game Vibes" ]] || fail "omarchy studio game rejects an unknown game"
+[[ $(studio game nope) == "No game called nope in Games" ]] || fail "omarchy studio game rejects an unknown game"
 pass "omarchy studio game opens Games, at a new game or the one named"
 
 mkdir -p "$make_tmp/home/Games/vibes/checkmate"

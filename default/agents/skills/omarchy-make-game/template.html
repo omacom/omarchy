@@ -19,7 +19,7 @@
   .dim { color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
   #help table { margin: 12px auto; border-spacing: 20px 6px; font-size: 18px; text-align: left; }
 </style>
-<!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
+<!-- three.js 0.180 and its bloom passes, as one global THREE. Games keeps
      three.min.js beside the games, since a page opened from a file can load a
      script next to it but not a module. -->
 <script src="../three.min.js"></script>
@@ -37,7 +37,7 @@
 <div id="paused" class="screen"><div>
   <h1>PAUSED</h1>
   <p>Press <span class="key">Esc</span> to resume</p>
-  <p class="leave">Press <span class="key">Q</span> to go back to Game Vibes</p>
+  <p class="leave">Press <span class="key">Q</span> to go back to Games</p>
 </div></div>
 
 <div id="over" class="screen"><div>
@@ -63,7 +63,7 @@
 
 // =============================================================================
 // SETTINGS — change these.
-// NAME namespaces saved data. PALETTE is the desktop's theme, which Game Vibes hands the game
+// NAME namespaces saved data. PALETTE is the desktop's theme, which Games hands the game
 // as it opens; the colours written here only stand in without one, so leave them and take
 // every colour in the game from PALETTE.
 // =============================================================================
@@ -408,13 +408,13 @@ function frame() {
     _helpFrom = state;
     show('help');
   } else if ((state === 'title' || state === 'over' || state === 'won') && wasPressed('pause') && history.length > 1) {
-    history.back();                                      // back to Game Vibes, which opened the game
+    history.back();                                      // back to Games, which opened the game
   } else if (state === 'title' || state === 'over' || state === 'won') {
     const kept = typeof screenInput === 'function' && [..._pressed].some(key => screenInput(key));
     if (!kept && (wasPressed('action') || wasClicked(0))) startRound();
   } else if (state === 'paused') {
     if (wasPressed('pause')) show('playing');
-    else if (wasPressed('leave') && history.length > 1) history.back();   // back to Game Vibes, mid-round
+    else if (wasPressed('leave') && history.length > 1) history.back();   // back to Games, mid-round
   } else if (wasPressed('pause')) {
     show('paused');
   } else {

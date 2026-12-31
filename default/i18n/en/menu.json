@@ -1220,7 +1220,7 @@
     "label": "Minecraft"
   },
   "install.gaming.vibes": {
-    "label": "Game Vibes"
+    "label": "Web Game"
   },
   "install.gaming.geforce-now": {
     "label": "NVIDIA GeForce NOW"
@@ -1582,7 +1582,7 @@
     "label": "Heroic Launcher"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes"
+    "label": "Web Game"
   },
   "remove.media.audacity": {
     "label": "Audacity"
@@ -1682,7 +1682,7 @@
     "title": "Reset to default"
   },
   "update.games": {
-    "label": "Game Vibes Games"
+    "label": "Web Games"
   },
   "update.process": {
     "label": "Process",

@@ -36,7 +36,7 @@ theme)
   launch_dir="$HOME/.config/omarchy/themes"
   ;;
 game)
-  prompt="Make me a new game for my Omarchy desktop. Ask me what kind of game I'd like, or which game in Game Vibes to keep working on, then build it following the omarchy-make-game skill and open it in Game Vibes."
+  prompt="Make me a new game for my Omarchy desktop. Ask me what kind of game I'd like, or which game in Games to keep working on, then build it following the omarchy-make-game skill and open it in Games."
   launch_dir="$HOME/Games/vibes"
   ;;
 *)
@@ -49,7 +49,7 @@ esac
 [[ -z $account || -n $agent$provider ]] || agent=$(omarchy-default-agent)
 
 # The studios stream these agents directly. Any other gets making something new
-# as a prompt. Game Vibes opens whatever the default agent is.
+# as a prompt. Games opens whatever the default agent is.
 runner=$agent
 [[ -n $runner || $new == "false" || $kind == "game" ]] || runner=$(omarchy-default-agent)
 if [[ -n $provider || ! $runner =~ ^(agy|claude|codex|opencode|pi|local|)$ ]]; then
@@ -78,7 +78,7 @@ if [[ $kind == "theme" && -n $name ]]; then
     exit 1
   fi
 elif [[ -n $name && ! -f $launch_dir/$name/index.html && ! -f $OMARCHY_PATH/default/games/vibes/$name/index.html ]]; then
-  echo "No game called $name in Game Vibes" >&2
+  echo "No game called $name in Games" >&2
   exit 1
 fi
 

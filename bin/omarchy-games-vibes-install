@@ -1,12 +1,12 @@
 #!/bin/bash
 
-# omarchy:summary=Install a game into Game Vibes from a git repository
+# omarchy:summary=Install a web game into Games from a git repository
 # omarchy:args=[git-repo-url]
 # omarchy:examples=omarchy games vibes install https://github.com/example/omarchy-snake-game.git
 
 # A game someone shares is a git repository with the game's index.html at its
 # root, as the omarchy-make-game skill makes them. It's cloned into ~/Games/vibes, named
-# after the repository, and opened in Game Vibes.
+# after the repository, and opened in Games.
 
 if [[ -z $1 ]]; then
   REPO_URL=$(gum input --placeholder="$(omarchy-i18n games.vibesRepoPlaceholder)" --header="")
@@ -65,7 +65,7 @@ fi
 find "$FRESH/game" -type l -delete
 
 if [[ ! -f $FRESH/game/index.html ]]; then
-  echo "Error: '$REPO_URL' has no index.html at its root, so it isn't a Game Vibes game."
+  echo "Error: '$REPO_URL' has no index.html at its root, so it isn't a web game for Games."
   exit 1
 fi
 

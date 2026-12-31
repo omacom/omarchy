@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <title>Game Vibes</title>
+  <title>Games</title>
   <desc>A game cartridge seen from the front: a dark shell with grip ridges, a label in the main color showing a pixel invader, and a connector edge with contacts, with a hard shadow.</desc>
   <defs>
     <linearGradient id="main" x1="0" y1="0" x2="1" y2="1">

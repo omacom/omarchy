@@ -196,7 +196,7 @@
   "games.noCores": "No RetroArch cores found",
   "games.pickGame": "Retro game",
   "games.startHint": "Start it with Super + Space",
-  "games.vibesRemoveTitle": "Remove a Game Vibes game",
+  "games.vibesRemoveTitle": "Remove a web game",
   "games.vibesRemoved": "Game removed",
   "games.vibesRepoPlaceholder": "Git repo URL of a game (https or git@host:org/repo.git)",
   "gitSetup.emailPrompt": "Email address> ",

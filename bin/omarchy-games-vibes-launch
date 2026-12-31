@@ -67,7 +67,7 @@ done
 
 game=${1:-}
 if [[ -n $game && -z ${games[$game]:-} ]]; then
-  echo "No game called $game in Game Vibes" >&2
+  echo "No game called $game in Games" >&2
   exit 1
 fi
 
