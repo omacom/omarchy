@@ -107,6 +107,19 @@ run_brightness() {
     PATH="$mock_bin:$ROOT/bin:$PATH" "$brightness_display" "$@"
 }
 
+# With no platform configuration or cached buses, the toggle covers every display.
+"$ROOT/bin/omarchy" toggle skip-ddc on
+for monitor in DP-1 DP-2; do
+  if FOCUSED_MONITOR=$monitor run_brightness >/dev/null; then
+    fail "disabled DDC must skip the focused external monitor $monitor"
+  fi
+done
+brightness=$(run_brightness --monitor DP-3)
+[[ $brightness == 40 ]] || fail "a connector backlight works with DDC disabled" "$brightness"
+! grep -q '^ddcutil ' "$call_log" || fail "disabled DDC must not scan any bus"
+"$ROOT/bin/omarchy" toggle skip-ddc off
+pass "disabled DDC covers all uncached monitors without hiding connector backlights"
+
 brightness=$(run_brightness --monitor DP-1)
 [[ $brightness == "50" ]] || fail "external brightness is converted to a percentage" "actual: $brightness"
 pass "external brightness is converted to a percentage"
