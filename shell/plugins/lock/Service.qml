@@ -226,7 +226,7 @@ Item {
             || FingerprintModel.isUnavailable(fingerprintProbeStreak)
             || FingerprintModel.isUnavailable(fingerprintUnreachedStreak)) {
           hideFingerprintForClosedLid()
-        } else if ((fingerprintProbeStreak > 0 || fingerprintUnreachedStreak > 0) && (lockRequested || previewVisible)) {
+        } else if (!wasClosed && fingerprintUnreachedStreak > 0 && !fingerprintRecheckTimer.running && (lockRequested || previewVisible)) {
           refreshFingerprintStatus()
         }
       }
@@ -263,7 +263,7 @@ Item {
         if (!fingerprintReady) hideFingerprintForClosedLid()
         return
       }
-      refreshLaptopClosed()
+      if (!laptopClosed) refreshLaptopClosed()
       if (fingerprintConfigured) return
       fingerprintProbeStreak += 1
       if (laptopClosed && !fingerprintReady && FingerprintModel.isUnavailable(fingerprintProbeStreak)) {

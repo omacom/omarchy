@@ -363,8 +363,9 @@ ShellRoot {
       check(service.fingerprintProbeStreak === 0, "a closed-lid probe miss does not advance the outage streak")
 
       // A transient fprintd startup/activation failure while the lid is closed
-      // keeps re-probing so a reachable external USB reader is not left hidden
-      // until the lid reopens.
+      // keeps re-probing on its normal backoff timer without spawning a fresh
+      // lid check or cutting the recovery window short when lid state stays
+      // closed, so a reachable external USB reader is not left hidden.
       service.resetAuthenticationState()
       service.lockRequested = true
       service.fingerprintConfigured = false
@@ -372,6 +373,9 @@ ShellRoot {
       service.applyFingerprintProbe("Impossible to get devices: GDBus.Error:org.freedesktop.DBus.Error.NameHasNoOwner: Could not activate remote peer")
       check(!service.fingerprintLidHidden && !service.fingerprintUnavailable && recheck.running,
         "a transient fprintd error while the lid is closed keeps re-probing without flashing unavailable")
+      service.applyLaptopClosed(true)
+      check(service.fingerprintProbeStreak === 1 && recheck.running && recheck.interval === 1000,
+        "re-confirming a closed lid during probe backoff preserves the 1s recovery window")
       service.applyFingerprintProbe("Fingerprints for user test on External USB:\n - #0: right-index-finger")
       check(service.fingerprintConfigured && !service.fingerprintLidHidden && !recheck.running,
         "a reachable external reader recovers after a transient closed-lid probe error")
