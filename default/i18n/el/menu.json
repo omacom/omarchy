@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Γραμματοσειρά"
   },
-  "appearance.font.install": {
-    "label": "Εγκατάσταση",
-    "title": "Εγκατάσταση γραμματοσειράς"
-  },
   "appearance.top-bar": {
     "label": "Γραμμή μενού"
   },
@@ -455,24 +451,6 @@
   "install.editor": {
     "label": "Επεξεργαστής"
   },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
-  },
   "install.gaming": {
     "label": "Παιχνίδια"
   },
@@ -752,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1010,9 +985,6 @@
   },
   "trigger.toggle.crash-capture-on": {
     "label": "Καταγραφή σφαλμάτων ενεργή"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "Πληκτρολόγιο"
@@ -1368,9 +1340,6 @@
   },
   "setup.region.edition.cn": {
     "label": "Κίνα"
-  },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
     "label": "Epic Games"
@@ -1765,14 +1734,8 @@
   "setup.dictation.engine.dictate": {
     "label": "Omarchy"
   },
-  "setup.dictation.engine.hex": {
-    "label": "Hex"
-  },
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
-  },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
   },
   "learn.tour": {
     "label": "Ξενάγηση με την Omi"
@@ -1782,5 +1745,11 @@
   },
   "trigger.toggle.visible-hotkeys-off": {
     "label": "Απενεργοποίηση ορατών συντομεύσεων"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
   }
 }

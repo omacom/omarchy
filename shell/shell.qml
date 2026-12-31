@@ -111,6 +111,7 @@ ShellRoot {
   property bool pluginReloadPending: false
   property bool localPluginNeedsReload: false
   property bool sessionLocked: false
+  onSessionLockedChanged: if (!sessionLocked) ClockSync.resync()
   property string _sessionLockPublisherId: ""
 
   Timer {
@@ -714,7 +715,8 @@ ShellRoot {
       barCapabilities ? "bar" : "no-bar",
       shell.manifestHasKind(manifest, "menu") ? "menu" : "no-menu",
       shell.pluginCloneMayReadBattery(manifest) ? "battery-screen" : "no-battery-screen",
-      shell.pluginCloneMayReadSessionLock(manifest) ? "session-lock" : "no-session-lock"
+      (shell.manifestHasKind(manifest, "service") || shell.pluginCloneMayReadSessionLock(manifest))
+        ? "session-lock" : "no-session-lock"
     ].join("|")
   }
 
@@ -840,9 +842,12 @@ ShellRoot {
       }
     })
     if (!api) return null
-    if (barCapabilities || shell.pluginCloneMayReadSessionLock(manifest))
+    if (barCapabilities || shell.manifestHasKind(manifest, "service") || shell.pluginCloneMayReadSessionLock(manifest))
       api.sessionLocked = Qt.binding(function() {
-        return (hasCurrentBarCapabilities() || shell.pluginCloneMayReadSessionLock(currentManifest()))
+        var current = currentManifest()
+        return (hasCurrentBarCapabilities()
+            || shell.manifestHasKind(current, "service")
+            || shell.pluginCloneMayReadSessionLock(current))
           && shell.sessionLocked
       })
 

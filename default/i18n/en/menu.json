@@ -138,10 +138,6 @@
   "appearance.font": {
     "label": "Font"
   },
-  "appearance.font.install": {
-    "label": "Install",
-    "title": "Install Font"
-  },
   "appearance.cursors": {
     "label": "Cursors"
   },
@@ -330,6 +326,12 @@
   },
   "appearance.voice-effect": {
     "label": "Omi"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
   },
   "appearance.voice-effect.orb": {
     "label": "Orb"
@@ -758,14 +760,8 @@
   "setup.dictation.engine.dictate": {
     "label": "Omarchy"
   },
-  "setup.dictation.engine.hex": {
-    "label": "Hex"
-  },
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
-  },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
   },
   "setup.default.voice": {
     "label": "Omi",
@@ -946,27 +942,6 @@
   },
   "install.editor": {
     "label": "Editor"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
-  },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
   },
   "install.media": {
     "label": "Media"
@@ -1465,14 +1440,8 @@
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
-  "remove.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
-  },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"

@@ -1233,7 +1233,7 @@ Item {
 
     // The system clock jumped, as it does over a suspend.
     function resync(): string {
-      if (clockLoader.item) clockLoader.item.resync()
+      ClockSync.resync()
       return "ok"
     }
 
