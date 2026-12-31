@@ -1,6 +1,9 @@
 echo "Use qt6ct for Qt apps without KDE Frameworks"
 
-if ! pacman -Q qt6ct &>/dev/null && ! pacman -Q qt6ct-kde &>/dev/null; then
+# Accept either stock qt6ct or a provider such as qt6ct-kde; pacman -T checks
+# satisfiability (including provides), so a variant already installed is not
+# re-requested and does not trip a conflict under --noconfirm.
+if ! pacman -T qt6ct &>/dev/null; then
   omarchy-pkg-add qt6ct
 fi
 
