@@ -100,6 +100,7 @@ ShellRoot {
   // What is shown: ownShellConfig, under what the theme in use sets, under the
   // user's changes to that theme.
   property var shellConfig: builtinShellConfig
+  readonly property bool vimNavigation: shellConfig?.navigation?.vimMode === true
   property var ownShellConfig: builtinShellConfig
   property var themeLayout: ({})
   property var themeEdits: ({})
@@ -806,6 +807,12 @@ ShellRoot {
       }
     })
     if (!api) return null
+    // Picker clones follow the same setting without receiving shell.json.
+    api.vimNavigation = Qt.binding(function() {
+      var source = currentManifest()?.omarchy?.clonedFrom
+      return shell.vimNavigation && (source === "omarchy.menu" || source === "omarchy.clipboard"
+        || source === "omarchy.emojis" || source === "omarchy.image-picker")
+    })
     if (barCapabilities || shell.manifestHasKind(manifest, "service"))
       api.sessionLocked = Qt.binding(function() { return shell.sessionLocked })
 

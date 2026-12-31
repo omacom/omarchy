@@ -4,7 +4,7 @@ import QtQuick
 QtObject {
   required property var shell
   property bool filterable: true
-  readonly property bool vimMode: shell?.shellConfig?.navigation?.vimMode === true
+  readonly property bool vimMode: shell?.vimNavigation === true
   property bool searching: false
   property bool suppressSlashRepeat: false
   readonly property bool editing: filterable && (!vimMode || searching)

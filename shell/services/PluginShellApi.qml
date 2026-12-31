@@ -17,6 +17,7 @@ QtObject {
   property var barConfig: ({})
   property var idleConfig: ({})
   property var lockConfig: ({})
+  property bool vimNavigation: false
   property bool sessionLocked: false
 
   property var _serviceLookup: null
