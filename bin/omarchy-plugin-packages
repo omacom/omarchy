@@ -165,7 +165,9 @@ cmd_check() {
     fi
     if [[ ! -t 2 ]]; then
       local all_missing=("${MISSING_PACMAN[@]}" "${MISSING_AUR[@]}")
-      omarchy-notification-send "Missing packages for $id" "Install: ${all_missing[*]}" >/dev/null 2>&1 || true
+      omarchy-notification-send \
+        "$(omarchy-i18n plugin.missingPackagesTitle "$id")" \
+        "$(omarchy-i18n plugin.missingPackagesBody "${all_missing[*]}")" >/dev/null 2>&1 || true
     fi
   else
     print_missing "$id"
@@ -206,7 +208,7 @@ cmd_install() {
       echo "Note: AUR packages build community PKGBUILDs and install as root." >&2
     fi
     if ! gum confirm --default=false --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" \
-      "Install these missing packages for '$id'?"; then
+      "$(omarchy-i18n plugin.confirmInstallPackages "$id")"; then
       echo "Skipping package installation; '$id' may not work until they are installed." >&2
       return 0
     fi
@@ -216,7 +218,7 @@ cmd_install() {
         echo "Note: AUR packages build community PKGBUILDs and install as root." >&2
       fi
       if ! gum confirm --default=false --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" \
-        "Install these missing packages for '$id'?"; then
+        "$(omarchy-i18n plugin.confirmInstallPackages "$id")"; then
         echo "Skipping package installation; '$id' may not work until they are installed." >&2
         return 0
       fi
@@ -320,7 +322,7 @@ cmd_release() {
   elif [[ -t 0 ]]; then
     sudo /usr/bin/pacman -D --asdeps -- "${demote[@]}" >/dev/null || status=$?
   else
-    OMARCHY_SUDO_REASON="Omarchy is marking removed plugin packages as dependencies" \
+    OMARCHY_SUDO_REASON="$(omarchy-i18n plugin.releasePackagesReason)" \
       omarchy-sudo-prompt pacman -D --asdeps -- "${demote[@]}" >/dev/null || status=$?
   fi
 
