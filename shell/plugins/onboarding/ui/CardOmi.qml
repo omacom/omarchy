@@ -21,6 +21,10 @@ Omi {
   readonly property real bodyWidth: width * 15 / 22
   color: Commons.Color.accent
   bodyMotion: false
+  // With animations off Omi holds still and lands each change in one frame.
+  animate: !Style.reduceMotion
+  speed: Style.reduceMotion ? 1000 : 1
+  colorFade: Style.duration(350)
   mode: host ? host.omiMode : "idle"
   look: host && host.omiLook ? host.omiLook : [0, 0]
 

@@ -279,6 +279,10 @@ FocusScope {
         // At this size a bob is a few pixels, and snapped to whole
         // pixels it steps rather than glides; the face still moves.
         bodyMotion: false
+        // With animations off Omi holds still and lands each change in one frame.
+        animate: !Style.reduceMotion
+        speed: Style.reduceMotion ? 1000 : 1
+        colorFade: Style.duration(350)
         mode: view.omiAwake ? view.omiMode : "mark"
       }
 
