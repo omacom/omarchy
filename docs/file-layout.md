@@ -9,8 +9,12 @@ Two Arch packages are built from this one repo (PKGBUILDs live in the
 separate `omarchy-pkgs` repository, under `pkgbuilds/`):
 
 - **`omarchy`** — runtime binaries (`bin/`, including `bin/omarchy-dev-*`),
+  compiled Go cores under `cmd/` (such as `cmd/omarchy-boot/` ->
+  `omarchy-boot-core`, built into the checkout's `bin/` by `omarchy dev link`),
   install/finalize scripts (`install/`), migrations, themes, and the
-  Quickshell desktop (`shell/`). Depends on `omarchy-settings`.
+  Quickshell desktop (`shell/`). Also builds compiled Go cores under `cmd/`
+  (such as `cmd/omarchy-theme/` -> `omarchy-theme-core`; `omarchy dev link`
+  builds them into the checkout's `bin/`). Depends on `omarchy-settings`.
 - **`omarchy-settings`** — everything that has to be on the target *before*
   the omarchy package installs (specifically before `useradd -m` and the
   limine bootloader install): all `/etc/skel/**`, `/etc/` drop-ins,
@@ -363,10 +367,7 @@ and/or a working user systemd instance:
   `install/user/first-run/gtk-window-buttons.sh` — GNOME/GTK settings that
   need the dconf daemon.
 - `install/user/first-run/audio-tuning.sh` — apply speaker tuning.
-- `install/user/first-run/welcome.sh` — keybindings toast that greets the
-  first login and opens the cheatsheet when clicked. The caller runs
-  `omarchy-notification-wait` once before this and the Wi-Fi step, so both
-  toasts land on a live notification server.
+- `install/user/first-run/welcome.sh` — notifications that greet the user on first login: the tour with Omi, the keybindings and the themes. The caller runs `omarchy-notification-wait` once before this and the Wi-Fi step, so they all land on a live notification server.
 - `install/user/first-run/disk-recovery-key.sh` — sticky reminder to save the disk recovery key when TPM2 disk unlock staged `~/.local/state/omarchy/disk-recovery-key`, opening the recovery-key overlay on click.
 - `install/user/first-run/wifi.sh` — Wi-Fi toast, then (waiting detached on `nm-online` for the first connection, however long that takes) the default-agent and fingerprint invitations (`setup-agent.hook`, `setup-fingerprint.hook`). Each invitation is sent only once. A pending first update shows as the bar's update icon instead (see `docs/update-process.md`).
 

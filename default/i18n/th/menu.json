@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "การพูดพิมพ์",
-    "title": "การพูดพิมพ์เริ่มต้น"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "เทอร์มินัล",
     "title": "เทอร์มินัลเริ่มต้น"
@@ -762,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,9 +1007,6 @@
   },
   "update.kernel": {
     "label": "เคอร์เนล"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
   },
   "remove.dictation.hex": {
     "label": "Hex"
@@ -1434,7 +1418,7 @@
     "label": "ปิด gcr Agent"
   },
   "appearance.voice-effect": {
-    "label": "เอฟเฟกต์ Omavoice"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "ริบบิ้นฮาร์มอนิก"
@@ -1443,7 +1427,7 @@
     "label": "รัศมีคราส"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "เสียงเริ่มต้น"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1439,6 @@
   "setup.security.tpm": {
     "label": "ล็อกดิสก์",
     "description": "ให้ดิสก์เปิดได้เฉพาะในคอมพิวเตอร์เครื่องนี้ โดยใช้ชิปรักษาความปลอดภัย TPM"
-  },
-  "setup.default.voice-brain": {
-    "label": "สมองเสียง Omavoice"
   },
   "setup.default.voice.install": {
     "label": "ติดตั้ง"
@@ -1721,5 +1702,79 @@
   },
   "appearance.sounds.startup.off": {
     "label": "ปิด"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "เพิ่มเติม"
+  },
+  "install.ai.service": {
+    "label": "บริการ"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "บริการ",
+    "title": "ลบออก"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "ทรงกลม"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "บล็อก"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "แท่ง"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "ธีม"
+  },
+  "setup.dictation": {
+    "label": "พิมพ์ด้วยเสียง"
+  },
+  "setup.dictation.words": {
+    "label": "คำ"
+  },
+  "setup.dictation.engine": {
+    "label": "เอ็นจิน",
+    "title": "เอ็นจินพิมพ์ด้วยเสียง"
+  },
+  "setup.dictation.live": {
+    "label": "สด"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "ทัวร์กับ Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "เปิดแสดงคีย์ลัด"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "ปิดแสดงคีย์ลัด"
   }
 }

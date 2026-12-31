@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Brave</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M7 2h4v1h-4zM5 3h2v1h-2zM11 3h2v1h-2zM4 4h1v1h-1zM13 4h1v1h-1zM3 5h1v3h-1zM14 5h1v3h-1zM4 8h1v4h-1zM13 8h1v4h-1zM5 12h1v1h-1zM12 12h1v1h-1zM6 13h1v1h-1zM11 13h1v1h-1zM7 14h4v1h-4z"/>
+  <path fill="#9ad284" stroke="#9ad284" stroke-width=".06" d="M7 3h4v2h-4zM5 4h2v2h-2zM11 4h2v2h-2zM4 5h1v3h-1zM13 5h1v3h-1zM5 6h1v6h-1zM7 6h1v1h-1zM10 6h1v1h-1zM12 6h1v6h-1zM8 8h2v2h-2zM6 9h1v4h-1zM11 9h1v4h-1zM7 11h1v3h-1zM10 11h1v3h-1zM8 12h2v2h-2z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M7 5h4v1h-4zM6 6h1v3h-1zM8 6h2v2h-2zM11 6h1v3h-1zM7 7h1v4h-1zM10 7h1v4h-1zM8 10h2v2h-2z"/>
+</svg>

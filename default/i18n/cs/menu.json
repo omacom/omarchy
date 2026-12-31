@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Diktování",
-    "title": "Výchozí diktování"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminál",
     "title": "Výchozí terminál"
@@ -762,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,9 +1007,6 @@
   },
   "update.kernel": {
     "label": "Jádro"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
   },
   "remove.dictation.hex": {
     "label": "Hex"
@@ -1434,7 +1418,7 @@
     "label": "Vypnout agenta gcr"
   },
   "appearance.voice-effect": {
-    "label": "Efekt Omavoice"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonické stuhy"
@@ -1443,7 +1427,7 @@
     "label": "Halo zatmění"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Výchozí hlas"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1439,6 @@
   "setup.security.tpm": {
     "label": "Zámek disku",
     "description": "Disk se odemkne jen v tomto počítači pomocí bezpečnostního čipu TPM"
-  },
-  "setup.default.voice-brain": {
-    "label": "Mozek Omavoice"
   },
   "setup.default.voice.install": {
     "label": "Instalovat"
@@ -1721,5 +1702,79 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Vypnuto"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Více"
+  },
+  "install.ai.service": {
+    "label": "Služba"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Služba",
+    "title": "Odstranit"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Koule"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Bloky"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Sloupce"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Motiv"
+  },
+  "setup.dictation": {
+    "label": "Diktování"
+  },
+  "setup.dictation.words": {
+    "label": "Slova"
+  },
+  "setup.dictation.engine": {
+    "label": "Modul",
+    "title": "Modul diktování"
+  },
+  "setup.dictation.live": {
+    "label": "Živě"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Prohlídka s Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Klávesové zkratky zapnuty"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Klávesové zkratky vypnuty"
   }
 }

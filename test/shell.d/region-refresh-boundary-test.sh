@@ -99,6 +99,9 @@ pass "failed render removes its scratch directory"
 # one; inside, the marker comes before anything that reads it and the update
 # comes last. Root's installs are steps here, never writes to the host's /etc.
 copy_boundary_file bin/omarchy-region-set
+rm "$SUDO_TEST_ROOT/bin/omarchy-update-lock"
+copy_boundary_file bin/omarchy-update-lock
+export XDG_RUNTIME_DIR="$boundary_tmp"
 copy_boundary_file default/regions/cn/environment.conf
 for step in install omarchy-refresh-applications omarchy-update; do
   ln -sf test-step "$SUDO_TEST_ROOT/bin/$step"
@@ -113,6 +116,11 @@ for file in .gemrc .bundle/config .cargo/config.toml .config/composer/config.jso
 done
 # The switch seeds ~/, so the home is the sandbox's from here on.
 export HOME=$SUDO_TEST_HOME
+
+reset_boundary
+flock "$XDG_RUNTIME_DIR/omarchy-update.lock" "$SUDO_TEST_ROOT/bin/omarchy-region-set" cn >"$boundary_tmp/output" 2>&1 &&
+  fail "a region switch ran during another update"
+[[ ! -s $SUDO_TEST_LOG ]] || fail "a region switch reopened the update log" "$(<"$SUDO_TEST_LOG")"
 
 reset_boundary
 "$SUDO_TEST_ROOT/bin/omarchy-region-set" cn >"$boundary_tmp/output" 2>&1 || fail "edition switch failed" "$(<"$boundary_tmp/output")"

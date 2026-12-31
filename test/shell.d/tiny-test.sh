@@ -3,9 +3,13 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
+
+unset OMARCHY_CLOUD
+export OMARCHY_CLOUD_PROFILE="$test_tmp/no-profile"
 
 mock_bin=$test_tmp/bin
 log=$test_tmp/log
@@ -19,7 +23,7 @@ echo "root=/dev/mapper/root" >"$test_tmp/cmdline"
 
 tiny() {
   LOG=$log XDG_CONFIG_HOME=$test_tmp/config XDG_STATE_HOME=$test_tmp/state XDG_RUNTIME_DIR=$test_tmp/run OMARCHY_TINY_CMDLINE=$test_tmp/cmdline \
-    PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-tiny" "$@"
+    PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-system-tiny" "$@"
 }
 
 # Off, a login is the desktop, and bare status doesn't arm or reboot.
@@ -79,7 +83,7 @@ pass "omarchy.tiny at the boot menu makes one boot Tiny"
 
 # Locking in Tiny signs out, which the login screen then guards.
 : >"$log"
-LOG=$log OMARCHY_TINY=1 PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-lock"
+LOG=$log OMARCHY_TINY=1 XDG_RUNTIME_DIR="$test_tmp/run" PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-system-lock"
 grep -qx "omarchy-system logout" "$log" || fail "locking in Tiny signs out" "$(cat "$log")"
 pass "locking in Tiny signs out to the login screen"
 
@@ -109,6 +113,7 @@ rawset(dsp, "global", function(n) return { global = n } end)
 rawset(dsp, "exec_cmd", function(c) return { exec = c } end)
 hl = setmetatable({
   dsp = dsp,
+  plugin = { load = function() end },
   config = function(t) table.insert(configs, t) end,
   on = function(ev, fn) if ev == "hyprland.start" then table.insert(start_fns, fn) end end,
   exec_cmd = function(c) ran[c] = true end,
@@ -164,7 +169,7 @@ printf '#!/bin/bash\nexit 1\n' >"$mock_bin/omarchy-hibernation-encrypted"
 chmod +x "$mock_bin/omarchy-hibernation-encrypted"
 login_env() {
   timeout 30 env -i HOME="$test_tmp/home" OMARCHY_PATH="$ROOT" OMARCHY_POWER_SUPPLY_PATH="$test_tmp/power" XDG_STATE_HOME="$test_tmp/state" XDG_RUNTIME_DIR="$test_tmp/run" \
-    OMARCHY_TINY_CMDLINE="$1" PATH="$mock_bin:$ROOT/bin:$PATH" LOG="$log" \
+    OMARCHY_TINY_CMDLINE="$1" PATH="$mock_bin:$PATH" LOG="$log" \
     bash -c 'source "$1"; echo "${OMARCHY_TINY:-}:${OMARCHY_TINY_BATTERY:-}"' _ "$ROOT/default/uwsm/default"
 }
 [[ $(login_env "$test_tmp/tiny-cmdline") == "1:1" ]] || fail "a Tiny login on a laptop is marked as having a battery"
@@ -256,22 +261,32 @@ pass "Tiny without a battery of its own runs no idle timer"
 # Tiny's background: the screen takes the top-left pixel, so that is the theme's
 # background; the logo's top and bottom rows take the shutdown icon's first and
 # last bands, and TINY the foreground.
-PATH="$ROOT/bin:$PATH" python3 -I - "$ROOT/bin/omarchy-theme-set-tiny" "$ROOT/default/hypr/tiny.pam" <<'PY' || fail "Tiny's background draws the logo in the shutdown icon's bands on the theme"
-import sys
-from importlib.machinery import SourceFileLoader
-from importlib.util import module_from_spec, spec_from_loader
+tiny_home=$test_tmp/tiny-home
+tiny_bin=$test_tmp/tiny-bin
+mkdir -p "$tiny_home/.local/state/omarchy/current/theme" "$tiny_bin"
+cat >"$tiny_home/.local/state/omarchy/current/theme/colors.toml" <<'TOML'
+accent = "#e68e0d"
+background = "#102030"
+foreground = "#c0c0c0"
+TOML
+printf '#!/bin/bash\nexit 0\n' >"$tiny_bin/systemd-run"
+printf '#!/bin/bash\nexit 1\n' >"$tiny_bin/pgrep"
+chmod +x "$tiny_bin/systemd-run" "$tiny_bin/pgrep"
+OMARCHY_TINY=1 HOME="$tiny_home" XDG_RUNTIME_DIR="$test_tmp/run" OMARCHY_PATH="$ROOT" \
+  PATH="$tiny_bin:$PATH" "$ROOT/bin/omarchy-theme-set-tiny" ||
+  fail "omarchy-theme-set-tiny renders Tiny's background"
 
-loader = SourceFileLoader("tiny", sys.argv[1])
-tiny = module_from_spec(spec_from_loader("tiny", loader))
-loader.exec_module(tiny)
+python3 -I - "$tiny_home/.cache/omarchy/tiny-background.pam" <<'PY' || fail "Tiny's background draws the logo in the shutdown icon's bands on the theme"
+import subprocess, sys
 
-header, _, pixels = tiny.render(sys.argv[2], "#e68e0d", "#102030", "#c0c0c0").partition(b"ENDHDR\n")
+with open(sys.argv[1], "rb") as fh:
+    header, _, pixels = fh.read().partition(b"ENDHDR\n")
 fields = dict(line.split(None, 1) for line in header.decode().splitlines()[1:])
 width, height = int(fields["WIDTH"]), int(fields["HEIGHT"])
 assert fields["DEPTH"] == "3" and len(pixels) == width * height * 3
 rows = [{pixels[(y * width + x) * 3:(y * width + x) * 3 + 3] for x in range(width)} for y in range(height)]
 
-colors = tiny.subprocess.run(["omarchy-theme-logo-colors", "e68e0d"], capture_output=True, text=True).stdout.split()
+colors = subprocess.run(["omarchy-theme-logo-colors", "e68e0d"], capture_output=True, text=True).stdout.split()
 first, last = bytes.fromhex(colors[0][1:]), bytes.fromhex(colors[-1][1:])
 assert first != last and pixels[:3] == bytes.fromhex("102030")
 logo = [y for y in range(height) if first in rows[y] or last in rows[y]]
@@ -286,7 +301,7 @@ printf '#!/bin/bash\necho "busctl $*" >>"$LOG"\nexit 1\n' >"$mock_bin/busctl"
 chmod +x "$mock_bin/busctl"
 touch "$test_tmp/run/omarchy-tiny"
 : >"$log"
-LOG=$log XDG_RUNTIME_DIR=$test_tmp/run PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-notification-send" "Animations enabled" ||
+LOG=$log XDG_RUNTIME_DIR=$test_tmp/run PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-notification-send" "Animations enabled" ||
   fail "a notification in Tiny succeeds"
 ! grep -q busctl "$log" || fail "a notification in Tiny calls no notification server"
 pass "Tiny drops notifications quietly"

@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Dictée",
-    "title": "Dictée par défaut"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Terminal par défaut"
@@ -762,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,9 +1007,6 @@
   },
   "trigger.toggle.crash-capture-on": {
     "label": "Capture des plantages activée"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
   },
   "remove.dictation.hex": {
     "label": "Hex"
@@ -1434,7 +1418,7 @@
     "label": "Désactiver l'agent gcr"
   },
   "appearance.voice-effect": {
-    "label": "Effet Omavoice"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Rubans harmoniques"
@@ -1443,7 +1427,7 @@
     "label": "Halo d'éclipse"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Voix par défaut"
   },
   "setup.default.voice.woman": {
@@ -1458,9 +1442,6 @@
   "setup.security.tpm": {
     "label": "Verrouillage disque",
     "description": "Permet d'ouvrir le disque uniquement sur cet ordinateur, grâce à sa puce de sécurité TPM"
-  },
-  "setup.default.voice-brain": {
-    "label": "Cerveau Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "Réglage RAM",
@@ -1721,5 +1702,79 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Désactivé"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Plus"
+  },
+  "install.ai.service": {
+    "label": "Service"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Service",
+    "title": "Supprimer"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Orbe"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blocs"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Barres"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Thème"
+  },
+  "setup.dictation": {
+    "label": "Dictée"
+  },
+  "setup.dictation.words": {
+    "label": "Mots"
+  },
+  "setup.dictation.engine": {
+    "label": "Moteur",
+    "title": "Moteur de dictée"
+  },
+  "setup.dictation.live": {
+    "label": "En direct"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Visite avec Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Raccourcis visibles activés"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Raccourcis visibles désactivés"
   }
 }

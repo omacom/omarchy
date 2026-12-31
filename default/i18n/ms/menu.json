@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Imlak",
-    "title": "Imlak Lalai"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Terminal Lalai"
@@ -762,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,9 +1007,6 @@
   },
   "update.kernel": {
     "label": "Kernel"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
   },
   "remove.dictation.hex": {
     "label": "Hex"
@@ -1434,7 +1418,7 @@
     "label": "Matikan Ejen gcr"
   },
   "appearance.voice-effect": {
-    "label": "Kesan Omavoice"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Reben Harmonik"
@@ -1443,7 +1427,7 @@
     "label": "Halo Gerhana"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Suara Lalai"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1439,6 @@
   "setup.security.tpm": {
     "label": "Kunci Cakera",
     "description": "Jadikan cakera hanya boleh dibuka pada komputer ini melalui cip keselamatan TPM"
-  },
-  "setup.default.voice-brain": {
-    "label": "Otak Omavoice"
   },
   "setup.default.voice.install": {
     "label": "Pasang"
@@ -1721,5 +1702,79 @@
   },
   "appearance.sounds.startup.off": {
     "label": "Mati"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Lagi"
+  },
+  "install.ai.service": {
+    "label": "Perkhidmatan"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Perkhidmatan",
+    "title": "Buang"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Bola"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Blok"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Bar"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Tema"
+  },
+  "setup.dictation": {
+    "label": "Dikte"
+  },
+  "setup.dictation.words": {
+    "label": "Perkataan"
+  },
+  "setup.dictation.engine": {
+    "label": "Enjin",
+    "title": "Enjin Dikte"
+  },
+  "setup.dictation.live": {
+    "label": "Langsung"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Lawatan bersama Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Kekunci Pintas Hidup"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Kekunci Pintas Mati"
   }
 }

@@ -221,6 +221,7 @@ Item {
       radius: Style.cornerRadius
       color: Commons.Color.menu.background
       fillGradient: Commons.Color.menu.backgroundGradient
+      texture: Border.texture("menu")
       shadowSection: "menu"
       borderSpec: Border.surfaceSpec("menu", "border", Commons.Color.menu.border, root.borderWidth)
       padding: root.contentMargin
@@ -463,39 +464,18 @@ Item {
             }
           }
 
-          // Measure the localized template without the query using Text so
-          // fallback glyphs (e.g. CJK) are shaped at their real advance width.
           Text {
-            id: emptyTemplateMeasure
-            visible: false
-            textFormat: Text.PlainText
-            text: Commons.I18n.t("dock.noAppsMatch").arg("")
-            font: emptyText.font
-          }
-
-          TextMetrics {
-            id: emptyQueryMetrics
-            font: emptyText.font
-            text: root.apps.length === 0 ? root.filterText : ""
-            elide: Qt.ElideRight
-            elideWidth: Math.max(0, emptyText.width - Math.ceil(emptyTemplateMeasure.implicitWidth))
-          }
-
-          Text {
-            id: emptyText
             anchors.centerIn: parent
             width: parent.width - Style.spacing.controlPaddingX * 2
             visible: root.apps.length === 0
             textFormat: Text.PlainText
-            text: root.filterText !== "" && emptyQueryMetrics.elidedText === ""
-              ? Commons.I18n.t("common.noMatches")
-              : Commons.I18n.t("dock.noAppsMatch").arg(emptyQueryMetrics.elidedText)
+            text: Commons.I18n.t("dock.noAppsMatch").arg(root.filterText)
             color: Commons.Color.menu.text
             opacity: 0.7
             font.family: Style.font.menuFamily
             font.pixelSize: Style.font.title
             horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
+            elide: Text.ElideMiddle
           }
         }
       }
@@ -523,8 +503,8 @@ Item {
       readonly property bool pinned: !!entry && !!root.dock && root.dock.isPinned(String(entry.id || ""))
 
       visible: !!entry && !root.dragging
-      width: Math.max(Style.space(160), menuColumn.implicitWidth) + padding * 2
-      height: menuColumn.implicitHeight + padding * 2
+      width: Math.max(Style.space(160), menuColumn.implicitWidth) + contentLeftInset + contentRightInset
+      height: menuColumn.implicitHeight + contentTopInset + contentBottomInset
       // Opens along the reading direction from the pointer.
       x: LayoutMirroring.enabled
         ? Math.max(Style.gapsOut, root.menuPoint.x - width)
@@ -533,6 +513,7 @@ Item {
       radius: Style.cornerRadius
       color: Commons.Color.popups.background
       fillGradient: Commons.Color.popups.backgroundGradient
+      texture: Border.texture("popups")
       shadowSection: "popups"
       borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
       padding: Style.spacing.sm

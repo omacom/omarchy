@@ -104,7 +104,8 @@ unshare -Ur env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp" OMARCHY_BOOT_STORE=
 grep -Fq "Reboot to let it finish" "$tmp/screen" || fail "the refusal says to reboot while the switch finishes" "$(cat "$tmp/screen")"
 pass "factory reset refuses a machine halfway through the switch to systemd-boot"
 
-# -h/--help must exit 0 before the packaged-copy check, elevation, and boot-state guards.
+# -h/--help exits 0 and unknown arguments (other than sole --yes, which still
+# reaches the Secure Boot guard) exit 2 before the packaged-copy check and sudo.
 cat >"$tmp/bin/sudo" <<'SH'
 #!/bin/bash
 : >"$SUDO_CALLED"
@@ -125,8 +126,7 @@ for flag in -h --help; do
     "$reset" "$flag" extra >"$tmp/out" 2>"$tmp/errors" || status=$?
   (( status == 2 )) || fail "factory reset exits 2 for $flag with an extra argument" "$(cat "$tmp/errors")"
   [[ ! -s $tmp/out ]] || fail "factory reset prints no stdout for $flag with an extra argument" "$(cat "$tmp/out")"
-  grep -Fq -- "Error: unknown argument: extra" "$tmp/errors" || fail "factory reset names the extra argument after $flag" "$(cat "$tmp/errors")"
-  grep -Fq -- "Usage: omarchy-system-factory-reset" "$tmp/errors" || fail "factory reset prints usage after rejecting $flag extra" "$(cat "$tmp/errors")"
+  grep -Fq -- "Usage: omarchy-system-factory-reset" "$tmp/errors" || fail "factory reset prints usage on stderr for $flag extra" "$(cat "$tmp/errors")"
   [[ ! -e $tmp/sudo-called ]] || fail "factory reset does not elevate for $flag with an extra argument"
 
   : >"$tmp/screen"
@@ -140,29 +140,54 @@ for flag in -h --help; do
 done
 pass "factory reset handles -h/--help before packaged-copy check, elevation, and boot-state guards"
 
-# --yes must still reach the Secure Boot refusal on a Secure Boot-enabled host,
-# while unknown arguments exit 2 once past the boot-state guards.
 printf 'secure_boot=enabled\n' >"$tmp/boot-store/state"
-: >"$tmp/screen"
-status=0
-unshare -Ur env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp" OMARCHY_BOOT_STORE="$tmp/boot-store" \
-  OMARCHY_LANGUAGE_FILE="$OMARCHY_LANGUAGE_FILE" SCREEN="$tmp/screen" \
-  "$tmp/reset-main" --yes >"$tmp/out" 2>"$tmp/errors" || status=$?
-(( status == 1 )) || fail "factory reset refuses --yes on Secure Boot before rejecting unknown arguments" "$(cat "$tmp/errors")"
-grep -Fq "Omarchy Secure Boot is enabled" "$tmp/screen" || fail "factory reset reports Secure Boot before rejecting --yes" "$(cat "$tmp/screen")"
-[[ ! -e $tmp/reset.log && ! -e $tmp/top ]] || fail "the Secure Boot refusal comes before the reset logs or mounts anything"
+for arg in --bogus bogus-option; do
+  rm -f "$tmp/sudo-called"
+  status=0
+  env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp" SUDO_CALLED="$tmp/sudo-called" \
+    "$reset" "$arg" >"$tmp/out" 2>"$tmp/errors" || status=$?
+  (( status == 2 )) || fail "factory reset exits 2 for unknown argument $arg before sudo" "$(cat "$tmp/errors")"
+  [[ ! -s $tmp/out ]] || fail "factory reset prints no stdout for unknown argument $arg" "$(cat "$tmp/out")"
+  grep -Fq -- "Usage: omarchy-system-factory-reset" "$tmp/errors" || fail "factory reset prints usage on stderr for $arg" "$(cat "$tmp/errors")"
+  [[ ! -e $tmp/sudo-called ]] || fail "factory reset does not elevate for unknown argument $arg"
 
-: >"$tmp/boot-store/state"
-for arg in --yes bogus-option; do
   : >"$tmp/screen"
   status=0
   unshare -Ur env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp" OMARCHY_BOOT_STORE="$tmp/boot-store" \
     OMARCHY_LANGUAGE_FILE="$OMARCHY_LANGUAGE_FILE" SCREEN="$tmp/screen" \
     "$tmp/reset-main" "$arg" >"$tmp/out" 2>"$tmp/errors" || status=$?
-  (( status == 2 )) || fail "factory reset exits 2 for unknown argument $arg" "$(cat "$tmp/errors")"
-  [[ ! -s $tmp/out && ! -s $tmp/screen ]] || fail "factory reset prints no prompt or stdout for unknown argument $arg" "$(cat "$tmp/screen")"
-  grep -Fq -- "Error: unknown argument: $arg" "$tmp/errors" || fail "factory reset names unknown argument $arg" "$(cat "$tmp/errors")"
-  grep -Fq -- "Usage: reset-main" "$tmp/errors" || fail "factory reset prints usage for unknown argument $arg" "$(cat "$tmp/errors")"
-  [[ ! -e $tmp/reset.log && ! -e $tmp/top ]] || fail "unknown argument rejection comes before the reset logs or mounts anything ($arg)"
+  (( status == 2 )) || fail "root factory reset exits 2 for unknown argument $arg before Secure Boot" "$(cat "$tmp/errors")"
+  [[ ! -s $tmp/out && ! -s $tmp/screen ]] || fail "root factory reset prints no prompt or stdout for unknown argument $arg" "$(cat "$tmp/screen")"
+  grep -Fq -- "Usage: reset-main" "$tmp/errors" || fail "root factory reset prints usage on stderr for unknown argument $arg" "$(cat "$tmp/errors")"
+  [[ ! -e $tmp/reset.log && ! -e $tmp/top ]] || fail "unknown argument rejection comes before logging or mounting ($arg)"
 done
-pass "factory reset preserves Secure Boot refusal for --yes and rejects unknown arguments in main"
+
+rm -f "$tmp/sudo-called"
+status=0
+env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp" SUDO_CALLED="$tmp/sudo-called" \
+  "$reset" --yes extra >"$tmp/out" 2>"$tmp/errors" || status=$?
+(( status == 2 )) || fail "factory reset exits 2 for --yes with extra argument before sudo" "$(cat "$tmp/errors")"
+[[ ! -s $tmp/out ]] || fail "factory reset prints no stdout for --yes with extra argument" "$(cat "$tmp/out")"
+grep -Fq -- "Usage: omarchy-system-factory-reset" "$tmp/errors" || fail "factory reset prints usage on stderr for --yes extra" "$(cat "$tmp/errors")"
+[[ ! -e $tmp/sudo-called ]] || fail "factory reset does not elevate for --yes with extra argument"
+
+: >"$tmp/screen"
+status=0
+unshare -Ur env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp" OMARCHY_BOOT_STORE="$tmp/boot-store" \
+  OMARCHY_LANGUAGE_FILE="$OMARCHY_LANGUAGE_FILE" SCREEN="$tmp/screen" \
+  "$tmp/reset-main" --yes >"$tmp/out" 2>"$tmp/errors" || status=$?
+(( status == 1 )) || fail "factory reset refuses --yes on Secure Boot before rejecting it" "$(cat "$tmp/errors")"
+grep -Fq "Omarchy Secure Boot is enabled" "$tmp/screen" || fail "factory reset reports Secure Boot for --yes" "$(cat "$tmp/screen")"
+[[ ! -e $tmp/reset.log && ! -e $tmp/top ]] || fail "Secure Boot refusal for --yes comes before logging or mounting"
+
+: >"$tmp/boot-store/state"
+: >"$tmp/screen"
+status=0
+unshare -Ur env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp" OMARCHY_BOOT_STORE="$tmp/boot-store" \
+  OMARCHY_LANGUAGE_FILE="$OMARCHY_LANGUAGE_FILE" SCREEN="$tmp/screen" \
+  "$tmp/reset-main" --yes >"$tmp/out" 2>"$tmp/errors" || status=$?
+(( status == 2 )) || fail "factory reset exits 2 for --yes without Secure Boot" "$(cat "$tmp/errors")"
+[[ ! -s $tmp/out && ! -s $tmp/screen ]] || fail "factory reset prints no prompt or stdout for --yes without Secure Boot" "$(cat "$tmp/screen")"
+grep -Fq -- "Usage: reset-main" "$tmp/errors" || fail "factory reset prints usage on stderr for --yes without Secure Boot" "$(cat "$tmp/errors")"
+[[ ! -e $tmp/reset.log && ! -e $tmp/top ]] || fail "--yes rejection without Secure Boot comes before logging or mounting"
+pass "factory reset preserves Secure Boot refusal for --yes and rejects unknown arguments with usage on stderr"
