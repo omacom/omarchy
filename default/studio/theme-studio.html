@@ -143,15 +143,17 @@
 #modes button.on { color: var(--ink); border-color: var(--accent); }
 #full-theme { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 16px; font-size: 12.5px; cursor: pointer; }
 .locked :is(#looks, #elements button) { pointer-events: none; opacity: 0.55; }
-.locked .swatch input, .locked .wall button { pointer-events: none; }
-.locked .wall button { opacity: 0.55; }
+.locked .swatch input, .locked .wall [data-do] { pointer-events: none; }
+.locked .wall [data-do] { opacity: 0.55; }
 
 .walls { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
 .wall { position: relative; flex: 0 0 144px; }
+.wall .preview { display: block; }
+#studio-view #theme-stage .preview:focus-visible { outline: 2px solid var(--ink); outline-offset: -5px; }
 .wall img { display: block; width: 144px; height: 81px; object-fit: cover; background: var(--surface); border: 2px solid var(--border); cursor: pointer; }
 .wall.on img { border-color: var(--accent); }
-.wall button { position: absolute; bottom: 5px; padding: 1px 6px; font-size: 10.5px; background: var(--surface); color: var(--ink); border: 1px solid var(--border-hi); }
-.wall button:hover { background: var(--accent); color: var(--background); }
+.wall [data-do] { position: absolute; bottom: 5px; padding: 1px 6px; font-size: 10.5px; background: var(--surface); color: var(--ink); border: 1px solid var(--border-hi); }
+.wall [data-do]:hover { background: var(--accent); color: var(--background); }
 .wall [data-do="first"] { left: 5px; }
 .wall [data-do="drop"], .wall [data-do="pick"] { right: 5px; }
 #problems { border: 1px solid var(--warn); padding: 9px 12px; font-size: 12px; display: flex; gap: 14px; align-items: center; justify-content: space-between; }
@@ -551,12 +553,20 @@
     paintBar(view, shown, picked);
     const draw = (images, picked) => images.map((image, i) => `
       <div class="wall${image === shown ? ' on' : ''}" data-name="${esc(image.name)}">
-        <img src="${esc(wallpaperUrl(image, picked, true))}" alt="${esc(baseName(image.name))}" title="${esc(baseName(image.name))}">
+        <button class="preview" aria-pressed="${image === shown}">
+          <img src="${esc(wallpaperUrl(image, picked, true))}" alt="Preview ${picked ? 'wallpaper' : 'suggested wallpaper'} ${esc(baseName(image.name))}" title="${esc(baseName(image.name))}">
+        </button>
         ${picked ? `${i ? '<button data-do="first">Make first</button>' : ''}<button data-do="drop" title="Take out of the theme">×</button>` : '<button data-do="pick">+ Add</button>'}
       </div>`).join('');
+    const focused = document.querySelector('.wall .preview:focus');
+    const strip = focused?.closest('.walls');
     $('wallpapers').innerHTML = draw(view.wallpapers, true) || '<span class="dim">None yet</span>';
     $('candidates').innerHTML = draw(view.candidates, false);
     $('candidates-section').classList.toggle('hidden', !view.candidates.length);
+    if (strip) {
+      const name = CSS.escape(focused.parentElement.dataset.name);
+      strip.querySelector(`[data-name="${name}"] .preview`)?.focus({ preventScroll: true });
+    }
   }
 
   function renderLooks(theme, view) {
@@ -744,6 +754,9 @@
   $('desk').addEventListener('click', () => {
     const shows = ['windows', 'menu', 'wallpaper'];
     $('desk').dataset.shows = shows[(shows.indexOf($('desk').dataset.shows) + 1) % 3];
+  });
+  $('theme-stage').addEventListener('focusin', e => {
+    if (e.target.matches('.preview:focus-visible')) e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   });
   $('theme-stage').addEventListener('click', async e => {
     const wall = e.target.closest('.wall');
