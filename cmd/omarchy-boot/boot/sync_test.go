@@ -3134,3 +3134,253 @@ func TestRenderSecureBootDoesNotPruneLiveOnSecondVerifyFailure(t *testing.T) {
 		t.Fatalf("expected live vmlinuz to be verified once, got %d calls", liveVerifyCalls)
 	}
 }
+
+func TestRestoreCommitMultiKernel(t *testing.T) {
+	setupMultiKernelRestore := func(t *testing.T, extraKernels []KernelInfo, currentLTSImg string, extraImages []struct{ name, pkgbase, kver string }) (*Syncer, *bytes.Buffer, *bytes.Buffer, string) {
+		t.Helper()
+		tmp := t.TempDir()
+		store := filepath.Join(tmp, "store")
+		top := filepath.Join(tmp, "top")
+		esp := filepath.Join(tmp, "esp")
+		commitRoot := filepath.Join(tmp, "commit-root")
+
+		os.MkdirAll(filepath.Join(store, "restore"), 0o755)
+		os.MkdirAll(filepath.Join(store, "current"), 0o755)
+		os.MkdirAll(filepath.Join(esp, "loader"), 0o755)
+		os.WriteFile(filepath.Join(tmp, "machine-id"), []byte("0123456789abcdef\n"), 0o644)
+
+		allKernels := append([]KernelInfo{{Pkgbase: "linux-omarchy", Kver: "7.1"}}, extraKernels...)
+		for _, r := range []string{filepath.Join(top, "@"), commitRoot} {
+			for _, k := range allKernels {
+				dir := filepath.Join(r, "usr/lib/modules", k.Kver)
+				os.MkdirAll(dir, 0o755)
+				os.WriteFile(filepath.Join(dir, "pkgbase"), []byte(k.Pkgbase+"\n"), 0o644)
+			}
+		}
+
+		writeImg := func(name, pkgbase, kver string) {
+			d := filepath.Join(store, "images", name)
+			os.MkdirAll(d, 0o755)
+			os.WriteFile(filepath.Join(d, "vmlinuz"), []byte("k"), 0o644)
+			os.WriteFile(filepath.Join(d, "initramfs.img"), []byte("i"), 0o644)
+			os.WriteFile(filepath.Join(d, "manifest"), []byte("PKGBASE="+pkgbase+"\nKVER="+kver+"\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+		}
+		writeImg("restored", "linux-omarchy", "7.1")
+		for _, img := range extraImages {
+			writeImg(img.name, img.pkgbase, img.kver)
+		}
+
+		os.Symlink("../images/restored", filepath.Join(store, "current/linux-omarchy"))
+		if currentLTSImg != "" {
+			os.Symlink("../images/"+currentLTSImg, filepath.Join(store, "current/linux-lts"))
+		}
+		os.WriteFile(filepath.Join(store, "state"), []byte("preferred=linux-omarchy\n"), 0o644)
+		os.WriteFile(filepath.Join(store, "restore/journal"), []byte("TX=1\nSTATE=swapped\nSOURCE=8\nSTAGED_UUID=restored-uuid\nIMAGE=restored\nBACKUP=@backup-1\nPREVIOUS_IMAGE=restored\n"), 0o644)
+
+		var outBuf, errBuf bytes.Buffer
+		s := &Syncer{
+			Store: store, ESP: esp, Boot: esp, Top: top,
+			LockPath:      filepath.Join(tmp, "boot.lock"),
+			LockWait:      time.Second,
+			MachineIDFile: filepath.Join(tmp, "machine-id"),
+			UKIConfig:     filepath.Join(tmp, "uki.conf"),
+			HWIDs:         filepath.Join(tmp, "hwids"),
+			EFIVarsDir:    filepath.Join(tmp, "efivars"),
+			SleepConfDir:  filepath.Join(tmp, "sleep.conf.d"),
+			CommitRoot:    commitRoot,
+			MaxSnapshots:  6,
+			EFIArch:       "x64",
+			TestMode:      true,
+			Stdout:        &outBuf,
+			Stderr:        &errBuf,
+		}
+		return s, &outBuf, &errBuf, store
+	}
+
+	t.Run("unchanged secondary kernel keeps current link without rebuilding", func(t *testing.T) {
+		s, outBuf, _, _ := setupMultiKernelRestore(t,
+			[]KernelInfo{{Pkgbase: "linux-lts", Kver: "6.12.20-lts"}},
+			"lts-same",
+			[]struct{ name, pkgbase, kver string }{
+				{"lts-same", "linux-lts", "6.12.20-lts"},
+			},
+		)
+		rebuildCalled := false
+		s.Runner = &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "btrfs":
+					if slices.Contains(args, "show") {
+						return CmdResult{Stdout: "\tUUID: restored-uuid\n"}
+					}
+				case "pacman":
+					return CmdResult{ExitCode: 0}
+				case "ukify":
+					for _, a := range args {
+						if out, ok := strings.CutPrefix(a, "--output="); ok {
+							os.WriteFile(out, []byte("uki"), 0o644)
+						}
+					}
+				case "df":
+					return CmdResult{Stdout: "Avail\n1073741824\n"}
+				case "omarchy-boot-rebuild":
+					rebuildCalled = true
+				}
+				return CmdResult{}
+			},
+		}
+
+		if err := s.Dispatch([]string{"restore-commit"}); err != nil {
+			t.Fatalf("restore-commit failed: %v", err)
+		}
+		if rebuildCalled {
+			t.Fatal("omarchy-boot-rebuild should not run for an unchanged secondary kernel")
+		}
+		if got := s.currentImage("linux-lts"); got != "lts-same" {
+			t.Fatalf("current/linux-lts = %q, want lts-same", got)
+		}
+		if strings.TrimSpace(outBuf.String()) != "restored: 8" {
+			t.Fatalf("unexpected stdout: %q", outBuf.String())
+		}
+		if err := s.CmdVerify(); err != nil {
+			t.Fatalf("CmdVerify failed: %v", err)
+		}
+	})
+
+	t.Run("rebuilds missing and mismatched secondary kernels after releasing boot lock", func(t *testing.T) {
+		kvers := map[string]string{"linux-lts": "6.12.20-lts", "linux-zen": "6.12.20-zen"}
+		s, outBuf, errBuf, store := setupMultiKernelRestore(t,
+			[]KernelInfo{
+				{Pkgbase: "linux-lts", Kver: kvers["linux-lts"]},
+				{Pkgbase: "linux-zen", Kver: kvers["linux-zen"]},
+			},
+			"lts-new",
+			[]struct{ name, pkgbase, kver string }{
+				{"lts-new", "linux-lts", "6.12.30-lts"},
+				// Older stored image for linux-lts 6.12.20-lts must not be blindly
+				// re-linked because it may carry stale cmdline or unsigned EFI state.
+				{"lts-stale", "linux-lts", "6.12.20-lts"},
+			},
+		)
+		var rebuiltArgs []string
+		lockFreeDuringRebuild := false
+		s.Runner = &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "btrfs":
+					if slices.Contains(args, "show") {
+						return CmdResult{Stdout: "\tUUID: restored-uuid\n"}
+					}
+				case "pacman":
+					return CmdResult{ExitCode: 0}
+				case "ukify":
+					for _, a := range args {
+						if out, ok := strings.CutPrefix(a, "--output="); ok {
+							os.WriteFile(out, []byte("uki"), 0o644)
+						}
+					}
+				case "df":
+					return CmdResult{Stdout: "Avail\n1073741824\n"}
+				case "omarchy-boot-rebuild":
+					rebuiltArgs = append([]string(nil), args...)
+					if lock, err := AcquireLock(s.LockPath, 0); err == nil {
+						lockFreeDuringRebuild = true
+						lock.Close()
+					}
+					for _, pkg := range args {
+						imgName := pkg + "-rebuilt"
+						d := filepath.Join(store, "images", imgName)
+						os.MkdirAll(d, 0o755)
+						os.WriteFile(filepath.Join(d, "vmlinuz"), []byte("k"), 0o644)
+						os.WriteFile(filepath.Join(d, "initramfs.img"), []byte("i"), 0o644)
+						os.WriteFile(filepath.Join(d, "manifest"), []byte("PKGBASE="+pkg+"\nKVER="+kvers[pkg]+"\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+						AtomicSymlink("../images/"+imgName, filepath.Join(store, "current", pkg))
+					}
+					sub := *s
+					sub.Stdout = errBuf
+					if err := sub.Dispatch([]string{"sync"}); err != nil {
+						return CmdResult{ExitCode: 1, Stderr: err.Error()}
+					}
+					return CmdResult{Stdout: "==> Rebuilt secondary kernels\n"}
+				}
+				return CmdResult{}
+			},
+		}
+
+		if err := s.Dispatch([]string{"restore-commit"}); err != nil {
+			t.Fatalf("restore-commit failed: %v", err)
+		}
+		if !slices.Equal(rebuiltArgs, []string{"linux-lts", "linux-zen"}) {
+			t.Fatalf("rebuilt args = %v, want [linux-lts linux-zen]", rebuiltArgs)
+		}
+		if !lockFreeDuringRebuild {
+			t.Fatal("boot.lock was still held while omarchy-boot-rebuild ran")
+		}
+		if got := s.currentImage("linux-lts"); got != "linux-lts-rebuilt" {
+			t.Fatalf("current/linux-lts = %q, want linux-lts-rebuilt", got)
+		}
+		if strings.TrimSpace(outBuf.String()) != "restored: 8" {
+			t.Fatalf("stdout polluted by rebuild: %q", outBuf.String())
+		}
+		if !strings.Contains(errBuf.String(), "Rebuilt secondary kernels") {
+			t.Fatalf("expected rebuild output on stderr, got: %q", errBuf.String())
+		}
+		if err := s.CmdVerify(); err != nil {
+			t.Fatalf("CmdVerify failed after secondary kernel rebuild: %v", err)
+		}
+	})
+
+	t.Run("commits restore cleanly when secondary kernel rebuild fails", func(t *testing.T) {
+		s, outBuf, errBuf, store := setupMultiKernelRestore(t,
+			[]KernelInfo{{Pkgbase: "linux-lts", Kver: "6.12.20-lts"}},
+			"lts-new",
+			[]struct{ name, pkgbase, kver string }{
+				{"lts-new", "linux-lts", "6.12.30-lts"},
+			},
+		)
+		rebuildCalled := false
+		s.Runner = &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "btrfs":
+					if slices.Contains(args, "show") {
+						return CmdResult{Stdout: "\tUUID: restored-uuid\n"}
+					}
+				case "pacman":
+					return CmdResult{ExitCode: 0}
+				case "ukify":
+					for _, a := range args {
+						if out, ok := strings.CutPrefix(a, "--output="); ok {
+							os.WriteFile(out, []byte("uki"), 0o644)
+						}
+					}
+				case "df":
+					return CmdResult{Stdout: "Avail\n1073741824\n"}
+				case "omarchy-boot-rebuild":
+					rebuildCalled = true
+					return CmdResult{ExitCode: 1, Stderr: "mkinitcpio failed for linux-lts\n"}
+				}
+				return CmdResult{}
+			},
+		}
+
+		if err := s.Dispatch([]string{"restore-commit"}); err != nil {
+			t.Fatalf("restore-commit must succeed even if secondary rebuild fails, got: %v", err)
+		}
+		if !rebuildCalled {
+			t.Fatal("expected omarchy-boot-rebuild to be attempted for linux-lts")
+		}
+		if FileExists(filepath.Join(store, "restore/journal")) {
+			t.Fatal("restore/journal must be removed even when secondary rebuild fails")
+		}
+		if !IsRegularFile(filepath.Join(store, "restore/done-1")) {
+			t.Fatal("expected restore/done-1")
+		}
+		if strings.TrimSpace(outBuf.String()) != "restored: 8" {
+			t.Fatalf("unexpected stdout: %q", outBuf.String())
+		}
+		if !strings.Contains(errBuf.String(), "linux-lts") {
+			t.Fatalf("expected warning mentioning linux-lts on stderr, got: %q", errBuf.String())
+		}
+	})
+}
