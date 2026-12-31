@@ -256,10 +256,11 @@ ShellRoot {
       check(itemVisible(field), "the password field stays in view after a scan")
       panel.testPopup.scrollToTop()
       nearby[2].known = true
+      NetworkMock.wifi.networks = { values: [cafe].concat(nearby, guest) }
     },
-    function() { return waitFor(row("Nearby 2").known) },
+    function() { return waitFor(row("Guest") && row("Nearby 2").known) },
     function() {
-      check(row("Nearby 2").known && viewport().contentY === 0, "a scan respects a manual scroll away from the prompt")
+      check(row("Guest") && row("Nearby 2").known && viewport().contentY === 0, "a scan adding a network respects a manual scroll away from the prompt")
       panel.cancelPasswordPrompt()
       panel.close()
       NetworkMock.wifi.networks = { values: [home, cafe, guest] }

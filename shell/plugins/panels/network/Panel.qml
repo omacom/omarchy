@@ -1503,7 +1503,6 @@ Panel {
       id: keyCatcher
       property alias heroMeta: heroMeta
       implicitHeight: column.implicitHeight
-      onImplicitHeightChanged: if (root.passwordSsid !== "") Qt.callLater(revealWifiCursor)
       anchors.fill: parent
       // Freeze the cursor model while the inline password prompt is open;
       // the TextField inside owns input until Esc/Enter/Cancel.
@@ -2098,7 +2097,9 @@ Panel {
           // Opening the passphrase prompt grows the row, which can push the
           // field below the list's clip on the bottom rows; scroll it in.
           function revealPrompt() {
-            if (row.isPasswordOpen) networkList.positionViewAtIndex(index, ListView.Contain)
+            if (!row.isPasswordOpen) return
+            networkList.positionViewAtIndex(index, ListView.Contain)
+            keyCatcher.revealWifiCursor()
           }
           onHeightChanged: if (row.isPasswordOpen) Qt.callLater(revealPrompt)
 
