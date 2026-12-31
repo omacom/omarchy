@@ -6,7 +6,6 @@ import base64
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal, localcontext
 import difflib
 import fcntl
 import http.client
@@ -2075,7 +2074,7 @@ class DefaultAgentBrain:
 
 
 _TRIVIAL_QUICK_REPLY_RE = re.compile(
-  r"^(?:hi|hello|hey|yo|good morning|good afternoon|good evening|good night|morning|bye|goodbye|see you|thanks|thank you|cheers|appreciate it|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|are you there|can you hear me|you there|who are you|what can you do|test|testing)(?:[\s,]+(?:omi|omarchy|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|there))*[.!?]*$",
+  r"^(?:(?:hi|hello|hey|yo|good morning|good afternoon|good evening|good night|morning|bye|goodbye|see you|thanks|thank you|cheers|appreciate it|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|are you there|can you hear me|you there|who are you|what can you do|test|testing)(?:[\s,]+(?:omi|omarchy|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|there))*)[.!?]*$",
   re.IGNORECASE,
 )
 
@@ -2252,7 +2251,7 @@ _SIDE_EFFECT_TOOLS = frozenset({
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]+")
 
 _SIMPLE_MATH_RE = re.compile(
-  r"^(?:what(?:'s|\s+is)\s+)?(\d+(?:\.\d+)?)\s*(?a:(plus|minus|times|multiplied by|divided by|\+|-|\*|x|×|/))\s*(\d+(?:\.\d+)?)[.!?]*$",
+  r"^(?:what(?:'s|\s+is)\s+)?(\d+(?:\.\d+)?)\s*(plus|minus|times|multiplied by|divided by|\+|-|\*|x|×|/)\s*(\d+(?:\.\d+)?)[.!?]*$",
   re.IGNORECASE,
 )
 
@@ -2283,24 +2282,26 @@ def _try_eval_simple_math(user_text: str) -> str | None:
   m = _SIMPLE_MATH_RE.match((user_text or "").strip())
   if not m:
     return None
-  # Leave room for all operand digits and round only the spoken result.
-  with localcontext() as context:
-    context.prec = len(m[1]) + len(m[3]) + 4
-    a, b = Decimal(m[1]), Decimal(m[3])
-    op = m[2].lower()
+  try:
+    a = float(m.group(1))
+    op = m.group(2).lower()
+    b = float(m.group(3))
     if op in ("+", "plus"):
       res = a + b
     elif op in ("-", "minus"):
       res = a - b
     elif op in ("*", "x", "×", "times", "multiplied by"):
       res = a * b
-    else:
+    elif op in ("/", "divided by"):
       if b == 0:
         return "You can't divide by zero."
       res = a / b
-    rounded = round(res, 2)
-    answer = format(rounded, "f").rstrip("0").rstrip(".") if rounded else "0"
-    return f"That's {answer}."
+    else:
+      return None
+  except Exception:
+    return None
+  said = f"{res:.2f}".rstrip("0").rstrip(".")
+  return f"That's {'0' if said == '-0' else said}."
 
 
 def _is_high_risk_tool(tool_name: str, args: dict) -> bool:
@@ -2802,9 +2803,7 @@ class RoutedVoiceBrain:
           lambda cancel_check: self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check, image_jpeg=jpg),
         )
 
-      if tool_name == "quick_reply" and not (
-        _TRIVIAL_QUICK_REPLY_RE.match(user_text.strip()) or _SIMPLE_MATH_RE.match(user_text.strip())
-      ):
+      if tool_name == "quick_reply" and not any(asked.match(user_text.strip()) for asked in (_TRIVIAL_QUICK_REPLY_RE, _SIMPLE_MATH_RE)):
         # Never let the tiny router invent conversational answers for follow-up statements
         # (e.g. "It's the Shopify CEO."): the brain gets them, with the conversation.
         return _escalate()

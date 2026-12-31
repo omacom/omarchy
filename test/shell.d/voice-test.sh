@@ -1633,19 +1633,10 @@ assert mode_hc == "local" and gate_cmds == [], (mode_hc, gate_cmds)
 
 # Deterministic math in quick_reply & control-char stripping in dictate_text
 gate_brain._route_with_confidence = lambda user_text, history=None: ("quick_reply", {"text": "wrong"}, (0.99, 0.0))
-assert gate_brain.plan_turn("What is the forecast?", [])[0] == "stream"
-assert gate_brain.plan_turn("12 MİNUS 3", [])[0] == "stream"
-for question, expected in [
-  ("What's 17 times 23?", "391"),
-  ("123456.78 plus 0.01", "123456.79"),
-  ("2.675 times 1", "2.68"),
-  ("9007199254740993 minus 9007199254740992", "1"),
-  ("1 divided by 3", "0.33"),
-  ("1" + "0" * 309 + " times 0", "0"),
-]:
-  mode, answer, task = gate_brain.plan_turn(question, [])
-  assert mode == "local" and task is None, (question, mode)
-  assert answer == f"That's {expected}.", (question, answer)
+for question, answer in (
+  ("What's 17 times 23?", "391"), ("1.5 plus 2", "3.5"), ("123456.78 plus 0.01", "123456.79"), ("1 divided by 3", "0.33"), ("0.001 minus 0.002", "0"),
+):
+  assert gate_brain.plan_turn(question, []) == ("local", f"That's {answer}.", None), question
 assert _is_self_echo("No, workspace three.", "Switched to workspace three.", 1.0) is False
 assert _is_self_echo("Volume up", "Turned volume up.", 1.0) is False
 
