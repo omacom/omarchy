@@ -1118,6 +1118,9 @@
   "install.ai.desktop.claude": {
     "label": "Claude"
   },
+  "install.ai.desktop.ghost": {
+    "label": "Ghost"
+  },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
@@ -1461,6 +1464,9 @@
   },
   "remove.dictation.dictate": {
     "label": "Omarchy"
+  },
+  "remove.ai.desktop.ghost": {
+    "label": "Ghost"
   },
   "remove.dictation.hex": {
     "label": "Hex"
