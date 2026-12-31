@@ -13,7 +13,8 @@ trap 'rm -rf "$TMPDIR"' EXIT
 # hardware, so load the wrapper's functions and drive the matching against a fake
 # sysfs tree shaped like a Studio Display: the hiddev interface hangs off a device
 # without a Container ID, under a hub that has one.
-eval "$(sed -n '/^[a-z_]*() {$/,/^}$/p' "$ROOT/bin/omarchy-brightness-display-apple")"
+helper="$ROOT/bin/omarchy-brightness-display-apple"
+source <(sed -n '/^[a-z_]*() {$/,/^}$/p' "$helper")
 
 sys="$TMPDIR/sys"
 usbmisc_path="$sys/class/usbmisc"
@@ -96,6 +97,8 @@ add_display hiddev0 1-1 "$right_id"
 add_monitor DP-9 "00000000000000000000000000000000"
 
 detect_log="$TMPDIR/detect.log"
+write_log="$TMPDIR/write.log"
+sed '/^hiddev_nodes() {/,/^}/d; /^is_hiddev_node() {/,/^}/d' "$helper" >"$TMPDIR/helper"
 
 hiddev_nodes() { printf '/dev/usb/hiddev%s\n' 0 2 7; }
 is_hiddev_node() { [[ $1 == /dev/usb/hiddev* ]]; }
@@ -105,47 +108,48 @@ asdcontrol() {
     printf '%s\n' "$*" >>"$detect_log"
     printf '%s: USB Monitor - UNSUPPORTED.\n' /dev/usb/hiddev0
     printf '%s: USB Monitor - SUPPORTED.\n' /dev/usb/hiddev2 /dev/usb/hiddev7
+  elif [[ $2 == "--" && $3 == "50%" ]]; then
+    printf '%s\n' "$1" >>"$write_log"
   fi
 }
 
-select_device() {
-  monitor="$1"
-  monitor_edid=""
-  [[ -z $monitor ]] || monitor_edid="$(monitor_edid_hex || true)"
-  device_cache="$TMPDIR/omarchy-brightness-display-apple${monitor:+.$monitor}.device"
+select_device() (
+  export XDG_RUNTIME_DIR="$TMPDIR" OMARCHY_DRM_PATH="$drm_path" OMARCHY_USBMISC_PATH="$usbmisc_path"
   : >"$detect_log"
-  find_apple_display_device
-}
+  : >"$write_log"
+  source "$TMPDIR/helper" --no-osd "$@" 50%
+  cat "$write_log"
+)
 
 detections() {
   grep -c -- "--detect" "$detect_log" || true
 }
 
 rm -f "$TMPDIR"/*.device
-[[ $(select_device DP-8) == "/dev/usb/hiddev7" ]] ||
+[[ $(select_device --monitor DP-8) == "/dev/usb/hiddev7" ]] ||
   fail "selects the requested display when it isn't detected first"
 [[ $(<"$TMPDIR/omarchy-brightness-display-apple.DP-8.device") == "/dev/usb/hiddev7" ]] ||
   fail "caches the selected display under the monitor's name"
 pass "selects the requested display when it isn't detected first"
 
-[[ $(select_device DP-8) == "/dev/usb/hiddev7" ]] && (( $(detections) == 0 )) ||
+[[ $(select_device --monitor DP-8) == "/dev/usb/hiddev7" ]] && (( $(detections) == 0 )) ||
   fail "reuses a cached node that matches the monitor without detecting" "detections: $(detections)"
 pass "reuses a cached node that matches the monitor without detecting"
 
 printf '/dev/usb/hiddev2\n' >"$TMPDIR/omarchy-brightness-display-apple.DP-8.device"
-[[ $(select_device DP-8) == "/dev/usb/hiddev7" ]] && (( $(detections) == 1 )) ||
+[[ $(select_device --monitor DP-8) == "/dev/usb/hiddev7" ]] && (( $(detections) == 1 )) ||
   fail "re-detects when the cache holds another display's node"
 [[ $(<"$TMPDIR/omarchy-brightness-display-apple.DP-8.device") == "/dev/usb/hiddev7" ]] ||
   fail "replaces another display's node in the cache"
 pass "re-detects and repairs a cache holding another display's node"
 
-[[ $(select_device DP-9) == "/dev/usb/hiddev2" ]] && (( $(detections) == 1 )) ||
+[[ $(select_device --monitor DP-9) == "/dev/usb/hiddev2" ]] && (( $(detections) == 1 )) ||
   fail "falls back to the first display when nothing matches the monitor"
-[[ $(select_device DP-9) == "/dev/usb/hiddev2" ]] && (( $(detections) == 0 )) ||
+[[ $(select_device --monitor DP-9) == "/dev/usb/hiddev2" ]] && (( $(detections) == 0 )) ||
   fail "reuses the cached fallback without detecting again" "detections: $(detections)"
 pass "falls back to the first display and reuses that cache when nothing matches"
 
-[[ $(select_device "") == "/dev/usb/hiddev2" ]] ||
+[[ $(select_device) == "/dev/usb/hiddev2" ]] ||
   fail "uses the first display when no monitor is given"
 [[ -f $TMPDIR/omarchy-brightness-display-apple.device ]] ||
   fail "keeps the shared cache name when no monitor is given"
