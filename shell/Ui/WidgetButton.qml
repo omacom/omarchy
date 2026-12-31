@@ -11,7 +11,7 @@ Item {
   // A widget that names its own font keeps it.
   readonly property string iconFontFamily: Style.bar.iconFamily && bar && fontFamily === bar.fontFamily ? Style.bar.iconFamily : fontFamily
   property real fontSize: Style.font.body
-  property color foreground: bar ? bar.barForeground : Commons.Color.foreground
+  property color foreground: bar ? (bar.foregroundForItem ? bar.foregroundForItem(root) : bar.barForeground) : Commons.Color.foreground
   property color activeColor: bar ? bar.urgent : Commons.Color.urgent
   property bool active: false
   property real horizontalMargin: 8.5

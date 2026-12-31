@@ -83,6 +83,8 @@ printf 'Yaru-red\n' >"$hostile/icons.theme"
 printf 'theme[main_bg]="#000000"\n' >"$hostile/btop.theme"
 printf 'png\n' >"$hostile/preview.png"
 printf 'png\n' >"$hostile/backgrounds/1-real.png"
+printf '[defaults]\nfill = "fit"\n' >"$hostile/backgrounds/backgrounds.toml"
+printf '<svg xmlns="http://www.w3.org/2000/svg"/>\n' >"$hostile/backgrounds/art.svg"
 printf '%s\n' "$marker" >"$hostile/backgrounds/payload.sh"
 printf '# notes\n' >"$hostile/README.md"
 ln -s /etc/hostname "$hostile/unlock.png"
@@ -94,6 +96,8 @@ grep -q '#7aa2f7' "$(staged colors.toml)" || fail "the staged colors.toml is the
 assert_staged light.mode "the light mode marker is staged"
 assert_staged preview.png "the theme's preview image is staged"
 assert_staged backgrounds/1-real.png "an image in backgrounds/ is staged"
+assert_staged backgrounds/backgrounds.toml "background render metadata is staged"
+assert_staged backgrounds/art.svg "an SVG in backgrounds/ is staged"
 
 assert_not_staged unlock.png "a symlink is not followed out of the theme"
 assert_not_staged vscode.json "vscode.json names an extension to install and is not staged"
@@ -886,7 +890,7 @@ printf '[dark.colors]\nbackground = "#101010"\nforeground = "#eeeeee"\n' >"$mode
 pick_rows() {
   env -u XDG_CACHE_HOME HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-theme-switcher" --print-rows
 }
-pick_rows | grep -q "/moded.png" || fail "a theme with only a mode's wallpapers is in the picker"
+pick_rows | grep -F "/moded.png" >/dev/null || fail "a theme with only a mode's wallpapers is in the picker"
 touch -d '@1700000000.100' "$moded/backgrounds/dark"
 pick_rows >/dev/null
 mv "$moded/backgrounds/dark/1-night.png" "$moded/backgrounds/dark/2-night.png"
@@ -896,7 +900,7 @@ pick_rows >/dev/null
 pass "the theme picker lists themes with only light or dark wallpapers"
 
 printf '[theme]\ngroup = "Night Shift"\n' >>"$moded/theme.toml"
-pick_rows | grep -q "/previews/groups/Night Shift/moded.png" || fail "the picker keeps a theme with its group"
+pick_rows | grep -F "/previews/groups/Night Shift/moded.png" >/dev/null || fail "the picker keeps a theme with its group"
 sed -i 's/Night Shift/..\/..\/out/' "$moded/theme.toml"
-pick_rows | grep -q "/previews/moded.png" || fail "a group that isn't a plain name is left out"
+pick_rows | grep -F "/previews/moded.png" >/dev/null || fail "a group that isn't a plain name is left out"
 pass "the theme picker keeps a theme with its group"

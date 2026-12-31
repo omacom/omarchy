@@ -21,7 +21,7 @@ resolve_intro() {
   background=$(readlink -f "${1:-$current_background_link}" 2>/dev/null) || return 1
   [[ -f $background ]] || return 1
   case ${background,,} in
-  *.jpg | *.jpeg | *.png | *.bmp | *.webp) ;;
+  *.jpg | *.jpeg | *.png | *.bmp | *.webp | *.svg) ;;
   *) return 1 ;;
   esac
 
@@ -41,7 +41,8 @@ resolve_intro() {
 prepare_theme_intro() {
   local theme="$1" background remembered name source intro
   # A dev-linked $OMARCHY_PATH has no stills; omarchy-themes-backgrounds installs them here.
-  local packaged_themes=${OMARCHY_PACKAGED_THEMES_PATH:-/usr/share/omarchy/themes}
+  local packaged_themes
+  packaged_themes="${OMARCHY_PACKAGED_THEMES_PATH:-$(omarchy-theme-dir --packaged-root)}"
   local -a names=()
   [[ -n $theme && $theme != .* && $theme != */* ]] || return 0
   [[ ! -f $toggle ]] && ! animations_off || return 0
@@ -54,14 +55,15 @@ prepare_theme_intro() {
     background="$remembered"
   else
     mapfile -d '' -t names < <(
-      find -L "$HOME/.config/omarchy/backgrounds/$theme" -maxdepth 1 -type f -print0 2>/dev/null | sort -z
+      find -L "$HOME/.config/omarchy/backgrounds/$theme" -maxdepth 1 -type f ! -name '*@*' \
+        \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.bmp' -o -iname '*.webp' -o -iname '*.svg' \) -print0 2>/dev/null | sort -z
     )
     if (( ${#names[@]} > 0 )); then
       background=${names[0]}
     else
       mapfile -d '' -t names < <(
         find -L "$OMARCHY_PATH/themes/$theme/backgrounds" "$packaged_themes/$theme/backgrounds" "$HOME/.config/omarchy/themes/$theme/backgrounds" -maxdepth 1 -type f \
-          \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.bmp' -o -iname '*.webp' \) -printf '%f\0' 2>/dev/null | sort -zu
+          \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.bmp' -o -iname '*.webp' -o -iname '*.svg' \) ! -name '*@*' -printf '%f\0' 2>/dev/null | sort -zu
       )
       (( ${#names[@]} > 0 )) || return 0
       name=${names[0]}

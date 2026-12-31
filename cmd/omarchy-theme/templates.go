@@ -20,6 +20,7 @@ var (
 
 func cmdTemplates(args []string, cio cmdIO) error {
 	iconsOnly := false
+	backgroundsOnly := len(args) > 0 && args[0] == "--backgrounds"
 	nextDir := nextThemeDir()
 	colorsFile := filepath.Join(nextDir, "colors.toml")
 	iconSetDir := ""
@@ -32,12 +33,30 @@ func cmdTemplates(args []string, cio cmdIO) error {
 		colorsFile = filepath.Join(args[1], "colors.toml")
 		nextDir = args[2]
 		iconSetDir = args[3]
+	} else if backgroundsOnly {
+		if len(args) != 3 || args[1] == "" || args[2] == "" {
+			return usageError("Usage: omarchy-theme-set-templates --backgrounds <theme-dir> <preview-dir>")
+		}
+		colorsFile = filepath.Join(args[1], "theme.toml")
+		if !isRegularFile(colorsFile) {
+			colorsFile = filepath.Join(args[1], "colors.toml")
+		}
+		nextDir = args[2]
 	}
 
 	if isRegularFile(colorsFile) {
 		raw, colors, err := resolveColorsOrExternal(colorsFile, true, cio)
 		if err != nil {
 			return err
+		}
+
+		if !iconsOnly {
+			if err := renderBackgroundTemplates(colors, filepath.Join(nextDir, "backgrounds")); err != nil {
+				return err
+			}
+			if backgroundsOnly {
+				return nil
+			}
 		}
 
 		var templateFiles []string
@@ -69,7 +88,7 @@ func cmdTemplates(args []string, cio cmdIO) error {
 		}
 	}
 
-	if !iconsOnly {
+	if !iconsOnly && !backgroundsOnly {
 		if err := applyThemeToml(nextDir); err != nil {
 			return err
 		}
@@ -77,6 +96,39 @@ func cmdTemplates(args []string, cio cmdIO) error {
 			return err
 		}
 		return runOrSelf("omarchy-theme-set-glass", []string{nextDir}, cmdSetGlass, cio)
+	}
+	return nil
+}
+
+// Work only in the staged copy, never through a link to the author's tree.
+func renderBackgroundTemplates(colors map[string]string, dir string) error {
+	if isSymlink(dir) {
+		return nil
+	}
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var templates []string
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.Type().IsRegular() && strings.HasSuffix(name, ".svg.tpl") && !strings.HasPrefix(name, ".") {
+			templates = append(templates, filepath.Join(dir, name))
+		}
+	}
+	if len(templates) == 0 {
+		return nil
+	}
+	if err := renderTemplates(colors, templates, dir); err != nil {
+		return err
+	}
+	for _, tpl := range templates {
+		if err := os.Remove(tpl); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -95,8 +147,11 @@ func renderTemplates(colors map[string]string, templateFiles []string, outDir st
 			continue
 		}
 		dst := filepath.Join(outDir, name)
-		if isRegularFile(dst) {
+		// A shipped file wins, including a dangling output symlink.
+		if _, err := os.Lstat(dst); err == nil {
 			continue
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
 		}
 		rendered[name] = true
 		pairs = append(pairs, templatePair{src: tpl, dst: dst})

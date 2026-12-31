@@ -7,23 +7,29 @@
 # /etc/omarchy.conf is written by omarchy-dev-link and reset by
 # omarchy-dev-unlink. When absent, force the packaged default instead of
 # preserving a stale inherited value.
+omarchy_package_root=/usr/share/omarchy
 if [ -f /etc/omarchy.conf ]; then
   . /etc/omarchy.conf
-  : "${OMARCHY_PATH:=/usr/share/omarchy}"
+  : "${OMARCHY_PATH:=$omarchy_package_root}"
 else
-  OMARCHY_PATH=/usr/share/omarchy
+  OMARCHY_PATH=$omarchy_package_root
 fi
 export OMARCHY_PATH
+
+# Built-in artwork is installed separately, even in a dev-linked session.
+export OMARCHY_PACKAGED_THEMES_PATH="${OMARCHY_PACKAGED_THEMES_PATH:-$omarchy_package_root/themes}"
 
 # Only prepend in dev-link mode. On a production install, the binaries are
 # already on PATH as /usr/bin/omarchy-* via the omarchy package — prepending
 # /usr/share/omarchy/bin would just be noise.
-if [ "$OMARCHY_PATH" != /usr/share/omarchy ]; then
+if [ "$OMARCHY_PATH" != "$omarchy_package_root" ]; then
   case ":$PATH:" in
     *":${OMARCHY_PATH%/}/bin:"*) ;;
     *) PATH="${OMARCHY_PATH%/}/bin${PATH:+:$PATH}" ;;
   esac
 fi
+
+unset omarchy_package_root
 
 # The subscription account dispatchers for claude, codex and grok must precede
 # real tool directories inherited from a parent shell, so scripts follow account

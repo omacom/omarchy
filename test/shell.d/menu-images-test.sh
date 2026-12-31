@@ -47,6 +47,7 @@ cat >"$stub_bin/vipsthumbnail" <<'EOF'
 
 image="$1"
 shift
+[[ $image != "stdin" ]] || cat >/dev/null
 
 while (( $# > 0 )); do
   if [[ $1 == "--path" ]]; then
@@ -70,6 +71,12 @@ for name in one two three; do
   printf 'image-%s' "$name" >"$images/$name.png"
 done
 
+# SVG backgrounds are rows of their own; aspect-ratio variants never are.
+cat >"$images/art.svg" <<'SVG'
+<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" fill="#00ff00"/></svg>
+SVG
+printf 'image-one-ultrawide' >"$images/one@ultrawide.png"
+
 cache_dir="$cache_home/omarchy/image-selector"
 mkdir -p "$cache_dir"
 
@@ -86,21 +93,23 @@ done
 printf 'partial' >"$stale_tmp"
 
 cache_key=$(printf '%s' "$images" | md5sum | cut -d ' ' -f 1)
-printf '%s\t%s' "$images/one.png" "$cache_dir/missing.jpg" >"$cache_dir/$cache_key.rows"
-printf 'v2\n%s:%s\n' "$images" "$(stat -Lc '%Y' "$images")" >"$cache_dir/$cache_key.signature"
-printf 'v1\n%s:%s\n' "$images" "$(stat -Lc '%Y' "$images")" >"$cache_dir/$cache_key.fast-signature"
+printf '%s\t%s' "$images/one@ultrawide.png" "$images/one@ultrawide.png" >"$cache_dir/$cache_key.rows"
+printf 'v4\n%s:%s\n' "$images" "$(stat -Lc '%Y' "$images")" >"$cache_dir/$cache_key.signature"
+printf 'v3\n%s:%s\n' "$images" "$(stat -Lc '%Y' "$images")" >"$cache_dir/$cache_key.fast-signature"
 
 PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
   "$ROOT/bin/omarchy-menu-images" --cache-only "$images"
 
-(( $(find "$cache_dir" -maxdepth 1 -name '*.jpg' -type f | wc -l) == 3 )) ||
+(( $(find "$cache_dir" -maxdepth 1 -name '*.jpg' -type f | wc -l) == 4 )) ||
   fail "image menu recovers thumbnails from stranded locks"
-(( $(awk 'END { print NR }' "$cache_dir/$cache_key.rows") == 3 )) ||
+(( $(awk 'END { print NR }' "$cache_dir/$cache_key.rows") == 4 )) ||
   fail "image menu rebuilds every row after cache invalidation"
-[[ $(head -n 1 "$cache_dir/$cache_key.signature") == "v4" ]] ||
-  fail "image menu invalidates stale row caches"
 [[ ! -e $stale_tmp ]] ||
   fail "image menu clears partial thumbnails left by killed generators"
+grep -q 'art\.svg' "$cache_dir/$cache_key.rows" ||
+  fail "image menu rows include SVG images"
+! grep -q '@ultrawide' "$cache_dir/$cache_key.rows" ||
+  fail "image menu rows exclude aspect-ratio variants"
 pass "image menu recovers stranded locks and stale rows"
 
 rm -rf "$cache_home"
@@ -110,7 +119,7 @@ mkdir "$live_lock"
 PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
   "$ROOT/bin/omarchy-menu-images" --cache-only "$images"
 
-(( $(find "$cache_dir" -maxdepth 1 -name '*.jpg' -type f | wc -l) == 2 )) ||
+(( $(find "$cache_dir" -maxdepth 1 -name '*.jpg' -type f | wc -l) == 3 )) ||
   fail "image menu skips a thumbnail whose fresh legacy lock may still be owned"
 [[ -d $live_lock ]] ||
   fail "image menu leaves a fresh legacy lock directory alone"
@@ -135,9 +144,9 @@ rm "$tmp/failures"
 PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
   "$ROOT/bin/omarchy-menu-images" --cache-only "$images"
 
-(( $(find "$cache_dir" -maxdepth 1 -name '*.jpg' -type f | wc -l) == 3 )) ||
+(( $(find "$cache_dir" -maxdepth 1 -name '*.jpg' -type f | wc -l) == 4 )) ||
   fail "image menu retries a previously failed thumbnail"
-(( $(awk 'END { print NR }' "$cache_dir/$cache_key.rows") == 3 )) ||
+(( $(awk 'END { print NR }' "$cache_dir/$cache_key.rows") == 4 )) ||
   fail "image menu caches every row after retry"
 pass "image menu completes and caches a later retry"
 
@@ -158,14 +167,14 @@ for pid in "${pids[@]}"; do
   wait "$pid" || fail "concurrent image menu runs exit cleanly"
 done
 
-(( $(wc -l <"$tmp/calls") == 3 )) || fail "image menu serializes concurrent thumbnail generators"
+(( $(wc -l <"$tmp/calls") == 4 )) || fail "image menu serializes concurrent thumbnail generators"
 
 rm -f "$cache_dir"/*.jpg
 rm -f "$cache_dir/$cache_key.rows" "$cache_dir/$cache_key.signature" "$cache_dir/$cache_key.fast-signature"
 PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" VIPSTHUMBNAIL_CALLS_FILE="$tmp/calls" \
   "$ROOT/bin/omarchy-menu-images" --cache-only "$images"
 
-(( $(wc -l <"$tmp/calls") == 6 )) || fail "image menu releases thumbnail locks after generation"
+(( $(wc -l <"$tmp/calls") == 8 )) || fail "image menu releases thumbnail locks after generation"
 pass "image menu owns locks for exactly one generator lifetime"
 
 rm -rf "$cache_home"
@@ -173,7 +182,7 @@ mkdir -p "$cache_home"
 rows=$(PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
   "$ROOT/bin/omarchy-menu-images" --print-rows "$images")
 
-(( $(wc -l <<<"$rows") == 3 )) || fail "image menu prints one row per image"
+(( $(wc -l <<<"$rows") == 4 )) || fail "image menu prints one row per image"
 while IFS=$'\t' read -r row_image row_thumbnail; do
   [[ $row_image == "$images"/* && -f $row_thumbnail ]] ||
     fail "image menu prints each image with its generated thumbnail"
@@ -194,6 +203,55 @@ rows=$(PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
 grep -Fxq "$images/one.png"$'\t'"$cache_dir/$hash.jpg" <<<"$rows" ||
   fail "image menu regenerates the thumbnail of an image overwritten in place"
 pass "image menu notices an image overwritten in place"
+
+# Keep the SVG unchanged through a same-mtime edit and a symlink retarget.
+# Check the warmed rows before another picker has a chance to repair them.
+(
+  export XDG_CACHE_HOME="$tmp/art-cache"
+  artwork="$tmp/art"
+  mkdir -p "$artwork/assets"
+  touch "$artwork/assets/notes.txt"
+  chmod 000 "$artwork/assets/notes.txt"
+  photo="$artwork/assets/photo.png"
+  cat >"$artwork/wall.svg" <<'SVG'
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32">
+  <image width="32" height="32" href="assets/photo.png"/>
+</svg>
+SVG
+  magick -size 32x32 xc:lime -strip "PNG24:$artwork/assets/alternate.png"
+  ln -s original.png "$photo"
+  for color in red blue lime; do
+    if [[ $color == "lime" ]]; then
+      ln -sfn alternate.png "$photo"
+      "$ROOT/bin/omarchy-menu-images" --cache-only "$artwork"
+      rows=$(cat "$XDG_CACHE_HOME"/omarchy/image-selector/*.rows)
+    else
+      magick -size 32x32 "xc:$color" -strip "PNG24:$artwork/assets/original.png"
+      touch -d '2020-01-01' "$artwork/assets/original.png"
+      rows=$("$ROOT/bin/omarchy-menu-images" --lazy-thumbnails --print-rows "$artwork")
+    fi
+    [[ $rows == "$artwork/wall.svg"$'\t'*.jpg ]] || fail "SVG rows contain a raster preview" "$rows"
+    pixel=$(magick "${rows#*$'\t'}" -gravity center -crop 1x1+0+0 -fuzz 5% -fill black +opaque "$color" -fill white -opaque "$color" -format '%[fx:mean]' info:)
+    [[ $pixel == 1 ]] || fail "the SVG thumbnail follows nested artwork" "$color"
+    direct=$("$ROOT/shell/plugins/image-picker/list.sh" "$artwork")
+    [[ $direct == "$rows" ]] || fail "both pickers use the current SVG thumbnail" "$direct / $rows"
+  done
+  cp "$artwork/assets/alternate.png" "$artwork/other.png"
+  cp "$artwork/wall.svg" "$artwork/private.svg"
+  mkdir "$artwork/hidden"
+  chmod 000 "$artwork/private.svg" "$artwork/hidden"
+  for picker in "$ROOT/bin/omarchy-menu-images" "$ROOT/shell/plugins/image-picker/list.sh"; do
+    if [[ $picker == */list.sh ]]; then
+      rows=$("$picker" "$artwork")
+    else
+      rows=$("$picker" --print-rows "$artwork")
+    fi
+    [[ $rows == *"$artwork/wall.svg"$'\t'* && $rows == *"$artwork/other.png"$'\t'* ]] ||
+      fail "an unreadable entry hid readable artwork in $picker" "$rows"
+  done
+  chmod 700 "$artwork/hidden"
+)
+pass "reopening and warming both pickers follows nested SVG artwork and skips private files"
 
 bg_home="$tmp/bg-home"
 bg_bin="$tmp/bg-bin"

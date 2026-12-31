@@ -1,13 +1,22 @@
 #!/bin/bash
 
 # omarchy:summary=Print the directory holding a theme, preferring a user-installed copy
-# omarchy:args=<theme-name>
+# omarchy:args=<theme-name> | --packaged-root
 # omarchy:examples=omarchy theme dir tokyo-night
 
 theme="${1:-}"
 
+if [[ $theme == "--packaged-root" ]]; then
+  # A dev-linked checkout can be newer than the installed login bootstrap.
+  if [[ -z ${OMARCHY_PACKAGED_THEMES_PATH:-} && -r $OMARCHY_PATH/default/bash/env-bootstrap ]]; then
+    source "$OMARCHY_PATH/default/bash/env-bootstrap"
+  fi
+  printf '%s\n' "${OMARCHY_PACKAGED_THEMES_PATH:-$OMARCHY_PATH/themes}"
+  exit 0
+fi
+
 if [[ -z $theme ]]; then
-  echo "Usage: omarchy-theme-dir <theme-name>" >&2
+  echo "Usage: omarchy-theme-dir <theme-name> | --packaged-root" >&2
   exit 1
 fi
 
