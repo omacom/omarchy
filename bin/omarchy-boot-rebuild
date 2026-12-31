@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Rebuild the boot images after an initramfs, kernel or command line change
-# omarchy:args=[--initramfs PKGBASE=FILE]... [PKGBASE...] | --prebuilt | --pacman-install | --pacman-remove
+# omarchy:args=[--initramfs PKGBASE=FILE]... [PKGBASE...] | --clear-stale-nvidia-lock | --prebuilt | --pacman-install | --pacman-remove
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
 
@@ -64,6 +64,18 @@ installed_kernels() {
   ((${#owned[@]} == 0)) || printf '%s\n' "${owned[@]}"
 }
 
+# An interrupted retry can leave pacman's lock behind. Its second name
+# identifies our inode. The advisory lock survives in a still-running DKMS
+# child but disappears when the last process exits, including on power loss.
+clear_stale_nvidia_lock() (
+  local lock=$PACMAN_LOCK.omarchy-nvidia
+  [[ $lock -ef $PACMAN_LOCK ]] || return 0
+  exec 9<"$lock" || return 0
+  flock -w "$1" 9 || return 1
+  [[ $lock -ef /proc/self/fd/9 && $lock -ef $PACMAN_LOCK ]] || return 0
+  rm -f -- "$PACMAN_LOCK" "$lock"
+)
+
 # A failed NVIDIA build can block the very update that replaces DKMS with
 # prebuilt drivers. Retry only the missing driver for a skipped, installed
 # kernel. DKMS shares one build directory across all kernels for a driver.
@@ -75,8 +87,13 @@ retry_nvidia_dkms() (
 
   # Reserve pacman's lock atomically while DKMS writes the module tree.
   # Only remove our own lock, even if someone replaced it during the build.
-  lock=$(mktemp "$PACMAN_LOCK.XXXXXXXX") || return 1
-  trap 'if [[ $lock -ef $PACMAN_LOCK ]]; then rm -f -- "$PACMAN_LOCK"; fi; rm -f -- "$lock"' EXIT
+  lock=$PACMAN_LOCK.omarchy-nvidia
+  exec 9>>"$lock" || return 1
+  flock -n 9 && [[ $lock -ef /proc/self/fd/9 ]] || return 1
+  trap 'exec 9>&-; clear_stale_nvidia_lock 0 || true' EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
   ln -T -- "$lock" "$PACMAN_LOCK" || return 1
 
   mapfile -t versions < <(pacman -Qql nvidia-open-dkms nvidia-580xx-dkms 2>/dev/null |
@@ -224,6 +241,12 @@ record_initcpio_state() {
 }
 
 case ${1:-} in
+--clear-stale-nvidia-lock)
+  if ! clear_stale_nvidia_lock "${OMARCHY_BOOT_REBUILD_LOCK_WAIT:-300}"; then
+    echo "Could not release the NVIDIA build lock. Wait for the driver build to finish and retry." >&2
+    exit 1
+  fi
+  ;;
 --prebuilt)
   DEFER_ON_PACMAN=1
   rebuild_systemd_boot

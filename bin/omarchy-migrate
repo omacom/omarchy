@@ -68,6 +68,9 @@ fi
 wait_for_pacman_transaction() {
   local lock_file=/var/lib/pacman/db.lck
 
+  if [[ $lock_file -ef $lock_file.omarchy-nvidia ]]; then
+    sudo omarchy-boot-rebuild --clear-stale-nvidia-lock
+  fi
   [[ -e $lock_file ]] || return 0
   echo "$(omarchy-i18n update.migrationsWaiting)"
 

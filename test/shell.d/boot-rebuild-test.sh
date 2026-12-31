@@ -154,6 +154,19 @@ SH
   cat >"$test_tmp/bin/dkms" <<'SH'
 #!/bin/bash
 [[ -f $OMARCHY_PACMAN_LOCK ]] || exit 1
+if [[ -n ${SURVIVOR:-} ]]; then
+  (
+    for _ in {1..500}; do
+      if [[ -e $CALLS.release ]]; then touch "$CALLS.done"; exit; fi
+      sleep 0.02
+    done
+  ) &
+  exit 1
+fi
+if [[ -n ${INTERRUPT:-} ]]; then
+  kill -s "$INTERRUPT" "$PPID"
+  exit 1
+fi
 echo "dkms $* jobs=$OMP_THREAD_LIMIT" >>"$CALLS"
 [[ -z ${DKMS_FAIL:-} ]] || exit 10
 touch "$CALLS.built-$4"
@@ -167,6 +180,36 @@ SH
     fail "the pacman hook must report the skip without starting DKMS"
   fi
   rm "$test_tmp/pacman.lck"
+  # A power loss leaves both links behind but releases the build's flock.
+  lock="$test_tmp/pacman.lck"
+  for signal in TERM HUP KILL; do
+    if INTERRUPT=$signal rebuild; then fail "interrupted DKMS fails the rebuild"; fi
+    if [[ $signal == KILL ]]; then
+      [[ $lock -ef $lock.omarchy-nvidia ]] || fail "abrupt exit leaves an identifiable retry lock"
+      rebuild --clear-stale-nvidia-lock || fail "recover an abandoned retry lock"
+    fi
+    [[ ! -e $lock ]] || fail "DKMS interruption leaves no package lock after recovery ($signal)"
+  done
+  if SURVIVOR=1 rebuild || [[ ! -e $lock ]]; then
+    fail "a surviving DKMS child keeps the lock after the parent exits"
+  fi
+  touch "$test_tmp/calls.release"
+  rebuild --clear-stale-nvidia-lock
+  [[ -f $test_tmp/calls.done && ! -e $lock ]] || fail "wait for the last driver process before cleanup"
+  touch "$lock.omarchy-nvidia"
+  ln "$lock.omarchy-nvidia" "$lock"
+  (
+    flock 9
+    if OMARCHY_BOOT_REBUILD_LOCK_WAIT=0 rebuild --clear-stale-nvidia-lock; then
+      fail "a busy retry must not let the update proceed"
+    fi
+    [[ -e $lock ]] || fail "a running driver build keeps its lock"
+  ) 9<"$lock"
+  rm "$lock"
+  touch "$lock"
+  rebuild --clear-stale-nvidia-lock
+  [[ -e $lock ]] || fail "never remove a replacement pacman lock"
+  rm "$lock" "$lock.omarchy-nvidia"
   if DKMS_FAIL=1 rebuild || [[ -e $test_tmp/pacman.lck ]]; then
     fail "a failed driver build must stop the rebuild and release the package lock"
   fi
