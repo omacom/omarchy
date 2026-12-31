@@ -5,7 +5,7 @@
 set -e
 
 for app in "Gmail" "Google Calendar" "Google Contacts" "Google Docs" "Google Drive" "Google Meet" "Google Messages" "Google Photos" "Google Sheets" "Google Slides"; do
-  if [[ -f "$HOME/.local/share/applications/$app.desktop" ]]; then
+  if [[ -f "${XDG_DATA_HOME:-$HOME/.local/share}/applications/$app.desktop" ]]; then
     omarchy-webapp-remove "$app"
   fi
 done

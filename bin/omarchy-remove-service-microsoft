@@ -4,8 +4,10 @@
 
 set -e
 
+APP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+
 for app in "Microsoft Outlook" "Microsoft Word" "Microsoft Excel" "Microsoft PowerPoint" "Microsoft Teams" "Microsoft OneDrive"; do
-  if [[ -f "$HOME/.local/share/applications/$app.desktop" ]]; then
+  if [[ -f "$APP_DIR/$app.desktop" ]]; then
     omarchy-webapp-remove "$app"
   fi
 done

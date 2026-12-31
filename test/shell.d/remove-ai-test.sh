@@ -329,6 +329,15 @@ pass "OpenClaw removal stops the gateway service"
   fail "OpenClaw removal keeps the user's agent state" "asked about ~/.openclaw without a terminal"
 pass "OpenClaw removal keeps the user's agent state"
 
+# The default path would match the custom one if treated as a glob.
+xdg_data="$tmp_dir/custom data a/.local/share"
+mkdir -p "$xdg_data/applications" "$xdg_data/icons/hicolor/256x256/apps"
+touch "$xdg_data/applications/OpenClaw.desktop" "$xdg_data/icons/hicolor/256x256/apps/openclaw.png"
+HOME="$tmp_dir/custom data [ab]" XDG_DATA_HOME="$xdg_data" "$ROOT/bin/omarchy-remove-ai-openclaw" >/dev/null
+[[ ! -e "$xdg_data/applications/OpenClaw.desktop" && ! -e "$xdg_data/icons/hicolor/256x256/apps/openclaw.png" ]] ||
+  fail "OpenClaw removal deletes its launcher and icon under XDG_DATA_HOME"
+pass "OpenClaw removal deletes its launcher and icon under XDG_DATA_HOME"
+
 # The command on PATH goes; the OpenClaw it pointed at stays with the state,
 # since only that copy is sure to open it. A link somewhere else is not Omarchy's.
 fresh_openclaw_home

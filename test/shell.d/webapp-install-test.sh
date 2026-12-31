@@ -186,3 +186,22 @@ for flag in -h --help; do
   [[ ! -e $(desktop_for "$flag") ]] || fail "$flag does not create a launcher"
 done
 pass "webapp and tui install/remove commands print usage for -h and --help"
+
+# The launcher reads DesktopEntries from XDG_DATA_HOME, so a custom data
+# directory must receive the new web app instead of ~/.local/share.
+xdg_home="$tmpdir/xdg-home"
+xdg_data="$tmpdir/xdg data"
+mkdir -p "$xdg_home" "$xdg_data"
+HOME="$xdg_home" XDG_DATA_HOME="$xdg_data" PATH="$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-webapp-install" "Microsoft Outlook" "https://example.com" "webapp" >/dev/null
+[[ -f "$xdg_data/applications/Microsoft Outlook.desktop" ]] ||
+  fail "webapp install writes the launcher under XDG_DATA_HOME"
+[[ ! -e "$xdg_home/.local/share/applications/Microsoft Outlook.desktop" ]] ||
+  fail "webapp install does not write the launcher under ~/.local/share when XDG_DATA_HOME is set"
+pass "webapp install honors XDG_DATA_HOME"
+
+HOME="$xdg_home" XDG_DATA_HOME="$xdg_data" OMARCHY_REMOVE_NOTIFY=false PATH="$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-remove-service-microsoft" >/dev/null
+[[ ! -e "$xdg_data/applications/Microsoft Outlook.desktop" ]] ||
+  fail "Microsoft removal deletes the web app under XDG_DATA_HOME"
+pass "Microsoft removal honors XDG_DATA_HOME"

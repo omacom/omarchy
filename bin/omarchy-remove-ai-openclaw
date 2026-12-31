@@ -64,9 +64,14 @@ fi
 rm -rf "$HOME/.local/state/omarchy/openclaw-stopped"
 
 # The web app launcher and icon omarchy-install-ai-openclaw created.
-rm -f "$HOME/.local/share/applications/OpenClaw.desktop"
-rm -f "$HOME/.local/share/icons/hicolor/256x256/apps/openclaw.png"
-gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
+data_dirs=("$HOME/.local/share")
+if [[ -n ${XDG_DATA_HOME:-} && $XDG_DATA_HOME != "${data_dirs[0]}" ]]; then
+  data_dirs+=("$XDG_DATA_HOME")
+fi
+for data_dir in "${data_dirs[@]}"; do
+  rm -f "$data_dir/applications/OpenClaw.desktop" "$data_dir/icons/hicolor/256x256/apps/openclaw.png"
+  gtk-update-icon-cache "$data_dir/icons/hicolor" &>/dev/null || true
+done
 
 # ~/.openclaw stays unless asked: the chats, memories, and credentials in
 # there are the user's agent, and finding them intact after a reinstall is the

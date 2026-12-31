@@ -7,9 +7,10 @@ set -e
 
 [[ ${1:-} == -h || ${1:-} == --help ]] && exec omarchy webapp remove --help
 
-ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
-OLD_ICON_DIR="$HOME/.local/share/applications/icons"
-DESKTOP_DIR="$HOME/.local/share/applications/"
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+ICON_DIR="$DATA_HOME/icons/hicolor/256x256/apps"
+OLD_ICON_DIR="$DATA_HOME/applications/icons"
+DESKTOP_DIR="$DATA_HOME/applications/"
 
 # Always index the launchers, so removal deletes the file that was found rather
 # than a path rebuilt from the displayed name. Installs predating the name
