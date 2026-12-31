@@ -58,7 +58,7 @@ FocusScope {
 
   Component.onCompleted: Qt.callLater(function () { yesButton.forceActiveFocus(); })
   // On the welcome page Esc is the same as "Exit": no confirmation.
-  // Y is "Teach me" and U the update row. The
+  // Y is "Start tour" and U the update row. The
   // buttons only take Return, Enter and Space, so these reach here whichever
   // button has focus.
   Keys.onEscapePressed: view.host.closeWelcome()

@@ -61,7 +61,7 @@ For a machine that has to boot with nobody there to type the disk password, like
 
 ### The welcome page and the tour
 
-The first time you log in, a welcome page gets you online and up to date, helps you pick a coding agent, and shows you where every shortcut is listed. From there, _Teach me_ starts a short hands-on tour: you press the keys, and it ticks each one off as you do. Skip whatever you know already, or choose _Exit_ to go straight to your desktop.
+The first time you log in, a welcome page gets you online and up to date, helps you pick a coding agent, and shows you where every shortcut is listed. From there, _Start tour_ starts a short hands-on tour: you press the keys, and it ticks each one off as you do. Skip whatever you know already, or choose _Exit_ to go straight to your desktop.
 
 You can stop halfway. Log out in the middle and the tour picks up where you were at your next login. Quit it, and it stays away until you ask for it. Open it again any time from _Learn > Onboarding_ in the Omarchy menu (`Super + Space`), or with `omarchy onboarding`.
 
