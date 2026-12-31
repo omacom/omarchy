@@ -509,7 +509,7 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
 // signals, the deferred event loop and external effects are faked.
 const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
-  'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
+  'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'withdraw', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'parkable', 'pruneParked', 'unpark', 'replayHistory', 'currentHistory', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
@@ -527,6 +527,7 @@ function newCapacityScope() {
     remove(i) { this.rows.splice(i, 1); if (this.rows.length === 0) s.deckDisplayName = '' } }
   const later = []
   const s = {
+    NotificationCloseReason: { CloseRequested: 3 }, keyboardMode: false, hoverKey: '',
     toasts, refs: {}, parked: {}, replayCount: 6, refsRevision: 0, keySeed: 0, liveKeys: Object.create(null),
     maxLiveNotifications: 100, heights: {}, widths: {}, fresh: {}, leaving: {}, departures: {}, pendingSizes: {}, layoutRevision: 0,
     arriving: '', jumping: false, travel: 24, arriveDuration: 250, leaveDuration: 200, placements: {},
@@ -562,7 +563,7 @@ function newCapacityScope() {
     let tracked = false, destroyed = false
     const signal = () => {
       const listeners = []
-      return { connect: f => listeners.push(f), emit: () => listeners.slice().forEach(f => f()) }
+      return { connect: f => listeners.push(f), emit: reason => listeners.slice().forEach(f => f(reason)) }
     }
     const close = reason => {
       n.closeAttempts++
@@ -644,6 +645,14 @@ for (const missed of ['expired', 'fullscreen']) { // A missed card replayed from
   s.drainCallLater()
   assert.equal(s.toasts.get(0).summary, 'Session 2 again')
   assert.equal(s.refs[s.toasts.get(0).key], second)
+  // A replay can have its own card, even while another is still queued.
+  replay()
+  s.replayHistory()
+  second.closed.emit(s.NotificationCloseReason.CloseRequested)
+  s.drainCallLater()
+  s.finishLeaving()
+  assert.ok(!s.toasts.rows.some(row => row.summary.startsWith('Session 2')))
+  assert.ok(!s.currentHistory().some(row => row.summary.startsWith('Session 2')))
   s.clearAll('dismissed', true)
   s.finishLeaving()
 
@@ -653,8 +662,9 @@ for (const missed of ['expired', 'fullscreen']) { // A missed card replayed from
   for (let id = 4; id < 10; id++) send(id)
   assert.equal(third.expiries, 1)
   const last = send(10)
-  last.dismiss()
+  last.closed.emit(s.NotificationCloseReason.CloseRequested)
   assert.ok(!Object.values(s.parked).includes(last))
+  assert.ok(!summaries(s.currentHistory()).includes(last.summary))
   // A script waiting on notify-send is told at once.
   assert.equal(send(11, 'notify-send').closeAttempts, 1)
 }
@@ -1069,7 +1079,52 @@ for (const held of [true, false]) { // Capacity: at most 100 live senders, held 
   assert.equal(replacements[0].body, 'Synthetic body: Latest replacement')
 }
 
-{ // What its sender withdraws stays readable, but a resident one, whose buttons only that sender hears, goes.
+{ // One refresh per update, even after repeatedly parking the same sender.
+  const s = newCapacityScope(), admit = s.handleNotification
+  const note = Object.assign(s.fakeNotification(1, 'First'), { actions: [{ identifier: 'default' }] })
+  let updates = 0
+  s.doNotDisturb = true
+  s.admit(note)
+  s.handleNotification = (...args) => { updates++; admit(...args) }
+  for (const summary of ['Second', 'Third', 'Fourth']) {
+    note.replace({ summary, body: summary })
+    s.drainCallLater()
+  }
+  assert.equal(updates, 3)
+  assert.deepEqual(summaries(s.currentHistory()), ['Fourth'])
+}
+
+{ // A duplicate can take the live slot without owning its predecessor's history.
+  const s = newCapacityScope()
+  const send = id => Object.assign(s.fakeNotification(id, 'Parcel'),
+    { body: 'Due now', actions: [{ identifier: 'default' }] })
+  const first = send(1), other = send(2)
+  first.summary = 'Earlier'
+  s.admit(first)
+  s.finishClose(s.keyForOriginal(1), 'expired')
+  first.replace({ summary: 'Parcel' })
+  s.drainCallLater()
+  s.admit(other)
+  assert.equal(s.toasts.count, 1)
+  other.closed.emit(s.NotificationCloseReason.CloseRequested)
+  s.finishLeaving()
+  assert.deepEqual(summaries(s.currentHistory()), ['Earlier'])
+}
+
+{ // A sender withdrawal cancels a queued replacement and leaves nothing to replay.
+  const s = newCapacityScope()
+  const other = s.fakeNotification(1, 'Meeting'), reminder = s.fakeNotification(2, 'Collect parcel')
+  s.admit(other, reminder)
+  s.handleNotification(reminder)
+  reminder.closed.emit(s.NotificationCloseReason.CloseRequested)
+  s.drainCallLater()
+  s.finishLeaving()
+  assert.deepEqual(summaries(s.toasts.rows), ['Meeting'])
+  assert.deepEqual(summaries(s.liveEntries), ['Meeting'])
+  assert.equal(s.currentHistory().length, 0)
+}
+
+{ // Losing the sender leaves a snapshot, except for a resident card that needs an answer.
   const s = newCapacityScope()
   const message = s.fakeNotification(1, 'Message'), approval = s.fakeNotification(2, 'Approve?')
   approval.hints = { resident: true }
@@ -1162,7 +1217,7 @@ for (const held of [true, false]) { // A cancelled pending card frees exactly on
   assert.deepEqual(summaries(s.toasts.rows), ['Update after release'])
 }
 
-{ // Sender withdrawal cancels pending cards but leaves an already visible snapshot intact.
+{ // Losing the sender cancels pending cards but leaves a visible snapshot intact.
   const s = newCapacityScope()
   const withdrawn = s.fakeNotification(1, 'Withdrawn')
   s.handleNotification(withdrawn)
