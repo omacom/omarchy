@@ -1668,12 +1668,14 @@ pass "install-ai-cli, default-agent, and agent fail cleanly on Penryn without in
 # A terminal shows the message already; a hidden PTY (stdin=/dev/null) does not.
 if omarchy-cmd-present script; then
   : >"$cpu_notify_log"
-  out=$(script -qec "HOME=$cpu_home OMARCHY_PATH=$ROOT OMARCHY_CPUINFO_PATH=$penryn PATH=$x86_bin:$cpu_mock:$ROOT/bin:/usr/bin:/bin $ROOT/bin/omarchy-agent --agent opencode" /dev/null </dev/null 2>&1 || true)
+  printf -v cpu_script_env 'HOME=%q OMARCHY_PATH=%q OMARCHY_CPUINFO_PATH=%q PATH=%q %q' \
+    "$cpu_home" "$ROOT" "$penryn" "$x86_bin:$cpu_mock:$ROOT/bin:/usr/bin:/bin" "$ROOT/bin/omarchy-agent"
+  out=$(script -qec "$cpu_script_env --agent opencode" /dev/null </dev/null 2>&1 || true)
   [[ $out == *"requires an x86-64 CPU with SSE4.2 and POPCNT"* ]] ||
     fail "omarchy-agent should refuse opencode in a terminal" "$out"
   [[ ! -s $cpu_notify_log ]] ||
     fail "omarchy-agent must not notify when its stderr is a terminal" "$(<"$cpu_notify_log")"
-  out=$(script -qec "HOME=$cpu_home OMARCHY_PATH=$ROOT OMARCHY_CPUINFO_PATH=$penryn PATH=$x86_bin:$cpu_mock:$ROOT/bin:/usr/bin:/bin $ROOT/bin/omarchy-agent --agent opencode </dev/null" /dev/null </dev/null 2>&1 || true)
+  out=$(script -qec "$cpu_script_env --agent opencode </dev/null" /dev/null </dev/null 2>&1 || true)
   [[ $out == *"requires an x86-64 CPU with SSE4.2 and POPCNT"* ]] ||
     fail "omarchy-agent should refuse opencode with stdin redirected" "$out"
   grep -Fq "Cannot run opencode on this CPU" "$cpu_notify_log" ||
