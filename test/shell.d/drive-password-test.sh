@@ -778,7 +778,7 @@ flock "$held"
 attempt 0 "$old_password" "$new_password" "$new_password" {held}>&- &
 waiting=$!
 for (( tries = 0; tries < 100; tries++ )); do
-  ! grep -qF "touch $OMARCHY_USER_LOCK" "$tmp/sudo-calls" || break
+  ! grep -qF "flock $OMARCHY_USER_LOCK" "$tmp/sudo-calls" || break
   sleep 0.1
 done
 (( tries < 100 )) || fail "the system disk's change takes the lock of account changes" "$(cat "$tmp/output")"
