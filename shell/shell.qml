@@ -100,6 +100,8 @@ ShellRoot {
   // What is shown: ownShellConfig, under what the theme in use sets, under the
   // user's changes to that theme.
   property var shellConfig: builtinShellConfig
+  property var centeredShellConfig: builtinShellConfig
+  property var dockInBarMonitors: []
   property var ownShellConfig: builtinShellConfig
   property var themeLayout: ({})
   property var themeEdits: ({})
@@ -158,8 +160,18 @@ ShellRoot {
     showShellConfig()
   }
 
+  Connections {
+    target: Quickshell
+    function onScreensChanged() { shell.showShellConfig() }
+  }
+
   function showShellConfig() {
-    shellConfig = ThemeLayout.lay(ownShellConfig, themeLayout, themeEdits[themeNameFile.text().trim()])
+    var edits = themeEdits[themeNameFile.text().trim()]
+    var centered = ThemeLayout.lay(ownShellConfig, themeLayout, edits, false)
+    var monitors = ThemeLayout.dockInBarMonitors(centered, themeLayout, edits, Quickshell.screens)
+    centeredShellConfig = centered
+    dockInBarMonitors = monitors
+    shellConfig = monitors.length > 0 ? ThemeLayout.lay(ownShellConfig, themeLayout, edits, true) : centered
   }
 
   function parsedObject(text) {
@@ -192,9 +204,12 @@ ShellRoot {
   function persistShellConfig(nextConfig) {
     var payload = JSON.parse(JSON.stringify(nextConfig))
     payload.version = 1
+    var centeredEdit = Util.isPlainObject(payload.bar) && payload.bar.centered === true
+    if (centeredEdit) delete payload.bar.centered
     if (Object.keys(themeLayout).length > 0) {
       var name = themeNameFile.text().trim()
-      var parts = ThemeLayout.split(payload, ownShellConfig, themeLayout, themeEdits[name])
+      var inBar = !centeredEdit && dockInBarMonitors.length > 0
+      var parts = ThemeLayout.split(payload, ownShellConfig, themeLayout, themeEdits[name], inBar)
       payload = parts.own
       themeEdits[name] = parts.edits
       themeEditsFile.setText(JSON.stringify(themeEdits) + "\n")
@@ -210,7 +225,15 @@ ShellRoot {
 
   function effectiveBarConfig() {
     var config = shellConfig
-    return config && Util.isPlainObject(config.bar) ? ThemeLayout.styled(config.bar) : builtinShellConfig.bar
+    if (!config || !Util.isPlainObject(config.bar)) return builtinShellConfig.bar
+    var styledBar = ThemeLayout.styled(config.bar)
+    if (dockInBarMonitors.length === 0 || !Util.isPlainObject(centeredShellConfig.bar)) return styledBar
+    var centeredStyled = ThemeLayout.styled(centeredShellConfig.bar)
+    return Object.assign({}, styledBar, {
+      centeredLayout: centeredStyled.layout,
+      rawCenteredLayout: centeredShellConfig.bar.layout,
+      dockInBarMonitors: dockInBarMonitors
+    })
   }
 
   readonly property var barConfig: effectiveBarConfig()

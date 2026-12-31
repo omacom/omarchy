@@ -6,7 +6,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 run_node_test <<'JS'
 const strict = require('assert/strict')
-const { lay, split, styled } = requireFromRoot('shell/services/ThemeLayout.js')
+const { lay, split, styled, dockInBarMonitors } = requireFromRoot('shell/services/ThemeLayout.js')
 const copy = value => JSON.parse(JSON.stringify(value))
 
 const own = {
@@ -88,6 +88,17 @@ movedOut.dock.position = 'left'
 const out = split(movedOut, own, taskbar)
 strict.deepEqual(out.own, own)
 strict.deepEqual(lay(out.own, taskbar, out.edits), own, 'the middle comes back')
+
+const twoScreens = [{ name: 'DP-3' }, { name: 'DP-2' }]
+strict.deepEqual(dockInBarMonitors(own, taskbar, {}, twoScreens), ['DP-3', 'DP-2'])
+strict.deepEqual(dockInBarMonitors({ ...own, dock: { ...own.dock, monitors: ['DP-3'] } }, taskbar, {}, twoScreens), ['DP-3'])
+strict.deepEqual(dockInBarMonitors({ ...own, bar: { ...own.bar, monitors: ['DP-2'] }, dock: { ...own.dock, monitors: ['DP-3'] } }, taskbar, {}, twoScreens), [])
+strict.deepEqual(dockInBarMonitors({ ...own, dock: { ...own.dock, monitors: ['NOPE-9'] } }, taskbar, {}, twoScreens), ['DP-3', 'DP-2'])
+const centered = lay(own, taskbar, {}, false)
+strict.deepEqual(centered.bar.layout, own.bar.layout)
+const movedClockToRight = copy(centered)
+movedClockToRight.bar.layout.right.push(...movedClockToRight.bar.layout.center.splice(0, 1))
+strict.deepEqual(split(movedClockToRight, own, taskbar, {}, false).own.bar.layout, movedClockToRight.bar.layout)
 
 // A lock screen of the user's own, under a theme's, under a change made to that.
 const locked = { ...own, lock: { layout: 'clock', blur: false } }

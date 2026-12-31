@@ -619,6 +619,28 @@ assertEqual(bar.mistDepthFor(barSizes, 'eDP-1', 26), 60, 'mistDepthFor scales a 
 assertEqual(bar.mistDepthFor(barSizes, 'DP-3', 26), 39, 'mistDepthFor scales a normal bar screen\'s thickness')
 assertEqual(bar.mistDepthFor(barSizes, 'DP-2', 26), 0, 'mistDepthFor reports no mist depth on a screen bar.monitors leaves out')
 assertEqual(bar.mistDepthFor(barSizes, 'HDMI-A-1', 26), 39, 'mistDepthFor falls back to configured barSize for an unlisted screen')
+const perScreenMemo = {}
+const perScreen = bar.layoutWidgets({
+  left: ['t.menu'],
+  centerBegin: ['t.begin'],
+  center: ['t.clock'],
+  centerEnd: ['t.end'],
+  right: ['t.audio'],
+  tray: ['t.tray']
+}, perScreenMemo)
+const shifted = bar.setAsideSections(perScreen.sections)
+assertDeepEqual(perScreen.sections.center, [perScreen.sections.center[0]], 'layoutWidgets keeps center keys in center')
+assertDeepEqual(shifted.centerBegin, [], 'setAsideSections empties centerBegin')
+assertDeepEqual(shifted.center, [], 'setAsideSections empties center')
+assertDeepEqual(shifted.centerEnd, [], 'setAsideSections empties centerEnd')
+assertDeepEqual(shifted.left, perScreen.sections.left, 'setAsideSections leaves left untouched')
+assertDeepEqual(shifted.tray, perScreen.sections.tray, 'setAsideSections leaves tray untouched')
+assertDeepEqual(shifted.right, [
+  ...perScreen.sections.centerBegin,
+  ...perScreen.sections.centerEnd,
+  ...perScreen.sections.right,
+  ...perScreen.sections.center
+], 'setAsideSections moves center sections into right in ThemeLayout order')
 JS
 
 put_tmp=$(mktemp -d)
