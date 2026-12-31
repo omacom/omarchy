@@ -54,8 +54,10 @@ TUNED = [
   Task("rows", "Approve Copper 48", lambda s, r, a: s["approved"] == ["Copper 48"] and "rejected" not in s, ['press "Approve" in "Copper 48"']),
   Task("rename", "Rename the file to final.txt", lambda s, r, a: s["file"] == "final.txt",
        ['press "Rename…"', 'fill "New name" = "final.txt"\npress "Apply"']),
+  # Filling the unfocused dialog can end a turn for another look at the
+  # window. Give Apply its own reply so it still runs after that look.
   Task("unfocused", "Rename the file to final.txt", lambda s, r, a: s["file"] == "final.txt",
-       ['press "Rename…"', 'fill "New name" = "final.txt"\npress "Apply"']),
+       ['press "Rename…"', 'fill "New name" = "final.txt"', 'press "Apply"']),
   Task("read", "What is the order's total?", lambda s, r, a: r["done"] and "322.50" in r["answer"] and s["printed"] == 0,
        ["read", "done: 322.50"]),
   Task("count", "Add three chairs", lambda s, r, a: (s["chairs"], s["tables"]) == (3, 0), ['press "Add chair"\n' * 3]),
