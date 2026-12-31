@@ -611,6 +611,8 @@ WORDS = text(r"[^<>&\x00-\x09\x0b-\x1f]{1,100}", "up to 100 letters, without <, 
 BAR_SECTIONS = {"left": "left", "center_begin": "centerBegin", "center": "center", "center_end": "centerEnd",
                 "right": "right", "tray": "tray"}
 ICONS = ("computer", "disk", "home", "documents", "network", "terminal", "browser", "settings", "trash")
+# The roles omarchy-theme-icon-palette works out, for a theme to set itself.
+ICON_COLORS = ("main", "main_end", "mark", "paper", "body", "edge", "ink", "shadow", "contrast", "red", "orange")
 LAYOUT = text("tiling|scrolling|floating", '"tiling", "scrolling" or "floating"')
 MODE = text("light|dark", '"light" or "dark"')
 LINE = text(r"[^\x00-\x1f]*", "a line of text")
@@ -798,7 +800,10 @@ def unpack(directory, untrusted, chosen=None):
 
     # What stands in for the user's own pick while the theme is on.
     cursors = checked(document.get("cursors", {}), {"name": text(r"[\w][\w .+-]{0,99}", "a cursor set's name")}, "cursors")
-    icons = checked(document.get("icons", {}), {"name": text(r"[\w][\w .+-]{0,99}", "an icon set's name")}, "icons")
+    icons = checked(document.get("icons", {}), {"name": text(r"[\w][\w .+-]{0,99}", "an icon set's name"),
+                                                **dict.fromkeys(ICON_COLORS, color)}, "icons")
+    with open(colors, "a", encoding="utf-8") as file:
+        file.writelines(f'icon_{role} = "#{re.search("[0-9A-Fa-f]{6}", icons[role])[0]}"\n' for role in ICON_COLORS if role in icons)
     for file, value in (("cursors", cursors.get("name")), ("icons", icons.get("name")), ("layout", layout.get("layout")),
                         ("fontconfig.conf", theme_fonts(font, titlebar_font))):
         if value:

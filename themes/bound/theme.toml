@@ -29,12 +29,12 @@ bright_blue = "#8ae3ee"
 bright_magenta = "#ffbccb"
 light_foreground = "#fff6e4"
 bright_foreground = "#fff6e4"
-icon_main = "#007a70"
-icon_mark = "#ffce00"
-icon_contrast = "#002731"
 
 [icons]
 name = "Cutout"
+main = "#007a70"
+mark = "#ffce00"
+contrast = "#002731"
 
 [hyprland]
 gaps_in = 6

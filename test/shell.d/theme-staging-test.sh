@@ -752,12 +752,12 @@ pass "a palette may be written in any of the documented ways"
 
 # --- Branding, cursors and the layout, in place of the user's while it is on ---
 
-printf '\n[branding]\nabout = "assets/logo.txt"\nscreensaver = "assets/logo.svg"\n[cursors]\nname = "Monolith"\n[icons]\nname = "Cutout"\n[hyprland]\nlayout = "floating"\n' >>"$themes/own/theme.toml"
+printf '\n[branding]\nabout = "assets/logo.txt"\nscreensaver = "assets/logo.svg"\n[cursors]\nname = "Monolith"\n[icons]\nname = "Cutout"\nmark = "accent"\n[hyprland]\nlayout = "floating"\n' >>"$themes/own/theme.toml"
 printf 'LOGO \033]0;evil\007\033[31m\342\200\256\n\342\226\210 \356\234\262\n' >"$themes/own/assets/logo.txt"
 echo '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect x="20" y="20" width="160" height="60"/></svg>' >"$themes/own/assets/logo.svg"
 set_theme own || fail "a theme with branding applies" "$(cat "$test_tmp/stderr")"
 [[ $(<"$(staged unpacked/about.txt)") == $'LOGO ]0;evil[31m\n\u2588 \ue732' ]] || fail "only what draws something is taken from a logo" "$(cat -v "$(staged unpacked/about.txt)")"
-[[ -s $(staged unpacked/screensaver.txt) && $(<"$(staged unpacked/cursors)") == "Monolith" && $(<"$(staged unpacked/icons)") == "Cutout" && $(<"$(staged unpacked/layout)") == "floating" ]] || fail "a picture becomes text, and picks are staged" "$(cat "$test_tmp/stderr")"
+[[ -s $(staged unpacked/screensaver.txt) && $(<"$(staged unpacked/cursors)") == "Monolith" && $(<"$(staged unpacked/icons)") == "Cutout" && $(grep ^icon_mark "$(staged colors.toml)") == "icon_$(grep ^accent "$(staged colors.toml)" | sed s/accent/mark/)" && $(<"$(staged unpacked/layout)") == "floating" ]] || fail "a picture becomes text, and picks are staged" "$(cat "$test_tmp/stderr")"
 
 branding_of() {
   HOME="$home" OMARCHY_PATH="$ROOT" bash "$ROOT/bin/omarchy-branding-file" "$1"
