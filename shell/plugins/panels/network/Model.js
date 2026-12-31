@@ -53,11 +53,15 @@ function parseActiveApSignal(raw) {
 // login page. Never execute or automatically open an untrusted Location header.
 var captivePortalUrl = "http://ping.omacom.io/nm-check.txt"
 
-function connectivityState(kind, connectivity, states, checksEnabled, limitedSettled) {
+function connectivityState(kind, connectivity, states, checksEnabled, limitedSettled, portalIface) {
   if (kind === "disconnected") return "none"
   // Ignore stale cached results when the operator has disabled probing.
   if (!checksEnabled) return "unknown"
   if (connectivity === states.Portal) return "portal"
+  // NetworkManager ranks Limited (3) above Portal (2), so on a multi-NIC host
+  // with another Limited link global connectivity stays Limited even while one
+  // link reports portal. Promote non-Full states when a link reports portal.
+  if (connectivity !== states.Full && portalIface) return "portal"
   // NetworkManager reports Limited for every fresh link until its first probe
   // answers, so it is only an outage once it has held.
   if (connectivity === states.Limited) return limitedSettled ? "limited" : "unknown"
@@ -363,26 +367,47 @@ function wifiStateKey(networks) {
   return keys.sort().join("\u001e")
 }
 
-// `held` is the list on screen, passed while a passphrase is being typed: its
-// rows keep their place and their last signal reading, so a scan doesn't
-// reshuffle the list (or rebuild it over a signal wobble) under the prompt.
-// New networks slot in by signal after them; connected and known still lead,
-// so the section headers stay right.
-function sortWifiRows(rows, held) {
+// The signal of every listed network as one comparable value: a reading can
+// change without the list or any state doing so. `barsOnly` leaves out changes
+// too small to show.
+function wifiSignalKey(networks, barsOnly) {
+  var list = networks || []
+  var keys = []
+  for (var i = 0; i < list.length; i++) {
+    var signal = list[i] ? Math.round((list[i].signalStrength || 0) * 100) : 0
+    keys.push(barsOnly ? wifiIconFor(signal) : signal)
+  }
+  return keys.join(" ")
+}
+
+// `held` is the list on screen, passed once its order should stop following
+// the signal: its rows keep their place, so a scan doesn't reshuffle the list
+// under the pointer or a passphrase prompt. New networks slot in by signal
+// after them; connected and known still lead, so the section headers stay right.
+// When `pinnedSsid` is set, the rows up to and including it keep their exact
+// slots and section membership while refreshing signal live, and every other
+// network stays below it until the prompt closes.
+function sortWifiRows(rows, held, pinnedSsid) {
   var nets = Array.isArray(rows) ? rows.slice() : []
+  var heldList = Array.isArray(held) ? held : []
   // No prototype, so an SSID like "hasOwnProperty" is just a key.
   var place = Object.create(null)
-  var heldList = Array.isArray(held) ? held : []
   for (var i = 0; i < heldList.length; i++) {
     if (heldList[i]) place[heldList[i].ssid] = i
   }
-  nets = nets.map(function(row) {
-    if (!(row.ssid in place)) return row
-    var copy = {}
-    for (var key in row) copy[key] = row[key]
-    copy.signal = heldList[place[row.ssid]].signal
-    return copy
-  })
+  var prefix = []
+  if (pinnedSsid && pinnedSsid in place) {
+    prefix = heldList.slice(0, place[pinnedSsid] + 1)
+    nets = nets.filter(function(row) {
+      var index = place[row.ssid]
+      if (index === undefined || index >= prefix.length) return true
+
+      // Keep the slot and heading, but let clicks and status labels use the live row.
+      var prev = prefix[index]
+      prefix[index] = Object.assign({}, row, { sectionKnown: prev.sectionKnown ?? prev.known })
+      return false
+    })
+  }
   nets.sort(function(a, b) {
     if (a.connected !== b.connected) return a.connected ? -1 : 1
     if (a.known !== b.known) return a.known ? -1 : 1
@@ -392,7 +417,7 @@ function sortWifiRows(rows, held) {
     if (aHeld) return place[a.ssid] - place[b.ssid]
     return b.signal - a.signal
   })
-  return nets
+  return prefix.concat(nets)
 }
 
 function wifiSectionTitle(wifiNetworks, index, tr) {
@@ -403,8 +428,14 @@ function wifiSectionTitle(wifiNetworks, index, tr) {
   var net = networks[index]
   if (!net) return ""
 
-  if (net.known && index === 0) return t("network.knownNetworks", "KNOWN NETWORKS")
-  if (!net.known && (index === 0 || (networks[index - 1] && networks[index - 1].known))) return t("network.otherNetworks", "OTHER NETWORKS")
+  function inKnownSection(row) { return row.sectionKnown ?? row.known }
+  if (inKnownSection(net) && index === 0) return t("network.knownNetworks", "KNOWN NETWORKS")
+  if (!inKnownSection(net)) {
+    for (var i = 0; i < index; i++) {
+      if (networks[i] && !inKnownSection(networks[i])) return ""
+    }
+    return t("network.otherNetworks", "OTHER NETWORKS")
+  }
   return ""
 }
 
@@ -421,6 +452,20 @@ function canForgetNetwork(network) {
   return !!(network && network.known && !network.connected)
 }
 
+function wifiCredentialValidationError(stderr, tr) {
+  var t = typeof tr === "function" ? tr : function(key, english) { return english }
+  switch (stderr) {
+    case "omarchy-network-wifi: passphrase cannot be empty":
+      return t("network.passphraseRequired", "Passphrase required")
+    case "omarchy-network-wifi: passphrase cannot contain newlines":
+      return t("network.passwordLineBreaks", "Password cannot contain line breaks")
+    case "omarchy-network-wifi: Wi-Fi passphrase must be 8-63 characters (or 64 hex characters)":
+      return t("network.passphraseLength", "Use 8–63 characters or 64 hex digits")
+    default:
+      return ""
+  }
+}
+
 function networkFailureReason(reason, needsCredentials, reasons, tr) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var r = reasons || {}
@@ -434,14 +479,29 @@ function networkFailureReason(reason, needsCredentials, reasons, tr) {
 
 // Whether a failed connect should reopen the passphrase prompt. NoSecrets
 // means credentials are missing only for a network that actually uses them.
-// An auth timeout on such a network means the saved passphrase is wrong (the
-// same profile a first failed attempt leaves behind as "known"), so the user
-// needs a chance to re-enter it -- connectWithPsk overwrites the stored PSK on
-// submit.
-function shouldRepromptPassphrase(reason, needsCredentials, reasons) {
+// An auth timeout means the saved passphrase is wrong, and on personal
+// WPA3/SAE a wrong passphrase can fail before association and reach
+// NetworkManager as WifiNetworkLost ("ssid-not-found"), so reprompt there too
+// -- omarchy-network-wifi overwrites the stored PSK on submit. Enterprise
+// profiles are excluded from WifiNetworkLost so out-of-range failures do not
+// prompt to create a new PEAP profile.
+function shouldRepromptPassphrase(reason, needsCredentials, reasons, isEnterprise) {
   var r = reasons || {}
   if (!needsCredentials) return false
-  return reason === r.NoSecrets || reason === r.WifiAuthTimeout
+  if (reason === r.NoSecrets || reason === r.WifiAuthTimeout) return true
+  return !isEnterprise && reason === r.WifiNetworkLost
+}
+
+// NetworkManager failures also fail rollcall, even with a working driver.
+function parseWifiRollcallMissing(raw) {
+  try {
+    var report = JSON.parse(raw)
+    return Array.isArray(report.checks) && report.checks.some(function(check) {
+      return check && check.id === "wifi" && check.result === "fail" && check.reason === "no-interface"
+    })
+  } catch (e) {
+    return false
+  }
 }
 
 if (typeof module !== "undefined") {
@@ -472,11 +532,14 @@ if (typeof module !== "undefined") {
     formatPingLatency: formatPingLatency,
     wifiRow: wifiRow,
     wifiStateKey: wifiStateKey,
+    wifiSignalKey: wifiSignalKey,
     sortWifiRows: sortWifiRows,
     wifiSectionTitle: wifiSectionTitle,
     requiresCredentials: requiresCredentials,
     canForgetNetwork: canForgetNetwork,
+    wifiCredentialValidationError: wifiCredentialValidationError,
     networkFailureReason: networkFailureReason,
-    shouldRepromptPassphrase: shouldRepromptPassphrase
+    shouldRepromptPassphrase: shouldRepromptPassphrase,
+    parseWifiRollcallMissing: parseWifiRollcallMissing
   }
 }

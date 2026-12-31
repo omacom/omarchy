@@ -10,5 +10,6 @@ fi
 pkill -SIGUSR1 -x kitty
 (( $? <= 1 )) || exit $?
 
-pkill -SIGUSR2 -x ghostty
+# Ghostty's SSH helper also runs as ghostty, but only the GUI handles reloads.
+pkill -SIGUSR2 --require-handler -x ghostty
 (( $? <= 1 ))
