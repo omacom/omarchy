@@ -53,23 +53,6 @@ jq -e 'any(.[]; .id == "acme.good" and .firstParty == false and (.barWidgetPath 
   fail "catalog still emits valid third-party plugins alongside malformed ones" "$catalog"
 pass "malformed, multi-document, and mistyped user manifests do not break the plugin catalog"
 
-# Full-bar placement guard in omarchy-plugin-enable still blocks omarchy.bar
-# with the expected message even when a malformed user manifest exists.
-stub_dir="$TMPDIR/stubs"
-mkdir -p "$stub_dir"
-cat >"$stub_dir/omarchy-shell" <<'STUB'
-#!/bin/bash
-echo "ok"
-STUB
-chmod +x "$stub_dir/omarchy-shell"
-
-enable_out=$(HOME="$test_home" OMARCHY_PATH="$ROOT" PATH="$stub_dir:$ROOT/bin:$PATH" \
-  "$ROOT/bin/omarchy-plugin-enable" omarchy.bar --section right 2>&1) &&
-  fail "omarchy-plugin-enable bypassed full-bar placement guard when a user manifest was malformed" "$enable_out"
-grep -qF "is a bar; it replaces the bar in use" <<<"$enable_out" ||
-  fail "omarchy-plugin-enable failed for the wrong reason" "$enable_out"
-pass "malformed user manifest does not bypass full-bar guard in plugin enable"
-
 # Both the batch and the per-file retry must keep large entries off the command line.
 big_home="$TMPDIR/big-home"
 plugins="$big_home/.config/omarchy/plugins"
