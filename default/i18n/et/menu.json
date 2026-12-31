@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Kirjatüüp"
   },
-  "appearance.font.install": {
-    "label": "Paigalda",
-    "title": "Paigalda font"
-  },
   "appearance.top-bar": {
     "label": "Menüüriba"
   },
@@ -455,24 +451,6 @@
   "install.editor": {
     "label": "Redaktor"
   },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
-  },
   "install.gaming": {
     "label": "Mängud"
   },
@@ -752,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1010,9 +985,6 @@
   },
   "update.kernel": {
     "label": "Tuum"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "Klaviatuur"
@@ -1368,9 +1340,6 @@
   },
   "setup.region.edition.cn": {
     "label": "Hiina"
-  },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
     "label": "Epic Games"
@@ -1765,16 +1734,28 @@
   "setup.dictation.engine.dictate": {
     "label": "Omarchy"
   },
-  "setup.dictation.engine.hex": {
-    "label": "Hex"
-  },
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
-  },
   "learn.tour": {
     "label": "Omi tuur"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Nähtavad kiirklahvid sees"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Nähtavad kiirklahvid väljas"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
+  },
+  "setup.users": {
+    "label": "Kasutajad"
+  },
+  "setup.users.add": {
+    "label": "Lisa"
   }
 }

@@ -319,6 +319,7 @@ Item {
     WlrLayershell.namespace: "omarchy-voice"
     mask: Region {
       item: effectLoader.item ? effectLoader.item.stopHitArea : null
+      Region { item: effectLoader.item && effectLoader.item.openHitArea ? effectLoader.item.openHitArea : null }
       Region { item: commandPreview.visible ? commandPreview : null }
       Region { item: replyPreview.visible ? replyPreview : null }
     }
@@ -404,36 +405,23 @@ Item {
       }
     }
 
-    Row {
+    KeyCaps {
       id: keyCaps
       visible: root.keys.length > 0 && root.confirmation === ""
       opacity: root.presence
-      spacing: Style.space(10)
+      keys: root.keys
+      highlighted: root.yourTurn
       anchors { bottom: replyPreview.visible ? replyPreview.top : replyPreview.bottom; bottomMargin: replyPreview.visible ? Style.space(16) : 0; horizontalCenter: parent.horizontalCenter }
 
-      Repeater {
-        model: root.keys
-
-        Rectangle {
-          required property string modelData
-          width: Math.max(height, capText.implicitWidth + Style.space(36))
-          height: Style.space(64)
-          radius: Style.space(12)
-          color: root.yourTurn ? Commons.Color.accent : Commons.Color.background
-          border.color: Commons.Color.accent
-          border.width: Math.max(1, Style.space(2))
-
-          Text {
-            id: capText
-            anchors.centerIn: parent
-            text: modelData
-            textFormat: Text.PlainText
-            color: root.yourTurn ? Commons.Color.background : root.ink
-            font.family: Commons.Style.fontFamily
-            font.pixelSize: Style.font.body * 1.7
-            font.bold: true
-          }
-        }
+      // Shows what to do, until it is done.
+      SequentialAnimation {
+        running: keyCaps.visible && keyCaps.highlighted && !Style.reduceMotion
+        loops: Animation.Infinite
+        onStopped: keyCaps.pressed = false
+        PauseAnimation { duration: Style.duration(1400) }
+        PropertyAction { target: keyCaps; property: "pressed"; value: true }
+        PauseAnimation { duration: Style.duration(220) }
+        PropertyAction { target: keyCaps; property: "pressed"; value: false }
       }
     }
 

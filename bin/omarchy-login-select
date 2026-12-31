@@ -1,0 +1,34 @@
+#!/bin/bash
+
+# omarchy:summary=Sign in whoever's password unlocked the disk at this boot
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# omarchy-login-select.service runs this once a boot, before the splash and
+# greetd read greetd's configuration, on an encrypted computer that more than
+# one person uses (/etc/omarchy/people, kept by omarchy-user-helper). The splash
+# leaves the password that unlocked the disk in /run (default/splash/answer).
+# With none there, or one that is nobody's login password, the login screen asks.
+
+set +x
+set -uo pipefail
+export PATH=/usr/bin
+
+unlock=/run/omarchy-unlock
+person=""
+if [[ -f $unlock ]]; then
+  mapfile -t people < <(omarchy-login-match <"$unlock")
+  rm -f "$unlock"
+  (( ${#people[@]} == 1 )) && person=${people[0]}
+fi
+
+# An autologin that is saved would sign the same person in at the next boot too,
+# should this not get to run then. So the configuration on disk only ever asks,
+# and one in /run covers it for this boot, also when / is full or read-only.
+# Only the last section signs anyone in.
+config=/etc/greetd/config.toml
+omarchy-system-login "${person:---no-autologin}"
+login=$(sed '/^[[:space:]]*\[initial_session\]/,$d' "$config")
+[[ -z $person ]] || login+=$(printf '\n\n[initial_session]\ncommand = "/usr/share/omarchy/default/splash/login-session"\nuser = "%s"' "$person")
+printf '%s\n' "$login" >/run/omarchy-login.toml
+mountpoint -q "$config" || mount --bind /run/omarchy-login.toml "$config"

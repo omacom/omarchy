@@ -30,6 +30,12 @@ bright_magenta = "#ffbccb"
 light_foreground = "#fff6e4"
 bright_foreground = "#fff6e4"
 
+[icons]
+name = "Cutout"
+main = "#007a70"
+mark = "#ffce00"
+contrast = "#002731"
+
 [hyprland]
 gaps_in = 6
 gaps_out = 16

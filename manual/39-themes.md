@@ -26,6 +26,7 @@ The icons in the app launcher and dock are drawn in the colors of your theme, so
 
 - _Papercraft_ is the default: everything that comes installed, drawn in one style. Apps known by their logo, like Chrome, HEY, or YouTube, keep its shape and take on the theme's colors.
 - _Arcade_ draws the same apps as 8-bit pixel art, like an old game console would.
+- _Cutout_ draws them as bold hand-cut prints with a paper edge. It is the set _Bound_ comes with.
 - _Original_ shows every app with the icon its maker gave it.
 
 #### Installing and making icon sets
