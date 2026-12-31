@@ -3134,3 +3134,109 @@ func TestRenderSecureBootDoesNotPruneLiveOnSecondVerifyFailure(t *testing.T) {
 		t.Fatalf("expected live vmlinuz to be verified once, got %d calls", liveVerifyCalls)
 	}
 }
+
+func TestCmdVerifyChecksRebuildFailedMarker(t *testing.T) {
+	tmp := t.TempDir()
+	store := filepath.Join(tmp, "store")
+	top := filepath.Join(tmp, "top")
+	esp := filepath.Join(tmp, "esp")
+	root := filepath.Join(top, "@")
+	os.MkdirAll(filepath.Join(root, "usr/lib/modules/7.4.0-1-omarchy"), 0o755)
+	os.MkdirAll(filepath.Join(store, "images/live"), 0o755)
+	os.MkdirAll(filepath.Join(store, "current"), 0o755)
+	os.MkdirAll(filepath.Join(esp, "EFI/Linux"), 0o755)
+	os.MkdirAll(filepath.Join(esp, "EFI/systemd"), 0o755)
+	os.MkdirAll(filepath.Join(esp, "loader/entries"), 0o755)
+	os.MkdirAll(filepath.Join(esp, "omarchy-01234567/live"), 0o755)
+
+	mid := filepath.Join(tmp, "machine-id")
+	os.WriteFile(mid, []byte("0123456789abcdef\n"), 0o644)
+	os.WriteFile(filepath.Join(root, "usr/lib/modules/7.4.0-1-omarchy/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/live/vmlinuz"), []byte("signed-k"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/live/initramfs.img"), []byte("initrd"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/live/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.4.0-1-omarchy\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+	os.Symlink("../images/live", filepath.Join(store, "current/linux-omarchy"))
+	os.WriteFile(filepath.Join(store, "state"), []byte("preferred=linux-omarchy\nsigning=off\n"), 0o644)
+	os.WriteFile(filepath.Join(esp, "EFI/Linux/omarchy-01234567-live.efi"), []byte("uki"), 0o644)
+	os.WriteFile(filepath.Join(esp, "loader/loader.conf"), []byte("default omarchy-01234567-live.efi\n"), 0o644)
+
+	caPEM := filepath.Join("..", "..", "..", "default", "boot", "omarchy-secure-boot-ca.pem")
+	signedLoader := filepath.Join(tmp, "systemd-bootx64.efi.signed")
+	os.WriteFile(signedLoader, []byte("loader"), 0o644)
+	os.WriteFile(filepath.Join(esp, "EFI/systemd/systemd-bootx64.efi"), []byte("loader"), 0o644)
+	os.WriteFile(filepath.Join(esp, "omarchy-01234567/live/vmlinuz"), []byte("signed-k"), 0o644)
+	os.WriteFile(filepath.Join(esp, "omarchy-01234567/live/initramfs.img"), []byte("initrd"), 0o644)
+	os.WriteFile(filepath.Join(esp, "loader/entries/omarchy-01234567-live.conf"), []byte(
+		"linux   /omarchy-01234567/live/vmlinuz\n"+
+			"initrd  /omarchy-01234567/live/initramfs.img\n"+
+			"options root=UUID=1 "+strings.Join(SecureBootSwitches("x64"), " ")+"\n",
+	), 0o644)
+
+	newSyncer := func() (*Syncer, *bytes.Buffer) {
+		var errBuf bytes.Buffer
+		return &Syncer{
+			Store:              store,
+			ESP:                esp,
+			Boot:               esp,
+			Top:                top,
+			MachineIDFile:      mid,
+			CAPEM:              caPEM,
+			CASHA256:           DefaultCASHA256,
+			SignedLoader:       signedLoader,
+			LoaderName:         "systemd-bootx64.efi",
+			FallbackName:       "BOOTX64.EFI",
+			EFIArch:            "x64",
+			SecureBootSwitches: SecureBootSwitches("x64"),
+			TestMode:           true,
+			Stdout:             io.Discard,
+			Stderr:             &errBuf,
+			Runner:             &fakeRunner{handler: func(_ []string, _ string, _ ...string) CmdResult { return CmdResult{} }},
+		}, &errBuf
+	}
+
+	s, errBuf := newSyncer()
+	if err := s.CmdVerify(); err != nil {
+		t.Fatalf("healthy UKI verify should pass: err=%v stderr=%q", err, errBuf.String())
+	}
+
+	marker := filepath.Join(store, "rebuild-failed")
+
+	// Wildcard and empty markers fail UKI verify.
+	for _, content := range []string{"*\n", "", "  \n"} {
+		os.WriteFile(marker, []byte(content), 0o644)
+		s, errBuf = newSyncer()
+		if err := s.CmdVerify(); err == nil || !strings.Contains(errBuf.String(), "The last boot image rebuild failed; run sudo omarchy-boot-rebuild") {
+			t.Fatalf("expected failure for marker %q, err=%v stderr=%q", content, err, errBuf.String())
+		}
+	}
+
+	// Installed kernel in marker fails verify and names that kernel.
+	os.WriteFile(marker, []byte("linux-omarchy\n"), 0o644)
+	s, errBuf = newSyncer()
+	if err := s.CmdVerify(); err == nil || !strings.Contains(errBuf.String(), "The last boot image rebuild failed for linux-omarchy; run sudo omarchy-boot-rebuild") {
+		t.Fatalf("expected kernel-specific failure, err=%v stderr=%q", err, errBuf.String())
+	}
+
+	// Removed kernel no longer installed does not block verify.
+	os.WriteFile(marker, []byte("linux-lts\n"), 0o644)
+	s, errBuf = newSyncer()
+	if err := s.CmdVerify(); err != nil {
+		t.Fatalf("uninstalled kernel in marker should not block verify: err=%v stderr=%q", err, errBuf.String())
+	}
+
+	// Secure Boot mode also enforces the marker.
+	os.WriteFile(filepath.Join(store, "state"), []byte("preferred=linux-omarchy\nsecure_boot=enabled\n"), 0o644)
+	os.WriteFile(filepath.Join(esp, "loader/loader.conf"), []byte("default omarchy-01234567-live.conf\neditor no\n"), 0o644)
+	os.WriteFile(marker, []byte("linux-omarchy\n"), 0o644)
+	s, errBuf = newSyncer()
+	if err := s.CmdVerify(); err == nil || !strings.Contains(errBuf.String(), "The last boot image rebuild failed for linux-omarchy") {
+		t.Fatalf("expected Secure Boot verify failure, err=%v stderr=%q", err, errBuf.String())
+	}
+
+	// Clearing the marker restores passing verify.
+	os.Remove(marker)
+	s, errBuf = newSyncer()
+	if err := s.CmdVerify(); err != nil {
+		t.Fatalf("Secure Boot verify should pass once marker is removed: err=%v stderr=%q", err, errBuf.String())
+	}
+}

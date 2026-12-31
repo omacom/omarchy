@@ -183,3 +183,100 @@ rebuild --initramfs "linux-omarchy=$test_tmp/prebuilt.img" linux-omarchy ||
   fail "prebuilt import forwards vmlinuz.efi.signed as 5th argument" "$(cat "$test_tmp/calls")"
 rm -f "$test_tmp/modules/7.2.1/vmlinuz.efi.signed"
 pass "omarchy-boot-rebuild passes vmlinuz.efi.signed to import and handles its pacman trigger"
+
+# Failed systemd-boot rebuilds persist $STORE/rebuild-failed (per-kernel or *)
+# until the affected kernel or all kernels rebuild cleanly; --prebuilt deferral
+# never creates or clears it.
+failed_marker="$test_tmp/store/rebuild-failed"
+rm -f "$failed_marker"
+
+# Single kernel mkinitcpio failure records that kernel; rebuilding that kernel clears it.
+if FAIL_KERNEL=6.12.9 rebuild --pacman-install </dev/null; then
+  fail "mkinitcpio failure must exit non-zero"
+fi
+[[ -f $failed_marker && $(<"$failed_marker") == "linux-lts" ]] ||
+  fail "mkinitcpio failure must persist the failed kernel" "$(cat "$failed_marker" 2>/dev/null || echo missing)"
+
+# A subsequent import failure on linux-omarchy accumulates alongside linux-lts.
+if FAIL_SYNC_STEP=import rebuild linux-omarchy; then
+  fail "import failure must exit non-zero"
+fi
+[[ $(<"$failed_marker") == $(printf "%s\n" linux-lts linux-omarchy) ]] ||
+  fail "import failure must accumulate failed kernels" "$(cat "$failed_marker" 2>/dev/null || echo missing)"
+
+# Rebuilding only linux-lts removes linux-lts and leaves linux-omarchy pending.
+rebuild linux-lts || fail "rebuilding linux-lts succeeds" "$(cat "$test_tmp/out")"
+[[ $(<"$failed_marker") == "linux-omarchy" ]] ||
+  fail "rebuilding one failed kernel must keep the other pending" "$(cat "$failed_marker" 2>/dev/null || echo missing)"
+
+# Rebuilding linux-omarchy removes the marker completely.
+rebuild linux-omarchy || fail "rebuilding linux-omarchy succeeds" "$(cat "$test_tmp/out")"
+[[ ! -e $failed_marker ]] ||
+  fail "rebuilding the last failed kernel must clear rebuild-failed" "$(cat "$failed_marker")"
+
+# sync failure records "*"; single-kernel rebuild keeps "*"; full rebuild clears it.
+if FAIL_SYNC_STEP=sync rebuild linux-omarchy; then
+  fail "sync failure must exit non-zero"
+fi
+[[ $(<"$failed_marker") == "*" ]] ||
+  fail "sync failure must record *" "$(cat "$failed_marker" 2>/dev/null || echo missing)"
+rebuild linux-omarchy || fail "single-kernel rebuild after sync failure runs" "$(cat "$test_tmp/out")"
+[[ $(<"$failed_marker") == "*" ]] ||
+  fail "single-kernel rebuild must not clear * marker" "$(cat "$failed_marker" 2>/dev/null || echo missing)"
+rebuild || fail "full rebuild after sync failure runs" "$(cat "$test_tmp/out")"
+[[ ! -e $failed_marker ]] ||
+  fail "full rebuild must clear * marker" "$(cat "$failed_marker")"
+
+# Pre-hook failure (exit >= 100) persists the marker too.
+cat >"$test_tmp/hooks/50-fail" <<'HOOK'
+#!/bin/bash
+exit 100
+HOOK
+chmod +x "$test_tmp/hooks/50-fail"
+if rebuild linux-lts; then
+  fail "pre-hook failure for one kernel must exit non-zero"
+fi
+[[ $(<"$failed_marker") == "linux-lts" ]] ||
+  fail "pre-hook failure for one kernel must record that kernel" "$(cat "$failed_marker" 2>/dev/null || echo missing)"
+if rebuild; then
+  fail "pre-hook failure for full rebuild must exit non-zero"
+fi
+[[ $(<"$failed_marker") == "*" ]] ||
+  fail "pre-hook failure for full rebuild must record *" "$(cat "$failed_marker" 2>/dev/null || echo missing)"
+rm -f "$test_tmp/hooks/50-fail"
+rebuild || fail "full rebuild after removing failing hook succeeds" "$(cat "$test_tmp/out")"
+[[ ! -e $failed_marker ]] ||
+  fail "full rebuild clears pre-hook failure marker" "$(cat "$failed_marker")"
+
+# --prebuilt deferring on pacman lock or mid-build overlap does not create rebuild-failed.
+touch "$test_tmp/store/prebuilt-initramfs" "$test_tmp/pacman.lck"
+rebuild --prebuilt || fail "--prebuilt defers cleanly on pacman.lck" "$(cat "$test_tmp/out")"
+[[ ! -e $failed_marker ]] || fail "--prebuilt deferral on lock must not create rebuild-failed"
+rm -f "$test_tmp/pacman.lck"
+cat >"$test_tmp/bin/mkinitcpio-overlap-fail" <<SH
+#!/bin/bash
+touch "$test_tmp/pacman.lck"
+exit 1
+SH
+chmod +x "$test_tmp/bin/mkinitcpio-overlap-fail"
+env PATH="$test_tmp/bin:$PATH" CALLS="$test_tmp/calls" OMARCHY_BOOT_MODULES="$test_tmp/modules" \
+  OMARCHY_BOOT_MKINITCPIO="$test_tmp/bin/mkinitcpio-overlap-fail" OMARCHY_BOOT_HOOKS_DIR="$test_tmp/hooks" \
+  OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_REBUILD_LOCK="$test_tmp/rebuild.lock" \
+  OMARCHY_PACMAN_LOCK="$test_tmp/pacman.lck" OMARCHY_PACMAN_LOCAL_DB="$test_tmp/pacman-local" \
+  bash "$ROOT/bin/omarchy-boot-rebuild" --prebuilt >"$test_tmp/out" 2>&1 ||
+  fail "--prebuilt defers cleanly when pacman overlaps a failing mkinitcpio" "$(cat "$test_tmp/out")"
+rm -f "$test_tmp/pacman.lck" "$test_tmp/store/prebuilt-initramfs"
+[[ ! -e $failed_marker ]] || fail "--prebuilt overlap must not create rebuild-failed"
+# Marker without trailing newline and whitespace-only marker are preserved on partial rebuilds.
+printf 'linux-omarchy' >"$failed_marker"
+rebuild linux-lts || fail "rebuilding linux-lts with unterminated marker runs" "$(cat "$test_tmp/out")"
+[[ -f $failed_marker && $(<"$failed_marker") == "linux-omarchy" ]] ||
+  fail "unterminated rebuild-failed entry must not be dropped on partial rebuild" "$(cat "$failed_marker" 2>/dev/null || echo missing)"
+printf '\n' >"$failed_marker"
+rebuild linux-lts || fail "rebuilding linux-lts with newline-only marker runs" "$(cat "$test_tmp/out")"
+[[ -f $failed_marker && $(<"$failed_marker") == "*" ]] ||
+  fail "newline-only rebuild-failed marker must be treated as * on partial rebuild" "$(cat "$failed_marker" 2>/dev/null || echo missing)"
+rebuild || fail "full rebuild clears normalized * marker" "$(cat "$test_tmp/out")"
+[[ ! -e $failed_marker ]] ||
+  fail "full rebuild must clear normalized * marker" "$(cat "$failed_marker")"
+pass "omarchy-boot-rebuild persists rebuild-failed across failures and clears it only when rebuilt"

@@ -49,7 +49,9 @@ run_update() {
   rm -f "$tmp/boot-ran"
   /usr/bin/cp "$tmp/$platform/bin/uname" "$SUDO_TEST_ROOT/bin/uname"
   status=0
+  mkdir -p "$tmp/store"
   SUDO_TEST_BOOT_BACKEND="$backend" SUDO_TEST_BOOT_SYNC_FAIL="$sync_fail" SUDO_TEST_BOOT_BACKEND_FAIL="$backend_fail" \
+    OMARCHY_BOOT_STORE="$tmp/store" \
     OMARCHY_PROC_ROOT="$tmp/$platform/proc" OMARCHY_LIFECYCLE_ROOT="$lifecycle" \
     "$SUDO_TEST_ROOT/bin/omarchy-update" -y >"$tmp/out" 2>"$tmp/err" || status=$?
 }
@@ -225,3 +227,65 @@ run_update aarch64-apple "$tmp/older"
 grep -q 'which omarchy-mac-boot 20260921-10 does not provide; update omarchy-mac-boot' "$tmp/err" ||
   fail "apple: a boot package without update-verify is named with its version" "$(cat "$tmp/err")"
 pass "apple: a boot package without update-verify fails the update and asks for its update"
+
+# A persisted rebuild-failed marker survives across retries even with an empty
+# update log and zero new packages: omarchy-update-boot retries
+# omarchy-boot-rebuild before verify, blocking reboot while still broken and
+# recovering automatically once fixed.
+cat >"$SUDO_TEST_ROOT/bin/omarchy-boot-rebuild" <<'STUB'
+#!/bin/bash
+printf 'boot-rebuild:%s\n' "$*" >>"$SUDO_TEST_LOG"
+if [[ ${SUDO_TEST_BOOT_REBUILD_FAIL:-0} == "1" ]]; then
+  echo "mkinitcpio failed for kernel linux-omarchy (7.4.0)" >&2
+  exit 1
+fi
+rm -f "$OMARCHY_BOOT_STORE/rebuild-failed"
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-boot-rebuild"
+
+mkdir -p "$tmp/store"
+printf 'linux-omarchy\n' >"$tmp/store/rebuild-failed"
+: >"$boundary_tmp/update.log"
+SUDO_TEST_BOOT_REBUILD_FAIL=1 run_update x86 "$tmp/failing" systemd-boot 0
+(( status == 1 )) && ! reboot_offered ||
+  fail "retry with persisted rebuild-failed still broken must fail and block reboot" "status $status: $(cat "$tmp/err")"
+grep -qx 'sudo omarchy-boot-rebuild' "$SUDO_TEST_LOG" ||
+  fail "retry with rebuild-failed must invoke sudo omarchy-boot-rebuild" "$(cat "$SUDO_TEST_LOG")"
+[[ -f $tmp/store/rebuild-failed ]] ||
+  fail "still-broken retry must keep rebuild-failed marker"
+
+: >"$boundary_tmp/update.log"
+SUDO_TEST_BOOT_REBUILD_FAIL=0 run_update x86 "$tmp/failing" systemd-boot 0
+(( status == 0 )) && reboot_offered ||
+  fail "retry after fixing rebuild-failed must recover and offer reboot" "status $status: $(cat "$tmp/err")"
+rebuild_at=$(at 'sudo omarchy-boot-rebuild') verify_at=$(at 'sudo omarchy-boot-sync verify')
+[[ -n $rebuild_at && -n $verify_at ]] && (( rebuild_at < verify_at )) ||
+  fail "recovery retry must run omarchy-boot-rebuild before omarchy-boot-sync verify" "$(cat "$SUDO_TEST_LOG")"
+[[ ! -e $tmp/store/rebuild-failed ]] ||
+  fail "successful recovery retry must clear rebuild-failed marker"
+
+# Clean run without rebuild-failed does not invoke omarchy-boot-rebuild, and Limine ignores it.
+: >"$boundary_tmp/update.log"
+run_update x86 "$tmp/failing" systemd-boot 0
+(( status == 0 )) && ! grep -q 'omarchy-boot-rebuild' "$SUDO_TEST_LOG" ||
+  fail "healthy systemd-boot update must not run omarchy-boot-rebuild" "$(cat "$SUDO_TEST_LOG")"
+printf '*\n' >"$tmp/store/rebuild-failed"
+run_update x86 "$tmp/failing" limine 0
+(( status == 0 )) && reboot_offered && ! grep -q 'omarchy-boot-rebuild' "$SUDO_TEST_LOG" ||
+  fail "Limine update must remain unaffected by rebuild-failed marker" "$(cat "$SUDO_TEST_LOG")"
+rm -f "$tmp/store/rebuild-failed"
+# Run 1: if a pacman rebuild hook already failed in the current update log,
+# omarchy-update passes --no-retry so omarchy-update-boot does not run a
+# duplicate rebuild in the same run and leaves rebuild-failed intact for retry.
+printf 'linux-omarchy\n' >"$tmp/store/rebuild-failed"
+echo "omarchy-boot-rebuild: pacman install hook failed" >"$boundary_tmp/update.log"
+SUDO_TEST_BOOT_REBUILD_FAIL=0 run_update x86 "$tmp/failing" systemd-boot 0
+(( status == 1 )) && ! reboot_offered ||
+  fail "Run 1 with hook failure must fail and block reboot" "status $status: $(cat "$tmp/err")"
+! grep -q 'omarchy-boot-rebuild' "$SUDO_TEST_LOG" ||
+  fail "Run 1 with hook failure must not trigger a duplicate omarchy-boot-rebuild retry" "$(cat "$SUDO_TEST_LOG")"
+[[ -f $tmp/store/rebuild-failed ]] ||
+  fail "Run 1 with hook failure must leave rebuild-failed intact for Run 2"
+: >"$boundary_tmp/update.log"
+rm -f "$tmp/store/rebuild-failed"
+pass "persisted rebuild-failed blocks broken retries and recovers automatically on fixed retries"

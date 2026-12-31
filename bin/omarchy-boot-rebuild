@@ -28,6 +28,7 @@ MODULES=${OMARCHY_BOOT_MODULES:-/usr/lib/modules}
 MKINITCPIO=${OMARCHY_BOOT_MKINITCPIO:-/usr/bin/mkinitcpio}
 STORE=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}
 PREBUILT_MARKER=$STORE/prebuilt-initramfs
+REBUILD_FAILED_MARKER=$STORE/rebuild-failed
 REBUILD_LOCK=${OMARCHY_BOOT_REBUILD_LOCK:-/run/omarchy-boot-rebuild.lock}
 PACMAN_LOCK=${OMARCHY_PACMAN_LOCK:-/var/lib/pacman/db.lck}
 PACMAN_LOCAL_DB=${OMARCHY_PACMAN_LOCAL_DB:-/var/lib/pacman/local}
@@ -93,15 +94,70 @@ run_pre_hooks() {
   done
 }
 
+write_rebuild_failed() {
+  local tmp
+  [[ -d $STORE ]] || return 0
+  if tmp=$(mktemp "$STORE/.rebuild-failed.XXXXXX") &&
+    printf '%s\n' "$@" >"$tmp" &&
+    chmod 0644 "$tmp" &&
+    mv -f "$tmp" "$REBUILD_FAILED_MARKER"; then
+    return 0
+  fi
+  rm -f "${tmp:-}"
+  echo "Warning: could not record failed boot rebuild in $REBUILD_FAILED_MARKER" >&2
+}
+
+update_rebuild_failed() {
+  local sync_failed=$1 line saw_entry=0
+  local -a entries=() sorted=()
+  if ((sync_failed)) || [[ " ${failed_targets[*]} " == *" * "* ]]; then
+    write_rebuild_failed "*"
+    return 0
+  fi
+  if [[ -f $REBUILD_FAILED_MARKER ]]; then
+    while IFS= read -r line || [[ -n $line ]]; do
+      line=${line#"${line%%[![:space:]]*}"}
+      line=${line%"${line##*[![:space:]]}"}
+      [[ -n $line ]] || continue
+      saw_entry=1
+      if [[ $line == "*" ]]; then
+        write_rebuild_failed "*"
+        return 0
+      fi
+      ((${#rebuilt_targets[@]} == 0)) || [[ " ${rebuilt_targets[*]} " != *" $line "* ]] || continue
+      entries+=("$line")
+    done <"$REBUILD_FAILED_MARKER"
+    if ((!saw_entry)); then
+      write_rebuild_failed "*"
+      return 0
+    fi
+  fi
+  ((${#failed_targets[@]} == 0)) || entries+=("${failed_targets[@]}")
+  if ((${#entries[@]} == 0)); then
+    rm -f "$REBUILD_FAILED_MARKER"
+    return 0
+  fi
+  mapfile -t sorted < <(printf '%s\n' "${entries[@]}" | LC_ALL=C sort -u)
+  write_rebuild_failed "${sorted[@]}"
+}
+
 rebuild_systemd_boot() {
-  local -a only=("$@")
-  local pkgbase kver initramfs db_before failed=0 built=0 used_prebuilt=0 deferred=0
+  local -a only=("$@") failed_targets=() rebuilt_targets=()
+  local pkgbase kver initramfs db_before failed=0 sync_failed=0 built=0 used_prebuilt=0 deferred=0
   with_rebuild_lock || return 1
   if ((DEFER_ON_PACMAN)); then
     [[ -e $PREBUILT_MARKER && ! -e $PACMAN_LOCK ]] || return 0
     db_before=$(pacman_db_stamp)
   fi
-  run_pre_hooks || return 1
+  if ! run_pre_hooks; then
+    if ((${#only[@]} == 0)); then
+      failed_targets=("*")
+    else
+      failed_targets=("${only[@]}")
+    fi
+    update_rebuild_failed 0
+    return 1
+  fi
   while read -r pkgbase kver; do
     if ((${#only[@]})) && [[ " ${only[*]} " != *" $pkgbase "* ]]; then
       continue
@@ -120,23 +176,40 @@ rebuild_systemd_boot() {
       echo "Using the pre-built initramfs $initramfs for kernel $pkgbase ($kver)"
       if omarchy-boot-sync import "$pkgbase" "$kver" "$MODULES/$kver/vmlinuz" "$initramfs" "${signed_kernel[@]}"; then
         used_prebuilt=1
+        rebuilt_targets+=("$pkgbase")
       else
         failed=1
+        failed_targets+=("$pkgbase")
       fi
       built=1
     else
-      initramfs=$(mktemp --suffix=.img)
+      if ! initramfs=$(mktemp --suffix=.img); then
+        failed=1
+        failed_targets+=("$pkgbase")
+        continue
+      fi
       if "$MKINITCPIO" -k "$kver" -g "$initramfs"; then
         if ((DEFER_ON_PACMAN)) && [[ -e $PACMAN_LOCK || $(pacman_db_stamp) != "$db_before" ]]; then
           deferred=1
           rm -f "$initramfs"
           break
         fi
-        omarchy-boot-sync import "$pkgbase" "$kver" "$MODULES/$kver/vmlinuz" "$initramfs" "${signed_kernel[@]}" || failed=1
+        if omarchy-boot-sync import "$pkgbase" "$kver" "$MODULES/$kver/vmlinuz" "$initramfs" "${signed_kernel[@]}"; then
+          rebuilt_targets+=("$pkgbase")
+        else
+          failed=1
+          failed_targets+=("$pkgbase")
+        fi
         built=1
       else
+        if ((DEFER_ON_PACMAN)) && [[ -e $PACMAN_LOCK || $(pacman_db_stamp) != "$db_before" ]]; then
+          deferred=1
+          rm -f "$initramfs"
+          break
+        fi
         echo "mkinitcpio failed for kernel $pkgbase ($kver)" >&2
         failed=1
+        failed_targets+=("$pkgbase")
       fi
       rm -f "$initramfs"
     fi
@@ -145,7 +218,19 @@ rebuild_systemd_boot() {
     echo "Kernel $pkgbase isn't installed or isn't being rebuilt; ignoring its pre-built initramfs" >&2
   done
   if ((built)); then
-    omarchy-boot-sync sync || failed=1
+    if ! omarchy-boot-sync sync; then
+      failed=1
+      sync_failed=1
+    fi
+  fi
+  if ((!deferred)); then
+    if ((failed == 0 && built && ${#only[@]} == 0)); then
+      rm -f "$REBUILD_FAILED_MARKER"
+    elif ((sync_failed || ${#failed_targets[@]} > 0)); then
+      update_rebuild_failed "$sync_failed"
+    elif ((${#rebuilt_targets[@]} > 0)) && [[ -e $REBUILD_FAILED_MARKER ]]; then
+      update_rebuild_failed 0
+    fi
   fi
   if ((failed == 0 && built && !deferred)); then
     if ((used_prebuilt)); then

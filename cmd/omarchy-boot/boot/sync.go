@@ -1847,6 +1847,9 @@ func (s *Syncer) CmdVerify() error {
 		if incomplete {
 			failMsg("Incomplete kernel metadata in %s (empty pkgbase file)", vroot)
 		}
+		if err := s.checkRebuildFailed(sbKernels, failMsg); err != nil {
+			return err
+		}
 		for _, k := range sbKernels {
 			if k.Pkgbase == preferred {
 				installedKver = k.Kver
@@ -1961,6 +1964,9 @@ func (s *Syncer) CmdVerify() error {
 	if incomplete {
 		failMsg("Incomplete kernel metadata in %s (empty pkgbase file)", vroot)
 	}
+	if err := s.checkRebuildFailed(kernels, failMsg); err != nil {
+		return err
+	}
 	if len(kernels) == 0 {
 		failMsg("No installed kernels found in %s", vroot)
 	}
@@ -1997,6 +2003,45 @@ func (s *Syncer) CmdVerify() error {
 	}
 	if failed {
 		return errors.New("")
+	}
+	return nil
+}
+
+func (s *Syncer) checkRebuildFailed(kernels []KernelInfo, failMsg func(string, ...any)) error {
+	marker := filepath.Join(s.Store, "rebuild-failed")
+	raw, err := os.ReadFile(marker)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("cannot read %s: %w", marker, err)
+	}
+	installed := make(map[string]bool, len(kernels))
+	for _, k := range kernels {
+		installed[k.Pkgbase] = true
+	}
+	var failed []string
+	all := false
+	nonEmpty := false
+	for line := range strings.Lines(string(raw)) {
+		entry := strings.TrimSpace(line)
+		if entry == "" {
+			continue
+		}
+		nonEmpty = true
+		if entry == "*" {
+			all = true
+			break
+		}
+		if installed[entry] && !slices.Contains(failed, entry) {
+			failed = append(failed, entry)
+		}
+	}
+	if all || !nonEmpty {
+		failMsg("The last boot image rebuild failed; run sudo omarchy-boot-rebuild")
+	} else if len(failed) > 0 {
+		slices.Sort(failed)
+		failMsg("The last boot image rebuild failed for %s; run sudo omarchy-boot-rebuild", strings.Join(failed, ", "))
 	}
 	return nil
 }
