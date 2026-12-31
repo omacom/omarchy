@@ -1,7 +1,18 @@
+echo "Keep Hex working for those who use it, as Omarchy no longer ships it"
+
+omarchy-cmd-present hex || exit 0
+
+adapter="$HOME/.local/bin/omarchy-dictation-hex"
+[[ ! -e $adapter && ! -L $adapter ]] || exit 0
+
+mkdir -p "${adapter%/*}"
+temporary=$(mktemp "$adapter.XXXXXX")
+trap 'rm -f "$temporary"' EXIT
+cat > "$temporary" <<'SH'
 #!/bin/bash
 
-# omarchy:summary=Record dictation using Hex
-# omarchy:args=<start|stop|toggle>
+# Lets `omarchy dictation` and its hotkeys record with Hex. This file is
+# yours: Omarchy put it here once and doesn't update it.
 
 # Hex's control commands exit 3 when no Hex is running and never launch it.
 not_running=3
@@ -35,12 +46,12 @@ start() {
 
 # Hex pastes with a bare Ctrl+V, which terminals ignore, so take the transcript
 # and paste it the way SUPER + V does: Ctrl+Shift+V in terminals, Ctrl+V
-# elsewhere. Always send the stop: Hex
-# runs commands in order, but its status reports a recording only ~150ms after
-# it starts, so a quick push-to-talk tap would otherwise leave it recording.
+# elsewhere. Always send the stop: Hex runs commands in order, but its status
+# reports a recording only ~150ms after it starts, so a quick push-to-talk tap
+# would otherwise leave it recording.
 stop() {
   local text result error
-  if omarchy-cmd-missing hex; then
+  if ! command -v hex >/dev/null; then
     return 0
   fi
   # Hold Hex's message back until it turns out to be a real failure. Without a
@@ -70,5 +81,8 @@ case "${1:-}" in
       start
     fi
     ;;
-  *) echo "Usage: omarchy dictation hex <start|stop|toggle>" >&2; exit 1 ;;
+  *) echo "Usage: omarchy dictation <start|stop|toggle>" >&2; exit 1 ;;
 esac
+SH
+chmod u+x "$temporary"
+mv -nT "$temporary" "$adapter"
