@@ -182,6 +182,15 @@ set_theme ristretto || fail "a user's colors apply over a stock theme.toml" "$(c
 grep -q '#7aa2f7' "$(staged colors.toml)" && [[ $(<"$(staged unpacked/icons)") == "Cutout" ]] || fail "a user's colors go over a stock theme.toml, and nothing unchecked with them"
 rm -r "$themes/ristretto"
 
+mkdir -p "$themes/bound/backgrounds/dark" "$themes/bound/icons"
+touch "$themes/bound/backgrounds/dark/night.jpg" "$themes/bound/icons/firefox.svg"
+echo dark >"$state/../theme-mode"
+set_theme bound || fail "a user's wallpapers and icons apply over a stock theme.toml" "$(cat "$test_tmp/stderr")"
+rm "$state/../theme-mode"
+assert_staged backgrounds/night.jpg "a user's wallpaper for a mode is picked with a stock theme.toml"
+[[ -f $(staged icons/firefox.svg) && $(<"$(staged unpacked/icons)") == "Cutout" ]] || fail "a user's icon leaves a stock theme.toml's icon set in use"
+rm -r "$themes/bound"
+
 pass "an overlay repaints a stock theme.toml"
 
 # A theme the user wrote themselves has no git repo behind it and is theirs.
@@ -793,6 +802,9 @@ for setting in branding.about branding.screensaver hyprland.layout; do
   grep -q "$setting" "$test_tmp/stderr" || fail "the mistake in $setting is reported" "$(cat "$test_tmp/stderr")"
 done
 [[ ! -e $(staged unpacked/about.txt) ]] || fail "a theme can't bring unchecked branding"
+
+cp "$test_tmp/good.toml" "$themes/own/theme.toml"
+[[ $(HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" omarchy-theme-color --file "$themes/own/theme.toml" icon_mark) == "$(HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" omarchy-theme-color --file "$themes/own/theme.toml" accent)" ]] || fail "a theme that isn't set tells its icon colors"
 
 pass "a theme brings its branding, cursors, icons and layout"
 

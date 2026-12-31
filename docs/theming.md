@@ -752,7 +752,7 @@ The icon theme lives in the config rather than the theme, so `omarchy-theme-set-
 
 ## A theme's own icons, screensaver and fonts
 
-A theme can hold an `icons/` folder, laid out as an icon set, as it can hold [cursors](#in-place-of-the-users-own). It is used in place of the picked set while the theme is on, and the pick is kept and comes back with the next theme. Nothing is mixed: an app the theme draws no icon for shows its packaged one. They are only pictures, so a theme from a git repo can ship them, without its symlinks.
+A theme can hold an `icons/` folder, laid out as an icon set, as it can hold [cursors](#in-place-of-the-users-own). It is used in place of the picked set while the theme is on, and the pick is kept and comes back with the next theme. An app the theme draws no icon for shows its packaged one, or the one from the set it names under [`[icons]`](#themetoml): the folder goes over that set icon by icon. They are only pictures, so a theme from a git repo can ship them, without its symlinks.
 
 A `screensaver/` folder is shown in place of the picked screensaver in the same way. It has no code to run either, only a shader or a movie: [screensavers.md](screensavers.md#a-themes-own) says what goes in it.
 
