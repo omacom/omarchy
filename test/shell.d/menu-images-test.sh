@@ -55,6 +55,15 @@ assert len(rows) == 864 and sum(min(row) != max(row) for row in rows) > 432
   fail "direct picker finds the generated still thumbnail"
 pass "image menu preserves grain in smooth dark gradients"
 
+mkdir -p "$tmp/alpha"
+magick -size 512x864 xc:none xc:'#ffffff80' xc:white +append "$tmp/alpha/stripes.png"
+alpha_row=$(XDG_CACHE_HOME="$tmp/alpha-cache" "$ROOT/bin/omarchy-menu-images" --print-rows "$tmp/alpha")
+samples=$(magick "${alpha_row#*$'\t'}" -sample '3x1!' -depth 8 gray:- | od -An -tu1)
+read -r clear half opaque <<<"$samples"
+(( clear < 5 && half > 123 && half < 133 && opaque > 250 )) ||
+  fail "image menu flattens transparency onto black"
+pass "image menu flattens transparency onto black"
+
 cache_home="$tmp/cache"
 images="$tmp/images"
 stub_bin="$tmp/bin"
