@@ -24,8 +24,8 @@ tmp=$boundary_tmp/boot
 mkdir -p "$tmp"
 sed -i "s|/usr/lib/limine/limine-common-functions|$tmp/limine-functions|g" "$SUDO_TEST_ROOT/bin/omarchy-update"
 cat >"$tmp/limine-functions" <<'SH'
-load_config() { ESP_PATH=/efi; }
-check_boot_partition() { [[ $1 == "${TEST_MOUNTED_ESP:-/efi}" ]]; }
+load_config() { ESP_PATH=${TEST_ESP_PATH:-/efi}; }
+check_boot_partition() { [[ $1 == "/efi" ]]; }
 SH
 for platform in aarch64-apple aarch64 x86; do
   fake_platform "$tmp/$platform" "$platform"
@@ -241,15 +241,15 @@ export OMARCHY_BOOT_STORE="$tmp/store" OMARCHY_BOOT_SYSTEMD_MARKER="$tmp/marker"
 export OMARCHY_BOOT_PACMAN_HOOKS="$tmp/hooks"
 mkdir -p "$OMARCHY_BOOT_STORE" "$OMARCHY_BOOT_PACMAN_HOOKS"
 echo 'phase=promoted' >"$OMARCHY_BOOT_STORE/state"
-TEST_MOUNTED_ESP=/boot run_update x86 "$tmp/none"
+TEST_ESP_PATH=/boot run_update x86 "$tmp/none"
 auth=$(at 'sudo true') && probe=$(at 'sudo /usr/bin/bash ') && (( status == 1 && auth < probe )) &&
   ! grep -qE '^step:omarchy-(snapshot|update-(pkg-prune|keyring|system-pkgs))' "$SUDO_TEST_LOG" && ! reboot_offered ||
   fail "an unmounted Limine partition must stop the update before snapshot and package changes" "$(cat "$SUDO_TEST_LOG")"
 grep -qF -- "$(omarchy-i18n update.limineBootMount)" "$tmp/err" || fail "the update explains the missing boot mount" "$(cat "$tmp/err")"
-TEST_MOUNTED_ESP=/efi run_update x86 "$tmp/none" systemd-boot 1
-(( status == 1 )) && ! reboot_offered && grep -qx 'sudo omarchy-boot-sync verify' "$SUDO_TEST_LOG" ||
+run_update x86 "$tmp/none" "" 1
+probe=$(at 'sudo /usr/bin/bash ') && verify=$(at 'sudo omarchy-boot-sync verify') && (( status == 1 && probe < verify )) && ! reboot_offered ||
   fail "a mounted Limine fallback still requires systemd-boot verification" "$(cat "$SUDO_TEST_LOG")"
 rm "$OMARCHY_BOOT_STORE/state"
-TEST_MOUNTED_ESP=/efi run_update x86 "$tmp/none"
+run_update x86 "$tmp/none"
 (( status == 0 )) && reboot_offered || fail "a mounted Limine partition allows the update" "$(cat "$tmp/err")"
 pass "updates require the boot partition configured by Limine"
