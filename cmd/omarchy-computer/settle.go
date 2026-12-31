@@ -239,7 +239,7 @@ func ledTo(on, focusedBefore *window, before, all []*window) (*window, bool) {
 	}
 	// Moved is where focus is on a window that is neither the one acted on nor the one focused before.
 	moved := now != nil && now != still && !now.same(focusedBefore) && (onlyPid == 0 || now.Pid == onlyPid)
-	own := on != nil && on.Workspace == agentWorkspace
+	own := on != nil && on.Workspace == agentWorkspace()
 	if on != nil && (own || !on.XWayland && !(moved && now.Pid == on.Pid)) {
 		// A dialog opens without the focus while something else has or takes it, and on the agent's workspace the focus is the
 		// person's: follow a dialog of the app's that opened on the same workspace. An X11 app's menus and tooltips would look

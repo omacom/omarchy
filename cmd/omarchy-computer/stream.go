@@ -110,7 +110,7 @@ func (s *stream) refresh() error {
 	var now []*window
 	for _, w := range all {
 		s.byPid[w.Pid] = append(s.byPid[w.Pid], w)
-		on := w.Workspace == agentWorkspace
+		on := w.Workspace == agentWorkspace()
 		if foreground {
 			on = w.Visible || ownDesktop && s.only != ""
 		}

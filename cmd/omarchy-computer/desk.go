@@ -64,6 +64,7 @@ var desktopVerbs = map[string]*verb{
 	"launch":   {args: "[command...]", last: true, flags: []flag{{name: "app-id", value: "id", help: "launch an installed desktop entry by ID"}, onScreen}},
 	"show":     {},
 	"hide":     {},
+	"stop":     {},
 	"borrow":   {args: "reason", flags: []flag{{name: "timeout", value: "seconds", help: "how long to wait (default 300)", low: 1, high: 86400}}},
 	"ask": {args: "message", flags: []flag{{name: "wait", help: "return once they have looked at the agent's desktop and left it"},
 		{name: "timeout", value: "seconds", help: "how long to wait (default 600)", low: 1, high: 86400}}},
@@ -147,7 +148,7 @@ func computer(name string, args []string) (*done, error) {
 		why, _, _ := strings.Cut(wrong.Error(), ". ")
 		d.add(&changed{Unknown: why})
 	} else {
-		if name == "type" && d.on != nil && d.on.Workspace == agentWorkspace && !d.on.Visible && came.New != nil && len(came.New)+len(came.Gone) == 0 {
+		if name == "type" && d.on != nil && d.on.Workspace == agentWorkspace() && !d.on.Visible && came.New != nil && len(came.New)+len(came.Gone) == 0 {
 			came.Note = strings.TrimSpace(came.Note + " If read shows nothing typed either, this app ignores keys while your workspace is hidden: " +
 				"fill a field with press <n> --text, or ask for the screen with omarchy agent computer borrow")
 		}
@@ -436,7 +437,7 @@ func (c *command) sequence() (*done, error) {
 			return err
 		case now == nil || now.Pid != w.Pid || now.StableID != w.StableID:
 			return fail("The sequence window was replaced")
-		case !foreground && now.Workspace != agentWorkspace:
+		case !foreground && now.Workspace != agentWorkspace():
 			return fail("The sequence window left the agent's workspace")
 		}
 		attempted = true
@@ -472,7 +473,7 @@ func (c *command) keysSaid() (all []string) {
 
 // canType is whether the keyboard has all of these, which for a window on the agent's workspace is only what the layout has.
 func canType(w *window, combos []string, text string) (err error) {
-	if w != nil && w.Workspace == agentWorkspace {
+	if w != nil && w.Workspace == agentWorkspace() {
 		_, err = resolveWindowKeys(combos, text)
 	} else if len(combos) > 0 {
 		err = resolveKeys(combos)
@@ -515,7 +516,7 @@ func (c *command) keys() (*done, error) {
 			return nil, err
 		}
 	}
-	t.hidden = t.to != nil && t.to.Workspace == agentWorkspace
+	t.hidden = t.to != nil && t.to.Workspace == agentWorkspace()
 	t.confirms = len(c.combos) > 0 && (c.has("confirm") || slices.ContainsFunc(c.combos, combo.activates))
 	if t.confirms {
 		if err := canType(t.to, c.keysSaid(), ""); err != nil {
@@ -769,8 +770,9 @@ func lent(points []point) error {
 		ours, over := false, false
 		for _, w := range all {
 			if w.Visible && float64(w.X) <= p.X && p.X < float64(w.X+w.Width) && float64(w.Y) <= p.Y && p.Y < float64(w.Y+w.Height) {
-				ours = ours || w.Workspace == agentWorkspace
-				over = over || w.Workspace != agentWorkspace && w.Pinned // drawn over the agent's workspace
+				ws := agentWorkspace()
+				ours = ours || w.Workspace == ws
+				over = over || w.Workspace != ws && w.Pinned // drawn over the agent's workspace
 			}
 		}
 		if !ours || over {
@@ -851,6 +853,11 @@ func (c *command) desktop() (*done, error) {
 			said += "\nno answer yet"
 		}
 		return noting(told, said), nil
+	case "stop":
+		if err := stopDesktop(); err != nil {
+			return nil, err
+		}
+		return noting(object{"desktop": "closed"}, "your desktop is closed, with everything on it"), nil
 	}
 	bring := showDesktop
 	if c.name == "hide" {
@@ -894,7 +901,8 @@ func listWindows(own bool) (*done, error) {
 		return nil, err
 	}
 	if own && !ownDesktop {
-		all = slices.DeleteFunc(all, func(w *window) bool { return w.Workspace != agentWorkspace })
+		ws := agentWorkspace()
+		all = slices.DeleteFunc(all, func(w *window) bool { return w.Workspace != ws })
 	}
 	screens, err := monitors()
 	if err != nil {
@@ -915,12 +923,21 @@ func listWindows(own bool) (*done, error) {
 	for _, w := range all {
 		lines = append(lines, w.line())
 	}
+	outside := outsideWindows()
+	for _, w := range outside {
+		lines = append(lines, fmt.Sprintf("not on your desktop: %s %s, process %v, which you started from your shell. "+
+			"The person does not see it either. To work in it, end it and start it with omarchy agent computer launch",
+			w["class"], quoted(fmt.Sprint(w["title"])), w["pid"]))
+	}
 	var cursor struct{ X, Y *int }
 	if hyprland("cursorpos", &cursor); cursor.X != nil && cursor.Y != nil {
 		lines = append(lines, fmt.Sprintf("cursor %d,%d", *cursor.X, *cursor.Y))
 	}
-	return &done{told: object{"monitors": told, "windows": append([]*window{}, all...), "cursor": object{"x": cursor.X, "y": cursor.Y}},
-		text: strings.Join(lines, "\n"), windows: all}, nil
+	result := object{"monitors": told, "windows": append([]*window{}, all...), "cursor": object{"x": cursor.X, "y": cursor.Y}}
+	if len(outside) > 0 {
+		result["outside"] = outside
+	}
+	return &done{told: result, text: strings.Join(lines, "\n"), windows: all}, nil
 }
 
 // Each in a few short lines.

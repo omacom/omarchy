@@ -8,9 +8,6 @@ import (
 	"time"
 )
 
-// The agent's own hidden workspace; nothing here ever brings it on screen.
-const agentWorkspace = "special:agent"
-
 // output is what a program says, or its complaint as the error. One that takes too long is ended.
 func output(wait time.Duration, input string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), wait)
@@ -33,8 +30,9 @@ func output(wait time.Duration, input string, args ...string) (string, error) {
 func showing() map[string]bool {
 	all, _ := monitors()
 	shown := map[string]bool{}
+	ws := agentWorkspace()
 	for _, m := range all {
-		if m.SpecialWorkspace.Name == agentWorkspace {
+		if m.SpecialWorkspace.Name == ws {
 			shown[m.Name] = true
 		}
 	}

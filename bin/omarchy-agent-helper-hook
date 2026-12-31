@@ -1,0 +1,33 @@
+#!/bin/bash
+
+# omarchy:summary=Give each helper inside a Claude session a desktop and a browser of its own
+# omarchy:hidden=true
+
+# Claude Code runs this before every Bash command and when a helper ends
+# (default/agents/claude.json). Helpers run in their agent's process and
+# session, so only this input tells them apart; without it they share one
+# pointer and focus.
+
+IFS= read -r -d '' input || true
+[[ $input == *'"agent_id"'* && ($input == *omarchy* || $input == *'"SubagentStop"'*) ]] || exit 0
+
+IFS=$'\t' read -r event session helper mode < <(jq -r '[.hook_event_name, .session_id, .agent_id, .permission_mode // ""] | @tsv' <<<"$input")
+helper=${helper//[^a-zA-Z0-9]/}
+[[ -n $helper ]] || exit 0
+desktop="claude-${session:0:13}-${helper:0:7}"
+
+case $event in
+  PreToolUse)
+    # Outside a terminal, auto mode can refuse a command that a hook changed. Sharing a desktop is the lesser harm.
+    [[ $mode == "auto" && ${CLAUDE_CODE_ENTRYPOINT:-cli} != "cli" ]] && exit 0
+    jq -c --arg desktop "$desktop" 'select(.tool_input.command | test("omarchy[ -]agent[ -](computer|browser|port)")) |
+      {hookSpecificOutput: {hookEventName: "PreToolUse",
+        updatedInput: (.tool_input | .command = "export OMARCHY_AGENT_SESSION=\($desktop)\n" + .command)}}' <<<"$input"
+    ;;
+  SubagentStop)
+    runtime=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+    [[ -S $runtime/omarchy-browser/$desktop/socket ]] && omarchy-agent-browser --desktop "$desktop" quit >/dev/null 2>&1 || true
+    [[ -e $runtime/omarchy-computer/$desktop/desktop/up ]] && omarchy-agent-computer --desktop "$desktop" stop >/dev/null 2>&1 || true
+    ;;
+esac
+exit 0

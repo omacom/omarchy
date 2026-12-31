@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -22,8 +23,10 @@ var browsers = []struct{ entry, program string }{
 }
 
 // A hidden Chromium otherwise stops its pages, and only an instance of its own lands on the agent's workspace.
+// The keyring answers on the person's bus, not on an agent desktop's own bus, and a page waits for it before it loads.
 var chromiumFlags = []string{"--force-renderer-accessibility", "--disable-renderer-backgrounding",
-	"--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling", "--no-first-run"}
+	"--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling", "--no-first-run",
+	"--password-store=basic"}
 
 // under is a path in the directory a variable names, or where it does not, in one of the person's home.
 func under(variable, home string, path ...string) string {
@@ -36,12 +39,12 @@ func under(variable, home string, path ...string) string {
 
 // home is the directory of the pipe and the socket, which only this user can open.
 func home() (string, error) {
-	base := os.Getenv("XDG_RUNTIME_DIR")
-	if base == "" {
-		base = "/run/user/" + strconv.Itoa(os.Getuid())
-	}
+	base := hostRuntimeDir()
 	dir := filepath.Join(base, "omarchy-browser")
-	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+	if s := sessionID(); s != "" {
+		dir = filepath.Join(dir, s)
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
 	at, err := os.Lstat(dir)
@@ -54,13 +57,105 @@ func home() (string, error) {
 	return dir, os.Chmod(dir, 0o700)
 }
 
-// profile is the agent's own, one for each browser: none can read the sign-ins another encrypted.
-func profile(program string) string {
-	name := "browser"
-	if program != "chromium" {
-		name += "-" + program
+func profileKey(program string) string {
+	if program == "chromium" {
+		return "browser"
 	}
-	return under("XDG_STATE_HOME", ".local/state", "omarchy", name)
+	return "browser-" + program
+}
+
+// profile is the base profile for a browser: none can read the sign-ins another encrypted.
+func profile(program string) string {
+	return under("XDG_STATE_HOME", ".local/state", "omarchy", profileKey(program))
+}
+
+// sessionProfile is the profile this agent session uses: its own copy when running under an agent session, or the
+// shared base profile for a person.
+func sessionProfile(program string) string {
+	if s := sessionID(); s != "" {
+		return under("XDG_STATE_HOME", ".local/state", "omarchy", "browser-sessions", s, profileKey(program))
+	}
+	return profile(program)
+}
+
+func skipSeedEntry(name string) bool {
+	return name == "Local State" || name == "Sessions" || name == "Crashpad" ||
+		strings.HasPrefix(name, "Singleton") || strings.HasSuffix(name, "Cache")
+}
+
+// seedSessionProfile starts this agent session's browser profile from the person's signed-in agent profile (using
+// reflinks where the filesystem supports them), skipping Local State and caches so parallel browsers never hang on
+// their first page.
+func seedSessionProfile(program string) error {
+	if sessionID() == "" {
+		return nil
+	}
+	src, dst := profile(program), sessionProfile(program)
+	if exists(dst) || !exists(src) {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+		return err
+	}
+	part := dst + ".part." + strconv.Itoa(os.Getpid())
+	os.RemoveAll(part)
+	cpPath, _ := exec.LookPath("cp")
+	err := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		if rel != "." && skipSeedEntry(d.Name()) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		target := filepath.Join(part, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0o700)
+		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			if link, err := os.Readlink(path); err == nil {
+				_ = os.Symlink(link, target)
+			}
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		if cpPath != "" {
+			if exec.Command(cpPath, "--reflink=auto", "--preserve=mode", path, target).Run() == nil {
+				return nil
+			}
+		}
+		in, err := os.Open(path)
+		if err != nil {
+			return nil
+		}
+		defer in.Close()
+		out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+		if err != nil {
+			return err
+		}
+		_, cpErr := io.Copy(out, in)
+		return errors.Join(cpErr, out.Close())
+	})
+	if err != nil {
+		os.RemoveAll(part)
+		return err
+	}
+	if err := os.Rename(part, dst); err != nil {
+		os.RemoveAll(part)
+		if exists(dst) {
+			return nil
+		}
+		return err
+	}
+	return nil
 }
 
 func installed(program string) bool {
@@ -124,7 +219,7 @@ func disabledFeatures(program string) string {
 // commandLine is the browser's, with its DevTools pipe on fds 3 and 4 opened from the FIFOs in dir.
 func commandLine(program, dir string) []string {
 	line := []string{"sh", "-c", `d=$0; exec "$@" 3<"$d/in" 4>"$d/out"`, dir, program, "--remote-debugging-pipe",
-		"--user-data-dir=" + profile(program), "--class=omarchy-browser", "--disable-features=" + disabledFeatures(program)}
+		"--user-data-dir=" + sessionProfile(program), "--class=omarchy-browser", "--disable-features=" + disabledFeatures(program)}
 	return append(append(line, chromiumFlags...), "about:blank")
 }
 
@@ -152,7 +247,7 @@ func orphans() (found []int) {
 		line, _ := os.ReadFile("/proc/" + entry.Name() + "/cmdline")
 		args := strings.Split(string(line), "\x00")
 		ours := slices.ContainsFunc(browsers, func(b struct{ entry, program string }) bool {
-			return slices.Contains(args, "--user-data-dir="+profile(b.program))
+			return slices.Contains(args, "--user-data-dir="+sessionProfile(b.program))
 		})
 		helper := slices.ContainsFunc(args, func(arg string) bool { return strings.HasPrefix(arg, "--type=") })
 		if ours && !helper && slices.Contains(args, "--remote-debugging-pipe") {

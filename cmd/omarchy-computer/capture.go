@@ -337,7 +337,7 @@ func shootWindow(w *window, o shotOptions, path string, told object, grim func(.
 		}
 	}
 	told["window"], told["source"] = w.seen(), source
-	if !w.Visible && w.Workspace != agentWorkspace {
+	if !w.Visible && w.Workspace != agentWorkspace() {
 		// A window on a hidden workspace is not redrawn, so grim gets the last frame it drew; the agent's own are.
 		notes = append([]string{"The window is not on screen: this is how it last looked, which may be out of date."}, notes...)
 	}

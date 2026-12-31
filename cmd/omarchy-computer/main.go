@@ -16,8 +16,16 @@ func main() {
 	if len(os.Args) > 1 {
 		program = os.Args[1]
 	}
-	// These run by themselves: what holds the browser, started by the first command that opens a page, and what keeps the
-	// agent's own desktop, started inside it.
+	// These run by themselves: what holds the browser, started by the first command that opens a page, what keeps the
+	// agent's own desktop, started inside it, and the supervisor that keeps a desktop alive across short agent restarts.
+	if program == "supervise" {
+		err := runSupervise(os.Args[2:])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if by := map[string]func() error{"helper": serve, "desktop": runDesktop}[program]; by != nil {
 		err := by()
 		saving.Wait()
@@ -34,7 +42,24 @@ func main() {
 		fmt.Fprintln(os.Stderr, "Usage: omarchy agent "+program+" <verb> [args]")
 		os.Exit(2)
 	}
-	name, args := os.Args[2], os.Args[3:]
+	rest := os.Args[2:]
+	if program == "computer" || program == "browser" {
+		var desktop string
+		var set bool
+		var err error
+		rest, desktop, set, err = stripDesktopFlag(rest)
+		if err != nil {
+			finish(nil, "", err, false)
+		}
+		if set {
+			os.Setenv("OMARCHY_AGENT_SESSION", desktop)
+		}
+	}
+	if len(rest) == 0 {
+		fmt.Fprintln(os.Stderr, "Usage: omarchy agent "+program+" <verb> [args]")
+		os.Exit(2)
+	}
+	name, args := rest[0], rest[1:]
 	asJSON := wantsJSON(map[string]map[string]*verb{"computer": desktopVerbs, "browser": browserVerbs, "email": emailVerbs}[program], name, args)
 	if program == "computer" {
 		d, err := computer(name, args)

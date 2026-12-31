@@ -164,10 +164,25 @@ func serve() error {
 	if err := adopt(program); err != nil {
 		return err
 	}
-	// Omarchy's browser policy restores the last session; the agent's browser starts with one empty tab.
-	os.RemoveAll(filepath.Join(profile(program), "Default", "Sessions"))
-	if err := launchHidden(commandLine(program, dir)); err != nil {
+	if err := seedSessionProfile(program); err != nil {
 		return err
+	}
+	// Omarchy's browser policy restores the last session; the agent's browser starts with one empty tab.
+	os.RemoveAll(filepath.Join(sessionProfile(program), "Default", "Sessions"))
+	words := commandLine(program, dir)
+	if os.Getenv("OMARCHY_TEST_BRIDGE") != "" {
+		if err := launchHidden(words); err != nil {
+			return err
+		}
+	} else {
+		if err := withAgentDesktop(func(own bool) error {
+			if own {
+				return execute(words, false)
+			}
+			return launchHidden(words)
+		}); err != nil {
+			return err
+		}
 	}
 	toBrowser, err := os.OpenFile(at("in"), os.O_RDWR, 0) // held, so the browser never reads an end to its commands
 	if err != nil {

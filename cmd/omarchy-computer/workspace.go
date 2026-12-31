@@ -25,8 +25,9 @@ func isChromium(program string) bool {
 // shownOn is the monitor that shows the agent's workspace, if one does.
 func shownOn() (string, error) {
 	all, err := monitors()
+	ws := agentWorkspace()
 	for _, m := range all {
-		if m.SpecialWorkspace.Name == agentWorkspace {
+		if m.SpecialWorkspace.Name == ws {
 			return m.Name, nil
 		}
 	}
@@ -41,7 +42,7 @@ func toggleDesktop(show bool, done, already string) (object, error) {
 	if (on != "") == show {
 		return object{"agent_workspace": already}, nil
 	}
-	name := strings.TrimPrefix(agentWorkspace, "special:")
+	name := strings.TrimPrefix(agentWorkspace(), "special:")
 	if err := dispatch(`hl.dsp.workspace.toggle_special("`+name+`")`, "togglespecialworkspace", name); err != nil {
 		return nil, err
 	}
@@ -56,7 +57,7 @@ func privately(command []string) []string {
 	if !isChromium(command[0]) {
 		return command
 	}
-	profile := "--user-data-dir=" + under("XDG_STATE_HOME", ".local/state", "omarchy/computer/chromium")
+	profile := "--user-data-dir=" + under("XDG_STATE_HOME", ".local/state", "omarchy/computer/chromium", sessionID())
 	return slices.Concat(command[:1], chromiumFlags, []string{profile}, command[1:])
 }
 
@@ -211,7 +212,7 @@ func execLua(command []string, hidden bool) string {
 		level += "="
 	}
 	if hidden {
-		rules = `, { workspace = "` + agentWorkspace + ` silent", focus_on_activate = false }`
+		rules = `, { workspace = "` + agentWorkspace() + ` silent", focus_on_activate = false, render_unfocused = true }`
 	}
 	return "hl.dsp.exec_cmd([" + level + "[" + line + "]" + level + "]" + rules + ")"
 }
@@ -219,7 +220,7 @@ func execLua(command []string, hidden bool) string {
 func execute(command []string, hidden bool) error {
 	classic := shell(command)
 	if hidden {
-		classic = "[workspace " + agentWorkspace + " silent] " + classic
+		classic = "[workspace " + agentWorkspace() + " silent] " + classic
 	}
 	return dispatch(execLua(command, hidden), "exec", classic)
 }
@@ -243,12 +244,13 @@ func running(program string, agentOnly bool) (*window, error) {
 		return nil, err
 	}
 	var other *window
+	ws := agentWorkspace()
 	for _, w := range all {
 		// omarchy agent browser's Chromium has a profile of its own, so a launch never opens in it.
 		if w.Class == "omarchy-browser" || !runs(strconv.Itoa(w.Pid)) {
 			continue
 		}
-		if w.Workspace == agentWorkspace {
+		if w.Workspace == ws {
 			return w, nil
 		}
 		if other == nil {
@@ -312,42 +314,60 @@ func launchApp(command []string, appID string) (told object, err error) {
 	if private {
 		command = privately(command)
 	}
-	dir := os.Getenv("XDG_RUNTIME_DIR")
-	if dir == "" {
-		dir = "/tmp"
+	dir, err := runtimeDir()
+	if err != nil {
+		return nil, err
 	}
-	// One at a time, so each takes the first new window as its own and no other's.
-	err = locked(filepath.Join(dir, "omarchy-computer-launch.lock"), func() (err error) {
+	// One at a time per agent session, so each takes the first new window as its own without blocking other agents.
+	err = locked(filepath.Join(dir, "launch.lock"), func() (err error) {
 		told, err = launch(command, !foreground, launchWait)
 		return err
 	})
 	return told, err
 }
 
+// launchStart runs a command in the caller's working directory while recording stderr and exit status so an app that
+// fails immediately reports why instead of timing out after launchWait.
+const launchStart = `cd "$1" 2>/dev/null; said=$2; shift 2; "$@" 2>"$said"; echo $? >"$said.ended"`
+
 func launch(command []string, hidden bool, wait time.Duration) (object, error) {
 	if !installed(command[0]) {
 		return nil, fail("Cannot launch %s: command not found", command[0])
 	}
-	tagged := command
+	ws := agentWorkspace()
 	if hidden {
 		w, err := running(command[0], isChromium(command[0]))
 		if err != nil {
 			return nil, err
 		}
-		if w != nil && w.Workspace == agentWorkspace {
+		if w != nil && w.Workspace == ws {
 			return nil, fail("%s is already running on the agent's workspace, in %s '%s': work in that window", command[0], w.Class, w.Title)
 		}
 		if w != nil {
 			return nil, fail("%s is already running, in %s '%s', and a hidden launch would open in that copy on the person's screen: "+
 				"work in that window, or ask the person", command[0], w.Class, w.Title)
 		}
-		// Every process the launch starts inherits the tag, so the agent.lua window rule sends a window from a program it
-		// hands over to (libreoffice to soffice.bin) to the agent's workspace too, for the minute the tag's time allows.
-		tagged = append([]string{"env", fmt.Sprintf("OMARCHY_AGENT_LAUNCH=%d", time.Now().Unix())}, command...)
 	}
 	before, err := windows()
 	if err != nil {
 		return nil, err
+	}
+	cwd, _ := os.Getwd()
+	var saidLog, endedFile string
+	if dir, err := desktopDir(); err == nil {
+		saidLog = filepath.Join(dir, "launch.log")
+		endedFile = saidLog + ".ended"
+		os.Remove(endedFile)
+	}
+	start := command
+	if saidLog != "" {
+		start = append([]string{"sh", "-c", launchStart, "launch", cwd, saidLog}, command...)
+	}
+	// Every process the launch starts inherits the tag, so the agent.lua window rule sends a window from a program it
+	// hands over to (libreoffice to soffice.bin) to the agent's workspace too, for the minute the tag's time allows.
+	tagged := start
+	if hidden {
+		tagged = append([]string{"env", fmt.Sprintf("OMARCHY_AGENT_LAUNCH=%d", time.Now().Unix())}, start...)
 	}
 	if err := execute(tagged, hidden); err != nil {
 		return nil, err
@@ -362,13 +382,26 @@ func launch(command []string, hidden bool, wait time.Duration) (object, error) {
 		for _, w := range all {
 			switch {
 			case at(before, w.Address) != nil:
-			case hidden && w.Workspace != agentWorkspace: // it may be the person's own
+			case hidden && w.Workspace != ws: // it may be the person's own
 				elsewhere = true
 			default:
 				if told["window"] = w; hidden {
 					err = makeCurrent(w)
 				}
 				return told, err
+			}
+		}
+		if endedFile != "" {
+			if raw, err := os.ReadFile(endedFile); err == nil {
+				status := strings.TrimSpace(string(raw))
+				if status != "" && status != "0" {
+					out, _ := os.ReadFile(saidLog)
+					lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+					if len(lines) > 8 {
+						lines = lines[len(lines)-8:]
+					}
+					return nil, fail("%s ended with status %s before it opened a window:\n%s", command[0], status, strings.Join(lines, "\n"))
+				}
 			}
 		}
 	}
@@ -431,8 +464,13 @@ func askPerson(message string, wait bool, timeout int) (object, error) {
 	}
 	title, told := agent().name+" needs you", object{"asked": message}
 	if !wait {
-		if _, err := output(10*time.Second, "", "omarchy-notification-send", "-p", "-u", "critical", "-g", agent().glyph,
-			"--body-text", message, title, "--action", "Show", "omarchy-agent-computer", "show"); err != nil {
+		args := []string{"omarchy-notification-send", "-p", "-u", "critical", "-g", agent().glyph,
+			"--body-text", message, title, "--action", "Show", "omarchy-agent-computer"}
+		if s := sessionID(); s != "" {
+			args = append(args, "--desktop", s)
+		}
+		args = append(args, "show")
+		if _, err := output(10*time.Second, "", args...); err != nil {
 			return nil, fail("Could not notify the person: %v", err)
 		}
 		return told, nil

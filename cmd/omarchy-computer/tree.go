@@ -108,7 +108,7 @@ func silentHint(w *window) string {
 	} else if w.XWayland {
 		said = "XWayland apps rarely publish an accessibility tree; work from a screenshot."
 	}
-	if w.Workspace == agentWorkspace && !w.Visible {
+	if w.Workspace == agentWorkspace() && !w.Visible {
 		said += " Clicking it needs the screen: ask for it with omarchy agent computer borrow."
 	}
 	return said

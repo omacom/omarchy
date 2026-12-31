@@ -26,7 +26,10 @@ omarchy agent computer controls                             # a command without 
 omarchy agent computer press 1 --text "Draft"
 omarchy agent computer type "Hello"                         # keys go to that window; the person keeps theirs
 omarchy agent computer ask "Please sign in to the site" --wait
+omarchy agent computer stop                                 # closes your desktop and everything started on it
 ```
+
+Start an app with `launch` rather than straight from your shell: `launch` runs in your current folder and reports why an app failed to open, whereas a window started straight from your shell lands on a hidden host workspace instead of your nested desktop. Where helpers share your session, pass `--desktop <name>` before the verb so each gets its own desktop and browser instead of sharing your pointer and focus.
 
 Your desktop is an ordinary screen to every command: `windows` lists it, `click`, `drag` and `scroll` move your own pointer on it, and `key` and `type` go to the window focused there, shortcuts included. Without `--window`, a command works on that focused window. Prefer apps that publish their controls; the pointer is for what has none, such as a canvas.
 

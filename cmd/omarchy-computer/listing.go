@@ -4,16 +4,14 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strconv"
 )
 
 // runtimeDir is where the desktop commands keep what one leaves for the next, until the person logs out.
 func runtimeDir() (string, error) {
-	base := os.Getenv("XDG_RUNTIME_DIR")
-	if base == "" {
-		base = "/tmp/omarchy-" + strconv.Itoa(os.Getuid())
+	dir := filepath.Join(hostRuntimeDir(), "omarchy-computer")
+	if s := sessionID(); s != "" {
+		dir = filepath.Join(dir, s)
 	}
-	dir := filepath.Join(base, "omarchy-computer")
 	return dir, os.MkdirAll(dir, 0o700)
 }
 

@@ -180,6 +180,7 @@ func (by *caller) browser(name string, args []string) (r *result, err error) {
 	if err != nil {
 		return nil, err
 	}
+	touchDesktopUsed()
 	asking := &confirmation{requested: a.has("confirm")}
 	open := a.word(0)
 	switch name {

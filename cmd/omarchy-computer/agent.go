@@ -82,8 +82,13 @@ func notificationServer() string {
 // requested puts a request to the person, with a button that shows the agent's workspace, for as long as it takes.
 var requested = func(title, body, button string, meanwhile func() error) error {
 	server := notificationServer()
-	id, err := output(10*time.Second, "", "omarchy-notification-send", "-p", "--transient", "-u", "critical", "-g", agent().glyph,
-		"--body-text", body, title, "--action", button, "omarchy-agent-computer", "show")
+	args := []string{"omarchy-notification-send", "-p", "--transient", "-u", "critical", "-g", agent().glyph,
+		"--body-text", body, title, "--action", button, "omarchy-agent-computer"}
+	if s := sessionID(); s != "" {
+		args = append(args, "--desktop", s)
+	}
+	args = append(args, "show")
+	id, err := output(10*time.Second, "", args...)
 	if err != nil {
 		return fail("Could not notify the person: %v", err)
 	}

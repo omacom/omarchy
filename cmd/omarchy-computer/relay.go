@@ -530,7 +530,7 @@ func (r *relay) fromHyprland(line string) {
 		switch event {
 		case "activespecial":
 			comma := strings.LastIndex(data, ",")
-			if name, monitor := data[:max(comma, 0)], data[comma+1:]; name == agentWorkspace {
+			if name, monitor := data[:max(comma, 0)], data[comma+1:]; name == agentWorkspace() {
 				r.looking[monitor] = true
 			} else {
 				delete(r.looking, monitor)

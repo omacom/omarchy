@@ -265,7 +265,7 @@ func (a *pressing) turnTo() (bool, error) {
 // click clicks a control's center as a person would, only once its window has focus and nothing covers it.
 func (a *pressing) click(e *element, why string) error {
 	w := a.window
-	if w.Workspace == agentWorkspace {
+	if w.Workspace == agentWorkspace() {
 		// The person may be looking at it, or put it away mid-click: nothing on the agent's workspace is clicked.
 		return fail("%q %s, and it is on the agent's workspace, where nothing is clicked", e.Name, why)
 	}
@@ -360,7 +360,7 @@ const notEntered = "Enter was not sent: the field does not hold focus in its win
 
 // enter presses Return in a field that was filled, only while that has the focus.
 func (a *pressing) enter(d *deed) (*deed, error) {
-	ours := a.window.Workspace == agentWorkspace
+	ours := a.window.Workspace == agentWorkspace()
 	if err := guarded(a.ready); err != nil {
 		return nil, err
 	}
@@ -443,7 +443,7 @@ func (a *pressing) typeIn(text string) error {
 	// A Chromium field often has Text and Component but no EditableText. Its accessible can focus it without guessing where
 	// Chromium drew the input or asking the pointer to move.
 	focused := false
-	if w.Visible && w.Workspace != agentWorkspace {
+	if w.Visible && w.Workspace != agentWorkspace() {
 		if err := guarded(a.ready); err != nil {
 			return err
 		}

@@ -21,6 +21,7 @@
 # omarchy:subcommand=serve [--foreground] — Run commands from standard input in one process, a JSON object with verb and args per line, and answer each with a line of JSON
 # omarchy:subcommand=show — Bring the agent's desktop onto the person's screen
 # omarchy:subcommand=hide — Take the agent's desktop off the person's screen
+# omarchy:subcommand=stop — Close your own desktop and everything running on it
 # omarchy:subcommand=borrow <reason> [--timeout seconds] — Where your own desktop cannot run, ask the person to lend the screen, so the pointer verbs reach your windows until it is hidden again
 # omarchy:subcommand=ask <message> [--wait] [--timeout seconds] — Tell the person the agent needs them, with a button that shows the agent's desktop
 # omarchy:examples=omarchy agent computer launch omawrite | omarchy agent computer controls | omarchy agent computer press 1 --text 'Draft' | omarchy agent computer type 'Hello' | omarchy agent computer ask 'Please sign in to the site' --wait | omarchy agent computer controls --window Settings --foreground | omarchy agent computer press Search --text 'night light' --foreground | omarchy agent computer screenshot --window firefox --jpeg | omarchy agent computer do 'Turn off notifications' --window Settings

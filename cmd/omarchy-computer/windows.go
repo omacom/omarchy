@@ -333,7 +333,8 @@ func windowNamed(all []*window, name string) (*window, error) {
 // agentWindow is the one a command without --window means on the agent's workspace: the only one there, or the one last
 // listed where there are several.
 func agentWindow(all []*window) (*window, error) {
-	ours := slices.DeleteFunc(slices.Clone(all), func(w *window) bool { return w.Workspace != agentWorkspace })
+	ws := agentWorkspace()
+	ours := slices.DeleteFunc(slices.Clone(all), func(w *window) bool { return w.Workspace != ws })
 	switch len(ours) {
 	case 0:
 		return nil, notFound("Nothing is on the agent's workspace: start an app there with omarchy agent computer launch <app>, " +
@@ -349,7 +350,7 @@ func agentWindow(all []*window) (*window, error) {
 
 // mayAct refuses to act on the person's windows unless the agent was told to work in the foreground.
 func mayAct(w *window) error {
-	if foreground || w.Workspace == agentWorkspace {
+	if foreground || w.Workspace == agentWorkspace() {
 		return nil
 	}
 	return fail("%s is on the person's screen, and without --foreground you work only on your own workspace: start your own copy with "+
@@ -365,7 +366,7 @@ func focus(w *window) error {
 	if now := at(all, w.Address); now != nil {
 		w = now
 	}
-	if w.Workspace == agentWorkspace && !w.Visible {
+	if w.Workspace == agentWorkspace() && !w.Visible {
 		return fail("%s is on the agent's hidden workspace, and focusing it would put that workspace on the person's screen: "+
 			"press its controls, or give key or type its --window", w)
 	}

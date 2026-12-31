@@ -17,6 +17,8 @@ import (
 // commands do.
 func TestMain(m *testing.M) {
 	if os.Getenv("OMARCHY_TEST_BRIDGE") == "" {
+		// Pin default tests to a clean human session even when `go test` runs inside a coding agent.
+		os.Setenv("OMARCHY_AGENT_SESSION", "")
 		os.Exit(m.Run())
 	}
 	if chromium := os.Getenv("CHROMIUM"); chromium != "" { // of its own, without a desktop

@@ -78,7 +78,13 @@ func startHelper(dir string) (net.Conn, error) {
 		return nil, err
 	}
 	defer log.Close()
-	helper := exec.Command("/proc/self/exe", "helper")
+	var helper *exec.Cmd
+	// Apart from the agent, whose cgroup can end before its next message: the browser closes with its helper.
+	if group := ownGroup(); os.Getenv("OMARCHY_TEST_BRIDGE") == "" && len(group) > 0 {
+		helper = exec.Command(group[0], append(group[1:], "/proc/self/exe", "helper")...)
+	} else {
+		helper = exec.Command("/proc/self/exe", "helper")
+	}
 	helper.Stdout, helper.Stderr, helper.Dir = log, log, "/"
 	helper.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := helper.Start(); err != nil {

@@ -46,7 +46,7 @@ func clientOf(address, workspace string, pid int) object {
 }
 
 func TestLaunchLines(t *testing.T) {
-	hidden := `hl.dsp.exec_cmd([=[sh -c 'echo ]]']=], { workspace = "special:agent silent", focus_on_activate = false })`
+	hidden := `hl.dsp.exec_cmd([=[sh -c 'echo ]]']=], { workspace = "special:agent silent", focus_on_activate = false, render_unfocused = true })`
 	if got := execLua([]string{"sh", "-c", "echo ]]"}, true); got != hidden {
 		t.Error(got)
 	}
@@ -56,6 +56,7 @@ func TestLaunchLines(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", "/state")
 	line := privately([]string{"chromium", "https://example.com"})
 	if line[0] != "chromium" || !slices.Contains(line, "--disable-backgrounding-occluded-windows") ||
+		!slices.Contains(line, "--password-store=basic") ||
 		!slices.Contains(line, "--user-data-dir=/state/omarchy/computer/chromium") || line[len(line)-1] != "https://example.com" {
 		t.Error(line)
 	}
@@ -70,7 +71,7 @@ func TestLaunchTakesOnlyTheAgentsWindow(t *testing.T) {
 		}
 		return opens
 	})
-	opens = []object{clientOf("0xperson", "1", 0), clientOf("0xagent", agentWorkspace, 0)}
+	opens = []object{clientOf("0xperson", "1", 0), clientOf("0xagent", agentWorkspace(), 0)}
 	launched, err := launchApp([]string{"app", "--new"}, "")
 	if err != nil || launched["window"].(*window).Address != "0xagent" {
 		t.Fatal(launched, err)
@@ -101,7 +102,7 @@ func TestLaunchOfARunningProgram(t *testing.T) {
 	})
 	_, err := launch([]string{self}, true, time.Millisecond)
 	refused(t, err, 1, "person's screen")
-	on = []string{"1", agentWorkspace}
+	on = []string{"1", agentWorkspace()}
 	_, err = launch([]string{self}, true, time.Millisecond)
 	refused(t, err, 1, "agent's workspace")
 	on = nil // as an app in the tray
@@ -172,7 +173,7 @@ func TestLedTo(t *testing.T) {
 	previous := &window{Address: "0xd", Pid: 1, Workspace: "1", StableID: "old"}
 	replacement := &window{Address: "0xa", Pid: 1, Workspace: "1", StableID: "new"}
 	sibling := &window{Address: "0xb", Pid: 1, Workspace: "1", Focused: true}
-	own := &window{Address: "0xc", Pid: 1, Workspace: agentWorkspace}
+	own := &window{Address: "0xc", Pid: 1, Workspace: agentWorkspace()}
 	for _, c := range []struct {
 		name        string
 		on          *window
@@ -200,7 +201,7 @@ func TestAskWaitsForALookThatStartsAfterIt(t *testing.T) {
 	hyprlandSays(t, func(what string) string {
 		on := shown[0]
 		shown = shown[min(1, len(shown)-1):]
-		return plain([]object{{"name": "one", "specialWorkspace": object{"name": map[bool]string{true: agentWorkspace}[on]}}})
+		return plain([]object{{"name": "one", "specialWorkspace": object{"name": map[bool]string{true: agentWorkspace()}[on]}}})
 	})
 	before := requested
 	defer func() { requested = before }()
@@ -279,7 +280,9 @@ func TestScreenshotPoints(t *testing.T) {
 
 // Without --foreground a bare screenshot is of the agent's window, and never of the person's monitor.
 func TestBareScreenshot(t *testing.T) {
-	staged(t, func() []object { return []object{clientOf("0xagent", agentWorkspace, 1), clientOf("0xperson", "1", 2)} })
+	staged(t, func() []object {
+		return []object{clientOf("0xagent", agentWorkspace(), 1), clientOf("0xperson", "1", 2)}
+	})
 	if shot, err := screenshot(shotOptions{scale: 1}); err != nil || shot["window"].(seen).Address != "0xagent" || shot["monitor"] != nil {
 		t.Error(shot, err)
 	}
