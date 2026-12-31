@@ -348,6 +348,79 @@ ShellRoot {
       check(!service.fingerprintPaused, "unlock reset clears a pause so the next lock starts the reader")
       service.applyFingerprintProbe("Daemon is restarting")
       check(!recheck.running, "an unknown probe outside the lock cannot restart it")
+
+      // Clamshell mode: a built-in reader hidden behind a closed lid must not
+      // trigger the red unavailable error or retry loop, while an external
+      // reader that stays reachable keeps working and opening the lid restores
+      // normal probing and authentication.
+      service.resetAuthenticationState()
+      service.lockRequested = true
+      service.fingerprintConfigured = false
+      service.applyLaptopClosed(true)
+      service.applyFingerprintProbe("No devices available")
+      check(service.fingerprintLidHidden && !service.fingerprintUnavailable && !recheck.running,
+        "a missing reader while the lid is closed hides fingerprint instead of reporting unavailable")
+      check(service.fingerprintProbeStreak === 0, "a closed-lid probe miss does not advance the outage streak")
+
+      // Already enrolled from when the lid was open, then locked in clamshell.
+      service.resetAuthenticationState()
+      service.lockRequested = true
+      service.fingerprintConfigured = true
+      service.applyLaptopClosed(true)
+      service.applyFingerprintProbe("No devices available")
+      check(service.fingerprintConfigured && service.fingerprintLidHidden,
+        "a clamshell probe miss preserves enrollment while hiding fingerprint")
+      check(!service.fingerprintUnavailable && !service.fingerprintMonitoring,
+        "hiding for a closed lid suppresses the unavailable notice and stops monitoring")
+
+      // PAM failing to reach a reader while the lid is closed hides cleanly.
+      service.fingerprintLidHidden = false
+      service.fingerprintAuthenticating = true
+      service.fingerprintAttemptReachedDevice = false
+      service.settleFingerprintAttempt()
+      check(service.fingerprintLidHidden && !service.fingerprintUnavailable && !retry.running,
+        "an unreached PAM attempt with the lid closed hides fingerprint without retrying")
+      check(service.fingerprintUnreachedStreak === 0,
+        "an unreached PAM attempt with the lid closed does not advance the miss streak")
+
+      // Closing the lid mid-lock after a first miss clears the streak and stops
+      // retries before the unavailable threshold is reached.
+      service.resetAuthenticationState()
+      service.applyLaptopClosed(false)
+      service.lockRequested = true
+      service.fingerprintConfigured = true
+      service.fingerprintAuthenticating = true
+      service.fingerprintAttemptReachedDevice = false
+      service.settleFingerprintAttempt()
+      check(service.fingerprintUnreachedStreak === 1 && retry.running,
+        "a first miss before the lid check finishes starts normal backoff")
+      service.applyLaptopClosed(true)
+      check(service.fingerprintLidHidden && !service.fingerprintUnavailable && !retry.running,
+        "confirming a closed lid clears the miss streak and suppresses the unavailable notice")
+      check(service.fingerprintUnreachedStreak === 0, "confirming a closed lid resets the miss streak")
+
+      // An external USB reader stays usable while the lid is closed.
+      service.applyFingerprintProbe("Fingerprints for user test on External USB:\n - #0: right-index-finger")
+      check(service.fingerprintConfigured && !service.fingerprintLidHidden,
+        "a reachable external reader clears closed-lid suppression")
+      service.fingerprintAuthenticating = true
+      service.fingerprintAttemptReachedDevice = true
+      service.fingerprintAttemptFastError = false
+      service.applyLaptopClosed(true)
+      check(service.fingerprintReady && !service.fingerprintLidHidden,
+        "an active external reader stays ready while the lid is closed")
+      service.fingerprintAuthenticating = false
+      service.fingerprintAttemptReachedDevice = false
+
+      // Opening the lid restores normal fingerprint status and clears hiding.
+      service.applyFingerprintProbe("No devices available")
+      check(service.fingerprintLidHidden, "losing the reader while closed hides it again")
+      service.applyLaptopClosed(false)
+      check(!service.laptopClosed && !service.fingerprintLidHidden,
+        "opening the lid clears closed-lid suppression")
+      check(service.fingerprintMonitoring, "opening the lid restores fingerprint monitoring")
+      service.lockRequested = false
+      service.resetAuthenticationState()
     } finally {
       service.lockRequested = false
       service.resetAuthenticationState()

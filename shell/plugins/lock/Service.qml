@@ -42,9 +42,15 @@ Item {
   // fprintd is watched while locked with a reader enrolled, even while the
   // displays are blanked, so a touch during an active attempt can wake the
   // panel and show the scan.
-  readonly property bool fingerprintMonitoring: lockRequested && fingerprintConfigured
+  readonly property bool fingerprintMonitoring: lockRequested && fingerprintConfigured && !fingerprintLidHidden
   property bool passwordPamConfigured: false
   property bool fingerprintConfigured: false
+  // Lid shut right now (clamshell mode). A built-in reader hidden behind a
+  // closed lid is expected to be absent rather than broken, while an external
+  // USB reader stays usable whenever fprintd can still reach it.
+  property bool laptopClosed: false
+  property bool fingerprintProbeUnknown: false
+  property bool fingerprintLidHidden: false
   property int fingerprintUnreachedStreak: 0
   property bool fingerprintAttemptReachedDevice: false
   property bool fingerprintAttemptFastError: false
@@ -109,9 +115,11 @@ Item {
   }
   readonly property bool authenticating: authenticatingPassword || fingerprintAuthenticating
   // A prompt clears the unavailable notice before the attempt finishes.
-  readonly property bool fingerprintUnavailable: FingerprintModel.isUnavailable(fingerprintProbeStreak) || (fingerprintConfigured && (!fingerprintAttemptReachedDevice || fingerprintAttemptFastError) && FingerprintModel.isUnavailable(fingerprintUnreachedStreak))
+  // A reader absent while the laptop lid is closed is expected clamshell
+  // behaviour, not a broken sensor.
+  readonly property bool fingerprintUnavailable: !fingerprintLidHidden && (FingerprintModel.isUnavailable(fingerprintProbeStreak) || (fingerprintConfigured && (!fingerprintAttemptReachedDevice || fingerprintAttemptFastError) && FingerprintModel.isUnavailable(fingerprintUnreachedStreak)))
   // Enrollment alone does not mean this PAM conversation owns the reader.
-  readonly property bool fingerprintReady: fingerprintConfigured && fingerprintAuthenticating && fingerprintAttemptReachedDevice && !fingerprintAttemptFastError
+  readonly property bool fingerprintReady: !fingerprintLidHidden && fingerprintConfigured && fingerprintAuthenticating && fingerprintAttemptReachedDevice && !fingerprintAttemptFastError
 
   function realScreenCount() {
     var screens = Quickshell.screens || []
@@ -185,6 +193,55 @@ Item {
     posterProc.running = true
   }
 
+  function refreshLaptopClosed() {
+    if (laptopClosedProc.running) {
+      laptopClosedProc.recheck = true
+    } else {
+      laptopClosedProc.running = true
+    }
+  }
+
+  function hideFingerprintForClosedLid() {
+    if (!fingerprintLidHidden) logEvent("fingerprint-hidden: lid-closed")
+    fingerprintLidHidden = true
+    fingerprintProbeStreak = 0
+    fingerprintUnreachedStreak = 0
+    fingerprintRecheckTimer.stop()
+    fingerprintRetryTimer.stop()
+    fingerprintReachTimer.stop()
+    clearFingerprintScan()
+    clearFingerprintReject()
+    fingerprintAuthenticating = false
+    if (fingerprintPam.active) fingerprintPam.abort()
+  }
+
+  function applyLaptopClosed(closed) {
+    var wasClosed = laptopClosed
+    var wasHidden = fingerprintLidHidden
+    laptopClosed = !!closed
+
+    if (laptopClosed) {
+      if (!fingerprintReady && (fingerprintProbeUnknown || fingerprintProbeStreak > 0 || fingerprintUnreachedStreak > 0)) {
+        hideFingerprintForClosedLid()
+      }
+      return
+    }
+
+    if (wasHidden || wasClosed) {
+      fingerprintLidHidden = false
+      if (lockRequested) {
+        fingerprintProbeUnknown = false
+        refreshFingerprintStatus()
+        if (fingerprintConfigured && sessionLock.secure && !fingerprintPaused
+            && !fingerprintAuthenticating && !fingerprintPam.active && !fingerprintRetryTimer.running) {
+          startFingerprint()
+        }
+      } else if (previewVisible) {
+        refreshFingerprintStatus()
+      }
+    }
+  }
+
   function refreshFingerprintStatus() {
     if (!fingerprintCheckProc.running) fingerprintCheckProc.running = true
   }
@@ -193,6 +250,12 @@ Item {
   function applyFingerprintProbe(text) {
     var status = FingerprintModel.classifyProbe(text)
     if (status === "unknown") {
+      fingerprintProbeUnknown = true
+      if (laptopClosed) {
+        if (!fingerprintReady) hideFingerprintForClosedLid()
+        return
+      }
+      refreshLaptopClosed()
       if (fingerprintConfigured) return
       fingerprintProbeStreak += 1
       if (lockRequested) {
@@ -201,6 +264,8 @@ Item {
       }
       return
     }
+    fingerprintProbeUnknown = false
+    fingerprintLidHidden = false
     fingerprintProbeStreak = 0
     fingerprintRecheckTimer.stop()
     fingerprintConfigured = status === "yes"
@@ -239,6 +304,8 @@ Item {
     fingerprintLastSettleMs = 0
     fingerprintResumedAtMs = 0
     fingerprintProbeStreak = 0
+    fingerprintProbeUnknown = false
+    fingerprintLidHidden = false
     fingerprintPaused = false
     fingerprintSleptWhilePaused = false
     fingerprintRecheckTimer.stop()
@@ -265,6 +332,7 @@ Item {
 
     Qt.callLater(function() {
       root.refreshBackground()
+      root.refreshLaptopClosed()
       root.refreshFingerprintStatus()
     })
 
@@ -311,6 +379,7 @@ Item {
     }
     if (!wakeProcess.running) wakeProcess.running = true
     if (lockRequested) armBlankTimer(delayMs)
+    if (lockRequested && (laptopClosed || fingerprintLidHidden)) refreshLaptopClosed()
     resumeFingerprint()
     nudgeFingerprint()
   }
@@ -354,7 +423,7 @@ Item {
     } else {
       fingerprintRetryTimer.interval = Math.max(FingerprintModel.MATCH_RETRY_MS, fingerprintRetryDueMs - Date.now())
     }
-    if (lockRequested && fingerprintConfigured && !fingerprintAuthenticating) fingerprintRetryTimer.restart()
+    if (lockRequested && fingerprintConfigured && !fingerprintAuthenticating && !fingerprintLidHidden) fingerprintRetryTimer.restart()
   }
 
   // A resume brings no input to wake the lock, so after a lock request the
@@ -463,7 +532,7 @@ Item {
   }
 
   function startFingerprint() {
-    if (!lockRequested || !sessionLock.secure || !fingerprintConfigured || fingerprintPaused) return
+    if (!lockRequested || !sessionLock.secure || !fingerprintConfigured || fingerprintPaused || fingerprintLidHidden) return
     if (fingerprintPam.active || fingerprintAuthenticating) return
 
     fingerprintAuthenticating = true
@@ -487,6 +556,8 @@ Item {
     if (fingerprintAttemptReachedDevice) return
     fingerprintAttemptReachedDevice = true
     fingerprintAttemptPromptedAtMs = Date.now()
+    fingerprintProbeUnknown = false
+    fingerprintLidHidden = false
     fingerprintReachTimer.stop()
   }
 
@@ -576,6 +647,13 @@ Item {
     var now = Date.now()
     fingerprintAttemptFastError = !!deviceError && fingerprintAttemptReachedDevice && now - fingerprintAttemptPromptedAtMs < FingerprintModel.FAST_ERROR_MS
     var usableAttempt = fingerprintAttemptReachedDevice && !fingerprintAttemptFastError
+    if (!usableAttempt) {
+      if (laptopClosed) {
+        hideFingerprintForClosedLid()
+        return
+      }
+      refreshLaptopClosed()
+    }
     if (!usableAttempt && fingerprintSleepWatch.running
         && FingerprintModel.spannedSleep(now - fingerprintSleepWatch.lastTickMs, fingerprintSleepWatch.interval)) {
       noteFingerprintResumed()
@@ -651,7 +729,7 @@ Item {
         backgroundVersion: wallpaperRequest.version
         backgroundVersionPrefix: wallpaperRequest.versionPrefix
         wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
-        fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
+        fingerprintConfigured: !root.fingerprintLidHidden && (root.fingerprintConfigured || root.fingerprintUnavailable)
         fingerprintUnavailable: root.fingerprintUnavailable
         fingerprintReady: root.fingerprintReady
         fingerprintScanning: root.fingerprintScanning
@@ -694,10 +772,10 @@ Item {
       backgroundVersion: wallpaperRequest.version
       backgroundVersionPrefix: wallpaperRequest.versionPrefix
       wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
-      fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
+      fingerprintConfigured: !root.fingerprintLidHidden && (root.fingerprintConfigured || root.fingerprintUnavailable)
       fingerprintUnavailable: root.fingerprintUnavailable
       // Preview does not start a PAM conversation.
-      fingerprintReady: root.fingerprintConfigured
+      fingerprintReady: root.fingerprintConfigured && !root.fingerprintLidHidden
       fingerprintScanning: false
       fingerprintRejected: false
       authenticatingPassword: false
@@ -859,7 +937,7 @@ Item {
     id: fingerprintSleepWatch
     interval: 1000
     repeat: true
-    running: root.lockRequested && root.fingerprintConfigured && (!root.fingerprintPaused || root.fingerprintAuthenticating)
+    running: root.lockRequested && root.fingerprintConfigured && !root.fingerprintLidHidden && (!root.fingerprintPaused || root.fingerprintAuthenticating)
     property double lastTickMs: 0
     onRunningChanged: lastTickMs = Date.now()
     onTriggered: {
@@ -936,6 +1014,23 @@ Item {
       } else {
         root.videoPosterPath = exitCode === 0 ? String(posterOutput.text || "").trim() : ""
       }
+    }
+  }
+
+  // Same lid check as PolkitAgent and sudo's clamshell gate. Re-queued once
+  // if another trigger arrives mid-check so a lid edge is never dropped.
+  Process {
+    id: laptopClosedProc
+    objectName: "laptopClosedProc"
+    property bool recheck: false
+    command: ["omarchy-hw-laptop-closed"]
+    onExited: function(exitCode) {
+      if (recheck) {
+        recheck = false
+        running = true
+        return
+      }
+      root.applyLaptopClosed(exitCode === 0)
     }
   }
 
@@ -1130,6 +1225,7 @@ Item {
         root.resumeFingerprint()
         if (root.lockRequested) root.armBlankTimer()
       }
+      if (root.lockRequested || root.previewVisible) root.refreshLaptopClosed()
       root.knownScreenCount = screens
       root.requestSessionLock()
 
@@ -1217,6 +1313,7 @@ Item {
         passwordPam: root.passwordPamConfigured,
         fingerprint: root.fingerprintConfigured,
         fingerprintUnavailable: root.fingerprintUnavailable,
+        fingerprintLidHidden: root.fingerprintLidHidden,
         fingerprintReady: root.fingerprintReady,
         authenticating: root.authenticating,
         lastEvent: root.lastEvent,
@@ -1226,6 +1323,7 @@ Item {
 
     function preview(): string {
       root.refreshBackground()
+      root.refreshLaptopClosed()
       root.refreshFingerprintStatus()
       root.previewVisible = true
       return "ok"
