@@ -395,7 +395,7 @@ func agyRunUsage(agyBin, signIn string) ([]map[string]any, string) {
 	if err := os.MkdirAll(noBrowser, 0755); err != nil {
 		return nil, "error"
 	}
-	if err := os.WriteFile(filepath.Join(noBrowser, "xdg-open"), []byte("#!/bin/sh\nexit 0\n"), 0755); err != nil {
+	if err := os.Symlink("/usr/bin/true", filepath.Join(noBrowser, "xdg-open")); err != nil {
 		return nil, "error"
 	}
 
