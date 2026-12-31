@@ -360,6 +360,7 @@ printf 'custom about\n' >"$config/branding/about.txt"
 printf 'custom screensaver\n' >"$dotfiles/screensaver.txt"
 ln -s "$dotfiles/screensaver.txt" "$config/branding/screensaver.txt"
 ln -s "$rerun_home/.local/share/omarchy/themes/tokyo-night" "$config/themes/tokyo-night"
+ln -s "$rerun_home/.local/share/omarchy/themes/osaka-jade" "$config/themes/.old-theme"
 ln -sr "$rerun_home/.local/share/omarchy/themes/everforest" "$config/themes/everforest"
 ln -s "$dotfiles/.local/share/omarchy/themes/my-abs-theme" "$config/themes/my-abs-theme"
 ln -sr "$dotfiles/themes/my-rel-theme" "$config/themes/my-rel-theme"
@@ -387,7 +388,7 @@ run_user_setup "$rerun_home" || fail "Omarchy 4 upgrade user transition succeeds
   fail "Omarchy 4 upgrade preserves existing user branding files"
 pass "Omarchy 4 upgrade preserves existing user branding files"
 
-[[ ! -L $config/themes/tokyo-night && ! -L $config/themes/everforest ]] ||
+[[ ! -L $config/themes/tokyo-night && ! -L $config/themes/everforest && ! -L $config/themes/.old-theme ]] ||
   fail "Omarchy 4 upgrade removes legacy stock theme symlinks"
 [[ -L $config/themes/my-abs-theme && -L $config/themes/my-rel-theme && -d $config/themes/custom-dir ]] ||
   fail "Omarchy 4 upgrade preserves dotfiles-linked and directory user themes"

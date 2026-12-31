@@ -2064,6 +2064,7 @@ done
 if [[ -d $HOME/.config/omarchy/themes ]]; then
   (
     cd -P "$HOME/.config/omarchy/themes"
+    shopt -s dotglob
     for link in *; do
       [[ -L $link ]] || continue
       target=$(readlink -- "$link")
