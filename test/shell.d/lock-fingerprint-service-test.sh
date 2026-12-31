@@ -197,6 +197,8 @@ const onIsIdleBody = blockAfter(idleMonitorBlock, 'onIsIdleChanged:')
 // 1. fingerprintPam.onPamMessage: error messages end the scan and show the
 // rejection; non-error prompts mark the reader reached without rejecting.
 const pamState = {
+  FingerprintModel: requireFromRoot('shell/plugins/lock/FingerprintModel.js'),
+  message: 'Failed to match fingerprint',
   lockRequested: true,
   fingerprintPaused: false,
   fingerprintScanning: true,
@@ -228,6 +230,65 @@ assertEqual(pamState.reachedCount, 0, 'a PAM error message does not mark the dev
 pamState.firePamMessage(false)
 assertEqual(pamState.reachedCount, 1, 'a non-error PAM message marks the device reached')
 assertEqual(pamState.fingerprintRejectCount, 1, 'a non-error PAM message does not count as a rejection')
+
+// A reader that wants the password: an error message with no prompt before it.
+// It is no rejection, no unreachable reader, and nothing retries until the
+// lock is reset.
+const passwordState = {
+  Date, Math, FingerprintModel: pamState.FingerprintModel,
+  PamResult: { Success: 0, Error: 2 },
+  lockRequested: true, fingerprintConfigured: true, fingerprintPaused: false,
+  fingerprintAuthenticating: false, fingerprintPasswordRequired: false,
+  fingerprintAttemptReachedDevice: false, fingerprintAttemptFastError: false,
+  fingerprintUnreachedStreak: 2, fingerprintRejectCount: 0, starts: 0,
+  sessionLock: { secure: true },
+  fingerprintPam: { active: false, start() { passwordState.starts += 1; return true }, abort() {} },
+  fingerprintReachTimer: makeTimer(), fingerprintRetryTimer: makeTimer(),
+  fingerprintScanTimer: makeTimer(), fingerprintRejectTimer: makeTimer(),
+  fingerprintSleepWatch: { running: false },
+  logEvent() {},
+  noteFingerprintReachedDevice() {}
+}
+passwordState.root = passwordState
+const passwordContext = vm.createContext(passwordState)
+vm.runInContext(
+  ['startFingerprint', 'settleFingerprintAttempt', 'armFingerprintRetry', 'clearFingerprintScan',
+    'noteFingerprintRejected', 'noteFingerprintPasswordRequired', 'resetAuthenticationState']
+    .filter((name) => serviceQml.includes('function ' + name + '(')).map(fnSource).join('\n') +
+  `\nfunction firePamMessage(message, messageIsError) {${onPamMessageBody}}`,
+  passwordContext
+)
+passwordState.startFingerprint()
+passwordState.firePamMessage('Your password is required to enable Touch ID.', true)
+passwordState.settleFingerprintAttempt(true)
+assertEqual(passwordState.fingerprintPasswordRequired, true, 'the lock notes that the password is required')
+assertEqual(passwordState.fingerprintRejectCount, 0, 'asking for the password rejects no finger')
+assertEqual(passwordState.fingerprintUnreachedStreak, 0, 'a reader asking for the password is not unreachable')
+assertEqual(passwordState.fingerprintRetryTimer.running, false, 'no retry is armed while the password is required')
+passwordState.startFingerprint()
+assertEqual(passwordState.starts, 1, 'no attempt starts while the password is required')
+
+// A lockout right after a failed match leaves the rejection and its timer to
+// run out, so the display stays held for the rejection's whole moment.
+Object.assign(passwordState, { fingerprintPasswordRequired: false, fingerprintRejected: false })
+passwordState.startFingerprint()
+passwordState.firePamMessage('Failed to match fingerprint', true)
+passwordState.firePamMessage('Too many failed fingerprint attempts. Use your password.', true)
+passwordState.settleFingerprintAttempt(true)
+assertEqual(passwordState.fingerprintPasswordRequired, true, 'the lockout after a failed match asks for the password')
+assertEqual(passwordState.fingerprintRejected, true, 'the lockout keeps the rejection that holds the display')
+assertEqual(passwordState.fingerprintRejectTimer.running, true, 'the lockout leaves the rejection timer running')
+assertEqual(passwordState.fingerprintRejectCount, 1, 'the lockout itself counts no rejection')
+
+// Unlocking or locking anew resets it, and the reader is tried again.
+passwordState.starts = 1
+Object.assign(passwordState, {
+  passwordPam: { active: false },
+  fingerprintRecheckTimer: makeTimer(), fingerprintResumeTimer: makeTimer()
+})
+passwordState.resetAuthenticationState()
+passwordState.startFingerprint()
+assertEqual(passwordState.starts, 2, 'the next lock tries the reader again')
 
 // 2. lockIdleMonitor.onIsIdleChanged and idleBlankTimer.onTriggered: a finger
 // on the reader or a rejection's moment holds the display, even when input is

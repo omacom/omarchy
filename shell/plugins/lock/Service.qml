@@ -35,6 +35,9 @@ Item {
   // Counts rejections, so each one is shown even when the next lands while
   // the last one's red is still up: the flag above doesn't change then.
   property int fingerprintRejectCount: 0
+  // The reader takes no finger until a password is used. No attempt can
+  // change that, so none starts until the lock is next reset.
+  property bool fingerprintPasswordRequired: false
   // A finger on the reader, or the moment after a rejection, holds the idle
   // blank as a password check does: the countdown otherwise ran on through
   // the match and the retry, and the panel went dark under the finger.
@@ -232,6 +235,7 @@ Item {
     fingerprintScanning = false
     fingerprintRejected = false
     fingerprintRejectCount = 0
+    fingerprintPasswordRequired = false
     fingerprintUnreachedStreak = 0
     fingerprintAttemptFastError = false
     fingerprintAttemptPromptedAtMs = 0
@@ -463,7 +467,7 @@ Item {
   }
 
   function startFingerprint() {
-    if (!lockRequested || !sessionLock.secure || !fingerprintConfigured || fingerprintPaused) return
+    if (!lockRequested || !sessionLock.secure || !fingerprintConfigured || fingerprintPaused || fingerprintPasswordRequired) return
     if (fingerprintPam.active || fingerprintAuthenticating) return
 
     fingerprintAuthenticating = true
@@ -533,8 +537,8 @@ Item {
   // pulsing, and shows for a moment: pam_fprintd retries at once, and a
   // finger left on the reader is matched again within milliseconds, so a
   // rejection the next scan ended was never seen. Each one counts, so a
-  // rejection while the last one's red is still up shows too. The message's
-  // text is translated, so it isn't read.
+  // rejection while the last one's red is still up shows too. Most of these
+  // messages are translated, so their text doesn't tell them apart.
   // The rejection is set before the scan ends, so the display hold and the
   // pulse's reset never see a moment with neither.
   function noteFingerprintRejected() {
@@ -544,6 +548,19 @@ Item {
       fingerprintRejectCount += 1
       fingerprintRejectTimer.restart()
     }
+    clearFingerprintScan()
+  }
+
+  // The reader answered, so it is not unreachable, and it has judged no
+  // finger. The attempt that said so ends by itself.
+  function noteFingerprintPasswordRequired() {
+    if (!lockRequested) return
+    logEvent("fingerprint-password-required")
+    fingerprintPasswordRequired = true
+    fingerprintUnreachedStreak = 0
+    fingerprintAttemptFastError = false
+    fingerprintReachTimer.stop()
+    fingerprintRetryTimer.stop()
     clearFingerprintScan()
   }
 
@@ -570,7 +587,7 @@ Item {
     fingerprintAuthenticating = false
     fingerprintReachTimer.stop()
     clearFingerprintScan()
-    if (!lockRequested || !fingerprintConfigured) return
+    if (!lockRequested || !fingerprintConfigured || fingerprintPasswordRequired) return
 
     // An error can arrive before the sleep watcher notices the wall-clock gap.
     var now = Date.now()
@@ -657,6 +674,7 @@ Item {
         fingerprintScanning: root.fingerprintScanning
         fingerprintRejected: root.fingerprintRejected
         fingerprintRejectCount: root.fingerprintRejectCount
+        fingerprintPasswordRequired: root.fingerprintPasswordRequired
         authenticatingPassword: root.authenticatingPassword
         failureMessage: root.failureMessage
         failedAttempts: root.failedAttempts
@@ -761,7 +779,8 @@ Item {
     user: root.userName
 
     onPamMessage: {
-      if (messageIsError) root.noteFingerprintRejected()
+      if (FingerprintModel.requiresPassword(message)) root.noteFingerprintPasswordRequired()
+      else if (messageIsError) root.noteFingerprintRejected()
       else root.noteFingerprintReachedDevice()
     }
 
@@ -1218,6 +1237,7 @@ Item {
         fingerprint: root.fingerprintConfigured,
         fingerprintUnavailable: root.fingerprintUnavailable,
         fingerprintReady: root.fingerprintReady,
+        fingerprintPasswordRequired: root.fingerprintPasswordRequired,
         authenticating: root.authenticating,
         lastEvent: root.lastEvent,
         lastEventAt: root.lastEventAt

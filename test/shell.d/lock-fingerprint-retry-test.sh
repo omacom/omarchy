@@ -50,6 +50,15 @@ assert(model.isUnavailable(streak), 'a run of unreached attempts ends up unavail
 streak = model.nextStreak(streak, true)
 assert(!model.isUnavailable(streak), 'one reached attempt clears the unavailable state')
 
+// pam_fprintd's words for a reader that takes no finger until the password.
+for (const message of [
+  'Your password is required to enable Touch ID.',
+  'Your password is required to use Touch ID.',
+  'Too many failed fingerprint attempts. Use your password.'
+]) assert(model.requiresPassword(message), 'asks for the password: ' + message)
+assert(!model.requiresPassword('Failed to match fingerprint'), 'a rejected finger does not ask for the password')
+assert(!model.requiresPassword('An unknown error occurred'), 'a reader error does not ask for the password')
+
 // Presence nudge: it only collapses a backed-off wait, and only once per
 // cooldown, so a moving cursor cannot respin the loop.
 const backedOff = model.retryDelayMs(2)

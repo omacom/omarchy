@@ -30,6 +30,20 @@ var MONITOR_RESTART_BASE_MS = 1000
 var MONITOR_RESTART_CAP_MS = 60000
 var MONITOR_RESTART_GRACE_EXITS = 4
 
+// What pam_fprintd says when the reader takes no finger until a password has
+// been used: after a restart, once its credential lapses, or after too many
+// failed matches. These come from patched fprintd builds (Apple Touch ID),
+// whose catalogs don't translate them, so they arrive in English.
+var PASSWORD_REQUIRED_MESSAGES = [
+  "Your password is required to enable Touch ID.",
+  "Your password is required to use Touch ID.",
+  "Too many failed fingerprint attempts. Use your password."
+]
+
+function requiresPassword(message) {
+  return PASSWORD_REQUIRED_MESSAGES.indexOf(String(message || "").trim()) !== -1
+}
+
 function monitorRestartDelayMs(quickExits) {
   var exp = Math.max(0, quickExits - MONITOR_RESTART_GRACE_EXITS)
   return Math.min(MONITOR_RESTART_CAP_MS, MONITOR_RESTART_BASE_MS * Math.pow(2, exp))
@@ -121,6 +135,7 @@ if (typeof module !== "undefined") {
     MONITOR_RESTART_GRACE_EXITS: MONITOR_RESTART_GRACE_EXITS,
     monitorRestartDelayMs: monitorRestartDelayMs,
     parseFingerPresent: parseFingerPresent,
+    requiresPassword: requiresPassword,
     spannedSleep: spannedSleep,
     classifyProbe: classifyProbe,
     inResumeGrace: inResumeGrace,
