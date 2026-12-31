@@ -28,10 +28,9 @@ installed_version() {
 
 # Everyone gets these. gh comes with Setup > Git, Hunk, Basecamp, HEY and
 # Cloudflare from Install > CLI, and each coding agent from Install > AI > CLI.
-# Optional CLIs and the user's configured default agent become packages when in
-# use, while other legacy coding agents require explicit interactive opt-in so
-# unused mise leftovers are never installed silently. The lists are read first
-# and installed in one go, with the terminal still on stdin for sudo.
+# A leftover mise install alone doesn't mean the user chose that agent. Only
+# install a missing agent package for their configured default. Collect the
+# packages first so the terminal stays on stdin for sudo.
 packages=(playwright-cli uv)
 # A Node already there, like the nodejs-lts-jod bitwarden-cli needs, serves as
 # well, and the nodejs package would conflict with it.
@@ -52,15 +51,7 @@ hey-cli hey-cli
 npm:cf cloudflare-cli
 EOF
 
-default_agent=""
-if [[ -f $HOME/.config/omarchy/defaults/agent ]]; then
-  read -r default_agent <"$HOME/.config/omarchy/defaults/agent" || true
-fi
-
-declare -A agent_tools=()
-declare -A agent_packages=()
-agent_candidates=()
-agent_options=()
+default_agent=$(omarchy-default-agent)
 skipped_agents=()
 while read -r tool agent; do
   if from_omarchy "$tool"; then
@@ -76,23 +67,15 @@ while read -r tool agent; do
       done
     fi
     package=$(omarchy-install-ai-cli --package "$agent")
-    # Already installed as a system package: retire only the stale mise copy.
-    if omarchy-pkg-present "$package"; then
-      retired+=("$tool")
-      continue
-    fi
-    # The user's configured default agent was explicitly chosen; migrate it to
-    # its package so reshimming never silently disables it.
-    if [[ -n $default_agent && $agent == "$default_agent" ]]; then
+    if ! omarchy-pkg-present "$package"; then
+      if [[ $agent != "$default_agent" ]]; then
+        skipped_agents+=("$agent")
+        continue
+      fi
       echo "Migrating default coding agent $agent to package $package"
       packages+=("$package")
-      retired+=("$tool")
-      continue
     fi
-    agent_tools["$agent"]=$tool
-    agent_packages["$agent"]=$package
-    agent_candidates+=("$agent")
-    agent_options+=("$agent ($package)"$'\t'"$agent")
+    retired+=("$tool")
   fi
 done <<'EOF'
 amp amp
@@ -115,33 +98,6 @@ opencode opencode
 ori ori
 qwen qwen
 EOF
-
-if (( ${#agent_candidates[@]} > 0 )); then
-  declare -A chosen_agents=()
-  if [[ ! -f $HOME/.local/state/omarchy/preinstalls-removed ]] &&
-    ! omarchy-mise-default-tools opted-out &&
-    [[ ${OMARCHY_UPDATE_UNATTENDED:-0} != "1" && -t 0 && -t 2 ]]; then
-    echo "Legacy Omarchy mise installs were found for coding agents: ${agent_candidates[*]}." >&2
-    echo "Omarchy no longer declares these tools in mise. Unselected agents may stop working even if their mise shims remain on PATH." >&2
-    echo "Existing settings and sign-ins are preserved; restore any skipped agent later via Install > AI > CLI (omarchy install ai cli <agent>) or your own mise config." >&2
-    selected=$(gum choose --no-limit --label-delimiter $'\t' \
-      --header "Select coding agents to install as packages (Tab or x to toggle, Enter to confirm):" \
-      "${agent_options[@]}" || true)
-    while IFS= read -r agent; do
-      [[ -n $agent && -n ${agent_packages[$agent]:-} ]] || continue
-      chosen_agents["$agent"]=1
-    done <<<"$selected"
-  fi
-
-  for agent in "${agent_candidates[@]}"; do
-    if [[ -n ${chosen_agents[$agent]:-} ]]; then
-      packages+=("${agent_packages[$agent]}")
-      retired+=("${agent_tools[$agent]}")
-    else
-      skipped_agents+=("$agent")
-    fi
-  done
-fi
 
 omarchy-pkg-add "${packages[@]}" || exit 1
 for tool in "${retired[@]}"; do
