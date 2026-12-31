@@ -2,6 +2,7 @@ import importlib.machinery
 import importlib.util
 import os
 import socket
+import ssl
 import struct
 import tempfile
 import unittest
@@ -27,9 +28,13 @@ class CaptiveDnsTests(unittest.TestCase):
     self.tmp = tempfile.TemporaryDirectory()
     self.root = Path(self.tmp.name)
     self.conf = self.root / "20-omarchy-dns.conf"
+    self.resolved_conf = self.root / "resolved.conf"
+    self.resolved_conf_dir = self.root / "resolved.conf.d"
     self.state = self.root / "state"
     self.conf.write_text("[global-dns]\n\n[global-dns-domain-*]\nservers=1.1.1.1,2606:4700:4700::1111\n")
     mod.NM_DNS_CONF = self.conf
+    mod.RESOLVED_CONF = self.resolved_conf
+    mod.RESOLVED_CONF_DIR = self.resolved_conf_dir
     mod.STATE_DIR = self.state
 
   def tearDown(self):
@@ -64,6 +69,144 @@ class CaptiveDnsTests(unittest.TestCase):
     self.assertTrue(ok)
     if hasattr(socket, "SO_BINDTODEVICE"):
       fake_sock.setsockopt.assert_called_once_with(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, b"wlan0\x00")
+
+  def test_read_resolved_dot_config_parses_mode_sni_and_dropins(self):
+    self.resolved_conf.write_text(
+      "[Resolve]\n"
+      "DNS=1.1.1.1#cloudflare-dns.com 2606:4700:4700::1111#cloudflare-dns.com\n"
+      "DNSOverTLS=opportunistic\n"
+    )
+    self.resolved_conf_dir.mkdir()
+    (self.resolved_conf_dir / "10-strict.conf").write_text("[Resolve]\nDNSOverTLS=yes\n")
+
+    mode, sni = mod.read_resolved_dot_config()
+    self.assertEqual(mode, "yes")
+    self.assertEqual(sni, {"1.1.1.1": "cloudflare-dns.com", "2606:4700:4700::1111": "cloudflare-dns.com"})
+
+  def test_probe_pinned_servers_opportunistic_succeeds_via_dot_when_udp53_blocked(self):
+    self.resolved_conf.write_text(
+      "[Resolve]\n"
+      "DNS=1.1.1.1#cloudflare-dns.com\n"
+      "DNSOverTLS=opportunistic\n"
+    )
+    with (
+      mock.patch.object(mod, "probe_dot", return_value=True) as dot_mock,
+      mock.patch.object(mod, "probe_udp", return_value=False) as udp_mock,
+    ):
+      ok = mod.probe_pinned_servers(["1.1.1.1"], dev="wlan0")
+
+    self.assertTrue(ok)
+    dot_mock.assert_called_once()
+    self.assertEqual(dot_mock.call_args.kwargs["sni"], "cloudflare-dns.com")
+    self.assertEqual(dot_mock.call_args.kwargs["dev"], "wlan0")
+    udp_mock.assert_not_called()
+
+  def test_probe_pinned_servers_opportunistic_falls_back_to_udp_when_dot_blocked(self):
+    self.resolved_conf.write_text(
+      "[Resolve]\n"
+      "DNS=1.1.1.1#cloudflare-dns.com\n"
+      "DNSOverTLS=opportunistic\n"
+    )
+    with (
+      mock.patch.object(mod, "probe_dot", return_value=False) as dot_mock,
+      mock.patch.object(mod, "probe_udp", return_value=True) as udp_mock,
+    ):
+      ok = mod.probe_pinned_servers(["1.1.1.1"], dev="wlan0")
+
+    self.assertTrue(ok)
+    dot_mock.assert_called_once()
+    udp_mock.assert_called_once()
+
+  def test_probe_pinned_servers_strict_dot_rejects_udp53_fallback(self):
+    self.resolved_conf.write_text(
+      "[Resolve]\n"
+      "DNS=1.1.1.1#cloudflare-dns.com\n"
+      "DNSOverTLS=yes\n"
+    )
+    with (
+      mock.patch.object(mod, "probe_dot", return_value=False) as dot_mock,
+      mock.patch.object(mod, "probe_udp", return_value=True) as udp_mock,
+    ):
+      ok = mod.probe_pinned_servers(["1.1.1.1"], dev="wlan0")
+
+    self.assertFalse(ok)
+    dot_mock.assert_called_once()
+    udp_mock.assert_not_called()
+
+  def test_probe_pinned_servers_explicit_dot_scheme_probes_dot_only(self):
+    self.conf.write_text("[global-dns]\n\n[global-dns-domain-*]\nservers=dns+tls://9.9.9.9#dns.quad9.net\n")
+    with (
+      mock.patch.object(mod, "probe_dot", return_value=True) as dot_mock,
+      mock.patch.object(mod, "probe_udp", return_value=False) as udp_mock,
+    ):
+      ok = mod.probe_pinned_servers(["9.9.9.9"], dev="wlan0")
+
+    self.assertTrue(ok)
+    dot_mock.assert_called_once()
+    self.assertEqual(dot_mock.call_args.kwargs["sni"], "dns.quad9.net")
+    udp_mock.assert_not_called()
+
+  def test_probe_pinned_servers_dot_no_skips_dot_probe(self):
+    self.resolved_conf.write_text("[Resolve]\nDNSOverTLS=no\n")
+    with (
+      mock.patch.object(mod, "probe_dot", return_value=True) as dot_mock,
+      mock.patch.object(mod, "probe_udp", return_value=False) as udp_mock,
+    ):
+      ok = mod.probe_pinned_servers(["1.1.1.1"], dev="wlan0")
+
+    self.assertFalse(ok)
+    dot_mock.assert_not_called()
+    udp_mock.assert_called_once()
+
+  def test_probe_dot_verifies_tls_binds_device_and_reads_fragmented_reply(self):
+    query = mod.build_dns_query("ping.omacom.io")
+    reply = make_dns_reply(query, rcode=0, ancount=1)
+    framed = struct.pack("!H", len(reply)) + reply
+
+    raw_sock = mock.MagicMock()
+    raw_sock.__enter__.return_value = raw_sock
+    tls_sock = mock.MagicMock()
+    tls_sock.__enter__.return_value = tls_sock
+    stream = bytearray(framed)
+
+    def fake_recv(n):
+      take = min(n, 3, len(stream))
+      chunk = bytes(stream[:take])
+      del stream[:take]
+      return chunk
+
+    tls_sock.recv.side_effect = fake_recv
+
+    fake_ctx = mock.MagicMock()
+    fake_ctx.wrap_socket.return_value = tls_sock
+
+    with (
+      mock.patch.object(mod.socket, "socket", return_value=raw_sock),
+      mock.patch.object(mod.ssl, "create_default_context", return_value=fake_ctx),
+    ):
+      ok = mod.probe_dot("1.1.1.1", query, sni="cloudflare-dns.com", dev="wlan0")
+
+    self.assertTrue(ok)
+    raw_sock.connect.assert_called_once_with(("1.1.1.1", 853))
+    fake_ctx.wrap_socket.assert_called_once_with(raw_sock, server_hostname="cloudflare-dns.com")
+    tls_sock.sendall.assert_called_once_with(struct.pack("!H", len(query)) + query)
+    if hasattr(socket, "SO_BINDTODEVICE"):
+      raw_sock.setsockopt.assert_called_once_with(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, b"wlan0\x00")
+
+  def test_probe_dot_rejects_tls_verification_failure(self):
+    query = mod.build_dns_query("ping.omacom.io")
+    raw_sock = mock.MagicMock()
+    raw_sock.__enter__.return_value = raw_sock
+    fake_ctx = mock.MagicMock()
+    fake_ctx.wrap_socket.side_effect = ssl.SSLCertVerificationError("self-signed")
+
+    with (
+      mock.patch.object(mod.socket, "socket", return_value=raw_sock),
+      mock.patch.object(mod.ssl, "create_default_context", return_value=fake_ctx),
+    ):
+      ok = mod.probe_dot("1.1.1.1", query, sni="cloudflare-dns.com", dev="wlan0")
+
+    self.assertFalse(ok)
 
   def test_connected_links_skips_full_links_and_keeps_dual_stack_dns_and_search_domains(self):
     def fake_run(argv, check=False):
