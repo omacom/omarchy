@@ -879,6 +879,7 @@
   "vm.noInstances": "No instances yet",
   "vm.stop": "Stop",
   "vm.start": "Start",
+  "vm.resume": "Resume",
   "vm.warm": {
     "one": "%1 warm",
     "other": "%1 warm"
@@ -891,6 +892,7 @@
   "vm.openingScreen": "Opening Screen for %1…",
   "vm.openingTerminal": "Opening Terminal for %1…",
   "vm.startingVm": "Starting %1…",
+  "vm.resumingVm": "Resuming %1…",
   "vm.stoppingVm": "Stopping %1…",
   "vm.memory": "RAM %1 / %2",
   "vm.scratch": "Scratch",

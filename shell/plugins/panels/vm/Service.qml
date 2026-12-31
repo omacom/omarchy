@@ -180,6 +180,10 @@ Singleton {
     runVmAction(vmName, "start", I18n.t("vm.startingVm").arg(vmName))
   }
 
+  function resumeVM(vmName) {
+    runVmAction(vmName, "resume", I18n.t("vm.resumingVm").arg(vmName))
+  }
+
   function stopVM(vmName) {
     runVmAction(vmName, "stop", I18n.t("vm.stoppingVm").arg(vmName))
   }

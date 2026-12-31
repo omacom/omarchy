@@ -145,7 +145,12 @@ exec {release}<>"$SCRATCH_HOME/release"
 cat >"$SCRATCH_BIN/omamox" <<'SH'
 #!/bin/bash
 case "$*" in
-  panel-status) echo '{"daemon_running":true,"has_base_image":true,"vms":[{"name":"demo","state":"stopped"}]}' ;;
+  panel-status)
+    state=paused
+    [[ -e $HOME/resumed ]] && state=running
+    printf '{"daemon_running":true,"has_base_image":true,"vms":[{"name":"nap","state":"%s"},{"name":"demo","state":"stopped"}]}\n' "$state"
+    ;;
+  'resume nap') touch "$HOME/resumed" ;;
   'start demo')
     echo pending >"$HOME/events"
     read -r -t 10 <"$HOME/release" && echo finished >"$HOME/events"
@@ -165,13 +170,17 @@ scratch_ipc omarchy.vm open || fail "VM panel is available on a cloned bar" "$(<
 wait_scratch_layer omarchy-keyboard-panel mapped || fail "VM panel opens"
 scratch_ipc shell listPlugins | jq -e 'any(.[]; .id == "test.bar" and .active)' >/dev/null ||
   fail "VM panel opened without the cloned bar" "$(<"$SCRATCH_LOG")"
-for _ in {1..60}; do
-  status=$(scratch_ipc omarchy.vm status)
-  [[ $status == "Idle" ]] && break
-  sleep 0.05
-done
-[[ $status == "Idle" ]] || fail "VM panel loads the stopped VM"
+wait_vm_status() {
+  for _ in {1..60}; do
+    [[ $(scratch_ipc omarchy.vm status) == "$1" ]] && return 0
+    sleep 0.05
+  done
+  return 1
+}
+wait_vm_status "Idle" || fail "VM panel loads the paused and stopped VMs"
 wtype -k Down -k Down -k Return
+wait_vm_status "Running: 1" || fail "Resume reaches omamox for the paused VM"
+wtype -k Down -k Return
 read -r -t 3 -u "$events" && [[ $REPLY == "pending" ]] || fail "Start reaches omamox"
 [[ $(scratch_ipc shell setPluginEnabled omarchy.vm false) == "ok" ]] || fail "remove VM widget"
 wait_scratch_layer omarchy-keyboard-panel absent || fail "removing the widget dismisses its panel"

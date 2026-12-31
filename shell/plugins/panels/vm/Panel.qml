@@ -34,7 +34,8 @@ Panel {
     screen: { glyph: "󰍹", label: Commons.I18n.t("vm.screen") },
     terminal: { glyph: "󰞷", label: Commons.I18n.t("vm.terminal") },
     stop: { glyph: "󰓛", label: Commons.I18n.t("vm.stop") },
-    start: { glyph: "󰐊", label: Commons.I18n.t("vm.start") }
+    start: { glyph: "󰐊", label: Commons.I18n.t("vm.start") },
+    resume: { glyph: "󰐊", label: Commons.I18n.t("vm.resume") }
   })
   readonly property string poolText: omamox.pool.ready > 0
     ? Commons.I18n.tn("vm.warm", omamox.pool.ready).arg(Commons.I18n.formatNumber(omamox.pool.ready))
@@ -51,6 +52,7 @@ Panel {
     if (section === "scratch") return ["screen", "terminal"]
     if (section === "vms") {
       var vm = omamox.vms[index]
+      if (vm && vm.state === "paused") return ["resume"]
       return vm && vm.running ? ["screen", "terminal", "stop"] : ["start"]
     }
     return ["row"]
@@ -174,7 +176,8 @@ Panel {
 
   function activateVm(vm, stop) {
     if (!vm || vm.busyState || omamox.pendingVmName === vm.name) return
-    if (!vm.running) omamox.startVM(vm.name)
+    if (vm.state === "paused") omamox.resumeVM(vm.name)
+    else if (!vm.running) omamox.startVM(vm.name)
     else if (stop === "terminal") triggerOpenTerminal(vm.name)
     else if (stop === "stop") omamox.stopVM(vm.name)
     else triggerOpenScreen(vm.name)
@@ -454,7 +457,7 @@ Panel {
                     foreground: root.foreground
                     hoverColor: modelData === "stop" ? root.urgent : root.foreground
                     fontFamily: root.fontFamily
-                    enabled: vmRow.available && !(omamox.actionBusy && (modelData === "stop" || modelData === "start"))
+                    enabled: vmRow.available && (!omamox.actionBusy || modelData === "screen" || modelData === "terminal")
                     hasCursor: root.hasVmStop(vmRow.index, modelData)
                     onHovered: function(on) { if (on) root.setCursor("vms", modelData, vmRow.index) }
                     onClicked: root.activateVm(vmRow.modelData, modelData)
