@@ -727,6 +727,8 @@ Item {
   }
 
   function deliver(key, row) {
+    // A replacement no longer waits for the picture of the card it took over.
+    liveKeys[key].pictureEntry = null
     // Quiet (manual Do Not Disturb or a fullscreen window on the target display)
     // still records it (unless ephemeral), straight to history.
     var muted = Delivery.quietReason(row, doNotDisturb, fullscreenOn(targetDisplayName))
@@ -1521,10 +1523,24 @@ Item {
   // `save` writes the file, and runs only while there is a row to own it.
   function finishPicture(job, save) {
     if (!job || pictureJob !== job) return
-    if (save && storedEntry(job.key) && save(Store.pictureFile(pictureDir, job.key))) {
+    var entry = storedEntry(job.key)
+    var path = Store.pictureFile(pictureDir, job.key)
+    if (save && entry && save(path)) {
       pictureFiles[job.key + ".png"] = true
       liveEntries = Store.markPictured(liveEntries, job.key)
       historyEntries = Store.markPictured(historyEntries, job.key)
+      // Opening history can itself wake the keeper on a fullscreen display.
+      // Fill in every copy of this entry, even one still waiting for insertion.
+      for (var key in liveKeys) {
+        var pending = liveKeys[key]
+        if (pending.pictureEntry !== entry) continue
+        pending.pictureEntry = null
+        if (pending.row) pending.row.image = path
+        else {
+          var at = rowIndexFor(key)
+          if (at >= 0) toasts.setProperty(at, "image", path)
+        }
+      }
       saveSoon("live")
       saveSoon("history")
     }
@@ -1832,6 +1848,8 @@ Item {
         row.groupKey = Markup.regroup(row)
       }
       if (!reserveLive(row.key)) break
+      // Replays can have different display keys but share the same stored entry.
+      if (!row.image) liveKeys[row.key].pictureEntry = rows[i]
       if (replay) unpark(row.key)
       showRow(row)
     }
@@ -2049,7 +2067,11 @@ Item {
         fillMode: Image.PreserveAspectFit
         asynchronous: true
         cache: false
+        // Mapping the surface can reload the same image at a new scale while
+        // a grab is in flight. The earlier grab can come back transparent.
+        property int loadRevision: 0
         onStatusChanged: {
+          var revision = ++loadRevision
           var asked = job
           if (!asked) return
           if (status === Image.Error) {
@@ -2059,6 +2081,7 @@ Item {
             // result, and a grab is multiplied by the display's scale.
             var scale = Store.pictureScale(implicitWidth, implicitHeight, Screen.devicePixelRatio)
             var started = grabToImage(function(result) {
+              if (revision !== keeper.loadRevision) return
               service.finishPicture(asked, function(path) { return result.saveToFile(path) })
             }, Qt.size(implicitWidth * scale, implicitHeight * scale))
             if (!started) service.finishPicture(asked, null)

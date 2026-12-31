@@ -1691,11 +1691,37 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   eq(s.pictureQueue, [])
   s.sweepPictures()
   eq(s.removed, ['/state/images/gone.src'])
+  // Opening history over fullscreen lets the keeper draw. A second replay
+  // gets a different key, and a third can still be waiting for insertion.
+  s.replayHistory()
+  s.replayHistory()
+  s.drainCallLater()
+  assert.equal(new Set(s.toasts.rows.map(r => r.key)).size, 2)
+  assert.deepEqual(s.toasts.rows.map(r => r.image), ['', ''])
+  s.replayHistory()
   s.finishPicture(s.pictureJob, () => true)
+  s.drainCallLater()
   assert.equal(s.historyEntries[0].pictured, true)
+  assert.deepEqual(s.toasts.rows.map(r => r.image), Array(3).fill('/state/images/n1.png'))
   s.removed.length = 0
   s.sweepPictures()
   eq(s.removed, ['/state/images/n1.src', '/state/images/n1.src.tmp'])
+}
+
+{ // A transient replacement takes over one replay while the other still waits for the original picture.
+  const s = newCapacityScope()
+  const n = Object.assign(s.fakeNotification(1, 'Original'), { image: '/tmp/a.png' })
+  s.doNotDisturb = true
+  s.admit(n)
+  s.doNotDisturb = false
+  const file = Store.pictureFile(s.pictureDir, s.historyEntries[0].key)
+  s.replayHistory()
+  s.replayHistory()
+  s.drainCallLater()
+  n.replace({ summary: 'Replacement', hints: { transient: true }, image: '/tmp/b.png' })
+  s.drainCallLater()
+  s.finishPicture(s.pictureJob, () => true)
+  assert.deepEqual(s.toasts.rows.map(r => [r.summary, r.image]), [['Original', file], ['Replacement', '/tmp/b.png']])
 }
 
 { // An update to a sender kept open for its picture arrives as a new card.

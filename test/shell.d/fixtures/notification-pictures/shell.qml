@@ -12,7 +12,7 @@ ShellRoot {
   readonly property string pictures: Quickshell.env("HOME") + "/.local/state/omarchy/notifications/images"
   readonly property string sent: Quickshell.env("OMARCHY_NOTIFICATION_TEST_IMAGE")
   property var svc: null
-  property var kept: []
+  property string stashedPicture: ""
   property int step: 0
   property int ticks: 0
 
@@ -83,6 +83,18 @@ ShellRoot {
   }
   FloatingWindow { id: game; visible: false; fullscreen: true }
   Process { id: forget; command: ["rm", "-f", root.sent] }
+  Process {
+    id: checkPicture
+    command: ["magick", root.stashedPicture, "-format", "%[fx:p{w/2,h/2}.a>0]", "info:"]
+    stdout: StdioCollector { id: opaque; waitForEnd: true }
+    onExited: function(code) {
+      if (code !== 0 || opaque.text !== "1") { root.finish("the recovered picture was blank"); return }
+      root.svc.clearAll("dismissed", true)
+      root.svc.historyEntries = []
+      root.svc.saveSoon("history")
+      root.step = 14
+    }
+  }
 
   Timer {
     id: clock
@@ -103,7 +115,6 @@ ShellRoot {
                  && !svc.unsaved.live && root.listing.split("\n").length === 2) {
         // 512x256 is drawn down to fit, and tiny pixels are not blown up.
         if (!/256 x 128/.test(root.listing) || !/ 2 x 2/.test(root.listing)) { root.finish("sizes: " + root.listing); return }
-        root.kept = svc.liveEntries.map(function(entry) { return entry.key })
         root.step = 3
         forget.running = true
         root.svc = null
@@ -135,6 +146,7 @@ ShellRoot {
       } else if (root.step === 8 && /\.src /.test(root.listing) && svc.pictureHolds.length === 0 && !silenced.running && !svc.unsaved.history) {
         if (root.pictured(svc.historyEntries) !== 3) { root.finish("drawn under a fullscreen window"); return }
         // A restart before the copy is drawn, with the sender's file gone.
+        root.stashedPicture = root.pictures + "/" + svc.historyEntries[0].key + ".png"
         root.step = 9
         forget.running = true
         root.svc = null
@@ -147,13 +159,13 @@ ShellRoot {
         root.step = 11
         pixels.running = true
       } else if (root.step === 11 && svc.pictureHolds.length === 1) {
+        // Opening history brings the surface back while the game is still fullscreen.
         root.step = 12
-        game.visible = false
+        svc.replayHistory()
       } else if (root.step === 12 && root.pictured(svc.historyEntries) === 5 && svc.pictureHolds.length === 0 && !/\.src /.test(root.listing)) {
         root.step = 13
-        svc.historyEntries = []
-        svc.saveSoon("history")
-      } else if (root.step === 13 && root.listing === "") {
+        checkPicture.running = true
+      } else if (root.step === 14 && root.listing === "") {
         root.finish("")
       }
     }
