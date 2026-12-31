@@ -2,7 +2,7 @@
 
 # omarchy:summary=Keep /var/lib/containerd and /var/lib/docker in their own btrfs subvolumes out of root snapshots
 # omarchy:group=apply
-# omarchy:args=[--migrate] [--stop-containers] [--if-empty]
+# omarchy:args=[--migrate|--reattach] [--stop-containers] [--if-empty]
 # omarchy:requires-sudo=true
 # omarchy:hidden=true
 
@@ -17,6 +17,7 @@ set -euo pipefail
 
 orig_args=("$@")
 migrate=0
+reattach=0
 stop_containers=0
 if_empty=0
 
@@ -24,6 +25,10 @@ while (( $# > 0 )); do
   case "$1" in
     --migrate)
       migrate=1
+      shift
+      ;;
+    --reattach)
+      reattach=1
       shift
       ;;
     --stop-containers)
@@ -36,7 +41,7 @@ while (( $# > 0 )); do
       ;;
     -h | --help)
       cat <<'USAGE'
-Usage: omarchy-apply-docker [--migrate] [--stop-containers] [--if-empty]
+Usage: omarchy-apply-docker [--migrate|--reattach] [--stop-containers] [--if-empty]
 
 Create top-level @containerd and @docker btrfs subvolumes and record them in
 /etc/fstab so Snapper snapshots and root rollbacks leave container images and
@@ -44,8 +49,13 @@ volumes alone.
 
 --migrate          stop Docker and containerd, reflink-copy existing data into
                    the new subvolumes, mount them live, and update /etc/fstab.
---stop-containers  allow --migrate to stop running Docker containers instead
-                   of exiting with status 2.
+--reattach         remount existing committed @containerd and @docker
+                   subvolumes (for example after restoring a pre-migration
+                   snapshot), restore their /etc/fstab entries, and remove the
+                   older shadowed copy on @.
+--stop-containers  allow --migrate or --reattach to stop running Docker
+                   containers via docker stop and restart them afterward
+                   instead of exiting with status 2.
 --if-empty         skip quietly (exit 0) if a target already contains data on @.
 USAGE
       exit 0
@@ -56,6 +66,21 @@ USAGE
       ;;
   esac
 done
+
+if (( migrate && reattach )); then
+  echo "omarchy-apply-docker: --migrate and --reattach cannot be used together" >&2
+  exit 1
+fi
+if (( if_empty && (migrate || reattach) )); then
+  echo "omarchy-apply-docker: --if-empty cannot be used with --migrate or --reattach" >&2
+  exit 1
+fi
+if (( stop_containers && ! migrate && ! reattach )); then
+  echo "omarchy-apply-docker: --stop-containers requires --migrate or --reattach" >&2
+  exit 1
+fi
+
+live_mode=$(( migrate || reattach ))
 
 # Order matters: containerd must mount and start before docker.
 TARGET_NAMES=(containerd docker)
@@ -165,34 +190,61 @@ unit_is_running() {
 }
 
 has_active_mounts() {
-  local dir=$1 target opts
-  while IFS=$'\t' read -r target opts; do
+  local dir=$1 mounts target fsroot opts
+  if ! mounts=$(findmnt -rn -o TARGET,FSROOT,OPTIONS 2>/dev/null); then
+    return 0
+  fi
+  while read -r target fsroot opts; do
     if [[ $target == "$dir" || $target == "$dir/"* ]]; then
       return 0
     fi
-    if [[ $opts == *"$dir/"* || $opts == *"=$dir,"* || $opts == *"=$dir" ]]; then
+    if [[ $fsroot == "$dir" || $fsroot == "$dir/"* ||
+      $fsroot == "/@$dir" || $fsroot == "/@$dir/"* ||
+      $fsroot == "@$dir" || $fsroot == "@$dir/"* ]]; then
       return 0
     fi
-  done < <(findmnt -Rn -o TARGET,OPTIONS 2>/dev/null | sed 's/ /\t/' || true)
+    if [[ $opts == *"$dir/"* || $opts == *"=$dir,"* || $opts == *"=$dir:"* || $opts == *"=$dir" ||
+      $opts == *":$dir,"* || $opts == *":$dir:"* || $opts == *":$dir" ]]; then
+      return 0
+    fi
+  done <<<"$mounts"
   return 1
 }
 
 has_nested_subvolumes() {
   local dir=$1
   local rel=${dir#/}
-  local sub_path
+  local list sub_path
+  if ! list=$(btrfs subvolume list "$TOP" 2>/dev/null); then
+    return 0
+  fi
   while IFS= read -r sub_path; do
     sub_path=${sub_path#<FS_TREE>/}
-    sub_path=${sub_path#@/}
-    if [[ $sub_path == "$rel" || $sub_path == "$rel/"* ]]; then
+    if [[ $sub_path == "@/$rel" || $sub_path == "@/$rel/"* ]]; then
       return 0
     fi
-  done < <(btrfs subvolume list -o "$TOP/@" 2>/dev/null | awk '{print $NF}' || true)
+  done < <(sed -n 's/^.* path //p' <<<"$list")
+  return 1
+}
+
+has_live_daemons_or_shims() {
+  pgrep -x dockerd >/dev/null 2>&1 ||
+    pgrep -x containerd >/dev/null 2>&1 ||
+    pgrep -x containerd-shim >/dev/null 2>&1
+}
+
+has_unmanaged_daemons() {
+  if pgrep -x dockerd >/dev/null 2>&1 && ! unit_is_running docker.service; then
+    return 0
+  fi
+  if pgrep -x containerd >/dev/null 2>&1 && ! unit_is_running containerd.service; then
+    return 0
+  fi
   return 1
 }
 
 containers_running() {
-  if pgrep -f 'containerd-shim' >/dev/null 2>&1; then
+  if pgrep -x containerd-shim >/dev/null 2>&1; then
     return 0
   fi
   if ! command -v systemctl >/dev/null 2>&1; then
@@ -232,7 +284,7 @@ flock 9
 pending_indices
 (( ${#PENDING[@]} > 0 )) || exit 0
 
-if (( ! migrate )); then
+if (( ! live_mode )); then
   for i in "${PENDING[@]}"; do
     dir=${TARGET_DIRS[$i]}
     if path_has_entries "$dir"; then
@@ -250,27 +302,48 @@ stage=""
 fstab_tmp=""
 raw_device=${device%%\[*}
 services_stopped=0
-was_docker_socket=0
-was_docker_service=0
-was_containerd_service=0
+containers_stopped=0
+declare -a STOPPED_UNITS=()
+declare -a STOPPED_CONTAINERS=()
 declare -a MOUNTED_DIRS=()
 declare -a PUBLISHED_SUBVOLS=()
 rollback_needed=0
 
+unit_was_stopped() {
+  local want=$1 u
+  for u in "${STOPPED_UNITS[@]}"; do
+    if [[ $u == "$want" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 restore_services() {
+  local unit cid
   if (( services_stopped )); then
     if command -v systemctl >/dev/null 2>&1; then
-      if (( was_containerd_service )); then
-        systemctl start containerd.service 2>/dev/null || true
-      fi
-      if (( was_docker_socket )); then
-        systemctl start docker.socket 2>/dev/null || true
-      fi
-      if (( was_docker_service )); then
-        systemctl start docker.service 2>/dev/null || true
-      fi
+      # Restart in dependency order: containerd first, then docker.socket, then docker.service.
+      for unit in containerd.service docker.socket docker.service; do
+        if unit_was_stopped "$unit"; then
+          systemctl start "$unit" 2>/dev/null || true
+        fi
+      done
     fi
     services_stopped=0
+  fi
+
+  if (( containers_stopped && ${#STOPPED_CONTAINERS[@]} > 0 )) && command -v docker >/dev/null 2>&1; then
+    for _ in {1..20}; do
+      if docker info >/dev/null 2>&1; then
+        break
+      fi
+      sleep 0.25
+    done
+    for cid in "${STOPPED_CONTAINERS[@]}"; do
+      docker start "$cid" >/dev/null 2>&1 || true
+    done
+    containers_stopped=0
   fi
 }
 
@@ -312,13 +385,25 @@ trap cleanup EXIT
 mkdir -p "$TOP"
 mount -t btrfs -o subvolid=5 "$raw_device" "$TOP"
 
-# Verify every pending subvolume name and nested-subvolume layout before
-# stopping services or mutating anything, so containerd and docker never end up
-# split if one name belongs to another installation or uses the btrfs driver.
-declare -a REUSE_SUBVOL=()
+# Clean up any leftover staging directories from a previous power loss.
+for stale_stage in "$TOP"/.omarchy-docker.*; do
+  [[ -d $stale_stage ]] || continue
+  for stale_sub in "$stale_stage"/@*; do
+    [[ -d $stale_sub ]] || continue
+    btrfs subvolume delete "$stale_sub" >/dev/null 2>&1 || true
+  done
+  rmdir "$stale_stage" 2>/dev/null || true
+done
+
+# Verify every pending subvolume name, staging state, and nested-subvolume
+# layout before stopping services or mutating anything, so containerd and docker
+# never end up split if one name belongs to another installation or uses the
+# btrfs storage driver.
+declare -a SUBVOL_STATE=()
 for i in "${PENDING[@]}"; do
   subvol=${TARGET_SUBVOLS[$i]}
   attr=${TARGET_ATTRS[$i]}
+  staging_attr="${attr}.staging"
   dir=${TARGET_DIRS[$i]}
 
   if [[ -L $TOP/$subvol ]]; then
@@ -329,78 +414,135 @@ for i in "${PENDING[@]}"; do
       ! btrfs subvolume show "$TOP/$subvol" >/dev/null 2>&1; then
       exit 0
     fi
-    if path_has_entries "$TOP/$subvol" && path_has_entries "$dir"; then
-      echo "omarchy-apply-docker: both $dir and $subvol already contain data; refusing to overwrite" >&2
+
+    if [[ $(getfattr --only-values -n "$staging_attr" "$TOP/$subvol" 2>/dev/null || true) == "1" ]]; then
+      # Power failed after publishing this subvolume and before /etc/fstab
+      # committed; @ still holds the authoritative tree.
+      if (( reattach )); then
+        echo "omarchy-apply-docker: $subvol is from an interrupted migration, not a committed subvolume; re-run with --migrate instead" >&2
+        exit 1
+      fi
+      SUBVOL_STATE[$i]="stale_staging"
+    elif ! path_has_entries "$TOP/$subvol"; then
+      if (( migrate )) && path_has_entries "$dir"; then
+        SUBVOL_STATE[$i]="replace_empty"
+      else
+        SUBVOL_STATE[$i]="reuse"
+      fi
+    elif ! path_has_entries "$dir"; then
+      SUBVOL_STATE[$i]="reuse"
+    elif (( reattach )); then
+      SUBVOL_STATE[$i]="reuse"
+    else
+      echo "omarchy-apply-docker: both $dir and $subvol contain data (for example after restoring a pre-migration snapshot); re-run with --reattach to remount existing $subvol and discard the older copy on @" >&2
+      exit 3
+    fi
+  else
+    if (( reattach )); then
+      echo "omarchy-apply-docker: $subvol does not exist as a committed Omarchy subvolume; re-run with --migrate instead" >&2
       exit 1
     fi
-    REUSE_SUBVOL[$i]=1
-  else
-    REUSE_SUBVOL[$i]=0
+    SUBVOL_STATE[$i]="create"
   fi
 
-  if (( migrate )) && has_nested_subvolumes "$dir"; then
+  if (( migrate )) && [[ ${SUBVOL_STATE[$i]} != "reuse" ]] && has_nested_subvolumes "$dir"; then
     echo "omarchy-apply-docker: skipping because $dir uses nested btrfs subvolumes" >&2
     exit 0
   fi
 done
 
-if (( migrate )); then
+if (( live_mode )); then
+  if has_unmanaged_daemons; then
+    echo "omarchy-apply-docker: Docker or containerd is running outside systemd; stop it before migrating" >&2
+    exit 2
+  fi
+
   if (( ! stop_containers )) && containers_running; then
     echo "omarchy-apply-docker: Docker or containerd containers are running; stop them or re-run with --stop-containers" >&2
     exit 2
   fi
 
+  if (( stop_containers )) && command -v systemctl >/dev/null 2>&1 && unit_is_running docker.service && command -v docker >/dev/null 2>&1; then
+    if ! docker_running=$(docker ps -q 2>/dev/null); then
+      echo "omarchy-apply-docker: could not query running Docker containers; aborting" >&2
+      exit 2
+    fi
+    if [[ -n $docker_running ]]; then
+      mapfile -t STOPPED_CONTAINERS <<<"$docker_running"
+      containers_stopped=1
+      if ! docker stop "${STOPPED_CONTAINERS[@]}" >/dev/null; then
+        echo "omarchy-apply-docker: failed to stop running Docker containers; aborting" >&2
+        exit 2
+      fi
+    fi
+  fi
+
   if command -v systemctl >/dev/null 2>&1; then
-    unit_is_running docker.socket && was_docker_socket=1 || true
-    unit_is_running docker.service && was_docker_service=1 || true
-    unit_is_running containerd.service && was_containerd_service=1 || true
-    if (( was_docker_socket || was_docker_service || was_containerd_service )); then
+    for unit in docker.socket docker.service containerd.service; do
+      if unit_is_running "$unit"; then
+        STOPPED_UNITS+=("$unit")
+      fi
+    done
+    if (( ${#STOPPED_UNITS[@]} > 0 )); then
       services_stopped=1
-      systemctl stop docker.socket docker.service containerd.service
-      for unit in docker.socket docker.service containerd.service; do
+      if ! systemctl stop "${STOPPED_UNITS[@]}"; then
+        echo "omarchy-apply-docker: failed to stop ${STOPPED_UNITS[*]}; aborting" >&2
+        exit 2
+      fi
+      for unit in "${STOPPED_UNITS[@]}"; do
         if unit_is_running "$unit"; then
           echo "omarchy-apply-docker: $unit failed to stop cleanly; aborting" >&2
-          exit 1
+          exit 2
         fi
       done
     fi
   fi
 
-  if pgrep -f 'containerd-shim' >/dev/null 2>&1; then
-    echo "omarchy-apply-docker: live containerd-shim processes remain after stopping services; aborting" >&2
-    exit 1
+  # Give exiting shims or daemons a brief grace window, then defer cleanly
+  # (exit 2) if live-restore, non-Docker shims, or unmanaged daemons remain.
+  for _ in {1..5}; do
+    has_live_daemons_or_shims || break
+    sleep 0.1
+  done
+  if has_live_daemons_or_shims; then
+    echo "omarchy-apply-docker: Docker or containerd processes remain active after stopping services; stop them before migrating" >&2
+    exit 2
   fi
 
   for i in "${PENDING[@]}"; do
     dir=${TARGET_DIRS[$i]}
     if has_active_mounts "$dir"; then
       echo "omarchy-apply-docker: $dir still has active mounts referencing it after stopping services; aborting" >&2
-      exit 1
+      exit 2
     fi
   done
 fi
 
 # Create, populate, and tag staged subvolumes before publishing any of them.
 # chown runs before chmod (so chown cannot clear special mode bits), and
-# setfattr runs after cp -a so source xattrs cannot overwrite our ownership tag.
+# setfattr runs after cp -a so source xattrs cannot overwrite our tags.
+# The .staging tag marks an uncommitted copy until /etc/fstab commits, so a
+# power loss before commit leaves the next run free to replace it cleanly.
 stage=$(mktemp -d "$TOP/.omarchy-docker.XXXXXXXX")
 declare -a STAGED_SUBVOLS=()
 for i in "${PENDING[@]}"; do
   dir=${TARGET_DIRS[$i]}
   subvol=${TARGET_SUBVOLS[$i]}
   attr=${TARGET_ATTRS[$i]}
+  staging_attr="${attr}.staging"
   mode=${TARGET_MODES[$i]}
 
-  if (( REUSE_SUBVOL[$i] )) && { (( ! migrate )) || ! path_has_entries "$dir"; }; then
+  if [[ ${SUBVOL_STATE[$i]} == "reuse" ]]; then
     dest="$TOP/$subvol"
     STAGED_SUBVOLS[$i]=0
-    if [[ -d $dir ]]; then
-      chown --reference="$dir" "$dest" 2>/dev/null || true
-      chmod --reference="$dir" "$dest"
-    else
-      chmod "$mode" "$dest"
+    if ! path_has_entries "$dest"; then
+      if [[ -d $dir ]]; then
+        chown --reference="$dir" "$dest" 2>/dev/null || true
+        chmod --reference="$dir" "$dest"
+      else
+        chmod "$mode" "$dest"
+      fi
     fi
-    setfattr -n "$attr" -v 1 "$dest"
   else
     dest="$stage/$subvol"
     STAGED_SUBVOLS[$i]=1
@@ -415,6 +557,7 @@ for i in "${PENDING[@]}"; do
       chmod "$mode" "$dest"
     fi
     setfattr -n "$attr" -v 1 "$dest"
+    setfattr -n "$staging_attr" -v 1 "$dest"
   fi
 done
 
@@ -422,7 +565,7 @@ rollback_needed=1
 for i in "${PENDING[@]}"; do
   subvol=${TARGET_SUBVOLS[$i]}
   if (( STAGED_SUBVOLS[$i] )); then
-    if (( REUSE_SUBVOL[$i] )); then
+    if [[ ${SUBVOL_STATE[$i]} == "replace_empty" || ${SUBVOL_STATE[$i]} == "stale_staging" ]]; then
       btrfs subvolume delete "$TOP/$subvol" >/dev/null
     fi
     mv -T --update=none-fail "$stage/$subvol" "$TOP/$subvol"
@@ -441,7 +584,7 @@ for i in "${PENDING[@]}"; do
   MOUNT_OPTS+=("$(awk '{print $4}' <<<"$entry")")
 done
 
-if (( migrate )); then
+if (( live_mode )); then
   for idx in "${!PENDING[@]}"; do
     i=${PENDING[$idx]}
     dir=${TARGET_DIRS[$i]}
@@ -473,12 +616,27 @@ cp -a /etc/fstab "$fstab_tmp"
   printf '\n# Container data outside root snapshots (omarchy-apply-docker)\n'
   printf '%s\n' "${FSTAB_LINES[@]}"
 } >>"$fstab_tmp"
+sync "$fstab_tmp" 2>/dev/null || true
 mv -f "$fstab_tmp" /etc/fstab
 fstab_tmp=""
 
 rollback_needed=0
 
-if (( migrate )); then
+# /etc/fstab now owns these subvolumes; clear the staging markers and flush
+# the btrfs transaction (which commits both /etc/fstab on @ and the xattr
+# removals on @containerd/@docker together) before restarting Docker.
+for i in "${PENDING[@]}"; do
+  if (( STAGED_SUBVOLS[$i] )); then
+    if ! setfattr -x "${TARGET_ATTRS[$i]}.staging" "$TOP/${TARGET_SUBVOLS[$i]}"; then
+      echo "omarchy-apply-docker: warning: could not clear ${TARGET_ATTRS[$i]}.staging on ${TARGET_SUBVOLS[$i]}" >&2
+    fi
+  fi
+done
+if ! btrfs filesystem sync "$TOP" >/dev/null 2>&1; then
+  sync /etc/fstab /etc 2>/dev/null || true
+fi
+
+if (( live_mode )); then
   if command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload 2>/dev/null || true
   fi
@@ -504,7 +662,9 @@ for i in "${PENDING[@]}"; do
   fi
   isolated_list+="${TARGET_SUBVOLS[$i]}"
 done
-if (( migrate )); then
+if (( reattach )); then
+  printf 'Reattached container data onto btrfs subvolumes (%s)\n' "$isolated_list"
+elif (( migrate )); then
   printf 'Moved container data onto btrfs subvolumes (%s)\n' "$isolated_list"
 else
   printf 'Container data moves to btrfs subvolumes (%s) at the next boot\n' "$isolated_list"
