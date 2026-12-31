@@ -288,9 +288,15 @@ function finishNow(s, now) {
   return next;
 }
 
-// Quit for good. Reachable from any step, and before starting.
+// Quit for good. Reachable from any step, and before starting. Quitting one
+// lesson run by itself ends that lesson only, and leaves the run as it was.
 function dismiss(s, now) {
   var next = clone(s);
+  if (s.replay) {
+    next.replay = null;
+    next.updated_at = now;
+    return next;
+  }
   if (s.status === "completed") fail("cannot dismiss while onboarding is completed");
   next.status = "dismissed";
   next.current = null;

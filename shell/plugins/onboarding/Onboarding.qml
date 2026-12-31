@@ -550,7 +550,17 @@ Item {
   function skip() { return change(function () { return Engine.skip(steps, flow, facts, now()); }, "skip"); }
   function back() { return change(function () { return Engine.back(steps, flow, now()); }, "back"); }
   function redoOpen() { return change(function () { return Engine.redoOpen(steps, flow, facts, now()); }, "redo"); }
-  function dismiss() { return change(function () { return Engine.dismiss(flow, now()); }, "dismiss"); }
+  function dismiss() {
+    if (!flow || !flow.replay) return change(function () { return Engine.dismiss(flow, now()); }, "dismiss");
+    // One lesson on its own: close, without showing the run it interrupted.
+    // `flow` keeps the lesson until then, or that run's step would begin.
+    log("quit the lesson " + flow.replay);
+    cleanUp();
+    stateFile.setText(Engine.serialize(Engine.dismiss(flow, now())));
+    flow = null;
+    dismissOverlay();
+    return "ok";
+  }
 
   // The current step's link (the manual, on the finish screen): opened as a
   // web app, the way Omarchy's menu opens it. The finish card covers the

@@ -266,6 +266,17 @@ test("dismiss works before starting and while paused, not after completing", () 
   throws(() => E.dismiss(r.s, NOW), "while onboarding is completed");
 });
 
+test("quitting a lesson run by itself ends only that lesson", () => {
+  const finished = started(ONLINE);
+  finished.walk();
+  const midway = started(ONLINE);
+  midway.done();
+  for (const s of [finished.s, midway.s]) {
+    const quit = E.dismiss(E.replay(MANIFEST, s, "menu", NOW), NOW);
+    eq([quit.status, quit.current, quit.replay], [s.status, s.current, null]);
+  }
+});
+
 test("the layout a workspace had first survives a restart mid-lesson", () => {
   let s = E.noteLayout(started(ONLINE).s, 1, "dwindle");
   s = E.noteLayout(E.parseState(E.serialize(s), NOW), 1, "floating");
