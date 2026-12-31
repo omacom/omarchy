@@ -420,6 +420,9 @@ Item {
   }
 
   function runBlank() {
+    // Text left unsent when the displays go dark, such as stray presses while
+    // away, would otherwise be prepended to the next password typed.
+    if (!authenticatingPassword) enteredPassword = ""
     pauseFingerprint()
     wokeAtMs = 0
     if (!blankProcess.running) blankProcess.running = true
