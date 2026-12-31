@@ -164,6 +164,8 @@ omarchy bar set omarchy.clock format "HH:mm"
 omarchy bar defaults          # back to the shipped layout
 ```
 
+On a top or bottom bar, run `omarchy bar set omarchy.power showWatts true --json` to see how much power is going into the battery (`+12.4W`) or coming out (`−8.6W`). The reading disappears when the battery is idle or the rate is unavailable. Right-click the battery to show or hide the percentage alongside it. Use `false` in place of `true` to hide the watts again.
+
 To add or remove a widget entirely, use the plugin commands. `omarchy plugin list` prints every widget the shell knows about with its id, and then:
 
 ```bash

@@ -21,6 +21,15 @@ assertDeepEqual(
 assert(power.profileIcon('performance').length > 0, 'power maps profile icons')
 assertEqual(power.batteryFraction({ isPresent: true, percentage: 1.5 }), 1, 'power clamps battery fraction')
 
+const battery = { isPresent: true, isLaptopBattery: true, state: states.Discharging, changeRate: 13.14 }
+const watts = (props, fmt) => power.barWatts({ ...battery, ...props }, states, fmt)
+assertEqual(watts({}), '−13.1W', 'power signs a positive discharge rate by battery state')
+assertEqual(watts({ changeRate: -13.14 }), '−13.1W', 'power uses a single minus for signed discharge rates')
+assertEqual(watts({ state: states.Charging }, n => String(n).replace('.', ',')), '+13,1W', 'power localizes charging watts')
+for (const props of [{ isPresent: false }, { isLaptopBattery: false }, { state: 0 }, { state: states.PendingCharge }, { state: states.FullyCharged }, { changeRate: NaN }, { changeRate: 0.2 }]) {
+  assertEqual(watts(props), '', 'power hides idle or unavailable battery flow')
+}
+
 assert(power.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.PendingCharge }, false, states), 'power detects threshold by pending charge state')
 assert(power.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: 0.1, timeToFull: 120 }, false, states), 'power detects threshold by stalled charging')
 assert(!power.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: 1.0, timeToFull: 120 }, false, states), 'power does not flag active charging as threshold')

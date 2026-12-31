@@ -24,10 +24,9 @@ Panel {
   readonly property var batteryService: bar && bar.shell && typeof bar.shell.firstPartyServiceFor === "function"
     ? bar.shell.firstPartyServiceFor("omarchy.battery") : null
   readonly property bool showPercentage: setting("showPercentage", false) === true
-  // With the percentage shown the button paints a text block wider than an
-  // icon, so the open-panel mark takes the painted width instead of the
-  // icon-sized fraction of the slot the fallback assumes.
-  readonly property real openPanelIndicatorWidth: showPercentage && !button.vertical ? button.paintedContentWidth : 0
+  readonly property bool showWatts: setting("showWatts", false) === true
+  // Let the open-panel mark span the whole label when one is shown.
+  readonly property real openPanelIndicatorWidth: button.labelText !== "" ? button.paintedContentWidth : 0
   readonly property bool batteryPresent: {
     var device = UPower.displayDevice
     return !!(device && device.isPresent)
@@ -466,7 +465,12 @@ Panel {
     anchors.fill: parent
     bar: root.bar
     text: root.batteryIcon()
-    labelText: root.showPercentage && !vertical ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : ""
+    labelText: {
+      if (vertical) return ""
+      var percent = root.showPercentage ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : ""
+      var watts = root.showWatts && !root.batteryFlowIdle ? Model.barWatts(UPower.displayDevice, root.upowerStates(), Commons.I18n.formatNumber) : ""
+      return percent && watts ? percent + " · " + watts : percent || watts
+    }
     tooltipText: ""
     onPressed: function(b) {
       if (!root.batteryPresent) return
