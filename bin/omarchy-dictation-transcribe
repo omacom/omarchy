@@ -1,0 +1,51 @@
+#!/usr/bin/python3
+
+# omarchy:summary=Transcribe up to 30 seconds of raw 16 kHz mono S16_LE PCM from stdin locally
+
+import os
+import select
+import subprocess
+import sys
+
+MAX_BYTES = 30 * 16000 * 2
+
+if len(sys.argv) != 1 or sys.stdin is None or sys.stdin.isatty():
+  sys.exit("Usage: omarchy dictation transcribe < clip.pcm")
+
+# Bound the clip before starting Dictate. Give it a fresh pipe so opening
+# /dev/stdin can't rewind a file the caller has already read part of.
+pcm = bytearray()
+try:
+  while len(pcm) <= MAX_BYTES:
+    # A pause on a nonblocking pipe isn't the end of the clip.
+    select.select([sys.stdin], [], [])
+    chunk = os.read(0, MAX_BYTES + 1 - len(pcm))
+    if not chunk:
+      break
+    pcm.extend(chunk)
+except OSError:
+  sys.exit("Could not read audio from stdin.")
+if not pcm or len(pcm) > MAX_BYTES or len(pcm) % 2:
+  sys.exit("Expected up to 30 seconds of raw 16 kHz mono S16_LE PCM.")
+
+os.environ.pop("DICTATE_LIVE", None)
+os.environ.pop("DICTATE_WINDOW", None)
+try:
+  result = subprocess.run(["/usr/bin/dictate", "file", "/dev/stdin"], input=pcm, capture_output=True)
+except OSError:
+  sys.exit("Could not start Omarchy Dictation.")
+
+# Dictate can report a failed segment on stderr and still return earlier text.
+# A model hitting its output limit is indistinguishable from success here.
+if result.returncode or result.stderr:
+  sys.exit("Local transcription failed.")
+try:
+  text = result.stdout.decode("utf-8")
+except UnicodeDecodeError:
+  sys.exit("Invalid transcript.")
+if not text.strip():
+  sys.exit("No speech detected.")
+if not text.endswith("\n") or text.splitlines() != [text[:-1]] or "\0" in text:
+  sys.exit("Expected one line of text from Omarchy Dictation.")
+
+sys.stdout.buffer.write(result.stdout)

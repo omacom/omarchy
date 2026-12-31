@@ -34,6 +34,10 @@ A few things to know about the keys:
 
 For your own hotkeys and scripts, use `omarchy dictation start`, `omarchy dictation stop`, and `omarchy dictation toggle`. The selected backend handles the recording and transcription.
 
+If you already have audio, `omarchy dictation transcribe < clip.pcm` reads up to 30 seconds of raw 16 kHz mono PCM (signed 16-bit little-endian) from standard input. It always uses the locally installed Omarchy Dictation, regardless of the selected backend. It never opens the microphone, reads the focused window, types, or touches the clipboard.
+
+Close the input to finish the clip. The command prints one line of text on success. Silence or a reported error gives a nonzero exit status and no text on standard output. If the model reaches its output limit, it can cut the text short without reporting an error.
+
 ### Adding another backend
 
 Additional backends can integrate without changing Omarchy:

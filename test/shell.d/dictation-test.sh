@@ -220,6 +220,56 @@ live 0 "live dictation can be turned off again"
 unset -f dictate
 pass "live dictation can be toggled"
 
+# Stand in for the packaged Dictate, leaving the other dictate on PATH.
+cat > "$test_tmp/dictate" <<'SH'
+#!/bin/bash
+printf 'dictate %s live=%s window=%s\n' "$*" "${DICTATE_LIVE:-0}" "${DICTATE_WINDOW:-}" >> "$DICTATION_LOG"
+cat "$2" > "$DICTATION_LOG.pcm"
+printf '%s\n' "${DICTATED:-}"
+[[ -z ${DICTATE_ERROR:-} ]] || echo "$DICTATE_ERROR" >&2
+exit "${DICTATION_EXIT:-0}"
+SH
+sed "s|/usr/bin/dictate|$test_tmp/dictate|" "$ROOT/bin/omarchy-dictation-transcribe" > "$test_tmp/transcribe"
+chmod +x "$test_tmp/dictate" "$test_tmp/transcribe"
+
+: > "$DICTATION_LOG"
+printf '\0\377\n\0' > "$test_tmp/clip"
+# An app can pause between writes to a nonblocking pipe. Only EOF ends the clip.
+{
+  printf '\0\377'
+  sleep 0.1
+  printf '\n\0'
+} | (
+  python3 -c 'import os; os.set_blocking(0, False)'
+  DICTATE_LIVE=1 DICTATE_WINDOW=omarchy-dictation-window DICTATED='It costs $5.' "$test_tmp/transcribe"
+) > "$test_tmp/output"
+cmp "$test_tmp/clip" "$DICTATION_LOG.pcm" || fail "transcription preserves binary PCM"
+[[ $(< "$DICTATION_LOG") == "dictate file /dev/stdin live=0 window=" ]] || fail "transcription uses only local file mode"
+cmp "$test_tmp/output" <(echo 'It costs $5.') || fail "transcription returns one line without pasting"
+pass "transcription reads a single clip locally without live typing or window context"
+
+no_transcript() {
+  if "$test_tmp/transcribe" "${@:2}" > "$test_tmp/output" 2> "$test_tmp/error"; then
+    fail "transcription must fail on $1"
+  fi
+  [[ ! -s $test_tmp/output ]] || fail "transcription leaked output on $1"
+  if grep -q 'private' "$test_tmp/error"; then fail "transcription leaked private text on $1"; fi
+}
+no_transcript silence < "$test_tmp/clip"
+DICTATED=private DICTATION_EXIT=1 no_transcript "backend failure" < "$test_tmp/clip"
+DICTATED=private DICTATE_ERROR=private no_transcript "segment error" < "$test_tmp/clip"
+DICTATED=$'private\nsecond' no_transcript "multiple replies" < "$test_tmp/clip"
+pass "transcription withholds empty, failed and ambiguous results"
+
+: > "$DICTATION_LOG"
+no_transcript "a filename" "$test_tmp/clip" < "$test_tmp/clip"
+no_transcript "empty input" < /dev/null
+printf '\0' | no_transcript "half a sample"
+truncate -s 960002 "$test_tmp/clip"
+no_transcript "more than 30 seconds" < "$test_tmp/clip"
+[[ ! -s $DICTATION_LOG ]] || fail "invalid audio must not start Dictate"
+pass "transcription requires one bounded clip on stdin"
+
 hyprctl() { echo '{"at": [10, 20], "size": [300, 400]}'; }
 grim() { echo "$*" > "$DICTATION_LOG"; echo picture; }
 tesseract() { [[ $(cat) == "picture" ]] && echo "From: Siobhan"; }
