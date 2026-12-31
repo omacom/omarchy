@@ -29,11 +29,11 @@ bright_green = "#c8e292"
 bright_cyan = "#9bf1e1"
 bright_blue = "#f8a788"
 bright_magenta = "#bebffd"
-icon_main = "#bc4a24"
-icon_mark = "#e7aa5a"
 
 [icons]
 name = "Cutout"
+main = "#bc4a24"
+mark = "#e7aa5a"
 
 [desktop]
 widgets = [
