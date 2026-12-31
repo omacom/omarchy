@@ -2059,10 +2059,19 @@ for ((i = ${#backups[@]} - 1; i >= 0; i--)); do
   done
 done
 
-# Only the old checkout's links are obsolete. Dotfiles can mirror its layout.
+# Resolve relative links from the actual themes directory, but don't follow
+# the compatibility symlink that has already replaced the old checkout.
 if [[ -d $HOME/.config/omarchy/themes ]]; then
-  find "$HOME/.config/omarchy/themes" -mindepth 1 -maxdepth 1 -type l \
-    \( -lname "$HOME/.local/share/omarchy/themes/*" -o -lname '../../../.local/share/omarchy/themes/*' \) -delete
+  (
+    cd -P "$HOME/.config/omarchy/themes"
+    for link in *; do
+      [[ -L $link ]] || continue
+      target=$(readlink -- "$link")
+      if [[ $(realpath -ms -- "$target") == "$HOME/.local/share/omarchy/themes/"* ]]; then
+        rm -- "$link"
+      fi
+    done
+  )
 fi
 
 # Retire legacy UI configs replaced by omarchy-shell. Hyprland .conf files are
