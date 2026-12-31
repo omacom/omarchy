@@ -141,6 +141,8 @@ local function arrange(monitors, arrangement)
     end
 
     unchanged = unchanged and place and place.width == monitor.width and place.height == monitor.height
+    -- One without a saved position of its own stays where Hyprland or
+    -- hypr/monitors.lua puts it, even if it was there when these were arranged.
     if monitor.x then
       waiting[#waiting + 1] = {
         identity = monitor.identity, now = monitor.now, order = monitor.order,

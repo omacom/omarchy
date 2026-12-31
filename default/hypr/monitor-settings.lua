@@ -172,6 +172,7 @@ function M.apply(loading, only)
   local settings = load()
 
   local identities = o.workspaces.identities()
+  -- Only monitors with a saved position get a place, so all of these have settings.
   local places, arranged, connected = arrangements.places(settings, identities)
   for identity, position in pairs(places) do
     settings[identity].position = position
