@@ -256,8 +256,8 @@ for caller in "$test_tmp/home" "$project_dir"; do
   done
 done
 
-# mise automatically supplies the Go version from go.mod when Go is missing,
-# an inactive shim, or older than go.mod, and reuses a newer installed Go.
+# mise automatically supplies Go when Go is missing or an inactive shim,
+# reusing an already-installed version (for offline builds) or installing latest.
 mise_log="$test_tmp/mise.log"
 cat >"$test_tmp/working-mise" <<'SH'
 #!/bin/bash
@@ -274,7 +274,7 @@ if [[ $1 == "x" ]]; then
   shift 2
   [[ $1 == "--" && $2 == "go" ]] || exit 1
   shift 2
-  [[ $1 == "version" ]] && { echo "go version go${spec#go@} linux/amd64"; exit 0; }
+  [[ $1 == "version" ]] && { echo "go version go1.27.5 linux/amd64"; exit 0; }
   [[ $1 == "build" && ${CGO_ENABLED:-} == "0" ]] || exit 1
   printf '#!/bin/bash\necho mise-built:%s\n' "$spec" >"${@: -2:1}"
   chmod +x "${@: -2:1}"
@@ -284,27 +284,21 @@ exit 1
 SH
 install -m755 "$test_tmp/working-mise" "$stub_bin/mise"
 
-printf 'module omarchy-theme\n\ngo 1.27\n' >"$checkout/cmd/omarchy-theme/go.mod"
-printf 'module omarchy-theme\n\ngo 1.27\n' >"$git_work/cmd/omarchy-theme/go.mod"
-git -C "$git_work" add cmd/omarchy-theme/go.mod
-git -C "$git_work" commit -q -m "add go 1.27 directive"
-git -C "$git_work" push -q
-
-# 1) Inactive mise Go shim with no Go installed yet -> asks mise for go@1.27.
+# 1) Inactive mise Go shim with no Go installed yet -> asks mise for go@latest.
 : >"$mise_log"
 rm -f -- "$checkout/bin/omarchy-theme-core" "$git_work/bin/omarchy-theme-core"
 OMARCHY_TEST_MISE_LOG="$mise_log" run_dev link "$checkout" --no-reboot >/dev/null 2>"$test_tmp/mise-link.err"
-[[ $(PATH="$checkout/bin:$PATH" "$checkout/bin/omarchy-theme-wrapper") == "mise-built:go@1.27" ]] ||
-  fail "dev link uses mise go@1.27 when go shim is inactive" "$(cat "$test_tmp/mise-link.err" "$mise_log")"
+[[ $(PATH="$checkout/bin:$PATH" "$checkout/bin/omarchy-theme-wrapper") == "mise-built:go@latest" ]] ||
+  fail "dev link uses mise go@latest when go shim is inactive" "$(cat "$test_tmp/mise-link.err" "$mise_log")"
 if grep -Fq "mise ERROR" "$test_tmp/mise-link.err"; then
   fail "dev link leaked inactive shim error before falling back to mise" "$(cat "$test_tmp/mise-link.err")"
 fi
 OMARCHY_PATH="$git_work" OMARCHY_TEST_MISE_LOG="$mise_log" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/mise-update.err"
-[[ $(PATH="$git_work/bin:$PATH" "$git_work/bin/omarchy-theme-core") == "mise-built:go@1.27" ]] ||
-  fail "omarchy-update-dev uses mise go@1.27 when go shim is inactive" "$(cat "$test_tmp/mise-update.err" "$mise_log")"
-pass "dev link and update-dev automatically build with mise go@<go.mod> when the go shim is inactive"
+[[ $(PATH="$git_work/bin:$PATH" "$git_work/bin/omarchy-theme-core") == "mise-built:go@latest" ]] ||
+  fail "omarchy-update-dev uses mise go@latest when go shim is inactive" "$(cat "$test_tmp/mise-update.err" "$mise_log")"
+pass "dev link and update-dev automatically build with mise when the go shim is inactive"
 
-# 1b) Go completely absent from PATH -> asks mise for go@1.27 directly.
+# 2) Go completely absent from PATH -> asks mise for go@latest directly.
 nogo_bin="$test_tmp/nogo-bin"
 mkdir -p "$nogo_bin"
 for cmd in bash awk sort tail realpath dirname basename mkdir mktemp rm mv cp chmod cat grep visudo; do
@@ -313,60 +307,28 @@ done
 rm -f -- "$stub_bin/go" "$checkout/bin/omarchy-theme-core"
 : >"$mise_log"
 PATH="$nogo_bin" OMARCHY_TEST_MISE_LOG="$mise_log" run_dev link "$checkout" --no-reboot >/dev/null
-[[ $(PATH="$checkout/bin:$PATH" "$checkout/bin/omarchy-theme-wrapper") == "mise-built:go@1.27" ]] ||
-  fail "dev link uses mise go@1.27 when go is not installed on PATH" "$(cat "$mise_log")"
+[[ $(PATH="$checkout/bin:$PATH" "$checkout/bin/omarchy-theme-wrapper") == "mise-built:go@latest" ]] ||
+  fail "dev link uses mise go@latest when go is absent from PATH" "$(cat "$mise_log")"
 pass "dev link automatically builds with mise when go is absent from PATH"
 
-# 2) Already-installed mise Go newer than go.mod is reused directly without downloading 1.27.
+# 3) Already-installed mise Go is reused directly (works offline).
 : >"$mise_log"
 rm -f -- "$checkout/bin/omarchy-theme-core"
-OMARCHY_TEST_MISE_LOG="$mise_log" OMARCHY_TEST_MISE_INSTALLED=$'go  1.26.9\ngo  1.28.1' \
-  run_dev link "$checkout" --no-reboot >/dev/null
-[[ $(PATH="$checkout/bin:$PATH" "$checkout/bin/omarchy-theme-wrapper") == "mise-built:go@1.28.1" ]] ||
-  fail "dev link reuses an already-installed newer mise Go" "$(cat "$mise_log")"
-pass "dev link reuses an already-installed mise Go that satisfies go.mod"
-
-# 3) Older PATH Go (1.25.0 < 1.27) upgrades through mise instead of failing.
-cat >"$stub_bin/go" <<'SH'
-#!/bin/bash
-[[ $1 == "version" ]] && { echo "go version go1.25.0 linux/amd64"; exit 0; }
-echo "old go should not be used when mise provides 1.27" >&2
-exit 1
-SH
-chmod +x "$stub_bin/go"
-: >"$mise_log"
-rm -f -- "$checkout/bin/omarchy-theme-core"
-OMARCHY_TEST_MISE_LOG="$mise_log" run_dev link "$checkout" --no-reboot >/dev/null
-[[ $(PATH="$checkout/bin:$PATH" "$checkout/bin/omarchy-theme-wrapper") == "mise-built:go@1.27" ]] ||
-  fail "dev link upgrades past an older PATH Go via mise" "$(cat "$mise_log")"
-pass "dev link uses mise when PATH Go is older than go.mod"
-
-# 4) Toolchain directive higher than go directive selects the toolchain version.
-printf 'module omarchy-theme\n\ngo 1.27\ntoolchain go1.27.5\n' >"$checkout/cmd/omarchy-theme/go.mod"
-: >"$mise_log"
-rm -f -- "$checkout/bin/omarchy-theme-core"
-OMARCHY_TEST_MISE_LOG="$mise_log" OMARCHY_TEST_MISE_INSTALLED='go  1.27.2' \
+PATH="$nogo_bin" OMARCHY_TEST_MISE_LOG="$mise_log" OMARCHY_TEST_MISE_INSTALLED=$'go  1.26.9\ngo  1.27.5' \
   run_dev link "$checkout" --no-reboot >/dev/null
 [[ $(PATH="$checkout/bin:$PATH" "$checkout/bin/omarchy-theme-wrapper") == "mise-built:go@1.27.5" ]] ||
-  fail "dev link honors a higher go.mod toolchain directive" "$(cat "$mise_log")"
-pass "dev link honors a higher go.mod toolchain directive"
+  fail "dev link reuses the newest already-installed mise Go" "$(cat "$mise_log")"
+pass "dev link reuses an already-installed mise Go"
 
-# 5) Working PATH Go that already satisfies go.mod builds directly without calling mise.
-cat >"$stub_bin/go" <<'SH'
-#!/bin/bash
-[[ $1 == "version" ]] && { echo "go version go1.27.5 linux/amd64"; exit 0; }
-[[ $1 == "build" ]] || exit 1
-printf '#!/bin/bash\necho path-go-ok\n' >"${@: -2:1}"
-chmod +x "${@: -2:1}"
-SH
-chmod +x "$stub_bin/go"
+# 4) Working PATH Go builds directly without calling mise.
+install -m755 "$test_tmp/working-go" "$stub_bin/go"
 : >"$mise_log"
 rm -f -- "$checkout/bin/omarchy-theme-core"
 OMARCHY_TEST_MISE_LOG="$mise_log" run_dev link "$checkout" --no-reboot >/dev/null
-[[ $(PATH="$checkout/bin:$PATH" "$checkout/bin/omarchy-theme-wrapper") == "path-go-ok" ]] ||
-  fail "dev link uses PATH Go when it already satisfies go.mod"
-[[ ! -s $mise_log ]] || fail "dev link skips mise when PATH Go already satisfies go.mod" "$(cat "$mise_log")"
-pass "dev link uses PATH Go directly when it already satisfies go.mod"
+[[ $(PATH="$checkout/bin:$PATH" "$checkout/bin/omarchy-theme-wrapper") == "built-core-ok" ]] ||
+  fail "dev link uses PATH Go directly when it works"
+[[ ! -s $mise_log ]] || fail "dev link skips mise when PATH Go works" "$(cat "$mise_log")"
+pass "dev link uses PATH Go directly without invoking mise"
 
 install -m755 "$test_tmp/failing-mise" "$stub_bin/mise"
 install -m755 "$test_tmp/working-go" "$stub_bin/go"
