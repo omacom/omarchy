@@ -1680,6 +1680,30 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(s.historyEntries[0].pictured, true)
 }
 
+{ // A fullscreen notification that waits for a click still needs a copy before a restart.
+  const s = newCapacityScope()
+  s.fullscreenOn = () => true
+  s.pictureHoldTimer.start = () => { s.pictureHoldTimer.running = true }
+  let clicked = false
+  const n = Object.assign(s.fakeNotification(1, 'Clickable'), { image: '/tmp/a.png',
+    actions: [{ identifier: 'default', invoke() { clicked = true } }] })
+  s.admit(n)
+  const key = s.historyEntries[0].key
+  assert.equal(s.pictureHoldTimer.running, true)
+  s.stashPictures()
+  assert.deepEqual(Array.from(s.stash.command.slice(-2)), ['/tmp/a.png', key + '.src'])
+  s.stashed([key + '.src'])
+  s.stash.running = false
+  s.stashPictures()
+  assert.equal(s.stash.running, false, 'a later batch leaves the copy alone')
+  s.replayHistory()
+  s.drainCallLater()
+  s.finishPicture(s.pictureJob, () => true)
+  assert.equal(n.closeAttempts, 0)
+  s.activate(key)
+  assert.equal(clicked, true, 'a click still reaches the sender')
+}
+
 { // A file copied but not drawn before a restart is drawn after it.
   const s = newCapacityScope()
   const row = Store.closedEntry(Store.persistable({ key: 'n1', summary: 'Silenced' }), 'expired', Date.now() / 1000)

@@ -879,6 +879,8 @@ Item {
     refsRevision += 1
     if (reason === "expired" && parkable(key, ref)) {
       parked[key] = ref
+      // The sender stays open for clicks, but its file can still go on restart.
+      if (picturePending(key) && !pictureHoldTimer.running) pictureHoldTimer.start()
       return
     }
     closeOnceDrawn(key, ref, function() {
@@ -1587,7 +1589,7 @@ Item {
     var holds = pictureHolds.filter(function(hold) { return !isPixels(hold) })
     pictureHolds = pictureHolds.filter(isPixels)
     var jobs = pending.filter(function(job) {
-      return job.path && holds.some(function(hold) { return hold.key === job.key })
+      return job.path && !job.copied && (service.parked[job.key] || holds.some(function(hold) { return hold.key === job.key }))
     })
     if (jobs.length === 0) { holds.forEach(function(hold) { hold.close() }); return }
     stash.holds = holds
@@ -1603,7 +1605,9 @@ Item {
 
   function stashed(names) {
     stash.jobs.forEach(function(job) {
-      if (names.indexOf(job.key + ".src") >= 0) job.url = Security.localImageUrl(service.pictureDir + "/" + job.key + ".src")
+      if (names.indexOf(job.key + ".src") < 0) return
+      job.url = Security.localImageUrl(service.pictureDir + "/" + job.key + ".src")
+      job.copied = true
     })
     var holds = stash.holds
     stash.jobs = []
