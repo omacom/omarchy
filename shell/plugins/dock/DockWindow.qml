@@ -28,8 +28,8 @@ PanelWindow {
   readonly property bool vertical: dock ? dock.vertical : false
   property string surfaceEdge: position
   readonly property bool surfaceVertical: surfaceEdge === "left" || surfaceEdge === "right"
-  readonly property bool extend: !!dock && dock.extend
-  readonly property string align: dock ? dock.align : "center"
+  readonly property bool extend: !!dock && !inBar && dock.extend
+  readonly property string align: dock && !inBar ? dock.align : "center"
   readonly property var monitor: Hyprland.monitorFor(screen)
   readonly property var workspace: monitor ? monitor.activeWorkspace : null
   readonly property int workspaceId: workspace ? workspace.id : -1
@@ -1134,7 +1134,7 @@ PanelWindow {
 
       PopupMenuRow {
         id: extendRow
-        visible: window.settingsMenu
+        visible: window.settingsMenu && !window.inBar
         text: Commons.I18n.t("dock.extend")
         checked: window.extend
         onHoveredChanged: if (hovered) window.openSubmenu = ""
@@ -1146,7 +1146,7 @@ PanelWindow {
 
       PopupMenuRow {
         id: alignRow
-        visible: window.settingsMenu
+        visible: window.settingsMenu && !window.inBar
         text: Commons.I18n.t("dock.align")
         submenu: true
         submenuBefore: window.submenuBefore
@@ -1157,7 +1157,7 @@ PanelWindow {
 
       PopupMenuRow {
         id: iconSizeRow
-        visible: window.settingsMenu
+        visible: window.settingsMenu && !window.inBar
         text: Commons.I18n.t("dock.iconSize")
         submenu: true
         submenuBefore: window.submenuBefore
