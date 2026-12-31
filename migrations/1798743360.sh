@@ -6,10 +6,10 @@ status=0
 moved=$("$OMARCHY_PATH/bin/omarchy-apply-docker" --migrate) || status=$?
 
 if (( status == 2 )); then
-  echo "Skipping Docker subvolume migration while containers or daemons are active; run 'sudo omarchy-apply-docker --migrate --stop-containers' when ready."
+  echo "Skipping Docker subvolume migration while containers or daemons are active; stop your containers and run 'sudo omarchy-apply-docker --migrate' when ready."
   exit 0
 elif (( status == 3 )); then
-  echo "Existing @containerd/@docker subvolumes already contain data alongside /var/lib; run 'sudo omarchy-apply-docker --reattach' to remount them."
+  echo "Existing @containerd/@docker subvolumes already contain data alongside /var/lib; stop containers and run 'sudo omarchy-apply-docker --reattach' to remount them."
   exit 0
 elif (( status != 0 )); then
   exit "$status"

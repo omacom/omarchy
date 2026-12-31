@@ -1,8 +1,8 @@
-#!/bin/bash
+#!/bin/bash -p
 
 # omarchy:summary=Keep /var/lib/containerd and /var/lib/docker in their own btrfs subvolumes out of root snapshots
 # omarchy:group=apply
-# omarchy:args=[--migrate|--reattach] [--stop-containers] [--if-empty]
+# omarchy:args=[--migrate|--reattach] [--if-empty]
 # omarchy:requires-sudo=true
 # omarchy:hidden=true
 
@@ -15,10 +15,16 @@
 
 set -euo pipefail
 
+PACKAGED_PATH=/usr/bin/omarchy-apply-docker
+
+if (( EUID == 0 )); then
+  # Root may be invoked from a dev-linked session with a user-writable PATH.
+  export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+fi
+
 orig_args=("$@")
 migrate=0
 reattach=0
-stop_containers=0
 if_empty=0
 
 while (( $# > 0 )); do
@@ -31,32 +37,27 @@ while (( $# > 0 )); do
       reattach=1
       shift
       ;;
-    --stop-containers)
-      stop_containers=1
-      shift
-      ;;
     --if-empty)
       if_empty=1
       shift
       ;;
     -h | --help)
       cat <<'USAGE'
-Usage: omarchy-apply-docker [--migrate|--reattach] [--stop-containers] [--if-empty]
+Usage: omarchy-apply-docker [--migrate|--reattach] [--if-empty]
 
 Create top-level @containerd and @docker btrfs subvolumes and record them in
 /etc/fstab so Snapper snapshots and root rollbacks leave container images and
 volumes alone.
 
---migrate          stop Docker and containerd, reflink-copy existing data into
-                   the new subvolumes, mount them live, and update /etc/fstab.
---reattach         remount existing committed @containerd and @docker
-                   subvolumes (for example after restoring a pre-migration
-                   snapshot), restore their /etc/fstab entries, and remove the
-                   older shadowed copy on @.
---stop-containers  allow --migrate or --reattach to stop running Docker
-                   containers via docker stop and restart them afterward
-                   instead of exiting with status 2.
---if-empty         skip quietly (exit 0) if a target already contains data on @.
+--migrate   stop idle Docker and containerd units, reflink-copy existing data
+            into the new subvolumes, mount them live, and update /etc/fstab.
+            Exits with status 2 if containers or unmanaged daemons are running.
+--reattach  remount existing committed @containerd and @docker subvolumes (for
+            example after restoring a pre-migration snapshot), restore their
+            /etc/fstab entries, and preserve any non-empty pre-reattach files
+            from @ in /var/lib/{containerd,docker}.pre-reattach.* instead of
+            deleting them. Exits with status 2 if containers are running.
+--if-empty  skip quietly (exit 0) if a target already contains data on @.
 USAGE
       exit 0
       ;;
@@ -75,10 +76,6 @@ if (( if_empty && (migrate || reattach) )); then
   echo "omarchy-apply-docker: --if-empty cannot be used with --migrate or --reattach" >&2
   exit 1
 fi
-if (( stop_containers && ! migrate && ! reattach )); then
-  echo "omarchy-apply-docker: --stop-containers requires --migrate or --reattach" >&2
-  exit 1
-fi
 
 live_mode=$(( migrate || reattach ))
 
@@ -89,6 +86,22 @@ TARGET_SUBVOLS=(@containerd @docker)
 TARGET_ATTRS=(user.omarchy.containerd user.omarchy.docker)
 TARGET_UNITS=(var-lib-containerd.mount var-lib-docker.mount)
 TARGET_MODES=(700 710)
+
+is_trusted_packaged_path() {
+  local path=$1 dir owner mode
+  for dir in / /usr /usr/bin; do
+    [[ ! -L $dir && -d $dir ]] || return 1
+    owner=$(/usr/bin/stat -c '%u' "$dir" 2>/dev/null || true)
+    mode=$(/usr/bin/stat -c '%a' "$dir" 2>/dev/null || true)
+    [[ $owner == "0" && $mode =~ ^[0-7]+$ ]] || return 1
+    (( (8#$mode & 8#022) == 0 )) || return 1
+  done
+  [[ ! -L $path && -f $path && -x $path ]] || return 1
+  owner=$(/usr/bin/stat -c '%u' "$path" 2>/dev/null || true)
+  mode=$(/usr/bin/stat -c '%a' "$path" 2>/dev/null || true)
+  [[ $owner == "0" && $mode =~ ^[0-7]+$ ]] || return 1
+  (( (8#$mode & 8#022) == 0 ))
+}
 
 nearest_existing_ancestor() {
   local path=$1
@@ -270,11 +283,20 @@ pending_indices
 (( ${#PENDING[@]} > 0 )) || exit 0
 
 if (( EUID != 0 )); then
-  if [[ ! -t 0 ]] && ! sudo -n true 2>/dev/null; then
+  # Only elevate the root-owned packaged binary, never a user-writable checkout.
+  if [[ ! -e $PACKAGED_PATH && ! -L $PACKAGED_PATH ]]; then
+    echo "Waiting for the omarchy package to install $PACKAGED_PATH before isolating Docker and containerd subvolumes." >&2
+    exit 75
+  fi
+  if ! is_trusted_packaged_path "$PACKAGED_PATH"; then
+    echo "omarchy-apply-docker: refusing to elevate untrusted $PACKAGED_PATH" >&2
+    exit 1
+  fi
+  if [[ ! -t 0 ]] && ! /usr/bin/sudo -n true 2>/dev/null; then
     echo "Waiting for sudo authorization to isolate Docker and containerd subvolumes. Run omarchy update as a wheel user." >&2
     exit 75
   fi
-  exec sudo "$0" "${orig_args[@]}"
+  exec /usr/bin/sudo "$PACKAGED_PATH" "${orig_args[@]}"
 fi
 
 # Each user's migrations run separately. Recheck state under the lock.
@@ -302,9 +324,7 @@ stage=""
 fstab_tmp=""
 raw_device=${device%%\[*}
 services_stopped=0
-containers_stopped=0
 declare -a STOPPED_UNITS=()
-declare -a STOPPED_CONTAINERS=()
 declare -a MOUNTED_DIRS=()
 declare -a PUBLISHED_SUBVOLS=()
 rollback_needed=0
@@ -320,7 +340,7 @@ unit_was_stopped() {
 }
 
 restore_services() {
-  local unit cid
+  local unit
   if (( services_stopped )); then
     if command -v systemctl >/dev/null 2>&1; then
       # Restart in dependency order: containerd first, then docker.socket, then docker.service.
@@ -331,19 +351,6 @@ restore_services() {
       done
     fi
     services_stopped=0
-  fi
-
-  if (( containers_stopped && ${#STOPPED_CONTAINERS[@]} > 0 )) && command -v docker >/dev/null 2>&1; then
-    for _ in {1..20}; do
-      if docker info >/dev/null 2>&1; then
-        break
-      fi
-      sleep 0.25
-    done
-    for cid in "${STOPPED_CONTAINERS[@]}"; do
-      docker start "$cid" >/dev/null 2>&1 || true
-    done
-    containers_stopped=0
   fi
 }
 
@@ -434,7 +441,7 @@ for i in "${PENDING[@]}"; do
     elif (( reattach )); then
       SUBVOL_STATE[$i]="reuse"
     else
-      echo "omarchy-apply-docker: both $dir and $subvol contain data (for example after restoring a pre-migration snapshot); re-run with --reattach to remount existing $subvol and discard the older copy on @" >&2
+      echo "omarchy-apply-docker: both $dir and $subvol contain data (for example after restoring a pre-migration snapshot); stop containers and re-run with --reattach to remount existing $subvol (preserving the current $dir copy on @ as a backup directory)" >&2
       exit 3
     fi
   else
@@ -453,28 +460,13 @@ done
 
 if (( live_mode )); then
   if has_unmanaged_daemons; then
-    echo "omarchy-apply-docker: Docker or containerd is running outside systemd; stop it before migrating" >&2
+    echo "omarchy-apply-docker: Docker or containerd is running outside systemd; stop it before running omarchy-apply-docker" >&2
     exit 2
   fi
 
-  if (( ! stop_containers )) && containers_running; then
-    echo "omarchy-apply-docker: Docker or containerd containers are running; stop them or re-run with --stop-containers" >&2
+  if containers_running; then
+    echo "omarchy-apply-docker: Docker or containerd containers are running; stop them before running omarchy-apply-docker" >&2
     exit 2
-  fi
-
-  if (( stop_containers )) && command -v systemctl >/dev/null 2>&1 && unit_is_running docker.service && command -v docker >/dev/null 2>&1; then
-    if ! docker_running=$(docker ps -q 2>/dev/null); then
-      echo "omarchy-apply-docker: could not query running Docker containers; aborting" >&2
-      exit 2
-    fi
-    if [[ -n $docker_running ]]; then
-      mapfile -t STOPPED_CONTAINERS <<<"$docker_running"
-      containers_stopped=1
-      if ! docker stop "${STOPPED_CONTAINERS[@]}" >/dev/null; then
-        echo "omarchy-apply-docker: failed to stop running Docker containers; aborting" >&2
-        exit 2
-      fi
-    fi
   fi
 
   if command -v systemctl >/dev/null 2>&1; then
@@ -505,7 +497,7 @@ if (( live_mode )); then
     sleep 0.1
   done
   if has_live_daemons_or_shims; then
-    echo "omarchy-apply-docker: Docker or containerd processes remain active after stopping services; stop them before migrating" >&2
+    echo "omarchy-apply-docker: Docker or containerd processes remain active after stopping services; stop them before running omarchy-apply-docker" >&2
     exit 2
   fi
 
@@ -596,7 +588,8 @@ if (( live_mode )); then
     fi
     # Mount directly over $dir without renaming it aside: if power fails before
     # /etc/fstab commits, @ still holds the intact original tree; once /etc/fstab
-    # commits, the shadowed contents on @ are removed via $TOP/@$dir.
+    # commits, the shadowed contents on @ are cleaned (on --migrate) or
+    # preserved in a sibling backup directory (on --reattach) via $TOP/@$dir.
     mount -t btrfs -o "$opts" "$raw_device" "$dir"
     MOUNTED_DIRS+=("$dir")
   done
@@ -636,16 +629,35 @@ if ! btrfs filesystem sync "$TOP" >/dev/null 2>&1; then
   sync /etc/fstab /etc 2>/dev/null || true
 fi
 
+declare -a PRESERVED_BACKUPS=()
 if (( live_mode )); then
   if command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload 2>/dev/null || true
   fi
 
-  # Remove the shadowed pre-migration contents from @ while leaving the empty
-  # mountpoint directories on @ intact. Post-commit cleanup is non-fatal.
+  # Handle the shadowed contents on @ while leaving the empty mountpoint
+  # directories on @ intact. On --migrate the data was just copied into the new
+  # subvolumes, so removing the shadowed copy is lossless. On --reattach the
+  # shadowed copy may hold post-rollback writes, so move it into a root-owned
+  # sibling backup directory on @ instead of deleting it.
   for i in "${PENDING[@]}"; do
     old_on_root="$TOP/@${TARGET_DIRS[$i]}"
-    if [[ -d $old_on_root ]]; then
+    if (( reattach )); then
+      if path_has_entries "$old_on_root"; then
+        if backup_dir=$(mktemp -d "${old_on_root}.pre-reattach.XXXXXXXX"); then
+          chown --reference="$old_on_root" "$backup_dir" 2>/dev/null || true
+          chmod --reference="$old_on_root" "$backup_dir" 2>/dev/null || true
+          if find "$old_on_root" -mindepth 1 -maxdepth 1 -exec mv -t "$backup_dir" -- {} + 2>/dev/null; then
+            PRESERVED_BACKUPS+=("${TARGET_DIRS[$i]} -> ${backup_dir#"$TOP/@"}")
+          else
+            rmdir "$backup_dir" 2>/dev/null || true
+            echo "omarchy-apply-docker: warning: could not move pre-reattach files out of $old_on_root; left intact on @" >&2
+          fi
+        else
+          echo "omarchy-apply-docker: warning: could not create backup directory for $old_on_root; left intact on @" >&2
+        fi
+      fi
+    elif [[ -d $old_on_root ]]; then
       if ! find "$old_on_root" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>/dev/null; then
         echo "omarchy-apply-docker: warning: could not finish clearing shadowed files under $old_on_root" >&2
       fi
@@ -664,6 +676,9 @@ for i in "${PENDING[@]}"; do
 done
 if (( reattach )); then
   printf 'Reattached container data onto btrfs subvolumes (%s)\n' "$isolated_list"
+  for preserved in "${PRESERVED_BACKUPS[@]}"; do
+    printf 'Preserved pre-reattach contents from @: %s (remove once no longer needed)\n' "$preserved"
+  done
 elif (( migrate )); then
   printf 'Moved container data onto btrfs subvolumes (%s)\n' "$isolated_list"
 else

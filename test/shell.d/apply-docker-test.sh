@@ -4,8 +4,7 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-# First, verify non-root self-elevation preserves flags (--migrate --stop-containers)
-# when re-execing under sudo, before entering the map-root-user namespace.
+# Verify non-root execution never elevates a user-writable checkout via sudo "$0".
 if [[ -z ${APPLY_DOCKER_SANDBOX:-} && $EUID -ne 0 &&
   ! -L /var/lib/containerd && ! -L /var/lib/docker &&
   ! -e /etc/systemd/system/var-lib-containerd.mount && ! -e /etc/systemd/system/var-lib-docker.mount ]]; then
@@ -37,12 +36,6 @@ SH
 #!/bin/bash
 printf '%s\n' "${@: -1}"
 SH
-    cat >"$elev_tmp/bin/sudo" <<SH
-#!/bin/bash
-if [[ \$1 == "-n" && \$2 == "true" ]]; then exit 0; fi
-printf '%s\n' "\$*" >"$elev_tmp/sudo-args"
-exit 0
-SH
     cat >"$elev_tmp/bin/awk" <<'SH'
 #!/bin/bash
 if [[ ${@: -1} == "/etc/fstab" ]]; then
@@ -53,14 +46,14 @@ exec /usr/bin/awk "$@"
 SH
     chmod +x "$elev_tmp"/bin/*
     echo 'UUID=abc / btrfs rw,noatime,subvol=/@ 0 0' >"$elev_tmp/fstab"
-    ELEV_FSTAB="$elev_tmp/fstab" PATH="$elev_tmp/bin:$PATH" \
-      "$ROOT/bin/omarchy-apply-docker" --migrate --stop-containers >/dev/null
-    grep -qF -- "--migrate --stop-containers" "$elev_tmp/sudo-args" || {
-      out=$(cat "$elev_tmp/sudo-args" 2>/dev/null || true)
-      fail "non-root elevation must forward original flags to sudo" "$out"
-    }
+    if [[ ! -e /usr/bin/omarchy-apply-docker && ! -L /usr/bin/omarchy-apply-docker ]]; then
+      st=0
+      ELEV_FSTAB="$elev_tmp/fstab" PATH="$elev_tmp/bin:$PATH" \
+        "$ROOT/bin/omarchy-apply-docker" --migrate >/dev/null 2>&1 || st=$?
+      (( st == 75 )) || fail "non-root checkout must exit 75 when /usr/bin/omarchy-apply-docker is not installed yet" "exit=$st"
+    fi
   )
-  pass "non-root self-elevation forwards --migrate and --stop-containers to sudo"
+  pass "non-root checkout refuses to elevate user-writable script when packaged copy is absent"
 fi
 
 if [[ -z ${APPLY_DOCKER_SANDBOX:-} ]]; then
@@ -71,17 +64,30 @@ if [[ -z ${APPLY_DOCKER_SANDBOX:-} ]]; then
   exit 0
 fi
 
+# Verify root entrypoint runs with bash -p (privileged mode).
+[[ $(head -n1 "$ROOT/bin/omarchy-apply-docker") == "#!/bin/bash -p" ]] ||
+  fail "bin/omarchy-apply-docker must use #!/bin/bash -p"
+pass "omarchy-apply-docker uses #!/bin/bash -p"
+
 test_tmp=$(mktemp -d)
 cleanup_test() {
   /usr/bin/umount -l /var/lib/docker 2>/dev/null || true
   /usr/bin/umount -l /var/lib/containerd 2>/dev/null || true
   /usr/bin/umount -l /run/omarchy-apply-docker 2>/dev/null || true
+  /usr/bin/umount -l /usr/local/bin 2>/dev/null || true
   rm -rf "$test_tmp"
 }
 trap cleanup_test EXIT
-mkdir -p "$test_tmp"/{bin,etc/systemd/system,var/lib,top/@/var/lib}
+mkdir -p "$test_tmp"/{bin,poison,etc/systemd/system,var/lib,top/@/var/lib}
 [[ ! -d /etc/alternatives ]] || cp -rP /etc/alternatives "$test_tmp/etc/"
 touch "$test_tmp/etc/fstab"
+
+# A poisoned caller PATH must be ignored once running as root.
+cat >"$test_tmp/poison/btrfs" <<'SH'
+#!/bin/bash
+echo "POISONED_PATH_EXECUTED" >&2
+exit 99
+SH
 
 cat >"$test_tmp/bin/findmnt" <<'SH'
 #!/bin/bash
@@ -247,29 +253,18 @@ if [[ $1 == "ps" && $2 == "-q" ]]; then
   [[ ! -e $TEST_TMP/running-containers ]] || cat "$TEST_TMP/running-containers"
   exit 0
 fi
-if [[ $1 == "stop" ]]; then
-  rm -f "$TEST_TMP/running-containers" "$TEST_TMP/live-shim"
-  exit 0
-fi
-if [[ $1 == "info" ]]; then
-  [[ -e $TEST_TMP/active-docker.service ]]
-  exit $?
-fi
-if [[ $1 == "start" ]]; then
-  shift
-  printf '%s\n' "$@" >>"$TEST_TMP/restarted-containers"
-  exit 0
-fi
 exit 0
 SH
 
-chmod +x "$test_tmp"/bin/*
+chmod +x "$test_tmp"/bin/* "$test_tmp"/poison/*
 /usr/bin/mount --bind "$test_tmp/etc" /etc
 /usr/bin/mount --bind "$test_tmp/top/@/var/lib" /var/lib
+/usr/bin/mount --bind "$test_tmp/bin" /usr/local/bin
 /usr/bin/mount -t tmpfs tmpfs /run
 
 apply() {
-  TEST_TMP=$test_tmp PATH="$test_tmp/bin:$PATH" "$ROOT/bin/omarchy-apply-docker" "$@"
+  # Deliberately pass a poisoned caller PATH to verify root enforces a fixed PATH.
+  TEST_TMP=$test_tmp PATH="$test_tmp/poison:/usr/bin" "$ROOT/bin/omarchy-apply-docker" "$@"
 }
 
 reset_state() {
@@ -281,7 +276,7 @@ reset_state() {
     "$test_tmp/proc-dockerd" "$test_tmp/proc-containerd" \
     "$test_tmp/mounts.log" "$test_tmp/systemctl.log" "$test_tmp/docker.log" \
     "$test_tmp/btrfs.log" "$test_tmp/fail-subvol-list" \
-    "$test_tmp/restarted-containers" "$test_tmp/running-containers" \
+    "$test_tmp/running-containers" \
     "$test_tmp/docker-mounted" "$test_tmp/containerd-mounted" \
     "$test_tmp/non-btrfs-live" "$test_tmp/var-separate-mount" \
     "$test_tmp/extra-mounts" "$test_tmp/nested-subvols" \
@@ -325,9 +320,9 @@ unchanged "an unrelated untagged @docker subvolume stops isolation of both targe
 pass "unrelated @docker leaves @containerd untouched too"
 reset_state
 
-# Fresh install (empty/missing dirs): creates both tagged subvolumes (without .staging) and fstab entries in order.
+# Fresh install (empty/missing dirs): ignores poisoned caller PATH, creates both tagged subvolumes, clears .staging, updates fstab.
 echo "$root_line" >/etc/fstab
-out=$(apply) || fail "fresh install isolates containerd and docker"
+out=$(apply) || fail "fresh install isolates containerd and docker (ignoring poisoned caller PATH)"
 [[ -n $out ]] || fail "fresh install reports subvolumes created"
 [[ $(getfattr --only-values -n user.omarchy.containerd "$test_tmp/top/@containerd" 2>/dev/null) == "1" &&
   $(getfattr --only-values -n user.omarchy.docker "$test_tmp/top/@docker" 2>/dev/null) == "1" ]] ||
@@ -340,7 +335,7 @@ out=$(apply) || fail "fresh install isolates containerd and docker"
 fstab_tail=$(tail -n2 /etc/fstab)
 expected_tail=$'UUID=abc\t/var/lib/containerd\tbtrfs\trw,noatime,compress=zstd:1,subvol=/@containerd\t0\t0\nUUID=abc\t/var/lib/docker\tbtrfs\trw,noatime,compress=zstd:1,subvol=/@docker\t0\t0'
 [[ $fstab_tail == "$expected_tail" ]] || fail "fstab mounts containerd before docker with root options" "$fstab_tail"
-pass "fresh install creates tagged @containerd and @docker and updates fstab"
+pass "fresh install ignores poisoned PATH, creates tagged @containerd/@docker, and updates fstab"
 unchanged "second fresh run is a no-op"
 
 # Non-empty dir without --migrate refuses cleanly; --if-empty skips cleanly for upgrades.
@@ -371,16 +366,18 @@ apply --migrate >/dev/null 2>&1 || status=$?
 rm -f "$test_tmp/fail-subvol-list"
 pass "--migrate skips cleanly for nested btrfs subvolumes (with spaces) and list failures"
 
-# --migrate returns exit 2 while containers are running unless --stop-containers is set.
+# --migrate exits 2 while containers are running without calling docker stop (never destroys --rm containers).
 : >"$test_tmp/active-docker.service"
 : >"$test_tmp/proc-dockerd"
 printf 'abc123\ndef456\n' >"$test_tmp/running-containers"
 status=0
 apply --migrate >/dev/null 2>&1 || status=$?
-(( status == 2 )) || fail "migrate exits 2 when containers are running without --stop-containers" "exit=$status"
+(( status == 2 )) || fail "migrate exits 2 when containers are running" "exit=$status"
 [[ $(</etc/fstab) == "$root_line" && ! -e $test_tmp/top/@docker ]] ||
   fail "skipped migrate leaves system untouched"
-pass "--migrate exits 2 while containers are running"
+! grep -q '^stop ' "$test_tmp/docker.log" 2>/dev/null ||
+  fail "migrate must never invoke docker stop on running containers" "$(cat "$test_tmp/docker.log")"
+pass "--migrate exits 2 while containers are running without calling docker stop"
 
 # Non-systemd dockerd exits 2 (busy, never exit 1) without stopping units or mutating fstab.
 rm -f "$test_tmp/active-docker.service" "$test_tmp/running-containers"
@@ -481,11 +478,11 @@ out=$(apply --migrate) || fail "retrying --migrate after a rolled-back failure s
   fail "retry after rollback mounts both subvolumes with preserved data"
 pass "--migrate rollback cleans up published subvolumes so retrying succeeds"
 
-# Full --migrate --stop-containers stops live containers (clearing live-restore shims) and restarts them after.
+# Full --migrate with idle active services migrates data, flushes btrfs sync, clears shadowed @ copies, reloads systemd, and restarts units.
 reset_state
 echo "$root_line" >/etc/fstab
-install -d -m 700 /var/lib/containerd/content
-install -d -m 710 /var/lib/docker/volumes
+install -d -m 700 /var/lib/containerd /var/lib/containerd/content
+install -d -m 710 /var/lib/docker /var/lib/docker/volumes
 echo "img-layer" >/var/lib/containerd/content/sha256
 echo "db-data" >/var/lib/docker/volumes/pg
 : >"$test_tmp/active-containerd.service"
@@ -493,10 +490,8 @@ echo "db-data" >/var/lib/docker/volumes/pg
 : >"$test_tmp/active-docker.service"
 : >"$test_tmp/proc-containerd"
 : >"$test_tmp/proc-dockerd"
-: >"$test_tmp/live-shim"
-printf 'c111\nc222\n' >"$test_tmp/running-containers"
 
-out=$(apply --migrate --stop-containers) || fail "--migrate --stop-containers succeeds with live-restore shims"
+out=$(apply --migrate) || fail "--migrate succeeds with idle active services"
 [[ -n $out ]] || fail "migrate prints summary"
 [[ $(cat /var/lib/containerd/content/sha256) == "img-layer" &&
   $(cat /var/lib/docker/volumes/pg) == "db-data" &&
@@ -505,11 +500,6 @@ out=$(apply --migrate --stop-containers) || fail "--migrate --stop-containers su
 [[ -z $(ls -A "$test_tmp/top/@/var/lib/docker" 2>/dev/null) &&
   -z $(ls -A "$test_tmp/top/@/var/lib/containerd" 2>/dev/null) ]] ||
   fail "shadowed pre-migration contents on @ are cleared after commit"
-grep -qx 'stop c111 c222' "$test_tmp/docker.log" ||
-  fail "--stop-containers must stop running containers via docker stop before stopping units" "$(cat "$test_tmp/docker.log")"
-grep -qx 'c111' "$test_tmp/restarted-containers" &&
-  grep -qx 'c222' "$test_tmp/restarted-containers" ||
-  fail "--stop-containers must restart previously running --restart=no containers via docker start" "$(cat "$test_tmp/restarted-containers" 2>/dev/null || true)"
 grep -qx 'filesystem sync /run/omarchy-apply-docker' "$test_tmp/btrfs.log" ||
   fail "committed migration must run btrfs filesystem sync to flush /etc/fstab and staging xattr removal together" "$(cat "$test_tmp/btrfs.log")"
 grep -qx 'daemon-reload' "$test_tmp/systemctl.log" ||
@@ -518,15 +508,16 @@ grep -qx 'start containerd.service' "$test_tmp/systemctl.log" &&
   grep -qx 'start docker.socket' "$test_tmp/systemctl.log" &&
   grep -qx 'start docker.service' "$test_tmp/systemctl.log" ||
   fail "migrate restarts services that were active" "$(cat "$test_tmp/systemctl.log")"
-pass "--migrate --stop-containers stops/restarts live containers, clears shadowed @ files, and restores services"
+pass "--migrate copies data, syncs btrfs, clears shadowed @ files, reloads systemd, and restores services"
 unchanged "second --migrate run is a no-op" --migrate
 
-# Rollback recovery: committed @containerd/@docker exist with newer data alongside older snapshot data on @.
+# Rollback recovery: committed @containerd/@docker exist with newer data alongside post-rollback writes on @.
 reset_state
 echo "$root_line" >/etc/fstab
-mkdir -p /var/lib/containerd/content /var/lib/docker/volumes
-echo "old-c" >/var/lib/containerd/content/blob
-echo "old-db" >/var/lib/docker/volumes/pg
+install -d -m 700 /var/lib/containerd /var/lib/containerd/content
+install -d -m 710 /var/lib/docker /var/lib/docker/volumes
+echo "post-rollback-c" >/var/lib/containerd/content/blob
+echo "post-rollback-db" >/var/lib/docker/volumes/pg
 mkdir -p "$test_tmp/top/@containerd/content" "$test_tmp/top/@docker/volumes"
 touch "$test_tmp/top/@containerd/.subvol" "$test_tmp/top/@docker/.subvol"
 echo "newer-c" >"$test_tmp/top/@containerd/content/blob"
@@ -551,13 +542,20 @@ fi
 rm -f "$test_tmp/fail-mount-docker"
 
 out=$(apply --reattach) || fail "--reattach remounts existing committed subvolumes"
+docker_backup=$(ls -d /var/lib/docker.pre-reattach.* 2>/dev/null | head -n1 || true)
+containerd_backup=$(ls -d /var/lib/containerd.pre-reattach.* 2>/dev/null | head -n1 || true)
 [[ $(cat /var/lib/containerd/content/blob) == "newer-c" &&
   $(cat /var/lib/docker/volumes/pg) == "newer-db" &&
   -e $test_tmp/containerd-mounted && -e $test_tmp/docker-mounted &&
   -z $(ls -A "$test_tmp/top/@/var/lib/docker" 2>/dev/null) &&
-  -z $(ls -A "$test_tmp/top/@/var/lib/containerd" 2>/dev/null) ]] ||
-  fail "--reattach mounts newer committed data, updates fstab, and clears older shadowed @ copies"
-pass "--reattach recovers committed @containerd/@docker after restoring a pre-migration snapshot"
+  -z $(ls -A "$test_tmp/top/@/var/lib/containerd" 2>/dev/null) &&
+  -n $docker_backup && -n $containerd_backup &&
+  $(cat "$docker_backup/volumes/pg") == "post-rollback-db" &&
+  $(cat "$containerd_backup/content/blob") == "post-rollback-c" &&
+  $(stat -c %a "$docker_backup") == 710 &&
+  $(stat -c %a "$containerd_backup") == 700 ]] ||
+  fail "--reattach mounts newer committed data and preserves post-rollback @ writes in backup directories" "$out"
+pass "--reattach recovers committed @containerd/@docker while preserving post-rollback @ writes"
 unchanged "second --reattach run is a no-op" --reattach
 
 # --reattach refuses missing subvolumes instead of mounting empty subvols over live data.
