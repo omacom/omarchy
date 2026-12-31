@@ -372,8 +372,24 @@ brightness=$(DDC_CONNECTOR=USB-1 run_brightness --monitor USB-1)
 (( brightness == 50 )) || fail "an external monitor with a ddc node uses DDC" "actual: $brightness"
 pass "a platform without DDC channels still uses DDC where a connector has one"
 
+# Apple display controllers keep their ddc links after unplug. A late refresh
+# must not use the cached bus, even if another card has a monitor of that name.
+printf 'disconnected\n' >"$drm_dir/card2-USB-1/status"
+mkdir -p "$drm_dir/card3-USB-1"
+printf 'connected\n' >"$drm_dir/card3-USB-1/status"
+: >"$call_log"
+if DDC_CONNECTOR=USB-1 run_brightness --monitor USB-1 >/dev/null 2>&1 ||
+  DDC_CONNECTOR=USB-1 run_brightness --no-osd --monitor USB-1 50% >/dev/null 2>&1; then
+  fail "a disconnected ddc link does not authorize a brightness read or write" "$(<"$call_log")"
+fi
+[[ ! -s $call_log ]] || fail "a disconnected ddc link probes nothing" "$(<"$call_log")"
+: >"$drm_dir/card3-USB-1/ddc"
+brightness=$(DDC_CONNECTOR=USB-1 run_brightness --monitor USB-1)
+[[ $brightness == "50" ]] || fail "a connected sibling still allows DDC" "actual: $brightness"
+pass "only a matching live ddc link allows platform DDC probes"
+
 # Without the directive, every external monitor is probed, ddc node or not.
-rm -f "$runtime_dir/omarchy-brightness-display-ddc/"* "$drm_dir/card2-USB-1/ddc"
+rm -f "$runtime_dir/omarchy-brightness-display-ddc/"* "$drm_dir/card"{2,3}"-USB-1/ddc"
 for conf in "" "ddc-require-connector-ddc extra" "ddc-future"; do
   printf '%s\n' "$conf" >"$platform_root/displays.conf"
   rm -f "$runtime_dir/omarchy-brightness-display-ddc/"*
