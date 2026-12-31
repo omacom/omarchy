@@ -58,7 +58,11 @@ pass "image menu preserves grain in smooth dark gradients"
 mkdir -p "$tmp/alpha"
 magick -size 512x864 xc:none xc:'#ffffff80' xc:white +append "$tmp/alpha/stripes.png"
 alpha_row=$(XDG_CACHE_HOME="$tmp/alpha-cache" "$ROOT/bin/omarchy-menu-images" --print-rows "$tmp/alpha")
-samples=$(magick "${alpha_row#*$'\t'}" -sample '3x1!' -depth 8 gray:- | od -An -tu1)
+alpha_thumb=${alpha_row#*$'\t'}
+# The Q95 fallback also flattens onto black, hiding a failed dither pass.
+(( $(magick identify -format '%Q' "$alpha_thumb") == 100 )) ||
+  fail "image menu dithers the transparent preview"
+samples=$(magick "$alpha_thumb" -sample '3x1!' -depth 8 gray:- | od -An -tu1)
 read -r clear half opaque <<<"$samples"
 (( clear < 5 && half > 123 && half < 133 && opaque > 250 )) ||
   fail "image menu flattens transparency onto black"
