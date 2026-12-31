@@ -2044,26 +2044,25 @@ mark_removed_preinstalls_from_legacy_bindings
 copy_always_config_defaults
 repair_chromium_copy_url_extension_flags
 
-# Carry over user-added backgrounds from the legacy git checkout backup, then
-# remove old symlinks that pointed ~/.config/omarchy/themes/* back into the
-# pre-quattro checkout. Omarchy quattro reads stock themes from /usr/share/omarchy/themes.
-shopt -s nullglob
-for legacy_omarchy_backup in "$HOME/.local/share"/omarchy.omarchy-upgrade-to-quattro.*.bak; do
-  if [[ -d $legacy_omarchy_backup/themes && -d $legacy_omarchy_backup/.git ]]; then
-    (
-      cd "$legacy_omarchy_backup"
-      git ls-files -z --others -- 'themes/*/backgrounds/*' 2>/dev/null | while IFS= read -r -d '' bg_file; do
-        theme_name=${bg_file#themes/}
-        theme_name=${theme_name%%/*}
-        mkdir -p "$HOME/.config/omarchy/backgrounds/$theme_name"
-        mv "$bg_file" "$HOME/.config/omarchy/backgrounds/$theme_name/"
-      done
-    )
-  fi
+# A retry can leave several timestamped checkouts. Recover newest first and
+# leave collisions in their backups, including files the user already restored.
+backups=("$HOME/.local/share"/omarchy.omarchy-upgrade-to-quattro.*.bak)
+for ((i = ${#backups[@]} - 1; i >= 0; i--)); do
+  backup=${backups[i]}
+  [[ -d $backup/themes && -d $backup/.git ]] || continue
+  git -C "$backup" ls-files -z --others -- 'themes/*/backgrounds/*' | while IFS= read -r -d '' bg_file; do
+    theme_name=${bg_file#themes/}
+    theme_name=${theme_name%%/*}
+    dest="$HOME/.config/omarchy/backgrounds/$theme_name"
+    mkdir -p "$dest"
+    mv --update=none "$backup/$bg_file" "$dest/"
+  done
 done
-shopt -u nullglob
+
+# Only the old checkout's links are obsolete. Dotfiles can mirror its layout.
 if [[ -d $HOME/.config/omarchy/themes ]]; then
-  find "$HOME/.config/omarchy/themes" -mindepth 1 -maxdepth 1 -type l -lname '*/.local/share/omarchy/themes/*' -delete
+  find "$HOME/.config/omarchy/themes" -mindepth 1 -maxdepth 1 -type l \
+    \( -lname "$HOME/.local/share/omarchy/themes/*" -o -lname '../../../.local/share/omarchy/themes/*' \) -delete
 fi
 
 # Retire legacy UI configs replaced by omarchy-shell. Hyprland .conf files are
@@ -2125,12 +2124,13 @@ for extension in localsend.py transcode.py; do
   fi
 done
 
-mkdir -p "$HOME/.config/omarchy/branding"
-if [[ -f $root/icon.txt && ! -e $HOME/.config/omarchy/branding/about.txt && ! -L $HOME/.config/omarchy/branding/about.txt ]]; then
-  cp "$root/icon.txt" "$HOME/.config/omarchy/branding/about.txt"
+branding="$HOME/.config/omarchy/branding"
+mkdir -p "$branding"
+if [[ -f $root/icon.txt && ! -e $branding/about.txt && ! -L $branding/about.txt ]]; then
+  cp "$root/icon.txt" "$branding/about.txt"
 fi
-if [[ -f $root/logo.txt && ! -e $HOME/.config/omarchy/branding/screensaver.txt && ! -L $HOME/.config/omarchy/branding/screensaver.txt ]]; then
-  cp "$root/logo.txt" "$HOME/.config/omarchy/branding/screensaver.txt"
+if [[ -f $root/logo.txt && ! -e $branding/screensaver.txt && ! -L $branding/screensaver.txt ]]; then
+  cp "$root/logo.txt" "$branding/screensaver.txt"
 fi
 
 mkdir -p "$HOME/Downloads" "$HOME/Pictures" "$HOME/Videos" "$HOME/Projects" "$HOME/.config/gtk-3.0"
