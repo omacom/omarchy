@@ -98,6 +98,12 @@ input(false)
 assert(state.wakeProcess.running, 'input during the post-resume window wakes the reader')
 assertEqual(state.idleBlankTimer.interval, state.idleBlankTimer.idleMs, 'input near the end of the post-resume window does not restart the longer window')
 
+state.runBlank()
+state.resumeFingerprint() // A new output can resume the reader while the display stays blank.
+state.wakeProcess.running = false
+input(false)
+assert(state.wakeProcess.running, 'input wakes the display even if hotplug already resumed the reader')
+
 // A wake starts some forty processes, and typing a password asks for one per
 // key. Drive the lock surface's own handler, on a clock of the test's own.
 const surfaceInput = qml.match(/onWakeRequested: ([^\n]+)/)[1]

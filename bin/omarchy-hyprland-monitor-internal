@@ -47,11 +47,43 @@ off() {
   fi
 }
 
+external_absent() {
+  local state=0
+  omarchy-hyprland-monitor-external-active || state=$?
+  (( state == 1 ))
+}
+
 recover() {
-  # Runs from the clamshell watcher every few seconds, so it must be a no-op
-  # unless it actually re-enables a display: an unconditional wake here undoes
-  # lock-screen blanking and races the resume modeset into a visible flash.
-  omarchy-hyprland-monitor-external-active && return 0
+  external_absent || return 0
+  omarchy-hyprland-toggle-enabled $TOGGLE || return 0
+
+  # A brief HDMI wake dropout can look like an unplug. Wait for it to settle.
+  sleep 3
+
+  # DRM can see the cable before Hyprland has a usable output. Give it one
+  # more chance, since a disabled monitor can stay connected indefinitely.
+  if omarchy-hw-external-monitors; then
+    external_absent || return 0
+    sleep 3
+  fi
+
+  # Standby can drop the link for longer. An explicit wake still needs an
+  # unlock screen after a real unplug, with the same HDMI recheck.
+  if [[ ${OMARCHY_MONITOR_WAKE:-} != "1" ]]; then
+    local locked=0 monitors
+    omarchy-hyprland-session-locked || locked=$?
+    # FALLBACK carries LOCK even if the unplugged screen was still lit.
+    if (( locked == 0 )); then
+      omarchy-shell lock status | jq -e '.blanked == false' >/dev/null || return 0
+    elif (( locked != 1 )); then
+      return 0
+    fi
+    monitors=$(hyprctl -j monitors) || return 0
+    jq -e 'all(.[]; .name == "FALLBACK" or .dpmsStatus != false)' <<<"$monitors" >/dev/null || return 0
+  fi
+
+  omarchy-hw-laptop-closed && return 0
+  external_absent || return 0
   omarchy-hyprland-toggle-enabled $TOGGLE || return 0
 
   omarchy-hyprland-toggle $TOGGLE off
