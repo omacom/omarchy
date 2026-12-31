@@ -47,11 +47,13 @@ connect=$(jq -r '."onboarding.connect"' "$ROOT/default/i18n/en/shell.json")
 [[ $(info | jq -r '.checklist | join(" ")') == "wifi:$connect keys:-" ]] || fail "offline, the checklist offers to connect and shows the shortcuts" "$(info)"
 pass "onboarding opens on the welcome checklist"
 
-# Waiting on the welcome page runs nothing, and a change still shows.
+# Waiting on the welcome page runs nothing, and a change still shows. The one
+# reading as it opens may land late on a slow machine; polling every 2 s, or
+# faster, makes at least two.
 sleep 1
 reads=$(wc -l <"$SCRATCH_DIR/reads")
 sleep 4.5
-[[ $(wc -l <"$SCRATCH_DIR/reads") == "$reads" ]] || fail "the welcome page polls while nothing is going on"
+(( $(wc -l <"$SCRATCH_DIR/reads") - reads < 2 )) || fail "the welcome page polls while nothing is going on"
 echo codex >"$SCRATCH_HOME/.config/omarchy/defaults/agent"
 for _ in {1..50}; do
   [[ $(info | jq -r '.agent // ""') == "codex" ]] && break
