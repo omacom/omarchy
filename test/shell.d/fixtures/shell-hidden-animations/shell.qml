@@ -102,6 +102,11 @@ ShellRoot {
     printErrors: false
   }
 
+  Process {
+    id: wakeInputProc
+    command: ["wtype", "-k", "Shift_L"]
+  }
+
   QtObject {
     id: mockBatteryService
     property bool screenOn: true
@@ -490,8 +495,9 @@ ShellRoot {
       assertEqual(dockWindow.visible, false, "dock unmaps when visibility is off")
       assertEqual(appSlot.pulseRunning, false, "dock launch pulse stops when dock is off")
 
-      // 5. Real battery/Service.qml: screenOn reconciles back to true when
-      // Hyprland wakes DPMS directly without sending `battery screen on`.
+      // 5. Real battery/Service.qml: wait for the initial settle check to
+      // finish and stop, then inject real compositor input (wtype) to prove
+      // screenWakeMonitor restores screenOn on late input wake.
       assertTrue(batterySvc !== null, "battery/Service.qml mounts")
       if (!batterySvc) { finish(); return }
       dpmsStateFile.setText("false\n")
@@ -505,19 +511,24 @@ ShellRoot {
       if ((dpmsStateFile.text() || "").trim() !== "false") return
       batterySvc.setScreenOn(false)
       assertEqual(batterySvc.screenOn, false, "battery service records screen off")
-      batterySvc.syncScreenOnFromCompositor()
       stage = 8
       ticks = 0
       return
     }
 
     if (stage === 8) {
-      if (ticks < 4) return
+      // Wait for screenWakeMonitor (1s) to go idle and screenOffVerifyTimer
+      // (1.2s) to complete its one-shot check and stop cleanly.
+      if (!batterySvc.screenWakeIdle || batterySvc.screenOffVerifyRunning) {
+        if (ticks >= 40) {
+          fail("battery service did not reach quiet idle state after screen off (idle="
+            + batterySvc.screenWakeIdle + ", verifyRunning=" + batterySvc.screenOffVerifyRunning + ")")
+          finish()
+        }
+        return
+      }
       assertEqual(batterySvc.screenOn, false, "battery service keeps screenOn false while compositor reports DPMS off")
-      // Simulate Hyprland waking DPMS via key press or mouse move without IPC:
-      // re-arm screen-off settle timer against DPMS=true and verify batterySvc
-      // reconciles screenOn back to true automatically without manual IPC.
-      batterySvc.setScreenOn(true)
+      // Flip stub DPMS to true while still idle and confirm no timer wakes it.
       dpmsStateFile.setText("true\n")
       stage = 9
       ticks = 0
@@ -527,8 +538,11 @@ ShellRoot {
     if (stage === 9) {
       dpmsStateFile.reload()
       if ((dpmsStateFile.text() || "").trim() !== "true") return
-      batterySvc.setScreenOn(false)
-      assertEqual(batterySvc.screenOn, false, "battery service starts screen-off settle check")
+      if (ticks < 4) return
+      assertEqual(batterySvc.screenOn, false, "battery service does not poll DPMS while idle and screen off")
+      assertEqual(batterySvc.screenOffVerifyRunning, false, "screenOffVerifyTimer remains stopped while idle")
+      assertEqual(batterySvc.screenWakeIdle, true, "screenWakeMonitor remains idle before compositor input")
+      wakeInputProc.running = true
       stage = 10
       ticks = 0
       return
@@ -537,12 +551,13 @@ ShellRoot {
     if (stage === 10) {
       if (!batterySvc.screenOn) {
         if (ticks >= 25) {
-          fail("battery service did not automatically restore screenOn when compositor reported DPMS on")
+          fail("battery service did not restore screenOn after late compositor input woke screenWakeMonitor (idle="
+            + batterySvc.screenWakeIdle + ")")
           finish()
         }
         return
       }
-      assertEqual(batterySvc.screenOn, true, "battery service restores screenOn automatically when compositor reports DPMS on")
+      assertEqual(batterySvc.screenOn, true, "battery service restores screenOn when late compositor input wakes screenWakeMonitor")
 
       // Verify stale generation guard: screen off arriving mid-read is not undone.
       var staleGen = batterySvc.screenStateGeneration

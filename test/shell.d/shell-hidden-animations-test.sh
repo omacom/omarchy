@@ -1,4 +1,6 @@
 #!/bin/bash
+# omarchy:exclusive
+# Needs quiet input on the nested compositor for IdleMonitor idle/resume assertions.
 
 set -euo pipefail
 
@@ -7,6 +9,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 require_quickshell "shell hidden animations and timers test"
 require_command flock
+require_command wtype
 
 qml_fixture_scratch
 

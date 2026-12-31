@@ -56,6 +56,8 @@ Item {
   property var usageHeld: null
   property var usageSaved: null
   property bool screenOn: true
+  readonly property bool screenWakeIdle: screenWakeMonitor.isIdle
+  readonly property bool screenOffVerifyRunning: screenOffVerifyTimer.running
   property int screenStateGeneration: 0
   property int displayStateRequest: -1
   property bool displayStatePending: false
