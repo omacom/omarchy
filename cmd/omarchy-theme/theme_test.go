@@ -2206,11 +2206,6 @@ func TestFootIniValue(t *testing.T) {
 		{"last value wins", "[colors-dark]\nalpha=0.4\nalpha=0.6\n", "colors-dark", "alpha", "0.6"},
 		{"missing section", "[colors-light]\nalpha=0.1\n", "colors-dark", "alpha", ""},
 		{"unclosed header", "[colors-dark\nalpha=0.5\n", "colors-dark", "alpha", ""},
-		{"invalid number", "[colors-dark]\nalpha=invalid\n", "colors-dark", "alpha", ""},
-		{"trailing text", "[colors-dark]\nalpha=0.5 junk\n", "colors-dark", "alpha", ""},
-		{"above one", "[colors-dark]\nalpha=1.1\n", "colors-dark", "alpha", ""},
-		{"negative", "[colors-dark]\nalpha=-0.1\n", "colors-dark", "alpha", ""},
-		{"exponent", "[colors-dark]\nalpha=1e-1\n", "colors-dark", "alpha", "1e-1"},
 		{"empty value", "[colors-dark]\nalpha=\n", "colors-dark", "alpha", ""},
 		{"key prefix", "[colors-dark]\nalphabet=0.5\n", "colors-dark", "alpha", ""},
 	}
@@ -2230,6 +2225,11 @@ func TestFootBackgroundAlpha(t *testing.T) {
 		user  string
 		want  float64
 	}{
+		{"invalid number", "[colors-dark]\nalpha=invalid\n", "", 1},
+		{"trailing text", "[colors-dark]\nalpha=0.5 junk\n", "", 1},
+		{"above one", "[colors-dark]\nalpha=1.1\n", "[colors-dark]\nalpha=0.7\n", 0.7},
+		{"negative", "[colors-dark]\nalpha=-0.1\n", "", 1},
+		{"exponent", "[colors-dark]\nalpha=1e-1\n", "", 0.1},
 		{"no alpha", "[colors-dark]\nbackground=102030\n", "", 1},
 		{"theme dark", "[colors-dark]\nalpha=0.65\n", "", 0.65},
 		{"user dark fallback", "[colors-dark]\nbackground=102030\n", "[colors-dark]\nalpha = 0.7\n", 0.7},

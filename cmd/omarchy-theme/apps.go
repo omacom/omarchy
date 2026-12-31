@@ -745,54 +745,31 @@ func waitTinyLaunch(pid int, grace time.Duration, keepOverlap bool) error {
 
 var reFootNumber = regexp.MustCompile(`^[-+]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][-+]?[0-9]+)?$`)
 
-// footIniValue returns the last value of key in section, ignoring comments and
-// trailing whitespace. Lines before any header belong to [main], as in foot.
-// An alpha must be a number from 0 through 1; a malformed or out-of-range one
-// reads as unset so the user's foot.ini can take over.
+// Settings before the first section belong to [main]. The last assignment wins.
 func footIniValue(data []byte, section, key string) string {
 	current := "main"
 	found := ""
 	for line := range strings.Lines(string(data)) {
-		line = strings.TrimRight(line, "\r\n")
-		if i := strings.IndexByte(line, '#'); i >= 0 {
-			line = line[:i]
-		}
-		line = strings.TrimRight(line, " \t")
-		trimmed := strings.TrimLeft(line, " \t")
-		if strings.HasPrefix(trimmed, "[") {
-			if rest := trimmed[1:]; strings.HasSuffix(rest, "]") {
-				current = rest[:len(rest)-1]
-			} else {
+		line, _, _ = strings.Cut(strings.TrimRight(line, "\r\n"), "#")
+		line = strings.Trim(line, " \t")
+		if header, ok := strings.CutPrefix(line, "["); ok {
+			current, ok = strings.CutSuffix(header, "]")
+			if !ok {
 				current = ""
 			}
 			continue
 		}
-		if current != section || !strings.HasPrefix(trimmed, key) {
-			continue
-		}
-		rest := strings.TrimLeft(trimmed[len(key):], " \t")
-		if !strings.HasPrefix(rest, "=") {
-			continue
-		}
-		found = strings.TrimLeft(rest[1:], " \t")
-	}
-	if found == "" {
-		return ""
-	}
-	if key == "alpha" {
-		if !reFootNumber.MatchString(found) {
-			return ""
-		}
-		if v, err := strconv.ParseFloat(found, 64); err != nil || v < 0 || v > 1 {
-			return ""
+		if current == section {
+			name, value, ok := strings.Cut(line, "=")
+			if ok && strings.TrimRight(name, " \t") == key {
+				found = strings.TrimLeft(value, " \t")
+			}
 		}
 	}
 	return found
 }
 
-// footBackgroundAlpha resolves the opacity for the palette foot starts in,
-// defaulting to dark. The theme's alpha wins over the user's for that palette;
-// an alpha under the inactive palette never reaches running terminals.
+// A retint uses the configured startup palette. Foot can switch palettes after launch.
 func footBackgroundAlpha(themeIni, userIni []byte) float64 {
 	palette := footIniValue(userIni, "main", "initial-color-theme")
 	if palette == "" {
@@ -802,18 +779,16 @@ func footBackgroundAlpha(themeIni, userIni []byte) float64 {
 		palette = "dark"
 	}
 
-	alpha := footIniValue(themeIni, "colors-"+palette, "alpha")
-	if alpha == "" {
-		alpha = footIniValue(userIni, "colors-"+palette, "alpha")
+	// Keep explicit theme opacity ahead of the user's fallback during live retints.
+	for _, ini := range [][]byte{themeIni, userIni} {
+		alpha := footIniValue(ini, "colors-"+palette, "alpha")
+		if reFootNumber.MatchString(alpha) {
+			if v, err := strconv.ParseFloat(alpha, 64); err == nil && v >= 0 && v <= 1 {
+				return v
+			}
+		}
 	}
-	if alpha == "" {
-		return 1
-	}
-	v, err := strconv.ParseFloat(alpha, 64)
-	if err != nil {
-		return 1
-	}
-	return v
+	return 1
 }
 
 func cmdSetFoot(_ []string, cio cmdIO) error {
