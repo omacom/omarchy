@@ -5,7 +5,6 @@
 // it listens, it scratches its head while thinking, and it hops and waves while
 // Omi speaks.
 import QtQuick
-import qs.Commons
 import qs.plugins.voice.effects
 
 CornerEffect {
