@@ -37,7 +37,7 @@ themes/, applications/, config/. Files installed at fixed system paths
 creation) are NOT covered — for those, use omarchy-dev-pkg-test to build
 and install the package from the checkout.
 
-Go cores under cmd/ are built into the checkout's bin/ here. Link again
+Go and Rust cores under cmd/ are built into the checkout's bin/ here. Link again
 after changing cmd/.
 
 Also writes $sudoers_file so sudo resolves omarchy-*
@@ -127,6 +127,7 @@ packaged_core_path() {
 
 built_cores=()
 fallback_cores=()
+stale_rust_cores=()
 for mod in "$target"/cmd/*/go.mod; do
   [[ -e $mod ]] || continue
   dir=${mod%/go.mod}
@@ -152,11 +153,37 @@ for mod in "$target"/cmd/*/go.mod; do
   fi
 done
 
+for manifest in "$target"/cmd/*/Cargo.toml; do
+  [[ -e $manifest ]] || continue
+  dir=${manifest%/Cargo.toml}
+  name=${dir##*/}
+  if [[ -z $staged_cores ]]; then
+    mkdir -p "$target/bin"
+    staged_cores=$(mktemp -d "$target/bin/.omarchy-dev-link.XXXXXX")
+  fi
+  if command -v cargo >/dev/null && (cd "$dir" && cargo build --release --locked --target-dir "$dir/target") && [[ -x $dir/target/release/${name}-core ]] && cp -f -- "$dir/target/release/${name}-core" "$staged_cores/${name}-core"; then
+    built_cores+=("$name")
+  else
+    fallback=$(packaged_core_path "$name")
+    if [[ -n $fallback ]]; then
+      echo "Warning: couldn't build ${name}-core, which takes Rust/Cargo. Falling back to $fallback." >&2
+    else
+      echo "Warning: couldn't build ${name}-core (requires Rust/Cargo); falling back to shell implementation." >&2
+    fi
+    stale_rust_cores+=("$name")
+  fi
+done
+
 for name in "${built_cores[@]}"; do
   mv -f -- "$staged_cores/${name}-core" "$target/bin/${name}-core"
 done
 for name in "${fallback_cores[@]}"; do
   rm -f -- "$target/bin/${name}-core"
+done
+for name in "${stale_rust_cores[@]}"; do
+  rm -f -- "$target/bin/${name}-core" \
+    "$target/cmd/${name}/build/${name}-core" \
+    "$target/cmd/${name}/target/release/${name}-core"
 done
 
 {

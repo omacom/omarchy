@@ -32,6 +32,25 @@ OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
 STATE_DIR="${OMARCHY_MIGRATION_STATE:-$HOME/.local/state/omarchy/migrations}"
 MIGRATIONS_DIR="$OMARCHY_PATH/migrations"
 
+find_migrate_core() {
+  [[ ${OMARCHY_MIGRATE_DISABLE_RUST:-0} == "1" ]] && return 1
+
+  local candidate
+  for candidate in \
+    "$OMARCHY_PATH/bin/omarchy-migrate-core" \
+    "$OMARCHY_PATH/cmd/omarchy-migrate/build/omarchy-migrate-core" \
+    "$OMARCHY_PATH/cmd/omarchy-migrate/target/release/omarchy-migrate-core"; do
+    if [[ -x $candidate ]]; then
+      printf '%s' "$candidate"
+      return 0
+    fi
+  done
+
+  command -v omarchy-migrate-core 2>/dev/null
+}
+
+migrate_core=$(find_migrate_core || true)
+
 migration_entries() {
   [[ -d $MIGRATIONS_DIR ]] || return 0
 
@@ -56,12 +75,16 @@ pending_migrations() {
 }
 
 if [[ $mode == "pending" ]]; then
-  pending_output=$(pending_migrations)
-  if [[ -n $pending_output ]]; then
-    printf '%s\n' "$pending_output"
-    exit 0
+  if [[ -n $migrate_core ]]; then
+    exec "$migrate_core" pending "$MIGRATIONS_DIR" "$STATE_DIR"
   else
-    exit 1
+    pending_output=$(pending_migrations)
+    if [[ -n $pending_output ]]; then
+      printf '%s\n' "$pending_output"
+      exit 0
+    else
+      exit 1
+    fi
   fi
 fi
 
@@ -82,46 +105,83 @@ wait_for_pacman_transaction() {
 
 wait_for_pacman_transaction
 
-# An older omarchy-update stays in memory across pacman -Syu when a package
-# upgrade revokes a temporary passwordless sudo grant, so re-authenticate once
-# here before running pending migrations.
-if [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]] && [[ -n $(pending_migrations) ]] && ! sudo -n true 2>/dev/null; then
-  sudo true || exit 1
-fi
+deferred=0
+run_pending_entries() {
+  local name file marker status
 
-mkdir -p "$STATE_DIR"
-[[ -d $MIGRATIONS_DIR ]] || exit 0
+  while IFS=$'\t' read -r name file marker <&3; do
+    [[ -n $name ]] || continue
 
-# They change the user's own bar and dock, not those of the theme in use.
-if [[ -n $(pending_migrations) ]]; then
+    if [[ ! -f $marker ]]; then
+      echo -e "\e[32m\n$(omarchy-i18n update.migration "${name%.sh}")\e[0m"
+      status=0
+      OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail "$file" 3<&- || status=$?
+
+      # 75 (EX_TEMPFAIL) means the migration is waiting on a package that has not
+      # landed yet, such as a dev checkout ahead of its settings package. It stays
+      # pending and holds back the rest of the queue, but the update goes on.
+      if (( status == 75 )); then
+        echo "$(omarchy-i18n update.migrationDeferred "${name%.sh}")"
+        deferred=1
+        break
+      elif (( status != 0 )); then
+        exit $status
+      fi
+
+      mkdir -p "$(dirname "$marker")"
+      touch "$marker"
+    fi
+  done
+}
+
+if [[ -n $migrate_core ]]; then
+  pending_plan=""
+  plan_status=0
+  pending_plan=$("$migrate_core" plan "$MIGRATIONS_DIR" "$STATE_DIR") || plan_status=$?
+
+  if (( plan_status == 1 )); then
+    mkdir -p "$STATE_DIR"
+    [[ -d $MIGRATIONS_DIR ]] || exit 0
+    omarchy-notification-dismiss "Omarchy Migrations" >/dev/null 2>&1 || true
+    exit 0
+  elif (( plan_status != 0 )); then
+    exit "$plan_status"
+  fi
+
+  # An older omarchy-update stays in memory across pacman -Syu when a package
+  # upgrade revokes a temporary passwordless sudo grant, so re-authenticate once
+  # here before running pending migrations.
+  if [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]] && ! sudo -n true 2>/dev/null; then
+    sudo true || exit 1
+  fi
+
+  mkdir -p "$STATE_DIR"
+  [[ -d $MIGRATIONS_DIR ]] || exit 0
+
+  # They change the user's own bar and dock, not those of the theme in use.
   omarchy-shell -q shell setThemeAside true >/dev/null 2>&1 || true
   trap 'omarchy-shell -q shell setThemeAside false >/dev/null 2>&1 || true' EXIT
-fi
 
-deferred=0
-while IFS=$'\t' read -r name file marker <&3; do
-  [[ -n $name ]] || continue
-
-  if [[ ! -f $marker ]]; then
-    echo -e "\e[32m\n$(omarchy-i18n update.migration "${name%.sh}")\e[0m"
-    status=0
-    OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail "$file" 3<&- || status=$?
-
-    # 75 (EX_TEMPFAIL) means the migration is waiting on a package that has not
-    # landed yet, such as a dev checkout ahead of its settings package. It stays
-    # pending and holds back the rest of the queue, but the update goes on.
-    if (( status == 75 )); then
-      echo "$(omarchy-i18n update.migrationDeferred "${name%.sh}")"
-      deferred=1
-      break
-    elif (( status != 0 )); then
-      exit $status
-    fi
-
-    mkdir -p "$(dirname "$marker")"
-    touch "$marker"
+  run_pending_entries 3<<< "$pending_plan"
+else
+  # An older omarchy-update stays in memory across pacman -Syu when a package
+  # upgrade revokes a temporary passwordless sudo grant, so re-authenticate once
+  # here before running pending migrations.
+  if [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]] && [[ -n $(pending_migrations) ]] && ! sudo -n true 2>/dev/null; then
+    sudo true || exit 1
   fi
-done 3< <(migration_entries)
+
+  mkdir -p "$STATE_DIR"
+  [[ -d $MIGRATIONS_DIR ]] || exit 0
+
+  # They change the user's own bar and dock, not those of the theme in use.
+  if [[ -n $(pending_migrations) ]]; then
+    omarchy-shell -q shell setThemeAside true >/dev/null 2>&1 || true
+    trap 'omarchy-shell -q shell setThemeAside false >/dev/null 2>&1 || true' EXIT
+  fi
+
+  run_pending_entries 3< <(migration_entries)
+fi
 
 # Clear a login-time notification the user left sitting there and then resolved
 # by running migrations some other way. The substring matches both the current

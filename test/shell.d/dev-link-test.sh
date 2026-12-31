@@ -262,6 +262,122 @@ if grep -F "mise ERROR" "$test_tmp/module-go.err" >/dev/null; then
 fi
 pass "dev link rebuilds when Go works in the module directory"
 
+# Rust cores under cmd/*/Cargo.toml build into bin/ even when CARGO_TARGET_DIR
+# points elsewhere, and on failure/absence dev link warns, removes stale binaries
+# in all three locations, and continues.
+rust_checkout=$(make_checkout rust-checkout)
+mkdir -p "$rust_checkout/cmd/omarchy-migrate/target/release"
+touch "$rust_checkout/cmd/omarchy-migrate/Cargo.toml"
+printf '#!/bin/bash\necho stale-rust-core\n' >"$rust_checkout/cmd/omarchy-migrate/target/release/omarchy-migrate-core"
+chmod +x "$rust_checkout/cmd/omarchy-migrate/target/release/omarchy-migrate-core"
+cat >"$stub_bin/cargo" <<'SH'
+#!/bin/bash
+if [[ $1 == "build" && $PWD == */cmd/omarchy-migrate ]]; then
+  target_dir="${CARGO_TARGET_DIR:-target}"
+  shift
+  while (($#)); do
+    case "$1" in
+      --target-dir)
+        target_dir="$2"
+        shift 2
+        ;;
+      --target-dir=*)
+        target_dir="${1#--target-dir=}"
+        shift
+        ;;
+      *)
+        shift
+        ;;
+    esac
+  done
+  mkdir -p "$target_dir/release"
+  printf '#!/bin/bash\necho built-rust-core-ok\n' >"$target_dir/release/omarchy-migrate-core"
+  chmod +x "$target_dir/release/omarchy-migrate-core"
+  exit 0
+fi
+exit 1
+SH
+chmod +x "$stub_bin/cargo"
+
+CARGO_TARGET_DIR="$test_tmp/shared-cargo-target" run_dev link "$rust_checkout" --no-reboot >/dev/null
+[[ -x $rust_checkout/bin/omarchy-migrate-core ]] || fail "dev link builds the checkout's Rust cores"
+[[ $("$rust_checkout/bin/omarchy-migrate-core") == "built-rust-core-ok" ]] ||
+  fail "dev link installs the newly built Rust core even with CARGO_TARGET_DIR set" "$("$rust_checkout/bin/omarchy-migrate-core")"
+pass "dev link builds the checkout's Rust cores with explicit --target-dir"
+
+mkdir -p "$rust_checkout/cmd/omarchy-migrate/build" "$rust_checkout/cmd/omarchy-migrate/target/release"
+printf '#!/bin/bash\necho stale\n' >"$rust_checkout/cmd/omarchy-migrate/build/omarchy-migrate-core"
+printf '#!/bin/bash\necho stale\n' >"$rust_checkout/cmd/omarchy-migrate/target/release/omarchy-migrate-core"
+chmod +x "$rust_checkout/cmd/omarchy-migrate/build/omarchy-migrate-core" \
+  "$rust_checkout/cmd/omarchy-migrate/target/release/omarchy-migrate-core"
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/cargo"
+: >"$log_file"
+OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" \
+  run_dev link "$rust_checkout" --no-reboot >/dev/null 2>"$test_tmp/rust-fallback.err"
+[[ ! -e $rust_checkout/bin/omarchy-migrate-core &&
+  ! -e $rust_checkout/cmd/omarchy-migrate/build/omarchy-migrate-core &&
+  ! -e $rust_checkout/cmd/omarchy-migrate/target/release/omarchy-migrate-core ]] ||
+  fail "dev link removes stale Rust core binaries in all three locations on cargo failure"
+grep -F "falling back to shell implementation" "$test_tmp/rust-fallback.err" >/dev/null ||
+  fail "dev link warns when Rust core build fails" "$(cat "$test_tmp/rust-fallback.err")"
+grep -q 'sudo' "$log_file" || fail "dev link continues without aborting when Rust core build fails" "$(cat "$log_file")"
+pass "dev link removes stale Rust cores in all three locations and continues on cargo failure"
+
+# omarchy-update-dev rebuilds Rust cores (honoring explicit --target-dir over CARGO_TARGET_DIR)
+# and removes all three stale locations on failure after pull.
+mkdir -p "$git_work/cmd/omarchy-migrate/target/release"
+touch "$git_work/cmd/omarchy-migrate/Cargo.toml"
+printf '#!/bin/bash\necho stale-rust-core\n' >"$git_work/cmd/omarchy-migrate/target/release/omarchy-migrate-core"
+chmod +x "$git_work/cmd/omarchy-migrate/target/release/omarchy-migrate-core"
+cat >"$stub_bin/cargo" <<'SH'
+#!/bin/bash
+if [[ $1 == "build" && $PWD == */cmd/omarchy-migrate ]]; then
+  target_dir="${CARGO_TARGET_DIR:-target}"
+  shift
+  while (($#)); do
+    case "$1" in
+      --target-dir)
+        target_dir="$2"
+        shift 2
+        ;;
+      --target-dir=*)
+        target_dir="${1#--target-dir=}"
+        shift
+        ;;
+      *)
+        shift
+        ;;
+    esac
+  done
+  mkdir -p "$target_dir/release"
+  printf '#!/bin/bash\necho updated-rust-core-ok\n' >"$target_dir/release/omarchy-migrate-core"
+  chmod +x "$target_dir/release/omarchy-migrate-core"
+  exit 0
+fi
+exit 1
+SH
+chmod +x "$stub_bin/cargo"
+CARGO_TARGET_DIR="$test_tmp/shared-cargo-target" OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>&1
+[[ -x $git_work/bin/omarchy-migrate-core ]] || fail "omarchy-update-dev builds Rust cores"
+[[ $("$git_work/bin/omarchy-migrate-core") == "updated-rust-core-ok" ]] ||
+  fail "omarchy-update-dev installs the newly built Rust core even with CARGO_TARGET_DIR set" "$("$git_work/bin/omarchy-migrate-core")"
+pass "omarchy-update-dev builds Rust cores with explicit --target-dir"
+
+mkdir -p "$git_work/cmd/omarchy-migrate/build" "$git_work/cmd/omarchy-migrate/target/release"
+install -m 755 /dev/null "$git_work/cmd/omarchy-migrate/build/omarchy-migrate-core"
+install -m 755 /dev/null "$git_work/cmd/omarchy-migrate/target/release/omarchy-migrate-core"
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/cargo"
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m rust-next
+git -C "$test_tmp/other-checkout" push -q
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-rust-fallback.err"
+[[ ! -e $git_work/bin/omarchy-migrate-core &&
+  ! -e $git_work/cmd/omarchy-migrate/build/omarchy-migrate-core &&
+  ! -e $git_work/cmd/omarchy-migrate/target/release/omarchy-migrate-core ]] ||
+  fail "omarchy-update-dev removes stale Rust core binaries in all three locations on rebuild failure"
+grep -F "falling back to shell implementation" "$test_tmp/update-rust-fallback.err" >/dev/null ||
+  fail "omarchy-update-dev warns on Rust core rebuild failure" "$(cat "$test_tmp/update-rust-fallback.err")"
+pass "omarchy-update-dev removes stale Rust cores in all three locations on rebuild failure"
+
 # A path sudoers would have to escape, not one the shell alone handles.
 quoted_checkout=$(make_checkout 'check "out"')
 
