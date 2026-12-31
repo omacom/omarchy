@@ -215,3 +215,19 @@ LUA
 )
 [[ $altgr_calls == "1" ]] || fail "keyboard.altgr deduplicates identical layouts across Hyprland and Fcitx" "got $altgr_calls calls"
 pass "keyboard.altgr deduplicates identical layouts across Hyprland and Fcitx"
+
+OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "Only hotkeys are shown on screen, by what is on the key"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local hotkeys = require("default.hypr.visible-hotkeys")
+local keys = hotkeys.parse(io.popen("xkbcli compile-keymap --layout us,dk"):read("a"))
+assert(keys[25][1] == "w" and keys[36][1] == "Return" and keys[133][1] == "Super_L" and keys[67][1] == "F1")
+assert(keys[47][1] == "semicolon" and keys[47][2] == "ae", "each layout has its own")
+
+assert(hotkeys.chord("Left", { Shift = true, Super = true }) == "Super Shift Left")
+assert(hotkeys.chord("c", { Ctrl = true }) == "Ctrl c")
+for _, typed in ipairs({ {}, { Shift = true } }) do
+  assert(hotkeys.chord("p", typed) == nil, "what is typed stays off the screen")
+end
+assert(hotkeys.chord("Super_L", { Super = true }) == nil)
+LUA
+pass "Only hotkeys are shown on screen, by what is on the key"
