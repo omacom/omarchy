@@ -1139,10 +1139,11 @@ Item {
     var candidates = []
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
-      if (!slot || !slot.enabled || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
+      if (!slot || !slot.enabled || !slot.visible) continue
+      var drawn = slot.widgetWidth > 0 && slot.widgetHeight > 0
+      if (!drawn && !(barDragWaitForTray && slot.hostsTraySection)) continue
       if (sourceWindow && !root.sameWindow(root.slotWindow(slot), sourceWindow)) continue
       if (slot.region === "tray" && !intoTraySection) continue
-      if (intoTraySection && slot.hostsTraySection) traySlot = slot
 
       var slotPoint = { x: slot.x, y: slot.y }
       try {
@@ -1150,6 +1151,14 @@ Item {
       } catch (e) {
       }
 
+      // An empty tray takes no room. Show its chevron once it won't
+      // appear under the pointer and steal the widget being lifted.
+      if (!drawn) {
+        var distance = slotPoint.x - scenePoint.x
+        barDragWaitForTray = slot.region === "right" && distance > 0 && distance <= Style.bar.iconSlot
+        continue
+      }
+      if (intoTraySection && slot.hostsTraySection) traySlot = slot
       if (barDragWaitForTray && slot === traySlot && (slot.region !== "right" || scenePoint.x >= slotPoint.x)) {
         if (slot.region === "right") barDragTrayCenter = slotPoint.x + Style.bar.iconSlot / 2
         barDragWaitForTray = false
@@ -1164,8 +1173,6 @@ Item {
       })
     }
 
-    // An empty tray has no slot until a drag shows its chevron.
-    if (!traySlot) barDragWaitForTray = false
     // The tray's drawer section works as the center box does: over it, a
     // drop lands among the widgets in it, or in it, and off it they are out
     // of reach.
