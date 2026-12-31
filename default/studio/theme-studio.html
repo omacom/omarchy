@@ -332,6 +332,7 @@
   const ORDER = FAMILIES.flatMap(([, keys]) => keys);
   let shownMode = '';           // light or dark, of a theme with both
   let shownWallpaper = null;    // the exact file and collection, or the first wallpaper
+  let restoringWallpaperFocus = false;
   let problems = [];
   let checkTimer = null;
 
@@ -583,7 +584,6 @@
     }
   }
 
-  let restoringWallpaperFocus = false;
   function renderWallpapers(view) {
     const images = shownWallpaper?.picked ? view.wallpapers : view.candidates;
     const shown = images.find(i => i.name === shownWallpaper?.name) || view.wallpapers[0];
