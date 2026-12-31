@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Font"
   },
-  "appearance.font.install": {
-    "label": "Pasang",
-    "title": "Pasang Font"
-  },
   "appearance.top-bar": {
     "label": "Bilah Menu"
   },
@@ -455,24 +451,6 @@
   "install.editor": {
     "label": "Editor"
   },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
-  },
   "install.gaming": {
     "label": "Game"
   },
@@ -752,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1010,9 +985,6 @@
   },
   "trigger.toggle.crash-capture-on": {
     "label": "Tangkapan Crash Aktif"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "Papan Ketik"
@@ -1369,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "Tiongkok"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1421,7 +1390,7 @@
     "label": "Matikan Agen gcr"
   },
   "appearance.voice-effect": {
-    "label": "Efek Omi"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Pita Harmonik"
@@ -1765,13 +1734,22 @@
   "setup.dictation.engine.dictate": {
     "label": "Omarchy"
   },
-  "setup.dictation.engine.hex": {
-    "label": "Hex"
-  },
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Tur dengan Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Tombol Pintas Terlihat Aktif"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Tombol Pintas Terlihat Nonaktif"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
   }
 }

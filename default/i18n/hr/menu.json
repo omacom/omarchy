@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Font"
   },
-  "appearance.font.install": {
-    "label": "Instaliraj",
-    "title": "Instaliraj font"
-  },
   "appearance.top-bar": {
     "label": "Traka izbornika"
   },
@@ -455,24 +451,6 @@
   "install.editor": {
     "label": "Uređivač"
   },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
-  },
   "install.gaming": {
     "label": "Igre"
   },
@@ -752,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1010,9 +985,6 @@
   },
   "trigger.hardware.touchscreen-off": {
     "label": "Onemogući dodirni zaslon"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "Tipkovnica"
@@ -1369,9 +1341,6 @@
   "setup.region.edition.cn": {
     "label": "Kina"
   },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1421,7 +1390,7 @@
     "label": "Isključi gcr-ov agent"
   },
   "appearance.voice-effect": {
-    "label": "Omi efekt"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonijske vrpce"
@@ -1765,13 +1734,22 @@
   "setup.dictation.engine.dictate": {
     "label": "Omarchy"
   },
-  "setup.dictation.engine.hex": {
-    "label": "Hex"
-  },
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Obilazak s Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Uključi vidljive prečace"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Isključi vidljive prečace"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
   }
 }

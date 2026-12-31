@@ -106,6 +106,11 @@ cleanup_update() {
   exit "$status"
 }
 
+# Opening the transcript truncates the log a running update still needs.
+if ! omarchy-update-lock held; then
+  exec omarchy-update-lock run "$0" "$@"
+fi
+
 if [[ -z ${OMARCHY_UPDATE_LOGGED:-} ]]; then
   # Keep an untrapped shell as the PTY session leader. If script disappears,
   # its hangup must reach the foreground prompt, not wait on our signal traps.
@@ -118,10 +123,6 @@ if [[ -z ${OMARCHY_UPDATE_LOGGED:-} ]]; then
   fi
   script_command+="$(printf '%q ' "$0" "$@"); exit \$?"
   exec env OMARCHY_UPDATE_LOGGED=1 SHELL=/usr/bin/bash script -qefc "$script_command" "/tmp/omarchy-update.log"
-fi
-
-if ! omarchy-update-lock held; then
-  exec omarchy-update-lock run "$0" "$@"
 fi
 
 trap 'echo ""; echo -e "\033[0;31m$(omarchy-i18n update.failed)\n\n$(omarchy-i18n update.failedReview)\n\n$(omarchy-i18n update.failedHelp https://omarchy.org/discord)\033[0m"' ERR
@@ -221,11 +222,16 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # The last sudo-capable step: the boot files every package step left, AUR
   # packages' initramfs rebuilds included, must be shown to boot the updated
   # system. Until it passes, the update neither finishes nor offers a reboot.
-  if [[ -n $(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null || true) ]]; then
+  if [[ -n $(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null || true) ]] ||
+    omarchy-boot-backend --managed 2>/dev/null | grep -qx 'systemd-boot'; then
     ensure_update_authorization
   fi
   boot_verified=1
   omarchy-update-boot || boot_verified=0
+  # Channel and region switches can fail a same-version rebuild before handing off to us.
+  if [[ -f /tmp/omarchy-update.log ]] && grep -Eq '^omarchy-boot-(rebuild: pacman install|sync-initcpio: pacman) hook failed' /tmp/omarchy-update.log; then
+    boot_verified=0
+  fi
   resume_keyring_wkd_sync
   end_update_authorization
 
