@@ -3251,11 +3251,10 @@ first_log_has() {
 
 echo "MemTotal: 2900000 kB" >"$TMP_ROOT/meminfo-3gb"
 echo "MemTotal: 3500000 kB" >"$TMP_ROOT/meminfo-4gb"
-export OMARCHY_MEMINFO="$TMP_ROOT/meminfo-3gb"
-first_start && fail "Omi started with too little memory"
+OMARCHY_MEMINFO="$TMP_ROOT/meminfo-3gb" first_start && fail "Omi started with too little memory"
 first_log_has "$(jq -r '."voice.memoryNeeded"' "$ROOT/default/i18n/en/cli.json")" || fail "nothing said that Omi needs more memory" "$(cat "$FIRST_LOG" 2>/dev/null)"
-OMARCHY_MEMINFO="$TMP_ROOT/meminfo-4gb" "$ROOT/bin/omarchy-voice" available || fail "Omi turned a 4 GB machine away"
-unset OMARCHY_MEMINFO
+export OMARCHY_MEMINFO="$TMP_ROOT/meminfo-4gb"  # whatever this machine has, from here on
+"$ROOT/bin/omarchy-voice" available || fail "Omi turned a 4 GB machine away"
 pass "Omi needs a machine with 4 GB"
 
 : >"$FIRST_LOG"
