@@ -185,7 +185,7 @@ Item {
   }
   // A widget is being dragged that could go into the tray section, so the
   // tray's drawer opens to show where.
-  readonly property bool traySectionDragActive: !!barDragSource && !barDragSource.hostsTraySection
+  readonly property bool traySectionDragActive: !!barDragSource && !barDragSource.hostsTraySection && !barDragWaitForTray
   // An open panel from a widget in the tray section keeps the tray's drawer
   // open, so the panel's widget stays on screen under it.
   readonly property bool traySectionPopoutOpen: {
@@ -198,6 +198,8 @@ Item {
     return false
   }
   property var barDragSource: null
+  property bool barDragWaitForTray: false
+  property var barDragTrayCenter: null
   // Where the dragged widget would land: { slot, after } beside a widget, or
   // { region, after } at an end of a section (see BarModel.centerDropTarget
   // and BarModel.traySectionDropTarget).
@@ -567,7 +569,9 @@ Item {
     if (!box) return null
     try {
       var point = box.mapToItem(null, 0, 0)
-      return BarModel.centerDropZone({ x: point.x, y: point.y, width: box.width, height: box.height }, box.crossSize, root.vertical)
+      var zone = BarModel.centerDropZone({ x: point.x, y: point.y, width: box.width, height: box.height }, box.crossSize, root.vertical)
+      if (box.fixedEdge === "end") zone.endEdge = box.parent.mapToItem(null, box.parent.width, 0).x
+      return zone
     } catch (e) {
       return null
     }
@@ -652,6 +656,8 @@ Item {
 
   function clearBarDrag() {
     barDragSource = null
+    barDragWaitForTray = false
+    barDragTrayCenter = null
     barDragWindow = null
     barDragScreen = null
     barDragImageUrl = ""
@@ -1144,6 +1150,10 @@ Item {
       } catch (e) {
       }
 
+      if (barDragWaitForTray && slot === traySlot && (slot.region !== "right" || scenePoint.x >= slotPoint.x)) {
+        if (slot.region === "right") barDragTrayCenter = slotPoint.x + Style.bar.iconSlot / 2
+        barDragWaitForTray = false
+      }
       candidates.push({
         slot: slot,
         region: slot.region,
@@ -1154,11 +1164,17 @@ Item {
       })
     }
 
+    // An empty tray has no slot until a drag shows its chevron.
+    if (!traySlot) barDragWaitForTray = false
     // The tray's drawer section works as the center box does: over it, a
     // drop lands among the widgets in it, or in it, and off it they are out
     // of reach.
     var drawer = BarModel.traySectionDropTarget(candidates, root.traySectionDropRect(traySlot, sourceWindow), scenePoint, root.vertical, sourceSlot)
     if (drawer) return drawer
+    // While the drawer slides past its app icons to the section, keep a
+    // drop on the middle third of the chevron that opened it in the tray.
+    if (traySlot && barDragTrayCenter !== null && Math.abs(scenePoint.x - barDragTrayCenter) <= Style.bar.iconSlot / 6)
+      return { region: "tray", after: true }
     var onBar = candidates.filter(function(row) { return row.region !== "tray" })
     var box = sourceWindow ? root.centerBoxFor(sourceWindow) : null
     return BarModel.centerDropTarget(
@@ -1210,6 +1226,9 @@ Item {
     captureBarDragGhost(sourceSlot)
     barDragExtent = Math.ceil(vertical ? sourceSlot.widgetHeight : sourceSlot.widgetWidth)
     startDragRoom(sourceSlot)
+    // Beside a notch the drawer would open under the pointer, moving the
+    // center widgets out of reach. Wait until the pointer reaches the tray.
+    barDragWaitForTray = !!barDragWindow && barDragWindow.centerBesideRight === true && BarModel.centerSections.indexOf(sourceSlot.region) !== -1
     barDragSource = sourceSlot
   }
 

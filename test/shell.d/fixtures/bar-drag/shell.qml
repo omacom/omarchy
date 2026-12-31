@@ -114,9 +114,10 @@ ShellRoot {
       property var settings: ({})
       property string fixedEdge: "center"
       property Item sectionHost: section
+      readonly property var sectionShown: null
       readonly property string sectionEdge: fixedEdge === "start" ? "start" : "end"
 
-      implicitWidth: 30 + section.implicitWidth
+      implicitWidth: Style.bar.iconSlot
       implicitHeight: 20
 
       Item {
@@ -250,7 +251,25 @@ ShellRoot {
           config.bar.layout.right.push({ id: "test.tray" })
           config.bar.layout.tray = [{ id: "test.inner" }]
         })
+        // A cutout of unknown width puts the center widgets beside the tray.
+        var screen = root.surface.screen
+        var mode = root.surface.panelMode || {}
+        var scale = screen.devicePixelRatio || 1
+        var width = mode.width || screen.width * scale
+        var top = Math.floor(root.surface.thickness * width / screen.width)
+        root.bar.displayCutouts = [{ connector: screen.name, width: width, height: mode.height || screen.height * scale, top: top }]
       }, 250],
+      [function() { root.lift(root.slotOf("test.clock", "center")) }, 180],
+      [function() {
+        root.check(root.surface.centerBesideRight && !root.bar.traySectionDragActive, "lifting a center widget keeps the drawer out of its way")
+        root.pointAt(root.slotOf("test.tray", "right"), 0.5)
+      }, 180],
+      [function() {
+        root.check(root.bar.traySectionDragActive, "reaching the tray opens its drawer")
+        root.check(root.bar.barDragRegion === "tray", "the chevron still takes the drop while the drawer opens")
+        root.bar.clearBarDrag()
+        tc.mouseRelease(root.held, 0, 0)
+      }, 180],
       [function() {
         var inner = root.slotsOf("test.inner")[0]
         root.check(inner && inner.activeItem.fixedEdge === "end", "a tray in the right section has the widgets in its section grow from its end: " + (inner ? inner.activeItem.fixedEdge : "none shown"))

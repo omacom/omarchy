@@ -242,6 +242,11 @@ function centerDropTarget(candidates, box, point, vertical, source, beginEdge, a
   }), axis, vertical)
   if (!canEnd) return rightOutside ? rightOutside.target : null
   var endDistance = Math.abs(axis - end)
+  // Beside a notch, room opening after the last center widget moves it
+  // away from the gap before the tray. The section's outer edge stays put.
+  var outerDistance = typeof box.endEdge === "number" ? Math.abs(axis - box.endEdge) : Infinity
+  if (outerDistance < endDistance && (!rightOutside || outerDistance <= rightOutside.distance))
+    return { region: "centerEnd", after: true }
   return rightOutside && rightOutside.distance <= endDistance ? rightOutside.target : { region: "centerEnd", after: false }
 }
 

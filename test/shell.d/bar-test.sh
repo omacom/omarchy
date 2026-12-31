@@ -267,6 +267,12 @@ assertDeepEqual(bar.centerDropTarget([menu, clock], box, { x: 330 }, false), { r
 assertDeepEqual(bar.centerDropTarget([menu, clock], box, { x: 150 }, false, null, 150), { region: 'centerBegin', after: true }, 'across a notch, a drop at its left edge starts an empty centerBegin')
 assertDeepEqual(bar.centerDropTarget([menu, clock], box, { x: 326 }, false, null, 150), { slot: boxClock, after: false }, 'a notch drop near the start of the box lands before its clock')
 assertDeepEqual(bar.centerDropTarget([menu, clock], box, { x: 410 }, false), { region: 'centerEnd', after: false }, 'beside the box with centerEnd empty, a drop starts centerEnd')
+// A widget moving after weather opens 60px of room before the four-pixel
+// gap between the center sections and the tray beside a notch.
+const packed = { ...box, endEdge: 500 }
+const beside = dropRow({ id: 'tray' }, 'right', 504, 27)
+assertDeepEqual(bar.centerDropTarget([clock, weather, beside], packed, { x: 501 }, false), { region: 'centerEnd', after: true }, 'the near side of the gap still lands after the center widgets')
+assertDeepEqual(bar.centerDropTarget([clock, weather, beside], packed, { x: 503 }, false), { slot: beside.slot, after: false }, 'the far side of the gap lands before the tray')
 // Crowded center neighbours stay out of reach so drops cannot land in hidden sections.
 const trayRight = dropRow({ id: 'tray' }, 'right', 430, 40)
 const notchBegin = dropRow(indicatorsSlot, 'centerBegin', 110, 40)
