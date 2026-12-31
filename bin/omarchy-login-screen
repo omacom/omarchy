@@ -1,0 +1,97 @@
+#!/bin/bash
+
+# omarchy:summary=Show the login screen over a locked desktop, until its owner is back
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# The lock screen (shell/plugins/lock) runs this once a desktop is locked on a
+# computer several people use (/etc/omarchy/people). The lock screen belongs to
+# the desktop's owner, so nobody else should type a password there; the login
+# screen is the greeter user's, on a console of its own, and takes anyone's.
+#
+# Exits 0 when omarchy-login-resume has the owner's password, which unlocks the
+# desktop, and fails once stdin closes, when it was unlocked some other way. The
+# owner's finger does it too: they aren't at the screen for fprintd, root is.
+# Anyone may run it, through etc/sudoers.d/omarchy-login.
+
+set -euo pipefail
+export PATH=/usr/bin
+
+run=/run/omarchy-login
+
+(( $# == 0 && EUID == 0 )) && [[ -e /etc/omarchy/people && -n ${SUDO_UID:-} ]] || exit 1
+
+read -r mine _ < <(omarchy-user-desktops | awk -v uid="$SUDO_UID" '$2 == uid') || exit 1
+
+showing() {
+  [[ $(loginctl show-session "$mine" -p Active --value) == "yes" ]]
+}
+
+install -d -m 700 "$run"
+back=$run/back-$SUDO_UID
+rm -f "$back"
+
+# Only whoever is at the screen gets to change what is on it. A desktop locked
+# while someone else's is up just waits for its owner.
+waiting=""
+if showing; then
+  # Past the consoles logind starts a text login on (NAutoVTs), and not one
+  # whose last login screen is still stopping, or that something else runs on.
+  vt=""
+  for console in {8..24}; do
+    state=$(systemctl is-active "omarchy-greetd@$console") || true
+    if [[ $state == "inactive" ]] && ! ps -t "tty$console" >/dev/null; then
+      vt=$console
+      break
+    fi
+  done
+  [[ -n $vt ]] || exit 1
+  # greetd would also switch when a desktop on its console ends unseen, away
+  # from whoever is at the screen, so the switch is made here instead.
+  sed -e "s/^vt = .*/vt = $vt\nswitch = false/" -e '/^switch = /d' -e '/^\[initial_session\]/,$d' /etc/greetd/config.toml >"$run/$vt.toml"
+  waiting=$run/waiting-$vt
+  touch "$waiting"
+  chvt "$vt"
+  systemctl start "omarchy-greetd@$vt" || { rm -f "$waiting"; loginctl activate "$mine"; exit 1; }
+fi
+
+fingers=0
+if [[ -e /etc/pam.d/omarchy-lock-fingerprint ]] && fprintd-list "$SUDO_USER" 2>/dev/null | grep -q " - #"; then
+  fingers=1
+fi
+
+# The screen stops waiting once a password is accepted there
+# (omarchy-login-resume), which leaves the reader to whoever that was.
+finger="" next=0
+trap '[[ -z $finger ]] || kill "$finger" 2>/dev/null || true' EXIT
+while [[ ! -e $back ]]; do
+  status=0
+  read -r -t 0.2 _ || status=$?
+  if (( status <= 128 )); then
+    # Unlocked on its own console: nobody needs the login screen. While that is
+    # showing it stays, since only the desktop's shell has gone, to come back.
+    if [[ -e $waiting ]] && showing; then
+      rm -f "$waiting"
+      systemctl stop --no-block "omarchy-greetd@$vt"
+    fi
+    exit 1
+  fi
+
+  # For good: the console's next login screen covers someone else's desktop.
+  [[ -e $waiting ]] || waiting=""
+  if [[ -n $finger ]]; then
+    if [[ -z $waiting ]]; then
+      kill "$finger" 2>/dev/null || true
+      finger=""
+    elif ! kill -0 "$finger" 2>/dev/null; then
+      ! wait "$finger" || omarchy-login-resume "$SUDO_USER" "$vt" || true
+      finger=""
+    fi
+  # Not while the display is off, so the reader isn't held awake all night.
+  elif (( fingers && SECONDS >= next )) && [[ -n $waiting ]] && grep -qsx On /sys/class/drm/*/dpms; then
+    timeout 30 fprintd-verify "$SUDO_USER" &>/dev/null &
+    finger=$!
+    next=$((SECONDS + 2))
+  fi
+done
+rm -f "$back"

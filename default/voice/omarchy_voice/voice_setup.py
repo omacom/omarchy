@@ -10,6 +10,7 @@ import runpy
 import shutil
 import subprocess
 
+from . import hearing
 from .language import voice_locale, voice_phrase
 
 
@@ -73,6 +74,8 @@ def describe_download(language, recommendation):
   locale = voice_locale(language)
   name = locale.get("name", language)
   size = f"{gb:.1f}".replace(".", locale.get("decimal", "."))
+  if speaks and hearing.hears(language):
+    return voice_phrase(language, "voice.installOfferVoice", name, size)
   if speaks:
     return voice_phrase(language, "voice.installOfferSpeech", name, size)
   return voice_phrase(language, "voice.installOfferText", name, size)
