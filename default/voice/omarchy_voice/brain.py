@@ -55,7 +55,7 @@ ROUTER_TOOLS = [
   {"type": "function", "function": {"name": "set_theme", "description": "Switch theme by name or next_background for wallpaper", "parameters": {"type": "object", "properties": {"theme": {"type": "string"}}, "required": ["theme"]}}},
   {"type": "function", "function": {"name": "adjust_audio", "description": "Audio mute/unmute/up/down/set (0-100)", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["mute", "unmute", "up", "down", "set"]}, "value": {"type": "integer"}}, "required": ["action"]}}},
   {"type": "function", "function": {"name": "adjust_display", "description": "Display brightness up/down/set (1-100) or nightlight", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["up", "down", "set", "nightlight"]}, "value": {"type": "integer"}}, "required": ["action"]}}},
-  {"type": "function", "function": {"name": "media_control", "description": "Media play_pause/next/previous/stop/status", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["play_pause", "next", "previous", "stop", "status"]}}, "required": ["action"]}}},
+  {"type": "function", "function": {"name": "media_control", "description": "Media play/pause/play_pause/next/previous/stop/status", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["play", "pause", "play_pause", "next", "previous", "stop", "status"]}}, "required": ["action"]}}},
   {"type": "function", "function": {"name": "window_action", "description": "Active window close/fullscreen/float/toggle_split/center/focus/swap/move_workspace", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["close", "fullscreen", "float", "toggle_split", "center", "focus_left", "focus_right", "focus_up", "focus_down", "swap_left", "swap_right", "move_workspace"]}, "workspace": {"type": "integer"}}, "required": ["action"]}}},
   {"type": "function", "function": {"name": "switch_workspace", "description": "Switch workspace 1-10, next, or previous", "parameters": {"type": "object", "properties": {"target": {"type": "string"}}, "required": ["target"]}}},
   {"type": "function", "function": {"name": "desktop_action", "description": "OS capture/toggle/status/timer/cancel_tasks", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["screenshot", "screenrecord", "color_picker", "lock", "screensaver", "battery", "time", "date", "power_performance", "power_balanced", "power_saver", "toggle_idle", "toggle_dnd", "toggle_bar", "toggle_animations", "clear_notifications", "set_timer", "cancel_tasks"]}, "minutes": {"type": "integer"}, "label": {"type": "string"}}, "required": ["action"]}}},
@@ -261,6 +261,26 @@ def _run_quiet(cmd: list[str], timeout: float = 5.0) -> subprocess.CompletedProc
 
 def _hypr_ok(proc: subprocess.CompletedProcess[str]) -> bool:
   return proc.returncode == 0 and not (proc.stdout or "").lstrip().startswith("error:")
+
+
+def _media_status(proc: subprocess.CompletedProcess[str]) -> str:
+  unavailable = "I couldn't check playback right now."
+  try:
+    status = json.loads(proc.stdout or "")
+  except ValueError:
+    return unavailable
+  if not isinstance(status, dict):
+    return unavailable
+  if status.get("hasPlayer") is False:
+    return "Nothing is playing right now."
+  if proc.returncode or status.get("hasPlayer") is not True:
+    return unavailable
+  if not status.get("playing"):
+    return "Nothing is playing right now."
+  title = (status.get("title") or "").strip()
+  artist = (status.get("artist") or "").strip()
+  track = " by ".join(filter(None, (title, artist)))
+  return f"Now playing {track}." if track else "Media is playing."
 
 
 def _hypr_dispatch(
@@ -2371,12 +2391,12 @@ _AUDIO_ACTIONS = {
   "down": (["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "10%-"], "Turned volume down."),
 }
 _MEDIA_ACTIONS = {
-  "play_pause": ("play-pause", "Toggled playback."),
-  "pause": ("pause", "Paused playback."),
-  "play": ("play", "Resumed playback."),
-  "next": ("next", "Skipped to the next track."),
-  "previous": ("previous", "Back to the previous track."),
-  "stop": ("stop", "Stopped playback."),
+  "play_pause": "Toggled playback.",
+  "pause": "Paused playback.",
+  "play": "Resumed playback.",
+  "next": "Skipped to the next track.",
+  "previous": "Back to the previous track.",
+  "stop": "Stopped playback.",
 }
 _WINDOW_TOGGLES = {
   "fullscreen": ('hl.dsp.window.fullscreen({ mode = "fullscreen" })', ["fullscreen", "0"], "Toggled fullscreen."),
@@ -2498,14 +2518,17 @@ def execute_desktop_tool(
 
   if tool_name == "media_control":
     act = str(args.get("action") or "").lower()
-    if act in _MEDIA_ACTIONS:
-      subcmd, msg = _MEDIA_ACTIONS[act]
-      return msg if run(["playerctl", subcmd]).returncode == 0 else "I couldn't control playback right now."
     if act == "status":
-      proc = run(["playerctl", "metadata", "--format", "{{ title }} by {{ artist }}"])
-      out = proc.stdout.strip()
-      return f"Now playing {out}." if proc.returncode == 0 and out and out != "by" else "Nothing is playing right now."
-    return None
+      return _media_status(run(["omarchy-media", "status", "--json"]))
+    if act not in _MEDIA_ACTIONS:
+      return None
+    if act in ("play_pause", "stop"):
+      # These Voice actions have no CLI verb. The shell exits zero even for "unhandled".
+      proc = run(["omarchy-shell", "media", "playPause" if act == "play_pause" else "stop"])
+      handled = proc.returncode == 0 and proc.stdout.strip() == "ok"
+    else:
+      handled = run(["omarchy-media", act]).returncode == 0
+    return _MEDIA_ACTIONS[act] if handled else "I couldn't control playback right now."
 
   if tool_name == "window_action":
     act = str(args.get("action") or "").lower()

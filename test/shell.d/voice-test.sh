@@ -588,12 +588,17 @@ try:
       yield "Found two race conditions in auth."
 
   router_ran = []
+  def router_run(cmd):
+    router_ran.append(cmd)
+    reply = "ok" if cmd[:2] == ["omarchy-shell", "media"] else ""
+    return subprocess.CompletedProcess(cmd, 0, stdout=reply, stderr="")
+
   rb = RoutedVoiceBrain(
     f"http://127.0.0.1:{rsrv.server_address[1]}/v1",
     "omarchy-voice-router-0.6b",
     "",
     agent_brain=FakeAgentBrain(),
-    runner=lambda cmd: (router_ran.append(cmd) or subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")),
+    runner=router_run,
     spawn=router_spawned.append,
     screen_capturer=lambda: b"\xff\xd8\xffJPG",
   )
@@ -604,7 +609,7 @@ try:
   assert "".join(rb.stream_reply("Search YouTube for PipeWire tutorial", [])) == "Searching YouTube for PipeWire tutorial."
   assert "youtube.com/results?search_query=PipeWire+tutorial" in router_spawned[-1][1]
   assert "".join(rb.stream_reply("Pause the music", [])) == "Toggled playback."
-  assert router_ran[-1] == ["playerctl", "play-pause"]
+  assert router_ran[-1] == ["omarchy-shell", "media", "playPause"]
   assert "".join(rb.stream_reply("Close this window", [])) == "Closed the window."
   assert router_ran[-1] == ["hyprctl", "dispatch", "hl.dsp.window.close()"]
   assert "".join(rb.stream_reply("Open Bluetooth settings", [])) == "Opening Bluetooth."
@@ -1943,9 +1948,29 @@ def media_run(cmd):
   media_cmds.append(cmd)
   return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 assert try_local_reflex("Pause playback", runner=media_run, spawn=lambda _: None) == "Paused playback."
-assert media_cmds[-1] == ["playerctl", "pause"]
+assert media_cmds[-1] == ["omarchy-media", "pause"]
 assert try_local_reflex("Resume music", runner=media_run, spawn=lambda _: None) == "Resumed playback."
-assert media_cmds[-1] == ["playerctl", "play"]
+assert media_cmds[-1] == ["omarchy-media", "play"]
+
+def media_reply(action, output, code=0):
+  def run(cmd):
+    media_cmds.append(cmd)
+    return subprocess.CompletedProcess(cmd, code, stdout=output, stderr="")
+  return execute_desktop_tool("media_control", {"action": action}, runner=run)
+
+for action in ("next", "previous"):
+  assert media_reply(action, "", 1) == "I couldn't control playback right now."
+  assert media_cmds[-1] == ["omarchy-media", action]
+assert media_reply("play_pause", "unhandled") == "I couldn't control playback right now."
+assert media_reply("stop", "ok\n") == "Stopped playback."
+assert media_cmds[-1] == ["omarchy-shell", "media", "stop"]
+track = {"hasPlayer": True, "playing": True, "title": "Track 1", "artist": "Artist"}
+assert media_reply("status", json.dumps(track)) == "Now playing Track 1 by Artist."
+assert media_cmds[-1] == ["omarchy-media", "status", "--json"]
+assert media_reply("status", json.dumps({**track, "artist": ""})) == "Now playing Track 1."
+assert media_reply("status", json.dumps({**track, "playing": False})) == "Nothing is playing right now."
+assert media_reply("status", '{"hasPlayer":false}', 1) == "Nothing is playing right now."
+assert media_reply("status", "unavailable", 1) == "I couldn't check playback right now."
 
 # The router never hands low-confidence side-effect to unrestricted coding agent
 agent_only_brain = RoutedVoiceBrain(
