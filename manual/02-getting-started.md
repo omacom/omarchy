@@ -61,7 +61,7 @@ For a machine that has to boot with nobody there to type the disk password, like
 
 ### Language
 
-Omarchy speaks 50 languages, the same set as omarchy.org, and English is the default. To switch, open the Omarchy menu and go to _Setup > Region > Language_, or run `omarchy language <code>` in a terminal (`omarchy language list` shows the codes). The menu, desktop, and Omarchy's own notifications change language immediately, and every app you open afterwards follows too. Apps that were already open switch once you restart them.
+Omarchy speaks 51 languages, the same set as omarchy.org plus Esperanto, and English is the default. To switch, open the Omarchy menu and go to _Setup > Region > Language_, or run `omarchy language <code>` in a terminal (`omarchy language list` shows the codes). The menu, desktop, and Omarchy's own notifications change language immediately, and every app you open afterwards follows too. Apps that were already open switch once you restart them.
 
 ![The Omarchy menu switching between English, Catalan, Greek, Polish, and Sinhala](images/language-menu.webp)
 
