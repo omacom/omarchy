@@ -57,7 +57,9 @@ PY
 pass "Android tablet services stop while idle"
 
 python3 - "$ROOT/default/android/xiaomi-yingtian/usr/lib/loa/touch-gestures.py" <<'PY'
+import os
 import runpy
+import selectors
 import sys
 from types import SimpleNamespace
 
@@ -66,8 +68,28 @@ codes = SimpleNamespace(
     ABS_MT_SLOT=47, ABS_MT_POSITION_X=53, ABS_MT_POSITION_Y=54,
     ABS_MT_TRACKING_ID=57, BTN_TOUCH=330,
 )
-sys.modules["evdev"] = SimpleNamespace(InputDevice=object, ecodes=codes)
-tracker_class = runpy.run_path(sys.argv[1])["TouchTracker"]
+
+# python-evdev normally omits devices the caller cannot write.
+reader, writer = os.pipe()
+
+def open_device(path, readonly=False):
+    assert readonly, "gesture helper requested write access"
+    return SimpleNamespace(name="Xiaomi_Touch_Input_0", path=path, fd=reader,
+                           absinfo=lambda code: None, close=lambda: os.close(reader))
+
+sys.modules["evdev"] = SimpleNamespace(
+    InputDevice=open_device, ecodes=codes,
+    list_devices=lambda writable=True: [] if writable else ["/dev/input/event0"],
+)
+gestures = runpy.run_path(sys.argv[1])
+with selectors.DefaultSelector() as sel:
+    trackers = {}
+    gestures["sync_touch_devices"](sel, trackers)
+    assert reader in trackers, "read-only touchscreen was skipped"
+    gestures["close_tracker"](sel, trackers, reader)
+os.close(writer)
+
+tracker_class = gestures["TouchTracker"]
 
 def event(event_type, code, value=0):
     return SimpleNamespace(type=event_type, code=code, value=value)
@@ -184,9 +206,15 @@ trap 'rm -rf -- "$test_tmp"' EXIT
 (
   export OMARCHY_PATH="$test_tmp"
   export OMARCHY_IMAGE_DEFERRED_HARDWARE=1
-  mkdir -p "$OMARCHY_PATH/default/android/xiaomi-yingtian"
+  export OMARCHY_INSTALL_USER=""
+  mkdir -p "$OMARCHY_PATH/default/android/xiaomi-yingtian" "$test_tmp/provisioning"
+  echo video >"$test_tmp/provisioning/groups"
+  sed "s|/var/lib/omarchy/provisioning|$test_tmp/provisioning|g" \
+    "$ROOT/install/hardware/android/xiaomi-yingtian.sh" >"$test_tmp/yingtian.sh"
   omarchy-hw-aarch64-android() { return 0; }
   omarchy-hw-match-device-tree() { return 0; }
+  groupadd() { created_group=$*; }
+  usermod() { membership=$*; }
   systemd-hwdb() {
     [[ ${hwdb_fails:-0} == "0" ]] || return 2
     touch "$test_tmp/hwdb-updated"
@@ -215,25 +243,37 @@ trap 'rm -rf -- "$test_tmp"' EXIT
     fi
   }
 
-  source "$ROOT/install/hardware/android/xiaomi-yingtian.sh"
+  source "$test_tmp/yingtian.sh"
   [[ -f $test_tmp/yingtian-started ]] || fail "Yingtian services did not start during deferred hardware setup"
   pass "Yingtian first boot refreshes existing input devices before starting its services"
 
   rm "$test_tmp/input-refreshed" "$test_tmp/yingtian-started"
   trigger_times_out=1
-  source "$ROOT/install/hardware/android/xiaomi-yingtian.sh"
+  source "$test_tmp/yingtian.sh"
   [[ -f $test_tmp/yingtian-started && ! -e $test_tmp/input-refreshed ]] ||
     fail "Yingtian services did not proceed after the input refresh timed out"
   pass "Yingtian services start even when the input refresh times out"
 
+  [[ ${created_group:-} == "-rf omarchy-touch" && -z ${membership:-} &&
+     $(<"$test_tmp/provisioning/groups") == $'video\nomarchy-touch' ]] ||
+    fail "Yingtian setup did not queue just the touchscreen group once for the future owner"
+
   rm "$test_tmp/rules-reloaded" "$test_tmp/yingtian-started"
   hwdb_fails=1
-  if source "$ROOT/install/hardware/android/xiaomi-yingtian.sh"; then
+  if source "$test_tmp/yingtian.sh"; then
     fail "Yingtian setup succeeded after hwdb compilation failed"
   fi
   [[ ! -e $test_tmp/rules-reloaded && ! -e $test_tmp/yingtian-started ]] ||
     fail "Yingtian setup continued after hwdb compilation failed"
   pass "Yingtian hardware setup fails for retry when hwdb compilation fails"
+
+  hwdb_fails=0
+  OMARCHY_INSTALL_USER=alice
+  OMARCHY_IMAGE_DEFERRED_HARDWARE=0
+  source "$test_tmp/yingtian.sh"
+  [[ ${membership:-} == "-aG omarchy-touch alice" ]] ||
+    fail "Yingtian setup did not add the existing owner to the touchscreen group"
+  pass "Yingtian grants the touchscreen group to both new and existing owners"
 )
 
 importer="$test_tmp/import-vendor.sh"

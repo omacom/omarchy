@@ -394,11 +394,11 @@ def sync_touch_devices(
     sel: selectors.DefaultSelector, trackers: dict[int, TouchTracker]
 ) -> None:
     open_paths = {t.dev.path for t in trackers.values()}
-    for path in sorted(evdev.list_devices()):
+    for path in sorted(evdev.list_devices(writable=False)):
         if path in open_paths:
             continue
         try:
-            dev = evdev.InputDevice(path)
+            dev = evdev.InputDevice(path, readonly=True)
         except OSError:
             continue
         if dev.name != TARGET_DEVICE_NAME:

@@ -3,6 +3,17 @@
 # wake, sensorhub 4-way auto-rotation, ktz8866b backlight restore, and 8-speaker
 # ADSP + 2ch PDM0 UCM2 audio profiles.
 if omarchy-hw-aarch64-android && omarchy-hw-match-device-tree "xiaomi,xring_o3-q81a-pad"; then
+  # Give the gesture helper access to the touchscreen without joining the input group.
+  groupadd -rf omarchy-touch || return
+  if [[ -n ${OMARCHY_INSTALL_USER:-} ]]; then
+    usermod -aG omarchy-touch "$OMARCHY_INSTALL_USER" || return
+  else
+    mkdir -p /var/lib/omarchy/provisioning || return
+    if ! grep -qxF omarchy-touch /var/lib/omarchy/provisioning/groups 2>/dev/null; then
+      echo omarchy-touch >>/var/lib/omarchy/provisioning/groups || return
+    fi
+  fi
+
   src="$OMARCHY_PATH/default/android/xiaomi-yingtian"
   while IFS= read -r -d '' file; do
     rel=${file#"$src/"}
