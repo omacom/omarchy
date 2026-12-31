@@ -476,6 +476,16 @@ assertDeepEqual(bar.sectionDropZone({ x: 400, y: 0, width: 0, height: 26 }, 26, 
 assertDeepEqual(bar.sectionDropZone({ x: 400, y: 0, width: 0, height: 26 }, 26, false, { x: 400, y: 0, width: 40, height: 26 }), { x: 413, y: 0, width: 14, height: 26 }, 'in a tray too short for both, the tray\'s ends still come first')
 assertDeepEqual(bar.sectionDropZone({ x: 4, y: 300, width: 20, height: 30 }, 28, true, { x: 0, y: 260, width: 28, height: 120 }), { x: 4, y: 286, width: 20, height: 58 }, 'a section well inside the tray reaches past it by half the bar\'s thickness as before')
 
+// On a notched screen the whole tray can be narrower than the bar is tall.
+const chevron = { x: 400, y: 0, width: 27, height: 32 }
+const narrow = bar.sectionDropZone({ x: 427, y: 0, width: 0, height: 32 }, 32, false, chevron)
+assertDeepEqual(bar.traySectionDropTarget([], narrow, { x: 413 }, false), { region: 'tray', after: true }, 'the middle of an empty tray accepts a widget on a notched screen')
+const openedTray = bar.sectionDropZone({ x: 308, y: 0, width: 119, height: 32 }, 32, false, { x: 281, y: 0, width: 146, height: 32 })
+assertDeepEqual(bar.traySectionDropTarget([], openedTray, { x: 413 }, false), { region: 'tray', after: true }, 'opening room for a clock keeps the original drop reachable')
+assertEqual(bar.traySectionDropTarget([], narrow, { x: 401 }, false), null, 'the start of a narrow tray still drops beside it')
+assertEqual(bar.traySectionDropTarget([], narrow, { x: 426 }, false), null, 'the end of a narrow tray still drops beside it')
+assertDeepEqual(bar.sectionDropZone({ x: 0, y: 400, width: 28, height: 0 }, 28, true, { x: 0, y: 400, width: 28, height: 27 }), { x: 0, y: 409, width: 28, height: 9 }, 'a vertical tray keeps room for all three drops too')
+
 // Two entries with one id keep their own widgets: by their settings first,
 // then in order.
 const dupeMemo = {}
