@@ -8,7 +8,8 @@
     run = ["my-lights", "{room}", "{number}"]
     reply = "{room} lights at {number} percent."             # with the words as they were said
 
-{number} is always there. A request that matches nothing goes to the agent as usual.
+Patterns match lowercase requests after Omi strips opening words like "please" and "no" and trailing punctuation.
+Use each slot only once per pattern. {number} is built in. Unmatched requests go to the agent as usual.
 """
 from __future__ import annotations
 
@@ -53,6 +54,6 @@ def find(text: str) -> tuple[list[str], str] | None:
     try:
       if found := _match(tomllib.loads(path.read_text(encoding="utf-8")), text):
         return found
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, re.error) as error:
+    except (OSError, ValueError, KeyError, TypeError, re.error) as error:
       print(f"omarchy-voice: skipping {path}: {error!r}", file=sys.stderr)
   return None
