@@ -118,6 +118,7 @@ Item {
   // A reader absent while the laptop lid is closed is expected clamshell
   // behaviour, not a broken sensor.
   readonly property bool fingerprintUnavailable: !fingerprintLidHidden && (FingerprintModel.isUnavailable(fingerprintProbeStreak) || (fingerprintConfigured && (!fingerprintAttemptReachedDevice || fingerprintAttemptFastError) && FingerprintModel.isUnavailable(fingerprintUnreachedStreak)))
+  readonly property bool showFingerprint: !fingerprintLidHidden && (fingerprintConfigured || fingerprintUnavailable)
   // Enrollment alone does not mean this PAM conversation owns the reader.
   readonly property bool fingerprintReady: !fingerprintLidHidden && fingerprintConfigured && fingerprintAuthenticating && fingerprintAttemptReachedDevice && !fingerprintAttemptFastError
 
@@ -217,7 +218,6 @@ Item {
 
   function applyLaptopClosed(closed) {
     var wasClosed = laptopClosed
-    var wasHidden = fingerprintLidHidden
     laptopClosed = !!closed
 
     if (laptopClosed) {
@@ -233,19 +233,12 @@ Item {
       return
     }
 
-    if (wasHidden || wasClosed) {
-      fingerprintLidHidden = false
-      if (lockRequested) {
-        fingerprintProbeNoDevices = false
-        refreshFingerprintStatus()
-        if (fingerprintConfigured && sessionLock.secure && !fingerprintPaused
-            && !fingerprintAuthenticating && !fingerprintPam.active && !fingerprintRetryTimer.running) {
-          startFingerprint()
-        }
-      } else if (previewVisible) {
-        fingerprintProbeNoDevices = false
-        refreshFingerprintStatus()
-      }
+    if (!wasClosed) return
+    fingerprintLidHidden = false
+    if (lockRequested || previewVisible) {
+      fingerprintProbeNoDevices = false
+      refreshFingerprintStatus()
+      if (lockRequested && !fingerprintRetryTimer.running) startFingerprint()
     }
   }
 
@@ -391,7 +384,7 @@ Item {
     }
     if (!wakeProcess.running) wakeProcess.running = true
     if (lockRequested) armBlankTimer(delayMs)
-    if (lockRequested && (laptopClosed || fingerprintLidHidden)) {
+    if (lockRequested && laptopClosed) {
       refreshLaptopClosed()
       if (fingerprintLidHidden) refreshFingerprintStatus()
     }
@@ -751,7 +744,7 @@ Item {
         backgroundVersion: wallpaperRequest.version
         backgroundVersionPrefix: wallpaperRequest.versionPrefix
         wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
-        fingerprintConfigured: !root.fingerprintLidHidden && (root.fingerprintConfigured || root.fingerprintUnavailable)
+        fingerprintConfigured: root.showFingerprint
         fingerprintUnavailable: root.fingerprintUnavailable
         fingerprintReady: root.fingerprintReady
         fingerprintScanning: root.fingerprintScanning
@@ -794,7 +787,7 @@ Item {
       backgroundVersion: wallpaperRequest.version
       backgroundVersionPrefix: wallpaperRequest.versionPrefix
       wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
-      fingerprintConfigured: !root.fingerprintLidHidden && (root.fingerprintConfigured || root.fingerprintUnavailable)
+      fingerprintConfigured: root.showFingerprint
       fingerprintUnavailable: root.fingerprintUnavailable
       // Preview does not start a PAM conversation.
       fingerprintReady: root.fingerprintConfigured && !root.fingerprintLidHidden
@@ -959,7 +952,7 @@ Item {
     id: fingerprintSleepWatch
     interval: 1000
     repeat: true
-    running: root.lockRequested && root.fingerprintConfigured && !root.fingerprintLidHidden && (!root.fingerprintPaused || root.fingerprintAuthenticating)
+    running: root.fingerprintMonitoring && (!root.fingerprintPaused || root.fingerprintAuthenticating)
     property double lastTickMs: 0
     onRunningChanged: lastTickMs = Date.now()
     onTriggered: {
@@ -1043,7 +1036,6 @@ Item {
   // if another trigger arrives mid-check so a lid edge is never dropped.
   Process {
     id: laptopClosedProc
-    objectName: "laptopClosedProc"
     property bool recheck: false
     command: ["omarchy-hw-laptop-closed"]
     onExited: function(exitCode) {
