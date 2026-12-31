@@ -179,6 +179,10 @@ desktop_prompt_url() {
     agy)
       printf 'antigravity://open?prompt=%s\n' "$encoded"
       ;;
+    opencode)
+      # OpenCode only takes a prompt along with the folder to start it in.
+      printf 'opencode://new-session?directory=%s&prompt=%s\n' "$(uri_encode "${launch_dir:-$PWD}")" "$encoded"
+      ;;
     *) return 1 ;;
   esac
 }
@@ -194,8 +198,8 @@ if [[ -n $account && $has_accounts == "true" ]]; then
 fi
 
 # Launch or focus the agent's desktop app, or install it passwordlessly on
-# first use for Claude, Codex, and Antigravity (outside China) with live
-# progress. Claude and Codex isolate added accounts in per-account Electron
+# first use for OpenCode, and outside China for Claude, Codex, and Antigravity,
+# with live progress. Claude and Codex isolate added accounts in per-account Electron
 # --user-data-dir profiles (plus CODEX_HOME for Codex); Antigravity reads the
 # seated keyring entry on startup, so switching to a different running account
 # restarts it gracefully. When a prompt is provided, supported GUIs receive it
@@ -219,17 +223,16 @@ fi
 
 desktop_file=""
 if ! desktop_file=$(find_desktop_file "$desktop_id"); then
-  if omarchy-region-global; then
-    case "$agent" in
-      claude) install_desktop claude-desktop "Claude Desktop" "$desktop_id" ;;
-      codex) install_desktop openai-codex-desktop "ChatGPT Desktop" "$desktop_id" ;;
-      agy) install_desktop antigravity "Antigravity Desktop" "$desktop_id" ;;
-      *) no_desktop_app "$agent's desktop app isn't installed" ;;
-    esac
-    desktop_file=$(find_desktop_file "$desktop_id") || exit 1
-  else
-    no_desktop_app "$agent's desktop app isn't installed"
-  fi
+  # OpenCode is reachable from mainland China; the other three aren't.
+  [[ $agent == "opencode" ]] || omarchy-region-global || no_desktop_app "$agent's desktop app isn't installed"
+  case "$agent" in
+    claude) install_desktop claude-desktop "Claude Desktop" "$desktop_id" ;;
+    codex) install_desktop openai-codex-desktop "ChatGPT Desktop" "$desktop_id" ;;
+    agy) install_desktop antigravity "Antigravity Desktop" "$desktop_id" ;;
+    opencode) install_desktop opencode-desktop "OpenCode Desktop" "$desktop_id" ;;
+    *) no_desktop_app "$agent's desktop app isn't installed" ;;
+  esac
+  desktop_file=$(find_desktop_file "$desktop_id") || exit 1
 fi
 
 # Claude and Codex keep a profile per account, so any account's window opens
@@ -351,10 +354,10 @@ elif [[ $agent == "agy" ]]; then
   exec env OMARCHY_AGENT_ACCOUNT="$account_id" OMARCHY_AGENT_ACCOUNT_EMAIL="$account_email" \
     omarchy-launch-app -- gtk-launch "$desktop_id.desktop" "${url_args[@]}"
 else
-  if (( ${#matches[@]} > 0 )) && [[ -n ${matches[0]} ]]; then
+  if [[ -z $prompt_url ]] && (( ${#matches[@]} > 0 )) && [[ -n ${matches[0]} ]]; then
     focus_window "${matches[0]%%$'\t'*}"
     exit 0
   else
-    exec omarchy-launch-app -- gtk-launch "$desktop_id.desktop"
+    exec omarchy-launch-app -- gtk-launch "$desktop_id.desktop" "${url_args[@]}"
   fi
 fi

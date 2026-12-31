@@ -1,6 +1,6 @@
 # Understøttet hardware og virtuelle maskiner
 
-På en PC med en Intel- eller AMD-processor installerer du Omarchy med x86 ISO'en som beskrevet i [Installation af Omarchy](02-getting-started.md). Dette kapitel dækker alt det andet: de ARM-maskiner og Macs, som Omarchy understøtter, hvordan du prøver det i en virtuel maskine, og de community-projekter, der tager det videre.
+På en pc med en Intel- eller AMD-processor installerer du Omarchy med x86 ISO'en som beskrevet i [Installation af Omarchy](02-getting-started.md). Dette kapitel dækker alt det andet: de ARM-maskiner og Macs, som Omarchy understøtter, hvordan du prøver det i en virtuel maskine, og fællesskabsprojekterne, der tager det videre.
 
 ## Understøttede maskiner
 
@@ -15,23 +15,25 @@ På en PC med en Intel- eller AMD-processor installerer du Omarchy med x86 ISO'e
 
 ### NVIDIA RTX Spark-bærbare
 
-ASUS ProArt P14 og Dell XPS 16 Creator Edition er fuldt understøttede. Installer med ARM ISO'en, som i [Installation af Omarchy](02-getting-started.md).
+ASUS ProArt P14 og Dell XPS 16 Creator Edition er fuldt understøttet. Installer med ARM ISO'en, som i [Installation af Omarchy](02-getting-started.md).
 
-Opdater den bærbare computers firmware først: på pre-release firmware kan NVIDIA GPU'en ikke starte, og skrivebordet tegnes af processoren i stedet.
+Opdater først den bærbare computers firmware: med pre-release-firmware kan NVIDIA GPU'en ikke starte, og skrivebordet tegnes i stedet af processoren.
 
 ### NVIDIA DGX Spark
 
-DGX Spark kører det fulde Omarchy-skrivebord, så den kan være din daglige computer såvel som en maskine til [lokale modeller](32-ai.md#local-models). Installer med ARM ISO'en. Slumretilstand og dvale er slået fra på denne maskine, se [strøm, søvn og dvale](37-system-sleep.md#nvidia-dgx-spark-and-other-gb10-machines).
+DGX Spark kører det fulde Omarchy-skrivebord, så den kan være din daglige computer såvel som en maskine til [lokale modeller](32-ai.md#local-models). Installer med ARM ISO'en. Slumring og dvale er slået fra på denne maskine, se [strøm, slumring og dvale](37-system-sleep.md#nvidia-dgx-spark-and-other-gb10-machines).
 
 ### Snapdragon-bærbare
 
 Installer med Snapdragon ISO'en. Omarchy installerer lyd-, batteri- og grafikfirmware til din model, så det virker selv på en maskine, der aldrig har haft Windows på sig.
 
-| Hvor godt | Modeller |
+Flagskibene er **ASUS Zenbook A14** og **Zenbook A16**, med **Lenovo Yoga Slim 7x** lige efter. Alle verificerede modeller:
+
+| Generation | Modeller |
 | --- | --- |
-| Bedst understøttet | ASUS Zenbook A14 og Zenbook A16 |
-| Lige efter | Lenovo Yoga Slim 7x |
-| Virker også | ASUS Zenbook 14, Vivobook S 15 og S 16 og ProArt PZ13; Lenovo IdeaPad Slim 5x og IdeaCentre Mini; Microsoft Surface Laptop 7, Surface Laptop 8 og Surface Pro 11; HP OmniBook X 14 og OmniBook 3; Acer Aspire 16 AI; Samsung Galaxy Book4 Edge 14; Anduril BlueChip |
+| Snapdragon X2 | Acer Swift Spin 14 AI; Anduril BlueChip; ASUS Zenbook A14 (UX3407NA) og Zenbook A16; HP OmniBook Ultra 14 og OmniBook X 14 (14-kr1); Lenovo ThinkPad T14s Gen 7 og Yoga Slim 7 (14Q8Y11); Microsoft Surface Laptop 8 (13.8" og 15") og Surface Pro 12th Edition |
+| Snapdragon X | Acer Aspire 16 AI; ASUS Zenbook A14 (UX3407QA/RA), Zenbook 14 (UX3480QA), Vivobook S 14, S 15 og S 16 og ProArt PZ13; Dell XPS 13 9345 (inklusive Googlebook) og Inspiron 14 5441; HP OmniBook X 14 (14-fe0), OmniBook 5 og OmniBook 3; Lenovo Yoga Slim 7x, ThinkPad T14s Gen 6, IdeaPad Slim 5x og IdeaCentre Mini; Microsoft Surface Laptop 7 (13.8" og 15"), Surface Pro 11 og Surface Pro 12-inch; Samsung Galaxy Book4 Edge 14" og 16" |
+| Snapdragon 7c+ | HP OmniBook 3 (16-ct0) |
 
 Se [Are We ARM Yet?](https://arewearmyet.com/) for mere.
 
@@ -43,26 +45,26 @@ Raspberry Pi 4 Model B kører Omarchy fra ARM ISO'en, med Bluetooth og skærme o
 
 En virtuel maskine (VM) lader dig prøve Omarchy inde i det operativsystem, du allerede kører, uden at installere noget på din disk.
 
-| Hvor | Hvordan |
+| Hvor | Sådan |
 | --- | --- |
 | Apple Silicon Mac | [Try Omarchy](https://github.com/omacom/try-omarchy) kører Omarchy i en virtuel maskine på enhver Apple Silicon Mac med macOS 15 eller nyere, uden at du skal partitionere eller installere noget ved siden af macOS |
-| VirtualBox | [Du kan også køre Omarchy inde i den](https://github.com/omacom/omarchy/discussions/176), men ydeevnen bliver sandsynligvis ikke fantastisk |
-| VMware Workstation på Windows 11 | [Omarchy er også blevet sat op inde i den](https://github.com/omacom/omarchy/discussions/572) |
+| VirtualBox | [Du kan også køre Omarchy i det](https://github.com/omacom/omarchy/discussions/176), men ydeevnen bliver sandsynligvis ikke fantastisk |
+| VMware Workstation på Windows 11 | [Omarchy er også blevet sat op i det](https://github.com/omacom/omarchy/discussions/572) |
 
-Du kan også prøve Omarchy på en rigtig PC uden at installere den: tryk på `Space` på installationsprogrammets velkomstskærm, som beskrevet i [Installation af Omarchy](02-getting-started.md).
+Du kan også prøve Omarchy på en rigtig pc uden at installere det: tryk på `Space` på installationsprogrammets velkomstskærm, som beskrevet i [Installation af Omarchy](02-getting-started.md).
 
-## Community-projekter
+## Fællesskabsprojekter
 
-Disse er lavet af medlemmer af community'et, ikke af Omarchy selv.
+Disse er lavet af medlemmer af fællesskabet, ikke af Omarchy selv.
 
 ### Steam Deck
 
-Steam Deck kører på Arch, hvilket betyder, at du kan køre Omarchy på din Steam Deck. Altynbek Orumbayev har [et komplet opsætningsscript og en forklaring på, hvordan du gør det](https://github.com/aorumbayev/deckarchy). Hvor sejt er det lige!
+Steam Deck kører på Arch, hvilket betyder, at du kan køre Omarchy på din Steam Deck. Altynbek Orumbayev har [et komplet opsætningsscript og en forklaring på, hvordan man gør det](https://github.com/aorumbayev/deckarchy). Hvor sejt er det lige!
 
 ### NixOS
 
-Omarchy er i virkeligheden Arch + Hyprland, men Henry Sipp har [porteret essensen af opsætningen til NixOS](https://github.com/henrysipp/omarchy-nix). Så hvis du er blevet nix-pilled, er her et godt udgangspunkt. Den holder sig måske eller måske ikke opdateret med de seneste Omarchy-ændringer, men den er ret sej alligevel!
+Omarchy er i bund og grund Arch + Hyprland, men Henry Sipp har [porteret essensen af opsætningen til NixOS](https://github.com/henrysipp/omarchy-nix). Så hvis du er blevet nix-pilled, er her et godt sted at starte. Den holder sig måske eller måske ikke opdateret med de nyeste Omarchy-ændringer, men den er ikke desto mindre ret cool!
 
 ## Noget andet!
 
-Hvis du prøver at få Omarchy til at køre på en konfiguration, der ikke er dækket her, så hop ind på #omarchy-on-other-kanalen på [community'ets Discord](https://discord.gg/tXFUdasqhY).
+Hvis du prøver at få Omarchy til at køre på en konfiguration, der ikke er dækket her, så kom med i #omarchy-on-other-kanalen på [fællesskabets Discord](https://discord.gg/tXFUdasqhY).

@@ -114,17 +114,17 @@ BorderSurface {
   // grid of equal pills): it first spends half the padding, then shrinks to
   // fit, and elides only when even the smallest size does not.
   readonly property real _labelRoom: width - horizontalPadding - _reservedBorderLeft - _reservedBorderRight - _iconRoom
-  readonly property var _borderSpec: _showFocusRing ? _focusBorderSpec
+  readonly property string _state: mouseArea.pressed ? "pressed" : _showFocusRing ? "focus" : hot ? "hover-cursor" : selected || active ? "selected" : "normal"
+  readonly property var _restingBorderSpec: _showFocusRing ? _focusBorderSpec
     : hot                      ? _hoverBorderSpec
     : selected                 ? (Border.controlHasWidth("selected") ? _selectedBorderSpec : (bordered ? _normalBorderSpec : Border.none()))
     : bordered                 ? _normalBorderSpec
     : Border.none()
 
-  color: mouseArea.pressed ? Style.pressedFillFor(root.foreground, root.accent)
-    : _showFocusRing       ? Style.focusFillFor(root.foreground, root.accent)
-    : hot                  ? Style.hoverFillFor(root.foreground, root.accent)
-    : selected             ? Style.selectedFillFor(root.foreground, root.accent)
-    : active               ? Style.selectedFillFor(root.foreground, root.accent)
+  color: _state === "pressed"    ? Style.pressedFillFor(root.foreground, root.accent)
+    : _state === "focus"         ? Style.focusFillFor(root.foreground, root.accent)
+    : _state === "hover-cursor"  ? Style.hoverFillFor(root.foreground, root.accent)
+    : _state === "selected"      ? Style.selectedFillFor(root.foreground, root.accent)
     : background
 
   // Border follows the same state precedence as fill. Buttons stay
@@ -134,7 +134,8 @@ BorderSurface {
   // default for plain buttons; explicitly bordered buttons keep their
   // normal border when selected unless selected-border-width opts in to a
   // dedicated selected border.
-  borderSpec: _borderSpec
+  borderSpec: mouseArea.pressed ? Border.controlSpecOr("pressed", _restingBorderSpec) : _restingBorderSpec
+  fillGradient: bordered || _state !== "normal" ? Commons.Color.controlFill(_state) : null
 
   Behavior on color { ColorAnimation { duration: Style.duration(120) } }
 
@@ -154,6 +155,7 @@ BorderSurface {
     delay: 400
     padding: 0
     background: BorderSurface {
+      shadowSection: "tooltip"
       color: root.tooltipBackground
       borderSpec: root._tooltipBorderSpec
       radius: 0

@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "Diktēšana",
-    "title": "Noklusējuma diktēšana"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Terminālis",
     "title": "Noklusējuma terminālis"
@@ -762,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,9 +1007,6 @@
   },
   "trigger.hardware.touchscreen-off": {
     "label": "Izslēgt skārienekrānu"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
   },
   "remove.dictation.hex": {
     "label": "Hex"
@@ -1434,7 +1418,7 @@
     "label": "Izslēgt gcr aģentu"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice efekts"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniskās lentes"
@@ -1443,7 +1427,7 @@
     "label": "Aptumsuma oreols"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "Noklusējuma balss"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1439,6 @@
   "setup.security.tpm": {
     "label": "Diska bloķēšana",
     "description": "Ļauj disku atvērt tikai šajā datorā, izmantojot tā TPM drošības mikroshēmu"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice smadzenes"
   },
   "setup.default.voice.install": {
     "label": "Instalēt"
@@ -1687,5 +1668,113 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "Darbvirsmas ikonas"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Pa kreisi"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Pa labi"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Paslēpt"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "Aģents"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "Terminālis"
+  },
+  "appearance.sounds": {
+    "label": "Skaņas"
+  },
+  "appearance.sounds.startup": {
+    "label": "Palaišana",
+    "title": "Palaišanas skaņa"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "Ieslēgts"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "Izslēgts"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "Vairāk"
+  },
+  "install.ai.service": {
+    "label": "Pakalpojums"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "Pakalpojums",
+    "title": "Noņemt"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "Lode"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "Bloki"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "Joslas"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "Tēma"
+  },
+  "setup.dictation": {
+    "label": "Diktēšana"
+  },
+  "setup.dictation.words": {
+    "label": "Vārdi"
+  },
+  "setup.dictation.engine": {
+    "label": "Dzinējs",
+    "title": "Diktēšanas dzinējs"
+  },
+  "setup.dictation.live": {
+    "label": "Tiešraide"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Ekskursija ar Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Redzamie īsinājumtaustiņi ieslēgti"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Redzamie īsinājumtaustiņi izslēgti"
   }
 }
