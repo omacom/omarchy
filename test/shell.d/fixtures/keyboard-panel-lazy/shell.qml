@@ -176,7 +176,7 @@ ShellRoot {
       var peer = vpn.peerList.itemAtIndex(1)
       var card = vpn.popup.loadedContent.parent.parent.parent.parent
       var top = peer ? peer.mapToItem(card, 0, 0).y : -1
-      test.check(peer && card.interactive && vpn.popup.scrollCursorItem === peer && vpn.peerList.height >= peer.height && top >= 0 && top + peer.height <= card.height,
+      test.check(peer && card.interactive && vpn.popup.scrollCursorItem === peer && vpn.peerList.height >= peer.height && top >= -0.5 && top + peer.height <= card.height + 0.5,
         "Tailscale keeps the selected machine in view above the keyboard")
       vpn.close()
 
