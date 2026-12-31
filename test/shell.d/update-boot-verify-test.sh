@@ -68,18 +68,19 @@ reboot_offered() {
   grep -q '^step:omarchy-update-restart --reboot-only' "$SUDO_TEST_LOG"
 }
 
-# x86 and plain aarch64 on Limine: the boot check is a no-op, even with a
-# failing boot-package entrypoint on disk, and nothing asks for root.
+# x86 and plain aarch64 on Limine: the mount check needs root, but the final
+# boot check skips even a failing platform entrypoint on disk.
 for platform in x86 aarch64; do
   run_update "$platform" "$tmp/failing"
   (( status == 0 )) || fail "$platform: an update reports success" "status $status: $(cat "$tmp/err")"
   [[ ! -e $tmp/boot-ran ]] || fail "$platform: no boot-package entrypoint runs" "$(cat "$tmp/boot-ran")"
-  ! grep -q 'omarchy-lifecycle-dispatch' "$SUDO_TEST_LOG" || fail "$platform: the boot check asks for no root" "$(cat "$SUDO_TEST_LOG")"
+  grep -q '^sudo /usr/bin/bash .*limine-functions' "$SUDO_TEST_LOG" || fail "$platform: mount check runs as root" "$(cat "$SUDO_TEST_LOG")"
+  ! grep -q 'omarchy-lifecycle-dispatch' "$SUDO_TEST_LOG" || fail "$platform: no platform verification runs" "$(cat "$SUDO_TEST_LOG")"
   ! grep -q 'omarchy-boot-sync' "$SUDO_TEST_LOG" || fail "$platform: Limine does not run omarchy-boot-sync verify" "$(cat "$SUDO_TEST_LOG")"
   [[ ! -s $tmp/err ]] || fail "$platform: the boot check prints nothing" "$(cat "$tmp/err")"
   reboot_offered || fail "$platform: the reboot is offered" "$(cat "$SUDO_TEST_LOG")"
 done
-pass "x86 and plain aarch64 Limine updates are unchanged: no boot check runs, nothing asks for root and the reboot is offered"
+pass "x86 and plain aarch64 Limine updates check the mount before offering a reboot"
 
 # x86 and plain aarch64 on systemd-boot: omarchy-update-boot verifies the boot
 # images as root after AUR under the update's single authorization, and blocks
@@ -216,12 +217,12 @@ grep -q 'the boot files do not match' "$tmp/err" && grep -q 'The update is not f
 pass "apple: a failed verification fails the update, explained, with no reboot offered"
 
 # A Mac without the boot package at all predates it: the update warns that its
-# boot files were not verified and finishes, asking for no root.
+# boot files were not verified and finishes without running a platform entrypoint.
 run_update aarch64-apple "$tmp/none"
 (( status == 0 )) && reboot_offered || fail "apple without the boot package: the update finishes and offers the reboot" "status $status: $(cat "$tmp/err")"
 grep -q 'update-verify on aarch64-apple needs omarchy-mac-boot' "$tmp/err" && grep -q 'The boot files were not verified' "$tmp/err" ||
   fail "apple without the boot package: the update says the boot files were not verified" "$(cat "$tmp/err")"
-! grep -q 'omarchy-lifecycle-dispatch' "$SUDO_TEST_LOG" || fail "apple without the boot package: nothing asks for root"
+! grep -q 'omarchy-lifecycle-dispatch' "$SUDO_TEST_LOG" || fail "apple without the boot package: no platform verification runs"
 pass "apple: without the boot package the update warns that the boot files were not verified"
 
 # A boot package from before update-verify is one package update away.
@@ -237,7 +238,8 @@ for command in omarchy-boot-backend omarchy-cmd-present omarchy-hw-aarch64-apple
 done
 ln -s /usr/bin/true "$SUDO_TEST_ROOT/bin/limine-entry-tool"
 export OMARCHY_BOOT_STORE="$tmp/store" OMARCHY_BOOT_SYSTEMD_MARKER="$tmp/marker"
-mkdir -p "$OMARCHY_BOOT_STORE"
+export OMARCHY_BOOT_PACMAN_HOOKS="$tmp/hooks"
+mkdir -p "$OMARCHY_BOOT_STORE" "$OMARCHY_BOOT_PACMAN_HOOKS"
 echo 'phase=promoted' >"$OMARCHY_BOOT_STORE/state"
 TEST_MOUNTED_ESP=/boot run_update x86 "$tmp/none"
 auth=$(at 'sudo true') && probe=$(at 'sudo /usr/bin/bash ') && (( status == 1 && auth < probe )) &&
