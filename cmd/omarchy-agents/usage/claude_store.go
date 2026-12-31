@@ -416,6 +416,7 @@ type claudeFileEntry struct {
 	Prompts []claudePrompt    `json:"prompts,omitempty"`
 	Costs   []claudeCostEvent `json:"costs,omitempty"`
 	Stamp   string            `json:"stamp,omitempty"`
+	prefix  claudeDeltaPrefix
 }
 
 func readClaudeTranscript(path string, prev *claudeFileEntry) (*claudeFileEntry, error) {
@@ -439,6 +440,7 @@ func readClaudeTranscript(path string, prev *claudeFileEntry) (*claudeFileEntry,
 	stamp := ""
 	var offset int64
 	var lineNumber int64
+	var prefix claudeDeltaPrefix
 
 	if prev != nil && size > prev.Size && prev.Dev == dev && prev.Ino == ino && prev.Head == claudeCodeDigest(path, prev.Offset) {
 		records = append([]claudeRecord(nil), prev.Records...)
@@ -447,6 +449,10 @@ func readClaudeTranscript(path string, prev *claudeFileEntry) (*claudeFileEntry,
 		stamp = prev.Stamp
 		offset = prev.Offset
 		lineNumber = prev.Lines
+		prefix = claudeDeltaPrefix{
+			Head: prev.Head, Offset: prev.Offset,
+			Records: len(records), Prompts: len(prompts), Costs: len(costs),
+		}
 	}
 
 	positions := make(map[string]int, len(records))
@@ -552,6 +558,7 @@ func readClaudeTranscript(path string, prev *claudeFileEntry) (*claudeFileEntry,
 		if cmd := claudeCodeLocalCommand(parsed); cmd != "" {
 			for idx, p := range prompts {
 				if p.Key == cmd {
+					prefix.Prompts = min(prefix.Prompts, idx)
 					prompts = append(prompts[:idx], prompts[idx+1:]...)
 					// Rebuild unansweredIdx since indices shifted.
 					unansweredIdx = unansweredIdx[:0]
@@ -681,6 +688,7 @@ func readClaudeTranscript(path string, prev *claudeFileEntry) (*claudeFileEntry,
 			}
 			if sv.key == key && !sidechain {
 				for _, idx := range unansweredIdx {
+					prefix.Prompts = min(prefix.Prompts, idx)
 					prompts[idx].HasModel = true
 					prompts[idx].Model = sv.model
 				}
@@ -693,9 +701,10 @@ func readClaudeTranscript(path string, prev *claudeFileEntry) (*claudeFileEntry,
 				HasMoment: hasMoment, Moment: moment,
 			}
 			if held, exists := positions[sv.key]; exists {
-				if out < records[held].Output {
+				if out < records[held].Output || records[held] == rec {
 					continue
 				}
+				prefix.Records = min(prefix.Records, held)
 				records[held] = rec
 			} else {
 				positions[sv.key] = len(records)
@@ -716,6 +725,7 @@ func readClaudeTranscript(path string, prev *claudeFileEntry) (*claudeFileEntry,
 		Prompts: prompts,
 		Costs:   costs,
 		Stamp:   lastStamp(),
+		prefix:  prefix,
 	}, nil
 }
 
@@ -736,6 +746,44 @@ type claudeDeltaLine struct {
 	Gen   string           `json:"g"`
 	Path  string           `json:"p"`
 	Entry *claudeFileEntry `json:"e"`
+	Tail  *claudeDeltaTail `json:"tail,omitempty"`
+}
+
+// Appended lines can revise a streamed reply or answer an earlier prompt.
+// Keep only the prefix before the first change in each slice.
+type claudeDeltaPrefix struct {
+	Head    string `json:"head"`
+	Offset  int64  `json:"offset"`
+	Records int    `json:"records"`
+	Prompts int    `json:"prompts"`
+	Costs   int    `json:"costs"`
+}
+
+type claudeDeltaTail struct {
+	Prefix claudeDeltaPrefix `json:"prefix"`
+	claudeFileEntry
+}
+
+func (d claudeDeltaLine) apply(files map[string]*claudeFileEntry) {
+	if tail := d.Tail; tail != nil {
+		prev, keep := files[d.Path], tail.Prefix
+		if prev == nil || prev.Head != keep.Head || prev.Offset != keep.Offset ||
+			keep.Records < 0 || keep.Records > len(prev.Records) ||
+			keep.Prompts < 0 || keep.Prompts > len(prev.Prompts) ||
+			keep.Costs != len(prev.Costs) {
+			// A missing journal line means we need to rescan this transcript.
+			delete(files, d.Path)
+			return
+		}
+		tail.Records = append(prev.Records[:keep.Records], tail.Records...)
+		tail.Prompts = append(prev.Prompts[:keep.Prompts], tail.Prompts...)
+		tail.Costs = append(prev.Costs, tail.Costs...)
+		files[d.Path] = &tail.claudeFileEntry
+	} else if d.Entry != nil {
+		files[d.Path] = d.Entry
+	} else {
+		delete(files, d.Path)
+	}
 }
 
 // Serialization for claude-index-<hash>.json plus append-only .delta.jsonl
@@ -761,18 +809,13 @@ func loadClaudeIndexWithBase(indexFile string) (map[string]*claudeFileEntry, boo
 			reader := bufio.NewReaderSize(f, 64*1024)
 			for {
 				line, rerr := reader.ReadBytes('\n')
-				if len(line) > 0 && line[len(line)-1] == '\n' {
-					trimmed := bytes.TrimSpace(line)
-					if len(trimmed) > 0 {
-						var rec claudeDeltaLine
-						if json.Unmarshal(trimmed, &rec) == nil && rec.Gen == disk.Gen && rec.Path != "" {
-							if rec.Entry != nil {
-								out[rec.Path] = rec.Entry
-							} else {
-								delete(out, rec.Path)
-							}
-						}
-					}
+				if len(line) > 0 && line[len(line)-1] != '\n' {
+					// The next write must compact rather than append to a torn line.
+					return out, true, ""
+				}
+				var rec claudeDeltaLine
+				if len(line) > 0 && json.Unmarshal(line, &rec) == nil && rec.Gen == disk.Gen && rec.Path != "" {
+					rec.apply(out)
 				}
 				if rerr != nil {
 					break
@@ -811,7 +854,16 @@ func persistClaudeIndex(indexFile string, hasBase bool, baseGen string, prev, cu
 		if prev[p] == fe {
 			continue
 		}
-		line, err := json.Marshal(claudeDeltaLine{Gen: baseGen, Path: p, Entry: fe})
+		rec := claudeDeltaLine{Gen: baseGen, Path: p, Entry: fe}
+		if keep := fe.prefix; keep.Head != "" {
+			// Older readers see a tombstone and rescan instead of counting a partial entry.
+			rec.Entry = nil
+			rec.Tail = &claudeDeltaTail{Prefix: keep, claudeFileEntry: *fe}
+			rec.Tail.Records = fe.Records[keep.Records:]
+			rec.Tail.Prompts = fe.Prompts[keep.Prompts:]
+			rec.Tail.Costs = fe.Costs[keep.Costs:]
+		}
+		line, err := json.Marshal(rec)
 		if err != nil {
 			return saveClaudeIndex(indexFile, current)
 		}
