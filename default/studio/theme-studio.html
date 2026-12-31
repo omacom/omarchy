@@ -923,6 +923,7 @@
   $('swatches').addEventListener('input', e => {
     const { color } = e.target.dataset;
     $('desk').style.setProperty(`--t-${color}`, e.target.value);
+    widgetKey = null; // An unsuccessful edit restores the saved colors on the next update.
     for (const paint of widgetInks) paint();
     e.target.nextElementSibling.style.background = e.target.value;
   });
