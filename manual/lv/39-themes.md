@@ -1,46 +1,49 @@
 # Tēmas
 
-Tēma vienlaikus nosaka visas sistēmas krāsas un fonu. Omarchy komplektā ir divdesmit trīs skaistas tēmas. Tās varat izvēlēties sadaļā _Izskats > Tēma_ Omarchy izvēlnē (`Super + Space`) vai doties tieši uz tēmu atlasītāju, izmantojot `Super + Ctrl + T`.
+Tēma vienlaikus iestata visas sistēmas krāsas un fonu. Omarchy nāk ar trīsdesmit skaistām tēmām. Tu vari tās izvēlēties Omarchy izvēlnē (`Super + Space`) sadaļā _Appearance > Theme > Choose_ vai pāriet tieši uz tēmu izvēlni, izmantojot `Super + Ctrl + T`.
 
-Katra tēma noformē darbvirsmu, termināli, Neovim, Activity Monitor (btop), jūsu pārlūku (Chrome, Chromium, Edge vai Brave) un visu Omarchy apvalku: augšējo joslu, izvēlni, paziņojumus, skaļuma un spilgtuma uznirstošos logus un bloķēšanas ekrānu. Lietotnē Obsidian Omarchy tēma ir jāizvēlas manuāli sadaļā _Izskats > Tēmas_ pašā lietotnē.
+Katra tēma noformē darbvirsmu, termināli, Neovim, Activity Monitor (btop), tavu pārlūku (Chrome, Chromium, Edge vai Brave) un visu Omarchy apvalku: augšējo joslu, izvēlni, paziņojumus, skaļuma un spilgtuma uznirstošos logus un bloķēšanas ekrānu. Obsidian gadījumā Omarchy tēma jāizvēlas manuāli pašā lietotnē sadaļā _Appearance > Themes_.
 
-Tēmām ir fonu attēlu kopa, no kuras varat izvēlēties, izmantojot `Super + Ctrl + W`. Skatiet [fonus](40-backgrounds.md), lai pievienotu savus.
+Tēmām ir fona attēlu kopums, no kuriem vari izvēlēties, izmantojot `Super + Ctrl + W`. Skati [fonus](40-backgrounds.md), lai pievienotu savus.
 
-Vēl vairāk tēmu varat atrast [papildu tēmu lapā](https://omarchy.org/themes/) vai pat [izveidot savu tēmu](43-making-your-own-theme.md).
+_Vintage Machines_ ir atsevišķa kartīte gandrīz pašās beigās. Nospied `Enter`, lai to atvērtu, un izvēlies starp _Omarchy 95_, _Omadore 64_, _Omiga Workbench_, _Omac OS 9_ un _Omac OS X_, kas visu darbvirsmu pārvērš citā datorā, ar savām ikonām, rādītājiem, virsrakstjoslām, joslu, ekrānsaudzētāju un bloķēšanas ekrānu. `Escape` atgriež atpakaļ.
+
+Pēdējā kartīte _More themes_ atver kopienas veidotās tēmas vietnē [themes.omarchy.org](https://themes.omarchy.org). Raksti, lai meklētu, un nospied `Enter`, lai instalētu izvēlēto tēmu un pārslēgtos uz to. _Appearance > Theme > Update_ iegūst to jaunākās versijas. Tu vari arī [izveidot savu tēmu](43-making-your-own-theme.md).
 
 ### Peles kursori
 
-Atveriet _Izskats > Kursori_, lai priekšskatītu kopas savās pašreizējās krāsās. **Kite**, noklusējuma kopa, ir ar salocītu rādītāju un griezošos gredzenu. **Arcade** apvieno pakāpienveida malas un pikseļu smilšu pulksteni ar Arcade ikonām. Abas seko jūsu krāsām, kad maināt tēmas. Izvēlieties **Adwaita**, lai atgrieztos pie standarta kursora.
+Atver _Appearance > Cursors > Choose_, lai priekšskatītu kopumus tavās pašreizējās krāsās. **Kite**, noklusējuma variants, ir salocīts rādītājs un rotējošs gredzens. **Arcade** apvieno pakāpjveida malas un pikseļu smilšu pulksteni ar Arcade ikonām. **Monolith** ir atturīgais: bezastes ķīlis, viscaur taisnas malas un asi stūri, un bloku gredzens gaidīšanai. Visi trīs seko tavām krāsām, kad maini tēmas. Izvēlies **Adwaita**, lai atgrieztos pie standarta kursora.
 
-Kursoru tēmas, ko instalējat pats, no pakotnes vai mapē `~/.local/share/icons`, parādās tajā pašā atlasītājā ar savu priekšskatījumu. Tās saglabā savas krāsas.
+Kursora tēmas, ko instalē pats, no pakotnes vai mapē `~/.local/share/icons`, parādās tajā pašā izvēlnē ar savu priekšskatījumu. Tās saglabā savas krāsas.
 
-Varat arī palaist `omarchy cursors list`, `omarchy cursors current` un `omarchy cursors set Kite`. Instalējiet kopu no Git repozitorija sadaļā _Instalēt > Stils > Kursori_ vai ar `omarchy cursors install <git-url>`. Lai kādu noņemtu, izmantojiet _Noņemt > Kursori_ vai `omarchy cursors remove <name>`. Noņemot aktīvo kopu, atgriežas Kite.
+Tu vari arī palaist `omarchy cursors list`, `omarchy cursors current` un `omarchy cursors set Kite`. Instalē kopumu no Git repozitorija sadaļā _Appearance > Cursors > Install_ vai ar `omarchy cursors install <git-url>`. Lai noņemtu kādu, izmanto _Appearance > Cursors > Remove_ vai `omarchy cursors remove <name>`. Aktīvā kopuma noņemšana atgriež Kite.
 
-Darbvirsmas rādītājs mainās nekavējoties. Ja logā joprojām redzams iepriekšējais rādītājs, aizveriet lietotni un atveriet to no jauna no palaidēja. Qt, Electron, XWayland un Flatpak lietotnes var saglabāt kursoru, ko tās ielādēja startēšanas brīdī. Terminālis, kas jau bija atvērts, var nodot iepriekšējo izvēli saviem apakšprocesiem.
+Darbvirsmas rādītājs mainās nekavējoties. Ja logs joprojām rāda iepriekšējo rādītāju, aizver lietotni un atver to no jauna no palaidēja. Qt, Electron, XWayland un Flatpak lietotnes var saglabāt kursoru, ko tās ielādēja startēšanas brīdī. Terminālis, ko jau biji atvēris, var nodot iepriekšējo izvēli saviem pakārtotajiem procesiem.
 
 ### Lietotņu ikonas
 
-Ikonas lietotņu palaidējā un dokā tiek zīmētas jūsu tēmas krāsās, tāpēc tās mainās kopā ar to. Tās nāk no ikonu kopas, ko izvēlaties atsevišķi no tēmas sadaļā _Izskats > Ikonas_, no katras kopas priekšskatījumiem, tāpat kā izvēlaties tēmu:
+Ikonas lietotņu palaidējā un dokā ir zīmētas tavas tēmas krāsās, tāpēc tās mainās līdz ar to. Tās nāk no ikonu kopuma, ko tu izvēlies atsevišķi no tēmas sadaļā _Appearance > Icons > Choose_, no katra kopuma priekšskatījumiem, tāpat kā izvēlies tēmu:
 
-- _Papercraft_ ir noklusējums: viss, kas ir instalēts, uzzīmēts vienā stilā. Lietotnes, kas pazīstamas pēc sava logotipa, piemēram, Chrome, HEY vai YouTube, saglabā tā formu un pieņem tēmas krāsas.
+- _Papercraft_ ir noklusējums: viss, kas nāk instalēts, zīmēts vienā stilā. Lietotnes, kas pazīstamas pēc sava logotipa, piemēram, Chrome, HEY vai YouTube, saglabā tā formu un pieņem tēmas krāsas.
 - _Arcade_ tās pašas lietotnes zīmē kā 8 bitu pikseļu mākslu, kā to darītu sena spēļu konsole.
+- _Cutout_ tās zīmē kā treknas ar rokām grieztas izdrukas ar papīra malu. Tas ir kopums, ar ko nāk _Bound_.
 - _Original_ katru lietotni rāda ar ikonu, ko tai devis tās veidotājs.
 
-#### Ikonu kopu instalēšana un veidošana
+#### Ikonu kopumu instalēšana un veidošana
 
-Varat instalēt kāda cita veidotu ikonu kopu sadaļā _Instalēt > Stils > Ikonas_ (vai ar `omarchy icons install <git url>`) un noņemt to atkal sadaļā _Noņemt > Ikonas_. _Atjaunināt > Papildu ikonas_ iegūst jaunāko versiju kopām, ko esat instalējis.
+Cita veidotu ikonu kopumu tu vari instalēt ar _Appearance > Icons > Install_ (vai `omarchy icons install <git url>`), un noņemt to atkal sadaļā _Appearance > Icons > Remove_. _Appearance > Icons > Update_ iegūst tavu instalēto kopumu jaunāko versiju.
 
-Lai izveidotu savu, ielieciet savas ikonas mapē `~/.config/omarchy/icons/<name>/`, vienu failu katrai lietotnei, nosauktu pēc lietotnes `.desktop` faila (tās palaidēja ieraksta) rindas `Icon=`:
+Lai izveidotu savu, liec ikonas mapē `~/.config/omarchy/icons/<name>/`, pa vienam failam katrai lietotnei, nosauktu pēc lietotnes `.desktop` faila (tās palaidēja ieraksta) rindas `Icon=`:
 
 - Fails, kas beidzas ar `.svg`, tiek rādīts tāds, kāds tas ir.
-- Fails, kas beidzas ar `.svg.tpl`, tiek zīmēts tēmas krāsās: vietā, kur jābūt krāsai, rakstiet `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` vai `{{ icon_orange }}`.
-- Pievienojiet `preview.png`, lai rādītu savu kopu atlasītājā. Ja tāda nav, Omarchy uzzīmē priekšskatījumu no jūsu ikonām.
+- Fails, kas beidzas ar `.svg.tpl`, tiek zīmēts tēmas krāsās: raksti `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` vai `{{ icon_orange }}` tur, kur pienākas krāsai.
+- Pievieno `preview.png`, lai tavu kopumu rādītu izvēlnē. Bez tā Omarchy zīmē priekšskatījumu no tavām ikonām.
 
-Noklusējuma kopa mapē `/usr/share/omarchy/icons/papercraft/` ir laba vieta, no kuras sākt. Lai mainītu vienu noklusējuma kopas ikonu, ielieciet savu versiju mapē `~/.config/omarchy/icons/papercraft/`.
+Noklusējuma kopums mapē `/usr/share/omarchy/icons/papercraft/` ir laba vieta, no kuras sākt. Lai mainītu vienu noklusējuma kopuma ikonu, liec savu versiju mapē `~/.config/omarchy/icons/papercraft/`.
 
 ### Sāknēšana un pieteikšanās
 
-Ekrāns, kas datora startēšanas laikā prasa jūsu diska paroli, un pieteikšanās ekrāns arī seko tēmai. Katru reizi, kad pārslēdzat tēmas, tie pārņem tās fona, teksta, akcenta un sarkanās krāsas, tāpēc nav atsevišķa atbloķēšanas dizaina, kas būtu jāizvēlas. Apple Silicon Mac datoros diska paroles ekrāns saglabā Omarchy noklusējuma izskatu neatkarīgi no tēmas.
+Ekrāns, kas datora startēšanas laikā prasa tava diska paroli, un pieteikšanās ekrāns arī seko tēmai. Katru reizi, kad pārslēdz tēmas, tie pārņem tās fonu, teksta, akcenta un sarkanās krāsas, kā arī tās pašas attēlu Omarchy logotipa vietā, ja tai tāds ir, tāpēc nav atsevišķa atbloķēšanas noformējuma, ko izvēlēties. Tēmai var būt arī attēls izslēgšanas ekrānam. Apple Silicon Mac datoros diska paroles ekrāns saglabā Omarchy noklusējuma izskatu neatkarīgi no tēmas.
 
 ![Diska paroles ekrāns trīs tēmās, katrā ar Omarchy logotipu un paroles lauku attiecīgās tēmas krāsās](images/themes-login.webp)
 
@@ -114,3 +117,9 @@ _Solitude_
 
  ![starship](../themes/starship/preview.png)
 _Starship_
+
+ ![bound](../themes/bound/preview.png)
+_Bound_
+
+ ![giants](../themes/giants/preview.png)
+_Giants_

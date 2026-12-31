@@ -277,3 +277,24 @@ OMARCHY_QML_TEST_SNAPSHOT_NEXT="$cover_snapshot_next" \
 poll_count=$(grep -c '^render-status$' "$owe_poll_log" || true)
 (( poll_count == 5 )) || fail "BackgroundIntro stops polling owe after 5 consecutive failures" "expected 5, got $poll_count"
 pass "BackgroundIntro stops polling owe after 5 consecutive failures"
+
+# Only a second poll can see the selected video, paused on its first frame.
+cat >"$QML_FIXTURE_TMP/bin/owe" <<'SH'
+#!/bin/bash
+if mkdir "$HOME/outgoing" 2>/dev/null; then
+  echo '{"path":"/media/old.mp4","kind":"video","ready":true,"has_transition":false,"time_pos":4.2}'
+else
+  echo selected >>"$OMARCHY_QML_TEST_OWE_LOG"
+  echo '{"path":"/media/new.mp4","kind":"video","ready":true,"has_transition":false,"time_pos":0}'
+fi
+SH
+
+OMARCHY_SESSION_ID=framepoll-test-session \
+OMARCHY_QML_TEST_OWE_LOG="$owe_poll_log" \
+OMARCHY_QML_TEST_SNAPSHOT="$cover_snapshot_next" \
+  run_qml_fixture background-video-handoff "the cover opens for the selected video paused at frame zero" services Commons Ui
+if rg -q 'ReferenceError|TypeError|Error:|Unable to assign|Binding loop' "$QML_FIXTURE_LOG"; then
+  fail "video handoff fixture has no QML errors" "$(<"$QML_FIXTURE_LOG")"
+fi
+grep -qx selected "$owe_poll_log" || fail "the cover opened over the outgoing video"
+pass "the cover stays while OWE still shows the outgoing video"

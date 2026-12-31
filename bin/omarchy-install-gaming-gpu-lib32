@@ -1,17 +1,21 @@
 #!/bin/bash
 
 # omarchy:summary=Install lib32 graphics drivers (Vulkan + NVIDIA) for any detected GPUs.
+# omarchy:args=[packages...]
 # omarchy:group=install
 # omarchy:name=gaming gpu-lib32
-# omarchy:requires-sudo=true
 
 set -e
 
+# A game launcher names its packages here, to go in with the drivers in one
+# transaction, so pacman never picks a provider for another vendor's GPU.
+#
 # lib32 drivers come from Arch's multilib repository, which only exists on
 # x86_64. aarch64 runs Valve's native arm64 Steam client and needs none.
-omarchy-hw-x86 || exit 0
-
-echo "Installing lib32 graphics drivers..."
+if ! omarchy-hw-x86; then
+  (( $# == 0 )) || omarchy-pkg-add-curated "$@"
+  exit
+fi
 
 PACKAGES=()
 
@@ -38,11 +42,15 @@ elif omarchy-pkg-present nvidia-utils; then
   PACKAGES+=(lib32-nvidia-utils nvidia-prime)
 fi
 
-if (( ${#PACKAGES[@]} > 0 )); then
-  omarchy-pkg-add "${PACKAGES[@]}"
+# Targeting an installed driver can upgrade it even with pacman's --needed.
+for driver in "${PACKAGES[@]}"; do
+  omarchy-pkg-present "$driver" || set -- "$@" "$driver"
+done
+if (( $# > 0 )); then
+  omarchy-pkg-add-curated "$@"
 fi
 
 if grep -Eq '"mode"[[:space:]]*:[[:space:]]*"Integrated"' "${OMARCHY_SUPERGFXD_CONF:-/etc/supergfxd.conf}" 2>/dev/null && omarchy-hw-hybrid-gpu; then
   echo ""
-  echo "$(omarchy-i18n gpu.integratedActive). $(omarchy-i18n gpu.switchToDgpuHint)"
+  omarchy-install-note "$(omarchy-i18n gpu.integratedActive). $(omarchy-i18n gpu.switchToDgpuHint)"
 fi

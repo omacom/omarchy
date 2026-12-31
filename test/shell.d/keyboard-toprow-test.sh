@@ -72,8 +72,13 @@ grep -qx 'options asus_wmi fnlock_default=0' "$conf" || fail "toprow mediakeys s
 [[ $(<"$calls") == "rebuild" && $(toprow) == "mediakeys" ]] || fail "toprow mediakeys rebuilds the boot image for a loaded keyboard driver" "$(cat "$calls")"
 pass "toprow mediakeys sets every host-kept Fn-lock and rebuilds the boot image"
 
+# A linked file belongs to the administrator even when its contents match the old default.
+printf 'options hid_apple fnmode=2\n' >"$test_tmp/keyboard.conf"
+ln -s "$test_tmp/keyboard.conf" "$modprobe_dir/hid_apple.conf"
 : >"$calls"
 toprow mediakeys >/dev/null
+[[ -L $modprobe_dir/hid_apple.conf ]] || fail "toprow keeps a linked keyboard configuration"
+unlink "$modprobe_dir/hid_apple.conf"
 [[ ! -s $calls ]] || fail "toprow rebuilds nothing when nothing changed"
 printf '2\n' >"$sys_module/hid_apple/parameters/fnmode"
 toprow mediakeys >/dev/null
