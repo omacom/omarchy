@@ -322,12 +322,9 @@ deferred first-boot provisioning.
 See [`migrations.md`](../agents/skills/migrations.md) for the full migration model, authoring
 guidelines, and troubleshooting notes.
 
-Omarchy migrations live in `migrations/*.sh` and run per-user through
-`omarchy-migrate`. Completion state lives in
-`~/.local/state/omarchy/migrations/`, so every user gets a chance to run every
-migration. Migrations run as the user; privileged work should invoke the
-appropriate helper or privilege prompt. Migrations must be idempotent;
-machine-wide repairs should no-op when another user already applied them.
+Omarchy migrations live in `migrations/*.sh` and run per user through `omarchy-migrate`. Each user has completion markers in `~/.local/state/omarchy/migrations/`. When possible, the runner also writes a record in `/var/lib/omarchy/migration-records/<uid>/` and a receipt in `~/.local/state/omarchy/migrations-receipts/<machine-id>/`. A marked migration runs again only if this machine's receipt survives and the root record is missing.
+
+Migrations run as the user. Privileged work should invoke the appropriate helper or privilege prompt. Machine-wide repairs must be idempotent so another user's run can skip work already done.
 
 Each graphical user has `omarchy-migrate-notify.service`, started once per login
 through `WantedBy=graphical-session.target` and ordered after that target so
@@ -345,11 +342,7 @@ watcher cannot tell a bypassed `pacman -Syu` from the package transaction inside
 a normal `omarchy update`, so it notified about migrations that `omarchy-migrate`
 was already applying in the visible update terminal.
 
-`omarchy-migrate` waits for any active pacman transaction to finish, then runs
-pending migrations. It does not need `--force`; migrations happen when state
-files are missing. `omarchy update` runs `omarchy-migrate` after the package
-transaction in the already-visible update terminal, then runs
-`omarchy-hook post-update`.
+`omarchy-migrate` waits for any active pacman transaction to finish, then runs the migrations listed by `omarchy-migrate --pending`. `omarchy update` runs it in the visible update terminal after the package transaction and before `omarchy-hook post-update`.
 
 ## First-run (`omarchy-provision-first-run`)
 

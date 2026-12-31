@@ -59,7 +59,7 @@ privileged work should invoke the appropriate helper or privilege prompt.
 Migrations must be idempotent; if one user already applied a machine-wide repair,
 the migration should no-op for other users.
 
-A snapshot restore of the root filesystem leaves those markers in place, so the runner also keeps a root record of each completed migration and a receipt for it in the home directory. A migration whose receipt is there while its root record is gone was rolled back by a restore and runs again; [`migrations.md`](../agents/skills/migrations.md) has the paths and the rules.
+A root snapshot restore leaves home markers in place. When possible, the runner also writes a record on the root filesystem and a receipt in the user's home directory. A marked migration runs again if this machine's receipt exists and the root record is missing. See [migration tracking](../agents/skills/migrations.md#migration-model).
 
 When invoked by the update, migrations share its single sudo authorization. The standalone migration runner has its own security changes in the migration-boundary PR; this update change does not establish that standalone boundary. Historical migrations remain strictly ordered.
 
@@ -226,9 +226,7 @@ Fallbacks:
 - A session that is already open when another user updates is not re-checked;
   it picks the migrations up at its next login, or whenever that user runs
   `omarchy-migrate` or `omarchy update`.
-- Direct pacman updates do not run `omarchy-hook post-update` unless the user
-  explicitly runs that hook; without a package-update marker, the only pending
-  state we can derive is missing per-user migration markers.
+- Direct pacman updates skip `omarchy-hook post-update` unless the user explicitly runs it. The login notifier uses `omarchy-migrate --pending` to find both unmarked migrations and those rolled back by a snapshot restore.
 
 ## Shell update indicator
 

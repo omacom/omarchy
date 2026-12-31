@@ -94,13 +94,7 @@ also fires during a normal `omarchy update`, which prompts for migrations that
 
 ### Manually
 
-Users can safely run:
-
-```bash
-omarchy-migrate
-```
-
-at any time. Already-completed migrations are skipped.
+Run `omarchy-migrate` to apply pending migrations. This includes a marked migration when this machine's receipt exists but its root record is missing. After a restore, prefer `omarchy update` so the runner can recreate the records directory.
 
 ## Inspecting pending migrations
 
