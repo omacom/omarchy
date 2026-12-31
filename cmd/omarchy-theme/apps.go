@@ -892,28 +892,20 @@ func usesOmarchyPlymouthTheme(confPath string) bool {
 		return true
 	}
 	inDaemon := false
-	theme := ""
 	for line := range strings.Lines(string(data)) {
-		line = strings.TrimRight(line, "\r\n")
-		if idx := strings.IndexByte(line, '#'); idx >= 0 {
-			line = line[:idx]
-		}
+		line, _, _ = strings.Cut(line, "#")
 		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
 		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
 			inDaemon = strings.TrimSpace(line[1:len(line)-1]) == "Daemon"
 			continue
 		}
-		if !inDaemon {
-			continue
-		}
-		if key, val, ok := strings.Cut(line, "="); ok && strings.TrimSpace(key) == "Theme" {
-			theme = strings.TrimSpace(val)
+		if key, val, ok := strings.Cut(line, "="); inDaemon && ok && strings.TrimSpace(key) == "Theme" {
+			// Plymouth uses the first Theme entry, even across repeated sections.
+			theme := strings.TrimSpace(val)
+			return theme == "" || theme == "omarchy"
 		}
 	}
-	return theme == "" || theme == "omarchy"
+	return true
 }
 
 func cmdSetSplash(_ []string, cio cmdIO) error {
@@ -1602,20 +1594,18 @@ func cmdSetSplashColors(args []string, cio cmdIO) error {
 
 	// Publish shutdown icon atomically beside login colors unless a custom
 	// Plymouth theme is configured in /etc/plymouth/plymouthd.conf.
-	skippedShutdownIcon := false
-	if usesOmarchyPlymouthTheme(plymouthConfPath) {
+	requireShutdownIcon := usesOmarchyPlymouthTheme(plymouthConfPath)
+	if requireShutdownIcon {
 		shutdownDest := filepath.Join(systemDir, "shutdown.png")
 		if err := publishShutdownIcon(args[2], shutdownDest, trustedRootPath, rootEnv, cio); err != nil {
 			fmt.Fprintf(cio.stderr, "omarchy-theme-set-splash-colors: cannot write %s\n", shutdownDest)
 			failed = true
 		}
-	} else {
-		skippedShutdownIcon = true
 	}
 
 	if failed {
 		colorsText += "# The boot splash or shutdown copy did not take these colors.\n"
-	} else if skippedShutdownIcon {
+	} else if !requireShutdownIcon {
 		colorsText += splashSkippedShutdownNote + "\n"
 	}
 	if err := atomicWriteFile(filepath.Join(systemDir, "colors"), []byte(colorsText), 0o644, true); err != nil {

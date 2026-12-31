@@ -37,8 +37,12 @@ SH
 chmod +x "$test_tmp/bin/id"
 
 run_set_splash() {
-  : >"$call_log"
   rm -f "$system_copy"
+  run_set_splash_with_system_colors
+}
+
+run_set_splash_with_system_colors() {
+  : >"$call_log"
   HOME="$test_tmp/home" \
     PATH="$test_tmp/bin:$PATH" \
     OMARCHY_SPLASH_COLORS_PATH="$system_copy" \
@@ -164,24 +168,12 @@ fi
 cp "$ROOT/themes/tokyo-night/colors.toml" "$colors_file"
 printf 'background=#1a1b26\nforeground=#c0caf5\naccent=#a8cd76\nerror=#f7768e\n' >"$system_copy"
 rm -f "$test_tmp/shutdown.png"
-: >"$call_log"
-HOME="$test_tmp/home" \
-  PATH="$test_tmp/bin:$PATH" \
-  OMARCHY_SPLASH_COLORS_PATH="$system_copy" \
-  OMARCHY_PLYMOUTH_CONF="$plymouth_conf" \
-  TEST_CALL_LOG="$call_log" \
-  "$ROOT/bin/omarchy-theme-set-splash"
+run_set_splash_with_system_colors
 assert_args "matching system colors without shutdown.png still call omarchy-theme-set-splash-colors" "1a1b26 c0caf5 a8cd76 f7768e"
 
 # Already-matching system copy and shutdown icon skip the privileged write.
 touch "$test_tmp/shutdown.png"
-: >"$call_log"
-HOME="$test_tmp/home" \
-  PATH="$test_tmp/bin:$PATH" \
-  OMARCHY_SPLASH_COLORS_PATH="$system_copy" \
-  OMARCHY_PLYMOUTH_CONF="$plymouth_conf" \
-  TEST_CALL_LOG="$call_log" \
-  "$ROOT/bin/omarchy-theme-set-splash"
+run_set_splash_with_system_colors
 assert_args "matching system colors and shutdown.png skip calling omarchy-theme-set-splash-colors" ""
 
 # Custom Plymouth theme skips when colors carry the skipped-shutdown-icon marker,
@@ -189,24 +181,12 @@ assert_args "matching system colors and shutdown.png skip calling omarchy-theme-
 printf '[Daemon]\nTheme=spinner\n' >"$plymouth_conf"
 printf 'background=#1a1b26\nforeground=#c0caf5\naccent=#a8cd76\nerror=#f7768e\n# Shutdown icon skipped for custom Plymouth theme.\n' >"$system_copy"
 rm -f "$test_tmp/shutdown.png"
-: >"$call_log"
-HOME="$test_tmp/home" \
-  PATH="$test_tmp/bin:$PATH" \
-  OMARCHY_SPLASH_COLORS_PATH="$system_copy" \
-  OMARCHY_PLYMOUTH_CONF="$plymouth_conf" \
-  TEST_CALL_LOG="$call_log" \
-  "$ROOT/bin/omarchy-theme-set-splash"
+run_set_splash_with_system_colors
 assert_args "custom Plymouth theme with skipped marker skips calling omarchy-theme-set-splash-colors without shutdown.png" ""
 
 # Custom Plymouth theme without the skipped marker invokes the writer.
 printf 'background=#1a1b26\nforeground=#c0caf5\naccent=#a8cd76\nerror=#f7768e\n' >"$system_copy"
-: >"$call_log"
-HOME="$test_tmp/home" \
-  PATH="$test_tmp/bin:$PATH" \
-  OMARCHY_SPLASH_COLORS_PATH="$system_copy" \
-  OMARCHY_PLYMOUTH_CONF="$plymouth_conf" \
-  TEST_CALL_LOG="$call_log" \
-  "$ROOT/bin/omarchy-theme-set-splash"
+run_set_splash_with_system_colors
 assert_args "custom Plymouth theme without skipped marker calls omarchy-theme-set-splash-colors" "1a1b26 c0caf5 a8cd76 f7768e"
 
 # Restoring Theme=omarchy while colors carry the skipped marker invokes the
@@ -214,13 +194,7 @@ assert_args "custom Plymouth theme without skipped marker calls omarchy-theme-se
 printf '[Daemon]\nTheme=omarchy\n' >"$plymouth_conf"
 printf 'background=#1a1b26\nforeground=#c0caf5\naccent=#a8cd76\nerror=#f7768e\n# Shutdown icon skipped for custom Plymouth theme.\n' >"$system_copy"
 touch "$test_tmp/shutdown.png"
-: >"$call_log"
-HOME="$test_tmp/home" \
-  PATH="$test_tmp/bin:$PATH" \
-  OMARCHY_SPLASH_COLORS_PATH="$system_copy" \
-  OMARCHY_PLYMOUTH_CONF="$plymouth_conf" \
-  TEST_CALL_LOG="$call_log" \
-  "$ROOT/bin/omarchy-theme-set-splash"
+run_set_splash_with_system_colors
 assert_args "restoring Theme=omarchy with skipped marker calls omarchy-theme-set-splash-colors" "1a1b26 c0caf5 a8cd76 f7768e"
 
 # Direct tests of omarchy-theme-set-splash-icon.
@@ -406,7 +380,7 @@ EOF
       # OMARCHY_PLYMOUTH_CONF env override as root) and records the marker in
       # colors; restoring Theme=omarchy regenerates shutdown.png.
       printf 'custom-shutdown-icon' >"$ns_dir/shutdown.png"
-      printf '[Daemon]\nTheme=spinner\n' >"$ns_plymouth/plymouthd.conf"
+      printf '[Daemon]\nTheme=spinner\nTheme=omarchy\n' >"$ns_plymouth/plymouthd.conf"
       OMARCHY_PLYMOUTH_CONF="$plymouth_conf" run_in_ns 1a1b26 c0caf5 205ea6 f7768e
 
       [[ $(cat "$ns_dir/shutdown.png") == "custom-shutdown-icon" ]] ||

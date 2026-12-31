@@ -2214,8 +2214,8 @@ func TestUsesOmarchyPlymouthTheme(t *testing.T) {
 		{"comments-whitespace-crlf", writeConf("crlf.conf", "# header\r\n  [Daemon] # section\r\n  Theme = bgrt # inline\r\n"), false},
 		{"omarchy-crlf-comments", writeConf("omarchy-crlf.conf", "[Daemon]\r\n  Theme = omarchy  # stock\r\n"), true},
 		{"non-daemon-ignored", writeConf("other.conf", "Theme=before\n[Other]\nTheme=spinner\n[Daemon]\nShowDelay=0\n[Another]\nTheme=bgrt\n"), true},
-		{"last-in-daemon-wins-custom", writeConf("last-custom.conf", "[Daemon]\nTheme=omarchy\nTheme=bgrt\n"), false},
-		{"last-in-daemon-wins-omarchy", writeConf("last-omarchy.conf", "[Daemon]\nTheme=spinner\n[Other]\nTheme=bgrt\n[Daemon]\nTheme=omarchy\n"), true},
+		{"first-in-daemon-wins-omarchy", writeConf("first-omarchy.conf", "[Daemon]\nTheme=omarchy\nTheme=bgrt\n"), true},
+		{"first-in-daemon-wins-custom", writeConf("first-custom.conf", "[Daemon]\nTheme=spinner\n[Other]\nTheme=bgrt\n[Daemon]\nTheme=omarchy\n"), false},
 	}
 	for _, tc := range cases {
 		if got := usesOmarchyPlymouthTheme(tc.path); got != tc.want {
