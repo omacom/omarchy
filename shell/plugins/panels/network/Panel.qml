@@ -368,6 +368,32 @@ Panel {
   // CursorSurface for the shared chrome shared by rows and pills.
   readonly property color hoverFill: bar ? Style.hoverFillFor(bar.foreground, Commons.Color.accent) : "transparent"
   readonly property color selectedFill: bar ? Style.selectedFillFor(bar.foreground, Commons.Color.accent) : "transparent"
+  readonly property bool sessionLocked: !!(bar && bar.sessionLocked)
+  readonly property bool panelVisibleActive: root.opened && panel.visible && !root.sessionLocked
+  property bool refreshDeferredWhileLocked: false
+  property bool connectivityCheckDeferred: false
+
+  onSessionLockedChanged: {
+    if (sessionLocked) {
+      if (opened) {
+        refreshDeferredWhileLocked = true
+        scanRestart.stop()
+        releaseScanner()
+      }
+      if (restricted && connectivityChecksEnabled) connectivityCheckDeferred = true
+      return
+    }
+    var refreshed = false
+    if (opened && refreshDeferredWhileLocked) {
+      refreshDeferredWhileLocked = false
+      refresh(!(wifiDevice && wifiDevice.scannerEnabled))
+      refreshed = true
+    }
+    if (connectivityCheckDeferred) {
+      connectivityCheckDeferred = false
+      if (!refreshed && restricted && connectivityChecksEnabled) checkConnectivity()
+    }
+  }
 
   // scannerEnabled lives on the shared WifiDevice, which has no reference
   // counting, and a bar widget is instantiated once per monitor. Tracking the
@@ -377,7 +403,8 @@ Panel {
   property var scannerDevice: null
 
   function setScannerEnabled(enabled) {
-    var nextDevice = opened ? wifiDevice : null
+    var locked = typeof sessionLocked !== "undefined" && sessionLocked
+    var nextDevice = opened && !locked ? wifiDevice : null
 
     if (scannerDevice && scannerDevice !== nextDevice)
       scannerDevice.scannerEnabled = false
@@ -392,7 +419,7 @@ Panel {
     if (!bar || typeof bar.moduleWidgets !== "function") return false
     var peers = bar.moduleWidgets(moduleName)
     for (var i = 0; i < peers.length; i++)
-      if (peers[i] && peers[i] !== root && peers[i].opened === true) return true
+      if (peers[i] && peers[i] !== root && peers[i].opened === true && !peers[i].sessionLocked) return true
     return false
   }
 
@@ -410,7 +437,9 @@ Panel {
   // what makes the SUPER+CTRL+W keybind land here with navigation ready.
   onOpenedChanged: {
     if (opened) {
-      refresh(!(wifiDevice && wifiDevice.scannerEnabled))
+      refreshDeferredWhileLocked = false
+      if (!sessionLocked) refresh(!(wifiDevice && wifiDevice.scannerEnabled))
+      else refreshDeferredWhileLocked = true
       selectedIndex = wifiNetworks.length > 0 ? 0 : -1
       wifiActionFocused = false
       focusSection = hasCaptivePortal ? "portal" : (wifiNetworks.length > 0 ? "wifi" : "dns")
@@ -419,6 +448,7 @@ Panel {
       syncBandIndex()
       cursorActive = hasCaptivePortal
     } else {
+      refreshDeferredWhileLocked = false
       // Drop a restart armed by this open: without it a close/reopen inside
       // the 100ms window reuses the running timer and re-enables the scanner
       // almost immediately, undoing the deferral #6605 restored.
@@ -577,6 +607,8 @@ Panel {
   property int activeApSignal: -1
   readonly property bool needsActiveApSignal: kind === "wifi"
     && !(connectedWifiNetwork && connectedWifiNetwork.signalStrength > 0)
+  readonly property bool activeApPollActive: needsActiveApSignal && !sessionLocked
+    && (root.opened || !(root.bar && root.bar.barHidden))
   // Bumped whenever the cached reading stops describing the current link, so
   // an nmcli read still in flight from before cannot write a stale strength.
   property int activeApSignalGeneration: 0
@@ -601,7 +633,7 @@ Panel {
     if (activeApSignalRequest !== activeApSignalGeneration) {
       // The link changed mid-read and the restarted poll skipped while this
       // one was running; read again now instead of a full interval later.
-      if (needsActiveApSignal) activeApSignalPoll.restart()
+      if (activeApPollActive) activeApSignalPoll.restart()
       return
     }
     activeApSignal = Model.parseActiveApSignal(raw)
@@ -677,7 +709,10 @@ Panel {
     Qt.callLater(checkConnectivity)
   }
   onConnectivityChecksEnabledChanged: {
-    if (!connectivityChecksEnabled) resetPortalIface()
+    if (!connectivityChecksEnabled) {
+      connectivityCheckDeferred = false
+      resetPortalIface()
+    }
     Qt.callLater(checkConnectivity)
   }
   onHasCaptivePortalChanged: {
@@ -690,6 +725,8 @@ Panel {
     }
   }
   onRestrictedChanged: {
+    if (!restricted) connectivityCheckDeferred = false
+    else if (sessionLocked && connectivityChecksEnabled) connectivityCheckDeferred = true
     connectionPhraseSwap.stop()
     if (panel.loadedContent) panel.loadedContent.heroMeta.opacity = 1.0
   }
@@ -708,13 +745,16 @@ Panel {
     close()
   }
 
+  readonly property bool connectivityPollActive: root.restricted && root.connectivityChecksEnabled && !root.sessionLocked
+
   // Keep checking while login is needed, even with the panel closed in favour
-  // of the browser. Normal connected operation relies on NM's own schedule.
+  // of the browser, but pause while the session is locked. Normal connected
+  // operation relies on NM's own schedule.
   Timer {
     id: connectivityPoll
     interval: 10000
     repeat: true
-    running: root.restricted && root.connectivityChecksEnabled
+    running: root.connectivityPollActive
     onTriggered: root.checkConnectivity()
   }
 
@@ -747,9 +787,9 @@ Panel {
       bandProc.command = ["omarchy-network-band"]
       bandProc.running = true
     }
-    // A closed panel has no nearby-network list to fill, and bare refresh()
-    // reaches here from action completion, timeouts and construction.
-    if (opened && wifiDevice) {
+    // A closed or locked panel has no nearby-network list to fill, and bare
+    // refresh() reaches here from action completion, timeouts and construction.
+    if (opened && !sessionLocked && wifiDevice) {
       if (scanWifi) {
         scanning = true
         setScannerEnabled(false)
@@ -1282,7 +1322,7 @@ Panel {
     interval: 5000
     repeat: true
     triggeredOnStart: true
-    running: root.needsActiveApSignal
+    running: root.activeApPollActive
     onTriggered: root.pollActiveApSignal()
   }
 
@@ -1291,7 +1331,7 @@ Panel {
     interval: 100
     repeat: false
     onTriggered: {
-      if (root.opened && root.wifiDevice) {
+      if (root.opened && !root.sessionLocked && root.wifiDevice) {
         root.setScannerEnabled(true)
         scanDone.start()
       }
@@ -1340,7 +1380,7 @@ Panel {
     id: bandPoll
     interval: 4000
     repeat: true
-    running: root.opened
+    running: root.panelVisibleActive
     onTriggered: {
       if (bandProc.running) return
       bandProc.command = ["omarchy-network-band"]
@@ -1376,15 +1416,21 @@ Panel {
     id: detailsPoll
     interval: 1500
     repeat: true
-    running: root.opened
+    running: root.panelVisibleActive
     onTriggered: root.startDetailsRead()
   }
 
   Timer {
     id: connectionPhraseTimer
     interval: 2800
-    running: root.opened && !root.restricted && (root.info.type === "ethernet" || (root.info.type === "wifi" && root.canDisconnect))
+    running: root.panelVisibleActive && !root.restricted && (root.info.type === "ethernet" || (root.info.type === "wifi" && root.canDisconnect))
     repeat: true
+    onRunningChanged: {
+      if (!running) {
+        connectionPhraseSwap.stop()
+        if (panel.loadedContent) panel.loadedContent.heroMeta.opacity = 1.0
+      }
+    }
     onTriggered: connectionPhraseSwap.restart()
   }
 

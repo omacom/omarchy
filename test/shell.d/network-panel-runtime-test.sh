@@ -57,6 +57,9 @@ source = source.replace('  id: root', `  id: root
   property alias testPoll: connectivityPoll
   property alias testLimitedSettle: limitedSettle
   property alias testApPoll: activeApSignalPoll
+  property alias testBandPoll: bandPoll
+  property alias testDetailsPoll: detailsPoll
+  property alias testPhraseTimer: connectionPhraseTimer
   property alias testRowsUpdate: wifiRowsUpdate
   property alias testOrderSettle: wifiOrderSettle
   property alias testScanRestart: scanRestart
@@ -175,3 +178,13 @@ fi
 SH
 run_panel "network scan churn"
 pass "network rows and an open passphrase prompt survive scans that change, add and drop networks"
+
+stage_panel hidden-idle
+cat >"$stage/bin/nmcli" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >> "$NETWORK_TEST_NMCLI_LOG"
+printf '*:61\n'
+SH
+chmod +x "$stage/bin/nmcli"
+NETWORK_TEST_PREVIEW=1 run_panel "network hidden idle"
+pass "network panel pauses signal, connectivity, details, band, phrase timers, and Wi-Fi scanning when locked or hidden"
