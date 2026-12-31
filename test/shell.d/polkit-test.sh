@@ -223,6 +223,7 @@ const makeScope = () => {
     askpassReqId: '',
     pendingAskpass: null,
     parkedAskpass: null,
+    dismissedAskpass: null,
     askpassVerify: { running: false, runId: '', reqId: '', isRetry: false, command: [] },
     askpassDeliver: { running: false, secret: '', runId: '', reqId: '', cancelled: false, stdinEnabled: false, command: [] },
     execCalls: [],
@@ -361,10 +362,18 @@ const makeScope = () => {
   s.triggerFailureFeedback = () => { failFlashes++ }
   assertEqual(s.beginAskpass('../bad', 'req1', false), 'invalid', 'askpass rejects path-traversal run IDs')
   assertEqual(s.beginAskpass('run-1', 'req-1', false), 'ok', 'askpass accepts valid tokens and queues verification')
+  assertEqual(s.beginAskpass('run-1', 'req-1', false), 'ok', 're-sending a pending askpass request is idempotent')
   assert(!s.isDialogVisible(), 'askpass does not show the dialog before peer verification succeeds')
+  s.pendingAskpass = null
+  s.askpassVerify.running = false
   s.activateVerifiedAskpass({ runId: 'run-1', reqId: 'req-1', isRetry: false })
   assert(s.isDialogVisible(), 'verified askpass makes the polkit overlay visible')
   assertEqual(s.currentLabel, 'update.authPrompt', 'askpass sets the update authorization heading')
+  s.passwordInput.text = 'partial-pass'
+  assertEqual(s.beginAskpass('run-1', 'req-1', false), 'ok', 're-sending an active askpass request returns ok')
+  assertEqual(s.passwordInput.text, 'partial-pass', 'idempotent askpass recheck preserves typed password')
+  assertEqual(s.pendingAskpass, null, 'idempotent askpass recheck does not restart verification')
+  assertEqual(s.askpassVerify.running, false, 'idempotent askpass recheck does not start verify process')
   s.activateVerifiedAskpass({ runId: 'run-1', reqId: 'req-2', isRetry: true })
   assertEqual(failFlashes, 1, 'askpass retry triggers shake/error feedback')
 
@@ -374,6 +383,8 @@ const makeScope = () => {
   s.beginFlow()
   assertEqual(s.askpassReqId, '', 'polkit flow takes the card from askpass')
   assertEqual(s.parkedAskpass && s.parkedAskpass.reqId, 'req-2', 'polkit flow parks active askpass instead of cancelling it')
+  assertEqual(s.beginAskpass('run-1', 'req-2', true), 'ok', 're-sending a parked askpass request is idempotent')
+  assertEqual(s.pendingAskpass, null, 'idempotent recheck leaves a parked askpass parked')
   assertEqual(s.execCalls.length, 0, 'unrelated polkit flow does not cancel askpass')
   s.onAuthenticationSucceeded()
   assertEqual(s.askpassReqId, 'req-2', 'askpass resumes automatically once unrelated polkit flow finishes')
@@ -401,6 +412,12 @@ const makeScope = () => {
   s.activateVerifiedAskpass({ runId: 'run-1', reqId: 'req-4', isRetry: false })
   s.cancelRequest()
   assert(!s.isDialogVisible(), 'cancelling askpass dismisses the overlay immediately')
+  assertEqual(s.beginAskpass('run-1', 'req-4', false), 'cancelled', 'recheck right after cancel returns cancelled instead of reopening the card')
+  assertEqual(s.pendingAskpass, null, 'recheck after cancel does not start verification')
+  const restarted = makeScope()
+  restarted.polkitAgent.isActive = false
+  assertEqual(restarted.beginAskpass('run-1', 'req-4', false), 'ok', 'a restarted shell re-accepts an in-flight askpass request')
+  assertEqual(restarted.pendingAskpass && restarted.pendingAskpass.reqId, 'req-4', 'a restarted shell queues verification for the re-sent askpass request')
 }
 {
   // Multi-line labels and commands collapse to a single line in the pill,

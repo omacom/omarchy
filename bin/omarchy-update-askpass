@@ -304,6 +304,27 @@ def next_attempt_is_retry(run_dir: Path) -> bool:
     return count > 1
 
 
+def askpass_recheck_interval() -> float:
+    raw = os.environ.get("OMARCHY_UPDATE_ASKPASS_RECHECK_MS", "").strip()
+    if raw.isdigit():
+        ms = max(50, min(int(raw), 10000))
+        return ms / 1000.0
+    return 1.5
+
+
+def send_polkit_askpass(shell_bin: str, run_id: str, req_id: str, retry_flag: str, timeout: float = 5.0) -> tuple[bool, str]:
+    try:
+        proc = subprocess.run(
+            [shell_bin, "omarchy.polkit", "askpass", run_id, req_id, retry_flag],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False, ""
+    return proc.returncode == 0, proc.stdout.strip()
+
+
 def prompt_via_polkit(prompt_text: str) -> int:
     run_id = os.environ.get("OMARCHY_UPDATE_RUN_ID", "")
     if not run_id:
@@ -339,18 +360,8 @@ def prompt_via_polkit(prompt_text: str) -> int:
 
     try:
         shell_bin = omarchy_bin("omarchy-shell")
-        try:
-            proc = subprocess.run(
-                [shell_bin, "omarchy.polkit", "askpass", run_id, req_id, retry_flag],
-                capture_output=True,
-                text=True,
-                timeout=5.0,
-            )
-        except (OSError, subprocess.SubprocessError):
-            write_result(run_dir, "fallback_terminal")
-            return 2
-        answer = proc.stdout.strip()
-        if proc.returncode != 0 or answer != "ok":
+        ok, answer = send_polkit_askpass(shell_bin, run_id, req_id, retry_flag, timeout=5.0)
+        if not ok or answer != "ok":
             if answer == "blocked":
                 write_result(run_dir, "blocked")
             elif answer == "busy":
@@ -361,18 +372,63 @@ def prompt_via_polkit(prompt_text: str) -> int:
 
         emit_event("attention=auth_popup")
 
+        recheck_interval = askpass_recheck_interval()
         deadline = time.monotonic() + 180.0
+        next_recheck = time.monotonic() + recheck_interval
+        consecutive_failures = 0
+        consecutive_blocked = 0
         while True:
-            remaining = deadline - time.monotonic()
+            now = time.monotonic()
+            remaining = deadline - now
             if remaining <= 0:
                 write_result(run_dir, "timeout")
                 return 1
-            srv.settimeout(remaining)
+            wait_s = min(remaining, max(0.05, next_recheck - now))
+            srv.settimeout(wait_s)
             try:
                 conn, _ = srv.accept()
             except socket.timeout:
-                write_result(run_dir, "timeout")
-                return 1
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    write_result(run_dir, "timeout")
+                    return 1
+                # Periodically re-send the idempotent askpass request while
+                # waiting so a restarted omarchy-shell reopens the card and a
+                # permanently dead shell falls back to terminal auth instead of
+                # hanging until the 180 s timeout.
+                ok, answer = send_polkit_askpass(
+                    shell_bin,
+                    run_id,
+                    req_id,
+                    retry_flag,
+                    timeout=min(5.0, max(0.5, remaining)),
+                )
+                next_recheck = time.monotonic() + recheck_interval
+                if ok and answer == "ok":
+                    consecutive_failures = 0
+                    consecutive_blocked = 0
+                elif answer == "cancelled":
+                    write_result(run_dir, "cancelled")
+                    return 1
+                elif answer == "fallback_terminal":
+                    write_result(run_dir, "fallback_terminal")
+                    return 2
+                elif answer == "deliver_failed":
+                    write_result(run_dir, "deliver_failed")
+                    return 1
+                elif answer == "blocked":
+                    consecutive_blocked += 1
+                    consecutive_failures = 0
+                    if consecutive_blocked >= 3:
+                        write_result(run_dir, "blocked")
+                        return 1
+                else:
+                    consecutive_failures += 1
+                    consecutive_blocked = 0
+                    if consecutive_failures >= 4:
+                        write_result(run_dir, "fallback_terminal")
+                        return 2
+                continue
             with conn:
                 conn.settimeout(5.0)
                 cred = conn.getsockopt(socket.SOL_SOCKET, SO_PEERCRED, struct.calcsize("3i"))
@@ -389,6 +445,9 @@ def prompt_via_polkit(prompt_text: str) -> int:
                     total += len(data)
                 raw = b"".join(chunks).decode("utf-8", errors="replace")
                 if not raw.strip() or raw.strip() == "PING":
+                    consecutive_failures = 0
+                    consecutive_blocked = 0
+                    next_recheck = time.monotonic() + recheck_interval
                     continue
                 if raw.startswith("CANCEL"):
                     write_result(run_dir, "cancelled")

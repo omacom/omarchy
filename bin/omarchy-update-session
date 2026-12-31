@@ -994,7 +994,8 @@ def cmd_inspect(args: argparse.Namespace) -> int:
 
     dev_commits = 0
     dev_upstream = ""
-    if omarchy_path and os.path.isdir(os.path.join(omarchy_path, ".git")):
+    check_error = False
+    if omarchy_path and os.path.exists(os.path.join(omarchy_path, ".git")):
         rc, up_out, _ = run_cmd(
             ["git", "-C", omarchy_path, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"],
             timeout=5,
@@ -1005,7 +1006,7 @@ def cmd_inspect(args: argparse.Namespace) -> int:
                 env = os.environ.copy()
                 env["GIT_TERMINAL_PROMPT"] = "0"
                 try:
-                    subprocess.run(
+                    fetch_proc = subprocess.run(
                         ["git", "-C", omarchy_path, "fetch", "--quiet"],
                         stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL,
@@ -1013,18 +1014,21 @@ def cmd_inspect(args: argparse.Namespace) -> int:
                         env=env,
                         check=False,
                     )
+                    if fetch_proc.returncode != 0:
+                        check_error = True
                 except (OSError, subprocess.TimeoutExpired):
-                    pass
+                    check_error = True
             rc_c, cnt_out, _ = run_cmd(
                 ["git", "-C", omarchy_path, "rev-list", "--count", f"HEAD..{dev_upstream}"],
                 timeout=5,
             )
             if rc_c == 0 and cnt_out.strip().isdigit():
                 dev_commits = int(cnt_out.strip())
+            elif not args.fast:
+                check_error = True
 
     packages: list[dict] = []
     omarchy_pkg_update = None
-    check_error = False
     if not args.fast:
         rc_u, out_u = check_updates()
         if rc_u == 0:

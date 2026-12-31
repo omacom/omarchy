@@ -72,10 +72,12 @@ Item {
   // the password over stdin -> private 0600 Unix socket, never via argv or PTY.
   property string askpassRunId: ""
   property string askpassReqId: ""
-  // Askpass waiting on peer verification (--verify) or parked while a native
-  // Polkit prompt owns the card, so unrelated Polkit prompts never kill updates.
+  // Askpass waiting on peer verification (--verify), parked while a native
+  // Polkit prompt owns the card, or recently dismissed so rechecks after a
+  // cancel/lock/failure never reopen a closed prompt.
   property var pendingAskpass: null
   property var parkedAskpass: null
+  property var dismissedAskpass: null
 
   readonly property bool dialogVisible: (polkitAgent.isActive && !authenticationBlocked && !dismissed) || driveDevice !== "" || (askpassReqId !== "" && !authenticationBlocked)
 
@@ -223,7 +225,16 @@ Item {
   function beginAskpass(runId, reqId, isRetry) {
     if (authenticationBlocked) return "blocked"
     if (!validAskpassToken(runId) || !validAskpassToken(reqId)) return "invalid"
-    var req = { runId: String(runId), reqId: String(reqId), isRetry: !!isRetry }
+    var rid = String(runId)
+    var qid = String(reqId)
+    if (dismissedAskpass !== null && dismissedAskpass.reqId === qid) return dismissedAskpass.outcome
+    if ((askpassRunId === rid && askpassReqId === qid)
+        || (pendingAskpass !== null && pendingAskpass.runId === rid && pendingAskpass.reqId === qid)
+        || (parkedAskpass !== null && parkedAskpass.runId === rid && parkedAskpass.reqId === qid)) {
+      return "ok"
+    }
+    dismissedAskpass = null
+    var req = { runId: rid, reqId: qid, isRetry: !!isRetry }
     pendingAskpass = req
     startAskpassVerify(req)
     return "ok"
@@ -283,17 +294,20 @@ Item {
       var qid = askpassReqId
       askpassRunId = ""
       askpassReqId = ""
+      dismissedAskpass = { reqId: qid, outcome: "blocked" }
       resetSnapshot()
       sendAskpassFail(rid, qid, "blocked")
     }
     if (parkedAskpass !== null) {
       var parked = parkedAskpass
       parkedAskpass = null
+      dismissedAskpass = { reqId: parked.reqId, outcome: "blocked" }
       sendAskpassFail(parked.runId, parked.reqId, "blocked")
     }
     if (pendingAskpass !== null) {
       var pending = pendingAskpass
       pendingAskpass = null
+      dismissedAskpass = { reqId: pending.reqId, outcome: "blocked" }
       sendAskpassFail(pending.runId, pending.reqId, "blocked")
     }
   }
@@ -305,6 +319,8 @@ Item {
       pendingAskpass = null
     if (askpassReqId === "") return
     if (runId !== "" && askpassRunId !== runId) return
+    if (dismissedAskpass === null || dismissedAskpass.reqId !== askpassReqId)
+      dismissedAskpass = { reqId: askpassReqId, outcome: "done" }
     askpassRunId = ""
     askpassReqId = ""
     resetSnapshot()
@@ -455,6 +471,7 @@ Item {
       var qid = askpassReqId
       askpassRunId = ""
       askpassReqId = ""
+      dismissedAskpass = { reqId: qid, outcome: "cancelled" }
       resetSnapshot()
       Util.execArgv(["/usr/bin/python3", Quickshell.env("OMARCHY_PATH") + "/bin/omarchy-update-askpass", "--cancel", rid, qid])
       resumeNextPrompt()
@@ -564,7 +581,10 @@ Item {
       }
       root.pendingAskpass = null
       if (exitCode === 0) root.activateVerifiedAskpass(verified)
-      else root.sendAskpassFail(verified.runId, verified.reqId, "fallback_terminal")
+      else {
+        root.dismissedAskpass = { reqId: verified.reqId, outcome: "fallback_terminal" }
+        root.sendAskpassFail(verified.runId, verified.reqId, "fallback_terminal")
+      }
     }
   }
 
@@ -594,6 +614,7 @@ Item {
       reqId = ""
       cancelled = false
       if (!wasCancelled && exitCode !== 0 && rid !== "" && qid !== "") {
+        root.dismissedAskpass = { reqId: qid, outcome: "deliver_failed" }
         root.sendAskpassFail(rid, qid, "deliver_failed")
         root.finishAskpass(rid)
       }

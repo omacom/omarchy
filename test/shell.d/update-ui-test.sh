@@ -250,6 +250,34 @@ checkup_db=$(<"$test_tmp/checkup-db")
   fail "inspect reports every pending package and Omarchy's own" "$inspect_json"
 pass "inspect lists pending packages from a checkupdates database of its own"
 
+# Linked Git worktrees (.git is a file) detect upstream dev commits, and fetch errors set checkError.
+wt_root="$test_tmp/worktree-test"
+mkdir -p "$wt_root"
+git init -q --bare "$wt_root/upstream.git"
+git clone -q "$wt_root/upstream.git" "$wt_root/main"
+git -C "$wt_root/main" config user.email test@example.com
+git -C "$wt_root/main" config user.name Test
+printf 'v1\n' >"$wt_root/main/version"
+git -C "$wt_root/main" add version
+git -C "$wt_root/main" commit -q -m init
+git -C "$wt_root/main" push -q -u origin HEAD
+git -C "$wt_root/main" worktree add -q -b dev "$wt_root/wt"
+git -C "$wt_root/wt" branch --set-upstream-to="origin/$(git -C "$wt_root/main" rev-parse --abbrev-ref HEAD)" >/dev/null
+printf 'v2\n' >"$wt_root/main/version"
+git -C "$wt_root/main" commit -q -am update
+git -C "$wt_root/main" push -q
+[[ -f $wt_root/wt/.git ]] || fail "expected linked worktree .git to be a regular file"
+stub "$inspect_bin/checkupdates" <<<'exit 2'
+wt_json=$(OMARCHY_PATH="$wt_root/wt" PATH="$inspect_bin:$PATH" "$session" inspect)
+[[ $(jq -c '[.devCommits, .omarchyAvailable, .checkError]' <<<"$wt_json") == '[1,true,false]' ]] ||
+  fail "inspect missed dev commits in a linked git worktree" "$wt_json"
+git -C "$wt_root/wt" remote set-url origin "$wt_root/missing-remote.git"
+git -C "$wt_root/wt" reset -q --hard "@{upstream}"
+wt_err_json=$(OMARCHY_PATH="$wt_root/wt" PATH="$inspect_bin:$PATH" "$session" inspect)
+[[ $(jq -c '[.devCommits, .omarchyAvailable, .checkError]' <<<"$wt_err_json") == '[0,false,true]' ]] ||
+  fail "failed git fetch in inspect did not set checkError" "$wt_err_json"
+pass "inspect detects dev updates in linked worktrees and flags failed git fetches"
+
 # omarchy-update-ui
 stub "$stub_bin/omarchy-shell" <<'STUB'
 [[ -z ${SHELL_ANSWER:-} ]] || echo "$SHELL_ANSWER"
@@ -589,13 +617,14 @@ assert p1.returncode == 0 and out1 == "s3cr3t-pass\n", f"unexpected askpass outp
 assert (run_dir / "askpass-result").read_text(encoding="utf-8").strip() == "delivered"
 
 # Attempt 2: retry=1 and cancel exits non-zero cleanly and records cancelled
+before_p2 = len(ipc_log.read_text(encoding="utf-8").splitlines())
 p2 = subprocess.Popen([askpass, "[sudo] password for omarchy: "], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 fake_proc(p2.pid, sudo_pid, "omarchy-update-", uid, uid, ["/usr/bin/python3", askpass])
 req2 = ""
 for _ in range(40):
     lines = ipc_log.read_text(encoding="utf-8").splitlines()
-    if len(lines) >= 2:
-        parts = lines[1].split()
+    if len(lines) > before_p2:
+        parts = lines[-1].split()
         assert parts[4] == "1", f"second attempt should have retry=1, got {parts}"
         req2 = parts[3]
         break
@@ -628,6 +657,61 @@ for _ in range(40):
 assert req_pin, "sudo prompt for user 'pin' did not invoke polkit askpass"
 assert subprocess.run([askpass, "--cancel", "run-ap1", req_pin], env=env, capture_output=True).returncode == 0
 p_pin_user.communicate(timeout=5)
+
+# Shell restart while password card is open re-sends the same req_id once the shell returns.
+restart_count = tmp / "restart-count"
+restart_count.write_text("0\n", encoding="utf-8")
+shell_stub.write_text(
+    "#!/bin/bash\n"
+    f"printf '%s\\n' \"$*\" >> {str(ipc_log)!r}\n"
+    f"n=$(<{str(restart_count)!r})\n"
+    "n=$((n + 1))\n"
+    f"printf '%d\\n' \"$n\" > {str(restart_count)!r}\n"
+    "if (( n == 1 || n >= 4 )); then\n"
+    "  echo ok\n"
+    "  exit 0\n"
+    "fi\n"
+    "exit 1\n",
+    encoding="utf-8",
+)
+shell_stub.chmod(0o755)
+fast_env = dict(env, OMARCHY_UPDATE_ASKPASS_RECHECK_MS="50")
+before_restart = len(ipc_log.read_text(encoding="utf-8").splitlines())
+p_restart = subprocess.Popen([askpass, "[sudo] password for omarchy: "], env=fast_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+fake_proc(p_restart.pid, sudo_pid, "omarchy-update-", uid, uid, ["/usr/bin/python3", askpass])
+req_restart = ""
+for _ in range(60):
+    lines = ipc_log.read_text(encoding="utf-8").splitlines()[before_restart:]
+    if len(lines) >= 4:
+        reqs = {ln.split()[3] for ln in lines}
+        assert len(reqs) == 1, f"restart rechecks changed req_id: {lines}"
+        req_restart = lines[0].split()[3]
+        break
+    time.sleep(0.02)
+assert req_restart, "askpass did not re-send request across temporary shell restart"
+assert subprocess.run([askpass, "--deliver", "run-ap1", req_restart], env=fast_env, input="after-restart\n", text=True, capture_output=True).returncode == 0
+out_restart, _ = p_restart.communicate(timeout=5)
+assert p_restart.returncode == 0 and out_restart == "after-restart\n", (p_restart.returncode, out_restart)
+
+# Permanently dead shell falls back to terminal auth instead of hanging 180s.
+dead_count = tmp / "dead-count"
+dead_count.write_text("0\n", encoding="utf-8")
+shell_stub.write_text(
+    "#!/bin/bash\n"
+    f"n=$(<{str(dead_count)!r})\n"
+    "n=$((n + 1))\n"
+    f"printf '%d\\n' \"$n\" > {str(dead_count)!r}\n"
+    "if (( n == 1 )); then\n"
+    "  echo ok\n"
+    "  exit 0\n"
+    "fi\n"
+    "exit 1\n",
+    encoding="utf-8",
+)
+shell_stub.chmod(0o755)
+p_dead = subprocess.run([askpass, "[sudo] password for omarchy: "], env=fast_env, capture_output=True, text=True, timeout=5)
+assert p_dead.returncode == 2, f"dead shell did not fall back to terminal: {p_dead.returncode}"
+assert (run_dir / "askpass-result").read_text(encoding="utf-8").strip() == "fallback_terminal"
 
 # Invalid tokens must fail closed
 bad = subprocess.run([askpass, "--deliver", "../escape", "req"], env=env, input="x\n", text=True, capture_output=True)

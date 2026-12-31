@@ -775,6 +775,24 @@ ShellRoot {
       }
     },
     {
+      name: "startup during an already-running terminal update without current.json",
+      then: function() {
+        mark = count("status")
+        reportExternal(true)
+        stateFile.setText("")
+        createService()
+        panel.service = service
+      }
+    },
+    {
+      name: "the already-running terminal update is detected at startup",
+      until: function() { return count("status") > mark && service.externalCliActive },
+      then: function() {
+        check(service.barStatus === "running", "an already-running terminal update shows in the bar at startup")
+        service.destroy()
+      }
+    },
+    {
       name: "restart during a terminal update",
       then: function() {
         reportExternal(true)

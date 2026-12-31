@@ -292,19 +292,34 @@ Item {
   }
 
   // An update started in a terminal shows up here: omarchy-update-lock writes
-  // its PID on every acquire. preload stays off because only changes count,
-  // and the settle time folds the create and write events into one check.
+  // its PID on every acquire. The settle time folds create and write events
+  // into one check; on startup, an existing lock only reconciles when no active
+  // run was loaded from current.json, so an already-running terminal update is
+  // detected without re-running status during a managed-run shell restart.
   FileView {
     path: root.runtimeDir ? (root.runtimeDir + ".lock") : ""
-    preload: false
-    watchChanges: true
+    watchChanges: root.runtimeDir !== ""
     printErrors: false
-    onFileChanged: lockSettleTimer.restart()
+    onLoaded: startupLockTimer.restart()
+    onFileChanged: {
+      startupLockTimer.stop()
+      lockSettleTimer.restart()
+    }
+  }
+
+  Timer {
+    id: startupLockTimer
+    interval: 100
+    repeat: false
+    onTriggered: {
+      if (!root.runActive && !clearProc.running) root.checkStatus()
+    }
   }
 
   Timer {
     id: lockSettleTimer
     interval: 100
+    repeat: false
     onTriggered: root.checkStatus()
   }
 
