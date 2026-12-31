@@ -17,6 +17,7 @@ import qs.Ui
 BarWidget {
   id: root
   moduleName: "omarchy.menu-bar"
+  readonly property color headingColor: bar ? (bar.foregroundForItem ? bar.foregroundForItem(root) : bar.barForeground) : Commons.Color.bar.text
 
   readonly property var active: {
     // A dialog's menu is that of the window it belongs to.
@@ -215,7 +216,7 @@ BarWidget {
           text: heading.menu.title
           color: heading.menu.mark && root.setting("mark", "") === "accent"
             ? Commons.Color.accent
-            : (root.bar ? root.bar.barForeground : Commons.Color.bar.text)
+            : root.headingColor
           font.family: heading.menu.mark ? "omarchy" : Style.font.family
           font.pixelSize: heading.menu.mark ? Style.font.icon : Style.font.body
           font.bold: !!heading.menu.bold

@@ -267,7 +267,26 @@ blur = true
   assert.equal((await set('dark', 'hyprland.shadow.enabled', false)).status, 400, 'a setting written in a way that cannot be edited is left to the agent');
   assert.equal((await set('dark', 'hyprland.layout', 'x"\n[evil]')).status, 400);
   assert.equal(saved(), unchanged);
+  const backgrounds = path.join(full, 'backgrounds');
+  const padding = path.join(backgrounds, 'backgrounds.toml');
+  fs.writeFileSync(padding, '[defaults]\nfill = "fit"\nfill_color = "background"\n');
+  execFileSync('magick', ['-size', '320x90', 'xc:gray', path.join(backgrounds, '2-both.jpg')]);
+  const bar = await request('POST', '/api/theme/bar', { theme: 'full', mode: 'light', name: '2-both.jpg', picked: true });
+  assert.equal(bar.json().text, '#222222', 'bar text contrasts with the edited light padding while a dark theme is active');
+  const wide = path.join(backgrounds, 'light/2-both@wide.png');
+  execFileSync('magick', ['-size', '320x180', 'xc:black', wide]);
+  const variantBar = await request('POST', '/api/theme/bar', { theme: 'full', mode: 'light', name: '2-both.jpg', picked: true });
+  assert.equal(variantBar.json().text, '#fafafa', 'a light-mode variant overrides shared artwork when sampling the bar');
+  const preview = Buffer.from(variantBar.json().preview, 'base64');
+  assert.equal(execFileSync('magick', ['jpg:-', '-format', '%wx%h %[fx:mean]', 'info:'], { input: preview }).toString(), '1280x720 0', 'the preview shows the same black variant as the bar');
+  fs.unlinkSync(wide);
+  fs.writeFileSync(padding, '["2-both"] # shared\nfill = "fit"\n[1-day]\nfill = "tile"\n');
+
+  fs.writeFileSync(path.join(backgrounds, '2-both@wide.png'), 'wide');
   await request('POST', '/api/theme/wallpaper', { theme: 'full', mode: 'light', action: 'first', name: '2-both.jpg' });
+  assert.equal(fs.readFileSync(path.join(backgrounds, '1-both@wide.png'), 'utf8'), 'wide', 'a variant follows its wallpaper');
+  assert.equal(fs.readFileSync(padding, 'utf8'), '["1-both"] # shared\nfill = "fit"\n[2-day]\nfill = "tile"\n', 'settings follow both renumbered wallpapers');
+  fs.unlinkSync(padding);
   assert.deepEqual((await fullTheme()).modes.light.wallpapers.map(i => i.name), ['1-both.jpg', 'light/2-day.jpg']);
   assert.ok((await request('POST', '/api/theme/check', { theme: 'full', mode: 'light' })).json().problems.some(p => p.includes('2-day.jpg')), 'the mode shown is checked');
   // Put back among the candidates, a wallpaper leaves others of its name alone.
@@ -278,7 +297,6 @@ blur = true
   assert.deepEqual(fs.readdirSync(dropped).map(name => fs.readFileSync(path.join(dropped, name), 'utf8')).sort(), ['2-day.jpg', 'day.jpg', 'light/1-day.jpg']);
 
   // Shared wallpapers and the ones that replace them stay together, and none is lost.
-  const backgrounds = path.join(full, 'backgrounds');
   const images = () => Object.fromEntries(['', 'light', 'dark'].flatMap(dir => fs.readdirSync(path.join(backgrounds, dir))
     .filter(name => name.endsWith('.jpg')).map(name => [path.join(dir, name), fs.readFileSync(path.join(backgrounds, dir, name), 'utf8')])));
   const restart = files => {
@@ -288,6 +306,11 @@ blur = true
   };
   const wallpaper = (action, name) => request('POST', '/api/theme/wallpaper', { theme: 'full', mode: 'light', action, name });
   const intro = name => path.join(backgrounds, 'intros', name + '.mp4');
+  restart(['1-bay.jpg', '2-bay.jpg']);
+  fs.writeFileSync(padding, '[1-bay]\nfill = "tile"\n');
+  assert.equal((await wallpaper('drop', '1-bay.jpg')).status, 200, 'an unused section does not block removal');
+  assert.deepEqual(images(), { '2-bay.jpg': '2-bay.jpg' }, 'the remaining picture does not inherit the removed one’s settings');
+  assert.equal(fs.readFileSync(padding, 'utf8'), '[1-bay]\nfill = "tile"\n');
   restart(['1-day.jpg', '2-hill.jpg']);
   fs.mkdirSync(path.join(backgrounds, 'intros'));
   for (const name of ['1-day', '1-hill', '2-hill']) fs.writeFileSync(intro(name), name);
@@ -331,6 +354,13 @@ blur = true
   const coast = (await fullTheme()).modes.light.candidates.find(i => fs.readFileSync(path.join(dropped, i.name), 'utf8') === '1-coast.jpg');
   const restored = (await wallpaper('pick', coast.name)).json().name;
   assert.equal(fs.readFileSync(path.join(backgrounds, 'light/intros', path.parse(restored).name + '.mp4'), 'utf8'), 'dawn');
+
+  restart(['light/1-dune.jpg', '1-dune@wide.png', 'light/1-dune@wide.png', '2-dune.jpg', '2-dune@wide.png']);
+  assert.equal((await wallpaper('drop', 'light/1-dune.jpg')).status, 200);
+  const dune = (await fullTheme()).modes.light.wallpapers[0].name;
+  assert.equal(fs.readFileSync(path.join(backgrounds, path.parse(dune).name + '@wide.png'), 'utf8'), '2-dune@wide.png');
+  assert.equal(fs.readFileSync(path.join(dropped, 'dune@wide.png'), 'utf8'), 'light/1-dune@wide.png');
+  assert.equal(fs.readFileSync(path.join(backgrounds, '1-dune@wide.png'), 'utf8'), '1-dune@wide.png');
 
   restart(['light/1-shore.jpg', 'light/2-shore.jpg']);
   fs.mkdirSync(path.join(backgrounds, 'intros'));

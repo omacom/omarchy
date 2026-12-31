@@ -36,6 +36,8 @@ ShellRoot {
     running: true
     onTriggered: {
       try {
+        // The per-screen resolver runs asynchronously, even for a plain still.
+        if (root.view && !root.view.resolution.ready) return
         if (root.step === 0) {
           var component = Qt.createComponent("file://" + Quickshell.env("OMARCHY_PATH") + "/shell/plugins/lock/LockView.qml")
           check(component.status === Component.Ready, component.errorString())
@@ -55,6 +57,7 @@ ShellRoot {
           check(root.wallpaper.path === "", "unlock releases the poster image")
           root.view.config = {layout: "splash"}
           root.view.loadBackground = true
+          check(root.wallpaper.path === "", "the splash layout must not draw a wallpaper")
           var mark = findItem(root.view, "lockMark")
           var field = findItem(root.view, "lockField")
           root.view.width = 640

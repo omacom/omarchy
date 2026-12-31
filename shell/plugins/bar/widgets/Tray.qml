@@ -18,6 +18,7 @@ BarWidget {
   property var activeTrayItem: null
   property var activeTrayAnchor: null
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
+  readonly property color iconColor: bar ? (bar.foregroundForItem ? bar.foregroundForItem(root) : bar.barForeground) : foreground
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property var pinnedIds: settings.pinned instanceof Array ? settings.pinned : []
   readonly property var hiddenIds: settings.hidden instanceof Array ? settings.hidden : []
@@ -961,7 +962,7 @@ BarWidget {
     }
 
     TrayIcon {
-      color: root.bar ? root.bar.barForeground : root.foreground
+      color: root.iconColor
       x: Math.round((parent.width - width) / 2)
       y: Math.round((parent.height - height) / 2)
       width: Style.bar.iconSize
