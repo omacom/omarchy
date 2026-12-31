@@ -37,7 +37,13 @@ with tempfile.TemporaryDirectory(prefix='lq-') as directory:
   fixture = Path(directory)
   for name in ('r', 'h', 'b', 'out'):
     (fixture/name).mkdir(mode=0o700)
-  sandbox = shutil.which('bwrap')
+  exe = shutil.which('bwrap')
+  sandbox = None
+  if exe:
+    probe = subprocess.run([exe, '--unshare-all', '--die-with-parent', '--ro-bind', '/usr', '/usr',
+                            '--symlink', 'usr/lib', '/lib', '--proc', '/proc', '--dev', '/dev',
+                            '/usr/bin/true'], capture_output=True, timeout=10)
+    sandbox = exe if probe.returncode == 0 else None
   repo = Path('/repo') if sandbox else ROOT
   work = Path('/f') if sandbox else fixture
   for name in ('Ui', 'Commons', 'services'):

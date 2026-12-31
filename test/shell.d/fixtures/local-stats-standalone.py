@@ -31,7 +31,13 @@ CREATE TABLE coverage (day TEXT PRIMARY KEY, first REAL NOT NULL, last REAL NOT 
   db.execute('INSERT INTO coverage VALUES (?,?,?)', (day, now-5, now))
   db.commit()
   db.close()
-  sandbox = shutil.which('bwrap')
+  exe = shutil.which('bwrap')
+  sandbox = None
+  if exe:
+    probe = subprocess.run([exe, '--unshare-all', '--die-with-parent', '--ro-bind', '/usr', '/usr',
+                            '--symlink', 'usr/lib', '/lib', '--proc', '/proc', '--dev', '/dev',
+                            '/usr/bin/true'], capture_output=True, timeout=10)
+    sandbox = exe if probe.returncode == 0 else None
   work = Path('/f') if sandbox else fixture
   environment = {'HOME': str(work/'home'), 'XDG_STATE_HOME': str(work/'xdg'), 'TZ': 'UTC'}
   render = (f'import runpy, time; time.time = lambda: {now!r}; '
