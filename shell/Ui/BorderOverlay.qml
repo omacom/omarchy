@@ -60,8 +60,24 @@ Item {
     }
   }
 
+  // Drawn at twice its size, as omarchy-theme-unpack makes it, and halved here.
+  Loader {
+    active: !!root.borderSpec?.image
+
+    sourceComponent: BorderImage {
+      width: root.width * 2
+      height: root.height * 2
+      scale: 0.5
+      transformOrigin: Item.TopLeft
+      source: root.borderSpec.image
+      border { top: root._widths.top * 2; right: root._widths.right * 2; bottom: root._widths.bottom * 2; left: root._widths.left * 2 }
+      horizontalTileMode: BorderImage.Round
+      verticalTileMode: BorderImage.Round
+    }
+  }
+
   Shape {
-    visible: root._bevel.length === 0
+    visible: root._bevel.length === 0 && !root.borderSpec?.image
     anchors.fill: parent
     preferredRendererType: Shape.CurveRenderer
 

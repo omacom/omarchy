@@ -1,194 +1,194 @@
 # Biztonság
 
-Az Omarchy rendkívül komolyan veszi a biztonságot. Ennek olyan operációs rendszernek kell lennie, amelyet _Valódi Munkára_ használhat a _Valódi Világban_, ahol egy laptop elvesztése nem vezethet biztonsági vészhelyzethez. Alapból, anélkül, hogy bármit be kellene állítania:
+Az Omarchy rendkívül komolyan veszi a biztonságot. Ez egy olyan operációs rendszernek készült, amellyel _Valódi Munkát_ végezhetsz a _Valódi Világban_, ahol egy laptop elvesztése nem vezethet biztonsági vészhelyzethez. Alapból, anélkül, hogy bármit be kellene állítanod:
 
-- **A jelenlegi Omarchy ISO titkosítja a rendszert és a fájlokat.** A LUKS-t, a szabványos Linux-lemeztitkosítást használja. A lemezjelszó megvédi a fájlokat, ha a számítógép elveszik vagy ellopják. A régebbi telepítések titkosítás nélkül készülhettek.
-- **A tűzfal be van kapcsolva.** Minden bejövő forgalom le van tiltva, kivéve azt a keveset, amire egy otthoni hálózatnak szüksége van. Lásd [a tűzfalat](#the-firewall).
-- **A biztonsági javítások gyorsan megérkeznek.** Az Arch, az a disztribúció, amelyre az Omarchy épül, gördülő disztribúció, így bármely sebezhetőség javítása elérhető, amint becsomagolták. Futtassa az `omarchy update` parancsot, és már meg is kapta.
-- **A szoftverei rövid forráslistáról származnak.** Lásd: [honnan származik a szoftvere](#where-your-software-comes-from).
+- **A jelenlegi Omarchy ISO titkosítja a rendszeredet és a fájljaidat.** A LUKS-t, a szabványos Linux lemeztitkosítást használja. A lemezjelszavad védi a fájljaidat, ha a számítógéped elveszik vagy ellopják. Régebbi telepítések titkosítás nélkül készülhettek.
+- **A tűzfal be van kapcsolva.** Minden bejövő forgalom blokkolva van, kivéve azt a keveset, amire egy otthoni hálózatnak szüksége van. Lásd [a tűzfalat](#the-firewall).
+- **A biztonsági javítások gyorsan megérkeznek.** Az Arch, az a disztribúció, amelyre az Omarchy épül, gördülő disztribúció, így bármely sebezhetőség javítása elérhető, amint becsomagolták. Futtasd az `omarchy update` parancsot, és máris a tiéd.
+- **A szoftvered forrásainak listája rövid.** Lásd [honnan származik a szoftvered](#where-your-software-comes-from).
 
-A fejezet többi része arról szól, mit változtathat meg: a jelszavait, azt, mikor kéri őket a gép, hogyan adhat tovább egy gépet, és a Secure Bootot. Az ujjlenyomatos és FIDO2-es bejelentkezésről lásd a [hardveres hitelesítést](38-hardware-authentication.md).
+A fejezet többi része arról szól, mit változtathatsz meg: a jelszavaidat, hogy mikor kéri őket a gép, hogyan adhatsz tovább egy gépet, és a Secure Bootról. Az ujjlenyomatos és FIDO2 bejelentkezésről lásd a [hardveres hitelesítést](38-hardware-authentication.md).
 
 ## A jelszavak megváltoztatása
 
-Egy titkosított telepítésnek két jelszava van: az egyik feloldja a meghajtót rendszerindításkor, a másik a bejelentkezéshez és a `sudo` használatához kell. A beállítás során a kettő ugyanaz lesz, és az Omarchy menüben (`Super + Space`) található _Frissítés > Jelszó_ menüpont mindkettőt együtt változtatja meg, így továbbra is ugyanazok maradnak. Először a jelenlegi meghajtójelszót kéri, majd az újat, megváltoztatja a meghajtóét, majd ahhoz igazítja a bejelentkezési jelszavát.
+Egy titkosított telepítésnek két jelszava van: az egyik feloldja a meghajtót indításkor, a másik a bejelentkezéshez és a `sudo`-hoz való. A beállítás során ugyanazt kapják, és az Omarchy menüben (`Super + Space`) az _Frissítés > Jelszó_ mindkettőt együtt változtatja meg, így ugyanazok maradnak. Elkéri a jelenlegi meghajtójelszót, majd az újat, megváltoztatja a meghajtóét, majd beállítja a bejelentkezési jelszavadat, hogy egyezzen.
 
-- Meghajtótitkosítás nélküli gépen csak a bejelentkezési jelszót változtatja meg.
-- Ha egy változtatás megszakad, futtassa újra a _Frissítés > Jelszó_ menüpontot. Azt a jelszót kéri, amely most feloldja a meghajtót, befejezi a változtatást, és arra állítja a bejelentkezési jelszavát.
-- Egy másik titkosított meghajtó jelszavának megváltoztatásához futtassa az `omarchy drive password` parancsot egy terminálban.
+- Titkosítás nélküli gépen csak a bejelentkezési jelszavadat változtatja meg.
+- Ha egy módosítás megszakad, futtasd újra az _Frissítés > Jelszó_ lehetőséget. Elkéri azt a jelszót, amely most feloldja a meghajtót, befejezi a módosítást, és arra állítja a bejelentkezési jelszavadat.
+- Egy másik titkosított meghajtó jelszavának megváltoztatásához futtasd az `omarchy drive password` parancsot egy terminálban.
 
 ## Jelszó nélküli sudo
 
-Néha azt szeretné, hogy a `sudo` ne kérdezzen többet, leggyakrabban akkor, amikor egy AI-ügynök hosszú, rendszerszintű munkát végez Ön helyett. Ezt a _Beállítás > Biztonság > Jelszó nélküli sudo_ menüpont kapcsolja be, és bekapcsolva is marad, újraindítások után is, amíg ki nem kapcsolja. Egy figyelmeztető ikon, a legtöbb témában piros, végig ott ül a felső sávban a többi jelző mellett. Kattintson rá, vagy futtassa újra a parancsot a jelszó nélküli sudo kikapcsolásához. Terminálból ez az `omarchy security passwordless sudo`.
+Néha azt akarod, hogy a `sudo` ne kérdezzen tovább, leggyakrabban akkor, amikor egy AI agent hosszú rendszeres munkát végez helyetted. A _Beállítás > Biztonság > Jelszó nélküli Sudo_ bekapcsolja ezt, és bekapcsolva marad, újraindítások után is, amíg ki nem kapcsolod. Egy figyelmeztető ikon, a legtöbb témában piros, végig ott ül a felső sávban a többi jelző mellett. Kattints rá, vagy futtasd újra a parancsot a jelszó nélküli sudo kikapcsolásához. Terminálból ez az `omarchy security passwordless sudo`.
 
-Ha a parancs hitelesítési vagy takarítási hibát jelent, oldja meg azt, mielőtt újra próbálkozna: a hiba nem jelenti azt, hogy a jelszó nélküli sudo ki van kapcsolva.
+Ha a parancs hitelesítési vagy takarítási hibát jelez, oldd meg, mielőtt újra próbálkozol: egy hiba nem jelenti azt, hogy a jelszó nélküli sudo ki van kapcsolva.
 
-Legyen tisztában ezzel: amíg be van kapcsolva, bármi, ami az Ön felhasználójaként fut, bármit megtehet rootként, kérdezés nélkül. Pontosan ez a lényege, és pontosan ez a kockázata is.
+Légy tisztában ezzel: amíg be van kapcsolva, bármi, ami a felhasználódként fut, bármit megtehet rootként, kérdezés nélkül. Pontosan ez a lényege, és pontosan ez a kockázata is.
 
-## Lemezzárolás
+## Lemezzár
 
-Egy TPM 2.0 biztonsági chippel rendelkező számítógépen a _Beállítás > Biztonság > Lemezzárolás_ menüpont a titkosított lemezt ehhez a számítógéphez köti. Indításkor továbbra is ugyanazt a lemezjelszót írja be, de az csak a chippel együtt működik, így aki kiveszi a lemezt, vagy lemásolja azt, nem nyithatja meg pusztán a jelszóval. Egy új telepítés általában magától bekapcsolja ezt, ha a számítógép támogatja, de kikapcsolva hagyja egy olyan titkosított lemezen, amelyet Ön készített elő.
+TPM 2.0 biztonsági chippel rendelkező számítógépen a _Beállítás > Biztonság > Lemezzár_ ehhez a számítógéphez köti a titkosított lemezedet. Továbbra is ugyanazt a lemezjelszót írod be indításkor, de az csak a chippel együtt működik, így aki kiveszi a lemezt, vagy lemásolja, nem tudja kinyitni pusztán a jelszóval. Egy új telepítés általában magától bekapcsolja ezt, ha a számítógép támogatja, de kikapcsolva hagyja egy általad előkészített titkosított lemezen.
 
-A bekapcsoláskor helyreállítási kulcsot kap, hacsak a lemeznek még nincs ilyenje. Mentse el a jelszókezelőjébe: ez nyitja meg a lemezt, ha a chipet valaha visszaállítják vagy kicserélik. A kikapcsoláshoz válassza újra a Lemezzárolás menüpontot; ezt meg kell tennie, mielőtt a lemezt másik számítógépbe helyezi, vagy kicseréli az alaplapot. Terminálban az `omarchy security tpm` ugyanezt teszi.
+Bekapcsolása helyreállítási kulcsot ad, hacsak a lemeznek nincs már egy. Mentsd el a jelszókezelődbe: ez nyitja ki a lemezt, ha a chipet valaha visszaállítják vagy kicserélik. Válaszd újra a Lemezzár lehetőséget a kikapcsolásához, amit meg kell tenned, mielőtt a lemezt másik számítógépbe teszed vagy kicseréled az alaplapot. Terminálban az `omarchy security tpm` ugyanezt teszi.
 
 ## Jelszó nélküli bejelentkezés
 
-Egyes gépeknek úgy kell elindulniuk, hogy senki nincs ott a lemezjelszó beírására: egy távoli gépnek, egy otthoni szervernek, vagy egy olyan gépnek, amelyet egy ügynökre bízott. A _Beállítás > Biztonság > Jelszó nélküli bejelentkezés_ menüpont egy, a lemezt feloldó kulcsot helyez a rendszerindító lemezképbe, így a gép egyenesen az asztalra indul. Az alvásból való felébredéskor sem kér többé jelszót. Bekapcsolva marad, egy figyelmeztető ikonnal a felső sávban, amíg rá nem kattint arra az ikonra, vagy újra nem futtatja a kikapcsoláshoz, ami eltávolítja a kulcsot a lemezről.
+Egyes gépeknek úgy kell indulniuk, hogy senki sincs ott a lemezjelszó beírására: egy távoli gépnek, egy otthoni szervernek, vagy egy olyannak, amelyet egy agentnek adtál át. A _Beállítás > Biztonság > Jelszó nélküli bejelentkezés_ egy, a lemezt feloldó kulcsot tesz az indító képfájlba, így a gép egyenesen az asztalodra indul. Az alvásból ébredéskor sem kér többé jelszót. Bekapcsolva marad, figyelmeztető ikonnal a felső sávban, amíg rá nem kattintasz arra az ikonra, vagy újra nem futtatod a kikapcsolásához, ami eltávolítja a kulcsot a lemezről.
 
-Amíg be van kapcsolva, a titkosítás már nem védi a gépet attól, aki elveszi: a kulcs vele együtt utazik. Csak addig kapcsolja be, amíg szüksége van rá. (Az ilyen gépek felügyelet nélküli telepítéséről lásd a [felügyelet nélküli telepítéseket](06-unattended-installs.md).)
+Amíg be van kapcsolva, a titkosítás többé nem védi a gépet az ellen, aki elviszi: a kulcs vele utazik. Csak addig kapcsold be, amíg szükséged van rá. (Az ilyen gépek felügyelet nélküli telepítéséről lásd a [felügyelet nélküli telepítéseket](06-unattended-installs.md).)
 
 ## SSH-kulcsok
 
-Minden TPM-mel, a 2016 óta a legtöbb laptopba beépített biztonsági chippel rendelkező számítógépnek lehet saját SSH-kulcsa, amely ahhoz a chiphez van kötve. Soha semmilyen titkot nem kell másolni a számítógépei között, és egy laptop elvesztése egyetlen kulcs eltávolítását jelenti. Futtassa az `omarchy security ssh key` parancsot ennek a számítógépnek a nyilvános kulcsa megtekintéséhez. Első alkalommal létrehoz egyet.
+Minden TPM-mel, a legtöbb 2016 óta gyártott laptopba beépített biztonsági chippel rendelkező számítógépnek lehet saját SSH-kulcsa, ahhoz a chiphez kötve. Soha semmi titkos nem másolódik a számítógépeid között, és egy laptop elvesztése egyetlen kulcs eltávolítását jelenti. Futtasd az `omarchy security ssh key` parancsot ennek a számítógépnek a nyilvános kulcsa megtekintéséhez. Első alkalommal létrehoz egyet.
 
-A kulcs jelmondat vagy kérdés nélkül működik, és a fájlja bármely más gépen használhatatlan, így nem másolható le és használható máshol. Egy Ön felhasználójaként futó program ezen a számítógépen továbbra is használhatja, amíg fut. A TPM-kulcsok ECDSA kulcsok, nem Ed25519, amit a GitHub és az OpenSSH is elfogad.
+A kulcs jelmondat vagy kérés nélkül működik, és a fájlja bármely másik gépen használhatatlan, így nem másolható le és használható máshol. Egy program, amely ezen a számítógépen a te felhasználóddal fut, továbbra is használhatja futás közben. A TPM-kulcsok ECDSA típusúak, nem Ed25519, amit a GitHub és az OpenSSH is elfogad.
 
-Egy TPM nélküli számítógép, például egy Apple Silicon Mac, nem kap kulcsot az Omarchytól. Hozza a sajátját, jelmondattal.
+TPM nélküli számítógép, például egy Apple Silicon Mac, nem kap kulcsot az Omarchytól. Hozd a sajátodat, jelmondattal.
 
-A kulcs számítógépei közötti használatához jelentkezzen be a `gh auth login` paranccsal, hogy megjelenjen a Közzététel és a Visszavonás az SSH menüben.
+Ahhoz, hogy a kulcsot a számítógépeid között használd, jelentkezz be a `gh auth login` paranccsal, hogy megjelenjen a Publish és a Revoke az SSH menüben.
 
-1. Válassza a _Beállítás > Biztonság > SSH > Kulcs közzététele a GitHubon_ menüpontot minden számítógépen, vagy futtassa az `omarchy security ssh publish` parancsot. Létrehozza a kulcsot, ha még nincs, kimásolja, és megnyitja a GitHub oldalát a hozzáadásához. Nevezze el a számítógép nevével, hogy meg tudja különböztetni őket. Ez teszi lehetővé azt is, hogy SSH-n keresztül `git push` műveletet végezzen.
-2. Egy olyan számítógépen, amelyre be szeretne jelentkezni, válassza a _Beállítás > Biztonság > SSH > Bejelentkezések engedélyezése_ menüpontot, és válassza a kulcsok GitHubról való lekérését.
-3. Amikor számítógépet ad hozzá vagy von vissza, válassza a _Beállítás > Biztonság > SSH > Kulcsok szinkronizálása a GitHubról_ menüpontot (vagy futtassa az `omarchy security ssh sync` parancsot) azokon, amelyekre bejelentkezik. Hozzáadja az azóta közzétett kulcsokat, és eltávolítja azokat, amelyeket törölt a GitHubról. A kézzel hozzáadott kulcsokat békén hagyja. Minden fiók a GitHub-fiókazonosítójához van rögzítve, így ha valaki más valaha átveszi a felhasználónevét, a szinkronizálás visszautasítja, ahelyett hogy beengedné a kulcsait. Saját fiókja átnevezése után szinkronizálja az új nevet.
+1. Válaszd a _Beállítás > Biztonság > SSH > Kulcs közzététele a GitHubon_ lehetőséget minden számítógépen, vagy futtasd az `omarchy security ssh publish` parancsot. Létrehozza a kulcsot, ha még nincs, kimásolja, és megnyitja a GitHub oldalát a hozzáadásához. Nevezd el a számítógép nevével, hogy meg tudd különböztetni őket. Ez teszi lehetővé azt is, hogy SSH-n keresztül `git push`-olj.
+2. Egy számítógépen, amelyre be akarsz jelentkezni, válaszd a _Beállítás > Biztonság > SSH > Bejelentkezések engedélyezése_ lehetőséget, és válaszd azt, hogy a GitHubról szerzi be a kulcsaidat.
+3. Amikor számítógépet adsz hozzá vagy vonulsz vissza, válaszd a _Beállítás > Biztonság > SSH > Kulcsok szinkronizálása a GitHubról_ lehetőséget (vagy futtasd az `omarchy security ssh sync` parancsot) azokon, amelyekre bejelentkezel. Hozzáadja az azóta közzétett kulcsokat, és eltávolítja azokat, amelyeket töröltél a GitHubról. A kézzel hozzáadott kulcsokat békén hagyja. Minden fiók a GitHub-fiókazonosítójához van rögzítve, így ha valaki más valaha átveszi a felhasználónevedet, a szinkronizálás elutasítja, ahelyett hogy beengedné a kulcsait. Saját fiókod átnevezése után szinkronizáld az új nevet.
 
-Egy számítógép visszavonásához, vagy egy elveszett számítógép kizárásához válassza a _Beállítás > Biztonság > SSH > Kulcs visszavonása a GitHubon_ menüpontot (vagy futtassa az `omarchy security ssh revoke` parancsot). Megnyitja a GitHub kulcsait tartalmazó oldalát, és megmutatja ennek a számítógépnek az ujjlenyomatát, hogy a megfelelőt törölhesse, majd szinkronizáljon a 3. lépésben leírtak szerint. Ha törli az utolsó kulcsot a GitHub-fiókján, a szinkronizálás visszautasítja, ahelyett hogy kizárná Önt, ezért kézzel távolítsa el annak `github:` sorát a `~/.ssh/authorized_keys` fájlból.
+Egy számítógép visszavonásához, vagy egy elveszett levágásához válaszd a _Beállítás > Biztonság > SSH > Kulcs visszavonása a GitHubon_ lehetőséget (vagy futtasd az `omarchy security ssh revoke` parancsot). Megnyitja a GitHub kulcsaidat tartalmazó oldalát, és megmutatja ennek a számítógépnek az ujjlenyomatát, hogy a megfelelőt törölhesd, majd szinkronizálj a 3. lépésben leírtak szerint. Ha törlöd az utolsó kulcsot a GitHub-fiókodon, a szinkronizálás elutasítja, ahelyett hogy kizárna, ezért távolítsd el kézzel a `github:` sorát a `~/.ssh/authorized_keys` fájlból.
 
-Ha egy szinkronizált fiók minden kulcsa már rendelkezik helyi SSH-korlátozásokkal, a szinkronizálás rögzíti a GitHub-fiókazonosítóját egy `# omarchy-ssh-sync` megjegyzésben a `~/.ssh/authorized_keys` fájlban. Távolítsa el azt a megjegyzést a szinkronizálás leállításához, miközben megtartja a korlátozott kulcsait.
+Ha egy szinkronizált fiók minden kulcsa már rendelkezik helyi SSH-korlátozásokkal, a szinkronizálás a GitHub-fiókazonosítóját egy `# omarchy-ssh-sync` megjegyzésben rögzíti a `~/.ssh/authorized_keys` fájlban. Távolítsd el azt a megjegyzést a szinkronizálás leállításához, miközben megtartod a korlátozott kulcsaidat.
 
-A GitHub eltávolítja azokat a kulcsokat, amelyeket egy éve nem használtak vele. Egy olyan számítógép, amely csak a többi számítógépére jelentkezik be, így fog leesni, és a következő szinkronizálás eltávolítja a hozzáférését.
+A GitHub eltávolítja azokat a kulcsokat, amelyeket egy éve nem használtak vele. Egy számítógép, amely csak a többi számítógépedre jelentkezik be, így kiesik, és a következő szinkronizálás eltávolítja a hozzáférését.
 
-## SSH-ügynök
+## SSH agent
 
-Egy TPM-mel rendelkező számítógépen az Omarchy alapból futtat egy SSH-ügynököt: a TPM-ügynököt, amely ennek a számítógépnek a kulcsát tartja. A `ssh-add` paranccsal hozzáadott további kulcsok mögötte az OpenSSH saját ügynökéhez kerülnek, így egyetlen ügynök szolgálja ki mindkettőt, és bejelentkezésenként egyszer írja be egy kulcs jelmondatát.
+TPM-mel rendelkező számítógépen az Omarchy alapból futtat egy SSH agentet: a TPM agentet, amely ennek a számítógépnek a kulcsát tartja. Más kulcsok, amelyeket az `ssh-add` paranccsal adsz hozzá, továbbkerülnek az OpenSSH saját agentjéhez mögötte, így egyetlen agent szolgál ki mindkettőt, és egy kulcs jelmondatát bejelentkezésenként egyszer írod be.
 
-Ha korábban beállította a régebbi gcr ügynököt, az Omarchy békén hagyta. Válassza a _Beállítás > Biztonság > SSH > Váltás TPM-re_ menüpontot az átálláshoz, majd jelentkezzen ki és újra be. Létrehozza ennek a számítógépnek a kulcsát, és ha a `~/.ssh/config` az ssh-t a gcr-hez küldi, azt a sort a TPM-ügynökre irányítja, és a régi fájlt `~/.ssh/config.bak` néven megtartja. Futtassa az `ssh-add path/to/private-key` parancsot minden bejelentkezés után egy olyan kulcs feloldásához, amelyet a gcr korábban a kulcstartójából oldott fel.
+Ha korábban beállítottad a régebbi gcr agentet, az Omarchy békén hagyta. Válaszd a _Beállítás > Biztonság > SSH > Váltás TPM-re_ lehetőséget az átálláshoz, majd jelentkezz ki és vissza. Létrehozza ennek a számítógépnek a kulcsát, és ha a `~/.ssh/config` a gcr-hez küldi az ssh-t, azt a sort a TPM agentre mutat, és a régi fájlt `~/.ssh/config.bak` néven megtartja. Futtasd az `ssh-add path/to/private-key` parancsot minden bejelentkezés után egy olyan kulcs feloldásához, amelyet a gcr korábban a kulcstartódból oldott fel.
 
-Ha az 1Password alkalmazást használja SSH-hoz, annak `IdentityAgent` sora a `~/.ssh/config` fájlban az ssh-t ennek a számítógépnek a kulcsa mellett küldi el, és az `omarchy security ssh key` ezt jelzi. Távolítsa el azt a sort a TPM-kulcs használatához, vagy tartsa meg mindkettőt: a `~/.config/systemd/user/ssh-tpm-agent.service.d/10-omarchy.conf` megmutatja, hogyan engedheti meg a TPM-ügynöknek, hogy az 1Password kulcsait is elérje.
+Ha 1Passwordot használsz SSH-hoz, annak `IdentityAgent` sora a `~/.ssh/config` fájlban ezen számítógép kulcsa mellett küldi az ssh-t, és az `omarchy security ssh key` ezt jelzi. Távolítsd el azt a sort a TPM-kulcs használatához, vagy tartsd meg mindkettőt: a `~/.config/systemd/user/ssh-tpm-agent.service.d/10-omarchy.conf` megmutatja, hogyan engedheted, hogy a TPM agent az 1Password kulcsait is elérje.
 
 ## A tűzfal
 
-A tűzfal alapból be van kapcsolva, és minden bejövő forgalmat blokkol, néhány kivétellel:
+A tűzfal alapból be van kapcsolva és minden bejövő forgalmat blokkol, néhány kivétellel:
 
-| Beengedve | Miért |
+| Engedélyezett bejövő | Miért |
 | --- | --- |
 | 53317-es port | [LocalSend](https://localsend.org/) fájlmegosztás |
-| Multicast DNS (5353-as port) | Lehetővé teszi, hogy a nyomtatók és más eszközök a hálózatán megtalálják egymást. Ott a számítógépe nevét is bejelenti. |
-| Ping, DHCP és UPnP felderítés | Az UFW szabványos engedélyei, beleértve a cím lekérését a routertől |
-| DNS-lekérdezések Docker-konténerekből | Csak a Docker bridge címén (172.17.0.1), a számítógép saját feloldójánál fogadja el, a Docker által a konténereinek adott privát címtartományokból |
+| Multicast DNS (5353-as port) | Engedi, hogy a nyomtatók és más eszközök a hálózatodon megtalálják egymást. Ott a számítógéped nevét is bejelenti. |
+| Ping, DHCP és UPnP felderítés | Az UFW szabványos engedélyei, beleértve a cím megszerzését a routeredtől |
+| DNS-lekérdezések Docker konténerektől | Csak a Docker bridge címén (172.17.0.1), a számítógép saját feloldóján fogadva, azokból a privát címtartományokból, amelyeket a Docker a konténereinek ad |
 
-Két további dolog is le van zárva, amelyekről azt várná, hogy nyitva vannak:
+Két további dolog is le van zárva, amelyekről azt várhatnád, hogy nyitva vannak:
 
-- **Az SSH ki van kapcsolva**, amíg be nem kapcsolja a _Beállítás > Biztonság > SSH > Bejelentkezések engedélyezése_ menüponttal, amely engedélyezi az SSH-kulcsát, kikapcsolja a jelszavas bejelentkezéseket, és csak ezután nyitja meg a 22-es portot (a nyers erővel történő próbálkozások ellen korlátozott sebességgel). Ugyanebben a menüben a _Bejelentkezések leállítása_ menüpont újra kikapcsolja.
-- **A Docker nem nyithat véletlenül portokat a világ felé.** Az Omarchy a [ufw-docker](https://github.com/chaifeng/ufw-docker) beállítást használja, hogy a konténerei ne legyenek kitéve.
+- **Az SSH ki van kapcsolva**, amíg be nem kapcsolod a _Beállítás > Biztonság > SSH > Bejelentkezések engedélyezése_ lehetőséggel, amely engedélyezi az SSH-kulcsodat, kikapcsolja a jelszavas bejelentkezéseket, és csak ezután nyitja meg a 22-es portot (brute force ellen sebességkorlátozással). Ugyanabban a menüben a _Bejelentkezések leállítása_ újra kikapcsolja.
+- **A Docker nem tud véletlenül portokat nyitni a világ felé.** Az Omarchy a [ufw-docker](https://github.com/chaifeng/ufw-docker) beállítást használja, hogy a konténereid ne legyenek kitéve.
 
-## Honnan származik a szoftvere
+## Honnan származik a szoftvered
 
-Alapból az Omarchy csak az Arch saját core/extra/multilib tárolóiból (ARM gépeken az Arch Linux ARM tárolóiból) és a saját Omarchy Package Repository tárolójából származó csomagokra támaszkodik. Telepíthet szoftvert az AUR-ból, de az alaptelepítés nem teszi. Csak néhány opcionális telepítés, például a harmadik féltől származó böngészők, húz az AUR-ból.
+Alapból az Omarchy csak az Arch saját core/extra/multilib tárolóiból származó csomagokra támaszkodik (ARM gépeken az Arch Linux ARM tárolóira), valamint saját Omarchy Package Repositoryjára. A beépített böngésző- és szerkesztőtelepítők is ezeket a tárolókat használják. Az AUR-ból továbbra is telepíthetsz szoftvert a _Telepítés > AUR_ lehetőséggel.
 
-Az Omarchy terjesztési infrastruktúrája (az ISO-k, az Omarchy-csomagok, az Arch tükör) a Cloudflare CDN-jén van hosztolva, annak DDoS-védelme mögött, ami elérhetően tartja. Minden alá van írva, lásd az [aláíró kulcsokat](#signing-keys).
+Az Omarchy terjesztési infrastruktúrája (az ISO-k, az Omarchy csomagok, az Arch tükör) a Cloudflare CDN-jén fut, annak DDoS-védelme mögött, ami elérhetően tartja. Minden alá van írva, lásd az [aláírókulcsokat](#signing-keys).
 
 ## Egy már használt gép továbbadása
 
-Ha a gépét valaki másnak adja át, nem kell újratelepítenie. Futtassa az Omarchy menüben az _Eltávolítás > Gyári visszaállítás_ menüpontot, írja be a `reset` szót a megerősítéshez, adja meg a meghajtótitkosítási jelszavát, ha kéri, és indítsa újra.
+Ha másnak adod át a gépedet, nem kell újratelepítened. Futtasd az Omarchy menüben a _Eltávolítás > Gyári visszaállítás_ lehetőséget, írd be a `reset` szót a megerősítéshez, add meg a meghajtótitkosítási jelszavadat, ha kéri, és indítsd újra.
 
-Ez töröl minden felhasználói fiókot és mindent a `/home` könyvtárban, eldob minden csomagot és rendszerváltoztatást, amelyet a telepítés óta végzett, és törli a gép identitását: a hálózati kapcsolatokat, a gazdagépkulcsokat és mindent. Ami visszajön, az az első indításkor megjelenő beállítóvarázsló, készen arra, hogy új tulajdonosa megadja a saját nevét és egy jelszót, amely a meghajtót is feloldja, ha az titkosított.
+Ez töröl minden felhasználói fiókot és mindent a `/home` alatt, kidob minden csomagot és rendszermódosítást, amelyet a telepítés óta tettél, és törli a gép identitását: hálózati kapcsolatokat, host kulcsokat és mindent. Ami visszajön, az az első indításkor megjelenő beállítóvarázsló, készen arra, hogy új tulajdonosa megadja a saját nevét és egy jelszót, amely feloldja a meghajtót is, ha titkosított.
 
-Három dolgot tudnia kell előtte:
+Három dolgot tudj meg előtte:
 
-- Úgy működik, hogy visszaállítja a telepítő által készített alap [pillanatképet](48-system-snapshots.md), így csak az Omarchy ISO-ról telepített gépeken érhető el.
-- A gyári visszaállítás nem biztonságos törlés. Titkosítatlan meghajtón törli a fájlokat, titkosított meghajtón pedig megváltoztatja a jelszót anélkül, hogy újratitkosítaná, ami ott volt. Ha az adatok érzékenyek voltak, használja a meghajtó gyártójának biztonságos törlési eljárását, mielőtt újratelepíti és átadja a gépet.
-- Ha bekapcsolta a Secure Bootot, a visszaállítás előtt [kapcsolja ki](#turn-off-secure-boot). Egy olyan gép, amelyet a Secure Boot miatt systemd-bootra helyeztek át, visszatér az eredeti rendszerbetöltőjéhez, így következő tulajdonosa az elejétől állítja be a Secure Bootot.
+- Úgy működik, hogy visszaállítja a telepítő által készített alap [pillanatképet](48-system-snapshots.md), így csak az Omarchy ISO-ról telepített gépeken elérhető.
+- A gyári visszaállítás nem biztonságos törlés. Titkosítatlan meghajtón törli a fájljaidat, titkosítottan pedig megváltoztatja a jelszót anélkül, hogy újra titkosítaná, ami ott volt. Ha az adatok érzékenyek voltak, használd a meghajtó gyártójának biztonságos törlési eljárását, mielőtt újratelepíted és átadod a gépet.
+- Ha bekapcsoltad a Secure Bootot, a visszaállítás előtt [kapcsold ki](#turn-off-secure-boot). Egy Secure Boot miatt systemd-bootra állított gép visszakerül az eredeti bootloaderére, így következő tulajdonosa a nulláról állítja be a Secure Bootot.
 
-## Aláíró kulcsok
+## Aláírókulcsok
 
-Minden Omarchy ISO és csomag alá van írva, így ellenőrizheti, hogy amit letöltött, az az, amit az Omarchy közzétett. Az összes ISO-aláírás és Omarchy tárolócsomag nyilvános kulcsa a `40DFB630FF42BCFFB047046CF0134EE680CAC571` ([ellenőrizze az openpgp.org oldalon](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). Az `omarchy/omarchy-keyring` csomag is tartalmazza, és ezen keresztül jut el Önhöz minden jövőbeli kulcsváltozás.
+Minden Omarchy ISO és csomag alá van írva, így ellenőrizheted, hogy amit letöltöttél, az az, amit az Omarchy közzétett. Az összes ISO-aláírás és Omarchy tárolócsomag nyilvános kulcsa a `40DFB630FF42BCFFB047046CF0134EE680CAC571` ([ellenőrzés az openpgp.org oldalon](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). Az `omarchy/omarchy-keyring` csomag is tartalmazza, és ezen keresztül jut el hozzád bármilyen jövőbeli kulcscsere.
 
-Bármely ISO-kiadás aláírását megtalálja, ha hozzáadja a `.sig` kiterjesztést az URL-jéhez, például `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig`, `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig` vagy `https://iso.omarchy.org/omarchy-x.x.x-snapdragon.iso.sig`. A kínai kiadás ISO-i ehelyett `omarchy-cn` előtaggal kezdődnek, például `https://iso.omarchy.cn/omarchy-cn-x.x.x-x86.iso.sig`.
+Bármely ISO-kiadás aláírását megtalálod, ha `.sig` kiterjesztést adsz az URL-jéhez, például `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig`, `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig` vagy `https://iso.omarchy.org/omarchy-x.x.x-snapdragon.iso.sig`. A kínai kiadás ISO-i helyette `omarchy-cn` előtaggal kezdődnek, például `https://iso.omarchy.cn/omarchy-cn-x.x.x-x86.iso.sig`.
 
 ## Secure Boot
 
-A Secure Boot arra készteti a számítógépet, hogy indulás előtt ellenőrizze, a rendszerbetöltő (az Omarchyt elindító kis program) és a kernel alá van-e írva, így semmi manipulált nem töltődhet be rendszerindításkor. A mindennapi használathoz nincs rá szüksége, de egyes játékoknak igen, például a [Fortnite](23-gaming.md#fortnite) játéknak.
+A Secure Boot ráveszi a számítógépedet, hogy ellenőrizze, a bootloader (az Omarchy indítását végző kis program) és a kernel alá van-e írva, mielőtt elindítja őket, így semmi manipulált nem töltődhet be indításkor. A mindennapi használathoz nincs rá szükséged, de néhány játéknak igen, például a [Fortnite](23-gaming.md#fortnite) játéknak.
 
-A legtöbb Intel és AMD PC-n működik, valamint TPM 2.0-val, ARM SMMU-val és az aláírt ARM64 kernellel (`linux-omarchy-efi-signed`, például a támogatott Snapdragon laptopokon) rendelkező UEFI ARM64 gépeken. Nem érhető el Mac gépeken, Raspberry Pi-n, Steam Decken, valamint TPM 2.0 vagy UEFI Secure Boot kulcskezelés nélküli ARM gépeken.
+A legtöbb Intel és AMD PC-n működik, valamint UEFI ARM64 gépeken TPM 2.0-val, ARM SMMU-val és az aláírt ARM64 kernellel (`linux-omarchy-efi-signed`, például támogatott Snapdragon laptopokon). Nem elérhető Mac gépeken, Raspberry Pi-n, Steam Decken, vagy TPM 2.0 vagy UEFI Secure Boot kulcskezelés nélküli ARM gépeken.
 
-Beállításának legegyszerűbb módja az Omarchy menüben (`Super + Space`) található _Beállítás > Biztonság > Secure Boot_ menüpont, amely végigvezeti a beállításon, és minden újraindítás után újra megnyílik. Ha az a menüpont nincs ott, a Secure Boot nem érhető el ezen a telepítésen. Az alábbi lépések ugyanazt teszik kézzel. MSI alaplapokon ellenőrizze a firmware-előbeállítást is a [A Secure Boot bekapcsolása](#turn-on-secure-boot) 4. lépésében.
+A beállítás legegyszerűbb módja az Omarchy menüben (`Super + Space`) a _Beállítás > Biztonság > Secure Boot_, amely végigvezet a beállításon, és minden újraindítás után újra megnyílik. Ha ez a menüpont nincs ott, a Secure Boot nem elérhető ezen a telepítésen. Az alábbi lépések ugyanezt teszik kézzel. MSI alaplapokon ellenőrizd a firmware előbeállítást is a [A Secure Boot bekapcsolása](#turn-on-secure-boot) 4. lépésében.
 
-Több lépés az UEFI-beállításokban történik, azon a firmware-beállító képernyőn, amelyet korábban BIOS-nak hívtak. A `systemctl reboot --firmware-setup` közvetlenül oda indít újra.
+Több lépés az UEFI-beállításokban történik, azon a firmware-beállító képernyőn, amelyet régen BIOS-nak hívtak. A `systemctl reboot --firmware-setup` egyenesen oda indít újra.
 
-### Mielőtt elkezdené
+### Mielőtt elkezded
 
-Tudja, miről mond le:
+Tudd, miről mondasz le:
 
 - A hibernálás nem működik, amíg a Secure Boot be van kapcsolva.
-- Egyes régebbi pillanatképek nem állíthatók vissza.
+- Néhány régebbi pillanatkép nem állítható vissza.
 
-Ezután ellenőrizze ezeket:
+Ezután ellenőrizd mindegyiket:
 
-- **Windows BitLockerrel?** [Függessze fel a BitLockert](#windows-and-bitlocker), mielőtt bármit megváltoztat az UEFI-beállításokban.
-- **Naprakész?** Futtassa az `omarchy update` parancsot, és indítson újra, ha kéri.
-- **TPM 2.0 és IOMMU be van kapcsolva?** Az UEFI-beállításokban kapcsolja be a **TPM 2.0**-t, a számítógépében lévő biztonsági chipet (gyakran Intel PTT vagy AMD fTPM néven), és az **IOMMU**-t, amely elkeríti, mit érhetnek el az eszközök a memóriában (Intel VT-d vagy AMD-Vi).
-- **Törölheti a Secure Boot kulcsokat?** Az UEFI-beállításoknak lehetővé kell tenniük. Egyes laptopok, például sok Razer Blade, nem teszik lehetővé, és még nem használhatják a Secure Bootot.
-- **Még mindig Limine-t használ MBR-lemezzel?** Mielőtt az Omarchy átválthatna systemd-bootra a Secure Boothoz, az EFI rendszerpartíciót tartalmazó lemeznek GPT-t kell használnia. A váltás leáll, mielőtt változtatásokat végezne, ha MBR-t (`dos`) talál.
-- **Melyik rendszerbetöltő?** Futtassa az `omarchy boot backend` parancsot. Ha `limine` értéket ad, a menüt kell használnia az alábbi lépések helyett, mert először áthelyezi a számítógépet a systemd-bootra, arra a rendszerbetöltőre, amelyre a Secure Bootnak szüksége van. Ez két újraindítást igényel, és nem vonható vissza. Az áthelyezés törli a régebbi pillanatképeket, és a Windows lekerülhet a rendszerindító menüről, ezért kezdés előtt győződjön meg arról, hogy a számítógép saját rendszerindító menüje el tudja indítani a Windowst.
+- **Windows BitLockerrel?** [Függeszd fel a BitLockert](#windows-and-bitlocker), mielőtt bármit megváltoztatnál az UEFI-beállításaidban.
+- **Naprakész?** Futtasd az `omarchy update` parancsot, és indíts újra, ha kéri.
+- **A TPM 2.0 és az IOMMU be van kapcsolva?** Az UEFI-beállításaidban kapcsold be a **TPM 2.0**-t, a számítógépedben lévő biztonsági chipet (gyakran Intel PTT vagy AMD fTPM néven), és az **IOMMU**-t, amely elkeríti, mit érhetnek el az eszközök a memóriában (Intel VT-d vagy AMD-Vi).
+- **Tudod törölni a Secure Boot kulcsokat?** Az UEFI-beállításaidnak engedniük kell. Néhány laptop, például sok Razer Blade, nem engedi, és még nem tudja használni a Secure Bootot.
+- **Még mindig Limine-t használsz MBR lemezzel?** Mielőtt az Omarchy át tudna váltani systemd-bootra a Secure Boothoz, az EFI rendszerpartíciódnak otthont adó lemeznek GPT-t kell használnia. A váltás megáll, mielőtt módosításokat végezne, ha MBR-t (`dos`) talál.
+- **Melyik bootloader?** Futtasd az `omarchy boot backend` parancsot. Ha `limine`-t mond, a menüt kell használnod az alábbi lépések helyett, mert először systemd-bootra, a Secure Boothoz szükséges bootloaderre állítja át a számítógépedet. Ez két újraindítást igényel, és nem vonható vissza. Az átállás törli a régebbi pillanatképeidet, és a Windows lekerülhet a boot menüből, ezért kezdés előtt győződj meg róla, hogy a számítógéped saját boot menüje el tudja indítani a Windowst.
 
 ### A Secure Boot bekapcsolása
 
-1. Ellenőrizze, készen áll-e a számítógépe.
+1. Ellenőrizd, készen áll-e a számítógéped.
 
    ```bash
    sudo omarchy boot secure --check
    ```
 
-   Ha nem ír ki semmit, készen áll. Ha problémát jelent, javítsa ki (lásd a [Hibaelhárítást](#troubleshooting)), és futtassa újra az ellenőrzést.
+   Ha semmit sem ír ki, készen állsz. Ha problémát jelez, javítsd ki (lásd a [Hibaelhárítást](#troubleshooting)), és futtasd újra az ellenőrzést.
 
-2. Ha már beállította az Omarchy Secure Bootot és megtartotta a kulcsait, vagy a `sbctl` segítségével kezeli a kulcsait, ugorjon a 3. lépésre. Ha más egyedi Secure Boot kulcsokra támaszkodik, álljon meg itt, és egyeztessen azzal, aki azokat a kulcsokat kezeli. Törlésük megakadályozhatja egy másik operációs rendszer indulását. Egyébként indítson újra az UEFI-beállításokba a `systemctl reboot --firmware-setup` paranccsal, törölje az összes Secure Boot kulcsot az alábbi táblázat szerint, majd mentse és lépjen ki.
+2. Ha már beállítottad az Omarchy Secure Bootot és megtartottad a kulcsait, vagy `sbctl`-lel kezeled a kulcsaidat, ugorj a 3. lépésre. Ha más egyéni Secure Boot kulcsokra támaszkodsz, állj meg itt, és egyeztess azzal, aki azokat a kulcsokat kezeli. Megváltoztatásuk megakadályozhatja egy másik operációs rendszer indítását. Egyébként indíts újra az UEFI-beállításaidba a `systemctl reboot --firmware-setup` paranccsal, és kövesd az alábbi, a firmware-edre vonatkozó lépéseket a Setup Mode-ba lépéshez. Mentsd el a végső módosításaidat, és indítsd el az Omarchyt.
 
-3. Visszatérve az Omarchyba, vegye fel a Secure Boot kulcsokat:
+3. Vissza az Omarchyban regisztráld a Secure Boot kulcsokat:
 
    ```bash
    sudo omarchy boot secure enable
    ```
 
-   A Snapdragon X2 HP OmniBook Ultra 14 gépen indítson újra egyenesen az UEFI-beállításokba a `systemctl reboot --firmware-setup` paranccsal, és állítsa a **Secure Boot** beállítást **Enabled** értékre az Omarchy indítása előtt. A **Clear All Secure Boot Keys** művelet utáni első indításkor a HP firmware egyszer törölheti az újonnan felvett kulcsokat (akkor is, ha közvetlenül az UEFI-be lép); ha az UEFI továbbra is **Platform Key: Not Enrolled** értéket mutat, lépjen ki mentés nélkül, vegye fel még egyszer, majd engedélyezze a **Secure Boot** beállítást az UEFI-ben. Más modelleken indítson újra normálisan.
+   A Snapdragon X2 HP OmniBook Ultra 14 esetében indíts újra egyenesen az UEFI-beállításokba a `systemctl reboot --firmware-setup` paranccsal, és állítsd a **Secure Boot** lehetőséget **Enabled** értékre, mielőtt elindítod az Omarchyt. Az első indításkor közvetlenül a **Clear All Secure Boot Keys** után a HP firmware egyszer törölheti az újonnan regisztrált kulcsokat (még közvetlen UEFI-belépés esetén is); ha az UEFI továbbra is **Platform Key: Not Enrolled** értéket mutat, lépj ki mentés nélkül, regisztrálj még egyszer, majd engedélyezd a **Secure Boot** lehetőséget az UEFI-ben. Más modelleken indíts újra normálisan.
 
-4. A legtöbb számítógép ezután magától bekapcsolja a Secure Bootot. Ha az Öné nem, kapcsolja be az UEFI-beállításokban. ASUS alaplapokon állítsa az **OS Type** beállítást is **Windows UEFI Mode** értékre.
+4. A legtöbb számítógép ezután magától bekapcsolja a Secure Bootot. Ha a tiéd nem, kapcsold be az UEFI-beállításaidban. ASUS alaplapokon állítsd az **OS Type** lehetőséget **Windows UEFI Mode** értékre is.
 
-   MSI alaplapokon, ha az UEFI-beállításokban van **Secure Boot Preset** opció, győződjön meg arról, hogy **Maximum Security** értékre van állítva, még akkor is, ha a Secure Boot automatikusan bekapcsolt. Ezt tegye meg a BitLocker folytatása előtt, ha felfüggesztette. A **Hardware/OS Compatibility** előbeállítás engedélyezhet olyan rendszerindító összetevőket, amelyek nem felelnek meg az aláírás-ellenőrzéseken.
+   MSI alaplapokon, ha az UEFI-beállításaidban van **Secure Boot Preset** lehetőség, győződj meg róla, hogy **Maximum Security** értékre van állítva, még akkor is, ha a Secure Boot automatikusan bekapcsolt. Ezt tedd meg a BitLocker folytatása előtt, ha felfüggesztetted. A **Hardware/OS Compatibility** előbeállítás engedélyezhet olyan boot összetevőket, amelyek elbuknak az aláírás-ellenőrzéseken.
 
-5. Ellenőrizze, hogy működik-e. Minden sornak `PASS` értéket kell mondania:
+5. Ellenőrizd, hogy működik. Minden sornak `PASS` értéket kell mondania:
 
    ```bash
    sudo omarchy boot secure status
    ```
 
-6. Ha felfüggesztette a BitLockert, induljon Windowsba, és [kapcsolja vissza](#windows-and-bitlocker).
+6. Ha felfüggesztetted a BitLockert, indítsd el a Windowst, és [kapcsold vissza](#windows-and-bitlocker).
 
 ### A Secure Boot kulcsok törlése
 
-Válassza azt az opciót, amely az **összes** kulcsot törli. Ne válassza a **Restore Factory Keys**, a **Reset All Keys** vagy a **Reset BIOS Defaults** opciót. A menünevek modellenként eltérnek, ezért nézze meg a számítógépe kézikönyvét, ha nem találja.
+A firmware-edre vonatkozó lépésekkel lépj Setup Mode-ba. Más márkáknál válaszd azt a lehetőséget, amely törli az **összes** Secure Boot kulcsot. A **Restore Factory Keys** lehetőséget csak akkor válaszd, ha azok a lépések azt írják. Kerüld a **Reset All Keys** és a **Reset BIOS Defaults** lehetőségeket. A menünevek modellekenként eltérnek, ezért nézd meg a számítógéped kézikönyvét, ha nem találod a lehetőséget.
 
-| Márka | Hol találja |
+| Márka | Hol találod |
 |---|---|
-| **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management_: engedélyezze a **Custom Mode** módot, majd a **Delete All Keys** opciót. Hagyja bekapcsolva a Custom Mode módot. InsydeH2O _Security_ menüvel rendelkező modelleken (például az XPS 13 DX13260), állítsa a **Secure Boot** beállítást **Enabled** értékre, a **Select Secure Mode** beállítást **Audit Mode** értékre, majd az _Expert Key Management_ alatt engedélyezze a **Custom Mode** módot, és állítsa a **Delete all Keys** beállítást **YES** értékre; fogadja el az újraindításkor megjelenő megerősítő kódot. Lásd a [Hibaelhárítást](#troubleshooting). Ha ezután egy grafikus kártyával rendelkező asztali gépen indításkor fekete marad a képernyő, csatlakoztassa a monitort inkább az alaplaphoz. |
-| **Lenovo / ThinkPad** | _Security > Secure Boot_: **Clear All Secure Boot Keys**. Egyes modelleken a **Reset to Setup Mode** nem törli mindet. |
-| **ASUS** | _Boot > Secure Boot_: állítsa a **Secure Boot Mode** beállítást **Custom** értékre, majd _Key Management > Clear Secure Boot Keys_. |
-| **MSI** | _Settings > Security > Secure Boot_: állítsa a **Secure Boot Mode** beállítást **Custom** értékre, kapcsolja ki a **Provision Factory Default Keys** beállítást, majd _Key Management > Delete All Secure Boot Variables_. |
-| **Gigabyte / AORUS** | _Boot > Secure Boot_: állítsa a **Secure Boot Mode** beállítást **Custom** értékre, majd _Key Management > Reset to Setup Mode_. Válaszoljon nemmel, ha felajánlja a **Reset without saving** opciót. |
-| **ASRock** | _Security > Secure Boot_: állítsa a **Secure Boot Mode** beállítást **Custom** értékre, majd _Key Management > Clear Secure Boot Keys_. |
-| **HP / OMEN** | _Security > Secure Boot Configuration_ (vagy OmniBookon a _Boot Options_): **Clear All Secure Boot Keys**, majd erősítse meg újraindításkor. |
-| **Framework** | _Security > Secure Boot > Erase all Secure Boot Settings_. Hagyja bekapcsolva az **Enforce Secure Boot** beállítást. |
+| **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management_: engedélyezd a **Custom Mode** lehetőséget, majd a **Delete All Keys** lehetőséget. Hagyd bekapcsolva a Custom Mode-ot. InsydeH2O _Security_ menüvel rendelkező modelleken (például az XPS 13 DX13260), állítsd a **Secure Boot** lehetőséget **Enabled**, a **Select Secure Mode** lehetőséget **Audit Mode** értékre, majd az _Expert Key Management_ alatt engedélyezd a **Custom Mode** lehetőséget, és állítsd a **Delete all Keys** lehetőséget **YES** értékre; fogadd el az újraindításkor megjelenő megerősítő kódot. Lásd a [Hibaelhárítást](#troubleshooting). Ha ezután egy grafikus kártyával rendelkező asztali gépen indításkor fekete marad a képernyő, dugd a monitort inkább az alaplapba. |
+| **Lenovo / ThinkPad** | _Security > Secure Boot_: **Clear All Secure Boot Keys**. Néhány modellen a **Reset to Setup Mode** nem törli mindet. |
+| **ASUS** | _Boot > Secure Boot_: állítsd a **Secure Boot Mode** lehetőséget **Custom** értékre, majd _Key Management > Clear Secure Boot Keys_. |
+| **MSI** | _Settings > Security > Secure Boot_: állítsd a **Secure Boot Mode** lehetőséget **Custom** értékre, kapcsold ki a **Provision Factory Default Keys** lehetőséget, majd _Key Management > Delete All Secure Boot Variables_. |
+| **Gigabyte / AORUS** | _Boot > Secure Boot_: állítsd a **Secure Boot Mode** lehetőséget **Custom** értékre, majd _Key Management > Reset to Setup Mode_. Válaszolj nemmel, ha felajánlja a **Reset without saving** lehetőséget. |
+| **ASRock** | _Security > Secure Boot_: állítsd a **Secure Boot Mode** lehetőséget **Custom** értékre, majd _Key Management > Clear Secure Boot Keys_. |
+| **HP / OMEN** | _Security > Secure Boot Configuration_ (vagy OmniBookon a _Boot Options_): **Clear All Secure Boot Keys**, majd erősítsd meg újraindításkor. |
+| **Framework** | _Security > Secure Boot > PK Options_: töröld csak a **Platform Key (PK)** kulcsot. A PK törlése közben hagyd a **Enforce Secure Boot** lehetőséget úgy, ahogy van. Kerüld az **Erase all Secure Boot Settings** lehetőséget, amely elrejtheti a Secure Boot állapotát a Linux elől az érintett firmware-en. Ha már törölted a kulcsokat, kapcsold ki az **Enforce Secure Boot** lehetőséget, válaszd a **Restore Secure Boot to Factory Settings** lehetőséget, majd ments és indítsd el egyszer az Omarchyt. Térj vissza a firmware-be a PK törléséhez, és hagyd kikapcsolva az **Enforce Secure Boot** lehetőséget, amíg az Omarchy regisztrálja a kulcsait. A regisztrálás és újraindítás után kapcsold vissza az **Enforce Secure Boot** lehetőséget az UEFI-ben, ha a Secure Boot kikapcsolva marad. |
 
-### Windows és BitLocker
+### Windows and BitLocker
 
-A BitLocker a Windows lemeztitkosítása, és kérheti a helyreállítási kulcsát, amikor a rendszerindítási beállítás megváltozik. Ezért ha a Windowst is használja BitLockerrel, függessze fel, amíg beállítja a Secure Bootot. (A felfüggesztés itt elegendő. Az Omarchy Windows mellé telepítése más: ahhoz a BitLockert [teljesen ki kell kapcsolni](04-dual-boot-install.md#bitlocker).)
+A BitLocker a Windows lemeztitkosítása, és kérheti a helyreállítási kulcsát, amikor a boot beállítás megváltozik. Így ha a Windowst is használod BitLockerrel, függeszd fel, amíg beállítod a Secure Bootot. (Itt a felfüggesztés elegendő. Az Omarchy Windows mellé telepítése más: ahhoz a BitLockert [teljesen ki kell kapcsolni](04-dual-boot-install.md#bitlocker).)
 
-Először mentse el a 48 számjegyű helyreállítási kulcsát máshová, nem erre a számítógépre. Ezután, mielőtt bármilyen UEFI-beállítást megváltoztatna, nyisson meg egy terminált rendszergazdaként a Windowsban, és futtassa:
+Először mentsd el a 48 számjegyű helyreállítási kulcsodat valahova, ne erre a számítógépre. Ezután, mielőtt bármilyen UEFI-beállítást megváltoztatnál, nyiss meg egy terminált rendszergazdaként Windowsban, és futtasd:
 
 ```powershell
 manage-bde -protectors -disable C: -RebootCount 0
 ```
 
-Amikor készen áll a BitLocker visszakapcsolására, indítsa el a Windowst a számítógép saját rendszerindító menüjéből, és futtassa ezt egy rendszergazdai terminálban.
+Amikor készen állsz a BitLocker visszakapcsolására, indítsd el a Windowst a számítógéped saját boot menüjéből, és futtasd ezt egy rendszergazdai terminálban.
 
 ```powershell
 manage-bde -protectors -enable C:
@@ -196,26 +196,26 @@ manage-bde -protectors -enable C:
 
 ### A Secure Boot kikapcsolása
 
-1. Ha a Windowst BitLockerrel használja, először [függessze fel](#windows-and-bitlocker).
-2. Indítson újra az UEFI-beállításokba a `systemctl reboot --firmware-setup` paranccsal, és állítsa a **Secure Boot** beállítást **Disabled** értékre.
-3. Visszatérve az Omarchyba, futtassa:
+1. Ha a Windowst BitLockerrel használod, először [függeszd fel](#windows-and-bitlocker).
+2. Indíts újra az UEFI-beállításaidba a `systemctl reboot --firmware-setup` paranccsal, és állítsd a **Secure Boot** lehetőséget **Disabled** értékre.
+3. Vissza az Omarchyban futtasd:
 
    ```bash
    sudo omarchy boot secure disable
    ```
 
-4. Ha felfüggesztette a BitLockert, induljon Windowsba, és [kapcsolja vissza](#windows-and-bitlocker).
+4. Ha felfüggesztetted a BitLockert, indítsd el a Windowst, és [kapcsold vissza](#windows-and-bitlocker).
 
 ### Hibaelhárítás
 
-| Probléma | Megoldás |
+| Probléma | Javítás |
 |---|---|
-| Az ellenőrzés DKMS modulokat említ | A DKMS modulok olyan illesztőprogramok, amelyeket a számítógépe maga épített, és a Secure Boot nem tudja betölteni azokat. Távolítsa el az általa megnevezett `-dkms` csomagot és annak megmaradt mappáját a `/var/lib/dkms` könyvtárban, vagy cserélje ki az Omarchy aláírt változatára, például az `nvidia-open-dkms` helyett a `linux-omarchy-nvidia-open` csomagra. Xbox kontrollerekhez futtassa az `omarchy install gaming xbox-controllers` parancsot. Az aláírt illesztőprogramokhoz a `linux-omarchy` kell legyen az egyetlen kernelle, és nem szabad visszatartani a frissítésektől. |
-| Hiányzik a TPM 2.0 | Kapcsolja be a **TPM 2.0**-t (Intel PTT vagy AMD fTPM) az UEFI-beállításokban. Ha van PCR bank beállítás, válassza a **SHA-256** értéket. |
-| Az IOMMU nem érhető el | Kapcsolja be az **Intel VT-d** vagy az **AMD-Vi** beállítást az UEFI-beállításokban. |
-| `iommu.passthrough=0 missing or overridden` | Futtassa a `sudo omarchy boot rebuild` parancsot, és indítson újra. |
-| `immutable` kulcshiba a felvétel során | Előfordulhat, hogy a firmware csak egy kulcsot törölt. Ha új kulcsokkal állítja be, használja azt az opciót, amely az **összes** Secure Boot kulcsot törli. |
-| A beállítás folyamatosan a kulcsok törlését kéri, vagy az UEFI csak **Audit Mode** módot kínál | Az érintett Dell firmware-en törölje az összes Secure Boot kulcsot, és válassza az **Audit Mode** módot az UEFI-ben. Az XPS 13 DX13260 InsydeH2O firmware-en (_Security_ fül), állítsa a **Secure Boot** beállítást **Enabled** értékre, a **Select Secure Mode** beállítást **Audit Mode** értékre, majd az _Expert Key Management_ alatt állítsa a **Custom Mode** beállítást **Enabled** értékre és a **Delete all Keys** beállítást **YES** értékre, és fogadja el az újraindításkor megjelenő megerősítő kódot. A Secure Boot kényszerítése kikapcsolva marad, amíg a firmware Audit Mode módban van. Indítsa el az Omarchyt, és nyissa meg a _Beállítás > Biztonság > Secure Boot_ menüpontot. Válassza a **Secure Boot kulcsok újrafelvétele** lehetőséget, ha felajánlja, majd erősítse meg az **Engedélyezi most a Secure Bootot?** kérdést, és kövesse a varázsló újraindítási utasításait. |
-| `SecureBoot=0` újraindítás után | Kapcsolja be a **Secure Boot** beállítást az UEFI-beállításokban. ASUS alaplapokon állítsa az **OS Type** beállítást is **Windows UEFI Mode** értékre. |
-| `extra signature` hiba | Egy másik eszköz, például a `sbctl sign`, újra aláírta az Omarchy rendszerindító fájljait. Futtassa a `sudo omarchy boot secure status` parancsot, és használja a `sudo sbctl remove-file <path>` parancsot a `sbctl tracking` sorban felsorolt minden útvonalhoz. Ha a hiba a kernelt nevezi meg, telepítse újra a `sudo pacman -S linux-omarchy` paranccsal. Ha a rendszerbetöltőt nevezi meg, futtassa a `sudo pacman -S systemd-boot-omarchy-signed` parancsot. Ezután futtassa a `sudo omarchy boot rebuild` parancsot. Ne használja a `sbctl sign` parancsot az Omarchy fájljain. |
-| A gyári visszaállítás vagy a pillanatkép visszaállítása nem hajlandó futni | Először [kapcsolja ki a Secure Bootot](#turn-off-secure-boot). |
+| Az ellenőrzés DKMS modulokat említ | A DKMS modulok olyan driverek, amelyeket a számítógéped maga épített, és a Secure Boot nem tudja betölteni őket. Távolítsd el az általa megnevezett `-dkms` csomagot és a megmaradt mappáját a `/var/lib/dkms` alatt, vagy cseréld le az Omarchy aláírt változatára, például az `nvidia-open-dkms` helyett a `linux-omarchy-nvidia-open` csomagra. Xbox kontrollerekhez futtasd az `omarchy install gaming xbox-controllers` parancsot. Az aláírt driverekhez a `linux-omarchy` kernelt kell használnod egyetlen kernelként, és nem szabad visszatartanod a frissítésektől. |
+| Hiányzik a TPM 2.0 | Kapcsold be a **TPM 2.0** lehetőséget (Intel PTT vagy AMD fTPM) az UEFI-beállításaidban. Ha van PCR bank beállítás, válaszd a **SHA-256** lehetőséget. |
+| Az IOMMU nem elérhető | Kapcsold be az **Intel VT-d** vagy az **AMD-Vi** lehetőséget az UEFI-beállításaidban. |
+| `iommu.passthrough=0 missing or overridden` | Futtasd a `sudo omarchy boot rebuild` parancsot, és indíts újra. |
+| `immutable` kulcshiba a regisztrálás során | Egy meglévő firmware-kulcs blokkolhatja a regisztrációt. Ha új kulcsokkal állítod be, kövesd a [firmware-edre vonatkozó utasításokat](#clearing-secure-boot-keys) a Setup Mode-ba lépéshez. |
+| A beállítás folyamatosan kéri a kulcsok törlését, vagy az UEFI csak **Audit Mode** lehetőséget kínál | Érintett Dell firmware-en töröld az összes Secure Boot kulcsot, és válaszd az **Audit Mode** lehetőséget az UEFI-ben. Az XPS 13 DX13260 InsydeH2O firmware-en (_Security_ lap), állítsd a **Secure Boot** lehetőséget **Enabled**, a **Select Secure Mode** lehetőséget **Audit Mode** értékre, majd az _Expert Key Management_ alatt állítsd a **Custom Mode** lehetőséget **Enabled**, a **Delete all Keys** lehetőséget **YES** értékre, és fogadd el az újraindításkor megjelenő megerősítő kódot. A Secure Boot kikényszerítése kikapcsolva marad, amíg a firmware Audit Mode-ban van. Indítsd el az Omarchyt, és nyisd meg a _Beállítás > Biztonság > Secure Boot_ lehetőséget. Válaszd a **Re-enroll Secure Boot keys** lehetőséget, ha felajánlja, majd erősítsd meg az **Enable Secure Boot now?** kérdést, és kövesd a varázsló újraindítási utasításait. |
+| `SecureBoot=0` újraindítás után | Kapcsold be a **Secure Boot** lehetőséget az UEFI-beállításaidban. ASUS alaplapokon állítsd az **OS Type** lehetőséget **Windows UEFI Mode** értékre is. |
+| `extra signature` hiba | Egy másik eszköz, például a `sbctl sign`, újra aláírta az Omarchy boot fájljait. Futtasd a `sudo omarchy boot secure status` parancsot, és használd a `sudo sbctl remove-file <path>` parancsot minden, az `sbctl tracking` sorban felsorolt útvonalhoz. Ha a hiba a kernelt nevezi meg, telepítsd újra a `sudo pacman -S linux-omarchy` paranccsal. Ha a loadert nevezi meg, futtasd a `sudo pacman -S systemd-boot-omarchy-signed` parancsot. Ezután futtasd a `sudo omarchy boot rebuild` parancsot. Ne használd a `sbctl sign` parancsot az Omarchy fájljain. |
+| A gyári visszaállítás vagy a pillanatkép-visszaállítás nem hajlandó futni | Először [kapcsold ki a Secure Bootot](#turn-off-secure-boot). |

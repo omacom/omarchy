@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Quickshell
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -139,10 +140,18 @@ Panel {
   }
 
   function triggerScratchScreen() {
+    if (omamox.needsBaseImage) {
+      if (omamox.openTemplates()) root.close()
+      return
+    }
     if (omamox.launchScratchGliff()) root.close()
   }
 
   function triggerScratchTerminal() {
+    if (omamox.needsBaseImage) {
+      if (omamox.openTemplates()) root.close()
+      return
+    }
     if (omamox.launchScratchTerminal()) root.close()
   }
 
@@ -370,7 +379,7 @@ Panel {
                 glyph: "󰍹"
                 title: Commons.I18n.t("vm.screen")
                 subtitle: Model.scratchHint(omamox.installed, omamox.daemonRunning, omamox.hasBaseImage, Commons.I18n.t("vm.goneWhenClosed"), Commons.I18n.t)
-                available: omamox.canLaunchScratch
+                available: omamox.canLaunchScratch || omamox.needsBaseImage
                 hasCursor: root.hasStop("scratch", "screen")
                 onEntered: root.setCursor("scratch", "screen")
                 onTriggered: root.triggerScratchScreen()
@@ -380,7 +389,7 @@ Panel {
                 glyph: "󰞷"
                 title: Commons.I18n.t("vm.terminal")
                 subtitle: Model.scratchHint(omamox.installed, omamox.daemonRunning, omamox.hasBaseImage, Commons.I18n.t("vm.goneOnExit"), Commons.I18n.t)
-                available: omamox.canLaunchScratch
+                available: omamox.canLaunchScratch || omamox.needsBaseImage
                 hasCursor: root.hasStop("scratch", "terminal")
                 onEntered: root.setCursor("scratch", "terminal")
                 onTriggered: root.triggerScratchTerminal()
@@ -415,7 +424,12 @@ Panel {
 
             Repeater {
               id: vmRepeater
-              model: omamox.vms
+              // Memory use makes the list anew with every poll. Keyed by name,
+              // its rows stay, and so does the cursor.
+              model: ScriptModel {
+                objectProp: "name"
+                values: omamox.vms
+              }
 
               PanelRow {
                 id: vmRow
@@ -436,7 +450,7 @@ Panel {
                 onTriggered: root.activateVm(modelData, "")
 
                 Repeater {
-                  model: root.lineStops("vms", vmRow.index)
+                  model: ScriptModel { values: root.lineStops("vms", vmRow.index) }
 
                   PanelActionButton {
                     required property string modelData

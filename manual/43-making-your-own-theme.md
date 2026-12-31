@@ -26,7 +26,7 @@ If you're making a light mode theme, set `mode = "light"` at the top of your `co
 
 ### Boot and login screens
 
-The screen that asks for the drive password at boot, and the login screen, draw the Omarchy logo in your theme's `accent` color on its `background`, with the password field in its `foreground` and `red` for a wrong password. There's nothing extra to ship for them, but a theme can: a `splash/unlock.png` takes the logo's place, and a `splash/shutdown.png` the shutdown screen's icon. Draw them as pixel art of up to 320 by 200 pixels and 16 colors. Bigger ones are shrunk to that. An `unlock.png` or `preview-unlock.png` beside `colors.toml` isn't used. On Apple Silicon Macs, the drive password screen keeps Omarchy's default look whatever the theme.
+The screen that asks for the drive password at boot, and the login screen, draw the Omarchy logo in your theme's `accent` color on its `background`, with the password field in its `foreground` and `red` for a wrong password. There's nothing extra to ship for them, but a theme can: a `splash/unlock.png` takes the logo's place, and a `splash/shutdown.png` the shutdown screen's icon. Small images up to 320 by 200 pixels are treated as pixel art and enlarged in whole steps; larger images render smoothly at full resolution (up to 1920 by 1200 for unlock and 960 by 540 for shutdown). To make one move, add its next frames beside it as `unlock-2.png`, `unlock-3.png` and so on (or `shutdown-2.png`), up to 16 of the same size: the unlock picture plays while the drive unlocks, and the shutdown picture until the machine is off. An `unlock.png` or `preview-unlock.png` beside `colors.toml` isn't used. On Apple Silicon Macs, the drive password screen keeps Omarchy's default look whatever the theme.
 
 ### Startup sound
 
@@ -36,7 +36,7 @@ A theme can greet you with a sound when you log in. Add a `startup.mp3`, `startu
 
 A theme can go beyond colors and bring its own of each. They show while your theme is on, and what people had picked themselves comes back with the next one:
 
-- `icons/` holds app icons, laid out like [an icon set](39-themes.md).
+- `icons/` holds app icons, laid out like [an icon set](39-themes.md). To use a set Omarchy already has, name it in `theme.toml` instead: `name = "Cutout"` under `[icons]`.
 - `cursors/` holds mouse cursors, laid out like a cursor set.
 - `screensaver/` holds a `screensaver.mp4` that loops, or a `screensaver.frag` shader for the graphics card to draw.
 - `fonts/` holds fonts for the bar, menus and notifications. `family`, the font's name, and `file`, its file in the folder, pick one: under `[font]` in `shell.toml` for a theme with a `colors.toml`, or under `[shell.font]` for one with a `theme.toml`, which holds the whole theme and takes the place of `colors.toml`. The terminal keeps the font people picked, unless a `theme.toml` has a `font` under `[terminal]`.

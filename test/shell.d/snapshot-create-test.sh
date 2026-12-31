@@ -110,6 +110,15 @@ printf '#!/bin/bash\necho limine\n' >"$fake_bin/omarchy-boot-backend"
 rm "$fake_bin/omarchy-boot-sync"
 pass "until the switch finishes, snapshot create needs no systemd-boot entry"
 
+printf '#!/bin/bash\nexit 1\n' >"$fake_bin/omarchy-boot-backend"
+printf '#!/bin/bash\ntouch "$TEST_LOG"\n' >"$fake_bin/limine-snapper-restore"
+chmod +x "$fake_bin/limine-snapper-restore"
+if TEST_LOG="$test_tmp/restored" PATH="$fake_bin:$PATH" bash "$snapshot" restore --cancel; then
+  fail "snapshot restore --cancel fails when boot detection fails"
+fi
+[[ ! -e $test_tmp/restored ]] || fail "a failed backend probe must never turn cancellation into a Limine restore"
+pass "snapshot cancellation stops on a boot detection error"
+
 # Snapper being deliberately absent is the one skip that stays quiet, and the
 # update has to keep treating it as such.
 cat >"$fake_bin/omarchy-cmd-missing" <<'STUB'

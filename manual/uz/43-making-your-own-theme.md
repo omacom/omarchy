@@ -1,89 +1,89 @@
-# O'z mavzuingizni yaratish
+# O'z mavzungizni yaratish
 
-Mavzu — bu `~/.config/omarchy/themes` ichidagi papka. Uning yuragi — ranglar yozilgan bitta fayl, `colors.toml`, va Omarchy uni o'zi mavzulashtiradigan har bir ilova uchun mos konfiguratsiyalarga aylantiradi. Mavzuingiz shu papka ichida bo'lsa bas, u mavzu tanlash menyusiga qo'shiladi.
+Mavzu — bu `~/.config/omarchy/themes` ichidagi papka. Uning yuragi — ranglardan iborat bitta fayl, `colors.toml` bo'lib, Omarchy uni o'zi mavzulashtiradigan har bir ilova uchun mos konfiguratsiyalarga aylantiradi. Mavzungiz shu papka ichida ekan, u mavzu tanlash menyusiga qo'shiladi.
 
-Uni yaratishning uchta yo'li bor:
+Uni yaratishning uchta usuli bor:
 
-- **Agent bilan.** Agentlar panelida _Vibe Studios > Theme_ ni tanlang, ilovalarni ishga tushirgichdan Theme Studio ni oching yoki `omarchy studio theme` ni ishga tushiring va ko'rinishni, kayfiyatni yoki biror joyni tasvirlab bering. Theme Studio agentingiz u ustida ishlayotgan paytda mavzuni ish stoli sifatida chizib beradi. Menyular va panellarni ko'rish uchun ish stolini bosing, faqat fon rasmini ko'rish uchun yana bosing, istalgan rangni yoki fon rasmini o'zingiz o'zgartiring va yoqqan paytda _Apply theme_ ni bosing. _A full theme_ ni belgilasangiz, mavzu ega bo'lishi mumkin bo'lgan hamma narsaga ega to'liq mavzuni olasiz: yorug' va qorong'u rejimlar, oyna burchaklari, bo'shliqlar va chegaralar, animatsiyalar, shaffof terminallar, menyular, kursorlar va logotiplar. _In this theme_ mavzuda nimalar borligini ko'rsatadi va yetishmayotganlarini qo'shadi, shuning uchun oddiy mavzu keyin o'sishi mumkin.
-- **Qo'lda.** Mavjud mavzulardan birini asos qilib nusxalang (ularni `/usr/share/omarchy/themes` ichidan qarang), keyin dilingizga yoqqancha o'zgartiring.
-- **Aether bilan.** Tarkibga kiruvchi Aether ilovasi ranglar bilan o'ynab va fon rasmlarini qidirib, yoqimli GUI orqali yangi mavzu yaratish imkonini beradi. Uni `Super + Alt + Space` bilan ilovalar panjarasidan ishga tushiring.
+- **Agent yordamida.** Agentlar panelida _Vibe Studios > Theme_ ni tanlang, ilovalarni ishga tushirgichdan Theme Studio ni oching yoki `omarchy studio theme` ni ishga tushiring va ko'rinish, kayfiyat yoki joyni tasvirlab bering. Agentingiz uning ustida ishlayotgan paytda Theme Studio mavzuni ish stoli sifatida chizib beradi. Menyuni va panellarni ko'rish uchun ish stolini bosing, faqat fon rasmini ko'rish uchun yana bosing, istalgan rangni yoki fon rasmini o'zingiz o'zgartiring va sizga yoqqanida _Apply theme_ ni bosing. Mavzu sig'dira oladigan hamma narsaga ega mavzu olish uchun _A full theme_ ni belgilang: yorug' va qorong'i, oyna burchaklari, bo'shliqlar va chegaralar, animatsiyalar, shaffof terminallar, menyular, kursorlar va logotiplar. _In this theme_ mavzuda nima borligini ko'rsatadi va nima yetishmasa, shuni qo'shadi, shuning uchun oddiy mavzu keyin o'sishi mumkin.
+- **Qo'lda.** Mavjud mavzulardan birini asos qilib nusxalang (`/usr/share/omarchy/themes` ga qarang), keyin ko'nglingiz tusaguncha o'zgartiring.
+- **Aether yordamida.** Tarkibga kiruvchi Aether ilovasi ranglar bilan o'ynash va fonlarni qidirish uchun yoqimli GUI yordamida yangi mavzu yaratish imkonini beradi. Uni `Super + Alt + Space` da ilovalar panjarasidan ishga tushiring.
 
-### `colors.toml` nimalarni mavzulashtiradi
+### colors.toml nimalarni mavzulashtiradi
 
-O'zgartirishingiz kerak bo'lgan asosiy fayl — `colors.toml`. U quyidagilar uchun konfiguratsiyalar yaratishda ishlatiladigan ranglar to'plamini belgilaydi:
+Asosiy tahrirlaydigan faylingiz `colors.toml` dir. U quyidagilar uchun konfiguratsiyalar yaratishda ishlatiladigan ranglar to'plamini belgilaydi:
 
-- Butun Omarchy qobig'i (yuqori panel, menyu, bildirishnomalar, OSD va bloklash ekrani) va Hyprland
+- Butun Omarchy qobig'i (yuqori panel, menyu, bildirishnomalar, OSD va qulflash ekrani) va Hyprland
 - Terminal (Foot/Alacritty/Ghostty/Kitty) va btop
 - Chrome va boshqa Chromium brauzerlari
 - Neovim, Helix, VSCode va Obsidian
-- Qt ilovalari, ilova ikonkalar, kiritish usuli va ekranni ulashish tanlagichi
+- Qt ilovalari, ilova belgilari, kiritish usuli va ekranni ulashishni tanlagich
 - Klaviatura orqa yoritgichi
 - Bir nechta AI vositalari (Claude, Pi, Hermes, T3 Code, Herdr)
 
 ### Yorug' rejim
 
-Agar yorug' rejimli mavzu yaratayotgan bo'lsangiz, `colors.toml` faylingizning tepasiga `mode = "light"` ni qo'ying. Shunda u barcha ilovalar uchun yorug' rejim bilan avtomatik juftlanadi. (Mavzuingiz ildiziga `light.mode` nomli bo'sh fayl tashlash ham ishlaydi.)
+Agar yorug' rejim mavzusini yaratayotgan bo'lsangiz, `colors.toml` faylingizning yuqori qismiga `mode = "light"` ni o'rnating. Shunda u barcha ilovalar uchun avtomatik ravishda yorug' rejim bilan bog'lanadi. (Mavzungizning ildiziga `light.mode` deb nomlangan bo'sh fayl tashlash ham ishlaydi.)
 
-### Yuklanish va kirish ekranlari
+### Yuklanish va tizimga kirish ekranlari
 
-Yuklanish paytida disk parolini so'raydigan ekran va kirish ekrani Omarchy logotipini mavzuingizning `background` fonida uning `accent` rangida chizadi, parol maydoni esa uning `foreground` rangida, noto'g'ri parol uchun `red` ishlatiladi. Ular uchun qo'shimcha hech narsa jo'natish shart emas, lekin mavzu jo'natishi mumkin: `splash/unlock.png` logotip o'rnini oladi, `splash/shutdown.png` esa o'chirish ekranining ikonkasi o'rnini oladi. Ularni 320 ga 200 pikselgacha va 16 ta ranggacha bo'lgan piksel-art qilib chizing. Kattaroqlari shu o'lchamgacha kichraytiriladi. `colors.toml` yonidagi `unlock.png` yoki `preview-unlock.png` ishlatilmaydi. Apple Silicon Mac larda disk paroli ekrani mavzu qanday bo'lishidan qat'i nazar Omarchy ning standart ko'rinishini saqlab qoladi.
+Yuklanishda disk parolini so'raydigan ekran hamda tizimga kirish ekrani Omarchy logotipini mavzungizning `accent` rangida uning `background` ida chizadi, parol maydoni uning `foreground` ida va noto'g'ri parol uchun `red` bilan. Ular uchun qo'shimcha hech narsa jo'natish shart emas, lekin mavzu quyidagilarni qila oladi: `splash/unlock.png` logotip o'rnini oladi, `splash/shutdown.png` esa o'chirish ekranining belgisini. 320 ga 200 pikselgacha bo'lgan kichik rasmlar piksel art sifatida ko'rib chiqiladi va butun qadamlarda kattalashtiriladi; kattaroq rasmlar to'liq aniqlikda silliq aks ettiriladi (qulfni ochish uchun 1920 ga 1200 gacha va o'chirish uchun 960 ga 540 gacha). Uni harakatlantirish uchun keyingi kadrlarini uning yoniga `unlock-2.png`, `unlock-3.png` va hokazo (yoki `shutdown-2.png`) sifatida qo'shing, bir xil o'lchamdagi 16 tagacha: disk qulfi ochilayotganda qulfni ochish rasmi o'ynaydi, mashina o'chgunicha esa o'chirish rasmi. `colors.toml` yonidagi `unlock.png` yoki `preview-unlock.png` ishlatilmaydi. Apple Silicon Mac larda disk paroli ekrani mavzu qanday bo'lishidan qat'i nazar Omarchy ning standart ko'rinishini saqlaydi.
 
-### Ishga tushish ovozi
+### Ishga tushish tovushi
 
-Mavzu tizimga kirganingizda ovoz bilan sizni kutib olishi mumkin. Mavzuingiz ildiziga taxminan ikki soniyalik `startup.mp3`, `startup.ogg` yoki `startup.wav` qo'shing; ikki yarim soniyadan oshgan qismi kesib tashlanadi. Ishga tushish ovozlari _Appearance > Sounds > Startup_ ostida ularni yoqmaguningizcha o'chiq bo'ladi, u yerda joriy mavzuning ovozi ham ijro etiladi, shunda uni eshitib ko'rishingiz mumkin. Uni yana eshitish uchun `omarchy theme startup sound play` ni ishga tushiring.
+Mavzu tizimga kirganingizda sizni tovush bilan kutib olishi mumkin. Mavzungiz ildiziga taxminan ikki soniyalik `startup.mp3`, `startup.ogg` yoki `startup.wav` qo'shing; ikki yarim soniyadan oshgan qismi kesib tashlanadi. Ishga tushish tovushlari _Appearance > Sounds > Startup_ ostida yoqmaguningizcha o'chiq bo'ladi, u yerda joriy mavzuning tovushi ham yangraydi, shunda uni eshitishingiz mumkin. Uni yana eshitish uchun `omarchy theme startup sound play` ni ishga tushiring.
 
-### Ikonkalar, kursorlar, ekran saqlovchisi va shriftlar
+### Belgilar, kursorlar, ekran saqlagichi va shriftlar
 
-Mavzu ranglardan tashqariga chiqishi va o'zining har biridan keltirishi mumkin. Ular mavzuingiz yoqilgan paytda ko'rinadi, odamlar o'zlari tanlagan narsalar esa keyingi mavzu bilan qaytib keladi:
+Mavzu ranglardan tashqariga chiqib, ularning har biridan o'zinikini olib kelishi mumkin. Ular mavzungiz yoqilgan paytda ko'rinadi, odamlar o'zlari tanlagan narsalar esa keyingisi bilan qaytib keladi:
 
-- `icons/` ilova ikonkalarini saqlaydi, [ikonkalar to'plami](39-themes.md) kabi joylashtirilgan.
+- `icons/` ilova belgilarini saqlaydi, [belgilar to'plami](39-themes.md) kabi joylashtirilgan. Omarchy da allaqachon bor to'plamdan foydalanish uchun uning o'rniga `theme.toml` da nomini yozing: `[icons]` ostida `name = "Cutout"`.
 - `cursors/` sichqoncha kursorlarini saqlaydi, kursorlar to'plami kabi joylashtirilgan.
-- `screensaver/` takrorlanib turadigan `screensaver.mp4` ni yoki grafik karta chizishi uchun `screensaver.frag` shaderini saqlaydi.
-- `fonts/` panel, menyular va bildirishnomalar uchun shriftlarni saqlaydi. `family`, shrift nomi va `file`, uning papkadagi fayli bittasini tanlaydi: `colors.toml` li mavzu uchun `shell.toml` ichidagi `[font]` ostida, yoki butun mavzuni o'zida saqlaydigan va `colors.toml` o'rnini oladigan `theme.toml` li mavzu uchun `[shell.font]` ostida. Terminal odamlar tanlagan shriftni saqlab qoladi, agar `theme.toml` da `[terminal]` ostida `font` bo'lmasa.
+- `screensaver/` aylanadigan `screensaver.mp4` ni yoki grafik karta chizishi uchun `screensaver.frag` shaderini saqlaydi.
+- `fonts/` panel, menyular va bildirishnomalar uchun shriftlarni saqlaydi. `family`, shriftning nomi va `file`, uning papkadagi fayli bittasini tanlaydi: `colors.toml` ga ega mavzu uchun `shell.toml` dagi `[font]` ostida, yoki butun mavzuni saqlaydigan va `colors.toml` o'rnini oladigan `theme.toml` ga ega mavzu uchun `[shell.font]` ostida. Terminal odamlar tanlagan shriftni saqlaydi, `theme.toml` da `[terminal]` ostida `font` mavjud bo'lgan holat bundan mustasno.
 
 ### Omarchy qamrab olmaydigan ilovalarni mavzulashtirish
 
-Agar yuqoridagi ro'yxatda bo'lmagan ilovadan foydalansangiz, shablon yordamida Omarchy ga uni mavzulashtirishni o'zingiz o'rgatishingiz mumkin. `~/.config/omarchy/themed/` ichiga u yaratadigan konfiguratsiya nomiga `.tpl` kengaytmasini qo'shib nomlangan fayl tashlang va konfiguratsiyani `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` dan `{{ color15 }}` gacha va palitraning qolgan qismini o'rinbosarlar sifatida yozing. Har safar mavzuni almashtirganingizda fayl o'sha mavzu ranglari bilan qayta yaratiladi.
+Agar yuqoridagi ro'yxatda bo'lmagan ilovadan foydalansangiz, shablon yordamida Omarchy ga uni o'zingiz mavzulashtirishni o'rgatishingiz mumkin. `~/.config/omarchy/themed/` ga u yaratadigan konfiguratsiya nomi bilan atalgan va `.tpl` kengaytmasiga ega fayl tashlang va konfiguratsiyani `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` dan `{{ color15 }}` gacha va palitraning qolgan qismini o'rinbosarlar sifatida yozing. Har safar mavzuni almashtirganingizda fayl shu mavzu ranglari bilan qayta yaratiladi.
 
-O'sha papkada nusxa olish uchun to'liq izohlangan `alacritty.toml.tpl.sample` bor. U foydalanishingiz mumkin bo'lgan har bir o'zgaruvchini, shuningdek ranglarini `#` siz yoki o'nlik RGB sifatida istaydigan ilovalar uchun `_strip` va `_rgb` modifikatorlarini sanab o'tadi. Shablonlaringiz Omarchy nikidan ustun turadi, shuning uchun bundan o'rnatilgan ilova qanday mavzulashtirilishini bekor qilish uchun ham foydalanishingiz mumkin.
+O'sha papkada nusxa olish uchun to'liq izohlangan `alacritty.toml.tpl.sample` bor. U siz ishlatishingiz mumkin bo'lgan har bir o'zgaruvchini, shuningdek ranglarini `#` siz yoki o'nlik RGB sifatida xohlaydigan ilovalar uchun `_strip` va `_rgb` modifikatorlarini sanab o'tadi. Shablonlaringiz Omarchy nikidan ustun turadi, shuning uchun bundan o'rnatilgan ilova qanday mavzulashtirilishini bekor qilish uchun ham foydalanishingiz mumkin.
 
-### Mavzuingizni tarqatish
+### Mavzungizni tarqatish
 
-Mavzuingizni ulashish uchun uni GitHub kabi ochiq git serveriga joylang. Shunda odamlar uni Omarchy menyusidagi (`Super + Space`) _Appearance > Theme > Install_ orqali o'sha URL bilan o'rnatishlari mumkin.
+Mavzungizni ulashish uchun uni GitHub kabi ochiq git serveriga joylang. Shunda odamlar uni Omarchy menyusidagi (`Super + Space`) _Appearance > Theme > Install_ yordamida o'sha URL bilan o'rnatishlari mumkin.
 
-Repozitoriyani `omarchy-[themename]-theme` deb nomlang, shunda mavzu o'rnatilgandan keyin mavzu tanlash menyusida to'g'ri, faqat `[themename]` sifatida ko'rinadi. O'sha `[themename]` mavzuning katalog nomiga aylanadi, shuning uchun uning qoidalari bor:
+Repozitoriyani `omarchy-[themename]-theme` deb nomlang, shunda mavzu o'rnatilgandan keyin mavzu tanlash menyusida shunchaki `[themename]` sifatida to'g'ri ko'rinadi. O'sha `[themename]` mavzuning katalog nomiga aylanadi, shuning uchun uning qoidalari bor:
 
 - U harf, raqam yoki pastki chiziq bilan boshlanishi kerak.
 - Qolgan qismida harflar, raqamlar, `.`, `_`, `+` va `-` bo'lishi mumkin.
-- Katta harflar siz uchun kichik harflarga aylantiriladi.
+- Bosh harflar siz uchun kichik harflarga aylantiriladi.
 - Bo'sh joy, qo'shtirnoq yoki inglizcha bo'lmagan belgi kabi boshqa har qanday narsa o'rnatish paytida rad etiladi.
 
-Shunday qilib `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` va `omarchy-c++-theme` larning hammasi muammosiz o'rnatiladi.
+Shunday qilib, `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` va `omarchy-c++-theme` larning barchasi muammosiz o'rnatiladi.
 
-Mavzuingiz [omarchy-site repozitoriyasiga](https://github.com/omacom-io/omarchy-site) pull request yuborish orqali [qo'shimcha mavzular sahifasiga](https://omarchy.org/themes/) qo'shilishini ta'minlashingiz mumkin.
+Mavzungizni [qo'shimcha mavzular sahifasi](https://omarchy.org/themes/) ga qo'shishingiz mumkin, buning uchun [omarchy-site repozitoriyasi](https://github.com/omacom-io/omarchy-site) ga pull request yuboring.
 
 ### O'rnatilgan mavzu nimalarni o'z ichiga olishi mumkin
 
-Birovning mavzusini o'rnatish ish stolingiz qanday ko'rinishini o'zgartirishi kerak, hech qachon u nimani ishga tushirishini emas. Shuning uchun Omarchy ikki xil mavzuga boshqacha munosabatda bo'ladi:
+Birovning mavzusini o'rnatish ish stolingiz ko'rinishini o'zgartirishi kerak, u nima ishga tushirishini hech qachon emas. Shuning uchun Omarchy ikki xil mavzuga boshqacha munosabatda bo'ladi:
 
-- `~/.config/omarchy/themes` ichida **o'zingiz yozgan mavzu** dilingizdagini o'z ichiga olishi mumkin. Bu sizning mashinangiz va sizning faylingiz, Omarchy uning hammasini qo'llaydi.
-- `omarchy theme install` bilan **birovning repozitoriyasidan o'rnatilgan mavzu** rang bo'lgan hamma narsani saqlab qoladi va mashinangizda kod ishga tushiradigan bir hovuch fayllarni yo'qotadi.
+- `~/.config/omarchy/themes` da **o'zingiz yozgan mavzu** xohlagan narsangizni o'z ichiga olishi mumkin. Bu sizning mashinangiz va sizning faylingiz, Omarchy esa uning hammasini qo'llaydi.
+- `omarchy theme install` bilan **birovning repozitoriyasidan o'rnatilgan mavzu** rang bo'lgan hamma narsani saqlaydi va mashinangizda kod ishga tushiradigan bir nechta faylni yo'qotadi.
 
-O'rnatilgan mavzudan nimalar tashlab yuboriladi va nima uchun:
+O'rnatilgan mavzudan nima tashlab yuboriladi va nima uchun:
 
 | Fayl | Nega tashlab yuboriladi |
 | --- | --- |
-| Har qanday `.lua` fayl | Mavzuning `hyprland.lua` si — kirish paytida kompozitoringiz ishga tushiradigan Lua |
+| Har qanday `.lua` fayl | Mavzuning `hyprland.lua` si — tizimga kirganingizda kompozitoringiz ishga tushiradigan Lua |
 | Terminal konfiguratsiyalari (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | Terminal konfiguratsiyasi terminalingiz ishga tushiradigan dasturni nomlaydi |
 | `vscode.json` | U o'rnatiladigan VSCode kengaytmasini nomlaydi |
 
-Agar mavzuda `theme.toml` bo'lmasa, qolgan hamma narsa mavzu muallifi yozganidek aynan ishlayveradi: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, fon rasmlari, oldindan ko'rishlar va har qanday ikonkalar, kursorlar, ekran saqlovchisi va shriftlarning hammasi saqlanib qoladi. Faqat tashlab yuborilgan narsalar mashinangizda `colors.toml` dan qayta yaratiladi. Shuning uchun mavzu tarqatayotgan bo'lsangiz, uni o'sha fayllar atrofida qurmang. Xuddi o'sha ko'rinishlarni buning o'rniga `theme.toml` ichiga joylang, shunda ular uni o'rnatgan har bir kishi uchun ishlaydi.
+Agar mavzuda `theme.toml` bo'lmasa, qolgan hamma narsa mavzu muallifi yozganidek aynan ishlaydi: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, fonlar, oldindan ko'rishlar hamda har qanday belgilar, kursorlar, ekran saqlagichi va shriftlar saqlanib qoladi. Faqat tashlab yuborilgan narsalar mashinangizda `colors.toml` dan qayta yaratiladi. Shuning uchun, agar mavzu tarqatayotgan bo'lsangiz, uni shu fayllar atrofida qurmang. Xuddi shu ko'rinishlarni uning o'rniga `theme.toml` ga joylang, shunda ular uni o'rnatgan har bir kishi uchun ishlaydi.
 
-Omarchy ikki xilni mavzu ichida o'zining git repozitoriyasi bor-yo'qligiga qarab ajratadi, bu `omarchy theme install` klonlaganda ortda qoldiradigan narsadir.
+Omarchy ikki turni mavzuning ichida o'zining git repozitoriyasi bor-yo'qligi bilan ajratadi, bu `omarchy theme install` klonlaganda ortda qoldiradigan narsadir.
 
 ## Butun mavzu uchun bitta fayl
 
-`theme.toml` hammasini o'zida saqlashi mumkin: ranglarni, terminallar qanchalik shaffofligini, oynalar joylashuvini, bo'shliqlarni, burchaklarni, soyalarni, animatsiyalarni, sarlavha panellarini va rasm ramkalarini, panelni, menyuni va panellarni, sichqoncha kursorlarini va About dagi logotipni. U panelni, dokni va ish stolidagi ikonkalarni ham tartibga solishi mumkin, boshqa mavzuga o'tganingizda siznikilar qaytib keladi. Shunda uning yonida faqat rasmlar turadi, eski fayllar esa e'tiborga olinmaydi. U mavzuning yorug' va qorong'u versiyasini ham o'zida saqlashi mumkin:
+`theme.toml` hamma narsani saqlashi mumkin: ranglarni, terminallar qanchalik shaffofligini, oynalar joylashuvini, bo'shliqlarni, burchaklarni, soyalarni, animatsiyalarni, sarlavha panellarini va rasm ramkalarini, panelni, menyuni va panellarni, sichqoncha kursorlarini hamda About dagi logotipni. U panelni, dokni va ish stolidagi belgilarni ham tartibga solishi mumkin, siznikilar esa boshqa mavzuga o'tganingizda qaytadi. Shunda faqat rasmlar uning yonida o'tiradi, eski fayllar esa e'tiborga olinmaydi. U mavzuning yorug' va qorong'i versiyasini ham saqlashi mumkin:
 
 ```toml
 [theme]
@@ -108,4 +108,4 @@ accent = "#2e7de9"
 # and the rest of the palette
 ```
 
-Ular orasida `omarchy theme mode light` va `omarchy theme mode dark` bilan almashing. [Har bir sozlama shu yerda keltirilgan](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md#themetoml).
+Ular o'rtasida `omarchy theme mode light` va `omarchy theme mode dark` bilan almashing. [Har bir sozlama shu yerda sanab o'tilgan](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md#themetoml).

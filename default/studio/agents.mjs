@@ -431,7 +431,7 @@ export function buildAgentCommand(agent, prompt, sessionId, model, env) {
     const args = ['run', '--format', 'json'];
     if (safeModel) args.push('--model', safeModel);
     if (sessionId) args.push('--session', sessionId);
-    args.push(prompt);
+    args.push('--', prompt);
     return { cmd: 'opencode', args, env, format: 'opencode' };
   }
   if (agent === 'pi' || agent === 'local') {
@@ -446,7 +446,7 @@ export function buildAgentCommand(agent, prompt, sessionId, model, env) {
     } else if (safeModel) {
       args.push('--model', safeModel);
     }
-    args.push(prompt);
+    args.push('--', prompt);
     return { cmd: 'pi', args, env, format: 'pi' };
   }
   return null;

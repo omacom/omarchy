@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -1961,6 +1962,83 @@ func TestResolveESPAndWriteCredentials(t *testing.T) {
 	}
 }
 
+func TestSplashPictureQOIRoundTripAndValidation(t *testing.T) {
+	// Exercise every QOI opcode: RUN, INDEX, DIFF, LUMA, and literal RGB.
+	w, h := 40, 20
+	rgb := make([]byte, w*h*3)
+	for y := range h {
+		for x := range w {
+			off := (y*w + x) * 3
+			switch {
+			case y < 4:
+				// Long flat run across >62 pixels
+				rgb[off], rgb[off+1], rgb[off+2] = 0xf0, 0xf0, 0xf0
+			case y < 8:
+				// Small +/-1..2 channel steps (QOI_OP_DIFF)
+				rgb[off], rgb[off+1], rgb[off+2] = byte(100+x), byte(120+x%3), byte(200-x%2)
+			case y < 12:
+				// Wider green-correlated steps (QOI_OP_LUMA)
+				rgb[off], rgb[off+1], rgb[off+2] = byte(40+x*5), byte(40+x*5+2), byte(40+x*5-2)
+			default:
+				// Arbitrary literal RGB + repeated palette hits (QOI_OP_RGB / QOI_OP_INDEX)
+				rgb[off], rgb[off+1], rgb[off+2] = byte((x*73+y*19)&0xff), byte((x*29+y*53)&0xff), byte((x*11+y*97)&0xff)
+			}
+		}
+	}
+
+	qoi := encodeQOI(w, h, rgb)
+	dw, dh, decoded, rest, err := decodeQOI(qoi, splashUnlockWidth, splashUnlockHeight)
+	if err != nil {
+		t.Fatalf("decodeQOI failed: %v", err)
+	}
+	if dw != w || dh != h || !bytes.Equal(decoded, rgb) || len(rest) != 0 {
+		t.Fatalf("QOI round-trip mismatch: got %dx%d equal=%v", dw, dh, bytes.Equal(decoded, rgb))
+	}
+
+	// PNG output from QOI succeeds for both unlock and shutdown.
+	if pngData, err := splashPicturePNGs(qoi, false); err != nil || !bytes.HasPrefix(pngData[0], []byte("\x89PNG\r\n\x1a\n")) {
+		t.Fatalf("splashPicturePNGs unlock QOI failed: err=%v len=%d", err, len(pngData))
+	}
+	if pngData, err := splashPicturePNGs(qoi, true); err != nil || !bytes.HasPrefix(pngData[0], []byte("\x89PNG\r\n\x1a\n")) {
+		t.Fatalf("splashPicturePNGs shutdown QOI failed: err=%v len=%d", err, len(pngData))
+	}
+
+	// Frames of one size: all for the shutdown screen, the first for the login screen.
+	frames := bytes.Repeat(qoi, splashMaxFrames)
+	for shutdown, want := range map[bool]int{false: 1, true: splashMaxFrames} {
+		if pictures, err := splashPicturePNGs(frames, shutdown); err != nil || len(pictures) != want {
+			t.Errorf("shutdown=%v frames: got %d, want %d, err=%v", shutdown, len(pictures), want, err)
+		}
+	}
+
+	// Reject malformed QOI streams.
+	bad := [][]byte{
+		qoi[:len(qoi)-1],                // truncated trailer
+		append(slices.Clone(qoi), 0x00), // trailing garbage
+		append([]byte("qoif\x00\x00\x00\x01\x00\x00\x00\x01\x04\x00\xfe\x01\x02\x03"), qoiEndMarker[:]...),     // 4 channels
+		append([]byte("qoif\x00\x00\x00\x01\x00\x00\x00\x01\x03\x00\xff\x01\x02\x03\xff"), qoiEndMarker[:]...), // RGBA op
+		append([]byte("qoif\x00\x00\x00\x02\x00\x00\x00\x01\x03\x00\xc5"), qoiEndMarker[:]...),                 // run overflow
+		append(slices.Clone(frames), qoi...),                                               // too many frames
+		append(slices.Clone(qoi), encodeQOI(h, w, rgb)...),                                 // frames that differ in size
+		bytes.Repeat(encodeQOI(1920, 1200, make([]byte, 1920*1200*3)), 4),                  // too many pixels
+		append([]byte("qoif\x00\x00\x07\x81\x00\x00\x00\x01\x03\x00"), qoiEndMarker[:]...), // width 1921 > 1920
+	}
+	for i, b := range bad {
+		if _, err := splashPicturePNGs(b, false); err == nil {
+			t.Errorf("bad QOI case %d unexpectedly succeeded", i)
+		}
+	}
+
+	// Shutdown refuses dimensions larger than 960x540 while unlock accepts up to 1920x1200.
+	wide := encodeQOI(1000, 10, make([]byte, 1000*10*3))
+	if _, err := splashPicturePNGs(wide, false); err != nil {
+		t.Fatalf("unlock should accept 1000x10 QOI: %v", err)
+	}
+	if _, err := splashPicturePNGs(wide, true); err == nil {
+		t.Fatal("shutdown should reject 1000x10 QOI (>960)")
+	}
+}
+
 func TestStagedBackgroundSelectionAndVideoSnapshots(t *testing.T) {
 	t.Setenv("OMARCHY_THEME_KEEP_BACKGROUND", "")
 	tmp := t.TempDir()
@@ -2225,5 +2303,309 @@ func TestSetSplashPlymouthThemeSkipBehavior(t *testing.T) {
 				t.Fatalf("omarchy-theme-set-splash-colors args = %q, want %q", got, tc.wantCall)
 			}
 		})
+	}
+}
+
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && (os.Args[1] == "_cleanup-snapshots" || os.Args[1] == "_detached-retint") {
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+func writeBashStub(t *testing.T, dir, name, body string) string {
+	t.Helper()
+	p := filepath.Join(dir, name)
+	if err := os.WriteFile(p, []byte("#!/bin/bash\n"+body+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func setupCmdSetTestEnv(t *testing.T, themeName string, bgFiles ...string) (home, omarchy, stubDir string) {
+	t.Helper()
+	tmp := t.TempDir()
+	home = filepath.Join(tmp, "home")
+	omarchy = filepath.Join(tmp, "omarchy")
+	stubDir = filepath.Join(tmp, "bin")
+
+	themeDir := filepath.Join(omarchy, "themes", themeName)
+	os.MkdirAll(filepath.Join(themeDir, "backgrounds"), 0o755)
+	os.MkdirAll(filepath.Join(omarchy, "default/themed"), 0o755)
+	os.MkdirAll(filepath.Join(home, ".local/state/omarchy/current/theme/backgrounds"), 0o755)
+	os.MkdirAll(stubDir, 0o755)
+
+	os.WriteFile(filepath.Join(themeDir, "colors.toml"), []byte("background = \"#1a1b26\"\nforeground = \"#a9b1d6\"\n"), 0o644)
+	for _, bg := range bgFiles {
+		os.WriteFile(filepath.Join(themeDir, "backgrounds", bg), []byte("img\n"), 0o644)
+	}
+
+	prevBG := filepath.Join(home, ".local/state/omarchy/current/theme/backgrounds/old.png")
+	os.WriteFile(prevBG, []byte("old-img\n"), 0o644)
+	os.Symlink(prevBG, filepath.Join(home, ".local/state/omarchy/current/background"))
+
+	for _, name := range append(append(slices.Clone(visibleThemeCommands), otherThemeCommands...),
+		"omarchy-restart-hyprctl", "omarchy-theme-bg-cache", "omarchy-hook",
+		"omarchy-i18n", "omarchy-notification-send") {
+		writeBashStub(t, stubDir, name, "exit 0")
+	}
+
+	t.Setenv("HOME", home)
+	t.Setenv("OMARCHY_PATH", omarchy)
+	t.Setenv("OMARCHY_PACKAGED_THEMES_PATH", filepath.Join(tmp, "packaged"))
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(tmp, "run"))
+	t.Setenv("OMARCHY_THEME_HEADLESS", "")
+	t.Setenv("OMARCHY_THEME_OFFLINE", "")
+	t.Setenv("OMARCHY_THEME_SKIP_BACKGROUND", "")
+	t.Setenv("OMARCHY_THEME_WAIT", "1")
+	t.Setenv("PATH", stubDir)
+	return home, omarchy, stubDir
+}
+
+func TestCmdSetReapsIntroPrepareOnEarlyError(t *testing.T) {
+	t.Run("cmdset_early_error", func(t *testing.T) {
+		home, _, stubDir := setupCmdSetTestEnv(t, "alpha", "bg.png")
+		pidFile := filepath.Join(t.TempDir(), "intro-prepare.pid")
+
+		writeBashStub(t, stubDir, "hyprctl", `echo '{"bool":true}'`)
+		writeBashStub(t, stubDir, "omarchy-theme-bg-boot-intro", fmt.Sprintf("echo %q", filepath.Join(home, "intro.mp4")))
+		writeBashStub(t, stubDir, "owe", fmt.Sprintf(`if [[ $1 == "intro-prepare" ]]; then
+  echo "$$" > %q
+  exec /bin/sleep 30
+fi
+exit 1`, pidFile))
+		writeBashStub(t, stubDir, "omarchy-shell", "exit 0")
+		writeBashStub(t, stubDir, "omarchy-theme-set-templates", fmt.Sprintf(`for ((i = 0; i < 200; i++)); do
+  [[ -s %q ]] && break
+  /bin/sleep 0.01
+done
+exit 1`, pidFile))
+
+		err := cmdSet([]string{"alpha"}, cmdIO{stdin: strings.NewReader(""), stdout: io.Discard, stderr: io.Discard})
+		if err == nil {
+			t.Fatal("expected cmdSet to fail when omarchy-theme-set-templates fails")
+		}
+
+		data, readErr := os.ReadFile(pidFile)
+		if readErr != nil {
+			t.Fatalf("owe intro-prepare did not record pid: %v", readErr)
+		}
+		pid, convErr := strconv.Atoi(strings.TrimSpace(string(data)))
+		if convErr != nil || pid <= 0 {
+			t.Fatalf("invalid intro-prepare pid %q: %v", string(data), convErr)
+		}
+
+		if err := syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+			t.Fatalf("intro-prepare pid %d still exists (running or zombie) after early cmdSet error: kill(0)=%v", pid, err)
+		}
+		snaps, _ := filepath.Glob(filepath.Join(home, ".cache/omarchy/background-transitions/previous-*"))
+		if len(snaps) > 0 {
+			t.Fatalf("leftover snapshot files after early cmdSet error: %v", snaps)
+		}
+	})
+
+	t.Run("set_theme_background_no_background", func(t *testing.T) {
+		tmp := t.TempDir()
+		stubDir := filepath.Join(tmp, "bin")
+		currentTheme := filepath.Join(tmp, "current/theme")
+		os.MkdirAll(stubDir, 0o755)
+		os.MkdirAll(currentTheme, 0o755)
+		writeBashStub(t, stubDir, "omarchy-i18n", "echo msg")
+		writeBashStub(t, stubDir, "omarchy-notification-send", "exit 0")
+		writeBashStub(t, stubDir, "omarchy-shell", "exit 0")
+		t.Setenv("PATH", stubDir)
+
+		introCmd := exec.Command("/bin/sleep", "30")
+		if err := introCmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		pid := introCmd.Process.Pid
+		t.Cleanup(func() {
+			if introCmd.ProcessState == nil {
+				_ = introCmd.Process.Kill()
+				_ = introCmd.Wait()
+			}
+		})
+
+		setThemeBackground(bgTransitionParams{
+			themeName:       "empty",
+			currentTheme:    currentTheme,
+			currentBGLink:   filepath.Join(tmp, "current/background"),
+			bgStatePath:     filepath.Join(tmp, "state"),
+			bgCachePath:     filepath.Join(tmp, "cache"),
+			chosenBG:        filepath.Join(tmp, "missing.png"),
+			themeBGCover:    true,
+			introPrepareCmd: introCmd,
+		}, cmdIO{stdout: io.Discard, stderr: io.Discard})
+
+		if err := syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
+			t.Fatalf("introPrepareCmd pid %d still exists after no-background return: kill(0)=%v", pid, err)
+		}
+	})
+}
+
+func TestCmdSetJoinsBackgroundPrepare(t *testing.T) {
+	t.Run("waits_before_theme_transition", func(t *testing.T) {
+		_, _, stubDir := setupCmdSetTestEnv(t, "alpha", "bg.png")
+		eventLog := filepath.Join(t.TempDir(), "ipc.log")
+
+		writeBashStub(t, stubDir, "hyprctl", `echo '{"bool":false}'`)
+		writeBashStub(t, stubDir, "owe", "exit 1")
+		writeBashStub(t, stubDir, "omarchy-theme-set-templates", "exit 0")
+		writeBashStub(t, stubDir, "omarchy-shell", fmt.Sprintf(`if [[ $1 == "background" && $2 == "prepare" ]]; then
+  /bin/sleep 0.15
+  if [[ -f $3 ]]; then
+    echo "prepare-done" >> %q
+  else
+    echo "prepare-missing" >> %q
+  fi
+elif [[ $1 == "background" && $2 == "themeTransition" ]]; then
+  echo "transition" >> %q
+fi
+exit 0`, eventLog, eventLog, eventLog))
+
+		if err := cmdSet([]string{"alpha"}, cmdIO{stdin: strings.NewReader(""), stdout: io.Discard, stderr: io.Discard}); err != nil {
+			t.Fatalf("cmdSet failed: %v", err)
+		}
+
+		got, err := os.ReadFile(eventLog)
+		if err != nil {
+			t.Fatalf("read eventLog: %v", err)
+		}
+		lines := strings.Fields(string(got))
+		want := []string{"prepare-done", "transition"}
+		if !slices.Equal(lines, want) {
+			t.Fatalf("IPC order = %v, want %v (prepare must complete before themeTransition)", lines, want)
+		}
+	})
+
+	t.Run("cancels_before_unlink_when_chosen_changes", func(t *testing.T) {
+		home, _, stubDir := setupCmdSetTestEnv(t, "alpha", "a.png", "b.png")
+		pidFile := filepath.Join(t.TempDir(), "prep.pid")
+
+		writeBashStub(t, stubDir, "hyprctl", `echo '{"bool":false}'`)
+		writeBashStub(t, stubDir, "owe", "exit 1")
+		writeBashStub(t, stubDir, "omarchy-shell", fmt.Sprintf(`if [[ $1 == "background" && $2 == "prepare" ]]; then
+  echo "$$" > %q
+  exec /bin/sleep 30
+fi
+exit 0`, pidFile))
+		nextBG := filepath.Join(nextThemeDir(), "backgrounds", "a.png")
+		writeBashStub(t, stubDir, "omarchy-theme-set-templates", fmt.Sprintf(`for ((i = 0; i < 200; i++)); do
+  [[ -s %q ]] && break
+  /bin/sleep 0.01
+done
+/bin/rm -f %q
+exit 0`, pidFile, nextBG))
+
+		start := time.Now()
+		if err := cmdSet([]string{"alpha"}, cmdIO{stdin: strings.NewReader(""), stdout: io.Discard, stderr: io.Discard}); err != nil {
+			t.Fatalf("cmdSet failed: %v", err)
+		}
+		elapsed := time.Since(start)
+
+		data, err := os.ReadFile(pidFile)
+		if err != nil {
+			t.Fatalf("background prepare did not record pid: %v", err)
+		}
+		pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+		if err != nil || pid <= 0 {
+			t.Fatalf("invalid prepare pid %q: %v", string(data), err)
+		}
+
+		if err := syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+			t.Fatalf("background prepare pid %d still exists after unlink/return: kill(0)=%v", pid, err)
+		}
+		linked, err := os.Readlink(filepath.Join(home, ".local/state/omarchy/current/background"))
+		if err != nil || filepath.Base(linked) != "b.png" {
+			t.Fatalf("background link = %q (%v), want fallback b.png", linked, err)
+		}
+		if elapsed > 1500*time.Millisecond {
+			t.Fatalf("cmdSet waited %v instead of cancelling obsolete background prepare immediately", elapsed)
+		}
+	})
+
+	t.Run("cancels_on_early_cmdset_error", func(t *testing.T) {
+		home, _, stubDir := setupCmdSetTestEnv(t, "alpha", "bg.png")
+		pidFile := filepath.Join(t.TempDir(), "prep-early.pid")
+
+		writeBashStub(t, stubDir, "hyprctl", `echo '{"bool":false}'`)
+		writeBashStub(t, stubDir, "owe", "exit 1")
+		writeBashStub(t, stubDir, "omarchy-shell", fmt.Sprintf(`if [[ $1 == "background" && $2 == "prepare" ]]; then
+  echo "$$" > %q
+  exec /bin/sleep 30
+fi
+exit 0`, pidFile))
+		writeBashStub(t, stubDir, "omarchy-theme-set-templates", fmt.Sprintf(`for ((i = 0; i < 200; i++)); do
+  [[ -s %q ]] && break
+  /bin/sleep 0.01
+done
+exit 1`, pidFile))
+
+		if err := cmdSet([]string{"alpha"}, cmdIO{stdin: strings.NewReader(""), stdout: io.Discard, stderr: io.Discard}); err == nil {
+			t.Fatal("expected cmdSet to fail when templates fail")
+		}
+
+		data, err := os.ReadFile(pidFile)
+		if err != nil {
+			t.Fatalf("background prepare did not record pid: %v", err)
+		}
+		pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+		if err != nil || pid <= 0 {
+			t.Fatalf("invalid prepare pid %q: %v", string(data), err)
+		}
+
+		if err := syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+			t.Fatalf("background prepare pid %d still exists after early cmdSet error: kill(0)=%v", pid, err)
+		}
+		snaps, _ := filepath.Glob(filepath.Join(home, ".cache/omarchy/background-transitions/*"))
+		if len(snaps) > 0 {
+			t.Fatalf("leftover snapshot files after early cmdSet error: %v", snaps)
+		}
+	})
+}
+
+type forbiddenReader struct {
+	read atomic.Bool
+}
+
+func (r *forbiddenReader) Read([]byte) (int, error) {
+	r.read.Store(true)
+	return 0, io.EOF
+}
+
+func TestRunParallelCommandsConcurrentNonFileStdin(t *testing.T) {
+	stubDir := t.TempDir()
+	cmds := []string{"stub-a", "stub-b", "stub-c", "stub-d"}
+	for _, name := range cmds {
+		writeBashStub(t, stubDir, name, "exit 0")
+	}
+	t.Setenv("PATH", stubDir)
+
+	// Verify with strings.NewReader (triggers -race if shared across goroutines).
+	failed := runParallelCommands(cmds, cmdIO{
+		stdin:  strings.NewReader("shared-input"),
+		stdout: io.Discard,
+		stderr: io.Discard,
+	})
+	if len(failed) != 0 {
+		t.Fatalf("runParallelCommands(strings.Reader) failed = %v, want none", failed)
+	}
+
+	// Verify deterministically without -race that a non-*os.File stdin is never read by parallel children.
+	var r forbiddenReader
+	failed = runParallelCommands(cmds, cmdIO{
+		stdin:  &r,
+		stdout: io.Discard,
+		stderr: io.Discard,
+	})
+	if len(failed) != 0 {
+		t.Fatalf("runParallelCommands(forbiddenReader) failed = %v, want none", failed)
+	}
+	if r.read.Load() {
+		t.Fatal("runParallelCommands passed shared non-*os.File stdin to parallel commands")
 	}
 }

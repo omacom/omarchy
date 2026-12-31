@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Work web pages in the agent's own browser, the person's default one with a separate profile, on the agent's workspace, driven over its DevTools pipe, out of the person's way; --json on any verb prints JSON for programs
-# omarchy:subcommand=do <goal> [--start url] [--model name] [--url address] [--max-steps n] — Have a local language model do a whole task on the web, many steps to a reply
+# omarchy:subcommand=do <goal> [--start url] [--model name] [--url address] [--max-steps n] [--talk] — Have a local language model do a whole task on the web, many steps to a reply
 # omarchy:subcommand=open <url> [--new-tab] — Open a page, starting the browser if it is not running, and list its controls in view
 # omarchy:subcommand=controls [--all] [--find text] [--role role] [--limit n] — List the page's links, buttons and fields in view by number, or with --all, --find or --role the whole page's
 # omarchy:subcommand=press <number|name> [--role role] [--text text|-] [--enter] [--new-password] [--confirm [--about text]] [--no-changes] — Press a control by its number or name, fill a field or choose an option with --text, or fill a sign-up with a password it makes and saves
@@ -11,7 +11,7 @@
 # omarchy:subcommand=type <text|-> [--no-changes] — Type text where the page's focus is
 # omarchy:subcommand=key <combo>... [--confirm] [--no-changes] — Press key combos in the page
 # omarchy:subcommand=scroll <notches> — Scroll the page by wheel notches, positive down, and list the controls then in view
-# omarchy:subcommand=read [--limit chars] — Read the page's text
+# omarchy:subcommand=read [url...] [--limit chars] — Read the page's text, or that of up to six others at once without leaving it
 # omarchy:subcommand=back — Go back a page
 # omarchy:subcommand=forward — Go forward a page
 # omarchy:subcommand=reload — Reload the page
@@ -25,4 +25,4 @@
 # omarchy:subcommand=quit — Close the agent's browser
 # omarchy:examples=omarchy agent browser open example.com | omarchy agent browser press 'More information' | omarchy agent browser press Search --text 'night light' --enter | omarchy agent browser controls --find price | omarchy agent browser read | omarchy agent browser screenshot --full | omarchy agent browser do "How many copies of Rework are on the shelf?" --start library.example
 
-PYTHONPATH="$OMARCHY_PATH/default/computer${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_computer.browser "$@"
+exec omarchy-computer-core browser "$@"
