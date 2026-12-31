@@ -321,6 +321,25 @@ check(#applied == 0, "cancels pending undock with zero modesets on brief dropout
 ' || fail "monitor settings cancel undock on brief external dropout"
 pass "monitor settings cancel undock on brief external dropout"
 
+# Connecting a mirrored external display during the undock grace period does
+# not count as docked and must not cancel the pending scale restoration.
+run_lua '
+plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { width = 5120, height = 2880, refresh_rate = 60, scale = 2, x = 0, y = 0 })
+plug("eDP-1", "LG Display 0x0804", { width = 2880, height = 1800, refresh_rate = 120, scale = 2, x = 2560, y = 0 })
+load_module()
+applied, env, timers = {}, {}, {}
+unplug("DP-2")
+handlers["monitor.removed"]({ name = "DP-2" })
+check(#timers == 1 and timers[1].opts.timeout == 3000, "schedules grace timer when extended display leaves")
+plug("HDMI-A-1", "Projector", { width = 1920, height = 1080, refresh_rate = 60, scale = 1, x = 0, y = 0, is_mirror = true })
+handlers["monitor.added"]({ name = "HDMI-A-1", is_mirror = true })
+check(#applied == 0, "connecting a mirror does not modeset immediately")
+fire_timers()
+check(#applied == 1 and applied[1].output == "eDP-1" and applied[1].scale == 1.25, "mirror arrival keeps pending undock alive and restores undocked scale")
+check(env.GDK_SCALE == "1", "updates GDK_SCALE to undocked scale after mirror-interrupted grace")
+' || fail "monitor settings do not cancel undock when a mirrored external display arrives"
+pass "monitor settings keep pending undock alive when a mirrored external display arrives"
+
 # Sleep DP drop: no modesets while the panel is asleep; waking grants a full
 # 3000 ms post-wake grace so a returning monitor cancels undock, while a
 # still-absent monitor switches to the undocked scale once the grace expires.

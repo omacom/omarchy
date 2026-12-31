@@ -383,7 +383,10 @@ end)
 hl.on("monitor.added", function(monitor)
   local name = monitor and monitor.name
   if name and not is_internal(name) and name ~= "FALLBACK" then
-    cancel_pending_undock()
+    local monitors = get_monitors()
+    if monitors and has_external(monitors) then
+      cancel_pending_undock()
+    end
   end
   M.apply(false, name)
 end)
