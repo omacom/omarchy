@@ -1038,7 +1038,10 @@ Panel {
     var state = addChecks[id] || ""
     if (state === "") return
     addProvider = id
-    if (state === "additional") addStage = "name"
+    var current = usage.providerRecord(id)
+    // A lone account whose sign-in lapsed may have no section to renew it from.
+    if (state === "additional" && needsSignIn(current) && current.accounts.length < 2) signInAgain(current, null)
+    else if (state === "additional") addStage = "name"
     else startAdd("")
   }
 
