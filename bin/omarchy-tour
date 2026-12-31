@@ -5,9 +5,17 @@
 # omarchy:examples=omarchy tour
 
 # --available only answers whether Omi can run on this machine, with its exit status.
-if [[ ${1:-} == "--available" ]]; then
+available() {
   omarchy-voice doctor --json | jq -e '.speech_ready and .voice_model.fit_reason == ""' >/dev/null
+}
+
+if [[ ${1:-} == "--available" ]]; then
+  available
   exit
+fi
+
+if ! available; then
+  exec omarchy-notification-send -g  "$(omarchy-i18n voice.machineUnsupported)"
 fi
 
 omarchy-voice stop
