@@ -859,16 +859,7 @@
   "dock.backgroundAuto": "Auto",
   "dock.backgroundClear": "Clear",
   "dock.backgroundGlassy": "Glassy",
-  "voice.error": "Voice Error",
-  "voice.idle": "Idle",
-  "voice.listening": "Listening",
-  "voice.speaking": "Speaking",
   "voice.confirmDirectory": "In %1",
-  "voice.tasks": {
-    "one": "%1 task",
-    "other": "%1 tasks"
-  },
-  "voice.thinking": "Thinking",
   "vm.title": "Omamox",
   "vm.openApp": "Open Omamox (O)",
   "vm.newVm": "New VM (N)",

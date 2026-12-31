@@ -93,6 +93,10 @@ omarchy_leaf_platform() {
       hardware/anduril/* | \
       hardware/acer/fix-acer-aspire-16-ai-speakers.sh | \
       hardware/acer/fix-acer-aspire-16-ai-boot.sh | \
+      hardware/acer/fix-acer-swift-spin-14-ai-boot.sh | \
+      hardware/acer/fix-acer-swift-spin-14-ai-audio.sh | \
+      hardware/acer/fix-acer-swift-spin-14-ai-sleep.sh | \
+      hardware/dell/fix-dell-xps13-9345-camera.sh | \
       hardware/asus/fix-asus-zenbook-a16-speakers.sh | \
       hardware/asus/fix-asus-zenbook-a16-boot.sh | \
       hardware/asus/fix-asus-zenbook-a16-nvme.sh | \
@@ -112,6 +116,7 @@ omarchy_leaf_platform() {
       hardware/hp/fix-hp-omnibook-3-16-ct0-speakers.sh | \
       hardware/hp/fix-hp-omnibook-5-sleep.sh | \
       hardware/hp/fix-hp-omnibook-ultra-14-speakers.sh | \
+      hardware/hp/fix-hp-omnibook-ultra-14-boot.sh | \
       hardware/hp/fix-hp-omnibook-ultra-14-sleep.sh | \
       hardware/hp/fix-hp-omnibook-x14-boot.sh | \
       hardware/hp/fix-hp-omnibook-x14-kr1-sleep.sh | \

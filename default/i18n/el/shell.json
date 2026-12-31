@@ -896,15 +896,6 @@
   },
   "vm.warming": "Προθέρμανση…",
   "voice.confirmDirectory": "Στο %1",
-  "voice.error": "Σφάλμα φωνής",
-  "voice.idle": "Αναμονή",
-  "voice.listening": "Ακρόαση",
-  "voice.speaking": "Ομιλία",
-  "voice.tasks": {
-    "one": "%1 εργασία",
-    "other": "%1 εργασίες"
-  },
-  "voice.thinking": "Σκέψη",
   "weather.feels": "ΑΙΣΘΗΣΗ",
   "weather.fetching": "Λήψη πρόγνωσης…",
   "weather.humid": "ΥΓΡΑΣΙΑ",

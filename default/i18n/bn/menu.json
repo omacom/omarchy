@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "ডিকটেশন",
-    "title": "ডিফল্ট ডিকটেশন"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "টার্মিনাল",
     "title": "ডিফল্ট টার্মিনাল"
@@ -762,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1020,9 +1007,6 @@
   },
   "update.kernel": {
     "label": "কার্নেল"
-  },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
   },
   "remove.dictation.hex": {
     "label": "Hex"
@@ -1434,7 +1418,7 @@
     "label": "gcr এজেন্ট বন্ধ করুন"
   },
   "appearance.voice-effect": {
-    "label": "Omi এফেক্ট"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "হারমোনিক রিবন"
@@ -1455,9 +1439,6 @@
   "setup.security.tpm": {
     "label": "ডিস্ক লক",
     "description": "ডিস্কটি শুধু এই কম্পিউটারেই খুলবে, এর TPM নিরাপত্তা চিপ ব্যবহার করে"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omi ব্রেইন"
   },
   "setup.default.voice.install": {
     "label": "ইনস্টল"
@@ -1722,13 +1703,78 @@
   "appearance.sounds.startup.off": {
     "label": "বন্ধ"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
   },
   "appearance.theme.more": {
     "label": "আরও"
+  },
+  "install.ai.service": {
+    "label": "সার্ভিস"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "সার্ভিস",
+    "title": "অপসারণ করুন"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "গোলক"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "ব্লক"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "বার"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "থিম"
+  },
+  "setup.dictation": {
+    "label": "ডিক্টেশন"
+  },
+  "setup.dictation.words": {
+    "label": "শব্দ"
+  },
+  "setup.dictation.engine": {
+    "label": "ইঞ্জিন",
+    "title": "ডিক্টেশন ইঞ্জিন"
+  },
+  "setup.dictation.live": {
+    "label": "লাইভ"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "learn.tour": {
+    "label": "Omi-র সঙ্গে ট্যুর"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "দৃশ্যমান হটকি চালু"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "দৃশ্যমান হটকি বন্ধ"
   }
 }

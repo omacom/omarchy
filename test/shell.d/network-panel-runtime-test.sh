@@ -1,4 +1,7 @@
 #!/bin/bash
+# omarchy:exclusive
+# Its passphrase-prompt assertions require compositor keyboard focus, which a
+# window opened by another test steals.
 
 set -euo pipefail
 
@@ -55,6 +58,9 @@ source = source.replace('  id: root', `  id: root
   property alias testPoll: connectivityPoll
   property alias testLimitedSettle: limitedSettle
   property alias testApPoll: activeApSignalPoll
+  property alias testRowsUpdate: wifiRowsUpdate
+  property alias testOrderSettle: wifiOrderSettle
+  property alias testScanRestart: scanRestart
   property alias testBarButton: button`)
 fs.writeFileSync(`${stage}/network/Panel.qml`, source)
 JS
@@ -157,3 +163,16 @@ NETWORK_TEST_NO_ADAPTER=1 NETWORK_TEST_WIRED_DISCONNECTED=1 NETWORK_TEST_WIFI_RO
   NETWORK_TEST_WIFI_REASON=no-interface \
   run_panel "network laptop wired unplugged and missing wifi"
 pass "network popover distinguishes a missing Wi-Fi adapter from an unplugged wired desktop and points at omarchy rollcall wifi"
+
+stage_panel scan-churn
+cat >>"$stage/bin/omarchy-network-wifi" <<'SH'
+if [[ ${!#} == "Net30" ]]; then
+  [[ $* == "connect --password-stdin --interface test-wifi -- Net30" ]] || exit 1
+  IFS= read -r -t 5 passphrase || exit 1
+  [[ $passphrase == "test-only" ]] || exit 1
+  echo "Secrets were required" >&2
+  exit 1
+fi
+SH
+run_panel "network scan churn"
+pass "network rows and an open passphrase prompt survive scans that change, add and drop networks"

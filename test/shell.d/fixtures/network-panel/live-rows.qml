@@ -248,14 +248,18 @@ ShellRoot {
       previousCafeDelegate = cafeDelegate()
       nearby[0].known = true
     },
-    function() {
-      if (waitFor(cafeDelegate() && cafeDelegate() !== previousCafeDelegate)) return true
-      check(cafeDelegate() && cafeDelegate() !== previousCafeDelegate, "scan replaces the open prompt's delegate")
-    },
+    function() { return waitFor(row("Nearby 0").known) },
     function() {
       const field = findDescendant(cafeDelegate(), item => item.password === true)
       if (waitFor(itemVisible(field))) return true
-      check(itemVisible(field), "the password field stays in view after a scan replaces its row")
+      check(cafeDelegate() === previousCafeDelegate, "a scan keeps the open prompt's row")
+      check(itemVisible(field), "the password field stays in view after a scan")
+      panel.testPopup.scrollToTop()
+      nearby[2].known = true
+    },
+    function() { return waitFor(row("Nearby 2").known) },
+    function() {
+      check(row("Nearby 2").known && viewport().contentY === 0, "a scan respects a manual scroll away from the prompt")
       panel.cancelPasswordPrompt()
       panel.close()
       NetworkMock.wifi.networks = { values: [home, cafe, guest] }
@@ -300,7 +304,9 @@ ShellRoot {
     interval: 100
     running: true
     onTriggered: {
-      if (test.steps[test.step]()) {
+      if (panel.testRowsUpdate.running) {
+        // The list hasn't caught up with the last step yet.
+      } else if (test.steps[test.step]()) {
         test.tries++
       } else {
         test.tries = 0

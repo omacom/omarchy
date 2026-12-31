@@ -896,15 +896,6 @@
   },
   "vm.warming": "Isınıyor…",
   "voice.confirmDirectory": "%1 içinde",
-  "voice.error": "Ses Hatası",
-  "voice.idle": "Boşta",
-  "voice.listening": "Dinliyor",
-  "voice.speaking": "Konuşuyor",
-  "voice.tasks": {
-    "one": "%1 görev",
-    "other": "%1 görev"
-  },
-  "voice.thinking": "Düşünüyor",
   "weather.feels": "HİSSEDİLEN",
   "weather.fetching": "Tahmin alınıyor…",
   "weather.humid": "NEM",
