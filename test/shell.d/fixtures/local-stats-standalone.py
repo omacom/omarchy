@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Installed-copy proof: no checkout or user HOME is mounted in the namespace."""
+"""Run the installed copy in isolated Python with a clean HOME and import path."""
 import datetime as dt
 import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import sqlite3
 import subprocess
 import tempfile
@@ -30,11 +31,18 @@ CREATE TABLE coverage (day TEXT PRIMARY KEY, first REAL NOT NULL, last REAL NOT 
   db.execute('INSERT INTO coverage VALUES (?,?,?)', (day, now-5, now))
   db.commit()
   db.close()
+  sandbox = shutil.which('bwrap')
+  work = Path('/f') if sandbox else fixture
+  environment = {'HOME': str(work/'home'), 'XDG_STATE_HOME': str(work/'xdg'), 'TZ': 'UTC'}
   render = (f'import runpy, time; time.time = lambda: {now!r}; '
-            'runpy.run_path("/f/installed/local-stats.py", run_name="__main__")')
-  argv = ['bwrap', '--unshare-all', '--die-with-parent', '--ro-bind', '/usr', '/usr', '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib', '/lib64', '--proc', '/proc', '--dev', '/dev', '--bind', str(fixture), '/f', '--chdir', '/f', '--clearenv', '--setenv', 'HOME', '/f/home', '--setenv', 'XDG_STATE_HOME', '/f/xdg', '--setenv', 'TZ', 'UTC', '/usr/bin/python3', '-I', '-c', render, '--render-only', '--publish', '--state-dir', '/f/state']
-  run = subprocess.run(argv, capture_output=True, text=True, timeout=10)
-  print(json.dumps({'argv': argv, 'exit': run.returncode, 'helper_sha256': hashlib.sha256(source).hexdigest(), 'repository_mounted': False}))
+            'runpy.run_path("installed/local-stats.py", run_name="__main__")')
+  argv = ['/usr/bin/python3', '-I', '-c', render, '--render-only', '--publish', '--state-dir', str(work/'state')]
+  if sandbox:
+    argv = [sandbox, '--unshare-all', '--die-with-parent', '--ro-bind', '/usr', '/usr',
+            '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib', '/lib64', '--proc', '/proc',
+            '--dev', '/dev', '--bind', str(fixture), '/f', '--chdir', '/f', *argv]
+  run = subprocess.run(argv, cwd=fixture, env=environment, capture_output=True, text=True, timeout=10)
+  print(json.dumps({'argv': argv, 'exit': run.returncode, 'helper_sha256': hashlib.sha256(source).hexdigest()}))
   assert run.returncode == 0, run.stderr
   record = json.loads((fixture/'xdg/omarchy/local-router/agents/local.json').read_text())
   assert record['calendarWeek']['totalTokens'] == 314
@@ -46,7 +54,7 @@ CREATE TABLE coverage (day TEXT PRIMARY KEY, first REAL NOT NULL, last REAL NOT 
   with sqlite3.connect(state/'tokens.sqlite3') as db:
     assert db.execute('SELECT input,output FROM daily').fetchone() == (295, 19)
     assert db.execute('SELECT input,output FROM snapshots').fetchone() == (1000, 100)
-  helper_receipt = {'sha256': hashlib.sha256(helper.read_bytes()).hexdigest(), 'bytes': helper.stat().st_size, 'standalone_exit': 0, 'legacy_tokens': 314, 'no_repository_mount': True}
+  helper_receipt = {'sha256': hashlib.sha256(helper.read_bytes()).hexdigest(), 'bytes': helper.stat().st_size, 'standalone_exit': 0, 'legacy_tokens': 314, 'no_repository_mount': bool(sandbox)}
   evidence = os.environ.get('LOCAL_STATS_EVIDENCE')
   if evidence:
     destination = Path(evidence)/'installed-helper.py'

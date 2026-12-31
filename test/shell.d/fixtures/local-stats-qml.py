@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real native QML and pixel captures in a private, network/bus-isolated runtime."""
+"""Native QML and pixel captures with a private offscreen runtime."""
 import copy
 import datetime as dt
 import hashlib
@@ -12,7 +12,6 @@ import subprocess
 import tempfile
 import time
 from unittest.mock import patch
-from PIL import Image
 
 # The ledger and the isolated QML clock must agree on when Monday starts.
 os.environ['TZ'] = 'UTC'
@@ -38,12 +37,15 @@ with tempfile.TemporaryDirectory(prefix='lq-') as directory:
   fixture = Path(directory)
   for name in ('r', 'h', 'b', 'out'):
     (fixture/name).mkdir(mode=0o700)
+  sandbox = shutil.which('bwrap')
+  repo = Path('/repo') if sandbox else ROOT
+  work = Path('/f') if sandbox else fixture
   for name in ('Ui', 'Commons', 'services'):
-    (fixture/name).symlink_to('/repo/shell/' + name, target_is_directory=True)
-  (fixture/'plugin').symlink_to('/repo/shell/plugins/agents', target_is_directory=True)
+    (fixture/name).symlink_to(repo/'shell'/name, target_is_directory=True)
+  (fixture/'plugin').symlink_to(repo/'shell/plugins/agents', target_is_directory=True)
   for name in ('omarchy-agent-usage-update', 'omarchy-agent-account-add'):
     script = fixture/'b'/name
-    script.write_text('#!/bin/bash\nprintf "%s\\n" "$0" >> /f/calls\n')
+    script.write_text('#!/bin/bash\nprintf "%s\\n" "$0" >> "$FIXTURE/calls"\n')
     script.chmod(0o755)
   script = fixture/'b/hyprctl'
   script.write_text('#!/bin/bash\nprintf "int: 0\\n"\n')
@@ -130,6 +132,8 @@ import "plugin" as Agents
 import "services" as Services
 ShellRoot {
   id: root
+  readonly property string work: Quickshell.env("FIXTURE")
+  readonly property string routerDir: work + "/h/state/omarchy/local-router/agents"
   property var cases: CASES
   property int index: 0
   property var catalogManifest: MANIFEST
@@ -197,14 +201,14 @@ ShellRoot {
       }
       if (publication === 0) {
         if (usage.routerStats) throw new Error("Unexpected initial router observation")
-        Quickshell.execDetached(["bash", "-ec", "mkdir -p /f/h/state/omarchy/local-router/agents; mv /f/first.json /f/h/state/omarchy/local-router/agents/local.json"])
+        Quickshell.execDetached(["bash", "-ec", 'mkdir -p "$1"; mv "$2" "$1/local.json"', "--", root.routerDir, root.work + "/first.json"])
         publication++
         return
       }
       if (publication === 1) {
         if (!usage.routerStats) return
         if (usage.routerStats.calendarWeek.totalTokens !== null) throw new Error("First router observation")
-        Quickshell.execDetached(["mv", "/f/second.json", "/f/h/state/omarchy/local-router/agents/local.json"])
+        Quickshell.execDetached(["mv", root.work + "/second.json", root.routerDir + "/local.json"])
         publication++
         return
       }
@@ -247,8 +251,8 @@ ShellRoot {
       if (usage.localSnapshot().providers.local.todayTotalTokens !== 53) throw new Error("Router exported")
       var aggregate = usage.aggregateSnapshots([{deviceId:"remote",providers:{local:{todayTotalTokens:999,localLive:{}},grok:{todayTotalTokens:12}}}])
       if (aggregate.providers.local || aggregate.providers.grok.todayTotalTokens !== 12) throw new Error("Sync import")
-      registry.firstPartyDir = "/repo/shell/plugins"
-      registry.parseScanOutput("===firstparty::1::/repo/shell/plugins/agents===\\n" + JSON.stringify(root.catalogManifest) + "\\n=== EOM ===\\n")
+      registry.firstPartyDir = Quickshell.env("OMARCHY_PATH") + "/shell/plugins"
+      registry.parseScanOutput("===firstparty::1::" + registry.firstPartyDir + "/agents===\\n" + JSON.stringify(root.catalogManifest) + "\\n=== EOM ===\\n")
       if (!registry.installedPlugins["omarchy.agents"] || registry.entryPointUrl(registry.installedPlugins["omarchy.agents"], "barWidget").indexOf("Panel.qml") < 0) throw new Error("Native catalog")
       console.log("LOCAL_NATIVE_ADMISSION_AND_CATALOG_PASS")
       captureTimer.start()
@@ -268,7 +272,7 @@ ShellRoot {
       if (stats.wrapMode !== Text.Wrap) throw new Error("Wrap ordinary words intact and split only oversized aliases")
       if (stats.textFormat !== Text.PlainText || stats.truncated || stats.lineCount < 2 || stats.contentWidth > stats.width + 1 || stats.y + stats.contentHeight > window.height - 24 + 1) throw new Error("Native text clipped/markup")
       if (!card.grabToImage(function(image) {
-        if (!image.saveToFile("/f/out/" + fixture.name + ".png")) throw new Error("Capture failed")
+        if (!image.saveToFile(root.work + "/out/" + fixture.name + ".png")) throw new Error("Capture failed")
         if (root.index + 1 === root.cases.length) { console.log("LOCAL_QML_RENDER_PASS"); Qt.quit() }
         else { root.index++; captureTimer.start() }
       })) throw new Error("Native capture not scheduled")
@@ -276,14 +280,24 @@ ShellRoot {
   }
 }
 '''.replace('ROUTER_TITLE', json.dumps(label('title'))).replace('CASES', json.dumps(cases)).replace('MANIFEST', json.dumps(manifest)).replace('FIXTURE_NOW', str((now+1)*1000)))
-  argv = ['bwrap', '--unshare-all', '--die-with-parent', '--ro-bind', '/usr', '/usr', '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib', '/lib64', '--proc', '/proc', '--dev', '/dev', '--ro-bind', '/etc/fonts', '/etc/fonts', '--ro-bind', str(ROOT), '/repo', '--bind', str(fixture), '/f', '--chdir', '/f', '--clearenv']
-  environment = {'HOME': '/f/h', 'XDG_CONFIG_HOME': '/f/h/config', 'XDG_STATE_HOME': '/f/h/state', 'XDG_CACHE_HOME': '/f/h/cache', 'XDG_RUNTIME_DIR': '/f/r', 'OMARCHY_PATH': '/repo', 'DBUS_SESSION_BUS_ADDRESS': 'unix:path=/f/no-bus', 'PATH': '/f/b:/usr/bin', 'QT_QPA_PLATFORM': 'offscreen', 'QT_QPA_PLATFORMTHEME': '', 'QT_STYLE_OVERRIDE': 'Fusion', 'QT_QUICK_CONTROLS_STYLE': 'Basic', 'QSG_RHI_BACKEND': 'software', 'QT_QUICK_BACKEND': 'software'}
-  environment['TZ'] = os.environ['TZ']
-  for key, value in environment.items(): argv += ['--setenv', key, value]
-  argv += ['/usr/bin/qs', '-p', '/f', '--no-color']
+  # Never inherit a desktop session. Stock installs don't require bubblewrap.
+  environment = {
+    'HOME': str(work/'h'), 'XDG_CONFIG_HOME': str(work/'h/config'),
+    'XDG_STATE_HOME': str(work/'h/state'), 'XDG_CACHE_HOME': str(work/'h/cache'),
+    'XDG_RUNTIME_DIR': str(work/'r'), 'DBUS_SESSION_BUS_ADDRESS': 'unix:path=' + str(work/'no-bus'),
+    'OMARCHY_PATH': str(repo), 'FIXTURE': str(work), 'PATH': f'{work}/b:/usr/bin', 'TZ': 'UTC',
+    'QT_QPA_PLATFORM': 'offscreen', 'QT_QPA_PLATFORMTHEME': '', 'QT_STYLE_OVERRIDE': 'Fusion',
+    'QT_QUICK_CONTROLS_STYLE': 'Basic', 'QSG_RHI_BACKEND': 'software', 'QT_QUICK_BACKEND': 'software',
+  }
+  argv = ['/usr/bin/qs', '-p', str(work), '--no-color']
+  if sandbox:
+    argv = [sandbox, '--unshare-all', '--die-with-parent', '--ro-bind', '/usr', '/usr',
+            '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib', '/lib64',
+            '--proc', '/proc', '--dev', '/dev', '--ro-bind', '/etc/fonts', '/etc/fonts',
+            '--ro-bind', str(ROOT), '/repo', '--bind', str(fixture), '/f', '--chdir', '/f', *argv]
   print('QML argv:', json.dumps(argv), flush=True)
   try:
-    run = subprocess.run(argv, capture_output=True, text=True, timeout=20)
+    run = subprocess.run(argv, cwd=fixture, env=environment, capture_output=True, text=True, timeout=20)
   except subprocess.TimeoutExpired as exc:
     print((exc.stdout or b'').decode(errors='replace') + (exc.stderr or b'').decode(errors='replace'), flush=True)
     raise AssertionError('Native fixture did not naturally complete') from exc
@@ -299,12 +313,13 @@ ShellRoot {
   destination.mkdir(exist_ok=True)
   for case in cases:
     image = fixture/'out'/(case['name'] + '.png')
-    with Image.open(image) as pixels:
-      assert pixels.width == 420 and pixels.height > 100
-      assert len(pixels.convert('RGB').getcolors(pixels.width*pixels.height)) > 20, 'no actual text pixels rendered'
+    info = subprocess.check_output(['/usr/bin/magick', str(image), '-alpha', 'off', '-format', '%w %h %k', 'info:'], text=True)
+    width, height, colors = map(int, info.split())
+    assert width == 420 and height > 100
+    assert colors > 20, 'no actual text pixels rendered'
     data = image.read_bytes()
     target = destination/image.name
     with target.open('wb') as stream:
       stream.write(data); stream.flush(); os.fsync(stream.fileno())
     print('RENDER_ARTIFACT', json.dumps({'name': case['name'], 'path': str(target), 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}))
-  print('Natural Qt.quit exit observed; private namespace and its child processes completed. Offscreen native text/pixels only, not live compositor acceptance.')
+  print('Natural Qt.quit exit observed; offscreen native text/pixels only, not live compositor acceptance.')

@@ -3,9 +3,12 @@
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-if command -v bwrap >/dev/null && [[ -x /usr/bin/qs ]] && /usr/bin/python3 -c 'import PIL' 2>/dev/null; then
+/usr/bin/python3 "$SHELL_TEST_DIR/fixtures/local-stats-standalone.py"
+pass "installed Local helper publishes a legacy ledger"
+
+if [[ -x /usr/bin/qs && -x /usr/bin/magick ]]; then
   /usr/bin/python3 "$SHELL_TEST_DIR/fixtures/local-stats-qml.py"
-  /usr/bin/python3 "$SHELL_TEST_DIR/fixtures/local-stats-standalone.py"
+  pass "native Local panel admits, watches and renders its own record"
 else
-  skip "native Local offscreen rendering requires qs, bwrap and system Python Pillow"
+  skip "native Local offscreen rendering requires Quickshell and ImageMagick"
 fi
