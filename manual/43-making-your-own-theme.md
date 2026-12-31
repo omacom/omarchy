@@ -4,7 +4,7 @@ A theme is a folder in `~/.config/omarchy/themes`. Its heart is one file of colo
 
 There are three ways to make one:
 
-- **With an agent.** Choose _Vibe Studios > Theme_ in the agents panel, open Theme Studio from the app launcher, or run `omarchy studio theme`, and describe a look, a mood, or a place. Theme Studio draws the theme as a desktop while your agent works on it. Click the desktop to see the menu and panels, and again to see only the wallpaper, change any color or wallpaper yourself, and press _Apply theme_ when you like it. Tick _A full theme_ to get one with everything a theme can hold: light and dark, window corners, gaps and borders, animations, see-through terminals, menus, cursors, and logos. _In this theme_ shows what a theme has and adds what it lacks, so a simple one can grow later.
+- **With an agent.** Choose _Vibe Studios > Theme_ in the agents panel, open Theme Studio from the app launcher, or run `omarchy studio theme`, and describe a look, a mood, or a place. Theme Studio draws the theme as a desktop while your agent works on it. Switch it between windows, the menu and panels, and only the wallpaper, change any color or wallpaper yourself, and press _Apply theme_ when you like it. Choose _Full theme_ to get one with everything a theme can hold: light and dark, window corners, gaps and borders, animations, see-through terminals, menus, cursors, and logos. _Add to this theme_ adds what a theme lacks, so a simple one can grow later.
 - **By hand.** Copy one of the existing themes as a base (look in `/usr/share/omarchy/themes`), then tweak to your delight.
 - **With Aether.** The included Aether application lets you create a new theme using a lovely GUI to play with colors and search for backgrounds. Start it from the apps grid on `Super + Alt + Space`.
 
@@ -110,4 +110,4 @@ accent = "#2e7de9"
 
 Switch between them with `omarchy theme mode light` and `omarchy theme mode dark`. [Every setting is listed here](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md#themetoml).
 
-If the theme customizes how windows open, close or fade, click _▶ Windows_ above the desktop in Theme Studio. One window closes and reopens so you can judge the timing before applying the theme. The preview approximates Hyprland’s animation.
+If the theme customizes how windows open, close or fade, click _▶ Replay_ below the desktop in Theme Studio. One window closes and reopens so you can judge the timing before applying the theme. The preview approximates Hyprland’s animation.

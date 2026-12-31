@@ -208,8 +208,8 @@ func desktopCommand(dir string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	// It runs in the person's compositor unit, which takes notifications from any process in it: the STOPPING=1 Hyprland sends
-	// on exit would otherwise stop the person's session.
+	// It runs in the person's compositor unit, which takes notifications from any process in it until it has started, and
+	// throughout if it could not narrow that: the STOPPING=1 Hyprland sends on exit would stop the person's session.
 	command := []string{"env", "-u", "NOTIFY_SOCKET", "OMARCHY_AGENT_HOST=" + os.Getenv("HYPRLAND_INSTANCE_SIGNATURE"),
 		"OMARCHY_AGENT_HOST_BUS=" + dbus.Session(), "OMARCHY_AGENT_COMPUTER=" + program}
 	for _, name := range []string{"kb_layout", "kb_variant", "kb_model", "kb_options"} {
