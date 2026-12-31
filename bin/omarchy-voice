@@ -88,7 +88,7 @@ enter_work_dir() {
   fi
 }
 
-# Omi takes 1.5 GB beside the desktop. A 4 GB machine reports less than that, after firmware and graphics.
+# Omi takes 1.4 GB beside the desktop. A 4 GB machine reports less than that, after firmware and graphics.
 available() {
   (( $(awk '$1 == "MemTotal:" { print $2 }' "${OMARCHY_MEMINFO:-/proc/meminfo}") >= 3 * 1024 * 1024 )) && return
   if [[ ${1:-} == "--notify" ]]; then
