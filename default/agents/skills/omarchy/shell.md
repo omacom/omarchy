@@ -35,9 +35,9 @@ omarchy toggle bar [on|off]                                     # Hide or show i
 ```
 
 For layout edits beyond what the commands cover, edit the bar configuration
-in `~/.config/omarchy/shell.json`; it hot-reloads on save. To limit the bar to
-chosen outputs, list their names in `bar.monitors` (e.g. `["DP-3"]`); if none
-is connected, it falls back to every screen.
+in `~/.config/omarchy/shell.json`; it hot-reloads on save. To limit the
+built-in bar to chosen outputs, list their names in `bar.monitors` (such as
+`["DP-3"]`); if none is connected, it falls back to every screen.
 
 `bar.layout` has five sections, in the order they run along the bar: `left`,
 `centerBegin`, `center`, `centerEnd`, and `right`, plus `tray`, drawn inside

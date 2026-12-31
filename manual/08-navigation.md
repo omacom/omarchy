@@ -43,7 +43,7 @@ If you hold down `Super` and use the mouse to click on a window, you'll be able 
 
 ### More than one monitor
 
-With more than one monitor, every monitor has workspaces 1 through 10 of its own, and each monitor's top bar shows its own workspaces and the one it's showing.
+With more than one monitor, every monitor has workspaces 1 through 10 of its own, and a monitor's top bar shows its own workspaces and the one it's showing.
 
 - `Super + 2` goes to the second workspace of the monitor you're on.
 - `Super + Tab` cycles through the workspaces on the monitor you're on.
@@ -122,7 +122,7 @@ Unless you set a background, the icons stand bare on an empty workspace, and on 
 
 To turn the dock off, use _Appearance > Dock > Visibility > Disable_ or `omarchy dock visibility off`. It then only comes out while a window is minimized, so you can get that window back, unless the bar has a [window list or menu bar](09-the-top-bar.md#a-taskbar-or-a-menu-bar).
 
-The dock shows on every monitor by default. To keep it on some of them, list their output names (from `hyprctl monitors`) under `dock.monitors` in `~/.config/omarchy/shell.json`, such as `"monitors": ["DP-3"]`. If none of the listed monitors is connected, the dock comes back on all of them.
+The dock shows on every monitor by default. To keep it on some of them, list their output names (from `hyprctl monitors`) in `dock.monitors` in `~/.config/omarchy/shell.json`, such as `"dock": { "monitors": ["DP-3"] }`. If none of the listed monitors is connected, the dock comes back on all of them.
 
 ### Desktop icons
 
