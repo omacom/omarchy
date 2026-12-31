@@ -35,8 +35,9 @@ after reboot. This intentionally does not rewrite the running Hyprland,
 systemd, shell, or app-launcher environment; reboot to make every layer agree.
 
 Removes $sudoers_file, the drop-in that pointed sudo
-at the checkout, so sudo goes back to the packaged omarchy-* immediately,
-and links every agent harness's Omarchy skills back to the package's.
+at the checkout, so sudo resolves commands from the system directories again
+immediately, and links every agent harness's Omarchy skills back to the
+package's.
 
 Use --no-reboot when another command will handle the reboot prompt.
 USAGE
