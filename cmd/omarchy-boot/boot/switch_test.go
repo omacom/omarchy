@@ -2276,11 +2276,6 @@ func TestConvertCmdlineAndRevertRejectInvalidBackupState(t *testing.T) {
 }
 
 func TestConfirmFirmwareKeptLimineRecovery(t *testing.T) {
-	// 1. User moves Omarchy Boot above Limine in UEFI setup: first systemd-boot
-	// boot returns to promoted without rewriting BootOrder, repeat confirm on
-	// the same boot stays promoted, and a second unattended boot calls Finalize
-	// (tested here by checking transition to promoted + BootOrder untouched,
-	// and verifying a second boot proceeds past the same-boot guard).
 	var efiOrders []string
 	verifyOK := true
 	efiTable := strings.Join([]string{
@@ -2362,31 +2357,38 @@ func TestConfirmFirmwareKeptLimineRecovery(t *testing.T) {
 		t.Fatalf("repeat confirm on same boot changed phase to %s", p)
 	}
 
-	// 2. One-time boot-menu selection (Limine still ahead of Omarchy Boot in BootOrder)
-	// never promotes across boots.
-	efiTable = strings.Join([]string{
-		"BootCurrent: 0002",
-		"BootOrder: 0001,0003,0000,3001,0002",
-		"Boot0001* Limine",
-		"Boot0002* Omarchy Boot",
-	}, "\n") + "\n"
-	wPicker, _ := newTestSwitcher(t, makeRunner())
-	setupSDVars(wPicker)
-	wPicker.stateSet("phase", "trial-failed")
-	wPicker.stateSet("notice_key", "firmwareKeptLimine")
-	wPicker.stateSet("loader_entry", "0002")
-	wPicker.stateSet("limine_entry", "0001")
-	if err := wPicker.Confirm(); err != nil {
+	// A different boot can now start finalization. This fixture has no cached package.
+	if err := os.WriteFile(boot2, []byte("33333333-3333-3333-3333-333333333333\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if p, _ := wPicker.phase(); p != "trial-failed" {
-		t.Fatalf("boot-menu selection must stay trial-failed, got %s", p)
+	if err := w.Confirm(); err == nil {
+		t.Fatal("expected finalization to stop at the missing package")
 	}
-	if len(efiOrders) != 0 {
-		t.Fatalf("boot-menu selection must not rewrite BootOrder, got %v", efiOrders)
+	if key, _ := w.stateGet("notice_key"); key != "finishNoPackage" {
+		t.Fatalf("expected finalization on the next boot, got %q", key)
 	}
 
-	// 3. Inactive or missing Omarchy Boot entry in BootOrder does not promote.
+	for _, table := range []string{
+		"BootOrder: 0001,0003,0000,3001,0002\nBoot0001* Limine\n",
+		"BootOrder: 0002,0003\nBoot0001* Limine\n",
+		"BootOrder: 0002,0001\nBoot0001 Limine\n",
+	} {
+		efiTable = "BootCurrent: 0002\nBoot0002* Omarchy Boot\n" + table
+		wPicker, _ := newTestSwitcher(t, makeRunner())
+		setupSDVars(wPicker)
+		wPicker.stateSet("phase", "trial-failed")
+		wPicker.stateSet("notice_key", "firmwareKeptLimine")
+		wPicker.stateSet("loader_entry", "0002")
+		wPicker.stateSet("limine_entry", "0001")
+		if err := wPicker.Confirm(); err != nil {
+			t.Fatal(err)
+		}
+		if p, _ := wPicker.phase(); p != "trial-failed" || len(efiOrders) != 0 {
+			t.Fatalf("unexpected recovery with %q: phase=%s orders=%v", table, p, efiOrders)
+		}
+	}
+
+	// Inactive or missing Omarchy Boot entry in BootOrder does not promote.
 	for _, extra := range []string{"", "Boot0002 Omarchy Boot\n"} {
 		efiTable = "BootCurrent: 0005\nBootOrder: 0002,0001\nBoot0001* Limine\nBoot0005* Boot from file\n" + extra
 		wStale, _ := newTestSwitcher(t, makeRunner())
@@ -2403,7 +2405,7 @@ func TestConfirmFirmwareKeptLimineRecovery(t *testing.T) {
 		}
 	}
 
-	// 4. Non-firmwareKeptLimine (trialFailed), failed verify, and unreadable boot_id stay trial-failed.
+	// Non-firmwareKeptLimine (trialFailed), failed verify, and unreadable boot_id stay trial-failed.
 	efiTable = "BootCurrent: 0002\nBootOrder: 0002,0001\nBoot0001* Limine\nBoot0002* Omarchy Boot\n"
 	wOther, _ := newTestSwitcher(t, makeRunner())
 	setupSDVars(wOther)

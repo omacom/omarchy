@@ -394,7 +394,7 @@ func FilterBootOrder(table, want, required string, requireFallback bool) (string
 	return filterBootOrder(table, want, required, requireFallback, nil)
 }
 
-func filterBootOrder(table, want, required string, requireFallback bool, partAttached func(string) bool) (string, error) {
+func parseBootEntries(table string) map[string]bootEntryInfo {
 	entries := map[string]bootEntryInfo{}
 	for line := range strings.Lines(table) {
 		trimmed := strings.TrimRight(line, "\r\n")
@@ -410,6 +410,11 @@ func filterBootOrder(table, want, required string, requireFallback bool, partAtt
 			}
 		}
 	}
+	return entries
+}
+
+func filterBootOrder(table, want, required string, requireFallback bool, partAttached func(string) bool) (string, error) {
+	entries := parseBootEntries(table)
 	seen := map[string]bool{}
 	var out []string
 	for _, item := range strings.Split(want, ",") {
@@ -457,41 +462,21 @@ func BootOrderWithout(order, remove string) string {
 	return strings.Join(out, ",")
 }
 
-// FirmwareOrderPrefersLoader reports whether efibootmgr output lists loader as
-// an active entry placed ahead of limine in BootOrder.
+// Recovery needs a persistent reorder with Limine still available as a fallback.
 func FirmwareOrderPrefersLoader(table, loader, limine string) bool {
-	loaderUpper := strings.ToUpper(strings.TrimSpace(loader))
-	limineUpper := strings.ToUpper(strings.TrimSpace(limine))
-	if len(loaderUpper) != 4 || limineUpper == "" {
+	loader = strings.ToUpper(strings.TrimSpace(loader))
+	limine = strings.ToUpper(strings.TrimSpace(limine))
+	entries := parseBootEntries(table)
+	if !entries[loader].active || !entries[limine].active {
 		return false
 	}
-	for i := 0; i < 4; i++ {
-		c := loaderUpper[i]
-		if !((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F')) {
-			return false
-		}
-	}
-	active := false
-	for line := range strings.Lines(table) {
-		fields := strings.Fields(strings.TrimRight(line, "\r\n"))
-		if len(fields) == 0 {
-			continue
-		}
-		if m := bootEntryFieldRe.FindStringSubmatch(fields[0]); m != nil && strings.ToUpper(m[1]) == loaderUpper {
-			active = m[2] == "*"
-			break
-		}
-	}
-	if !active {
-		return false
-	}
+	seenLoader := false
 	for _, item := range strings.Split(ParseBootOrder(table), ",") {
-		k := strings.ToUpper(strings.TrimSpace(item))
-		if k == limineUpper {
-			return false
-		}
-		if k == loaderUpper {
-			return true
+		switch strings.ToUpper(strings.TrimSpace(item)) {
+		case limine:
+			return seenLoader
+		case loader:
+			seenLoader = true
 		}
 	}
 	return false
@@ -1478,8 +1463,8 @@ func (w *Switcher) schedulePrebuiltRebuild() {
 		"/usr/bin/omarchy-boot-rebuild", "--prebuilt")
 }
 
-func (w *Switcher) trialBootVerified(loaderEntry, current, currentBootID string) bool {
-	if !w.startedBySystemdBoot() || loaderEntry == "" || current == "" || currentBootID == "" {
+func (w *Switcher) trialBootVerified(loaderEntry, current string) bool {
+	if loaderEntry == "" || current == "" {
 		return false
 	}
 	if (current != loaderEntry && !w.startedOurLoader()) || !w.liveRoot() {
@@ -1536,11 +1521,11 @@ func (w *Switcher) Confirm() error {
 		if err != nil {
 			return err
 		}
-		bid, err := w.bootID()
-		if err != nil {
-			return err
-		}
-		if w.trialBootVerified(loaderEntry, current, bid) {
+		if w.trialBootVerified(loaderEntry, current) {
+			bid, err := w.bootID()
+			if err != nil {
+				return err
+			}
 			if err := w.loaderFirst(loaderEntry); err != nil {
 				return err
 			}
@@ -1567,7 +1552,7 @@ func (w *Switcher) Confirm() error {
 				return nil
 			}
 			if w.firmwareOrderPrefersLoader(loaderEntry) &&
-				w.trialBootVerified(loaderEntry, current, bid) {
+				w.trialBootVerified(loaderEntry, current) {
 				if err := w.stateSet("trial_boot_id", bid); err != nil {
 					return err
 				}
