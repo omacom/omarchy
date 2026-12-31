@@ -62,4 +62,26 @@ if [[ -n $requested_profile ]]; then
   printf '%s\n' "$requested_profile" >"$state_file" || exit
 fi
 
+sync_browser_prewarm() {
+  [[ -n ${WAYLAND_DISPLAY:-} && -n ${XDG_RUNTIME_DIR:-} && -d $XDG_RUNTIME_DIR ]] || return 0
+  command -v systemctl >/dev/null 2>&1 || return 0
+
+  local pause_marker="$XDG_RUNTIME_DIR/omarchy-browser-prewarm-paused"
+
+  if [[ $profile == "power-saver" ]]; then
+    if systemctl --user is-active --quiet omarchy-browser-prewarm.service 2>/dev/null &&
+      ! omarchy-runs-browser; then
+      if systemctl --user stop --no-block omarchy-browser-prewarm.service >/dev/null 2>&1 &&
+        [[ ! -L $pause_marker ]]; then
+        : >"$pause_marker" 2>/dev/null || true
+      fi
+    fi
+  elif [[ -f $pause_marker && ! -L $pause_marker ]]; then
+    rm -f -- "$pause_marker" 2>/dev/null || true
+    systemctl --user start --no-block omarchy-browser-prewarm.service >/dev/null 2>&1 || true
+  fi
+}
+
+sync_browser_prewarm
+
 OMARCHY_POWERPROFILES_LOCKED=0 omarchy-shell -q battery refreshPowerProfile >/dev/null 2>&1 || true

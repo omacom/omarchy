@@ -34,6 +34,25 @@ case $(type -P "$browser") in
 *) exit 0 ;;
 esac
 
+pause_marker=""
+if [[ -n ${XDG_RUNTIME_DIR:-} && -d $XDG_RUNTIME_DIR ]]; then
+  pause_marker="$XDG_RUNTIME_DIR/omarchy-browser-prewarm-paused"
+fi
+
+# Skip keeping a hidden browser resident in power-saver; record a runtime
+# marker so omarchy-powerprofiles-set resumes prewarming when leaving it.
+if command -v powerprofilesctl >/dev/null 2>&1 &&
+  [[ $(powerprofilesctl get 2>/dev/null) == "power-saver" ]]; then
+  if [[ -n $pause_marker && ! -L $pause_marker ]]; then
+    : >"$pause_marker" 2>/dev/null || true
+  fi
+  exit 0
+fi
+
+if [[ -n $pause_marker && ! -L $pause_marker ]]; then
+  rm -f -- "$pause_marker" 2>/dev/null || true
+fi
+
 # Without a window, Chromium exits once startup settles and again whenever its
 # last window closes. --keep-alive-for-test holds it open through both.
 exec "$browser" --no-startup-window --keep-alive-for-test
