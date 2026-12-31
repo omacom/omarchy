@@ -161,7 +161,6 @@
   "default.editorSet": "%1 が既定のエディタになりました",
   "default.terminalSet": "%1 が既定のターミナルになりました",
   "dictation.dictateReady": "Omarchy 音声入力の準備が完了しました",
-  "dictation.hexReady": "Hex 音声入力の準備が完了しました",
   "dictation.hint": "右 Alt を長押しで音声入力、Alt + Space で切り替え。",
   "dictation.stopBeforeRemoving": "Omarchy Dictation を削除する前に音声入力を停止してください。",
   "dictation.superwhisperReady": "Superwhisper 音声入力の準備が完了しました",

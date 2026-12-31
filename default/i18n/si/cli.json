@@ -162,7 +162,6 @@
   "default.editorSet": "%1 දැන් පෙරනිමි සංස්කාරකයයි",
   "default.terminalSet": "%1 දැන් පෙරනිමි ටර්මිනලයයි",
   "dictation.dictateReady": "Omarchy ඩික්ටේෂනය සූදානම්",
-  "dictation.hexReady": "Hex ඩික්ටේෂනය සූදානම්",
   "dictation.hint": "ඩික්ටේට් කිරීමට දකුණු Alt ඔබාගෙන සිටින්න, නැතිනම් Alt + Space යොදා ටොගල් කරන්න.",
   "dictation.stopBeforeRemoving": "Omarchy ඩික්ටේෂනය ඉවත් කිරීමට පෙර ඩික්ටේෂනය නවත්වන්න.",
   "dictation.superwhisperReady": "Superwhisper ඩික්ටේෂනය සූදානම්",

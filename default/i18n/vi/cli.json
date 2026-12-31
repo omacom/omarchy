@@ -161,7 +161,6 @@
   "default.editorSet": "%1 giờ là trình soạn thảo mặc định",
   "default.terminalSet": "%1 giờ là terminal mặc định",
   "dictation.dictateReady": "Đọc chính tả Omarchy đã sẵn sàng",
-  "dictation.hexReady": "Đọc chính tả Hex đã sẵn sàng",
   "dictation.hint": "Nhấn giữ Right Alt để đọc chính tả, hoặc bật/tắt bằng Alt + Space.",
   "dictation.stopBeforeRemoving": "Dừng đọc chính tả trước khi gỡ Đọc chính tả Omarchy.",
   "dictation.superwhisperReady": "Đọc chính tả Superwhisper đã sẵn sàng",

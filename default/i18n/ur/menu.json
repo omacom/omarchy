@@ -986,9 +986,6 @@
   "trigger.hardware.mirror-display-on": {
     "label": "مرر ڈسپلے آن"
   },
-  "remove.dictation.hex": {
-    "label": "Hex"
-  },
   "setup.keyboard": {
     "label": "کی بورڈ"
   },
@@ -1736,9 +1733,6 @@
   },
   "setup.dictation.engine.dictate": {
     "label": "Omarchy"
-  },
-  "setup.dictation.engine.hex": {
-    "label": "Hex"
   },
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"

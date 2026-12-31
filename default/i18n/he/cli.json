@@ -163,7 +163,6 @@
   "default.editorSet": "%1 הוא כעת עורך ברירת המחדל",
   "default.terminalSet": "%1 הוא כעת מסוף ברירת המחדל",
   "dictation.dictateReady": "הכתבת Omarchy מוכנה",
-  "dictation.hexReady": "הכתבת Hex מוכנה",
   "dictation.hint": "החזק את Right Alt כדי להכתיב, או החלף מצב עם Alt + Space.",
   "dictation.stopBeforeRemoving": "הפסק את ההכתבה לפני הסרת הכתבת Omarchy.",
   "dictation.superwhisperReady": "הכתבת Superwhisper מוכנה",

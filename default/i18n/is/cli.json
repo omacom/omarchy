@@ -162,7 +162,6 @@
   "default.editorSet": "%1 er nú sjálfgefinn ritill",
   "default.terminalSet": "%1 er nú sjálfgefinn terminal",
   "dictation.dictateReady": "Omarchy upplestur tilbúinn",
-  "dictation.hexReady": "Hex upplestur tilbúinn",
   "dictation.hint": "Haltu inni hægri Alt fyrir upplestur, eða skiptu með Alt + Space.",
   "dictation.stopBeforeRemoving": "Stöðvaðu upplestur áður en þú fjarlægir Omarchy Dictation.",
   "dictation.superwhisperReady": "Superwhisper upplestur tilbúinn",

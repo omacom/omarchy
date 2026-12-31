@@ -162,7 +162,6 @@
   "default.editorSet": "%1 most az alapértelmezett szerkesztő",
   "default.terminalSet": "%1 most az alapértelmezett terminál",
   "dictation.dictateReady": "Omarchy diktálás kész",
-  "dictation.hexReady": "Hex diktálás kész",
   "dictation.hint": "Tartsd nyomva a Right Alt billentyűt a diktáláshoz, vagy kapcsold az Alt + Space billentyűkkel.",
   "dictation.stopBeforeRemoving": "Állítsd le a diktálást az Omarchy diktálás eltávolítása előtt.",
   "dictation.superwhisperReady": "Superwhisper diktálás kész",

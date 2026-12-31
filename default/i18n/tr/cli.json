@@ -162,7 +162,6 @@
   "default.editorSet": "%1 artık varsayılan editör",
   "default.terminalSet": "%1 artık varsayılan terminal",
   "dictation.dictateReady": "Omarchy Dikte Hazır",
-  "dictation.hexReady": "Hex Dikte Hazır",
   "dictation.hint": "Dikte için Sağ Alt tuşunu basılı tutun veya Alt + Space ile açıp kapatın.",
   "dictation.stopBeforeRemoving": "Omarchy Dikte'yi kaldırmadan önce dikteyi durdurun.",
   "dictation.superwhisperReady": "Superwhisper Dikte Hazır",

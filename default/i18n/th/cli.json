@@ -161,7 +161,6 @@
   "default.editorSet": "%1 เป็นตัวแก้ไขเริ่มต้นแล้ว",
   "default.terminalSet": "%1 เป็นเทอร์มินัลเริ่มต้นแล้ว",
   "dictation.dictateReady": "Omarchy Dictation พร้อมใช้",
-  "dictation.hexReady": "Hex Dictation พร้อมใช้",
   "dictation.hint": "กด Right Alt ค้างไว้เพื่อพูดพิมพ์ หรือสลับด้วย Alt + Space",
   "dictation.stopBeforeRemoving": "หยุดพูดพิมพ์ก่อนลบ Omarchy Dictation",
   "dictation.superwhisperReady": "Superwhisper Dictation พร้อมใช้",

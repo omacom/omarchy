@@ -162,7 +162,6 @@
   "default.editorSet": "%1 endi standart muharrir",
   "default.terminalSet": "%1 endi standart terminal",
   "dictation.dictateReady": "Omarchy ovozli kiritish tayyor",
-  "dictation.hexReady": "Hex ovozli kiritish tayyor",
   "dictation.hint": "Ovozli kiritish uchun Oʻng Alt ni bosib turing yoki Alt + Space bilan almashtiring.",
   "dictation.stopBeforeRemoving": "Omarchy ovozli kiritishni olib tashlashdan avval ovozli kiritishni toʻxtating.",
   "dictation.superwhisperReady": "Superwhisper ovozli kiritish tayyor",

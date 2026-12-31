@@ -162,7 +162,6 @@
   "default.editorSet": "%1 on nyt oletuseditori",
   "default.terminalSet": "%1 on nyt oletuspääte",
   "dictation.dictateReady": "Omarchy-sanelu valmis",
-  "dictation.hexReady": "Hex-sanelu valmis",
   "dictation.hint": "Pidä oikea Alt pohjassa sanelua varten tai vaihda Alt + Space -näppäimillä.",
   "dictation.stopBeforeRemoving": "Lopeta sanelu ennen Omarchy-sanelun poistamista.",
   "dictation.superwhisperReady": "Superwhisper-sanelu valmis",

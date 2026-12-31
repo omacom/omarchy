@@ -986,9 +986,6 @@
   "trigger.hardware.touchscreen-off": {
     "label": "Vypnúť dotykovú obrazovku"
   },
-  "remove.dictation.hex": {
-    "label": "Hex"
-  },
   "setup.keyboard": {
     "label": "Klávesnica"
   },
@@ -1736,9 +1733,6 @@
   },
   "setup.dictation.engine.dictate": {
     "label": "Omarchy"
-  },
-  "setup.dictation.engine.hex": {
-    "label": "Hex"
   },
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"

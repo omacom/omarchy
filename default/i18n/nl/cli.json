@@ -162,7 +162,6 @@
   "default.editorSet": "%1 is nu de standaardeditor",
   "default.terminalSet": "%1 is nu de standaardterminal",
   "dictation.dictateReady": "Omarchy-dicteren klaar",
-  "dictation.hexReady": "Hex-dicteren klaar",
   "dictation.hint": "Houd Right Alt ingedrukt om te dicteren, of zet dicteren aan/uit met Alt + Space.",
   "dictation.stopBeforeRemoving": "Stop dicteren voordat je Omarchy Dictation verwijdert.",
   "dictation.superwhisperReady": "Superwhisper-dicteren klaar",

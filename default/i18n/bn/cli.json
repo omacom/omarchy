@@ -162,7 +162,6 @@
   "default.editorSet": "%1 এখন ডিফল্ট এডিটর",
   "default.terminalSet": "%1 এখন ডিফল্ট টার্মিনাল",
   "dictation.dictateReady": "Omarchy ডিকটেশন প্রস্তুত",
-  "dictation.hexReady": "Hex ডিকটেশন প্রস্তুত",
   "dictation.hint": "ডিকটেশনের জন্য Right Alt ধরে রাখুন, বা Alt + Space দিয়ে টগল করুন।",
   "dictation.stopBeforeRemoving": "Omarchy ডিকটেশন সরানোর আগে ডিকটেশন থামান।",
   "dictation.superwhisperReady": "Superwhisper ডিকটেশন প্রস্তুত",
