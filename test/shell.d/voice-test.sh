@@ -104,7 +104,7 @@ import threading
 import time
 from types import SimpleNamespace
 import urllib.error
-from unittest.mock import MagicMock, patch
+from unittest.mock import DEFAULT, MagicMock, patch
 
 from omarchy_voice.confirmation import Confirmation, accepts_answer, display_command
 from omarchy_voice.audio import AudioDucker, AudioPlayer, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
@@ -1893,6 +1893,20 @@ with patch("omarchy_voice.tour.hyprland", side_effect=lambda what: [other] if wh
   other["tags"].append(tour._tag + "*")
   tour.with_own_window("hl.dsp.window.close()")
   send.assert_called_once()
+
+# Hyprland gives a hidden workspace, like the one agents work in, no number.
+hidden = {"address": "special:agent", "name": "special:agent", "windows": 1}
+listed = {
+  "activeworkspace": {"id": 1}, "workspaces": [{"id": 1, "windows": 1}, hidden],
+  "clients": [{"address": "0xa", "workspace": {"id": 1}}, {"address": "0xb", "workspace": hidden}],
+}
+tour.chords = {"Move window to workspace 3": [], "Switch to workspace 2": []}
+with patch("omarchy_voice.tour.hyprland", side_effect=listed.get), patch("omarchy_voice.tour.dispatch"), \
+     patch.multiple(tour, say=DEFAULT, show=DEFAULT, menu=DEFAULT, own_windows=MagicMock(return_value=[]), ask=DEFAULT) as told:
+  tour.run()
+done = {call.args[0]: call.args[4] for call in told["ask"].call_args_list}
+assert done["tour.close"]("a") and not done["tour.close"]("b")
+assert done["tour.move"]("a,3,3") and not done["tour.move"]("b,special:agent,special:agent")
 
 assert speech.spelled_out("Omarchy 4.7.0 is 1.2 GB.") == "Omaachee 4 point 7 point 0 is 1.2 GB."
 assert speech.spelled_out("Press Super W to close this Window.") == "Press Super double you to close this Window."
