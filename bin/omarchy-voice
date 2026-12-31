@@ -161,9 +161,10 @@ show_status() {
   if (( as_json )); then
     printf '%s\n' "$state_json"
   else
-    local phase mode brain aec
-    IFS=$'\t' read -r phase mode brain aec < <(
-      jq -r '[.phase // "idle", .mode // "live", .brain // "", (.aec // false | tostring)] | @tsv' <<<"$state_json"
+    # read collapses adjacent tabs, so keep the optional brain last.
+    local phase mode aec brain
+    IFS=$'\t' read -r phase mode aec brain < <(
+      jq -r '[.phase // "idle", .mode // "live", (.aec // false | tostring), .brain // ""] | @tsv' <<<"$state_json"
     )
     if [[ $active == "true" ]]; then
       echo "Omi: active ($phase, mode=$mode, brain=${brain:-auto}, aec=$aec, pid=$pid)"

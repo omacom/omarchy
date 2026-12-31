@@ -3144,6 +3144,10 @@ kill "$unrelated_pid" 2>/dev/null || true
 wait "$unrelated_pid" 2>/dev/null || true
 pass "omarchy-voice stop never kills an unrelated recycled PID"
 
+# A session can have a PID before it has picked a brain.
+status=$(bash -c 'echo $$ >"$OMARCHY_VOICE_RUNTIME_DIR/voice.pid"; "$ROOT/bin/omarchy-voice" status; wait' omarchy_voice)
+[[ $status == *"brain=auto, aec=false,"* ]] || fail "voice status keeps echo cancellation separate from the default brain" "$status"
+
 # 4. Verify status and doctor --json with zero config files
 export HOME="$TMP_ROOT/cli-home"
 mkdir -p "$HOME"
