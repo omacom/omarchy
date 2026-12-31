@@ -3134,3 +3134,363 @@ func TestRenderSecureBootDoesNotPruneLiveOnSecondVerifyFailure(t *testing.T) {
 		t.Fatalf("expected live vmlinuz to be verified once, got %d calls", liveVerifyCalls)
 	}
 }
+
+func TestRenderSecureBootType1SpaceReclamationAndPartialCleanup(t *testing.T) {
+	const ns = "01234567"
+	const mb = int64(1024 * 1024)
+	caPEM := filepath.Join("..", "..", "..", "default", "boot", "omarchy-secure-boot-ca.pem")
+
+	setupSB := func(t *testing.T, dfFunc func(esp string) int64) (*Syncer, string, string, string) {
+		t.Helper()
+		tmp := t.TempDir()
+		store := filepath.Join(tmp, "store")
+		esp := filepath.Join(tmp, "esp")
+		top := filepath.Join(tmp, "top")
+		efivars := filepath.Join(tmp, "efivars")
+		os.MkdirAll(filepath.Join(store, "current"), 0o755)
+		os.MkdirAll(filepath.Join(store, "previous"), 0o755)
+		os.MkdirAll(filepath.Join(esp, "loader/entries"), 0o755)
+		os.MkdirAll(filepath.Join(esp, "EFI/systemd"), 0o755)
+		os.MkdirAll(filepath.Join(esp, "EFI/BOOT"), 0o755)
+		os.MkdirAll(filepath.Join(top, "@/usr/lib/modules"), 0o755)
+		os.MkdirAll(efivars, 0o755)
+
+		mid := filepath.Join(tmp, "machine-id")
+		os.WriteFile(mid, []byte("0123456789abcdef0123456789abcdef\n"), 0o644)
+		signedLoader := filepath.Join(tmp, "systemd-bootx64.efi.signed")
+		os.WriteFile(signedLoader, []byte("SIGNED-LOADER"), 0o644)
+		// Pre-install identical loader so syncSignedLoader is a no-op unless changed.
+		os.WriteFile(filepath.Join(esp, "EFI/systemd/systemd-bootx64.efi"), []byte("SIGNED-LOADER"), 0o644)
+		os.WriteFile(filepath.Join(esp, "EFI/BOOT/BOOTX64.EFI"), []byte("systemd-boot-placeholder"), 0o644)
+		os.WriteFile(filepath.Join(esp, "EFI/BOOT/BOOTX64.EFI"), []byte("SIGNED-LOADER"), 0o644)
+
+		s := &Syncer{
+			Store:              store,
+			ESP:                esp,
+			Boot:               esp,
+			Top:                top,
+			MachineIDFile:      mid,
+			EFIVarsDir:         efivars,
+			CAPEM:              caPEM,
+			CASHA256:           DefaultCASHA256,
+			SignedLoader:       signedLoader,
+			LoaderName:         "systemd-bootx64.efi",
+			FallbackName:       "BOOTX64.EFI",
+			EFIArch:            "x64",
+			SecureBootSwitches: SecureBootSwitches("x64"),
+			MaxSnapshots:       5,
+			TestMode:           true,
+			Stdout:             &bytes.Buffer{},
+			Stderr:             &bytes.Buffer{},
+			Runner: &fakeRunner{
+				handler: func(_ []string, name string, args ...string) CmdResult {
+					switch name {
+					case "omarchy-cmd-present", "sync", "sbverify":
+						return CmdResult{}
+					case "pacman":
+						return CmdResult{Stdout: "owned\n"}
+					case "df":
+						return CmdResult{Stdout: fmt.Sprintf("Avail\n%d\n", dfFunc(esp))}
+					}
+					return CmdResult{}
+				},
+			},
+		}
+		KVSet(filepath.Join(store, "state"), "secure_boot", "enabled")
+		KVSet(filepath.Join(store, "state"), "preferred", "linux-omarchy")
+		return s, store, esp, top
+	}
+
+	writeImage := func(store, img, pkgbase, kver string, vmlSize, initrdSize int64) {
+		dir := filepath.Join(store, "images", img)
+		os.MkdirAll(dir, 0o755)
+		os.WriteFile(filepath.Join(dir, "vmlinuz"), bytes.Repeat([]byte("K"), int(vmlSize)), 0o644)
+		os.WriteFile(filepath.Join(dir, "initramfs.img"), bytes.Repeat([]byte("I"), int(initrdSize)), 0o644)
+		os.WriteFile(filepath.Join(dir, "manifest"),
+			[]byte(fmt.Sprintf("PKGBASE=%s\nKVER=%s\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n", pkgbase, kver)), 0o644)
+	}
+
+	writeModules := func(top, kver, pkgbase string) {
+		modDir := filepath.Join(top, "@/usr/lib/modules", kver)
+		os.MkdirAll(filepath.Join(modDir, "kernel/fs"), 0o755)
+		os.WriteFile(filepath.Join(modDir, "pkgbase"), []byte(pkgbase+"\n"), 0o644)
+		os.WriteFile(filepath.Join(modDir, "modules.builtin"), []byte("kernel/fs/fat/vfat.ko\n"), 0o644)
+		os.WriteFile(filepath.Join(modDir, "modules.dep"), []byte("kernel/fs/ext4.ko:\n"), 0o644)
+		os.WriteFile(filepath.Join(modDir, "modules.dep.bin"), []byte("bin\n"), 0o644)
+		os.WriteFile(filepath.Join(modDir, "kernel/fs/ext4.ko"), []byte("ko\n"), 0o644)
+	}
+
+	espBytes := func(esp string) int64 {
+		var total int64
+		_ = filepath.Walk(filepath.Join(esp, "omarchy-"+ns), func(_ string, info os.FileInfo, err error) error {
+			if err == nil && info.Mode().IsRegular() {
+				total += info.Size()
+			}
+			return nil
+		})
+		return total
+	}
+
+	plantType1 := func(esp, img string, vml, initrd []byte, confNames ...string) {
+		dir := filepath.Join(esp, "omarchy-"+ns, img)
+		os.MkdirAll(dir, 0o755)
+		os.WriteFile(filepath.Join(dir, "vmlinuz"), vml, 0o644)
+		os.WriteFile(filepath.Join(dir, "initramfs.img"), initrd, 0o644)
+		for _, cn := range confNames {
+			content := fmt.Sprintf("title   Test\nversion 7.2\nlinux   /omarchy-%s/%s/vmlinuz\ninitrd  /omarchy-%s/%s/initramfs.img\noptions root=UUID=1\n", ns, img, ns, img)
+			os.WriteFile(filepath.Join(esp, "loader/entries", cn), []byte(content), 0o644)
+		}
+	}
+
+	t.Run("reclaims superseded dirs and stale entries on tight ESP", func(t *testing.T) {
+		// Capacity gives 10 MiB free initially with stale1 (10 MiB) on disk.
+		// New live needs 4 + 4 + 8 = 16 MiB; reclaiming stale1 frees 10 MiB -> 20 MiB free.
+		var espCap int64
+		s, store, esp, top := setupSB(t, func(e string) int64 {
+			return espCap - espBytes(e)
+		})
+
+		writeModules(top, "7.4", "linux-omarchy")
+		writeModules(top, "7.3", "linux-omarchy")
+		writeImage(store, "linux-omarchy-new", "linux-omarchy", "7.4", 4*mb, 4*mb)
+		writeImage(store, "linux-omarchy-prev", "linux-omarchy", "7.3", 2*mb, 2*mb)
+		writeImage(store, "linux-omarchy-snap", "linux-omarchy", "7.3", 2*mb, 2*mb)
+		os.Symlink("../images/linux-omarchy-new", filepath.Join(store, "current/linux-omarchy"))
+		KVSet(filepath.Join(store, "state"), "last_signed_linux-omarchy", "linux-omarchy-prev")
+
+		// Snapshot 1 pinned to linux-omarchy-snap.
+		snapDir := filepath.Join(top, "@/.snapshots/1")
+		os.MkdirAll(filepath.Join(snapDir, "snapshot"), 0o755)
+		os.WriteFile(filepath.Join(snapDir, "info.xml"), []byte("<snapshot><date>2026-12-30 10:00:00</date><description>before</description></snapshot>"), 0o644)
+		os.WriteFile(filepath.Join(snapDir, "omarchy-boot-image"), []byte("linux-omarchy-snap\n"), 0o644)
+
+		// Already published on ESP: prev (current default), snap, and superseded stale1 (10 MiB).
+		plantType1(esp, "linux-omarchy-prev", bytes.Repeat([]byte("K"), int(2*mb)), bytes.Repeat([]byte("I"), int(2*mb)),
+			"omarchy-"+ns+"-linux-omarchy-prev.conf")
+		plantType1(esp, "linux-omarchy-snap", bytes.Repeat([]byte("K"), int(2*mb)), bytes.Repeat([]byte("I"), int(2*mb)),
+			"omarchy-"+ns+"-linux-omarchy-snap-snapshot-1.conf")
+		plantType1(esp, "linux-omarchy-stale1", bytes.Repeat([]byte("S"), int(5*mb)), bytes.Repeat([]byte("S"), int(5*mb)),
+			"omarchy-"+ns+"-linux-omarchy-stale1.conf",
+			"omarchy-"+ns+"-linux-omarchy-stale1-snapshot-9.conf")
+		adminBak := filepath.Join(esp, "loader/entries/omarchy-"+ns+"-linux-omarchy-stale1.conf.bak")
+		os.WriteFile(adminBak, []byte("linux /omarchy-"+ns+"/linux-omarchy-stale1/vmlinuz\n"), 0o644)
+		os.WriteFile(filepath.Join(esp, "loader/loader.conf"), []byte("default omarchy-"+ns+"-linux-omarchy-prev.conf\n"), 0o644)
+
+		espCap = espBytes(esp) + 10*mb
+
+		if err := s.CmdSync(); err != nil {
+			t.Fatalf("CmdSync should reclaim superseded Type 1 dir and succeed, got: %v", err)
+		}
+		if FileExists(filepath.Join(esp, "omarchy-"+ns+"/linux-omarchy-stale1")) {
+			t.Fatal("superseded Type 1 directory linux-omarchy-stale1 was not reclaimed")
+		}
+		if FileExists(filepath.Join(esp, "loader/entries/omarchy-"+ns+"-linux-omarchy-stale1.conf")) ||
+			FileExists(filepath.Join(esp, "loader/entries/omarchy-"+ns+"-linux-omarchy-stale1-snapshot-9.conf")) {
+			t.Fatal("stale .conf entries for reclaimed dir were not removed")
+		}
+		if !FileExists(adminBak) {
+			t.Fatal("admin .conf.bak file was wrongly removed")
+		}
+		for _, want := range []string{
+			"omarchy-" + ns + "/linux-omarchy-new/vmlinuz",
+			"omarchy-" + ns + "/linux-omarchy-new/initramfs.img",
+			"loader/entries/omarchy-" + ns + "-linux-omarchy-new.conf",
+			"omarchy-" + ns + "/linux-omarchy-prev/vmlinuz",
+			"loader/entries/omarchy-" + ns + "-linux-omarchy-prev-previous.conf",
+			"omarchy-" + ns + "/linux-omarchy-snap/vmlinuz",
+			"loader/entries/omarchy-" + ns + "-linux-omarchy-snap-snapshot-1.conf",
+		} {
+			if !FileExists(filepath.Join(esp, want)) {
+				t.Fatalf("expected %s to exist after sync", want)
+			}
+		}
+		if got := s.loaderDefault(); got != "omarchy-"+ns+"-linux-omarchy-new.conf" {
+			t.Fatalf("loader.conf default = %q, want omarchy-%s-linux-omarchy-new.conf", got, ns)
+		}
+	})
+
+	t.Run("true ENOSPC leaves zero partial files and keeps existing live entry", func(t *testing.T) {
+		var espCap int64
+		s, store, esp, top := setupSB(t, func(e string) int64 {
+			return espCap - espBytes(e)
+		})
+
+		writeModules(top, "7.4", "linux-omarchy")
+		writeImage(store, "linux-omarchy-new", "linux-omarchy", "7.4", 4*mb, 6*mb)
+		os.Symlink("../images/linux-omarchy-new", filepath.Join(store, "current/linux-omarchy"))
+
+		// Existing active default live entry (protected, zero reclaimable dirs).
+		plantType1(esp, "linux-omarchy-old", bytes.Repeat([]byte("O"), int(2*mb)), bytes.Repeat([]byte("O"), int(2*mb)),
+			"omarchy-"+ns+"-linux-omarchy-old.conf")
+		os.WriteFile(filepath.Join(esp, "loader/loader.conf"), []byte("default omarchy-"+ns+"-linux-omarchy-old.conf\n"), 0o644)
+
+		// 14 MiB free: > 4+8 (12 MiB) for vmlinuz alone, but <= 4+6+8 (18 MiB) for both.
+		espCap = espBytes(esp) + 14*mb
+
+		err := s.CmdSync()
+		if err == nil {
+			t.Fatal("expected ENOSPC error on truly full ESP")
+		}
+		if FileExists(filepath.Join(esp, "omarchy-"+ns+"/linux-omarchy-new")) {
+			t.Fatal("orphaned partial directory/vmlinuz left behind on ENOSPC")
+		}
+		if !FileExists(filepath.Join(esp, "omarchy-"+ns+"/linux-omarchy-old/vmlinuz")) ||
+			!FileExists(filepath.Join(esp, "omarchy-"+ns+"/linux-omarchy-old/initramfs.img")) ||
+			!FileExists(filepath.Join(esp, "loader/entries/omarchy-"+ns+"-linux-omarchy-old.conf")) {
+			t.Fatal("existing live entry was damaged on ENOSPC")
+		}
+		if got := s.loaderDefault(); got != "omarchy-"+ns+"-linux-omarchy-old.conf" {
+			t.Fatalf("loader.conf default changed on failure: %q", got)
+		}
+	})
+
+	t.Run("mid-publish initramfs failure cleans up newly created dir without touching existing dirs", func(t *testing.T) {
+		s, store, esp, top := setupSB(t, func(e string) int64 {
+			// Drop free space once vmlinuz has been written into the newly created dir.
+			if FileExists(filepath.Join(e, "omarchy-"+ns+"/linux-omarchy-new/vmlinuz")) {
+				return 2 * mb
+			}
+			return 40 * mb
+		})
+
+		writeModules(top, "7.4", "linux-omarchy")
+		writeImage(store, "linux-omarchy-new", "linux-omarchy", "7.4", 2*mb, 4*mb)
+		os.Symlink("../images/linux-omarchy-new", filepath.Join(store, "current/linux-omarchy"))
+
+		plantType1(esp, "linux-omarchy-old", bytes.Repeat([]byte("O"), int(2*mb)), bytes.Repeat([]byte("O"), int(2*mb)),
+			"omarchy-"+ns+"-linux-omarchy-old.conf")
+		os.WriteFile(filepath.Join(esp, "loader/loader.conf"), []byte("default omarchy-"+ns+"-linux-omarchy-old.conf\n"), 0o644)
+
+		if err := s.CmdSync(); err == nil {
+			t.Fatal("expected error when initramfs.img fails mid-publish")
+		}
+		if FileExists(filepath.Join(esp, "omarchy-"+ns+"/linux-omarchy-new")) {
+			t.Fatal("newly created dir and partial vmlinuz were not cleaned up after initramfs.img failure")
+		}
+		if !FileExists(filepath.Join(esp, "omarchy-"+ns+"/linux-omarchy-old/vmlinuz")) {
+			t.Fatal("existing published dir was damaged")
+		}
+	})
+
+	t.Run("never reclaims active default dir before replacement live entry is published", func(t *testing.T) {
+		var espCap int64
+		s, store, esp, top := setupSB(t, func(e string) int64 {
+			return espCap - espBytes(e)
+		})
+
+		writeModules(top, "7.4", "linux-omarchy")
+		writeImage(store, "linux-omarchy-new", "linux-omarchy", "7.4", 4*mb, 4*mb)
+		os.Symlink("../images/linux-omarchy-new", filepath.Join(store, "current/linux-omarchy"))
+
+		// Active default dir is 20 MiB and NOT in profiles/previous/oneshot.
+		// Deleting it would free enough space (10 + 20 > 16), so it MUST stay protected.
+		plantType1(esp, "linux-omarchy-olddef", bytes.Repeat([]byte("D"), int(10*mb)), bytes.Repeat([]byte("D"), int(10*mb)),
+			"omarchy-"+ns+"-linux-omarchy-olddef.conf")
+		os.WriteFile(filepath.Join(esp, "loader/loader.conf"), []byte("default omarchy-"+ns+"-linux-omarchy-olddef.conf\n"), 0o644)
+
+		espCap = espBytes(esp) + 10*mb
+
+		if err := s.CmdSync(); err == nil {
+			t.Fatal("expected error instead of reclaiming active default dir before live replacement")
+		}
+		if !FileExists(filepath.Join(esp, "omarchy-"+ns+"/linux-omarchy-olddef/vmlinuz")) ||
+			!FileExists(filepath.Join(esp, "omarchy-"+ns+"/linux-omarchy-olddef/initramfs.img")) ||
+			!FileExists(filepath.Join(esp, "loader/entries/omarchy-"+ns+"-linux-omarchy-olddef.conf")) {
+			t.Fatal("active default dir or its entry was wrongly reclaimed before replacement was published")
+		}
+		if FileExists(filepath.Join(esp, "omarchy-"+ns+"/linux-omarchy-new")) {
+			t.Fatal("partial new live dir left behind")
+		}
+	})
+
+	t.Run("publishes live and advances loader.conf before secondary image reclaims old default", func(t *testing.T) {
+		var espCap int64
+		s, store, esp, top := setupSB(t, func(e string) int64 {
+			return espCap - espBytes(e)
+		})
+
+		writeModules(top, "7.4", "linux-omarchy")
+		writeModules(top, "6.12", "linux-lts")
+		writeImage(store, "linux-omarchy-new", "linux-omarchy", "7.4", 2*mb, 2*mb)
+		// Alphabetically sorts before linux-omarchy-new!
+		writeImage(store, "linux-lts-sec", "linux-lts", "6.12", 2*mb, 2*mb)
+		os.Symlink("../images/linux-omarchy-new", filepath.Join(store, "current/linux-omarchy"))
+		os.Symlink("../images/linux-lts-sec", filepath.Join(store, "current/linux-lts"))
+
+		// Old default (20 MiB) is no longer wanted once live replaces it.
+		plantType1(esp, "linux-omarchy-olddef", bytes.Repeat([]byte("D"), int(10*mb)), bytes.Repeat([]byte("D"), int(10*mb)),
+			"omarchy-"+ns+"-linux-omarchy-olddef.conf")
+		os.WriteFile(filepath.Join(esp, "loader/loader.conf"), []byte("default omarchy-"+ns+"-linux-omarchy-olddef.conf\n"), 0o644)
+
+		// 14 MiB free initially: enough for live (2+2+8 = 12 MiB), leaving 10 MiB (<= 12 MiB)
+		// for linux-lts-sec until olddef (20 MiB) is reclaimed after loader.conf moves to live.
+		espCap = espBytes(esp) + 14*mb
+
+		if err := s.CmdSync(); err != nil {
+			t.Fatalf("expected live to publish first and secondary to reclaim old default, got: %v", err)
+		}
+		if FileExists(filepath.Join(esp, "omarchy-"+ns+"/linux-omarchy-olddef")) {
+			t.Fatal("old default dir should have been reclaimed after live became default")
+		}
+		if !FileExists(filepath.Join(esp, "omarchy-"+ns+"/linux-omarchy-new/initramfs.img")) ||
+			!FileExists(filepath.Join(esp, "omarchy-"+ns+"/linux-lts-sec/initramfs.img")) {
+			t.Fatal("both live and secondary images must be published")
+		}
+		if got := s.loaderDefault(); got != "omarchy-"+ns+"-linux-omarchy-new.conf" {
+			t.Fatalf("loader.conf default = %q, want omarchy-%s-linux-omarchy-new.conf", got, ns)
+		}
+	})
+
+	t.Run("DeferDefault protects superseded dirs during staging", func(t *testing.T) {
+		var espCap int64
+		s, store, esp, top := setupSB(t, func(e string) int64 {
+			return espCap - espBytes(e)
+		})
+		s.DeferDefault = true
+
+		writeModules(top, "7.4", "linux-omarchy")
+		writeImage(store, "linux-omarchy-new", "linux-omarchy", "7.4", 4*mb, 4*mb)
+		os.Symlink("../images/linux-omarchy-new", filepath.Join(store, "current/linux-omarchy"))
+
+		plantType1(esp, "linux-omarchy-stale1", bytes.Repeat([]byte("S"), int(10*mb)), bytes.Repeat([]byte("S"), int(10*mb)),
+			"omarchy-"+ns+"-linux-omarchy-stale1.conf")
+		espCap = espBytes(esp) + 10*mb
+
+		if err := s.CmdSync(); err == nil {
+			t.Fatal("expected DeferDefault sync to fail rather than reclaim superseded dir")
+		}
+		if !FileExists(filepath.Join(esp, "omarchy-"+ns+"/linux-omarchy-stale1/vmlinuz")) {
+			t.Fatal("DeferDefault=true deleted superseded Type 1 dir")
+		}
+	})
+
+	t.Run("failed conf removal aborts reclamation without deleting image dir", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("chmod 0555 does not block root")
+		}
+		var espCap int64
+		s, store, esp, top := setupSB(t, func(e string) int64 {
+			return espCap - espBytes(e)
+		})
+
+		writeModules(top, "7.4", "linux-omarchy")
+		writeImage(store, "linux-omarchy-new", "linux-omarchy", "7.4", 4*mb, 4*mb)
+		os.Symlink("../images/linux-omarchy-new", filepath.Join(store, "current/linux-omarchy"))
+
+		plantType1(esp, "linux-omarchy-stale1", bytes.Repeat([]byte("S"), int(10*mb)), bytes.Repeat([]byte("S"), int(10*mb)),
+			"omarchy-"+ns+"-linux-omarchy-stale1.conf")
+		espCap = espBytes(esp) + 10*mb
+
+		entriesDir := filepath.Join(esp, "loader/entries")
+		os.Chmod(entriesDir, 0o555)
+		defer os.Chmod(entriesDir, 0o755)
+
+		err := s.CmdSync()
+		if err == nil || !strings.Contains(err.Error(), "could not remove") {
+			t.Fatalf("expected conf removal error, got: %v", err)
+		}
+		if !FileExists(filepath.Join(esp, "omarchy-"+ns+"/linux-omarchy-stale1/vmlinuz")) {
+			t.Fatal("superseded dir was deleted even though its referencing .conf could not be removed")
+		}
+	})
+}

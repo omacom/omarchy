@@ -473,6 +473,22 @@ func (s *Syncer) fallbackOurs(path string) bool {
 	return FileContainsPattern(path, fallbackOursRe)
 }
 
+func (s *Syncer) signedLoaderNeededBytes() int64 {
+	info, err := os.Stat(s.SignedLoader)
+	if err != nil {
+		return 0
+	}
+	var need int64
+	if !FilesEqual(s.SignedLoader, filepath.Join(s.ESP, "EFI/systemd", s.LoaderName)) {
+		need += info.Size()
+	}
+	fb := filepath.Join(s.ESP, "EFI/BOOT", s.FallbackName)
+	if s.fallbackOurs(fb) && !FilesEqual(s.SignedLoader, fb) {
+		need += info.Size()
+	}
+	return need
+}
+
 func (s *Syncer) syncSignedLoader() error {
 	ok, err := s.verifySignedEFI(s.SignedLoader)
 	if err != nil {
@@ -595,13 +611,227 @@ func type1ConfImageDir(ns, confPath string) string {
 	return ""
 }
 
-func (s *Syncer) publishType1Image(ns, image string) error {
+func dirSize(root string) int64 {
+	var total int64
+	_ = filepath.WalkDir(root, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		if info, err := d.Info(); err == nil && info.Mode().IsRegular() {
+			total += info.Size()
+		}
+		return nil
+	})
+	return total
+}
+
+func (s *Syncer) type1ProtectedDir(ns, conf string) string {
+	if !strings.HasPrefix(conf, "omarchy-"+ns+"-") || !strings.HasSuffix(conf, ".conf") {
+		return ""
+	}
+	return type1ConfImageDir(ns, filepath.Join(s.Boot, "loader/entries", conf))
+}
+
+func (s *Syncer) removeType1ConfsForDir(ns, dirName string) error {
+	entriesDir := filepath.Join(s.Boot, "loader/entries")
+	entries, err := os.ReadDir(entriesDir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("could not read %s: %w", entriesDir, err)
+	}
+	removed := false
+	for _, e := range entries {
+		base := e.Name()
+		if !isManagedType1Conf(ns, base) {
+			continue
+		}
+		confPath := filepath.Join(entriesDir, base)
+		if type1ConfImageDir(ns, confPath) != dirName {
+			continue
+		}
+		if err := os.Remove(confPath); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return fmt.Errorf("could not remove %s: %w", confPath, err)
+		}
+		s.log("removed %s", base)
+		removed = true
+	}
+	if removed {
+		if err := syncPath(entriesDir); err != nil {
+			return fmt.Errorf("could not sync %s: %w", entriesDir, err)
+		}
+	}
+	return nil
+}
+
+// reclaimType1Space removes stale staging files and superseded non-default
+// Type 1 directories (after removing referencing entries) on $BOOT when space
+// is tight. Removes nothing unless reclaiming frees enough space for need.
+func (s *Syncer) reclaimType1Space(need int64, ns string, wantedImg map[string]bool, curDefaultDir string) error {
+	free, err := AvailBytes(s.Runner, s.Boot)
+	if err != nil {
+		return fmt.Errorf("could not check free space on %s: %w", s.Boot, err)
+	}
+	if free > need {
+		return nil
+	}
+	imgRoot := filepath.Join(s.Boot, "omarchy-"+ns)
+	dirEntries, err := os.ReadDir(imgRoot)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("could not read %s: %w", imgRoot, err)
+	}
+
+	allowDirReclaim := !s.DeferDefault && s.ModeOverride == ""
+	var staleNew []string
+	var staleDirs []string
+	var reclaimable int64
+	for _, e := range dirEntries {
+		name := e.Name()
+		target := filepath.Join(imgRoot, name)
+		if allowDirReclaim && !wantedImg[name] && name != curDefaultDir {
+			staleDirs = append(staleDirs, name)
+			reclaimable += dirSize(target)
+			continue
+		}
+		if !e.IsDir() {
+			continue
+		}
+		matches, _ := filepath.Glob(filepath.Join(target, "*.new"))
+		for _, f := range matches {
+			if info, err := os.Stat(f); err == nil && info.Mode().IsRegular() {
+				staleNew = append(staleNew, f)
+				reclaimable += info.Size()
+			}
+		}
+	}
+	if free+reclaimable <= need {
+		return nil
+	}
+
+	for _, f := range staleNew {
+		if err := os.Remove(f); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return fmt.Errorf("could not remove %s: %w", f, err)
+		}
+		s.log("removed %s", filepath.Base(f))
+		if err := syncPath(filepath.Dir(f)); err != nil {
+			return fmt.Errorf("could not sync %s: %w", filepath.Dir(f), err)
+		}
+		free, err = AvailBytes(s.Runner, s.Boot)
+		if err != nil {
+			return fmt.Errorf("could not check free space on %s: %w", s.Boot, err)
+		}
+		if free > need {
+			return nil
+		}
+	}
+
+	for _, dirName := range staleDirs {
+		if err := s.removeType1ConfsForDir(ns, dirName); err != nil {
+			return err
+		}
+		target := filepath.Join(imgRoot, dirName)
+		if err := os.RemoveAll(target); err != nil {
+			return fmt.Errorf("could not remove %s: %w", target, err)
+		}
+		s.log("removed Type 1 directory %s", dirName)
+		if err := syncPath(imgRoot); err != nil {
+			return fmt.Errorf("could not sync %s: %w", imgRoot, err)
+		}
+		free, err = AvailBytes(s.Runner, s.Boot)
+		if err != nil {
+			return fmt.Errorf("could not check free space on %s: %w", s.Boot, err)
+		}
+		if free > need {
+			return nil
+		}
+	}
+	return nil
+}
+
+func (s *Syncer) publishType1Image(ns, image string, keepImgs map[string]bool, curDefaultDir string) error {
 	srcDir := s.imageDir(image)
 	dstDir := filepath.Join(s.Boot, "omarchy-"+ns, image)
-	if err := s.installESPFile(s.imageSignedVmlinuz(image), filepath.Join(dstDir, "vmlinuz")); err != nil {
-		return err
+	srcVmlinuz := s.imageSignedVmlinuz(image)
+	dstVmlinuz := filepath.Join(dstDir, "vmlinuz")
+	srcInitrd := filepath.Join(srcDir, "initramfs.img")
+	dstInitrd := filepath.Join(dstDir, "initramfs.img")
+
+	copyVmlinuz := !FilesEqual(srcVmlinuz, dstVmlinuz)
+	copyInitrd := !FilesEqual(srcInitrd, dstInitrd)
+	if !copyVmlinuz && !copyInitrd {
+		return nil
 	}
-	return s.installESPFile(filepath.Join(srcDir, "initramfs.img"), filepath.Join(dstDir, "initramfs.img"))
+
+	var totalBytes int64
+	if copyVmlinuz {
+		info, err := os.Stat(srcVmlinuz)
+		if err != nil {
+			return err
+		}
+		totalBytes += info.Size()
+	}
+	if copyInitrd {
+		info, err := os.Stat(srcInitrd)
+		if err != nil {
+			return err
+		}
+		totalBytes += info.Size()
+	}
+
+	need := totalBytes + 8*1024*1024
+	free, err := AvailBytes(s.Runner, s.Boot)
+	if err != nil {
+		return fmt.Errorf("could not check free space on %s: %w", s.Boot, err)
+	}
+	if free <= need {
+		if err := s.reclaimType1Space(need, ns, keepImgs, curDefaultDir); err != nil {
+			return err
+		}
+		free, err = AvailBytes(s.Runner, s.Boot)
+		if err != nil {
+			return fmt.Errorf("could not check free space on %s: %w", s.Boot, err)
+		}
+	}
+	if free <= need {
+		return fmt.Errorf("%s has %d MB free, %d MB needed; keeping the published images",
+			s.Boot, free/(1024*1024), need/(1024*1024))
+	}
+
+	dirExisted := FileExists(dstDir)
+	vmlinuzExisted := FileExists(dstVmlinuz)
+	wroteVmlinuz := false
+	cleanup := func() {
+		if !dirExisted {
+			_ = os.RemoveAll(dstDir)
+		} else if wroteVmlinuz && !vmlinuzExisted {
+			_ = os.Remove(dstVmlinuz)
+		}
+	}
+
+	if copyVmlinuz {
+		if err := s.installESPFile(srcVmlinuz, dstVmlinuz); err != nil {
+			cleanup()
+			return err
+		}
+		wroteVmlinuz = true
+	}
+	if copyInitrd {
+		if err := s.installESPFile(srcInitrd, dstInitrd); err != nil {
+			cleanup()
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Syncer) publishType1Conf(ns, image, pid, title, kver, cmdline string) error {
@@ -708,23 +938,23 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 	if !ok {
 		return fmt.Errorf("signed systemd-boot loader is missing or not trusted by %s (%s)", s.CAPEM, s.SignedLoader)
 	}
-	if !s.DeferDefault {
-		if err := s.syncSignedLoader(); err != nil {
-			return err
+	// Publish preferred live image first so loader.conf moves onto it before
+	// secondary kernels or fallback entries reclaim space on tight ESPs.
+	otherImages := make([]string, 0, len(profiles))
+	for img := range profiles {
+		if img != live {
+			otherImages = append(otherImages, img)
 		}
 	}
-
-	wantedImg := map[string]bool{}
-	wantedConf := map[string]bool{}
-	var entries []string
-
-	imageNames := make([]string, 0, len(profiles))
-	for img := range profiles {
-		imageNames = append(imageNames, img)
+	slices.Sort(otherImages)
+	candidateImgs := make([]string, 0, len(profiles))
+	if len(profiles[live]) > 0 {
+		candidateImgs = append(candidateImgs, live)
 	}
-	slices.Sort(imageNames)
+	candidateImgs = append(candidateImgs, otherImages...)
 
-	for _, image := range imageNames {
+	images := make([]string, 0, len(candidateImgs))
+	for _, image := range candidateImgs {
 		signed, err := isSigned(image)
 		if err != nil {
 			return err
@@ -739,33 +969,10 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 			}
 			continue
 		}
-		if err := s.publishType1Image(ns, image); err != nil {
-			return err
-		}
-		wantedImg[image] = true
-		kver, err := s.imageGet(image, "KVER")
-		if err != nil {
-			return err
-		}
-		for _, p := range SortProfilesDesc(profiles[image]) {
-			if p.ID == "" {
-				continue
-			}
-			confName := type1ConfName(ns, image, p.ID)
-			displayTitle := p.Pretty
-			if p.Title != "" {
-				displayTitle += " (" + p.Title + ")"
-			}
-			sbCmd := CmdlineWithSecureBoot(p.Cmdline, s.SecureBootSwitches)
-			if err := s.publishType1Conf(ns, image, p.ID, displayTitle, kver, sbCmd); err != nil {
-				return err
-			}
-			wantedConf[confName] = true
-			entries = append(entries, fmt.Sprintf("%s\t%s\t%s", p.ID, confName, displayTitle))
-		}
+		images = append(images, image)
 	}
 
-	// Determine fallback signed kernel and publish before rotating state.
+	// Determine fallback signed kernel up front so reclamation keeps it protected.
 	// Prefer a distinct kernel version over an older build of the live version,
 	// and only offer a fallback whose kernel modules are still present on root.
 	lastPub, err := s.stateGet("last_signed_" + preferred)
@@ -832,8 +1039,79 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 			break
 		}
 	}
+
+	oneshot := ReadEFIVarString(s.EFIVarsDir, "LoaderEntryOneShot")
+	curDefault := s.loaderDefault()
+	curDefaultDir := s.type1ProtectedDir(ns, curDefault)
+
+	keepImgs := map[string]bool{}
+	for _, img := range images {
+		keepImgs[img] = true
+	}
 	if nextPrev != "" {
-		if err := s.publishType1Image(ns, nextPrev); err != nil {
+		keepImgs[nextPrev] = true
+	}
+	if oneshotDir := s.type1ProtectedDir(ns, oneshot); oneshotDir != "" {
+		keepImgs[oneshotDir] = true
+	}
+
+	if !s.DeferDefault {
+		if s.ESP == s.Boot {
+			if need := s.signedLoaderNeededBytes(); need > 0 {
+				if err := s.reclaimType1Space(need+8*1024*1024, ns, keepImgs, curDefaultDir); err != nil {
+					return err
+				}
+			}
+		}
+		if err := s.syncSignedLoader(); err != nil {
+			return err
+		}
+	}
+
+	wantedImg := map[string]bool{}
+	wantedConf := map[string]bool{}
+	var entries []string
+	liveConf := type1ConfName(ns, live, "omarchy")
+
+	for _, image := range images {
+		if err := s.publishType1Image(ns, image, keepImgs, curDefaultDir); err != nil {
+			return err
+		}
+		wantedImg[image] = true
+		kver, err := s.imageGet(image, "KVER")
+		if err != nil {
+			return err
+		}
+		for _, p := range SortProfilesDesc(profiles[image]) {
+			if p.ID == "" {
+				continue
+			}
+			confName := type1ConfName(ns, image, p.ID)
+			displayTitle := p.Pretty
+			if p.Title != "" {
+				displayTitle += " (" + p.Title + ")"
+			}
+			sbCmd := CmdlineWithSecureBoot(p.Cmdline, s.SecureBootSwitches)
+			if err := s.publishType1Conf(ns, image, p.ID, displayTitle, kver, sbCmd); err != nil {
+				return err
+			}
+			wantedConf[confName] = true
+			entries = append(entries, fmt.Sprintf("%s\t%s\t%s", p.ID, confName, displayTitle))
+		}
+		if image == live && !s.DeferDefault && wantedConf[liveConf] {
+			if err := s.setLoaderEditorNo(); err != nil {
+				return err
+			}
+			if err := s.setLoaderDefault(liveConf); err != nil {
+				return err
+			}
+			curDefault = s.loaderDefault()
+			curDefaultDir = s.type1ProtectedDir(ns, curDefault)
+		}
+	}
+
+	if nextPrev != "" {
+		if err := s.publishType1Image(ns, nextPrev, keepImgs, curDefaultDir); err != nil {
 			return err
 		}
 		wantedImg[nextPrev] = true
@@ -854,7 +1132,6 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 		return err
 	}
 
-	oneshot := ReadEFIVarString(s.EFIVarsDir, "LoaderEntryOneShot")
 	if restoring {
 		journal := filepath.Join(s.Store, "restore/journal")
 		if err := s.reconcileRestoreOneshot(journal, oneshot, func(v string) bool {
@@ -864,7 +1141,6 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 		}
 	}
 
-	liveConf := type1ConfName(ns, live, "omarchy")
 	if !wantedConf[liveConf] {
 		return fmt.Errorf("live boot entry %s was not published", liveConf)
 	}
@@ -887,17 +1163,13 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 			}
 		}
 
-		curDefault := ""
-		if s.DeferDefault {
-			curDefault = s.loaderDefault()
-		}
 		confPrefix := fmt.Sprintf("omarchy-%s-", ns)
 		for _, keepConf := range []string{oneshot, curDefault} {
 			if !strings.HasPrefix(keepConf, confPrefix) || !strings.HasSuffix(keepConf, ".conf") {
 				continue
 			}
 			wantedConf[keepConf] = true
-			if keepDir := type1ConfImageDir(ns, filepath.Join(s.Boot, "loader/entries", keepConf)); keepDir != "" {
+			if keepDir := s.type1ProtectedDir(ns, keepConf); keepDir != "" {
 				wantedImg[keepDir] = true
 			}
 		}
