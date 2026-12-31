@@ -103,6 +103,12 @@ Item {
     return seen ? "shown" : "opening"
   }
 
+  function currentStep() {
+    if (!opened || !seen) return ""
+    if (card.onSplash) return "splash"
+    return card.onSummary ? "ready" : card.step.id
+  }
+
   function cancel(request) {
     if (opened && reply !== "" && request === reply) dismiss()
   }

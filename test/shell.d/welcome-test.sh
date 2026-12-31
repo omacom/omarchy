@@ -607,21 +607,24 @@ done
 start_scratch_shell
 wait_scratch_shell
 
-open_tour() {
-  local shown=""
+wait_for_welcome() {
+  local method="$1" expected="$2" actual
+  for _ in {1..100}; do
+    actual=$(scratch_ipc shell call omarchy.welcome "$method" '{}' 2>/dev/null || true)
+    [[ $actual == "$expected" ]] && return 0
+    sleep 0.05
+  done
+  fail "Welcome reports $method $expected" "$actual"
+}
 
+open_tour() {
   (scratch_exec timeout 30 "$@") >"$SCRATCH_DIR/wait.log" 2>&1 &
   waiter=$!
   if ! wait_scratch_layer omarchy-welcome mapped; then
     sed -n '1,120p' "$SCRATCH_LOG" >&2
     fail "Welcome opens in a running shell"
   fi
-  for _ in {1..100}; do
-    shown=$(scratch_ipc shell call omarchy.welcome state "{}" 2>/dev/null || true)
-    [[ $shown != "shown" ]] || break
-    sleep 0.05
-  done
-  [[ $shown == "shown" ]] || fail "Welcome reports shown once revealed" "$shown"
+  wait_for_welcome state shown
   kill -0 "$waiter" 2>/dev/null || fail "--wait holds while Welcome is open" "$(<"$SCRATCH_DIR/wait.log")"
 }
 
@@ -644,8 +647,9 @@ pass "a second Welcome opening replaces an earlier wait cleanly"
 
 open_tour bash "$ROOT/install/user/first-run/welcome-tour.sh"
 scratch_ipc shell summon omarchy.welcome '{}' >/dev/null
+wait_for_welcome currentStep splash
 wtype -k Return
-sleep 1
+wait_for_welcome currentStep keys
 scratch_ipc shell hide omarchy.welcome >/dev/null
 wait "$waiter" || fail "first run waits for the replacement to close" "$(<"$SCRATCH_DIR/wait.log")"
 marker="$SCRATCH_HOME/.local/state/omarchy/done"

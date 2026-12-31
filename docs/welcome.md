@@ -11,6 +11,8 @@ omarchy launch welcome --wait   # return once Welcome is closed
 
 With `--wait` it returns once Welcome has been closed. The payload names a runtime directory under `$XDG_RUNTIME_DIR` for the reply, and Welcome writes marker files there for each screen seen (`seen-keys`, `seen-theme`, `seen-agent` when Ready was shown with Agents available), `replaced` when a second summon superseded the request, and `closed` last; the launcher prints every marker except `closed`, one per line. The directory also identifies the request: Welcome answers only if that request reached the screen, and reports through `omarchy-shell shell call omarchy.welcome state <directory>` whether it still owns the screen (`opening`, `shown`, or `other`). Requests carry an `expires` deadline so one queued while the plugin loads is dropped rather than shown after its caller gave up.
 
+To check navigation separately from the launcher's request state, `omarchy-shell shell call omarchy.welcome currentStep '{}'` reports `splash`, the visible step ID (for example, `keys`), or `ready` on the summary.
+
 ## Tour steps in order
 
 Welcome opens on Splash (introducing `Super` as the Windows or Command key) and walks up to five steps before Ready, omitting any step with nothing to offer on this machine:
