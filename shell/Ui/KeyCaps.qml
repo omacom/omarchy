@@ -19,7 +19,7 @@ Row {
     Loader {
       id: slot
       required property string modelData
-      sourceComponent: modelData.indexOf(" ") > 0 && modelData.indexOf("↑") >= 0 ? arrows : cap
+      sourceComponent: modelData === "← ↑ ↓ →" ? arrows : cap
 
       Component {
         id: cap

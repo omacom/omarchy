@@ -5,8 +5,10 @@ local hotkeys = {}
 
 -- Right Alt is left out: it is AltGr on many layouts, and types.
 local MODIFIERS = {
-  Super_L = "Super", Super_R = "Super", Control_L = "Ctrl", Control_R = "Ctrl",
-  Alt_L = "Alt", Meta_L = "Alt", Shift_L = "Shift", Shift_R = "Shift",
+  { "Super", "Super_L", "Super_R" },
+  { "Ctrl", "Control_L", "Control_R" },
+  { "Alt", "Alt_L", "Meta_L" },
+  { "Shift", "Shift_L", "Shift_R" },
 }
 
 -- What is on each key without Shift, per layout, out of a compiled XKB keymap.
@@ -27,25 +29,22 @@ function hotkeys.parse(keymap)
 end
 
 -- The hotkey that pressing this symbol completes, if it is one.
-function hotkeys.chord(symbol, held)
-  if not (held.Super or held.Ctrl or held.Alt) or not symbol or MODIFIERS[symbol] or symbol:match("^Alt_") or symbol:match("^Meta_") or symbol:match("^XF86") or symbol:match("^ISO_") then
-    return nil
-  end
+function hotkeys.chord(symbol, is_down)
+  if not symbol or symbol:match("_[LR]$") or symbol:match("^XF86") or symbol:match("^ISO_") then return nil end
   local chord = {}
-  for _, modifier in ipairs({ "Super", "Ctrl", "Alt", "Shift" }) do
-    if held[modifier] then chord[#chord + 1] = modifier end
+  for _, modifier in ipairs(MODIFIERS) do
+    if is_down(modifier[2]) or is_down(modifier[3]) then chord[#chord + 1] = modifier[1] end
   end
+  if not chord[1] or chord[1] == "Shift" then return nil end
   chord[#chord + 1] = symbol
   return table.concat(chord, " ")
 end
 
 local function compiled_keymap()
   local command = "xkbcli compile-keymap"
-  for _, part in ipairs({ "rules", "model", "layout", "variant", "options" }) do
-    local value = hl.get_config("input.kb_" .. part)
-    if type(value) == "string" and value ~= "" and value:match("^[%w_:,()+-]+$") then
-      command = command .. " --" .. part .. " '" .. value .. "'"
-    end
+  for _, part in ipairs({ "layout", "variant", "options" }) do
+    local value = hl.get_config("input.kb_" .. part) or ""
+    if value:match("^[%w_:,()+-]+$") then command = command .. " --" .. part .. " '" .. value .. "'" end
   end
   local pipe = io.popen(command .. " </dev/null 2>/dev/null", "r")
   local keymap = pipe and pipe:read("a") or ""
@@ -54,14 +53,7 @@ local function compiled_keymap()
 end
 
 function hotkeys.watch()
-  local keys = hotkeys.parse(compiled_keymap())
-  local modifiers, showing = {}, nil
-  for code, layouts in pairs(keys) do
-    modifiers[code] = MODIFIERS[layouts[1]]
-    for _, symbol in ipairs(layouts) do
-      if MODIFIERS[symbol] ~= modifiers[code] then modifiers[code] = nil end -- types in another layout
-    end
-  end
+  local keys, showing = hotkeys.parse(compiled_keymap()), nil
 
   local function symbol_on(code)
     local layouts = keys[code] or {}
@@ -84,11 +76,7 @@ function hotkeys.watch()
       return
     end
 
-    local held = {}
-    for modifier_code, name in pairs(modifiers) do
-      held[name] = held[name] or hl.is_key_down(modifier_code)
-    end
-    local chord = hotkeys.chord(symbol_on(code), held)
+    local chord = hotkeys.chord(symbol_on(code), hl.is_key_down)
     if chord then
       showing = code
       hl.dispatch(hl.dsp.event("omarchy-visible-hotkey " .. chord))

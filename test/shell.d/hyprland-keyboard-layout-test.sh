@@ -223,11 +223,14 @@ local keys = hotkeys.parse(io.popen("xkbcli compile-keymap --layout us,dk"):read
 assert(keys[25][1] == "w" and keys[36][1] == "Return" and keys[133][1] == "Super_L" and keys[67][1] == "F1")
 assert(keys[47][1] == "semicolon" and keys[47][2] == "ae", "each layout has its own")
 
-assert(hotkeys.chord("Left", { Shift = true, Super = true }) == "Super Shift Left")
-assert(hotkeys.chord("c", { Ctrl = true }) == "Ctrl c")
-for _, typed in ipairs({ {}, { Shift = true } }) do
-  assert(hotkeys.chord("p", typed) == nil, "what is typed stays off the screen")
+local function pressing(symbol, ...)
+  local down = {}
+  for _, name in ipairs({ ... }) do down[name] = true end
+  return hotkeys.chord(symbol, function(name) return down[name] end)
 end
-assert(hotkeys.chord("Super_L", { Super = true }) == nil)
+assert(pressing("Left", "Shift_L", "Super_L") == "Super Shift Left")
+assert(pressing("c", "Control_R") == "Ctrl c")
+assert(pressing("p") == nil and pressing("p", "Shift_L") == nil and pressing("2", "Alt_R") == nil, "what is typed stays off the screen")
+assert(pressing("Super_L", "Super_L") == nil)
 LUA
 pass "Only hotkeys are shown on screen, by what is on the key"

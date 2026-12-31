@@ -1,7 +1,6 @@
 import QtQuick
 import qs.Commons
 import qs.Commons as Commons
-import "KeyCaps.js" as KeyCaps
 
 // One key, standing up from the screen until it is pressed.
 Item {
@@ -12,11 +11,23 @@ Item {
   property bool pressed: false
   property real size: Style.space(72)
 
-  readonly property string label: KeyCaps.label(key)
-  readonly property string icon: KeyCaps.icon(label)
+  // Symbols from the Nerd Font, and the logo from Omarchy's own.
+  readonly property var icons: ({
+    Super: "\ue900", Shift: "\u{f0636}", Return: "\u{f0311}", Tab: "\u{f0312}", BackSpace: "\u{f006e}", Space: "\u{f1050}"
+  })
+  // XKB's names for the keys that are known by something else.
+  readonly property var names: ({
+    left: "←", right: "→", up: "↑", down: "↓", escape: "Esc", prior: "Page Up", next: "Page Down",
+    minus: "-", equal: "=", comma: ",", period: ".", slash: "/", backslash: "\\", semicolon: ";", apostrophe: "'",
+    grave: "`", bracketleft: "[", bracketright: "]", less: "<", plus: "+", numbersign: "#",
+    ae: "Æ", oslash: "Ø", aring: "Å", adiaeresis: "Ä", odiaeresis: "Ö", udiaeresis: "Ü", ssharp: "ß", eacute: "É", egrave: "È", agrave: "À", ccedilla: "Ç", ntilde: "Ñ"
+  })
+  readonly property string label: names[key.toLowerCase()] || key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, " ")
+  readonly property string icon: icons[label] || ""
   readonly property bool named: label.length > 1
   readonly property color face: Qt.alpha(highlighted ? Commons.Color.accent : Commons.Color.popups.background, 1)
   readonly property color ink: highlighted ? Commons.Color.background : Commons.Color.popups.text
+  readonly property color edge: Util.mix(face, ink, 0.25)
   readonly property real depth: Math.round(size * 0.11)
   readonly property real radius: size * 0.18
 
@@ -29,7 +40,7 @@ Item {
     height: root.size
     radius: root.radius
     color: Util.mix(root.face, Qt.rgba(0, 0, 0, 1), 0.5)
-    border.color: Util.mix(root.face, root.ink, 0.25)
+    border.color: root.edge
     border.width: Math.max(1, Style.space(1))
   }
 
@@ -38,7 +49,7 @@ Item {
     width: parent.width
     height: root.size
     radius: root.radius
-    border.color: Util.mix(root.face, root.ink, 0.25)
+    border.color: root.edge
     border.width: Math.max(1, Style.space(1))
     gradient: Gradient {
       GradientStop { position: 0; color: Util.mix(root.face, Qt.rgba(1, 1, 1, 1), 0.14) }
