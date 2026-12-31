@@ -254,6 +254,10 @@ PanelWindow {
   // bar-window content coordinates in barPoint() below.
   readonly property real barW: anchorWindow ? anchorWindow.width : screenW
   readonly property real barH: anchorWindow ? anchorWindow.height : 0
+  readonly property string sectionAlign: {
+    const _ = [open, bar ? bar.layoutConfig : null, anchorWatcher.transform]
+    return bar && typeof bar.popoutAlignOf === "function" ? bar.popoutAlignOf(coordinatorKey) : ""
+  }
   readonly property point cardOrigin: {
     if (!anchorItem || !bar) return Qt.point(margin, margin)
     var x = 0, y = 0
@@ -263,18 +267,16 @@ PanelWindow {
     } else if (centerOnBar) {
       x = barPos === "left" ? barThickness + gap : screenW - barThickness - contentWidth - gap
       y = screenH / 2 - drawnHeight / 2
-    } else if (barPos === "bottom") {
-      x = anchorScreenPos.x + anchorW / 2 - contentWidth / 2
-      y = screenH - barThickness - drawnHeight - gap
-    } else if (barPos === "left") {
-      x = barThickness + gap
-      y = anchorScreenPos.y + anchorH / 2 - drawnHeight / 2
-    } else if (barPos === "right") {
-      x = screenW - barThickness - contentWidth - gap
-      y = anchorScreenPos.y + anchorH / 2 - drawnHeight / 2
-    } else { // "top" (default)
-      x = anchorScreenPos.x + anchorW / 2 - contentWidth / 2
-      y = barThickness + gap
+    } else if (barPos === "left" || barPos === "right") {
+      x = barPos === "left" ? barThickness + gap : screenW - barThickness - contentWidth - gap
+      y = sectionAlign === "start" ? margin
+        : (sectionAlign === "end" ? screenH - drawnHeight - margin
+          : anchorScreenPos.y + anchorH / 2 - drawnHeight / 2)
+    } else { // "top" (default) or "bottom"
+      x = sectionAlign === "start" ? margin
+        : (sectionAlign === "end" ? screenW - contentWidth - margin
+          : anchorScreenPos.x + anchorW / 2 - contentWidth / 2)
+      y = barPos === "bottom" ? screenH - barThickness - drawnHeight - gap : barThickness + gap
     }
     x = Math.max(margin, Math.min(x, screenW - contentWidth - margin))
     y = Math.max(margin, Math.min(y, screenH - drawnHeight - margin))
@@ -519,6 +521,27 @@ PanelWindow {
 
   // --- card ----------------------------------------------------------------
 
+  // A sibling keeps the shadow outside the card's morph/growth clip while
+  // matching its fade and scale animation.
+  Loader {
+    id: cardShadow
+    anchors.fill: card
+    opacity: card.opacity
+    transform: Scale {
+      origin.x: cardScale.origin.x
+      origin.y: cardScale.origin.y
+      xScale: cardScale.xScale
+      yScale: cardScale.yScale
+    }
+    readonly property var spec: Shadow.surfaceSpec("popups")
+    active: spec.enabled
+    sourceComponent: SurfaceShadow {
+      spec: cardShadow.spec
+      radius: card.radius
+      roundingPower: card.roundingPower
+    }
+  }
+
   BorderSurface {
     id: card
     x: root.morphed(root.morphFrom.x, root.cardOrigin.x)
@@ -529,7 +552,9 @@ PanelWindow {
     // crops it.
     clip: root.morph < 1 || root.drawnHeight < root.contentHeight - 0.5
     color: Commons.Color.popups.background
+    fillGradient: Commons.Color.popups.backgroundGradient
     borderSpec: root.borderSpec
+    texture: Border.texture("popups")
     padding: root.padding
     radius: Style.cornerRadius
 
@@ -551,6 +576,7 @@ PanelWindow {
     }
     opacity: shown
     transform: Scale {
+      id: cardScale
       origin.x: root.growOrigin.x
       origin.y: root.growOrigin.y
       xScale: 0.97 + 0.03 * card.shown

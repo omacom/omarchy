@@ -7,18 +7,18 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 status=0
 
 verify_core_packages() {
-  local package
-  local manifest="$OMARCHY_PATH/install/omarchy-base.packages"
+  local package defaults
   local -a missing=()
 
-  # Without this, a missing manifest reads as an empty package list and the
-  # audit passes having checked nothing.
-  [[ -f $manifest ]] || fail "all Omarchy core packages are installed" "package manifest not found: $manifest"
+  # Without this, a missing manifest or failing lookup reads as an empty
+  # package list and the audit passes having checked nothing.
+  defaults=$(omarchy-pkg-defaults) || fail "all Omarchy core packages are installed" "omarchy-pkg-defaults failed"
+  [[ -n $defaults ]] || fail "all Omarchy core packages are installed" "omarchy-pkg-defaults returned no packages"
 
   while IFS= read -r package; do
-    [[ -z $package || $package == \#* ]] && continue
+    [[ -z $package ]] && continue
     pacman -Q "$package" >/dev/null 2>&1 || missing+=("$package")
-  done <"$manifest"
+  done <<<"$defaults"
 
   (( ${#missing[@]} == 0 )) || fail "all Omarchy core packages are installed" "missing packages: ${missing[*]}"
   pass "all Omarchy core packages are installed (${#missing[@]} missing)"

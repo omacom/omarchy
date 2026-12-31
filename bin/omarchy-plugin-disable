@@ -22,5 +22,3 @@ id="${1:-}"
 result=$(omarchy-shell shell setPluginEnabled "$id" false)
 [[ $result == "ok" ]] ||
   fail "plugin '$id' is not known; run: omarchy-shell shell rescanPlugins"
-
-echo "Disabled $id"

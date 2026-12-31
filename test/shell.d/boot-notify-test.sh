@@ -52,9 +52,16 @@ pass "a waiting notice is shown once"
 
 # A login that beats omarchy-boot-confirm, still queued behind
 # graphical.target, waits for the notice it writes.
-printf 'notice_id=8\nnotice_key=switched\nnotice_arg=\n' >"$test_tmp/next-notice"
+printf 'notice_id=8\nnotice_key=restoreFailed\nnotice_arg=why\n' >"$test_tmp/next-notice"
 echo 1 >"$test_tmp/queued"
 : >"$test_tmp/calls"
 notify || fail "the notifier waits for a queued confirm"
-grep -q 'notification-send.*boot.notice.switched' "$test_tmp/calls" || fail "the notice confirm writes after the login is shown" "$(cat "$test_tmp/calls")"
+grep -q 'notification-send.*boot.notice.restoreFailed' "$test_tmp/calls" || fail "the notice confirm writes after the login is shown" "$(cat "$test_tmp/calls")"
 pass "a login before omarchy-boot-confirm ran still gets this boot's notice"
+
+# The boot loader switch reports in the setup terminal it reopens, not here.
+printf 'notice_id=9\nnotice_key=finishInstallFailed\nnotice_arg=\n' >"$test_tmp/store/state"
+: >"$test_tmp/calls"
+notify || fail "the notifier runs with a switch notice waiting"
+[[ ! -s $test_tmp/calls ]] || fail "a boot loader switch notice is not a notification" "$(cat "$test_tmp/calls")"
+pass "the boot loader switch's notices are left to the setup terminal"
