@@ -331,9 +331,9 @@ cat >"$mock_bin/id" <<'SH'
 #!/bin/bash
 if [[ ${1:-} == "-u" && ${2:-} == "greeter" ]]; then
   printf '963\n'
-  exit 0
+else
+  exec /usr/bin/id "$@"
 fi
-exec /usr/bin/id "$@"
 SH
 
 cat >"$mock_bin/journalctl" <<SH
