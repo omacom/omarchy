@@ -28,10 +28,11 @@ restore_quattro_app_menu_icons() {
       [[ -f $candidate ]] || continue
       backup="$candidate"
     done
-    [[ -n $backup ]] || continue
+    [[ -r $backup ]] || continue
     # icons/ is itself a dangling symlink on some homes, and mkdir -p exits 1 on
     # one rather than following it.
     mkdir -p "$icons_dir" 2>/dev/null || continue
+    [[ -w $icons_dir && -x $icons_dir ]] || continue
     cp -f "$backup" "$icon"
     quattro_icons_restored=1
   done
