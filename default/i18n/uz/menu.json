@@ -1745,5 +1745,11 @@
   },
   "trigger.toggle.visible-hotkeys-off": {
     "label": "Ko'rinadigan Tezkor Tugmalar O'chirilgan"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
   }
 }

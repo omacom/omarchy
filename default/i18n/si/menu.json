@@ -1745,5 +1745,11 @@
   },
   "trigger.toggle.visible-hotkeys-off": {
     "label": "දෘශ්‍ය කෙටිමං යතුරු අක්‍රිය"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
   }
 }

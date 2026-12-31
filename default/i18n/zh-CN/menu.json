@@ -1745,5 +1745,11 @@
   },
   "trigger.toggle.visible-hotkeys-off": {
     "label": "关闭可见快捷键"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
   }
 }

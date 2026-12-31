@@ -141,7 +141,8 @@
 #modes { display: flex; gap: 6px; }
 #modes button { padding: 3px 12px; font-size: 11.5px; background: var(--surface); color: var(--dim); border: 1px solid var(--border); }
 #modes button.on { color: var(--ink); border-color: var(--accent); }
-#full-theme { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 16px; font-size: 12.5px; cursor: pointer; }
+#scope { width: max-content; margin: 0 auto 10px; }
+#new-card #scope-hint { display: block; font-size: 11.5px; }
 .locked :is(#looks, #elements button) { pointer-events: none; opacity: 0.55; }
 .locked .swatch input, .locked .wall button { pointer-events: none; }
 .locked .wall button { opacity: 0.55; }
@@ -180,6 +181,11 @@
         <div class="new-card" id="new-card">
           <h2>New theme</h2>
           <p>Describe a look, a mood, a place, or a picture. The colors show up here as soon as the agent picks them, and nothing changes on your desktop until you apply the theme.</p>
+          <div class="seg" id="scope">
+            <button class="active" aria-pressed="true" data-hint="A palette for every app, and wallpapers to match">Colors</button>
+            <button aria-pressed="false" data-hint="Also light and dark, windows, animations, menus, cursors, and logos">Full theme</button>
+          </div>
+          <p id="scope-hint">A palette for every app, and wallpapers to match</p>
           <div class="idea-chips">
             <button class="idea-chip key" data-idea="A foggy Nordic harbor at dawn: muted blues and grays with one rust accent">Foggy harbor</button>
             <button class="idea-chip key" data-idea="A Kyoto tea house at night: dark wood, moss green, and warm paper lanterns">Tea house</button>
@@ -188,7 +194,6 @@
             <button class="idea-chip key" data-idea="High desert after sunset: deep plum sky, terracotta, and sage">High desert</button>
             <button class="idea-chip key" data-idea="A light theme like a Greek island at noon: white walls, sea blue, and bougainvillea">Greek noon</button>
           </div>
-          <label id="full-theme"><input type="checkbox"> A full theme: light and dark, windows, animations, menus, cursors, and logos</label>
         </div>
         <p id="new-wait" class="hidden"><span class="dot busy"></span> Picking the first colors…</p>
       </div>
@@ -271,7 +276,7 @@
     newHint: 'Describe the look you want…',
     editHint: 'Warmer, calmer, more contrast, other wallpapers…',
     sendLabel: 'Send ↵',
-    prompt: text => (activeItem === '__new__' && $('full-theme').firstElementChild.checked ? `${text}\n\nMake it a full theme.` : text),
+    prompt: text => (activeItem === '__new__' && $('scope').lastElementChild.classList.contains('active') ? `${text}\n\nMake it a full theme.` : text),
     emptyChat: key => (key === '__new__'
       ? `<div class="chat-empty"><strong>Make a theme</strong>Say what it should feel like, or start from one of the ideas.</div>`
       : `<div class="chat-empty"><strong>Change ${esc(findTheme(key)?.title || key)}</strong>Say what should be different, or change it yourself beside this.
@@ -763,6 +768,14 @@
     }
   });
   $('btn-fix').addEventListener('click', () => sendPrompt(`Fix these problems with the theme:\n${problems.map(p => `- ${p}`).join('\n')}`));
+  $('scope').addEventListener('click', ({ target }) => {
+    if (!target.dataset.hint) return;
+    for (const button of $('scope').children) {
+      button.classList.toggle('active', button === target);
+      button.setAttribute('aria-pressed', button === target);
+    }
+    $('scope-hint').textContent = target.dataset.hint;
+  });
   $('new-card').addEventListener('click', e => { if (e.target.dataset.idea) sendPrompt(e.target.dataset.idea); });
   $('theme-select').addEventListener('change', e => openTheme(e.target.value));
   $('btn-new').addEventListener('click', () => openTheme('__new__'));

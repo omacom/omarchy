@@ -116,13 +116,11 @@ from omarchy_voice.brain import (
   RoutedVoiceBrain,
   SpokenProseChunker,
   _extract_dictation_text,
-  _extract_tool_confidence,
   _has_local_dictate_intent,
   _wait_for_app_focus,
   _open_app_tool,
   _phonetic_similarity,
   discover_local_model,
-  discover_router_model,
   execute_desktop_tool,
   iter_sse_chunks,
   lowest_reasoning_effort,
@@ -583,24 +581,24 @@ class StubRouterHandler(http.server.BaseHTTPRequestHandler):
     req = json.loads(self.rfile.read(n).decode("utf-8"))
     user_msg = req["messages"][-1]["content"].lower()
     if "hacker news" in user_msg:
-      tc = {"id": "r1", "type": "function", "function": {"name": "open_url", "arguments": json.dumps({"url": "https://news.ycombinator.com", "private": True})}}
+      answer = "open_url|https://news.ycombinator.com|private"
     elif "youtube" in user_msg:
-      tc = {"id": "r4", "type": "function", "function": {"name": "web_search", "arguments": json.dumps({"query": "PipeWire tutorial", "engine": "youtube"})}}
+      answer = "web_search|youtube|PipeWire tutorial"
     elif "pause" in user_msg:
-      tc = {"id": "r5", "type": "function", "function": {"name": "media_control", "arguments": json.dumps({"action": "play_pause"})}}
+      answer = "media_control|play_pause"
     elif "bluetooth" in user_msg:
-      tc = {"id": "r8", "type": "function", "function": {"name": "open_panel", "arguments": json.dumps({"panel": "bluetooth"})}}
+      answer = "open_panel|bluetooth"
     elif "focus left" in user_msg:
-      tc = {"id": "r9", "type": "function", "function": {"name": "window_action", "arguments": json.dumps({"action": "focus_left"})}}
+      answer = "window_action|focus_left"
     elif "close this window" in user_msg:
-      tc = {"id": "r6", "type": "function", "function": {"name": "window_action", "arguments": json.dumps({"action": "close"})}}
+      answer = "window_action|close"
     elif "screen" in user_msg:
-      tc = {"id": "r2", "type": "function", "function": {"name": "see_screen", "arguments": json.dumps({"question": "What is on screen?"})}}
+      answer = "see_screen"
     elif "explain" in user_msg:
-      tc = {"id": "r7", "type": "function", "function": {"name": "escalate", "arguments": json.dumps({"target": "local"})}}
+      answer = "escalate|local"
     else:
-      tc = {"id": "r3", "type": "function", "function": {"name": "escalate", "arguments": json.dumps({"target": "agent"})}}
-    body = json.dumps({"choices": [{"message": {"role": "assistant", "content": None, "tool_calls": [tc]}}]}).encode()
+      answer = "escalate|agent"
+    body = json.dumps({"choices": [{"message": {"role": "assistant", "content": answer}, "logprobs": {"content": [{"logprob": 0.0}]}}]}).encode()
     self.send_response(200)
     self.send_header("Content-Type", "application/json")
     self.send_header("Content-Length", str(len(body)))
@@ -649,7 +647,7 @@ try:
   # 2. Screen vision: emits filler, and the agent gets the screenshot
   vis_out = "".join(rb.stream_reply("What is on my screen?", [], on_filler=fillers_heard.append))
   assert fillers_heard[-1] == "Let me take a look."
-  assert agent_calls[-1] == ("What is on screen?", [], True)
+  assert agent_calls[-1] == ("What is on my screen?", [], True)
   assert vis_out == "Found two race conditions in auth."
 
   # 3. Knowledge task -> escalate(target=local) streams the answer with no filler
@@ -1589,40 +1587,17 @@ with patch.object(voice_cli, "notify") as told, patch.object(voice_cli, "run_liv
     pass
 assert told.call_args.args[1] == "no model", told.call_args
 
-# --- Logprob confidence extraction + confidence gating refusing uncertain side-effects ---
-import math as _math
-qwen_high_lp = {
-  "logprobs": {
-    "content": [
-      {"token": "<tool_call>", "logprob": 0.0},
-      {"token": "\n", "logprob": 0.0},
-      {"token": '{"', "logprob": 0.0},
-      {"token": "name", "logprob": 0.0},
-      {"token": '":', "logprob": 0.0},
-      {"token": ' "', "logprob": 0.0},
-      {"token": "switch", "logprob": _math.log(0.99), "top_logprobs": [{"token": "switch", "logprob": _math.log(0.99)}]},
-      {"token": "_workspace", "logprob": _math.log(0.999)},
-      {"token": '",', "logprob": 0.0},
-    ]
-  }
-}
-p_hi, esc_hi = _extract_tool_confidence(qwen_high_lp)
-assert p_hi is not None and p_hi > 0.98 and esc_hi == 0.0, (p_hi, esc_hi)
-
-qwen_low_lp = {
-  "logprobs": {
-    "content": [
-      {"token": "name", "logprob": 0.0},
-      {"token": '":', "logprob": 0.0},
-      {"token": ' "', "logprob": 0.0},
-      {"token": "desktop", "logprob": _math.log(0.72), "top_logprobs": [{"token": "desktop", "logprob": _math.log(0.72)}, {"token": "escal", "logprob": _math.log(0.24)}]},
-      {"token": "_action", "logprob": _math.log(0.99)},
-      {"token": '",', "logprob": 0.0},
-    ]
-  }
-}
-p_lo, esc_lo = _extract_tool_confidence(qwen_low_lp)
-assert p_lo is not None and 0.70 < p_lo < 0.73 and esc_lo > 0.23, (p_lo, esc_lo)
+# --- The command model's answer, and refusing to act on one it isn't sure of ---
+written = RoutedVoiceBrain("http://127.0.0.1:11438/v1", "router", "", SimpleNamespace(name="agent"))
+for answer, action in (
+  ("window_action|move_workspace|3", ("window_action", {"action": "move_workspace", "workspace": "3"})),
+  ("reboot|now", None), ("see_screen|no", None), ("window_action|close|no|extra", None), ("open_url|example.org|false", None),
+):
+  reply = {"choices": [{"message": {"content": answer}, "logprobs": {"content": [{"logprob": -0.1}, {"logprob": -0.4}]}}]}
+  still_loading = urllib.error.URLError("refused")
+  with patch("urllib.request.OpenerDirector.open", side_effect=[still_loading, io.BytesIO(json.dumps(reply).encode())]):
+    decided = written._route_with_confidence("Do it.")
+  assert decided == (action and (*action, decided[2])) and (action is None or round(decided[2], 2) == 0.61), decided
 
 # Confidence gate refuses uncertain desktop side-effect
 gate_cmds = []
@@ -1637,21 +1612,21 @@ gate_brain = RoutedVoiceBrain(
   runner=lambda cmd: (gate_cmds.append(cmd), subprocess.CompletedProcess(cmd, 0, stdout="", stderr=""))[1],
 )
 gate_brain._route_with_confidence = lambda user_text, history=None: (
-  "desktop_action", {"action": "set_timer", "minutes": 1}, (0.71, 0.22),
+  "desktop_action", {"action": "set_timer", "minutes": 1}, 0.71,
 )
 mode_g, filler_g, bg_g = gate_brain.plan_turn("Running as CEO.", [])
 assert mode_g == "local" and "again" in filler_g and bg_g is None and gate_cmds == [], (mode_g, gate_cmds)
 
 # Cancelled turn before execution NEVER fires OS side effects
 gate_brain._route_with_confidence = lambda user_text, history=None: (
-  "window_action", {"action": "close"}, (0.99, 0.0),
+  "window_action", {"action": "close"}, 0.99,
 )
 mode_c, text_c, bg_c = gate_brain.plan_turn("Close window.", [], is_current=lambda: False)
 assert mode_c == "local" and text_c == "" and bg_c is None and gate_cmds == [], (mode_c, text_c, gate_cmds)
 
 # Risk-tiered gate: 0.85 passes reversible workspace switch, blocks high-risk window close (< 0.92)!
 gate_brain._route_with_confidence = lambda user_text, history=None: (
-  "window_action", {"action": "close"}, (0.85, 0.05),
+  "window_action", {"action": "close"}, 0.85,
 )
 mode_hc, _, _ = gate_brain.plan_turn("Close window.", [])
 assert mode_hc == "local" and gate_cmds == [], (mode_hc, gate_cmds)
@@ -1994,7 +1969,7 @@ agent_only_brain = RoutedVoiceBrain(
   runner=media_run,
 )
 agent_only_brain._route_with_confidence = lambda user_text, history=None: (
-  "desktop_action", {"action": "lock"}, (0.72, 0.15),
+  "desktop_action", {"action": "lock"}, 0.72,
 )
 m_safe, txt_safe, bg_safe = agent_only_brain.plan_turn("Lock it.", [])
 assert m_safe == "local" and bg_safe is None and "again" in txt_safe.lower(), (m_safe, txt_safe, bg_safe)
@@ -2597,16 +2572,16 @@ echo '{"type":"agent_settled"}'""")
     agent_command("omarchy-default-agent", f"echo {default}")
     agent_command("omarchy-models", models)
     with patch("omarchy_voice.brain.voice_model_status", return_value={}), \
-         patch("omarchy_voice.brain._launch_detached") as panel, \
-         patch("omarchy_voice.brain.discover_router_model", return_value=("http://127.0.0.1:11438/v1", "router", "")):
+         patch("omarchy_voice.brain._launch_detached") as panel:
       answering = resolve_brain()
+      answering.router = ("http://127.0.0.1:11438/v1", "router", "")
       assert answering.agent == agent
       assert "".join(answering.stream_reply("Hello.", [])) == reply
       routed = answering.for_turn("Tell me a story.")
       for decision, mode, spoken in (
-        (("escalate", {"target": "agent"}, (0.99, 0.0)), "background", reply),
-        (("escalate", {"target": "local"}, (0.99, 0.0)), "stream", reply),
-        (("quick_reply", {"text": "Hello there."}, (0.99, 0.0)), "local", "Hello there."),
+        (("escalate", {"target": "agent"}, 0.99), "background", reply),
+        (("escalate", {"target": "local"}, 0.99), "stream", reply),
+        (("quick_reply", {"text": "Hello there."}, 0.99), "local", "Hello there."),
       ):
         with patch.object(routed, "_route_with_confidence", return_value=decision):
           assert routed.plan_turn("Hello.", [])[0] == mode

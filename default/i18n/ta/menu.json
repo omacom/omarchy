@@ -1745,5 +1745,11 @@
   },
   "trigger.toggle.visible-hotkeys-off": {
     "label": "தெரியும் ஹாட்கீகள் நிறுத்து"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
   }
 }
