@@ -173,10 +173,11 @@ JS
   trap 'rm -rf "$work"' EXIT
   user="$work/.config/omarchy/themes"
   stock="$work/themes"
-  mkdir -p "$user"/{single,both,broken,overlay,legacy} "$stock"/{both,overlay} "$work/.local/state/omarchy"
+  mkdir -p "$user"/{single,both,broken,overlay,legacy} "$stock"/{both,bundled,overlay} "$work/.local/state/omarchy"
   echo dark >"$work/.local/state/omarchy/theme-mode"
   printf '[colors]\nbackground = "#ffffff"\nforeground = "#222222"\nblue = "#abcdef"\n' >"$stock/overlay/theme.toml"
   cp "$stock/overlay/theme.toml" "$stock/both/theme.toml"
+  cp "$stock/overlay/theme.toml" "$stock/bundled/theme.toml"
   cp "$stock/overlay/theme.toml" "$user/single/theme.toml"
   printf '[dark.colors]\naccent = "rgb(123456)"\n' >>"$user/single/theme.toml"
   cp "$user/single/theme.toml" "$user/both/theme.toml"
@@ -189,8 +190,8 @@ JS
   THEMES="$themes" run_node_test <<'JS'
 const themes = requireFromRoot('shell/plugins/welcome/WelcomeModel.js').parseThemes(process.env.THEMES)
 assertDeepEqual(themes.map(t => [t.id, t.accent]), [
-  ['both', '#123456'], ['legacy', '#aaaaaa'], ['overlay', '#abcdef'], ['single', '#123456']
-], 'Welcome previews the chosen mode of the overlaid theme.toml and skips broken themes even with legacy colors')
+  ['both', '#123456'], ['bundled', '#abcdef'], ['legacy', '#aaaaaa'], ['overlay', '#aaaaaa'], ['single', '#123456']
+], 'Welcome respects user palettes over bundled themes, honors the selected mode and skips broken themes')
 JS
 )
 

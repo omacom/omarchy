@@ -16,15 +16,14 @@ print_palette() {
 while IFS= read -r id; do
   [[ -n $id ]] || continue
   user="$user_themes/$id"
-  # omarchy-theme-set overlays files first, then replaces colors.toml from
-  # theme.toml. It drops symlinks inside themes installed from git.
-  for name in theme.toml colors.toml; do
-    file="$user/$name"
-    if [[ ! -f $file || ( -L $file && ! -L $user && -d $user/.git ) ]]; then
-      file="$stock_themes/$id/$name"
-    fi
+  stock="$stock_themes/$id"
+  # omarchy-theme-set unpacks the stock theme before applying user files.
+  # A user's own theme.toml replaces their colors.toml.
+  for file in "$user/theme.toml" "$user/colors.toml" "$stock/theme.toml" "$stock/colors.toml"; do
     [[ -f $file ]] || continue
-    if [[ $name == "theme.toml" ]]; then
+    # Themes installed from git cannot supply symlinks.
+    [[ ${file%/*} == "$user" && -L $file && ! -L $user && -d $user/.git ]] && continue
+    if [[ ${file##*/} == "theme.toml" ]]; then
       colors=$(omarchy-theme-unpack --colors "$file" 2>/dev/null) || break
       print_palette "$id" <<<"$colors"
     else
