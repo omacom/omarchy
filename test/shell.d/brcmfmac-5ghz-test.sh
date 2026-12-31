@@ -374,6 +374,13 @@ grep -qx 'user-owned' "$(generic)" ||
   fail "an existing NVRAM is never clobbered" "$(cat "$(generic)")"
 pass "an existing NVRAM is never clobbered"
 
+rm "$(generic)"
+board_link=$(dmi_file "Apple Inc." "MacBookPro14,3")
+ln -s missing-board-file "$board_link"
+invoke_leaf 43ba >/dev/null
+[[ -L $board_link && ! -e $(generic) ]] || fail "setup replaced or shadowed a dangling board link"
+pass "setup preserves a locally managed board link while its target is missing"
+
 # A packaged linux-firmware board file also outranks this copy.
 rm -rf "$fwdir" "$packaged" "$pci_devices"
 mkdir -p "$fwdir" "$packaged"
