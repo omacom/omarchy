@@ -330,9 +330,9 @@
     ...['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'magenta', 'brown'].map(c => [c, [c, `bright_${c}`]]),
   ];
   const ORDER = FAMILIES.flatMap(([, keys]) => keys);
+  let restoringWallpaperFocus = false;
   let shownMode = '';           // light or dark, of a theme with both
   let shownWallpaper = null;    // the exact file and collection, or the first wallpaper
-  let restoringWallpaperFocus = false;
   let problems = [];
   let checkTimer = null;
 
@@ -600,16 +600,23 @@
       </div>`).join('');
     const focused = document.querySelector('.wall .preview:focus')?.parentElement;
     const group = focused?.parentElement;
+    const tile = focused?.getBoundingClientRect();
+    const strip = group?.parentElement.getBoundingClientRect();
+    const visible = focused?.querySelector(':focus-visible') && tile.left >= strip.left - 1 && tile.right <= strip.right + 1;
     $('wallpapers').innerHTML = draw(view.wallpapers, true) || '<span class="dim">None yet</span>';
     $('candidates').innerHTML = draw(view.candidates, false);
     if (group) {
       const name = CSS.escape(focused.dataset.name);
+      const preview = group.querySelector(`[data-name="${name}"] .preview`);
+      if (!preview) return;
       restoringWallpaperFocus = true;
       try {
-        group.querySelector(`[data-name="${name}"] .preview`)?.focus({ preventScroll: true });
+        preview.focus({ preventScroll: true });
       } finally {
         restoringWallpaperFocus = false;
       }
+      // A suggestion can sort ahead of the focused image. Follow it within the strip only if it was in view.
+      if (visible) preview.scrollIntoView({ container: 'nearest', block: 'nearest', inline: 'nearest' });
     }
   }
 
