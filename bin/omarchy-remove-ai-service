@@ -34,10 +34,6 @@ config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 unit_dir="$config_home/systemd/user"
 env_file="$config_home/omarchy/agent-service.env"
 
-real_cli_bin() {
-  type -aP "$1" | grep -vFm1 /omarchy/agent-accounts/bin/
-}
-
 # Only systemd's own word counts as stopped: a non-zero exit from is-active
 # also covers an unreachable user manager, which says nothing about whether
 # the process is still running.
@@ -51,7 +47,7 @@ stop_service() {
   case "$agent" in
   agy)
     local cli_bin=""
-    if cli_bin=$(real_cli_bin agy 2>/dev/null) && "$cli_bin" remote-control stop >/dev/null 2>&1; then
+    if cli_bin=$(omarchy-agent-cli-path agy 2>/dev/null) && "$cli_bin" remote-control stop >/dev/null 2>&1; then
       systemctl --user disable --now "$unit" 2>/dev/null || true
       return 0
     fi
@@ -59,7 +55,7 @@ stop_service() {
     ;;
   codex)
     local cli_bin=""
-    if cli_bin=$(real_cli_bin codex 2>/dev/null); then
+    if cli_bin=$(omarchy-agent-cli-path codex 2>/dev/null); then
       env -u CODEX_HOME -u CODEX_ACCESS_TOKEN -u OPENAI_API_KEY "$cli_bin" app-server daemon disable-remote-control >/dev/null 2>&1 || return 1
     elif [[ -f $HOME/.codex/app-server-daemon/settings.json ]]; then
       echo "Codex CLI is required to disable persistent remote control." >&2

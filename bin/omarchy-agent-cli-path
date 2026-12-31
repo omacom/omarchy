@@ -1,0 +1,21 @@
+#!/bin/bash
+
+# omarchy:summary=Print the path of a coding agent's own CLI
+# omarchy:args=<agent>
+# omarchy:hidden=true
+
+# The CLI is whatever PATH finds past the account dispatchers, this home's or
+# not, and past a mise shim with no version behind it: one left by a tool since
+# removed stays on PATH, and with no CLI behind it loops back to a dispatcher.
+# Fails when there's no CLI.
+
+shims="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims"
+
+while read -r path; do
+  [[ $path != */omarchy/agent-accounts/bin/* ]] || continue
+  [[ $path != "$shims/"* ]] || mise which "$1" &>/dev/null || continue
+  echo "$path"
+  exit 0
+done < <(type -aP "$1")
+
+exit 1

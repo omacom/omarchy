@@ -60,13 +60,8 @@ fi
 
 # Installed is the command on PATH: Omarchy's package, or an install of the
 # user's own, such as the link Cursor's installer leaves in ~/.local/bin or an
-# agent the user's own mise config asks for. An account dispatcher isn't the CLI
-# itself, this home's or not.
-installed() {
-  type -aP "$agent" | grep -vFm1 /omarchy/agent-accounts/bin/
-}
-
-if location=$(installed); then
+# agent the user's own mise config asks for.
+if location=$(omarchy-agent-cli-path "$agent"); then
   if [[ $location == "/usr/bin/$agent" || $location == "/bin/$agent" ]]; then
     if [[ $mode == "check" ]]; then
       omarchy-agent-cpu-supported "$agent" 2>/dev/null || exit 1
@@ -92,7 +87,7 @@ omarchy-agent-cpu-supported "$agent" || exit 1
 # is passed on as is.
 # OMARCHY_INSTALL_AI_CLI_WITH names a package to install along with it.
 omarchy-pkg-add-curated "$package" ${OMARCHY_INSTALL_AI_CLI_WITH:-} || exit
-installed >/dev/null || exit 1
+omarchy-agent-cli-path "$agent" >/dev/null || exit 1
 
 # An installed agent gets its account dispatcher, herdr's hooks, a launcher of
 # its own beside Agent, and the shared ~/.agents/AGENTS.md from its first

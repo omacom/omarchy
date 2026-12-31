@@ -88,7 +88,7 @@ elif [[ $agent == "pi" || $agent == "local" ]]; then
   # SSE4.2/POPCNT while allowing a user-installed pi on PATH.
   agent_present() {
     local location
-    location=$(type -aP pi | grep -vFm1 /omarchy/agent-accounts/bin/) || return 1
+    location=$(omarchy-agent-cli-path pi) || return 1
     [[ $location != "/usr/bin/pi" && $location != "/bin/pi" ]] || omarchy-agent-cpu-supported "$agent" 2>/dev/null
   }
   agent_install() { true; }

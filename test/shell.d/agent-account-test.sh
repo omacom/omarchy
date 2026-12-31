@@ -442,6 +442,22 @@ mv "$test_tmp/grok-aside" "$mock_bin/grok"
 PATH=$cli_only_path omarchy-agent-account-dispatch grok
 pass "another home's dispatchers are never taken for the CLI"
 
+# A shim mise has no version for isn't the CLI, but a CLI behind it is.
+dead_mise="$test_tmp/dead-mise"
+mkdir -p "$dead_mise/shims"
+printf '#!/bin/bash\nexit 1\n' >"$dead_mise/mise"
+chmod +x "$dead_mise/mise"
+ln -s ../mise "$dead_mise/shims/grok"
+dead_path="$dead_mise/shims:$dead_mise:$cli_only_path"
+[[ $(PATH="$dead_path" MISE_DATA_DIR="$dead_mise" omarchy-agent-cli-path grok) == "$mock_bin/grok" ]] ||
+  fail "the CLI behind a dead mise shim is found"
+mv "$mock_bin/grok" "$test_tmp/grok-aside"
+if PATH="$dead_path" MISE_DATA_DIR="$dead_mise" omarchy-install-ai-cli --check grok; then
+  fail "a dead mise shim doesn't make its CLI installed"
+fi
+mv "$test_tmp/grok-aside" "$mock_bin/grok"
+pass "a dead mise shim is never taken for the CLI"
+
 [[ $(OMARCHY_TEST_DEFAULT_AGENT=claude omarchy-agent --inline) == "claude home=default args=--permission-mode auto" ]] ||
   fail "omarchy-agent starts Claude in ~/.claude"
 omarchy-agent-account-use codex side >/dev/null

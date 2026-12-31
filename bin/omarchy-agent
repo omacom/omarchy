@@ -219,14 +219,14 @@ if [[ $pick == "true" && $force_cli != "true" && $inline != "true" && $check_onl
   fi
 fi
 
-agent_location=$(type -aP "$agent" | grep -vFm1 /omarchy/agent-accounts/bin/ || true)
+agent_location=$(omarchy-agent-cli-path "$agent" || true)
 if [[ -z $agent_location || $agent_location == "/usr/bin/$agent" || $agent_location == "/bin/$agent" ]]; then
   omarchy-agent-cpu-supported "$agent" || exit 1
 fi
 
 # OpenClaw's launcher sets OpenClaw up when the package became the seed before
 # this user's OpenClaw moved, so with the package a missing command is its to fix.
-if [[ $check_only != "true" ]] && omarchy-cmd-missing "$agent" && ! { [[ $agent == "openclaw" ]] && omarchy-pkg-present openclaw; }; then
+if [[ $check_only != "true" && -z $agent_location ]] && ! { [[ $agent == "openclaw" ]] && omarchy-pkg-present openclaw; }; then
   # An agent you still have a sign-in for can be missing its CLI: removed, or
   # signed in to on another machine and copied over. Launching it installs the
   # CLI first and then opens as asked, in this terminal or a floating one.

@@ -44,9 +44,9 @@ cat >"$mock_bin/wl-copy" <<'SH'
 cat >"$OMARCHY_TEST_CLIPBOARD"
 SH
 
-cat >"$mock_bin/omarchy-cmd-missing" <<'SH'
+cat >"$mock_bin/omarchy-agent-cli-path" <<'SH'
 #!/bin/bash
-[[ $1 == ${OMARCHY_TEST_MISSING_COMMAND:-} ]]
+[[ $1 != ${OMARCHY_TEST_MISSING_COMMAND:-} ]] && echo "/mock/$1"
 SH
 
 cat >"$mock_bin/omarchy-launch-tui" <<'SH'

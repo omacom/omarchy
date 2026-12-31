@@ -85,10 +85,6 @@ if [[ $mode == "check" ]]; then
   exit $?
 fi
 
-real_cli_bin() {
-  type -aP "$1" | grep -vFm1 /omarchy/agent-accounts/bin/
-}
-
 signed_in() {
   local codex_status
   case "$agent" in
@@ -368,7 +364,7 @@ UNIT
 echo "Ensuring $display_name CLI is installed..."
 omarchy-install-ai-cli "$agent"
 
-if ! cli_bin=$(real_cli_bin "$agent"); then
+if ! cli_bin=$(omarchy-agent-cli-path "$agent"); then
   echo "$display_name CLI was not found on PATH." >&2
   exit 1
 fi

@@ -45,9 +45,9 @@ cat >"$mock_bin/omarchy-agent-account-home" <<'SH'
 printf '%s\n' "${OMARCHY_TEST_ACCOUNT_HOME:-}"
 SH
 
-cat >"$mock_bin/omarchy-cmd-missing" <<'SH'
+cat >"$mock_bin/omarchy-agent-cli-path" <<'SH'
 #!/bin/bash
-exit 1
+echo "/mock/$1"
 SH
 
 cat >"$mock_bin/omarchy-notification-send" <<'SH'

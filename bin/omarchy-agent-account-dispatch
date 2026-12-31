@@ -21,8 +21,7 @@ for agent in "${agents[@]}"; do
   *) continue ;;
   esac
 
-  # The real CLI is whatever PATH finds past the dispatchers, this home's or not.
-  if type -aP "$agent" | grep -qvF /omarchy/agent-accounts/bin/; then
+  if omarchy-agent-cli-path "$agent" >/dev/null; then
     # Renamed into place, so a command starting while this runs never finds
     # the dispatcher half written.
     mkdir -p "$dir"
