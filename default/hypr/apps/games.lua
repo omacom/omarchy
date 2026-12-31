@@ -13,8 +13,6 @@ o.window("^steam_proton$", { tag = "+game" })
 o.window("^fortniteclient-win64-shipping\\.exe$", { tag = "+game" })
 o.window("^(com\\.mojang\\.minecraft|Minecraft\\*? \\d.*)$", { tag = "+game" })
 o.window("^com\\.libretro\\.RetroArch$", { tag = "+game" })
-o.window("^chrome-127\\.0\\.0\\.1__game-vibes-Default$", { tag = "+game" })
-o.window("^chrome-_.*_Games_vibes_index\\.html-Default$", { tag = "+game" })
 
 -- Keep the screen awake while any game is fullscreen.
 o.window({ tag = "game" }, { idle_inhibit = "fullscreen" })

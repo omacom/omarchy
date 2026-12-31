@@ -91,4 +91,4 @@ if [[ $kind == "game" ]]; then
   exec omarchy-games-vibes-launch "$@" ${agent:+--agent "$agent"} ${model:+--model "$model"} ${name:+"$name"}
 fi
 
-exec omarchy-studio-launch theme-studio studio/theme-server.mjs "$name" "$new" "$agent" "$model" false
+exec omarchy-studio-launch theme-studio studio/theme-server.mjs "$name" "$new" "$agent" "$model"

@@ -1,13 +1,13 @@
 #!/bin/bash
 
-# omarchy:summary=Open Game Vibes Studio, Omarchy's games and the ones made in ~/Games/vibes, in the current theme
+# omarchy:summary=Open Games, at a new web game or at one of the games in ~/Games/vibes
 # omarchy:args=[--url] [--new] [--agent <id>] [--model <id>] [game]
 # omarchy:examples=omarchy games vibes launch | omarchy games vibes launch snake | omarchy games vibes launch --new --agent claude
 
-# Game Vibes Studio runs a local server behind Chrome --app so the app can
-# live-reload edits, stream changes through the default coding agent, toggle
-# fullscreen, and quit cleanly without Super+W. --url keeps the static file://
-# path for headless inspection with omarchy agent look page.
+# Games is the app for every game, and the web games Omarchy ships and the ones
+# made in ~/Games/vibes are in its lists. Already open, it comes to the front.
+# --url prints a static list of the web games instead, for headless inspection
+# with omarchy agent look page.
 
 set -euo pipefail
 
@@ -89,9 +89,18 @@ if [[ -n $print_url ]]; then
   url="$page#palette=$(omarchy-theme-color --all | jq -Rrn '[inputs | split("\t") | {(.[0]): .[1]}] | add | tojson | @uri')"
   [[ -z $game ]] || url+="&open=$game"
   printf '%s\n' "$url"
+elif omarchy-cmd-missing games; then
+  # It goes with the other preinstalls, so offer it back.
+  exec omarchy-install-and-launch Games games games
 else
-  # An agent inside Studio (OMARCHY_GAME_VIBES_STUDIO=1) never opens a second window.
-  inside=false
-  [[ ${OMARCHY_GAME_VIBES_STUDIO:-} == "1" ]] && inside=true
-  exec omarchy-studio-launch game-vibes games/vibes-server.mjs "$game" "$new_game" "$agent" "$model" "$inside"
+  args=()
+  if [[ $new_game == "true" ]]; then
+    args+=(--new --web)
+  elif [[ -n $game ]]; then
+    args+=(--open "${games[$game]}")
+  fi
+  [[ -z $agent ]] || args+=(--agent "$agent")
+  [[ -z $model ]] || args+=(--model "$model")
+  # On its own, so Games outlives the terminal or the agent that opened it.
+  setsid -f omarchy-launch-app -- games "${args[@]}" </dev/null >/dev/null 2>&1
 fi

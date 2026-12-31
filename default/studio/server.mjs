@@ -1,8 +1,7 @@
 // What Omarchy's studios share: a window that shows the thing being made beside
 // a chat with a coding agent. This hosts the page and its API on a loopback
 // port, runs the agent's turns, and streams both to the page. A studio passes
-// startStudio() what it makes and how; see vibes-server.mjs and
-// theme-server.mjs.
+// startStudio() what it makes and how; see theme-server.mjs.
 
 import http from 'node:http';
 import fs from 'node:fs';
@@ -158,12 +157,6 @@ export function broadcastList() {
   broadcast(listEvent());
 }
 
-export function forgetItem(slug) {
-  knownItems.delete(slug);
-  sessions.delete(slug);
-}
-
-export const rememberItem = slug => knownItems.add(slug);
 export const isKnownItem = slug => knownItems.has(slug);
 
 function scanItems() {
@@ -198,9 +191,7 @@ function adoptNewTurn(createdSlug) {
   return adopted;
 }
 
-function syncItems({ adoptNew = false } = {}) {
-  if (studio.deferNew && !adoptNew && activeTurns.has('__new__')) return { added: [], adoptedFromNew: false };
-
+function syncItems() {
   const ready = scanItems();
   const added = [...ready].filter(name => !knownItems.has(name));
   knownItems = ready;
@@ -272,7 +263,6 @@ function studioChildEnv() {
   return {
     ...process.env,
     OMARCHY_PATH,
-    ...studio.env,
     PATH: `${OMARCHY_BIN}${path.delimiter}${process.env.PATH || ''}`,
   };
 }
@@ -288,13 +278,11 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
   }
 
   let cwd = studio.root;
-  let copied = false;
   if (!isNew) {
     try {
       const res = studio.prepareTurn(targetKey);
       if (res.error) return { error: res.error };
       cwd = res.dir;
-      copied = Boolean(res.copied);
     } catch (err) {
       return { error: `Failed to prepare ${targetKey}: ${err.message}` };
     }
@@ -328,8 +316,7 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
   const turn = { proc: null, key: targetKey, stopped: false };
   activeTurns.set(targetKey, turn);
 
-  turnEvent('agent:start', turn, { agent, copied, prompt: promptText });
-  if (copied) broadcastList();
+  turnEvent('agent:start', turn, { agent, prompt: promptText });
 
   const launchAgentProc = spec => {
     const proc = spawn(spec.cmd, spec.args, { cwd, env: spec.env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -470,10 +457,10 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
       if (buf.trim()) parseAgentLine(spec.format, buf.trim(), ctx);
       ctx.finishActivities();
 
-      // Re-scan before finishing so a newly created item is adopted and opened
-      // once the agent finishes building it (never prematurely on template copy).
+      // Re-scan before finishing, so an item created at the last moment is adopted
+      // and opened too.
       const prevKey = turn.key;
-      const { added, adoptedFromNew } = syncItems({ adoptNew: true });
+      const { added, adoptedFromNew } = syncItems();
       const finalKey = turn.key;
       const renamedFrom = adoptedFromNew && prevKey === '__new__' && finalKey !== '__new__' ? '__new__' : '';
       activeTurns.delete(finalKey);
@@ -543,7 +530,7 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
     launchAgentProc(initialSpec);
   }
 
-  return { ok: true, agent, copied };
+  return { ok: true, agent };
 }
 
 function signalProcessGroup(proc, signal) {
@@ -742,8 +729,7 @@ const shellServer = http.createServer(async (req, res) => {
       const item = typeof body.open === 'string' && slugRe.test(body.open) ? body.open : '';
       const agent = typeof body.agent === 'string' && VALID_AGENT_IDS.has(body.agent) ? body.agent : '';
       const model = typeof body.model === 'string' && MODEL_RE.test(body.model) ? body.model : '';
-      const keepMode = Boolean(body.keepMode);
-      broadcast({ ...listEvent(), type: 'open', [studio.kind]: item, [newField]: Boolean(body.new), agent, model, keepMode, agents: listAvailableAgents(agent, model) });
+      broadcast({ ...listEvent(), type: 'open', [studio.kind]: item, [newField]: Boolean(body.new), agent, model, agents: listAvailableAgents(agent, model) });
       focusWindow();
       return sendJson(res, 200, { ok: true });
     } catch (err) {
@@ -771,7 +757,7 @@ const shellServer = http.createServer(async (req, res) => {
       'Cache-Control': 'no-store',
       'X-Frame-Options': 'DENY',
       'X-Content-Type-Options': 'nosniff',
-      'Content-Security-Policy': `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src ${studio.frameOrigin || "'none'"}; connect-src 'self';`,
+      'Content-Security-Policy': `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'none'; connect-src 'self';`,
     };
     if (hasBoot) {
       bootNonce = '';  // single-use
@@ -793,7 +779,6 @@ const shellServer = http.createServer(async (req, res) => {
       agents: listAvailableAgents(safeInitialAgent, initialModel, bootNetwork),
       palette: readPalette(),
       [`${studio.kind}s`]: studio.list(),
-      ...studio.bootstrap?.(),
     };
     const payload = JSON.stringify(bootstrap).replace(/</g, '\\u003c');
     const html = fs.readFileSync(studio.page, 'utf8')
@@ -839,7 +824,6 @@ const shellServer = http.createServer(async (req, res) => {
       palette: readPalette(),
       agent: getDefaultAgent(),
       agents: listAvailableAgents(),
-      ...studio.bootstrap?.(),
     });
   }
 
@@ -920,12 +904,11 @@ const shellServer = http.createServer(async (req, res) => {
 //   page, root, mainFiles           its HTML, the folder of what it makes, and
 //                                   the file that makes a folder there one
 //   slugRe                          what its folders are named, if not SLUG_RE
-//   deferNew                        open a new item only once its turn is over
 //   list()                          every item, with its undoDepth, for the page
-//   prepareTurn(slug)               { dir, copied } to run the agent in, or { error }
+//   prepareTurn(slug)               { dir } to run the agent in, or { error }
 //   buildPrompt(key, prompt, isFirstTurn, isNew)
 //   undo(slug)
-//   env, bootstrap(), route(req, res, url), frameOrigin, close()   optional extras
+//   route(req, res, url), close()   optional extras
 export async function startStudio(given) {
   studio = given;
   slugRe = studio.slugRe || SLUG_RE;
@@ -951,7 +934,7 @@ export async function startStudio(given) {
   fs.renameSync(runtimeTmp, runtimeFile);
 
   const bootUrl = `${shellOrigin}/${studio.id}?boot=${bootNonce}`;
-  const readyLine = JSON.stringify({ bootUrl, shellOrigin, ...studio.bootstrap?.(), pid: process.pid }) + '\n';
+  const readyLine = JSON.stringify({ bootUrl, shellOrigin, pid: process.pid }) + '\n';
   if (readyFile === '-' || readyFile === '/dev/stdout') {
     process.stdout.write(readyLine);
   } else if (readyFile) {

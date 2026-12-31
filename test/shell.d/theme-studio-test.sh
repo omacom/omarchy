@@ -389,17 +389,17 @@ SH2
 chmod +x "$test_tmp/bin/omarchy-default-agent"
 make_theme() { PATH="$test_tmp/bin:$PATH" "$ROOT/bin/omarchy-studio" theme --new "$@"; }
 make_theme --provider fireworks --model chosen 2>/dev/null && fail "an unsupported model is never silently discarded"
-[[ $(make_theme) == "studio:theme-studio studio/theme-server.mjs  true   false" ]] || fail "make theme opens Theme Studio"
-[[ $(make_theme --agent codex) == "studio:theme-studio studio/theme-server.mjs  true codex  false" ]] || fail "make theme pre-selects the agent"
+[[ $(make_theme) == "studio:theme-studio studio/theme-server.mjs  true  " ]] || fail "make theme opens Theme Studio"
+[[ $(make_theme --agent codex) == "studio:theme-studio studio/theme-server.mjs  true codex " ]] || fail "make theme pre-selects the agent"
 [[ $(DEFAULT_AGENT=grok make_theme) == "agent:--pick"* ]] || fail "a default agent Theme Studio can't run makes the theme on its own"
 [[ $(make_theme --agent grok) == "agent:--agent grok"* ]] || fail "an agent Theme Studio can't run makes the theme on its own"
-[[ $(PATH="$test_tmp/bin:$PATH" HOME="$test_tmp/home" "$ROOT/bin/omarchy" studio theme tea-house) == "studio:theme-studio studio/theme-server.mjs tea-house false   false" ]] || fail "omarchy studio theme opens a theme by name"
+[[ $(PATH="$test_tmp/bin:$PATH" HOME="$test_tmp/home" "$ROOT/bin/omarchy" studio theme tea-house) == "studio:theme-studio studio/theme-server.mjs tea-house false  " ]] || fail "omarchy studio theme opens a theme by name"
 cat >"$test_tmp/bin/omarchy-agent-account-use" <<'SH2'
 #!/bin/bash
 printf 'account:%s\n' "$*" >&2
 SH2
 chmod +x "$test_tmp/bin/omarchy-agent-account-use"
-[[ $(DEFAULT_AGENT=claude make_theme --account work 2>&1) == "account:claude work"$'\n'"studio:"*" true claude  false" ]] || fail "an account on its own is one of the default agent's"
+[[ $(DEFAULT_AGENT=claude make_theme --account work 2>&1) == "account:claude work"$'\n'"studio:"*" true claude " ]] || fail "an account on its own is one of the default agent's"
 for kind in theme game; do
   [[ $(PATH="$test_tmp/bin:$PATH" "$ROOT/bin/omarchy-studio" 2>&1 "$kind" nope --agent claude --account work) == "No $kind called nope"* ]] || fail "a $kind that isn't there leaves the account alone"
 done

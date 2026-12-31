@@ -8,7 +8,6 @@
   //   palette(colors)             the desktop's theme changed
   //   emptyChat(key)              what a chat says before its first prompt
   //   needsModel, newHint, editHint, sendLabel   its wording
-  //   starting(), progress(n), focusStage(), reloadedButton   optional extras
   const TOKEN = (() => {
     if (BOOT.token) {
       try { sessionStorage.setItem('vibes-token', BOOT.token); } catch {}
@@ -373,7 +372,7 @@
     const reply = m.text ? `<div class="msg-reply">${formatMarkdown(m.text)}</div>` : '';
     const err = m.error ? `<div class="msg-error">${esc(m.error)}</div>` : '';
     const reloaded = m.reloaded
-      ? `<div class="msg-reloaded"><span><span class="dot"></span> ${esc(m.reloaded)}</span>${studio.reloadedButton || ''}</div>`
+      ? `<div class="msg-reloaded"><span><span class="dot"></span> ${esc(m.reloaded)}</span></div>`
       : '';
     return `${head}${reply}${err}${reloaded}`;
   }
@@ -482,7 +481,6 @@
   async function dispatchPrompt(targetKey, { text, agent, model }) {
     const chat = chatOf(targetKey);
     const isNew = targetKey === '__new__';
-    if (isNew) studio.starting?.();
     chat.running = true;
     if (targetKey === activeItem) studio.update();
     try {
@@ -574,7 +572,6 @@
       chat.running = true;
       chat.startedAt = Date.now();
       chat.status = 'Thinking…';
-      studio.progress?.(1);
       chat.messages.push({ role: 'user', text: ev.prompt });
       const turn = {
         role: 'assistant', text: '', status: 'Thinking…', running: true, reloaded: '', error: '',
@@ -589,7 +586,6 @@
       const chat = chatOf(ev[studio.kind]);
       chat.status = ev.status || '';
       if (chat.currentTurn) chat.currentTurn.status = ev.status || '';
-      studio.progress?.(0.5);
       if (ev[studio.kind] === activeItem) {
         const el = $('chat-log').querySelector('.msg-turn.live .msg-status');
         if (el) el.textContent = ev.status || 'Working…';
@@ -608,7 +604,6 @@
         chat.status = status;
         turn.status = status;
       }
-      studio.progress?.(0.35);
       if (ev[studio.kind] === activeItem) scheduleLivePatch();
       return;
     }
@@ -637,7 +632,6 @@
           turn.status = ev.detail ? `${ev.label} · ${ev.detail}` : ev.label;
         }
       }
-      studio.progress?.(0.65);
       if (ev[studio.kind] === activeItem) scheduleLivePatch();
       return;
     }
@@ -651,7 +645,6 @@
           chat.currentTurn.status = 'Responding…';
         }
       }
-      studio.progress?.(0.45);
       if (ev[studio.kind] === activeItem) scheduleLivePatch();
       return;
     }
@@ -756,7 +749,6 @@
     }
     const qp = e.target.closest('[data-quick]');
     if (qp) return sendPrompt(qp.dataset.quick);
-    if (e.target.closest('[data-focus-stage]')) studio.focusStage?.();
   });
   window.addEventListener('focus', () => {
     if (!AGENTS.length) refreshAgents();
@@ -774,7 +766,6 @@
       e.preventDefault();
       e.stopPropagation();
       promptInput.blur();
-      studio.focusStage?.();
     }
   });
 

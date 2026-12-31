@@ -6,58 +6,34 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 require_command node
 
-# Verify Game Vibes Studio's security isolation (one-time boot nonce, HttpOnly
-# cookie, Host/Origin/Sec-Fetch-Site checks, cross-origin games port, path
-# traversal guard, mode-0600 runtime IPC descriptor) and live SSE hot-reload.
+# The server every studio runs on (default/studio/server.mjs), as Theme Studio
+# starts it: its security isolation (one-time boot nonce, HttpOnly cookie,
+# Host/Origin/Sec-Fetch-Site checks, mode-0600 runtime IPC descriptor), live SSE
+# reload, local and network models, and what each agent streams.
 node --input-type=module - "$ROOT" <<'NODE'
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 
 const root = process.argv[2];
 
-// Colemak N is on physical KeyJ. Old physical KeyN now types K.
-const cardsHtml = fs.readFileSync(path.join(root, 'default/games/vibes/cards/index.html'), 'utf8');
-const cardsKeys = cardsHtml.slice(cardsHtml.indexOf('const ACTIONS = {'), cardsHtml.indexOf('// The mouse,'));
-const listeners = {};
-const cardsInput = vm.runInNewContext(cardsKeys + '\n({ wasPressed, isHeld })', {
-  KEY_REPEAT: true,
-  _unlockSound() {},
-  addEventListener(type, listener) { listeners[type] = listener; },
-});
-listeners.keydown({ code: 'KeyN', key: 'k', preventDefault() {} });
-assert.equal(cardsInput.wasPressed('deal'), false, 'Colemak K must not deal');
-listeners.keydown({ code: 'KeyJ', key: 'N', preventDefault() {} });
-assert.equal(cardsInput.wasPressed('deal'), true, 'Colemak N must deal');
-assert.equal(cardsInput.isHeld('deal'), true);
-listeners.keydown({ code: 'KeyJ', key: 'j', repeat: true, preventDefault() {} });
-assert.equal(cardsInput.isHeld('deal'), true, 'A layout change during auto-repeat must preserve the held binding');
-listeners.keyup({ code: 'KeyJ' });  // Studio releases held keys by code on blur.
-assert.equal(cardsInput.isHeld('deal'), false);
 const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-test-home-'));
 const tmpState = path.join(tmpHome, '.local', 'state');
 fs.mkdirSync(path.join(tmpState, 'omarchy', 'agent-local'), { recursive: true });
 fs.writeFileSync(path.join(tmpState, 'omarchy', 'agent-local', 'network.json'), JSON.stringify({ schema: 1, updated_ms: Date.now(), models: {} }));
 const tmpRuntime = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-test-run-'));
-const demoDir = path.join(tmpHome, 'Games', 'vibes', 'demo-test');
+const themesDir = path.join(tmpHome, '.config', 'omarchy', 'themes');
+const demoDir = path.join(themesDir, 'demo-test');
+const colors = accent => `mode = "dark"\naccent = "${accent}"\nbackground = "#101010"\nforeground = "#eeeeee"\n`;
 fs.mkdirSync(demoDir, { recursive: true });
-fs.writeFileSync(
-  path.join(demoDir, 'index.html'),
-  '<!doctype html><html><head><title>Demo $& Test</title><meta name="description" content="A test game"></head><body><h1>DEMO</h1></body></html>'
-);
-fs.writeFileSync(path.join(demoDir, '.secret'), 'top-secret');
-fs.writeFileSync(path.join(demoDir, 'notes.txt'), 'not-a-game-asset');
-const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-outside-'));
-fs.writeFileSync(path.join(outsideDir, 'index.html'), '<!doctype html><title>Outside</title>');
-fs.symlinkSync(outsideDir, path.join(tmpHome, 'Games', 'vibes', 'escape-link'));
+fs.writeFileSync(path.join(demoDir, 'colors.toml'), colors('#112233') + 'note = "a $& b"\n');
 
 const server = spawn(
   process.execPath,
-  [path.join(root, 'default/games/vibes-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
+  [path.join(root, 'default/studio/theme-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
   {
     env: { ...process.env, OMARCHY_PATH: root, HOME: tmpHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -76,11 +52,10 @@ await new Promise((resolve, reject) => {
 
 const ready = JSON.parse(readyLine.trim());
 const shellUrl = new URL(ready.shellOrigin);
-const gamesUrl = new URL(ready.gamesOrigin);
 
-function req(port, method, urlPath, headers = {}, body = null, hostname = '127.0.0.1') {
+function req(port, method, urlPath, headers = {}, body = null) {
   return new Promise((resolve, reject) => {
-    const r = http.request({ hostname, port, method, path: urlPath, headers }, res => {
+    const r = http.request({ hostname: '127.0.0.1', port, method, path: urlPath, headers }, res => {
       const chunks = [];
       res.on('data', c => chunks.push(c));
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
@@ -93,7 +68,7 @@ function req(port, method, urlPath, headers = {}, body = null, hostname = '127.0
 
 try {
   // Unauthenticated access to shell rejected.
-  let r = await req(shellUrl.port, 'GET', '/game-vibes', { Host: shellUrl.host });
+  let r = await req(shellUrl.port, 'GET', '/theme-studio', { Host: shellUrl.host });
   assert.equal(r.status, 403);
 
   // One-time boot succeeds once and sets HttpOnly SameSite=Strict cookie.
@@ -101,7 +76,7 @@ try {
   r = await req(shellUrl.port, 'GET', bootPath, { Host: shellUrl.host });
   assert.equal(r.status, 200);
   const setCookie = String(r.headers['set-cookie'] || '');
-  assert.match(setCookie, /game-vibes-session=[0-9a-f]{64}/);
+  assert.match(setCookie, /theme-studio-session=[0-9a-f]{64}/);
   assert.match(setCookie, /HttpOnly/i);
   assert.match(setCookie, /SameSite=Strict/i);
   assert.equal(r.headers['access-control-allow-origin'], undefined);
@@ -116,12 +91,11 @@ try {
   assert.equal(r.status, 403);
 
   // Refreshing with cookie succeeds WITHOUT re-exposing the API token (same-tab refresh uses sessionStorage).
-  r = await req(shellUrl.port, 'GET', '/game-vibes', { Host: shellUrl.host, Cookie: cookie });
+  r = await req(shellUrl.port, 'GET', '/theme-studio', { Host: shellUrl.host, Cookie: cookie });
   assert.equal(r.status, 200);
   assert.match(r.body, /"token":""/, 'cookie-only refresh must not re-embed API token');
   assert.ok(!r.body.includes(token), 'API token must never appear in cookie-only refresh');
-  assert.match(r.body, /"title":"Demo \$& Test"/, 'dollar replacement patterns in title must not corrupt bootstrap');
-  assert.notEqual(gamesUrl.hostname, shellUrl.hostname, 'games origin must use a distinct loopback host from shell');
+  assert.ok(r.body.includes('"note":"a $& b"'), 'dollar replacement patterns in a theme must not corrupt bootstrap');
 
   // Host, Sec-Fetch-Site, Origin, and token guards on API endpoints.
   r = await req(shellUrl.port, 'GET', '/api/state', { Host: 'evil.com', Cookie: cookie, 'X-Vibes-Token': token });
@@ -133,18 +107,14 @@ try {
   r = await req(shellUrl.port, 'GET', '/api/state', { Host: shellUrl.host, Cookie: cookie });
   assert.equal(r.status, 403);
 
-  r = await req(shellUrl.port, 'POST', '/api/vibe', {
-    Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
-    Origin: 'https://evil.com', 'Content-Type': 'application/json',
-  }, JSON.stringify({ game: 'demo-test', prompt: 'hi' }));
-  assert.equal(r.status, 403);
-
-  // Games origin cannot invoke shell API.
-  r = await req(shellUrl.port, 'POST', '/api/vibe', {
-    Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
-    Origin: ready.gamesOrigin, 'Content-Type': 'application/json',
-  }, JSON.stringify({ game: 'demo-test', prompt: 'hi' }));
-  assert.equal(r.status, 403);
+  // Ports of one host share cookies, so another local server is as foreign as another site.
+  for (const origin of ['https://evil.com', 'http://127.0.0.1:9']) {
+    r = await req(shellUrl.port, 'POST', '/api/vibe', {
+      Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
+      Origin: origin, 'Content-Type': 'application/json',
+    }, JSON.stringify({ theme: 'demo-test', prompt: 'hi' }));
+    assert.equal(r.status, 403, origin);
+  }
 
   // Valid /api/state succeeds.
   r = await req(shellUrl.port, 'GET', '/api/state', {
@@ -152,67 +122,13 @@ try {
   });
   assert.equal(r.status, 200);
   const state = JSON.parse(r.body);
-  assert.ok(state.games.some(g => g.name === 'demo-test'));
+  assert.ok(state.themes.some(t => t.name === 'demo-test'));
 
-  // Games origin serves game HTML with bridge, serves three.min.js, blocks traversal, symlinks, dotfiles, unknown types & POST.
-  r = await req(gamesUrl.port, 'GET', '/demo-test/index.html', { Host: gamesUrl.host }, null, gamesUrl.hostname);
-  assert.equal(r.status, 200);
-  assert.match(r.body, /vibes:leave/);
-
-  const bridgeKeys = [];
-  const bridgeMessages = [];
-  const heading = { textContent: 'Inventory' };
-  vm.runInNewContext(r.body.match(/<script>([\s\S]*?)<\/script>/)[1], {
-    window: {
-      parent: { postMessage(message) { bridgeMessages.push(message.type); } },
-      addEventListener(type, listener) { if (type === 'keydown') bridgeKeys.push(listener); },
-    },
-    document: {
-      readyState: 'loading',
-      addEventListener() {},
-      querySelector(selector) { return selector.startsWith('.screen.show') ? heading : null; },
-    },
-    history: { pushState() {} },
-    location: { href: 'about:blank' },
-  });
-  function pressBridgeKey(key, code, modifiers = {}) {
-    const event = { key, code, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, ...modifiers };
-    for (const listener of bridgeKeys) listener(event);
-    return event.defaultPrevented;
-  }
-  assert.equal(pressBridgeKey('q', 'KeyQ'), false, 'custom overlays must keep their game shortcuts');
-  assert.deepEqual(bridgeMessages, []);
-  heading.textContent = 'NO 3D';
-  assert.equal(pressBridgeKey('q', 'KeyQ', { ctrlKey: true }), false, 'modified Q must stay available to the browser');
-  assert.equal(pressBridgeKey('Escape', 'Escape'), true);
-  assert.equal(pressBridgeKey('Q', 'KeyQ'), true);
-  assert.deepEqual(bridgeMessages, ['vibes:leave', 'vibes:leave']);
-
-  r = await req(gamesUrl.port, 'GET', '/three.min.js', { Host: gamesUrl.host }, null, gamesUrl.hostname);
-  assert.equal(r.status, 200);
-
-  r = await req(gamesUrl.port, 'GET', '/demo-test/..%2f..%2f..%2fetc/passwd', { Host: gamesUrl.host }, null, gamesUrl.hostname);
-  assert.ok(r.status === 403 || r.status === 404);
-
-  r = await req(gamesUrl.port, 'GET', '/demo-test/.secret', { Host: gamesUrl.host }, null, gamesUrl.hostname);
-  assert.equal(r.status, 403);
-
-  r = await req(gamesUrl.port, 'GET', '/demo-test/notes.txt', { Host: gamesUrl.host }, null, gamesUrl.hostname);
-  assert.equal(r.status, 403);
-
-  r = await req(gamesUrl.port, 'GET', '/escape-link/index.html', { Host: gamesUrl.host }, null, gamesUrl.hostname);
-  assert.equal(r.status, 404);
-
-  r = await req(gamesUrl.port, 'POST', '/api/vibe', { Host: gamesUrl.host }, null, gamesUrl.hostname);
-  assert.equal(r.status, 403);
-
-  // Malformed URLs like GET // must return 400 without crashing either server.
-  r = await req(gamesUrl.port, 'GET', '//', { Host: gamesUrl.host }, null, gamesUrl.hostname);
-  assert.equal(r.status, 400);
+  // Malformed URLs like GET // must return 400 without crashing the server.
   r = await req(shellUrl.port, 'GET', '//', { Host: shellUrl.host });
   assert.equal(r.status, 400);
 
-  // Live SSE hot-reload fires automatically when any user game changes on disk.
+  // Live SSE hot-reload fires automatically when a theme changes on disk.
   const reloadedEvent = await new Promise((resolve, reject) => {
     const sseReq = http.request({
       hostname: '127.0.0.1', port: shellUrl.port, method: 'GET', path: '/api/events',
@@ -227,17 +143,17 @@ try {
         }
       });
       setTimeout(() => {
-        fs.writeFileSync(path.join(demoDir, 'index.html'), '<!doctype html><html><head><title>Demo Test v2</title></head><body><h1>V2</h1></body></html>');
+        fs.writeFileSync(path.join(demoDir, 'colors.toml'), colors('#223344'));
       }, 150);
     });
     sseReq.on('error', () => {});
     sseReq.end();
     setTimeout(() => reject(new Error('Timed out waiting for reload SSE')), 3000);
   });
-  assert.match(reloadedEvent, /"game":"demo-test"/);
+  assert.match(reloadedEvent, /"theme":"demo-test"/);
 
   // Runtime IPC file is strictly owner-only (0600), and /ipc/open rejects when no SSE client is connected.
-  const runtimePath = path.join(tmpRuntime, 'omarchy-game-vibes.json');
+  const runtimePath = path.join(tmpRuntime, 'omarchy-theme-studio.json');
   const mode = fs.statSync(runtimePath).mode & 0o777;
   assert.equal(mode, 0o600);
   const { ipcToken } = JSON.parse(fs.readFileSync(runtimePath, 'utf8'));
@@ -246,7 +162,7 @@ try {
   }, JSON.stringify({ new: true }));
   assert.equal(r.status, 409, '/ipc/open must reject when no Studio SSE client is connected');
 
-  // Delayed index.html creation inside a new game folder still emits added over SSE.
+  // Delayed colors.toml creation inside a new theme folder still emits added over SSE.
   const delayedAdded = await new Promise((resolve, reject) => {
     const sseReq = http.request({
       hostname: '127.0.0.1', port: shellUrl.port, method: 'GET', path: '/api/events',
@@ -255,82 +171,33 @@ try {
       let buf = '';
       res.on('data', chunk => {
         buf += chunk.toString();
-        if (buf.includes('"added":["delayed-game"]')) {
+        if (buf.includes('"added":["delayed-theme"]')) {
           sseReq.destroy();
           resolve(buf);
         }
       });
-      const delayedDir = path.join(tmpHome, 'Games', 'vibes', 'delayed-game');
+      const delayedDir = path.join(themesDir, 'delayed-theme');
       setTimeout(() => fs.mkdirSync(delayedDir, { recursive: true }), 100);
-      setTimeout(() => fs.writeFileSync(path.join(delayedDir, 'index.html'), '<!doctype html><title>Delayed</title>'), 550);
+      setTimeout(() => fs.writeFileSync(path.join(delayedDir, 'colors.toml'), colors('#334455')), 550);
     });
     sseReq.on('error', () => {});
     sseReq.end();
-    setTimeout(() => reject(new Error('Timed out waiting for delayed game added SSE')), 3000);
+    setTimeout(() => reject(new Error('Timed out waiting for delayed theme added SSE')), 3000);
   });
-  assert.match(delayedAdded, /"delayed-game"/);
+  assert.match(delayedAdded, /"delayed-theme"/);
 
-  // Duplicate and delete endpoints enforce slug validation, isolate fork NAME saves, and never delete shipped games.
-  fs.writeFileSync(
-    path.join(demoDir, 'index.html'),
-    '<!doctype html><html><head><title>Demo Test v2</title></head><body><script>const NAME = \'demo-test\';</script></body></html>'
-  );
-  r = await req(shellUrl.port, 'POST', '/api/game/duplicate', {
-    Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
-    Origin: ready.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
-  }, JSON.stringify({ game: 'demo-test', name: 'demo-test-2' }));
-  assert.equal(r.status, 200);
-  assert.equal(JSON.parse(r.body).game, 'demo-test-2');
-  const forkedHtml = fs.readFileSync(path.join(tmpHome, 'Games', 'vibes', 'demo-test-2', 'index.html'), 'utf8');
-  assert.match(forkedHtml, /const NAME = 'demo-test-2';/, 'forked game must receive its own NAME save namespace');
-
-  r = await req(shellUrl.port, 'POST', '/api/game/duplicate', {
-    Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
-    Origin: ready.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
-  }, JSON.stringify({ game: 'demo-test', name: '../escape' }));
-  assert.equal(r.status, 400);
-
-  r = await req(shellUrl.port, 'POST', '/api/game/delete', {
-    Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
-    Origin: ready.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
-  }, JSON.stringify({ game: 'demo-test-2' }));
-  assert.equal(r.status, 200);
-  assert.equal(fs.existsSync(path.join(tmpHome, 'Games', 'vibes', 'demo-test-2')), false);
-
-  r = await req(shellUrl.port, 'POST', '/api/game/delete', {
-    Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
-    Origin: ready.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
-  }, JSON.stringify({ game: 'checkmate' }));
-  assert.equal(r.status, 400, 'shipped games must never be deletable');
-
-  // The music mute and launcher theme preferences persist server-side across restarts (different shell ports).
-  r = await req(shellUrl.port, 'POST', '/api/prefs', {
-    Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
-    Origin: ready.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
-  }, JSON.stringify({ musicMuted: true }));
-  assert.equal(r.status, 200);
-  assert.equal(JSON.parse(r.body).prefs.musicMuted, true);
-  for (const patch of [{ launcherTheme: 'arcade' }, { launcherTheme: '</script>' }, { musicMuted: true }]) {
-    r = await req(shellUrl.port, 'POST', '/api/prefs', {
-      Host: shellUrl.host, Cookie: cookie, 'X-Vibes-Token': token,
-      Origin: ready.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
-    }, JSON.stringify(patch));
-    assert.deepEqual(JSON.parse(r.body).prefs, { musicMuted: true, launcherTheme: 'arcade' });
-  }
-
-  // Premature Dodge boot guard, /ipc/open non-clobbering, and persisted prefs on a fresh server.
+  // /ipc/open during the first turn of a new theme opens the one asked for, and leaves the turn alone.
   const mockBin = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-mock-agent-'));
   const fakeAgy = path.join(mockBin, 'agy');
   fs.writeFileSync(fakeAgy, `#!/bin/bash
-mkdir -p "$HOME/Games/vibes/premature-test"
-printf '<!doctype html><title>Dodge</title>' > "$HOME/Games/vibes/premature-test/index.html"
 sleep 0.6
-printf '<!doctype html><title>Malibu Arkanoid</title>' > "$HOME/Games/vibes/premature-test/index.html"
-printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu Arkanoid."}}\\n'
+mkdir -p "$HOME/.config/omarchy/themes/made-test"
+printf 'accent = "#445566"\\n' > "$HOME/.config/omarchy/themes/made-test/colors.toml"
+printf '{"event":"result","result":{"status":"SUCCESS","response":"Made it."}}\\n'
 `, { mode: 0o755 });
   const srv2 = spawn(
     process.execPath,
-    [path.join(root, 'default/games/vibes-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
+    [path.join(root, 'default/studio/theme-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
     {
       env: { ...process.env, OMARCHY_PATH: root, HOME: tmpHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime, PATH: `${mockBin}:${process.env.PATH}` },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -346,7 +213,6 @@ printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu 
     const u2 = new URL(r2.shellOrigin);
     const bp2 = new URL(r2.bootUrl).pathname + new URL(r2.bootUrl).search;
     const boot2 = await req(u2.port, 'GET', bp2, { Host: u2.host });
-    assert.match(boot2.body, /"prefs":\{"musicMuted":true,"launcherTheme":"arcade"\}/, 'preferences must survive shell port change');
     const c2 = String(boot2.headers['set-cookie'] || '').split(';')[0];
     const t2 = boot2.body.match(/"token":"([0-9a-f]{64})"/)[1];
     const { ipcToken: ipc2 } = JSON.parse(fs.readFileSync(runtimePath, 'utf8'));
@@ -374,9 +240,9 @@ printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu 
           req(u2.port, 'POST', '/api/vibe', {
             Host: u2.host, Cookie: c2, 'X-Vibes-Token': t2,
             Origin: r2.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
-          }, JSON.stringify({ newGame: true, prompt: 'malibu arkanoid', agent: 'agy' }));
+          }, JSON.stringify({ newTheme: true, prompt: 'malibu', agent: 'agy' }));
         }, 100);
-        // Opening another game via /ipc/open mid-build must NOT adopt/steal the __new__ turn.
+        // Opening another theme via /ipc/open mid-build must NOT adopt/steal the __new__ turn.
         setTimeout(async () => {
           await req(u2.port, 'POST', '/ipc/open', {
             Host: u2.host, 'X-Vibes-IPC': ipc2, 'Content-Type': 'application/json',
@@ -384,7 +250,7 @@ printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu 
           const stopRes = await req(u2.port, 'POST', '/api/vibe/stop', {
             Host: u2.host, Cookie: c2, 'X-Vibes-Token': t2,
             Origin: r2.shellOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json',
-          }, JSON.stringify({ game: 'demo-test' }));
+          }, JSON.stringify({ theme: 'demo-test' }));
           stopOtherResult = JSON.parse(stopRes.body);
         }, 250);
       });
@@ -392,12 +258,11 @@ printf '{"event":"result","result":{"status":"SUCCESS","response":"Built Malibu 
       sse2.end();
       setTimeout(() => reject(new Error('Timed out waiting for __new__ turn')), 5000);
     });
-    assert.ok(events.some(e => e.type === 'open' && e.game === 'demo-test'), '/ipc/open opens the game asked for');
-    assert.equal(stopOtherResult?.stopped, false, '/ipc/open must not transfer __new__ turn onto an opened game');
-    const addedEvents = events.filter(e => e.type === 'games' && Array.isArray(e.added) && e.added.includes('premature-test'));
-    assert.equal(addedEvents.length, 1, 'premature-test should be added exactly once');
-    const addedGame = addedEvents[0].games.find(g => g.name === 'premature-test');
-    assert.equal(addedGame?.title, 'Malibu Arkanoid', 'must open finished game, not premature Dodge template');
+    assert.ok(events.some(e => e.type === 'open' && e.theme === 'demo-test'), '/ipc/open opens the theme asked for');
+    assert.equal(stopOtherResult?.stopped, false, '/ipc/open must not transfer __new__ turn onto an opened theme');
+    const addedEvents = events.filter(e => e.type === 'themes' && Array.isArray(e.added) && e.added.includes('made-test'));
+    assert.equal(addedEvents.length, 1, 'the new theme is added exactly once');
+    assert.equal(addedEvents[0].from, '__new__', 'the new theme takes over the turn that made it');
   } finally {
     srv2.kill('SIGTERM');
     fs.rmSync(mockBin, { recursive: true, force: true });
@@ -421,14 +286,14 @@ printf 'warmup:%s\\n' "$1" >> "${warmupLog}"
 `, { mode: 0o755 });
   fs.writeFileSync(path.join(localBin, 'pi'), `#!/bin/bash
 printf 'pi:%s:%s\\n' "$PWD" "$*" >> "${warmupLog}"
-mkdir -p "$HOME/Games/vibes/pong-local"
-printf '<!doctype html><title>Pong</title>' > "$HOME/Games/vibes/pong-local/index.html"
+mkdir -p "$HOME/.config/omarchy/themes/fog-local"
+printf 'accent = "#556677"\\n' > "$HOME/.config/omarchy/themes/fog-local/colors.toml"
 printf '{"type":"session","version":3,"id":"pi-sess-1"}\\n'
 printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"Built with local model."}}\\n'
 `, { mode: 0o755 });
   const srv3 = spawn(
     process.execPath,
-    [path.join(localRoot, 'default/games/vibes-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
+    [path.join(localRoot, 'default/studio/theme-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
     {
       env: { ...process.env, OMARCHY_PATH: localRoot, HOME: tmpHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime, PATH: `${localBin}:${process.env.PATH}` },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -469,28 +334,27 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
       setTimeout(() => reject(new Error('Timed out waiting for local warmup + pi turn')), 5000);
     });
 
-    const piStream = await runTurn3({ newGame: true, prompt: 'pong', agent: 'local', model: 'stopped-demo' });
+    const piStream = await runTurn3({ newTheme: true, prompt: 'fog', agent: 'local', model: 'stopped-demo' });
     assert.match(piStream, /Built with local model\./, 'pi JSONL text_delta events must stream to Studio');
 
-    // Follow-up turn on the newly adopted game must resume the session in the original cwd.
-    await runTurn3({ game: 'pong-local', prompt: 'give it a cool malibu background', agent: 'local', model: 'stopped-demo' });
+    // Follow-up turn on the newly adopted theme must resume the session in the original cwd.
+    await runTurn3({ theme: 'fog-local', prompt: 'make it calmer', agent: 'local', model: 'stopped-demo' });
 
-    // After resetting chat ("New chat"), the next turn starts a fresh session inside the game dir.
-    const resetRes = await req(u3.port, 'POST', '/api/vibe/reset', apiHeaders3, JSON.stringify({ game: 'pong-local' }));
+    // After resetting chat ("New chat"), the next turn starts a fresh session inside the theme's folder.
+    const resetRes = await req(u3.port, 'POST', '/api/vibe/reset', apiHeaders3, JSON.stringify({ theme: 'fog-local' }));
     assert.equal(resetRes.status, 200);
-    await runTurn3({ game: 'pong-local', prompt: 'make paddles wider', agent: 'local', model: 'stopped-demo' });
+    await runTurn3({ theme: 'fog-local', prompt: 'brighter red', agent: 'local', model: 'stopped-demo' });
 
     const lines = fs.readFileSync(warmupLog, 'utf8').trim().split('\n');
-    const vibesDir = path.join(tmpHome, 'Games', 'vibes');
-    const pongDir = path.join(vibesDir, 'pong-local');
+    const fogDir = path.join(themesDir, 'fog-local');
     assert.equal(lines[0], 'warmup:stopped-demo', 'stopped local model must be warmed up first');
     const piLines = lines.filter(l => l.startsWith('pi:'));
     assert.equal(piLines.length, 3);
-    assert.ok(piLines[0].startsWith(`pi:${vibesDir}:`), `new game turn must run in vibes dir (${vibesDir}), got: ${piLines[0]}`);
+    assert.ok(piLines[0].startsWith(`pi:${themesDir}:`), `new theme turn must run in the themes folder (${themesDir}), got: ${piLines[0]}`);
     assert.match(piLines[0], /--model stopped-demo/, 'pi must run after warmup with the model overlay');
-    assert.ok(piLines[1].startsWith(`pi:${vibesDir}:`), `resumed session must keep original cwd (${vibesDir}), got: ${piLines[1]}`);
+    assert.ok(piLines[1].startsWith(`pi:${themesDir}:`), `resumed session must keep original cwd (${themesDir}), got: ${piLines[1]}`);
     assert.match(piLines[1], /--session pi-sess-1/, 'follow-up turn must resume adopted session');
-    assert.ok(piLines[2].startsWith(`pi:${pongDir}:`), `fresh session after reset must run in game dir (${pongDir}), got: ${piLines[2]}`);
+    assert.ok(piLines[2].startsWith(`pi:${fogDir}:`), `fresh session after reset must run in the theme's folder (${fogDir}), got: ${piLines[2]}`);
     assert.ok(!piLines[2].includes('--session'), 'fresh session after reset must not pass --session');
   } finally {
     srv3.kill('SIGTERM');
@@ -523,7 +387,7 @@ fi
 `, { mode: 0o755 });
   const srv4 = spawn(
     process.execPath,
-    [path.join(piRoot, 'default/games/vibes-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit', '--agent', 'local', '--model', 'host/paired-qwen'],
+    [path.join(piRoot, 'default/studio/theme-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit', '--agent', 'local', '--model', 'host/paired-qwen'],
     {
       env: { OMARCHY_PATH: piRoot, HOME: piHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime, PATH: piBin },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -549,7 +413,7 @@ fi
     assert.deepEqual(JSON.parse(res4.body).agents, [], 'unconfigured pi and image/installing/removing local models must yield no agents');
 
     // Failing local overlay returns an explicit configuration error instead of falling through to bare pi.
-    res4 = await req(u4.port, 'POST', '/api/vibe', postH4, JSON.stringify({ newGame: true, prompt: 'pong', agent: 'local' }));
+    res4 = await req(u4.port, 'POST', '/api/vibe', postH4, JSON.stringify({ newTheme: true, prompt: 'fog', agent: 'local' }));
     assert.equal(res4.status, 400);
     assert.match(JSON.parse(res4.body).error, /Failed to configure local model/);
 
@@ -606,7 +470,7 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
 `, { mode: 0o755 });
   const srvNet = spawn(
     process.execPath,
-    [path.join(netRoot, 'default/games/vibes-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
+    [path.join(netRoot, 'default/studio/theme-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
     {
       env: { OMARCHY_PATH: netRoot, HOME: netHome, XDG_STATE_HOME: netState, XDG_RUNTIME_DIR: tmpRuntime, PATH: netBin },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -640,7 +504,7 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
           if (b.includes('"type":"agent:done"') || b.includes('"type":"agent:error"')) { sse.destroy(); resolve(b); }
         });
         setTimeout(() => {
-          req(uNet.port, 'POST', '/api/vibe', postHNet, JSON.stringify({ newGame: true, prompt: 'pong', agent: 'local', model: 'spark1/deepseek-pair' }));
+          req(uNet.port, 'POST', '/api/vibe', postHNet, JSON.stringify({ newTheme: true, prompt: 'fog', agent: 'local', model: 'spark1/deepseek-pair' }));
         }, 80);
       });
       sse.on('error', () => {});
@@ -713,7 +577,7 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
   ]);
   const srv5 = spawn(
     process.execPath,
-    [path.join(root, 'default/games/vibes-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
+    [path.join(root, 'default/studio/theme-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
     {
       env: { ...process.env, OMARCHY_PATH: root, HOME: tmpHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime, OPENAI_API_KEY: 'sk-test', PATH: `${streamBin}:${process.env.PATH}` },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -751,7 +615,7 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
           }
         });
         setTimeout(() => {
-          req(u5.port, 'POST', '/api/vibe', postH5, JSON.stringify({ game: 'demo-test', prompt: 'polish', agent }));
+          req(u5.port, 'POST', '/api/vibe', postH5, JSON.stringify({ theme: 'demo-test', prompt: 'polish', agent }));
         }, 80);
       });
       sse.on('error', () => {});
@@ -795,40 +659,48 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
   server.kill('SIGTERM');
   fs.rmSync(tmpHome, { recursive: true, force: true });
   fs.rmSync(tmpRuntime, { recursive: true, force: true });
-  fs.rmSync(outsideDir, { recursive: true, force: true });
 }
 NODE
 
-pass "Game Vibes Studio enforces cross-origin isolation, auth guards, and live hot-reload"
+pass "the studio server guards its page and API, reloads live, and streams every agent"
 
-# Verify omarchy studio game routes straight to Game Vibes Studio --new
-# with the requested agent/local model pre-selected.
+# omarchy studio game opens Games at the page for a new web game, with the agent
+# or local model asked for.
 make_tmp=$(mktemp -d)
 trap 'rm -rf "$make_tmp"' EXIT
 mkdir -p "$make_tmp/bin"
-cat >"$make_tmp/bin/omarchy-games-vibes-launch" <<'SH'
-#!/bin/bash
-printf 'launch:%s\n' "$*"
-SH
-cat >"$make_tmp/bin/omarchy-agent" <<'SH'
-#!/bin/bash
-printf 'agent:%s\n' "$*"
-SH
-chmod +x "$make_tmp/bin/omarchy-games-vibes-launch" "$make_tmp/bin/omarchy-agent"
+printf '#!/bin/bash\nprintf "%%s\\n" "agent $*"\n' >"$make_tmp/bin/omarchy-agent"
+# Games starts on its own, away from the output of the command.
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >"%s"\n' "$make_tmp/opened" >"$make_tmp/bin/omarchy-launch-app"
+printf '#!/bin/bash\n' >"$make_tmp/bin/games"
+chmod +x "$make_tmp"/bin/*
 
-out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-studio" --new game)
-[[ $out == "launch:--new" ]] || fail "omarchy studio game: got '$out'"
-pass "omarchy studio game opens New Game Studio"
+studio() { HOME="$make_tmp/home" PATH="$make_tmp/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" omarchy-studio "$@" 2>&1; }
+opens() {
+  local expected=$1 out
+  shift
+  rm -f "$make_tmp/opened"
+  out=$(studio "$@") || fail "omarchy studio $*" "$out"
+  for (( i = 0; i < 100; i++ )); do
+    [[ -s $make_tmp/opened ]] && break
+    sleep 0.05
+  done
+  out=$(<"$make_tmp/opened") || true
+  [[ $out == "-- $expected" ]] || fail "omarchy studio $*" "$out"
+}
 
-out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-studio" --new --agent claude game)
-[[ $out == "launch:--new --agent claude" ]] || fail "omarchy studio --agent claude game: got '$out'"
-pass "omarchy studio --agent claude game pre-selects claude"
+opens "games" game
+opens "games --new --web" --new game
+opens "games --new --web --agent claude" --new --agent claude game
+opens "games --new --web --agent local --model qwen4-35b-a3b-gufo" --new --local-model qwen4-35b-a3b-gufo game
+opens "games --open $ROOT/default/games/vibes/checkmate" game checkmate
+[[ $(studio game nope) == "No game called nope in Game Vibes" ]] || fail "omarchy studio game rejects an unknown game"
+pass "omarchy studio game opens Games, at a new game or the one named"
 
-out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-studio" --new --local-model qwen4-35b-a3b-gufo game)
-[[ $out == "launch:--new --agent local --model qwen4-35b-a3b-gufo" ]] || fail "omarchy studio --local-model game: got '$out'"
-pass "omarchy studio --local-model game pre-selects local model"
+mkdir -p "$make_tmp/home/Games/vibes/checkmate"
+touch "$make_tmp/home/Games/vibes/checkmate/index.html"
+opens "games --open $make_tmp/home/Games/vibes/checkmate" game checkmate
+pass "the user's copy of a shipped game is the one that opens"
 
-out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-studio" --new --provider fireworks game)
-[[ $out == *"agent:--provider fireworks"* ]] || fail "omarchy studio --provider fireworks game: got '$out'"
-pass "unsupported provider still falls back to omarchy-agent"
-
+[[ $(studio --new --provider fireworks game) == *"agent --provider fireworks"* ]] || fail "omarchy studio --provider fireworks game"
+pass "an agent Games can't run gets the prompt"
