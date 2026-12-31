@@ -202,7 +202,6 @@ Panel {
     focusSection = "scratch"
     keyStopName = "screen"
     if (panelFlick) panelFlick.contentY = 0
-    omamox.refresh(true)
     Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
   }
 

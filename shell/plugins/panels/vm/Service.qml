@@ -10,7 +10,8 @@ Singleton {
 
   // Share pending commands across screens. Only polling follows the open panel.
   property QtObject panel: null
-  readonly property bool panelOpen: panel?.opened ?? false
+  readonly property bool sessionLocked: !!(panel && panel.bar && panel.bar.sessionLocked)
+  readonly property bool panelOpen: !!(panel && panel.opened) && !sessionLocked
 
   property bool installed: false
   property bool checkedInstall: false
@@ -33,6 +34,7 @@ Singleton {
   readonly property bool needsBaseImage: installed && daemonRunning && !hasBaseImage
   readonly property bool canOpenApp: appInstalled || installed
   readonly property bool actionBusy: actionProcess.running
+  readonly property bool pollingTimersRunning: openRefreshTimer.running || delayedRefresh.running || settleTimer.running
   readonly property string statusText: Model.headerBadge(installed, daemonRunning, runningCount, pool)
 
   property string _locateOutput: ""
@@ -88,6 +90,7 @@ Singleton {
   }
 
   function refresh(recheck) {
+    if (sessionLocked) return
     if (!installed || (recheck === true && !appInstalled)) {
       if (locateProcess.running || statusProcess.running) {
         _refreshQueued = true
@@ -255,9 +258,14 @@ Singleton {
     daemonStartProcess.running = true
   }
 
-  onPanelOpenChanged: if (!panelOpen) {
+  onPanelOpenChanged: {
+    if (panelOpen) {
+      refresh(true)
+      return
+    }
     // A failure that arrives while hidden must survive the next status refresh.
-    actionError = ""
+    if (!(panel && panel.opened)) actionError = ""
+    _refreshQueued = false
     delayedRefresh.stop()
     settleTimer.stop()
     settleTimer.ticks = 0
@@ -328,7 +336,7 @@ Singleton {
       if (exitCode === 0 && cliPath !== "") {
         root.omamoxBin = cliPath
         root.installed = true
-        root.pollStatus(false)
+        if (!root.sessionLocked) root.pollStatus(false)
       } else {
         root.installed = false
         root.clearRuntimeState()
@@ -336,7 +344,7 @@ Singleton {
       if (root._pendingOpenArgs !== null) {
         var pending = root._pendingOpenArgs
         root._pendingOpenArgs = null
-        root.openApp(pending)
+        if (!root.sessionLocked) root.openApp(pending)
       }
     }
   }
@@ -354,8 +362,10 @@ Singleton {
         root.applyStatus(stdout)
       } else if (!root._statusFallback) {
         // Older omamox binary without `panel-status` — fall back to `ls --json`.
-        root.pollStatus(true)
-        return
+        if (!root.sessionLocked) {
+          root.pollStatus(true)
+          return
+        }
       } else {
         root.clearRuntimeState()
         var errText = stderr || stdout
@@ -368,7 +378,10 @@ Singleton {
       if (root.panelOpen && root.installed && !root.daemonRunning) {
         root.maybeAutoStartDaemon()
       }
-      if (root._refreshQueued) root.refresh()
+      if (root._refreshQueued) {
+        root._refreshQueued = false
+        if (!root.sessionLocked) root.refresh()
+      }
     }
   }
 
