@@ -174,6 +174,16 @@ assert_no_marker hyprland.lua "a user overlay cannot add Lua to a stock theme"
 
 pass "an overlay on a stock theme repaints it without adding code"
 
+# So does one on a stock theme that is a theme.toml, which keeps the rest of its look.
+mkdir -p "$themes/ristretto/unpacked"
+write_colors "$themes/ristretto/colors.toml"
+echo "$marker" >"$themes/ristretto/unpacked/icons"
+set_theme ristretto || fail "a user's colors apply over a stock theme.toml" "$(cat "$test_tmp/stderr")"
+grep -q '#7aa2f7' "$(staged colors.toml)" && [[ $(<"$(staged unpacked/icons)") == "Cutout" ]] || fail "a user's colors go over a stock theme.toml, and nothing unchecked with them"
+rm -r "$themes/ristretto"
+
+pass "an overlay repaints a stock theme.toml"
+
 # A theme the user wrote themselves has no git repo behind it and is theirs.
 mine="$themes/mine"
 mkdir -p "$mine"
