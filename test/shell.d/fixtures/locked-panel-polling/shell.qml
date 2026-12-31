@@ -334,8 +334,6 @@ ShellRoot {
       // 3. Audio panel: pauses availability polling on lock and resumes on unlock.
       assertTrue(audioPanel !== null, "audio/Panel.qml mounts")
       if (!audioPanel) { finish(); return }
-      // A VM without a microphone still has a typed PipeWire dummy output.
-      if (!audioPanel.inputPeakNode) audioPanel.inputPeakNode = audioPanel.sink
       audioPanel.open()
       stage = 5
       ticks = 0
@@ -343,10 +341,11 @@ ShellRoot {
     }
 
     if (stage === 5) {
-      if (!audioPanel.availabilityPollRunning || lineCount(audioCallsFile) < 2
+      if (audioPanel.inputPeakNode?.name !== "test-mic" || !audioPanel.availabilityPollRunning
+          || lineCount(audioCallsFile) < 2
           || lineCount(airpodsStartsFile) < 1 || audioPanel.airpodsState.mode !== "anc") {
         if (ticks >= 20) {
-          fail("audio panel did not start availability polling and AirPods link when opened unlocked")
+          fail("audio panel did not acquire its microphone, availability or AirPods state on open")
           finish()
         }
         return

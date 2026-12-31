@@ -10,6 +10,30 @@ require_command flock
 
 qml_fixture_scratch
 
+# Give the real peak monitor a typed source without using the session's microphone.
+export PIPEWIRE_RUNTIME_DIR="$QML_FIXTURE_TMP" PIPEWIRE_REMOTE=pipewire-0
+mkdir -p "$QML_FIXTURE_TMP/pipewire/pipewire.conf.d"
+cat >"$QML_FIXTURE_TMP/pipewire/pipewire.conf.d/mic.conf" <<'CONF'
+context.objects = [
+  { factory = adapter args = {
+    factory.name = support.null-audio-sink node.name = test-mic
+    media.class = Audio/Source audio.position = [ FL FR ]
+  } }
+  { factory = metadata args = {
+    metadata.name = default
+    metadata.values = [ { key = default.audio.source type = "Spa:String:JSON" value = { "name": "test-mic" } } ]
+  } }
+]
+CONF
+XDG_CONFIG_HOME="$QML_FIXTURE_TMP" pipewire >"$QML_FIXTURE_TMP/pipewire.log" 2>&1 &
+server=$!
+trap 'kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true; qml_fixture_cleanup' EXIT
+for _ in {1..100}; do
+  [[ -S $PIPEWIRE_RUNTIME_DIR/pipewire-0 ]] && break
+  sleep 0.05
+done
+[[ -S $PIPEWIRE_RUNTIME_DIR/pipewire-0 ]] || fail "fixture PipeWire server starts" "$(cat "$QML_FIXTURE_TMP/pipewire.log")"
+
 monitor_calls="$QML_FIXTURE_TMP/monitor-state-calls.log"
 audio_calls="$QML_FIXTURE_TMP/audio-avail-calls.log"
 airpods_starts="$QML_FIXTURE_TMP/airpods-starts.log"
