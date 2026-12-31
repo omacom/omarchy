@@ -220,6 +220,27 @@ PATH="$command_bin:$PATH" HOME="$intro_home" COMMAND_LOG="$command_log" "$ROOT/b
 [[ $(<"$marker") == "$before_marker" ]] || fail "resolving a clip leaves login startup alone"
 pass "a background's clip resolves only while intros and animations are on"
 
+replay_intro() {
+  PATH="$command_bin:$PATH" HOME="$intro_home" COMMAND_LOG="$command_log" OMARCHY_SESSION_ID="$before_marker" \
+    "$ROOT/bin/omarchy-theme-bg-intro" replay
+}
+
+: >"$command_log"
+replay_intro || fail "an already consumed login can replay the current intro"
+[[ $(<"$command_log") == "owe: intro $theme_intro_dir/road.mp4" ]] || fail "replay plays the matching clip once from the current still" "$(<"$command_log")"
+[[ $(<"$marker") == "$before_marker" && $(readlink "$intro_state/background") == "$background" ]] || fail "replay leaves the login marker and current background alone"
+! OWE_FAIL=unavailable replay_intro || fail "replay reports a failed playback"
+: >"$command_log"
+! ANIMATIONS=off replay_intro 2>/dev/null || fail "replay respects disabled animations"
+touch "$toggle"
+! replay_intro 2>/dev/null || fail "replay respects disabled intros"
+rm "$toggle"
+ln -nsf "$custom_background" "$intro_state/background"
+! replay_intro 2>"$test_tmp/no-intro" || fail "a custom still does not replay a same-named theme intro"
+[[ -s $test_tmp/no-intro && ! -s $command_log ]] || fail "replay explains a missing clip and skips unavailable intros"
+ln -nsf "$background" "$intro_state/background"
+pass "manual replay respects the current background and animation settings"
+
 # Picker preparation is speculative and must not consume login startup or play.
 prepare_root="$test_tmp/prepare-repo"
 prepare_backgrounds="$prepare_root/themes/demo/backgrounds"
