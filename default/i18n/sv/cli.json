@@ -725,6 +725,7 @@
   "voice.installOfferText": "Omi kan höra %1 efter en nedladdning på %2 GB. Svaren visas som text.",
   "voice.installOfferVoice": "Omi kan tala %1 efter en nedladdning på %2 GB. Fram till dess visas svaren som text.",
   "voice.machineUnsupported": "Den här datorn kan inte köra Omi",
+  "voice.memoryNeeded": "Omi behöver 4 GB+ RAM för att köras",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Okej, vi börjar på nytt.",
   "voice.newConversationPhrases": "ny konversation|starta en ny konversation|starta ny konversation|ny chatt|starta en ny chatt|glöm den här konversationen|glöm vår konversation",

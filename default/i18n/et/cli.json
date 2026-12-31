@@ -725,6 +725,7 @@
   "voice.installOfferText": "Pärast %2 GB allalaadimist kuuleb Omi %1 keelt. Vastused ilmuvad tekstina.",
   "voice.installOfferVoice": "Pärast %2 GB allalaadimist räägib Omi %1 keelt. Senikaua ilmuvad vastused tekstina.",
   "voice.machineUnsupported": "See masin ei saa Omit käitada",
+  "voice.memoryNeeded": "Omi vajab töötamiseks 4 GB+ RAM-i",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Olgu, alustame puhtalt lehelt.",
   "voice.newConversationPhrases": "uus vestlus|alusta uut vestlust|alusta uus vestlus|uus jutuajamine|alusta uut jutuajamist|unusta see vestlus|unusta meie vestlus",

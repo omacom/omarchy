@@ -734,6 +734,7 @@
   "voice.installOfferText": "Omi može čuti %1 nakon preuzimanja od %2 GB. Odgovori se prikazuju kao tekst.",
   "voice.installOfferVoice": "Omi može govoriti %1 nakon preuzimanja od %2 GB. Do tada se odgovori prikazuju kao tekst.",
   "voice.machineUnsupported": "Ovo računalo ne može pokrenuti Omi",
+  "voice.memoryNeeded": "Omi treba 4 GB+ RAM-a za pokretanje",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "U redu, počinjemo ispočetka.",
   "voice.newConversationPhrases": "novi razgovor|započni novi razgovor|započeti novi razgovor|novi chat|započni novi chat|zaboravi ovaj razgovor|zaboravi naš razgovor",

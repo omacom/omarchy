@@ -734,6 +734,7 @@
   "voice.installOfferText": "Omi varēs dzirdēt %1 pēc %2 GB lejupielādes. Atbildes parādīsies kā teksts.",
   "voice.installOfferVoice": "Omi varēs runāt %1 pēc %2 GB lejupielādes. Līdz tam atbildes parādīsies kā teksts.",
   "voice.machineUnsupported": "Šī ierīce nevar palaist Omi",
+  "voice.memoryNeeded": "Omi darbībai nepieciešami 4 GB+ RAM",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Labi, sākam no jauna.",
   "voice.newConversationPhrases": "jauna saruna|sākt jaunu sarunu|sāc jaunu sarunu|jauna tērzēšana|sākt jaunu tērzēšanu|aizmirsti šo sarunu|aizmirsti mūsu sarunu",

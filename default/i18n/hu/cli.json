@@ -725,6 +725,7 @@
   "voice.installOfferText": "Az Omi egy %2 GB-os letöltés után hall %1 nyelven. A válaszok szövegként jelennek meg.",
   "voice.installOfferVoice": "Az Omi egy %2 GB-os letöltés után beszél %1 nyelven. Addig a válaszok szövegként jelennek meg.",
   "voice.machineUnsupported": "Ez a gép nem tudja futtatni az Omit",
+  "voice.memoryNeeded": "Az Omi futtatásához 4 GB+ RAM szükséges",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Rendben, újra kezdjük.",
   "voice.newConversationPhrases": "új beszélgetés|új beszélgetés indítása|kezdjünk új beszélgetést|új csevegés|új csevegés indítása|felejtsd el ezt a beszélgetést|felejtsd el a beszélgetésünket",

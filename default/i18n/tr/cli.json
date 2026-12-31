@@ -725,6 +725,7 @@
   "voice.installOfferText": "%2 GB'lık indirmeden sonra Omi %1 dilini duyabilir. Yanıtlar metin olarak görünür.",
   "voice.installOfferVoice": "%2 GB'lık indirmeden sonra Omi %1 dilinde konuşabilir. O zamana kadar yanıtlar metin olarak görünür.",
   "voice.machineUnsupported": "Bu cihaz Omi'yi çalıştıramıyor",
+  "voice.memoryNeeded": "Omi'nin çalışması için 4GB+ RAM gerekiyor",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Tamam, baştan başlıyoruz.",
   "voice.newConversationPhrases": "yeni konuşma|yeni bir konuşma başlat|yeni konuşma başlat|yeni sohbet|yeni bir sohbet başlat|bu konuşmayı unut|konuşmamızı unut",

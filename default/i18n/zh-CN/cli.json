@@ -716,6 +716,7 @@
   "voice.installOfferText": "下载 %2 GB 后，Omi 就能听懂 %1。回复将以文字显示。",
   "voice.installOfferVoice": "下载 %2 GB 后，Omi 就能说 %1。在此之前，回复将以文字显示。",
   "voice.machineUnsupported": "这台设备无法运行 Omi",
+  "voice.memoryNeeded": "Omi 需要 4GB+ RAM 才能运行",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "好的，我们重新开始。",
   "voice.newConversationPhrases": "新对话|开启新对话|开始新对话|新聊天|开启新聊天|忘记这次对话|忘记之前的对话",

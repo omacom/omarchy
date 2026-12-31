@@ -716,6 +716,7 @@
   "voice.installOfferText": "Omi có thể nghe %1 sau khi tải xuống %2 GB. Câu trả lời sẽ hiển thị dưới dạng văn bản.",
   "voice.installOfferVoice": "Omi có thể nói %1 sau khi tải xuống %2 GB. Cho đến lúc đó, câu trả lời sẽ hiển thị dưới dạng văn bản.",
   "voice.machineUnsupported": "Máy này không thể chạy Omi",
+  "voice.memoryNeeded": "Omi cần 4GB+ RAM để chạy",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Được, chúng ta bắt đầu lại từ đầu.",
   "voice.newConversationPhrases": "cuộc trò chuyện mới|bắt đầu cuộc trò chuyện mới|bắt đầu trò chuyện mới|trò chuyện mới|bắt đầu trò chuyện mới|quên cuộc trò chuyện này|quên cuộc trò chuyện của chúng ta",
