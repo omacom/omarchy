@@ -16,6 +16,7 @@ Item {
   readonly property string stayAwakeStatePath: stayAwakeStateDir + "/stay-awake"
   readonly property int defaultScreensaverSeconds: 150
   readonly property int defaultLockSeconds: 300
+  readonly property int blankedExitCode: 75
   readonly property var idleConfig: shell && shell.shellConfig && shell.shellConfig.idle
     ? shell.shellConfig.idle : (shell && shell.idleConfig ? shell.idleConfig : ({}))
   readonly property int screensaverTimeoutSeconds: secondsFromConfig(idleConfig.screensaver, defaultScreensaverSeconds)
@@ -49,6 +50,7 @@ Item {
   property bool pendingStayAwakePersist: false
   property bool idledThisCycle: false
   property bool screensaverStartedThisCycle: false
+  property bool blanked: false
   property string lastEvent: "starting"
   property string lastEventAt: ""
   // Apps holding org.freedesktop.ScreenSaver inhibits. They suppress idle like
@@ -93,9 +95,18 @@ Item {
     screensaverTimer.stop()
     lockTimer.stop()
     screensaverLaunchGraceTimer.stop()
+    // screensaverStartedThisCycle is kept: when this only blanks, the wake must still stop the saver.
     root.idledThisCycle = false
-    root.screensaverStartedThisCycle = false
-    runProcess(lockProcess, "lock", "omarchy-system-lock")
+    // With passwordless login the disk opens without a password anyway, so
+    // only blank the displays and let the next input wake straight up.
+    runProcess(lockProcess, "lock", "if omarchy-security-passwordless-login --active; then omarchy-brightness-keyboard off; omarchy-brightness-display off; exit " + root.blankedExitCode + "; else omarchy-system-lock; fi")
+  }
+
+  // Nothing locked, so reopen the cycle: the next input runs the wake.
+  function handleBlanked() {
+    root.idledThisCycle = true
+    root.blanked = true
+    if (!idleMonitor.isIdle) userReturned()
   }
 
   function startIdleCycle() {
@@ -137,6 +148,19 @@ Item {
 
     root.idledThisCycle = false
     root.screensaverStartedThisCycle = false
+    root.blanked = false
+  }
+
+  // Opening the lid lights the displays without counting as input, so restart
+  // the idle timeout or they would stay lit until someone touches the machine.
+  // A blank still in flight finds the monitor active and wakes by itself.
+  function wakeBlanked() {
+    if (!root.blanked && !lockProcess.running) return "active"
+
+    var wasBlanked = root.blanked
+    if (wasBlanked) userReturned()
+    idleMonitorRearmTimer.restart()
+    return wasBlanked ? "ok" : "active"
   }
 
   function handleActiveSignal() {
@@ -325,7 +349,10 @@ Item {
   }
   Process {
     id: lockProcess
-    onExited: function(exitCode, exitStatus) { root.logEvent("process-exit", "lock exitCode=" + exitCode + " status=" + exitStatus) }
+    onExited: function(exitCode, exitStatus) {
+      root.logEvent("process-exit", "lock exitCode=" + exitCode + " status=" + exitStatus)
+      if (exitCode === root.blankedExitCode) root.handleBlanked()
+    }
   }
   Process {
     id: wakeProcess
@@ -401,6 +428,10 @@ Item {
 
     function debug(): string {
       return root.statusJson()
+    }
+
+    function wake(): string {
+      return root.wakeBlanked()
     }
 
     function enable(): string {

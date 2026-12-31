@@ -28,6 +28,7 @@ before_head=$(git -C "$OMARCHY_PATH" rev-parse HEAD)
 git -C "$OMARCHY_PATH" pull --ff-only
 after_head=$(git -C "$OMARCHY_PATH" rev-parse HEAD)
 
+script_dir=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
 system_bin_dir="${OMARCHY_SYSTEM_BIN_DIR-/usr/bin}"
 tmp_core=""
 trap 'rm -f -- "${tmp_core:-}"' EXIT
@@ -42,7 +43,7 @@ for mod in "$OMARCHY_PATH"/cmd/*/go.mod; do
   if status_out=$(git -C "$OMARCHY_PATH" status --porcelain --untracked-files=normal -- "cmd/$name" 2>/dev/null) && [[ -z $status_out ]]; then
     tree_clean=1
   fi
-  if command -v go >/dev/null && (cd "$dir" && CGO_ENABLED=0 go build -trimpath -o "$tmp_core" .); then
+  if "$script_dir/omarchy-dev-build-go" "$dir" "$tmp_core"; then
     mv -f -- "$tmp_core" "$core"
     continue
   fi

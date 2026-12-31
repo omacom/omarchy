@@ -664,6 +664,7 @@ Item {
         loadBackground: root.locked
         now: root.now
         config: root.lockConfig
+        shades: root.backgroundService?.shades ?? null
         timeFormat: root.timeFormat
         passwordText: root.enteredPassword
         onPasswordTextEdited: function(password) { root.enteredPassword = password }
@@ -706,6 +707,7 @@ Item {
       loadBackground: root.previewVisible
       now: root.now
       config: root.lockConfig
+      shades: root.backgroundService?.shades ?? null
       timeFormat: root.timeFormat
       passwordText: ""
     }
@@ -1231,7 +1233,7 @@ Item {
 
     // The system clock jumped, as it does over a suspend.
     function resync(): string {
-      if (clockLoader.item) clockLoader.item.resync()
+      ClockSync.resync()
       return "ok"
     }
 
