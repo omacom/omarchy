@@ -197,6 +197,6 @@ mkdir -p "${config%/*}"
 } >"$config.new"
 
 chmod 0644 "$config.new"
-# omarchy-login-select covers one it could not rewrite.
+# omarchy-login-select covers it for the boot.
 ! mountpoint -q "$config" || umount "$config"
 mv -f "$config.new" "$config"

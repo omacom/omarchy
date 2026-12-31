@@ -22,16 +22,13 @@ if [[ -f $unlock ]]; then
   (( ${#people[@]} == 1 )) && person=${people[0]}
 fi
 
-if [[ -n $person ]] && omarchy-system-login "$person" --autologin; then
-  exit
-fi
-
-# The configuration may still name whoever started the last boot. When it can't
-# be rewritten, as with / full or read-only, cover it with one that asks: only
-# the last section signs anyone in.
+# An autologin that is saved would sign the same person in at the next boot too,
+# should this not get to run then. So the configuration on disk only ever asks,
+# and one in /run covers it for this boot, also when / is full or read-only.
+# Only the last section signs anyone in.
 config=/etc/greetd/config.toml
-omarchy-system-login --no-autologin || {
-  asks=$(sed '/^[[:space:]]*\[initial_session\]/,$d' "$config")
-  printf '%s\n' "$asks" >/run/omarchy-login.toml
-  mountpoint -q "$config" || mount --bind /run/omarchy-login.toml "$config"
-}
+omarchy-system-login "${person:---no-autologin}"
+login=$(sed '/^[[:space:]]*\[initial_session\]/,$d' "$config")
+[[ -z $person ]] || login+=$(printf '\n\n[initial_session]\ncommand = "/usr/share/omarchy/default/splash/login-session"\nuser = "%s"' "$person")
+printf '%s\n' "$login" >/run/omarchy-login.toml
+mountpoint -q "$config" || mount --bind /run/omarchy-login.toml "$config"
