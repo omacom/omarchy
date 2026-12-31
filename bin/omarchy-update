@@ -227,12 +227,8 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
     ensure_update_authorization
   fi
   # Channel and region switches can fail a same-version rebuild before handing off to us.
-  hook_failed=0
-  if [[ -f /tmp/omarchy-update.log ]] && grep -Eq '^omarchy-boot-(rebuild: pacman install|sync-initcpio: pacman) hook failed' /tmp/omarchy-update.log; then
-    hook_failed=1
-  fi
   boot_verified=1
-  if (( hook_failed )); then
+  if [[ -f /tmp/omarchy-update.log ]] && grep -Eq '^omarchy-boot-(rebuild: pacman install|sync-initcpio: pacman) hook failed' /tmp/omarchy-update.log; then
     omarchy-update-boot --no-retry || true
     boot_verified=0
   else

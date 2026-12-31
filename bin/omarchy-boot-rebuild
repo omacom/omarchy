@@ -114,8 +114,8 @@ update_rebuild_failed() {
     write_rebuild_failed "*"
     return 0
   fi
-  if [[ -f $REBUILD_FAILED_MARKER ]]; then
-    while IFS= read -r line || [[ -n $line ]]; do
+  if ((${#previous_failures[@]})); then
+    for line in "${previous_failures[@]}"; do
       line=${line#"${line%%[![:space:]]*}"}
       line=${line%"${line##*[![:space:]]}"}
       [[ -n $line ]] || continue
@@ -126,7 +126,7 @@ update_rebuild_failed() {
       fi
       ((${#rebuilt_targets[@]} == 0)) || [[ " ${rebuilt_targets[*]} " != *" $line "* ]] || continue
       entries+=("$line")
-    done <"$REBUILD_FAILED_MARKER"
+    done
     if ((!saw_entry)); then
       write_rebuild_failed "*"
       return 0
@@ -142,12 +142,20 @@ update_rebuild_failed() {
 }
 
 rebuild_systemd_boot() {
-  local -a only=("$@") failed_targets=() rebuilt_targets=()
+  local -a only=("$@") previous_failures=() failed_targets=() rebuilt_targets=()
   local pkgbase kver initramfs db_before failed=0 sync_failed=0 built=0 used_prebuilt=0 deferred=0
   with_rebuild_lock || return 1
   if ((DEFER_ON_PACMAN)); then
     [[ -e $PREBUILT_MARKER && ! -e $PACMAN_LOCK ]] || return 0
     db_before=$(pacman_db_stamp)
+  fi
+  if [[ -f $REBUILD_FAILED_MARKER ]]; then
+    mapfile -t previous_failures <"$REBUILD_FAILED_MARKER" || return 1
+    ((${#previous_failures[@]})) || previous_failures=("*")
+  fi
+  # An interrupted hook never reaches the per-kernel accounting below.
+  if ((!DEFER_ON_PACMAN)); then
+    write_rebuild_failed "*"
   fi
   if ! run_pre_hooks; then
     if ((${#only[@]} == 0)); then
@@ -188,12 +196,14 @@ rebuild_systemd_boot() {
         failed_targets+=("$pkgbase")
         continue
       fi
-      if "$MKINITCPIO" -k "$kver" -g "$initramfs"; then
-        if ((DEFER_ON_PACMAN)) && [[ -e $PACMAN_LOCK || $(pacman_db_stamp) != "$db_before" ]]; then
-          deferred=1
-          rm -f "$initramfs"
-          break
-        fi
+      local build_status=0
+      "$MKINITCPIO" -k "$kver" -g "$initramfs" || build_status=$?
+      if ((DEFER_ON_PACMAN)) && [[ -e $PACMAN_LOCK || $(pacman_db_stamp) != "$db_before" ]]; then
+        deferred=1
+        rm -f "$initramfs"
+        break
+      fi
+      if ((build_status == 0)); then
         if omarchy-boot-sync import "$pkgbase" "$kver" "$MODULES/$kver/vmlinuz" "$initramfs" "${signed_kernel[@]}"; then
           rebuilt_targets+=("$pkgbase")
         else
@@ -202,11 +212,6 @@ rebuild_systemd_boot() {
         fi
         built=1
       else
-        if ((DEFER_ON_PACMAN)) && [[ -e $PACMAN_LOCK || $(pacman_db_stamp) != "$db_before" ]]; then
-          deferred=1
-          rm -f "$initramfs"
-          break
-        fi
         echo "mkinitcpio failed for kernel $pkgbase ($kver)" >&2
         failed=1
         failed_targets+=("$pkgbase")
@@ -226,10 +231,8 @@ rebuild_systemd_boot() {
   if ((!deferred)); then
     if ((failed == 0 && built && ${#only[@]} == 0)); then
       rm -f "$REBUILD_FAILED_MARKER"
-    elif ((sync_failed || ${#failed_targets[@]} > 0)); then
+    else
       update_rebuild_failed "$sync_failed"
-    elif ((${#rebuilt_targets[@]} > 0)) && [[ -e $REBUILD_FAILED_MARKER ]]; then
-      update_rebuild_failed 0
     fi
   fi
   if ((failed == 0 && built && !deferred)); then
@@ -285,7 +288,11 @@ case ${1:-} in
   # After the transaction: the sync drops the live entries of a kernel that is
   # no longer installed, and an upgraded kernel keeps its published image until
   # the install hook replaces it. A snapshot pinned to an image keeps it.
-  omarchy-boot-sync sync
+  with_rebuild_lock
+  if ! omarchy-boot-sync sync; then
+    write_rebuild_failed "*"
+    exit 1
+  fi
   ;;
 *)
   kernels=()

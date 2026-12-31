@@ -27,6 +27,10 @@ while (($#)); do
   shift
 done
 echo "mkinitcpio $kver" >>"$CALLS"
+if [[ ${INTERRUPT_BUILD:-} == "1" ]]; then
+  kill -TERM "$PPID"
+  exit 1
+fi
 [[ ${FAIL_KERNEL:-} != "$kver" ]] || exit 1
 printf 'built for %s\n' "$kver" >"$out"
 SH
@@ -190,6 +194,13 @@ pass "omarchy-boot-rebuild passes vmlinuz.efi.signed to import and handles its p
 failed_marker="$test_tmp/store/rebuild-failed"
 rm -f "$failed_marker"
 
+if INTERRUPT_BUILD=1 rebuild --pacman-install </dev/null; then
+  fail "an interrupted install hook must fail"
+fi
+[[ -s $failed_marker ]] || fail "an interrupted rebuild must block a retry from accepting the old image"
+rebuild || fail "a full rebuild recovers after interruption" "$(cat "$test_tmp/out")"
+[[ ! -e $failed_marker ]] || fail "a successful rebuild clears the interrupted build"
+
 # Single kernel mkinitcpio failure records that kernel; rebuilding that kernel clears it.
 if FAIL_KERNEL=6.12.9 rebuild --pacman-install </dev/null; then
   fail "mkinitcpio failure must exit non-zero"
@@ -226,6 +237,12 @@ rebuild linux-omarchy || fail "single-kernel rebuild after sync failure runs" "$
 rebuild || fail "full rebuild after sync failure runs" "$(cat "$test_tmp/out")"
 [[ ! -e $failed_marker ]] ||
   fail "full rebuild must clear * marker" "$(cat "$failed_marker")"
+
+if FAIL_SYNC_STEP=sync rebuild --pacman-remove; then
+  fail "a failed kernel removal sync must fail the hook"
+fi
+[[ -f $failed_marker && $(<"$failed_marker") == "*" ]] || fail "a failed removal sync must require a full rebuild"
+rebuild || fail "a full rebuild recovers after a failed removal sync" "$(cat "$test_tmp/out")"
 
 # Pre-hook failure (exit >= 100) persists the marker too.
 cat >"$test_tmp/hooks/50-fail" <<'HOOK'
