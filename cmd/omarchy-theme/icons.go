@@ -306,7 +306,12 @@ func cmdIconPalette(_ []string, cio cmdIO) error {
 	return nil
 }
 
-// cmdSetIcons draws the current icon set, or the theme's own icons, in the
+// iconSetDirs lists where a set's icons are, a user's laid over the built-in ones.
+func iconSetDirs(name string) []string {
+	return []string{filepath.Join(omarchyPath(), "icons", name), filepath.Join(homeDir(), ".config/omarchy/icons", name)}
+}
+
+// cmdSetIcons draws the current icon set, or the theme's icons, in the
 // current theme's colors and links it into the user's hicolor icon directory.
 func cmdSetIcons(_ []string, cio cmdIO) error {
 	current := currentStateDir()
@@ -327,10 +332,7 @@ func cmdSetIcons(_ []string, cio cmdIO) error {
 	if err != nil {
 		return commandExitError(err)
 	}
-	setName := strings.TrimSpace(string(out))
-
-	builtInSet := filepath.Join(omarchyPath(), "icons", setName)
-	userSet := filepath.Join(homeDir(), ".config/omarchy/icons", setName)
+	sources := iconSetDirs(strings.TrimSpace(string(out)))
 
 	scratch, err := os.MkdirTemp(current, ".icons.*")
 	if err != nil {
@@ -347,10 +349,14 @@ func cmdSetIcons(_ []string, cio cmdIO) error {
 		return err
 	}
 
-	// A theme's own icons are drawn instead of the set.
-	sources := []string{builtInSet, userSet}
+	// A theme's own icons, or the set it names, are drawn instead of the picked set.
 	if own := filepath.Join(themeDir, "icons"); isDir(own) {
 		sources = []string{own}
+	} else if named, err := os.ReadFile(filepath.Join(themeDir, "unpacked/icons")); err == nil {
+		name := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(string(named))), " ", "-")
+		if dirs := iconSetDirs(name); name == "original" || slices.ContainsFunc(dirs, isDir) {
+			sources = dirs
+		}
 	}
 
 	selected := map[string]string{}

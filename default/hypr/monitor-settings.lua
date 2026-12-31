@@ -29,11 +29,13 @@ local pending_undock = nil
 local waiting_for_wake = false
 local undocked_scale_fallback = {}
 
+local explicit_gdk_scale = os.getenv("GDK_SCALE") or ""
+if explicit_gdk_scale == "" then
+  hl.env("GDK_SCALE", "2")
+end
+
 local function load()
   local settings = {}
-  if _G.omarchy_monitor_panel_settings == false then
-    return settings
-  end
 
   local file = io.open(STATE_FILE, "r")
   if not file then
@@ -163,8 +165,8 @@ end
 
 -- GDK_SCALE is one value for the whole session, so it follows the lowest
 -- monitor scale: XWayland apps end up a little small on denser screens rather
--- than oversized on the others. GTK only honors integers, so round it. Left to
--- hypr/monitors.lua until a scale has been chosen here.
+-- than oversized on the others. GTK only honors integers, so round it. A saved
+-- scale still takes precedence over an explicit GDK_SCALE in hypr/monitors.lua.
 local function set_gdk_scale(settings, identities, monitors, docked, overrides, force_chosen)
   local lowest = nil
   local chosen = force_chosen == true
@@ -181,8 +183,10 @@ local function set_gdk_scale(settings, identities, monitors, docked, overrides, 
     end
   end
 
-  if chosen and lowest then
-    hl.env("GDK_SCALE", tostring(math.max(1, math.floor(lowest + 0.5))))
+  if not chosen and explicit_gdk_scale ~= "" then
+    hl.env("GDK_SCALE", explicit_gdk_scale, true)
+  elseif lowest then
+    hl.env("GDK_SCALE", tostring(math.max(1, math.floor(lowest + 0.5))), true)
   end
 end
 
@@ -277,6 +281,7 @@ local function schedule_undock(delay_ms)
 
     if #candidates == 0 then
       waiting_for_wake = false
+      set_gdk_scale(settings, identities, monitors, false)
       return
     end
 
@@ -317,18 +322,14 @@ function M.apply(loading, only)
     return
   end
 
-  local settings = load()
   local monitors = get_monitors()
   if not monitors then
     return
   end
+  local settings = load()
   local docked = has_external(monitors)
   local identities = get_identities()
   record_undocked_fallback(monitors, identities, docked, settings)
-
-  if next(settings) == nil then
-    return
-  end
 
   local external_arrival = only ~= nil and not is_internal(only) and only ~= "FALLBACK" and docked
 
@@ -357,13 +358,12 @@ end
 -- Bring GDK_SCALE up to date after a save, without touching any monitor: the
 -- command that saved has already applied the change, in the order it chose.
 function M.update_gdk_scale()
-  local settings = load()
-  if next(settings) ~= nil then
+  if _G.omarchy_monitor_panel_settings ~= false then
     local monitors = get_monitors()
     if not monitors then
       return
     end
-    set_gdk_scale(settings, get_identities(), monitors, has_external(monitors))
+    set_gdk_scale(load(), get_identities(), monitors, has_external(monitors))
   end
 end
 
@@ -388,28 +388,49 @@ hl.on("monitor.added", function(monitor)
   M.apply(false, name)
 end)
 
+-- The removed monitor is still listed during teardown. When the last external
+-- monitor leaves and an enabled internal panel has a docked scale saved, defer
+-- both the undock scale switch and GDK_SCALE update behind the grace/wake timer;
+-- otherwise read the remaining monitors once teardown returns to update GDK_SCALE.
 hl.on("monitor.removed", function(monitor)
+  if _G.omarchy_monitor_panel_settings == false then
+    return
+  end
+
   local name = monitor and monitor.name
-  if not name or is_internal(name) or name == "FALLBACK" then
-    return
-  end
-
   local monitors = get_monitors()
-  if not monitors or has_external(monitors, name) then
-    return
-  end
+  if name and not is_internal(name) and name ~= "FALLBACK" and monitors and not has_external(monitors, name) then
+    local settings = load()
+    local identities = get_identities()
+    local has_docked_internal = false
+    local any_asleep = false
+    for _, candidate in ipairs(monitors) do
+      if is_internal(candidate.name) and not candidate.is_mirror and candidate.enabled ~= false then
+        local saved = settings[identities[candidate.name]]
+        if saved and saved.docked_scale ~= nil then
+          has_docked_internal = true
+          if candidate.dpms_status == false then
+            any_asleep = true
+          end
+        end
+      end
+    end
 
-  for _, candidate in ipairs(monitors) do
-    if is_internal(candidate.name) and not candidate.is_mirror and candidate.enabled ~= false
-      and candidate.dpms_status == false then
-      waiting_for_wake = true
-      schedule_undock(UNDOCK_SLEEP_POLL_MS)
+    if has_docked_internal then
+      if any_asleep then
+        waiting_for_wake = true
+        schedule_undock(UNDOCK_SLEEP_POLL_MS)
+      else
+        waiting_for_wake = false
+        schedule_undock(UNDOCK_GRACE_MS)
+      end
       return
     end
   end
 
-  waiting_for_wake = false
-  schedule_undock(UNDOCK_GRACE_MS)
+  if type(hl.timer) == "function" then
+    hl.timer(M.update_gdk_scale, { type = "oneshot", timeout = 1 })
+  end
 end)
 
 local function check_wake()

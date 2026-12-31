@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "音声入力",
-    "title": "既定の音声入力"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "ターミナル",
     "title": "既定のターミナル"
@@ -1021,9 +1011,6 @@
   "update.kernel": {
     "label": "カーネル"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1434,7 +1421,7 @@
     "label": "gcrエージェントを停止"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice エフェクト"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "ハーモニックリボン"
@@ -1443,7 +1430,7 @@
     "label": "エクリプスヘイロー"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "デフォルトの音声"
   },
   "setup.default.voice.woman": {
@@ -1458,9 +1445,6 @@
   "setup.security.tpm": {
     "label": "ディスクロック",
     "description": "TPMセキュリティチップを使い、このコンピューターでのみディスクを開けるようにします"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice ブレイン"
   },
   "update.hardware.ram-tuning": {
     "label": "RAMチューニング",
@@ -1722,10 +1706,81 @@
   "appearance.sounds.startup.off": {
     "label": "オフ"
   },
-  "setup.default.dictation.dictate": {
-    "label": "Omarchy"
-  },
   "remove.dictation.dictate": {
     "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "もっと見る"
+  },
+  "install.ai.service": {
+    "label": "サービス"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "サービス",
+    "title": "削除"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "オーブ"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "ブロック"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "バー"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "テーマ"
+  },
+  "setup.dictation": {
+    "label": "音声入力"
+  },
+  "setup.dictation.words": {
+    "label": "単語"
+  },
+  "setup.dictation.engine": {
+    "label": "エンジン",
+    "title": "音声入力エンジン"
+  },
+  "setup.dictation.live": {
+    "label": "ライブ"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
+  },
+  "learn.tour": {
+    "label": "Omiとツアー"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "ホットキー表示オン"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "ホットキー表示オフ"
   }
 }

@@ -31,6 +31,7 @@ elif [[ $1 == "monitors" && $2 == "-j" ]]; then
   fi
   printf ']'
 elif [[ $1 == "eval" ]]; then
+  [[ $OMARCHY_TEST_EVAL_FAIL == "1" ]] && exit 1
   printf '%s\n' "$2" >>"$OMARCHY_TEST_HYPRCTL_EVAL_OUT"
 else
   exit 1
@@ -238,6 +239,12 @@ if OMARCHY_TEST_OTHER_MONITOR_SCALE=1 run_layout 'DP-1=0x0"' 2>/dev/null; then f
 if run_layout HDMI-A-1=0x0 2>/dev/null; then fail "monitor layout rejects an unknown monitor"; fi
 [[ ! -e $eval_out ]] || fail "monitor layout applies nothing it rejects"
 pass "monitor layout moves and saves every monitor's position"
+
+saved_layout=$(<"$settings_file")
+if OMARCHY_TEST_EVAL_FAIL=1 OMARCHY_TEST_OTHER_MONITOR_SCALE=1 run_layout eDP-1=1920x0 DP-1=0x0; then
+  fail "monitor layout reports a failed hyprctl eval"
+fi
+[[ $(<"$settings_file") == "$saved_layout" ]] || fail "monitor layout keeps the saved positions when hyprctl eval fails"
 
 # A smaller mode beside another monitor keeps its corner and pulls the monitor
 # on its right in, so no gap opens: 2880x1800 at 2x spans 1440, 1920x1200 960.

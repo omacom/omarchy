@@ -87,11 +87,11 @@ omarchy icons set <name>
 omarchy icons install <git-repo-url>
 ```
 
-A theme can bring its own in an `icons/` and a `cursors/` folder, laid out as a set is, a screensaver in `screensaver/`, and fonts for the shell in `fonts/`. They replace what is picked while that theme is on, so a pick made then only shows under other themes.
+A theme can bring its own in an `icons/` and a `cursors/` folder, laid out as a set is (or name a set under `[icons]` or `[cursors]` in its `theme.toml`), a screensaver in `screensaver/`, and fonts for the shell in `fonts/`. They replace what is picked while that theme is on, so a pick made then only shows under other themes.
 
 ## Branding
 
-The boot splash, its disk-unlock prompt and the login screen follow the theme's colors on their own. A theme can bring a picture for them in `splash/unlock.png`, and one for the shutdown screen in `splash/shutdown.png`. On Apple Silicon the disk-unlock prompt keeps Omarchy's default look, and nothing themes it.
+The boot splash, its disk-unlock prompt and the login screen follow the theme's colors on their own. A theme can bring a picture for them in `splash/unlock.png`, and one for the shutdown screen in `splash/shutdown.png`, with further frames in `unlock-2.png` or `shutdown-2.png` and so on to make it move. On Apple Silicon the disk-unlock prompt keeps Omarchy's default look, and nothing themes it.
 
 ```bash
 omarchy branding about <image|text|reset> # The logo shown by About (omarchy launch about)

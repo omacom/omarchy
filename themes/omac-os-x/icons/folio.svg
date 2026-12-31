@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <title>Files</title>
+  <defs><radialGradient id="sh" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#000" stop-opacity="0.45"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><linearGradient id="fb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6ea9e0"/><stop offset="1" stop-color="#4b86c4"/></linearGradient><linearGradient id="ff" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfe7ff"/><stop offset="0.5" stop-color="#8cc0f2"/><stop offset="1" stop-color="#5b9be0"/></linearGradient></defs>
+  <ellipse cx="64" cy="117" rx="50" ry="7" fill="url(#sh)"/><path d="M12 30q0-8 8-8h28q5 0 8 5l3 5h49q8 0 8 8v62q0 8-8 8H20q-8 0-8-8z" fill="url(#fb)" stroke="#2f639c"/><path d="M10 52q0-7 7-7h94q7 0 7 7l-2 51q0 7-7 7H19q-7 0-7-7z" fill="url(#ff)" stroke="#3b74b4"/><path d="M12.500 53q0-5.500 5.500-5.500h92q5.500 0 5.500 5.500l-.5 18Q64 84 13 71z" fill="#fff" fill-opacity=".38"/>
+</svg>
