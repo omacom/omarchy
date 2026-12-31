@@ -133,6 +133,12 @@ func (m *LUKSMetadata) OtherRecoverySlots() []string {
 	return m.slotsByTokenTypes("systemd-recovery")
 }
 
+// SeveralPeople reports whether people have password slots of their own
+// (omarchy-user-helper). The lock keeps one password and would shut the others out.
+func (m *LUKSMetadata) SeveralPeople() bool {
+	return len(m.slotsByTokenTypes("omarchy-user")) > 0
+}
+
 func (m *LUKSMetadata) slotsByTokenTypes(types ...string) []string {
 	if m == nil {
 		return nil
@@ -360,6 +366,7 @@ func (s TPM2State) Format() string {
 type PendingEnrollment struct {
 	DeviceUUID         string
 	PrePinSlots        []string
+	PinRetired         bool
 	PreBareSlots       []string
 	RecoveryInProgress bool
 	RecoverySlot       string
@@ -369,6 +376,9 @@ type PendingEnrollment struct {
 func (p PendingEnrollment) Format() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "DEVICE_UUID=%s\nPRE_PIN_SLOTS=%s\n", p.DeviceUUID, strings.Join(p.PrePinSlots, " "))
+	if p.PinRetired {
+		b.WriteString("PIN_RETIRED=1\n")
+	}
 	if p.RecoveryInProgress {
 		fmt.Fprintf(&b, "PRE_BARE_SLOTS=%s\nRECOVERY_IN_PROGRESS=1\n", strings.Join(p.PreBareSlots, " "))
 		if p.RecoverySlot != "" {
@@ -392,6 +402,8 @@ func ParsePendingEnrollment(raw string) PendingEnrollment {
 			p.DeviceUUID = val
 		case "PRE_PIN_SLOTS":
 			p.PrePinSlots = strings.Fields(val)
+		case "PIN_RETIRED":
+			p.PinRetired = val == "1"
 		case "PRE_BARE_SLOTS":
 			p.PreBareSlots = strings.Fields(val)
 		case "RECOVERY_IN_PROGRESS":

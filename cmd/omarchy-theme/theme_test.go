@@ -676,6 +676,7 @@ func TestDetachedRetintCapturesFoldedStderr(t *testing.T) {
 		}
 		writeStub(t, stubDir, name, "exit 0")
 	}
+	writeStub(t, stubDir, "id", "echo wheel")
 	writeStub(t, stubDir, "omarchy-theme-set-browser-policy", `echo "browser-policy-diagnostic-line" >&2; exit 1`)
 	writeStub(t, stubDir, "ps", "exit 0")
 	writeStub(t, stubDir, "omarchy-theme-bg-cache", "exit 0")

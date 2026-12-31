@@ -148,21 +148,36 @@ func cmdSet(args []string, cio cmdIO) error {
 	}
 
 	userDir := filepath.Join(userThemesPath, themeName)
-	if themeCameFromARepo(userDir) {
-		ignored, err := stageInstalledTheme(userDir, nextTheme, cio)
-		if err != nil {
-			return err
+	fromRepo := themeCameFromARepo(userDir)
+	stageUserDir := func(skip ...string) ([]string, error) {
+		if fromRepo {
+			return stageInstalledTheme(userDir, nextTheme, skip, cio)
 		}
-		if len(ignored) > 0 {
-			fmt.Fprintf(cio.stderr, "Ignored in %s: %s\n", userDir, strings.Join(ignored, " "))
-			fmt.Fprintln(cio.stderr, "A theme installed from a git repo cannot supply Lua, a terminal config, or vscode.json. It can set those looks in theme.toml.")
-		}
-	} else if err := copyOptionalDir(userDir, nextTheme, copyPolicy{skipTopDots: true}); err != nil {
-		return err
+		return nil, copyOptionalDir(userDir, nextTheme, copyPolicy{skipTopDots: true, skip: skip})
 	}
 
-	if err := unpackThemeToml(nextTheme, themeCameFromARepo(userDir), cio); err != nil {
+	// omarchy-theme-unpack writes what it checked to unpacked/, so no theme brings its own.
+	ignored, err := stageUserDir("unpacked")
+	if err != nil {
 		return err
+	}
+	if len(ignored) > 0 {
+		fmt.Fprintf(cio.stderr, "Ignored in %s: %s\n", userDir, strings.Join(ignored, " "))
+		fmt.Fprintln(cio.stderr, "A theme installed from a git repo cannot supply Lua, a terminal config, or vscode.json. It can set those looks in theme.toml.")
+	}
+
+	if isRegularFile(filepath.Join(nextTheme, "theme.toml")) {
+		ownToml := isRegularFile(filepath.Join(userDir, "theme.toml"))
+		if err := unpackThemeToml(fromRepo && ownToml, cio); err != nil {
+			return err
+		}
+		// What the user lays over an official theme.toml goes over what it says
+		// too, except wallpapers, which are now picked for the mode.
+		if !ownToml {
+			if _, err := stageUserDir("unpacked", "backgrounds"); err != nil {
+				return err
+			}
+		}
 	}
 
 	// Generate colors.toml from alacritty.toml if theme is missing colors.toml.
@@ -356,15 +371,8 @@ func keepThemeFonts(dir string) error {
 }
 
 // unpackThemeToml turns a staged theme.toml, which is the whole theme, into the
-// files it takes the place of. What omarchy-theme-unpack writes has been
-// checked, so a theme can't bring that folder itself.
-func unpackThemeToml(nextTheme string, fromRepo bool, cio cmdIO) error {
-	if err := os.RemoveAll(filepath.Join(nextTheme, "unpacked")); err != nil {
-		return err
-	}
-	if !isRegularFile(filepath.Join(nextTheme, "theme.toml")) {
-		return nil
-	}
+// files it takes the place of.
+func unpackThemeToml(fromRepo bool, cio cmdIO) error {
 	var args []string
 	if fromRepo {
 		args = []string{"--untrusted"}
@@ -475,11 +483,12 @@ func swapDirWith(nextDir, currentDir string, exchangeFn, renameFn func(string, s
 // --- Unified staging traversal and git-installed theme guards ---
 
 type copyPolicy struct {
-	skipTopDots    bool // skip dot-entries at depth 0
-	skipNestedDots bool // skip dot-entries at depth > 0
-	noClobber      bool // do not overwrite existing destination entries
-	rejectSymlinks bool // skip symlinks at every depth (git-installed themes)
-	denyInstalled  bool // skip Lua, terminal configs, and vscode.json recursively
+	skipTopDots    bool     // skip dot-entries at depth 0
+	skipNestedDots bool     // skip dot-entries at depth > 0
+	noClobber      bool     // do not overwrite existing destination entries
+	rejectSymlinks bool     // skip symlinks at every depth (git-installed themes)
+	denyInstalled  bool     // skip Lua, terminal configs, and vscode.json recursively
+	skip           []string // names to skip at depth 0
 }
 
 func themeCameFromARepo(source string) bool {
@@ -580,6 +589,9 @@ func copyTree(srcDir, dstDir string, policy copyPolicy) ([]string, error) {
 					continue
 				}
 			}
+			if depth == 0 && slices.Contains(policy.skip, name) {
+				continue
+			}
 
 			srcPath := filepath.Join(src, name)
 			dstPath := filepath.Join(dst, name)
@@ -661,10 +673,11 @@ func copyTree(srcDir, dstDir string, policy copyPolicy) ([]string, error) {
 	return ignored, nil
 }
 
-func stageInstalledTheme(source, dest string, cio cmdIO) ([]string, error) {
+func stageInstalledTheme(source, dest string, skip []string, cio cmdIO) ([]string, error) {
 	ignored, err := copyTree(source, dest, copyPolicy{
 		skipTopDots:    true,
 		skipNestedDots: true,
+		skip:           skip,
 		rejectSymlinks: true,
 		denyInstalled:  true,
 	})

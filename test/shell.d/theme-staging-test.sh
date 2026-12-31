@@ -174,6 +174,25 @@ assert_no_marker hyprland.lua "a user overlay cannot add Lua to a stock theme"
 
 pass "an overlay on a stock theme repaints it without adding code"
 
+# So does one on a stock theme that is a theme.toml, which keeps the rest of its look.
+mkdir -p "$themes/ristretto/unpacked"
+write_colors "$themes/ristretto/colors.toml"
+echo "$marker" >"$themes/ristretto/unpacked/icons"
+set_theme ristretto || fail "a user's colors apply over a stock theme.toml" "$(cat "$test_tmp/stderr")"
+grep -q '#7aa2f7' "$(staged colors.toml)" && [[ $(<"$(staged unpacked/icons)") == "Cutout" ]] || fail "a user's colors go over a stock theme.toml, and nothing unchecked with them"
+rm -r "$themes/ristretto"
+
+mkdir -p "$themes/bound/backgrounds/dark" "$themes/bound/icons"
+touch "$themes/bound/backgrounds/dark/night.jpg" "$themes/bound/icons/firefox.svg"
+echo dark >"$state/../theme-mode"
+set_theme bound || fail "a user's wallpapers and icons apply over a stock theme.toml" "$(cat "$test_tmp/stderr")"
+rm "$state/../theme-mode"
+assert_staged backgrounds/night.jpg "a user's wallpaper for a mode is picked with a stock theme.toml"
+[[ -f $(staged icons/firefox.svg) && $(<"$(staged unpacked/icons)") == "Cutout" ]] || fail "a user's icon leaves a stock theme.toml's icon set in use"
+rm -r "$themes/bound"
+
+pass "an overlay repaints a stock theme.toml"
+
 # A theme the user wrote themselves has no git repo behind it and is theirs.
 mine="$themes/mine"
 mkdir -p "$mine"
@@ -752,12 +771,13 @@ pass "a palette may be written in any of the documented ways"
 
 # --- Branding, cursors and the layout, in place of the user's while it is on ---
 
-printf '\n[branding]\nabout = "assets/logo.txt"\nscreensaver = "assets/logo.svg"\n[cursors]\nname = "Monolith"\n[hyprland]\nlayout = "floating"\n' >>"$themes/own/theme.toml"
+printf '\n[branding]\nabout = "assets/logo.txt"\nscreensaver = "assets/logo.svg"\n[cursors]\nname = "Monolith"\n[icons]\nname = "Cutout"\nmark = "accent"\n[hyprland]\nlayout = "floating"\n' >>"$themes/own/theme.toml"
 printf 'LOGO \033]0;evil\007\033[31m\342\200\256\n\342\226\210 \356\234\262\n' >"$themes/own/assets/logo.txt"
 echo '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect x="20" y="20" width="160" height="60"/></svg>' >"$themes/own/assets/logo.svg"
 set_theme own || fail "a theme with branding applies" "$(cat "$test_tmp/stderr")"
 [[ $(<"$(staged unpacked/about.txt)") == $'LOGO ]0;evil[31m\n\u2588 \ue732' ]] || fail "only what draws something is taken from a logo" "$(cat -v "$(staged unpacked/about.txt)")"
-[[ -s $(staged unpacked/screensaver.txt) && $(<"$(staged unpacked/cursors)") == "Monolith" && $(<"$(staged unpacked/layout)") == "floating" ]] || fail "a picture becomes text, and picks are staged" "$(cat "$test_tmp/stderr")"
+cp "$(staged colors.toml)" "$test_tmp/own-colors.toml"
+[[ -s $(staged unpacked/screensaver.txt) && $(<"$(staged unpacked/cursors)") == "Monolith" && $(<"$(staged unpacked/icons)") == "Cutout" && $(grep ^icon_mark "$(staged colors.toml)") == "icon_$(grep ^accent "$(staged colors.toml)" | sed s/accent/mark/)" && $(<"$(staged unpacked/layout)") == "floating" ]] || fail "a picture becomes text, and picks are staged" "$(cat "$test_tmp/stderr")"
 
 branding_of() {
   HOME="$home" OMARCHY_PATH="$ROOT" bash "$ROOT/bin/omarchy-branding-file" "$1"
@@ -784,7 +804,11 @@ for setting in branding.about branding.screensaver hyprland.layout; do
 done
 [[ ! -e $(staged unpacked/about.txt) ]] || fail "a theme can't bring unchecked branding"
 
-pass "a theme brings its branding, cursors and layout"
+cp "$test_tmp/good.toml" "$themes/own/theme.toml"
+icon_mark=$(HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" omarchy-theme-color --file "$themes/own/theme.toml" icon_mark)
+[[ -n $icon_mark && $icon_mark == "$(sed -n 's/^icon_mark = "\(.*\)"$/\1/p' "$test_tmp/own-colors.toml")" ]] || fail "a theme that isn't set tells its icon colors" "$icon_mark"
+
+pass "a theme brings its branding, cursors, icons and layout"
 
 # --- The bar, dock and desktop icons ---
 
@@ -795,6 +819,7 @@ background = "opaque"
 left = [{ id = "omarchy.menu", label = "Start", attached = true }, "omarchy.window-list"]
 right = [{ id = "omarchy.clock", format = "h:mm AP", vertical_format = "HH\nmm" }]
 [dock]
+position = "bar"
 visibility = "off"
 [desktop]
 side = "left"
@@ -808,7 +833,7 @@ jq -e '. == {
   bar: { id: null, position: "bottom", background: "opaque", transparent: null, layout: {
     left: [{ id: "omarchy.menu", label: "Start", attached: true }, { id: "omarchy.window-list" }], centerBegin: [], center: [], centerEnd: [],
     right: [{ id: "omarchy.clock", format: "h:mm AP", verticalFormat: "HH\nmm" }], tray: [] } },
-  dock: { visibility: "off", autohide: null },
+  dock: { position: "bar", visibility: "off", autohide: null },
   desktop: { side: "left", icons: [{ id: "home" }, { id: "trash", label: "Regret Bin" }], list: null },
   lock: { layout: "clock", blur: false }
 }' "$(staged unpacked/shell.json)" >/dev/null || fail "a theme's bar, dock, desktop and lock screen are staged" "$(cat "$(staged unpacked/shell.json)" "$test_tmp/stderr")"
@@ -822,6 +847,10 @@ for widget in '{ id = "omarchy.clock", exec = "id" }' '{ id = "omarchy.clock", t
   grep -q 'bar' "$test_tmp/stderr" || fail "a refused widget is reported" "$widget"
   jq -e '[.bar.layout.right[]? | select(. != { id: "omarchy.clock" } and . != { id: "omarchy.menu" })] == []' "$(staged unpacked/shell.json)" >/dev/null || fail "a theme's bar runs nothing" "$widget: $(cat "$(staged unpacked/shell.json)")"
 done
+sed '/^left = /d; s|^right = |widgets = |' "$test_tmp/good.toml" >"$themes/own/theme.toml"
+set_theme own || fail "a theme that styles the user's widgets applies" "$(cat "$test_tmp/stderr")"
+jq -e '.bar == { position: "bottom", background: "opaque", transparent: null, widgets: [{ id: "omarchy.clock", format: "h:mm AP", verticalFormat: "HH\nmm" }] }' \
+  "$(staged unpacked/shell.json)" >/dev/null || fail "styled widgets leave the bar's layout alone" "$(cat "$(staged unpacked/shell.json)")"
 cp "$test_tmp/good.toml" "$themes/own/theme.toml"
 set_theme tokyo-night && [[ ! -e $(staged unpacked/shell.json) ]] || fail "a theme's bar goes with it"
 pass "a theme arranges the bar, dock, desktop and lock screen with Omarchy's own plugins alone"

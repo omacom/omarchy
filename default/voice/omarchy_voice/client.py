@@ -15,7 +15,7 @@ import time
 import urllib.parse
 import uuid
 
-from .language import language_code, language_matches, voice_phrase
+from .language import language_code, language_matches, name_as_said, voice_phrase
 
 
 @dataclass(frozen=True)
@@ -518,7 +518,7 @@ class VoiceAPIClient:
     presets = self._speech_presets.get(code) or self._speech_presets.get(base_code, ())
     if base_code not in ("", "en") and language_matches(self.tts_languages, code) and presets:
       voice = next((preset for preset in presets if preset.casefold() == voice.casefold()), presets[0])
-    payload = {"input": cleaned, "voice": voice, "speed": speed, "response_format": "pcm"}
+    payload = {"input": name_as_said(cleaned, language), "voice": voice, "speed": speed, "response_format": "pcm"}
     if language:
       payload["language"] = resolved
     status, headers, data = self._tts_chan.request(

@@ -88,6 +88,15 @@ func cmdPresent(name string) bool {
 	return err == nil
 }
 
+// isAdmin reports whether the account is root's or an administrator's.
+func isAdmin() bool {
+	if os.Geteuid() == 0 {
+		return true
+	}
+	out, err := exec.Command("id", "-Gn").Output()
+	return err == nil && slices.Contains(strings.Fields(string(out)), "wheel")
+}
+
 func cmdSetBrowser(_ []string, cio cmdIO) error {
 	themeHex := browserDefaultColor
 	if data, err := os.ReadFile(filepath.Join(currentThemeDir(), "chromium.theme")); err == nil {
@@ -113,6 +122,12 @@ func cmdSetBrowser(_ []string, cio cmdIO) error {
 		}
 	}
 	if sawAny && allUnchanged {
+		return nil
+	}
+
+	// The policy is the whole computer's, so someone who isn't an administrator
+	// leaves it, rather than be asked for an administrator's password.
+	if _, err := os.Stat("/etc/omarchy/people"); err == nil && !isAdmin() {
 		return nil
 	}
 
@@ -885,11 +900,8 @@ func cmdSetSplash(_ []string, cio cmdIO) error {
 	systemCopy := cmp.Or(os.Getenv("OMARCHY_SPLASH_COLORS_PATH"), "/var/lib/omarchy/login/colors")
 	shutdownIcon := filepath.Join(filepath.Dir(systemCopy), "shutdown.png")
 
-	if os.Geteuid() != 0 {
-		out, err := exec.Command("id", "-Gn").Output()
-		if err != nil || !slices.Contains(strings.Fields(string(out)), "wheel") {
-			return nil //nolint:nilerr // non-wheel users skip splash update silently
-		}
+	if !isAdmin() {
+		return nil
 	}
 
 	_, palette, _ := resolveColorsOrExternal(filepath.Join(currentThemeDir(), "colors.toml"), false, cio)

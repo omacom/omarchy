@@ -5,9 +5,10 @@
 # omarchy:subcommand=toggle [--voice <name>] — Toggle live full-duplex voice mode on or off
 # omarchy:subcommand=start [--once] [--foreground] [--voice <name>] — Start voice mode
 # omarchy:subcommand=stop — Stop an active voice session
+# omarchy:subcommand=open — Go on with the conversation in a terminal, with the agent Omi talks to
 # omarchy:subcommand=once [--voice <name>] — Listen for one turn, speak the reply, and exit
 # omarchy:subcommand=voice [woman|man|<name>|--list] — Show or set the preferred voice (built-in, server, or ~/.config/omarchy/voice/voices/<name>)
-# omarchy:subcommand=effect [halo|ribbons|<name>|--list] — Show or set the Omi HUD visual effect
+# omarchy:subcommand=effect [auto|halo|ribbons|bars|blocks|orb|clippy|omi|<name>|--list] — Show or set the Omi HUD visual effect
 # omarchy:subcommand=language [auto|<code>] — Show or set the spoken language
 # omarchy:subcommand=say [--voice <name>] [--language <code>] <text...> — Speak text aloud using the active local voice model
 # omarchy:subcommand=status [--json] — Show current voice session state
@@ -79,6 +80,13 @@ stop_session() {
   omarchy-shell -q voice close >/dev/null 2>&1 || true
 }
 
+# As omarchy-agent does: agents refuse to remember trust for $HOME.
+enter_work_dir() {
+  if [[ ($PWD == "$HOME" || $PWD == "/") && -d $HOME/Work ]]; then
+    cd "$HOME/Work"
+  fi
+}
+
 start_session() {
   local foreground=0
   local run_args=() voice_args=()
@@ -117,6 +125,7 @@ start_session() {
   chmod 0700 "$VOICE_RUNTIME_DIR"
 
   run_args+=("${voice_args[@]}")
+  enter_work_dir
 
   if ! run_py doctor --for-start "${voice_args[@]}" >&2; then
     return 1
@@ -213,9 +222,9 @@ effect)
   if [[ ${1:-} == "--current" ]]; then
     voice_cfg="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/voice.json"
     if [[ -f $voice_cfg ]]; then
-      jq -r '.effect // "halo"' "$voice_cfg" 2>/dev/null || echo "halo"
+      jq -r '.effect // "auto"' "$voice_cfg" 2>/dev/null || echo "auto"
     else
-      echo "halo"
+      echo "auto"
     fi
   elif (( $# == 0 )) || [[ ${1:-} == "--list" ]]; then
     run_py effect "$@"
@@ -230,6 +239,22 @@ language)
 stop)
   acquire_cli_lock
   stop_session
+  ;;
+open)
+  acquire_cli_lock
+  # Agents keep their conversations by directory.
+  if pid=$(running_pid); then
+    cd "$(readlink "/proc/$pid/cwd")"
+  fi
+  enter_work_dir
+  # Held so that Omi doesn't have Claude sum the conversation up as it stops.
+  mkdir -p "$HOME/.local/state/omarchy"
+  exec 8>"$HOME/.local/state/omarchy/voice-sessions.lock"
+  flock --nonblock 8 || true
+  stop_session
+  mapfile -d "" -t agent_args < <(run_py agent-arguments)
+  exec 8>&- 9>&-
+  exec omarchy-agent "${agent_args[@]}"
   ;;
 say)
   (( $# > 0 )) || {
@@ -263,7 +288,7 @@ doctor)
   exec omarchy voice --help
   ;;
 *)
-  echo "Usage: omarchy voice <toggle|start|stop|once|voice|effect|language|say|status|setup|doctor>" >&2
+  echo "Usage: omarchy voice <toggle|start|stop|open|once|voice|effect|language|say|status|setup|doctor>" >&2
   exit 2
   ;;
 esac
