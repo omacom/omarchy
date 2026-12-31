@@ -9,9 +9,12 @@ Item {
   id: root
 
   property var shell: null
+  property var power: UPower
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
 
   readonly property int batteryThreshold: 10
+  readonly property bool dischargingAtZero: isDischarging() && batteryPercentage() === 0
+  onDischargingAtZeroChanged: if (!dischargingAtZero) zeroWarningConfirmation.stop()
   property string pendingPowerSource: ""
   // Follows power-profiles-daemon's change signals, so nothing polls it.
   // Quickshell never attaches that listener if the daemon failed when the
@@ -22,7 +25,7 @@ Item {
   property int powerProfileSignals: 0
   property int powerProfileReadSignals: 0
   property int chargeLimitSignals: 0
-  property bool lastOnBattery: UPower.onBattery
+  property bool lastOnBattery: power.onBattery
 
   readonly property string stateDir: {
     var stateHome = Quickshell.env("XDG_STATE_HOME")
@@ -66,10 +69,10 @@ Item {
 
   function recordUsage(save) {
     if (batteryPercentage() < 0) return
-    var level = Math.round(UPower.displayDevice.percentage * 1000) / 10
+    var level = Math.round(power.displayDevice.percentage * 1000) / 10
     if (!usageHeld) usage = BatteryModel.parseUsage(usageFile.text())
 
-    var now = { at: Math.floor(Date.now() / 1000), plugged: !UPower.onBattery, screenOn: screenOn, level: level }
+    var now = { at: Math.floor(Date.now() / 1000), plugged: !power.onBattery, screenOn: screenOn, level: level }
     var persist = BatteryModel.shouldSaveUsage(usageSavedAt, usageSavedLevel, now, save)
     usage = BatteryModel.recordUsage(usage, usageHeld, now, 90)
     usageHeld = now
@@ -87,15 +90,20 @@ Item {
   }
 
   function batteryPercentage() {
-    return BatteryModel.batteryPercentage(UPower.displayDevice)
+    return BatteryModel.batteryPercentage(power.displayDevice)
   }
 
   function isDischarging() {
-    return BatteryModel.isDischarging(UPower.displayDevice, UPowerDeviceState.Discharging)
+    return BatteryModel.isDischarging(power.displayDevice, UPowerDeviceState.Discharging)
   }
 
-  function checkBattery() {
-    var state = BatteryModel.shouldWarnLowBattery(UPower.displayDevice, UPowerDeviceState.Discharging, batteryThreshold, persisted.notifiedLowBattery)
+  function checkBattery(confirmedZero) {
+    if (!confirmedZero && dischargingAtZero && !persisted.notifiedLowBattery) {
+      zeroWarningConfirmation.start()
+      return
+    }
+
+    var state = BatteryModel.shouldWarnLowBattery(power.displayDevice, UPowerDeviceState.Discharging, batteryThreshold, persisted.notifiedLowBattery)
     persisted.notifiedLowBattery = state.notifiedLowBattery
     if (state.notify) sendLowBatteryWarning(state.level)
   }
@@ -110,7 +118,7 @@ Item {
   }
 
   function applyPowerProfile() {
-    pendingPowerSource = UPower.onBattery ? "battery" : "ac"
+    pendingPowerSource = power.onBattery ? "battery" : "ac"
     if (!powerProfileProcess.running) runPendingPowerProfile()
   }
 
@@ -146,7 +154,7 @@ Item {
 
   function checkTopUpOnceRearm() {
     if (!topUpOnce) return
-    if (BatteryModel.shouldRearmChargeLimit(topUpOnce, UPower.displayDevice, UPower.onBattery, UPower.onBattery, UPowerDeviceState.FullyCharged))
+    if (BatteryModel.shouldRearmChargeLimit(topUpOnce, power.displayDevice, power.onBattery, power.onBattery, UPowerDeviceState.FullyCharged))
       rearmChargeLimit()
   }
 
@@ -160,6 +168,13 @@ Item {
 
   Process { id: warningProcess }
 
+  // A transient 0% reading can recover before the next regular battery check.
+  Timer {
+    id: zeroWarningConfirmation
+    interval: 6000
+    onTriggered: root.checkBattery(true)
+  }
+
   // No exit handler: a successful omarchy-battery-limit refreshes the shell
   // itself, and re-checking after a failed one would retry it in a tight loop.
   Process { id: chargeLimitProcess }
@@ -170,7 +185,7 @@ Item {
     id: topUpRearmDebounce
     interval: 2000
     onTriggered: {
-      if (root.topUpOnce && UPower.onBattery) root.rearmChargeLimit()
+      if (root.topUpOnce && power.onBattery) root.rearmChargeLimit()
     }
   }
 
@@ -228,17 +243,17 @@ Item {
   }
 
   Connections {
-    target: UPower
+    target: root.power
     function onOnBatteryChanged() {
       var wasOnBattery = root.lastOnBattery
-      root.lastOnBattery = UPower.onBattery
+      root.lastOnBattery = power.onBattery
       root.recordUsage(true)
       root.checkBattery()
       root.applyPowerProfile()
       root.refreshPowerProfile()
       if (root.topUpOnce) {
-        if (!wasOnBattery && UPower.onBattery) topUpRearmDebounce.restart()
-        else if (!UPower.onBattery) {
+        if (!wasOnBattery && power.onBattery) topUpRearmDebounce.restart()
+        else if (!power.onBattery) {
           topUpRearmDebounce.stop()
           root.checkTopUpOnceRearm()
         }
@@ -247,7 +262,7 @@ Item {
   }
 
   Connections {
-    target: UPower.displayDevice
+    target: root.power.displayDevice
     function onStateChanged() { root.checkTopUpOnceRearm() }
     function onPercentageChanged() {
       root.checkTopUpOnceRearm()
