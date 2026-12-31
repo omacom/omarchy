@@ -1,0 +1,87 @@
+#!/bin/bash
+
+# pkill and killall for agents: they end only what the calling agent started.
+# By name alone, "pkill -f 'node server.js'" ends every agent's server, and the
+# person's. On PATH only in an agent's shells (omarchy-agent-account-exec).
+
+program=${0##*/}
+export LC_ALL=C
+
+# Whose process it is: read from its environment or that of what started it,
+# since Chromium wipes its own.
+owner() {
+  local pid=$1 found name
+  for _ in {1..8}; do
+    found=$(tr '\0' '\n' <"/proc/$pid/environ" 2>/dev/null | sed -nE 's/^(CLAUDE_CODE_SESSION_ID|CODEX_THREAD_ID|OPENCODE_SESSION_ID|PI_SESSION_ID)=(.+)/\2/p; s/^OMARCHY_AGENT_SESSION=[a-z]+-(.+)/\1/p' | head -n1)
+    if [[ -n $found ]]; then
+      echo "${found:0:13}"
+      return
+    fi
+    pid=$(sed -E 's/^.*\) \S+ ([0-9]+).*/\1/' "/proc/$pid/stat" 2>/dev/null)
+    name=$(cat "/proc/${pid:-0}/comm" 2>/dev/null)
+    if [[ -z $pid ]] || (( pid <= 1 )) || [[ $name == Hyprland* || $name == systemd* ]]; then
+      return
+    fi
+  done
+}
+
+# One of Omarchy's own commands, which an agent runs for the person and which
+# acts on their desktop.
+by_omarchy() {
+  local pid=$PPID name
+  for _ in {1..8}; do
+    name=$(cat "/proc/$pid/comm" 2>/dev/null)
+    [[ $name == omarchy* ]] && return 0
+    if [[ $name == "claude" || $name == "codex" || $name == "opencode" || $name == "pi" ]] || (( pid <= 1 )); then
+      return 1
+    fi
+    pid=$(sed -E 's/^.*\) \S+ ([0-9]+).*/\1/' "/proc/$pid/stat" 2>/dev/null) || return 1
+  done
+  return 1
+}
+
+real=$(type -aP "$program" | while read -r path; do [[ $path -ef $0 ]] || { echo "$path"; break; }; done)
+mine=$(owner $$)
+if [[ -z $mine || $* =~ ^(-h|--help|-V|--version)$ ]] || by_omarchy; then
+  exec "$real" "$@"
+fi
+
+signal=TERM find=() quiet=""
+while (( $# )); do
+  case $1 in
+    --signal | -s | -signal) signal=$2; shift ;;
+    --signal=*) signal=${1#*=} ;;
+    -[0-9]* | -[A-Z][A-Z0-9]*) signal=${1#-} ;;
+    -e | --echo | -v | -w | --wait | --verbose) ;;
+    -q | --quiet) quiet=1 ;;
+    *) find+=("$1") ;;
+  esac
+  shift
+done
+
+if [[ $program == "killall" ]]; then
+  found=$(for name in "${find[@]}"; do [[ $name == -* ]] || pgrep -x -- "${name:0:15}"; done)
+else
+  found=$(pgrep "${find[@]}") || (( $? == 1 )) || exit 2
+fi
+
+status=1 others=()
+for pid in $found; do
+  (( pid == $$ || pid == PPID )) && continue
+  who=$(owner "$pid")
+  if [[ $who == "$mine" ]]; then
+    kill -s "${signal#SIG}" "$pid" 2>/dev/null && status=0
+  else
+    whose="the person's"
+    [[ -n $who ]] && whose="another agent's"
+    others+=("$pid, $whose: $(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | cut -c1-70)")
+  fi
+done
+if (( ${#others[@]} )) && [[ -z $quiet ]]; then
+  printf 'Left running, since you did not start it: %s\n' "${others[@]}" >&2
+  echo "To end one all the same: kill <its number>" >&2
+fi
+if [[ $program == "killall" && -z $found && -z $quiet ]]; then
+  echo "${find[*]}: no process found" >&2
+fi
+exit $status

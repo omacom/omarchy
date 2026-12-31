@@ -1,0 +1,23 @@
+#!/bin/bash
+
+# A page that an agent opens from its shell goes to the agent's own browser.
+# Through the person's it would open in the window they are using. Everything
+# else is the system's xdg-open.
+
+if [[ -n ${OMARCHY_AGENT_SESSION:-}${CLAUDE_CODE_SESSION_ID:-}${CODEX_THREAD_ID:-}${OPENCODE_SESSION_ID:-}${PI_SESSION_ID:-} ]]; then
+  page=${1:-}
+  page=${page#file://}
+  if [[ ($page == *.htm || $page == *.html) && -f $page ]]; then
+    page="file://$(realpath -- "$page")"
+  fi
+  if [[ $page =~ ^(https?|file):// ]]; then
+    echo "Opening it in your own browser. To open it in the person's: omarchy agent computer launch --foreground xdg-open '$page'" >&2
+    exec omarchy-agent-browser open "$page"
+  fi
+fi
+
+for program in $(type -ap xdg-open); do
+  [[ $program -ef $0 ]] || exec "$program" "$@"
+done
+echo "xdg-open is not installed" >&2
+exit 127
