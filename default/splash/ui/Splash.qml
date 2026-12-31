@@ -10,8 +10,9 @@ import Quickshell.Wayland
 // the layout it is typed in. The boot splash (shell.qml) and the login screen
 // (greeter.qml) both draw it, each as its `shell`, which all its screens share:
 // `phase`, `progress`, `colors`, `password` (Password.qml), `layouts`
-// (Layouts.qml), `submit()`, `dismiss()` and `showPointer()`, and the boot
-// splash's `message` too.
+// (Layouts.qml), `submit()`, `dismiss()` and `showPointer()`, and optionally
+// `message` and `messageIsError` (under the field), `prompt` (in the empty
+// field) and `echo` (what's typed shows, with no eye).
 PanelWindow {
   id: window
 
@@ -19,6 +20,9 @@ PanelWindow {
   readonly property var colors: shell.colors
   readonly property Password password: shell.password
   readonly property Layouts layouts: shell.layouts
+  // A prompt answered in the clear, such as a user name: no dots and no eye.
+  readonly property bool echo: shell.echo ?? false
+  readonly property bool shown: password.revealed || echo
 
   anchors {
     top: true
@@ -114,6 +118,7 @@ PanelWindow {
       // The field's own shade, over which it is drawn.
       cutout: Qt.tint(window.colors.background, Qt.rgba(0, 0, 0, 0.05))
       crossed: !window.password.revealed
+      visible: !window.echo
 
       MouseArea {
         anchors.fill: parent
@@ -129,7 +134,7 @@ PanelWindow {
       width: field.contentEnd - x
       height: parent.height
       clip: true
-      visible: window.password.revealed
+      visible: window.shown
 
       Text {
         id: shown
@@ -143,10 +148,28 @@ PanelWindow {
       }
     }
 
+    // The prompt, until something is typed.
+    Text {
+      id: prompt
+      // One the field can't fit is under it too, whole.
+      readonly property string whole: window.shell.prompt ?? ""
+      readonly property bool cut: field.visible && (implicitWidth > width || whole !== text)
+      x: 18
+      width: field.contentEnd - x
+      anchors.verticalCenter: parent.verticalCenter
+      visible: window.password.text === ""
+      text: whole.split("\n").pop()
+      textFormat: Text.PlainText
+      elide: Text.ElideRight
+      font.family: mono.name
+      font.pixelSize: 16
+      color: Qt.alpha(window.colors.foreground, 0.5)
+    }
+
     Repeater {
       // As many as fit, the first ending 27px in (none while the field is
       // still being laid out).
-      model: window.password.revealed ? 0 : Math.max(0, Math.min(Math.floor((field.contentEnd - 27) / 12) + 1, [...window.password.text].length))
+      model: window.shown ? 0 : Math.max(0, Math.min(Math.floor((field.contentEnd - 27) / 12) + 1, [...window.password.text].length))
 
       Rectangle {
         required property int index
@@ -235,17 +258,23 @@ PanelWindow {
     }
   }
 
-  // A boot hook's message, under the field or the bar.
+  // A boot hook's message, or what PAM said at the login screen, under the
+  // field or the bar.
   Text {
     x: (parent.width - width) / 2
     y: field.y + field.height + 24
-    width: Math.min(implicitWidth, parent.width - 80)
-    text: window.shell.message ?? ""
+    width: Math.min(parent.width - 80, 640)
+    // The prompt, then as many of the latest 22px lines as fit under it.
+    readonly property int room: Math.max(1, Math.floor((parent.height - y - 20) / 22))
+    text: window.password.latest(prompt.cut ? prompt.whole : "", window.shell.message || "", room, width / 10)
     textFormat: Text.PlainText
+    wrapMode: Text.Wrap
+    maximumLineCount: room
     elide: Text.ElideRight
+    horizontalAlignment: Text.AlignHCenter
     font.family: mono.name
     font.pixelSize: 16
-    color: window.colors.foreground
+    color: window.shell.messageIsError ? window.colors.error : window.colors.foreground
   }
 
   // Keys arrive through an invisible TextInput rather than a plain Item
@@ -272,6 +301,7 @@ PanelWindow {
     // when more than one is configured. Escape (or Ctrl+[) is the shell's to
     // handle.
     Keys.onReleased: event => {
+      window.password.noteRelease(event.key, Date.now())
       if (event.key === Qt.Key_F8 && !event.isAutoRepeat && window.password.revealHeld) {
         window.reveal(false)
       }
@@ -279,7 +309,8 @@ PanelWindow {
     Keys.onPressed: event => {
       event.accepted = true
       const action = window.password.actionForKey(
-        event.key, event.modifiers, event.text, event.isAutoRepeat,
+        event.key, event.modifiers, event.text,
+        window.password.isRepeat(event.key, event.isAutoRepeat, Date.now()),
         field.visible, window.layouts.count
       )
       if (action === "toggleReveal") {
