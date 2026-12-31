@@ -35,7 +35,7 @@ That takes a pixel size between 9 and 20, and moves the Omarchy shell, GTK appli
 
 Monitor brightness is controlled by the dedicated function keys for brightness up/down. Hold `Shift` while pressing them to go to maximum or minimum brightness. The keys control the display you're focused on, so external monitors are adjusted the same way as the laptop screen, either through a kernel backlight the monitor exposes or over DDC/CI (the standard for controlling a monitor over its cable).
 
-If an external monitor goes blank when Omarchy checks its brightness, run `omarchy toggle skip-ddc on` before reconnecting it. Checking one monitor can probe every display on the dock, so this turns off DDC/CI brightness control for all monitors, even after a reboot. Kernel backlights still work. Run `omarchy toggle skip-ddc off` to restore DDC/CI.
+If an external monitor goes blank when Omarchy checks its brightness, run `omarchy toggle skip-ddc on` before reconnecting it. Checking one monitor can probe every display on the dock, so this turns off DDC/CI brightness control for all monitors in your account, even after a reboot. Kernel backlights still work. Run `omarchy toggle skip-ddc off` to restore DDC/CI.
 
 ### Extending and mirroring laptop displays
 

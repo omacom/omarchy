@@ -117,6 +117,10 @@ done
 brightness=$(run_brightness --monitor DP-3)
 [[ $brightness == 40 ]] || fail "a connector backlight works with DDC disabled" "$brightness"
 ! grep -q '^ddcutil ' "$call_log" || fail "disabled DDC must not scan any bus"
+mkdir -p "$test_tmp/other-home"
+brightness=$(HOME="$test_tmp/other-home" runtime_dir="$test_tmp/other-runtime" call_log="$test_tmp/other-calls" run_brightness --monitor DP-1)
+[[ $brightness == 50 ]] && grep -q '^ddcutil .*detect --brief' "$test_tmp/other-calls" ||
+  fail "another user's brightness command can still discover displays"
 "$ROOT/bin/omarchy" toggle skip-ddc off
 pass "disabled DDC covers all uncached monitors without hiding connector backlights"
 
