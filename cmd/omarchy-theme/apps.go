@@ -743,11 +743,83 @@ func waitTinyLaunch(pid int, grace time.Duration, keepOverlap bool) error {
 
 // --- omarchy-theme-set-foot ---
 
-var reFootAlpha = regexp.MustCompile(`^[ \t]*alpha[ \t]*=[ \t]*([0-9.]+)`)
+var reFootNumber = regexp.MustCompile(`^[-+]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][-+]?[0-9]+)?$`)
+
+// footIniValue returns the last value of key in section, ignoring comments and
+// trailing whitespace. Lines before any header belong to [main], as in foot.
+// An alpha must be a number from 0 through 1; a malformed or out-of-range one
+// reads as unset so the user's foot.ini can take over.
+func footIniValue(data []byte, section, key string) string {
+	current := "main"
+	found := ""
+	for line := range strings.Lines(string(data)) {
+		line = strings.TrimRight(line, "\r\n")
+		if i := strings.IndexByte(line, '#'); i >= 0 {
+			line = line[:i]
+		}
+		line = strings.TrimRight(line, " \t")
+		trimmed := strings.TrimLeft(line, " \t")
+		if strings.HasPrefix(trimmed, "[") {
+			if rest := trimmed[1:]; strings.HasSuffix(rest, "]") {
+				current = rest[:len(rest)-1]
+			} else {
+				current = ""
+			}
+			continue
+		}
+		if current != section || !strings.HasPrefix(trimmed, key) {
+			continue
+		}
+		rest := strings.TrimLeft(trimmed[len(key):], " \t")
+		if !strings.HasPrefix(rest, "=") {
+			continue
+		}
+		found = strings.TrimLeft(rest[1:], " \t")
+	}
+	if found == "" {
+		return ""
+	}
+	if key == "alpha" {
+		if !reFootNumber.MatchString(found) {
+			return ""
+		}
+		if v, err := strconv.ParseFloat(found, 64); err != nil || v < 0 || v > 1 {
+			return ""
+		}
+	}
+	return found
+}
+
+// footBackgroundAlpha resolves the opacity for the palette foot starts in,
+// defaulting to dark. The theme's alpha wins over the user's for that palette;
+// an alpha under the inactive palette never reaches running terminals.
+func footBackgroundAlpha(themeIni, userIni []byte) float64 {
+	palette := footIniValue(userIni, "main", "initial-color-theme")
+	if palette == "" {
+		palette = footIniValue(themeIni, "main", "initial-color-theme")
+	}
+	if palette != "light" {
+		palette = "dark"
+	}
+
+	alpha := footIniValue(themeIni, "colors-"+palette, "alpha")
+	if alpha == "" {
+		alpha = footIniValue(userIni, "colors-"+palette, "alpha")
+	}
+	if alpha == "" {
+		return 1
+	}
+	v, err := strconv.ParseFloat(alpha, 64)
+	if err != nil {
+		return 1
+	}
+	return v
+}
 
 func cmdSetFoot(_ []string, cio cmdIO) error {
 	colorsToml := filepath.Join(currentThemeDir(), "colors.toml")
 	footIni := filepath.Join(currentThemeDir(), "foot.ini")
+	userFootIni := filepath.Join(xdgConfigHome(), "foot", "foot.ini")
 	if !isRegularFile(colorsToml) {
 		return nil
 	}
@@ -768,16 +840,9 @@ func cmdSetFoot(_ []string, cio cmdIO) error {
 		return nil
 	}
 
-	alpha := 1.0
-	if data, err := os.ReadFile(footIni); err == nil {
-		for line := range strings.Lines(string(data)) {
-			if m := reFootAlpha.FindStringSubmatch(line); m != nil {
-				if v, err := strconv.ParseFloat(m[1], 64); err == nil {
-					alpha = v
-				}
-			}
-		}
-	}
+	themeFootIni, _ := os.ReadFile(footIni)
+	userFootIniData, _ := os.ReadFile(userFootIni)
+	alpha := footBackgroundAlpha(themeFootIni, userFootIniData)
 	bg := colors["background"]
 	if _, useSelf := resolveSelfOrExternal("omarchy-theme-color", os.Getenv("PATH")); !useSelf && bg == "" {
 		bg, _ = colorValueOrExternal(colorsToml, true, "background", cmdIO{stderr: nil})

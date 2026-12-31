@@ -2191,6 +2191,67 @@ func TestApplyThemeTomlGoesOverTheTemplates(t *testing.T) {
 	}
 }
 
+func TestFootIniValue(t *testing.T) {
+	tests := []struct {
+		name    string
+		data    string
+		section string
+		key     string
+		want    string
+	}{
+		{"implicit main", "initial-color-theme = light\n", "main", "initial-color-theme", "light"},
+		{"commented header", "[colors-dark] # theme opacity\nalpha=0.55\n", "colors-dark", "alpha", "0.55"},
+		{"spaced setting", "[colors-dark]\n  alpha \t=  0.7 \t\n", "colors-dark", "alpha", "0.7"},
+		{"trailing comment", "[colors-dark]\nalpha=0.5#comment\n", "colors-dark", "alpha", "0.5"},
+		{"last value wins", "[colors-dark]\nalpha=0.4\nalpha=0.6\n", "colors-dark", "alpha", "0.6"},
+		{"missing section", "[colors-light]\nalpha=0.1\n", "colors-dark", "alpha", ""},
+		{"unclosed header", "[colors-dark\nalpha=0.5\n", "colors-dark", "alpha", ""},
+		{"invalid number", "[colors-dark]\nalpha=invalid\n", "colors-dark", "alpha", ""},
+		{"trailing text", "[colors-dark]\nalpha=0.5 junk\n", "colors-dark", "alpha", ""},
+		{"above one", "[colors-dark]\nalpha=1.1\n", "colors-dark", "alpha", ""},
+		{"negative", "[colors-dark]\nalpha=-0.1\n", "colors-dark", "alpha", ""},
+		{"exponent", "[colors-dark]\nalpha=1e-1\n", "colors-dark", "alpha", "1e-1"},
+		{"empty value", "[colors-dark]\nalpha=\n", "colors-dark", "alpha", ""},
+		{"key prefix", "[colors-dark]\nalphabet=0.5\n", "colors-dark", "alpha", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := footIniValue([]byte(tt.data), tt.section, tt.key); got != tt.want {
+				t.Errorf("footIniValue(%q, %q, %q) = %q, want %q", tt.data, tt.section, tt.key, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestFootBackgroundAlpha(t *testing.T) {
+	tests := []struct {
+		name  string
+		theme string
+		user  string
+		want  float64
+	}{
+		{"no alpha", "[colors-dark]\nbackground=102030\n", "", 1},
+		{"theme dark", "[colors-dark]\nalpha=0.65\n", "", 0.65},
+		{"user dark fallback", "[colors-dark]\nbackground=102030\n", "[colors-dark]\nalpha = 0.7\n", 0.7},
+		{"theme wins over user", "[colors-dark]\nalpha=0.55\n", "[colors-dark]\nalpha=0.7\n", 0.55},
+		{"invalid theme falls back to user", "[colors-dark]\nalpha=invalid\n", "[colors-dark]\nalpha=0.7\n", 0.7},
+		{"inactive light alpha ignored", "[colors-dark]\nbackground=102030\n", "[colors-light]\nalpha=0.1\n", 1},
+		{"user picks light", "", "initial-color-theme = light\n\n[colors-light]\nalpha=0.8\n", 0.8},
+		{"theme inactive light alpha ignored", "[colors-light]\nalpha=0.2\n", "[colors-dark]\nalpha=0.3\n", 0.3},
+		{"theme picks light", "[main]\ninitial-color-theme=light\n\n[colors-light]\nalpha=0.6\n", "[colors-dark]\nalpha=0.3\n", 0.6},
+		{"user palette overrides theme palette", "[main]\ninitial-color-theme=light\n\n[colors-dark]\nalpha=0.4\n", "[main]\ninitial-color-theme=dark\n", 0.4},
+		{"malformed alpha out of range", "[colors-dark]\nalpha=2\n", "[colors-dark]\nalpha=0.7\n", 0.7},
+		{"unclosed header ignored", "[colors-dark\nalpha=0.5\n", "[colors-dark]\nalpha=0.7\n", 0.7},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := footBackgroundAlpha([]byte(tt.theme), []byte(tt.user)); got != tt.want {
+				t.Errorf("footBackgroundAlpha(%q, %q) = %v, want %v", tt.theme, tt.user, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && (os.Args[1] == "_cleanup-snapshots" || os.Args[1] == "_detached-retint") {
 		os.Exit(0)
