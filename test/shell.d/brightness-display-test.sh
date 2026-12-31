@@ -86,6 +86,8 @@ EOF
 elif [[ $* == *" getvcp 10 "* ]]; then
   [[ ${DDC_READ_FAIL:-0} == "1" ]] && exit 1
   printf 'VCP 10 C %s %s\n' "${DDC_CURRENT:-40}" "${DDC_MAXIMUM:-80}"
+elif [[ $* == *" setvcp 10 "* && ${DDC_WRITE_FAIL:-0} == "1" ]]; then
+  exit 1
 fi
 SH
 
@@ -98,7 +100,7 @@ platform_root="$test_tmp/platform"
 mkdir -p "$platform_root" "$test_tmp/copy"
 brightness_display="$test_tmp/copy/omarchy-brightness-display"
 platform_root_copy "$ROOT/bin/omarchy-brightness-display" "$brightness_display" "$platform_root"
-sed -i "s|/sys/class/drm|$drm_dir|g" "$brightness_display"
+sed -i "s|/sys/class/drm|$drm_dir|g; s|/sys/bus/hid/devices|$test_tmp/hid|g" "$brightness_display"
 grep -qF "$drm_dir/card" "$brightness_display" || fail "omarchy-brightness-display reads DRM connectors from the fixture"
 
 run_brightness() {
@@ -372,6 +374,28 @@ brightness=$(DDC_CONNECTOR=USB-1 run_brightness --monitor USB-1)
 (( brightness == 50 )) || fail "an external monitor with a ddc node uses DDC" "actual: $brightness"
 pass "a platform without DDC channels still uses DDC where a connector has one"
 
+# An LG's USB bridge can work through a dock that forwards the EDID but no DDC/CI.
+mkdir -p "$test_tmp/hid/0003:043E:9A39.0001/hidraw/hidraw8"
+cat >"$mock_bin/omarchy-brightness-display-lg-usb" <<'SH'
+#!/bin/bash
+printf 'lg-usb %s\n' "$*" >>"$CALL_LOG"
+echo 55
+SH
+chmod +x "$mock_bin/omarchy-brightness-display-lg-usb"
+: >"$call_log"
+[[ $(run_brightness --monitor USB-1) == "50" ]] || fail "working DDC wins over LG USB"
+if DDC_WRITE_FAIL=1 run_brightness --monitor USB-1 60%; then
+  fail "a failed DDC write is reported"
+fi
+if grep '^lg-usb' "$call_log"; then
+  fail "an attempted DDC write never steps a second time over USB"
+fi
+DDC_CONNECTOR=USB-1 DDC_READ_FAIL=1 FOCUSED_MONITOR=USB-1 run_brightness +5% || fail "LG USB can step after a failed DDC read"
+grep -Fx 'lg-usb USB-1 +5%' "$call_log" >/dev/null || fail "failed DDC reads allow LG USB"
+grep -Fx 'omarchy-osd -i brightness -p 55' "$call_log" >/dev/null || fail "LG USB shows the confirmed brightness"
+[[ $(run_brightness --monitor USB-2) == "55" ]] || fail "LG USB needs no DDC node"
+pass "LG USB controls work without DDC and never retry a failed DDC write"
+
 # Without the directive, every external monitor is probed, ddc node or not.
 rm -f "$runtime_dir/omarchy-brightness-display-ddc/"* "$drm_dir/card2-USB-1/ddc"
 for conf in "" "ddc-require-connector-ddc extra" "ddc-future"; do
@@ -382,3 +406,63 @@ for conf in "" "ddc-require-connector-ddc extra" "ddc-future"; do
 done
 rm -f "$platform_root/displays.conf"
 pass "every external monitor is probed without the directive"
+
+python3 - "$ROOT/bin/omarchy-brightness-display-lg-usb" "$test_tmp/usb-fixture" <<'PY'
+import runpy, socket, sys
+from pathlib import Path
+from unittest.mock import patch
+
+lg = runpy.run_path(sys.argv[1])
+hid = Path(sys.argv[2])
+left = dict(name="DP-1", make="LG Electronics", model="LG HDR 4K", serial="ABC")
+right = dict(left, name="DP-2", serial="XYZ")
+find = lg["find_controller"]
+for index, serial in enumerate(("ABC", "XYZ"), 1):
+    usb = hid / serial
+    device = usb / "interface" / "hid"
+    (device / "hidraw" / f"hidraw{index}").mkdir(parents=True)
+    (usb / "serial").write_text(serial)
+    (usb / "bcdDevice").write_text("0203")
+    (hid / f"0003:043E:9A39.000{index}").symlink_to(device)
+    if index == 1:
+        assert find("DP-2", [right], hid).name == "hidraw1"  # Single LG with a different USB serial
+        assert find("DP-2", [left, right], hid) is None
+        assert find("DP-1", [dict(left, model="LG UltraFine")], hid) is None
+assert find("DP-2", [left, right], hid).name == "hidraw2"
+assert find("DP-1", [left, dict(right, serial="ABC")], hid) is None
+assert find("DP-3", [left, right], hid) is None
+(hid / "XYZ/bcdDevice").write_text("0101")
+assert find("DP-2", [left, right], hid) is None
+
+# Feed synthetic hidraw reports through a packet socket. The first write is
+# acknowledged but dropped. A retry must set the same absolute target.
+ack, version = "", "32 2e 30 33"
+half = "6e 88 02 00 10 00 00 50 00 28 dc"
+raised = "6e 88 02 00 10 00 00 50 00 2c d8"
+def run(replies, step, expected):
+    client, panel = socket.socketpair(type=socket.SOCK_SEQPACKET)
+    with client, panel, patch("time.sleep"):
+        for seq, payload in enumerate(replies, 1):
+            data = bytes.fromhex(payload)
+            panel.send(bytes([4 + len(data), seq, 0x55, 0]) + data)
+        try:
+            level = lg["adjust"](client.fileno(), step)
+        except OSError:
+            level = None
+        assert level == expected, level
+        client.close()
+        packets = list(iter(lambda: panel.recv(65), b""))
+        assert all(len(p) == 65 and p[0] == 0 for p in packets)
+        assert packets[0][1:13] == bytes.fromhex("0c 01 55 01 80 1a 06 00 01 00 00 00")
+        assert packets[-1][4] == 2
+        return [p[4:1 + p[1]] for p in packets]
+
+packets = run([version, ack, half, ack, ack, half, ack, ack, raised, ack], "+5%", 55)
+assert packets[1] == bytes.fromhex("03 05 00 03 37 51 82 01 10 ac")
+assert packets[3] == packets[6] == bytes.fromhex("03 07 00 03 37 51 84 03 10 00 2c 84")
+assert len(run([version, ack, half, ack], "", 50)) == 4
+assert len(run([version, ack, half] + [ack, ack, half] * 3 + [ack], "30%", None)) == 13
+assert len(run([version, ack, half[:-2] + "00", ack], "25%", None)) == 4
+assert len(run(["31 2e 30 30", ack], "25%", None)) == 2
+PY
+pass "LG USB pairs by serial, checks controller and VCP replies and verifies absolute writes"

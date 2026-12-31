@@ -35,6 +35,8 @@ That takes a pixel size between 9 and 20, and moves the Omarchy shell, GTK appli
 
 Monitor brightness is controlled by the dedicated function keys for brightness up/down. Hold `Shift` while pressing them to go to maximum or minimum brightness. The keys control the display you're focused on, so external monitors are adjusted the same way as the laptop screen, either through a kernel backlight the monitor exposes or over DDC/CI (the standard for controlling a monitor over its cable).
 
+If your dock blocks DDC/CI on an LG HDR 4K display, connect the monitor's USB cable as well. Omarchy can use the monitor's USB controls (`043e:9a39`, revision 2.03) for the brightness keys and the display panel. When multiple LG monitors are connected, the USB and display serial numbers must match.
+
 ### Extending and mirroring laptop displays
 
 When you connect an external screen to your laptop, the display is automatically extended. You can change that to mirroring instead with _Extend_ | _Mirror_ in the display panel, _Trigger > Hardware_ in the Omarchy menu, or `Super + Ctrl + Alt + Delete`. This is especially helpful if that external screen is a projector, and you want to show something while working.

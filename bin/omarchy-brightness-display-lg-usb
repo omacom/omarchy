@@ -1,0 +1,154 @@
+#!/usr/bin/python3
+
+# omarchy:summary=Show or adjust an LG HDR 4K display's brightness through its USB controls.
+# omarchy:args=<monitor> [+N%|N%-|N%]
+# omarchy:examples=omarchy brightness display lg usb DP-1 | omarchy brightness display lg usb DP-1 50%
+
+"""LG's USB bridge carries DDC/CI inside 64-byte vendor HID reports.
+See https://github.com/omacom/omarchy/discussions/19329 and the NXP 2.03
+protocol at https://gist.github.com/emsi/1d8b837524faaccddc8de3c5780199fe.
+"""
+
+import fcntl
+import json
+import os
+import re
+import select
+import struct
+import subprocess
+import sys
+import time
+from functools import reduce
+from operator import xor
+from pathlib import Path
+
+
+def find_controller(name, monitors, hid=Path("/sys/bus/hid/devices")):
+    displays = [m for m in monitors if m.get("make") in ("LG Electronics", "GSM")]
+    selected = [m for m in displays if m.get("name") == name and not m.get("disabled")]
+    if len(selected) != 1 or selected[0].get("model") != "LG HDR 4K":
+        return None
+
+    # The USB serial and EDID serial can differ on a single LG. With more
+    # than one, require a unique match on both sides, including disabled heads.
+    controllers = []
+    for bridge in hid.glob("0003:043E:9A39.*"):
+        usb = bridge.resolve().parent.parent  # HID device -> interface -> USB device
+        for node in (bridge / "hidraw").glob("hidraw*"):
+            controllers.append((node, usb))
+    if len(displays) > 1 or len(controllers) > 1:
+        serial = selected[0].get("serial")
+        if not serial or sum(m.get("serial") == serial for m in displays) != 1:
+            return None
+        controllers = [(node, usb) for node, usb in controllers if (usb / "serial").read_text().strip() == serial]
+    if len(controllers) != 1:
+        return None
+    node, usb = controllers[0]
+    return node if (usb / "bcdDevice").read_text().strip() == "0203" else None
+
+
+class Controller:
+    def __init__(self, fd):
+        self.fd = fd
+        self.sequence = 0
+
+    def command(self, code, payload=b""):
+        # Unnumbered report (zero prefix), length, sequence, marker, command.
+        self.sequence += 1
+        header = bytes([0, 4 + len(payload), self.sequence, 0x55, code])
+        if os.write(self.fd, (header + payload).ljust(65, b"\0")) != 65:
+            raise OSError("Incomplete USB write")
+        deadline = time.monotonic() + 0.5
+        while (remaining := deadline - time.monotonic()) > 0:
+            if not select.select([self.fd], [], [], remaining)[0]:
+                break
+            try:
+                reply = os.read(self.fd, 64)
+            except BlockingIOError:
+                continue  # Wait again within the original deadline.
+            if not reply:
+                raise OSError("USB controller disconnected")
+            if reply[1:3] != header[2:4]:
+                continue  # Late reply to another request.
+            if not 4 <= reply[0] <= len(reply) or reply[3] != 0:
+                raise OSError("Invalid USB response")
+            return reply[4:reply[0]]
+        raise TimeoutError("USB controller did not answer")
+
+    def send(self, payload):
+        frame = bytes([0x51, 0x80 | len(payload)]) + payload
+        frame += bytes([reduce(xor, frame, 0x6E)])
+        self.command(3, bytes([len(frame), 0, 3, 0x37]) + frame)
+
+    def brightness(self):
+        self.send(b"\x01\x10")  # Get VCP 0x10 (brightness).
+        time.sleep(0.065)
+        data = self.command(4, b"\x0b\x00\x0b\x37")
+        if len(data) != 11 or data[:5] != b"\x6e\x88\x02\x00\x10" or reduce(xor, data, 0x50):
+            raise OSError("Invalid VCP brightness reply")
+        maximum, value = struct.unpack_from(">HH", data, 6)
+        if not maximum or value > maximum:
+            raise OSError("Invalid brightness range")
+        return value, maximum
+
+
+def target_percent(current, step):
+    if step.startswith("+"):
+        change = int(step[1:-1])
+        value = current + (1 if change == 5 and current < 5 else change)
+    elif step.endswith("-"):
+        change = int(step[:-2])
+        value = current - (1 if change == 5 and current <= 5 else change)
+    else:
+        value = int(step[:-1])
+    return max(1, min(100, value))
+
+
+def adjust(fd, step):
+    controller = Controller(fd)
+    # Sending DDC without opening an I2C session hangs this controller.
+    version = controller.command(1, struct.pack("<II", 400000, 1))  # 400 kHz, ACK writes
+    try:
+        if version != b"2.03":
+            raise OSError("Unsupported USB controller")
+        current, maximum = controller.brightness()
+        percent = (100 * current + maximum // 2) // maximum
+        if not step:
+            return percent
+
+        target = (target_percent(percent, step) * maximum + 50) // 100
+        # Acknowledged sets can be dropped. Repeat the same absolute value.
+        for _ in range(3):
+            controller.send(struct.pack(">BBH", 3, 0x10, target))
+            time.sleep(0.05)
+            if controller.brightness() == (target, maximum):
+                return (100 * target + maximum // 2) // maximum
+        raise OSError("Monitor did not confirm the requested brightness")
+    finally:
+        controller.command(2)
+
+
+def main():
+    step = sys.argv[2] if len(sys.argv) == 3 else ""
+    if len(sys.argv) != 2 and not re.fullmatch(r"\+?[0-9]{1,3}%|[0-9]{1,3}%-", step):
+        sys.exit("Usage: omarchy-brightness-display-lg-usb <monitor> [+N%|N%-|N%]")
+    monitors = json.loads(subprocess.check_output(["hyprctl", "monitors", "all", "-j"]))
+    node = find_controller(sys.argv[1], monitors)
+    if node is None:
+        sys.exit(1)
+    fd = os.open("/dev/" + node.name, os.O_RDWR | os.O_NONBLOCK)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # A reconnect may have assigned this hidraw number to another device.
+        if not node.samefile("/sys/class/hidraw/" + node.name):
+            sys.exit(1)
+        print(adjust(fd, step))
+    finally:
+        os.close(fd)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f"LG USB brightness: {error}")

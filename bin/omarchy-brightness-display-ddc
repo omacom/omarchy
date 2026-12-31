@@ -173,7 +173,7 @@ fi
 
 if ! ddcutil --bus "$bus" --skip-ddc-checks --noverify setvcp 10 "$raw_target" >/dev/null 2>&1; then
   rm -f "$cache_file"
-  exit 1
+  exit 2 # The caller must not repeat a write over USB.
 fi
 
 printf '%s\n' "$target"
