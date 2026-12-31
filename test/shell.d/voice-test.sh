@@ -312,6 +312,7 @@ with tempfile.TemporaryDirectory() as config_home, patch.dict(os.environ, {"XDG_
   (own / "a-broken.toml").write_text('[[command]]\nsay = ["{nowhere}"]\n')
   (own / "b-empty.toml").write_text('[[command]]\nsay = [".*"]\nrun = []\nreply = "Empty."\n')
   (own / "c-string.toml").write_text('[[command]]\nsay = [".*"]\nrun = "lights"\nreply = "String."\n')
+  (own / "d-string.toml").write_text('[[command]]\nsay = "alarm"\nrun = ["alarm"]\nreply = "Alarm."\n')
   (own / "home.toml").write_text("""
 [words.room]
 "living room" = "living-room"
@@ -323,6 +324,7 @@ reply = "{room} lights at {number} percent."
   assert try_local_reflex("So, uh, set the living room lights to 30%.", runner=fake_run) == "Living room lights at 30 percent."
   assert calls[-1] == ["lights", "living-room", "30"]
   ran = len(calls)
+  assert try_local_reflex("A", runner=fake_run) is None
   assert try_local_reflex("Dim the living room lights to 30", runner=fake_run, match_only=True) == ""
   assert try_local_reflex("Set the living room lights to 30% in an hour", runner=fake_run) is None
   assert len(calls) == ran

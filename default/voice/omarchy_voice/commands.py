@@ -34,6 +34,8 @@ def _match(config: dict, text: str) -> tuple[list[str], str] | None:
     return _NUMBER if name == "number" else f"(?P<{name}>{'|'.join(map(re.escape, words[name]))})"
 
   for command in config.get("command", []):
+    if not isinstance(command["say"], list):
+      raise ValueError("say must be a list of patterns")
     for say in command["say"]:
       if m := re.fullmatch(_SLOT_RE.sub(slot, say), text):
         if not command["run"] or not isinstance(command["run"], list):
