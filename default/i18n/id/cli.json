@@ -716,6 +716,7 @@
   "voice.installOfferText": "Omi bisa mendengar %1 setelah unduhan %2 GB. Balasan muncul sebagai teks.",
   "voice.installOfferVoice": "Omi bisa berbicara %1 setelah unduhan %2 GB. Sampai saat itu, balasan muncul sebagai teks.",
   "voice.machineUnsupported": "Mesin ini tidak bisa menjalankan Omi",
+  "voice.memoryNeeded": "Omi butuh RAM 4GB+ untuk berjalan",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Oke, kita mulai dari awal.",
   "voice.newConversationPhrases": "percakapan baru|mulai percakapan baru|awali percakapan baru|obrolan baru|mulai obrolan baru|lupakan percakapan ini|lupakan percakapan kita",

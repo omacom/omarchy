@@ -734,6 +734,7 @@
   "voice.installOfferText": "Omi può ascoltare in %1 dopo il download di %2 GB. Le risposte appariranno come testo.",
   "voice.installOfferVoice": "Omi può parlare in %1 dopo il download di %2 GB. Nel frattempo, le risposte appariranno come testo.",
   "voice.machineUnsupported": "Questo computer non può eseguire Omi",
+  "voice.memoryNeeded": "Omi ha bisogno di 4GB+ di RAM per funzionare",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Ok, ricominciamo da capo.",
   "voice.newConversationPhrases": "nuova conversazione|inizia una nuova conversazione|avvia una nuova conversazione|nuova chat|inizia una nuova chat|dimentica questa conversazione|dimentica la nostra conversazione",

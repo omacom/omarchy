@@ -734,6 +734,7 @@
   "voice.installOfferText": "לאחר הורדה של %2 GB, Omi יוכל לשמוע %1. התשובות יופיעו כטקסט.",
   "voice.installOfferVoice": "לאחר הורדה של %2 GB, Omi יוכל לדבר %1. עד אז, התשובות יופיעו כטקסט.",
   "voice.machineUnsupported": "המחשב הזה לא יכול להפעיל את Omi",
+  "voice.memoryNeeded": "Omi זקוק ל-4GB+ RAM כדי לפעול",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "בסדר, מתחילים מחדש.",
   "voice.newConversationPhrases": "שיחה חדשה|התחל שיחה חדשה|התחל שיחה חדשה|צ'אט חדש|התחל צ'אט חדש|שכח את השיחה הזו|שכח את השיחה שלנו",

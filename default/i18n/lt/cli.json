@@ -734,6 +734,7 @@
   "voice.installOfferText": "Omi galės girdėti %1 atsisiuntus %2 GB. Atsakymai rodomi tekstu.",
   "voice.installOfferVoice": "Omi galės kalbėti %1 atsisiuntus %2 GB. Iki tol atsakymai rodomi tekstu.",
   "voice.machineUnsupported": "Šis kompiuteris negali paleisti Omi",
+  "voice.memoryNeeded": "Omi veikimui reikia 4GB+ RAM",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Gerai, pradedame iš naujo.",
   "voice.newConversationPhrases": "naujas pokalbis|pradėti naują pokalbį|pradėk naują pokalbį|naujas susirašinėjimas|pradėti naują susirašinėjimą|pamiršk šį pokalbį|pamiršk mūsų pokalbį",

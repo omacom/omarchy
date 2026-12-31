@@ -734,6 +734,7 @@
   "voice.installOfferText": "Omi poate auzi %1 după o descărcare de %2 GB. Răspunsurile apar ca text.",
   "voice.installOfferVoice": "Omi poate vorbi %1 după o descărcare de %2 GB. Până atunci, răspunsurile apar ca text.",
   "voice.machineUnsupported": "Acest computer nu poate rula Omi",
+  "voice.memoryNeeded": "Omi are nevoie de 4GB+ RAM pentru a rula",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Bine, o luăm de la capăt.",
   "voice.newConversationPhrases": "conversație nouă|începe o conversație nouă|începe conversație nouă|chat nou|începe un chat nou|uită această conversație|uită conversația noastră",
