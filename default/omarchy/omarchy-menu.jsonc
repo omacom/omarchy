@@ -55,6 +55,7 @@
   "learn.tour": {"icon":"󰍬","label":"Tour with Omi","searchTerms":["tutorial"],"action":"omarchy-tour"},
   "learn.keybindings": {"icon":"","label":"Keybindings","searchTerms":["shortcuts","hotkeys"],"action":"omarchy-shell shell summon omarchy.menu '{\"mode\":\"keybindings\"}'"},
   "learn.omarchy": {"icon":"","label":"Omarchy","searchTerms":["manual","docs","help"],"action":"omarchy-launch-manual"},
+  "learn.onboarding": {"icon":"󰑴","label":"Onboarding","searchTerms":["welcome","tour","tutorial"],"action":"omarchy-onboarding"},
   "learn.hyprland": {"icon":"","label":"Hyprland","action":"omarchy-launch-webapp 'https://wiki.hypr.land/'"},
   "learn.herdr-keybindings": {"icon":"","label":"Herdr","action":"omarchy-menu-herdr-keybindings"},
   "learn.community": {"icon":"󰙯","label":"Community","when":"omarchy-region-global","action":"omarchy-launch-discord-community"},

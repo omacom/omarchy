@@ -1,0 +1,183 @@
+{"t":412,"kind":"clients","windows":[{"addr":"55cfc2e603f0","cls":"omafind","workspace":"special:omafind","x":640,"y":338,"width":1120,"height":700},{"addr":"55cfc3103720","cls":"foot","workspace":"special:qconsole","x":525,"y":26,"width":1350,"height":649},{"addr":"55cfc313bd10","cls":"google-chrome","workspace":"2","x":12,"y":38,"width":2376,"height":1300},{"addr":"55cfc31d1930","cls":"com.anthropic.Claude","workspace":"1","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3060fd0","cls":"dev.zed.Zed-Preview","workspace":"1","x":1207,"y":38,"width":1181,"height":1300}]}
+{"t":2490,"kind":"flow","action":"start tutorial","status":"in-progress","current":"super-key"}
+{"t":2604,"kind":"flow","action":"done","status":"in-progress","current":"menu"}
+{"t":3704,"kind":"hypr","line":"closelayer>>omarchy-onboarding"}
+{"t":3705,"kind":"hypr","line":"activewindow>>dev.zed.Zed-Preview,omarchy-onboarding — README.md"}
+{"t":3705,"kind":"hypr","line":"activewindowv2>>55cfc3060fd0"}
+{"t":3705,"kind":"hypr","line":"activelayout>>hl-virtual-keyboard-fcitx5,English (US)"}
+{"t":3706,"kind":"hypr","line":"activelayout>>hl-virtual-keyboard-fcitx5,English (US)"}
+{"t":3706,"kind":"hypr","line":"openlayer>>omarchy-onboarding-coach"}
+{"t":3801,"kind":"flow","action":"back","status":"in-progress","current":"super-key"}
+{"t":3935,"kind":"hypr","line":"closelayer>>omarchy-onboarding-coach"}
+{"t":3935,"kind":"hypr","line":"openlayer>>omarchy-onboarding"}
+{"t":4061,"kind":"flow","action":"done","status":"in-progress","current":"menu"}
+{"t":4135,"kind":"hypr","line":"closelayer>>omarchy-onboarding"}
+{"t":4136,"kind":"hypr","line":"activewindow>>dev.zed.Zed-Preview,omarchy-onboarding — README.md"}
+{"t":4136,"kind":"hypr","line":"activewindowv2>>55cfc3060fd0"}
+{"t":4136,"kind":"hypr","line":"activelayout>>hl-virtual-keyboard-fcitx5,English (US)"}
+{"t":4136,"kind":"hypr","line":"activelayout>>hl-virtual-keyboard-fcitx5,English (US)"}
+{"t":4136,"kind":"hypr","line":"openlayer>>omarchy-onboarding-coach"}
+{"t":4498,"kind":"keybindings","open":false}
+{"t":4498,"kind":"hypr","line":"openlayer>>omarchy-menu"}
+{"t":4571,"kind":"clients","windows":[{"addr":"55cfc2e603f0","cls":"omafind","workspace":"special:omafind","x":640,"y":338,"width":1120,"height":700},{"addr":"55cfc3103720","cls":"foot","workspace":"special:qconsole","x":525,"y":26,"width":1350,"height":649},{"addr":"55cfc313bd10","cls":"google-chrome","workspace":"2","x":12,"y":38,"width":2376,"height":1300},{"addr":"55cfc31d1930","cls":"com.anthropic.Claude","workspace":"1","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3060fd0","cls":"dev.zed.Zed-Preview","workspace":"1","x":1207,"y":38,"width":1181,"height":1300}]}
+{"t":5452,"kind":"hypr","line":"closelayer>>omarchy-menu"}
+{"t":5453,"kind":"hypr","line":"activewindow>>dev.zed.Zed-Preview,omarchy-onboarding — README.md"}
+{"t":5453,"kind":"hypr","line":"activewindowv2>>55cfc3060fd0"}
+{"t":5453,"kind":"hypr","line":"activelayout>>hl-virtual-keyboard-fcitx5,English (US)"}
+{"t":5453,"kind":"hypr","line":"activelayout>>hl-virtual-keyboard-fcitx5,English (US)"}
+{"t":7363,"kind":"flow","action":"done","status":"in-progress","current":"tiling"}
+{"t":7386,"kind":"hypr","line":"createworkspace>>7"}
+{"t":7388,"kind":"hypr","line":"createworkspacev2>>7,7"}
+{"t":7390,"kind":"hypr","line":"activewindow>>,"}
+{"t":7390,"kind":"hypr","line":"activewindowv2>>"}
+{"t":7390,"kind":"hypr","line":"workspace>>7"}
+{"t":7391,"kind":"hypr","line":"workspacev2>>7,7"}
+{"t":7500,"kind":"clients","windows":[{"addr":"55cfc2e603f0","cls":"omafind","workspace":"special:omafind","x":640,"y":338,"width":1120,"height":700},{"addr":"55cfc3103720","cls":"foot","workspace":"special:qconsole","x":525,"y":26,"width":1350,"height":649},{"addr":"55cfc313bd10","cls":"google-chrome","workspace":"2","x":12,"y":38,"width":2376,"height":1300},{"addr":"55cfc31d1930","cls":"com.anthropic.Claude","workspace":"1","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3060fd0","cls":"dev.zed.Zed-Preview","workspace":"1","x":1207,"y":38,"width":1181,"height":1300}]}
+{"t":8074,"kind":"hypr","line":"windowtitle>>55cfc3278b70"}
+{"t":8075,"kind":"hypr","line":"windowtitlev2>>55cfc3278b70,foot"}
+{"t":8120,"kind":"hypr","line":"openwindow>>55cfc3278b70,7,foot,foot"}
+{"t":8190,"kind":"hypr","line":"activewindow>>foot,foot"}
+{"t":8191,"kind":"hypr","line":"activewindowv2>>55cfc3278b70"}
+{"t":8191,"kind":"hypr","line":"activelayout>>hl-virtual-keyboard-fcitx5,English (US)"}
+{"t":8191,"kind":"hypr","line":"activelayout>>hl-virtual-keyboard-fcitx5,English (US)"}
+{"t":8195,"kind":"hypr","line":"windowtitle>>55cfc3278b70"}
+{"t":8195,"kind":"hypr","line":"windowtitlev2>>55cfc3278b70,taha@taha:~"}
+{"t":8195,"kind":"hypr","line":"activewindow>>foot,taha@taha:~"}
+{"t":8195,"kind":"hypr","line":"activewindowv2>>55cfc3278b70"}
+{"t":8326,"kind":"clients","windows":[{"addr":"55cfc2e603f0","cls":"omafind","workspace":"special:omafind","x":640,"y":338,"width":1120,"height":700},{"addr":"55cfc3103720","cls":"foot","workspace":"special:qconsole","x":525,"y":26,"width":1350,"height":649},{"addr":"55cfc313bd10","cls":"google-chrome","workspace":"2","x":12,"y":38,"width":2376,"height":1300},{"addr":"55cfc31d1930","cls":"com.anthropic.Claude","workspace":"1","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3060fd0","cls":"dev.zed.Zed-Preview","workspace":"1","x":1207,"y":38,"width":1181,"height":1300},{"addr":"55cfc3278b70","cls":"foot","workspace":"7","x":12,"y":38,"width":2376,"height":1300}]}
+{"t":8867,"kind":"hypr","line":"windowtitle>>55cfc3315de0"}
+{"t":8867,"kind":"hypr","line":"windowtitlev2>>55cfc3315de0,New Tab - Google Chrome"}
+{"t":8928,"kind":"hypr","line":"urgent>>55cfc3315de0"}
+{"t":8939,"kind":"hypr","line":"openwindow>>55cfc3315de0,7,google-chrome,New Tab - Google Chrome"}
+{"t":8941,"kind":"hypr","line":"activewindow>>google-chrome,New Tab - Google Chrome"}
+{"t":8942,"kind":"hypr","line":"activewindowv2>>55cfc3315de0"}
+{"t":8960,"kind":"hypr","line":"activelayout>>hl-virtual-keyboard-fcitx5,English (US)"}
+{"t":8964,"kind":"hypr","line":"activelayout>>hl-virtual-keyboard-fcitx5,English (US)"}
+{"t":9094,"kind":"clients","windows":[{"addr":"55cfc2e603f0","cls":"omafind","workspace":"special:omafind","x":640,"y":338,"width":1120,"height":700},{"addr":"55cfc3103720","cls":"foot","workspace":"special:qconsole","x":525,"y":26,"width":1350,"height":649},{"addr":"55cfc313bd10","cls":"google-chrome","workspace":"2","x":12,"y":38,"width":2376,"height":1300},{"addr":"55cfc31d1930","cls":"com.anthropic.Claude","workspace":"1","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3060fd0","cls":"dev.zed.Zed-Preview","workspace":"1","x":1207,"y":38,"width":1181,"height":1300},{"addr":"55cfc3278b70","cls":"foot","workspace":"7","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3315de0","cls":"google-chrome","workspace":"7","x":1207,"y":38,"width":1181,"height":1300}]}
+{"t":10629,"kind":"clients","windows":[{"addr":"55cfc2e603f0","cls":"omafind","workspace":"special:omafind","x":640,"y":338,"width":1120,"height":700},{"addr":"55cfc3103720","cls":"foot","workspace":"special:qconsole","x":525,"y":26,"width":1350,"height":649},{"addr":"55cfc313bd10","cls":"google-chrome","workspace":"2","x":12,"y":38,"width":2376,"height":1300},{"addr":"55cfc31d1930","cls":"com.anthropic.Claude","workspace":"1","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3060fd0","cls":"dev.zed.Zed-Preview","workspace":"1","x":1207,"y":38,"width":1181,"height":1300},{"addr":"55cfc3278b70","cls":"foot","workspace":"7","x":12,"y":38,"width":2376,"height":643},{"addr":"55cfc3315de0","cls":"google-chrome","workspace":"7","x":12,"y":695,"width":2376,"height":643}]}
+{"t":11751,"kind":"hypr","line":"activewindow>>foot,taha@taha:~"}
+{"t":11752,"kind":"hypr","line":"activewindowv2>>55cfc3278b70"}
+{"t":11756,"kind":"hypr","line":"activelayout>>hl-virtual-keyboard-fcitx5,English (US)"}
+{"t":11759,"kind":"hypr","line":"activelayout>>hl-virtual-keyboard-fcitx5,English (US)"}
+{"t":13669,"kind":"flow","action":"done","status":"in-progress","current":"layouts"}
+{"t":13684,"kind":"layout","mode":"dwindle"}
+{"t":13701,"kind":"clients","windows":[{"addr":"55cfc2e603f0","cls":"omafind","workspace":"special:omafind","x":640,"y":338,"width":1120,"height":700},{"addr":"55cfc3103720","cls":"foot","workspace":"special:qconsole","x":525,"y":26,"width":1350,"height":649},{"addr":"55cfc313bd10","cls":"google-chrome","workspace":"2","x":12,"y":38,"width":2376,"height":1300},{"addr":"55cfc31d1930","cls":"com.anthropic.Claude","workspace":"1","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3060fd0","cls":"dev.zed.Zed-Preview","workspace":"1","x":1207,"y":38,"width":1181,"height":1300},{"addr":"55cfc3278b70","cls":"foot","workspace":"7","x":12,"y":38,"width":2376,"height":643},{"addr":"55cfc3315de0","cls":"google-chrome","workspace":"7","x":12,"y":695,"width":2376,"height":643}]}
+{"t":13803,"kind":"hypr","line":"changefloatingmode>>55cfc3278b70,1"}
+{"t":13803,"kind":"hypr","line":"changefloatingmode>>55cfc3315de0,1"}
+{"t":14202,"kind":"clients","windows":[{"addr":"55cfc2e603f0","cls":"omafind","workspace":"special:omafind","x":640,"y":338,"width":1120,"height":700},{"addr":"55cfc3103720","cls":"foot","workspace":"special:qconsole","x":525,"y":26,"width":1350,"height":649},{"addr":"55cfc313bd10","cls":"google-chrome","workspace":"2","x":12,"y":38,"width":2376,"height":1300},{"addr":"55cfc31d1930","cls":"com.anthropic.Claude","workspace":"1","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3060fd0","cls":"dev.zed.Zed-Preview","workspace":"1","x":1207,"y":38,"width":1181,"height":1300},{"addr":"55cfc3278b70","cls":"foot","workspace":"7","x":22,"y":78,"width":2356,"height":593},{"addr":"55cfc3315de0","cls":"google-chrome","workspace":"7","x":22,"y":735,"width":2356,"height":593}]}
+{"t":14271,"kind":"layout","mode":"floating"}
+{"t":16002,"kind":"hypr","line":"createworkspace>>special:minimized"}
+{"t":16002,"kind":"hypr","line":"createworkspacev2>>special:minimized,special:minimized"}
+{"t":16003,"kind":"hypr","line":"movewindow>>55cfc3278b70,special:minimized"}
+{"t":16003,"kind":"hypr","line":"movewindowv2>>55cfc3278b70,special:minimized,special:minimized"}
+{"t":16003,"kind":"hypr","line":"activewindow>>google-chrome,New Tab - Google Chrome"}
+{"t":16004,"kind":"hypr","line":"activewindowv2>>55cfc3315de0"}
+{"t":16009,"kind":"hypr","line":"activelayout>>hl-virtual-keyboard-fcitx5,English (US)"}
+{"t":16011,"kind":"hypr","line":"activelayout>>hl-virtual-keyboard-fcitx5,English (US)"}
+{"t":16184,"kind":"clients","windows":[{"addr":"55cfc2e603f0","cls":"omafind","workspace":"special:omafind","x":640,"y":338,"width":1120,"height":700},{"addr":"55cfc3103720","cls":"foot","workspace":"special:qconsole","x":525,"y":26,"width":1350,"height":649},{"addr":"55cfc313bd10","cls":"google-chrome","workspace":"2","x":12,"y":38,"width":2376,"height":1300},{"addr":"55cfc31d1930","cls":"com.anthropic.Claude","workspace":"1","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3060fd0","cls":"dev.zed.Zed-Preview","workspace":"1","x":1207,"y":38,"width":1181,"height":1300},{"addr":"55cfc3278b70","cls":"foot","workspace":"special:minimized","x":22,"y":78,"width":2356,"height":593},{"addr":"55cfc3315de0","cls":"google-chrome","workspace":"7","x":22,"y":735,"width":2356,"height":593}]}
+{"t":17015,"kind":"hypr","line":"movewindow>>55cfc3278b70,7"}
+{"t":17016,"kind":"hypr","line":"movewindowv2>>55cfc3278b70,7,7"}
+{"t":17088,"kind":"hypr","line":"activewindow>>foot,taha@taha:~"}
+{"t":17088,"kind":"hypr","line":"activewindowv2>>55cfc3278b70"}
+{"t":17088,"kind":"hypr","line":"destroyworkspace>>special:minimized"}
+{"t":17088,"kind":"hypr","line":"destroyworkspacev2>>special:minimized,special:minimized"}
+{"t":17089,"kind":"hypr","line":"activelayout>>hl-virtual-keyboard-fcitx5,English (US)"}
+{"t":17089,"kind":"hypr","line":"activewindow>>foot,taha@taha:~"}
+{"t":17089,"kind":"hypr","line":"activewindowv2>>55cfc3278b70"}
+{"t":17089,"kind":"hypr","line":"activelayout>>hl-virtual-keyboard-fcitx5,English (US)"}
+{"t":17090,"kind":"clients","windows":[{"addr":"55cfc2e603f0","cls":"omafind","workspace":"special:omafind","x":640,"y":338,"width":1120,"height":700},{"addr":"55cfc3103720","cls":"foot","workspace":"special:qconsole","x":525,"y":26,"width":1350,"height":649},{"addr":"55cfc313bd10","cls":"google-chrome","workspace":"2","x":12,"y":38,"width":2376,"height":1300},{"addr":"55cfc31d1930","cls":"com.anthropic.Claude","workspace":"1","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3060fd0","cls":"dev.zed.Zed-Preview","workspace":"1","x":1207,"y":38,"width":1181,"height":1300},{"addr":"55cfc3278b70","cls":"foot","workspace":"7","x":22,"y":78,"width":2356,"height":593},{"addr":"55cfc3315de0","cls":"google-chrome","workspace":"7","x":22,"y":735,"width":2356,"height":593}]}
+{"t":17850,"kind":"hypr","line":"changefloatingmode>>55cfc3278b70,0"}
+{"t":17850,"kind":"hypr","line":"changefloatingmode>>55cfc3315de0,0"}
+{"t":17850,"kind":"hypr","line":"activewindow>>foot,taha@taha:~"}
+{"t":17851,"kind":"hypr","line":"activewindowv2>>55cfc3278b70"}
+{"t":18232,"kind":"clients","windows":[{"addr":"55cfc2e603f0","cls":"omafind","workspace":"special:omafind","x":640,"y":338,"width":1120,"height":700},{"addr":"55cfc3103720","cls":"foot","workspace":"special:qconsole","x":525,"y":26,"width":1350,"height":649},{"addr":"55cfc313bd10","cls":"google-chrome","workspace":"2","x":12,"y":38,"width":2376,"height":1300},{"addr":"55cfc31d1930","cls":"com.anthropic.Claude","workspace":"1","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3060fd0","cls":"dev.zed.Zed-Preview","workspace":"1","x":1207,"y":38,"width":1181,"height":1300},{"addr":"55cfc3278b70","cls":"foot","workspace":"7","x":41,"y":38,"width":1152,"height":1300},{"addr":"55cfc3315de0","cls":"google-chrome","workspace":"7","x":1207,"y":38,"width":1152,"height":1300}]}
+{"t":18300,"kind":"layout","mode":"scrolling"}
+{"t":19117,"kind":"hypr","line":"activewindow>>foot,taha@taha:~"}
+{"t":19117,"kind":"hypr","line":"activewindowv2>>55cfc3278b70"}
+{"t":19259,"kind":"layout","mode":"dwindle"}
+{"t":19383,"kind":"clients","windows":[{"addr":"55cfc2e603f0","cls":"omafind","workspace":"special:omafind","x":640,"y":338,"width":1120,"height":700},{"addr":"55cfc3103720","cls":"foot","workspace":"special:qconsole","x":525,"y":26,"width":1350,"height":649},{"addr":"55cfc313bd10","cls":"google-chrome","workspace":"2","x":12,"y":38,"width":2376,"height":1300},{"addr":"55cfc31d1930","cls":"com.anthropic.Claude","workspace":"1","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3060fd0","cls":"dev.zed.Zed-Preview","workspace":"1","x":1207,"y":38,"width":1181,"height":1300},{"addr":"55cfc3278b70","cls":"foot","workspace":"7","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3315de0","cls":"google-chrome","workspace":"7","x":1207,"y":38,"width":1181,"height":1300}]}
+{"t":21173,"kind":"flow","action":"done","status":"in-progress","current":"window-controls"}
+{"t":21315,"kind":"hypr","line":"changefloatingmode>>55cfc3278b70,1"}
+{"t":21362,"kind":"clients","windows":[{"addr":"55cfc2e603f0","cls":"omafind","workspace":"special:omafind","x":640,"y":338,"width":1120,"height":700},{"addr":"55cfc3103720","cls":"foot","workspace":"special:qconsole","x":525,"y":26,"width":1350,"height":649},{"addr":"55cfc313bd10","cls":"google-chrome","workspace":"2","x":12,"y":38,"width":2376,"height":1300},{"addr":"55cfc31d1930","cls":"com.anthropic.Claude","workspace":"1","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3060fd0","cls":"dev.zed.Zed-Preview","workspace":"1","x":1207,"y":38,"width":1181,"height":1300},{"addr":"55cfc3315de0","cls":"google-chrome","workspace":"7","x":12,"y":38,"width":2376,"height":1300},{"addr":"55cfc3278b70","cls":"foot","workspace":"7","x":-573,"y":392,"width":2356,"height":593}]}
+{"t":21923,"kind":"hypr","line":"changefloatingmode>>55cfc3278b70,0"}
+{"t":22194,"kind":"clients","windows":[{"addr":"55cfc2e603f0","cls":"omafind","workspace":"special:omafind","x":640,"y":338,"width":1120,"height":700},{"addr":"55cfc3103720","cls":"foot","workspace":"special:qconsole","x":525,"y":26,"width":1350,"height":649},{"addr":"55cfc313bd10","cls":"google-chrome","workspace":"2","x":12,"y":38,"width":2376,"height":1300},{"addr":"55cfc31d1930","cls":"com.anthropic.Claude","workspace":"1","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3060fd0","cls":"dev.zed.Zed-Preview","workspace":"1","x":1207,"y":38,"width":1181,"height":1300},{"addr":"55cfc3315de0","cls":"google-chrome","workspace":"7","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3278b70","cls":"foot","workspace":"7","x":1207,"y":38,"width":1181,"height":1300}]}
+{"t":22528,"kind":"hypr","line":"fullscreen>>1"}
+{"t":22578,"kind":"clients","windows":[{"addr":"55cfc2e603f0","cls":"omafind","workspace":"special:omafind","x":640,"y":338,"width":1120,"height":700},{"addr":"55cfc3103720","cls":"foot","workspace":"special:qconsole","x":525,"y":26,"width":1350,"height":649},{"addr":"55cfc313bd10","cls":"google-chrome","workspace":"2","x":12,"y":38,"width":2376,"height":1300},{"addr":"55cfc31d1930","cls":"com.anthropic.Claude","workspace":"1","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3060fd0","cls":"dev.zed.Zed-Preview","workspace":"1","x":1207,"y":38,"width":1181,"height":1300},{"addr":"55cfc3315de0","cls":"google-chrome","workspace":"7","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3278b70","cls":"foot","workspace":"7","x":0,"y":0,"width":2400,"height":1350}]}
+{"t":23134,"kind":"hypr","line":"fullscreen>>0"}
+{"t":23346,"kind":"clients","windows":[{"addr":"55cfc2e603f0","cls":"omafind","workspace":"special:omafind","x":640,"y":338,"width":1120,"height":700},{"addr":"55cfc3103720","cls":"foot","workspace":"special:qconsole","x":525,"y":26,"width":1350,"height":649},{"addr":"55cfc313bd10","cls":"google-chrome","workspace":"2","x":12,"y":38,"width":2376,"height":1300},{"addr":"55cfc31d1930","cls":"com.anthropic.Claude","workspace":"1","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3060fd0","cls":"dev.zed.Zed-Preview","workspace":"1","x":1207,"y":38,"width":1181,"height":1300},{"addr":"55cfc3315de0","cls":"google-chrome","workspace":"7","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3278b70","cls":"foot","workspace":"7","x":1207,"y":38,"width":1181,"height":1300}]}
+{"t":23739,"kind":"hypr","line":"activewindow>>google-chrome,New Tab - Google Chrome"}
+{"t":23740,"kind":"hypr","line":"activewindowv2>>55cfc3315de0"}
+{"t":23746,"kind":"hypr","line":"activelayout>>hl-virtual-keyboard-fcitx5,English (US)"}
+{"t":23748,"kind":"hypr","line":"activelayout>>hl-virtual-keyboard-fcitx5,English (US)"}
+{"t":24159,"kind":"hypr","line":"closewindow>>55cfc3315de0"}
+{"t":24160,"kind":"hypr","line":"activewindow>>foot,taha@taha:~"}
+{"t":24160,"kind":"hypr","line":"activewindowv2>>55cfc3278b70"}
+{"t":24199,"kind":"hypr","line":"activelayout>>hl-virtual-keyboard-fcitx5,English (US)"}
+{"t":24202,"kind":"hypr","line":"activelayout>>hl-virtual-keyboard-fcitx5,English (US)"}
+{"t":24498,"kind":"clients","windows":[{"addr":"55cfc2e603f0","cls":"omafind","workspace":"special:omafind","x":640,"y":338,"width":1120,"height":700},{"addr":"55cfc3103720","cls":"foot","workspace":"special:qconsole","x":525,"y":26,"width":1350,"height":649},{"addr":"55cfc313bd10","cls":"google-chrome","workspace":"2","x":12,"y":38,"width":2376,"height":1300},{"addr":"55cfc31d1930","cls":"com.anthropic.Claude","workspace":"1","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3060fd0","cls":"dev.zed.Zed-Preview","workspace":"1","x":1207,"y":38,"width":1181,"height":1300},{"addr":"55cfc3278b70","cls":"foot","workspace":"7","x":12,"y":38,"width":2376,"height":1300}]}
+{"t":26079,"kind":"flow","action":"done","status":"in-progress","current":"workspaces"}
+{"t":26100,"kind":"hypr","line":"createworkspace>>8"}
+{"t":26102,"kind":"hypr","line":"createworkspacev2>>8,8"}
+{"t":26103,"kind":"hypr","line":"activewindow>>,"}
+{"t":26103,"kind":"hypr","line":"activewindowv2>>"}
+{"t":26104,"kind":"hypr","line":"workspace>>8"}
+{"t":26105,"kind":"hypr","line":"workspacev2>>8,8"}
+{"t":26418,"kind":"clients","windows":[{"addr":"55cfc2e603f0","cls":"omafind","workspace":"special:omafind","x":640,"y":338,"width":1120,"height":700},{"addr":"55cfc3103720","cls":"foot","workspace":"special:qconsole","x":525,"y":26,"width":1350,"height":649},{"addr":"55cfc313bd10","cls":"google-chrome","workspace":"2","x":12,"y":38,"width":2376,"height":1300},{"addr":"55cfc31d1930","cls":"com.anthropic.Claude","workspace":"1","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3060fd0","cls":"dev.zed.Zed-Preview","workspace":"1","x":1207,"y":38,"width":1181,"height":1300},{"addr":"55cfc3278b70","cls":"foot","workspace":"7","x":12,"y":38,"width":2376,"height":1300}]}
+{"t":26706,"kind":"hypr","line":"activewindow>>foot,taha@taha:~"}
+{"t":26706,"kind":"hypr","line":"activewindowv2>>55cfc3278b70"}
+{"t":26706,"kind":"hypr","line":"workspace>>7"}
+{"t":26707,"kind":"hypr","line":"workspacev2>>7,7"}
+{"t":26708,"kind":"hypr","line":"destroyworkspace>>8"}
+{"t":26710,"kind":"hypr","line":"destroyworkspacev2>>8,8"}
+{"t":27316,"kind":"hypr","line":"createworkspace>>8"}
+{"t":27319,"kind":"hypr","line":"createworkspacev2>>8,8"}
+{"t":27320,"kind":"hypr","line":"movewindow>>55cfc3278b70,8"}
+{"t":27321,"kind":"hypr","line":"movewindowv2>>55cfc3278b70,8,8"}
+{"t":27322,"kind":"hypr","line":"activewindow>>foot,taha@taha:~"}
+{"t":27322,"kind":"hypr","line":"activewindowv2>>55cfc3278b70"}
+{"t":27322,"kind":"hypr","line":"workspace>>8"}
+{"t":27323,"kind":"hypr","line":"workspacev2>>8,8"}
+{"t":27323,"kind":"hypr","line":"activewindow>>foot,taha@taha:~"}
+{"t":27323,"kind":"hypr","line":"activewindowv2>>55cfc3278b70"}
+{"t":27323,"kind":"hypr","line":"destroyworkspace>>7"}
+{"t":27325,"kind":"hypr","line":"destroyworkspacev2>>7,7"}
+{"t":27570,"kind":"clients","windows":[{"addr":"55cfc2e603f0","cls":"omafind","workspace":"special:omafind","x":640,"y":338,"width":1120,"height":700},{"addr":"55cfc3103720","cls":"foot","workspace":"special:qconsole","x":525,"y":26,"width":1350,"height":649},{"addr":"55cfc313bd10","cls":"google-chrome","workspace":"2","x":12,"y":38,"width":2376,"height":1300},{"addr":"55cfc31d1930","cls":"com.anthropic.Claude","workspace":"1","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3060fd0","cls":"dev.zed.Zed-Preview","workspace":"1","x":1207,"y":38,"width":1181,"height":1300},{"addr":"55cfc3278b70","cls":"foot","workspace":"8","x":12,"y":38,"width":2376,"height":1300}]}
+{"t":29232,"kind":"flow","action":"done","status":"in-progress","current":"clipboard"}
+{"t":29354,"kind":"hypr","line":"closewindow>>55cfc3278b70"}
+{"t":29354,"kind":"hypr","line":"activewindow>>,"}
+{"t":29354,"kind":"hypr","line":"activewindowv2>>"}
+{"t":29354,"kind":"hypr","line":"windowtitle>>55cfc3278b70"}
+{"t":29355,"kind":"hypr","line":"windowtitlev2>>55cfc3278b70,foot"}
+{"t":29358,"kind":"hypr","line":"openwindow>>55cfc3278b70,8,org.omarchy.onboarding-sample,foot"}
+{"t":29553,"kind":"clients","windows":[{"addr":"55cfc2e603f0","cls":"omafind","workspace":"special:omafind","x":640,"y":338,"width":1120,"height":700},{"addr":"55cfc3103720","cls":"foot","workspace":"special:qconsole","x":525,"y":26,"width":1350,"height":649},{"addr":"55cfc313bd10","cls":"google-chrome","workspace":"2","x":12,"y":38,"width":2376,"height":1300},{"addr":"55cfc31d1930","cls":"com.anthropic.Claude","workspace":"1","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3060fd0","cls":"dev.zed.Zed-Preview","workspace":"1","x":1207,"y":38,"width":1181,"height":1300},{"addr":"55cfc3278b70","cls":"org.omarchy.onboarding-sample","workspace":"8","x":12,"y":38,"width":2376,"height":1300}]}
+{"t":30142,"kind":"hypr","line":"activewindow>>,"}
+{"t":30142,"kind":"hypr","line":"activewindowv2>>"}
+{"t":30142,"kind":"hypr","line":"activewindow>>org.omarchy.onboarding-sample,foot"}
+{"t":30142,"kind":"hypr","line":"activewindowv2>>55cfc3278b70"}
+{"t":30143,"kind":"hypr","line":"activewindow>>org.omarchy.onboarding-sample,foot"}
+{"t":30143,"kind":"hypr","line":"activewindowv2>>55cfc3278b70"}
+{"t":30144,"kind":"hypr","line":"activelayout>>hl-virtual-keyboard-fcitx5,English (US)"}
+{"t":30146,"kind":"hypr","line":"activelayout>>hl-virtual-keyboard-fcitx5,English (US)"}
+{"t":31184,"kind":"hypr","line":"windowtitle>>55cfc3278b70"}
+{"t":31185,"kind":"hypr","line":"windowtitlev2>>55cfc3278b70,taha@taha:~"}
+{"t":31185,"kind":"hypr","line":"activewindow>>org.omarchy.onboarding-sample,taha@taha:~"}
+{"t":31185,"kind":"hypr","line":"activewindowv2>>55cfc3278b70"}
+{"t":33003,"kind":"flow","action":"done","status":"in-progress","current":"shortcuts"}
+{"t":33008,"kind":"hypr","line":"closewindow>>55cfc3278b70"}
+{"t":33008,"kind":"hypr","line":"activewindow>>,"}
+{"t":33008,"kind":"hypr","line":"activewindowv2>>"}
+{"t":33122,"kind":"clients","windows":[{"addr":"55cfc2e603f0","cls":"omafind","workspace":"special:omafind","x":640,"y":338,"width":1120,"height":700},{"addr":"55cfc3103720","cls":"foot","workspace":"special:qconsole","x":525,"y":26,"width":1350,"height":649},{"addr":"55cfc313bd10","cls":"google-chrome","workspace":"2","x":12,"y":38,"width":2376,"height":1300},{"addr":"55cfc31d1930","cls":"com.anthropic.Claude","workspace":"1","x":12,"y":38,"width":1181,"height":1300},{"addr":"55cfc3060fd0","cls":"dev.zed.Zed-Preview","workspace":"1","x":1207,"y":38,"width":1181,"height":1300}]}
+{"t":33409,"kind":"keybindings","open":true}
+{"t":33409,"kind":"hypr","line":"openlayer>>omarchy-menu"}
+{"t":34906,"kind":"hypr","line":"closelayer>>omarchy-menu"}
+{"t":36815,"kind":"flow","action":"done","status":"in-progress","current":"theme"}
+{"t":36847,"kind":"flow","action":"skip","status":"in-progress","current":"display"}
+{"t":37023,"kind":"flow","action":"skip","status":"in-progress","current":"finish"}
+{"t":37097,"kind":"hypr","line":"closelayer>>omarchy-onboarding-coach"}
+{"t":37097,"kind":"hypr","line":"openlayer>>omarchy-onboarding"}
+{"t":37222,"kind":"flow","action":"redo","status":"in-progress","current":"theme"}
+{"t":37392,"kind":"flow","action":"skip","status":"in-progress","current":"display"}
+{"t":37501,"kind":"flow","action":"skip","status":"in-progress","current":"finish"}
+{"t":37576,"kind":"hypr","line":"closelayer>>omarchy-onboarding-coach"}
+{"t":37576,"kind":"hypr","line":"openlayer>>omarchy-onboarding"}
+{"t":37640,"kind":"flow","action":"done","status":"completed","current":null}

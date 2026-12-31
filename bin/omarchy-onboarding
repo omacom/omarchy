@@ -1,0 +1,263 @@
+#!/bin/bash
+
+# omarchy:summary=Learn Omarchy by doing: start, resume or replay the onboarding
+# omarchy:args=[run [--only-skipped] | --step <name> | status [--json] | reset [--yes] | steps | login [--decide]]
+# omarchy:examples=omarchy onboarding | omarchy onboarding --step theme | omarchy onboarding status
+
+# The onboarding runs inside the Omarchy shell as the omarchy.onboarding
+# overlay plugin (shell/plugins/onboarding). This command summons it and reads
+# its state file.
+#
+# Options, before or after the command:
+#   --state <path>   state file instead of ~/.local/state/omarchy/onboarding.json
+#                    (or OMARCHY_ONBOARDING_STATE); use it for testing
+#   --record <path>  with run: also save every observation, for replay tests
+#   --dry-run        log the Omarchy update instead of running it;
+#                    on by default with --state, so test runs never change the system
+#   --live           with --state: run system changes for real
+#   --facts <json>   pin detected facts, for testing, e.g. '{"online":false}'
+#
+# At login:
+#   login            start a run that has not started, resume an unfinished
+#                    one, otherwise do nothing. First run calls it on the
+#                    first login (omarchy-provision-first-run). Once there is
+#                    a state file, Hyprland's autostart calls it at later
+#                    ones, and omarchy-restart-shell after a restart.
+#   login --decide   only print what login would do
+#
+# Development calls, answered by the open overlay:
+#   tutorial, close-welcome, connect, update, agent, keys, come-back (the
+#   checklist, from its "come back" card), previous (the card's Back),
+#   redo (the finish screen's Do them now), next, skip, dismiss,
+#   do-it, info
+
+set -euo pipefail
+
+PLUGIN="omarchy.onboarding"
+DIR="$OMARCHY_PATH/shell/plugins/onboarding"
+DEFAULT_STATE="$HOME/.local/state/omarchy/onboarding.json"
+STATE=${OMARCHY_ONBOARDING_STATE:-}
+RECORD=""
+DRY_RUN=false
+LIVE=false
+FACTS=""
+
+die() {
+  echo "omarchy-onboarding: $*" >&2
+  exit 1
+}
+
+payload() {
+  jq -cn "$@"
+}
+
+shell_call() {
+  omarchy-shell shell "$@"
+}
+
+# A damaged state file must never stop a session or a run: set it aside, so
+# the overlay starts fresh.
+set_aside_damaged() {
+  local path
+  path=$(state_path)
+  if [[ $(decide_login "$path") == "corrupt" ]]; then
+    mv -- "$path" "$path.corrupt-$(date +%s)"
+    log_line "$path" "state file unreadable, moved aside"
+  fi
+}
+
+summon() {
+  local out
+  set_aside_damaged
+  out=$(shell_call summon "$PLUGIN" "$1") || die "the Omarchy shell is not running"
+  [[ $out == "ok" ]] || die "could not open the onboarding ($out); is the $PLUGIN plugin enabled?"
+}
+
+state_path() {
+  local path=${STATE:-$DEFAULT_STATE}
+  realpath -m -- "$path"
+}
+
+cmd_run() {
+  local only_skipped=false
+  [[ ${1:-} == "--only-skipped" ]] && only_skipped=true
+  local args=(--argjson onlySkipped "$only_skipped" --argjson dryRun "$DRY_RUN")
+  [[ -n $FACTS ]] && args+=(--argjson facts "$FACTS")
+  [[ -n $STATE ]] && args+=(--arg state "$(state_path)")
+  [[ -n $RECORD ]] && args+=(--arg record "$(realpath -m -- "$RECORD")")
+  summon "$(payload "${args[@]}" '$ARGS.named')"
+}
+
+cmd_step() {
+  [[ -n ${1:-} ]] || die "--step needs a step name (see: omarchy-onboarding steps)"
+  jq -e --arg id "$1" 'any(.steps[]; .id == $id)' "$DIR/steps.json" >/dev/null \
+    || die "unknown step '$1' (see: omarchy-onboarding steps)"
+  local args=(--arg step "$1" --argjson dryRun "$DRY_RUN")
+  [[ -n $FACTS ]] && args+=(--argjson facts "$FACTS")
+  [[ -n $STATE ]] && args+=(--arg state "$(state_path)")
+  summon "$(payload "${args[@]}" '$ARGS.named')"
+}
+
+cmd_status() {
+  local path
+  path=$(state_path)
+  if [[ ${1:-} == "--json" ]]; then
+    if [[ -f $path ]]; then cat "$path"; else echo '{"status":"not-started"}'; fi
+    return
+  fi
+  local state='{"status":"not-started","steps":{}}'
+  if [[ -f $path ]]; then
+    state=$(jq -c . "$path" 2>/dev/null) || die "state file $path is corrupt"
+  fi
+  echo "State:   $path"
+  jq -r --argjson s "$state" '
+    ($s.replay // (if $s.status == "in-progress" then $s.current else null end)) as $cur |
+    "Status:  \($s.status)",
+    "Current: \(if $cur then (.steps[] | select(.id == $cur) | "\(.number) \(.id)") else "none" end)",
+    "",
+    (.steps[] | . as $step | ($s.steps[$step.id] // null) as $r |
+      (if $step.id == $cur then ">"
+       elif $r == null then " "
+       elif $r.outcome == "done" then "x"
+       elif $r.outcome == "deferred" then "~"
+       else "-" end) as $mark |
+      "[\($mark)] \($step.number | tostring | if length < 2 then " " + . else . end) \($step.id | . + (" " * (16 - length))) \(if $r then $r.outcome + (if $r.reason then ": " + $r.reason else "" end) else "" end)"
+      | sub(" +$"; ""))
+  ' "$DIR/steps.json"
+}
+
+cmd_reset() {
+  local path
+  path=$(state_path)
+  if [[ -z $STATE && ${1:-} != "--yes" ]]; then
+    die "this would delete the real state at $path; pass --yes, or use --state for a test file"
+  fi
+  if [[ -f $path ]]; then
+    rm -f -- "$path"
+    echo "Removed $path"
+  else
+    echo "No state at $path"
+  fi
+}
+
+# Mirrors Engine.login() in the plugin's lib/Engine.js; onboarding-test.sh
+# checks they agree.
+decide_login() {
+  local path=$1 state status
+  [[ -f $path ]] || { echo start; return; }
+  if ! state=$(jq -c . "$path" 2>/dev/null) || [[ $(jq -r '.version' <<<"$state") != 1 ]]; then
+    echo corrupt
+    return
+  fi
+  status=$(jq -r '.status // "not-started"' <<<"$state")
+  case $status in
+    not-started) echo start ;;
+    in-progress) echo "resume $(jq -r '.current // "welcome"' <<<"$state")" ;;
+    *) echo nothing ;;
+  esac
+}
+
+log_line() {
+  local log=${1%.json}.log
+  mkdir -p "$(dirname "$log")"
+  printf '%s %s\n' "$(date +%s)" "$2" >>"$log"
+}
+
+# A starting shell answers before it has loaded its plugins, so wait for ours.
+wait_for_shell() {
+  local i
+  for i in {1..60}; do
+    [[ $(omarchy-shell shell listPlugins 2>/dev/null) == *"\"$PLUGIN\""* ]] && return 0
+    sleep 0.5
+  done
+  return 1
+}
+
+cmd_login() {
+  local path decision
+  path=$(state_path)
+  decision=$(decide_login "$path")
+  if [[ ${1:-} == "--decide" ]]; then
+    echo "$decision"
+    return
+  fi
+  if [[ $decision == "corrupt" ]]; then
+    # Opening sets it aside.
+    decision=start
+  fi
+  case $decision in
+    start | resume*)
+      log_line "$path" "login: $decision"
+      wait_for_shell || die "the Omarchy shell did not start"
+      # Asked once, with time to answer: it is busy starting everything else.
+      export OMARCHY_SHELL_IPC_TIMEOUT=20s
+      cmd_run
+      ;;
+  esac
+}
+
+cmd_call() {
+  local out
+  out=$(shell_call call "$PLUGIN" "$@") || die "the Omarchy shell is not running"
+  [[ $out == "unknown" ]] && die "onboarding is not open"
+  echo "$out"
+  [[ $out == "ok" || $1 == "info" || $out == "nothing to do" ]]
+}
+
+# Options are read wherever they stand, before or after the command: one
+# left unread after it (`run --state x`) once sent a test run to the real
+# state. Anything else is the command and its own arguments.
+STEP=""
+rest=()
+while (($#)); do
+  case $1 in
+    --state) STATE=${2:?--state needs a path}; shift 2 ;;
+    --record) RECORD=${2:?--record needs a path}; shift 2 ;;
+    --dry-run) DRY_RUN=true; shift ;;
+    --live) LIVE=true; shift ;;
+    --facts) FACTS=${2:?--facts needs JSON}; jq -e 'type == "object"' <<<"$FACTS" >/dev/null 2>&1 || die "--facts needs a JSON object"; shift 2 ;;
+    --step) STEP=${2:?--step needs a step name (see: omarchy-onboarding steps)}; shift 2 ;;
+    -h | --help) awk 'NR > 2 && /^#/ { sub(/^# ?/, ""); print; next } NR > 2 && !/^$/ { exit } NR > 2' "$0"; exit ;;
+    *) rest+=("$1"); shift ;;
+  esac
+done
+set -- "${rest[@]}"
+
+# A test state means development: dry run unless --live says otherwise.
+[[ -n $STATE && $LIVE == "false" ]] && DRY_RUN=true
+
+# A command takes only the arguments it knows: a stray one is a mistake to
+# report, never to ignore.
+only() {
+  local allowed=$1 arg
+  shift
+  for arg in "$@"; do
+    [[ " $allowed " == *" $arg "* ]] || die "unexpected argument '$arg' (try --help)"
+  done
+}
+
+if [[ -n $STEP ]]; then
+  only "" "$@"
+  cmd_step "$STEP"
+  exit
+fi
+
+command=${1:-run}
+shift || true
+case $command in
+  run) only "--only-skipped" "$@"; cmd_run "$@" ;;
+  status) only "--json" "$@"; cmd_status "$@" ;;
+  reset) only "--yes" "$@"; cmd_reset "$@" ;;
+  login) only "--decide" "$@"; cmd_login "$@" ;;
+  steps) only "" "$@"; jq -r '.steps[].id' "$DIR/steps.json" ;;
+  next | skip | dismiss | info | connect | update) only "" "$@"; cmd_call "$command" "" ;;
+  do-it) only "" "$@"; cmd_call doIt "" ;;
+  tutorial) only "" "$@"; cmd_call startTutorial "" ;;
+  close-welcome) only "" "$@"; cmd_call closeWelcome "" ;;
+  agent) only "" "$@"; cmd_call pickAgent "" ;;
+  keys) only "" "$@"; cmd_call showKeybindings "" ;;
+  come-back) only "" "$@"; cmd_call comeBack "" ;;
+  previous) only "" "$@"; cmd_call back "" ;;
+  redo) only "" "$@"; cmd_call redoOpen "" ;;
+  *) die "unknown command '$command' (try --help)" ;;
+esac

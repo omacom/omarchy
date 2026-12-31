@@ -13,7 +13,8 @@ announce_network() {
   # -x takes that answer as it stands rather than waiting out the timeout, so
   # a laptop with nothing to connect to gets prompted immediately.
   if ! nm-online -q -x -t 30; then
-    notify_wifi
+    # Onboarding's welcome page has a row for getting online, and one for the agent.
+    [[ -n ${OMARCHY_FIRST_RUN_ONBOARDING:-} ]] || notify_wifi
     # Nothing to install until a link lands, so hold those prompts
     # for however long that takes. nm-online has no "forever", so wait out its
     # timeout as often as needed, backing off if it returns immediately (e.g.
@@ -27,7 +28,7 @@ announce_network() {
 
   # Both setups install packages, so they wait for the link. Each invites only
   # once, and only when there is something to set up.
-  bash "$OMARCHY_PATH/install/user/first-run/setup-agent.hook"
+  [[ -n ${OMARCHY_FIRST_RUN_ONBOARDING:-} ]] || bash "$OMARCHY_PATH/install/user/first-run/setup-agent.hook"
   bash "$OMARCHY_PATH/install/user/first-run/setup-fingerprint.hook"
 }
 

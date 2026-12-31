@@ -121,6 +121,17 @@
       ]
     },
     {
+      "path": "docs/onboarding.md",
+      "description": "First-login onboarding: when it starts, its state file, its windows and binds, and its contracts with Hyprland and the shell",
+      "scope": [
+        "shell/plugins/onboarding/**",
+        "bin/omarchy-onboarding",
+        "bin/omarchy-provision-first-run",
+        "test/shell.d/onboarding*",
+        "test/shell.d/fixtures/onboarding/**"
+      ]
+    },
+    {
       "path": "docs/menu.md",
       "description": "Menu schema, guards, providers and select/input modes",
       "scope": [

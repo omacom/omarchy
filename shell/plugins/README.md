@@ -44,6 +44,7 @@ User-installed plugins live alongside these conceptually but on disk under
 | OSD           | `omarchy.osd`             | `panel`                 | `osd/Osd.qml`                         |
 | Polkit agent  | `omarchy.polkit`          | `service`               | `polkit/PolkitAgent.qml`              |
 | Dock          | `omarchy.dock`            | `service`               | `dock/Dock.qml`                       |
+| Onboarding    | `omarchy.onboarding`      | `overlay`               | `onboarding/Onboarding.qml`           |
 
 First-party bar-only widgets also carry manifests next to their QML files,
 e.g. `bar/widgets/Workspaces.manifest.json`. Rich popup widgets live in their
@@ -118,6 +119,10 @@ runs inside the long-lived `omarchy-shell` process, replacing the old
 App dock shown on floating workspaces, and hidden on tiled ones and behind a fullscreen window. Floating is not a Hyprland layout, so the dock reads each workspace's mode through `omarchy-hyprland-workspace-layout-current`, caches it, and is told to read again over `omarchy-shell omarchy.dock refresh` by the layout commands. `omarchy-shell omarchy.dock apps` toggles its grid of every app, and `omarchy-shell omarchy.dock searchApps <query>` opens it with a search typed in.
 
 Its settings live in the `dock:` subtree of `shell.json`: `position` (`top`, `bottom`, `left` or `right`) and `pinned` (desktop ids). A `shell.json` without pins uses the defaults. `omarchy dock` sets both.
+
+## Onboarding
+
+The first-login welcome page and the hands-on tour of the keys, opened by `omarchy onboarding`. A centered card holds the welcome checklist and the dialogs; the tour's lessons sit in a corner card that leaves the keyboard to Hyprland, and tick as the overlay sees the user's key presses take effect in Hyprland's events. It ends on a card made for the user, to save or copy as a picture. Its logic is plain JS under `onboarding/lib/`, tested without a shell. See [`docs/onboarding.md`](../../docs/onboarding.md).
 
 ## Omarchy menu
 

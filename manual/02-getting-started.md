@@ -59,6 +59,12 @@ There's no option to install without encryption. It's the safe, responsible choi
 
 For a machine that has to boot with nobody there to type the disk password, like a remote machine or one you've handed to an agent, turn on [Passwordless login](49-security.md#passwordless-login) instead.
 
+### The welcome page and the tour
+
+The first time you log in, a welcome page gets you online and up to date, helps you pick a coding agent, and shows you where every shortcut is listed. From there, _Start tour_ starts a short hands-on tour: you press the keys, and it ticks each one off as you do. Skip whatever you know already, or choose _Exit_ to go straight to your desktop.
+
+You can stop halfway. Log out in the middle and the tour picks up where you were at your next login. Quit it, and it stays away until you ask for it. Open it again any time from _Learn > Onboarding_ in the Omarchy menu (`Super + Space`), or with `omarchy onboarding`.
+
 ### Language
 
 Omarchy speaks 50 languages, the same set as omarchy.org, and English is the default. To switch, open the Omarchy menu and go to _Setup > Region > Language_, or run `omarchy language <code>` in a terminal (`omarchy language list` shows the codes). The menu, desktop, and Omarchy's own notifications change language immediately, and every app you open afterwards follows too. Apps that were already open switch once you restart them.

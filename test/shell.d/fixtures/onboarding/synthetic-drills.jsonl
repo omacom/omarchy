@@ -1,0 +1,36 @@
+# Hand-written walkthrough of every drill, shaped like the live events
+# recorded on Omarchy 4.0.4 and, for the layouts step, 4.5.
+# Menu: opens and closes.
+{"t":0,"kind":"keybindings","open":false}
+{"t":1,"kind":"hypr","line":"openlayer>>omarchy-menu"}
+{"t":900,"kind":"hypr","line":"closelayer>>omarchy-menu"}
+# Tiling: terminal, browser, split, focus.
+{"t":1500,"kind":"hypr","line":"openwindow>>a1,1,foot,foot"}
+{"t":1501,"kind":"hypr","line":"activewindowv2>>a1"}
+{"t":2500,"kind":"hypr","line":"openwindow>>b1,1,chromium,New Tab - Chromium"}
+{"t":2501,"kind":"hypr","line":"activewindowv2>>b1"}
+{"t":2800,"kind":"clients","windows":[{"addr":"a1","workspace":"1","x":0,"y":0,"width":960,"height":1080},{"addr":"b1","workspace":"1","x":960,"y":0,"width":960,"height":1080}]}
+{"t":3600,"kind":"clients","windows":[{"addr":"a1","workspace":"1","x":0,"y":0,"width":1920,"height":540},{"addr":"b1","workspace":"1","x":0,"y":540,"width":1920,"height":540}]}
+{"t":4200,"kind":"hypr","line":"activewindowv2>>a1"}
+# Layouts: scrolling, floating, the terminal minimized and back from the dock,
+# then tiling again.
+{"t":4300,"kind":"layout","mode":"dwindle"}
+{"t":4400,"kind":"layout","mode":"scrolling"}
+{"t":4500,"kind":"layout","mode":"floating"}
+{"t":4600,"kind":"hypr","line":"movewindowv2>>a1,-98,special:minimized"}
+{"t":4700,"kind":"hypr","line":"movewindowv2>>a1,1,1"}
+{"t":4800,"kind":"layout","mode":"dwindle"}
+# Window controls: float and back, full screen and back, close the browser.
+{"t":5000,"kind":"hypr","line":"changefloatingmode>>a1,1"}
+{"t":5600,"kind":"hypr","line":"changefloatingmode>>a1,0"}
+{"t":6200,"kind":"hypr","line":"fullscreen>>1"}
+{"t":6800,"kind":"hypr","line":"fullscreen>>0"}
+{"t":7400,"kind":"hypr","line":"closewindow>>b1"}
+# Workspaces: switch away and back, then send the terminal over.
+{"t":8000,"kind":"hypr","line":"workspacev2>>2,2"}
+{"t":8600,"kind":"hypr","line":"workspacev2>>1,1"}
+{"t":9200,"kind":"hypr","line":"movewindowv2>>a1,2,2"}
+# Shortcuts: Super + K.
+{"t":10000,"kind":"keybindings","open":true}
+{"t":10001,"kind":"hypr","line":"openlayer>>omarchy-menu"}
+{"t":11000,"kind":"hypr","line":"closelayer>>omarchy-menu"}
