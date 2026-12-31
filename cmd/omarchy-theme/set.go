@@ -164,7 +164,7 @@ func cmdSet(args []string, cio cmdIO) error {
 		return err
 	}
 	if len(ignoredStills) > 0 {
-		fmt.Fprintf(cio.stderr, "Not usable as wallpapers in %s:\n", userDir)
+		fmt.Fprintf(cio.stderr, "Not usable as images in %s:\n", userDir)
 		for _, item := range ignoredStills {
 			fmt.Fprintf(cio.stderr, "  %s\n", item)
 		}
@@ -676,7 +676,7 @@ func copyTree(srcDir, dstDir string, policy copyPolicy) ([]string, error) {
 			}
 
 			if info.Mode().IsRegular() {
-				if policy.stills != nil && strings.HasPrefix(relPath, "backgrounds/") && !reVideoExt.MatchString(name) {
+				if policy.stills != nil && (strings.HasPrefix(relPath, "backgrounds/") || strings.HasPrefix(relPath, "splash/")) && !reVideoExt.MatchString(name) {
 					// The shell would decode this one, so only its cleaned copy is staged.
 					if err := os.Remove(dstPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 						return err

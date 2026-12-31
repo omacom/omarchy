@@ -1072,6 +1072,8 @@ color7 = "#a9b1d6"
 	// 1b. If omarchy-theme-bg-clean fails or writes nothing, originals are never staged
 	// and control codes in wallpaper names are quoted before reaching stderr.
 	writeStub(t, emptyBin, "omarchy-theme-bg-clean", `echo "invalid image" >&2; exit 3`)
+	os.MkdirAll(filepath.Join(hostile, "splash"), 0o755)
+	os.WriteFile(filepath.Join(hostile, "splash/unlock.png"), []byte("bad\n"), 0o644)
 	os.WriteFile(filepath.Join(hostile, "backgrounds/\x1b]0;evil\a.png"), []byte("bad\n"), 0o644)
 	stderr, err = runSet("hostile")
 	if err != nil {
@@ -1080,13 +1082,20 @@ color7 = "#a9b1d6"
 	if fileExists(stagedPath("backgrounds/1-real.png")) {
 		t.Errorf("original wallpaper was staged when cleaner refused it")
 	}
+	if fileExists(stagedPath("splash/unlock.png")) {
+		t.Errorf("original splash picture was staged when cleaner refused it")
+	}
 	if !strings.Contains(stderr, "'backgrounds/1-real.png': invalid image") {
 		t.Errorf("stderr should report refused wallpaper with reason, got: %q", stderr)
+	}
+	if !strings.Contains(stderr, "'splash/unlock.png': invalid image") {
+		t.Errorf("stderr should report refused splash picture with reason, got: %q", stderr)
 	}
 	if strings.Contains(stderr, "\x1b") {
 		t.Errorf("stderr leaked raw escape byte from wallpaper name: %q", stderr)
 	}
 	os.Remove(filepath.Join(hostile, "backgrounds/\x1b]0;evil\a.png"))
+	os.RemoveAll(filepath.Join(hostile, "splash"))
 	writeStub(t, emptyBin, "omarchy-theme-bg-clean", `/bin/cp "$1" "$2"`)
 
 	// 1c. A refresh (OMARCHY_THEME_SKIP_BACKGROUND=1) that drops the active
