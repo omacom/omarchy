@@ -734,6 +734,7 @@
   "voice.installOfferText": "Po stiahnutí %2 GB bude Omi počuť %1. Odpovede sa zobrazia ako text.",
   "voice.installOfferVoice": "Po stiahnutí %2 GB bude Omi hovoriť %1. Dovtedy sa odpovede zobrazia ako text.",
   "voice.machineUnsupported": "Tento počítač nedokáže spustiť Omi",
+  "voice.memoryNeeded": "Omi potrebuje na spustenie 4 GB+ RAM",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Dobre, začíname odznova.",
   "voice.newConversationPhrases": "nová konverzácia|začať novú konverzáciu|začni novú konverzáciu|nový chat|začať nový chat|zabudni na túto konverzáciu|zabudni na našu konverzáciu",

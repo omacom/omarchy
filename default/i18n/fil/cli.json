@@ -725,6 +725,7 @@
   "voice.installOfferText": "Makakarinig si Omi ng %1 pagkatapos ng %2 GB na pag-download. Lalabas bilang text ang mga sagot.",
   "voice.installOfferVoice": "Makakapagsalita si Omi ng %1 pagkatapos ng %2 GB na pag-download. Hanggang noon, lalabas bilang text ang mga sagot.",
   "voice.machineUnsupported": "Hindi kayang patakbuhin ng makinang ito si Omi",
+  "voice.memoryNeeded": "Kailangan ni Omi ng 4GB+ RAM para tumakbo",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Sige, nagsisimula tayo nang panibago.",
   "voice.newConversationPhrases": "bagong pag-uusap|magsimula ng bagong pag-uusap|simulan ang bagong pag-uusap|bagong chat|magsimula ng bagong chat|kalimutan ang pag-uusap na ito|kalimutan ang ating pag-uusap",

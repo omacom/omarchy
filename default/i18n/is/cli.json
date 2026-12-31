@@ -725,6 +725,7 @@
   "voice.installOfferText": "Omi getur heyrt %1 eftir %2 GB niðurhal. Svör birtast sem texti.",
   "voice.installOfferVoice": "Omi getur talað %1 eftir %2 GB niðurhal. Þangað til birtast svör sem texti.",
   "voice.machineUnsupported": "Þessi vél getur ekki keyrt Omi",
+  "voice.memoryNeeded": "Omi þarf 4GB+ RAM til að keyra",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Í lagi, við byrjum upp á nýtt.",
   "voice.newConversationPhrases": "nýtt samtal|byrja nýtt samtal|hefja nýtt samtal|nýtt spjall|byrja nýtt spjall|gleymdu þessu samtali|gleymdu samtalinu okkar",
