@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "字体"
   },
-  "appearance.font.install": {
-    "label": "安装",
-    "title": "安装字体"
-  },
   "appearance.top-bar": {
     "label": "菜单栏"
   },
@@ -454,24 +450,6 @@
   },
   "install.editor": {
     "label": "编辑器"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "游戏"
@@ -1365,9 +1343,6 @@
   },
   "setup.region.edition.cn": {
     "label": "中国版"
-  },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
     "label": "Epic Games"

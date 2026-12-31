@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Fontti"
   },
-  "appearance.font.install": {
-    "label": "Asenna",
-    "title": "Asenna fontti"
-  },
   "appearance.top-bar": {
     "label": "Valikkopalkki"
   },
@@ -454,24 +450,6 @@
   },
   "install.editor": {
     "label": "Editori"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "Pelaaminen"
@@ -1365,9 +1343,6 @@
   },
   "setup.region.edition.cn": {
     "label": "Kiina"
-  },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
     "label": "Epic Games"
