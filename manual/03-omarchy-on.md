@@ -51,6 +51,8 @@ A virtual machine (VM) lets you try Omarchy inside the operating system you alre
 | VirtualBox | [You can run Omarchy inside that too](https://github.com/omacom/omarchy/discussions/176), but performance probably won't be great |
 | VMware Workstation on Windows 11 | [Omarchy has been set up inside of that as well](https://github.com/omacom/omarchy/discussions/572) |
 
+Already on Omarchy? Omamox runs more Omarchy machines inside it, which is handy for trying something out or giving an agent a computer of its own. Install it with `omarchy pkg add omamox`, then run `omarchy vm open`.
+
 You can also try Omarchy on a real PC without installing it: press `Space` on the installer's welcome screen, as described in [Installing Omarchy](02-getting-started.md).
 
 ## Something else!
