@@ -35,7 +35,8 @@ CREATE TABLE coverage (day TEXT PRIMARY KEY, first REAL NOT NULL, last REAL NOT 
   sandbox = None
   if exe:
     probe = subprocess.run([exe, '--unshare-all', '--die-with-parent', '--ro-bind', '/usr', '/usr',
-                            '--symlink', 'usr/lib', '/lib', '--proc', '/proc', '--dev', '/dev',
+                            '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib', '/lib64',
+                            '--proc', '/proc', '--dev', '/dev',
                             '/usr/bin/true'], capture_output=True, timeout=10)
     sandbox = exe if probe.returncode == 0 else None
   work = Path('/f') if sandbox else fixture
