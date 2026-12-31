@@ -779,7 +779,7 @@ def _start_command_model() -> tuple[subprocess.Popen, tuple[str, str, str]]:
   key = secrets.token_hex(16)
   proc = subprocess.Popen(
     ["setpriv", "--pdeathsig", "TERM", "llama-server", "--model", str(COMMAND_MODEL), "--host", "127.0.0.1", "--port", str(port),
-     "--ctx-size", "2048", "--parallel", "1", "--threads", str(max(1, min(8, (os.cpu_count() or 2) // 2))),
+     "--ctx-size", "1024", "--parallel", "1", "--threads", str(max(1, min(8, (os.cpu_count() or 2) // 2))),
      "--device", "none", "--cache-ram", "0", "--jinja"],  # the processor is fast enough, and leaves the graphics card alone
     stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
     env=os.environ | {"LLAMA_API_KEY": key},

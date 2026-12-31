@@ -1751,5 +1751,11 @@
   },
   "appearance.voice-effect.omi": {
     "label": "Omi"
+  },
+  "setup.users": {
+    "label": "ব্যবহারকারীরা"
+  },
+  "setup.users.add": {
+    "label": "যোগ করুন"
   }
 }

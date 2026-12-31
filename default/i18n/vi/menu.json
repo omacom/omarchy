@@ -1751,5 +1751,11 @@
   },
   "appearance.voice-effect.omi": {
     "label": "Omi"
+  },
+  "setup.users": {
+    "label": "Người dùng"
+  },
+  "setup.users.add": {
+    "label": "Thêm"
   }
 }
