@@ -77,10 +77,6 @@
       "phase": 1,
       "screen": "A corner card, clear of the floating windows and the dock.",
       "done_when": "The workspace went through floating and scrolling, a window was minimized and brought back, and the layout is back where it began.",
-      "requires": [
-        "omarchy-hyprland-workspace-layout-toggle",
-        "omarchy-hyprland-window-minimize"
-      ],
       "subtasks": [
         {
           "id": "floating",
@@ -182,9 +178,6 @@
       "phase": 2,
       "screen": "The card sits under Omarchy's own theme picker.",
       "done_when": "A theme is applied, or the user keeps theirs.",
-      "requires": [
-        "omarchy theme set"
-      ],
       "subtasks": [
         {
           "id": "open",

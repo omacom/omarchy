@@ -77,6 +77,10 @@ test("unknown keys are rejected", () => {
   throws(() => E.validateManifest(t), "unknown key 'hide_tracks'");
 });
 
+// The tour with a lesson that is passed over online.
+const PASSING = copy(MANIFEST);
+E.stepById(PASSING, "theme").skip_if = ["online"];
+
 test("unknown facts are rejected", () => {
   const m = copy(MINIMAL);
   m.steps.splice(1, 0, { id: "x", number: 1, phase: 0, title: "X", done_when: "y", skip_if: ["onlin"] });
@@ -104,14 +108,6 @@ test("welcome, finish and the card cannot have skip rules", () => {
     const m = copy(MINIMAL); m.steps[i].skip_if = ["online"];
     throws(() => E.validateManifest(m), "cannot have skip rules");
   });
-});
-
-test("requires must be a list of commands", () => {
-  const m = copy(MINIMAL);
-  m.steps.splice(1, 0, { id: "x", number: 1, phase: 0, title: "X", done_when: "y", requires: "nmcli" });
-  m.steps[2].number = 2;
-  m.steps[3].number = 3;
-  throws(() => E.validateManifest(m), "requires must be a list");
 });
 
 // ================================================================ state
@@ -291,18 +287,10 @@ test("after the layouts lesson only a workspace that didn't tile is put back", (
   eq(s.layouts, { 2: "scrolling" });
 });
 
-test("a missing command auto-skips its step and names it", () => {
-  const r = started({ online: true, missing: ["omarchy theme set"] });
-  const shown = r.walk();
-  ok(!shown.includes("theme"), shown.join(","));
-  eq(r.s.steps.theme, { outcome: "auto-skipped", at: NOW, reason: "command 'omarchy theme set' is missing" });
-});
-
-test("every requirement is collected once", () => {
-  const all = E.allRequirements(MANIFEST);
-  ok(all.includes("omarchy theme set"));
-  ok(all.includes("omarchy-hyprland-workspace-layout-toggle"), "the layouts step, new in Omarchy 4.5");
-  eq(all.length, new Set(all).size);
+test("a step its rule rules out is auto-skipped, with the reason", () => {
+  let s = E.start(PASSING, E.newState(NOW), ONLINE, NOW);
+  while (s.current !== "display") s = E.complete(PASSING, s, ONLINE, NOW);
+  eq(s.steps.theme, { outcome: "auto-skipped", at: NOW, reason: "already online" });
 });
 
 test("skipped steps are still to do", () => {
@@ -336,8 +324,7 @@ test("Back passes over steps the user never saw", () => {
   const r = started(ONLINE);
   r.done(); // super-key
   r.skip(); // menu
-  const facts = { online: true, missing: ["omarchy theme set"] };
-  while (r.current() !== "display") r.s = E.complete(MANIFEST, r.s, facts, NOW);
+  while (r.current() !== "display") r.s = E.complete(PASSING, r.s, ONLINE, NOW);
   eq(r.s.steps.theme.outcome, "auto-skipped");
   eq(E.previousStep(MANIFEST, r.s), "shortcuts", "theme was never shown");
   r.s = E.replay(MANIFEST, r.s, "menu", NOW);
@@ -708,7 +695,7 @@ test("the progress line counts only the lessons this user gets", () => {
   eq(E.along(MANIFEST, E.replay(MANIFEST, s, "menu", 5), ONLINE), null);
   eq(E.along(MANIFEST, E.complete(MANIFEST, s, ONLINE, 5), ONLINE), null, "none on the card");
   s = E.complete(MANIFEST, E.start(MANIFEST, E.newState(1), ONLINE, 2), ONLINE, 3);
-  eq(E.along(MANIFEST, s, { online: true, missing: ["omarchy theme set"] }).of, TUTORIAL.length - 1, "a step that will be passed over");
+  eq(E.along(PASSING, s, ONLINE).of, TUTORIAL.length - 1, "a step that will be passed over");
 });
 
 test("Omi has a short line for each step and each time onboarding steps aside", () => {

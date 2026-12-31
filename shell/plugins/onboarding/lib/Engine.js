@@ -22,10 +22,6 @@
 //   skip_if   auto-skip when any listed fact is true
 //   show_if   auto-skip unless every listed fact is true
 //   needs     defer (stays pending) while any listed fact is false
-//   requires  commands the step runs, as omarchy routes ("omarchy theme set")
-//             or programs ("nmcli"); facts.missing lists the ones not on this
-//             machine, and a step that needs one is auto-skipped with the
-//             command named in its reason
 //
 // Facts: online. A fact detection hasn't checked is null: skip_if and show_if
 // need a confirmed true, needs a confirmed false.
@@ -37,7 +33,7 @@ var STATE_VERSION = 1;
 
 var FACTS = ["online"];
 var STEP_KEYS = ["id", "number", "phase", "title", "goal", "screen", "done_when",
-        "skip_if", "show_if", "needs", "requires", "subtasks", "remember", "link", "cheer", "omi", "note"];
+        "skip_if", "show_if", "needs", "subtasks", "remember", "link", "cheer", "omi", "note"];
 // What Omi says: on arrival, and once the card is saved, copied, or neither.
 var OMI_KEYS = ["ask", "saved", "copied", "failed"];
 var SUBTASK_KEYS = ["id", "label", "keys"];
@@ -82,8 +78,6 @@ function validateManifest(m) {
         if (FACTS.indexOf(fact) < 0) fail("invalid manifest: step '" + step.id + "' uses unknown fact '" + fact + "'");
       });
     });
-    if (step.requires !== undefined && (!Array.isArray(step.requires) || step.requires.some(function (r) { return typeof r !== "string" || !r; })))
-      fail("invalid manifest: step '" + step.id + "' requires must be a list of commands");
     Object.keys(step.omi || {}).forEach(function (key) {
       if (OMI_KEYS.indexOf(key) < 0) fail("invalid manifest: step '" + step.id + "' omi has unknown key '" + key + "'");
     });
@@ -105,7 +99,7 @@ function validateManifest(m) {
 }
 
 function hasRules(step) {
-  return ["skip_if", "show_if", "needs", "requires"].some(function (k) { return (step[k] || []).length > 0; });
+  return ["skip_if", "show_if", "needs"].some(function (k) { return (step[k] || []).length > 0; });
 }
 
 function stepById(m, id) {
@@ -195,15 +189,6 @@ function currentStep(m, s) {
   if (s.replay) return stepById(m, s.replay);
   if (s.status === "in-progress" && s.current) return stepById(m, s.current);
   return null;
-}
-
-// Every command any step requires, for one availability check at startup.
-function allRequirements(m) {
-  var out = [];
-  m.steps.forEach(function (step) {
-    (step.requires || []).forEach(function (r) { if (out.indexOf(r) < 0) out.push(r); });
-  });
-  return out;
 }
 
 // Tutorial steps the finish screen lists as still to do: skipped or deferred.
@@ -425,11 +410,6 @@ function evaluate(step, facts) {
   for (i = 0; i < (step.skip_if || []).length; i++) {
     f = step.skip_if[i];
     if (factValue(f, facts) === true) return { show: false, outcome: "auto-skipped", reason: "already " + f };
-  }
-  var missing = (facts && facts.missing) || [];
-  for (i = 0; i < (step.requires || []).length; i++) {
-    if (missing.indexOf(step.requires[i]) >= 0)
-      return { show: false, outcome: "auto-skipped", reason: "command '" + step.requires[i] + "' is missing" };
   }
   for (i = 0; i < (step.needs || []).length; i++) {
     f = step.needs[i];

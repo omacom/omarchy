@@ -63,7 +63,7 @@ Item {
   property string statePath: defaultStatePath
   // The engine state. `state` itself belongs to Item.
   property var flow: null
-  property var facts: ({ online: null, missing: [] })
+  property var facts: ({ online: null })
   property string defaultBrowser: ""
   // Where Omarchy's bar is (shell.json), for the workspaces card.
   property string barPosition: "top"
@@ -1250,7 +1250,7 @@ Item {
     stdout: StdioCollector {
       onStreamFinished: {
         var lines = String(text || "").split("\n");
-        root.facts = { online: Drills.parseConnectivity(lines[0]), missing: [] };
+        root.facts = Object.assign({ online: Drills.parseConnectivity(lines[0]) }, root.factsOverride);
         root.defaultBrowser = String(lines[1] || "").trim();
         root.ssid = root.factsOverride.ssid !== undefined ? String(root.factsOverride.ssid) : String(lines[2] || "").trim();
         root.barPosition = String(lines[3] || "top").trim();
@@ -1258,20 +1258,6 @@ Item {
         root.updateSeen = String(lines[7] || "").trim() === "updating";
         root.agent = root.factsOverride.agent !== undefined ? String(root.factsOverride.agent)
                                   : Drills.parseAgent(lines[4]);
-        // Then check that every command a step needs exists.
-        checkProbe.command = [root.pluginDir + "/check.sh"].concat(Engine.allRequirements(root.steps));
-        checkProbe.running = true;
-      }
-    }
-  }
-
-  Process {
-    id: checkProbe
-    stdout: StdioCollector {
-      onStreamFinished: {
-        var missing = String(text || "").split("\n").filter(function (l) { return l !== ""; });
-        root.facts = Object.assign({}, root.facts, { missing: missing }, root.factsOverride);
-        if (missing.length) root.log("missing commands: " + missing.join(", "));
         if (root.pendingPayload) {
           var payload = root.pendingPayload;
           root.pendingPayload = null;
