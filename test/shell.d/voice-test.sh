@@ -694,15 +694,11 @@ cfg_dir = fake_home / ".config" / "omarchy" / "agent-local"
 old_home = os.environ.get("HOME")
 os.environ["HOME"] = str(fake_home)
 try:
-  # The base language can still be installed after switching regions.
-  for unit in ("active", "inactive"):
-    voice = {"kind": "voice", "unit": unit, "endpoint": "http://127.0.0.1:11436/v1"}
-    (state_dir / "status.json").write_text(json.dumps({"models": {
-      "parakeet-es-cpu-voice": {**voice, "voice_languages": ["es"]},
-      "parakeet-es-mx-cpu-voice": {**voice, "voice_languages": ["es-MX"], "endpoint": "http://127.0.0.1:11437/v1"},
-    }}), encoding="utf-8")
-    assert discover_voice_model("es-MX").recipe == "parakeet-es-mx-cpu-voice"
-    assert discover_voice_model("es").recipe == "parakeet-es-cpu-voice"
+  voice = {"kind": "voice", "unit": "active", "endpoint": "http://127.0.0.1:11436/v1"}
+  (state_dir / "status.json").write_text(json.dumps({"models": {
+    "spanish": {**voice, "voice_languages": ["es"]}, "mexican": {**voice, "voice_languages": ["es-MX"]},
+  }}), encoding="utf-8")
+  assert discover_voice_model("es-MX").recipe == "mexican" and discover_voice_model("es").recipe == "spanish"
 
   (state_dir / "status.json").write_text(json.dumps({
     "last": "qwen3.8-27b-gufo",

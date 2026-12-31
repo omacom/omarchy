@@ -120,20 +120,11 @@ def discover_voice_model(language: str = "en", *, allow_remote: bool = True) -> 
   status = _load_json(state_dir / "status.json")
   models = status.get("models") if status else None
   if isinstance(models, dict):
-    preferred, fallbacks = [], []
-    for recipe, entry in models.items():
-      if not isinstance(entry, dict) or entry.get("kind") != "voice":
+    voices = [(recipe, entry) for recipe, entry in models.items() if isinstance(entry, dict) and entry.get("kind") == "voice"]
+    # One for the region, such as es-MX, comes before one for the language.
+    for recipe, entry in sorted(voices, key=lambda voice: language not in _voice_languages(voice[1].get("voice_languages"))):
+      if not language_matches(_voice_languages(entry.get("voice_languages")), language):
         continue
-      languages = _voice_languages(entry.get("voice_languages"))
-      if not language_matches(languages, language):
-        continue
-      if "-" in language and language not in languages:
-        fallbacks.append((recipe, entry))
-      else:
-        preferred.append((recipe, entry))
-
-    # Let the region break ties within each readiness group.
-    for recipe, entry in preferred + fallbacks:
       unit = str(entry.get("unit") or "")
       if unit in ("installing", "removing"):
         continue
