@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Skrifttype"
   },
-  "appearance.font.install": {
-    "label": "Installer",
-    "title": "Installer skrifttype"
-  },
   "appearance.top-bar": {
     "label": "Menulinje"
   },
@@ -455,24 +451,6 @@
   "install.editor": {
     "label": "Editor"
   },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
-  },
   "install.gaming": {
     "label": "Spil"
   },
@@ -752,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1010,9 +985,6 @@
   },
   "update.kernel": {
     "label": "Kerne"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "Tastatur"
@@ -1368,9 +1340,6 @@
   },
   "setup.region.edition.cn": {
     "label": "Kina"
-  },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
     "label": "Epic Games"
@@ -1765,14 +1734,8 @@
   "setup.dictation.engine.dictate": {
     "label": "Omarchy"
   },
-  "setup.dictation.engine.hex": {
-    "label": "Hex"
-  },
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
-  },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
   },
   "learn.tour": {
     "label": "Rundtur med Omi"
@@ -1782,5 +1745,11 @@
   },
   "trigger.toggle.visible-hotkeys-off": {
     "label": "Synlige genvejstaster fra"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
   }
 }

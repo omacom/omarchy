@@ -1,6 +1,7 @@
 // What every built-in effect shares: its place in the lower-right corner, the
-// mist behind it, growing in and fading out, and the × to stop. An effect says
-// how big it is and draws itself.
+// mist behind it, growing in and fading out, the × to stop, and the double-click
+// that opens the conversation in a terminal. An effect says how big it is and
+// draws itself.
 import QtQuick
 import Quickshell
 import qs.Commons
@@ -22,6 +23,7 @@ Item {
   // function(ctx, hud, width, height)
   property var draw: null
   readonly property Item stopHitArea: stop
+  readonly property Item openHitArea: stage
 
   readonly property real presence: hud ? hud.presence : 0
   readonly property color ink: hud ? hud.ink : Commons.Color.popups.text
@@ -49,6 +51,7 @@ Item {
   }
 
   Item {
+    id: stage
     anchors.right: parent.right
     anchors.bottom: parent.bottom
     anchors.rightMargin: Style.space(12)
@@ -76,6 +79,11 @@ Item {
         ctx.clearRect(0, 0, width, height)
         effect.draw(ctx, effect.hud, width, height)
       }
+    }
+
+    MouseArea {
+      anchors.fill: parent
+      onDoubleClicked: Quickshell.execDetached(["omarchy-voice", "open"])
     }
 
     // Seen once it is pointed at.

@@ -110,6 +110,54 @@ const inMode = (slug, mode) => {
   return theme.modes[mode] ? mode : theme.mode;
 };
 
+// Only the pictures and fonts used by this mode's lock screen. The browser
+// asks for a part of the preview, never a path into the theme.
+const FONT_TYPES = { '.ttf': 'font/ttf', '.otf': 'font/otf', '.ttc': 'font/collection' };
+function lockFiles({ lock, shell }) {
+  const files = new Map();
+  const picture = (part, name) => {
+    if (typeof name === 'string' && /^(?:[\w-][\w .-]*\/)*[\w-][\w .-]*\.(png|svg)$/.test(name)) files.set(part, name);
+  };
+  const font = (part, name) => {
+    if (typeof name === 'string' && /^[\p{L}\p{N}_-][\p{L}\p{N}_ .-]*\.(ttf|otf|ttc)$/iu.test(name)) files.set(part, `fonts/${name}`);
+  };
+  if (!lock && !shell?.lock) return files;
+  font('font', shell?.font?.file);
+  picture('frame', shell?.lock?.frame_image);
+  if (lock?.layout === 'splash') picture('mark', 'splash/unlock.png');
+  if (!lock?.layout && Array.isArray(lock?.widgets) && lock.widgets.length <= 64) {
+    lock.widgets.forEach((widget, i) => {
+      if (widget?.id === 'picture') picture(String(i), widget.image);
+      if (['clock', 'date'].includes(widget?.id)) font(String(i), widget.font);
+    });
+  }
+  return files;
+}
+
+const revision = stat => `${stat.ino}-${stat.ctimeMs}`;
+
+function lockAssets(slug, mode, settings) {
+  const files = lockFiles(settings);
+  if (!files.size) return;
+  const dir = isContainedDir(THEMES_DIR, slug);
+  const assets = {};
+  const urls = new Map();
+  for (const [part, name] of files) {
+    try {
+      if (!urls.has(name)) {
+        const file = path.join(dir, name);
+        const stat = fs.lstatSync(file);
+        if (!stat.isFile() || fs.realpathSync.native(file) !== file) continue;
+        // Share one URL between widgets using the same font. A picture
+        // redrawn under the same name, on the other hand, gets a new URL.
+        urls.set(name, `/lock-asset?${new URLSearchParams({ theme: slug, mode, part, v: revision(stat) })}`);
+      }
+      assets[part] = urls.get(name);
+    } catch {}
+  }
+  return assets;
+}
+
 const wallpaperDir = (slug, picked) => (picked ? path.join(THEMES_DIR, slug, 'backgrounds') : path.join(CANDIDATES_DIR, slug));
 
 // A theme can come from a git repo, so neither a folder of images nor an image
@@ -203,54 +251,6 @@ function appliedMode(slug) {
   }
 }
 
-// Only the pictures and fonts used by this mode's lock screen. The browser
-// asks for a part of the preview, never a path into the theme.
-const FONT_TYPES = { '.ttf': 'font/ttf', '.otf': 'font/otf', '.ttc': 'font/collection' };
-function lockFiles({ lock, shell }) {
-  const files = new Map();
-  const picture = (part, name) => {
-    if (typeof name === 'string' && /^(?:[\w-][\w .-]*\/)*[\w-][\w .-]*\.(png|svg)$/.test(name)) files.set(part, name);
-  };
-  const font = (part, name) => {
-    if (typeof name === 'string' && /^[\p{L}\p{N}_-][\p{L}\p{N}_ .-]*\.(ttf|otf|ttc)$/iu.test(name)) files.set(part, `fonts/${name}`);
-  };
-  if (!lock && !shell?.lock) return files;
-  font('font', shell?.font?.file);
-  picture('frame', shell?.lock?.frame_image);
-  if (lock?.layout === 'splash') picture('mark', 'splash/unlock.png');
-  if (!lock?.layout && Array.isArray(lock?.widgets) && lock.widgets.length <= 64) {
-    lock.widgets.forEach((widget, i) => {
-      if (widget?.id === 'picture') picture(String(i), widget.image);
-      if (['clock', 'date'].includes(widget?.id)) font(String(i), widget.font);
-    });
-  }
-  return files;
-}
-
-const revision = stat => `${stat.ino}-${stat.ctimeMs}`;
-
-function lockAssets(slug, mode, settings) {
-  const files = lockFiles(settings);
-  if (!files.size) return;
-  const dir = isContainedDir(THEMES_DIR, slug);
-  const assets = {};
-  const urls = new Map();
-  for (const [part, name] of files) {
-    try {
-      if (!urls.has(name)) {
-        const file = path.join(dir, name);
-        const stat = fs.lstatSync(file);
-        if (!stat.isFile() || fs.realpathSync.native(file) !== file) continue;
-        // Share one URL between widgets using the same font. A picture
-        // redrawn under the same name, on the other hand, gets a new URL.
-        urls.set(name, `/lock-asset?${new URLSearchParams({ theme: slug, mode, part, v: revision(stat) })}`);
-      }
-      assets[part] = urls.get(name);
-    } catch {}
-  }
-  return assets;
-}
-
 function listThemes() {
   let names = [];
   try { names = fs.readdirSync(THEMES_DIR).sort(); } catch {}
@@ -273,8 +273,9 @@ function listThemes() {
         modes: Object.fromEntries(Object.entries(modes).map(([name, { palette, settings }]) => {
           const wallpapers = listWallpapers(slug, name);
           const available = candidates.filter(candidate => !wallpapers.some(image => samePicture(slug, candidate, image)));
-          return [name, { palette, settings, wallpapers, candidates: available, lockAssets: lockAssets(slug, name, settings) }];
+          return [name, { palette, settings, wallpapers, candidates: available }];
         })),
+        lockAssets: Object.fromEntries(Object.entries(modes).map(([name, { settings }]) => [name, lockAssets(slug, name, settings)])),
         applied: appliedMode(slug),
         undoDepth: undoStacks.get(slug)?.length || 0,
       };

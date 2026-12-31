@@ -357,7 +357,7 @@ blur = true
   const splash = path.join(full, 'splash');
   fs.mkdirSync(splash);
   execFileSync('magick', ['-size', '16x16', 'xc:red', path.join(splash, 'unlock.png')]);
-  const mark = (await fullTheme()).modes.dark.lockAssets?.mark;
+  const mark = (await fullTheme()).lockAssets.dark?.mark;
   assert.ok(mark, 'a lock screen has its own unlock picture');
   const image = await fetch(ready.shellOrigin + mark, { headers });
   assert.deepEqual(Buffer.from(await image.arrayBuffer()), fs.readFileSync(path.join(splash, 'unlock.png')));

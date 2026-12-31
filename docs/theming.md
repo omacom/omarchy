@@ -675,9 +675,9 @@ colors = "#00c000 #ffe000 #ff3030"
 
 | Key | What it sets |
 | --- | --- |
-| `shape` | `halo`, the default, `ribbons`, `bars` (glossy tubes), `blocks` (squares, as on an old equalizer) or `orb` (a glass ball of colored water) |
-| `colors` | One to three colors. `bars` run from the first in the middle to the last at the sides, `blocks` from the first at the bottom to the last at the top, and the water in an `orb` from the first at the bottom to the last at the top. Without it, the accent and its neighbors |
-| `size` | How wide it is, 48 to 400 pixels. Every shape has its own default: 104 for `halo` and `orb`, 128 for `bars` and `blocks`, 220 for `ribbons` |
+| `shape` | `halo`, the default, `ribbons`, `bars` (glossy tubes), `blocks` (squares, as on an old equalizer), `orb` (a glass ball of colored water), `clippy` (a paper clip with eyes) or `omi` (the Omarchy logo with a face) |
+| `colors` | One to three colors. `bars` run from the first in the middle to the last at the sides, `blocks` from the first at the bottom to the last at the top, and the water in an `orb` from the first at the bottom to the last at the top. A `clippy` is made of the first and holds paper of the last. `omi` is drawn in the middle one, with its mouth and the voice in its ears in the last. Without it, the accent and its neighbors |
+| `size` | How wide it is, 48 to 400 pixels. Every shape has its own default: 104 for `halo`, `orb` and `clippy`, 118 for `omi`, 128 for `bars` and `blocks`, 220 for `ribbons` |
 | `speed` | How fast it moves on its own, from 0 to 3. 1 by default. At 0 it moves only with the user's voice, and stands still while Omi thinks and speaks |
 
 In a `theme.toml` the section is `[shell.omi]`, where `colors` can also name palette colors. A shape the user picked with `omarchy voice effect <name>` wins over the theme's, until they pick `auto`.
@@ -752,7 +752,7 @@ The icon theme lives in the config rather than the theme, so `omarchy-theme-set-
 
 ## A theme's own icons, screensaver and fonts
 
-A theme can hold an `icons/` folder, laid out as an icon set, as it can hold [cursors](#in-place-of-the-users-own). It is used in place of the picked set while the theme is on, and the pick is kept and comes back with the next theme. Nothing is mixed: an app the theme draws no icon for shows its packaged one. They are only pictures, so a theme from a git repo can ship them, without its symlinks.
+A theme can hold an `icons/` folder, laid out as an icon set, as it can hold [cursors](#in-place-of-the-users-own). It is used in place of the picked set while the theme is on, and the pick is kept and comes back with the next theme. An app the theme draws no icon for shows its packaged one, or the one from the set it names under [`[icons]`](#themetoml): the folder goes over that set icon by icon. They are only pictures, so a theme from a git repo can ship them, without its symlinks.
 
 A `screensaver/` folder is shown in place of the picked screensaver in the same way. It has no code to run either, only a shader or a movie: [screensavers.md](screensavers.md#a-themes-own) says what goes in it.
 

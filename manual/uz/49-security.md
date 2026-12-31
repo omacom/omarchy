@@ -1,221 +1,221 @@
 # Xavfsizlik
 
-Omarchy xavfsizlikka nihoyatda jiddiy yondashadi. Bu siz _Haqiqiy ish_ni _Haqiqiy dunyo_da bajarish uchun ishlatishingiz mumkin bo'lgan operatsion tizim bo'lishi mo'ljallangan, bunda noutbukni yo'qotish xavfsizlik bo'yicha favqulodda holatga olib kelmasligi kerak. Tayyor holatda, siz hech narsa sozlashingiz shart bo'lmasdan:
+Omarchy xavfsizlikka nihoyatda jiddiy yondashadi. Bu _Haqiqiy Dunyoda_ _Haqiqiy Ish_ qilish uchun ishlata oladigan operatsion tizim bo'lishi kerak, bu yerda noutbukni yo'qotish xavfsizlik bo'yicha favqulodda holatga olib kelmasligi kerak. Hech narsani sozlashingizga hojat qoldirmay, qutidan chiqishi bilanoq:
 
 - **Joriy Omarchy ISO tizimingiz va fayllaringizni shifrlaydi.** U Linuxning standart disk shifrlashi bo'lgan LUKSdan foydalanadi. Agar kompyuteringiz yo'qolsa yoki o'g'irlansa, disk parolingiz fayllaringizni himoya qiladi. Eski o'rnatishlar shifrlashsiz sozlangan bo'lishi mumkin.
-- **Xavfsizlik devori yoqilgan.** Uy tarmog'iga kerak bo'lgan ozgina narsadan tashqari, kiruvchi barcha trafik bloklanadi. [Xavfsizlik devori](#the-firewall)ga qarang.
-- **Xavfsizlik tuzatishlari tezda yetib keladi.** Omarchy qurilgan distributiv bo'lgan Arch rolling distributivdir, shuning uchun har qanday zaiflik uchun tuzatish paketlangan zahoti mavjud bo'ladi. `omarchy update` ni ishga tushiring va u sizda bo'ladi.
-- **Dasturiy ta'minotingiz manbalarning qisqa ro'yxatidan keladi.** [Dasturiy ta'minotingiz qayerdan kelishi](#where-your-software-comes-from)ga qarang.
+- **Firewall yoqilgan.** Barcha kiruvchi trafik bloklanadi, uy tarmog'iga kerak bo'lgan kichik istisnolardan tashqari. Qarang: [firewall](#the-firewall).
+- **Xavfsizlik tuzatishlari tezda yetib keladi.** Omarchy asoslangan Arch distributivi rolling distributivdir, shuning uchun har qanday zaiflik uchun tuzatish paketlanishi bilanoq mavjud bo'ladi. `omarchy update` ni ishga tushiring va u sizda bo'ladi.
+- **Dasturiy ta'minotingiz qisqa manbalar ro'yxatidan keladi.** Qarang: [dasturiy ta'minotingiz qayerdan keladi](#where-your-software-comes-from).
 
-Ushbu bobning qolgan qismi siz o'zgartira oladigan narsalar haqida: parollaringiz, mashina ularni qachon so'rashi, mashinani boshqaga qanday topshirish va Secure Boot. Barmoq izi va FIDO2 orqali kirish uchun [apparat autentifikatsiyasi](38-hardware-authentication.md)ga qarang.
+Ushbu bobning qolgan qismi siz o'zgartira oladigan narsalar haqida: parollaringiz, mashina ularni qachon so'rashi, mashinani boshqaga topshirish va Secure Boot. Barmoq izi va FIDO2 yordamida kirish uchun qarang: [apparat orqali autentifikatsiya](38-hardware-authentication.md).
 
 ## Parollaringizni o'zgartirish
 
-Shifrlangan o'rnatishda ikkita parol bor: biri yuklanishda diskni ochadi, ikkinchisi kirish va `sudo` uchun. O'rnatish ularni bir xil qiladi, Omarchy menyusidagi (`Super + Space`) _Yangilash > Parol_ esa ikkalasini birga o'zgartiradi, shuning uchun ular bir xil bo'lib qoladi. U joriy disk parolini, keyin yangi parolni so'raydi, disk parolini o'zgartiradi, keyin kirish parolingizni unga mos qilib o'rnatadi.
+Shifrlangan o'rnatishda ikkita parol bor: biri yuklanishda drayvni ochadi, ikkinchisi kirish va `sudo` uchun. Sozlash ularni bir xil qiladi va Omarchy menyusidagi (`Super + Space`) _Update > Password_ ikkalasini birgalikda o'zgartiradi, shuning uchun ular bir xil bo'lib qoladi. U joriy drayv parolini, keyin yangi parolni so'raydi, drayv parolini o'zgartiradi va keyin kirish parolingizni unga mos qilib o'rnatadi.
 
-- Disk shifrlashi yo'q mashinada u faqat kirish parolingizni o'zgartiradi.
-- Agar o'zgartirish uzilib qolsa, _Yangilash > Parol_ ni yana ishga tushiring. U hozir diskni ochadigan parolni so'raydi, o'zgartirishni tugatadi va kirish parolingizni unga o'rnatadi.
-- Boshqa shifrlangan disk parolini o'zgartirish uchun terminalda `omarchy drive password` ni ishga tushiring.
+- Drayv shifrlashi bo'lmagan mashinada u faqat kirish parolingizni o'zgartiradi.
+- Agar o'zgartirish uzilib qolsa, _Update > Password_ ni yana ishga tushiring. U hozir drayvni ochadigan parolni so'raydi, o'zgartirishni tugatadi va kirish parolingizni unga o'rnatadi.
+- Boshqa shifrlangan drayvning parolini o'zgartirish uchun terminalda `omarchy drive password` ni ishga tushiring.
 
 ## Parolsiz sudo
 
-Ba'zida `sudo` so'rashdan to'xtashini xohlaysiz, ko'pincha AI agent siz uchun uzoq muddatli tizim ishini bajarayotganda. _Sozlash > Xavfsizlik > Parolsiz Sudo_ buni yoqadi va u siz o'chirmaguningizcha, qayta yuklanishlarda ham yoniq qoladi. Ogohlantirish belgisi, aksariyat mavzularda qizil, butun vaqt davomida yuqori paneldagi boshqa ko'rsatkichlar yonida turadi. Uni bosing yoki parolsiz sudo ni o'chirish uchun buyruqni yana ishga tushiring. Terminaldan bu `omarchy security passwordless sudo`.
+Ba'zan `sudo` ning so'rashdan to'xtashini xohlaysiz, ko'pincha AI agenti siz uchun tizim ishining uzoq qismini bajarayotganda. _Setup > Security > Passwordless Sudo_ buni yoqadi va u siz o'chirmaguningizcha, qayta yuklanishlarda ham yoqilgan holicha qoladi. Butun vaqt davomida yuqori paneldagi boshqa indikatorlar yonida, aksariyat mavzularda qizil rangda bo'ladigan ogohlantirish belgisi turadi. Parolsiz sudoni o'chirish uchun uni bosing yoki buyruqni yana ishga tushiring. Terminaldan bu `omarchy security passwordless sudo`.
 
 Agar buyruq avtorizatsiya yoki tozalash xatosi haqida xabar bersa, qayta urinishdan oldin uni hal qiling: xato parolsiz sudo o'chirilganini anglatmaydi.
 
-Bu borada ko'zingiz ochiq bo'lsin: u yoniq bo'lganda, sizning foydalanuvchingiz sifatida ishlaydigan har qanday narsa so'ralmasdan root sifatida har qanday ishni qila oladi. Aynan shuning uchun u kerak va aynan shu uning xavfi hamdir.
+Bunga ochiq ko'z bilan qarang: u yoqilgan vaqtda, foydalanuvchingiz sifatida ishlaydigan har qanday narsa so'ralmasdan root sifatida har qanday ishni qila oladi. Aynan shuning uchun u kerak, va aynan xavf ham shunda.
 
 ## Disk qulfi
 
-TPM 2.0 xavfsizlik chipiga ega kompyuterda _Sozlash > Xavfsizlik > Disk qulfi_ shifrlangan diskingizni ushbu kompyuterga bog'laydi. Siz hali ham ishga tushirishda o'sha disk parolini kiritasiz, lekin u faqat chip bilan birga ishlaydi, shuning uchun kimdir diskni chiqarib olsa yoki nusxalasa, uni faqat parol bilan ocha olmaydi. Yangi o'rnatish odatda kompyuter qo'llab-quvvatlaganda buni o'zi yoqadi, lekin siz o'zingiz tayyorlagan shifrlangan diskda uni o'chirilgan holatda qoldiradi.
+TPM 2.0 xavfsizlik chipiga ega kompyuterda _Setup > Security > Disk Lock_ shifrlangan diskingizni ushbu kompyuterga bog'laydi. Siz hali ham ishga tushirishda o'sha disk parolini kiritasiz, lekin u faqat chip bilan birgalikda ishlaydi, shuning uchun diskni chiqarib olgan yoki undan nusxa ko'chirgan kishi uni faqat parol bilan ocha olmaydi. Yangi o'rnatish odatda kompyuter qo'llab-quvvatlaganda buni o'zi yoqadi, lekin siz o'zingiz tayyorlagan shifrlangan diskda uni o'chiq qoldiradi.
 
-Uni yoqish sizga tiklash kalitini beradi, agar diskda allaqachon bittasi bo'lmasa. Uni parol menejeringizda saqlang: chip qachondir qayta o'rnatilsa yoki almashtirilsa, u diskni ochadi. Uni o'chirish uchun yana Disk qulfi ni tanlang, buni diskni boshqa kompyuterga ko'chirishdan yoki anakartni almashtirishdan oldin qilishingiz kerak. Terminalda `omarchy security tpm` ham xuddi shuni qiladi.
+Uni yoqish sizga tiklash kalitini beradi, diskda allaqachon bittasi bo'lmasa. Uni parol menejeringizda saqlang: agar chip qachonlardir qayta o'rnatilsa yoki almashtirilsa, u diskni ochadi. Uni o'chirish uchun Disk Lock ni yana tanlang, diskni boshqa kompyuterga ko'chirishdan yoki anakartni almashtirishdan oldin shunday qilishingiz kerak. Terminalda `omarchy security tpm` xuddi shuni qiladi.
 
 ## Parolsiz kirish
 
-Ba'zi mashinalar disk parolini kiritadigan hech kim bo'lmasdan ishga tushishi kerak: masofaviy mashina, uy serveri yoki siz agentga topshirgan mashina. _Sozlash > Xavfsizlik > Parolsiz kirish_ diskni ochadigan kalitni yuklash obraziga joylaydi, shuning uchun mashina to'g'ridan-to'g'ri ish stolingizga yuklanadi. Uyqudan uyg'onishda ham parolingizni so'rash to'xtaydi. U o'sha belgini bossangiz yoki uni o'chirish uchun yana ishga tushirmaguningizcha yoniq qoladi, yuqori panelda ogohlantirish belgisi bilan, bu kalitni diskdan olib tashlaydi.
+Ba'zi mashinalar disk parolini kiritadigan hech kim bo'lmagan holda ishga tushishi kerak: uzoqdagi mashina, uy serveri yoki agentga topshirgan mashina. _Setup > Security > Passwordless Login_ diskni ochadigan kalitni yuklash tasviriga joylashtiradi, shuning uchun mashina to'g'ridan-to'g'ri ish stolingizga yuklanadi. Uyqudan uyg'onish yoki bo'sh ekran ham parolingizni so'rashdan to'xtaydi, shuning uchun sizdan faqat ekranni o'zingiz qulflaganingizda so'raladi. U siz shu belgini bosmaguningizcha yoki uni o'chirish uchun yana ishga tushirmaguningizcha yuqori paneldagi ogohlantirish belgisi bilan yoqilgan holicha qoladi, bu kalitni diskdan olib tashlaydi.
 
-U yoniq bo'lganda, shifrlash endi mashinani uni olib ketgan odamdan himoya qilmaydi: kalit u bilan birga yuradi. Uni faqat kerak bo'lgan vaqt davomida yoqing. (Bunday mashinalarni qo'lsiz o'rnatish uchun [qarovsiz o'rnatishlar](06-unattended-installs.md)ga qarang.)
+U yoqilgan vaqtda, shifrlash endi mashinani uni olib ketgan kishidan himoya qilmaydi: kalit u bilan birga yuradi. Uni faqat kerak bo'lgan vaqtdagina yoqing. (Bunday mashinalarni qo'lsiz o'rnatish uchun qarang: [kuzatuvsiz o'rnatishlar](06-unattended-installs.md).)
 
 ## SSH kalitlari
 
-TPM, 2016-yildan beri aksariyat noutbuklarga o'rnatilgan xavfsizlik chipiga ega har bir kompyuter o'zining o'sha chipga bog'langan SSH kalitiga ega bo'lishi mumkin. Hech qanday maxfiy narsa kompyuterlaringiz o'rtasida hech qachon nusxalanmaydi va noutbukni yo'qotish bitta kalitni olib tashlashni anglatadi. Ushbu kompyuterning ochiq kalitini ko'rish uchun `omarchy security ssh key` ni ishga tushiring. Birinchi marta u bittasini yaratadi.
+TPM, 2016 yildan beri aksariyat noutbuklarga o'rnatilgan xavfsizlik chipiga ega har bir kompyuterning o'sha chipga bog'langan o'z SSH kaliti bo'lishi mumkin. Hech qanday maxfiy narsa kompyuterlaringiz orasida hech qachon ko'chirilmaydi va noutbukni yo'qotish bitta kalitni olib tashlashni anglatadi. Ushbu kompyuterning ochiq kalitini ko'rish uchun `omarchy security ssh key` ni ishga tushiring. Birinchi marta u bittasini yaratadi.
 
-Kalit parol iborasisiz yoki so'rovsiz ishlaydi va uning fayli boshqa har qanday mashinada foydasiz, shuning uchun uni nusxalab boshqa joyda ishlatib bo'lmaydi. Ushbu kompyuterda siz sifatida ishlaydigan dastur u ishlayotgan vaqtda hali ham undan foydalanishi mumkin. TPM kalitlari Ed25519 emas, ECDSA bo'lib, GitHub va OpenSSH ikkalasi ham buni qabul qiladi.
+Kalit parol iborasisiz yoki so'rovsiz ishlaydi va uning fayli boshqa har qanday mashinada foydasiz, shuning uchun uni ko'chirib olib, boshqa joyda ishlatib bo'lmaydi. Ushbu kompyuterda siz sifatida ishlaydigan dastur u ishlayotgan vaqtda undan hali ham foydalana oladi. TPM kalitlari Ed25519 emas, ECDSA bo'lib, GitHub ham, OpenSSH ham buni qabul qiladi.
 
-Apple Silicon Mac kabi TPM yo'q kompyuter Omarchy dan kalit olmaydi. O'zingiznikini parol iborasi bilan olib keling.
+Apple Silicon Mac kabi TPM bo'lmagan kompyuter Omarchydan kalit olmaydi. O'zingiznikini parol iborasi bilan olib keling.
 
-Kalitni kompyuterlaringiz o'rtasida ishlatish uchun SSH menyusida Publish va Revoke ni ko'rsatish uchun `gh auth login` bilan kiring.
+Kalitni kompyuterlaringiz orasida ishlatish uchun SSH menyusida Publish va Revoke ni ko'rsatish maqsadida `gh auth login` bilan kiring.
 
-1. Har bir kompyuterda _Sozlash > Xavfsizlik > SSH > Publish Key to GitHub_ ni tanlang yoki `omarchy security ssh publish` ni ishga tushiring. Agar hali kalit bo'lmasa, u kalit yaratadi, uni nusxalaydi va uni qo'shish uchun GitHub sahifasini ochadi. Uni kompyuter nomi bilan sarlavhalang, shunda ularni bir-biridan ajrata olasiz. Bu sizga SSH orqali `git push` qilish imkonini ham beradi.
-2. Kirishni xohlagan kompyuterda _Sozlash > Xavfsizlik > SSH > Allow Logins_ ni tanlang va kalitlaringizni GitHub dan olishni tanlang.
-3. Kompyuter qo'shsangiz yoki uni iste'foga chiqarsangiz, kiradigan kompyuterlarda _Sozlash > Xavfsizlik > SSH > Sync Keys from GitHub_ ni tanlang (yoki `omarchy security ssh sync` ni ishga tushiring). U o'shandan beri e'lon qilingan kalitlarni qo'shadi va GitHub dan o'chirganlaringizni olib tashlaydi. Qo'lda qo'shgan kalitlaringiz tegilmasdan qoladi. Har bir hisob uning GitHub hisob ID siga biriktirilgan, shuning uchun agar boshqa birov qachondir foydalanuvchi nomingizni egallab olsa, sync ularning kalitlarini kiritishdan ko'ra rad etadi. O'z hisobingiz nomini o'zgartirgandan keyin yangi nomni sync qiling.
+1. Har bir kompyuterda _Setup > Security > SSH > Publish Key to GitHub_ ni tanlang yoki `omarchy security ssh publish` ni ishga tushiring. Agar hali kalit bo'lmasa, u bittasini yaratadi, undan nusxa ko'chiradi va uni qo'shish uchun GitHub sahifasini ochadi. Uni kompyuter nomi bilan sarlavhalang, shunda ularni bir-biridan ajrata olasiz. Shuningdek, shu narsa sizga SSH orqali `git push` qilish imkonini beradi.
+2. Kirishni xohlagan kompyuteringizda _Setup > Security > SSH > Allow Logins_ ni tanlang va kalitlaringizni GitHubdan olishni tanlang.
+3. Kompyuter qo'shganingizda yoki uni iste'foga chiqarganingizda, kiradigan kompyuterlarda _Setup > Security > SSH > Sync Keys from GitHub_ ni tanlang (yoki `omarchy security ssh sync` ni ishga tushiring). U shu vaqtdan beri chop etilgan kalitlarni qo'shadi va GitHubdan o'chirganlaringizni olib tashlaydi. Qo'lda qo'shgan kalitlaringizga tegilmaydi. Har bir hisob uning GitHub hisob ID siga biriktirilgan, shuning uchun agar boshqa birov qachonlardir foydalanuvchi nomingizni egallab olsa, sinxronlash ularning kalitlarini kiritgandan ko'ra rad etadi. O'z hisobingiz nomini o'zgartirgandan keyin yangi nomni sinxronlang.
 
-Kompyuterni iste'foga chiqarish yoki yo'qotganingizni uzish uchun _Sozlash > Xavfsizlik > SSH > Revoke Key on GitHub_ ni tanlang (yoki `omarchy security ssh revoke` ni ishga tushiring). U GitHub dagi kalitlaringiz sahifasini ochadi va ushbu kompyuterning barmoq izini ko'rsatadi, shunda siz to'g'ri kalitni o'chirishingiz mumkin, keyin 3-qadamdagidek sync qiling. Agar GitHub hisobingizdagi oxirgi kalitni o'chirsangiz, sync sizni tashqarida qoldirishdan ko'ra rad etadi, shuning uchun uning `github:` qatorini `~/.ssh/authorized_keys` dan qo'lda olib tashlang.
+Kompyuterni iste'foga chiqarish yoki yo'qotganingizning aloqasini uzish uchun _Setup > Security > SSH > Revoke Key on GitHub_ ni tanlang (yoki `omarchy security ssh revoke` ni ishga tushiring). U GitHubdagi kalitlaringiz sahifasini ochadi va ushbu kompyuterning barmoq izini ko'rsatadi, shunda siz to'g'risini o'chirishingiz mumkin, keyin 3-bosqichdagidek sinxronlang. Agar GitHub hisobingizdagi oxirgi kalitni o'chirib tashlasangiz, sinxronlash sizni tashqarida qoldirgandan ko'ra rad etadi, shuning uchun `~/.ssh/authorized_keys` dan uning `github:` qatorini qo'lda olib tashlang.
 
-Agar sync qilingan hisobdagi har bir kalitda allaqachon mahalliy SSH cheklovlari bo'lsa, sync uning GitHub hisob ID sini `~/.ssh/authorized_keys` dagi `# omarchy-ssh-sync` izohida yozib qo'yadi. Cheklangan kalitlaringizni saqlab qolgan holda sync ni to'xtatish uchun o'sha izohni olib tashlang.
+Agar sinxronlangan hisobdagi har bir kalit allaqachon mahalliy SSH cheklovlariga ega bo'lsa, sinxronlash uning GitHub hisob ID sini `~/.ssh/authorized_keys` dagi `# omarchy-ssh-sync` izohida qayd etadi. Cheklangan kalitlaringizni saqlab qolgan holda sinxronlashni to'xtatish uchun shu izohni olib tashlang.
 
-GitHub bir yil davomida u bilan ishlatilmagan kalitlarni olib tashlaydi. Faqat boshqa kompyuterlaringizga kiradigan kompyuter shu tarzda tushib qoladi va keyingi sync uning kirishini olib tashlaydi.
+GitHub u bilan bir yil davomida ishlatilmagan kalitlarni olib tashlaydi. Faqat boshqa kompyuterlaringizga kiradigan kompyuter shu tarzda tushib qoladi va keyingi sinxronlash uning kirishini olib tashlaydi.
 
 ## SSH agenti
 
-TPM ga ega kompyuterda Omarchy tayyor holatda SSH agentini ishga tushiradi: ushbu kompyuter kalitini ushlab turadigan TPM agenti. `ssh-add` bilan qo'shadigan boshqa kalitlaringiz uning orqasidagi OpenSSH ning o'z agentiga boradi, shuning uchun bitta agent ikkalasiga ham xizmat qiladi va siz kalitning parol iborasini har kirishda bir marta kiritasiz.
+TPM ga ega kompyuterda Omarchy SSH agentini qutidan chiqishi bilanoq ishga tushiradi: ushbu kompyuterning kalitini saqlaydigan TPM agenti. `ssh-add` bilan qo'shadigan boshqa kalitlaringiz uning ortidagi OpenSSHning o'z agentiga boradi, shuning uchun bitta agent ikkalasiga ham xizmat qiladi va siz kalitning parol iborasini har kirishda bir marta kiritasiz.
 
-Agar siz oldinroq eski gcr agentini o'rnatgan bo'lsangiz, Omarchy uni tegmasdan qoldirdi. O'tish uchun _Sozlash > Xavfsizlik > SSH > Switch to TPM_ ni tanlang, keyin chiqing va qayta kiring. U ushbu kompyuterning kalitini yaratadi va agar `~/.ssh/config` ssh ni gcr ga yuborsa, u o'sha qatorni TPM agentiga yo'naltiradi va eski faylni `~/.ssh/config.bak` sifatida saqlaydi. gcr kalitlar halqangizdan ochadigan kalitni ochish uchun har bir kirishdan keyin `ssh-add path/to/private-key` ni ishga tushiring.
+Agar oldin eski gcr agentini o'rnatgan bo'lsangiz, Omarchy unga tegmagan. Ko'chirish uchun _Setup > Security > SSH > Switch to TPM_ ni tanlang, keyin chiqing va qayta kiring. U ushbu kompyuterning kalitini yaratadi va agar `~/.ssh/config` ssh ni gcr ga yuborsa, u o'sha qatorni TPM agentiga yo'naltiradi va eski faylni `~/.ssh/config.bak` sifatida saqlaydi. gcr kalitlar halqangizdan ochadigan kalitni ochish uchun har kirishdan keyin `ssh-add path/to/private-key` ni ishga tushiring.
 
-Agar SSH uchun 1Password dan foydalansangiz, uning `~/.ssh/config` dagi `IdentityAgent` qatori ssh ni ushbu kompyuter kalitidan o'tkazib yuboradi va `omarchy security ssh key` shuni aytadi. TPM kalitini ishlatish uchun o'sha qatorni olib tashlang yoki ikkalasini ham saqlang: `~/.config/systemd/user/ssh-tpm-agent.service.d/10-omarchy.conf` TPM agenti 1Password kalitlariga ham yetishi uchun qanday qilishni ko'rsatadi.
+Agar SSH uchun 1Passworddan foydalansangiz, `~/.ssh/config` dagi uning `IdentityAgent` qatori ssh ni ushbu kompyuterning kalitidan o'tkazib yuboradi va `omarchy security ssh key` shuni aytadi. TPM kalitidan foydalanish uchun o'sha qatorni olib tashlang yoki ikkalasini ham saqlang: `~/.config/systemd/user/ssh-tpm-agent.service.d/10-omarchy.conf` TPM agentiga 1Password kalitlariga ham yetishiga qanday ruxsat berishni ko'rsatadi.
 
-## Xavfsizlik devori
+## Firewall
 
-Xavfsizlik devori sukut bo'yicha yoqilgan va bir nechta istisnolardan tashqari kiruvchi barcha trafikni bloklaydi:
+Firewall sukut bo'yicha yoqilgan va barcha kiruvchi trafikni bloklaydi, bir nechta istisnolardan tashqari:
 
-| Kirishga ruxsat berilgan | Nima uchun |
+| Ruxsat berilgan kiruvchi | Sababi |
 | --- | --- |
 | 53317-port | [LocalSend](https://localsend.org/) fayl almashish |
-| Multicast DNS (5353-port) | Printerlar va tarmog'ingizdagi boshqa qurilmalarga bir-birini topish imkonini beradi. U shuningdek kompyuteringiz nomini o'sha yerda e'lon qiladi. |
-| Ping, DHCP va UPnP aniqlash | UFW ning standart ruxsatlari, jumladan routeringizdan manzil olish |
-| Docker konteynerlaridan DNS so'rovlari | Faqat Docker bridge manzilida (172.17.0.1), kompyuterning o'z resolverida, Docker konteynerlariga beradigan xususiy manzil diapazonlaridan qabul qilinadi |
+| Multicast DNS (5353-port) | Tarmog'ingizdagi printerlar va boshqa qurilmalarning bir-birini topishiga imkon beradi. Shuningdek, u yerda kompyuteringiz nomini e'lon qiladi. |
+| Ping, DHCP va UPnP aniqlash | UFWning standart ruxsatlari, jumladan routeringizdan manzil olish |
+| Docker konteynerlaridan DNS so'rovlari | Faqat Docker ko'prigi manzilida (172.17.0.1), kompyuterning o'z resolverida, Docker o'z konteynerlariga beradigan shaxsiy manzil diapazonlaridan qabul qilinadi |
 
-Ochiq bo'lishini kutishingiz mumkin bo'lgan yana ikkita narsa qulflangan:
+Yana ikkita narsa siz ochiq bo'lishini kutishingiz mumkin bo'lgan holatda qulflangan:
 
-- **SSH o'chirilgan**, siz uni _Sozlash > Xavfsizlik > SSH > Allow Logins_ orqali yoqmaguningizcha, bu SSH kalitingizni avtorizatsiya qiladi, parol bilan kirishlarni o'chiradi va shundan keyingina 22-portni ochadi (brute force ga qarshi tezlik cheklangan). Xuddi shu menyudagi _Stop Logins_ uni yana o'chiradi.
-- **Docker tasodifan portlarni dunyoga ocha olmaydi.** Omarchy konteynerlaringiz oshkor bo'lib qolmasligi uchun [ufw-docker](https://github.com/chaifeng/ufw-docker) sozlamasidan foydalanadi.
+- **SSH o'chiq** bo'lib, siz uni _Setup > Security > SSH > Allow Logins_ orqali yoqmaguningizcha shunday qoladi, bu SSH kalitingizga ruxsat beradi, parol bilan kirishlarni o'chiradi va faqat shundan keyin 22-portni ochadi (brutforsga qarshi tezlik cheklangan). Xuddi shu menyudagi _Stop Logins_ uni yana o'chiradi.
+- **Docker tasodifan dunyoga portlarni ocha olmaydi.** Omarchy konteynerlaringiz oshkor bo'lib qolmasligi uchun [ufw-docker](https://github.com/chaifeng/ufw-docker) sozlamasidan foydalanadi.
 
 ## Dasturiy ta'minotingiz qayerdan keladi
 
-Sukut bo'yicha Omarchy faqat Arch ning o'z core/extra/multilib repozitoriylaridagi (ARM mashinalarida Arch Linux ARM ning) paketlarga va o'zining Omarchy Package Repository siga tayanadi. Siz AUR dan dasturiy ta'minot o'rnatishingiz mumkin, lekin asosiy o'rnatish buni qilmaydi. Faqat bir nechta ixtiyoriy o'rnatishlar, masalan uchinchi tomon brauzerlari, AUR dan oladi.
+Sukut bo'yicha, Omarchy faqat Archnning o'z core/extra/multilib repozitoriylaridagi (ARM mashinalarida Arch Linux ARMning) va o'zining Omarchy Package Repositorysidagi paketlarga tayanadi. O'rnatilgan brauzer va muharrir o'rnatuvchilari ham ushbu repozitoriy'lardan foydalanadi. Siz hali ham _Install > AUR_ yordamida AURdan dasturiy ta'minot o'rnatishingiz mumkin.
 
-Omarchy ning tarqatish infratuzilmasi (ISO lar, Omarchy paketlari, Arch mirrori) Cloudflare ning CDN ida, uning DDoS himoyasi ortida joylashgan, bu uni mavjud holda saqlaydi. Hamma narsa imzolangan, [imzolash kalitlari](#signing-keys)ga qarang.
+Omarchyning tarqatish infratuzilmasi (ISOlar, Omarchy paketlari, Arch ko'zgusi) Cloudflare CDNida, uning DDoS himoyasi ortida joylashtirilgan, bu uni mavjud holda saqlaydi. Hammasi imzolangan, qarang: [imzo kalitlari](#signing-keys).
 
-## O'zingiz allaqachon ishlatgan mashinani boshqaga berish
+## Ishlatib bo'lingan mashinani boshqaga topshirish
 
-Agar mashinangizni boshqa birovga topshirayotgan bo'lsangiz, uni qayta o'rnatishingiz shart emas. Omarchy menyusida _Olib tashlash > Zavod sozlamalariga qaytarish_ ni ishga tushiring, tasdiqlash uchun `reset` deb yozing, so'ralsa disk shifrlash parolingizni kiriting va qayta yuklang.
+Agar mashinangizni boshqa birovga topshirayotgan bo'lsangiz, uni qayta o'rnatishingiz shart emas. Omarchy menyusida _Remove > Factory Reset_ ni ishga tushiring, tasdiqlash uchun `reset` deb yozing, so'ralsa drayv shifrlash parolingizni kiriting va qayta yuklang.
 
-Bu har bir foydalanuvchi hisobini va `/home` dagi hamma narsani o'chiradi, o'rnatishdan beri qilgan barcha paketlaringiz va tizim o'zgarishlaringizni tashlab yuboradi va mashina identifikatorini tozalaydi: tarmoq ulanishlari, host kalitlari va hammasini. Qayta yuklanadigan narsa birinchi yuklashdagi sozlash ustasi bo'lib, yangi egasi o'z ismini va parolini kiritishga tayyor, bu shuningdek shifrlangan bo'lsa diskni ham ochadi.
+Bu har bir foydalanuvchi hisobini va `/home` dagi hamma narsani o'chirib tashlaydi, o'rnatishdan beri qilgan barcha paketlar va tizim o'zgarishlarini tashlab yuboradi hamda mashinaning identifikatorini tozalaydi: tarmoq ulanishlari, host kalitlari va hammasi. Orqaga qaytadigan narsa birinchi yuklashdagi sozlash ustasi bo'lib, yangi egasining o'z nomi va parolini kiritishga tayyor, bu shuningdek, agar shifrlangan bo'lsa, drayvni ham ochadi.
 
-Avval bilish kerak bo'lgan uch narsa:
+Avval bilish kerak bo'lgan uchta narsa:
 
-- U o'rnatuvchi oladigan asosiy [snapshot](48-system-snapshots.md)ni tiklash orqali ishlaydi, shuning uchun u faqat Omarchy ISO dan o'rnatilgan mashinalarda mavjud.
-- Zavod sozlamalariga qaytarish xavfsiz o'chirish emas. Shifrlanmagan diskda u fayllaringizni o'chiradi, shifrlangan diskda esa u yerda bo'lgan narsani qayta shifrlamasdan parolni o'zgartiradi. Agar ma'lumotlar nozik bo'lsa, qayta o'rnatish va mashinani topshirishdan oldin disk ishlab chiqaruvchisining xavfsiz o'chirish tartibidan foydalaning.
-- Agar Secure Boot ni yoqqan bo'lsangiz, qayta o'rnatishdan oldin [uni o'chiring](#turn-off-secure-boot). Secure Boot uchun systemd-boot ga ko'chirilgan mashina asl bootloader iga qaytadi, shuning uchun uning keyingi egasi Secure Boot ni boshidan sozlaydi.
+- U o'rnatuvchi oladigan asosiy [oniy nusxa](48-system-snapshots.md)ni tiklash orqali ishlaydi, shuning uchun u faqat Omarchy ISOdan o'rnatilgan mashinalarda mavjud.
+- Zavod holatiga qaytarish xavfsiz o'chirish emas. Shifrlanmagan drayvda u fayllaringizni o'chiradi va shifrlanganida u mavjud narsalarni qayta shifrlamasdan parolni o'zgartiradi. Agar ma'lumotlar maxfiy bo'lgan bo'lsa, mashinani qayta o'rnatish va topshirishdan oldin drayv ishlab chiqaruvchisining xavfsiz o'chirish protsedurasidan foydalaning.
+- Agar Secure Bootni yoqqan bo'lsangiz, qayta o'rnatishdan oldin [uni o'chiring](#turn-off-secure-boot). Secure Boot uchun systemd-bootga ko'chirilgan mashina o'zining asl bootloaderiga qaytadi, shuning uchun uning keyingi egasi Secure Bootni boshidan sozlaydi.
 
-## Imzolash kalitlari
+## Imzo kalitlari
 
-Har bir Omarchy ISO va paketi imzolangan, shuning uchun siz yuklab olgan narsangiz Omarchy e'lon qilgan narsa ekanini tekshirishingiz mumkin. Barcha ISO imzolari va Omarchy repo paketlari uchun ochiq kalit `40DFB630FF42BCFFB047046CF0134EE680CAC571` ([openpgp.org da tekshirish](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). `omarchy/omarchy-keyring` paketi ham uni o'z ichiga oladi va kelajakdagi har qanday kalit o'zgarishi mashinangizga shunday yetib keladi.
+Har bir Omarchy ISO va paketi imzolangan, shuning uchun siz yuklab olgan narsangiz Omarchy chop etgan narsa ekanini tekshirishingiz mumkin. Barcha ISO imzolari va Omarchy repo paketlari uchun ochiq kalit `40DFB630FF42BCFFB047046CF0134EE680CAC571` ([openpgp.orgda tekshirish](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). `omarchy/omarchy-keyring` paketi ham uni o'z ichiga oladi va kelajakdagi har qanday kalit o'zgarishi mashinangizga shu tarzda yetib keladi.
 
-Har qanday ISO relizi uchun imzoni uning URL iga `.sig` qo'shish orqali topishingiz mumkin, masalan `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig`, `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig` yoki `https://iso.omarchy.org/omarchy-x.x.x-snapdragon.iso.sig`. Xitoy nashrining ISO lari uning o'rniga `omarchy-cn` bilan boshlanadi, masalan `https://iso.omarchy.cn/omarchy-cn-x.x.x-x86.iso.sig`.
+Har qanday ISO relizi uchun imzoni uning URLiga `.sig` qo'shish orqali topishingiz mumkin, masalan `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig`, `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig` yoki `https://iso.omarchy.org/omarchy-x.x.x-snapdragon.iso.sig`. Xitoy nashrining ISOlari o'rniga `omarchy-cn` bilan boshlanadi, masalan `https://iso.omarchy.cn/omarchy-cn-x.x.x-x86.iso.sig`.
 
 ## Secure Boot
 
-Secure Boot kompyuteringizga Omarchy ni ishga tushiradigan bootloader (kichik dastur) va kernel boshlanishidan oldin imzolanganini tekshirish imkonini beradi, shuning uchun buzilgan hech narsa yuklanishda yuklana olmaydi. Sizga u kundalik foydalanish uchun kerak emas, lekin ba'zi o'yinlarga kerak, masalan [Fortnite](23-gaming.md#fortnite).
+Secure Boot kompyuteringizga bootloader (Omarchyni ishga tushiradigan kichik dastur) va yadro ularni ishga tushirishdan oldin imzolanganligini tekshirishni buyuradi, shuning uchun buzilgan hech narsa yuklanishda yuklana olmaydi. U sizga kundalik foydalanish uchun kerak emas, lekin ba'zi o'yinlarga kerak, masalan [Fortnite](23-gaming.md#fortnite).
 
-U aksariyat Intel va AMD PC larda va TPM 2.0, ARM SMMU va imzolangan ARM64 kerneliga (`linux-omarchy-efi-signed`, masalan qo'llab-quvvatlanadigan Snapdragon noutbuklari) ega UEFI ARM64 mashinalarida ishlaydi. U Mac larda, Raspberry Pi da, Steam Deck da yoki TPM 2.0 yoki UEFI Secure Boot kalitlarini boshqarish yo'q ARM mashinalarida mavjud emas.
+U aksariyat Intel va AMD kompyuterlarida hamda TPM 2.0, ARM SMMU va imzolangan ARM64 yadrosi (`linux-omarchy-efi-signed`, masalan qo'llab-quvvatlanadigan Snapdragon noutbuklari) bo'lgan UEFI ARM64 mashinalarida ishlaydi. U Maclarda, Raspberry Pida, Steam Deckda yoki TPM 2.0 yoki UEFI Secure Boot kalitlarini boshqarishi bo'lmagan ARM mashinalarida mavjud emas.
 
-Uni sozlashning eng oson yo'li Omarchy menyusidagi (`Super + Space`) _Sozlash > Xavfsizlik > Secure Boot_ bo'lib, u sizni sozlash bo'ylab yo'naltiradi va har bir qayta yuklashdan keyin qayta ochiladi. Agar o'sha menyu elementi yo'q bo'lsa, Secure Boot ushbu o'rnatishda mavjud emas. Quyidagi qadamlar qo'lda qilingan xuddi shu narsa. MSI platalarida shuningdek [Secure Boot ni yoqish](#turn-on-secure-boot)ning 4-qadamidagi firmware presetini tekshiring.
+Uni o'rnatishning eng oson yo'li Omarchy menyusidagi (`Super + Space`) _Setup > Security > Secure Boot_ bo'lib, u sizni sozlash orqali olib boradi va har bir qayta yuklashdan keyin qayta ochiladi. Agar o'sha menyu elementi u yerda bo'lmasa, Secure Boot ushbu o'rnatishda mavjud emas. Quyidagi bosqichlar xuddi shu ishni qo'lda bajarishdir. MSI platalarida, shuningdek [Secure Bootni yoqish](#turn-on-secure-boot) ning 4-bosqichidagi proshivka oldindan o'rnatilgan sozlamasini tekshiring.
 
-Bir nechta qadamlar UEFI sozlamalaringizda, ilgari BIOS deb atalgan firmware sozlash ekranida sodir bo'ladi. `systemctl reboot --firmware-setup` to'g'ridan-to'g'ri unga qayta yuklanadi.
+Bir nechta bosqichlar UEFI sozlamalaringizda, ilgari BIOS deb atalgan proshivka sozlash ekranida amalga oshadi. `systemctl reboot --firmware-setup` to'g'ridan-to'g'ri unga qayta yuklanadi.
 
 ### Boshlashdan oldin
 
 Nimadan voz kechishingizni biling:
 
-- Secure Boot yoniq bo'lganda qishki uyqu ishlamaydi.
-- Ba'zi eski snapshot larni tiklab bo'lmaydi.
+- Secure Boot yoqilgan vaqtda gibernatsiya ishlamaydi.
+- Ba'zi eski oniy nusxalarni tiklab bo'lmaydi.
 
 Keyin bularning har birini tekshiring:
 
-- **Windows BitLocker bilanmi?** UEFI sozlamalaringizda biror narsani o'zgartirishdan oldin [BitLocker ni to'xtatib turing](#windows-and-bitlocker).
-- **Yangilanganmi?** `omarchy update` ni ishga tushiring va u so'rasa qayta yuklang.
-- **TPM 2.0 va IOMMU yoqilganmi?** UEFI sozlamalaringizda **TPM 2.0**, kompyuteringizdagi xavfsizlik chipini (ko'pincha Intel PTT yoki AMD fTPM deb ataladi) va qurilmalar xotirada nimalarga yetishi mumkinligini to'sadigan **IOMMU** ni (Intel VT-d yoki AMD-Vi) yoqing.
-- **Secure Boot kalitlarini tozalay olasizmi?** UEFI sozlamalaringiz sizga imkon berishi kerak. Ba'zi noutbuklar, masalan ko'plab Razer Blade lar, imkon bermaydi va hali Secure Boot dan foydalana olmaydi.
-- **Hali MBR disk bilan Limine damisiz?** Omarchy Secure Boot uchun systemd-boot ga o'tishidan oldin, EFI tizim bo'limingizni ushlab turadigan disk GPT dan foydalanishi kerak. Agar u MBR (`dos`) ni topsa, o'tish o'zgarishlar qilishdan oldin to'xtaydi.
-- **Qaysi bootloader?** `omarchy boot backend` ni ishga tushiring. Agar u `limine` desa, siz quyidagi qadamlar o'rniga menyudan foydalanishingiz kerak, chunki u avval kompyuteringizni Secure Boot kerak bo'lgan bootloader bo'lgan systemd-boot ga ko'chiradi. Bu ikki marta qayta yuklashni oladi va uni bekor qilib bo'lmaydi. Ko'chirish eski snapshot laringizni o'chiradi va Windows yuklash menyusidan tushib qolishi mumkin, shuning uchun boshlashdan oldin kompyuteringizning o'z yuklash menyusi Windows ni ishga tushira olishiga ishonch hosil qiling.
+- **BitLockerli Windowsmi?** UEFI sozlamalaringizda biror narsani o'zgartirishdan oldin [BitLockerni to'xtatib turing](#windows-and-bitlocker).
+- **Yangilanganmi?** `omarchy update` ni ishga tushiring va u sizdan so'rasa qayta yuklang.
+- **TPM 2.0 va IOMMU yoqilganmi?** UEFI sozlamalaringizda kompyuteringizdagi xavfsizlik chipi bo'lgan **TPM 2.0** ni (ko'pincha Intel PTT yoki AMD fTPM deb ataladi) va qurilmalar xotirada nimaga yeta olishini to'sib qo'yadigan **IOMMU** ni (Intel VT-d yoki AMD-Vi) yoqing.
+- **Secure Boot kalitlarini tozalay olasizmi?** UEFI sozlamalaringiz sizga bunga ruxsat berishi kerak. Ko'plab Razer Bladelar kabi ba'zi noutbuklar bunga ruxsat bermaydi va hali Secure Bootdan foydalana olmaydi.
+- **Hali MBR diskli Liminedamisiz?** Omarchy Secure Boot uchun systemd-bootga o'tishidan oldin, EFI tizim bo'limingizni saqlaydigan disk GPTdan foydalanishi kerak. Agar u MBR (`dos`) ni topsa, o'tish o'zgarishlar qilishdan oldin to'xtaydi.
+- **Qaysi bootloader?** `omarchy boot backend` ni ishga tushiring. Agar u `limine` desa, quyidagi bosqichlar o'rniga menyudan foydalanishingiz kerak, chunki u avval kompyuteringizni Secure Bootga kerak bo'lgan bootloader bo'lgan systemd-bootga ko'chiradi. Bu ikkita qayta yuklashni oladi va uni bekor qilib bo'lmaydi. Ko'chirish eski oniy nusxalaringizni o'chiradi va Windows yuklash menyusidan tushib qolishi mumkin, shuning uchun boshlashdan oldin kompyuteringizning o'z yuklash menyusi Windowsni ishga tushira olishiga ishonch hosil qiling.
 
-### Secure Boot ni yoqish
+### Secure Bootni yoqish
 
-1. Kompyuteringiz tayyormi tekshiring.
+1. Kompyuteringiz tayyormi yoki yo'qligini tekshiring.
 
    ```bash
    sudo omarchy boot secure --check
    ```
 
-   Agar u hech narsa chiqarmasa, siz tayyorsiz. Agar u muammo haqida xabar bersa, uni tuzating ([Muammolarni bartaraf etish](#troubleshooting)ga qarang) va tekshiruvni yana ishga tushiring.
+   Agar u hech narsa chop etmasa, siz tayyorsiz. Agar u muammo haqida xabar bersa, uni tuzating (qarang: [Muammolarni bartaraf etish](#troubleshooting)) va tekshiruvni yana ishga tushiring.
 
-2. Agar siz allaqachon Omarchy Secure Boot ni sozlagan va uning kalitlarini saqlagan bo'lsangiz yoki kalitlaringizni `sbctl` bilan boshqarsangiz, 3-qadamga o'ting. Agar boshqa maxsus Secure Boot kalitlariga tayansangiz, shu yerda to'xtang va o'sha kalitlarni boshqaradigan odam bilan tekshiring. Ularni o'zgartirish boshqa operatsion tizim yuklanishini to'xtatishi mumkin. Aks holda, `systemctl reboot --firmware-setup` bilan UEFI sozlamalaringizga qayta yuklang va Setup Mode ga kirish uchun quyida firmware ingiz uchun qadamlarni bajaring. Yakuniy o'zgarishlaringizni saqlang va Omarchy ni yuklang.
+2. Agar siz allaqachon Omarchy Secure Bootni o'rnatgan va uning kalitlarini saqlagan bo'lsangiz yoki kalitlaringizni `sbctl` bilan boshqarsangiz, 3-bosqichga o'ting. Agar siz boshqa maxsus Secure Boot kalitlariga tayansangiz, shu yerda to'xtang va o'sha kalitlarni boshqaradigan kishi bilan tekshiring. Ularni o'zgartirish boshqa operatsion tizimning yuklanishini to'xtatishi mumkin. Aks holda, `systemctl reboot --firmware-setup` bilan UEFI sozlamalaringizga qayta yuklang va Setup Modega kirish uchun quyidagi proshivkangiz uchun bosqichlarni bajaring. Yakuniy o'zgarishlaringizni saqlang va Omarchyni yuklang.
 
-3. Omarchy ga qaytib, Secure Boot kalitlarini ro'yxatga oling:
+3. Omarchyga qaytgach, Secure Boot kalitlarini ro'yxatga oling:
 
    ```bash
    sudo omarchy boot secure enable
    ```
 
-   Snapdragon X2 HP OmniBook Ultra 14 da `systemctl reboot --firmware-setup` bilan to'g'ridan-to'g'ri UEFI sozlamalariga qayta yuklang va Omarchy ni yuklashdan oldin **Secure Boot** ni **Enabled** qilib o'rnating. **Clear All Secure Boot Keys** dan keyingi birinchi yuklashda HP firmware yangi ro'yxatga olingan kalitlarni bir marta o'chirib yuborishi mumkin (hatto to'g'ridan-to'g'ri UEFI ga kirganda ham); agar UEFI hali ham **Platform Key: Not Enrolled** ni ko'rsatsa, saqlamasdan chiqing, yana bir marta ro'yxatga oling, keyin UEFI da **Secure Boot** ni yoqing. Boshqa modellarda oddiy tarzda qayta yuklang.
+   Snapdragon X2 HP OmniBook Ultra 14 da `systemctl reboot --firmware-setup` bilan to'g'ridan-to'g'ri UEFI sozlamalariga qayta yuklang va Omarchyni yuklashdan oldin **Secure Boot** ni **Enabled** ga o'rnating. **Clear All Secure Boot Keys** dan darhol keyingi birinchi yuklashda HP proshivkasi yangi ro'yxatga olingan kalitlarni bir marta o'chirib tashlashi mumkin (hatto to'g'ridan-to'g'ri UEFIga kirganda ham); agar UEFI hali ham **Platform Key: Not Enrolled** ni ko'rsatsa, saqlamasdan chiqing, yana bir marta ro'yxatga oling, keyin UEFIda **Secure Boot** ni yoqing. Boshqa modellarda oddiy tarzda qayta yuklang.
 
-4. Aksariyat kompyuterlar bundan keyin Secure Boot ni o'zlari yoqadi. Agar sizniki yoqmasa, uni UEFI sozlamalaringizda yoqing. ASUS platalarida shuningdek **OS Type** ni **Windows UEFI Mode** qilib o'rnating.
+4. Aksariyat kompyuterlar shundan keyin Secure Bootni o'zlari yoqadilar. Agar sizniki yoqmasa, uni UEFI sozlamalaringizda yoqing. ASUS platalarida, shuningdek **OS Type** ni **Windows UEFI Mode** ga o'rnating.
 
-   MSI platalarida, agar UEFI sozlamalaringizda **Secure Boot Preset** opsiyasi bo'lsa, Secure Boot avtomatik yoqilgan bo'lsa ham uning **Maximum Security** qilib o'rnatilganiga ishonch hosil qiling. Agar BitLocker ni to'xtatib turgan bo'lsangiz, uni davom ettirishdan oldin buni qiling. **Hardware/OS Compatibility** preset i imzo tekshiruvlaridan o'ta olmaydigan yuklash komponentlariga ruxsat berishi mumkin.
+   MSI platalarida, agar UEFI sozlamalaringizda **Secure Boot Preset** opsiyasi bo'lsa, Secure Boot avtomatik yoqilgan bo'lsa ham, uning **Maximum Security** ga o'rnatilganligiga ishonch hosil qiling. Agar BitLockerni to'xtatib turgan bo'lsangiz, buni uni davom ettirishdan oldin bajaring. **Hardware/OS Compatibility** oldindan o'rnatilgan sozlamasi imzo tekshiruvlaridan o'ta olmaydigan yuklash komponentlariga ruxsat berishi mumkin.
 
-5. U ishlayotganini tekshiring. Har bir qator `PASS` deyishi kerak:
+5. U ishlayotganini tekshiring. Har bir qatorda `PASS` deyilishi kerak:
 
    ```bash
    sudo omarchy boot secure status
    ```
 
-6. Agar BitLocker ni to'xtatib turgan bo'lsangiz, Windows ga yuklang va [uni qayta yoqing](#windows-and-bitlocker).
+6. Agar BitLockerni to'xtatib turgan bo'lsangiz, Windowsga yuklang va [uni qayta yoqing](#windows-and-bitlocker).
 
 ### Secure Boot kalitlarini tozalash
 
-Setup Mode ga kirish uchun firmware ingiz uchun qadamlaridan foydalaning. Boshqa brendlarda **barcha** Secure Boot kalitlarini tozalaydigan opsiyani tanlang. Faqat o'sha qadamlar talab qilgandagina **Restore Factory Keys** ni tanlang. **Reset All Keys** va **Reset BIOS Defaults** dan saqlaning. Menyu nomlari modellar orasida farq qiladi, shuning uchun opsiyani topa olmasangiz kompyuteringiz qo'llanmasini tekshiring.
+Setup Modega kirish uchun proshivkangiz uchun bosqichlardan foydalaning. Boshqa brendlarda **barcha** Secure Boot kalitlarini tozalaydigan opsiyani tanlang. **Restore Factory Keys** ni faqat o'sha bosqichlar talab qilganda tanlang. **Reset All Keys** va **Reset BIOS Defaults** dan saqlaning. Menyu nomlari modellar orasida farq qiladi, shuning uchun agar opsiyani topa olmasangiz, kompyuteringiz qo'llanmasini tekshiring.
 
-| Brend | Uni qayerdan topish mumkin |
+| Brend | Qayerdan topiladi |
 |---|---|
-| **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management_: **Custom Mode** ni yoqing, keyin **Delete All Keys**. Custom Mode ni yoniq qoldiring. InsydeH2O _Security_ menyusiga ega modellarda (masalan XPS 13 DX13260), **Secure Boot** ni **Enabled** qilib o'rnating, **Select Secure Mode** ni **Audit Mode** qilib o'rnating, keyin _Expert Key Management_ ostida **Custom Mode** ni yoqing va **Delete all Keys** ni **YES** qilib o'rnating; qayta yuklashda ko'rsatilgan har qanday tasdiqlash kodini qabul qiling. [Muammolarni bartaraf etish](#troubleshooting)ga qarang. Agar ishga tushirishda ekran ish stoli grafik kartasi bilan qora bo'lib qolsa, monitorni uning o'rniga anakartga ulang. |
+| **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management_: **Custom Mode** ni yoqing, keyin **Delete All Keys**. Custom Mode ni yoqilgan holda qoldiring. InsydeH2O _Security_ menyusi bo'lgan modellarda (masalan, XPS 13 DX13260), **Secure Boot** ni **Enabled** ga, **Select Secure Mode** ni **Audit Mode** ga o'rnating, keyin _Expert Key Management_ ostida **Custom Mode** ni yoqing va **Delete all Keys** ni **YES** ga o'rnating; qayta yuklashda ko'rsatilgan har qanday tasdiqlash kodini qabul qiling. Qarang: [Muammolarni bartaraf etish](#troubleshooting). Agar shundan keyin grafik kartali ish stolida ishga tushirishda ekran qora bo'lib qolsa, monitorni o'rniga anakartga ulang. |
 | **Lenovo / ThinkPad** | _Security > Secure Boot_: **Clear All Secure Boot Keys**. Ba'zi modellarda **Reset to Setup Mode** ularning hammasini tozalamaydi. |
-| **ASUS** | _Boot > Secure Boot_: **Secure Boot Mode** ni **Custom** qilib o'rnating, keyin _Key Management > Clear Secure Boot Keys_. |
-| **MSI** | _Settings > Security > Secure Boot_: **Secure Boot Mode** ni **Custom** qilib o'rnating, **Provision Factory Default Keys** ni o'chiring, keyin _Key Management > Delete All Secure Boot Variables_. |
-| **Gigabyte / AORUS** | _Boot > Secure Boot_: **Secure Boot Mode** ni **Custom** qilib o'rnating, keyin _Key Management > Reset to Setup Mode_. Agar u **Reset without saving** ni taklif qilsa, yo'q deb javob bering. |
-| **ASRock** | _Security > Secure Boot_: **Secure Boot Mode** ni **Custom** qilib o'rnating, keyin _Key Management > Clear Secure Boot Keys_. |
-| **HP / OMEN** | _Security > Secure Boot Configuration_ (yoki OmniBook da _Boot Options_): **Clear All Secure Boot Keys**, keyin qayta yuklaganingizda tasdiqlang. |
-| **Framework** | _Security > Secure Boot > PK Options_: faqat **Platform Key (PK)** ni o'chiring. PK ni o'chirayotganda **Enforce Secure Boot** ni boricha qoldiring. **Erase all Secure Boot Settings** dan saqlaning, bu ta'sirlangan firmware da Secure Boot holatini Linux dan yashirishi mumkin. Agar siz allaqachon kalitlarni o'chirgan bo'lsangiz, **Enforce Secure Boot** ni o'chiring, **Restore Secure Boot to Factory Settings** ni tanlang, keyin saqlang va Omarchy ni bir marta yuklang. PK ni o'chirish uchun firmware ga qayting va Omarchy o'z kalitlarini ro'yxatga olmaguncha **Enforce Secure Boot** ni o'chirilgan holda qoldiring. Ro'yxatga olish va qayta yuklashdan keyin, Secure Boot o'chirilgan bo'lib qolsa, UEFI da **Enforce Secure Boot** ni qayta yoqing. |
+| **ASUS** | _Boot > Secure Boot_: **Secure Boot Mode** ni **Custom** ga o'rnating, keyin _Key Management > Clear Secure Boot Keys_. |
+| **MSI** | _Settings > Security > Secure Boot_: **Secure Boot Mode** ni **Custom** ga o'rnating, **Provision Factory Default Keys** ni o'chiring, keyin _Key Management > Delete All Secure Boot Variables_. |
+| **Gigabyte / AORUS** | _Boot > Secure Boot_: **Secure Boot Mode** ni **Custom** ga o'rnating, keyin _Key Management > Reset to Setup Mode_. Agar u **Reset without saving** ni taklif qilsa, yo'q deb javob bering. |
+| **ASRock** | _Security > Secure Boot_: **Secure Boot Mode** ni **Custom** ga o'rnating, keyin _Key Management > Clear Secure Boot Keys_. |
+| **HP / OMEN** | _Security > Secure Boot Configuration_ (yoki OmniBookda _Boot Options_): **Clear All Secure Boot Keys**, keyin qayta yuklaganingizda tasdiqlang. |
+| **Framework** | _Security > Secure Boot > PK Options_: faqat **Platform Key (PK)** ni o'chiring. PK ni o'chirayotganda **Enforce Secure Boot** ni o'sha holicha qoldiring. Ta'sirlangan proshivkada Secure Boot holatini Linuxdan yashirishi mumkin bo'lgan **Erase all Secure Boot Settings** dan saqlaning. Agar siz allaqachon kalitlarni o'chirib tashlagan bo'lsangiz, **Enforce Secure Boot** ni o'chiring, **Restore Secure Boot to Factory Settings** ni tanlang, keyin saqlang va Omarchyni bir marta yuklang. PK ni o'chirish uchun proshivkaga qayting va Omarchy o'z kalitlarini ro'yxatga olmaguncha **Enforce Secure Boot** ni o'chiq qoldiring. Ro'yxatga olish va qayta yuklashdan keyin, agar Secure Boot o'chiq qolsa, UEFIda **Enforce Secure Boot** ni qayta yoqing. |
 
 ### Windows va BitLocker
 
-BitLocker Windows ning disk shifrlashi bo'lib, yuklash sozlamasi o'zgarganda tiklash kalitini talab qilishi mumkin. Shuning uchun agar siz ham Windows ni BitLocker bilan ishlatsangiz, Secure Boot ni sozlayotganingizda uni to'xtatib turing. (Bu yerda to'xtatib turish yetarli. Omarchy ni Windows yoniga o'rnatish boshqacha: buning uchun BitLocker [butunlay o'chirilishi](04-dual-boot-install.md#bitlocker) kerak.)
+BitLocker Windowsning disk shifrlashi bo'lib, yuklash sozlamasi o'zgarganda u tiklash kalitini talab qilishi mumkin. Shuning uchun agar siz shuningdek BitLockerli Windowsdan foydalansangiz, Secure Bootni sozlayotganingizda uni to'xtatib turing. (Bu yerda to'xtatib turish yetarli. Omarchyni Windows yoniga o'rnatish boshqacha: buning uchun BitLocker [butunlay o'chirilgan](04-dual-boot-install.md#bitlocker) bo'lishi kerak.)
 
-Avval 48 xonali tiklash kalitingizni ushbu kompyuterdan boshqa joyda saqlang. Keyin har qanday UEFI sozlamalarini o'zgartirishdan oldin Windows da administrator sifatida terminal oching va ishga tushiring:
+Avval, 48 xonali tiklash kalitingizni ushbu kompyuterdan boshqa joyda saqlang. Keyin, har qanday UEFI sozlamalarini o'zgartirishdan oldin, Windowsda administrator sifatida terminal oching va ishga tushiring:
 
 ```powershell
 manage-bde -protectors -disable C: -RebootCount 0
 ```
 
-BitLocker ni qayta yoqishga tayyor bo'lganda, Windows ni kompyuteringizning o'z yuklash menyusidan ishga tushiring va buni administrator terminalida ishga tushiring.
+BitLockerni qayta yoqishga tayyor bo'lganingizda, Windowsni kompyuteringizning o'z yuklash menyusidan ishga tushiring va buni administrator terminalida ishga tushiring.
 
 ```powershell
 manage-bde -protectors -enable C:
 ```
 
-### Secure Boot ni o'chirish
+### Secure Bootni o'chirish
 
-1. Agar Windows ni BitLocker bilan ishlatsangiz, avval [uni to'xtatib turing](#windows-and-bitlocker).
-2. `systemctl reboot --firmware-setup` bilan UEFI sozlamalaringizga qayta yuklang va **Secure Boot** ni **Disabled** qilib o'rnating.
-3. Omarchy ga qaytib, ishga tushiring:
+1. Agar BitLockerli Windowsdan foydalansangiz, avval [uni to'xtatib turing](#windows-and-bitlocker).
+2. `systemctl reboot --firmware-setup` bilan UEFI sozlamalaringizga qayta yuklang va **Secure Boot** ni **Disabled** ga o'rnating.
+3. Omarchyga qaytgach, ishga tushiring:
 
    ```bash
    sudo omarchy boot secure disable
    ```
 
-4. Agar BitLocker ni to'xtatib turgan bo'lsangiz, Windows ga yuklang va [uni qayta yoqing](#windows-and-bitlocker).
+4. Agar BitLockerni to'xtatib turgan bo'lsangiz, Windowsga yuklang va [uni qayta yoqing](#windows-and-bitlocker).
 
 ### Muammolarni bartaraf etish
 
-| Muammo | Tuzatish |
+| Muammo | Yechim |
 |---|---|
-| Tekshiruv DKMS modullarini eslatadi | DKMS modullari kompyuteringiz o'zi qurgan drayverlar bo'lib, Secure Boot ularni yuklay olmaydi. U nomlagan `-dkms` paketini va uning `/var/lib/dkms` dagi qolgan papkasini olib tashlang yoki uni Omarchy ning imzolangan versiyasi bilan almashtiring, masalan `nvidia-open-dkms` uchun `linux-omarchy-nvidia-open`. Xbox kontrollerlari uchun `omarchy install gaming xbox-controllers` ni ishga tushiring. Imzolangan drayverlar `linux-omarchy` sizning yagona kernelingiz bo'lishini va yangilanishlardan ushlab turilmasligini talab qiladi. |
+| Tekshiruv DKMS modullarini tilga oladi | DKMS modullari kompyuteringiz o'zi qurgan drayverlar bo'lib, Secure Boot ularni yuklay olmaydi. U nomlagan `-dkms` paketini va `/var/lib/dkms` dagi uning qoldiq papkasini olib tashlang yoki uni Omarchyning imzolangan versiyasi bilan almashtiring, masalan `nvidia-open-dkms` uchun `linux-omarchy-nvidia-open`. Xbox kontrollerlari uchun `omarchy install gaming xbox-controllers` ni ishga tushiring. Imzolangan drayverlar `linux-omarchy` sizning yagona yadrongiz bo'lishini va yangilanishlardan ushlab qolinmasligini talab qiladi. |
 | TPM 2.0 yo'q | UEFI sozlamalaringizda **TPM 2.0** ni (Intel PTT yoki AMD fTPM) yoqing. Agar PCR bank sozlamasi bo'lsa, **SHA-256** ni tanlang. |
 | IOMMU mavjud emas | UEFI sozlamalaringizda **Intel VT-d** yoki **AMD-Vi** ni yoqing. |
 | `iommu.passthrough=0 missing or overridden` | `sudo omarchy boot rebuild` ni ishga tushiring va qayta yuklang. |
-| Ro'yxatga olish paytida `immutable` kalit xatosi | Mavjud firmware kaliti ro'yxatga olishni bloklayotgan bo'lishi mumkin. Agar yangi kalitlar bilan sozlayotgan bo'lsangiz, Setup Mode ga kirish uchun [firmware ingiz uchun ko'rsatmalar](#clearing-secure-boot-keys)ga amal qiling. |
-| Sozlash sizdan kalitlarni tozalashni so'rashda davom etadi yoki UEFI faqat **Audit Mode** ni taklif qiladi | Ta'sirlangan Dell firmware da barcha Secure Boot kalitlarini tozalang va UEFI da **Audit Mode** ni tanlang. XPS 13 DX13260 InsydeH2O firmware da (_Security_ yorlig'i), **Secure Boot** ni **Enabled** qilib o'rnating, **Select Secure Mode** ni **Audit Mode** qilib o'rnating, keyin _Expert Key Management_ ostida **Custom Mode** ni **Enabled** qilib va **Delete all Keys** ni **YES** qilib o'rnating va qayta yuklashda ko'rsatilgan tasdiqlash kodini qabul qiling. Firmware Audit Mode da bo'lganda Secure Boot majburlashi o'chirilgan bo'lib qoladi. Omarchy ni yuklang va _Sozlash > Xavfsizlik > Secure Boot_ ni oching. Agar taklif qilinsa **Re-enroll Secure Boot keys** ni tanlang, keyin **Enable Secure Boot now?** ni tasdiqlang va ustaning qayta yuklash ko'rsatmalariga amal qiling. |
-| Qayta yuklashdan keyin `SecureBoot=0` | UEFI sozlamalaringizda **Secure Boot** ni yoqing. ASUS platalarida shuningdek **OS Type** ni **Windows UEFI Mode** qilib o'rnating. |
-| `extra signature` xatosi | `sbctl sign` kabi boshqa vosita Omarchy ning yuklash fayllarini qayta imzolagan. `sudo omarchy boot secure status` ni ishga tushiring va `sbctl tracking` qatorida sanab o'tilgan har bir yo'l uchun `sudo sbctl remove-file <path>` dan foydalaning. Agar xato kernelni nomlasa, uni `sudo pacman -S linux-omarchy` bilan qayta o'rnating. Agar u loaderni nomlasa, `sudo pacman -S systemd-boot-omarchy-signed` ni ishga tushiring. Keyin `sudo omarchy boot rebuild` ni ishga tushiring. Omarchy fayllarida `sbctl sign` dan foydalanmang. |
-| Zavod sozlamalariga qaytarish yoki snapshot ni tiklash ishga tushirishdan bosh tortadi | Avval [Secure Boot ni o'chiring](#turn-off-secure-boot). |
+| Ro'yxatga olish paytida `immutable` kalit xatosi | Mavjud proshivka kaliti ro'yxatga olishni bloklayotgan bo'lishi mumkin. Agar yangi kalitlar bilan o'rnatayotgan bo'lsangiz, Setup Modega kirish uchun [proshivkangiz uchun ko'rsatmalarga](#clearing-secure-boot-keys) amal qiling. |
+| Sozlash sizdan kalitlarni tozalashni so'rashda davom etadi yoki UEFI faqat **Audit Mode** ni taklif qiladi | Ta'sirlangan Dell proshivkasida barcha Secure Boot kalitlarini tozalang va UEFIda **Audit Mode** ni tanlang. XPS 13 DX13260 InsydeH2O proshivkasida (_Security_ yorlig'i), **Secure Boot** ni **Enabled** ga, **Select Secure Mode** ni **Audit Mode** ga o'rnating, keyin _Expert Key Management_ ostida **Custom Mode** ni **Enabled** ga va **Delete all Keys** ni **YES** ga o'rnating va qayta yuklashda ko'rsatilgan tasdiqlash kodini qabul qiling. Proshivka Audit Modeda bo'lgan vaqtda Secure Bootni majburlash o'chiq qoladi. Omarchyni yuklang va _Setup > Security > Secure Boot_ ni oching. Agar taklif qilinsa **Re-enroll Secure Boot keys** ni tanlang, keyin **Enable Secure Boot now?** ni tasdiqlang va ustaning qayta yuklash ko'rsatmalariga amal qiling. |
+| Qayta yuklashdan keyin `SecureBoot=0` | UEFI sozlamalaringizda **Secure Boot** ni yoqing. ASUS platalarida, shuningdek **OS Type** ni **Windows UEFI Mode** ga o'rnating. |
+| `extra signature` xatosi | `sbctl sign` kabi boshqa vosita Omarchyning yuklash fayllarini qayta imzolagan. `sudo omarchy boot secure status` ni ishga tushiring va `sbctl tracking` qatorida sanab o'tilgan har bir yo'l uchun `sudo sbctl remove-file <path>` dan foydalaning. Agar xato yadroni nomlasa, uni `sudo pacman -S linux-omarchy` bilan qayta o'rnating. Agar u loaderni nomlasa, `sudo pacman -S systemd-boot-omarchy-signed` ni ishga tushiring. Keyin `sudo omarchy boot rebuild` ni ishga tushiring. Omarchy fayllarida `sbctl sign` dan foydalanmang. |
+| Zavod holatiga qaytarish yoki oniy nusxani tiklash bajarilishdan bosh tortadi | Avval [Secure Bootni o'chiring](#turn-off-secure-boot). |
