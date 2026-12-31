@@ -738,7 +738,7 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
     { type: 'assistant', session_id: 'cl-1', message: { content: [{ type: 'thinking', thinking: 'Checking physics loop' }, { type: 'tool_use', id: 'tu1', name: 'Edit', input: { file_path: 'index.html' } }, { type: 'text', text: 'Boosted speed.' }] } },
     { type: 'user', session_id: 'cl-1', message: { content: [{ type: 'tool_result', tool_use_id: 'tu1', is_error: false }] } },
     { type: 'result', session_id: 'cl-1', result: 'Boosted speed.' },
-  ], `printf '%s\\n' "$*" > "${claudeArgsFile}"\n`);
+  ], `printf '%s\\n' "$@" > "${claudeArgsFile}"\n`);
   writeMockJsonl('agy', [
     { event: 'step_update', step_update: { conversation_id: 'agy-1', step_index: 1, state: 'ACTIVE', step_type: 'agent_response', thought_delta: 'Inspecting layout' } },
     { event: 'step_update', step_update: { conversation_id: 'agy-1', step_index: 2, state: 'ACTIVE', step_type: 'tool', tool_name: 'view_file', tool_info: { name: 'view_file', parameters: { Path: 'index.html' } } } },
@@ -766,11 +766,17 @@ fi
     { type: 'tool_use', sessionID: 'oc-1', part: { type: 'tool', callID: 'oc-t1', tool: 'edit', state: { status: 'completed', input: { file_path: 'index.html' } } } },
     { type: 'text', sessionID: 'oc-1', part: { type: 'text', text: 'Sound polished.' } },
   ]);
+  const claudeHome = path.join(tmpHome, '.claude');
+  fs.mkdirSync(claudeHome, { recursive: true });
+  fs.writeFileSync(path.join(claudeHome, 'settings.json'), JSON.stringify({ env: { CLAUDE_CODE_EFFORT_LEVEL: 'high' } }));
   const srv5 = spawn(
     process.execPath,
     [path.join(root, 'default/games/vibes-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
     {
-      env: { ...process.env, OMARCHY_PATH: root, HOME: tmpHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime, OPENAI_API_KEY: 'sk-test', PATH: `${streamBin}:${process.env.PATH}` },
+      env: {
+        ...process.env, OMARCHY_PATH: root, HOME: tmpHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime,
+        OPENAI_API_KEY: 'sk-test', OMARCHY_AGENT_CLAUDE_HOME: claudeHome, CLAUDE_CODE_EFFORT_LEVEL: 'medium', PATH: `${streamBin}:${process.env.PATH}`,
+      },
       stdio: ['ignore', 'pipe', 'pipe'],
     }
   );
@@ -823,11 +829,18 @@ fi
     assert.ok(piEvs.some(e => e.type === 'agent:activity' && e.id === 'tc1' && e.state === 'done'), 'pi tool_execution_end must finish activity');
 
     const claudeEvs = await collectTurn('claude');
-    assert.doesNotMatch(fs.readFileSync(claudeArgsFile, 'utf8'), /--effort/, 'leave the agent default alone');
+    assert.doesNotMatch(fs.readFileSync(claudeArgsFile, 'utf8'), /--effort|--settings/, 'leave the agent default alone');
     assert.match(fs.readFileSync(claudeArgsFile, 'utf8'), /--include-partial-messages/, 'claude must enable --include-partial-messages');
     assert.equal(joinText(claudeEvs, 'agent:thinking'), 'Checking physics loop', 'claude thinking must stream once without assistant-message duplication');
     assert.equal(joinText(claudeEvs, 'agent:delta'), 'Boosted speed.', 'claude text must stream once without assistant-message duplication');
     assert.ok(claudeEvs.some(e => e.type === 'agent:activity' && e.id === 'tu1' && e.label === 'Editing index.html' && e.state === 'done'));
+
+    const claude = JSON.parse((await req(u5.port, 'GET', '/api/models?agent=claude', h5)).body);
+    await collectTurn('claude', { model: 'opus', effort: 'low' });
+    const args = fs.readFileSync(claudeArgsFile, 'utf8').split('\n');
+    const settings = args.indexOf('--settings');
+    assert.equal(settings < 0 ? undefined : JSON.parse(args[settings + 1]).env?.CLAUDE_CODE_EFFORT_LEVEL, 'low', 'override the configured Claude environment for this turn');
+    assert.equal(claude.models.find(m => m.id === 'opus').defaultEffort, 'high', 'Claude settings.env takes priority over the process environment');
 
     const agyModels = async () => JSON.parse((await req(u5.port, 'GET', '/api/models?agent=agy', h5)).body);
     assert.equal((await agyModels()).models.find(m => m.label === 'Storm').id, 'slow');

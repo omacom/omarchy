@@ -362,7 +362,8 @@ export function readModelDefaults(agent, models) {
     try {
       settings = JSON.parse(fs.readFileSync(path.join(claudeDir, 'settings.json'), 'utf8'));
     } catch {}
-    const effort = process.env.CLAUDE_CODE_EFFORT_LEVEL || settings?.env?.CLAUDE_CODE_EFFORT_LEVEL || settings?.effortLevel;
+    // In --print mode Claude ignores the interactive effortLevel and applies settings.env over the process environment.
+    const effort = settings?.env?.CLAUDE_CODE_EFFORT_LEVEL ?? process.env.CLAUDE_CODE_EFFORT_LEVEL;
     return defaults(String(settings?.model || 'opus'), effort);
   }
 
@@ -433,7 +434,8 @@ export function buildAgentCommand(agent, prompt, sessionId, model, env, effort) 
     applyAccountHome('claude', 'CLAUDE_CONFIG_DIR');
     const args = ['--permission-mode', 'auto', '--print', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
     if (safeModel) args.push('--model', safeModel);
-    if (effort) args.push('--effort', effort);
+    // Claude's effort environment variable wins over --effort, even when it comes from settings.json.
+    if (effort) args.push('--settings', JSON.stringify({ env: { CLAUDE_CODE_EFFORT_LEVEL: effort } }));
     if (sessionId) args.push('--resume', sessionId);
     args.push('--', prompt);
     return { cmd: 'claude', args, env, format: 'claude' };
