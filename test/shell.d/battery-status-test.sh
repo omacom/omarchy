@@ -393,33 +393,41 @@ env "${sleep_env[@]}" OMARCHY_SLEEP_RUN_DIR="$wrap32_dir/sleep-run" OMARCHY_SLEE
 grep -Fx $'s0ix_pct\t100' "$wrap32_dir/sleep-run/last-sleep" >/dev/null || fail "32-bit wrapped last_hw_sleep on >71.6m sleep falls back to 64-bit LPI" "$(cat "$wrap32_dir/sleep-run/last-sleep")"
 rm -rf "$wrap32_dir"
 
-# Platform-vetoed deep sleep (e.g. Apple Silicon falling back from deep to s2idle
-# without changing /sys/power/mem_sleep) records actual mode=s2idle rather than deep.
-veto_dir=$(mktemp -d)
-mkdir -p "$veto_dir/sleep-run" "$veto_dir/sleep-state" "$veto_dir/bin"
-printf 's2idle [deep]\n' >"$veto_dir/mem_sleep"
-printf '1000.00 0.00\n' >"$hwdb_dir/uptime"
-printf '4800000\n' >"$hwdb_dir/power/BAT1/charge_now"
-cat >"$veto_dir/bin/journalctl" <<'JCTL'
+# A platform can fall back to s2idle while mem_sleep still selects deep.
+assert_s2idle_fallback() {
+  local scenario=$1 dir="$hwdb_dir/$1"
+  shift
+  mkdir -p "$dir/bin"
+  printf 's2idle [deep]\n' >"$dir/mem_sleep"
+  printf '%s\n' "$@" >"$dir/bin/journalctl.log"
+  cat >"$dir/bin/journalctl" <<'JCTL'
 #!/bin/bash
-printf '%s\n' \
-  'PM: suspend entry (deep)' \
-  'PM: deep sleep refused by the platform, falling back to s2idle'
+cat "$0.log"
 JCTL
-chmod +x "$veto_dir/bin/journalctl"
-veto_env=(
-  "${sleep_env[@]}" PATH="$veto_dir/bin:$PATH"
-  OMARCHY_MEM_SLEEP_PATH="$veto_dir/mem_sleep"
-  OMARCHY_SLEEP_RUN_DIR="$veto_dir/sleep-run"
-  OMARCHY_SLEEP_STATE_DIR="$veto_dir/sleep-state"
-)
-env "${veto_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
-printf '4600.00 0.00\n' >"$hwdb_dir/uptime"
-printf '4680000\n' >"$hwdb_dir/power/BAT1/charge_now"
-env "${veto_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
-grep -Fx $'mode\ts2idle' "$veto_dir/sleep-run/last-sleep" >/dev/null || fail "platform-vetoed deep sleep records actual s2idle mode in last-sleep" "$(cat "$veto_dir/sleep-run/last-sleep")"
-[[ $(awk -F'\t' '{ print $2 }' "$veto_dir/sleep-state/sleep-history.tsv") == "s2idle" ]] || fail "platform-vetoed deep sleep records actual s2idle mode in sleep-history.tsv" "$(cat "$veto_dir/sleep-state/sleep-history.tsv")"
-rm -rf "$veto_dir"
+  chmod +x "$dir/bin/journalctl"
+  local fallback_env=(
+    "${sleep_env[@]}" PATH="$dir/bin:$PATH"
+    OMARCHY_MEM_SLEEP_PATH="$dir/mem_sleep"
+    OMARCHY_SLEEP_RUN_DIR="$dir/sleep-run"
+    OMARCHY_SLEEP_STATE_DIR="$dir/sleep-state"
+  )
+  printf '1000.00 0.00\n' >"$hwdb_dir/uptime"
+  printf '4800000\n' >"$hwdb_dir/power/BAT1/charge_now"
+  env "${fallback_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+  printf '4600.00 0.00\n' >"$hwdb_dir/uptime"
+  printf '4680000\n' >"$hwdb_dir/power/BAT1/charge_now"
+  env "${fallback_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+  grep -Fx $'mode\ts2idle' "$dir/sleep-run/last-sleep" >/dev/null || fail "$scenario records s2idle in last-sleep" "$(cat "$dir/sleep-run/last-sleep")"
+  [[ $(cut -f2 "$dir/sleep-state/sleep-history.tsv") == "s2idle" ]] || fail "$scenario records s2idle in sleep history" "$(cat "$dir/sleep-state/sleep-history.tsv")"
+}
+
+assert_s2idle_fallback veto \
+  'apple-sleep 2a05c4000.sleep-controller: deep sleep vetoed: apple_sep PM is not registered' \
+  'PM: suspend entry (s2idle)'
+assert_s2idle_fallback platform-veto 'PM: deep sleep vetoed by the platform, suspending to idle'
+assert_s2idle_fallback refusal \
+  'PM: suspend entry (deep)' \
+  'PM: deep sleep refused (-16), falling back to s2idle'
 
 # AC-plugged sleep is not reported as battery drain when no qualifying battery
 # sleep exists in history.
