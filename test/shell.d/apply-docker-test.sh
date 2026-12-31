@@ -93,8 +93,15 @@ SH
     (( st == 1 )) && [[ ! -e $elev_tmp/sudo-args ]] ||
       fail "group-writable packaged copy must be refused with exit 1" "exit=$st"
 
-    # 3. Trusted root-owned 0755 packaged copy elevates PACKAGED_PATH (never checkout $0).
+    # 3. Non-root-owned 0755 packaged copy is refused with exit 1.
     chmod 755 "$elev_tmp/packaged"
+    st=0
+    TEST_PACKAGED_UID=1000 ELEV_FSTAB="$elev_tmp/fstab" PATH="$elev_tmp/bin:$PATH" \
+      "$elev_tmp/checkout/omarchy-apply-docker" --migrate >/dev/null 2>&1 || st=$?
+    (( st == 1 )) && [[ ! -e $elev_tmp/sudo-args ]] ||
+      fail "non-root-owned 0755 packaged copy must be refused with exit 1" "exit=$st"
+
+    # 4. Trusted root-owned 0755 packaged copy elevates PACKAGED_PATH (never checkout $0).
     ELEV_FSTAB="$elev_tmp/fstab" PATH="$elev_tmp/bin:$PATH" \
       "$elev_tmp/checkout/omarchy-apply-docker" --migrate >/dev/null
     [[ $(cat "$elev_tmp/sudo-args" 2>/dev/null || true) == "$elev_tmp/packaged --migrate" ]] ||
