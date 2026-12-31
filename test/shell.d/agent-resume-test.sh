@@ -314,6 +314,7 @@ for latest in latest ' Latest '; do
   (cd "$work_dir" && run_resume set --agent hermes --profile work --session "$latest" >/dev/null)
   jq -e --arg dir "$work_dir" '.dir == $dir and .continue_last and .session == ""' "$state_file" >/dev/null ||
     fail "Hermes latest saves the arming directory as a continuation"
+  : >"$tui_log"
   run_resume run
   [[ $(<"$tui_log") == *"PWD=$work_dir"*"hermes --profile work chat --resume=saved --in=$work_dir "* ]] ||
     fail "Hermes latest reopens the saved project from a different directory"
