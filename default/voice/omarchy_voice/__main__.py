@@ -74,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
 
   if args.cmd == "agent-arguments":
     agent = default_agent()
-    print("\0".join(agent_arguments(agent, kept(runtime_dir(), agent, screen=False).get("history", []))), end="\0")
+    print("\0".join(agent_arguments(agent, kept(runtime_dir(), agent, screen=False))), end="\0")
     return 0
 
   if args.cmd == "language":

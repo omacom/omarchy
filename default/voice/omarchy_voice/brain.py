@@ -1638,15 +1638,16 @@ def _claude_has(session_id: str) -> bool:
   return any((Path(home) if home else Path.home() / ".claude").glob(f"projects/*/{session_id}.jsonl"))
 
 
-def agent_arguments(agent_id: str, history: list[dict[str, str]]) -> list[str]:
-  """What omarchy-agent goes on with the conversation with, in a terminal: Claude's own session, or for the others, what was said."""
-  work_dir = str(DefaultAgentBrain(agent_id)._work_dir())
-  session = (_load_json(_sessions_file()) or {}).get(work_dir)
-  # Omi doesn't save every conversation, and an older one is not the one to go on with.
-  if agent_id == "claude" and session and _claude_has(session["id"]) and (
-    not history or any(turn["role"] == "user" and turn["content"] == session["asked"] for turn in history)
-  ):
-    return ["--agent", "claude", "--session", session["id"], "--dir", work_dir]
+def agent_arguments(agent_id: str, said: dict) -> list[str]:
+  """What omarchy-agent goes on with the kept conversation with, in a terminal: Claude's own session, or for the others, what was said."""
+  history = said.get("history", [])
+  session = said.get("session")
+  if agent_id == "claude" and not said:  # the one Omi would go on with here
+    work_dir = str(DefaultAgentBrain(agent_id)._work_dir())
+    saved = (_load_json(_sessions_file()) or {}).get(work_dir)
+    session = saved and {"id": saved["id"], "dir": work_dir}
+  if session and _claude_has(session["id"]):
+    return ["--agent", "claude", "--session", session["id"], "--dir", session["dir"]]
   if not history:
     return ["--pick", "--cli"]
   said = "\n".join(f"{'User' if turn['role'] == 'user' else 'Assistant'}: {turn['content']}" for turn in history)
@@ -2892,6 +2893,12 @@ class PreferredVoiceBrain:
   def answers_here(self) -> bool:
     """Whether the agent runs on a model on this machine, which may hear what came from the screen."""
     return self.agent == "local" and "/" not in _local_model(voice_model_status())  # host/recipe is elsewhere
+
+  @property
+  def session(self) -> dict | None:
+    """The saved session the agent goes on with, and where."""
+    agent = self.agent_brain
+    return agent._session and {"id": agent._session["id"], "dir": str(agent._work_dir())}
 
   @property
   def saw_screen(self) -> bool:
