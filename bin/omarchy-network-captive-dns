@@ -197,9 +197,17 @@ def _bind_to_device(sock: socket.socket, dev: str | None) -> None:
       pass
 
 
-def _recv_exact(sock: socket.socket, size: int) -> bytes:
+def _remaining(deadline: float) -> float:
+  remaining = deadline - time.monotonic()
+  if remaining <= 0:
+    raise TimeoutError
+  return remaining
+
+
+def _recv_exact(sock: socket.socket, size: int, deadline: float) -> bytes:
   buf = bytearray()
   while len(buf) < size:
+    sock.settimeout(_remaining(deadline))
     chunk = sock.recv(size - len(buf))
     if not chunk:
       return b""
@@ -244,25 +252,19 @@ def probe_dot(
       raw_sock.settimeout(timeout)
       _bind_to_device(raw_sock, dev)
       raw_sock.connect((server, 853))
-      remaining = deadline - time.monotonic()
-      if remaining <= 0:
-        return False
-      raw_sock.settimeout(remaining)
+      raw_sock.settimeout(_remaining(deadline))
       with ctx.wrap_socket(raw_sock, server_hostname=sni or server) as tls_sock:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-          return False
-        tls_sock.settimeout(remaining)
+        tls_sock.settimeout(_remaining(deadline))
         tls_sock.sendall(struct.pack("!H", len(query)) + query)
-        prefix = _recv_exact(tls_sock, 2)
+        prefix = _recv_exact(tls_sock, 2, deadline)
         if len(prefix) != 2:
           return False
         length = struct.unpack("!H", prefix)[0]
         if length < 12:
           return False
-        resp = _recv_exact(tls_sock, length)
+        resp = _recv_exact(tls_sock, length, deadline)
         return len(resp) == length and dns_response_ok(query, resp)
-  except (OSError, ssl.SSLError):
+  except OSError:
     return False
 
 
@@ -271,22 +273,14 @@ def probe_pinned_servers(servers: list[str], dev: str | None = None, timeout: fl
   query = build_dns_query(PROBE_HOST)
   dot_mode, sni_by_ip = read_resolved_dot_config()
   nm_sni, explicit_dot = read_pinned_dot_hints()
-  for ip, sni in nm_sni.items():
-    sni_by_ip.setdefault(ip, sni)
 
   for server in servers:
-    sni = sni_by_ip.get(server)
-    if dot_mode == "yes" or server in explicit_dot:
-      if probe_dot(server, query, sni=sni, dev=dev, timeout=timeout):
-        return True
-    elif dot_mode == "opportunistic":
-      if probe_dot(server, query, sni=sni, dev=dev, timeout=timeout):
-        return True
-      if probe_udp(server, query, dev=dev, timeout=timeout):
-        return True
-    else:
-      if probe_udp(server, query, dev=dev, timeout=timeout):
-        return True
+    mode = "yes" if server in explicit_dot else dot_mode
+    sni = sni_by_ip.get(server, nm_sni.get(server))
+    if mode != "no" and probe_dot(server, query, sni=sni, dev=dev, timeout=timeout):
+      return True
+    if mode != "yes" and probe_udp(server, query, dev=dev, timeout=timeout):
+      return True
   return False
 
 

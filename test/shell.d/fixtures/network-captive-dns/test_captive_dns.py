@@ -193,6 +193,28 @@ class CaptiveDnsTests(unittest.TestCase):
     if hasattr(socket, "SO_BINDTODEVICE"):
       raw_sock.setsockopt.assert_called_once_with(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, b"wlan0\x00")
 
+  def test_probe_dot_timeout_includes_all_reply_fragments(self):
+    query = mod.build_dns_query("ping.omacom.io")
+    reply = make_dns_reply(query, rcode=0, ancount=1)
+    raw = mock.MagicMock()
+    ctx = mock.MagicMock()
+    tls = ctx.wrap_socket.return_value.__enter__.return_value
+    fragments = iter([struct.pack("!H", len(reply)), reply[:4], reply[4:]])
+    elapsed = 0
+
+    def receive(size):
+      nonlocal elapsed
+      elapsed += 0.6
+      return next(fragments)
+
+    tls.recv.side_effect = receive
+    with (
+      mock.patch.object(mod.socket, "socket", return_value=raw),
+      mock.patch.object(mod.ssl, "create_default_context", return_value=ctx),
+      mock.patch.object(mod.time, "monotonic", side_effect=lambda: elapsed),
+    ):
+      self.assertFalse(mod.probe_dot("1.1.1.1", query, timeout=1))
+
   def test_probe_dot_rejects_tls_verification_failure(self):
     query = mod.build_dns_query("ping.omacom.io")
     raw_sock = mock.MagicMock()
