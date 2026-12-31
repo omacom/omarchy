@@ -23,7 +23,8 @@ o.bind("SUPER + DOWN", "Focus on below window", hl.dsp.focus({ direction = "d" }
 
 local function should_swap_column(window, direction)
   local workspace = window and window.workspace
-  if not workspace or workspace.id <= 0 or workspace.tiled_layout ~= "scrolling" or window.floating then
+  local id = workspace and workspace.id
+  if not id or id <= 0 or workspace.tiled_layout ~= "scrolling" or window.floating then
     return false
   end
 
@@ -33,7 +34,7 @@ local function should_swap_column(window, direction)
 
   local target = column.index + (direction == "l" and -1 or 1)
   local neighbor, maximized = false, false
-  for _, other in ipairs(hl.get_workspace_windows(tostring(workspace.id))) do
+  for _, other in ipairs(hl.get_workspace_windows(tostring(id))) do
     if not other.floating then
       local other_column = other.layout and other.layout.column
       maximized = maximized or other.fullscreen == 1

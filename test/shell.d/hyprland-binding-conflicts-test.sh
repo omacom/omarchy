@@ -260,6 +260,9 @@ check(left, "swap l")
 b.fullscreen = 2
 check(left, "swap l")
 b.fullscreen = 1
+workspace.id = nil -- Special workspaces have no numeric id.
+check(left, "swap l")
+workspace.id = 3
 workspace.tiled_layout = "dwindle"
 check(left, "swap l")
 workspace.tiled_layout = "scrolling"
