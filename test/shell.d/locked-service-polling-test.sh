@@ -125,9 +125,6 @@ if command -v dbus-run-session >/dev/null 2>&1; then
   quickshell() { exec dbus-run-session -- quickshell "$@"; }
 fi
 
-# Keep the Wayland display, but don't let another test's layout changes or
-# config reloads request extra keyboard queries over Hyprland's event socket.
-HYPRLAND_INSTANCE_SIGNATURE="" \
 OMARCHY_INPUT_ROOT="$QML_FIXTURE_TMP/input-root" \
 OMARCHY_QML_TEST_UPDATE_CALLS="$update_calls" \
 OMARCHY_QML_TEST_UPDATE_EXIT_SEQ="0,2,1,0" \
