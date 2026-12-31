@@ -159,8 +159,8 @@ start_session() {
       printf '%s\n' "$!" >"$VOICE_PID_FILE"
       echo started
       exec >&-
-      wait $! && exit
-      # Killed, say to free memory, it leaves its helpers running and its effect on the screen.
+      wait $! || true
+      # Killed, say to free memory, it leaves this file, its helpers running and its effect on the screen.
       if [[ -f $VOICE_PID_FILE && $(<"$VOICE_PID_FILE") == "$!" ]]; then
         systemctl --user stop "app-*-Omi-$!.scope" || true
         close_session
