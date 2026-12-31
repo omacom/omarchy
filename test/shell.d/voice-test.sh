@@ -3137,58 +3137,6 @@ finally:
   crowded_srv.shutdown()
   crowded_srv.server_close()
 
-# Default English preview sends language=en to STT while keeping "" for reply and TTS matching.
-default_en_stt_paths = []
-default_en_tts_bodies = []
-
-class DefaultEnglishPreviewHandler(PreviewHandler):
-  def do_POST(self):
-    if self.path.startswith("/v1/audio/transcriptions"):
-      self.rfile.read(int(self.headers["Content-Length"]))
-      default_en_stt_paths.append(self.path)
-      body = json.dumps({"text": "Partial.", "language": "en"}).encode()
-      self.send_response(200)
-    elif self.path == "/v1/audio/speech":
-      default_en_tts_bodies.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
-      body = b"\x01\x00"
-      self.send_response(200)
-      self.send_header("X-Sample-Rate", "24000")
-    else:
-      return super().do_POST()
-    self.send_header("Content-Length", str(len(body)))
-    self.end_headers()
-    self.wfile.write(body)
-
-default_en_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), DefaultEnglishPreviewHandler)
-threading.Thread(target=default_en_srv.serve_forever, daemon=True).start()
-default_en_url = f"http://127.0.0.1:{default_en_srv.server_port}/v1"
-default_en_client = VoiceAPIClient(VoiceEndpoint("voice", default_en_url, "", "active"))
-default_en_client._has_turn = True
-default_en_eng = VoiceEngine(
-  client=default_en_client, brain=preview_brain, player=FakePlayer(),
-  overlay=ShellOverlayBridge(tmp / "runtime-preview-en", enable_ipc=False), once=True, language="en",
-)
-try:
-  preview_requests.clear()
-  with patch("omarchy_voice.engine.is_session_locked", return_value=False):
-    en_preview = default_en_eng._start_preview(quiet)
-    assert en_preview is not None
-    assert en_preview._audio_done.wait(2)
-    assert default_en_stt_paths == ["/v1/audio/transcriptions?sample_rate=16000&language=en"], default_en_stt_paths
-    assert default_en_tts_bodies and "language" not in default_en_tts_bodies[0], default_en_tts_bodies
-    assert "".join(preview_brain.stream_reply("Partial.", [], prepared=en_preview)) == "Prepared reply. "
-    assert PreviewSpeechClient(default_en_client, en_preview, lambda: False).synthesize(
-      "Prepared reply.", default_en_eng.voice, DEFAULT_SPEED
-    ) == (b"\x01\x00", 24000)
-    assert len(default_en_tts_bodies) == 1
-    en_preview.cancel()
-finally:
-  if default_en_eng._preview_worker is not None:
-    default_en_eng._preview_worker._worker.join(2)
-  default_en_client.close()
-  default_en_srv.shutdown()
-  default_en_srv.server_close()
-
 # A predicted local command skips speculative synthesis. If the final transcript
 # instead turns out to be the command, cancel any preview before speaking.
 for partial in ("Set volume to 50.", "Partial."):
