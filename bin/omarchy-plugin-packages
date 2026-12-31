@@ -219,8 +219,7 @@ cmd_install() {
       fi
       if ! gum confirm --default=false --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" \
         "$(omarchy-i18n plugin.confirmInstallPackages "$id")"; then
-        echo "Skipping package installation; '$id' may not work until they are installed." >&2
-        return 0
+        fail "package installation declined for '$id'"
       fi
     else
       fail "refusing to install declared packages without confirmation; pass --yes with --install-packages"

@@ -106,13 +106,18 @@ if [[ ${OMARCHY_PLUGIN_PACKAGES_CHECKED:-0} != "1" ]]; then
   fi
 fi
 
-# When the caller explicitly asked to install declared packages, install them
-# before enabling the plugin so a refusal or package failure never leaves a
-# broken plugin enabled in the running shell.
-if (( install_packages )) && [[ -n $manifest_path && -f $manifest_path ]]; then
-  pkg_flags=(--explicit)
-  (( assume_yes )) && pkg_flags+=(--yes)
-  omarchy-plugin-packages install "$id" "$manifest_path" "${pkg_flags[@]}"
+# Check/install declared system packages before enabling the plugin so a
+# service or widget loads with its dependencies already installed, and so
+# declining or failing --install-packages never enables a broken plugin.
+if [[ -n $manifest_path && -f $manifest_path ]]; then
+  if (( install_packages )) || [[ -t 0 && -t 1 ]]; then
+    pkg_flags=()
+    (( install_packages )) && pkg_flags+=(--explicit)
+    (( assume_yes )) && pkg_flags+=(--yes)
+    omarchy-plugin-packages install "$id" "$manifest_path" "${pkg_flags[@]}"
+  else
+    omarchy-plugin-packages check "$id" "$manifest_path" --warn
+  fi
 fi
 
 result=$(omarchy-shell shell enablePlugin "$id" "$placement")
@@ -120,14 +125,4 @@ if [[ $result == "unknown" ]]; then
   fail "plugin '$id' is not known; run: omarchy-shell shell rescanPlugins"
 elif [[ $result != "ok" ]]; then
   fail "$result"
-fi
-
-if (( ! install_packages )) && [[ -n $manifest_path && -f $manifest_path ]]; then
-  if [[ -t 0 && -t 1 ]]; then
-    pkg_flags=()
-    (( assume_yes )) && pkg_flags+=(--yes)
-    omarchy-plugin-packages install "$id" "$manifest_path" "${pkg_flags[@]}"
-  else
-    omarchy-plugin-packages check "$id" "$manifest_path" --warn
-  fi
 fi
