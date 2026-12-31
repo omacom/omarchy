@@ -932,6 +932,26 @@ func copyPreservingSymlink(src, dst string) error {
 	return CopyFile(src, dst, info.Mode().Perm()&0o644)
 }
 
+// The Bash and Go writers join absolute paths with spaces. Only the next
+// directory prefix distinguishes a separator from a space in a filename.
+func parseCreatedCmdline(raw string) ([]string, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	const prefix = "/etc/cmdline.d/"
+	names, ok := strings.CutPrefix(raw, prefix)
+	if !ok {
+		return nil, errors.New("invalid prefix")
+	}
+	dropins := strings.Split(names, " "+prefix)
+	for _, name := range dropins {
+		if filepath.Base(name) != name || !strings.HasSuffix(name, ".conf") {
+			return nil, fmt.Errorf("invalid entry %q", name)
+		}
+	}
+	return dropins, nil
+}
+
 func (w *Switcher) convertCmdline() error {
 	backupCmd := filepath.Join(w.Store, "backup/kernel-cmdline")
 	etcCmd := w.rootPath("etc/kernel/cmdline")
@@ -941,17 +961,31 @@ func (w *Switcher) convertCmdline() error {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("could not inspect %s: %w", etcCmd, err)
 	}
-	if info, err := os.Lstat(backupCmd); err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("could not inspect %s: %w", backupCmd, err)
+	hasBackupCmd := false
+	if info, err := os.Lstat(backupCmd); err == nil {
+		if !info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0 {
+			return fmt.Errorf("invalid cmdline backup at %s: not a regular file or symlink", backupCmd)
 		}
-		if IsRegularFile(etcCmd) || IsSymlink(etcCmd) {
-			if err := copyPreservingSymlink(etcCmd, backupCmd); err != nil {
-				return err
-			}
+		hasBackupCmd = true
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("could not inspect %s: %w", backupCmd, err)
+	}
+
+	rawPrevCreated, err := w.stateGet("created_cmdline")
+	if err != nil {
+		return err
+	}
+	prevCreated, err := parseCreatedCmdline(rawPrevCreated)
+	if err != nil {
+		return fmt.Errorf("invalid created_cmdline in switch state: %w", err)
+	}
+	createdSet := make(map[string]bool, len(prevCreated))
+	created := make([]string, 0, len(prevCreated))
+	for _, name := range prevCreated {
+		if !createdSet[name] {
+			createdSet[name] = true
+			created = append(created, "/etc/cmdline.d/"+name)
 		}
-	} else if !info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0 {
-		return fmt.Errorf("invalid cmdline backup at %s: not a regular file or symlink", backupCmd)
 	}
 
 	baseList, err := CmdlineValues(w.rootPath("etc/default/limine"))
@@ -959,15 +993,17 @@ func (w *Switcher) convertCmdline() error {
 		return err
 	}
 	baseVals := normalizeSpaces(strings.Join(baseList, " "))
-	if err := WriteFileAtomic(etcCmd, []byte(baseVals+"\n"), cmdPerm); err != nil {
-		return err
-	}
 
 	cmdlineDir := w.rootPath("etc/cmdline.d")
-	if err := os.MkdirAll(cmdlineDir, 0o755); err != nil {
-		return err
+	type dropinWrite struct {
+		name string
+		dst  string
+		data []byte
+		perm os.FileMode
+		skip bool
 	}
-	var created []string
+	var writes []dropinWrite
+	writeIdx := make(map[string]int)
 	for _, pat := range []string{
 		w.rootPath("usr/share/limine-entry-tool.d/*.conf"),
 		w.rootPath("etc/limine-entry-tool.conf"),
@@ -990,15 +1026,82 @@ func (w *Switcher) convertCmdline() error {
 			if stem == "omarchy-defaults" {
 				continue
 			}
-			dst := filepath.Join(cmdlineDir, stem+".conf")
-			if err := os.WriteFile(dst, []byte(vals+"\n"), 0o644); err != nil {
-				return err
+			name := stem + ".conf"
+			wr := dropinWrite{
+				name: name,
+				dst:  filepath.Join(cmdlineDir, name),
+				data: []byte(vals + "\n"),
+				perm: 0o644,
 			}
-			created = append(created, "/etc/cmdline.d/"+stem+".conf")
+			if idx, ok := writeIdx[name]; ok {
+				writes[idx] = wr
+			} else {
+				writeIdx[name] = len(writes)
+				writes = append(writes, wr)
+			}
 		}
 	}
-	if err := w.stateSet("created_cmdline", strings.Join(created, " ")); err != nil {
+
+	// Check every destination before modifying backups, /etc/kernel/cmdline,
+	// /etc/cmdline.d, or switch state.
+	for i := range writes {
+		wr := &writes[i]
+		info, err := os.Lstat(wr.dst)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return fmt.Errorf("could not inspect %s: %w", wr.dst, err)
+		}
+		if !info.Mode().IsRegular() {
+			return w.die("Can't convert %s: %s already exists and is not a regular file.", wr.name, wr.dst)
+		}
+		if createdSet[wr.name] {
+			wr.perm = (info.Mode().Perm() & 0o644) | 0o600
+			continue
+		}
+		existing, err := os.ReadFile(wr.dst)
+		if err != nil {
+			return fmt.Errorf("could not read %s: %w", wr.dst, err)
+		}
+		if !bytes.Equal(existing, wr.data) {
+			return w.die("Can't convert %s: %s already exists with different kernel parameters. Merge or remove it before switching.", wr.name, wr.dst)
+		}
+		wr.skip = true
+	}
+
+	if !hasBackupCmd && (IsRegularFile(etcCmd) || IsSymlink(etcCmd)) {
+		if err := copyPreservingSymlink(etcCmd, backupCmd); err != nil {
+			return err
+		}
+	}
+	if err := WriteFileAtomic(etcCmd, []byte(baseVals+"\n"), cmdPerm); err != nil {
 		return err
+	}
+	if err := os.MkdirAll(cmdlineDir, 0o755); err != nil {
+		return err
+	}
+	stateWritten := false
+	for _, wr := range writes {
+		if wr.skip {
+			continue
+		}
+		if _, err := WriteFileAtomicIfChanged(wr.dst, wr.data, wr.perm); err != nil {
+			return err
+		}
+		if !createdSet[wr.name] {
+			createdSet[wr.name] = true
+			created = append(created, "/etc/cmdline.d/"+wr.name)
+			if err := w.stateSet("created_cmdline", strings.Join(created, " ")); err != nil {
+				return err
+			}
+			stateWritten = true
+		}
+	}
+	if !stateWritten {
+		if err := w.stateSet("created_cmdline", strings.Join(created, " ")); err != nil {
+			return err
+		}
 	}
 
 	syncRes := w.Runner.Run("omarchy-boot-sync", "cmdline")
@@ -2042,18 +2145,9 @@ func (w *Switcher) Revert() error {
 	if err != nil {
 		return err
 	}
-	// The Bash and Go writers join absolute paths with spaces. Only the next
-	// directory prefix distinguishes a separator from a space in a filename.
-	var dropins []string
-	if createdCmdline != "" {
-		const prefix = "/etc/cmdline.d/"
-		names, ok := strings.CutPrefix(createdCmdline, prefix)
-		dropins = strings.Split(names, " "+prefix)
-		for _, name := range dropins {
-			if !ok || filepath.Base(name) != name || !strings.HasSuffix(name, ".conf") {
-				return w.die("Invalid created_cmdline in switch state. Switch state was kept.")
-			}
-		}
+	dropins, err := parseCreatedCmdline(createdCmdline)
+	if err != nil {
+		return w.die("Invalid created_cmdline in switch state. Switch state was kept.")
 	}
 
 	created := ""

@@ -2274,3 +2274,106 @@ func TestConvertCmdlineAndRevertRejectInvalidBackupState(t *testing.T) {
 		}
 	})
 }
+
+func TestConvertCmdlinePreservesExistingDropins(t *testing.T) {
+	out, syncOut := "root=UUID=1 rw\n", "root=UUID=1 rw\n"
+	runner := &fakeRunner{handler: func(_ []string, name string, _ ...string) CmdResult {
+		switch name {
+		case "findmnt":
+			return CmdResult{Stdout: "/dev/root\n"}
+		case "mountpoint":
+			return CmdResult{ExitCode: 1}
+		case "omarchy-boot-sync":
+			return CmdResult{Stdout: syncOut}
+		case "limine-entry-tool":
+			return CmdResult{Stdout: out}
+		}
+		return CmdResult{}
+	}}
+	put := func(path, body string, mode os.FileMode) {
+		t.Helper()
+		if err := WriteFileAtomic(path, []byte(body), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const kv = "KERNEL_CMDLINE[default]+="
+	// Early rejection leaves cmdline, backup, other drop-ins, and state untouched.
+	for _, tc := range []struct {
+		name, dst, want, src, shared string
+		symlink                      bool
+	}{
+		{"differing", "custom.conf", "foo=custom\n", "foo=limine", "", false},
+		{"symlink", "custom.conf", "foo=limine\n", "foo=limine", "", true},
+		{"shadowed stem", "shared.conf", "s1=1\n", "s2=2", "s1=1", false},
+	} {
+		w, tmp := newTestSwitcher(t, runner)
+		etcCmd, dst := w.rootPath("etc/kernel/cmdline"), w.rootPath("etc/cmdline.d/"+tc.dst)
+		put(w.rootPath("etc/default/limine"), kv+"\"root=UUID=1 rw\"\n", 0o644)
+		put(etcCmd, "orig=1\n", 0o600)
+		put(w.rootPath("etc/limine-entry-tool.d/fresh.conf"), kv+"\"fresh=1\"\n", 0o644)
+		put(w.rootPath("etc/limine-entry-tool.d/"+tc.dst), kv+"\""+tc.src+"\"\n", 0o644)
+		if tc.shared != "" {
+			put(w.rootPath("usr/share/limine-entry-tool.d/"+tc.dst), kv+"\""+tc.shared+"\"\n", 0o644)
+		}
+		target := filepath.Join(tmp, "target.conf")
+		if tc.symlink {
+			put(target, tc.want, 0o644)
+			os.MkdirAll(filepath.Dir(dst), 0o755)
+			if err := os.Symlink(target, dst); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			put(dst, tc.want, 0o600)
+		}
+		if err := w.convertCmdline(); err == nil {
+			t.Fatalf("%s: expected error", tc.name)
+		}
+		gotCmd, _ := os.ReadFile(etcCmd)
+		state, _ := w.stateGet("created_cmdline")
+		if string(gotCmd) != "orig=1\n" || state != "" || FileExists(filepath.Join(w.Store, "backup/kernel-cmdline")) || FileExists(w.rootPath("etc/cmdline.d/fresh.conf")) {
+			t.Fatalf("%s: mutated state (%q), cmdline (%q), backup, or fresh drop-in", tc.name, state, gotCmd)
+		}
+		if tc.symlink {
+			if got, err := os.Readlink(dst); err != nil || got != target {
+				t.Fatalf("%s: symlink = %q err=%v", tc.name, got, err)
+			}
+		} else if got, err := os.ReadFile(dst); err != nil || string(got) != tc.want || filePermOrDefault(dst, 0) != 0o600 {
+			t.Fatalf("%s: %s = %q mode=%04o err=%v", tc.name, tc.dst, got, filePermOrDefault(dst, 0), err)
+		}
+	}
+	// Identical file survives retry and revert; repeated stem and created file are tracked and removed.
+	w, _ := newTestSwitcher(t, runner)
+	same, shared, owned := w.rootPath("etc/cmdline.d/same.conf"), w.rootPath("etc/cmdline.d/shared.conf"), w.rootPath("etc/cmdline.d/owned.conf")
+	put(w.rootPath("etc/default/limine"), kv+"\"root=UUID=1 rw\"\n", 0o644)
+	put(same, "same=1\n", 0o600)
+	put(w.rootPath("etc/limine-entry-tool.d/same.conf"), kv+"\"same=1\"\n", 0o644)
+	put(w.rootPath("usr/share/limine-entry-tool.d/shared.conf"), kv+"\"s1=1\"\n", 0o644)
+	put(w.rootPath("etc/limine-entry-tool.d/shared.conf"), kv+"\"s2=2\"\n", 0o644)
+	put(w.rootPath("etc/limine-entry-tool.d/owned.conf"), kv+"\"v=1\"\n", 0o644)
+	out, syncOut = "root=UUID=1 rw same=1 s2=2 v=1\n", "root=UUID=1 rw mismatch\n"
+	if err := w.convertCmdline(); err == nil {
+		t.Fatal("expected mismatch error on first attempt")
+	}
+	put(w.rootPath("etc/limine-entry-tool.d/owned.conf"), kv+"\"v=2\"\n", 0o644)
+	out, syncOut = "root=UUID=1 rw same=1 s2=2 v=2\n", "root=UUID=1 rw same=1 s2=2 v=2\n"
+	if err := w.convertCmdline(); err != nil {
+		t.Fatalf("retry failed: %v", err)
+	}
+	gotS, _ := os.ReadFile(shared)
+	gotO, _ := os.ReadFile(owned)
+	if string(gotS) != "s2=2\n" || string(gotO) != "v=2\n" {
+		t.Fatalf("shared.conf=%q owned.conf=%q", gotS, gotO)
+	}
+	if got, _ := w.stateGet("created_cmdline"); got != "/etc/cmdline.d/shared.conf /etc/cmdline.d/owned.conf" {
+		t.Fatalf("created_cmdline = %q", got)
+	}
+	if err := w.stateSet("phase", "staged"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Revert(); err != nil {
+		t.Fatalf("Revert failed: %v", err)
+	}
+	if got, err := os.ReadFile(same); err != nil || string(got) != "same=1\n" || filePermOrDefault(same, 0) != 0o600 || FileExists(shared) || FileExists(owned) {
+		t.Fatalf("after Revert: same.conf=%q mode=%04o err=%v shared=%v owned=%v", got, filePermOrDefault(same, 0), err, FileExists(shared), FileExists(owned))
+	}
+}
