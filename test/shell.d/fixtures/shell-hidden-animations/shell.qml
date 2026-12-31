@@ -166,6 +166,23 @@ ShellRoot {
     }
   }
 
+  PluginBarStateApi {
+    id: scopedDockBar
+    ownerPluginId: "user.dock"
+    position: "top"
+    barSize: 28
+  }
+
+  PluginShellApi {
+    id: scopedDockShell
+    pluginId: "user.dock"
+    bar: scopedDockBar
+    sessionLocked: mockShell.sessionLocked
+    _firstPartyServiceLookup: function(id) {
+      return id === "omarchy.battery" ? scopedBatteryProxy : null
+    }
+  }
+
   QtObject {
     id: mockShell
     property bool sessionLocked: false
@@ -183,7 +200,7 @@ ShellRoot {
     property bool vertical: false
     property string position: "top"
     property bool barHidden: false
-    property bool sessionLocked: false
+    property bool sessionLocked: mockShell.sessionLocked
     property int barSize: 28
     property string omarchyPath: root.rootPath
     property string fontFamily: "monospace"
@@ -355,11 +372,11 @@ ShellRoot {
       assertEqual(powerPanel.refreshDeferredWhileHidden, false, "power clears deferred refresh once display returns")
 
       // Session lock stops animations and timers
-      mockBar.sessionLocked = true
+      mockShell.sessionLocked = true
       assertEqual(powerPanel.chargingPulseRunning, false, "power charging pulse stops when session locks")
       assertEqual(powerPanel.refreshTimerRunning, false, "power refresh timer stops when session locks")
       assertEqual(powerPanel.phraseTimerRunning, false, "power phrase timer stops when session locks")
-      mockBar.sessionLocked = false
+      mockShell.sessionLocked = false
       assertEqual(powerPanel.chargingPulseRunning, true, "power charging pulse resumes on unlock")
 
       // Closing stops pulse immediately (no alwaysRunToEnd tail)
@@ -373,7 +390,7 @@ ShellRoot {
       }
 
       // Opening while locked defers refresh without spawning until unlock
-      mockBar.sessionLocked = true
+      mockShell.sessionLocked = true
       stage = 2
       ticks = 0
       return
@@ -394,7 +411,7 @@ ShellRoot {
     if (stage === 3) {
       if (ticks < 3) return
       assertEqual(batteryCallCount(), callsBeforeHidden, "power spawns no battery status refresh while opened under lock")
-      mockBar.sessionLocked = false
+      mockShell.sessionLocked = false
       assertEqual(powerPanel.chargingPulseRunning, true, "power charging pulse starts when locked-open panel unlocks")
       assertEqual(powerPanel.refreshDeferredWhileHidden, false, "power clears deferred refresh on unlock")
       stage = 4
@@ -457,11 +474,11 @@ ShellRoot {
       assertEqual(exitRow.spinRunning, true, "tailscale exit node spinner resumes on screen on")
 
       // Session lock stops all three
-      mockBar.sessionLocked = true
+      mockShell.sessionLocked = true
       assertEqual(tailscalePanel.phraseTimerRunning, false, "tailscale phrase timer stops on session lock")
       assertEqual(accountRow.pulseRunning, false, "tailscale account pulse stops on session lock")
       assertEqual(exitRow.spinRunning, false, "tailscale exit node spinner stops on session lock")
-      mockBar.sessionLocked = false
+      mockShell.sessionLocked = false
       assertEqual(accountRow.pulseRunning, true, "tailscale account pulse resumes on unlock")
       assertEqual(exitRow.spinRunning, true, "tailscale exit node spinner resumes on unlock")
 
@@ -517,10 +534,24 @@ ShellRoot {
       mockBatteryService.screenOn = true
       assertEqual(appSlot.pulseRunning, true, "dock launch pulse resumes when screen returns")
 
-      mockBar.sessionLocked = true
+      mockShell.sessionLocked = true
       assertEqual(appSlot.pulseRunning, false, "dock launch pulse stops when session is locked")
-      mockBar.sessionLocked = false
+      mockShell.sessionLocked = false
       assertEqual(appSlot.pulseRunning, true, "dock launch pulse resumes when session unlocks")
+
+      // Cloned dock facade (PluginShellApi + PluginBarStateApi without bar.sessionLocked)
+      assertEqual("sessionLocked" in scopedDockBar, false, "PluginBarStateApi omits sessionLocked")
+      mockDock.shell = scopedDockShell
+      assertEqual(appSlot.pulseRunning, true, "cloned dock launch pulse runs while unlocked and screen on")
+      mockShell.sessionLocked = true
+      assertEqual(appSlot.pulseRunning, false, "cloned dock launch pulse stops when session is locked")
+      mockShell.sessionLocked = false
+      assertEqual(appSlot.pulseRunning, true, "cloned dock launch pulse resumes when session unlocks")
+      mockBatteryService.screenOn = false
+      assertEqual(appSlot.pulseRunning, false, "cloned dock launch pulse stops when screen is off")
+      mockBatteryService.screenOn = true
+      assertEqual(appSlot.pulseRunning, true, "cloned dock launch pulse resumes when screen returns")
+      mockDock.shell = mockShell
 
       // Dock visibility off stops launch pulse
       mockDock.visibility = "off"

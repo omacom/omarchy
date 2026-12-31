@@ -83,7 +83,7 @@ PanelWindow {
   readonly property var batteryService: dock && dock.shell && typeof dock.shell.firstPartyServiceFor === "function"
     ? dock.shell.firstPartyServiceFor("omarchy.battery") : null
   readonly property bool screenOn: !batteryService || batteryService.screenOn !== false
-  readonly property bool sessionLocked: !!(dock && dock.shell && dock.shell.bar && dock.shell.bar.sessionLocked)
+  readonly property bool sessionLocked: !!(dock && dock.shell && dock.shell.sessionLocked)
   readonly property bool pulseVisible: window.visible && window.contentShown && window.screenOn && !window.sessionLocked
 
   readonly property int gap: inBar ? 0 : Style.spacing.xs

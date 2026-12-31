@@ -22,6 +22,8 @@ const extractFn = (name) => {
 const batteryService = { screenOn: true }
 const installedPlugins = {
   'user.voice': { id: 'user.voice', omarchy: { clonedFrom: 'omarchy.voice' } },
+  'user.dock': { id: 'user.dock', omarchy: { clonedFrom: 'omarchy.dock' } },
+  'user.power': { id: 'user.power', omarchy: { clonedFrom: 'omarchy.power' } },
   'user.other': { id: 'user.other' },
   'user.bar': { id: 'user.bar', kinds: ['bar'] },
 }
@@ -57,7 +59,7 @@ const ctx = {
   pluginFirstPartyServiceApiComponent: { createObject: (_, props) => makeBindable(props) },
   pluginShellApiComponent: {
     createObject: (_, props) => {
-      const api = makeBindable(props)
+      const api = makeBindable(Object.assign({ sessionLocked: false }, props))
       api.firstPartyServiceFor = (id) =>
         api._firstPartyServiceLookup ? api._firstPartyServiceLookup(String(id || '')) : null
       return api
@@ -89,6 +91,7 @@ const ctx = {
 vm.createContext(ctx)
 vm.runInContext([
   extractFn('pluginCloneMayReadBattery'),
+  extractFn('pluginCloneMayReadSessionLock'),
   extractFn('pluginFirstPartyServiceFor'),
   extractFn('pluginShellCapabilityProfile'),
   extractFn('cacheWithoutKey'),
@@ -99,6 +102,7 @@ vm.runInContext([
 
 for (const name of [
   'pluginCloneMayReadBattery',
+  'pluginCloneMayReadSessionLock',
   'pluginFirstPartyServiceFor',
   'pluginShellCapabilityProfile',
   'cacheWithoutKey',
@@ -117,17 +121,47 @@ batteryService.screenOn = false
 strict.equal(voiceBattery.screenOn, false, 'battery proxy tracks screenOn=false')
 batteryService.screenOn = true
 strict.equal(voiceBattery.screenOn, true, 'battery proxy tracks screenOn=true')
+strict.equal(voiceApi.sessionLocked, false, 'cloned omarchy.voice starts unlocked')
+ctx.shell.sessionLocked = true
+strict.equal(voiceApi.sessionLocked, true, 'cloned omarchy.voice tracks sessionLocked=true')
+ctx.shell.sessionLocked = false
+strict.equal(voiceApi.sessionLocked, false, 'cloned omarchy.voice tracks sessionLocked=false')
 strict.equal(voiceApi.firstPartyServiceFor('omarchy.media'), null, 'cloned omarchy.voice does not receive bar-only services')
 strict.equal(voiceApi.firstPartyServiceFor('omarchy.polkit'), null, 'cloned omarchy.voice cannot reach auth services')
+
+const dockApi = ctx.createScopedPluginShell(installedPlugins['user.dock'], 'user.dock', true, false)
+const dockBattery = dockApi.firstPartyServiceFor('omarchy.battery')
+strict.ok(dockBattery !== null, 'cloned omarchy.dock receives narrow battery proxy')
+ctx.shell.sessionLocked = true
+strict.equal(dockApi.sessionLocked, true, 'cloned omarchy.dock tracks sessionLocked=true')
+const dockProfileBefore = ctx.pluginShellCapabilityProfile(installedPlugins['user.dock'], true, false)
+installedPlugins['user.dock'] = { id: 'user.dock' }
+strict.equal(dockApi.sessionLocked, false, 'removing clone metadata revokes dock sessionLocked')
+strict.equal(dockApi.firstPartyServiceFor('omarchy.battery'), null, 'removing clone metadata revokes dock battery proxy')
+const dockProfileAfter = ctx.pluginShellCapabilityProfile(installedPlugins['user.dock'], true, false)
+strict.notEqual(dockProfileBefore, dockProfileAfter, 'capability profile changes when dock clone access is revoked')
+ctx.shell.sessionLocked = false
+
+const powerApi = ctx.createScopedPluginShell(installedPlugins['user.power'], 'user.power', true, false)
+strict.ok(powerApi.firstPartyServiceFor('omarchy.battery') !== null, 'cloned omarchy.power receives narrow battery proxy')
+ctx.shell.sessionLocked = true
+strict.equal(powerApi.sessionLocked, false, 'bar panel clone reads lock state from PluginBarApi, not PluginShellApi')
+ctx.shell.sessionLocked = false
 
 const profileBefore = ctx.pluginShellCapabilityProfile(installedPlugins['user.voice'], true, false)
 installedPlugins['user.voice'] = { id: 'user.voice' }
 strict.equal(voiceApi.firstPartyServiceFor('omarchy.battery'), null, 'removing clone metadata revokes battery proxy')
+ctx.shell.sessionLocked = true
+strict.equal(voiceApi.sessionLocked, false, 'removing clone metadata revokes voice sessionLocked')
+ctx.shell.sessionLocked = false
 const profileAfter = ctx.pluginShellCapabilityProfile(installedPlugins['user.voice'], true, false)
 strict.notEqual(profileBefore, profileAfter, 'capability profile changes when clone battery access is revoked')
 
 const otherApi = ctx.createScopedPluginShell(installedPlugins['user.other'], 'user.other', true, false)
 strict.equal(otherApi.firstPartyServiceFor('omarchy.battery'), null, 'ordinary third-party plugin receives no battery proxy')
+ctx.shell.sessionLocked = true
+strict.equal(otherApi.sessionLocked, false, 'ordinary third-party plugin receives no sessionLocked state')
+ctx.shell.sessionLocked = false
 
 const barApi = ctx.createScopedPluginShell(installedPlugins['user.bar'], 'user.bar', true, true)
 const barBattery = barApi.firstPartyServiceFor('omarchy.battery')
@@ -135,8 +169,12 @@ strict.ok(barBattery !== null, 'full-bar plugin receives narrow battery proxy')
 batteryService.screenOn = false
 strict.equal(barBattery.screenOn, false, 'full-bar battery proxy tracks screenOn')
 batteryService.screenOn = true
+ctx.shell.sessionLocked = true
+strict.equal(barApi.sessionLocked, true, 'full-bar plugin tracks sessionLocked=true')
+ctx.shell.sessionLocked = false
+strict.equal(barApi.sessionLocked, false, 'full-bar plugin tracks sessionLocked=false')
 
-pass('createScopedPluginShell scopes battery screenOn proxy to full-bar and built-in clone consumers')
+pass('createScopedPluginShell scopes battery screenOn proxy and sessionLocked to authorized facades')
 JS
 
 require_quickshell "shell hidden animations and timers test"

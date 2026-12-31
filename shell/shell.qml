@@ -514,6 +514,12 @@ ShellRoot {
     return ["omarchy.voice", "omarchy.power", "omarchy.tailscale", "omarchy.dock"].indexOf(sourceId) !== -1
   }
 
+  function pluginCloneMayReadSessionLock(manifest) {
+    var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
+    var sourceId = metadata ? String(metadata.clonedFrom || "") : ""
+    return ["omarchy.dock", "omarchy.voice"].indexOf(sourceId) !== -1
+  }
+
   function pluginOwnsTarget(pluginId, requestedId) {
     var caller = String(pluginId || "")
     if (!caller) return false
@@ -692,7 +698,8 @@ ShellRoot {
       allowOwnService ? "own-service" : "no-own-service",
       barCapabilities ? "bar" : "no-bar",
       shell.manifestHasKind(manifest, "menu") ? "menu" : "no-menu",
-      shell.pluginCloneMayReadBattery(manifest) ? "battery-screen" : "no-battery-screen"
+      shell.pluginCloneMayReadBattery(manifest) ? "battery-screen" : "no-battery-screen",
+      shell.pluginCloneMayReadSessionLock(manifest) ? "session-lock" : "no-session-lock"
     ].join("|")
   }
 
@@ -818,8 +825,11 @@ ShellRoot {
       }
     })
     if (!api) return null
-    if (barCapabilities)
-      api.sessionLocked = Qt.binding(function() { return shell.sessionLocked })
+    if (barCapabilities || shell.pluginCloneMayReadSessionLock(manifest))
+      api.sessionLocked = Qt.binding(function() {
+        return (hasCurrentBarCapabilities() || shell.pluginCloneMayReadSessionLock(currentManifest()))
+          && shell.sessionLocked
+      })
 
     var next = ({})
     for (var id in _pluginShellApis) next[id] = _pluginShellApis[id]
