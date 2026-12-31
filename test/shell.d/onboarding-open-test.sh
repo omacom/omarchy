@@ -43,7 +43,8 @@ for _ in {1..50}; do
 done
 [[ -n $ready ]] || fail "onboarding opens on the welcome step" "$(info)"
 [[ $(info | jq -c '[.dryRun, .centered, .error]') == '[true,true,""]' ]] || fail "the welcome step is a centered dry run without an error" "$(info)"
-[[ $(info | jq -c '.checklist') == '["wifi:Connect","keys:-"]' ]] || fail "offline, the checklist offers to connect and shows the shortcuts" "$(info)"
+connect=$(jq -r '."onboarding.connect"' "$ROOT/default/i18n/en/shell.json")
+[[ $(info | jq -r '.checklist | join(" ")') == "wifi:$connect keys:-" ]] || fail "offline, the checklist offers to connect and shows the shortcuts" "$(info)"
 pass "onboarding opens on the welcome checklist"
 
 # Waiting on the welcome page runs nothing, and a change still shows.

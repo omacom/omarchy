@@ -570,11 +570,9 @@ Item {
     var link = step && step.link;
     if (!link || !link.url) return "no link";
     log("open " + (link.command || link.url));
-    // The link's own command where this Omarchy has it (the manual opens
-    // in the user's language), else its page as a web app.
-    Quickshell.execDetached(["sh", "-c",
-      'if [ -n "$1" ] && command -v "$1" >/dev/null 2>&1; then exec "$1"; else exec omarchy-launch-webapp "$2"; fi',
-      "sh", String(link.command || ""), String(link.url)]);
+    // The link's own command (the manual opens in the user's language), else
+    // its page as a web app.
+    Quickshell.execDetached(link.command ? [link.command] : ["omarchy-launch-webapp", link.url]);
     if (step.id === "finish") away = "manual";
     return "ok";
   }
@@ -1691,7 +1689,7 @@ Item {
     WelcomeView {
       host: root
       step: root.step
-      logoPath: (root.omarchyPath || "/usr/share/omarchy") + "/logo.svg"
+      logoPath: root.omarchyPath + "/logo.svg"
       rows: root.checklist
       omiStatus: ({ online: root.facts.online === true, update: root.updating ? "updating" : root.updateStatus,
              agent: root.agent })

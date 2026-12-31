@@ -4,8 +4,7 @@
 #   2. `omarchy default browser`
 #   3. the Wi-Fi network in use, or empty (wired, or offline)
 #   4. where the bar is: top, bottom, left or right
-#   5. the default coding agent's id, "none" when none is chosen, or empty
-#      when this Omarchy has no `omarchy default agent`
+#   5. the default coding agent's id, or "none" when none is chosen
 #   6. what is setting an agent up, if anything: "installing" for a terminal
 #      that installs one or signs in to it (it lasts as long as that
 #      terminal) and for a sign-in the Agents panel started, "busy" while a
@@ -24,12 +23,8 @@ if [[ $live == "live" ]]; then echo; else echo "$(omarchy default browser 2>/dev
 echo "$(nmcli -t -f active,ssid device wifi 2>/dev/null | sed -n 's/^yes://p' | sed 's/\\:/:/g' | head -n1)"
 if [[ $live == "live" ]]; then echo; else jq -r '.bar.position // "top"' "$HOME/.config/omarchy/shell.json" 2>/dev/null || echo top; fi
 
-if command -v omarchy-default-agent >/dev/null 2>&1; then
-  agent=$(omarchy-default-agent 2>/dev/null) || agent=""
-  echo "${agent:-none}"
-else
-  echo
-fi
+agent=$(omarchy-default-agent 2>/dev/null) || agent=""
+echo "${agent:-none}"
 # Anchored, so only the scripts themselves match and not a shell or an editor
 # that happens to name one: the presentation wrapper runs an install as
 # `bash -c "omarchy-show-logo; <command>; ..."`, and the Agents panel runs its
