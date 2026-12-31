@@ -1,0 +1,286 @@
+#!/bin/bash
+
+# omarchy:summary=Enable an installed community pack and link its components
+# omarchy:group=pack
+# omarchy:args=<pack-id> [--active] [--apply] [--allow-hooks] [--yes]
+# omarchy:examples=omarchy pack enable acme.retro-desk | omarchy pack enable acme.retro-desk --apply --yes
+
+set -euo pipefail
+
+PACKS_DIR="$HOME/.config/omarchy/packs"
+STATE_DIR="$HOME/.local/state/omarchy"
+STATE_FILE="$STATE_DIR/packs.json"
+
+ASSUME_YES=0
+ALLOW_HOOKS=0
+SET_ACTIVE=0
+APPLY_PRESET=0
+
+fail() {
+  echo "omarchy-pack-enable: $*" >&2
+  exit 1
+}
+
+interactive() {
+  [[ -t 0 && -t 1 ]]
+}
+
+confirm() {
+  local prompt="$1"
+  if (( ASSUME_YES )); then
+    return 0
+  fi
+  if interactive; then
+    gum confirm "$prompt"
+  else
+    fail "refusing to enable code-bearing pack without confirmation; pass --yes"
+  fi
+}
+
+valid_pack_id() {
+  [[ $1 =~ ^[a-z0-9][a-z0-9._-]*$ && $1 != *..* ]]
+}
+
+read_state() {
+  if [[ -f $STATE_FILE ]]; then
+    jq -e '.' "$STATE_FILE" 2>/dev/null || echo '{"activePack":null,"previousTheme":null,"packs":{}}'
+  else
+    echo '{"activePack":null,"previousTheme":null,"packs":{}}'
+  fi
+}
+
+write_state() {
+  local payload="$1"
+  mkdir -p "$STATE_DIR"
+  local tmp="$STATE_FILE.tmp.$$"
+  printf '%s\n' "$payload" >"$tmp"
+  mv "$tmp" "$STATE_FILE"
+}
+
+id=""
+
+while (( $# > 0 )); do
+  case "$1" in
+  --active)
+    SET_ACTIVE=1
+    shift
+    ;;
+  --apply)
+    APPLY_PRESET=1
+    shift
+    ;;
+  --allow-hooks)
+    ALLOW_HOOKS=1
+    shift
+    ;;
+  --yes | -y)
+    ASSUME_YES=1
+    shift
+    ;;
+  -h | --help)
+    echo "Usage: omarchy pack enable <pack-id> [--active] [--apply] [--allow-hooks] [--yes]"
+    exit 0
+    ;;
+  -*)
+    fail "unknown option: $1"
+    ;;
+  *)
+    [[ -z $id ]] || fail "unexpected argument: $1"
+    id="$1"
+    shift
+    ;;
+  esac
+done
+
+[[ -n $id ]] || fail "a pack id is required"
+valid_pack_id "$id" || fail "invalid pack id '$id'"
+
+pack_dir="$PACKS_DIR/$id"
+[[ -d $pack_dir ]] || fail "pack '$id' is not installed in $PACKS_DIR"
+
+if ! metadata=$(omarchy-pack-validate --json "$pack_dir"); then
+  fail "pack '$id' failed validation"
+fi
+
+manifest_id=$(jq -r '.id' <<<"$metadata")
+if [[ $manifest_id != "$id" ]]; then
+  fail "pack folder '$id' does not match manifest id '$manifest_id'"
+fi
+
+trust=$(jq -r '.trust' <<<"$metadata")
+if [[ $trust == "code" ]] && (( ! ASSUME_YES )); then
+  {
+    echo ""
+    echo "Warning: Enabling pack '$id' links executable components:"
+    jq -r '.unsafeComponents[] | "  - [\(.kind)] \(.path): \(.reason)"' <<<"$metadata"
+    echo ""
+  } >&2
+  confirm "Enable code-bearing pack '$id'?" || fail "aborted"
+fi
+
+# Build planned managed links before touching the filesystem so collisions fail atomically.
+link_kinds=()
+link_sources=()
+link_targets=()
+
+add_plan() {
+  link_kinds+=("$1")
+  link_sources+=("$2")
+  link_targets+=("$3")
+}
+
+theme_rel=$(jq -r '.provides.theme.path // empty' <<<"$metadata")
+if [[ -n $theme_rel ]]; then
+  add_plan "theme" "$pack_dir/$theme_rel" "$HOME/.config/omarchy/themes/$id"
+fi
+
+icons_rel=$(jq -r '.provides.icons.path // empty' <<<"$metadata")
+if [[ -n $icons_rel ]]; then
+  add_plan "icons" "$pack_dir/$icons_rel" "$HOME/.config/omarchy/icons/$id"
+fi
+
+cursors_rel=$(jq -r '.provides.cursors.path // empty' <<<"$metadata")
+if [[ -n $cursors_rel ]]; then
+  add_plan "cursors" "$pack_dir/$cursors_rel" "$HOME/.config/omarchy/cursors/$id"
+fi
+
+plugin_ids=()
+while IFS=$'\t' read -r pid prel; do
+  [[ -n $pid ]] || continue
+  plugin_ids+=("$pid")
+  add_plan "plugin" "$pack_dir/$prel" "$HOME/.config/omarchy/plugins/$pid"
+done < <(jq -r '.provides.plugins[]? | "\(.id)\t\(.path)"' <<<"$metadata")
+
+while IFS=$'\t' read -r sname srel; do
+  [[ -n $sname ]] || continue
+  add_plan "screensaver" "$pack_dir/$srel" "$HOME/.config/omarchy/screensavers/${id}-${sname}"
+done < <(jq -r '.provides.screensavers[]? | "\(.name)\t\(.path)"' <<<"$metadata")
+
+templates_rel=$(jq -r '.provides.templates.path // empty' <<<"$metadata")
+if [[ -n $templates_rel ]]; then
+  while IFS= read -r tpl; do
+    [[ -n $tpl ]] || continue
+    add_plan "template" "$pack_dir/$templates_rel/$tpl" "$HOME/.config/omarchy/themed/$tpl"
+  done < <(jq -r '.provides.templates.files[]?' <<<"$metadata")
+fi
+
+hooks_rel=$(jq -r '.provides.hooks.path // empty' <<<"$metadata")
+if [[ -n $hooks_rel ]]; then
+  if (( ALLOW_HOOKS )); then
+    while IFS=$'\t' read -r hdir hscript; do
+      [[ -n $hdir && -n $hscript ]] || continue
+      add_plan "hook" "$pack_dir/$hooks_rel/$hdir/$hscript" "$HOME/.config/omarchy/hooks/$hdir/50-pack-${id}-${hscript}"
+    done < <(jq -r '.provides.hooks.entries[]? | .dir as $d | .scripts[] | "\($d)\t\(.)"' <<<"$metadata")
+  else
+    echo "Skipping hooks in pack '$id'. Pass --allow-hooks to link them." >&2
+  fi
+fi
+
+kaiju_rel=$(jq -r '.provides.apps.kaiju.path // empty' <<<"$metadata")
+if [[ -n $kaiju_rel ]]; then
+  add_plan "app-kaiju" "$pack_dir/$kaiju_rel" "$HOME/.config/kaiju/plugins/$id"
+fi
+
+# Check shell plugin ID collisions outside this pack.
+if (( ${#plugin_ids[@]} > 0 )); then
+  catalog=$(omarchy-plugin-catalog 2>/dev/null || echo '[]')
+  for pid in "${plugin_ids[@]}"; do
+    existing_source=$(jq -r --arg id "$pid" 'map(select(.id == $id))[0].sourceDir // empty' <<<"$catalog")
+    if [[ -n $existing_source ]]; then
+      resolved_existing=$(readlink -f "$existing_source" 2>/dev/null || echo "$existing_source")
+      if [[ $resolved_existing != "$pack_dir"/* ]]; then
+        fail "plugin id '$pid' is already provided by $existing_source"
+      fi
+    fi
+  done
+fi
+
+# Check target path collisions before creating any symlink.
+for (( i = 0; i < ${#link_targets[@]}; i++ )); do
+  target="${link_targets[$i]}"
+  source_path="${link_sources[$i]}"
+  if [[ -e $target || -L $target ]]; then
+    if [[ -L $target ]]; then
+      current_dest=$(readlink "$target")
+      if [[ $current_dest != "$source_path" ]]; then
+        fail "target '$target' already exists and points to '$current_dest'"
+      fi
+    else
+      fail "target '$target' already exists and is not owned by pack '$id'"
+    fi
+  fi
+done
+
+links_json="[]"
+for (( i = 0; i < ${#link_targets[@]}; i++ )); do
+  kind="${link_kinds[$i]}"
+  source_path="${link_sources[$i]}"
+  target="${link_targets[$i]}"
+  mkdir -p "$(dirname "$target")"
+  ln -sfn "$source_path" "$target"
+  links_json=$(jq -c \
+    --arg kind "$kind" \
+    --arg source "$source_path" \
+    --arg target "$target" \
+    '. + [{kind: $kind, source: $source, target: $target}]' <<<"$links_json")
+done
+
+if (( ${#plugin_ids[@]} > 0 )); then
+  omarchy-shell -q shell rescanPlugins >/dev/null 2>&1 || true
+fi
+
+state=$(read_state)
+previous_theme=$(jq -r '.previousTheme // empty' <<<"$state")
+if [[ -n ${OMARCHY_PACK_PREVIOUS_THEME:-} ]]; then
+  previous_theme="$OMARCHY_PACK_PREVIOUS_THEME"
+fi
+
+enabled_plugins_json="[]"
+activated_theme="false"
+
+if (( APPLY_PRESET )); then
+  while IFS= read -r pid; do
+    [[ -n $pid ]] || continue
+    omarchy-shell -q shell setPluginEnabled "$pid" true >/dev/null 2>&1 || true
+    enabled_plugins_json=$(jq -c --arg pid "$pid" '. + [$pid]' <<<"$enabled_plugins_json")
+  done < <(jq -r '.preset.enablePlugins[]?' <<<"$metadata")
+
+  should_activate_theme=$(jq -r '.preset.activateTheme' <<<"$metadata")
+  if [[ $should_activate_theme == "true" && -n $theme_rel ]]; then
+    if [[ -z $previous_theme ]]; then
+      current_theme=$(omarchy-theme-current 2>/dev/null || true)
+      if [[ -n $current_theme && $current_theme != "$id" ]]; then
+        previous_theme="$current_theme"
+      fi
+    fi
+    omarchy-theme-set "$id"
+    activated_theme="true"
+  fi
+fi
+
+mode="enabled"
+if (( SET_ACTIVE )); then
+  mode="active"
+fi
+
+next_state=$(jq \
+  --arg id "$id" \
+  --arg mode "$mode" \
+  --arg prev "$previous_theme" \
+  --argjson set_active "$SET_ACTIVE" \
+  --argjson activated_theme "$activated_theme" \
+  --argjson links "$links_json" \
+  --argjson enabled_plugins "$enabled_plugins_json" \
+  '
+  .packs[$id] = {
+    mode: $mode,
+    activatedTheme: $activated_theme,
+    enabledPlugins: $enabled_plugins,
+    links: $links
+  }
+  | if $set_active == 1 then .activePack = $id else . end
+  | if ($prev != "") then .previousTheme = $prev else . end
+  ' <<<"$state")
+
+write_state "$next_state"
+echo "Enabled pack '$id' (${#link_targets[@]} managed link(s))."

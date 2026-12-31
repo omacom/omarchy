@@ -1,0 +1,392 @@
+#!/usr/bin/python3
+
+# omarchy:summary=Validate a community pack folder and its pack.toml manifest
+# omarchy:group=pack
+# omarchy:args=<pack-folder> [--json]
+# omarchy:examples=omarchy pack validate ./my-pack | omarchy pack validate ./my-pack --json
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tomllib
+
+PACK_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+HOOK_DIR_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*\.d$")
+
+# Files that carry executable code or launch commands inside a cloned theme.
+# Mirrors installedThemeDenied in cmd/omarchy-theme/set.go.
+DENIED_THEME_FILES = {
+    "alacritty.toml",
+    "foot.ini",
+    "ghostty.conf",
+    "kitty.conf",
+    "vscode.json",
+}
+
+DENIED_TEMPLATE_OUTPUTS = {
+    "hyprland.lua",
+    "neovim.lua",
+    "alacritty.toml",
+    "foot.ini",
+    "ghostty.conf",
+    "kitty.conf",
+    "vscode.json",
+}
+
+SUPPORTED_APPS = {"kaiju"}
+
+
+def fail(message):
+    print(f"omarchy-pack-validate: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def safe_rel_path(value, label):
+    if not isinstance(value, str) or not value:
+        fail(f"{label} must be a non-empty relative path")
+    if value.startswith("/") or "\\" in value:
+        fail(f"{label} must be a relative path: '{value}'")
+    parts = value.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        fail(f"{label} contains an unsafe path segment: '{value}'")
+    if any(ord(ch) < 32 for ch in value):
+        fail(f"{label} contains control characters")
+    return value
+
+
+def find_symlink(pack_dir):
+    for root, dirs, files in os.walk(pack_dir, followlinks=False):
+        dirs[:] = [d for d in dirs if d != ".git"]
+        for name in dirs + files:
+            candidate = os.path.join(root, name)
+            if os.path.islink(candidate):
+                return os.path.relpath(candidate, pack_dir)
+    return None
+
+
+def require_dir(pack_dir, rel, label):
+    rel = safe_rel_path(rel, label)
+    full = os.path.join(pack_dir, rel)
+    if not os.path.isdir(full):
+        fail(f"{label} directory not found: '{rel}'")
+    return rel, full
+
+
+def check_theme(pack_dir, rel, is_cloned):
+    rel, full = require_dir(pack_dir, rel, "provides.theme")
+    has_theme_toml = os.path.isfile(os.path.join(full, "theme.toml"))
+    has_colors_toml = os.path.isfile(os.path.join(full, "colors.toml"))
+    if not has_theme_toml and not has_colors_toml:
+        fail(f"provides.theme '{rel}' must contain theme.toml or colors.toml")
+
+    if is_cloned:
+        for root, dirs, files in os.walk(full, followlinks=False):
+            dirs[:] = [d for d in dirs if d != ".git"]
+            for filename in files:
+                if filename.endswith(".lua") or filename in DENIED_THEME_FILES:
+                    bad = os.path.relpath(os.path.join(root, filename), pack_dir)
+                    fail(f"cloned pack theme may not ship executable file '{bad}'")
+
+    if has_theme_toml:
+        result = subprocess.run(
+            ["omarchy-theme-unpack", "--check", full],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout).strip()
+            fail(f"provides.theme failed omarchy-theme-unpack --check: {detail}")
+
+    return {"path": rel, "format": "theme.toml" if has_theme_toml else "colors.toml"}
+
+
+def check_icons(pack_dir, rel):
+    rel, full = require_dir(pack_dir, rel, "provides.icons")
+    entries = [
+        name for name in os.listdir(full)
+        if os.path.isfile(os.path.join(full, name))
+        and (name.endswith(".svg") or name.endswith(".svg.tpl"))
+    ]
+    if not entries:
+        fail(f"provides.icons '{rel}' must contain at least one .svg or .svg.tpl file")
+    return {"path": rel, "count": len(entries)}
+
+
+def check_cursors(pack_dir, rel):
+    rel, full = require_dir(pack_dir, rel, "provides.cursors")
+    if not os.path.isfile(os.path.join(full, "cursors.toml")):
+        fail(f"provides.cursors '{rel}' must contain cursors.toml")
+    return {"path": rel}
+
+
+def check_plugins(pack_dir, entries, unsafe):
+    if not isinstance(entries, list) or not entries:
+        fail("provides.plugins must be a non-empty list of paths")
+    seen_ids = set()
+    plugins = []
+    for item in entries:
+        rel, full = require_dir(pack_dir, item, "provides.plugins")
+        result = subprocess.run(
+            ["omarchy-plugin-validate", full],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout).strip()
+            fail(f"provides.plugins '{rel}' failed validation: {detail}")
+        with open(os.path.join(full, "manifest.json"), encoding="utf-8") as handle:
+            manifest = json.load(handle)
+        plugin_id = manifest["id"]
+        if plugin_id in seen_ids:
+            fail(f"duplicate plugin id '{plugin_id}' inside pack")
+        seen_ids.add(plugin_id)
+        plugins.append({
+            "id": plugin_id,
+            "path": rel,
+            "kinds": manifest.get("kinds", []),
+        })
+        unsafe.append({
+            "kind": "plugin",
+            "id": plugin_id,
+            "path": rel,
+            "reason": "Runs unsandboxed QML code inside omarchy-shell",
+        })
+    return plugins
+
+
+def check_screensavers(pack_dir, entries, unsafe):
+    if not isinstance(entries, list) or not entries:
+        fail("provides.screensavers must be a non-empty list of paths")
+    seen_names = set()
+    screensavers = []
+    for item in entries:
+        rel, full = require_dir(pack_dir, item, "provides.screensavers")
+        name = os.path.basename(rel)
+        if not NAME_RE.fullmatch(name) or name in ("terminal-effects", "theme"):
+            fail(f"invalid screensaver directory name '{name}' in '{rel}'")
+        if name in seen_names:
+            fail(f"duplicate screensaver name '{name}' inside pack")
+        seen_names.add(name)
+
+        has_qml = os.path.isfile(os.path.join(full, "Screensaver.qml"))
+        has_data = any(
+            os.path.isfile(os.path.join(full, candidate))
+            for candidate in ("screensaver.frag", "screensaver.mp4", "screensaver.webm")
+        )
+        if not has_qml and not has_data:
+            fail(f"provides.screensavers '{rel}' must contain Screensaver.qml, screensaver.frag, screensaver.mp4, or screensaver.webm")
+
+        mode = "qml" if has_qml else "data"
+        screensavers.append({"name": name, "path": rel, "mode": mode})
+        if has_qml:
+            unsafe.append({
+                "kind": "screensaver-qml",
+                "id": name,
+                "path": rel,
+                "reason": "Runs arbitrary QML inside Quickshell when the screensaver starts",
+            })
+    return screensavers
+
+
+def check_templates(pack_dir, rel):
+    rel, full = require_dir(pack_dir, rel, "provides.templates")
+    files = []
+    for name in sorted(os.listdir(full)):
+        candidate = os.path.join(full, name)
+        if not os.path.isfile(candidate):
+            continue
+        if not name.endswith(".tpl"):
+            fail(f"provides.templates '{rel}' contains non-template file '{name}'")
+        output_name = name[:-4]
+        if output_name.endswith(".lua") or output_name in DENIED_TEMPLATE_OUTPUTS:
+            fail(f"provides.templates '{rel}' may not provide executable template '{name}'")
+        files.append(name)
+    if not files:
+        fail(f"provides.templates '{rel}' must contain at least one .tpl file")
+    return {"path": rel, "files": files}
+
+
+def check_hooks(pack_dir, rel, unsafe):
+    rel, full = require_dir(pack_dir, rel, "provides.hooks")
+    hooks = []
+    for entry in sorted(os.listdir(full)):
+        sub = os.path.join(full, entry)
+        if not os.path.isdir(sub):
+            fail(f"provides.hooks '{rel}' must contain <hook>.d directories, found '{entry}'")
+        if not HOOK_DIR_RE.fullmatch(entry):
+            fail(f"invalid hook directory '{entry}' in provides.hooks")
+        scripts = []
+        for script in sorted(os.listdir(sub)):
+            script_path = os.path.join(sub, script)
+            if not os.path.isfile(script_path):
+                fail(f"provides.hooks '{rel}/{entry}' may only contain regular files")
+            if not NAME_RE.fullmatch(script):
+                fail(f"invalid hook script name '{script}' in '{rel}/{entry}'")
+            scripts.append(script)
+            unsafe.append({
+                "kind": "hook",
+                "id": f"{entry}/{script}",
+                "path": f"{rel}/{entry}/{script}",
+                "reason": "Runs arbitrary bash commands during Omarchy lifecycle events",
+            })
+        if scripts:
+            hooks.append({"dir": entry, "scripts": scripts})
+    if not hooks:
+        fail(f"provides.hooks '{rel}' must contain at least one hook script")
+    return {"path": rel, "entries": hooks}
+
+
+def check_apps(pack_dir, section, unsafe):
+    if not isinstance(section, dict) or not section:
+        fail("provides.apps must be a non-empty table")
+    apps = {}
+    for app_name, rel in sorted(section.items()):
+        if app_name not in SUPPORTED_APPS:
+            fail(f"unsupported app extension target 'provides.apps.{app_name}'")
+        rel, full = require_dir(pack_dir, rel, f"provides.apps.{app_name}")
+        entries = [name for name in os.listdir(full) if name != ".git"]
+        if not entries:
+            fail(f"provides.apps.{app_name} '{rel}' is empty")
+        apps[app_name] = {"path": rel}
+        unsafe.append({
+            "kind": f"app-{app_name}",
+            "id": app_name,
+            "path": rel,
+            "reason": f"Installs third-party code into ~/.config/{app_name}/plugins/ outside Omarchy validation",
+        })
+    return apps
+
+
+def validate(pack_dir):
+    if not os.path.isdir(pack_dir):
+        fail(f"pack folder not found: {pack_dir}")
+
+    symlink = find_symlink(pack_dir)
+    if symlink is not None:
+        fail(f"symlinks are not allowed inside a pack folder: {symlink}")
+
+    manifest_path = os.path.join(pack_dir, "pack.toml")
+    if not os.path.isfile(manifest_path):
+        fail(f"missing pack.toml in {pack_dir}")
+
+    try:
+        with open(manifest_path, "rb") as handle:
+            doc = tomllib.load(handle)
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        fail(f"invalid pack.toml: {error}")
+
+    if doc.get("schema_version") != 1:
+        fail("unsupported or missing schema_version (expected 1)")
+
+    for field in ("id", "name", "version"):
+        value = doc.get(field)
+        if not isinstance(value, str) or not value.strip():
+            fail(f"manifest missing required string field '{field}'")
+
+    pack_id = doc["id"]
+    if not PACK_ID_RE.fullmatch(pack_id) or ".." in pack_id:
+        fail(f"invalid pack id '{pack_id}'")
+    if pack_id.startswith("omarchy."):
+        fail(f"pack id '{pack_id}' uses the reserved omarchy.* namespace")
+
+    provides_raw = doc.get("provides")
+    if not isinstance(provides_raw, dict) or not provides_raw:
+        fail("manifest must define a non-empty [provides] table")
+
+    allowed_provides = {"theme", "icons", "cursors", "plugins", "screensavers", "templates", "hooks", "apps"}
+    unknown = sorted(set(provides_raw) - allowed_provides)
+    if unknown:
+        fail(f"unknown key(s) in [provides]: {', '.join(unknown)}")
+
+    is_cloned = os.path.isdir(os.path.join(pack_dir, ".git"))
+    unsafe = []
+    provides = {}
+
+    if "theme" in provides_raw:
+        provides["theme"] = check_theme(pack_dir, provides_raw["theme"], is_cloned)
+    if "icons" in provides_raw:
+        provides["icons"] = check_icons(pack_dir, provides_raw["icons"])
+    if "cursors" in provides_raw:
+        provides["cursors"] = check_cursors(pack_dir, provides_raw["cursors"])
+    if "plugins" in provides_raw:
+        provides["plugins"] = check_plugins(pack_dir, provides_raw["plugins"], unsafe)
+    if "screensavers" in provides_raw:
+        provides["screensavers"] = check_screensavers(pack_dir, provides_raw["screensavers"], unsafe)
+    if "templates" in provides_raw:
+        provides["templates"] = check_templates(pack_dir, provides_raw["templates"])
+    if "hooks" in provides_raw:
+        provides["hooks"] = check_hooks(pack_dir, provides_raw["hooks"], unsafe)
+    if "apps" in provides_raw:
+        provides["apps"] = check_apps(pack_dir, provides_raw["apps"], unsafe)
+
+    preset_raw = doc.get("preset", {})
+    if not isinstance(preset_raw, dict):
+        fail("[preset] must be a table")
+    unknown_preset = sorted(set(preset_raw) - {"activate_theme", "enable_plugins"})
+    if unknown_preset:
+        fail(f"unknown key(s) in [preset]: {', '.join(unknown_preset)}")
+
+    activate_theme = preset_raw.get("activate_theme", False)
+    if not isinstance(activate_theme, bool):
+        fail("preset.activate_theme must be true or false")
+    if activate_theme and "theme" not in provides:
+        fail("preset.activate_theme requires provides.theme")
+
+    enable_plugins = preset_raw.get("enable_plugins", [])
+    if not isinstance(enable_plugins, list) or not all(isinstance(item, str) for item in enable_plugins):
+        fail("preset.enable_plugins must be a list of plugin ids")
+    provided_plugin_ids = {item["id"] for item in provides.get("plugins", [])}
+    for plugin_id in enable_plugins:
+        if plugin_id not in provided_plugin_ids:
+            fail(f"preset.enable_plugins references '{plugin_id}', which is not in provides.plugins")
+
+    return {
+        "schemaVersion": 1,
+        "id": pack_id,
+        "name": doc["name"],
+        "version": doc["version"],
+        "author": doc.get("author", "") if isinstance(doc.get("author"), str) else "",
+        "description": doc.get("description", "") if isinstance(doc.get("description"), str) else "",
+        "trust": "code" if unsafe else "data",
+        "unsafeComponents": unsafe,
+        "provides": provides,
+        "preset": {
+            "activateTheme": activate_theme,
+            "enablePlugins": enable_plugins,
+        },
+    }
+
+
+def main():
+    args = sys.argv[1:]
+    as_json = False
+    pack_dir = ""
+
+    for arg in args:
+        if arg in ("-h", "--help"):
+            print("Usage: omarchy pack validate <pack-folder> [--json]")
+            sys.exit(0)
+        elif arg == "--json":
+            as_json = True
+        elif arg.startswith("-"):
+            fail(f"unknown option: {arg}")
+        elif not pack_dir:
+            pack_dir = arg
+        else:
+            fail(f"unexpected argument: {arg}")
+
+    if not pack_dir:
+        fail("a pack folder is required")
+
+    result = validate(pack_dir)
+    if as_json:
+        print(json.dumps(result, indent=2))
+    else:
+        print(f"Valid pack '{result['id']}' ({result['trust']})")
+
+
+if __name__ == "__main__":
+    main()

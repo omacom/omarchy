@@ -1,0 +1,100 @@
+#!/bin/bash
+
+# omarchy:summary=List installed community packs and their status
+# omarchy:group=pack
+# omarchy:args=[--json]
+# omarchy:examples=omarchy pack list | omarchy pack list --json
+
+set -euo pipefail
+
+PACKS_DIR="$HOME/.config/omarchy/packs"
+STATE_FILE="$HOME/.local/state/omarchy/packs.json"
+
+AS_JSON=0
+
+while (( $# > 0 )); do
+  case "$1" in
+  --json)
+    AS_JSON=1
+    shift
+    ;;
+  -h | --help)
+    echo "Usage: omarchy pack list [--json]"
+    exit 0
+    ;;
+  *)
+    echo "omarchy-pack-list: unknown option: $1" >&2
+    exit 1
+    ;;
+  esac
+done
+
+state='{"activePack":null,"previousTheme":null,"packs":{}}'
+if [[ -f $STATE_FILE ]]; then
+  state=$(jq -e '.' "$STATE_FILE" 2>/dev/null || echo "$state")
+fi
+
+active_pack=$(jq -r '.activePack // empty' <<<"$state")
+rows="[]"
+
+if [[ -d $PACKS_DIR ]]; then
+  while IFS= read -r dir; do
+    [[ -n $dir ]] || continue
+    folder=$(basename "$dir")
+    [[ $folder == .* ]] && continue
+
+    pack_status="disabled"
+    if [[ $active_pack == "$folder" ]]; then
+      pack_status="active"
+    elif jq -e --arg id "$folder" '.packs[$id] != null' <<<"$state" >/dev/null; then
+      pack_status="enabled"
+    fi
+
+    if metadata=$(omarchy-pack-validate --json "$dir" 2>/dev/null); then
+      entry=$(jq -c --arg status "$pack_status" --arg path "$dir" '
+        {
+          id: .id,
+          name: .name,
+          version: .version,
+          trust: .trust,
+          status: $status,
+          valid: true,
+          path: $path,
+          components: (.provides | keys | sort)
+        }
+      ' <<<"$metadata")
+    else
+      entry=$(jq -nc --arg id "$folder" --arg status "$pack_status" --arg path "$dir" '
+        {
+          id: $id,
+          name: $id,
+          version: "",
+          trust: "invalid",
+          status: $status,
+          valid: false,
+          path: $path,
+          components: []
+        }
+      ')
+    fi
+
+    rows=$(jq -c --argjson entry "$entry" '. + [$entry]' <<<"$rows")
+  done < <(find "$PACKS_DIR" -mindepth 1 -maxdepth 1 -type d | sort)
+fi
+
+if (( AS_JSON )); then
+  jq '.' <<<"$rows"
+  exit 0
+fi
+
+count=$(jq 'length' <<<"$rows")
+if (( count == 0 )); then
+  echo "No community packs installed."
+  exit 0
+fi
+
+printf '%-24s %-10s %-8s %s\n' "PACK" "STATUS" "TRUST" "COMPONENTS"
+jq -r '.[] | "\(.id)\t\(.status)\t\(.trust)\t\(.components | join(", "))"' <<<"$rows" |
+  while IFS=$'\t' read -r pid pstatus ptrust pcomp; do
+    printf '%-24s %-10s %-8s %s\n' "$pid" "$pstatus" "$ptrust" "$pcomp"
+  done

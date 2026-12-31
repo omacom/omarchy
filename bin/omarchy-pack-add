@@ -1,0 +1,141 @@
+#!/bin/bash
+
+# omarchy:summary=Add a community pack from a git repository
+# omarchy:group=pack
+# omarchy:args=[git-url] [--use] [--enable] [--allow-hooks] [--yes]
+# omarchy:examples=omarchy pack add https://github.com/acme/omarchy-retro-pack.git | omarchy pack add https://github.com/acme/omarchy-retro-pack.git --use --yes
+# omarchy:alias=omarchy pack install
+
+set -euo pipefail
+
+export GIT_TERMINAL_PROMPT=0
+export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -oBatchMode=yes}"
+
+PACKS_DIR="$HOME/.config/omarchy/packs"
+ASSUME_YES=0
+ENABLE_AFTER=""
+USE_AFTER=""
+ALLOW_HOOKS=0
+
+fail() {
+  echo "omarchy-pack-add: $*" >&2
+  exit 1
+}
+
+interactive() {
+  [[ -t 0 && -t 1 ]]
+}
+
+confirm() {
+  local prompt="$1"
+  if (( ASSUME_YES )); then
+    return 0
+  fi
+  if interactive; then
+    gum confirm "$prompt"
+  else
+    fail "refusing to continue without confirmation; pass --yes"
+  fi
+}
+
+url=""
+
+while (( $# > 0 )); do
+  case "$1" in
+  --enable)
+    ENABLE_AFTER="true"
+    shift
+    ;;
+  --use)
+    USE_AFTER="true"
+    shift
+    ;;
+  --allow-hooks)
+    ALLOW_HOOKS=1
+    shift
+    ;;
+  --yes | -y)
+    ASSUME_YES=1
+    shift
+    ;;
+  -h | --help)
+    echo "Usage: omarchy pack add [git-url] [--use] [--enable] [--allow-hooks] [--yes]"
+    exit 0
+    ;;
+  -*)
+    fail "unknown option: $1"
+    ;;
+  *)
+    [[ -z $url ]] || fail "unexpected argument: $1"
+    url="$1"
+    shift
+    ;;
+  esac
+done
+
+if [[ -n $ENABLE_AFTER && -n $USE_AFTER ]]; then
+  fail "use either --enable or --use, not both"
+fi
+
+if [[ -z $url ]]; then
+  if interactive; then
+    url=$(gum input --placeholder="https://github.com/user/omarchy-pack.git" --header="Community pack git URL") || fail "cancelled"
+  else
+    fail "a git URL is required"
+  fi
+fi
+
+[[ -n $url ]] || fail "a git URL is required"
+
+omarchy-git-url-check "$url" || exit 1
+
+mkdir -p "$PACKS_DIR"
+stage="$PACKS_DIR/.add.tmp.$$"
+trap 'rm -rf "$stage"' EXIT
+
+if ! git clone -- "$url" "$stage"; then
+  fail "failed to clone $url"
+fi
+
+if ! metadata=$(omarchy-pack-validate --json "$stage"); then
+  fail "refusing to add: pack validation failed"
+fi
+
+id=$(jq -r '.id' <<<"$metadata")
+trust=$(jq -r '.trust' <<<"$metadata")
+target="$PACKS_DIR/$id"
+
+if [[ -e $target || -L $target ]]; then
+  fail "pack '$id' is already installed at $target"
+fi
+
+if [[ $trust == "code" ]] && (( ! ASSUME_YES )); then
+  {
+    echo ""
+    echo "Warning: Pack '$id' contains executable code."
+    echo "Review every listed component before enabling this pack:"
+    jq -r '.unsafeComponents[] | "  - [\(.kind)] \(.path): \(.reason)"' <<<"$metadata"
+    echo ""
+  } >&2
+  confirm "Add code-bearing pack '$id' from $url?" || fail "aborted"
+fi
+
+mv "$stage" "$target"
+trap - EXIT
+echo "Added pack '$id' ($trust) into $target"
+
+extra_flags=()
+if (( ALLOW_HOOKS )); then
+  extra_flags+=(--allow-hooks)
+fi
+if (( ASSUME_YES )); then
+  extra_flags+=(--yes)
+fi
+
+if [[ $USE_AFTER == "true" ]]; then
+  omarchy-pack-use "$id" "${extra_flags[@]}"
+elif [[ $ENABLE_AFTER == "true" ]]; then
+  omarchy-pack-enable "$id" "${extra_flags[@]}"
+else
+  echo "Activate it with: omarchy pack use $id"
+fi

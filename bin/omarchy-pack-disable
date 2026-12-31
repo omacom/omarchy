@@ -1,0 +1,124 @@
+#!/bin/bash
+
+# omarchy:summary=Disable an enabled community pack and remove everything it added
+# omarchy:group=pack
+# omarchy:args=<pack-id> [--keep-theme]
+# omarchy:examples=omarchy pack disable acme.retro-desk
+
+set -euo pipefail
+
+PACKS_DIR="$HOME/.config/omarchy/packs"
+STATE_DIR="$HOME/.local/state/omarchy"
+STATE_FILE="$STATE_DIR/packs.json"
+
+KEEP_THEME=0
+
+fail() {
+  echo "omarchy-pack-disable: $*" >&2
+  exit 1
+}
+
+valid_pack_id() {
+  [[ $1 =~ ^[a-z0-9][a-z0-9._-]*$ && $1 != *..* ]]
+}
+
+read_state() {
+  if [[ -f $STATE_FILE ]]; then
+    jq -e '.' "$STATE_FILE" 2>/dev/null || echo '{"activePack":null,"previousTheme":null,"packs":{}}'
+  else
+    echo '{"activePack":null,"previousTheme":null,"packs":{}}'
+  fi
+}
+
+write_state() {
+  local payload="$1"
+  mkdir -p "$STATE_DIR"
+  local tmp="$STATE_FILE.tmp.$$"
+  printf '%s\n' "$payload" >"$tmp"
+  mv "$tmp" "$STATE_FILE"
+}
+
+id=""
+
+while (( $# > 0 )); do
+  case "$1" in
+  --keep-theme)
+    KEEP_THEME=1
+    shift
+    ;;
+  -h | --help)
+    echo "Usage: omarchy pack disable <pack-id> [--keep-theme]"
+    exit 0
+    ;;
+  -*)
+    fail "unknown option: $1"
+    ;;
+  *)
+    [[ -z $id ]] || fail "unexpected argument: $1"
+    id="$1"
+    shift
+    ;;
+  esac
+done
+
+[[ -n $id ]] || fail "a pack id is required"
+valid_pack_id "$id" || fail "invalid pack id '$id'"
+
+state=$(read_state)
+if ! jq -e --arg id "$id" '.packs[$id] != null' <<<"$state" >/dev/null; then
+  fail "pack '$id' is not currently enabled"
+fi
+
+pack_dir="$PACKS_DIR/$id"
+had_plugins=0
+
+while IFS= read -r pid; do
+  [[ -n $pid ]] || continue
+  omarchy-shell -q shell setPluginEnabled "$pid" false >/dev/null 2>&1 || true
+  had_plugins=1
+done < <(jq -r --arg id "$id" '.packs[$id].enabledPlugins[]?' <<<"$state")
+
+removed_count=0
+while IFS=$'\t' read -r kind target; do
+  [[ -n $target ]] || continue
+  if [[ $kind == "plugin" ]]; then
+    had_plugins=1
+  fi
+  if [[ -L $target ]]; then
+    dest=$(readlink "$target")
+    if [[ $dest == "$pack_dir"/* ]]; then
+      rm -f "$target"
+      removed_count=$((removed_count + 1))
+    else
+      echo "Skipping '$target': symlink no longer points into $pack_dir" >&2
+    fi
+  elif [[ -e $target ]]; then
+    echo "Skipping '$target': replaced by a non-pack file" >&2
+  fi
+done < <(jq -r --arg id "$id" '.packs[$id].links[]? | "\(.kind)\t\(.target)"' <<<"$state")
+
+if (( had_plugins )); then
+  omarchy-shell -q shell rescanPlugins >/dev/null 2>&1 || true
+fi
+
+was_active=$(jq -r --arg id "$id" '(.activePack == $id)' <<<"$state")
+activated_theme=$(jq -r --arg id "$id" '(.packs[$id].activatedTheme // false)' <<<"$state")
+previous_theme=$(jq -r '.previousTheme // empty' <<<"$state")
+
+if (( ! KEEP_THEME )) && [[ $activated_theme == "true" && -n $previous_theme && $previous_theme != "$id" ]]; then
+  omarchy-theme-set "$previous_theme" || echo "Warning: failed to restore theme '$previous_theme'" >&2
+fi
+
+next_state=$(jq \
+  --arg id "$id" \
+  --argjson keep_theme "$KEEP_THEME" \
+  '
+  del(.packs[$id])
+  | if .activePack == $id then
+      .activePack = null
+      | if $keep_theme == 0 then .previousTheme = null else . end
+    else . end
+  ' <<<"$state")
+
+write_state "$next_state"
+echo "Disabled pack '$id' ($removed_count link(s) removed)."
