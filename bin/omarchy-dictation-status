@@ -1,0 +1,47 @@
+#!/bin/bash
+
+# omarchy:summary=Show the selected dictation backend and its reported state
+# omarchy:args=--json
+
+set -o pipefail
+
+if (($# != 1)) || [[ $1 != "--json" ]]; then
+  echo "Usage: omarchy dictation status --json" >&2
+  exit 1
+fi
+
+probe() {
+  omarchy-cmd-present "$1" || return 1
+  timeout --kill-after=0.1s 1s "$@" </dev/null
+}
+
+# A snapshot can lag a recording. It cannot grant permission to use the microphone.
+dictation_state() {
+  case "$backend" in
+    dictate | voxtype)
+      probe "$backend" status | jq -Rser --arg backend "$backend" '
+        rtrimstr("\n") |
+        if . == "idle" or . == "recording" then .
+        elif $backend == "voxtype" and . == "streaming" then "recording"
+        elif $backend == "voxtype" and . == "transcribing" then .
+        else empty end'
+      ;;
+    hex)
+      probe hex status --json | jq -ser '
+        select(length == 1) | .[0] |
+        select((has("status") | not) or .status == "status") |
+        .capture | select(has("recording")) |
+        if .state == "recording" and .recording == "dictation" then "recording"
+        elif .recording == null and (.state == "idle" or .state == "transcribing") then .state
+        else empty end'
+      ;;
+    # Superwhisper's launcher can write configuration even for status.
+    # Other adapters only promise start, stop and toggle.
+    *) return 1 ;;
+  esac
+}
+
+backend=$(omarchy-default-dictation 2>/dev/null) || backend=""
+state=$(dictation_state 2>/dev/null) || state=unknown
+jq -cn --arg backend "$backend" --arg state "$state" '
+  {backend: (if $backend == "" then null else $backend end), state: $state}'

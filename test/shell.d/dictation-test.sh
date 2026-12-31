@@ -60,7 +60,12 @@ if [[ $1 == "config" && $2 == "get" ]]; then
 fi
 if [[ $1 == "config" ]]; then echo "$4" > "$VOXTYPE_SETTINGS/$3"; exit 0; fi
 printf '%s %s\n' "${0##*/}" "$*" >> "$DICTATION_LOG"
-if [[ $1 == "status" ]]; then echo "${DICTATION_STATUS:-idle}"; exit 0; fi
+if [[ $1 == "status" ]]; then
+  printf '%s\n' "${DICTATION_STATUS-idle}"
+  if [[ -n ${STATUS_DELAY:-} ]]; then exec sleep "$STATUS_DELAY"; fi
+  if [[ -n ${STATUS_ERROR:-} ]]; then echo "$STATUS_ERROR" >&2; exit 1; fi
+  exit 0
+fi
 if [[ ${0##*/} == "dictate" && -n ${DICTATED:-} && -n ${DICTATE_LIVE:-} ]]; then "${@:2}" "$DICTATED"; fi
 if [[ -n ${FAIL_SETUP_STEP:-} && $* == "$FAIL_SETUP_STEP" ]]; then exit 7; fi
 if [[ ${0##*/} == "superwhisper" && $1 == "shortcuts" && ${DICTATION_EXIT:-0} == 0 ]]; then
@@ -95,7 +100,9 @@ elif [[ ! -e $HEX_STATE ]]; then
   exit 3
 elif [[ $* == "status --json" ]]; then
   [[ -z ${HEX_STATUS_EXIT:-} ]] || exit "$HEX_STATUS_EXIT"
-  if [[ $(< "$HEX_STATE") == "dictating" && -z ${HEX_STATUS_LAG:-} ]]; then
+  if [[ -n ${HEX_STATUS_JSON:-} ]]; then
+    echo "$HEX_STATUS_JSON"
+  elif [[ $(< "$HEX_STATE") == "dictating" && -z ${HEX_STATUS_LAG:-} ]]; then
     echo '{"capture":{"state":"recording","recording":"dictation"}}'
   else
     echo '{"capture":{"state":"idle","recording":null}}'
@@ -146,6 +153,17 @@ fi
 SH
 chmod +x "$test_tmp/bin/"*
 
+check_status() {
+  local result label=${1:-unconfigured}
+  result=$(omarchy dictation status --json 2> "$test_tmp/error") || fail "$label dictation status succeeds"
+  [[ ! -s $test_tmp/error ]] || fail "$label dictation status suppresses diagnostics"
+  jq -es --arg backend "$1" --arg state "$2" '
+    . == [{backend: (if $backend == "" then null else $backend end), state: $state}]
+  ' <<< "$result" >/dev/null || fail "$label dictation status reports only the selection and $2"
+}
+
+check_status "" unknown
+[[ ! -e $config && ! -e $config.lock && ! -e $DICTATION_INSTALL_LOG ]] || fail "status leaves unconfigured dictation alone"
 if omarchy-dictation start 2> "$test_tmp/error"; then
   fail "unset backend must fail even when providers are installed"
 fi
@@ -158,6 +176,48 @@ if omarchy-default-dictation unknown > "$test_tmp/output" 2>&1; then fail "missi
 if omarchy-default-dictation '../invalid' > "$test_tmp/output" 2>&1; then fail "invalid backend must fail"; fi
 pass "Defaults delegates setup without prematurely selecting a backend"
 
+: > "$DICTATION_INSTALL_LOG"
+printf '%s\n' dictate > "$config"
+check_status dictate idle
+DICTATION_STATUS=recording check_status dictate recording
+DICTATION_STATUS=streaming check_status dictate unknown
+DICTATION_STATUS=$'idle\nprivate' check_status dictate unknown
+STATUS_ERROR=private check_status dictate unknown
+STATUS_DELAY=3 check_status dictate unknown
+printf '%s\n' voxtype > "$config"
+DICTATION_STATUS=recording check_status voxtype recording
+DICTATION_STATUS=streaming check_status voxtype recording
+DICTATION_STATUS=transcribing check_status voxtype transcribing
+DICTATION_STATUS=stopped check_status voxtype unknown
+if grep -qvE '^(dictate|voxtype) status$' "$DICTATION_LOG"; then fail "status calls only the one-shot status commands"; fi
+pass "dictation status recognizes each backend's replies and discards partial or failed results"
+
+: > "$DICTATION_LOG"
+printf '%s\n' hex > "$config"
+check_status hex idle
+echo dictating > "$HEX_STATE"
+check_status hex recording
+echo idle > "$HEX_STATE"
+HEX_STATUS_JSON='{"status":"status","capture":{"state":"transcribing","recording":null},"extra":"private"}' check_status hex transcribing
+HEX_STATUS_JSON='{"status":"error","capture":{"state":"idle","recording":null}}' check_status hex unknown
+HEX_STATUS_JSON='{"capture":{"state":"recording","recording":"service"}}' check_status hex unknown
+HEX_STATUS_JSON='{"capture":{"state":"idle"}}' check_status hex unknown
+HEX_STATUS_JSON='{"capture":{"state":"idle","recording":null}} {}' check_status hex unknown
+HEX_STATUS_JSON='{' check_status hex unknown
+HEX_STATUS_EXIT=3 check_status hex unknown
+pass "Hex status requires a single complete dictation capture state"
+
+printf '%s\n' superwhisper > "$config"
+DICTATION_SERVICE_ACTIVE=1 check_status superwhisper unknown
+DICTATION_INSTALLED="" check_status superwhisper unknown
+printf '%s\n' '../invalid' > "$config"
+check_status "" unknown
+printf '%s\n' voxtype > "$config"
+DICTATION_INSTALLED="" check_status voxtype unknown
+if omarchy dictation status > "$test_tmp/output" 2>&1; then fail "status requires --json"; fi
+if omarchy dictation status --json --follow > "$test_tmp/output" 2>&1; then fail "status rejects extra arguments"; fi
+[[ ! -s $DICTATION_LOG && ! -s $DICTATION_INSTALL_LOG && $(< "$config") == "voxtype" ]] || fail "status never starts or configures a backend"
+pass "unavailable and unsupported backends stay unknown without setup or recording"
 
 for backend in voxtype superwhisper hex dictate; do
   printf '%s\n' "$backend" > "$config"
@@ -288,6 +348,7 @@ omarchy-default-dictation future-backend
 [[ $(cat "$DICTATION_INSTALL_LOG") == "omarchy-install-dictation-future-backend" ]] || fail "third backend installer requires no selector changes"
 printf '%s\n' future-backend > "$config"
 : > "$DICTATION_LOG"
+check_status future-backend unknown
 for action in start stop toggle; do omarchy-dictation "$action"; done
 [[ $(cat "$DICTATION_LOG") == $'start\nstop\ntoggle' ]] || fail "third backend requires no dispatcher changes"
 result=0
