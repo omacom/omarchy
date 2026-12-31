@@ -761,6 +761,7 @@
   "voice.installOfferText": "يستطيع Omi سماع %1 بعد تنزيل بحجم %2 GB. تظهر الردود كنص.",
   "voice.installOfferVoice": "يستطيع Omi التحدث بـ%1 بعد تنزيل بحجم %2 GB. وحتى ذلك الحين، تظهر الردود كنص.",
   "voice.machineUnsupported": "لا يستطيع هذا الجهاز تشغيل Omi",
+  "voice.memoryNeeded": "يحتاج Omi إلى 4GB+ من ذاكرة RAM للتشغيل",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "حسنًا، سنبدأ من جديد.",
   "voice.newConversationPhrases": "محادثة جديدة|بدء محادثة جديدة|ابدأ محادثة جديدة|دردشة جديدة|بدء دردشة جديدة|انسَ هذه المحادثة|انسَ محادثتنا",

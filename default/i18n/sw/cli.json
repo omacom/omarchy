@@ -725,6 +725,7 @@
   "voice.installOfferText": "Omi inaweza kusikia %1 baada ya kupakua %2 GB. Majibu yanaonekana kama maandishi.",
   "voice.installOfferVoice": "Omi inaweza kuongea %1 baada ya kupakua %2 GB. Hadi wakati huo, majibu yanaonekana kama maandishi.",
   "voice.machineUnsupported": "Mashine hii haiwezi kuendesha Omi",
+  "voice.memoryNeeded": "Omi inahitaji RAM ya 4GB+ ili ifanye kazi",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Sawa, tunaanza upya.",
   "voice.newConversationPhrases": "mazungumzo mapya|anzisha mazungumzo mapya|anza mazungumzo mapya|gumzo jipya|anzisha gumzo jipya|sahau mazungumzo haya|sahau mazungumzo yetu",

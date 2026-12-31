@@ -743,6 +743,7 @@
   "voice.installOfferText": "Omi lahko po prenosu %2 GB posluša %1. Odgovori se prikažejo kot besedilo.",
   "voice.installOfferVoice": "Omi lahko po prenosu %2 GB govori %1. Do takrat se odgovori prikažejo kot besedilo.",
   "voice.machineUnsupported": "Ta računalnik ne more zagnati Omija",
+  "voice.memoryNeeded": "Omi za delovanje potrebuje 4GB+ RAM-a",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "V redu, začenjava znova.",
   "voice.newConversationPhrases": "nov pogovor|začni nov pogovor|začnite nov pogovor|nov klepet|začni nov klepet|pozabi ta pogovor|pozabi najin pogovor",

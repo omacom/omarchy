@@ -725,6 +725,7 @@
   "voice.installOfferText": "Omi може да чува %1 след изтегляне на %2 GB. Отговорите се показват като текст.",
   "voice.installOfferVoice": "Omi може да говори %1 след изтегляне на %2 GB. Дотогава отговорите се показват като текст.",
   "voice.machineUnsupported": "Тази машина не може да работи с Omi",
+  "voice.memoryNeeded": "Omi изисква поне 4 GB RAM, за да работи",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Добре, започваме отначало.",
   "voice.newConversationPhrases": "нов разговор|започни нов разговор|почни нов разговор|нов чат|започни нов чат|забрави този разговор|забрави разговора ни",
