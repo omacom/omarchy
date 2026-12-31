@@ -58,7 +58,8 @@ fi
 TOP=/run/omarchy-apply-tmp
 mkdir -p "$TOP"
 mount -t btrfs -o subvolid=5 "${device%%\[*}" "$TOP"
-trap 'umount "$TOP"; rmdir "$TOP"' EXIT
+# Detach even when busy. Cleanup must preserve the result the migration uses to request a reboot.
+trap 'umount -l "$TOP" && rmdir "$TOP" || true' EXIT
 
 # The name alone cannot tell us which subvolume is safe to empty at boot.
 [[ ! -L $TOP/@tmp ]] || exit 0

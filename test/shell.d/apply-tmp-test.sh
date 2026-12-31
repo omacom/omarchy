@@ -31,6 +31,7 @@ cat >"$test_tmp/bin/mount" <<'SH'
 SH
 cat >"$test_tmp/bin/umount" <<'SH'
 #!/bin/bash
+if [[ $1 == "-l" ]]; then shift; fi
 if [[ -d $1/@tmp ]]; then
   getfattr -n user.omarchy.tmp --only-values "$1/@tmp" >"$TEST_TMP/tag" 2>/dev/null
   stat -c %a "$1/@tmp" >"$TEST_TMP/mode"
@@ -99,6 +100,12 @@ unchanged "an unrelated @tmp subvolume is left alone"
 [[ $(<"$test_tmp/mode") == 1777 ]] || fail "@tmp is world-writable and sticky"
 pass "/tmp moves to disk with relatime and the root's other options"
 unchanged "a second run changes nothing"
+
+echo "$root_line" >/etc/fstab
+printf '#!/bin/bash\nexit 32\n' >"$test_tmp/bin/umount"
+out=$(apply) || fail "cleanup failure must not fail a completed move"
+[[ -n $out ]] || fail "the caller still needs the reboot notice"
+pass "a failed unmount preserves the reboot notice and exit status"
 
 # systemd-tmpfiles itself, on a copy of the root with the rules it now reads.
 root=$test_tmp/root
