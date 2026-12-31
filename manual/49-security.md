@@ -33,7 +33,7 @@ Turning it on gives you a recovery key, unless the disk already has one. Save it
 
 ## Passwordless login
 
-Some machines have to start with nobody there to type the disk password: a remote machine, a home server, or one you've handed to an agent. _Setup > Security > Passwordless Login_ puts a key that unlocks the disk into the boot image, so the machine boots straight to your desktop. Waking from sleep stops asking for your password too. It stays on, with a warning icon in the top bar, until you click that icon or run it again to turn it off, which removes the key from the disk.
+Some machines have to start with nobody there to type the disk password: a remote machine, a home server, or one you've handed to an agent. _Setup > Security > Passwordless Login_ puts a key that unlocks the disk into the boot image, so the machine boots straight to your desktop. Waking from sleep or from an idle screen stops asking for your password too, so you're only asked when you locked the screen yourself. It stays on, with a warning icon in the top bar, until you click that icon or run it again to turn it off, which removes the key from the disk.
 
 While it's on, the encryption no longer protects the machine against someone who takes it: the key travels with it. Turn it on only for as long as you need it. (For hands-off installs of such machines, see [unattended installs](06-unattended-installs.md).)
 
