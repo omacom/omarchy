@@ -203,7 +203,7 @@ pass "background changes go to the shell, or straight to the link without it"
 
 cp "$sky" "$test_tmp/-sky.webp"
 (cd "$test_tmp" && set_background -sky.webp)
-grep -Fxq "shell: shell switchBackground $test_tmp/-sky.webp " "$log" || fail "the shell receives the resolved path of a dash-prefixed background" "$(cat "$log")"
+grep -Eq "^shell: shell switchBackground $home/\.local/state/omarchy/selected-backgrounds/[0-9a-f]+/-sky\.webp $" "$log" || fail "the shell receives the cleaned path of a dash-prefixed background" "$(cat "$log")"
 pass "background set accepts a filename starting with a dash"
 
 # Non-media files and audio-only files are refused before the link is touched
