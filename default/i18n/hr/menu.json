@@ -1776,5 +1776,11 @@
   },
   "learn.tour": {
     "label": "Obilazak s Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Uključi vidljive prečace"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Isključi vidljive prečace"
   }
 }

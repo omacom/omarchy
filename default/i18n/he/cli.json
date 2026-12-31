@@ -674,6 +674,8 @@
   "update.systemPackages": "עדכון חבילות מערכת",
   "update.waitingKeyringSync": "ממתין לסיום %1 לפני עדכון...",
   "update.whatsNew": "מה חדש: %1",
+  "visibleHotkeys.off": "מקשי קיצור גלויים כבויים",
+  "visibleHotkeys.on": "מקשי קיצור גלויים מופעלים",
   "voice.agentNotReady": "הסוכן %1 שבברירת המחדל עדיין לא זמין לתשובות קוליות.",
   "voice.agentUnavailable": "מצטער, %1 לא הצליח לענות על כך כרגע.",
   "voice.agentUnsupported": "הסוכן %1 שבברירת המחדל עדיין לא תומך בתשובות קוליות.",

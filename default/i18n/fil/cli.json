@@ -665,6 +665,8 @@
   "update.systemPackages": "I-update ang mga system package",
   "update.waitingKeyringSync": "Naghihintay na matapos ang %1 bago mag-update...",
   "update.whatsNew": "Ano ang bago: %1",
+  "visibleHotkeys.off": "Naka-off ang nakikitang hotkeys",
+  "visibleHotkeys.on": "Naka-on ang nakikitang hotkeys",
   "voice.agentNotReady": "Hindi pa available para sa mga sagot sa boses ang default mong agent na %1.",
   "voice.agentUnavailable": "Paumanhin, hindi makasagot si %1 sa ngayon.",
   "voice.agentUnsupported": "Hindi pa sumusuporta sa mga sagot sa boses ang default mong agent na %1.",

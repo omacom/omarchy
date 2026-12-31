@@ -665,6 +665,8 @@
   "update.systemPackages": "கணினி தொகுப்புகளைப் புதுப்பி",
   "update.waitingKeyringSync": "புதுப்பிப்பதற்கு முன் %1 முடியும் வரை காத்திருக்கிறது...",
   "update.whatsNew": "என்ன புதிது: %1",
+  "visibleHotkeys.off": "தெரியும் ஹாட்கீகள் முடக்கம்",
+  "visibleHotkeys.on": "தெரியும் ஹாட்கீகள் இயக்கம்",
   "voice.agentNotReady": "உங்கள் இயல்புநிலை agent %1 இன்னும் குரல் பதில்களுக்குக் கிடைக்கவில்லை.",
   "voice.agentUnavailable": "மன்னிக்கவும், %1 இப்போது அதற்கு பதிலளிக்க முடியவில்லை.",
   "voice.agentUnsupported": "உங்கள் இயல்புநிலை agent %1 இன்னும் குரல் பதில்களை ஆதரிக்கவில்லை.",

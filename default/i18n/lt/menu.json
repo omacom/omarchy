@@ -1776,5 +1776,11 @@
   },
   "learn.tour": {
     "label": "Ekskursija su Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Matomi spartieji klavišai įjungti"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Matomi spartieji klavišai išjungti"
   }
 }

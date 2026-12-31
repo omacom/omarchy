@@ -683,6 +683,8 @@
   "update.systemPackages": "Posodobitev sistemskih paketov",
   "update.waitingKeyringSync": "Čakanje na konec %1 pred posodobitvijo...",
   "update.whatsNew": "Novosti: %1",
+  "visibleHotkeys.off": "Vidne bližnjice izklopljene",
+  "visibleHotkeys.on": "Vidne bližnjice vklopljene",
   "voice.agentNotReady": "Vaš privzeti agent %1 še ni na voljo za glasovne odgovore.",
   "voice.agentUnavailable": "Oprostite, %1 trenutno na to ne more odgovoriti.",
   "voice.agentUnsupported": "Vaš privzeti agent %1 še ne podpira glasovnih odgovorov.",

@@ -1776,5 +1776,11 @@
   },
   "learn.tour": {
     "label": "Omi සමඟ සංචාරය"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "දෘශ්‍ය කෙටිමං යතුරු සක්‍රිය"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "දෘශ්‍ය කෙටිමං යතුරු අක්‍රිය"
   }
 }

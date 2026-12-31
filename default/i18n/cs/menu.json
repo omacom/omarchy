@@ -1776,5 +1776,11 @@
   },
   "learn.tour": {
     "label": "Prohlídka s Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Klávesové zkratky zapnuty"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Klávesové zkratky vypnuty"
   }
 }

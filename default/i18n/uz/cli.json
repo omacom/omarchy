@@ -665,6 +665,8 @@
   "update.systemPackages": "Tizim paketlarini yangilash",
   "update.waitingKeyringSync": "Yangilashdan oldin %1 tugashi kutilmoqda...",
   "update.whatsNew": "Yangiliklar: %1",
+  "visibleHotkeys.off": "Ko'rinadigan tezkor tugmalar o'chirilgan",
+  "visibleHotkeys.on": "Ko'rinadigan tezkor tugmalar yoqilgan",
   "voice.agentNotReady": "Asosiy agentingiz %1 hali ovozli javoblar uchun mavjud emas.",
   "voice.agentUnavailable": "Kechirasiz, %1 hozir bunga javob bera olmadi.",
   "voice.agentUnsupported": "Asosiy agentingiz %1 hali ovozli javoblarni qoʻllab-quvvatlamaydi.",

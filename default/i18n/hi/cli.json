@@ -665,6 +665,8 @@
   "update.systemPackages": "सिस्टम पैकेज अपडेट करें",
   "update.waitingKeyringSync": "अपडेट करने से पहले %1 के समाप्त होने की प्रतीक्षा...",
   "update.whatsNew": "नया क्या है: %1",
+  "visibleHotkeys.off": "दृश्य हॉटकी बंद",
+  "visibleHotkeys.on": "दृश्य हॉटकी चालू",
   "voice.agentNotReady": "आपका डिफ़ॉल्ट एजेंट %1 अभी वॉइस जवाबों के लिए उपलब्ध नहीं है।",
   "voice.agentUnavailable": "क्षमा करें, %1 अभी उसका जवाब नहीं दे पाया।",
   "voice.agentUnsupported": "आपका डिफ़ॉल्ट एजेंट %1 अभी वॉइस जवाबों का समर्थन नहीं करता।",

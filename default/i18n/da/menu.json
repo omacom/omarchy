@@ -1776,5 +1776,11 @@
   },
   "learn.tour": {
     "label": "Rundtur med Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Synlige genvejstaster til"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Synlige genvejstaster fra"
   }
 }

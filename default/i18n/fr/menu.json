@@ -1776,5 +1776,11 @@
   },
   "learn.tour": {
     "label": "Visite avec Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Raccourcis visibles activés"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Raccourcis visibles désactivés"
   }
 }

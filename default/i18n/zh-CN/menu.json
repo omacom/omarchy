@@ -1776,5 +1776,11 @@
   },
   "learn.tour": {
     "label": "Omi 导览"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "开启可见快捷键"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "关闭可见快捷键"
   }
 }

@@ -665,6 +665,8 @@
   "update.systemPackages": "به‌روزرسانی بسته‌های سیستم",
   "update.waitingKeyringSync": "در انتظار پایان %1 پیش از به‌روزرسانی...",
   "update.whatsNew": "تازه‌ها: %1",
+  "visibleHotkeys.off": "میانبرهای نمایان خاموش",
+  "visibleHotkeys.on": "میانبرهای نمایان روشن",
   "voice.agentNotReady": "عامل پیش‌فرض شما یعنی %1 هنوز برای پاسخ‌های صوتی در دسترس نیست.",
   "voice.agentUnavailable": "متأسفم، %1 در حال حاضر نمی‌تواند به آن پاسخ دهد.",
   "voice.agentUnsupported": "عامل پیش‌فرض شما یعنی %1 هنوز از پاسخ‌های صوتی پشتیبانی نمی‌کند.",

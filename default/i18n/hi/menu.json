@@ -1776,5 +1776,11 @@
   },
   "learn.tour": {
     "label": "Omi के साथ टूर"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "दृश्य हॉटकी चालू"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "दृश्य हॉटकी बंद"
   }
 }

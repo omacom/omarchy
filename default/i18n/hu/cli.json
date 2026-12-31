@@ -665,6 +665,8 @@
   "update.systemPackages": "Rendszercsomagok frissítése",
   "update.waitingKeyringSync": "Várakozás a %1 befejezésére a frissítés előtt...",
   "update.whatsNew": "Újdonságok: %1",
+  "visibleHotkeys.off": "Látható gyorsbillentyűk ki",
+  "visibleHotkeys.on": "Látható gyorsbillentyűk be",
   "voice.agentNotReady": "Az alapértelmezett ügynöke, %1, még nem áll készen a hangos válaszokra.",
   "voice.agentUnavailable": "Elnézést, %1 most nem tudott válaszolni.",
   "voice.agentUnsupported": "Az alapértelmezett ügynöke, %1, még nem támogatja a hangos válaszokat.",

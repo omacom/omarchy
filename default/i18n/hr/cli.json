@@ -674,6 +674,8 @@
   "update.systemPackages": "Ažuriranje paketa sustava",
   "update.waitingKeyringSync": "Čekanje da %1 završi prije ažuriranja...",
   "update.whatsNew": "Što je novo: %1",
+  "visibleHotkeys.off": "Vidljivi prečaci isključeni",
+  "visibleHotkeys.on": "Vidljivi prečaci uključeni",
   "voice.agentNotReady": "Vaš zadani agent %1 još nije dostupan za glasovne odgovore.",
   "voice.agentUnavailable": "Oprostite, %1 trenutno ne može na to odgovoriti.",
   "voice.agentUnsupported": "Vaš zadani agent %1 još ne podržava glasovne odgovore.",

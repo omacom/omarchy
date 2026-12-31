@@ -665,6 +665,8 @@
   "update.systemPackages": "Uppfæra kerfispakka",
   "update.waitingKeyringSync": "Beðið eftir að %1 ljúki áður en uppfært er...",
   "update.whatsNew": "Hvað er nýtt: %1",
+  "visibleHotkeys.off": "Slökkt á sýnilegum flýtilyklum",
+  "visibleHotkeys.on": "Kveikt á sýnilegum flýtilyklum",
   "voice.agentNotReady": "Sjálfgefni umboðsaðilinn þinn %1 er ekki tiltækur fyrir raddsvör enn.",
   "voice.agentUnavailable": "Því miður, %1 gat ekki svarað því núna.",
   "voice.agentUnsupported": "Sjálfgefni umboðsaðilinn þinn %1 styður ekki raddsvör enn.",

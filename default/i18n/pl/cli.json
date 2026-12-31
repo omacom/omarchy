@@ -683,6 +683,8 @@
   "update.systemPackages": "Aktualizuj pakiety systemowe",
   "update.waitingKeyringSync": "Oczekiwanie na zakończenie %1 przed aktualizacją...",
   "update.whatsNew": "Nowości: %1",
+  "visibleHotkeys.off": "Widoczne skróty wyłączone",
+  "visibleHotkeys.on": "Widoczne skróty włączone",
   "voice.agentNotReady": "Twój domyślny agent %1 nie jest jeszcze dostępny dla odpowiedzi głosowych.",
   "voice.agentUnavailable": "Niestety %1 nie może teraz odpowiedzieć.",
   "voice.agentUnsupported": "Twój domyślny agent %1 nie obsługuje jeszcze odpowiedzi głosowych.",

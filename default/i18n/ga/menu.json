@@ -1776,5 +1776,11 @@
   },
   "learn.tour": {
     "label": "Turas le Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Aicearraí Infheicthe Ar"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Aicearraí Infheicthe As"
   }
 }

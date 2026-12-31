@@ -1776,5 +1776,11 @@
   },
   "learn.tour": {
     "label": "Khám phá cùng Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Bật hiển thị phím tắt"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Tắt hiển thị phím tắt"
   }
 }

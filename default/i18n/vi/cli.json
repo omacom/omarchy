@@ -656,6 +656,8 @@
   "update.systemPackages": "Cập nhật gói hệ thống",
   "update.waitingKeyringSync": "Đang chờ %1 hoàn tất trước khi cập nhật...",
   "update.whatsNew": "Có gì mới: %1",
+  "visibleHotkeys.off": "Đã tắt hiển thị phím tắt",
+  "visibleHotkeys.on": "Đã bật hiển thị phím tắt",
   "voice.agentNotReady": "Agent mặc định %1 chưa sẵn sàng để trả lời bằng giọng nói.",
   "voice.agentUnavailable": "Xin lỗi, %1 hiện không thể trả lời được.",
   "voice.agentUnsupported": "Agent mặc định %1 chưa hỗ trợ trả lời bằng giọng nói.",
