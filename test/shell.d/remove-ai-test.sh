@@ -108,11 +108,13 @@ pass "LM Studio removal refuses a pointer aimed at the home directory"
 
 # T3 Code bootstraps the agents it drives; their state outlives it.
 fresh_home
-mkdir -p "$HOME/.config/t3code" "$HOME/.t3" "$HOME/.grok" "$HOME/.local/share/opencode" "$HOME/.npm"
+mkdir -p "$HOME/.config/t3code" "$HOME/.t3" "$HOME/.grok" "$HOME/.local/share/opencode" "$HOME/.npm" "$HOME/.config/omarchy/defaults"
+echo codex >"$HOME/.config/omarchy/defaults/agent"
 touch "$HOME/.claude.json"
 "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
 
 [[ ! -e $HOME/.t3 ]] || fail "T3 Code removal deletes its own data"
+[[ $("$ROOT/bin/omarchy-default-agent") == "codex" ]] || fail "T3 Code removal keeps another default agent"
 pass "T3 Code removal deletes its own data"
 
 for kept in .grok .claude.json .npm .local/share/opencode; do
@@ -129,7 +131,10 @@ touch "$HOME/.local/share/t3code/T3-Code.AppImage" "$HOME/.local/share/applicati
   "$HOME/.local/share/applications/com.t3tools.T3Code.desktop" "$HOME/.local/share/icons/com.t3tools.T3Code.desktop.png" \
   "$HOME/.local/share/icons/hicolor/512x512/apps/t3code.png" "$HOME/.local/share/applications/other.desktop"
 ln -s "$HOME/.t3/bin/t3" "$HOME/.local/bin/t3"
+mkdir -p "$HOME/.config/omarchy/defaults"
+echo t3 >"$HOME/.config/omarchy/defaults/agent"
 "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
+[[ -z $("$ROOT/bin/omarchy-default-agent") ]] || fail "T3 Code removal clears a T3 Code default"
 
 for gone in .local/share/t3code .local/share/applications/t3code.desktop .local/share/applications/com.t3tools.T3Code.desktop \
   .local/share/icons/com.t3tools.T3Code.desktop.png .local/share/icons/hicolor/512x512/apps/t3code.png \

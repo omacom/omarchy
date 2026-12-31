@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Set and launch the default coding agent
-# omarchy:args=[local|pi|omp|opencode|ori|claude|codex|grok|openclaw|agy|hermes|copilot|crush|cursor-agent|muse|kimi|qwen|dsh|mcode|freebuff|kilo|devin|amp]
+# omarchy:args=[local|pi|omp|opencode|ori|claude|codex|grok|openclaw|agy|hermes|copilot|crush|cursor-agent|muse|kimi|qwen|dsh|mcode|freebuff|kilo|devin|amp|t3]
 # omarchy:examples=omarchy default agent | omarchy default agent codex | omarchy default agent local | omarchy default agent local qwen4-35b-a3b-gufo
 
 installing=false
@@ -65,17 +65,19 @@ freebuff) agent="freebuff"; name="Freebuff" ;;
 kilo | kilocode | kilo-code) agent="kilo"; name="Kilo" ;;
 devin | devin-cli) agent="devin"; name="Devin CLI" ;;
 amp | ampcode) agent="amp"; name="Amp" ;;
+t3 | t3code | t3-code) agent="t3"; name="T3 Code"; agent_installer="omarchy-install-ai-t3-code" ;;
 *)
-  echo "Usage: omarchy-default-agent <local|pi|omp|opencode|ori|claude|codex|grok|openclaw|agy|hermes|copilot|crush|cursor-agent|muse|kimi|qwen|dsh|mcode|freebuff|kilo|devin|amp>"
+  echo "Usage: omarchy-default-agent <local|pi|omp|opencode|ori|claude|codex|grok|openclaw|agy|hermes|copilot|crush|cursor-agent|muse|kimi|qwen|dsh|mcode|freebuff|kilo|devin|amp|t3>"
   exit 1
   ;;
 esac
 
-# Hermes and OpenClaw are self-updating runtimes in the user's home, Hermes the
-# desktop app's and OpenClaw the one its Control UI updates; see
-# omarchy-install-hermes-cli and omarchy-install-openclaw-cli. Every other agent
-# is a package that omarchy-install-ai-cli installs.
-if [[ -n ${agent_installer:-} ]]; then
+if [[ $agent == "t3" ]]; then
+  agent_present() { omarchy-agent-app-id t3 >/dev/null; }
+  agent_install() { "$agent_installer" --no-launch && agent_present; }
+elif [[ -n ${agent_installer:-} ]]; then
+  # Hermes and OpenClaw are self-updating runtimes in the user's home, Hermes the
+  # desktop app's and OpenClaw the one its Control UI updates.
   # Not omarchy-cmd-present: a command on PATH says nothing about whether the
   # install behind it finished or runs the sessions omarchy-agent starts.
   # Treating it as installed would skip the floating terminal and run a
@@ -125,14 +127,20 @@ elif [[ $installing == "false" && $agent_is_present == "false" ]]; then
   exec omarchy-launch-floating-terminal-with-presentation omarchy-default-agent --install "$agent"
 fi
 
-if [[ $installing == "true" ]] && ! agent_install; then
-  echo "Could not install $name" >&2
-  exit 1
+if [[ $installing == "true" ]]; then
+  agent_install || {
+    (( $? == 130 )) && exit 130
+    echo "Could not install $name" >&2
+    exit 1
+  }
 fi
 
 mkdir -p "$(dirname "$agent_file")"
 printf '%s\n' "$agent" >"$agent_file"
-if [[ $agent == "local" && -n ${2:-} ]]; then
+if [[ $agent == "t3" ]]; then
+  [[ $selecting == "true" ]] && exit 0
+  exec omarchy-agent
+elif [[ $agent == "local" && -n ${2:-} ]]; then
   printf '%s\n' "$2" >"$local_model_file"
 elif [[ $agent == "local" ]]; then
   rm -f "$local_model_file"

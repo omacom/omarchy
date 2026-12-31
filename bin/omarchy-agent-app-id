@@ -11,6 +11,10 @@ codex) id="chatgpt" ;;
 cursor | cursor-agent) id="cursor" ;;
 grok) id="grok-bot" ;;
 opencode) id="ai.opencode.desktop" ;;
+t3)
+  [[ -x $HOME/.local/share/t3code/T3-Code.AppImage ]] || exit 1
+  id="t3code"
+  ;;
 *) exit 1 ;;
 esac
 

@@ -273,6 +273,16 @@ run_resume run
   fail "hermes opens fresh session through omarchy-agent" "$(cat "$tui_log")"
 pass "pi, opencode, kilo, and hermes launch with exact flags through omarchy-agent"
 
+cat >"$mock_bin/omarchy-agent-desktop" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >"$OMARCHY_TEST_TUI_LOG"
+SH
+chmod +x "$mock_bin/omarchy-agent-desktop"
+run_resume set --agent t3 --dir "$work_dir" --prompt "Inspect the build" >/dev/null
+run_resume run
+grep -Fxq -- "$work_dir" "$tui_log" || fail "T3 Code receives the saved directory" "$(<"$tui_log")"
+pass "T3 Code opens the saved project on login"
+
 # Validation rejects bad agent/flags and preserves earlier arming if systemctl enable fails
 ! run_resume set --agent cluade --prompt "bad" 2>/dev/null || fail "rejects unknown agent name at set time"
 ! run_resume set --session a --continue 2>/dev/null || fail "rejects --session with --continue"

@@ -13,6 +13,7 @@ local_model=""
 agent_override=""
 account_override=""
 provider=""
+prompt=""
 session=""
 continue_last=false
 account_home_override=""
@@ -195,6 +196,23 @@ launch_mode_key() {
     *) printf '%s\n' "$agent" ;;
   esac
 }
+
+if [[ $agent == "t3" ]]; then
+  if [[ -n $session || $continue_last == "true" || -n $account_override || $account_home_overridden == "true" ]]; then
+    echo "Choose accounts and existing threads in T3 Code." >&2
+    exit 2
+  elif [[ $force_cli == "true" ]]; then
+    if [[ $pick == "true" && $check_only != "true" && -z ${prompt:-} ]]; then
+      exec omarchy-launch-terminal ${launch_dir:+--dir="$launch_dir"}
+    fi
+    echo "T3 Code opens in its desktop app. Omit --cli or choose a terminal agent." >&2
+    exit 2
+  elif [[ $check_only == "true" ]]; then
+    exec omarchy-default-agent --installed t3
+  else
+    exec omarchy-agent-desktop t3 ${prompt:+--prompt "$prompt"} ${launch_dir:+--dir "$launch_dir"}
+  fi
+fi
 
 # Interactive desktop launches (--pick from the keybinding, dock, bar right-click,
 # ready notification, or Make tasks) follow the per-account GUI/CLI preference
