@@ -332,9 +332,8 @@ the notifier runs once the graphical session is ready. The `omarchy-pkgs`
 PKGBUILD has shipped `omarchy-update-user-notify.service` as a symlink onto
 it, so users enabled under the old unit name keep working before they reach
 migration `1785095882`.
-It runs `omarchy-migrate-notify` as
-that user, which checks `omarchy-migrate --pending`. If this user has pending migrations: ones with no marker, and marked ones a snapshot restore rolled back (this machine's receipt is there and the root record is gone), it shows a notification that opens a terminal for
-`omarchy-migrate`. The notifier never runs migrations in the background.
+
+The service runs `omarchy-migrate-notify` as that user. It checks `omarchy-migrate --pending` for installed migrations that have no marker or whose receipt for this machine survived a restore while the root record disappeared. While an update holds the lock, the notifier stays silent. Otherwise, if any migrations are pending, it shows a notification that opens `omarchy-migrate` in a terminal when clicked. It never runs migrations in the background.
 
 Login is the only trigger. Nothing watches the packaged migration directory: a
 watcher cannot tell a bypassed `pacman -Syu` from the package transaction inside
