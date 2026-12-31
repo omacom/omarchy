@@ -1,0 +1,151 @@
+#!/bin/bash
+
+# omarchy:summary=Show or set the font the Omarchy shell draws with
+# omarchy:args=[font-name|monospace|reset|--list]
+# omarchy:examples=omarchy font shell | omarchy font shell "Noto Sans" | omarchy font shell monospace | omarchy font shell reset
+
+set -euo pipefail
+
+shell_config="$HOME/.config/omarchy/shell.toml"
+theme_config="$HOME/.local/state/omarchy/current/theme/shell.toml"
+
+usage() {
+  cat <<USAGE
+Usage: omarchy-font-shell [font-name|monospace|reset|--list]
+
+  (no args)     print the font family the shell draws with
+  <font-name>   draw the shell with an installed font family
+  monospace     draw the shell with the system monospace font
+  reset         drop the override and follow the theme again
+  --list        list installed candidate families
+USAGE
+}
+
+# The family under [font] in a shell.toml, or nothing when it names none.
+read_family() {
+  local file="$1"
+  [[ -r $file ]] || return 0
+  awk '
+    /^[[:space:]]*\[/ { in_font = ($0 ~ /^[[:space:]]*\[font\]([[:space:]]|$)/); next }
+    in_font && /^[[:space:]]*family[[:space:]]*=/ {
+      v = $0
+      sub(/^[^=]*=[[:space:]]*/, "", v)
+      sub(/[[:space:]]*(#.*)?$/, "", v)
+      if (substr(v, 1, 1) == "\"" && substr(v, length(v), 1) == "\"") v = substr(v, 2, length(v) - 2)
+      else if (substr(v, 1, 1) == "\047" && substr(v, length(v), 1) == "\047") v = substr(v, 2, length(v) - 2)
+      if (v != "") { print v; exit }
+    }
+  ' "$file"
+}
+
+current_family() {
+  local family
+  family="$(read_family "$shell_config")"
+  [[ -n $family ]] || family="$(read_family "$theme_config")"
+  printf '%s\n' "${family:-monospace}"
+}
+
+is_installed() {
+  local family="$1"
+  [[ $family == "monospace" ]] && return 0
+  fc-list : family 2>/dev/null | tr ',' '\n' | sed 's/^ *//; s/ *$//' | grep -Fxi -- "$family" >/dev/null
+}
+
+# Upsert family under [font], keeping the rest of the user override as it is.
+# Written through the existing file so a symlinked shell.toml stays a link.
+set_family() {
+  local family="$1" value tmp
+  value="${family//\\/\\\\}"
+  value="${value//\"/\\\"}"
+  mkdir -p "$(dirname "$shell_config")"
+
+  if [[ ! -f $shell_config ]]; then
+    printf '[font]\nfamily = "%s"\n' "$value" >"$shell_config"
+    return
+  fi
+
+  tmp="$(mktemp)"
+  awk -v val="\"$value\"" '
+    function emit_family() { print "family = " val; done = 1 }
+    /^[[:space:]]*\[/ {
+      if (in_font && !done) emit_family()
+      in_font = ($0 ~ /^[[:space:]]*\[font\]([[:space:]]|$)/)
+      print
+      next
+    }
+    in_font && /^[[:space:]]*family[[:space:]]*=/ {
+      if (!done) emit_family()
+      next
+    }
+    { print }
+    END {
+      if (in_font && !done) emit_family()
+      if (!done) {
+        if (NR > 0) print ""
+        print "[font]"
+        emit_family()
+      }
+    }
+  ' "$shell_config" >"$tmp"
+  cat "$tmp" >"$shell_config"
+  rm -f "$tmp"
+}
+
+# Drop family under [font], so the theme's choice (or monospace) applies again.
+reset_family() {
+  [[ -f $shell_config ]] || return 0
+  local tmp
+  tmp="$(mktemp)"
+  awk '
+    /^[[:space:]]*\[/ { in_font = ($0 ~ /^[[:space:]]*\[font\]([[:space:]]|$)/); print; next }
+    in_font && /^[[:space:]]*family[[:space:]]*=/ { next }
+    { print }
+  ' "$shell_config" >"$tmp"
+  cat "$tmp" >"$shell_config"
+  rm -f "$tmp"
+}
+
+# Installed proportional families that cover English, minus monospace and icon
+# fonts: the shapes that can stand in for the shell's usual monospace lettering.
+list_families() {
+  local mono
+  mono="$({
+    fc-list ':spacing=100' -f '%{family[0]}\n'
+    fc-list ':spacing=90' -f '%{family[0]}\n'
+    fc-list ':spacing=110' -f '%{family[0]}\n'
+  } 2>/dev/null | sort -u)"
+  fc-list ':lang=en' -f '%{family[0]}\n' 2>/dev/null | sort -u | awk -v mono="$mono" '
+    BEGIN {
+      n = split(mono, a, "\n")
+      for (i = 1; i <= n; i++) skip[a[i]] = 1
+    }
+    {
+      if (tolower($0) ~ /mono|emoji|signwriting|omarchy|nerd|awesome|symbol/) next
+      if (skip[$0]) next
+      print
+    }
+  '
+}
+
+case "${1:-}" in
+"")
+  current_family
+  ;;
+-h | --help)
+  usage
+  ;;
+--list | list)
+  list_families
+  ;;
+reset)
+  reset_family
+  ;;
+*)
+  family="$1"
+  if ! is_installed "$family"; then
+    echo "Font '$family' not found." >&2
+    exit 1
+  fi
+  set_family "$family"
+  ;;
+esac

@@ -138,6 +138,14 @@
   "appearance.font": {
     "label": "Font"
   },
+  "appearance.font.shell": {
+    "label": "Shell Font",
+    "title": "Shell Font",
+    "description": "Font for the bar, panels and menus"
+  },
+  "appearance.font.shell.monospace": {
+    "label": "Monospace"
+  },
   "appearance.font.install": {
     "label": "Install",
     "title": "Install Font"

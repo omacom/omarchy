@@ -77,6 +77,8 @@
   "appearance.background.intros.on": {"icon":"󰐊","label":"On","localSearch":true,"checked":"omarchy-theme-bg-intro status","action":"omarchy-theme-bg-intro enable"},
   "appearance.background.intros.off": {"icon":"󰏤","label":"Off","localSearch":true,"checked":"! omarchy-theme-bg-intro status","action":"omarchy-theme-bg-intro disable"},
   "appearance.font": {"icon":"","label":"Font","searchTerms":["change"],"provider":"fonts"},
+  "appearance.font.shell": {"icon":"","label":"Shell Font","title":"Shell Font","description":"Font for the bar, panels and menus","provider":"shell-fonts"},
+  "appearance.font.shell.monospace": {"icon":"","label":"Monospace","checked":"[[ $(omarchy-font-shell) == \"monospace\" ]]","action":"omarchy-font-shell monospace"},
   "appearance.font.install": {"icon":"󰉉","label":"Install","title":"Install Font","belowList":true},
   "appearance.font.install.cascadia": {"icon":"","label":"Cascadia Mono","action":"omarchy-install-font 'Cascadia Mono' ttf-cascadia-mono-nerd 'CaskaydiaMono Nerd Font'"},
   "appearance.font.install.meslo": {"icon":"","label":"Meslo LG Mono","action":"omarchy-install-font 'Meslo LG Mono' ttf-meslo-nerd 'MesloLGL Nerd Font'"},

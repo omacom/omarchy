@@ -424,6 +424,12 @@ either. The shell font family is the fontconfig `monospace` alias, which the
 user sets with `omarchy font set <name>`, unless the theme names another
 with `family`, and `file` for one [in its `fonts/`
 folder](theming.md#a-themes-own-icons-screensaver-and-fonts).
+`omarchy font shell <name>` puts a `family` override in
+`~/.config/omarchy/shell.toml` so the shell alone can use a proportional
+font while terminals keep the monospace one; `omarchy font shell monospace`
+forces the monospace font, and `omarchy font shell reset` drops the
+override so the theme applies again. _Appearance > Font > Shell Font_
+lists the installed candidates and marks the one in use.
 
 ### Bar size
 
