@@ -10,8 +10,13 @@
 # Exits 0 active, 1 not, 2 when the compositor cannot say.
 monitors=$(hyprctl monitors all -j 2>/dev/null) || exit 2
 
-state=$(jq 'if type != "array" then error("expected array") elif any(.[]; (.name | test("^(eDP|LVDS|DSI)-") | not) and .name != "FALLBACK" and .disabled == false) then 0 else 1 end' \
-  <<<"$monitors" 2>/dev/null) || exit 2
+state=$(jq '
+  if type != "array" or any(.[];
+    (.name | type != "string" or length == 0) or (.disabled | type != "boolean")
+  ) then 2
+  elif any(.[]; (.name | test("^(eDP|LVDS|DSI)-") | not) and .name != "FALLBACK" and .disabled == false) then 0
+  else 1 end
+' <<<"$monitors" 2>/dev/null) || exit 2
 
 case $state in
   0 | 1) exit "$state" ;;

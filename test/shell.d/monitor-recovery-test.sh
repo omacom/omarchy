@@ -33,7 +33,7 @@ pass "active external monitor helper ignores Hyprland's FALLBACK output"
 
 # Unanswered, non-array, or malformed compositor replies exit 2 so callers can
 # distinguish a transient Hyprland IPC miss from a genuinely undocked session.
-for bad in 'not-json' '[] trailing-garbage' '{}'; do
+for bad in 'not-json' '[] trailing-garbage' '{}' '[{"name":"","disabled":false}]' '[{"name":"DP-1","disabled":"false"}]'; do
   rc=0
   external_active "$bad" || rc=$?
   (( rc == 2 )) || fail "malformed monitor payload exits 2: $bad" "got=$rc"
@@ -56,9 +56,10 @@ recover_mirror() {
 }
 
 OMARCHY_TEST_HYPRCTL_FAIL=1 recover_mirror ''
+recover_mirror '[{"name":"eDP-1","disabled":false},{"name":"DP-1"}]'
 recover_mirror '[{"name":"HDMI-A-1","disabled":false}]'
 [[ -f $mirror && $(<"$mirror") == "saved" && ! -e $external_tmp/reloads ]] ||
-  fail "mirror recovery keeps the rule when Hyprland is unreachable or still sees an external monitor"
+  fail "mirror recovery keeps the rule on unanswered or incomplete queries and active external monitors"
 recover_mirror '[{"name":"FALLBACK","disabled":false}]'
 [[ ! -e $mirror && -s $external_tmp/reloads ]] || fail "mirror recovery clears the rule after a confirmed unplug"
 pass "mirror recovery waits for a confirmed unplug"
