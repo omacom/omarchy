@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Reload btop configuration (used by the Omarchy theme switching).
+# omarchy:summary=Reload btop configuration manually (can crash btop after toggling panels)
 
 # pkill exits 1 when no btop is running: nothing to reload, not a failure.
 pkill -SIGUSR2 -x btop
