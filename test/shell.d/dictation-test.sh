@@ -6,7 +6,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 export HOME="$test_tmp/home" XDG_CONFIG_HOME="$test_tmp/config" OMARCHY_PATH="$ROOT"
-export DICTATION_LOG="$test_tmp/calls" DICTATION_INSTALLED="superwhisper hex dictate"
+export DICTATION_LOG="$test_tmp/calls" DICTATION_INSTALLED="superwhisper dictate"
 mkdir -p "$test_tmp/bin" "$XDG_CONFIG_HOME/omarchy/defaults"
 export PATH="$test_tmp/bin:$ROOT/bin:$PATH"
 config="$XDG_CONFIG_HOME/omarchy/defaults/dictation"
@@ -51,41 +51,7 @@ fi
 exit "${DICTATION_EXIT:-0}"
 SH
 done
-# Like Hex: control commands exit 3 until `hex start` brings it up,
-# `stop --print` hands back the transcript instead of pasting it and exits 1
-# when nothing is recording, and `status --json` reports a recording a moment
-# after it starts (HEX_STATUS_LAG keeps it reporting idle; HEX_STATUS_EXIT
-# makes it fail to answer).
-export HEX_STATE="$test_tmp/hex-state"
-echo idle > "$HEX_STATE"
-cat > "$test_tmp/bin/hex" <<'SH'
-#!/bin/bash
-[[ $1 == "status" ]] || printf 'hex %s\n' "$*" >> "$DICTATION_LOG"
-if [[ $1 == "model" ]]; then
-  exit "${HEX_MODEL_EXIT:-0}"
-elif [[ $1 == "start" ]]; then
-  echo idle > "$HEX_STATE"
-elif [[ ! -e $HEX_STATE ]]; then
-  exit 3
-elif [[ $* == "status --json" ]]; then
-  [[ -z ${HEX_STATUS_EXIT:-} ]] || exit "$HEX_STATUS_EXIT"
-  if [[ $(< "$HEX_STATE") == "dictating" && -z ${HEX_STATUS_LAG:-} ]]; then
-    echo '{"capture":{"state":"recording","recording":"dictation"}}'
-  else
-    echo '{"capture":{"state":"idle","recording":null}}'
-  fi
-elif [[ $* == "dictation start" ]]; then
-  echo dictating > "$HEX_STATE"
-elif [[ $* == "dictation stop --print" ]]; then
-  if [[ $(< "$HEX_STATE") != "dictating" ]]; then
-    echo "hex: dictation isn't recording; nothing to print" >&2
-    exit 1
-  fi
-  echo idle > "$HEX_STATE"
-  echo hello
-fi
-SH
-for command in omarchy-pkg-add omarchy-pkg-add-curated omarchy-clipboard-paste-text omarchy-notification-send hyprctl omarchy-restart-hyprctl omarchy-restart-shell; do
+for command in omarchy-pkg-add omarchy-pkg-add-curated omarchy-notification-send hyprctl omarchy-restart-hyprctl omarchy-restart-shell; do
   cat > "$test_tmp/bin/$command" <<'SH'
 #!/bin/bash
 printf '%s %s\n' "${0##*/}" "$*" >> "$DICTATION_LOG"
@@ -125,18 +91,16 @@ if omarchy-default-dictation '../invalid' > "$test_tmp/output" 2>&1; then fail "
 pass "Defaults delegates setup without prematurely selecting a backend"
 
 
-for backend in superwhisper hex dictate; do
+for backend in superwhisper dictate; do
   printf '%s\n' "$backend" > "$config"
   [[ $(omarchy-default-dictation) == "$backend" ]] || fail "configured backend is readable"
   : > "$DICTATION_LOG"
   for action in start stop toggle; do omarchy dictation "$action"; done
   if [[ $backend == "superwhisper" ]]; then
     expected=$'superwhisper start\nsuperwhisper stop\nsuperwhisper record'
-  elif [[ $backend == "dictate" ]]; then
+  else
     sed -i 's/ bash -c .* paste$//' "$DICTATION_LOG"
     expected=$'dictate start\ndictate stop\ndictate toggle'
-  else
-    expected=$'hex dictation start\nhex dictation stop --print\nomarchy-clipboard-paste-text --universal hello\nhex dictation start'
   fi
   [[ $(cat "$DICTATION_LOG") == "$expected" ]] || fail "adapter dispatches recording for $backend"
 done
@@ -205,32 +169,6 @@ omarchy-dictation-words
 [[ $(cat "$words") == "Siobhan" ]] || fail "opening the word list keeps its words"
 unset -f omarchy-launch-editor
 pass "the word list opens in the editor"
-
-: > "$DICTATION_LOG"
-omarchy-dictation-hex toggle
-[[ $(cat "$DICTATION_LOG") == $'hex dictation stop --print\nomarchy-clipboard-paste-text --universal hello' ]] || fail "toggling a recording Hex pastes its transcript"
-: > "$DICTATION_LOG"
-omarchy-dictation-hex start
-HEX_STATUS_LAG=1 omarchy-dictation-hex stop
-[[ $(cat "$DICTATION_LOG") == $'hex dictation start\nhex dictation stop --print\nomarchy-clipboard-paste-text --universal hello' ]] || fail "a quick push-to-talk tap stops Hex before its status reports the recording"
-omarchy-dictation-hex start
-paste_status=0
-SETUP_EXIT=7 omarchy-dictation-hex stop || paste_status=$?
-(( paste_status == 7 )) || fail "Hex reports a failed paste after stopping a recording"
-output=$(omarchy-dictation-hex stop 2>&1) && [[ -z $output ]] || fail "stopping an idle Hex succeeds quietly"
-if HEX_STATUS_EXIT=5 omarchy-dictation-hex stop 2>/dev/null; then
-  fail "a failed stop is reported when Hex can't confirm nothing is recording"
-fi
-: > "$DICTATION_LOG"
-omarchy-dictation-hex start
-TMPDIR="$test_tmp/missing" omarchy-dictation-hex stop 2>/dev/null
-[[ $(cat "$DICTATION_LOG") == $'hex dictation start\nhex dictation stop --print\nomarchy-clipboard-paste-text --universal hello' ]] || fail "Hex still stops when no temporary file can be made"
-rm "$HEX_STATE"
-omarchy-dictation-hex stop || fail "stopping Hex succeeds when it is not running, so switching away works"
-: > "$DICTATION_LOG"
-omarchy-dictation-hex start
-[[ $(cat "$DICTATION_LOG") == $'hex dictation start\nhex start\nhex dictation start' ]] || fail "starting launches a stopped Hex, then records"
-pass "Hex pastes its transcript itself, stops quietly when idle, and starts Hex to record"
 
 cat > "$test_tmp/bin/omarchy-dictation-future-backend" <<'SH'
 #!/bin/bash
@@ -542,18 +480,6 @@ omarchy-remove-dictation-superwhisper
 [[ $(cat "$config") == "dictate" ]] || fail "removing Superwhisper preserves another selected backend"
 pass "Superwhisper removal clears its selection and owned links while preserving user data and other backends"
 
-printf '%s\n' dictate > "$config"
-if HEX_MODEL_EXIT=1 omarchy-install-dictation-hex > "$test_tmp/output" 2>&1; then fail "failed Hex model download must fail"; fi
-[[ $(cat "$config") == "dictate" ]] || fail "failed Hex setup preserves selection"
-omarchy-install-dictation-hex > "$test_tmp/output" 2>&1
-[[ $(cat "$config") == "hex" ]] || fail "installer selects Hex"
-omarchy-remove-dictation-hex
-[[ ! -e $config ]] || fail "Hex removal clears its selection"
-printf '%s\n' dictate > "$config"
-omarchy-remove-dictation-hex
-[[ $(cat "$config") == "dictate" ]] || fail "removing Hex preserves another selected backend"
-pass "Hex installer selects Hex only after setup succeeds, and removal clears only its own selection"
-
 : > "$DICTATION_LOG"
 printf '#!/bin/bash\nexit "${PANTHER_LAKE:-1}"\n' > "$test_tmp/bin/omarchy-hw-intel-ptl"
 chmod +x "$test_tmp/bin/omarchy-hw-intel-ptl"
@@ -570,7 +496,7 @@ if grep -q '^omarchy-dictation ' "$DICTATION_LOG"; then fail "recording keeps it
 omarchy-remove-dictation-dictate
 grep -qxF "omarchy-dictation omarchy-dictation-models omarchy-dictation-npu" "$DICTATION_LOG" || fail "removal drops the program and models"
 [[ ! -e $config ]] || fail "Omarchy Dictation removal clears its selection"
-printf '%s\n' hex > "$config"
+printf '%s\n' superwhisper > "$config"
 omarchy-remove-dictation-dictate
-[[ $(cat "$config") == "hex" ]] || fail "removing Omarchy Dictation preserves another selected backend"
+[[ $(cat "$config") == "superwhisper" ]] || fail "removing Omarchy Dictation preserves another selected backend"
 pass "Omarchy Dictation installs, and removal clears only its own selection"
