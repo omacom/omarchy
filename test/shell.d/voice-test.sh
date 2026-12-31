@@ -2360,13 +2360,15 @@ for line in sys.stdin:
     print(json.dumps({{"type": "result", "is_error": False}}), flush=True)
 '""")
   open_claude, talk = DefaultAgentBrain("claude"), []
+  def exchange(question, answer):
+    return [{"role": "user", "content": question}, {"role": "assistant", "content": answer, "at": time.time()}]
   def ask_claude(question, history, **options):
     said = "".join(open_claude.stream_reply(question, history, **options))
-    history += [{"role": "user", "content": question}, {"role": "assistant", "content": said}]
+    history += exchange(question, said)
     return said
   open_claude.open()
   assert ask_claude("One?", talk) == "Answer."
-  talk += [{"role": "user", "content": "Volume up."}, {"role": "assistant", "content": "Louder."}]
+  talk += exchange("Volume up.", "Louder.")
   assert ask_claude("Two?", talk) == "Answer."
   assert ask_claude("Three?", talk) == "Answer."
   assert ask_claude("Never mind.", talk, cancel_check=lambda: True) == ""
@@ -2395,9 +2397,13 @@ for line in sys.stdin:
   # Claude's session goes on when Omi is called again, hears only what it missed, and is summed up once Omi is closed.
   from omarchy_voice import brain as brain_module
   sessions, claude_home = tmp / "talks" / "voice-sessions.json", tmp / "claude-home"
-  started = tmp / "claude-started"
+  started, summing_up = tmp / "claude-started", tmp / "claude-summing-up"
+  summing_up.touch()
   agent_command("claude", f"""printf '%s\\n' "$*" >>{started}
-[[ $* == */compact ]] && exec sleep 30
+if [[ $* == */compact ]]; then
+  while [[ -e {summing_up} ]]; do sleep 0.05; done  # until the test is done with it, or gone
+  exit
+fi
 while [[ $1 != --session-id && $1 != --resume ]]; do shift || exit; done
 exec python3 -c '
 import json, pathlib, sys
@@ -2420,7 +2426,7 @@ for line in sys.stdin:
       omi.start_over()
     for question in questions:
       assert "".join(omi.stream_reply(question, talk)) == "Answer."
-      talk += [{"role": "user", "content": question}, {"role": "assistant", "content": "Answer."}]
+      talk += exchange(question, "Answer.")
     omi.close()
     return omi._session and omi._session["id"]
   def last_heard(session):
@@ -2428,9 +2434,11 @@ for line in sys.stdin:
   with patch.object(brain_module, "_sessions_file", return_value=sessions), patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(claude_home)}):
     talk = []
     first = call("One?", "Two?", talk=talk)
-    talk += [{"role": "user", "content": "Volume up."}, {"role": "assistant", "content": "Louder."}]
+    # Another may answer the same question again after it.
+    talk += exchange("Volume up.", "Louder.") + exchange("Two?", "Elsewhere.")
     assert call("Three?", talk=talk) == first and f"--resume {first}" in started.read_text()
-    assert last_heard(first).endswith("\nUser: Volume up.\nAssistant: Louder.\nUser: Three?") and "Two?" not in last_heard(first)
+    assert last_heard(first).endswith("\nUser: Volume up.\nAssistant: Louder.\nUser: Two?\nAssistant: Elsewhere.\nUser: Three?")
+    assert last_heard(first).count("Two?") == 1 and "One?" not in last_heard(first)
     assert sessions.stat().st_mode & 0o777 == 0o600 and "/compact" not in started.read_text()
     second = call("Afresh?", talk=[], new=True)
     assert second != first and call("Long?", talk=[]) == second
@@ -2440,7 +2448,7 @@ for line in sys.stdin:
       time.sleep(0.05)
     assert f"--print --resume {second} /compact" in started.read_text()
     assert call(talk=[]) is None, "a session was used while it was summed up"
-    subprocess.run(["pkill", "-f", f"^flock .*{sessions.with_suffix('.lock')}"], check=True)
+    summing_up.unlink()
 
   read_only = DefaultAgentBrain("pi", allow_desktop_actions=False)._build_command()
   assert read_only[read_only.index("--tools") + 1] == "read,grep,find,ls" and "--no-extensions" in read_only and "--no-mcp" in read_only

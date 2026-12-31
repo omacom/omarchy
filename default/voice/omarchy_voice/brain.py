@@ -1264,7 +1264,7 @@ class LocalModelBrain:
     style = TEXT_REPLY_STYLE if text_reply else SPOKEN_REPLY_STYLE
     messages: list[dict] = [
       {"role": "system", "content": f"{VOICE_SYSTEM_PROMPT}{style} Today is {today}.{reply_language_instruction(language, text_reply)}"},
-      *history,
+      *({"role": said["role"], "content": said["content"]} for said in history),
       user_msg,
     ]
     use_tools = self.MAX_TOOL_ROUNDS > 1
@@ -1667,21 +1667,17 @@ class _AgentProcess:
   busy: bool = False
   instructions: str = ""
   asked: str = ""
-  last: dict | None = None  # of the conversation, when it was asked
+  last: float | None = None  # when the last reply before that was given
   session: dict | None = None  # the saved one it goes on with
 
   def missed(self, history: list[dict[str, str]]) -> list[dict[str, str]] | None:
     """What was said since without it, or None if this is another conversation."""
-    if not self.instructions:  # just started, but its session may have heard some of it
-      heard = (index + 2 for index, message in reversed(list(enumerate(history)))
-               if message.get("role") == "user" and message.get("content") == self.asked)
-      return history[next(heard, 0):]
-    start = next((index + 1 for index, message in enumerate(history) if message is self.last), 0)
+    start = next((index + 1 for index, message in enumerate(history) if self.last and message.get("at") == self.last), 0)
     since = history[start:]
     own = next((index for index, message in enumerate(since)
                 if message.get("role") == "user" and message.get("content") == self.asked), None)
     if not start and (self.last is not None or own is None):
-      return None
+      return None if self.instructions else history  # one just started can be told all of it
     if own is not None:
       del since[own:own + 2]
     return since
@@ -1727,7 +1723,7 @@ class DefaultAgentBrain:
 
   @staticmethod
   def _new_session() -> dict:
-    return {"id": str(uuid.uuid4()), "asked": "", "tokens": 0}
+    return {"id": str(uuid.uuid4()), "asked": "", "last": None, "tokens": 0}
 
   def _save_session(self) -> None:
     path = _sessions_file()
@@ -1775,7 +1771,8 @@ class DefaultAgentBrain:
           self._kept = self._agent(cmd, self._session)
 
   def _agent(self, cmd: list[str], session: dict | None, busy: bool = False) -> _AgentProcess:
-    return _AgentProcess(self._start(cmd), busy, asked=session["asked"] if session else "", session=session)
+    heard = {"asked": session["asked"], "last": session.get("last")} if session else {}
+    return _AgentProcess(self._start(cmd), busy, **heard, session=session)
 
   def _start(self, cmd: list[str]) -> subprocess.Popen:
     return subprocess.Popen(
@@ -1807,7 +1804,7 @@ class DefaultAgentBrain:
     with self._kept_lock:
       kept = self._kept is agent
       if usable and agent.session is not None:
-        agent.session["asked"] = agent.asked
+        agent.session.update(asked=agent.asked, last=agent.last)
         self._save_session()
       if kept and usable and agent.proc.poll() is None:
         agent.busy = False
@@ -1830,7 +1827,7 @@ class DefaultAgentBrain:
       elif _claude_has(session["id"]):
         cmd += ["--resume", session["id"]]
       else:
-        session["asked"] = ""
+        session.update(asked="", last=None)
         cmd += ["--session-id", session["id"], "--name", "Omi"]
       cmd += ["--permission-mode", "auto", "--permission-prompt-tool", "stdio"] if act else [
         "--permission-mode", "plan", "--tools", "Read,Glob,Grep", "--strict-mcp-config"]
@@ -1894,7 +1891,7 @@ class DefaultAgentBrain:
         lines.append(f"{role}: {turn.get('content', '')}")
       prompt = "\n".join([*lines, f"User: {user_text}"])
       talked = bool(agent.instructions)
-      agent.instructions, agent.asked, agent.last = instructions, asked, history[-1] if history else None
+      agent.instructions, agent.asked, agent.last = instructions, asked, history[-1].get("at") if history else None
       yield from self._stream_answer(agent, talked, cancel_check, prompt, on_answer, language)
     finally:
       if temp_img is not None:
