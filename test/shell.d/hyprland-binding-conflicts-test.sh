@@ -212,3 +212,103 @@ rebound=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
 [[ $rebound == $'ALT+SPACE (release)\tALT + SPACE\tDictation on release' ]] ||
   fail "rebinding replaces all bindings for a key and preserves binding options" "$rebound"
 pass "rebinding replaces all bindings for a key and preserves binding options"
+
+OMARCHY_PATH="$ROOT" HOME="$home" XDG_CONFIG_HOME="$home/.config" lua - <<'LUA' || fail "window swap bindings preserve layout-specific behavior"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+
+local bindings, dispatched = {}, {}
+local active_workspace, active_window, workspace_windows
+local move_column = false
+
+local function proxy()
+  return setmetatable({}, {
+    __index = function(self, key)
+      local value = proxy()
+      rawset(self, key, value)
+      return value
+    end,
+    __call = function()
+      return { kind = "other" }
+    end,
+  })
+end
+
+local dsp = proxy()
+dsp.layout = function(command) return { kind = "layout", command = command } end
+dsp.window.swap = function(options) return { kind = "window.swap", options = options } end
+
+hl = {
+  dsp = dsp,
+  dispatch = function(command)
+    table.insert(dispatched, command)
+    if command.kind == "layout" and move_column then
+      active_window.at.x = active_window.at.x + 600
+    end
+  end,
+  get_active_workspace = function() return active_workspace end,
+  get_active_window = function() return active_window end,
+  get_workspace_windows = function(id)
+    assert(id == "3", "the active workspace is queried")
+    return workspace_windows
+  end,
+  get_window = function(address)
+    assert(address == "address:0x1", "the active window is re-read after swapcol")
+    return active_window
+  end,
+}
+
+o = {
+  bind = function(keys, _, dispatcher)
+    bindings[keys] = dispatcher
+  end,
+  workspaces = proxy(),
+}
+
+dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bindings/tiling.lua")
+
+local function setup(layout, has_maximized, column_moves)
+  active_workspace = { id = 3, tiled_layout = layout }
+  active_window = { address = "0x1", floating = false, fullscreen = 0, at = { x = 100 } }
+  workspace_windows = { active_window }
+  if has_maximized then
+    table.insert(workspace_windows, { address = "0x2", floating = false, fullscreen = 2 })
+  end
+  dispatched = {}
+  move_column = column_moves
+end
+
+setup("scrolling", true, true)
+bindings["SUPER + SHIFT + RIGHT"]()
+assert(#dispatched == 1 and dispatched[1].kind == "layout" and dispatched[1].command == "swapcol r",
+  "a scrolling horizontal swap moves the column when a maximized tiled window is present")
+assert(active_window.at.x == 700, "a successful column swap moves the active window")
+
+setup("scrolling", true, false)
+bindings["SUPER + SHIFT + LEFT"]()
+assert(#dispatched == 2 and dispatched[1].kind == "layout" and dispatched[1].command == "swapcol l",
+  "the scrolling swap is tried first when a maximized tiled window is present")
+assert(dispatched[2].kind == "window.swap" and dispatched[2].options.direction == "l",
+  "a no-op column swap falls back to the existing window swap")
+
+setup("scrolling", false, true)
+bindings["SUPER + SHIFT + RIGHT"]()
+assert(#dispatched == 1 and dispatched[1].kind == "window.swap",
+  "ordinary scrolling swaps retain the existing window behavior")
+
+setup("dwindle", true, true)
+bindings["SUPER + SHIFT + RIGHT"]()
+assert(#dispatched == 1 and dispatched[1].kind == "window.swap",
+  "maximized windows in other layouts retain the existing swap behavior")
+
+setup("scrolling", true, true)
+bindings["SUPER + SHIFT + UP"]()
+assert(#dispatched == 1 and dispatched[1].kind == "window.swap",
+  "vertical scrolling swaps retain the existing window behavior")
+
+setup("scrolling", true, true)
+active_window.floating = true
+bindings["SUPER + SHIFT + RIGHT"]()
+assert(#dispatched == 1 and dispatched[1].kind == "window.swap",
+  "floating windows retain the existing swap behavior")
+LUA
+pass "scrolling swaps preserve widths without changing other swap behavior"
