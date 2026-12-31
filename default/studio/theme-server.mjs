@@ -6,7 +6,6 @@
 // applies the theme.
 
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -308,19 +307,23 @@ function setValue(slug, mode, name, value) {
   const full = path.basename(file) === 'theme.toml';
   const table = keys.slice(0, -1).join('.');
   const edited = editToml(text, full ? [`${mode}.${table}`, table] : [''], keys.at(-1), value);
-  // TOML can write the same thing in ways this doesn't read, so make sure of it.
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'theme-studio-'));
+  // Stage the new file beside the original so a short write leaves it intact.
+  fs.accessSync(file, fs.constants.W_OK);
+  const dir = path.dirname(file);
+  const edit = { file, written: Buffer.from(edited), folder: folderId(dir) };
+  const scratch = fs.mkdtempSync(path.join(dir, '.edit-'));
   try {
     const copy = path.join(scratch, path.basename(file));
-    fs.writeFileSync(copy, edited);
+    fs.writeFileSync(copy, edit.written, { flush: true });
+    fs.chmodSync(copy, fs.statSync(file).mode & 0o777);
+    // TOML can write the same thing in ways this doesn't read, so make sure of it.
     let landed = false;
     try { landed = isDeepStrictEqual(get(describe(copy, edited)), value); } catch {}
     if (!landed) throw new Error(`Couldn't change ${name} in ${path.basename(file)}; ask the agent to`);
+    snapshot(slug, () => fs.renameSync(copy, file), edit);
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
-  const edit = { file, written: Buffer.from(edited), folder: folderId(path.dirname(file)) };
-  snapshot(slug, () => fs.writeFileSync(file, edit.written), edit);
 }
 
 // Backgrounds are shown in name order, so their numbers are their order. A mode's

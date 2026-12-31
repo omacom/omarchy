@@ -127,8 +127,14 @@ try {
   assert.equal((await request('GET', '/wallpaper?theme=..&name=1-lantern.jpg&picked=1')).status, 404);
 
   const before = colors();
+  const palette = path.join(theme, 'colors.toml');
+  const backup = path.join(process.env.HOME, 'saved-colors.toml');
+  fs.chmodSync(palette, 0o600);
+  fs.linkSync(palette, backup);
   assert.equal((await change('set', { key: 'colors.accent', value: '#abcdef' })).status, 200);
   assert.equal(colors(), before.replace('accent = "#7aa2f7"', 'accent = "#abcdef"'), 'only the one color changes');
+  assert.equal(fs.readFileSync(backup, 'utf8'), before, 'editing a color leaves a hard-linked backup intact');
+  assert.equal(fs.statSync(palette).mode & 0o777, 0o600, 'the new palette keeps the file permissions');
   assert.equal((await change('set', { key: 'colors.accent', value: 'red"\nx = "' })).status, 400);
   assert.equal((await change('set', { key: 'colors.nope', value: '#abcdef' })).status, 400);
 
