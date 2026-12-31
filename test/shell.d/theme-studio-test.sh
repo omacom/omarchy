@@ -225,7 +225,8 @@ try {
   const full = path.join(themes, 'full');
   for (const dir of ['', 'light', 'dark']) fs.mkdirSync(path.join(full, 'backgrounds', dir), { recursive: true });
   for (const file of ['light/1-day.jpg', 'dark/1-night.jpg', '2-both.jpg']) fs.writeFileSync(path.join(full, 'backgrounds', file), file);
-  execFileSync('magick', ['-size', '1920x1080', 'gradient:', path.join(full, 'backgrounds/2-both.jpg')]);
+  // Only the bottom 128 pixels are white. A 160 px bar spans both colors.
+  execFileSync('magick', ['-size', '1280x592', 'xc:black', '-size', '1280x128', 'xc:white', '-append', path.join(full, 'backgrounds/2-both.jpg')]);
   const toml = `[theme]
 mode = "dark"
 
@@ -263,10 +264,9 @@ opacity = 0.9
   assert.deepEqual(modes.light.wallpapers.map(i => i.name), ['light/1-day.jpg', '2-both.jpg'], 'a mode shows its own wallpapers and the shared ones');
   assert.deepEqual([modes.dark.palette.background, modes.light.palette.background], ['#101010', '#fafafa']);
   assert.equal(modes.dark.bar.size, 160, 'the bottom bar scales with the font');
-  // The shared wallpaper is white at the top and black at the bottom.
   const barText = async mode => (await change('bar', { theme: 'full', mode, name: '2-both.jpg', picked: true })).json().text;
-  assert.equal(await barText('dark'), '#eeeeee', 'the bottom bar samples the bottom of the wallpaper');
-  assert.equal(await barText('light'), '#222222', 'the other mode still samples the top');
+  assert.equal(await barText('dark'), 'mist', 'the bottom bar samples its full scaled height');
+  assert.equal(await barText('light'), '#fafafa', 'the light mode bar uses light text on the black top edge');
   assert.equal((await set('dark', 'colors.accent', '#abcdef')).status, 200);
   assert.equal((await set('light', 'hyprland.gaps_out', 14)).status, 200);
   assert.equal((await set('light', 'terminal.opacity', 0.8)).status, 200);
