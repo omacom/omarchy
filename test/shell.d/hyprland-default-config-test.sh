@@ -324,6 +324,81 @@ assert(#check({ class = "foot", pid = plain_pid, floating = false, fullscreen = 
 LUA
 pass "native Linux Steam games fullscreen on open without affecting dialogs or other apps"
 
+# Lutris stamps LUTRIS_GAME_UUID on the game. umu/GE-Proton often names the
+# window after the exe and floats it, so the steam_proton class rule and
+# steam.lua's SteamGameId handler both miss it. Tag it anyway, including a
+# window already open, and follow the variable up to a parent when the window's
+# own process (gamescope, pressure-vessel) does not carry it.
+unset LUTRIS_GAME_UUID
+HOME="$fresh_home" OMARCHY_PATH="$ROOT" LUTRIS_GAME_UUID=c4eb556e-55d7-4871-8d15-f69546b54e2c \
+  PLAIN_APP_PID="$$" lua - <<'LUA' || fail "Lutris games are tagged from LUTRIS_GAME_UUID, including while floating"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local handlers, dispatches = {}, {}
+local stat = assert(io.open("/proc/self/stat", "r"))
+local game_pid = tonumber(stat:read("*a"):match("^(%d+)"))
+stat:close()
+local plain_pid = tonumber(os.getenv("PLAIN_APP_PID"))
+local existing = { class = "nier replicant.exe", pid = game_pid, floating = true, fullscreen = 2, tags = {} }
+hl = {
+  window_rule = function() end,
+  on = function(event, fn) handlers[event] = fn end,
+  dispatch = function(cmd) table.insert(dispatches, cmd) end,
+  dsp = { window = { tag = function(spec) return { kind = "tag", tag = spec.tag, window = spec.window } end } },
+  get_windows = function() return { existing } end,
+}
+require("default.hypr.helpers")
+require("default.hypr.apps.lutris")
+assert(#dispatches == 1 and dispatches[1].tag == "+game" and dispatches[1].window == existing, "open Lutris game was not tagged on load")
+
+local on_open = assert(handlers["window.open"], "lutris.lua did not subscribe to window.open")
+local function check(win)
+  dispatches = {}
+  on_open(win)
+  return dispatches
+end
+
+local floating = check({ class = "nier replicant.exe", pid = game_pid, floating = true, fullscreen = 0, tags = {} })
+assert(#floating == 1 and floating[1].tag == "+game", "floating Lutris game not tagged")
+local tiled = check({ class = "native-lutris-game", pid = game_pid, floating = false, fullscreen = 0, tags = {} })
+assert(#tiled == 1 and tiled[1].tag == "+game", "tiled Lutris game not tagged")
+assert(#check({ class = "nier replicant.exe", pid = game_pid, floating = true, fullscreen = 2, tags = { "game" } }) == 0, "an already tagged game should be left alone")
+assert(#check({ class = "google-chrome", pid = game_pid, floating = false, fullscreen = 0, tags = { "chromium-based-browser*" } }) == 0, "browser launched from Lutris should be ignored")
+assert(#check({ class = "foot", pid = game_pid, floating = false, fullscreen = 0, tags = { "terminal*" } }) == 0, "terminal launched from Lutris should be ignored")
+assert(#check({ class = "foot", pid = plain_pid, floating = false, fullscreen = 0, tags = {} }) == 0, "a window outside Lutris should be ignored")
+LUA
+pass "Lutris games are tagged from LUTRIS_GAME_UUID, including while floating"
+
+# bash replaces itself with the last simple command, which would drop the
+# parent that carries the variable. exit is a second command, so the parent
+# stays, and a failing lua still fails the test.
+LUTRIS_GAME_UUID=parent-game-uuid bash -c \
+  'env -u LUTRIS_GAME_UUID HOME="$1" OMARCHY_PATH="$2" lua -; status=$?; exit $status' \
+  bash "$fresh_home" "$ROOT" <<'LUA' || fail "a Lutris game is tagged when only a parent carries LUTRIS_GAME_UUID"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local handlers, dispatches = {}, {}
+hl = {
+  window_rule = function() end,
+  on = function(event, fn) handlers[event] = fn end,
+  dispatch = function(cmd) table.insert(dispatches, cmd) end,
+  dsp = { window = { tag = function(spec) return { kind = "tag", tag = spec.tag, window = spec.window } end } },
+  get_windows = function() return {} end,
+}
+require("default.hypr.helpers")
+require("default.hypr.apps.lutris")
+local on_open = assert(handlers["window.open"], "lutris.lua did not subscribe to window.open")
+local stat = assert(io.open("/proc/self/stat", "r"))
+local child_pid = tonumber(stat:read("*a"):match("^(%d+)"))
+stat:close()
+local self_env = assert(io.open("/proc/self/environ", "rb"))
+local own = "\0" .. (self_env:read("*a") or "")
+self_env:close()
+assert(own:match("%zLUTRIS_GAME_UUID=([^%z]+)") == nil, "the window process should not carry the uuid itself")
+dispatches = {}
+on_open({ class = "gamescope", pid = child_pid, floating = false, fullscreen = 2, tags = {} })
+assert(#dispatches == 1 and dispatches[1].tag == "+game", "parent LUTRIS_GAME_UUID should tag the window")
+LUA
+pass "a Lutris game is tagged when only a parent carries LUTRIS_GAME_UUID"
+
 # games.lua keeps the touchpad live while typing and hides an idle cursor only
 # while a game window has focus, and puts back the configured values, including
 # a user's own disable_while_typing = false and their own cursor timeout.

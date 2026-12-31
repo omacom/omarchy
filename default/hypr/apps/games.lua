@@ -5,6 +5,8 @@
 -- Native Linux Steam games are tagged from SteamGameId in steam.lua.
 -- Proton names a game's window steam_app_<id> when Steam gives it an app id,
 -- and steam_proton when another launcher (Heroic, Lutris) runs it.
+-- A Lutris game whose window keeps the exe name is tagged from
+-- LUTRIS_GAME_UUID in lutris.lua.
 -- The Epic Games Launcher runs games in its own GE-Proton, which names the
 -- window after the game's exe instead.
 o.window({ content = "game" }, { tag = "+game" })

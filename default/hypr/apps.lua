@@ -14,6 +14,7 @@ local modules = {
   "inkscape",
   "jetbrains",
   "localsend",
+  "lutris",
   "moonlight",
   "omarchy-shell",
   "pip",
