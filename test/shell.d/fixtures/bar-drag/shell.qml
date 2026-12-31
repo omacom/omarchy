@@ -3,6 +3,7 @@ import QtTest
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Ui
 
 // Drags widgets along the real bar through its own pointer handlers, and
 // checks where they land and that each arrives as the very instance that was
@@ -24,6 +25,7 @@ ShellRoot {
   property var shown: null
   // The slot the pointer is holding.
   property var held: null
+  property int clockClicks: 0
   property string counts: ""
   property int thinner: 0
   // Every settle state the bar's surface passes through, in order.
@@ -96,10 +98,29 @@ ShellRoot {
       property string fixedEdge: "center"
 
       implicitWidth: 30
-      implicitHeight: 20
+      implicitHeight: moduleName === "test.label" && bar ? bar.barSize : 20
       color: "steelblue"
       onModuleNameChanged: if (moduleName) root.bump("made", moduleName)
       Component.onDestruction: root.bump("gone", moduleName)
+    }
+  }
+
+  Component {
+    id: testClock
+
+    BarWidget {
+      id: clock
+      implicitWidth: button.implicitWidth
+      implicitHeight: barSize
+      onModuleNameChanged: if (moduleName) root.bump("made", moduleName)
+      Component.onDestruction: root.bump("gone", moduleName)
+
+      WidgetButton {
+        id: button
+        bar: clock.bar
+        text: "12:00"
+        onPressed: root.clockClicks++
+      }
     }
   }
 
@@ -136,7 +157,8 @@ ShellRoot {
       "test.a": { component: testWidget },
       "test.b": { component: testWidget },
       "test.c": { component: testWidget },
-      "test.clock": { component: testWidget },
+      "test.clock": { component: testClock },
+      "test.label": { component: testWidget },
       "test.twin": { component: testWidget },
       "test.inner": { component: testWidget },
       "test.tray": { component: testTray }
@@ -156,7 +178,7 @@ ShellRoot {
         background: "opaque",
         layout: {
           left: [{ id: "test.a" }],
-          center: [{ id: "test.clock" }],
+          center: [{ id: "test.clock" }, { id: "test.label" }],
           right: [{ id: "test.twin" }, { id: "test.b" }, { id: "test.twin" }, { id: "test.c" }]
         }
       }
@@ -294,10 +316,16 @@ ShellRoot {
         root.bar.barHidden = false
       }, 400],
       [function() {
+        // A camera notch makes this screen's top bar taller than the theme.
+        root.settles = []
+        var screen = root.surface.screen
+        var mode = root.surface.panelMode || {}
+        var width = mode.width || screen.width * (screen.devicePixelRatio || 1)
+        var height = mode.height || screen.height * (screen.devicePixelRatio || 1)
+        root.bar.displayCutouts = [{ connector: screen.name, width: width, height: height, top: Math.ceil((root.bar.barSize + 8) * width / screen.width) }]
+        root.check(root.surface.thickness > root.bar.barSize, "the notch raises this top bar: " + root.surface.thickness)
         // With its frames stopped, as on an output gone to sleep, a settle
         // still finishes, on its watchdog.
-        root.settles = []
-        Style.barOverrides = { "size-horizontal": 40 }
         root.surface.follow()
         root.check(root.surface.settle === "clearing", "a thicker top strip settles: " + root.surface.settle)
         root.surface.visible = false
@@ -306,7 +334,16 @@ ShellRoot {
         root.check(root.surface.settle === "" && root.surface.surfaceEdge === "top" && root.surface.surfaceThickness === root.surface.thickness, "a settle whose frames stop finishes at the current thickness: " + root.surface.settle + " " + root.surface.surfaceThickness + " against " + root.surface.thickness)
         root.check(root.settles.join(",") === "clearing,", "with no frames it never reveals, the watchdog finishes it: " + root.settles.join(","))
         root.surface.visible = true
-      }, 300]
+      }, 300],
+      [function() {
+        var slot = root.slotOf("test.clock", "center")
+        var top = slot.mapToItem(null, 0, 0).y
+        tc.mouseClick(slot, slot.width / 2, 1 - top)
+        tc.mouseClick(slot, slot.width / 2, root.surface.thickness - 1 - top)
+        root.check(root.clockClicks === 2, "the clock takes clicks at both edges of the taller strip: " + root.clockClicks)
+        var label = root.slotOf("test.label", "center")
+        root.check(Math.abs(label.mapToItem(null, 0, label.height / 2).y - root.surface.thickness / 2) <= 1, "a shorter widget stays centered beside it")
+      }, 50]
     ]
     stepper.start()
   }

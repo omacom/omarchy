@@ -70,7 +70,8 @@ Item {
   }
 
   readonly property bool vertical: bar ? bar.vertical : false
-  readonly property int barSize: bar ? bar.barSize : Style.bar.sizeHorizontal
+  readonly property int barSize: !bar ? Style.bar.sizeHorizontal
+    : (typeof bar.barSizeFor === "function" ? bar.barSizeFor(Screen.name) : bar.barSize)
   readonly property real scaledHorizontalMargin: Style.spaceReal(horizontalMargin)
   readonly property real scaledVerticalPadding: Style.spaceReal(verticalPadding)
   readonly property bool tooltipHovered: visible && interactive && !concealed && mouseArea.containsMouse

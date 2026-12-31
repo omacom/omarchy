@@ -31,7 +31,9 @@ Item {
   // between horizontal/vertical layouts; defining them on the base keeps the
   // `bar ? bar.x : fallback` ternary out of every widget body.
   readonly property bool vertical: bar ? bar.vertical : false
-  readonly property int barSize: bar ? bar.barSize : Style.bar.sizeHorizontal
+  // On a notched screen the top bar can be taller than the theme.
+  readonly property int barSize: !bar ? Style.bar.sizeHorizontal
+    : (typeof bar.barSizeFor === "function" ? bar.barSizeFor(Screen.name) : bar.barSize)
 
   // Run `method` on every live instance of this widget. An IPC target only
   // ever routes to one handler, but a bar surface exists per monitor, so the

@@ -849,8 +849,8 @@ Item {
   }
 
   // Each screen's bar thickness, by screen name: barSize, or more where a notch
-  // floor raises a top bar. Toasts and plugins clear the bar by it; barSize
-  // stays the configured size the widgets are drawn at.
+  // floor raises a top bar. Widgets fill this height, and toasts and plugins
+  // clear it. The configured barSize stays the same across screens.
   readonly property var screenBarSizes: {
     var sizes = ({})
     var screens = Quickshell.screens
@@ -3487,8 +3487,7 @@ Item {
     readonly property Item widgetRoom: widgetArea
     // Where the pool puts the widget.
     readonly property Item widgetHolder: holder
-    // The section's layout sizes the slot by these, and lines slots up at
-    // their start across the bar rather than centering them.
+    // The section's layout sizes the slot by these.
     // Handed to it as preferred sizes, since a layout left to read a size
     // that drops from a fraction of a pixel to nothing keeps the old size,
     // leaving a hole where a widget hid itself.
@@ -3496,7 +3495,9 @@ Item {
     implicitHeight: root.vertical ? alongLength : widgetHeight
     Layout.preferredWidth: implicitWidth
     Layout.preferredHeight: implicitHeight
-    Layout.alignment: Qt.AlignLeft | Qt.AlignTop
+    // Keep a custom widget at the theme's height centered beside the buttons
+    // that grew to fill a notched screen's taller strip.
+    Layout.alignment: Qt.AlignLeft | (window && window.thickness > root.barSize ? Qt.AlignVCenter : Qt.AlignTop)
     z: modulePointer.dragging ? 100 : 0
 
     Component.onCompleted: {
