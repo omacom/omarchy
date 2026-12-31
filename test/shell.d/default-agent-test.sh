@@ -633,6 +633,12 @@ XDG_STATE_HOME="$test_tmp/make-cli-state" omarchy-studio --new --agent grok them
 mapfile -d '' -t launch_args <"$launch_log"
 [[ ${launch_args[*]} == *"grok"*"Make me a new Omarchy theme."* && ${launch_args[*]} != *opencode* ]] ||
   fail "make starts the named agent on the task: ${launch_args[*]}"
+# The login shell can have a different PATH from the panel that checked it.
+: >"$terminal_log"
+if OMARCHY_TEST_MISSING_COMMAND=grok omarchy-studio --new --agent grok theme --installed-only </dev/null 2>/dev/null ||
+  [[ -s $terminal_log ]]; then
+  fail "a missing CLI at launch cannot start an unconfirmed install through Studio"
+fi
 pass "make starts the named agent on the task"
 
 omarchy-agent-prompt --inline "Review this project"
@@ -714,6 +720,13 @@ else
 fi
 SH
 chmod +x "$gui_bin"/*
+
+# A sign-in card offers an installed agent, never a second install. The
+# ordinary --pick exercised below still installs an absent desktop app.
+: >"$launch_log"
+PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+  OMARCHY_REGION_FILE="$test_tmp/global-region" omarchy-agent --pick --installed-only --agent codex
+[[ -s $launch_log && ! -s $gui_pkg_log ]] || fail "a sign-in card opens the installed CLI when the desktop is absent"
 
 # New setup (no launch-mode file) with no desktop app installed yet installs
 # Claude, Codex, Antigravity, and OpenCode passwordlessly via omarchy-pkg-add-curated

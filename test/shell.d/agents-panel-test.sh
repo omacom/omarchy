@@ -453,6 +453,9 @@ const pasteState = {
   addUrl: '',
   addSigningIn: true,
   addReopens: false,
+  addInstalling: false,
+  installRequest: null,
+  cancelAdd() {},
   addResult: '',
   addStage: 'running',
   addProvider: 'claude',
@@ -464,7 +467,8 @@ const pasteState = {
   root: { focusKeys() { refocused++ } }
 }
 const submitPaste = new Function('with (this) { ' + fn('submitPaste') + '\nreturn submitPaste }').call(pasteState)
-const handleAddLine = new Function('with (this) { ' + fn('handleAddLine') + '\nreturn handleAddLine }').call(pasteState)
+const {handleAddLine, answerInstall} = new Function('with (this) { ' +
+  ['askInstall', 'answerInstall', 'handleAddLine'].map(fn).join('\n') + '\nreturn {handleAddLine, answerInstall} }').call(pasteState)
 submitPaste('secret-code')
 assertDeepEqual(writes, ['secret-code\n'], 'submitting a code sends it to the login process')
 assertEqual(pasteState.addNeedsPaste, false, 'submitting a Claude code hides the paste field like Gemini and API keys')
@@ -473,6 +477,18 @@ assertEqual(refocused, 1, 'submitting a code returns keyboard focus to the panel
 handleAddLine('Paste code here:')
 assertEqual(pasteState.addNeedsPaste, true, 'a re-prompt brings the paste field back')
 assertEqual(pasteState.addCheckingCode, false, 'a re-prompt leaves the checking state')
+
+// The install and the key travel over the same pipe. Only Install should
+// write a reply, once, even if a second activation arrives.
+pasteState.root.opened = true
+pasteState.addNeedsPaste = false
+handleAddLine('@@omarchy confirm OpenCode CLI (opencode)')
+answerInstall(false)
+assertDeepEqual(writes, ['secret-code\n'], 'declining writes nothing to the sign-in process')
+handleAddLine('@@omarchy confirm OpenCode CLI (opencode)')
+answerInstall(true)
+answerInstall(true)
+assertDeepEqual(writes, ['secret-code\n', 'install\n'], 'consent is consumed once')
 
 // The panel gets out of the way of an install's notification, and comes back
 // for a sign-in that shows a code, unless it was closed all along.
@@ -484,6 +500,10 @@ for (const [provider, opened, reopens] of [['claude', true, false], ['codex', tr
   handleAddLine('@@omarchy status Sign in')
   assertDeepEqual([pasteState.root.opened, pasteState.addStage, pasteState.addSigningIn], [reopens, 'running', true], provider + (reopens ? ' brings the panel back' : ' leaves the panel closed') + ' to sign in')
 }
+pasteState.root.opened = true
+handleAddLine('@@omarchy install Installing')
+handleAddLine('@@omarchy error Offline')
+assertDeepEqual([pasteState.root.opened, pasteState.addStage, pasteState.addResult], [true, 'error', 'Offline'], 'an install failure brings the panel back with the error')
 
 // Backing out right after a pick, before anything shows, still cancels it.
 for (const [stage, running, after] of [['more', true, ''], ['', true, ''], ['more', false, 'pick']]) {
@@ -835,7 +855,9 @@ const evalLaunch = (opts) => {
     DesktopEntries: { applications: { values: [] }, byId: () => null },
     ToplevelManager: { toplevels: { values: [] } },
     Util: { execArgv: argv => execCalls.push(argv) },
-    root: { close: () => closed++ },
+    checkInstall: (command, finish) => finish(command[0] === 'omarchy-agent-app-id' ? [] : ['ready']),
+    installRequest: null,
+    root: { opened: true, close: () => closed++ },
     harnesses: { agy: 'agy', claude: 'claude', codex: 'codex', cursor: 'cursor-agent' },
     keyProviders: ['fireworks'],
     localRunning: () => false
@@ -844,12 +866,17 @@ const evalLaunch = (opts) => {
     'const desktopApps = {' + desktopAppsSrc + '\n}',
     fn('harnessFor'),
     fn('opensInAgent'),
+    fn('defaultIdFor'),
+    fn('withCli'),
+    fn('askInstall'),
+    fn('answerInstall'),
     fn('launches'),
     fn('desktopFor'),
     fn('prefersGui'),
     fn('launchDesktop'),
+    fn('openDesktop'),
     fn('runLine'),
-    'return { desktopFor, prefersGui, launchDesktop, runLine }'
+    'return { desktopFor, prefersGui, launchDesktop, runLine, answerInstall }'
   ].join('\n')
   const fns = new Function('with (this) { ' + launchSrc + ' }').call(ctx)
   return Object.assign(ctx, fns, { execCalls, modeCalls, get closed() { return closed } })
@@ -877,11 +904,14 @@ assertEqual(freshGui.usage.launchModeKey({ providerId: 'claude', accounts: [{ id
 
 // Clicking GUI remembers gui for that account and delegates to omarchy-agent-desktop.
 freshGui.launchDesktop({ providerId: 'codex' })
+assertDeepEqual([freshGui.execCalls, freshGui.modeCalls], [[], []], 'a missing app waits for consent before opening or changing preferences')
+freshGui.answerInstall(true)
 assertDeepEqual(freshGui.modeCalls, [['codex/main', 'gui']], 'launching desktop app remembers gui preference for that account')
 assertDeepEqual(freshGui.execCalls, [['omarchy-agent-desktop', 'codex']],
   'GUI launch delegates to omarchy-agent-desktop')
+freshGui.checkInstall = (_, finish) => finish(['ready'])
 freshGui.launchDesktop({ providerId: 'claude', account: { id: 'work', active: false } })
-assertDeepEqual(freshGui.execCalls[1], ['omarchy-agent-desktop', 'claude', '--account', 'work'],
+assertDeepEqual(freshGui.execCalls[1], ['omarchy-agent-desktop', 'claude', '--installed-only', '--account', 'work'],
   'multi-account GUI launch forwards --account to omarchy-agent-desktop')
 
 // Clicking CLI switches only that specific account to cli, leaving other
@@ -896,7 +926,7 @@ freshGui.runLine({ providerId: 'fireworks' })
 assertDeepEqual(freshGui.modeCalls, [], 'launching a CLI-only provider leaves GUI preferences intact')
 freshGui.runLine(claudeMain)
 assertDeepEqual(freshGui.modeCalls, [['claude/main', 'cli']], 'launching CLI on Claude Main switches only claude/main to cli')
-assertDeepEqual(freshGui.execCalls[2], ['omarchy-agent', '--agent', 'claude', '--cli'], 'panel CLI launch passes --cli')
+assertDeepEqual(freshGui.execCalls[2], ['omarchy-agent', '--agent', 'claude', '--cli', '--installed-only'], 'panel CLI launch cannot install after its check')
 assertEqual(freshGui.prefersGui(claudeMain), false, 'claude/main now defaults to CLI')
 assertEqual(freshGui.prefersGui(claudeWork), true, 'claude/work stays on GUI independently of claude/main')
 assertEqual(freshGui.prefersGui({ providerId: 'codex' }), true, 'codex/main stays on GUI independently of claude/main')

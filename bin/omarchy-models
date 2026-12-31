@@ -34,10 +34,18 @@ asking_for_help() {
   return 1
 }
 
-if [[ ${1:-} == "use" ]] && ! asking_for_help "${@:2}"; then
+if [[ ${1:-} == "--missing-packages" ]] || { [[ ${1:-} == "use" ]] && ! asking_for_help "${@:2}"; }; then
   packages=(podman crun)
   if omarchy-hw-nvidia; then
     packages+=(nvidia-container-toolkit)
+  fi
+  # Let the agents panel name the missing dependencies before it queues a
+  # download. The actual setup still checks again when its turn comes.
+  if [[ $1 == "--missing-packages" ]]; then
+    for package in "${packages[@]}"; do
+      omarchy-pkg-missing "$package" && echo "$package"
+    done
+    exit 0
   fi
 
   if [[ " $* " == *" --detach "* || ${OMARCHY_GRAPHICAL_AUTH:-} == "1" ]]; then

@@ -94,20 +94,10 @@ Panel {
       if (opensByDefault(target)) {
         var next = defaultSuccessor(target)
         if (!next) return
-        makeDefault(next, next.account || null)
+        makeDefault(next, next.account || null, function() { removeLocalModel(target) })
+      } else {
+        removeLocalModel(target)
       }
-      var model = localModelState(target.localModel)
-      // One on this machine keeps its line, removing, until it's gone, and
-      // the listing written again then says it's no longer installed, which
-      // takes it off the panel. A setup the service still owns has nothing
-      // on disk: a failure is forgotten, and one waiting its turn dropped.
-      if (model && !model.panelSetup) {
-        Util.execArgv(["bash", "-c", 'omarchy-models remove "$1"; omarchy-models refresh --quiet', "remove", model.recipe])
-        return
-      }
-      if (model && model.install.phase === "failed") localModelsService.dismissSetupFailure()
-      else if (model) localModelsService.unqueueSetup(model.recipe)
-      usage.removeLocalModels([target.localModel.target])
       return
     }
     var args = signOutArgs(target)
@@ -123,6 +113,21 @@ Panel {
       return
     }
     setProviderShown(target.providerId, false)
+  }
+
+  function removeLocalModel(target) {
+    var model = localModelState(target.localModel)
+    // One on this machine keeps its line, removing, until it's gone, and
+    // the listing written again then says it's no longer installed, which
+    // takes it off the panel. A setup the service still owns has nothing
+    // on disk: a failure is forgotten, and one waiting its turn dropped.
+    if (model && !model.panelSetup) {
+      Util.execArgv(["bash", "-c", 'omarchy-models remove "$1"; omarchy-models refresh --quiet', "remove", model.recipe])
+      return
+    }
+    if (model && model.install.phase === "failed") localModelsService.dismissSetupFailure()
+    else if (model) localModelsService.unqueueSetup(model.recipe)
+    usage.removeLocalModels([target.localModel.target])
   }
 
   // Hides an agent from the panel, or shows a hidden one again, as signing in
@@ -170,6 +175,8 @@ Panel {
     } else if (addStage === "running") {
       if (pasteLinkShown) rows.push([{ kind: "pasteCode", index: 0 }])
       if (addUrl !== "" && !addCheckingCode) rows.push([{ kind: "reopenSignIn", index: 0 }])
+    } else if (addStage === "error") {
+      rows.push([{ kind: "retry", index: 0 }])
     } else if (addStage === "") {
       for (var p = 0; p < providers.length; p++) {
         // Every line is a stop, so Ctrl+Up/Down can move it: its terminal
@@ -419,7 +426,7 @@ Panel {
   //
   // Adding a subscription happens right here: pick a provider, name it if
   // it's a second account, then sign in through the browser while the panel
-  // follows omarchy-agent-account-add --events. The browser taking focus may
+  // follows omarchy-agent-account-add --panel. The browser taking focus may
   // close the panel; the login carries on, and its result arrives as a
   // notification too.
 
@@ -860,7 +867,12 @@ Panel {
       if (!running && localStartBlocked(model)) return
       Util.execArgv(["omarchy-models", running ? "stop" : "start", model.recipe])
     } else if (action === "share") {
-      Util.execArgv(["omarchy-models", "share", model.recipe].concat(model.shared ? ["--off"] : []))
+      if (model.shared) Util.execArgv(["omarchy-models", "share", model.recipe, "--off"])
+      else checkInstall(["bash", "-c", "if systemctl is-active --quiet sshd.service || omarchy-pkg-present openssh; then echo ready; else echo openssh; fi"], function(packages) {
+        var share = function() { Util.execArgv(["omarchy-models", "share", model.recipe]) }
+        if (packages[0] === "ready") share()
+        else if (packages.length) askInstall(packages, share)
+      })
     } else if (action === "update") {
       // Its bar starts at the press, before the engine has said a word, and
       // runs until the model is updated.
@@ -946,8 +958,8 @@ Panel {
     if (meter && !meter.failed && usage.addedLocalModels.indexOf(offer.target) >= 0) return
     var local = { target: offer.target, host: offer.host }
     var model = localModelState(local)
-    usage.addLocalModel(offer.target)
     if (localRunning(local)) {
+      usage.addLocalModel(offer.target)
       // Ready now, so it's the first one finished when nothing else is.
       if (usage.defaultAgent === "") selectLocalDefault(offer.target)
       if (settingUpLocal === "" && pairingLocal === "") {
@@ -956,12 +968,20 @@ Panel {
       }
       return
     }
-    settingUpLocal = offer.target
     if (!model || model.panelSetup || (model.unit === "installing" && (model.install || {}).phase === "failed")) {
       var recipe = offer.recipe || (localModelsService.localRecipes || []).find(function(r) { return String(r.id) === offer.target })
-      if (recipe) localModelsService.setUp(recipe)
-    } else if ((model.unit === "inactive" || model.unit === "failed") && !localStartBlocked(model)) {
-      Util.execArgv(["omarchy-models", "start", model.recipe])
+      if (recipe) checkInstall(["omarchy-models", "--missing-packages"], function(packages) {
+        askInstall([offer.name].concat(packages), function() {
+          settingUpLocal = offer.target
+          usage.addLocalModel(offer.target)
+          localModelsService.setUp(recipe)
+        })
+      })
+    } else {
+      usage.addLocalModel(offer.target)
+      settingUpLocal = offer.target
+      if ((model.unit === "inactive" || model.unit === "failed") && !localStartBlocked(model))
+        Util.execArgv(["omarchy-models", "start", model.recipe])
     }
   }
 
@@ -969,6 +989,79 @@ Panel {
   // are counted in.
   function downloadRate(rate) {
     return rate > 0 ? Commons.I18n.t("agents.downloadRate").arg(Commons.I18n.formatNumber(Math.round(rate / 1e6), 0)) : ""
+  }
+
+  // A choice belongs to one action only. Dismissing the panel declines
+  // it too, so reopening can never resume a pending installation.
+  property var installRequest: null
+
+  function askInstall(items, accept, decline) {
+    if (installRequest) return
+    if (!root.opened) root.open()
+    installRequest = { items: items, accept: accept, decline: decline }
+  }
+
+  function answerInstall(accepted) {
+    var request = installRequest
+    installRequest = null
+    if (!request) return
+    if (accepted) request.accept()
+    else if (request.decline) request.decline()
+  }
+
+  // A synced subscription can be signed in but have no CLI on this
+  // machine. Check before launching it, switching accounts or starring it.
+  function withCli(id, action) {
+    if (["", "local", "pi", "hermes"].indexOf(id) >= 0) return action()
+    if (id === "openclaw") {
+      // The package can be just a seed. The launcher installs the user's
+      // runtime in its terminal the first time it is opened.
+      return checkInstall(["bash", "-c", "if omarchy-cmd-missing openclaw && omarchy-pkg-present openclaw; then echo OpenClaw; else echo ready; fi"], function(names) {
+        if (names[0] === "ready") action()
+        else if (names.length) askInstall(names, function() { action(true) })
+      })
+    }
+    checkInstall(["bash", "-c", 'if omarchy-install-ai-cli --check "$1"; then echo ready; else omarchy-install-ai-cli --package "$1"; fi', "check", id], function(packages) {
+      if (packages[0] === "ready") action()
+      else if (packages.length) askInstall(packages, function() {
+        cliInstall.command = ["omarchy-install-progress", "--foreground", "--quiet", "--", packages[0], "omarchy-install-ai-cli", id]
+        cliInstall.afterInstall = action
+        cliInstall.running = true
+        root.close()
+      })
+    })
+  }
+
+  Process {
+    id: cliInstall
+    property var afterInstall: null
+    environment: ({ OMARCHY_INSTALL_AI_CLI_WITH: "" })
+    onExited: function(code) {
+      var action = afterInstall
+      afterInstall = null
+      if (code === 0 && action) action()
+    }
+  }
+
+  function checkInstall(command, callback) {
+    if (installCheck.running || cliInstall.running || installRequest || addProcess.running) return
+    installCheck.callback = callback
+    installCheck.command = command
+    installCheck.running = true
+  }
+
+  Process {
+    id: installCheck
+    property var callback: null
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var finish = installCheck.callback
+        installCheck.callback = null
+        var names = text.trim()
+        if (finish) finish(names ? names.split("\n") : [])
+      }
+    }
   }
 
   property string addStage: ""
@@ -991,6 +1084,7 @@ Panel {
   // finish in the browser on their own; the others show a code to confirm or
   // take a key.
   property bool addReopens: false
+  property bool addInstalling: false
   property bool addReauth: false
   // Signing in takes over the hero: the provider's mark and name, with what's
   // being set up below, from naming through sign-in or failure.
@@ -1008,7 +1102,7 @@ Panel {
   property bool addPrivate: false
 
   function addAccount() {
-    if (addProcess.running) return
+    if (addProcess.running || installCheck.running || cliInstall.running) return
     addProvider = ""
     addReauth = false
     addStage = "pick"
@@ -1019,7 +1113,7 @@ Panel {
   }
 
   function chooseAddProvider(id) {
-    if (addProcess.running) return
+    if (addProcess.running || installCheck.running || cliInstall.running || installRequest) return
     var tile = signInProviders.find(function(p) { return p.providerId === id })
     if (tile && tile.more) {
       addMore = tile.more
@@ -1027,11 +1121,11 @@ Panel {
       return
     }
     if (id === otherInOpenCode) {
-      openOpenCodeLogin()
+      withCli("opencode", openOpenCodeLogin)
       return
     }
     if (tile && tile.terminalLogin) {
-      openTerminalLogin(tile.providerId)
+      withCli(tile.providerId, function() { openTerminalLogin(tile.providerId) })
       return
     }
     if (tile && tile.signsInAs) id = tile.signsInAs
@@ -1060,6 +1154,7 @@ Panel {
     addCheckingCode = false
     addSigningIn = false
     addReopens = false
+    addInstalling = false
     addReauth = isReauth
     addResult = ""
     addProcess.command = command
@@ -1069,7 +1164,15 @@ Panel {
 
   function startAdd(label) {
     beginAdd(addProvider, addProvider !== "agy" && (addChecks[addProvider] || "") === "additional", false,
-      ["omarchy-agent-account-add", "--events", addProvider].concat(label !== "" ? [label] : []))
+      ["omarchy-agent-account-add", "--panel", addProvider].concat(label !== "" ? [label] : []))
+  }
+
+  function retryAdd() {
+    if (addStage !== "error" || addProcess.running) return
+    // The command retains the account or label, never a pasted key. Check
+    // again: the failed transaction may have installed some of the apps.
+    addStage = addReauth ? "" : "pick"
+    beginAdd(addProvider, addPrivate, addReauth, addProcess.command)
   }
 
   function cancelAdd() {
@@ -1091,19 +1194,19 @@ Panel {
   function openOpenCodeLogin() {
     root.close()
     Util.execArgv(["omarchy-launch-floating-terminal-with-presentation",
-                   'omarchy-install-ai-cli opencode && opencode auth login && { [[ -n $(omarchy-default-agent) ]] || omarchy-default-agent --select opencode; }'])
+                   'opencode auth login && { [[ -n $(omarchy-default-agent) ]] || omarchy-default-agent --select opencode; }'])
   }
 
   function openTerminalLogin(id) {
     root.close()
     if (id === "kimi") {
       Util.execArgv(["omarchy-launch-floating-terminal-with-presentation",
-                     'omarchy-install-ai-cli kimi && kimi login && { omarchy-shell omarchy.agents showAgent kimi true >/dev/null 2>&1 || true; } && { omarchy-agent-launcher kimi || true; } && { omarchy-agent-usage-update --force kimi || true; } && { [[ -n $(omarchy-default-agent) ]] || omarchy-default-agent --select kimi; }'])
+                     'kimi login && { omarchy-shell omarchy.agents showAgent kimi true >/dev/null 2>&1 || true; } && { omarchy-agent-launcher kimi || true; } && { omarchy-agent-usage-update --force kimi || true; } && { [[ -n $(omarchy-default-agent) ]] || omarchy-default-agent --select kimi; }'])
     }
   }
 
   function submitPaste(code) {
-    if (!addProcess.running || code.trim() === "") return
+    if (!addProcess.running || !addNeedsPaste || code.trim() === "") return
     addProcess.write(code.trim() + "\n")
     addNeedsPaste = false
     if (!addKeyEntry) addCheckingCode = true
@@ -1114,21 +1217,27 @@ Panel {
   // talking, and only two things in it matter here: a code to confirm in the
   // browser (Grok, Muse, OpenCode), and an invitation to paste one back (Claude).
   function handleAddLine(line) {
+    if (addProvider === "") return
     var text = String(line).replace(/\u001b\[[0-9;]*m/g, "")
-    var tagged = text.match(/^@@omarchy (status|install|paste|key|done|error) (.*)$/)
+    var tagged = text.match(/^@@omarchy (confirm|status|install|paste|key|done|error) (.*)$/)
     if (tagged) {
-      if (tagged[1] === "paste" || tagged[1] === "key") {
+      if (tagged[1] === "confirm") {
+        if (!root.opened) return cancelAdd()
+        askInstall(tagged[2].split("|"), function() { addProcess.write("install\n") }, cancelAdd)
+      } else if (tagged[1] === "paste" || tagged[1] === "key") {
         addPasteHint = tagged[2]
         addNeedsPaste = true
         addKeyEntry = tagged[1] === "key"
         addCheckingCode = false
       } else if (tagged[1] === "install") {
         addStatus = tagged[2]
+        addInstalling = true
         // Out of the way of the notification that follows it.
         addReopens = root.opened && ["agy", "claude", "codex"].indexOf(addProvider) < 0
         root.close()
       } else if (tagged[1] === "status") {
         addStatus = tagged[2]
+        addInstalling = false
         addSigningIn = true
         addStage = "running"
         if (addReopens) root.open()
@@ -1139,7 +1248,9 @@ Panel {
         // A sign-in that finishes goes straight back to the page, where the
         // account shows once its limits arrive.
         addStage = tagged[1] === "done" ? "" : tagged[1]
-        if (tagged[1] === "done") {
+        if (tagged[1] === "error" && addInstalling) {
+          root.open()
+        } else if (tagged[1] === "done") {
           setProviderShown(addProvider, true)
           addProvider = ""
           addReauth = false
@@ -1206,8 +1317,16 @@ Panel {
   readonly property bool starterShown: indexShown && starterAgentReady
 
   function startPrompt(kind) {
-    root.close()
-    Util.execArgv(["omarchy-studio", "--new", kind])
+    // The theme studio hands other agents a prompt through omarchy-agent.
+    var id = usage.readDefaultAgent()
+    var fallback = kind === "theme" && id !== "" && ["agy", "claude", "codex", "opencode", "pi", "local"].indexOf(id) < 0
+    withCli(fallback ? id : "", function(installRuntime) {
+      var command = ["omarchy-studio", "--new", kind]
+      if (fallback) command.push("--agent", id)
+      if (!installRuntime) command.push("--installed-only")
+      root.close()
+      Util.execArgv(command)
+    })
   }
 
   function renameAccount(p, account, label) {
@@ -1234,16 +1353,16 @@ Panel {
   // The desktop app a subscription has: the terminal button starts the coding
   // agent, this opens the app. Claude, Codex, and Antigravity (outside China) and
   // OpenCode (everywhere) are offered even before their package is installed and
-  // install passwordlessly on first launch; the rest show once installed.
+  // can be installed on first launch; the rest show once installed.
   readonly property var desktopApps: ({
-    agy: { id: "antigravity", name: "Antigravity", installable: true },
-    claude: { id: "com.anthropic.Claude", name: "Claude", installable: true },
-    codex: { id: "chatgpt", name: "ChatGPT", installable: true },
+    agy: { id: "antigravity", name: "Antigravity", packageName: "antigravity" },
+    claude: { id: "com.anthropic.Claude", name: "Claude", packageName: "claude-desktop" },
+    codex: { id: "chatgpt", name: "ChatGPT", packageName: "openai-codex-desktop" },
     cursor: { id: "cursor" },
     grok: { id: "grok-bot" },
     grokbot: { id: "grok-bot" },
     hermes: { id: "hermes-desktop" },
-    opencode: { id: "ai.opencode.desktop", name: "OpenCode", installable: true, everywhere: true }
+    opencode: { id: "ai.opencode.desktop", name: "OpenCode", packageName: "opencode-desktop", everywhere: true }
   })
 
   function desktopFor(provider) {
@@ -1251,7 +1370,7 @@ Panel {
     if (!spec) return null
     var entry = DesktopEntries.applications.values.length ? DesktopEntries.byId(spec.id) : null
     if (entry) return { entry: entry, name: entry.name }
-    if (spec.installable && (spec.everywhere || !isChinaRegion)) return { entry: null, name: spec.name, installable: true }
+    if (spec.packageName && (spec.everywhere || !isChinaRegion)) return { entry: null, name: spec.name, installable: true }
     return null
   }
 
@@ -1264,14 +1383,27 @@ Panel {
   // account alone; the others have one sign-in, so they switch to it.
   // Harness-backed apps delegate to omarchy-agent-desktop so multi-account
   // profiles, CODEX_HOME, and Antigravity keyring seating stay in one place.
-  function launchDesktop(provider) {
+  function launchDesktop(provider, fromBar) {
     var app = desktopFor(provider)
     if (!app) return
-    if (launches(provider)) usage.setLaunchMode(provider, "gui")
+    var spec = desktopApps[provider.providerId]
+    // DesktopEntries can lag a package change. Check the same desktop
+    // files the launcher will use before letting it install on demand.
+    if (spec.packageName && (spec.everywhere || !isChinaRegion)) {
+      checkInstall(["omarchy-agent-app-id", provider.providerId], function(ids) {
+        if (ids.length) openDesktop(provider, app, fromBar)
+        else askInstall([spec.name + " Desktop (" + spec.packageName + ")"], function() { openDesktop(provider, app, fromBar, true) })
+      })
+    } else openDesktop(provider, app, fromBar)
+  }
+
+  function openDesktop(provider, app, fromBar, installing) {
+    if (!fromBar && launches(provider)) usage.setLaunchMode(provider, "gui")
     root.close()
     var harness = harnessFor(provider)
     if (harness !== "") {
       var command = ["omarchy-agent-desktop", harness]
+      if (!installing) command.push("--installed-only")
       if (provider.account && provider.account.id) command.push("--account", String(provider.account.id))
       Util.execArgv(command)
       return
@@ -1294,7 +1426,6 @@ Panel {
   // the account when one is selected so omarchy-agent switches to it first.
   function runLine(line, kind) {
     if (!launches(line)) return
-    if (!kind && desktopFor(line)) usage.setLaunchMode(line, "cli")
     var command = [kind ? "omarchy-studio" : "omarchy-agent"]
     if (line.localModel) command.push("--local-model", line.localModel.target)
     else if (opensInAgent(line)) command.push("--provider", line.providerId)
@@ -1303,8 +1434,12 @@ Panel {
       command.push("--account", String(line.account.id))
     if (kind) command.push("--new", kind)
     else command.push("--cli")
-    Util.execArgv(command)
-    root.close()
+    command.push("--installed-only")
+    withCli(defaultIdFor(line), function() {
+      if (!kind && desktopFor(line)) usage.setLaunchMode(line, "cli")
+      Util.execArgv(command)
+      root.close()
+    })
   }
 
   function useAccount(p, account) {
@@ -1321,6 +1456,7 @@ Panel {
     else if (target.kind === "ownModel") chooseOwnModel(target.index)
     else if (target.kind === "pasteCode") openPasteField()
     else if (target.kind === "reopenSignIn") reopenSignIn()
+    else if (target.kind === "retry") retryAdd()
     else if (target.kind === "providerLaunch") runLine(providers[target.index])
     else if (target.kind === "providerStar") makeDefault(providers[target.index], providers[target.index].account || null)
     else if (target.kind === "providerRemove") deleteSelected()
@@ -1409,9 +1545,9 @@ Panel {
   // Sign an account that's already here in again, following along in the
   // add view just like adding one.
   function signInAgain(p, account) {
-    if (!supportsSignIn(p) || addProcess.running) return
+    if (!supportsSignIn(p) || addProcess.running || installCheck.running || cliInstall.running) return
     beginAdd(p.providerId, p.providerId !== "agy" && !!account && account.primary !== true, true,
-      ["omarchy-agent-account-add", "--events", "--reauth",
+      ["omarchy-agent-account-add", "--panel", "--reauth",
         account && account.primary !== true ? String(account.id) : ":primary", p.providerId])
   }
 
@@ -1437,8 +1573,31 @@ Panel {
   }
 
   function launchAgent() {
-    if (root.bar) root.bar.run("omarchy-agent --pick")
-    root.close()
+    if (installRequest || addProcess.running || pickMode.running || installCheck.running || cliInstall.running) return
+    var id = usage.readDefaultAgent()
+    if (!id) return root.open()
+    pickMode.command = ["omarchy-agent", "--pick-mode", id]
+    pickMode.running = true
+  }
+
+  // The bar follows the active account, which can have changed since
+  // the last usage refresh. Never switch it back to a cached account.
+  Process {
+    id: pickMode
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var agent = pickMode.command[2]
+        var line = { providerId: agent === "cursor-agent" ? "cursor" : agent }
+        if (text.trim() === "gui" && root.desktopFor(line)) return root.launchDesktop(line, true)
+        root.withCli(agent, function(installRuntime) {
+          var command = ["omarchy-agent", "--cli", "--agent", agent]
+          if (!installRuntime) command.push("--installed-only")
+          Util.execArgv(command)
+          root.close()
+        })
+      }
+    }
   }
 
   // The coding agent made for each subscription, by usage provider id. A
@@ -1497,20 +1656,27 @@ Panel {
 
   // The star: the agent becomes the default without opening, and with several
   // accounts the one starred becomes the one sessions use.
-  function makeDefault(provider, account) {
+  function makeDefault(provider, account, after) {
     var id = defaultIdFor(provider)
     if (id === "") return
     // A local model's star pins it as the one the default opens.
     if (provider.localModel) {
       if (starred(provider, null)) return
       selectLocalDefault(provider.localModel.target)
+      if (after) after()
       return
     }
-    if (account && !account.active) useAccount(provider, account)
-    if (usage.defaultAgent === id) return
-    usage.defaultAgent = id
-    selectDefault.command = ["omarchy-default-agent", "--select", id]
-    selectDefault.running = true
+    if (usage.defaultAgent === id) {
+      if (account && !account.active) useAccount(provider, account)
+      return
+    }
+    withCli(id, function() {
+      if (account && !account.active) useAccount(provider, account)
+      usage.defaultAgent = id
+      selectDefault.command = ["omarchy-default-agent", "--select", id]
+      selectDefault.running = true
+      if (after) after()
+    })
   }
 
   // Filled on the default agent, and with several accounts on the one in use.
@@ -1927,10 +2093,11 @@ Panel {
   }
 
   // Adding takes over the hero's line, and the cursor starts over.
-  readonly property string addHeading: setupShown
+  readonly property string addHeading: addStage === "error" ? Commons.I18n.t("agents.setupFailed") : setupShown
     ? (addReauth ? Commons.I18n.t("agents.signingInAgain") : Commons.I18n.t("agents.settingUp"))
     : (blankSlate ? Commons.I18n.t("agents.firstBecomesDefault") : Commons.I18n.t("agents.addKinds"))
   onAddStageChanged: {
+    installCheck.callback = null
     phraseSwap.stop()
     if (hero) hero.metaOpacity = 1.0
     resetKeys()
@@ -1952,6 +2119,7 @@ Panel {
     keyRow = 0
     keyColumn = 0
     Qt.callLater(function() {
+      if (addStage === "error") return pointAt("retry", 0)
       if (!picking) return
       var first = addGroup("subscription")[0] || addGroup("provider")[0]
       if (first) pointAt("choice", first.providerId)
@@ -1965,14 +2133,21 @@ Panel {
   // keyboard whenever the panel opens, so opening it and pasting is all it
   // needs.
   property Item pasteFieldItem: null
-  readonly property Item openFocusItem: addStage === "running" && addNeedsPaste && pasteFieldItem ? pasteFieldItem : panel.loadedContent
+  readonly property Item openFocusItem: installRequest && panel.loadedContent ? panel.loadedContent.installPrompt
+    : addStage === "running" && addNeedsPaste && pasteFieldItem ? pasteFieldItem : panel.loadedContent
   onOpenedChanged: if (!opened) {
+    installCheck.callback = null
+    if (installRequest) answerInstall(false)
+    if (addStage === "error") cancelAdd()
     openRefresh.stop()
     resetProviderDrag()
     makesOpenIndex = -1
   } else {
     deleteTarget = null
-    if (addProcess.running && addProvider !== "") {
+    if (addStage === "error") {
+      // An install failed while its progress notification had the screen.
+      focusKeys()
+    } else if (addProcess.running && addProvider !== "") {
       addStage = "running"
     } else {
       addStage = ""
@@ -2053,9 +2228,11 @@ Panel {
     stdout: SplitParser { onRead: function(line) { root.handleAddLine(line) } }
     onExited: {
       if (root.addProvider !== "" && root.addStage !== "error") {
+        root.installRequest = null
         root.addCheckingCode = false
         root.addResult = Commons.I18n.t("agents.signInUnfinished")
         root.addStage = "error"
+        if (root.addInstalling) root.open()
         root.focusKeys()
       }
     }
@@ -2135,6 +2312,7 @@ Panel {
       id: keyCatcher
       HoverHandler { onPointChanged: if (hovered) root.pointerMoved(point.scenePosition) }
       property alias panelFlick: panelFlick
+      property alias installPrompt: installPrompt
       property alias hero: hero
       property alias column: column
       property alias providerSections: providerSections
@@ -2171,7 +2349,66 @@ Panel {
         onCanceled: root.deleteTarget = null
         onConfirmed: root.confirmDelete()
       }
-      implicitHeight: column.implicitHeight
+      Column {
+        id: installPrompt
+        width: parent.width
+        spacing: Style.space(14)
+        visible: root.installRequest !== null
+        property bool acceptSelected: false
+        onVisibleChanged: {
+          acceptSelected = false
+          if (visible) forceActiveFocus()
+          else root.focusKeys()
+        }
+        Keys.onPressed: function(event) {
+          event.accepted = true
+          if (event.isAutoRepeat) return
+          if (event.key === Qt.Key_Escape) root.answerInstall(false)
+          else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)
+            root.answerInstall(acceptSelected)
+          else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) acceptSelected = !acceptSelected
+          else if (Util.readingKey(event, true) === Qt.Key_Right) acceptSelected = true
+          else if (Util.readingKey(event, true) === Qt.Key_Left) acceptSelected = false
+        }
+
+        Text {
+          width: parent.width
+          text: root.addProviderEntry ? Commons.I18n.t("agents.installFor").arg(root.addProviderEntry.providerName)
+            : Commons.I18n.t("agents.confirmInstall")
+          textFormat: Text.PlainText
+          color: root.foreground
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.title
+          font.bold: true
+          wrapMode: Text.WordWrap
+        }
+        Text {
+          width: parent.width
+          text: root.installRequest ? root.installRequest.items.join("\n") : ""
+          textFormat: Text.PlainText
+          color: root.foreground
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.body
+          wrapMode: Text.Wrap
+        }
+        Row {
+          width: parent.width
+          spacing: Style.space(10)
+          Button {
+            width: (parent.width - parent.spacing) / 2
+            text: Commons.I18n.t("common.cancel")
+            hasCursor: !installPrompt.acceptSelected
+            onClicked: root.answerInstall(false)
+          }
+          Button {
+            width: (parent.width - parent.spacing) / 2
+            text: Commons.I18n.t("agents.install")
+            hasCursor: installPrompt.acceptSelected
+            onClicked: root.answerInstall(true)
+          }
+        }
+      }
+      implicitHeight: installPrompt.visible ? installPrompt.implicitHeight : column.implicitHeight
       anchors.fill: parent
       reorderable: root.indexShown && !root.renaming
       onReorderRequested: function(dy) { root.reorderProvider(dy) }
@@ -2179,7 +2416,7 @@ Panel {
       onMoveRequested: function(dx, dy) {
         // Naming has its own field; there the arrows scroll. Signing in walks
         // its links, and a code field takes its own keys once it's open.
-        if (root.addStage === "" || root.addStage === "running" || root.addStage === "more" || root.picking) root.moveKey(dx, dy)
+        if (root.addStage !== "name") root.moveKey(dx, dy)
         else if (dy !== 0)
           panelFlick.contentY = root.clamp(panelFlick.contentY + dy * Style.space(56), 0,
                                            Math.max(0, panelFlick.contentHeight - panelFlick.height))
@@ -2188,7 +2425,7 @@ Panel {
       // A text field keeps its own keys: Qt passes Return on after accepting
       // it, and here that would press the Cancel under the cursor too, or
       // steal letters like j/k/x from an account name.
-      blocked: root.renaming || root.deleteTarget !== null || (!!addViewLoader.item && addViewLoader.item.inputFocused)
+      blocked: root.renaming || root.deleteTarget !== null || installPrompt.visible || (!!addViewLoader.item && addViewLoader.item.inputFocused)
       onActivateRequested: root.activateSelection()
       onCloseRequested: {
         if (root.dragIndex >= 0) root.settleProviderDrag(true)
@@ -2203,6 +2440,7 @@ Panel {
 
       Flickable {
         id: panelFlick
+        visible: !installPrompt.visible
         // Reaches a little into the panel's padding on the left, with the
         // content shifted back, so the box around a lit agent mark isn't
         // clipped where it overhangs the content's edge.
@@ -2950,6 +3188,14 @@ Panel {
       font.family: root.fontFamily
       font.pixelSize: Style.font.bodySmall
       wrapMode: Text.WordWrap
+    }
+
+    TextLink {
+      visible: root.addStage === "error"
+      picked: root.hasKey("retry")
+      onHovered: root.hoverAt("retry")
+      text: Commons.I18n.t("agents.retry")
+      onClicked: root.retryAdd()
     }
   }
 

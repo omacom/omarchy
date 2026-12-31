@@ -11,9 +11,14 @@ agent=""
 account=""
 prompt=""
 launch_dir=""
+installed_only=false
 
 while (($#)); do
   case "$1" in
+    --installed-only)
+      installed_only=true
+      shift
+      ;;
     --account)
       account=${2:?--account needs an account id}
       shift 2
@@ -223,6 +228,7 @@ fi
 
 desktop_file=""
 if ! desktop_file=$(find_desktop_file "$desktop_id"); then
+  [[ $installed_only == "false" ]] || exit 3
   # OpenCode is reachable from mainland China; the other three aren't.
   [[ $agent == "opencode" ]] || omarchy-region-global || no_desktop_app "$agent's desktop app isn't installed"
   case "$agent" in

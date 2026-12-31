@@ -7,15 +7,18 @@
 set -uo pipefail
 
 # --check prints, per provider, whether adding one now would be its first
-# sign-in, an additional account, or not possible yet. --events is for the
-# agents panel: progress arrives as `@@omarchy <event> <detail>` lines mixed
+# sign-in, an additional account, or not possible yet. With --events,
+# progress arrives as `@@omarchy <event> <detail>` lines mixed
 # into the CLI's own output (which carries codes the panel shows), nothing
 # waits on a terminal, and the result also lands as a notification in case
 # the panel has closed.
+# --panel also waits for an explicit "install" before installing anything.
+# Other --events callers already use stdin for the sign-in itself.
 # --reauth <account> signs an account that's already here in again, in its
 # own home, for when its sign-in has lapsed.
 check=false
 events=false
+panel=false
 reauth=""
 usage() {
   echo "Usage: omarchy-agent-account-add [--check] [--events] [--reauth <account>] [agy|claude|codex|copilot|cursor|deepseek|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai] [label]" >&2
@@ -26,6 +29,7 @@ while [[ ${1:-} == --* ]]; do
   case "$1" in
   --check) check=true ;;
   --events) events=true ;;
+  --panel) panel=true; events=true ;;
   --reauth)
     reauth="${2:-}"
     [[ -n $reauth && $reauth != --* ]] || usage
@@ -182,13 +186,24 @@ finish() {
   # A Claude subscription brings the Claude browser extension with it. The
   # installer is passwordless through etc/sudoers.d/omarchy-chromium-claude
   # and does nothing once the extension is seeded.
-  if [[ $provider == "claude" ]]; then
-    interruptible omarchy-install-chromium-claude </dev/null >/dev/null 2>&1 || true
+  if [[ $install_extension == "true" ]]; then
+    if [[ $panel == "true" ]]; then
+      # The account is already signed in. A failure here can be retried
+      # from the extension's own notification without signing in again.
+      interruptible omarchy-install-progress --foreground --quiet -- "$(omarchy-i18n agents.claudeExtension)" omarchy-install-chromium-claude </dev/null || true
+    else
+      interruptible omarchy-install-chromium-claude </dev/null >/dev/null 2>&1 || true
+    fi
   fi
   if [[ $events == "true" ]]; then
     printf '@@omarchy done %s\n' "$1"
     # A key's provider runs in OpenCode, which only a terminal opens on it.
     ready_launch=(omarchy-agent --app-id="org.omarchy.$harness")
+    desktop_launch=(omarchy-agent-desktop claude)
+    if [[ $panel == "true" ]]; then
+      ready_launch+=(--installed-only)
+      desktop_launch+=(--installed-only)
+    fi
     if [[ -n $key_provider ]]; then
       ready_launch+=(--provider "$provider")
     else
@@ -197,7 +212,7 @@ finish() {
     if [[ ${2:-} == "ready" && -n $steps_card ]]; then
       omarchy-notification-send -r "$steps_card" --sticky -g 󰚩 --image "$(omarchy-agent-logo claude)" \
         "$(omarchy-i18n agents.readyToCode "$ready_name")" "$(omarchy-i18n agents.claudeStepTwoBody)" \
-        --action "$(omarchy-i18n agents.claudeOpenDesktop)" omarchy-agent-desktop claude \
+        --action "$(omarchy-i18n agents.claudeOpenDesktop)" "${desktop_launch[@]}" \
         --action "$(omarchy-i18n agents.claudeOpenTerminal)" "${ready_launch[@]}" --cli
       steps_card=""
     elif [[ ${2:-} == "ready" ]]; then
@@ -305,32 +320,68 @@ omarchy-install-ai-cli --check "$harness" || need_cli=true
 
 desktop_package=""
 case "$provider" in
-claude) desktop_package=claude-desktop ;;
-codex) desktop_package=openai-codex-desktop ;;
-agy) desktop_package=antigravity ;;
-opencode) desktop_package=opencode-desktop ;;
+claude) desktop_package=claude-desktop; desktop_name="Claude Desktop" ;;
+codex) desktop_package=openai-codex-desktop; desktop_name="ChatGPT Desktop" ;;
+agy) desktop_package=antigravity; desktop_name="Antigravity Desktop" ;;
+opencode) desktop_package=opencode-desktop; desktop_name="OpenCode Desktop" ;;
 esac
 need_desktop=false
 # The desktop apps aren't built for every platform, and the CLI does without.
 if [[ -n $desktop_package && -z $reauth ]] && ! primary_signed_in "$provider" &&
   { [[ $provider == "opencode" ]] || omarchy-region-global; } &&
+  { [[ $panel == "false" ]] || ! omarchy-agent-app-id "$provider" >/dev/null; } &&
   ! omarchy-pkg-present "$desktop_package" && pacman -Si -- "$desktop_package" &>/dev/null; then
   need_desktop=true
+fi
+
+install_extension=false
+[[ $provider == "claude" ]] && install_extension=true
+if [[ $panel == "true" ]]; then
+  # Ask about exactly this transaction, before a browser, a key prompt or
+  # an account home. A key provider like OpenRouter needs OpenCode, not a
+  # CLI of the provider's own. The extension follows a successful sign-in.
+  missing=()
+  if [[ $need_cli == "true" ]]; then
+    package=$(omarchy-install-ai-cli --package "$harness") || exit 1
+    missing+=("${app% CLI} CLI ($package)")
+  fi
+  [[ $need_desktop == "true" ]] && missing+=("$desktop_name ($desktop_package)")
+  if [[ $install_extension == "true" ]]; then
+    if omarchy-install-chromium-claude --check; then
+      install_extension=false
+    else
+      missing+=("$(omarchy-i18n agents.claudeExtension)")
+    fi
+  fi
+  if (( ${#missing[@]} )); then
+    printf '@@omarchy confirm %s\n' "$(IFS='|'; printf '%s' "${missing[*]}")"
+    IFS= read -r answer || exit 130
+    [[ $answer == "install" ]] || exit 130
+  fi
+  # An inherited companion package isn't part of what the panel offered.
+  unset OMARCHY_INSTALL_AI_CLI_WITH
+  name_for_install=${app% CLI}
+  [[ $need_cli == "false" && $need_desktop == "true" ]] && app=$desktop_name
+else
+  name_for_install=$name
 fi
 
 if [[ $need_cli == "true" ]]; then
   # Both in one transaction, so there's one download to follow.
   with=()
   [[ $need_desktop == "true" ]] && with=(env "OMARCHY_INSTALL_AI_CLI_WITH=$desktop_package")
-  if ! install_agent "$(omarchy-i18n agents.installingCli "$name")" "${with[@]}" omarchy-install-ai-cli "$harness"; then
-    failed=$(omarchy-i18n agents.installCliFailed "$name")
+  if ! install_agent "$(omarchy-i18n agents.installingCli "$name_for_install")" "${with[@]}" omarchy-install-ai-cli "$harness"; then
+    failed=$(omarchy-i18n agents.installCliFailed "$name_for_install")
     # The install's own notification stays up with the reason.
     [[ $events == "true" ]] && printf '@@omarchy error %s\n' "$failed" && exit 1
     fail "$failed"
   fi
 elif [[ $need_desktop == "true" ]]; then
-  # The CLI is there to sign in with, whether or not the app makes it.
-  install_agent "$(omarchy-i18n agents.installingDesktop)" omarchy-pkg-add-curated "$desktop_package" || true
+  # Outside the panel the desktop app remains best effort.
+  if ! install_agent "$(omarchy-i18n agents.installingDesktop)" omarchy-pkg-add-curated "$desktop_package" && [[ $panel == "true" ]]; then
+    printf '@@omarchy error %s\n' "$(omarchy-i18n install.failed "$desktop_name")"
+    exit 1
+  fi
 fi
 # A CLI installed outside Omarchy has no account dispatcher yet.
 omarchy-agent-account-dispatch "$harness"

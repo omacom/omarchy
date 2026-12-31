@@ -387,7 +387,7 @@ dispatchers="$HOME/.local/state/omarchy/agent-accounts/bin"
 system_bin="$test_tmp/system-bin"
 mkdir -p "$system_bin"
 ln -s /usr/bin/* "$system_bin/"
-rm -f "$system_bin/claude" "$system_bin/codex" "$system_bin/grok"
+rm -f "$system_bin/claude" "$system_bin/codex" "$system_bin/grok" "$system_bin/opencode"
 cli_only_path="$mock_bin:$ROOT/cmd/omarchy-agents/build:$ROOT/bin:$system_bin"
 mv "$mock_bin/grok" "$test_tmp/grok-aside"
 PATH=$cli_only_path omarchy-agent-account-dispatch
@@ -826,6 +826,18 @@ add_lazy() {
   PATH="$lazy_path" MISE_DATA_DIR="$lazy_data" omarchy-agent-account-add --events codex "$@" </dev/null
 }
 
+# A pasted key, or the panel going away, must never authorize a package.
+if PATH="$lazy_path" omarchy-agent-account-add --panel openrouter <<<"not-consent" >"$test_tmp/declined" ||
+  [[ $(<"$test_tmp/declined") != "@@omarchy confirm OpenCode CLI (opencode)" || -s $test_tmp/lazy-log ]]; then
+  fail "OpenRouter asks for OpenCode before an install or a key" "$(<"$test_tmp/declined")"
+fi
+if HOME="$test_tmp/empty" XDG_STATE_HOME="$test_tmp/empty/state" XDG_DATA_HOME="$test_tmp/empty/data" XDG_DATA_DIRS="$test_tmp/no-data" \
+  PATH="$lazy_path" omarchy-agent-account-add --panel codex </dev/null >"$test_tmp/closed" ||
+  [[ $(<"$test_tmp/closed") != "@@omarchy confirm Codex CLI (openai-codex)|ChatGPT Desktop (openai-codex-desktop)" || -s $test_tmp/lazy-log ]]; then
+  fail "closing the panel declines both the CLI and desktop app" "$(<"$test_tmp/closed")"
+fi
+pass "the panel names the missing software and waits for consent"
+
 if OMARCHY_TEST_INSTALL_FAILS=1 add_lazy Lazy >"$test_tmp/lazy-failed" 2>&1; then
   fail "a CLI install that fails stops the add"
 fi
@@ -1032,7 +1044,7 @@ pass "refresh saves who each home is signed in as now"
 # A first sign-in for Claude, Codex, and Gemini installs the desktop app along
 # with the CLI, in one transaction followed in the install notification, before
 # the browser opens. Where the app isn't built, the CLI installs by itself.
-for not_built in "" 1; do
+for desktop in missing unavailable installed; do
   : >"$test_tmp/lazy-log"
   : >"$notifications"
   rm -f "$lazy_bin/codex"
@@ -1040,16 +1052,19 @@ for not_built in "" 1; do
 #!/bin/bash
 echo "pkexec \$*" >>"$test_tmp/lazy-log"
 ln -s "$lazy_bin/mise" "$lazy_bin/codex"
+if [[ " \$* " == *" openai-codex-desktop "* ]]; then touch "\$XDG_DATA_HOME/applications/chatgpt.desktop"; fi
 SH
   (
-    export HOME="$test_tmp/first-home$not_built" XDG_STATE_HOME="$test_tmp/first-state$not_built" OMARCHY_TEST_NOT_BUILT=$not_built
+    export HOME="$test_tmp/first-home-$desktop" XDG_STATE_HOME="$test_tmp/first-state-$desktop"
+    [[ $desktop == "unavailable" ]] && export OMARCHY_TEST_NOT_BUILT=1
     export XDG_DATA_HOME="$HOME/.local/share" XDG_DATA_DIRS="$test_tmp/no-data"
     mkdir -p "$HOME/.codex" "$XDG_DATA_HOME/applications"
-    [[ -n $not_built ]] || touch "$XDG_DATA_HOME/applications/chatgpt.desktop"
-    OMARCHY_TEST_LOGIN_UUID=acct-fast OMARCHY_TEST_LOGIN_EMAIL=fast@example.com add_lazy >"$test_tmp/first-output" 2>&1
+    [[ $desktop == "installed" ]] && touch "$XDG_DATA_HOME/applications/chatgpt.desktop"
+    OMARCHY_TEST_LOGIN_UUID=acct-fast OMARCHY_TEST_LOGIN_EMAIL=fast@example.com PATH="$lazy_path" MISE_DATA_DIR="$lazy_data" \
+      omarchy-agent-account-add --panel codex <<<install >"$test_tmp/first-output" 2>&1
   ) || fail "a panel first sign-in installs and signs in" "$(cat "$test_tmp/first-output")"
   packages="openai-codex openai-codex-desktop"
-  [[ -z $not_built ]] || packages="openai-codex"
+  [[ $desktop == "missing" ]] || packages="openai-codex"
   grep '^pkexec' "$test_tmp/lazy-log" | grep -qE -- " $packages\$" && [[ $(grep -c '^pkexec' "$test_tmp/lazy-log") == 1 ]] ||
     fail "a first sign-in installs $packages at once" "$(cat "$test_tmp/lazy-log")"
   grep -qF -- "$(omarchy-i18n install.title Codex)" "$notifications" ||
@@ -1057,12 +1072,12 @@ SH
   [[ $(grep -cF -- "$(omarchy-i18n install.ready Codex)" "$notifications") == 1 ]] || fail "only the sign-in says the agent is ready" "$(cat "$notifications")"
   grep -qx "@@omarchy done $(omarchy-i18n agents.signedIn Codex)" "$test_tmp/first-output" ||
     fail "a panel first sign-in completes after installing" "$(cat "$test_tmp/first-output")"
-  pinned=$(HOME="$test_tmp/first-home$not_built" omarchy-dock pinned)
-  if [[ -z $not_built ]]; then
+  pinned=$(HOME="$test_tmp/first-home-$desktop" omarchy-dock pinned)
+  if [[ $desktop != "unavailable" ]]; then
     grep -qx "chatgpt" <<<"$pinned" || fail "a first sign-in keeps the desktop app in the dock" "$pinned"
     # Taken out of the dock, it stays out when another account is added.
     (
-      export HOME="$test_tmp/first-home" XDG_STATE_HOME="$test_tmp/first-state"
+      export HOME="$test_tmp/first-home-$desktop" XDG_STATE_HOME="$test_tmp/first-state-$desktop"
       export XDG_DATA_HOME="$HOME/.local/share" XDG_DATA_DIRS="$test_tmp/no-data"
       omarchy-dock unpin chatgpt
       OMARCHY_TEST_LOGIN_UUID=acct-second OMARCHY_TEST_LOGIN_EMAIL=second@example.com add_lazy Second >"$test_tmp/second-output" 2>&1 ||

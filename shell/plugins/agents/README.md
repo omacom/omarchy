@@ -91,13 +91,8 @@ per local coding model added.
   pre-filled in the composer. The terminal button opens the harness made for
   that subscription, switching to an account first when it isn't the one in use
   (pay-as-you-go providers open OpenCode through `omarchy agent --provider` on
-  the model last used there, else most used, else first listed). Claude,
-  ChatGPT, and Antigravity (outside China) and OpenCode (everywhere) install
-  passwordlessly alongside the CLI on first sign-in, and on demand if ever
-  missing when clicked, in the same notification as an install from the menu. A first sign-in also pins
-  the subscription's desktop app to the dock when it's installed. The panel closes while any
-  agent installs, and comes back for the ones that show a code or take a key;
-  the rest of the desktop apps appear once installed. With several
+  the model last used there, else most used, else first listed).
+  The panel asks before installing a missing CLI or desktop app. Claude, ChatGPT, and Antigravity (outside China) and OpenCode (everywhere) can install alongside the CLI on first sign-in or when opened later. An installed desktop app is pinned to the dock on first sign-in. The panel closes while the notification tracks installation and comes back for a code, an API key, or an installation failure. Other desktop apps appear once installed. With several
   accounts, added Claude and Codex accounts launch in isolated `--user-data-dir`
   profiles under `~/.local/state/omarchy/agents/accounts/<provider>/.desktop/`
   (plus `CODEX_HOME` for Codex) so multiple accounts can stay open side by side
@@ -142,26 +137,10 @@ per local coding model added.
   memory free now can't start, set up or not, is dimmed, says so (what it
   needs and what's free, from `/proc/meminfo` read as the add screen opens),
   and can't be chosen, so one that couldn't run is never downloaded.
-  Choosing a model adds it. One that's running steps straight back to the
-  panel; one stopped starts, and one to set up is set up, staying on the add screen
-  with its installing, download, and loading under it until it runs and the
-  add screen steps back to the panel. One not paired yet is paired with in
-  the background the same way, its row saying so, or why pairing failed, and
-  choosing it again retries. With no default agent yet, the local
-  model becomes it once the chosen model is ready, as the first sign-in does. Copilot, Cursor, and Muse are added with `omarchy
-  agent account add`, and a lapsed sign-in of theirs still gets its link here. The + becomes
-  the X that goes back. A further Claude, Codex, Grok, or Gemini account asks for a
-  name first, and Enter signs it in; the others keep one sign-in each, which
-  signing in again replaces. The
-  panel then runs `omarchy-agent-account-add --events` and follows it: the
-  status, the code Grok, Muse, or OpenCode asks you to confirm in the browser,
-  a field to paste back the code Claude's page shows, if it shows one
-  instead of finishing, and a link to
-  reopen the sign-in page. Fireworks and OpenRouter have no login and open
-  no browser: the panel asks for an API key, which is checked against the
-  provider, then saved in OpenCode, which is installed first if it's missing. Esc or the X stops the login. The browser taking focus may close the panel; the sign-in
-  carries on and its result arrives as a notification. Signing in to an
-  agent that was hidden from the panel shows it again.
+  Choosing a new local model asks before downloading it and names any missing packages. A running model returns straight to the panel. A stopped model starts. During setup the add screen shows download and loading progress until the model runs. Pairing also runs in the background and shows any failure on the row. Pick it again to retry. With no default agent yet, the first model ready becomes the default.
+  The + becomes the X that goes back. Adding another Claude, Codex, Grok, or Gemini account asks for a name first. Enter starts sign-in. Other providers keep one sign-in each, which signing in again replaces.
+  The panel runs `omarchy-agent-account-add --panel`. Before an install, the command lists the missing software in a `confirm` event and waits for `install` on stdin. Cancel or closing the panel at that point stops setup. **Try again** checks what's still missing. Plain `--events` keeps stdin for sign-in alone.
+  The panel shows the code Grok, Muse, or OpenCode asks you to confirm in the browser, a field for a code from Claude, and a link to reopen the sign-in page. Fireworks and OpenRouter use an API key, which the panel checks with the provider and saves in OpenCode. If OpenCode is missing, the panel asks to install it before requesting a key. Esc or the X stops sign-in. When the browser takes focus, sign-in continues and its result arrives as a notification. Signing in to a hidden agent shows it again.
 - **Deleting** — Delete (or X) on a line forgets its sign-in through `omarchy agent account remove`, then hides the agent, so a key it still reads from the environment, pi, or omp doesn't bring it back. One of several Claude, Codex, Grok, or Gemini accounts is only forgotten, its sessions moving to another account first when it's the one in use; the last Gemini account's sign-in is cleared from the keyring and agy's token file. Cursor and Muse run their own logout, a key is logged out of OpenCode, and Copilot opens a terminal on its own `/logout`. An agent with no sign-in of its own is only hidden.
 
 The icon is always in the bar. On a machine with no agent yet, the panel is

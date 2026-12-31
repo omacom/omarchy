@@ -408,6 +408,14 @@ Item {
     localPinFile.reload()
   }
 
+  // A right-click can be the first use since the default was created,
+  // before the panel has opened and refreshed its file watches.
+  function readDefaultAgent() {
+    defaultAgentFile.reload()
+    defaultAgentFile.waitForJob()
+    return defaultAgent
+  }
+
   FileView {
     id: defaultAgentFile
     path: root.home + "/.config/omarchy/defaults/agent"
