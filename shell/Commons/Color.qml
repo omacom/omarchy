@@ -16,11 +16,27 @@ QtObject {
   readonly property string stateHome: home + "/.local/state"
   readonly property string currentThemePath: stateHome + "/omarchy/current/theme"
 
-  property color foreground: "#cacccc"
-  property color background: "#101315"
-  property color accent: "#cacccc"
-  property color urgent: "#a55555"
-  property color muted: "#707880"
+  readonly property var _paletteDefaults: ({
+    foreground: "#cacccc",
+    background: "#101315",
+    accent: "#cacccc",
+    urgent: "#a55555",
+    warning: "#c4a35a",
+    muted: "#707880"
+  })
+
+  property color foreground: _paletteDefaults.foreground
+  property color background: _paletteDefaults.background
+  property color accent: _paletteDefaults.accent
+  property color splashForeground: _paletteDefaults.foreground
+  property color splashBackground: _paletteDefaults.background
+  property color splashAccent: _paletteDefaults.accent
+  property color urgent: _paletteDefaults.urgent
+  // A caution short of urgent: the theme's yellow.
+  property color warning: _paletteDefaults.warning
+  property color muted: _paletteDefaults.muted
+  property color cyan: _paletteDefaults.accent
+  property color magenta: _paletteDefaults.accent
 
   // Flat dictionary of "section.key" -> raw string from shell.toml.
   // Reassigning this whole property is what makes surface bindings below
@@ -41,6 +57,8 @@ QtObject {
   }
 
   function firstColorToken(value) {
+    var bevel = Geometry.bevelColors(value)
+    if (bevel.length > 0) return bevel[bevel.length - 1]
     var parts = String(value || "").replace(/^\s+|\s+$/g, "").split(/\s+/)
     for (var i = 0; i < parts.length; i++) {
       if (!parts[i].match(/^-?\d+(?:\.\d+)?deg$/)) return parts[i]
@@ -66,8 +84,9 @@ QtObject {
     if (role === "transparent") return Qt.rgba(0, 0, 0, 0)
 
     var color = Geometry.canonicalColor(token, 1)
-    if (typeof color === "string" && color === token && token.charAt(0) !== "#") return fallback
-    return color
+    if (color !== token || /^#(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/.test(token)) return color
+    // What is left is a color name, as borders accept, or a mistake.
+    try { return /^[A-Za-z]+$/.test(token) ? Qt.color(token) : fallback } catch (error) { return fallback }
   }
 
   // Compose a color from a base-color key and its `-alpha` companion. If the
@@ -76,13 +95,45 @@ QtObject {
     return Util.alpha(flatColor(pick(colorKey, colorFallback), colorFallback), pickAlpha(alphaKey, alphaFallback))
   }
 
+  // The gradient in a surface fill, written like a border's ("#111 #333 45deg"),
+  // or null for a solid color, which the matching color role covers. The alpha
+  // companion multiplies every stop's own alpha.
+  function fillGradient(colorKey, alphaKey, colorFallback, alphaFallback) {
+    var parts = Border.resolveValueRef(pick(colorKey, "")).split(/\s+/)
+    var alpha = pickAlpha(alphaKey, alphaFallback)
+    var colors = []
+    var angle = 0
+    for (var i = 0; i < parts.length; i++) {
+      if (/^-?\d+(?:\.\d+)?deg$/.test(parts[i])) angle = parseFloat(parts[i])
+      else colors.push(Border.cssColor(flatColor(parts[i], colorFallback), alpha))
+    }
+    return colors.length > 1 ? { colors: colors.slice(0, 10), angle: angle } : null
+  }
+
+  // A button's or a text field's own fill, when the theme gives its state one:
+  // [controls] normal-background, field-background. A solid color is a gradient
+  // of one stop. Null leaves the control its usual fill.
+  function controlFill(state) {
+    var key = "controls." + state + "-background"
+    if (pick(key, "") === "") return null
+    return fillGradient(key, "", root.background, 1) || { colors: [flatColor(pick(key, ""), root.background)], angle: 0 }
+  }
+
+  // A surface fill where only a solid color fits: the gradient's first stop, as
+  // opaque as its most opaque one, so text stays readable on it.
+  function fillColor(gradient, colorKey, alphaKey, colorFallback, alphaFallback) {
+    if (!gradient) return composed(colorKey, alphaKey, colorFallback, alphaFallback)
+    return Util.alpha(gradient.colors[0], Math.max(...gradient.colors.map(color => Qt.color(color).a)))
+  }
+
   readonly property QtObject bar: QtObject {
     property color background: root.composed("bar.background", "bar.background-alpha", root.background, 1.0)
     property color text: root.pick("bar.text", root.foreground)
     property color active: root.pick("bar.active", root.urgent)
   }
   readonly property QtObject popups: QtObject {
-    property color background: root.composed("popups.background", "popups.background-alpha", root.background, 1.0)
+    property color background: root.fillColor(backgroundGradient, "popups.background", "popups.background-alpha", root.background, 1.0)
+    property var backgroundGradient: root.fillGradient("popups.background", "popups.background-alpha", root.background, 1.0)
     property color text: root.pick("popups.text", root.foreground)
     property color border: root.composed("popups.border", "popups.border-alpha", root.accent, 1.0)
   }
@@ -98,11 +149,13 @@ QtObject {
     property color countdown: root.pick("notifications.countdown", root.accent)
   }
   readonly property QtObject menu: QtObject {
-    property color background: root.composed("menu.background", "menu.background-alpha", root.background, 1.0)
+    property color background: root.fillColor(backgroundGradient, "menu.background", "menu.background-alpha", root.background, 1.0)
+    property var backgroundGradient: root.fillGradient("menu.background", "menu.background-alpha", root.background, 1.0)
     property color text: root.pick("menu.text", root.foreground)
     property color border: root.composed("menu.border", "menu.border-alpha", root.foreground, 1.0)
     property color scrim: root.composed("menu.scrim", "menu.scrim-alpha", root.background, 0.5)
-    property color selectedBackground: root.composed("menu.selected-background", "menu.selected-background-alpha", root.foreground, 0.08)
+    property color selectedBackground: root.fillColor(selectedBackgroundGradient, "menu.selected-background", "menu.selected-background-alpha", root.foreground, 0.08)
+    property var selectedBackgroundGradient: root.fillGradient("menu.selected-background", "menu.selected-background-alpha", root.foreground, 0.08)
     property color selectedText: root.pick("menu.selected-text", root.accent)
     property color selectedBorder: root.composed("menu.selected-border", "menu.selected-border-alpha", root.foreground, 0.0)
   }
@@ -128,11 +181,9 @@ QtObject {
     property color borderError: root.composed("lock.border-error", "lock.border-alpha", root.urgent, 1.0)
     property color selection: root.composed("lock.selection", "lock.selection-alpha", root.accent, 0.45)
   }
-  // The image picker has no card surface; `scrim` is the full-screen dim
-  // wash, and per-slice dim overlays / text outlines use the foundational
-  // `background` color directly.
+  // The image picker has no card surface or backdrop; per-slice dim
+  // overlays / text outlines use the foundational `background` color directly.
   readonly property QtObject imagePicker: QtObject {
-    property color scrim: root.composed("image-picker.scrim", "image-picker.scrim-alpha", root.background, 0.5)
     property color text: root.pick("image-picker.text", root.foreground)
     property color selectedBorder: root.composed("image-picker.selected-border", "image-picker.selected-border-alpha", root.accent, 1.0)
     property color unselectedBorder: root.composed("image-picker.unselected-border", "image-picker.unselected-border-alpha", root.foreground, 0.28)
@@ -140,40 +191,39 @@ QtObject {
 
   function loadColors(raw) {
     var lines = String(raw || "").split("\n")
-    var foundAccent = false
-    var foundMuted = false
-    var loadedForeground = false
-    var loadedBackground = false
-    var color0Value = ""
-    var color4Value = ""
-    var color7Value = ""
-    var color8Value = ""
+    var named = Object.create(null)
+    var nextUrgent = _paletteDefaults.urgent
+    var nextWarning = _paletteDefaults.warning
     for (var i = 0; i < lines.length; i++) {
-      var match = lines[i].match(/^\s*([A-Za-z0-9_-]+)\s*=\s*["']?(#[0-9A-Fa-f]{6})/)
+      var match = lines[i].match(/^\s*([A-Za-z0-9_-]+)\s*=\s*(?:"(#[0-9A-Fa-f]{6})"|'(#[0-9A-Fa-f]{6})'|(#[0-9A-Fa-f]{6}))(?:\s*(?:#.*)?$)/)
       if (!match) continue
-      if (match[1] === "foreground") { foreground = match[2]; loadedForeground = true }
-      else if (match[1] === "background") { background = match[2]; loadedBackground = true }
-      // Prefer the explicit `accent` key; only fall back to color4 when the
-      // theme doesn't define a separate accent. color4 appears later in the
-      // file so the old single-property approach clobbered accent with it.
-      else if (match[1] === "accent") { accent = match[2]; foundAccent = true }
-      else if (match[1] === "muted") { muted = match[2]; foundMuted = true }
-      else if (match[1] === "color0") color0Value = match[2]
-      else if (match[1] === "color4") color4Value = match[2]
-      else if (match[1] === "color7") color7Value = match[2]
-      else if (match[1] === "color8") color8Value = match[2]
-      else if (match[1] === "red" || match[1] === "color1") urgent = match[2]
+      var key = match[1]
+      var value = match[2] || match[3] || match[4]
+      named[key] = value
+      if (key === "red" || key === "color1") nextUrgent = value
+      else if (key === "yellow" || key === "color3") nextWarning = value
     }
-    if (!loadedBackground && color0Value.length > 0) background = color0Value
-    if (!loadedForeground && color7Value.length > 0) foreground = color7Value
-    if (!foundAccent && color4Value.length > 0) accent = color4Value
-    if (!foundMuted) muted = color8Value.length > 0 ? color8Value : foreground
+    // Resolve every stop from this file so a missing key cannot retain a color
+    // from the previous theme. Explicit foreground, background, and accent
+    // take precedence over their Base24 aliases.
+    foreground = named.foreground || named.color7 || _paletteDefaults.foreground
+    background = named.background || named.color0 || _paletteDefaults.background
+    accent = named.accent || named.color4 || _paletteDefaults.accent
+    splashForeground = named.splash_foreground || foreground
+    splashBackground = named.splash_background || background
+    splashAccent = named.splash_accent || accent
+    urgent = nextUrgent
+    warning = nextWarning
+    muted = named.muted || named.color8 || foreground
+    cyan = named.cyan || named.color6 || accent
+    magenta = named.magenta || named.color5 || accent
   }
 
   // Last theme-supplied and user-supplied shell.toml dicts, kept separate so
   // either can be reloaded without re-reading the other. `shellValues` is
   // always the merge of theme (base) and user (override) — see mergeShell.
   property var themeShellValues: ({})
+  property int themeRevision: 0
   property var userShellValues: ({})
 
   // Single TOML walker for shell.toml. Both Color (surface roles) and Style
@@ -197,7 +247,8 @@ QtObject {
         var widthKv = line.match(/^([A-Za-z0-9_-]+)\s*=\s*(-?\d+(?:\.\d+)?(?:\s+-?\d+(?:\.\d+)?){1,3})\s*(#.*)?$/)
         var bareKv = line.match(/^([A-Za-z0-9_-]+)\s*=\s*([A-Za-z][A-Za-z0-9_-]*)\s*(#.*)?$/)
         var kv = stringKv || numKv || widthKv || bareKv
-        if (!kv || !section) continue
+        // Longer than any real value, one could hold up the shell while it is parsed.
+        if (!kv || !section || kv[2].length > 300) continue
         parsed[section + "." + kv[1]] = kv[2]
       }
     }
@@ -217,6 +268,7 @@ QtObject {
 
   function loadShell(raw) {
     themeShellValues = parseShell(raw)
+    themeRevision++
     mergeShell()
   }
 

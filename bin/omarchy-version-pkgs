@@ -2,4 +2,15 @@
 
 # omarchy:summary=Print when system packages were last upgraded
 
-date -d "$(grep upgraded /var/log/pacman.log | tail -1 | sed -E 's/\[([^]]+)\].*/\1/')" "+%A, %B %d %Y at %H:%M"
+case "$#:${1:-}" in
+  0:) ;;
+  1:-h | 1:--help) echo "Usage: omarchy-version-pkgs"; exit 0 ;;
+  *) echo "Usage: omarchy-version-pkgs" >&2; exit 2 ;;
+esac
+
+upgraded=$(grep upgraded /var/log/pacman.log | tail -1 | sed -E 's/\[([^]]+)\].*/\1/')
+locale=$(omarchy-language locale)
+
+omarchy-i18n about.updatedAt \
+  "$(LC_TIME=$locale date -d "$upgraded" +"%A %d %B %Y")" \
+  "$(date -d "$upgraded" +"%H:%M")"

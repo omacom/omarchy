@@ -1,0 +1,70 @@
+# سخت‌افزار پشتیبانی‌شده و ماشین‌های مجازی
+
+روی رایانه‌ای با پردازنده‌ی Intel یا AMD، Omarchy را با ISO مخصوص x86 نصب می‌کنید، همان‌طور که در [نصب Omarchy](02-getting-started.md) توضیح داده شده است. این فصل همه‌ی موارد دیگر را پوشش می‌دهد: ماشین‌های ARM و Macهایی که Omarchy پشتیبانی می‌کند، نحوه‌ی امتحان کردن آن در یک ماشین مجازی، و پروژه‌های جامعه‌ی کاربری که آن را فراتر می‌برند.
+
+## ماشین‌های پشتیبانی‌شده
+
+| ماشین | نحوه‌ی نصب | یادداشت‌ها |
+| --- | --- | --- |
+| مک‌های Apple Silicon (M1، M2، M3 و MacBook Neo) | از داخل macOS، در کنار macOS | ببینید: [Omarchy برای Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon) |
+| مک‌های Intel | ISO مخصوص x86 | جایگزین macOS می‌شود. ببینید: [مک‌های Intel](05-mac-support.md#intel-macs) |
+| لپ‌تاپ‌های NVIDIA RTX Spark | ISO مخصوص ARM | ببینید: [پایین](#nvidia-rtx-spark-laptops) |
+| NVIDIA DGX Spark | ISO مخصوص ARM | ببینید: [پایین](#nvidia-dgx-spark) |
+| لپ‌تاپ‌های Snapdragon | ISO مخصوص Snapdragon | ببینید: [پایین](#snapdragon-laptops) |
+| Raspberry Pi 4 Model B | ISO مخصوص ARM | Bluetooth و نمایشگرها تا 1440p |
+
+### لپ‌تاپ‌های NVIDIA RTX Spark
+
+ASUS ProArt P14 و Dell XPS 16 Creator Edition به‌طور کامل پشتیبانی می‌شوند. با ISO مخصوص ARM نصب کنید، همان‌طور که در [نصب Omarchy](02-getting-started.md) آمده است.
+
+اول میان‌افزار لپ‌تاپ را به‌روز کنید: با میان‌افزار پیش‌انتشار، GPU مخصوص NVIDIA نمی‌تواند شروع به کار کند و دسکتاپ به‌جای آن توسط پردازنده رسم می‌شود.
+
+### NVIDIA DGX Spark
+
+DGX Spark دسکتاپ کامل Omarchy را اجرا می‌کند، پس می‌تواند رایانه‌ی روزمره‌ی شما باشد و همچنین دستگاهی برای [مدل‌های محلی](32-ai.md#local-models). با ISO مخصوص ARM نصب کنید. تعلیق و خواب زمستانی روی این ماشین خاموش هستند، ببینید: [برق، خواب و خواب زمستانی](37-system-sleep.md#nvidia-dgx-spark-and-other-gb10-machines).
+
+### لپ‌تاپ‌های Snapdragon
+
+با ISO مخصوص Snapdragon نصب کنید. Omarchy میان‌افزار صدا، باتری و گرافیک مدل شما را نصب می‌کند، پس حتی روی ماشینی که هرگز Windows روی آن نبوده هم کار می‌کند.
+
+گزینه‌های شاخص **ASUS Zenbook A14** و **Zenbook A16** هستند و **Lenovo Yoga Slim 7x** درست پشت سرشان قرار دارد. همه‌ی مدل‌های تأییدشده:
+
+| نسل | مدل‌ها |
+| --- | --- |
+| Snapdragon X2 | Acer Swift Spin 14 AI; Anduril BlueChip; ASUS Zenbook A14 (UX3407NA) و Zenbook A16; HP OmniBook Ultra 14 و OmniBook X 14 (14-kr1); Lenovo ThinkPad T14s Gen 7 و Yoga Slim 7 (14Q8Y11); Microsoft Surface Laptop 8 (13.8" و 15") و Surface Pro 12th Edition |
+| Snapdragon X | Acer Aspire 16 AI; ASUS Zenbook A14 (UX3407QA/RA)، Zenbook 14 (UX3480QA)، Vivobook S 14، S 15 و S 16 و ProArt PZ13; Dell XPS 13 9345 (از جمله Googlebook) و Inspiron 14 5441; HP OmniBook X 14 (14-fe0)، OmniBook 5 و OmniBook 3; Lenovo Yoga Slim 7x، ThinkPad T14s Gen 6، IdeaPad Slim 5x و IdeaCentre Mini; Microsoft Surface Laptop 7 (13.8" و 15")، Surface Pro 11 و Surface Pro 12-inch; Samsung Galaxy Book4 Edge 14" و 16" |
+| Snapdragon 7c+ | HP OmniBook 3 (16-ct0) |
+
+برای اطلاعات بیشتر [Are We ARM Yet?](https://arewearmyet.com/) را ببینید.
+
+### Raspberry Pi 4
+
+Raspberry Pi 4 Model B، Omarchy را از ISO مخصوص ARM اجرا می‌کند، با Bluetooth و نمایشگرها تا 1440p.
+
+## ماشین‌های مجازی
+
+یک ماشین مجازی (VM) به شما اجازه می‌دهد Omarchy را داخل سیستم‌عاملی که همین حالا اجرا می‌کنید امتحان کنید، بدون اینکه چیزی روی دیسک‌تان نصب کنید.
+
+| کجا | چگونه |
+| --- | --- |
+| مک Apple Silicon | [Omarchy را امتحان کنید](https://github.com/omacom/try-omarchy) Omarchy را در یک ماشین مجازی روی هر مک Apple Silicon با macOS 15 یا جدیدتر اجرا می‌کند، بدون اینکه لازم باشد چیزی را پارتیشن‌بندی کنید یا در کنار macOS نصب کنید |
+| VirtualBox | [می‌توانید Omarchy را داخل آن هم اجرا کنید](https://github.com/omacom/omarchy/discussions/176)، اما احتمالاً عملکردش چندان عالی نخواهد بود |
+| VMware Workstation روی Windows 11 | [Omarchy داخل آن هم راه‌اندازی شده است](https://github.com/omacom/omarchy/discussions/572) |
+
+همچنین می‌توانید Omarchy را روی یک رایانه‌ی واقعی بدون نصب کردنش امتحان کنید: در صفحه‌ی خوش‌آمد نصب‌کننده `Space` را فشار دهید، همان‌طور که در [نصب Omarchy](02-getting-started.md) توضیح داده شده است.
+
+## پروژه‌های جامعه‌ی کاربری
+
+این‌ها را اعضای جامعه‌ی کاربری ساخته‌اند، نه خود Omarchy.
+
+### Steam Deck
+
+Steam Deck روی Arch اجرا می‌شود، یعنی می‌توانید Omarchy را روی Steam Deck خودتان اجرا کنید. Altynbek Orumbayev [یک اسکریپت کامل راه‌اندازی و توضیح نحوه‌ی انجام آن](https://github.com/aorumbayev/deckarchy) دارد. چقدر باحال است!
+
+### NixOS
+
+Omarchy در واقع Arch + Hyprland است، اما Henry Sipp [هسته‌ی اصلی این راه‌اندازی را به NixOS منتقل کرده است](https://github.com/henrysipp/omarchy-nix). پس اگر nix-pilled شده‌اید، این نقطه‌ی شروع خوبی است. ممکن است با آخرین تغییرات Omarchy به‌روز بماند یا نماند، اما با این حال خیلی باحال است!
+
+## چیز دیگری!
+
+اگر می‌خواهید Omarchy را روی پیکربندی‌ای اجرا کنید که اینجا پوشش داده نشده است، به کانال #omarchy-on-other در [Discord جامعه‌ی کاربری](https://discord.gg/tXFUdasqhY) بپیوندید.

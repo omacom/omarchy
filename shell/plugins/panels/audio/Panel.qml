@@ -6,6 +6,7 @@ import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
 import qs.Ui
 import qs.Commons
+import qs.Commons as Commons
 import "Model.js" as Model
 
 Panel {
@@ -20,11 +21,25 @@ Panel {
   readonly property var mediaService: bar?.shell?.firstPartyServiceFor("omarchy.media")
   readonly property var activeMediaPlayer: mediaService ? mediaService.activePlayer : null
 
+  // Nodes of a platform's audio processing, which are neither devices nor apps,
+  // stay out of every list (AudioNodes.platformHides). Most machines have none.
+  readonly property var nodeNames: {
+    var names = []
+    for (var i = 0; i < nodes.length; i++)
+      if (nodes[i] && nodes[i].name) names.push(String(nodes[i].name))
+    return names
+  }
+
+  function platformHides(node) {
+    return !!node && AudioNodes.platformHides(node.name, nodeNames)
+  }
+
   readonly property var candidateSinks: {
     var list = []
     for (var i = 0; i < nodes.length; i++) {
       var n = nodes[i]
-      if (n && n.isSink && !n.isStream) list.push(n)
+      if (!n || !n.isSink || n.isStream || platformHides(n)) continue
+      list.push(n)
     }
     return list
   }
@@ -33,11 +48,11 @@ Panel {
     var list = []
     for (var i = 0; i < nodes.length; i++) {
       var n = nodes[i]
-      if (n && !n.isSink && !n.isStream && isAudioSource(n)) {
-        var name = n.name || ""
-        if (name === "quickshell") continue
-        list.push(n)
-      }
+      if (!n || n.isSink || n.isStream) continue
+      if (!isAudioSource(n) && !Model.isUntypedSource(n, sourceAvailability)) continue
+      var name = n.name || ""
+      if (name === "quickshell" || platformHides(n)) continue
+      list.push(n)
     }
     return list
   }
@@ -50,17 +65,18 @@ Panel {
       // A tuning's output is a playback stream too, but it is the processing
       // itself rather than an application, so it does not belong in the list.
       if (String(n.name || "").indexOf("omarchy_speaker_tuning") === 0) continue
+      if (platformHides(n)) continue
       list.push(n)
     }
     return list
   }
 
   property var sinkAvailability: ({})
-  property bool sinkAvailabilityLoaded: false
+  property var sourceAvailability: ({})
 
   // Identify true playback streams without reading node.properties here:
   // PwNode.properties is invalid until the node is bound, and reading it while
-  // capture streams are appearing (for example, when Voxtype starts recording)
+  // capture streams are appearing (for example, when dictation starts recording)
   // can destabilize Quickshell's Pipewire service. Quickshell versions differ
   // in how `type` is exposed (media.class, enum name, or numeric enum), but
   // playback streams consistently accept audio input from clients and publish
@@ -76,19 +92,8 @@ Panel {
   property var cachedAudioSinks: []
   property var cachedAudioSources: []
 
-  readonly property var rawAudioSinks: {
-    var list = []
-    for (var i = 0; i < candidateSinks.length; i++)
-      if (sinkAvailable(candidateSinks[i])) list.push(candidateSinks[i])
-    if (sink && list.indexOf(sink) < 0) list.unshift(sink)
-    return list
-  }
-
-  readonly property var rawAudioSources: {
-    var list = candidateSources.slice()
-    if (source && list.indexOf(source) < 0) list.unshift(source)
-    return list
-  }
+  readonly property var rawAudioSinks: Model.availableDevices(candidateSinks, sinkAvailability, sink)
+  readonly property var rawAudioSources: Model.availableDevices(candidateSources, sourceAvailability, source)
 
   readonly property var audioSinks: rawAudioSinks.length > 0 ? rawAudioSinks : cachedAudioSinks
   readonly property var audioSources: rawAudioSources.length > 0 ? rawAudioSources : cachedAudioSources
@@ -121,34 +126,68 @@ Panel {
   // and the output switcher use. Resolving the default (rather than "whatever a
   // tuning fronts") is what keeps this correct when headphones or HDMI are
   // selected while a tuning still exists.
+  property string selectedSinkName: ""
   property string volumeSinkName: ""
 
   // Carry sub-notch touchpad deltas between wheel events.
   property real wheelAccumulator: 0
 
-  readonly property var volumeSink: {
-    if (volumeSinkName === "" || !sink) return sink
-    if (volumeSinkName === String(sink.name)) return sink
-    for (var i = 0; i < nodes.length; i++) {
-      var n = nodes[i]
-      if (n && n.isSink && !n.isStream && String(n.name) === volumeSinkName && n.audio)
-        return n
-    }
-    return sink
+  // Reading sink can fire onSinkChanged. A direct output must not depend on the name that handler writes.
+  readonly property var volumeSink: Model.hardwareSink(sink) || Model.resolveVolumeSink(sink, nodes, volumeSinkName)
+
+  // Re-resolve whenever the selected output changes, and when nodes or links
+  // come and go: a tuning being applied or removed underneath us, or a DSP sink
+  // rerouted to another output, shows up as exactly that.
+  onSinkChanged: resolveVolumeSink()
+  onNodesChanged: volumeSinkResolveTimer.restart()
+
+  Connections {
+    target: Pipewire.linkGroups
+    function onValuesChanged() { volumeSinkResolveTimer.restart() }
   }
 
-  // Re-resolve whenever the selected output changes; the timer below is only a
-  // safety net for the tuning being applied or removed underneath us.
-  onSinkChanged: resolveVolumeSink()
+  property bool volumeSinkStale: false
+  // Bumped by every resolve, so a script read still running from before cannot
+  // overwrite a newer answer, the hardware fast path's included.
+  property int volumeSinkGeneration: 0
+  property int volumeSinkRequest: -1
 
   function resolveVolumeSink() {
-    if (!volumeSinkProc.running) volumeSinkProc.running = true
+    volumeSinkGeneration++
+    if (Model.hardwareSink(sink)) {
+      // Keep the name for a same-name replacement while the default is missing.
+      selectedSinkName = sink.name
+      volumeSinkName = sink.name
+      return
+    }
+    if (volumeSinkProc.running) {
+      volumeSinkStale = true
+      return
+    }
+    volumeSinkRequest = volumeSinkGeneration
+    volumeSinkProc.running = true
+  }
+
+  // An idle EasyEffects is resolved through its configured output device, which
+  // changes without touching the Pipewire graph.
+  FileView {
+    path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/easyeffects/db/easyeffectsrc"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: volumeSinkResolveTimer.restart()
   }
 
   readonly property real outputVolume: volumeSink && volumeSink.audio ? volumeSink.audio.volume : 0
   readonly property bool outputMuted: volumeSink && volumeSink.audio ? volumeSink.audio.muted : false
-  readonly property real inputVolume: source && source.audio ? source.audio.volume : 0
-  readonly property bool inputMuted: source && source.audio ? source.audio.muted : false
+  // A virtual source is untyped in Quickshell (see Model.isUntypedSource), so
+  // its volume and mute go through wpctl (UntypedInput), and the panel shows no
+  // level meter for it: Quickshell's peak monitor takes typed nodes only.
+  readonly property bool inputViaWpctl: UntypedInput.active
+  readonly property bool inputLevelKnown: !inputViaWpctl || UntypedInput.known
+  readonly property real inputVolume: inputViaWpctl ? UntypedInput.volume : (source && source.audio ? source.audio.volume : 0)
+  readonly property bool inputMuted: inputViaWpctl ? UntypedInput.muted : (source && source.audio ? source.audio.muted : false)
+  readonly property var inputPeakNode: inputViaWpctl ? null : source
+  readonly property bool inputLevelShown: !!inputPeakNode
 
   onRawAudioSinksChanged: if (rawAudioSinks.length > 0) cachedAudioSinks = rawAudioSinks
   onRawAudioSourcesChanged: if (rawAudioSources.length > 0) cachedAudioSources = rawAudioSources
@@ -174,15 +213,19 @@ Panel {
   // would otherwise report "input unmuted" forever, leaving the hero switch
   // able to mute but never to unmute.
   readonly property bool hasOutput: !!(volumeSink && volumeSink.audio)
-  readonly property bool hasInput: !!(source && source.audio)
+  readonly property bool hasInput: !!(source && source.audio) || (inputViaWpctl && UntypedInput.known)
   readonly property bool anyAudible: (hasOutput && !outputMuted) || (hasInput && !inputMuted)
-  readonly property string toggleHint: anyAudible ? "Mute" : "Unmute"
+  readonly property string toggleHint: anyAudible ? Commons.I18n.t("audio.mute") : Commons.I18n.t("audio.unmute")
+
+  // The one inset inside a row: icons, slider tracks, and the listening modes
+  // all start here, and trailing text ends as far from the other edge.
+  readonly property real rowInset: Style.spacing.rowPaddingX
 
   readonly property color hoverFill: bar
-    ? Style.hoverFillFor(bar.foreground, Color.accent)
+    ? Style.hoverFillFor(bar.foreground, Commons.Color.accent)
     : "transparent"
   readonly property color selectedFill: bar
-    ? Style.selectedFillFor(bar.foreground, Color.accent)
+    ? Style.selectedFillFor(bar.foreground, Commons.Color.accent)
     : "transparent"
 
   function sectionCount(section) {
@@ -270,12 +313,17 @@ Panel {
   // Adjust the slider associated with the focused section. Output and
   // input sliders are real volume controls; on stream rows h/l adjusts
   // that stream's volume (so keyboard parity with the inline slider).
-  // For device rows (selectedIndex >= 0 in output/input) h/l is a no-op
+  // On the selected AirPods' row h/l steps through the listening modes.
+  // For other device rows (selectedIndex >= 0 in output/input) h/l is a no-op
   // — the cursor is on a discrete row, not on the slider, and silently
   // moving the global slider would surprise the user.
   function adjustVolume(delta) {
     if (focusSection === "output" && selectedIndex === -1) {
       setOutputVolume(outputVolume + delta)
+      return
+    }
+    if (focusSection === "output" && sink && nodeFor(displayAudioSinks[selectedIndex]) === sink) {
+      stepListeningMode(delta > 0 ? 1 : -1)
       return
     }
     if (focusSection === "input" && selectedIndex === -1) {
@@ -368,12 +416,14 @@ Panel {
   // walk the selection off-screen — wifi uses ListView.positionViewAtIndex
   // for this; we don't have that affordance with a multi-section Column.
   function resetScroll() {
+    var scrollArea = panel.loadedContent ? panel.loadedContent.scrollArea : null
     if (!scrollArea) return
     var flick = scrollArea.contentItem
     if (flick && flick.contentY !== undefined) flick.contentY = 0
   }
 
   function ensureCursorVisible(item) {
+    var scrollArea = panel.loadedContent ? panel.loadedContent.scrollArea : null
     if (!item || !scrollArea) return
     var flick = scrollArea.contentItem
     if (!flick || flick.contentY === undefined) return
@@ -415,10 +465,10 @@ Panel {
   function outputIcon(volume) {
     // Match the old Waybar pulseaudio glyph set. The Material Design speaker
     // icons render visually smaller in JetBrainsMono Nerd Font.
-    if (!sink || !sink.audio) return ""
-    if (isHeadphones(sink)) return "󰋋"
-    if (outputMuted) return ""
+    if (!volumeSink || !volumeSink.audio || outputMuted) return ""
     var v = volume === undefined ? outputVolume : volume
+    var port = PulseAudio.portFor(volumeSink)
+    if (v > 0 && Model.isHeadphones(volumeSink, port)) return Model.headphonesGlyph(port)
     if (v >= 0.67) return ""
     if (v >= 0.34) return ""
     if (v > 0) return ""
@@ -426,15 +476,14 @@ Panel {
   }
 
   function inputIcon() {
-    if (!source || !source.audio) return "󰍭"
+    if (!hasInput) return "󰍭"
     return inputMuted ? "󰍭" : "󰍬"
   }
 
-  // Playful mood-name for a given output volume. Mirrors the brightness
-  // panel's brightnessName ladder; bands are wide enough that small
-  // tweaks don't rename the room you're in.
+  // Playful mood-name for a given output volume; bands are wide enough
+  // that small tweaks don't rename the room you're in.
   function outputVolumeName(volume, muted) {
-    return Model.outputVolumeName(volume, muted)
+    return Model.outputVolumeName(volume, muted, Commons.I18n.t, hasInput && !inputMuted)
   }
 
   function setOutputVolume(v) {
@@ -453,6 +502,10 @@ Panel {
   }
 
   function setInputVolume(v) {
+    if (inputViaWpctl) {
+      UntypedInput.setVolume(v)
+      return
+    }
     if (!source || !source.audio) return
     source.audio.volume = Math.max(0, Math.min(1, v))
   }
@@ -462,7 +515,10 @@ Panel {
   }
 
   function toggleInputMute() {
-    if (source && source.audio) source.audio.muted = !source.audio.muted
+    if (inputViaWpctl) {
+      if (UntypedInput.known) UntypedInput.setMuted(!UntypedInput.muted)
+    }
+    else if (source && source.audio) source.audio.muted = !source.audio.muted
   }
 
   // The hero switch is the whole panel's on/off, so it carries both channels
@@ -471,7 +527,8 @@ Panel {
   function toggleAllMuted() {
     var mute = anyAudible
     if (hasOutput) volumeSink.audio.muted = mute
-    if (hasInput) source.audio.muted = mute
+    if (hasInput && inputViaWpctl) UntypedInput.setMuted(mute)
+    else if (hasInput) source.audio.muted = mute
   }
 
   function setDefaultSink(node) {
@@ -488,7 +545,8 @@ Panel {
 
   function setDefaultSource(node) {
     if (!node) return
-    Pipewire.preferredDefaultAudioSource = node
+    // Quickshell refuses an untyped node; the command below still selects it.
+    if (node.audio) Pipewire.preferredDefaultAudioSource = node
     if (node.id !== undefined && node.name) {
       Quickshell.execDetached([
         "omarchy-audio-input-set-default",
@@ -498,39 +556,31 @@ Panel {
     }
   }
 
-  function sinkAvailable(node) {
-    if (!node || !node.name || !sinkAvailabilityLoaded) return true
-    var name = String(node.name)
-    return sinkAvailability[name] !== false
-  }
-
-  function updateSinkAvailability(raw) {
-    sinkAvailability = Model.parseSinkAvailability(raw)
-    sinkAvailabilityLoaded = true
-  }
 
   function friendlyDeviceLabel(text) {
     return Model.friendlyDeviceLabel(text)
   }
 
   function nodeLabel(node) {
-    return Model.nodeLabel(node)
+    return Model.nodeLabel(node, Commons.I18n.t)
   }
 
   function nodeProps(node) {
     return Model.nodeProps(node)
   }
 
-  function isHeadphones(node) {
-    return Model.isHeadphones(node)
+  function sinkLabel(node) {
+    return Model.sinkLabel(node, PulseAudio.portFor(node), Commons.I18n.t)
   }
 
   function sinkGlyph(node) {
-    return Model.sinkGlyph(node)
+    return Model.sinkGlyph(node, PulseAudio.portFor(node))
   }
 
   function sourceGlyph(node) {
-    return Model.sourceGlyph(node)
+    var device = nodeProps(node)["device.id"]
+    var output = device ? candidateSinks.find(s => nodeProps(s)["device.id"] === device) : null
+    return Model.sourceGlyph(node, PulseAudio.portFor(output))
   }
 
   function friendlyStreamLabel(label) {
@@ -580,11 +630,64 @@ Panel {
   // displayAudioStreams carries primitives now, and resolving each row back
   // would only rebuild what audioStreams already is.
   function streamLabel(node) {
-    return Model.streamLabel(node, mprisPlayers, audioStreams)
+    return Model.streamLabel(node, mprisPlayers, audioStreams, Commons.I18n.t)
   }
 
   function streamRepresentsPlayer(node, player) {
     return Model.streamRepresentsPlayer(node, player, mprisPlayers, audioStreams)
+  }
+
+  // ---- AirPods: listening modes and battery on the selected output's row ----
+
+  readonly property var airpods: PulseAudio.defaultPort?.airpods ?? null
+  readonly property string airpodsAddress: airpods ? String(nodeProps(sink)["api.bluez5.address"] || "") : ""
+  // What the AirPods last reported; empty while the panel is closed.
+  property var airpodsState: ({})
+  // Only models with listening modes report one. These two are plain booleans so
+  // a battery update does not rebuild the buttons under the pointer.
+  readonly property bool hasListeningModes: airpodsState.mode !== undefined
+  readonly property bool hasAdaptive: !!airpods?.adaptive
+  readonly property var listeningModes: !hasListeningModes ? [] : [
+    { id: "anc", label: Commons.I18n.t("audio.airpods.anc"), hint: Commons.I18n.t("audio.airpods.ancHint") },
+    { id: "adaptive", label: Commons.I18n.t("audio.airpods.adaptive"), hint: Commons.I18n.t("audio.airpods.adaptiveHint") },
+    { id: "transparency", label: Commons.I18n.t("audio.airpods.transparency"), hint: Commons.I18n.t("audio.airpods.transparencyHint") }
+  ].filter(mode => mode.id !== "adaptive" || hasAdaptive)
+
+  readonly property string airpodsBattery: {
+    var battery = airpodsState.battery || {}
+    function level(value) { return Commons.I18n.formatNumber(value) + "%" }
+    var parts = []
+    if (battery.left !== undefined) parts.push(Commons.I18n.t("audio.airpods.left").arg(level(battery.left)))
+    if (battery.right !== undefined) parts.push(Commons.I18n.t("audio.airpods.right").arg(level(battery.right)))
+    if (battery.single !== undefined) parts.push(level(battery.single))
+    return parts.join("  ")
+  }
+
+  function setListeningMode(mode) {
+    if (airpodsLink.object) airpodsLink.object.write(mode + "\n")
+  }
+
+  function stepListeningMode(delta) {
+    var next = listeningModes.findIndex(mode => mode.id === airpodsState.mode) + delta
+    if (next >= 0 && next < listeningModes.length) setListeningMode(listeningModes[next].id)
+  }
+
+  // One connection to the selected AirPods, only while the panel is open.
+  Instantiator {
+    id: airpodsLink
+    model: root.opened && root.airpodsAddress !== "" ? [root.airpodsAddress] : []
+    onObjectRemoved: root.airpodsState = {}
+
+    delegate: Process {
+      required property string modelData
+      command: ["omarchy-audio-airpods", modelData]
+      running: true
+      stdinEnabled: true
+      stdout: SplitParser {
+        onRead: function(line) { root.airpodsState = JSON.parse(line) }
+      }
+      onExited: root.airpodsState = {}
+    }
   }
 
   implicitWidth: button.implicitWidth
@@ -596,8 +699,8 @@ Panel {
 
   PwNodePeakMonitor {
     id: inputPeakMonitor
-    node: root.source
-    enabled: root.opened && !!root.source
+    node: root.inputPeakNode
+    enabled: root.opened && !!root.inputPeakNode
   }
 
   Process {
@@ -605,16 +708,37 @@ Panel {
     command: ["omarchy-audio-sink-availability"]
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: root.updateSinkAvailability(text)
+      onStreamFinished: root.sinkAvailability = Model.parseSinkAvailability(text)
+    }
+  }
+
+  Process {
+    id: sourceAvailabilityProc
+    command: ["omarchy-audio-sink-availability", "sources"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.sourceAvailability = Model.parseSinkAvailability(text)
     }
   }
 
   Process {
     id: volumeSinkProc
-    command: ["omarchy-audio-output-sink"]
+    // Keep the selected route separate from the sink whose volume it uses.
+    command: ["bash", "-c", 'sink=$(pactl get-default-sink 2>/dev/null) && [[ -n $sink ]] && printf "%s\\n" "$sink" && exec omarchy-audio-output-sink "$sink"']
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: root.volumeSinkName = String(text).trim()
+      onStreamFinished: {
+        if (root.volumeSinkRequest !== root.volumeSinkGeneration) return
+        const names = String(text).trim().split("\n")
+        root.selectedSinkName = names[0]
+        root.volumeSinkName = names[1] || ""
+      }
+    }
+    onExited: {
+      if (!root.volumeSinkStale) return
+      root.volumeSinkStale = false
+      // Deferred: the process still reports running while it signals exit.
+      Qt.callLater(root.resolveVolumeSink)
     }
   }
 
@@ -623,19 +747,23 @@ Panel {
     running: root.opened
     repeat: true
     triggeredOnStart: true
-    onTriggered: if (!sinkAvailabilityProc.running) sinkAvailabilityProc.running = true
+    onTriggered: {
+      if (!sinkAvailabilityProc.running) sinkAvailabilityProc.running = true
+      if (!sourceAvailabilityProc.running) sourceAvailabilityProc.running = true
+    }
   }
 
   // Runs whether or not the panel is open: the bar shows and scrolls the output
   // volume too, so an unresolved sink there would read and change the virtual
-  // tuning sink instead of the speakers.
+  // tuning sink instead of the speakers. Streams starting and stopping also
+  // change the graph, so a burst of changes resolves once.
   Timer {
-    interval: 15000
-    running: true
-    repeat: true
-    triggeredOnStart: true
+    id: volumeSinkResolveTimer
+    interval: 500
     onTriggered: root.resolveVolumeSink()
   }
+
+  Component.onCompleted: root.resolveVolumeSink()
 
   Timer {
     id: audioModelRefreshTimer
@@ -670,12 +798,14 @@ Panel {
     owner: root
     bar: root.bar
     open: root.opened
-    focusTarget: keyCatcher
+    focusTarget: panel.loadedContent
     contentWidth: panel.fittedContentWidth(Style.space(380))
-    contentHeight: panel.fittedContentHeight(panelColumn.implicitHeight, Style.space(560))
+    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(560))
 
-    PanelKeyCatcher {
+    content: PanelKeyCatcher {
       id: keyCatcher
+      property alias scrollArea: scrollArea
+      implicitHeight: panelColumn.implicitHeight
       anchors.fill: parent
       onMoveRequested: function(dx, dy) {
         if (!root.cursorActive) { root.cursorActive = true; return }
@@ -761,14 +891,15 @@ Panel {
             Column {
               id: heroLabels
               anchors.left: heroIcon.right
-              anchors.leftMargin: Style.space(14)
+              anchors.leftMargin: Style.heroTitleInset(heroIcon.width)
               anchors.right: parent.right
               anchors.rightMargin: powerSwitch.width + Style.space(12)
               anchors.verticalCenter: parent.verticalCenter
               spacing: Style.space(2)
 
               Text {
-                text: "Audio"
+                text: Commons.I18n.t("audio.title")
+                textFormat: Text.PlainText
                 color: root.bar.foreground
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.title
@@ -810,7 +941,7 @@ Panel {
 
               PanelSectionHeader {
                 id: outputHeader
-                text: "OUTPUT"
+                text: Commons.I18n.t("audio.output")
                 foreground: root.bar.foreground
                 fontFamily: root.bar.fontFamily
                 anchors.left: parent.left
@@ -820,13 +951,12 @@ Panel {
               Text {
                 id: outputPercent
                 textFormat: Text.PlainText
-                text: Math.round((outputSlider.dragging ? outputSlider.liveValue : root.outputVolume) * 100) + "%"
+                text: Commons.I18n.formatNumber(Math.round((outputSlider.dragging ? outputSlider.liveValue : root.outputVolume) * 100)) + "%"
                 color: Qt.darker(root.bar.foreground, 1.4)
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.caption
                 font.bold: true
                 anchors.right: parent.right
-                anchors.rightMargin: Style.space(6)
                 anchors.verticalCenter: parent.verticalCenter
                 opacity: root.outputMuted ? 0.5 : 1.0
               }
@@ -845,14 +975,14 @@ Panel {
                 id: outputSlider
                 bar: root.bar
                 anchors.fill: parent
-                anchors.leftMargin: Style.space(6)
-                anchors.rightMargin: Style.space(6)
+                anchors.leftMargin: root.rowInset - knobSize / 2
+                anchors.rightMargin: root.rowInset - knobSize / 2
                 minimum: 0
                 maximum: 1
                 step: 0.05
                 value: root.outputVolume
                 opacity: root.outputMuted ? 0.5 : 1.0
-                enabled: !!root.sink
+                enabled: root.hasOutput
 
                 onMoved: function(v) { root.setOutputVolume(v) }
                 onRightClicked: root.toggleOutputMute()
@@ -897,7 +1027,7 @@ Panel {
 
               PanelSectionHeader {
                 id: microphoneHeader
-                text: "INPUT"
+                text: Commons.I18n.t("audio.input")
                 foreground: root.bar.foreground
                 fontFamily: root.bar.fontFamily
                 anchors.left: parent.left
@@ -907,13 +1037,12 @@ Panel {
               Text {
                 id: microphonePercent
                 textFormat: Text.PlainText
-                text: Math.round((inputSlider.dragging ? inputSlider.liveValue : root.inputVolume) * 100) + "%"
+                text: root.inputLevelKnown ? Commons.I18n.formatNumber(Math.round((inputSlider.dragging ? inputSlider.liveValue : root.inputVolume) * 100)) + "%" : "–"
                 color: Qt.darker(root.bar.foreground, 1.4)
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.caption
                 font.bold: true
                 anchors.right: parent.right
-                anchors.rightMargin: Style.space(6)
                 anchors.verticalCenter: parent.verticalCenter
                 opacity: root.inputMuted ? 0.5 : 1.0
               }
@@ -923,39 +1052,38 @@ Panel {
               id: inputSliderRow
               visible: !!root.source
               width: parent.width
-              height: inputControls.implicitHeight + Style.spacing.controlGap
+              height: inputSlider.implicitHeight + Style.spacing.controlGap
               hasCursor: root.cursorActive && root.focusSection === "input" && root.selectedIndex === -1
               onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(inputSliderRow)
               foreground: root.bar.foreground
               outline: true
 
-              Column {
-                id: inputControls
+              PanelSlider {
+                id: inputSlider
+                bar: root.bar
                 anchors.fill: parent
-                anchors.leftMargin: Style.space(6)
-                anchors.rightMargin: Style.space(6)
-                spacing: Style.space(5)
+                anchors.leftMargin: root.rowInset - knobSize / 2
+                anchors.rightMargin: root.rowInset - knobSize / 2
+                minimum: 0
+                maximum: 1
+                step: 0.05
+                value: root.inputVolume
+                opacity: root.inputMuted ? 0.5 : 1.0
+                enabled: !!root.source
 
-                PanelSlider {
-                  id: inputSlider
-                  bar: root.bar
-                  width: parent.width
-                  minimum: 0
-                  maximum: 1
-                  step: 0.05
-                  value: root.inputVolume
-                  opacity: root.inputMuted ? 0.5 : 1.0
-                  enabled: !!root.source
+                onMoved: function(v) { root.setInputVolume(v) }
+                onRightClicked: root.toggleInputMute()
 
-                  onMoved: function(v) { root.setInputVolume(v) }
-                  onRightClicked: root.toggleInputMute()
-                }
-
+                // Level meter: a hairline under the track, behind the knob, so
+                // it reads as part of the slider rather than a second one.
                 Rectangle {
-                  width: parent.width
-                  height: Math.max(Style.space(5), Style.spacing.xs)
+                  visible: root.inputLevelShown
+                  z: -1
+                  x: inputSlider.knobSize / 2
+                  y: (parent.height + inputSlider.trackHeight) / 2 + Style.space(3)
+                  width: parent.width - inputSlider.knobSize
+                  height: Style.space(2)
                   color: Util.alpha(root.bar.foreground, 0.18)
-                  opacity: root.inputMuted ? 0.35 : 1.0
 
                   Rectangle {
                     height: parent.height
@@ -1000,13 +1128,18 @@ Panel {
             visible: root.displayAudioStreams.length > 0
 
             PanelSectionHeader {
-              text: "SOURCES"
+              text: Commons.I18n.t("audio.sources")
               foreground: root.bar.foreground
               fontFamily: root.bar.fontFamily
             }
 
             Repeater {
-              model: root.displayAudioStreams
+              // Any app that starts or stops playing makes the list anew. Keyed
+              // by id, the other rows stay, and so does a slider being dragged.
+              model: ScriptModel {
+                objectProp: "id"
+                values: root.displayAudioStreams
+              }
 
               StreamRow {
                 required property var modelData
@@ -1032,22 +1165,24 @@ Panel {
     required property var node
     required property int rowIndex
 
-    readonly property bool isActive: root.sink && node && root.sink.id === node.id
+    readonly property bool isActive: Model.isActiveSink(root.sink, node, root.selectedSinkName)
     hasCursor: root.cursorActive && root.focusSection === "output" && root.selectedIndex === rowIndex
     onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(sinkRow)
     current: isActive
     foreground: root.bar.foreground
     fill: root.hoverFill
     currentFill: root.selectedFill
-    implicitHeight: sinkInner.implicitHeight + Style.spacing.xl
+    implicitHeight: sinkInner.implicitHeight + Style.spacing.xl / 2
+      + (modes.visible ? Style.spacing.lg + modes.height + root.rowInset : Style.spacing.xl / 2)
 
     Row {
       id: sinkInner
       anchors.left: parent.left
       anchors.right: parent.right
-      anchors.verticalCenter: parent.verticalCenter
-      anchors.leftMargin: Style.space(6)
-      anchors.rightMargin: Style.space(6)
+      anchors.top: parent.top
+      anchors.topMargin: Style.spacing.xl / 2
+      anchors.leftMargin: root.rowInset
+      anchors.rightMargin: root.rowInset
       spacing: Style.space(8)
 
       Text {
@@ -1057,19 +1192,31 @@ Panel {
         font.family: root.bar.fontFamily
         font.pixelSize: Style.font.title
         width: Style.space(22)
-        horizontalAlignment: Text.AlignHCenter
         anchors.verticalCenter: parent.verticalCenter
       }
 
       Text {
         textFormat: Text.PlainText
-        text: root.nodeLabel(sinkRow.node)
+        text: root.sinkLabel(sinkRow.node)
         color: root.bar.foreground
         font.family: root.bar.fontFamily
         font.pixelSize: Style.font.body
         font.bold: sinkRow.isActive
         elide: Text.ElideRight
         width: parent.width - Style.space(22) - Style.space(8)
+          - (battery.visible ? battery.implicitWidth + Style.space(8) : 0)
+        anchors.verticalCenter: parent.verticalCenter
+      }
+
+      Text {
+        id: battery
+        visible: sinkRow.isActive && text !== ""
+        textFormat: Text.PlainText
+        text: root.airpodsBattery
+        color: Qt.darker(root.bar.foreground, 1.4)
+        font.family: root.bar.fontFamily
+        font.pixelSize: Style.font.caption
+        font.bold: true
         anchors.verticalCenter: parent.verticalCenter
       }
     }
@@ -1084,6 +1231,68 @@ Panel {
         root.selectedIndex = sinkRow.rowIndex
       }
       onClicked: root.setDefaultSink(sinkRow.node)
+    }
+
+    // One segmented control: a tinted track with the chosen mode filled solid.
+    CornerRectangle {
+      id: modes
+      visible: sinkRow.isActive && root.listeningModes.length > 0
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.bottom: parent.bottom
+      anchors.margins: root.rowInset
+      height: Style.spacing.controlHeight
+      radius: Style.cornerRadius
+      color: Util.alpha(root.bar.foreground, 0.1)
+
+      Row {
+        Repeater {
+          model: sinkRow.isActive ? root.listeningModes : []
+
+          CornerRectangle {
+            id: segment
+            required property var modelData
+            readonly property bool chosen: modelData.id === root.airpodsState.mode
+            width: modes.width / root.listeningModes.length
+            height: modes.height
+            radius: modes.radius
+            color: chosen ? root.bar.foreground : (modeMouse.containsMouse ? root.hoverFill : "transparent")
+
+            Text {
+              textFormat: Text.PlainText
+              text: segment.modelData.label
+              // Opaque: a see-through bar background would take the label with it.
+              color: segment.chosen ? Util.alpha(root.bar.background, 1) : root.bar.foreground
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.bodySmall
+              font.bold: segment.chosen
+              elide: Text.ElideRight
+              horizontalAlignment: Text.AlignHCenter
+              width: parent.width - Style.spacing.lg
+              anchors.centerIn: parent
+            }
+
+            MouseArea {
+              id: modeMouse
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.setListeningMode(segment.modelData.id)
+              onContainsMouseChanged: if (containsMouse) {
+                root.cursorActive = true
+                root.focusSection = "output"
+                root.selectedIndex = sinkRow.rowIndex
+              }
+            }
+
+            PanelToolTip {
+              visible: modeMouse.containsMouse
+              text: segment.modelData.hint
+              fontFamily: root.bar.fontFamily
+            }
+          }
+        }
+      }
     }
   }
 
@@ -1107,8 +1316,8 @@ Panel {
       anchors.left: parent.left
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
-      anchors.leftMargin: Style.space(6)
-      anchors.rightMargin: Style.space(6)
+      anchors.leftMargin: root.rowInset
+      anchors.rightMargin: root.rowInset
       spacing: Style.space(8)
 
       Text {
@@ -1118,7 +1327,6 @@ Panel {
         font.family: root.bar.fontFamily
         font.pixelSize: Style.font.title
         width: Style.space(22)
-        horizontalAlignment: Text.AlignHCenter
         anchors.verticalCenter: parent.verticalCenter
       }
 
@@ -1163,10 +1371,8 @@ Panel {
 
     hasCursor: root.cursorActive && root.focusSection === "streams" && root.selectedIndex === rowIndex
     onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(streamRow)
-    current: isActive
     foreground: root.bar.foreground
     fill: root.hoverFill
-    currentFill: root.selectedFill
     implicitHeight: streamColumn.implicitHeight + Style.spacing.xl
 
     Column {
@@ -1174,8 +1380,8 @@ Panel {
       anchors.left: parent.left
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
-      anchors.leftMargin: Style.space(6)
-      anchors.rightMargin: Style.space(6)
+      anchors.leftMargin: root.rowInset
+      anchors.rightMargin: root.rowInset
       spacing: Style.space(2)
 
       Row {
@@ -1190,7 +1396,6 @@ Panel {
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.title
           width: Style.space(22)
-          horizontalAlignment: Text.AlignHCenter
           anchors.verticalCenter: parent.verticalCenter
           opacity: streamRow.streamMuted ? 0.5 : 1.0
 
@@ -1219,7 +1424,7 @@ Panel {
         Text {
           id: streamPct
           textFormat: Text.PlainText
-          text: Math.round(streamRow.streamVolume * 100) + "%"
+          text: Commons.I18n.formatNumber(Math.round(streamRow.streamVolume * 100)) + "%"
           color: Qt.darker(root.bar.foreground, 1.5)
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.caption
@@ -1233,11 +1438,16 @@ Panel {
 
       PanelSlider {
         bar: root.bar
-        width: parent.width
+        x: -knobSize / 2
+        width: parent.width + knobSize
         minimum: 0
         maximum: 1.5
         step: 0.05
+        // Notches at 50%, 100% and 150%, so full volume has a place on the track.
+        tickCount: 4
         value: streamRow.streamVolume
+        // Cancel the grab if this stream disappears and PipeWire reuses its id.
+        enabled: !!streamRow.node
         opacity: streamRow.streamMuted ? 0.5 : 1.0
 
         onMoved: function(v) {

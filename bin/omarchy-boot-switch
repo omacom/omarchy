@@ -1,0 +1,17 @@
+#!/bin/bash
+
+# omarchy:summary=Move this machine from the Limine boot loader to systemd-boot, the boot loader Secure Boot needs
+# omarchy:args=[--available] [--check] [--yes] | status | revert | install [--no-efi-register] [--no-fallback] [--prefer PKGBASE] [--initramfs PKGBASE=FILE]
+# omarchy:examples=omarchy-boot-switch --check | omarchy-boot-switch | omarchy-boot-switch status
+# omarchy:requires-sudo=true
+
+script=$(/usr/bin/readlink -e -- "${BASH_SOURCE[0]}") || exit 1
+script_dir=${script%/*}
+if (( EUID == 0 )); then
+  export PATH="$script_dir:/usr/local/sbin:/usr/local/bin:/usr/bin"
+elif [[ -n ${OMARCHY_BOOT_CORE:-} && -x $OMARCHY_BOOT_CORE ]]; then
+  exec -a "$script" "$OMARCHY_BOOT_CORE" "$@"
+elif [[ -x $script_dir/omarchy-boot-core ]]; then
+  exec -a "$script" "$script_dir/omarchy-boot-core" "$@"
+fi
+exec -a "$script" omarchy-boot-core "$@"

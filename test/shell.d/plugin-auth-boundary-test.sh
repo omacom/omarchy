@@ -4,20 +4,6 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-TMPDIR=""
-QS_PID=""
-
-cleanup() {
-  if [[ -n $QS_PID ]] && kill -0 "$QS_PID" 2>/dev/null; then
-    kill "$QS_PID" 2>/dev/null || true
-    wait "$QS_PID" 2>/dev/null || true
-  fi
-  if [[ -n $TMPDIR && -d $TMPDIR ]]; then
-    rm -rf "$TMPDIR"
-  fi
-}
-trap cleanup EXIT
-
 shell_qml="$ROOT/shell/shell.qml"
 bar_qml="$ROOT/shell/plugins/bar/Bar.qml"
 plugin_shell_api="$ROOT/shell/services/PluginShellApi.qml"
@@ -124,12 +110,31 @@ qml_matches "$shell_qml" 'return hasCurrentBarCapabilities\( *\) *\? *shell\.mut
   fail "bar configuration mutation does not validate the current manifest"
 pass "manifest changes revoke cached facade capabilities"
 
-qml_matches "$shell_qml" 'idleConfig: *shell\.publicIdleConfigFor\( *manifest *\)' ||
+qml_matches "$shell_qml" 'idleConfig: *shell\.publicConfigFor\( *manifest, *"idle" *\), *lockConfig: *shell\.publicConfigFor\( *manifest, *"lock" *\)' ||
   fail "cloned idle services do not receive their configured timeouts"
-qml_matches "$shell_qml" 'shellApi\.idleConfig *= *shell\.publicIdleConfigFor\( *shellManifest *\)' ||
+qml_matches "$shell_qml" 'shellApi\.idleConfig *= *shell\.publicConfigFor\( *shellManifest, *"idle" *\) *shellApi\.lockConfig *= *shell\.publicConfigFor\( *shellManifest, *"lock" *\)' ||
   fail "cloned idle service configuration does not refresh"
 qml_matches "$idle_service" 'shell *&& *shell\.idleConfig *\? *shell\.idleConfig *: *\(\{\}\)' ||
   fail "the idle service does not consume its scoped configuration"
+run_node_test <<'JS'
+const fs = require('fs')
+const strict = require('assert/strict')
+const source = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8').match(/^  function publicConfigFor\([^]*?^  }$/m)[0]
+const shell = { shellConfig: { idle: { lock: 300 }, lock: { layout: 'clock' }, bar: {} } }
+const Util = { isPlainObject: value => !!value && typeof value === 'object' && !Array.isArray(value) }
+const publicConfigFor = new Function('shell', 'Util', `${source}; return publicConfigFor`)(shell, Util)
+const clone = clonedFrom => ({ omarchy: { clonedFrom } })
+const given = publicConfigFor(clone('omarchy.lock'), 'lock')
+strict.deepEqual(given, { layout: 'clock' })
+given.layout = 'splash'
+strict.equal(shell.shellConfig.lock.layout, 'clock', 'a clone gets a copy')
+strict.deepEqual(publicConfigFor(clone('omarchy.lock'), 'idle'), {})
+strict.deepEqual(publicConfigFor(clone('omarchy.idle'), 'lock'), {})
+strict.deepEqual(publicConfigFor({}, 'lock'), {})
+shell.shellConfig.lock = false
+strict.deepEqual(publicConfigFor(clone('omarchy.lock'), 'lock'), {})
+pass('a clone is given a copy of its own plugin\'s settings alone')
+JS
 bar_entry_shell=$(sed -n '/^  function pluginShellForBarEntry(/,/^  function pluginShellFor(/p' "$shell_qml")
 tr '\n\r\t' '   ' <<<"$bar_entry_shell" |
   grep -Eq 'var id *= *shell\.pluginRegistry\.resolveEnabledId\( *target *\)[^}]*return shell\.pluginRegistry\.installedPlugins\[id\] *\|\| *null' ||
@@ -153,49 +158,6 @@ qml_matches "$shell_qml" 'allowOwnService *&& *shell\.pluginOwnsTarget\( *key, *
   fail "cloned widgets cannot use a source id to reach their own service"
 pass "service facades resolve enabled clones without widening replacement-bar access"
 
-require_compositor "plugin authentication boundary runtime test"
+require_quickshell "plugin authentication boundary runtime test"
 
-if ! command -v quickshell >/dev/null 2>&1; then
-  skip "quickshell not installed; skipping plugin authentication boundary runtime test"
-  exit 0
-fi
-
-require_command jq
-
-TMPDIR=$(mktemp -d)
-result="$TMPDIR/result.json"
-log="$TMPDIR/quickshell.log"
-config_dir="$TMPDIR/plugin-auth-boundary"
-mkdir -p "$config_dir" "$TMPDIR/home"
-cp "$SHELL_TEST_DIR/fixtures/plugin-auth-boundary/"*.qml "$config_dir/"
-ln -s "$ROOT/shell/services" "$config_dir/services"
-
-OMARCHY_QML_TEST_RESULT="$result" \
-HOME="$TMPDIR/home" \
-XDG_CONFIG_HOME="$TMPDIR/home/.config" \
-XDG_CACHE_HOME="$TMPDIR/home/.cache" \
-XDG_STATE_HOME="$TMPDIR/home/.local/state" \
-  quickshell -p "$config_dir" --no-color >"$log" 2>&1 &
-QS_PID=$!
-
-for _ in {1..80}; do
-  [[ -s $result ]] && break
-  if ! kill -0 "$QS_PID" 2>/dev/null; then
-    sed -n '1,220p' "$log" >&2
-    fail "plugin authentication boundary fixture exited before writing result"
-  fi
-  sleep 0.1
-done
-
-[[ -s $result ]] || {
-  sed -n '1,220p' "$log" >&2
-  fail "plugin authentication boundary runtime test timed out"
-}
-
-if ! jq -e '.ok == true' "$result" >/dev/null; then
-  jq . "$result" >&2
-  sed -n '1,220p' "$log" >&2
-  fail "plugin authentication boundary runtime behavior"
-fi
-
-pass "plugin authentication boundary runtime behavior"
+run_qml_fixture plugin-auth-boundary "plugin authentication boundary runtime behavior" services

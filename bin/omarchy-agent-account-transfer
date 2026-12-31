@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:summary=Export or import subscription account credentials for SSH transfer
+# omarchy:args=<capabilities|export|receiver-command|import> [--replace] [claude|codex|grok...]
+# omarchy:hidden=true
+
+exec omarchy-agents-core account transfer "$@"
