@@ -518,6 +518,13 @@ printf '/dev/usb/hiddev2\n' >"$test_tmp/omarchy-brightness-display-apple.DP-8.de
   fail "replaces another display's node in the cache"
 pass "re-detects and repairs a cache holding another display's node"
 
+mkdir -p "$drm_path/card0-DP-8"
+cp "$drm_path/card1-DP-9/edid" "$drm_path/card0-DP-8/edid"
+rm "$test_tmp/omarchy-brightness-display-apple.DP-8.device"
+[[ $(select_device --monitor DP-8) == "/dev/usb/hiddev7" ]] ||
+  fail "an unrelated DP-8 on another card does not hide the Apple display"
+pass "an unrelated DP-8 on another card does not hide the Apple display"
+
 [[ $(select_device --monitor DP-9) == "/dev/usb/hiddev2" ]] && (( $(detections) == 1 )) ||
   fail "falls back to the first display when nothing matches the monitor"
 [[ $(select_device --monitor DP-9) == "/dev/usb/hiddev2" ]] && (( $(detections) == 0 )) ||

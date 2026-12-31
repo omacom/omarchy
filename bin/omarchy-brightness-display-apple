@@ -80,19 +80,20 @@ usb_container_id() {
 monitor_edid_hex() {
   local edid=""
   local hex=""
+  local found=0
 
-  # sysfs reports the edid attribute as zero bytes long, so read it to see
-  # whether the connector has one.
+  # Cards can share a connector name. Read each EDID (sysfs reports zero size)
+  # and keep them on separate lines so a match cannot span two displays.
   for edid in "$drm_path"/card*-"$monitor"/edid; do
     [[ -r $edid ]] || continue
     hex="$(od -An -v -tx1 "$edid" | tr -d ' \n')"
     if [[ -n $hex ]]; then
       printf '%s\n' "$hex"
-      return 0
+      found=1
     fi
   done
 
-  return 1
+  (( found ))
 }
 
 device_matches_monitor() {
