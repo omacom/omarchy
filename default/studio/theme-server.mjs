@@ -86,12 +86,14 @@ const wallpaperDir = (slug, picked) => (picked ? path.join(THEMES_DIR, slug, 'ba
 
 // A theme can come from a git repo, so neither a folder of images nor an image
 // in it may be a link to somewhere else.
-function listImages(dir) {
+function listImages(dir, variants = false) {
   if (!isContainedDir(path.dirname(dir), path.basename(dir))) return [];
   let names = [];
   try { names = fs.readdirSync(dir).sort(); } catch { return []; }
   return names.flatMap(name => {
-    if (name.startsWith('.') || name.startsWith('omarchy.') || !(IMAGE_TYPES[path.extname(name).toLowerCase()] || VIDEO_RE.test(name))) return [];
+    if (name.startsWith('.') || name.startsWith('omarchy.') || name.includes('@') !== variants) return [];
+    const ext = path.extname(name).toLowerCase();
+    if (!IMAGE_TYPES[ext] && !(variants ? ext === '.svg' : VIDEO_RE.test(name))) return [];
     try {
       const st = fs.lstatSync(path.join(dir, name));
       return st.isFile() && st.size ? [{ name, v: Math.round(st.mtimeMs), size: st.size }] : [];
@@ -126,6 +128,11 @@ function companions(file, root = path.dirname(file)) {
   const videos = new Map();
   // As in theme-unpack, files under the mode replace shared ones of the same name.
   for (const dir of new Set([root, path.dirname(file)])) {
+    for (const { name } of listImages(dir, true)) {
+      if (!name.startsWith(stem(file) + '@')) continue;
+      const ext = name.slice(stem(file).length);
+      videos.set(ext, { dir, kind: '', ext, file: path.join(dir, name) });
+    }
     for (const kind of ['intros', 'loops']) {
       for (const { name } of listImages(path.join(dir, kind))) {
         if (stem(name) !== stem(file)) continue;
@@ -330,7 +337,11 @@ function orderWallpapers(slug, names) {
     const videos = ['intros', 'loops'].map(kind => path.join(folder, kind)).flatMap(kind => listImages(kind)
       .filter(({ name }) => stems.has(stem(name)))
       .map(({ name }) => [kind, name, stems.get(stem(name)) + path.extname(name)]));
-    return [...images.map(move => [folder, ...move]), ...videos];
+    const variants = listImages(folder, true).flatMap(({ name }) => {
+      const base = name.slice(0, name.indexOf('@'));
+      return stems.has(base) ? [[folder, name, stems.get(base) + name.slice(base.length)]] : [];
+    });
+    return [...images.map(move => [folder, ...move]), ...videos, ...variants];
   }).filter(([, name, next]) => name !== next);
   if (!moves.length) return renamed;
   // Stage swaps together so a failed rename can be unwound in reverse order.
@@ -363,7 +374,7 @@ function stageFiles(dir, files, action) {
   fs.rmSync(stage, { recursive: true });
 }
 
-// A picture and its intro and loop travel together, even when their number changes.
+// A picture, its variants, intro and loop travel together when their number changes.
 function copyPicture(source, target, videos, finish) {
   const undo = [];
   function copy(from, to) {
@@ -457,11 +468,13 @@ const findWallpaper = (slug, name, picked) => (picked
 // the theme's text on a faint background.
 function barText(slug, mode, name, picked) {
   if (!findWallpaper(slug, name, picked)) throw new Error(`No wallpaper ${name}`);
-  const { foreground, background } = readTheme(slug).modes[mode].palette;
+  const { palette } = readTheme(slug).modes[mode];
+  const { foreground, background } = palette;
+  const env = { ...process.env, OMARCHY_THEME_PREVIEW_PALETTE: JSON.stringify(palette) };
   return new Promise(resolve => {
     execFile(path.join(OMARCHY_BIN, 'omarchy-bar-text-color'), ['top', '26', foreground, background,
       '--background', path.join(wallpaperDir(slug, picked), name), '--screen', '1280x720', '--spans', '0-0.12,0.42-0.58,0.88-1'],
-    { timeout: 10000 }, (_err, stdout) => resolve(String(stdout).trim()));
+    { env, timeout: 10000 }, (_err, stdout) => resolve(String(stdout).trim()));
   });
 }
 

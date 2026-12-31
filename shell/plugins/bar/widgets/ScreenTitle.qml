@@ -48,7 +48,7 @@ BarWidget {
     text: String(root.setting("text", "") || Commons.I18n.t("screenTitle.text"))
       .replace("%1", root.version)
       .replace("%2", Commons.I18n.formatNumber(root.freeMemory / 1e9, 1))
-    color: root.bar ? root.bar.barForeground : Commons.Color.bar.text
+    color: root.bar ? (root.bar.foregroundForItem ? root.bar.foregroundForItem(root) : root.bar.barForeground) : Commons.Color.bar.text
     opacity: 0.85
     font.family: root.bar ? root.bar.fontFamily : Style.font.family
     font.pixelSize: Style.font.body

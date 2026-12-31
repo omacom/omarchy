@@ -6,6 +6,7 @@ import qs.Commons as Commons
 BarWidget {
   id: root
   moduleName: "omarchy.media"
+  readonly property color barTextColor: bar ? (bar.foregroundForItem ? bar.foregroundForItem(root) : bar.barForeground) : Commons.Color.foreground
 
   readonly property var mediaService: bar?.shell?.firstPartyServiceFor("omarchy.media")
   readonly property var activePlayer: mediaService ? mediaService.activePlayer : null
@@ -41,7 +42,7 @@ BarWidget {
       // Only the dimming of a paused player is faded here: the bar fades
       // its foreground itself, and a second fade on top would trail it.
       property real dim: activePlayer && activePlayer.isPlaying ? 1 : 1.5
-      color: Qt.darker(root.bar.barForeground, dim)
+      color: Qt.darker(root.barTextColor, dim)
       font.family: root.bar.fontFamily
       font.pixelSize: Style.font.body
       Behavior on dim {
@@ -62,7 +63,7 @@ BarWidget {
         id: labelText
         textFormat: Text.PlainText
         text: root.title + (root.artist ? "  ·  " + root.artist : "")
-        color: root.bar.barForeground
+        color: root.barTextColor
         font.family: root.bar.fontFamily
         font.pixelSize: Style.font.body
         anchors.verticalCenter: parent.verticalCenter

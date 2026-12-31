@@ -127,23 +127,41 @@ try {
   assert.equal((await request('GET', '/wallpaper?theme=..&name=1-lantern.jpg&picked=1')).status, 404);
 
   const before = colors();
+  const layout = path.join(theme, 'backgrounds/backgrounds.toml');
+  const preview = path.join(theme, 'backgrounds/preview.jpg');
+  execFileSync('magick', ['-size', '1280x120', 'xc:black', preview]);
+  fs.writeFileSync(layout, '[defaults]\nfill = "fit"\n');
+  fs.writeFileSync(path.join(theme, 'colors.toml'), before.replace(/^background = .*/m, 'background = "#ffffff"').replace(/^foreground = .*/m, 'foreground = "#000000"'));
+  assert.equal((await change('bar', { picked: true, name: 'preview.jpg' })).json().text, '#000000', 'bar text follows the preview palette on fitted wallpaper');
+  fs.writeFileSync(path.join(theme, 'colors.toml'), before);
+  fs.unlinkSync(layout);
+  fs.unlinkSync(preview);
+
   assert.equal((await change('set', { key: 'colors.accent', value: '#abcdef' })).status, 200);
   assert.equal(colors(), before.replace('accent = "#7aa2f7"', 'accent = "#abcdef"'), 'only the one color changes');
   assert.equal((await change('set', { key: 'colors.accent', value: 'red"\nx = "' })).status, 400);
   assert.equal((await change('set', { key: 'colors.nope', value: '#abcdef' })).status, 400);
 
+  fs.writeFileSync(path.join(candidates, 'temple@wide.svg'), 'panorama');
+  assert.deepEqual((await state())[0].modes.dark.candidates.map(i => i.name), ['temple.jpg']);
   await change('wallpaper', { action: 'pick', name: 'temple.jpg' });
-  assert.equal(wallpapers(), '1-lantern.jpg 2-garden.jpg 3-temple.jpg');
+  assert.equal(wallpapers(), '1-lantern.jpg 2-garden.jpg 3-temple.jpg 3-temple@wide.svg');
+  fs.writeFileSync(path.join(theme, 'backgrounds/1-lantern@wide.jpg'), 'wide');
+  assert.equal((await state())[0].modes.dark.wallpapers.length, 3, 'aspect variants stay out of the picker');
   await change('wallpaper', { action: 'first', name: '3-temple.jpg' });
-  assert.equal(wallpapers(), '1-temple.jpg 2-lantern.jpg 3-garden.jpg');
+  assert.equal(fs.readFileSync(path.join(theme, 'backgrounds/1-temple@wide.svg'), 'utf8'), 'panorama');
+  fs.unlinkSync(path.join(theme, 'backgrounds/1-temple@wide.svg'));
+  fs.unlinkSync(path.join(candidates, 'temple@wide.svg'));
+  assert.equal(wallpapers(), '1-temple.jpg 2-lantern.jpg 2-lantern@wide.jpg 3-garden.jpg');
   assert.equal(intros(), '3-garden.mp4', 'an intro keeps the name of its wallpaper');
   fs.writeFileSync(path.join(theme, 'backgrounds/3-garden.png'), 'twin');
   assert.equal((await change('wallpaper', { action: 'first', name: '3-garden.png' })).status, 200, 'wallpapers can share an intro');
-  assert.equal(wallpapers(), '1-garden.png 2-temple.jpg 3-lantern.jpg 4-garden.jpg');
+  assert.equal(wallpapers(), '1-garden.png 2-temple.jpg 3-lantern.jpg 3-lantern@wide.jpg 4-garden.jpg');
   assert.equal(intros(), '1-garden.mp4');
   await request('POST', '/api/vibe/undo', { theme: 'tea-house' });
   fs.rmSync(path.join(theme, 'backgrounds/3-garden.png'));
   await change('wallpaper', { action: 'drop', name: '2-lantern.jpg' });
+  assert.equal(fs.readFileSync(path.join(candidates, 'lantern@wide.jpg'), 'utf8'), 'wide');
   assert.equal(wallpapers(), '1-temple.jpg 2-garden.jpg');
   assert.deepEqual((await state())[0].modes.dark.candidates.map(i => i.name), ['lantern.jpg'], 'a dropped wallpaper can be picked again');
   assert.equal((await change('wallpaper', { action: 'drop', name: '../colors.toml' })).status, 400);

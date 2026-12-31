@@ -26,7 +26,7 @@ import (
 var (
 	reHTMLTags = regexp.MustCompile(`<[^>]+>`)
 	reVideoExt = regexp.MustCompile(`(?i)\.(mp4|m4v|mov|webm|mkv|avi)$`)
-	reMediaExt = regexp.MustCompile(`(?i)\.(jpg|jpeg|png|gif|bmp|webp|mp4|m4v|mov|webm|mkv|avi)$`)
+	reMediaExt = regexp.MustCompile(`(?i)\.(jpg|jpeg|png|gif|bmp|webp|svg|mp4|m4v|mov|webm|mkv|avi)$`)
 )
 
 var installedThemeDenied = map[string]bool{
@@ -187,6 +187,18 @@ func cmdSet(args []string, cio cmdIO) error {
 		}
 	}
 
+	// Generated wallpapers must exist before selection and snapshots. Otherwise
+	// let the shell prepare the next frame while the config templates render.
+	generateTemplates := func() error {
+		return runOrSelf("omarchy-theme-set-templates", nil, cmdTemplates, cio)
+	}
+	wallpaperTemplates, _ := filepath.Glob(filepath.Join(nextTheme, "backgrounds", "*.svg.tpl"))
+	if len(wallpaperTemplates) > 0 {
+		if err := generateTemplates(); err != nil {
+			return err
+		}
+	}
+
 	// Generate a background from the theme's colors if none exists.
 	if len(listBackgrounds(themeName, nextTheme)) == 0 {
 		_ = exec.Command("omarchy-theme-bg-generate", nextTheme).Run()
@@ -243,9 +255,10 @@ func cmdSet(args []string, cio cmdIO) error {
 		}
 	}
 
-	// Generate dynamic config templates.
-	if err := runOrSelf("omarchy-theme-set-templates", nil, cmdTemplates, cio); err != nil {
-		return err
+	if len(wallpaperTemplates) == 0 {
+		if err := generateTemplates(); err != nil {
+			return err
+		}
 	}
 
 	if err := keepThemeFonts(nextTheme); err != nil {
@@ -297,6 +310,19 @@ func cmdSet(args []string, cio cmdIO) error {
 	}
 	if !headless {
 		shellIPC("shell", "reloadConfig")
+	}
+
+	// A missing wallpaper can return with the next gallery update. Only a
+	// deliberate selection or cycle should replace it in background memory.
+	if !skipBG && (previousTheme != themeName || os.Getenv("OMARCHY_THEME_KEEP_BACKGROUND") != "1") {
+		fallback := currentBGLink + ".fallback"
+		_ = os.Remove(fallback)
+		saved := readTrimmed(filepath.Join(bgStatePath, themeName))
+		if previousTheme != themeName && saved != "" && !isRegularFile(saved) {
+			if shown, err := filepath.EvalSymlinks(currentBGLink); err == nil {
+				_ = atomicWriteFile(fallback, []byte(shown+"\n"), 0o644, true)
+			}
+		}
 	}
 
 	// Critical section done; release lock before running app retints.
@@ -725,7 +751,7 @@ func rememberCurrentThemeBackground(prevTheme, currentBGLink, bgStatePath string
 		return
 	}
 	resolved, err := filepath.EvalSymlinks(currentBGLink)
-	if err != nil || !isRegularFile(resolved) {
+	if err != nil || !isRegularFile(resolved) || resolved == readTrimmed(currentBGLink+".fallback") {
 		return
 	}
 	if err := os.MkdirAll(bgStatePath, 0o755); err != nil {
@@ -747,7 +773,7 @@ func listBackgrounds(themeName, themePath string) []string {
 		}
 		for _, ent := range entries {
 			name := ent.Name()
-			if !reMediaExt.MatchString(name) {
+			if strings.Contains(name, "@") || !reMediaExt.MatchString(name) {
 				continue
 			}
 			full := filepath.Join(dir, name)
@@ -1025,6 +1051,12 @@ func setThemeBackground(p bgTransitionParams, cio cmdIO) string {
 			}
 			shellIPC("shell", "finishThemeIntro", themeID)
 		}
+	}
+
+	// Supersede any pending intro palette before the ordinary transition.
+	// Older shells cancel through applyTheme until they restart.
+	if !shellIPC("shell", "cancelThemeIntro") {
+		shellIPC("shell", "applyTheme", p.colorsPayload, p.shellPayload)
 	}
 
 	newSnapshot := ""

@@ -265,6 +265,23 @@ handed_over "$sky  false" || fail "a theme switch during an intro hands its cove
 ! grep -qE '^owe: intro(-prepare)? ' "$log" || fail "the theme's still without an intro plays none"
 pass "a theme switch to a still without an intro while one plays keeps its cover"
 
+# Superseded intro cancellation.
+(
+  run_node_test <<'JS'
+const fs = require('fs'), vm = require('vm')
+const service = fs.readFileSync(path.join(root,'shell/services/BackgroundIntro.qml'),'utf8')
+const shell = fs.readFileSync(path.join(root,'shell/shell.qml'),'utf8')
+const colors = []
+const intro = vm.createContext({themeToken:'old',transitionToken:'old',themeColors:'old colors',themeShell:'old shell',themeBackground:'/old.png',cover:false,startupPending:false,frameStatus:{consecutiveFailures:0},framePoll:{stop(){}},themeFallback:{stop(){}},themeFade:{stop(){},restart(){}},themeCutReveal:{stop(){}},backgroundReady:true,backgroundService:{},Commons:{Color:{loadColors(v){colors.push(v)},loadShell(){}}},Util:{decodeBase64(v){return v}},Style:{scheduleRefresh(){}}})
+for (const name of ['cancelTheme','finishTheme','revealTheme']) vm.runInContext(service.match(new RegExp('function '+name+'\\([^]*?\\n  }'))[0],intro)
+const method = shell.match(/function cancelThemeIntro\(\): void \{([^]*?)\n    }/)[1]
+vm.runInNewContext(method,{shell:{bootIntro:intro}})
+intro.finishTheme('old');intro.revealTheme()
+assertEqual(colors.length,0,'superseded intro completion and fallback cannot reapply old colors')
+assertEqual(intro.themeToken,'','cancellation-only IPC retires the previous intro token')
+JS
+)
+
 # The built-in intros ship only in the omarchy-themes-intros package, so a
 # theme staged from a checkout without them takes them from the installed tree.
 packaged="$test_tmp/packaged"
@@ -289,3 +306,14 @@ read_monotonic_ms
 elapsed_ms=$((REPLY - start))
 (( elapsed_ms < 2000 )) || fail "captured theme switch does not wait 3s for snapshot cleanup (${elapsed_ms}ms)"
 pass "captured theme switch closes stdio on background snapshot cleanup (${elapsed_ms}ms)"
+
+# Render with this checkout's core and cycle from the last photo. The newly
+# rendered SVG must already be selectable when the shell is handed its path.
+rm "$commands/omarchy-theme-set-templates"
+printf '<svg xmlns="http://www.w3.org/2000/svg"><rect fill="{{ accent }}"/></svg>\n' >"$themes/alpha/backgrounds/0-art.svg.tpl"
+ln -nsf "$road" "$state/background"
+TEST_ANIMATIONS=false set_theme alpha
+[[ -f $state/theme/backgrounds/0-art.svg && $(readlink "$state/background") == "$state/theme/backgrounds/0-art.svg" ]] ||
+  fail "interactive staging selects generated wallpapers before swapping themes" "$(cat "$log")"
+grep -Fq 'shell: shell cancelThemeIntro' "$log" || fail "a still did not cancel the outgoing intro palette"
+pass "interactive staging renders generated wallpapers before choosing the next still"

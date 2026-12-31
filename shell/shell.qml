@@ -2191,6 +2191,10 @@ ShellRoot {
       return shell.backgroundSwitch.busy ? "pending" : "ready"
     }
 
+    function cancelThemeIntro(): void {
+      if (shell.bootIntro) shell.bootIntro.cancelTheme()
+    }
+
     function themeIntroStatus(token: string): string {
       return shell.bootIntro.themeStatus(token)
     }
@@ -2223,7 +2227,7 @@ ShellRoot {
       var background = shell.firstPartyServiceFor("omarchy.background")
       if (background && typeof background.setPendingTheme === "function" && typeof background.applyPendingTheme === "function") {
         background.setPendingTheme(colorsB64, shellB64)
-        background.applyPendingTheme()
+        background.applyPendingTheme(true)
         return "ok"
       }
       var colorsRaw = Commons.Util.decodeBase64(colorsB64)

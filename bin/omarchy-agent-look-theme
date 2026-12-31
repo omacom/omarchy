@@ -89,38 +89,88 @@ if mode == "dark" and luminance(bg) > 0.2:
     problems.append(f"mode is dark but background {bg} is light")
 
 bgdir = os.path.join(theme, "backgrounds")
-# One for the mode takes the place of a shared one of the same name.
-images = {f: os.path.join(folder, f) for folder in ("", mode) if os.path.isdir(os.path.join(bgdir, folder))
-          for f in os.listdir(os.path.join(bgdir, folder))
-          if not f.startswith("omarchy.") and os.path.isfile(os.path.join(bgdir, folder, f))}
-images = [images[f] for f in sorted(images)]
+# A dev-linked built-in theme takes its artwork from the installed package.
+builtins = os.path.join(os.environ["OMARCHY_PATH"], "themes")
+if os.path.dirname(os.path.realpath(theme)) == os.path.realpath(builtins) and not os.path.isdir(bgdir):
+  packaged = os.environ.get("OMARCHY_PACKAGED_THEMES_PATH") or subprocess.check_output(
+    ["omarchy-theme-dir", "--packaged-root"], text=True
+  ).rstrip("\n")
+  bgdir = os.path.join(packaged, os.path.basename(os.path.realpath(theme)), "backgrounds")
+render_directory = tempfile.TemporaryDirectory(prefix="look-backgrounds-")
+# A mode-specific file replaces its shared namesake. Variants are not
+# separate choices, and a template isn't itself a finished image.
+folders = [bgdir]
+if mode in ("light", "dark") and os.path.isdir(os.path.join(bgdir, mode)):
+  folders.append(os.path.join(bgdir, mode))
+files = {entry.name: entry.path for folder in folders if os.path.isdir(folder)
+         for entry in os.scandir(folder) if "@" not in entry.name
+         and not entry.name.startswith("omarchy.") and entry.is_file()}
+generated = [name[:-4] for name in files if name.endswith(".svg.tpl") and name[:-4] not in files]
+# A finished SVG can use a shared texture or one replaced by the selected mode.
+merge_svg = len(folders) > 1 and any(name.lower().endswith(".svg") for name in files)
+render_templates = generated and os.path.isfile(path)
+if merge_svg or render_templates:
+  stage = render_directory.name
+  staged = os.path.join(stage, "backgrounds")
+  for folder in folders:
+    subprocess.run(["cp", "-rHT", "--reflink=auto", "--remove-destination", "--", folder, staged], check=True)
+  if merge_svg:
+    for name in files:
+      if name.lower().endswith(".svg"):
+        files[name] = os.path.join(staged, name)
+if render_templates:
+  # Use the exact palette selected above, including a Studio --mode override.
+  palette_dir = theme
+  if os.path.basename(path) == "theme.toml":
+    with open(os.path.join(stage, "colors.toml"), "w", encoding="utf-8") as palette:
+      palette.write(result.stdout)
+    palette_dir = stage
+  subprocess.run(["omarchy-theme-set-templates", "--backgrounds", palette_dir, stage], check=True)
+  files.update({name: os.path.join(staged, name) for name in generated})
+images = sorted(name for name in files if name.lower().endswith((".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".svg")))
 if not images:
-    problems.append("no backgrounds (besides omarchy.*) in backgrounds/")
+  problems.append("no backgrounds (besides omarchy.*) in backgrounds/")
+
+preview_image = None
 for name in images:
-    p = os.path.join(bgdir, name)
-    try:
-        # Brightness from a sample: every pixel of a 4K wallpaper takes ten seconds.
-        info = subprocess.run(["magick", f"{p}[0]", "-format", "%w %h ", "-write", "info:", "-sample", "480x",
-                               "-format", "%[fx:mean] %[fx:standard_deviation]", "info:"],
-                              capture_output=True, text=True, timeout=30).stdout.split()
-        w, h, mean, sd = int(info[0]), int(info[1]), float(info[2]), float(info[3])
-    except Exception:
-        problems.append(f"backgrounds/{name} can't be read as an image")
-        continue
-    if w < 1920 or h < 1080:
-        problems.append(f"backgrounds/{name} is {w}x{h}, under 1920x1080, so it will look blurry")
-    if mode == "dark" and mean > 0.65:
-        problems.append(f"backgrounds/{name} is bright (mean {mean:.2f}) for a dark theme; light text on it will be hard to read")
-    if sd < 0.02:
-        problems.append(f"backgrounds/{name} is nearly flat (std dev {sd:.3f}); it looks empty")
+  image = os.path.realpath(files[name])
+  is_svg = name.lower().endswith(".svg") or image.lower().endswith(".svg")
+  try:
+    # Bound the raster before allocation and resolve linked images relative to the SVG.
+    if is_svg:
+      rendered = os.path.join(render_directory.name, name + ".png")
+      subprocess.run(
+        ["rsvg-convert", "--width", "1920", "--height", "1080", "--keep-aspect-ratio", "-o", rendered, image],
+        capture_output=True, check=True, timeout=30
+      )
+      image = rendered
+    info = subprocess.run(
+      # Keep the native dimensions for the blur warning, but measure tone
+      # on a bounded grid. Full-size statistics can time out on 5K stills.
+      ["magick", image + "[0]", "-format", "%w %h ", "-write", "info:",
+       "-sample", "509x287>", "-format", "%[fx:mean] %[fx:standard_deviation]", "info:"],
+      capture_output=True, text=True, check=True, timeout=30
+    ).stdout.split()
+    w, h, mean, sd = int(info[0]), int(info[1]), float(info[2]), float(info[3])
+  except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+    problems.append(f"backgrounds/{name} can't be read as an image")
+    continue
+  if preview_image is None:
+    preview_image = image
+  if not is_svg and (w < 1920 or h < 1080):
+    problems.append(f"backgrounds/{name} is {w}x{h}, under 1920x1080, so it will look blurry")
+  if mode == "dark" and mean > 0.65:
+    problems.append(f"backgrounds/{name} is bright (mean {mean:.2f}) for a dark theme; light text on it will be hard to read")
+  if sd < 0.02:
+    problems.append(f"backgrounds/{name} is nearly flat (std dev {sd:.3f}); it looks empty")
 
 W, H = 1280, 720
 mono = subprocess.run(["fc-match", "-f", "%{file}", "monospace"], capture_output=True, text=True).stdout or "DejaVu-Sans-Mono"
 args = ["magick"]
-if images:
-    args += [os.path.join(bgdir, images[0]) + "[0]", "-resize", f"{W}x{H}^", "-gravity", "center", "-extent", f"{W}x{H}", "-gravity", "NorthWest"]
+if preview_image is not None:
+  args += [preview_image + "[0]", "-resize", f"{W}x{H}^", "-gravity", "center", "-extent", f"{W}x{H}", "-gravity", "NorthWest"]
 else:
-    args += ["-size", f"{W}x{H}", f"xc:{c('darker_background', bg)}"]
+  args += ["-size", f"{W}x{H}", f"xc:{c('darker_background', bg)}"]
 
 draw = []
 def rect(x0, y0, x1, y1, fill, stroke=None, width=0):

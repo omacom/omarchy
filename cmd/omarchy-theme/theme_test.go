@@ -2055,6 +2055,7 @@ func TestStagedBackgroundSelectionAndVideoSnapshots(t *testing.T) {
 	os.MkdirAll(bgState, 0o755)
 	os.WriteFile(filepath.Join(nextTheme, "backgrounds/first.png"), []byte("first\n"), 0o644)
 	os.WriteFile(filepath.Join(nextTheme, "backgrounds/selected.mp4"), []byte("selected\n"), 0o644)
+	os.WriteFile(filepath.Join(nextTheme, "backgrounds/first@wide.png"), []byte("wide\n"), 0o644)
 
 	// Restores remembered file absent from outgoing theme, returning durable post-swap path.
 	wantSelected := filepath.Join(currentTheme, "backgrounds/selected.mp4")
@@ -2078,6 +2079,19 @@ func TestStagedBackgroundSelectionAndVideoSnapshots(t *testing.T) {
 	chosen, _, ok = chooseStagedThemeBackground("staged-test", "staged-test", nextTheme, currentTheme, currentBGLink, bgState)
 	if !ok || chosen != wantSelected {
 		t.Fatalf("same-theme cycle: got (%q, %v), want (%q, true)", chosen, ok, wantSelected)
+	}
+
+	// A generated background participates in selection, but its variants do not.
+	art := filepath.Join(nextTheme, "backgrounds/0-art.svg")
+	os.WriteFile(art+".tpl", []byte(`<svg fill="{{ accent }}"/>`), 0o644)
+	if err := renderBackgroundTemplates(map[string]string{"accent": "#abcdef"}, filepath.Dir(art)); err != nil {
+		t.Fatal(err)
+	}
+	if got := listBackgrounds("staged-test", nextTheme); len(got) != 3 || got[0] != art {
+		t.Fatalf("selectable backgrounds after rendering: %v", got)
+	}
+	if data, err := os.ReadFile(art); err != nil || string(data) != `<svg fill="#abcdef"/>` || fileExists(art+".tpl") {
+		t.Fatalf("staged SVG = %q, err = %v", data, err)
 	}
 
 	// Snapshot eligibility: image->image uses snapshots, video either side skips snapshots.

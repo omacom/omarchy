@@ -14,10 +14,11 @@ ShellRoot {
   readonly property string resultPath: Quickshell.env("OMARCHY_QML_TEST_RESULT")
   readonly property string snapshotPath: Quickshell.env("OMARCHY_QML_TEST_SNAPSHOT")
   readonly property string snapshotNextPath: Quickshell.env("OMARCHY_QML_TEST_SNAPSHOT_NEXT")
+  readonly property string svgPath: Quickshell.env("OMARCHY_QML_TEST_SVG")
   property var failures: []
   property bool revealed: false
   property bool resultWritten: false
-  property string cachePhase: "idle"
+  property string cachePhase: "restart"
 
   function fail(message) {
     failures.push(String(message))
@@ -95,6 +96,13 @@ ShellRoot {
       var reloadStatus = intro.themeCoverStatus("tok-cache-3")
       if (reloadStatus === "loading") return
       assertTrue(reloadStatus === "error", "unlinked cover snapshot must not be served from pixmap cache (got " + reloadStatus + ")")
+      cachePhase = "svg"
+      intro.prepareTheme(svgPath, "tok-svg", "", "", {})
+      Qt.callLater(checkCachePhase)
+    } else if (cachePhase === "svg") {
+      var svgStatus = intro.themeCoverStatus("tok-svg")
+      if (svgStatus === "loading") return
+      assertTrue(svgStatus === "ready", "SVG cover without a desktop frame must become ready (got " + svgStatus + ")")
       writeResult()
     }
   }
@@ -102,7 +110,7 @@ ShellRoot {
   QtObject {
     id: fakeBgService
     property bool suspended: false
-    property bool ready: true
+    property bool ready: false
     property var nativeSizes: ({})
     property string displayedBackground: ""
   }
@@ -128,7 +136,26 @@ ShellRoot {
         settleTimer.start()
       }
     }
-    onCoverPresented: root.checkCachePhase()
+    onCoverPresented: {
+      if (root.cachePhase === "restart" && themeBackground && themeCoverStatus("") === "ready") {
+        root.cachePhase = "capturing"
+        capture.running = true
+      } else {
+        Qt.callLater(root.checkCachePhase)
+      }
+    }
+  }
+
+  // The desktop has not loaded yet; only the restart cover can supply pixels.
+  Process {
+    id: capture
+    command: ["grim", "-o", Quickshell.screens[0].name, Quickshell.env("OMARCHY_QML_TEST_COVER")]
+    onExited: function(exitCode) {
+      root.assertTrue(exitCode === 0, "the restart cover could not be captured")
+      root.cachePhase = "idle"
+      fakeBgService.ready = true
+      startTimer.start()
+    }
   }
 
   Process {
@@ -151,7 +178,6 @@ ShellRoot {
   Timer {
     id: startTimer
     interval: 50
-    running: true
     repeat: false
     onTriggered: {
       intro.prepareTheme("", "tok-fail", "", "")
