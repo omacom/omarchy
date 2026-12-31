@@ -47,29 +47,57 @@ function parseColors(text) {
   return Object.fromEntries([...text.matchAll(/^\s*([a-z0-9_]+)\s*=\s*["']([^"'\n]*)["']/gm)].map(([, key, value]) => [key, value]));
 }
 
+// A colors.toml theme can supply shell.toml or replace its [lock] section
+// with shell.lock.toml. Read the same simple values as Color.parseShell.
+function lockStyle(shell) {
+  const lock = {};
+  let active = false;
+  for (const raw of shell.split('\n')) {
+    const line = raw.trim();
+    const section = line.match(/^\[([\w-]+)\]\s*(?:#.*)?$/);
+    if (section) active = section[1] === 'lock';
+    if (!active || section) continue;
+    const pair = line.match(/^([a-z][\w-]*)\s*=\s*["']([^"']+)["']\s*(?:#.*)?$/i)
+      || line.match(/^([a-z][\w-]*)\s*=\s*([a-z][\w-]*|-?\d+(?:\.\d+)?(?:\s+-?\d+(?:\.\d+)?){0,3})\s*(?:#.*)?$/i);
+    if (pair && pair[2].length <= 300) lock[pair[1].replaceAll('-', '_')] = pair[2];
+  }
+  return lock;
+}
+
 // Every mode's settings as the file has them, and its palette as the desktop
 // gets it, colors the file leaves out included.
-function describe(file, text) {
+function describe(file, text, shell) {
   if (path.basename(file) === 'theme.toml') {
     return JSON.parse(execFileSync(path.join(OMARCHY_BIN, 'omarchy-theme-unpack'), ['--json', file], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }));
   }
   const out = execFileSync(path.join(OMARCHY_BIN, 'omarchy-theme-color'), ['--file', file, '--all'], { encoding: 'utf8', timeout: 5000 });
   const palette = Object.fromEntries(out.trim().split('\n').map(line => line.split('\t')));
   const mode = palette.mode === 'light' ? 'light' : 'dark';
-  return { mode, modes: { [mode]: { palette, settings: { colors: parseColors(text) } } } };
+  const settings = { colors: parseColors(text) };
+  if (shell) {
+    const lock = lockStyle(shell);
+    if (Object.keys(lock).length) settings.shell = { lock };
+  }
+  return { mode, modes: { [mode]: { palette, settings } } };
 }
 
 const described = new Map();      // slug -> { key, theme }
 function readTheme(slug, file = mainFile(slug)) {
   const text = file ? readFilePrefix(file, 262144) : '';
+  let shell;
+  if (file && path.basename(file) === 'colors.toml') {
+    const dir = path.dirname(file);
+    const lock = readFilePrefix(path.join(dir, 'shell.lock.toml'), 65536);
+    shell = lock === null ? readFilePrefix(path.join(dir, 'shell.toml'), 262144) : `[lock]\n${lock}`;
+  }
   // The chosen mode is part of the answer.
-  const key = [file, text, readFilePrefix(MODE_FILE, 16)].join('\0');
+  const key = [file, text, shell, readFilePrefix(MODE_FILE, 16)].join('\0');
   const last = described.get(slug);
   if (last?.key !== key) {
     // One an agent is halfway through writing keeps showing as it last was.
     let theme = last?.theme || { mode: 'dark', modes: { dark: { palette: {}, settings: {} } } };
     try {
-      const read = describe(file, text);
+      const read = describe(file, text, shell);
       if (read.mode) theme = read;
     } catch {}
     described.set(slug, { key, theme });

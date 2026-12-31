@@ -122,6 +122,17 @@ try {
   assert.deepEqual(listed.modes.dark.candidates.map(i => i.name), ['temple.jpg']);
   assert.equal(listed.applied, '');
 
+  // A colors.toml theme can replace just [lock] without changing its palette.
+  const lock = async () => (await state())[0].modes.dark.settings.shell?.lock;
+  const shell = path.join(theme, 'shell.toml');
+  const override = path.join(theme, 'shell.lock.toml');
+  fs.writeFileSync(shell, '[lock]\nplaceholder = "accent"\n[menu]\nplaceholder = "red"\n');
+  fs.writeFileSync(override, 'border-active = "#a9b1d6"\n');
+  assert.deepEqual(await lock(), { border_active: '#a9b1d6' });
+  fs.unlinkSync(override);
+  assert.deepEqual(await lock(), { placeholder: 'accent' });
+  fs.unlinkSync(shell);
+
   assert.equal((await request('GET', '/wallpaper?theme=tea-house&name=1-lantern.jpg&picked=1')).text, 'lantern');
   assert.equal((await request('GET', '/wallpaper?theme=tea-house&name=../colors.toml&picked=1')).status, 404);
   assert.equal((await request('GET', '/wallpaper?theme=..&name=1-lantern.jpg&picked=1')).status, 404);

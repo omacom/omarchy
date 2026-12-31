@@ -704,7 +704,7 @@
     const frame = src && size >= 1 && size <= 16 && slice > 0 && repeat > 0 && Math.floor(side * size * 2 / slice) <= 1024;
     field.classList.toggle('pictured', !!frame);
     field.style.setProperty('--rim', frame ? lockPx(size) : '');
-    field.style.setProperty('--picture', frame ? `url("${src}") ${100 * slice / side}% repeat` : '');
+    field.style.setProperty('--picture', frame ? `url("${src}") ${100 * slice / side}% round` : '');
     const bevel = String(style.border_active).match(/^bevel\(([^()]+)\)$/)?.[1].split(/\s+/).map(value => colorHex(view, value));
     const rings = [];
     if (!frame && [2, 4].includes(bevel?.length) && bevel.every(Boolean)) {
@@ -874,7 +874,7 @@
     ['Terminals', (_theme, has) => has('terminal'), 'see-through terminals'],
     ['Menu', (_theme, has) => has('shell.menu'), 'a look of its own for the menu'],
     ['Panels and notifications', (_theme, has) => has('shell.popups') || has('shell.notifications'), 'a look of its own for panels, notifications and tooltips'],
-    ['Lock screen', (_theme, has) => lockLayout(has('lock'), has('shell.lock')), 'a look of its own for the lock screen and password prompt'],
+    ['Lock screen', (_theme, has) => lockLayout(has('lock'), has('shell.lock')) || has('shell.polkit'), 'a look of its own for the lock screen and password prompt'],
     ['Bar', (_theme, has) => has('bar'), 'a bar arranged to suit it'],
     ['Desktop icons', (_theme, has) => has('desktop'), 'icons on the desktop'],
     ['Cursors', (theme, has) => theme.cursors || has('cursors'), 'a mouse cursor set'],
