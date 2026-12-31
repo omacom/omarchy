@@ -76,8 +76,7 @@ omarchy-migrate --pending
 It stays silent while `omarchy update` holds its lock, since that update applies
 the pending migrations itself.
 
-If that user has pending migrations, it shows a notification that opens a
-terminal for:
+If that user has pending migrations: ones with no marker, and marked ones a snapshot restore rolled back (this machine's receipt is there and the root record is gone), it shows a notification that opens a terminal for:
 
 ```bash
 omarchy-migrate

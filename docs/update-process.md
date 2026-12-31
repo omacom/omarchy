@@ -179,7 +179,7 @@ sudo pacman -Syu
        ├─ graphical-session.target starts
        ├─ omarchy-migrate-notify.service starts after it
        ├─ omarchy-migrate-notify checks omarchy-migrate --pending
-       ├─ if this user has missing migration state, show notification
+       ├─ if --pending lists any (unmarked, or rolled back by a restore), show notification
        └─ click opens terminal: omarchy-migrate
 ```
 
@@ -331,8 +331,7 @@ scripts.
 
 6. **Direct pacman user follow-up is based on actual migration state**
    - Direct `sudo pacman -Syu` no longer uses a fake user-update marker.
-   - User notifications are shown only when `omarchy-migrate --pending` finds
-     missing per-user migration state.
+   - User notifications are shown only when `omarchy-migrate --pending` lists a migration: one with no per-user marker, or a marked one whose receipt for this machine is there while its root record is gone.
 
 ## Remaining concerns
 

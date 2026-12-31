@@ -333,8 +333,7 @@ PKGBUILD has shipped `omarchy-update-user-notify.service` as a symlink onto
 it, so users enabled under the old unit name keep working before they reach
 migration `1785095882`.
 It runs `omarchy-migrate-notify` as
-that user, which checks `omarchy-migrate --pending`. If this user has missing
-migration state, it shows a notification that opens a terminal for
+that user, which checks `omarchy-migrate --pending`. If this user has pending migrations: ones with no marker, and marked ones a snapshot restore rolled back (this machine's receipt is there and the root record is gone), it shows a notification that opens a terminal for
 `omarchy-migrate`. The notifier never runs migrations in the background.
 
 Login is the only trigger. Nothing watches the packaged migration directory: a
