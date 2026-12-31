@@ -124,12 +124,12 @@ expect("agy CLI auth failure reports Sign-in expired, keeps cached limits stale,
 browser = home() / "bin" / "xdg-open"
 browser.write_text('#!/bin/bash\n: > "$0.opened"\n')
 browser.chmod(0o755)
-agy_bin.write_text('#!/bin/bash\nxdg-open https://example.test/\necho "Authentication required. Please visit the URL to log in:" >&2\nexit 1\n')
+agy_bin.write_text('#!/bin/bash\nxdg-open https://example.test/ || exit 1\necho "Authentication required. Please visit the URL to log in:" >&2\nexit 1\n')
 agy_bin.chmod(0o755)
 record = agy()
 check("the background agy probe does not hand the sign-in URL to the browser",
       not (home() / "bin" / "xdg-open.opened").exists())
-expect("an agy sign-in prompt keeps stale limits without scheduling a retry",
+expect("xdg-open succeeds and the sign-in prompt keeps stale limits without scheduling a retry",
        (record["usageStatusText"], record["limitsStale"], len(record["limits"]), record["retryAdvised"]),
        ("Sign-in expired", True, 3, False), record)
 
