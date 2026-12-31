@@ -198,6 +198,11 @@ echo "Cutout" >"$state/theme/unpacked/icons"
 set_icons
 [[ $(<"$state/icons/folio.svg") != *"{{"* && $(icons icons-current --id) == "mine" ]] || fail "a theme shows the icon set it names, and the pick is kept"
 cmp -s <(ls "$state/icons") <(cd "$ROOT/icons/cutout" && ls -- *.tpl | sed 's/\.tpl$//') || fail "a theme shows the whole set it names and nothing else"
+mkdir "$state/theme/icons"
+echo "own" >"$state/theme/icons/folio.svg"
+set_icons
+[[ $(<"$state/icons/folio.svg") == "own" ]] && cmp -s <(ls "$state/icons") <(cd "$ROOT/icons/cutout" && ls -- *.tpl | sed 's/\.tpl$//') || fail "a theme's own icons go over the set it names"
+rm -r "$state/theme/icons"
 echo "No Such Set" >"$state/theme/unpacked/icons"
 set_icons
 [[ $(<"$apps/mpv.svg") == "fixed" && ! -e $state/icons/folio.svg ]] || fail "a set that isn't there leaves the picked one in use"
