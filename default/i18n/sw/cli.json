@@ -678,6 +678,7 @@
   "voice.fillerCheck": "Wacha niangalie.",
   "voice.fillerWait": "Nipe sekunde moja.",
   "voice.fillerWorking": "Nashughulikia.",
+  "voice.greetings": "Habari!|Habari! Nikusaidie nini?|Vipi?|Nanasikiliza.|Tunafanya nini leo?|Habari! Una wazo gani?|Niko tayari ukiwa tayari.|Nikusaidieje?|Habari, unahitaji nini?|Niko kwa huduma yako.|Furaha kukuona. Ni nini hicho?|Tuanze wapi?|Ndiyo? Nanasikiliza.|Mpango ni upi?|Habari! Twende wapi?|Haya, habari.",
   "voice.installAction": "Sakinisha",
   "voice.installOffer": "Sakinisha sauti ya %1?",
   "voice.installOfferSpeech": "Omi inaweza kusikia na kuongea %1 baada ya kupakua %2 GB.",

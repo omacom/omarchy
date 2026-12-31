@@ -678,6 +678,7 @@
   "voice.fillerCheck": "Ich schau mal nach.",
   "voice.fillerWait": "Einen Moment.",
   "voice.fillerWorking": "Mach ich.",
+  "voice.greetings": "Hallo!|Hi! Was kann ich für dich tun?|Was geht?|Ich bin ganz Ohr.|Was machen wir heute?|Hallo! Was hast du auf dem Herzen?|Bereit, wenn du es bist.|Wie kann ich helfen?|Hey, was brauchst du?|Zu deinen Diensten.|Schön, dich zu sehen. Was darf's sein?|Wo fangen wir an?|Ja? Ich höre zu.|Was ist der Plan?|Hi! Wohin geht's?|Na, hallo.",
   "voice.installAction": "Installieren",
   "voice.installOffer": "Die %1-Stimme installieren?",
   "voice.installOfferSpeech": "Nach einem Download von %2 GB kann Omi %1 hören und sprechen.",

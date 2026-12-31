@@ -687,6 +687,7 @@
   "voice.fillerCheck": "Controllo subito.",
   "voice.fillerWait": "Un attimo.",
   "voice.fillerWorking": "Ci penso io.",
+  "voice.greetings": "Ehi, ciao.|Ciao! Cosa posso fare per te?|Come va?|Sono tutt'orecchi.|Cosa facciamo oggi?|Ciao! Che hai in mente?|Pronto quando vuoi.|Come posso aiutarti?|Ehi, di cosa hai bisogno?|Al tuo servizio.|Bello vederti. Che facciamo?|Da dove partiamo?|Dimmi pure, ti ascolto.|Qual è il piano?|Ciao! Dove si va?|Ma ciao.",
   "voice.installAction": "Installa",
   "voice.installOffer": "Installare la voce %1?",
   "voice.installOfferSpeech": "Omi può ascoltare e parlare in %1 dopo il download di %2 GB.",

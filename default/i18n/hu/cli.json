@@ -678,6 +678,7 @@
   "voice.fillerCheck": "Megnézem.",
   "voice.fillerWait": "Egy pillanat.",
   "voice.fillerWorking": "Már intézem.",
+  "voice.greetings": "Szia!|Szia! Miben segíthetek?|Mi újság?|Figyelek rád.|Mit csináljunk ma?|Szia! Mi jár a fejedben?|Készen állok, ha te is.|Hogyan segíthetek?|Szia, mire van szükséged?|Szolgálatodra.|Jó, hogy itt vagy. Mi legyen?|Hol kezdjük?|Igen? Hallgatlak.|Mi a terv?|Szia! Merre tovább?|Nos, szia.",
   "voice.installAction": "Telepítés",
   "voice.installOffer": "Telepíti a %1 hangot?",
   "voice.installOfferSpeech": "Az Omi egy %2 GB-os letöltés után hall és beszél %1 nyelven.",

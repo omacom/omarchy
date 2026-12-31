@@ -669,6 +669,7 @@
   "voice.fillerCheck": "我查一下。",
   "voice.fillerWait": "稍等一下。",
   "voice.fillerWorking": "马上处理。",
+  "voice.greetings": "嗨，你好。|你好！有什么可以帮你的？|最近怎么样？|我洗耳恭听。|今天做什么？|你好！在想什么？|你准备好我们就开始。|有什么需要帮忙的？|嗨，你需要什么？|随时为你服务。|很高兴见到你，想做什么？|从哪里开始？|嗯？我听着呢。|有什么计划？|你好！去哪儿？|哟，你好。",
   "voice.installAction": "安装",
   "voice.installOffer": "安装 %1 语音？",
   "voice.installOfferSpeech": "下载 %2 GB 后，Omi 就能听懂并说 %1。",

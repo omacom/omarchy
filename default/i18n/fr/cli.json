@@ -687,6 +687,7 @@
   "voice.fillerCheck": "Je vérifie.",
   "voice.fillerWait": "Une seconde.",
   "voice.fillerWorking": "Je m'en occupe.",
+  "voice.greetings": "Salut !|Bonjour ! Que puis-je faire pour vous ?|Quoi de neuf ?|Je suis tout ouïe.|On fait quoi aujourd’hui ?|Bonjour ! À quoi pensez-vous ?|Prêt quand vous l’êtes.|Comment puis-je vous aider ?|Salut, de quoi avez-vous besoin ?|À votre service.|Ravi de vous voir. Ce sera quoi ?|Par où commençons-nous ?|Oui ? Je vous écoute.|Quel est le programme ?|Salut ! On va où ?|Tiens, bonjour.",
   "voice.installAction": "Installer",
   "voice.installOffer": "Installer la voix %1 ?",
   "voice.installOfferSpeech": "Omi peut entendre et parler %1 après un téléchargement de %2 Go.",

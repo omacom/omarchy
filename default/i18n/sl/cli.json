@@ -696,6 +696,7 @@
   "voice.fillerCheck": "Preverim.",
   "voice.fillerWait": "Dajte mi sekundo.",
   "voice.fillerWorking": "Delam na tem.",
+  "voice.greetings": "Hej!|Živjo! Kaj lahko storim zate?|Kaj dogaja?|Sem ves uho.|Kaj počneva danes?|Živjo! Kaj ti gre po glavi?|Pripravljen sem, ko boš ti.|Kako lahko pomagam?|Hej, kaj potrebuješ?|Na voljo sem.|Lepo te je videti. Kaj bo?|Kje začneva?|Da? Poslušam te.|Kakšen je načrt?|Živjo! Kam greva?|No, živjo.",
   "voice.installAction": "Namesti",
   "voice.installOffer": "Namestiti glas %1?",
   "voice.installOfferSpeech": "Omi lahko po prenosu %2 GB posluša in govori %1.",
