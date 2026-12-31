@@ -32,6 +32,7 @@ SH
 cat >"$test_tmp/bin/umount" <<'SH'
 #!/bin/bash
 if [[ -d $1/@tmp ]]; then
+  getfattr -n user.omarchy.tmp --only-values "$1/@tmp" >"$TEST_TMP/tag" 2>/dev/null
   stat -c %a "$1/@tmp" >"$TEST_TMP/mode"
   rm -rf "$1/@tmp"
 fi
@@ -87,9 +88,14 @@ rm /etc/systemd/system/tmp.mount
 mkdir -p /run/omarchy-apply-tmp/@tmp
 unchanged "an ordinary @tmp directory is left alone"
 
+mkdir -p /run/omarchy-apply-tmp/@tmp
+touch /run/omarchy-apply-tmp/@tmp/.subvol
+unchanged "an unrelated @tmp subvolume is left alone"
+
 [[ -n $(apply) ]] || fail "/tmp moves to disk"
 [[ $(tail -n1 /etc/fstab) == $'UUID=abc\t/tmp\tbtrfs\trw,compress=zstd:1,relatime,nosuid,nodev,subvol=/@tmp\t0\t0' ]] ||
   fail "fstab mounts @tmp with relatime and without noatime or growfs" "$(</etc/fstab)"
+[[ $(<"$test_tmp/tag") == "1" ]] || fail "factory reset can identify the managed subvolume"
 [[ $(<"$test_tmp/mode") == 1777 ]] || fail "@tmp is world-writable and sticky"
 pass "/tmp moves to disk with relatime and the root's other options"
 unchanged "a second run changes nothing"

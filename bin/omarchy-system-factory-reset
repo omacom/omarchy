@@ -43,6 +43,7 @@ TOP_MNT=/run/omarchy-system-factory-reset/top
 ESP_MNT=/run/omarchy-system-factory-reset/esp
 XBOOTLDR_MNT=/run/omarchy-system-factory-reset/xbootldr
 NEXT_NAME=@omarchy-reset-next
+retired_tmp=""
 LOG_FILE=/var/log/omarchy-system-factory-reset.log
 
 # Let sole --yes reach the Secure Boot guard (omarchy-iso SB-4).
@@ -271,19 +272,24 @@ drop_stale_limine_entries() {
   ' "$conf" >"$conf.new" && mv "$conf.new" "$conf"
 }
 
-# The old system's temp files. Swap @tmp atomically so a failure never leaves
-# a factory root without the subvolume its fstab mounts; the finish worker
-# deletes every @omarchy-old-*, also on a factory root that predates @tmp.
+# Exchange directly into the finish worker's deletion list, even if power fails
+# before the next command. Never take over a subvolume just because of its name.
 retire_tmp() {
-  if [[ -d $TOP_MNT/@tmp ]]; then
-    local next=$TOP_MNT/@tmp-next
-    btrfs subvolume create "$next" >>"$LOG_FILE" 2>&1 && chmod 1777 "$next" &&
-      mv -T --exchange "$next" "$TOP_MNT/@tmp" &&
-      mv "$next" "$TOP_MNT/@omarchy-old-tmp-$(date +%s)" ||
-      log "Could not replace @tmp; keeping existing @tmp"
-  elif grep -qs 'subvol=/\?@tmp' "$TOP_MNT/@/etc/fstab"; then
-    btrfs subvolume create "$TOP_MNT/@tmp" >>"$LOG_FILE" 2>&1 && chmod 1777 "$TOP_MNT/@tmp" ||
-      log "Could not create @tmp; from a live USB, create it if the factory system does not boot"
+  local tmp=$TOP_MNT/@tmp fresh=$TOP_MNT/@tmp
+  if [[ ! -L $tmp && $(getfattr --only-values -n user.omarchy.tmp "$tmp" 2>/dev/null) == "1" ]]; then
+    fresh=$TOP_MNT/@omarchy-old-tmp-$(date +%s)
+  elif awk '$2 == "/tmp" && $3 == "btrfs" && $4 ~ /(^|,)subvol=\/?@tmp(,|$)/ { found = 1 } END { exit !found }' "$1/etc/fstab"; then
+    [[ ! -e $tmp && ! -L $tmp ]] || fail "the factory system needs @tmp but it belongs to another installation"
+  else
+    return 0
+  fi
+
+  btrfs subvolume create "$fresh" >>"$LOG_FILE" 2>&1
+  setfattr -n user.omarchy.tmp -v 1 "$fresh"
+  chmod 1777 "$fresh"
+  if [[ $fresh != "$tmp" ]]; then
+    mv -T --exchange "$fresh" "$tmp"
+    retired_tmp=$fresh
   fi
 }
 
@@ -412,6 +418,9 @@ cleanup() {
     # Never delete the staged root while there is no @: after a root switch
     # that could not be undone, it is one of the two systems left to recover.
     if [[ -d $TOP_MNT/$NEXT_NAME && ${swap_done:-0} == 0 && -d $TOP_MNT/@ ]]; then
+      if [[ -n ${retired_tmp:-} ]] && mv -T --exchange "$retired_tmp" "$TOP_MNT/@tmp"; then
+        btrfs subvolume delete "$retired_tmp" >/dev/null 2>&1 || true
+      fi
       btrfs subvolume delete --recursive "$TOP_MNT/$NEXT_NAME" >/dev/null 2>&1 || true
     fi
     umount -R "$TOP_MNT" 2>/dev/null || true
@@ -1028,6 +1037,7 @@ stage_full_reset() {
   fi
 
   rebuild_next_boot "$next"
+  retire_tmp "$next"
 
   log "Activating the factory system"
   local old="@omarchy-old-$(date +%s)"
@@ -1058,7 +1068,6 @@ stage_full_reset() {
   swap_done=1
   commit_next_boot
   retire_boot_store
-  retire_tmp
   sync
 
   # The boot package that prepared the reset gets the key on standard input,

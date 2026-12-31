@@ -12,6 +12,12 @@
 
 set -euo pipefail
 
+# Each user's migrations run separately. Recheck fstab under the same lock as the mount.
+if (( EUID == 0 )); then
+  exec 9>/run/omarchy-apply-tmp.lock
+  flock 9
+fi
+
 if awk '$1 !~ /^#/ && ($2 ~ /^\/tmp(\/|$)/ || $4 ~ /(^|,)subvol=\/?@tmp(,|$)/) { found = 1 } END { exit !found }' /etc/fstab ||
   [[ -L /tmp ||
     -L /etc/systemd/system/tmp.mount || -e /etc/systemd/system/tmp.mount || -d /etc/systemd/system/tmp.mount.d ||
@@ -39,7 +45,7 @@ entry=$(awk 'BEGIN { OFS = "\t" }
 
 # Only run against a real btrfs root, not a Limine snapshot overlay.
 device=$(findmnt -n -t btrfs -o SOURCE --mountpoint / 2>/dev/null || true)
-[[ -n $device ]] || exit 0
+[[ $device == *"[/@]" ]] || exit 0
 
 if (( EUID != 0 )); then
   if [[ ! -t 0 ]] && ! sudo -n true 2>/dev/null; then
@@ -53,10 +59,15 @@ TOP=/run/omarchy-apply-tmp
 mkdir -p "$TOP"
 mount -t btrfs -o subvolid=5 "${device%%\[*}" "$TOP"
 trap 'umount "$TOP"; rmdir "$TOP"' EXIT
+
+# The name alone cannot tell us which subvolume is safe to empty at boot.
+[[ ! -L $TOP/@tmp ]] || exit 0
 if [[ -e $TOP/@tmp ]]; then
+  [[ $(getfattr --only-values -n user.omarchy.tmp "$TOP/@tmp" 2>/dev/null) == "1" ]] || exit 0
   btrfs subvolume show "$TOP/@tmp" >/dev/null 2>&1 || exit 0
 else
   btrfs -q subvolume create "$TOP/@tmp"
+  setfattr -n user.omarchy.tmp -v 1 "$TOP/@tmp"
 fi
 chmod 1777 "$TOP/@tmp"
 
