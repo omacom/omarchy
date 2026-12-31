@@ -92,7 +92,12 @@ cat >"$wifi_bin/omarchy-i18n" <<'SH'
 #!/bin/bash
 printf '%s\n' "$1"
 SH
+cat >"$wifi_bin/omarchy-notification-dismiss" <<'SH'
+#!/bin/bash
+printf 'dismiss %s\n' "$1" >>"$WIFI_LOG"
+SH
 chmod +x "$wifi_bin"/*
+printf 'printf "recovery-key\\n" >>"$WIFI_LOG"\n' >"$wifi_root/install/user/first-run/disk-recovery-key.sh"
 printf 'printf "setup-agent\\n" >>"$WIFI_LOG"\n' >"$wifi_root/install/user/first-run/setup-agent.hook"
 printf 'printf "setup-fingerprint\\n" >>"$WIFI_LOG"\n' >"$wifi_root/install/user/first-run/setup-fingerprint.hook"
 
@@ -102,6 +107,6 @@ printf 'printf "setup-fingerprint\\n" >>"$WIFI_LOG"\n' >"$wifi_root/install/user
   wait
 )
 
-[[ $(<"$wifi_log") == $'notify\nsleep 5\nsetup-agent\nsetup-fingerprint' ]] ||
-  fail "first-run wifi.sh backs off on immediate nm-online failure and runs hooks once online" "$(cat "$wifi_log")"
-pass "first-run wifi.sh backs off on immediate nm-online failure and runs hooks once online"
+[[ $(<"$wifi_log") == $'notify\nrecovery-key\nsleep 5\ndismiss firstRun.wifiTitle\nsetup-agent\nsetup-fingerprint\nrecovery-key' ]] ||
+  fail "first-run wifi.sh backs off on immediate nm-online failure, runs hooks once online, and keeps the recovery key on top" "$(cat "$wifi_log")"
+pass "first-run wifi.sh backs off on immediate nm-online failure, runs hooks once online, and keeps the recovery key on top"

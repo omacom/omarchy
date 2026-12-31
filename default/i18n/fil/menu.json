@@ -1751,5 +1751,11 @@
   },
   "appearance.voice-effect.omi": {
     "label": "Omi"
+  },
+  "setup.users": {
+    "label": "Mga Gumagamit"
+  },
+  "setup.users.add": {
+    "label": "Magdagdag"
   }
 }
