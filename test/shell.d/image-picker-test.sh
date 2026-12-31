@@ -89,7 +89,7 @@ const imagePickerQml = fs.readFileSync(path.join(root, 'shell/plugins/image-pick
 // catch a row refresh selecting an image outside the active filter.
 const refreshHandler = imagePickerQml.match(/function loadRows\(rows, reveal\) \{[\s\S]*?\n  \}/)[0]
 const refreshRoot = {
-  filterText: 'dark',
+  activeFilterText: 'dark',
   selectedImage: '/themes/removed-dark.png',
   requestSerial: 1,
   indexForSelectedImage(images) { return picker.indexForSelectedImage(images, this.selectedImage) },
@@ -113,10 +113,10 @@ assertEqual(refreshRoot.selectedIndex, 2, 'filtered refresh preserves a selected
 refreshRoot.selectedImage = '/themes/light.png'
 refreshContext.loadRows(refreshRows, false)
 assertEqual(refreshRoot.selectedIndex, 1, 'filtered refresh moves a hidden selection to the first match')
-refreshRoot.filterText = 'missing'
+refreshRoot.activeFilterText = 'missing'
 refreshContext.loadRows(refreshRows, false)
 assertEqual(refreshRoot.selectedIndex, -1, 'filtered refresh leaves no selection when nothing matches')
-refreshRoot.filterText = ''
+refreshRoot.activeFilterText = ''
 refreshContext.loadRows(refreshRows, false)
 assertEqual(refreshRoot.selectedIndex, 0, 'unfiltered refresh retains its first-row fallback')
 refreshContext.loadRows('', false)
@@ -213,9 +213,10 @@ function deleteContext(path, extras, inThemeMode, inThemeDeleteMode = false) {
     deleteConfirmOpen: false,
     imageArray: [{ filePath: path }],
     selectedIndex: 0,
-    filterText: '', group: '',
+    activeFilterText: '', group: '',
     deleteThemeProc: { running: false, command: [] },
     deleteConfirm: { selectedIndex: 0 },
+    filterInput: { commitComposition() {} },
     ImagePickerModel: picker,
     nameForPath: picker.nameForPath,
     currentPath() { return path }
@@ -281,7 +282,7 @@ function retentionContext(paths, selected, filter) {
   const ctx = deleteContext(paths[selected], paths.map(filePath => picker.nameForPath(filePath)), true)
   ctx.imageArray = paths.map(filePath => ({ filePath }))
   ctx.selectedIndex = selected
-  ctx.filterText = filter
+  ctx.activeFilterText = filter
   ctx.deleteSelectionPath = ''
   return ctx
 }
@@ -294,6 +295,11 @@ retention = retentionContext(trio, 0, '')
 retention.requestDeleteSelectedTheme()
 retention.confirmDeleteTheme()
 assertEqual(retention.deleteSelectionPath, '/p/bravo.png', 'confirming the first theme remembers the one after it')
+retention = retentionContext(trio, 1, '')
+retention.activeFilterText = 'bravo'
+retention.requestDeleteSelectedTheme()
+retention.confirmDeleteTheme()
+assertEqual(retention.deleteSelectionPath, '', 'deleting the only theme matching an active IME preedit leaves no stale fallback')
 retention = retentionContext(trio, 1, '')
 retention.requestDeleteSelectedTheme()
 retention.currentPath = () => '/p/charlie.png'
@@ -359,8 +365,8 @@ function applyContext(awaiting, path = '/p/fjord.jpg') {
     currentPath() { return path },
     nameForPath: picker.nameForPath,
     ImagePickerModel: picker,
-    filterText: 'dune',
-    cancel() { ctx.opened = false },
+    activeFilterText: 'dune',
+    cancel() { ctx.opened = false; ctx.activeFilterText = '' },
     shell: { summon(...call) { ctx.summoned = call } },
     Util: { execArgv(argv) { ctx.applied = argv } }
   }
@@ -465,7 +471,7 @@ const coldOpenFns = [
 ].join('\n')
 const coldCtx = {
   requestSerial: 0, requestActive: true, selectionFile: '/tmp/sel', doneFile: '/tmp/done',
-  filterText: '', group: '', releasedDoneFiles: [],
+  filterInput: { clearAll() {} }, group: '', releasedDoneFiles: [],
   themeRows: '', backgroundRows: '', themeOpenPending: false, backgroundOpenPending: false,
   themeMode: false, themeDeleteMode: false, opened: true, deleteSelectionPath: '', selectedImage: '', imageRows: '',
   awaitingDeleteRefresh: false, openedThemes: 0,
@@ -487,7 +493,7 @@ coldCtx.updateThemeRows('/themes/a.png')
 assertEqual(coldCtx.openedThemes, 0, 'a superseded theme scan caches rows without opening over pending backgrounds')
 
 const bgLoadRoot = {
-  filterText: '', group: '', selectedImage: '', requestSerial: 1, backgroundMode: true,
+  activeFilterText: '', group: '', selectedImage: '', requestSerial: 1, backgroundMode: true,
   initialBackgroundSelection: '',
   indexForSelectedImage(images) { return picker.indexForSelectedImage(images, this.selectedImage) },
   currentPath() { return this.imageArray[this.selectedIndex]?.filePath || '' },

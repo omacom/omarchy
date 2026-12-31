@@ -318,6 +318,72 @@ summonCtx.shell = summonCtx
 vm.runInNewContext(shellQml.match(/  function summon\(pluginId, payloadJson\) \{[\s\S]*?\n  \}/)[0], summonCtx)
 assert(summonCtx.summon('omarchy.menu', '{}') && !appGrid.opened, 'summoning the root menu closes the open app grid')
 
+// Reopening AppGrid after an uncommitted IME preedit narrows root.apps must
+// rebuild for the requested search (whether empty or prefilled).
+const appGridQml = fs.readFileSync(path.join(root, 'shell/plugins/dock/AppGrid.qml'), 'utf8')
+const appGridFns = [
+  appGridQml.match(/function open\(\w*\) \{[\s\S]*?\n  \}/)[0],
+  appGridQml.match(/function rebuild\(\) \{[\s\S]*?\n  \}/)[0]
+].join('\n')
+const allAppRows = [{ entry: { id: 'firefox' } }, { entry: { id: 'terminal' } }, { entry: { id: 'terminal-settings' } }]
+let appGridPreedit = ''
+const appGridCtx = {
+  opened: false,
+  selectedIndex: 0,
+  appsStale: false,
+  appsQuery: '',
+  get activeFilterText() { return this.filterInput.text + appGridPreedit },
+  apps: [],
+  appLibrary: {
+    refreshIcons() {},
+    refreshVersions() {},
+    sortedEntries(q) { return q ? allAppRows.filter(r => r.entry.id.includes(q)) : allAppRows }
+  },
+  grid: { positionViewAtBeginning() {} },
+  filterInput: {
+    text: '',
+    clearAll() { this.text = ''; appGridPreedit = '' },
+    forceActiveFocus() {}
+  },
+  Qt: { callLater() {} }
+}
+appGridCtx.root = appGridCtx
+vm.runInNewContext(appGridFns, appGridCtx)
+appGridCtx.open()
+assertEqual(appGridCtx.apps.length, 3, 'app grid initial open loads all apps')
+// Simulate uncommitted IME preedit narrowing the grid while filterText stays empty.
+appGridPreedit = 'fire'
+appGridCtx.rebuild()
+assertEqual(appGridCtx.apps.length, 1, 'app grid filters live on uncommitted IME preedit')
+assertEqual(appGridCtx.appsQuery, 'fire', 'app grid records the effective query used for its cached apps')
+// Closing resets preeditText to '' without rebuilding while closed.
+appGridCtx.opened = false
+appGridPreedit = ''
+appGridCtx.open()
+assertEqual(appGridCtx.apps.length, 3, 'reopening app grid after a preedit-only filter restores the full app list')
+assertEqual(appGridCtx.appsQuery, '', 'reopening app grid clears appsQuery once rebuilt unfiltered')
+// Closing can also leave local preedit behind even with an empty committed query.
+appGridCtx.opened = false
+appGridPreedit = 'fire'
+appGridCtx.open()
+assertEqual(appGridCtx.activeFilterText, '', 'reopening app grid clears any leftover IME composition')
+assertEqual(appGridCtx.apps.length, 3, 'leftover preedit does not narrow the reopened app grid')
+// Opening with an explicit initial search filters to that query and recovers
+// if uncommitted preedit narrows it to a non-empty subset before close.
+appGridCtx.opened = false
+appGridCtx.open('term')
+assertEqual(appGridCtx.apps.length, 2, 'app grid opens filtered when given an initial search')
+assertEqual(appGridCtx.filterInput.text, 'term', 'app grid populates the field for an initial search')
+assertEqual(appGridCtx.appsQuery, 'term', 'app grid records appsQuery for an initial search')
+appGridPreedit = 'inal-settings'
+appGridCtx.rebuild()
+assertEqual(appGridCtx.apps.length, 1, 'app grid filters on initial search plus uncommitted IME preedit')
+appGridCtx.opened = false
+appGridPreedit = ''
+appGridCtx.open('term')
+assertEqual(appGridCtx.apps.length, 2, 'reopening app grid with the same initial search rebuilds after preedit')
+assertEqual(appGridCtx.appsQuery, 'term', 'reopening app grid restores appsQuery to the requested search')
+
 JS
 
 home="$TMPDIR/home"
