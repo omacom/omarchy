@@ -31,6 +31,17 @@ pass "an argument the command doesn't know is refused"
 [[ $(cli --state "$tmp/none.json" login --decide) == "start" ]] || fail "options are read before the command too"
 pass "login decides from the state file, wherever --state stands"
 
+# Opened by hand or at login, a damaged state file goes aside.
+printf '#!/bin/bash\necho ok\n' >"$tmp/omarchy-shell"
+chmod +x "$tmp/omarchy-shell"
+for open in run login; do
+  echo '{not json' >"$tmp/damaged.json"
+  PATH="$tmp:$PATH" cli "$open" --state "$tmp/damaged.json" >"$tmp/out" 2>&1 || fail "$open opens past a damaged state file" "$(cat "$tmp/out")"
+  [[ ! -e $tmp/damaged.json && $(cat "$tmp"/damaged.json.corrupt-*) == "{not json" ]] || fail "$open moves a damaged state file aside"
+  rm "$tmp"/damaged.json.corrupt-*
+done
+pass "a damaged state file goes aside, by hand and at login"
+
 [[ $(cli steps | head -n1) == "welcome" && $(cli steps | tail -n1) == "card" ]] || fail "steps lists the flow" "$(cli steps)"
 pass "steps lists the flow from welcome to the card"
 

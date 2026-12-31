@@ -20,9 +20,9 @@
 # At login:
 #   login            start a run that has not started, resume an unfinished
 #                    one, otherwise do nothing. First run calls it on the
-#                    first login (omarchy-provision-first-run), and on later
-#                    ones, as omarchy-restart-shell does after a restart,
-#                    once there is a state file.
+#                    first login (omarchy-provision-first-run). Once there is
+#                    a state file, Hyprland's autostart calls it at later
+#                    ones, and omarchy-restart-shell after a restart.
 #   login --decide   only print what login would do
 #
 # Development calls, answered by the open overlay:
@@ -55,8 +55,20 @@ shell_call() {
   omarchy-shell shell "$@"
 }
 
+# A damaged state file must never stop a session or a run: set it aside, so
+# the overlay starts fresh.
+set_aside_damaged() {
+  local path
+  path=$(state_path)
+  if [[ $(decide_login "$path") == "corrupt" ]]; then
+    mv -- "$path" "$path.corrupt-$(date +%s)"
+    log_line "$path" "state file unreadable, moved aside"
+  fi
+}
+
 summon() {
   local out
+  set_aside_damaged
   out=$(shell_call summon "$PLUGIN" "$1") || die "the Omarchy shell is not running"
   [[ $out == "ok" ]] || die "could not open the onboarding ($out); is the $PLUGIN plugin enabled?"
 }
@@ -169,9 +181,7 @@ cmd_login() {
     return
   fi
   if [[ $decision == "corrupt" ]]; then
-    # A broken state file must never stop a session: set it aside, start fresh.
-    mv -- "$path" "$path.corrupt-$(date +%s)"
-    log_line "$path" "login: state file unreadable, moved aside"
+    # Opening sets it aside.
     decision=start
   fi
   case $decision in
