@@ -162,7 +162,6 @@
   "default.editorSet": "%1 अब डिफ़ॉल्ट संपादक है",
   "default.terminalSet": "%1 अब डिफ़ॉल्ट टर्मिनल है",
   "dictation.dictateReady": "Omarchy डिक्टेशन तैयार है",
-  "dictation.hexReady": "Hex डिक्टेशन तैयार है",
   "dictation.hint": "डिक्टेशन के लिए Right Alt दबाए रखें, या Alt + Space से टॉगल करें।",
   "dictation.stopBeforeRemoving": "Omarchy डिक्टेशन हटाने से पहले डिक्टेशन रोकें।",
   "dictation.superwhisperReady": "Superwhisper डिक्टेशन तैयार है",

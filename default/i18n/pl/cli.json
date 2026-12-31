@@ -164,7 +164,6 @@
   "default.editorSet": "%1 jest teraz domyślnym edytorem",
   "default.terminalSet": "%1 jest teraz domyślnym terminalem",
   "dictation.dictateReady": "Dyktowanie Omarchy gotowe",
-  "dictation.hexReady": "Dyktowanie Hex gotowe",
   "dictation.hint": "Przytrzymaj prawy Alt, aby dyktować, lub przełącz za pomocą Alt + Space.",
   "dictation.stopBeforeRemoving": "Zatrzymaj dyktowanie przed usunięciem Dyktowania Omarchy.",
   "dictation.superwhisperReady": "Dyktowanie Superwhisper gotowe",

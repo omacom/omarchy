@@ -162,7 +162,6 @@
   "default.editorSet": "%1 ist jetzt der Standard-Editor",
   "default.terminalSet": "%1 ist jetzt das Standard-Terminal",
   "dictation.dictateReady": "Omarchy-Diktat bereit",
-  "dictation.hexReady": "Hex-Diktat bereit",
   "dictation.hint": "Rechte Alt gedrückt halten zum Diktieren oder mit Alt + Space umschalten.",
   "dictation.stopBeforeRemoving": "Beende das Diktat, bevor du Omarchy-Diktat entfernst.",
   "dictation.superwhisperReady": "Superwhisper-Diktat bereit",

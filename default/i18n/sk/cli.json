@@ -163,7 +163,6 @@
   "default.editorSet": "%1 je teraz predvolený editor",
   "default.terminalSet": "%1 je teraz predvolený terminál",
   "dictation.dictateReady": "Diktovanie Omarchy pripravené",
-  "dictation.hexReady": "Diktovanie Hex pripravené",
   "dictation.hint": "Na diktovanie podržte pravý Alt, alebo prepnite Alt + Space.",
   "dictation.stopBeforeRemoving": "Pred odstránením Omarchy Dictation zastavte diktovanie.",
   "dictation.superwhisperReady": "Diktovanie Superwhisper pripravené",

@@ -164,7 +164,6 @@
   "default.editorSet": "Редактор по умолчанию: %1",
   "default.terminalSet": "Терминал по умолчанию: %1",
   "dictation.dictateReady": "Диктовка Omarchy готова",
-  "dictation.hexReady": "Диктовка Hex готова",
   "dictation.hint": "Удерживайте правый Alt для диктовки или переключайте с помощью Alt + Space.",
   "dictation.stopBeforeRemoving": "Остановите диктовку перед удалением Omarchy Dictation.",
   "dictation.superwhisperReady": "Диктовка Superwhisper готова",

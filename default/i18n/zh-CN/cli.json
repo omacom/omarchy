@@ -161,7 +161,6 @@
   "default.editorSet": "%1 现在是默认编辑器",
   "default.terminalSet": "%1 现在是默认终端",
   "dictation.dictateReady": "Omarchy 听写已就绪",
-  "dictation.hexReady": "Hex 听写已就绪",
   "dictation.hint": "按住 Right Alt 进行听写，或用 Alt + Space 切换。",
   "dictation.stopBeforeRemoving": "请先停止听写，再移除 Omarchy 听写。",
   "dictation.superwhisperReady": "Superwhisper 听写已就绪",

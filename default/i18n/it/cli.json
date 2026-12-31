@@ -163,7 +163,6 @@
   "default.editorSet": "%1 è ora l'editor predefinito",
   "default.terminalSet": "%1 è ora il terminale predefinito",
   "dictation.dictateReady": "Dettatura Omarchy pronta",
-  "dictation.hexReady": "Dettatura Hex pronta",
   "dictation.hint": "Tieni premuto Alt destro per dettare, oppure attiva/disattiva con Alt + Space.",
   "dictation.stopBeforeRemoving": "Interrompi la dettatura prima di rimuovere Dettatura Omarchy.",
   "dictation.superwhisperReady": "Dettatura Superwhisper pronta",

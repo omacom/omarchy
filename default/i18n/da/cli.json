@@ -162,7 +162,6 @@
   "default.editorSet": "%1 er nu standardeditoren",
   "default.terminalSet": "%1 er nu standardterminalen",
   "dictation.dictateReady": "Omarchy-diktering klar",
-  "dictation.hexReady": "Hex-diktering klar",
   "dictation.hint": "Hold højre Alt nede for at diktere, eller skift med Alt + Mellemrum.",
   "dictation.stopBeforeRemoving": "Stop diktering, før du fjerner Omarchy-diktering.",
   "dictation.superwhisperReady": "Superwhisper-diktering klar",
