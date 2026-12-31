@@ -230,12 +230,16 @@ cmd_release() {
   shopt -u nullglob
 
   # Protect Omarchy's default system packages so a later base-package addition
-  # is never demoted into an orphan when a plugin is removed.
-  if omarchy-cmd-present omarchy-pkg-defaults; then
-    while IFS= read -r pkg; do
-      [[ -n $pkg ]] && kept[$pkg]=1
-    done < <(omarchy-pkg-defaults 2>/dev/null || true)
+  # is never demoted into an orphan when a plugin is removed. Abort release if
+  # default packages cannot be queried rather than silently dropping protection.
+  local default_pkgs
+  if ! default_pkgs=$(omarchy-pkg-defaults); then
+    echo "omarchy-plugin-packages: could not query default packages; leaving plugin packages unchanged" >&2
+    return 1
   fi
+  while IFS= read -r pkg; do
+    [[ -n $pkg ]] && kept[$pkg]=1
+  done <<<"$default_pkgs"
 
   # Only demote packages currently installed explicitly.
   while IFS= read -r pkg; do
@@ -264,7 +268,7 @@ cmd_release() {
 
   local status=0
   if (( EUID == 0 )); then
-    /usr/bin/pacman -D --asdeps -- "${demote[@]}" >/dev/null || status=$?
+    pacman -D --asdeps -- "${demote[@]}" >/dev/null || status=$?
   elif [[ -t 0 ]]; then
     sudo /usr/bin/pacman -D --asdeps -- "${demote[@]}" >/dev/null || status=$?
   else
