@@ -175,6 +175,54 @@ function appliedMode(slug) {
   }
 }
 
+// Only the pictures and fonts used by this mode's lock screen. The browser
+// asks for a part of the preview, never a path into the theme.
+const FONT_TYPES = { '.ttf': 'font/ttf', '.otf': 'font/otf', '.ttc': 'font/collection' };
+function lockFiles({ lock, shell }) {
+  const files = new Map();
+  const picture = (part, name) => {
+    if (typeof name === 'string' && /^(?:[\w-][\w .-]*\/)*[\w-][\w .-]*\.(png|svg)$/.test(name)) files.set(part, name);
+  };
+  const font = (part, name) => {
+    if (typeof name === 'string' && /^[\p{L}\p{N}_-][\p{L}\p{N}_ .-]*\.(ttf|otf|ttc)$/iu.test(name)) files.set(part, `fonts/${name}`);
+  };
+  if (!lock && !shell?.lock) return files;
+  font('font', shell?.font?.file);
+  picture('frame', shell?.lock?.frame_image);
+  if (lock?.layout === 'splash') picture('mark', 'splash/unlock.png');
+  if (!lock?.layout && Array.isArray(lock?.widgets) && lock.widgets.length <= 64) {
+    lock.widgets.forEach((widget, i) => {
+      if (widget?.id === 'picture') picture(String(i), widget.image);
+      if (['clock', 'date'].includes(widget?.id)) font(String(i), widget.font);
+    });
+  }
+  return files;
+}
+
+const revision = stat => `${stat.ino}-${stat.ctimeMs}`;
+
+function lockAssets(slug, mode, settings) {
+  const files = lockFiles(settings);
+  if (!files.size) return;
+  const dir = isContainedDir(THEMES_DIR, slug);
+  const assets = {};
+  const urls = new Map();
+  for (const [part, name] of files) {
+    try {
+      if (!urls.has(name)) {
+        const file = path.join(dir, name);
+        const stat = fs.lstatSync(file);
+        if (!stat.isFile() || fs.realpathSync.native(file) !== file) continue;
+        // Share one URL between widgets using the same font. A picture
+        // redrawn under the same name, on the other hand, gets a new URL.
+        urls.set(name, `/lock-asset?${new URLSearchParams({ theme: slug, mode, part, v: revision(stat) })}`);
+      }
+      assets[part] = urls.get(name);
+    } catch {}
+  }
+  return assets;
+}
+
 function listThemes() {
   let names = [];
   try { names = fs.readdirSync(THEMES_DIR).sort(); } catch {}
@@ -197,7 +245,7 @@ function listThemes() {
         modes: Object.fromEntries(Object.entries(modes).map(([name, { palette, settings }]) => {
           const wallpapers = listWallpapers(slug, name);
           const available = candidates.filter(candidate => !wallpapers.some(image => samePicture(slug, candidate, image)));
-          return [name, { palette, settings, wallpapers, candidates: available }];
+          return [name, { palette, settings, wallpapers, candidates: available, lockAssets: lockAssets(slug, name, settings) }];
         })),
         applied: appliedMode(slug),
         undoDepth: undoStacks.get(slug)?.length || 0,
@@ -523,7 +571,53 @@ async function sendWallpaper(req, res, url) {
   fs.createReadStream(shown).on('error', () => res.destroy()).pipe(res);
 }
 
+async function sendLockAsset(req, res, url) {
+  const err = verifyShellSecurity(req, { requireToken: false });
+  if (err) return sendJson(res, 403, { error: err });
+  if (url.pathname === '/logo.svg') {
+    res.writeHead(200, { 'Content-Type': 'image/svg+xml' });
+    return fs.createReadStream(path.join(OMARCHY_PATH, 'logo.svg')).on('error', () => res.destroy()).pipe(res);
+  }
+  const missing = () => sendJson(res, 404, { error: 'No such lock screen asset' });
+  const { theme, mode, part, v } = Object.fromEntries(url.searchParams);
+  const dir = isKnownItem(theme) && isContainedDir(THEMES_DIR, theme);
+  const view = dir && ['dark', 'light'].includes(mode) && readTheme(theme).modes[mode];
+  const name = view && lockFiles(view.settings).get(part);
+  if (!name) return missing();
+  const file = path.join(dir, name);
+  const font = FONT_TYPES[path.extname(name).toLowerCase()];
+  let fd, data;
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || revision(stat) !== v || fs.readlinkSync(`/proc/self/fd/${fd}`) !== file) return missing();
+    if (!stat.size || stat.size > (font ? 16 : part === 'mark' ? 4 : 1) * 1024 * 1024) return missing();
+    data = Buffer.alloc(stat.size);
+    if (fs.readSync(fd, data) !== stat.size) return missing();
+  } catch {
+    return missing();
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+  if (name.endsWith('.svg')) {
+    // No SVG document or file base URL in Studio. Only its rendered pixels.
+    data = await new Promise(resolve => {
+      const draw = execFile('rsvg-convert', ['-a', '-w', '1024', '-h', '1024'], { encoding: 'buffer', timeout: 1000, maxBuffer: 5 * 1024 * 1024 },
+        (err, png) => resolve(err ? null : png));
+      draw.stdin.on('error', () => {}).end(data);
+    });
+    if (!data) return missing();
+  } else if (!font) {
+    const limit = part === 'mark' ? 4096 : 1024;
+    if (data.length < 24 || data.readUInt32BE() !== 0x89504e47 || data.readUInt32BE(12) !== 0x49484452 ||
+        data.readUInt32BE(16) > limit || data.readUInt32BE(20) > limit) return missing();
+  }
+  res.writeHead(200, { 'Content-Type': font || 'image/png', 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' });
+  res.end(data);
+}
+
 async function themeRoute(req, res, url) {
+  if (req.method === 'GET' && ['/lock-asset', '/logo.svg'].includes(url.pathname)) return sendLockAsset(req, res, url);
   if (req.method === 'GET' && url.pathname === '/wallpaper') return sendWallpaper(req, res, url);
   const action = url.pathname.match(/^\/api\/theme\/(check|bar|set|wallpaper|apply)$/)?.[1];
   if (req.method !== 'POST' || !action) return;

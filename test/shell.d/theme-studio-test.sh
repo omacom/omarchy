@@ -340,6 +340,22 @@ blur = true
   const shore = (await wallpaper('pick', 'shore.jpg')).json().name;
   assert.equal(fs.readFileSync(path.join(backgrounds, 'light/intros', path.parse(shore).name + '.mp4'), 'utf8'), '1-shore');
 
+  // Only the mode that draws the unlock picture may load it. A link swapped
+  // in after the preview was drawn must not turn it into a file reader.
+  fs.appendFileSync(path.join(full, 'theme.toml'), '\n[dark.lock]\nlayout = "splash"\n');
+  const splash = path.join(full, 'splash');
+  fs.mkdirSync(splash);
+  execFileSync('magick', ['-size', '16x16', 'xc:red', path.join(splash, 'unlock.png')]);
+  const mark = (await fullTheme()).modes.dark.lockAssets?.mark;
+  assert.ok(mark, 'a lock screen has its own unlock picture');
+  const image = await fetch(ready.shellOrigin + mark, { headers });
+  assert.deepEqual(Buffer.from(await image.arrayBuffer()), fs.readFileSync(path.join(splash, 'unlock.png')));
+  assert.equal((await request('GET', mark.replace('mode=dark', 'mode=light'))).status, 404);
+  fs.renameSync(splash, path.join(themes, 'outside'));
+  fs.symlinkSync(path.join(themes, 'outside'), splash);
+  assert.equal((await request('GET', mark)).status, 404);
+  fs.unlinkSync(splash);
+
   fs.writeFileSync(path.join(full, 'theme.toml'), `${saved()}[`);
   assert.equal((await fullTheme()).modes.light.palette.background, '#fafafa', 'a file being written still shows');
   fs.writeFileSync(path.join(full, 'theme.toml'), toml);
