@@ -36,12 +36,16 @@ rm -f "$back"
 waiting=""
 if showing; then
   # Past the consoles logind starts a text login on (NAutoVTs), and not one
-  # whose last login screen is still stopping.
-  for vt in {8..24}; do
-    state=$(systemctl is-active "omarchy-greetd@$vt") || true
-    [[ $state != "inactive" ]] || break
+  # whose last login screen is still stopping, or that something else runs on.
+  vt=""
+  for console in {8..24}; do
+    state=$(systemctl is-active "omarchy-greetd@$console") || true
+    if [[ $state == "inactive" ]] && ! ps -t "tty$console" >/dev/null; then
+      vt=$console
+      break
+    fi
   done
-  [[ $state == "inactive" ]] || exit 1
+  [[ -n $vt ]] || exit 1
   # greetd would also switch when a desktop on its console ends unseen, away
   # from whoever is at the screen, so the switch is made here instead.
   sed -e "s/^vt = .*/vt = $vt\nswitch = false/" -e '/^switch = /d' -e '/^\[initial_session\]/,$d' /etc/greetd/config.toml >"$run/$vt.toml"
