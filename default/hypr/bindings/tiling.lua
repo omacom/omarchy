@@ -21,35 +21,39 @@ o.bind("SUPER + RIGHT", "Focus on right window", hl.dsp.focus({ direction = "r" 
 o.bind("SUPER + UP", "Focus on above window", hl.dsp.focus({ direction = "u" }))
 o.bind("SUPER + DOWN", "Focus on below window", hl.dsp.focus({ direction = "d" }))
 
-local function workspace_has_maximized_tiled_window(workspace)
-  for _, window in ipairs(hl.get_workspace_windows(tostring(workspace.id))) do
-    if not window.floating and window.fullscreen == 2 then
-      return true
-    end
+local function should_swap_column(window, direction)
+  local workspace = window and window.workspace
+  if not workspace or workspace.id <= 0 or workspace.tiled_layout ~= "scrolling" or window.floating then
+    return false
   end
 
-  return false
+  -- swapcol wraps at the edge, where a normal swap can reach another monitor.
+  local column = window.layout and window.layout.column
+  if not column then return false end
+
+  local target = column.index + (direction == "l" and -1 or 1)
+  local neighbor, maximized = false, false
+  for _, other in ipairs(hl.get_workspace_windows(tostring(workspace.id))) do
+    if not other.floating then
+      local other_column = other.layout and other.layout.column
+      maximized = maximized or other.fullscreen == 1
+      neighbor = neighbor or (other_column and other_column.index == target)
+    end
+  end
+  return neighbor and maximized
 end
 
-local function swap_window(direction)
-  return function()
-    local workspace = hl.get_active_workspace()
-    local window = hl.get_active_window()
-
-    if (direction == "l" or direction == "r") and workspace and workspace.id > 0
-      and workspace.tiled_layout == "scrolling" and window and not window.floating
-      and workspace_has_maximized_tiled_window(workspace) then
-      local original_x = window.at and window.at.x
+function o.swap_window(direction)
+  local function swap()
+    if should_swap_column(hl.get_active_window(), direction) then
       hl.dispatch(hl.dsp.layout("swapcol " .. direction))
-
-      local moved = window.address and hl.get_window("address:" .. window.address)
-      if original_x ~= nil and moved and moved.at and moved.at.x ~= original_x then
-        return
-      end
+    else
+      hl.dispatch(hl.dsp.window.swap({ direction = direction }))
     end
-
-    hl.dispatch(hl.dsp.window.swap({ direction = direction }))
   end
+
+  o.bind_expressions[swap] = string.format("o.swap_window(%q)", direction)
+  return swap
 end
 
 -- Each monitor has workspaces 1-10 of its own; see default/hypr/monitor-workspaces.lua.
@@ -81,10 +85,10 @@ o.bind("SUPER + SHIFT + CTRL + RIGHT", "Move window to right monitor", o.workspa
 o.bind("SUPER + SHIFT + CTRL + UP", "Move window to up monitor", o.workspaces.move_window_to_monitor("u"))
 o.bind("SUPER + SHIFT + CTRL + DOWN", "Move window to down monitor", o.workspaces.move_window_to_monitor("d"))
 
-o.bind("SUPER + SHIFT + LEFT", "Swap window to the left", swap_window("l"))
-o.bind("SUPER + SHIFT + RIGHT", "Swap window to the right", swap_window("r"))
-o.bind("SUPER + SHIFT + UP", "Swap window up", swap_window("u"))
-o.bind("SUPER + SHIFT + DOWN", "Swap window down", swap_window("d"))
+o.bind("SUPER + SHIFT + LEFT", "Swap window to the left", o.swap_window("l"))
+o.bind("SUPER + SHIFT + RIGHT", "Swap window to the right", o.swap_window("r"))
+o.bind("SUPER + SHIFT + UP", "Swap window up", hl.dsp.window.swap({ direction = "u" }))
+o.bind("SUPER + SHIFT + DOWN", "Swap window down", hl.dsp.window.swap({ direction = "d" }))
 
 -- Going backwards lowers the window it leaves instead of raising the one it lands on: bring_to_top
 -- moves the active window to the end of the same list cycle_next walks, so a raise here ping-pongs.

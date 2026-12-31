@@ -37,6 +37,7 @@ hl = setmetatable({
     opts = opts or {}
     table.insert(bindings, {
       keys = keys,
+      dispatcher = dispatcher,
       description = opts.description or "(no description)",
       release = opts.release == true,
     })
@@ -71,11 +72,12 @@ hl = setmetatable({
   end,
 })
 
+hl.dsp.window.swap = function(options) return { swap = options.direction } end
 require("default.hypr.omarchy")
 
 local epilogue = os.getenv("OMARCHY_BINDING_EPILOGUE") or ""
 if epilogue ~= "" then
-  assert(load(epilogue))()
+  assert(load(epilogue))(bindings)
 end
 
 -- X11 keycodes are evdev codes plus 8. Only the rows Omarchy binds by code
@@ -213,102 +215,58 @@ rebound=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
   fail "rebinding replaces all bindings for a key and preserves binding options" "$rebound"
 pass "rebinding replaces all bindings for a key and preserves binding options"
 
-OMARCHY_PATH="$ROOT" HOME="$home" XDG_CONFIG_HOME="$home/.config" lua - <<'LUA' || fail "window swap bindings preserve layout-specific behavior"
-package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
-
-local bindings, dispatched = {}, {}
-local active_workspace, active_window, workspace_windows
-local move_column = false
-
-local function proxy()
-  return setmetatable({}, {
-    __index = function(self, key)
-      local value = proxy()
-      rawset(self, key, value)
-      return value
-    end,
-    __call = function()
-      return { kind = "other" }
-    end,
-  })
+swap_checks=$(cat <<'LUA'
+local bindings = ...
+local swaps = {}
+for _, binding in ipairs(bindings) do
+  swaps[binding.keys] = binding.dispatcher
 end
 
-local dsp = proxy()
-dsp.layout = function(command) return { kind = "layout", command = command } end
-dsp.window.swap = function(options) return { kind = "window.swap", options = options } end
-
-hl = {
-  dsp = dsp,
-  dispatch = function(command)
-    table.insert(dispatched, command)
-    if command.kind == "layout" and move_column then
-      active_window.at.x = active_window.at.x + 600
-    end
-  end,
-  get_active_workspace = function() return active_workspace end,
-  get_active_window = function() return active_window end,
-  get_workspace_windows = function(id)
-    assert(id == "3", "the active workspace is queried")
-    return workspace_windows
-  end,
-  get_window = function(address)
-    assert(address == "address:0x1", "the active window is re-read after swapcol")
-    return active_window
-  end,
-}
-
-o = {
-  bind = function(keys, _, dispatcher)
-    bindings[keys] = dispatcher
-  end,
-  workspaces = proxy(),
-}
-
-dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bindings/tiling.lua")
-
-local function setup(layout, has_maximized, column_moves)
-  active_workspace = { id = 3, tiled_layout = layout }
-  active_window = { address = "0x1", floating = false, fullscreen = 0, at = { x = 100 } }
-  workspace_windows = { active_window }
-  if has_maximized then
-    table.insert(workspace_windows, { address = "0x2", floating = false, fullscreen = 2 })
-  end
-  dispatched = {}
-  move_column = column_moves
+local workspace = { id = 3, tiled_layout = "scrolling" }
+local a = { workspace = workspace, layout = { column = { index = 0 } }, fullscreen = 0 }
+local b = { workspace = workspace, layout = { column = { index = 1 } }, fullscreen = 1 }
+hl.get_active_window = function() return a end
+hl.get_active_workspace = function() return workspace end
+hl.get_workspace_windows = function(id)
+  assert(id == "3")
+  return { a, b }
+end
+hl.dsp.layout = function(command) return command end
+local dispatched
+hl.dispatch = function(command)
+  assert(not dispatched, "a single keypress dispatched twice")
+  dispatched = type(command) == "table" and "swap " .. command.swap or command
 end
 
-setup("scrolling", true, true)
-bindings["SUPER + SHIFT + RIGHT"]()
-assert(#dispatched == 1 and dispatched[1].kind == "layout" and dispatched[1].command == "swapcol r",
-  "a scrolling horizontal swap moves the column when a maximized tiled window is present")
-assert(active_window.at.x == 700, "a successful column swap moves the active window")
+local left, right = swaps["SUPER + SHIFT + LEFT"], swaps["SUPER + SHIFT + RIGHT"]
+local function check(action, expected)
+  dispatched = nil
+  action()
+  assert(dispatched == expected, "expected " .. expected .. ", got " .. tostring(dispatched))
+end
 
-setup("scrolling", true, false)
-bindings["SUPER + SHIFT + LEFT"]()
-assert(#dispatched == 2 and dispatched[1].kind == "layout" and dispatched[1].command == "swapcol l",
-  "the scrolling swap is tried first when a maximized tiled window is present")
-assert(dispatched[2].kind == "window.swap" and dispatched[2].options.direction == "l",
-  "a no-op column swap falls back to the existing window swap")
+check(right, "swapcol r")
+check(left, "swap l") -- At the edge, swapcol would wrap instead of reaching another monitor.
+for _, action in ipairs({ left, right }) do
+  local replay = assert(o.bind_expressions[action], "missing keybindings menu action")
+  check(assert(load("return " .. replay))(), action == left and "swap l" or "swapcol r")
+end
+assert(swaps["SUPER + SHIFT + UP"].swap == "u" and swaps["SUPER + SHIFT + DOWN"].swap == "d")
 
-setup("scrolling", false, true)
-bindings["SUPER + SHIFT + RIGHT"]()
-assert(#dispatched == 1 and dispatched[1].kind == "window.swap",
-  "ordinary scrolling swaps retain the existing window behavior")
-
-setup("dwindle", true, true)
-bindings["SUPER + SHIFT + RIGHT"]()
-assert(#dispatched == 1 and dispatched[1].kind == "window.swap",
-  "maximized windows in other layouts retain the existing swap behavior")
-
-setup("scrolling", true, true)
-bindings["SUPER + SHIFT + UP"]()
-assert(#dispatched == 1 and dispatched[1].kind == "window.swap",
-  "vertical scrolling swaps retain the existing window behavior")
-
-setup("scrolling", true, true)
-active_window.floating = true
-bindings["SUPER + SHIFT + RIGHT"]()
-assert(#dispatched == 1 and dispatched[1].kind == "window.swap",
-  "floating windows retain the existing swap behavior")
+a.layout, b.layout = b.layout, a.layout
+check(left, "swapcol l")
+b.fullscreen = 0
+check(left, "swap l")
+b.fullscreen = 2
+check(left, "swap l")
+b.fullscreen = 1
+workspace.tiled_layout = "dwindle"
+check(left, "swap l")
+workspace.tiled_layout = "scrolling"
+a.floating = true
+check(left, "swap l")
 LUA
+)
+PATH="$stub_bin:$PATH" list_bindings "$home" "$swap_checks" >/dev/null ||
+  fail "window swap bindings preserve layout-specific behavior"
 pass "scrolling swaps preserve widths without changing other swap behavior"
