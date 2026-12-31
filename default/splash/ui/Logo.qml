@@ -22,12 +22,16 @@ Item {
     const l = color.hslLightness
     const s = color.hslSaturation
     const mid = Math.max(0.45, Math.min(0.72, l))
+    const l0 = Math.min(0.92, mid + (1 - mid) * 0.62)
+    const l1 = Math.min(0.84, mid + (1 - mid) * 0.30)
+    const l3 = Math.max(0.28, mid * 0.66)
+    const l4 = Math.max(0.18, mid * 0.38)
     return [
-      { start: 0, end: 5, color: Qt.hsla(h, s, Math.min(0.92, mid + (1 - mid) * 0.62), 1) },
-      { start: 5, end: 7, color: Qt.hsla(h, s, Math.min(0.84, mid + (1 - mid) * 0.30), 1) },
+      { start: 0, end: 5, color: Qt.hsla(h, s, l0, 1) },
+      { start: 5, end: 7, color: Qt.hsla(h, s, l1, 1) },
       { start: 7, end: 11, color: Qt.hsla(h, s, mid, 1) },
-      { start: 11, end: 14, color: Qt.hsla(h, s * 0.65, Math.max(0.28, mid * 0.66), 1) },
-      { start: 14, end: 19, color: Qt.hsla(h, s * 0.50, Math.max(0.18, mid * 0.38), 1) }
+      { start: 11, end: 14, color: Qt.hsla(h, s * 0.65, l3, 1) },
+      { start: 14, end: 19, color: Qt.hsla(h, s * 0.50, l4, 1) }
     ]
   }
 

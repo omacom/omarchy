@@ -1,41 +1,111 @@
-# ඔබේම theme එක නිර්මාණය කිරීම
+# ඔබේම තේමාව නිර්මාණය කිරීම
 
-ඔබට ඔබේම themes `~/.config/omarchy/themes` වෙත එක් කළ හැකිය. පවතින ඒවායින් එකක් පදනමක් ලෙස පිටපත් කර ගන්න ( `/usr/share/omarchy/themes` තුළ බලන්න), ඉන්පසු ඔබේ කැමැත්ත පරිදි එය වෙනස් කරන්න. ඔබේ theme එක එම folder එක ඇතුළේ ඇති තාක් කල්, එය theme තේරීමේ menu එකට ඇතුළත් වනු ඇත.
+තේමාවක් යනු `~/.config/omarchy/themes` තුළ ඇති ෆෝල්ඩරයකි. එහි හදවත වන්නේ වර්ණ සහිත එක් ගොනුවක් වන `colors.toml` වන අතර, Omarchy එය තේමා කරන සෑම app එකක් සඳහාම ගැළපෙන configs බවට හරවයි. ඔබේ තේමාව එම ෆෝල්ඩරය තුළ ඇති තාක්, එය තේමා තේරීමේ මෙනුවට ඇතුළත් වේ.
 
-ඔබ වෙනස් කළ යුතු ප්‍රධාන file එක `colors.toml` ය. එය terminal එක (Foot/Alacritty/Ghostty/Kitty), btop, Chrome සහ අනෙකුත් Chromium browsers, Hyprland, Neovim, Helix, VSCode, Obsidian, Qt apps, keyboard backlight එක, input method එක, screen-share picker එක, app icons, AI tools කිහිපයක් (Claude, Pi, Hermes, T3 Code, Herdr), සහ සම්පූර්ණ Omarchy shell එක (top bar, menu, notifications, OSD, සහ lock screen) සඳහා configurations ජනනය කිරීමට ඉන්පසු භාවිත වන color set එක නිර්වචනය කරයි.
+එකක් සෑදීමට ක්‍රම තුනක් තිබේ:
 
-වර්ණ සමඟ සෙල්ලම් කිරීමට සහ backgrounds සෙවීමට ඇති අලංකාර GUI interface එකක් භාවිතයෙන් නව theme එකක් නිර්මාණය කිරීමට ඇතුළත් කර ඇති Aether application එකද ඔබට භාවිත කළ හැකිය. `Super + Alt + Space` මත ඇති app grid එකෙන් එය ආරම්භ කරන්න.
+- **agent කෙනෙකු සමඟ.** agents පැනලයේ _Vibe Studios > තේමාව_ තෝරන්න, app launcher එකෙන් Theme Studio විවෘත කරන්න, නැතහොත් `omarchy studio theme` ධාවනය කරන්න, එවිට පෙනුමක්, මනෝභාවයක් හෝ ස්ථානයක් විස්තර කරන්න. ඔබේ agent එය මත වැඩ කරන අතරතුර Theme Studio තේමාව desktop එකක් ලෙස අඳියි. එය කවුළු, මෙනුව සහ පැනල, සහ wallpaper එක පමණක් අතර මාරු කරන්න, ඕනෑම වර්ණයක් හෝ wallpaper එකක් ඔබම වෙනස් කරන්න, ඔබට එය කැමති වූ විට _තේමාව යොදන්න_ ඔබන්න. තේමාවකට තබාගත හැකි සියල්ල සහිත එකක් ලබා ගැනීමට _සම්පූර්ණ තේමාව_ තෝරන්න: light සහ dark, කවුළු කොන්, හිඩැස් සහ දාර, animations, පාරදෘශ්‍ය terminals, මෙනු, cursors, සහ logos. _මෙම තේමාවට එක් කරන්න_ මඟින් තේමාවකට අඩු දේ එක් කරන බැවින්, සරල එකක් පසුව වර්ධනය විය හැකිය.
+- **අතින්ම.** පවතින තේමාවලින් එකක් පදනමක් ලෙස පිටපත් කරන්න (`/usr/share/omarchy/themes` තුළ බලන්න), ඉන්පසු ඔබේ සතුටට අනුව සකසන්න.
+- **Aether සමඟ.** ඇතුළත් කර ඇති Aether application එක මඟින් අලංකාර GUI එකක් භාවිතා කර වර්ණ සමඟ සෙල්ලම් කරමින් සහ පසුබිම් සොයමින් නව තේමාවක් නිර්මාණය කිරීමට ඔබට ඉඩ දෙයි. `Super + Alt + Space` මත apps grid එකෙන් එය ආරම්භ කරන්න.
 
-### ස්ථාපිත theme එකක අඩංගු විය හැකි දේ
+### `colors.toml` තේමා කරන්නේ කුමක්ද
 
-ඔබ විසින්ම `~/.config/omarchy/themes` තුළ ලියනු ලබන theme එකක ඔබට කැමති ඕනෑම දෙයක් අඩංගු විය හැකිය — එය ඔබේ machine එක සහ ඔබේ file එක වන අතර, Omarchy ඒ සියල්ලම යොදා ගනී.
+ඔබ සකස් කළ යුතු ප්‍රධාන ගොනුව `colors.toml` වේ. එය පහත දේ සඳහා වින්‍යාසයන් ජනනය කිරීමට භාවිතා කරන වර්ණ කට්ටලය නිර්වචනය කරයි:
 
-ඔබ වෙනත් අයෙකුගේ repo එකකින් `omarchy theme install` සමඟ ස්ථාපනය කරන theme එකක් වර්ණ වන සියල්ලම රඳවා ගන්නා අතර, ඔබේ machine එකේ code ක්‍රියාත්මක කරන file අතලොස්ස අහිමි කර ගනී: ඕනෑම `.lua` file එකක්, terminal configs (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`), සහ `vscode.json`. Theme එකක `hyprland.lua` යනු login වන විට ඔබේ compositor එක ක්‍රියාත්මක කරන Lua වන අතර, terminal config එකක් ඔබේ terminal එක ආරම්භ කරන program එක නම් කරයි, සහ `vscode.json` ස්ථාපනය කළ යුතු VSCode extension එකක් නම් කරයි. යමෙකුගේ theme එකක් ස්ථාපනය කිරීමෙන් ඔබේ desktop එක පෙනෙන ආකාරය වෙනස් විය යුතුය, එය ක්‍රියාත්මක කරන දේ කිසිවිටෙක නොවේ.
+- සම්පූර්ණ Omarchy shell එක (ඉහළ තීරුව, මෙනුව, දැනුම්දීම්, OSD, සහ lock screen එක) සහ Hyprland
+- terminal එක (Foot/Alacritty/Ghostty/Kitty) සහ btop
+- Chrome සහ අනෙකුත් Chromium browsers
+- Neovim, Helix, VSCode, සහ Obsidian
+- Qt apps, app icons, input method එක, සහ screen-share picker එක
+- keyboard backlight එක
+- AI මෙවලම් කිහිපයක් (Claude, Pi, Hermes, T3 Code, Herdr)
 
-අනෙක් සියල්ල තවමත් theme නිර්මාතෘ ලියූ ආකාරයටම හරියටම ක්‍රියා කරයි — `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, backgrounds සහ previews යන සියල්ලම රඳවා ගනු ලැබේ. ඉවත් කරන ලද දේ පමණක් ඔබේ machine එකේ `colors.toml` වෙතින් නැවත ජනනය කරනු ලැබේ.
+### Light මාදිලිය
 
-Theme එකටම අයත් git repo එකක් එහි ඇතුළත තිබේද නැද්ද යන්නෙන් Omarchy මේ දෙක වෙන්කර හඳුනා ගනී, එය clone කරන විට `omarchy theme install` විසින් ඉතිරි කරනු ලබන දෙයයි. එබැවින් ඔබ ලියූ theme එකක් ඔබේම එකක් ලෙසම පවතින අතර, අන්තර්ජාලයෙන් ලබා ගත් එකක් වර්ණ ලෙසම පවතී.
+ඔබ light mode තේමාවක් සාදන්නේ නම්, ඔබේ `colors.toml` හි ඉහළින්ම `mode = "light"` සකසන්න. එවිට එය සියලුම apps සඳහා light mode සමඟ ස්වයංක්‍රීයව යුගලනය වේ. (ඔබේ තේමාවේ මූලයේ `light.mode` නමැති හිස් ගොනුවක් දැමීමත් ක්‍රියා කරයි.)
 
-### Light mode
+### Boot සහ login තිර
 
-ඔබ light mode theme එකක් නිර්මාණය කරන්නේ නම්, ඔබේ `colors.toml` හි ඉහළින්ම `mode = "light"` ලෙස සකසන්න. එවිට එය සියලුම apps සඳහා ස්වයංක්‍රීයව light mode සමඟ යුගලනය වනු ඇත. (ඔබේ theme එකේ root එකේ `light.mode` නමැති හිස් file එකක් දැමීමේ පැරණි ක්‍රමයද තවමත් ක්‍රියා කරයි.)
+boot එකේදී drive මුරපදය ඉල්ලන තිරය සහ login තිරය, ඔබේ තේමාවේ `background` මත එහි `accent` වර්ණයෙන් Omarchy logo එක අඳින අතර, මුරපද ක්ෂේත්‍රය එහි `foreground` වලින් සහ වැරදි මුරපදයක් සඳහා `red` වලින් දක්වයි. ඒවා සඳහා අමතර කිසිවක් යැවීමට නැත, නමුත් තේමාවකට හැකිය: `splash/unlock.png` එකක් logo එකේ ස්ථානය ගනී, සහ `splash/shutdown.png` එකක් shutdown තිරයේ අයිකනයේ ස්ථානය ගනී. pixels 320 ක් පළල සහ 200 ක් උස දක්වා වූ කුඩා රූප pixel art ලෙස සලකා සම්පූර්ණ පියවරවලින් විශාල කරනු ලැබේ; විශාල රූප සම්පූර්ණ විභේදනයෙන් සුමටව දර්ශනය වේ (unlock සඳහා 1920 න් 1200 දක්වා සහ shutdown සඳහා 960 න් 540 දක්වා). එකක් චලනය කරවීමට, එහි ඊළඟ රාමු `unlock-2.png`, `unlock-3.png` ආදී වශයෙන් (හෝ `shutdown-2.png`) එහි අසලම එක් කරන්න, එකම ප්‍රමාණයේ 16 ක් දක්වා: drive එක unlock වන අතරතුර unlock පින්තූරය වාදනය වන අතර, යන්ත්‍රය ක්‍රියාවිරහිත වන තුරු shutdown පින්තූරය වාදනය වේ. `colors.toml` අසල ඇති `unlock.png` හෝ `preview-unlock.png` එකක් භාවිතා නොකෙරේ. Apple Silicon Macs වල, තේමාව කුමක් වුවත් drive මුරපද තිරය Omarchy හි පෙරනිමි පෙනුමම රඳවා ගනී.
 
-### Boot සහ login screens
+### ආරම්භක ශබ්දය
 
-Boot වන විට drive password එක ඉල්ලන screen එක, සහ login screen එක, ඔබේ theme එකේ `accent` වර්ණය එහි `background` එක මත තබා Omarchy logo එක අඳින අතර, password field එක එහි `foreground` ලෙසද, වැරදි password එකක් සඳහා `red` ලෙසද භාවිත කරයි. ඒවා සඳහා අමතරව ඇතුළත් කිරීමට කිසිවක් නැත: Omarchy තවදුරටත් theme එකක `unlock.png` හෝ `preview-unlock.png` භාවිත නොකරයි. Apple Silicon Macs මත, theme එක කුමක් වුවද drive password screen එක Omarchy හි පෙරනිමි පෙනුමම රඳවා ගනී.
+තේමාවකට ඔබ log in වන විට ශබ්දයකින් ඔබට ආචාර කළ හැකිය. තත්පර දෙකක් පමණ වන `startup.mp3`, `startup.ogg` හෝ `startup.wav` එකක් ඔබේ තේමාවේ මූලයට එක් කරන්න; තත්පර දෙකහමාරක් ඉක්මවන ඕනෑම දෙයක් කපා දමනු ලැබේ. ඔබ _පෙනුම > ශබ්ද > ආරම්භය_ යටතේ ඒවා සක්‍රිය කරන තුරු ආරම්භක ශබ්ද අක්‍රියව පවතී, එහිදී වත්මන් තේමාවේ ශබ්දය ඔබට ඇසීමට හැකි වන පරිදි එය වාදනයද කරයි. එය නැවත ඇසීමට, `omarchy theme startup sound play` ධාවනය කරන්න.
 
-### Omarchy ආවරණය නොකරන apps theming කිරීම
+### Icons, cursors, screensaver එකක් සහ fonts
 
-එම ලැයිස්තුවේ නැති app එකක් ඔබ භාවිත කරන්නේ නම්, template එකක් සමඟින් එය theme කිරීමට ඔබට Omarchy හට උගන්වා දිය හැකිය. එය ජනනය කරන config එක අනුව නම් කර `.tpl` extension එක එක් කර file එකක් `~/.config/omarchy/themed/` තුළට දමන්න, සහ `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` සිට `{{ color15 }}` දක්වා, සහ palette එකේ ඉතිරි කොටස placeholders ලෙස භාවිත කරමින් config එක ලියන්න. ඔබ themes මාරු කරන සෑම අවස්ථාවකම, එම theme එකේ වර්ණ සමඟ file එක නැවත ජනනය කරනු ලැබේ.
+තේමාවකට වර්ණවලින් ඔබ්බට ගොස් ඒ සෑම එකකින්ම තමාගේම ඒවා ගෙන ඒමට හැකිය. ඔබේ තේමාව ක්‍රියාත්මකව ඇති විට ඒවා දිස්වන අතර, මිනිසුන් තමන්ම තෝරාගෙන තිබූ දේ ඊළඟ තේමාව සමඟ නැවත පැමිණේ:
 
-එම folder එකේ පිටපත් කර ගැනීමට සම්පූර්ණයෙන්ම comments සහිත `alacritty.toml.tpl.sample` එකක් තිබේ — එය ඔබට භාවිත කළ හැකි සෑම variable එකක්ම ලැයිස්තුගත කරන අතර, ඔවුන්ගේ වර්ණ `#` නොමැතිව හෝ decimal RGB ලෙස අවශ්‍ය apps සඳහා `_strip` සහ `_rgb` modifiers ද එහි ඇතුළත් වේ. ඔබේ templates Omarchy හි ඒවාට වඩා ප්‍රමුඛතාව ලබන බැවින්, built-in app එකක් theme කරන ආකාරය override කිරීමටද ඔබට මෙය භාවිත කළ හැකිය.
+- `icons/` තුළ app icons අඩංගු වන අතර, ඒවා [අයිකන කට්ටලයක්](39-themes.md) මෙන් සකස් කර ඇත. Omarchy සතුව දැනටමත් ඇති කට්ටලයක් භාවිතා කිරීමට, ඒ වෙනුවට එය `theme.toml` තුළ නම් කරන්න: `[icons]` යටතේ `name = "Cutout"`. දෙකම ඇති විට, ඔබේ icons එම කට්ටලය මතින් යයි.
+- `cursors/` තුළ mouse cursors අඩංගු වන අතර, ඒවා cursor කට්ටලයක් මෙන් සකස් කර ඇත.
+- `screensaver/` තුළ නැවත නැවත වාදනය වන `screensaver.mp4` එකක්, නැතහොත් graphics card එකට ඇඳීමට `screensaver.frag` shader එකක් අඩංගු වේ.
+- `fonts/` තුළ තීරුව, මෙනු සහ දැනුම්දීම් සඳහා fonts අඩංගු වේ. `family`, එනම් font එකේ නම, සහ `file`, එනම් ෆෝල්ඩරයේ එහි ගොනුව, එකක් තෝරා ගනී: `colors.toml` එකක් ඇති තේමාවක් සඳහා `shell.toml` හි `[font]` යටතේ, නැතහොත් සම්පූර්ණ තේමාවම අඩංගු වන සහ `colors.toml` හි ස්ථානය ගන්නා `theme.toml` එකක් ඇති තේමාවක් සඳහා `[shell.font]` යටතේ. `theme.toml` එකක `[terminal]` යටතේ `font` එකක් නැත්නම්, terminal එක මිනිසුන් තෝරාගත් font එකම රඳවා ගනී.
 
-### ඔබේ theme එක බෙදා හැරීම
+### Omarchy ආවරණය නොකරන apps තේමා කිරීම
 
-ඔබේ theme එක අන් අයට භාවිත කළ හැකි වන පරිදි බෙදා හැරීමට ඔබට අවශ්‍ය නම්, ඔබ එය GitHub වැනි public git server එකක් මත තැබිය යුතුය. එවිට මිනිසුන්ට එම URL එක භාවිත කරමින් Omarchy menu එකේ _Install > Style > Theme_ හරහා එය ස්ථාපනය කළ හැකිය. `omarchy-[themename]-theme` යන නම් කිරීමේ සම්මුතිය අනුගමනය කිරීම නිර්දේශ කරනු ලැබේ, මන්ද ස්ථාපනය කිරීමෙන් පසු theme එක theme තේරීමේ menu එකේ හුදෙක් `[themename]` ලෙස නිවැරදිව දිස් වනු ඇත.
+ඉහත ලැයිස්තුවේ නැති app එකක් ඔබ භාවිතා කරන්නේ නම්, template එකක් සමඟ එය තේමා කිරීමට ඔබටම Omarchy ට උගන්වන්න පුළුවන්. `~/.config/omarchy/themed/` තුළ එය ජනනය කරන config එකේ නමට අමතරව `.tpl` දිගුව සහිත ගොනුවක් දමන්න, සහ `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` සිට `{{ color15 }}` දක්වා, සහ palette එකේ ඉතිරි කොටස placeholders ලෙස භාවිතා කර config එක ලියන්න. ඔබ තේමා මාරු කරන සෑම විටම, ගොනුව එම තේමාවේ වර්ණ සමඟ නැවත ජනනය වේ.
 
-ඉතිරි වන එම `[themename]` කොටස theme එකේ directory නාමය බවට පත්වන බැවින්, එය Omarchy ට ආරක්ෂිතව එහා මෙහා ගෙන යා හැකි එකක් විය යුතුය: එය අකුරකින්, ඉලක්කමකින්, හෝ underscore එකකින් ආරම්භ විය යුතු අතර, ඉතිරියේ අකුරු, ඉලක්කම්, `.`, `_`, `+`, සහ `-` පැවතිය හැකිය. ලොකු අකුරු ඔබට ස්වයංක්‍රීයව කුඩා අකුරු බවට පත් කරනු ලැබේ, නමුත් වෙනත් ඕනෑම දෙයක් — space එකක්, quote එකක්, ඉංග්‍රීසි නොවන අක්ෂරයක් — directory නාමයක් බවට පත් කරනවා වෙනුවට ස්ථාපන අවස්ථාවේදී ප්‍රතික්ෂේප කරනු ලැබේ. එබැවින් `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme`, සහ `omarchy-c++-theme` යන සියල්ලම හොඳින් ස්ථාපනය වේ.
+පිටපත් කිරීමට එම ෆෝල්ඩරයේ සම්පූර්ණයෙන්ම අදහස් දක්වා ඇති `alacritty.toml.tpl.sample` එකක් තිබේ. එය ඔබට භාවිතා කළ හැකි සෑම විචල්‍යයක්ම ලැයිස්තුගත කරන අතර, තම වර්ණ `#` නොමැතිව හෝ දශම RGB ලෙස අවශ්‍ය apps සඳහා `_strip` සහ `_rgb` modifiers ද ඇතුළත් වේ. ඔබේ templates Omarchy හි ඒවාට වඩා ප්‍රමුඛතාව ලබන බැවින්, built-in app එකක් තේමා වන ආකාරය අභිබවා යාමටද ඔබට මෙය භාවිතා කළ හැකිය.
 
-එය repo එකකින් ස්ථාපනය කළ පසු, එය සමඟ එන ඕනෑම `.lua`, terminal config එකක් හෝ `vscode.json` ඉවත් කරනු ලබන බව මතක තබා ගන්න, එබැවින් theme එක ඒවා වටා ගොඩනගන්න එපා.
+### ඔබේ තේමාව බෙදා හැරීම
 
-[omarchy-site repo](https://github.com/omacom-io/omarchy-site) එකට pull request එකක් යැවීමෙන් ඔබේ theme එක [අමතර themes පිටුවට](https://omarchy.org/themes/) එක් කරවා ගත හැකිය.
+ඔබේ තේමාව බෙදා ගැනීමට, එය GitHub වැනි පොදු git server එකක තබන්න. එවිට මිනිසුන්ට එම URL එක සමඟ Omarchy මෙනුවේ (`Super + Space`) _පෙනුම > තේමාව > ස්ථාපනය කරන්න_ භාවිතා කර එය ස්ථාපනය කළ හැකිය.
+
+repo එක `omarchy-[themename]-theme` ලෙස නම් කරන්න, එවිට ස්ථාපනයෙන් පසු තේමා තේරීමේ මෙනුවේ තේමාව නිවැරදිව හුදෙක් `[themename]` ලෙස දිස් වේ. එම `[themename]` තේමාවේ directory නම බවට පත්වන බැවින්, ඒ සඳහා නීති තිබේ:
+
+- එය අකුරකින්, ඉලක්කමකින්, හෝ underscore එකකින් ආරම්භ විය යුතුය.
+- ඉතිරි කොටසේ අකුරු, ඉලක්කම්, `.`, `_`, `+`, සහ `-` අඩංගු විය හැකිය.
+- ලොකු අකුරු ඔබ වෙනුවෙන් කුඩා අකුරු බවට හරවනු ලැබේ.
+- හිස්තැනක්, උද්ධෘත ලකුණක්, හෝ ඉංග්‍රීසි නොවන අක්ෂරයක් වැනි වෙනත් ඕනෑම දෙයක්, ස්ථාපන අවස්ථාවේදී ප්‍රතික්ෂේප කරනු ලැබේ.
+
+එබැවින් `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme`, සහ `omarchy-c++-theme` යන සියල්ල කිසිදු ගැටළුවක් නොමැතිව ස්ථාපනය වේ.
+
+[omarchy-site repo](https://github.com/omacom-io/omarchy-site) එකට pull request එකක් යැවීමෙන් ඔබේ තේමාව [අමතර තේමා පිටුවට](https://omarchy.org/themes/) එක් කරවා ගත හැකිය.
+
+### ස්ථාපනය කළ තේමාවක අඩංගු විය හැක්කේ කුමක්ද
+
+වෙනත් කෙනෙකුගේ තේමාවක් ස්ථාපනය කිරීමෙන් වෙනස් විය යුත්තේ ඔබේ desktop එකේ පෙනුම මිස, එය ධාවනය කරන්නේ කුමක්ද යන්න නොවේ. එබැවින් Omarchy තේමා වර්ග දෙකට වෙනස් ලෙස සලකයි:
+
+- `~/.config/omarchy/themes` තුළ **ඔබ විසින්ම ලියන තේමාවක** ඔබට කැමති ඕනෑම දෙයක් අඩංගු විය හැකිය. එය ඔබේ යන්ත්‍රය සහ ඔබේ ගොනුව වන අතර, Omarchy ඒ සියල්ල යොදයි.
+- `omarchy theme install` සමඟ **වෙනත් කෙනෙකුගේ repo එකකින් ස්ථාපනය කළ තේමාවක්** වර්ණ වන සියල්ල රඳවා ගන්නා අතර, ඔබේ යන්ත්‍රයේ code ධාවනය කරන ගොනු අතලොස්ස අහිමි වේ.
+
+ස්ථාපනය කළ තේමාවකින් ඉවත් කරන්නේ කුමක්ද, සහ ඇයි:
+
+| ගොනුව | එය ඉවත් කරන්නේ ඇයි |
+| --- | --- |
+| ඕනෑම `.lua` ගොනුවක් | තේමාවක `hyprland.lua` යනු ඔබ log in වන විට ඔබේ compositor එක ධාවනය කරන Lua වේ |
+| terminal configs (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | terminal config එකක් ඔබේ terminal එක ආරම්භ කරන program එක නම් කරයි |
+| `vscode.json` | එය ස්ථාපනය කිරීමට VSCode extension එකක් නම් කරයි |
+
+තේමාවේ `theme.toml` එකක් නැත්නම්, අනෙක් සියල්ල තේමා කතුවරයා ලියූ ආකාරයටම හරියටම ක්‍රියා කරයි: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, පසුබිම්, previews, සහ ඕනෑම icons, cursors, screensaver සහ fonts යන සියල්ල රඳවා ගනු ලැබේ. ඉවත් කළ දේ පමණක් ඔබේ යන්ත්‍රයේ `colors.toml` වලින් නැවත ජනනය වේ. එබැවින් ඔබ තේමාවක් බෙදා හරින්නේ නම්, එය එම ගොනු වටා ගොඩනඟන්න එපා. ඒ වෙනුවට එම පෙනුමම `theme.toml` එකක තබන්න, එවිට ඒවා එය ස්ථාපනය කරන සෑම කෙනෙකුටම ක්‍රියා කරයි.
+
+Omarchy එම වර්ග දෙක වෙන්කර හඳුනා ගන්නේ තේමාව තුළ එහිම git repo එකක් තිබේද යන්නෙන් වන අතර, `omarchy theme install` එය clone කරන විට ඉතිරි කරන්නේ එයයි.
+
+## සම්පූර්ණ තේමාව සඳහා එක් ගොනුවක්
+
+`theme.toml` එකක සියල්ල අඩංගු විය හැකිය: වර්ණ, terminals කොතරම් පාරදෘශ්‍යද යන්න, කවුළුවල සැකැස්ම, හිඩැස්, කොන්, සෙවනැලි, animations, titlebars සහ පින්තූර රාමු, තීරුව, මෙනුව සහ පැනල, mouse cursors, සහ About හි logo එක. එයට තීරුව, dock එක සහ desktop එකේ icons සකස් කිරීමටද හැකිය, සහ ඔබ වෙනත් තේමාවකට මාරු වන විට ඔබේ ඒවා නැවත පැමිණේ. එවිට එහි අසල ඇත්තේ පින්තූර පමණක් වන අතර, පැරණි ගොනු නොසලකා හරිනු ලැබේ. එයට තේමාවේ light සහ dark අනුවාදයක්ද අඩංගු විය හැකිය:
+
+```toml
+[theme]
+mode = "dark"
+
+[hyprland]
+rounding = 12
+
+[terminal]
+opacity = 0.92
+
+[dark.colors]
+background = "#1a1b26"
+foreground = "#a9b1d6"
+accent = "#7aa2f7"
+# and the rest of the palette
+
+[light.colors]
+background = "#e1e2e7"
+foreground = "#3760bf"
+accent = "#2e7de9"
+# and the rest of the palette
+```
+
+`omarchy theme mode light` සහ `omarchy theme mode dark` සමඟ ඒවා අතර මාරු වන්න. [සෑම සැකසුමක්ම මෙහි ලැයිස්තුගත කර ඇත](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md#themetoml).
