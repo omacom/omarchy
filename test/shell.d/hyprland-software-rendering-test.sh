@@ -268,6 +268,7 @@ local function merge(target, source)
 end
 hl = setmetatable({
   get_windows = function() return {} end,
+  get_monitors = function() return {} end,
   plugin = { load = function() end },
   config = function(config) merge(values, config) end,
   get_config = function(key)
@@ -280,6 +281,7 @@ hl = setmetatable({
 }, { __index = function() return function() end end })
 
 require("default.hypr.helpers")
+o.workspaces = { identities = function() return {} end }
 hl.config({ animations = { enabled = true }, decoration = { blur = { enabled = false }, shadow = { enabled = false } } })
 require("default.hypr.software-rendering")
 omarchy_default_bindings = false

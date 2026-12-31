@@ -1,5 +1,6 @@
 pragma Singleton
 import QtQuick
+import Quickshell
 import Quickshell.Networking
 
 QtObject {
@@ -11,7 +12,19 @@ QtObject {
   property int checks: 0
   function checkConnectivity() { checks++ }
 
-  property var devices: ({ values: [wifi] })
+  // NETWORK_TEST_NO_ADAPTER=1 removes the Wi-Fi device, modeling an iwlwifi
+  // probe failure or a wired-only desktop. NETWORK_TEST_WIRED_DISCONNECTED=1
+  // adds an unplugged wired interface.
+  property bool noAdapter: Quickshell.env("NETWORK_TEST_NO_ADAPTER") === "1"
+  property bool wiredDisconnected: Quickshell.env("NETWORK_TEST_WIRED_DISCONNECTED") === "1"
+  property var devices: ({
+    values: (noAdapter ? [] : [wifi]).concat(wiredDisconnected ? [wired] : [])
+  })
+  property QtObject wired: QtObject {
+    property int type: DeviceType.Wired
+    property string name: "test-eth"
+    property bool connected: false
+  }
   property QtObject wifi: QtObject {
     property int type: DeviceType.Wifi
     property string name: "test-wifi"
