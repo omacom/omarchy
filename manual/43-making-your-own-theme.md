@@ -4,7 +4,7 @@ A theme is a folder in `~/.config/omarchy/themes`. Its heart is one file of colo
 
 There are three ways to make one:
 
-- **With an agent.** Choose _Vibe Studios > Theme_ in the agents panel, open Theme Studio from the app launcher, or run `omarchy studio theme`, and describe a look, a mood, or a place. Theme Studio draws the theme as a desktop while your agent works on it. Click the desktop to see the menu and panels, and again to see only the wallpaper, change any color or wallpaper yourself, and press _Apply theme_ when you like it. Tick _A full theme_ to get one with everything a theme can hold: light and dark, window corners, gaps and borders, animations, see-through terminals, menus, cursors, and logos. _In this theme_ shows what a theme has and adds what it lacks, so a simple one can grow later.
+- **With an agent.** Choose _Vibe Studios > Theme_ in the agents panel, open Theme Studio from the app launcher, or run `omarchy studio theme`, and describe a look, a mood, or a place. Theme Studio draws the theme as a desktop while your agent works on it. Switch it between windows, the menu and panels, and only the wallpaper, change any color or wallpaper yourself, and press _Apply theme_ when you like it. Choose _Full theme_ to get one with everything a theme can hold: light and dark, window corners, gaps and borders, animations, see-through terminals, menus, cursors, and logos. _Add to this theme_ adds what a theme lacks, so a simple one can grow later.
 - **By hand.** Copy one of the existing themes as a base (look in `/usr/share/omarchy/themes`), then tweak to your delight.
 - **With Aether.** The included Aether application lets you create a new theme using a lovely GUI to play with colors and search for backgrounds. Start it from the apps grid on `Super + Alt + Space`.
 
@@ -38,7 +38,7 @@ A theme can go beyond colors and bring its own of each. They show while your the
 
 - `icons/` holds app icons, laid out like [an icon set](39-themes.md). To use a set Omarchy already has, name it in `theme.toml` instead: `name = "Cutout"` under `[icons]`. With both, your icons go over that set.
 - `cursors/` holds mouse cursors, laid out like a cursor set.
-- `screensaver/` holds a looping movie (`screensaver.mp4` or `screensaver.webm`) or a `screensaver.frag` shader for the graphics card to draw. Open _Preview screensaver_ in Theme Studio to watch it without applying the theme. Movies play silently. Studio can only preview shaders that ship with Omarchy.
+- `screensaver/` holds a looping movie (`screensaver.mp4` or `screensaver.webm`) or a `screensaver.frag` shader for the graphics card to draw. In Theme Studio, select _Screensaver_ below the desktop to watch it without applying the theme. Movies play silently. Studio can only preview shaders that ship with Omarchy.
 - `fonts/` holds fonts for the bar, menus and notifications. `family`, the font's name, and `file`, its file in the folder, pick one: under `[font]` in `shell.toml` for a theme with a `colors.toml`, or under `[shell.font]` for one with a `theme.toml`, which holds the whole theme and takes the place of `colors.toml`. The terminal keeps the font people picked, unless a `theme.toml` has a `font` under `[terminal]`.
 
 ### Theming apps Omarchy doesn't cover

@@ -319,6 +319,7 @@ Item {
     WlrLayershell.namespace: "omarchy-voice"
     mask: Region {
       item: effectLoader.item ? effectLoader.item.stopHitArea : null
+      Region { item: effectLoader.item && effectLoader.item.openHitArea ? effectLoader.item.openHitArea : null }
       Region { item: commandPreview.visible ? commandPreview : null }
       Region { item: replyPreview.visible ? replyPreview : null }
     }

@@ -12,6 +12,7 @@
   --rainbow: var(--border-hi), var(--border-hi);
   --scanlines: linear-gradient(transparent, transparent);
   --title-shadow: transparent;
+  --dim: color-mix(in srgb, var(--foreground) 75%, var(--background));
 }
 #topbar::after, #splitter::before { animation: none; }
 .new-card { animation: none; border-color: var(--border-hi); }
@@ -22,28 +23,29 @@
   font: inherit; font-size: 13px; font-weight: 700; color: var(--ink); background: var(--surface-hi);
   border: 0; border-radius: 2px; padding: 3px 8px; min-width: 0; outline-offset: 2px;
 }
-#stage { display: flex; flex-direction: column; background: var(--surface-deep); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent; }
-#theme-stage { display: flex; flex-direction: column; gap: 14px; padding: 16px; margin: auto; width: min(100%, calc((100vh - 440px) * 16 / 9)); min-width: min(100%, 560px); }
-#new-stage { flex: 1; display: grid; place-items: center; padding: 24px; text-align: center; }
+#stage { background: var(--surface-deep); container-type: size; }
+/* The picture stays put and the controls scroll under it, so every change is seen as it is made. */
+#theme-stage {
+  --desk: calc(max(100cqh - 400px, 52cqh) * 16 / 9);
+  height: 100%; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent;
+  display: flex; flex-direction: column; gap: 18px; padding: 0 max(16px, calc((100cqw - max(var(--desk), 900px)) / 2)) 20px;
+}
+#pin { position: sticky; top: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; padding: 16px 0 10px; background: var(--surface-deep); border-bottom: 1px solid var(--border); }
+#pin > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+#new-stage { height: 100%; overflow-y: auto; display: grid; place-items: center; padding: 24px; text-align: center; }
 
 /* The theme on the desktop of the stock themes' preview.png: Neovim, btop, eza and
    Folio, tiled with Hyprland's gaps and borders under a see-through bar. Sizes
    follow its width, so it is one picture at any size; only the text is a little
    larger than life, to be read at this scale. */
 #desk {
-  position: relative; aspect-ratio: 16 / 9; width: 100%; overflow: hidden; container-type: inline-size;
+  position: relative; aspect-ratio: 16 / 9; width: min(100%, var(--desk)); margin: 0 auto; flex-shrink: 0; overflow: hidden; container-type: inline-size;
   background: var(--t-darker_background) center / cover; border: 1px solid var(--shadow);
 }
 #desk > * { position: absolute; font: 0.8cqw/1.06cqw var(--font); color: var(--t-foreground); }
 #desk b { font-weight: 700; }
 #desk { cursor: pointer; user-select: none; }
 #desk:not([data-shows="windows"]) .d-win, #desk:not([data-shows="menu"]) :is(.d-menu, .d-panel, .d-note) { display: none; }
-#desk:hover::after {
-  content: 'Show the menu and panels'; position: absolute; left: 50%; top: 50%; translate: -50% -50%; padding: 6px 12px;
-  font: 13px var(--font); color: var(--t-foreground); background: var(--t-background); border: 1px solid var(--t-accent);
-}
-#desk[data-shows="menu"]:hover::after { content: 'Show the wallpaper'; top: auto; bottom: 0; }
-#desk[data-shows="wallpaper"]:hover::after { content: 'Show the windows'; top: auto; bottom: 0; }
 
 .d-bar { inset: 0 0 auto; height: 2.03cqw; padding: 0 0.8cqw; display: flex; align-items: center; justify-content: space-between; }
 #desk .d-bar { color: var(--bar-text, var(--t-foreground)); }
@@ -121,51 +123,70 @@
 
 .strip-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; color: var(--dim); font-size: 11.5px; }
 .strip-head strong { color: var(--ink); font-size: 12px; }
-#swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px 6px; }
-.swatch { position: relative; cursor: pointer; font-size: 10px; line-height: 1.3; color: var(--dim); min-width: 0; }
-.swatch i { display: block; height: 24px; border: 1px solid var(--border-hi); margin-bottom: 3px; }
-.swatch span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.swatch input { position: absolute; left: 0; top: 0; width: 100%; height: 24px; opacity: 0; cursor: pointer; }
-.swatch:hover i, .swatch input:focus-visible + i { outline: 2px solid var(--ink); }
-.swatch.bad span { color: var(--bad); font-weight: 700; }
-.swatch.bad span::before { content: "⚠ "; }
-#looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 18px; font-size: 11.5px; color: var(--dim); }
-#looks label { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
-#looks input[type="range"] { grid-column: 1 / 3; width: 100%; accent-color: var(--accent); }
+#swatches { isolation: isolate; display: flex; flex-wrap: wrap; gap: 10px 12px; font-size: 10.5px; line-height: 1.3; color: var(--dim); }
+.family { flex: var(--n) 1 calc(var(--n) * 22px); min-width: 7ch; max-width: calc(var(--n) * 80px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.family div { display: flex; margin-bottom: 4px; border: 1px solid var(--border-hi); }
+.swatch { position: relative; flex: 1; height: 36px; cursor: pointer; }
+.swatch i { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; }
+.swatch input { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.swatch:hover i, .swatch input:focus-visible + i { z-index: 1; outline: 2px solid var(--ink); }
+.swatch.bad i { z-index: 1; outline: 2px solid var(--bad); }
+.swatch.bad i::after { content: "⚠"; padding: 0 3px; color: var(--bad); background: var(--surface-deep); }
+#looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px 18px; font-size: 11.5px; color: var(--dim); }
+#looks label { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; align-content: start; align-items: center; }
+#looks :is(input, select) { cursor: pointer; }
 #looks output { color: var(--ink); }
-#looks select { font: inherit; color: var(--ink); background: var(--surface-hi); border: 0; padding: 2px 4px; }
-#theme-saver summary { color: var(--ink); font-size: 12px; font-weight: 700; cursor: pointer; }
-#theme-saver summary:hover { color: var(--accent); }
-#stage:has(#theme-saver[open]) { container-type: size; }
-#saver-preview {
-  width: min(100%, 640px, (100cqh - 54px) * 16 / 9); aspect-ratio: 16 / 9; margin: 8px auto 0; display: grid; place-items: center;
-  background: black; color: white; font-size: 13px; text-align: center;
-}
-#saver-preview :is(canvas, video) { width: 100%; height: 100%; object-fit: cover; }
-#elements { display: flex; flex-wrap: wrap; gap: 6px; }
-#elements > * { padding: 3px 9px; font-size: 11.5px; border: 1px solid var(--border); color: var(--ink); }
-#elements button { color: var(--dim); background: none; border-style: dashed; border-color: var(--border-hi); }
-#elements button:hover { background: var(--accent); color: var(--background); }
-#modes { display: flex; gap: 6px; }
-#modes button { padding: 3px 12px; font-size: 11.5px; background: var(--surface); color: var(--dim); border: 1px solid var(--border); }
-#modes button.on { color: var(--ink); border-color: var(--accent); }
-#full-theme { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 16px; font-size: 12.5px; cursor: pointer; }
+#looks select { grid-column: 1 / 3; font: inherit; color: var(--ink); border: 0; padding: 2px 8px; }
+#looks input { appearance: none; background: var(--plate); box-shadow: inset 0 0 0 1px var(--border-hi); }
+#looks input[type="range"] { grid-column: 1 / 3; width: 100%; height: 6px; margin: 6px 0; }
+#looks input[type="range"]::-webkit-slider-thumb { appearance: none; width: 10px; height: 18px; border-radius: 2px; background: var(--accent); }
+#looks input[type="checkbox"] { width: 34px; height: 18px; padding: 3px; }
+#looks input[type="checkbox"]::before { content: ''; display: block; width: 12px; height: 12px; background: var(--dim); }
+#looks input[type="checkbox"]:checked::before { margin-left: 16px; background: var(--accent); }
+#elements { display: flex; flex-wrap: wrap; gap: 8px 6px; }
+#elements > * { padding: 3px 9px; font-size: 11.5px; }
+#pin .seg { background: var(--background); }
+#shows { flex-wrap: wrap; }
+@container (width < 390px) { #shows button { padding-inline: 5px; font-size: 11px; } }
+#desk #saver-preview { inset: 0; display: grid; place-items: center; background: black; color: white; font: 13px/1.5 var(--font); text-align: center; }
+#desk:not([data-shows="screensaver"]) #saver-preview { display: none; }
+#saver-preview :is(canvas, video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#scope { width: max-content; margin: 0 auto 10px; }
+#new-card #scope-hint { display: block; font-size: 11.5px; }
 .locked :is(#looks, #elements button) { pointer-events: none; opacity: 0.55; }
 .locked .swatch input, .locked .wall button { pointer-events: none; }
 .locked .wall button { opacity: 0.55; }
 
-.walls { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.walls { display: flex; align-items: flex-start; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+#wallpapers, #candidates { display: contents; }
+#candidates:not(:empty)::before { content: "To pick from"; height: 81px; box-sizing: border-box; writing-mode: vertical-rl; rotate: 180deg; text-align: center; white-space: nowrap; font-size: 10px; color: var(--dim); border-right: 1px solid var(--border-hi); padding-right: 6px; }
 .wall { position: relative; flex: 0 0 144px; }
 .wall img { display: block; width: 144px; height: 81px; object-fit: cover; background: var(--surface); border: 2px solid var(--border); cursor: pointer; }
 .wall.on img { border-color: var(--accent); }
-.wall button { position: absolute; bottom: 5px; padding: 1px 6px; font-size: 10.5px; background: var(--surface); color: var(--ink); border: 1px solid var(--border-hi); }
-.wall button:hover { background: var(--accent); color: var(--background); }
+.wall button { position: absolute; bottom: 7px; padding: 1px 6px; font-size: 10.5px; }
 .wall [data-do="first"] { left: 5px; }
 .wall [data-do="drop"], .wall [data-do="pick"] { right: 5px; }
+@media (hover: hover) { .wall:not(:hover, :focus-within) :is([data-do="first"], [data-do="drop"]) { opacity: 0; } }
 #problems { border: 1px solid var(--warn); padding: 9px 12px; font-size: 12px; display: flex; gap: 14px; align-items: center; justify-content: space-between; }
 #problems ul { padding-left: 16px; min-width: 0; overflow-wrap: anywhere; }
 #problems button { flex-shrink: 0; padding: 4px 10px; font-size: 11.5px; }
-#stage-toast { position: fixed; z-index: 9; }
+#stage-toast { z-index: 9; }
+
+/* An idea is a paint chip in its own colors. */
+#new-card { width: min(640px, 100%); }
+.idea-chips { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+#new-card .idea-chip { --face: var(--bg); --hi: transparent; position: relative; height: 76px; padding: 10px 12px; color: var(--fg); font-weight: 700; text-align: left; display: flex; align-items: flex-start; overflow: hidden; }
+.idea-chip::before { content: none; }
+.idea-chip::after { content: ''; position: absolute; inset: auto 12px 12px; height: 14px; background: linear-gradient(90deg, var(--a) 25%, var(--b) 0 50%, var(--c) 0 75%, var(--d) 0); }
+
+/* Before the first prompt the chat is only a few things to say, right above where they are typed. */
+.chat-empty.hint { margin: auto 0 0; padding: 0; background: none; border: 0; box-shadow: none; color: var(--dim); }
+@media (max-width: 959px) {
+  #sidebar:has(.chat-empty.hint, #chat-log:empty) { height: auto; min-height: 0; }
+  .chat-empty.hint .quick-prompts { flex-direction: row; flex-wrap: wrap; margin-top: 8px; }
+  #splitter:has(+ #sidebar :is(.chat-empty.hint, #chat-log:empty)) { pointer-events: none; }
+  #new-card .idea-chip { height: 60px; }
+}
 </style>
 </head>
 <body>
@@ -188,46 +209,47 @@
         <div class="new-card" id="new-card">
           <h2>New theme</h2>
           <p>Describe a look, a mood, a place, or a picture. The colors show up here as soon as the agent picks them, and nothing changes on your desktop until you apply the theme.</p>
-          <div class="idea-chips">
-            <button class="idea-chip key" data-idea="A foggy Nordic harbor at dawn: muted blues and grays with one rust accent">Foggy harbor</button>
-            <button class="idea-chip key" data-idea="A Kyoto tea house at night: dark wood, moss green, and warm paper lanterns">Tea house</button>
-            <button class="idea-chip key" data-idea="A light theme like an old field guide: cream paper, ink, and botanical greens">Field guide</button>
-            <button class="idea-chip key" data-idea="An amber phosphor terminal in a dim 1970s control room">Control room</button>
-            <button class="idea-chip key" data-idea="High desert after sunset: deep plum sky, terracotta, and sage">High desert</button>
-            <button class="idea-chip key" data-idea="A light theme like a Greek island at noon: white walls, sea blue, and bougainvillea">Greek noon</button>
+          <div class="seg" id="scope">
+            <button class="active" aria-pressed="true" data-hint="A palette for every app, and wallpapers to match">Colors</button>
+            <button aria-pressed="false" data-hint="Also light and dark, windows, animations, menus, cursors, and logos">Full theme</button>
           </div>
-          <label id="full-theme"><input type="checkbox"> A full theme: light and dark, windows, animations, menus, cursors, and logos</label>
+          <p id="scope-hint">A palette for every app, and wallpapers to match</p>
+          <div class="idea-chips">
+            <button class="idea-chip key" style="--bg:#1c232b;--fg:#c3ccd4;--a:#4f6272;--b:#6f8ba3;--c:#93a7b3;--d:#b4552d" data-idea="A foggy Nordic harbor at dawn: muted blues and grays with one rust accent">Foggy harbor</button>
+            <button class="idea-chip key" style="--bg:#1a1512;--fg:#e6d8bd;--a:#5d7a45;--b:#8c5a3c;--c:#d9a441;--d:#b3402e" data-idea="A Kyoto tea house at night: dark wood, moss green, and warm paper lanterns">Tea house</button>
+            <button class="idea-chip key" style="--bg:#f3ecd9;--fg:#2f2a22;--a:#4f7a3a;--b:#8aa35b;--c:#3d5a73;--d:#a8442f" data-idea="A light theme like an old field guide: cream paper, ink, and botanical greens">Field guide</button>
+            <button class="idea-chip key" style="--bg:#120c04;--fg:#ffb000;--a:#7a4a00;--b:#cc7a00;--c:#ff8c00;--d:#ffd27a" data-idea="An amber phosphor terminal in a dim 1970s control room">Control room</button>
+            <button class="idea-chip key" style="--bg:#241a2b;--fg:#e8d5c4;--a:#6d4a7d;--b:#c4623f;--c:#e0a05a;--d:#8fa382" data-idea="High desert after sunset: deep plum sky, terracotta, and sage">High desert</button>
+            <button class="idea-chip key" style="--bg:#fbfaf5;--fg:#1d3557;--a:#1f6fb5;--b:#4fb3d9;--c:#f2c14e;--d:#d6336c" data-idea="A light theme like a Greek island at noon: white walls, sea blue, and bougainvillea">Greek noon</button>
+          </div>
         </div>
         <p id="new-wait" class="hidden"><span class="dot busy"></span> Picking the first colors…</p>
       </div>
 
       <div id="theme-stage" class="hidden">
-        <div id="modes"><button data-view="light">Light</button><button data-view="dark">Dark</button></div>
-        <div id="desk" data-shows="windows"></div>
+        <div id="pin">
+          <div id="desk" data-shows="windows"></div>
+          <div>
+            <div class="seg" id="shows"><button class="active" data-shows="windows">Windows</button><button data-shows="menu">Menu</button><button data-shows="wallpaper">Wallpaper</button><button id="show-saver" class="hidden" data-shows="screensaver">Screensaver</button></div>
+            <div class="seg" id="modes"><button data-view="light">Light</button><button data-view="dark">Dark</button></div>
+          </div>
+        </div>
         <div id="problems" class="hidden"><ul></ul><button class="key" id="btn-fix">Ask agent to fix</button></div>
         <section>
           <div class="strip-head"><strong>Colors</strong><span id="colors-hint">Click a color to change it</span></div>
           <div id="swatches"></div>
         </section>
+        <section>
+          <div class="strip-head"><strong>Wallpapers</strong><span>Click to preview; the first is shown when the theme is applied</span></div>
+          <div class="walls"><div id="wallpapers"></div><div id="candidates"></div></div>
+        </section>
         <section id="looks-section">
           <div class="strip-head"><strong>Windows and terminals</strong><span>Ask the agent for anything finer</span></div>
           <div id="looks"></div>
         </section>
-        <section>
-          <div class="strip-head"><strong>In this theme</strong><span id="elements-hint"></span></div>
+        <section id="elements-section">
+          <div class="strip-head"><strong>Add to this theme</strong><span>The agent makes it</span></div>
           <div id="elements"></div>
-        </section>
-        <details id="theme-saver" class="hidden">
-          <summary>Preview screensaver</summary>
-          <div id="saver-preview" role="status"></div>
-        </details>
-        <section>
-          <div class="strip-head"><strong>Wallpapers</strong><span>Click to preview; the first is shown when the theme is applied</span></div>
-          <div class="walls" id="wallpapers"></div>
-        </section>
-        <section id="candidates-section">
-          <div class="strip-head"><strong>More to pick from</strong></div>
-          <div class="walls" id="candidates"></div>
         </section>
       </div>
       <div id="stage-toast"><span class="dot"></span><span id="toast-text"></span></div>
@@ -283,10 +305,10 @@
     newHint: 'Describe the look you want…',
     editHint: 'Warmer, calmer, more contrast, other wallpapers…',
     sendLabel: 'Send ↵',
-    prompt: text => (activeItem === '__new__' && $('full-theme').firstElementChild.checked ? `${text}\n\nMake it a full theme.` : text),
+    prompt: text => (activeItem === '__new__' && $('scope').lastElementChild.classList.contains('active') ? `${text}\n\nMake it a full theme.` : text),
     emptyChat: key => (key === '__new__'
-      ? `<div class="chat-empty"><strong>Make a theme</strong>Say what it should feel like, or start from one of the ideas.</div>`
-      : `<div class="chat-empty"><strong>Change ${esc(findTheme(key)?.title || key)}</strong>Say what should be different, or change it yourself beside this.
+      ? ''
+      : `<div class="chat-empty hint">Say what should be different, or change it yourself.
           <div class="quick-prompts">${chip('Make it warmer')}${chip('Make it calmer, with less saturated colors')}${chip('Find other wallpapers to pick from')}</div></div>`),
   };
 
@@ -300,9 +322,13 @@
   }
 
   // ---- Stage ----------------------------------------------------------------
-  const ORDER = ['background', 'dark_background', 'darker_background', 'lighter_background', 'selection', 'muted',
-    'foreground', 'dark_foreground', 'light_foreground', 'bright_foreground', 'accent',
-    ...['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'magenta', 'brown'].flatMap(c => [c, `bright_${c}`])];
+  const FAMILIES = [
+    ['background', ['darker_background', 'dark_background', 'background', 'lighter_background', 'selection', 'muted']],
+    ['text', ['dark_foreground', 'foreground', 'light_foreground', 'bright_foreground']],
+    ['accent', ['accent']],
+    ...['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'magenta', 'brown'].map(c => [c, [c, `bright_${c}`]]),
+  ];
+  const ORDER = FAMILIES.flatMap(([, keys]) => keys);
   let shownMode = '';           // light or dark, of a theme with both
   let shownWallpaper = null;    // the exact file and collection, or the first wallpaper
   let problems = [];
@@ -430,7 +456,8 @@
     + win('d-nvim', nvim()) + win('d-btop', btop()) + win('d-term', listing()) + win('d-folio active', folio())
     + `<div class="d-menu framed" data-surface="menu"><div style="opacity:0.6">Go…</div>${MENU.map(([code, name], i) => `<div class="row${i ? '' : ' on framed'}">${icon(code)}  ${name}</div>`).join('')}</div>`
     + `<div class="d-panel framed" data-surface="popups">${b('Audio')}<br>Output<u></u>Input<u></u></div>`
-    + `<div class="d-note framed" data-surface="notifications">${b('Theme Studio')}<br>Notifications look like this</div>`;
+    + `<div class="d-note framed" data-surface="notifications">${b('Theme Studio')}<br>Notifications look like this</div>`
+    + `<div id="saver-preview" role="status"></div>`;
 
   // The bar has no background, so the shell picks its text to suit the wallpaper.
   let barAsked = '';
@@ -539,12 +566,14 @@
 
   function renderSwatches({ settings: { colors = {} } }) {
     const keys = Object.keys(colors).filter(key => /^[a-z0-9_]+$/.test(key) && /^#[0-9a-f]{6}$/i.test(colors[key]));
-    keys.sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
     const box = $('swatches');
     // Keep the inputs while the keys are the same: one may have its picker open.
     if (box.dataset.keys !== keys.join()) {
       box.dataset.keys = keys.join();
-      box.innerHTML = keys.map(key => `<label class="swatch" title="${key}"><input type="color" data-color="${key}" aria-label="${key}"><i></i><span>${key.replaceAll('_', ' ')}</span></label>`).join('');
+      const families = FAMILIES.map(([name, of]) => [name, of.filter(key => keys.includes(key))]);
+      families.push(['other', keys.filter(key => !ORDER.includes(key))]);
+      box.innerHTML = families.filter(([, of]) => of.length).map(([name, of]) => `<div class="family" style="--n:${of.length}"><div>${of.map(key =>
+        `<label class="swatch" title="${key.replaceAll('_', ' ')}"><input type="color" data-color="${key}" aria-label="${key}"><i></i></label>`).join('')}</div>${name}</div>`).join('');
     }
     for (const input of box.querySelectorAll('input')) {
       const key = input.dataset.color;
@@ -564,11 +593,10 @@
     const draw = (images, picked) => images.map((image, i) => `
       <div class="wall${image === shown ? ' on' : ''}" data-name="${esc(image.name)}">
         <img src="${esc(wallpaperUrl(image, picked, true))}" alt="${esc(baseName(image.name))}" title="${esc(baseName(image.name))}">
-        ${picked ? `${i ? '<button data-do="first">Make first</button>' : ''}<button data-do="drop" title="Take out of the theme">×</button>` : '<button data-do="pick">+ Add</button>'}
+        ${picked ? `${i ? '<button class="key" data-do="first">Make first</button>' : ''}<button class="key" data-do="drop" title="Take out of the theme">×</button>` : '<button class="key" data-do="pick">+ Add</button>'}
       </div>`).join('');
     $('wallpapers').innerHTML = draw(view.wallpapers, true) || '<span class="dim">None yet</span>';
     $('candidates').innerHTML = draw(view.candidates, false);
-    $('candidates-section').classList.toggle('hidden', !view.candidates.length);
   }
 
   function renderLooks(theme, view) {
@@ -576,7 +604,7 @@
     const box = $('looks');
     if (!box.innerHTML) {
       box.innerHTML = Object.entries(LOOKS).map(([name, [label, , kind, max, step]]) => (typeof kind === 'object'
-        ? `<label>${label}<select data-look="${name}">${Object.entries(kind).map(([value, text]) => `<option value="${value}">${text}</option>`).join('')}</select></label>`
+        ? `<label>${label}<select class="key" data-look="${name}">${Object.entries(kind).map(([value, text]) => `<option value="${value}">${text}</option>`).join('')}</select></label>`
         : kind === undefined
           ? `<label>${label}<input type="checkbox" data-look="${name}"></label>`
           : `<label>${label}<output></output><input type="range" data-look="${name}" min="${kind}" max="${max}" step="${step}"></label>`)).join('');
@@ -614,29 +642,27 @@
   let elementsHtml = '';
   function renderElements(theme, view) {
     const missing = ELEMENTS.filter(([, has]) => !has(theme, name => setting(view, name, null)));
-    const html = ELEMENTS.map(element => (missing.includes(element)
-      ? `<button data-ask="Add ${element[2]}.">+ ${element[0]}</button>`
-      : `<span>✓ ${element[0]}</span>`)).join('')
-      + (missing.length > 1 ? `<button data-ask="Make it a full theme. It still needs ${missing.map(([, , ask]) => ask).join('; ')}.">+ Everything missing</button>` : '');
+    const html = missing.map(element => `<button class="key" data-ask="Add ${element[2]}.">+ ${element[0]}</button>`).join('')
+      + (missing.length > 1 ? `<button class="key" data-ask="Make it a full theme. It still needs ${missing.map(([, , ask]) => ask).join('; ')}.">+ Everything missing</button>` : '');
     // Drawn anew only when it changes, or a click in progress would be lost.
     if (html !== elementsHtml) $('elements').innerHTML = elementsHtml = html;
-    $('elements-hint').textContent = missing.length ? 'Click one to have the agent add it' : 'It has everything a theme can hold';
+    $('elements-section').classList.toggle('hidden', !missing.length);
   }
 
-  // Keep a movie or a GPU context only while someone is looking at it.
-  const saver = $('theme-saver');
+  // Keep a movie or a GPU context only while the screensaver is on screen.
   const preview = $('saver-preview');
-  let visibleSaver = false, showingSaver, saverController;
+  let showingSaver, saverController;
   async function renderSaver() {
     const scene = findTheme(activeItem)?.saver;
-    saver.classList.toggle('hidden', !scene);
-    if (!scene) saver.open = false;
-    const url = scene && saver.open && visibleSaver && !document.hidden
+    const selected = $('desk').dataset.shows === 'screensaver';
+    $('show-saver').classList.toggle('hidden', !scene);
+    if (selected && !scene) return show('windows');
+    const url = selected && !document.hidden
       ? `/theme-saver?${new URLSearchParams({ theme: activeItem, v: scene.v })}` : '';
     if (showingSaver === url) return;
     showingSaver = url;
     saverController?.abort();
-    preview.replaceChildren();
+    preview.textContent = url ? 'Loading…' : '';
     if (!url) return;
     saverController = new AbortController();
     const { signal } = saverController;
@@ -656,8 +682,8 @@
           video.load();
         }, { once: true });
         video.src = url;
-        preview.append(video);
         await video.play();
+        if (!signal.aborted) preview.replaceChildren(video);
       } else {
         const response = await fetch(url, { signal });
         if (!response.ok) throw new Error('Missing screensaver');
@@ -669,26 +695,18 @@
         if (signal.aborted) return;
         const canvas = document.createElement('canvas');
         canvas.addEventListener('webglcontextlost', () => failed('WebGL is unavailable.'), { signal });
-        preview.append(canvas);
         await drawShader(canvas, shader, signal, missingImage);
+        if (!signal.aborted) preview.replaceChildren(canvas);
       }
     } catch {
       failed(scene.kind === 'frag' ? 'This preview needs WebGL 2 and a supported shader.' : 'This video could not be played in Studio.');
     }
   }
-  new IntersectionObserver(entries => {
-    visibleSaver = entries.at(-1).isIntersecting;
-    renderSaver();
-  }).observe(preview);
-  saver.addEventListener('toggle', () => {
-    if (saver.open) saver.scrollIntoView({ block: 'nearest' });
-    renderSaver();
-  });
   document.addEventListener('visibilitychange', renderSaver);
 
   function renderModes(theme) {
     $('modes').classList.toggle('hidden', Object.keys(theme.modes).length < 2);
-    for (const button of $('modes').children) button.classList.toggle('on', button.dataset.view === shownMode);
+    for (const button of $('modes').children) button.classList.toggle('active', button.dataset.view === shownMode);
   }
 
   function renderProblems() {
@@ -710,6 +728,8 @@
     }, 500);
   }
 
+  const colorsHint = () => { $('colors-hint').textContent = chatOf(activeItem).running ? 'The agent is working on them' : 'Click a color to change it'; };
+
   function update() {
     const theme = findTheme(activeItem);
     const running = Boolean(activeItem && chatOf(activeItem).running);
@@ -727,7 +747,7 @@
     $('theme-stage').classList.toggle('hidden', !theme);
     $('theme-stage').classList.toggle('locked', running);
     renderSaver();
-    $('colors-hint').textContent = running ? 'The agent is working on them' : 'Click a color to change it';
+    colorsHint();
     $('composer-path').textContent = `~/.config/omarchy/themes/${theme ? activeItem : '<new>'}`;
     if (theme) {
       const view = theme.modes[shownMode];
@@ -743,7 +763,7 @@
   }
 
   function openTheme(key) {
-    saver.open = false;
+    if ($('desk').dataset.shows === 'screensaver') show('windows');
     activeItem = findTheme(key) ? key : '__new__';
     shownMode = '';
     shownWallpaper = null;
@@ -807,6 +827,7 @@
     keys.slice(0, -1).reduce((at, key) => (at[key] ??= {}), view.settings)[keys.at(-1)] = lookValue(e.target);
     if (e.target.type === 'range') e.target.previousElementSibling.textContent = e.target.value;
     paintLook(view);
+    show('windows');
   });
   $('looks').addEventListener('change', e => change('set', { key: e.target.dataset.look, value: lookValue(e.target) }));
   $('elements').addEventListener('click', e => { if (e.target.dataset.ask) sendPrompt(e.target.dataset.ask); });
@@ -818,16 +839,27 @@
     update();
     checkSoon();
   });
+  function show(what) {
+    $('desk').dataset.shows = what;
+    for (const button of $('shows').children) button.classList.toggle('active', button.dataset.shows === what);
+    renderSaver();
+  }
+  $('shows').addEventListener('click', e => { if (e.target.dataset.shows) show(e.target.dataset.shows); });
+  // Leave motion opt-in when clicking through the desktop views.
   $('desk').addEventListener('click', () => {
-    const shows = ['windows', 'menu', 'wallpaper'];
-    $('desk').dataset.shows = shows[(shows.indexOf($('desk').dataset.shows) + 1) % 3];
+    const next = $('shows').querySelector('.active').nextElementSibling;
+    show(next && next !== $('show-saver') ? next.dataset.shows : 'windows');
   });
+  // The name and value of the color under the pointer, where the hint is.
+  $('swatches').addEventListener('pointerover', e => { if (e.target.dataset.color) $('colors-hint').textContent = `${e.target.dataset.color.replaceAll('_', ' ')} ${e.target.value}`; });
+  $('swatches').addEventListener('pointerleave', colorsHint);
   $('theme-stage').addEventListener('click', async e => {
     const wall = e.target.closest('.wall');
     if (!wall) return;
     const action = e.target.dataset.do;
     const name = wall.dataset.name;
     if (!action) {
+      if ($('desk').dataset.shows === 'screensaver') show('wallpaper');
       shownWallpaper = { name, picked: wall.parentElement === $('wallpapers') };
       update();
       return;
@@ -840,6 +872,14 @@
     }
   });
   $('btn-fix').addEventListener('click', () => sendPrompt(`Fix these problems with the theme:\n${problems.map(p => `- ${p}`).join('\n')}`));
+  $('scope').addEventListener('click', ({ target }) => {
+    if (!target.dataset.hint) return;
+    for (const button of $('scope').children) {
+      button.classList.toggle('active', button === target);
+      button.setAttribute('aria-pressed', button === target);
+    }
+    $('scope-hint').textContent = target.dataset.hint;
+  });
   $('new-card').addEventListener('click', e => { if (e.target.dataset.idea) sendPrompt(e.target.dataset.idea); });
   $('theme-select').addEventListener('change', e => openTheme(e.target.value));
   $('btn-new').addEventListener('click', () => openTheme('__new__'));
