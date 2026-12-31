@@ -508,6 +508,12 @@ ShellRoot {
     return targets.indexOf(String(requestedId || "")) !== -1
   }
 
+  function pluginCloneMayReadBattery(manifest) {
+    var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
+    var sourceId = metadata ? String(metadata.clonedFrom || "") : ""
+    return ["omarchy.voice", "omarchy.power", "omarchy.tailscale", "omarchy.dock"].indexOf(sourceId) !== -1
+  }
+
   function pluginOwnsTarget(pluginId, requestedId) {
     var caller = String(pluginId || "")
     if (!caller) return false
@@ -685,7 +691,8 @@ ShellRoot {
     return [
       allowOwnService ? "own-service" : "no-own-service",
       barCapabilities ? "bar" : "no-bar",
-      shell.manifestHasKind(manifest, "menu") ? "menu" : "no-menu"
+      shell.manifestHasKind(manifest, "menu") ? "menu" : "no-menu",
+      shell.pluginCloneMayReadBattery(manifest) ? "battery-screen" : "no-battery-screen"
     ].join("|")
   }
 
@@ -750,7 +757,7 @@ ShellRoot {
     var firstPartyServices = ({})
     var serviceIds = barCapabilities
       ? ["omarchy.battery", "omarchy.idle", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session", "omarchy.system-update"]
-      : ["omarchy.battery"]
+      : (shell.pluginCloneMayReadBattery(manifest) ? ["omarchy.battery"] : [])
     for (var i = 0; i < serviceIds.length; i++) {
       var serviceId = serviceIds[i]
       firstPartyServices[serviceId] = shell.pluginFirstPartyServiceFor(cacheKey, key, serviceId)
@@ -770,7 +777,7 @@ ShellRoot {
       _firstPartyServiceLookup: function(requestedId) {
         if (allowOwnService && shell.pluginOwnsTarget(key, requestedId))
           return shell.pluginServiceFor(key, requestedId)
-        if (requestedId === "omarchy.battery")
+        if (requestedId === "omarchy.battery" && shell.pluginCloneMayReadBattery(currentManifest()))
           return firstPartyServices[requestedId] || null
         return hasCurrentBarCapabilities() ? (firstPartyServices[requestedId] || null) : null
       },

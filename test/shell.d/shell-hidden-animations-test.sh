@@ -7,22 +7,137 @@ set -euo pipefail
 # shellcheck source=test/shell.d/base-test.sh
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-qml_matches() {
-  local file=$1
-  local pattern=$2
+run_node_test <<'JS'
+const fs = require('fs')
+const vm = require('vm')
+const strict = require('assert/strict')
 
-  grep -Eq "$pattern" < <(tr '\n\r\t' '   ' < "$file")
+const shellSource = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
+const extractFn = (name) => {
+  const m = shellSource.match(new RegExp(`^  function ${name}\\([^]*?^  \\}`, 'm'))
+  if (!m) throw new Error(`missing function ${name} in shell/shell.qml`)
+  return m[0]
 }
 
-qml_matches "$ROOT/shell/services/PluginFirstPartyServiceApi.qml" 'property +bool +screenOn: *true' ||
-  fail "PluginFirstPartyServiceApi exposes read-only battery screenOn state"
-qml_matches "$ROOT/shell/shell.qml" 'var allowed = \[[^]]*"omarchy\.battery"' ||
-  fail "pluginFirstPartyServiceFor allows omarchy.battery proxy"
-qml_matches "$ROOT/shell/shell.qml" 'api\.screenOn *= *Qt\.binding\(' ||
-  fail "pluginFirstPartyServiceFor binds screenOn on the battery proxy"
-qml_matches "$ROOT/shell/shell.qml" 'if *\( *requestedId *=== *"omarchy\.battery" *\) *return *firstPartyServices\[requestedId\] *\|\| *null' ||
-  fail "createScopedPluginShell exposes omarchy.battery screen state to non-bar plugins"
-pass "scoped plugin shell facade exposes battery screenOn state"
+const batteryService = { screenOn: true }
+const installedPlugins = {
+  'user.voice': { id: 'user.voice', omarchy: { clonedFrom: 'omarchy.voice' } },
+  'user.other': { id: 'user.other' },
+  'user.bar': { id: 'user.bar', kinds: ['bar'] },
+}
+
+const makeBindable = (initial) => {
+  const bindings = {}
+  const obj = Object.assign({}, initial, { destroy() {} })
+  return new Proxy(obj, {
+    set(target, prop, value) {
+      if (value && value.__binding) {
+        bindings[prop] = value.fn
+        return true
+      }
+      delete bindings[prop]
+      target[prop] = value
+      return true
+    },
+    get(target, prop) {
+      if (prop in bindings) return bindings[prop]()
+      return target[prop]
+    },
+  })
+}
+
+const ctx = {
+  Qt: { binding: (fn) => ({ __binding: true, fn }) },
+  Util: { isPlainObject: (v) => !!v && typeof v === 'object' && !Array.isArray(v) },
+  _pluginFirstPartyServiceApis: {},
+  _pluginShellApis: {},
+  _pluginShellApiDescriptors: {},
+  _pluginAppLibraryApis: {},
+  _pluginBarEntryShellApis: {},
+  pluginFirstPartyServiceApiComponent: { createObject: (_, props) => makeBindable(props) },
+  pluginShellApiComponent: {
+    createObject: (_, props) => {
+      const api = makeBindable(props)
+      api.firstPartyServiceFor = (id) =>
+        api._firstPartyServiceLookup ? api._firstPartyServiceLookup(String(id || '')) : null
+      return api
+    },
+  },
+  shell: {
+    sessionLocked: false,
+    pluginRegistry: {
+      installedPlugins,
+      resolveEnabledId: (id) => id,
+    },
+    serviceFor: (id) => (id === 'omarchy.battery' ? batteryService : null),
+    manifestHasKind: (m, kind) => !!(m && Array.isArray(m.kinds) && m.kinds.includes(kind)),
+    pluginHasBarCapabilities: (m) => !!(m && Array.isArray(m.kinds) && m.kinds.includes('bar')),
+    pluginAppLibraryFor: () => null,
+    pluginBarStateFor: () => null,
+    publicBarConfig: () => ({}),
+    publicConfigFor: () => ({}),
+    pluginOwnsTarget: () => false,
+    pluginServiceFor: () => null,
+    pluginShellForBarEntry: () => null,
+    barPluginMayControl: () => false,
+    pluginCloneMaySummon: () => false,
+    barEntryConfigured: () => false,
+    mutatePluginBarConfig: () => false,
+  },
+}
+
+vm.createContext(ctx)
+vm.runInContext([
+  extractFn('pluginCloneMayReadBattery'),
+  extractFn('pluginFirstPartyServiceFor'),
+  extractFn('pluginShellCapabilityProfile'),
+  extractFn('cacheWithoutKey'),
+  extractFn('cacheWithoutPrefix'),
+  extractFn('revokePluginShellApi'),
+  extractFn('createScopedPluginShell'),
+].join('\n'), ctx)
+
+for (const name of [
+  'pluginCloneMayReadBattery',
+  'pluginFirstPartyServiceFor',
+  'pluginShellCapabilityProfile',
+  'cacheWithoutKey',
+  'cacheWithoutPrefix',
+  'revokePluginShellApi',
+  'createScopedPluginShell',
+]) {
+  ctx.shell[name] = ctx[name]
+}
+
+const voiceApi = ctx.createScopedPluginShell(installedPlugins['user.voice'], 'user.voice', true, false)
+const voiceBattery = voiceApi.firstPartyServiceFor('omarchy.battery')
+strict.ok(voiceBattery !== null, 'cloned omarchy.voice receives narrow battery proxy')
+strict.equal(voiceBattery.screenOn, true, 'battery proxy starts with screenOn=true')
+batteryService.screenOn = false
+strict.equal(voiceBattery.screenOn, false, 'battery proxy tracks screenOn=false')
+batteryService.screenOn = true
+strict.equal(voiceBattery.screenOn, true, 'battery proxy tracks screenOn=true')
+strict.equal(voiceApi.firstPartyServiceFor('omarchy.media'), null, 'cloned omarchy.voice does not receive bar-only services')
+strict.equal(voiceApi.firstPartyServiceFor('omarchy.polkit'), null, 'cloned omarchy.voice cannot reach auth services')
+
+const profileBefore = ctx.pluginShellCapabilityProfile(installedPlugins['user.voice'], true, false)
+installedPlugins['user.voice'] = { id: 'user.voice' }
+strict.equal(voiceApi.firstPartyServiceFor('omarchy.battery'), null, 'removing clone metadata revokes battery proxy')
+const profileAfter = ctx.pluginShellCapabilityProfile(installedPlugins['user.voice'], true, false)
+strict.notEqual(profileBefore, profileAfter, 'capability profile changes when clone battery access is revoked')
+
+const otherApi = ctx.createScopedPluginShell(installedPlugins['user.other'], 'user.other', true, false)
+strict.equal(otherApi.firstPartyServiceFor('omarchy.battery'), null, 'ordinary third-party plugin receives no battery proxy')
+
+const barApi = ctx.createScopedPluginShell(installedPlugins['user.bar'], 'user.bar', true, true)
+const barBattery = barApi.firstPartyServiceFor('omarchy.battery')
+strict.ok(barBattery !== null, 'full-bar plugin receives narrow battery proxy')
+batteryService.screenOn = false
+strict.equal(barBattery.screenOn, false, 'full-bar battery proxy tracks screenOn')
+batteryService.screenOn = true
+
+pass('createScopedPluginShell scopes battery screenOn proxy to full-bar and built-in clone consumers')
+JS
 
 require_quickshell "shell hidden animations and timers test"
 require_command flock
