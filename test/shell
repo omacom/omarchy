@@ -111,10 +111,12 @@ is_exclusive() {
 # nor stretch the timing-budget exclusive shard.
 # dock-test.sh keeps a menu open, which closes when another test's popup takes
 # the focus.
+# onboarding-open-test.sh opens a page that takes the keyboard, which another
+# test may be typing with.
 is_comp_exclusive() {
   local name
   name=$(basename "$1")
-  [[ $name == "runtime-smoke-test.sh" || $name == "shell-idle-spawn-test.sh" || $name == "dock-test.sh" ]]
+  [[ $name == "runtime-smoke-test.sh" || $name == "shell-idle-spawn-test.sh" || $name == "dock-test.sh" || $name == "onboarding-open-test.sh" ]]
 }
 
 # Schedule largest test files first (longest-processing-time heuristic) so slow
