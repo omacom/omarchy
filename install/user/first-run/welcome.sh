@@ -1,5 +1,5 @@
 # Toasts stack newest-on-top, so the tour goes first, at the bottom.
-if omarchy-tour --available; then
+if omarchy-voice available; then
   omarchy-notification-send -u critical -g  "$(omarchy-i18n firstRun.tourTitle)" \
     "$(omarchy-i18n firstRun.tourBody)" \
     --exec omarchy-tour

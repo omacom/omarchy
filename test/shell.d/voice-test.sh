@@ -3249,6 +3249,16 @@ first_log_has() {
   return 1
 }
 
+echo "MemTotal: 2900000 kB" >"$TMP_ROOT/meminfo-3gb"
+echo "MemTotal: 3500000 kB" >"$TMP_ROOT/meminfo-4gb"
+export OMARCHY_MEMINFO="$TMP_ROOT/meminfo-3gb"
+first_start && fail "Omi started with too little memory"
+first_log_has "$(jq -r '."voice.memoryNeeded"' "$ROOT/default/i18n/en/cli.json")" || fail "nothing said that Omi needs more memory" "$(cat "$FIRST_LOG" 2>/dev/null)"
+OMARCHY_MEMINFO="$TMP_ROOT/meminfo-4gb" "$ROOT/bin/omarchy-voice" available || fail "Omi turned a 4 GB machine away"
+unset OMARCHY_MEMINFO
+pass "Omi needs a machine with 4 GB"
+
+: >"$FIRST_LOG"
 FIRST_UNSUPPORTED=1 first_start && fail "Voice started without a voice model"
 first_log_has "$(jq -r '."voice.machineUnsupported"' "$ROOT/default/i18n/en/cli.json")" && first_log_has "--body-text Needs 10 GiB RAM" ||
   fail "an unsupported machine was not told why" "$(cat "$FIRST_LOG" 2>/dev/null)"

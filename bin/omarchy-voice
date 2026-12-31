@@ -11,6 +11,7 @@
 # omarchy:subcommand=effect [auto|halo|ribbons|bars|blocks|orb|clippy|omi|<name>|--list] — Show or set the Omi HUD visual effect
 # omarchy:subcommand=language [auto|<code>] — Show or set the spoken language
 # omarchy:subcommand=say [--voice <name>] [--language <code>] <text...> — Speak text aloud using the active local voice model
+# omarchy:subcommand=available [--notify] — Whether this machine has the memory for Omi, with its exit status
 # omarchy:subcommand=status [--json] — Show current voice session state
 # omarchy:subcommand=setup [recipe] — Set up the best voice model via omarchy models
 # omarchy:subcommand=doctor [--json] — Check audio, omarchy-models voice server, and brain readiness
@@ -87,6 +88,15 @@ enter_work_dir() {
   fi
 }
 
+# Omi takes 1.5 GB beside the desktop. A 4 GB machine reports less than that, after firmware and graphics.
+available() {
+  (( $(awk '$1 == "MemTotal:" { print $2 }' "${OMARCHY_MEMINFO:-/proc/meminfo}") >= 3 * 1024 * 1024 )) && return
+  if [[ ${1:-} == "--notify" ]]; then
+    omarchy-notification-send -g  "$(omarchy-i18n voice.machineUnsupported)" "$(omarchy-i18n voice.memoryNeeded)"
+  fi
+  return 1
+}
+
 start_session() {
   local foreground=0
   local run_args=() voice_args=()
@@ -120,6 +130,8 @@ start_session() {
     echo "Omi is already running." >&2
     return 0
   fi
+
+  available --notify || return 1
 
   mkdir -p -- "$VOICE_RUNTIME_DIR"
   chmod 0700 "$VOICE_RUNTIME_DIR"
@@ -263,6 +275,9 @@ say)
   }
   run_py say "$@"
   ;;
+available)
+  available "$@"
+  ;;
 status)
   show_status "$@"
   ;;
@@ -288,7 +303,7 @@ doctor)
   exec omarchy voice --help
   ;;
 *)
-  echo "Usage: omarchy voice <toggle|start|stop|open|once|voice|effect|language|say|status|setup|doctor>" >&2
+  echo "Usage: omarchy voice <toggle|start|stop|open|once|voice|effect|language|say|available|status|setup|doctor>" >&2
   exit 2
   ;;
 esac
