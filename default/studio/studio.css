@@ -85,7 +85,7 @@ button { cursor: pointer; background: none; border: none; }
   --face: var(--surface-hi); --hi: var(--border-hi); --lip: var(--shadow);
   color: var(--foreground);
 }
-.key, .quick-prompt {
+.key, .quick-prompt, .seg button.active {
   background: var(--face); border-radius: 2px;
   box-shadow: inset 0 1px 0 var(--hi), 0 2px 0 var(--lip);
 }
@@ -103,7 +103,7 @@ button { cursor: pointer; background: none; border: none; }
 .key:not(.candy):hover:not(:disabled), .quick-prompt:hover { color: var(--ink); }
 
 /* Candy keys take their hue from --k, like the cracktro's deck */
-.candy {
+.candy, .seg button.active {
   --face: color-mix(in srgb, var(--k, var(--accent)) var(--candy), white);
   --hi: color-mix(in srgb, var(--k, var(--accent)) 28%, white);
   --lip: color-mix(in srgb, var(--k, var(--accent)) 45%, black);
@@ -137,6 +137,16 @@ button { cursor: pointer; background: none; border: none; }
 .dot { width: 7px; height: 7px; background: var(--green); display: inline-block; flex-shrink: 0; }
 .dot.pulse { box-shadow: 0 0 8px var(--green); }
 .dot.busy { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); animation: blink 1s steps(2, jump-none) infinite; }
+
+.seg {
+  display: flex; gap: 2px; padding: 3px 3px 5px;
+  background: var(--surface-deep); box-shadow: inset 0 2px 0 var(--shadow);
+}
+.seg button {
+  padding: 2px 12px; font-size: 12px; color: var(--foreground); white-space: nowrap;
+  letter-spacing: 0.06em; text-transform: uppercase;
+}
+.seg button:hover:not(.active) { color: var(--ink); }
 
 /* ---- Stage ------------------------------------------------------------ */
 #studio-main { flex: 1; min-height: 0; display: flex; position: relative; }
