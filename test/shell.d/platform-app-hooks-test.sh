@@ -45,6 +45,9 @@ done
 for command in omarchy-install-chromium-copy-url omarchy-install-chromium-ytdlp omarchy-theme-set-browser setsid; do
   printf '#!/bin/bash\nexit 0\n' >"$stub_bin/$command"
 done
+for command in omarchy-pkg-present pacman; do
+  printf '#!/bin/bash\nexit 1\n' >"$stub_bin/$command"
+done
 printf '#!/bin/bash\n[[ -n ${STEAM_RUNNING:-} ]]\n' >"$stub_bin/pgrep"
 cat >"$stub_bin/pkill" <<SH
 #!/bin/bash
@@ -69,10 +72,21 @@ run() {
 # ── browsers ─────────────────────────────────────────────────────────────────
 
 declare -A flags=(
-  [chromium]=chromium-flags.conf [chrome]=chrome-flags.conf [edge]=microsoft-edge-stable-flags.conf
+  [chromium]=chromium-flags.conf [chrome]=chrome-flags.conf
   [brave]=brave-flags.conf [brave-origin]=brave-origin-flags.conf [firefox]="" [zen]="" [ladybird]=""
 )
-for browser in chromium chrome edge brave brave-origin firefox zen ladybird; do
+for platform in apple qualcomm; do
+  if run "$platform" "$ROOT/bin/omarchy-install-browser" edge; then
+    fail "$platform: Edge's x86-only package is refused"
+  fi
+  grep -Fq "Edge is only available on x86_64" "$tmp/output" ||
+    fail "$platform: refusing Edge explains the unsupported architecture" "$(cat "$tmp/output")"
+  [[ ! -s $tmp/calls && ! -e $tmp/home/.config ]] ||
+    fail "$platform: refusing Edge performs no package or setup steps" "$(cat "$tmp/calls" 2>/dev/null)"
+done
+pass "ARM: Edge is refused before package installation or browser setup"
+
+for browser in chromium chrome brave brave-origin firefox zen ladybird; do
   run apple "$ROOT/bin/omarchy-install-browser" "$browser" || fail "apple: $browser installs" "$(cat "$tmp/output")"
   [[ $(grep -c '^post-install ' "$tmp/calls") == 1 ]] && grep -qx "post-install $browser" "$tmp/calls" ||
     fail "apple: a $browser install runs post-install $browser once" "$(cat "$tmp/calls")"
@@ -80,6 +94,9 @@ for browser in chromium chrome edge brave brave-origin firefox zen ladybird; do
     fail "apple: the $browser hook runs once its flags file is written" "$(cat "$tmp/flags-at-hook")"
   [[ $(grep -n . "$tmp/calls" | grep -m1 'post-install' | cut -d: -f1) -gt 1 ]] ||
     fail "apple: the $browser hook runs after its package step" "$(cat "$tmp/calls")"
+  if ! grep -q '^omarchy-pkg-add-curated ' "$tmp/calls" || grep -q '^omarchy-pkg-aur-add ' "$tmp/calls"; then
+    fail "apple: $browser installs through omarchy-pkg-add-curated, not AUR" "$(cat "$tmp/calls")"
+  fi
 done
 pass "apple: every browser install runs post-install <browser> after its package and flags"
 
@@ -105,9 +122,12 @@ for browser in chromium brave; do
 done
 pass "apple: a failed browser hook fails the install"
 
-for browser in chromium brave-origin zen; do
+for browser in chromium edge brave brave-origin zen; do
   run x86 "$ROOT/bin/omarchy-install-browser" "$browser" || fail "x86: $browser installs" "$(cat "$tmp/output")"
   ! grep -q '^post-install' "$tmp/calls" || fail "x86: a $browser install runs no hook" "$(cat "$tmp/calls")"
+  if ! grep -q '^omarchy-pkg-add-curated ' "$tmp/calls" || grep -q '^omarchy-pkg-aur-add ' "$tmp/calls"; then
+    fail "x86: $browser installs through omarchy-pkg-add-curated, not AUR" "$(cat "$tmp/calls")"
+  fi
 done
 rm -f "$tmp/fail"
 pass "x86: browser installs run no hook, even with Mac entrypoints on disk"

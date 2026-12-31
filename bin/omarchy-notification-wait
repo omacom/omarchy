@@ -6,6 +6,11 @@
 
 set -uo pipefail
 
+# Tiny runs no notification server; fail immediately instead of polling.
+if [[ ${OMARCHY_TINY:-} == "1" || -f ${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-tiny ]]; then
+  exit 1
+fi
+
 timeout=${1:-10}
 
 # Restore the desktop user's runtime directory for callers outside the session.

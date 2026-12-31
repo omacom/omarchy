@@ -7,6 +7,12 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
+# Feed the real bar sampler guest ticks even on hosts without a running VM.
+sed 's|/proc/stat|/dev/stdin|g' "$ROOT/bin/omarchy-system-stats" >"$test_tmp/stats"
+out=$(bash "$test_tmp/stats" --bar-widget <<<"cpu 40 10 5 30 5 3 2 5 20 4")
+[[ ${out%%$'\n'*} == $'cpu\t30\t100' ]] || fail "bar widget CPU counters: $out"
+pass "bar widget counts guest and guest_nice time once"
+
 proc_dir=$test_tmp/proc
 mkdir -p "$proc_dir/100" "$proc_dir/101" "$proc_dir/102" "$proc_dir/103" "$proc_dir/104"
 printf 'Name:\tclaude\nRssAnon:\t614400 kB\n' >"$proc_dir/100/status"

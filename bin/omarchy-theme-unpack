@@ -1,0 +1,869 @@
+#!/usr/bin/python3
+
+# omarchy:summary=Turn a theme's theme.toml into the files Omarchy reads
+# omarchy:args=[--untrusted] | --colors <theme.toml> [mode] | --modes <theme.toml> | --json <theme.toml> | --groups <theme.toml>... | --check <theme-dir> [mode]
+# omarchy:hidden=true
+
+# theme.toml holds a whole theme, light and dark. In the theme omarchy-theme-set
+# has staged, and only there since it replaces files, this picks the mode, checks
+# every value and writes what the rest of Omarchy already reads: colors.toml,
+# plus unpacked/settings/ for omarchy-theme-set-templates to add to the files it
+# generates, and the user's picks it stands in for in unpacked/. A value that doesn't check out is reported
+# and left out, so a theme made for a newer Omarchy still works. Nothing from
+# the file reaches Lua without passing a check here.
+#
+#   --untrusted  the theme came from a git repo, so it may not name plugins
+#   --colors     print the colors.toml the theme gives in the mode it is in
+#   --modes      print that mode, then any other the theme has
+#   --json       print every mode's settings and full palette, for Theme Studio
+#   --groups     print the name and group of each theme that is in one, for the picker
+#   --check      report what is wrong with a theme that isn't staged
+
+import glob
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+import unicodedata
+
+MODES = ("light", "dark")
+HUES = ("background", "foreground", "accent", "red", "green", "yellow", "blue", "magenta", "cyan")
+STAGED = os.path.expanduser("~/.local/state/omarchy/current/next-theme")
+CHOSEN_MODE = os.path.expanduser("~/.local/state/omarchy/theme-mode")
+OMARCHY_PATH = os.environ["OMARCHY_PATH"]
+
+KEY = r"[A-Za-z][A-Za-z0-9_-]{0,63}"
+HEX = r"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?"
+COLOR = rf"(?:{HEX}|rgb\([0-9A-Fa-f]{{6}}\)|rgba\([0-9A-Fa-f]{{8}}\))"
+ANGLE = r"-?[0-9]{1,3}(?:\.[0-9]+)?deg"
+
+
+class Invalid(ValueError):
+    pass
+
+
+def warn(message):
+    print(f"theme.toml: {message}", file=sys.stderr)
+
+
+def check(condition, message):
+    if not condition:
+        raise Invalid(message)
+
+
+# --- What a value may be ---
+
+def number(low, high):
+    def parse(value):
+        check(type(value) in (int, float) and low <= value <= high, f"must be a number from {low} to {high}")
+        return value
+    return parse
+
+
+def integer(low, high):
+    def parse(value):
+        check(type(value) is int and low <= value <= high, f"must be a whole number from {low} to {high}")
+        return value
+    return parse
+
+
+def boolean(value):
+    check(type(value) is bool, "must be true or false")
+    return value
+
+
+def text(pattern, description):
+    def parse(value):
+        check(isinstance(value, str) and re.fullmatch(pattern, value), f"must be {description}")
+        return value
+    return parse
+
+
+def integers(count, low, high):
+    def parse(value):
+        check(isinstance(value, list) and len(value) == count, f"must list {count} numbers")
+        return [integer(low, high)(item) for item in value]
+    return parse
+
+
+def gaps(value):
+    if type(value) is int:
+        return integer(0, 200)(value)
+    return dict(zip(("top", "right", "bottom", "left"), integers(4, 0, 200)(value)))
+
+
+def color(value):
+    check(isinstance(value, str), "must be a color")
+    value = palette.get(value, value)
+    check(re.fullmatch(COLOR, value), "must be a color or a name from [colors]")
+    if value.startswith("#"):
+        return f"rgba({value[1:]})" if len(value) == 9 else f"rgb({value[1:]})"
+    return value
+
+
+def gradient(value):
+    parts = value.split() if isinstance(value, str) else []
+    colors = [color(part) for part in parts if not re.fullmatch(ANGLE, part)]
+    angles = [part for part in parts if re.fullmatch(ANGLE, part)]
+    check(1 <= len(colors) <= 10 and len(angles) <= 1, "must be 1 to 10 colors and an optional angle")
+    return " ".join(colors + angles)
+
+
+# --- [hyprland] ---
+
+HYPRLAND = {
+    "gaps_in": ("general", integer(0, 200)),
+    "gaps_out": ("general", gaps),
+    "border_size": ("general", integer(0, 20)),
+    "rounding": ("decoration", integer(0, 40)),
+    "rounding_power": ("decoration", number(1, 10)),
+    # A theme may fade windows, not hide them.
+    "active_opacity": ("decoration", number(0.2, 1)),
+    "inactive_opacity": ("decoration", number(0.2, 1)),
+    "fullscreen_opacity": ("decoration", number(0.2, 1)),
+    "dim_inactive": ("decoration", boolean),
+    "dim_strength": ("decoration", number(0, 1)),
+}
+BLUR = {
+    "enabled": boolean,
+    "size": integer(0, 64),
+    "passes": integer(0, 10),
+    "noise": number(0, 1),
+    "contrast": number(0, 2),
+    "brightness": number(0, 2),
+    "vibrancy": number(0, 1),
+    "vibrancy_darkness": number(0, 1),
+    "ignore_opacity": boolean,
+}
+SHADOW = {
+    "enabled": boolean,
+    "range": integer(0, 100),
+    "render_power": integer(1, 4),
+    "scale": number(0, 1),
+    "color": color,
+    "color_inactive": color,
+    "offset": integers(2, -100, 100),
+}
+GROUPBAR = {
+    "enabled": boolean,
+    "render_titles": boolean,
+    "scrolling": boolean,
+    "font_size": integer(2, 64),
+    "height": integer(1, 64),
+    "indicator_height": integer(1, 64),
+    "indicator_gap": integer(0, 64),
+    "gaps_in": integer(0, 20),
+    "gaps_out": integer(0, 20),
+    "gradients": boolean,
+    "gradient_rounding": integer(0, 20),
+    "gradient_round_only_edges": boolean,
+    "text_color": color,
+    "text_color_inactive": color,
+    "active_color": color,
+    "inactive_color": color,
+}
+CURVES = ("default", "easeOutQuint", "easeInOutCubic", "linear", "almostLinear", "quick")
+SLIDE = r"slide(?:fade|vert)?(?: (?:top|bottom|left|right))?"
+POPIN = r"popin(?: [0-9]{1,3}%)?"
+# Hyprland takes different styles for each: one that is fine for windows still
+# breaks the config when it is given to workspaces.
+ANIMATIONS = {
+    **dict.fromkeys(("windows", "windowsIn", "windowsOut", "windowsMove"), rf"{SLIDE}|{POPIN}"),
+    **dict.fromkeys(("workspaces", "workspacesIn", "workspacesOut", "specialWorkspace", "specialWorkspaceIn",
+                     "specialWorkspaceOut"), rf"fade|{SLIDE}"),
+    **dict.fromkeys(("layers", "layersIn", "layersOut"), rf"fade|{SLIDE}|{POPIN}"),
+    # Hyprland also takes loop here, which draws every frame for as long as it is on.
+    **dict.fromkeys(("borderangle", "glowangle", "shadowangle"), "once"),
+    **dict.fromkeys(("global", "border", "fade", "fadeIn", "fadeOut", "fadeSwitch", "fadeShadow", "fadeDim",
+                     "fadeLayers", "fadeLayersIn", "fadeLayersOut", "fadePopups", "fadePopupsIn", "fadePopupsOut",
+                     "fadeDpms", "fadeGlow", "monitorAdded", "zoomFactor"), None),
+}
+
+
+def lua(value):
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, dict):
+        return "{ " + ", ".join(f"[{lua(key)}] = {lua(item)}" for key, item in value.items()) + " }"
+    if isinstance(value, list):
+        return "{ " + ", ".join(lua(item) for item in value) + " }"
+    if isinstance(value, str):
+        # Checked values hold no quotes, backslashes or control characters.
+        check(re.fullmatch(r'[^"\\\x00-\x1f\x7f-\uffff]*', value), "has characters that can't be used here")
+        return f'"{value}"'
+    check(type(value) in (int, float), "has a value that can't be used here")
+    return str(value)
+
+
+def animation(leaf, value):
+    if value is False:
+        return [f"hl.animation({lua({'leaf': leaf, 'enabled': False})})"]
+    check(isinstance(value, dict), "must be a table, or false to turn it off")
+    unknown = set(value) - {"speed", "curve", "style"}
+    check(not unknown, f"has an unknown key: {', '.join(sorted(unknown))}")
+    check("speed" in value and "curve" in value, "needs a speed and a curve")
+    lines = []
+    curve = value["curve"]
+    if isinstance(curve, list):
+        check(len(curve) == 4, "curve must list 4 numbers")
+        x1, y1, x2, y2 = (number(-2, 2)(point) for point in curve)
+        curve = f"theme_{leaf}"
+        lines.append(f'hl.curve({lua(curve)}, {{ type = "bezier", points = {{ {{ {x1}, {y1} }}, {{ {x2}, {y2} }} }} }})')
+    else:
+        check(curve in CURVES, f"curve must be 4 numbers or one of {', '.join(CURVES)}")
+    spec = {"leaf": leaf, "enabled": True, "speed": number(0.1, 100)(value["speed"]), "bezier": curve}
+    if "style" in value:
+        check(ANIMATIONS[leaf], "takes no style")
+        spec["style"] = text(ANIMATIONS[leaf], "a style that works for it")(value["style"])
+    return lines + [f"hl.animation({lua(spec)})"]
+
+
+def table(section, path):
+    if not isinstance(section, dict):
+        warn(f"[{path}] must be a table")
+        return {}
+    return section
+
+
+# The values of one table that check out. Each of the others is reported.
+def checked(section, checks, path):
+    values = {}
+    for key, value in table(section, path).items():
+        if key not in checks:
+            warn(f"unknown setting {path}.{key}")
+            continue
+        try:
+            values[key] = checks[key](value)
+        except Invalid as error:
+            warn(f"{path}.{key} {error}")
+    return values
+
+
+def hyprland(section):
+    section = dict(section)
+    borders = {f"hyprland_{key}": section.pop(key) for key in ("active_border", "inactive_border") if key in section}
+    blur, shadow, groupbar, animations = (table(section.pop(key, {}), f"hyprland.{key}")
+                                          for key in ("blur", "shadow", "groupbar", "animations"))
+    config = {}
+    for key, value in checked(section, {key: spec[1] for key, spec in HYPRLAND.items()}, "hyprland").items():
+        config.setdefault(HYPRLAND[key][0], {})[key] = value
+    if blur := checked(blur, BLUR, "hyprland.blur"):
+        config.setdefault("decoration", {})["blur"] = blur
+    if shadow := checked(shadow, SHADOW, "hyprland.shadow"):
+        config.setdefault("decoration", {})["shadow"] = shadow
+    if groupbar := checked(groupbar, GROUPBAR, "hyprland.groupbar"):
+        columns = {name: groupbar.pop(f"{name}_color") for name in ("active", "inactive") if f"{name}_color" in groupbar}
+        config["group"] = {"groupbar": groupbar | ({"col": columns} if columns else {})}
+    lines = [f"hl.config({lua(config)})"] if config else []
+    for leaf, value in animations.items():
+        if leaf not in ANIMATIONS:
+            warn(f"unknown setting hyprland.animations.{leaf}")
+            continue
+        try:
+            lines += animation(leaf, value)
+        except Invalid as error:
+            warn(f"hyprland.animations.{leaf} {error}")
+    borders = checked(borders, dict.fromkeys(borders, gradient), "hyprland")
+    return borders, lines
+
+
+# --- [windows.titlebar] and [windows.frame] ---
+
+# Hyprland itself draws these, so a picture has to be small, and to draw in
+# good time here first.
+def picture(directory):
+    def parse(value):
+        file = text(r"[A-Za-z0-9_-][A-Za-z0-9_ .-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_ .-]*)*\.(?:svg|png)", "an SVG or PNG file in the theme")(value)
+        path = f"{directory}/{file}"
+        check(os.path.isfile(path), "names a file the theme doesn't have")
+        check(os.path.getsize(path) <= 1 << 20, "names a picture over 1 MB")
+        if file.endswith(".png"):
+            with open(path, "rb") as image:
+                head = image.read(24)
+            check(head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR"
+                  and all(0 < int.from_bytes(head[at:at + 4]) <= 1024 for at in (16, 20)),
+                  "names a PNG that is broken, or over 1024 pixels a side")
+            draw = ["magick", "-regard-warnings", f"png:{path}", "null:"]
+        else:
+            with open(path, "rb") as image:
+                check(b"<svg" in image.read(), "names an SVG that doesn't start with a plain <svg> tag")
+            draw = ["rsvg-convert", "--width", "1024", "--height", "1024", path]
+        try:
+            subprocess.run(draw, check=True, timeout=1, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            raise Invalid("names a picture that can't be drawn, or takes too long to")
+        shown = os.path.expanduser(f"~/.local/state/omarchy/current/theme/{file}")
+        lua(shown)  # Refuses a home folder that Lua can't be given.
+        return shown
+    return parse
+
+
+# The shell gets a PNG drawn here, never the theme's own SVG, `height` pixels tall
+# or `width` by `height`. It is named by its content, since the shell caches by name.
+def drawn(directory, height, width=None):
+    def parse(value):
+        picture(directory)(value)
+        path = f"{directory}/{value}"
+        shape = ["--width", str(width), "--height", str(height)] if width else ["--height", str(height), "--keep-aspect-ratio"]
+        size = f"{width}x{height}!" if width else f"x{height}"
+        draw = ["rsvg-convert", *shape, path] if value.endswith(".svg") else ["magick", f"png:{path}", "-resize", size, "png:-"]
+        try:
+            image = subprocess.run(draw, check=True, timeout=2, capture_output=True).stdout
+        except (OSError, subprocess.SubprocessError):
+            raise Invalid("names a picture that can't be drawn, or takes too long to")
+        file = f"unpacked/pictures/{hashlib.sha256(image).hexdigest()[:16]}.png"
+        os.makedirs(f"{directory}/unpacked/pictures", exist_ok=True)
+        with open(f"{directory}/{file}", "wb") as target:
+            target.write(image)
+        return file
+    return parse
+
+
+# Each with the name omarchy-hyprland-titlebars has for it.
+def titlebar(section, directory):
+    names = {
+        "height": ("bar_height", integer(16, 64)),
+        "color": ("bar_color", color),
+        "color_inactive": ("bar_color_inactive", color),
+        "image": ("bar_image", picture(directory)),
+        "image_inactive": ("bar_image_inactive", picture(directory)),
+        "icon": ("bar_app_icon", boolean),
+        "title": ("bar_title_enabled", boolean),
+        "font": ("bar_text_font", text(r"[A-Za-z0-9][A-Za-z0-9 .+-]{0,99}", "a font's name")),
+        "font_size": ("bar_text_size", integer(6, 32)),
+        "font_weight": ("bar_text_weight", text("normal|bold", '"normal" or "bold"')),
+        "align": ("bar_text_align", text("left|center", '"left" or "center"')),
+        "text_color": ("text", color),
+        "text_color_inactive": ("text_inactive", color),
+        "text_plate": ("bar_text_plate", color),
+        "text_plate_padding": ("bar_text_plate_padding", integer(0, 64)),
+        "padding": ("bar_padding", integer(0, 64)),
+        "button_padding": ("bar_button_padding", integer(0, 64)),
+    }
+    section = dict(section)
+    buttons = section.pop("buttons", None)
+    config = {names[key][0]: value for key, value in checked(section, {key: spec[1] for key, spec in names.items()}, "windows.titlebar").items()}
+    if text_colors := {name: config.pop(name) for name in ("text", "text_inactive") if name in config}:
+        config["col"] = text_colors
+    lines = [f"o.titlebar = {lua(config)}"] if config else []
+    if isinstance(buttons, list):
+        checks = {
+            "action": text("close|tile|maximize|minimize|front|back", "close, tile, maximize, minimize, front or back"),
+            "side": text("left|right", '"left" or "right"'),
+            "size": integer(8, 64),
+            **dict.fromkeys(("image", "image_inactive", "image_hover"), picture(directory)),
+        }
+        shown = [checked(button, checks, "windows.titlebar.buttons") for button in buttons[:8]]
+        shown = [button for button in shown if "action" in button]
+        lines.append(f"o.titlebar_buttons = {lua(shown)}")
+    elif buttons is not None:
+        warn("windows.titlebar.buttons must be a list of tables")
+    return lines, config.get("bar_text_font")
+
+
+def frame(section, directory):
+    values = checked(section, {
+        "image": picture(directory),
+        "image_inactive": picture(directory),
+        "size": integer(1, 128),
+        "slice": integer(1, 512),
+        "repeat": integer(1, 1024),
+    }, "windows.frame")
+    if section and "image" not in values:
+        warn("[windows.frame] needs an image")
+    if "image" not in values:
+        return []
+    # As the plugin takes it, with its own defaults.
+    corner = values.get("slice", 12)
+    side = 2 * corner + values.get("repeat", 12)
+    size = values.get("size", 12)
+    if side > 1024 or size * side // corner > 1024:
+        warn("[windows.frame] slice and repeat make a picture over 1024 pixels a side, or one that is at that size")
+        return []
+    # It takes the border's place, and windows resize from all of it.
+    border = {"general": {"border_size": 0, "extend_border_grab_area": max(size, 8)}}
+    drawn = {f"frame_{key}": value for key, value in values.items()}
+    return ["if o.frames() then", f"  hl.config({lua(border)})", f"  o.frame = {lua(drawn)}", "end"]
+
+
+# --- [shell] ---
+
+# The shell checks its own values and runs none of them, so any setting it may
+# learn passes through. Palette names become colors here, as it knows only a few.
+def shell_value(value):
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if type(value) in (int, float):
+        return str(value)
+    if isinstance(value, list):
+        check(all(type(item) in (int, float) for item in value), "may only list numbers")
+        return '"' + " ".join(map(str, value)) + '"'
+    check(isinstance(value, str) and re.fullmatch(r"[\w #(),.+/%:\[\]-]{0,300}", value),
+          "has characters that can't be used here")
+    if value.startswith("bevel(") or value.startswith("stripes("):
+        value = re.sub(r"[a-z_0-9]+", lambda match: palette.get(match[0], match[0]) if match.start() else match[0], value)
+    elif all(part in palette or re.fullmatch(rf"{COLOR}|{ANGLE}|[a-z]+", part) for part in value.split()):
+        value = " ".join(palette.get(part, part) for part in value.split())
+    elif re.fullmatch(r"[a-z_]+\.(?!ttf|otf|ttc)[a-z_]+", value):
+        value = value.replace("_", "-")
+    return f'"{value}"'
+
+
+# Terminals read the user's own config after the theme's, so fontconfig puts the
+# theme's font first, in them alone. Every app can see the theme's fonts folder
+# while it is on, so its fonts take names no other has, which omarchy-font-list
+# leaves out, and come last for a character that an app's own font lacks. Hyprland
+# draws the titlebars, and asks for their font by name. Each rule is a line, as
+# omarchy-font-set takes out those for terminals.
+def theme_fonts(terminal, titlebar):
+    if not terminal and not titlebar:
+        return None
+    asked = [(program, terminal, "") for program in ("alacritty", "foot", "ghostty", "kitty") if terminal]
+    if titlebar:
+        asked.append(("Hyprland", titlebar, f'<test name="family"><string>{titlebar}</string></test>'))
+    rules = "\n".join(f'  <match target="pattern"><test name="prgname"><string>{program}</string></test>{test}'
+                      f'<edit name="family" mode="prepend_first" binding="strong"><string>Omarchy theme {name}</string><string>{name}</string></edit></match>'
+                      for program, name, test in asked)
+    return f"""<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <dir>~/.local/state/omarchy/current/theme/fonts</dir>
+  <match target="scan">
+    <test name="file" compare="contains"><string>/omarchy/current/theme/fonts</string></test>
+    <edit name="family" mode="assign"><plus><string>Omarchy theme </string><name>family</name></plus></edit>
+    <edit name="order" mode="assign"><int>1000</int></edit>
+  </match>
+{rules}
+</fontconfig>"""
+
+
+def terminals(section):
+    values = checked(section, {"opacity": number(0, 1), "blur": boolean,
+                               "font": text(r"\w[\w .+-]{0,99}", "a font's name")}, "terminal")
+    font = values.pop("font", None)
+    lines = {"alacritty.toml": ["[window]"], "foot.ini": ["[colors-dark]"], "ghostty.conf": [], "kitty.conf": []}
+    if "opacity" in values:
+        opacity = values["opacity"]
+        lines["alacritty.toml"].append(f"opacity = {opacity}")
+        lines["foot.ini"].append(f"alpha={opacity}")
+        lines["ghostty.conf"].append(f"background-opacity = {opacity}")
+        lines["kitty.conf"].append(f"background_opacity {opacity}")
+    if "blur" in values:
+        blur = values["blur"]
+        lines["alacritty.toml"].append(f"blur = {lua(blur)}")
+        lines["foot.ini"].append(f"blur={'yes' if blur else 'no'}")
+        lines["kitty.conf"].append(f"background_blur {20 if blur else 0}")
+        # GTK asks for blur in its CSS.
+        lines["ghostty.conf"] += [f"gtk-custom-css = {OMARCHY_PATH}/default/gtk/glass.css"] if blur else []
+    return lines if values else {}, font
+
+
+# A frame is drawn at twice its size on screen, so it is sharp on a dense display,
+# with `size` as the width of its sides and corners. Its picture is laid out as
+# one in [windows.frame] is.
+def shell_pictures(name, values, directory):
+    values = dict(values)
+    keys = {key: values.pop(key) for key in ("frame_image", "frame_size", "frame_slice", "frame_repeat", "art", "art_height") if key in values}
+    sizes = checked({key: value for key, value in keys.items() if key not in ("frame_image", "art")}, {
+        # The lock field has one height, which has to fit the password too.
+        "frame_size": integer(1, 16 if name == "lock" else 64), "frame_slice": integer(1, 512), "frame_repeat": integer(1, 1024), "art_height": integer(16, 240),
+    }, f"shell.{name}")
+    size, corner = sizes.get("frame_size", 12), sizes.get("frame_slice", 12)
+    side = (2 * corner + sizes.get("frame_repeat", 12)) * size * 2 // corner
+    if "frame_image" in keys and side > 1024:
+        warn(f"shell.{name}.frame_image would be over 1024 pixels a side at that size")
+        del keys["frame_image"]
+    art = sizes.get("art_height", 64)
+    pictures = checked({key: keys[key] for key in ("frame_image", "art") if key in keys}, {
+        "frame_image": drawn(directory, side, side), "art": drawn(directory, art * 2),
+    }, f"shell.{name}")
+    if "frame_image" in pictures:
+        values |= {"frame_image": pictures["frame_image"], "frame_size": size}
+    if "art" in pictures:
+        values |= {"art": pictures["art"], "art_height": art}
+    return values
+
+
+def shell(section, directory):
+    lines = []
+    for name, values in section.items():
+        if not re.fullmatch(KEY, name) or not isinstance(values, dict):
+            warn(f"shell.{name} must be a table, such as [shell.menu]")
+            continue
+        lines.append(f"[{name.replace('_', '-')}]")
+        for key, value in shell_pictures(name, values, directory).items():
+            try:
+                check(re.fullmatch(KEY, key), "is not a setting's name")
+                lines.append(f"{key.replace('_', '-')} = {shell_value(value)}")
+            except Invalid as error:
+                warn(f"shell.{name}.{key} {error}")
+    return lines
+
+
+# --- [bar], [dock], [desktop] and [lock] ---
+
+# A list of ids, or tables of an id and its settings. Only Omarchy's own, and only
+# how they look: the bar would run a command or load a file named in an entry.
+def listed(section, ids, settings):
+    def parse(value):
+        check(isinstance(value, list) and len(value) <= 64, "must be a list")
+        entries = [{"id": entry} if isinstance(entry, str) else entry for entry in value]
+        check(all(isinstance(entry, dict) and entry.get("id") in ids for entry in entries), "may only list Omarchy's own, by their ids")
+        return [{"id": entry.pop("id")} | {re.sub("_(.)", lambda match: match[1].upper(), key): item
+                                          for key, item in checked(entry, settings, section).items()}
+                for entry in map(dict, entries)]
+    return parse
+
+
+def layout_json(document, directory):
+    manifests = [json.load(open(path, encoding="utf-8"))
+                 for path in glob.glob(f"{OMARCHY_PATH}/shell/plugins/**/*manifest.json", recursive=True)]
+    widgets = listed("bar", [manifest["id"] for manifest in manifests if "bar-widget" in manifest["kinds"]], {
+        "app": text("start|end", '"start" or "end"'),
+        "mark": text("text|accent|theme", '"text", "accent" or "theme"'),
+        "mark_size": integer(8, 64),
+        **dict.fromkeys(("image", "image_active", "image_empty"), drawn(directory, 128)),
+        "image_size": integer(6, 48),
+        "min_width": integer(16, 2000),
+        "max_width": integer(16, 2000),
+        "always_show": boolean,
+        "attached": boolean,
+        "show_percentage": boolean,
+        **dict.fromkeys(("label", "text", "format", "format_alt", "vertical_format", "vertical_format_alt"), WORDS),
+    })
+    bar = checked(document.get("bar", {}), {
+        "position": SIDE, "background": text("opaque|glassy|none", '"opaque", "glassy" or "none"'),
+        **dict.fromkeys((*BAR_SECTIONS, "widgets"), widgets),
+    }, "bar")
+    dock = checked(document.get("dock", {}), {
+        "position": text("top|bottom|left|right|bar", '"top", "bottom", "left", "right" or "bar"'), "background": text("auto|glassy|none", '"auto", "glassy" or "none"'),
+        "visibility": text("always|first-app|hidden|off", '"always", "first-app", "hidden" or "off"'),
+    }, "dock")
+    place = {
+        "position": text("(top|bottom)-(left|right)|top|bottom|left|right|center", "a corner, a side or center"),
+        "offset": integers(2, -4000, 4000),
+    }
+    # The shell reads #aarrggbb.
+    def ink(value):
+        channels = re.search(r"\((\w+)\)", color(value))[1]
+        return "#" + (channels[6:] + channels[:6] if len(channels) == 8 else channels)
+
+    def inks(value):
+        check(not isinstance(value, list) or 1 <= len(value) <= 8, "must be a color or up to 8 of them")
+        return [ink(entry) for entry in value] if isinstance(value, list) else ink(value)
+
+    widget = {
+        **place,
+        "format": WORDS,
+        "font": text(r"[\w-][\w .-]*\.(?:ttf|otf|ttc)", "a file in the theme's fonts folder"),
+        "color": inks,
+        "size": integer(8, 800),
+        "image": drawn(directory, 1024),
+    }
+    desktop = checked(document.get("desktop", {}), {
+        "side": text("left|right|off", '"left", "right" or "off"'),
+        "icons": listed("desktop", ICONS, {"label": WORDS}),
+        "list": lambda value: checked(value, {"title": WORDS, "footer": WORDS}, "desktop.list"),
+        "widgets": listed("desktop.widgets", ("clock", "date", "playing", "picture"), widget),
+    }, "desktop")
+    corner = text("(top|bottom)-(left|right)", "top-left, top-right, bottom-left or bottom-right")
+    notifications = checked(document.get("notifications", {}), {"position": corner}, "notifications")
+    osd = checked(document.get("osd", {}), {
+        "position": text("(top|bottom)(-(left|right))?|center", "top, bottom, a corner or center"),
+    }, "osd")
+    lock = checked(document.get("lock", {}), {
+        "layout": text("field|clock|corner|splash", '"field", "clock", "corner" or "splash"'), "blur": boolean,
+        # A stranger can read the lock screen, so it doesn't say what is playing.
+        **place, "widgets": listed("lock.widgets", ("clock", "date", "picture"), widget),
+    }, "lock")
+    if lock.keys() & {"position", "offset", "widgets"}:
+        lock.setdefault("layout", "theme")
+    if any(section in bar for section in BAR_SECTIONS):
+        bar["layout"] = {name: bar.pop(section, []) for section, name in BAR_SECTIONS.items()}
+        if bar.pop("widgets", None):
+            warn("bar.widgets is for the user's own bar, and this theme lists its own")
+    # null takes away what the user's shell.json has for the same thing.
+    for section, key, other in ((bar, "layout", "id"), (bar, "background", "transparent"), (dock, "background", "backdrop"),
+                                (dock, "visibility", "autohide"), (desktop, "icons", "list")):
+        if key in section:
+            section.setdefault(other, None)
+    return {name: section for name, section in (("bar", bar), ("dock", dock), ("desktop", desktop), ("lock", lock),
+                                          ("notifications", notifications), ("osd", osd)) if section}
+
+
+# --- The file as a whole ---
+
+def merge(base, over):
+    merged = dict(base)
+    for key, value in over.items():
+        merged[key] = merge(merged[key], value) if isinstance(value, dict) and isinstance(merged.get(key), dict) else value
+    return merged
+
+
+SIDE = text("top|bottom|left|right", '"top", "bottom", "left" or "right"')
+# No markup, which the shell would draw.
+WORDS = text(r"[^<>&\x00-\x09\x0b-\x1f]{1,100}", "up to 100 letters, without <, > or &")
+BAR_SECTIONS = {"left": "left", "center_begin": "centerBegin", "center": "center", "center_end": "centerEnd",
+                "right": "right", "tray": "tray"}
+ICONS = ("computer", "disk", "home", "documents", "network", "terminal", "browser", "settings", "trash")
+# The roles omarchy-theme-icon-palette works out, for a theme to set itself.
+ICON_COLORS = ("main", "main_end", "mark", "paper", "body", "edge", "ink", "shadow", "contrast", "red", "orange")
+LAYOUT = text("tiling|scrolling|floating", '"tiling", "scrolling" or "floating"')
+MODE = text("light|dark", '"light" or "dark"')
+LINE = text(r"[^\x00-\x1f]*", "a line of text")
+# The picker keeps a group's previews in a folder of this name.
+GROUP = text(r"[^\x00-\x1f/.][^\x00-\x1f/]{0,39}", "up to 40 letters, without a slash or a dot at the start")
+THEME = {"name": LINE, "author": LINE, "description": LINE, "group": GROUP, "mode": MODE}
+
+
+def load(path, chosen=None):
+    try:
+        with open(path, "rb") as file:
+            document = tomllib.load(file)
+    except (OSError, ValueError) as error:
+        sys.exit(f"theme.toml: {error}")
+    theme = checked(document.pop("theme", {}), THEME, "theme")
+    variants = {mode: table(document.pop(mode, {}), mode) for mode in MODES}
+    modes = [mode for mode in MODES if table(variants[mode].get("colors", {}), f"{mode}.colors")]
+    if "colors" in document:
+        document["colors"] = table(document["colors"], "colors")
+    preferred = theme.get("mode")
+    # A shared palette is that of the mode the theme says it is in, of the one
+    # mode that has none of its own, or of the one its background shows.
+    if document.get("colors"):
+        if not preferred:
+            preferred = MODES[1 - MODES.index(modes[0])] if len(modes) == 1 else mode_of(document["colors"])
+        if preferred not in modes:
+            modes.append(preferred)
+    if not chosen:
+        try:
+            with open(CHOSEN_MODE, encoding="utf-8") as file:
+                chosen = file.read().strip()
+        except (OSError, ValueError):
+            pass
+    mode = next((mode for mode in (chosen, preferred, *modes) if mode in modes), None)
+    return merge(document, variants[mode]) if mode else document, mode, [m for m in modes if m != mode]
+
+
+# As omarchy-theme-color tells it.
+def mode_of(colors):
+    value = re.search(r"[0-9A-Fa-f]{6}", str(next(filter(None, map(colors.get, ("background", "bg", "color0"))), "")))
+    return "light" if value and sum(bytes.fromhex(value[0])) > 382 else "dark"
+
+
+def colors_toml(document, mode):
+    lines = [f'mode = "{mode}"'] if mode else []
+    for key, value in table(document.get("colors", {}), "colors").items():
+        if key == "mode" or not re.fullmatch(KEY, key):
+            warn(f"unknown setting colors.{key}")
+        elif key.startswith("hyprland_") and isinstance(value, str) and re.fullmatch(r"[\w #(),.+/%-]*", value, re.ASCII):
+            lines.append(f'{key} = "{value}"')
+        elif isinstance(value, str) and re.fullmatch(COLOR, value):
+            # Some apps take nothing but #rrggbb.
+            lines.append(f'{key} = "#{re.search("[0-9A-Fa-f]{6}", value)[0]}"')
+        else:
+            warn(f"colors.{key} must be a color")
+    return "\n".join(lines) + "\n"
+
+
+# A theme may be kept elsewhere and linked in, and a link is replaced, never
+# written through.
+def write(path, content):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if os.path.lexists(path):
+        os.remove(path)
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(content)
+
+
+def read_colors(path, which):
+    output = subprocess.check_output(["omarchy-theme-color", "--file", path, which], text=True, stderr=subprocess.DEVNULL)
+    return dict(line.split("\t", 1) for line in output.splitlines() if "\t" in line)
+
+
+# Everything Omarchy generates, it generates from theme.toml alone.
+def remove_older_files(directory):
+    generated = {os.path.basename(path)[:-4] for path in glob.glob(f"{OMARCHY_PATH}/default/themed/*.tpl")}
+    generated |= {os.path.basename(path) for path in glob.glob(f"{directory}/shell.*.toml")}
+    generated |= {"vscode.json", "light.mode", "colors.toml"}
+    for name in generated:
+        if os.path.lexists(f"{directory}/{name}"):
+            os.remove(f"{directory}/{name}")
+
+
+# backgrounds/light and backgrounds/dark, for wallpapers that suit one of them.
+# The folder may be a link to the user's own, so the pick is made in a copy.
+def pick_backgrounds(directory, mode):
+    source = f"{directory}/backgrounds"
+    if not any(os.path.isdir(f"{source}/{variant}") for variant in MODES):
+        return
+    picked = f"{directory}/backgrounds.picked"
+
+    def skipped(folder, names):
+        return [name for name in names
+                if folder == source and name in MODES or not os.path.exists(os.path.join(folder, name))]
+    for folder in (source, f"{source}/{mode}"):
+        if os.path.isdir(folder):
+            shutil.copytree(folder, picked, ignore=skipped, copy_function=shutil.copyfile, dirs_exist_ok=True)
+    os.remove(source) if os.path.islink(source) else shutil.rmtree(source)
+    os.rename(picked, source)
+
+
+# Text or a picture the theme ships, as the text About and the screensaver show.
+# It is printed in a terminal, so only what draws something gets through.
+def branding(directory, name, limits):
+    def parse(value):
+        file = text(r"[\w-][\w .-]*(?:/[\w-][\w .-]*)*", "the name of a file in the theme")(value)
+        source, target = f"{directory}/{file}", f"{directory}/unpacked/{name}.txt"
+        check(os.path.isfile(source), "names a file the theme doesn't have")
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        if file.lower().endswith((".png", ".svg")):
+            result = subprocess.run(["omarchy-media-ascii", source, target, *limits], stdout=subprocess.DEVNULL)
+            check(result.returncode == 0, "names a picture that can't be drawn as text")
+            return
+        with open(source, encoding="utf-8", errors="replace") as art:
+            drawn = art.read(65536).expandtabs()
+        write(target, "".join(c for c in drawn if c == "\n" or unicodedata.category(c) not in ("Cc", "Cf", "Cs")))
+    return parse
+
+
+def neovim(section):
+    plugin = text(r"[A-Za-z0-9][\w.-]*/[\w.-]+", "a plugin's owner/name")(section.get("plugin"))
+    scheme = text(r"[\w.-]+", "a colorscheme's name")(section.get("colorscheme"))
+    options = table(section.get("options", {}), "neovim.options")
+    return (f"return {{\n  {{ {lua(plugin)}, priority = 1000, opts = {lua(options)} }},\n"
+            f"  {{ \"LazyVim/LazyVim\", opts = {{ colorscheme = {lua(scheme)} }} }},\n}}\n")
+
+
+def unpack(directory, untrusted, chosen=None):
+    global palette
+    document, mode, _ = load(f"{directory}/theme.toml", chosen)
+    remove_older_files(directory)
+
+    colors = f"{directory}/colors.toml"
+    write(colors, colors_toml(document, mode))
+    palette = read_colors(colors, "--all")
+    missing = [name for name in HUES if not palette.get(name)]
+    if "background" in missing or "foreground" in missing:
+        sys.exit("theme.toml: has no [colors] with a background and a foreground")
+    if missing:
+        warn(f"[colors] leaves out {', '.join(missing)}, which terminals and other apps need")
+    pick_backgrounds(directory, mode)
+
+    settings, font = terminals(document.get("terminal", {}))
+    section = dict(table(document.get("hyprland", {}), "hyprland"))
+    # Terminals only ask for blur. Hyprland draws it, and has it off.
+    if "blur=yes" in settings.get("foot.ini", ()):
+        section = merge({"blur": {"enabled": True}}, section)
+    layout = checked({key: section.pop(key) for key in ("layout",) if key in section}, {"layout": LAYOUT}, "hyprland")
+    borders, lines = hyprland(section)
+    windows = checked(document.get("windows", {}), {
+        "titlebar": lambda section: titlebar(table(section, "windows.titlebar"), directory),
+        "frame": lambda section: frame(table(section, "windows.frame"), directory),
+    }, "windows")
+    titlebars, titlebar_font = windows.get("titlebar", ([], None))
+    # The frame first, so a border the theme sets itself stays.
+    settings["hyprland.lua"] = windows.get("frame", []) + lines + titlebars
+    if borders:
+        with open(colors, "a", encoding="utf-8") as file:
+            file.writelines(f'{key} = "{value}"\n' for key, value in borders.items())
+    settings["shell.toml"] = shell(table(document.get("shell", {}), "shell"), directory)
+    for file, lines in settings.items():
+        if lines:
+            write(f"{directory}/unpacked/settings/{file}", "\n".join(lines) + "\n")
+
+    plugins = [name for name in ("neovim", "vscode") if name in document]
+    if untrusted and plugins:
+        warn(f"ignored [{'] and ['.join(plugins)}], as a theme from a git repo can't pick editor plugins")
+        plugins = []
+    for name in plugins:
+        try:
+            values = table(document[name], name)
+            if name == "neovim":
+                write(f"{directory}/neovim.lua", neovim(values))
+            else:
+                theme = text(r"[^\x00-\x1f\"\\]{1,100}", "the theme's name")(values.get("theme"))
+                extension = text(r"[\w-]+\.[\w.-]+", "an extension's id")(values.get("extension"))
+                write(f"{directory}/vscode.json", json.dumps({"name": theme, "extension": extension}) + "\n")
+        except Invalid as error:
+            warn(f"[{name}] {error}")
+
+    for name, file in (("keyboard", "keyboard.rgb"), ("browser", "chromium.theme")):
+        for value in checked(document.get(name, {}), {"color": color}, name).values():
+            red, green, blue = (int(re.search(r"\(([0-9A-Fa-f]{6})", value)[1][at:at + 2], 16) for at in (0, 2, 4))
+            write(f"{directory}/{file}", f"#{red:02x}{green:02x}{blue:02x}\n" if name == "keyboard" else f"{red},{green},{blue}\n")
+
+    # What stands in for the user's own pick while the theme is on.
+    cursors = checked(document.get("cursors", {}), {"name": text(r"[\w][\w .+-]{0,99}", "a cursor set's name")}, "cursors")
+    icons = checked(document.get("icons", {}), {"name": text(r"[\w][\w .+-]{0,99}", "an icon set's name"),
+                                                **dict.fromkeys(ICON_COLORS, color)}, "icons")
+    with open(colors, "a", encoding="utf-8") as file:
+        file.writelines(f'icon_{role} = "#{re.search("[0-9A-Fa-f]{6}", icons[role])[0]}"\n' for role in ICON_COLORS if role in icons)
+    for file, value in (("cursors", cursors.get("name")), ("icons", icons.get("name")), ("layout", layout.get("layout")),
+                        ("fontconfig.conf", theme_fonts(font, titlebar_font))):
+        if value:
+            write(f"{directory}/unpacked/{file}", value + "\n")
+    if arranged := layout_json(document, directory):
+        write(f"{directory}/unpacked/shell.json", json.dumps(arranged) + "\n")
+    checked(document.get("branding", {}), {
+        "about": branding(directory, "about", ("--width", "54", "--height", "26")),
+        "screensaver": branding(directory, "screensaver", ()),
+    }, "branding")
+
+    known = {"branding", "cursors", "icons", "colors", "hyprland", "terminal", "shell", "neovim", "vscode", "keyboard", "browser", "windows",
+             "bar", "dock", "desktop", "lock", "notifications", "osd"}
+    for name in sorted(set(document) - known):
+        warn(f"unknown section [{name}]" if isinstance(document[name], dict) else f"{name} is outside a section")
+
+
+def describe(path):
+    _, mode, others = load(path)
+    modes = {}
+    with tempfile.TemporaryDirectory() as scratch:
+        for name in filter(None, [mode, *others]):
+            document = load(path, name)[0]
+            write(f"{scratch}/colors.toml", colors_toml(document, name))
+            modes[name] = {"palette": read_colors(f"{scratch}/colors.toml", "--all"), "settings": document}
+    return {"mode": mode, "modes": modes}
+
+
+# Staging it reports everything, so that is done to a copy without the wallpapers.
+def check_theme(directory, mode):
+    with tempfile.TemporaryDirectory() as scratch:
+        shutil.copytree(directory, f"{scratch}/theme", ignore=shutil.ignore_patterns(".*", "backgrounds", "unpacked"),
+                        symlinks=True)
+        unpack(f"{scratch}/theme", os.path.isdir(f"{directory}/.git"), mode)
+
+
+palette = {}
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if len(args) in (2, 3) and args[0] == "--colors":
+        document, mode, _ = load(*args[1:])
+        sys.stdout.write(colors_toml(document, mode))
+    elif len(args) == 2 and args[0] == "--modes":
+        _, mode, others = load(args[1])
+        print("\n".join(filter(None, [mode, *others])))
+    elif len(args) > 1 and args[0] == "--groups":
+        for path in args[1:]:
+            try:
+                with open(path, "rb") as file:
+                    group = GROUP(tomllib.load(file)["theme"]["group"])
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            print(os.path.basename(os.path.dirname(path)), group, sep="\t")
+    elif len(args) == 2 and args[0] == "--json":
+        print(json.dumps(describe(args[1]), default=str))
+    elif len(args) in (2, 3) and args[0] == "--check":
+        check_theme(args[1], *args[2:] or [None])
+    elif args in ([], ["--untrusted"]):
+        unpack(STAGED, bool(args))
+    else:
+        sys.exit("Usage: omarchy-theme-unpack [--untrusted] | --colors <theme.toml> [mode] | --modes <theme.toml> | "
+                 "--json <theme.toml> | --groups <theme.toml>... | --check <theme-dir> [mode]")

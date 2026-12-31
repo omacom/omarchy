@@ -1,151 +1,166 @@
 # Derazalar va ish maydonlari
 
-Omarchy — bu plitkali ish stoli: derazalar bir-birining ustiga chiqib yotmay, ekranni to‘ldirib joylashadi, siz esa ular orasida hamda ish maydonlari (virtual ish stollari) orasida klaviaturadan harakatlanasiz. Omarchy'da hamma narsa klaviatura orqali bajariladi. _HAMMA NARSA!_
+Omarchy — bu plitka tartibidagi ish stoli: derazalar bir-birini bosib qolish o'rniga ekranni to'ldirib joylashadi, va siz ular o'rtasida hamda ish maydonlari (virtual ish stollari) o'rtasida klaviaturadan harakatlanasiz. Omarchy'da hamma narsa klaviatura orqali bo'ladi. _HAMMA NARSA!_
 
-Tizim birinchi marta ishga tushganda, siz yuqori panel va dock bilan bo‘sh ish maydonini olasiz, dock'dagi ilovani yoki yuqori paneldagi Omarchy logotipini bosishingiz mumkin. Lekin tezkor usul — `Super + Space` tugmalarini bosib Omarchy menyusini ochish, bu yerdan deyarli hamma ishni qila olasiz.
+Buni o'rganishning eng tez yo'li — Omi sizga ko'rsatishiga qo'yib berish: Omarchy menyusida _O'rganish > Omi bilan sayohat_ ni tanlang, yoki yangi o'rnatishda keladigan bildirishnomani bosing. U bir nechta ilovani ochadi, ularni u yoq-bu yoqqa ko'chiradi, keyin tezkor tugmalarni o'zingiz sinab ko'rishingizga imkon beradi. Bu bir-ikki daqiqa oladi, ovozingiz o'chirilgan bo'lsa uni yoqadi, va `Super + D` bilan tugaydi.
 
-![Ustida yuqori panel va ostida mahkamlangan ilovalar dock'i bo‘lgan bo‘sh ish maydoni](images/navigation-dock.webp)
+Tizim birinchi marta ishga tushganda, sizga yuqori panel va dok bilan bo'sh ish maydoni chiqadi, va siz dokdagi ilovani yoki yuqori paneldagi Omarchy logotipini bosishingiz mumkin. Lekin tez yo'li — `Super + Space` ni bosib Omarchy menyusini ochish, va shu yerdan deyarli hamma narsani qila olasiz.
 
-Lekin Omarchy menyusi hatto ko‘p vaqtda tizimni boshqarishning asosiy usuli bo‘lishi ham ko‘zda tutilmagan. Bundan ham tezroq qilish mumkin! Eng muhim ilovalarning barchasi alohida tezkor tugmalarga to‘g‘ridan-to‘g‘ri bog‘langan. Terminalni `Super + Return` bilan, brauzerni esa `Super + Shift + Return` bilan ishga tushirasiz. Birini ketidan ikkinchisini qilib ko‘ring, shunda Hyprland plitkalashining sehrini ko‘rasiz:
+![Yuqorida yuqori panel va pastda mahkamlangan ilovalar doki bilan bo'sh ish maydoni](images/navigation-dock.webp)
 
-![Brauzer va terminal yonma-yon plitkalangan](images/navigation-browser-terminal.webp)
+Lekin Omarchy menyusi hatto ko'pincha tizimni boshqarishning asosiy usuli bo'lishi ham mo'ljallanmagan. Bundan ham tezroq qila olasiz! Eng muhim ilovalarning barchasi to'g'ridan-to'g'ri alohida tezkor tugmalarga bog'langan. Terminalni `Super + Return` bilan, brauzerni esa `Super + Shift + Return` bilan ishga tushirasiz. Birin-ketin qilib ko'ring, shunda Hyprland plitka tartibining sehrini ko'rasiz:
 
-Keyin `Super + J` tugmalarini bosib, ularni yonma-yon emas, bir-birining ustiga taxlashingiz mumkin:
+![Brauzer va terminal yonma-yon plitka qilib joylashtirilgan](images/navigation-browser-terminal.webp)
+
+Keyin `Super + J` ni bosib ularni yonma-yon o'rniga birini ikkinchisining ustiga taxlashingiz mumkin:
 
 ![Brauzer terminalning ustiga taxlangan](images/navigation-stacked.webp)
 
-Ularni yonma-yon holatiga qaytarish uchun `Super + J` tugmalarini yana bosing. Keyin brauzerda turganingizda derazalarni almashtirish uchun `Super + Shift + Arrow Right` tugmalarini bosib ko‘ring.
+`Super + J` ni yana bosing, ular yonma-yon holatiga qaytadi. Keyin brauzerda turgan holda `Super + Shift + Arrow Right` ni bosib derazalarni almashtirib ko'ring.
 
-Endi Activity Monitor'ni ishga tushirish uchun `Super + Shift + T` tugmalarini bosib ko‘ring. U suzuvchi deraza sifatida paydo bo‘ladi, sudrab yurish uchun sarlavha paneli va uni kichraytirish, kattalashtirish, plitkalash hamda yopish tugmalari bo‘ladi. Har bir suzuvchi deraza qayerda bo‘lishidan qat’i nazar shunday panelga ega bo‘ladi. Uni plitka tugmasi yoki `Super + T` yordamida plitkalashingiz mumkin (plitkalangan derazada sarlavha paneli bo‘lmagani uchun, uni yana suzuvchi qilish uchun yana shu tugmalarni bosing). Endi fayl menejerini ochish uchun `Super + Shift + F` tugmalarini bosing. Sizda chiroyli to‘rt tomonlama tuzilma hosil bo‘ladi:
+Endi `Super + Shift + T` ni bosib Activity Monitor ni ishga tushirib ko'ring. Bu suzuvchi deraza bo'lib chiqadi, sudrash uchun sarlavha paneli va kichraytirish, kattalashtirish, plitka qilish va yopish tugmalari bilan. Har bir suzuvchi deraza, qayerda bo'lmasin, shunday panel oladi. Uni plitka tugmasi yoki `Super + T` bilan plitka qilishingiz mumkin (va yana shu tugmani bossangiz yana suzuvchi bo'ladi, chunki plitka qilingan derazada sarlavha paneli bo'lmaydi). Endi `Super + Shift + F` ni bosib fayl menejerini oching. Sizda chiroyli to'rt tomonlama tartib hosil bo'ladi:
 
-![To‘rtta plitkalangan deraza: brauzer, terminal, activity monitor va fayl menejeri](images/navigation-fourway-tiling.webp)
+![To'rtta plitka qilingan deraza: brauzer, terminal, faoliyat monitori va fayl menejeri](images/navigation-fourway-tiling.webp)
 
-### Harakatlanish
+### Atrofda harakatlanish
 
-Bular kun bo‘yi ishlatadigan tezkor tugmalaringiz. To‘liq ro‘yxat [tezkor tugmalar](10-hotkeys.md) da bor, `Super + K` esa uni ekranda ko‘rsatadi.
+Bular siz kun bo'yi ishlatadigan tezkor tugmalar. To'liq ro'yxat [tezkor tugmalar](10-hotkeys.md) da, va `Super + K` uni ekranda ko'rsatadi.
 
 | Tezkor tugma | Vazifasi |
 | --- | --- |
-| `Super + Arrow` | Fokusni shu yo‘nalishdagi derazaga o‘tkazadi. Kursor uning markaziga o‘tadi, ekranning chetida esa fokus shu tomondagi monitorga o‘tib ketadi |
-| `Super + Shift + Arrow` | Derazani shu yo‘nalishdagi deraza bilan almashtiradi |
-| `Super + 2` | Ikkinchi ish maydoniga o‘tadi |
-| `Super + Shift + 2` | Fokuslangan derazani ikkinchi ish maydoniga ko‘chiradi (`Super + Shift + 1` uni orqaga ko‘chiradi) |
-| `Super + Shift + Alt + 2` | Fokuslangan derazani unga o‘tmasdan ikkinchi ish maydoniga ko‘chiradi |
-| `Super + W` yoki `Super + Q` | Derazani yopadi |
-| `Ctrl + Alt + Delete` | Barcha derazalarni yopadi |
-| `Super + F` | To‘liq ekran |
-| `Super + Alt + F` | Yuqori panelni saqlab qolgan holda to‘liq kenglik |
-| `Super + Ctrl + F` | Deraza ichida to‘liq ekran (YouTube uchun yaxshi!) |
+| `Super + Arrow` | Fokusni shu yo'nalishdagi derazaga ko'chirish. Kursor uning o'rtasiga o'tadi, va ekran chetida fokus shu tomondagi monitorga o'tib ketadi |
+| `Super + Shift + Arrow` | Derazani shu yo'nalishdagi deraza bilan almashtirish |
+| `Super + 2` | Ikkinchi ish maydoniga o'tish |
+| `Super + Shift + 2` | Fokusdagi derazani ikkinchi ish maydoniga ko'chirish (`Super + Shift + 1` uni qaytaradi) |
+| `Super + Shift + Alt + 2` | Fokusdagi derazani unga o'tmasdan ikkinchi ish maydoniga ko'chirish |
+| `Super + W` yoki `Super + Q` | Derazani yopish |
+| `Ctrl + Alt + Delete` | Barcha derazalarni yopish |
+| `Super + F` | To'liq ekran |
+| `Super + Alt + F` | Yuqori panelni saqlab, to'liq kenglik |
+| `Super + Ctrl + F` | Deraza ichida to'liq ekran (YouTube uchun yaxshi!) |
 
-Agar `Super` tugmasini bosib turib sichqoncha bilan derazani bossangiz, uning qayerda turishini qayta tartiblashingiz mumkin bo‘ladi. Agar `Super` tugmasini bosib turib sichqonchaning o‘ng tugmasidan foydalansangiz, derazaning o‘lchamini erkin o‘zgartirishingiz mumkin.
+Agar `Super` ni bosib turib sichqoncha bilan derazani bossangiz, uning qayerda turishini qayta tartiblashingiz mumkin bo'ladi. Agar `Super` ni bosib turib sichqonchaning o'ng tugmasini ishlatsangiz, derazani erkin o'lchamini o'zgartira olasiz.
 
 ### Bittadan ortiq monitor
 
-Bittadan ortiq monitor bo‘lganda, har bir monitorda o‘zining 1 dan 10 gacha ish maydonlari bo‘ladi va har bir monitorning yuqori paneli o‘z ish maydonlarini hamda u ko‘rsatayotganini ko‘rsatadi.
+Bittadan ortiq monitor bo'lsa, har bir monitorda o'zining 1 dan 10 gacha ish maydonlari bo'ladi, va har bir monitorning yuqori paneli uning ish maydonlarini va ko'rsatayotganini ko'rsatadi.
 
-- `Super + 2` siz turgan monitorning ikkinchi ish maydoniga o‘tadi.
-- `Super + Tab` siz turgan monitordagi ish maydonlari orasida aylanib chiqadi.
-- `Super + Shift + Ctrl + Arrows` siz turgan derazani shu yo‘nalishdagi monitorga, u ko‘rsatayotgan ish maydoniga ko‘chiradi.
-- `Super + Shift + Alt + Arrows` siz turgan ish maydonini shu yo‘nalishdagi monitor ustiga ko‘chiradi, u yerda u bo‘sh bo‘lsa xuddi shu raqamni oladi.
+- `Super + 2` siz turgan monitorning ikkinchi ish maydoniga o'tadi.
+- `Super + Tab` siz turgan monitordagi ish maydonlari bo'ylab aylanadi.
+- `Super + Shift + Ctrl + Arrows` siz turgan derazani shu yo'nalishdagi monitorga, u ko'rsatayotgan ish maydoniga ko'chiradi.
+- `Super + Shift + Alt + Arrows` siz turgan ish maydonini shu yo'nalishdagi monitorga ko'chiradi, u yerda bo'sh bo'lsa shu raqamni oladi.
 
-Monitorni uzib qo‘ysangiz, u o‘z ish maydonlarini saqlab qoladi: ular boshqa ekrannikiga qo‘shiladi, unda allaqachon mavjud bo‘lganlaridan keyingi raqamlar bilan raqamlanadi va monitor qaytganda eski raqamlari ostiga qaytadi.
+Monitor uzilganda ham o'z ish maydonlarini saqlab qoladi: ular boshqa ekrannikiga qo'shiladi, unda borlaridan keyingi raqamlar bilan, va monitor qaytganda eski raqamlari ostiga qaytadi.
 
-### Dwindle va scrolling joylashuvi
+### Dwindle va scrolling tartibi
 
-Omarchy'ning standart joylashuvi dwindle deb ataladi. U bitta ish maydonida ochgan barcha derazalaringizni doim ko‘rinib turadigan qiladi, hatto ularni kichraytirishga to‘g‘ri kelsa ham.
+Omarchy'ning standart tartibi dwindle deb ataladi. U bitta ish maydonida ochgan derazalaringizning barchasini har doim ko'rinadigan qilib saqlaydi, hatto ularni kichraytirishga to'g'ri kelsa ham.
 
-![Bitta ish maydonini bo‘lishayotgan uchta derazali dwindle joylashuvi](images/navigation-dwindle-layout.webp)
+![Bitta ish maydonini bo'lishgan uchta deraza bilan dwindle tartibi](images/navigation-dwindle-layout.webp)
 
-Lekin ish maydonini scrolling joylashuviga ham aylantirishingiz mumkin, unda derazalar yonma-yon, displeyning ko‘rinadigan chetidan tashqariga tiziladi. Yoki uni floating qilishingiz mumkin, unda derazalar erkin ustma-ust tushadi va ularni o‘zingiz joylashtirasiz.
+Lekin ish maydonini scrolling tartibiga ham aylantirishni tanlashingiz mumkin, bunda derazalar yonma-yon, displeyning ko'rinadigan chetidan tashqariga tiziladi. Yoki uni floating qilishingiz mumkin, bunda derazalar erkin bir-birini bosib qoladi va ularni o'zingiz joylashtirasiz.
 
-![Ikkita to‘liq balandlikdagi derazali scrolling joylashuvi va ish maydoni joylashuvi scrolling qilib o‘rnatilgani haqidagi bildirishnoma](images/navigation-scrolling-layout.webp)
+![To'liq balandlikdagi ikkita deraza va ish maydoni tartibi scrolling deb o'rnatilgani haqidagi bildirishnoma bilan scrolling tartibi](images/navigation-scrolling-layout.webp)
 
-`Super + L` tugmalarini bosish bitta ish maydonini floating qiladi, yana bosish uni scrolling qiladi, uchinchi marta bosish esa uni dwindle'ga qaytaradi. `Super + Alt + L` ularni teskari tartibda aylanib chiqadi.
+`Super + L` ni bosish bitta ish maydonini floating qiladi, yana bosish uni scrolling qiladi, va uchinchi marta bosish uni dwindle ga qaytaradi. `Super + Alt + L` ularni boshqa tomondan o'tadi.
 
-Yuqori panel siz turgan ish maydonini uning joylashuvi bilan belgilaydi: dwindle uchun kvadrat, floating uchun uchburchak va scrolling uchun doira. Shu belgini bosish ham joylashuvni aylantiradi, bunday tugmasi bor noutbuklarda display tugmasi ham shunday qiladi.
+Yuqori panel siz turgan ish maydonini uning tartibi bilan belgilaydi: dwindle uchun kvadrat, floating uchun uchburchak, va scrolling uchun doira. Shu belgini bosish ham tartibni aylantiradi, noutbuklarda bor bo'lsa displey tugmasi ham shunday qiladi.
 
-Tanlov har bir ish maydoni uchun alohida va u saqlanib qoladi. Shunday qilib, 1-ish maydonini brauzerda ishlash uchun dwindle'da, 2-ish maydonini kod uchun scrolling'da ushlab turishingiz mumkin, ular qayta ishga tushirilgandan keyin ham shu holatda qaytadi.
+Tanlov har bir ish maydoni uchun, va u saqlanib qoladi. Shunday qilib, 1-ish maydonini ko'rish uchun dwindle da, 2-ish maydonini kod uchun scrolling da saqlashingiz mumkin, va ular qayta ishga tushgandan keyin ham shunday qaytadi.
 
-Baribir suzib yuradigan deraza (`Super + T` bilan chiqarib olganingiz yoki doim floating bo‘lib ochiladigan ilova) ish maydoni plitkalashga qaytganda ham suzib yuraveradi.
+Baribir suzadigan deraza (`Super + T` bilan chiqarib olganingiz, yoki har doim suzuvchi bo'lib ochiladigan ilova) ish maydoni plitka tartibiga qaytganda ham suzishda qoladi.
 
-### Standart joylashuv
+### Standart tartib
 
-Yangi ish maydonlari va `Super + L` bilan o‘z joylashuvini bermagan har qanday ish maydoni standart joylashuvdan foydalanadi. Uni _Appearance > Workspace Layout_ ostidan tanlang: Tiling, Floating yoki Scrolling. `omarchy hyprland workspace layout default scrolling` uni terminaldan o‘rnatadi.
+Yangi ish maydonlari, va `Super + L` bilan o'z tartibini bermaganlaringizning barchasi standart tartibdan foydalanadi. Uni _Tashqi ko'rinish > Ish maydoni tartibi_ ostida tanlang: Tiling, Floating, yoki Scrolling. `omarchy hyprland workspace layout default scrolling` uni terminaldan o'rnatadi.
 
-Standartni o‘zgartirish derazalari bo‘lmagan har bir ish maydonini unga qaytaradi, derazalari bor ish maydoni esa o‘zidagi joylashuvni saqlab qoladi. Dock'ga kichraytirilgan deraza ham u tark etgan ish maydonidagi deraza sifatida hisoblanadi.
+Standartni o'zgartirish derazasi yo'q har bir ish maydonini unga qaytaradi, derazasi bor ish maydoni esa o'zidagi tartibni saqlaydi. Dokka kichraytirilgan deraza ham u tark etgan ish maydonidagi deraza deb hisoblanadi.
 
 ### Suzuvchi ish maydonlari
 
-Suzuvchi ish maydoni an’anaviy ish stoli kabi ishlaydi: derazalar ustma-ust tushadi, ularni o‘zingiz harakatlantirasiz va o‘lchamini o‘zgartirasiz. Har bir deraza mavzuingiz ranglaridagi sarlavha paneliga ega bo‘ladi, unda kichraytirish, kattalashtirish, plitkalash va yopish tugmalari bo‘ladi.
+Suzuvchi ish maydoni an'anaviy ish stoli kabi ishlaydi: derazalar bir-birini bosib qoladi, va ularni o'zingiz ko'chirib o'lchamini o'zgartirasiz. Har bir deraza mavzuingiz ranglaridagi sarlavha panelini oladi, kichraytirish, kattalashtirish, plitka qilish va yopish tugmalari bilan.
 
-![Har birida sarlavha paneli hamda kichraytirish, kattalashtirish, plitkalash va yopish tugmalari bo‘lgan, ustma-ust tushgan derazali suzuvchi ish maydoni](images/navigation-floating-workspace.webp)
+![Bir-birini bosib qolgan derazalar bilan suzuvchi ish maydoni, har birida sarlavha paneli va kichraytirish, kattalashtirish, plitka qilish va yopish tugmalari](images/navigation-floating-workspace.webp)
 
 - Derazani oldinga chiqarish uchun uni bosing.
-- Uning o‘lchamini istalgan chet yoki burchakdan o‘zgartiring.
-- Yuqori panelni ko‘rinib turadigan qilib derazani kattalashtirish uchun sarlavha panelini ikki marta bosing, eski o‘lchamini qaytarish uchun yana ikki marta bosing.
-- `Super + M` ham fokuslangan derazani kichraytiradi. Kichraytirilgan deraza dock'da kutib turadi; uni qaytarish uchun ilovasini bosing.
+- Uni har qanday chet yoki burchakdan o'lchamini o'zgartiring.
+- Yuqori panelni ko'rinishda saqlab derazani kattalashtirish uchun sarlavha panelini ikki marta bosing, va eski o'lchamini qaytarish uchun yana bosing.
+- `Super + M` ham fokusdagi derazani kichraytiradi. Kichraytirilgan deraza dokda kutadi; uni qaytarish uchun ilovasini bosing.
 
-Chrome va boshqa Chromium asosidagi brauzerlar ham xuddi shu sarlavha paneliga ega bo‘ladi, chunki Omarchy ularni tizim sarlavha panelidan foydalanishga sozlaydi. O‘z ramkasiga qaytarib qo‘ygan brauzeringiz sarlavha panelini o‘tkazib yuboradi va o‘rniga o‘z sarlavhasidan foydalanadi; `Super + Alt + F` uni kattalashtiradi, `Super + M` esa kichraytiradi.
+Chrome va boshqa Chromium asosidagi brauzerlar ham shu sarlavha panelini oladi, chunki Omarchy ularni tizim sarlavha panelidan foydalanishga o'rnatadi. O'z ramkasiga qaytarib qo'ygan brauzeringiz sarlavha panelini o'tkazib yuboradi va o'rniga o'z sarlavhasidan foydalanadi; `Super + Alt + F` uni kattalashtiradi, va `Super + M` uni kichraytiradi.
 
-### Dock
+### Dok
 
-Har bir ish maydonida dock bor, unda mahkamlangan ilovalaringiz, ishlayotgan barcha narsalar va har bir ilovaning panjarasini ochadigan ilovalar tugmasi joylashgan. `Super + Alt + Space` va Omarchy menyusidagi _Apps_ ham shu panjarani ochadi. Dock ish maydoni bo‘sh bo‘lganda ko‘rinib turadi, ish maydonida deraza paydo bo‘lgach esa ko‘rsatkich uning chetiga yetmaguncha yashirinadi. To‘liq ekranli deraza uni butunlay yashiradi.
+Har bir ish maydonida dok bor, mahkamlangan ilovalaringiz, ishlayotgan hamma narsa, va har bir ilovaning panjarasini ochadigan ilovalar tugmasi bilan. `Super + Alt + Space` va Omarchy menyusidagi _Ilovalar_ ham shu panjarani ochadi. Ish maydoni bo'sh paytda dok tashqarida turadi, va ish maydonida deraza paydo bo'lgach, u ko'rsatgich chetiga yetguncha yashirinadi. To'liq ekranli deraza uni butunlay yashiradi.
 
-![Ikkita plitkalangan deraza, fayl menejeri va Neovim ustida ko‘rsatilgan dock](images/navigation-dock-windows.webp)
+![Ikkita plitka qilingan deraza ustida ko'rsatilgan dok, fayl menejeri va Neovim](images/navigation-dock-windows.webp)
 
-![Qidiruv maydoni va o‘rnatilgan har bir ilova uchun belgisi bo‘lgan ilovalar panjarasi](images/navigation-apps-grid.webp)
+![Qidiruv maydoni va o'rnatilgan har bir ilova uchun belgi bilan ilovalar panjarasi](images/navigation-apps-grid.webp)
 
 | Buni qiling | Maqsad |
 | --- | --- |
-| Ilovani bosing | Uni ochish yoki derazasini oldinga chiqarish uchun. Uning derazalari orasida aylanish uchun yana bosing |
-| Ilovani o‘rta tugma bilan bosing | Yangi deraza ochish uchun |
-| Ilovani o‘ng tugma bilan bosing | Uni dock'da saqlash, undan chiqarib tashlash yoki undan chiqish uchun |
-| Belgini dock bo‘ylab sudrab boring | Uni ko‘chirish uchun. Ishlayotgan ilovani boshqalar orasiga sudrab kiritsangiz, u o‘sha yerda qoladi |
-| Ilovalar tugmasini ekranning boshqa cheti tomon sudrab boring | Dock'ni o‘sha yerga ko‘chirish uchun |
-| Ilovalar tugmasini o‘ng tugma bilan bosing | _Position_, _Layout_, _Visibility_ va _Background_ ni o‘rnatish uchun |
-| Panjaradagi ilovani o‘ng tugma bilan bosing yoki `Delete` tugmasini bosing | Uni o‘chirib tashlash uchun |
+| Ilovani bosing | Uni ochish, yoki uning derazasini oldinga chiqarish. Uning derazalari bo'ylab aylanish uchun yana bosing |
+| Ilovani o'rta tugma bilan bosing | Yangi deraza ochish |
+| Ilovani o'ng tugma bilan bosing | Uni dokda saqlash, undan chiqarish, yoki undan chiqish |
+| Belgini dok bo'ylab sudrab boring | Uni ko'chirish. Ishlayotgan ilovani boshqalar orasiga sudrab kirish uni u yerda saqlaydi |
+| Ilovalar tugmasini ekranning boshqa chetiga tomon sudrab boring | Dokni u yerga ko'chirish |
+| Ilovalar tugmasini o'ng tugma bilan bosing | _Joylashuv_, _Tartib_, _Ko'rinish_, va _Fon_ ni o'rnatish |
+| Panjaradagi ilovani o'ng tugma bilan bosing, yoki `Delete` ni bosing | Uni o'chirib tashlash |
 
-Bir nechta ilova bosishga boshqacha javob beradi. Files faqat siz turgan ish maydonidan derazani qaytaradi, aks holda yangisini ochadi. Terminal va Agent doim boshqa deraza ishga tushiradi, garchi kichraytirilgan deraza avval qaytsa ham. Dock'da saqlaydigan ilovalaringiz ishlamayotgan vaqtda xira ko‘rinadi.
+Bir nechta ilova bosishga boshqacha javob beradi. Files faqat siz turgan ish maydonidan derazani qaytaradi va aks holda yangisini ochadi. Terminal va Agent har doim boshqa deraza ochadi, lekin kichraytirilgan deraza avval qaytadi. Dokda saqlagan ilovalaringiz ishlamayotgan paytda xira ko'rinadi.
 
-Ilovalar tugmasining menyusi, Omarchy menyusidagi _Appearance_ va terminaldagi buyruqlar hammasi bir xil sozlamalarni o‘zgartiradi:
+Ilovalar tugmasining menyusi, Omarchy menyusidagi _Tashqi ko'rinish_, va terminaldagi buyruqlar barchasi bir xil sozlamalarni o'zgartiradi:
 
-| Sozlama | U nima qiladi | Omarchy menyusida | Terminaldan |
+| Sozlama | Nima qiladi | Omarchy menyusida | Terminaldan |
 | --- | --- | --- | --- |
-| _Position_ | Dock joylashadigan ekran chetini tanlaydi | _Appearance > Dock > Position_ | `omarchy dock position left` |
-| _Layout_ | [Standart joylashuv](#the-default-layout) ni o‘rnatadi | _Appearance > Workspace Layout_ | `omarchy hyprland workspace layout default scrolling` |
-| _Visibility_ | Dock'ni doim yoqiq saqlaydi, birinchi ilova uni yashiradi yoki uni doim yashirin saqlaydi | _Appearance > Dock > Visibility_ | `omarchy dock visibility always` |
-| _Background_ | Belgilarni doim _Glassy_ yoki _Clear_ saqlaydi | _Appearance > Dock > Background_ | `omarchy dock background glassy` |
+| _Joylashuv_ | Dok o'tiradigan ekran chetini tanlaydi | _Tashqi ko'rinish > Dok > Joylashuv_ | `omarchy dock position left` |
+| _Tartib_ | [standart tartib](#the-default-layout) ni o'rnatadi | _Tashqi ko'rinish > Ish maydoni tartibi_ | `omarchy hyprland workspace layout default scrolling` |
+| _Ko'rinish_ | Dokni har doim yoniq saqlaydi, birinchi ilova uni yashiradi, yoki uni har doim yashirin saqlaydi | _Tashqi ko'rinish > Dok > Ko'rinish_ | `omarchy dock visibility always` |
+| _Fon_ | Belgilarni _Glassy_ yoki _Clear_ har doim saqlaydi | _Tashqi ko'rinish > Dok > Fon_ | `omarchy dock background glassy` |
 
-Agar fon o‘rnatmasangiz, belgilar bo‘sh ish maydonida yalang‘och turadi, ish maydonida deraza paydo bo‘lgach esa orqalaridagi narsani xiralashtiradigan shishasimon tokchada turadi.
+Agar fon o'rnatmasangiz, belgilar bo'sh ish maydonida yalang'och turadi, va ish maydonida deraza paydo bo'lgach ularning orqasidagi narsani xiralashtiradigan shishasimon tokchada turadi.
 
-Dock'ni o‘chirish uchun _Appearance > Dock > Visibility > Disable_ yoki `omarchy dock visibility off` dan foydalaning.
+Dokni o'chirish uchun _Tashqi ko'rinish > Dok > Ko'rinish > O'chirish_ yoki `omarchy dock visibility off` dan foydalaning. Keyin u faqat deraza kichraytirilganda chiqadi, shunda shu derazani qaytara olasiz, agar panelda [derazalar ro'yxati yoki menyu paneli](09-the-top-bar.md#a-taskbar-or-a-menu-bar) bo'lmasa.
+
+### Ish stoli belgilari
+
+Ish stoli kelganida yalang'och. _Tashqi ko'rinish > Ish stoli belgilari_ uning chap yoki o'ng tomoniga belgilar qo'yadi, kompyuteringiz, uy papkasi, hujjatlar, disk, tarmoq, brauzer, terminal, sozlamalar va chiqindi qutisi uchun. Ochish uchun birini ikki marta bosing.
+
+Faqat ularning ba'zilarini olish uchun, xohlaganlaringizni tartibda nomlang:
+
+```bash
+omarchy desktop icons left home documents trash
+omarchy desktop icons off
+```
 
 ### Derazalarni guruhlash
 
-Guruh — bu yorliqlar kabi bitta plitkani bo‘lishadigan bir nechta deraza. Derazalarni `Super + G` yordamida guruhlaysiz. Guruhga kirganingizdan keyin, u faol bo‘lib turganda ishga tushirgan har bir derazangiz guruhga tegishli bo‘ladi. Bu guruhlangan derazalar orasida `Super + Ctrl + Arrow Left/Right` yordamida harakatlanishingiz yoki tartib bo‘yicha guruhlangan derazalarga to‘g‘ridan-to‘g‘ri o‘tish uchun `Super + Alt + 1/2/3/4` dan foydalanishingiz mumkin.
+Guruh — bu bitta plitkani bo'lishgan bir nechta deraza, yorliqlar kabi. Derazalarni `Super + G` yordamida guruhlaysiz. Guruhga kirganingizdan keyin, shu faol paytda ishga tushirgan har bir derazangiz guruhga tegishli bo'ladi. Bu guruhlangan derazalar o'rtasida `Super + Ctrl + Arrow Left/Right` yordamida yoki tartibda guruhlangan derazalarga to'g'ridan-to'g'ri o'tish uchun `Super + Alt + 1/2/3/4` yordamida harakatlanishingiz mumkin.
 
-Derazani `Super + Alt + G` bilan guruhdan chiqarishingiz yoki `Super + G` ni yana bosib butun guruhni tarqatib yuborishingiz mumkin. Nihoyat, guruhdan tashqaridagi derazalarni `Super + Alt + Arrows` bilan uning ichiga ko‘chirishingiz mumkin.
+Derazani `Super + Alt + G` bilan guruhdan chiqarishingiz yoki `Super + G` ni yana bosib butun guruhni tarqatishingiz mumkin. Nihoyat, guruhdan tashqaridagi derazalarni `Super + Alt + Arrows` bilan uning ichiga ko'chirishingiz mumkin.
 
-### Derazalarni chiqarib olish
+### Derazalarni chiqarib qo'yish
 
-Derazani `Super + O` bilan uning ish maydoni taqsimotidan chiqarib olishingiz mumkin. Bu uni qaysi ish maydoniga o‘tsangiz ham sizga ergashadigan suzuvchi deraza sifatida mahkamlaydi. Video pleyerlar va shunga o‘xshashlar uchun ajoyib.
+Derazani `Super + O` bilan uning ish maydoni ajratmasidan chiqarib olishingiz mumkin. Bu uni qaysi ish maydoniga borsangiz ham siz bilan yuradigan suzuvchi deraza qilib mahkamlaydi. Video pleyerlar va shunga o'xshashlar uchun ajoyib.
 
-![Ikkita plitkalangan deraza ustida chiqarib olingan va suzib yurgan activity monitor](images/navigation-popped-window.webp)
+![Chiqarib olingan va ikkita plitka qilingan deraza ustida suzayotgan faoliyat monitori](images/navigation-popped-window.webp)
 
 ### Scratchpad ish maydoni
 
-Hozir turgan ish maydoningiz ustiga qoplanadigan maxsus to‘liq o‘lchamli scratchpad ish maydoni bor. Undagi narsalarga `Super + S` yordamida kirasiz, derazalarni esa u yerga `Super + Alt + S` yordamida joylashtirasiz.
+Siz hozir turgan ish maydonining ustini qoplaydigan maxsus to'liq o'lchamli scratchpad ish maydoni bor. Undagi narsaga `Super + S` yordamida kirasiz, va u yerga derazalarni `Super + Alt + S` yordamida joylashtirasiz.
 
-U joriy ish maydonini tark etmasdan tezda ishlatmoqchi bo‘lgan boshqaruv elementlari yoki terminal uchun yaxshi ishlaydi.
+U hozirgi ish maydonini tark etmasdan tezda o'zaro ishlashni xohlaydigan boshqaruv elementlari yoki terminal uchun yaxshi ishlaydi.
 
 ### Quake konsoli
 
-Nihoyat, hozir turgan ish maydoningiz ustiga tushadigan yarim balandlikdagi Quake konsoli bor. Uni `Super + the key above Tab` bilan almashtiring (US joylashuvlarida grave) va `Super + Shift + the key above Tab` yordamida u yerga deraza joylashtiring.
+Nihoyat, siz hozir turgan ish maydonining ustiga tushadigan yarim balandlikdagi Quake konsoli bor. Uni `Super + the key above Tab` (AQSh tartiblarida grave) bilan almashtiring, va u yerga derazani `Super + Shift + the key above Tab` yordamida joylashtiring.
 
-U birinchi marta ochilganda, standart [agent](32-ai.md) ingizni ishga tushiradi yoki hali tanlamagan bo‘lsangiz, bittasini tanlashingizni so‘raydi. Konsolda bitta deraza bo‘lganda, u ekranni qoplamasdan, markazlashtirilgan panel sifatida tushadi. Unga ikkinchi ilovani qo‘ying, u to‘liq kenglikka qaytadi, shunda ikkalasiga yonma-yon joylashishga joy bo‘ladi.
+U birinchi marta ochilganda, terminalni ishga tushiradi. Agar u yerda standart [agent](32-ai.md) ingiz bo'lishini xohlasangiz, uni _Sozlash > Klaviatura > Qconsole_ ostida tanlang. Bu sozlama mavjud bo'lishidan oldin o'rnatilgan mashinalar siz o'zgartirguningizcha agent da qoladi.
 
-Derazani scratchpad yoki konsoldan ko‘chirish uchun uni `Super + Shift + 1` kabi tugmalar bilan to‘g‘ridan-to‘g‘ri boshqa ish maydoniga yuboring.
+Konsol bitta derazani saqlaganda, u ekranni qamrash o'rniga markazdagi panel bo'lib tushadi. Unga ikkinchi ilovani qo'ying, u to'liq kenglikka qaytadi, shunda ikkalasiga yonma-yon o'tirishga joy bo'ladi.
 
-### Bunga ko‘nikish uchun biroz vaqt kerak!
+Derazani scratchpad dan ham, konsoldan ham ko'chirish uchun uni `Super + Shift + 1` kabi narsa bilan to'g'ridan-to'g'ri boshqa ish maydoniga yuboring.
 
-Ish stolingizda shu tarzda harakatlanishga ko‘nikish uchun biroz vaqt kerak, lekin ko‘nikkaningizdan keyin an’anaviy sichqoncha bilan boshqariladigan ish stoli tajribasiga qaytish qiyin bo‘ladi!
+### Ko'nikishga biroz vaqt kerak!
+
+Ish stolingizda shunday harakatlanishga ko'nikish biroz vaqt oladi, lekin ko'nikkaningizdan keyin an'anaviy sichqoncha bilan boshqariladigan ish stoli tajribasiga qaytish qiyin bo'ladi!

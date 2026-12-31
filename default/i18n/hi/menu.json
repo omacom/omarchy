@@ -359,16 +359,6 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
-  "setup.default.dictation": {
-    "label": "डिक्टेशन",
-    "title": "डिफ़ॉल्ट डिक्टेशन"
-  },
-  "setup.default.dictation.superwhisper": {
-    "label": "Superwhisper"
-  },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "टर्मिनल",
     "title": "डिफ़ॉल्ट टर्मिनल"
@@ -1021,9 +1011,6 @@
   "update.kernel": {
     "label": "कर्नेल"
   },
-  "setup.default.dictation.hex": {
-    "label": "Hex"
-  },
   "remove.dictation.hex": {
     "label": "Hex"
   },
@@ -1434,7 +1421,7 @@
     "label": "gcr एजेंट बंद करें"
   },
   "appearance.voice-effect": {
-    "label": "Omavoice प्रभाव"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "हार्मोनिक रिबन"
@@ -1443,7 +1430,7 @@
     "label": "ग्रहण प्रभामंडल"
   },
   "setup.default.voice": {
-    "label": "Omavoice",
+    "label": "Omi",
     "title": "डिफ़ॉल्ट आवाज़"
   },
   "setup.default.voice.woman": {
@@ -1455,9 +1442,6 @@
   "setup.security.tpm": {
     "label": "डिस्क लॉक",
     "description": "TPM सुरक्षा चिप का उपयोग करके डिस्क को केवल इसी कंप्यूटर पर खुलने योग्य बनाएं"
-  },
-  "setup.default.voice-brain": {
-    "label": "Omavoice ब्रेन"
   },
   "setup.default.voice.install": {
     "label": "इंस्टॉल करें"
@@ -1687,5 +1671,116 @@
   },
   "remove.service.google": {
     "label": "Google"
+  },
+  "appearance.desktop-icons": {
+    "label": "डेस्कटॉप आइकन"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "बायाँ"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "दायाँ"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "छिपाएँ"
+  },
+  "setup.keyboard.qconsole": {
+    "label": "Qconsole"
+  },
+  "setup.keyboard.qconsole.agent": {
+    "label": "एजेंट"
+  },
+  "setup.keyboard.qconsole.terminal": {
+    "label": "टर्मिनल"
+  },
+  "appearance.sounds": {
+    "label": "ध्वनि"
+  },
+  "appearance.sounds.startup": {
+    "label": "स्टार्टअप",
+    "title": "स्टार्टअप ध्वनि"
+  },
+  "appearance.sounds.startup.on": {
+    "label": "चालू"
+  },
+  "appearance.sounds.startup.off": {
+    "label": "बंद"
+  },
+  "remove.dictation.dictate": {
+    "label": "Omarchy"
+  },
+  "appearance.theme.more": {
+    "label": "और अधिक"
+  },
+  "install.ai.service": {
+    "label": "सेवा"
+  },
+  "install.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.service.codex": {
+    "label": "Codex"
+  },
+  "install.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.service": {
+    "label": "सेवा",
+    "title": "हटाएँ"
+  },
+  "remove.ai.service.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.service.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.service.antigravity": {
+    "label": "Antigravity"
+  },
+  "appearance.voice-effect.orb": {
+    "label": "ऑर्ब"
+  },
+  "appearance.voice-effect.blocks": {
+    "label": "ब्लॉक्स"
+  },
+  "appearance.voice-effect.bars": {
+    "label": "बार्स"
+  },
+  "appearance.voice-effect.auto": {
+    "label": "थीम"
+  },
+  "setup.dictation": {
+    "label": "श्रुतलेख"
+  },
+  "setup.dictation.words": {
+    "label": "शब्द"
+  },
+  "setup.dictation.engine": {
+    "label": "इंजन",
+    "title": "श्रुतलेख इंजन"
+  },
+  "setup.dictation.live": {
+    "label": "लाइव"
+  },
+  "setup.dictation.engine.dictate": {
+    "label": "Omarchy"
+  },
+  "setup.dictation.engine.hex": {
+    "label": "Hex"
+  },
+  "setup.dictation.engine.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.dictation.engine.voxtype": {
+    "label": "Voxtype"
+  },
+  "learn.tour": {
+    "label": "Omi के साथ टूर"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "दृश्य हॉटकी चालू"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "दृश्य हॉटकी बंद"
   }
 }

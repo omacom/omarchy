@@ -1418,12 +1418,15 @@ Panel {
       BorderSurface {
         id: rotateMenu
         visible: root.rotateMenuName !== ""
-        width: Math.max(Style.space(140), rotateColumn.implicitWidth) + padding * 2
-        height: rotateColumn.implicitHeight + padding * 2
+        width: Math.max(Style.space(140), rotateColumn.implicitWidth) + contentLeftInset + contentRightInset
+        height: rotateColumn.implicitHeight + contentTopInset + contentBottomInset
         x: Math.max(0, Math.min(root.rotateMenuX, parent.width - width))
         y: Math.max(0, Math.min(root.rotateMenuY, parent.height - height))
         radius: Style.cornerRadius
         color: Commons.Color.popups.background
+        fillGradient: Commons.Color.popups.backgroundGradient
+        texture: Border.texture("popups")
+        shadowSection: "popups"
         borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
         padding: Style.spacing.sm
 

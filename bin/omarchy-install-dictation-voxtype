@@ -17,6 +17,7 @@ fi
 config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 mkdir -p "$config_home/voxtype"
 if [[ ! -e $config_home/voxtype/config.toml ]]; then
+  new_config=1
   cp "$OMARCHY_PATH/default/voxtype/config.toml" "$config_home/voxtype/"
   # A Vulkan runtime is not enough: aarch64 voxtype-bin ships no Vulkan backend.
   if omarchy-hw-vulkan && [[ -x $voxtype_lib_path/voxtype-vulkan ]]; then
@@ -24,9 +25,12 @@ if [[ ! -e $config_home/voxtype/config.toml ]]; then
   fi
 fi
 
-# Setup reuses the configured model and downloads it only when missing.
-# Retry these steps even when an earlier attempt already installed the binary.
-voxtype setup --download --no-post-install
+# A voice model already set up here is the better one, on the NPU or GPU where there is one, and downloads nothing.
+if [[ -z ${new_config:-} ]] || ! omarchy-voxtype-local 2>/dev/null; then
+  # Setup reuses the configured model and downloads it only when missing.
+  # Retry these steps even when an earlier attempt already installed the binary.
+  voxtype setup --download --no-post-install
+fi
 voxtype setup systemd
 systemctl --user enable --now voxtype.service
 
