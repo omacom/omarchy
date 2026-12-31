@@ -2392,6 +2392,56 @@ for line in sys.stdin:
   assert "User: Three?\nAssistant: Answer." in heard[3][1] and "One?" not in heard[4][1], heard
   assert [process == heard[0][0] for process, _ in heard[:5]] == [True, True, True, False, False] and heard[3][0] != heard[4][0], heard
 
+  # Claude's session goes on when Omi is called again, hears only what it missed, and is summed up once Omi is closed.
+  from omarchy_voice import brain as brain_module
+  sessions, claude_home = tmp / "talks" / "voice-sessions.json", tmp / "claude-home"
+  started = tmp / "claude-started"
+  agent_command("claude", f"""printf '%s\\n' "$*" >>{started}
+[[ $* == */compact ]] && exec sleep 30
+while [[ $1 != --session-id && $1 != --resume ]]; do shift || exit; done
+exec python3 -c '
+import json, pathlib, sys
+saved = pathlib.Path("{claude_home}/projects/here") / (sys.argv[1] + ".jsonl")
+for line in sys.stdin:
+  asked = json.loads(line)
+  saved.parent.mkdir(parents=True, exist_ok=True)
+  with saved.open("a") as file:
+    print(json.dumps(asked["message"]["content"]), file=file)
+  print(json.dumps(asked | {{"isReplay": True}}))
+  tokens = 150000 if "Long?" in line else 100
+  print(json.dumps({{"type": "assistant", "message": {{"content": [], "usage": {{"input_tokens": 1, "cache_read_input_tokens": tokens}}}}}}))
+  print(json.dumps({{"type": "result", "is_error": False, "result": "Answer."}}), flush=True)
+' "$2"
+""")
+  def call(*questions, talk, new=False):
+    omi = DefaultAgentBrain("claude", cwd=tmp)
+    omi.open()
+    if new:
+      omi.start_over()
+    for question in questions:
+      assert "".join(omi.stream_reply(question, talk)) == "Answer."
+      talk += [{"role": "user", "content": question}, {"role": "assistant", "content": "Answer."}]
+    omi.close()
+    return omi._session and omi._session["id"]
+  def last_heard(session):
+    return json.loads((claude_home / "projects/here" / f"{session}.jsonl").read_text().splitlines()[-1])
+  with patch.object(brain_module, "_sessions_file", return_value=sessions), patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(claude_home)}):
+    talk = []
+    first = call("One?", "Two?", talk=talk)
+    talk += [{"role": "user", "content": "Volume up."}, {"role": "assistant", "content": "Louder."}]
+    assert call("Three?", talk=talk) == first and f"--resume {first}" in started.read_text()
+    assert last_heard(first).endswith("\nUser: Volume up.\nAssistant: Louder.\nUser: Three?") and "Two?" not in last_heard(first)
+    assert sessions.stat().st_mode & 0o777 == 0o600 and "/compact" not in started.read_text()
+    second = call("Afresh?", talk=[], new=True)
+    assert second != first and call("Long?", talk=[]) == second
+    for _ in range(100):
+      if f"--print --resume {second} /compact" in started.read_text():
+        break
+      time.sleep(0.05)
+    assert f"--print --resume {second} /compact" in started.read_text()
+    assert call(talk=[]) is None, "a session was used while it was summed up"
+    subprocess.run(["pkill", "-f", f"^flock .*{sessions.with_suffix('.lock')}"], check=True)
+
   read_only = DefaultAgentBrain("pi", allow_desktop_actions=False)._build_command()
   assert read_only[read_only.index("--tools") + 1] == "read,grep,find,ls" and "--no-extensions" in read_only and "--no-mcp" in read_only
   assert "plan" in DefaultAgentBrain("claude", allow_desktop_actions=False)._build_command()
