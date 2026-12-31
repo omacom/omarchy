@@ -8,6 +8,7 @@ commands and reusable setup leaves:
 - `bin/omarchy-apply-system` runs root-owned system setup during ISO finalization.
 - `bin/omarchy-apply-hardware` runs idempotent hardware-specific setup and is called by `omarchy-apply-system`.
 - `bin/omarchy-provision-user` runs the per-user runtime finalization (skill symlinks, xdg-user-dirs, mime defaults, `install/user/all.sh`). Shipped user defaults are seeded by `/etc/skel` from `omarchy-settings`, not by this command. `bin/omarchy-reinstall-configs` is the explicit destructive resync of those defaults into an existing user's `$HOME`.
+- root-owned systemd units, drop-ins, and `system-sleep` hooks that apply to every machine belong in `omarchy-settings` and `omarchy-settings-dev` (`omacom/omarchy-pkgs`), not in `install/` scripts; hardware-conditional hooks (such as `force-igpu` or `keyboard-backlight`) stay under `default/systemd/system-sleep/` and are installed on demand by their setup command.
 - leaf scripts under `install/` are sourced by `run_logged $OMARCHY_INSTALL/path/to/script.sh` and intentionally do not have shebangs.
 - avoid `exit` in sourced setup scripts unless intentionally aborting setup.
 - use `$OMARCHY_INSTALL` and `$OMARCHY_PATH` instead of hard-coded Omarchy paths.

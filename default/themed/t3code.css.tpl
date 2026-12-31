@@ -55,12 +55,13 @@ html, body { font-family: var(--font-sans) !important; }
   border-color: {{ accent }} !important;
 }
 
-[data-slot="composer-host"] {
+/* Attached banners draw their own frame with the composer card. */
+[data-slot="composer-host"]:not(:has([data-composer-banner-surface="attached"])) {
   background: {{ background }} !important;
   border: 1px solid {{ mix background foreground 40% }} !important;
   box-shadow: none !important;
 }
-[data-slot="composer-host"]:focus-within {
+[data-slot="composer-host"]:not(:has([data-composer-banner-surface="attached"])):focus-within {
   border-color: {{ accent }} !important;
   box-shadow: inset 0 0 0 1px {{ accent }} !important;
 }
@@ -111,4 +112,4 @@ html, body { font-family: var(--font-sans) !important; }
 ::-webkit-scrollbar-thumb:hover { background: {{ dark_foreground }}; }
 [data-slot="scroll-area-thumb"] { background: {{ muted }} !important; }
 
-::selection { background: {{ selection }}; color: {{ bright_foreground }}; }
+::selection { background: {{ selection_background }}; color: {{ selection_foreground }}; }
