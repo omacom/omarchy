@@ -102,14 +102,14 @@
 
 .d-menu, .d-panel, .d-note { background: var(--fill); box-shadow: var(--lift); padding: 1cqw; }
 #desk :is(.d-menu, .d-panel, .d-note) { color: var(--text); }
-#desk .d-menu { left: calc(50% - 9cqw); top: 14cqw; width: 18cqw; padding: 1.4cqw; font-size: 1cqw; line-height: 2.7cqw; }
+#desk .d-menu { left: 41cqw; top: 14cqw; width: 18cqw; padding: 1.4cqw; font-size: 1cqw; line-height: 2.7cqw; }
 .d-menu .row { position: relative; padding: 0 0.9cqw; border-radius: calc(var(--radius) * 0.7); corner-shape: superellipse(var(--corner)); }
 .d-menu .on { background: var(--on-fill); color: var(--on-text); }
 .d-panel { right: calc(0.6cqw + var(--bar-right)); top: calc(0.6cqw + var(--bar-top)); width: 21cqw; line-height: 1.9cqw; }
 #desk:not([data-bar="top"]) .d-panel { top: auto; bottom: calc(0.6cqw + var(--bar-bottom)); }
 #desk[data-bar="left"] .d-panel { right: auto; left: calc(0.6cqw + var(--bar-left)); }
 .d-panel u { display: block; height: 0.3cqw; margin: 0.4cqw 0 0.7cqw; background: linear-gradient(90deg, currentColor 60%, color-mix(in srgb, currentColor 25%, transparent) 60%); }
-.d-note { right: calc(0.6cqw + var(--bar-right)); top: 18cqw; width: 21cqw; line-height: 1.6cqw; }
+.d-note { right: calc(0.6cqw + var(--bar-right)); top: max(18cqw, 12cqw + var(--bar-top)); width: 21cqw; line-height: 1.6cqw; }
 
 .d-nvim { padding-left: 0.76cqw; }
 .d-status { position: absolute; inset: auto 1.1cqw 0.9cqw 0.6cqw; display: flex; }
