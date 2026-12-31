@@ -39,7 +39,7 @@ const state = {
   fingerprintLastNudgeMs: 0, fingerprintLastSettleMs: 0, wokeAtMs: 0,
   fingerprintRetryTimer: timer(), fingerprintResumeTimer: timer(),
   fingerprintScanTimer: timer(), fingerprintRejectTimer: timer(), idleBlankTimer: timer(),
-  wakeProcess: { running: false }, blankProcess: { running: false }, fingerprintPam: { active: false },
+  wakeProcess: { running: false }, resumeWakeProcess: { running: false }, blankProcess: { running: false }, fingerprintPam: { active: false },
   isIdle: true
 }
 state.root = state
@@ -275,6 +275,93 @@ idleState.fireIdle(true)
 assertEqual(idleState.blanks, 1, 'the idle monitor blanks once nothing holds the display')
 idleState.fireBlank()
 assertEqual(idleState.blanks, 2, 'the countdown firing with nothing holding it blanks')
+JS
+
+# Drive the production lock service wake and resume handlers. The QML fixture
+# stubs the two wake commands, but the path that starts them lives in
+# Service.qml: a plain wake uses wakeProcess, and a resume after sleep uses
+# resumeWakeProcess.
+run_node_test <<'JS'
+const fs = require('fs')
+const vm = require('vm')
+const qml = fs.readFileSync(path.join(root, 'shell/plugins/lock/Service.qml'), 'utf8')
+
+function blockAfter(source, marker) {
+  const start = source.indexOf(marker)
+  if (start < 0) throw new Error('Missing ' + marker)
+  const open = source.indexOf('{', start)
+  let depth = 1
+  for (let end = open + 1; end < source.length; end++) {
+    if (source[end] === '{') depth++
+    else if (source[end] === '}') depth--
+    if (depth === 0) return source.slice(open + 1, end)
+  }
+  throw new Error('Unterminated block for ' + marker)
+}
+
+function fnSource(name) {
+  const marker = 'function ' + name + '('
+  const start = qml.indexOf(marker)
+  if (start < 0) throw new Error('Missing ' + marker)
+  const open = qml.indexOf('{', start)
+  return qml.slice(start, open) + '{' + blockAfter(qml, marker) + '}'
+}
+
+function timer() {
+  return {
+    running: false, interval: 0, ticksLeft: 0, lastTickMs: 0, armedAt: 0,
+    restart() { this.running = true },
+    stop() { this.running = false }
+  }
+}
+
+const resumeTimerBlock = qml.match(/Timer \{\s*id: fingerprintResumeTimer[\s\S]*?\n  \}/)[0]
+const onResumeTick = blockAfter(resumeTimerBlock, 'onTriggered:')
+const idleBlankBlock = qml.match(/Timer \{\s*id: idleBlankTimer[\s\S]*?\n  \}/)[0]
+const state = {
+  Date, Math,
+  FingerprintModel: requireFromRoot('shell/plugins/lock/FingerprintModel.js'),
+  lockRequested: true, fingerprintConfigured: true, fingerprintPaused: false,
+  fingerprintAuthenticating: false, fingerprintSleptWhilePaused: false,
+  fingerprintRetryDueMs: Date.now() - 1000, fingerprintRetryBackoffMs: 250,
+  fingerprintLastNudgeMs: 0, fingerprintLastSettleMs: 0, fingerprintResumedAtMs: 0,
+  fingerprintUnreachedStreak: 0, fingerprintPam: { active: false },
+  fingerprintRetryTimer: timer(), fingerprintResumeTimer: timer(),
+  fingerprintRecheckTimer: timer(), idleBlankTimer: timer(),
+  wakeProcess: { running: false }, resumeWakeProcess: { running: false },
+  logEvent() {}
+}
+state.root = state
+state.idleBlankTimer.idleMs = Number(idleBlankBlock.match(/idleMs: (\d+)/)[1])
+state.idleBlankTimer.resumeMs = Number(idleBlankBlock.match(/resumeMs: (\d+)/)[1])
+state.fingerprintResumeTimer.interval = Number(resumeTimerBlock.match(/interval: (\d+)/)[1])
+state.interval = state.fingerprintResumeTimer.interval
+state.lastTickMs = 0
+state.ticksLeft = 0
+state.stop = function() { state.fingerprintResumeTimer.stop() }
+const context = vm.createContext(state)
+for (const name of ['armBlankTimer', 'armFingerprintRetry', 'noteFingerprintResumed', 'resumeFingerprint', 'nudgeFingerprint', 'runWake']) {
+  vm.runInContext(fnSource(name), context)
+}
+vm.runInContext('function fireResumeTick() {' + onResumeTick + '}', context)
+
+state.wakeProcess.running = false
+state.resumeWakeProcess.running = false
+state.runWake()
+assert(state.wakeProcess.running, 'a plain wake starts the unforced wake process')
+assert(!state.resumeWakeProcess.running, 'a plain wake leaves the --force resume process idle')
+
+state.wakeProcess.running = false
+state.resumeWakeProcess.running = false
+state.fingerprintPaused = true
+state.fingerprintResumeTimer.running = true
+state.fingerprintResumeTimer.lastTickMs = Date.now() - 60000
+state.lastTickMs = state.fingerprintResumeTimer.lastTickMs
+state.fireResumeTick()
+assert(state.resumeWakeProcess.running, 'a resume after sleep starts the --force wake process')
+assert(!state.wakeProcess.running, 'a resume after sleep does not start the plain wake process')
+assert(!state.fingerprintPaused, 'a resume after sleep brings the reader back')
+assert(!state.fingerprintResumeTimer.running, 'the resume watch ends once it sees the sleep')
 JS
 
 require_quickshell "lock fingerprint service test"

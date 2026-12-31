@@ -43,12 +43,34 @@ ShellRoot {
     throw new Error("Missing resume watch")
   }
 
+  // Keep the Process objects after the test stubs their commands to ["true"].
+  // A later lookup by command would otherwise throw Missing wake process.
+  property var stubbedWakeProcess: null
+  property var stubbedResumeWakeProcess: null
+
   function wakeProcess(service) {
+    if (stubbedWakeProcess) return stubbedWakeProcess
     var objects = service.data || []
     for (var i = 0; i < objects.length; i++) {
-      if (String(objects[i].command || "").indexOf("omarchy-system-wake") !== -1) return objects[i]
+      var command = String(objects[i].command || "")
+      if (command.indexOf("omarchy-system-wake") !== -1 && command.indexOf("--force") === -1) {
+        stubbedWakeProcess = objects[i]
+        return stubbedWakeProcess
+      }
     }
     throw new Error("Missing wake process")
+  }
+
+  function resumeWakeProcess(service) {
+    if (stubbedResumeWakeProcess) return stubbedResumeWakeProcess
+    var objects = service.data || []
+    for (var i = 0; i < objects.length; i++) {
+      if (String(objects[i].command || "").indexOf("omarchy-system-wake --force") !== -1) {
+        stubbedResumeWakeProcess = objects[i]
+        return stubbedResumeWakeProcess
+      }
+    }
+    throw new Error("Missing resume wake process")
   }
 
   function run() {
@@ -75,6 +97,8 @@ ShellRoot {
       // finishUnlock wakes the displays, as do the resume cases below.
       var wake = wakeProcess(service)
       wake.command = ["true"]
+      var resumeWake = resumeWakeProcess(service)
+      resumeWake.command = ["true"]
       service.finishUnlock()
       wake.running = false
       check(service.strandedLockResolved && !agent.authenticationBlocked, "authenticated unlock recovers exhausted startup discovery")
@@ -253,6 +277,11 @@ ShellRoot {
       }
       check(!resumeTimer.running && service.fingerprintPaused && !retry.running, "a repeated lock with no sleep, as the idle service makes, leaves the reader paused")
 
+      // Likewise the wake, stood in for by a command that touches nothing.
+      var plainWake = wakeProcess(service)
+      plainWake.command = ["true"]
+      var wake = resumeWakeProcess(service)
+      wake.command = ["true"]
       service.noteSleepRequested()
       resumeTimer.lastTickMs = Date.now() - 60000
       resumeTimer.triggered()
@@ -285,6 +314,10 @@ ShellRoot {
       resumeTimer.triggered()
       check(!resumeTimer.running && !blankTimer.running, "a resume with the panel still lit only ends the watch")
 
+      // Input and lid wakes with no sleep behind them use the plain wake.
+      var forcedWake = wake
+      wake = plainWake
+
       // Lid open while locked and blanked with no suspend (e.g. external power):
       // lights the panel, resumes fingerprint auth, and re-arms the blank timer.
       retry.stop()
@@ -302,6 +335,8 @@ ShellRoot {
       // Lid open arriving right after resume before fingerprintResumeTimer ticks
       // still applies the resume grace and longer resume blank window.
       retry.stop()
+      wake.running = false
+      wake = forcedWake
       wake.running = false
       service.fingerprintUnreachedStreak = 4
       service.fingerprintResumedAtMs = 0

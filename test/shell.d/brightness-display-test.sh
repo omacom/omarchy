@@ -382,3 +382,47 @@ for conf in "" "ddc-require-connector-ddc extra" "ddc-future"; do
 done
 rm -f "$platform_root/displays.conf"
 pass "every external monitor is probed without the directive"
+
+# A rejected resume commit leaves dpmsStatus true, so only off then on lights the panel.
+cat >"$mock_bin/hyprctl" <<'SH'
+#!/bin/bash
+[[ $1 == "monitors" ]] && { echo '[{"disabled":false,"dpmsStatus":true}]'; exit 0; }
+printf 'hyprctl %s\n' "$*" >>"$CALL_LOG"
+SH
+cat >"$mock_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+SH
+cat >"$mock_bin/loginctl" <<'SH'
+#!/bin/bash
+[[ $1 == "show-user" ]] && { echo 2; exit 0; }
+echo "loginctl $*" >>"$CALL_LOG"
+[[ $1 == "show-session" && ${2:-} == 2 ]] || exit 1
+(( $(grep -c '^loginctl show-session 2 ' "$CALL_LOG") > 2 )) && echo yes || echo no
+SH
+chmod +x "$mock_bin/hyprctl" "$mock_bin/omarchy-shell" "$mock_bin/loginctl"
+
+: >"$call_log"
+run_brightness on
+! grep -q '^hyprctl dispatch' "$call_log" || fail "plain on leaves a lit display alone"
+
+: >"$call_log"
+for command in omarchy-brightness-keyboard omarchy-hyprland-monitor-clamshell; do
+  printf '#!/bin/bash\n' >"$mock_bin/$command"
+  chmod +x "$mock_bin/$command"
+done
+ln -s "$brightness_display" "$mock_bin/omarchy-brightness-display"
+CALL_LOG="$call_log" PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-wake" --force
+# The stub reports session 2 active only on the third poll, so the wake must
+# query session 2, keep polling until then, and stop once it is active instead
+# of cycling early or ignoring `yes` and running to the timeout.
+polls=$(grep -c '^loginctl show-session 2 -p Active --value$' "$call_log")
+(( polls == 3 )) || fail "forced wake polls session 2 until active and stops" "$(<"$call_log")"
+first_dispatch=$(grep -n '^hyprctl dispatch' "$call_log" | head -1 | cut -d: -f1)
+last_poll=$(grep -n '^loginctl show-session' "$call_log" | tail -1 | cut -d: -f1)
+[[ -n $first_dispatch && -n $last_poll && $last_poll -lt $first_dispatch ]] ||
+  fail "forced wake waits for the session before cycling the display" "$(<"$call_log")"
+cycle=$(grep '^hyprctl dispatch' "$call_log")
+[[ $cycle == 'hyprctl dispatch hl.dsp.dpms({ action = "disable" })
+hyprctl dispatch hl.dsp.dpms({ action = "enable" })' ]] ||
+  fail "forced wake cycles the display off then on" "$(<"$call_log")"
+pass "forced wake waits for the session, then cycles the display"
