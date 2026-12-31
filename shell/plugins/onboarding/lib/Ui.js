@@ -761,11 +761,11 @@ function pixelRuns(rows) {
 }
 
 // The pictures of the card, in pixels: each is `w` by `h` with the card in the
-// middle, `cell` pixels to a cell. The last is the card alone.
+// middle, `cell` pixels to a cell. The first, the default, is the card alone.
 var SHOTS = [
+  { id: "card", w: 31 * 54, h: 19 * 54, cell: 54 },
   { id: "wide", w: 1920, h: 1080, cell: 40 },
-  { id: "square", w: 1080, h: 1080, cell: 31 },
-  { id: "card", w: 31 * 54, h: 19 * 54, cell: 54 }
+  { id: "square", w: 1080, h: 1080, cell: 31 }
 ];
 
 // What a picture is called, on its button and as a line of its own.

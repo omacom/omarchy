@@ -134,16 +134,16 @@ FocusScope {
           }
           Rectangle {
             anchors.centerIn: parent
-            width: Style.space([18, 13, 16][option.index])
-            height: Style.space([10, 13, 10][option.index])
+            width: Style.space([16, 18, 13][option.index])
+            height: Style.space([10, 10, 13][option.index])
             color: "transparent"
             border.width: 1
             border.color: option.on ? panel.tones.accentInk : option.ink
-            // The card in it; the last is all card.
+            // The card in it; the first is all card.
             Rectangle {
               anchors.centerIn: parent
-              width: option.index === 2 ? parent.width : Style.space(6)
-              height: option.index === 2 ? parent.height : Style.space(4)
+              width: option.index === 0 ? parent.width : Style.space(6)
+              height: option.index === 0 ? parent.height : Style.space(4)
               color: parent.border.color
             }
           }
