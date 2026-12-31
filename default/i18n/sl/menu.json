@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1770,9 +1767,6 @@
   },
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
-  },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
   },
   "learn.tour": {
     "label": "Ogled z Omi"
