@@ -1,10 +1,10 @@
 # Ukaz omarchy
 
-Omarchy se običajno upravlja z bližnjicami na tipkovnici in menijem Omarchy (`Super + Space`). Toda vse, kar počneta, je tudi ukaz, ki ga lahko vtipkate v terminal: `omarchy`, Omarchyjev CLI (vmesnik ukazne vrstice). To je še posebej uporabno za skripte, za vaše lastne bližnjice na tipkovnici in ko vam pri prilagajanju ali konfiguraciji pomaga agent UI.
+Omarchy se običajno upravlja prek bližnjičnih tipk in menija Omarchy (`Super + Space`). Toda vse, kar naredijo, je na voljo tudi kot ukaz, ki ga lahko vnesete v terminal: `omarchy`, Omarchyjev CLI (vmesnik ukazne vrstice). To je še posebej koristno za skripte, za vaše lastne bližnjične tipke in kadar z vami pri prilagajanju ali konfiguraciji sodeluje agent UI.
 
 Vse, kar je na voljo, si lahko ogledate tako, da v terminalu zaženete `omarchy`.
 
-Videti je nekako takole:
+Videti je približno takole:
 
 ```
 ~ ❯ omarchy
@@ -42,7 +42,7 @@ Groups:
   ...
 ```
 
-In v vsako skupino se lahko poglobite še bolj:
+V vsako skupino pa se lahko poglobite še bolj:
 
 ```
 ~ ❯ omarchy capture
@@ -58,12 +58,12 @@ Capture commands — Screenshots and screen recording:
 
 Dejanski izpis navede tudi možnosti, ki jih sprejme vsak ukaz.
 
-Vsak ukaz sprejme tudi `--help`, ne glede na to, ali vprašate celo skupino (`omarchy capture --help`) ali en sam ukaz (`omarchy capture screenshot --help`).
+Vsak ukaz sprejme tudi `--help`, ne glede na to, ali vprašate celotno skupino (`omarchy capture --help`) ali en sam ukaz (`omarchy capture screenshot --help`).
 
 ### Odpiranje menija iz terminala
 
-Meni Omarchy je mogoče upravljati tudi s skripti, kar prav pride za vaše lastne bližnjice na tipkovnici. `omarchy menu` ga odpre na korenu, s poimenovanjem pa lahko skočite naravnost na katero koli točko v drevesu: `omarchy menu summon appearance.theme` gre naravnost v izbirnik tem, `omarchy menu toggle system` odpre sistemski meni in ga znova zapre, če je že odprt, `omarchy menu close` pa ga pospravi.
+Tudi meni Omarchy je mogoče upravljati s skripti, kar prav pride za vaše lastne bližnjične tipke. `omarchy menu` ga odpre na korenu, z imenom pa lahko skočite naravnost na katero koli točko v drevesu: `omarchy menu summon theme` gre naravnost na izbirnik teme, `omarchy menu toggle system` odpre sistemski meni in ga znova zapre, če je že odprt, `omarchy menu close` pa ga pospravi.
 
 ### Diagnostika
 
-Zaženite `omarchy debug --no-sudo --print`, da izpišete diagnostiko in zapišete `/tmp/omarchy-debug.log` brez poziva za sudo. Več o tem v [odpravljanje težav](50-troubleshooting.md).
+Zaženite `omarchy debug --no-sudo --print`, da natisnete diagnostiko in zapišete `/tmp/omarchy-debug.log` brez poziva sudo. Več informacij najdete v razdelku [odpravljanje težav](50-troubleshooting.md).

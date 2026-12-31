@@ -1,37 +1,37 @@
-# Mga Notification at Paunawa
+# Mga Notipikasyon at Paunawa
 
-Ang mga notification mula sa mga app at mula mismo sa Omarchy ay dumarating sa kanang itaas na sulok ng display na naka-focus. Ang mga paunawa ay mga notification na hinihiling mo gamit ang isang hotkey: ang petsa at oras, ang status ng baterya, at ang kasalukuyang panahon.
+Dumarating ang mga notipikasyon mula sa mga app at mula mismo sa Omarchy sa kanang itaas na sulok ng naka-focus na display, maliban kung inilalagay sila ng iyong tema sa ibang lugar. Ang mga paunawa ay mga notipikasyong hinihiling mo gamit ang isang hotkey: ang petsa at oras, katayuan ng baterya, at kasalukuyang panahon.
 
-## Mga Notification
+## Mga Notipikasyon
 
-Ang mga notification mula sa iisang app o site ay nagsasalansan sa isang deck, kaya hindi mapapalayas sa screen ang iyong build failure ng isang maingay na channel sa Slack. I-hover ang isang deck para ibuka ito; walang bagong dulas na papasok sa ilalim ng iyong pointer habang nagbabasa ka. I-click ang isang card para tumalon sa pinanggalingan nito. Mag-right-click, mag-middle-click, o pindutin ang ✕ para i-dismiss ito.
+Nagsasalansan ang mga notipikasyon mula sa iisang app o site sa isang deck, kaya hindi maalis sa screen ang pagkabigo ng build mo ng isang maingay na channel sa Slack. I-hover ang isang deck para bumuka ito; walang bagong dadating sa ilalim ng iyong pointer habang nagbabasa ka. I-click ang isang card para pumunta sa pinanggalingan nito. I-right-click, i-middle-click, o pindutin ang ✕ para i-dismiss ito.
 
-Inaalok ng mga card ang dala nila: _Copy code_ para sa mga verification code (hindi isinasama sa [kasaysayan ng clipboard](11-unified-clipboard-history.md) at binubura pagkalipas ng isang minuto), pati na rin ang anumang mga button na ibinibigay ng app. Nagbubukas ang mga link sa text ng isang notification kapag na-click.
+Iniaalok ng mga card kung ano ang dala nila: _Kopyahin ang code_ para sa mga verification code (hindi isinasama sa [kasaysayan ng clipboard](11-unified-clipboard-history.md) at nililinaw pagkatapos ng isang minuto), pati na rin ang anumang button na ibinibigay ng app. Nagbubukas ang mga link sa teksto ng isang notipikasyon kapag na-click ang mga ito.
 
-### Mga hotkey ng notification
+### Mga hotkey para sa notipikasyon
 
 | Hotkey | Gamit |
 | --- | --- |
-| `Super + ,` | I-dismiss ang pinakabagong notification, o buksan ang tinuturo nito kapag inaalok nito iyon |
-| `Super + Alt + ,` | I-dismiss lang ang pinakahuli |
+| `Super + ,` | I-dismiss ang pinakabagong notipikasyon, o buksan ang tinuturo nito kapag iyon ang iniaalok nito |
+| `Super + Alt + ,` | I-dismiss lang ang huli |
 | `Super + Shift + ,` | I-dismiss silang lahat |
 | `Super + Shift + Alt + ,` | Buksan ang kasaysayan |
-| `Super + Ctrl + ,` | Kontrolin ang mga notification gamit ang keyboard |
-| `Super + Ctrl + Alt + ,` | Patahimikin ang mga notification, o ihinto ang pagpapatahimik sa mga ito |
+| `Super + Ctrl + ,` | Kontrolin ang mga notipikasyon gamit ang keyboard |
+| `Super + Ctrl + Alt + ,` | Patahimikin ang mga notipikasyon, o ihinto ang pagpapatahimik sa kanila |
 
-Hinahayaan ka ng `Super + Ctrl + ,` na gumamit ng mga notification nang walang mouse. Napili ang pinakabagong notification at nakabilang ang mga button nito: pindutin ang isang numero para gamitin ang isa, `Return` para i-click ang notification, `↑` at `↓` para lumipat-lipat sa pagitan ng mga notification, `Delete` para i-dismiss ang isa, at `Esc` para ibalik ang keyboard. Kusang bumibitaw din ito pagkalipas ng ilang segundong walang ginagawa.
+Hinahayaan ka ng `Super + Ctrl + ,` na gamitin ang mga notipikasyon nang hindi ginagamit ang mouse. Nakapili ang pinakabagong notipikasyon at may numero ang mga button nito: pindutin ang isang numero para gamitin ang isa, `Return` para i-click ang notipikasyon, `↑` at `↓` para lumipat sa pagitan ng mga notipikasyon, `Delete` para i-dismiss ang isa, at `Esc` para ibalik ang keyboard. Kusang bumibitaw din ito pagkatapos ng ilang segundong walang ginagawa.
 
-### Pagpapatahimik ng mga notification
+### Pagpapatahimik sa mga notipikasyon
 
-Pinapatahimik ng `Super + Ctrl + Alt + ,` ang mga notification (do not disturb). Walang magpa-pop up habang naka-on ito, at nakaupo sa top bar ang indicator ng kampanang may ekis para ipaalala sa iyo kung bakit tumahimik ang desktop. Nasa ilalim din ito ng _Trigger > Toggle_ sa menu ng Omarchy, kasama ng iba pang [mga toggle](16-toggles-idle-screensaver.md).
+Pinatatahimik ng `Super + Ctrl + Alt + ,` ang mga notipikasyon (do not disturb). Walang lalabas habang naka-on ito, at nananatili ang indicator na kampanang may ekis sa top bar para ipaalala sa iyo kung bakit naging tahimik ang desktop. Nasa ilalim din ito ng _Trigger > Toggle_ sa menu ng Omarchy, kasama ang iba pang mga [toggle](16-toggles-idle-screensaver.md).
 
-Tatlong uri ng mensahe ang nakakalusot pa rin: ang sariling mga kumpirmasyon ng Omarchy para sa isang bagay na kakagawa mo lang ("Theme changed", "Screenshot saved"), mga kritikal na alertong ipinadala mula sa command line, at mga verification code. Hindi kwalipikado ang mga chat app na minamarkahang kritikal ang lahat para pilitin ang sarili nilang mauna sa iyo.
+Tatlong uri ng mensahe ang nakakalusot pa rin: ang sariling mga kumpirmasyon ng Omarchy para sa isang bagay na kakagawa mo lang ("Nagbago ang tema", "Na-save ang screenshot"), mga kritikal na alerto na ipinadala mula sa command line, at mga verification code. Hindi kwalipikado ang mga chat app na minamarkahang kritikal ang lahat para piliting makarating sa harap mo.
 
-Pinipigilan din ang mga notification sa parehong paraan habang may window na fullscreen sa display na iyon, kaya hindi maaabala ang isang laro o isang video.
+Pinipigilan din ang mga notipikasyon sa parehong paraan habang may window na fullscreen sa display na iyon, kaya hindi maaabala ang isang laro o isang video.
 
-Wala namang nawawala. Ibalik sa screen ang ilang pinakahuli, napigilan man o hindi, gamit ang `Super + Shift + Alt + ,`. Itinatago ang kasaysayan sa loob ng isang araw.
+Wala namang mawawala. Ibalik sa screen ang ilang huling notipikasyon, napigilan man o hindi, gamit ang `Super + Shift + Alt + ,`. Itinatago ang kasaysayan sa loob ng isang araw.
 
-## Mga paunawa sa hotkey
+## Mga paunawang hotkey
 
 ### Petsa at Oras
 
@@ -43,11 +43,11 @@ Wala namang nawawala. Ibalik sa screen ang ilang pinakahuli, napigilan man o hin
 
 `Super + Ctrl + Alt + W`
 
-![Isang paunawa tungkol sa panahon na may kasalukuyang temperatura, hangin, humidity, at tatlong araw na forecast](images/notice-weather.webp)
+![Isang paunawa sa panahon na may kasalukuyang temperatura, hangin, halumigmig, at tatlong araw na forecast](images/notice-weather.webp)
 
-Natutukoy ang lokasyon mula sa iyong IP address, na kadalasan ay sapat na ang lapit, pero hindi palagi. Maaari mo itong itakda nang eksakto gamit ang `omarchy weather location --set Malibu`, o maging tumpak tungkol dito sa pamamagitan ng pagdaragdag ng mga coordinate: `omarchy weather location --set Malibu 34.0259,-118.7798`. Patakbuhin ang `omarchy weather location` nang mag-isa para makita kung nasaan ka sa palagay nito, at `--clear` para bumalik sa auto-detection.
+Nade-detect ang lokasyon mula sa iyong IP address, na karaniwang sapat na ang lapit, pero hindi palagi. Maaari mo itong ayusin gamit ang `omarchy weather location --set Malibu`, o maging eksakto rito sa pamamagitan ng pagdaragdag ng mga coordinate: `omarchy weather location --set Malibu 34.0259,-118.7798`. Patakbuhin ang `omarchy weather location` nang mag-isa para makita kung saan nito iniisip na naroon ka, at ang `--clear` para bumalik sa auto-detection.
 
-Sumusunod ang mga unit (°C o °F) sa bansa ng itinakdang lugar kapag may naka-save, at ang pagpili ng isang mungkahi sa paghahanap ay nagsi-save ng bansa nito para sa iyo. Mula sa terminal, magpasa ng dalawang letrang country code: pinapanatili ng `omarchy weather location --set Melbourne -37.8136,144.9631 --country AU` ang Melbourne sa °C kahit US English ang wika ng iyong system. Kung walang naka-save na bansa, sumusunod ang mga unit sa bansang iniuulat ng weather service, pagkatapos ay sa wika at mga format ng iyong system.
+Sinusunod ng mga unit (°C o °F) ang bansa ng naka-pin na lugar kapag may naka-save, at sine-save para sa iyo ng pagpili ng isang suhestiyon sa paghahanap ang bansa nito. Mula sa terminal, magpasa ng dalawang titik na country code: pinapanatili ng `omarchy weather location --set Melbourne -37.8136,144.9631 --country AU` ang Melbourne sa °C kahit US English ang wika ng iyong system. Kung walang naka-save na bansa, sinusunod ng mga unit ang bansang iniuulat ng serbisyo ng panahon, pagkatapos ay ang wika at mga format ng iyong system.
 
 ### Baterya
 

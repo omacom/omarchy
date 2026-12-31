@@ -5,6 +5,7 @@
 SYS_POWER_PATH="${OMARCHY_SYS_POWER_PATH:-/sys/power}"
 SWAPS_PATH="${OMARCHY_SWAPS_PATH:-/proc/swaps}"
 RESUME_CONF_PATH="${OMARCHY_RESUME_CONF_PATH:-/etc/mkinitcpio.conf.d/omarchy_resume.conf}"
+SWAP_FILE="${OMARCHY_HIBERNATION_SWAP_FILE:-/swap/swapfile}"
 
 if [[ ! -r $SYS_POWER_PATH/state || ! -r $SYS_POWER_PATH/image_size ]]; then
   exit 1
@@ -21,6 +22,12 @@ fi
 # Sum all swap sizes (excluding zram)
 SWAPSIZE_KB=$(awk '!/Filename|zram/ {sum += $3} END {print sum+0}' "$SWAPS_PATH")
 SWAPSIZE=$(( 1024 * ${SWAPSIZE_KB:-0} ))
+
+# The hibernation swapfile is only switched on to hibernate, so count it off too.
+if ! awk -v file="$SWAP_FILE" '$1 == file { found = 1 } END { exit !found }' "$SWAPS_PATH" &&
+  SWAPFILE_SIZE=$(stat -c %s "$SWAP_FILE" 2>/dev/null); then
+  SWAPSIZE=$(( SWAPSIZE + SWAPFILE_SIZE ))
+fi
 
 HIBERNATION_IMAGE_SIZE=$(<"$SYS_POWER_PATH/image_size")
 

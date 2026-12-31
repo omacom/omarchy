@@ -79,6 +79,8 @@ run_first_run_step "enable user systemd units" \
 # needs one here.
 run_first_run_step "run the platform's user setup" \
   omarchy-lifecycle-dispatch setup-user
+run_first_run_step "set up the TPM SSH agent" \
+  bash "$OMARCHY_PATH/install/user/first-run/ssh-agent.sh"
 run_first_run_step "set GNOME theme" \
   bash "$OMARCHY_PATH/install/user/first-run/gnome-theme.sh"
 run_first_run_step "set GTK primary paste" \
@@ -96,8 +98,8 @@ omarchy-theme-set-splash || log_first_run "Could not color the boot splash, logi
 
 omarchy-notification-wait || log_first_run "Timed out waiting for notification service; continuing"
 # Superwhisper places its bar panel through the shell, so it waits for it too.
-run_first_run_step "configure Superwhisper dictation" \
-  bash "$OMARCHY_PATH/install/user/first-run/superwhisper.sh"
+run_first_run_step "configure dictation" \
+  bash "$OMARCHY_PATH/install/user/first-run/dictation.sh"
 # Each send returns only once the server has taken the toast, so sending in
 # order is enough to stack them newest-on-top.
 run_first_run_step "show welcome notification" \
