@@ -43,10 +43,10 @@ discrete() {
 }
 
 check_cap() {
-  local machine=$1 ram_gib=$2 expected=$3 actual
+  local machine=$1 ram_gib=$2 expected=$3 drift_kib=${4:-0} actual
   local limine=$tmp/$machine/limine cmdline=$tmp/$machine/cmdline
 
-  printf 'MemTotal:       %d kB\n' $((ram_gib * 1024 * 1024)) >"$tmp/$machine/meminfo"
+  printf 'MemTotal:       %d kB\n' $((ram_gib * 1024 * 1024 + drift_kib)) >"$tmp/$machine/meminfo"
   PATH="$tmp/bin:$ROOT/bin:$PATH" OMARCHY_PCI_DEVICES_PATH="$tmp/$machine/pci" OMARCHY_MEMINFO="$tmp/$machine/meminfo" \
     OMARCHY_AMD_GPU_MEMORY_CONF="$limine/amd-gpu-memory.conf" OMARCHY_BOOT_CMDLINE_DIR="$cmdline" \
     omarchy-apply-gpu-memory >/dev/null || fail "the GPU memory helper succeeds for $machine"
@@ -63,6 +63,11 @@ cap_for() {
 apu strix-halo 0000:c3:00.0
 check_cap strix-halo 64 "$(cap_for 64)"
 pass "an AMD APU may map all of RAM but 8 GiB"
+
+check_cap strix-halo 64 "$(cap_for 64)" -12
+check_cap strix-halo 64 "$(cap_for 64)" 16384
+check_cap strix-halo 32 "$(cap_for 32)"
+pass "small MemTotal shifts keep the GPU cap while a RAM change updates it"
 
 add_gpu arc 0000:00:02.0 0x8086 xe
 check_cap arc 32 "$(cap_for 32)"
