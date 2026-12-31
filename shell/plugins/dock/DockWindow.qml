@@ -865,7 +865,7 @@ PanelWindow {
     // Sets the pinned apps apart from those that are only running. Out of the
     // way while a drag moves the slots around it.
     Rectangle {
-      visible: !!window.dock && !window.dragging && window.insertIndex < 0 && window.dock.dividerIndex === appSlot.index
+      visible: !!window.dock && !window.dragging && window.insertIndex < 0 && DockModel.dividedAt(window.dock.items, appSlot.index)
       x: window.leftInset + (window.vertical ? (window.slotSize - width) / 2 : 0)
       y: window.topInset + (window.vertical ? 0 : (window.slotSize - height) / 2)
       width: window.vertical ? Math.round(window.iconSize * 0.7) : 1
