@@ -218,6 +218,12 @@ printf '01\n' >"$fake/sys/bus/usb/devices/1-10:1.0/bInterfaceSubClass"
 printf '01\n' >"$fake/sys/bus/usb/devices/1-10:1.0/bInterfaceProtocol"
 expect "a USB Bluetooth adapter with no controller fails" "fail: Bluetooth adapter 8087:0033 (no driver) has no controller" "$(outcome bluetooth)"
 
+# The Bluetooth function of a Mac's BCM4387 uses the same class as Wi-Fi.
+new_root
+pci 0000:01:00.1 0x028000 14e4:5f71
+expect "a driverless Broadcom Bluetooth function has no controller" "fail: Bluetooth adapter 14e4:5f71 (no driver) has no controller" "$(outcome bluetooth)"
+expect "a Broadcom Bluetooth function cannot stand in for Wi-Fi" "skip: no Wi-Fi hardware found" "$(outcome wifi)"
+
 # Audio
 new_root
 pci 0000:01:00.0 0x030000 1002:13c0 amdgpu
