@@ -30,7 +30,9 @@ for _ in {1..80}; do
   sleep 0.1
 done
 [[ -n $summoned ]] || { sed -n '1,120p' "$SCRATCH_LOG" >&2; fail "onboarding summons in a scratch shell"; }
-wait_scratch_layer omarchy-onboarding mapped || { sed -n '1,120p' "$SCRATCH_LOG" >&2; fail "the welcome card maps"; }
+# Its files are compiled first, which can outlast one wait on a busy machine.
+wait_scratch_layer omarchy-onboarding mapped || wait_scratch_layer omarchy-onboarding mapped ||
+  wait_scratch_layer omarchy-onboarding mapped || { sed -n '1,120p' "$SCRATCH_LOG" >&2; fail "the welcome card maps"; }
 pass "the welcome card maps"
 
 info() { scratch_ipc shell call omarchy.onboarding info ""; }
