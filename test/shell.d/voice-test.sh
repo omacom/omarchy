@@ -1594,7 +1594,8 @@ for answer, action in (
   ("reboot|now", None), ("see_screen|no", None), ("window_action|close|no|extra", None), ("open_url|example.org|false", None),
 ):
   reply = {"choices": [{"message": {"content": answer}, "logprobs": {"content": [{"logprob": -0.1}, {"logprob": -0.4}]}}]}
-  with patch("urllib.request.OpenerDirector.open", return_value=io.BytesIO(json.dumps(reply).encode())):
+  still_loading = urllib.error.URLError("refused")
+  with patch("urllib.request.OpenerDirector.open", side_effect=[still_loading, io.BytesIO(json.dumps(reply).encode())]):
     decided = written._route_with_confidence("Do it.")
   assert decided == (action and (*action, decided[2])) and (action is None or round(decided[2], 2) == 0.61), decided
 

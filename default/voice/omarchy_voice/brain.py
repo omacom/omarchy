@@ -2711,8 +2711,16 @@ class RoutedVoiceBrain:
       headers["Authorization"] = f"Bearer {self.router_key}"
     req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    with opener.open(req, timeout=10) as resp:
-      choice = json.loads(resp.read().decode("utf-8"))["choices"][0]
+    give_up = time.monotonic() + 2
+    while True:
+      try:
+        with opener.open(req, timeout=10) as resp:
+          choice = json.loads(resp.read().decode("utf-8"))["choices"][0]
+        break
+      except urllib.error.URLError:  # it may still be loading, right after Omi opens
+        if time.monotonic() > give_up:
+          raise
+        time.sleep(0.05)
     name, *values = choice["message"]["content"].strip().split("|")
     keys = ROUTER_ACTIONS.get(name)
     tokens = choice["logprobs"]["content"]
