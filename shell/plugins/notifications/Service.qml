@@ -787,7 +787,6 @@ Item {
   }
 
   function watchNotification(notification, key) {
-    var reservation = liveKeys[key]
     function closed() {
       if (service.parked[key] === notification) delete service.parked[key]
       if (service.refs[key] !== notification) return
@@ -808,11 +807,16 @@ Item {
                    notification.imageChanged, notification.urgencyChanged,
                    notification.expireTimeoutChanged, notification.hintsChanged,
                    notification.actionsChanged]
+    // Replay keeps this watcher but gives the card a new reservation. Bind
+    // each queued update to the reservation that received its signals.
+    var queuedReservation = null
     var queued = false
     function refresh() {
       if (!queued) return
       queued = false
-      if (reservation.refresh === refresh) reservation.refresh = null
+      var reservation = queuedReservation
+      queuedReservation = null
+      if (reservation && reservation.refresh === refresh) reservation.refresh = null
       // An update to a parked notification is news: it arrives as a new card.
       if (service.parked[key] === notification) {
         // Admission reconnects this object, even when its tag reuses the same slot.
@@ -826,11 +830,11 @@ Item {
       service.handleNotification(notification)
     }
     function schedule() {
+      if (service.parked[key] !== notification && service.refs[key] !== notification) return
+      queuedReservation = service.liveKeys[key]
+      if (queuedReservation) queuedReservation.refresh = refresh
       if (queued) return
-      if (service.parked[key] !== notification
-          && (service.liveKeys[key] !== reservation || service.refs[key] !== notification)) return
       queued = true
-      reservation.refresh = refresh
       Qt.callLater(refresh)
     }
     for (var i = 0; i < signals.length; i++) signals[i].connect(schedule)
@@ -937,7 +941,6 @@ Item {
     delete parked[key]
     refs[key] = ref
     refsRevision += 1
-    watchNotification(ref, key)
   }
 
   // ------------------------------------------------------------- departure

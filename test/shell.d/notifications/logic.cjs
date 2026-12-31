@@ -1973,6 +1973,19 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
     setQuiet(false)
     const g = makeTagged(56, 'Status G', 'Visible before self-update')
     q.admit(g)
+    // Replay keeps the sender but must not apply an update queued for the expired card.
+    g.replace({ summary: 'Queued before expiry' })
+    for (let i = 0; i < 3; i++) {
+      q.finishClose(key, 'expired')
+      q.replayHistory()
+      q.drainCallLater()
+      assert.equal(q.refs[key], g)
+      assert.equal(q.toasts.get(0).summary, 'Status G')
+    }
+    // A live update restores the tag omitted from history.
+    g.replace({ summary: 'Live after replay' })
+    q.drainCallLater()
+    assert.equal(q.toasts.get(0).summary, 'Live after replay')
     setQuiet(true)
     // History collapses repeated writes to the same slot. Count the writes themselves.
     const record = q.storeRecord
