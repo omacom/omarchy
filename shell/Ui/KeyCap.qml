@@ -56,7 +56,7 @@ Item {
       GradientStop { position: 1; color: root.face }
     }
 
-    Behavior on y { NumberAnimation { duration: Style.duration(90); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
+    Behavior on y { NumberAnimation { duration: Style.duration(160); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
 
     Text {
       visible: root.icon !== ""
