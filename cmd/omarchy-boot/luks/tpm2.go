@@ -669,7 +669,8 @@ func (a *tpm2App) testTPM2Token(dev, tokenID, pin string) int {
 }
 
 func makeCredDir() (string, error) {
-	dir, err := os.MkdirTemp("", "omarchy-luks-*")
+	// Stage disk passwords in memory (/dev/shm) rather than on-disk /tmp.
+	dir, err := os.MkdirTemp("/dev/shm", "omarchy-luks-*")
 	if err != nil {
 		return "", err
 	}
