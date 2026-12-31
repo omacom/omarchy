@@ -83,13 +83,32 @@ function inner(html: string, tag: string): string | undefined {
 }
 
 export function titleOf(html: string): string | undefined {
-  // Skip whole comments and raw-text elements before looking for a document
-  // title. A script can contain a template with its own <title>.
-  const elements = /<!--[\s\S]*?-->|<(script|style|textarea|noscript|template|title)(?=[\s>])(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)<\/\1\s*>|<[a-zA-Z](?:[^>"']|"[^"]*"|'[^']*')*>/gi;
-  for (const match of html.matchAll(elements)) {
-    if (match[1]?.toLowerCase() === "title") {
-      return decodeEntities(match[2]).replace(/\s+/g, " ").trim() || undefined;
+  const tags = /<!--[\s\S]*?-->|<([a-z][^\s/>]*)/gi;
+  // Only a quote at the start of an attribute value opens a quoted string.
+  // Consume unquoted values whole, including apostrophes in words like Today's.
+  const attributes = />|=\s*(?:"[^"]*"|'[^']*'|[^\s>]*)/g;
+  let tag;
+  while ((tag = tags.exec(html))) {
+    if (!tag[1]) continue;
+    attributes.lastIndex = tags.lastIndex;
+    let part;
+    do {
+      part = attributes.exec(html);
+      if (!part) return undefined;
+    } while (part[0] !== ">");
+    tags.lastIndex = attributes.lastIndex;
+
+    const name = tag[1].toLowerCase();
+    if (!["script", "style", "textarea", "noscript", "template", "title"].includes(name)) continue;
+    // A script can contain a template with its own <title>.
+    const end = new RegExp(`</${name}\\s*>`, "gi");
+    end.lastIndex = tags.lastIndex;
+    const close = end.exec(html);
+    if (!close) return undefined;
+    if (name === "title") {
+      return decodeEntities(html.slice(tags.lastIndex, close.index)).replace(/\s+/g, " ").trim() || undefined;
     }
+    tags.lastIndex = end.lastIndex;
   }
   return undefined;
 }
