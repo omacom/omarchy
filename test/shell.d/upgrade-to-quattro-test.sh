@@ -335,3 +335,92 @@ keeps_sddm "$login_calls" || fail "Omarchy 4 upgrade keeps SDDM when greetd's co
 login_calls=$(exercise_login no 0)
 keeps_sddm "$login_calls" || fail "Omarchy 4 upgrade keeps SDDM on a channel without greetd" "$login_calls"
 pass "Omarchy 4 upgrade switches to greetd only once its configuration is written"
+
+# User transition must keep custom branding and dotfiles-linked themes intact,
+# and still rescue user-added backgrounds from an earlier attempt's backup on rerun.
+(
+  user_test_root=$(mktemp -d)
+  trap 'rm -rf "$user_test_root"' EXIT
+
+  pkg_root="$user_test_root/share/omarchy"
+  mkdir -p "$pkg_root/config"
+  printf 'stock about\n' >"$pkg_root/icon.txt"
+  printf 'stock screensaver\n' >"$pkg_root/logo.txt"
+
+  user_setup_script=$(sed -n "/^    bash <<'USER_SETUP'$/,/^USER_SETUP$/p" "$upgrade_to_quattro" | sed '1d;$d')
+  [[ -n $user_setup_script ]] || fail "Omarchy 4 upgrade defines the USER_SETUP transition block"
+  user_setup_script=${user_setup_script/root=\/usr\/share\/omarchy/root=$pkg_root}
+
+  run_user_setup() {
+    local target_home="$1" suffix="$2"
+    env -u DBUS_SESSION_BUS_ADDRESS -u XDG_RUNTIME_DIR \
+      -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME -u XDG_CACHE_HOME \
+      HOME="$target_home" BACKUP_SUFFIX="$suffix" OMARCHY_UPGRADE_YES=1 \
+      OMARCHY_USER_NAME="" OMARCHY_USER_EMAIL="" \
+      bash -c "$user_setup_script" >/dev/null 2>&1
+  }
+
+  # Scenario 1: existing custom branding (regular file + dotfiles symlink),
+  # dotfiles-linked themes alongside legacy checkout symlinks, and a legacy
+  # checkout backup moved during an earlier failed attempt (different suffix).
+  rerun_home="$user_test_root/rerun-home"
+  mkdir -p \
+    "$rerun_home/.config/omarchy/branding" \
+    "$rerun_home/.config/omarchy/themes/custom-dir" \
+    "$rerun_home/dotfiles/branding" \
+    "$rerun_home/dotfiles/themes/my-abs-theme" \
+    "$rerun_home/dotfiles/themes/my-rel-theme"
+
+  printf 'custom about\n' >"$rerun_home/.config/omarchy/branding/about.txt"
+  printf 'custom screensaver\n' >"$rerun_home/dotfiles/branding/screensaver.txt"
+  ln -s "$rerun_home/dotfiles/branding/screensaver.txt" "$rerun_home/.config/omarchy/branding/screensaver.txt"
+
+  ln -s "$rerun_home/.local/share/omarchy/themes/tokyo-night" "$rerun_home/.config/omarchy/themes/tokyo-night"
+  ln -s "../../../.local/share/omarchy/themes/everforest" "$rerun_home/.config/omarchy/themes/everforest"
+  ln -s "$rerun_home/dotfiles/themes/my-abs-theme" "$rerun_home/.config/omarchy/themes/my-abs-theme"
+  ln -s "../../../dotfiles/themes/my-rel-theme" "$rerun_home/.config/omarchy/themes/my-rel-theme"
+
+  attempt1_backup="$rerun_home/.local/share/omarchy.omarchy-upgrade-to-quattro.20260101000001.bak"
+  mkdir -p "$attempt1_backup/themes/tokyo-night/backgrounds"
+  printf 'stock bg\n' >"$attempt1_backup/themes/tokyo-night/backgrounds/stock.jpg"
+  git -C "$attempt1_backup" init -q
+  git -C "$attempt1_backup" add themes/tokyo-night/backgrounds/stock.jpg
+  git -C "$attempt1_backup" -c user.name=test -c user.email=test@example.com commit -q -m init
+  printf 'user bg\n' >"$attempt1_backup/themes/tokyo-night/backgrounds/custom-photo.jpg"
+
+  run_user_setup "$rerun_home" "20260101000500" ||
+    fail "Omarchy 4 upgrade user transition succeeds on rerun"
+
+  [[ $(cat "$rerun_home/.config/omarchy/branding/about.txt") == "custom about" ]] ||
+    fail "Omarchy 4 upgrade preserves existing custom about.txt"
+  [[ -L $rerun_home/.config/omarchy/branding/screensaver.txt &&
+    $(cat "$rerun_home/.config/omarchy/branding/screensaver.txt") == "custom screensaver" ]] ||
+    fail "Omarchy 4 upgrade preserves existing custom screensaver.txt"
+  pass "Omarchy 4 upgrade preserves existing user branding files"
+
+  [[ ! -L $rerun_home/.config/omarchy/themes/tokyo-night &&
+    ! -L $rerun_home/.config/omarchy/themes/everforest ]] ||
+    fail "Omarchy 4 upgrade removes legacy stock theme symlinks"
+  [[ -L $rerun_home/.config/omarchy/themes/my-abs-theme &&
+    -L $rerun_home/.config/omarchy/themes/my-rel-theme &&
+    -d $rerun_home/.config/omarchy/themes/custom-dir ]] ||
+    fail "Omarchy 4 upgrade preserves dotfiles-linked and directory user themes"
+  pass "Omarchy 4 upgrade removes only legacy stock theme symlinks"
+
+  [[ -f $rerun_home/.config/omarchy/backgrounds/tokyo-night/custom-photo.jpg &&
+    $(cat "$rerun_home/.config/omarchy/backgrounds/tokyo-night/custom-photo.jpg") == "user bg" ]] ||
+    fail "Omarchy 4 upgrade carries over user backgrounds from an earlier attempt backup"
+  [[ ! -e $rerun_home/.config/omarchy/backgrounds/tokyo-night/stock.jpg ]] ||
+    fail "Omarchy 4 upgrade does not move tracked stock backgrounds out of the legacy backup"
+  pass "Omarchy 4 upgrade rescues user backgrounds across reruns"
+
+  # Scenario 2: clean home with no branding files and no legacy backup dir (empty glob).
+  fresh_home="$user_test_root/fresh-home"
+  mkdir -p "$fresh_home/.config"
+  run_user_setup "$fresh_home" "20260101000600" ||
+    fail "Omarchy 4 upgrade user transition succeeds when no legacy backup exists"
+  [[ $(cat "$fresh_home/.config/omarchy/branding/about.txt") == "stock about" &&
+    $(cat "$fresh_home/.config/omarchy/branding/screensaver.txt") == "stock screensaver" ]] ||
+    fail "Omarchy 4 upgrade seeds default branding files when absent"
+  pass "Omarchy 4 upgrade seeds missing branding files and handles absent legacy backups"
+)
