@@ -439,10 +439,11 @@ function scaleChange(before, after) {
 
 // Whether `hyprctl hyprsunset temperature` output means the night light is
 // on: below 6000 K, as omarchy-toggle-nightlight decides. "Couldn't connect"
-// (hyprsunset not running) is off.
+// (hyprsunset not running) is off; it names the socket's path, whose digits
+// are not a temperature, so only a reading that is a number counts.
 function nightLightOn(text) {
-  var m = String(text || "").match(/[0-9]+/);
-  return !!m && Number(m[0]) < 6000;
+  var m = String(text || "").match(/^\s*([0-9]+)\s*$/);
+  return !!m && Number(m[1]) < 6000;
 }
 
 // The night light sub-task: done once the light has changed and come back to

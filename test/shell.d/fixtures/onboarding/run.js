@@ -1019,7 +1019,7 @@ test("do it for me: display", () => {
 test("night light: on, then off again", () => {
   ok(!U.nightLightOn("6500"), "Omarchy's off");
   ok(U.nightLightOn("4000"), "Omarchy's on");
-  ok(!U.nightLightOn("Couldn't connect to hyprsunset"), "not running is off");
+  ok(!U.nightLightOn("Couldn't connect to /run/user/1000/hypr/11cbc6_1798_1859/.hyprsunset.sock. (3)"), "not running is off");
   const run = (readings) => {
     let t = null, done = false;
     readings.forEach(r => { t = U.nightLightStep(t, U.nightLightOn(r)); done = done || t.done; });
