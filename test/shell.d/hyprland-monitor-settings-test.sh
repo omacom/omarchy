@@ -126,11 +126,30 @@ handlers["monitor.added"]({ name = "DP-4" })
 check(#commands == 0, "keeps the rule for the same monitor, one that cannot say what it is, and an unsaved one")
 identities["DP-2"] = "Projector"
 handlers["monitor.added"]({ name = "DP-2" })
+check(#commands == 1, "remembers the saved monitor through a missing description")
 identities["DP-3"] = "TV"
 handlers["monitor.added"]({ name = "DP-3" })
 check(#commands == 1 and commands[1]:find("omarchy-restart-hyprctl", 1, true), "reloads once for a different monitor, got " .. #commands)
-' || fail "a monitor plugged in where a saved one was keeps none of its settings"
-pass "a monitor plugged in where a saved one was keeps none of its settings"
+load_module()
+check(#applied == 0 and #commands == 1, "neither restores the old rules nor reloads again")
+identities["DP-3"] = "LG Display 0x0804"
+handlers["monitor.added"]({ name = "DP-3" })
+identities["DP-3"] = "TV"
+handlers["monitor.added"]({ name = "DP-3" })
+check(#commands == 2, "a later swap can reload again")
+' || fail "monitor replacements request one reload per group of swaps"
+pass "monitor replacements request one reload per group of swaps"
+
+printf '\t\t1.25\t1\tDP-5\n' >>"$settings"
+run_lua '
+plug("DP-5", "DP-5", { scale = 1 })
+load_module()
+check(#applied == 1 and #commands == 0, "applies the anonymous monitor settings without reloading")
+identities["DP-5"] = "Projector"
+handlers["monitor.added"]({ name = "DP-5" })
+check(#commands == 1, "drops the rule saved under the connector name")
+' || fail "a projector replaces a monitor with no description"
+pass "a projector replaces a monitor with no description"
 
 # The external output still reports itself as mirrored during the reload that
 # removes its mirror rule. Restore its saved layout when Extend takes effect.

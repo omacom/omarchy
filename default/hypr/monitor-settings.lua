@@ -96,24 +96,24 @@ end
 local on_port = {}
 local reloading = false
 
--- Hyprland keeps a port's rule until the config reloads, so a monitor plugged
--- in where one with saved settings was would take on its mode, scale and
--- rotation. Reload for a monitor that differs, once, since that starts this
--- file over; an update that has reloads paused ends in one. A monitor that
--- can't say what it is, named by its port, is most likely the same one.
+-- Hyprland keeps a port's rule until a reload. One reload clears every
+-- replaced monitor's rule and starts this file over.
 local function reload_if_replaced(settings, identities)
-  local replaced = false
+  if reloading then return end
+
   for name, identity in pairs(identities) do
-    if identity ~= name then
-      local previous = on_port[name]
-      replaced = replaced or (previous ~= identity and settings[previous] ~= nil)
+    local previous = on_port[name]
+    if identity ~= name and previous ~= identity and settings[previous] then
+      reloading = true
+      hl.exec_cmd("omarchy-hyprland-reload-guard paused || omarchy-restart-hyprctl")
+      return
+    end
+
+    -- A missing description can be temporary. Keep the saved owner unless
+    -- the anonymous monitor has a rule of its own under the port name.
+    if identity ~= name or not settings[previous] or settings[name] then
       on_port[name] = identity
     end
-  end
-
-  if replaced and not reloading then
-    reloading = true
-    hl.exec_cmd("omarchy-hyprland-reload-guard paused || omarchy-restart-hyprctl")
   end
 end
 
