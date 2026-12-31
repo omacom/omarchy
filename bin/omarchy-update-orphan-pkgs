@@ -18,6 +18,29 @@ done
 mapfile -t orphans < <(pacman -Qtdq 2>/dev/null || true)
 (( ${#orphans[@]} )) || exit 0
 
+# While the login migration is deferred, SDDM may be an orphan itself or
+# a dependency of another orphan. Remove only the listed packages in that
+# case. Newly orphaned dependencies can be reviewed on the next update.
+protect_sddm=false
+protect_login_manager() {
+  local sddm_package index
+  if systemctl is-enabled --quiet sddm.service 2>/dev/null; then
+    if ! sddm_package=$(pacman -Qqo -- /usr/bin/sddm) || [[ -z $sddm_package ]]; then
+      omarchy-i18n update.keepingOrphans >&2
+      exit 0
+    fi
+    protect_sddm=true
+    for index in "${!orphans[@]}"; do
+      if [[ ${orphans[index]} == "$sddm_package" ]]; then
+        unset 'orphans[index]'
+      fi
+    done
+    (( ${#orphans[@]} )) || exit 0
+  fi
+}
+
+protect_login_manager
+
 echo -e "\e[32m\n$(omarchy-i18n update.orphans)\e[0m"
 printf '  %s\n' "${orphans[@]}"
 echo
@@ -34,17 +57,15 @@ if [[ ${1:-} != "-y" ]] && ! gum confirm --default=false --affirmative "$(omarch
   exit 0
 fi
 
-# Omarchy no longer requires SDDM, but a customized or deferred migration
-# can leave it as the selected display manager. Mark it explicit before
-# recursive removal, which could pull it in through another orphan.
-if systemctl is-enabled --quiet sddm.service 2>/dev/null &&
-  sddm_package=$(pacman -Qqo -- /usr/bin/sddm 2>/dev/null) &&
-  pacman -Qd -- "$sddm_package" >/dev/null 2>&1; then
-  sudo pacman -D --asexplicit -- "$sddm_package"
-  mapfile -t orphans < <(pacman -Qtdq 2>/dev/null || true)
-  (( ${#orphans[@]} )) || exit 0
+# The selected login manager may have changed while the prompt was open.
+if [[ ${1:-} != "-y" ]]; then
+  protect_login_manager
 fi
 
 echo -e "\e[32m\n$(omarchy-i18n update.removingOrphans)\e[0m"
-omarchy-pkg-drop "${orphans[@]}"
+if $protect_sddm; then
+  OMARCHY_PKG_KEEP_DEPS=1 omarchy-pkg-drop "${orphans[@]}"
+else
+  omarchy-pkg-drop "${orphans[@]}"
+fi
 echo

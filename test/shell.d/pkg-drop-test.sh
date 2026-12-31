@@ -61,19 +61,34 @@ orphan_bin="$test_tmp/orphan-bin"
 mkdir -p "$orphan_bin"
 cat >"$orphan_bin/systemctl" <<'EOF'
 #!/bin/bash
-[[ $* == "is-enabled --quiet sddm.service" && $KEEP_SDDM == 1 ]]
+[[ $* == "is-enabled --quiet sddm.service" && ( $KEEP_SDDM == 1 || -e $TEST_TMP/enabled ) ]]
 EOF
+printf '#!/bin/bash\ntouch "$TEST_TMP/enabled"\n' >"$orphan_bin/gum"
 cat >"$orphan_bin/pacman" <<'EOF'
 #!/bin/bash
 case $* in
   "-Qtdq")
-    echo sddm-kcm
+    if [[ ! -e $TEST_TMP/kcm-removed ]]; then
+      echo sddm-kcm
+      # This package disappears before the prompt is confirmed.
+      if [[ $KEEP_SDDM == 0 ]]; then echo former-orphan; fi
+    elif [[ ! -e $TEST_TMP/explicit && ! -e $TEST_TMP/sddm-removed ]]; then
+      echo sddm
+    fi
     ;;
-  "-Qqo -- /usr/bin/sddm") echo sddm ;;
-  "-Qd -- sddm") [[ ! -e $TEST_TMP/explicit ]] ;;
-  "-D --asexplicit -- sddm") touch "$TEST_TMP/explicit" ;;
+  "-Qqo -- /usr/bin/sddm")
+    [[ ${UNKNOWN_OWNER:-0} == 0 ]] || exit 1
+    echo sddm
+    ;;
+  -D*) touch "$TEST_TMP/reason-changed"; exit 1 ;;
+  "-Rn --noconfirm sddm-kcm")
+    [[ ${FAIL_DROP:-0} == 0 ]] || exit 1
+    touch "$TEST_TMP/kcm-removed"
+    ;;
+  "-Rns --noconfirm sddm") touch "$TEST_TMP/sddm-removed" ;;
   "-Qq") printf '%s\n' sddm sddm-kcm ;;
   "-Rns --noconfirm sddm-kcm")
+    [[ ${FAIL_DROP:-0} == 0 ]] || exit 1
     # pacman would recursively remove dependency-installed SDDM with sddm-kcm.
     if [[ ! -e $TEST_TMP/explicit ]]; then
       touch "$TEST_TMP/sddm-removed"
@@ -86,18 +101,47 @@ EOF
 printf '#!/bin/bash\nexec "$@"\n' >"$orphan_bin/sudo"
 chmod +x "$orphan_bin/"*
 
+PATH="$orphan_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" KEEP_SDDM=1 UNKNOWN_OWNER=1 \
+  "$ROOT/bin/omarchy-update-orphan-pkgs" -y >"$test_tmp/orphan-output" 2>"$test_tmp/orphan-error"
+[[ ! -e $test_tmp/kcm-removed && ! -e $test_tmp/sddm-removed && -s $test_tmp/orphan-error ]] ||
+  fail "an unknown SDDM package must skip cleanup without failing the update"
+pass "a custom SDDM service without a package owner skips cleanup"
+
 PATH="$orphan_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" KEEP_SDDM=1 \
   "$ROOT/bin/omarchy-update-orphan-pkgs" -y >"$test_tmp/orphan-output"
 [[ -f $test_tmp/kcm-removed && ! -e $test_tmp/sddm-removed ]] ||
-  fail "orphan cleanup must keep the enabled display manager during recursive removal"
-pass "orphan cleanup keeps the enabled display manager during recursive removal"
+  fail "orphan cleanup must keep the enabled display manager when removing an orphan that depends on it"
+pass "orphan cleanup keeps the enabled display manager when removing an orphan that depends on it"
 
-rm "$test_tmp/explicit" "$test_tmp/kcm-removed"
+PATH="$orphan_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" KEEP_SDDM=1 \
+  "$ROOT/bin/omarchy-update-orphan-pkgs" -y >"$test_tmp/orphan-output"
+[[ ! -e $test_tmp/reason-changed && ! -e $test_tmp/sddm-removed && ! -s $test_tmp/orphan-output ]] ||
+  fail "an enabled SDDM must not be offered for removal or marked explicit"
 PATH="$orphan_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" KEEP_SDDM=0 \
   "$ROOT/bin/omarchy-update-orphan-pkgs" -y >"$test_tmp/orphan-output"
 [[ -f $test_tmp/kcm-removed && -f $test_tmp/sddm-removed ]] ||
   fail "orphan cleanup can still remove unused SDDM after the switch"
 pass "orphan cleanup can still remove unused SDDM after the switch"
+
+rm "$test_tmp/kcm-removed" "$test_tmp/sddm-removed"
+if PATH="$orphan_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" KEEP_SDDM=1 FAIL_DROP=1 \
+  "$ROOT/bin/omarchy-update-orphan-pkgs" -y >"$test_tmp/orphan-output"; then
+  fail "cleanup must report a failed package removal"
+fi
+[[ ! -e $test_tmp/reason-changed ]] || fail "a failed cleanup must preserve the install reason"
+
+PATH="$orphan_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" KEEP_SDDM=0 \
+  script -qec 'omarchy-update-orphan-pkgs' /dev/null >"$test_tmp/orphan-output"
+[[ -e $test_tmp/enabled && -e $test_tmp/kcm-removed && ! -e $test_tmp/sddm-removed ]] ||
+  fail "cleanup must protect SDDM enabled during confirmation"
+rm "$test_tmp/enabled" "$test_tmp/kcm-removed"
+pass "cleanup rechecks the display manager after confirmation"
+
+touch "$test_tmp/explicit"
+PATH="$orphan_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" KEEP_SDDM=1 \
+  "$ROOT/bin/omarchy-update-orphan-pkgs" -y >"$test_tmp/orphan-output"
+[[ -e $test_tmp/explicit && ! -e $test_tmp/reason-changed && -e $test_tmp/kcm-removed ]] || fail "cleanup must keep a user's explicit installation"
+pass "cleanup respects the original install reason on failure and for explicit installs"
 
 # A removal from the menu asks in one dialog, which covers its cleanup. The
 # stand-in runs a script as the test's own user, so the omarchy-pkg-drop inside
