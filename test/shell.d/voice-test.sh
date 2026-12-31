@@ -137,7 +137,7 @@ from omarchy_voice.client import (
   VoiceEndpoint,
   discover_voice_model,
 )
-from omarchy_voice.tour import Desktop, Tour, key_chords
+from omarchy_voice.tour import Desktop, Stopped, Tour, key_chords
 from omarchy_voice.engine import (
   ShellOverlayBridge,
   VoiceEngine,
@@ -1904,7 +1904,14 @@ def opened_first():
   desktop._seen.append(("openwindow", "12,1,foot,Terminal"))
 
 with patch("omarchy_voice.tour.hyprland", side_effect=lambda what: [other] if what == "clients" else other), patch("omarchy_voice.tour.dispatch") as send:
-  with patch.object(tour, "say"), patch("time.sleep"):
+  with patch("omarchy_voice.tour.is_session_locked", return_value=True):
+    try:
+      tour.show("tour.files", "File manager", opened_first, opens=True)
+      raise AssertionError("the tour should stop at the lock screen")
+    except Stopped:
+      assert not desktop._seen, "launched Files behind the lock screen"
+
+  with patch("omarchy_voice.tour.is_session_locked", return_value=False), patch.object(tour, "_speak"), patch("time.sleep"):
     tour.show("tour.files", "File manager", opened_first, opens=True)
   tour.with_own_window("hl.dsp.window.close()")
   send.assert_not_called()

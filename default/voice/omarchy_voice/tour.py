@@ -101,10 +101,12 @@ class Tour:
   def keys(self, action: str) -> str:
     return " ".join(key.capitalize() for key in self.chords[action])
 
-  def say(self, phrase: str, *actions: str, done: Callable[[], bool] = lambda: False) -> None:
+  def say(self, phrase: str, *actions: str, done: Callable[[], bool] = lambda: False, launch: Callable[[], None] | None = None) -> None:
     """Says it with the keys of these actions in it, until it is `done`."""
     if is_session_locked():
       raise Stopped
+    if launch:
+      launch()
     text = voice_phrase(self.language, phrase, *(self.keys(action) for action in actions))
     self._speak(text, done)
 
@@ -154,9 +156,7 @@ class Tour:
       return
     self.show_keys(action)
     since = self.desktop.now()
-    if opens:
-      do()
-    self.say(phrase, action)
+    self.say(phrase, action, launch=do if opens else None)
     if opens:
       self.desktop.wait(lambda: self.desktop.happened(since, "openwindow"), LAUNCH_SECS)
     else:
