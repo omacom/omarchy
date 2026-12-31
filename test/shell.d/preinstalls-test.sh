@@ -24,7 +24,7 @@ cat >"$mock_bin/gum" <<'SH'
 exit 0
 SH
 
-cat >"$mock_bin/omarchy-pkg-add" <<'SH'
+cat >"$mock_bin/omarchy-pkg-add-curated" <<'SH'
 #!/bin/bash
 printf '%s\n' "$@" >"$OMARCHY_TEST_PKG_LOG"
 exit "${OMARCHY_TEST_PKG_ADD_STATUS:-0}"

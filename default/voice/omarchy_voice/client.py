@@ -15,7 +15,7 @@ import time
 import urllib.parse
 import uuid
 
-from .language import language_code, language_matches, voice_phrase
+from .language import language_code, language_matches, name_as_said, voice_phrase
 
 
 @dataclass(frozen=True)
@@ -115,6 +115,7 @@ def discover_voice_model(language: str = "en", *, allow_remote: bool = True) -> 
 
   local_active: list[VoiceEndpoint] = []
   local_stopped: list[VoiceEndpoint] = []
+  local_unfit: list[VoiceEndpoint] = []
 
   status = _load_json(state_dir / "status.json")
   models = status.get("models") if status else None
@@ -133,8 +134,12 @@ def discover_voice_model(language: str = "en", *, allow_remote: bool = True) -> 
       ve = VoiceEndpoint(recipe=recipe, endpoint=endpoint, api_key=local_key, unit=unit, remote=False)
       if unit == "active":
         local_active.append(ve)
+      elif entry.get("fits") is False:
+        local_unfit.append(ve)
       else:
         local_stopped.append(ve)
+  # The last choice, but still found, so that Omi can say what it's missing.
+  local_stopped += local_unfit
 
   if local_active:
     return local_active[0]
@@ -196,7 +201,7 @@ class ModelHold:
     self._proc: subprocess.Popen | None = None
 
   def __enter__(self) -> "ModelHold":
-    if not self._endpoint.remote:
+    if self._endpoint.endpoint and not self._endpoint.remote:
       models_bin = shutil.which("omarchy-models") or shutil.which("omarchy-local-ai")
       if models_bin:
         try:
@@ -507,14 +512,15 @@ class VoiceAPIClient:
     cleaned = text.strip()
     if not cleaned:
       return b"", 24000
-    code = language_code(language)
+    resolved = _endpoint_language(language, self._tts_language_aliases) if language else ""
+    code = language_code(resolved)
     base_code = code.split("-")[0]
     presets = self._speech_presets.get(code) or self._speech_presets.get(base_code, ())
     if base_code not in ("", "en") and language_matches(self.tts_languages, code) and presets:
       voice = next((preset for preset in presets if preset.casefold() == voice.casefold()), presets[0])
-    payload = {"input": cleaned, "voice": voice, "speed": speed, "response_format": "pcm"}
+    payload = {"input": name_as_said(cleaned, language), "voice": voice, "speed": speed, "response_format": "pcm"}
     if language:
-      payload["language"] = _endpoint_language(language, self._tts_language_aliases)
+      payload["language"] = resolved
     status, headers, data = self._tts_chan.request(
       "POST",
       "/v1/audio/speech",

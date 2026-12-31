@@ -125,7 +125,7 @@ cc -shared -fPIC -O2 -o "$TMPDIR/exec-log.so" "$SHELL_TEST_DIR/fixtures/idle-she
 
 # A copy, so the test shell gets its own IPC socket and never answers for, or
 # replaces, the shell running the session.
-cp -a "$ROOT/shell" "$test_root/shell"
+copy_shell "$test_root/shell"
 ln -s "$ROOT/config" "$test_root/config"
 ln -s "$ROOT/bin" "$test_root/bin"
 ln -s "$ROOT/default" "$test_root/default"

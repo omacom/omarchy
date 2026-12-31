@@ -104,7 +104,10 @@ omacut
 omaview
 omawrite
 omarchy-boot-secure
+omarchy-dictation
 omarchy-nvim
+# Omarchy's English voice, which Omi speaks with. Brings omarchy-speech, to hear with.
+omarchy-voice
 omarchy-hyprland-titlebars
 # Local model recipes and their engine.
 omarchy-local-ai
@@ -133,11 +136,13 @@ plocate
 plymouth
 podman
 postgresql-libs
+python-cairo
 python-gobject
 python-poetry-core
 qt6-base
 qt6-declarative
 qt6-multimedia
+qt6-shadertools
 qt6-svg
 qt6-wayland
 qtengine
@@ -155,7 +160,6 @@ slurp
 socat
 ssh-tpm-agent
 starship
-superwhisper-bin
 sway
 system-config-printer
 terminus-font

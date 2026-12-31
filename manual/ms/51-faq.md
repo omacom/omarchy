@@ -1,54 +1,54 @@
 # Soalan Lazim
 
-Jawapan ringkas untuk soalan-soalan yang ditanya orang pada minggu-minggu pertama mereka, dengan pautan ke bab yang mengandungi penerangan penuh. Jika ada sesuatu yang rosak, bukan sekadar tidak diketahui, lihat [Penyelesaian masalah](50-troubleshooting.md).
+Jawapan ringkas kepada soalan yang orang tanya dalam beberapa minggu pertama mereka, dengan pautan kepada bab yang mengandungi cerita penuhnya. Jika sesuatu telah rosak dan bukannya tidak diketahui, lihat [Penyelesaian masalah](50-troubleshooting.md).
 
 ## Hari pertama
 
-### Bagaimana cara saya membuka menu atau memulakan aplikasi?
+### Bagaimanakah cara saya membuka menu atau memulakan aplikasi?
 
-Tekan `Super + Space`. Itu membuka menu Omarchy, yang juga pelancar aplikasi: mula menaip nama aplikasi dan tekan `Enter`. `Super + Alt + Space` menunjukkan setiap aplikasi sebagai grid. Lihat [tingkap dan ruang kerja](08-navigation.md).
+Tekan `Super + Space`. Itu membuka menu Omarchy, yang juga merupakan pelancar aplikasi: mula taip nama aplikasi dan tekan `Enter`. `Super + Alt + Space` menunjukkan setiap aplikasi sebagai grid. Lihat [tingkap dan ruang kerja](08-navigation.md).
 
-### Bagaimana cara saya menutup tingkap?
+### Bagaimanakah cara saya menutup tetingkap?
 
-`Super + W`. Lihat [tingkap dan ruang kerja](08-navigation.md) untuk mengalih, mengubah saiz, dan selebihnya.
+`Super + W`. Lihat [tingkap dan ruang kerja](08-navigation.md) untuk cara mengalih, mengubah saiz, dan selebihnya.
 
-### Bagaimana cara saya melihat semua kekunci pintas?
+### Bagaimanakah cara saya melihat semua kekunci pintas?
 
 `Super + K` menunjukkan semua kekunci pintas utama pada skrin. Lihat [kekunci pintas](10-hotkeys.md) untuk rujukan penuh.
 
-### Bagaimana cara saya memasang aplikasi?
+### Bagaimanakah cara saya memasang aplikasi?
 
-Pilih _Install > Package_ dalam menu Omarchy dan taip namanya. Jika ia tiada di situ, cuba _Install > AUR_. Lihat [memasang dan membuang perisian](17-other-packages.md).
+Pilih _Pasang > Pakej_ dalam menu Omarchy dan taip namanya. Jika ia tiada di sana, cuba _Pasang > AUR_. Lihat [memasang dan membuang perisian](17-other-packages.md).
 
-### Bagaimana cara saya menyingkirkan semua perisian tambahan?
+### Bagaimanakah cara saya menyingkirkan semua perisian tambahan?
 
-Jika anda tidak mahu program seperti Obsidian atau LibreOffice atau mana-mana perisian prapasang yang lain, anda boleh membuangnya dengan sangat mudah:
+Jika anda tidak mahu program seperti Obsidian atau LibreOffice atau mana-mana bahan prapasang yang lain, anda boleh membuangnya dengan sangat mudah:
 
-- **Satu pakej pada satu masa:** jalankan _Remove > Package_ untuk melihat setiap pakej yang dipasang. Pilih mana-mana yang anda mahu buang dengan `Tab`, kemudian buang semua yang telah anda pilih dengan `Return`.
-- **Aplikasi web:** gunakan _Remove > Web App_ untuk membuang mana-mana aplikasi web prapasang yang anda tidak mahu.
-- **Semua sekali gus:** jalankan _Remove > Preinstalls_ untuk menyapu keluar semua tambahan prapasang (aplikasi web, TUI, dan aplikasi pilihan) sekali gus. Kekunci pintas yang melancarkannya turut hilang bersamanya, jadi anda ditinggalkan dengan senarai ikatan yang bersih untuk diisi dengan ikatan anda sendiri di bawah _Setup > Keyboard > Keybindings_.
+- **Satu pakej pada satu masa:** jalankan _Buang > Pakej_ untuk melihat setiap pakej yang dipasang. Pilih mana-mana yang anda mahu buang dengan `Tab`, kemudian buang semua yang telah anda pilih dengan `Return`.
+- **Aplikasi web:** gunakan _Buang > Aplikasi Web_ untuk membuang mana-mana aplikasi web prapasang yang anda tidak mahu.
+- **Semuanya sekali gus:** jalankan _Buang > Prapasang_ untuk menyapu keluar semua tambahan prapasang (aplikasi web, TUI, dan aplikasi pilihan) dalam sekali jalan. Kekunci pintas yang melancarkannya akan hilang bersamanya, jadi anda tinggal dengan senarai ikatan kekunci yang bersih untuk diisi dengan ikatan anda sendiri di bawah _Tetapan > Papan Kekunci > Ikatan Kekunci_.
 
-### Bagaimana cara saya membatalkan kemas kini yang silap?
+### Bagaimanakah cara saya membatalkan kemas kini yang telah menjadi tidak betul?
 
-But semula ke dalam snapshot yang Omarchy ambil sebelum kemas kini. Lihat [snapshot sistem](48-system-snapshots.md).
+But semula ke dalam syot kilat yang Omarchy ambil sebelum kemas kini. Lihat [syot kilat sistem](48-system-snapshots.md).
 
-### Bagaimana cara saya menukar kata laluan saya?
+### Bagaimanakah cara saya menukar kata laluan saya?
 
-_Update > Password_ dalam menu Omarchy menukar kata laluan log masuk anda dan kata laluan cakera bersama-sama. Lihat [keselamatan](49-security.md#changing-your-passwords).
+_Kemas Kini > Kata Laluan_ dalam menu Omarchy menukar kata laluan log masuk anda dan kata laluan cakera bersama-sama. Lihat [keselamatan](49-security.md#changing-your-passwords).
 
-### Bagaimana cara saya menjalankan Omarchy di sebelah Windows?
+### Bagaimanakah cara saya menjalankan Omarchy di sebelah Windows?
 
-Lihat [but dwi dengan Windows](04-dual-boot-install.md). Untuk menjalankan Windows di dalam Omarchy pula, lihat [Windows VM](24-windows-vm.md).
+Lihat [dwi but dengan Windows](04-dual-boot-install.md). Untuk menjalankan Windows di dalam Omarchy pula, lihat [Windows VM](24-windows-vm.md).
 
-## Papan kekunci, jam, dan wilayah
+## Papan kekunci, jam, dan rantau
 
-### Bagaimana cara saya bertukar antara susun atur papan kekunci?
+### Bagaimanakah cara saya bertukar antara susun atur papan kekunci?
 
-Pilih susun atur yang anda mahu di bawah _Setup > Keyboard > Keyboard Inputs_ dalam menu Omarchy, kemudian tekan `Super + I` untuk berkitar melaluinya, dan `Super + Shift + I` untuk undur. Bar atas menunjukkan susun atur semasa anda sebaik sahaja anda mempunyai lebih daripada satu, dan anda juga boleh mengkliknya untuk bertukar. Lihat [Papan Kekunci, Tetikus, Pad Jejak](35-keyboard-mouse-trackpad.md).
+Pilih susun atur yang anda mahu di bawah _Tetapan > Papan Kekunci > Susun Atur_ dalam menu Omarchy, kemudian tekan `Super + I` untuk berkitar melaluinya, dan `Super + Shift + I` untuk pergi ke belakang. Bar atas menunjukkan susun atur semasa anda sebaik sahaja anda mempunyai lebih daripada satu, dan anda juga boleh mengkliknya untuk bertukar. Lihat [Papan Kekunci, Tetikus, Pad Jejak](35-keyboard-mouse-trackpad.md).
 
-### Bagaimana cara saya menukar format jam kepada 12 jam?
+### Bagaimanakah cara saya menukar format jam kepada 12 jam?
 
-Klik kanan jam di bar atas untuk berkitar melalui format-format biasa, termasuk format 12 jam. Anda juga boleh menetapkan format secara langsung:
+Klik kanan jam di bar atas untuk berkitar melalui format biasa, termasuk format 12 jam. Anda juga boleh menetapkan format secara langsung:
 
 ```
 omarchy bar set omarchy.clock format "dddd h:mm AP"
@@ -56,51 +56,51 @@ omarchy bar set omarchy.clock format "dddd h:mm AP"
 
 Ini akan memaparkan Ahad 10:55 AM.
 
-### Bagaimana cara saya menukar zon waktu saya?
+### Bagaimanakah cara saya menukar zon masa saya?
 
-Jalankan _Setup > Region > Timezone_ dalam menu Omarchy dan pilih daripada senarai. Jika zon waktu betul tetapi jam itu sendiri telah lari, _Update > Time_ memulakan semula penyegerakan masa untuk anda.
+Jalankan _Tetapan > Rantau > Zon Masa_ dalam menu Omarchy dan pilih daripada senarai. Jika zon masa betul tetapi jam itu sendiri telah tersasar, _Kemas Kini > Masa_ memulakan semula penyegerakan masa untuk anda.
 
 ## Rangkaian dan cakera
 
-### Bagaimana cara saya menukar DNS saya, berkongsi Wi-Fi saya, atau menyemak kelajuan sambungan saya?
+### Bagaimanakah cara saya menukar DNS saya, berkongsi Wi-Fi saya, atau menyemak kelajuan sambungan saya?
 
-DNS berada di bawah _Setup > Network > DNS_, _Setup > Network > QR Code_ menunjukkan kod yang boleh diimbas telefon untuk menyertai Wi-Fi anda, dan _Trigger > Speed Test > Network Speed Test_ mengukur sambungan anda. Lihat [rangkaian](36-networking.md).
+DNS berada di bawah _Tetapan > Rangkaian > DNS_, _Tetapan > Rangkaian > Kod QR_ menunjukkan kod yang boleh diimbas oleh telefon untuk menyertai Wi-Fi anda, dan _Pencetus > Ujian Kelajuan > Rangkaian_ mengukur sambungan anda. Lihat [rangkaian](36-networking.md).
 
-### Bagaimana cara saya menyemak berapa laju cakera saya?
+### Bagaimanakah cara saya menyemak berapa laju cakera saya?
 
-_Trigger > Speed Test > Disk Speed Test_ mengukur kelajuan baca dan tulis langsung pada pemacu anda, atau `omarchy disk speedtest` dari terminal.
+_Pencetus > Ujian Kelajuan > Cakera_ mengukur kelajuan baca dan tulis langsung pada pemacu anda, atau `omarchy disk speedtest` daripada terminal.
 
 ## Pencetak dan paparan
 
-### Bagaimana cara saya menambah pencetak?
+### Bagaimanakah cara saya menambah pencetak?
 
-Percetakan telah disediakan dan berjalan terus dari kotak, tetapi pencetak pada rangkaian tidak muncul sendiri, jadi anda tambah setiap satu sendiri:
+Pencetakan telah disediakan dan berjalan terus dari kotak, tetapi pencetak pada rangkaian tidak muncul dengan sendiri, jadi anda menambah setiap satu sendiri:
 
-1. Buka _Print Settings_ daripada grid aplikasi (`Super + Alt + Space`).
-2. Pilih _Add_, dan beri ia seketika untuk mencari. Pencetak yang dicucuk melalui USB, dan kebanyakan pencetak rangkaian, akan ditemui untuk anda.
-3. Jika pencetak anda tiada dalam senarai, pilih _Network Printer > Internet Printing Protocol (ipp)_ dan masukkan alamatnya. Paparan pencetak itu sendiri atau halaman webnya akan memberitahu anda apakah alamat itu, biasanya sesuatu seperti `192.168.1.50` dengan baris gilir `ipp/print`.
-4. Pilih _Forward_ dan pilih pemacu. Pencetak moden berfungsi paling baik pada profil tanpa pemacu _IPP Everywhere_, dan pencetak lama mahukan pemacu modelnya sendiri.
+1. Buka _Tetapan Cetak_ daripada grid aplikasi (`Super + Alt + Space`).
+2. Pilih _Tambah_, dan berikannya sedikit masa untuk mencari. Pencetak yang dipasang melalui USB, dan kebanyakan pencetak rangkaian, akan ditemui untuk anda.
+3. Jika pencetak anda tiada dalam senarai, pilih _Pencetak Rangkaian > Internet Printing Protocol (ipp)_ dan masukkan alamatnya. Paparan pencetak itu sendiri atau halaman webnya akan memberitahu anda apa alamat itu, biasanya sesuatu seperti `192.168.1.50` dengan giliran `ipp/print`.
+4. Pilih _Seterusnya_ dan pilih pemacu. Pencetak moden berfungsi paling baik pada profil tanpa pemacu _IPP Everywhere_, dan pencetak yang lebih lama mahu pemacu modelnya sendiri.
 
-Klik kanan pencetak dan pilih _Set as Default_ untuk memilih yang mana satu aplikasi anda capai dahulu, dan _Properties_ untuk menetapkan saiz kertas, dupleks dan kualiti.
+Klik kanan pencetak dan pilih _Tetapkan sebagai Lalai_ untuk memilih yang mana aplikasi anda capai dahulu, dan _Sifat_ untuk menetapkan saiz kertas, dupleks dan kualiti.
 
 Mencetak ke fail PDF berfungsi tanpa sebarang pencetak langsung.
 
-### Bagaimana cara saya menjadikan pembesar suara + kamera web berfungsi pada Apple Studio Display saya?
+### Bagaimanakah cara saya mendapatkan pembesar suara + kamera web berfungsi pada Apple Studio Display saya?
 
-Anda mungkin sangka semuanya patut berfungsi hanya dengan mencucuk USB-C, tetapi malangnya bukan begitu. Penyelesaian yang saya jumpa untuk menjadikannya berfungsi dengan pasti ialah menggunakan [kabel WJESOG DisplayPort + USB-A => USB-C](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/). Lepas itu pembesar suara dan kamera web berfungsi dengan sempurna.
+Anda mungkin menyangka semuanya sepatutnya berfungsi hanya dengan memasang USB-C, tetapi malangnya bukan begitu. Penyelesaian yang saya temui supaya ia berfungsi dengan boleh dipercayai ialah menggunakan [kabel WJESOG DisplayPort + USB-A => USB-C](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/). Kemudian pembesar suara dan kamera web berfungsi dengan sempurna.
 
 Kawalan kecerahan untuk paparan Apple (kedua-dua Studio dan XDR) terbina dalam, pada kekunci kecerahan papan kekunci biasa. Lihat [monitor](34-monitors.md#apple-displays).
 
 ## Fail
 
-### Bagaimana cara saya menukar tempat tangkapan skrin atau rakaman skrin disimpan?
+### Bagaimanakah cara saya menukar tempat tangkapan skrin atau rakaman skrin disimpan?
 
-Tangkapan skrin yang disimpan pergi ke `~/Pictures/Screenshots` secara lalai. Untuk menggunakan direktori lain, tambah ini pada fail di bawah `~/.config/uwsm/env.d/` (seperti `~/.config/uwsm/env.d/capture`):
+Tangkapan skrin yang disimpan pergi ke `~/Pictures/Screenshots` secara lalai. Untuk menggunakan direktori lain, tambah ini kepada fail di bawah `~/.config/uwsm/env.d/` (seperti `~/.config/uwsm/env.d/capture`):
 
 ```
 export OMASNAP_SCREENSHOT_DIR="$HOME/Pictures/Captures"
 ```
 
-Anda boleh buat perkara yang sama untuk rakaman skrin menggunakan `OMARCHY_SCREENRECORD_DIR`.
+Anda boleh melakukan perkara yang sama untuk rakaman skrin menggunakan `OMARCHY_SCREENRECORD_DIR`.
 
-Omasnap, alat tangkapan skrin, mencipta direktori tangkapan skrinnya secara automatik. Cipta sendiri direktori rakaman skrin, kemudian mulakan semula Omarchy supaya mana-mana perubahan berkuat kuasa.
+Omasnap, alat tangkapan skrin, mencipta direktori tangkapan skrinnya secara automatik. Cipta direktori rakaman skrin sendiri, kemudian mulakan semula Omarchy untuk mana-mana perubahan berkuat kuasa.

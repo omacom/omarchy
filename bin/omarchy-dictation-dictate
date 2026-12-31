@@ -1,0 +1,15 @@
+#!/bin/bash
+
+# omarchy:summary=Record dictation using Omarchy Dictation
+# omarchy:args=<start|stop|toggle>
+
+live=0
+if omarchy-toggle-enabled dictation-live; then live=1; fi
+
+# Only the last piece ends with punctuation, so give that one a space, which keeps
+# the next dictation from running into it.
+case "${1:-}" in
+  start | toggle) DICTATE_LIVE=$live DICTATE_WINDOW=omarchy-dictation-window dictate "$1" bash -c '[[ $1 != *[.,:\;?!。，、？！؟،] ]] || set -- "$1 "; omarchy-clipboard-paste-text --universal "$1"' paste ;;
+  stop) omarchy-cmd-missing dictate || dictate stop ;;
+  *) echo "Usage: omarchy dictation dictate <start|stop|toggle>" >&2; exit 1 ;;
+esac
