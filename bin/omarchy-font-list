@@ -1,11 +1,50 @@
 #!/bin/bash
 
-# omarchy:summary=List available monospace fonts
-# omarchy:examples=omarchy font list | omarchy font set "CaskaydiaMono Nerd Font"
+# omarchy:summary=List available fonts for a role
+# omarchy:args=[--role mono|shell]
+# omarchy:examples=omarchy font list | omarchy font list --role shell | omarchy font set "CaskaydiaMono Nerd Font"
 
-# Dual-width fonts (spacing 90) are monospace too: their Latin glyphs are one
-# cell wide and their CJK glyphs exactly two, which is how a terminal draws CJK.
-{
-  fc-list :spacing=100 -f "%{family[0]}\n"
-  fc-list :spacing=90 -f "%{family[0]}\n"
-} | grep -v -i -E 'emoji|signwriting|omarchy' | sort -u
+usage() {
+  echo "Usage: omarchy-font-list [--role mono|shell]"
+}
+
+role=mono
+while (( $# > 0 )); do
+  case "$1" in
+  --role)
+    if (( $# < 2 )); then
+      echo "--role needs mono or shell." >&2
+      exit 1
+    fi
+    role="$2"
+    shift 2
+    ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  *)
+    echo "Unknown argument: $1" >&2
+    usage >&2
+    exit 1
+    ;;
+  esac
+done
+
+case "$role" in
+mono)
+  # Dual-width fonts (spacing 90) are monospace too: their Latin glyphs are one
+  # cell wide and their CJK glyphs exactly two, which is how a terminal draws CJK.
+  {
+    fc-list :spacing=100 -f "%{family[0]}\n"
+    fc-list :spacing=90 -f "%{family[0]}\n"
+  } | grep -v -i -E 'emoji|signwriting|omarchy' | sort -u
+  ;;
+shell)
+  exec omarchy-font-shell list
+  ;;
+*)
+  echo "Unknown role '$role' (expected mono or shell)." >&2
+  exit 1
+  ;;
+esac

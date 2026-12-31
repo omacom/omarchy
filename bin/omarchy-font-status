@@ -1,0 +1,10 @@
+#!/bin/bash
+
+# omarchy:summary=Show the shell and monospace font families in use
+# omarchy:examples=omarchy font status
+
+shell_family="$(omarchy-font-shell current)"
+shell_source="$(omarchy-font-shell origin)"
+mono_family="$(omarchy-font-current)"
+printf 'shell: %s (%s)\n' "$shell_family" "$shell_source"
+printf 'mono:  %s\n' "$mono_family"

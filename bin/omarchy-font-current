@@ -1,9 +1,48 @@
 #!/bin/bash
 
-# omarchy:summary=Show current monospace font
-# omarchy:examples=omarchy font current
+# omarchy:summary=Show the current font family
+# omarchy:args=[--role mono|shell]
+# omarchy:examples=omarchy font current | omarchy font current --role shell
 
-# fontconfig is the source of truth. fc-match returns a comma-separated
-# alias list (e.g. "JetBrainsMono Nerd Font,JetBrainsMono NF") so take
-# the first entry.
-fc-match monospace -f '%{family}\n' | head -n1 | cut -d, -f1
+usage() {
+  echo "Usage: omarchy-font-current [--role mono|shell]"
+}
+
+role=mono
+while (( $# > 0 )); do
+  case "$1" in
+  --role)
+    if (( $# < 2 )); then
+      echo "--role needs mono or shell." >&2
+      exit 1
+    fi
+    role="$2"
+    shift 2
+    ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  *)
+    echo "Unknown argument: $1" >&2
+    usage >&2
+    exit 1
+    ;;
+  esac
+done
+
+case "$role" in
+mono)
+  # fontconfig is the source of truth. fc-match returns a comma-separated
+  # alias list (e.g. "JetBrainsMono Nerd Font,JetBrainsMono NF") so take
+  # the first entry.
+  fc-match monospace -f '%{family}\n' | head -n1 | cut -d, -f1
+  ;;
+shell)
+  exec omarchy-font-shell current
+  ;;
+*)
+  echo "Unknown role '$role' (expected mono or shell)." >&2
+  exit 1
+  ;;
+esac

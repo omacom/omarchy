@@ -107,6 +107,81 @@ HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/b
   fail "omarchy-display-text-size reset clears base-size in symlinked shell.toml" "$(<"$tmp/dots/shell.toml")"
 pass "omarchy-display-text-size preserves symlinked shell and terminal configs"
 
+# Font roles: omarchy-font-shell edits the user's shell.toml family pair-free,
+# works with --role on the shared font commands, and reports both roles.
+mkdir -p "$tmp/font-shell-bin" "$tmp/font-shell-home/.config/omarchy" "$tmp/font-shell-dots" \
+  "$tmp/font-shell-home/.local/state/omarchy/current/theme"
+cat >"$tmp/font-shell-bin/fc-list" <<'SH'
+#!/bin/bash
+case "$1" in
+":") printf 'Noto Sans,Noto Sans Display\nAdwaita Sans\nDejaVu Sans\nJetBrainsMono Nerd Font\n' ;;
+":lang=en") printf 'Noto Sans\t\nAdwaita Sans\t\nDejaVu Sans\t\nJetBrainsMono Nerd Font\t100\nNoto Color Emoji\t\n' ;;
+":spacing=100") printf 'JetBrainsMono Nerd Font\n' ;;
+":spacing=90") printf 'Maple Mono NF CN\n' ;;
+esac
+SH
+cat >"$tmp/font-shell-bin/fc-match" <<'SH'
+#!/bin/bash
+printf 'Maple Mono NF CN\n'
+SH
+chmod +x "$tmp/font-shell-bin/fc-list" "$tmp/font-shell-bin/fc-match"
+font_shell() {
+  HOME="$tmp/font-shell-home" PATH="$tmp/font-shell-bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-shell" "$@"
+}
+font_role() {
+  local command="$1"
+  shift
+  HOME="$tmp/font-shell-home" PATH="$tmp/font-shell-bin:$ROOT/bin:$PATH" "$ROOT/bin/$command" "$@"
+}
+printf '[font]\nfamily = "Theme Font"\n' >"$tmp/font-shell-home/.local/state/omarchy/current/theme/shell.toml"
+[[ $(font_shell) == "Theme Font" && $(font_shell origin) == "theme" ]] ||
+  fail "omarchy-font-shell reports the theme's family when the user sets none" "$(font_shell) $(font_shell origin)"
+[[ $(font_role omarchy-font-current --role shell) == "Theme Font" ]] ||
+  fail "omarchy-font-current --role shell reads the shell family" "$(font_role omarchy-font-current --role shell)"
+[[ $(font_role omarchy-font-status) == $'shell: Theme Font (theme)\nmono:  Maple Mono NF CN' ]] ||
+  fail "omarchy-font-status prints both roles and the shell source" "$(font_role omarchy-font-status)"
+printf '[font]\nbase-size = 14\n\n[bar]\nbackground = "opaque"\n' >"$tmp/font-shell-dots/shell.toml"
+ln -s "$tmp/font-shell-dots/shell.toml" "$tmp/font-shell-home/.config/omarchy/shell.toml"
+font_shell set "Noto Sans"
+[[ -L "$tmp/font-shell-home/.config/omarchy/shell.toml" ]] ||
+  fail "omarchy-font-shell preserves a symlinked shell.toml"
+[[ $(font_shell) == "Noto Sans" && $(font_shell origin) == "user" && $(grep -c '^family = "Noto Sans"$' "$tmp/font-shell-dots/shell.toml") == 1 ]] ||
+  fail "omarchy-font-shell set writes the user family and reports it" "$(<"$tmp/font-shell-dots/shell.toml")"
+grep -Fq 'base-size = 14' "$tmp/font-shell-dots/shell.toml" && grep -Fq 'background = "opaque"' "$tmp/font-shell-dots/shell.toml" ||
+  fail "omarchy-font-shell keeps the rest of shell.toml" "$(<"$tmp/font-shell-dots/shell.toml")"
+font_role omarchy-font-set --role shell "DejaVu Sans"
+[[ $(font_shell) == "DejaVu Sans" && $(grep -c '^family = ' "$tmp/font-shell-dots/shell.toml") == 1 ]] ||
+  fail "omarchy-font-set --role shell replaces the family in place" "$(<"$tmp/font-shell-dots/shell.toml")"
+[[ $(font_role omarchy-font-list --role shell) == $'Adwaita Sans\nDejaVu Sans\nNoto Sans' ]] ||
+  fail "omarchy-font-list --role shell lists proportional Latin families without mono or icon fonts" "$(font_role omarchy-font-list --role shell)"
+[[ $(font_shell list) == $'Adwaita Sans\nDejaVu Sans\nNoto Sans' ]] ||
+  fail "omarchy-font-shell list uses the shared shell family list" "$(font_shell list)"
+if font_shell set "No Such Font" >/dev/null 2>&1; then
+  fail "omarchy-font-shell rejects a family that is not installed"
+fi
+font_role omarchy-font-set --role shell monospace
+[[ $(font_shell) == "monospace" && $(font_shell origin) == "user" ]] ||
+  fail "omarchy-font-set --role shell monospace forces the monospace shell font" "$(font_shell) $(font_shell origin)"
+font_shell reset
+[[ $(font_shell) == "Theme Font" && $(font_shell origin) == "theme" ]] && ! grep -q '^family' "$tmp/font-shell-dots/shell.toml" && grep -Fq 'base-size = 14' "$tmp/font-shell-dots/shell.toml" ||
+  fail "omarchy-font-shell reset drops only the user family override" "$(<"$tmp/font-shell-dots/shell.toml")"
+font_shell mono
+[[ $(font_shell) == "monospace" ]] ||
+  fail "omarchy-font-shell mono sets monospace" "$(font_shell)"
+rm -f "$tmp/font-shell-home/.local/state/omarchy/current/theme/shell.toml"
+font_shell reset
+[[ $(font_shell) == "monospace" && $(font_shell origin) == "default" ]] ||
+  fail "omarchy-font-shell falls back to monospace with no theme or user family" "$(font_shell) $(font_shell origin)"
+[[ $(font_role omarchy-font-mono) == "Maple Mono NF CN" ]] ||
+  fail "omarchy-font-mono prints the monospace family" "$(font_role omarchy-font-mono)"
+[[ $(font_role omarchy-font-mono list) == $'JetBrainsMono Nerd Font\nMaple Mono NF CN' ]] ||
+  fail "omarchy-font-mono list uses the shared monospace family list" "$(font_role omarchy-font-mono list)"
+rm -f "$tmp/font-shell-home/.config/omarchy/shell.toml"
+font_shell set "Adwaita Sans"
+[[ $(font_shell) == "Adwaita Sans" && -f "$tmp/font-shell-home/.config/omarchy/shell.toml" ]] ||
+  fail "omarchy-font-shell creates shell.toml when missing" "$(font_shell)"
+pass "omarchy-font-shell sets, resets, lists and reports the shell font without touching terminals"
+
 # Clipboard helpers fail cleanly on missing --history-index value instead of looping.
 for helper in omarchy-clipboard-open omarchy-clipboard-paste-text; do
   if timeout 2s "$ROOT/bin/$helper" --history-index >/dev/null 2>&1; then

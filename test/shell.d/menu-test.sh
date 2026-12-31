@@ -608,7 +608,8 @@ assert(
     .itemOrder.join(',') === 'root,apps,style.font.mono,style.font.serif',
   'repeating a provider merge does not duplicate rows'
 )
-// Font opens on the fonts, and Snapshots on the row that restores the booted one.
+// Font splits into Shell Font and Terminal Font, and Snapshots opens on the
+// row that restores the booted one, above the provider's snapshots.
 const listMenu = menu.mergeMenuSources(menu.parseMenuJsonc(fs.readFileSync(`${root}/default/omarchy/omarchy-menu.jsonc`, 'utf8')), [])
 const listRows = (parent, value) => {
   const row = { id: `${parent}.${value}`, kind: 'action', parent, label: value }
@@ -616,7 +617,10 @@ const listRows = (parent, value) => {
   merged = menu.swapProviderRows(merged.items, merged.itemOrder, parent, [{ ...row }])
   return merged.itemOrder.filter(id => merged.items[id].parent === parent)
 }
-assertDeepEqual(listRows('appearance.font', 'mono'), ['appearance.font.mono', 'appearance.font.install'], 'a belowList row follows its provider rows')
+assertDeepEqual(listRows('appearance.font', 'shell'), ['appearance.font.shell', 'appearance.font.terminal', 'appearance.font.install'], 'Font lists its two roles before Install')
+assertDeepEqual(listRows('appearance.font.shell', 'mono'), ['appearance.font.shell.monospace', 'appearance.font.shell.mono'], 'Monospace stays above the shell font provider rows')
+assertDeepEqual(listRows('appearance.font.terminal', 'mono'), ['appearance.font.terminal.mono'], 'Terminal Font lists its provider rows alone')
+assertDeepEqual(listRows('appearance.screensaver', 'aurora'), ['appearance.screensaver.aurora', 'appearance.screensaver.install', 'appearance.screensaver.update', 'appearance.screensaver.remove'], 'a belowList row follows its provider rows')
 assertDeepEqual(listRows('system.snapshots', '42'), ['system.snapshots.restore', 'system.snapshots.42'], 'other static rows stay above their provider rows')
 // A plugin drops out of the Enable list the moment it is enabled, so a
 // provider that runs again has to lose the rows it contributed last time.

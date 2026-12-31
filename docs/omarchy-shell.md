@@ -420,10 +420,25 @@ Recognized override keys: `family`, `file`, `base-size`, `caption`, `body-small`
 
 `base-size` has no upper clamp; the shell only floors it at **1px** to
 avoid nonsensical zero/negative sizes. Per-token overrides aren't clamped
-either. The shell font family is the fontconfig `monospace` alias, which the
-user sets with `omarchy font set <name>`, unless the theme names another
-with `family`, and `file` for one [in its `fonts/`
-folder](theming.md#a-themes-own-icons-screensaver-and-fonts).
+either. The shell's text font resolves in this order: a user override in
+`~/.config/omarchy/shell.toml` (`[font] family`), then the theme's
+`[font] family` and `file` for one [in its `fonts/`
+folder](theming.md#a-themes-own-icons-screensaver-and-fonts), then the
+fontconfig `monospace` alias set with `omarchy font set <name>`. A user
+family replaces the theme's family and file as a pair. Icons keep their
+own role: `font.iconFamily` is the Nerd Font behind `monospace`, or the
+theme's `[bar] icon-file`, so a proportional shell font does not change
+their drawing or metrics.
+
+`omarchy font shell set <name>` writes the user override,
+`omarchy font shell mono` forces the monospace font in the shell, and
+`omarchy font shell reset` drops the override so the theme applies
+again. `omarchy font status` shows both roles, and
+`omarchy font set/list/current [--role mono|shell]` address either one;
+`omarchy font mono ...` and `omarchy font shell ...` are the role
+shortcuts. _Appearance > Font_ has a Shell Font submenu listing
+installed candidates with the current family checked, and a Terminal
+Font submenu for the monospace font.
 
 ### Bar size
 

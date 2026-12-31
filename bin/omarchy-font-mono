@@ -1,0 +1,40 @@
+#!/bin/bash
+
+# omarchy:summary=Show or set the system monospace font
+# omarchy:subcommand=current — Print the monospace font in use
+# omarchy:subcommand=set <font-name> — Set the monospace font for terminals and text
+# omarchy:subcommand=list — List available monospace fonts
+# omarchy:examples=omarchy font mono | omarchy font mono set "CaskaydiaMono Nerd Font" | omarchy font mono list
+
+usage() {
+  cat <<USAGE
+Usage: omarchy-font-mono [current|set <font-name>|list]
+
+  current          print the monospace font in use (default)
+  set <font-name>  set the monospace font for terminals and text
+  list             list available monospace fonts
+USAGE
+}
+
+case "${1:-current}" in
+current)
+  exec omarchy-font-current
+  ;;
+set)
+  if (( $# != 2 )); then
+    usage >&2
+    exit 1
+  fi
+  exec omarchy-font-set "$2"
+  ;;
+list)
+  exec omarchy-font-list
+  ;;
+-h | --help)
+  usage
+  ;;
+*)
+  usage >&2
+  exit 1
+  ;;
+esac

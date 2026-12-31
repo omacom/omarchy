@@ -4,7 +4,16 @@ Omarchy uses one monospace font for everything: the terminal, the top bar, and a
 
 ![Neovim showing Ruby code in JetBrainsMono Nerd Font](images/fonts-jetbrainsmono.webp)
 
-Change it under _Appearance > Font_ in the Omarchy menu (`Super + Space`).
+Change it under _Appearance > Font > Terminal Font_ in the Omarchy menu (`Super + Space`), or with `omarchy font mono set <font-name>`.
+
+The top bar, panels and menus can use a proportional font of their own
+while the terminal keeps the monospace font. Pick one under
+_Appearance > Font > Shell Font_, or run `omarchy font shell set
+<font-name>`. Choose Monospace there (or run `omarchy font shell mono`)
+to give the shell the monospace font again; `omarchy font shell reset`
+drops the override so the theme's choice applies again. Icons keep
+their own font either way, and `omarchy font status` shows the shell
+and monospace families together.
 
 Install other popular programming fonts via _Appearance > Font > Install_: Cascadia Mono, Meslo LG Mono, Fira Code, Victor Code, Bitstream Vera Mono, Iosevka, and Maple Mono CN are all one click away. They come in their Nerd Font versions, which add the icon glyphs the top bar and terminal rely on. Installing one also switches the whole system to it, and you can switch back any time under _Appearance > Font_.
 

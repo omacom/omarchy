@@ -1,13 +1,34 @@
 #!/bin/bash
 
-# omarchy:summary=Set the system monospace font
-# omarchy:args=<font-name>
+# omarchy:summary=Set the font family for a role
+# omarchy:args=[--role mono|shell] <font-name>
 # omarchy:complete=omarchy-font-list
-# omarchy:examples=omarchy font list | omarchy font set "CaskaydiaMono Nerd Font"
+# omarchy:examples=omarchy font set "CaskaydiaMono Nerd Font" | omarchy font set --role shell "Noto Sans"
 
 usage() {
-  echo "Usage: omarchy-font-set <font-name>"
+  echo "Usage: omarchy-font-set [--role mono|shell] <font-name>"
 }
+
+role=mono
+while (( $# > 0 )); do
+  case "$1" in
+  --role)
+    if (( $# < 2 )); then
+      echo "--role needs mono or shell." >&2
+      exit 1
+    fi
+    role="$2"
+    shift 2
+    ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  *)
+    break
+    ;;
+  esac
+done
 
 font_name="${1:-}"
 
@@ -20,6 +41,17 @@ case "$font_name" in
     usage >&2
     exit 1
     ;;
+esac
+
+case "$role" in
+shell)
+  exec omarchy-font-shell set "$font_name"
+  ;;
+mono) ;;
+*)
+  echo "Unknown role '$role' (expected mono or shell)." >&2
+  exit 1
+  ;;
 esac
 
 # Install has no session to tell, and its chroot can share the host's processes.

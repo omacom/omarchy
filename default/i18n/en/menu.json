@@ -136,7 +136,21 @@
     "label": "Off"
   },
   "appearance.font": {
-    "label": "Font"
+    "label": "Font",
+    "title": "Font"
+  },
+  "appearance.font.shell": {
+    "label": "Shell Font",
+    "title": "Shell Font",
+    "description": "Font for the bar, panels and menus"
+  },
+  "appearance.font.shell.monospace": {
+    "label": "Monospace"
+  },
+  "appearance.font.terminal": {
+    "label": "Terminal Font",
+    "title": "Terminal Font",
+    "description": "Monospace font for terminals and text"
   },
   "appearance.font.install": {
     "label": "Install",
