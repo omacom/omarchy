@@ -267,9 +267,18 @@ ShellRoot {
           || !weatherLockedAtStart.report || !weatherLockedAtStart.dailyForecastReport) return
       assertTrue(curlCallCount() > 0, "weather panel fetches on unlock after starting locked")
       assertEqual(weatherLockedAtStart.refreshDeferredWhileLocked, false, "weather clears deferred flag after unlock fetch")
-      // Lock again briefly, then unlock well before refreshIntervalMs elapses.
+      // Reconnecting while forecasts are fresh must neither refetch nor mark deferred.
       callsBeforeLock = curlCallCount()
+      var refreshBeforeReconnect = weatherLockedAtStart.lastScheduledRefreshMs
+      weatherLockedAtStart.handleConnectivityRestored()
+      assertEqual(curlCallCount(), callsBeforeLock, "reconnecting with fresh forecasts does not spawn extra curl")
+      assertEqual(weatherLockedAtStart.lastScheduledRefreshMs, refreshBeforeReconnect, "reconnecting with fresh forecasts preserves lastScheduledRefreshMs")
+
+      // Lock again briefly, reconnect with fresh forecasts while locked, then
+      // unlock well before refreshIntervalMs elapses.
       lockedStartBar.sessionLocked = true
+      weatherLockedAtStart.handleConnectivityRestored()
+      assertEqual(weatherLockedAtStart.refreshDeferredWhileLocked, false, "reconnecting with fresh forecasts while locked does not defer a refresh")
       var wTimer = findDescendant(weatherLockedAtStart, function(n) {
         return ("repeat" in n) && n.repeat === true && ("running" in n) && ("interval" in n) && n.interval >= 1000
       })
@@ -285,6 +294,24 @@ ShellRoot {
       if (ticks < 4) return
       assertEqual(curlCallCount(), callsBeforeLock, "short lock/unlock within refresh interval does not spawn extra curl")
 
+      // Reconnecting while locked with a missing/failed forecast must defer until unlock.
+      lockedStartBar.sessionLocked = true
+      weatherLockedAtStart.dailyForecastReport = null
+      weatherLockedAtStart.handleConnectivityRestored()
+      assertEqual(weatherLockedAtStart.refreshDeferredWhileLocked, true, "reconnecting while locked with a missing forecast defers until unlock")
+      assertEqual(curlCallCount(), callsBeforeLock, "deferred reconnect refresh does not spawn curl while locked")
+      lockedStartBar.sessionLocked = false
+      stage = 5
+      ticks = 0
+      return
+    }
+
+    if (stage === 5) {
+      if (curlCallCount() <= callsBeforeLock || weatherLockedAtStart.detectingLocation
+          || !weatherLockedAtStart.report || !weatherLockedAtStart.dailyForecastReport) return
+      assertTrue(curlCallCount() > callsBeforeLock, "unlocking after a deferred reconnect refreshes immediately")
+      assertEqual(weatherLockedAtStart.refreshDeferredWhileLocked, false, "unlocking clears deferred reconnect flag")
+
       // Simulate an overdue lock (longer than refreshIntervalMs), then unlock.
       lockedStartBar.sessionLocked = true
       if (!("lastScheduledRefreshMs" in weatherLockedAtStart)) {
@@ -295,12 +322,12 @@ ShellRoot {
       weatherLockedAtStart.lastScheduledRefreshMs = Date.now() - weatherLockedAtStart.refreshIntervalMs - 5000
       callsBeforeLock = curlCallCount()
       lockedStartBar.sessionLocked = false
-      stage = 5
+      stage = 6
       ticks = 0
       return
     }
 
-    if (stage === 5) {
+    if (stage === 6) {
       if (curlCallCount() <= callsBeforeLock) return
       assertTrue(curlCallCount() > callsBeforeLock, "overdue unlock triggers weather refresh immediately")
       assertEqual(weatherLockedAtStart.resumeIntervalMs, 0, "overdue unlock resets resumeIntervalMs")

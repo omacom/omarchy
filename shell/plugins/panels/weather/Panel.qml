@@ -90,6 +90,8 @@ Panel {
     if (savingLocation) savingLocationQueryStarted = true
     forecastRetries = 0
     dailyForecastRetries = 0
+    forecastRetryTimer.stop()
+    dailyForecastRetryTimer.stop()
     forecastProc.running = false
     dailyForecastProc.running = false
     if (deferRefreshIfPaused()) return
@@ -159,6 +161,7 @@ Panel {
   readonly property bool refreshPaused: !startupSettled || sessionLocked
   property double lastScheduledRefreshMs: 0
   property bool refreshDeferredWhileLocked: false
+  property bool connectivityRefreshPending: false
   property int resumeIntervalMs: 0
 
   // Imperative handlers can run before derived QML bindings re-evaluate.
@@ -198,9 +201,39 @@ Panel {
     if (deferRefreshIfPaused()) return
     lastScheduledRefreshMs = Date.now()
     refreshDeferredWhileLocked = false
+    connectivityRefreshPending = false
     resumeIntervalMs = 0
     if (root.autoLocation) root.detectLocation()
     root.refresh()
+  }
+
+  function needsConnectivityRefresh() {
+    var elapsed = Date.now() - lastScheduledRefreshMs
+    var overdue = lastScheduledRefreshMs === 0 || elapsed < 0 || elapsed >= refreshIntervalMs
+    if (overdue || refreshDeferredWhileLocked) return true
+    if (autoLocation && locationQuery === "") return true
+    if (!report || reportQuery !== locationQuery || !dailyForecastReport) return true
+    return forecastRetries > 0 || dailyForecastRetries > 0
+      || forecastRetryTimer.running || dailyForecastRetryTimer.running
+  }
+
+  function handleConnectivityRestored() {
+    if (!needsConnectivityRefresh()) return
+    if (deferRefreshIfPaused()) return
+    if (locationProc.running || forecastProc.running || dailyForecastProc.running) {
+      connectivityRefreshPending = true
+      return
+    }
+    resumeIntervalMs = 0
+    refreshTimer.restart()
+    runScheduledRefresh()
+  }
+
+  function checkPendingConnectivityRefresh() {
+    if (!connectivityRefreshPending) return
+    if (locationProc.running || forecastProc.running || dailyForecastProc.running) return
+    connectivityRefreshPending = false
+    if (online) handleConnectivityRestored()
   }
 
   readonly property string reportLocation:  configuredLocation || (autoLocation ? detectedLocationState.name : "") || (areaInfo && areaInfo.areaName && areaInfo.areaName[0] ? areaInfo.areaName[0].value : "")
@@ -226,6 +259,8 @@ Panel {
     // starve retries for the rest of the session.
     forecastRetries = 0
     dailyForecastRetries = 0
+    forecastRetryTimer.stop()
+    dailyForecastRetryTimer.stop()
     // Until geo.omarchy.org answers there is nothing to ask for: wait for it
     // rather than have wttr.in look this machine up. Its answer, or its
     // failure, refreshes again.
@@ -450,6 +485,7 @@ Panel {
         var raw = String(text || "").trim()
         if (!raw) {
           root.scheduleForecastRetry()
+          Qt.callLater(root.checkPendingConnectivityRefresh)
           return
         }
         try {
@@ -470,6 +506,7 @@ Panel {
           // Keep last-good report visible, but try again shortly.
           root.scheduleForecastRetry()
         }
+        Qt.callLater(root.checkPendingConnectivityRefresh)
       }
     }
   }
@@ -513,6 +550,7 @@ Panel {
         var raw = String(text || "").trim()
         if (!raw) {
           root.scheduleDailyForecastRetry()
+          Qt.callLater(root.checkPendingConnectivityRefresh)
           return
         }
         try {
@@ -527,6 +565,7 @@ Panel {
           // Keep last-good daily forecast visible, but try again shortly.
           root.scheduleDailyForecastRetry()
         }
+        Qt.callLater(root.checkPendingConnectivityRefresh)
       }
     }
   }
@@ -586,21 +625,22 @@ Panel {
           root.detectedLocationState = detected
         else if (root.locationQuery === "")
           root.refresh()
+        Qt.callLater(root.checkPendingConnectivityRefresh)
       }
     }
   }
 
-  // Refetch the moment NetworkManager reports full internet connectivity, so a
-  // slow Wi-Fi join at boot or wake doesn't leave the bar empty until the next
-  // scheduled refresh. While locked (or before bar injection settles), defer
-  // the fetch until unlock.
+  // Refetch when NetworkManager reports full internet connectivity only if
+  // the last check is missing, failed, or stale, so a Wi-Fi roam or portal
+  // flap doesn't repeat fresh fetches. While locked (or before bar injection
+  // settles), defer a needed refresh until unlock.
   readonly property bool online: Networking.connectivity === NetworkConnectivity.Full
   onOnlineChanged: {
-    if (!online) return
-    if (deferRefreshIfPaused()) return
-    resumeIntervalMs = 0
-    refreshTimer.restart()
-    runScheduledRefresh()
+    if (!online) {
+      connectivityRefreshPending = false
+      return
+    }
+    handleConnectivityRestored()
   }
 
   Timer {
