@@ -51,10 +51,11 @@ ShellRoot {
     onTriggered: {
       var grid = root.findItem(root.picker, "emojiGrid")
       var cell2 = grid && root.picker.filteredEmojis.length > 50 ? grid.itemAtIndex(2) : null
-      if (!cell2) {
-        if (++root.tries >= 30) { root.check(false, "Emojis grid and cells ready"); root.finish() }
+      if (!cell2 || !grid.Window.active) {
+        if (++root.tries >= 30) { root.check(false, "Emojis grid ready with keyboard focus"); root.finish() }
         return
       }
+      poll.stop()
       try {
         var px = Math.round(cell2.width / 2)
         var py = Math.round(cell2.height / 2)
@@ -76,6 +77,13 @@ ShellRoot {
         var scrolled = grid.itemAt(grid.width / 2, grid.contentY + grid.height / 2)
         if (scrolled) tc.mouseMove(scrolled, Math.round(scrolled.width / 2), Math.round(scrolled.height / 2))
         root.check(!!scrolled && root.picker.selectedIndex === 2, "wheel scroll blocks stationary hover steal: " + root.picker.selectedIndex)
+
+        root.picker.shell = { vimNavigation: true }
+        for (const key of ["/", "a", Qt.Key_Right, Qt.Key_Escape])
+          tc.keyClick(key, Qt.NoModifier, 0)
+        root.check(root.picker.opened && root.picker.filterText === "a" && root.picker.selectedIndex === 1, "Esc keeps the query and selected emoji")
+        tc.keyClick("l", Qt.NoModifier, 0)
+        root.check(root.picker.filterText === "a" && root.picker.selectedIndex === 2, "Vim navigation continues from the selected match")
       } catch (e) {
         root.check(false, "threw: " + e)
       }
