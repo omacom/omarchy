@@ -48,7 +48,7 @@ A Limine install moves to systemd-boot when you run _Setup > Security > Secure B
 Because `/home` isn't rolled back, two things can surprise you after a restore:
 
 - **Your `~/.config` directory is kept as-is.** If you're rolling back to an earlier version of a library or application that stores its configuration files in a newer format, you'll have to sort that out manually.
-- **Omarchy keeps your migration history in your home directory.** After a restore, `omarchy update` detects which tracked migrations the restore undid and tells you when it runs them again. Until then, the pending-migrations notification appears when you log in. A migration can overwrite settings in your home directory, so back up any changes you want to keep before updating.
+- **Omarchy keeps your migration history in your home directory.** After a restore, `omarchy update` detects which tracked migrations the restore undid and tells you when it runs them again. You won't get a login reminder for a migration if the restore also removed its script. A migration can overwrite settings in your home directory, so back up any changes you want to keep before updating.
 
   Migrations completed before tracking began or when tracking failed can still be skipped. Prefer `omarchy update` after a restore. Running `omarchy-migrate` on its own can reapply a migration without tracking it for the next restore.
 
