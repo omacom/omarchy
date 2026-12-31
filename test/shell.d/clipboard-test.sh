@@ -228,6 +228,13 @@ assertEqual(clipboard.pinboardName('x'.repeat(80)), 'x'.repeat(64), 'clipboard b
     'clipboard keeps the pinboard and metadata of text too long to display in full'
   )
 }
+{
+  const note = { type: 'text', text: 'https://example.org\n' + 'x'.repeat(9000) }
+  const link = { type: 'text', text: 'https://example.org/' + 'x'.repeat(9000) }
+  const kinds = kind => clipboard.displayRows([note, link], '', 50, null, null, null, { kind }).map(row => [row.index, row.kind])
+  assertDeepEqual(kinds('text'), [[0, 'text']], 'clipboard files a long note that opens with a link under text')
+  assertDeepEqual(kinds('link'), [[1, 'link']], 'clipboard still files a link too long to display in full under links')
+}
 assertDeepEqual(clipboard.parsePinboards('nope'), [], 'clipboard pinboard parser rejects invalid json')
 
 assertDeepEqual(

@@ -412,6 +412,8 @@ function displayRows(history, query, limit, tr, trn, fmt, filter) {
     if (!entry) continue
     if (board && entry.pinboard !== board) continue
     var entryKindValue = entryKind(entry)
+    // Capping can leave only the opening link of a longer note.
+    if (entryKindValue === "link" && !isLink(full)) entryKindValue = "text"
     if (kind !== "all" && entryKindValue !== kind) continue
     if (needle && searchableText(entry).toLowerCase().indexOf(needle) < 0) continue
 
