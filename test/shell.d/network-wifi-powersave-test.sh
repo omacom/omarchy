@@ -369,9 +369,11 @@ done
 [[ -e $case_dir/pause.entered ]] || fail "mid-flight worker entered iw under lock"
 
 # Plug AC back in while the worker is still applying battery power_save on.
+# Defer systemd-run in the stub so a buggy extra launch fails cleanly instead
+# of deadlocking on the held lock.
 printf '1\n' >"$case_dir/ps/AC0/online"
-run_wifi_trigger "$case_dir" trigger
-run_wifi_trigger "$case_dir" trigger
+TEST_SYSTEMD_RUN_DEFER=1 run_wifi_trigger "$case_dir" trigger
+TEST_SYSTEMD_RUN_DEFER=1 run_wifi_trigger "$case_dir" trigger
 [[ ! -s $systemd_run_log ]] ||
   fail "mid-flight triggers must coalesce into the running worker instead of spawning systemd-run" "$(<"$systemd_run_log")"
 : >"$case_dir/pause.release"
@@ -381,10 +383,41 @@ expected_midflight=$'dev wlp0 set power_save on\ndev wlp0 set power_save off'
   fail "running worker drains mid-flight flip to final state" "iw=$(<"$iw_log") state=$(cat "$case_dir/state" 2>/dev/null)"
 pass "mid-flight power flips coalesce into the running worker without dropping the final state"
 
-# 12. Manual on/off (global or per-interface) clears cached auto state;
-# trigger rejects interface arguments; udev rule excludes Device-scoped
-# supplies and invokes trigger.
+# 11b. Unplug arriving while NetworkManager dispatcher's single-interface
+# `auto <iface>` holds the lock must still be drained to battery power_save on.
+rm -f "$case_dir/pause.entered" "$case_dir/pause.release" "$case_dir/pause.done" "$case_dir/dirty" "$case_dir/state"
 : >"$iw_log"
+: >"$systemd_run_log"
+printf '1\n' >"$case_dir/ps/AC0/online"
+
+TEST_IW_PAUSE_FILE="$case_dir/pause" run_wifi_trigger "$case_dir" auto wlp0 &
+nm_worker_pid=$!
+for _ in $(seq 1 100); do
+  [[ -e $case_dir/pause.entered ]] && break
+  sleep 0.02
+done
+[[ -e $case_dir/pause.entered ]] || fail "single-interface auto worker entered iw under lock"
+
+printf '0\n' >"$case_dir/ps/AC0/online"
+TEST_SYSTEMD_RUN_DEFER=1 run_wifi_trigger "$case_dir" trigger
+[[ ! -s $systemd_run_log ]] ||
+  fail "trigger during single-interface auto coalesces without extra systemd-run" "$(<"$systemd_run_log")"
+: >"$case_dir/pause.release"
+wait "$nm_worker_pid"
+expected_nm_flip=$'dev wlp0 set power_save off\ndev wlp0 set power_save on'
+[[ $(<"$iw_log") == "$expected_nm_flip" && $(<"$case_dir/state") == "on" && ! -e $case_dir/dirty ]] ||
+  fail "single-interface auto drains mid-flight unplug to battery power_save on" "iw=$(<"$iw_log") state=$(cat "$case_dir/state" 2>/dev/null)"
+pass "unplug during NetworkManager single-interface auto drains to battery power save"
+
+# 12. Manual on/off (global or per-interface) clears cached auto state;
+# trigger rejects interface arguments; udev rule parses cleanly with udevadm
+# and evaluates active rules for Mains/USB vs Device-scoped/Battery supplies.
+rm -f "$case_dir/pause.entered" "$case_dir/pause.release" "$case_dir/pause.done"
+printf '1\n' >"$case_dir/ps/AC0/online"
+: >"$iw_log"
+: >"$systemd_run_log"
+run_wifi_trigger "$case_dir" trigger
+[[ $(<"$case_dir/state") == "off" ]] || fail "reset to AC off before manual override check"
 : >"$systemd_run_log"
 run_wifi_trigger "$case_dir" on
 [[ ! -e $case_dir/state ]] || fail "manual override clears cached auto state"
@@ -399,8 +432,71 @@ run_wifi_trigger "$case_dir" trigger
 if run_wifi_trigger "$case_dir" trigger wlp0 2>/dev/null; then
   fail "trigger must reject an interface argument"
 fi
-grep -q 'ENV{POWER_SUPPLY_SCOPE}!="Device"' "$ROOT/etc/udev/rules.d/99-omarchy-wifi-powersave.rules" ||
-  fail "udev rule skips Device-scoped supplies"
-grep -q 'RUN+="/usr/bin/omarchy-network-wifi-powersave trigger"' "$ROOT/etc/udev/rules.d/99-omarchy-wifi-powersave.rules" ||
-  fail "udev rule invokes coalescing trigger entrypoint"
-pass "manual overrides reset cached state and udev rule uses coalescing trigger"
+
+rule_file="$ROOT/etc/udev/rules.d/99-omarchy-wifi-powersave.rules"
+if command -v udevadm >/dev/null 2>&1; then
+  udevadm verify --no-style "$rule_file" >/dev/null ||
+    fail "udev rule must pass udevadm verify"
+fi
+
+python3 - "$rule_file" <<'PY' || fail "udev rule must match system Mains/USB supplies and reject Device/Battery supplies"
+import fnmatch
+import re
+import sys
+
+# Parse active udev rules (strip comments and join line continuations).
+rules = []
+buf = ""
+with open(sys.argv[1], encoding="utf-8") as fh:
+    for raw in fh:
+        stripped = raw.strip()
+        if not buf and (not stripped or stripped.startswith("#")):
+            continue
+        if stripped.endswith("\\"):
+            buf += stripped[:-1] + " "
+        else:
+            buf += stripped
+            rules.append(buf)
+            buf = ""
+assert not buf, "unterminated line continuation"
+assert rules, "no active udev rules found"
+
+token_re = re.compile(r'^([A-Z]+(?:\{[^}]+\})?)\s*(==|!=|\+=|=)\s*"([^"]*)"$')
+
+def eval_rules(event):
+    runs = []
+    for rule in rules:
+        parts = [part.strip() for part in rule.split(",") if part.strip()]
+        assert parts, f"empty rule: {rule}"
+        matched = True
+        rule_runs = []
+        for part in parts:
+            m = token_re.fullmatch(part)
+            assert m, f"unparseable udev token: {part}"
+            key, op, val = m.groups()
+            if op == "+=" and key == "RUN":
+                rule_runs.append(val)
+            elif op == "==":
+                if key == "TEST":
+                    matched = matched and (val == "/usr/bin/omarchy-network-wifi-powersave")
+                else:
+                    actual = event.get(key, "")
+                    matched = matched and any(fnmatch.fnmatchcase(actual, pat) for pat in val.split("|"))
+            elif op == "!=":
+                actual = event.get(key, "")
+                matched = matched and not any(fnmatch.fnmatchcase(actual, pat) for pat in val.split("|"))
+            else:
+                matched = False
+        if matched:
+            runs.extend(rule_runs)
+    return runs
+
+expected = ["/usr/bin/omarchy-network-wifi-powersave trigger"]
+assert eval_rules({"ACTION": "change", "SUBSYSTEM": "power_supply", "ATTR{type}": "Mains"}) == expected
+assert eval_rules({"ACTION": "change", "SUBSYSTEM": "power_supply", "ATTR{type}": "USB", "ENV{POWER_SUPPLY_SCOPE}": "System"}) == expected
+assert eval_rules({"ACTION": "change", "SUBSYSTEM": "power_supply", "ATTR{type}": "USB_PD"}) == expected
+assert eval_rules({"ACTION": "change", "SUBSYSTEM": "power_supply", "ATTR{type}": "USB", "ENV{POWER_SUPPLY_SCOPE}": "Device"}) == []
+assert eval_rules({"ACTION": "change", "SUBSYSTEM": "power_supply", "ATTR{type}": "Battery", "ENV{POWER_SUPPLY_SCOPE}": "System"}) == []
+assert eval_rules({"ACTION": "add", "SUBSYSTEM": "power_supply", "ATTR{type}": "Mains"}) == []
+PY
+pass "manual overrides reset cached state and udev rule evaluates system vs Device supplies"

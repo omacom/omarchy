@@ -276,6 +276,38 @@ if [[ $mode == "trigger" ]]; then
   exit 0
 fi
 
+release_lock_and_drain() {
+  local applied_target=${1:-} target
+
+  if [[ -z $dirty_file ]]; then
+    exec 9>&-
+    return 0
+  fi
+
+  while true; do
+    if [[ -e $dirty_file ]]; then
+      rm -f "$dirty_file"
+      mode=auto
+      target=$(desired_state)
+      if [[ $target != "$applied_target" ]]; then
+        apply_all "$target"
+        applied_target=$target
+        [[ -z $state_file ]] || printf '%s\n' "$applied_target" >"$state_file"
+      fi
+      continue
+    fi
+
+    exec 9>&-
+    # Re-check after closing fd 9 so a trigger that appended dirty just before
+    # unlock is drained even if its second non-blocking flock lost the race.
+    if [[ ! -e $dirty_file ]]; then
+      return 0
+    fi
+    exec 9>"$lock_file"
+    flock 9
+  done
+}
+
 # Serialize concurrent udev / NetworkManager triggers so an earlier run can
 # never proceed unlocked and overwrite a newer state change.
 if [[ -n $lock_file ]]; then
@@ -284,17 +316,13 @@ if [[ -n $lock_file ]]; then
 fi
 
 if [[ $mode == "auto" && -z $target_iface && -n $dirty_file ]]; then
-  applied_target=""
-  while true; do
-    rm -f "$dirty_file"
-    target=$(desired_state)
-    if [[ $target != "$applied_target" ]]; then
-      apply_all "$target"
-      applied_target=$target
-      [[ -z $state_file ]] || printf '%s\n' "$applied_target" >"$state_file"
-    fi
-    [[ -e $dirty_file ]] || break
-  done
+  rm -f "$dirty_file"
+  target=$(desired_state)
+  apply_all "$target"
+  [[ -z $state_file ]] || printf '%s\n' "$target" >"$state_file"
+  if [[ -n $lock_file ]]; then
+    release_lock_and_drain "$target"
+  fi
 else
   if [[ $mode == "auto" ]]; then
     target=$(desired_state)
@@ -316,5 +344,9 @@ else
         rm -f "$state_file"
       fi
     fi
+  fi
+
+  if [[ -n $lock_file ]]; then
+    release_lock_and_drain ""
   fi
 fi
