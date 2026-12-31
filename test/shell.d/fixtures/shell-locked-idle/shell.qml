@@ -301,16 +301,22 @@ ShellRoot {
       assertEqual(weatherLockedAtStart.refreshDeferredWhileLocked, true, "reconnecting while locked with a missing forecast defers until unlock")
       assertEqual(curlCallCount(), callsBeforeLock, "deferred reconnect refresh does not spawn curl while locked")
       lockedStartBar.sessionLocked = false
+
+      // Reconnect again before the in-flight requests finish under lock.
+      lockedStartBar.sessionLocked = true
+      weatherLockedAtStart.handleConnectivityRestored()
       stage = 5
       ticks = 0
       return
     }
 
     if (stage === 5) {
-      if (curlCallCount() <= callsBeforeLock || weatherLockedAtStart.detectingLocation
+      if (weatherLockedAtStart.connectivityRefreshPending || curlCallCount() <= callsBeforeLock || weatherLockedAtStart.detectingLocation
           || !weatherLockedAtStart.report || !weatherLockedAtStart.dailyForecastReport) return
       assertTrue(curlCallCount() > callsBeforeLock, "unlocking after a deferred reconnect refreshes immediately")
-      assertEqual(weatherLockedAtStart.refreshDeferredWhileLocked, false, "unlocking clears deferred reconnect flag")
+      assertEqual(weatherLockedAtStart.refreshDeferredWhileLocked, false, "successful requests leave no reconnect work for unlock")
+      lockedStartBar.sessionLocked = false
+      assertTrue(weatherLockedAtStart.resumeIntervalMs > 0, "unlock keeps the fresh forecasts")
 
       // Simulate an overdue lock (longer than refreshIntervalMs), then unlock.
       lockedStartBar.sessionLocked = true

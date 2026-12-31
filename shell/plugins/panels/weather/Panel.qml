@@ -175,6 +175,10 @@ Panel {
     return true
   }
 
+  function refreshDue(elapsed) {
+    return refreshDeferredWhileLocked || lastScheduledRefreshMs === 0 || elapsed < 0 || elapsed >= refreshIntervalMs
+  }
+
   onRefreshIntervalMsChanged: resumeIntervalMs = 0
 
   onSessionLockedChanged: {
@@ -186,8 +190,7 @@ Panel {
     }
     if (!startupSettled) return
     var elapsed = Date.now() - lastScheduledRefreshMs
-    var overdue = lastScheduledRefreshMs === 0 || elapsed < 0 || elapsed >= refreshIntervalMs
-    if (refreshDeferredWhileLocked || overdue) {
+    if (refreshDue(elapsed)) {
       resumeIntervalMs = 0
       refreshTimer.restart()
       runScheduledRefresh()
@@ -208,30 +211,31 @@ Panel {
   }
 
   function needsConnectivityRefresh() {
-    var elapsed = Date.now() - lastScheduledRefreshMs
-    var overdue = lastScheduledRefreshMs === 0 || elapsed < 0 || elapsed >= refreshIntervalMs
-    if (overdue || refreshDeferredWhileLocked) return true
+    if (refreshDue(Date.now() - lastScheduledRefreshMs)) return true
     if (autoLocation && locationQuery === "") return true
     if (!report || reportQuery !== locationQuery || !dailyForecastReport) return true
     return forecastRetries > 0 || dailyForecastRetries > 0
       || forecastRetryTimer.running || dailyForecastRetryTimer.running
   }
 
+  function refreshInFlight() {
+    return locationProc.running || forecastProc.running || dailyForecastProc.running
+  }
+
   function handleConnectivityRestored() {
     if (!needsConnectivityRefresh()) return
-    if (deferRefreshIfPaused()) return
-    if (locationProc.running || forecastProc.running || dailyForecastProc.running) {
+    if (refreshInFlight()) {
       connectivityRefreshPending = true
       return
     }
+    if (deferRefreshIfPaused()) return
     resumeIntervalMs = 0
     refreshTimer.restart()
     runScheduledRefresh()
   }
 
   function checkPendingConnectivityRefresh() {
-    if (!connectivityRefreshPending) return
-    if (locationProc.running || forecastProc.running || dailyForecastProc.running) return
+    if (!connectivityRefreshPending || refreshInFlight()) return
     connectivityRefreshPending = false
     if (online) handleConnectivityRestored()
   }
@@ -474,6 +478,7 @@ Panel {
 
   Process {
     id: forecastProc
+    onExited: Qt.callLater(root.checkPendingConnectivityRefresh)
     command: ["curl", "-fsS", "--max-time", "10", "https://wttr.in/" + root.forecastRequestQuery + "?format=j1"]
     stdout: StdioCollector {
       waitForEnd: true
@@ -485,7 +490,6 @@ Panel {
         var raw = String(text || "").trim()
         if (!raw) {
           root.scheduleForecastRetry()
-          Qt.callLater(root.checkPendingConnectivityRefresh)
           return
         }
         try {
@@ -506,7 +510,6 @@ Panel {
           // Keep last-good report visible, but try again shortly.
           root.scheduleForecastRetry()
         }
-        Qt.callLater(root.checkPendingConnectivityRefresh)
       }
     }
   }
@@ -544,13 +547,13 @@ Panel {
 
   Process {
     id: dailyForecastProc
+    onExited: Qt.callLater(root.checkPendingConnectivityRefresh)
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
         var raw = String(text || "").trim()
         if (!raw) {
           root.scheduleDailyForecastRetry()
-          Qt.callLater(root.checkPendingConnectivityRefresh)
           return
         }
         try {
@@ -565,7 +568,6 @@ Panel {
           // Keep last-good daily forecast visible, but try again shortly.
           root.scheduleDailyForecastRetry()
         }
-        Qt.callLater(root.checkPendingConnectivityRefresh)
       }
     }
   }
@@ -611,6 +613,7 @@ Panel {
   // this network, in weather.json's shape.
   Process {
     id: locationProc
+    onExited: Qt.callLater(root.checkPendingConnectivityRefresh)
     command: ["curl", "-fsS", "--max-time", "4", "https://geo.omarchy.org/"]
     stdout: StdioCollector {
       waitForEnd: true
@@ -625,7 +628,6 @@ Panel {
           root.detectedLocationState = detected
         else if (root.locationQuery === "")
           root.refresh()
-        Qt.callLater(root.checkPendingConnectivityRefresh)
       }
     }
   }
