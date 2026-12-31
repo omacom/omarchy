@@ -146,6 +146,8 @@ var DUPLICATE_WINDOW = 2
 
 function isDuplicate(row, shown) {
   if (!row || !shown || Math.abs(row.ts - shown.ts) > DUPLICATE_WINDOW) return false
+  // Tagged cards already have a slot lookup. Matching text must not bypass it.
+  if (row.replaceTag || shown.replaceTag) return false
   for (var i = 0; i < DUPLICATE_ROLES.length; i++)
     if (row[DUPLICATE_ROLES[i]] !== shown[DUPLICATE_ROLES[i]]) return false
   return true

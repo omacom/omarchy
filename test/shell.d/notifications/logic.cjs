@@ -1829,6 +1829,24 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   s.admit(n4)
   assert.equal(s.toasts.count, 2, 'removing the replacement hint detaches the card from that tag')
 
+  // Identical progress text must not merge independent slots in the duplicate window.
+  const progress = (id, tag, body = '0%') =>
+    tagged(id, 'notify-send', 'Progress', body, tag ? { 'x-dunst-stack-tag': tag } : {})
+  const p = newCapacityScope()
+  const volume = progress(1, 'volume'), brightness = progress(2, 'brightness')
+  p.admit(volume, brightness)
+  eq([p.toasts.count, volume.tracked, brightness.tracked], [2, true, true], 'both tagged senders stay live')
+  const volumeKey = p.keyForOriginal(1), brightnessKey = p.keyForOriginal(2)
+  p.admit(progress(3, 'volume', '10%'), progress(4, 'brightness', '20%'))
+  eq([p.toasts.count, p.keyForOriginal(3), p.keyForOriginal(4)], [2, volumeKey, brightnessKey], 'each update keeps its own slot')
+
+  for (const [first, second] of [['volume', ''], ['', 'volume']]) {
+    const mixed = newCapacityScope()
+    mixed.admit(progress(1, first))
+    mixed.admit(progress(2, second))
+    assert.equal(mixed.toasts.count, 2, 'tagged and untagged cards stay separate in either order')
+  }
+
   // 2. Scoped to the same sender: another app, another browser site, or an
   // anonymous sender cannot clobber a card carrying the same tag.
   const chrono = tagged(10, 'chrono', 'Chrono', '00:01', { 'x-canonical-private-synchronous': 'shared' })
