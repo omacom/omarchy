@@ -10,6 +10,12 @@ export PATH="$ROOT/bin:$PATH"
 TMP_ROOT=$(mktemp -d)
 trap 'rm -rf -- "$TMP_ROOT"' EXIT
 
+# Notifications would pop up on the desktop of whoever runs this.
+mkdir "$TMP_ROOT/quiet-bin"
+printf '#!/bin/bash\n' >"$TMP_ROOT/quiet-bin/omarchy-notification-send"
+chmod +x "$TMP_ROOT/quiet-bin/omarchy-notification-send"
+export PATH="$TMP_ROOT/quiet-bin:$PATH"
+
 # 1. Verify VoiceModel.js via Node
 node -e '
 const assert = require("assert");
