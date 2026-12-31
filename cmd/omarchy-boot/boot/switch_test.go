@@ -2325,6 +2325,12 @@ func TestConvertCmdlinePreservesExistingDropins(t *testing.T) {
 		} else {
 			put(dst, tc.want, 0o600)
 		}
+		w.ProcCmdline = filepath.Join(tmp, "cmdline")
+		out = "root=UUID=1 rw " + strings.TrimSpace(tc.shared+" "+tc.src+" fresh=1")
+		put(w.ProcCmdline, out, 0o644)
+		if problems := w.checkCmdline(); len(problems) != 1 || !strings.Contains(problems[0], dst) {
+			t.Fatalf("%s: expected preflight to name %s, got %v", tc.name, dst, problems)
+		}
 		if err := w.convertCmdline(); err == nil {
 			t.Fatalf("%s: expected error", tc.name)
 		}
