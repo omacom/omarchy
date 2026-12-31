@@ -2338,10 +2338,20 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 	if res := s.Runner.Run("btrfs", "-q", "subvolume", "snapshot", sourcePath, stagedPath); res.Err != nil || res.ExitCode != 0 {
 		return fmt.Errorf("could not snapshot %s to %s: %v", sourcePath, stagedPath, res.Err)
 	}
-	journalWritten := false
+	stagedOK := false
+	syncAttempted := false
+	sleepConfPath := filepath.Join(s.SleepConfDir, "90-omarchy-restore-pending.conf")
 	defer func() {
-		if !journalWritten {
-			_ = s.Runner.Run("btrfs", "-q", "subvolume", "delete", stagedPath)
+		if stagedOK {
+			return
+		}
+		if curTX, txErr := KVGet(journal, "TX"); txErr == nil && curTX == tx {
+			_ = os.Remove(journal)
+			_ = os.Remove(sleepConfPath)
+		}
+		_ = s.Runner.Run("btrfs", "-q", "subvolume", "delete", stagedPath)
+		if syncAttempted {
+			_ = s.syncToStderr()
 		}
 	}()
 
@@ -2429,21 +2439,18 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 		jbuf.WriteString("SAME_IMAGE=1\n")
 	}
 	if err := WriteFileAtomic(journal, []byte(jbuf.String()), 0o644); err != nil {
-		if curTX, txErr := KVGet(journal, "TX"); txErr == nil && curTX == tx {
-			_ = os.Remove(journal)
-		}
 		return err
 	}
-	journalWritten = true
 
 	if err := os.MkdirAll(s.SleepConfDir, 0o755); err != nil {
 		return err
 	}
 	sleepConf := "[Sleep]\nAllowHibernation=no\nAllowHybridSleep=no\nAllowSuspendThenHibernate=no\n"
-	if err := os.WriteFile(filepath.Join(s.SleepConfDir, "90-omarchy-restore-pending.conf"), []byte(sleepConf), 0o644); err != nil {
+	if err := os.WriteFile(sleepConfPath, []byte(sleepConf), 0o644); err != nil {
 		return err
 	}
 
+	syncAttempted = true
 	if err := s.CmdSync(); err != nil {
 		return err
 	}
@@ -2459,6 +2466,7 @@ func (s *Syncer) CmdRestoreStage(args []string) error {
 	if res := s.Runner.Run("bootctl", "set-oneshot", maintenance); res.Err != nil {
 		return fmt.Errorf("bootctl set-oneshot %s failed: %w", maintenance, res.Err)
 	}
+	stagedOK = true
 	s.log("snapshot %s is staged; it becomes the system on the next reboot", source)
 	return nil
 }
