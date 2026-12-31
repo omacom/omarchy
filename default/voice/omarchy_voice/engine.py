@@ -36,6 +36,7 @@ from .audio import (
   soft_preamp_pcm,
 )
 from .brain import (
+  COMMAND_MODEL,
   DefaultAgentBrain,
   LocalModelBrain,
   PreferredVoiceBrain,
@@ -44,7 +45,6 @@ from .brain import (
   active_local_models,
   agent_ready,
   default_agent,
-  discover_router_model,
   has_dictate_intent,
   resolve_brain,
   try_local_reflex,
@@ -2161,7 +2161,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
         if is_session_locked():
           return 0
         brain = resolve_brain(allow_desktop_actions=allow_desktop_actions)
-        brain.open()
+        brain.open(quick_commands=language.split("-")[0] == "en")
         overlay = ShellOverlayBridge(rdir, language=requested_language if english_fallback else language)
         headphones = is_headphone_output()
         aec = PipeWireAEC(enabled=True, state_dir=rdir)
@@ -2282,7 +2282,7 @@ def collect_doctor_report(voice: str = "") -> dict:
   capture_ok = shutil.which("pw-record") is not None
   play_ok = shutil.which("pw-play") is not None
   speech_ready = bool(capture_ok and play_ok and voice_model is not None)
-  brain_ready = bool(discover_router_model() or agent_ready(agent))
+  brain_ready = (language.split("-")[0] == "en" and COMMAND_MODEL.exists()) or agent_ready(agent)
 
   # An installed model can still have to wait for memory or a reboot before it starts.
   fit_reason = ""
