@@ -1,0 +1,5 @@
+# Opening the network panel starts a multi-band hardware scan that can run
+# longer than a speed test and take the radio off-channel while measuring.
+# Aborting an in-flight scan requires CAP_NET_ADMIN, so grant only `iw dev
+# <iface> scan abort` for valid interface names.
+%wheel ALL=(root) NOPASSWD: /usr/bin/iw ^dev [A-Za-z0-9_][A-Za-z0-9_.-]* scan abort$

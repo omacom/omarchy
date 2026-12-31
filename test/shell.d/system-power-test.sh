@@ -40,7 +40,7 @@ trap 'rm -f "$CALL_LOG.inhibited"' EXIT
 "$@"
 SH
 
-for command in uwsm omarchy-state omarchy-hyprland-window-close-all omarchy-osd omarchy-shell omarchy-notification-send sleep timeout systemctl; do
+for command in omarchy-system-session omarchy-state omarchy-hyprland-window-close-all omarchy-osd omarchy-shell omarchy-notification-send sleep timeout systemctl; do
   cat >"$mock_bin/$command" <<'SH'
 #!/bin/bash
 
@@ -80,7 +80,7 @@ case $command in
     touch "$CALL_LOG.grace"
     exit "$status"
     ;;
-  uwsm | systemctl)
+  omarchy-system-session | systemctl)
     if [[ $1 != "suspend" && $1 != "hibernate" ]]; then
       [[ -f $CALL_LOG.grace ]] || exit 2
       if [[ ${SHUTDOWN_COVER_MS:-0} =~ ^[1-9][0-9]*$ ]]; then
@@ -109,7 +109,7 @@ run_power_command() {
 # The OSD waits so a quick exit doesn't flash it, and the exit never waits for the OSD.
 assert_delayed_osd() {
   local label="$1" exit_line osd_line
-  exit_line=$(grep -n -m1 -E '^(systemctl|uwsm) ' "$CALL_LOG" | cut -d: -f1)
+  exit_line=$(grep -n -m1 -E '^(systemctl|omarchy-system-session) ' "$CALL_LOG" | cut -d: -f1)
   osd_line=$(grep -n -m1 '^omarchy-osd ' "$CALL_LOG" | cut -d: -f1)
   grep -q '^sleep 2$' "$CALL_LOG" && (( exit_line < osd_line )) || fail "$label shows its OSD only after the exit request"
 }
@@ -145,7 +145,9 @@ done
 
 run_power_command shutdown || fail "shutdown service is scheduled"
 grep -q '^systemd-run --user --collect --quiet --property=Type=exec --property=RuntimeMaxSec=30s .* shutdown --execute$' "$CALL_LOG" || fail "shutdown uses a bounded service outside the launching terminal"
-PATH=/stale/bin OMARCHY_PATH=/stale/checkout HYPRLAND_INSTANCE_SIGNATURE=stale /bin/bash "$CALL_LOG.worker" || fail "protected shutdown succeeds"
+# The worker must leave wildcard expansion to omarchy-state even in a directory with a matching file.
+touch "$test_tmp/reboot-required"
+(cd "$test_tmp" && PATH=/stale/bin OMARCHY_PATH=/stale/checkout HYPRLAND_INSTANCE_SIGNATURE=stale /bin/bash "$CALL_LOG.worker") || fail "protected shutdown succeeds"
 [[ -f $CALL_LOG.environment ]] || fail "shutdown forwards the caller environment over stale manager values"
 grep -q '^systemd-inhibit --what=sleep:idle:handle-lid-switch .* --mode=block .* --inhibited$' "$CALL_LOG" || fail "shutdown blocks sleep and lid handling"
 inhibit_line=$(grep -n '^systemd-inhibit ' "$CALL_LOG" | cut -d: -f1)

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Omacut</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M4 2h1v1h-1zM13 2h1v1h-1zM1 3h3v1h-3zM5 3h8v1h-8zM14 3h3v1h-3zM0 4h1v10h-1zM17 4h1v10h-1zM2 5h2v8h-2zM5 5h8v2h-8zM14 5h2v8h-2zM8 7h2v6h-2zM5 11h3v2h-3zM10 11h3v2h-3zM1 14h3v1h-3zM5 14h8v1h-8zM14 14h3v1h-3zM4 15h1v1h-1zM13 15h1v1h-1z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M4 3h1v12h-1zM13 3h1v12h-1zM1 4h3v1h-3zM5 4h8v1h-8zM14 4h3v1h-3zM1 5h1v9h-1zM16 5h1v9h-1zM2 13h2v1h-2zM5 13h8v1h-8zM14 13h2v1h-2z"/>
+  <path fill="#8cc8d8" stroke="#8cc8d8" stroke-width=".06" d="M5 7h3v4h-3zM10 7h3v4h-3z"/>
+</svg>

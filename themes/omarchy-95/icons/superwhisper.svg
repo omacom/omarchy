@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Superwhisper</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M15 3h2v1h-2zM14 4h1v24h-1zM17 4h1v24h-1zM11 6h2v1h-2zM10 7h1v18h-1zM13 7h1v18h-1zM19 7h2v1h-2zM18 8h1v16h-1zM21 8h1v16h-1zM7 9h2v1h-2zM6 10h1v12h-1zM9 10h1v12h-1zM23 10h2v1h-2zM22 11h1v10h-1zM25 11h1v10h-1zM3 12h2v1h-2zM27 12h2v1h-2zM2 13h1v6h-1zM5 13h1v6h-1zM26 13h1v6h-1zM29 13h1v6h-1zM3 19h2v1h-2zM27 19h2v1h-2zM23 21h2v1h-2zM7 22h2v1h-2zM19 24h2v1h-2zM11 25h2v1h-2zM15 28h2v1h-2z"/>
+  <path fill="#ff0000" stroke="#ff0000" stroke-width=".06" d="M15 4h2v24h-2z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M18 5h1v3h-1zM22 9h1v2h-1zM26 12h1v1h-1zM30 14h1v6h-1zM5 19h1v2h-1zM26 19h1v3h-1zM29 19h1v2h-1zM4 20h1v1h-1zM28 20h1v1h-1zM22 21h1v4h-1zM25 21h1v2h-1zM9 22h1v2h-1zM24 22h1v1h-1zM8 23h1v1h-1zM18 24h1v5h-1zM21 24h1v2h-1zM13 25h1v2h-1zM20 25h1v1h-1zM12 26h1v1h-1zM17 28h1v2h-1zM16 29h1v1h-1z"/>
+  <path fill="#ffff00" stroke="#ffff00" stroke-width=".06" d="M11 7h1v17h-1zM19 8h1v15h-1zM7 10h1v11h-1zM23 11h1v9h-1zM3 13h1v5h-1zM27 13h1v5h-1z"/>
+  <path fill="#808000" stroke="#808000" stroke-width=".06" d="M12 7h1v18h-1zM20 8h1v16h-1zM8 10h1v12h-1zM24 11h1v10h-1zM4 13h1v6h-1zM28 13h1v6h-1zM3 18h1v1h-1zM27 18h1v1h-1zM23 20h1v1h-1zM7 21h1v1h-1zM19 23h1v1h-1zM11 24h1v1h-1z"/>
+</svg>

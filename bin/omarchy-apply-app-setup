@@ -1,0 +1,168 @@
+#!/bin/bash
+
+# omarchy:summary=Set up the system side of an app from the Install menu, without a password
+# omarchy:args=<chromium|chrome|edge|brave|brave-origin|firefox|zen|1password|nordvpn|once|tailscale|lutris|xbox-controllers|mysql|postgresql|mariadb|redis|mongodb|mssql>
+# omarchy:hidden=true
+
+# Some apps need more than their packages: a service enabled, a policy file, a
+# group. The polkit action org.omarchy.apply-app-setup lets the active local
+# session do that without a password, as org.omarchy.pkg-add-curated does for
+# the packages. So the caller picks a name and nothing else: every path, unit
+# and image below is fixed, nothing here may hand the caller root, and what
+# an administrator set up stays.
+
+set -euo pipefail
+
+packaged=/usr/bin/omarchy-apply-app-setup
+
+# Only the root-owned copy runs as root, never a checkout its user can write to.
+if (( EUID != 0 )) && [[ ! -x $packaged ]]; then
+  echo "omarchy-apply-app-setup: the installed omarchy package is too old, run omarchy update" >&2
+  exit 1
+fi
+
+if [[ $# == 1 && $1 == --check ]]; then
+  exit 0
+fi
+
+if (( EUID != 0 )); then
+  # In a terminal sudo asks, except where polkit would let this session through.
+  if [[ -t 0 ]] && ! pkcheck --action-id org.omarchy.apply-app-setup --process $$ &>/dev/null; then
+    exec sudo "$packaged" "$@"
+  else
+    exec pkexec "$packaged" "$@"
+  fi
+fi
+
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+# pkexec clears the environment, and root trusts only the packaged tree.
+export OMARCHY_PATH=/usr/share/omarchy
+
+if (( $# != 1 )); then
+  echo "Usage: omarchy-apply-app-setup <app>" >&2
+  exit 1
+fi
+
+with_browser_policies() {
+  source "$OMARCHY_PATH/install/helpers/browser-policy.sh"
+  "$@"
+}
+
+# The widevine package registers its CDM for Chromium and Firefox only; Brave
+# looks for one in its own install directory.
+link_widevine_cdm() {
+  if [[ -d /opt/WidevineCdm/chromium && -d /opt/$1 && ! -e /opt/$1/WidevineCdm ]]; then
+    ln -sfn /opt/WidevineCdm/chromium "/opt/$1/WidevineCdm"
+  fi
+}
+
+# The browser's package and an administrator may have policies there already.
+# Omarchy's go in beside them, and theirs win.
+setup_firefox_policies() {
+  local file=$1/policies.json
+  local merged
+
+  if ! browser_policy_firefox_policy_file_ok "$file"; then
+    browser_policy_setup_firefox_distribution "$1"
+  elif merged=$(jq -s '.[0] * .[1]' "$OMARCHY_PATH/default/firefox/policies.json" "$file"); then
+    as_root install -m 644 -o root -g root -T /dev/stdin "$file" <<<"$merged"
+  fi
+}
+
+# Chrome and Chromium each read external extensions from their own directory.
+# Seed both, so the extension is there whichever is installed now or later.
+add_1password_extension() {
+  local dir
+
+  for dir in /usr/share/google-chrome/extensions /usr/share/chromium/extensions; do
+    mkdir -p "$dir"
+    printf '{ "external_update_url": "https://clients2.google.com/service/update2/crx" }\n' >"$dir/aeblfdkhhhdcdjpifhhbdiojplfjncoa.json"
+    chmod 644 "$dir/aeblfdkhhhdcdjpifhhbdiojplfjncoa.json"
+  done
+}
+
+# The account that asked, from whoever elevated it and never from an argument.
+# The group outlasts the session, so without a password it is for administrators.
+add_caller_to_group() {
+  local uid=${PKEXEC_UID:-${SUDO_UID:-}}
+  local user
+
+  [[ $uid =~ ^[0-9]+$ ]] && (( uid != 0 )) || return 0
+  user=$(id -nu "$uid")
+  if [[ -z ${SUDO_UID:-} && " $(id -nG "$user") " != *" wheel "* ]]; then
+    echo "error: an administrator has to run: sudo usermod -aG $1 $user" >&2
+    return 1
+  fi
+  usermod -aG "$1" "$user"
+}
+
+setup_xbox_controllers() {
+  local kernels kernel offered pattern pinned=false
+
+  # linux-omarchy ships xpadneo prebuilt and signed, the only kind Secure Boot loads; other kernels, or a prebuilt one behind the kernel, use DKMS.
+  # Kernels are the packages owning a modules.builtin, which the tree kernel-modules-hook keeps for the running one is not.
+  kernels=$(pacman -Qqo /usr/lib/modules/*/modules.builtin 2>/dev/null | sort -u || true)
+  kernel=$(pacman -Q linux-omarchy 2>/dev/null | cut -d' ' -f2 || true)
+  offered=$(pacman -Si linux-omarchy-xpadneo 2>/dev/null | grep -o -m1 'linux-omarchy=[^ ]*' || true)
+  # A kernel pinned with IgnorePkg would leave the module package unable to update; case matches as pacman's fnmatch does.
+  while read -r pattern; do
+    case linux-omarchy in $pattern) pinned=true ;; esac
+  done < <(LC_ALL=C pacman-conf IgnorePkg 2>/dev/null || true)
+
+  if pacman -Q linux-omarchy-xpadneo xpadneo &>/dev/null; then
+    : # Already set up prebuilt, which a pin added since then does not undo.
+  elif [[ $kernels == "linux-omarchy" && -n $kernel && $offered == "linux-omarchy=$kernel" ]] && ! $pinned && pacman -Si xpadneo &>/dev/null; then
+    # Both packages conflict with xpadneo-dkms, so --ask 4 swaps out a DKMS install in one transaction.
+    pacman -S --noconfirm --needed --ask 4 linux-omarchy-xpadneo xpadneo
+  else
+    pacman -S --noconfirm --needed xpadneo-dkms
+  fi
+
+  # Load xpadneo for Bluetooth controllers while keeping xpad available for USB controllers
+  install -m 644 -T /dev/stdin /etc/modules-load.d/xpadneo.conf <<<hid_xpadneo
+
+  # BLE controllers discard a pairing that doesn't include the host's identity key
+  "$OMARCHY_PATH/bin/omarchy-apply-bluetooth-privacy"
+
+  # After a kernel update without a reboot, the module exists only for the kernel that has not booted yet.
+  modprobe hid_xpadneo || true
+}
+
+run_database() {
+  docker run -d --restart unless-stopped "$@"
+}
+
+case $1 in
+chromium) with_browser_policies browser_policy_setup_dir /etc/chromium/policies/managed ;;
+chrome) with_browser_policies browser_policy_setup_dir /etc/opt/chrome/policies/managed ;;
+edge) with_browser_policies browser_policy_setup_dir /etc/opt/edge/policies/managed ;;
+brave | brave-origin)
+  with_browser_policies browser_policy_setup_dir /etc/brave/policies/managed
+  link_widevine_cdm "$1-bin"
+  ;;
+firefox) with_browser_policies setup_firefox_policies /usr/lib/firefox/distribution ;;
+zen) with_browser_policies setup_firefox_policies /opt/zen-browser-bin/distribution ;;
+1password) add_1password_extension ;;
+nordvpn)
+  systemctl enable --now nordvpnd
+  add_caller_to_group nordvpn
+  ;;
+once) systemctl enable --now once-background.service ;;
+tailscale) systemctl enable --now tailscaled.service ;;
+lutris)
+  # Lutris ships with `#!/usr/bin/env python3`, which resolves to mise's Python and
+  # fails to import the lutris module. Pin the shebang to the system Python.
+  sed -i '/env python3/ c\#!/bin/python3' /usr/bin/lutris
+  ;;
+xbox-controllers) setup_xbox_controllers ;;
+mysql) run_database -p "127.0.0.1:3306:3306" --name=mysql8 -e MYSQL_ROOT_PASSWORD= -e MYSQL_ALLOW_EMPTY_PASSWORD=true mysql:8.4 ;;
+postgresql) run_database -p "127.0.0.1:5432:5432" --name=postgres18 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:18 ;;
+mariadb) run_database -p "127.0.0.1:3306:3306" --name=mariadb11 -e MARIADB_ROOT_PASSWORD= -e MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=true mariadb:11.8 ;;
+redis) run_database -p "127.0.0.1:6379:6379" --name=redis redis:7 ;;
+mongodb) run_database -p "127.0.0.1:27017:27017" --name mongodb -e MONGO_INITDB_ROOT_USERNAME=admin -e MONGO_INITDB_ROOT_PASSWORD=admin123 mongo:noble ;;
+mssql) run_database -p "127.0.0.1:1433:1433" --name mssql -e MSSQL_PID=Developer -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=@dmin123" mcr.microsoft.com/mssql/server:2022-CU12-ubuntu-22.04 ;;
+*)
+  echo "omarchy-apply-app-setup: '$1' has no system setup" >&2
+  exit 1
+  ;;
+esac
