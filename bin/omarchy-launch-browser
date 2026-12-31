@@ -70,7 +70,12 @@ for argument in "$@"; do
 done
 
 if ! omarchy-cmd-browser-handoff "$browser_exec" "${launch_args[@]}"; then
-  systemd-run --user --quiet --collect --unit="omarchy-browser-$(date +%s%N)" \
+  # If the caller's directory was deleted, let the user service start in home.
+  working_directory=()
+  if pwd -P &>/dev/null; then
+    working_directory+=(--same-dir)
+  fi
+  systemd-run --user --quiet --collect "${working_directory[@]}" --unit="omarchy-browser-$(date +%s%N)" \
     --property=StandardOutput=null --property=StandardError=null \
     omarchy-launch-app -- "$browser_exec" "${launch_args[@]}"
 fi
