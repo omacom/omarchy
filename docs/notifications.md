@@ -217,6 +217,8 @@ Keybindings live in `default/hypr/bindings/utilities.lua`: `Super+comma` variant
 
 The `notifications` IPC target also answers `ping` (used by `omarchy-notification-wait`), `dismiss <summary>`, `dismissId <id>` (only the card with the ID returned by `omarchy-notification-send -p`), `count`, and two for scripts and visual checks: `expand` (open the deck and hover its front card, as the pointer would) and `probe` (what the daemon thinks is true).
 
+`isLive <id>` returns `yes` if the shell has a card for that notification ID, including one waiting to appear, and `no` otherwise. The crash watcher checks this before suppressing repeated crash and out-of-memory alerts because the server returns an ID even when all 100 slots are taken.
+
 ## How subsystems plug in
 
 Everything goes through the same sender contract, so the pieces are small:

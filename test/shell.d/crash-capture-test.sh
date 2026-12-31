@@ -76,6 +76,16 @@ SH
 cat >"$watch_bin/omarchy-notification-send" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$NOTIFY_LOG"
+wc -l <"$NOTIFY_LOG"
+SH
+
+cat >"$watch_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+if [[ $* == "notifications isLive 1" && -n ${REJECT_FIRST:-} ]]; then
+  echo no
+else
+  echo yes
+fi
 SH
 
 cat >"$watch_bin/systemctl" <<'SH'
@@ -90,7 +100,7 @@ SH
 
 chmod +x "$watch_bin/journalctl" "$watch_bin/omarchy-default-agent" \
   "$watch_bin/omarchy-notification-wait" "$watch_bin/omarchy-notification-send" \
-  "$watch_bin/systemctl" "$watch_bin/xdg-terminal-exec"
+  "$watch_bin/systemctl" "$watch_bin/xdg-terminal-exec" "$watch_bin/omarchy-shell"
 
 reset_entries() {
   : >"$JOURNAL_ENTRIES"
@@ -145,6 +155,15 @@ announced hyprland ||
   fail "a crash nobody muted still announces itself"
 pass "a crash nobody muted still announces itself"
 
+crash_entry hyprland /usr/bin/hyprland
+crash_entry hyprland /usr/bin/hyprland
+REJECT_FIRST=1 run_watch
+(( $(wc -l <"$NOTIFY_LOG") == 2 )) ||
+  fail "a rejected card must allow the next crash through, then a delivered one must suppress repeats"
+pass "only a delivered crash starts the dedupe window"
+
+reset_entries
+crash_entry hyprland /usr/bin/hyprland
 mute hyprland on
 run_watch
 ! announced hyprland ||

@@ -98,6 +98,15 @@ recent_oom() {
   (( last_oom_at && t >= last_oom_at - 1 && t - last_oom_at <= oom_grace_seconds ))
 }
 
+send_alert() {
+  local id
+
+  # D-Bus returns an ID even when the deck is full. Older shells cannot
+  # answer isLive, so keep their send result unless the shell says no.
+  id=$(omarchy-notification-send -p --urgency critical "$@") || return 1
+  [[ $(omarchy-shell notifications isLive "$id" 2>/dev/null) != "no" ]]
+}
+
 announce_crash() {
   local comm=$1 pid=$2 exe=$3 signal=$4
 
@@ -112,8 +121,7 @@ announce_crash() {
   # name, the only one shouldBypassDnd() lets through. Crash details ride as
   # discrete argv words, so a hostile process name can't be reparsed as a
   # command. --exec consumes the rest of the line, so it comes last.
-  omarchy-notification-send \
-    --urgency critical \
+  send_alert \
     --glyph "$CRASH_GLYPH" \
     "$(omarchy-i18n crash.processCrashed "$comm")" \
     "$(omarchy-i18n crash.diagnose)" \
@@ -153,8 +161,7 @@ announce_oom() {
     body=$(omarchy-i18n oom.closedGeneric)
   fi
 
-  omarchy-notification-send \
-    --urgency critical \
+  send_alert \
     --glyph "$OOM_GLYPH" \
     "$(omarchy-i18n oom.title)" \
     "$body"
