@@ -6,6 +6,7 @@ QtObject {
   property bool filterable: true
   readonly property bool vimMode: shell?.shellConfig?.navigation?.vimMode === true
   property bool searching: false
+  property bool suppressSlashRepeat: false
   readonly property bool editing: filterable && (!vimMode || searching)
   onVimModeChanged: searching = false
 
@@ -14,9 +15,13 @@ QtObject {
     if (!vimMode) return false
     if (event.key === Qt.Key_Escape && (searching || event.isAutoRepeat)) {
       searching = false
-    } else if (filterable && !searching && event.text === "/"
+    } else if (filterable && event.text === "/"
         && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
-      searching = true
+      // Only the press that opened search owns its repeats. A new slash
+      // pressed while editing is ordinary input, even when held.
+      if (!event.isAutoRepeat) suppressSlashRepeat = !searching
+      if (searching && !suppressSlashRepeat) return false
+      if (!event.isAutoRepeat) searching = true
     } else {
       return false
     }
