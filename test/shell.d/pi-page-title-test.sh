@@ -25,4 +25,11 @@ for (const [name, html] of [
   test(name, () => assert.equal(titleOf(html), "News"));
 }
 test("no document title", () => assert.equal(titleOf('<script>let tpl = "<title>Widget</title>"</script>'), undefined));
+const page = '<script src="app.js" /><title>News</title>';
+test("XHTML closes empty scripts", () => assert.equal(titleOf(page, "application/xhtml+xml"), "News"));
+test("HTML keeps the script open", () => assert.equal(titleOf(page, "text/html"), undefined));
+test("XHTML quoted slash is not a closing delimiter", () => {
+  const html = '<script src="app/"><title>Widget</title></script><style/><title>News</title>';
+  assert.equal(titleOf(html, "application/xhtml+xml"), "News");
+});
 JS

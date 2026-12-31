@@ -82,7 +82,7 @@ function inner(html: string, tag: string): string | undefined {
   return close > open.index ? html.slice(open.index + open[0].length, close) : html.slice(open.index + open[0].length);
 }
 
-export function titleOf(html: string): string | undefined {
+export function titleOf(html: string, mimeType = "text/html"): string | undefined {
   const tags = /<!--[\s\S]*?-->|<([a-z][^\s/>]*)/gi;
   // Only a quote at the start of an attribute value opens a quoted string.
   // Consume unquoted values whole, including apostrophes in words like Today's.
@@ -97,6 +97,8 @@ export function titleOf(html: string): string | undefined {
       if (!part) return undefined;
     } while (part[0] !== ">");
     tags.lastIndex = attributes.lastIndex;
+    // In HTML a trailing slash on a script tag still leaves the script open.
+    if (mimeType === "application/xhtml+xml" && html[part.index - 1] === "/") continue;
 
     const name = tag[1].toLowerCase();
     if (!["script", "style", "textarea", "noscript", "template", "title"].includes(name)) continue;
