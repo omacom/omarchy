@@ -30,7 +30,7 @@ cat > "$test_tmp/bin/omarchy-launch-floating-terminal-with-presentation" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" > "$DICTATION_INSTALL_LOG"
 SH
-export DICTATION_INSTALL_LOG="$test_tmp/install"
+export DICTATION_INSTALL_LOG="$test_tmp/install" XDG_RUNTIME_DIR="$test_tmp"
 for backend in superwhisper dictate; do
   cat > "$test_tmp/bin/$backend" <<'SH'
 #!/bin/bash

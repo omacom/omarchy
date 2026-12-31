@@ -18,6 +18,11 @@ if [[ $(omarchy-default-dictation 2>/dev/null) == "voxtype" && -f $config ]] && 
   fi
   if omarchy-pkg-add-curated "${packages[@]}" && omarchy-dictation-use dictate; then
     systemctl --user disable --now voxtype.service || true
+    # Omarchy's example bindings had a key for Voxtype.
+    bindings="$HOME/.config/hypr/bindings.lua"
+    if [[ -f $bindings ]]; then
+      sed -i --follow-symlinks -E 's/voxtype record (start|stop|toggle)/omarchy dictation \1/' "$bindings"
+    fi
     omarchy-notification-send -g  "$(omarchy-i18n dictation.dictateReady)" "$(omarchy-i18n dictation.hint)" || true
     exit 0
   fi
@@ -36,7 +41,7 @@ cat > "$adapter" <<'SH'
 
 start_recording() {
   # Voxtype may use a voice model of `omarchy models`, which this starts if it is stopped.
-  if [[ $(voxtype config get whisper.mode) == "remote" && $(voxtype config get whisper.remote_endpoint) == http://127.0.0.1:* ]]; then
+  if [[ $(voxtype config get engine) == "whisper" && $(voxtype config get whisper.mode) == "remote" && $(voxtype config get whisper.remote_endpoint) == http://127.0.0.1:* ]]; then
     omarchy-local-ai resolve voice --model "$(voxtype config get whisper.remote_model)"
   fi &>/dev/null &
   voxtype record start
