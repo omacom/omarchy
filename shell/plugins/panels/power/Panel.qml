@@ -468,7 +468,8 @@ Panel {
     labelText: {
       if (vertical) return ""
       var percent = root.showPercentage ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : ""
-      var watts = root.showWatts && !root.batteryFlowIdle ? Model.barWatts(UPower.displayDevice, root.upowerStates(), Commons.I18n.formatNumber) : ""
+      var watts = root.showWatts && !root.batteryFlowIdle
+        ? Model.barWatts(UPower.displayDevice, root.discharging, root.upowerStates(), Commons.I18n.formatNumber) : ""
       return percent && watts ? percent + " · " + watts : percent || watts
     }
     tooltipText: ""

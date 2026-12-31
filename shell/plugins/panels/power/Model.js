@@ -51,9 +51,11 @@ function batteryFraction(device) {
 
 // UPower can report a positive magnitude in either direction. Use the
 // battery's state for the sign, even if a weak charger is connected.
-function barWatts(device, states, fmt) {
+function barWatts(device, onBattery, states, fmt) {
   if (!device || !device.isPresent || !device.isLaptopBattery) return ""
   if (device.state !== states.Charging && device.state !== states.Discharging) return ""
+  // On unplug, OnBattery can arrive before the new device reading.
+  if (onBattery && device.state === states.Charging) return ""
   var watts = Math.abs(device.changeRate)
   if (!isFinite(watts) || watts <= 0.2) return ""
   var sign = device.state === states.Charging ? "+" : "−"

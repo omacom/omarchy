@@ -22,10 +22,12 @@ assert(power.profileIcon('performance').length > 0, 'power maps profile icons')
 assertEqual(power.batteryFraction({ isPresent: true, percentage: 1.5 }), 1, 'power clamps battery fraction')
 
 const battery = { isPresent: true, isLaptopBattery: true, state: states.Discharging, changeRate: 13.14 }
-const watts = (props, fmt) => power.barWatts({ ...battery, ...props }, states, fmt)
+const watts = (props, onBattery = true, fmt) => power.barWatts({ ...battery, ...props }, onBattery, states, fmt)
 assertEqual(watts({}), '−13.1W', 'power signs a positive discharge rate by battery state')
 assertEqual(watts({ changeRate: -13.14 }), '−13.1W', 'power uses a single minus for signed discharge rates')
-assertEqual(watts({ state: states.Charging }, n => String(n).replace('.', ',')), '+13,1W', 'power localizes charging watts')
+assertEqual(watts({ state: states.Charging }, false, n => String(n).replace('.', ',')), '+13,1W', 'power localizes charging watts')
+assertEqual(watts({ state: states.Charging }), '', 'power hides a stale charge reading after unplugging')
+assertEqual(watts({}, false), '−13.1W', 'power shows discharge on a weak charger')
 for (const props of [{ isPresent: false }, { isLaptopBattery: false }, { state: 0 }, { state: states.PendingCharge }, { state: states.FullyCharged }, { changeRate: NaN }, { changeRate: 0.2 }]) {
   assertEqual(watts(props), '', 'power hides idle or unavailable battery flow')
 }
