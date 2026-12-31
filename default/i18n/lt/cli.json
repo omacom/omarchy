@@ -687,6 +687,7 @@
   "voice.fillerCheck": "Tuoj patikrinsiu.",
   "voice.fillerWait": "Akimirką palaukite.",
   "voice.fillerWorking": "Jau dirbu.",
+  "voice.greetings": "Sveiki.|Labas! Kuo galiu būti naudinga?|Kas naujo?|Esu vien ausys.|Ką šiandien veiksime?|Sveiki! Kas galvoje?|Paruošta, kai tik tu.|Kuo galiu padėti?|Labas, ko reikia?|Tavo paslaugoms.|Malonu tave matyti. Ką veiksime?|Nuo ko pradedame?|Taip? Klausau.|Koks planas?|Labas! Kur keliaujame?|Na, sveiki.",
   "voice.installAction": "Įdiegti",
   "voice.installOffer": "Įdiegti %1 balsą?",
   "voice.installOfferSpeech": "Omi galės girdėti ir kalbėti %1 atsisiuntus %2 GB.",

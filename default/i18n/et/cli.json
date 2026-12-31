@@ -678,6 +678,7 @@
   "voice.fillerCheck": "Las ma vaatan.",
   "voice.fillerWait": "Anna mulle hetk.",
   "voice.fillerWorking": "Tegelen sellega.",
+  "voice.greetings": "Hei!|Tere! Mida saan sinu heaks teha?|Kuidas läheb?|Olen üks suur kõrv.|Mida me täna teeme?|Tere! Mis sul mõttes on?|Valmis, kui sina oled.|Kuidas saan aidata?|Hei, mida sul vaja on?|Sinu teenistuses.|Tore sind näha. Mida ette võtame?|Millest alustame?|Jah? Kuulan.|Mis on plaan?|Tere! Kuhu poole?|No tere!",
   "voice.installAction": "Paigalda",
   "voice.installOffer": "Kas paigaldada %1 hääl?",
   "voice.installOfferSpeech": "Pärast %2 GB allalaadimist kuuleb ja räägib Omi %1 keelt.",

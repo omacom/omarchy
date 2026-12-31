@@ -669,6 +669,7 @@
   "voice.fillerCheck": "Để tôi kiểm tra.",
   "voice.fillerWait": "Đợi tôi một chút.",
   "voice.fillerWorking": "Đang làm đây.",
+  "voice.greetings": "Chào bạn.|Chào! Tôi giúp gì được cho bạn?|Có chuyện gì thế?|Tôi đang lắng nghe đây.|Hôm nay mình làm gì đây?|Xin chào! Bạn đang nghĩ gì vậy?|Bạn sẵn sàng là bắt đầu.|Tôi có thể giúp gì?|Này, bạn cần gì?|Sẵn sàng phục vụ bạn.|Rất vui được gặp bạn. Bạn muốn làm gì?|Mình bắt đầu từ đâu đây?|Vâng? Tôi đang nghe.|Kế hoạch là gì đây?|Chào! Đi đâu đây?|Ồ, xin chào.",
   "voice.installAction": "Cài đặt",
   "voice.installOffer": "Cài đặt giọng nói %1?",
   "voice.installOfferSpeech": "Omi có thể nghe và nói %1 sau khi tải xuống %2 GB.",

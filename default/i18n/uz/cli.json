@@ -678,6 +678,7 @@
   "voice.fillerCheck": "Tekshirib koʻray.",
   "voice.fillerWait": "Bir soniya bering.",
   "voice.fillerWorking": "Bajarayapman.",
+  "voice.greetings": "Salom!|Salom! Sizga qanday yordam bera olaman?|Nima gap?|Diqqat bilan eshityapman.|Bugun nima qilamiz?|Salom! Xayolingizda nima bor?|Tayyor boʻlganingizda boshlaymiz.|Qanday yordam bera olaman?|Salom, nima kerak?|Xizmatingizdaman.|Sizni koʻrganimdan xursandman. Nima qilamiz?|Qayerdan boshlaymiz?|Ha? Eshityapman.|Reja qanday?|Salom! Qayoqqa?|Voy, salom.",
   "voice.installAction": "Oʻrnatish",
   "voice.installOffer": "%1 ovozini oʻrnatasizmi?",
   "voice.installOfferSpeech": "Omi %2 GB yuklab olingandan soʻng %1 tilida eshitib, gapira oladi.",

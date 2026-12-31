@@ -687,6 +687,7 @@
   "voice.fillerCheck": "Ļaujiet pārbaudīt.",
   "voice.fillerWait": "Dodiet man brīdi.",
   "voice.fillerWorking": "Jau strādāju pie tā.",
+  "voice.greetings": "Čau!|Sveiki! Ko varu darīt tavā labā?|Kas jauns?|Klausos uzmanīgi.|Ko šodien darām?|Sveiki! Kas tev padomā?|Gatavs, kad tu būsi.|Kā varu palīdzēt?|Čau, kas vajadzīgs?|Tavā rīcībā.|Prieks tevi redzēt. Ko darīsim?|Ar ko sāksim?|Jā? Es klausos.|Kāds ir plāns?|Sveiki! Kurp dosimies?|Nu, sveiki.",
   "voice.installAction": "Instalēt",
   "voice.installOffer": "Instalēt %1 balsi?",
   "voice.installOfferSpeech": "Omi varēs dzirdēt un runāt %1 pēc %2 GB lejupielādes.",

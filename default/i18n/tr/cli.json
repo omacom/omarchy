@@ -678,6 +678,7 @@
   "voice.fillerCheck": "Bir bakayım.",
   "voice.fillerWait": "Bana bir saniye verin.",
   "voice.fillerWorking": "Hemen ilgileniyorum.",
+  "voice.greetings": "Selam!|Merhaba! Sizin için ne yapabilirim?|Naber?|Kulağım sizde.|Bugün ne yapıyoruz?|Merhaba! Aklınızda ne var?|Siz hazır olduğunuzda ben hazırım.|Nasıl yardımcı olabilirim?|Selam, neye ihtiyacınız var?|Emrinizdeyim.|Sizi görmek güzel. Ne yapalım?|Nereden başlayalım?|Evet? Sizi dinliyorum.|Plan ne?|Merhaba! Nereye?|Aa, merhaba!",
   "voice.installAction": "Kur",
   "voice.installOffer": "%1 sesini kuralım mı?",
   "voice.installOfferSpeech": "%2 GB'lık indirmeden sonra Omi %1 dilinde duyabilir ve konuşabilir.",

@@ -678,6 +678,7 @@
   "voice.fillerCheck": "Tarkistan.",
   "voice.fillerWait": "Pieni hetki.",
   "voice.fillerWorking": "Hoidan sen.",
+  "voice.greetings": "Hei vaan.|Hei! Mitä voin tehdä puolestasi?|Mitä kuuluu?|Olen pelkkänä korvana.|Mitä tehdään tänään?|Hei! Mitä mielessä?|Valmis, kun olet.|Miten voin auttaa?|Hei, mitä tarvitset?|Palveluksessasi.|Mukava nähdä. Mitä saisi olla?|Mistä aloitetaan?|Niin? Kuuntelen.|Mikä on suunnitelma?|Hei! Minne mennään?|No hei.",
   "voice.installAction": "Asenna",
   "voice.installOffer": "Asennetaanko %1-ääni?",
   "voice.installOfferSpeech": "Omi kuulee ja puhuu %1 %2 Gt:n latauksen jälkeen.",

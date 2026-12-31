@@ -687,6 +687,7 @@
   "voice.fillerCheck": "Vou verificar.",
   "voice.fillerWait": "Só um segundo.",
   "voice.fillerWorking": "Deixa comigo.",
+  "voice.greetings": "Olá!|Oi! Como posso ajudar?|E aí?|Sou todo ouvidos.|O que vamos fazer hoje?|Olá! O que você tem em mente?|Pronto quando você estiver.|Como posso ajudar?|Ei, do que você precisa?|Às suas ordens.|Bom ver você. O que vai ser?|Por onde começamos?|Sim? Estou ouvindo.|Qual é o plano?|Oi! Pra onde vamos?|Ora, olá.",
   "voice.installAction": "Instalar",
   "voice.installOffer": "Instalar a voz %1?",
   "voice.installOfferSpeech": "O Omi pode ouvir e falar %1 após um download de %2 GB.",
