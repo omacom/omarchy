@@ -101,7 +101,7 @@ CornerEffect {
     // thought, when it looks from side to side.
     var blink = (seconds % 4 - 3.6) / 0.4
     var shut = 0.9 * (seconds % 8 < 4 ? h.speaking : 1 - h.thinking) * (smooth(0, 0.4, blink) - smooth(0.4, 1, blink))
-    var open = 2 * (1 - shut) * h.presence
+    var open = 2 * (1 - shut)
     var glance = h.thinking * Math.sin(turn * 3) + h.speaking * Math.pow(Math.sin(turn * 3), 3)
     for (var side = 0; side < 2; side++) bar(5 + 4 * side + glance, 6.5 - h.thinking - 0.4 * jaw - open / 2, 1, open)
     ctx.fill()
