@@ -585,8 +585,8 @@ function dragDistanceOutside(point, width, height) {
 //
 //   { "panels": [ { "connector": "eDP", "width": 3024, "height": 1964, "top": 64, "cutoutWidth": 370 } ] }
 //
-// A panel matches a screen whose connector name starts with `connector` and
-// whose mode is width x height physical pixels; `top` is how many physical rows
+// A panel's connector name starts with `connector` and its native mode is
+// width x height physical pixels. `top` is how many physical rows
 // at its top the cutout covers, and the optional `cutoutWidth` how many
 // physical columns, centered on the panel. Anything malformed is dropped; a
 // malformed cutoutWidth alone is left out.
@@ -614,13 +614,18 @@ function parseCutouts(text) {
   return cutouts
 }
 
-// The described panel this screen is, as { panel, scale } where scale turns
-// the panel's physical pixels into logical ones, or null. `mode` is the
-// output's physical mode as Hyprland reports it ({ width, height, transform }).
+function advertisesMode(modes, width, height) {
+  var prefix = width + "x" + height + "@"
+  for (var i = 0; i < modes.length; i++)
+    if (String(modes[i]).indexOf(prefix) === 0) return true
+  return false
+}
+
+// The described panel and the scale that turns physical pixels into logical
+// ones, or null. A scaled mode can have a separate scale for its rounded rows.
 // Qt's devicePixelRatio is a whole number even at a fractional scale, so the
 // logical size times it rebuilds the mode only at whole scales; that stands in
-// just until Hyprland's answer arrives. A mode Hyprland reports that matches no
-// panel has no cutout.
+// just until Hyprland's answer arrives.
 function cutoutPanel(cutouts, screenName, logicalWidth, logicalHeight, devicePixelRatio, mode) {
   var name = String(screenName || "")
   var logical = Number(logicalWidth)
@@ -628,11 +633,13 @@ function cutoutPanel(cutouts, screenName, logicalWidth, logicalHeight, devicePix
   if (!(logical > 0) || !(logicalTall > 0)) return null
   var width = Number(mode && mode.width)
   var height = Number(mode && mode.height)
+  var modes = null
   if (width > 0 && height > 0) {
     // Turned a quarter or upside down, the cutout is on another edge.
     var transform = Number(mode.transform) || 0
     if (transform !== 0 && transform !== 4) return null
     if ((width > height) !== (logical > logicalTall)) return null
+    modes = mode.availableModes
   } else {
     var scale = Number(devicePixelRatio) > 0 ? Number(devicePixelRatio) : 1
     width = Math.round(logical * scale)
@@ -646,13 +653,25 @@ function cutoutPanel(cutouts, screenName, logicalWidth, logicalHeight, devicePix
     if (Math.abs(width - panel.width) <= 4 && Math.abs(height - panel.height) <= 4)
       return { panel: panel, scale: logical / width }
   }
+  // The driver can also offer scaled modes of this panel. Require both
+  // modes on this output and the same proportions, allowing the height to
+  // round to a multiple of four. A mode cropped below the notch won't fit.
+  // Quickshell exposes an array-like QVariantList here.
+  if (!list.length || !modes || !advertisesMode(modes, width, height)) return null
+  for (var j = 0; j < list.length; j++) {
+    var nativePanel = list[j]
+    if (name.indexOf(nativePanel.connector) !== 0) continue
+    if (Math.abs(height - width * nativePanel.height / nativePanel.width) > 2) continue
+    if (advertisesMode(modes, nativePanel.width, nativePanel.height))
+      return { panel: nativePanel, scale: logical / nativePanel.width, rowScale: logicalTall / nativePanel.height }
+  }
   return null
 }
 
 // The cutout at the top of this screen, in logical pixels, or 0.
 function cutoutTop(cutouts, screenName, logicalWidth, logicalHeight, devicePixelRatio, mode) {
   var match = cutoutPanel(cutouts, screenName, logicalWidth, logicalHeight, devicePixelRatio, mode)
-  return match ? Math.ceil(match.panel.top * match.scale) : 0
+  return match ? Math.ceil(match.panel.top * (match.rowScale || match.scale)) : 0
 }
 
 // The height a top bar on this screen must reach to cover its cutout, or a

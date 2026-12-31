@@ -45,6 +45,22 @@ assertEqual(bar.notchSpan(wide, 'top', 'DP-1', 2560, 1440, 1, mode(2560, 1440), 
 assertEqual(bar.notchSpan(wide, 'top', 'eDP-1', 1512, 982, 2, mode(3024, 1964), 2000), 185, 'an override wider than the screen falls back to the described width')
 assertEqual(bar.notchSpan(wide, 'bottom', 'eDP-1', 1512, 982, 2, mode(3024, 1964), 0), 0, 'a bottom bar has no notch to split around')
 
+// The display controller offers several scaled modes for one physical panel.
+const retina = [{ connector: 'eDP', width: 3456, height: 2234, top: 64 }]
+const scaled = { width: 4608, height: 2980, availableModes: ['4608x2980@60.00Hz', '3456x2234@60.00Hz'] }
+const ipcList = { ...scaled.availableModes, length: scaled.availableModes.length }
+assertEqual(bar.cutoutTop(retina, 'eDP-1', 2304, 1490, 2, { ...scaled, availableModes: ipcList }), 43, 'the QML mode list is array-like')
+assertEqual(bar.notchFloor(retina, 'top', 'eDP-1', 2304, 1490, 2, scaled), 43, 'a scaled mode covers the physical notch')
+assertEqual(bar.centerBesideRight(retina, 'top', 'eDP-1', 2304, 1490, 2, scaled), true, 'a scaled mode keeps the clock clear')
+assertEqual(bar.cutoutTop(retina, 'eDP-1', 2304, 1490, 2, mode(4608, 2980)), 0, 'the aspect ratio alone cannot identify the panel')
+assertEqual(bar.cutoutTop(retina, 'DP-1', 2304, 1490, 2, scaled), 0, 'an external replica has no cutout')
+assertEqual(bar.cutoutTop(retina, 'eDP-1', 2304, 1490, 2, { ...scaled, transform: 2 }), 0, 'an upside-down panel has no top cutout')
+const cropped = { width: 4608, height: 2880, availableModes: ['4608x2880@60.00Hz', ...scaled.availableModes] }
+assertEqual(bar.cutoutTop(retina, 'eDP-1', 2304, 1440, 2, cropped), 0, 'a mode cropped below the notch has no cutout')
+const rounded = { width: 4536, height: 2948, availableModes: ['3024x1964@120.00Hz', '4536x2948@60.00Hz'] }
+assertEqual(bar.cutoutTop(wide, 'eDP-1', 2268, 1474, 2, rounded), 49, 'the rounded height sets the floor')
+assertEqual(bar.notchSpan(wide, 'top', 'eDP-1', 2268, 1474, 2, rounded), 278, 'the width sets the span')
+
 assertDeepEqual(bar.notchFit(40, 100, 40, 80, 20), { begin: true, box: true, end: true }, 'an exact fit keeps all sections')
 assertDeepEqual(bar.notchFit(39, 99, 40, 80, 20), { begin: false, box: true, end: false }, 'the clock stays when only its neighbours overflow')
 assertDeepEqual(bar.notchFit(40, 79, 40, 80, 20), { begin: true, box: false, end: false }, 'a crowded right side leaves the left side alone')
