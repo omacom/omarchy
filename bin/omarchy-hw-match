@@ -3,5 +3,11 @@
 # omarchy:summary=Match against the computer's DMI product name or product family (case-insensitive).
 # omarchy:args=<pattern>
 
-grep -qi -- "$1" /sys/class/dmi/id/product_name 2>/dev/null ||
-grep -qi -- "$1" /sys/class/dmi/id/product_family 2>/dev/null
+# grep folds case by the session's locale, and a Turkish one turns I into a dotless i,
+# so a pattern and a DMI string that differ only in the case of i or I stop matching.
+# The assignment has to sit on the command itself: a standalone `LC_ALL=C` only reaches
+# grep when Bash inherited an exported LC_ALL, so a session that sets just LANG or
+# LC_CTYPE would keep matching by the Turkish rules. omarchy-hw-match-device-tree can use
+# a standalone assignment because it folds case in Bash builtins, which read the shell
+# variable whether or not it is exported; this command calls an external program.
+LC_ALL=C grep -qi -- "$1" /sys/class/dmi/id/product_name /sys/class/dmi/id/product_family 2>/dev/null

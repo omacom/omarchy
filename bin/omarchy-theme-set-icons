@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# omarchy:summary=Draw the current icon set in the current theme's colors
+# omarchy:hidden=true
+
+exec omarchy-theme-core set-icons "$@"

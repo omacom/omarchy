@@ -7,14 +7,28 @@
 background       = "{{ background }}"
 background-alpha = 1.0
 text             = "{{ foreground }}"
-# Modules calling attention to themselves (recording, voxtype, alerts, updates)
+# Modules calling attention to themselves (recording, dictation, alerts, updates)
 active           = "{{ red }}"
+# An edge around a solid bar, and lines over its background. Both are off
+# unless set, and are written as under [controls] and [popups].
+# border             = "bevel(#ffffff #808080)"
+# border-width       = "1 0 0"
+# background-texture = "stripes(#ffffff #eeeeee 2)"
+# An edge around the items with a label, and the one in use.
+# item-border              = "bevel(#ffffff #808080)"
+# item-border-width        = 1
+# active-item-border       = "bevel(#808080 #ffffff)"
+# active-item-border-width = 1
+# Carries the bar's color around the desktop, this many pixels wide.
+# frame = 48
 # Cross-axis size at font base-size 12. size-horizontal is the height of
 # top/bottom bars; size-vertical is the width of left/right bars. With
 # scale-with-font enabled, these grow/shrink with [font] base-size.
 scale-with-font  = true
 size-horizontal  = 26
 size-vertical    = 28
+# A font in the theme's fonts folder that draws the bar's icons.
+# icon-file        = "icons.ttf"
 
 [hyprland]
 # Shared Hyprland-derived border tokens. Surface sections reference these so
@@ -31,6 +45,8 @@ active-border-foreground = "{{ shell_gradient hyprland_active_border foreground 
 # N, "Y X", "T X B", or "T R B L". Per-side keys like
 # normal-border-width-left override the list. Each *-border accepts either a
 # solid color or a Hyprland-style gradient, e.g. "rgba(...) rgba(...) 45deg".
+# A border can also be a raised edge, "bevel(outer-light inner-light inner-dark
+# outer-dark)", or two colors for a single ring; reversed, it is sunken.
 normal-color        = "{{ foreground }}"
 normal-fill-alpha   = 0.04
 normal-border       = "{{ foreground }}"
@@ -63,6 +79,16 @@ selected-border-alpha = 1.0
 # Momentary fills.
 pressed-fill-alpha   = 0.22
 selection-fill-alpha = 0.35
+
+# Off unless set: a held button's own border, a text field's border, and a fill
+# for fields and for buttons in each state (normal, hover-cursor, focus,
+# selected, pressed), in place of the ones above. A fill is a color or a
+# gradient, as in [menu].
+# pressed-border    = "bevel(#808080 #ffffff)"
+# field-border      = "bevel(#808080 #ffffff)"
+# field-focus-border = "{{ accent }}"
+# field-background  = "#ffffff"
+# normal-background = "#ffffff #dddddd 90deg"
 
 [spacing]
 # `scale` multiplies shared margins, gaps, padding, controls, and panel
@@ -104,6 +130,10 @@ scale-with-font = true
 # heading ≈ base * 1.333). The shell only floors this at 1px; increase it
 # as much as you want.
 base-size = 12
+# The shell's own lettering, from a font in the theme's fonts folder. Without a
+# file, one that is installed.
+# family = "Chicago"
+# file   = "Chicago.ttf"
 # Per-token overrides, in px. Uncomment any to pin a specific size without
 # affecting the rest of the scale. Useful for stylistic emphasis (a
 # minimalist theme that wants a bigger heading without scaling everything).
@@ -121,6 +151,18 @@ base-size = 12
 
 [popups]
 # Shared by every bar flyout (dropdowns, OSD, popup cards).
+# background also accepts a gradient on panels, popup cards and menus, as in
+# [menu]; dropdown lists use its first color.
+# Optional outer shadows (off by default). The same keys work in [menu],
+# [notifications], [tooltip], [polkit], and [lock], but never on [bar].
+# Sizes are logical pixels, independent of the font/spacing scale.
+# Alpha: 0..1; blur: 0..128; spread: -64..64; offsets: -128..128.
+# shadow-color    = "#000000"
+# shadow-alpha    = 0.35
+# shadow-blur     = 24
+# shadow-spread   = 0
+# shadow-offset-x = 0
+# shadow-offset-y = 6
 # Border accepts either a solid color or a Hyprland-style gradient. Border
 # widths accept one CSS-style scalar/list: N, "Y X", "T X B", or "T R B L";
 # individual border-width-top/right/bottom/left keys override the list.
@@ -130,6 +172,19 @@ text             = "{{ foreground }}"
 border           = "hyprland.active-border"
 border-alpha     = 1.0
 # border-width     = 2
+# Lines over the background, "stripes(color color [px])", in hex. [bar], [menu],
+# [notifications] and [polkit] take them too.
+# background-texture = "stripes(#ffffff #eeeeee 2)"
+
+[dock]
+# The shelf behind a glassy dock, its icons, and an icon for the apps button.
+# Off unless set.
+# background-texture = "stripes(#ffffff #eeeeee 2)"
+# background-alpha   = 0.75
+# border             = "#8a8a8a"
+# border-width       = 1
+# icon-size          = 56
+# apps-icon          = "apps"
 
 [tooltip]
 # Hover tooltips across the bar, panels, and buttons. background-alpha of
@@ -150,6 +205,7 @@ border           = "hyprland.active-border"
 border-alpha     = 1.0
 # border-width     = 2
 countdown        = "{{ accent }}"
+# background-texture = "stripes(#ffffff #eeeeee 2)"
 
 [launcher]
 # Same six tokens as [menu], applied to the launcher overlay. Alpha
@@ -172,7 +228,10 @@ selected-border-alpha     = 0.25
 [menu]
 # Cards, rows, and selected-row treatment. Alpha companions (where present)
 # go from 0 (invisible) to 1 (opaque). scrim is the full-screen dim layer
-# behind the card. Clipboard and emojis inherit these tokens.
+# behind the card. The app grid, clipboard, emojis, and reminders inherit these tokens.
+# background and selected-background accept either a solid color or a
+# space-separated 2–10 stop gradient followed by an optional angle, using the
+# same syntax as shell borders: "#111111 #333333 45deg".
 background                = "{{ background }}"
 background-alpha          = 1.0
 text                      = "{{ foreground }}"
@@ -185,6 +244,7 @@ selected-background-alpha = 0.08
 selected-text             = "{{ accent }}"
 selected-border           = "hyprland.active-border-foreground"
 selected-border-alpha     = 0.25
+# background-texture = "stripes(#ffffff #eeeeee 2)"
 
 [polkit]
 # Polkit authentication prompt (sudo/password dialogs). scrim is the
@@ -203,6 +263,7 @@ scrim            = "{{ background }}"
 scrim-alpha      = 0.5
 # accent is the lock-icon glyph color + text-selection tint.
 accent           = "{{ accent }}"
+# background-texture = "stripes(#ffffff #eeeeee 2)"
 
 [lock]
 # Lock screen password input. background/background-alpha control the
@@ -224,12 +285,10 @@ selection        = "{{ accent }}"
 selection-alpha  = 0.45
 
 [image-picker]
-# Carousel-style picker. The picker has no card surface, so `scrim` is
-# the full-screen wash. Per-slice dim overlays and text outlines on top
-# of the scrim track the foundational background color directly.
+# Carousel-style picker shown directly over the desktop, with no card
+# surface or backdrop wash. Per-slice dim overlays and text outlines
+# track the foundational background color directly.
 # unselected-border-alpha softens carousel slices that aren't selected.
-scrim                   = "{{ background }}"
-scrim-alpha             = 0.5
 text                    = "{{ foreground }}"
 selected-border         = "{{ accent }}"
 selected-border-alpha   = 1.0

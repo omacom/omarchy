@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Herdr</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M1 1h16v1h-16zM0 2h1v14h-1zM17 2h1v14h-1zM2 3h14v1h-14zM2 4h5v1h-5zM11 4h5v1h-5zM2 5h4v1h-4zM8 5h2v1h-2zM14 5h2v1h-2zM2 6h3v1h-3zM8 6h1v2h-1zM10 6h1v1h-1zM15 6h1v9h-1zM2 7h2v1h-2zM9 7h1v1h-1zM2 8h1v7h-1zM3 10h1v5h-1zM4 11h2v4h-2zM1 16h16v1h-16z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M1 2h16v1h-16zM1 3h1v13h-1zM16 3h1v13h-1zM5 8h1v1h-1zM2 15h14v1h-14z"/>
+  <path fill="#e0a060" stroke="#e0a060" stroke-width=".06" d="M7 4h4v1h-4zM6 5h2v10h-2zM10 5h4v1h-4zM5 6h1v2h-1zM9 6h1v1h-1zM11 6h4v9h-4zM4 7h1v4h-1zM10 7h1v8h-1zM3 8h1v2h-1zM8 8h2v7h-2zM5 9h1v2h-1z"/>
+</svg>

@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# omarchy:summary=Returns true if hyprsunset is running.
+# omarchy:hidden=true
+
+pgrep -u "$USER" -x hyprsunset >/dev/null
