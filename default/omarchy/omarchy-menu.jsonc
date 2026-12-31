@@ -52,7 +52,7 @@
   "system.shutdown": {"icon":"󰐥","label":"Shutdown","searchTerms":["power-off"],"action":"omarchy-system shutdown"},
 
   // Learn
-  "learn.tour": {"icon":"󰍬","label":"Tour with Omi","searchTerms":["tutorial"],"action":"omarchy-tour"},
+  "learn.tour": {"icon":"󰍬","label":"Tour with Omi","searchTerms":["tutorial"],"when":"omarchy-tour --available","action":"omarchy-tour"},
   "learn.keybindings": {"icon":"","label":"Keybindings","searchTerms":["shortcuts","hotkeys"],"action":"omarchy-shell shell summon omarchy.menu '{\"mode\":\"keybindings\"}'"},
   "learn.omarchy": {"icon":"","label":"Omarchy","searchTerms":["manual","docs","help"],"action":"omarchy-launch-manual"},
   "learn.hyprland": {"icon":"","label":"Hyprland","action":"omarchy-launch-webapp 'https://wiki.hypr.land/'"},

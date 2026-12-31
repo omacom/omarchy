@@ -1,6 +1,14 @@
 #!/bin/bash
 
 # omarchy:summary=Take a tour of the Omarchy basics with Omi
+# omarchy:args=[--available]
+# omarchy:examples=omarchy tour
+
+# --available only answers whether Omi can run on this machine, with its exit status.
+if [[ ${1:-} == "--available" ]]; then
+  omarchy-voice doctor --json | jq -e '.speech_ready and .voice_model.fit_reason == ""' >/dev/null
+  exit
+fi
 
 omarchy-voice stop
 PYTHONPATH="$OMARCHY_PATH/default/voice" exec python3 -m omarchy_voice.tour

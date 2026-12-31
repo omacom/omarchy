@@ -1,7 +1,9 @@
 # Toasts stack newest-on-top, so the tour goes first, at the bottom.
-omarchy-notification-send -u critical -g  "$(omarchy-i18n firstRun.tourTitle)" \
-  "$(omarchy-i18n firstRun.tourBody)" \
-  --exec omarchy-tour
+if omarchy-tour --available; then
+  omarchy-notification-send -u critical -g  "$(omarchy-i18n firstRun.tourTitle)" \
+    "$(omarchy-i18n firstRun.tourBody)" \
+    --exec omarchy-tour
+fi
 
 # The catalog entry holds a real newline, not a literal \n: the card renders the
 # body as it arrives, and elides past three lines.
