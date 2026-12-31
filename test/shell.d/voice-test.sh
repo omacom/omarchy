@@ -2528,6 +2528,15 @@ for line in sys.stdin:
     assert last_heard(first).endswith("\nUser: Volume up.\nAssistant: Louder.\nUser: Two?\nAssistant: Elsewhere.\nUser: Three?")
     assert last_heard(first).count("Two?") == 1 and "One?" not in last_heard(first)
     assert sessions.stat().st_mode & 0o777 == 0o600 and "/compact" not in started.read_text()
+    # A terminal goes on with it too, but not when what was said wasn't in it. Another agent is told what was said.
+    with patch.object(brain_module, "_default_agent_cwd", return_value=tmp):
+      open_with = brain_module.agent_arguments
+      said = {"history": exchange("Else?", "Answer."), "session": None}
+      assert open_with("claude", {**said, "session": {"id": first, "dir": str(tmp)}}) == open_with("claude", {}) == ["--agent", "claude", "--session", first, "--dir", str(tmp)]
+      for agent in ("claude", "codex"):
+        told = open_with(agent, said)
+        assert told[:3] == ["--agent", agent, "--prompt"] and told[3].endswith("\n\nUser: Else?\nAssistant: Answer."), told
+      assert "--prompt" not in open_with("codex", {})
     second = call("Afresh?", talk=[], new=True)
     assert second != first and call("Long?", talk=[]) == second
     for _ in range(100):
