@@ -75,7 +75,7 @@ CornerEffect {
     // How much it has heard lately, steadier than the voice itself.
     var heard = 0
     for (var i = 0; i < 8; i++) heard += h.voiceAt(i / 8) / 8
-    heard = h.listening * Math.min(1, heard * 2.5)
+    heard = h.listening * Math.min(1, heard * 5)
 
     // Four and a half syllables a second, some stressed, with a breath between phrases.
     var syllable = Math.abs(Math.sin(turn * 36)) * (0.8 + 0.2 * Math.sin(turn * 13))
@@ -120,7 +120,8 @@ CornerEffect {
     for (var e = 0; e < 2; e++) {
       var pass = wave(seconds, 0.15 * e, 0.85 + 0.1 * e)
       var off = Math.round((1 - heard) * pass.drift * cell)
-      var tall = (3 + 2 * e) * (1 + heard * (1.3 * h.voiceAt(0.08 * e) - 0.5))
+      var swell = (8 + 3 * e) * h.listening * Math.pow(h.voiceAt(0.08 * e), 0.7)
+      var tall = Math.min(9.5 + 4 * e, (3 + 2 * e) * (1 - 0.5 * heard) + swell)
       ctx.globalAlpha = h.listening * (pass.alpha + (1 - pass.alpha) * heard)
       var y0 = top + Math.round((7.5 - tall / 2) * cell)
       var y1 = top + Math.round((7.5 + tall / 2) * cell)
