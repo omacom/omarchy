@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "gcr agentini o‘chirish"
   },
   "appearance.voice-effect": {
-    "label": "Omi effekti"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Garmonik lentalar"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Omi bilan sayohat"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Ko'rinadigan Tezkor Tugmalar Yoqilgan"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Ko'rinadigan Tezkor Tugmalar O'chirilgan"
   }
 }

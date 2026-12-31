@@ -350,7 +350,8 @@ case ${1:-} in
     shift
   done
   status=0
-  for backend in $(omarchy-boot-backend --managed); do
+  backends=$(omarchy-boot-backend --managed)
+  for backend in $backends; do
     case $backend in
     limine) rebuild_limine "${kernels[@]}" || status=1 ;;
     systemd-boot) rebuild_systemd_boot "${kernels[@]}" || status=1 ;;

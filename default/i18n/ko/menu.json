@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "gcr 에이전트 끄기"
   },
   "appearance.voice-effect": {
-    "label": "Omi 효과"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "하모닉 리본"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Omi 투어"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "단축키 표시 켜기"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "단축키 표시 끄기"
   }
 }

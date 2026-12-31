@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "关闭 gcr 代理"
   },
   "appearance.voice-effect": {
-    "label": "Omi 特效"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "谐波丝带"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Omi 导览"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "开启可见快捷键"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "关闭可见快捷键"
   }
 }

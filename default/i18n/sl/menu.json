@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "Izklopi agenta gcr"
   },
   "appearance.voice-effect": {
-    "label": "Učinek Omija"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonični trakovi"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Ogled z Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Vidne bližnjice vklopljene"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Vidne bližnjice izklopljene"
   }
 }

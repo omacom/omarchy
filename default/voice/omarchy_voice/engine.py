@@ -62,7 +62,7 @@ from .client import (
 from .confirmation import Confirmation, accepts_answer, display_command
 from .language import (
   desktop_language, is_local_stop_phrase, known_language, language_code, language_matches,
-  locale_settings, normalize_spoken_command, voice_phrase,
+  locale_settings, name_as_said, normalize_spoken_command, voice_phrase,
 )
 from . import conversation, hearing, speech
 from .preview import PreviewSpeechClient, VoiceTurnPreview
@@ -745,7 +745,7 @@ def synthesize_speech(
       pass
 
   try:
-    out, _ = proc.communicate(input=cleaned.encode("utf-8"), timeout=30.0)
+    out, _ = proc.communicate(input=name_as_said(cleaned, language).encode("utf-8"), timeout=30.0)
   except subprocess.TimeoutExpired:
     _terminate_and_reap()
     raise RuntimeError(f"voice plugin {plugin.name} timed out")
@@ -1059,7 +1059,7 @@ class VoiceEngine:
 
   def _remember(self, user_text: str, reply: str) -> None:
     self._saying = None
-    history = [*self.history, {"role": "user", "content": user_text}, {"role": "assistant", "content": reply}]
+    history = [*self.history, {"role": "user", "content": user_text}, {"role": "assistant", "content": reply, "at": time.time()}]
     self.history = history[-MAX_HISTORY_TURNS * 2:]
     if not getattr(self.brain, "saw_screen", False):
       self._before_screen = len(self.history)

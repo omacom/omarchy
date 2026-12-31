@@ -1,12 +1,12 @@
-# Palaikoma aparatinė įranga ir virtualios mašinos
+# Palaikoma aparatinė įranga ir virtualiosios mašinos
 
-Kompiuteryje su Intel arba AMD procesoriumi Omarchy įdiegiate naudodami x86 ISO, kaip aprašyta skyriuje [Omarchy diegimas](02-getting-started.md). Šiame skyriuje aptariama visa kita: Omarchy palaikomos ARM mašinos ir Mac kompiuteriai, kaip ją išbandyti virtualioje mašinoje ir bendruomenės projektai, kurie ją plėtoja toliau.
+PC su Intel arba AMD procesoriumi Omarchy diegiate naudodami x86 ISO, kaip aprašyta skyriuje [Omarchy diegimas](02-getting-started.md). Šiame skyriuje aprašyta visa kita: Omarchy palaikomi ARM įrenginiai ir Mac kompiuteriai, kaip ją išbandyti virtualiojoje mašinoje ir bendruomenės projektai, kurie ją perkelia dar toliau.
 
-## Palaikomos mašinos
+## Palaikomi įrenginiai
 
-| Mašina | Kaip įdiegti | Pastabos |
+| Įrenginys | Kaip diegti | Pastabos |
 | --- | --- | --- |
-| Apple Silicon Mac kompiuteriai (M1, M2, M3 ir MacBook Neo) | Iš macOS, greta macOS | Žr. [Omarchy, skirtą Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon) |
+| Apple Silicon Mac kompiuteriai (M1, M2, M3 ir MacBook Neo) | Iš macOS, šalia macOS | Žr. [Omarchy, skirtą Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon) |
 | Intel Mac kompiuteriai | x86 ISO | Pakeičia macOS. Žr. [Intel Mac kompiuteriai](05-mac-support.md#intel-macs) |
 | NVIDIA RTX Spark nešiojamieji kompiuteriai | ARM ISO | Žr. [toliau](#nvidia-rtx-spark-laptops) |
 | NVIDIA DGX Spark | ARM ISO | Žr. [toliau](#nvidia-dgx-spark) |
@@ -15,23 +15,25 @@ Kompiuteryje su Intel arba AMD procesoriumi Omarchy įdiegiate naudodami x86 ISO
 
 ### NVIDIA RTX Spark nešiojamieji kompiuteriai
 
-ASUS ProArt P14 ir Dell XPS 16 Creator Edition yra visiškai palaikomi. Įdiekite naudodami ARM ISO, kaip aprašyta skyriuje [Omarchy diegimas](02-getting-started.md).
+ASUS ProArt P14 ir Dell XPS 16 Creator Edition yra visiškai palaikomi. Diekite naudodami ARM ISO, kaip skyriuje [Omarchy diegimas](02-getting-started.md).
 
-Pirmiausia atnaujinkite nešiojamojo kompiuterio programinę aparatinę įrangą: naudojant iki galutinio išleidimo skirtą programinę aparatinę įrangą NVIDIA GPU negali paleistis, o darbalaukį vietoj jo piešia procesorius.
+Pirmiausia atnaujinkite nešiojamojo kompiuterio programinę aparatinę įrangą: naudojant priešleidiminę programinę aparatinę įrangą NVIDIA GPU negali paleistis, o darbalaukį vietoj jo piešia procesorius.
 
 ### NVIDIA DGX Spark
 
-DGX Spark paleidžia visą Omarchy darbalaukį, todėl gali būti tiek jūsų kasdienis kompiuteris, tiek [vietiniams modeliams](32-ai.md#local-models) skirta mašina. Įdiekite naudodami ARM ISO. Pristabdymas ir sulaikymas šioje mašinoje yra išjungti, žr. [maitinimas, miegas ir sulaikymas](37-system-sleep.md#nvidia-dgx-spark-and-other-gb10-machines).
+DGX Spark paleidžia visą Omarchy darbalaukį, todėl jis gali būti jūsų kasdienis kompiuteris ir kartu įrenginys, skirtas [vietiniams modeliams](32-ai.md#local-models). Diekite naudodami ARM ISO. Šiame įrenginyje pristabdymas ir snaudimo režimas yra išjungti, žr. [maitinimas, miegas ir snaudimo režimas](37-system-sleep.md#nvidia-dgx-spark-and-other-gb10-machines).
 
 ### Snapdragon nešiojamieji kompiuteriai
 
-Įdiekite naudodami Snapdragon ISO. Omarchy įdiegia jūsų modeliui skirtą garso, baterijos ir grafikos programinę aparatinę įrangą, todėl ji veikia net mašinoje, kurioje niekada nebuvo įdiegta Windows.
+Diekite naudodami Snapdragon ISO. Omarchy įdiegia jūsų modeliui skirtą garso, baterijos ir grafikos programinę aparatinę įrangą, todėl ji veikia net įrenginyje, kuriame niekada nebuvo Windows.
 
-| Kaip gerai | Modeliai |
+Geriausi pasirinkimai yra **ASUS Zenbook A14** ir **Zenbook A16**, o iškart už jų – **Lenovo Yoga Slim 7x**. Visi patikrinti modeliai:
+
+| Karta | Modeliai |
 | --- | --- |
-| Palaikomi geriausiai | ASUS Zenbook A14 ir Zenbook A16 |
-| Iškart po jų | Lenovo Yoga Slim 7x |
-| Taip pat veikia | ASUS Zenbook 14, Vivobook S 15 ir S 16 bei ProArt PZ13; Lenovo IdeaPad Slim 5x ir IdeaCentre Mini; Microsoft Surface Laptop 7, Surface Laptop 8 ir Surface Pro 11; HP OmniBook X 14 ir OmniBook 3; Acer Aspire 16 AI; Samsung Galaxy Book4 Edge 14; Anduril BlueChip |
+| Snapdragon X2 | Acer Swift Spin 14 AI; Anduril BlueChip; ASUS Zenbook A14 (UX3407NA) ir Zenbook A16; HP OmniBook Ultra 14 ir OmniBook X 14 (14-kr1); Lenovo ThinkPad T14s Gen 7 ir Yoga Slim 7 (14Q8Y11); Microsoft Surface Laptop 8 (13.8" ir 15") ir Surface Pro 12th Edition |
+| Snapdragon X | Acer Aspire 16 AI; ASUS Zenbook A14 (UX3407QA/RA), Zenbook 14 (UX3480QA), Vivobook S 14, S 15 ir S 16 bei ProArt PZ13; Dell XPS 13 9345 (įskaitant Googlebook) ir Inspiron 14 5441; HP OmniBook X 14 (14-fe0), OmniBook 5 ir OmniBook 3; Lenovo Yoga Slim 7x, ThinkPad T14s Gen 6, IdeaPad Slim 5x ir IdeaCentre Mini; Microsoft Surface Laptop 7 (13.8" ir 15"), Surface Pro 11 ir Surface Pro 12-inch; Samsung Galaxy Book4 Edge 14" ir 16" |
+| Snapdragon 7c+ | HP OmniBook 3 (16-ct0) |
 
 Daugiau žr. [Are We ARM Yet?](https://arewearmyet.com/).
 
@@ -39,29 +41,29 @@ Daugiau žr. [Are We ARM Yet?](https://arewearmyet.com/).
 
 Raspberry Pi 4 Model B paleidžia Omarchy iš ARM ISO, su Bluetooth ir ekranais iki 1440p.
 
-## Virtualios mašinos
+## Virtualiosios mašinos
 
-Virtuali mašina (VM) leidžia išbandyti Omarchy operacinėje sistemoje, kurią jau naudojate, nieko neįdiegiant į diską.
+Virtualioji mašina (VM) leidžia išbandyti Omarchy operacinėje sistemoje, kurią jau naudojate, nieko neįdiegiant į diską.
 
 | Kur | Kaip |
 | --- | --- |
-| Apple Silicon Mac | [Try Omarchy](https://github.com/omacom/try-omarchy) paleidžia Omarchy virtualioje mašinoje bet kuriame Apple Silicon Mac kompiuteryje su macOS 15 arba naujesne versija, nieko neskaidant ir nieko nediegiant greta macOS |
-| VirtualBox | [Omarchy galite paleisti ir jame](https://github.com/omacom/omarchy/discussions/176), bet našumas tikriausiai nebus itin geras |
-| VMware Workstation ant Windows 11 | [Omarchy buvo įdiegta ir jame](https://github.com/omacom/omarchy/discussions/572) |
+| Apple Silicon Mac | [Išbandykite Omarchy](https://github.com/omacom/try-omarchy) paleidžia Omarchy virtualiojoje mašinoje bet kuriame Apple Silicon Mac su macOS 15 arba naujesne versija, nieko neskaidant ir nieko neįdiegiant šalia macOS |
+| VirtualBox | [Omarchy galite paleisti ir jame](https://github.com/omacom/omarchy/discussions/176), bet našumas tikriausiai nebus puikus |
+| VMware Workstation Windows 11 sistemoje | [Omarchy buvo įdiegta ir jame](https://github.com/omacom/omarchy/discussions/572) |
 
-Omarchy galite išbandyti ir tikrame kompiuteryje jos nediegdami: diegimo programos pasveikinimo ekrane paspauskite `Space`, kaip aprašyta skyriuje [Omarchy diegimas](02-getting-started.md).
+Omarchy galite išbandyti ir tikrame PC jos neįdiegdami: diegimo programos pasveikinimo ekrane paspauskite `Space`, kaip aprašyta skyriuje [Omarchy diegimas](02-getting-started.md).
 
 ## Bendruomenės projektai
 
-Juos kuria bendruomenės nariai, o ne pati Omarchy.
+Juos sukūrė bendruomenės nariai, o ne pati Omarchy.
 
 ### Steam Deck
 
-Steam Deck veikia Arch pagrindu, o tai reiškia, kad savo Steam Deck galite paleisti Omarchy. Altynbek Orumbayev turi [visą diegimo scenarijų ir paaiškinimą, kaip tai padaryti](https://github.com/aorumbayev/deckarchy). Na kaip šaunu!
+Steam Deck veikia su Arch, o tai reiškia, kad savo Steam Deck galite paleisti Omarchy. Altynbek Orumbayev parengė [visą sąrankos scenarijų ir paaiškinimą, kaip tai padaryti](https://github.com/aorumbayev/deckarchy). Na, ar ne šaunu!
 
 ### NixOS
 
-Omarchy iš esmės yra Arch + Hyprland, bet Henry Sipp [perkėlė šios sąrankos esmę į NixOS](https://github.com/henrysipp/omarchy-nix). Tad jei jau esate nix-pilled, štai gera pradinė vieta. Ji gali likti aktuali arba ne pagal naujausius Omarchy pokyčius, bet vis tiek yra gana šauni!
+Omarchy iš esmės yra Arch + Hyprland, bet Henry Sipp [perkėlė pagrindinę šios sąrankos esmę į NixOS](https://github.com/henrysipp/omarchy-nix). Taigi, jei jau prarijote nix piliulę, čia yra geras atspirties taškas. Ji gali likti aktuali arba gali ne pagal naujausius Omarchy pakeitimus, bet vis tiek yra gana šauni!
 
 ## Kažkas kito!
 

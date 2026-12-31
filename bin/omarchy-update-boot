@@ -5,9 +5,9 @@
 # omarchy:requires-sudo=true
 
 # Proves that the boot files the package steps left boot the updated system;
-# omarchy update neither finishes nor offers a reboot until this passes. It is
-# the update-verify lifecycle dispatch operation. x86 Limine also retries
-# kernel work that pacman skipped after an interrupted package transaction.
+# omarchy update neither finishes nor offers a reboot until this passes.
+# x86 Limine first retries interrupted kernel work. Platforms with a boot
+# package run update-verify. Otherwise managed systemd-boot images are verified.
 
 set -e
 
@@ -40,4 +40,27 @@ elif (( status != 0 )); then
   exit "$status"
 elif [[ -n $resolved ]]; then
   sudo omarchy-lifecycle-dispatch "$operation"
+else
+  backends=$(omarchy-boot-backend --managed) || exit "$?"
+  seen=0
+  verify_systemd_boot=0
+  while IFS= read -r backend; do
+    [[ -n $backend ]] || continue
+    seen=1
+    case $backend in
+    systemd-boot) verify_systemd_boot=1 ;;
+    limine | none) ;;
+    *)
+      echo "Error: unexpected boot backend '$backend'" >&2
+      exit 1
+      ;;
+    esac
+  done <<<"$backends"
+  if ((!seen)); then
+    echo "Error: unexpected boot backend ''" >&2
+    exit 1
+  fi
+  if ((verify_systemd_boot)); then
+    sudo omarchy-boot-sync verify
+  fi
 fi

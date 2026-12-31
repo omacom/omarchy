@@ -752,9 +752,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1421,7 +1418,7 @@
     "label": "Desactiva l'agent gcr"
   },
   "appearance.voice-effect": {
-    "label": "Efecte Omi"
+    "label": "Omi"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Cintes harmòniques"
@@ -1771,7 +1768,13 @@
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "Visita amb Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "Dreceres visibles activades"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "Dreceres visibles desactivades"
   }
 }
