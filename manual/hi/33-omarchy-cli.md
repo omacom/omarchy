@@ -1,10 +1,10 @@
 # omarchy कमांड
 
-Omarchy को आमतौर पर hotkeys और Omarchy menu (`Super + Space`) के ज़रिए नियंत्रित किया जाता है। लेकिन वे जो कुछ भी करते हैं, वह सब एक कमांड भी है जिसे आप terminal में type कर सकते हैं: `omarchy`, Omarchy का CLI (command-line interface)। यह scripts, आपके अपने hotkeys, और तब खास तौर पर मददगार है जब आप किसी AI agent से customization या configuration पर अपने साथ काम करवा रहे हों।
+Omarchy को आमतौर पर हॉटकीज़ और Omarchy मेनू (`Super + Space`) के ज़रिए नियंत्रित किया जाता है। लेकिन जो कुछ भी ये करते हैं, वो सब एक कमांड भी है जिसे आप terminal में टाइप कर सकते हैं: `omarchy`, यानी Omarchy का CLI (command-line interface)। ये ख़ास तौर पर scripts के लिए, आपकी अपनी हॉटकीज़ के लिए और तब काम आता है जब आप customization या configuration पर किसी AI agent से अपने साथ काम करवा रहे हों।
 
 terminal में `omarchy` चलाकर आप उपलब्ध हर चीज़ देख सकते हैं।
 
-यह कुछ इस तरह दिखता है:
+ये कुछ इस तरह दिखता है:
 
 ```
 ~ ❯ omarchy
@@ -42,7 +42,7 @@ Groups:
   ...
 ```
 
-और आप हर group में और गहराई तक जा सकते हैं:
+और आप हर group में और गहराई से जा सकते हैं:
 
 ```
 ~ ❯ omarchy capture
@@ -58,12 +58,12 @@ Capture commands — Screenshots and screen recording:
 
 असली output में हर कमांड के options भी सूचीबद्ध होते हैं।
 
-हर कमांड `--help` भी लेता है, चाहे आप किसी पूरे group से पूछें (`omarchy capture --help`) या किसी एक कमांड से (`omarchy capture screenshot --help`)।
+हर कमांड `--help` भी लेता है, चाहे आप पूरे group से पूछें (`omarchy capture --help`) या किसी एक कमांड से (`omarchy capture screenshot --help`)।
 
-### terminal से menu खोलना
+### terminal से मेनू खोलना
 
-Omarchy menu भी scriptable है, जो आपके अपने hotkeys के लिए उपयोगी है। `omarchy menu` इसे root पर खोलता है, और आप इसका नाम बताकर सीधे tree के किसी भी बिंदु पर जा सकते हैं: `omarchy menu summon appearance.theme` सीधे theme picker पर जाता है, `omarchy menu toggle system` system menu खोलता है और अगर वह पहले से खुला हो तो उसे फिर से बंद कर देता है, और `omarchy menu close` इसे हटा देता है।
+Omarchy मेनू को script भी किया जा सकता है, जो आपकी अपनी हॉटकीज़ के लिए काम आता है। `omarchy menu` इसे root पर खोलता है, और आप इसका नाम बताकर tree के किसी भी बिंदु पर सीधे जा सकते हैं: `omarchy menu summon theme` सीधे theme picker पर जाता है, `omarchy menu toggle system` system मेनू को खोलता है और अगर वो पहले से खुला हो तो उसे फिर से बंद कर देता है, और `omarchy menu close` उसे हटा देता है।
 
 ### निदान
 
-sudo prompt के बिना diagnostics print करने और `/tmp/omarchy-debug.log` लिखने के लिए `omarchy debug --no-sudo --print` चलाएँ। अधिक जानकारी के लिए [समस्या निवारण](50-troubleshooting.md) देखें।
+sudo prompt के बिना diagnostics प्रिंट करने और `/tmp/omarchy-debug.log` लिखने के लिए `omarchy debug --no-sudo --print` चलाएँ। ज़्यादा जानकारी के लिए [समस्या निवारण](50-troubleshooting.md) देखें।

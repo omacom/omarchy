@@ -1,40 +1,40 @@
 # Kiirklahvid
 
-See on viide kõigile kiirklahvidele, mille Omarchy seadistab. Sa ei pea seda pähe õppima: `Super + K` näitab kõiki peamisi kiirklahve ekraanil (`Super + Alt + K` Tmuxi omasid ja `Super + Ctrl + K` Herdri omasid). Kui sa alles alustad, loe esmalt [aknad ja tööruumid](08-navigation.md).
+See on ülevaade kõigist kiirklahvidest, mille Omarchy seadistab. Sa ei pea seda pähe õppima: `Super + K` näitab kõiki peamisi kiirklahve ekraanil (`Super + Alt + K` Tmuxi omasid ja `Super + Ctrl + K` Herdri omasid). Kui alles alustad, loe esmalt [aknad ja tööruumid](08-navigation.md).
 
 Super on PC klaviatuuril Windowsi klahv ja Maci klaviatuuril Command.
 
-## Kuidas kiirklahvid on paigutatud
+## Kuidas kiirklahvid on korraldatud
 
-Iga kiirklahv asub tasandil, mille määravad selle modifikaatorid, ja igal tasandil on üks ülesanne. Just see hoiab kiirklahvid omavahel segamini minemast ja see tähendab, et tavaliselt saad arvata, kus miski asub.
+Iga kiirklahv asub tasandil, mille määravad selle modifikaatorid, ja igal tasandil on üks ülesanne. See hoiab kiirklahvid omavahel segamini minemast ja tähendab, et tavaliselt oskad arvata, kus miski asub.
 
 | Tasand | Mis seal asub | Näited |
 | --- | --- | --- |
-| `Super + key` | Süsteem: aknad, tööruumid, paigutused ja põhimenuüd | `Super + Space` Omarchy menüü, `Super + W` sulge aken, `Super + F` täisekraan |
+| `Super + key` | Süsteem: aknad, tööruumid, paigutused ja põhimenuüd | `Super + Space` Omarchy menüü, `Super + W` akna sulgemine, `Super + F` täisekraan |
 | `Super + Shift + key` | Rakendused | `Super + Shift + B` brauser, `Super + Shift + E` e-post, `Super + Shift + N` redaktor |
-| `Super + Ctrl + key` | Paneelid ja süsteemimenüüd | `Super + Ctrl + A` heli, `Super + Ctrl + N` võrk, `Super + Ctrl + C` hõivemenüü |
-| `Super + Ctrl + Alt + key` | Kiirtoimingud ja teated | `Super + Ctrl + Alt + T` näita aega, `Super + Ctrl + Alt + B` aku, `Super + Ctrl + Alt + C` ekraanitõmmis |
+| `Super + Ctrl + key` | Paneelid ja süsteemimenüüd | `Super + Ctrl + A` heli, `Super + Ctrl + N` võrk, `Super + Ctrl + C` jäädvustamise menüü |
+| `Super + Ctrl + Alt + key` | Kiirtoimingud ja teated | `Super + Ctrl + Alt + T` kellaaja kuvamine, `Super + Ctrl + Alt + B` aku, `Super + Ctrl + Alt + C` ekraanipilt |
 
-`Alt` lisamine kiirklahvile annab sulle sama asja variandi, mitte kunagi midagi seosetut:
+`Alt` lisamine kiirklahvile annab sama asja variandi, mitte kunagi midagi seosetut:
 
 - `Super + Shift + B` avab brauseri; `Super + Shift + Alt + B` avab privaatse akna
 - `Super + Shift + E` avab e-posti; `Super + Shift + Alt + E` alustab uut kirja
 - `Super + F` läheb täisekraanile; `Super + Alt + F` läheb täislaiusele
-- `Super + Ctrl + C` avab hõivemenüü; `Super + Ctrl + Alt + C` jätab menüü vahele ja teeb ekraanitõmmise
+- `Super + Ctrl + C` avab jäädvustamise menüü; `Super + Ctrl + Alt + C` jätab menüü vahele ja teeb ekraanipildi
 
 Kiirklahvi lisamisel:
 
 1. Vali tasand selle järgi, mida see teeb, seejärel vali klahv.
 2. Ära nihuta olemasolevat kiirklahvi, et ruumi teha. Leia õigel tasandil vaba klahv.
-3. Kasuta `Alt` ainult ilma selleta kiirklahvi variandi jaoks.
+3. Kasuta `Alt` ainult selle kiirklahvi variandi jaoks, millel seda pole.
 
-Mõned kiirklahvid rikuvad neid reegleid, sest need on mugavad. `Shift` koos noole või `Tab` klahviga liigutab või pöörab suunda, selle asemel et rakendust avada, ja `Print`, meediaklahvid, `Alt + Tab` ja `Ctrl + Alt + Del` töötavad samamoodi nagu kõikjal mujal. Need on erandid, mitte mustrid, mida kopeerida.
+Mõned kiirklahvid rikuvad neid reegleid, sest nii on mugav. `Shift` koos noole või `Tab` klahviga liigutab või pöörab suunda, selle asemel et rakendust avada, ning `Print`, meediaklahvid, `Alt + Tab` ja `Ctrl + Alt + Del` töötavad samamoodi nagu kõikjal mujal. Need on erandid, mitte mustrid, mida kopeerida.
 
-Kui vaikeseade sulle ei sobi (näiteks soovid ekraanitõmmiste jaoks `Super + Shift + S`, nagu Windowsis), seo see ümber Omarchy menüüs _Setup > Keyboard > Keybindings_ alt.
+Kui vaikeseade sulle ei sobi (näiteks tahad ekraanipiltide jaoks `Super + Shift + S`, nagu Windowsis), seo see ümber Omarchy menüüs _Setup > Keyboard > Keybindings_ all.
 
 ## Navigeerimine
 
-Vaata nende läbivaatamiseks [aknad ja tööruumid](08-navigation.md).
+Vaata nende läbikäimiseks [aknad ja tööruumid](08-navigation.md).
 
 ### Menüüd ja abi
 
@@ -42,101 +42,101 @@ Vaata nende läbivaatamiseks [aknad ja tööruumid](08-navigation.md).
 | --- | --- |
 | `Super + Space` | Omarchy menüü (rakendused ja kõik muu) |
 | `Super + Alt + Space` | Rakenduste ruudustik |
-| `Super + D` | Alusta või peata agendiga dialoog (lõpetamiseks ütle "stop") |
+| `Super + D` | Alusta või lõpeta Omiga rääkimine (lõpetamiseks ütle "stop") |
 | `Super + Escape` | Süsteemimenüü (peatamine, taaskäivitamine jne) |
-| `Super + Ctrl + L` | Lukusta arvuti |
-| `Super + K` | Näita kõiki kiirklahve |
-| `Super + Alt + K` | Näita tmuxi kiirklahve |
-| `Super + Ctrl + K` | Näita herdri kiirklahve |
-| `Super + I` | Vaheta sisestuskeelt (kui on rohkem kui üks paigutus või sisestusviis) |
-| `Super + Shift + I` | Vaheta sisestuskeel tagasi |
+| `Super + Ctrl + L` | Arvuti lukustamine |
+| `Super + K` | Kõigi kiirklahvide kuvamine |
+| `Super + Alt + K` | Tmuxi kiirklahvide kuvamine |
+| `Super + Ctrl + K` | Herdri kiirklahvide kuvamine |
+| `Super + I` | Sisestuskeele vahetamine (kui on rohkem kui üks paigutus või sisestusmeetod) |
+| `Super + Shift + I` | Sisestuskeele tagasivahetamine |
 
 ### Aknad ja fookus
 
 | Kiirklahv | Funktsioon |
 | --- | --- |
-| `Super + W` or `Super + Q` | Sulge aken |
-| `Ctrl + Alt + Del` | Sulge kõik aknad |
-| `Super + M` | Minimeeri aken dokki |
-| `Super + T` | Lülita aken paanitava ja ujuva vahel |
-| `Super + J` | Lülita akna asendit (horisontaalne ja vertikaalne) |
-| `Super + O` | Lülita akna esiletõstmine kleepuvaks ja ujuvaks |
-| `Super + F` | Mine täisekraanile |
-| `Super + Alt + F` | Mine täislaiusele |
-| `Super + Ctrl + F` | Mine täisekraanile akna sees |
-| `Super + Arrow` | Liiguta fookus noole suunas olevale aknale, liikudes ekraani serval sellel küljel olevale monitorile |
-| `Super + Shift + Arrow` | Vaheta aken noole suunas oleva teisega, sealhulgas sellel küljel oleval monitoril olevaga |
-| `Super + Left Mouse` | Lohista akent ringi |
-| `Super + Right Mouse` | Muuda akna suurust |
-| `Alt + Tab` | Liigu edasi aktiivse tööruumi akende vahel |
-| `Alt + Shift + Tab` | Liigu tagasi aktiivse tööruumi akende vahel |
+| `Super + W` või `Super + Q` | Akna sulgemine |
+| `Ctrl + Alt + Del` | Kõigi akende sulgemine |
+| `Super + M` | Akna minimeerimine dokki |
+| `Super + T` | Akna lülitamine paanituse/hõljumise vahel |
+| `Super + J` | Akna asendi lülitamine (horisontaalne/vertikaalne) |
+| `Super + O` | Akna välja hüppamise lülitamine kleepuvasse ja hõljuvasse olekusse |
+| `Super + F` | Täisekraanile minek |
+| `Super + Alt + F` | Täislaiusele minek |
+| `Super + Ctrl + F` | Täisekraanile minek akna sees |
+| `Super + Arrow` | Fookuse liigutamine noole suunas olevale aknale, ekraani serval sellel küljel olevale monitorile üleminekuga |
+| `Super + Shift + Arrow` | Akna vahetamine noole suunas oleva teisega, kaasa arvatud sellel küljel oleval monitoril olevaga |
+| `Super + Left Mouse` | Akna lohistamine |
+| `Super + Right Mouse` | Akna suuruse muutmine |
+| `Alt + Tab` | Aktiivsel tööruumil akende vahel edasi liikumine |
+| `Alt + Shift + Tab` | Aktiivsel tööruumil akende vahel tagasi liikumine |
 
 ### Paigutused
 
 | Kiirklahv | Funktsioon |
 | --- | --- |
-| `Super + L` | Liigu dwindle'i, ujuva ja keritava paigutuse vahel |
-| `Super + Alt + L` | Liigu paigutuste vahel vastupidises suunas |
+| `Super + L` | Dwindle'i, hõljuva ja keriva paigutuse vahel liikumine |
+| `Super + Alt + L` | Paigutuste vahel vastassuunas liikumine |
 
 ### Tööruumid
 
 | Kiirklahv | Funktsioon |
 | --- | --- |
-| `Super + 1…9/0` | Mine fookuses oleval monitoril kindlasse tööruumi (0 on 10) |
-| `Super + Tab` | Mine fookuses oleval monitoril järgmisse tööruumi |
-| `Super + Shift + Tab` | Mine fookuses oleval monitoril eelmisse tööruumi |
-| `Super + Ctrl + Tab` | Mine fookuses oleval monitoril varasemasse tööruumi |
-| `Super + Shift + 1…9/0` | Liiguta aken fookuses oleval monitoril tööruumi |
-| `Super + Shift + Alt + 1…9/0` | Liiguta aken fookuses oleval monitoril tööruumi ilma järgnemata |
-| `Super + Scroll Wheel` | Keri fookuses oleval monitoril tööruumide vahel |
-| `Super + S` | Lülita täielikku scratchpad'i |
-| `Super + Alt + S` | Liiguta aken täielikku scratchpad'i |
-| `Super + U` | Näita või peida agendi tööruumi, kus agendid töötavad sinu teelt eemal |
-| `Super + the key above Tab` (grave USA paigutustel) | Lülita Quake konsooli |
-| `Super + Shift + the key above Tab` (grave USA paigutustel) | Liiguta aken Quake konsooli |
+| `Super + 1…9/0` | Fookustatud monitoril konkreetsele tööruumile hüppamine (0 on 10) |
+| `Super + Tab` | Fookustatud monitoril järgmisele tööruumile hüppamine |
+| `Super + Shift + Tab` | Fookustatud monitoril eelmisele tööruumile hüppamine |
+| `Super + Ctrl + Tab` | Fookustatud monitoril varasemale tööruumile hüppamine |
+| `Super + Shift + 1…9/0` | Akna teisaldamine fookustatud monitori tööruumile |
+| `Super + Shift + Alt + 1…9/0` | Akna teisaldamine fookustatud monitori tööruumile ilma järgnemata |
+| `Super + Scroll Wheel` | Fookustatud monitoril tööruumide vahel kerimine |
+| `Super + S` | Täieliku scratchpad'i lülitamine |
+| `Super + Alt + S` | Akna teisaldamine täielikku scratchpad'i |
+| `Super + U` | Agendi tööruumi kuvamine või peitmine, kus agendid töötavad sinu teelt eemal |
+| `Super + the key above Tab` (USA paigutustel grave) | Quake'i konsooli lülitamine |
+| `Super + Shift + the key above Tab` (USA paigutustel grave) | Akna teisaldamine Quake'i konsooli |
 
-Puuteplaadil liigutavad kolme ja nelja sõrme pühked tööruumide vahel, liigutavad aknaid ning avavad menüü ja Quake konsooli; žestide kohta vaata [klaviatuur, hiir ja puuteplaat](35-keyboard-mouse-trackpad.md).
+Puuteplaadil vahetavad kolme- ja neljasõrmelised pühked tööruume, teisaldavad aknaid ning avavad menüü ja Quake'i konsooli; žeste vaata [klaviatuur, hiir ja puuteplaat](35-keyboard-mouse-trackpad.md) alt.
 
 ### Monitorid ja suum
 
 | Kiirklahv | Funktsioon |
 | --- | --- |
-| `Super + Shift + Ctrl + Arrows` | Liiguta aken selles suunas olevale monitorile |
-| `Super + Shift + Alt + Arrows` | Liiguta tööruum selles suunas olevale monitorile |
-| `Ctrl + Alt + Tab`| Liigu fookusega edasi monitoride vahel |
-| `Ctrl + Alt + Shift + Tab`| Liigu fookusega tagasi monitoride vahel |
-| `Super + /` | Liigu edasi monitori skaleerimise valikute vahel |
-| `Super + Alt + /` | Liigu tagasi monitori skaleerimise valikute vahel |
-| `Super + Ctrl + Z` | Suumi ekraanil sisse (korda suurema suumi jaoks) |
-| `Super + Ctrl + Alt + Z` | Suumi ekraanilt täielikult välja |
+| `Super + Shift + Ctrl + Arrows` | Akna teisaldamine selles suunas olevale monitorile |
+| `Super + Shift + Alt + Arrows` | Tööruumi teisaldamine selles suunas olevale monitorile |
+| `Ctrl + Alt + Tab`| Monitoride vahel fookuse edasi liigutamine |
+| `Ctrl + Alt + Shift + Tab`| Monitoride vahel fookuse tagasi liigutamine |
+| `Super + /` | Monitori skaleerimisvalikute vahel edasi liikumine |
+| `Super + Alt + /` | Monitori skaleerimisvalikute vahel tagasi liikumine |
+| `Super + Ctrl + Z` | Ekraanile sisse suumimine (rohkemaks suumiks korda) |
+| `Super + Ctrl + Alt + Z` | Ekraanilt täielikult välja suumimine |
 
 ### Akende suuruse muutmine
 
 | Kiirklahv | Funktsioon |
 | --- | --- |
-| `Super + Minus` | Laienda akent vasakule |
-| `Super + Equal` | Kahanda akent vasakule |
-| `Super + Shift + Minus` | Kahanda akent üles |
-| `Super + Shift + Equal` | Laienda akent alla |
+| `Super + Minus` | Akna laiendamine vasakule |
+| `Super + Equal` | Akna kahandamine vasakule |
+| `Super + Shift + Minus` | Akna kahandamine üles |
+| `Super + Shift + Equal` | Akna laiendamine alla |
 | `Super + Alt + Minus/Equal` | Sama suuruse muutmine väiksemate sammudega |
 | `Super + Ctrl + Minus/Equal` | Sama suuruse muutmine suuremate sammudega |
-| `Super + Alt + Home` | Salvesta akna laius |
-| `Super + Home` | Taasta salvestatud akna laius |
+| `Super + Alt + Home` | Akna laiuse salvestamine |
+| `Super + Home` | Salvestatud akna laiuse taastamine |
 
-Suuruse muutmine kasutab kahte klahvi, mis asuvad 0-st paremal, mida iganes sinu klaviatuur neile trükib: USA klaviatuuridel `-` ja `=`, Taani ja Rootsi klaviatuuridel `+` ja `´`, Norra klaviatuuridel `+` ja `\`, Saksa klaviatuuridel `ß` ja `´`, Hispaania klaviatuuridel `'` ja `¡` ning Jaapani (JIS) klaviatuuridel `-` ja `^`. `Super + K` loetleb need nii, nagu sinu klaviatuur need trükib. JIS-il on `Super + ^` sama mis `Super + Equal`, samas kui `Super + Shift + -` (mis trükib `=`) on `Super + Shift + Minus`. Monitori skaleerimine ja paroolihaldur kasutavad `/`; paigutustel, mis trükivad `/` ainult koos Shiftiga, nagu enamik Euroopa omi teeb, kasutavad need selle asemel parempoolsest Shiftist vasakul olevat klahvi (`-` Taani ja Saksa klaviatuuridel).
+Suuruse muutmisel kasutatakse kahte klahvi, mis asuvad 0-st paremal, olenemata sellest, mis sinu klaviatuur neile trükib: USA klaviatuuridel `-` ja `=`, Taani ja Rootsi omadel `+` ja `´`, Norra omal `+` ja `\`, Saksa omal `ß` ja `´`, Hispaania omal `'` ja `¡` ning Jaapani (JIS) omal `-` ja `^`. `Super + K` loetleb need nii, nagu sinu klaviatuur neid trükib. JIS-il on `Super + ^` sama mis `Super + Equal`, samas kui `Super + Shift + -` (mis trükib `=`) on `Super + Shift + Minus`. Monitori skaleerimine ja paroolihaldur kasutavad `/`; paigutustel, mis trükivad `/` ainult Shiftiga, nagu enamik Euroopa omi teeb, kasutavad nad selle asemel paremast Shiftist vasakul olevat klahvi (`-` Taani ja Saksa omadel).
 
 ### Aknarühmad
 
 | Kiirklahv | Funktsioon |
 | --- | --- |
-| `Super + G` | Lülita akende rühmitamist |
-| `Super + Alt + G` | Liiguta aken rühmitusest välja |
-| `Super + Alt + Tab` | Liigu rühmituses olevate akende vahel |
-| `Super + Alt + Shift + Tab` | Liigu tagasi rühmituses olevate akende vahel |
-| `Super + Alt + Scroll Wheel` | Liigu rühmituses olevate akende vahel |
-| `Super + Alt + 1/2/3/4/5` | Mine rühmituses kindlasse aknasse |
-| `Super + Alt + Arrow` | Liiguta aken noole suunas rühmitusse, sealhulgas sellel küljel oleval monitoril olevasse |
-| `Super + Ctrl + Left/Right` | Liigu paanitava rühma sees akende vahel |
+| `Super + G` | Akende rühmitamise lülitamine |
+| `Super + Alt + G` | Akna rühmast välja teisaldamine |
+| `Super + Alt + Tab` | Rühmas akende vahel liikumine |
+| `Super + Alt + Shift + Tab` | Rühmas akende vahel tagasi liikumine |
+| `Super + Alt + Scroll Wheel` | Rühmas akende vahel liikumine |
+| `Super + Alt + 1/2/3/4/5` | Rühmas konkreetsele aknale hüppamine |
+| `Super + Alt + Arrow` | Akna teisaldamine rühma noole suunas, kaasa arvatud sellel küljel oleval monitoril olevasse |
+| `Super + Ctrl + Left/Right` | Paanimisrühma sees akende vahel liikumine |
 
 ## Süsteemi juhtimine
 
@@ -144,24 +144,24 @@ Suuruse muutmine kasutab kahte klahvi, mis asuvad 0-st paremal, mida iganes sinu
 | ----------------------- | --------------------- |
 | `Super + Ctrl + A`           | Heli paneel    |
 | `Super + Ctrl + B`           | Bluetoothi paneel    |
-| `Super + Ctrl + N`           | Wi-Fi ja võrgu paneel    |
-| `Super + Ctrl + D`           | Ekraani paneel    |
+| `Super + Ctrl + N`           | Wi-Fi/võrgu paneel    |
+| `Super + Ctrl + D`           | Kuva paneel    |
 | `Super + Ctrl + P`           | Toite paneel    |
 | `Super + Ctrl + X`           | Agentide paneel    |
 | `Super + Ctrl + Alt + D`           | Kalendri paneel    |
 | `Super + Ctrl + Alt + E`           | Maailmakella paneel    |
-| `Super + Ctrl + 1-9`           | Lülita ribapaneeli asendi järgi    |
+| `Super + Ctrl + 1-9`           | Ribapaneeli lülitamine asendi järgi    |
 | `Super + Ctrl + S` | Jagamismenüü (LocalSendi kaudu) |
-| `Super + Ctrl + C` | Hõivemenüü (ekraanitõmmis, salvestamine, värvivalija) |
+| `Super + Ctrl + C` | Jäädvustamise menüü (ekraanipilt, salvestamine, värvivalija) |
 | `Super + Ctrl + O` | Lülitusmenüü |
 | `Super + Ctrl + H` | Riistvara menüü |
-| `Super + Ctrl + E` | Emoji valija |
-| `Super + Ctrl + .` | Kodeeri meedia ümber |
-| `Super + Shift + Ctrl + A` | Käivita oma vaikeagent |
+| `Super + Ctrl + E` | Emojivalija |
+| `Super + Ctrl + .` | Meedia transkoodimine |
+| `Super + Shift + Ctrl + A` | Vaikeagendi käivitamine |
 | `Power` key | Süsteemimenüü |
 | `Super + Shift + Copilot` key | Omarchy menüü |
 
-## Kohandused
+## Reguleerimine
 
 | Kiirklahv                  | Funktsioon              |
 | ----------------------- | --------------------- |
@@ -169,13 +169,13 @@ Suuruse muutmine kasutab kahte klahvi, mis asuvad 0-st paremal, mida iganes sinu
 | `Shift + Brightness Down` | Ekraani minimaalne heledus |
 | `Alt + Brightness Up/Down` | Täpsed 1% heleduse muudatused |
 | `Alt + Volume Up/Down` | Täpsed 1% helitugevuse muudatused |
-| `Keyboard Brightness Up/Down` | Klaviatuuri taustvalgus heledamaks ja tumedamaks |
-| `Keyboard Backlight` | Liigu klaviatuuri taustvalguse tasemete vahel |
-| `Ctrl + Brightness Up/Down` | Klaviatuuri taustvalgus heledamaks ja tumedamaks klaviatuuridel, millel pole oma klahve |
-| `Mic Mute` | Vaigista mikrofon |
-| `Shift + Mute` | Vaheta heliväljundit |
-| `Touchpad Toggle` | Lülita puuteplaat sisse või välja |
-| `Display` key | Liigu tööruumi paigutuse vahel |
+| `Keyboard Brightness Up/Down` | Klaviatuuri taustvalgus heledamaks/tuhmimaks |
+| `Keyboard Backlight` | Klaviatuuri taustvalguse tasemete vahel liikumine |
+| `Ctrl + Brightness Up/Down` | Klaviatuuri taustvalgus heledamaks/tuhmimaks klaviatuuridel, millel pole oma klahve |
+| `Mic Mute` | Mikrofoni vaigistamine |
+| `Shift + Mute` | Heliväljundi vahetamine |
+| `Touchpad Toggle` | Puuteplaadi sisse- või väljalülitamine |
+| `Display` key | Tööruumi paigutuse vahetamine |
 | `Alt + Play` | Järgmine lugu |
 | `Alt + Shift + Play` | Eelmine lugu |
 
@@ -186,17 +186,17 @@ Suuruse muutmine kasutab kahte klahvi, mis asuvad 0-st paremal, mida iganes sinu
 | `Super + Return`           | Terminal    |
 | `Super + Alt + Return` | Tmuxi terminal |
 | `Super + Ctrl + Return` | Herdr (agentide haldur) |
-| `Super + Shift + Return` or `Super + Shift + B`  | Brauser    |
-| `Super + Shift + Alt + B`           | Brauser (privaatne ja inkognito)    |
+| `Super + Shift + Return` või `Super + Shift + B`  | Brauser    |
+| `Super + Shift + Alt + B`           | Brauser (privaatne/inkognito)    |
 | `Super + Shift + F`           | Failihaldur    |
 | `Super + Shift + Alt + F`           | Failihaldur terminali cwd-s    |
 | `Super + Shift + M`           | Muusika (Spotify)    |
 | `Super + Shift + Alt + M`           | Muusika (cliamp)    |
 | `Super + Shift + /`           | Paroolihaldur (1password)    |
-| `Super + Shift + Q` or `Calculator` key  | Kalkulaator (Omacalc)    |
+| `Super + Shift + Q` või `Calculator` key  | Kalkulaator (Omacalc)    |
 | `Super + Shift + D`           | Docker (lazydocker, kui see on installitud)    |
 | `Super + Shift + T`           | Aktiivsus (btop)    |
-| `Super + Shift + N`           | Redaktor (Plain või sinu valitud vaikeseade)  |
+| `Super + Shift + N`           | Redaktor (Plain või sinu valitud vaikeredaktor)  |
 | `Super + Shift + C`           | Kalender ([HEY](https://hey.com/))  |
 | `Super + Shift + E`           | E-post ([HEY](https://hey.com/))  |
 | `Super + Shift + Alt + E`           | Uus e-kiri ([HEY](https://hey.com/))  |
@@ -213,223 +213,223 @@ Suuruse muutmine kasutab kahte klahvi, mis asuvad 0-st paremal, mida iganes sinu
 | `Super + Shift + Alt + X`           | X (uus postitus) |
 | `Super + Shift + Y`           | YouTube |
 
-Muuda või lisa kiirklahve _Setup > Keyboard > Keybindings_ alt.
+Muuda või lisa kiirklahve _Setup > Keyboard > Keybindings_ all.
 
-Hiina väljaandes lähevad teenuste kiirklahvid, mis Mandri-Hiinas ei tööta, nende kohalike asendajate juurde: `Super + Shift + A` avab DeepSeeki, `Super + Shift + Alt + A` Qweni, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amapi ja `Super + Shift + X` Weibo. Spotify, Signali, HEY, WhatsAppi, Google Messagesi ja Google Photosi kiirklahvid jäetakse seal sidumata.
+Hiina väljaandes lähevad teenuste kiirklahvid, mis Mandri-Hiinas ei tööta, nende kohalikele asendajatele: `Super + Shift + A` avab DeepSeeki, `Super + Shift + Alt + A` Qweni, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amapi ja `Super + Shift + X` Weibo. Spotify, Signali, HEY, WhatsAppi, Google Messagesi ja Google Photosi kiirklahvid jäetakse seal sidumata.
 
 ## Universaalne lõikelaud
 
 | Kiirklahv                  | Funktsioon              |
 | ----------------------- | --------------------- |
-| `Super + A`           | Vali kõik rakendustes, mis toetavad `Ctrl + A`    |
-| `Super + C`           | Kopeeri    |
-| `Super + X`           | Lõika (mitte terminalis)    |
-| `Super + V`           | Kleebi    |
+| `Super + A`           | Kõigi valimine rakendustes, mis toetavad `Ctrl + A`    |
+| `Super + C`           | Kopeerimine    |
+| `Super + X`           | Lõikamine (mitte terminalis)    |
+| `Super + V`           | Kleepimine    |
 | `Super + Ctrl + V`           | Lõikelaua haldur    |
 
-Need töötavad kõikjal, sealhulgas terminalis. Vaata [lõikelaud](11-unified-clipboard-history.md).
+Need töötavad kõikjal, kaasa arvatud terminalis. Vaata [lõikelaud](11-unified-clipboard-history.md).
 
-## Hõive
+## Jäädvustamine
 
 | Kiirklahv              | Funktsioon                       |
 | ------------------- | ------------------------------ |
-| `Print Screen`            | Ekraanitõmmis                      |
-| `Super + Ctrl + Alt + C`            | Ekraanitõmmis (sama võte klaviatuuridele, millel pole Print Screen klahvi) |
-| `Super + Ctrl + C` | Hõivemenüü |
+| `Print Screen`            | Ekraanipilt                      |
+| `Super + Ctrl + Alt + C`            | Ekraanipilt (sama võte klaviatuuridele, millel pole Print Screeni klahvi) |
+| `Super + Ctrl + C` | Jäädvustamise menüü |
 | `Alt + Print Screen`            | Ekraanisalvestus                     |
-| `Super + Shift + Ctrl + Alt + C` | Ekraanisalvestus ilma helita, menüü vahele jättes (peatamiseks vajuta uuesti) |
+| `Super + Shift + Ctrl + Alt + C` | Helita ekraanisalvestus, menüü vahele jätmisega (peatamiseks vajuta uuesti) |
 | `Super + Print Screen` | Värvivalija |
-| `Super + Ctrl + Print Screen` | Teksti väljavõtmine lõikelauale |
-| `Super + Alt + [` | Tee veebikaamera ülekate salvestamise ajal väiksemaks |
-| `Super + Alt + ]` | Tee veebikaamera ülekate salvestamise ajal suuremaks |
-| `Alt + Shift + L` | Kopeeri praegune URL veebirakendusest või brauserist |
-| `Alt + Shift + D` | Laadi praegusel lehel olev video alla kausta `~/Videos` |
-| `Alt + Space` | Alusta ja peata dikteerimine (nõuab _Setup > Defaults > Dictation_) |
-| `Right Alt` | Hoia dikteerimiseks all (nõuab _Setup > Defaults > Dictation_) |
+| `Super + Ctrl + Print Screen` | Teksti eraldamine lõikelauale |
+| `Super + Alt + [` | Veebikaamera ülekatte väiksemaks tegemine salvestamise ajal |
+| `Super + Alt + ]` | Veebikaamera ülekatte suuremaks tegemine salvestamise ajal |
+| `Alt + Shift + L` | Praeguse URL-i kopeerimine veebirakendusest või brauserist |
+| `Alt + Shift + D` | Praegusel lehel oleva video allalaadimine kausta `~/Videos` |
+| `Alt + Space` | Dikteerimise alustamine/lõpetamine (nõuab _Setup > Dictation > Engine_) |
+| `Right Alt` | Dikteerimiseks all hoidmine (nõuab _Setup > Dictation > Engine_) |
 
-Ekraanisalvestuste puhul küsib kiirklahv esmalt, millist heli sa soovid, seejärel alustab salvestamist. Peatamiseks vajuta seda uuesti. Üksikasjade kohta vaata [ekraanitõmmised ja salvestamine](14-screenshots-recording.md).
+Ekraanisalvestuste puhul küsib kiirklahv esmalt, millist heli sa tahad, seejärel alustab salvestamist. Peatamiseks vajuta seda uuesti. Üksikasju vaata [ekraanipildid ja salvestamine](14-screenshots-recording.md) alt.
 
-Kõik hõivevalikud on kättesaadavad ka Omarchy menüüs (`Super + Space`) _Trigger > Capture_ alt.
+Kõik jäädvustamisvalikud on kättesaadavad ka Omarchy menüüs (`Super + Space`) _Trigger > Capture_ all.
 
 ## Teavitused
 
 | Kiirklahv                  | Funktsioon              |
 | ----------------------- | --------------------- |
-| `Super + ,` | Toimi viimase teavitusega: ava see või vajuta selle ainsat nuppu, vali selle valikute hulgast või eemalda see, kui sellel valikuid pole  |
-| `Super + Shift + ,` | Eemalda kõik teavitused |
-| `Super + Ctrl + ,` | Juhi teavitusi klaviatuuriga  |
-| `Super + Alt + ,` | Eemalda viimane teavitus  |
-| `Super + Shift + Alt + ,` | Ava teavituste ajalugu  |
-| `Super + Ctrl + Alt + ,` | Lülita teavituste vaigistamist  |
+| `Super + ,` | Viimase teavitusega toimimine: selle avamine või ainsa nupu vajutamine, selle valikute hulgast valimine või selle eiramine, kui valikuid pole  |
+| `Super + Shift + ,` | Kõigi teavituste eiramine |
+| `Super + Ctrl + ,` | Teavituste juhtimine klaviatuuriga  |
+| `Super + Alt + ,` | Viimase teavituse eiramine  |
+| `Super + Shift + Alt + ,` | Teavituste ajaloo avamine  |
+| `Super + Ctrl + Alt + ,` | Teavituste vaigistamise lülitamine  |
 
 ## Stiil
 
 | Kiirklahv                  | Funktsioon              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + T` | Vali uus teema (ka `Super + Ctrl + Shift + Space`) |
-| `Super + Ctrl + W` | Vali teema taust (ka `Super + Ctrl + Space`) |
-| `Super + Backspace` | Lülita akna läbipaistvust |
-| `Super + Ctrl + Backspace` | Lülita ühe akna ruudukujulist kuvasuhet |
+| `Super + Ctrl + T` | Uue teema valimine (ka `Super + Ctrl + Shift + Space`) |
+| `Super + Ctrl + W` | Teema tausta valimine (ka `Super + Ctrl + Space`) |
+| `Super + Backspace` | Akna läbipaistvuse lülitamine |
+| `Super + Ctrl + Backspace` | Ühe akna ruudukujulise kuvasuhte lülitamine |
 
-Lisa oma taustapildid Omarchy menüüs _Install > Style > Background_ kaudu.
+Lisa oma taustapilte Omarchy menüüs _Appearance > Background > Install_ abil.
 
-Kõik stiilivalikud on kättesaadavad ka Omarchy menüüs (`Super + Space`) _Appearance_ alt.
+Kõik stiilivalikud on kättesaadavad ka Omarchy menüüs (`Super + Space`) _Appearance_ all.
 
 ## Lülitid
 
 | Kiirklahv                  | Funktsioon              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + I` | Lülita jõudeolekul lukustamist |
-| `Super + Ctrl + Delete` | Lülita sülearvuti ekraan sisse ja välja |
-| `Super + Ctrl + Alt + Delete` | Lülita sülearvuti ekraani peegeldamist |
-| `Super + Shift + Space` | Lülita ülemist riba  |
-| `Shift + Play` | Vaheta järgmisele meediaallikale |
-| `Super + Shift + Backspace` | Lülita aknavahesid |
-| `Super + Ctrl + Alt + F` | Lülita täisekraani töölauda (ülemine riba + aknavahed) |
+| `Super + Ctrl + I` | Jõudeolekul lukustamise lülitamine |
+| `Super + Ctrl + Delete` | Sülearvuti ekraani sisse-/väljalülitamine |
+| `Super + Ctrl + Alt + Delete` | Sülearvuti ekraani peegeldamise lülitamine |
+| `Super + Shift + Space` | Ülemise riba lülitamine  |
+| `Shift + Play` | Järgmisele meediaallikale lülitumine |
+| `Super + Shift + Backspace` | Aknavahede lülitamine |
+| `Super + Ctrl + Alt + F` | Täisekraan-töölaua lülitamine (ülemine riba + aknavahed) |
 
 ## Meeldetuletused
 
 | Kiirklahv                  | Funktsioon              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + R` | Määra meeldetuletus  |
-| `Super + Ctrl + Alt + R` | Vaata kõiki meeldetuletusi  |
-| `Super + Ctrl + Shift + R` | Tühjenda kõik meeldetuletused  |
+| `Super + Ctrl + R` | Meeldetuletuse seadmine  |
+| `Super + Ctrl + Alt + R` | Kõigi meeldetuletuste vaatamine  |
+| `Super + Ctrl + Shift + R` | Kõigi meeldetuletuste tühjendamine  |
 
 ## Teated
 
 | Kiirklahv                  | Funktsioon              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + Alt + T` | Näita aega teavitusena  |
-| `Super + Ctrl + Alt + B` | Näita akut teavitusena  |
-| `Super + Ctrl + Alt + W` | Lülita ilma teavitusena  |
+| `Super + Ctrl + Alt + T` | Kellaaja kuvamine teavitusena  |
+| `Super + Ctrl + Alt + B` | Aku kuvamine teavitusena  |
+| `Super + Ctrl + Alt + W` | Ilma kuvamise lülitamine teavitusena  |
 
 ## Tmux
 
-Enamik Tmuxi kiirklahve algab eesliiteklahviga: vajuta seda, lase lahti, seejärel vajuta järgmist klahvi. Eesliide on `Ctrl + Space` (töötab ka `Ctrl + B`). Saad neid kiirklahve muuta failis `~/.config/tmux/tmux.conf`. Mis Tmux on, vaata [terminal](25-terminal.md#tmux).
+Enamik Tmuxi kiirklahve algab eesliiteklahviga: vajuta seda, lase lahti, seejärel vajuta järgmist klahvi. Eesliide on `Ctrl + Space` (töötab ka `Ctrl + B`). Neid kiirklahve saad muuta failis `~/.config/tmux/tmux.conf`. Mis Tmux on, vaata [terminal](25-terminal.md#tmux) alt.
 
 ### Paanid
 
 | Kiirklahv                  | Funktsioon              |
 | ----------------------- | --------------------- |
-| `Prefix + v` | Jaga paan kõrvale (vertikaalne) |
-| `Prefix + h` | Jaga paan alla (horisontaalne) |
-| `Prefix + x` | Sulge paan |
-| `Prefix + z` | Lülita paani suumi (täisekraan) |
-| `Alt + Return` | Jaga paan alla (ilma eesliiteta) |
-| `Alt + Shift + Return` | Jaga paan kõrvale (ilma eesliiteta) |
-| `Alt + Escape` | Sulge paan (ilma eesliiteta) |
-| `Ctrl + Alt + Arrows` | Liigu paanide vahel |
-| `Ctrl + Alt + Shift + Arrows` | Muuda paanide suurust |
+| `Prefix + v` | Paani jagamine kõrvale (vertikaalselt) |
+| `Prefix + h` | Paani jagamine alla (horisontaalselt) |
+| `Prefix + x` | Paani sulgemine |
+| `Prefix + z` | Paani suumi lülitamine (täisekraan) |
+| `Alt + Return` | Paani jagamine alla (ilma eesliiteta) |
+| `Alt + Shift + Return` | Paani jagamine kõrvale (ilma eesliiteta) |
+| `Alt + Escape` | Paani sulgemine (ilma eesliiteta) |
+| `Ctrl + Alt + Arrows` | Paanide vahel liikumine |
+| `Ctrl + Alt + Shift + Arrows` | Paanide suuruse muutmine |
 
 ### Aknad
 
 | Kiirklahv                  | Funktsioon              |
 | ----------------------- | --------------------- |
 | `Prefix + c` | Uus aken |
-| `Prefix + k` | Sulge aken |
-| `Prefix + r` | Nimeta aken ümber |
-| `Alt + 1-9` | Mine kindlasse aknasse |
-| `Alt + Arrow Left/Right` | Liigu akende vahel |
-| `Alt + Shift + Arrow Left/Right` | Liiguta akent vasakule ja paremale |
+| `Prefix + k` | Akna sulgemine |
+| `Prefix + r` | Akna ümbernimetamine |
+| `Alt + 1-9` | Konkreetsele aknale minek |
+| `Alt + Arrow Left/Right` | Akende vahel liikumine |
+| `Alt + Shift + Arrow Left/Right` | Akna teisaldamine vasakule/paremale |
 
 ### Seansid
 
 | Kiirklahv                  | Funktsioon              |
 | ----------------------- | --------------------- |
 | `Prefix + C` | Uus seanss |
-| `Prefix + K` | Sulge seanss |
-| `Prefix + R` | Nimeta seanss ümber |
+| `Prefix + K` | Seansi sulgemine |
+| `Prefix + R` | Seansi ümbernimetamine |
 | `Prefix + N` | Järgmine seanss |
 | `Prefix + P` | Eelmine seanss |
-| `Alt + Arrow Up/Down` | Liigu seansside vahel |
-| `Prefix + s` | Loetle seansid |
-| `Prefix + d` | Eemaldu seansist |
+| `Alt + Arrow Up/Down` | Seansside vahel liikumine |
+| `Prefix + s` | Seansside loetlemine |
+| `Prefix + d` | Seansist lahtiühendamine |
 
 ### Kopeerimisrežiim (vi-stiilis)
 
 | Kiirklahv                  | Funktsioon              |
 | ----------------------- | --------------------- |
-| `Prefix + [` | Sisene kopeerimisrežiimi |
-| `v` | Alusta valikut (kopeerimisrežiimis) |
-| `y` | Kopeeri valik (kopeerimisrežiimis) |
+| `Prefix + [` | Kopeerimisrežiimi sisenemine |
+| `v` | Valiku alustamine (kopeerimisrežiimis) |
+| `y` | Valiku kopeerimine (kopeerimisrežiimis) |
 
 ### Üldine
 
 | Kiirklahv                  | Funktsioon              |
 | ----------------------- | --------------------- |
-| `Prefix + q` | Laadi konfiguratsioon uuesti |
-| `Prefix + ?` | Näita Tmuxi kiirklahve |
+| `Prefix + q` | Konfiguratsiooni uuesti laadimine |
+| `Prefix + ?` | Tmuxi kiirklahvide kuvamine |
 | `Prefix + :` | Käsuviip |
 
 ### Tmuxi paigutusfunktsioonid
 
-Neid funktsioone tuleb käitada Tmuxi seansi sees. Milline igaüks välja näeb, vaata [Tmuxi paigutusfunktsioonid](25-terminal.md#tmux-layout-functions).
+Neid funktsioone tuleb käivitada Tmuxi seansi sees. Kuidas igaüks neist välja näeb, vaata [Tmuxi paigutusfunktsioonid](25-terminal.md#tmux-layout-functions) alt.
 
 | Käsk | Funktsioon |
 | ------- | -------- |
-| `tdl <ai> [<second_ai>]` | Loo arenduspaigutus redaktori, AI ja terminaliga |
-| `tdlm <ai> [<second_ai>]` | Loo arenduspaigutus iga alamkataloogi kohta |
-| `tds` | Loo arendusruut redaktori, diffi jälgija, terminali ja opencode'iga |
-| `tsl <count> <command>` | Loo mitme paaniga parvepaigutus |
+| `tdl <ai> [<second_ai>]` | Arenduspaigutuse loomine redaktori, AI ja terminaliga |
+| `tdlm <ai> [<second_ai>]` | Arenduspaigutuse loomine iga alamkataloogi jaoks |
+| `tds` | Arendusruudu loomine redaktori, erinevuste jälgija, terminali ja opencode'iga |
+| `tsl <count> <command>` | Mitme paaniga sülemipaigutuse loomine |
 
-## Ghostty Terminal
+## Ghostty terminal
 
-Ghostty on üks [terminalidest](25-terminal.md), mille saad installida Omarchy menüüs _Install > Terminal_ kaudu.
+Ghostty on üks [terminalidest](25-terminal.md), mille saad installida Omarchy menüüs _Install > Terminal_ abil.
 
 | Kiirklahv                  | Funktsioon              |
 | ----------------------- | --------------------- |
-| `Ctrl + Shift + E` | Uus jaotus alla |
-| `Ctrl + Shift + O` | Uus jaotus kõrvale |
-| `Ctrl + Alt + Arrows` | Liigu jaotuste vahel |
-| `Super + Ctrl + Shift + Arrows` | Muuda jaotuse suurust 10 rea võrra |
-| `Super + Ctrl + Shift + Alt + Arrows` | Muuda jaotuse suurust 100 rea võrra |
+| `Ctrl + Shift + E` | Uus jaotus all |
+| `Ctrl + Shift + O` | Uus jaotus kõrval |
+| `Ctrl + Alt + Arrows` | Jaotuste vahel liikumine |
+| `Super + Ctrl + Shift + Arrows` | Jaotuse suuruse muutmine 10 rea võrra |
+| `Super + Ctrl + Shift + Alt + Arrows` | Jaotuse suuruse muutmine 100 rea võrra |
 | `Ctrl + Shift + T` | Uus vahekaart  |
-| `Ctrl + Shift + Arrows` | Liigu vahekaartide vahel |
-| `Alt + Numbers` | Mine kindlasse vahekaarti |
-| `Shift + Pg Up/Down` | Keri ajalugu |
-| `Ctrl + Left mouse` | Ava link brauseris |
+| `Ctrl + Shift + Arrows` | Vahekaartide vahel liikumine |
+| `Alt + Numbers` | Konkreetsele vahekaardile minek |
+| `Shift + Pg Up/Down` | Ajaloo kerimine |
+| `Ctrl + Left mouse` | Lingi avamine brauseris |
 
 ## Failihaldur
 
 | Kiirklahv              | Funktsioon                       |
 | ------------------- | ------------------------------ |
-| `Ctrl + L`            | Mine teele                     |
-| `Space`               | Vaata faili eelvaadet (nooled navigeerivad) |
-| `Alt + Up`       | Mine üles ülemkausta        |
+| `Ctrl + L`            | Teele minek                     |
+| `Space`               | Faili eelvaade (nooled navigeerivad) |
+| `Alt + Up`       | Ülemkausta minek        |
 
-## Neovim (w/ lazyvim)
+## Neovim (koos lazyvimiga)
 
 ### Navigeerimine
 
 | Kiirklahv                   | Funktsioon                        |
 | ------------------------ | ------------------------------- |
-| `Space`                    | Näita käsuvalikuid            |
-| `Space Space`              | Ava fail hägusa otsinguga      |
-| `Space E`                  | Lülita külgriba                  |
-| `Space G G`                | Näita giti juhtelemente               |
-| `Space S G`                | Otsi faili sisust             |
-| `Ctrl + W W`               | Hüppa külgriba ja redaktori vahel |
-| `Ctrl + Left/right arrow`  | Muuda külgriba suurust          |
-| `Shift + H`                      | Mine vasakpoolsele failivahekaardile             |
-| `Shift + L`                      | Mine parempoolsele failivahekaardile            |
-| `Space B D`                | Sulge failivahekaart                  |
+| `Space`                    | Käsuvalikute kuvamine            |
+| `Space Space`              | Faili avamine hägusotsinguga      |
+| `Space E`                  | Külgriba lülitamine                  |
+| `Space G G`                | Giti juhtnuppude kuvamine               |
+| `Space S G`                | Faili sisu otsimine             |
+| `Ctrl + W W`               | Külgriba ja redaktori vahel hüppamine |
+| `Ctrl + Left/right arrow`  | Külgriba suuruse muutmine          |
+| `Shift + H`                      | Vasakpoolsele failivahekaardile minek             |
+| `Shift + L`                      | Parempoolsele failivahekaardile minek            |
+| `Space B D`                | Failivahekaardi sulgemine                  |
 
 ### Külgribal olles
 
 | Kiirklahv                   | Funktsioon                        |
 | ------------------------ | ------------------------------- |
-| `A`                        | Lisa uus fail ülemkataloogi      |
-| `Shift + A`                | Lisa uus alamkataloog ülemkataloogi    |
-| `D`                        | Kustuta esiletõstetud fail või kataloog     |
-| `M`                        | Liiguta esiletõstetud faili või kataloogi       |
-| `R`                        | Nimeta esiletõstetud fail või kataloog ümber     |
-| `?`                        | Näita kõigi käskude abi      |
+| `A`                        | Uue faili lisamine ülemkataloogi      |
+| `Shift + A`                | Uue alamkataloogi lisamine ülemkataloogi    |
+| `D`                        | Esiletõstetud faili/kataloogi kustutamine     |
+| `M`                        | Esiletõstetud faili/kataloogi teisaldamine       |
+| `R`                        | Esiletõstetud faili/kataloogi ümbernimetamine     |
+| `?`                        | Kõigi käskude abi kuvamine      |
 
-[Vaata kõiki Neovimi kiirklahve, mille LazyVim seadistab](https://www.lazyvim.org/keymaps).
+[Vt kõiki Neovimi kiirklahve, mille LazyVim seadistab](https://www.lazyvim.org/keymaps).
 
-## Kiired emojid
+## Kiiremojid
 
-Saad kasutada `Super + Ctrl + E`, et näidata täielikku emoji valijat, mis trükib sinu valiku otse rakendusse, milles sa oled, või saad kasutada neid kiirjuurdepääsu valikuid. Vajuta `Shift + CapsLock`, lase lahti, seejärel trüki kaks järgnevat klahvi.
+Täieliku emojivalija kuvamiseks, mis trükib sinu valiku otse rakendusse, milles oled, võid kasutada `Super + Ctrl + E`, või võid kasutada neid kiirpääsuvalikuid. Vajuta `Shift + CapsLock`, lase lahti, seejärel trüki kaks järgnevat klahvi.
 
 | Kiirklahv       | EM | Vihje       |
 | ------------ | -- | ---------- |
@@ -440,29 +440,29 @@ Saad kasutada `Super + Ctrl + E`, et näidata täielikku emoji valijat, mis trü
 | `Shift + CapsLock M H` | ❤️ | süda      |
 | `Shift + CapsLock M Y` | 👍 | jah        |
 | `Shift + CapsLock M N` | 👎 | ei         |
-| `Shift + CapsLock M F` | 🖕 | vittu       |
+| `Shift + CapsLock M F` | 🖕 | fuck       |
 | `Shift + CapsLock M W` | 🤞 | soov       |
 | `Shift + CapsLock M R` | 🤘 | rokk       |
 | `Shift + CapsLock M K` | 😘 | suudlus       |
-| `Shift + CapsLock M E` | 🙄 | silmade pööritamine    |
-| `Shift + CapsLock M I` | 😉 | silmapilgutus       |
+| `Shift + CapsLock M E` | 🙄 | silmapööritus    |
+| `Shift + CapsLock M I` | 😉 | silmapilk       |
 | `Shift + CapsLock M P` | 🙏 | palve |
-| `Shift + CapsLock M D` | 🤤 | ilastamine      |
+| `Shift + CapsLock M D` | 🤤 | ila      |
 | `Shift + CapsLock M M` | 💰 | raha      |
 | `Shift + CapsLock M X` | 🎉 | xellebrate |
 | `Shift + CapsLock M 1` | 💯 | 100%       |
-| `Shift + CapsLock M T` | 🥂 | toost      |
+| `Shift + CapsLock M T` | 🥂 | tervitusjook      |
 | `Shift + CapsLock M O` |👌 | ok |
 | `Shift + CapsLock M G` |👋 | tervitus |
 | `Shift + CapsLock M A` |💪 | käsivars |
-| `Shift + CapsLock M B` |🤯 | plahvatav |
+| `Shift + CapsLock M B` |🤯 | puhumine |
 
 ## Kiirtäiendused
 
 | Kiirklahv       | Täiendus       |
 | ------------ |  ---------- |
-| `Shift + CapsLock Space Space` | — (mdash)   |
+| `Shift + CapsLock Space Space` | — (pikk mõttekriips)   |
 | `Shift + CapsLock Space N` | Sinu nimi (nagu seadistamisel sisestatud)  |
-| `Shift + CapsLock Space E` | Sinu e-posti aadress (nagu seadistamisel sisestatud)  |
+| `Shift + CapsLock Space E` | Sinu e-post (nagu seadistamisel sisestatud)  |
 
-Saad enda omi lisada, muutes faili `~/.XCompose`, seejärel käitades terminalis `omarchy restart xcompose`, et muudatused rakenduksid.
+Saad enda omi juurde lisada, muutes faili `~/.XCompose`, seejärel käivitades terminalis `omarchy restart xcompose`, et muudatused kasutusele võetaks.

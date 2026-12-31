@@ -42,6 +42,11 @@
             "description": "GPU screen recorder status"
           },
           {
+            "value": "Dictation",
+            "label": "Dictation",
+            "description": "Shows while dictation is listening"
+          },
+          {
             "value": "RemoteSession",
             "label": "Remote session",
             "description": "Warning while someone is connected through gliff"

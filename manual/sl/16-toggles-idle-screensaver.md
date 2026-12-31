@@ -1,38 +1,38 @@
 # Preklopi, nedejavnost in ohranjevalnik zaslona
 
-Veliko stvari, ki jih spreminjate iz dneva v dan, v resnici ni nastavitev. Je način, ki ga vklopite za eno uro in nato spet izklopite: nočna svetloba, ko delate pozno, ne moti, ko predstavljate, ostanite budni, ko nekaj gledate. Omarchy jim pravi preklopi in vsi delujejo na enak način: bližnjica, vnos v meniju in ukaz, vsi zadenejo isto stikalo.
+Veliko tega, kar spreminjaš iz dneva v dan, pravzaprav ni nastavitev. Je način, ki ga vklopiš za eno uro in nato spet izklopiš: nočna luč, ko delaš pozno, ne moti, ko predstavljaš, ostani buden, ko nekaj gledaš. Omarchy tem pravi preklopi in vsi delujejo na enak način: bližnjica na tipkovnici, vnos v meniju in ukaz, vsi zadenejo isto stikalo.
 
-To poglavje pokriva tudi, kaj se zgodi, ko se odmaknete: ohranjevalnik zaslona, zaklepanje ob nedejavnosti in zaklenjeni zaslon.
+To poglavje pokriva tudi, kaj se zgodi, ko se umakneš: ohranjevalnik zaslona, zaklepanje ob nedejavnosti in zaklenjeni zaslon.
 
 ### Meni preklopov
 
-`Super + Ctrl + O` neposredno odpre _Sprožilec > Preklop_, ali pa tja pridete iz menija Omarchy (`Super + Space`). Stikala za videz namizja so zraven, pod _Videz_.
+`Super + Ctrl + O` odpre neposredno _Trigger > Toggle_, ali pa tja prideš iz menija Omarchy (`Super + Space`). Stikala za videz namizja so zraven, pod _Appearance_.
 
-Iz terminala so ista stikala `omarchy toggle <thing>`. Zaženite samo `omarchy toggle`, da vidite celotno skupino.
+Iz terminala so ista stikala `omarchy toggle <thing>`. Zaženi samo `omarchy toggle`, da vidiš celotno skupino.
 
 | Preklop | Bližnjica | Ukaz |
 | ------ | ------ | ------- |
-| Nočna svetloba | — | `omarchy toggle nightlight` |
+| Nočna luč | — | `omarchy toggle nightlight` |
 | Utišanje obvestil | `Super + Ctrl + Alt + ,` | `omarchy toggle notification silencing` |
-| Ostanite budni (brez zaklepanja ob nedejavnosti) | `Super + Ctrl + I` | `omarchy toggle idle` |
-| Zajem ob sesutju | — | `omarchy toggle crash-capture` |
+| Ostani buden (brez zaklepanja ob nedejavnosti) | `Super + Ctrl + I` | `omarchy toggle idle` |
+| Zajemanje sesutij | — | `omarchy toggle crash-capture` |
 | Ohranjevalnik zaslona | — | `omarchy toggle screensaver` |
-| [Herdr](https://herdr.dev) sinhronizacija teme | — | `omarchy toggle theme sync` |
+| Sinhronizacija teme [Herdr](https://herdr.dev) | — | `omarchy toggle theme sync` |
 | Zgornja vrstica | `Super + Shift + Space` | `omarchy toggle bar` |
-| Celozaslonsko namizje (brez vrstice, brez vrzeli) | `Super + Ctrl + Alt + F` | `omarchy toggle fullscreen desktop` |
+| Namizje na cel zaslon (brez vrstice, brez vrzeli) | `Super + Ctrl + Alt + F` | `omarchy toggle fullscreen desktop` |
 | Animacije, zameglitev in sence | — | `omarchy toggle animations` |
 | Sledilna ploščica | tipka `Touchpad Toggle` | `omarchy device touchpad` |
 | Zaslon na dotik | — | `omarchy device touchscreen` |
 | Začasna zaustavitev | — | `omarchy toggle suspend` |
 | Hibridni GPU | — | `omarchy device gpu hybrid` |
 
-Stikala za sledilno ploščico, zaslon na dotik in hibridni GPU so pod _Sprožilec > Strojna oprema_ (`Super + Ctrl + H`) in ne pod Preklop, saj se prikažejo le, ko to strojno opremo dejansko imate. Sledilna ploščica ali zaslon na dotik, ki ju izklopite, ostaneta izklopljena tudi po ponovnem zagonu.
+Stikala za sledilno ploščico, zaslon na dotik in hibridni GPU so pod _Trigger > Hardware_ (`Super + Ctrl + H`) in ne pod Toggle, saj se prikažejo le, ko to strojno opremo dejansko imaš. Sledilna ploščica ali zaslon na dotik, ki ju izklopiš, ostaneta izklopljena tudi po ponovnem zagonu.
 
-_Videz_ vsebuje zgornjo vrstico (pod _Menijska vrstica_) in animacije ter nekaj stvari, ki niso ukazi `omarchy toggle`, a se obnašajo enako: odstotek baterije v zgornji vrstici, privzeta postavitev delovnih prostorov in pod _Okna_ vrzeli med okni (`Super + Shift + Backspace`) ter kvadratno razmerje stranic pri 1 oknu (`Super + Ctrl + Backspace`).
+V _Appearance_ so zgornja vrstica (pod _Menu Bar_) in animacije ter nekaj stvari, ki niso ukazi `omarchy toggle`, a se obnašajo enako: odstotek baterije v zgornji vrstici, privzeta postavitev delovnih površin ter pod _Windows_ vrzeli med okni (`Super + Shift + Backspace`) in kvadratno razmerje stranic pri enem oknu (`Super + Ctrl + Backspace`).
 
-Ko namizje nima GPU za risanje in mora namesto tega risati s CPU, kot na računalnikih Mac, katerih GPU še ni podprt, v večini virtualnih strojev ali ko se grafični gonilnik ne naloži, Omarchy za to sejo izklopi animacije, zameglitev in sence ter vam to enkrat pove z obvestilom. _Videz > Animacije vklopljene_ jih vrne nazaj, Omarchy pa si to zapomni tudi za poznejše seje.
+Ko namizje nima GPU za risanje in mora namesto tega risati s CPU, kot na Macih, katerih GPU še ni podprt, v večini virtualnih strojev ali ko se grafični gonilnik ne naloži, Omarchy za to sejo izklopi animacije, zameglitev in sence in ti to enkrat pove z obvestilom. _Appearance > Animations On_ jih prinese nazaj in Omarchy si to zapomni tudi za poznejše seje.
 
-Če želite preklop preveriti iz skripta, uporabite `omarchy toggle enabled`, ki odgovori s svojo izhodno kodo:
+Če želiš preklop preveriti iz skripte, uporabi `omarchy toggle enabled`, ki odgovori s svojo izhodno kodo:
 
 ```bash
 omarchy toggle enabled screensaver-off && echo "screensaver is off"
@@ -42,13 +42,13 @@ Večina preklopov je datoteka z zastavico pod `~/.local/state/omarchy/toggles/`.
 
 ### Kazalniki v zgornji vrstici
 
-Ko je način vklopljen, dobite majhen glif na sredini zgornje vrstice poleg ure. Kliknite ga, da način spet izklopite. Glejte [kazalniki](09-the-top-bar.md#indicators) za to, kaj pomeni posamezen in kako jih ohraniti vedno vidne.
+Ko je način vklopljen, dobiš majhen glif na sredini zgornje vrstice ob uri. Klikni ga, da način spet izklopiš. Glej [kazalniki](09-the-top-bar.md#indicators) za to, kaj pomeni vsak od njih in kako jih obdržati vedno vidne.
 
-### Nočna svetloba
+### Nočna luč
 
-Nočna svetloba zaslon segreje na 4000K, ponovni preklop pa ga vrne na 6500K. Preklopite jo iz menija preklopov (`Super + Ctrl + O`) ali z `omarchy toggle nightlight`. Poganja jo program hyprsunset, ki ga preklop za vas zažene, če še ne teče.
+Nočna luč segreje zaslon na 4000K, ponovni preklop pa ga vrne na 6500K. Preklopi jo iz menija preklopov (`Super + Ctrl + O`) ali z `omarchy toggle nightlight`. Poganja jo program, imenovan hyprsunset, ki ga preklop zažene zate, če še ne teče.
 
-Privzeto zaslon ostane nedotaknjen, dokler ne zahtevate topline. Če želite, da se preklaplja po uri, odprite _Nastavitve > Konfiguracija > Hyprsunset_ in profil zamenjajte s časovnim profilom:
+Privzeto zaslon ostane nedotaknjen, dokler ne zahtevaš topline. Če želiš raje, da se preklaplja po uri, odpri _Setup > Config > Hyprsunset_ in profil zamenjaj s časovnim profilom:
 
 ```
 profile {
@@ -57,15 +57,15 @@ profile {
 }
 ```
 
-Nato hyprsunset zaženite ob prijavi tako, da v `~/.config/hypr/autostart.lua` dodate `o.launch_on_start("hyprsunset")`. Par 4000K/6500K, ki ga uporablja preklop, je fiksen, zato je _Nastavitve > Konfiguracija > Hyprsunset_ tudi kraj, kamor greste, če želite drugačno temperaturo.
+Nato zaženi hyprsunset ob prijavi tako, da v `~/.config/hypr/autostart.lua` dodaš `o.launch_on_start("hyprsunset")`. Par 4000K/6500K, ki ga uporablja preklop, je fiksen, zato je _Setup > Config > Hyprsunset_ tudi kraj, kamor greš, če želiš drugačno temperaturo.
 
 ### Ne moti
 
-`Super + Ctrl + Alt + ,` utiša obvestila, prekrižani kazalnik zvonca pa je v zgornji vrstici, dokler je vklopljeno. Nič se ne izgubi: utišana obvestila se zadržijo, `Super + Shift + Alt + ,` pa zadnjih nekaj vrne na zaslon. Glejte [utišanje obvestil](12-notices.md#silencing-notifications) za to, kaj še vedno pride skozi.
+`Super + Ctrl + Alt + ,` utiša obvestila in medtem ko je vklopljeno, v zgornji vrstici sedi kazalnik prečrtanega zvonca. Nič se ne izgubi: utišana obvestila se zadržijo in `Super + Shift + Alt + ,` zadnjih nekaj vrne nazaj na zaslon. Glej [utišanje obvestil](12-notices.md#silencing-notifications) za to, kaj še vedno pride skozi.
 
 ### Nedejavnost
 
-Ko stroj prenehate uporabljati, se ohranjevalnik zaslona zažene po dveh minutah in pol, zaslon pa se zaklene po petih. Časovna razporeda sta blok `idle` na najvišji ravni v `~/.config/omarchy/shell.json`:
+Ko prenehaš uporabljati stroj, se ohranjevalnik zaslona zažene po dveh minutah in pol, zaslon pa se zaklene po petih. Časovni nastavitvi sta blok `idle` na najvišji ravni v `~/.config/omarchy/shell.json`:
 
 ```json
 {
@@ -77,26 +77,32 @@ Ko stroj prenehate uporabljati, se ohranjevalnik zaslona zažene po dveh minutah
 }
 ```
 
-Obe številki sta sekundi, šteti od trenutka, ko ste postali nedejavni, ne ena od druge. S privzetimi vrednostmi torej zaklenjeni zaslon prevzame pri petih minutah, ne glede na to, ali se je ohranjevalnik zaslona zagnal ali ne. Datoteko shranite in lupina nove časovne razporede prevzame takoj.
+Obe številki sta sekundi, šteti od trenutka, ko si postal nedejaven, in ne ena od druge. Tako s privzetimi nastavitvami zaklenjeni zaslon prevzame pri petih minutah, ne glede na to, ali je ohranjevalnik zaslona tekel ali ne. Shrani datoteko in lupina nove časovne nastavitve prevzame takoj.
 
-Če ohranjevalnik zaslona zavrnete pred rokom za zaklepanje, to šteje kot dejavnost in čakajoče zaklepanje se prekliče. Ne boste zaklenjeni zato, ker ste pogledali na svoj stroj.
+Če ohranjevalnik zaslona odpraviš pred rokom za zaklepanje, to šteje kot dejavnost in čakajoče zaklepanje se prekliče. Ne bo te zaklenilo ven zgolj zato, ker si pogledal na svoj stroj.
 
-Če želite zaklepanje ob nedejavnosti popolnoma ustaviti, `Super + Ctrl + I` (ali `omarchy toggle idle`) vklopi ostanite budni, v zgornji vrstici pa se prikaže kazalnik skodelice kave. Tega pritisnete pred dolgo predstavitvijo ali gradnjo, ki jo želite gledati. Pritisnite ga znova, da se vrnete v običajno stanje. `omarchy toggle idle status` trenutno stanje izpiše kot JSON, če ga potrebujete iz skripta.
+Če želiš zaklepanje ob nedejavnosti povsem ustaviti, `Super + Ctrl + I` (ali `omarchy toggle idle`) vklopi ostani buden in v zgornji vrstici se prikaže kazalnik skodelice kave. Tega pritisni pred dolgo predstavitvijo ali gradnjo, ki jo želiš spremljati. Pritisni ga znova, da se vrneš v običajno stanje. `omarchy toggle idle status` izpiše trenutno stanje kot JSON, če ga potrebuješ iz skripte.
 
-Tu gre za zaklepanje in ohranjevalnik zaslona, ne za napajanje. Začasna zaustavitev in hibernacija imata svojo nastavitev v [spanje sistema](37-system-sleep.md).
+Tu gre za zaklepanje in ohranjevalnik zaslona, ne za napajanje. Začasna zaustavitev in mirovanje imata svojo nastavitev v [spanje sistema](37-system-sleep.md).
 
 ### Ohranjevalnik zaslona
 
-Ohranjevalnik zaslona v Omarchy je umetnost ASCII, ki teče skozi naključne učinke besedila, en primerek na monitor. Katera koli tipka, klik, pomik ali premik miške ga zapre.
+Ohranjevalnik zaslona v Omarchy je umetnost ASCII, ki teče skozi naključne besedilne učinke, en primerek na monitor. Zapre ga vsaka tipka, klik, drsenje ali premik miške.
 
-Na zahtevo ga lahko zaženete iz _Sistem > Ohranjevalnik zaslona_ (`Super + Esc` odpre meni Sistem), ki ga vsili navzgor, tudi če ste ohranjevalnik zaslona ob nedejavnosti izklopili. Privzeto nima svoje bližnjice.
+Zaženeš ga lahko na zahtevo iz _System > Screensaver_ (`Super + Esc` odpre meni System), kar ga prisilno prikaže, tudi če si ohranjevalnik zaslona ob nedejavnosti izklopil. Privzeto nima lastne bližnjice.
 
-`omarchy toggle screensaver` izklopi tistega ob nedejavnosti, če želite iti naravnost od dela do zaklenjenega stanja.
+`omarchy toggle screensaver` izklopi tistega ob nedejavnosti, če želiš raje iti naravnost od dela do zaklenjenega stanja.
 
-Logotip, ki ga riše, lahko spremenite pod _Videz > Prepoznavna podoba > Ohranjevalnik zaslona_. Naložite png ali svg in Omarchy bo to pretvoril v ASCII. Glejte [prepoznavna podoba](42-branding.md).
+Logotip, ki ga riše, lahko spremeniš pod _Appearance > Branding > Screensaver_. Naloži png ali svg in Omarchy ju pretvori v ASCII. Glej [blagovna podoba](42-branding.md).
+
+Tisti se imenuje Terminal Effects in je privzeti, ni pa edini. Izberi _Medusa_ pod _Appearance > Screensaver_ za prosojne meduze, ki plavajo proti svetlobi, v barvah tvoje teme. Ko enega izbereš, se takoj prikaže.
+
+_Install_ pod seznamom doda enega iz repozitorija git (`omarchy screensaver install <url>`), _Update_ in _Remove_ pa se prikažeta, ko imaš kakšnega svojega. Ali pa naj ti ga tvoj agent naredi iz nič: prosi za leteče opekače, zvezdno polje ali kar koli, česar se prijetno spominjaš, in skill omarchy-make-screensaver poskrbi od tam naprej. Ohranjevalnik zaslona, ki ga je naredil nekdo drug, je koda, ki teče na tvojem stroju, kot [vtičnik](46-shell-plugins.md), zato nameščaj od ljudi, ki jim zaupaš. Na stroju brez GPU za risanje, kot je večina virtualnih strojev, Omarchy prikaže Terminal Effects, ne glede na to, kaj si izbral.
 
 ### Zaklenjeni zaslon
 
-`Super + Ctrl + L` zaklene stroj. To zažene zaklenjeni zaslon iz lupine Omarchy, zatemni zaslon, vašo postavitev tipkovnice ponastavi na prvo, da gesla ne tipkate v napačni abecedi, in, če ga imate zagnanega, na poti ven zaklene 1Password.
+`Super + Ctrl + L` zaklene stroj. To zažene zaklenjeni zaslon iz lupine Omarchy, zatemni zaslon, ponastavi postavitev tipkovnice na prvo, da gesla ne tipkaš v napačni abecedi, in, če ga imaš zagnanega, spotoma zaklene 1Password.
 
-Zaklenjeni zaslon sprejme geslo, sprejel pa bo tudi prstni odtis, ko ga nastavite. To in drugi načini avtentikacije so pokriti v [strojna avtentikacija](38-hardware-authentication.md).
+Zaklenjeni zaslon sprejme geslo, sprejel pa bo tudi prstni odtis, ko ga nastaviš. To in druge načine preverjanja pristnosti pokriva [preverjanje pristnosti s strojno opremo](38-hardware-authentication.md).
+
+`omarchy lock screen layout` izbere, kako izgleda: `field` za samo polje za geslo, `clock` za veliko uro čez njega, `corner` za majhno uro v kotu ali `splash` za isti zaslon, ki odklene tvoj pogon. `omarchy lock screen blur off` pusti ozadje ostro in `omarchy-shell lock preview` prikaže rezultat brez zaklepanja. Nekatere teme prinesejo svoj zaklenjeni zaslon in tvoj je nazaj, ko preklopiš na naslednjo temo. Če čez njega izbereš drug videz, `omarchy lock screen layout theme` vrne nazaj tistega od teme.

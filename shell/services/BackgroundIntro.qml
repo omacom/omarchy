@@ -34,6 +34,10 @@ Item {
   // A finished switch whose wallpaper is still hidden or decoding keeps its
   // cover until the wallpaper is on screen, so the fade never reveals a gap.
   property bool themeFinishing: false
+  // A finished switch onto a video while OWE already holds the desktop. The
+  // shell's background stays hidden under the new video too, so it never
+  // turns ready; the cover waits for OWE to show this video instead.
+  property string themeVideo: ""
   // A switch to a still without an intro of its own opens the cover with the
   // same slanted cut as an ordinary background transition, not the intro fade.
   property bool themeCut: false
@@ -48,7 +52,7 @@ Item {
   readonly property var backgroundService: host && host.services ? host.firstPartyServiceFor("omarchy.background") : null
   readonly property bool backgroundActive: !!backgroundService && !backgroundService.suspended
   readonly property bool backgroundReady: backgroundActive && backgroundService.ready !== false
-  readonly property bool startupBackgroundReady: backgroundReady || (backgroundActive && backgroundService.startupReady === true)
+  readonly property bool startupBackgroundReady: backgroundActive && (backgroundService.startupReady ?? backgroundReady)
 
   function finishStartup() {
     if (!cover || !startupSettled) return
@@ -305,14 +309,13 @@ Item {
             Loader {
               id: startupCoverLogo
               active: !root.startupSetupPicture
-              anchors.centerIn: parent
+              anchors.fill: parent
               opacity: startupCoverRoot.logoOpacity
-              layer.enabled: true
-              width: Math.min(810, Math.max(0, parent.width / startupCoverPanel.splashUnit - 80)) * startupCoverPanel.splashUnit
-              height: width * 19 / 81
-              source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Logo.qml")
+              source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Mark.qml")
               onLoaded: {
                 item.color = Qt.binding(() => Commons.Color.splashAccent)
+                item.unit = Qt.binding(() => startupCoverPanel.splashUnit)
+                item.dot = Qt.binding(() => 1 / Hyprland.monitorFor(startupCoverPanel.modelData).scale)
               }
             }
           }
@@ -348,12 +351,14 @@ Item {
     themeShell = shell
     themeOpacity = 1
     themeFinishing = false
+    themeVideo = ""
     themeFallback.restart()
   }
 
   function revealTheme() {
     if (!themeToken && !cover) return
     themeFinishing = false
+    themeVideo = ""
     framePoll.stop()
     frameStatus.consecutiveFailures = 0
     themeFallback.stop()
@@ -379,11 +384,19 @@ Item {
 
   // OWE hands the desktop back to the shell when an intro ends or is cut
   // short, and the new still may still be decoding then.
-  function finishTheme(token, cut) {
+  function finishTheme(token, cut, background) {
     if (token !== themeToken) return
     themeCut = !!cut
-    if (backgroundReady || !backgroundService) revealTheme()
-    else themeFinishing = true
+    if (backgroundReady || !backgroundService) {
+      revealTheme()
+    } else {
+      themeFinishing = true
+      if (!backgroundActive && Util.isVideoPath(background)) {
+        themeVideo = background
+        framePoll.start()
+        if (!frameStatus.running) frameStatus.running = true
+      }
+    }
   }
 
   function themeStatus(token) {
@@ -402,6 +415,7 @@ Item {
 
   function cancelTheme() {
     themeFinishing = false
+    themeVideo = ""
     framePoll.stop()
     frameStatus.consecutiveFailures = 0
     themeFallback.stop()
@@ -513,11 +527,12 @@ Item {
       consecutiveFailures = 0
       try {
         var status = JSON.parse(frameStatusOut.text)
-        if (status.kind === "video" && status.ready && !status.has_transition
-            && ((root.startupPending && !root.themeToken) || status.time_pos > 0)) {
-          if (root.startupPending && !root.themeToken) root.startupVideoShown = true
-          root.revealTheme()
-        }
+        if (status.kind !== "video" || !status.ready || status.has_transition) return
+        var startup = root.startupPending && !root.themeToken
+        // The outgoing video can still be playing, while the selected video can be paused at frame zero.
+        if (root.themeVideo ? status.path !== root.themeVideo : !startup && !(status.time_pos > 0)) return
+        if (startup) root.startupVideoShown = true
+        root.revealTheme()
       } catch (e) {}
     }
   }
