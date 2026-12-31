@@ -2656,6 +2656,130 @@ func TestResolveInRootFollowsLinksBeforeParent(t *testing.T) {
 	}
 }
 
+func TestUKICmdVerifyChecksLoaderDefault(t *testing.T) {
+	tmp := t.TempDir()
+	store := filepath.Join(tmp, "store")
+	top := filepath.Join(tmp, "top")
+	esp := filepath.Join(tmp, "esp")
+	root := filepath.Join(top, "@")
+	os.MkdirAll(filepath.Join(root, "usr/lib/modules/7.4.0-1-omarchy"), 0o755)
+	os.MkdirAll(filepath.Join(store, "images/live"), 0o755)
+	os.MkdirAll(filepath.Join(store, "current"), 0o755)
+	os.MkdirAll(filepath.Join(esp, "EFI/Linux"), 0o755)
+	os.MkdirAll(filepath.Join(esp, "loader"), 0o755)
+
+	os.WriteFile(filepath.Join(tmp, "machine-id"), []byte("0123456789abcdef\n"), 0o644)
+	os.WriteFile(filepath.Join(root, "usr/lib/modules/7.4.0-1-omarchy/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/live/vmlinuz"), []byte("k"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/live/initramfs.img"), []byte("i"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/live/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.4.0-1-omarchy\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+	os.Symlink("../images/live", filepath.Join(store, "current/linux-omarchy"))
+	os.WriteFile(filepath.Join(store, "state"), []byte("preferred=linux-omarchy\nsigning=off\n"), 0o644)
+	os.WriteFile(filepath.Join(esp, "EFI/Linux/omarchy-01234567-live.efi"), []byte("uki"), 0o644)
+
+	loaderConf := filepath.Join(esp, "loader/loader.conf")
+	newSyncer := func(deferDefault bool) (*Syncer, *bytes.Buffer) {
+		var errBuf bytes.Buffer
+		return &Syncer{
+			Store: store, ESP: esp, Boot: esp, Top: top,
+			MachineIDFile: filepath.Join(tmp, "machine-id"),
+			TestMode:      true,
+			DeferDefault:  deferDefault,
+			Stdout:        io.Discard,
+			Stderr:        &errBuf,
+			Runner:        &fakeRunner{handler: func(_ []string, _ string, _ ...string) CmdResult { return CmdResult{} }},
+		}, &errBuf
+	}
+
+	// Missing loader.conf fails verify unless default switching is deferred.
+	s, errBuf := newSyncer(false)
+	if err := s.CmdVerify(); err == nil || !strings.Contains(errBuf.String(), "does not cleanly default to omarchy-01234567-live.efi") {
+		t.Fatalf("expected missing loader.conf failure, err=%v stderr=%q", err, errBuf.String())
+	}
+	sDeferred, errBuf := newSyncer(true)
+	if err := sDeferred.CmdVerify(); err != nil {
+		t.Fatalf("deferred verify should skip loader.conf default check: err=%v stderr=%q", err, errBuf.String())
+	}
+
+	// Stale default fails verify.
+	os.WriteFile(loaderConf, []byte("default omarchy-01234567-old.efi\n"), 0o644)
+	s, errBuf = newSyncer(false)
+	if err := s.CmdVerify(); err == nil || !strings.Contains(errBuf.String(), "does not cleanly default to omarchy-01234567-live.efi") {
+		t.Fatalf("expected stale default failure, err=%v stderr=%q", err, errBuf.String())
+	}
+
+	// Duplicate default lines (including tab-separated) fail verify.
+	for _, content := range []string{
+		"default omarchy-01234567-old.efi\ndefault omarchy-01234567-live.efi\n",
+		"default omarchy-01234567-live.efi\ndefault\tomarchy-01234567-old.efi\n",
+		"default omarchy-01234567-live.efi\n# comment\rdefault auto-windows\n",
+	} {
+		os.WriteFile(loaderConf, []byte(content), 0o644)
+		s, errBuf = newSyncer(false)
+		if err := s.CmdVerify(); err == nil || !strings.Contains(errBuf.String(), "does not cleanly default to omarchy-01234567-live.efi") {
+			t.Fatalf("expected duplicate default failure for %q, err=%v stderr=%q", content, err, errBuf.String())
+		}
+	}
+
+	// Unsupported separators (NBSP or embedded CR) must not satisfy verify.
+	for _, bad := range []string{
+		"default\u00a0omarchy-01234567-live.efi\n",
+		"default\romarchy-01234567-live.efi\n",
+	} {
+		os.WriteFile(loaderConf, []byte(bad), 0o644)
+		s, errBuf = newSyncer(false)
+		if err := s.CmdVerify(); err == nil || !strings.Contains(errBuf.String(), "does not cleanly default to omarchy-01234567-live.efi") {
+			t.Fatalf("expected unsupported separator %q to fail verify: err=%v stderr=%q", bad, err, errBuf.String())
+		}
+	}
+
+	// Clean single default passes verify, and setLoaderDefault replaces tab-separated/indented entries cleanly.
+	os.WriteFile(loaderConf, []byte("timeout 0\r\tdefault\tomarchy-01234567-old.efi\n"), 0o644)
+	s, errBuf = newSyncer(false)
+	if err := s.setLoaderDefault("omarchy-01234567-live.efi"); err != nil {
+		t.Fatalf("setLoaderDefault failed: %v", err)
+	}
+	if err := s.CmdVerify(); err != nil {
+		t.Fatalf("expected setLoaderDefault to replace tab-separated default and pass verify: err=%v stderr=%q", err, errBuf.String())
+	}
+
+	t.Run("persistent snapshot default", func(t *testing.T) {
+		s.EFIVarsDir = tmp
+		const snapshot = "omarchy-01234567-live.efi@omarchy-snapshot-12"
+		if err := s.writeEntries([]string{"omarchy-snapshot-12\t" + snapshot + "\tSnapshot 12"}); err != nil {
+			t.Fatal(err)
+		}
+		writeEFIVar(t, tmp, "LoaderEntryOneShot", snapshot)
+		if err := s.CmdVerify(); err != nil {
+			t.Fatalf("one-shot snapshot blocked verify: %v", err)
+		}
+		writeEFIVar(t, tmp, "LoaderEntryLastBooted", snapshot)
+		writeEFIVar(t, tmp, "LoaderEntryDefault", "*-live.efi")
+		if err := s.CmdVerify(); err != nil {
+			t.Fatalf("live-only pattern blocked verify: %v", err)
+		}
+		for _, selected := range []string{snapshot, "@saved", "omarchy-*.efi@omarchy-snapshot-12"} {
+			errBuf.Reset()
+			writeEFIVar(t, tmp, "LoaderEntryDefault", selected)
+			if err := s.CmdVerify(); err == nil || !strings.Contains(errBuf.String(), snapshot) {
+				t.Fatalf("persistent default %s passed verify: err=%v stderr=%q", selected, err, errBuf.String())
+			}
+		}
+	})
+
+	t.Run("verify respects the boot lock", func(t *testing.T) {
+		s.LockPath = filepath.Join(tmp, "lock")
+		lock, err := AcquireLock(s.LockPath, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer lock.Close()
+		if err := s.Dispatch([]string{"verify"}); err == nil || !strings.Contains(err.Error(), "another boot image update") {
+			t.Fatalf("verify ignored the boot lock: %v", err)
+		}
+	})
+}
+
 func TestSyncAuditFixes(t *testing.T) {
 	t.Run("NewSyncerFromEnv surfaces partition error when stderr is empty", func(t *testing.T) {
 		t.Setenv("OMARCHY_BOOT_ESP", "")

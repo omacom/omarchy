@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "قلم"
   },
-  "appearance.font.install": {
-    "label": "نصب",
-    "title": "نصب فونت"
-  },
   "appearance.top-bar": {
     "label": "نوار منو"
   },
@@ -455,24 +451,6 @@
   "install.editor": {
     "label": "ویرایشگر"
   },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
-  },
   "install.gaming": {
     "label": "بازی"
   },
@@ -752,9 +730,6 @@
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "remove.gaming.steam": {
     "label": "Steam"
   },
@@ -1010,9 +985,6 @@
   },
   "update.kernel": {
     "label": "کرنل"
-  },
-  "remove.dictation.hex": {
-    "label": "Hex"
   },
   "setup.keyboard": {
     "label": "صفحه‌کلید"
@@ -1368,9 +1340,6 @@
   },
   "setup.region.edition.cn": {
     "label": "چین"
-  },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
     "label": "Epic Games"
@@ -1765,13 +1734,22 @@
   "setup.dictation.engine.dictate": {
     "label": "Omarchy"
   },
-  "setup.dictation.engine.hex": {
-    "label": "Hex"
-  },
   "setup.dictation.engine.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.dictation.engine.voxtype": {
-    "label": "Voxtype"
+  "learn.tour": {
+    "label": "تور با Omi"
+  },
+  "trigger.toggle.visible-hotkeys-on": {
+    "label": "میانبرهای نمایان روشن"
+  },
+  "trigger.toggle.visible-hotkeys-off": {
+    "label": "میانبرهای نمایان خاموش"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
+  },
+  "appearance.voice-effect.omi": {
+    "label": "Omi"
   }
 }

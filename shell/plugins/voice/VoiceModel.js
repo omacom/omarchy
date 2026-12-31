@@ -3,7 +3,9 @@ var BUILTIN_EFFECTS = {
   ribbons: "effects/RibbonsEffect.qml",
   bars: "effects/BarsEffect.qml",
   blocks: "effects/BlocksEffect.qml",
-  orb: "effects/OrbEffect.qml"
+  orb: "effects/OrbEffect.qml",
+  clippy: "effects/ClippyEffect.qml",
+  omi: "effects/OmiEffect.qml"
 }
 
 function normalizePhase(raw) {
@@ -97,6 +99,8 @@ function stateFromPayload(payloadJson) {
     replyText: replyText,
     rightToLeft: parsed.right_to_left === true,
     effect: effect,
+    keys: active && Array.isArray(parsed.keys) ? parsed.keys.map(String) : [],
+    yourTurn: parsed.your_turn === true,
     confirmation: confirmation,
     command: command,
     directory: directory
