@@ -259,7 +259,7 @@ grep -qxF "sudo loginctl enable-linger $USER" "$log_file" ||
   fail "interactive install uses terminal sudo for linger"
 grep -qxF "WorkingDirectory=$test_home/real-work/100%%complete" "$unit_dir/omarchy-agent-claude.service" ||
   fail "claude unit must resolve symlinks and escape % in WorkingDirectory"
-grep -qxF "ExecStart=\"$mock_bin/claude\" remote-control --name %H --spawn=same-dir --no-create-session-in-dir" "$unit_dir/omarchy-agent-claude.service" ||
+grep -qxF "ExecStart=\"$mock_bin/claude\" remote-control --name %H --spawn=same-dir" "$unit_dir/omarchy-agent-claude.service" ||
   fail "claude unit binds real CLI binary with remote-control flags"
 grep -qxF "UnsetEnvironment=CLAUDE_CONFIG_DIR ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_AUTH_TOKEN" "$unit_dir/omarchy-agent-claude.service" ||
   fail "claude unit unsets CLAUDE_CONFIG_DIR and ANTHROPIC_API_KEY"
