@@ -177,6 +177,7 @@ Item {
     id: removal
 
     Process {
+      environment: Util.childAppEnvironment
       stdout: SplitParser {
         onRead: function(line) { if (line === "terminal") root.removalNeedsTerminal() }
       }

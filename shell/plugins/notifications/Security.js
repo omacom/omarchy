@@ -42,9 +42,11 @@ function hostOf(raw) {
   var u=safeHttpUrl(raw), m=u.match(/^https?:\/\/([^/:?#]+)/)
   return m ? m[1] : ''
 }
-function openExternalUrl(raw) {
+function openExternalUrl(raw, execArgv) {
   var safe=safeExternalUrl(raw)
-  return safe ? Qt.openUrlExternally(safe) : false
+  if (!safe) return false
+  execArgv(["xdg-open", safe])
+  return true
 }
 
 // The omarchy-exec-argv hint (omarchy-notification-send --exec). Structural
