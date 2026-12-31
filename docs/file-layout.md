@@ -367,7 +367,7 @@ and/or a working user systemd instance:
   `install/user/first-run/gtk-window-buttons.sh` — GNOME/GTK settings that
   need the dconf daemon.
 - `install/user/first-run/audio-tuning.sh` — apply speaker tuning.
-- `install/user/first-run/welcome.sh` — notifications that greet the user on first login: the themes, the keybindings and the tour with Omi, from the top. The caller runs `omarchy-notification-wait` once before this and the Wi-Fi step, so they all land on a live notification server.
+- `install/user/first-run/welcome.sh` — notifications that greet the user on first login: the themes, the keybindings and the tour with Omi (where Omi can run), from the top. The caller runs `omarchy-notification-wait` once before this and the Wi-Fi step, so they all land on a live notification server.
 - `install/user/first-run/disk-recovery-key.sh` — sticky reminder to save the disk recovery key when TPM2 disk unlock staged `~/.local/state/omarchy/disk-recovery-key`, opening the recovery-key overlay on click. `wifi.sh` runs it last, so it stays on top.
 - `install/user/first-run/wifi.sh` — Wi-Fi toast while offline, then (waiting detached on `nm-online` for the first connection, however long that takes) the default-agent and fingerprint invitations (`setup-agent.hook`, `setup-fingerprint.hook`). Offline, the stack from the top is recovery key, Wi-Fi, then the welcome toasts; once online, the Wi-Fi toast is dismissed and it is recovery key, fingerprint, agent, then the welcome toasts. Each invitation is sent only once. A pending first update shows as the bar's update icon instead (see `docs/update-process.md`).
 
