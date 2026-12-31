@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Фонт"
   },
-  "appearance.font.install": {
-    "label": "Инсталирај",
-    "title": "Инсталирај фонт"
-  },
   "appearance.top-bar": {
     "label": "Трака менија"
   },
@@ -454,24 +450,6 @@
   },
   "install.editor": {
     "label": "Уређивач"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "Игре"
@@ -1365,9 +1343,6 @@
   },
   "setup.region.edition.cn": {
     "label": "Кина"
-  },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
     "label": "Epic Games"

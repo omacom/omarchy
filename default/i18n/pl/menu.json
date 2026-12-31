@@ -89,10 +89,6 @@
   "appearance.font": {
     "label": "Czcionka"
   },
-  "appearance.font.install": {
-    "label": "Instaluj",
-    "title": "Instaluj czcionkę"
-  },
   "appearance.top-bar": {
     "label": "Pasek menu"
   },
@@ -454,24 +450,6 @@
   },
   "install.editor": {
     "label": "Edytor"
-  },
-  "appearance.font.install.cascadia": {
-    "label": "Cascadia Mono"
-  },
-  "appearance.font.install.meslo": {
-    "label": "Meslo LG Mono"
-  },
-  "appearance.font.install.fira": {
-    "label": "Fira Code"
-  },
-  "appearance.font.install.victor": {
-    "label": "Victor Code"
-  },
-  "appearance.font.install.bitstream": {
-    "label": "Bitstream Vera Mono"
-  },
-  "appearance.font.install.iosevka": {
-    "label": "Iosevka"
   },
   "install.gaming": {
     "label": "Gry"
@@ -1365,9 +1343,6 @@
   },
   "setup.region.edition.cn": {
     "label": "Chiny"
-  },
-  "appearance.font.install.maple": {
-    "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
     "label": "Epic Games"
