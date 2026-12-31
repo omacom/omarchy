@@ -87,6 +87,49 @@ if exercise_post_upgrade_migrations 0 2 >/dev/null 2>&1; then
 fi
 pass "Omarchy 4 upgrade cannot finish with pending migrations"
 
+(
+  home=$(mktemp -d)
+  trap 'rm -rf "$home"' EXIT
+  apps="$home/.local/share/applications"
+  icons="$apps/icons"
+  suffix=20260814150916
+  backup="$apps/icons.omarchy-upgrade-to-quattro.$suffix.bak"
+  older="$apps/icons.omarchy-upgrade-to-quattro.20260101000000.bak"
+
+  write_desktop() {
+    local path="$1" icon="$2"
+    printf '%s\n' '[Desktop Entry]' 'Name=Test' "Icon=$icon" >"$path"
+  }
+
+  mkdir -p "$icons" "$older"
+  write_desktop "$apps/GitHub.desktop" "$icons/GitHub.png"
+  write_desktop "$apps/Basecamp.desktop" "$icons/Basecamp.png"
+  printf 'newer-icon\n' >"$icons/GitHub.png"
+  touch "$icons/Basecamp.png"
+
+  # Run only the launcher block of the upgrade's user setup in the scratch home.
+  awk '/^for desktop in / { copy = 1 } /^if command -v update-desktop-database / { print block; exit } copy { block = block $0 ORS }' "$upgrade_to_quattro" |
+    HOME="$home" root="$ROOT" BACKUP_SUFFIX="$suffix" bash -euo pipefail
+  [[ -f $icons/GitHub.png ]] || fail "upgrade keeps the icon a surviving launcher names"
+  [[ -f $backup/Basecamp.png && ! -e $icons/Basecamp.png ]] || fail "upgrade parks the icon a packaged launcher replaced"
+  pass "upgrade keeps only the legacy icons still in use"
+
+  # Simulate an earlier upgrade that parked both icons, then run the advertised repair.
+  mv "$icons/GitHub.png" "$backup/"
+  rmdir "$icons"
+  rm "$apps/Basecamp.desktop"
+  printf 'older-icon\n' >"$older/GitHub.png"
+  printf 'unrelated\n' >"$backup/windows.png"
+  write_desktop "$apps/windows.desktop" "$icons/../windows.png"
+  HOME="$home" OMARCHY_REGION_FILE="$home/region" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-refresh-applications" >/dev/null
+
+  [[ -f $icons/GitHub.png ]] || fail "refresh-applications restores a referenced icon from the Quattro backup"
+  [[ $(<"$icons/GitHub.png") == newer-icon ]] || fail "refresh-applications restores from the newest Quattro backup" "$(<"$icons/GitHub.png")"
+  [[ ! -e $icons/windows.png && ! -e $apps/windows.png ]] || fail "refresh-applications does not restore an unreferenced or non-exact icon"
+  [[ -f $apps/Basecamp.desktop ]] || fail "refresh-applications still installs packaged launchers"
+  pass "refresh-applications restores referenced icons from the Quattro backup"
+)
+
 # Run the pin check against fixture config layers. A false positive skips the
 # pin and the next boot has no root=; a false negative appends a second pin.
 eval "$(sed -n '/^kernel_cmdline_root_pinned() {$/,/^}$/p' "$upgrade_to_quattro")"
