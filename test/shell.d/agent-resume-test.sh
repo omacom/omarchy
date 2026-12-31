@@ -310,6 +310,22 @@ PY
 run_resume run
 [[ $(<"$tui_log") == *"hermes --profile work chat --resume=saved --in=$work_dir "* ]] ||
   fail "Hermes continues in the saved workspace without opening OpenCode" "$(<"$tui_log")"
+for latest in latest ' Latest '; do
+  (cd "$work_dir" && run_resume set --agent hermes --profile work --session "$latest" >/dev/null)
+  jq -e --arg dir "$work_dir" '.dir == $dir and .continue_last and .session == ""' "$state_file" >/dev/null ||
+    fail "Hermes latest saves the arming directory as a continuation"
+  run_resume run
+  [[ $(<"$tui_log") == *"PWD=$work_dir"*"hermes --profile work chat --resume=saved --in=$work_dir "* ]] ||
+    fail "Hermes latest reopens the saved project from a different directory"
+done
+(cd "$test_home" && run_resume set --agent hermes --session latest >/dev/null)
+jq -e --arg home "$test_home" '.dir == $home' "$state_file" >/dev/null || fail "Hermes does not replace home with Work"
+jq '.session = "latest" | .continue_last = false | .dir = ""' "$state_file" >"$state_file.old"
+mv "$state_file.old" "$state_file"
+: >"$tui_log"
+! run_resume run 2>/dev/null || fail "rejects a legacy Hermes latest record with no folder"
+[[ ! -s $tui_log ]] || fail "does not open a fallback chat at login"
+run_resume set --agent hermes --profile work --continue --dir "$work_dir" --every-login >/dev/null
 ! run_resume set --agent hermes --profile absent --continue 2>/dev/null || fail "does not arm a missing profile"
 ! run_resume set --agent pi --profile work 2>/dev/null || fail "does not drop a Hermes profile on another agent"
 run_resume --active || fail "invalid Hermes route leaves the previous arming intact"

@@ -131,6 +131,10 @@ consume_state_locked() {
   fi
 }
 
+hermes_latest() {
+  [[ $1 == "hermes" && ${2,,} =~ ^[[:space:]]*latest[[:space:]]*$ ]]
+}
+
 cmd_set() {
   local agent="" local_model="" provider="" session="" continue_last=false dir=""
   local profile="" model="" hermes_home=""
@@ -258,6 +262,11 @@ cmd_set() {
   if [[ $agent == "hermes" ]]; then
     # Resolve now: the next login may have a different active profile or root.
     profile=$(omarchy-agent-hermes-profile -- "$profile") || return 2
+    # Match omarchy-agent before deciding whether a session owns its folder.
+    if hermes_latest "$agent" "$session"; then
+      session=""
+      continue_last=true
+    fi
     # Don't save or advertise overrides that a resumed chat cannot use.
     if [[ -n $session || $continue_last == "true" ]]; then
       provider=""
@@ -291,7 +300,7 @@ cmd_set() {
     # A named Hermes session already owns its working directory. Only an
     # explicit --dir should require it to match the caller's directory.
     dir=$PWD
-    if [[ $dir == "$HOME" && -d $HOME/Work ]]; then
+    if [[ $dir == "$HOME" && -d $HOME/Work && ( $agent != "hermes" || $continue_last != "true" ) ]]; then
       dir="$HOME/Work"
     fi
   fi
@@ -450,6 +459,12 @@ cmd_run() {
   app_id=$(jq -r '.app_id // "org.omarchy.agent"' <<<"$state_json")
   account_env_name=$(jq -r '.account_env_name // ""' <<<"$state_json")
   account_env_value=$(jq -r '.account_env_value // ""' <<<"$state_json")
+
+  # Older arming records may have lost the folder. Don't guess at login.
+  if [[ -z $dir ]] && hermes_latest "$agent" "$session"; then
+    echo "Missing Hermes project directory. Set login resume again from the project." >&2
+    return 1
+  fi
 
   if [[ -n $dir ]]; then
     if [[ ! -d $dir ]]; then
