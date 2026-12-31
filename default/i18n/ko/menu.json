@@ -1745,5 +1745,8 @@
   },
   "trigger.toggle.visible-hotkeys-off": {
     "label": "단축키 표시 끄기"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
   }
 }

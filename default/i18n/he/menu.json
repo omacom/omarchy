@@ -1745,5 +1745,8 @@
   },
   "trigger.toggle.visible-hotkeys-off": {
     "label": "מקשי קיצור גלויים כבויים"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
   }
 }

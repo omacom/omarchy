@@ -1745,5 +1745,8 @@
   },
   "trigger.toggle.visible-hotkeys-off": {
     "label": "দৃশ্যমান হটকি বন্ধ"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
   }
 }

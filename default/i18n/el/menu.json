@@ -1745,5 +1745,8 @@
   },
   "trigger.toggle.visible-hotkeys-off": {
     "label": "Απενεργοποίηση ορατών συντομεύσεων"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
   }
 }
