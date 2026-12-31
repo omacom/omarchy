@@ -27,11 +27,13 @@ The DGX Spark runs the full Omarchy desktop, so it can be your everyday computer
 
 Install with the Snapdragon ISO. Omarchy installs the sound, battery, and graphics firmware for your model, so it works even on a machine that never had Windows on it.
 
-| How well | Models |
+The flagship picks are the **ASUS Zenbook A14** and **Zenbook A16**, with the **Lenovo Yoga Slim 7x** right behind. All verified models:
+
+| Generation | Models |
 | --- | --- |
-| Best supported | ASUS Zenbook A14 and Zenbook A16 |
-| Right behind | Lenovo Yoga Slim 7x |
-| Also work | ASUS Zenbook 14, Vivobook S 15 and S 16, and ProArt PZ13; Lenovo IdeaPad Slim 5x and IdeaCentre Mini; Microsoft Surface Laptop 7, Surface Laptop 8, and Surface Pro 11; HP OmniBook X 14 and OmniBook 3; Acer Aspire 16 AI; Samsung Galaxy Book4 Edge 14; Anduril BlueChip |
+| Snapdragon X2 | Acer Swift Spin 14 AI; Anduril BlueChip; ASUS Zenbook A14 (UX3407NA) and Zenbook A16; HP OmniBook Ultra 14 and OmniBook X 14 (14-kr1); Lenovo ThinkPad T14s Gen 7 and Yoga Slim 7 (14Q8Y11); Microsoft Surface Laptop 8 (13.8" and 15") and Surface Pro 12th Edition |
+| Snapdragon X | Acer Aspire 16 AI; ASUS Zenbook A14 (UX3407QA/RA), Zenbook 14 (UX3480QA), Vivobook S 14, S 15, and S 16, and ProArt PZ13; Dell XPS 13 9345 (including Googlebook) and Inspiron 14 5441; HP OmniBook X 14 (14-fe0), OmniBook 5, and OmniBook 3; Lenovo Yoga Slim 7x, ThinkPad T14s Gen 6, IdeaPad Slim 5x, and IdeaCentre Mini; Microsoft Surface Laptop 7 (13.8" and 15"), Surface Pro 11, and Surface Pro 12-inch; Samsung Galaxy Book4 Edge 14" and 16" |
+| Snapdragon 7c+ | HP OmniBook 3 (16-ct0) |
 
 See [Are We ARM Yet?](https://arewearmyet.com/) for more.
 
