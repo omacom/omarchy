@@ -294,12 +294,29 @@ ShellRoot {
       monitorPanel.open()
       assertEqual(monitorPanel.pollTimerRunning, false, "monitor opened while locked does not start pollTimer")
       assertEqual(monitorPanel.refreshDeferredWhileLocked, true, "monitor opened while locked defers refresh")
+      stage = 45
+      ticks = 0
+      return
+    }
+
+    if (stage === 45) {
+      // Wait past any async child-process launch so a stray omarchy-monitor-state
+      // spawn while open and locked would be recorded in the call log.
+      if (ticks < 4) return
+      assertEqual(lineCount(monitorCallsFile), monitorCallsBefore, "monitor opened while locked spawns no state reads")
       monitorPanel.close()
       assertEqual(monitorPanel.refreshDeferredWhileLocked, false, "closing monitor while locked clears deferred refresh")
       mockBar.sessionLocked = false
-      assertEqual(lineCount(monitorCallsFile), monitorCallsBefore, "monitor opened and closed while locked spawns no state reads")
+      stage = 46
+      ticks = 0
+      return
+    }
 
-      // 3. Audio panel: pauses availability polling (and peak monitor binding) on lock.
+    if (stage === 46) {
+      if (ticks < 3) return
+      assertEqual(lineCount(monitorCallsFile), monitorCallsBefore, "unlocking after closing monitor spawns no deferred state reads")
+
+      // 3. Audio panel: pauses availability polling on lock and resumes on unlock.
       assertTrue(audioPanel !== null, "audio/Panel.qml mounts")
       if (!audioPanel) { finish(); return }
       audioPanel.open()
@@ -319,7 +336,6 @@ ShellRoot {
       mockBar.sessionLocked = true
       assertEqual(audioPanel.panelVisibleActive, false, "audio panelVisibleActive is false while locked")
       assertEqual(audioPanel.availabilityPollRunning, false, "audio availabilityPoll stops on lock")
-      assertEqual(audioPanel.inputPeakMonitorEnabled, false, "audio inputPeakMonitor disables on lock")
       audioCallsBefore = lineCount(audioCallsFile)
 
       // Unlock restarts triggeredOnStart availabilityPoll well before 5s.
@@ -343,10 +359,26 @@ ShellRoot {
       audioCallsBefore = lineCount(audioCallsFile)
       audioPanel.open()
       assertEqual(audioPanel.availabilityPollRunning, false, "audio opened while locked does not start availabilityPoll")
-      assertEqual(audioPanel.inputPeakMonitorEnabled, false, "audio opened while locked keeps inputPeakMonitor disabled")
+      stage = 65
+      ticks = 0
+      return
+    }
+
+    if (stage === 65) {
+      // Wait past any async child-process launch so a stray availability probe
+      // while open and locked would be recorded in the call log.
+      if (ticks < 4) return
+      assertEqual(lineCount(audioCallsFile), audioCallsBefore, "audio opened while locked spawns no availability probes")
       audioPanel.close()
       mockBar.sessionLocked = false
-      assertEqual(lineCount(audioCallsFile), audioCallsBefore, "audio opened and closed while locked spawns no availability probes")
+      stage = 66
+      ticks = 0
+      return
+    }
+
+    if (stage === 66) {
+      if (ticks < 3) return
+      assertEqual(lineCount(audioCallsFile), audioCallsBefore, "unlocking after closing audio spawns no availability probes")
 
       // 4. Elsewhen panel: pauses 1s clock, 5m refresh, 15m facts, and globe visibility on lock.
       assertTrue(elsewhenPanel !== null, "elsewhen/Panel.qml mounts")

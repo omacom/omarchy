@@ -5,6 +5,63 @@ set -euo pipefail
 # shellcheck source=test/shell.d/base-test.sh
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+# Verify audio panel's inputPeakMonitor and airpodsLink bindings directly with
+# non-null PipeWire input and AirPods state, so headless runners without a real
+# microphone or Bluetooth headset still catch regressions to bare root.opened.
+run_node_test <<'JS'
+const fs = require('fs')
+const strict = require('assert/strict')
+
+const panel = fs.readFileSync(path.join(root, 'shell/plugins/panels/audio/Panel.qml'), 'utf8')
+const extractBinding = (pattern, label) => {
+  const m = panel.match(pattern)
+  if (!m) throw new Error(`missing binding: ${label}`)
+  return m[1].trim()
+}
+
+const sessionLockedExpr = extractBinding(/readonly property bool sessionLocked:\s*(.*)/, 'sessionLocked')
+const activeExpr = extractBinding(/readonly property bool panelVisibleActive:\s*(.*)/, 'panelVisibleActive')
+const peakExpr = extractBinding(/id:\s*inputPeakMonitor[\s\S]*?enabled:\s*(.*)/, 'inputPeakMonitor.enabled')
+const airpodsExpr = extractBinding(/id:\s*airpodsLink[\s\S]*?model:\s*(.*)/, 'airpodsLink.model')
+
+const evalAudioState = (state) => {
+  const bar = { sessionLocked: state.sessionLocked }
+  const panelObj = { visible: state.panelVisible }
+  const rootObj = {
+    opened: state.opened,
+    bar,
+    inputPeakNode: state.inputPeakNode,
+    airpodsAddress: state.airpodsAddress,
+  }
+  rootObj.sessionLocked = new Function('bar', `return ${sessionLockedExpr}`)(bar)
+  rootObj.panelVisibleActive = new Function('root', 'panel', `return ${activeExpr}`)(rootObj, panelObj)
+  const peakEnabled = new Function('root', `return ${peakExpr}`)(rootObj)
+  const airpodsModel = new Function('root', `return ${airpodsExpr}`)(rootObj)
+  return { peakEnabled, airpodsModel }
+}
+
+const mic = { id: 42 }
+const addr = 'AA:BB:CC:DD:EE:FF'
+
+let res = evalAudioState({ opened: true, panelVisible: true, sessionLocked: false, inputPeakNode: mic, airpodsAddress: addr })
+strict.equal(res.peakEnabled, true, 'inputPeakMonitor enables when open, visible, and unlocked with a microphone')
+strict.deepEqual(res.airpodsModel, [addr], 'airpodsLink runs when open, visible, and unlocked with AirPods')
+
+res = evalAudioState({ opened: true, panelVisible: true, sessionLocked: true, inputPeakNode: mic, airpodsAddress: addr })
+strict.equal(res.peakEnabled, false, 'inputPeakMonitor disables when session locks even with a live microphone')
+strict.deepEqual(res.airpodsModel, [], 'airpodsLink stops when session locks')
+
+res = evalAudioState({ opened: true, panelVisible: false, sessionLocked: false, inputPeakNode: mic, airpodsAddress: addr })
+strict.equal(res.peakEnabled, false, 'inputPeakMonitor disables while panel is hidden')
+strict.deepEqual(res.airpodsModel, [], 'airpodsLink stops while panel is hidden')
+
+res = evalAudioState({ opened: false, panelVisible: false, sessionLocked: false, inputPeakNode: mic, airpodsAddress: addr })
+strict.equal(res.peakEnabled, false, 'inputPeakMonitor stays disabled when closed')
+strict.deepEqual(res.airpodsModel, [], 'airpodsLink stays stopped when closed')
+
+pass('audio inputPeakMonitor and airpodsLink pause while locked or hidden')
+JS
+
 require_quickshell "locked panel polling and discovery pause test"
 require_command flock
 

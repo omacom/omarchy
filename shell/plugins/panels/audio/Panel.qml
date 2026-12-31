@@ -672,10 +672,10 @@ Panel {
     if (next >= 0 && next < listeningModes.length) setListeningMode(listeningModes[next].id)
   }
 
-  // One connection to the selected AirPods, only while the panel is open.
+  // One connection to the selected AirPods, only while the panel is open and unlocked.
   Instantiator {
     id: airpodsLink
-    model: root.opened && root.airpodsAddress !== "" ? [root.airpodsAddress] : []
+    model: root.panelVisibleActive && root.airpodsAddress !== "" ? [root.airpodsAddress] : []
     onObjectRemoved: root.airpodsState = {}
 
     delegate: Process {
@@ -696,7 +696,6 @@ Panel {
   readonly property bool sessionLocked: !!(bar && bar.sessionLocked)
   readonly property bool panelVisibleActive: root.opened && panel.visible && !root.sessionLocked
   readonly property bool availabilityPollRunning: availabilityPoll.running
-  readonly property bool inputPeakMonitorEnabled: inputPeakMonitor.enabled
 
   PwObjectTracker { objects: root.candidateSinks }
   PwObjectTracker { objects: root.candidateSources }
