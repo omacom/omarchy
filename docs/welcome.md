@@ -52,6 +52,6 @@ omarchy-welcome-apply --layout scrolling --dictation superwhisper --dictation-mo
 - `seen-theme` → `welcome-theme` (suppresses the theme toast in `welcome.sh`)
 - `seen-agent` → `agent-setup-invitation` (suppresses the agent toast in `wifi.sh`)
 
-Skipping on Splash leaves all fallback toasts eligible. The invitation to take the voice-guided tour with Omi appears after Welcome closes, even when the user has seen both the Keys and Theme screens. The theme tip appears above the keybindings tip, with Omi at the bottom. When a disk recovery key needs saving, `wifi.sh` sends its reminder last so it stays on top.
+Skipping on Splash leaves all fallback toasts eligible. The theme tip appears above the keybindings tip. On machines with enough memory (`omarchy-voice available`), the invitation to take the voice-guided tour with Omi appears at the bottom of the stack. Viewing Keys and Theme leaves that invitation available. When a disk recovery key needs saving, `wifi.sh` sends its reminder last so it stays on top.
 
 Images that must suppress first-run Welcome (kiosks, acceptance VM runs) create `~/.local/state/omarchy/done/welcome-tour`; `test/acceptance` also hides any already-open `omarchy.welcome` overlay until first run completes.

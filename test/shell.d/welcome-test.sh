@@ -570,8 +570,10 @@ tour() {
   run_env "$@" bash "$ROOT/install/user/first-run/welcome-tour.sh"
 }
 
+echo "MemTotal: 2900000 kB" >"$work/meminfo-3gb"
+echo "MemTotal: 3500000 kB" >"$work/meminfo-4gb"
 welcome_actions() {
-  run_env bash "$ROOT/install/user/first-run/welcome.sh" || fail "welcome.sh sends invitations"
+  OMARCHY_MEMINFO="$work/meminfo-$1" run_env bash "$ROOT/install/user/first-run/welcome.sh" || fail "welcome.sh sends invitations"
   sed -n 's/.* --exec \([^ ]*\).*/\1/p' "$calls"
 }
 
@@ -582,8 +584,10 @@ tour env OMARCHY_TEST_TOUR_STATUS=1 OMARCHY_TEST_TOUR_PICKED="seen-keys seen-the
 tour env || fail "skipped tour passes"
 [[ -e $marker/welcome-tour && ! -e $marker/welcome-keybindings && ! -e $marker/welcome-theme && ! -e $marker/agent-setup-invitation ]] ||
   fail "skipping on Splash leaves fallback toasts eligible"
-[[ $(welcome_actions) == $'omarchy-tour\nomarchy-menu-keybindings\nomarchy-shell' ]] ||
+[[ $(welcome_actions 4gb) == $'omarchy-tour\nomarchy-menu-keybindings\nomarchy-shell' ]] ||
   fail "skipping Welcome leaves the Omi invitation below the keybindings and theme tips" "$(<"$calls")"
+[[ $(welcome_actions 3gb) == $'omarchy-menu-keybindings\nomarchy-shell' ]] ||
+  fail "skipping Welcome on a low-memory machine keeps both tips without offering Omi" "$(<"$calls")"
 tour env || fail "already-taken tour is a no-op"
 [[ ! -s $calls ]] || fail "first run shows the tour once" "$(<"$calls")"
 
@@ -593,7 +597,7 @@ tour env OMARCHY_TEST_TOUR_PICKED="seen-keys seen-theme seen-agent" || fail "com
 [[ -e $marker/welcome-keybindings && -e $marker/welcome-theme && -e $marker/agent-setup-invitation ]] ||
   fail "seeing Keys, Theme, and Ready suppresses duplicate toasts"
 
-[[ $(welcome_actions) == "omarchy-tour" ]] ||
+[[ $(welcome_actions 4gb) == "omarchy-tour" ]] ||
   fail "seeing Keys and Theme leaves only the Omi invitation" "$(<"$calls")"
 pass "first run shows Welcome once and suppresses duplicate toasts only when seen"
 
