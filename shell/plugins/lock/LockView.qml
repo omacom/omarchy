@@ -34,6 +34,8 @@ Item {
   property string passwordText: ""
   property bool syncingPasswordText: false
   property bool viewReady: false
+  // Asks the lock service whether a key press only woke the displays.
+  property var takeWakeKey: function() { return false }
   property date now: new Date()
   property string timeFormat: ""
 
@@ -341,8 +343,9 @@ Item {
         }
 
         Keys.onPressed: function(event) {
+          var wakeKey = !event.isAutoRepeat && root.takeWakeKey()
           root.wakeRequested()
-          if (event.isAutoRepeat && root.dropsAutoRepeat(event.key)) {
+          if (wakeKey || (event.isAutoRepeat && root.dropsAutoRepeat(event.key))) {
             event.accepted = true
             return
           }
