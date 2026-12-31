@@ -12,11 +12,11 @@ fi
 test_tmp=$(mktemp -d)
 bg_pids=()
 cleanup() {
+  rm -rf "$test_tmp"
   if ((${#bg_pids[@]} > 0)); then
     kill "${bg_pids[@]}" 2>/dev/null || true
     wait "${bg_pids[@]}" 2>/dev/null || true
   fi
-  rm -rf "$test_tmp"
 }
 trap cleanup EXIT
 
@@ -361,8 +361,8 @@ printf '%s\n' "$*" >>"$TEST_IW_LOG"
 if [[ -n ${TEST_IW_PAUSE_FILE:-} && ! -e $TEST_IW_PAUSE_FILE.done ]]; then
   : >"$TEST_IW_PAUSE_FILE.entered"
   pause_dir=$(dirname "$TEST_IW_PAUSE_FILE")
-  for _ in $(seq 1 500); do
-    [[ -e $TEST_IW_PAUSE_FILE.release || ! -d $pause_dir ]] && break
+  while [[ ! -e $TEST_IW_PAUSE_FILE.release ]]; do
+    [[ -d $pause_dir ]] || exit 1
     sleep 0.02
   done
   : >"$TEST_IW_PAUSE_FILE.done"
