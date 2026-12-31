@@ -1745,5 +1745,8 @@
   },
   "trigger.toggle.visible-hotkeys-off": {
     "label": "Klávesové zkratky vypnuty"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
   }
 }

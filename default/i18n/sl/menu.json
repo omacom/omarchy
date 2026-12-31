@@ -1745,5 +1745,8 @@
   },
   "trigger.toggle.visible-hotkeys-off": {
     "label": "Vidne bližnjice izklopljene"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
   }
 }

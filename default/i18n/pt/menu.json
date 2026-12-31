@@ -1745,5 +1745,8 @@
   },
   "trigger.toggle.visible-hotkeys-off": {
     "label": "Desativar Atalhos Visíveis"
+  },
+  "appearance.voice-effect.clippy": {
+    "label": "Clippy"
   }
 }
