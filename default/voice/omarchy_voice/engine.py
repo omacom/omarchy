@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import random
 import re
 import secrets
 import shutil
@@ -103,6 +104,7 @@ BUILTIN_EFFECTS = ("auto", "halo", "ribbons", "bars", "blocks", "orb")
 _PLUGIN_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
 MAX_UTTERANCE_SECS = 15.0
 IDLE_TIMEOUT_SECS = 45
+GREET_AFTER_SECS = 2.0
 MAX_HISTORY_TURNS = 8
 FILLER_DELAY_SECS = 2.0  # a quick answer comes sooner, and would have to wait for the filler to be said
 
@@ -983,6 +985,7 @@ class VoiceEngine:
     mic_preamp_gain: float = 1.0,
     language: str = "en",
     requested_language: str | None = None,
+    greet_after_secs: float | None = None,
   ) -> None:
     self.client = client
     self.brain = brain
@@ -1000,6 +1003,7 @@ class VoiceEngine:
     self.barge_in_rms_threshold = barge_in_rms_threshold
     self.post_speech_guard_secs = post_speech_guard_secs
     self.idle_timeout_secs = idle_timeout_secs
+    self.greet_after_secs = greet_after_secs
     self.filler_delay_secs = filler_delay_secs
     self.enable_filler = enable_filler
     self.mic_preamp_gain = max(1.0, float(mic_preamp_gain))
@@ -1553,6 +1557,12 @@ class VoiceEngine:
         prepared.cancel()
       self._finish_turn(turn_id, turn_cancel)
 
+  def _greeting(self) -> str:
+    """Something to open with, where it can be talked over and is in the language she speaks."""
+    greetings = voice_phrase(self.language, "voice.greetings")
+    translated = language_matches(("en",), self.language) or greetings != voice_phrase("en", "voice.greetings")
+    return random.choice(greetings.split("|")) if translated and self.allow_barge_in and self._can_speak(self.language) else ""
+
   def _next_filler(self, language: str) -> str:
     fillers = (
       voice_phrase(language, "voice.fillerWait"),
@@ -1925,7 +1935,8 @@ class VoiceEngine:
     barge_in_frames = 0
     was_gated = False
     was_active_turn = False
-    last_activity = time.monotonic()
+    last_activity = opened_at = time.monotonic()
+    greeted = self.greet_after_secs is None
     frames = iter(frame_iter)
 
     self.overlay.update(
@@ -2101,6 +2112,10 @@ class VoiceEngine:
             pre_roll.pop(0)
           if self._bg_task_count() > 0:
             last_activity = now
+          if not greeted and now - opened_at >= self.greet_after_secs:
+            greeted = True
+            if self._active_turn_id == 0 and (greeting := self._greeting()):  # nobody has said anything yet
+              self._bg_completed.put(("", greeting, self.language))
           # Speak background replies and confirmation questions only when the session is idle.
           if (
             not self._bg_completed.empty()
@@ -2209,6 +2224,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
             mic_preamp_gain=MIC_PREAMP_GAIN,
             language=language,
             requested_language=requested_language,
+            greet_after_secs=None if once else GREET_AFTER_SECS,
             allow_local_reflex=allow_desktop_actions,
           )
           active_engine = engine
