@@ -104,6 +104,15 @@ for platform in x86 aarch64; do
   pass "$platform: Limine snapshot updates stop before touching packages and the shared ESP"
 done
 
+# After promotion the primary loader changes, but the Limine hooks still
+# maintain the fallback on the same EFI partition.
+TEST_ROOT_FSTYPE=overlay SUDO_TEST_BOOT_ACTIVE=systemd-boot run_update x86 "$tmp/none" $'limine\nsystemd-boot'
+(( status == 1 )) && ! reboot_offered && ! grep -qE '^sudo |^step:omarchy-update-(keyring|system-pkgs)' "$SUDO_TEST_LOG" ||
+  fail "a promoted Limine fallback must stop snapshot updates before authorization" "$(cat "$SUDO_TEST_LOG")"
+grep -qF -- "$(omarchy-i18n update.limineSnapshot)" "$tmp/err" ||
+  fail "a snapshot with a Limine fallback explains the stop" "$(cat "$tmp/err")"
+pass "the snapshot guard covers the managed Limine fallback after promotion"
+
 # x86 and plain aarch64 on systemd-boot: omarchy-update-boot verifies the boot
 # images as root after AUR under the update's single authorization, and blocks
 # the reboot prompt when verification fails.

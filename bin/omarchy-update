@@ -144,9 +144,13 @@ omarchy-update-requires-free-space
 
 if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # Limine package hooks write to the shared ESP, even from a booted snapshot.
-  if [[ $(omarchy-boot-backend) == "limine" && $(findmnt -nro FSTYPE --target /) == "overlay" ]]; then
-    echo -e "\e[31m$(omarchy-i18n update.limineSnapshot)\e[0m" >&2
-    exit 1
+  managed_loaders=$(omarchy-boot-backend --managed)
+  if grep -qx limine <<<"$managed_loaders"; then
+    root_fstype=$(findmnt -nro FSTYPE --target /)
+    if [[ -z $root_fstype || $root_fstype == overlay ]]; then
+      echo -e "\e[31m$(omarchy-i18n update.limineSnapshot)\e[0m" >&2
+      exit 1
+    fi
   fi
   authorize_update
 

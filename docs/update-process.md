@@ -164,7 +164,8 @@ Important behavior:
 - A failure should leave enough output in `/tmp/omarchy-update.log` and the
   terminal transcript to debug.
 - After confirmation, the updater checks for a Limine snapshot on every
-  architecture. It stops before sudo authorization or package changes because
+  architecture where Omarchy manages Limine, including as a fallback after
+  promoting systemd-boot. It stops before sudo authorization or package changes because
   package hooks would write to the live EFI system partition.
 - After AUR packages, `omarchy-update-boot` runs the last checks that can use
   sudo. The updater refreshes authorization before recovery or verification.
