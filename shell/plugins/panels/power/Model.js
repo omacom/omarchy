@@ -223,8 +223,11 @@ function usageChart(hours, nowSeconds) {
   for (var c = 0; c < columns.length; c++) {
     if (!columns[c].measured) continue
     if (before >= 0) {
+      // Later use in the wake hour must not change the slope across sleep.
+      var startLevel = tallies[columns[c].start].startLevel
+      var endLevel = typeof startLevel === "number" ? startLevel : columns[c].level
       for (var gap = before + 1; gap < c; gap++)
-        columns[gap].level = columns[before].level + (columns[c].level - columns[before].level) * (gap - before) / (c - before)
+        columns[gap].level = columns[before].level + (endLevel - columns[before].level) * (gap - before) / (c - before)
     }
     before = c
   }

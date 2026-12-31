@@ -50,7 +50,7 @@ function shouldRearmChargeLimit(topUpOnce, device, onBattery, wasOnBattery, full
 // an hour sees them run 14:30 to 15:30), holding the seconds the screen was
 // on, the seconds on external power, the battery used (every drop between
 // records, so a dip that is charged back within the hour still counts), and
-// the last battery level.
+// the first and last battery levels.
 function parseUsage(text) {
   try {
     var parsed = JSON.parse(text)
@@ -101,6 +101,7 @@ function recordUsage(hours, held, now, maxGap, saved, force) {
         screen: Math.min(3600, hour.screen + (screenOn ? end - t : 0)),
         plugged: Math.min(3600, hour.plugged + (plugged ? end - t : 0)),
         used: hour.used,
+        startLevel: hour.startLevel,
         level: hour.level
       }
     }
@@ -112,6 +113,7 @@ function recordUsage(hours, held, now, maxGap, saved, force) {
     plugged: last.plugged,
     // A drop since a record older than the window is mostly older drain.
     used: (last.used || 0) + (held && since >= oldest ? Math.max(0, held.level - now.level) : 0),
+    startLevel: last.startLevel ?? last.level ?? now.level,
     level: now.level
   }
   return { history: next, persist: shouldSaveUsage(saved, now, force || jumped) }

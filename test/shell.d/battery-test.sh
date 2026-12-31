@@ -101,10 +101,10 @@ assert(
 const H = 3600
 const at = (hour, seconds) => 1000 * H + hour * H + seconds
 let usage = battery.recordUsage({}, null, { at: at(0, 3000), plugged: false, screenOn: true, level: 80 }, 90).history
-assertDeepEqual(usage, { [at(0, 0)]: { screen: 0, plugged: 0, used: 0, level: 80 } }, 'usage starts with the level and no time')
+assertDeepEqual(usage, { [at(0, 0)]: { screen: 0, plugged: 0, used: 0, startLevel: 80, level: 80 } }, 'usage starts with the level and no time')
 usage = battery.recordUsage(usage, { at: at(0, 3570), plugged: false, screenOn: true, level: 80 }, { at: at(1, 30), plugged: false, screenOn: true, level: 79 }, 90).history
 assertEqual(usage[at(0, 0)].screen, 30, 'usage credits screen time up to the hour boundary')
-assertDeepEqual(usage[at(1, 0)], { screen: 30, plugged: 0, used: 1, level: 79 }, 'usage credits the rest to the new hour')
+assertDeepEqual(usage[at(1, 0)], { screen: 30, plugged: 0, used: 1, startLevel: 79, level: 79 }, 'usage credits the rest to the new hour')
 const dipped = battery.recordUsage(usage, { at: at(1, 30), plugged: true, screenOn: true, level: 60 }, { at: at(1, 60), plugged: true, screenOn: true, level: 79 }, 90).history
 assertEqual(dipped[at(1, 0)].used, 1, 'usage keeps a drop that was charged back within the hour')
 
@@ -143,7 +143,7 @@ const afterJump = battery.recordUsage(
 )
 assertDeepEqual(
   afterJump.history,
-  { [at(23, 0)]: { screen: 30, plugged: 30, used: 0, level: 39 } },
+  { [at(23, 0)]: { screen: 30, plugged: 30, used: 0, startLevel: 39, level: 39 } },
   'usage drops pre-jump buckets and credits only elapsed boot time across a forward clock jump'
 )
 
@@ -154,7 +154,7 @@ assertDeepEqual(
     { at: at(8, 630), boot: 230, plugged: false, screenOn: true, level: 70 },
     90
   ).history,
-  { [at(8, 0)]: { screen: 30, plugged: 0, used: 0, level: 70 } },
+  { [at(8, 0)]: { screen: 30, plugged: 0, used: 0, startLevel: 70, level: 70 } },
   'usage drops pre-jump buckets and credits elapsed boot time across a backward clock jump'
 )
 
