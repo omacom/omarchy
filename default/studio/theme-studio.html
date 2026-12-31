@@ -638,7 +638,8 @@
       widgetFaces.delete(url);
     }
 
-    // Reserve the theme's bar edge at the same scale as Studio's 1280 × 720 bar preview.
+    // Measure the bar, widget offsets and text on the same 1920 × 1080 desktop.
+    const unit = pixels => `${pixels / 19.2}cqw`;
     const fontScale = (Number(font.base_size) || 12) / 12;
     const side = ['left', 'right', 'bottom'].includes(bar?.position) ? bar.position : 'top';
     const vertical = side === 'left' || side === 'right';
@@ -646,11 +647,10 @@
     const size = Number.isFinite(custom) && custom > 0 ? custom : vertical ? 28 : 26;
     const thickness = Math.max(1, Math.round(size * (style.scale_with_font === false ? 1 : fontScale)));
     desktop.style.inset = '0';
-    desktop.style[side] = `${thickness / 12.8}cqw`;
+    desktop.style[side] = `var(--bar-${side}, ${unit(thickness)})`;
 
-    // The widget sizes and offsets describe a 1920 × 1080 desktop.
     const scale = (Number(spacing.scale) || 1) * (spacing.scale_with_font === false ? 1 : fontScale);
-    const px = value => `${Math.round(value * scale) / 19.2}cqw`;
+    const px = value => unit(Math.round(value * scale));
     const family = typeof font.family === 'string' && /^[\p{L}\d][\p{L}\d ._+-]{0,99}$/u.test(font.family) ? `"${font.family}", var(--font)` : 'var(--font)';
     desktop.style.fontFamily = family;
     let shades;
