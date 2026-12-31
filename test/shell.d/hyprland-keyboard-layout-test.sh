@@ -228,20 +228,25 @@ hl = {
 }
 require("default.hypr.visible-hotkeys")
 
+local CODES = { Super_L = 133, Shift_L = 50, Control_R = 105, Alt_R = 108, Left = 113, a = 38, c = 54, p = 33, ampersand = 10 }
+local function key(name, state)
+  hl.later = nil
+  on_key(CODES[name], 0, state)
+  down[name], down[CODES[name]] = state == 1, state == 1
+  if hl.later then hl.later() end
+end
 local function press(...)
   shown, down = nil, {}
-  for _, key in ipairs({ ... }) do
-    hl.later = nil
-    on_key(0, 0, 1)
-    down[key] = true
-    if hl.later then hl.later() end
-  end
+  for _, name in ipairs({ ... }) do key(name, 1) end
   return shown
 end
 assert(press("Shift_L", "Super_L", "Left") == "omarchy-visible-hotkey Super Shift Left")
-assert(press("p", "Control_R", "c") == "omarchy-visible-hotkey Ctrl c")
-on_key(0, 0, 0)
-assert(shown == "omarchy-visible-hotkey", "letting go is told")
-assert(not press("p") and not press("Shift_L", "p") and not press("Alt_R", "2") and not press("Super_L"))
+key("Super_L", 0)
+assert(shown == "omarchy-visible-hotkey", "letting go of any of its keys is told")
+assert(press("a", "Control_R", "c") == "omarchy-visible-hotkey Ctrl c")
+key("a", 0)
+assert(shown == "omarchy-visible-hotkey Ctrl c", "letting go of another key is not")
+assert(press("Super_L", "ampersand") == "omarchy-visible-hotkey Super 1", "the number row goes by its digits")
+assert(not press("p") and not press("Shift_L", "p") and not press("Alt_R", "ampersand") and not press("Super_L"))
 LUA
 pass "Only hotkeys are shown on screen, never typing"

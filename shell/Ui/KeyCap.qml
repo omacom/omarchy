@@ -19,8 +19,8 @@ Item {
   readonly property var names: ({
     left: "←", right: "→", up: "↑", down: "↓", escape: "Esc", backspace: "Backspace", prior: "Page Up", next: "Page Down",
     minus: "-", equal: "=", comma: ",", period: ".", slash: "/", backslash: "\\", semicolon: ";", apostrophe: "'",
-    grave: "`", bracketleft: "[", bracketright: "]", less: "<", plus: "+", numbersign: "#",
-    ae: "Æ", oslash: "Ø", aring: "Å", adiaeresis: "Ä", odiaeresis: "Ö", udiaeresis: "Ü", ssharp: "ß", eacute: "É", egrave: "È", agrave: "À", ccedilla: "Ç", ntilde: "Ñ"
+    grave: "`", bracketleft: "[", bracketright: "]", less: "<", plus: "+", numbersign: "#", colon: ":", exclam: "!", dollar: "$", asterisk: "*", parenright: ")",
+    ae: "Æ", oslash: "Ø", aring: "Å", adiaeresis: "Ä", odiaeresis: "Ö", udiaeresis: "Ü", ssharp: "ß", eacute: "É", egrave: "È", agrave: "À", ugrave: "Ù", ccedilla: "Ç", ntilde: "Ñ"
   })
   readonly property string label: names[key.toLowerCase()] || key.charAt(0).toUpperCase() + key.slice(1)
   readonly property string icon: icons[label] || ""

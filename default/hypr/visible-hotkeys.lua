@@ -12,11 +12,12 @@ local MODIFIERS = {
 
 local KEYS = {}
 for key in ([[
-  a b c d e f g h i j k l m n o p q r s t u v w x y z 0 1 2 3 4 5 6 7 8 9
+  a b c d e f g h i j k l m n o p q r s t u v w x y z
   F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 Left Right Up Down Home End Prior Next Insert Delete
   Return Escape Tab BackSpace space Print
   minus equal comma period slash backslash semicolon apostrophe grave bracketleft bracketright less plus numbersign
-  ae oslash aring adiaeresis odiaeresis udiaeresis ssharp eacute egrave agrave ccedilla ntilde
+  colon exclam dollar asterisk parenright
+  ae oslash aring adiaeresis odiaeresis udiaeresis ssharp eacute egrave agrave ugrave ccedilla ntilde
 ]]):gmatch("%S+") do
   KEYS[#KEYS + 1] = key
 end
@@ -37,28 +38,37 @@ local function keys_down()
   return down
 end
 
-local showing = false
+-- Hyprland counts a key as down or up once the event about it is over.
+local function after_event(run)
+  hl.timer(run, { timeout = 1, type = "oneshot" })
+end
 
-hl.on("input.keyboard.key", function(_, _, state)
+local showing = nil
+
+local function show(modifiers, key, code)
+  showing = { modifiers = modifiers, code = code }
+  hl.dispatch(hl.dsp.event("omarchy-visible-hotkey " .. modifiers .. " " .. key))
+end
+
+hl.on("input.keyboard.key", function(code, _, state)
+  local modifiers = table.concat(held_modifiers(), " ")
+
   if state == 0 then
-    if showing then hl.dispatch(hl.dsp.event("omarchy-visible-hotkey")) end
-    showing = false
-    return
-  end
-
-  local chord = held_modifiers()
-  if not chord[1] or chord[1] == "Shift" then return end
-
-  -- Hyprland counts the key as down, and knows it by name, once this event is over.
-  local before = keys_down()
-  hl.timer(function()
-    for key, down in pairs(keys_down()) do
-      if down and not before[key] then
-        chord[#chord + 1] = key
-        showing = true
-        hl.dispatch(hl.dsp.event("omarchy-visible-hotkey " .. table.concat(chord, " ")))
-        return
+    after_event(function()
+      if showing and not (hl.is_key_down(showing.code) and table.concat(held_modifiers(), " ") == showing.modifiers) then
+        showing = nil
+        hl.dispatch(hl.dsp.event("omarchy-visible-hotkey"))
       end
-    end
-  end, { timeout = 1, type = "oneshot" })
+    end)
+  elseif modifiers ~= "" and modifiers ~= "Shift" then
+    -- The number row goes by its digits on every layout, as Omarchy's hotkeys do.
+    if code >= 10 and code <= 19 then return show(modifiers, tostring((code - 9) % 10), code) end
+
+    local before = keys_down()
+    after_event(function()
+      for key, down in pairs(keys_down()) do
+        if down and not before[key] then return show(modifiers, key, code) end
+      end
+    end)
+  end
 end)
