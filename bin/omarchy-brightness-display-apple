@@ -136,7 +136,7 @@ detect_apple_display_device() {
   mapfile -t devices < <(hiddev_nodes)
   (( ${#devices[@]} > 0 )) || return 1
 
-  mapfile -t displays < <(sudo asdcontrol --detect "${devices[@]}" 2>/dev/null | awk -F: '/^\/dev\/(usb\/)?hiddev/{ print $1 }')
+  mapfile -t displays < <(sudo asdcontrol --detect "${devices[@]}" 2>/dev/null | awk -F: '/^\/dev\/(usb\/)?hiddev[0-9]+: USB Monitor - SUPPORTED\./{ print $1 }')
   (( ${#displays[@]} > 0 )) || return 1
 
   # Pick the display behind the requested monitor, and fall back to the first one

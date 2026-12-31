@@ -91,7 +91,7 @@ pass "a hiddev node with no sysfs entry has no Container ID"
 # Real hiddev nodes and asdcontrol need hardware and root, so stand in for the node
 # listing, the character-device check, and `sudo asdcontrol`. Detection lists the
 # right display first, so picking the left one proves the match beats the order.
-# hiddev0 is another interface of the right display, which --detect doesn't report.
+# hiddev0 is an unsupported USB monitor detected before the two supported displays.
 add_display hiddev0 1-1 "$right_id"
 add_monitor DP-9 "00000000000000000000000000000000"
 
@@ -103,6 +103,7 @@ sudo() { "$@"; }
 asdcontrol() {
   if [[ $1 == "--detect" ]]; then
     printf '%s\n' "$*" >>"$detect_log"
+    printf '%s: USB Monitor - UNSUPPORTED.\n' /dev/usb/hiddev0
     printf '%s: USB Monitor - SUPPORTED.\n' /dev/usb/hiddev2 /dev/usb/hiddev7
   fi
 }
