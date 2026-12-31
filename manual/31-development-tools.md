@@ -40,6 +40,10 @@ If you want the convenience of running Docker without `sudo` and understand the 
 
 You can set up the common databases for local development in Docker using _Install > Development > Docker DB_ in the Omarchy menu.
 
+## Lab VM
+
+_Install > Lab_ sets up a disposable Omarchy guest on this machine. Use it to try a branch or run `omarchy dev link` without changing your own desktop. See [Lab VM](52-lab-vm.md).
+
 ## GitHub CLI
 
 [GitHub CLI](https://cli.github.com/) is `gh`, for working with repositories, issues, and pull requests from the terminal. _Setup > Git_ installs it when you choose to sign in to GitHub there: it opens GitHub's new token page with your computer's name and the right scopes filled in, so you only generate the token and paste it back. Or install it on its own from _Install > CLI > GitHub_. Then `gh repo clone org/repo` clones a repository; run `gh --help` to explore its commands.
