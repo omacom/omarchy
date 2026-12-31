@@ -72,15 +72,22 @@ if (( EUID != 0 )); then
     -e "s#/usr/share/omarchy#$tmpdir/package#g" "$ROOT/bin/omarchy" >"$system/omarchy"
   chmod +x "$system/omarchy"
   cp "$ROOT/bin/omarchy-theme-list" "$system/"
-  cli=(env -i HOME="$home" PATH="$system:/usr/bin" OMARCHY_SYSTEM_BIN_DIR="" omarchy theme list --folders)
+  cli=(env -i HOME="$home" PATH="$system:/usr/bin" OMARCHY_SYSTEM_BIN_DIR="" omarchy)
   printf 'export OMARCHY_PATH="%s"\n' "$tmpdir/package" >"$tmpdir/omarchy.conf"
-  [[ $("${cli[@]}") == "bundled" ]] || fail "the CLI finds packaged themes without a login shell"
+  [[ $("${cli[@]}" theme list --folders) == "bundled" ]] || fail "the CLI finds packaged themes without a login shell"
 
   printf 'export OMARCHY_PATH="%s"\n' "$tmpdir/active" >"$tmpdir/omarchy.conf"
   cp "$ROOT/bin/omarchy" "$tmpdir/active/bin/"
   mv "$system/omarchy-theme-list" "$tmpdir/active/bin/"
-  [[ $("${cli[@]}") == "linked" ]] || fail "the CLI runs the linked command without a login shell"
+  [[ $("${cli[@]}" theme list --folders) == "linked" ]] || fail "the CLI runs the linked command without a login shell"
   pass "the packaged CLI follows the active installation without a login shell"
+
+  cp "$ROOT/bin/omarchy-dev-unlink" "$system/"
+  chmod -x "$tmpdir/active/bin/omarchy"
+  "${cli[@]}" dev unlink --help >/dev/null || fail "the CLI skips a non-executable linked router"
+  printf 'export OMARCHY_PATH="%s"\n' "$tmpdir/missing" >"$tmpdir/omarchy.conf"
+  "${cli[@]}" dev unlink --help >/dev/null || fail "the packaged CLI can resolve dev unlink after the checkout is removed"
+  pass "the packaged CLI can resolve dev unlink after the checkout is removed"
 fi
 
 printf 'export OMARCHY_PATH="%s"\n' "$tmpdir/active" >"$tmpdir/omarchy.conf"

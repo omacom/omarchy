@@ -269,9 +269,12 @@ Sourced by every entry point that needs the env set:
 /usr/share/uwsm/env.d/10-omarchy               (Hyprland session via omarchy-system-session)
 omarchy-system-session start-cloud            (headless Hyprland user service)
 /usr/share/omarchy/default/bash/envs           (SSH / non-login bash)
+/usr/bin/omarchy                              (non-root CLI calls with an empty or unset OMARCHY_PATH)
 ```
 
 Idempotent — safe to source more than once in the same shell.
+
+The CLI looks for commands next to the router. After loading the environment, `/usr/bin/omarchy` hands off to the linked checkout's `bin/omarchy` if it is an executable file. If the file is missing or lacks execute permission, the packaged router stays in control so `omarchy dev unlink` can restore the package path.
 
 `PATH` covers everything the user runs, but not `sudo`, which resolves command
 names against `secure_path` from `/etc/sudoers`. So `omarchy-dev-link` also

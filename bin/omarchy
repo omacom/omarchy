@@ -8,7 +8,8 @@ if (( EUID != 0 )) && [[ -z ${OMARCHY_PATH:-} && ${BASH_SOURCE[0]} -ef /usr/bin/
   source /usr/share/omarchy/default/bash/env-bootstrap || exit 1
 
   # The router looks for commands beside itself, even after PATH changes.
-  if [[ $OMARCHY_PATH != "/usr/share/omarchy" ]]; then
+  # Keep the packaged `omarchy dev unlink` reachable if the checkout moved.
+  if [[ $OMARCHY_PATH != "/usr/share/omarchy" && -f $OMARCHY_PATH/bin/omarchy && -x $OMARCHY_PATH/bin/omarchy ]]; then
     exec "$OMARCHY_PATH/bin/omarchy" "$@"
   fi
 fi
