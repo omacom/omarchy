@@ -2099,6 +2099,8 @@ for assignment in empty_credentials:
   assert display_command(command) == command
 for transcript in ("yes", "confirm", " Yes please! ", "yes confirm.", "Confirm it。"):
   assert accepts_answer(transcript), transcript
+for language, question in (("es", "¿Sí?"), ("es", "¿Sí"), ("en", "Yes?"), ("ja", "はい？")):
+  assert not accepts_answer(question, language), question
 for transcript in ("", "no", "cancel", "stop", "did you say yes", "yes, but wait", "yes yes", "confirm it later"):
   assert not accepts_answer(transcript), transcript
 for language, yes, no in (("de", "Ja", "Nein"), ("es-MX", "Sí", "No"), ("ja", "はい。", "いいえ。")):
