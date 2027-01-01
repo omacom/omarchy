@@ -1044,7 +1044,9 @@ def iter_sse_chunks(lines: Iterator[bytes]) -> Iterator[dict]:
     if not line.startswith("data:"):
       continue
     payload = line[5:].strip()
-    if not payload or payload == "[DONE]":
+    if not payload:
+      continue
+    if payload == "[DONE]":
       break
     try:
       obj = json.loads(payload)
