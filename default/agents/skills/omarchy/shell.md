@@ -87,9 +87,10 @@ omarchy bar floating true                   # true|false|toggle
   answer in time they fail rather than flip, since it may still act; check
   the bar before running them again.
 
-Theme-level keys go in the `[bar]` section of `~/.config/omarchy/shell.toml`
-(or a theme's `shell.toml`) and apply on save. A theme can turn features on
-by default; `shell.json` still wins.
+Theme-level keys go in the `[bar]` section of `~/.config/omarchy/shell.toml`,
+which applies on save, or of a theme's `shell.toml`, which applies when the
+theme is set again (`omarchy theme refresh`). A theme can turn features on by
+default; `shell.json` still wins.
 
 - Floating: `margin` (`N`, `"Y X"`, `"T X B"`, `"T R B L"`; a margin on an edge
   the bar touches floats it unless `bar.floating` is false) and `radius`.
