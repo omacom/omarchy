@@ -609,7 +609,7 @@ o.bind("SUPER + K", "Keybindings", "omarchy-menu-keybindings")
 for workspace = 1, 9 do
   o.bind("SUPER + " .. tostring(workspace), "Switch to workspace " .. workspace, hl.dsp.focus({ workspace = tostring(workspace) }))
 end
-o.bind_hold("F9", "Start dictation", "omarchy-dictation start", "Stop dictation", "omarchy-dictation stop")
+o.bind_hold("F9", "Start dictation", "dictation --start", "Stop dictation", "dictation --stop")
 o.bind_toggle("SUPER + CTRL + N", "Toggle nightlight", "nightlight")
 o.bind(
   "SUPER + CTRL + code:10",
