@@ -207,10 +207,7 @@ Item {
     dismissing = false
     completed = false
     veil = 1
-    if (shouldOpenPeople) {
-      // Open the People bar panel right after a new person is added.
-      Util.execArgv(["omarchy-shell", "-q", "omarchy.people", "open"])
-    }
+    if (shouldOpenPeople) shell.summon("omarchy.people", "{}")
   }
 
   function triggerRefuse(msg) {
@@ -434,7 +431,7 @@ Item {
       break
     case "step":
       workStep = ev.value
-      progress = Model.stepProgress(ev.value, encrypted)
+      progress = Model.stepProgress(ev.value)
       break
     case "done":
       completed = true
@@ -475,6 +472,7 @@ Item {
   }
 
   readonly property string noteText: {
+    if (step === "auth" && busy && !authed && !demo) return Commons.I18n.t("adduser.securityKey")
     if (errorText !== "") return errorText
     switch (step) {
     case "blocked": return Commons.I18n.t("adduser.unfinishedBody")
@@ -534,22 +532,14 @@ Item {
     id: proc
     stdinEnabled: true
     stdout: SplitParser { onRead: function(line) { root.handleEvent(line) } }
-    onExited: function(exitCode) {
+    onExited: {
       if (!root.opened || root.dismissing) return
       if (root.step === "done" || root.step === "failed" || root.step === "blocked") return
       if (root.step === "idle") {
         root.finishClose()
         return
       }
-      var wasWorking = root.step === "working"
-      root.busy = false
-      root.errorText = ""
-      root.refused = false
-      refuseClearTimer.stop()
-      vault.stopWorking()
-      root.failCode = wasWorking ? "partial" : "error"
-      root.step = "failed"
-      Qt.callLater(function() { if (root.opened) keyScope.forceActiveFocus() })
+      root.handleEvent(root.step === "working" ? "fail partial" : "fail error")
     }
   }
 

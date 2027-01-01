@@ -2,7 +2,6 @@
 // panel reads it. Every line crosses a pipe from a subprocess, so only known
 // events and values are accepted.
 
-var MAX_PEOPLE = 32
 var HELLO_MODES = ["plain", "encrypted"]
 var NAME_RESULTS = ["ok", "taken", "home", "invalid"]
 var PASSWORD_RESULTS = ["ok", "short", "used", "opens-disk"]
@@ -45,7 +44,7 @@ function parseEvent(line) {
   return null
 }
 
-function stepProgress(step, encrypted) {
+function stepProgress(step) {
   switch (step) {
   case "account": return 0.3
   case "disklock": return 0.5
@@ -53,7 +52,7 @@ function stepProgress(step, encrypted) {
   case "login": return 0.9
   case "done": return 1.0
   }
-  return encrypted ? 0 : 0
+  return 0
 }
 
 function sanitizeUsername(raw) {
@@ -72,7 +71,6 @@ function validDemoScenario(name) {
 
 if (typeof module !== "undefined") {
   module.exports = {
-    MAX_PEOPLE: MAX_PEOPLE,
     DEMO_SCENARIOS: DEMO_SCENARIOS,
     parseEvent: parseEvent,
     stepProgress: stepProgress,

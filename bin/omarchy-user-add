@@ -116,6 +116,11 @@ panel_broker() {
     return
   fi
 
+  if [[ " $(id -nG) " != *" wheel "* ]]; then
+    echo "fail not-admin"
+    exit 1
+  fi
+
   local state_dir=${XDG_STATE_HOME:-$HOME/.local/state}
   if [[ -s $state_dir/omarchy/drive-password.state ]]; then
     echo "unfinished"
@@ -142,7 +147,7 @@ panel_broker() {
       exit 1
     fi
     (( tries > 1 )) && sleep 1
-    if [[ " $(id -nG) " != *" wheel "* ]] || ! printf '%s\n' "$mine" | setsid -w sudo -S -p '' -v >/dev/null 2>&1; then
+    if ! printf '%s\n' "$mine" | setsid -w sudo -S -p '' -v >/dev/null 2>&1; then
       echo "wrong"
       continue
     fi
@@ -189,8 +194,10 @@ if [[ ${1:-} == "panel" ]]; then
 fi
 
 # Away from a terminal, summon the full-screen overlay when the shell is up.
-if [[ ! -t 0 ]] && [[ $(omarchy-shell omarchy.adduser open 2>/dev/null || true) == "ok" ]]; then
-  exit 0
+if [[ ! -t 0 ]]; then
+  case $(omarchy-shell omarchy.adduser open 2>/dev/null || true) in
+    ok | busy) exit 0 ;;
+  esac
 fi
 
 source "$OMARCHY_PATH/install/helpers/user-prompts.sh"

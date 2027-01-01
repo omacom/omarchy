@@ -28,9 +28,9 @@ assertEqual(model.sanitizeUsername('Ada_Lovelace!'), 'ada_lovelace', 'username l
 assertEqual(model.sanitizeUsername('123ada'), 'ada', 'username drops leading digits')
 assertEqual(model.validDemoScenario('auto'), 'auto', 'auto demo scenario is accepted')
 assertEqual(model.validDemoScenario('evil;rm'), '', 'invalid demo scenario is rejected')
-assertEqual(model.stepProgress('account', true), 0.3, 'account step progress')
-assertEqual(model.stepProgress('key', true), 0.7, 'key step progress')
-assertEqual(model.stepProgress('done', true), 1.0, 'done progress')
+assertEqual(model.stepProgress('account'), 0.3, 'account step progress')
+assertEqual(model.stepProgress('key'), 0.7, 'key step progress')
+assertEqual(model.stepProgress('done'), 1.0, 'done progress')
 JS
 
 pass "adduser panel event model"
@@ -71,7 +71,7 @@ SH
 cat >"$mock_bin/id" <<'SH'
 #!/bin/bash
 if [[ ${1:-} == "-nG" ]]; then
-  echo "alice wheel"
+  echo "alice ${MOCK_GROUPS-wheel}"
 else
   exec /usr/bin/id "$@"
 fi
@@ -100,41 +100,25 @@ SH
 cat >"$mock_bin/omarchy-user-helper" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >"$MOCK_ARGS_LOG"
-# Consume sudo password line, nonce line, and initial password line.
-IFS= read -r _ || exit 1
-IFS= read -r nonce || exit 1
-IFS= read -r pw || exit 1
-
 if [[ ${MOCK_HELPER_MODE:-fail} == "fail" ]]; then
+  for i in 1 2 3; do
+    IFS= read -r _ || exit 1
+  done
   echo "fail luks1"
   exit 1
 fi
 
-# Interactive mode: support cached-sudo password retries and full post-auth
-# command forwarding through the real FIFO feeder.
-while [[ $pw != "secret" ]]; do
-  echo "wrong"
-  IFS= read -r pw || exit 1
-done
-echo "hello encrypted"
-
-while IFS= read -r line; do
-  case "$line" in
-    "name "*) echo "name ok" ;;
-    "password "*) echo "password ok" ;;
-    "confirm "*) echo "confirm ok" ;;
-    "commit "*)
-      echo "step account"
-      echo "step key"
-      echo "step login"
-      echo "done"
-      exit 0
-      ;;
-    *) exit 1 ;;
-  esac
-done
-exit 1
+# Run the real protocol with fixtures only at the system boundaries.
+caller=alice
+state_changed=0
+password_of() { [[ $1 == "secret" ]] && echo alice; }
+check_disk_ready() { disk=""; }
+getent() { return 2; }
+add() { [[ $1 == "paneltestuser" && $2 == "--admin" && $new == "goodpass" ]] || exit 2; }
 SH
+sed -n '/^emit()/,/^}/p; /^fail_coded()/,/^}/p; /^run_session()/,/^}/p' "$ROOT/bin/omarchy-user-helper" |
+  sed "s|/run/lock/omarchy-user.lock|$tmpdir/user.lock|" >>"$mock_bin/omarchy-user-helper"
+echo 'run_session "$2" "${3:-}"' >>"$mock_bin/omarchy-user-helper"
 chmod +x "$mock_bin"/*
 
 runtime_dir="$tmpdir/runtime"
@@ -179,12 +163,17 @@ pass "production panel broker forwards explicit Disk Lock confirmation"
 # wrong-password retry, post-auth commands, prompt exit with open stdin, and
 # FIFO directory cleanup.
 broker_rc=0
-broker_out=$(run_broker_open_stdin 0 interactive 1 'wrongpw\nsecret\nname ada\npassword goodpass\nconfirm goodpass\ncommit admin\n') || broker_rc=$?
+broker_out=$(run_broker_open_stdin 0 interactive 1 'wrongpw\nsecret\nname paneltestuser\npassword goodpass\nconfirm goodpass\ncommit admin\n') || broker_rc=$?
 (( broker_rc == 0 )) || fail "production panel broker forwards cached-sudo retry and full interactive session to commit" "rc=$broker_rc out=$broker_out"
-expected_full=$'ask 2\nwrong\nhello encrypted\nname ok\npassword ok\nconfirm ok\nstep account\nstep key\nstep login\ndone'
+expected_full=$'ask 2\nwrong\nhello plain\nname ok\npassword ok\nconfirm ok\ndone'
 [[ $broker_out == "$expected_full" ]] || fail "production panel broker delivers post-auth commands and completion" "got:\n$broker_out"
 [[ -z $(ls -A "$runtime_dir") ]] || fail "production panel broker cleans up its private FIFO directory" "$(ls -la "$runtime_dir")"
 pass "production panel broker forwards cached-sudo retries, post-auth commands, and cleans up FIFO"
+
+broker_rc=0
+broker_out=$(MOCK_GROUPS=users run_broker_open_stdin 1 fail 0 '') || broker_rc=$?
+(( broker_rc == 1 )) && [[ $broker_out == "fail not-admin" ]] || fail "standard users receive an administrator requirement" "$broker_out"
+pass "production panel broker distinguishes standard users from incorrect passwords"
 
 # omarchy-apply-fingerprint-pam must only insert/normalize the non-TTY gate
 # on a contiguous active Omarchy sequence and preserve custom PAM stacks.
@@ -203,6 +192,12 @@ cat >"$mock_bin/sudo" <<'SH'
 exec "$@"
 SH
 chmod +x "$mock_bin/sudo"
+
+# An ordinary Omarchy setup gets a single gate before the lid check.
+cp "$tmpdir/pam-polkit" "$tmpdir/pam-sudo"
+PATH="$mock_bin:$PATH" "$pam_script" >/dev/null
+[[ $(head -n 1 "$tmpdir/pam-sudo") == "auth      [success=2 default=ignore] pam_succeed_if.so quiet tty in :unknown" ]] ||
+  fail "omarchy-apply-fingerprint-pam inserts the non-TTY gate before the lid check" "$(<"$tmpdir/pam-sudo")"
 
 # 1. Custom module between clamshell gate and pam_fprintd must NOT get a success=2 skip.
 cat >"$tmpdir/pam-sudo" <<'PAM'
