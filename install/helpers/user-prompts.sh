@@ -30,6 +30,8 @@ user_choose() {
 user_input() {
   if [[ -t 0 ]]; then
     gum input --header "$1" "${@:2}"
+  elif [[ -n ${USER_PASSWORD_PROMPT:-} ]]; then
+    omarchy-menu-input "$@" --width 800
   else
     omarchy-menu-input "$@"
   fi
