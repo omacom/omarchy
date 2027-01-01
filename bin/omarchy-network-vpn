@@ -77,9 +77,10 @@ bring_up() {
 
   passes_traffic "$probe" && return
 
-  # A VPN over TCP that connected through the replaced tunnel dies with it, and
-  # can take minutes to notice. Connect again, now directly.
-  if (( ${#replaced[@]} )) && [[ $(nm_get connection.type connection show uuid "$uuid") == "vpn" ]]; then
+  # Coming up through the tunnel it replaced can leave the new one stuck: a VPN
+  # over TCP loses its connection, and WireGuard has no server address if the
+  # name was looked up through a dead tunnel. Connect again, now directly.
+  if (( ${#replaced[@]} )); then
     nmcli connection down uuid "$uuid" >/dev/null 2>&1 || true
     if ! activate "$uuid"; then
       for other in "${replaced[@]}"; do

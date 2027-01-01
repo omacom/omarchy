@@ -39,22 +39,22 @@ cd "$FAKE_NM"
 case "$*" in
   "-e no -g UUID,TYPE,ACTIVE,NAME connection show")
     [[ ! -e broken ]] || exit 8
+    yes=yes
+    [[ ${LC_ALL:-} == "C" ]] || yes=ja  # nmcli translates this
     while IFS=";" read -r uuid type name _; do
       active=no
-      [[ ! -e active/$uuid ]] || active=yes
+      [[ ! -e active/$uuid ]] || active=$yes
       printf '%s:%s:%s:%s\n' "$uuid" "$type" "$active" "$name"
     done <profiles
     ;;
   "-e no -g IP4.ROUTE,IP6.ROUTE connection show uuid "*)
     [[ ! -e active/${!#} ]] || awk -F';' -v uuid="${!#}" '$1 == uuid { print $4; print $5 }' profiles
     ;;
-  "-e no -g connection.type connection show uuid "*)
-    awk -F';' -v uuid="${!#}" '$1 == uuid { print $2 }' profiles
-    ;;
   "connection up uuid "*)
     echo "up ${!#}" >>log
     sleep 0.2
     if [[ -e fail-up-${!#} ]] || [[ -e active/${!#} ]]; then
+      touch "active/${!#}"  # can still finish after nmcli gives up
       echo "Error: Connection activation failed: No valid secrets" >&2
       exit 4
     fi
@@ -142,12 +142,15 @@ grep -q "No valid secrets" "$tmp_dir/out" || fail "a failed activation passes on
 pass "a failed activation passes on nmcli's reason and never drops the working tunnel"
 
 start full-vpn
-echo 1 >"$tmp_dir/ping"
+printf '1\n1\n' >"$tmp_dir/ping"
 check 75 "full-a" "a full tunnel that carries nothing stays up and says so" up full-a
 
 start full-a
 echo 1 >"$tmp_dir/ping"
 check 0 "full-vpn" "a VPN that lost its connection with the tunnel it replaced connects again" up full-vpn
+start full-vpn
+echo 1 >"$tmp_dir/ping"
+check 0 "full-a" "so does WireGuard that looked up its server through a dead one" up full-a
 start full-a
 echo 1 >"$tmp_dir/ping"
 touch "$tmp_dir/fail-again-full-vpn"
