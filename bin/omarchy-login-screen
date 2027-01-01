@@ -51,14 +51,20 @@ user_systemctl() {
 }
 
 # Returns 0 if audio handles are still open, 1 if confirmed released, 2 if
-# inspection timed out before reaching a verdict.
+# inspection timed out or errored before reaching a verdict. Enforces a single
+# shared monotonic deadline across pgrep and readlink.
 user_holds_audio() {
-  local limit=$1
+  local deadline=$1
   local -a pids=() fds=()
-  local pid pgrep_out="" targets="" rc=0
+  local pid pgrep_out="" targets="" rem_ms=0 limit="" rc=0
 
+  rem_ms=$(( deadline - $(mono_ms) - 50 ))
+  (( rem_ms > 0 )) || return 2
+  limit=$(ms_to_sec "$rem_ms")
   pgrep_out=$(timeout -k 0.05 "$limit" pgrep -u "$SUDO_UID" -x 'wireplumber|pipewire' 2>/dev/null) || rc=$?
-  if (( rc == 124 || rc == 137 )); then
+  if (( rc == 1 )); then
+    return 1
+  elif (( rc != 0 )); then
     return 2
   fi
   [[ -n $pgrep_out ]] || return 1
@@ -66,11 +72,15 @@ user_holds_audio() {
 
   shopt -s nullglob
   for pid in "${pids[@]}"; do
+    (( $(mono_ms) + 50 < deadline )) || { shopt -u nullglob; return 2; }
     fds+=("/proc/$pid/fd"/*)
   done
   shopt -u nullglob
   (( ${#fds[@]} )) || return 1
 
+  rem_ms=$(( deadline - $(mono_ms) - 50 ))
+  (( rem_ms > 0 )) || return 2
+  limit=$(ms_to_sec "$rem_ms")
   # Ignore readlink's exit status when an unrelated fd closes mid-scan so
   # pipefail cannot turn a positive /dev/snd match into a false negative.
   rc=0
@@ -158,9 +168,9 @@ if showing; then
   audio_released=0
   while :; do
     rem_ms=$(( audio_deadline - $(mono_ms) ))
-    (( rem_ms > 0 )) || break
+    (( rem_ms > 50 )) || break
     check_rc=0
-    user_holds_audio "$(ms_to_sec "$rem_ms")" || check_rc=$?
+    user_holds_audio "$audio_deadline" || check_rc=$?
     if (( check_rc == 1 )); then
       audio_released=1
       break
@@ -196,6 +206,9 @@ while [[ ! -e $back ]]; do
   status=0
   read -r -t 0.2 _ || status=$?
   if (( status <= 128 )); then
+    # Re-check $back first in case omarchy-login-resume published $back and
+    # cleared $resuming between the loop condition and stdin EOF.
+    [[ ! -e $back ]] || break
     # If omarchy-login-resume is already activating this desktop after valid
     # greeter authentication, wait briefly for $back instead of failing when
     # early input on the newly active VT triggers manual fallback.
