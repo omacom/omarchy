@@ -2039,6 +2039,10 @@ done
 # a default Omarchy has shipped before, fill in missing defaults for old installs,
 # and always write the quattro-only entry points that older installs cannot have.
 refresh_known_config_defaults
+# Seed Voxtype before the copy picks Superwhisper, only while the migration is pending.
+if [[ -f $root/migrations/1791479273.sh && ! -f ${OMARCHY_MIGRATION_STATE:-$state_dir/migrations}/1791479273.sh ]]; then
+  PATH="$root/bin:$PATH" bash -euo pipefail "$root/migrations/1791479273.sh"
+fi
 copy_missing_config_defaults "$root/config" "$HOME/.config"
 mark_removed_preinstalls_from_legacy_bindings
 copy_always_config_defaults
