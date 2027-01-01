@@ -155,9 +155,10 @@ desktop_windows() {
   local desktop_id=$1 desktop_file=$2 startup_class=""
   startup_class=$(awk -F= '/^StartupWMClass=/{print $2; exit}' "$desktop_file" 2>/dev/null)
   hyprctl clients -j 2>/dev/null | jq -r \
-    --arg id "${desktop_id,,}" --arg sc "${startup_class,,}" '
+    --arg agent "$agent" --arg id "${desktop_id,,}" --arg sc "${startup_class,,}" '
       .[]? | select((.class // "" | ascii_downcase) as $c |
         $c != "" and ($c == $id or ($sc != "" and $c == $sc) or ($id == "chatgpt" and $c == "codex")))
+      | select($agent != "grok" or .initialTitle == "Grok Build Agents")
       | "\(.address)\t\(.pid // "")"' 2>/dev/null
 }
 
@@ -357,6 +358,9 @@ else
   if [[ -z $prompt_url ]] && (( ${#matches[@]} > 0 )) && [[ -n ${matches[0]} ]]; then
     focus_window "${matches[0]%%$'\t'*}"
     exit 0
+  elif [[ $agent == "grok" ]]; then
+    # Grok Build is a code editor too; --glass opens its agents window instead.
+    exec omarchy-launch-app -- cursor --glass
   else
     exec omarchy-launch-app -- gtk-launch "$desktop_id.desktop" "${url_args[@]}"
   fi
