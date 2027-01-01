@@ -16,6 +16,7 @@ hl.config({
   misc = {
     disable_hyprland_logo = true,
     disable_splash_rendering = true,
+    disable_scale_notification = true,
     background_color = "rgb(000000)",
     force_default_wallpaper = 0,
     -- default/splash/greeter runs Hyprland without start-hyprland on purpose.
@@ -63,3 +64,24 @@ end
 hl.on("hyprland.start", function()
   hl.exec_cmd("QT_QPA_PLATFORM=wayland quickshell --path /usr/share/omarchy/default/splash/ui/greeter.qml; hyprctl dispatch 'hl.dsp.exit()'")
 end)
+
+-- The monitors as on the desktop used last (default/hypr/monitor-login.lua),
+-- which omarchy-login-monitors has checked and left here as this login screen
+-- starts. What a line leaves out, and a monitor without one, is Hyprland's to
+-- choose, as it all is before the first desktop.
+local monitors = io.open("/var/lib/omarchy/login/monitors", "r")
+if monitors then
+  for line in monitors:lines() do
+    local mode, position, scale, transform, output = line:match("^([^\t]*)\t([^\t]*)\t([^\t]+)\t([^\t]+)\t(.+)$")
+    if output then
+      hl.monitor({
+        output = output,
+        mode = mode ~= "" and mode or "preferred",
+        position = position ~= "" and position or "auto",
+        scale = tonumber(scale),
+        transform = tonumber(transform),
+      })
+    end
+  end
+  monitors:close()
+end
