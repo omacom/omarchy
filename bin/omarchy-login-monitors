@@ -46,7 +46,7 @@ while IFS=: read -r uid gid file; do
   fi
 done < <(
   echo "0:0:$login/monitors"
-  omarchy-user-list | xargs -r getent passwd | awk -F: -v OFS=: '{ print $3, $4, $6 "/.local/state/omarchy/monitors/login" }'
+  omarchy-user-list | xargs -r getent passwd | awk -F: -v OFS=: '{ print $3, $4, $6 "/.local/state/omarchy/login-monitors" }'
 )
 
 [[ -n $monitors && $from != "$login/monitors" ]] || exit 0

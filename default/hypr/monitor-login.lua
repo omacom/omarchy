@@ -14,9 +14,9 @@
 
 local paths = require("default.hypr.paths")
 
--- Where omarchy-login-monitors looks, which doesn't know this XDG_STATE_HOME.
-local STATE_DIR = paths.home .. "/.local/state/omarchy/monitors"
-local STATE_FILE = STATE_DIR .. "/login"
+-- In a folder that every account has, since the desktop would wait for one made
+-- here. omarchy-login-monitors looks there too, and doesn't know XDG_STATE_HOME.
+local STATE_FILE = paths.home .. "/.local/state/omarchy/login-monitors"
 
 local saved = ""
 local previous = io.open(STATE_FILE, "r")
@@ -125,10 +125,6 @@ local function save(started)
 
   -- Renamed into place, as a login screen could be starting right now.
   local file = io.open(STATE_FILE .. ".new", "w")
-  if not file then
-    os.execute("mkdir -p " .. o.shell_quote(STATE_DIR))
-    file = io.open(STATE_FILE .. ".new", "w")
-  end
   if file then
     local written = file:write(content)
     if file:close() and written and os.rename(STATE_FILE .. ".new", STATE_FILE) then

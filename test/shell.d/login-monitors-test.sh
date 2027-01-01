@@ -14,8 +14,8 @@ require_command lua
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
 
-mkdir "$tmpdir"/{bin,alice,bob}
-kept=.local/state/omarchy/monitors/login
+mkdir -p "$tmpdir"/{bin,alice/.local/state/omarchy,bob/.local/state/omarchy}
+kept=.local/state/omarchy/login-monitors
 
 cat >"$tmpdir/hl.lua" <<'LUA'
 package.path = os.getenv("ROOT") .. "/?.lua;" .. package.path
