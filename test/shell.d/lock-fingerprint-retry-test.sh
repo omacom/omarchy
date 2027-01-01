@@ -262,15 +262,20 @@ assertEqual(
   'parseNameOwnerLost ignores NameOwnerChanged when fprintd starts'
 )
 
-// Shell-wide FingerprintMonitor singleton: multi-screen bar indicators share
-// one ref-counted gdbus monitor instead of spawning a Process per screen.
+// Shell-wide FingerprintMonitor singleton + bar Fingerprint indicator wiring:
+// exercise the real registration/destruction and ref-counting code paths across
+// multiple screens so regressions in wantsMonitor, syncMonitorRegistration, or
+// FingerprintMonitor's acquire/release/monitoring logic fail the test.
 const fs = require('fs')
 const vm = require('vm')
 const barIndicatorSrc = fs.readFileSync(path.join(root, 'shell/plugins/bar/indicators/Fingerprint.qml'), 'utf8')
-assert(!/\bProcess\s*\{/.test(barIndicatorSrc), 'bar Fingerprint indicator spawns no per-screen Process')
-assert(barIndicatorSrc.indexOf('Commons.FingerprintMonitor') !== -1, 'bar Fingerprint indicator delegates to Commons.FingerprintMonitor')
+const wantsMonitorExpr = barIndicatorSrc.match(/readonly property bool wantsMonitor:\s*([^\n]+)/)[1]
+const syncRegistrationFn = barIndicatorSrc.match(/^( *)function syncMonitorRegistration\([^)]*\)\s*\{([\s\S]*?)\n\1\}/m)[0]
+const destructionBody = barIndicatorSrc.match(/Component\.onDestruction:\s*\{([\s\S]*?)\n  \}/)[1]
 
 const monitorSrc = fs.readFileSync(path.join(root, 'shell/Commons/FingerprintMonitor.qml'), 'utf8')
+const monitoringExpr = monitorSrc.match(/readonly property bool monitoring:\s*([^\n]+)/)[1]
+const activeExpr = monitorSrc.match(/readonly property bool active:\s*([^\n]+)/)[1]
 const extractMonitorFn = name => {
   const m = monitorSrc.match(new RegExp(`^( *)function ${name}\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\1\\}`, 'm'))
   if (!m) throw new Error('missing FingerprintMonitor function ' + name)
@@ -287,8 +292,6 @@ const mon = {
   scanTimer: mkTimer(),
   rejectTimer: mkTimer(),
   matchTimer: mkTimer(),
-  get monitoring() { return this.consumers > 0 && this.fingerprintConfigured },
-  get active() { return this.readerNeeded || this.readerScanning || this.readerRejected || this.readerMatched }
 }
 vm.createContext(mon)
 vm.runInContext([
@@ -300,18 +303,48 @@ vm.runInContext([
   extractMonitorFn('clearAll'),
   extractMonitorFn('applyMonitorLine')
 ].join('\n'), mon)
+const isMonitoring = () => vm.runInContext(`(${monitoringExpr})`, mon)
+const isActive = () => vm.runInContext(`(${activeExpr})`, mon)
 
-assertEqual(mon.monitoring, false, 'FingerprintMonitor does not run with zero consumers')
-mon.acquire()
-mon.acquire()
-assertEqual(mon.consumers, 2, 'two screens share one FingerprintMonitor consumer count')
-assertEqual(mon.monitoring, true, 'FingerprintMonitor runs while consumers > 0 and configured')
-mon.release()
-assertEqual(mon.monitoring, true, 'releasing one of two screens keeps the shared monitor running')
-mon.release()
-assertEqual(mon.monitoring, false, 'releasing the last screen stops the shared monitor')
+const makeIndicator = (indicatorBlock, bar) => {
+  const ind = {
+    indicatorBlock,
+    bar,
+    monitorAcquired: false,
+    Commons: { FingerprintMonitor: mon },
+  }
+  ind.root = ind
+  Object.defineProperty(ind, 'wantsMonitor', {
+    get() { return vm.runInContext(`(${wantsMonitorExpr})`, ind) }
+  })
+  vm.createContext(ind)
+  vm.runInContext(`${syncRegistrationFn}\nfunction destroyIndicator() {${destructionBody}}`, ind)
+  return ind
+}
 
-mon.acquire()
+assertEqual(isMonitoring(), false, 'FingerprintMonitor does not run with zero consumers')
+const screen1Inactive = makeIndicator('inactive', {})
+const screen1Active = makeIndicator('active', {})
+const screen2Inactive = makeIndicator('inactive', {})
+screen1Inactive.syncMonitorRegistration()
+assertEqual(mon.consumers, 1, 'screen 1 inactive indicator acquires the shared monitor once')
+assertEqual(isMonitoring(), true, 'FingerprintMonitor runs once a bar indicator registers')
+screen1Inactive.syncMonitorRegistration()
+assertEqual(mon.consumers, 1, 're-running syncMonitorRegistration is idempotent')
+screen1Active.syncMonitorRegistration()
+assertEqual(mon.consumers, 1, 'active-block copy does not acquire a second monitor consumer')
+screen2Inactive.syncMonitorRegistration()
+assertEqual(mon.consumers, 2, 'screen 2 inactive indicator increments the shared refcount')
+screen1Inactive.bar = null
+screen1Inactive.syncMonitorRegistration()
+assertEqual(mon.consumers, 1, 'detaching screen 1 releases its consumer while screen 2 stays active')
+assertEqual(isMonitoring(), true, 'shared monitor stays active while screen 2 remains mounted')
+screen2Inactive.destroyIndicator()
+assertEqual(mon.consumers, 0, 'destroying the last screen releases the shared monitor')
+assertEqual(isMonitoring(), false, 'shared monitor stops once all consumers are gone')
+
+screen1Inactive.bar = {}
+screen1Inactive.syncMonitorRegistration()
 mon.applyMonitorLine("/net/reactivated/Fprint/Device/0: org.freedesktop.DBus.Properties.PropertiesChanged ('net.reactivated.Fprint.Device', {'finger-needed': <true>}, @as [])")
 assertEqual(mon.readerNeeded, true, 'FingerprintMonitor marks readerNeeded on finger-needed=true')
 mon.applyMonitorLine("/net/reactivated/Fprint/Device/0: org.freedesktop.DBus.Properties.PropertiesChanged ('net.reactivated.Fprint.Device', {'finger-needed': <false>, 'finger-present': <true>}, @as [])")
@@ -321,5 +354,5 @@ mon.applyMonitorLine("/net/reactivated/Fprint/Device/0: net.reactivated.Fprint.D
 assertEqual(mon.readerMatched, true, 'FingerprintMonitor marks readerMatched on verify-match')
 assertEqual(mon.readerScanning, false, 'FingerprintMonitor clears readerScanning on verify-match')
 mon.applyMonitorLine("The name net.reactivated.Fprint does not have an owner")
-assertEqual(mon.active, false, 'FingerprintMonitor clears all state when fprintd loses its D-Bus name')
+assertEqual(isActive(), false, 'FingerprintMonitor clears all state when fprintd loses its D-Bus name')
 JS
