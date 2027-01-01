@@ -930,7 +930,9 @@ run env PATH="$tmpdir/down:$stub_dir:$ROOT/bin:$PATH" omarchy-hyprland-window-fl
 run env NOTIFY_ID= omarchy-hyprland-window-float-toggle 0xabc
 printf '[{"address":"0xabc","floating":true}]\n' >"$fake/clients.json"
 run omarchy-hyprland-window-float-toggle 0xabc
-printf '[{"address":"0xabc","floating":false}]\n' >"$fake/clients.json"
+[[ -e $state_home/omarchy/window-tile-hinted ]] ||
+  fail "a shown tiling hint is recorded"
+printf '[{"address":"0xabc","floating":true}]\n' >"$fake/clients.json"
 run omarchy-hyprland-window-float-toggle 0xabc
 [[ $(grep -cF 'dispatch hl.dsp.window.float({ action = "toggle", window = "address:0xabc" })' "$fake/hyprctl.log") == 3 ]] ||
   fail "the titlebar button toggles the target window" "$(cat "$fake/hyprctl.log")"
