@@ -493,11 +493,15 @@ if [[ $1 == -Q ]]; then
 fi
 exit 1
 STUB
+cat >"$swap_bin/pacman-conf" <<'STUB'
+#!/bin/bash
+exec /usr/bin/pacman-conf --config "$SWAP_PACMAN_CONF" "$@"
+STUB
 cat >"$swap_bin/omarchy-update-pacman" <<'STUB'
 #!/bin/bash
 printf '%s\n' "$*" >>"$SWAP_LOG"
 STUB
-chmod +x "$swap_bin/pacman" "$swap_bin/omarchy-update-pacman"
+chmod +x "$swap_bin/pacman" "$swap_bin/pacman-conf" "$swap_bin/omarchy-update-pacman"
 
 edge_conf="$test_tmp/pacman-edge.conf"
 printf '[options]\nArchitecture = auto\n[omarchy]\nServer = https://pkgs.omarchy.org/edge/$arch\n' >"$edge_conf"
@@ -513,19 +517,19 @@ printf '[options]\nArchitecture = auto\n[omarchy]\nServer = https://pkgs.omarchy
 run_swap_test() {
   local omarchy_path="$1" conf="$2" installed="$3"
   : >"$swap_log"
-  OMARCHY_PATH="$omarchy_path" OMARCHY_PACMAN_CONF="$conf" \
+  OMARCHY_PATH="$omarchy_path" SWAP_PACMAN_CONF="$conf" \
     INSTALLED_PKGS="$installed" SWAP_LOG="$swap_log" \
     PATH="$swap_bin:$ROOT/bin:$PATH" \
     "$ROOT/bin/omarchy-update-system-pkgs" >/dev/null 2>&1
 }
 
 run_swap_test "$git_work" "$edge_conf" "omarchy omarchy-settings"
-grep -Fxq -- "-S --needed --noconfirm --overwrite /usr/share/omarchy/* --ask 4 omarchy-dev omarchy-settings-dev" "$swap_log" ||
-  fail "dev update on edge swaps release packages to -dev" "$(<"$swap_log")"
+grep -Fxq -- "-S --needed --noconfirm --overwrite /usr/share/omarchy/* --ask 4 omarchy/omarchy-dev omarchy/omarchy-settings-dev" "$swap_log" ||
+  fail "dev update on edge swaps release packages to omarchy/*-dev" "$(<"$swap_log")"
 
 run_swap_test "$git_work" "$cn_edge_conf" "omarchy-dev omarchy-settings"
-grep -Fxq -- "-S --needed --noconfirm --overwrite /usr/share/omarchy/* --ask 4 omarchy-settings-dev" "$swap_log" ||
-  fail "dev update on included CN edge swaps only the missing -dev package" "$(<"$swap_log")"
+grep -Fxq -- "-S --needed --noconfirm --overwrite /usr/share/omarchy/* --ask 4 omarchy/omarchy-settings-dev" "$swap_log" ||
+  fail "dev update on included CN edge swaps only the missing omarchy/*-dev package" "$(<"$swap_log")"
 
 run_swap_test "$git_work" "$edge_conf" "omarchy-dev omarchy-settings-dev"
 if grep -q -- "omarchy-dev" "$swap_log"; then
