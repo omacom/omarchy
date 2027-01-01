@@ -107,7 +107,7 @@ done
 pass "built-in adapters implement start stop and toggle"
 
 check="$XDG_CONFIG_HOME/omarchy/dictation-check"
-printf '%s\n' '#!/bin/bash' '[[ ${MIC:-off} == on ]]' > "$check"
+printf '%s\n' '#!/bin/bash' '[[ ${MIC:-off} == "on" ]]' > "$check"
 chmod +x "$check"
 printf '%s\n' superwhisper > "$config"
 : > "$DICTATION_LOG"
