@@ -117,19 +117,6 @@ pkexec_programs() {
   done
 }
 
-# Is WORD a literal bare program name, as opposed to a path, a variable, or
-# something that is not a program at all (a redirect, the end of a string)?
-bare_program() {
-  local word="$1"
-
-  word=${word#[\"\']}
-  word=${word%%[\"\',;)]*}
-
-  [[ -n $word ]] || return 1
-  [[ $word == /* || $word == \$* || $word == \`* ]] && return 1
-  [[ $word =~ ^[A-Za-z_][A-Za-z0-9_+-]*([.][A-Za-z0-9_+-]+)*$ ]]
-}
-
 migration_grandfathered() {
   local file="$1" stamp
 
@@ -167,10 +154,9 @@ scan_line() {
 
   if [[ $line == *pkexec* ]]; then
     while IFS= read -r program; do
-      [[ -n $program ]] || continue
-      bare_program "$program" || continue
       program=${program#[\"\']}
       program=${program%%[\"\',;)]*}
+      [[ $program =~ ^[A-Za-z_][A-Za-z0-9_+-]*([.][A-Za-z0-9_+-]+)*$ ]] || continue
       allowed_bare "$file" "$program" && continue
       FINDINGS+=("$file:$lineno: pkexec runs the bare name '$program', which resolves through the caller's PATH
     $line
