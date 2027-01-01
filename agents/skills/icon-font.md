@@ -57,6 +57,21 @@ The font is package-owned: `omarchy-settings` installs it to
 through a settings release, not through `omarchy update`. Between the merge and
 that release, a pulled checkout renders the new entry with no icon.
 
+## Terminal aliases
+
+Terminals render with their primary Nerd Font first, and JetBrainsMono Nerd
+Font 3.5+ claims `U+E700–U+E958` (including `U+E900`, its COBOL devicon). When a
+mark must render via font fallback in a terminal, alias it into Supplementary
+Private Use Area-B instead of moving its menu codepoint:
+
+```bash
+omarchy dev font alias U+E900 U+10E900
+```
+
+Avoid `U+100000`, which other shipped fonts such as Superwhisper TUI also map.
+`omarchy dev font add` continues numbering new marks after the last `U+E9xx`
+codepoint.
+
 ## Verifying
 
 Render the whole font and look at it, which catches inverted contours and

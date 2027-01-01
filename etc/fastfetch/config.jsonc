@@ -70,7 +70,7 @@
     },
     {
       "type": "command",
-      "key": "\ue900 OS",
+      "key": "\udbfa\udd00 OS",
       "keyColor": "blue",
       "text": "version=$(omarchy-version) && echo \"Omarchy $version\""
     },
