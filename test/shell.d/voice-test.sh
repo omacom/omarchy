@@ -2116,6 +2116,13 @@ downloads = tmp / "voice-home/Downloads"
 for assignment in empty_credentials:
   command = f"env {assignment} rm -rf -- 'old builds'"
   assert display_command(command) == command
+
+# Each escaped character in a quoted word once doubled the time this took.
+command = "sed -i 's/" + r"\/dir" * 24 + "/x/' notes.txt"
+started = time.monotonic()
+assert display_command(command) == command.replace("\\", r"\\")
+assert time.monotonic() - started < 2, "a command with many escapes is shown at once"
+
 for transcript in ("yes", "confirm", " Yes please! ", "yes confirm.", "Confirm it。"):
   assert accepts_answer(transcript), transcript
 for transcript in ("", "no", "cancel", "stop", "did you say yes", "yes, but wait", "yes yes", "confirm it later"):
