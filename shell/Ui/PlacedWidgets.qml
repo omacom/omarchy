@@ -2,7 +2,7 @@ import QtQuick
 import qs.Commons
 import qs.Commons as Commons
 
-// A clock, the date, what is playing and pictures, each at the place, size and
+// A clock, the date, weather, music and pictures, each at the place, size and
 // font it asks for: { id, position, offset, size, color, font, format, image }.
 // Of several colors, it takes the one that stands out from the wallpaper.
 Repeater {
@@ -13,6 +13,7 @@ Repeater {
   // which Setup > Region > Formats sets.
   property string timeFormat: ""
   property string playing: ""
+  property string weather: ""
   // The background plugin's small picture of the wallpaper.
   property var shades: null
 
@@ -22,6 +23,7 @@ Repeater {
     var format = widget.format || timeFormat
     if (widget.id === "clock") return format ? now.toLocaleTimeString(region, format) : now.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
     if (widget.id === "date") return now.toLocaleDateString(region, widget.format || Commons.I18n.t("clock.dayMonthFormat"))
+    if (widget.id === "weather") return weather
     return widget.id === "playing" ? playing : ""
   }
 

@@ -237,6 +237,21 @@ ShellRoot {
     desktopClock.destroy()
   }
 
+  function assertDesktopWeather(item) {
+    var panel = findDescendant(item, n => "dailyForecastReport" in n)
+    if (!panel) return fail("omarchy.weather loads its panel")
+    panel.report = null
+    panel.dailyForecastReport = null
+    assertEqual(item.weatherText, "", "the desktop stays blank until a reading arrives")
+
+    item.settings = { unit: "metric" }
+    panel.label = panel.iconForOpenMeteoCode(2)
+    panel.dailyForecastReport = { current: { temperature_2m: 0 } }
+    assertEqual(item.weatherText.replace(/\s+/, " "), panel.label + " " + I18n.formatNumber(0) + "°C", "the desktop includes the icon and a zero reading")
+    item.settings = { unit: "imperial" }
+    assertTrue(item.weatherText.endsWith(I18n.formatNumber(32) + "°F"), "the desktop follows a change of units")
+  }
+
   function loadWidget(entry) {
     var component = Qt.createComponent(entry.url, Component.PreferSynchronous)
     if (component.status !== Component.Ready) {
@@ -412,6 +427,7 @@ ShellRoot {
           root.assertTrue(root.finiteDimension(item.implicitWidth), id + " has a finite implicitWidth")
           root.assertTrue(root.finiteDimension(item.implicitHeight), id + " has a finite implicitHeight")
           if (id === "omarchy.clock") root.assertClockResyncs(item)
+          if (id === "omarchy.weather") root.assertDesktopWeather(item)
           if (id === "omarchy.active-window") {
             root.assertTrue("tooltipHovered" in item && item.tooltipHovered === false, id + " exposes tooltipHovered for bar tooltips")
             item.settings = { label: "Finder" }

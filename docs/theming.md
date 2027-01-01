@@ -190,11 +190,13 @@ These arrange Omarchy's own plugins. `omarchy-theme-unpack` writes them to `unpa
 [desktop]
 widgets = [
   { id = "clock", position = "bottom-left", offset = [56, 78], size = 104, font = "Italic.ttf", color = "accent" },
+  { id = "weather", position = "bottom-left", offset = [60, 40], size = 24 },
   { id = "picture", position = "top-right", offset = [40, 40], size = 200, image = "art/moon.svg" },
 ]
 ```
 
-- `id` is `clock`, `date`, `playing` (the title and artist while music plays) or `picture`.
+- `id` is `clock`, `date`, `playing` (the title and artist while music plays), `picture` or `weather`.
+- `weather` shows the bar's weather icon and temperature in the panel's units. It makes no requests of its own and stays hidden if Weather is off the bar or has no reading yet.
 - `position` is a corner, a side or `center`, and `offset` moves it inward from there, across and then down or up.
 - `size` is the text's or the picture's height in pixels, `font` a file in the theme's `fonts/` folder, and `format` the clock's or the date's.
 - `color` can be a list, such as `["background", "accent"]`, for a theme whose wallpapers are both light and dark. The one that stands out most from the wallpaper behind it is used. Over a video it is the first.
@@ -232,7 +234,7 @@ layout = "clock"
 blur = false
 ```
 
-For a lock screen of the theme's own, leave `layout` out. `position` and `offset` place the password field, and `widgets` stand around it, written as [the desktop's](#desktop-widgets) are. Only `playing` stays on the desktop. The field is solid here, whatever its `background_alpha`. A user who picks one of the four layouts gets that one instead.
+For a lock screen of the theme's own, leave `layout` out. `position` and `offset` place the password field, and `widgets` stand around it, written as [the desktop's](#desktop-widgets) are. The lock screen accepts `clock`, `date` and `picture`. The field is solid here, whatever its `background_alpha`. A user who picks one of the four layouts gets that one instead.
 
 ```toml
 [lock]
