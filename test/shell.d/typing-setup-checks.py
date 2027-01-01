@@ -19,6 +19,8 @@ class TypingSetupTest(unittest.TestCase):
   def setUp(self):
     config_home = self.enterContext(tempfile.TemporaryDirectory())
     self.enterContext(patch.dict(os.environ, {"XDG_CONFIG_HOME": config_home}))
+    os.environ.pop("FCITX_CONFIG_HOME", None)
+    self.enterContext(patch.object(typing.setup.indicator, "owner_environment", return_value=None))
 
   def test_variants_and_installer_binding_safety(self):
     self.assertEqual(typing.keyboard_values(["us:intl", "fr"]), ("us,fr", "intl,"))
@@ -201,7 +203,7 @@ class TypingSetupTest(unittest.TestCase):
       typing.setup.atomic_write(config / "fcitx5/profile", typing.setup.profile_text("jp", "mozc"))
       typing.setup.atomic_write(config / "omarchy/keyboard-layouts", "XKBLAYOUT=jp\n")
       typing.setup.atomic_write(path, (ROOT / "config/fcitx5/config").read_text())
-      self.assertTrue(typing.setup.mode_keys(config))
+      self.assertTrue(typing.setup.mode_keys(config / "fcitx5"))
       with patch.dict(os.environ, {"XDG_CONFIG_HOME": temporary}), patch.object(typing.setup, "live_group", return_value=group), patch.object(typing.setup, "run", return_value=""):
         for selection in (["jp", "kr:kr104"], ["jp"]):
           with patch.object(typing, "keyboard_selection", return_value=selection):
