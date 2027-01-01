@@ -515,7 +515,7 @@
       const id = typeof item === 'string' ? item : item?.id;
       if (typeof id !== 'string' || !id.startsWith('omarchy.')) return '';
       const name = id.slice(8);
-      if (name === 'clock') return esc(barTime(item.format));
+      if (name === 'clock') return `<span>${esc(barTime(item.format))}</span>`;
       if (name === 'workspaces') return icon(0xF14FB) + [2, 3, 4, 5].map(n => `<s>${n}</s>`).join('');
       if (name === 'indicators') return t('red', icon(0xF06B0));
       if (name === 'power' && item.show_percentage) return icon(0xF0081) + '<span>78%</span>';
@@ -528,7 +528,7 @@
       if (name === 'menu-bar') return (hasMenu ? '' : item.mark === 'accent' ? t('accent', mark) : mark)
         + (item.app === 'end' ? '' : b(app('Desktop'))) + '<span>File</span><span>Edit</span><span>Go</span><span>Window</span>';
       if (name === 'active-window') return app(item.label || (item.min_width ? 'Desktop' : ''));
-      if (name === 'screen-title') return esc(item.text || 'Omarchy %1  ·  %2 GB free').replace('%1', '4').replace('%2', '8.0');
+      if (name === 'screen-title') return `<span>${esc(item.text || 'Omarchy %1  ·  %2 GB free').replace('%1', '4').replace('%2', '8.0')}</span>`;
       if (name === 'window-list') return ['Neovim', 'btop', 'Terminal', 'Files'].map(label => `<span class="occupied chip">${label}</span>`).join('');
       return '';
     };
