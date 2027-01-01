@@ -30,6 +30,7 @@ if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-
   fi
 
   omarchy-agent-account-dispatch grok
+  omarchy-agent-integrate-herdr grok
 
   # Last, so a failure above leaves the opt-out intact rather than restoring
   # keybindings for apps that never came back
