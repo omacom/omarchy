@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 import difflib
 import fcntl
+import html
 import http.client
 import json
 import math
@@ -174,14 +175,10 @@ class SpokenProseChunker:
     out: list[str] = []
 
     while "```" in self._buf:
-      before, after = self._buf.split("```", 1)
+      before, self._buf = self._buf.split("```", 1)
       if not self._in_code_fence:
         out.extend(self._extract_ready(before, force=True))
-        self._in_code_fence = True
-        self._buf = after.split("\n", 1)[1] if "\n" in after else ""
-      else:
-        self._in_code_fence = False
-        self._buf = after
+      self._in_code_fence = not self._in_code_fence
 
     if self._in_code_fence:
       if len(self._buf) > 4:
@@ -271,7 +268,7 @@ _POLITE_PREFIX = (
   r"|please|can you|could you|would you|just)(?:[\s,]+|$)"
 )
 _POLITE_PREFIX_RE = re.compile(rf"^(?:no(?:[\s,]+|$)|{_POLITE_PREFIX})+", re.IGNORECASE)
-_DOMAIN_RE = re.compile(r"^(?:https?://)?([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/\S*)?)$", re.IGNORECASE)
+_DOMAIN_RE = re.compile(r"^(?:https?://)?([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[/?#]\S*)?)$", re.IGNORECASE)
 
 _SPOKEN_WORKSPACE_NUMBERS = {
   "1": 1, "one": 1, "won": 1, "want": 1, "first": 1,
@@ -386,22 +383,24 @@ def _match_theme(spoken: str, themes: list[str]) -> str | None:
 
 def _list_desktop_apps(app_dirs: list[Path] | None = None) -> list[tuple[str, str]]:
   """Return [(display_name, desktop_id)] from standard XDG application directories."""
-  dirs = app_dirs or [
-    Path.home() / ".local" / "share" / "applications",
-    Path("/usr/local/share/applications"),
-    Path("/usr/share/applications"),
-  ]
+  if app_dirs is None:
+    data_home = Path(os.environ.get("XDG_DATA_HOME", ""))
+    if not data_home.is_absolute():
+      data_home = Path.home() / ".local/share"
+    data_dirs = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+    roots = [data_home, *(Path(d) for d in data_dirs.split(":") if os.path.isabs(d))]
+    app_dirs = [root / "applications" for root in roots]
   seen: set[str] = set()
   apps: list[tuple[str, str]] = []
-  for directory in dirs:
+  for directory in app_dirs:
     if not directory.is_dir():
       continue
     try:
-      entries = sorted(directory.glob("*.desktop"))
+      entries = sorted(directory.rglob("*.desktop"))
     except OSError:
       continue
     for path in entries:
-      desktop_id = path.name
+      desktop_id = "-".join(path.relative_to(directory).parts)
       if desktop_id in seen:
         continue
       seen.add(desktop_id)
@@ -420,9 +419,11 @@ def _list_desktop_apps(app_dirs: list[Path] | None = None) -> list[tuple[str, st
             continue
           if not in_entry:
             continue
-          if line.startswith("Name=") and not name:
-            name = line[5:].strip()
-          elif line in ("NoDisplay=true", "Hidden=true"):
+          key, _, value = line.partition("=")
+          key = key.strip()
+          if key == "Name" and not name:
+            name = value.strip()
+          elif key in ("NoDisplay", "Hidden") and value.strip() == "true":
             hidden = True
             break
       except OSError:
@@ -439,6 +440,10 @@ def _match_desktop_app(spoken: str, apps: list[tuple[str, str]]) -> tuple[str, s
     candidates.append(trimmed)
 
   for cand in candidates:
+    # Names written entirely in another script have no English phonetic key.
+    for name, desktop_id in apps:
+      if name.casefold() == cand.casefold():
+        return name, desktop_id
     wanted = _norm_key(cand)
     if not wanted:
       continue
@@ -737,8 +742,9 @@ def try_local_reflex(
     return _dispatch("set_theme", {"theme": m.group(1).strip()})
 
   # Instant browser / terminal / editor / files / URL / installed desktop app launch.
-  if m := re.fullmatch(r"(?:open|launch|start|new)\s+(?:the\s+(?:app|application)\s+|the\s+|a\s+|my\s+)?(.+)", lower):
-    target = m.group(1).strip()
+  if m := re.fullmatch(r"(?:open|launch|start|new)\s+(?:the\s+(?:app|application)\s+|the\s+|a\s+|my\s+)?(.+)", cleaned, re.IGNORECASE):
+    url_target = m.group(1).strip()
+    target = url_target.lower()
     if target in _BUILTIN_APP_LAUNCHERS:
       if match_only:
         return ""
@@ -747,7 +753,6 @@ def try_local_reflex(
       return f"Opening {label}."
 
     private = False
-    url_target = target
     if _PRIVATE_SUFFIX_RE.search(url_target):
       private = True
       url_target = _PRIVATE_SUFFIX_RE.sub("", url_target).strip()
@@ -757,7 +762,7 @@ def try_local_reflex(
     if dm := _DOMAIN_RE.fullmatch(url_target):
       if match_only:
         return ""
-      url = url_target if url_target.startswith(("http://", "https://")) else f"https://{dm.group(1)}"
+      url = url_target if url_target.lower().startswith(("http://", "https://")) else f"https://{dm.group(1)}"
       launch(["omarchy-launch-browser", "--private", url] if private else ["omarchy-launch-browser", url])
       return f"Opening {dm.group(1)}."
 
@@ -982,7 +987,7 @@ def _web_lookup_tool(query: str, kind: str = "general", timeout: float = 4.0) ->
       return
     top_title = str(hits[0].get("title") or "").strip()
     if top_title and time.monotonic() < deadline:
-      sum_url = "https://en.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(top_title.replace(" ", "_"))
+      sum_url = "https://en.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(top_title.replace(" ", "_"), safe="")
       try:
         with urllib.request.urlopen(urllib.request.Request(sum_url, headers=headers), timeout=_rem_timeout()) as resp:
           sdata = json.loads(resp.read(max_bytes).decode("utf-8", errors="replace"))
@@ -995,7 +1000,7 @@ def _web_lookup_tool(query: str, kind: str = "general", timeout: float = 4.0) ->
     snips = []
     for h in hits[:3]:
       title = str(h.get("title") or "").strip()
-      snip = re.sub(r"<[^>]+>", "", str(h.get("snippet") or "")).strip()
+      snip = html.unescape(re.sub(r"<[^>]+>", "", str(h.get("snippet") or ""))).strip()
       if title and snip:
         snips.append(f"{title}: {snip}")
     if snips:
@@ -2648,6 +2653,7 @@ def execute_desktop_tool(
       launch([
         "systemd-run", "--user", "--quiet", "--collect",
         f"--on-calendar=@{round(now) + mins * 60}", "--timer-property=AccuracySec=1s", f"--unit={unit}",
+        "--expand-environment=no",
         "omarchy-notification-send", "Omarchy Timer", msg,
       ])
       unit_word = "minute" if mins == 1 else "minutes"
