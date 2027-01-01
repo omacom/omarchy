@@ -1,20 +1,20 @@
 # Marekebisho ya Kawaida
 
-Haya ni mabadiliko madogo ambayo watu hufanya mara nyingi zaidi kwenye mwonekano wa Omarchy. Kwa mahali faili za usanidi zinapoishi na jinsi zinavyofanya kazi, angalia [faili za usanidi](44-dotfiles.md).
+Haya ni mabadiliko madogo ambayo watu hufanya mara nyingi zaidi kwenye Omarchy. Kwa mahali faili za usanidi zilipo na jinsi zinavyofanya kazi, angalia [faili za usanidi](44-dotfiles.md).
 
-Mara kwa mara sasisho la mfumo hulazimika kurejesha usanidi katika hali yake ya asili. Hili likitokea, mabadiliko yako hayapotei, bali huwekwa kwenye faili ya `.bak.<timestamp>` kando ya faili asili.
+Mara nyingine sasisho la mfumo hulazimika kurejesha usanidi katika hali yake ya awali. Hili likitokea, mabadiliko yako hayapotei, bali huwekwa kwenye faili ya `.bak.<timestamp>` karibu na ile ya awali.
 
-Ukiharibu kitu, unaweza kurejesha usanidi mmoja mmoja kupitia _Sasisha > Usanidi_ kwenye menyu ya Omarchy (`Super + Space`). Kama _kweli_ umeharibu kila kitu, angalia [kurejesha kwenye chaguo-msingi](44-dotfiles.md#resetting-to-the-defaults).
+Ukiboronga kitu, unaweza kurejesha usanidi mmoja mmoja kupitia _Sasisho > Usanidi_ kwenye menyu ya Omarchy (`Super + Space`). Ukiboronga kila kitu _kweli kweli_, angalia [kurejesha chaguomsingi](44-dotfiles.md#resetting-to-the-defaults).
 
 ### Onyesha aikoni zote za trei wakati wote
 
-Kwa chaguo-msingi, aikoni za trei, kama Dropbox, 1Password, au Steam, zimefichwa nyuma ya mshale wa kupanua trei kwenye upau wa juu, ambao huzionyesha unapouelemea. Kama ungependa zionekane wakati wote, bofya kulia mshale wa kupanua ili kufungua kidhibiti cha aikoni za trei, kisha bandika aikoni unazotaka ziendelee kuonekana. Unaweza pia kuficha zile usizotaka kuziona kamwe.
+Kwa chaguomsingi, aikoni za trei, kama Dropbox, 1Password, au Steam, zimefichwa nyuma ya mshale wa kupanua trei kwenye upau wa juu, ambao huzionyesha unapouelekezea. Kama unataka zionekane wakati wote, bofya kulia mshale wa kupanua ili kufungua kidhibiti cha aikoni za trei, kisha bandika aikoni unazotaka ziendelee kuonekana. Unaweza pia kuficha zile usizotaka kuziona kamwe.
 
-### Pembe za dirisha zilizoviringishwa
+### Kona za dirisha zilizoviringishwa
 
-Muundo chaguo-msingi wa Omarchy ni wa pembe za mraba, lakini kama unapenda kuupunguza ukali kidogo, chagua _Mwonekano > Madirisha > Pembe > Zilizoviringishwa_ kwenye menyu ya Omarchy, au endesha `omarchy hyprland corners rounded`. _Mandhari_ hurudi kwenye chochote ambacho mandhari hutumia.
+Muundo chaguomsingi wa Omarchy una kona za mraba, lakini kama unapenda kuupunguza ukali kidogo, chagua _Mwonekano > Madirisha > Kona > Zilizoviringishwa_ kwenye menyu ya Omarchy, au endesha `omarchy hyprland corners rounded`. _Mandhari_ hurudi kwenye chochote mandhari inachotumia.
 
-Ili kuchagua kipenyo chako mwenyewe, baki kwenye _Mandhari_ (`omarchy hyprland corners theme`), kwa kuwa Zilizoviringishwa na Kali hupakia baada ya usanidi wako na kuubatilisha. Kisha ondoa alama ya maoni kwenye rounding kwenye `~/.config/hypr/looknfeel.lua`:
+Ili kuchagua kipenyo chako mwenyewe, baki kwenye _Mandhari_ (`omarchy hyprland corners theme`), kwa kuwa Zilizoviringishwa na Kali hupakiwa baada ya usanidi wako na kuubatilisha. Kisha ondoa alama ya maoni kwenye uviringishaji katika `~/.config/hypr/looknfeel.lua`:
 
 ```lua
 hl.config({
@@ -25,19 +25,31 @@ hl.config({
 })
 ```
 
-### Ondoa mapengo ya madirisha
+### Ondoa nafasi kati ya madirisha
 
-Kwenye skrini za kompyuta mpakato, baadhi ya watu hupendelea kutopoteza pikseli yoyote kwenye mapengo ya madirisha (au hata upau wa juu, ambao unaweza kuuzima kwa `Super + Shift + Space`). Zima mapengo na mipaka yote kwa _Mwonekano > Madirisha > Zima Mapengo_ kwenye menyu ya Omarchy, au `Super + Shift + Backspace`. Zinabaki zimwe hadi utakapozirudisha.
+Kwenye skrini za kompyuta mpakato, baadhi ya watu hupendelea kutopoteza pikseli yoyote kwenye nafasi kati ya madirisha (au hata upau wa juu, ambao unaweza kuuzima na kuuwasha kwa `Super + Shift + Space`). Zima nafasi zote na mipaka kwa _Mwonekano > Madirisha > Zima Nafasi_ kwenye menyu ya Omarchy, au `Super + Shift + Backspace`. Zinabaki zimezimwa hadi uziwashe tena.
 
-### Kufanya vitu vionekane kwa urahisi zaidi
+### Kurahisisha kuona vitu
 
-Omarchy ina mipangilio michache kwa nyakati ambapo skrini ni ngumu kusoma au ina mambo mengi kupita kiasi:
+Omarchy ina mipangilio michache kwa nyakati ambapo skrini ni ngumu kusoma au ina shughuli nyingi mno:
 
-- **Kuza skrini nzima.** `Super + Ctrl + Z` hukuza mahali kiashiria kilipo, na mwonekano hufuata kiashiria unapokisogeza. Kibonyeze tena kwa ukuzaji zaidi, na `Super + Ctrl + Alt + Z` ili kurudi nyuma kabisa.
-- **Maandishi makubwa zaidi kila mahali.** Paneli ya onyesho kwenye upau wa juu ina mpangilio wa ukubwa wa maandishi unaokuza maandishi kwenye menyu na paneli za Omarchy yenyewe, kwenye programu, na kwenye terminali, bila kufanya kila kitu kingine kuwa kikubwa zaidi. `omarchy display text size 16` hufanya hivyo kutoka kwenye terminali, na `omarchy display text size reset` hurudisha hali ya awali.
-- **Kila kitu kikubwa zaidi.** `Super + /` huongeza ukuzaji wa onyesho hatua moja na `Super + Alt + /` huupunguza hatua moja. Angalia [monita](34-monitors.md).
-- **Hakuna mwendo.** _Mwonekano > Zima Uhuishaji_ kwenye menyu ya Omarchy huzima uhuishaji, ukungu, na vivuli.
-- **Madirisha imara.** _Mwonekano > Madirisha > Uwazi > Imara_ huzuia chochote kuonekana kupitia nyuma ya kile unachosoma.
-- **Kuandika kwa kutamka badala ya kupiga chapa.** Shikilia `Right Alt` na ongea. Angalia [kuandika kwa kutamka](15-text-extraction-dictation.md).
+- **Kuza skrini nzima.** `Super + Ctrl + Z` hukuza pale kielekezi kilipo, na mwonekano hufuata kielekezi unapokisogeza. Bonyeza tena kwa ukuzaji zaidi, na `Super + Ctrl + Alt + Z` ili kurudi nyuma kabisa.
+- **Maandishi makubwa zaidi kila mahali.** Paneli ya onyesho kwenye upau wa juu ina mpangilio wa ukubwa wa maandishi unaokuza maandishi kwenye menyu na paneli za Omarchy yenyewe, kwenye programu, na kwenye terminali, bila kufanya kila kitu kingine kuwa kikubwa zaidi. `omarchy display text size 16` hufanya hivyo kutoka kwenye terminali, na `omarchy display text size reset` hurudisha ilivyokuwa.
+- **Kila kitu kikubwa zaidi.** `Super + /` huongeza ukuzaji wa onyesho hatua kwa hatua na `Super + Alt + /` huupunguza hatua kwa hatua. Angalia [monita](34-monitors.md).
+- **Hakuna mwendo.** _Mwonekano > Zima Uhuishaji_ kwenye menyu ya Omarchy huzima uhuishaji, ukungu na vivuli.
+- **Madirisha yasiyopitisha mwanga.** _Mwonekano > Madirisha > Uwazi > Yasiyopitisha Mwanga_ huzuia chochote kuonekana kupitia nyuma ya unachosoma.
+- **Kutamka badala ya kuandika.** Shikilia `Right Alt` na ongea. Angalia [kutamka](15-text-extraction-dictation.md).
 
-Omarchy haiji na kisoma skrini, kibodi ya kwenye skrini, wala vitufe vinavyonata.
+Omarchy haiji na kisoma skrini, kibodi ya kwenye skrini, wala vitufe vya kubandika.
+
+### Lugha na eneo
+
+Omarchy inazungumza lugha 50, seti ile ile kama ya omarchy.org, na Kiingereza ndicho chaguomsingi. Ili kubadilisha, fungua menyu ya Omarchy na uende _Mipangilio > Eneo > Lugha_, au endesha `omarchy language <code>` kwenye terminali (`omarchy language list` huonyesha misimbo). Menyu, eneo-kazi, na arifa za Omarchy yenyewe hubadilisha lugha mara moja, na kila programu unayofungua baadaye hufuata pia. Programu ambazo tayari zilikuwa wazi hubadilika ukizianzisha upya.
+
+![Menyu ya Omarchy ikibadilisha kati ya Kiingereza, Kikatalani, Kigiriki, Kipolandi, na Kisinhala](images/language-menu.webp)
+
+Ili kubaki na lugha lakini kuandika tarehe, nyakati, nambari, fedha, vipimo na ukubwa wa karatasi kama eneo jingine linavyofanya (Kiingereza chenye tarehe za Ulaya na saa ya saa 24, kwa mfano), chagua eneo chini ya _Mipangilio > Eneo > Miundo_, ambapo kila chaguo huonyesha sampuli, au endesha `omarchy region formats <code>` (`omarchy region formats list` huonyesha misimbo). _Sawa na lugha_ hurudi kwenye miundo ya lugha yenyewe. Kama kubadilisha lugha, hufikia programu unazofungua baadaye.
+
+Omarchy inakuja katika matoleo mawili. Toleo la China lina mirrors za Omarchy za China (seva ambazo sasisho hupakua kutoka kwazo), na programu zinazofanya kazi China bara badala ya zilizozuiwa, pamoja na mikato yake ya vitufe. Toleo la dunia ni kila kitu kingine. Kisakinishi huchagua toleo la China kutoka eneo la saa la China bara.
+
+Ili kubadilisha, chagua _China_ au _Global_ chini ya _Mipangilio > Eneo > Toleo_, au endesha `omarchy region set cn` au `omarchy region set global`. Huongeza programu na mikato ya vitufe ya toleo hilo na kusasisha mfumo kutoka mirrors zake mara moja; zana za wasanidi programu kama npm, pip na Go hufuata baada ya kuwasha upya mara yako ijayo.
