@@ -293,6 +293,11 @@ assert in_link.feed("Yes! See [the guide: Linux](https://example.org) and `statu
 assert SpokenProseChunker().feed("Press [ to open the menu. Next") == ["Press [ to open the menu."]
 assert SpokenProseChunker().feed("Use `[` to go back. Next") == ["Use [ to go back."]
 assert SpokenProseChunker(max_clause_chars=32).feed("Sure. Open settings, then select your browser. Next") == ["Sure. Open settings", "then select your browser."]
+long_link = SpokenProseChunker(max_clause_chars=32)
+assert long_link.feed("See [alpha beta gamma delta epsilon") == []
+assert long_link.feed(" zeta eta](https://example.org") == []
+assert long_link.feed(") now. Next") == ["See alpha beta gamma delta epsilon zeta eta now."]
+assert SpokenProseChunker().feed('Yes! See [the guide](https://example.org "Guide. Home") for details. Next') == ["Yes! See the guide for details."]
 
 # --- Local reflex router: safe allowlisted OS actions only ---
 calls = []

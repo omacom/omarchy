@@ -141,6 +141,7 @@ _MARKDOWN_DECOR_RE = re.compile(r"(^|\s)[#>*_~]+|[*_~]+")
 _BULLET_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+", re.MULTILINE)
 _HOME_RE = re.compile(r"(?<![^\s\"'(])~/(?=\w)")
 _SPACE_RE = re.compile(r"\s+")
+_OPEN_LINK_RE = re.compile(r"\[(?!\s)[^\]]*$|\]\([^)]*$")
 _SENTENCE_BREAK_RE = re.compile(r"(?<=[.!?;:])\s+|(?<=[。！？])\s*")
 
 
@@ -158,7 +159,7 @@ def sanitize_spoken_text(text: str) -> str:
 def _inside_markdown(prefix: str) -> bool:
   # Ignore brackets in finished code and treat a lone key name like "Press [ to" as prose.
   plain = _INLINE_CODE_RE.sub("x", prefix)
-  return "`" in plain or bool(re.search(r"\[(?!\s)[^\]]*$", plain))
+  return "`" in plain or bool(_OPEN_LINK_RE.search(plain))
 
 
 class SpokenProseChunker:
@@ -223,7 +224,9 @@ class SpokenProseChunker:
         space = text.rfind(", ", self.min_clause_chars, self.max_clause_chars)
         if space < 0:
           space = text.rfind(" ", self.min_clause_chars, self.max_clause_chars)
-        if space > 0 and (cut is None or not _inside_markdown(text[:space])):
+        # Give unfinished markup one more clause to close before treating it as literal text.
+        overdue = cut is None and len(sanitize_spoken_text(text)) >= 2 * self.max_clause_chars
+        if space > 0 and (overdue or not _inside_markdown(text[:space])):
           cut, resume = space, space + 1
       if cut is None:
         break
