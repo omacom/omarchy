@@ -12,7 +12,7 @@ import struct
 import subprocess
 import threading
 import time
-from typing import Iterator
+from typing import Callable, Iterable, Iterator
 
 AEC_SOURCE_NAME = "omarchy_voice_aec_source"
 
@@ -174,6 +174,8 @@ class PipeWireAEC:
     conf_dir = self.state_dir or Path(f"/tmp/omarchy-voice-{os.getuid()}")
     conf_dir.mkdir(parents=True, exist_ok=True)
     conf_path = conf_dir / "aec.conf"
+    # Noise suppression keeps steady room noise (fans, heating, traffic) from
+    # reading as speech: without it the VAD hears a sentence that never ends.
     conf_path.write_text(
       f"""context.properties = {{ log.level = 0 }}
 context.spa-libs = {{
@@ -195,7 +197,7 @@ context.modules = [
       aec.args = {{
         webrtc.gain_control = false
         webrtc.high_pass_filter = true
-        webrtc.noise_suppression = false
+        webrtc.noise_suppression = true
         webrtc.voice_detection = false
       }}
       capture.props = {{
@@ -203,7 +205,7 @@ context.modules = [
       }}
       source.props = {{
         node.name = "{AEC_SOURCE_NAME}"
-        node.description = "Omavoice AEC Mic"
+        node.description = "Omi AEC Mic"
         media.class = Audio/Source
       }}
       sink.props = {{
@@ -264,10 +266,10 @@ context.modules = [
 
 
 _PACTL_NEW_SI_RE = re.compile(r"Event 'new' on sink-input #(\d+)")
-_STREAM_VOLUME_CAP = "channelmix.max-volume"
+_VOLUME_CAP = "channelmix.max-volume"  # 10 unless set
 
 
-def _is_duckable_stream(props) -> bool:
+def _is_duckable_stream(props: dict) -> bool:
   app = str(props.get("application.name") or "").strip()
   node = str(props.get("node.name") or "").strip().lower()
   media = str(props.get("media.name") or "").strip().lower()
@@ -276,7 +278,7 @@ def _is_duckable_stream(props) -> bool:
   if not app:
     return False
   low_app = app.lower()
-  if any(tok in low_app for tok in ("omavoice", "pw-play", "paplay")):
+  if low_app == "omi" or any(tok in low_app for tok in ("pw-play", "paplay")):
     return False
   if node.startswith(("omarchy_speaker_tuning", "omarchy_voice_")):
     return False
@@ -285,224 +287,55 @@ def _is_duckable_stream(props) -> bool:
   return True
 
 
-def _wp_items(iterator):
-  while True:
-    try:
-      ok, item = iterator.next()
-    except TypeError:
-      # PyGObject cannot convert the empty GValue at the end of this iterator.
-      return
-    if not ok:
-      return
-    yield item
-
-
-def _stream_volume_cap(node) -> float | None:
-  for props in _wp_items(node.enum_params_sync("Props", None)):
-    for prop in _wp_items(props.new_iterator()):
-      _, name, value = prop.get_property()
-      if name == "params":
-        params = _wp_items(value.new_iterator())
-        for key, val in zip(params, params):
-          if key.get_string().value == _STREAM_VOLUME_CAP:
-            ok, cap = val.get_float()
-            if ok:
-              return cap
-  return None
-
-
-def _set_stream_volume_cap(wp, node, cap: float) -> bool:
-  params = wp.SpaPodBuilder.new_struct()
-  params.add_string(_STREAM_VOLUME_CAP)
-  params.add_float(cap)
-  props = wp.SpaPodBuilder.new_object("Spa:Pod:Object:Param:Props", "Props")
-  props.add_property("params")
-  props.add_pod(params.end())
-  return node.set_param("Props", 0, props.end())
-
-
-def _visit_playback_streams(visit) -> bool:
-  try:
-    import gi
-    gi.require_version("Wp", "0.5")
-    from gi.repository import GLib, Wp
-  except (ImportError, ValueError):
-    return False
-
-  Wp.init(Wp.InitFlags.PIPEWIRE)
-  context = GLib.MainContext.new()
-  loop = GLib.MainLoop.new(context, False)
-  core = Wp.Core.new(context, None)
-  manager = Wp.ObjectManager.new()
-  output_nodes = Wp.ObjectInterest.new_type(Wp.Node)
-  output_nodes.add_constraint(
-    Wp.ConstraintType.PW_PROPERTY, "media.class", Wp.ConstraintVerb.EQUALS,
-    GLib.Variant("s", "Stream/Output/Audio"),
-  )
-  manager.add_interest_full(output_nodes)
-  manager.request_object_features(
-    Wp.Node,
-    Wp.ProxyFeatures.PROXY_FEATURE_BOUND
-    | Wp.ProxyFeatures.PIPEWIRE_OBJECT_FEATURE_INFO
-    | Wp.ProxyFeatures.PIPEWIRE_OBJECT_FEATURE_PARAM_PROPS,
-  )
-  completed = False
-
-  def synced(core, result, _data):
-    nonlocal completed
-    try:
-      completed = core.sync_finish(result)
-    except GLib.Error:
-      pass
-    loop.quit()
-
-  def installed(manager):
-    def visit_node(node, _data):
-      props = Wp.PipewireObject.get_properties(node)
-      current = _stream_volume_cap(node)
-      if current is not None:
-        visit(
-          core.get_remote_cookie(), props, current,
-          lambda cap: _set_stream_volume_cap(Wp, node, cap),
-        )
-      return True
-
-    manager.new_iterator().foreach(visit_node, None)
-    if not core.sync(None, synced, None):
-      loop.quit()
-
-  timeout = GLib.timeout_source_new(1000)
-  timeout.set_callback(lambda *_: loop.quit() or False)
-  timeout.attach(context)
-  context.push_thread_default()
-  try:
-    if core.connect():
-      manager.connect("installed", installed)
-      core.install_object_manager(manager)
-      loop.run()
-    return completed
-  finally:
-    timeout.destroy()
-    core.disconnect()
-    context.pop_thread_default()
-
-
 class AudioDucker:
-  """Temporarily ducks background music/media streams while Voice is active so speech is clear over music."""
+  """Holds down what other apps play while Omi is open, with a cap on each stream that goes when the stream does.
+
+  Their own volume stays as it is: WirePlumber would keep a changed one for the next time the app plays.
+  """
 
   def __init__(
     self,
-    state_dir: Path | None = None,
     duck_pct: int = 12,
-    enabled: bool = True,
+    runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
     watch_new: bool = True,
   ) -> None:
-    self.state_dir = state_dir
-    self.duck_pct = max(5, min(50, int(duck_pct)))
-    self.enabled = enabled
+    # PipeWire applies the cap twice, and a volume in percent is cubic.
+    self._ducked = (max(5, min(50, int(duck_pct))) / 100) ** 1.5
+    self._run = runner or (
+      lambda cmd: subprocess.run(cmd, capture_output=True, text=True, timeout=3.0, check=False)
+    )
     self._watch_new = watch_new
     self._lock = threading.Lock()
-    self._saved: dict[str, dict[str, float]] = {}
     self._sub_proc: subprocess.Popen[str] | None = None
     self._sub_thread: threading.Thread | None = None
     self._stop_ev = threading.Event()
 
-  def _state_file(self) -> Path | None:
-    return (self.state_dir / "ducked.json") if self.state_dir else None
-
-  def _persist(self) -> None:
-    sf = self._state_file()
-    if sf is None:
-      return
-    if self._saved:
-      sf.parent.mkdir(parents=True, exist_ok=True)
-      temporary = sf.with_suffix(".tmp")
-      temporary.write_text(json.dumps(self._saved) + "\n", encoding="utf-8")
-      os.chmod(temporary, 0o600)
-      temporary.replace(sf)
-    else:
-      sf.unlink(missing_ok=True)
-
-  def restore_stale(self) -> None:
-    sf = self._state_file()
-    if sf is None or not sf.is_file():
-      return
+  def _cap_streams(self, wanted: Callable[[float], float]) -> int:
+    """Give every stream the cap that is wanted in place of the one it has."""
     try:
-      data = json.loads(sf.read_text(encoding="utf-8"))
-      if isinstance(data, dict):
-        # Older records lack the server cookie needed to identify a live stream.
-        self._saved.update({key: value for key, value in data.items() if isinstance(value, dict)})
-        self._restore_caps()
-    except (OSError, ValueError):
-      pass
-
-  def _restore_caps(self) -> None:
-    if not self._saved:
-      return
-    retry = set()
-
-    def restore(cookie, props, current, set_cap):
-      key = f"{cookie}:{props.get('object.serial')}"
-      saved = self._saved.get(key)
-      if saved is None:
-        return
-      original, applied = saved.get("original"), saved.get("applied")
-      if not isinstance(original, (int, float)) or not isinstance(applied, (int, float)):
-        return
-      # PipeWire rounds the mixer parameter to six decimal places.
-      if math.isfinite(original) and math.isclose(current, applied, abs_tol=1e-6):
-        if not set_cap(original):
-          retry.add(key)
-
-    if _visit_playback_streams(restore):
-      self._saved = {key: self._saved[key] for key in retry}
-      self._persist()
-
-  def duck_all(self) -> int:
-    if not self.enabled or self._stop_ev.is_set() or not shutil.which("pactl"):
-      return 0
-    try:
-      proc = subprocess.run(
-        ["pactl", "--format=json", "list", "sink-inputs"],
-        capture_output=True, text=True, timeout=3, check=True,
-      )
-      playback = json.loads(proc.stdout)
+      nodes = json.loads(self._run(["pw-dump"]).stdout)
     except (OSError, subprocess.SubprocessError, ValueError):
       return 0
-    duckable = {
-      str(stream["index"]): stream["properties"].get("application.name")
-      for stream in playback
-      if any(channel["value"] * 100 > self.duck_pct * 65536
-             for channel in (stream.get("volume") or {}).values())
-    }
-    if not duckable:
-      return 0
+    changed = 0
+    for node in nodes:
+      info = node.get("info") or {}
+      props = info.get("props") or {}
+      if props.get("media.class") != "Stream/Output/Audio" or not _is_duckable_stream(props):
+        continue
+      for params in (entry.get("params") or [] for entry in (info.get("params") or {}).get("Props") or []):
+        if _VOLUME_CAP in params and wanted(cap := params[params.index(_VOLUME_CAP) + 1]) != cap:
+          value = json.dumps({"params": [_VOLUME_CAP, wanted(cap)]})
+          changed += self._run(["pw-cli", "set-param", str(node["id"]), "Props", value]).returncode == 0
+    return changed
 
-    # PipeWire clamps both gains, and Pulse volume percentages are cubic.
-    cap = (self.duck_pct / 100) ** 1.5
-    ducked = 0
-
-    def duck(cookie, props, current, set_cap):
-      nonlocal ducked
-      serial = props.get("object.serial")
-      key = f"{cookie}:{serial}"
-      if key in self._saved or current <= cap or not _is_duckable_stream(props):
-        return
-      if duckable.get(serial) != props.get("application.name"):
-        return
-      self._saved[key] = {"original": current, "applied": cap}
-      try:
-        self._persist()
-      except OSError:
-        del self._saved[key]
-        return
-      if set_cap(cap):
-        ducked += 1
-
+  def duck_all(self) -> int:
     with self._lock:
-      if not self._stop_ev.is_set():
-        _visit_playback_streams(duck)
-    return ducked
+      return 0 if self._stop_ev.is_set() else self._cap_streams(lambda cap: min(cap, self._ducked))
+
+  def release_all(self) -> int:
+    """Also what an Omi that was killed left ducked, as nothing else caps a stream below its full volume."""
+    with self._lock:
+      return self._cap_streams(lambda cap: 10.0 if cap < 1 else cap)
 
   def _watch_loop(self) -> None:
     try:
@@ -526,9 +359,8 @@ class AudioDucker:
 
   def start(self) -> int:
     self._stop_ev.clear()
-    self.restore_stale()
     count = self.duck_all()
-    if self.enabled and self._watch_new and shutil.which("pactl"):
+    if self._watch_new and shutil.which("pactl"):
       t = threading.Thread(target=self._watch_loop, daemon=True)
       self._sub_thread = t
       t.start()
@@ -551,11 +383,7 @@ class AudioDucker:
     self._sub_thread = None
     if sub_t is not None and sub_t.is_alive():
       sub_t.join(timeout=0.5)
-    with self._lock:
-      try:
-        self._restore_caps()
-      except OSError:
-        pass
+    self.release_all()
 
   def __enter__(self) -> "AudioDucker":
     self.start()
@@ -608,7 +436,9 @@ class AudioCapture:
         while len(buf) < frame_bytes and not self._stop.is_set():
           chunk = proc.stdout.read(frame_bytes - len(buf))
           if not chunk:
-            return
+            if self._stop.is_set():
+              return
+            raise RuntimeError("The microphone stopped")
           buf.extend(chunk)
         if len(buf) == frame_bytes:
           yield bytes(buf)
@@ -666,9 +496,9 @@ class AudioPlayer:
       except OSError:
         pass
 
-  def play_pcm_s16(self, pcm_bytes: bytes, sample_rate: int) -> bool:
-    """Play mono s16le PCM. Returns False if interrupted by barge-in."""
-    if not pcm_bytes or self._interrupted.is_set():
+  def play_pcm_s16(self, pcm: bytes | Iterable[bytes], sample_rate: int) -> bool:
+    """Play mono s16le PCM, all of it or as it comes. Returns False if interrupted by barge-in."""
+    if not pcm or self._interrupted.is_set():
       return False
 
     if not shutil.which("pw-play"):
@@ -691,7 +521,7 @@ class AudioPlayer:
       if self._interrupted.is_set():
         return False
       env = os.environ.copy()
-      env["PIPEWIRE_PROPS"] = 'application.name="Omavoice"'
+      env["PIPEWIRE_PROPS"] = 'application.name="Omi"'
       proc = subprocess.Popen(
         cmd,
         stdin=subprocess.PIPE,
@@ -703,17 +533,18 @@ class AudioPlayer:
 
     try:
       assert proc.stdin is not None
-      view = memoryview(pcm_bytes)
       chunk_size = 4096
-      for offset in range(0, len(view), chunk_size):
-        if self._interrupted.is_set():
-          proc.kill()
-          return False
-        try:
-          proc.stdin.write(view[offset : offset + chunk_size])
-          proc.stdin.flush()
-        except BrokenPipeError:
-          return False
+      for part in (pcm,) if isinstance(pcm, bytes) else pcm:
+        view = memoryview(part)
+        for offset in range(0, len(view), chunk_size):
+          if self._interrupted.is_set():
+            proc.kill()
+            return False
+          try:
+            proc.stdin.write(view[offset : offset + chunk_size])
+            proc.stdin.flush()
+          except BrokenPipeError:
+            return False
       try:
         proc.stdin.close()
       except (BrokenPipeError, OSError):

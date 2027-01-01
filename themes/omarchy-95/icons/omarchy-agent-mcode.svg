@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>MiniMax Code</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M4 3h24v6h-24zM3 4h1v24h-1zM28 4h1v24h-1zM2 5h1v22h-1zM29 5h1v22h-1zM4 9h10v4h-10zM16 9h2v12h-2zM20 9h8v4h-8zM14 10h2v19h-2zM18 10h1v19h-1zM4 13h6v3h-6zM12 13h2v1h-2zM20 13h2v1h-2zM24 13h4v16h-4zM11 14h1v15h-1zM13 14h1v6h-1zM20 14h1v5h-1zM22 14h1v15h-1zM4 16h4v13h-4zM9 16h1v1h-1zM10 17h1v12h-1zM8 18h2v11h-2zM19 19h1v10h-1zM23 19h1v10h-1zM20 20h2v9h-2zM12 21h2v8h-2zM16 21h1v1h-1zM16 23h2v6h-2z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#00ff00" stroke="#00ff00" stroke-width=".06" d="M14 9h2v1h-2zM18 9h2v1h-2zM19 10h1v9h-1zM10 13h2v1h-2zM22 13h2v1h-2zM10 14h1v3h-1zM12 14h1v7h-1zM21 14h1v6h-1zM23 14h1v5h-1zM8 16h1v2h-1zM9 17h1v1h-1zM20 19h1v1h-1zM13 20h1v1h-1zM17 21h1v2h-1zM16 22h1v1h-1z"/>
+</svg>

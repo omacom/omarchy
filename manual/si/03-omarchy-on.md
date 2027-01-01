@@ -1,6 +1,6 @@
 # සහාය දක්වන දෘඪාංග සහ අතථ්‍ය යන්ත්‍ර
 
-Intel හෝ AMD processor එකක් ඇති PC එකක, ඔබ [Omarchy ස්ථාපනය කිරීම](02-getting-started.md) හි විස්තර කර ඇති පරිදි x86 ISO එකෙන් Omarchy ස්ථාපනය කරයි. මෙම පරිච්ඡේදය ඉතිරි සියල්ල ආවරණය කරයි: Omarchy සහාය දක්වන ARM යන්ත්‍ර සහ Macs, අතථ්‍ය යන්ත්‍රයක එය උත්සාහ කර බලන ආකාරය, සහ එය තවත් ඉදිරියට ගෙන යන ප්‍රජා ව්‍යාපෘති.
+Intel හෝ AMD processor එකක් ඇති PC එකක, ඔබ Omarchy ස්ථාපනය කරන්නේ x86 ISO එකෙන්, [Omarchy ස්ථාපනය කිරීම](02-getting-started.md) හි විස්තර කර ඇති පරිදිය. මෙම පරිච්ඡේදය ඉතිරි සියල්ල ආවරණය කරයි: Omarchy සහාය දක්වන ARM යන්ත්‍ර සහ Macs, සහ එය virtual machine එකක අත්හදා බලන ආකාරය.
 
 ## සහාය දක්වන යන්ත්‍ර
 
@@ -15,54 +15,46 @@ Intel හෝ AMD processor එකක් ඇති PC එකක, ඔබ [Omarchy 
 
 ### NVIDIA RTX Spark laptops
 
-ASUS ProArt P14 සහ Dell XPS 16 Creator Edition සඳහා සම්පූර්ණයෙන්ම සහාය දක්වයි. [Omarchy ස්ථාපනය කිරීම](02-getting-started.md) හි ඇති පරිදි ARM ISO එකෙන් ස්ථාපනය කරන්න.
+ASUS ProArt P14 සහ Dell XPS 16 Creator Edition සම්පූර්ණයෙන්ම සහාය දක්වයි. [Omarchy ස්ථාපනය කිරීම](02-getting-started.md) හි මෙන්, ARM ISO එකෙන් ස්ථාපනය කරන්න. MSI, Lenovo, සහ HP වෙතින් ලැබෙන RTX Spark යන්ත්‍රත් ඉක්මනින්ම සහතික කර ගැනීමට අපි වැඩ කරමින් සිටිමු.
 
-පළමුව laptop එකේ firmware යාවත්කාලීන කරන්න: පූර්ව-නිකුතු firmware මත NVIDIA GPU එක ආරම්භ විය නොහැක, desktop එක ඒ වෙනුවට processor එකෙන් ඇඳ දැක්වේ.
+මුලින්ම laptop එකේ firmware යාවත්කාලීන කරන්න: pre-release firmware වල NVIDIA GPU එක ආරම්භ විය නොහැක, ඒ වෙනුවට desktop එක processor එකෙන් ඇඳ දක්වනු ලැබේ.
 
 ### NVIDIA DGX Spark
 
-DGX Spark සම්පූර්ණ Omarchy desktop එක ධාවනය කරයි, එබැවින් එය [දේශීය මොඩල](32-ai.md#local-models) සඳහා වූ box එකක් මෙන්ම ඔබේ එදිනෙදා පරිගණකය ද විය හැකිය. ARM ISO එකෙන් ස්ථාපනය කරන්න. මෙම යන්ත්‍රයේ Suspend සහ hibernation අක්‍රිය කර ඇත, [බලය, නින්ද සහ hibernation](37-system-sleep.md#nvidia-dgx-spark-and-other-gb10-machines) බලන්න.
+DGX Spark සම්පූර්ණ Omarchy desktop එක ධාවනය කරයි, එබැවින් එය ඔබේ එදිනෙදා පරිගණකය මෙන්ම [දේශීය models](32-ai.md#local-models) සඳහා වූ box එකක්ද විය හැක. ARM ISO එකෙන් ස්ථාපනය කරන්න. මෙම යන්ත්‍රයේ suspend සහ hibernation අක්‍රිය කර ඇත, [බලය, නින්ද සහ hibernation](37-system-sleep.md#nvidia-dgx-spark-and-other-gb10-machines) බලන්න.
 
 ### Snapdragon laptops
 
-Snapdragon ISO එකෙන් ස්ථාපනය කරන්න. Omarchy ඔබේ මොඩලය සඳහා sound, battery, සහ graphics firmware ස්ථාපනය කරයි, එබැවින් කවදාවත් Windows නොතිබූ යන්ත්‍රයක පවා එය වැඩ කරයි.
+Snapdragon ISO එකෙන් ස්ථාපනය කරන්න. Omarchy ඔබේ model එක සඳහා sound, battery, සහ graphics firmware ස්ථාපනය කරයි, එබැවින් Windows කිසිදා නොතිබූ යන්ත්‍රයක පවා එය ක්‍රියා කරයි.
 
-| කොපමණ හොඳින්ද | මොඩල |
+ප්‍රමුඛතම තේරීම් වන්නේ **ASUS Zenbook A14** සහ **Zenbook A16**, සහ **Lenovo Yoga Slim 7x** ය. සියලුම තහවුරු කළ models:
+
+| පරම්පරාව | Models |
 | --- | --- |
-| හොඳින්ම සහාය දක්වන | ASUS Zenbook A14 සහ Zenbook A16 |
-| ඊටම පිටුපසින් | Lenovo Yoga Slim 7x |
-| මේවාත් වැඩ කරයි | ASUS Zenbook 14, Vivobook S 15 සහ S 16, සහ ProArt PZ13; Lenovo IdeaPad Slim 5x සහ IdeaCentre Mini; Microsoft Surface Laptop 7, Surface Laptop 8, සහ Surface Pro 11; HP OmniBook X 14 සහ OmniBook 3; Acer Aspire 16 AI; Samsung Galaxy Book4 Edge 14; Anduril BlueChip |
+| Snapdragon X2 | Acer Swift Spin 14 AI; Anduril BlueChip; ASUS Zenbook A14 (UX3407NA) සහ Zenbook A16; HP OmniBook Ultra 14 සහ OmniBook X 14 (14-kr1); Lenovo ThinkPad T14s Gen 7, Yoga Slim 7x Gen 11 (14Q8Y11), සහ IdeaPad Slim 5 (15Q8Y11); Microsoft Surface Laptop 8 (13.8" සහ 15") සහ Surface Pro 12th Edition |
+| Snapdragon X | Acer Aspire 16 AI; ASUS Zenbook A14 (UX3407QA/RA), Zenbook 14 (UX3480QA), Vivobook S 14, S 15, සහ S 16, සහ ProArt PZ13; Dell XPS 13 9345 (Googlebook ඇතුළුව) සහ Inspiron 14 5441; HP OmniBook X 14 (14-fe0), OmniBook 5, සහ OmniBook 3 (14-hz0 සහ 16-bz0); Lenovo Yoga Slim 7x (Gen 9, 14Q8X9), ThinkPad T14s Gen 6, IdeaPad Slim 5x, සහ IdeaCentre Mini; Microsoft Surface Laptop 7 (13.8" සහ 15"), Surface Pro 11, සහ Surface Pro 12-inch; Samsung Galaxy Book4 Edge 14" සහ 16" |
+| Snapdragon 7c+ | HP OmniBook 3 (16-ct0) |
 
 වැඩි විස්තර සඳහා [Are We ARM Yet?](https://arewearmyet.com/) බලන්න.
 
 ### Raspberry Pi 4
 
-Raspberry Pi 4 Model B, Bluetooth සහ 1440p දක්වා displays සමඟ ARM ISO එකෙන් Omarchy ධාවනය කරයි.
+Raspberry Pi 4 Model B, Bluetooth සහ 1440p දක්වා displays සමඟ, ARM ISO එකෙන් Omarchy ධාවනය කරයි.
 
 ## අතථ්‍ය යන්ත්‍ර
 
-අතථ්‍ය යන්ත්‍රයක් (VM) මඟින් ඔබේ disk එකට කිසිවක් ස්ථාපනය නොකර, ඔබ දැනටමත් ධාවනය කරන මෙහෙයුම් පද්ධතිය තුළම Omarchy උත්සාහ කර බැලීමට ඔබට ඉඩ සලසයි.
+Virtual machine (VM) එකක් මඟින්, ඔබේ disk එකට කිසිවක් ස්ථාපනය නොකර, ඔබ දැනටමත් ධාවනය කරන operating system එක තුළ Omarchy අත්හදා බැලීමට ඔබට ඉඩ ලැබේ.
 
-| කොහේද | ආකාරය |
+| කොහෙද | ආකාරය |
 | --- | --- |
-| Apple Silicon Mac | macOS 15 හෝ ඊට අලුත් සංස්කරණයක් ඇති ඕනෑම Apple Silicon Mac එකක, macOS අසල partition කිරීමට හෝ ස්ථාපනය කිරීමට කිසිවක් නොමැතිව, [Try Omarchy](https://github.com/omacom/try-omarchy) අතථ්‍ය යන්ත්‍රයක Omarchy ධාවනය කරයි |
-| VirtualBox | [ඔබට එය තුළත් Omarchy ධාවනය කළ හැකිය](https://github.com/omacom/omarchy/discussions/176), නමුත් කාර්ය සාධනය බොහෝවිට එතරම් හොඳ නොවනු ඇත |
-| Windows 11 මත VMware Workstation | [එය තුළත් Omarchy සකසා ඇත](https://github.com/omacom/omarchy/discussions/572) |
+| Apple Silicon Mac | [Try Omarchy](https://github.com/omacom/try-omarchy) macOS 15 හෝ ඊට නව ඕනෑම Apple Silicon Mac එකක virtual machine එකක Omarchy ධාවනය කරයි, macOS අසල partition කිරීමට හෝ ස්ථාපනය කිරීමට කිසිවක් නැත |
+| VirtualBox | [ඔබට එය තුළත් Omarchy ධාවනය කළ හැක](https://github.com/omacom/omarchy/discussions/176), නමුත් performance බොහෝ විට එතරම් හොඳ නොවනු ඇත |
+| Windows 11 හි VMware Workstation | [Omarchy එය තුළත් සකසා ඇත](https://github.com/omacom/omarchy/discussions/572) |
 
-ඔබට එය ස්ථාපනය නොකර සැබෑ PC එකකත් Omarchy උත්සාහ කර බැලිය හැකිය: [Omarchy ස්ථාපනය කිරීම](02-getting-started.md) හි විස්තර කර ඇති පරිදි, installer එකේ welcome screen එකේ `Space` ඔබන්න.
+දැනටමත් Omarchy හිද? Omamox එය තුළ තවත් Omarchy යන්ත්‍ර ධාවනය කරයි, එය යමක් අත්හදා බැලීමට හෝ agent කෙනෙකුට ඔහුටම අයත් පරිගණකයක් ලබා දීමට ප්‍රයෝජනවත්ය. එය `omarchy pkg add omamox` මඟින් ස්ථාපනය කරන්න, ඉන්පසු `omarchy vm open` ධාවනය කරන්න.
 
-## ප්‍රජා ව්‍යාපෘති
-
-මේවා සාදා ඇත්තේ Omarchy විසින්ම නොව, ප්‍රජාවේ සාමාජිකයන් විසිනි.
-
-### Steam Deck
-
-Steam Deck ධාවනය වන්නේ Arch මතය, එහි අර්ථය ඔබට ඔබේ Steam Deck එක මත Omarchy ධාවනය කළ හැකි බවයි. Altynbek Orumbayev සතුව [එය කරන ආකාරය පිළිබඳ සම්පූර්ණ setup script එකක් සහ පැහැදිලි කිරීමක්](https://github.com/aorumbayev/deckarchy) ඇත. ඒක කොච්චර නියමද!
-
-### NixOS
-
-Omarchy ඇත්ත වශයෙන්ම Arch + Hyprland ය, නමුත් Henry Sipp [මෙම සැකසුමේ සාරය NixOS වෙත port කර ඇත](https://github.com/henrysipp/omarchy-nix). ඉතින් ඔබ nix-pilled වී ඇත්නම්, මෙන්න හොඳ ආරම්භක ස්ථානයක්. එය නවතම Omarchy වෙනස්කම් සමඟ යාවත්කාලීනව පවතියිද නැද්ද යන්න විශ්වාස නැත, නමුත් කෙසේ වෙතත් එය හරිම නියමයි!
+ඔබට සැබෑ PC එකක එය ස්ථාපනය නොකරත් Omarchy අත්හදා බැලිය හැක: [Omarchy ස්ථාපනය කිරීම](02-getting-started.md) හි විස්තර කර ඇති පරිදි, installer එකේ welcome screen එකේ `Space` ඔබන්න.
 
 ## වෙනත් දෙයක්!
 
-ඔබ මෙහි ආවරණය නොවන සැකසුමක Omarchy ධාවනය කිරීමට උත්සාහ කරන්නේ නම්, [ප්‍රජා Discord](https://discord.gg/tXFUdasqhY) එකේ #omarchy-on-other channel එකට එකතු වන්න.
+මෙහි ආවරණය නොවන configuration එකක Omarchy ධාවනය කිරීමට ඔබ උත්සාහ කරන්නේ නම්, [ප්‍රජා Discord](https://discord.gg/tXFUdasqhY) හි #omarchy-on-other channel එකට සම්බන්ධ වන්න.

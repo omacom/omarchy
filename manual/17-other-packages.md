@@ -43,4 +43,4 @@ It won't be in the Omarchy menu or the apps grid, and it updates itself or not a
 
 The quickest way to remove an app is from the apps grid (`Super + Alt + Space`): right-click the app, or select it and press `Delete`. That works whether it came from a package, a Flatpak, or is one of your [web apps](19-web-apps.md).
 
-Most of what you install through the _Install_ menu has a matching entry under _Remove_, and _Remove > Package_ handles anything else.
+Most of what you install through the _Install_ menu has a matching entry under _Remove_, and _Remove > Package_ handles anything else. Uninstalling an app asks for your password and tells you when it's gone.
