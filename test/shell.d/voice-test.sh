@@ -144,6 +144,7 @@ from omarchy_voice.engine import (
   _is_session_stop_phrase,
   _is_stitchable_continuation,
   _looks_like_incomplete_clause,
+  _wants_new_conversation,
   is_session_locked,
   list_available_effects,
   list_voice_plugins,
@@ -263,6 +264,12 @@ with patch.dict(os.environ, {"PATH": f"{fake_omarchy}:{os.environ['PATH']}", "FA
 assert LocalModelBrain("https://example.com/v1", "fixture", "", allow_preview=True, worker=worker).worker is None
 
 from omarchy_voice.language import voice_phrase
+
+# German nouns keep their capitals in the catalog, and Greek has a final sigma.
+for locale in ("de", "el"):
+  for phrase in voice_phrase(locale, "voice.newConversationPhrases").split("|"):
+    assert _wants_new_conversation(locale, f"Omi, {phrase}."), phrase
+    assert not _wants_new_conversation(locale, f"{phrase} tomorrow"), phrase
 
 for locale in ("ga", "ar"):
   prompt = voice_phrase(locale, "voice.confirmQuestion", "ACTION").casefold()
@@ -2099,15 +2106,17 @@ for assignment in empty_credentials:
   assert display_command(command) == command
 for transcript in ("yes", "confirm", " Yes please! ", "yes confirm.", "Confirm it。"):
   assert accepts_answer(transcript), transcript
-for language, question in (("es", "¿Sí?"), ("es", "¿Sí"), ("en", "Yes?"), ("ja", "はい？")):
-  assert not accepts_answer(question, language), question
+for language, pattern in (("es", "¿{}?"), ("es", "¿{}"), ("en", "{}?"), ("ja", "{}？")):
+  yes = voice_phrase(language, "voice.confirmAnswers").split("|")[0].capitalize()
+  assert accepts_answer(yes, language), yes
+  assert not accepts_answer(pattern.format(yes), language), pattern
 for transcript in ("", "no", "cancel", "stop", "did you say yes", "yes, but wait", "yes yes", "confirm it later"):
   assert not accepts_answer(transcript), transcript
 for language, yes, no in (("de", "Ja", "Nein"), ("es-MX", "Sí", "No"), ("ja", "はい。", "いいえ。")):
   assert accepts_answer(yes, language)
   assert accepts_answer("confirm", language)
   assert not accepts_answer(no, language)
-from omarchy_voice.language import is_local_stop_phrase, voice_phrase
+from omarchy_voice.language import is_local_stop_phrase
 import unicodedata
 
 def stop_word(code):
