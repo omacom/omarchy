@@ -1,6 +1,6 @@
 // Feathered radial patch of the theme's background that melts to nothing with
-// no visible edge, keeping unboxed Voice HUD light and captions legible over
-// any wallpaper or window. Painted small and scaled smoothly.
+// no visible edge, keeping the unboxed Voice HUD's light visible over any
+// wallpaper or window. Painted small and scaled smoothly.
 import QtQuick
 import qs.Commons
 

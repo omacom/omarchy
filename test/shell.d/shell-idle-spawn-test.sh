@@ -125,7 +125,7 @@ cc -shared -fPIC -O2 -o "$TMPDIR/exec-log.so" "$SHELL_TEST_DIR/fixtures/idle-she
 
 # A copy, so the test shell gets its own IPC socket and never answers for, or
 # replaces, the shell running the session.
-cp -a "$ROOT/shell" "$test_root/shell"
+copy_shell "$test_root/shell"
 ln -s "$ROOT/config" "$test_root/config"
 ln -s "$ROOT/bin" "$test_root/bin"
 ln -s "$ROOT/default" "$test_root/default"
@@ -153,11 +153,7 @@ stub pkill 'exit 1'
 stub killall 'exit 1'
 stub omarchy-powerprofiles-set 'exit 0'
 stub powerprofilesctl 'exit 0'
-# The shell runs some commands under `bash -lc`, and a login shell resets PATH
-# and OMARCHY_PATH from /etc/omarchy.conf, which would put the session's
-# checkout and its real commands back ahead of these stubs.
-stub bash '[[ ${1:-} == "-lc" ]] && shift && set -- -c "$@"
-exec /bin/bash "$@"'
+stub_login_shell "$stub_bin"
 
 fail_with_log() {
   local status=""

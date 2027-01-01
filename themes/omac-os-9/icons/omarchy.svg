@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Omarchy</title>
+  <path fill="#333366" stroke="#333366" stroke-width=".06" d="M0 0h32v1h-32zM0 1h1v31h-1zM31 1h1v31h-1zM3 3h12v2h-12zM17 3h12v2h-12zM3 5h2v10h-2zM17 5h6v20h-6zM27 5h2v24h-2zM7 7h10v18h-10zM23 7h2v18h-2zM3 17h2v12h-2zM5 27h10v2h-10zM17 27h10v2h-10zM17 29h2v3h-2zM1 31h16v1h-16zM19 31h12v1h-12z"/>
+  <path fill="#ccccff" stroke="#ccccff" stroke-width=".06" d="M1 1h30v2h-30zM1 3h2v28h-2zM15 3h2v4h-2zM29 3h2v28h-2zM5 5h10v2h-10zM23 5h4v2h-4zM5 7h2v20h-2zM25 7h2v20h-2zM3 15h2v2h-2zM7 25h18v2h-18zM15 27h2v4h-2zM3 29h12v2h-12zM19 29h10v2h-10z"/>
+</svg>
