@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Window
+import Quickshell.Io
 
 // What the splash shows in the middle of the screen: the wordmark, or the
 // theme's picture for it (omarchy-theme-set-splash-picture). Pixel art (up to
@@ -20,6 +21,47 @@ Item {
   // One of the splash's pixels, and one of the display's, in the window's.
   property real unit: 1
   property real dot: 1 / Screen.devicePixelRatio
+  property url pictureSource: ""
+  property bool completed: false
+
+  // Check local file:// targets before handing them to Image so missing
+  // optional splash pictures fall back to the wordmark without scene errors.
+  function syncPictureSource() {
+    if (!completed) return
+    const raw = String(picturePath || "")
+    if (raw === "") {
+      pictureSource = ""
+      return
+    }
+    if (!raw.startsWith("file://")) {
+      pictureSource = picturePath
+      return
+    }
+    const stripped = raw.slice(7).replace(/[?#].*$/, "")
+    let localPath = stripped
+    try {
+      localPath = decodeURIComponent(stripped)
+    } catch (e) {}
+    pictureFile.path = localPath
+    pictureFile.reload()
+    const exists = pictureFile.data().byteLength > 0
+    pictureFile.path = ""
+    pictureSource = exists ? picturePath : ""
+  }
+
+  onPicturePathChanged: syncPictureSource()
+  Component.onCompleted: {
+    completed = true
+    syncPictureSource()
+  }
+
+  FileView {
+    id: pictureFile
+    preload: false
+    blockLoading: true
+    blockAllReads: true
+    printErrors: false
+  }
 
   readonly property real markBottom: middle.y + middle.height
   readonly property real density: unit / dot
@@ -51,7 +93,7 @@ Item {
       id: picture
       anchors.fill: parent
       visible: mark.hasPicture
-      source: mark.picturePath
+      source: mark.pictureSource
       // As large as omarchy-theme-set-splash-picture makes one.
       sourceSize: Qt.size(1920, 1200)
       cache: false

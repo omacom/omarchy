@@ -196,6 +196,38 @@ for (const id of ['omarchy.lock', 'omarchy.polkit', 'omarchy.idle']) {
   check(manifestsById[id]?.keepLoaded === true, `${id} must stay loaded across plugin reloads`)
 }
 
+// Quickshell synthesizes a module name from each QML directory's relative path
+// under shell/ unless that directory provides a qmldir file. Hyphenated plugin
+// directories must carry a qmldir listing their uppercase QML types so
+// quickshell.qmlscanner does not warn on invalid module-name characters.
+function walkQmlDirs(dir) {
+  const dirs = new Set()
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name)
+    if (entry.isDirectory()) {
+      for (const sub of walkQmlDirs(fullPath)) dirs.add(sub)
+    } else if (entry.isFile() && entry.name.endsWith('.qml')) {
+      dirs.add(dir)
+    }
+  }
+  return dirs
+}
+
+for (const qmlDir of [...walkQmlDirs(pluginsDir)].sort()) {
+  const rel = relativeFromPlugins(qmlDir)
+  if (/^[A-Za-z0-9_/]+$/.test(rel)) continue
+  const qmldirPath = path.join(qmlDir, 'qmldir')
+  check(fs.existsSync(qmldirPath), `plugins/${rel} must have a qmldir file to avoid qmlscanner module-name warnings`)
+  if (!fs.existsSync(qmldirPath)) continue
+  const qmldirText = fs.readFileSync(qmldirPath, 'utf8')
+  for (const entry of fs.readdirSync(qmlDir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.qml') || !/^[A-Z]/.test(entry.name)) continue
+    const typeName = entry.name.slice(0, -4)
+    const pattern = new RegExp(`^(?:singleton\\s+|internal\\s+)?${typeName}\\s+\\d+\\.\\d+\\s+${typeName}\\.qml$`, 'm')
+    check(pattern.test(qmldirText), `plugins/${rel}/qmldir must declare ${typeName} (${entry.name})`)
+  }
+}
+
 const shellSource = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
 const publicManifestMatch = shellSource.match(/function publicPluginManifest\(manifest\) \{[\s\S]*?\n  \}/)
 check(!!publicManifestMatch, 'publicPluginManifest is defined')

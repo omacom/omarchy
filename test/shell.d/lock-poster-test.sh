@@ -13,6 +13,7 @@ chmod 700 "$work/runtime"
 cp "$SHELL_TEST_DIR/fixtures/lock-poster/shell.qml" "$work/config/shell.qml"
 ln -s "$ROOT/shell/Ui" "$work/config/Ui"
 ln -s "$ROOT/shell/Commons" "$work/config/Commons"
+ln -s "$ROOT/shell/plugins" "$work/config/plugins"
 
 # Offscreen rendering exercises the real QML bindings without taking a lock
 # or connecting to the user's compositor.
@@ -26,5 +27,9 @@ HOME="$work/home" XDG_RUNTIME_DIR="$work/runtime" \
 if ! grep -q 'LOCK_POSTER_TEST_PASS' "$work/log" || grep -q 'LOCK_POSTER_TEST_FAIL' "$work/log"; then
   cat "$work/log" >&2
   fail "the lock shows a video wallpaper's poster and releases it on unlock"
+fi
+if grep -qE 'Mark\.qml.*Cannot open|WARN quickshell\.qmlscanner:' "$work/log"; then
+  cat "$work/log" >&2
+  fail "splash mark loads without missing-picture or qmlscanner warnings"
 fi
 pass "the lock shows a video wallpaper's poster and releases it on unlock"
