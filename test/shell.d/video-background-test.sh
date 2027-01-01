@@ -144,6 +144,112 @@ grep -Fqx "$still_backgrounds/plain.png"$'\t'"$still_backgrounds/plain.png" <<<"
   fail "direct picker falls back to original still image when cache is empty" "$empty_still_rows"
 pass "direct picker handles legacy thumbnails, backslash paths, and empty caches"
 
+# Rust-vs-Bash raw-byte parity for shell/plugins/image-picker/list.sh
+_picker_core="$ROOT/cmd/omarchy-image-picker/build/omarchy-image-picker-core"
+if [[ ! -x $_picker_core && ! -x $ROOT/bin/omarchy-image-picker-core && ! -x $ROOT/cmd/omarchy-image-picker/target/release/omarchy-image-picker-core ]]; then
+  if command -v cargo >/dev/null 2>&1; then
+    _picker_dir="$ROOT/cmd/omarchy-image-picker"
+    _cargo_build_out=$(cd "$_picker_dir" && cargo build --release --locked --target-dir "$_picker_dir/target" 2>&1) ||
+      fail "omarchy-image-picker-core builds with cargo" "$_cargo_build_out"
+    [[ -x $_picker_dir/target/release/omarchy-image-picker-core ]] ||
+      fail "omarchy-image-picker-core binary is missing after cargo build" "$_cargo_build_out"
+    mkdir -p "$_picker_dir/build"
+    cp -f "$_picker_dir/target/release/omarchy-image-picker-core" "$_picker_core"
+    [[ -x $_picker_core ]] ||
+      fail "omarchy-image-picker-core binary is not executable after copy"
+  fi
+fi
+
+if [[ -x $ROOT/bin/omarchy-image-picker-core || -x $_picker_core || -x $ROOT/cmd/omarchy-image-picker/target/release/omarchy-image-picker-core ]]; then
+  parity_d1="$test_tmp/parity/dir one"
+  parity_d2="$test_tmp/parity/dir two"
+  parity_d3="$test_tmp/parity/dir three"
+  parity_empty="$test_tmp/parity/empty"
+  parity_sub="$parity_d1/nested"
+  parity_target="$test_tmp/parity/targets"
+  parity_cache="$test_tmp/parity-cache"
+  parity_cache_dir="$parity_cache/omarchy/image-selector"
+  mkdir -p "$parity_d1" "$parity_d2" "$parity_d3" "$parity_empty" "$parity_sub" "$parity_target" "$parity_cache_dir"
+
+  printf 'img1\n' >"$parity_d1/a_1.jpg"
+  printf 'img2\n' >"$parity_d1/a-2.jpg"
+  printf 'img3\n' >"$parity_d1/B.JPG"
+  printf 'img4\n' >"$parity_d1/my wall paper.png"
+  printf 'img5\n' >"$parity_d1/it's \"quoted\".JPEG"
+  printf 'img6\n' >"$parity_d1/.hidden.webp"
+  printf 'img7\n' >"$parity_d1/back\\slash.png"
+  printf 'ignore\n' >"$parity_d1/notes.txt"
+  printf 'ignore\n' >"$parity_d1/noext"
+  printf 'nested\n' >"$parity_sub/should-skip.png"
+  printf 'target\n' >"$parity_target/real.gif"
+  ln -s "$parity_target/real.gif" "$parity_d1/linked.gif"
+  ln -s "$parity_target/does-not-exist.png" "$parity_d1/broken.png"
+  ln -s "$parity_sub" "$parity_d1/dir-link.png"
+
+  printf 'img8\n' >"$parity_d2/zebra.bmp"
+  printf 'vid1\n' >"$parity_d2/clip.MP4"
+  printf 'vid2\n' >"$parity_d2/rejected.webm"
+  printf 'img9\n' >"$parity_d3/double.png"
+
+  # Seed index.tsv, legacy content-hash thumbnail, cached video thumbnail, and failed video marker.
+  p_legacy_hash=$(md5sum "$parity_d1/my wall paper.png" | cut -d ' ' -f 1)
+  printf 'legacy\n' >"$parity_cache_dir/$p_legacy_hash.jpg"
+
+  p_bs_sig=$(stat -Lc '%s:%Y' "$parity_d1/back\\slash.png")
+  p_d3_sig=$(stat -Lc '%s:%Y' "$parity_d3/double.png")
+  printf '%s\t%s\t%s\n%s\t%s\t%s\n' \
+    "$parity_d1/back\\slash.png" "$p_bs_sig" "parityidx" \
+    "$parity_d3//double.png" "$p_d3_sig" "paritydouble" \
+    >"$parity_cache_dir/index.tsv"
+  printf 'indexed\n' >"$parity_cache_dir/parityidx.jpg"
+  printf 'indexed-double\n' >"$parity_cache_dir/paritydouble.jpg"
+
+  p_vid_sig=$(stat -Lc '%s:%Y' "$parity_d2/clip.MP4")
+  p_vid_hash=$(printf '%s\t%s' "$parity_d2/clip.MP4" "$p_vid_sig" | md5sum | cut -d ' ' -f 1)
+  printf 'vidthumb\n' >"$parity_cache_dir/$p_vid_hash.jpg"
+
+  p_bad_sig=$(stat -Lc '%s:%Y' "$parity_d2/rejected.webm")
+  p_bad_hash=$(printf '%s\t%s' "$parity_d2/rejected.webm" "$p_bad_sig" | md5sum | cut -d ' ' -f 1)
+  : >"$parity_cache_dir/$p_bad_hash.jpg.failed"
+
+  parity_dirs=$(printf '%s/\n\n%s\n%s\n%s//\n%s/missing' "$parity_d1" "$parity_empty" "$parity_d2" "$parity_d3" "$test_tmp/parity")
+
+  # Verify fast path executes without python3 and matches bash fallback byte-for-byte.
+  no_py_bin="$test_tmp/no-py-bin"
+  mkdir -p "$no_py_bin"
+  printf '#!/bin/bash\nexit 99\n' >"$no_py_bin/python3"
+  chmod +x "$no_py_bin/python3"
+
+  OMARCHY_IMAGE_PICKER_DISABLE_RUST=1 OMARCHY_PATH="$ROOT" XDG_CACHE_HOME="$parity_cache" \
+    "$ROOT/shell/plugins/image-picker/list.sh" "$parity_dirs" >"$test_tmp/parity-bash.out"
+  OMARCHY_IMAGE_PICKER_DISABLE_RUST=0 OMARCHY_PATH="$ROOT" XDG_CACHE_HOME="$parity_cache" \
+    PATH="$no_py_bin:$PATH" \
+    "$ROOT/shell/plugins/image-picker/list.sh" "$parity_dirs" >"$test_tmp/parity-rust.out"
+  cmp -s "$test_tmp/parity-bash.out" "$test_tmp/parity-rust.out" ||
+    fail "Rust fast-path matches Bash fallback byte-for-byte (default locale)" "$(diff -u "$test_tmp/parity-bash.out" "$test_tmp/parity-rust.out" || true)"
+
+  LC_ALL=C OMARCHY_IMAGE_PICKER_DISABLE_RUST=1 OMARCHY_PATH="$ROOT" XDG_CACHE_HOME="$parity_cache" \
+    "$ROOT/shell/plugins/image-picker/list.sh" "$parity_dirs" >"$test_tmp/parity-bash-c.out"
+  LC_ALL=C OMARCHY_IMAGE_PICKER_DISABLE_RUST=0 OMARCHY_PATH="$ROOT" XDG_CACHE_HOME="$parity_cache" \
+    PATH="$no_py_bin:$PATH" \
+    "$ROOT/shell/plugins/image-picker/list.sh" "$parity_dirs" >"$test_tmp/parity-rust-c.out"
+  cmp -s "$test_tmp/parity-bash-c.out" "$test_tmp/parity-rust-c.out" ||
+    fail "Rust fast-path matches Bash fallback byte-for-byte (LC_ALL=C)" "$(diff -u "$test_tmp/parity-bash-c.out" "$test_tmp/parity-rust-c.out" || true)"
+
+  # Empty directory parity.
+  OMARCHY_IMAGE_PICKER_DISABLE_RUST=1 OMARCHY_PATH="$ROOT" XDG_CACHE_HOME="$parity_cache" \
+    "$ROOT/shell/plugins/image-picker/list.sh" "$parity_empty" >"$test_tmp/parity-bash-empty.out"
+  OMARCHY_IMAGE_PICKER_DISABLE_RUST=0 OMARCHY_PATH="$ROOT" XDG_CACHE_HOME="$parity_cache" \
+    PATH="$no_py_bin:$PATH" \
+    "$ROOT/shell/plugins/image-picker/list.sh" "$parity_empty" >"$test_tmp/parity-rust-empty.out"
+  cmp -s "$test_tmp/parity-bash-empty.out" "$test_tmp/parity-rust-empty.out" ||
+    fail "Rust fast-path matches Bash fallback byte-for-byte on empty directory"
+
+  pass "Rust fast-path matches Bash fallback byte-for-byte across realistic fixtures"
+else
+  skip "omarchy-image-picker-core parity (no Rust binary or cargo available)"
+fi
+
 # Qt Multimedia ships for building apps; the shell itself plays video through OWE.
 if grep -rqs 'import QtMultimedia' "$ROOT/shell"; then
   fail "Qt Multimedia is no longer needed by the shell"

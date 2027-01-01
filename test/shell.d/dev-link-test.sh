@@ -344,6 +344,62 @@ if grep -F "mise ERROR" "$test_tmp/module-go.err" >/dev/null; then
 fi
 pass "dev link rebuilds when Go works in the module directory"
 
+# Rust cores under cmd/*/Cargo.toml build into bin/ on dev link and update-dev,
+# and on Cargo failure warn and clear stale binaries in all three locations without aborting.
+rust_checkout=$(make_checkout rust-checkout)
+mkdir -p "$rust_checkout/cmd/omarchy-image-picker"
+touch "$rust_checkout/cmd/omarchy-image-picker/Cargo.toml"
+cat >"$stub_bin/cargo" <<'SH'
+#!/bin/bash
+if [[ $1 == "build" && $PWD == */cmd/omarchy-image-picker && "$*" == *"--target-dir $PWD/target"* ]]; then
+  mkdir -p target/release
+  printf '#!/bin/bash\necho built-rust-core-ok\n' >target/release/omarchy-image-picker-core
+  chmod +x target/release/omarchy-image-picker-core
+  exit 0
+fi
+exit 1
+SH
+chmod +x "$stub_bin/cargo"
+
+: >"$log_file"
+run_dev link "$rust_checkout" --no-reboot >/dev/null
+[[ -x $rust_checkout/bin/omarchy-image-picker-core ]] || fail "dev link builds Rust cores into bin/"
+[[ $("$rust_checkout/bin/omarchy-image-picker-core") == "built-rust-core-ok" ]] ||
+  fail "dev link installs the built Rust core"
+pass "dev link builds the checkout's Rust cores"
+
+mkdir -p "$rust_checkout/cmd/omarchy-image-picker/build" "$rust_checkout/cmd/omarchy-image-picker/target/release"
+touch "$rust_checkout/cmd/omarchy-image-picker/build/omarchy-image-picker-core"
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/cargo"
+: >"$log_file"
+OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" \
+  run_dev link "$rust_checkout" --no-reboot >/dev/null 2>"$test_tmp/rust-fallback.err"
+[[ ! -e $rust_checkout/bin/omarchy-image-picker-core \
+  && ! -e $rust_checkout/cmd/omarchy-image-picker/build/omarchy-image-picker-core \
+  && ! -e $rust_checkout/cmd/omarchy-image-picker/target/release/omarchy-image-picker-core ]] ||
+  fail "dev link removes stale Rust binaries in all three locations on Cargo failure"
+grep -F "falling back to shell implementation" "$test_tmp/rust-fallback.err" >/dev/null ||
+  fail "dev link warns when Rust core build fails" "$(cat "$test_tmp/rust-fallback.err")"
+grep -q 'sudo' "$log_file" || fail "dev link continues without aborting when Rust core build fails" "$(cat "$log_file")"
+pass "dev link warns, clears stale Rust binaries, and completes when Cargo fails"
+
+mkdir -p "$git_work/cmd/omarchy-image-picker/build" "$git_work/cmd/omarchy-image-picker/target/release"
+touch "$git_work/cmd/omarchy-image-picker/Cargo.toml"
+touch "$git_work/bin/omarchy-image-picker-core" \
+  "$git_work/cmd/omarchy-image-picker/build/omarchy-image-picker-core" \
+  "$git_work/cmd/omarchy-image-picker/target/release/omarchy-image-picker-core"
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m rust-update
+git -C "$test_tmp/other-checkout" push -q
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" \
+  "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-rust-fallback.err"
+[[ ! -e $git_work/bin/omarchy-image-picker-core \
+  && ! -e $git_work/cmd/omarchy-image-picker/build/omarchy-image-picker-core \
+  && ! -e $git_work/cmd/omarchy-image-picker/target/release/omarchy-image-picker-core ]] ||
+  fail "omarchy-update-dev clears stale Rust binaries in all three locations on Cargo failure"
+grep -F "falling back to shell implementation" "$test_tmp/update-rust-fallback.err" >/dev/null ||
+  fail "omarchy-update-dev warns when Rust core rebuild fails" "$(cat "$test_tmp/update-rust-fallback.err")"
+pass "omarchy-update-dev warns and clears stale Rust binaries when Cargo fails"
+
 # A path sudoers would have to escape, not one the shell alone handles.
 quoted_checkout=$(make_checkout 'check "out"')
 
