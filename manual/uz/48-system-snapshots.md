@@ -1,65 +1,65 @@
-# Tizim snapshotlari
+# Tizim suratlari
 
-Snapshot — bu nimadir buzilganda qayta yuklab kirishingiz mumkin bo'lgan, saqlangan tizim nusxasi. Omarchy har bir yangilanishdan oldin avtomatik ravishda bittasini oladi, shuning uchun yomon yangilanishni bekor qilish har doim bitta qayta ishga tushirish bilan hal bo'ladi. `omarchy snapshot create` bilan istalgan vaqtda o'zingiz ham olishingiz mumkin.
+Surat — bu biror narsa buzilganda qayta yuklab kirishingiz mumkin bo'lgan, tizimingizning saqlangan nusxasi. Omarchy har bir yangilanishdan oldin avtomatik ravishda bitta surat oladi, shuning uchun yomon yangilanishni bekor qilish hech qachon qayta ishga tushirishdan ortiq masofada bo'lmaydi. `omarchy snapshot create` bilan istalgan vaqtda o'zingiz ham surat olishingiz mumkin.
 
-Snapshot shaxsiy fayllaringizni emas, tizimni qamrab oladi. U operatsion tizim va uning paketlari joylashgan ildiz fayl tizimini qaytaradi, lekin `/home` ni qaytarmaydi. Demak, bu buzilgan tizim yangilanishini tuzatish uchun, yo'qolgan shaxsiy fayllarni tiklash uchun emas. Ular uchun o'zingizning zaxira nusxangiz kerak: qarang [snapshotlar zaxira nusxalar emas](#snapshots-are-not-backups).
+Surat o'z fayllaringizni emas, tizimni qamrab oladi. U ildiz fayl tizimini qaytaradi — operatsion tizim va uning paketlari joylashgan joyni — lekin `/home` ni emas. Shuning uchun u buzilgan tizim yangilanishi uchun davo, yo'qolgan shaxsiy fayllarni tiklash usuli emas. Ular uchun o'z zaxirangiz kerak: qarang: [suratlar zaxira nusxalar emas](#snapshots-are-not-backups).
 
 ## Sizda qaysi bootloader bor?
 
-Bootloader — bu mashina yoqilganda Omarchy ni ishga tushiradigan kichik dastur, snapshotlar yuklanish vaqtida ro'yxatlanadigan joy ham aynan shu. Omarchy ikkitasidan birini ishlatadi va qadamlar farq qiladi. Qaysi biri sizda ekanini bilish uchun `omarchy boot backend` ni ishga tushiring:
+Bootloader — bu mashina yoqilganda Omarchy ni ishga tushiradigan kichik dastur, suratlar yuklanish paytida ro'yxatga olinadigan joy ham o'sha. Omarchy ikkitasidan birini ishlatadi va qadamlar farq qiladi. Qaysi biri sizda ekanini ko'rish uchun `omarchy boot backend` ni ishga tushiring:
 
-| U chop etadi | Sizda bor | Quyidagilarda uchraydi |
+| Chop etadi | Sizda bor | Qayerda uchraydi |
 | --- | --- | --- |
-| `systemd-boot` | systemd-boot | Yangi UEFI o'rnatishlar |
-| `limine` | Limine | Eski o'rnatishlar, BIOS mashinalar va Intel Mac'lar |
+| `systemd-boot` | systemd-boot | Yangi UEFI o'rnatmalarida |
+| `limine` | Limine | Eski o'rnatmalarda, BIOS mashinalarida va Intel Mac larda |
 
 ## systemd-boot bilan
 
-1. **Snapshotni yuklang.** Omarchy menyusida (`Super + Space`) _System > Snapshots_ ni tanlang va yuklab kirmoqchi bo'lgan snapshottingizni tanlang. Mashina bir marta unga qayta yuklanadi. Agar tizim buning uchun yetarlicha ishga tushmasa, mashina ishga tushayotganda yuklanish menyusini ko'rish uchun `Space` ni bosib turing, u yerda har bir snapshot eng yangisi birinchi bo'lib, Omarchy versiyasi va sanasi bilan ro'yxatlanadi.
-2. **Sinab ko'ring.** Snapshot ustida vaqtinchalik qatlam bilan yuklanadi, shuning uchun undan odatdagidek foydalanishingiz mumkin, lekin qilgan har qanday o'zgarishingiz keyingi qayta yuklanishda yo'qoladi.
-3. **Uni tizimingizga aylantiring.** Kirganingizda paydo bo'ladigan bildirishnomani bosing, _System > Snapshots > Restore This Snapshot_ ni tanlang yoki `omarchy snapshot restore` ni ishga tushiring. Tiklash mashina qayta ishga tushayotganda amalga oshadi.
+1. **Suratni yuklang.** Omarchy menyusida (`Super + Space`) _Tizim > Suratlar_ ni tanlang va yuklab kirmoqchi bo'lgan suratni tanlang. Mashina bir marta o'shanga qayta ishga tushadi. Agar tizim bunga yetarlicha ishga tushmasa, mashina ishga tushayotganda yuklanish menyusini ko'rish uchun `Space` ni bosib turing, u yerda har bir surat eng yangisidan boshlab Omarchy versiyasi va sanasi bilan ro'yxatlanadi.
+2. **Sinab ko'ring.** Surat ustida vaqtinchalik qatlam bilan yuklanadi, shuning uchun undan odatdagidek foydalanishingiz mumkin, lekin qilgan har qanday o'zgarishingiz keyingi qayta yuklanishda yo'qoladi.
+3. **Uni tizimingiz qiling.** Tizimga kirganingizda paydo bo'ladigan bildirishnomani bosing, _Tizim > Suratlar > Ushbu suratni tiklash_ ni tanlang yoki `omarchy snapshot restore` ni ishga tushiring. Tiklash mashina qayta ishga tushayotganda sodir bo'ladi.
 
-Tiklashdan oldingi tizim yuklanish menyusida _Before restore_ sifatida qoladi va `omarchy snapshot restore backup` uni qaytaradi.
+Tiklashdan oldingi holatdagi tizim yuklanish menyusida _Tiklashdan oldingi_ sifatida qoladi, va `omarchy snapshot restore backup` uni qaytaradi.
 
 Terminaldan:
 
-| Buyruq | U nima qiladi |
+| Buyruq | Nima qiladi |
 | --- | --- |
-| `omarchy snapshot list` | Yuklab kirishingiz mumkin bo'lgan snapshotlarni ro'yxatlaydi |
-| `omarchy snapshot boot 12` | Bir marta 12-snapshotga qayta yuklanadi |
-| `omarchy snapshot restore 12` | Keyingi qayta yuklanishda 12-snapshotni tizimga aylantiradi |
-| `omarchy snapshot restore --cancel` | O'sha qayta yuklanishdan oldin fikringizni o'zgartiradi |
+| `omarchy snapshot list` | Yuklashingiz mumkin bo'lgan suratlarni ro'yxatlaydi |
+| `omarchy snapshot boot 12` | 12-suratga bir marta qayta ishga tushadi |
+| `omarchy snapshot restore 12` | Keyingi qayta ishga tushirishda 12-suratni tizim qiladi |
+| `omarchy snapshot restore --cancel` | O'sha qayta ishga tushirishdan oldin fikringizni o'zgartiradi |
 
 ## Limine bilan
 
-1. **Yuklanish menyusini oching.** U sukut bo'yicha yashirin qoladi, shuning uchun Limine ishga tushishi bilanoq uni chiqarish uchun istalgan tugmani bosing.
-2. **Snapshotni yuklang.** Sana va versiya asosida yuklab kirmoqchi bo'lgan snapshottingizni tanlang. Snapshot vaqtidagi Omarchy versiyasi pastki chap burchakda ko'rsatiladi.
+1. **Yuklanish menyusini oching.** U sukut bo'yicha yashirin turadi, shuning uchun uni chiqarish uchun Limine ishga tushishi bilanoq istalgan tugmani bosing.
+2. **Suratni yuklang.** Sana va versiyaga qarab yuklab kirmoqchi bo'lgan suratni tanlang. Surat olingan paytdagi Omarchy versiyasi pastki chap burchakda ko'rsatiladi.
 
-![Limine yuklanish menyusi, Omarchy ostida sanali snapshotlar ro'yxati bilan](images/snapshots-bootloader.webp)
+   ![Limine yuklanish menyusi, Omarchy ostida sanalangan suratlar ro'yxati bilan](images/snapshots-bootloader.webp)
 
-3. **Uni tizimingizga aylantiring.** Kirganingizdan so'ng, yuklab kiriladigan snapshotda ekaningizni aytadigan bildirishnoma paydo bo'ladi. Tiklashni boshlash uchun uni bosing yoki `omarchy snapshot restore` ni ishga tushiring.
+3. **Uni tizimingiz qiling.** Tizimga kirganingizdan so'ng, yuklanadigan suratda ekaningizni aytadigan bildirishnoma chiqadi. Tiklashni boshlash uchun uni bosing yoki `omarchy snapshot restore` ni ishga tushiring.
 
-![Snapshotda ekaningizni va qayta yuklashdan oldin uni tiklashingiz kerakligini aytadigan bildirishnoma](images/snapshots-restore.webp)
+   ![Suratda ekaningiz va qayta yuklashdan oldin uni tiklashingiz kerakligini aytadigan bildirishnoma](images/snapshots-restore.webp)
 
-Limine o'rnatilishi _Setup > Security > Secure Boot_ ni ishga tushirganingizda systemd-boot ga o'tadi (qarang [Secure Boot](49-security.md#secure-boot)). Bu o'tishni bekor qilib bo'lmaydi va u ungacha olingan snapshotlarni o'chiradi, shuning uchun avval ularning hech biri sizga kerak emasligiga ishonch hosil qiling.
+Limine o'rnatmasi _Sozlash > Xavfsizlik > Secure Boot_ ni ishga tushirganingizda systemd-boot ga ko'chadi (qarang: [Secure Boot](49-security.md#secure-boot)). Bu ko'chishni bekor qilib bo'lmaydi va u oldin olingan suratlarni o'chiradi, shuning uchun avval ulardan hech biri kerak emasligiga ishonch hosil qiling.
 
-## Tiklash tegmaydigan narsalar
+## Tiklash nimalarga tegmaydi
 
-`/home` orqaga qaytarilmagani uchun, tiklashdan keyin ikkita narsa sizni hayron qoldirishi mumkin:
+`/home` orqaga qaytarilmagani uchun, tiklashdan keyin ikki narsa sizni ajablantirishi mumkin:
 
-- **`~/.config` katalogingiz o'z holicha qoladi.** Agar konfiguratsiya fayllarini yangiroq formatda saqlaydigan kutubxona yoki ilovaning eskiroq versiyasiga qaytsangiz, buni qo'lda hal qilishingizga to'g'ri keladi.
-- **Qaysi migratsiyalar bajarilgani haqidagi Omarchy yozuvi ham saqlanib qoladi.** U sizning home katalogingizda yashaydi, shuning uchun snapshot olingandan keyin bajarilgan migratsiyalar, ularning ildiz fayl tizimiga qilgan o'zgarishlari orqaga qaytarilganiga qaramay, bajarilgan deb belgilanganicha qoladi va keyingi `omarchy update` ularni yana bajarmaydi. Demak, tiklashdan keyin yana yangilasangiz va avvalgi yangilanish o'rnatgan nimadir hali ham yetishmayotgan bo'lsa, ehtimoliy sabab aynan shu.
+- **`~/.config` katalogingiz o'z holicha qoladi.** Agar konfiguratsiya fayllarini yangiroq formatda saqlaydigan kutubxona yoki ilovaning oldingi versiyasiga qaytayotgan bo'lsangiz, buni qo'lda to'g'rilashingizga to'g'ri keladi.
+- **Qaysi migratsiyalar bajarilgani haqidagi Omarchy yozuvi ham saqlanib qoladi.** U uy katalogingizda yashaydi, shuning uchun surat olingandan keyin bajarilgan migratsiyalar, ildiz fayl tizimiga qilgan o'zgarishlari orqaga qaytarilgan bo'lsa ham, bajarilgan deb belgilanganicha qoladi va keyingi `omarchy update` ularni yana bajarmaydi. Shuning uchun tiklashdan keyin yana yangilasangiz va oldingi yangilanish sozlagan narsa hali ham yo'q bo'lsa, sababi katta ehtimol bilan shu.
 
-## Snapshotlar zaxira nusxalar emas
+## Suratlar zaxira nusxalar emas
 
-Snapshotlar ishlaringizni emas, tizimni himoya qiladi. Ular home katalogingizni o'z ichiga olmaydi va hamma narsa bilan bitta diskda yashaydi, shuning uchun ular o'chirilgan faylni qaytara olmaydi va disk o'lsa yoki noutbuk o'g'irlansa, ular yo'q bo'ladi. Omarchy fayllaringizni siz uchun zaxiralamaydi. Bitta usulni tanlab, uni sozlashingiz kerak.
+Suratlar ishlaringizni emas, tizimni himoya qiladi. Ular uy katalogingizni o'z ichiga olmaydi va hamma narsa bilan bitta diskda yashaydi, shuning uchun ular o'chirgan faylingizni qaytara olmaydi va disk ishdan chiqsa yoki noutbuk o'g'irlansa, ular ham yo'qoladi. Omarchy fayllaringizni siz uchun zaxiralamaydi. Usulni tanlab, uni o'zingiz sozlashingiz kerak.
 
-Saqlashga arziydigan narsalarning hammasi home katalogingizda: hujjatlaringiz, rasmlaringiz va loyihalaringiz, `~/.config` dagi sozlamalaringiz va `~/.ssh` dagi kalitlaringiz. Ikkinchi nusxani saqlashning uchta oson usuli:
+Saqlab qolishga arziydigan narsalarning hammasi uy katalogingizda: hujjatlaringiz, rasmlaringiz va loyihalaringiz, `~/.config` dagi sozlamalaringiz va `~/.ssh` dagi kalitlaringiz. Ikkinchi nusxani saqlashning uchta oson usuli:
 
-- **Bulutga sinxronlang.** _Install > Service > Dropbox_ bilan Dropbox ni o'rnating va hujjatlaringizni uning papkasida saqlang. Qarang [tijorat ilovalari va xizmatlari](22-commercial-apps-services.md).
-- **Tashqi diskka nusxalang.** Uni ulang va Files da qayerda paydo bo'lishini tekshiring. Agar u `/run/media/$USER/Backup` ga ulansa, `rsync -a ~/ "/run/media/$USER/Backup/home/"` ni ishga tushiring. Keyingi ishga tushirishlar o'zgargan fayllarni nusxalaydi va noutbukdan o'chirgan fayllaringizni saqlab qoladi. SSH kalitlari kabi nozik fayllarni nusxalayotgan bo'lsangiz, shifrlangan diskdan foydalaning.
-- **Boshqa mashinaga nusxalang.** Xuddi shu `rsync` SSH orqali ishlaydi: `rsync -a ~/Work/ nas:Work/`. Ishlayotganingizda doimiy ravishda ko'zgu kabi sinxronlanib turishini istagan papka uchun, qarang `rsw` [shell funksiyalari](28-shell-functions.md) da.
+- **Bulutga sinxronlang.** _O'rnatish > Xizmat > Dropbox_ bilan Dropbox ni o'rnating va hujjatlaringizni uning papkasida saqlang. Qarang: [tijorat ilovalari va xizmatlari](22-commercial-apps-services.md).
+- **Tashqi diskka nusxalang.** Uni ulang va Files da qayerda paydo bo'lishini tekshiring. Agar u `/run/media/$USER/Backup` ga ulansa, `rsync -a ~/ "/run/media/$USER/Backup/home/"` ni ishga tushiring. Keyingi ishga tushirishlar o'zgargan fayllarni nusxalaydi va noutbukdan o'chirgan fayllaringizni saqlab qoladi. SSH kalitlari kabi maxfiy fayllarni nusxalayotgan bo'lsangiz, shifrlangan diskdan foydalaning.
+- **Boshqa mashinaga nusxalang.** Xuddi shu `rsync` SSH orqali ham ishlaydi: `rsync -a ~/Work/ nas:Work/`. Ishlayotganingizda doimiy aks ettirilishini xohlagan papka uchun [qobiq funksiyalari](28-shell-functions.md) dagi `rsw` ga qarang.
 
-Kod git remote ga yuborilganda eng xavfsiz bo'ladi. Qaysi sozlamalar fayllari saqlab qolish uchun sizniki ekani haqida, qarang [dotfiles](44-dotfiles.md).
+Kod git remote ga yuborilganda eng xavfsiz. Qaysi sozlamalar fayllari siz saqlashingiz kerak bo'lgan fayllar ekani uchun [dotfiles](44-dotfiles.md) ga qarang.
 
-Qaysi birini tanlasangiz ham, noutbuk bilan bitta sumkada o'tiradigan zaxira nusxa yuz berishi mumkin bo'lgan muammolarning faqat yarmini qoplaydi.
+Qaysini tanlasangiz ham, noutbuk bilan bitta sumkada turgan zaxira yuz berishi mumkin bo'lgan holatlarning faqat yarmini qamrab oladi.
