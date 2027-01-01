@@ -298,6 +298,30 @@ OMARCHY_PATH="$git_work" OMARCHY_TEST_MISE_LOG="$mise_log" PATH="$stub_bin:$PATH
   fail "omarchy-update-dev uses mise go@latest when go shim is inactive" "$(cat "$test_tmp/mise-update.err" "$mise_log")"
 pass "dev link and update-dev automatically build with mise when the go shim is inactive"
 
+# An older updater can pull the Go wrappers without building any cores.
+mkdir -p "$git_work/cmd/omarchy-boot"
+touch "$git_work/cmd/omarchy-boot/go.mod"
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/pacman"
+printf '#!/bin/bash\ntouch "$OMARCHY_PATH/transaction"\n' >"$stub_bin/omarchy-update-pacman"
+chmod +x "$stub_bin/pacman" "$stub_bin/omarchy-update-pacman"
+update_packages() {
+  OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" OMARCHY_TEST_MISE_LOG="$mise_log" \
+    PATH="$stub_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-update-system-pkgs"
+}
+install -m755 "$test_tmp/broken-go" "$stub_bin/go"
+if update_packages >"$test_tmp/packages.log" 2>&1 || [[ -e $git_work/transaction ]]; then
+  fail "package upgrade ran without the boot core"
+fi
+install -m755 "$test_tmp/working-go" "$test_tmp/sys-bin-empty/omarchy-boot-core"
+update_packages >>"$test_tmp/packages.log" 2>&1
+[[ -e $git_work/transaction ]] || fail "package upgrade ignored the packaged boot core"
+rm -f "$test_tmp/sys-bin-empty/omarchy-boot-core" "$git_work/transaction"
+install -m755 "$test_tmp/working-go" "$stub_bin/go"
+update_packages >>"$test_tmp/packages.log" 2>&1
+[[ -x $git_work/bin/omarchy-boot-core && -e $git_work/transaction ]] ||
+  fail "package upgrade did not bootstrap the missing boot core" "$(cat "$test_tmp/packages.log")"
+pass "package upgrade requires a working boot core after an old updater pulls Go wrappers"
+
 # 2) Go completely absent from PATH -> asks mise for go@latest directly.
 nogo_bin="$test_tmp/nogo-bin"
 mkdir -p "$nogo_bin"
