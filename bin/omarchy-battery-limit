@@ -149,7 +149,7 @@ if (( ${#supported_batteries[@]} == 1 )) && [[ ! -f $once_file ]] &&
       if [[ $mode != "off" ]]; then omarchy-battery-threshold "$high"; fi
       ;;
     once)
-      if [[ $mode != "once" ]]; then omarchy-battery-threshold once; fi
+      if [[ $mode == "on" ]]; then omarchy-battery-threshold once; fi
       ;;
     *) usage ;;
   esac

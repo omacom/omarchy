@@ -161,7 +161,7 @@ sed -e "s|/sys/class/power_supply|$hold_dir/power|g" \
   -e "s|/sys/class/firmware-attributes|$hold_dir/fw|g" \
   -e '/^if (( EUID != 0 )); then/,/^fi$/d' \
   -e 's/systemctl is-active --quiet "$unit"/false/g' \
-  -e 's/^    systemd-run .*/    exit 2/' \
+  -e 's|^    systemd-run .*|    echo requested >>../top-up-requests|' \
   -e 's/^    systemctl stop .*/    exit 2/' \
   "$ROOT/bin/omarchy-battery-threshold" >"$hold_dir/bin/omarchy-battery-threshold"
 ! grep -qE '/sys/class/|exec (sudo|pkexec) |systemd-run .*[^#]$' "$hold_dir/bin/omarchy-battery-threshold" || fail "threshold fixture stays isolated"
@@ -241,9 +241,17 @@ limit_cli() {
 }
 [[ $(limit_cli status) == off ]] || fail "CLI status sees Standard as uncapped"
 grep -Fx $'state\toff' <<<"$(limit_cli status --shell)" >/dev/null || fail "shell status agrees with the CLI"
+# A saved cap in Standard mode is inactive. There is nothing to suspend,
+# and no automatic restoration to schedule for a permanently uncapped pack.
+limit_cli once || fail "once succeeds when already charging to full"
+[[ $(limit_cli status) == off && ! -f $hold_dir/power/top-up-requests &&
+   $(<"$pack/charge_types") == *"[Standard]"* && $(<"$pack/charge_control_start_threshold") == 85 &&
+   $(<"$pack/charge_control_end_threshold") == 90 ]] || fail "once leaves Standard and its preset alone"
 limit_cli toggle
 [[ $(limit_cli status) == on && $(<"$pack/charge_control_start_threshold") == 85 && $(<"$pack/charge_control_end_threshold") == 90 ]] ||
   fail "toggle restores the saved pair from Standard"
+limit_cli once || fail "an active custom cap can still request a top-up"
+[[ $(<"$hold_dir/power/top-up-requests") == requested ]] || fail "an active cap starts one top-up"
 pass "Standard mode agrees across the time estimate, hold detection, panel and CLI"
 
 # Exercise the actual top-up loop without starting a service. Full on PPS
@@ -261,6 +269,8 @@ echo 1 >"$hold_dir/power/ac/online"
 sed -i 's/if false; then state=once/if true; then state=once/' "$slider"
 printf '[Standard] Custom\n' >"$pack/charge_types"
 once_status=$(full_status --shell)
+limit_cli once || fail "an existing top-up can be requested again"
+[[ $(<"$hold_dir/power/top-up-requests") == requested ]] || fail "once cannot start a duplicate top-up"
 grep -Fx $'limit_state\tonce' <<<"$once_status" >/dev/null || fail "top-up keeps its temporary state"
 grep -Fx $'limit_end\t90' <<<"$once_status" >/dev/null || fail "top-up remembers the cap to restore"
 ! grep -q '^threshold' <<<"$once_status" || fail "top-up must not report a hold"
