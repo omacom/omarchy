@@ -278,7 +278,14 @@ ShellRoot {
       root.assertTrue(!!first, "the first workspace has a button")
       if (first) {
         var original = first.text
-        item.settings = { image: "workspace.svg", labels: ["一", " ", "long", 4, "🚀"] }
+        var motion = Style.reduceMotionOverride
+        Style.reduceMotionOverride = true
+        var empty = findDescendant(item, function(n) { return n.slot === 5 && !n.shown && !n.occupied })
+        item.settings = { imageEmpty: "marks/empty.svg" }
+        root.assertTrue(!!empty && empty.opacity === 1, "empty pictures keep their own opacity")
+        item.settings = { image: "workspace.svg", imageEmpty: "marks/empty.svg", labels: ["一", " ", "long", 4, "🚀"] }
+        root.assertTrue(!!empty && empty.opacity === 0.5, "empty slots dim custom labels even when a theme supplies an empty picture")
+        Style.reduceMotionOverride = motion
         root.assertTrue(first.labelVisible && !first.picture, "a label takes precedence over the theme picture")
         root.assertEqual(first.text, "一", "a configured label replaces the usual workspace text")
         root.assertEqual(first.active, first.shown, "the label follows the visible workspace")

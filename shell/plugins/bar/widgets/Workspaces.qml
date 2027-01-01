@@ -297,7 +297,7 @@ BarWidget {
 
         text: customLabel || (shown ? root.modeGlyph(root.activeMode) : (slot === root.slots ? "0" : String(slot)))
         active: shown && customLabel.length > 0
-        opacity: occupied || shown || root.setting("imageEmpty", "") !== "" ? 1 : 0.5
+        opacity: occupied || shown || (!labelVisible && root.setting("imageEmpty", "") !== "") ? 1 : 0.5
         horizontalMargin: 6
         verticalPadding: 6
         fixedWidth: root.vertical ? root.barSize : Style.space(20)
