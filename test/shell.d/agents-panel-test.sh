@@ -34,6 +34,25 @@ assertEqual(signIn.usageNote({providerId: 'grok', usageStatusText: '', limitsSta
 assertEqual(signIn.usageNote({usageStatusText: '', stale: true, authHelpText: 'Endpoint returned 500.'}),
   'Endpoint returned 500.', 'an account whose refresh failed still says why')
 
+// Picking an agent whose only account has lapsed renews it; a working account,
+// or one of several, still leads to naming another.
+const choose = new Function('usage', 'signInProviders', 'addChecks', `
+  let addStage = 'pick', addProvider = '', renewed = '', started = false
+  const addProcess = {running: false}, installCheck = {running: false}, cliInstall = {running: false}
+  const installRequest = null, otherInOpenCode = 'other'
+  const signInAgain = p => { renewed = p.providerId }, startAdd = () => { started = true }
+  ${signInFunctions}
+  ${panelSource.match(/function chooseAddProvider\([^]*?\n  \}/)[0]}
+  chooseAddProvider('grok')
+  return {addStage, renewed, started}`)
+const chooseGrok = (record, state = 'additional') => choose({providerRecord: () => record}, [{providerId: 'grok'}], {grok: state})
+const lapsed = {providerId: 'grok', usageStatusText: 'Sign-in expired', accounts: []}
+assertDeepEqual(chooseGrok(lapsed), {addStage: 'pick', renewed: 'grok', started: false}, 'a lone lapsed account is signed in again')
+assertDeepEqual(chooseGrok({...lapsed, usageStatusText: ''}), {addStage: 'name', renewed: '', started: false}, 'a working account leads to naming another')
+assertDeepEqual(chooseGrok({...lapsed, accounts: [{}, {}]}), {addStage: 'name', renewed: '', started: false}, 'one lapsed account of several leads to naming another')
+assertDeepEqual(chooseGrok(null), {addStage: 'name', renewed: '', started: false}, 'an account not collected yet leads to naming another')
+assertDeepEqual(chooseGrok(lapsed, 'first'), {addStage: 'pick', renewed: '', started: true}, 'a first account signs in without a name')
+
 // Local history alone feeds the summary; a section needs a subscription to show.
 const mainSource = fs.readFileSync(root + '/shell/plugins/agents/Main.qml', 'utf8')
 const subscribed = new Function(mainSource.match(/function providerHasSubscription\([^]*?\n  \}/)[0] + '\nreturn providerHasSubscription')()
@@ -858,7 +877,7 @@ const evalLaunch = (opts) => {
     checkInstall: (command, finish) => finish(command[0] === 'omarchy-agent-app-id' ? [] : ['ready']),
     installRequest: null,
     root: { opened: true, close: () => closed++ },
-    harnesses: { agy: 'agy', claude: 'claude', codex: 'codex', cursor: 'cursor-agent' },
+    harnesses: { agy: 'agy', claude: 'claude', codex: 'codex', cursor: 'cursor-agent', grok: 'grok' },
     keyProviders: ['fireworks'],
     localRunning: () => false
   }, opts)
@@ -883,7 +902,7 @@ const evalLaunch = (opts) => {
 }
 
 const freshGui = evalLaunch({})
-for (const [providerId, name] of [['claude', 'Claude'], ['codex', 'ChatGPT'], ['agy', 'Antigravity'], ['opencode', 'OpenCode']]) {
+for (const [providerId, name] of [['claude', 'Claude'], ['codex', 'ChatGPT'], ['agy', 'Antigravity'], ['grok', 'Grok Build'], ['opencode', 'OpenCode']]) {
   const p = { providerId }
   const app = freshGui.desktopFor(p)
   assert(app && app.entry === null && app.name === name && app.installable === true,
@@ -903,6 +922,9 @@ assertEqual(freshGui.usage.launchModeKey({ providerId: 'claude', accounts: [{ id
   'an only account is keyed as main')
 
 // Clicking GUI remembers gui for that account and delegates to omarchy-agent-desktop.
+freshGui.launchDesktop({ providerId: 'grok' })
+assertDeepEqual(freshGui.installRequest.items, ['Grok Build Desktop (cursor-bin)'], 'Grok asks for its desktop package separately from its CLI')
+freshGui.answerInstall(false)
 freshGui.launchDesktop({ providerId: 'codex' })
 assertDeepEqual([freshGui.execCalls, freshGui.modeCalls], [[], []], 'a missing app waits for consent before opening or changing preferences')
 freshGui.answerInstall(true)

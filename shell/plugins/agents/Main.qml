@@ -588,6 +588,12 @@ Item {
     }
   }
 
+  // An agent as last collected, whether or not it has anything to show.
+  function providerRecord(id) {
+    var agent = agents.find(function(a) { return a && a.record && String(a.record.id) === id })
+    return agent ? displayProvider(agent.record) : null
+  }
+
   function setting(name, fallback) {
     var value = settings ? settings[name] : undefined
     return value === undefined || value === null ? fallback : value

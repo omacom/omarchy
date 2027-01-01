@@ -85,14 +85,14 @@ per local coding model added.
   terminal `omarchy agent prompt` launches stay in a terminal. The monitor
   button opens each subscription's desktop app through
   `omarchy agent desktop` (Claude, ChatGPT for Codex,
-  Antigravity, Grok Bot, Cursor, Hermes, OpenCode), passing Make prompts via
+  Antigravity, Grok Build's agents window for Grok, Cursor, Grok Bot, Hermes, OpenCode), passing Make prompts via
   deep link (`claude://code/new`, `codex://threads/new`, `antigravity://open`,
   `opencode://new-session`)
   pre-filled in the composer. The terminal button opens the harness made for
   that subscription, switching to an account first when it isn't the one in use
   (pay-as-you-go providers open OpenCode through `omarchy agent --provider` on
   the model last used there, else most used, else first listed).
-  The panel asks before installing a missing CLI or desktop app. Claude, ChatGPT, and Antigravity (outside China) and OpenCode (everywhere) can install alongside the CLI on first sign-in or when opened later. An installed desktop app is pinned to the dock on first sign-in. The panel closes while the notification tracks installation and comes back for a code, an API key, or an installation failure. Other desktop apps appear once installed. With several
+  The panel asks before installing a missing CLI or desktop app. Claude, ChatGPT, and Antigravity (outside China) and OpenCode (everywhere) can install alongside the CLI on first sign-in or when opened later. Outside China the panel also offers Grok Build on first launch. An installed desktop app is pinned to the dock on first sign-in. The panel closes while the notification tracks installation and comes back for a code, an API key, or an installation failure. Other desktop apps appear once installed. With several
   accounts, added Claude and Codex accounts launch in isolated `--user-data-dir`
   profiles under `~/.local/state/omarchy/agents/accounts/<provider>/.desktop/`
   (plus `CODEX_HOME` for Codex) so multiple accounts can stay open side by side
@@ -138,7 +138,7 @@ per local coding model added.
   needs and what's free, from `/proc/meminfo` read as the add screen opens),
   and can't be chosen, so one that couldn't run is never downloaded.
   Choosing a new local model asks before downloading it and names any missing packages. A running model returns straight to the panel. A stopped model starts. During setup the add screen shows download and loading progress until the model runs. Pairing also runs in the background and shows any failure on the row. Pick it again to retry. With no default agent yet, the first model ready becomes the default.
-  The + becomes the X that goes back. Adding another Claude, Codex, Grok, or Gemini account asks for a name first. Enter starts sign-in. Other providers keep one sign-in each, which signing in again replaces.
+  The + becomes the X that goes back. Choosing Claude, Codex, Grok, or Gemini with a single expired account renews its sign-in. Adding another account asks for a name first. Enter starts sign-in. Other providers keep one sign-in each, which signing in again replaces.
   The panel runs `omarchy-agent-account-add --panel`. Before an install, the command lists the missing software in a `confirm` event and waits for `install` on stdin. Cancel or closing the panel at that point stops setup. **Try again** checks what's still missing. Plain `--events` keeps stdin for sign-in alone.
   The panel shows the code Grok, Muse, or OpenCode asks you to confirm in the browser, a field for a code from Claude, and a link to reopen the sign-in page. Fireworks and OpenRouter use an API key, which the panel checks with the provider and saves in OpenCode. If OpenCode is missing, the panel asks to install it before requesting a key. Esc or the X stops sign-in. When the browser takes focus, sign-in continues and its result arrives as a notification. Signing in to a hidden agent shows it again.
 - **Deleting** — Delete (or X) on a line forgets its sign-in through `omarchy agent account remove`, then hides the agent, so a key it still reads from the environment, pi, or omp doesn't bring it back. One of several Claude, Codex, Grok, or Gemini accounts is only forgotten, its sessions moving to another account first when it's the one in use; the last Gemini account's sign-in is cleared from the keyring and agy's token file. Cursor and Muse run their own logout, a key is logged out of OpenCode, and Copilot opens a terminal on its own `/logout`. An agent with no sign-in of its own is only hidden.

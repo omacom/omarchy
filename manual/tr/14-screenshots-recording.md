@@ -1,104 +1,111 @@
 # Ekran Görüntüleri ve Kayıt
 
-Ekrandan alabileceğiniz her şey `Print Screen` tuşuna bağlıdır. Tuş tek başına bir görüntü çeker, değiştiriciler ise bir kaydı, bir rengi ya da bir bölgenin içindeki metni alır. Klavyenizde hiç `Print Screen` tuşu yoksa `Super + Ctrl + Alt + C` aynı ekran görüntüsünü çeker, `Super + Ctrl + C` ise tüm seti bir menü olarak açar.
+Ekran üzerinden kapabileceğin her şey `Print Screen` tuşuna bağlıdır. Tek başına bu tuş bir resim çeker ve değiştiriciler bir kayıt, bir renk veya bir bölgenin içindeki metni alır. Klavyende hiç `Print Screen` tuşu yoksa, `Super + Ctrl + Alt + C` aynı ekran görüntüsünü alır ve `Super + Ctrl + C` tüm seti bir menü olarak açar.
 
-| Kısayol Tuşu | İşlev |
+| Kısayol | İşlev |
 | ------ | -------- |
 | `Print Screen` | Ekran görüntüsü |
 | `Super + Ctrl + Alt + C` | Ekran görüntüsü |
-| `Alt + Print Screen` | Ekran kaydı (ya da çalışan kaydı durdur) |
-| `Super + Shift + Ctrl + Alt + C` | Menüyü atlayarak sessiz ekran kaydı (durdurmak için tekrar basın) |
+| `Alt + Print Screen` | Ekran kaydı (veya çalışan kaydı durdur) |
+| `Super + Shift + Ctrl + Alt + C` | Menüyü atlayarak sessiz ekran kaydı (durdurmak için tekrar bas) |
 | `Super + Print Screen` | Renk seçici |
 | `Super + Ctrl + Print Screen` | Bir bölgeden metin çıkar |
 | `Super + Ctrl + C` | Yakalama menüsü |
-| `Super + Ctrl + .` | Bir resmi ya da videoyu dönüştür |
+| `Super + Ctrl + .` | Bir resmi veya videoyu dönüştür |
 
 ## Ekran Görüntüleri
 
-`Print Screen` (ya da `Super + Ctrl + Alt + C`) tuşuna basın; Omarchy'nin ekran görüntüsü aracı Omasnap, katmanı görünmeden önce odaklanılan monitörü yakalar, böylece siz nişan alırken altınızda hiçbir şey kaymaz. Serbest biçimli bir bölgeyi sürükleyin, yakalamak için bir pencereye tıklayın ya da tüm monitörü yakalamak için boş alana tıklayın. Kayan bir bölge yakalamak için çizmeden önce `S` tuşuna basın. Fikrinizi mi değiştirdiniz? Omasnap'i kapatmak için aynı tuşa tekrar basın.
+`Print Screen` (veya `Super + Ctrl + Alt + C`) tuşuna bas; Omarchy'nin ekran görüntüsü aracı olan Omasnap, arayüzü belirmeden önce odaklanılan monitörü yakalar, böylece sen nişan alırken altında hiçbir şey kaymaz. Serbest biçimli bir bölge sürükle, yakalamak için bir pencereye tıkla veya tüm monitörü yakalamak için boş alana tıkla. Kaydırmalı bir bölge yakalamak için çizmeden önce `S` tuşuna bas. Fikrini mi değiştirdin? Omasnap'i kapatmak için aynı tuşa tekrar bas.
 
-Bir alan seçtikten sonra Omasnap yakalamayı kaydeder, panoya kopyalar ve kaydedilmiş bir ekran kaydının yaptığı gibi küçük resmiyle birlikte bir bildirim gösterir. Kaydedilmiş çekimi resim görüntüleyicinizde görmek için Aç'ı, açıklama eklemek için Düzenle'yi seçin.
+Bir alan seçtikten sonra, Omasnap yakalamayı kaydeder, panoya kopyalar ve küçük resmiyle birlikte bir bildirim gösterir, tıpkı kaydedilmiş bir ekran kaydının yaptığı gibi. Kaydedilen görüntüyü resim görüntüleyicinde açmak için Aç'ı, üzerine not eklemek için Düzenle'yi seç.
 
-Açıklama düzenleyicisi oklar, çizgiler, şekiller, vurgular, numaralı işaretçiler, metin ve güvenli redaksiyonlar çizebilir. Ayrıca görüntünün bir bölümünü kırpabilir ya da kesebilir, metnini çıkarabilir ve bir arka plan ekleyebilir. Düzenleyicide, bitmiş PNG'yi kopyalayıp kaydetmek için `Return`, kaydetmeden kopyalamak için `Ctrl + C`, kopyalamadan kaydetmek için `Ctrl + S` tuşuna basın.
+Not ekleme düzenleyicisi oklar, çizgiler, şekiller, vurgular, numaralı işaretler, metin ve güvenli sansürler çizebilir. Ayrıca görüntünün bir bölümünü kırpabilir veya kesebilir, metnini çıkarabilir ve bir arka plan ekleyebilir. Düzenleyicide, bitmiş PNG'yi kopyalayıp kaydetmek için `Return` tuşuna, kaydetmeden kopyalamak için `Ctrl + C` tuşuna veya kopyalamadan kaydetmek için `Ctrl + S` tuşuna bas.
 
-Kaydedilen ekran görüntüleri varsayılan olarak `~/Pictures/Screenshots` dizinine, `screenshot-2026-08-13_14-22-05-firefox.png` gibi bir adla düşer. Başka bir dizin kullanmak için `OMASNAP_SCREENSHOT_DIR` ortam değişkenini ayarlayın. Ortam değişkenlerinin nereye konulacağını öğrenmek için [SSS](51-faq.md) sayfasına bakın. Omasnap, ilk çekimi kaydettiğinde dizini oluşturur. Otomatik kaydetmeyi devre dışı bırakmak için `~/.config/omasnap/omasnap.conf` içinde `[output] autosave = false` ayarını yapın; yakalamalar o zaman yalnızca kopyalanır ve sabitleme düğmesiyle ya da `Ctrl + P` ile ekranda tutabileceğiniz, 7 saniye boyunca gösterilen bir önizlemede gösterilir.
+Kaydedilen ekran görüntüleri varsayılan olarak `~/Pictures/Screenshots` klasörüne, `screenshot-2026-08-13_14-22-05-firefox.png` gibi bir adla düşer. Başka bir dizin kullanmak için `OMASNAP_SCREENSHOT_DIR` ortam değişkenini ayarla. Ortam değişkenlerini nereye koyacağını görmek için [SSS](51-faq.md) sayfasına bak. Omasnap ilk görüntüyü kaydettiğinde dizini oluşturur. Otomatik kaydetmeyi devre dışı bırakmak için `~/.config/omasnap/omasnap.conf` içinde `[output] autosave = false` ayarla; yakalamalar o zaman yalnızca kopyalanır ve 7 saniye boyunca bir önizlemede gösterilir; bu önizlemeyi sabitleme düğmesiyle veya `Ctrl + P` ile ekranda tutabilirsin.
 
-Terminalden `omarchy screenshot` aynı katmanı açar ve başlangıç modunu seçebilirsiniz: `omarchy capture screenshot region`, `windows`, `fullscreen` ya da `scroll`. `copy` ya da `save` şeklindeki ikinci bir bağımsız değişken, çekimi doğrudan o hedefe gönderir. Çıktıdan önce düzenlemek için tam ekran bir düzenleyici için `omarchy screenshot --editor=overlay`, ayrı bir pencere için `omarchy screenshot --editor=window` komutunu kullanın.
+Terminalden, `omarchy screenshot` aynı arayüzü açar ve başlangıç modunu seçebilirsin: `omarchy capture screenshot region`, `windows`, `fullscreen` veya `scroll`. İkinci bir `copy` veya `save` argümanı görüntüyü doğrudan o hedefe gönderir. Çıktıdan önce düzenlemek için, tam ekran düzenleyici için `omarchy screenshot --editor=overlay` veya ayrı bir pencere için `omarchy screenshot --editor=window` kullan.
 
 ### Seçiciyi klavyeden kullanmak
 
-Seçim açıkken fareyi hiç kullanmanız gerekmez:
+Seçim açıkken fareyi hiç kullanmak zorunda değilsin:
 
 | Tuş | İşlev |
 | --- | -------- |
-| `S` | Kayan bölge modunu aç/kapat |
+| `S` | Kaydırmalı bölge modunu aç/kapat |
 | `Super + Arrow keys` | Pencere modunda pencereler arasında gezin |
 | `Return` | Vurgulanan pencereyi yakala |
 | `Ctrl + A` | Odaklanılan monitörün tamamını yakala |
 | `R` | Bu oturumda çizilen son bölgeyi geri getir |
 | `Esc` | Omasnap'i kapat |
 
-Bu bağlamalar yalnızca Omasnap açıkken vardır, bu yüzden kendi yapılandırmanızdaki hiçbir şeyle çakışamazlar.
+Bu bağlamalar yalnızca Omasnap açıkken vardır, bu yüzden kendi yapılandırmanındaki hiçbir şeyle çakışamazlar.
 
 ## Ekran kaydı
 
-`Alt + Print Screen`, film müziğinde ne istediğinizi soran _Tetikleyici > Yakala > Ekran Kaydı_ menüsünü açar: ses yok, masaüstü sesi, masaüstü artı mikrofon ya da masaüstü artı mikrofon artı web kamerası. Sonuncusu yalnızca gerçekten takılı bir kameranız varsa görünür. Birini seçin; Omarchy'nin kayıt seçicisi bir bölge sürüklemenize ya da bir pencereye veya monitöre tıklamanıza izin verir. Menüyü atlayıp hemen sessiz kayıt yapmak için `Super + Shift + Ctrl + Alt + C` tuşlarına basın.
+`Alt + Print Screen`, ses bandında ne istediğini soran _Tetikleyici > Yakala > Ekran Kaydı_ menüsünü açar: ses yok, masaüstü sesi, masaüstü artı mikrofon veya masaüstü artı mikrofon artı web kamerası. Sonuncusu yalnızca gerçekten takılı bir kameran varsa görünür. Birini seç; Omarchy'nin kayıt seçicisi bir bölge sürüklemene veya bir pencereye ya da monitöre tıklamana izin verir. Menüyü atlayıp hemen sessiz kaydetmek için `Super + Shift + Ctrl + Alt + C` tuşlarına bas.
 
-Sonuç, `~/Videos` içinde `screenrecording-2026-08-13_14-22-05.mp4` adında bir MP4 olur. Bunu değiştirmek için `OMARCHY_SCREENRECORD_DIR` değişkenini ayarlayın, ancak ekran görüntüsü dizininden farklı olarak bu dizinin önceden var olması gerektiğini, yoksa kaydın başlamayı reddedeceğini unutmayın.
+Sonuç, `~/Videos` içinde `screenrecording-2026-08-13_14-22-05.mp4` adında bir MP4 olur. Bunu değiştirmek için `OMARCHY_SCREENRECORD_DIR` ayarla, ama şunu unutma: ekran görüntüsü dizininden farklı olarak, bu dizinin zaten var olması gerekir, yoksa kayıt başlamayı reddeder.
 
-Kayıt gpu-screen-recorder üzerinde çalışır; GPU üzerinde 60fps hızında kodlama yapar ve gerekirse CPU'ya geri döner. 4K'dan büyük her şey 4K olarak kaydedilir, böylece dosya her yerde oynatılır. Apple Silicon'ınki gibi desteklemediği GPU'larda Omarchy bunun yerine wf-recorder ile kayıt yapar.
+Kayıt, gpu-screen-recorder üzerinde çalışır; bu araç GPU üzerinde 60fps hızında kodlama yapar ve gerekirse CPU'ya döner. 4K'dan büyük her şey 4K olarak kaydedilir, böylece dosya her yerde oynatılır. Desteklemediği GPU'larda, örneğin Apple Silicon'dakilerde, Omarchy bunun yerine wf-recorder ile kaydeder.
 
-Kayıt yaparken üst çubukta küçük bir gösterge görünür. Durdurmak için ona tıklayın. Ayrıca `Alt + Print Screen` tuşuna tekrar basarak ya da yalnızca gerçekten bir şey kaydedilirken görünen _Tetikleyici > Yakala > Ekran Kaydı_ altındaki _Ekran Kaydını Durdur_ girdisiyle de durdurabilirsiniz.
+Kaydederken üst çubukta küçük bir gösterge belirir. Durdurmak için ona tıkla. Ayrıca `Alt + Print Screen` tuşuna tekrar basarak veya _Tetikleyici > Yakala > Ekran Kaydı_ altındaki _Ekran Kaydını Durdur_ öğesiyle de durdurabilirsin; bu öğe yalnızca gerçekten bir şey kaydedilirken görünür.
 
-Durdurma, dosyayı size vermeden önce biraz temizlik yapar: ilk kare kırpılır ve ses varsa ses yüksekliği eşitlenir (-14 LUFS değerine) ve en baştaki patlama sesi susturulur. Ardından kayıttan bir küçük resim içeren bir bildirim görünür. Dosyayı Omaview içinde oynatmak için _Aç_, Omacut içinde kırpmak için _Kes_ seçeneğini seçin.
+Durdurmak, dosyayı sana vermeden önce biraz toparlama yapar: ilk kare kırpılır ve ses varsa, ses düzeyi eşitlenir (-14 LUFS'ye) ve en baştaki patlama sesi kısılır. Ardından kayıttan bir küçük resimle birlikte bir bildirim belirir. Dosyayı Omaview içinde oynatmak için _Aç_, Omacut içinde kırpmak için _Kes_ seçeneğini seç.
 
-### Görünür kısayol tuşları
+### Görünür kısayollar
 
-Bir ekran yayını mı yapıyorsunuz? _Tetikleyici > Aç/Kapat > Görünür Kısayol Tuşlarını Aç_ seçeneğini açın (ya da `omarchy toggle visible-hotkeys` komutunu çalıştırın); bastığınız her kısayol tuşu ekranda bir tuş satırı olarak görünür. Yalnızca `Super`, `Ctrl` ya da `Alt` içeren kombinasyonlar gösterilir, yazdıklarınız asla gösterilmez, böylece bir parola kayda girmez. Aynı yerdeki _Görünür Kısayol Tuşlarını Kapat_ seçeneği bunu tekrar kapatır.
+Ekran yayını mı yapıyorsun? _Tetikleyici > Aç/Kapat > Görünür Kısayolları Aç_ seçeneğini aç (veya `omarchy toggle visible-hotkeys` çalıştır); bastığın her kısayol ekranda bir tuş sırası olarak görünür. Yalnızca `Super`, `Ctrl` veya `Alt` içeren kombinasyonlar gösterilir, yazdıkların asla gösterilmez, böylece bir parola kayda girmez. Aynı yerdeki _Görünür Kısayolları Kapat_ bunu tekrar kapatır.
 
 ### Web kamerası katmanı
 
-Bir web kamerasıyla kayıt yaptığınızda kamera, kaydettiğiniz şeyin sağ alt köşesinde sabitlenmiş, kırpılmış bir portre penceresi olarak görünür. İhtiyacınız olan bir şeyin üzerinde duruyorsa anında yeniden boyutlandırın:
+Web kamerasıyla kayıt yaptığında, kamera kaydettiğin şeyin sağ alt köşesinde sabitlenmiş, kırpılmış bir portre penceresi olarak görünür. İhtiyacın olan bir şeyin üzerinde duruyorsa, anında yeniden boyutlandır:
 
-| Kısayol Tuşu | İşlev |
+| Kısayol | İşlev |
 | ------ | -------- |
 | `Super + Alt + [` | Web kamerası katmanını küçült |
 | `Super + Alt + ]` | Web kamerası katmanını büyüt |
 
-Üç boyut vardır (küçük, orta ve büyük) ve kısayol tuşları bunlar arasında adım adım geçiş yapar. Orta varsayılandır. Kayda orantılıdırlar, bu yüzden 1080p bir monitörü de 6K bir monitörü de kaydetseniz kamera karenin aynı payını kaplar. Tüm bir ekran yerine bir bölge kaydettiyseniz katman, monitörün köşesi yerine o bölgenin köşesine sabitlenir, böylece çekimin içinde kalır.
+Üç boyut vardır (küçük, orta ve büyük) ve kısayollar bunlar arasında geçiş yapar. Orta varsayılandır. Boyutlar kayda orantılıdır, bu yüzden kamera 1080p bir monitörü de 6K bir monitörü de kaydetsen karede aynı payı kaplar. Ve tüm ekran yerine bir bölge kaydettiysen, katman monitörün köşesi yerine o bölgenin köşesine sabitlenir, böylece çekimin içinde kalır.
 
-Bunu doğrudan `omarchy capture webcam resize small` ile ya da orta boyuta geri dönmek için `reset` ile de çağırabilirsiniz.
+Bunu doğrudan `omarchy capture webcam resize small` ile de çağırabilirsin veya ortaya dönmek için `reset` kullanabilirsin.
 
-## Bir görüşmede ekranınızı paylaşma
+## Görüşmede ekranını paylaşma
 
-Google Meet, Zoom, Teams ya da Slack içinde, tarayıcıda ya da bir web uygulaması olarak bir video görüşmesinde paylaş düğmesine bastığınızda Omarchy kendi seçicisini açar ve diğer tarafın ne görmesi gerektiğini sorar. Temanızı izler ve her seçimin bir önizlemesini gösterir.
+Bir video görüşmesinde paylaş düğmesine bastığında, ister tarayıcıda ister web uygulaması olarak Google Meet, Zoom, Teams veya Slack içinde ol, Omarchy kendi seçicisini açar ve karşı tarafın ne görmesi gerektiğini sorar. Temanı takip eder ve her seçeneğin bir önizlemesini gösterir.
 
-1. Görüşmeden paylaşmaya başlayın, başka herhangi bir sistemde yapacağınız gibi.
-2. Paylaşılacak öğeyi seçin: ekranlarınızdan biri (seçicinin açıldığı sekme budur), tek bir pencere ya da sürükleyerek belirlediğiniz bir bölge.
-3. Önizlemeye tıklayın. Tek tıklama yeterlidir.
+1. Paylaşımı görüşmeden başlat, diğer sistemlerde yapacağın gibi.
+2. Ne paylaşacağını seç: ekranlarından biri (seçici o sekmede açılır), tek bir pencere veya sürükleyerek belirlediğin bir bölge.
+3. Önizlemeye tıkla. Tek tıklama yeterlidir.
 
-Paylaşmayı görüşmenin kendisinden durdurun.
+Paylaşımı görüşmenin kendisinden durdur.
 
-Aynı seçici, ekranınızı yakalamak isteyen başka herhangi bir uygulama için de görünür.
+Aynı seçici, ekranını yakalamak isteyen diğer uygulamalar için de açılır.
 
 ## Metin, QR kodları ve renkler
 
-`Super + Ctrl + Print Screen` bir bölge seçer ve içindeki metni panoya koyar. Bu, [metin çıkarma](15-text-extraction-dictation.md#text-extraction) bölümünde anlatılır.
+`Super + Ctrl + Print Screen` bir bölge seçer ve içindeki metni panoya koyar. Bu, [metin çıkarma](15-text-extraction-dictation.md#text-extraction) bölümünde anlatılıyor.
 
-_Tetikleyici > Yakala > QR Kodu_ QR kodları için aynı numarayı yapar. Kodu içeren bölgeyi seçin; çözülen değer panoya gider. Yalnızca QR kodlarına bakar, başka barkodlara bakmaz.
+_Tetikleyici > Yakala > QR Kodu_ aynı numarayı QR kodları için yapar. Kodun bulunduğu bölgeyi seç, çözülen değer panoya gider. Yalnızca QR kodlarına bakar, diğer barkodlara bakmaz.
 
-Çözülen değer panoya gider, başka hiçbir yere gitmez. Yazdırılmaz, bildirimde yer almaz ve [pano geçmişinde](11-unified-clipboard-history.md#clipboard-history) kalmaz. QR kodları rutin olarak iki faktörlü kimlik doğrulama kurulum kodu gibi sırlar taşır ve bunun bir günlüğe girmesini istemezsiniz. Yapıştırma yine de sorunsuz çalışır.
+Çözülen değer panoya gider, başka hiçbir yere gitmez. Yazdırılmaz, bildirimde yer almaz ve [pano geçmişi](11-unified-clipboard-history.md#clipboard-history) içinde kalmaz. QR kodları rutin olarak sırlar taşır, örneğin iki faktörlü kimlik doğrulama için kurulum kodu gibi, ve bunu bir günlükte istemezsin. Yapıştırma yine sorunsuz çalışır.
 
-`Super + Print Screen` (ya da _Tetikleyici > Yakala > Renk_) imleci bir damlalığa dönüştürür. Ekrandaki herhangi bir şeye tıklayın; renk panoya düşer. Seçmeden geri çıkmak için kısayol tuşuna tekrar basın.
+`Super + Print Screen` (veya _Tetikleyici > Yakala > Renk_) imleci bir damlalığa dönüştürür. Ekranda herhangi bir şeye tıkla, renk panoya düşer. Seçmeden geri çıkmak için kısayola tekrar bas.
 
 ## Paylaşmadan önce dönüştürme
 
-4K bir ekran kaydı ya da telefonunuzdan ham bir HEIC genellikle öylece göndermek için fazla büyüktür. `Super + Ctrl + .` (ya da _Tetikleyici > Dönüştür_) bunu düzeltir. `~/Pictures` ve `~/Videos` üzerinde bulanık bir dosya seçicisi sunar, ardından bir biçim ve bir boyut sorar.
+4K bir ekran kaydı veya telefonundan gelen ham bir HEIC genellikle öylece göndermek için çok büyüktür. `Super + Ctrl + .` (veya _Tetikleyici > Dönüştür_) bunu çözer. Sana `~/Pictures` ve `~/Videos` üzerinde bulanık aramalı bir dosya seçici sunar, ardından bir biçim ve bir boyut sorar.
 
-Resimler yüksek, orta ya da düşük kalitede jpg ya da png olur; bunlar genişliği 3160, 2160 ve 1080 pikselde sınırlar. Videolar 4k, 1080p ya da 720p kalitesinde mp4 ya da hareketli bir gif olur. Dönüştürülen dosya, adında çözünürlükle birlikte (`demo-1080p.mp4`) orijinalin yanına yazılır ve yol, dosya bırakmayı kabul eden bir uygulamaya doğrudan yapıştırabilmeniz için bir dosya URI'si olarak panoya kopyalanır.
+Resimler yüksek, orta veya düşük kalitede jpg veya png'ye gider; bunlar genişliği 3160, 2160 ve 1080 pikselle sınırlar. Videolar 4k, 1080p veya 720p olarak mp4 veya animasyonlu gif'e gider. Dönüştürülen dosya, adında çözünürlükle birlikte orijinalin yanına yazılır (`demo-1080p.mp4`) ve yol, dosya URI'si olarak panoya kopyalanır, böylece dosya bırakmayı kabul eden bir uygulamaya doğrudan yapıştırabilirsin.
 
-Ne istediğinizi zaten biliyorsanız terminalden de çalışır: `omarchy transcode ~/Videos/demo.mov mp4 1080p`. Ayrıca bir resmi ASCII sanatına dönüştüren `omarchy transcode ascii` de vardır. O çoğunlukla [markalama](42-branding.md) içindir.
+Ne istediğini zaten biliyorsan terminalden de çalışır: `omarchy transcode ~/Videos/demo.mov mp4 1080p`. Ayrıca bir görüntüyü ASCII sanatına dönüştüren `omarchy transcode ascii` de vardır. O çoğunlukla [markalaşma](42-branding.md) içindir.
+
+### Büyütme ve yazıya dökme
+
+İki komut daha [yerel modeller](32-ai.md#local-models) kullanır, böylece hiçbir şey makineni terk etmez:
+
+- `omarchy media upscale photo.png --5k` bir resmi büyütür ve orijinalin yanına kaydeder. Modeli önce `omarchy models use best upscale` ile kur.
+- `omarchy media transcribe meeting.m4a` bir kayıtta veya videoda söylenenleri yazdırır ve `omarchy media transcribe talk.mp4 -o talk.srt` altyazı oluşturur. Modeli önce `omarchy models use best voice` ile kur.
 
 ## Bir yere gönderme
 
-Dosyayı aldıktan sonra `Super + Ctrl + S` Paylaş menüsünü açar ve dosyayı LocalSend aracılığıyla ağınızdaki başka bir cihaza gönderir. Bunun için [LocalSend](20-guis.md#localsend) sayfasına bakın.
+Dosyayı aldıktan sonra, `Super + Ctrl + S` Paylaş menüsünü açar ve LocalSend aracılığıyla ağındaki başka bir cihaza gönderir. Bunun için [LocalSend](20-guis.md#localsend) bölümüne bak.

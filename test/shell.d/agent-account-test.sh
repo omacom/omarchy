@@ -436,6 +436,14 @@ mv "$mock_bin/grok" "$test_tmp/grok-aside"
 if PATH="$foreign/:$foreign:$cli_only_path" omarchy-install-ai-cli --check grok; then
   fail "another home's dispatcher doesn't make its CLI installed"
 fi
+# Nor is a shim mise has no active version for.
+mkdir -p "$test_tmp/mise/shims"
+printf '#!/bin/bash\nexit 1\n' >"$test_tmp/mise/shims/mise"
+chmod +x "$test_tmp/mise/shims/mise"
+ln -s mise "$test_tmp/mise/shims/grok"
+if PATH="$test_tmp/mise/shims:$cli_only_path" omarchy-install-ai-cli --check grok; then
+  fail "a dead mise shim doesn't make its CLI installed"
+fi
 PATH="$foreign/:$foreign:$cli_only_path" omarchy-agent-account-dispatch grok
 [[ ! -e $dispatchers/grok ]] || fail "another home's dispatcher doesn't get a CLI a dispatcher"
 mv "$test_tmp/grok-aside" "$mock_bin/grok"
@@ -802,6 +810,7 @@ done
 ln -s /usr/bin/true "$lazy_bin/herdr"
 cat >"$lazy_bin/mise" <<SH
 #!/bin/bash
+[[ \${0##*/} == "mise" && \$1 == "which" ]] && exit 0
 echo "run codex \$1" >>"$test_tmp/lazy-log"
 exec "$mock_bin/codex" "\$@"
 SH

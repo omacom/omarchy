@@ -28,6 +28,7 @@ before_head=$(git -C "$OMARCHY_PATH" rev-parse HEAD)
 git -C "$OMARCHY_PATH" pull --ff-only
 after_head=$(git -C "$OMARCHY_PATH" rev-parse HEAD)
 
+script_dir=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
 system_bin_dir="${OMARCHY_SYSTEM_BIN_DIR-/usr/bin}"
 tmp_core=""
 trap 'rm -f -- "${tmp_core:-}"' EXIT
@@ -36,16 +37,13 @@ for mod in "$OMARCHY_PATH"/cmd/*/go.mod; do
   [[ -e $mod ]] || continue
   dir=${mod%/go.mod}
   name=${dir##*/}
-  # An inactive mise shim is on PATH, but `go` cannot run until a config selects
-  # a version. Probe in the module directory, where the build itself runs, so a
-  # project Go selected by the caller's cwd cannot hide an unusable shim here.
   core="$OMARCHY_PATH/bin/${name}-core"
   tmp_core="$OMARCHY_PATH/bin/.${name}-core.$$"
   tree_clean=0
   if status_out=$(git -C "$OMARCHY_PATH" status --porcelain --untracked-files=normal -- "cmd/$name" 2>/dev/null) && [[ -z $status_out ]]; then
     tree_clean=1
   fi
-  if command -v go >/dev/null && (cd "$dir" && go version >/dev/null 2>&1 && CGO_ENABLED=0 go build -trimpath -o "$tmp_core" .); then
+  if "$script_dir/omarchy-dev-build-go" "$dir" "$tmp_core"; then
     mv -f -- "$tmp_core" "$core"
     continue
   fi
