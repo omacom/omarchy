@@ -171,9 +171,6 @@ func startDesktop(wait time.Duration) (env *desktopEnv, err error) {
 			return nil // tried this session already: each try costs seconds
 		}
 		os.Remove(filepath.Join(dir, "env.json"))
-		if _, err := sessionBusConfig(dir); err != nil {
-			return err
-		}
 		before := ownInstances()
 		command, err := desktopCommand(dir)
 		if err != nil {
@@ -204,29 +201,6 @@ func startDesktop(wait time.Duration) (env *desktopEnv, err error) {
 	return env, err
 }
 
-func a11yRuntimeDir(dir string) (string, error) {
-	rt := filepath.Join(dir, "a11y-runtime")
-	return rt, os.MkdirAll(rt, 0o700)
-}
-
-func sessionBusConfig(dir string) (string, error) {
-	rt, err := a11yRuntimeDir(dir)
-	if err != nil {
-		return "", err
-	}
-	services := filepath.Join(dir, "dbus-services")
-	if err := os.MkdirAll(services, 0o700); err != nil {
-		return "", err
-	}
-	service := fmt.Sprintf("[D-BUS Service]\nName=org.a11y.Bus\nExec=/usr/bin/env XDG_RUNTIME_DIR=%s /usr/lib/at-spi-bus-launcher\n", rt)
-	if err := os.WriteFile(filepath.Join(services, "org.a11y.Bus.service"), []byte(service), 0o600); err != nil {
-		return "", err
-	}
-	conf := filepath.Join(dir, "session.conf")
-	body := fmt.Sprintf("<!DOCTYPE busconfig PUBLIC \"-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN\"\n \"http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd\">\n<busconfig>\n  <servicedir>%s</servicedir>\n  <include>/usr/share/dbus-1/session.conf</include>\n</busconfig>\n", services)
-	return conf, os.WriteFile(conf, []byte(body), 0o600)
-}
-
 // desktopCommand starts the desktop with the person's keyboard layout, and tells it where to find this program and the
 // person's session bus.
 func desktopCommand(dir string) ([]string, error) {
@@ -243,7 +217,7 @@ func desktopCommand(dir string) ([]string, error) {
 		hyprland("getoption input:"+name, &option) // without one it has the usual layout
 		command = append(command, "OMARCHY_AGENT_"+strings.ToUpper(name)+"="+strings.TrimSpace(option.Str))
 	}
-	return append(command, "dbus-run-session", "--config-file="+filepath.Join(dir, "session.conf"), "--", "sh", "-c", `exec Hyprland -c "$0" >"$1" 2>&1`, desktopConfig(), filepath.Join(dir, "log")), nil
+	return append(command, "dbus-run-session", "--", "sh", "-c", `exec Hyprland -c "$0" >"$1" 2>&1`, desktopConfig(), filepath.Join(dir, "log")), nil
 }
 
 // runDesktop is started by desktop.lua inside the desktop once it is up. It hands the desktop's environment to its own bus,
@@ -253,18 +227,11 @@ func runDesktop() error {
 	if err != nil {
 		return err
 	}
-	a11yRuntime, err := a11yRuntimeDir(dir)
-	if err != nil {
-		return err
-	}
 	output(10*time.Second, "", "dbus-update-activation-environment", "WAYLAND_DISPLAY", "DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "XDG_CURRENT_DESKTOP")
 	// The session's accessibility bus and registry start through systemd when an app asks for them, and this bus has none:
 	// start them here.
-	begin := func(env []string, command ...string) *os.Process {
+	begin := func(command ...string) *os.Process {
 		service := exec.Command(command[0], command[1:]...)
-		if len(env) > 0 {
-			service.Env = append(os.Environ(), env...)
-		}
 		service.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 		if service.Start() != nil {
 			return nil
@@ -277,14 +244,15 @@ func runDesktop() error {
 		return err
 	}
 	defer bus.Close()
-	begin([]string{"XDG_RUNTIME_DIR=" + a11yRuntime}, "/usr/lib/at-spi-bus-launcher", "--launch-immediately")
+	// It listens at one path in the runtime folder, where it would take the place of the person's own.
+	begin("env", "XDG_RUNTIME_DIR="+dir, "/usr/lib/at-spi-bus-launcher", "--launch-immediately")
 	for late := time.Now().Add(5 * time.Second); time.Now().Before(late); time.Sleep(100 * time.Millisecond) {
 		m, err := bus.Call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", new(dbus.Body).String("org.a11y.Bus"))
 		if err == nil && m.Body.Bool() {
 			break
 		}
 	}
-	registry := begin(nil, "/usr/lib/at-spi2-registryd")
+	registry := begin("/usr/lib/at-spi2-registryd")
 	// Chromium and Qt publish their controls only if this is on when they start, as dialling turns it.
 	if tree, _, err := atspi.Dial(); err == nil {
 		tree.Close()
