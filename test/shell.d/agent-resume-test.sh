@@ -300,11 +300,11 @@ cat >"$mock_bin/omarchy-agent-account-state" <<'SH'
 #!/bin/bash
 case "${1:-}" in
   desktop)
-    id=${OMARCHY_TEST_ACCOUNT_ID:-main}
+    id=${3:-${OMARCHY_TEST_ACCOUNT_ID:-main}}
     printf '{"id":"%s","launchKey":"%s/%s"}\n' "$id" "$2" "$id"
     ;;
   list)
-    printf '[{"provider":"%s","accounts":[{"id":"main","home":"%s/.%s"},{"id":"work","home":"%s/.%s-work"}]}]\n' \
+    printf '[{"provider":"%s","accounts":[{"id":"main","primary":true,"home":"%s/.%s"},{"id":"work","primary":false,"home":"%s/.%s-work"}]}]\n' \
       "$2" "$HOME" "$2" "$HOME" "$2"
     ;;
 esac
@@ -382,10 +382,30 @@ OMARCHY_TEST_DESKTOP_LOG="$desktop_log" run_resume run
 [[ ! -e $desktop_log && $(cat "$tui_log") == *"agy --dangerously-skip-permissions --prompt-interactive Force\\ terminal "* ]] ||
   fail "--cli forces terminal launch even when default preference is gui" "desktop=$(cat "$desktop_log" 2>/dev/null || true)"
 
+# Main terminal pin (OMARCHY_AGENT_CLAUDE_HOME="") stays pinned to main even after switching active account to work
+printf '{"claude/work":"cli","claude/main":"gui"}\n' >"$test_home/.local/state/omarchy/agents/launch-modes.json"
+rm -f "$tui_log" "$desktop_log"
+HOME="$test_home" XDG_CONFIG_HOME="$test_home/.config" XDG_STATE_HOME="$test_home/.local/state" \
+  OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" \
+  OMARCHY_TEST_SYSTEMCTL_LOG="$systemctl_log" OMARCHY_TEST_TUI_LOG="$tui_log" \
+  OMARCHY_TEST_NOTIFY_LOG="$notify_log" OMARCHY_TEST_DESKTOP_LOG="$desktop_log" \
+  OMARCHY_TEST_ACCOUNT_ID="work" OMARCHY_AGENT_CLAUDE_HOME="" \
+  "$ROOT/bin/omarchy-agent-resume" set --agent claude --dir "$work_dir" --prompt "Pinned main GUI" >/dev/null
+OMARCHY_TEST_ACCOUNT_ID="work" OMARCHY_TEST_ACCOUNT_HOME="$test_home/.claude-work" OMARCHY_TEST_DESKTOP_LOG="$desktop_log" \
+  run_resume run
+[[ ! -e $tui_log && $(cat "$desktop_log") == "claude --account main --dir $work_dir --prompt Pinned main GUI" ]] ||
+  fail "OMARCHY_AGENT_CLAUDE_HOME='' pins main account instead of active work account" "desktop=$(cat "$desktop_log" 2>/dev/null || true)"
+
 # Rejects invalid --gui flag combinations
 ! run_resume set --agent agy --gui --cli --prompt "bad" 2>/dev/null || fail "rejects --gui with --cli"
 ! run_resume set --agent agy --gui --session conv-1 --prompt "bad" 2>/dev/null || fail "rejects --gui with --session"
 ! run_resume set --agent agy --gui --continue --prompt "bad" 2>/dev/null || fail "rejects --gui with --continue"
 ! run_resume set --gui --local-model big --prompt "bad" 2>/dev/null || fail "rejects --gui with --local-model"
+! run_resume set --agent local --gui --prompt "bad" 2>/dev/null || fail "rejects --agent local with --gui"
 ! run_resume set --gui --provider fireworks --prompt "bad" 2>/dev/null || fail "rejects --gui with --provider"
+! HOME="$test_home" XDG_CONFIG_HOME="$test_home/.config" XDG_STATE_HOME="$test_home/.local/state" \
+  OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" \
+  OMARCHY_TEST_SYSTEMCTL_LOG="$systemctl_log" CLAUDE_CONFIG_DIR="$test_home/.claude-unregistered" \
+  "$ROOT/bin/omarchy-agent-resume" set --agent claude --gui --prompt "bad" 2>/dev/null ||
+  fail "rejects --gui with unregistered custom CLAUDE_CONFIG_DIR"
 pass "supports GUI resume via --gui and launch-modes preference with saved account pinning and CLI fallback"

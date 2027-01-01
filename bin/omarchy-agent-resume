@@ -281,11 +281,6 @@ cmd_set() {
     return 2
   fi
 
-  if [[ $mode == "gui" ]] && { [[ -n $local_model || -n $provider || -n $session || $continue_last == "true" ]]; }; then
-    echo "--gui cannot be combined with --local-model, --provider, --session, or --continue." >&2
-    return 2
-  fi
-
   # A local model opens in pi, and a provider in OpenCode, matching
   # omarchy-agent so status and account lookup reflect the actual harness.
   if [[ -n $local_model ]]; then
@@ -318,6 +313,11 @@ cmd_set() {
     fi
   fi
 
+  if [[ $mode == "gui" ]] && { [[ -n $local_model || -n $provider || -n $session || $continue_last == "true" ]]; }; then
+    echo "--gui cannot be combined with --local-model, --provider, --session, or --continue." >&2
+    return 2
+  fi
+
   local check_args=(--check --agent "$agent")
   if [[ -n $local_model ]]; then
     check_args+=(--local-model "$local_model")
@@ -345,27 +345,47 @@ cmd_set() {
   fi
 
   local home_env account_env_value="" account_id="" launch_key=""
-  local explicit_home_env=false
+  local explicit_home_env=false pinned_primary=false
   home_env=$(account_home_env_for "$agent")
   if [[ -n $home_env ]]; then
+    local pinned_env_var="OMARCHY_AGENT_${agent^^}_HOME"
     if [[ -n ${!home_env:-} ]]; then
       account_env_value=${!home_env}
       explicit_home_env=true
+    elif [[ -n ${!pinned_env_var+x} ]]; then
+      account_env_value=${!pinned_env_var}
+      if [[ -n $account_env_value ]]; then
+        explicit_home_env=true
+      else
+        pinned_primary=true
+      fi
     else
       account_env_value=$(omarchy-agent-account-home "$agent" 2>/dev/null || true)
     fi
   fi
 
   if has_account_registry "$agent"; then
+    local desktop_info=""
     if [[ $explicit_home_env == "true" ]]; then
       account_id=$(resolve_account_for_home "$agent" "$account_env_value" 2>/dev/null || true)
-    else
-      local desktop_info=""
-      desktop_info=$(omarchy-agent-account-state desktop "$agent" 2>/dev/null || true)
-      if [[ -n $desktop_info ]]; then
-        account_id=$(jq -r '.id // empty' <<<"$desktop_info" 2>/dev/null || true)
-        launch_key=$(jq -r '.launchKey // empty' <<<"$desktop_info" 2>/dev/null || true)
+      if [[ -n $account_id ]]; then
+        desktop_info=$(omarchy-agent-account-state desktop "$agent" "$account_id" 2>/dev/null || true)
+      elif [[ $mode == "gui" ]]; then
+        echo "--gui requires a registered account; omit --gui to resume with custom $home_env in CLI." >&2
+        return 2
       fi
+    elif [[ $pinned_primary == "true" ]]; then
+      local list_json=""
+      list_json=$(omarchy-agent-account-state list "$agent" 2>/dev/null || true)
+      account_id=$(jq -r '.[0].accounts[]? | select(.primary == true) | .id // empty' <<<"$list_json" 2>/dev/null | head -n 1 || true)
+      account_id=${account_id:-main}
+      desktop_info=$(omarchy-agent-account-state desktop "$agent" "$account_id" 2>/dev/null || true)
+    else
+      desktop_info=$(omarchy-agent-account-state desktop "$agent" 2>/dev/null || true)
+    fi
+    if [[ -n $desktop_info ]]; then
+      [[ -n $account_id ]] || account_id=$(jq -r '.id // empty' <<<"$desktop_info" 2>/dev/null || true)
+      launch_key=$(jq -r '.launchKey // empty' <<<"$desktop_info" 2>/dev/null || true)
     fi
   fi
   [[ -n $launch_key ]] || launch_key=$(launch_mode_key_for "$agent" "$account_id")
