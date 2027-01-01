@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Add, change and delete the people who use this computer, as root
-# omarchy:args=add NAME [--admin] [--allow-disable-disklock] | password [NAME] | delete NAME [--delete-home] | session NONCE [--allow-disable-disklock]
+# omarchy:args=add NAME [--admin] [--allow-disable-disklock] | password [NAME] | role NAME --admin|--standard | delete NAME [--delete-home] | session NONCE [--allow-disable-disklock]
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
 
@@ -68,6 +68,160 @@ root_luks_device() {
 # The people whose login password this is.
 password_of() {
   omarchy-login-match <<<"$1"
+}
+
+is_admin() {
+  local groups
+  groups=$(id -nG "$1") || fail "Could not inspect groups for $1."
+  [[ " $groups " == *" wheel "* ]]
+}
+
+# Succeeds if another unlocked, unexpired administrator exists besides $1.
+# Fails closed if account status or expiration cannot be inspected.
+has_other_usable_admin() {
+  local skip=$1 user users status expire today
+  [[ -r /etc/shadow ]] || fail "Could not inspect account expiration."
+  users=$(omarchy-user-list) || fail "Could not list accounts."
+  today=$(( $(date +%s) / 86400 ))
+  while read -r user; do
+    [[ -n $user && $user != "$skip" ]] || continue
+    is_admin "$user" || continue
+    status=$(passwd -S "$user") || fail "Could not inspect password status for $user."
+    [[ $status == "$user P "* ]] || continue
+    expire=$(awk -F: -v u="$user" '$1 == u { print $8; found=1; exit } END { if (!found) exit 1 }' /etc/shadow) || continue
+    if [[ $expire =~ ^[0-9]+$ ]] && (( expire > 0 && expire <= today )); then
+      continue
+    fi
+    return 0
+  done <<<"$users"
+  return 1
+}
+
+ensure_wheel_sudoers() {
+  local target=/etc/sudoers.d/00-omarchy-wheel
+  local expected='%wheel ALL=(ALL:ALL) ALL'
+  if [[ -f $target && ! -L $target && $(stat -c '%u:%g %a' "$target" 2>/dev/null) == "0:0 440" && $(<"$target") == "$expected" ]]; then
+    return 0
+  fi
+  local tmp
+  tmp=$(mktemp /etc/sudoers.d/.00-omarchy-wheel.XXXXXX)
+  printf '%s\n' "$expected" >"$tmp"
+  chown 0:0 "$tmp"
+  chmod 440 "$tmp"
+  if ! visudo -cf "$tmp" >/dev/null 2>&1; then
+    rm -f "$tmp"
+    fail "Could not validate administrator sudoers rule."
+  fi
+  mv -fT "$tmp" "$target"
+}
+
+rotate_root_password_if_unlocked() {
+  local root_status
+  root_status=$(passwd -S root) || fail "Could not inspect root password status."
+  if [[ $root_status == "root P "* ]]; then
+    printf 'root:%s\n' "$mine" | chpasswd
+  fi
+}
+
+sudo_grants() {
+  local out rc=0 grants
+  out=$(LC_ALL=C sudo -l -U "$1" 2>&1) || rc=$?
+  if (( rc != 0 )); then
+    [[ $out == *"is not allowed to run sudo"* ]] && return 0
+    return 1
+  fi
+  grep -qE '^User .* may run the following commands' <<<"$out" || return 1
+  grants=$(sed -n '/^User .* may run the following commands/,$p' <<<"$out" | tail -n +2)
+  [[ -n $grants ]] || return 1
+  printf '%s\n' "$grants"
+}
+
+is_installer_owner_rule() {
+  local name=$1 file=$2 lines
+  [[ -f $file && ! -L $file ]] || return 1
+  lines=$(awk '
+    /^[[:space:]]*$/ { next }
+    /^[[:space:]]*#/ && $0 !~ /^[[:space:]]*#(include(dir)?[[:space:]]|[0-9]+([[:space:],]|$))/ { next }
+    { print }
+  ' "$file")
+  [[ $lines =~ ^${name//./\\.}[[:space:]]+ALL=\(ALL(:ALL)?\)[[:space:]]+(NOPASSWD:[[:space:]]+)?ALL$ ]]
+}
+
+# Holds the passwordless toggle lock for the rest of this helper run, removes
+# Omarchy/archinstall per-user drop-ins and wheel membership, and asks sudo
+# itself whether any custom grants remain. Keeps a rollback trap armed on exit
+# until the caller commits by calling commit_revoke_sudoers.
+REVOKE_BACKUP=""
+REVOKE_NAME=""
+REVOKE_GROUPS=""
+REVOKE_REMOVED=()
+
+rollback_revoke_sudoers() {
+  local saved ok=1
+  [[ -n $REVOKE_BACKUP ]] || return 0
+  if [[ -n $REVOKE_GROUPS ]]; then
+    usermod -aG "$REVOKE_GROUPS" "$REVOKE_NAME" >/dev/null 2>&1 || ok=0
+  fi
+  for saved in "${REVOKE_REMOVED[@]}"; do
+    mv -fT "$REVOKE_BACKUP/$saved" "/etc/sudoers.d/$saved" 2>/dev/null || ok=0
+  done
+  if (( ok )); then
+    rm -rf "$REVOKE_BACKUP"
+  fi
+  REVOKE_BACKUP=""
+  REVOKE_REMOVED=()
+}
+
+commit_revoke_sudoers() {
+  trap - EXIT
+  [[ -z $REVOKE_BACKUP ]] || rm -rf "$REVOKE_BACKUP"
+  REVOKE_BACKUP=""
+  REVOKE_REMOVED=()
+  rm -f "/run/sudo/ts/$REVOKE_NAME"
+}
+
+revoke_user_sudoers() {
+  local name=$1 uid=$2 was_admin=$3 file base user_grants base_grants grant_lock
+  local -a files=()
+
+  exec {grant_lock}>/run/lock/omarchy-sudo-passwordless.lock
+  flock -w 60 "$grant_lock" || fail "Passwordless sudo is busy. Try again."
+
+  REVOKE_BACKUP=$(mktemp -d /etc/sudoers.d/.omarchy-revoke.XXXXXX)
+  REVOKE_NAME=$name
+  REVOKE_REMOVED=()
+  trap rollback_revoke_sudoers EXIT
+
+  shopt -s nullglob
+  files=(/etc/sudoers.d/*)
+  shopt -u nullglob
+
+  for file in "${files[@]}"; do
+    base=${file##*/}
+    [[ $base != *.* && $base != *~ ]] || continue
+    case "$base" in
+      "99-omarchy-nopasswd-$uid" | "99-omarchy-permanent-nopasswd-$uid")
+        [[ -f $file || -L $file ]] || continue
+        ;;
+      *) is_installer_owner_rule "$name" "$file" || continue ;;
+    esac
+    mv -fT "$file" "$REVOKE_BACKUP/$base"
+    REVOKE_REMOVED+=("$base")
+  done
+
+  if (( was_admin )); then
+    REVOKE_GROUPS=wheel
+    if ! gpasswd -d "$name" wheel >/dev/null || is_admin "$name"; then
+      fail "Could not remove $name from wheel."
+    fi
+  fi
+
+  if ! user_grants=$(sudo_grants "$name") || ! base_grants=$(sudo_grants nobody); then
+    fail "Could not verify sudo privileges for $name."
+  fi
+  if [[ $user_grants != "$base_grants" ]]; then
+    fail "$name still has custom sudoers rules; review /etc/sudoers and /etc/sudoers.d/ first."
+  fi
 }
 
 header() {
@@ -247,10 +401,7 @@ add() {
 
   if [[ $admin == "--admin" ]]; then
     # The ISO grants its owner sudo by name.
-    echo "%wheel ALL=(ALL:ALL) ALL" >/etc/sudoers.d/00-omarchy-wheel ||
-      fail_coded partial "The account was created, but writing sudoers failed."
-    chmod 440 /etc/sudoers.d/00-omarchy-wheel ||
-      fail_coded partial "The account was created, but setting sudoers permissions failed."
+    ensure_wheel_sudoers
   fi
   mkdir -p "${PEOPLE%/*}" ||
     fail_coded partial "The account was created, but creating /etc/omarchy failed."
@@ -280,16 +431,75 @@ password() {
   [[ -z $disk ]] || kill_slots $old
 }
 
+role() {
+  local name=$1 mode=$2 uid groups primary dev_bin
+  grep -qxF -- "$name" < <(omarchy-user-list) || fail "There is nobody named $name."
+
+  case "$mode" in
+    --admin)
+      # Ensure %wheel has sudo before/alongside membership so retries after a
+      # partial failure are idempotent.
+      ensure_wheel_sudoers
+      if ! is_admin "$name"; then
+        usermod -aG wheel "$name"
+      fi
+      ;;
+    --standard)
+      [[ $name != "$caller" ]] || fail "Sign in as another administrator to make this account standard."
+      groups=$(id -nG "$name") || fail "Could not inspect groups for $name."
+      [[ " $groups " == *" wheel "* ]] || return 0
+      has_other_usable_admin "$name" || fail "There has to be at least one administrator."
+      primary=$(id -gn "$name")
+      if [[ $primary == "wheel" || $primary == "docker" ]]; then
+        fail "Cannot make $name standard while $primary is their primary group."
+      fi
+      uid=$(id -u "$name")
+      if [[ -f /etc/sudoers.d/omarchy-dev-path ]]; then
+        dev_bin=$(sed -n 's/.*secure_path="\([^:"]*\):.*/\1/p' /etc/sudoers.d/omarchy-dev-path)
+        if [[ -n $dev_bin && -e $dev_bin && $(stat -c '%u' "$dev_bin" 2>/dev/null) == "$uid" ]]; then
+          fail "Unlink $name's dev checkout with omarchy-dev-unlink first."
+        fi
+      fi
+      ensure_wheel_sudoers
+      revoke_user_sudoers "$name" "$uid" 1
+      if [[ " $groups " == *" docker "* ]]; then
+        REVOKE_GROUPS+=,docker
+        gpasswd -d "$name" docker >/dev/null
+      fi
+      # Setup gives root the owner's password, which an administrator who steps
+      # down may know. Rotate unlocked root to the active administrator's password.
+      rotate_root_password_if_unlocked
+      commit_revoke_sudoers
+      ;;
+  esac
+}
+
 delete() {
-  local name=$1 flags=() uid home rule session owner slots=""
+  local name=$1 flags=() uid home session owner slots="" was_admin=0
   [[ ${2:-} != "--delete-home" ]] || flags=(-r)
   grep -qxF -- "$name" < <(omarchy-user-list) || fail "There is nobody named $name."
   [[ $name != "$caller" ]] || fail "You can't delete yourself."
+  if is_admin "$name"; then
+    was_admin=1
+    has_other_usable_admin "$name" || fail "You can't delete the last administrator."
+  fi
   uid=$(id -u "$name")
   if [[ -n $disk ]]; then
     prepare_disk
     slots=$(slots_for "$uid")
   fi
+  if (( was_admin )); then
+    ensure_wheel_sudoers
+  fi
+  # Acquire grant lock and verify sudo access is gone before irreversible
+  # account/disk steps so failures never leave partial state.
+  revoke_user_sudoers "$name" "$uid" "$was_admin"
+  # Setup gives root the owner's password, which an administrator who leaves
+  # may know. Rotate before locking/deleting so retries never miss it.
+  if (( was_admin )); then
+    rotate_root_password_if_unlocked
+  fi
+  commit_revoke_sudoers
 
   # Out of the account and the disk before anything else, so stopping part way
   # leaves no way in, and deleting again finishes it.
@@ -306,12 +516,6 @@ delete() {
     pgrep -u "$uid" >/dev/null || break
     sleep 0.1
   done
-  # Setup gives root the owner's password, which an administrator who leaves
-  # may know. A locked root stays locked.
-  [[ " $(id -nG "$name") " != *" wheel "* || $(passwd -S root) != "root P "* ]] || printf 'root:%s\n' "$mine" | chpasswd
-  rm -f /etc/sudoers.d/99-omarchy-nopasswd-"$uid" /etc/sudoers.d/99-omarchy-permanent-nopasswd-"$uid"
-  rule="^${name//./\\.}[[:space:]]"
-  { grep -lZ "$rule" /etc/sudoers.d/* || true; } | xargs -0r sed -i "/$rule/d"
   # Files that stay go to the caller, or the next person given this uid has them.
   home=$(getent passwd "$name" | cut -d: -f6)
   [[ ${#flags[@]} != "0" || ! -d $home ]] || chown -Rh --from="$uid" "$caller:" "$home"
@@ -510,8 +714,9 @@ case "${1:-} $#" in
       fail "Unknown options: $3 $4"
     ;;
   "delete 3") [[ $3 == "--delete-home" ]] || fail "Unknown option: $3" ;;
+  "role 3") [[ $3 == "--admin" || $3 == "--standard" ]] || fail "Unknown option: $3" ;;
   "session 3") [[ $3 == "--allow-disable-disklock" ]] || fail "Unknown option: $3" ;;
-  *) fail "Usage: omarchy-user-helper add NAME [--admin] [--allow-disable-disklock] | password [NAME] | delete NAME [--delete-home] | session NONCE [--allow-disable-disklock]" ;;
+  *) fail "Usage: omarchy-user-helper add NAME [--admin] [--allow-disable-disklock] | password [NAME] | role NAME --admin|--standard | delete NAME [--delete-home] | session NONCE [--allow-disable-disklock]" ;;
 esac
 (( EUID == 0 )) && [[ ${SUDO_UID:-0} != "0" ]] || fail "Run this through sudo."
 caller_uid=$SUDO_UID
@@ -537,6 +742,7 @@ if [[ $* == "password" ]]; then
   set -- password "$caller"
 fi
 grep -qxF -- "$caller" < <(password_of "$mine") || fail "That isn't your password."
-check_disk_ready "$1"
+$own || is_admin "$caller" || fail "Only an administrator can manage accounts."
+[[ $1 == "role" ]] || check_disk_ready "$1"
 
 "$@"
