@@ -75,6 +75,32 @@
 .d-win:nth-child(-n+3) { top: var(--gap-top); }
 .d-win:nth-child(n+4) { bottom: var(--gap-bottom); }
 .d-win.active { --edge: var(--edge-active); opacity: var(--opacity-active); box-shadow: var(--shadow-active); filter: none; }
+.framed.pictured { border: var(--rim) solid transparent; border-image: var(--picture); }
+.pictured[data-surface]::before { display: none; }
+#desk .d-win:not(.d-folio) { font-family: var(--terminal-font); }
+#desk :is(.d-bar, .d-menu, .d-note, .d-panel) { font-family: var(--shell-font); }
+.d-bar i:not(.logo) { font-family: var(--shell-icons); }
+.d-win.titled { padding-top: calc(1.26cqw + var(--title-height) + var(--border)); }
+#desk .d-folio.titled { padding-top: calc(var(--title-height) + var(--border)); }
+#desk[data-layout="floating"] .d-folio:is(.titled, .pictured) {
+  line-height: clamp(0.9cqw, (18.4cqw - var(--title-height, 0cqw) - 2 * var(--rim, 0cqw) - var(--border)) / 12, 1.75cqw);
+}
+/* Keep the last lines clear of the status bar when a title takes up space. */
+#desk[data-layout="floating"] .d-win:is(.titled, .pictured):not(.d-folio) {
+  --row: clamp(0.68cqw, (20.4cqw - var(--title-height, 0cqw) - 2 * var(--rim, 0cqw)) / 21, 1cqw);
+  line-height: var(--row); font-size: min(0.8cqw, 0.86 * var(--row));
+}
+.d-title {
+  position: absolute; inset: var(--border) var(--border) auto; height: var(--title-height); display: grid; align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto; overflow: hidden; white-space: nowrap; background-size: 100% 100%; line-height: 1;
+}
+.d-title.center { grid-template-columns: 1fr auto 1fr; }
+.d-title span { display: flex; align-items: center; gap: var(--button-gap); }
+.d-title span:last-child { flex-direction: row-reverse; }
+.d-title strong i { font: 1cqw/1 var(--font); }
+.d-title span i { display: grid; place-items: center; font: normal var(--button-size)/1 var(--font); width: var(--button-size); height: var(--button-size); background-size: 100% 100%; }
+.d-title strong { display: flex; align-items: center; gap: 0.4cqw; width: fit-content; font-weight: inherit; overflow: hidden; }
+.d-menu .art { background: center / contain no-repeat; }
 .d-folio { background: var(--t-background); backdrop-filter: none; }
 #desk[data-layout="floating"] .d-win { width: 46cqw; height: 24cqw; }
 #desk[data-layout="floating"] .d-nvim { left: 5cqw; top: 5cqw; }
@@ -498,6 +524,114 @@
   };
   const setting = (view, name, fallback = LOOKS[name]?.[1]) => name.split('.').reduce((at, key) => at?.[key], view.settings) ?? fallback;
 
+  const menuArt = document.createElement('div');
+  menuArt.className = 'art';
+  $('desk').querySelector('.d-menu').prepend(menuArt);
+
+  // Names scoped to this preview let two themes ship different faces under the same name.
+  const windowFaces = new Map();
+  let nextFace = 0;
+  const windowPictures = new Map();
+
+  function paintWindows(view, css, px) {
+    const desk = $('desk');
+    const assets = findTheme(activeItem).windowAssets[shownMode] || {};
+    const scaled = (n, fallback, min = 0, max = 64) => px(Number.isInteger(n) && n >= min && n <= max ? n : fallback);
+    const inUse = new Set(Object.values(assets));
+    for (const [url, face] of windowFaces) {
+      if (inUse.has(url)) continue;
+      document.fonts.delete(face);
+      windowFaces.delete(url);
+    }
+    for (const url of windowPictures.keys()) if (!inUse.has(url)) windowPictures.delete(url);
+    const family = (url, name) => {
+      const fallback = typeof name === 'string' && /^[\p{L}\d][\p{L}\d ._+-]{0,99}$/u.test(name) ? `"${name}", var(--font)` : 'var(--font)';
+      if (!url) return fallback;
+      if (!windowFaces.has(url)) {
+        const face = new FontFace(`StudioWindow${++nextFace}`, `url("${url}")`);
+        document.fonts.add(face);
+        windowFaces.set(url, face);
+      }
+      return `${windowFaces.get(url).family}, ${fallback}`;
+    };
+    const picture = (part, inactive = false) => {
+      const src = inactive && assets[part + 'Inactive'] || assets[part];
+      if (!src) return '';
+      if (!windowPictures.has(src)) {
+        const image = new Image();
+        windowPictures.set(src, image);
+        image.onerror = () => {
+          if (windowPictures.get(src) !== image) return;
+          windowPictures.set(src, null);
+          update();
+        };
+        image.src = src;
+      }
+      return windowPictures.get(src) ? `url("${src}")` : '';
+    };
+    // Preserve the four corners and repeat the strips between them.
+    const decorate = (el, src, size = 12, slice = 12, repeat = 12) => {
+      const side = slice * 2 + repeat, scale = el.dataset.surface ? 2 : 1;
+      const shown = Boolean(src && [size, slice, repeat].every(Number.isInteger) && size >= 1 && size <= 128 / scale &&
+        slice > 0 && repeat > 0 && side <= 1024 && Math.floor(size * side * scale / slice) <= 1024);
+      el.classList.toggle('pictured', shown);
+      css('rim', shown ? px(size) : '', el);
+      css('picture', shown ? `${src} ${100 * slice / side}% repeat` : '', el);
+      return shown;
+    };
+    const { windows, shell, terminal } = view.settings;
+    css('shell-font', family(assets.shellFont, shell?.font?.family));
+    css('shell-icons', family(assets.barIcons));
+    css('terminal-font', family(assets.terminalFont, terminal?.font));
+    for (const el of desk.querySelectorAll('.d-menu, .d-panel, .d-note')) {
+      const key = el.dataset.surface;
+      const style = shell?.[key] || {};
+      decorate(el, picture(key), style.frame_size, style.frame_slice, style.frame_repeat);
+    }
+    menuArt.style.backgroundImage = picture('art');
+    menuArt.style.height = menuArt.style.backgroundImage ? scaled(shell.menu.art_height, 64, 16, 240) : '';
+
+    const bar = desk.dataset.layout === 'floating' && windows?.titlebar;
+    const frame = windows?.frame || {};
+    const glyph = { close: '×', tile: '◫', maximize: '□', minimize: '−', front: '▲', back: '▼' };
+    for (const win of desk.querySelectorAll('.d-win')) {
+      const inactive = !win.classList.contains('active');
+      const framed = decorate(win, picture('frame', inactive), frame.size, frame.slice, frame.repeat);
+      css('border', framed && view.settings.hyprland?.border_size == null ? '0px' : '', win);
+      const title = win.querySelector('.d-title');
+      win.classList.toggle('titled', !!bar);
+      css('title-height', bar ? scaled(bar.height, 30, 16) : '', win);
+      if (!bar) {
+        title?.remove();
+        continue;
+      }
+      const head = title || document.createElement('header');
+      if (!title) win.prepend(head);
+      head.className = 'd-title' + (bar.align === 'center' ? ' center' : '');
+      head.style.paddingInline = scaled(bar.padding, 10);
+      css('button-gap', scaled(bar.button_padding, 8), head);
+      const { lighter_background, background, selection } = view.palette;
+      const raised = lighter_background && lighter_background !== background ? lighter_background : selection || background;
+      head.style.backgroundColor = cssColor(view, (inactive && bar.color_inactive) || bar.color || raised);
+      head.style.backgroundImage = picture('title', inactive);
+      head.style.color = cssColor(view, (inactive && bar.text_color_inactive) || bar.text_color || 'foreground');
+      head.style.fontFamily = family(assets.titleFont, bar.font);
+      head.style.fontSize = scaled(bar.font_size, 12, 6, 32);
+      head.style.fontWeight = bar.font_weight === 'bold' ? 'bold' : 'normal';
+
+      const buttons = Array.isArray(bar.buttons) ? bar.buttons.slice(0, 8) : ['close', 'tile', 'maximize', 'minimize'].map(action => ({ action }));
+      const side = left => buttons.map((button, i) => {
+        if (typeof button?.action !== 'string' || !Object.hasOwn(glyph, button.action) || (button.side === 'left') !== left) return '';
+        const pic = picture('button' + i, inactive);
+        return `<i style="--button-size:${scaled(button.size, 20, 8)};background-image:${esc(pic)}">${pic ? '' : glyph[button.action]}</i>`;
+      }).join('');
+      const caption = win.matches('.d-folio') ? 'Folio' : win.matches('.d-nvim') ? 'Neovim' : win.matches('.d-btop') ? 'btop' : 'Terminal';
+      const mark = bar.icon === false ? '' : icon(win.matches('.d-folio') ? 0xF024B : 0xF018D);
+      const label = `<strong style="background:${cssColor(view, bar.text_plate)};padding:0 ${scaled(bar.text_plate_padding, 0)}">${mark}${bar.title ? caption : ''}</strong>`;
+      head.innerHTML = `<span>${side(true)}</span>${label}<span>${side(false)}</span>`;
+    }
+  }
+
   function paintLook(view) {
     const desk = $('desk');
     const get = (name, fallback) => setting(view, name, fallback);
@@ -527,6 +661,7 @@
     css('shadow-active', shadow(get('hyprland.shadow.color', '#1a1a1aee')));
     css('shadow-inactive', shadow(get('hyprland.shadow.color_inactive', get('hyprland.shadow.color', '#1a1a1aee'))));
 
+    paintWindows(view, css, px);
     const refer = value => ({
       'hyprland.active_border': get('shell.hyprland.active_border', edge),
       'hyprland.active_border_foreground': get('shell.hyprland.active_border_foreground', get('hyprland.active_border', 'foreground')),
