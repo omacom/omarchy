@@ -18,7 +18,6 @@ fi
 script_dir=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
 build_go="$OMARCHY_PATH/bin/omarchy-dev-build-go"
 [[ -x $build_go ]] || build_go="$script_dir/omarchy-dev-build-go"
-system_bin_dir="${OMARCHY_SYSTEM_BIN_DIR-/usr/bin}"
 tmp_core=""
 status=0
 trap 'rm -f -- "${tmp_core:-}"' EXIT
@@ -46,6 +45,12 @@ for mod in "$OMARCHY_PATH"/cmd/*/go.mod; do
     continue
   fi
   rm -f -- "$core"
+  # Root's boot wrapper searches /usr/bin regardless of the CLI router's fallback.
+  if [[ $name == "omarchy-boot" ]]; then
+    system_bin_dir="${OMARCHY_DEV_TEST_SYSTEM_BIN_DIR-/usr/bin}"
+  else
+    system_bin_dir="${OMARCHY_SYSTEM_BIN_DIR-/usr/bin}"
+  fi
   if [[ -n $system_bin_dir && -x $system_bin_dir/${name}-core ]]; then
     echo "Warning: couldn't build ${name}-core, which takes Go. Falling back to $system_bin_dir/${name}-core." >&2
   elif [[ $name == "omarchy-boot" ]]; then
