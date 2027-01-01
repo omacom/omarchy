@@ -683,7 +683,7 @@ def try_local_reflex(
   launch = spawn or _launch_detached
   english = language.split("-")[0] == "en"
 
-  cleaned = re.sub(r"^[¿¡]+|[.!?,;。！？؟]+$", "", user_text.strip()).strip()
+  cleaned = re.sub(r"^[¿¡]+|[.!?,;\u037e。！？؟]+$", "", user_text.strip()).strip()
   if english:
     cleaned = _POLITE_PREFIX_RE.sub("", cleaned).strip()
   lower = cleaned.lower()
