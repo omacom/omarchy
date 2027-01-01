@@ -55,9 +55,9 @@ image)
 
   tmp_png=$(mktemp "$branding_dir/.splash.XXXXXX.png")
   if [[ ${image,,} == *.svg ]]; then
-    magick -limit width 8KP -limit height 8KP -background none -density 192 svg:- -resize '320x200>' -strip "png:$tmp_png" <"$image"
+    magick -limit width 8KP -limit height 8KP -background none -size 1920x1200 svg:- -resize '1920x1200>' -strip "png:$tmp_png" <"$image"
   else
-    magick -limit width 8KP -limit height 8KP 'png:-[0]' -strip -resize '320x200>' "png:$tmp_png" <"$image"
+    magick -limit width 8KP -limit height 8KP 'png:-[0]' -strip -resize '1920x1200>' "png:$tmp_png" <"$image"
   fi
   chmod 0644 "$tmp_png"
 

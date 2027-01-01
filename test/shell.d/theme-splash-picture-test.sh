@@ -124,11 +124,15 @@ run_branding() {
   HOME="$brand_home" PATH="$brand_bin:$PATH" "$ROOT/bin/omarchy-branding-splash" "$@"
 }
 
-magick -size 640x400 xc:green "png:$brand_tmp/logo.png"
+magick -size 1600x1000 xc:green "png:$brand_tmp/logo.png"
 run_branding image "$brand_tmp/logo.png"
 [[ -f $brand_target ]] || fail "omarchy-branding-splash image <png> writes splash.png"
-[[ $(magick identify -format '%m %wx%h' "$brand_target") == "PNG 320x200" ]] || fail "omarchy-branding-splash image <png> writes a valid normalized PNG"
+[[ $(magick identify -format '%m %wx%h' "$brand_target") == "PNG 1600x1000" ]] || fail "omarchy-branding-splash image <png> preserves high-res detail within 1920x1200"
 [[ $(<"$brand_tmp/splash-calls") == "called" ]] || fail "omarchy-branding-splash image <png> invokes omarchy-theme-set-splash"
+
+magick -size 2400x1600 xc:green "png:$brand_tmp/oversized.png"
+run_branding image "$brand_tmp/oversized.png"
+[[ $(magick identify -format '%m %wx%h' "$brand_target") == "PNG 1800x1200" ]] || fail "omarchy-branding-splash image <png> caps oversized PNGs to fit 1920x1200"
 
 cat >"$brand_tmp/logo.svg" <<'SVG'
 <svg xmlns="http://www.w3.org/2000/svg" width="100" height="50" viewBox="0 0 100 50">
@@ -137,7 +141,7 @@ cat >"$brand_tmp/logo.svg" <<'SVG'
 SVG
 run_branding image "$brand_tmp/logo.svg"
 [[ -f $brand_target ]] || fail "omarchy-branding-splash image <svg> writes splash.png"
-[[ $(magick identify -format '%m' "$brand_target") == "PNG" ]] || fail "omarchy-branding-splash image <svg> rasterizes to a valid PNG"
+[[ $(magick identify -format '%m %wx%h' "$brand_target") == "PNG 1920x960" ]] || fail "omarchy-branding-splash image <svg> rasterizes small SVGs at high resolution"
 [[ $(<"$brand_tmp/splash-calls") == "called" ]] || fail "omarchy-branding-splash image <svg> invokes omarchy-theme-set-splash"
 pass "omarchy-branding-splash image accepts PNG and SVG and runs omarchy-theme-set-splash"
 
