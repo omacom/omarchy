@@ -2996,11 +2996,28 @@ transform = "Write a test for the function from my clipboard then put the test i
 clip_brain = PreferredVoiceBrain("pi", router=("http://127.0.0.1:1/v1", "router", ""))
 assert try_local_reflex(transform, match_only=True) is None
 assert clip_brain.for_turn(transform) is clip_brain
-for prompt in ("Put the code on my clipboard", "Write the answer in my clipboard", "Open clipboard history", "How do I paste from my clipboard?",
-               "Rewrite your answer and put the result in my clipboard", "Don't use the text from my clipboard"):
-  assert not scratchpad.clipboard_request(prompt)
-for task in ("Refactor the code in my clipboard", "Make a shopping list from my clipboard"):
+for prompt in ("Put the code on my clipboard", "Write the answer in my clipboard", "Open clipboard history",
+               "How do I paste from my clipboard?", "Rewrite your answer and put the result in my clipboard",
+               "Don't use the text from my clipboard", "Can you read my clipboard?",
+               "Explain what happens when you use my clipboard", "Would you ever send the text from my clipboard?",
+               "Explain copying from my clipboard", "Use my clipboard settings as an example",
+               "Write a script that reads from my clipboard", "Show me how to translate the text from my clipboard"):
+  assert not scratchpad.clipboard_request(prompt), prompt
+
+question = "What happens when you read my clipboard?"
+assert clip_brain.for_turn(question) is not clip_brain
+def answer_question(prompt, history, on_answer, **kwargs):
+  assert prompt == question
+  on_answer()
+  yield "An explanation."
+with patch("omarchy_voice.brain._run_quiet") as run, patch.object(clip_brain.agent_brain, "stream_reply", answer_question):
+  assert "".join(clip_brain.stream_reply(question, [])) == "An explanation."
+  run.assert_not_called()
+
+for task in ("Refactor the code in my clipboard", "Make a shopping list from my clipboard", "Use my clipboard to draft a speech"):
   assert scratchpad.clipboard_request(task + ", then put it back") == (task, True)
+summary = "Summarize the email from my clipboard"
+assert scratchpad.clipboard_request(summary + " and copy the result.") == (summary, True)
 source_text = "def double(x):\n  return x * 2"
 generated = "def test_double():\n  assert double(3) == 6\n"
 def reply_to_clipboard(reader, prompt, history, **kwargs):
@@ -3012,6 +3029,12 @@ def clip_reply(text):
   return subprocess.CompletedProcess([], 0, text)
 types = clip_reply("text/plain;charset=utf-8\n")
 read_copy = [types, clip_reply(source_text)]
+for destination in ("copy the result to a file", "copy it into my editor", "put it back in the document"):
+  request = summary + " and " + destination
+  with patch("omarchy_voice.brain._run_quiet", side_effect=read_copy), \
+       patch.object(DefaultAgentBrain, "stream_reply", return_value=["```\nsummary\n```"]) as agent:
+    list(clip_brain.stream_reply(request, []))
+    assert request in agent.call_args.args[0]
 with patch.object(DefaultAgentBrain, "stream_reply", reply_to_clipboard), patch("omarchy_voice.brain._run_quiet") as run:
   run.side_effect = [*read_copy, *read_copy, clip_reply('{"ok":true}')]
   assert "".join(clip_brain.stream_reply(transform, [{"role": "assistant", "content": "other"}])) == "Copied."

@@ -49,6 +49,7 @@ AGENT_GUIDE = (
   "For on-screen notes and diagrams, run omarchy-shell voice scratchpad with one shell-quoted JSON argument. "
   f"Actions: {', '.join(ACTIONS)}. Types: {', '.join(KINDS)}. "
   "Optional screen from list, x, y, color (theme name or #RRGGBB) and font size (size, 12-96). "
+  "Omi supplies clipboard input separately on request. Never retrieve clipboard contents yourself. "
   + GUIDE
 )
 
@@ -97,23 +98,35 @@ def code_blocks(answer: str) -> list[str]:
 
 
 def clipboard_request(request: str) -> tuple[str, bool] | None:
-  """Distinguish a source from a destination such as 'put that on my clipboard'."""
+  """Only a direct request to work with the current selection may send it to the agent."""
+  request = request.strip()
   words = request.lower().replace("’", "'")
   if "clipboard" not in words or re.search(r"\b(?:don't|not|never|clipboard history|clipboard manager)\b", words):
     return None
-  if re.search(r"\b(?:how (?:to|do i|can i|would i)|(?:without|stop) (?:reading|using|accessing)|instead of)\b", words):
+  if re.search(r"\b(?:without|stop) (?:reading|using|accessing)\b", words):
     return None
-  source = re.search(
-    r"\b(?:from|(?:what's|what is|the [\w-]+) (?:in|on)) (?:my|the) clipboard\b"
-    r"|\b(?:read|use|translate|rewrite|summarize) (?:my|the) clipboard\b", words
+  # A mention such as "what happens when you read my clipboard?" grants no access.
+  command = re.sub(r"^(?:(?:hey|omi|please)[,\s]+)+", "", words)
+  if re.fullmatch(r"(?:read|what(?:'s| is) (?:in|on)) (?:my|the) clipboard[.?!]?", command):
+    return request, False
+  source = re.match(
+    r"(?:(?:use|translate|rewrite|summarize) "
+    r"|(?:read|use|translate|rewrite|summarize|explain|fix|refactor|format|convert|analyze|review|edit|shorten|proofread) "
+    r"(?:(?:the [\w-]+|text|code|data) (?:from|in|on)|what(?:'s| is) (?:in|on)) "
+    r"|(?:write|make|create|generate|draft|build) (?:an? |the )?[\w-]+(?: [\w-]+)? (?:for (?:the )?[\w-]+ )?from )"
+    r"(?:my|the) clipboard(?=$|[.,!?]| (?:and|then|to|into|in|as|for|with|using|please)\b)", command
   )
-  if not source or re.search(r"\b(?:copy|put|place|save|send|paste)\b|\bwrite\s+$", words[:source.start()]):
+  if not source:
     return None
-  # The agent only needs the task. Omi handles the copy locally.
-  copy = re.search(r"(?:\b(?:and(?: then)?|then)\b|,)\s+"
-                   r"(?:copy\b|(?:put|place|save|send|write)\b.*\b(?:back|clipboard)\b)", words[source.end():])
+  # Consume only a complete clipboard destination. "Copy the result to a file" belongs to the task.
+  copy = re.search(
+    r"(?:,\s*|\s+(?:and(?: then)?|then)\s+)"
+    r"(?:copy (?:it|that|the result|the answer|the output)|put it back"
+    r"|(?:copy|put|place|save|send|write) (?:it|that|the [\w-]+) (?:back )?(?:to|in|into|on|onto) (?:my|the) clipboard)"
+    r"[.?!]?$", request, re.I
+  )
   if copy:
-    return request[:source.end() + copy.start()].rstrip(" ,"), True
+    return request[:copy.start()].rstrip(" ,"), True
   return request, False
 
 
