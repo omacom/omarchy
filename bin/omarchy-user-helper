@@ -34,15 +34,7 @@ emit() {
 }
 
 fail() {
-  echo "$1" >&2
-  if (( SESSION_MODE )); then
-    if (( state_changed )); then
-      printf 'fail partial\n' >&"$proto_fd"
-    else
-      printf 'fail error\n' >&"$proto_fd"
-    fi
-  fi
-  exit 1
+  fail_coded error "$1"
 }
 
 fail_coded() {
