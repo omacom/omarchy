@@ -946,10 +946,11 @@ pass "the titlebar button toggles the window and explains the way back once"
 rm -f "$state_home/omarchy/window-tile-hinted"
 mkdir -p "$state_home/omarchy/toggles/hypr"
 : >"$state_home/omarchy/toggles/hypr/window-titlebars-on.lua"
+printf '[{"address":"0xabc","floating":true}]\n' >"$fake/clients.json"
 reset_logs
 run omarchy-hyprland-window-float-toggle 0xabc
 [[ ! -s $fake/commands.log ]] ||
-  fail "the toggle explains a titlebar a tiled window has" "$(cat "$fake/commands.log")"
+  fail "tiling a floating window with titlebars on all windows shows the tiling hint" "$(cat "$fake/commands.log")"
 rm -f "$state_home/omarchy/toggles/hypr/window-titlebars-on.lua"
 pass "the toggle stays quiet with titlebars on all windows"
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
