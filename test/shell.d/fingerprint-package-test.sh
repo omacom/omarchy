@@ -80,6 +80,7 @@ case "$*" in
   *GetDefaultDevice*) echo 'o "/net/reactivated/Fprint/Device/0"' ;;
   *"/net/reactivated/Fprint/Device/0 net.reactivated.Fprint.Device scan-type"*) echo "s \"$SCAN_TYPE\"" ;;
   *"/net/reactivated/Fprint/Device/0 net.reactivated.Fprint.Device name"*) echo "s \"${READER_NAME:-Some USB reader}\"" ;;
+  *"/net/reactivated/Fprint/Device/0 net.reactivated.Fprint.Device num-enroll-stages"*) echo "i 5" ;;
   *) exit 1 ;;
 esac
 STUB
@@ -126,6 +127,15 @@ setup_script="$scratch/omarchy-security-fingerprint"
 sed "s|/etc/pam.d/omarchy-lock-fingerprint|$TEST_LOCK_PAM|g" "$ROOT/bin/omarchy-security-fingerprint" > "$setup_script"
 chmod +x "$setup_script"
 
+enroll_script="$scratch/omarchy-setup-security-fingerprint-enroll"
+sed \
+  -e 's|(( EUID == 0 ))|(( ${TEST_EUID:-0} == 0 ))|' \
+  -e "s|export PATH=/usr/local/sbin:|export PATH=$scratch/bin:$ROOT/bin:/usr/local/sbin:|" \
+  -e "s|export OMARCHY_PATH=/usr/share/omarchy|export OMARCHY_PATH=$scratch|" \
+  -e "s|/etc/pam.d/omarchy-lock-fingerprint|$TEST_LOCK_PAM|g" \
+  "$ROOT/bin/omarchy-setup-security-fingerprint-enroll" > "$enroll_script"
+chmod +x "$enroll_script"
+
 run_setup() {
   : > "$CALL_LOG"
   if OMARCHY_PATH="$scratch" "$setup_script" --terminal > "$scratch/output" 2>&1; then
@@ -136,33 +146,52 @@ run_setup() {
   fi
 }
 
+run_panel_enroll() {
+  : > "$CALL_LOG"
+  local fifo="$scratch/panel-stdin" hold_fd
+  mkfifo "$fifo"
+  exec {hold_fd}<>"$fifo"
+  rm -f "$fifo"
+  if SCAN_TYPE="${SCAN_TYPE-press}" PKEXEC_UID="$UID" \
+    "$enroll_script" enroll right-index-finger <&"$hold_fd" > "$scratch/events" 2> "$scratch/output"; then
+    exec {hold_fd}<&-
+    fail "panel helper stops on the simulated enrollment or installation failure"
+  fi
+  exec {hold_fd}<&-
+  if grep -Eq '^(pam |apply-lock$|Unexpected privileged call)' "$CALL_LOG"; then
+    fail "panel helper does not change PAM or lock recovery after a failed enrollment, installation or verify"
+  fi
+}
+
 assert_installs() {
-  grep -qx 'pacman -S --needed --noconfirm --ask 4 -- libfprint-git fprintd usbutils' "$CALL_LOG" || fail "$1"
-  (( $(grep -c '^pacman ' "$CALL_LOG") == 1 )) || fail "$1: one pacman transaction"
+  local expected="pacman -S --needed --noconfirm --ask 4 -- ${2:-libfprint-git fprintd}"
+  grep -qx "$expected" "$CALL_LOG" || fail "$1" "$(cat "$CALL_LOG")"
+  (( $(grep -c '^pacman ' "$CALL_LOG") == 1 )) || fail "$1: one pacman transaction" "$(cat "$CALL_LOG")"
 }
 
 assert_keeps_driver() {
-  grep -qx 'pacman -S --needed --noconfirm --ask 4 -- fprintd usbutils' "$CALL_LOG" ||
-    fail "$1"
+  grep -qx 'pacman -S --needed --noconfirm --ask 4 -- fprintd' "$CALL_LOG" ||
+    fail "$1" "$(cat "$CALL_LOG")"
   grep -q 'libfprint-git' "$CALL_LOG" && fail "$1: libfprint-git is not installed"
   (( $(grep -c '^pacman ' "$CALL_LOG") == 1 )) || fail "$1: one pacman transaction"
 }
 
 run_setup
-assert_installs "a fresh machine installs libfprint-git, fprintd and usbutils"
+assert_installs "a fresh machine installs libfprint-git and fprintd"
+! grep -q 'usbutils' "$CALL_LOG" || fail "fingerprint setup does not require usbutils"
 grep -qx enroll "$CALL_LOG" || fail "installation is followed by enrollment"
-pass "a fresh machine installs libfprint-git and reaches enrollment"
+pass "a fresh machine installs libfprint-git and fprintd without usbutils and reaches enrollment"
 
-INSTALLED=$'libfprint\nfprintd\nusbutils' run_setup
-assert_installs "installed stock libfprint is replaced in the same transaction"
-pass "installed stock libfprint is replaced without a removal step"
+LIBFPRINT_OWNER=libfprint INSTALLED=$'libfprint\nfprintd' run_setup
+assert_installs "installed stock libfprint is replaced without passing already-installed fprintd" "libfprint-git"
+pass "installed stock libfprint is replaced without reinstalling or downgrading fprintd"
 
-INSTALLED=$'libfprint-git\nfprintd\nusbutils' run_setup
+INSTALLED=$'libfprint-git\nfprintd' run_setup
 if grep -q '^pacman' "$CALL_LOG"; then
-  fail "a rerun with everything installed does not touch pacman"
+  fail "a rerun with libfprint-git and fprintd installed does not touch pacman"
 fi
 grep -qx enroll "$CALL_LOG" || fail "a rerun with everything installed reaches enrollment"
-pass "a rerun with everything installed goes straight to enrollment"
+pass "a rerun with libfprint-git and fprintd installed goes straight to enrollment"
 
 INSTALL_STATUS=1 run_setup
 if grep -qx enroll "$CALL_LOG"; then
@@ -187,7 +216,7 @@ pass "setup reuses apply-lock after enrollment and verification"
 [[ $(grep -E '^(resolve .*|dispatch .*|enroll)$' "$CALL_LOG") == $'resolve enable-fingerprint\ndispatch enable-fingerprint\nenroll' ]] ||
   fail "the platform turns its reader on before enrollment, resolved as the user first" "$(cat "$CALL_LOG")"
 : > "$CALL_LOG"
-if INSTALLED=$'libfprint-git\nfprintd\nusbutils' ENABLE_STATUS=1 ENROLL_STATUS=0 VERIFY_STATUS=0 \
+if INSTALLED=$'libfprint-git\nfprintd' ENABLE_STATUS=1 ENROLL_STATUS=0 VERIFY_STATUS=0 \
   OMARCHY_PATH="$scratch" "$setup_script" --terminal > "$scratch/output" 2>&1; then
   fail "a reader the owner doesn't turn on stops setup"
 fi
@@ -195,7 +224,7 @@ fi
   fail "a reader that wasn't turned on is never enrolled, and setup says why" "$(cat "$CALL_LOG"; cat "$scratch/output")"
 # The owner may read past sudo's timeout, so sudo is checked again after the hook.
 : > "$CALL_LOG"
-INSTALLED=$'libfprint-git\nfprintd\nusbutils' ENROLL_STATUS=0 VERIFY_STATUS=0 \
+INSTALLED=$'libfprint-git\nfprintd' ENROLL_STATUS=0 VERIFY_STATUS=0 \
   OMARCHY_PATH="$scratch" "$setup_script" --terminal > "$scratch/output" 2>&1 || fail "setup with a platform hook succeeds"
 [[ $(grep -E '^(dispatch .*|sudo authenticated|enroll)$' "$CALL_LOG") == $'sudo authenticated\ndispatch enable-fingerprint\nsudo authenticated\nenroll' ]] &&
   grep -qF "Confirm it's you again." "$scratch/output" ||
@@ -206,12 +235,12 @@ pass "the platform turns its reader on before enrollment, and setup stops if it 
 # be resolved sets up the same way, saying so: a reader its platform keeps off
 # stays off, and any other reader enrolls as on every platform.
 : > "$CALL_LOG"
-INSTALLED=$'libfprint-git\nfprintd\nusbutils' ENABLE_HOOK= ENROLL_STATUS=0 VERIFY_STATUS=0 \
+INSTALLED=$'libfprint-git\nfprintd' ENABLE_HOOK= ENROLL_STATUS=0 VERIFY_STATUS=0 \
   OMARCHY_PATH="$scratch" "$setup_script" --terminal > "$scratch/output" 2>&1 || fail "a platform without the hook sets up as before"
 ! grep -q '^dispatch ' "$CALL_LOG" && grep -qx enroll "$CALL_LOG" ||
   fail "a platform without the hook enrolls without a privileged dispatch" "$(cat "$CALL_LOG")"
 : > "$CALL_LOG"
-INSTALLED=$'libfprint-git\nfprintd\nusbutils' RESOLVE_STATUS=2 ENROLL_STATUS=0 VERIFY_STATUS=0 \
+INSTALLED=$'libfprint-git\nfprintd' RESOLVE_STATUS=2 ENROLL_STATUS=0 VERIFY_STATUS=0 \
   OMARCHY_PATH="$scratch" "$setup_script" --terminal > "$scratch/output" 2>&1 || fail "a hook that can't be resolved doesn't stop setup" "$(cat "$scratch/output")"
 ! grep -q '^dispatch ' "$CALL_LOG" && grep -qx enroll "$CALL_LOG" && grep -q "couldn't be checked, so a reader the platform keeps off stays off" "$scratch/output" ||
   fail "a hook that can't be resolved runs nothing as root, enrolls as before and says so" "$(cat "$CALL_LOG"; cat "$scratch/output")"
@@ -235,7 +264,7 @@ press_text=$'Touch the sensor, lift your finger and touch it again.\nKeep going 
 swipe_text="Keep moving the finger around on sensor until it says Enrolled."
 unnamed_text=$'Touch or swipe the sensor, and keep going until it says Enrolled.\nA step can take a few tries.'
 check_instruction() {
-  INSTALLED=$'libfprint-git\nfprintd\nusbutils' SCAN_TYPE=$1 run_setup
+  INSTALLED=$'libfprint-git\nfprintd' SCAN_TYPE=$1 run_setup
   local text output
   output=$(<"$scratch/output")
   for text in "$press_text" "$swipe_text" "$unnamed_text"; do
@@ -255,7 +284,7 @@ pass "each scan type gets its own instruction, and an unnamed one is told to tou
 # can't say which, so a press reader is never told to swipe.
 check_verify_prompt() {
   : > "$CALL_LOG"
-  INSTALLED=$'libfprint-git\nfprintd\nusbutils' SCAN_TYPE=$1 ENROLL_STATUS=0 VERIFY_STATUS=1 \
+  INSTALLED=$'libfprint-git\nfprintd' SCAN_TYPE=$1 ENROLL_STATUS=0 VERIFY_STATUS=1 \
     OMARCHY_PATH="$scratch" "$setup_script" --terminal > "$scratch/output" 2>&1 || true
   grep -qF "Now let's verify that it's working correctly. $2" "$scratch/output" ||
     fail "a ${1:-unnamed} sensor is asked to verify with: $2" "$(cat "$scratch/output")"
@@ -272,7 +301,7 @@ enroll_lines=$'Using device /net/reactivated/Fprint/Device/0\nEnrolling right-in
 for result in stage-passed stage-passed retry-scan stage-passed unknown-error; do
   enroll_lines+=$'\nEnroll result: enroll-'$result
 done
-INSTALLED=$'libfprint-git\nfprintd\nusbutils' SCAN_TYPE=press READER_NAME='Apple secure enclave fingerprint sensor' \
+INSTALLED=$'libfprint-git\nfprintd' SCAN_TYPE=press READER_NAME='Apple secure enclave fingerprint sensor' \
   ENROLL_OUTPUT=$enroll_lines run_setup
 expected=$'  ✓ Step 1 done. Keep lifting your finger and touching the sensor.
   That one didn\'t read. Keep lifting your finger and touching the sensor.
@@ -287,7 +316,7 @@ pass "enrollment results read as instructions, and a failed enrollment still fai
 # A failed verify fails setup and leaves PAM and the lock screen alone; the
 # success path's order is checked above.
 : > "$CALL_LOG"
-if INSTALLED=$'libfprint-git\nfprintd\nusbutils' SCAN_TYPE=press ENROLL_STATUS=0 VERIFY_STATUS=1 \
+if INSTALLED=$'libfprint-git\nfprintd' SCAN_TYPE=press ENROLL_STATUS=0 VERIFY_STATUS=1 \
   OMARCHY_PATH="$scratch" "$setup_script" --terminal > "$scratch/output" 2>&1; then
   fail "a failed verify fails setup" "$(cat "$scratch/output")"
 fi
@@ -311,10 +340,10 @@ pass "verify results read as instructions"
 # Only Touch ID's first stage is its duplicate check. On any other reader, one
 # that doesn't identify or one whose duplicate check took a touch, the first
 # stage to pass is step 1.
-INSTALLED=$'libfprint-git\nfprintd\nusbutils' SCAN_TYPE=press ENROLL_OUTPUT=$enroll_lines run_setup
+INSTALLED=$'libfprint-git\nfprintd' SCAN_TYPE=press ENROLL_OUTPUT=$enroll_lines run_setup
 [[ $(grep -c 'Step [0-9] done' "$scratch/output") == 3 ]] ||
   fail "another reader's first stage is step 1" "$(cat "$scratch/output")"
-INSTALLED=$'libfprint-git\nfprintd\nusbutils' ENROLL_OUTPUT=$enroll_lines run_setup
+INSTALLED=$'libfprint-git\nfprintd' ENROLL_OUTPUT=$enroll_lines run_setup
 [[ $(grep -c 'Step [0-9] done' "$scratch/output") == 3 ]] ||
   fail "a reader fprintd can't name has its first stage counted" "$(cat "$scratch/output")"
 [[ $(printf '%s\n' 'Enroll result: enroll-stage-passed' 'Enroll result: enroll-stage-passed' | enroll_progress "Again." 1) == \
@@ -323,12 +352,12 @@ pass "only a reader with a duplicate check leaves its first stage out of the ste
 
 # sudo's own prompt comes first and is named as such; with sudo already
 # authenticated there is no prompt to explain.
-INSTALLED=$'libfprint-git\nfprintd\nusbutils' SCAN_TYPE=press run_setup
+INSTALLED=$'libfprint-git\nfprintd' SCAN_TYPE=press run_setup
 grep -qF "First, confirm it's you." "$scratch/output" && grep -qx 'sudo authenticated' "$CALL_LOG" ||
   fail "setup names sudo's prompt and authenticates before enrolling" "$(cat "$scratch/output")"
 (( $(grep -n "First, confirm it's you." "$scratch/output" | cut -d: -f1) < $(grep -n "Let's set up" "$scratch/output" | cut -d: -f1) )) ||
   fail "sudo's prompt comes before the enrollment instructions" "$(cat "$scratch/output")"
-INSTALLED=$'libfprint-git\nfprintd\nusbutils' SCAN_TYPE=press SUDO_CACHED=0 run_setup
+INSTALLED=$'libfprint-git\nfprintd' SCAN_TYPE=press SUDO_CACHED=0 run_setup
 ! grep -qF "First, confirm it's you." "$scratch/output" && ! grep -qx 'sudo authenticated' "$CALL_LOG" ||
   fail "an authenticated sudo is not asked again" "$(cat "$scratch/output")"
 pass "sudo is authenticated, and named, before the enrollment instructions"
@@ -344,7 +373,7 @@ pass "sudo is authenticated, and named, before the enrollment instructions"
 pass "fprintd's reasons for stopping reach the owner, its routine lines do not"
 
 # A sudo that won't authenticate stops setup with a reason, before enrolling.
-INSTALLED=$'libfprint-git\nfprintd\nusbutils' SCAN_TYPE=press SUDO_V_STATUS=1 run_setup
+INSTALLED=$'libfprint-git\nfprintd' SCAN_TYPE=press SUDO_V_STATUS=1 run_setup
 grep -qF "Setup needs administrator rights to enroll a fingerprint." "$scratch/output" && ! grep -qx enroll "$CALL_LOG" ||
   fail "a failed sudo stops setup with a reason" "$(cat "$scratch/output")"
 pass "a failed sudo stops setup with a reason, before enrolling"
@@ -374,20 +403,44 @@ LIBFPRINT_OWNER=libfprint-tod-git INSTALLED=$'libfprint-tod-git' run_setup
 assert_keeps_driver "a differently named TOD package is kept too"
 pass "the driver is kept by library ownership, not by package name"
 
-LIBFPRINT_OWNER=libfprint-tod INSTALLED=$'libfprint-tod\nfprintd\nusbutils' run_setup
+LIBFPRINT_OWNER=libfprint-tod INSTALLED=$'libfprint-tod\nfprintd' run_setup
 if grep -q '^pacman ' "$CALL_LOG"; then
   fail "a TOD machine with everything installed does not touch pacman"
 fi
 grep -qx enroll "$CALL_LOG" || fail "a TOD machine with everything installed reaches enrollment"
 pass "a TOD machine with everything installed goes straight to enrollment"
 
-LIBFPRINT_OWNER=libfprint run_setup
-assert_installs "stock libfprint is still replaced by libfprint-git"
+LIBFPRINT_OWNER=libfprint INSTALLED=libfprint run_setup
+assert_installs "stock libfprint without fprintd installs libfprint-git and fprintd"
 pass "stock libfprint is still replaced by libfprint-git"
 
 LIBFPRINT_OWNER=libfprint-git INSTALLED=$'libfprint-git' run_setup
-assert_installs "an existing libfprint-git still completes the package set"
-pass "an existing libfprint-git still completes the package set"
+assert_installs "an existing libfprint-git installs only missing fprintd" "fprintd"
+pass "an existing libfprint-git installs only missing fprintd without downgrading libfprint-git"
+
+# The fingerprint panel's pkexec helper installs the exact missing subset too,
+# so preinstalled newer fprintd or libfprint-git builds are never passed to
+# pacman -S --needed (which downgrades newer local versions) and usbutils is
+# never pulled in.
+run_panel_enroll
+assert_installs "panel helper installs libfprint-git and fprintd on a fresh machine"
+grep -qx enroll "$CALL_LOG" || fail "panel helper reaches enrollment after installing packages"
+
+LIBFPRINT_OWNER=libfprint INSTALLED=$'libfprint\nfprintd' run_panel_enroll
+assert_installs "panel helper replaces stock libfprint without passing already-installed fprintd" "libfprint-git"
+
+LIBFPRINT_OWNER=libfprint-git INSTALLED=libfprint-git run_panel_enroll
+assert_installs "panel helper installs only missing fprintd when libfprint-git is already present" "fprintd"
+
+LIBFPRINT_OWNER=libfprint-git INSTALLED=$'libfprint-git\nfprintd' run_panel_enroll
+if grep -q '^pacman' "$CALL_LOG"; then
+  fail "panel helper skips pacman when libfprint-git and fprintd are already installed"
+fi
+grep -qx enroll "$CALL_LOG" || fail "panel helper goes straight to enrollment when packages are present"
+
+LIBFPRINT_OWNER=libfprint-tod INSTALLED=libfprint-tod run_panel_enroll
+assert_keeps_driver "panel helper keeps a TOD-provided libfprint and installs only fprintd"
+pass "panel helper installs only missing packages, replaces stock libfprint, and skips usbutils"
 
 # On the desktop the command hands over to the fingerprint panel and does
 # nothing itself; --terminal, as every run above, never asks the shell.
