@@ -221,12 +221,17 @@ finish() {
       ready_launch+=(--pick --agent "$harness")
     fi
     if [[ ${2:-} == "ready" && -n $steps_card && $provider == "grok" ]]; then
+      case "${grok_apps[*]}" in
+      cursor) body=$(omarchy-i18n agents.appNeedsLogin "Grok Build") ;;
+      grok-bot) body=$(omarchy-i18n agents.appNeedsLogin "Grok Bot") ;;
+      *) body=$(omarchy-i18n agents.grokAppsNeedLogin) ;;
+      esac
       # Each button names the other app too, which is offered next.
       buttons=()
       [[ ${grok_apps[0]} == "cursor" ]] && buttons+=(--action "$(omarchy-i18n agents.openApp "Grok Build")" omarchy-agent-grok-step cursor "${grok_apps[@]:1}")
       [[ ${grok_apps[-1]} == "grok-bot" ]] && buttons+=(--action "$(omarchy-i18n agents.openApp "Grok Bot")" omarchy-agent-grok-step grok-bot "${grok_apps[@]:0:${#grok_apps[@]}-1}")
       omarchy-notification-send -r "$steps_card" --sticky -g 󰚩 --image "$(omarchy-agent-logo grok)" \
-        "$(omarchy-i18n agents.readyToCode "Grok CLI")" "$(omarchy-i18n agents.grokStepBody)" \
+        "$(omarchy-i18n agents.readyToCode "Grok CLI")" "$body" \
         "${buttons[@]}" \
         --action "$(omarchy-i18n agents.claudeOpenTerminal)" "${ready_launch[@]}" --cli
       steps_card=""

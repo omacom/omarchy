@@ -19,7 +19,7 @@ fi
 # its sign-in gets a card of its own.
 if [[ -n $next ]]; then
   omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo grok)" \
-    "$(omarchy-i18n agents.signInTo "${names[$next]}")" "$(omarchy-i18n agents.grokStepBody)" \
+    "$(omarchy-i18n agents.signInTo "${names[$next]}")" "$(omarchy-i18n agents.appNeedsLogin "${names[$next]}")" \
     --action "$(omarchy-i18n agents.openApp "${names[$next]}")" omarchy-agent-grok-step "$next"
 fi
 
