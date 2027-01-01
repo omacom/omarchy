@@ -35,7 +35,6 @@ Item {
       NumberAnimation {
         target: root
         property: "approach"
-        from: 0
         to: 0.92
         duration: Style.duration(240)
         easing.type: Easing.Bezier
@@ -44,7 +43,6 @@ Item {
       NumberAnimation {
         target: root
         property: "glow"
-        from: 0
         to: 1
         duration: Style.duration(240)
         easing.type: Easing.OutCubic

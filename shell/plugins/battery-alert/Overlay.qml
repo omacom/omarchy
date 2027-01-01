@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Services.UPower
 import Quickshell.Wayland
 import qs.Commons
@@ -13,20 +14,31 @@ Item {
   property var shell: null
   property var manifest: null
   property bool previewMode: false
+  property bool dismissed: false
   property bool chargingStateReady: false
   property bool wasCharging: false
+  property int batteryHealthPercent: -1
+  property bool batteryHealthRequested: false
 
   readonly property int thresholdPercent: 5
   readonly property var batteryDevice: UPower.displayDevice
   readonly property real batteryPercent: Model.percentage(root.batteryDevice)
+  readonly property bool batteryCritical: Model.isCritical(root.batteryDevice, UPowerDeviceState.Discharging, root.thresholdPercent)
   readonly property int displayPercent: root.previewMode && root.batteryPercent >= root.thresholdPercent
     ? root.thresholdPercent - 1
     : Math.max(0, Math.round(root.batteryPercent))
   readonly property bool charging: Model.isCharging(root.batteryDevice, UPowerDeviceState.Charging)
-  readonly property bool critical: root.previewMode
-    || Model.isCritical(root.batteryDevice, UPowerDeviceState.Discharging, root.thresholdPercent)
+  readonly property bool critical: Model.shouldShow(root.batteryCritical, root.previewMode, root.dismissed)
+  readonly property string healthAdviceKey: Model.healthAdviceKey(root.batteryHealthPercent)
+
+  function readBatteryHealth() {
+    if (root.batteryHealthRequested || batteryHealthProcess.running) return
+    root.batteryHealthRequested = true
+    batteryHealthProcess.running = true
+  }
 
   function open(payloadJson) {
+    root.dismissed = false
     root.previewMode = true
     return true
   }
@@ -34,6 +46,16 @@ Item {
   function close() {
     root.previewMode = false
   }
+
+  function dismiss() {
+    root.dismissed = true
+    root.previewMode = false
+    if (root.shell && typeof root.shell.hide === "function")
+      root.shell.hide((root.manifest && root.manifest.id) || "omarchy.battery-alert")
+  }
+
+  onBatteryCriticalChanged: if (!root.batteryCritical) root.dismissed = false
+  onCriticalChanged: if (root.critical) root.readBatteryHealth()
 
   onChargingChanged: {
     if (!root.chargingStateReady) return
@@ -46,6 +68,16 @@ Item {
   Component.onCompleted: {
     root.wasCharging = root.charging
     root.chargingStateReady = true
+    if (root.critical) root.readBatteryHealth()
+  }
+
+  Process {
+    id: batteryHealthProcess
+    command: ["omarchy-battery-status", "--shell"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.batteryHealthPercent = Model.batteryHealthPercent(text)
+    }
   }
 
   Variants {
@@ -60,13 +92,19 @@ Item {
       color: "transparent"
       exclusionMode: ExclusionMode.Ignore
       WlrLayershell.layer: WlrLayer.Overlay
-      WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+      WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
       WlrLayershell.namespace: "omarchy-battery-alert"
-      mask: Region {}
+      mask: Region { item: card }
 
       Rectangle {
         anchors.fill: parent
         color: Qt.rgba(0, 0, 0, 0.82)
+        focus: true
+
+        Keys.onEscapePressed: function(event) {
+          event.accepted = true
+          root.dismiss()
+        }
       }
 
       BorderSurface {
@@ -119,6 +157,54 @@ Item {
             font.pixelSize: Style.font.body
           }
 
+          Rectangle {
+            width: parent.width
+            height: Style.space(1)
+            color: Util.alpha(Commons.Color.popups.text, 0.2)
+          }
+
+          Column {
+            width: parent.width
+            spacing: Style.space(4)
+
+            Text {
+              textFormat: Text.PlainText
+              width: parent.width
+              horizontalAlignment: Text.AlignHCenter
+              text: I18n.t("batteryAlert.healthTitle")
+              color: Commons.Color.popups.text
+              font.family: Style.font.family
+              font.pixelSize: Style.font.bodySmall
+              font.bold: true
+            }
+
+            Text {
+              textFormat: Text.PlainText
+              width: parent.width
+              horizontalAlignment: Text.AlignHCenter
+              text: root.batteryHealthPercent >= 0
+                ? I18n.t("batteryAlert.healthValue").arg(I18n.formatNumber(root.batteryHealthPercent))
+                : I18n.t("batteryAlert.healthUnavailable")
+              color: Commons.Color.popups.text
+              font.family: Style.font.family
+              font.pixelSize: Style.font.body
+            }
+
+            Text {
+              visible: root.batteryHealthPercent >= 0
+              textFormat: Text.PlainText
+              width: parent.width
+              horizontalAlignment: Text.AlignHCenter
+              wrapMode: Text.WordWrap
+              text: root.healthAdviceKey === "good"
+                ? I18n.t("batteryAlert.healthGood")
+                : I18n.t("batteryAlert.healthDegraded")
+              color: Util.alpha(Commons.Color.popups.text, 0.8)
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+            }
+          }
+
           PlugScene {
             anchors.horizontalCenter: parent.horizontalCenter
             active: root.critical
@@ -131,6 +217,30 @@ Item {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             text: I18n.t("batteryAlert.hint")
+            color: Util.alpha(Commons.Color.popups.text, 0.7)
+            font.family: Style.font.family
+            font.pixelSize: Style.font.caption
+          }
+
+          Button {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: I18n.t("batteryAlert.close")
+            bordered: true
+            focusable: true
+            foreground: Commons.Color.popups.text
+            onClicked: root.dismiss()
+
+            Keys.onEscapePressed: function(event) {
+              event.accepted = true
+              root.dismiss()
+            }
+          }
+
+          Text {
+            textFormat: Text.PlainText
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            text: I18n.t("batteryAlert.dismissHint")
             color: Util.alpha(Commons.Color.popups.text, 0.7)
             font.family: Style.font.family
             font.pixelSize: Style.font.caption

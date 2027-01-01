@@ -52,7 +52,7 @@ own plugin directories, each with its own `manifest.json`.
 
 ## Battery alert
 
-The battery alert overlays every screen with a low-battery animation when a present battery drops below 5% while discharging. It clears when the battery stops discharging and announces when charging starts. The existing battery service continues to handle its low-battery notification at 10%.
+The battery alert appears on every screen when a present battery drops below 5% while discharging. It shows battery health, can be dismissed with Esc or Close, clears when charging starts, and announces when charging starts. The existing battery service continues to handle its low-battery notification at 10%.
 
 Preview it without draining the battery: `omarchy-shell shell summon omarchy.battery-alert '{"demo":true}'`. Hide the preview with `omarchy-shell shell hide omarchy.battery-alert`.
 
