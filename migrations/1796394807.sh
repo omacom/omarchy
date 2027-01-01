@@ -18,7 +18,7 @@ omarchy-pkg-drop qtengine qtengine-qt5
 # theme source. Generate only the Qt palette from that data; refreshing the
 # removed source would make this migration fail on those systems.
 theme_dir="$HOME/.local/state/omarchy/current/theme"
-if [[ -f $theme_dir/colors.toml ]]; then
+if [[ -f $theme_dir/colors.toml && -w $theme_dir ]]; then
   omarchy-theme-set-templates --qt6ct "$theme_dir"
 fi
 omarchy-theme-set-qt

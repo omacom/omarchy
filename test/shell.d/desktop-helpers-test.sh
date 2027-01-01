@@ -111,7 +111,7 @@ printf '#!/bin/bash\nprintf "Noto Sans\\n"\n' >"$tmp/bin/fc-match"
 printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/pgrep"
 chmod +x "$tmp/bin/fc-match" "$tmp/bin/pgrep"
 
-HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home/.config" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size" 16 >/dev/null
+HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home/.config" XDG_RUNTIME_DIR="$tmp" DBUS_SESSION_BUS_ADDRESS= PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size" 16 >/dev/null
 [[ -L "$tmp/home/.config/omarchy/shell.toml" && -L "$tmp/home/.config/alacritty/alacritty.toml" && -L "$tmp/home/.config/ghostty/config" && -L "$tmp/home/.config/foot/foot.ini" ]] ||
   fail "omarchy-display-text-size preserves symlinked configs"
 grep -Fxq 'base-size = 16' "$tmp/dots/shell.toml" ||
@@ -124,7 +124,7 @@ grep -Fxq 'font=B&H <Mono> "Pro" / 1'\''s:size=12' "$tmp/dots/foot.ini" ||
   fail "omarchy-display-text-size writes through symlinked foot.ini" "$(<"$tmp/dots/foot.ini")"
 grep -Fxq 'gtk-font-name=Noto Sans 15' "$tmp/home/.config/gtk-3.0/settings.ini" ||
   fail "omarchy-display-text-size scales GTK text from its baseline"
-HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home/.config" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size" reset >/dev/null
+HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home/.config" XDG_RUNTIME_DIR="$tmp" DBUS_SESSION_BUS_ADDRESS= PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size" reset >/dev/null
 [[ -L "$tmp/home/.config/omarchy/shell.toml" ]] ||
   fail "omarchy-display-text-size reset preserves symlinked shell.toml"
 ! grep -q 'base-size' "$tmp/dots/shell.toml" ||

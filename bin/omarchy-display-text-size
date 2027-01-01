@@ -152,6 +152,7 @@ set_gtk_font_size() {
   omarchy-gtk-settings gtk-3.0 "gtk-font-name=$gtk3_font_family $gtk3_points"
   omarchy-gtk-settings gtk-4.0 "gtk-font-name=$gtk4_font_family $gtk4_points"
   gsettings set org.gnome.desktop.interface font-name "$gtk3_font_family $gtk3_points" >/dev/null 2>&1 || true
+  gsettings reset org.gnome.desktop.interface text-scaling-factor >/dev/null 2>&1 || true
 }
 
 reset_gtk_font_size() {
@@ -159,7 +160,7 @@ reset_gtk_font_size() {
     read_gtk_font_default
     omarchy-gtk-settings gtk-3.0 "gtk-font-name=$gtk3_font_family $gtk3_font_points"
     omarchy-gtk-settings gtk-4.0 "gtk-font-name=$gtk4_font_family $gtk4_font_points"
-    gsettings reset org.gnome.desktop.interface font-name >/dev/null 2>&1 || true
+    gsettings set org.gnome.desktop.interface font-name "$gtk3_font_family $gtk3_font_points" >/dev/null 2>&1 || true
     rm -f "$gtk_font_default_file"
   fi
   gsettings reset org.gnome.desktop.interface text-scaling-factor >/dev/null 2>&1 || true
