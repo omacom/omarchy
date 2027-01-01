@@ -107,9 +107,10 @@ input_device() {
 # The built-in digitizer on I2C, and a drawing tablet on USB.
 input_device input5 0018 "Wacom HID 525C Finger"
 input_device input6 0018 "Wacom HID 525C Pen"
+input_device input7 0018 "ELAN9008:00, 04F3 Pen"
 input_device input9 0003 "Wacom Intuos Pro M Pen"
 cat >"$test_tmp/devices.json" <<'JSON'
-{"touch":[{"name":"wacom-hid-525c-finger"}],"tablets":[{"name":"wacom-hid-525c-pen"},{"name":"wacom-intuos-pro-m-pen"},{"type":"tabletTool"}]}
+{"touch":[{"name":"wacom-hid-525c-finger"}],"tablets":[{"name":"wacom-hid-525c-pen"},{"name":"elan9008:00--04f3-pen-1"},{"name":"wacom-intuos-pro-m-pen"},{"type":"tabletTool"}]}
 JSON
 
 accelerometer() {
@@ -133,13 +134,37 @@ autorotate() {
     "$@"
 }
 
-# Run the daemon against a scripted sensor and socket for a while.
+# Run the daemon against a scripted sensor and socket: until the condition after
+# the first argument holds, however long a busy machine takes to get there, and
+# then for that many seconds more, in which anything it shouldn't do would show.
 run_daemon() {
+  local linger="$1" tries
+  shift
+
   rm -f "$eval_log" "$rotate_log"
   AUTOROTATE_EXEC=1 autorotate "$ROOT/bin/omarchy-hyprland-monitor-autorotate" >/dev/null 2>&1 &
   daemon_pid=$!
-  sleep "${1:-1.5}"
+  if (( $# > 0 )); then
+    for (( tries = 0; tries < 200; tries++ )); do
+      "$@" && break
+      sleep 0.1
+    done
+  fi
+  sleep "$linger"
   stop_daemon
+}
+
+rotated() {
+  [[ -s $rotate_log ]]
+}
+
+# The eval log has at least this many lines matching the pattern.
+evaled() {
+  [[ -e $eval_log ]] && (( $(grep -c -- "$2" "$eval_log") >= $1 ))
+}
+
+readers_started() {
+  (( $(wc -l <"$pids") >= 2 ))
 }
 
 rotations() {
@@ -193,7 +218,7 @@ pass "the accelerometer packages are in the ISO package lists"
 # monitor-sensor reports the starting orientation at every session start.
 echo 'echo "=== Has accelerometer (orientation: normal, tilt: tilted-down)"' >"$sensor_script"
 panel
-run_daemon
+run_daemon 1.5 evaled 1 "transform = 0"
 [[ ! -e $rotate_log ]] || fail "a panel that is already upright is left alone" "$(rotations)"
 pass "a panel that is already upright is left alone"
 
@@ -202,6 +227,10 @@ touch_rule=$(cat "$eval_log" 2>/dev/null || true)
   $touch_rule == *'name = "wacom-hid-525c-pen", output = "eDP-1", transform = 0'* ]] ||
   fail "the built-in touchscreen and pen are tied to the panel" "$touch_rule"
 pass "the built-in touchscreen and pen are tied to the panel"
+
+[[ $touch_rule == *'name = "elan9008:00--04f3-pen-1"'* ]] ||
+  fail "a name Hyprland rewrote and numbered is still recognized" "$touch_rule"
+pass "a name Hyprland rewrote and numbered is still recognized"
 
 [[ $touch_rule != *intuos* ]] || fail "a drawing tablet on USB is left alone" "$touch_rule"
 pass "a drawing tablet on USB is left alone"
@@ -212,7 +241,7 @@ sleep 0.6
 echo "    Accelerometer orientation changed: left-up"
 SH
 panel
-run_daemon 2
+run_daemon 0.2 evaled 1 "transform = 1"
 [[ $(rotations) == "--monitor eDP-1 90;" ]] || fail "turning the device turns the panel" "$(rotations)"
 pass "turning the device turns the panel"
 
@@ -224,7 +253,7 @@ pass "touch turns with the panel"
 # stands, at the mode and scale it runs at.
 mv "$stub_bin/omarchy-hyprland-monitor-rotate" "$test_tmp/rotate-stub"
 panel
-run_daemon 2.5
+run_daemon 0.2 evaled 1 hl.monitor
 mv "$test_tmp/rotate-stub" "$stub_bin/omarchy-hyprland-monitor-rotate"
 turn=$(grep 'hl.monitor' "$eval_log" 2>/dev/null || true)
 [[ $turn == *'output = "eDP-1", mode = "2880x1800@120'*'", position = "0x1440", scale = 1.6, transform = 1 })'* ]] ||
@@ -236,12 +265,10 @@ pass "a docked panel turns in place at its own mode and scale"
 cat >"$sensor_script" <<'SH'
 echo "=== Has accelerometer (orientation: normal, tilt: tilted-down)"
 sleep 0.6
-echo "    Accelerometer orientation changed: bottom-up"
-sleep 0.05
-echo "    Accelerometer orientation changed: right-up"
+printf '    Accelerometer orientation changed: %s\n' bottom-up right-up
 SH
 panel
-run_daemon 2
+run_daemon 1 rotated
 [[ $(rotations) == "--monitor eDP-1 270;" ]] || fail "an orientation passed through on the way is skipped" "$(rotations)"
 pass "an orientation passed through on the way is skipped"
 
@@ -261,25 +288,25 @@ sleep 0.6
 echo "    Tilt changed: tilted-up"
 SH
 panel
-run_daemon 2.5
+run_daemon 0.2 rotated
 [[ $(rotations) == "--monitor eDP-1 180;" ]] || fail "picked up again, the panel turns to how it is held" "$(rotations)"
 pass "picked up again, the panel turns to how it is held"
 
 echo 'echo "=== Has accelerometer (orientation: left-up, tilt: vertical)"' >"$sensor_script"
 panel 4
-run_daemon
+run_daemon 1.5
 [[ ! -e $rotate_log && ! -e $eval_log ]] || fail "a panel mirrored in monitors.lua is left alone" "$(rotations)"
 pass "a panel mirrored in monitors.lua is left alone"
 
 panel 0 DP-1
-run_daemon
+run_daemon 1.5
 [[ ! -e $rotate_log && ! -e $eval_log ]] || fail "a panel mirroring another screen is left alone" "$(rotations)"
 pass "a panel mirroring another screen is left alone"
 
 # A saved rotation is on the panel before the sensor has said anything.
 : >"$sensor_script"
 panel 1
-run_daemon 1
+run_daemon 0.5 evaled 1 "transform = 1"
 [[ ! -e $rotate_log && $(cat "$eval_log" 2>/dev/null) == *'name = "wacom-hid-525c-finger", output = "eDP-1", transform = 1'* ]] ||
   fail "a session that starts turned has touch turned with it" "$(cat "$eval_log" 2>/dev/null)"
 pass "a session that starts turned has touch turned with it"
@@ -292,35 +319,35 @@ pass "a session that starts turned has touch turned with it"
 echo 'echo "configreloaded>>"' >"$socket_script"
 echo left-up >"$orientation_file"
 panel 1
-run_daemon
+run_daemon 0.2 evaled 2 "transform = 1"
 [[ ! -e $rotate_log ]] || fail "a reload doesn't turn a panel that kept its rotation" "$(rotations)"
-[[ $(cat "$eval_log" 2>/dev/null) == *'name = "wacom-hid-525c-finger", output = "eDP-1", transform = 1'* ]] ||
+evaled 2 'name = "wacom-hid-525c-finger", output = "eDP-1", transform = 1' ||
   fail "a reload puts the touch transform back" "$(cat "$eval_log" 2>/dev/null)"
 pass "a reload puts the touch transform back"
 
 # With omarchy_monitor_panel_settings off nothing restores the rotation.
 panel 0
-run_daemon
+run_daemon 0.2 rotated
 [[ $(rotations) == "--monitor eDP-1 90;" ]] || fail "a reload that dropped the rotation gets it back" "$(rotations)"
 pass "a reload that dropped the rotation gets it back"
 
 # Lying flat, the orientation still on the bus is only how it last tipped.
 echo face-up >"$tilt_file"
 panel 0
-run_daemon
+run_daemon 1 evaled 2 "transform = 0"
 [[ ! -e $rotate_log ]] || fail "a reload while the device lies flat doesn't turn the panel" "$(rotations)"
 pass "a reload while the device lies flat doesn't turn the panel"
 echo tilted-down >"$tilt_file"
 
 echo 'echo "monitoraddedv2>>1,eDP-1,Chimei Innolux Corporation 0x1249"' >"$socket_script"
 panel 0
-run_daemon
+run_daemon 0.2 rotated
 [[ $(rotations) == "--monitor eDP-1 90;" ]] || fail "the panel coming back on catches up with the device" "$(rotations)"
 pass "the panel coming back on catches up with the device"
 
 echo 'echo "monitoraddedv2>>2,DP-1,Dell Inc. DELL U2515H"' >"$socket_script"
 panel 0
-run_daemon
+run_daemon 1.5 evaled 1 "transform = 0"
 [[ ! -e $rotate_log && $(wc -l <"$eval_log") == 1 ]] || fail "another monitor arriving is none of its business" "$(rotations) $(cat "$eval_log")"
 pass "another monitor arriving is none of its business"
 
@@ -344,11 +371,25 @@ pass "a locked panel stays where it is"
 echo 'echo "configreloaded>>"' >"$socket_script"
 echo normal >"$orientation_file"
 panel 1
-run_daemon
+run_daemon 0.2 evaled 2 "transform = 1"
 [[ ! -e $rotate_log ]] || fail "a reload leaves a locked panel where the lock left it" "$(rotations)"
-[[ $(cat "$eval_log" 2>/dev/null) == *'name = "wacom-hid-525c-finger", output = "eDP-1", transform = 1'* ]] ||
+evaled 2 'name = "wacom-hid-525c-finger", output = "eDP-1", transform = 1' ||
   fail "touch stays with a locked panel over a reload" "$(cat "$eval_log" 2>/dev/null)"
 pass "a reload leaves a locked panel where the lock left it"
+
+# The display panel turns it with omarchy-hyprland-monitor-rotate, and nothing
+# tells the daemon.
+rm -f "$eval_log"
+panel 0
+autorotate "$ROOT/bin/omarchy-hyprland-monitor-rotate" --monitor eDP-1 90
+evaled 1 'name = "wacom-hid-525c-finger", output = "eDP-1", transform = 1' ||
+  fail "touch turns with a panel turned by hand" "$(cat "$eval_log" 2>/dev/null)"
+pass "touch turns with a panel turned by hand"
+
+rm -f "$eval_log"
+autorotate "$ROOT/bin/omarchy-hyprland-monitor-rotate" --monitor DP-1 90
+! evaled 1 hl.device || fail "turning another monitor leaves touch alone" "$(cat "$eval_log")"
+pass "turning another monitor leaves touch alone"
 
 rm -f "$lock"
 rm -f "$rotate_log" "$eval_log"
@@ -364,11 +405,14 @@ echo 'echo "=== Has accelerometer (orientation: normal, tilt: tilted-down)"' >"$
 quiet_socket
 : >"$pids"
 panel
-run_daemon 1
-sleep 0.3
-left=""
-while read -r pid; do
-  kill -0 "$pid" 2>/dev/null && left+="$pid "
-done <"$pids"
+run_daemon 0.2 readers_started
+for (( tries = 0; tries < 50; tries++ )); do
+  left=""
+  while read -r pid; do
+    kill -0 "$pid" 2>/dev/null && left+="$pid "
+  done <"$pids"
+  [[ -n $left ]] || break
+  sleep 0.1
+done
 [[ -s $pids && -z $left ]] || fail "stopping the daemon stops monitor-sensor and socat" "$left"
 pass "stopping the daemon stops monitor-sensor and socat"

@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Rotate the laptop display to follow the accelerometer
-# omarchy:args=[apply]
+# omarchy:args=[apply|touch MONITOR TRANSFORM]
 # omarchy:hidden=true
 
 SOCKET="$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket2.sock"
@@ -65,21 +65,28 @@ current_orientation() {
 }
 
 # The touchscreen and pen that are part of the machine, as Hyprland names them:
-# the kernel's name, lowercased, with dashes for spaces. A drawing tablet on USB
-# or Bluetooth lies on the desk whichever way the screen is held, so it is left
-# out.
+# the kernel's name in ASCII lowercase, with dashes for spaces and commas, and a
+# number behind it when another device already has the name. A drawing tablet on
+# USB or Bluetooth lies on the desk whichever way the screen is held, so it is
+# left out.
 builtin_touch_devices() {
-  local device name
+  local LC_ALL=C device name
+  local -A builtin=()
 
-  grep -Fxf <(
-    for device in "$SYS_INPUT"/input*; do
-      [[ -r $device/name && -r $device/id/bustype ]] || continue
-      [[ $(<"$device/id/bustype") =~ ^000[35]$ ]] && continue
-      name=$(<"$device/name")
-      name=${name,,}
-      printf '%s\n' "${name// /-}"
-    done
-  ) <(hyprctl devices -j | jq -r '(.touch[]?, .tablets[]?) | .name // empty')
+  for device in "$SYS_INPUT"/input*; do
+    [[ -r $device/name && -r $device/id/bustype ]] || continue
+    [[ $(<"$device/id/bustype") =~ ^000[35]$ ]] && continue
+    name=$(<"$device/name")
+    name=${name,,}
+    [[ -n $name ]] && builtin[${name//[ ,]/-}]=1
+  done
+
+  while read -r name; do
+    [[ -n $name ]] || continue
+    if [[ -n ${builtin[$name]:-} ]] || [[ $name =~ ^(.+)-[0-9]+$ && -n ${builtin[${BASH_REMATCH[1]}]:-} ]]; then
+      printf '%s\n' "$name"
+    fi
+  done < <(hyprctl devices -j | jq -r '(.touch[]?, .tablets[]?) | .name // empty')
 }
 
 # Hyprland maps a touch or a pen stroke onto the monitor as the digitizer reports
@@ -199,6 +206,15 @@ if [[ ${1:-} == "apply" ]]; then
 fi
 
 omarchy-hw-accelerometer || exit 0
+
+# omarchy-hyprland-monitor-rotate calls this after a turn: one made by hand in
+# the display panel raises no event the daemon could follow.
+if [[ ${1:-} == "touch" ]]; then
+  if [[ ${2:-} == "$(laptop_monitor)" && ${3:-} =~ ^[0-3]$ ]]; then
+    sync_touch "$2" "$3"
+  fi
+  exit 0
+fi
 
 watch_events &
 watcher_pid=$!
