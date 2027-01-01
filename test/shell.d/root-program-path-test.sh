@@ -4,8 +4,8 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-# Root never resolves a program name through the caller's PATH, and this check
-# enforces that.
+# Check literal commands on one line. A command split across lines or built
+# from variables still needs review.
 #
 # The session PATH puts directories the user can write to (the agent wrapper
 # directory, mise shims, ~/.local/bin) ahead of the system ones. pkexec looks a
@@ -20,8 +20,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 #   sudo env PATH="$PATH" bash -c '...'
 #
 # #24654 fixed this for omarchy-sudo-prompt, which now takes bare names from
-# /usr/bin:/usr/sbin only. This check keeps the rest of the tree to the same
-# rule. It flags:
+# /usr/bin:/usr/sbin only. This check flags three patterns elsewhere.
 #
 #   1. pkexec followed by a literal bare program name, in shell or in a
 #      QML/JS command array. An absolute path is fine, and so is a variable,
@@ -179,7 +178,7 @@ scan_line() {
 
 # The scan must catch what it exists to catch, and leave alone what is safe.
 self_test() {
-  local line expect label
+  local line expect
   local -a cases=(
     'bad|pkexec usermod -aG input "$USER"'
     'bad|  exec pkexec --user root tailscale up'
