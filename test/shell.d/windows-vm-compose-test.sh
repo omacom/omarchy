@@ -509,6 +509,74 @@ EOF
       fail "a stopped VM installed before USB support did not gain the USB device rule"
     grep -qxF '      PASSWORD: "not-the-real-secret"' "$COMPOSE_FILE" ||
       fail "preparing an old VM rewrote its password"
+
+    rm -f -- "$WINDOWS_USB_CONF"
+    cat >"$COMPOSE_FILE" <<'EOF'
+services:
+  windows:
+    environment:
+      PASSWORD: "not-the-real-secret"
+      ARGUMENTS: "-rtc base=localtime,clock=host,driftfix=slew -device usb-ehci,id=ehci -device usb-host,bus=ehci.0,vendorid=0x1234,productid=0x5678"
+    devices:
+      - /dev/kvm
+    volumes:
+      - /storage:/storage
+EOF
+    windows_usb_prepare_stopped
+    args=$(read_compose_value ARGUMENTS "$COMPOSE_FILE")
+    [[ $args == *"-device usb-ehci,id=ehci"* && $args == *"-device usb-host,bus=ehci.0,vendorid=0x1234,productid=0x5678"* && $args == *vendorid=0x091e,id=garmin_boot* ]] ||
+      fail "upgrading an older VM without a saved USB list dropped hand-added passthrough" "$args"
+
+    mkdir -p "$usb_tmp/lock"
+    VM_LOCK_DIR="$usb_tmp/lock"
+    docker_needs_sudo() { return 1; }
+    compose_needs_security_migration() { return 1; }
+    mounts_ready() { return 0; }
+    priv_target() { printf '%s\n' /usr/bin/omarchy-windows-vm; }
+    with_vm_lock() { printf 'direct %s\n' "$*" >>"$usb_tmp/priv-events"; }
+    pkexec() { printf 'pkexec %s\n' "$*" >>"$usb_tmp/priv-events"; }
+
+    cat >"$COMPOSE_FILE" <<'EOF'
+services:
+  windows:
+    environment:
+      PASSWORD: "not-the-real-secret"
+      ARGUMENTS: "-rtc base=localtime,clock=host,driftfix=slew"
+    devices:
+      - /dev/kvm
+    volumes:
+      - /storage:/storage
+EOF
+    : >"$usb_tmp/priv-events"
+    docker() {
+      [[ $1 == inspect && ${2:-} == --format ]] && { printf 'exited\n'; return 0; }
+      return 1
+    }
+    priv up
+    priv up_wait
+    grep -qxF 'pkexec /usr/bin/omarchy-windows-vm __priv up' "$usb_tmp/priv-events" ||
+      fail "sudoless Docker did not elevate priv up to upgrade an older stopped VM" "$(cat "$usb_tmp/priv-events")"
+    grep -qxF 'pkexec /usr/bin/omarchy-windows-vm __priv up_wait' "$usb_tmp/priv-events" ||
+      fail "sudoless Docker did not elevate priv up_wait to upgrade an older stopped VM" "$(cat "$usb_tmp/priv-events")"
+
+    : >"$usb_tmp/priv-events"
+    docker() {
+      [[ $1 == inspect && ${2:-} == --format ]] && { printf 'running\n'; return 0; }
+      return 1
+    }
+    priv up_wait
+    grep -qxF 'direct __priv_up_wait' "$usb_tmp/priv-events" ||
+      fail "sudoless Docker elevated priv up_wait while an older VM was already running" "$(cat "$usb_tmp/priv-events")"
+
+    windows_usb_refresh_compose
+    : >"$usb_tmp/priv-events"
+    docker() {
+      [[ $1 == inspect && ${2:-} == --format ]] && { printf 'exited\n'; return 0; }
+      return 1
+    }
+    priv up
+    grep -qxF 'direct __priv_up' "$usb_tmp/priv-events" ||
+      fail "sudoless Docker still elevated priv up after the compose gained USB access" "$(cat "$usb_tmp/priv-events")"
   )
   pass "Windows VM USB config preserves Garmin, secrets, and full-speed devices"
 

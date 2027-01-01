@@ -107,7 +107,9 @@ priv() {
     # still needs one privileged invocation.
     if [[ -d $VM_LOCK_DIR && ! -L $VM_LOCK_DIR && -r $VM_LOCK_DIR && -x $VM_LOCK_DIR ]] && {
       [[ $action != up && $action != up_wait ]] || {
-        ! compose_needs_security_migration && mounts_ready >/dev/null 2>&1
+        ! compose_needs_security_migration &&
+          ! windows_usb_needs_stopped_prepare &&
+          mounts_ready >/dev/null 2>&1
       }
     }; then
       with_vm_lock "__priv_$action" "$@"
@@ -779,25 +781,31 @@ windows_usb_qemu_devices() {
   fi
 }
 
-# Drop controllers and non-Garmin usb-host tokens, then append the current conf.
-# Any other -device (the guest's own USB tablet, for example, is not in
-# ARGUMENTS today) is left where it was.
+# Drop managed controllers and non-Garmin usb-host tokens when a saved USB list
+# exists, then append the current conf. When no USB list has been saved yet,
+# keep any hand-added usb-host tokens (and their controllers) from an older
+# compose file so upgrading does not lose manual passthrough. Any other -device
+# (the guest's own USB tablet, for example, is not in ARGUMENTS today) is
+# always left where it was.
 windows_usb_rebuild_arguments() {
   local current="$1"
   local -a tokens=() kept=()
-  local i=0 token spec saw_garmin=0 managed
+  local i=0 token spec saw_garmin=0 has_conf=0 managed
+  [[ -f $WINDOWS_USB_CONF ]] && has_conf=1
   read -ra tokens <<<"$current"
   while ((i < ${#tokens[@]})); do
     token=${tokens[$i]}
     if [[ $token == -device ]] && ((i + 1 < ${#tokens[@]})); then
       spec=${tokens[$((i + 1))]}
       i=$((i + 2))
-      if windows_usb_is_ehci_controller "$spec"; then
+      if ((has_conf)) && windows_usb_is_ehci_controller "$spec"; then
         continue
       fi
       if [[ $spec == usb-host,* ]]; then
         if windows_usb_is_garmin "$spec"; then
           saw_garmin=1
+          kept+=(-device "$spec")
+        elif ((has_conf == 0)); then
           kept+=(-device "$spec")
         fi
         continue
@@ -966,11 +974,20 @@ windows_usb_refresh_compose() {
 # Windows under the user.
 windows_usb_compose_has_access() {
   local args
-  [[ -f $COMPOSE_FILE ]] || return 1
+  [[ -f $COMPOSE_FILE && -r $COMPOSE_FILE ]] || return 1
   args=$(read_compose_value ARGUMENTS "$COMPOSE_FILE")
   [[ $args == *usb-host,vendorid=0x091e* ]] || return 1
   grep -q '/dev/bus/usb:/dev/bus/usb' "$COMPOSE_FILE" || return 1
   grep -q '189:\*' "$COMPOSE_FILE" || return 1
+}
+
+# True when a stopped VM predates USB support and needs root to rewrite the
+# compose file and install the host udev/systemd rules. Running VMs skip the
+# rewrite so sudoless-Docker users do not hit a polkit prompt just to connect.
+windows_usb_needs_stopped_prepare() {
+  [[ -f $COMPOSE_FILE ]] || return 1
+  windows_usb_compose_has_access && return 1
+  [[ $(docker inspect --format '{{.State.Status}}' "$CONTAINER" 2>/dev/null || true) != "running" ]]
 }
 
 windows_usb_prepare_stopped() {
@@ -978,9 +995,13 @@ windows_usb_prepare_stopped() {
   [[ -f $COMPOSE_FILE ]] || return 0
   windows_usb_compose_has_access && return 0
   status=$(docker inspect --format '{{.State.Status}}' "$CONTAINER" 2>/dev/null || true)
-  if [[ $status == running ]]; then
+  if [[ $status == "running" ]]; then
     echo "omarchy-windows-vm: USB access is not in this running VM. Stop Windows and launch it again so Garmin and other USB devices can attach." >&2
     return 0
+  fi
+  if [[ $RUNTIME_DIR == "/var/lib/omarchy/windows" ]] && ((EUID != 0)); then
+    echo "omarchy-windows-vm: USB setup needs an authorized migration" >&2
+    return 1
   fi
   windows_usb_backup_compose || return 1
   windows_usb_refresh_compose || return 1
@@ -999,13 +1020,13 @@ windows_usb_backup_compose() {
   local -a old=()
   [[ -f $COMPOSE_FILE ]] || return 0
   backup_dir="$RUNTIME_DIR/backups"
-  install -d -m 0755 -- "$backup_dir"
+  install -d -m 0755 -- "$backup_dir" || return 1
   if [[ ! -f $backup_dir/docker-compose.yml.original ]]; then
-    cp -a -- "$COMPOSE_FILE" "$backup_dir/docker-compose.yml.original"
+    cp -a -- "$COMPOSE_FILE" "$backup_dir/docker-compose.yml.original" || return 1
   fi
   stamp=$(date +%Y%m%d_%H%M%S)
   dest="$backup_dir/docker-compose.yml.bak.$stamp"
-  cp -a -- "$COMPOSE_FILE" "$dest"
+  cp -a -- "$COMPOSE_FILE" "$dest" || return 1
   mapfile -t old < <(ls -1t "$backup_dir"/docker-compose.yml.bak.* 2>/dev/null || true)
   if ((${#old[@]} > 5)); then
     rm -f -- "${old[@]:5}"
