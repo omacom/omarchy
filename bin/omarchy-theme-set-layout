@@ -9,7 +9,7 @@ LAYOUTS="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
 STATE="$HOME/.local/state/omarchy/theme-layout"
 
 default_in() {
-  sed -n 's/.*default = "\([a-z]*\)".*/\1/p' "$1/default.lua" 2>/dev/null
+  LC_ALL=C sed -n 's/.*default = "\([a-z]*\)".*/\1/p' "$1/default.lua" 2>/dev/null
 }
 
 wanted=$(cat "$HOME/.local/state/omarchy/current/theme/unpacked/layout" 2>/dev/null)

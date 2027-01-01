@@ -41,8 +41,8 @@ install_theme() {
   : >"$git_calls"
   : >"$theme_calls"
 
-  HOME="$test_tmp/home" PATH="${2-$mock_bin:$PATH}" \
-    OMARCHY_TEST_GIT_CALLS="$git_calls" OMARCHY_TEST_THEME_CALLS="$theme_calls" \
+  env HOME="$test_tmp/home" PATH="$mock_bin:$PATH" \
+    OMARCHY_TEST_GIT_CALLS="$git_calls" OMARCHY_TEST_THEME_CALLS="$theme_calls" "${@:2}" \
     bash "$ROOT/bin/omarchy-theme-install" "$1" >"$test_tmp/out" 2>&1 || return $?
 }
 
@@ -80,7 +80,7 @@ mkdir -p "$missing_checker_bin"
 printf '#!/bin/bash\nexit 127\n' >"$missing_checker_bin/omarchy-git-url-check"
 chmod +x "$missing_checker_bin/omarchy-git-url-check"
 
-if install_theme "https://github.com/example/omarchy-cool-theme.git" "$missing_checker_bin:$mock_bin:$PATH"; then
+if install_theme "https://github.com/example/omarchy-cool-theme.git" PATH="$missing_checker_bin:$mock_bin:$PATH"; then
   fail "omarchy-theme-install refuses a URL it cannot check"
 fi
 
@@ -195,7 +195,7 @@ pass "an ordinary theme URL still clones and applies"
 remove_theme() {
   : >"$theme_calls"
 
-  HOME="$test_tmp/home" OMARCHY_PATH="$ROOT" PATH="$mock_bin:$PATH" OMARCHY_TEST_THEME_CALLS="$theme_calls" \
+  env HOME="$test_tmp/home" OMARCHY_PATH="$ROOT" PATH="$mock_bin:$PATH" OMARCHY_TEST_THEME_CALLS="$theme_calls" "${@:2}" \
     bash "$ROOT/bin/omarchy-theme-remove" "$1" >"$test_tmp/out" 2>&1 || return $?
 }
 
@@ -226,6 +226,31 @@ grep -Fq "comes with Omarchy" "$test_tmp/out" || fail "omarchy-theme-remove says
 [[ -d $ROOT/themes/tokyo-night ]] || fail "omarchy-theme-remove leaves the bundled theme alone"
 
 pass "a theme is removed by the name omarchy-theme-list shows"
+
+# Turkish lowercases no ASCII "I", so a repo named in capitals failed the name
+# check, and the removed theme's notification left the "i" in its name lowercase.
+if mkdir "$test_tmp/locales" && localedef --no-archive -i tr_TR -f UTF-8 "$test_tmp/locales/tr_TR.UTF-8"; then
+  turkish=(LOCPATH="$test_tmp/locales" LC_ALL=tr_TR.UTF-8)
+  if ! install_theme "https://github.com/example/omarchy-INDIGO-theme.git" "${turkish[@]}"; then
+    fail "omarchy-theme-install accepts a name in capitals under Turkish" "$(cat "$test_tmp/out")"
+  fi
+
+  grep -Fq "/themes/indigo" "$git_calls" ||
+    fail "omarchy-theme-install lowercases the name under Turkish" "$(cat "$git_calls")"
+  grep -Fxq "indigo" "$theme_calls" ||
+    fail "omarchy-theme-install applies the theme under its lowercase name under Turkish" "$(cat "$theme_calls")"
+
+  remove_theme "Indigo" "${turkish[@]}" ||
+    fail "omarchy-theme-remove removes a folder by its listed name under Turkish" "$(cat "$test_tmp/out")"
+  [[ ! -e $test_tmp/home/.config/omarchy/themes/indigo ]] ||
+    fail "omarchy-theme-remove deletes the folder named under Turkish"
+  grep -Eq ' Indigo$' "$theme_calls" ||
+    fail "omarchy-theme-remove names the removed theme with its capital under Turkish" "$(cat "$theme_calls")"
+
+  pass "a theme named in ASCII capitals installs and removes under Turkish"
+else
+  skip "cannot generate the Turkish locale"
+fi
 
 # Removing the theme in use switches to the default, or to the bundled theme of the same name
 # when the folder was an overlay on one. Removing any other theme leaves the current one alone.
