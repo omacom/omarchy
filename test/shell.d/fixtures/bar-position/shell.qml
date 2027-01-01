@@ -106,6 +106,20 @@ ShellRoot {
         root.surface = a ? root.bar.slotWindow(a) : null
         root.check(root.surface !== null && root.surface.visible, "bar surface maps on the primary screen")
         if (!root.surface) return
+        // A fresh mist answer must wait for a frame before starting the fade.
+        root.bar.sampledKey = root.bar.sampleKey()
+        root.bar.sampledAnswer = "mist"
+        root.bar.settleTransparentForeground()
+        root.check(!root.bar.barMist, "the mist waits for its first frame")
+      }, 800],
+      [function() {
+        root.check(root.bar.mistReady && root.bar.mistLevel > 0, "the mist fades in after presenting a frame")
+        root.bar.sampledAnswer = "#ffffff"
+        root.bar.settleTransparentForeground()
+        root.check(root.bar.mistReady && root.bar.mistLevel > 0, "the mist stays mapped for the fade-out")
+      }, 500],
+      [function() {
+        root.check(!root.bar.mistReady && root.bar.mistLevel === 0, "the clear bar releases the mist surface")
         root.bar.barMist = true
         root.stressActive = true
         root.flipCount = 0

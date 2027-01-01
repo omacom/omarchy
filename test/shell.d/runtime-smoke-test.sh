@@ -349,7 +349,11 @@ text_color_calls="$SCRATCH_DIR/text-color.calls"
 cat >"$SCRATCH_BIN/omarchy-bar-text-color" <<SH
 #!/bin/bash
 echo "\$*" >>"$text_color_calls"
-echo "#ffffff"
+if [[ \$(readlink "\$HOME/.local/state/omarchy/current/background") == */b.png ]]; then
+  echo mist
+else
+  echo "#ffffff"
+fi
 SH
 chmod +x "$SCRATCH_BIN/omarchy-bar-text-color"
 
@@ -445,6 +449,7 @@ sleep 0.3
 (( $(text_color_count) == before )) ||
   fail_with_log "unrelated state writes re-sample the wallpaper (was $before, now $(text_color_count))"
 
+wait_scratch_layer omarchy-bar-mist absent || fail_with_log "a clear bar starts without an idle mist layer"
 ln -nsf "$state_dir/current/theme/b.png" "$state_dir/current/background"
 for _ in {1..50}; do
   (( $(text_color_count) > before )) && break
@@ -452,6 +457,11 @@ for _ in {1..50}; do
 done
 (( $(text_color_count) > before )) || fail_with_log "repointing the background re-samples the wallpaper"
 pass "unrelated state writes leave the transparent bar alone"
+
+wait_scratch_layer omarchy-bar-mist mapped || fail_with_log "a busy wallpaper gets a mist behind the bar"
+ln -nsf "$state_dir/current/theme/a.png" "$state_dir/current/background"
+wait_scratch_layer omarchy-bar-mist absent || fail_with_log "the mist layer goes away once the bar is clear"
+pass "the clear bar only keeps a mist layer while it needs one"
 
 jq '.name = "After Hot Reload"' "$hot_reload_dir/manifest.json" >"$hot_reload_dir/manifest.json.tmp"
 mv "$hot_reload_dir/manifest.json.tmp" "$hot_reload_dir/manifest.json"
