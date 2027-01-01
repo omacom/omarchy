@@ -1337,7 +1337,10 @@ def caps():
 ducker = AudioDucker(duck_pct=12, runner=fake_pipewire, watch_new=False)
 assert ducker.start() == 2 and caps() == {43: 10, 1001: 10, 999: 0.0416, 1002: 0.0416}, caps()
 assert ducker.duck_all() == 0, "a second look caps nothing again"
-AudioDucker(runner=fake_pipewire, watch_new=False).stop()
+speakers = AudioDucker(runner=fake_pipewire, watch_new=False)
+AudioDucker(duck_pct=25, runner=fake_pipewire, watch_new=False).start()
+assert caps()[999] == 0.125 and speakers.start() == 2 and caps()[999] == 0.0416, "headphones came off in between"
+speakers.stop()
 assert set(caps().values()) == {10}, "the next Omi lets go of what a killed one had ducked"
 playing[-1]["info"]["params"]["Props"][1]["params"][1] = 0.02
 with AudioDucker(runner=fake_pipewire, watch_new=False):

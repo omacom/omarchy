@@ -305,6 +305,7 @@ class AudioDucker:
     watch_new: bool = True,
   ) -> None:
     self._ducked = self._cap(duck_pct)
+    self._ours = {self._ducked, *map(self._cap, DUCK_PCT.values())}  # with what an Omi that was killed left behind
     self._run = runner or (
       lambda cmd: subprocess.run(cmd, capture_output=True, text=True, timeout=3.0, check=False)
     )
@@ -319,7 +320,7 @@ class AudioDucker:
     # PipeWire applies the cap twice, and a volume in percent is cubic.
     return round((pct / 100) ** 1.5, 4)
 
-  def _cap_streams(self, old: tuple[float, ...], new: float) -> int:
+  def _cap_streams(self, old: set[float], new: float) -> int:
     """Move every stream that has one of the old caps to the new one. Any other cap is someone else's."""
     try:
       nodes = json.loads(self._run(["pw-dump"]).stdout)
@@ -340,12 +341,11 @@ class AudioDucker:
 
   def duck_all(self) -> int:
     with self._lock:
-      return 0 if self._stop_ev.is_set() else self._cap_streams((_NO_CAP,), self._ducked)
+      return 0 if self._stop_ev.is_set() else self._cap_streams({_NO_CAP, *self._ours} - {self._ducked}, self._ducked)
 
   def release_all(self) -> int:
-    """Also what an Omi that was killed left ducked, on speakers or headphones."""
     with self._lock:
-      return self._cap_streams((self._ducked, *map(self._cap, DUCK_PCT.values())), _NO_CAP)
+      return self._cap_streams(self._ours, _NO_CAP)
 
   def _watch(self, events: Iterable[str]) -> None:
     for line in events:
