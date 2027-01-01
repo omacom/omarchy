@@ -3,10 +3,12 @@
 `bin/omarchy` maps spaced commands onto the flat `bin/omarchy-*` namespace:
 `omarchy theme set foo` becomes `exec bin/omarchy-theme-set foo`. There is no
 registry to maintain — every executable `bin/omarchy-*` file is a command
-(except compiled Go cores named `omarchy-*-core`, which are invoked by thin
-`bin/` wrappers and excluded from routing), and its filename is its default
-route. Metadata comments in the file header refine how it presents and routes;
-the keys are documented in
+(except compiled Go and Rust cores named `omarchy-*-core`, placed in `bin/` and
+invoked directly by thin `bin/` wrappers or shell plugins/helpers such as
+`shell/plugins/panels/dropbox/Service.qml` via `status.sh` outside the router,
+and excluded from routing), and its filename is its default route. Metadata
+comments in the file header refine how it presents and routes; the keys are
+documented in
 [`agents/skills/command-metadata.md`](../agents/skills/command-metadata.md).
 This document covers what that guide does not: how resolution and dispatch
 actually work.

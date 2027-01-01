@@ -344,6 +344,75 @@ if grep -F "mise ERROR" "$test_tmp/module-go.err" >/dev/null; then
 fi
 pass "dev link rebuilds when Go works in the module directory"
 
+install -m755 "$test_tmp/working-go" "$stub_bin/go"
+# Rust cores under cmd/*/Cargo.toml are built into bin/ when cargo succeeds (honoring
+# --target-dir even with a custom CARGO_TARGET_DIR), and gracefully warn + clean up stale
+# binaries in bin/, cmd/*/build/, and cmd/*/target/release/ on failure without aborting.
+rust_checkout=$(make_checkout rust-checkout)
+mkdir -p "$rust_checkout/cmd/omarchy-dropbox-status/build"
+touch "$rust_checkout/cmd/omarchy-dropbox-status/Cargo.toml"
+cat >"$stub_bin/cargo" <<'SH'
+#!/bin/bash
+target_dir="${CARGO_TARGET_DIR:-target}"
+args=("$@")
+for (( i=0; i<${#args[@]}; i++ )); do
+  if [[ ${args[$i]} == "--target-dir" && $(( i + 1 )) -lt ${#args[@]} ]]; then
+    target_dir="${args[$(( i + 1 ))]}"
+  fi
+done
+if [[ $1 == "build" && $PWD == */cmd/omarchy-dropbox-status ]]; then
+  mkdir -p "$target_dir/release"
+  printf '#!/bin/bash\necho built-rust-core-ok\n' >"$target_dir/release/omarchy-dropbox-status-core"
+  chmod +x "$target_dir/release/omarchy-dropbox-status-core"
+  exit 0
+fi
+exit 1
+SH
+chmod +x "$stub_bin/cargo"
+CARGO_TARGET_DIR="$test_tmp/custom-cargo-target" run_dev link "$rust_checkout" --no-reboot >/dev/null
+[[ -x $rust_checkout/bin/omarchy-dropbox-status-core ]] ||
+  fail "dev link builds the checkout's Rust cores even when CARGO_TARGET_DIR is set"
+pass "dev link builds the checkout's Rust cores (ignoring custom CARGO_TARGET_DIR)"
+
+touch "$rust_checkout/cmd/omarchy-dropbox-status/build/omarchy-dropbox-status-core"
+mkdir -p "$rust_checkout/cmd/omarchy-dropbox-status/target/release"
+touch "$rust_checkout/cmd/omarchy-dropbox-status/target/release/omarchy-dropbox-status-core"
+printf '#!/bin/bash\nexit 1\n' >"$stub_bin/cargo"
+: >"$log_file"
+OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" \
+  run_dev link "$rust_checkout" --no-reboot >/dev/null 2>"$test_tmp/rust-fallback.err"
+[[ ! -e $rust_checkout/bin/omarchy-dropbox-status-core ]] ||
+  fail "dev link removes stale Rust core in bin/ when cargo fails"
+[[ ! -e $rust_checkout/cmd/omarchy-dropbox-status/build/omarchy-dropbox-status-core ]] ||
+  fail "dev link removes stale Rust core in cmd/*/build/ when cargo fails"
+[[ ! -e $rust_checkout/cmd/omarchy-dropbox-status/target/release/omarchy-dropbox-status-core ]] ||
+  fail "dev link removes stale Rust core in cmd/*/target/release/ when cargo fails"
+grep -F "Warning: couldn't build omarchy-dropbox-status-core" "$test_tmp/rust-fallback.err" >/dev/null ||
+  fail "dev link warns when Rust core build fails" "$(cat "$test_tmp/rust-fallback.err")"
+grep -q 'sudo' "$log_file" ||
+  fail "dev link continues without aborting when Rust core build fails" "$(cat "$log_file")"
+pass "dev link warns and removes stale Rust cores on cargo failure without aborting"
+
+mkdir -p "$git_work/cmd/omarchy-dropbox-status/build" "$git_work/cmd/omarchy-dropbox-status/target/release"
+touch "$git_work/cmd/omarchy-dropbox-status/Cargo.toml"
+touch \
+  "$git_work/bin/omarchy-dropbox-status-core" \
+  "$git_work/cmd/omarchy-dropbox-status/build/omarchy-dropbox-status-core" \
+  "$git_work/cmd/omarchy-dropbox-status/target/release/omarchy-dropbox-status-core"
+git -C "$test_tmp/other-checkout" -c user.email=test@example.com -c user.name=Test commit -q --allow-empty -m next-rust
+git -C "$test_tmp/other-checkout" push -q
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" \
+  "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/rust-update.err"
+[[ ! -e $git_work/bin/omarchy-dropbox-status-core ]] ||
+  fail "omarchy-update-dev removes stale Rust core in bin/ on cargo failure"
+[[ ! -e $git_work/cmd/omarchy-dropbox-status/build/omarchy-dropbox-status-core ]] ||
+  fail "omarchy-update-dev removes stale Rust core in cmd/*/build/ on cargo failure"
+[[ ! -e $git_work/cmd/omarchy-dropbox-status/target/release/omarchy-dropbox-status-core ]] ||
+  fail "omarchy-update-dev removes stale Rust core in cmd/*/target/release/ on cargo failure"
+grep -F "Warning: couldn't build omarchy-dropbox-status-core" "$test_tmp/rust-update.err" >/dev/null ||
+  fail "omarchy-update-dev warns on Rust core build failure" "$(cat "$test_tmp/rust-update.err")"
+pass "omarchy-update-dev warns and removes stale Rust cores on cargo failure"
+
 # A path sudoers would have to escape, not one the shell alone handles.
 quoted_checkout=$(make_checkout 'check "out"')
 

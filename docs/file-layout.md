@@ -14,7 +14,13 @@ separate `omarchy-pkgs` repository, under `pkgbuilds/`):
   install/finalize scripts (`install/`), migrations, themes, and the
   Quickshell desktop (`shell/`). Also builds compiled Go cores under `cmd/`
   (such as `cmd/omarchy-theme/` -> `omarchy-theme-core`; `omarchy dev link`
-  builds them into the checkout's `bin/`). Depends on `omarchy-settings`.
+  builds them into the checkout's `bin/`). Optional Rust cores under `cmd/`
+  (such as `cmd/omarchy-dropbox-status/` -> `omarchy-dropbox-status-core`,
+  invoked by `shell/plugins/panels/dropbox/Service.qml` via `status.sh`) are
+  built into the checkout's `bin/` by dev tooling (`omarchy dev link`,
+  `omarchy-update-dev`) and prebuilt in CI, while packaged installs fall back to
+  `status.py` until `omarchy-pkgs` adds Cargo builds. Depends on
+  `omarchy-settings`.
 - **`omarchy-settings`** — everything that has to be on the target *before*
   the omarchy package installs (specifically before `useradd -m` and the
   limine bootloader install): all `/etc/skel/**`, `/etc/` drop-ins,
