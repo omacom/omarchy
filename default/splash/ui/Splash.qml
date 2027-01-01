@@ -32,6 +32,13 @@ PanelWindow {
   WlrLayershell.namespace: "omarchy-splash"
   color: colors.background
 
+  function focusInput() {
+    if (visible) input.forceActiveFocus()
+  }
+
+  Component.onCompleted: Qt.callLater(focusInput)
+  onVisibleChanged: if (visible) Qt.callLater(focusInput)
+
   // The one font the boot image carries (etc/initcpio/install/omarchy-splash),
   // at the same path in the real root for the login screen.
   FontLoader {
@@ -62,30 +69,33 @@ PanelWindow {
   }
 
   function reveal(shown, held) {
-    password.revealHeld = !!held && shown && field.visible
-    password.revealed = shown && field.visible
+    const allow = field.visible && password.editable
+    password.revealHeld = !!held && shown && allow
+    password.revealed = shown && allow
   }
 
-  Logo {
-    id: logo
-    anchors.centerIn: parent
-    // Narrower than the logo on a portrait screen at scale 2.
-    width: Math.min(810, parent.width - 80)
-    height: width * 19 / 81
+  Mark {
+    id: mark
+    anchors.fill: parent
     color: window.colors.accent
   }
 
   Item {
     id: field
     visible: window.shell.phase === "password"
-    onVisibleChanged: if (!visible) {
-      pointer.moved = false
-      window.reveal(false)
+    opacity: window.password.editable ? 1 : 0.6
+    onVisibleChanged: {
+      if (visible) {
+        window.focusInput()
+      } else {
+        pointer.moved = false
+        window.reveal(false)
+      }
     }
     width: 286
     height: 48
     x: (parent.width - width) / 2
-    y: logo.y + logo.height + 40
+    y: mark.markBottom + 40
 
     readonly property color color: window.password.failed ? window.colors.error : window.colors.foreground
     // Where the dots or the shown password stop, 8px before the eye.
@@ -121,7 +131,7 @@ PanelWindow {
       MouseArea {
         anchors.fill: parent
         anchors.margins: -8
-        onClicked: window.reveal(!window.password.revealed)
+        onClicked: if (window.password.editable) window.reveal(!window.password.revealed)
       }
     }
 
@@ -256,11 +266,16 @@ PanelWindow {
   // method; composed text lands in `text`. Every key event is handled here,
   // so the TextInput never edits on its own.
   TextInput {
+    id: input
     width: 1
     height: 1
     opacity: 0
     focus: true
     echoMode: TextInput.Password
+
+    readonly property bool windowActive: Window.active
+    onWindowActiveChanged: if (windowActive) forceActiveFocus()
+    onActiveFocusChanged: if (!activeFocus && window.visible) Qt.callLater(window.focusInput)
 
     onTextChanged: {
       if (text === "") return

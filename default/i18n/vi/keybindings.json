@@ -1,7 +1,6 @@
 {
   "Activity": "Hoạt động",
   "Agent": "Agent",
-  "Agent dialogue": "Đối thoại Agent",
   "Agents": "Agent",
   "Amap": "Amap",
   "Apps": "Ứng dụng",
@@ -113,6 +112,7 @@
   "Obsidian": "Obsidian",
   "Omarchy menu": "Menu Omarchy",
   "Omawrite": "Omawrite",
+  "Omi": "Omi",
   "Open notification history": "Mở lịch sử thông báo",
   "Passwords": "Mật khẩu",
   "Pause": "Tạm dừng",

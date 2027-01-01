@@ -1,70 +1,70 @@
 # Dvojni zagon z Windows
 
-Omarchy lahko namestite ob Windows (ali drug OS) na isti pogon in ob zagonu računalnika izbirate med njima. Omarchy potrebuje le nedodeljen prostor, ki ga ustvarite tako, da skrčite Windows. Stran z Omarchy je šifrirana natanko tako kot namestitev na celoten pogon, z LUKS, standardnim šifriranjem diska za Linux.
+Omarchy lahko namestite ob Windows (ali drug operacijski sistem) na isti pogon in ob zagonu računalnika izbirate med njima. Omarchy potrebuje le nedodeljen prostor, ki ga ustvarite tako, da skrčite Windows. Stran z Omarchyjem je šifrirana natanko tako kot pri namestitvi na celoten pogon, z LUKS, standardnim šifriranjem diska za Linux.
 
 Celoten postopek ima štiri korake:
 
 1. V Windows izklopite [BitLocker](#bitlocker), če je vklopljen.
 2. [Ustvarite prostor](#making-space-on-windows) tako, da skrčite particijo Windows.
 3. [Namestite Omarchy](#installing-omarchy) v prosti prostor.
-4. [Izberite svoj OS](#choosing-your-os-at-boot) ob zagonu.
+4. Ob zagonu [izberite operacijski sistem](#choosing-your-os-at-boot).
 
-Preden začnete, naredite varnostno kopijo vsega, česar si ne morete privoščiti izgubiti. Spreminjanje velikosti particij je rutinsko, a je še vedno kirurški poseg v vaš pogon.
+Preden začnete, varnostno kopirajte vse, česar si ne morete privoščiti izgubiti. Spreminjanje velikosti particij je rutinsko opravilo, a je to še vedno operacija na vašem pogonu.
 
 ## BitLocker
 
-BitLocker je šifriranje diska v Windows in namestitveni program Omarchy se ustavi, če ga disk še vedno uporablja. Zato ga najprej izklopite:
+BitLocker je šifriranje diska v sistemu Windows in namestitveni program za Omarchy se ustavi, če ga disk še vedno uporablja. Zato ga najprej izklopite:
 
 1. V Windows izklopite BitLocker za vsak pogon na tem disku v **Control Panel > BitLocker Drive Encryption** ali izklopite **Settings > Privacy & security > Device encryption**.
 2. Počakajte, da se dešifriranje konča, preden skrčite nosilec.
 
-Začasna zaustavitev BitLocker tu ni dovolj. (Začasno ga zaustavite pred [nastavitvijo Secure Boot](49-security.md#windows-and-bitlocker), kar je drugo opravilo.)
+Začasna zaustavitev BitLockerja tukaj ne zadostuje. (Začasna zaustavitev je tisto, kar naredite pred [nastavitvijo varnega zagona](49-security.md#windows-and-bitlocker), kar je drugo opravilo.)
 
-![Nastavitve Windows z izklopljenim šifriranjem naprave](images/dual-boot-7.webp)
+![Nastavitve sistema Windows z izklopljenim šifriranjem naprave](images/dual-boot-7.webp)
 
-## Ustvarjanje prostora v Windows
+## Ustvarjanje prostora v sistemu Windows
 
 1. V meni Start vnesite `disk management` in izberite možnost **Create and format hard disk partitions**.
 
-![Iskanje disk management v meniju Start Windows](images/dual-boot-1.webp)
+   ![Iskanje "disk management" v meniju Start sistema Windows](images/dual-boot-1.webp)
 
 2. Z desno tipko miške kliknite particijo Windows in izberite **Shrink Volume**.
 
-![Desni klik na particijo C: v Disk Management in izbira Shrink Volume](images/dual-boot-2.webp)
+   ![Desni klik na particijo C: v upravljanju diskov in izbira možnosti Shrink Volume](images/dual-boot-2.webp)
 
-3. Vnesite količino, za katero želite skrčiti nosilec. To bo velikost vaše prihodnje namestitve Omarchy, vključno z njeno zagonsko particijo.
+3. Vnesite količino, za katero želite skrčiti nosilec. To bo velikost vaše prihodnje namestitve sistema Omarchy, vključno z njeno zagonsko particijo.
 
-![Pogovorno okno Shrink s 51200 MB, vnesenimi kot količina za krčenje](images/dual-boot-3.webp)
+   ![Pogovorno okno za skrčitev z vnesenimi 51200 MB kot količino skrčitve](images/dual-boot-3.webp)
 
-Ko končate, bi morali videti nekaj podobnega, kjer je razdelek s 50 GB v tem primeru prostor, kamor bo nameščen Omarchy.
+Ko končate, bi morali videti nekaj takega, pri čemer je razdelek s 50 GB v tem primeru prostor, kamor bo nameščen Omarchy.
 
-![Disk Management prikazuje 50 GB nedodeljenega prostora za particijo C:](images/dual-boot-4.webp)
+![Upravljanje diskov, ki za particijo C: prikazuje 50 GB nedodeljenega prostora](images/dual-boot-4.webp)
 
-## Namestitev Omarchy
+## Namestitev sistema Omarchy
 
-Zaženite ključek USB z Omarchy in pojdite skozi namestitveni program kot v [Namestitev Omarchy](02-getting-started.md). Edina razlika pride, ko izberete svoj disk: na voljo dobite možnost **Free space install**. Izberite jo, da namestitveni program ne bo izbrisal celotnega diska.
+Zaženite se s ključka USB z Omarchyjem in pojdite skozi namestitveni program kot v [Namestitev sistema Omarchy](02-getting-started.md). Edina razlika nastopi po izbiri diska: na voljo imate možnost **Free space install**. Izberite jo, da namestitvenemu programu preprečite izbris celotnega diska.
 
 ![Namestitveni program z izbrano možnostjo "Free space install (alongside existing data)"](images/dual-boot-5.webp)
 
-Potrdite, da je vse videti v redu, in počakajte, da se namestitev konča kot običajno.
+Potrdite, da je vse videti v redu, in počakajte, da se namestitev običajno konča.
 
-![Namestitveni program prosi za potrditev namestitve Omarchy v 50 GB prostega prostora](images/dual-boot-6.webp)
+![Namestitveni program, ki prosi za potrditev namestitve sistema Omarchy v 50 GB prostega prostora](images/dual-boot-6.webp)
 
-## Izbira OS ob zagonu
+## Izbira operacijskega sistema ob zagonu
 
-Kako izbirate med Omarchy in Windows, je odvisno od vašega zagonskega nalagalnika, majhnega programa, ki zažene operacijski sistem. Zaženite `omarchy boot backend`, da vidite, katerega imate:
+Način izbire med sistemoma Omarchy in Windows je odvisen od vašega zagonskega nalagalnika, majhnega programa, ki zažene operacijski sistem. Zaženite `omarchy boot backend`, da vidite, katerega imate:
 
-| Kar izpiše | Kako priti do Windows |
+| Kaj izpiše | Kako priti do sistema Windows |
 | --- | --- |
-| `systemd-boot` | Windows se v zagonskem meniju prikaže sam. Če se meni ne prikaže, med zagonom računalnika držite `Space`. Če Windows ni na seznamu, namesto tega v zagonskem meniju vašega računalnika izberite Windows Boot Manager. |
+| `systemd-boot` | Windows se sam prikaže v zagonskem meniju. Če se meni ne prikaže, med zagonom računalnika držite `Space`. Če sistema Windows ni na seznamu, namesto tega v zagonskem meniju samega računalnika izberite Windows Boot Manager. |
 | `limine` | Zaženite `limine-scan`, da dodate Windows v meni. Takoj ko se Limine zažene, pritisnite katero koli tipko, da odprete meni. |
 
-## Ponovni vklop BitLocker
+## Ponovni vklop BitLockerja
 
-Če BitLocker pozneje znova vklopite, Windows zaženite iz zagonskega menija vašega računalnika namesto iz menija Omarchy. Če ga zaženete iz menija Omarchy, Windows zahteva svoj obnovitveni ključ za BitLocker.
+Če BitLocker pozneje znova vklopite, Windows zaženite iz zagonskega menija samega računalnika in ne iz menija sistema Omarchy. Če ga zaženete iz menija sistema Omarchy, Windows zahteva obnovitveni ključ za BitLocker.
 
-Če nato nastavite Secure Boot, pred tem [začasno zaustavite BitLocker](49-security.md#windows-and-bitlocker).
+Če pozneje nastavite Secure Boot, pred tem [začasno zaustavite BitLocker](49-security.md#windows-and-bitlocker).
 
-## Ponovna namestitev Windows
+## Ponovna namestitev sistema Windows
 
-Če je bil ta računalnik dobavljen z Windows, je njegov ključ izdelka shranjen v vdelani programski opremi. Zaženite `omarchy windows key`, da ga izpišete, da boste lahko Windows znova aktivirali, če ga boste kdaj na tem računalniku znova namestili.
+Če je bil na tem računalniku ob dobavi nameščen Windows, je njegov ključ izdelka shranjen v vdelani programski opremi. Zaženite `omarchy windows key`, da ga izpišete, in tako boste lahko Windows znova aktivirali, če ga boste kdaj znova namestili na ta računalnik.

@@ -114,7 +114,7 @@ cat >"$TMPDIR/plugins.json" <<'JSON'
 JSON
 
 pick clone ""
-[[ $CALLS == *"notification: No plugin to clone"* ]] ||
+[[ $CALLS == *"notification: -u low No plugin to clone"* ]] ||
   fail "clone picker offers an already cloned plugin" "$CALLS"
 pass "clone picker omits plugins already cloned locally"
 
@@ -153,6 +153,6 @@ cat >"$TMPDIR/plugins.json" <<'JSON'
 JSON
 
 pick enable ""
-[[ $CALLS == *"notification: No plugin to enable"* ]] \
+[[ $CALLS == *"notification: -u low No plugin to enable"* ]] \
   || fail "picker says when a verb has nothing to act on" "$CALLS"
 pass "picker says when a verb has nothing to act on"

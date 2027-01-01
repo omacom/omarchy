@@ -20,12 +20,28 @@ while IFS='=' read -r key value; do
 done < <(/usr/share/omarchy/default/splash/layouts /etc/vconsole.conf)
 
 # The greeter user has no home of its own to keep caches and state in.
-export XDG_CACHE_HOME=$XDG_RUNTIME_DIR/cache XDG_STATE_HOME=$XDG_RUNTIME_DIR/state XDG_DATA_HOME=$XDG_RUNTIME_DIR/data
+export XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/config XDG_CACHE_HOME=$XDG_RUNTIME_DIR/cache XDG_STATE_HOME=$XDG_RUNTIME_DIR/state XDG_DATA_HOME=$XDG_RUNTIME_DIR/data
+
+# The login screen is a standalone compositor + Quickshell overlay: keep
+# Hyprland from starting hyprland-session.target and keep Qt/Quickshell off the
+# user session bus so portals, at-spi, PipeWire and WirePlumber never start as
+# the greeter user and race with a logged-in desktop's audio/camera hardware.
+export HYPRLAND_NO_SD_NOTIFY=1 HYPRLAND_NO_SD_TARGET=1 HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_CRASHREPORTER=1
+export DBUS_SESSION_BUS_ADDRESS=disabled: GSETTINGS_BACKEND=memory QT_QPA_PLATFORMTHEME="" QT_NO_XDG_DESKTOP_PORTAL=1 NO_AT_BRIDGE=1 QT_ACCESSIBILITY=0
+export QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1
 
 # aquamarine keeps whatever a display shows rather than set its mode, which is
 # the boot splash's picture only while omarchy-splash-hold.service says so.
 if [[ -e /run/omarchy-splash-hold/adopt ]]; then
   export AQ_SPLASH_ADOPT=1
+fi
+
+# When a desktop ends behind someone else's, its console gets this login screen
+# while theirs is showing. Hyprland would bring its console up, so it waits.
+if [[ -e /etc/omarchy/people && -n ${XDG_VTNR:-} ]]; then
+  until [[ $(</sys/class/tty/tty0/active) == "tty$XDG_VTNR" ]]; do
+    sleep 1
+  done
 fi
 
 # Hyprland itself, not start-hyprland: after a crash that restarts it in safe

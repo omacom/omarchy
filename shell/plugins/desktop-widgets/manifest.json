@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.desktop-widgets",
+  "name": "Desktop widgets",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "A clock, the date, what is playing and pictures on the desktop",
+  "kinds": [
+    "service"
+  ],
+  "entryPoints": {
+    "service": "DesktopWidgets.qml"
+  }
+}
