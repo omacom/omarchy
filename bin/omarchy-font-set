@@ -96,7 +96,8 @@ fi
 # fontconfig is the canonical source of truth — the omarchy shell, Qt apps,
 # and anything resolving "monospace" all read from here. This file is loaded
 # after the package-owned default, and prepend_first puts the chosen family at
-# the head of the list so it wins over the family that default prefers.
+# the head of the list so it wins over the family that default prefers, but not
+# over the font a theme gives terminals, which is ahead of it by then.
 fontconfig_file="$HOME/.config/fontconfig/fonts.conf"
 xml_font_name=$(xml_escape "$font_name")
 mkdir -p "$(dirname "$fontconfig_file")"
@@ -108,6 +109,7 @@ cat >"$fontconfig_file" <<XML
     <test name="family" qual="any">
       <string>monospace</string>
     </test>
+    <test name="family" qual="first" compare="not_contains"><string>Omarchy theme</string></test>
     <edit name="family" mode="prepend_first" binding="strong">
       <string>$xml_font_name</string>
     </edit>
