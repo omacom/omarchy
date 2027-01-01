@@ -194,6 +194,10 @@ if [[ -n ${YTDLP_URL_LOG:-} && $* =~ --config-locations\ ([^ ]+)/config ]]; then
     exit 1
   fi
 fi
+if [[ -n ${YTDLP_DRM:-} && $* == *--config-locations* ]]; then
+  printf 'ERROR: [generic] index: This video is DRM protected (token=secret)\n' >&2
+  exit 1
+fi
 if [[ -n ${YTDLP_FAIL_SIMULATE:-} ]]; then
   printf 'ERROR: [youtube] abc: Video unavailable\n' >&2
   exit 1
@@ -414,6 +418,20 @@ pass "yt-dlp native host retries a refused stream with the page's Authorization"
 grep -qF -- "Bearer" "$ytdlp_argv" &&
   fail "yt-dlp native host keeps Authorization off the command line" "$(cat "$ytdlp_argv")"
 pass "yt-dlp native host keeps Authorization off the command line"
+
+# A DRM stream can't be saved: say so, without the stream's own line and its tokens.
+: >"$notify_argv"
+YTDLP_ARGV_LOG="$ytdlp_argv" NOTIFY_ARGV_LOG="$notify_argv" YTDLP_FAKE_FILE="$fake_file" \
+  YTDLP_DRM=1 YTDLP_UNSUPPORTED="https://example.test/watch" \
+  OMARCHY_PATH="$fake_root" OMARCHY_YTDLP_DIR="$fake_dir" \
+  bash -c '
+    source "$1"
+    download_url "$2" "$3"
+  ' bash "$ROOT/bin/omarchy-chromium-ytdlp-host" "https://example.test/watch" "$stream_payload" >/dev/null 2>&1
+
+grep -qF -- "This video is DRM protected" "$notify_argv" && ! grep -qF -- "secret" "$notify_argv" ||
+  fail "yt-dlp native host names a DRM stream without its tokens" "$(cat "$notify_argv")"
+pass "yt-dlp native host names a DRM stream without its tokens"
 
 # The extension decides which of a tab's requests is the video. Run it against a
 # stand-in for the browser's APIs, replaying what a page's player would load.

@@ -219,11 +219,15 @@ download_url() {
     # The page's refusal is the reason to show: the stream's could carry the
     # stream URL and its tokens.
     # Only a stream that is refused without the page's Authorization gets it.
-    if [[ -z $config ]] || ! { probe "${source[@]}" >/dev/null ||
+    local serr=""
+    if [[ -z $config ]] || ! { serr=$(probe "${source[@]}") ||
       { has_authorization "$payload" &&
         write_stream_config "$config" "$payload" "$stream_url" authorize &&
-        probe "${source[@]}" >/dev/null; }; }; then
+        serr=$(probe "${source[@]}"); }; }; then
       err=$(last_error "$err")
+      # A DRM stream is the one refusal worth naming from the stream's side, in
+      # yt-dlp's words and without the URL or tokens its own line carries.
+      [[ $serr == *"DRM protected"* || $err == *"DRM protected"* ]] && err="This video is DRM protected"
       ((${#err} > 200)) && err="${err:0:200}…" # keep the toast readable
       omarchy-notification-send -u critical -g 󰅖 "$(omarchy-i18n download.none)" "${err:-$url}"
       exit 0
