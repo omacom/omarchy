@@ -25,8 +25,10 @@ assert(batteryAlert.shouldShow(true, false, false), 'battery alert shows while c
 assert(!batteryAlert.shouldShow(true, false, true), 'battery alert stays dismissed while critical')
 assert(batteryAlert.shouldShow(false, true, false), 'battery alert can be previewed')
 assert(batteryAlert.shouldShow(true, true, true), 'preview remains visible without clearing a real-alert dismissal')
-assert(batteryAlert.shouldLatchDismissal(false), 'dismissing the real alert latches dismissal')
-assert(!batteryAlert.shouldLatchDismissal(true), 'dismissing a preview does not latch real-alert dismissal')
+assert(batteryAlert.shouldLatchDismissal(false, false), 'dismissing the real alert latches dismissal')
+assert(!batteryAlert.shouldLatchDismissal(true, false), 'dismissing a preview does not suppress a future real alert')
+assert(batteryAlert.shouldLatchDismissal(true, true), 'dismissing a preview during a critical battery latches dismissal')
+assert(!batteryAlert.shouldShow(true, false, batteryAlert.shouldLatchDismissal(true, true)), 'dismissing preview hides a real alert that became critical')
 assert(!batteryAlert.shouldShow(false, false, true), 'battery alert stays hidden after dismissal')
 
 assertEqual(battery.batteryPercentage({ isPresent: true, percentage: 0.126 }), 13, 'battery rounds display percentage')

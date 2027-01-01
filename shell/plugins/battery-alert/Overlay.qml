@@ -43,11 +43,13 @@ Item {
   }
 
   function close() {
+    if (root.previewMode && Model.shouldLatchDismissal(root.previewMode, root.batteryCritical))
+      root.dismissed = true
     root.previewMode = false
   }
 
   function dismiss() {
-    if (Model.shouldLatchDismissal(root.previewMode))
+    if (Model.shouldLatchDismissal(root.previewMode, root.batteryCritical))
       root.dismissed = true
     root.previewMode = false
     if (root.shell && typeof root.shell.hide === "function")

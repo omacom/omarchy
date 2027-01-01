@@ -40,8 +40,8 @@ function shouldShow(batteryCritical, previewMode, dismissed) {
   return previewMode || (batteryCritical && !dismissed)
 }
 
-function shouldLatchDismissal(previewMode) {
-  return !previewMode
+function shouldLatchDismissal(previewMode, batteryCritical) {
+  return !previewMode || batteryCritical
 }
 
 if (typeof module !== "undefined") {
