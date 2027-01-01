@@ -266,6 +266,15 @@ EOF
     : >"$usb_tmp/qemu-usb.txt"
     : >"$usb_tmp/events"
     __priv_usb add 04f9 && fail "incomplete usb add accepted"
+    cp "$WINDOWS_USB_CONF" "$usb_tmp/conf.bak"
+    rc=0
+    __priv_usb add 04f9 2201 ehci ehci "Brother" --restart no || rc=$?
+    ((rc != 0)) || fail "an invalid USB id was reported as saved"
+    cmp -s "$WINDOWS_USB_CONF" "$usb_tmp/conf.bak" || fail "a rejected USB id changed the config"
+    rc=0
+    __priv_usb remove 1111 2222 --restart no || rc=$?
+    ((rc != 0)) || fail "removing an unconfigured USB device was reported as success"
+    cmp -s "$WINDOWS_USB_CONF" "$usb_tmp/conf.bak" || fail "a rejected USB removal changed the config"
     __priv_usb sync --restart yes
     [[ ! -s $usb_tmp/events ]] || fail "usb sync recreated a VM that is not installed" "$(cat "$usb_tmp/events")"
 
@@ -453,6 +462,53 @@ EOF
     [[ $notice == *"refusing duplicate or missing VM mounts"* ]] ||
       fail "a USB restart did not use the VM start path" "$notice"
     grep -qxF '      PASSWORD: "not-the-real-secret"' "$COMPOSE_FILE" || fail "usb restart rewrote the VM password"
+
+    : >"$usb_tmp/events"
+    __priv_down
+    grep -qxF 'dc down' "$usb_tmp/events" || fail "stopping the VM did not go through Compose" "$(cat "$usb_tmp/events")"
+    grep -qxF release "$usb_tmp/events" ||
+      fail "stopping the VM did not return printers to Linux" "$(cat "$usb_tmp/events")"
+
+    cat >"$COMPOSE_FILE" <<'EOF'
+services:
+  windows:
+    environment:
+      PASSWORD: "not-the-real-secret"
+      ARGUMENTS: "-rtc base=localtime,clock=host,driftfix=slew -device usb-tablet,id=tablet"
+    devices:
+      - /dev/kvm
+    volumes:
+      - /storage:/storage
+EOF
+    docker() {
+      if [[ $1 == inspect && ${2:-} == --format ]]; then
+        printf 'running\n'
+        return 0
+      fi
+      return 1
+    }
+    notice=$(windows_usb_prepare_stopped 2>&1)
+    [[ $notice == *"Stop Windows and launch it again"* ]] ||
+      fail "a running VM installed before USB support was not told to restart" "$notice"
+    [[ $(read_compose_value ARGUMENTS "$COMPOSE_FILE") != *garmin_boot* ]] ||
+      fail "a running VM was rewritten to add Garmin"
+    docker() {
+      if [[ $1 == inspect && ${2:-} == --format ]]; then
+        printf 'exited\n'
+        return 0
+      fi
+      return 1
+    }
+    windows_usb_prepare_stopped
+    args=$(read_compose_value ARGUMENTS "$COMPOSE_FILE")
+    [[ $args == *"-device usb-tablet,id=tablet"* && $args == *vendorid=0x091e,id=garmin_boot* ]] ||
+      fail "a stopped VM installed before USB support did not gain Garmin" "$args"
+    grep -q '/dev/bus/usb:/dev/bus/usb' "$COMPOSE_FILE" ||
+      fail "a stopped VM installed before USB support did not gain the USB bus mount"
+    grep -q '189:\*' "$COMPOSE_FILE" ||
+      fail "a stopped VM installed before USB support did not gain the USB device rule"
+    grep -qxF '      PASSWORD: "not-the-real-secret"' "$COMPOSE_FILE" ||
+      fail "preparing an old VM rewrote its password"
   )
   pass "Windows VM USB config preserves Garmin, secrets, and full-speed devices"
 
@@ -567,6 +623,25 @@ EOF
       fail "missing sysfs names aborted the USB picker" "$(<"$cli_tmp/add.err")"
     [[ $(<"$cli_tmp/vm-args") == *" brother_industries_ltd_pt_e310b "* ]] ||
       fail "missing sysfs names did not fall back to the lsusb description" "$(<"$cli_tmp/vm-args")"
+
+    cat >"$cli_tmp/bin/hotplug-list" <<'EOF'
+#!/bin/bash
+[[ $1 == list ]] || exit 1
+cat <<'ROWS'
+  Device 1.1, Port 1, Speed 12 Mb/s, Product Printer, ID: brother-printer
+  Device 1.0, Port 1, Speed 12 Mb/s, Product P, ID: p-
+ROWS
+EOF
+    chmod +x "$cli_tmp/bin/hotplug-list"
+    HOTPLUG="$cli_tmp/bin/hotplug-list"
+    printf '%s\n' \
+      '04f9:2201|ehci|brother|Brother printer' \
+      '04f9:2202|ehci|p-|P-touch' >"$OMARCHY_WINDOWS_USB_CONF"
+    listed=$(cmd_list)
+    [[ $(awk '$3 == "brother" { print $6 }' <<<"$listed") == absent ]] ||
+      fail "list reported brother attached because brother-printer was" "$listed"
+    [[ $(awk '$3 == "p-" { print $6 }' <<<"$listed") == attached ]] ||
+      fail "list missed an attached id that ends with a hyphen" "$listed"
   )
   pass "Windows USB picker reads sysfs, speed, and both QEMU builds"
 
@@ -710,6 +785,45 @@ EOF
       fail "hotplug missed an attached id that ends with a hyphen" "$(cat "$qlog")"
     grep -q 'id=p-' "$qlog" ||
       fail "hotplug did not reattach an id that ends with a hyphen" "$(cat "$qlog")"
+
+    printf '%s\n' '04f9:2201|ehci|brother_pte310bt|Brother PT-E310BT' >"$OMARCHY_WINDOWS_USB_CONF"
+    qemu_info='  Device 1.0, Speed 12 Mb/s, Product PT-E310BT, ID: brother_pte310bt'
+    qemu_qtree='    bus: usb.0
+      dev: usb-host, id "brother_pte310bt"'
+    : >"$qlog"
+    : >"$hot_tmp/drivers/usblp/unbind"
+    managed_add 04f9 2201 001 005 &&
+      fail "hotplug tried EHCI while the running VM has no EHCI bus"
+    if grep -q 'device_del ' "$qlog" || grep -q 'device_add ' "$qlog"; then
+      fail "hotplug dropped a live device when EHCI was not loaded" "$(cat "$qlog")"
+    fi
+    [[ ! -s $hot_tmp/drivers/usblp/unbind ]] ||
+      fail "hotplug unbound usblp when EHCI was not loaded" "$(<"$hot_tmp/drivers/usblp/unbind")"
+
+    rm -f "$hot_tmp/sys/1-5:1.0/driver"
+    printf '07\n' >"$hot_tmp/sys/1-5:1.0/bInterfaceClass"
+    : >"$hot_tmp/drivers/usblp/bind"
+    docker() {
+      if [[ $1 == inspect ]]; then
+        printf 'exited\n'
+        return 0
+      fi
+      return 0
+    }
+    release_printers
+    grep -qxF '1-5:1.0' "$hot_tmp/drivers/usblp/bind" ||
+      fail "a stopped VM did not return the printer to usblp" "$(<"$hot_tmp/drivers/usblp/bind")"
+    : >"$hot_tmp/drivers/usblp/bind"
+    docker() {
+      if [[ $1 == inspect ]]; then
+        printf 'running\n'
+        return 0
+      fi
+      return 0
+    }
+    release_printers
+    [[ ! -s $hot_tmp/drivers/usblp/bind ]] ||
+      fail "a running VM gave the printer back to Linux" "$(<"$hot_tmp/drivers/usblp/bind")"
   )
   pass "Windows USB hotplug follows the platform helper and one-character ids"
 fi

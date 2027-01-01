@@ -50,7 +50,7 @@ If this computer shipped with Windows, the OEM key is still in firmware even aft
 
 ## USB devices
 
-Garmin watches already pass through. For any other USB device, run `omarchy windows usb`. With no arguments it opens a menu of what is plugged in: add it, remove it, look at the saved list, or apply that list again.
+Garmin watches pass through. A VM installed before that support picks Garmin up, along with access to the USB bus, the next time Windows starts from a stopped state. If Windows is already running, stop it and launch it again once so those settings load. For any other USB device, run `omarchy windows usb`. With no arguments it opens a menu of what is plugged in: add it, remove it, look at the saved list, or apply that list again.
 
 On x86_64, printers and other USB 1.1 devices need the USB 2.0 controller inside Windows. On aarch64 they use the same controller as everything else. USB 3 devices use the VM's normal controller on both. The menu recommends one from the device. Adding a device that is already in the list updates it instead of adding a second copy.
 

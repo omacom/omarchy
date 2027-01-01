@@ -960,6 +960,40 @@ windows_usb_refresh_compose() {
   mv -fT -- "$tmp" "$COMPOSE_FILE"
 }
 
+# A VM installed before USB support has neither the Garmin token nor the bus
+# mount. Rewrite that compose only while it is stopped, so the next start
+# loads it. A running guest is left alone: recreating it here would restart
+# Windows under the user.
+windows_usb_compose_has_access() {
+  local args
+  [[ -f $COMPOSE_FILE ]] || return 1
+  args=$(read_compose_value ARGUMENTS "$COMPOSE_FILE")
+  [[ $args == *usb-host,vendorid=0x091e* ]] || return 1
+  grep -q '/dev/bus/usb:/dev/bus/usb' "$COMPOSE_FILE" || return 1
+  grep -q '189:\*' "$COMPOSE_FILE" || return 1
+}
+
+windows_usb_prepare_stopped() {
+  local status
+  [[ -f $COMPOSE_FILE ]] || return 0
+  windows_usb_compose_has_access && return 0
+  status=$(docker inspect --format '{{.State.Status}}' "$CONTAINER" 2>/dev/null || true)
+  if [[ $status == running ]]; then
+    echo "omarchy-windows-vm: USB access is not in this running VM. Stop Windows and launch it again so Garmin and other USB devices can attach." >&2
+    return 0
+  fi
+  windows_usb_backup_compose || return 1
+  windows_usb_refresh_compose || return 1
+  windows_usb_install_system
+}
+
+windows_usb_release_printers() {
+  local hotplug
+  hotplug=$(windows_usb_hotplug_bin)
+  [[ -x $hotplug ]] || return 0
+  "$hotplug" release || true
+}
+
 windows_usb_backup_compose() {
   local backup_dir stamp dest
   local -a old=()
@@ -1412,14 +1446,16 @@ __priv_usb() {
         echo "omarchy-windows-vm: usb add needs VID PID MODE ID DESCRIPTION" >&2
         return 2
       }
-      windows_usb_upsert "$vid" "$pid" "$mode" "$ident" "$description"
+      # This script has no set -e. A rejected id used to print an error and
+      # still exit 0, so the caller reported the device as saved.
+      windows_usb_upsert "$vid" "$pid" "$mode" "$ident" "$description" || return $?
       ;;
     remove)
       [[ -n $vid && -n $pid ]] || {
         echo "omarchy-windows-vm: usb remove needs VID PID" >&2
         return 2
       }
-      windows_usb_remove_record "$vid" "$pid"
+      windows_usb_remove_record "$vid" "$pid" || return $?
       ;;
     sync) ;;
     *)
@@ -1688,14 +1724,22 @@ assert_mounts_safe() {
   }
 }
 
-__priv_up() { assert_mounts_safe && dc up -d; }
+__priv_up() {
+  assert_mounts_safe || return 1
+  windows_usb_prepare_stopped || return 1
+  dc up -d
+}
 
-__priv_down() { dc down; }
+__priv_down() {
+  dc down || return $?
+  windows_usb_release_printers
+}
 
 # Bring the VM up and wait until the guest reports it is ready, all under a
 # single elevation so the readiness poll does not prompt on every iteration.
 __priv_up_wait() {
   assert_mounts_safe || return 1
+  windows_usb_prepare_stopped || return 1
   local status
   status=$(docker inspect --format='{{.State.Status}}' "$CONTAINER" 2>/dev/null)
   if [[ $status != "running" ]]; then
@@ -1742,6 +1786,7 @@ __priv_remove() {
     echo "omarchy-windows-vm: could not stop the Windows VM; storage was not deleted" >&2
     return 1
   }
+  windows_usb_release_printers
   if docker inspect "$CONTAINER" >/dev/null 2>&1; then
     echo "omarchy-windows-vm: Windows container still exists; storage was not deleted" >&2
     return 1

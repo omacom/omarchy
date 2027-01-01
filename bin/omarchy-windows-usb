@@ -182,7 +182,9 @@ cmd_list() {
       fi
     done
     if [[ -n $qemu_info ]]; then
-      if grep -qE "ID: ${ident}\b" <<<"$qemu_info"; then
+      # "-" is not a word edge. The same boundary as windows_usb_qemu_attached:
+      # "brother" must not match "brother-printer", and "p-" must still match.
+      if grep -qE "(^|[[:space:],])ID: ${ident}([[:space:],]|$)" <<<"$qemu_info"; then
         qemu="attached"
       else
         qemu="absent"

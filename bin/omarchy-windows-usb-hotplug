@@ -130,6 +130,38 @@ record_state() {
   printf '%s\n' "$ident" >"$STATE_DIR/${vid}-${pid}"
 }
 
+# QEMU did not detach usblp; this script did, and that unbind does not survive
+# the process that issued it. When the VM is stopped, give printer interfaces
+# back to the host. A running guest still owns them, so this is a no-op then.
+release_printers() {
+  local line id mode ident desc vid pid node iface class name
+  container_running && return 0
+  [[ -f $CONF ]] || return 0
+  while IFS= read -r line || [[ -n $line ]]; do
+    [[ $line =~ ^[[:space:]]*# ]] && continue
+    [[ -z ${line//[[:space:]]/} ]] && continue
+    IFS='|' read -r id mode ident desc <<<"$line"
+    vid=${id%%:*}
+    pid=${id##*:}
+    vid=${vid,,}
+    pid=${pid,,}
+    [[ $vid == 091e ]] && continue
+    for node in "$(usb_sysfs_root)"/*; do
+      [[ -f $node/idVendor && -f $node/idProduct ]] || continue
+      [[ $(<"$node/idVendor") == "$vid" && $(<"$node/idProduct") == "$pid" ]] || continue
+      for iface in "$node":*; do
+        [[ -f $iface/bInterfaceClass ]] || continue
+        class=$(<"$iface/bInterfaceClass")
+        [[ $class == 07 ]] || continue
+        [[ -L $iface/driver ]] && continue
+        name=$(basename "$iface")
+        echo "Returning $name to usblp"
+        echo "$name" >"$(usb_driver_root)/usblp/bind" || true
+      done
+    done
+  done <"$CONF"
+}
+
 # Drop usblp from every configured device that is plugged in. A udev add or
 # a prepare call while the container is stopped must leave the printer on
 # the host. The watch loop runs this again on the container start event,
@@ -158,11 +190,19 @@ prepare_usblp() {
 
 watch_vm() {
   prepare_usblp
-  docker events --filter type=container --filter container="$CONTAINER" --filter event=start --format '{{.Time}}' |
-    while IFS= read -r _; do
-      # entry.sh still has work to do before exec qemu, so this releases
-      # usblp before the boot-time usb-host device opens the interface.
-      prepare_usblp
+  docker events --filter type=container --filter container="$CONTAINER" \
+    --filter event=start --filter event=stop --format '{{.Action}}' |
+    while IFS= read -r action; do
+      case "$action" in
+        start)
+          # entry.sh still has work to do before exec qemu, so this releases
+          # usblp before the boot-time usb-host device opens the interface.
+          prepare_usblp
+          ;;
+        stop)
+          release_printers
+          ;;
+      esac
     done
 }
 
@@ -181,7 +221,7 @@ managed_add() {
   local vid="$1" pid="$2" busnum="$3" devnum="$4"
   local devroot="${OMARCHY_USB_DEV:-/dev/bus/usb}"
   local devpath="${devroot}/${busnum}/${devnum}"
-  local mode ident lookup sysfs usb_info add_cmd output bus_prefix holder_pid
+  local mode ident lookup sysfs usb_info add_cmd output bus_prefix holder_pid tree
 
   if ! lookup=$(lookup_conf "$vid" "$pid"); then
     echo "USB ${vid}:${pid} is not in $CONF" >&2
@@ -198,6 +238,20 @@ managed_add() {
   # kernel may bind usblp again after a device_del, so this runs again just
   # before device_add.
   container_running || return 0
+
+  # Compose can already name the ICH9 controller while this QEMU process was
+  # started without it. device_del would drop the working attachment, and
+  # device_add onto the missing ehci.0 bus cannot put it back. An empty qtree
+  # is not evidence that the bus is missing.
+  if [[ $mode == ehci ]] && omarchy-hw-x86; then
+    tree=$(qmon "info qtree" 2>/dev/null || true)
+    if grep -qE '(^|[[:space:]])bus:[[:space:]]+' <<<"$tree" &&
+      ! grep -qE '(^|[[:space:]])bus:[[:space:]]+ehci\.0([[:space:]]|$)' <<<"$tree"; then
+      echo "EHCI is not loaded in the running Windows VM. ${ident} stays as it is until the VM restarts." >&2
+      return 1
+    fi
+  fi
+
   UNBOUND_USB_IFS=()
   if sysfs=$(sysfs_for "$busnum" "$devnum"); then
     unbind_usblp "$sysfs"
@@ -325,6 +379,9 @@ fi
 case "$arg" in
   prepare)
     prepare_usblp
+    ;;
+  release)
+    release_printers
     ;;
   watch)
     watch_vm
