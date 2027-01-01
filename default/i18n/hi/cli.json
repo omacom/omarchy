@@ -725,6 +725,7 @@
   "voice.installOfferText": "Omi %2 GB डाउनलोड के बाद %1 सुन सकता है। जवाब टेक्स्ट में दिखेंगे।",
   "voice.installOfferVoice": "Omi %2 GB डाउनलोड के बाद %1 बोल सकता है। तब तक, जवाब टेक्स्ट में दिखेंगे।",
   "voice.machineUnsupported": "यह मशीन Omi नहीं चला सकती।",
+  "voice.memoryNeeded": "Omi को चलने के लिए 4GB+ RAM चाहिए",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "ठीक है, हम फिर से शुरू कर रहे हैं।",
   "voice.newConversationPhrases": "नई बातचीत|नई बातचीत शुरू करें|नई बातचीत शुरू करो|नई चैट|नई चैट शुरू करें|यह बातचीत भूल जाओ|हमारी बातचीत भूल जाओ",

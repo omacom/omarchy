@@ -725,6 +725,7 @@
   "voice.installOfferText": "%2 GB බාගත කිරීමෙන් පසු Omi ට %1 ඇසිය හැකිය. පිළිතුරු පෙළ ලෙස දිස්වේ.",
   "voice.installOfferVoice": "%2 GB බාගත කිරීමෙන් පසු Omi ට %1 කතා කළ හැකිය. එතෙක්, පිළිතුරු පෙළ ලෙස දිස්වේ.",
   "voice.machineUnsupported": "මෙම යන්ත්‍රයට Omi ධාවනය කළ නොහැක",
+  "voice.memoryNeeded": "Omi ධාවනය වීමට 4GB+ RAM අවශ්‍යයි",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "හරි, අපි අලුතින් පටන් ගමු.",
   "voice.newConversationPhrases": "නව සංවාදය|නව සංවාදයක් ආරම්භ කරන්න|නව සංවාදය ආරම්භ කරන්න|නව කතාබහ|නව කතාබහක් ආරම්භ කරන්න|මෙම සංවාදය අමතක කරන්න|අපේ සංවාදය අමතක කරන්න",

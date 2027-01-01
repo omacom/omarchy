@@ -725,6 +725,7 @@
   "voice.installOfferText": "Omi %2 GB yuklab olingandan soʻng %1 tilini eshita oladi. Javoblar matn koʻrinishida chiqadi.",
   "voice.installOfferVoice": "Omi %2 GB yuklab olingandan soʻng %1 tilida gapira oladi. Ungacha javoblar matn koʻrinishida chiqadi.",
   "voice.machineUnsupported": "Bu qurilma Omini ishga tushira olmaydi",
+  "voice.memoryNeeded": "Omi ishlashi uchun 4GB+ RAM kerak",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Xoʻp, yangidan boshlaymiz.",
   "voice.newConversationPhrases": "yangi suhbat|yangi suhbat boshlash|yangi suhbatni boshla|yangi chat|yangi chat boshlash|bu suhbatni unut|suhbatimizni unut",

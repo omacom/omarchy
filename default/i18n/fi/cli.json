@@ -725,6 +725,7 @@
   "voice.installOfferText": "Omi kuulee %1 %2 Gt:n latauksen jälkeen. Vastaukset näkyvät tekstinä.",
   "voice.installOfferVoice": "Omi puhuu %1 %2 Gt:n latauksen jälkeen. Siihen asti vastaukset näkyvät tekstinä.",
   "voice.machineUnsupported": "Tämä kone ei pysty käyttämään Omia.",
+  "voice.memoryNeeded": "Omi tarvitsee vähintään 4 Gt RAM-muistia toimiakseen",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Selvä, aloitetaan alusta.",
   "voice.newConversationPhrases": "uusi keskustelu|aloita uusi keskustelu|aloita keskustelu|uusi chat|aloita uusi chat|unohda tämä keskustelu|unohda keskustelumme",

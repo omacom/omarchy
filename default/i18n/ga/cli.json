@@ -752,6 +752,7 @@
   "voice.installOfferText": "Is féidir le Omi %1 a chloisteáil tar éis íoslódála %2 GB. Taispeánfar freagraí mar théacs.",
   "voice.installOfferVoice": "Is féidir le Omi %1 a labhairt tar éis íoslódála %2 GB. Go dtí sin, taispeánfar freagraí mar théacs.",
   "voice.machineUnsupported": "Ní féidir leis an meaisín seo Omi a rith",
+  "voice.memoryNeeded": "Teastaíonn 4GB+ RAM ó Omi chun rith",
   "voice.modelMissing": "Omi",
   "voice.newConversation": "Ceart go leor, táimid ag tosú as an nua.",
   "voice.newConversationPhrases": "comhrá nua|tosaigh comhrá nua|cuir tús le comhrá nua|caint nua|tosaigh cainte nua|déan dearmad den chomhrá seo|déan dearmad dár gcomhrá",
