@@ -82,7 +82,7 @@ SH
   chmod +x "$stage/bin/omarchy-rollcall"
   # Preview uses only synthetic details, never the host's SSID or addresses.
   # Normal assertions keep the details empty to exercise missing-route handling.
-  printf '#!/bin/bash\nif [[ -n ${NETWORK_TEST_PORTAL_IFACE:-} ]]; then\n  printf "portal_iface\\t%%s\\n" "$NETWORK_TEST_PORTAL_IFACE"\nfi\nif [[ -n ${NETWORK_TEST_PREVIEW:-} ]]; then\n  printf "type\\twifi\\niface\\ttest-wifi\\nssid\\tGuest Wi-Fi\\nip\\t192.0.2.10\\ngateway\\t192.0.2.1\\n"\nfi\n' >"$stage/bin/omarchy-network-status"
+  printf '#!/bin/bash\nif [[ -n ${NETWORK_TEST_PORTAL_IFACE:-} ]]; then\n  printf "portal_iface\\t%%s\\n" "$NETWORK_TEST_PORTAL_IFACE"\nfi\nif [[ -n ${NETWORK_TEST_ETHERNET_IFACE:-} ]]; then\n  printf "iface\\t%%s\\nip\\t10.0.2.15\\nprefix\\t24\\ngateway\\t10.0.2.2\\ntype\\tethernet\\n" "$NETWORK_TEST_ETHERNET_IFACE"\nelif [[ -n ${NETWORK_TEST_PREVIEW:-} ]]; then\n  printf "type\\twifi\\niface\\ttest-wifi\\nssid\\tGuest Wi-Fi\\nip\\t192.0.2.10\\ngateway\\t192.0.2.1\\n"\nfi\n' >"$stage/bin/omarchy-network-status"
   chmod +x "$stage/bin/omarchy-network-status"
   printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "$NETWORK_TEST_WIFI_LOG"\n' >"$stage/bin/omarchy-network-wifi"
   chmod +x "$stage/bin/omarchy-network-wifi"
@@ -178,6 +178,11 @@ fi
 SH
 run_panel "network scan churn"
 pass "network rows and an open passphrase prompt survive scans that change, add and drop networks"
+
+stage_panel networkd-ethernet
+NETWORK_TEST_BACKEND_NONE=1 NETWORK_TEST_NO_ADAPTER=1 NETWORK_TEST_ETHERNET_IFACE=enp0s7 \
+  run_panel "network systemd-networkd ethernet"
+pass "network panel shows connected Ethernet when systemd-networkd manages the route without NetworkManager"
 
 stage_panel hidden-idle
 cat >"$stage/bin/nmcli" <<'SH'

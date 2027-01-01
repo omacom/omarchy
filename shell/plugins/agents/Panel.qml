@@ -1038,7 +1038,10 @@ Panel {
     var state = addChecks[id] || ""
     if (state === "") return
     addProvider = id
-    if (state === "additional") addStage = "name"
+    var current = usage.providerRecord(id)
+    // A lone account whose sign-in lapsed may have no section to renew it from.
+    if (state === "additional" && needsSignIn(current) && current.accounts.length < 2) signInAgain(current, null)
+    else if (state === "additional") addStage = "name"
     else startAdd("")
   }
 
@@ -1232,7 +1235,7 @@ Panel {
   }
 
   // The desktop app a subscription has: the terminal button starts the coding
-  // agent, this opens the app. Claude, Codex, and Antigravity (outside China) and
+  // agent, this opens the app. Claude, Codex, Antigravity, and Grok (outside China) and
   // OpenCode (everywhere) are offered even before their package is installed and
   // install passwordlessly on first launch; the rest show once installed.
   readonly property var desktopApps: ({
@@ -1240,7 +1243,7 @@ Panel {
     claude: { id: "com.anthropic.Claude", name: "Claude", installable: true },
     codex: { id: "chatgpt", name: "ChatGPT", installable: true },
     cursor: { id: "cursor" },
-    grok: { id: "grok-bot" },
+    grok: { id: "cursor", name: "Grok Build", installable: true },
     grokbot: { id: "grok-bot" },
     hermes: { id: "hermes-desktop" },
     opencode: { id: "ai.opencode.desktop", name: "OpenCode", installable: true, everywhere: true }

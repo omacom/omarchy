@@ -98,8 +98,9 @@ Item {
     // screensaverStartedThisCycle is kept: when this only blanks, the wake must still stop the saver.
     root.idledThisCycle = false
     // With passwordless login the disk opens without a password anyway, so
-    // only blank the displays and let the next input wake straight up.
-    runProcess(lockProcess, "lock", "if omarchy-security-passwordless-login --active; then omarchy-brightness-keyboard off; omarchy-brightness-display off; exit " + root.blankedExitCode + "; else omarchy-system-lock; fi")
+    // only blank the displays and let the next input wake straight up. Not
+    // with several people, or anyone at the keyboard would get this desktop.
+    runProcess(lockProcess, "lock", "if [[ ! -e /etc/omarchy/people ]] && omarchy-security-passwordless-login --active; then omarchy-brightness-keyboard off; omarchy-brightness-display off; exit " + root.blankedExitCode + "; else omarchy-system-lock; fi")
   }
 
   // Nothing locked, so reopen the cycle: the next input runs the wake.
